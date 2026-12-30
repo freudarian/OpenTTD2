@@ -74,6 +74,16 @@ One loop for all tools, so take them together. Guide: [tools.md](tools.md).
 4. **The same words for the own tools**: `TipOf(plan)`, `TipOf(station plan)` and `TipOf("Depot", ok, problem, where, cost)` give a `Preview`. Show its `Panel()` beside the mouse in place of the help line of the station tool, the problem text of a road, and the rows of numbers at the right side. The drawing of the heights can stay. For the brushes to raise, lower, smooth and flatten: `AtBrush(land, p, radius).Rows()`. Tools.md, "Measurements".
 5. In the own tools: `Removal` for the price before removing, `Served` for who a new station serves, `Claimed` while a signal is in the hand, `Till` for money that floats up, and `Beside` with `DesignOf` in the place of the V key.
 
+**Points 4 and 5 were written on 2026-12-30 on claude/project-thread-69k0le, but never built in Unreal**, in `RvTips.cpp`:
+
+- Roads, tracks, canals and the brushes tell their measurements beside the mouse. The panel at the right keeps the choices, the heights from the side, and what only it knows: how fast trains can go, or the number of new crossings.
+- The remove tool tells what goes away and the price before the click. It asks the rules ten times in a second.
+- Claimed track is drawn while a signal is in the hand, also with the tool from the bar (`PlaceSignals`).
+- Money floats up from each vehicle that was just paid, for 2.6 seconds and up to 3 km away. The names over the land have a switch for it (`Tag::Money`).
+- `ARvWorld::Glance` looks at the world only when no step is running, so the picture does not wait for the rules. After 0.4 to 1 second it waits after all.
+- `Served` is left out on purpose: the station tools of the bars tell it already, and the old station tool goes away.
+- The seam for the tools in the hand: `DrawTip(preview, S)` and `DrawMark(player, mark, S)` take what those tools give. Keep one drawing for both, whichever is better.
+
 **Check:** the price beside the mouse is the price that is paid; Escape puts a tool away in two steps; a brush of 200 m keeps the picture smooth; add three stops with three clicks; undo each tool once.
 
 ## 4. Keys, mouse and dragging

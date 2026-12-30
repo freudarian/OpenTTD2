@@ -83,6 +83,16 @@ public:
 	void Shape(const FVector2D& End);
 	rv::Draft Draft;
 	rv::Target Target;                 ///< What the remove tool would take.
+	/* What the tools of the game tell beside the mouse, claimed track, and money that floats up. See RvTips.cpp. */
+	struct FFloat { rvui::Amount Amount; double Age = 0; };
+	rvui::Preview Tip;
+	std::vector<rvui::Mark> Claims;
+	TArray<FFloat> Floats;
+	rvui::Till Till;
+	uint64 TillTick = 0;
+	double TipWait = 0, ClaimWait = 0, TillWait = 0;
+	FVector2D TipAt = FVector2D::ZeroVector; ///< Where the remove tool points: on a bridge, or on the land.
+	void UpdateTips(float Delta);
 	/* Stations, depots and signals. */
 	int32 Tracks = 2, SignalType = 0, Every = 250;
 	int32 StationLong = 200;           ///< Metres of a station that one click builds.
@@ -294,6 +304,9 @@ class ARvHud : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
+	void DrawMark(const ARvPlayer& P, const rvui::Mark& Mark, float S);
+	void DrawFloats(const ARvPlayer& P, float S);
+	void DrawTip(const rvui::Preview& Tip, float S);
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);
 	void DrawCompany(const ARvPlayer& P, float S);

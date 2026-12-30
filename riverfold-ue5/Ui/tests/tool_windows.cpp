@@ -199,6 +199,8 @@ static void TestMeasure()
 	Check(text(m.Rows(), "Length") == "100 m" && text(m.Rows(), "Height difference") == "5 m up" && text(m.Rows(), "Steepest") == "5%", "a slope in words");
 	m = {}; m.wide = 120; m.deep = 80; m.relief = 0.3; m.height = -2;
 	Check(text(m.Rows(), "Size") == "120 m x 80 m" && text(m.Rows(), "Area") == "9,600 m²" && text(m.Rows(), "Height difference") == "0.3 m" && text(m.Rows(), "Height") == "2 m below the sea", "an area in words");
+	m = {}; m.height = 1; m.relief = 1;
+	Check(text(m.Rows(), "Height") == "1 m above the sea" && text(m.Rows(), "Height difference") == "1 m", "one metre is one metre");
 	Check(AreaText(34567) == "3.5 hectares" && AreaText(1234567) == "123 hectares" && AreaText(9999.6) == "1 hectare" && Measured{}.Rows().empty(), "large areas");
 	const Vec2 a{-400, 300}, b{200, -500};
 	const Measured line = AlongLand(w->land, a, b), area = OverArea(w->land, a, b), brush = AtBrush(w->land, a, 40);
