@@ -417,6 +417,246 @@ std::vector<Placement> BuildPatch(const PatchArt &art)
 	return out;
 }
 
+namespace {
+
+/** Puts things on one lawn, and nothing over something else. */
+class Greener {
+public:
+	explicit Greener(const GreenArt &art) : art(art), r(art.seed ^ 0x6EE4A1), what(GreenOf(art)), R(std::min(art.radius, GREEN_MOST)) {}
+	std::vector<Placement> Run();
+
+private:
+	const GreenArt &art;
+	Random r;
+	const Green what;
+	const double R;
+	std::vector<Placement> out;
+	struct Spot { double x, y, half; };
+	std::vector<Spot> used;
+
+	double Ground(double x, double y) const { return this->art.ground ? this->art.ground(x, y) : 0; }
+	/** @param half Free around it. @param steep How much higher one side may be. */
+	bool Put(int piece, double x, double y, double half, double yaw = 0, double scale = 1, V3 tint = WHITE, double steep = .45)
+	{
+		if (std::hypot(x, y) + half > this->R) return false;
+		for (const Spot &s : this->used) if (std::hypot(s.x - x, s.y - y) < s.half + half) return false;
+		double low = 1e9, high = -1e9;
+		for (int i = 0; i < 9; i++) {
+			const double q = i ? half * .8 : 0, a = i * Pi / 4, g = this->Ground(x + q * std::cos(a), y + q * std::sin(a));
+			if (this->art.taken && this->art.taken(x + q * std::cos(a), y + q * std::sin(a))) return false;
+			low = std::min(low, g); high = std::max(high, g);
+		}
+		if (high - low > steep) return false;
+		this->used.push_back({x, y, half});
+		this->out.push_back({piece, this->art.frame.Moved({x, y, this->Ground(x, y)}).Turned(yaw), scale, tint});
+		return true;
+	}
+	/** Something on top of what is there already. */
+	void Over(int piece, double x, double y, double yaw = 0, double scale = 1, V3 tint = WHITE) { this->out.push_back({piece, this->art.frame.Moved({x, y, this->Ground(x, y)}).Turned(yaw), scale, tint}); }
+	/** From the street to `end`, 1.5 m at a time. */
+	void Path(double end, double y = 0)
+	{
+		for (double x = std::sqrt(std::max(0.0, this->R * this->R - y * y)) - .85; x - .7 > end; x -= 1.5) {
+			const double lean = std::atan2(this->Ground(x + .7, y) - this->Ground(x - .7, y), 1.4);
+			if (!this->Put(piece::STONE_PATH, x, y, .5, 0, 1, WHITE, .3)) continue;
+			Frame &f = this->out.back().frame;
+			f.x = Norm(f.x + f.z * std::tan(lean)); f.z = Norm(Cross(f.x, f.y));
+		}
+	}
+	/** A tree as people plant it in a town. */
+	bool Shade(double x, double y, double grown = 1)
+	{
+		const double turn = this->r.In(0, 2 * Pi), kind = this->r.Unit(), size = grown * this->r.In(.85, 1.1);
+		switch (this->art.clime) {
+			case Clime::Hot: return this->Put(kind < .6 ? piece::PALM : piece::CITRUS_GREEN, x, y, .7, turn, size * (kind < .6 ? .8 : 1), WHITE, .7);
+			case Clime::Cold: return this->Put(kind < .6 ? piece::SPRUCE : piece::BIRCH, x, y, .7, turn, size * (kind < .6 ? .5 : .7), WHITE, .7);
+			case Clime::Toy: return this->Put(kind < .6 ? piece::LOLLY : piece::CONE, x, y, .7, turn, size * .7, WHITE, .7);
+			default: return this->Put(kind < .35 ? piece::OAK : kind < .65 ? piece::BEECH : kind < .85 ? piece::BIRCH : piece::WILLOW, x, y, .7, turn, size * .68, WHITE, .7);
+		}
+	}
+	void Fence(double half_x, double half_y, int which, V3 tint);
+	void Wild(int count);
+};
+
+/** A fence with a gate to the street. */
+void Greener::Fence(double hx, double hy, int which, V3 tint)
+{
+	auto line = [&](V3 a, V3 b) { FenceLine(this->out, this->art.frame, a, b, which, tint, this->art.ground, this->art.taken); };
+	line({-hx, hy, 0}, {-hx, -hy, 0});
+	line({-hx, -hy, 0}, {hx, -hy, 0});
+	line({hx, hy, 0}, {-hx, hy, 0});
+	line({hx, -hy, 0}, {hx, -.55, 0});
+	line({hx, .55, 0}, {hx, hy, 0});
+	this->Over(piece::GATE, hx, 0, 0, 1.1, tint);
+}
+
+/** What grows by itself at the edges. */
+void Greener::Wild(int count)
+{
+	const bool hot = this->art.clime == Clime::Hot;
+	for (int i = 0; i < count; i++) {
+		const double a = this->r.In(0, 2 * Pi), q = this->R * std::sqrt(this->r.In(.5, .95)), kind = this->r.Unit(), turn = this->r.In(0, 2 * Pi), size = this->r.In(.7, 1.15);
+		const int which = hot ? (kind < .5 ? piece::DUNE_GRASS : kind < .8 ? piece::BUSH : piece::CACTUS) : kind < .36 ? piece::FLOWERS : kind < .66 ? piece::BUSH : kind < .86 ? piece::FERN : piece::HAZEL;
+		this->Put(which, q * std::cos(a), q * std::sin(a), which == piece::HAZEL ? 1 : .6, turn, which == piece::HAZEL ? size * .6 : which == piece::CACTUS ? size * .5 : size, WHITE, .7);
+	}
+}
+
+std::vector<Placement> Greener::Run()
+{
+	if (this->R < GREEN_LEAST) return {};
+	constexpr uint32_t PAINTS[] = {0x8FB3C4, 0xC96F55, 0x7E9E6E, 0xE0B75A, 0xF3EBDD}, SHEDS[] = {0xC08D58, 0x8FB3C4, 0xA9BF9A, 0xC96F55, 0x7A5A41};
+	const V3 paint = Rgb(PAINTS[this->r.Below(5)]);
+	const double R = this->R;
+	const bool hot = this->art.clime == Clime::Hot, cold = this->art.clime == Clime::Cold;
+	const int crossing = hot ? piece::MOSAIC : piece::PATIO;
+	switch (this->what) {
+		case Green::Tree:
+			this->Shade(0, 0, 1.05);
+			if (R > 3.2) this->Put(piece::BENCH, 1.6, 0, .8, 0, 1, paint);
+			break;
+		case Green::Flowers: { // A ring of flowers with a path to it, and benches that look at it.
+			this->Put(piece::FLOWER_RING, 0, 0, 1, this->r.In(0, 6), std::min(1.5, R / 3.4));
+			this->Path(1.3);
+			for (double k : {-1.0, 1.0}) this->Put(piece::BENCH, 0, k * 2.3, .85, -k * Pi / 2, 1, paint);
+			for (int i = 0; i < 4; i++) if (R > 5) { const double a = Pi / 4 + i * Pi / 2, q = R * .66; if (i % 2 || !this->Shade(q * std::cos(a), q * std::sin(a), .85)) this->Put(piece::BORDER, q * std::cos(a), q * std::sin(a), 1.4, a + Pi); }
+			break;
+		}
+		case Green::Rest: { // A table in the shade.
+			this->Put(crossing, 0, 0, 1.7);
+			this->Over(piece::TABLE, 0, 0, this->r.In(-.3, .3), .85, Rgb(0xF4EFE2));
+			this->Path(1.8);
+			const int trees = R > 7 ? 3 : 2;
+			const double from = this->r.In(1.4, 2.4);
+			for (int i = 0; i < trees; i++) { const double a = from + i * 2 * Pi / 3; this->Shade(R * .62 * std::cos(a), R * .62 * std::sin(a)); this->Put(piece::BENCH, R * .5 * std::cos(a + 1), R * .5 * std::sin(a + 1), .85, a + 1 + Pi, 1, paint); }
+			break;
+		}
+		case Green::Orchard: {
+			const double step = 4.4;
+			const int tree = hot ? piece::CITRUS : piece::APPLE;
+			const int across = static_cast<int>(R / step);
+			int count = 0;
+			for (int i = -across; i <= across; i++) for (int k = -across; k <= across; k++) {
+				if (count >= 9 || this->r.Chance(.16)) continue;
+				count += this->Put(tree, i * step + this->r.Around(.3), k * step + this->r.Around(.3), 1.0, this->r.In(0, 6), this->r.In(.72, 1.02), WHITE, .7);
+			}
+			this->Put(piece::CRATES, step / 2, step / 2, .8, this->r.In(0, 6));
+			this->Put(piece::BENCH, step / 2, -step / 2, .85, 0, 1, paint);
+			if (this->art.year < 1970) for (int i = 0; i < 4; i++) this->Put(piece::HEN, this->r.Around(R * .7), this->r.Around(R * .7), .3, this->r.In(0, 6));
+			break;
+		}
+		case Green::Play: {
+			const double turn = this->r.Chance(.5) ? 1 : -1;
+			this->Put(piece::SANDPIT, 0, 0, 1.9);
+			this->Path(2.1);
+			this->Put(piece::SWING, -R * .5, turn * R * .38, 2.1, .4 * turn);
+			this->Put(piece::SLIDE, -R * .45, -turn * R * .42, 2.6, turn * .9, 1, WHITE);
+			this->Put(piece::BENCH, 1.4, turn * 2.9, .85, -turn * Pi / 2, 1, paint);
+			this->Put(piece::BENCH, 1.4, -turn * 2.9, .85, turn * Pi / 2, 1, paint);
+			if (R > 8) { this->Put(piece::HOPSCOTCH, R * .4, turn * R * .55, 2.4); this->Put(piece::ROUND_BENCH, R * .4, -turn * R * .55, 1.4); if (this->used.back().half == 1.4) this->Over(hot ? piece::PALM : piece::BIRCH, R * .4, -turn * R * .55, turn, .7); }
+			this->Shade(-R * .85, 0, .9);
+			break;
+		}
+		case Green::Allotment: { // Rows of beds in a low fence, each half with its own shed.
+			const double hx = R * .68, hy = R * .68;
+			this->Path(hx + .4);
+			for (double x = hx - .9; x > -hx + 1; x -= 1.5) this->Put(piece::STONE_PATH, x, 0, .5, 0, 1, WHITE, .3);
+			for (double side : {-1.0, 1.0}) {
+				this->Put(piece::GARDEN_SHED, -hx + 1.7, side * (hy - 1.9), 1.7, 0, 1, Rgb(SHEDS[this->r.Below(5)]));
+				if (R > 9) this->Put(this->r.Chance(.5) ? piece::GLASS_HOUSE : piece::APPLE, hx - 2.1, side * (hy - 2.1), 1.8, Pi / 2, .9);
+				this->Put(piece::COMPOST, -hx + .9, side * 1.4, .6);
+				for (double x = hx - 1.3; x > -hx + 3; x -= 2) for (double y = 2.4; y < hy - .7; y += 3.3) this->Put(this->r.Chance(.6) ? piece::VEGETABLES : piece::BEANS, x, side * y, .98, 0, .9, WHITE, .5);
+			}
+			this->Fence(hx, hy, this->r.Chance(.5) ? piece::PICKETS : piece::HEDGE, WHITE);
+			break;
+		}
+		case Green::Washing: {
+			const double lean = this->r.In(-.5, .5);
+			for (double x : {-2.4, .2, 2.8}) this->Put(piece::LAUNDRY, x, this->r.Around(.4), 1.28, lean * .3);
+			this->Put(piece::WATER_PUMP, R * .55, -R * .5, .9, 0, 1, Rgb(0x3E6B52));
+			this->Put(piece::BENCH, 0, R * .62, .85, -Pi / 2, 1, paint);
+			this->Shade(-R * .6, R * .5, .85);
+			break;
+		}
+		case Green::Paddock: { // Somebody still keeps a cow, or some hens.
+			const double h = R * .66;
+			this->Put(piece::TROUGH, h - 1.4, h - 1.8, 1.1, 0);
+			this->Put(piece::HAY, -h + 2.2, h - 2.2, 1.7, this->r.In(0, 6), .8);
+			this->Put(piece::GARDEN_SHED, -h + 1.8, -h + 1.9, 1.7, 0, 1, Rgb(SHEDS[this->r.Below(5)]));
+			if (!cold && R > 7) { this->Put(piece::COW_LYING, h * .2, -h * .5, 1.2, this->r.In(0, 6)); }
+			for (int i = 0; i < 6; i++) this->Put(piece::HEN, this->r.Around(h * .8), this->r.Around(h * .8), .3, this->r.In(0, 6));
+			this->Fence(h, h, piece::PICKETS, Rgb(0xB88B5C));
+			break;
+		}
+		case Green::Pond: {
+			const double size = std::min(1.0, (R - 2.6) / 7.4), wide = 7.4 * size;
+			if (!this->Put(piece::POND, 0, 0, wide, this->r.In(-.4, .4), size, WHITE, .35)) { this->Put(piece::FLOWER_RING, 0, 0, 1, 0, 1.4, WHITE, .6); this->Shade(-R * .5, R * .4); this->Shade(-R * .3, -R * .5); break; }
+			const double from = this->r.In(0, 1);
+			for (int i = 0; i < 4; i++) { const double a = from + i * Pi / 2 + .5, q = wide + 1.1; if (i == 0) this->Put(piece::BENCH, q * std::cos(a), q * std::sin(a), .85, a + Pi, 1, paint); else if (i < 3) this->Over(hot ? piece::PALM : piece::WILLOW, (R - 1) * std::cos(a), (R - 1) * std::sin(a), a, .55); }
+			break;
+		}
+		case Green::Goals: { // Two goals and a worn lawn between them.
+			const double q = std::min(9.5, R - 2.4);
+			for (double k : {-1.0, 1.0}) this->Put(piece::GOAL, 0, k * q, 2.2, k * Pi / 2, .8, WHITE, .6);
+			this->used.push_back({0, 0, q - 2.6});
+			for (double k : {-1.0, 1.0}) { this->Put(piece::BENCH, -R * .62, k * 1.4, .85, 0, 1, paint); this->Shade(-R * .72, k * R * .5); }
+			this->Put(piece::BICYCLE, -R * .55, 3.4, .8, .4, .95, paint);
+			break;
+		}
+		case Green::Music: {
+			this->Put(piece::BANDSTAND, 0, 0, 4, 0, .85, WHITE, .5);
+			this->Path(4.2);
+			for (int i = 0; i < 6; i++) { const double a = (i + .5) * Pi / 3; if (i % 2) this->Shade((R - 1.6) * std::cos(a), (R - 1.6) * std::sin(a)); else this->Put(piece::BENCH, 5.6 * std::cos(a), 5.6 * std::sin(a), .85, a + Pi, 1, paint); }
+			for (double a : {Pi / 2, -Pi / 2, Pi}) this->Put(piece::FLOWER_RING, 6.4 * std::cos(a), 6.4 * std::sin(a), 1, a);
+			break;
+		}
+		default: { // A corner that nobody mows.
+			const int trees = 1 + static_cast<int>(R / 5);
+			for (int i = 0; i < trees; i++) { const double a = this->r.In(0, 2 * Pi), q = R * std::sqrt(this->r.In(0, .5)); this->Shade(q * std::cos(a), q * std::sin(a), 1.1); }
+			this->Put(cold || this->r.Chance(.5) ? piece::STUMP : piece::ROCKS, this->r.Around(R * .5), this->r.Around(R * .5), .8, this->r.In(0, 6), .8);
+			this->Put(piece::LOG, this->r.Around(R * .5), this->r.Around(R * .5), 1.8, this->r.In(0, 6), .8, WHITE, .3);
+			this->Wild(static_cast<int>(R));
+			break;
+		}
+	}
+	this->Wild(2 + static_cast<int>(R * (this->art.city ? .3 : .5)));
+	return std::move(this->out);
+}
+
+} // namespace
+
+Green GreenOf(const GreenArt &art)
+{
+	Random r(art.seed * 31 + 0x6EE4);
+	struct Wish { Green what; double least, city, village; };
+	const bool old = art.year < 1955, late = art.year >= 1900;
+	const Wish ALL[] = {
+		{Green::Tree, GREEN_LEAST, art.radius < 5 ? 3. : 0, art.radius < 5 ? 3. : 0}, {Green::Flowers, 3.4, 3, 1.5}, {Green::Rest, 4, 2.5, 1.5}, {Green::Orchard, 6, .3, 3},
+		{Green::Play, 6.8, late ? 3. : 1, late ? 2.5 : 1}, {Green::Allotment, 6.5, .5, old ? 4. : 2.5}, {Green::Washing, 5, old ? .6 : .2, old ? 2. : .8},
+		{Green::Paddock, 6, 0, old ? 1.8 : .5}, {Green::Pond, 7.5, 1.5, 1}, {Green::Goals, 9.5, late ? 1.5 : 0, late ? 1.5 : 0}, {Green::Music, 9.5, 1.6, .5}, {Green::Meadow, 4, 1.5, 2},
+	};
+	double sum = 0;
+	for (const Wish &w : ALL) if (art.radius >= w.least) sum += art.city ? w.city : w.village;
+	double pick = r.Unit() * sum;
+	for (const Wish &w : ALL) if (art.radius >= w.least && (pick -= art.city ? w.city : w.village) < 0) return w.what;
+	return Green::Tree;
+}
+
+std::vector<Placement> BuildGreen(const GreenArt &art) { return Greener(art).Run(); }
+
+std::vector<Placement> SampleGreens(Clime clime, int year)
+{
+	std::vector<Placement> out;
+	for (int k = 0; k < 12; k++) {
+		GreenArt a;
+		a.clime = clime; a.year = year; a.radius = k < 3 ? 6 : 11;
+		a.frame.o = {(k / 4 - 1) * -27., (k % 4 - 1.5) * 27., 0};
+		for (a.seed = 1; a.seed < 4000; a.seed++) { a.city = a.seed % 2; if (GreenOf(a) == static_cast<Green>(k == 0 ? 11 : k)) break; }
+		const std::vector<Placement> one = BuildGreen(a);
+		out.insert(out.end(), one.begin(), one.end());
+	}
+	return out;
+}
+
 V3 RoofTint(uint64_t town, uint64_t seed, bool slate)
 {
 	/* As clay, brown, dark red, weathered, sand, mossy and orange. The slates: blue, black, purple, green, pale and grey. */

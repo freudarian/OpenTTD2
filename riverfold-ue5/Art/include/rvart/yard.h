@@ -67,6 +67,26 @@ double PatchRoom(const V3 &at, const SafeFunction<bool(double x, double y)> &tak
 /** From 1 m: flowers, a pump, a kiosk, a tree with a bench around it, and from 5 m a small square with a fountain. Empty below 1 m. */
 std::vector<Placement> BuildPatch(const PatchArt &art);
 
+/** A lawn that belongs to nobody: the people of the town make something of it. */
+struct GreenArt {
+	Frame frame;                      ///< Its middle on the land, with x to the nearest street.
+	double radius = 8;                ///< Free all around. Up to GREEN_MOST.
+	uint64_t seed = 0;
+	int year = 1900;
+	bool city = false;                ///< Between flats and offices: a small park. Else also vegetables, washing and animals.
+	Clime clime = Clime::Mild;
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	SafeFunction<bool(double x, double y)> taken;    ///< A tree that stands there already, in the same frame.
+};
+constexpr double GREEN_MOST = 15;     ///< The largest circle.
+constexpr double GREEN_LEAST = 2.6;
+enum class Green : uint8_t { Tree, Flowers, Rest, Orchard, Play, Allotment, Washing, Paddock, Pond, Goals, Music, Meadow, End };
+/** What a lawn becomes. The same answer for the same seed. */
+Green GreenOf(const GreenArt &art);
+std::vector<Placement> BuildGreen(const GreenArt &art);
+/** All kinds in rows, for a picture. */
+std::vector<Placement> SampleGreens(Clime clime = Clime::Mild, int year = 1930);
+
 /** Parts of a fence from a to b that follow the ground, with parts of 6 m where it is straight. a, b and ground are seen from `frame`. `which` is PICKETS, HEDGE, PLANK_FENCE, GARDEN_WALL or MUD_WALL. */
 void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int which, V3 tint, const SafeFunction<double(double x, double y)> &ground, const SafeFunction<bool(double x, double y)> &taken = {});
 

@@ -40,6 +40,7 @@ struct FRvHomes
 	TSharedPtr<FRvGpuMesh> Bodies;             ///< Platforms, which bend with the tracks.
 	TSharedPtr<FRvGpuMesh> Far;                ///< All buildings of the square as one simple shape, for level 1. Only with -RvFarTowns or -RvFarWorks.
 	FVector Origin = FVector::ZeroVector;
+	bool bGreens = false;                      ///< Lawns that were made for the free ground of now: a new road, station or headquarters makes them again.
 	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
 
