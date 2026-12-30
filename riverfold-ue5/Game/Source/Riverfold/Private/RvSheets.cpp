@@ -9,6 +9,11 @@
 #include "rvui/own_music.h"
 #include "rvui/style.h"
 #include "ImageUtils.h"
+#include "ImageCore.h"
+#include "Async/Async.h"
+#include "Misc/FileHelper.h"
+#include "Modules/ModuleManager.h"
+#include <map>
 #include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformProcess.h"
@@ -75,7 +80,7 @@ void ARvPlayer::SyncBench()
 		SendUi(Index);
 	}
 	else if (Index >= 0 && !bHand) ClosePane(Index);
-	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr); }
+	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; SeenTurn++; World->WantFresh(nullptr); }
 	bUi = Panes.Num() > 0;
 }
 
@@ -156,7 +161,7 @@ void ARvPlayer::CloseUi()
 {
 	while (Bench.Cancel()) {}
 	while (Panes.Num()) ClosePane(Panes.Num() - 1);
-	Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr);
+	Seen = rvui::Preview(); SeenKey = 0; SeenTurn++; World->WantFresh(nullptr);
 	bUi = false; bUiAsked = false; bHand = false;
 }
 
@@ -194,7 +199,9 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 		if (!R.act.Nothing())
 		{
 			/* What a tool of a bar builds: the bench hears how it went, and other windows open beside the bar. */
+			bBenchActs = bOfBar;
 			const bool bOk = DoUi(R.act, bOfBar ? -1 : Slot);
+			bBenchActs = false;
 			if (bOfBar && !R.act.commands.empty()) { BenchDone += bOk; World->WithWorld([&](const rv::World& W) { Bench.Built(W, bOk); }); SyncBench(); }
 		}
 		if (R.ask && HasHand()) { UiAsked = *R.ask; UiAskedSlot = Slot; bUiAsked = true; UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiArea.clear(); }
@@ -203,14 +210,15 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 			const rvui::Thought T = rvui::Think(W, Bench.hand ? *Bench.hand : Hand);
 			if (T.key == SeenKey) return;
 			SeenKey = T.key;
-			Seen = T ? T.work(W.land) : rvui::Preview();
-			World->WantFresh(&Seen);
+			if (T) World->Ponder(SeenTurn, T.work); else { Seen = rvui::Preview(); SeenTurn++; World->WantFresh(nullptr); }
 		});
 	};
+	World->Pondered(SeenTurn, Seen);
+	const FRvSlow Slow(TEXT("hand"));
 	/* A short click can go down and up within one frame: the tool sees both. */
 	if (bHit && bOver && !bHandDown) { bHandDown = true; Look(true); }
 	if (HasHand() && bHandDown && !bDown) { bHandDown = false; Look(false); }
-	else if (HasHand() && HandWait >= 0.1) Look(bHandDown);
+	else if (HasHand() && HandWait >= 0.1 && (World->IsStill() || HandWait >= 0.25)) Look(bHandDown); // Rather a frame later than waiting for the rules.
 }
 
 /** Everything that a click does, in the order of Docs/windows.md. */
@@ -238,6 +246,8 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 	if (Act.run) if (const std::string Wrong = Act.run(); !Wrong.empty()) { Tell(Words(Wrong), false); return false; }
 	if (World->IsGone()) return true; // It was the way out of this world.
 	FUiWork Work;
+	Work.bBench = bBenchActs;
+	if (bBenchActs && Seen.ok) Work.Marks = Seen.marks;
 	Work.bShelf = Panes.IsValidIndex(PaneOf(Slot)) && Panes[PaneOf(Slot)].bShelf; // Rules of the next game: no world hears of them.
 	Work.Act = Act; Work.Slot = Slot; Work.bInPlace = bInPlace; Work.List = Act.commands;
 	return GoOnUi(MoveTemp(Work));
@@ -285,7 +295,9 @@ void ARvPlayer::HearHost(uint32 Number, const rv::Result& R)
 	FUiWork Work = MoveTemp(Found->second);
 	UiWaits.erase(Found);
 	HearUi(Work, R);
-	GoOnUi(MoveTemp(Work));
+	const bool bBench = Work.bBench;
+	/* What the tool of a bar thought to have built is not there: its line does not go on from there. */
+	if (!GoOnUi(MoveTemp(Work)) && bBench && Bench.hand) { World->WithWorld([&](const rv::World& W) { Bench.Built(W, false); }); SyncBench(); }
 }
 
 void ARvPlayer::EndUi(const FUiWork& Work)
@@ -456,12 +468,45 @@ bool ARvPlayer::TypeUi(APlayerController* PC)
 	return true;
 }
 
-UTexture2D* ARvHud::Choice(const char* Name)
+/** Reading a file and unpacking it takes some milliseconds, and a window of a tool shows more than ten. So that is done on other threads, and the picture comes a few frames later. */
+UTexture2D* ARvHud::Choice(const char* Name, bool& bComes)
 {
+	bComes = false;
 	const FName Key(UTF8_TO_TCHAR(Name));
 	if (const TObjectPtr<UTexture2D>* Found = Choices.Find(Key)) return Found->Get();
-	const FString File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png");
-	UTexture2D* Made = FPaths::FileExists(File) ? FImageUtils::ImportFileAsTexture2D(File) : nullptr;
+	struct FMade { int32 Wide = 0, High = 0; TArray64<uint8> Pixels; };
+	static std::map<std::string, TFuture<TSharedPtr<FMade>>> Making;
+	const auto Is = Making.find(Name);
+	bComes = true;
+	if (Is == Making.end())
+	{
+		FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
+		Making.emplace(Name, Async(EAsyncExecution::ThreadPool, [File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png")]() -> TSharedPtr<FMade> {
+			TArray<uint8> Bytes;
+			FImage Image;
+			auto Made = MakeShared<FMade>();
+			if (!FPaths::FileExists(File) || !FFileHelper::LoadFileToArray(Bytes, *File) || !FImageUtils::DecompressImage(Bytes.GetData(), Bytes.Num(), Image)) return Made;
+			Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+			Made->Wide = Image.SizeX; Made->High = Image.SizeY; Made->Pixels = MoveTemp(Image.RawData);
+			return Made;
+		}));
+		return nullptr;
+	}
+	if (!Is->second.IsReady()) return nullptr;
+	const TSharedPtr<FMade> Done = Is->second.Get();
+	Making.erase(Is);
+	bComes = false;
+	UTexture2D* Made = Done->Wide > 0 && Done->High > 0 && Done->Pixels.Num() >= int64(Done->Wide) * Done->High * 4 ? UTexture2D::CreateTransient(Done->Wide, Done->High, PF_B8G8R8A8) : nullptr;
+	if (Made)
+	{
+		Made->SRGB = true;
+		Made->Filter = TF_Bilinear;
+		Made->AddressX = Made->AddressY = TA_Clamp;
+		FTexture2DMipMap& Mip = Made->GetPlatformData()->Mips[0];
+		FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Done->Pixels.GetData(), SIZE_T(Done->Wide) * Done->High * 4);
+		Mip.BulkData.Unlock();
+		Made->UpdateResource();
+	}
 	Choices.Add(Key, Made);
 	return Made;
 }

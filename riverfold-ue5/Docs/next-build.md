@@ -126,7 +126,7 @@ Compare with version 28 on the same map, with no other game or compiler running:
 
 # The build after it (version 30)
 
-This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 are small commits of their own that can be taken alone. Joined for 30: playing together (0hgo8s 55714f9cb), the newest models (xop689 a9f79020b) and the click test of whole lines (69k0le 358b1368b). Never built in Unreal.
+This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 are small commits of their own that can be taken alone. Joined for 30: playing together (0hgo8s 55714f9cb), the newest models (xop689 a9f79020b) and the whole lines with the real mouse, `-RvLines`, see [bars.md](bars.md) (69k0le 28fce174a). Never built in Unreal.
 
 `Scripts/dev.sh assets` for everything again: `M_ArtBare` is new (no snow on people, animals and goods), `M_Art` is made anew and `M_Shore` changed. There are no new pieces.
 
@@ -145,4 +145,4 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 4. **Far shapes**: `-RvFarTowns` and `-RvFarWorks` are both off. Measure them each alone, and together, above a large town and above a large industry. If they win and look the same from 1,300 m, turn them on.
 5. **Snow**: people, cows and goods have no white backs. Calm banks have ice while snow lies.
 
-Not there yet: what a guest asked for is only drawn when the host has done it, and models and sounds of add-ons that come from a host.
+Not there yet: own models and sounds of add-ons, also those that come from a host. Languages of a host do work.

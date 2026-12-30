@@ -87,6 +87,7 @@ void ARvWorld::Setup()
 	Housed = MakeShared<TQueue<FRvHomes, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Laid = MakeShared<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Thought = MakeShared<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
+	Ponderings = MakeShared<TQueue<TSharedPtr<FPondered>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	MakeWorld();
 
 	/* All pieces of land have the same triangles: a grid, and a skirt that hangs down around it and hides the seams. */
@@ -194,6 +195,19 @@ std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); r
 void ARvWorld::ClosePage() { FScopeLock Lock(&Shared->DeskLock); if (Shared->Desk) Shared->Desk->ClosePage(FPlatformTime::Seconds()); }
 
 int32 GRvLinesMade = 0, GRvLandMade = 0, GRvTiles = 0; // Counted for -RvSlow.
+
+static bool RvTellsSlow() { static const bool bSlow = FParse::Param(FCommandLine::Get(), TEXT("RvSlow")); return bSlow; }
+void FRvSlow::Part(const TCHAR* Which)
+{
+	const double Now = FPlatformTime::Seconds();
+	if (RvTellsSlow() && Now - Mark > 0.001) Parts += FString::Printf(TEXT(" %s %.0f"), Which, (Now - Mark) * 1000);
+	Mark = Now;
+}
+FRvSlow::~FRvSlow()
+{
+	const double Took = FPlatformTime::Seconds() - Start;
+	if (RvTellsSlow() && Took > 0.004) UE_LOG(LogTemp, Display, TEXT("Riverfold slow %s: %.0f ms%s%s"), Name, Took * 1000, Parts.IsEmpty() ? TEXT("") : TEXT(":"), *Parts);
+}
 
 /* The open window of the library Ui. A step makes it again some times in a second; a click makes it at once, also while the game is paused. */
 static FCriticalSection GUiLock;
@@ -968,6 +982,7 @@ void ARvWorld::FollowNetwork()
 	{
 		static const Network Nothing;
 		const Network& Old = ShownNet ? *ShownNet : Nothing;
+		bool bCanals = false;
 		auto Cell = [&](Vec2 P) -> FRvLineCell& { FRvLineCell& C = LineCells.FindOrAdd(LineCell(P)); C.Wanted++; return C; };
 		auto Middle = [](const Edge& E) { return E.line[E.line.size() / 2]; };
 		for (uint32 i = 1; i < FMath::Max(Old.nodes.size(), Now->nodes.size()); i++)
@@ -990,6 +1005,7 @@ void ARvWorld::FollowNetwork()
 			auto Special = [](const Edge* Of) { return Of && std::any_of(Of->bridge.begin(), Of->bridge.end(), [](uint8 Bed) { return Bed != 0; }); };
 			if (A && A->kind == Kind::Canal) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Canals.Remove(i); C.Wanted++; }
 			if (B && B->kind == Kind::Canal) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Canals.Add(i); C.Wanted++; }
+			bCanals |= (A && A->kind == Kind::Canal) || (B && B->kind == Kind::Canal);
 			auto Rails = [](const Edge* Of) { return Of && Of->kind == Kind::Road && (Of->tram || !SpecOf(Of->road).cars); };
 			if (Rails(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Trams.Remove(i); C.Wanted++; }
 			if (Rails(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Trams.Add(i); C.Wanted++; }
@@ -1017,7 +1033,7 @@ void ARvWorld::FollowNetwork()
 			if (Deep(A) || Deep(B)) Touch(0, Rect);
 		}
 		ShownNet = Now;
-		ShowAqueducts();
+		if (bCanals) ShowAqueducts();
 		Changes++;
 	}
 	if (Moment->Houses != ShownHouses)
@@ -1122,17 +1138,18 @@ void ARvWorld::UpdateHomes()
 		BusyHomes--;
 		FRvHomeCell& C = HomeCells[Done.Cell];
 		C.bBusy = false;
-		C.Content = MoveTemp(Done);
-		C.Lights = std::make_shared<const std::vector<art::NightLight>>(std::move(C.Content.Lights));
+		C.Content = MakeShared<FRvHomes>(MoveTemp(Done));
+		FRvHomes& Is = *C.Content;
+		C.Lights = std::make_shared<const std::vector<art::NightLight>>(std::move(Is.Lights));
 		C.Version++;
 		C.Next = 0;
-		if (C.Content.Fields) C.Content.Fields->Upload();
-		if (C.Content.Fields && !C.Fields) C.Fields = AddPatch(FieldMaterial, false);
-		if (C.Fields) C.Fields->Show(C.Content.Fields, C.Content.Origin);
-		if (C.Content.Bodies) C.Content.Bodies->Upload();
-		if (C.Content.Bodies && !C.Bodies) C.Bodies = AddPatch(ArtMaterial, true);
-		if (C.Bodies) C.Bodies->Show(C.Content.Bodies, C.Content.Origin);
-		if (C.Content.Far) C.Content.Far->Upload();
+		if (Is.Fields) Is.Fields->Upload();
+		if (Is.Fields && !C.Fields) C.Fields = AddPatch(FieldMaterial, false);
+		if (C.Fields) C.Fields->Show(Is.Fields, Is.Origin);
+		if (Is.Bodies) Is.Bodies->Upload();
+		if (Is.Bodies && !C.Bodies) C.Bodies = AddPatch(ArtMaterial, true);
+		if (C.Bodies) C.Bodies->Show(Is.Bodies, Is.Origin);
+		if (Is.Far) Is.Far->Upload();
 		C.bFar = false;
 		if (C.Far) C.Far->Show(nullptr, FVector::ZeroVector);
 	}
@@ -1147,7 +1164,9 @@ void ARvWorld::UpdateHomes()
 		for (const FVector& E : MoreEyes) Away = FMath::Min(Away, FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(FVector2D(E))) + 60); // They hang low, and their picture is small.
 		int32 Level = 0;
 		while (Level < 3 && Away < Far[Level + 1] * (C.Level > Level ? 1.15 : 1)) Level++;
-		if (Level > 0 && C.Content.Until <= Moment->Day) { C.Content.Until = MAX_int32; C.Wanted++; }
+		if (Level > 0 && C.In().Until <= Moment->Day) { C.Content->Until = MAX_int32; C.Wanted++; }
+		/* Far behind the last level nothing of it is shown, and the lists of its pieces go: a long flight over the region would keep them all. They are made again when somebody comes back. */
+		if (C.Content && Away > 12000 && Level == 0 && C.Level == 0 && !C.bBusy && C.Next >= art::piece::COUNT) { C.Content.Reset(); C.Lights.reset(); C.Wanted++; }
 		if (Level > 0 && !C.bBusy && C.Asked != C.Wanted && C.Next >= art::piece::COUNT && BusyHomes < 8)
 		{
 			C.Asked = C.Wanted;
@@ -1165,18 +1184,18 @@ void ARvWorld::UpdateHomes()
 		if (Level > 0 && C.Asked != C.Wanted) bComplete = false;
 		if (C.Next >= art::piece::COUNT && Level != C.Level) { C.Level = Level; C.Next = 0; }
 		/* The simple shape comes before the pieces go, and stays until they are back. */
-		if (const bool bWant = C.Content.Far && (C.Level == 1 || (C.bFar && C.Next < art::piece::COUNT)); bWant != C.bFar)
+		if (const bool bWant = C.In().Far && (C.Level == 1 || (C.bFar && C.Next < art::piece::COUNT)); bWant != C.bFar)
 		{
 			C.bFar = bWant;
 			if (!C.Far) C.Far = AddPatch(ArtMaterial, true);
-			C.Far->Show(bWant ? C.Content.Far : nullptr, bWant ? C.Content.Origin : FVector::ZeroVector);
+			C.Far->Show(bWant ? C.In().Far : nullptr, bWant ? C.In().Origin : FVector::ZeroVector);
 		}
 		for (; C.Next < art::piece::COUNT && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
 		{
 			const int32 k = C.Next;
 			FRvHomeCell::FPart* Part = C.Parts.Find(k);
-			const TArray<FTransform>& Where = C.Content.Where[k];
-			if (Levels[k] > C.Level || Where.IsEmpty() || (C.Level == 1 && C.Content.Far && RvFar(k)))
+			const TArray<FTransform>& Where = C.In().Where[k];
+			if (Levels[k] > C.Level || Where.IsEmpty() || (C.Level == 1 && C.In().Far && RvFar(k)))
 			{
 				if (!Part) continue;
 				Part->Component->ClearInstances();
@@ -1196,7 +1215,7 @@ void ARvWorld::UpdateHomes()
 			else Part->Component->ClearInstances();
 			Part->Version = C.Version;
 			Part->Component->AddInstances(Where, false, true, false);
-			Part->Component->SetCustomData(0, Where.Num() - 1, C.Content.Tint[k], true);
+			Part->Component->SetCustomData(0, Where.Num() - 1, C.In().Tint[k], true);
 		}
 		if (C.Next < art::piece::COUNT) bComplete = false;
 	}
@@ -1282,9 +1301,34 @@ void ARvWorld::WantMark(uint32 Edge)
 	Mark = E ? MakeMark(*E) : nullptr;
 }
 
-void ARvWorld::WantFresh(const rvui::Preview* Seen)
+static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok) : nullptr; }
+void ARvWorld::WantFresh(const rvui::Preview* Seen) { Fresh = Seen ? FreshOf(*Seen, Shared->World->land) : nullptr; }
+
+void ARvWorld::Ponder(uint32 Turn, std::function<rvui::Preview(const Terrain&)> Work)
 {
-	Fresh = Seen && Seen->shown && Seen->after && !Seen->edges.empty() ? MakeFresh(*Seen->after, Seen->edges, Shared->World->land, Seen->ok) : nullptr;
+	if (bPondering) { NextTurn = Turn; NextPonder = MoveTemp(Work); return; }
+	bPondering = true;
+	UE::Tasks::Launch(TEXT("RvPonder"), [Shared = Shared, Out = Ponderings, Turn, Work = MoveTemp(Work)] {
+		TSharedPtr<FPondered> Done = MakeShared<FPondered>();
+		Done->Turn = Turn;
+		if (const FRvReading May(*Shared); May) { Done->Seen = Work(Shared->World->land); Done->Look = FreshOf(Done->Seen, Shared->World->land); }
+		Out->Enqueue(MoveTemp(Done));
+	}, UE::Tasks::ETaskPriority::High);
+}
+void ARvWorld::Pondered(uint32 Turn, rvui::Preview& Seen)
+{
+	TSharedPtr<FPondered> Done;
+	while (Ponderings->Dequeue(Done))
+	{
+		bPondering = false;
+		if (Done->Turn != Turn) continue; // Of a tool that went away.
+		Seen = MoveTemp(Done->Seen);
+		Fresh = MoveTemp(Done->Look);
+	}
+	if (bPondering || !NextPonder) return;
+	auto Work = MoveTemp(NextPonder);
+	NextPonder = nullptr;
+	if (NextTurn == Turn) Ponder(Turn, MoveTemp(Work));
 }
 
 /** Plans on a worker thread. When the mouse moves faster than that, only the newest place counts. */
@@ -1585,7 +1629,7 @@ void ARvWorld::TouchTiles(const std::vector<int>& Tiles)
 		}
 		/* Fields lie on the land, and houses stand on it. */
 		for (int32 y = -1; y <= 1; y++) for (int32 x = -1; x <= 1; x++)
-			if (FRvHomeCell* C = HomeCells.Find(LineCell({Rect.x0 + 32.0 + x * LINES, Rect.y0 + 32.0 + y * LINES}))) if ((x == 0 && y == 0 && C->Houses.IsEmpty()) || C->Content.Fields) C->Wanted++;
+			if (FRvHomeCell* C = HomeCells.Find(LineCell({Rect.x0 + 32.0 + x * LINES, Rect.y0 + 32.0 + y * LINES}))) if ((x == 0 && y == 0 && C->Houses.IsEmpty()) || C->In().Fields) C->Wanted++;
 	}
 }
 
@@ -1797,7 +1841,7 @@ bool ARvWorld::Settle()
 	Stepping.Wait();
 	if (FPlatformTime::Seconds() - Waited > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold waited %.0f ms for a step"), (FPlatformTime::Seconds() - Waited) * 1000);
 	const uint64 Old = Moment->Tick;
-	if (Stepping.GetResult().Now) Adopt(Stepping.GetResult());
+	if (Stepping.GetResult().Now) { const FRvSlow Slow(TEXT("look at a new step")); Adopt(Stepping.GetResult()); }
 	Stepping = {};
 	Evening->Look();
 	/* No new step: a guest waits for the host. The picture stays at the end of the last one. */
@@ -1851,10 +1895,11 @@ void ARvWorld::Hurry(int32 Steps)
 FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 {
 	const double Start = FPlatformTime::Seconds();
-	Settle();
+	FRvSlow Slow(TEXT("click"));
+	Settle(); Slow.Part(TEXT("waits"));
 	rvui::GameLoop& Game = Evening->Loop();
 	const Command Asked{Game.together.Player(), What, Game.together.Company()};
-	const rvui::Together::Answer Answer = Game.Do(Asked);
+	const rvui::Together::Answer Answer = Game.Do(Asked); Slow.Part(TEXT("rules"));
 	FRvDone R;
 	static_cast<Result&>(R) = Answer.result;
 	/* A guest only asks. What came of it is in URvEvening::Answers later, with this number. Until then the player goes on as if it went well. */
@@ -1868,10 +1913,11 @@ FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 		if (Shared->World->Money()) Copy->Books = TakeBooks(*Shared->World);
 		Now = Copy;
 	}
+	Slow.Part(TEXT("copies"));
 	Evening->TakeDone();
 	FRvStepped Stepped{Now, Evening->TakeTiles()};
-	TakeWaters(*Shared->World, Stepped);
-	Adopt(Stepped);
+	TakeWaters(*Shared->World, Stepped); Slow.Part(TEXT("water"));
+	Adopt(Stepped); Slow.Part(TEXT("shows"));
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
 	if (!(GRvTaste.style == rvui::Style())) R.message = rvui::Written(GRvTaste.style, R.message); // As the windows write it.
 	return R;
@@ -2035,7 +2081,7 @@ void ARvWorld::UpdateGlass()
 			const FBox2D Square(FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF, FVector2D(Key % 125 + 1, Key / 125 + 1) * LINES - REGION_HALF);
 			const double Away = FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(Eye));
 			if ((Away < 800) != bNear) continue;
-			for (auto& [Piece, Part] : C.Parts) See(Part.Component, How(C.Content.Things[Piece], Square, Away));
+			for (auto& [Piece, Part] : C.Parts) See(Part.Component, How(C.In().Things[Piece], Square, Away));
 			if (C.Far) C.Far->SetHiddenInGame(Glass.shown[size_t(rvui::Thing::Houses)] <= 0.001);
 			if (Late()) return;
 		}

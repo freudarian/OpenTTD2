@@ -1,6 +1,7 @@
 // The camera, the tools and the speed test.
 #pragma once
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
@@ -13,6 +14,7 @@
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "rvui/page.h"
+#include <map>
 #include "RvPlayer.generated.h"
 
 class ARvWorld;
@@ -147,6 +149,7 @@ public:
 	rvui::Bench Bench;                       ///< The build bars: one for each kind of transport, and the tool that one of them gave. See Docs/bars.md.
 	rvui::Preview Seen;                      ///< What a click with the tool in the hand would do: marks on the land and words beside the mouse.
 	uint64 SeenKey = 0;
+	uint32 SeenTurn = 0;                     ///< Counts when a tool goes away: answers from before it are not for the next one.
 	int32 BenchDone = 0;                     ///< How often a tool of a bar built something.
 	void OpenBar(int32 Which);               ///< A place in rvui::Bars(). The bar that is open closes.
 	void SyncBench();                        ///< The windows of the bar and of its tool follow the bench.
@@ -175,12 +178,13 @@ public:
 	uint32 VehicleNear(const FVector2D& At, int32 Sort) const;
 	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
 	/** A click of a window that is being carried out. As a guest it waits for the host after each command, because the next one may need what the last one made. */
-	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false, bShelf = false; std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
+	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false, bShelf = false, bBench = false; std::vector<rvui::Mark> Marks; /* On the land as long as the host has not answered. */ std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
 	std::map<uint32, FUiWork> UiWaits;       ///< By the number of the command that is under way.
 	bool GoOnUi(FUiWork Work);
 	void HearUi(FUiWork& Work, const rv::Result& R);
 	void EndUi(const FUiWork& Work);
 	void HearHost(uint32 Number, const rv::Result& R);
+	bool bBenchActs = false;                 ///< What DoUi carries out now comes from the tool of a bar.
 	uint8 WasMe = 1;                         ///< The company in the last frame.
 	double BrushOwed = 0;                    ///< Seconds that the brush of a guest has worked and the host does not know yet.
 	void PressUi(int32 Value);
@@ -391,7 +395,7 @@ private:
 	void DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy); ///< Beside the mouse, and always on the screen.
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawSeen(const ARvPlayer& P, float S);          ///< The preview of a tool of the library Ui.
-	UTexture2D* Choice(const char* Name);                ///< A picture of something to choose, from Content/Choices. Null: there is none.
+	UTexture2D* Choice(const char* Name, bool& bComes);  ///< A picture of something to choose, from Content/Choices. Null: there is none, or bComes: it is still being read.
 	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Choices;
 	void DrawMusic(ARvPlayer& P, float S);
 	bool DrawEyes(ARvPlayer& P, float S);         ///< Darkness, the edges of a photo, and the name of what the camera shows. True: nothing else belongs on the screen.
@@ -411,10 +415,10 @@ private:
 	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1, bool bPaper = false); ///< Paper: with a dark rim, for a light ground. On paper by itself.
 	/* The buttons of the bars: each group of tools stands in its own small landscape. See Art/PANELS.md. */
 	struct FBarLook { class UTexture2D* Picture = nullptr; float X = 0, Y = 0, Wide = 0, High = 0, IconX = 0, IconY = 0, IconSide = 0, KeyX = 0, KeyY = 0; };
-	TMap<uint32, FBarLook> BarLooks;
+	TMap<uint64, FBarLook> BarLooks;
+	struct FBarMade { std::vector<uint8_t> Pixels; int32 Wide = 0, High = 0; FBarLook Look; };
+	std::map<uint64, TFuture<TSharedPtr<FBarMade>>> BarMaking; ///< Being painted on other threads.
 	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> BarPictures;
-	float BarUnit = 0;
-	bool bBarDark = false;
 	const FBarLook& BarLook(int32 Scene, int32 Press, bool bSmall, float Unit);
 	/** @param P Null: the click is counted elsewhere. @param Unit Pixels for one unit of the bar. @return Its box. */
 	FBox2D SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString& Tip, float X, float Y, float Unit, bool bSmall, bool bOn, bool bCan, ERvAct Act, int32 Value, const FString& Key = FString());

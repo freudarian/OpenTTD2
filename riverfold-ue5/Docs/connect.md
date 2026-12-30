@@ -139,7 +139,8 @@ Guides: [keys.md](keys.md), [likes.md](likes.md) points 1, 5 and 6.
 - `ARvWorld::Do` gives an `FRvDone`. As a guest `bSent` is true: the host has the command, `ok` is true, and there is no number of a new thing yet. The answer comes a moment later to `ARvPlayer::HearHost`, which tells what went wrong. A click of a window waits there and goes on by itself, so windows need nothing special.
 - In the menu: "Play together", and for a guest "Leave this game". Enter opens the chat. A sign in the corner tells why the time stands still and how many new lines the chat has.
 - `Saved/player.dat` keeps the name, choices and tickets of the player.
-- Not there yet: what a guest has asked is not drawn until the host has done it (`together.Hoped()`), and the pictures and sounds of add-ons from a host (`together.files`), because the game does not load those of any add-on yet.
+- What a guest builds with a tool of the bars stays on the land as marks (`FUiWork::Marks`) until the host has answered. The old tools don't do that.
+- Files of an add-on that a host gave (`together.files`): the shelf is read again, so its languages can be chosen. Its pictures and sounds are kept in the folder but not shown, because the game does not load those of any add-on yet, not even of the player's own: see [looks.md](looks.md).
 
 One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop.md](loop.md), with an example, a table of buttons and four small steps. After it: [together.md](together.md), [connection.md](connection.md). `World::Do` becomes `loop.Do`, `World::Step` becomes `loop.Update`, and `Make(world, ask)` becomes `loop.Make(ask)`, which also gives the windows about playing together and `Saves`. The own code for "Continue the last save", F5, F9, saving by itself and the list of ten saves goes away; the files and folders stay the same.
 

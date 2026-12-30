@@ -84,7 +84,7 @@ private:
 	double SincePlayer = 0;                ///< When it was looked at.
 	std::unique_ptr<rvui::GameLoop> Game;
 	std::vector<int> Tiles;
-	bool bDone = false, bPosing = false;
+	bool bDone = false, bFiles = false, bPosing = false;
 	double PosedAt = 0;
 	TFunction<void()> AfterPose;
 	FDelegateHandle Shot;
