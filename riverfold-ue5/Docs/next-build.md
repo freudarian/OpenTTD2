@@ -305,7 +305,7 @@ Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build
 
 The packaged game of 35 ended before a window came, because a member of a class asked the command line before `main()` (`RvHomes.cpp`). `strict.sh` now finds that (`early.py`). The editor never shows it: start the **packaged** game once in each version.
 
-Version 33 broke twice about 15 seconds after its start, while its folders AddOns and MP3 were gone. The code goes on without either folder, at the start and later, so they are probably not the cause. The files of the game itself may have been in the middle of `package`: that now refuses while that game runs. Nothing keeps a player from starting the game during `package`, so don't. If it breaks again, look in the reports of the game (`Docs/reports.md`) and in `Saved/Crashes`.
+Version 33 broke twice about 15 seconds after its start, and 35 could too: the camera that travels behind the menu puts the tool away (`ARvWorld::WantMark`) before the first step has shown a network. On a busy computer the step comes later than the camera. `ShownNet` is empty until then: nothing that the player calls may count on it. `Moment` is there from the beginning. The folders AddOns and MP3 had nothing to do with it; `package` now refuses while that game runs all the same.
 
 `strict.sh` now also finds a number that becomes a bool (C4800), a name of `[A, B]` made in a lambda inside a lambda with a list (C3493), and a function of the models that only the editor builds. It needs `clang-tidy` and takes about four minutes.
 
