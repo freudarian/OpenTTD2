@@ -40,8 +40,17 @@ What to look for: snow above about 200 and equally much red, green and blue, wit
 
 `M_ArtLeafLit` lets the sun shine through leaves. It is **off**, because trees are already the most expensive part. `dev.sh costs` measures it in the row `lit`.
 
-## Seen and not repaired
+## Lawns, farm yards and roofs (version 35)
 
-- The yard of a farm lies directly on the crop.
-- Some moss tiles on sand-coloured roofs are too light.
-- Towns have large empty lawns.
+- **Lawns in towns.** Free ground between buildings gets a use of its own: a tree with a bench, flowers, a table in the shade, an orchard, a playground, a vegetable garden, washing lines, a paddock with hens, a pond, two goals, a bandstand, or a corner that nobody mows. `art::BuildGreen` (`rvart/yard.h`) makes them, `FBuilder::AddGreens` (`RvHomes.cpp`) finds the room: each square of 32 m has three circles at most, clear of plots, gardens, roads, tracks, stations, water, trees and everything in `Surroundings::InTheWay`. In a city there are more small parks, in a village more vegetables and animals. No new pieces: only `RvHomes` changes. A new road, building or headquarters makes them again. About 4% more pieces in a town.
+- **Farm yards.** `FBuilder::AddGround` lays trodden earth around the buildings and grass up to the crop, with weeds along the edge.
+- **Moss on roofs.** Tiles with moss had a fixed colour, so on a roof in another colour they were bright spots. Now they are a darker, greener tile of their own roof (assets: bodies of houses, and the roofs of halls).
+
+| Switch | Off |
+| --- | --- |
+| `-RvNoGreens` | the lawns |
+| `-RvNoFarmGround` | the yards of farms |
+
+What to look for: nothing of a lawn may stand on a road, in a garden, in water or in a station; build a road over a lawn and it makes room; the yard of a farm must not flicker against the land from far away (it lies 8 cm above it).
+
+Seen without Unreal in a saved game: `Game/Check/build.sh`, then `TOWNS=1 scene SAVE 20` lists the towns and farms, and `scene SAVE 20 X Y 60 out.bin 150` writes one for `Art/tools/preview.py`. `rvart_export out.bin -30400` has all kinds of lawns in rows.

@@ -1191,6 +1191,9 @@ void ARvWorld::FollowNetwork()
 				for (uint32 Beside : Now->Near(Low.x - 1, Low.y - 1, High.x + 1, High.y + 1)) if (const Edge* Of = Now->GetEdge(Beside); Of && Of != B && Fine(Of) && Of->rail != Rail::Electric) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
 			}
 			if (Fine(A) || Fine(B)) for (const uint32 End : {E.a, E.b}) if (const Node* N = Now->GetNode(End)) for (uint32 Beside : N->edges) if (const Edge* Of = Now->GetEdge(Beside); Of && Of != B && Fine(Of)) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
+			/* Lawns make room for it: see FBuilder::AddGreens. */
+			int32 Last = -1;
+			for (const Vec2& P : E.line) if (const int32 At = LineCell(P); At != Last) { Last = At; if (FRvHomeCell* C = HomeCells.Find(At); C && C->Content && C->Content->bGreens) C->Wanted++; }
 			/* Lamps and trees along the streets of towns: see FBuilder::AddKerbsides. */
 			for (const Edge* Of : {A, B}) if (Of && Of->kind == Kind::Road && Of->owner == 0) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
 			if (Special(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Spans.Remove(i); C.Wanted++; }
@@ -1256,6 +1259,18 @@ void ARvWorld::FollowNetwork()
 		for (auto& [Key, Sites] : Now) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Sites != Sites) { C.Sites = MoveTemp(Sites); C.Wanted++; } }
 		ShownSites = Moment->Sites;
 		Changes++;
+	}
+	if (Moment->Around)
+	{
+		/* A headquarters that came or went on a lawn. */
+		std::vector<std::pair<int32, int32>> Heads;
+		for (const SitePtr& S : Moment->Around->heads) Heads.emplace_back(S->x, S->y);
+		if (Heads != ShownHeads)
+		{
+			std::swap(Heads, ShownHeads);
+			for (const auto* List : {&ShownHeads, &Heads}) for (const auto& [X, Y] : *List)
+				if (FRvHomeCell* C = HomeCells.Find(LineCell({X / 1000.0, Y / 1000.0})); C && C->Content && C->Content->bGreens) C->Wanted++;
+		}
 	}
 	const StreetsPtr Streets = Moment->Lanes ? Moment->Lanes->streets : nullptr;
 	if (Moment->Layout != ShownLayout || Streets != ShownStreets)

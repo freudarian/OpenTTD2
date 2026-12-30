@@ -1,6 +1,7 @@
 // Runs the code of the game that puts things together, without Unreal, in a saved game. run SAVE steps [x y z file radius]
 #include "RvNear.h"
 #include "RvLines.h"
+#include "RvOwn.h"
 #pragma push_macro("PI")
 #undef PI
 #include "rv/save.h"
@@ -8,6 +9,7 @@
 #include <fstream>
 #include <thread>
 using namespace rv;
+std::atomic<uint8> GRvCompany{0}, GRvSeat{0}; int32 RvOwnPiece(rv::Good, int32) { return 0; } rv::art::Placement RvOwnAt(int32, const rv::art::Frame&, const rv::art::V3&) { return {}; } // Without a player and add-ons.
 static void Threads(int count, const std::function<void(int)>& work) { std::atomic<int> next{0}; std::vector<std::thread> all; for (int t = 0; t < 8; t++) all.emplace_back([&] { for (int i; (i = next++) < count;) work(i); }); for (auto& t : all) t.join(); }
 static std::map<const FRvGpuMesh*, FRvMesh> Meshes; static std::mutex KeptLock;
 TSharedPtr<FRvGpuMesh> FRvGpuMesh::Make(const FRvMesh& M, TSharedPtr<FRvTriangles>) { TSharedPtr<FRvGpuMesh> G(new FRvGpuMesh); std::lock_guard L(KeptLock); Meshes[G.Get()] = M; return G; }
@@ -84,6 +86,7 @@ int main(int argc, char** argv)
 			for (auto& p : Out) if (p.piece >= art::piece::COUNT || !std::isfinite(p.frame.o.x + p.frame.x.x)) printf("BAD PIECE\n");
 		}
 		for (auto& [k, a] : All) printf("%-10s %6.0f things %8.0f pieces %8.0f triangles %6.0f moving\n", RvNearName(ERvNear(k)), a[0], a[1], a[2], a[3]);
+		if (std::getenv("TOWNS")) { for (const TownSpot& t : *M->Towns) printf("town %u at %.0f %.0f, %.0f m, %d buildings\n", t.id, t.centre.x, t.centre.y, t.radius, int(M->Homes->Near(t.centre - Vec2{t.radius, t.radius}, t.centre + Vec2{t.radius, t.radius}).size())); for (const SitePtr& t : *M->Sites) if (SpecOf(t->kind).fields) printf("%s at %.0f %.0f\n", SpecOf(t->kind).name, t->Middle().x, t->Middle().y); }
 		printf("slowest look %.1f ms, year %d, tick %llu\n", Slowest * 1000, M->Date.year, (unsigned long long)M->Tick);
 		const int want = std::getenv("KIND") ? atoi(std::getenv("KIND")) : -1; int n = 0; for (auto& [k, p] : Where) if (int(k >> 56) == want && n++ < 12) printf("%llx at %.0f %.0f %.1f\n", (unsigned long long)k, p.X, p.Y, p.Z);
 		return 0;
@@ -120,7 +123,7 @@ int main(int argc, char** argv)
 	for (auto& [Id, S2] : M->Layout->slabs) if (Inside(S2.At(S2.Length() / 2).XY())) Q.Slabs.Add(Id); for (auto& [Id, D] : M->Rails->depots) if (Inside(D.p.XY())) Q.Depots.Add(Id); for (auto& [Id, D] : M->Lanes->streets->yards) if (Inside(D.p.XY())) Q.Yards.Add(Id); for (auto& [Id, D] : M->Harbours->yards) if (Inside(D.p)) Q.Shipyards.Add(Id);
 	for (auto& [Id, B] : M->Layout->berths) if (!B.yard && !B.line.empty() && (B.kind == StopKind::Bus || B.kind == StopKind::Truck) && Inside(B.line[B.line.size() / 2])) Q.Stops.Add(Id); for (auto& S2 : *M->Sites) if (Inside(S2->Middle())) Q.Sites.Add(S2);
 	const FRvLines L = MakeLines(W->land, *M->Net, Edges, Nodes, Zero); for (int i = 0; i < RvParts; i++) if (i != RvVerge && i != RvShoulder) Mesh(L.Parts[i], Zero, i);
-	const FRvHomes H = MakeHomes(W->land, Q); for (int32 k = 0; k < art::piece::COUNT; k++) for (int32 i = 0; i < H.Where[k].Num(); i++) Back(k, H.Where[k][i], &H.Tint[k][i * 3]);
+	const FRvHomes H = MakeHomes(W->land, Q); for (int32 k = 0; k < art::piece::COUNT; k++) for (int32 i = 0; i < H.Where[k].Num(); i++) Back(k, H.Where[k][i], &H.Tint[k][i * 4]);
 	if (std::getenv("FAR")) { Out.clear(); Mesh(H.Far, H.Origin, -1); } Mesh(H.Bodies, H.Origin, -1); Mesh(H.Fields, H.Origin, -1);
 	/* Wheels, cows and flags, as UpdateMovers shows them. */
 	for (const FRvMover& V : H.Movers) { const auto L2 = M->Life->find(V.Site); const int Busy = !V.Site ? 100 : L2 == M->Life->end() ? 0 : L2->second; if (Busy < V.Mover.least) continue; art::Placement P = V.Mover.part; P.frame = art::MovedAt(V.Mover, Busy ? 7.3 : 0); P.frame.o = P.frame.o - art::V3{X, Y, Z0}; if (P.piece >= 0) Out.push_back(P); }
