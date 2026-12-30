@@ -133,6 +133,12 @@ Counted without Unreal, with `COUNT=` of `Game/Check` (see `count.cpp`), in two 
 | south, village | 6,011 | 5,952 | 5,517 | 307,000 | 364,000 | 290,000 |
 | south, farms | 6,973 | 6,611 | 6,056 | 341,000 | 395,000 | 319,000 |
 | south, harbour | 4,778 | 4,550 | 4,174 | 232,000 | 268,000 | 219,000 |
+| north, city | 11,217 | 11,760 | 10,922 | 255,000 | 273,000 | 256,000 |
+| north, village | 13,197 | 13,734 | 12,560 | 281,000 | 300,000 | 276,000 |
+| north, farms | 10,915 | 11,372 | 10,412 | 227,000 | 243,000 | 225,000 |
+| north, harbour | 6,126 | 6,374 | 5,616 | 115,000 | 123,000 | 108,000 |
+| toy world, city | 11,585 | 12,230 | 11,274 | 272,000 | 292,000 | 278,000 |
+| toy world, village | 14,808 | 15,463 | 14,040 | 333,000 | 354,000 | 331,000 |
 
 In the picture itself (60 degrees, 3440 x 1440) a mild city has 3% more pieces at 30 and 100 m, and 3 to 7% more triangles that are large enough to be drawn. In the south a village has 40 to 60% more pieces up to 500 m, because its houses stand on posts and have galleries, but never more than 2,200. The north and the toy world were not counted. All of it is an estimate of work, not of milliseconds.
 
