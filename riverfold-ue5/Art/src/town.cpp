@@ -514,7 +514,7 @@ private:
 		const V3 cloth[] = {Rgb(0xD9483B), Rgb(0x3E8E6A), Rgb(0x2F6FA8), Rgb(0xE0A030)};
 		const double front = along ? 8 * across : length / 2, wide = along ? length : 16 * across;
 		const int stalls = static_cast<int>(wide / 4.2);
-		for (int i = 0; i < stalls; i++) { const double y = (i + .5) * wide / stalls - wide / 2; if (!along && std::abs(y) < 5) continue; this->Stand(piece::STALL, front + 1.9, y + this->r.Around(.3), this->r.Around(.05), 1, cloth[(i + this->r.Below(2)) % 4]); }
+		for (int i = 0; i < stalls; i++) { const double y = (i + .5) * wide / stalls - wide / 2; if ((!along && std::abs(y) < 5) || !StallOpen(this->art.trade, i, stalls)) continue; this->Stand(piece::STALL, front + 1.9, y + this->r.Around(.3), this->r.Around(.05), 1, cloth[(i + this->r.Below(2)) % 4]); }
 	}
 
 	void Museum(double w, double d)
@@ -810,7 +810,15 @@ private:
 		}
 		this->Stand(piece::KIOSK, -d / 2 + 2.6, -w * .16, 0, 1, cloth[this->r.Below(4)]);
 		this->Stand(piece::AD_COLUMN, d / 2 - 1.6, w * .22, this->r.In(0, 6));
-		for (int i = 0; i < 3; i++) this->Stand(piece::STALL, -d / 2 + 2.2, w * .02 + i * 3.4, 0, 1, cloth[i]);
+		if (this->art.trade < 0) { for (int i = 0; i < 3; i++) this->Stand(piece::STALL, -d / 2 + 2.2, w * .02 + i * 3.4, 0, 1, cloth[i]); return; }
+		/* The more there is in the shops, the more stalls: first where they always were, then along both sides. */
+		const int row = std::clamp(static_cast<int>((d - 15.5) / 3.5) + 1, 0, 6), all = 3 + 2 * row;
+		for (int i = 0; i < all && StallOpen(this->art.trade, i, all); i++) {
+			const int k = (i - 3) / 2; const double side = i % 2 ? 1 : -1;
+			const Frame f = i < 3 ? Frame{{-d / 2 + 2.2, w * .02 + i * 3.4, 0}} : Frame{{(k - (row - 1) / 2.0) * 3.5, side * (w / 2 - 2.3), 0}}.Turned(-side * Pi / 2);
+			this->Stand(piece::STALL, f.o.x, f.o.y, std::atan2(f.x.y, f.x.x), 1, cloth[i % 4]);
+			if (this->r.Chance(.35 + .5 * this->art.trade)) { const V3 q = f.At({-.2, 1.65, 0}); const int goods[] = {piece::FRUIT_BOXES, piece::CRATES, piece::SACKS, piece::BARREL}; this->Stand(goods[this->r.Below(4)], q.x, q.y, this->r.In(0, 6), .8); }
+		}
 	}
 
 	void Park(double w, double d)

@@ -472,7 +472,7 @@ Piece PieceAt(int i)
 		"Great_Gate_Mild", "Great_Gate_North", "Great_Gate_Desert", "Great_Gate_Jungle", "Great_Gate_Toy",
 		"Great_Pavilion_Mild", "Great_Pavilion_North", "Great_Pavilion_Desert", "Great_Pavilion_Jungle", "Great_Pavilion_Toy",
 		"Great_Ground_Mild", "Great_Ground_North", "Great_Ground_Desert", "Great_Ground_Jungle", "Great_Ground_Toy",
-		"Great_Lake", "Great_Bridge",
+		"Great_Lake", "Great_Bridge", "View_Deck", "View_Rail", "View_Scope", "View_Board", "Easel", "Picnic",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -546,6 +546,7 @@ bool LiesFlat(int i)
 
 int DetailOf(int i)
 {
+	if (i >= piece::VIEW_DECK) return i <= piece::VIEW_RAIL ? 2 : 3;
 	if (i < piece::WINDOW) return 0;
 	if (i >= piece::GREAT_BAY) return 0;
 	if (i >= piece::DRESS_BLIND) return 3;

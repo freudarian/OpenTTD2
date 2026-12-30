@@ -1,7 +1,7 @@
 // Riverfold: signs, bought land, tolls, the middle of roundabouts, second entrances of stations and halls over yards. Only how it looks.
 #pragma once
 #include "rvart/safe.h"
-#include "industry.h"
+#include "build.h"
 #include "station.h"
 #include <utility>
 
@@ -60,6 +60,32 @@ void AddDoorStairs(PlatformSite &site, double at);
 /** The bridge over the tracks and the tower where people come in. `way` is rv::Slab::door_way: metres to the left (-x of the platform), or to the right below 0. `ground` gives the height of the land at a place in the world; empty: as high as the platform. */
 WorksLook BuildDoor(const PlatformSite &site, double at, double way, const SafeFunction<double(double x, double y)> &ground);
 
+/* ---- A lookout beside a line with a beautiful view. ---- */
+
+struct ViewAsk {
+	V3 from;                  ///< A place beside the line, on the land.
+	double out = 0;           ///< Away from the line, in radians.
+	SafeFunction<double(double x, double y)> ground;
+	SafeFunction<bool(double x, double y)> water;
+};
+/** How beautiful it is to look from there, 0 to 1, and in which direction. Water counts most, then a valley. A hill or a wood right before it: 0. */
+double ViewFrom(const ViewAsk &ask, double &turn);
+constexpr double VIEW_GOOD = .5, VIEW_WIDE = 8, VIEW_DEEP = 3.2; ///< Enough for a lookout, and its size. The rest lies within 2 m behind it and 5 m to its left.
+
+struct ViewArt {
+	Frame frame;              ///< The middle of its back edge, on the land. x to the view.
+	Clime clime = Clime::Mild;
+	bool dry = true;          ///< Only for Hot, as in WorksArt.
+	int year = 1950;
+	uint64_t seed = 0;
+	SafeFunction<double(double x, double y)> ground; ///< Of the map.
+};
+struct ViewLook : SiteLook {
+	std::vector<Frame> seats; ///< For PoseSitter.
+};
+/** Empty where the land is too steep for it. Use PoseCrew(crew, false, …). */
+ViewLook BuildView(const ViewArt &view);
+
 /* ---- A hall over a yard with bays. ---- */
 
 struct HallArt {
@@ -70,7 +96,7 @@ struct HallArt {
 };
 WorksLook BuildHall(const HallArt &hall);
 
-/** 0 and 1 a small and a large roundabout, 2 one with traffic on the left, 3 a second entrance, 4 a hall over buses, 5 over trams, 6 all signs, a toll and bought land, 7 trails, smoke and sparks. */
+/** 0 and 1 a small and a large roundabout, 2 one with traffic on the left, 3 a second entrance, 4 a hall over buses, 5 over trams, 6 all signs, a toll and bought land, 7 trails, smoke and sparks, 8 lookouts in five worlds. */
 std::vector<Placement> SamplePlace(int which, Shape &body);
 
 } // namespace rv::art

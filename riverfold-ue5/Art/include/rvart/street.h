@@ -166,6 +166,7 @@ namespace piece {
 		BRAMBLE, TOE_WALL, BANK_STEP, ///< On the banks beside tracks and roads. See SlopeArt in fence.h.
 		GREAT_BAY, GREAT_ENTRY = GREAT_BAY + 5, GREAT_PILLAR = GREAT_ENTRY + 5, GREAT_FOOT = GREAT_PILLAR + 5, GREAT_ROOF = GREAT_FOOT + 5, GREAT_FACE = GREAT_ROOF + 5, GREAT_TOWER = GREAT_FACE + 5, GREAT_DOME = GREAT_TOWER + 5, GREAT_SEATS = GREAT_DOME + 5, GREAT_SEATS_ROUND = GREAT_SEATS + 5, GREAT_GATE = GREAT_SEATS_ROUND + 5, GREAT_PAVILION = GREAT_GATE + 5, GREAT_GROUND = GREAT_PAVILION + 5, ///< Parts of the great works of towns: each of them five times, for the worlds of WorldOf. See great.h.
 		GREAT_LAKE = GREAT_GROUND + 5, GREAT_BRIDGE,
+		VIEW_DECK, VIEW_RAIL, VIEW_SCOPE, VIEW_BOARD, EASEL, PICNIC, ///< Lookouts beside lines with a beautiful view. See place.h.
 		COUNT
 	};
 }
