@@ -19,7 +19,7 @@ enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDraw
 enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music, StationSet };
 /** The windows for the company and the world. */
 enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame, RvNew };
-extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
+extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };

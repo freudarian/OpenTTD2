@@ -9,6 +9,8 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "rv/tuning.h"
+#include "rvui/music.h"
+#include "rvui/own_music.h"
 
 using namespace rv;
 
@@ -128,7 +130,9 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			else if (B.Value == 4) GRvTaste.mute = !GRvTaste.mute;
 			else if (B.Value == 5 || B.Value == 6) { GRvTaste.music_loud = FMath::Clamp(GRvTaste.music_loud + (B.Value == 6 ? 1 : -1), 0, 10); GRvTaste.mute = false; }
 			else if (B.Value == 7) bMusic = !bMusic;
-			if (B.Value == 2 || B.Value == 5 || B.Value == 6) RvKeepLoud(true);
+			else if (B.Value >= 10 && B.Value < 13) { GRvTaste.from = rvui::MusicFrom(B.Value - 10); RvJukebox().Skip(); }
+			else if (B.Value == 9) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
+			if (B.Value == 2 || B.Value == 5 || B.Value == 6 || B.Value >= 10) RvKeepLoud(true);
 			break;
 		case ERvAct::StationSet:
 			/* The buttons of the station tool: a length, a number of tracks, the side, and a turn. */
@@ -754,7 +758,12 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	const std::vector<Song>& All = Songs();
 	const rvui::Taste& T = GRvTaste;
-	const bool bPlays = T.music && T.song >= 0 && T.song < int32(All.size());
+	const rvui::OwnSong* Own = rvui::OwnOf(T, T.song);
+	const bool bPlays = T.music && T.song >= 0 && (Own || T.song < int32(All.size()));
+	/* Names from a file of the player are a stranger's words: drawn as plain text, as everything here. */
+	const FString Name = !bPlays ? FString() : Own ? FString(UTF8_TO_TCHAR(Own->title.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Name().c_str()));
+	const FString Artist = !bPlays ? FString() : Own ? FString(UTF8_TO_TCHAR(Own->artist.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Artist().c_str()));
+	const int32 Mine = T.mine ? T.mine->Count() : 0;
 	const float Edge = 12 * S;
 	if (!P.bMusic)
 	{
@@ -769,25 +778,26 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 			DrawText(P.SongShown, Ink, X - Tw - 13 * S, Y + 8 * S, Font, 0.95f * S);
 		}
 		DrawRect(Back, X - 4 * S, Y - 4 * S, 42 * S, 42 * S);
-		IconButton(P, int32(T.mute || !T.music ? art::Icon::Mute : art::Icon::Music), bPlays ? FString::Printf(TEXT("Music: %s"), UTF8_TO_TCHAR(All[T.song].Name().c_str())) : FString(TEXT("Music")), X, Y, S, ERvAct::Music, 7, false, true);
+		IconButton(P, int32(T.mute || !T.music ? art::Icon::Mute : art::Icon::Music), bPlays ? TEXT("Music: ") + Name : FString(TEXT("Music")), X, Y, S, ERvAct::Music, 7, false, true);
 		return;
 	}
 	/* Beside the bar with tools where the screen is wide, above it where it is not. */
-	const float W = 348 * S, H = 122 * S, X0 = Canvas->ClipX - Edge - W;
+	const float W = 348 * S, H = 176 * S, X0 = Canvas->ClipX - Edge - W;
 	const float Y0 = Canvas->ClipY - H - (X0 < (Canvas->ClipX + 870 * FMath::Min(Canvas->ClipY / 1080, Canvas->ClipX / 1420)) / 2 ? 84 * S : Edge);
 	DrawRect(Back, X0, Y0, W, H);
 	P.Buttons.Add({FBox2D(FVector2D(X0, Y0), FVector2D(X0 + W, Y0 + H)), ERvAct::Music, 0});
 	Icon(int32(art::Icon::Music), X0 + 10 * S, Y0 + 9 * S, 24 * S);
 	auto Clock = [](int32 Seconds) { return FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60); };
-	const FString Title = bPlays ? FString(UTF8_TO_TCHAR(All[T.song].Name().c_str())) : !T.music ? FString(TEXT("The music is off")) : T.paused ? FString(TEXT("Paused")) : FString(TEXT("The next song comes soon"));
+	FString Title = bPlays ? Name : !T.music ? FString(TEXT("The music is off")) : T.paused ? FString(TEXT("Paused")) : FString(TEXT("The next song comes soon"));
+	{ float Tw = 0, Th = 0; GetTextSize(Title, Tw, Th, Font, 1.15f * S); while (Title.Len() > 6 && Tw > W - 86 * S) { Title = Title.LeftChop(4) + TEXT("..."); GetTextSize(Title, Tw, Th, Font, 1.15f * S); } }
 	DrawText(Title, Gold, X0 + 42 * S, Y0 + 9 * S, Font, 1.15f * S);
 	if (bPlays)
 	{
-		const double Whole = FMath::Max(1.0, All[T.song].seconds);
+		const double Whole = FMath::Max(1.0, Own ? Own->seconds : All[T.song].seconds);
 		const FString Time = Clock(T.second) + TEXT(" / ") + Clock(FMath::RoundToInt(Whole));
 		float Tw = 0, Th = 0;
 		GetTextSize(Time, Tw, Th, Font, 0.9f * S);
-		DrawText(UTF8_TO_TCHAR(All[T.song].Artist().c_str()), Ink, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
+		DrawText(Artist.Left(34), Ink, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
 		DrawText(Time, Dim, X0 + W - 12 * S - Tw, Y0 + 35 * S, Font, 0.9f * S);
 		DrawRect(Dim * 0.45f, X0 + 12 * S, Y0 + 62 * S, W - 24 * S, 3 * S);
 		DrawRect(Gold, X0 + 12 * S, Y0 + 62 * S, (W - 24 * S) * FMath::Clamp(float(T.second / Whole), 0.f, 1.f), 3 * S);
@@ -807,4 +817,14 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	for (int32 i = 0; i < 10; i++) DrawRect(i < T.music_loud && T.music && !T.mute ? Gold : Dim * 0.5f, X + i * 9 * S, Y + (20 - i * 1.6f) * S, 7 * S, (8 + i * 1.6f) * S);
 	X += 94 * S;
 	IconButton(P, int32(art::Icon::Plus), TEXT("Louder"), X, Y + 4 * S, S, ERvAct::Music, 6, false, T.music_loud < 10, 27);
+	/* Whose songs play: Riverfold's, the player's own from the folder MP3, or both. */
+	X = X0 + 12 * S;
+	const float Y2 = Y0 + 116 * S;
+	Button(P, TEXT("Riverfold"), X, Y2, S, ERvAct::Music, 10, T.from == rvui::MusicFrom::Riverfold, true);
+	Button(P, FString::Printf(TEXT("My MP3s (%d)"), Mine), X, Y2, S, ERvAct::Music, 11, T.from == rvui::MusicFrom::Mine, true);
+	Button(P, TEXT("Both"), X, Y2, S, ERvAct::Music, 12, T.from == rvui::MusicFrom::Both, true);
+	Button(P, TEXT("Folder"), X, Y2, S, ERvAct::Music, 9, false, true);
+	const FString Help = Mine ? (T.mine && T.mine->bad ? FString::Printf(TEXT("%d of your files cannot be played"), T.mine->bad) : FString(TEXT("Your own songs come from the folder MP3")))
+		: T.mine && !T.mine->looked ? FString(TEXT("Looking in the folder MP3...")) : FString(TEXT("Copy MP3 files into the folder MP3 beside the game"));
+	DrawText(Help, Dim, X0 + 12 * S, Y0 + 149 * S, Font, 0.85f * S);
 }

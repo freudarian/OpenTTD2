@@ -2,6 +2,10 @@
 #include "RvWorld.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "Async/Async.h"
+#include "Misc/CoreDelegates.h"
+#include "rvui/own_music.h"
 #include "rvui/music.h"
 
 using namespace rv;
@@ -21,6 +25,35 @@ rv::Jukebox& RvJukebox()
 	return Box;
 }
 FString GRvSong;
+
+/* The player's own songs: MP3 files in the folder MP3 beside the program. See Docs/atmosphere.md. */
+static std::shared_ptr<rvui::OwnMusic> GMine;
+static TFuture<void> GLooking;
+static bool GIsLooking = false;
+std::shared_ptr<rvui::OwnMusic> RvOwnMusic()
+{
+	if (GMine) return GMine;
+	/* Beside the program that the player starts. In the editor there is no such place. With -RvMp3= a test names another folder. */
+	FString Folder = FPaths::RootDir() / TEXT("MP3");
+#if WITH_EDITOR
+	Folder = FPaths::ProjectSavedDir() / TEXT("MP3");
+#endif
+	FParse::Value(FCommandLine::Get(), TEXT("RvMp3="), Folder);
+	GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)));
+	if (const auto State = GMine->State(); State && !State->folder) GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("MP3")))); // Where Windows lets nobody write.
+	UE_LOG(LogTemp, Display, TEXT("Riverfold music: the folder for own songs is %s"), GMine->Folder().c_str());
+	FCoreDelegates::OnPreExit.AddLambda([] { GMine->Stop(); if (GIsLooking) GLooking.Wait(); });
+	return GMine;
+}
+/** One own song that plays: a worker reads the file, and the sound takes from it without waiting. */
+struct FRvOwnPlay
+{
+	std::unique_ptr<rvui::Feed> Feed;
+	std::atomic<bool> bStop{false}, bFailed{false}, bOpened{false};
+	std::atomic<int64> Heard{0}; ///< Frames that the sound took: for the test.
+	bool bStarted = false, bTold = false;
+};
+static TSharedPtr<FRvOwnPlay, ESPMode::ThreadSafe> GOwn;
 static double GHush = 0; ///< Seconds that something important sounds: the music goes softer.
 static bool GLoudRead = false;
 void RvKeepLoud(bool bWrite)
@@ -31,11 +64,12 @@ void RvKeepLoud(bool bWrite)
 		if (bWrite) GConfig->SetInt(TEXT("Riverfold"), *Key, GRvLoud[i], GGameUserSettingsIni);
 		else if (int32 Is = 10; GConfig->GetInt(TEXT("Riverfold"), *Key, Is, GGameUserSettingsIni)) GRvLoud[i] = FMath::Clamp(Is, 0, 10);
 	}
-	if (bWrite) { GConfig->SetInt(TEXT("Riverfold"), TEXT("Music"), GRvTaste.music_loud, GGameUserSettingsIni); GConfig->SetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvTaste.music, GGameUserSettingsIni); }
+	if (bWrite) { GConfig->SetInt(TEXT("Riverfold"), TEXT("Music"), GRvTaste.music_loud, GGameUserSettingsIni); GConfig->SetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvTaste.music, GGameUserSettingsIni); GConfig->SetInt(TEXT("Riverfold"), TEXT("MusicFrom"), int32(GRvTaste.from), GGameUserSettingsIni); }
 	else
 	{
 		if (int32 Is = 5; GConfig->GetInt(TEXT("Riverfold"), TEXT("Music"), Is, GGameUserSettingsIni)) GRvTaste.music_loud = FMath::Clamp(Is, 0, 10);
 		GConfig->GetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvTaste.music, GGameUserSettingsIni);
+		if (int32 Is = 0; GConfig->GetInt(TEXT("Riverfold"), TEXT("MusicFrom"), Is, GGameUserSettingsIni)) GRvTaste.from = rvui::MusicFrom(FMath::Clamp(Is, 0, int32(rvui::MusicFrom::COUNT) - 1));
 	}
 	if (bWrite) GConfig->Flush(false, GGameUserSettingsIni);
 	GLoudRead = true;
@@ -124,14 +158,22 @@ void ARvWorld::Hear(const FRvHeard& Heard)
 void ARvWorld::PlayMusic(float Real)
 {
 	Jukebox& Box = RvJukebox();
-	static std::vector<Piece> Pieces;
-	static std::vector<double> Lengths;
+	static rvui::Tracks Tracks;
 	static double Seconds = 0;
 	static const bool bQuiet = FParse::Param(FCommandLine::Get(), TEXT("RvSoundQuiet"));
 	static const bool bSilent = FParse::Param(FCommandLine::Get(), TEXT("nosound"));
-	if (Pieces.empty()) for (const Song& S : Songs()) { Pieces.push_back(S.Fits()); Lengths.push_back(S.seconds); }
 	if (!GLoudRead) RvKeepLoud(false);
 	Seconds += Real;
+	/* The folder is looked at on a worker, again five seconds after the last look ended. */
+	const std::shared_ptr<rvui::OwnMusic> Mine = RvOwnMusic();
+	static double Looked = -100;
+	if (GIsLooking && GLooking.IsReady()) { GIsLooking = false; Looked = Seconds; }
+	if (!GIsLooking && Seconds - Looked > 5) { GIsLooking = true; GLooking = Async(EAsyncExecution::ThreadPool, [Mine] { Mine->Look(); }); }
+	GRvTaste.mine = Mine->State();
+	Tracks.Take(GRvTaste);
+	const std::vector<Piece>& Pieces = Tracks.pieces;
+	const std::vector<double>& Lengths = Tracks.lengths;
+	const int32 Ours = int32(Songs().size());
 	GHush = FMath::Max(0.0, GHush - Real);
 	/* With -RvMusicTest the log tells when each song begins and ends, while the game is paused for a minute, runs at its top speed, and asks twice for the next song.
 	 * With -RvMusicTest=2 it presses every button of the small player in two minutes. */
@@ -155,16 +197,28 @@ void ARvWorld::PlayMusic(float Real)
 		if (At(115)) { GRvTaste.mute = true; Say(TEXT("MUTE is pressed")); }
 		if (At(125)) { GRvTaste.mute = false; Say(TEXT("MUTE is pressed again")); }
 	}
+	if (Try == 3)
+	{
+		/* Own songs: only they play, then the next one, then back to Riverfold's. */
+		if (At(8)) { GRvTaste.from = rvui::MusicFrom::Mine; Box.Skip(); Say(*FString::Printf(TEXT("MY MUSIC is chosen, %d songs in the folder, %d files that do not play"), GRvTaste.mine ? GRvTaste.mine->Count() : 0, GRvTaste.mine ? GRvTaste.mine->bad : 0)); }
+		if (At(20)) { Box.Skip(); Say(TEXT("NEXT is pressed")); }
+		if (At(30)) { Box.Pause(true); Say(TEXT("PAUSE is pressed")); }
+		if (At(36)) { Box.Pause(false); Say(TEXT("PLAY is pressed")); }
+		if (At(50)) { GRvTaste.from = rvui::MusicFrom::Riverfold; Box.Skip(); Say(TEXT("RIVERFOLD is chosen")); }
+	}
+	auto NameOf = [&](int32 Song) { const rvui::OwnSong* Own = rvui::OwnOf(GRvTaste, Song); return Own ? FString(UTF8_TO_TCHAR(Own->title.c_str())) : Song >= 0 && Song < Ours ? FString(UTF8_TO_TCHAR(Songs()[Song].file)) : FString(TEXT("silence")); };
 	const Jukebox::Now Now = Box.Step(Real, Pieces, Lengths, rvui::WishOf(GRvTaste, Moment ? Moment->Date.year : 1950, false, GHush > 0 ? 1 : 0)); // The seconds since the last picture, not the time of the clock: or every song would be over in a moment.
 	rvui::Fill(GRvTaste, Now, Box);
 	static int32 Last = -1;
 	static double LastAt = 0;
-	if (Try && Last != Now.song && Last >= 0) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s ends after %.0f s of its %.0f s"), Seconds, UTF8_TO_TCHAR(Songs()[Last].file), LastAt, Songs()[Last].seconds);
-	if (Try == 2 && FMath::FloorToInt(Seconds / 5) != FMath::FloorToInt((Seconds - Real) / 5))
-		UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s at %.1f s, volume %.2f%s"), Seconds, Now.song >= 0 ? UTF8_TO_TCHAR(Songs()[Now.song].file) : TEXT("silence"), Now.at, Now.loud, Now.paused ? TEXT(", paused") : TEXT(""));
+	if (Try && Last != Now.song && Last >= 0) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s ends after %.0f s of its %.0f s"), Seconds, *NameOf(Last), LastAt, Last < int32(Lengths.size()) ? Lengths[Last] : 0.0);
+	if (Try >= 2 && FMath::FloorToInt(Seconds / 5) != FMath::FloorToInt((Seconds - Real) / 5))
+		UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s at %.1f s, volume %.2f%s"), Seconds, *NameOf(Now.song), Now.at, Now.loud, Now.paused ? TEXT(", paused") : TEXT(""));
+	const double Before = Last == Now.song ? LastAt : 0;
 	Last = Now.song; LastAt = Now.at;
-	if (Now.song < 0 || Now.song >= int32(Songs().size())) { if (MusicPlayer && MusicPlayer->IsPlaying()) MusicPlayer->Stop(); return; }
-	const Song& Is = Songs()[Now.song];
+	const rvui::OwnSong* Own = rvui::OwnOf(GRvTaste, Now.song);
+	if (!Own && GOwn) { GOwn->bStop = true; GOwn.Reset(); if (MusicPlayer) MusicPlayer->Stop(); }
+	if (Now.song < 0 || (!Own && Now.song >= Ours)) { if (MusicPlayer && MusicPlayer->IsPlaying()) MusicPlayer->Stop(); return; }
 	if (!MusicPlayer)
 	{
 		MusicPlayer = NewObject<UAudioComponent>(this);
@@ -172,6 +226,62 @@ void ARvWorld::PlayMusic(float Real)
 		MusicPlayer->bAllowSpatialization = false; MusicPlayer->bIsUISound = true; // Also while the game is paused.
 		MusicPlayer->RegisterComponent();
 	}
+	if (Own)
+	{
+		/* A file of the player. It begins again when the song begins, when the player goes back to its beginning, and in a new world, which has a new player for sounds. */
+		bool bAgain = Now.begins || !GOwn || Now.at < Before - 2;
+		if (!bAgain && GOwn->bStarted && !bSilent && !Now.paused && MusicPlayer->GetSound() == nullptr) { Box.Back(); bAgain = true; }
+		if (bAgain)
+		{
+			if (GOwn) GOwn->bStop = true;
+			MusicPlayer->Stop();
+			GOwn = MakeShared<FRvOwnPlay, ESPMode::ThreadSafe>();
+			Async(EAsyncExecution::Thread, [Play = GOwn, File = Own->file] {
+				Play->Feed = rvui::Feed::Open(File);
+				if (!Play->Feed) { Play->bFailed = true; return; }
+				Play->bOpened = true;
+				while (!Play->bStop && Play->Feed->Pump()) FPlatformProcess::Sleep(0.15f);
+			});
+			/* Names from a file are a stranger's words: plain text only, as everywhere on this canvas. */
+			GRvSong = Own->artist.empty() ? FString(UTF8_TO_TCHAR(Own->title.c_str())) : FString::Printf(TEXT("%s  -  %s"), UTF8_TO_TCHAR(Own->title.c_str()), UTF8_TO_TCHAR(Own->artist.c_str()));
+			UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, own song %d begins, %.0f s long"), Seconds, Now.song - Ours, Own->seconds);
+		}
+		if (GOwn->bFailed && !GOwn->bTold)
+		{
+			GOwn->bTold = true;
+			UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, own song %d cannot be played"), Seconds, Now.song - Ours);
+			Mine->Broken(Now.song - Ours); Box.Skip();
+		}
+		if (GOwn->bOpened && !GOwn->bStarted)
+		{
+			GOwn->bStarted = true;
+			USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>(this);
+			const int32 Channels = FMath::Clamp(GOwn->Feed->Channels(), 1, 2);
+			Wave->SetSampleRate(GOwn->Feed->Rate());
+			Wave->NumChannels = Channels;
+			Wave->Duration = INDEFINITELY_LOOPING_DURATION;
+			Wave->SoundGroup = SOUNDGROUP_Music;
+			Wave->bLooping = false;
+			Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
+			Wave->OnSoundWaveProceduralUnderflow.BindLambda([Play = GOwn, Channels](USoundWaveProcedural* To, int32 Samples) {
+				if (Play->bStop || Samples <= 0) return;
+				TArray<int16> Piece;
+				Piece.SetNumUninitialized(Samples);
+				Play->Heard += int64(Play->Feed->Take(Piece.GetData(), Samples / Channels)); // What is not there yet is silence: the sound never waits for the disk.
+				To->QueueAudio(reinterpret_cast<const uint8*>(Piece.GetData()), Samples * sizeof(int16));
+			});
+			UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, own song %d plays, %d Hz, %d channels"), Seconds, Now.song - Ours, GOwn->Feed->Rate(), Channels);
+			MusicPlayer->SetSound(Wave);
+			MusicPlayer->SetVolumeMultiplier(0.001f);
+			MusicPlayer->SetPaused(false);
+			MusicPlayer->Play();
+		}
+		if (MusicPlayer->bIsPaused != Now.paused) MusicPlayer->SetPaused(Now.paused);
+		MusicPlayer->SetVolumeMultiplier(FMath::Max(0.001f, float(Now.loud) * (bQuiet ? 0.002f : 1.f)));
+		if (Try == 3 && GOwn->bOpened && FMath::FloorToInt(Seconds) != FMath::FloorToInt(Seconds - Real)) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, the sound has taken %.1f s of this file"), Seconds, double(GOwn->Heard.load()) / FMath::Max(1, GOwn->Feed->Rate()));
+		return;
+	}
+	const Song& Is = Songs()[Now.song];
 	/* A new world has a new player: it goes on where the song was. */
 	if (Now.begins || (!bSilent && !Now.paused && !MusicPlayer->IsPlaying() && Now.at < Is.seconds - 1))
 	{
