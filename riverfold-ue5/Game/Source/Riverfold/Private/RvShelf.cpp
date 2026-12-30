@@ -10,6 +10,7 @@
 #include "Tasks/Task.h"
 #include "rv/addon.h"
 #include "rvui/shelf.h"
+#include "rvui/kept.h"
 #include "rvui/start.h"
 #include "rvui/style.h"
 
@@ -185,6 +186,15 @@ TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask&
 
 /** Act::keep with a list of add-ons. Empty: it is kept. */
 FString RvKeepList(const rvui::Keep& Keep) { return Words(rvui::KeepList(RvShelf(), Places().lists, Keep)); }
+
+/** Designs and faces. A test has a folder of its own. */
+static std::filesystem::path KeptFolder()
+{
+	const bool bTests = FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr;
+	return std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / (bTests ? TEXT("Tests/Kept") : TEXT("Kept"))));
+}
+void RvReadKept() { GRvTaste.kept = rvui::ReadKept(KeptFolder()); }
+FString RvKeepThing(const rvui::Keep& Keep) { return Words(rvui::KeepThing(GRvTaste.kept, KeptFolder(), Keep)); }
 
 /* ---------------------------------------------------------------- A new game */
 

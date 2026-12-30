@@ -63,10 +63,10 @@ std::vector<Part> LikesOf(const Ask &ask)
 	std::vector<Part> out;
 	if (!ask.taste) return out;
 	const Taste &now = *ask.taste;
-	out.resize(5);
-	Part &orders = out[0], &mouse = out[1], &texts = out[2], &example = out[3], &windows = out[4];
-	for (Part *p : {&orders, &mouse, &texts, &windows}) p->kind = Part::Kind::Buttons;
-	orders.title = "What a new stop in the orders does"; mouse.title = "Mouse and camera"; texts.title = "Money, sizes and dates"; windows.title = "Places of the windows";
+	out.resize(6);
+	Part &orders = out[0], &mouse = out[1], &texts = out[2], &example = out[3], &windows = out[4], &screen = out[5];
+	for (Part *p : {&orders, &mouse, &texts, &windows, &screen}) p->kind = Part::Kind::Buttons;
+	orders.title = "What a new stop in the orders does"; mouse.title = "Mouse and camera"; texts.title = "Money, sizes and dates"; windows.title = "Places of the windows"; screen.title = "Screen and speed";
 	orders.buttons = OrderLikes(ask, uint8_t(Kind::All));
 
 	const Steering &s = now.steering;
@@ -107,6 +107,19 @@ std::vector<Part> LikesOf(const Ask &ask)
 	Act back;
 	back.frames_back = true;
 	windows.buttons.push_back(Press(77, "Undo", "All as usual", "Forget the places and sizes of all windows", back));
+
+	const Display &c = now.display;
+	auto place = [](const auto &all, int32_t v) { return size_t(std::find(std::begin(all), std::end(all), v) - std::begin(all)); };
+	std::vector<std::string> sharp, most;
+	for (const int32_t v : Display::SHARP) sharp.push_back(std::to_string(v) + "%");
+	for (const int32_t v : Display::MOST) most.push_back(v ? std::to_string(v) : "As many as possible");
+	screen.buttons.push_back(Choice(now, 80, "FullScreen", "Shown on", "The whole screen, or a window that you can pull", "Where must the game be shown?", {"The whole screen", "A window"}, c.window, [](Taste &t, int64_t v) { t.display.window = v != 0; }));
+	screen.buttons.push_back(Choice(now, 81, "Quality", "Sharpness", "How much of each picture is really drawn. Less is faster, more is sharper", "How sharp must the picture be?", sharp, place(Display::SHARP, c.sharp), [](Taste &t, int64_t v) { t.display.sharp = Display::SHARP[v]; }));
+	screen.buttons.push_back(Choice(now, 82, "Trees", "Detail", "Of shadows, light, mirrors in the water and smoke. Less is faster", "How much detail must there be?", {"The least", "Less", "Usual", "The most"}, size_t(c.detail), [](Taste &t, int64_t v) { t.display.detail = Display::Detail(v); }));
+	screen.buttons.push_back(Switch(now, 83, "Sun", "Soft light", "Land and houses throw light back. Without it the game is a good deal faster", c.light, [](Taste &t, bool v) { t.display.light = v; }));
+	screen.buttons.push_back(Choice(now, 84, "Speed", "Pictures per second", "A limit keeps the computer cooler and quieter", "At most how many pictures per second?", most, place(Display::MOST, c.most), [](Taste &t, int64_t v) { t.display.most = Display::MOST[v]; }));
+	screen.buttons.push_back(Switch(now, 85, "Clock", "Wait for the screen", "No picture is torn in two while you move, but the mouse answers a little later", c.wait, [](Taste &t, bool v) { t.display.wait = v; }));
+	screen.buttons.push_back(Switch(now, 86, "Graph", "Show the speed", "The pictures per second, small in the corner", c.meter, [](Taste &t, bool v) { t.display.meter = v; }));
 	return out;
 }
 
@@ -129,6 +142,8 @@ std::string TextOfLikes(const Taste &t)
 	put("units", int(t.style.units), int(usual.style.units)); put("days", int(t.style.days), int(usual.style.days)); put("thousands", int(t.style.groups), int(usual.style.groups));
 	put("save-every", t.save_every, usual.save_every); put("save-slots", t.save_slots, usual.save_slots);
 	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool);
+	put("window", t.display.window, usual.display.window); put("sharp", t.display.sharp, usual.display.sharp); put("detail", int(t.display.detail), int(usual.display.detail)); put("light", t.display.light, usual.display.light);
+	put("most-pictures", t.display.most, usual.display.most); put("wait-for-screen", t.display.wait, usual.display.wait); put("meter", t.display.meter, usual.display.meter);
 	put("dark", t.dark, usual.dark); put("size", t.size, usual.size); put("near-mouse", t.near_mouse, usual.near_mouse);
 	for (size_t i = 0; i < t.see.size(); i++) put((std::string("see-") + THINGS[i]).c_str(), int(t.see[i]), int(usual.see[i]));
 	for (size_t i = 0; i < t.tags.size(); i++) put((std::string("names-") + TAGS[i]).c_str(), t.tags[i], usual.tags[i]);
@@ -143,7 +158,7 @@ std::string TextOfLikes(const Taste &t)
 void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
-	t.orders = usual.orders; t.steering = usual.steering; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
+	t.orders = usual.orders; t.steering = usual.steering; t.display = usual.display; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
 	t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own;
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
@@ -169,6 +184,10 @@ void ReadLikes(Taste &t, const std::string &text)
 		one("units", int(Style::Units::COUNT), [&](int x) { t.style.units = Style::Units(x); }); one("days", int(Style::Days::COUNT), [&](int x) { t.style.days = Style::Days(x); }); one("thousands", int(Style::Groups::COUNT), [&](int x) { t.style.groups = Style::Groups(x); });
 		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames); yes("keep-tool", t.keep_tool);
 		if (word == "size") for (const int32_t size : Taste::SIZES) if (v == size) t.size = v;
+		yes("window", t.display.window); yes("light", t.display.light); yes("wait-for-screen", t.display.wait); yes("meter", t.display.meter);
+		if (word == "sharp") for (const int32_t much : Display::SHARP) if (v == much) t.display.sharp = v;
+		if (word == "most-pictures") for (const int32_t many : Display::MOST) if (v == many) t.display.most = v;
+		one("detail", int(Display::Detail::COUNT), [&](int x) { t.display.detail = Display::Detail(x); });
 		yes("dark", t.dark); yes("near-mouse", t.near_mouse);
 		for (size_t i = 0; i < t.see.size(); i++) one((std::string("see-") + THINGS[i]).c_str(), int(See::COUNT), [&](int x) { t.see[i] = See(x); });
 		for (size_t i = 0; i < t.tags.size(); i++) yes((std::string("names-") + TAGS[i]).c_str(), t.tags[i]);

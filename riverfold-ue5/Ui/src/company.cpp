@@ -1,4 +1,5 @@
 // Riverfold: the window of a company, and the one where players make their own face.
+#include "rvui/kept.h"
 #include "firm.h"
 #include "rv/tuning.h"
 #include <algorithm>
@@ -352,7 +353,39 @@ Sheet MakeFaceMaker(const World &w, const Ask &given)
 	Button yes = Press(32, "Check", "Keep", "This is you from now on", done);
 	yes.shape = Shape::Main;
 	keep.buttons.push_back(Grey(yes, same));
+	const Album *kept = ask.taste ? ask.taste->kept.get() : nullptr;
+	if (kept) {
+		Input name;
+		name.need = Need::Text; name.question = "A name for this face"; name.text = c->manager.substr(0, 60); name.filled = true;
+		keep.buttons.push_back(Press(33, "Save", "For other games", "Keep this face, so that you can take it in another game too", name, [face, go = Try(ask, face, thrown)](const Given &g) {
+			Album::Portrait p{g.text.substr(0, 60), face};
+			Act act = Go(go);
+			act.keep = Keep{Keep::What::Face, p.name, TextOf(p)};
+			act.done = "\"" + p.name + "\" is kept";
+			return act;
+		}));
+	}
 	s.parts.push_back(keep);
+	if (!kept || kept->faces.empty()) return s;
+	Part mine;
+	mine.kind = Part::Kind::Table; mine.title = "Kept faces";
+	mine.columns.resize(1);
+	mine.columns[0].title = "Name"; mine.columns[0].grows = true;
+	for (size_t i = 0; i < kept->faces.size(); i++) {
+		const Album::Portrait &p = kept->faces[i];
+		const Parts parts = Settled(p.parts);
+		Cell who = Say(p.name);
+		who.face = Face{parts, c->colours};
+		Row r;
+		r.key = i + 1; r.cells = {who}; r.picked = parts == face;
+		r.act = Go(Try(ask, parts, thrown));
+		Act gone;
+		gone.keep = Keep{Keep::What::Face, p.name, ""}; gone.done = "\"" + p.name + "\" is gone";
+		r.buttons = {Press(1, "Bin", "", "Throw this face away", gone)};
+		mine.rows.push_back(std::move(r));
+	}
+	mine.total = int32_t(mine.rows.size());
+	s.parts.push_back(std::move(mine));
 	return s;
 }
 

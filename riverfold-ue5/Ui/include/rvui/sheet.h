@@ -81,6 +81,19 @@ struct Steering {
 	static constexpr int32_t SLOWEST = 25, FASTEST = 300;
 	bool operator==(const Steering &) const = default;
 };
+/** What the graphics card does: see "The screen" in likes.md. */
+struct Display {
+	bool window = false;                   ///< In a window that can be pulled. Usual: the whole screen.
+	int32_t sharp = 67;                    ///< How much of each picture is really drawn, per cent along each side: one of SHARP. The rest is guessed from the pictures before.
+	static constexpr int32_t SHARP[] = {50, 58, 67, 77, 100};
+	enum class Detail : uint8_t { Least, Less, Usual, Most, COUNT } detail = Detail::Usual; ///< Of shadows, light, mirrors and smoke.
+	int32_t most = 0;                      ///< Pictures per second, one of MOST. 0: as many as there can be.
+	static constexpr int32_t MOST[] = {0, 30, 60, 90, 120, 144};
+	bool wait = false;                     ///< Each picture waits for the screen, so that none is torn.
+	bool light = true;                     ///< Light that is thrown back by land and houses. It costs the most.
+	bool meter = true;                     ///< Pictures per second in the corner.
+	bool operator==(const Display &) const = default;
+};
 /** How texts are written: see style.h. */
 struct Style {
 	enum class Units : uint8_t { Metric, Imperial, COUNT } units = Units::Metric;
@@ -112,8 +125,10 @@ struct Taste {
 	MusicFrom from = MusicFrom::Riverfold;  ///< Whose songs play.
 	std::map<std::string, std::array<std::string, 2>> keys; ///< Only other keys than usual: see TextOfKeys() of keys.h to keep them.
 	std::shared_ptr<const OwnState> mine;  ///< The player's own songs, from OwnMusic::State() in own_music.h. Not kept.
+	std::shared_ptr<const struct Album> kept; ///< Designs and faces for other games, from ReadKept() of kept.h. Not a choice, so not in the text of likes.h.
 	NewOrders orders;
 	Steering steering;
+	Display display;
 	Style style;
 	bool frames = true;                    ///< Windows open where they were: see frames.h.
 	bool keep_tool = true;                 ///< A tool stays in the hand after something was built. Otherwise it is put away: see Bench in bars.h.
@@ -172,7 +187,7 @@ struct Shoot {
 
 /** Something for the game to write to a file of the player. */
 struct Keep {
-	enum class What : uint8_t { AddOnList, Scenario, Design, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away.
+	enum class What : uint8_t { AddOnList, Scenario, Design, Face, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away. Face: the same for a face, see kept.h.
 	std::string name, text;
 };
 

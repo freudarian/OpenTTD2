@@ -1,4 +1,5 @@
 // Riverfold: the panel for own designs: what lies beside a road or track that is being drawn. It keeps the design in its Ask.
+#include "rvui/kept.h"
 #include "toolkit.h"
 #include "rv/town.h"
 #include <algorithm>
@@ -273,6 +274,7 @@ static Sheet BesidePanel(const World &w, const Ask &ask)
 	text.rows = {Sentence("Draw a road or track as always. All of this comes with it.", Tone::Dim)};
 	if (!facts.rows.empty()) s.parts.push_back(std::move(facts));
 	s.parts.push_back(std::move(text));
+	if (ask.taste && ask.taste->kept && !ask.taste->kept->designs.empty()) s.parts.push_back(KeptDesigns(ask, ask.taste->kept->designs));
 	return s;
 }
 Part KeptDesigns(const Ask &ask, const std::vector<Design> &kept)

@@ -50,7 +50,7 @@ Good width for all of them: 520, in units of a screen that is 1080 high. `Beside
 The game has the ready designs behind the V key. `Beside` changes them and makes new ones, also with walls and steps. It holds the design in its `Ask`:
 
 - `DesignOf(ask)` is the design to use while a road or track is drawn. In the place of the own call of `LayOut`: `Beside(world, plan, design, build)` adds everything to the `Build`, or says why it can't.
-- "Keep" gives `Act::keep` with `Keep::What::Design`: write `text` to a file of the player. An empty text means that this design is thrown away. `DesignFrom(text)` reads it back. Put `KeptDesigns(ask, all)` at the end of `sheet.parts`.
+- "Keep" gives `Act::keep` with `Keep::What::Design`: `KeepThing` of [likes.md](likes.md) writes it. The panel shows all designs of `Taste::kept` at its end.
 
 ## Help for the tools that the game has
 

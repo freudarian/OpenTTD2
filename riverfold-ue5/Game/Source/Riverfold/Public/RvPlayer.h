@@ -41,6 +41,7 @@ extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; n
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
 void RvBestIsDue();                              ///< The game has just ended: its result goes into the list of the best ones.
+void RvReadScreen(); void RvShowScreen();       ///< What the player chose for the screen: RvScreen.cpp.
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.
 FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"
@@ -57,6 +58,7 @@ namespace rvui { struct Shelf; }
 rvui::Shelf& RvShelf(); void RvReadShelf(); FString RvAddOnFolder(); void RvKeepShelf(bool bWrite, bool bTesting);
 TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask);
 FString RvKeepList(const rvui::Keep& Keep);     ///< A list of add-ons for other games. Gives why not.
+FString RvKeepThing(const rvui::Keep& Keep); void RvReadKept(); ///< Designs and faces for other games, in Taste::kept.
 uint32 RvTongue(); void RvSpeak(uint32 About);  ///< The language, as a place in the window: 0 is English.
 int32 RvAddOnCount();                           ///< That the next new game gets.
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
@@ -134,6 +136,7 @@ public:
 	int32 UiAskedSlot = -1;                  ///< The window that it stands in.
 	FString UiTyped;
 	int64 UiNumber = 0;
+	std::string UiFigures;             ///< Of a number that is being typed: see rvui::Field.
 	std::vector<rvui::Vec2> UiArea;          ///< Corners clicked so far, for a question about an area.
 	std::vector<FUiAct> UiActs;              ///< What each thing that was drawn does: the value of its button is the place here.
 	std::vector<std::pair<rvui::Button, int32>> UiNeeds; ///< Buttons that ask something first, with their window: value -1 is the first one.
@@ -182,6 +185,7 @@ public:
 	std::map<uint32, FUiWork> UiWaits;       ///< By the number of the command that is under way.
 	bool GoOnUi(FUiWork Work);
 	void HearUi(FUiWork& Work, const rv::Result& R);
+	void KeepUi(const rvui::Act& Act);
 	void EndUi(const FUiWork& Work);
 	void HearHost(uint32 Number, const rv::Result& R);
 	bool bBenchActs = false;                 ///< What DoUi carries out now comes from the tool of a bar.
