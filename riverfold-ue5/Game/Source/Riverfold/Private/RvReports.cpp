@@ -1,5 +1,6 @@
 /* What happened before the game stopped, in a file on the computer of the player. Nothing is sent. The file itself is plain C++ in Ui/src/black_box.cpp, with a test. See Docs/reports.md. */
 #include "RvPlayer.h"
+#include "RvOwn.h"
 #include "RvWorld.h"
 #include "CoreGlobals.h"
 #include "DynamicRHI.h"
@@ -70,7 +71,7 @@ FString RvDoReports(const rvui::Act& Act)
 	FString Why;
 	if (Act.reports == rvui::Act::Reports::Drop && !GBox->Drop(Act.report)) Why = TEXT("It cannot be thrown away on this computer.");
 	if (Act.reports == rvui::Act::Reports::Write && GBox->Report().empty()) Why = TEXT("It cannot be written on this computer.");
-	if (Why.IsEmpty() && Act.reports != rvui::Act::Reports::Drop) FPlatformProcess::ExploreFolder(GBox->Folder().c_str());
+	if (Why.IsEmpty() && Act.reports != rvui::Act::Reports::Drop) FPlatformProcess::ExploreFolder(*RvPathText(GBox->Folder()));
 	RvFillReports();
 	return Why;
 }
