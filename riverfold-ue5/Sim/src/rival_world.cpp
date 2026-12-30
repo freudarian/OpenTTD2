@@ -554,13 +554,14 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 				const double far = (from.site->Middle() - t->Centre()).Length();
 				RivalLine l;
 				l.cargo = cargo; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Town, t->id};
+				const double sold = ShopPrice(e.ShopFill(t->id, cargo, left * 12)); // Trial: what the shops pay when this comes too.
 				l.kind = RivalLine::Kind::Truck;
-				if (road && far > 500 && far < 4500) offer(l, Nature::Haulier, left, far, int64_t(far * (0.6 * KRoad() + 0.15) * K + 80 * K), worth);
+				if (road && far > 500 && far < 4500) offer(l, Nature::Haulier, left, far, int64_t(far * (0.6 * KRoad() + 0.15) * K + 80 * K), worth * sold);
 				l.kind = RivalLine::Kind::Train;
-				if (far > 2200 && far < 10000) offer(l, Nature::Railwayman, left, far, int64_t(far * (0.8 * KTrack() + 0.3) * K + 600 * K), worth);
+				if (far > 2200 && far < 10000) offer(l, Nature::Railwayman, left, far, int64_t(far * (0.8 * KTrack() + 0.3) * K + 600 * K), worth * sold);
 				/* A works on an island, or behind a bay. */
 				l.kind = RivalLine::Kind::Ship;
-				if (auto q = quay.find(t->id); boat && q != quay.end() && q->second.part == rv::ItemOf(shore, id) && far > 1500 && far < 14000) offer(l, Nature::Skipper, left, far, 2 * DockOf(DOCK).price + 400 * K, worth);
+				if (auto q = quay.find(t->id); boat && q != quay.end() && q->second.part == rv::ItemOf(shore, id) && far > 1500 && far < 14000) offer(l, Nature::Skipper, left, far, 2 * DockOf(DOCK).price + 400 * K, worth * sold);
 			}
 			for (auto &[other, to] : e.industries) {
 				if (!open(to) || SlotsOf(to.kind).In(cargo) < 0 || SpecOf(to.kind).siting == Siting::Offshore) continue;

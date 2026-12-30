@@ -4,6 +4,7 @@
 #include "rv/company.h"
 #include "rv/industry.h"
 #include "rv/great.h"
+#include "rv/shops.h"
 #include <variant>
 
 namespace rv {
@@ -205,6 +206,9 @@ public:
 	int32_t recession = 0;                   ///< Months that are left.
 	int64_t costs_index = 1000000, pay_index = 1000000; ///< Rise of prices, in millionths.
 	std::map<uint32_t, GreatWork> great;      ///< Trial only.
+	std::map<std::pair<uint32_t, Cargo>, Shop> shops; ///< Trial only.
+	std::map<uint32_t, int32_t> eaters;       ///< Trial only: people of each town.
+	double ShopFill(uint32_t town, Cargo kind, double more = 0) const { auto s = this->shops.find({town, kind}); auto p = this->eaters.find(town); return ((s == this->shops.end() ? 0 : s->second.year) + more) / ShopUses(p == this->eaters.end() ? 1000 : p->second); }
 	bool GreatTakes(uint32_t town, Cargo kind) const { auto g = this->great.find(town); return g != this->great.end() && g->second.takes >> int(kind) & 1; }
 	std::vector<Handed> handed;              ///< In this step. The world empties it, so it is never saved.
 

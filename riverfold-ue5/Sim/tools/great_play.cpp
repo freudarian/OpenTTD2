@@ -52,6 +52,7 @@ int main(int count, char **args)
 		for (auto &[id, t] : w.Cities()->list) { people += t.people; top = std::max(top, t.people); big += t.people >= 5000; for (size_t k = t.past.size() > 12 ? t.past.size() - 12 : 0; k < t.past.size(); k++) left += t.past[k].left_people; }
 		auto k = [&](int64_t v) { return (long long)(double(v) / now / 1e5); };
 		std::printf("YEAR %d index %.2f income %lldK costs %lldK building %lldK works %lldK cash %lldK loan %lldK debt %d people %lld largest %d above5000 %d travelled %lld delivered stone %lld planks %lld steel %lld wood %lld trains %zu road %zu | %.0f s, over 15 ms %d, longest %.0f\n", year, now, k(in), k(run), k(build), k(works), k(cash), k(loan), debt, (long long)people, top, big, (long long)left, (long long)e.delivered[int(Cargo::Stone)], (long long)e.delivered[int(Cargo::Planks)], (long long)e.delivered[int(Cargo::Steel)], (long long)e.delivered[int(Cargo::Wood)], w.Rail()->trains.size(), w.Roads()->vehicles.size(), (Now() - t0) / 1000, over, slow);
+		if (Arg(count, args, "shops", 0)) for (auto &[key, x] : const_cast<Economy &>(*w.Money()).shops) { std::printf("SHOP %d town %u people %d %s %.0f t fill %.2f paid %lldK lost %lldK\n", year, key.first, const_cast<Economy &>(*w.Money()).eaters[key.first], SpecOf(key.second).name, x.year, w.Money()->ShopFill(key.first, key.second), k(x.paid), k(x.lost)); x.paid = x.lost = 0; }
 	}
 	return 0;
 }

@@ -714,7 +714,13 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 			i.companies[drop.company] = this->clock.day;
 		}
 
-		const int64_t total = this->Worth(part, drop.x, drop.y);
+		int64_t total = this->Worth(part, drop.x, drop.y);
+		if (to.type == Party::Type::Town && TownTakes(part.kind) && part.kind != Cargo::People && part.kind != Cargo::Mail) {
+			Shop &s = this->shops[{to.id, part.kind}];
+			s.month += part.amount;
+			const int64_t less = int64_t(double(total) * (1 - ShopPrice(this->ShopFill(to.id, part.kind))));
+			total -= less; s.paid += total; s.lost += less;
+		}
 		/* Other companies that carried it get their share. If the end of the trip was so slow that not enough is left, all get less. */
 		int64_t others = 0, given = 0;
 		for (const Credit &c : part.credits) if (c.company != drop.company && this->companies.contains(c.company)) others += std::max<int64_t>(c.cents, 0);

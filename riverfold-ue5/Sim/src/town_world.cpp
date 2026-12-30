@@ -268,6 +268,10 @@ void World::TownMonth(TownData &t)
 	this->ForgetPlots(t.id);
 	t.speed = all.SpeedOf(t, *this->map, day);
 	this->GreatMonth(t);
+	this->economy->eaters[t.id] = t.people;
+	static const double grow = Knob("S_GROW", 0) / 100; // Well filled shops: each kind lets the town grow so much faster.
+	if (grow > 0) { double more = 0; for (Cargo c : {Cargo::Food, Cargo::Goods}) more += grow * std::min(1.0, this->economy->ShopFill(t.id, c)); t.speed = int32_t(t.speed * (1 + more)); }
+	for (auto &[key, s] : this->economy->shops) if (key.first == t.id) { s.year += (double(s.month) * 12 - s.year) / std::min(++s.age, 6); s.month = 0; }
 	static constexpr int32_t STEPS[] = {500, 1000, 2000, 5000, 10000, 20000, 50000, 100000};
 	for (int32_t step : STEPS) if (t.people >= step && t.largest < step && t.past.size() > 1) this->economy->Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, t.name + " now has more than " + std::to_string(step) + " people.", t.name);
 	t.largest = std::max(t.largest, t.people);
