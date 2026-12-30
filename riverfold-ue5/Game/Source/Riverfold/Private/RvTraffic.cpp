@@ -55,9 +55,21 @@ void ARvWorld::ShowLoose()
 		/* With the places of the frame before. Once more after it has stopped. */
 		if (bMoved || Loose.bMoved[k])
 		{
-			for (int32 i = 0; i < Where.Num(); i++) if (FVector::DistSquared(Where[i].GetLocation(), Last[i].GetLocation()) > 1e6) Last[i] = Where[i];
+			/* Only those that moved, and once more those that have just stopped. A parked car, a signal or a place that is free keeps its shadow; -RvSendAll sends all of them, as until version 35. */
+			TArray<bool>& Moving = Loose.Moving[k];
+			Moving.SetNumZeroed(Where.Num());
+			TArray<bool> Now;
+			Now.SetNumZeroed(Where.Num());
+			for (int32 i = 0; i < Where.Num(); i++) { Now[i] = !Where[i].Equals(Last[i], 0.001); if (FVector::DistSquared(Where[i].GetLocation(), Last[i].GetLocation()) > 1e6) Last[i] = Where[i]; }
 			RvCheckPlaces(Part, Where);
-			Part->BatchUpdateInstancesTransforms(0, Where, Last, true, false, false);
+			int64 Count = 0;
+			if (bSendAll) { Part->BatchUpdateInstancesTransforms(0, Where, Last, true, false, false); Count = Where.Num(); }
+			else RvStretches(Where.Num(), [&](int32 i) { return Now[i] || Moving[i]; }, [&](int32 From, int32 Num) {
+				Part->BatchUpdateInstancesTransforms(From, TArray<FTransform>(&Where[From], Num), TArray<FTransform>(&Last[From], Num), true, false, false);
+				Count += Num;
+			});
+			Sent += Count; Spared += Where.Num() - Count;
+			Moving = MoveTemp(Now);
 		}
 		Loose.bMoved[k] = bMoved;
 		if (Tint != Loose.Shown[k]) Part->SetCustomData(0, Where.Num() - 1, Tint, false);

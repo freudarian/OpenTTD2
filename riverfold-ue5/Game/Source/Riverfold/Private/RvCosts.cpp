@@ -72,6 +72,29 @@ void ARvWorld::ShadeFlat(bool bShade)
 	for (UInstancedStaticMeshComponent* Part : KeptPlants) if (IsFlat(Part)) Part->SetCastShadow(bShade);
 }
 
+void ARvWorld::SetAllDrawn(bool bOn)
+{
+	if (bOn == bAllDrawn) return;
+	bAllDrawn = bOn;
+	for (URvPatchComponent* C : Kept)
+	{
+		const bool bAlways = bOn || (C->GetMaterial(0) != ArtMaterial && C->GetMaterial(0) != WaterMaterial);
+		if (C->bAlwaysDraw != bAlways) { C->bAlwaysDraw = bAlways; C->MarkRenderStateDirty(); }
+	}
+}
+void ARvWorld::SetDeckAnew(bool bOn)
+{
+	bDeckAnew = bOn;
+	for (auto& [Key, C] : LineCells) KeepShadow(C.Parts[RvDeck], bOn ? EShadowCacheInvalidationBehavior::Auto : EShadowCacheInvalidationBehavior::Rigid);
+}
+void ARvWorld::SetTreesFixed(bool bOn)
+{
+	bTreesFixed = bOn;
+	const EShadowCacheInvalidationBehavior How = bOn ? EShadowCacheInvalidationBehavior::Static : EShadowCacheInvalidationBehavior::Auto;
+	for (auto& [Key, C] : Cells) for (UInstancedStaticMeshComponent* Part : C.Parts) KeepShadow(Part, How);
+	for (auto& Spares : SparePlants) for (UInstancedStaticMeshComponent* Part : Spares) KeepShadow(Part, How);
+}
+
 FVector ARvWorld::ToSun() const { return SunLight ? -SunLight->GetForwardVector() : FVector(0, 0, 1); }
 
 void ARvWorld::TurnSun(double Degrees)
@@ -98,6 +121,8 @@ namespace
 		double Light = 0, Bush = 0;      ///< Trees farther than this are the light ones, and bushes farther than this throw no shadow. Metres.
 		bool bBefore = false;            ///< Small things on far houses, and shadows of what lies on the ground, as in version 34.
 		bool bStill = false;             ///< Grass does not move.
+		bool bAllLand = false, bSendAll = false, bAllDrawn = false, bDeckAnew = false; ///< Work that nobody sees, as in version 35.
+		bool bFixed = false;             ///< Trees that never move, for the store of shadows.
 	};
 	const FTry Tries[] = {
 		{TEXT("no trees"), ELeave::Trees}, {TEXT("trees without shadow"), ELeave::TreeShadows}, {TEXT("no grass"), ELeave::Grass}, {TEXT("no things near the camera"), ELeave::Near},
@@ -130,6 +155,15 @@ namespace
 		{TEXT("far shadows from one coarse picture"), ELeave::Nothing, TEXT("r.Shadow.Virtual.PrefilteredDistant=1"), 0, 0, false, 0, false, TEXT("distant")},
 		{TEXT("as in version 34: chimneys and railings up to 9 km, slabs and paths with shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("before"), false, 0, 0, true},
 		{TEXT("grass stands still"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("still"), false, 0, 0, false, true},
+		{TEXT("shadows kept from frame to frame, also where nobody sees them now"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, false, TEXT("store")},
+		{TEXT("trees that never move, for the store of shadows"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("fixed"), false, 0, 0, false, false, false, false, false, false, true},
+		{TEXT("the two before this together"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, false, TEXT("both"), false, 0, 0, false, false, false, false, false, false, true},
+		/* The rest is dearer than usual: what these lose is what version 36 saves. */
+		{TEXT("as in version 35: every kind of land worked out in every pixel"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("ground"), false, 0, 0, false, false, true},
+		{TEXT("as in version 35: things sent again that did not change"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("again"), false, 0, 0, false, false, false, true},
+		{TEXT("as in version 35: platforms and the sea drawn behind hills"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("hidden"), false, 0, 0, false, false, false, false, true},
+		{TEXT("as in version 35: shadows of bridges new in each frame"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("deck"), false, 0, 0, false, false, false, false, false, true},
+		{TEXT("as in version 35: all four of these"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("unseen"), false, 0, 0, false, false, true, true, true, true},
 		{TEXT("trees all together: light, bushes, fine"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("trees"), false, 1000, 600},
 		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("five")},
 	};
@@ -288,6 +322,11 @@ bool ARvPlayer::TryCosts(float Delta)
 		World->TreeLight = bOn ? T.Light : 0;
 		World->BushShade = bOn ? T.Bush : 0;
 		if (T.bStill) World->bStill = bOn;
+		if (T.bAllLand) World->bAllLand = bOn;
+		if (T.bSendAll) World->bSendAll = bOn;
+		if (T.bAllDrawn) World->SetAllDrawn(bOn);
+		if (T.bDeckAnew) World->SetDeckAnew(bOn);
+		if (T.bFixed) World->SetTreesFixed(bOn);
 		if (T.bBefore) { World->bAllFar = bOn; World->ShadeFlat(bOn); }
 		World->ThinTrees(bOn && T.bThin, bOn && T.bLit);
 		if (T.bNoLumen) ARvWorld::SetLumen(!bOn);
@@ -366,6 +405,11 @@ void ARvPlayer::TryCheaper()
 		if (T->Light > 0) World->TreeLight = T->Light;
 		if (T->Bush > 0) World->BushShade = T->Bush;
 		if (T->bStill) World->bStill = true;
+		if (T->bAllLand) World->bAllLand = true;
+		if (T->bSendAll) World->bSendAll = true;
+		if (T->bAllDrawn) World->SetAllDrawn(true);
+		if (T->bDeckAnew) World->SetDeckAnew(true);
+		if (T->bFixed) World->SetTreesFixed(true);
 		if (T->bBefore) { World->bAllFar = true; World->ShadeFlat(true); }
 	}
 }

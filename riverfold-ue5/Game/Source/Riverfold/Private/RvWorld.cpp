@@ -1010,6 +1010,7 @@ void ARvWorld::UpdateSky(float Delta)
 			GrassDrift += GrassWind * (9 * Step);
 			Put(TEXT("WindX"), float(GrassWind.X)); Put(TEXT("WindY"), float(GrassWind.Y)); Put(TEXT("DriftX"), float(GrassDrift.X)); Put(TEXT("DriftY"), float(GrassDrift.Y));
 		}
+		Put(TEXT("AllLand"), bAllLand ? 1.f : 0.f);
 		Put(TEXT("Wet"), float(Sky.wet));
 		Put(TEXT("White"), float(Sky.white));
 		Put(TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f);
@@ -1071,13 +1072,21 @@ void ARvWorld::UpdateSky(float Delta)
 	RainPart->SetCustomData(0, Count - 1, Data, true);
 }
 
+/** When the engine may keep the shadow of a thing from frame to frame. A material that moves its surface makes the engine draw the shadow anew in each frame, unless it is told not to. */
+void ARvWorld::KeepShadow(UPrimitiveComponent* C, EShadowCacheInvalidationBehavior How)
+{
+	if (!C || C->ShadowCacheInvalidationBehavior == How) return;
+	C->ShadowCacheInvalidationBehavior = How;
+	C->MarkRenderStateDirty();
+}
+
 URvPatchComponent* ARvWorld::AddPatch(UMaterialInterface* Material, bool bShadow)
 {
 	auto* C = NewObject<URvPatchComponent>(this);
 	C->SetupAttachment(RootComponent);
 	C->SetMaterial(0, Material);
 	C->SetCastShadow(bShadow);
-	C->bAlwaysDraw = true;
+	C->bAlwaysDraw = bAllDrawn || (Material != ArtMaterial && Material != WaterMaterial); // The others move towards the camera.
 	C->RegisterComponent();
 	Kept.Add(C);
 	return C;
@@ -1346,8 +1355,17 @@ void ARvWorld::UpdateHomes()
 		BusyHomes--;
 		FRvHomeCell& C = HomeCells[Done.Cell];
 		C.bBusy = false;
+		const TSharedPtr<FRvHomes> Before = C.Content;
 		C.Content = MakeShared<FRvHomes>(MoveTemp(Done));
 		FRvHomes& Is = *C.Content;
+		/* One new house: only the kinds of pieces that changed are put again. The others keep their shadows. */
+		if (Before && !bSendAll) for (auto& [Piece, Part] : C.Parts) if (Part.Version == C.Version)
+		{
+			const TArray<FTransform>&Old = Before->Where[Piece], &New = Is.Where[Piece];
+			bool bSame = Old.Num() == New.Num() && Before->Tint[Piece] == Is.Tint[Piece];
+			for (int32 i = 0; i < New.Num() && bSame; i++) bSame = New[i].Equals(Old[i], 0.001);
+			if (bSame) { Part.Version = C.Version + 1; Spared += New.Num(); }
+		}
 		C.Lights = std::make_shared<const std::vector<art::NightLight>>(std::move(Is.Lights));
 		C.Version++;
 		C.Next = 0;
@@ -1475,7 +1493,7 @@ void ARvWorld::UpdateLines()
 		for (int32 k = 0; k < RvParts; k++)
 		{
 			if (!C.Parts[k] && !Done.Parts[k]) continue;
-			if (!C.Parts[k]) C.Parts[k] = AddPatch(Materials[k], k == RvDeck); // The low bank of a track throws no shadow: from far away that was a hard dark line.
+			if (!C.Parts[k]) { C.Parts[k] = AddPatch(Materials[k], k == RvDeck); if (k == RvDeck && !bDeckAnew) KeepShadow(C.Parts[k], EShadowCacheInvalidationBehavior::Rigid); } // The low bank of a track throws no shadow: from far away that was a hard dark line.
 			if (Done.Parts[k]) Done.Parts[k]->Upload();
 			C.Parts[k]->Show(Done.Parts[k], Done.Origin);
 		}
@@ -2341,6 +2359,7 @@ void ARvWorld::UpdatePlants()
 			else
 			{
 				Part = AddInstances(PlantMesh(k, C.bLight), {});
+				if (bTreesFixed) KeepShadow(Part, EShadowCacheInvalidationBehavior::Static);
 				LightTree(Part, k);
 				/* Each kind ends at a distance of its own, measured from the camera to the tree: so woods get thinner instead of ending in a straight line, and there are fewer trees to draw. */
 				static const bool bSquares = FParse::Param(FCommandLine::Get(), TEXT("RvTreeSquares"));
@@ -2352,7 +2371,17 @@ void ARvWorld::UpdatePlants()
 		if (bool(Part->CastShadow) != Shades(C, k)) Part->SetCastShadow(Shades(C, k));
 		if (UStaticMesh* Mesh = PlantMesh(k, C.bLight); Part->GetStaticMesh() != Mesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
 		RvCheckPlaces(Part, C.Waiting[k]);
-		if (Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0) Part->BatchUpdateInstancesTransforms(0, C.Waiting[k], true, true, true);
+		if (!bSendAll && Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0)
+		{
+			/* A square that is asked again, for the leaves of other trees or after some months: most trees are as they were. */
+			const TArray<FTransform>& New = C.Waiting[k];
+			RvStretches(New.Num(), [&](int32 i) { FTransform Old; return !Part->GetInstanceTransform(i, Old, true) || !Old.Equals(New[i], 0.01); }, [&](int32 From, int32 Num) {
+				Part->BatchUpdateInstancesTransforms(From, TArray<FTransform>(&New[From], Num), true, false, true);
+				Sent += Num; Spared -= Num;
+			});
+			Spared += New.Num();
+		}
+		else if (Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0) Part->BatchUpdateInstancesTransforms(0, C.Waiting[k], true, true, true);
 		else { Part->ClearInstances(); Part->AddInstances(C.Waiting[k], false, true, false); }
 		C.Waiting[k].Empty();
 		bComplete = false;
@@ -2364,9 +2393,10 @@ void ARvWorld::UpdatePlants()
 	const int32 CX = FMath::FloorToInt((At.X + ROOT / 2) / CELL), CY = FMath::FloorToInt((At.Y + ROOT / 2) / CELL), Reach = FMath::CeilToInt((Eye < 0 ? Far : Far / 2.5) / CELL);
 	for (int32 Ring = 0; Ring <= Reach && BusyPlants < 6; Ring++)
 	{
-		for (int32 y = CY - Ring; y <= CY + Ring && BusyPlants < 6; y++) for (int32 x = CX - Ring; x <= CX + Ring && BusyPlants < 6; x++)
+		/* Only the edge of each ring: whole rows above and below, and the first and last square of those between. */
+		for (int32 y = CY - Ring; y <= CY + Ring && BusyPlants < 6; y++) for (int32 x = CX - Ring; x <= CX + Ring && BusyPlants < 6; x += Ring == 0 || FMath::Abs(y - CY) == Ring ? 1 : 2 * Ring)
 		{
-			if (FMath::Max(FMath::Abs(x - CX), FMath::Abs(y - CY)) != Ring || x < 0 || y < 0 || x >= CELLS || y >= CELLS) continue;
+			if (x < 0 || y < 0 || x >= CELLS || y >= CELLS) continue;
 			const int32 Key = y * CELLS + x;
 			if (Distance(Key) > Far) continue;
 			FRvCell& C = Cells.FindOrAdd(Key);
