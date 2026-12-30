@@ -80,13 +80,13 @@ The ten pictures of version 33 held beside the chosen look. What a player sees f
 | --- | --- | --- | --- |
 | 1 | Harbours had their sheds at the water and their back to the land, and were bare | sheds on the land side, goods in rows, trees, a working edge along the water | `-RvOldDocks`, `-RvPlainDocks` |
 | 2 | The sea ended in a dark band | fades into the air | `-RvNoFarSea` |
-| 3 | Side walls of houses were bare | windows, climbing plants, painted signs | `-RvBareSides` |
+| 3 | Side walls of tall houses were bare | windows, or a large painting where they rise above the neighbour | `-RvBareSides` |
 | 4 | Stations stood alone in the grass; platforms were hollow at their ends | a forecourt with a path to the road; walls, steps and plants at the ends | `-RvNoCourts`, `-RvNoPlatformEnds` |
 | 5 | Grass airfields looked like a checkerboard | mown lanes | `-RvNoMownLanes` |
 | 6 | Streets were cut off square (almost 300 in a map of 16 km) | round ends with a pavement | `-RvNoRoadEnds` |
 | 7 | Smoke of steam trains was a brown pipe | white billows | `-RvNoBillows` |
 | 8 | The same yellow tower everywhere | 14 pairs of colours, 7 in the toy world, 5 patterns | `-RvNoTowerTones` |
-| 9 | Lone trees stood on the bare lawn | flowers, roots and stones at their foot, up to 160 m | `-RvNoTreeFeet` |
+| 9 | Lone trees stood on the bare lawn | plants at their foot, up to 160 m | `-RvNoTreeFeet` |
 | 10 | Land beyond the edge of the map is pulled into stripes | not changed: `Terrain` belongs to the rules | |
 
 | Where things meet | Now | Switch for the old way |
