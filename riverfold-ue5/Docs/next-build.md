@@ -123,3 +123,26 @@ Compare with version 28 on the same map, with no other game or compiler running:
 - Playing together. The company and the player are 1.
 - The journey in the game by itself when nobody touches anything (behind the main menu it does begin), models and sounds of add-ons, and translations: 6,000 sentences are ready in `Languages/english.txt`.
 - `SAVE_VERSION` is still 8. Raise it before the next new field once version 28 is packaged.
+
+# The build after it (version 30)
+
+This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 are small commits of their own that can be taken alone. Joined for 30: playing together (0hgo8s 55714f9cb), the newest models (xop689 a9f79020b) and the click test of whole lines (69k0le 358b1368b). Never built in Unreal.
+
+`Scripts/dev.sh assets` for everything again: `M_ArtBare` is new (no snow on people, animals and goods), `M_Art` is made anew and `M_Shore` changed. There are no new pieces.
+
+## The checks
+
+1. **Alone, everything is as in 29.** Every click now goes through `ARvPlayer::GoOnUi`: buy a vehicle, give it orders, start all trains, change a setting in the menu for the next game, and build a line with a bar.
+2. **Two programs on one computer.** Both write in the same `Saved` folder, so start the second one from a copy of the package. In the first: the menu, "Play together", open the game. In the second: "Play together", join 127.0.0.1. Then in the second:
+   - Start a company: all open windows show it, and the top bar shows its money.
+   - Build a road of three pieces, a stop, a depot, and buy a bus and give it orders, all with the bar. Each click waits for the host, so watch for a step that is lost or done twice.
+   - Shape land with the brush.
+   - Enter opens the chat. Alone it does nothing.
+   - The picture of the whole map: the world goes on, because others are playing.
+   - "Leave this game" brings back the own world, and the host goes on.
+   - Close the first program: the second says so in words, and does not hang.
+3. **Two computers**, later: nobody has tried this yet. The firewall of Windows asks once.
+4. **Far shapes**: `-RvFarTowns` and `-RvFarWorks` are both off. Measure them each alone, and together, above a large town and above a large industry. If they win and look the same from 1,300 m, turn them on.
+5. **Snow**: people, cows and goods have no white backs. Calm banks have ice while snow lies.
+
+Not there yet: what a guest asked for is only drawn when the host has done it, and models and sounds of add-ons that come from a host.
