@@ -113,6 +113,24 @@ void ARvWorld::UpdateNear(float Delta)
 		}
 	}
 
+	/* Where the nearest edge of the water and the nearest reeds are, for the ear: twice in a second. */
+	if (Frame % 30 == 0)
+	{
+		double Lap = 1e18, Reeds = 1e18;
+		for (const auto& [Key, T] : N.Things)
+		{
+			if (T->What != ERvNear::Bank || FVector::Dist(T->Middle, ViewPoint) > 220) continue;
+			for (const auto& [Piece, Where] : T->Where) for (const FTransform& P : Where)
+			{
+				const FVector At = P.GetLocation() / 100;
+				const double Far = FVector::DistSquared(At, ViewPoint);
+				if (Far < Lap) { Lap = Far; LapAt = At; }
+				if (Piece == art::piece::REEDS && Far < Reeds) { Reeds = Far; ReedsAt = At; }
+			}
+		}
+		LapFar = FMath::Sqrt(Lap); ReedsFar = FMath::Sqrt(Reeds);
+	}
+
 	/* Look around again, a few times in a second. */
 	if (!N.Finding.IsValid() && Seconds - N.Asked > 0.3)
 	{

@@ -75,6 +75,8 @@ void RvKeepLoud(bool bWrite)
 	GLoudRead = true;
 }
 static float Chosen(int32 Group) { if (!GLoudRead) RvKeepLoud(false); return GRvLoud[0] * GRvLoud[FMath::Clamp(Group, 0, 4) + 1] * 0.01f; }
+/** All volumes together that a sound of this group gets. For RvNature.cpp. */
+float RvLoudOf(SoundGroup Group) { return GROUPS[int32(Group)] * ALL * Chosen(int32(Group)); }
 static const uint64 BACKDROP = uint64(1) << 63;
 
 USoundWave* ARvWorld::WaveOf(Sound What, const Timbre& Tone)

@@ -17,6 +17,7 @@
 #include "rvart/train.h"
 #include "rvart/landmark.h"
 #include "rvart/life.h"
+#include "rvart/nature.h"
 #include "rvart/night.h"
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };

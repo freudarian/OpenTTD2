@@ -298,7 +298,12 @@ protected:
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Players; ///< All that were made, also those that are silent.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
+	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Two that go on, small waves and reeds, and four for calls.
+	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddLife shows them.
+	FVector LapAt = FVector::ZeroVector, ReedsAt = FVector::ZeroVector; ///< The nearest edge of the water and reeds, in metres.
+	double LapFar = 1e9, ReedsFar = 1e9;
 	void PlaySounds(float Delta);
+	void PlayNature(float Delta);            ///< Animals, small waves and reeds close to the camera. RvNature.cpp.
 	void PlayMusic(float Real);
 public:
 	void WantSheet(const rvui::Ask* Ask, int32 Slot = 0);    ///< Which window of the library Ui is open in this place. Null: none. Makes it at once.

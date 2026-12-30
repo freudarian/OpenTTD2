@@ -28,6 +28,7 @@
 #include "rvart/leaf.h"
 #include "rvart/life.h"
 #include "rvart/shore.h"
+#include "rvart/nature.h"
 #include "rvart/fence.h"
 #include "rvart/feast.h"
 #include "rvart/wait.h"
@@ -1839,8 +1840,34 @@ void Choices()
 	CHECK(ChoiceOf("Nothing") == Choice::End, "a name that is not there");
 }
 
+/** Animals that call near the camera. */
+static void Callers()
+{
+	std::vector<Caller> all;
+	for (int k = 0; k < static_cast<int>(Voices::End); k++) all.push_back({static_cast<Voices>(k), {10.0 * k, 5, 0}, 6, static_cast<uint64_t>(k + 3)});
+	/* In steps of a frame come the same calls as in one second. */
+	for (double night : {0.0, 1.0}) {
+		int steps = 0, whole = 0, kinds = 0, frogs = 0;
+		std::vector<int> heard(static_cast<size_t>(Voices::End));
+		for (int i = 0; i < 60 * 600; i++) for (const Call &c : CallsIn(all, {20, 0, 5}, i / 60.0, (i + 1) / 60.0, night, 0)) {
+			steps++; heard[static_cast<size_t>(c.kind)]++; frogs += c.kind == Voices::Frog;
+			CHECK(c.which >= 0 && c.which < SpecOf(c.kind).kinds && c.loud > 0 && c.loud <= .35 && c.pitch > .9 && c.pitch < 1.1, "a call is not sound");
+		}
+		for (int i = 0; i < 600; i++) whole += static_cast<int>(CallsIn(all, {20, 0, 5}, i, i + 1, night, 0).size());
+		for (int n : heard) kinds += n > 0;
+		CHECK(steps == whole, "%d calls in frames, %d in seconds", steps, whole);
+		CHECK(night > 0 ? frogs > steps / 2 && steps < 160 : kinds == static_cast<int>(Voices::End) && steps > 150 && steps < 330, "%d calls in ten minutes, %d kinds, %d frogs, night %.0f", steps, kinds, frogs, night);
+	}
+	CHECK(CallsIn(all, {20, 0, 400}, 0, 100, 0, 0).empty() && CallsIn(all, {0, 0, 0}, 5, 5, 0, 0).empty(), "animals are heard from too far, or while time stands still");
+	CHECK(NearLoud(0, 50) == 1 && NearLoud(50, 50) == 0 && LapLoud(200) == 0 && ReedsLoud(5, 8) > ReedsLoud(5, 1), "small waves or reeds are not soft");
+	const std::vector<Caller> farm = FarmCallers({100, 100, 3}, 40, 9);
+	CHECK(farm.size() >= 3, "a farm has no voices");
+	for (const Caller &c : farm) CHECK(Len(c.at - V3{100, 100, 3}) < 40, "an animal is not at its farm");
+}
+
 int main()
 {
+	Callers();
 	Choices();
 	Shores();
 	Builds();

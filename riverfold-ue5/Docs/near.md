@@ -16,6 +16,7 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoFences` | posts and wires (rails in the north and the toy world) on both sides of a track through fields | `FencesOf`, below 420 m |
 | `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
+| `-RvNoNature` | sounds of animals, small waves and reeds close to the camera | a beach or reeds below 80 m; a farm that works |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
 | `-RvNoFeasts` | band, flags and confetti for a minute after a first arrival | |
 | `-RvNoWalls` | walls and steps along roads and tracks | |
@@ -55,6 +56,16 @@ Not in the game yet: smoke of vehicles, trails and lamps of aircraft (`rvart/puf
 - Do the waves run towards the land, and does wet sand end softly?
 - Its cost: compare with `-RvNoShores` on a beach at 20 m height. Most of it is the number of pixels, so a camera low over the beach is the worst place.
 - Nothing may show at canals, locks, docks and shipyards.
+
+## Sounds of animals and water
+
+`RvNature.cpp` plays 21 real recordings (all CC0, `Sound/CREDITS.md`): gulls, ducks and geese that are shown there (`AddLife`), cows, sheep, hens and a rooster at farms, frogs in reeds at night, small waves at the nearest edge of the water and reeds in the wind. All of it is quiet, stops at 55 to 190 m, and belongs to the group Places in the settings. An idle farm is silent. Run `RvMakeAssets -RvSounds` first. The code checks out against the stand-in only; it wasn't built in Unreal, and nobody has listened to the result yet.
+
+What to check, with `-RvSoundLog` (a line `Riverfold nature:` for each call, `FILE MISSING` when the asset is not there):
+- Low over a beach: small waves from the side of the water, gone at 85 m, no click while flying along the shore.
+- A farm with transport: a call every 5 to 10 seconds, from different places. A farm without transport: nothing.
+- Reeds at night: frogs. By day hardly any.
+- Beside a busy road or station the vehicles stay louder. If not, lower the numbers in `Art/src/nature_sound.cpp`.
 
 ## Snow
 
