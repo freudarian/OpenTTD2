@@ -63,7 +63,7 @@ ARvWorld::ARvWorld()
 	PuffMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Generated/SM_Puff.SM_Puff"));
 	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
-	PreviewMaterial = Material(TEXT("M_Preview")); ShoreMaterial = Material(TEXT("M_Shore"));
+	PreviewMaterial = Material(TEXT("M_Preview")); WashMaterial = Material(TEXT("M_Wash")); ShoreMaterial = Material(TEXT("M_Shore"));
 	SkyValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Sky.MPC_Sky"));
 	GlassMaterial = Material(TEXT("M_ArtGlass")); OwnMaterial = Material(TEXT("M_ArtOwn")); GlassValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Glass.MPC_Glass"));
 	WeatherMap = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Generated/T_Weather.T_Weather"));
@@ -118,6 +118,10 @@ void ARvWorld::Setup()
 	BuildWater();
 	PreviewPart = AddPatch(PreviewMaterial, false);
 	PreviewPart->TranslucencySortPriority = 100;
+	WashPart = AddPatch(WashMaterial ? WashMaterial : PreviewMaterial, false);
+	WashPart->TranslucencySortPriority = 50;
+	WashPart->bAlwaysDraw = true;
+	Washings = MakeShared<TQueue<TSharedPtr<FRvPreview>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	MoveTrains(0);
 	FRvNode Root{-ROOT / 2, -ROOT / 2, ROOT};
 	Nodes.Add(Root);
@@ -2341,7 +2345,7 @@ void ARvWorld::Tick(float Delta)
 	UpdateTraffic(Delta); Lap(TEXT("traffic"));
 	UpdateSmoke(Delta); Lap(TEXT("smoke"));
 	ShowLoose(); Lap(TEXT("loose"));
-	UpdatePreview(); Lap(TEXT("preview"));
+	UpdatePreview(); UpdateWash(Delta); Lap(TEXT("preview"));
 	UpdatePlants(); Lap(TEXT("plants"));
 	UpdateGlass(); Lap(TEXT("glass"));
 	UpdateGrass(); Lap(TEXT("grass"));

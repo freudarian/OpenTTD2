@@ -260,6 +260,8 @@ public:
 	void WantChart(bool bOn) { bChart = bOn; } ///< The map window is open or not.
 	TFunction<void(const rv::World& W, double Seconds, const rv::Parallel& Threads)> WhenStill; ///< The map window looks at the world here: at most once in a frame, on the thread of the game, while the rules stand still. Seconds: real ones since the last time.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
+	FVector2D WashWish = FVector2D::ZeroVector; ///< Metres: what the camera looks at, for the colours on the land.
+	double WashFar = 700;                    ///< And from how far.
 	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.
 	FVector ViewWay = FVector(1, 0, 0);      ///< Where the camera looks.
 	UPROPERTY() TObjectPtr<class UTexture2D> WeatherMap; ///< Snow and wet ground for each place, 128 x 128 over the whole map.
@@ -318,6 +320,7 @@ protected:
 	void UpdateHomes();
 	void FollowNetwork();
 	void UpdatePreview();
+	void UpdateWash(float Delta);
 	void UpdateLand();
 	void Visit(int32 Index, bool bShow, double Now);
 	bool WantsDetail(const FRvNode& Node) const;
@@ -445,6 +448,14 @@ private:
 	struct FPlanned { TSharedPtr<FRvPreview> Preview; };
 	struct FPondered { uint32 Turn = 0; rvui::Preview Seen; TSharedPtr<FRvPreview> Look; };
 	TSharedPtr<TQueue<TSharedPtr<FPondered>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Ponderings;
+	/* Colours on the land: RvWash.cpp. */
+	TSharedPtr<TQueue<TSharedPtr<FRvPreview>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Washings;
+	TSharedPtr<FRvPreview> WashShown;
+	rvui::Wash WashIs = rvui::Wash::None;
+	FVector2D WashAt = FVector2D::ZeroVector;
+	double WashHalf = 0, WashAge = 0;
+	uint32 WashChanges = 0;
+	bool bWashing = false;
 	bool bPondering = false;
 	uint32 NextTurn = 0;
 	std::function<rvui::Preview(const rv::Terrain&)> NextPonder;
@@ -470,6 +481,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;
 	UPROPERTY() TArray<TObjectPtr<class UMeshComponent>> Warmers; ///< Only while loading, see RvWarm.cpp.
 	UPROPERTY() TObjectPtr<URvPatchComponent> PreviewPart;
+	UPROPERTY() TObjectPtr<URvPatchComponent> WashPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
@@ -497,6 +509,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PreviewMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> WashMaterial;
 	TSharedPtr<struct FRvNearShown> NearShown;
 	UPROPERTY() TArray<TObjectPtr<class UTextRenderComponent>> KeptWords; ///< Names on boards.
 	/* Last, because it is large: the engine keeps the places of the members above in 16 bits. */

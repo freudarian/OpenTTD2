@@ -62,6 +62,7 @@ enum class Window : uint16_t {
 
 /** What can be made see-through, and which names float above the land. */
 enum class Thing : uint8_t { Trees, Houses, Industries, Stations, Bridges, Wires, COUNT };
+enum class Wash : uint8_t { None, Speed, Slopes, Owners, Traffic, Served, COUNT }; ///< Colours on the land: see wash.h.
 enum class See : uint8_t { Solid, Glass, Hidden, COUNT };
 enum class Tag : uint8_t { Towns, Stations, Waypoints, Signs, Money, Loading, COUNT }; ///< Money: costs and income that rise. Loading: how full a vehicle is.
 
@@ -120,6 +121,7 @@ struct Taste {
 	int32_t size = 100;                    ///< Of all windows and their texts, in per cent: one of SIZES. The bars at the edges stay as they are.
 	static constexpr int32_t SIZES[] = {80, 90, 100, 110, 125, 150};
 	std::array<See, size_t(Thing::COUNT)> see{};
+	Wash wash = Wash::None;                ///< Not kept: a game begins with the land as it is.
 	bool near_mouse = true;                ///< While building, trees and houses near the mouse fade by themselves.
 	std::array<bool, size_t(Tag::COUNT)> tags{true, true, true, true, true, true};
 	bool mute = false;                     ///< No music for a moment: the song goes on, and the volume is kept.
