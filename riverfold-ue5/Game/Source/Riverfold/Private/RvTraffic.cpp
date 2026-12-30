@@ -229,6 +229,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Stand.Add(S);
 		}
 		const double Travelled = O && FMath::Abs(O->Travelled - T.Travelled) < 8 ? FMath::Lerp(O->Travelled, T.Travelled, Part) : T.Travelled;
+		bool bAsked = false;
 		for (int32 c = 0; c < Stand.Num(); c++)
 		{
 			if (!Stand[c].bShown) continue;
@@ -302,6 +303,16 @@ void ARvWorld::UpdateTraffic(float Delta)
 			if (!M.engine || Hit || FVector::Dist(Middle, ViewPoint) > 1600) continue;
 			const bool bWorks = T.State == TrainState::Driving && T.Speed > 0.3;
 			if (Shared->World->land.Height(Middle.X, Middle.Y) > Middle.Z + 6) continue; // In a tunnel.
+			if (!bAsked)
+			{
+				/* Broken down: dark smoke out of its first engine, also out of an electric one. The others wait. */
+				bAsked = true;
+				const art::Frame Body = art::BodyOf(Car, Front, Back);
+				art::V3 From{0, 0, 3.6};
+				for (const art::CarMark& K : art::MarksOf(Car.car)) if (K.kind == art::CarMark::Kind::Smoke) { From = K.at; break; }
+				SmokeTrouble(T.Id, T.State == TrainState::Broken, Body.At(From), ToA(Way) * -T.Speed, 0.5, Delta);
+			}
+			if (T.State == TrainState::Broken) continue;
 			const double Before = O ? O->Speed : T.Speed;
 			const bool bPulls = T.Speed > Before + 1e-4, bCoal = Car.car <= art::Car::Marigold;
 			const double Every = !bWorks ? 0.8 : FMath::Clamp(0.75 / T.Speed, 0.05, bPulls ? 0.09 : 0.16);
@@ -549,7 +560,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Out.clear();
 			if (const int32 Own = RvOwnPiece(Good::Ship, V.Model)) Out.push_back(RvOwnAt(Own, F, Art.company));
 			else art::PoseBoat(Art, F, Out);
-			SmokeShip(V.Id, V.Model, F, V.Speed, V.bMoored, Delta);
+			SmokeShip(V.Id, V.Model, F, V.Speed, V.bMoored, V.bBroken, Delta);
 			if (HasNight(FVector(P.X, P.Y, Z), 2500))
 			{
 				art::NightPose Pose;

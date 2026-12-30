@@ -457,7 +457,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 			if (!Fleet->Afloat(S)) continue;
 			FRvShipView& V = M->Ships.AddDefaulted_GetRef();
 			V.Id = Id; V.Model = S.model; V.Company = S.company; V.Cargo = uint8(S.kind != NOTHING ? S.kind : S.Model().load);
-			V.bMoored = S.phase == Ship::Phase::Moored;
+			V.bMoored = S.phase == Ship::Phase::Moored; V.bBroken = S.state == TrainState::Broken;
 			V.Fill = Stations::FullOf(S.holds) / 100.f; V.Speed = float(S.speed); V.Travelled = S.travelled;
 			V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
 			const double Ground = W.land.Height(S.p.x, S.p.y), Water = W.land.Water(S.p.x, S.p.y, Ground);

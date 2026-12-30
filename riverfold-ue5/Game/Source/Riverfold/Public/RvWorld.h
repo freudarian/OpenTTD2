@@ -303,7 +303,8 @@ protected:
 	/* See RvTrails.cpp. */
 	struct FRvTrails& Trails();
 	void TrailPlane(uint32 Id, int32 Model, const rv::art::Frame& F, double High);
-	void SmokeShip(uint32 Id, int32 Model, const rv::art::Frame& F, double Speed, bool bMoored, float Delta);
+	void SmokeShip(uint32 Id, int32 Model, const rv::art::Frame& F, double Speed, bool bMoored, bool bBroken, float Delta);
+	void SmokeTrouble(uint32 Id, bool bBroken, const rv::art::V3& At, const rv::art::V3& Back, double Size, float Delta); ///< Dark smoke of a train or ship that has broken down. Call it for the healthy ones too: it goes away softly.
 	void SmokeRoad(uint32 Id, const rv::art::RoadArt& Art, std::span<const rv::art::V3> Holds, double Speed, bool bPulls, bool bBroken, float Delta);
 	void AddTrails(TArray<FRvSoft>& Out);
 	void ShowLoose();
@@ -373,11 +374,14 @@ protected:
 	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: four places for each.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
-	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Two that go on, small waves and reeds, and four for calls.
+	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
 	int32 NatureKind = 0, NatureWhich = 0;   ///< How many of those recordings are read.
 	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddLife shows them.
 	FVector LapAt = FVector::ZeroVector, ReedsAt = FVector::ZeroVector; ///< The nearest edge of the water and reeds, in metres.
 	double LapFar = 1e9, ReedsFar = 1e9;
+	FVector DugAt = FVector::ZeroVector;     ///< The nearest digger or roller of road works,
+	double DugFar = 1e9;                     ///< how far it is, in metres,
+	uint32 DugId = 0;                        ///< and its road.
 	void PlaySounds(float Delta);
 	void PlayNature(float Delta);            ///< Animals, small waves and reeds close to the camera. RvNature.cpp.
 	void PlayMusic(float Real);
