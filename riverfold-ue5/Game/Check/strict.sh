@@ -9,15 +9,14 @@ E="$R/Game/Source/RiverfoldEditor"; mkdir -p "$OUT/editor"; python3 -I "$R/Game/
 python3 -I "$R/Game/Check/strict/homes.py" "$OUT" # Is each type of Unreal defined where our stand-in says so?
 python3 -I "$R/Game/Check/strict/throws.py" # Without exceptions a throw ends the game.
 python3 -I "$R/Game/Check/strict/windows.py" # A name that windows.h has taken stops the build on Windows, as SHORT did.
+python3 -I "$R/Game/Check/strict/pairs.py" # A name of [A, B] that the compiler of Microsoft refuses.
 [ $# = 0 ] && ALL=1 && set -- $(cd "$G/Private" && ls Rv*.cpp Riverfold.cpp | grep -v RvPatch.cpp) RvMakeAssetsCommandlet.cpp # RvPatch: see look.sh.
 [ -f "$G/Private/RvRulesName.gen.h" ] || echo '#define RV_RULES_NAME "check"' > "$OUT/RvRulesName.gen.h" # Riverfold.Build.cs writes it when the game is built.
 one() {
 	log="$OUT/$(basename "$1").log"; SRC="$G/Private"; MORE="-I$G/Public"
 	[ -f "$E/$(basename "$1")" ] && { SRC=$E; MORE="-I$OUT/editor -DRV_EDITOR"; }
-	${CXX:-clang++} $MACS -std=c++20 -DWITH_OGGVORBIS=1 -c -O0 -o "$OUT/$(basename "$1" .cpp).o" -fms-extensions -ferror-limit=0 -Wno-everything -Wreturn-type -Wunused-variable -Wuninitialized -Wpre-c++20-compat -I"$OUT" $MORE -I"$SRC" \
-		-isystem "$R/Sim/include" -isystem "$R/Art/include" -isystem "$R/Ui/include" "$SRC/$(basename "$1")" 2>&1 | grep -E "error:|warning:" > "$log.all"
-	# The compiler of Microsoft can't hand a name of [A, B] on to a lambda inside a lambda (C3493). Clang names such a place once for each lambda.
-	{ grep -v c++20-compat "$log.all"; grep "captured structured" "$log.all" | sort | uniq -d | sed 's/warning: .*/error: a name of [A, B] in a lambda inside a lambda/'; } | cut -c1-300 > "$log"
+	${CXX:-clang++} $MACS -std=c++20 -DWITH_OGGVORBIS=1 -c -O0 -o "$OUT/$(basename "$1" .cpp).o" -fms-extensions -ferror-limit=0 -Wno-everything -Wreturn-type -Wunused-variable -Wuninitialized -I"$OUT" $MORE -I"$SRC" \
+		-isystem "$R/Sim/include" -isystem "$R/Art/include" -isystem "$R/Ui/include" "$SRC/$(basename "$1")" 2>&1 | grep -E "error:|warning:" | cut -c1-300 > "$log"
 	echo "$(basename "$1"): $(grep -c error: "$log") errors, $(grep -c warning: "$log") warnings"; cat "$log"
 }
 export -f one; export OUT R G E MACS

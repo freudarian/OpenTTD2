@@ -290,7 +290,7 @@ Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build
 | Keys for the connection come from Windows itself (from the maps thread) | `bcrypt.lib` in `Riverfold.Build.cs` | playing together as before |
 | What only Windows has is asked for only there (from the models thread) | `RvPathText`, [mac.md](mac.md) | the buttons for the folders MP3, Files and Reports still open them |
 
-`strict.sh` now also finds a number that becomes a bool (C4800), a name of `[A, B]` in a lambda inside a lambda (C3493), and a function of the models that only the editor builds. It needs `clang-tidy` and takes about four minutes.
+`strict.sh` now also finds a number that becomes a bool (C4800), a name of `[A, B]` made in a lambda inside a lambda with a list (C3493), and a function of the models that only the editor builds. It needs `clang-tidy` and takes about four minutes.
 
 ## Version 35, closed for new features
 
