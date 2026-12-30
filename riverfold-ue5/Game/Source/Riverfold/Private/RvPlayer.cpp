@@ -1507,31 +1507,49 @@ static UTexture2D* PictureOf(const std::vector<uint8_t>& Pixels, int32 Wide, int
 	return Made;
 }
 
-/** The picture of a button of the bars, made when it is first needed and kept. */
+/** The picture of a button of the bars, made when it is first needed and kept. Without a picture: it comes in a moment. */
 const ARvHud::FBarLook& ARvHud::BarLook(int32 Scene, int32 Press, bool bSmall, float Unit)
 {
-	/* Another size of the window: all pictures are made again. */
-	if (FMath::Abs(Unit - BarUnit) > 0.004f || bBarDark != GRvTaste.dark) { BarLooks.Reset(); BarPictures.Reset(); BarUnit = Unit; bBarDark = GRvTaste.dark; }
-	const uint32 Key = uint32(Scene) | uint32(Press) << 8 | (bSmall ? 1u << 16 : 0u);
+	/* Each size of the window has its own pictures. Somebody who drags the edge of the window makes many: then they all go. */
+	if (BarLooks.Num() > 400) { BarLooks.Reset(); BarPictures.Reset(); BarMaking.clear(); }
+	auto KeyOf = [&](int32 Pressed) { return uint64(Scene) | uint64(Pressed) << 16 | uint64(bSmall) << 24 | uint64(GRvTaste.dark) << 25 | uint64(FMath::RoundToInt(Unit * 250)) << 32; };
+	const uint64 Key = KeyOf(Press);
 	if (const FBarLook* Known = BarLooks.Find(Key)) return *Known;
-	FBarLook Look;
-	if (Scene >= 1000)
+	/* One button takes 2 to 18 ms, so they are painted on other threads. Until it is ready the button looks as if it is not touched. */
+	const auto Is = BarMaking.find(Key);
+	if (Is == BarMaking.end())
 	{
-		/* The ledge: Scene - 1000 units long. */
-		const art::LedgePicture Made = art::DrawBarLedge(Scene - 1000, Unit, GRvTaste.dark ? art::Mood::Evening : art::Mood::Day);
-		Look.Picture = PictureOf(Made.pixels, Made.width, Made.height);
-		Look.X = Look.Y = Made.out; Look.Wide = Made.width; Look.High = Made.height;
+		BarMaking.emplace(Key, Async(EAsyncExecution::ThreadPool, [Scene, Press, bSmall, Unit, Mood = GRvTaste.dark ? art::Mood::Evening : art::Mood::Day]() -> TSharedPtr<FBarMade> {
+			auto Out = MakeShared<FBarMade>();
+			FBarLook& Look = Out->Look;
+			if (Scene >= 1000)
+			{
+				/* The ledge: Scene - 1000 units long. */
+				art::LedgePicture Made = art::DrawBarLedge(Scene - 1000, Unit, Mood);
+				Look.X = Look.Y = Made.out; Look.Wide = Made.width; Look.High = Made.height;
+				Out->Wide = Made.width; Out->High = Made.height; Out->Pixels = std::move(Made.pixels);
+				return Out;
+			}
+			art::BarArt Art;
+			Art.scene = art::Scene(FMath::Clamp(Scene, 0, int32(art::Scene::End) - 1)); Art.press = art::Press(FMath::Clamp(Press, 0, int32(art::Press::End) - 1));
+			Art.scale = Unit; Art.size = bSmall ? 0.62 : 1; Art.mood = Mood;
+			art::BarPicture Made = art::DrawBarButton(Art);
+			Look.X = Made.x; Look.Y = Made.y; Look.Wide = Made.width; Look.High = Made.height;
+			Look.IconX = Made.icon_x; Look.IconY = Made.icon_y; Look.IconSide = Made.icon; Look.KeyX = Made.key_x; Look.KeyY = Made.key_y;
+			Out->Wide = Made.width; Out->High = Made.height; Out->Pixels = std::move(Made.pixels);
+			return Out;
+		}));
 	}
-	else
+	if (Is == BarMaking.end() || !Is->second.IsReady())
 	{
-		art::BarArt Art;
-		Art.scene = art::Scene(FMath::Clamp(Scene, 0, int32(art::Scene::End) - 1)); Art.press = art::Press(FMath::Clamp(Press, 0, int32(art::Press::End) - 1));
-		Art.scale = Unit; Art.size = bSmall ? 0.62 : 1; Art.mood = GRvTaste.dark ? art::Mood::Evening : art::Mood::Day;
-		const art::BarPicture Made = art::DrawBarButton(Art);
-		Look.Picture = PictureOf(Made.pixels, Made.width, Made.height);
-		Look.X = Made.x; Look.Y = Made.y; Look.Wide = Made.width; Look.High = Made.height;
-		Look.IconX = Made.icon_x; Look.IconY = Made.icon_y; Look.IconSide = Made.icon; Look.KeyX = Made.key_x; Look.KeyY = Made.key_y;
+		static const FBarLook None;
+		const FBarLook* Rest = Scene < 1000 ? BarLooks.Find(KeyOf(int32(art::Press::Normal))) : nullptr;
+		return Rest ? *Rest : None;
 	}
+	const TSharedPtr<FBarMade> Done = Is->second.Get();
+	BarMaking.erase(Is);
+	FBarLook Look = Done->Look;
+	Look.Picture = PictureOf(Done->Pixels, Done->Wide, Done->High);
 	if (Look.Picture) BarPictures.Add(Look.Picture);
 	return BarLooks.Add(Key, Look);
 }

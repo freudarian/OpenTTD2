@@ -982,6 +982,7 @@ void ARvWorld::FollowNetwork()
 	{
 		static const Network Nothing;
 		const Network& Old = ShownNet ? *ShownNet : Nothing;
+		bool bCanals = false;
 		auto Cell = [&](Vec2 P) -> FRvLineCell& { FRvLineCell& C = LineCells.FindOrAdd(LineCell(P)); C.Wanted++; return C; };
 		auto Middle = [](const Edge& E) { return E.line[E.line.size() / 2]; };
 		for (uint32 i = 1; i < FMath::Max(Old.nodes.size(), Now->nodes.size()); i++)
@@ -1004,6 +1005,7 @@ void ARvWorld::FollowNetwork()
 			auto Special = [](const Edge* Of) { return Of && std::any_of(Of->bridge.begin(), Of->bridge.end(), [](uint8 Bed) { return Bed != 0; }); };
 			if (A && A->kind == Kind::Canal) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Canals.Remove(i); C.Wanted++; }
 			if (B && B->kind == Kind::Canal) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Canals.Add(i); C.Wanted++; }
+			bCanals |= (A && A->kind == Kind::Canal) || (B && B->kind == Kind::Canal);
 			auto Rails = [](const Edge* Of) { return Of && Of->kind == Kind::Road && (Of->tram || !SpecOf(Of->road).cars); };
 			if (Rails(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Trams.Remove(i); C.Wanted++; }
 			if (Rails(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Trams.Add(i); C.Wanted++; }
@@ -1031,7 +1033,7 @@ void ARvWorld::FollowNetwork()
 			if (Deep(A) || Deep(B)) Touch(0, Rect);
 		}
 		ShownNet = Now;
-		ShowAqueducts();
+		if (bCanals) ShowAqueducts();
 		Changes++;
 	}
 	if (Moment->Houses != ShownHouses)

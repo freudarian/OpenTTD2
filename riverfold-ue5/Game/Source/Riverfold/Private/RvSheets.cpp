@@ -8,6 +8,11 @@
 #include "rvui/own_music.h"
 #include "rvui/style.h"
 #include "ImageUtils.h"
+#include "ImageCore.h"
+#include "Async/Async.h"
+#include "Misc/FileHelper.h"
+#include "Modules/ModuleManager.h"
+#include <map>
 #include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformProcess.h"
@@ -459,12 +464,45 @@ bool ARvPlayer::TypeUi(APlayerController* PC)
 	return true;
 }
 
-UTexture2D* ARvHud::Choice(const char* Name)
+/** Reading a file and unpacking it takes some milliseconds, and a window of a tool shows more than ten. So that is done on other threads, and the picture comes a few frames later. */
+UTexture2D* ARvHud::Choice(const char* Name, bool& bComes)
 {
+	bComes = false;
 	const FName Key(UTF8_TO_TCHAR(Name));
 	if (const TObjectPtr<UTexture2D>* Found = Choices.Find(Key)) return Found->Get();
-	const FString File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png");
-	UTexture2D* Made = FPaths::FileExists(File) ? FImageUtils::ImportFileAsTexture2D(File) : nullptr;
+	struct FMade { int32 Wide = 0, High = 0; TArray64<uint8> Pixels; };
+	static std::map<std::string, TFuture<TSharedPtr<FMade>>> Making;
+	const auto Is = Making.find(Name);
+	bComes = true;
+	if (Is == Making.end())
+	{
+		FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
+		Making.emplace(Name, Async(EAsyncExecution::ThreadPool, [File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png")]() -> TSharedPtr<FMade> {
+			TArray<uint8> Bytes;
+			FImage Image;
+			auto Made = MakeShared<FMade>();
+			if (!FPaths::FileExists(File) || !FFileHelper::LoadFileToArray(Bytes, *File) || !FImageUtils::DecompressImage(Bytes.GetData(), Bytes.Num(), Image)) return Made;
+			Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+			Made->Wide = Image.SizeX; Made->High = Image.SizeY; Made->Pixels = MoveTemp(Image.RawData);
+			return Made;
+		}));
+		return nullptr;
+	}
+	if (!Is->second.IsReady()) return nullptr;
+	const TSharedPtr<FMade> Done = Is->second.Get();
+	Making.erase(Is);
+	bComes = false;
+	UTexture2D* Made = Done->Wide > 0 && Done->High > 0 && Done->Pixels.Num() >= int64(Done->Wide) * Done->High * 4 ? UTexture2D::CreateTransient(Done->Wide, Done->High, PF_B8G8R8A8) : nullptr;
+	if (Made)
+	{
+		Made->SRGB = true;
+		Made->Filter = TF_Bilinear;
+		Made->AddressX = Made->AddressY = TA_Clamp;
+		FTexture2DMipMap& Mip = Made->GetPlatformData()->Mips[0];
+		FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Done->Pixels.GetData(), SIZE_T(Done->Wide) * Done->High * 4);
+		Mip.BulkData.Unlock();
+		Made->UpdateResource();
+	}
 	Choices.Add(Key, Made);
 	return Made;
 }

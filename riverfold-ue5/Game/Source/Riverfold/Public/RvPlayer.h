@@ -1,6 +1,7 @@
 // The camera, the tools and the speed test.
 #pragma once
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
@@ -13,6 +14,7 @@
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "rvui/page.h"
+#include <map>
 #include "RvPlayer.generated.h"
 
 class ARvWorld;
@@ -389,7 +391,7 @@ private:
 	void DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy); ///< Beside the mouse, and always on the screen.
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawSeen(const ARvPlayer& P, float S);          ///< The preview of a tool of the library Ui.
-	UTexture2D* Choice(const char* Name);                ///< A picture of something to choose, from Content/Choices. Null: there is none.
+	UTexture2D* Choice(const char* Name, bool& bComes);  ///< A picture of something to choose, from Content/Choices. Null: there is none, or bComes: it is still being read.
 	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Choices;
 	void DrawMusic(ARvPlayer& P, float S);
 	bool DrawEyes(ARvPlayer& P, float S);         ///< Darkness, the edges of a photo, and the name of what the camera shows. True: nothing else belongs on the screen.
@@ -409,10 +411,10 @@ private:
 	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1, bool bPaper = false); ///< Paper: with a dark rim, for a light ground. On paper by itself.
 	/* The buttons of the bars: each group of tools stands in its own small landscape. See Art/PANELS.md. */
 	struct FBarLook { class UTexture2D* Picture = nullptr; float X = 0, Y = 0, Wide = 0, High = 0, IconX = 0, IconY = 0, IconSide = 0, KeyX = 0, KeyY = 0; };
-	TMap<uint32, FBarLook> BarLooks;
+	TMap<uint64, FBarLook> BarLooks;
+	struct FBarMade { std::vector<uint8_t> Pixels; int32 Wide = 0, High = 0; FBarLook Look; };
+	std::map<uint64, TFuture<TSharedPtr<FBarMade>>> BarMaking; ///< Being painted on other threads.
 	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> BarPictures;
-	float BarUnit = 0;
-	bool bBarDark = false;
 	const FBarLook& BarLook(int32 Scene, int32 Press, bool bSmall, float Unit);
 	/** @param P Null: the click is counted elsewhere. @param Unit Pixels for one unit of the bar. @return Its box. */
 	FBox2D SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString& Tip, float X, float Y, float Unit, bool bSmall, bool bOn, bool bCan, ERvAct Act, int32 Value, const FString& Key = FString());
