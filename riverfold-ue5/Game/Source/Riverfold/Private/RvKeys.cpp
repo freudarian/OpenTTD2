@@ -197,9 +197,32 @@ void ARvPlayer::TakeKeys(APlayerController* PC, bool bTyping)
 	std::vector<std::string> Down;
 	if (bHere || Testing()) Down = K.Watched.Down(PC, K.Board.Watch(GRvTaste));
 	if (HasLetters(Tool) && !HasCommand(PC)) std::erase_if(Down, [](const std::string& Name) { return Name.size() == 1 && std::strchr("BCFRVXY", Name[0]); });
-	K.Now = K.Board.Step(GRvTaste, Down, ScopesOf(Tool), bTyping);
+	K.Now = K.Board.Step(GRvTaste, Down, Bench.hand ? Bench.Scopes() : ScopesOf(Tool), bTyping);
 	const std::vector<Deed> New = K.Now.hit;
-	for (const Deed D : New) DoDeed(D);
+	for (const Deed D : New) if (!BenchKey(D)) DoDeed(D);
+}
+
+/** While a build bar is open, its tools have the first right to a key. */
+bool ARvPlayer::BenchKey(Deed D)
+{
+	if (!Bench.hand && Bench.bar.window == rvui::Window::None) return false;
+	const rvui::DeedSpec& Spec = rvui::SpecOf(D);
+	if (Spec.held) return Bench.hand && Spec.scope != rvui::Scope::Always; // HoldBench does those.
+	bool bTaken = false;
+	World->WithWorld([&](const rv::World& W) { bTaken = Bench.Key(W, Who(), D); });
+	if (bTaken) { SeenKey = 0; SyncBench(); }
+	return bTaken;
+}
+void ARvPlayer::HoldBench(float Delta)
+{
+	Deed Now = Deed::COUNT;
+	if (Bench.hand) for (const Deed D : {Deed::Higher, Deed::Deeper, Deed::Larger, Deed::Smaller}) if (Held(D)) Now = D;
+	if (Now == Deed::COUNT) { BenchWait = 1; return; }
+	if ((BenchWait += Delta) < 0.12) return;
+	BenchWait = 0;
+	bool bTaken = false;
+	World->WithWorld([&](const rv::World& W) { bTaken = Bench.Key(W, Who(), Now); });
+	if (bTaken) { SeenKey = 0; SyncBench(); }
 }
 
 /** What a key does once. */
@@ -412,7 +435,7 @@ static int32 SpotAt(const ARvPlayer& P, const FVector2D& At, rvui::Spot& Out)
 bool ARvPlayer::LiftAt(const FVector2D& At, const FRvButton& Pressed)
 {
 	/* Only rows and cells. A button that asks something, or the head of a window, works at once. */
-	if (Pressed.Act != ERvAct::Ui || bUiAsked || bHand || (Pressed.Value < 0 && Pressed.Value > -1000000) || Pressed.Value <= -2000000 || Pressed.Value >= int32(UiActs.size())) return false;
+	if (Pressed.Act != ERvAct::Ui || bUiAsked || HasHand() || (Pressed.Value < 0 && Pressed.Value > -1000000) || Pressed.Value <= -2000000 || Pressed.Value >= int32(UiActs.size())) return false;
 	rvui::Spot Spot;
 	const int32 i = SpotAt(*this, At, Spot);
 	if (i < 0 || UiSpots[i].bButton || Spot.row == rvui::NO_ROW) return false;

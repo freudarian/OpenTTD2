@@ -139,6 +139,10 @@ public:
 	void SyncBench();                        ///< The windows of the bar and of its tool follow the bench.
 	rvui::Ask Who() const;
 	bool HasHand() const { return bHand || Bench.hand.has_value(); }
+	rvui::Window InHand() const { return Bench.hand ? Bench.hand->ask.window : bHand ? Hand.ask.window : rvui::Window::None; }
+	bool BenchKey(rvui::Deed D);             ///< True: the open bar or its tool used the key.
+	void HoldBench(float Delta);             ///< Keys that go on while they are down: the end of a line higher and lower.
+	double BenchWait = 0;
 	rvui::Hand Hand;                         ///< A tool of the library Ui, such as "Add stops" of the orders.
 	bool bHand = false, bHandDown = false, bHandWas = false;
 	double HandWait = 0;
@@ -314,9 +318,9 @@ class ARvHud : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
-	void DrawMark(const ARvPlayer& P, const rvui::Mark& Mark, float S);
+	void DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S);
 	void DrawFloats(const ARvPlayer& P, float S);
-	void DrawTip(const rvui::Preview& Tip, float S);
+	void DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S);
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);
 	void DrawCompany(const ARvPlayer& P, float S);
@@ -332,6 +336,8 @@ private:
 	void DrawUi(ARvPlayer& P, float S);
 	/* Faces and pictures in those windows. See RvFaces.cpp. */
 	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> FacePictures;
+	UPROPERTY() TMap<int32, TObjectPtr<class UTexture2D>> BadgePictures;
+	class UTexture2D* BadgePicture(int32 Which, const char* Badge); ///< An icon with a small sign in its corner. Null: not made yet, or unknown.
 	class UTexture2D* FacePicture(const rvui::Face& Face, bool bSmall);
 	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
 	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
@@ -340,7 +346,7 @@ private:
 	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
 	class UTexture2D* SavePicture(ARvWorld& World, uint64 Key);
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
-	void DrawSeen(ARvPlayer& P, float S);                ///< The preview of a tool of the library Ui.
+	void DrawSeen(const ARvPlayer& P, float S);           ///< The preview of a tool of the library Ui.
 	UTexture2D* Choice(const char* Name);                ///< A picture of something to choose, from Content/Choices. Null: there is none.
 	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Choices;
 	void DrawMusic(ARvPlayer& P, float S);
@@ -368,7 +374,7 @@ private:
 	FBox2D SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString& Tip, float X, float Y, float Unit, bool bSmall, bool bOn, bool bCan, ERvAct Act, int32 Value, const FString& Key = FString());
 	void Ledge(float X, float Y, float Long, float Unit, float Size); ///< On which the buttons stand, from the left of the first to the right of the last.
 	void TopButton(ARvPlayer& P, int32 Scene, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
-	void IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan, float Side = 34);
+	void IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan, float Side = 34, UTexture2D* Own = nullptr); ///< Own: another picture than that of the icon.
 	void TipFor(const FString& Tip) { TipNow = Tip; }
 	FString TipNow, TipWas; ///< The words for what the mouse rests on, this frame and the last one.
 	double TipSince = 0;

@@ -211,7 +211,7 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 		uint32 Bits = Held(Deed::Glass) ? (1u << int32(Thing::COUNT)) - 1 : 0;
 		for (const auto& [Which, What] : Each) if (Held(Which)) Bits |= rvui::BitOf(What);
 		if (bHasPoint) E.Mouse = Point;
-		const bool bBuilds = ((Tool != RvLook && Tool != RvRemove && Tool != RvTrain) || (bHand && Hand.ask.window != rvui::Window::ClearArea)) && !E.Tour;
+		const bool bBuilds = ((Tool != RvLook && Tool != RvRemove && Tool != RvTrain) || (HasHand() && InHand() != rvui::Window::ClearArea && InHand() != rvui::Window::Demolish)) && !E.Tour;
 		E.Glass = E.Fader.Step(Delta, GRvTaste, Bits, bBuilds, Of(E.Mouse), FVector::Dist(Last, E.Mouse));
 		World->UseGlass(E.Glass);
 	}

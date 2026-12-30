@@ -28,6 +28,18 @@ namespace
 	/** In the language of the player already, because it is cut or put together below. */
 	FString Said(const std::string& Text) { return RvSay(Words(Text)); }
 }
+/** "1935" in "It is made from 1935". Empty: no year in it. */
+static FString YearIn(const std::string& Text)
+{
+	for (size_t i = 0; i + 4 <= Text.size(); i++)
+	{
+		size_t N = 0;
+		while (i + N < Text.size() && std::isdigit(static_cast<unsigned char>(Text[i + N]))) N++;
+		if (N == 4) return Words(Text.substr(i, 4));
+		i += N;
+	}
+	return FString();
+}
 int32 RvIconNumber(const char* Name) { return IconNumber(Name); }
 
 rvui::Ask ARvPlayer::Who() const
@@ -314,7 +326,7 @@ void ARvPlayer::PressUi(int32 Value)
 	UiTyped = Words(UiAsked.input.text);
 	UiNumber = UiAsked.input.number;
 	UiArea.clear();
-	if (OnMap() && !bHand) ChooseTool(RvLook);
+	if (OnMap() && !HasHand()) ChooseTool(RvLook);
 }
 
 /** An answer in the small window that asks for something. -1: no, -2: yes or ready, -3 and -4: less and more, from 0: that option. */
@@ -419,83 +431,99 @@ UTexture2D* ARvHud::Choice(const char* Name)
 	return Made;
 }
 
+static FLinearColor SeenColour(rvui::Tone Tone, uint8 Company)
+{
+	return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? UiGood : UiInk;
+}
+
+/** One mark over the land, drawn on the screen. */
+void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S)
+{
+	UFont* Font = GEngine->GetMediumFont();
+	auto Place = [&](const rv::Vec3& At, bool bHangs) { return Project(FVector(At.x, At.y, (bHangs ? At.z : P.World->Surface(At.x, At.y)) + 0.5) * 100); };
+	const FLinearColor Is = SeenColour(M.tone, M.company);
+	const int32 N = int32(M.points.size());
+	if (!N) return;
+	if (M.shape == rvui::Mark::Shape::Circle)
+	{
+		FVector Before = FVector::ZeroVector;
+		for (int32 i = 0; i <= 48; i++)
+		{
+			const double A = i * UE_TWO_PI / 48;
+			const FVector Q = Place({M.points[0].x + FMath::Cos(A) * M.wide, M.points[0].y + FMath::Sin(A) * M.wide, M.points[0].z}, M.hangs);
+			if (i > 0 && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Is, 2 * S);
+			Before = Q;
+		}
+	}
+	else if (M.shape != rvui::Mark::Shape::Spot)
+	{
+		/* A line is as thick on the screen as it is wide on the land, but never thinner than two points. */
+		const bool bArea = M.shape == rvui::Mark::Shape::Area;
+		float Thick = 2 * S;
+		if (!bArea && N > 1)
+		{
+			const rv::Vec3& A = M.points[N / 2];
+			const FVector Q0 = Place(A, M.hangs), Q1 = Place({A.x + M.wide, A.y, A.z}, M.hangs), Q2 = Place({A.x, A.y + M.wide, A.z}, M.hangs);
+			if (Q0.Z > 0 && Q1.Z > 0 && Q2.Z > 0) Thick = FMath::Clamp(float(FMath::Max(FVector2D::Distance(FVector2D(Q0), FVector2D(Q1)), FVector2D::Distance(FVector2D(Q0), FVector2D(Q2)))) * 0.7f, 2 * S, 60 * S);
+		}
+		FVector Before = Place(M.points[0], M.hangs);
+		for (int32 i = 1; i < N + (bArea ? 1 : 0); i++)
+		{
+			const FVector Q = Place(M.points[i % N], M.hangs);
+			if (Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
+			Before = Q;
+		}
+		if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
+		{
+			const FVector A = Place(M.points[i - 1], M.hangs), B = Place(M.points[i], M.hangs);
+			if (A.Z <= 0 || B.Z <= 0) continue;
+			const FVector2D Way = (FVector2D(B) - FVector2D(A)).GetSafeNormal(), Side(-Way.Y, Way.X), Tip(B);
+			AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 + Side.X * 6) * S, Tip.Y - (Way.Y * 10 + Side.Y * 6) * S, UiInk, 2 * S);
+			AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 - Side.X * 6) * S, Tip.Y - (Way.Y * 10 - Side.Y * 6) * S, UiInk, 2 * S);
+		}
+	}
+	if (M.shape == rvui::Mark::Shape::Spot || (M.icon && *M.icon) || !M.text.empty())
+	{
+		const FVector Q = Place(M.points[0], M.hangs);
+		if (Q.Z <= 0) return;
+		float Tx = Q.X + 4 * S;
+		if (const int32 Picture = IconNumber(M.icon); Picture >= 0) { Icon(Picture, Q.X - 13 * S, Q.Y - 30 * S, 26 * S); Tx = Q.X + 16 * S; }
+		else if (M.shape == rvui::Mark::Shape::Spot) DrawRect(Is, Q.X - 4 * S, Q.Y - 4 * S, 8 * S, 8 * S);
+		if (!M.text.empty()) { const FString Text = Said(M.text); float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, 0.9f * S); DrawRect(UiBack, Tx - 3 * S, Q.Y - 28 * S, Tw + 6 * S, Th + 4 * S); DrawText(Text, Is, Tx, Q.Y - 26 * S, Font, 0.9f * S); }
+	}
+}
+
 /** What a click with the tool in the hand would do: marks on the land, and beside the mouse what it is, the price, and why not. */
-void ARvHud::DrawSeen(ARvPlayer& P, float S)
+void ARvHud::DrawSeen(const ARvPlayer& P, float S)
 {
 	const rvui::Preview& Seen = P.Seen;
 	if (!Seen.shown) return;
+	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S);
+	if (Seen.where) if (const FVector Q = Project(FVector(Seen.where->x, Seen.where->y, Seen.where->z + 0.5) * 100); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
+	DrawTip(P, Seen, S);
+}
+
+/** Beside the mouse: what it is, the price, the measurements, and why not. */
+void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
+{
+	if (!Seen.shown) return;
 	UFont* Font = GEngine->GetMediumFont();
-	auto Colour = [&](rvui::Tone Tone, uint8 Company) { return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? UiGood : UiInk; };
-	auto Screen = [&](const rv::Vec3& At, bool bHangs) { return Project(FVector(At.x, At.y, (bHangs ? At.z : P.World->Surface(At.x, At.y)) + 0.5) * 100); };
-	for (const rvui::Mark& M : Seen.marks)
-	{
-		const FLinearColor Is = Colour(M.tone, M.company);
-		const int32 N = int32(M.points.size());
-		if (!N) continue;
-		if (M.shape == rvui::Mark::Shape::Circle)
-		{
-			FVector Before = FVector::ZeroVector;
-			for (int32 i = 0; i <= 48; i++)
-			{
-				const double A = i * UE_TWO_PI / 48;
-				const FVector Q = Screen({M.points[0].x + FMath::Cos(A) * M.wide, M.points[0].y + FMath::Sin(A) * M.wide, M.points[0].z}, M.hangs);
-				if (i > 0 && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Is, 2 * S);
-				Before = Q;
-			}
-		}
-		else if (M.shape != rvui::Mark::Shape::Spot)
-		{
-			/* A line is as thick on the screen as it is wide on the land, but never thinner than two points. */
-			const bool bArea = M.shape == rvui::Mark::Shape::Area;
-			float Thick = 2 * S;
-			if (!bArea && N > 1)
-			{
-				const rv::Vec3& A = M.points[N / 2];
-				const FVector Q0 = Screen(A, M.hangs), Q1 = Screen({A.x + M.wide, A.y, A.z}, M.hangs), Q2 = Screen({A.x, A.y + M.wide, A.z}, M.hangs);
-				if (Q0.Z > 0 && Q1.Z > 0 && Q2.Z > 0) Thick = FMath::Clamp(float(FMath::Max(FVector2D::Distance(FVector2D(Q0), FVector2D(Q1)), FVector2D::Distance(FVector2D(Q0), FVector2D(Q2)))) * 0.7f, 2 * S, 60 * S);
-			}
-			FVector Before = Screen(M.points[0], M.hangs);
-			for (int32 i = 1; i < N + (bArea ? 1 : 0); i++)
-			{
-				const FVector Q = Screen(M.points[i % N], M.hangs);
-				if (Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
-				Before = Q;
-			}
-			if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
-			{
-				const FVector A = Screen(M.points[i - 1], M.hangs), B = Screen(M.points[i], M.hangs);
-				if (A.Z <= 0 || B.Z <= 0) continue;
-				const FVector2D Way = (FVector2D(B) - FVector2D(A)).GetSafeNormal(), Side(-Way.Y, Way.X), Tip(B);
-				AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 + Side.X * 6) * S, Tip.Y - (Way.Y * 10 + Side.Y * 6) * S, UiInk, 2 * S);
-				AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 - Side.X * 6) * S, Tip.Y - (Way.Y * 10 - Side.Y * 6) * S, UiInk, 2 * S);
-			}
-		}
-		if (M.shape == rvui::Mark::Shape::Spot || (M.icon && *M.icon) || !M.text.empty())
-		{
-			const FVector Q = Screen(M.points[0], M.hangs);
-			if (Q.Z <= 0) continue;
-			float Tx = Q.X + 4 * S;
-			if (const int32 Picture = IconNumber(M.icon); Picture >= 0) { Icon(Picture, Q.X - 13 * S, Q.Y - 30 * S, 26 * S); Tx = Q.X + 16 * S; }
-			else if (M.shape == rvui::Mark::Shape::Spot) DrawRect(Is, Q.X - 4 * S, Q.Y - 4 * S, 8 * S, 8 * S);
-			if (!M.text.empty()) { const FString Text = Words(M.text); float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, 0.9f * S); DrawRect(UiBack, Tx - 3 * S, Q.Y - 28 * S, Tw + 6 * S, Th + 4 * S); DrawText(Text, Is, Tx, Q.Y - 26 * S, Font, 0.9f * S); }
-		}
-	}
-	if (Seen.where) if (const FVector Q = Screen(*Seen.where, true); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
 	/* The words beside the mouse. They grow with their text, so that another language fits too. */
 	float Mx = -1, My = -1;
 	if (!GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
 	for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid && Pane.Box.IsInside(FVector2D(Mx, My))) return;
 	const rvui::Part Panel = Seen.Panel();
 	TArray<TPair<FString, FLinearColor>> Lines;
-	if (!Panel.title.empty()) Lines.Add({Words(Panel.title), UiGold});
+	if (!Panel.title.empty()) Lines.Add({Said(Panel.title), UiGold});
 	for (const rvui::Row& Row : Panel.rows)
 	{
 		FString Text;
 		rvui::Tone Tone = rvui::Tone::Normal;
-		for (const rvui::Cell& C : Row.cells) if (!C.text.empty()) { Text += (Text.IsEmpty() ? TEXT("") : TEXT(":  ")) + Words(C.text); if (C.tone != rvui::Tone::Normal) Tone = C.tone; }
-		if (!Text.IsEmpty()) Lines.Add({Text, Colour(Tone, 0)});
+		for (const rvui::Cell& C : Row.cells) if (!C.text.empty()) { Text += (Text.IsEmpty() ? TEXT("") : TEXT(":  ")) + Said(C.text); if (C.tone != rvui::Tone::Normal) Tone = C.tone; }
+		/* A long reason goes on in the next line. */
+		if (!Text.IsEmpty()) for (const FString& Piece : Wrap(Text, 440 * S, Font, 0.95f * S)) Lines.Add({Piece, SeenColour(Tone, 0)});
 	}
-	if (P.Bench.hand && P.Bench.hand->ask.window >= rvui::Window::PlaceDepot && P.Bench.hand->ask.window <= rvui::Window::PlaceAirport) Lines.Add({TEXT("Ctrl + scroll: turn, or the other side.  Right button: ready"), UiDim});
+	if (&Seen == &P.Seen && P.Bench.hand && P.Bench.hand->ask.window >= rvui::Window::PlaceDepot && P.Bench.hand->ask.window <= rvui::Window::PlaceAirport) Lines.Add({TEXT("Ctrl + scroll: turn, or the other side.  Right button: ready"), UiDim});
 	if (!Lines.Num()) return;
 	float Wide = 0, Th = 0;
 	for (const auto& Line : Lines) { float Tw = 0; GetTextSize(Line.Key, Tw, Th, Font, 0.95f * S); Wide = FMath::Max(Wide, Tw); }
@@ -605,6 +633,13 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		}
 	};
 	auto Wide = [&](const FString& Text, float Size = 1) { float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, Size * S); return Tw; };
+	/* The key that does the same, small in the corner of the picture. A long one stands in the tip only. */
+	auto KeyFor = [&](const rvui::Button& B, float Kx, float Ky) {
+		if (B.key.empty() || B.key.size() > 3) return;
+		const FString Key = RvAsIs(Words(B.key));
+		DrawRect(UiBack.CopyWithNewOpacity(0.75f), Kx, Ky, Wide(Key, 0.7f) + 5 * S, 13 * S);
+		DrawText(Key, UiInk, Kx + 2.5f * S, Ky, Font, 0.7f * S);
+	};
 	/* One button, of any shape. */
 	auto Press = [&](const rvui::Button& B, float& Bx, float By, bool bInRow = false) {
 		int32 Value = 0;
@@ -614,7 +649,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		if (B.shape == rvui::Shape::Field) Label = B.input.text.empty() ? (Label.IsEmpty() ? FString(TEXT("Search...")) : Label) : RvAsIs(TEXT("\"") + Words(B.input.text) + TEXT("\""));
 		if (B.input.need == rvui::Need::Pick) for (const rvui::Option& O : B.input.options) if (O.now && !O.text.empty()) Label = Said(O.text); // What is chosen now says more than the name of the menu.
 		if (B.input.need == rvui::Need::Number && B.shape == rvui::Shape::Slider) Label += FString::Printf(TEXT(" %lld"), (long long)B.input.number);
-		const FString Tip = Said(B.tip) + (B.enabled || B.why.empty() ? FString() : TEXT("  (") + Said(B.why) + TEXT(")"));
+		const FString Tip = Said(B.tip) + (B.enabled || B.why.empty() ? FString() : TEXT("  (") + Said(B.why) + TEXT(")")) + (B.key.empty() ? FString() : RvAsIs(TEXT("   [") + Words(B.key) + TEXT("]")));
 		const int32 Picture = IconNumber(B.icon);
 		const float From = Bx;
 		const int32 Before = P.Buttons.Num();
@@ -631,15 +666,25 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			FString Name = Label;
 			while (Name.Len() > 3 && Wide(Name, 0.85f) > Pw) Name = Name.LeftChop(4) + TEXT("...");
 			DrawText(Name, B.enabled ? UiInk : UiDim, Bx + 4 * S + (Pw - Wide(Name, 0.85f)) / 2, By + Ph + 7 * S, Font, 0.85f * S);
+			if (*B.badge) if (UTexture2D* Sign = BadgePicture(IconNumber(B.icon), B.badge)) DrawTexture(Sign, Bx + Pw - 30 * S, By + 6 * S, 32 * S, 32 * S, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+			/* What cannot be built yet, or no more, shows its year. The words are in the tip. */
+			if (const FString Year = B.enabled ? FString() : YearIn(B.why); !Year.IsEmpty()) { DrawRect(UiBack.CopyWithNewOpacity(0.8f), Bx + 4 * S + (Pw - 60 * S) / 2, By + 38 * S, 60 * S, 26 * S); DrawText(Year, UiGold, Bx + 4 * S + (Pw - Wide(Year)) / 2, By + 42 * S, Font, S); }
+			KeyFor(B, Bx + 6 * S, By + 6 * S);
 			if (bOver && !Tip.IsEmpty()) TipFor(Tip);
 			if (bFree && B.enabled) P.Buttons.Add({Box, ERvAct::Ui, Value});
 			Bx += Pw + 14 * S;
 			return;
 		}
-		if (Picture >= 0 && Label.IsEmpty()) IconButton(P, Picture, Tip, Bx, By - 1 * S, S, ERvAct::Ui, Value, B.pressed, B.enabled, 27);
+		UTexture2D* const Badged = Picture >= 0 && *B.badge ? BadgePicture(Picture, B.badge) : nullptr;
+		if (Picture >= 0 && Label.IsEmpty())
+		{
+			const float At = Bx;
+			IconButton(P, Picture, Tip, Bx, By - 1 * S, S, ERvAct::Ui, Value, B.pressed, B.enabled, 27, Badged);
+			KeyFor(B, At + 1 * S, By + 1 * S);
+		}
 		else
 		{
-			if (Picture >= 0) { Icon(Picture, Bx, By + 1 * S, 22 * S, B.enabled ? 1 : 0.35f); Bx += 24 * S; }
+			if (Picture >= 0) { if (Badged) DrawTexture(Badged, Bx, By + 1 * S, 22 * S, 22 * S, 0, 0, 1, 1, FLinearColor(1, 1, 1, B.enabled ? 1 : 0.35f), BLEND_Translucent); else Icon(Picture, Bx, By + 1 * S, 22 * S, B.enabled ? 1 : 0.35f); Bx += 24 * S; }
 			Button(P, Label, Bx, By, S, ERvAct::Ui, Value, B.pressed, B.enabled);
 			if (FBox2D(FVector2D(From, By), FVector2D(Bx, By + 25 * S)).IsInside(Seen) && !Tip.IsEmpty()) TipFor(Tip);
 		}

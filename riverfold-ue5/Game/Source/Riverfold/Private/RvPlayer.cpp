@@ -142,7 +142,7 @@ void ARvPlayer::Play(float Delta)
 	const bool bTyping = !bAway && TypeUi(PC); // A field takes all the keys, the mouse goes on.
 	auto Down = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->IsInputKeyDown(K); };
 	auto Hit = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->WasInputKeyJustPressed(K); };
-	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); }
+	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); HoldBench(Delta); }
 	TakeEvening();
 	if (!GRvSong.IsEmpty()) { SongShown = GRvSong; SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
 	if (!bMenu) WatchWorld();
@@ -631,6 +631,7 @@ void ARvPlayer::PressKeys(float Delta)
 			{
 				if (const TrainCommand* T = std::get_if<TrainCommand>(&C.what); T && std::holds_alternative<RunTrain>(*T)) return true;
 				if (const PlaneCommand* A = std::get_if<PlaneCommand>(&C.what); A && std::holds_alternative<RunTrain>(*A)) return true;
+				if (const TrafficCommand* R = std::get_if<TrafficCommand>(&C.what); R && std::holds_alternative<RunTrain>(*R)) return true;
 			}
 			return false;
 		};
@@ -799,7 +800,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add(Tap(EKeys::Escape));
 		Steps.Add({0.3, [] {}, [=, this] { Check(!bHand, TEXT("Escape puts the tool away")); CloseUi(); }});
 		/* The build bars: a road, two bus stops and a depot, with buttons only. */
-		auto ClickUi = [&](rvui::Window Wanted, int32 Tab, const TCHAR* Name) {
+		auto ClickBar = [&](rvui::Window Wanted, int32 Tab, const TCHAR* Name) {
 			Steps.Add({0.4, [=, this] { for (int32 i = 0; i < Buttons.Num(); i++) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size())) if (const auto& Go = UiActs[Buttons[i].Value].Act.go; Go && Go->window == Wanted && (Tab < 0 || int32(Go->tab) == Tab)) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, Name); }, [] {}});
 			Steps.Add(Tap(EKeys::LeftMouseButton));
 			Steps.Add({0.3, [] {}, [] {}});
@@ -809,7 +810,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({1.5, [this] { WantedFocus = FVector(Building.X + 480, Building.Y - 420, 0); WantedDistance = 700; WantedYaw = -90; WantedPitch = -55; MakeFlat(Building + FVector2D(20, -420), Building + FVector2D(510, -420), World->Land().Height(Building.X + 265, Building.Y - 420)); }, [] {}});
 		ClickButton(ERvAct::Bar, 1);
 		Steps.Add({0.4, [] {}, [=, this] { Check(Bench.bar.window == rvui::Window::RoadBar && Panes.ContainsByPredicate([](const FPane& Each) { return Each.bBar; }), TEXT("a button at the bottom opens the bar for roads")); OldCount = CountEdges(World); }});
-		ClickUi(rvui::Window::Draw, -1, TEXT("the bar for roads has a button for a road"));
+		ClickBar(rvui::Window::Draw, -1, TEXT("the bar for roads has a button for a road"));
 		Steps.Add({0.2, [] {}, [=, this] { Check(Bench.hand.has_value(), TEXT("the button for a road puts the tool in the hand")); }});
 		ClickLand(65, -420);
 		Point(465, -420);
@@ -817,15 +818,25 @@ void ARvPlayer::PressKeys(float Delta)
 		ClickLand(465, -420);
 		Steps.Add(Tap(EKeys::Escape));
 		Steps.Add({0.5, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(CountEdges(World) > OldCount && Bench.hand.has_value(), TEXT("two clicks build a road, and Escape ends the line but keeps the tool")); OldCount = BenchDone; }});
-		ClickUi(rvui::Window::PlaceStop, 0, TEXT("the bar for roads has a button for a bus stop"));
+		ClickBar(rvui::Window::PlaceStop, 0, TEXT("the bar for roads has a button for a bus stop"));
 		Point(140, -420);
 		Shot(TEXT("-bar-stop.png"));
 		ClickLand(140, -420);
 		ClickLand(400, -420);
 		Steps.Add({0.5, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(BenchDone == OldCount + 2, TEXT("two clicks on the road build two bus stops")); OldCount = BenchDone; }});
-		ClickUi(rvui::Window::PlaceDepot, 1, TEXT("the bar for roads has a button for a depot"));
+		ClickBar(rvui::Window::PlaceDepot, 1, TEXT("the bar for roads has a button for a depot"));
 		Point(265, -395);
 		Shot(TEXT("-bar-depot.png"));
+		/* Ctrl + the wheel turns what is in the hand, and does not move the camera. */
+		{
+			TSharedRef<rvui::Ask> Before = MakeShared<rvui::Ask>();
+			Steps.Add({0.2, [=, this] { if (Bench.hand) *Before = Bench.hand->ask; OldDistance = WantedDistance; Key(EKeys::LeftControl, true); }, [] {}});
+			Steps.Add(Tap(EKeys::MouseScrollUp));
+			Steps.Add({0.5, [] {}, [=, this] { Check(Bench.hand && Bench.hand->ask.filter != Before->filter && WantedDistance == OldDistance, TEXT("Ctrl + scroll turns the depot in the hand, and the camera stays")); }});
+			Shot(TEXT("-bar-turned.png"));
+			Steps.Add(Tap(EKeys::MouseScrollDown));
+			Steps.Add({0.3, [] {}, [=, this] { Key(EKeys::LeftControl, false); }}); // The side is the player's choice now, and no longer follows the mouse.
+		}
 		ClickLand(265, -395);
 		Steps.Add({0.5, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(BenchDone == OldCount + 1, TEXT("a click beside the road builds a depot for buses")); }});
 		Steps.Add(Tap(EKeys::Escape));
@@ -834,17 +845,28 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.3, [] {}, [=, this] { Check(Bench.bar.window == rvui::Window::None && !Panes.Num(), TEXT("Escape again closes the bar")); CloseUi(); }});
 		/* The rest of the bus line: a click on the depot, a bus, its stops, and off it goes. */
 		ClickLand(265, -395);
-		Steps.Add({0.4, [] {}, [=, this] { Check(Depot && bYard, TEXT("a click on the depot without a tool opens it, with the buses to buy")); }});
+		Steps.Add({0.4, [] {}, [=, this] { Check(Shows(rvui::Window::Shed) && FrontUi()->kind == uint8(rvui::Kind::Road), TEXT("a click on the depot without a tool opens it")); }});
 		Shot(TEXT("-bar-buy.png"));
-		ClickButton(ERvAct::BuyRoad, -1);
-		Steps.Add({0.4, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); const FRvTrainInfo* T = Info(Chosen); Check(T && T->bRoad && bOrdering, TEXT("buying a bus asks for its stops")); }});
+		Steps.Add({0.3, [=, this] {
+			const uint32 Yard = FrontUi() ? FrontUi()->about : 0;
+			uint16_t What = 0;
+			for (size_t i = 0; i < RoadModels().size(); i++) if (!RoadModels()[i].tram && RoadModels()[i].load == Cargo::People && OnSale(RoadModels()[i], World->Now().Date.year)) { What = uint16_t(i); break; }
+			const Result R = World->Do(TrafficCommand{BuyRoad{Yard, What, NOTHING}});
+			KeyReport += TEXT("       ") + FString(UTF8_TO_TCHAR(R.message.c_str())) + TEXT("\n");
+			Check(R.ok && RvFleetOf(R.id) == 1, TEXT("the depot sells a bus"));
+			Chosen = R.id;
+			CloseUi();
+			ShowUi(rvui::Window::Orders, R.id, uint8(rvui::Kind::Road));
+		}, [] {}});
+		ClickUi([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::AddOrders; }, TEXT("Add stops"));
 		ClickLand(140, -420);
 		ClickLand(400, -420);
-		Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); Check(T && T->Orders.size() == 2, TEXT("clicks on the two bus stops give the bus its orders")); }});
-		ClickButton(ERvAct::Run, -1);
+		Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); Check(T && T->bRoad && T->Orders.size() == 2, TEXT("clicks on the two bus stops give the bus its orders")); CloseUi(); ShowUi(rvui::Window::Vehicle, Chosen, uint8(rvui::Kind::Road)); }});
+		Steps.Add({0.2, [] {}, [] {}});
+		ClickUi(Runs, TEXT("Start"));
 		Steps.Add({14, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); KeyReport += TEXT("       ") + (T ? T->Name + TEXT(": ") + T->Status : FString()) + TEXT("\n"); Check(T && !T->bInDepot && !T->bStopped, TEXT("the bus leaves the depot for its first stop")); }});
 		Shot(TEXT("-bar-bus.png"));
-		ClickButton(ERvAct::Close, -1);
+		Steps.Add({0.1, [] {}, [=, this] { CloseUi(); }});
 		/* The small music player in the corner. */
 		ClickButton(ERvAct::Music, 7);
 		Steps.Add({0.2, [] {}, [=, this] { Check(bMusic, TEXT("the button in the corner opens the music player")); OldCount = GRvTaste.music_loud; }});
@@ -1409,14 +1431,15 @@ void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha, bool b
 }
 
 /** A square button with only a picture. Its words come when the mouse rests on it. */
-void ARvHud::IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan, float Wide)
+void ARvHud::IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan, float Wide, UTexture2D* Own)
 {
 	const float Side = Wide * S;
 	const FBox2D Box(FVector2D(X, Y), FVector2D(X + Side, Y + Side));
 	float Mx = 0, My = 0;
 	const bool bOver = GetOwningPlayerController()->GetMousePosition(Mx, My) && Box.IsInside(FVector2D(Mx, My));
 	DrawRect(bOn ? Warm.CopyWithNewOpacity(0.9f) : FLinearColor(1, 1, 1, bOver && bCan ? 0.24f : bCan ? 0.10f : 0.04f), X, Y, Side, Side);
-	Icon(Which, X + 3 * S, Y + 3 * S, Side - 6 * S, bCan ? 1 : 0.35f);
+	if (Own) DrawTexture(Own, X + 3 * S, Y + 3 * S, Side - 6 * S, Side - 6 * S, 0, 0, 1, 1, FLinearColor(1, 1, 1, bCan ? 1 : 0.35f), BLEND_Translucent);
+	else Icon(Which, X + 3 * S, Y + 3 * S, Side - 6 * S, bCan ? 1 : 0.35f);
 	if (bOver) TipFor(Tip);
 	if (bCan) P.Buttons.Add({Box, Act, Value});
 	X += Side + 4 * S;
@@ -1524,7 +1547,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 		const float By = bAbove ? First.Min.Y - 78 * Unit : First.Min.Y;
 		Ledge(Bx, By, Long, Unit, 1);
 		for (int32 i = 0; i < Count; i++, Bx += Step)
-			SceneButton(const_cast<ARvPlayer*>(&P), int32(BarScenes[i]), FMath::Max(0, RvIconNumber(All[i].icon)), FString(UTF8_TO_TCHAR(All[i].name)) + TEXT(": ") + UTF8_TO_TCHAR(All[i].tip), Bx, By, Unit, false, P.Bench.bar.window == All[i].bar, true, ERvAct::Bar, i);
+			SceneButton(const_cast<ARvPlayer*>(&P), int32(BarScenes[i]), FMath::Max(0, RvIconNumber(All[i].icon)), RvSay(UTF8_TO_TCHAR(All[i].name)) + TEXT(": ") + RvSay(UTF8_TO_TCHAR(All[i].tip)), Bx, By, Unit, false, P.Bench.bar.window == All[i].bar, true, ERvAct::Bar, i);
 	}
 	for (int32 i = 1; i < RvTools; i++)
 	{
@@ -1632,7 +1655,7 @@ void ARvHud::DrawHUD()
 		DrawRect(Panel, Canvas->ClipX - Tw - 40 * S, 60 * S, Tw + 26 * S, Th + 12 * S);
 		DrawText(Busy, Pale, Canvas->ClipX - Tw - 27 * S, 66 * S, GEngine->GetMediumFont(), S);
 	}
-	if (!P->bTest && !P->bHand) DrawTip(P->Tip, S);
+	if (!P->bTest && !P->HasHand()) DrawTip(*P, P->Tip, S);
 	/* The words for the picture under the mouse, after a short wait. */
 	if (TipNow != TipWas) { TipWas = TipNow; TipSince = FPlatformTime::Seconds(); }
 	static const bool bTipsAtOnce = FParse::Param(FCommandLine::Get(), TEXT("RvTips"));
