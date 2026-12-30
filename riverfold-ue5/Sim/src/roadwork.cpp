@@ -186,7 +186,7 @@ Result World::Run(uint8_t player, const ChangeRoad &c, const Parallel &parallel)
 	if (this->traffic) if (r.message = this->traffic->Danger(*plan.after); !r.message.empty()) return r;
 	const Edge &first = *this->net->GetEdge(plan.edges[0]);
 	const Vec3 middle = first.At(first.Length() / 2);
-	if (plan.town || !plan.houses.empty()) if (r.message = this->Council(middle.XY(), plan.houses.empty() ? "road works" : "demolishing"); !r.message.empty()) return r;
+	if (plan.town || !plan.houses.empty()) if (r.message = this->Council({c.bx / 1000.0, c.by / 1000.0}, plan.houses.empty() ? "road works" : "demolishing"); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	const int64_t cost = plan.cost - this->PullAll(player, plan.houses, r);
 	r.end = middle;

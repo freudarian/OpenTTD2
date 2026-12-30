@@ -137,7 +137,7 @@ static void TestCargo()
 	}
 	Check(falls && positive, "the price only falls with time, and never to nothing");
 	Check(UnitPay(Cargo::Coal, 5000, 6000) >= UnitPay(Cargo::Coal, 5000, 9000) && UnitPay(Cargo::Coal, 0, 0) == 0, "a detour never earns more, and going nowhere earns nothing");
-	Check(UnitPay(Cargo::People, 400, 900) == UnitPay(Cargo::People, 800, 900) && UnitPay(Cargo::People, 200, 900) <= UnitPay(Cargo::People, 400, 900) / 2 + 1 && UnitPay(Cargo::People, 0, 0) == 0 && UnitPay(Cargo::Mail, 300, 900) < UnitPay(Cargo::Mail, 800, 900), "people pay for twice the metres within a town, up to 800, so stops close together are no trick");
+	Check(StreetFare(Cargo::People, 200) == 400 && StreetFare(Cargo::People, 500) == 800 && StreetFare(Cargo::People, 3000) == 3000 && StreetFare(Cargo::People, 0) == 0 && StreetFare(Cargo::Mail, 200) == 200, "people in a bus pay for twice the metres, up to 800, so stops close together are no trick");
 	Check(rate(Cargo::Coal, 60, 400) < rate(Cargo::Coal, 60, 5000) / 2.5, "very short trips hardly pay", rate(Cargo::Coal, 60, 400) / rate(Cargo::Coal, 60, 5000));
 
 	{
@@ -153,7 +153,7 @@ static void TestCargo()
 			Packet p = e.Make(Cargo::Coal, 100, {Party::Type::Industry, mine});
 			e.Leave(p);
 			e.clock.tick += 3000;
-			first[i] = e.Transfer(me, 5000000, 0, p);
+			first[i] = e.Transfer(me, Fleet::Trains, 5000000, 0, p);
 			e.clock.tick += 3000;
 			Drop d; d.company = me; d.x = 9000000; d.industries = {power};
 			const Paid paid = e.Deliver(d, p);
@@ -172,9 +172,9 @@ static void TestCargo()
 		Packet p = e.Make(Cargo::Coal, 100, {Party::Type::Industry, mine});
 		e.Leave(p);
 		e.clock.tick += 3000;
-		int64_t sum = e.Transfer(me, 2000000, 1000000, p);
+		int64_t sum = e.Transfer(me, Fleet::Trains, 2000000, 1000000, p);
 		e.clock.tick += 3000;
-		sum += e.Transfer(other, 5000000, 0, p);
+		sum += e.Transfer(other, Fleet::Trains, 5000000, 0, p);
 		int64_t theirs = p.credits[1].cents;
 		e.clock.tick += slow ? 60000 : 3000;
 		Drop d; d.company = me; d.x = 9000000; d.industries = {power};
@@ -184,6 +184,14 @@ static void TestCargo()
 		Check(slow || e.companies.at(other).cash - cash2 == theirs, "the other company gets its share");
 		if (slow) Check(paid.vehicle < 0, "a slow last vehicle shows a loss", double(paid.vehicle));
 	}
+	/* A short ride: only a bus gets the higher fare, or a railway of 200 m within a town would be the best line of the game. */
+	int64_t ride[int(Fleet::COUNT)];
+	for (int f = 0; f < int(Fleet::COUNT); f++) {
+		Packet p = e.Make(Cargo::People, 10, {Party::Type::Town, 1});
+		Drop d; d.company = me; d.fleet = Fleet(f); d.x = 300000; d.town = 2;
+		ride[f] = e.Deliver(d, p).total;
+	}
+	Check(ride[0] == UnitPay(Cargo::People, 300, 0) * 10 && ride[int(Fleet::Road)] == UnitPay(Cargo::People, 600, 0) * 10 && ride[int(Fleet::Ships)] == ride[0], "only buses and trams get more for a short ride", double(ride[int(Fleet::Road)]) / double(ride[0]));
 	Packet back = e.Make(Cargo::Coal, 5, {Party::Type::Industry, mine});
 	Drop home; home.company = me; home.industries = {mine};
 	Check(e.Deliver(home, back).amount == 0 && back.amount == 5, "nobody takes its own coal back: " + e.Deliver(home, back).why);
@@ -696,7 +704,7 @@ struct Chaos {
 			if (r.Below(2)) d.town = 1 + r.Below(7);
 			for (Packet &p : q.load.packets) {
 				e.Deliver(d, p);
-				if (p.amount && r.Below(3)) { e.Transfer(d.company, d.x, d.y, p); t.stations.at(q.to).waiting.Add(p); }
+				if (p.amount && r.Below(3)) { e.Transfer(d.company, d.fleet, d.x, d.y, p); t.stations.at(q.to).waiting.Add(p); }
 				else if (p.amount) e.Lose(p);
 			}
 			q.load = {};

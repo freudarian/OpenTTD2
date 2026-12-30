@@ -133,7 +133,7 @@ Outlook OutlookOf(RivalLine::Kind kind, Cargo cargo, double units, double metres
 	const double load = trips * room * (people ? rail ? 0.7 : 1.1 : 0.9); // People travel in both directions, but it is never full.
 	Outlook out;
 	out.count = std::clamp(std::ceil(units * 12 / load), 1.0, kind == RivalLine::Kind::Truck ? 12.0 : rail ? trains : air ? 4.0 : ship ? 5.0 : 7.0);
-	out.profit = std::min(units * 12, load * out.count) * double(UnitPay(cargo, int32_t(metres), int64_t(seconds * 20))) * pay - out.count * running;
+	out.profit = std::min(units * 12, load * out.count) * double(UnitPay(cargo, town ? StreetFare(cargo, int32_t(metres)) : int32_t(metres), int64_t(seconds * 20))) * pay - out.count * running;
 	return out;
 }
 /** Journeys in a month between two stops in a town, seen in played games. */
@@ -544,6 +544,19 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		l.kind = RivalLine::Kind::Train;
 		if (far > 2200 && std::min(a.people, b.people) > 600) offer(l, Nature::Railwayman, RailRiders(std::min(a.people, 5000), std::min(b.people, 5000)) / (1 + 0.35 * std::min(others(a), others(b))), far, int64_t(far * 0.25 * K + 380 * K + water * WET_METRE));
 	}
+	/* What a works makes can go on by truck. So whoever wakes it up gets a second line out of it, and towns get their food and goods. */
+	std::map<uint32_t, bool> known;
+	auto onward = [&](const Industry &works) {
+		const auto [at, fresh] = known.try_emplace(works.id, false);
+		if (!fresh) return at->second;
+		const Vec2 here = works.site->Middle();
+		auto beside = [&](Vec2 p) { const double far = (p - here).Length(); return far > 700 && far < 4000; };
+		for (const Cargo out : SlotsOf(works.kind).out) {
+			if (TownTakes(out)) for (const TownData *t : cities) at->second |= t->people > 700 && beside(t->Centre());
+			for (auto &[id, i] : e.industries) at->second |= open(i) && i.state != WorkState::Full && SlotsOf(i.kind).In(out) >= 0 && beside(i.site->Middle());
+		}
+		return at->second;
+	};
 	for (auto &[id, from] : e.industries) {
 		if (!open(from)) continue;
 		const Slots &slots = SlotsOf(from.kind);
@@ -575,7 +588,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 				const double far = (from.site->Middle() - to.site->Middle()).Length();
 				if (other == id) continue;
 				/* Its store is full, or it soon will be. */
-				double sells = to.state == WorkState::Full ? 0.05 : SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : 0.35;
+				double sells = to.state == WorkState::Full ? 0.05 : SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : onward(to) ? 2 : 0.35;
 				/* A works that needs two things stands still with one of them. So the second one is worth more, and the first one little. */
 				if (const int with = NeedsWith(to, cargo); with >= 0) sells *= with ? 1.5 : 0.2;
 				RivalLine l;
