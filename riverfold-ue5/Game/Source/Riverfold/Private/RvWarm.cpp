@@ -46,7 +46,8 @@ void ARvWorld::Warm(bool bOn, const FVector& Eye, const FRotator& Turn)
 		Warmers.Empty();
 		return;
 	}
-	static const bool bWanted = RvHas(TEXT("Warm")); // -RvNoWarm: to compare.
+	/* Off since version 33. Measured in version 31 with an empty memory of the card: the engine makes all these programs in time by itself, and only this drawing missed some. What had waited in version 30 was most likely flat drawing, which ARvHud::DrawAll still does early. -RvWarm: to compare. */
+	static const bool bWanted = FParse::Param(FCommandLine::Get(), TEXT("RvWarm"));
 	if (!bWanted) return;
 	if (Warmers.IsEmpty())
 	{

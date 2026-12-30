@@ -238,11 +238,10 @@ The code of the game was read once for work that holds up the picture, and for w
 - "slow look at a new step" is `Adopt` after a normal step.
 - When none of these is there and "render" or "gpu" is high in "long frame", it is the engine: new shaders, or shadows and Lumen after much land changed.
 
-**The first road** (found in version 30: "Waited for PSO creation" in the log). The engine makes the programs of the graphics card early for components that come from a file. Ours are made with `NewObject` while playing, so it never did, and flat drawing on the screen (lines, pictures) is not made early for anybody. `RvWarm.cpp` now draws each material once in small squares before the camera, and models of each material, behind the loading picture; `DrawAll` draws a thick line and a picture below it. The loading picture waits as before until all programs are ready, so loading can take a little longer the first time after a new driver.
+**The first road** (found in version 30: "Waited for PSO creation" in the log). Version 31 drew each material once behind the loading picture (`RvWarm.cpp`) and also a thick line and a picture below it (`DrawAll`). Measured on Aurora with an empty memory of the graphics card (`-clearPSODriverCache`), six lines of the test: with it, five materials were still missed and two frames waited 100 and 200 ms behind the loading picture. With `-RvNoWarm` nothing waited, and only the engine's own `DefaultLightFunctionMaterial` was missed. So the engine makes the programs of our materials early by itself, and the squares themselves asked for some that the game never needs (they move, so they have a speed). What had waited in version 30 was most likely the flat drawing, which `-RvNoWarm` does not turn off.
 
-- `bash Scripts/dev.sh first` forgets all programs, builds the six lines of the test and lists what was still missing (material, kind of piece, step of the drawing). Then `dev.sh first -RvNoWarm` shows what it was before. A line that stays: add that material to the list in `RvWarm.cpp`.
-- The log says how many kinds are drawn. No small squares may be seen when the loading picture goes away.
-- A new `AddPatch` with another material belongs in that list as well.
+- Since version 33 the squares are off. The thick line and the picture stay. `-RvWarm` turns the squares on, to compare.
+- `bash Scripts/dev.sh first` forgets all programs, builds the six lines and lists what was missed (material, kind of piece, step of the drawing) and which frames waited. Only `DefaultLightFunctionMaterial` may be there. If that holds in version 33 too, also for the new material `M_Wash`, `RvWarm.cpp` can go.
 
 Known, and left as it is, with the reason:
 
