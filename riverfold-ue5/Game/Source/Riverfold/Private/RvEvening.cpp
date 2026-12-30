@@ -67,7 +67,7 @@ void URvEvening::Init()
 {
 	Super::Init();
 	const TCHAR* Line = FCommandLine::Get();
-	bTest = FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
+	bTest = FParse::Param(Line, TEXT("RvKeys")) || FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
 	rvui::GameLoop::Setup Setup;
 	Setup.version = ProgramName();
 	/* The same folder and the same files as before there was a GameLoop. A test never touches the games of the player. */

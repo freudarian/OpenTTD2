@@ -116,7 +116,7 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 	auto Out = MakeShared<FRvInfos, ESPMode::ThreadSafe>();
 	auto Text = [](const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); };
 	/* The windows of the library Ui look at the world themselves. The vehicles are only here for the tests, which tell what they do. */
-	static const bool bTests = FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr || FParse::Param(FCommandLine::Get(), TEXT("RvShots"));
+	static const bool bTests = FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr || FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FParse::Param(FCommandLine::Get(), TEXT("RvKeys"));
 	if (bTests)
 	{
 		const rv::Place Here = W.Here();
@@ -197,6 +197,14 @@ static TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> MakeSheet(URvEvening& 
 	if (Ask.window == rvui::Window::Saves) Evening.KeepPictures(*Made);
 	RvAddToSheet(W, Ask, *Made);
 	return Made;
+}
+bool ARvWorld::Glance(TFunctionRef<void(const rv::World&)> See, bool bWait)
+{
+	if (!Shared || !Shared->World) return false;
+	if (Stepping.IsValid() && !Stepping.IsCompleted() && !bWait) return false;
+	Settle();
+	See(*Shared->World);
+	return true;
 }
 std::vector<uint8_t> ARvWorld::StoryPicture(uint32 Page)
 {
