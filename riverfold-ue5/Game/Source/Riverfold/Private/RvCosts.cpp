@@ -117,7 +117,7 @@ namespace
 		{TEXT("light at the same time as the rest"), ELeave::Nothing, TEXT("r.LumenScene.Lighting.AsyncCompute=1;r.Lumen.DiffuseIndirect.AsyncCompute=1;r.Lumen.Reflections.AsyncCompute=1"), 0, 0, false, 0, false, TEXT("beside")},
 		{TEXT("shadows a little less sharp"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-0.5"), 0, 0, false, 0, false, TEXT("soft")},
 		{TEXT("shadows of all things kept, not only of what is seen"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, false, TEXT("keep")},
-		{TEXT("no finer shadows than from 2.5 m away"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.FirstLevel=8"), 0, 0, false, 0, false, TEXT("fine")},
+		{TEXT("no finer shadows than from 2.5 m away"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.FirstLevel=8"), 0, 0, false, 0, false, TEXT("close")},
 		{TEXT("no shadows beyond 10 km"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.LastLevel=20"), 0, 0, false, 0, false, TEXT("reach")},
 		{TEXT("softer shadows when there is too much to draw"), ELeave::Nothing, TEXT("r.Shadow.Virtual.DynamicRes.MaxResolutionLodBias=0.7;r.Shadow.Virtual.DynamicRes.LoadBudget=1.5"), 0, 0, false, 0, false, TEXT("budget")},
 		{TEXT("the sun moves as in play, with softer shadows while it does"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=0"), 0.18, -1, false, 0, false, TEXT("glide")},

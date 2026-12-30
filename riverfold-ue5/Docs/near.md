@@ -174,7 +174,7 @@ The first `costs` run (version 33): trees cost about 5 ms in the flight, of whic
 | `beside` | the same picture, but the card does the light beside other work | nowhere |
 | `soft` | shadows a little less sharp (a bias of -0.5; the table says what it was) | edges of shadows close by |
 | `keep` | the engine keeps the shadows of what moves too, and doesn't draw only what is seen ([Epic](https://forums.unrealengine.com/t/constant-invalidation-of-vsm-dynamic-shadows-in-5-7-0/2686534): since 5.7 it draws them again in every frame, which is cheaper in most games) | nowhere |
-| `fine` | the finest map of shadows begins 2.5 m from the camera, not 0.6 m | only on the street, right before the camera |
+| `close` | the finest map of shadows begins 2.5 m from the camera, not 0.6 m | only on the street, right before the camera |
 | `reach` | shadows end 10 km from the camera, not 40 km | hills on the horizon under a low sun |
 | `budget` | shadows get softer by itself when there is much to draw ([Epic](https://forums.unrealengine.com/t/vsm-cached-page-mode-in-5-8/2843727): made for a demo, and not finished) | edges of shadows that go sharp and soft in turns |
 | `glide` | the sun moves as in play; while it does, shadows are less sharp. Compare with `steps`, not with the usual picture | edges of shadows that go sharp and soft in turns |
