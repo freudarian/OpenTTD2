@@ -523,7 +523,8 @@ void Planes::Watch(Scene &scene)
 	for (auto &[id, s] : this->planes) {
 		if (s.over && !same(s.over)) s.over = 0;
 		if (s.goal && !this->BaseOf(s.goal)) { s.goal = 0; s.searched = -100000; }
-		if (s.state == TrainState::InDepot) { if (same(s.depot)) continue; s.asked = -1; s.place = s.from = -1; s.field = 0; if (!this->BaseOf(s.depot)) if (uint32_t h = this->HangarFor(s)) s.depot = h; continue; }
+		/* In a hangar that grew nothing changes: it looks again when it leaves. A game that was saved in between knows only the new hangar. */
+		if (s.state == TrainState::InDepot) { if (this->BaseOf(s.depot)) continue; s.asked = -1; s.place = s.from = -1; s.field = 0; if (uint32_t h = this->HangarFor(s)) s.depot = h; continue; }
 		if (!s.field || same(s.field) || s.phase == Phase::Wreck) continue;
 		/* The world asks Danger() before, so this happens only when an airport disappears for another reason. It goes up into the air. */
 		if (s.state == TrainState::AtStation) { scene.stations.Leave(s.caller, s.holds, scene.economy); s.state = TrainState::Driving; }
