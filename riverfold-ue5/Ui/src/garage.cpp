@@ -132,7 +132,7 @@ int64_t RenewCost(const World &w, Kind kind, const Unit &u)
 	bool any = false;
 	const std::vector<uint16_t> models = ModelsIn(kind, u);
 	for (size_t i = 0; i < models.size(); i++) {
-		const Swap *rule = all.RuleOf(u.company, u.group, models[i]);
+		const rv::Swap *rule = all.RuleOf(u.company, u.group, models[i]);
 		const int32_t built = kind == Kind::Train ? T(u).cars[i].built : BuiltOf(kind, u);
 		if (!rule && built == day) continue;
 		if (!all.Sells(u.company, rule ? rule->to : models[i], e.Today().year)) continue;

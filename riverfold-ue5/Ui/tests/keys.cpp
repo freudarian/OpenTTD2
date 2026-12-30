@@ -51,7 +51,7 @@ static void TestTable()
 		for (size_t a = 0; a < all.size(); a++) for (size_t b = a; b < all.size(); b++) for (int p = 0; p < 2; p++) for (int q = 0; q < 2; q++) {
 			if (!all[a][size_t(p)] || all[a][size_t(p)] != all[b][size_t(q)] || (a == b && p == q)) continue;
 			const Scope x = SpecOf(Deed(a)).scope, y = SpecOf(Deed(b)).scope;
-			if (a == b || x == y || x == Scope::Always || y == Scope::Always || (x != Scope::Brush && y != Scope::Brush && (x == Scope::Drawing || y == Scope::Drawing))) good = false;
+			if (a == b || x == y || x == Scope::Always || y == Scope::Always || (x != Scope::Brush && y != Scope::Brush && x != Scope::Placing && y != Scope::Placing && (x == Scope::Drawing || y == Scope::Drawing))) good = false;
 		}
 		Taste back;
 		ReadKeys(back, TextOfKeys(t));

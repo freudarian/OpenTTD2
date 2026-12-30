@@ -8,7 +8,7 @@
 //     sometimes:    Thought t = Think(world, hand);    // Quick. When t.key is another one than before, and on any thread:
 //                   Preview p = t.work(land);          // What would happen here, with the price or the reason why not.
 //
-// Drawing roads and tracks, stations, depots and signals is not here: the game has those tools, and they stay as they are.
+// The bars from which a player takes these tools, and what stays in the hand after building: see bars.h.
 #pragma once
 #include "rvui/sheet.h"
 #include "rv/layers.h"
@@ -37,6 +37,16 @@ struct Hand {
 	double level = 0;                      ///< Not for the game.
 	bool started = false;                  ///< This stroke does something.
 	std::vector<Vec3> ends;                ///< The two ends of a slope, as high as the land was.
+	/** A road, track or canal that is being drawn: a click for each point. */
+	struct Line {
+		bool on = false;                   ///< It has a beginning.
+		bool pulls = false;                ///< The button of the first click is still down: pulling away gives the direction to start in.
+		bool leaves = false;               ///< That direction is given: towards `way`.
+		bool pinned = false;               ///< The next point is chosen, and the button is still down: pulling away gives the direction to arrive in.
+		bool arrives = false;              ///< That one is given: towards `turn`.
+		Vec2 from, way, pin, turn;
+		double from_up = 0;                ///< Metres above the ground where it begins.
+	} line;
 	bool Pulls() const { return this->down && (this->at - this->from).Length() >= 3; }
 };
 
@@ -69,6 +79,7 @@ struct Preview {
 	/* For who can draw the new roads themselves. */
 	std::shared_ptr<const rv::Network> after;
 	std::vector<uint32_t> edges;           ///< Of `after`: new or changed.
+	std::optional<Vec3> end;               ///< Of a new line: the next piece begins there.
 	Style style;                           ///< Of the player, for Panel().
 	Part Panel() const;                    ///< The words beside the mouse: what, the price, the facts, and the problem in red.
 };
@@ -89,7 +100,8 @@ Reply Use(const rv::World &world, const Hand &hand, const Mouse &mouse); ///< Ca
 Thought Think(const rv::World &world, const Hand &hand);
 Preview See(const rv::World &world, const Hand &hand); ///< Both at once, on the thread of the game: for a click and for tests.
 bool Cancel(Hand &hand);                   ///< The right button or Escape: forgets what was begun. False: there was nothing, so put the tool away.
-void Wheel(Hand &hand, int steps);         ///< With Ctrl: a larger or smaller brush, where the tool has one.
+void Wheel(Hand &hand, int steps);         ///< With Ctrl: a larger or smaller brush, or turning what will be placed: by 15 degrees, or to the other side of the road or track.
+Ask Turned(const Ask &ask, int steps);     ///< The same for a button or a key. For a tool that turns nothing: as it was.
 bool IsTool(Window window);
 
 /* ---------------------------------------------------------------- Beside a line */

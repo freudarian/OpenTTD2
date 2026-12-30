@@ -161,7 +161,7 @@ struct Mix {
 	void Put(const std::optional<Act> &a) { this->Put(uint64_t(a.has_value())); if (a) this->Put(*a); }
 	void Put(const Button &b)
 	{
-		this->Put(uint64_t(b.id)); this->Put(b.icon); this->Put(b.badge); this->Put(b.text); this->Put(b.tip); this->Put(b.why);
+		this->Put(uint64_t(b.id)); this->Put(b.icon); this->Put(b.badge); this->Put(b.text); this->Put(b.tip); this->Put(b.why); this->Put(b.picture); this->Put(b.key);
 		this->Put(uint64_t(b.enabled) | uint64_t(b.pressed) << 1 | uint64_t(b.shape) << 2); this->Put(b.act);
 		const Input &i = b.input;
 		this->Put(uint64_t(i.need)); this->Put(i.question); this->Put(i.text);
@@ -221,7 +221,7 @@ struct Text {
 		static const char *const SHAPES[] = {"normal", "main", "danger", "tab", "slider", "arrows", "field"}, *const NEEDS[] = {"nothing", "text", "number", "pick", "sure", "place", "vehicle", "station", "area", "key", "file"};
 		static_assert(std::size(NEEDS) == size_t(Need::COUNT));
 		this->Object(nullptr, [&] {
-			this->Put("id", b.id); this->Put("icon", b.icon); this->Put("badge", b.badge); this->Put("text", b.text); this->Put("tip", b.tip); this->Put("why", b.why); this->Yes("off", !b.enabled); this->Yes("pressed", b.pressed);
+			this->Put("id", b.id); this->Put("icon", b.icon); this->Put("badge", b.badge); this->Put("text", b.text); this->Put("tip", b.tip); this->Put("why", b.why); this->Put("picture", b.picture); this->Put("key", b.key); this->Yes("off", !b.enabled); this->Yes("pressed", b.pressed);
 			if (b.shape != Shape::Normal) this->Put("shape", SHAPES[size_t(b.shape)]);
 			if (b.input.need == Need::Nothing) return;
 			this->Object("input", [&] {

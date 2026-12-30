@@ -5,7 +5,7 @@ Everything that a key does stands in one table, in `Ui/src/keys.cpp`. The player
 ## Keys, for the game
 
 1. One `rvui::Keyboard` for the player. In each picture: `for (name : keyboard.Watch(taste))`, look at `FKey(name)`: is it down, or was it just pressed? Those go into `down`. The names are the ones of Unreal.
-2. `Now now = keyboard.Step(taste, down, scopes, typing)`. `scopes` says what is in the hand: `WITH_NOTHING`, `WITH_ROAD`, `WITH_TRACK` or `WITH_BRUSH`. `typing` is true while a field has the keyboard. When the program loses the keyboard, give an empty `down`.
+2. `Now now = keyboard.Step(taste, down, scopes, typing)`. `scopes` says what is in the hand: `WITH_NOTHING`, `WITH_ROAD`, `WITH_TRACK`, `WITH_BRUSH` or `WITH_PLACE` (`Bench::Scopes()` knows it). `typing` is true while a field has the keyboard. When the program loses the keyboard, give an empty `down`.
 3. `now.Held(Deed::Forward)` holds as long as the key is down. `now.hit` are those that were pressed just now.
 4. For each deed in `now.hit` ask `ActOf(deed, ask)` first. When it gives an `Act`, carry it out as a click: a window (close it when it is open already), undo, redo, or the music. The others are the game's own: tools, pause, speed, saving, names, places of the camera. `Deed::Map`, `Deed::Credits` and `Deed::CloseAll` are the game's too. `Window::Chat` comes from `Together`.
 5. Escape, the left button, the wheel and Alt + F4 stay as they are. Which button turns the camera is a choice of its own: [likes.md](likes.md).
@@ -40,3 +40,13 @@ New for the game, when it has them: `NorthUp`, `KeepPlace1` to `4` and `GoPlace1
 ## Tests
 
 `ui_keys_table` (4,000 changes by chance, never two that clash), `ui_keys_keyboard`, `ui_keys_window` (each key for a window opens one), `ui_keys_drag` (each promise is kept by the rules; no wagon is lost).
+
+## In the game
+
+`Private/RvKeys.cpp`: `TakeKeys` (all keys), `DoDeed` (what a key does once), `MoveByKeys` and `HoldMouse` (camera), `LiftAt`, `HoldLoad` and `DrawLoad` (dragging), `RvKeepLikes` (the settings file: `Keys` and `Likes`, beside the volumes). For a new button write `RvWithKey(TEXT("Map"), rvui::Deed::Map)`, never the key itself.
+
+- `DoDeed` has a short table `Own` of the game's own windows. When group 2 replaces one, take its line away: then the key opens the window of `Ui`.
+- The tools for stations, depots and signals keep their letters (B C F R V X Y, `ToolKey`) until the ones of `Ui` replace them (group 3).
+- A row or cell that can be dragged does its click when the button comes up. All other buttons work at once.
+- `-RvKeys`, `-RvShots` and `-RvTest=` neither read nor write the player's choices.
+- Not yet: `Price` and `Glass` do nothing, `Picture` and `Chat` wait for groups 7 and 6.

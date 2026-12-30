@@ -163,6 +163,12 @@ uint64_t WhatTownTakes(int64_t pull, int64_t neighbours, int64_t shops)
 
 Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place, const Economy &economy, uint32_t only)
 {
+	Neighbours near{economy.Sites(), {}, economy.settings[Setting::Walking], economy.clock.day};
+	for (auto &[id, c] : economy.companies) if (c.head.built) near.heads.push_back({id, {c.head.x / 1000.0, c.head.y / 1000.0}});
+	return WhoIsServed(layout, station, place, near, only);
+}
+Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place, const Neighbours &around, uint32_t only)
+{
 	Catchment out;
 	std::vector<const Berth *> mine;
 	double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -174,7 +180,7 @@ Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place
 	if (mine.empty()) return out;
 	bool people = false;
 	for (const Berth *b : mine) people |= Carries(b->kind, Cargo::People);
-	for (const SitePtr &site : *economy.Sites()) {
+	for (const SitePtr &site : *around.sites) {
 		if (only && site->id != only) continue;
 		const WorksSpec &spec = SpecOf(site->kind);
 		const double round = spec.half_width + spec.half_depth;
@@ -188,9 +194,9 @@ Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place
 		for (Cargo kind : SlotsOf(site->kind).out) for (const Berth *b : mine) if (Carries(b->kind, kind)) out.brings |= Bit(kind);
 	}
 	if (only) return out;
-	for (auto &[id, c] : economy.companies) if (c.head.built) for (const Berth *b : mine) if (b->Distance({c.head.x / 1000.0, c.head.y / 1000.0}) <= ReachOf(*b) + Headquarters::HALF) { out.heads.push_back(id); break; }
+	for (auto &[id, head] : around.heads) for (const Berth *b : mine) if (b->Distance(head) <= ReachOf(*b) + Headquarters::HALF) { out.heads.push_back(id); break; }
 	int64_t pull = 0, neighbours = 0, shops = 0;
-	const Walk walk(place, layout, mine, Barrier(economy.settings[Setting::Walking]));
+	const Walk walk(place, layout, mine, Barrier(around.walking));
 	auto count = [&](Vec2 p, const HouseLife &life) {
 		const bool travels = walk.Reaches(p, Cargo::People), goods = walk.Reaches(p, Cargo::Food);
 		if (goods) { neighbours += life.people; shops += life.shops; }
@@ -199,7 +205,7 @@ Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place
 		return travels || goods;
 	};
 	for (const House &h : place.houses) count(h.p.XY(), LifeOf(h));
-	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near({x0, y0}, {x1, y1})) if (count(b->p.XY(), LifeOf(*b, economy.clock.day))) out.buildings.push_back(b->id);
+	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near({x0, y0}, {x1, y1})) if (count(b->p.XY(), LifeOf(*b, around.day))) out.buildings.push_back(b->id);
 	if (people) pull += 40 * int64_t(out.industries.size()) + 60 * int64_t(out.heads.size());
 	out.takes |= WhatTownTakes(pull, neighbours, shops);
 	if (!out.heads.empty()) out.takes |= Bit(Cargo::People) | Bit(Cargo::Mail);

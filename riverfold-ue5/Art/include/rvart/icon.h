@@ -20,7 +20,8 @@ namespace rv::art {
 	/* Cargo */ X(People) X(Mail) X(Coal) X(IronOre) X(Stone) X(Wood) X(Grain) X(Animals) X(Fish) X(Oil) X(Steel) X(Planks) X(Fuel) X(Chemicals) X(Food) X(Goods) X(Valuables) X(Paper) X(Gold) X(Fruit) X(CopperOre) X(Copper) X(Rubber) X(Gems) X(Water) X(Buttons) X(Yarn) X(PaintCans) X(Moonberries) X(Kites) X(Plush) X(Jam) \
 	/* The music player */ X(Mute) X(PreviousSong) X(NextSong) \
 	/* What a company can ask of a town */ X(Adverts) X(RoadWorks) X(Statue) X(NewBuildings) X(Exclusive) X(Bribe) \
-	/* More views, windows and settings */ X(Heights) X(Noise) X(SeeThrough) X(Pinned) X(RollUp) X(Unroll) X(FullScreen) X(Keyboard) X(Mouse) X(Currency) X(Quality) X(Feast) X(Disaster) X(Rules)
+	/* More views, windows and settings */ X(Heights) X(Noise) X(SeeThrough) X(Pinned) X(RollUp) X(Unroll) X(FullScreen) X(Keyboard) X(Mouse) X(Currency) X(Quality) X(Feast) X(Disaster) X(Rules) \
+	/* The bars to build with */ X(Aqueduct) X(TramStop) X(DepotRoad) X(DepotTram) X(Hangar) X(Rotate) X(Mirror) X(Straight) X(Curve) X(KeepSlope) X(Join) X(Spacing) X(Ruler) X(WaypointRoad) X(WaypointAir) X(ConvertRoad)
 
 enum class Icon : uint16_t {
 #define RV_ART_ICON(name) name,

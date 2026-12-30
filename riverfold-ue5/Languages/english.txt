@@ -5414,6 +5414,8 @@ en Mar 3, 1925
 # to
 en the nearest first
 # to
+en Shift + X
+# to
 
 # Ui together
 en Player
@@ -5567,6 +5569,274 @@ en Goal
 en Page of a story
 # to
 
+# Ui bars
+en Remove
+# to
+en Take away one thing, with its price
+# to
+en Clear
+# to
+en Clear an area
+# to
+en Take away many things at once
+# to
+en Bridge
+# to
+en Another bridge
+# to
+en A faster or more beautiful one in the same place
+# to
+en Track
+# to
+en Draw a track: a click for each point
+# to
+en Second track
+# to
+en Beside a track that is there
+# to
+en TurnRound
+# to
+en Passing loop
+# to
+en A second track that leaves yours and comes back, so that trains can pass
+# to
+en Here you buy trains
+# to
+en A place on the way, for orders
+# to
+en Station
+# to
+en Platforms for trains
+# to
+en Signal
+# to
+en Signals
+# to
+en They keep trains apart
+# to
+en A bridge of the kind that you choose
+# to
+en Tunnel
+# to
+en Through a hill
+# to
+en Convert
+# to
+en Change tracks
+# to
+en Put up wires, or make another kind of track
+# to
+en Entrance
+# to
+en Second entrance
+# to
+en For a station, with a bridge over the tracks
+# to
+en Closed
+# to
+en Close a track
+# to
+en Keep trains out of a track for some time
+# to
+en Street
+# to
+en Road
+# to
+en Draw a road: a click for each point
+# to
+en DepotRoad
+# to
+en Here you buy buses and trucks
+# to
+en WaypointRoad
+# to
+en BusStop
+# to
+en Bus stop
+# to
+en On the road, or a yard with bays
+# to
+en TruckStop
+# to
+en Truck stop
+# to
+en Where trucks load and unload
+# to
+en TrafficLight
+# to
+en Crossings
+# to
+en Traffic lights, and who goes first
+# to
+en Roundabout
+# to
+en In the place of a crossing
+# to
+en ConvertRoad
+# to
+en Change roads
+# to
+en Another kind of road, one way, rails for trams or a toll
+# to
+en For people on foot, and bicycles
+# to
+en Hall
+# to
+en Over the bays of a yard
+# to
+en TramRails
+# to
+en Draw a track for trams, or a street with rails
+# to
+en DepotTram
+# to
+en Here you buy trams
+# to
+en TramStop
+# to
+en Tram stop
+# to
+en Put rails in a road that is there
+# to
+en Canal
+# to
+en Draw a canal. Locks and aqueducts come by themselves
+# to
+en Here you buy ships
+# to
+en Dock
+# to
+en Where ships load and unload
+# to
+en A place on the water, for orders
+# to
+en River
+# to
+en Deepen a river
+# to
+en Make room for larger ships
+# to
+en With a runway. Its hangar is the depot
+# to
+en Helipad
+# to
+en Helicopters
+# to
+en A field without a runway
+# to
+en Roof landing
+# to
+en For helicopters, on your headquarters
+# to
+en WaypointAir
+# to
+en Point in the air
+# to
+en Aircraft can fly over it, for orders
+# to
+en Change an airport
+# to
+en More stands, a longer runway, or close it for some time
+# to
+en Raise
+# to
+en Higher land
+# to
+en Lower
+# to
+en Deeper land
+# to
+en Smooth
+# to
+en Take away bumps
+# to
+en Flatten
+# to
+en As high as where you begin
+# to
+en Terrace
+# to
+en Shapes
+# to
+en Slopes, terraces, cliffs and beaches
+# to
+en BuyLand
+# to
+en Buy land
+# to
+en So that nobody else builds there
+# to
+en Plant
+# to
+en Trees
+# to
+en Plant or fell trees
+# to
+en Sign
+# to
+en A name or a note on the map
+# to
+en Build or move your headquarters, in the window of your company
+# to
+en Train
+# to
+en Tracks, depots, stations and signals
+# to
+en Bus
+# to
+en Roads, depots, stops for buses and trucks
+# to
+en Tram
+# to
+en Rails in the road, depots and stops
+# to
+en Ship
+# to
+en Canals, docks and shipyards
+# to
+en Aircraft
+# to
+en Air
+# to
+en Airports, and fields for helicopters
+# to
+en Land
+# to
+en Hills, trees, land and signs
+# to
+en Nobody makes this yet.
+# to
+en Not before {1}.
+# to
+en Wires
+# to
+en Country
+# to
+en Street with rails
+# to
+en The kind of track for all buttons here
+# to
+en The kind of road for all buttons here
+# to
+en Bin
+# to
+en Take away
+# to
+en While this is on, each tool takes away what it otherwise builds, and only that
+# to
+en Undo
+# to
+en Takes back what you built last, within a minute
+# to
+en Taken back
+# to
+en Redo
+# to
+en Builds again what you took back last
+# to
+en Built again
+# to
+
 # Ui beside
 en Beside a canal only the land is possible.
 # to
@@ -5584,37 +5854,17 @@ en Park
 # to
 en Empty
 # to
-en Trees
-# to
 en Wall
 # to
 en Building plots
 # to
-en Street
-# to
-en Country
-# to
-en TramRails
-# to
 en Cycleway
 # to
-en Track
-# to
-en Wires
-# to
 en House
-# to
-en Smooth
-# to
-en Not before {1}.
-# to
-en Nobody makes this yet.
 # to
 en Only as the last one at the outside.
 # to
 en Begin with one of these
-# to
-en Clear
 # to
 en Nothing beside the line
 # to
@@ -5623,8 +5873,6 @@ en Design
 en Begin with
 # to
 en Take a design that everybody has, and change it
-# to
-en TurnRound
 # to
 en Other way round
 # to
@@ -5712,8 +5960,6 @@ en Further from the line
 # to
 en It is the last one already.
 # to
-en Bin
-# to
 en Take this away
 # to
 en Together, beside the line
@@ -5738,19 +5984,11 @@ en Paths, trees, tracks, walls and houses that come with each new road or track
 # to
 
 # Ui books
-en Train
-# to
 en Trains
-# to
-en Bus
 # to
 en Road vehicles
 # to
-en Ship
-# to
 en Ships
-# to
-en Aircraft
 # to
 en Transfer
 # to
@@ -5758,13 +5996,9 @@ en Subsidy
 # to
 en Happy
 # to
-en Station
-# to
 en Tracks and roads
 # to
 en Renew
-# to
-en Bridge
 # to
 en Money
 # to
@@ -5896,8 +6130,6 @@ en Time of now
 # to
 en The time of the day, in half hours
 # to
-en Undo
-# to
 en The time and the weather of the world
 # to
 en It is so already.
@@ -5978,8 +6210,6 @@ en Four times
 # to
 en How large
 # to
-en Raise
-# to
 en How wide and high the picture is. A large one takes some seconds
 # to
 en Take it
@@ -6025,8 +6255,6 @@ en Waypoints
 en Signs
 # to
 en Loading
-# to
-en Sign
 # to
 en FullLoad
 # to
@@ -6250,8 +6478,6 @@ en Wagon
 # to
 en Truck
 # to
-en Tram
-# to
 en Steam locomotives
 # to
 en Diesel locomotives
@@ -6427,6 +6653,188 @@ en Let go between two wagons, or above "New train".
 en Put here
 # to
 
+# Ui draw
+en Point at the foot of a slope, where the tunnel must begin.
+# to
+en The hill is not high enough here for a tunnel.
+# to
+en The hill is too wide here: no other side within 3 km.
+# to
+en A tunnel
+# to
+en A bridge
+# to
+en Pull to choose the direction, or let go.
+# to
+en Click on your track, where it begins.
+# to
+en Click where the bridge begins.
+# to
+en Click where it begins.
+# to
+en tram track
+# to
+en Length
+# to
+en Kind of bridge
+# to
+en Beside it
+# to
+en your design
+# to
+en BridgeTimber
+# to
+en BridgeStone
+# to
+en BridgeIron
+# to
+en BridgeSteel
+# to
+en BridgeConcrete
+# to
+en BridgeSteelArch
+# to
+en BridgeHanging
+# to
+en BridgeCables
+# to
+en BridgeTube
+# to
+en What fits best
+# to
+en {1} km/h, up to {2} long and {3} high. {4} of the usual price
+# to
+en The game chooses for each bridge, by its length and height
+# to
+en The kind for all bridges of this line
+# to
+en Star
+# to
+en TrackPlain
+# to
+en TrackElectric
+# to
+en TrackMonorail
+# to
+en TrackMaglev
+# to
+en Up to {1} km/h
+# to
+en Only bends and slopes hold trains up
+# to
+en RoadStreet
+# to
+en RoadCountry
+# to
+en RoadAvenue
+# to
+en RoadHighway
+# to
+en RoadTramway
+# to
+en RoadFootpath
+# to
+en RoadCyclepath
+# to
+en No vehicles come here
+# to
+en {1} in each direction, up to {2} km/h
+# to
+en Only for trams, on grass
+# to
+en Trams and other traffic together
+# to
+en Kind
+# to
+en Straight
+# to
+en Straight pieces. Otherwise smooth bends
+# to
+en KeepSlope
+# to
+en Steady slope
+# to
+en One even slope, through hills and over valleys. Otherwise it follows the land
+# to
+en OpenBridge
+# to
+en Opens for ships
+# to
+en Low bridges, with a part that opens
+# to
+en One way
+# to
+en Traffic only goes in the direction in which you draw
+# to
+en No vehicles come here.
+# to
+en With rails for trams
+# to
+en Mirror
+# to
+en Other side
+# to
+en On the other side of that track
+# to
+en Paths, trees, tracks, walls and houses that come with each new line
+# to
+en How it runs
+# to
+en What is cheapest
+# to
+en Bridges and tunnels
+# to
+en As soon as they are possible
+# to
+en Cliff
+# to
+en Banks and cuttings
+# to
+en As long as they are possible
+# to
+en Through hills and valleys
+# to
+en It cannot go farther.
+# to
+en On the ground
+# to
+en The end lies on the land again
+# to
+en Its end: {1}
+# to
+en {1} m {2} the ground
+# to
+en on the ground
+# to
+en Higher
+# to
+en The end of the next piece goes up by 1 m. Hold the key to go on
+# to
+en The end of the next piece goes down by 1 m. Hold the key to go on
+# to
+en Click where it begins, and then for each next point. It joins what is there by itself.
+# to
+en Hold the button at a point and pull to choose its direction. The right button ends the line.
+# to
+en Locks and aqueducts come by themselves where the land rises or falls.
+# to
+en Click on one side, and then on the other.
+# to
+en Bridges also come by themselves while you draw.
+# to
+en Click at the foot of a slope, or at the end of your road or track in front of a hill.
+# to
+en The game finds the other side, and shows it before you click.
+# to
+en Click on your track where the second one begins, and then where it ends.
+# to
+en Click on your track where the loop leaves it, and then where it comes back. Trains can pass each other there.
+# to
+en Draw
+# to
+en Roads, tracks and canals
+# to
+
 # Ui firm
 en The loan is as high as possible.
 # to
@@ -6464,8 +6872,6 @@ en Top speed
 # to
 en Years left
 # to
-en Length
-# to
 en Late
 # to
 en No vehicle fits this choice.
@@ -6483,8 +6889,6 @@ en Their orders
 en Timetable
 # to
 en Their timetable
-# to
-en Road
 # to
 en a vehicle
 # to
@@ -6942,8 +7346,6 @@ en Open the window of the town
 # to
 en Remove this for {1}?
 # to
-en Remove
-# to
 en Take this away, for {1}
 # to
 
@@ -7064,8 +7466,6 @@ en A search for a mine or well costs {1}. {2} of 100 searches find something, so
 # to
 en Nothing can be built in this year.
 # to
-en Kind
-# to
 en Moonberry grove
 # to
 en Needs
@@ -7101,8 +7501,6 @@ en Move the camera to the right
 en Turn to the left
 # to
 en Turn around what you look at
-# to
-en Redo
 # to
 en Turn to the right
 # to
@@ -7226,8 +7624,6 @@ en Take this tool, or put it away
 # to
 en One
 # to
-en Lower
-# to
 en Lower land
 # to
 en Two
@@ -7235,8 +7631,6 @@ en Two
 en Smooth land
 # to
 en Three
-# to
-en Flatten
 # to
 en Flatten land
 # to
@@ -7258,8 +7652,6 @@ en Build a depot
 # to
 en Eight
 # to
-en Signal
-# to
 en Place signals
 # to
 en Nine
@@ -7274,11 +7666,7 @@ en The window with all other tools
 # to
 en About the place below the mouse
 # to
-en Takes back what you built last, within a minute
-# to
 en Ctrl+Z
-# to
-en Builds again what you took back last
 # to
 en Ctrl+Y
 # to
@@ -7294,13 +7682,9 @@ en Next kind
 # to
 en Another kind of road or track
 # to
-en Straight
-# to
 en Straight pieces, or smooth bends
 # to
 en Slope
-# to
-en Steady slope
 # to
 en One slope over the whole piece
 # to
@@ -7308,19 +7692,13 @@ en Next bridge
 # to
 en Another kind of bridge
 # to
-en OpenBridge
-# to
 en Bridges that open
 # to
 en Low bridges that open for ships
 # to
 en The next of your designs beside the line
 # to
-en One way
-# to
 en Traffic in one direction only
-# to
-en With rails for trams
 # to
 en End higher
 # to
@@ -7343,6 +7721,26 @@ en RightBracket
 en Smaller brush
 # to
 en LeftBracket
+# to
+en Turn it
+# to
+en What you place turns, or goes to the other side. Ctrl and the wheel do this too
+# to
+en Turn it back
+# to
+en The other way round
+# to
+en Shift+X
+# to
+en More
+# to
+en More tracks or bays, or signals farther apart
+# to
+en Fewer
+# to
+en Fewer tracks or bays, or signals closer together
+# to
+en Another kind of depot, stop or signal
 # to
 en Keys
 # to
@@ -7624,10 +8022,6 @@ en This key can't be used.
 # to
 en Alt + F4 stops the game.
 # to
-en Taken back
-# to
-en Built again
-# to
 en Tools
 # to
 en Drawing
@@ -7641,6 +8035,8 @@ en While you draw a road.
 en While you draw track.
 # to
 en While you shape land.
+# to
+en While you place something.
 # to
 en Keys can't be changed here.
 # to
@@ -7736,8 +8132,6 @@ en Roads and walls go
 # to
 en Tracks go, with their signals
 # to
-en Canal
-# to
 en Canals go
 # to
 en Stations, stops and depots go
@@ -7776,13 +8170,9 @@ en This takes away {1}. Go on?
 # to
 en An even slope from one place to another
 # to
-en Terrace
-# to
 en Terraces
 # to
 en Level steps with banks of grass
-# to
-en Cliff
 # to
 en Cliffs
 # to
@@ -7852,8 +8242,6 @@ en Dense
 # to
 en How close together they stand
 # to
-en Plant
-# to
 en Plant trees
 # to
 en Fell
@@ -7867,8 +8255,6 @@ en Towns like trees near them, and remember it when you fell them.
 en Trees here
 # to
 en Each new tree
-# to
-en BuyLand
 # to
 en Keep land free for yourself
 # to
@@ -7887,8 +8273,6 @@ en In a town
 en five times as much
 # to
 en Sell land
-# to
-en Buy land
 # to
 en To sell
 # to
@@ -7948,8 +8332,6 @@ en Other words on this sign
 # to
 en A sign on this place
 # to
-en River
-# to
 en Width
 # to
 en How wide the water becomes. Where it is wider, it stays so
@@ -7962,31 +8344,17 @@ en Pull along a river, from one place to another.
 # to
 en Then larger ships can come through. Bridges above it do not become higher.
 # to
-en Deepen a river
-# to
 en Pull along a river.
 # to
 en Deepen {1} of river
 # to
 en Trees to fell
 # to
-en Clear an area
-# to
-en Take away many things at once
-# to
 en Shape land
-# to
-en Slopes, terraces, cliffs and beaches
-# to
-en Plant or fell trees
-# to
-en Land
 # to
 en Buy land, so that nobody else builds there
 # to
 en Put names and notes on the map
-# to
-en Make room for larger ships
 # to
 
 # Ui likes
@@ -8115,6 +8483,10 @@ en Days
 en Keep their places
 # to
 en A window opens where you left it, and as large as you made it
+# to
+en Keep the tool
+# to
+en After building, the tool stays in your hand for the next one
 # to
 en Forget the places and sizes of all windows
 # to
@@ -8264,8 +8636,6 @@ en Steepest
 # to
 en Tightest bend
 # to
-en Tunnel
-# to
 en Locks
 # to
 en New station
@@ -8392,8 +8762,6 @@ en Wait until one cargo is full
 # to
 en Load nothing
 # to
-en Closed
-# to
 en Deliver what is wanted
 # to
 en Unload everything
@@ -8437,8 +8805,6 @@ en A service
 en Goes over it
 # to
 en At most {1} km/h on the way
-# to
-en Dock
 # to
 en Condition
 # to
@@ -8751,6 +9117,372 @@ en free download
 en Unknown song
 # to
 
+# Ui place
+en Takes
+# to
+en The other side of the road or track. Ctrl and the wheel do this too
+# to
+en By 15 degrees. Ctrl and the wheel do this too
+# to
+en Rotate
+# to
+en Turn
+# to
+en Turn back
+# to
+en By itself
+# to
+en It comes on the side where the mouse is
+# to
+en It lies along the nearest road or track
+# to
+en Join
+# to
+en Always a new station
+# to
+en Otherwise it becomes a part of your station when that is near
+# to
+en Show the area
+# to
+en The place from where people and cargo come
+# to
+en DepotTrain
+# to
+en DepotElectric
+# to
+en DepotMonorail
+# to
+en DepotMaglev
+# to
+en At the end of a track, or beside one: the switch comes with it
+# to
+en Buses and trucks
+# to
+en Beside a road
+# to
+en Beside a tram track, or a road with rails
+# to
+en At the shore, where the water is deep enough
+# to
+en Click near your track. The game adds the piece that leads to the depot.
+# to
+en Click beside a road. Away from roads, a short road comes with it.
+# to
+en Click beside rails for trams. Away from them, a short piece comes with it.
+# to
+en Click at the shore. Ships leave towards the water.
+# to
+en Then click on the depot, with no tool in your hand, to buy vehicles.
+# to
+en Aircraft need none: an airport with a hangar is their depot.
+# to
+en For which vehicles
+# to
+en The shore decides which way it lies.
+# to
+en A depot for trains
+# to
+en With
+# to
+en of track and a switch
+# to
+en of track
+# to
+en A depot for trams
+# to
+en A depot for buses and trucks
+# to
+en Look out
+# to
+en on the other side of the road, because there is no room on this one
+# to
+en of tram track
+# to
+en of road
+# to
+en StationHalt
+# to
+en StationVillage
+# to
+en StationTown
+# to
+en StationGlass
+# to
+en Only the look
+# to
+en One track
+# to
+en {1} tracks beside each other
+# to
+en Room for {1} wagons
+# to
+en One click. On your own track it becomes a platform beside that track.
+# to
+en Elsewhere it comes with new tracks. Pull to give another length and direction.
+# to
+en Number of tracks
+# to
+en Moved
+# to
+en {1} along the track, where it fits
+# to
+en BusBay
+# to
+en BusYard
+# to
+en BusHall
+# to
+en TruckBay
+# to
+en TruckYard
+# to
+en TruckHall
+# to
+en TramYard
+# to
+en TramHall
+# to
+en Yard
+# to
+en On the road
+# to
+en Bay beside the road
+# to
+en Yard with bays
+# to
+en Yard with a building
+# to
+en They stop on the road itself. Also on a street of a town
+# to
+en One bay beside the lane, so that others can pass
+# to
+en Room for many at once, beside the road
+# to
+en The same, with a roof over the bays
+# to
+en For people and mail
+# to
+en For all other cargo
+# to
+en On rails in the road
+# to
+en Kind of stop
+# to
+en So many can stand there at once
+# to
+en Number of bays
+# to
+en Both sides
+# to
+en One on each side of the road, for both directions
+# to
+en For cargo
+# to
+en Trams that carry cargo. Otherwise for people and mail
+# to
+en Click on a road. The stop turns to the road by itself.
+# to
+en Stops near each other become one station.
+# to
+en It has both sides already.
+# to
+en A bus stop
+# to
+en A bay for buses
+# to
+en A bus station
+# to
+en A truck stop
+# to
+en A bay for trucks
+# to
+en A yard for trucks
+# to
+en A tram stop
+# to
+en A tram station
+# to
+en There are no rails for trams here. Put rails in this road first.
+# to
+en Joins
+# to
+en your station here
+# to
+en by year
+# to
+en Path
+# to
+en A train only waits when its own way is taken. The best choice nearly everywhere
+# to
+en Path, one way
+# to
+en The same, and no train passes it from behind
+# to
+en Block
+# to
+en One train at a time, up to the next signals
+# to
+en Red when all exits behind it are red
+# to
+en Exit
+# to
+en One of the ways out behind an entrance
+# to
+en Combined
+# to
+en An exit, and the entrance to what follows
+# to
+en ArmsPath
+# to
+en ArmsOneWay
+# to
+en ArmsBlock
+# to
+en ArmsEntrance
+# to
+en ArmsExit
+# to
+en ArmsCombined
+# to
+en LampsPath
+# to
+en LampsOneWay
+# to
+en LampsBlock
+# to
+en LampsEntrance
+# to
+en LampsExit
+# to
+en LampsCombined
+# to
+en PathSignal
+# to
+en By year
+# to
+en As they are made this year
+# to
+en Arms
+# to
+en With an arm that goes up and down
+# to
+en Lamps
+# to
+en With coloured lamps
+# to
+en So far from each other, when you pull along a track
+# to
+en Both directions
+# to
+en One on each side of the track
+# to
+en Up to the next switch
+# to
+en One click fills the track, with that distance between them
+# to
+en Click beside a track, on the right side for the trains that it is for.
+# to
+en Click on a signal to turn it. Pull along a track for a row. That also changes the signals that stand there into this kind.
+# to
+en Kind of signal
+# to
+en Distance in a row
+# to
+en Room behind it
+# to
+en your longest train stands on the switch when it waits here
+# to
+en DockLanding
+# to
+en DockQuay
+# to
+en DockHarbour
+# to
+en {1} for ships, in water of {2} m{3}
+# to
+en Click at the shore. The dock turns to the water by itself.
+# to
+en AirportGrass
+# to
+en AirportTown
+# to
+en AirportCity
+# to
+en AirportLarge
+# to
+en Heliport
+# to
+en HeliportHangar
+# to
+en Runway of {1},
+# to
+en Not built any more since {1}.
+# to
+en Runway
+# to
+en Stands
+# to
+en Hangars
+# to
+en none: buy helicopters elsewhere
+# to
+en Noise for the town
+# to
+en The building on the other side of the runway
+# to
+en Click on level land. Towns do not like the noise.
+# to
+en The hangar is the depot for aircraft.
+# to
+en With a runway
+# to
+en Without a runway
+# to
+en Kind of airport
+# to
+en Higher, as long as you hold the button
+# to
+en Deeper, as long as you hold the button
+# to
+en Takes away bumps
+# to
+en Keep the button down and move.
+# to
+en Point at
+# to
+en one of your signals, or pull along the track
+# to
+en Take away signals
+# to
+en one of your signals
+# to
+en Take away {1}
+# to
+en a track
+# to
+en a canal
+# to
+en a road
+# to
+en one of your depots
+# to
+en a part of one of your stations
+# to
+en Where vehicles are bought and serviced
+# to
+en Railway station
+# to
+en Stops
+# to
+en Stops for buses, trucks and trams
+# to
+en Where aircraft land
+# to
+en Hills and valleys
+# to
+en Raise, lower, smooth or flatten land
+# to
+
 # Ui play
 en Open for everybody
 # to
@@ -8883,8 +9615,6 @@ en No open game found at home. It appears here by itself.
 en Riverfold on a rainy day
 # to
 en World
-# to
-en Join
 # to
 en Play in this game
 # to
@@ -9153,8 +9883,6 @@ en Front garden
 en Move the house away from the street, or closer
 # to
 en How many degrees away from the street?
-# to
-en Turn
 # to
 en Turn the house a little
 # to
@@ -10330,8 +11058,6 @@ en People who live close to it
 # to
 en Serves only
 # to
-en Takes
-# to
 en nothing yet
 # to
 en After an accident
@@ -10432,15 +11158,9 @@ en Click on a yard with bays to put a building over it.
 # to
 en Click on your headquarters. Helicopters can land on its roof then.
 # to
-en Entrance
-# to
 en A second entrance, with a bridge over the tracks
 # to
-en Hall
-# to
 en A building over the bays of a yard
-# to
-en Helipad
 # to
 en Roof
 # to
@@ -10462,13 +11182,7 @@ en You have no airports yet.
 # to
 en A long name of an airport
 # to
-en Stands
-# to
 en {1} of {2} in use
-# to
-en Hangars
-# to
-en Runway
 # to
 en Waiting in the air
 # to
@@ -10497,8 +11211,6 @@ en Runways
 en With two of them more aircraft can come
 # to
 en Fast aircraft need a long one
-# to
-en Other side
 # to
 en The buildings on the other side of the runway
 # to
@@ -10575,8 +11287,6 @@ en Can't win any more
 en This page waits for you
 # to
 en Read this page again
-# to
-en Star
 # to
 en Editor
 # to
@@ -10809,8 +11519,6 @@ en There is no world to go on with.
 en All tools to build with
 # to
 en Land and water
-# to
-en Take away
 # to
 en Comes back
 # to
@@ -11236,8 +11944,6 @@ en pieces with trains
 # to
 en tracks of others
 # to
-en Convert
-# to
 en Make a wider, faster or smaller road of it
 # to
 en Direction
@@ -11312,8 +12018,6 @@ en Click on a bridge to choose another kind for it.
 # to
 en It gets a higher speed, or another look. The traffic goes on.
 # to
-en Another bridge
-# to
 en What should this bridge become?
 # to
 en No other kind of bridge fits here now.
@@ -11323,8 +12027,6 @@ en Choose another kind of bridge
 en Who goes first
 # to
 en Lights, or a main road
-# to
-en Roundabout
 # to
 en Make a roundabout of a crossing
 # to
@@ -11337,8 +12039,6 @@ en Click on a crossing of roads to make a roundabout of it.
 en It takes more room than the crossing. Who drives around goes first.
 # to
 en Who goes first at a crossing
-# to
-en TrafficLight
 # to
 en Traffic lights
 # to
@@ -11378,11 +12078,7 @@ en Trains that are on a closed track leave it, and nobody new comes. Useful befo
 # to
 en Open a track
 # to
-en Close a track
-# to
 en {1} of track
-# to
-en On the ground
 # to
 en On a track, on a road, or a buoy on the water
 # to
@@ -11430,23 +12126,13 @@ en of steps
 # to
 en of wall
 # to
-en Change tracks
-# to
-en Put up wires, or make another kind of track
-# to
-en Change roads
-# to
 en Another kind of road, one way, tram rails or a toll
 # to
 en Change a bridge
 # to
 en A faster or more beautiful bridge in the same place
 # to
-en Crossings
-# to
 en Traffic lights, who goes first, and roundabouts
-# to
-en Keep trains out of a track for some time
 # to
 en Points and buoys for orders
 # to
