@@ -14,7 +14,7 @@ constexpr double AHEAD_SIDE = .24, AHEAD_HIGH = .13; ///< Tangents where a headl
 struct Bulb { int piece; V3 at; double reach; V3 colour = WARM; };
 /** Lamps in the models, at the glass. Two arms of one lamp count once. Small lamps that only show a place, such as along a runway, are not here. */
 constexpr Bulb BULBS[] = {
-	{piece::STREET_LAMP, {0, 0, 2.95}, 11}, {piece::WALL_LAMP, {.40, 0, -.18}, 6}, {piece::PLATFORM_LAMP, {0, 0, 3.0}, 11}, {piece::PARAPET_LAMP, {0, 0, 1.55}, 11},
+	{piece::STREET_LAMP, {0, 0, 2.95}, 11}, {piece::TALL_LAMP, {-1.7, 0, 7.9}, 18}, {piece::LAMP_OIL, {0, 0, 2.35}, 7}, {piece::LAMP_SWAN, {-1.0, 0, 4.55}, 13}, {piece::LAMP_SLIM, {-.95, 0, 4.95}, 14}, {piece::LAMP_FLAT, {-.85, 0, 5.1}, 14, {1, .93, .82}}, {piece::WALL_LAMP, {.40, 0, -.18}, 6}, {piece::PLATFORM_LAMP, {0, 0, 3.0}, 11}, {piece::PARAPET_LAMP, {0, 0, 1.55}, 11},
 	{piece::CANOPY, {0, 2.5, 2.70}, 7}, {piece::CANOPY_SLIM, {0, 2.5, 2.65}, 7}, {piece::STAIRS, {0, 12.16, 8.2}, 6}, {piece::SHOP_WINDOW, {.9, 0, 1.3}, 5}, {piece::SHOP_FLOWERS, {.9, 0, 1.3}, 5}, {piece::SHOP_HATS, {.9, 0, 1.3}, 5}, {piece::SHOP_BOOKS, {.9, 0, 1.3}, 5}, {piece::SHOP_TOYS, {.9, 0, 1.3}, 5},
 	{piece::MOUTH_ROAD, {.9, -8.7, 4.2}, 8}, {piece::MOUTH_ROAD, {.9, 8.7, 4.2}, 8}, {piece::LINING_TRACK, {0, 0, 6.6}, 10}, {piece::LINING_ROAD, {0, 0, 6.4}, 10}, {piece::LINING_DOUBLE, {0, 0, 7.0}, 11},
 	{piece::COACH_GATE, {-.55, 0, 2.2}, 5}, {piece::CRANE_TOP, {.74, 0, 2.1}, 8}, {piece::FURNACE, {0, 5.4, .8}, 15, FIRE}, {piece::PORT_LEGS, {0, 0, 7.7}, 15}, {piece::BANK_FRONT, {3.0, -6.15, 2.7}, 6}, {piece::BANK_FRONT, {3.0, 6.15, 2.7}, 6},
@@ -24,7 +24,7 @@ constexpr Bulb BULBS[] = {
 	{piece::RIG_LAMP, {-1.2, 0, 4.6}, 11}, {piece::RIG_HOUSE, {9.5, 0, 2.6}, 7}, {piece::RAMP_MAST, {.8, 0, 13.7}, 40},
 	{piece::TERMINAL_TOWN, {.8, -2, 4.0}, 9}, {piece::TERMINAL_TOWN, {-20.8, 2, 4.0}, 9}, {piece::TERMINAL_CITY, {1.4, 0, 3.9}, 10}, {piece::TERMINAL_CITY, {-21.4, 0, 3.9}, 10}, {piece::TERMINAL_PORCH, {1.8, 0, 3.0}, 8},
 	{piece::HANGAR_SMALL, {1.4, 0, 10.6}, 25}, {piece::HANGAR_MIDDLE, {1.4, 0, 15.1}, 32}, {piece::HANGAR_LARGE, {1.4, 0, 20.6}, 40},
-	{piece::ROAD_DEPOT_HALL, {-6.95, 0, 5.4}, 12}, {piece::FUEL_PUMP, {0, 0, 1.96}, 4}, {piece::STOP_SHELTER, {.3, 0, 2.2}, 5}, {piece::STOP_SHELTER_GLASS, {.3, 0, 2.4}, 5}, {piece::LOAD_SHED, {.4, 0, 2.3}, 6},
+	{piece::ROAD_DEPOT_HALL, {-6.95, 0, 5.4}, 12}, {piece::ROAD_HALL_WOOD, {-6.95, 0, 5.4}, 12}, {piece::ROAD_HALL_LOG, {-6.95, 0, 5.4}, 12}, {piece::ROAD_HALL_CLAY, {-6.95, 0, 5.4}, 12}, {piece::ROAD_HALL_STEEL, {-6.95, 0, 5.4}, 12}, {piece::ROAD_HALL_TOY, {-6.95, 0, 5.4}, 12}, {piece::FUEL_PUMP, {0, 0, 1.96}, 4}, {piece::STOP_SHELTER, {.3, 0, 2.2}, 5}, {piece::STOP_SHELTER_GLASS, {.3, 0, 2.4}, 5}, {piece::LOAD_SHED, {.4, 0, 2.3}, 6},
 	{piece::BAY_ROOF, {0, 0, 2.85}, 7}, {piece::YARD_HOUSE, {.8, 0, 3.0}, 7}, {piece::YARD_STORE, {.7, -2.45, 3.8}, 7}, {piece::YARD_STORE, {.7, 4.2, 3.8}, 7}, {piece::POWER_HUT, {1.4, -1.30, 2.2}, 5},
 	{piece::LEAF_HOUSE, {1.8, -.98, 2.2}, 6}, {piece::LEAF_HOUSE_WOOD, {1.8, -.98, 2.2}, 6}, {piece::LIGHT_TOWER, {3.5, 0, 2.3}, 6}, {piece::LIGHT_TOWER_BANDS, {3.5, 0, 2.3}, 6}, {piece::LIGHT_TOWER_BRICK, {3.5, 0, 2.3}, 6}, {piece::LIGHT_TOWER_STONE, {3.5, 0, 2.3}, 6},
 	{piece::LIGHT_HOME, {3.6, -.9, 2.0}, 5}, {piece::MAST_HUT, {2.4, -.8, 2.2}, 5}, {piece::STATION_GLASS, {-5, -5.75, 6.9}, 12}, {piece::STATION_GLASS, {-5, 5.75, 6.9}, 12}, {piece::TOLL_HOUSE, {1.4, .95, 2.0}, 5}, {piece::DOOR_SHAFT, {2.7, 0, 2.7}, 6}, {piece::HALL_BEAM, {0, 0, -.6}, 9},

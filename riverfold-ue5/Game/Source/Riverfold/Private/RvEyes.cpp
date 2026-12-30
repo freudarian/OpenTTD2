@@ -612,8 +612,12 @@ void ARvPlayer::CameraButton(int32 Which)
 		case RvCameraTravel: E.bWindow = false; Travel(true); break;
 		case RvCameraFolder: IFileManager::Get().MakeDirectory(*PictureFolder(), true); FPlatformProcess::ExploreFolder(*PictureFolder()); break;
 		case RvCameraOwn: RideAlong(nullptr); break;
+		case RvCameraHome: DoDeed(rvui::Deed::Home); break;
+		case RvCameraAbove: DoDeed(rvui::Deed::NorthUp); break;
+		case RvCameraLand: E.bWindow = false; DoDeed(rvui::Deed::HideAll); break;
 		default:
-			if (const int32 i = Which - RvCameraWays; i >= 0 && i < int32(rvui::Way::COUNT)) { const rvui::Way Way = rvui::Way(i); RideAlong(&Way); }
+			if (Which >= RvCameraGo && Which < RvCameraWays) DoDeed(rvui::Deed(Which < RvCameraKeep ? int32(rvui::Deed::GoPlace1) + Which - RvCameraGo : int32(rvui::Deed::KeepPlace1) + Which - RvCameraKeep));
+			else if (const int32 i = Which - RvCameraWays; i >= 0 && i < int32(rvui::Way::COUNT)) { const rvui::Way Way = rvui::Way(i); RideAlong(&Way); }
 			break;
 	}
 }
@@ -638,7 +642,7 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 	}
 	if (!E.bWindow || P.bMenu) return;
 	const bool bRides = P.bFollow && P.Chosen;
-	const float X = FMath::Min(Canvas->ClipX / 2 + 300 * S, Canvas->ClipX - 444 * S), Y = 72 * S, W = 430 * S, H = 236 * S;
+	const float X = FMath::Min(Canvas->ClipX / 2 + 300 * S, Canvas->ClipX - 444 * S), Y = 72 * S, W = 430 * S, H = 400 * S;
 	PaperBox(X, Y, W, H);
 	P.Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)), ERvAct::Ui, -1000000 - RV_PANES});
 	WriteText(TEXT("Camera"), GRvInks.Gold, X + 14 * S, Y + 10 * S, Font, 1.25f * S);
@@ -646,13 +650,24 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 	Button(P, TEXT("x"), Bx, Y + 8 * S, S, ERvAct::Sheet, RvCamera, false, true);
 	struct FLine { rv::art::Icon Icon; FString Text; int32 Does; };
 	const FLine Lines[] = {{rv::art::Icon::Camera, RvWithKey(TEXT("Take a picture"), Deed::Picture), RvCameraPhoto}, {rv::art::Icon::Seen, TEXT("What to see, and what to see through"), RvCameraSee},
-		{rv::art::Icon::Look, bRides ? TEXT("A small view of this vehicle") : TEXT("A small view of this place"), RvCameraView}, {rv::art::Icon::Play, TEXT("Travel around by itself, until a key is pressed"), RvCameraTravel}};
+		{rv::art::Icon::Look, bRides ? TEXT("A small view of this vehicle") : TEXT("A small view of this place"), RvCameraView}, {rv::art::Icon::Play, TEXT("Travel around by itself, until a key is pressed"), RvCameraTravel},
+		{rv::art::Icon::Home, RvWithKey(TEXT("To your headquarters, or where you began"), Deed::Home), RvCameraHome}, {rv::art::Icon::Map, RvWithKey(TEXT("Straight from above, and back"), Deed::NorthUp), RvCameraAbove},
+		{rv::art::Icon::Hidden, RvWithKey(TEXT("Only the land, without windows"), Deed::HideAll), RvCameraLand}};
 	float Ly = Y + 44 * S;
 	for (const FLine& L : Lines)
 	{
 		Icon(int32(L.Icon), X + 14 * S, Ly, 24 * S);
 		Bx = X + 46 * S;
 		Button(P, L.Text, Bx, Ly, S, ERvAct::Sheet, L.Does, false, true);
+		Ly += 32 * S;
+	}
+	/* Four places to come back to. */
+	for (const bool bKeep : {false, true})
+	{
+		Icon(int32(bKeep ? rv::art::Icon::Save : rv::art::Icon::Place), X + 14 * S, Ly, 24 * S);
+		WriteText(bKeep ? TEXT("Remember this place as") : TEXT("Go back to place"), GRvInks.Ink, X + 48 * S, Ly + 4 * S, Font, S);
+		Bx = X + 230 * S;
+		for (int32 i = 0; i < 4; i++) Button(P, FString::FromInt(i + 1), Bx, Ly, S, ERvAct::Sheet, (bKeep ? RvCameraKeep : RvCameraGo) + i, false, bKeep || P.HasPlace(i));
 		Ly += 32 * S;
 	}
 	Ly += 6 * S;

@@ -54,13 +54,14 @@ void ARvPlayer::BeginPlay()
 	for (TActorIterator<ARvWorld> It(GetWorld()); It; ++It) World = *It;
 	const Vec2 Town = World->Home();
 	KeepNews(nullptr, true);
-	FindPlaces();
 	Focus = WantedFocus = FVector(Town.x, Town.y, 0);
 	const TCHAR* Line = FCommandLine::Get();
 	bTest = FParse::Value(Line, TEXT("RvTest="), TestName);
 	bShots = FParse::Param(Line, TEXT("RvShots"));
 	bKeys = FParse::Param(Line, TEXT("RvKeys"));
 	bTest |= bShots;
+	Building = Shaping = FVector2D(Town.x, Town.y);
+	if (bTest || bKeys) FindPlaces(); // In a large world this takes long, and only tests build there.
 	bMusic = FParse::Param(Line, TEXT("RvMusicOpen")); // For pictures of the small music player.
 	RvShelf().map.seed = uint32(FMath::RandRange(1, 99999));
 	FParse::Value(Line, TEXT("RvShot="), Shot);
@@ -1099,36 +1100,51 @@ void ARvPlayer::Load(float Delta)
 	const FShot Views[] = {{0, 0, 21000, -90, -50}, {0, 0, 9000, -60, -40}, {T.x, T.y, 4200, -70, -28}, {T.x, T.y, 2000, -65, -32}, {T.x, T.y, 1100, -60, -36}, {T.x, T.y, 620, -55, -36},
 		{T.x, T.y, 300, -60, -40}, {T.x, T.y, 95, 35, -48}, {T.x, T.y, 28, -70, -9}, {T.x, T.y, 28, 110, -9}, {P.X, P.Y, 32, TrainYaw + 140, -13}, {P.X, P.Y, 12, TrainYaw + 90, -3},
 		{T.x, River, 160, 12, -14}, {T.x, River, 14, 100, -5}, {8200, -6400, 900, 45, -20}, {-15500, 15500, 500, -40, -25}, {T.x, T.y, 700, -60, -35}};
-	const int32 Count = UE_ARRAY_COUNT(Views);
-	const FShot& V = Views[FMath::Min(LoadStep, Count - 1)];
+	/* The first world of the program shows all of it, because the graphics card must see everything once. After that only what the player will see: from far, from nearer, and where the game begins. */
+	static bool bSeenAll = false;
+	static const bool bAllViews = FParse::Param(FCommandLine::Get(), TEXT("RvAllViews"));
+	if (LoadBegan == 0) { bShortLoad = bSeenAll && !bAllViews; LoadBegan = FPlatformTime::Seconds(); }
+	static const int32 Few[] = {2, 4, UE_ARRAY_COUNT(Views) - 1};
+	const int32 Count = bShortLoad ? int32(UE_ARRAY_COUNT(Few)) : int32(UE_ARRAY_COUNT(Views));
+	const int32 Step = FMath::Min(LoadStep, Count - 1);
+	const FShot& V = Views[bShortLoad ? Few[Step] : Step];
 	Focus = WantedFocus = FVector(V.X, V.Y, 0);
 	Distance = WantedDistance = V.Distance;
 	Yaw = WantedYaw = V.Yaw;
 	Pitch = WantedPitch = V.Pitch;
 	PlaceCamera(0);
 	World->Warm(true, GetActorLocation(), GetActorRotation());
-	if (LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
-	World->WantPlan(LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
+	if (!bShortLoad && LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
+	World->WantPlan(!bShortLoad && LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
 	LoadWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
+	for (int32 i = 0; i < 4; i++) if (World->WaitsFor() >> i & 1) LoadLacks[i] += Delta;
+	LoadLong += Delta;
 	const bool bLast = LoadStep >= Count - 1;
 	/* -RvNoWait: as before version 34, only at the last view and at most 20 seconds. To compare. */
 	static const bool bOldWait = FParse::Param(FCommandLine::Get(), TEXT("RvNoWait"));
 	if (!bOldWait && WaitForPrograms(Delta)) { LoadWait = 0; Settled = 0; } // The view stays: with its programs ready it must be drawn as well.
 	const bool bBuilt = !bOldWait || !bLast || PipelineStateCache::NumActivePrecacheRequests() == 0;
-	if ((Settled > (bLast ? 20 : 6) && bBuilt) || LoadWait > (bLast ? 20 : 4)) { LoadStep++; LoadWait = 0; Settled = 0; }
+	if ((Settled > (bLast ? 20 : 6) && bBuilt) || LoadWait > (bLast ? 20 : 4))
+	{
+		RvSlowSay(FString::Printf(TEXT("loading, view %d of %d: %.1f s, waited for land %.1f, roads and tracks %.1f, houses %.1f, trees %.1f"), LoadStep + 1, Count, LoadLong, LoadLacks[0], LoadLacks[1], LoadLacks[2], LoadLacks[3]));
+		LoadStep++; LoadWait = 0; Settled = 0; LoadLong = 0;
+		for (double& Each : LoadLacks) Each = 0;
+	}
 	Loaded = float(LoadStep) / Count;
 	if (LoadStep < Count) return;
 	bLoading = false;
+	bSeenAll = true;
 	World->Warm(false);
 	Recent.Empty();
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: loading is done"));
-	RvSlowSay(FString::Printf(TEXT("loading is done: waited %.1f s for programs of the graphics card, at most %d at once, %d left"), ProgramsWait, ProgramsMost, int32(FShaderPipelineCache::NumPrecompilesRemaining())));
+	RvSlowSay(FString::Printf(TEXT("loading is done in %.1f s: waited %.1f s for programs of the graphics card, at most %d at once, %d left"), FPlatformTime::Seconds() - LoadBegan, ProgramsWait, ProgramsMost, int32(FShaderPipelineCache::NumPrecompilesRemaining())));
 	ProgramsLeft = ProgramsMost = 0; ProgramsStill = ProgramsWait = 0;
 }
 
 void ARvPlayer::RunTest(float Delta)
 {
+	if (TryWorlds(Delta)) return;
 	const Terrain& Land = World->Land();
 	Vec2 T = World->Home();
 	/* With -RvStreets=N the test looks at the added houses. */
@@ -1210,9 +1226,14 @@ void ARvPlayer::RunTest(float Delta)
 			auto Coast = [&] { for (double R = 500; R < 30000; R += 100) for (int32 k = 0; k < 24; k++) { const Vec2 P{T.x + R * FMath::Cos(k * 0.2618), T.y + R * FMath::Sin(k * 0.2618)}; if (Now.Map->Inside(P.x, P.y, 300) && Now.Map->Height(P.x, P.y) < -1 && Now.Map->Water(P.x, P.y) < 0.5) return P; } return T; };
 			auto Second = [&] { const auto& L = Now.Map->Towns(); return L.empty() ? T : L[0].p; };
 			const Vec2 Mine = Nearest({Works::CoalMine}), Power = Nearest({Works::PowerStation}), Farm = Nearest({Works::Farm}), Mill = Nearest({Works::Mill}), R = Water(), Sea = Coast(), City = Second();
+			/* Where the land begins between that water and the town, and the direction of the shore. */
+			Vec2 Beach = Sea;
+			const Vec2 Inland = T - Sea;
+			for (double Way = 0; Way < Inland.Length() && Now.Map->Height(Beach.x, Beach.y) < 0.6; Way += 4) Beach = Sea + Inland * (Way / FMath::Max(1.0, Inland.Length()));
+			const double Along = FMath::RadiansToDegrees(FMath::Atan2(Inland.y, Inland.x)) + 90;
 			OfMap = {{0, 0, 24000, -90, -55, TEXT("1-map")}, {T.x, T.y, 4200, -70, -28, TEXT("2-valley")}, {T.x, T.y, 700, -55, -36, TEXT("3-town")}, {T.x, T.y, 60, 20, -14, TEXT("4-street")}, {Farm.x, Farm.y, 330, 60, -28, TEXT("5-farm")},
 				{Farm.x, Farm.y, 70, 30, -16, TEXT("6-barns")}, {Mill.x, Mill.y, 130, -40, -20, TEXT("7-mill")}, {Mine.x, Mine.y, 190, 40, -20, TEXT("8-mine")}, {Power.x, Power.y, 260, -30, -16, TEXT("9-power")}, {R.x, R.y, 180, 30, -14, TEXT("10-river")},
-				{Sea.x, Sea.y, 900, 160, -16, TEXT("11-coast")}, {City.x, City.y, 1100, -60, -32, TEXT("12-city")}, {City.x, City.y, 90, 100, -16, TEXT("13-city-street")}, {T.x + 2600, T.y - 1500, 260, 10, -12, TEXT("14-wild")}, {City.x, City.y, 9000, -100, -30, TEXT("15-far")}};
+				{Sea.x, Sea.y, 900, 160, -16, TEXT("11-coast")}, {City.x, City.y, 1100, -60, -32, TEXT("12-city")}, {City.x, City.y, 90, 100, -16, TEXT("13-city-street")}, {T.x + 2600, T.y - 1500, 260, 10, -12, TEXT("14-wild")}, {City.x, City.y, 9000, -100, -30, TEXT("15-far")}, {Beach.x, Beach.y, 60, Along + 25, -14, TEXT("16-beach")}, {Beach.x, Beach.y, 22, Along - 20, -10, TEXT("17-beach-low")}};
 		}
 		const TArray<FShot>& Shots = OfMap.Num() ? OfMap : OfRegion;
 		const FShot& S = Shots[Shot];
@@ -1246,7 +1267,7 @@ void ARvPlayer::RunTest(float Delta)
 		PlaceCamera(0);
 		TestWait += Delta;
 		Settled = World->IsComplete() ? Settled + 1 : 0;
-		if (TestWait > 2.5 && (Settled > 90 || TestWait > 20) && TestWait < 1000)
+		if (TestWait > RvEyeWait(2.5) && (Settled > 90 || TestWait > 20) && TestWait < 1000)
 		{
 			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + S.Name + TEXT(".png")), false, false);
 			TestWait = 1000;
@@ -1360,6 +1381,8 @@ void ARvPlayer::Tick(float Delta)
 	Super::Tick(Delta);
 	const FRvSlow Slow(TEXT("player"));
 	const FRvSpend Spend(rvui::Cost::Player);
+	RvKeepWhenQuiet();
+	RvBeat(World && !World->IsGone() && !bLoading && !World->Evening->Now.bCovers);
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = false;
@@ -1371,9 +1394,13 @@ void ARvPlayer::Tick(float Delta)
 	{
 		/* The loading screen. The world behind it is still there, and Escape goes back to it. */
 		if (const auto* PC = Cast<APlayerController>(GetController()); PC && PC->WasInputKeyJustPressed(EKeys::Escape)) World->Loop().Cancel();
+		WatchWorlds();
 		TakeEvening();
 		return;
 	}
+	World->LandMs = bLoading ? 30 : 3;
+	static const bool bNoHurry = FParse::Param(FCommandLine::Get(), TEXT("RvNoHurry"));
+	World->bHurry = bLoading && !bNoHurry;
 	if (bLoading) Load(Delta);
 	else if (bKeys) { PressKeys(Delta); if (!World->IsGone()) Play(Delta); } // A test may have left the world.
 	else if (bTest) RunTest(Delta);
@@ -1795,6 +1822,15 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;
 	const bool bAlone = DrawEyes(*P, S);
+	if (P->bHidden != bWasHidden) { bWasHidden = P->bHidden; HiddenSince = FPlatformTime::Seconds(); }
+	if (P->bHidden && !bAlone && FPlatformTime::Seconds() - HiddenSince < 5)
+	{
+		const FString Way = TEXT("Escape: the windows come back");
+		float Tw = 0, Th = 0;
+		GetTextSize(Way, Tw, Th, GEngine->GetMediumFont(), S);
+		PaperBox((Canvas->ClipX - Tw) / 2 - 14 * S, 14 * S, Tw + 28 * S, Th + 14 * S);
+		WriteText(Way, Pale, (Canvas->ClipX - Tw) / 2, 21 * S, GEngine->GetMediumFont(), S);
+	}
 	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
 	DrawFloats(*P, S);
@@ -1834,6 +1870,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		float Tw = 0, Th = 0;
 		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);
 		PaperBox(Canvas->ClipX - Tw - 40 * S, 60 * S, Tw + 26 * S, Th + 12 * S);
+		if (Evening.Text.IsEmpty() && Evening.Waits.IsEmpty()) P->Buttons.Add({FBox2D(FVector2D(Canvas->ClipX - Tw - 40 * S, 60 * S), FVector2D(Canvas->ClipX - 14 * S, 72 * S + Th)), ERvAct::Show, int32(rvui::Window::Chat)});
 		WriteText(Busy, Pale, Canvas->ClipX - Tw - 27 * S, 66 * S, GEngine->GetMediumFont(), S);
 	}
 	if (!P->bTest && !P->HasHand()) DrawTip(*P, P->Tip, S);
@@ -1863,7 +1900,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		const int32 Tunes = int32(Songs().size());
 		float Longest = 0, Tall = 0; // As wide as the longest line, so that every name is there as a whole.
 		for (const TCHAR* Name : Names) { float W = 0; GetTextSize(Name, W, Tall, Font, S); Longest = FMath::Max(Longest, W); }
-		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 28) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
+		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 48) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
 		PaperBox(X, Y, Wide, High);
 		P->Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Wide, Y + High)), ERvAct::Ui, -1000000 - RV_PANES}); // A click here is not for what lies below.
 		float Shut = X + Wide - 32 * S;
@@ -1879,6 +1916,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 			WriteText(FString::Printf(TEXT("\"%s\" by %s, %s, %s"), UTF8_TO_TCHAR(T.title), UTF8_TO_TCHAR(T.maker), UTF8_TO_TCHAR(T.license), UTF8_TO_TCHAR(T.link)), Pale, X + 14 * S, My + (30 + i * 20) * S, Font, S);
 		}
 		WriteText(TEXT("Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito"), Pale, X + 14 * S, My + (36 + Tunes * 20) * S, Font, S);
+		WriteText(TEXT("Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org"), Pale, X + 14 * S, My + (56 + Tunes * 20) * S, Font, S);
 		return;
 	}
 	if (!P->bHelp || P->Window.bIsValid) return;

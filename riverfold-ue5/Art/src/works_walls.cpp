@@ -541,7 +541,223 @@ void DepotDoor(Shape &s)
 	for (double z : {.24, 2.1, H - .16}) s.Bar({0, 0, z - .13}, {0, 0, z + .13}, .05, .05, 12, Iron);
 }
 
+/* ---- Depots of other times and worlds. Each front is 6.5 m wide and has the same opening as DepotFront. ---- */
+
+constexpr double FRONT = 3.25, TALL = 2 * STOREY, SHED_RISE = 1.35;
+const Paint Sheet = Made(Surface::Metal, 0xFFFFFF, .5, true), Trim = Made(Surface::Wood, 0xF2EAD8, .7), Pale = Made(Surface::Metal, 0xF3EFE4, .5), Concrete = Made(Surface::Stone, 0xC9C2B4, .9);
+
+/** The wall of a front with its opening, closed on both sides. `top` is its upper edge. */
+template <class F> void FrontSkin(Shape &s, const Bow &bow, F top, const Paint &paint, const Paint &jamb, double deep = THICK)
+{
+	std::vector<double> cuts;
+	for (int i = 0; i <= 26; i++) cuts.push_back(-FRONT + FRONT * i / 13.0);
+	for (int i = 0; i <= 16; i++) cuts.push_back(bow.w * (i / 8.0 - 1));
+	std::sort(cuts.begin(), cuts.end());
+	for (size_t i = 0; i + 1 < cuts.size(); i++) {
+		const double a = cuts[i], b = cuts[i + 1];
+		if (b - a < 1e-6) continue;
+		const bool gap = std::abs((a + b) / 2) < bow.w;
+		const double za = gap ? bow.Top(a) : 0, zb = gap ? bow.Top(b) : 0;
+		s.Quad({0, a, za}, {0, b, zb}, {0, b, top(b)}, {0, a, top(a)}, paint);
+		s.Quad({-deep, b, zb}, {-deep, a, za}, {-deep, a, top(a)}, {-deep, b, top(b)}, Dark);
+		s.Quad({0, a, top(a)}, {0, b, top(b)}, {-deep, b, top(b)}, {-deep, a, top(a)}, jamb);
+		if (gap) s.Quad({-deep, a, za}, {-deep, b, zb}, {0, b, zb}, {0, a, za}, jamb);
+	}
+	s.Quad({-deep, -bow.w, 0}, {-deep, -bow.w, bow.spring}, {0, -bow.w, bow.spring}, {0, -bow.w, 0}, jamb);
+	s.Quad({0, bow.w, 0}, {0, bow.w, bow.spring}, {-deep, bow.w, bow.spring}, {-deep, bow.w, 0}, jamb);
+	for (double k : {-1.0, 1.0}) { const double z = top(k * FRONT); if (k < 0) s.Quad({-deep, -FRONT, 0}, {0, -FRONT, 0}, {0, -FRONT, z}, {-deep, -FRONT, z}, jamb); else s.Quad({0, FRONT, 0}, {-deep, FRONT, 0}, {-deep, FRONT, z}, {0, FRONT, z}, jamb); }
+}
+
+/** Boards or logs, with a carved gable. */
+void DepotTimber(Shape &s, bool logs)
+{
+	Random r(7130 + logs);
+	const Bow bow{0, 2.05, 0, 4.42, .001};
+	auto top = [&](double y) { return TALL + (1 - std::abs(y) / FRONT) * 2.35; };
+	FrontSkin(s, bow, top, Board.Times(.6), Board.Times(.7));
+	if (logs) Logs(s, .5, TALL + 2.35, [&](double z) { return z < TALL ? FRONT : FRONT * (1 - (z - TALL) / 2.35); }, &bow, r);
+	else { Planks(s, -FRONT, FRONT, .45, [&](double y) { return std::min(TALL - .02, top(y)); }, &bow, r); Planks(s, -FRONT, FRONT, TALL + .1, [&](double y) { return top(y) - .03; }, nullptr, r); }
+	const double x = logs ? .17 : .10;
+	/* Foot of field stones, posts beside the door and a heavy beam above it. */
+	for (double k : {-1.0, 1.0}) {
+		for (int row = 0; row < 2; row++) for (int i = 0; i < 3; i++) { const double a = 2.06 + i * .397, b = a + .39; s.Box({-.05, k > 0 ? a : -b, row * .25 + .004}, {x + r.In(0, .03), k > 0 ? b : -a, row * .25 + .246}, Vary(Rubble, r, .14), .03); }
+		s.Box({-.2, k > 0 ? 2.06 : -2.36, .02}, {x + .05, k > 0 ? 2.36 : -2.06, 4.44}, Oak, .025);
+		s.Beam({x, k * 3.0, 3.2}, {x, k * 2.3, 4.42}, {1, 0, 0}, .10, .20, Oak, .015);
+		if (!logs) s.Box({.0, k > 0 ? FRONT - .16 : -FRONT, .5}, {.10, k > 0 ? FRONT : -FRONT + .16, TALL}, Oak, .015);
+	}
+	s.Box({-.2, -2.75, 4.42}, {x + .08, 2.75, 4.80}, Oak, .025);
+	if (!logs) s.Box({.0, -FRONT, TALL - .12}, {.13, FRONT, TALL + .12}, Oak, .015);
+	/* Window of the loft, with a cross. */
+	s.Box({-.02, -.62, TALL + .42}, {x + .03, .62, TALL + 1.36}, Trim, .02);
+	for (double k : {-1.0, 1.0}) for (int i = 0; i < 2; i++) s.Box({x, k > 0 ? .03 : -.52, TALL + .52 + i * .39}, {x + .04, k > 0 ? .52 : -.03, TALL + .85 + i * .39}, Glass, .004);
+	/* Boards along the roof, cut in waves. */
+	for (double k : {-1.0, 1.0}) {
+		const V3 a{.26, k * (FRONT + .02), TALL + .06}, b{.26, 0, TALL + 2.46};
+		s.Beam(a, b, {1, 0, 0}, .07, .30, Trim, .012);
+		for (int i = 0; i < 9; i++) { const V3 at = Mix(a, b, (i + .5) / 9); s.Bar({.235, at.y, at.z - .20}, {.285, at.y, at.z - .20}, .13, .13, 12, Trim); }
+		s.Beam({.0, k * 2.4, TALL + .62}, {.24, k * 2.4, TALL + .62}, {0, 1, 0}, .10, .14, Oak, .01);
+	}
+	s.Bar({.26, 0, TALL + 2.2}, {.26, 0, TALL + 3.05}, .05, .025, 10, Trim);
+	s.Lathe({.26, 0, TALL + 2.95}, {{.0, 0}, {.08, .06}, {.08, .14}, {0, .2}}, 12, Trim);
+}
+
+/** Plastered clay with a round gable and a band of tiles around the door. */
+void DepotClay(Shape &s)
+{
+	Random r(7132);
+	const Bow bow{0, 2.05, 0, 4.35, .72};
+	const Paint mud = Made(Surface::Plaster, 0xFFFFFF, .95, true);
+	auto top = [&](double y) { const double u = std::abs(y); return u > 2.75 ? TALL + .95 : TALL + .75 + .95 * std::pow(std::cos(std::min(1.0, u / 2.75) * Pi / 2), .7); };
+	FrontSkin(s, bow, top, mud, mud.Times(.92), .45);
+	const double q = bow.Radius(), end = std::asin(bow.w / q);
+	const uint32_t tiles[] = {0x2F7F92, 0xF1E3C2, 0x3FA08C, 0xD98A3D};
+	for (int i = 0; i < 21; i++) { const double t = -end + 2 * end * (i + .5) / 21; const Placed p(s, s.at.Moved({0, q * std::sin(t), bow.spring + bow.rise - q + q * std::cos(t)}).Rolled(-t)); s.Box({-.02, -.098, .02}, {.05, .098, .32}, Vary(Made(Surface::Tile, tiles[i % 4], .4), r, .08), .01); }
+	for (double k : {-1.0, 1.0}) {
+		for (int i = 0; i < 16; i++) s.Box({-.02, k > 0 ? 2.08 : -2.38, .62 + i * .235}, {.045, k > 0 ? 2.38 : -2.08, .845 + i * .235}, Vary(Made(Surface::Tile, tiles[(i + 1) % 4], .4), r, .08), .008);
+		s.Box({-.05, k > 0 ? 2.05 : -FRONT, 0}, {.12, k > 0 ? FRONT : -2.05, .58}, mud.Times(.82), .05);
+		s.Lathe({-.22, k * (FRONT - .24), TALL + .92}, {{.24, 0}, {.24, .08}, {.13, .16}, {.20, .36}, {.10, .56}, {0, .62}}, 16, mud.Times(1.04));
+	}
+	for (int i = 0; i < 9; i++) { const double y = -2.8 + i * .7; s.Bar({-.1, y, TALL - .12}, {.34 + r.Around(.05), y, TALL - .12}, .075, .065, 10, Vary(Oak, r, .1)); }
+	/* A round opening with a star. */
+	s.Bar({-.02, 0, TALL + .92}, {.05, 0, TALL + .92}, .46, .46, 28, Made(Surface::Tile, 0x2F7F92, .4)); s.Bar({.04, 0, TALL + .92}, {.07, 0, TALL + .92}, .35, .35, 24, Glass);
+	for (int i = 0; i < 4; i++) { const double t = i * Pi / 4; s.Beam({.075, -.36 * std::cos(t), TALL + .92 - .36 * std::sin(t)}, {.075, .36 * std::cos(t), TALL + .92 + .36 * std::sin(t)}, {1, 0, 0}, .03, .04, Trim, .004); }
+	Bow light = bow; light.z0 = 4.33; light.spring = 4.35;
+	Panes(s, light, 8, .5, r);
+	s.Box({-.25, -bow.w, 4.22}, {-.02, bow.w, 4.36}, Made(Surface::Wood, 0x3E8FA6, .65), .015);
+}
+
+/** Steel sheets, a low gable and a band of glass. */
+void DepotSteel(Shape &s)
+{
+	const Bow bow{0, 2.05, 0, 4.42, .001};
+	auto top = [&](double y) { return TALL + (1 - std::abs(y) / FRONT) * SHED_RISE; };
+	FrontSkin(s, bow, top, Sheet.Times(.85), Sheet.Times(.7));
+	for (double k : {-1.0, 1.0}) {
+		Ribs(s, k > 0 ? 2.3 : -FRONT, k > 0 ? FRONT : -2.3, .6, [](double) { return 4.42; }, Sheet);
+		s.Box({-.05, k > 0 ? 2.05 : -FRONT, 0}, {.09, k > 0 ? FRONT : -2.05, .62}, Concrete, .02);
+		s.Box({-.31, k > 0 ? 2.05 : -2.32, .02}, {.10, k > 0 ? 2.32 : -2.05, 4.44}, Pale, .012);
+		for (int i = 0; i < 6; i++) s.Box({.09, k > 0 ? 2.07 : -2.30, .15 + i * .24}, {.112, k > 0 ? 2.30 : -2.07, .27 + i * .24}, i % 2 ? Made(Surface::Plain, 0x2B2C31, .6) : Made(Surface::Plain, 0xF2B92E, .6), .004);
+		s.Beam({.03, k * (FRONT + .02), TALL + .08}, {.03, 0, TALL + SHED_RISE + .10}, {1, 0, 0}, .20, .24, Pale, .012);
+	}
+	Ribs(s, -FRONT, FRONT, 4.42, [&](double y) { return top(y); }, Sheet);
+	s.Box({-.31, -2.32, 4.42}, {.11, 2.32, 4.70}, Pale, .012);
+	/* Glass under the roof. */
+	for (int i = 0; i < 6; i++) { const double a = -1.95 + i * .65; s.Box({.0, a + .02, 6.28}, {.085, a + .63, 6.96 - std::max(0.0, std::abs(a + .325) - 1.0) * .30}, Glass, .006); }
+	s.Box({.0, -2.0, 6.18}, {.11, 2.0, 6.28}, Pale, .01);
+	/* The rail and motor of the doors, and a lamp that turns. */
+	s.Box({.10, -.35, 4.72}, {.32, .35, 4.98}, Iron, .02);
+	s.Lathe({.22, 0, 4.98}, {{.10, 0}, {.10, .05}, {.075, .06}, {.075, .18}, {.04, .23}, {0, .24}}, 14, Made(Surface::Lamp, 0xFFB03A, .4));
+}
+
+/** Like a box of blocks: stripes around a round door, dots, and balls on top. */
+void DepotToy(Shape &s)
+{
+	Random r(7134);
+	const Bow bow{0, 2.05, 0, 4.35, .72};
+	auto top = [&](double y) { return TALL + (1 - std::abs(y) / FRONT) * 2.35; };
+	FrontSkin(s, bow, top, Board, Board.Times(.8));
+	const uint32_t bright[] = {0xF25C54, 0xFFD166, 0x4CC9C0, 0xF7F3E8, 0x8E7CC3};
+	/* Large blocks. */
+	for (int row = 0; row < 8; row++) for (int i = 0; i < 6; i++) {
+		const double z = row * .8, w = 2 * FRONT / 6, a = -FRONT + i * w;
+		if (a < 2.40 && a + w > -2.40 && z < 5.4) continue;
+		s.Box({-.02, a + .01, z + .01}, {.07, a + w - .01, z + .79}, Vary(Board.Times((row + i) % 2 ? 1.0 : .86), r, .04), .03);
+	}
+	const double q = bow.Radius(), end = std::asin(bow.w / q);
+	for (int i = 0; i < 9; i++) { const double t = -end + 2 * end * (i + .5) / 9; const Placed p(s, s.at.Moved({0, q * std::sin(t), bow.spring + bow.rise - q + q * std::cos(t)}).Rolled(-t)); s.Box({-.02, -.24, .0}, {.13, .24, .42}, Made(Surface::Plain, i % 2 ? 0xF7F3E8 : 0xF25C54, .4), .03); }
+	for (double k : {-1.0, 1.0}) {
+		for (int i = 0; i < 9; i++) s.Box({-.02, k > 0 ? 2.06 : -2.42, i * .484 + .01}, {.13, k > 0 ? 2.42 : -2.06, i * .484 + .476}, Made(Surface::Plain, i % 2 ? 0xF25C54 : 0xF7F3E8, .4), .03);
+		s.Beam({-.05, k * (FRONT + .04), TALL + .12}, {-.05, 0, TALL + 2.52}, {1, 0, 0}, .46, .26, Made(Surface::Plain, 0xF7F3E8, .4), .05);
+		s.Blob({-.05, k * (FRONT - .08), TALL + .42}, {.30, .30, .30}, 18, Made(Surface::Plain, bright[k > 0 ? 1 : 2], .35));
+	}
+	s.Blob({-.05, 0, TALL + 2.86}, {.42, .42, .42}, 22, Made(Surface::Plain, 0xF25C54, .35));
+	for (int i = 0; i < 3; i++) s.Bar({.0, (i - 1) * 1.15, TALL + .62 + (i == 1 ? .42 : 0)}, {.10, (i - 1) * 1.15, TALL + .62 + (i == 1 ? .42 : 0)}, i == 1 ? .46 : .30, i == 1 ? .43 : .27, 24, Made(Surface::Plain, bright[i == 1 ? 1 : 4], .35));
+	Bow light = bow; light.z0 = 4.33; light.spring = 4.35;
+	Panes(s, light, 6, .5, r);
+	s.Box({-.25, -bow.w, 4.22}, {-.02, bow.w, 4.36}, Made(Surface::Plain, 0xFFD166, .4), .02);
+}
+
+/** A bay of steel sheets, two floors high, with a band of windows. */
+void ShedWall(Shape &s, bool door)
+{
+	Skin(s, TALL, nullptr, Sheet.Times(.85));
+	s.Box({-.05, -HALF, 0}, {.09, HALF, .62}, Concrete, .015);
+	Ribs(s, -HALF, HALF, .62, [](double) { return 4.18; }, Sheet); Ribs(s, -HALF, HALF, 5.34, [](double) { return TALL; }, Sheet);
+	s.Box({-.02, -HALF, 4.18}, {.10, HALF, 4.27}, Pale, .01); s.Box({-.02, -HALF, 5.26}, {.10, HALF, 5.35}, Pale, .01);
+	s.Quad({.03, -HALF, 4.2}, {.03, HALF, 4.2}, {.03, HALF, 5.3}, {.03, -HALF, 5.3}, Glass);
+	for (int i = 0; i <= 4; i++) { const double y = -HALF + i; s.Box({.0, std::max(-HALF, y - .035), 4.2}, {.085, std::min(HALF, y + .035), 5.3}, Pale, .008); }
+	s.Box({-.05, -HALF, TALL - .14}, {.20, HALF, TALL}, Pale, .02); // Gutter.
+	s.Bar({.14, HALF - .3, .1}, {.14, HALF - .3, TALL - .1}, .06, .06, 10, Pale);
+	if (!door) return;
+	s.Box({-.02, -1.05, .02}, {.12, .05, 2.42}, Pale, .012); s.Box({.05, -.96, .06}, {.14, -.04, 2.32}, Sheet.Times(.55), .012);
+	s.Box({.13, -.80, 1.35}, {.146, -.20, 2.12}, Glass, .004); s.Bar({.14, -.16, 1.02}, {.20, -.16, 1.02}, .02, .02, 8, Iron);
+	s.Beam({.0, -.5, 2.68}, {.95, -.5, 2.60}, {0, 1, 0}, 1.5, .06, Pale, .01);
+	s.Box({-.02, .55, 1.2}, {.24, 1.05, 1.95}, Made(Surface::Metal, 0x8C979F, .5), .02); s.Box({.235, .62, 1.62}, {.25, .82, 1.82}, Made(Surface::Plain, 0xF2B92E, .5), .003); // Switches.
+}
+void ShedCorner(Shape &s) { s.Box({-.12, -.12, .0}, {.10, .10, .62}, Concrete, .01); s.Box({-.12, -.12, .60}, {.09, .09, TALL}, Pale, .012); }
+
+/** 4 m of a low roof along y over 6.5 m, with a strip that lets light in. z = 0 is the top of the walls. */
+void ShedRoof(Shape &s)
+{
+	constexpr double OVER = .28, W = .25, H = .055;
+	const double fall = SHED_RISE / FRONT;
+	const Paint clear = Made(Surface::Glass, 0xC9DAD8, .3);
+	auto z = [&](double x) { return .10 + SHED_RISE - std::abs(x) * fall; };
+	for (double k : {-1.0, 1.0}) {
+		const int n = static_cast<int>(std::lround(BAY_WIDE / W));
+		for (int i = 0; i < n; i++) {
+			const double y = -HALF + i * W;
+			const double at[] = {y, y + .13, y + .16, y + .22, y + W}, up[] = {0, 0, H, H, 0};
+			for (int q = 0; q < 4; q++) {
+				auto part = [&](double x0, double x1, const Paint &p) { const V3 a{k * x1, at[q], z(x1) + up[q]}, b{k * x1, at[q + 1], z(x1) + up[q + 1]}, c{k * x0, at[q + 1], z(x0) + up[q + 1]}, d{k * x0, at[q], z(x0) + up[q]}; if (k > 0) s.Quad(a, b, c, d, p); else s.Quad(b, a, d, c, p); };
+				const bool light = i >= 6 && i < 10;
+				part(0, .9, Sheet); part(.9, 2.6, light ? clear : Sheet); part(2.6, FRONT + OVER, Sheet);
+			}
+		}
+		const V3 a{k * (FRONT + OVER), 0, z(FRONT + OVER) - .02}, b{0, 0, z(0) - .02}, y{0, HALF, 0};
+		if (k > 0) s.Quad(a + y, a - y, b - y, b + y, Pale.Times(.8)); else s.Quad(a - y, a + y, b + y, b - y, Pale.Times(.8));
+	}
+	s.Beam({0, -HALF, z(0) + .07}, {0, HALF, z(0) + .07}, {1, 0, 0}, .5, .07, Pale, .02);
+}
+/** The end of it, which looks along x. */
+void ShedBack(Shape &s)
+{
+	const V3 o[] = {{0, -FRONT, 0}, {0, FRONT, 0}, {0, 0, SHED_RISE}};
+	s.Plate(o, -.28, 0, Sheet.Times(.85));
+	Ribs(s, -FRONT, FRONT, 0, [](double y) { return (1 - std::abs(y) / FRONT) * SHED_RISE; }, Sheet);
+	for (double k : {-1.0, 1.0}) s.Beam({.03, k * (FRONT + .02), .08}, {.03, 0, SHED_RISE + .10}, {1, 0, 0}, .20, .24, Pale, .012);
+}
+/** A leaf of steel, with the size of DepotDoor. */
+void ShedLeaf(Shape &s)
+{
+	constexpr double W = 2.035, H = 4.20;
+	s.Box({-.04, .01, .06}, {.04, W, H}, Sheet, .01);
+	for (double k : {-1.0, 1.0}) {
+		auto box = [&](double a, double b, double y0, double y1, double z0, double z1, const Paint &p) { s.Box({std::min(k * a, k * b), y0, z0}, {std::max(k * a, k * b), y1, z1}, p, .006); };
+		for (double z : {.10, .85, 1.6, H - .14}) box(.03, .065, .03, W - .02, z, z + .10, Sheet.Times(.85));
+		for (double y : {.05, W - .14}) box(.03, .066, y, y + .10, .08, H - .02, Sheet.Times(.85));
+		for (int i = 0; i < 3; i++) box(.03, .058, .24 + i * .55, .70 + i * .55, 2.15, 3.55, Glass);
+		for (int i = 0; i < 7; i++) box(.03, .052, .20 + i * .24, .32 + i * .24, .30, .75, i % 2 ? Made(Surface::Plain, 0x2B2C31, .6) : Made(Surface::Plain, 0xF2B92E, .6));
+		s.Bar({k * .11, W - .09, 1.0}, {k * .11, W - .09, 1.5}, .02, .02, 8, Pale);
+	}
+	for (double z : {.24, 2.1, H - .16}) s.Bar({0, 0, z - .13}, {0, 0, z + .13}, .05, .05, 12, Iron);
+}
+
 } // namespace
+
+void Ribs(Shape &s, double y0, double y1, double z0, const SafeFunction<double(double)> &top, const Paint &paint)
+{
+	const int n = std::max(1, static_cast<int>(std::lround((y1 - y0) / .2)));
+	const double w = (y1 - y0) / n;
+	for (int i = 0; i < n; i++) {
+		const double at[] = {0, .35, .5, .85, 1}, out[] = {.015, .015, .055, .055, .015};
+		for (int q = 0; q < 4; q++) {
+			const double a = y0 + (i + at[q]) * w, b = y0 + (i + at[q + 1]) * w, za = top(a), zb = top(b);
+			if (std::max(za, zb) <= z0) continue;
+			s.Quad({out[q], a, z0}, {out[q + 1], b, z0}, {out[q + 1], b, std::max(z0, zb)}, {out[q], a, std::max(z0, za)}, paint);
+		}
+	}
+}
 
 void MakeWorksWall(Shape &s, int i)
 {
@@ -549,6 +765,17 @@ void MakeWorksWall(Shape &s, int i)
 		case piece::BRICK_BLANK: case piece::BRICK_WINDOW: case piece::BRICK_DOOR: case piece::BRICK_TALL: case piece::BRICK_GATE: BrickBay(s, i); break;
 		case piece::DEPOT_FRONT: DepotFront(s); break;
 		case piece::DEPOT_DOOR: DepotDoor(s); break;
+		case piece::DEPOT_WOOD: DepotTimber(s, false); break;
+		case piece::DEPOT_LOG: DepotTimber(s, true); break;
+		case piece::DEPOT_CLAY: DepotClay(s); break;
+		case piece::DEPOT_STEEL: DepotSteel(s); break;
+		case piece::DEPOT_TOY: DepotToy(s); break;
+		case piece::SHED_WALL: ShedWall(s, false); break;
+		case piece::SHED_DOOR: ShedWall(s, true); break;
+		case piece::SHED_CORNER: ShedCorner(s); break;
+		case piece::SHED_ROOF: ShedRoof(s); break;
+		case piece::SHED_BACK: ShedBack(s); break;
+		case piece::SHED_LEAF: ShedLeaf(s); break;
 		case piece::BRICK_CORNER: BrickCorner(s); break;
 		case piece::BRICK_GABLE_SMALL: Gable(s, SPAN_SMALL, true); break;
 		case piece::BRICK_GABLE_LARGE: Gable(s, SPAN_LARGE, true); break;

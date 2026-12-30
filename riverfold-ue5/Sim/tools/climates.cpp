@@ -111,7 +111,7 @@ static void Play(Climate climate, int seeds, int size, int years, int rivals, bo
 
 int main(int count, char **args)
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	const Climate climate = Climate(std::clamp(Arg(count, args, "climate", 0), 0, 3));
 	const int seeds = Arg(count, args, "seeds", 3), size = Arg(count, args, "size", 8);
 	if (count > 1 && !std::strcmp(args[1], "start")) Stands(climate, seeds, size);

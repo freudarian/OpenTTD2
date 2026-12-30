@@ -3,6 +3,7 @@
 #include "RvNear.h"
 #include "RvLines.h"
 #include "RvHomes.h"
+#include "RvOwn.h"
 #include "rvart/far.h"
 #pragma push_macro("PI")
 #undef PI
@@ -18,6 +19,10 @@
 #include <sstream>
 #include <thread>
 using namespace rv;
+/* Without a player and without add-ons. */
+std::atomic<uint8> GRvCompany{0}, GRvSeat{0};
+int32 RvOwnPiece(rv::Good, int32) { return 0; }
+rv::art::Placement RvOwnAt(int32, const rv::art::Frame&, const rv::art::V3&) { return {}; }
 static void Threads(int count, const std::function<void(int)>& work) { std::atomic<int> next{0}; std::vector<std::thread> all; for (int t = 0; t < 4; t++) all.emplace_back([&] { for (int i; (i = next++) < count;) work(i); }); for (auto& t : all) t.join(); }
 static std::map<const FRvGpuMesh*, FRvMesh> Meshes; static std::mutex KeptLock;
 TSharedPtr<FRvGpuMesh> FRvGpuMesh::Make(const FRvMesh& M, TSharedPtr<FRvTriangles>) { TSharedPtr<FRvGpuMesh> G(new FRvGpuMesh); std::lock_guard L(KeptLock); Meshes[G.Get()] = M; return G; }
@@ -79,7 +84,8 @@ static std::shared_ptr<Mesh> From(const FRvMesh& M, const FVector& Origin, Look 
 /* ---- Trees: some of the triangles of each model, larger, so that the crown looks as full. */
 static const Mesh& TreeMesh(int piece, int most) {
 	static std::map<std::pair<int, int>, Mesh> kept; static std::mutex lock; std::lock_guard g(lock); auto [it, fresh] = kept.try_emplace({piece, most}); Mesh& m = it->second; if (!fresh) return m;
-	m.look = LEAF; const art::Shape s = art::MakePiece(piece); std::vector<double> sum; double all = 0; for (auto& t : s.triangles) { all += art::Len(art::Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) / 2; sum.push_back(all); }
+	m.look = LEAF; static const double turned = std::getenv("AUTUMN") ? std::atof(std::getenv("AUTUMN")) : 0, bare = std::getenv("BARE") ? std::atof(std::getenv("BARE")) : 0; const int year = art::SeasonalOf(piece); // As the game: SeasonLeaf and WinterTree.
+	art::Shape s = year > 0 && bare > .5 ? art::WinterTree(piece) : art::MakePiece(piece); if (bare <= .5) for (auto& t : s.triangles) if (t.paint.surface == art::Surface::Leaf) t.paint.rgb = art::SeasonLeaf(year, t.paint.rgb, turned, 0); std::vector<double> sum; double all = 0; for (auto& t : s.triangles) { all += art::Len(art::Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) / 2; sum.push_back(all); }
 	const int n = std::min<int>(most, int(s.triangles.size())); art::Random r(uint64_t(piece) + 5);
 	for (int k = 0; k < n; k++) {
 		const auto& t = s.triangles[std::min(sum.size() - 1, size_t(std::lower_bound(sum.begin(), sum.end(), all * (k + r.Unit()) / n) - sum.begin()))]; const art::V3 mid = (t.p[0] + t.p[1] + t.p[2]) * (1. / 3); const double a = art::Len(art::Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) / 2, by = std::clamp(1.35 * std::sqrt(all / n / std::max(a, 1e-6)), 1., 8.);

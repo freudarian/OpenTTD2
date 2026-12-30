@@ -72,7 +72,7 @@ The outcome is the same with and without all of this. It only makes steps short.
 - `World::HardWay` keeps its answers until the land between two places changes (`Terrain::ChangeOf`).
 - After a change of the stations, `Dispatch::SyncAll` counts all vehicles once for all lists of orders.
 - Vehicles keep their way when a town adds a street, as long as all roads of that way are still there.
-- `Lanes` and `Tracks` renew only what lies beside a change. The rest lies in shared pages (`rv/pages.h`), and vehicles far away from it only get another number for their queues.
+- `Lanes` and `Tracks` renew only what lies beside a change. The rest lies in shared pages (`rv/paged.h`, also the network itself), and `Tracks` is shared whole while only roads change. Vehicles far away only get another number for their queues.
 - The chart of the water is copied only when a piece of it differs, and `Sea::Nearest` skips land.
 - Look for slow steps in a saved world of a late year, not in a new one.
 

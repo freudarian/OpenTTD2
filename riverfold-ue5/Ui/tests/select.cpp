@@ -79,7 +79,7 @@ static void TestBox(const World &w, uint8_t company)
 
 int main()
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	const auto w = rvui::Busy(3);
 	const uint64_t before = w->Digest();
 	std::map<uint8_t, int> have;

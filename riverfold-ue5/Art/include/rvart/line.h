@@ -31,9 +31,25 @@ struct SignalLight { V3 at; V3 colour; }; ///< In the frame of the signal. It sh
 std::vector<SignalLight> LightsOf(const SignalArt &signal);
 /** Gantry over tracks, from the foot of one leg to that of the other. Hang signals at `GANTRY_HIGH` above it. */
 std::vector<Placement> BuildGantry(V3 a, V3 b);
+std::vector<Placement> BuildGantry(V3 a, V3 b, double deck); ///< With the height of its deck, for legs that stand lower than the tracks.
 constexpr double GANTRY_HIGH = 6.6;
+/** Signals that stand beside each other on tracks beside each other hang on one bridge. Only the picture: the rules keep each signal at its own track. */
+struct SignalPlace { uint32_t id = 0; V3 track; V3 way; };  ///< The middle of its track, and the direction of the trains that read it, both flat.
+struct SignalBridge { V3 a, b; std::vector<uint32_t> ids; }; ///< The feet of the two legs, both on the ground.
+/** Tracks at most BRIDGE_GAP apart, so that one track without a signal may lie between them; signals at most 4 m before or behind the first, and tracks as good as parallel and level. In the order of `posts`, always the same. */
+std::vector<SignalBridge> BridgesOver(std::span<const SignalPlace> posts);
+constexpr double BRIDGE_GAP = 11, BRIDGE_LEG = 3.1; ///< From the middle of the outermost track to the leg.
+/** Where a signal of such a bridge stands on it: right above its track, a little to the side of its post, so that signals for both directions of one track don't touch. */
+Frame OnBridge(const SignalBridge &bridge, const SignalPlace &post, double side);
 
 /* ---- Depots. ---- */
+
+/** How a depot looks. */
+enum class DepotLook : uint8_t { Brick, Timber, Log, Clay, Hut, Steel, Toy, End };
+/** The look of a depot in a world. In the early years boards stand beside bricks, and later halls of steel come. Each depot changes in a year of its own. */
+DepotLook DepotLookOf(int year, Clime clime, bool dry, uint64_t seed);
+struct DepotColours { V3 wall, roof, door; };
+DepotColours ColoursOf(DepotLook look, Clime clime, bool dry, uint64_t seed);
 
 struct DepotArt {
 	int tracks = 1;            ///< 1 to 6, beside each other.
@@ -41,6 +57,10 @@ struct DepotArt {
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
 	Way way = Way::Rails;      ///< Other tracks get a light hall with a floor, without smoke, coal and water.
+	int year = 1950;
+	Clime clime = Clime::Mild;
+	bool dry = true;           ///< Only for Hot: false where jungle grows.
+	bool varied = false;       ///< Follow the year and the world. Otherwise it is of bricks.
 };
 constexpr double DEPOT_TRACK = 6.5; ///< Between the tracks of a depot.
 /** x points out of the doors, along the track, and x = 0 is the wall with the doors. The first track lies at y = 0 and the others follow along y. z = 0 is the height of the track. */

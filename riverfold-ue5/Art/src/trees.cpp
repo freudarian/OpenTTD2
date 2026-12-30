@@ -294,4 +294,92 @@ void MakeTree(Shape &s, int index)
 	}
 }
 
+Shape LightTree(int index, int fewer)
+{
+	const Shape full = MakePiece(index);
+	Shape s;
+	const double larger = std::sqrt(static_cast<double>(fewer));
+	Random r(977 + index);
+	auto same = [](V3 a, V3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+	const auto &all = full.triangles;
+	int left = 0, kept = 0; // Of each group of `fewer` leaves one stays, and which one is chance: so no part of the crown gets bare.
+	for (size_t i = 0; i < all.size(); i++) {
+		const Triangle &t = all[i];
+		/* The two halves of a leaf, as Leaf makes them. */
+		if (t.paint.surface == Surface::Leaf && i + 1 < all.size() && same(t.p[0], all[i + 1].p[0]) && same(t.p[2], all[i + 1].p[1])) {
+			if (left == 0) { left = fewer; kept = 1 + r.Below(fewer); }
+			if (left-- == kept) {
+				const V3 middle = Mix(t.p[0], t.p[2], .5);
+				for (int k = 0; k < 2; k++) {
+					s.triangles.push_back(all[i + k]);
+					for (V3 &p : s.triangles.back().p) p = middle + (p - middle) * larger;
+				}
+			}
+			i++;
+			continue;
+		}
+		if (t.paint.surface == Surface::Wood && index != piece::PINE && index != piece::PINE_SNOW) { // The red twigs of a pine are part of its colour.
+			const double longest = std::max({Len(t.p[1] - t.p[0]), Len(t.p[2] - t.p[1]), Len(t.p[0] - t.p[2])});
+			if (Len(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) < .045 * longest) continue; // A twig.
+		}
+		s.triangles.push_back(t);
+	}
+	return s;
+}
+
+int SeasonalOf(int index)
+{
+	switch (index) {
+		case piece::OAK: return 1;
+		case piece::BEECH: return 2;
+		case piece::BIRCH: case piece::BIRCH_SNOW: case piece::POPLAR: return 3;
+		case piece::WILLOW: case piece::WILLOW_SNOW: return 4;
+		case piece::APPLE: return 5;
+		case piece::HAZEL: case piece::HAZEL_SNOW: return 6;
+		default: return 0;
+	}
+}
+
+Shape WinterTree(int index)
+{
+	const Shape full = MakePiece(index);
+	const int kind = SeasonalOf(index);
+	/* The twigs of a birch are nearly purple, those of a willow golden. */
+	constexpr uint32_t TWIGS[SEASONAL] = {0x6B5A4A, 0x6E5B4A, 0x7A6455, 0x6A4F4C, 0xA58A4B, 0x6B5148, 0x7D6549}, DRY[SEASONAL] = {0x8A6238, 0x8C6236, 0xA8683A, 0xB08A40, 0xA89550, 0x84502E, 0x9A7B45};
+	const Paint twig = Made(Surface::Leaf, TWIGS[kind], .85), dry = Made(Surface::Leaf, DRY[kind], .8);
+	const double keeps = kind == 1 || kind == 2 ? .035 : .012;
+	Shape s;
+	Random r(1409 + index);
+	auto same = [](V3 a, V3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+	const auto &all = full.triangles;
+	for (size_t i = 0; i < all.size(); i++) {
+		const Triangle &t = all[i];
+		if (t.paint.surface == Surface::Leaf) {
+			if (i + 1 < all.size() && same(t.p[0], all[i + 1].p[0]) && same(t.p[2], all[i + 1].p[1])) {
+				const V3 at = t.p[0], way = t.p[2] - t.p[0], side = all[i + 1].p[2] - t.p[1];
+				if (r.Chance(keeps)) Leaf(s, at, Norm(way), t.n[0], Len(way) * .9, Len(side) * .7, Vary(dry, r, .2));
+				else if (r.Chance(kind == 4 ? .13 : .24)) Leaf(s, at - way * .6, Norm(way + V3{0, 0, .35 * Len(way)}), t.n[0], Len(way) * r.In(2.0, 3.2), std::max(.010, Len(side) * .10), Vary(twig, r, .16));
+				i++;
+			}
+			continue; // Also other green things, such as grass around the foot.
+		}
+		if (index == piece::APPLE && t.paint.surface == Surface::Plain) continue; // The apples.
+		s.triangles.push_back(t);
+	}
+	return s;
+}
+
+V3 SeasonLeaf(int kind, V3 rgb, double autumn, double bloom)
+{
+	if (kind <= 0 || kind >= SEASONAL) return rgb;
+	constexpr V3 GOLD[SEASONAL] = {{0, 0, 0}, {.340, .175, .038}, {.400, .150, .030}, {.520, .370, .042}, {.400, .330, .060}, {.420, .085, .026}, {.380, .260, .045}};
+	/* A leaf stays as light or dark as it was, and the light ones turn first: so a crown changes from the outside. */
+	const double light = .3 * rgb.x + .6 * rgb.y + .1 * rgb.z;
+	rgb = Mix(rgb, GOLD[kind] * (.45 + 2.6 * light), std::clamp(autumn * (1.25 + 1.5 * light) - .25, 0.0, 1.0));
+	const V3 fresh{rgb.x * 1.14, rgb.y * 1.12, rgb.z * .85};
+	rgb = Mix(rgb, fresh, bloom);
+	if (kind == 5) rgb = Mix(rgb, V3{.74, .50, .52}, std::clamp(bloom * 1.4 - .1, 0.0, 1.0) * std::clamp(light * 5.5 - .25, 0.0, .92));
+	return rgb;
+}
+
 } // namespace rv::art

@@ -30,6 +30,8 @@ struct TownArt {
 	uint64_t town = 0;                ///< As Site::town.
 	bool yard = false, varied = false; ///< As in Site.
 	Clime clime = Clime::Mild;        ///< Hot: homes and shops with flat roofs, see adobe.h.
+	bool dry = true;                  ///< Only for Hot. Without it these are wooden houses of the rainforest.
+	bool halls = false;               ///< Only for Hot: public buildings of the south, see adobe.h.
 };
 
 struct TownLook {

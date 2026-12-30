@@ -313,7 +313,7 @@ static void TestSpeeds()
 int main()
 {
 	using namespace rvui;
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	std::set<int> kinds;
 	TestTyping(); TestSpeeds();
 	{ const auto w = Busy(3); TestThings(*w, "all", kinds); TestWindows(*w); TestCommands(*w);

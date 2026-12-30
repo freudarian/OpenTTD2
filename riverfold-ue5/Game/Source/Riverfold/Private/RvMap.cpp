@@ -530,7 +530,7 @@ void ARvPlayer::ShootMap(float Delta)
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
-	if (TestWait < 1000 && TestWait > 3 && (Settled > 20 || TestWait > 12))
+	if (TestWait < 1000 && TestWait > RvEyeWait(3) && (Settled > 20 || TestWait > 12))
 	{
 		UE_LOG(LogTemp, Display, TEXT("Riverfold map: %s %s, %d vehicles, %d names, %d x %d points, the longest look took %.1f ms"), Names[Shot], MapReady() ? TEXT("ok") : TEXT("FAILED"), M.Marks.Num(), M.Names.Num(), M.Wide, M.High, M.Longest * 1000);
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + TEXT("map-") + Names[Shot] + TEXT(".png")), true, false);

@@ -15,6 +15,7 @@
 #include "rvui/music.h"
 #include "rvui/own_music.h"
 #include "rvui/game.h"
+#include "rvui/makers.h"
 #include "rvui/places.h"
 
 using namespace rv;
@@ -103,7 +104,7 @@ static const std::vector<int32>& KeptNews(const std::vector<int32>* New = nullpt
 		FString Text;
 		for (const int32 Is : Kept) Text += FString::Printf(TEXT("%d "), Is);
 		GConfig->SetString(TEXT("Riverfold"), TEXT("NewsWish"), *Text, GGameUserSettingsIni);
-		GConfig->Flush(false, GGameUserSettingsIni);
+		RvKeepSoon();
 	}
 	if (!bRead)
 	{
@@ -164,6 +165,8 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 11: ShowShelf(rvui::Window::AddOns); break;      // This one and the next are for the next game.
 				case 12: ShowShelf(rvui::Window::Settings); break;
 				case 13: bCredits = !bCredits; break;
+				case 14: OpenSheet(RvNoSheet); ShowConsole(); break;
+				case 15: OpenSheet(RvNoSheet); { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); From.taste = std::make_shared<const rvui::Taste>(GRvTaste); OpenUi(rvui::InspectOf(From, rvui::Sort::Nothing, 0)); } break;
 				default: break;
 			}
 			break;
@@ -228,7 +231,14 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		for (const auto& [Sign, Tip, Pace] : Paces) TopButton(P, int32(art::Scene::Time), int32(Sign), Tip, Px, 14 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace()) == Pace, true);
 		Px += 10 * S;
 		Ledge(Px, 14 * S, 38 * S, S, 0.62f);
-		TopButton(P, int32(art::Scene::Land), int32(art::Icon::Camera), TEXT("Camera: pictures, small views, what to see"), Px, 14 * S, S, ERvAct::Sheet, RvCamera, P.EyesReady(0), true);
+		TopButton(P, int32(art::Scene::Land), int32(art::Icon::Camera), TEXT("Camera: pictures, small views, what to see, places to remember"), Px, 14 * S, S, ERvAct::Sheet, RvCamera, P.EyesReady(0), true);
+		if (P.World->Evening->Now.bOthers)
+		{
+			Px += 10 * S;
+			Ledge(Px, 14 * S, 79 * S, S, 0.62f);
+			TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Chat), RvWithKey(TEXT("Talk with the other players"), rvui::Deed::Chat), Px, 14 * S, S, ERvAct::Show, int32(rvui::Window::Chat), P.Shows(rvui::Window::Chat), true);
+			TopButton(P, int32(art::Scene::Desk), int32(art::Icon::Players), TEXT("Who is here, and who may join which company"), Px, 14 * S, S, ERvAct::Show, int32(rvui::Window::Players), P.Shows(rvui::Window::Players), true);
+		}
 	}
 	if (P.bMenu)
 	{
@@ -329,7 +339,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 	{
 		case RvGame:
 		{
-			Open(TEXT("Game"), 492);
+			Open(TEXT("Game"), GRvTaste.makers ? 552 : 522);
 			Say(TEXT("Sound and music"), Gold, 0, 1.05f);
 			Say(TEXT("Works at once and is remembered."), Dim, 170, 0.9f);
 			Y += 26 * S;
@@ -367,6 +377,12 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Button(P, RvWithKey(TEXT("Keys"), rvui::Deed::Help), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Keys), false, true);
 				Button(P, RvWithKey(TEXT("Mouse, money, units and rules"), rvui::Deed::Settings), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Settings), false, true);
 				Button(P, TEXT("Language"), Bx, Y - 3 * S, S, ERvAct::Menu, 10, false, true);
+				if (GRvTaste.makers)
+				{
+					Bx = X + 170 * S; Y += 30 * S;
+					Button(P, RvWithKey(TEXT("Console"), rvui::Deed::Console), Bx, Y - 3 * S, S, ERvAct::Menu, 14, false, true);
+					Button(P, RvWithKey(TEXT("Inspector"), rvui::Deed::Inspect), Bx, Y - 3 * S, S, ERvAct::Menu, 15, false, true);
+				}
 			}
 			Y += 34 * S;
 			Say(TEXT("This game"), Gold, 0, 1.05f);
@@ -379,6 +395,13 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Bx = X + 170 * S; Y += 30 * S;
 				Button(P, TEXT("Scripts"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Scripts), false, true);
 				Button(P, TEXT("Add-ons"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::AddOns), false, true); // Those of this game: they are chosen before it begins.
+				Button(P, RvWithKey(TEXT("More tools"), rvui::Deed::AllTools), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Tools), false, true);
+				/* With others: alone there is nobody to see or to talk with. */
+				const bool bOthers = P.World->Evening->Now.bOthers;
+				Bx = X + 170 * S; Y += 30 * S;
+				Button(P, TEXT("Play together"), Bx, Y - 3 * S, S, ERvAct::Menu, 7, false, true);
+				Button(P, TEXT("Players"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Players), false, bOthers);
+				Button(P, RvWithKey(TEXT("Chat"), rvui::Deed::Chat), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Chat), false, bOthers);
 			}
 			Y += 40 * S;
 			Say(TEXT("Saved games"), Gold, 0, 1.05f);

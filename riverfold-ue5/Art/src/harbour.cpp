@@ -128,10 +128,10 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	return out;
 }
 
-void PoseDockCranes(const DockArt &d, const Frame &f, double work, std::vector<Placement> &out)
+void PoseDockCranes(const DockArt &d, const Frame &f, double work, std::vector<Placement> &out, double share)
 {
 	for (int i = 0; i < CranesOf(d); i++) {
-		const double t = work > 0 ? work + i * 7.3 : 0, ease = std::clamp(work / 10, 0.0, 1.0), way = i % 2 ? 1 : -1;
+		const double t = work > 0 ? work + i * 7.3 : 0, ease = share >= 0 ? share * share * (3 - 2 * share) : std::clamp(work / 10, 0.0, 1.0), way = i % 2 ? 1 : -1;
 		/* At rest the arm lies along the quay. At work it swings between the ship and the quay behind it. */
 		const double turn = way * (Pi / 2 - ease * (Pi / 2) * (1.05 - 1.0 * std::cos(2 * Pi * t / 40)) * .95);
 		const Frame foot = f.Moved({CRANE_X, CranePlace(d, i), 0});

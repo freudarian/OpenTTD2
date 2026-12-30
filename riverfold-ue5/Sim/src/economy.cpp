@@ -474,7 +474,7 @@ void Economy::Populate(Outside &outside)
 			if (s.In(Cargo(c)) < 0 && !s.out.empty() && std::all_of(s.out.begin(), s.out.end(), [&](Cargo o) { return o == Cargo(c); })) idle.push_back(id);
 		}
 		const bool gone = !idle.empty() && idle.size() < this->industries.size();
-		if (gone) for (uint32_t id : idle) { const size_t kind = size_t(this->industries.at(id).kind); useless[kind] = skip[kind] = true; this->industries.erase(id); }
+		if (gone) for (uint32_t id : idle) { const size_t kind = size_t(rv::ItemOf(this->industries, id).kind); useless[kind] = skip[kind] = true; this->industries.erase(id); }
 		this->RebuildSites();
 		if (gone) fill();
 		if (gone) c = -1; // One of them may have been the only one to take something else. Each round takes a kind away for good.

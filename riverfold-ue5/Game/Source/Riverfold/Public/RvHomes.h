@@ -40,6 +40,7 @@ struct FRvHomes
 	TSharedPtr<FRvGpuMesh> Bodies;             ///< Platforms, which bend with the tracks.
 	TSharedPtr<FRvGpuMesh> Far;                ///< All buildings of the square as one simple shape, for level 1. Only with -RvFarTowns or -RvFarWorks.
 	FVector Origin = FVector::ZeroVector;
+	bool bGreens = false;                      ///< Lawns that were made for the free ground of now: a new road, station or headquarters makes them again.
 	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
 
@@ -68,6 +69,7 @@ rv::art::PlatformSite RvPlatformOf(const rv::Terrain& Land, const rv::Slab& S, r
 bool RvVaried();
 /** The climate for the models, and whether a place in the south is a desert and not a jungle. */
 rv::art::Clime RvClimeOf(const rv::MapPlan* Map);
+bool RvDepotLooks(); ///< -RvNoDepotLooks: all depots of bricks.
 bool RvDryAt(const rv::Terrain& Land, rv::Vec2 P);
 /** A building of a town as the models want it, without what depends on its neighbours. */
 rv::art::TownArt RvTownArt(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& B);
@@ -76,6 +78,9 @@ bool AirportArtOf(const rv::Slab& S, const rv::Layout& Stops, rv::art::AirportAr
 /** x along a direction, z up. */
 rv::art::Frame FrameAt(const rv::Vec3& P, rv::Vec2 Way);
 /** A lighthouse, a transmitter or an object of an add-on, for the models. */
+/** A dock with its place: the middle of the side where ships lie. */
+struct FRvDock { rv::art::DockArt Art; rv::art::Frame Frame; };
+FRvDock RvDockOf(const rv::Slab& S, const rv::art::V3& Paint);
 rv::art::LandmarkArt RvLandmarkOf(const rv::MapPlan& Map, const rv::Landmark& Mark, const rv::Terrain& Land);
 /** How much larger or smaller than the model of the game this one is drawn, so that it is as high as its numbers say. */
 double RvLandmarkSize(const rv::Landmark& Mark);
@@ -83,6 +88,10 @@ double RvLandmarkSize(const rv::Landmark& Mark);
 void RvResize(std::span<rv::art::Placement> Parts, const rv::art::V3& About, double Size);
 /** A stop at the kerb as the models want it. False: its road is gone. */
 bool StopArtOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
+/** All signals on plain rails, for art::BridgesOver. */
+std::vector<rv::art::SignalPlace> RvSignalPlaces(const rv::Network& Net, const rv::Rails& All);
+/** Finds room for the legs of a signal bridge and builds it. False: there is no room, or something crosses over the tracks. */
+bool RvFitBridge(const rv::Terrain& Land, const FRvMoment& Now, rv::art::SignalBridge& Is, std::vector<rv::art::Placement>& Parts);
 inline rv::art::Frame GateOf(const rv::Yard& Y) { return FrameAt(Y.p, Y.in); }
 const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** The colour of a company: the first one keeps the green of the game, the others get their own. */

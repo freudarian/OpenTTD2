@@ -45,10 +45,12 @@ bool RvOldTools();
 enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, Ui, UiGive, Music, StationSet, Show, Bar, NoHelp, News };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
 enum ERvSheet { RvNoSheet, RvGame };
-enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraWays, RvCameraEnd = RvCameraWays + 9 }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way.
+enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraHome, RvCameraAbove, RvCameraLand, RvCameraGo, RvCameraKeep = RvCameraGo + 4, RvCameraWays = RvCameraKeep + 4, RvCameraEnd = RvCameraWays + 9 }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way.
 extern rvui::Taste GRvTaste; extern rvui::Frames GRvFrames; /* Where the player left the windows: kept with the settings. */ rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
+void RvKeepSoon();                       ///< The settings that GConfig holds go to the disk a moment after the last change.
+void RvKeepWhenQuiet();                  ///< In every frame: writes them when that moment has come.
 void RvBestIsDue();                              ///< The game has just ended: its result goes into the list of the best ones.
 void RvReadScreen(); void RvShowScreen();       ///< What the player chose for the screen: RvScreen.cpp.
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
@@ -76,6 +78,13 @@ struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
 struct FRvPng { uint64 Key = 0; uint32 Sum = 0; double At = -1; }; ///< Which PNG a texture was made from.
 struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; };
+
+/** Seconds that a picture of a test waits at least. The eye gets used to a dark sky by one stop in a second, so with an hour or weather of its own it takes longer. */
+inline double RvEyeWait(double Least)
+{
+	static const bool bSky = FCString::Strifind(FCommandLine::Get(), TEXT("RvHour=")) != nullptr || FParse::Param(FCommandLine::Get(), TEXT("RvSky"));
+	return bSky ? FMath::Max(Least, 8.0) : Least;
+}
 
 UCLASS()
 class ARvPlayer : public APawn
@@ -339,6 +348,7 @@ public:
 	bool EyesReady(int32 What) const;  ///< For the test of the controls. 0: the window of the camera is open. 1: a small view shows a picture. 2: the camera travels. 3: a picture was written.
 	bool CanSee(rvui::Thing What, const FVector2D& Place) const; ///< False: it is glass now, so a click does not mean it.
 	void CameraButton(int32 Which);
+	bool HasPlace(int32 i) const;        ///< The player remembered place i, from 0 to 3.
 	void TakePicture(const rvui::Shoot& What);
 	void Develop();
 	void TakeStep(float Delta);
@@ -376,6 +386,8 @@ private:
 	void RunTest(float Delta);
 	void FinishTest();
 	void TryCheaper();                ///< -RvTry=WORD+WORD: plays with something cheaper, RvCosts.cpp.
+	bool TryWorlds(float Delta);       ///< One world after the other, -RvWorlds=10: RvWorldsTest.cpp. False: not asked for.
+	void WatchWorlds();                ///< The same, behind the loading picture.
 	bool TryCosts(float Delta);        ///< The low flight again and again, each time without something, -RvCosts: RvCosts.cpp. False: not asked for.
 	void PlaceCamera(float Delta);
 	void FindPlaces();
@@ -430,6 +442,8 @@ private:
 	bool bShots = false, bOneShot = false;
 	int32 Shot = 0, Settled = 0, LoadStep = 0;
 	double LoadWait = 0;
+	bool bShortLoad = false;                 ///< Not the first world of this program: fewer views, see Load.
+	double LoadBegan = 0, LoadLong = 0, LoadLacks[4] = {}; ///< For slow.txt: seconds, and what each view waited for (ARvWorld::ERvPart).
 	int32 ProgramsLeft = 0, ProgramsMost = 0; ///< Behind the loading picture: what the graphics card still has to make ready, now and at most.
 	double ProgramsStill = 0, ProgramsWait = 0; ///< Seconds: since that number changed, and all the waiting for it.
 	bool WaitForPrograms(float Delta);
@@ -469,6 +483,7 @@ private:
 	UPROPERTY() TObjectPtr<class UTexture2D> MapTexture[2]; ///< The land, and what the view shows over it.
 	uint32 MapShown[2] = {0, 0};                  ///< The numbers of the pictures in them.
 	void DrawMenu(ARvPlayer& P, float S);
+	bool bWasHidden = false; double HiddenSince = 0; ///< Tells for some seconds how the windows come back.
 	void DrawLoad(ARvPlayer& P, float S);         ///< What is dragged from a window.
 	void DrawHelp(const ARvPlayer& P, float S);   ///< The short list of keys.
 	void DrawUi(ARvPlayer& P, float S);

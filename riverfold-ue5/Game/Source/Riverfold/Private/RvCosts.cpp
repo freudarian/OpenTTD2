@@ -26,10 +26,10 @@ void ARvWorld::Leave(ELeave What)
 		if (bHide) Gone.Add(C); else Gone.Remove(C);
 		C->SetHiddenInGame(bHide);
 	};
-	auto Shade = [](UPrimitiveComponent* C, bool bNone) {
+	auto Shade = [this](UPrimitiveComponent* C, bool bNone) {
 		if (!C || Shadeless.Contains(C) == bNone) return;
 		if (bNone) Shadeless.Add(C); else Shadeless.Remove(C);
-		C->SetCastShadow(!bNone);
+		C->SetCastShadow(!bNone && (bFlatShades || !IsFlat(Cast<UInstancedStaticMeshComponent>(C))));
 	};
 	for (auto& [Key, C] : Cells) for (UInstancedStaticMeshComponent* Part : C.Parts) { Show(Part, What == ELeave::Trees); if (What == ELeave::TreeShadows || Shadeless.Contains(Part)) Shade(Part, What == ELeave::TreeShadows); }
 	for (FRvTuft& T : Tufts) for (auto& Part : T.Parts) Show(Part, What == ELeave::Grass);
@@ -41,6 +41,14 @@ void ARvWorld::Leave(ELeave What)
 		Show(C.Far, bHide);
 	}
 	LeaveNear(What == ELeave::Near);
+	static bool bLandShadeless = false;
+	if (What == ELeave::LandShadows || bLandShadeless)
+	{
+		bLandShadeless = What == ELeave::LandShadows;
+		for (FRvNode& N : Nodes) Shade(N.Component, bLandShadeless); // Also the pieces that came since the last frame.
+	}
+	/* Lamps and pools of light never throw one, so only those that do may change. */
+	for (UInstancedStaticMeshComponent* Part : Loose.Parts) if (Part && (Shadeless.Contains(Part) || (What == ELeave::LooseShadows && Part->CastShadow))) Shade(Part, What == ELeave::LooseShadows);
 	/* The land in one colour without any work: what is left out is what the colours of M_Land cost. */
 	static bool bPlain = false;
 	if (What == ELeave::LandColours || bPlain)
@@ -64,6 +72,16 @@ void ARvWorld::Leave(ELeave What)
 	SunLight->MarkRenderStateDirty();
 }
 
+bool ARvWorld::IsFlat(const UInstancedStaticMeshComponent* Part) const { return Part && FlatMeshes.Contains(Part->GetStaticMesh()); }
+void ARvWorld::ShadeFlat(bool bShade)
+{
+	if (bShade == bFlatShades) return;
+	bFlatShades = bShade;
+	for (UInstancedStaticMeshComponent* Part : KeptPlants) if (IsFlat(Part)) Part->SetCastShadow(bShade);
+}
+
+FVector ARvWorld::ToSun() const { return SunLight ? -SunLight->GetForwardVector() : FVector(0, 0, 1); }
+
 void ARvWorld::TurnSun(double Degrees)
 {
 	if (!SunLight) return;
@@ -79,43 +97,73 @@ namespace
 		const TCHAR* Name;
 		ELeave What = ELeave::Nothing;
 		const TCHAR* Settings = nullptr; ///< Variables of Unreal and what they get: "r.One=1;r.Two=2".
-		double Turn = 0, Step = 0;       ///< The sun, in degrees for each second, and how far in one go.
+		double Turn = 0, Step = 0;       ///< The sun, in degrees for each second, and how far in one go. Less than 0: as in play, SunStepFor.
 		bool bNoLumen = false;
 		double Shade = 0;                ///< Trees farther than this throw no shadow. Metres.
+		bool bThin = false;              ///< Trees with single leaves.
 		const TCHAR* Word = nullptr;     ///< Cheaper, and maybe nobody sees it: -RvTry=WORD plays with it, and -RvCosts=cheap measures only these.
+		bool bLit = false;               ///< And light shines through them.
+		double Light = 0, Bush = 0;      ///< Trees farther than this are the light ones, and bushes farther than this throw no shadow. Metres.
+		bool bBefore = false;            ///< Small things on far houses, and shadows of what lies on the ground, as in version 34.
 	};
 	const FTry Tries[] = {
 		{TEXT("no trees"), ELeave::Trees}, {TEXT("trees without shadow"), ELeave::TreeShadows}, {TEXT("no grass"), ELeave::Grass}, {TEXT("no things near the camera"), ELeave::Near},
 		{TEXT("no houses, industries, stations"), ELeave::Houses}, {TEXT("the same, only the far squares"), ELeave::FarHouses}, {TEXT("the same, without shadow"), ELeave::HouseShadows}, {TEXT("no roads and tracks"), ELeave::Lines},
-		{TEXT("no clouds"), ELeave::Clouds}, {TEXT("clouds without shadow"), ELeave::CloudShadows}, {TEXT("no sun at all"), ELeave::Sun}, {TEXT("the land in one colour"), ELeave::LandColours}, {TEXT("no Lumen"), ELeave::Nothing, nullptr, 0, 0, true},
+		{TEXT("no clouds"), ELeave::Clouds}, {TEXT("clouds without shadow"), ELeave::CloudShadows}, {TEXT("no sun at all"), ELeave::Sun}, {TEXT("the land without shadow"), ELeave::LandShadows}, {TEXT("all that drives and moves, without shadow"), ELeave::LooseShadows}, {TEXT("the land in one colour"), ELeave::LandColours}, {TEXT("no Lumen"), ELeave::Nothing, nullptr, 0, 0, true},
 		/* As in play, where half a circle takes 17 minutes. In all other tests the sun stands still. */
-		{TEXT("the sun moves"), ELeave::Nothing, nullptr, 0.18, 0}, {TEXT("the sun moves, 0.1 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.1}, {TEXT("the sun moves, 0.25 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.25},
+		{TEXT("the sun moves"), ELeave::Nothing, nullptr, 0.18, 0, false, 0, false, TEXT("sun")}, {TEXT("the sun moves in steps nobody sees, as in play"), ELeave::Nothing, nullptr, 0.18, -1, false, 0, false, TEXT("steps")}, {TEXT("the sun moves, 0.1 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.1}, {TEXT("the sun moves, 0.25 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.25},
 		{TEXT("sharpness 50"), ELeave::Nothing, TEXT("r.ScreenPercentage=50")},
 		/* One step below the highest of Unreal. */
 		{TEXT("light one step lower"), ELeave::Nothing, TEXT("sg.GlobalIlluminationQuality=2")}, {TEXT("reflections one step lower"), ELeave::Nothing, TEXT("sg.ReflectionQuality=2")},
 		{TEXT("smooth edges one step lower"), ELeave::Nothing, TEXT("sg.AntiAliasingQuality=2")}, {TEXT("clouds and air one step lower"), ELeave::Nothing, TEXT("sg.EffectsQuality=2")},
 		{TEXT("finish of the picture one step lower"), ELeave::Nothing, TEXT("sg.PostProcessQuality=2")}, {TEXT("shadows half as sharp"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=1")},
 		/* Cheaper, and maybe nobody sees it. These come after the steps above: Unreal's steps no longer reach a variable that was set by hand. */
-		{TEXT("smooth edges kept at the size of the screen"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100"), 0, 0, false, 0, TEXT("history")},
-		{TEXT("shadows with half the rays"), ELeave::Nothing, TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4"), 0, 0, false, 0, TEXT("rays")},
-		{TEXT("no coarse shadows for what is not solid"), ELeave::Nothing, TEXT("r.Shadow.Virtual.MarkCoarsePagesDirectional=0"), 0, 0, false, 0, TEXT("coarse")},
-		{TEXT("shapes to one and a half pixels"), ELeave::Nothing, TEXT("r.Nanite.MaxPixelsPerEdge=1.5"), 0, 0, false, 0, TEXT("shapes")},
-		{TEXT("no reflections on leaves"), ELeave::Nothing, TEXT("r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, TEXT("leaves")},
-		{TEXT("reflections for one in four pixels"), ELeave::Nothing, TEXT("r.Lumen.Reflections.DownsampleFactor=2"), 0, 0, false, 0, TEXT("mirrors")},
-		{TEXT("light measured in fewer places"), ELeave::Nothing, TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor=24"), 0, 0, false, 0, TEXT("places")},
-		{TEXT("light at the same time as the rest"), ELeave::Nothing, TEXT("r.LumenScene.Lighting.AsyncCompute=1;r.Lumen.DiffuseIndirect.AsyncCompute=1;r.Lumen.Reflections.AsyncCompute=1"), 0, 0, false, 0, TEXT("beside")},
-		{TEXT("trees beyond 1200 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 1200, TEXT("shade")},
-		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, TEXT("five")},
+		{TEXT("smooth edges kept at the size of the screen"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100"), 0, 0, false, 0, false, TEXT("history")},
+		{TEXT("shadows with half the rays"), ELeave::Nothing, TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4"), 0, 0, false, 0, false, TEXT("rays")},
+		{TEXT("no coarse shadows for what is not solid"), ELeave::Nothing, TEXT("r.Shadow.Virtual.MarkCoarsePagesDirectional=0"), 0, 0, false, 0, false, TEXT("coarse")},
+		{TEXT("shapes to one and a half pixels"), ELeave::Nothing, TEXT("r.Nanite.MaxPixelsPerEdge=1.5"), 0, 0, false, 0, false, TEXT("shapes")},
+		{TEXT("no reflections on leaves"), ELeave::Nothing, TEXT("r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("leaves")},
+		{TEXT("light measured in fewer places"), ELeave::Nothing, TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor=24"), 0, 0, false, 0, false, TEXT("places")},
+		{TEXT("light at the same time as the rest"), ELeave::Nothing, TEXT("r.LumenScene.Lighting.AsyncCompute=1;r.Lumen.DiffuseIndirect.AsyncCompute=1;r.Lumen.Reflections.AsyncCompute=1"), 0, 0, false, 0, false, TEXT("beside")},
+		{TEXT("shadows a little less sharp"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-0.5"), 0, 0, false, 0, false, TEXT("soft")},
+		{TEXT("shadows of all things kept, not only of what is seen"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, false, TEXT("keep")},
+		{TEXT("no finer shadows than from 2.5 m away"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.FirstLevel=8"), 0, 0, false, 0, false, TEXT("close")},
+		{TEXT("no shadows beyond 10 km"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.LastLevel=20"), 0, 0, false, 0, false, TEXT("reach")},
+		{TEXT("softer shadows when there is too much to draw"), ELeave::Nothing, TEXT("r.Shadow.Virtual.DynamicRes.MaxResolutionLodBias=0.7;r.Shadow.Virtual.DynamicRes.LoadBudget=1.5"), 0, 0, false, 0, false, TEXT("budget")},
+		{TEXT("the sun moves as in play, with softer shadows while it does"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=0"), 0.18, -1, false, 0, false, TEXT("glide")},
+		{TEXT("the sun moves as in play, and one store of shadows instead of two"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Cache.StaticSeparate=0"), 0.18, -1, false, 0, false, TEXT("one")},
+		{TEXT("the light of the sky stays as it is"), ELeave::Nothing, TEXT("r.SkyLight.RealTimeReflectionCapture=0"), 0, 0, false, 0, false, TEXT("sky")},
+		{TEXT("leaves with one triangle for both sides"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("single")},
+		{TEXT("the same, and light shines through the leaves"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("lit"), true},
+		{TEXT("trees beyond 1200 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 1200, false, TEXT("shade")},
+		{TEXT("lighter trees beyond 1000 m"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("light"), false, 1000},
+		{TEXT("lighter trees beyond 500 m"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("lighter"), false, 500},
+		{TEXT("bushes beyond 600 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("bushes"), false, 0, 600},
+		{TEXT("shadows of the finest shapes"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("fine")},
+		{TEXT("shadows only where somebody sees them"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=1"), 0, 0, false, 0, false, TEXT("seen")},
+		{TEXT("far shadows from one coarse picture"), ELeave::Nothing, TEXT("r.Shadow.Virtual.PrefilteredDistant=1"), 0, 0, false, 0, false, TEXT("distant")},
+		{TEXT("as in version 34: chimneys and railings up to 9 km, slabs and paths with shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("before"), false, 0, 0, true},
+		{TEXT("trees all together: light, bushes, fine"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("trees"), false, 1000, 600},
+		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("five")},
 	};
-	constexpr int32 TRIES = UE_ARRAY_COUNT(Tries), BLOCK = 4; // The usual picture comes back after every fourth, so that a graphics card that gets warm is seen.
+	constexpr int32 TRIES = UE_ARRAY_COUNT(Tries), BLOCK = 4; // The usual picture comes back after every fourth, or after each of the cheaper ones, so that a graphics card that gets warm is seen.
 	constexpr double WAIT = 2, STAND = 2, FLY = 8, LOOK = 1.6; // Seconds. The last is for a picture, and not measured.
 	struct FSum
 	{
-		double Ms = 0, Gpu = 0;
-		TArray<float> All;
-		void Add(float M, float G) { Ms += M; Gpu += G; All.Add(M); }
+		double Ms = 0;
+		TArray<float> All, Gpu;
+		void Add(float M, float G) { Ms += M; Gpu.Add(G); All.Add(M); }
 		double Frame() const { return Ms / FMath::Max(1, All.Num()); }
-		double Card() const { return Gpu / FMath::Max(1, All.Num()); }
+		/** The middle half of all frames: another program that wakes up, or a new square of land, does not count. */
+		double Card() const
+		{
+			TArray<float> Sorted = Gpu;
+			Sorted.Sort();
+			double Sum = 0;
+			const int32 From = Sorted.Num() / 4, To = FMath::Max(From + 1, Sorted.Num() * 3 / 4);
+			for (int32 i = From; i < To && i < Sorted.Num(); i++) Sum += Sorted[i];
+			return Sum / (To - From);
+		}
 	};
 	struct FRow { int32 Try = -1; FSum Town, Flight; };
 	struct FSetting { FString Name, Old; float Value = 0; };
@@ -152,14 +200,23 @@ namespace
 		int32 A = Row, B = Row;
 		while (A > 1 && Rows[A].Try >= 0) A--;
 		while (B + 1 < Rows.Num() && Rows[B].Try >= 0) B++;
+		if (Rows[B].Try >= 0) B = A; // Not flown yet.
 		return (Of(Rows[A]) + Of(Rows[B])) / 2 - Of(Rows[Row]);
 	}
 
 	FString Table(TArray<FRow>& Rows, const FString& Test, const FString& First)
 	{
-		double Least = 1e9, Most = 0;
-		for (int32 i = 1; i < Rows.Num(); i++) if (Rows[i].Try < 0) { Least = FMath::Min(Least, Rows[i].Flight.Card()); Most = FMath::Max(Most, Rows[i].Flight.Card()); }
-		FString Text = FString::Printf(TEXT("What costs what, test %s. Milliseconds of the graphics card. A saving below %.2f means nothing: so much differ the usual pictures.\n"), *Test, Most - Least);
+		/* A saving is taken from the usual pictures just before and after it, so what counts is how much those two differ. */
+		double Apart = 0, Before = -1;
+		int32 Pairs = 0;
+		for (int32 i = 1; i < Rows.Num(); i++) if (Rows[i].Try < 0)
+		{
+			const double Now = Rows[i].Flight.Card();
+			if (Before >= 0) { Apart += FMath::Abs(Now - Before); Pairs++; }
+			Before = Now;
+		}
+		Apart /= FMath::Max(1, Pairs);
+		FString Text = FString::Printf(TEXT("What costs what, test %s. Milliseconds of the graphics card, the middle half of the frames. Two usual pictures after each other differ by %.2f: a saving below that means little.\n"), *Test, Apart);
 		Text += First;
 		Text += TEXT("what | flight | saves | town | saves | whole frame of the flight | saves | 99% below\n");
 		for (int32 i = 1; i < Rows.Num(); i++)
@@ -172,6 +229,21 @@ namespace
 			else Text += FString::Printf(TEXT("%s | %.2f | %.2f | %.2f | %.2f | %.2f | %.2f | %.1f\n"), Tries[R.Try].Name, Fly, Saves(Rows, i, [](const FRow& Q) { return Q.Flight.Card(); }),
 				Town, Saves(Rows, i, [](const FRow& Q) { return Q.Town.Card(); }), Whole, Saves(Rows, i, [](const FRow& Q) { return Q.Flight.Frame(); }), Late);
 		}
+		/* What was measured more than once. */
+		FString Twice;
+		for (int32 T = 0; T < TRIES; T++)
+		{
+			double Fly = 0, Town = 0, Low = 1e9, High = -1e9;
+			int32 n = 0;
+			for (int32 i = 1; i < Rows.Num(); i++) if (Rows[i].Try == T)
+			{
+				const double Won = Saves(Rows, i, [](const FRow& Q) { return Q.Flight.Card(); });
+				Fly += Won; Town += Saves(Rows, i, [](const FRow& Q) { return Q.Town.Card(); }); n++;
+				Low = FMath::Min(Low, Won); High = FMath::Max(High, Won);
+			}
+			if (n > 1) Twice += FString::Printf(TEXT("%s | %s | %.2f | %.2f to %.2f | %.2f\n"), Tries[T].Word ? Tries[T].Word : TEXT(""), Tries[T].Name, Fly / n, Low, High, Town / n);
+		}
+		if (!Twice.IsEmpty()) Text += TEXT("\nAll rounds together:\nword | what | saves in the flight | from, to | saves in the town\n") + Twice;
 		return Text;
 	}
 }
@@ -186,11 +258,16 @@ bool ARvPlayer::TryCosts(float Delta)
 	static const TArray<int32> Order = [] {
 		TArray<int32> O;
 		O.Add(-1);
-		int32 n = 0;
-		for (int32 i = 0; i < TRIES; i++)
+		/* -RvOnly=light+fine: only these. */
+		FString Asked;
+		TArray<FString> Only;
+		if (bCheap && FParse::Value(FCommandLine::Get(), TEXT("RvOnly="), Asked)) Asked.ParseIntoArray(Only, TEXT("+"));
+		/* The cheaper ones twice, the second time backwards. */
+		for (int32 Round = 0; Round < (bCheap ? 2 : 1); Round++) for (int32 j = 0, n = 0; j < TRIES; j++)
 		{
-			if (bCheap && !Tries[i].Word) continue;
-			if (n++ % BLOCK == 0) O.Add(-1);
+			const int32 i = Round ? TRIES - 1 - j : j;
+			if (bCheap && (!Tries[i].Word || (Only.Num() && !Only.Contains(FString(Tries[i].Word))))) continue;
+			if (n++ % (bCheap ? 1 : BLOCK) == 0) O.Add(-1);
 			O.Add(i);
 		}
 		O.Add(-1);
@@ -198,7 +275,7 @@ bool ARvPlayer::TryCosts(float Delta)
 	}();
 	static const FTry Usual{TEXT("as usual")};
 	static TArray<FRow> Rows;
-	static double In = 0, Turned = 0;
+	static double In = 0, Turned = 0, Shown = 0;
 	static TArray<FSetting> Old;
 	static bool bLooked = false;
 	if (Rows.IsEmpty()) Rows.AddDefaulted();
@@ -220,9 +297,13 @@ bool ARvPlayer::TryCosts(float Delta)
 			Old.Reset();
 		}
 		World->TreeShade = bOn ? T.Shade : 0;
+		World->TreeLight = bOn ? T.Light : 0;
+		World->BushShade = bOn ? T.Bush : 0;
+		if (T.bBefore) { World->bAllFar = bOn; World->ShadeFlat(bOn); }
+		World->ThinTrees(bOn && T.bThin, bOn && T.bLit);
 		if (T.bNoLumen) ARvWorld::SetLumen(!bOn);
 		if (!bOn && T.Turn > 0) World->TurnSun(0);
-		Turned = 0;
+		Turned = Shown = 0;
 	};
 	/* First still over the town, then the low flight of the test. What comes in the first seconds of each doesn't count. */
 	if (In >= WAIT && In < WAIT + STAND) Rows.Last().Town.Add(Ms, Card);
@@ -240,9 +321,10 @@ bool ARvPlayer::TryCosts(float Delta)
 		In = 0;
 		bLooked = false;
 		Switch(false);
+		/* After each row, so that a run that is stopped half way tells something too. The first seconds of the next row don't count. */
+		FFileHelper::SaveStringToFile(Table(Rows, TestName, First), *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
 		if (Rows.Num() == Order.Num())
 		{
-			FFileHelper::SaveStringToFile(Table(Rows, TestName, First), *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
 			World->Leave(ELeave::Nothing);
 			RvQuit(TEXT("the test is done"));
 			return true;
@@ -253,7 +335,7 @@ bool ARvPlayer::TryCosts(float Delta)
 	}
 	const FTry& Is = Now();
 	World->Leave(Is.What);
-	if (Is.Turn > 0) { Turned += Is.Turn * Delta; World->TurnSun(Is.Step > 0 ? FMath::FloorToDouble(Turned / Is.Step) * Is.Step : Turned); }
+	if (Is.Turn > 0) { Turned += Is.Turn * Delta; const double Step = Is.Step < 0 ? FMath::RadiansToDegrees(World->SunStepFor(World->ToSun())) : Is.Step; if (Step <= 0 || Turned - Shown >= Step) { Shown = Turned; World->TurnSun(Shown); } }
 	const Vec2 T = World->Home();
 	const double U = FMath::Clamp((In - WAIT - STAND - WAIT) / FLY, 0.0, 1.0);
 	Focus = WantedFocus = In < WAIT + STAND ? FVector(T.x, T.y, 0) : FVector(T.x + 5200 * U - 2600, T.y + 2600 * U - 3000, 0);
@@ -283,6 +365,10 @@ void ARvPlayer::TryCheaper()
 			UE_LOG(LogTemp, Display, TEXT("%s: %s was %s, now %g."), *Word, *S.Name, *V->GetString(), S.Value);
 			V->Set(S.Value, ECVF_SetByCode);
 		}
+		if (T->bThin) World->ThinTrees(true, T->bLit);
 		if (T->Shade > 0) World->TreeShade = T->Shade;
+		if (T->Light > 0) World->TreeLight = T->Light;
+		if (T->Bush > 0) World->BushShade = T->Bush;
+		if (T->bBefore) { World->bAllFar = true; World->ShadeFlat(true); }
 	}
 }

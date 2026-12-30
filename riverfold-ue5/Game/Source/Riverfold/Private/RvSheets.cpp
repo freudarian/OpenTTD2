@@ -649,6 +649,8 @@ bool ARvPlayer::TypeUi(APlayerController* PC)
 	{
 		FString Copied;
 		FPlatformApplicationMisc::ClipboardPaste(Copied);
+		/* What already stood in the field goes, as long as nobody changed it: an invitation behind the address of the last game would be neither. */
+		if (UiAsked.input.need == rvui::Need::Text && !Copied.IsEmpty() && UiTyped == Words(UiAsked.input.text)) Field.text.clear();
 		for (int32 i = 0; i < Copied.Len(); i++) if (Copied[i] >= 32) Put(char32_t(uint16(Copied[i])));
 	}
 	UiTyped = Words(Field.text); UiNumber = Field.number; UiFigures = Field.typed;

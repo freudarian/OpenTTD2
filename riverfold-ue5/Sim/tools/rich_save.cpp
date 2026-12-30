@@ -106,7 +106,7 @@ static void Flyers(World &w)
 
 int main(int count, char **args)
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	auto number = [&](const char *name, const char *otherwise) { return std::atoi(Given(count, args, name, otherwise).c_str()); };
 	MapChoices c;
 	c.seed = uint32_t(number("seed", "6")); c.width = c.depth = number("size", "8"); c.first_year = number("from", "1975"); c.sea = uint8_t(number("sea", "45"));

@@ -1,0 +1,25 @@
+# What has no model yet, or looks the same everywhere
+
+Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. Nothing here was built in Unreal by the one who wrote it.
+
+## Done
+
+| Gap | What there is now | Switch | What to look at in Unreal |
+|---|---|---|---|
+| Trees were the same all year | blossom, autumn colours, bare in winter (Docs/look.md) | `-RvNoSeasons` | `-RvDay=118`, `285` and `20` |
+| Roads between towns were bare | `art::BuildVerge`: country road, avenue and highway, for each world and year. No ditches: they would have to be dug into the land | `-RvNoVerges` | a road between two towns; nothing may stand on asphalt, at a crossing or in front of a gate; its cost (`-RvNoVerges` against without) |
+| Rainforest towns had the clay houses of the desert | `art::BuildHut`: painted wood on posts, verandas, roofs of palm leaves, later more tin | `-RvNoHuts` | a town in the green part of the south; no roof may cut into the next house |
+| One street lamp for all years | five: oil until 1885, then the old double one, a swan's neck from 1935, slim from 1972, flat from 2008 (`art::LampOf`). A street changes when its square is made again | none | a town in 1870, 1950, 1990 and 2010, also at night |
+| Large harbours had rails for cranes and no cranes | cranes work while a cargo ship lies there, and come to rest slowly; ships with own cranes use them at small docks; people get a gangway | `-RvNoCranes` | a dock of size 3 with a cargo ship; a ferry at a dock: the gangway ends at its deck |
+| Depots looked the same in all years and worlds | `art::DepotLookOf` (rvart/line.h), for trains, buses and trams: boards until about 1912 to 1935, then bricks, halls of steel from about 1972 to 1987; logs in the north, clay with domes in the desert, painted boards with palm leaves in the rainforest (steel twelve years later there), blocks and stripes in the toy world. Each depot changes in a year of its own. After steam a tank and a pump stand there instead of the water tower. Doors, places and sizes are as before | `-RvNoDepotLooks` | a depot in each world, `-RvYear` 1900, 1950 and 2010; the leaves of the doors have the look of the hall; a depot gets its new look when its square is made again, its doors at once |
+| Public buildings of the south were those of the mild world | `art::BuildSouthHall` (rvart/adobe.h), eleven kinds: church, chapel, town hall, school, post office, theatre, museum, hospital, fire station, market, warehouse. In the desert pale blocks with towers and domes, in the rainforest painted wood on posts with roofs above each other. Offices, department stores, towers, supermarkets and stadiums stay as they are | `-RvNoSouthHalls` | a town of 1500 people in the south; no roof in the next house; the church on its place |
+| Grass and fields were the same all year (only woods and trees changed) | one more number in `MPC_Sky`, `Grass`: fresh in spring, dull from autumn on; young corn, stubble, ploughed land and winter corn. In `RvMeadow`, so land, blades, verges and ballast agree | `-RvNoGrassYear` | `-RvDay=118`, `200`, `285` and `20`, close by and from high up: blades and land must have the same colour |
+| Nobody sat on a bench, no fish jumped | people on some benches of squares and parks; fish in deep water near the camera | `-RvNoSitters`, `-RvNoFish` | a park at noon; a lake from 40 m, half a minute. People must sit on the bench and look away from its back |
+| Signals on tracks beside each other each had a post, often in the narrow space between two tracks | one bridge over all of them (`art::BridgesOver`, rvart/line.h; room for the legs: `RvFitBridge`). Only the picture: rules, clicks and saves stay as they are. Tracks at most 11 m apart, signals at most 4 m before or behind each other, plain rails only (wires and beams are in the way). No bridge where a leg finds no room or a road or track crosses over | `-RvNoSignalBridges` | two or more tracks with signals beside each other: every head right above its own track and towards its trains; build a road or another track beside it: a leg moves or the posts come back, without flicker |
+
+## Not done
+
+| Gap | Why it waits |
+|---|---|
+| Ditches beside country roads | need the shape of the land |
+| The toy world has no vehicles of its own; it has only its cargo, houses and industries | large; ask first |

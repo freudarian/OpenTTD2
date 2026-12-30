@@ -7,6 +7,7 @@
 #include "Async/ParallelFor.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/StreamableManager.h"
 #include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
@@ -65,6 +66,11 @@ void URvEvening::Init()
 {
 	Super::Init();
 	const TCHAR* Line = FCommandLine::Get();
+	if (!FParse::Param(Line, TEXT("RvNoEarly")))
+	{
+		Reader = MakeShared<FStreamableManager>();
+		Early = Reader->RequestAsyncLoad(RvModelsToRead(), FStreamableDelegate());
+	}
 	bTest = FParse::Param(Line, TEXT("RvKeys")) || FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
 	rvui::GameLoop::Setup Setup;
 	Setup.version = ProgramName();
@@ -115,6 +121,7 @@ void URvEvening::Shutdown()
 	if (Shot.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
 	KeepPlayer(true);
 	Leaving = nullptr;
+	Early.Reset(); Reader.Reset();
 	Game.reset(); // Waits until the last file is written.
 	RvEndMark("the world is gone");
 	RvEndBox();

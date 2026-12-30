@@ -30,14 +30,11 @@ static bool CopyAs(const fs::path &path, const fs::path &to, const std::string &
 	const fs::path fresh = With(to, ".new");
 	std::vector<uint8_t> bytes;
 	std::error_code error;
-	const auto when = fs::last_write_time(path, error);
-	if (error || !ReadSave(path, bytes, problem) || !NameSave(bytes, name, problem)) { problem = "This saved game can't get another name."; return false; }
-	{
-		std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-		out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
-		out.close();
-		if (!out) { fs::remove(fresh, error); problem = "The new file can't be written. Is the disk full?"; return false; }
-	}
+	/* A newest one that is damaged can't be opened: then the one before it is the game. */
+	const fs::path from = !WholeSave(path) && WholeSave(OlderSave(path)) ? OlderSave(path) : path;
+	const auto when = fs::last_write_time(from, error);
+	if (error || !ReadSave(from, bytes, problem) || !NameSave(bytes, name, problem)) { problem = "This saved game can't get another name."; return false; }
+	if (!WriteWhole(fresh, bytes, problem)) return false;
 	fs::last_write_time(fresh, when, error); // It is as old as it was: "Continue" takes the newest.
 	fs::rename(fresh, to, error);
 	if (error) { fs::remove(fresh, error); problem = "The new file can't be written."; return false; }
@@ -103,19 +100,21 @@ std::string GameLoop::FreeFile(const std::string &name) const
 	}
 }
 
-void GameLoop::Read()
+/** Runs on any thread. */
+static std::vector<SavedGame> ReadAll(const fs::path &folder)
 {
-	this->saves.clear();
+	std::vector<SavedGame> saves;
+	const auto path_of = [&](const std::string &file) { return folder / PathOfText(file + GameLoop::END); };
 	std::error_code error;
 	std::map<std::string, fs::path> found; // By name. The older one only when the newer one is gone.
-	for (fs::directory_iterator i(this->setup.saves, error), end; !error && i != end; i.increment(error)) {
+	for (fs::directory_iterator i(folder, error), end; !error && i != end; i.increment(error)) {
 		std::string name;
 		if (std::error_code odd; !i->is_regular_file(odd)) continue;
 		if (!TextOfPath(i->path().filename(), name)) continue;
 		const bool old = name.ends_with(".old");
 		if (old) name.resize(name.size() - 4);
-		if (!name.ends_with(END)) continue;
-		name.resize(name.size() - std::string_view(END).size());
+		if (!name.ends_with(GameLoop::END)) continue;
+		name.resize(name.size() - std::string_view(GameLoop::END).size());
 		if (name.empty()) continue;
 		if (old) found.emplace(name, i->path()); else found[name] = i->path();
 	}
@@ -125,9 +124,9 @@ void GameLoop::Read()
 		const auto when = fs::last_write_time(path, error);
 		if (!error) s.written = int64_t(when.time_since_epoch().count());
 		if (ReadCard(path, s.card, s.problem)) s.problem.clear();
-		else if (SaveCard old; path == this->PathOf(name) && ReadCard(OlderSave(path), old, s.problem)) { s.card = old; s.problem.clear(); }
+		else if (SaveCard old; path == path_of(name) && ReadCard(OlderSave(path), old, s.problem)) { s.card = old; s.problem.clear(); }
 		if (s.card.name.empty()) s.card.name = name;
-		if (std::ifstream in(Worlds(this->PathOf(name)), std::ios::binary); in) {
+		if (std::ifstream in(Worlds(path_of(name)), std::ios::binary); in) {
 			std::string more;
 			std::getline(in, s.world); std::getline(in, more);
 			s.put_aside = more == "aside";
@@ -135,9 +134,16 @@ void GameLoop::Read()
 			s.idle = more == "idle";
 			if (!(in >> s.began)) s.began = 0;
 		}
-		this->saves.push_back(std::move(s));
+		saves.push_back(std::move(s));
 	}
-	std::sort(this->saves.begin(), this->saves.end(), [](const SavedGame &a, const SavedGame &b) { return a.written != b.written ? a.written > b.written : a.card.saved != b.card.saved ? a.card.saved > b.card.saved : a.file < b.file; });
+	std::sort(saves.begin(), saves.end(), [](const SavedGame &a, const SavedGame &b) { return a.written != b.written ? a.written > b.written : a.card.saved != b.card.saved ? a.card.saved > b.card.saved : a.file < b.file; });
+	return saves;
+}
+
+void GameLoop::Read()
+{
+	this->saves = ReadAll(this->setup.saves);
+	if (this->writing) this->writing->stale = true;
 }
 
 std::string GameLoop::NewestFile() const
@@ -224,7 +230,7 @@ void GameLoop::Work()
 		this->writing->thread.join();
 		const auto done = std::move(this->writing);
 		this->writing = nullptr;
-		this->Read();
+		if (done->listed && !done->stale) this->saves = std::move(done->found); else this->Read();
 		if (done->problem.empty()) { if (done->what.tell) this->Tell("The game is saved.", true); }
 		else {
 			this->Tell(done->problem, false);
@@ -239,7 +245,7 @@ void GameLoop::Work()
 		this->PutAside(this->writing->what);
 		std::vector<fs::path> older;
 		for (const std::string &f : this->writing->what.older) older.push_back(this->PathOf(f));
-		this->writing->thread = std::thread([w = this->writing.get(), path = this->PathOf(this->writing->what.file), aside = this->PathOf(this->writing->what.aside), older, parallel = this->setup.parallel] { // throws: no, only when the computer has no room for one more thread, as with memory.
+		this->writing->thread = std::thread([w = this->writing.get(), path = this->PathOf(this->writing->what.file), aside = this->PathOf(this->writing->what.aside), older, folder = this->setup.saves, parallel = this->setup.parallel] { // throws: no, only when the computer has no room for one more thread, as with memory.
 			if (!w->what.aside.empty()) {
 				std::error_code error;
 				if (!CopyAs(path, aside, w->what.aside_name, w->problem)) { w->what.game = nullptr; w->over = true; return; } // Better not saved than another game lost.
@@ -265,6 +271,8 @@ void GameLoop::Work()
 				WriteWorld(path, w->what.world, false, w->what.idle, w->what.began);
 			} else if (w->problem.empty()) w->problem = "The game could not be saved.";
 			w->what.game = nullptr;
+			w->found = ReadAll(folder);
+			w->listed = true;
 			w->over = true;
 		});
 	}

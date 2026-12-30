@@ -213,13 +213,36 @@ Not built in Unreal yet.
 | Checks for what is new in 33 | `RvChecks.cpp`, `Scripts/dev.sh` | `Scripts/dev.sh checks`, and `server` and `newcomer` |
 | A first bus line takes 15 clicks and not 19 | see `Docs/first-minutes.md`, "Fewer clicks" | `Scripts/dev.sh newcomer` |
 | The loading picture waits for the graphics card at every view | `ARvPlayer::WaitForPrograms`; `-RvNoWait`: as before | `Scripts/dev.sh firststart`, see below |
-| Ten cheaper settings for the low flight, all off (from the models thread) | `RvCosts.cpp`, `ARvWorld::ShadeTrees` | `Scripts/dev.sh cheap NAME`, see [near.md](near.md) |
+| About thirty cheaper settings for the low flight, all off | `RvCosts.cpp`, `ARvWorld::ShadeTrees` | `Scripts/dev.sh cheap NAME`, see [near.md](near.md) |
 | The owner of a server types its commands in the console of the game (from the vehicles thread) | `RvMakers.cpp`, [server.md](server.md), "From inside the game" | row 34 of [connect.md](connect.md) |
+| The land changes its pieces within 3 ms of a frame | `ARvWorld::UpdateLand`, `LandMs`; `-RvNoLandLimit`: as before | the rows "fast flight" and "jump to the far corner"; see below |
+| Light, snow and colours nearer to the chosen pictures, by day (from the models thread) | [look.md](look.md); `-RvOldLook`: the tones of 33 (the materials stay new) | **needs a full `dev.sh assets`**; pictures with `-RvHour`, `-RvSky`, `-RvClouds` |
+| The sun turns in steps smaller than a pixel (from the models thread) | `ARvWorld::SunStepFor`; `-RvSunStep=0`: in every frame, as before | the rows "sun" and "steps" of `dev.sh costs` |
+| A bus or truck whose other stop is gone lets the others in (from the vehicles thread) | rules, `trips.cpp` | the test `traffic` |
+| Eleven tests and tools ran only outside Windows: a line buffer of size 0 | `setvbuf` in the tests | `havoc_wild1` to `8` pass on Windows |
 | A recorded list of programs for the graphics card, if it is still needed | `Game/Config/Windows/WindowsEngine.ini`, `Scripts/dev.sh programs` | see below |
 
 ### The long frame of a first start
 
-Versions 31 and 32 had one frame of about 400 ms in "fast flight over 32 km", only in the first run of Shipping after a new package. **Likely, not proven:** programs of the graphics card (pipeline states, PSOs) that its driver did not know yet. A file that is read from the disk for the first time would look the same.
+Versions 31 and 32 had one frame of about 400 ms in "fast flight over 32 km", only in the first run of Shipping after a new package. What that was is **not proven**. Version 33 was measured with `-RvSlow`:
+
+- **It is not the programs of the graphics card** (pipeline states, PSOs): none were under way in any long frame.
+- **The longest one, 712 ms, was very likely the measuring itself.** The game's own thread wrote `slow.txt`, inside the part called "trains", two seconds after the last time to a hundredth of a second. From 34 on another thread writes it. Such a frame does not exist without `-RvSlow`, so it does not explain 31 and 32. It does tell that adding a few hundred bytes to a file can take 0.7 s on that computer during a first run: a busy disk, or a virus scanner that looks at the new package.
+- **The land took 28, 54 and 79 ms** where the camera came down from 1100 m: a frame could change any number of pieces. From 34 on it has 3 ms for that (`ARvWorld::LandMs`, 30 behind the loading picture), and pieces that don't fit wait for the next frames, without a hole. `-RvNoLandLimit`: as before.
+
+In 34 the line "long frame" is by the clock (the engine stops counting at 400 ms) and tells what was made **in that frame**; the numbers of 33 were totals since the start. "of that the world" is our own `ARvWorld::Tick`: when game is long and the world is short, look in `ARvPlayer::Tick` or in the engine. New lines: "waited N ms for a step", "slow land" with its two halves, "slow turn without a step", and "these lines" for the writing.
+
+What still reads or writes a file on the thread of the game, looked up on 2026-12-30:
+
+| What | When | |
+| --- | --- | --- |
+| The settings (`RvKeepLoud`, `KeepNews`: `GConfig->Flush`) | from 35 on 1.5 seconds after the last change (`RvKeepSoon`), and when the game closes. `slow.txt` names it "writing of the settings" | one file instead of many; if it still shows up, another thread |
+| The list of saved games (`GameLoop`, reads the folder) | before 35 after each save, also the one of every ten minutes. Now the thread that saves reads the list as well; only deleting and renaming in the window with saved games still wait for it | done |
+| A song of the game (`LoadObject`) | when it begins; `slow.txt` names it "beginning of a song" | first look whether it ever shows up: the test flights run with `-nosound` |
+| The report file (`BlackBox`) | each click that builds, and once in a minute. The file stays open, so a line costs little. On purpose at once: the last line must be there after a crash | stays |
+| Best results of the games with faces, a player's name, `Console.txt` | rarely, or only with the tools for makers | stays |
+
+All sounds, models and materials are read behind the loading picture. The game itself (saves), photos, own songs and add-ons are written and read on other threads.
 
 What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/documentation/unreal-engine/avoiding-runtime-shader-compilation-in-unreal-engine), [precaching](https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine), [recorded list](https://dev.epicgames.com/documentation/unreal-engine/manually-creating-bundled-pso-caches-in-unreal-engine)):
 
@@ -227,7 +250,7 @@ What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/document
 2. Keep the loading picture until `FShaderPipelineCache::NumPrecompilesRemaining()` is zero. With an empty driver this should take less than a minute.
 3. Only when there are still long frames: add a recorded list. It can hold only what the engine missed. Some steps that finish the picture are missed in 5.6 and 5.7, at 100 to 300 ms each ([forum, with an answer of Epic](https://forums.unrealengine.com/t/pso-precaching-misses/2686523)). Whether 5.9 still misses them was not found.
 
-**What was wrong here:** each view behind the loading picture stayed for at most 4 seconds, and only the last one waited for the programs, at most 20 seconds. Things without their programs are not drawn, so on a first start a view could go by without them, and what the engine misses was then made in the middle of the game. Now every view waits, and is drawn after that. The number need not come to zero ([Epic](https://forums.unrealengine.com/t/pso-precache-loading-screen/2658405)), so waiting ends when it stands still for 6 seconds, and after 2 minutes in all. After 2 seconds a sentence below the bar tells the player why. This draws nothing new: it is not the warm-up of `RvWarm.cpp`, which stays off.
+**What was wrong with the loading here:** each view behind the loading picture stayed for at most 4 seconds, and only the last one waited for the programs, at most 20 seconds. Things without their programs are not drawn, so on a first start a view could go by without them, and what the engine misses was then made in the middle of the game. Now every view waits, and is drawn after that. The number need not come to zero ([Epic](https://forums.unrealengine.com/t/pso-precache-loading-screen/2658405)), so waiting ends when it stands still for 6 seconds, and after 2 minutes in all. After 2 seconds a sentence below the bar tells the player why. This draws nothing new: it is not the warm-up of `RvWarm.cpp`, which stays off.
 
 **Steps for the build:**
 
@@ -251,6 +274,77 @@ When neither loading waited, the driver knew this package already, because no ma
 - If the package stops at `PipelineFileCache.cpp` (`checkNoEntry`): a fault of 5.8 with some lists, whose repair Epic [announced for 5.8.2](https://forums.unrealengine.com/t/ue-5-7-3-d3d12-sm6-pso-cache-pipeline-compute-pso-bundling-and-late-pso-hitches-on-pc/2745197). Take the `.spc` away and make it again.
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
+
+## Version 35, closed for new features
+
+Not built in Unreal yet. Version 34 is e0d0efea2.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Moss on roofs, lawns in towns, farm yards (from the models thread) | [look.md](look.md); `-RvNoGreens`, `-RvNoFarmGround` | **needs `dev.sh assets`** |
+| The list of saved games is read by the thread that saves, and the settings are written once, 1.5 seconds after the last change | `GameLoop::Work`, `RvKeepSoon` | the test `ui_evening_alone`; with `-RvSlow` no line "slow turn without a step" after a save. Change a setting, close the game within a second, and it must still be there |
+| **With `-RvSlow`, a pause tells what the game was doing** | `RvPause.cpp`; `-RvNoPause` leaves it out | lines "pause in frame N, after 100 ms, game: ... < ... < ..." in `Saved/slow.txt`, see below |
+| A frame never waits for the thread that reads the news | `ARvWorld::NextPage`, `NextAdvice`, `NextLine` | nothing to see |
+| Late worlds are smoother: a new road renews only what lies beside it (from the vehicles thread) | rules, `pages.h` | `slow step` with `-RvSlow` in a late world |
+| Sixteen more ways to save on the sun, its shadows and the woods, all off in play | `RvCosts.cpp` | `dev.sh cheap trees -RvOnly=...` and `dev.sh cheap sun -RvOnly=...`, about ten minutes each, see [near.md](near.md); `light`, `lighter` and `trees` need the new assets |
+| Woods far away don't shine (from the models thread) | `M_Art`, `MakeMesh` | **needs `dev.sh assets`**; look at woods 1 to 3 km away under a low sun |
+| The woods follow the seasons (from the models thread) | [look.md](look.md) | **needs `dev.sh assets`** for all models |
+| Hedges, walls, rows of trees and rails beside roads between towns, wooden houses in the rainforest, street lamps of five eras, harbour cranes and gangways (from the models thread) | [gaps.md](gaps.md); `-RvNoVerges`, `-RvNoHuts`, `-RvNoCranes` | **needs `dev.sh assets`**: 22 new models; what to look at stands in gaps.md |
+| Every window has a button, and so have the things that only a letter key did | see below | the test `ui_reach` presses all buttons of the windows; look at the camera button and at Game |
+| Quicker start and loading | see below | the lines "start:" and "loading" in `Saved/slow.txt` |
+| Ten worlds one after the other, without the mouse: `-RvTest=worlds -RvWorlds=10` | `RvWorldsTest.cpp` | part of `dev.sh version` |
+
+**Saves are version 10 now** (69k0le 866892af8 with 0hgo8s 0ea34a46d): much smaller saved games, an encrypted line between players with invitations, rivals that keep growing and four settings that forbid them a kind of transport. Games of versions 1 to 9 still open; a game of 35 does not open in 34. In Unreal: `SimCipher.cpp` and `SimLandFile.cpp` are new files, so make the project files again when the editor asks. The code of others in `Sim/third` is only included by `cipher.cpp`, never built by itself. To look at: Play together, open, "Copy the invitation"; then Ctrl+V in the field below on another computer or in a second program. A pasted text takes the place of what stood in a field, as long as nobody changed that.
+
+**About as light as 33:** `dev.sh cheap` has a row "before" for the small things on far houses and the shadows of what lies on the ground (89f5d8a1 of the models thread). Signals beside each other hang on one bridge; `-RvNoSignalBridges` puts each on its own post again. Finding room for the bridges takes at most about 0.7 ms a frame.
+
+**After loading another game:** the numbers for the materials (autumn, blossom, bare trees and now grass) were remembered for the whole program, but each world of the engine starts with those of the file. So a game loaded in winter could show green trees until the season changed. They are now remembered per world (`ShownYear`). To see: load a game in January twice.
+
+**All checks by themselves: `Scripts/dev.sh version build`.** It makes everything (build, all models, both packages) and then runs the first start of both packages, the flight over the usual world and over a late one, ten worlds in a row, the pictures, the rules and the server. Nobody needs to watch, it takes no mouse, it goes on after a failure, and what needs a step that failed is "not run". Then `Packaged/version/summary.txt` has one page: what failed and the first line that says why, the speeds with those of the run before in brackets, long frames, start and loading, and the memory that each world keeps. While it runs, that page tells how far it is.
+
+- Without the word `build` it takes the packages that are there. A package that was started before has no first start any more, and the summary says so. With `long` also `costs` and `film`, about half an hour more.
+- It does not begin while Riverfold is open, and it never closes that game. When the computer is busy with something else it waits five minutes at most, and then says that the speed is not fair.
+- Not in it, because they take the mouse: `checks`, `newcomer`, `together`, `server` with the game, `first`, `programs`.
+- The script was tried on Linux with made-up programs that build, fail, break and hang. Not yet on Windows.
+- The late world is `Sim/tests/data/version8_rich.save`, copied to the saved games of the tests.
+
+**Read once more for crashes** (30 December 2026): models that are kept or read early, what outlives a world, work on other threads, and the end of the program. No crash was found. Repaired: the landing gear, doors, cranes and traffic lights of one world went on in the next under the same numbers; the clouds could go on with the material of the world before; the list of level beams is emptied for each world; "loading is done in" began to count again while the first view waited for the graphics card. The rules alone keep nothing: 30 worlds in a row end with 0.04 MB more (`ui_evening_many`). What the engine keeps, only `worlds` on the PC can tell.
+
+**Buttons for what only a key did.** Joris could not find the depots behind the letter B, so nothing may have only a key.
+
+| What | Where it is now |
+| --- | --- |
+| Remembered places 1 to 4 (go there, and remember this one), home, straight from above, only the land | the camera button. When all windows are hidden, "Escape: the windows come back" stands above for 5 seconds |
+| Chat, players | on the top bar while others play along, and in Game; the sign "3 new in the chat" can be clicked |
+| All tools together | Game, "More tools" |
+| All your depots, shipyards and hangars | the list of vehicles, "Depots". From there each opens, with its shop |
+| Place a building (Creative) | the window Creative, "Place a building" |
+| Console and inspector | Game, after "Tools for makers" is on in the settings |
+
+Left without a button, on purpose: "Only show the price" (every tool shows its price beside the mouse already), "Close all windows" (each has its cross), and pressing Ctrl for more things at once.
+
+**Where the time of a start goes.** Read in the code, not measured. What was changed, each with a switch to compare:
+
+| Before | Now | Switch |
+| --- | --- | --- |
+| The world read about 1,300 models one after the other on the thread of the game, and again for each new or loaded world, because the old level let go of them | `URvEvening` asks for all of them at once when the program starts, they are read beside the saved game, and they are kept | `-RvNoEarly` |
+| Behind the loading picture houses had 1 ms and plants 1.2 ms of a frame, as in play | 12 ms each, and more jobs at once | `-RvNoHurry` |
+| Each world flew past 17 views, because the graphics card must have seen all once | only the first world of the program does; the next show 3 | `-RvAllViews` |
+| Good places for the tests were looked for in every start | only in tests | - |
+
+To measure: start with `-RvSlow`, load a saved game with F9, and read `Saved/slow.txt`: "start: ..." has the milliseconds of the models and of the waiting for the world, "loading, view 3 of 17: ..." what each view waited for, and "loading is done in ..." the whole. When a view waits longest for land, the 30 ms of `LandMs` are the limit. If the second world shows a long frame in the first seconds, compare with `-RvAllViews`. The memory grows a little, because the models stay between two worlds: the check `loads` tells.
+
+**The pause lines.** A thread of its own looks at the clock. When a frame lasts longer than 60 ms after the loading, it asks the engine where three threads are at that moment: the game, the one that draws, and the one that talks to the graphics card. It asks again after 80, 100, 130 ms and so on, ten times at most. The innermost function comes first. This works the same way as the engine's own detector of pauses, which Shipping leaves out. Read them like this:
+
+| The line of "game" has | Then |
+| --- | --- |
+| `ReadFile`, `CreateFile`, `FFileHelper`, `LoadPackage` | a file on the game's own thread: the function behind it says which. "reads at once: ..." names a file of the package |
+| `ARvWorld::...`, `ARvPlayer::...`, `ARvHud::...` | our own work: the function with the line |
+| `Wait`, `FFrameEndSync`, `FlushRenderingCommands` | it waits for another thread: look at the lines "draws" and "card" of the same moment. `CreatePipelineState` there is a program of the graphics card |
+| `CollectGarbage` | the engine throws things away |
+| the same as always, and `Sleep` nowhere | the computer gave the time to another program |
+
+It needs the names: `Riverfold-Win64-Shipping.pdb` must be in `Game/Binaries/Win64`, where the build puts it, or beside the program. Without it the lines have numbers (`Riverfold-Win64-Shipping.exe+1a2b3c`), which can still be looked up later with the `.pdb` **of the same build**: so keep that file. Not known: whether the engine's functions show their names, because that needs the `.pdb` files or libraries of the installed engine; our own functions at the end of the line do anyway.
 
 ## The checks by themselves
 

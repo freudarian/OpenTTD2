@@ -3,6 +3,85 @@
 
 namespace rv::art {
 
+namespace {
+
+/** A hedge between fields, 4 m long: nobody clips it, so its top goes up and down. */
+void WildHedge(Shape &s)
+{
+	Random r(1411);
+	auto high = [](double y) { return 1.30 + .16 * std::sin(y * Pi / 2 + .6) + .10 * std::sin(y * Pi * 1.5); };
+	auto wide = [](double y) { return .46 + .07 * std::sin(y * Pi + 1); };
+	const Paint deep = Made(Surface::Leaf, 0x4B7833, .8), leaf = Made(Surface::Leaf, 0x6E9A42, .78), sun = Made(Surface::Leaf, 0x98B653, .76), bark = Made(Surface::Wood, 0x5E4A38, .95);
+	for (int i = 0; i < 8; i++) { const double y = -1.75 + i * .5; s.Box({-wide(y) + .16, y - .26, -.3}, {wide(y) - .16, y + .26, high(y) - .22}, deep.Times(.35), .06); }
+	for (int i = 0; i < 9; i++) { const double y = -1.8 + i * .45, x = r.Around(.1); s.Bar({x, y, -.3}, {x + r.Around(.15), y + r.Around(.12), .7}, .026, .014, 5, Vary(bark, r, .15), false); }
+	for (int i = 0; i < 2600; i++) {
+		const double y = r.In(-2.04, 2.04), a = r.In(-.25, Pi + .25), up = high(y), w = wide(y);
+		/* Round above, and going in a little at the foot. */
+		V3 n = Norm(V3{std::cos(a) * 1.2, r.Around(.35), std::sin(a)});
+		const double level = std::sin(a) > .75 ? up : r.In(.10, up), in = std::min(1.0, .72 + level * .6) * (level > up - .3 ? std::sqrt(std::max(.05, 1 - std::pow((level - up + .3) / .34, 2))) : 1);
+		const V3 p{(std::cos(a) >= 0 ? 1 : -1) * w * (level == up ? std::abs(std::cos(a)) : in) + r.Around(.05), y, level + r.Around(.05)};
+		const V3 way = Norm(n * .7 + V3{r.Around(1), r.Around(1), r.Around(.8)});
+		Leaf(s, p, way, n, r.In(.09, .14), r.In(.06, .085), Vary(level > up - .25 && r.Chance(.5) ? sun : r.Chance(.35) ? deep : leaf, r, .2));
+	}
+	/* Shoots that came up since the last time. */
+	for (int i = 0; i < 26; i++) {
+		const double y = r.In(-1.95, 1.95), x = r.Around(.25), z = high(y) - .06, long_ = r.In(.14, .38);
+		const V3 to{x + r.Around(.09), y + r.Around(.09), z + long_};
+		s.Bar({x, y, z}, to, .006, .003, 3, bark, false);
+		for (double t = .25; t < 1; t += .2) Leaf(s, V3{x, y, z} + (to - V3{x, y, z}) * t, {r.Around(1), r.Around(1), .5}, {0, 0, 1}, .09, .055, Vary(sun, r, .2));
+	}
+	/* Hawthorn berries and dog roses. */
+	for (int i = 0; i < 30; i++) { const double y = r.In(-1.9, 1.9), k = r.Chance(.5) ? 1 : -1; Bloom(s, {k * (wide(y) + .03), y, r.In(.5, 1.1)}, {k, 0, .3}, .032, Made(Surface::Leaf, i % 3 ? 0xF6ECEB : 0xE9A7B4, .7)); }
+}
+
+/** 4 m of high grass with wild flowers, about 1 m wide. */
+void WildVerge(Shape &s)
+{
+	Random r(1423);
+	const Paint grass = Made(Surface::Leaf, 0x7FA048, .85), dry = Made(Surface::Leaf, 0xB7AA66, .9), stalk = Made(Surface::Leaf, 0x6A8B3C, .85);
+	auto place = [&] { return V3{r.Around(.46) * (r.Chance(.5) ? 1 : .6), r.In(-1.98, 1.98), -.02}; };
+	for (int i = 0; i < 520; i++) Leaf(s, place(), {r.Around(.38), r.Around(.38), 1}, {r.Around(1), r.Around(1), .2}, r.In(.18, .46), r.In(.014, .024), Vary(r.Chance(.22) ? dry : grass, r, .2));
+	auto stem = [&](double least, double most) { const V3 a = place(), b = a + V3{r.Around(.07), r.Around(.07), r.In(least, most)}; s.Bar(a, b, .006, .004, 3, Vary(stalk, r, .1), false); return b; };
+	/* White umbels, poppies, daisies and cornflowers. */
+	for (int i = 0; i < 11; i++) { const V3 top = stem(.55, .85); for (int k = 0; k < 7; k++) { const double a = k * 2 * Pi / 6; Bloom(s, top + (k < 6 ? V3{std::cos(a) * .055, std::sin(a) * .055, -.008} : V3{0, 0, .01}), {0, 0, 1}, .036, Made(Surface::Leaf, 0xF7F4E6, .8)); } }
+	for (int i = 0; i < 26; i++) { const uint32_t petals[] = {0xD8402B, 0xF8F4EA, 0x5B78CF, 0xF1C63A}; const int kind = i % 7 < 3 ? 0 : 1 + i % 3; const V3 top = stem(.26, .50); Bloom(s, top, {r.Around(.4), r.Around(.4), 1}, kind == 0 ? .048 : .034, Made(Surface::Leaf, petals[kind], .75)); }
+}
+
+/** 4 m of stones out of the field, without mortar. The instance gives the colour. */
+void DryWall(Shape &s)
+{
+	Random r(1433);
+	const Paint stone = Made(Surface::Stone, 0xC9C2B4, .95, true);
+	s.Box({-.13, -1.99, -.3}, {.13, 1.99, .72}, stone.Times(.35));
+	for (int row = 0; row < 5; row++) {
+		const double low = -.06 + row * .165, thick = .25 - row * .018;
+		for (const double k : {1.0, -1.0}) for (double y = -2.0 + (row % 2) * -.14; y < 1.97;) {
+			const double long_ = r.In(.22, .46), a = std::max(-2.0, y) + .008, b = std::min(2.0, y + long_) - .008, up = low + .165 + r.Around(.018), out = thick + r.Around(.025);
+			if (b - a > .05) s.Box(k > 0 ? V3{.05, a, low} : V3{-out, a, low}, k > 0 ? V3{out, b, up} : V3{-.05, b, up}, Vary(stone, r, .16), .03);
+			y += long_;
+		}
+	}
+	/* Flat stones stand on their side on top. */
+	for (double y = -1.98; y < 1.93;) { const double thick = r.In(.07, .13); s.Box({-.19 + r.Around(.03), y, .74}, {.19 + r.Around(.03), std::min(1.99, y + thick), .92 + r.Around(.04)}, Vary(stone.Times(.95), r, .16), .02); y += thick + .012; }
+}
+
+const Paint Zinced = Made(Surface::Metal, 0xB9C0C4, .4);
+
+/** A band of steel with a wave in it. The road is at -x. */
+void Band(Shape &s, double from, double to, double back = 0)
+{
+	constexpr double wave[][2] = {{0, .42}, {-.075, .47}, {-.075, .53}, {-.01, .565}, {-.01, .605}, {-.075, .64}, {-.075, .70}, {0, .75}};
+	for (size_t i = 0; i + 1 < std::size(wave); i++) {
+		const V3 a{wave[i][0], from, wave[i][1]}, b{wave[i][0], to, wave[i][1]}, c{wave[i + 1][0], to, wave[i + 1][1]}, d{wave[i + 1][0], from, wave[i + 1][1]};
+		const V3 off{back, 0, 0};
+		s.Quad(a + (from < to ? off : V3{}), b, c, d + (from < to ? off : V3{}), Zinced);
+		const V3 in{.006, 0, 0};
+		s.Quad(d + in, c + in, b + in, a + in, Zinced.Times(.8));
+	}
+}
+
+} // namespace
+
 void MakeFence(Shape &s, int index)
 {
 	Random r(1300 + index);
@@ -30,6 +109,79 @@ void MakeFence(Shape &s, int index)
 			}
 			for (int i = 0; i < 3; i++) { const double y = r.In(-1.7, 1.7); s.Box({.055, y - .012, .60}, {.078, y + .012, .66}, wire.Times(1.1)); }
 			break;
+		case piece::FIELD_HEDGE: WildHedge(s); break;
+		case piece::WILD_VERGE: WildVerge(s); break;
+		case piece::DRY_WALL: DryWall(s); break;
+		case piece::CRASH_RAIL:
+			Band(s, -2.03, 2.03);
+			for (double y : {-1.0, 1.0}) {
+				s.Box({.10, y - .05, -.6}, {.15, y + .05, .74}, Zinced.Times(.85), .008);
+				s.Box({.0, y - .06, .50}, {.11, y + .06, .67}, Zinced.Times(.75), .01);
+				s.Box({-.022, y - .035, .572}, {-.012, y + .035, .598}, Zinced.Times(.6));
+			}
+			/* Seen by headlights. */
+			s.Box({-.030, -.05, .57}, {-.012, .05, .60}, Made(Surface::Plain, 0xF2A93A, .25));
+			break;
+		case piece::CRASH_END: { // It goes down into the ground, to +y.
+			const Frame down{{0, 0, .0}, {1, 0, 0}, Norm(V3{.10, 1, -.42}), Norm(V3{0, .42, 1})};
+			const Placed placed(s, Frame{s.at.At(down.o), s.at.Way(down.x), s.at.Way(down.y), s.at.Way(down.z)});
+			Band(s, 0, 2.1);
+			s.Box({.005, .55, -.4}, {.05, .65, .72}, Zinced.Times(.85), .008);
+			break;
+		}
+		case piece::ROAD_POST: {
+			const Paint white = Made(Surface::Plain, 0xF4F2EA, .6), black = Made(Surface::Plain, 0x24262A, .6), eye = Made(Surface::Plain, 0xF4A238, .2);
+			s.Box({-.035, -.06, -.3}, {.035, .06, .74}, white, .018); s.Box({-.037, -.062, .74}, {.037, .062, .92}, black, .018); s.Box({-.034, -.058, .92}, {.030, .058, 1.0}, white, .018);
+			for (double k : {-1.0, 1.0}) s.Box({-.022, k > 0 ? .060 : -.067, .77}, {.022, k > 0 ? .067 : -.060, .89}, eye, .004);
+			break;
+		}
+		case piece::SNOW_POLE: { // Shows where the road is when all is white.
+			const Paint red = Made(Surface::Wood, 0xC8432E, .7), pale = Made(Surface::Wood, 0xE8DDC4, .8);
+			const double cut[] = {-.4, 1.15, 1.45, 1.75, 2.05};
+			for (int i = 0; i < 4; i++) s.Bar({0, 0, cut[i]}, {0, 0, cut[i + 1]}, .032 - i * .002, .030 - i * .002, 8, i % 2 ? red : pale, i == 3);
+			break;
+		}
+		case piece::TALL_LAMP: { // The road is at -x.
+			const Paint grey = Made(Surface::Metal, 0x8D979C, .5);
+			s.Lathe({0, 0, -.5}, {{.17, 0}, {.17, .62}, {.12, .70}, {.105, 1.6}, {.075, 1.68}, {.05, 7.9}}, 12, grey);
+			const V3 arm[] = {{0, 0, 7.35}, {-.12, 0, 7.75}, {-.5, 0, 8.02}, {-1.35, 0, 8.10}};
+			s.Tube(arm, .045, .034, 8, grey);
+			s.Box({-2.0, -.13, 8.03}, {-1.30, .13, 8.17}, grey.Times(.9), .05);
+			s.Box({-1.93, -.10, 7.995}, {-1.45, .10, 8.04}, Made(Surface::Lamp, 0xFFE2AE, .4), .012);
+			break;
+		}
+		case piece::LAMP_OIL: { // A lantern on a post of wood.
+			s.Box({-.075, -.075, -.4}, {.075, .075, 2.0}, Made(Surface::Wood, 0x5B4632, .85), .015);
+			s.Beam({0, 0, 1.55}, {0, .26, 1.86}, {1, 0, 0}, .05, .05, Made(Surface::Wood, 0x5B4632, .85), .008);
+			s.Beam({0, -.26, 1.86}, {0, 0, 1.55}, {1, 0, 0}, .05, .05, Made(Surface::Wood, 0x5B4632, .85), .008);
+			s.Box({-.17, -.30, 1.86}, {.17, .30, 1.91}, Made(Surface::Wood, 0x4E3B2A, .85), .01);
+			Lantern(s, {0, 0, 2.62}, 1.5);
+			break;
+		}
+		case piece::LAMP_SWAN: { // The neck of a swan, over the road at -x.
+			const Paint green = Made(Surface::Metal, 0x4C6156, .55);
+			s.Lathe({0, 0, -.4}, {{.15, 0}, {.15, .5}, {.11, .58}, {.11, 1.2}, {.065, 1.32}, {.05, 4.3}}, 14, green);
+			const V3 neck[] = {{0, 0, 3.85}, {-.03, 0, 4.45}, {-.22, 0, 4.86}, {-.55, 0, 4.98}, {-.86, 0, 4.86}, {-1.0, 0, 4.68}};
+			s.Tube(neck, .035, .028, 9, green);
+			s.Lathe({-1.0, 0, 4.42}, {{.27, .02}, {.25, .07}, {.12, .18}, {.06, .27}, {0, .29}}, 18, green);
+			s.Blob({-1.0, 0, 4.44}, {.14, .14, .09}, 12, Made(Surface::Lamp, 0xFFDDA0, .4));
+			break;
+		}
+		case piece::LAMP_SLIM: {
+			const Paint grey = Made(Surface::Metal, 0x878D90, .5);
+			s.Lathe({0, 0, -.4}, {{.11, 0}, {.11, 1.5}, {.06, 1.56}, {.045, 5.3}}, 12, grey);
+			s.Bar({0, 0, 4.85}, {-.62, 0, 5.02}, .026, .024, 8, grey, false);
+			s.Box({-1.26, -.11, 4.98}, {-.58, .11, 5.12}, grey.Times(.85), .045);
+			s.Box({-1.20, -.085, 4.945}, {-.72, .085, 4.99}, Made(Surface::Lamp, 0xFFCF8A, .4), .015);
+			break;
+		}
+		case piece::LAMP_FLAT: {
+			const Paint dark = Made(Surface::Metal, 0x3B4045, .45);
+			s.Lathe({0, 0, -.4}, {{.07, 0}, {.07, 1.4}, {.05, 1.42}, {.045, 5.6}, {0, 5.62}}, 14, dark);
+			s.Box({-1.10, -.12, 5.14}, {.04, .12, 5.19}, dark, .012);
+			s.Box({-1.05, -.10, 5.125}, {-.62, .10, 5.142}, Made(Surface::Lamp, 0xFFF3DC, .3));
+			break;
+		}
 		default: // Two rails of split wood.
 			for (double z : {.48, .98}) { const double k = r.Around(.02); s.Bar({.075, -2.12, z + k}, {.075, 2.12, z - k}, .048, .040, 7, Vary(wood.Times(1.12), r, .1), true); }
 	}
