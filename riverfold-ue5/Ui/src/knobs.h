@@ -15,6 +15,8 @@ struct Knob {
 	std::vector<const char *> words;       ///< From least on.
 	std::string why;                       ///< Why it cannot change now.
 	std::function<rv::Command(int32_t)> set;
+	std::function<Act(int32_t)> put;       ///< In the place of `set`, for what is no command.
+	Act To(int32_t v) const { if (this->put) return this->put(v); Act a; a.commands = {this->set(v)}; return a; }
 };
 /** @param world Null: for a new game. */
 std::vector<Knob> KnobsOf(const rv::World *world, const rv::Settings &settings, const rv::TownRules &towns, const Ask &ask);

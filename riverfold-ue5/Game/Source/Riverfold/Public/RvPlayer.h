@@ -33,9 +33,9 @@ enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDraw
 bool RvOldTools();
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show, Bar };
+enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, Ui, UiGive, Music, StationSet, Show, Bar };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
-enum ERvSheet { RvNoSheet, RvGame, RvNew };
+enum ERvSheet { RvNoSheet, RvGame };
 enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraWays, RvCameraEnd = RvCameraWays + 9 }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way.
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
@@ -191,7 +191,6 @@ public:
 	void GiveUi(int32 Value);
 	bool TypeUi(APlayerController* PC);
 	int32 Sheet = RvNoSheet;
-	FRvNewGame Fresh;   ///< What is chosen in the window for a new game.
 	bool bMusic = false; ///< The small music player is open.
 	FString SongShown; double SongUntil = 0; ///< The song that has just begun, for a small line in the corner.
 	bool bMenu = false; ///< The main menu lies over the world, and no window lies over the menu. Made new in each frame.
@@ -200,9 +199,11 @@ public:
 	void OpenSheet(int32 New);
 	/** Opens a window of the library Ui from a bar or from a click in the picture. Toggle: when it is open already, it closes. */
 	void ShowUi(rvui::Window Which, uint32 About = 0, uint8 Kind = 0, bool bToggle = false);
-	void ShowShelf(rvui::Window Which);           ///< Languages, or the add-ons and all rules of the next game.
+	void ShowShelf(rvui::Window Which, bool bToggle = true); ///< Languages, or a new game with its add-ons and rules.
+	void SendShelf();                  ///< All windows of the shelf again: they show the same choices.
+	void WatchSketch();                ///< Draws the small map of the window for a new game, beside the game.
+	void StartNew();                   ///< The next game, with what was chosen in the windows of the shelf.
 	void ShelfChoice(rvui::Ask& Ask, bool bSameWindow);
-	void ShelfRules(bool bToShelf);
 	rv::Result ShelfDo(const rv::Command& Command);
 	bool Shows(rvui::Window Which) const { return Panes.ContainsByPredicate([Which](const FPane& P) { return !P.bTool && P.Ask.window == Which; }); }
 	void AskHere();                    ///< The next click on the land tells what is there.
@@ -371,6 +372,9 @@ private:
 	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
 	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
 	UPROPERTY() TObjectPtr<class UTexture2D> SaveTexture;
+	UPROPERTY() TObjectPtr<class UTexture2D> ImageTexture; ///< Of a window with a picture of its own. One is enough: only the window for a new game has it.
+	uint64 ImageShown = 0;
+	void DrawImage(const rvui::Image& Image, const FBox2D& Box, const FBox2D& Uv);
 	FRvPng StoryPng, SavePng;
 	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
 	class UTexture2D* SavePicture(ARvWorld& World, uint64 Key);

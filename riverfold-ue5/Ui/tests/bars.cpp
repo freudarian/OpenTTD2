@@ -255,6 +255,48 @@ static void TestBench()
 	(void)before;
 }
 
+/** A bridge that closes the water for ships says so before it is built, and the choices beside it help. */
+static void TestBelow()
+{
+	auto w = Rails(0);
+	const uint8_t who = Largest(*w);
+	Bench b;
+	b.Open(*w, Me(who), Window::RoadBar);
+	b.Click(*w, Find(Make(*w, b.bar), BarItem::Road)->act, true);
+	auto told = [](const Preview &p, const std::string &what) { for (const Row &r : p.facts) if (r.cells[0].text == what) return r.cells[1].text; return std::string(); };
+	auto wet = [&](Vec2 p) { return w->land.Water(p.x, p.y) != Terrain::NO_WATER; };
+	int low = 0, opened = 0, dry = 0, wrong = 0;
+	Random random;
+	random.state = 5;
+	const ChartPtr chart = w->Fleet()->Water();
+	for (int n = 0; n < 60000 && (low < 6 || dry < 20); n++) {
+		const Vec2 at{double(random.Below(7000)) - 3500, double(random.Below(7000)) - 3500};
+		const double turn = random.Below(24) * 0.2618;
+		const Vec2 way{std::cos(turn), std::sin(turn)};
+		const Vec2 from = at - way * 90, to = at + way * 90;
+		if (wet(from) || wet(to) || std::abs(w->land.Height(from.x, from.y) - w->land.Height(to.x, to.y)) > 6) continue;
+		const bool deep = chart->Depth(at) > 2 && chart->Depth(at + way * 16) > 2 && chart->Depth(at - way * 16) > 2;
+		bool any = false;
+		for (int d = -90; d <= 90; d += 5) any |= wet(at + way * d);
+		if (deep ? low >= 6 : any || dry >= 20) continue;
+		Hand h = *b.hand;
+		h.line = {}; h.line.on = true; h.line.from = from; h.at = to; h.over = true;
+		const Preview p = See(*w, h);
+		if (!p.ok) { if (std::getenv("WHY")) std::printf("     %s%s\n", deep ? "over water: " : "", p.problem.c_str()); continue; }
+		const std::string look = told(p, "Look out");
+		if (!deep) { dry++; wrong += !look.empty() || !told(p, "Ships below it").empty(); continue; }
+		if (look.empty()) continue;
+		low++;
+		if (low == 1) std::printf("     %s\n", look.c_str());
+		h.ask = Find(Make(*w, h.ask), "Opens for ships")->act.go.value_or(h.ask);
+		const Preview q = See(*w, h);
+		opened += q.ok && told(q, "Look out").empty();
+	}
+	Check(low >= 2, "a low bridge says that no ship fits below", low);
+	Check(opened > 0, "one that opens does not", opened);
+	Check(dry >= 20 && !wrong, "and on dry land nobody hears of ships", wrong);
+}
+
 /** A line of points, as smooth as before, and depots that bring their own road or track. */
 static void TestLine()
 {
@@ -323,6 +365,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "ships") rvui::TestUse(5);
 	if (part.empty() || part == "bench") rvui::TestBench();
 	if (part.empty() || part == "line") rvui::TestLine();
+	if (part.empty() || part == "below") rvui::TestBelow();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

@@ -133,7 +133,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			switch (B.Value)
 			{
 				case 0: World->Loop().Continue(); break; // Straight in when that game lies behind the menu already.
-				case 1: OpenSheet(RvNew); break;
+				case 1: OpenSheet(RvNoSheet); ShowShelf(rvui::Window::NewGame); break;
 				case 2: OpenSheet(RvGame); break;
 				case 3: World->Loop().Quit(); break; // The program closes when the file is written: URvEvening::Look.
 				case 4: World->Loop().Back(); break;
@@ -149,43 +149,6 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				default: break;
 			}
 			break;
-		case ERvAct::NewSet:
-		{
-			const int32 Is = B.Value & 0xFFFFF;
-			switch (B.Value >> 20)
-			{
-				case 0: Fresh.Size = Is; break;
-				case 1: Fresh.Relief = Is; break;
-				case 2: Fresh.Climate = Is; break;
-				case 3: Fresh.Year = FMath::Clamp(Is, 1850, 2050); break;
-				case 4: Fresh.Rivals = FMath::Clamp(Is, 0, 7); break;
-				case 5: Fresh.Skill = Is; break;
-				case 6: Fresh.bCreative = Is != 0; break;
-				default: Fresh.Seed = FMath::RandRange(1, 99999);
-			}
-			/* The window with all rules may be open beside it. */
-			ShelfRules(true);
-			for (int32 i = 0; i < Panes.Num(); i++) if (Panes[i].bShelf) SendUi(i);
-			break;
-		}
-		case ERvAct::NewStart:
-		{
-			rvui::NewWorld Next;
-			Next.map.seed = uint32(Fresh.Seed);
-			Next.map.width = Next.map.depth = Fresh.Size;
-			Next.map.climate = rv::Climate(FMath::Clamp(Fresh.Climate, 0, 3));
-			Next.map.relief = rv::Relief(FMath::Clamp(Fresh.Relief, 0, 3));
-			Next.map.first_year = Fresh.Year;
-			/* The rules and add-ons that were chosen beside this window. */
-			ShelfRules(true);
-			Next.settings = RvShelf().settings; Next.towns = RvShelf().towns; Next.addons = RvChosenAddOns();
-			Next.settings[Setting::Rivals] = Fresh.Rivals;
-			Next.settings[Setting::RivalSkill] = Fresh.Skill;
-			Next.settings[Setting::Creative] = Fresh.bCreative;
-			OpenSheet(RvNoSheet);
-			World->Loop().New(std::move(Next));
-			break;
-		}
 		case ERvAct::Loud:
 			if ((B.Value & 15) == 6) { GRvTaste.music_loud = FMath::Clamp(B.Value >> 4, 0, 10); GRvTaste.mute = false; }
 			else if ((B.Value & 15) == 7) GRvTaste.music = !GRvTaste.music;
@@ -345,48 +308,6 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 
 	switch (P.Sheet)
 	{
-		case RvNew:
-		{
-			Open(TEXT("New game"), 360);
-			auto Row = [&](const TCHAR* Title, int32 Field, int32 Now, std::initializer_list<TPair<const TCHAR*, int32>> Picks) {
-				Say(Title, Ink);
-				float Bx = X + 110 * S;
-				for (const auto& [Name, Is] : Picks) Button(P, Name, Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | Is, Now == Is, true);
-				Y += 30 * S;
-			};
-			auto Count = [&](const TCHAR* Title, int32 Field, int32 Now, int32 Step, const FString& Shown) {
-				Say(Title, Ink);
-				float Bx = X + 110 * S;
-				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | FMath::Max(0, Now - Step), false, true);
-				WriteText(Shown, Gold, Bx + 6 * S, Y, Font, S);
-				Bx += 60 * S;
-				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | (Now + Step), false, true);
-				Y += 30 * S;
-			};
-			Row(TEXT("Size"), 0, P.Fresh.Size, {{TEXT("4 km"), 4}, {TEXT("8 km"), 8}, {TEXT("16 km"), 16}, {TEXT("32 km"), 32}});
-			Row(TEXT("Land"), 1, P.Fresh.Relief, {{TEXT("Flat"), 0}, {TEXT("Hills"), 1}, {TEXT("Mountains"), 2}, {TEXT("High mountains"), 3}});
-			Row(TEXT("Climate"), 2, P.Fresh.Climate, {{TEXT("Mild"), 0}, {TEXT("North, with snow"), 1}, {TEXT("South, with desert"), 2}, {TEXT("Toy land"), 3}});
-			Count(TEXT("Start year"), 3, P.Fresh.Year, 10, FString::FromInt(P.Fresh.Year));
-			Count(TEXT("Rivals"), 4, P.Fresh.Rivals, 1, FString::FromInt(P.Fresh.Rivals));
-			Row(TEXT("Rivals are"), 5, P.Fresh.Skill, {{TEXT("Easy"), 0}, {TEXT("Normal"), 1}, {TEXT("Hard"), 2}});
-			Row(TEXT("Money"), 6, P.Fresh.bCreative ? 1 : 0, {{TEXT("Counts"), 0}, {TEXT("Free building"), 1}});
-			{
-				Say(TEXT("More"), Ink);
-				float Mx = X + 110 * S;
-				const int32 Count = RvAddOnCount();
-				Button(P, Count ? FString::Printf(TEXT("Add-ons: %d"), Count) : FString(TEXT("Add-ons")), Mx, Y - 3 * S, S, ERvAct::Menu, 11, P.Shows(rvui::Window::AddOns), true);
-				Button(P, TEXT("All rules"), Mx, Y - 3 * S, S, ERvAct::Menu, 12, P.Shows(rvui::Window::Settings), true);
-				Y += 30 * S;
-			}
-			Say(FString::Printf(TEXT("World number %d"), P.Fresh.Seed), Ink);
-			float Bx = X + 170 * S;
-			Button(P, TEXT("Another"), Bx, Y - 3 * S, S, ERvAct::NewSet, 7 << 20, false, true);
-			Y += 40 * S;
-			float Sx = X;
-			Button(P, TEXT("Start"), Sx, Y, S * 1.25f, ERvAct::NewStart, 0, true, true);
-			WriteText(P.Fresh.Size >= 32 ? TEXT("A large world takes a while to make.") : TEXT(""), Dim, Sx + 10 * S, Y + 6 * S, Font, 0.9f * S);
-			break;
-		}
 		case RvGame:
 		{
 			Open(TEXT("Game"), 492);
@@ -443,7 +364,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Say(TEXT("Saved games"), Gold, 0, 1.05f);
 			float Sx = X + 170 * S;
 			Button(P, TEXT("Save now"), Sx, Y - 3 * S, S, ERvAct::SaveNew, 0, false, true);
-			Button(P, TEXT("New game"), Sx, Y - 3 * S, S, ERvAct::Sheet, RvNew, false, true);
+			Button(P, TEXT("New game"), Sx, Y - 3 * S, S, ERvAct::Menu, 1, false, true);
 			Button(P, TEXT("Main menu"), Sx, Y - 3 * S, S, ERvAct::Menu, 9, false, true);
 			Button(P, TEXT("All saved games"), Sx, Y - 3 * S, S, ERvAct::Menu, 6, false, true);
 			Y += 30 * S;
@@ -515,7 +436,7 @@ void ARvPlayer::ShootSheets(float Delta)
 				ShowUi(rvui::Window::Company);
 				break;
 			}
-			case 1: if (FParse::Param(FCommandLine::Get(), TEXT("RvFresh"))) OpenSheet(RvNew); else ShowUi(rvui::Window::Towns); break;
+			case 1: if (FParse::Param(FCommandLine::Get(), TEXT("RvFresh"))) ShowShelf(rvui::Window::NewGame); else ShowUi(rvui::Window::Towns); break;
 			case 2: if (Books && Books->Towns.Num()) ShowUi(rvui::Window::Town, Books->Towns[0].Id); break;
 			case 3: ShowUi(rvui::Window::Industries); break;
 			case 4:

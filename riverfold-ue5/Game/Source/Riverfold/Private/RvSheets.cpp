@@ -4,6 +4,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "rvart/icon.h"
+#include "rvui/start.h"
 #include "rvui/music.h"
 #include "rvui/own_music.h"
 #include "rvui/style.h"
@@ -111,7 +112,7 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	rvui::Ask Ask = Wanted;
 	/* The languages always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
-	bShelf |= bSame || Ask.window == rvui::Window::Languages;
+	bShelf |= Ask.window == rvui::Window::Languages || (Panes.IsValidIndex(From) && Panes[From].bShelf);
 	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
 	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
@@ -327,6 +328,8 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	rvui::Carry(RvJukebox(), Act);
 	if (Act.shoot) TakePicture(*Act.shoot);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
+	if (Act.map) RvShelf().map = *Act.map;
+	if (Act.start) { StartNew(); return; }
 	if (bOk || Act.each)
 	{
 		if (Act.go)
@@ -344,7 +347,8 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 		}
 		if (Act.close) { ClosePane(PaneOf(Slot)); return; }
 	}
-	SendUi(PaneOf(Slot));
+	if (Work.bShelf) SendShelf(); // The choices of the next game stand in several windows.
+	else SendUi(PaneOf(Slot));
 }
 
 void ARvPlayer::PressUi(int32 Value)

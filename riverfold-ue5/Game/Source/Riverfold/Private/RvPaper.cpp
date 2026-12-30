@@ -308,7 +308,9 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	FVector2D ToolPlace(Canvas->ClipX - W - 14 * S, 110 * S);
 	for (const ARvPlayer::FPane& Each : P.Panes) if (Each.bBar && Each.At.X >= 0) ToolPlace = FVector2D(FMath::Max(6.0 * S, Each.At.X - W - 8 * S), Each.At.Y);
 	const bool bNew = Pane.At.X < 0 && Pane.At.Y < 0;
-	if (bNew) Pane.At = Pane.bShelf && P.Sheet == RvNew ? FVector2D(668 * S, Roof) /* Beside the window for a new game. */ : Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, Roof + (Slot % 5) * 36 * S);
+	/* The rules and the add-ons of the next game stand beside the window that begins it. */
+	const ARvPlayer::FPane* Start = P.Panes.FindByPredicate([&](const ARvPlayer::FPane& Each) { return Each.bShelf && Each.Ask.window == rvui::Window::NewGame && Each.Slot != Slot && Each.At.X >= 0; });
+	if (bNew) Pane.At = Pane.bShelf && Start ? FVector2D(FMath::Max(6.0 * S, FMath::Min(Start->At.X + W + 10 * S, Canvas->ClipX - W - 6 * S)), Start->At.Y) : Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, Roof + (Slot % 5) * 36 * S);
 
 	APlayerController* PC = GetOwningPlayerController();
 	float Mx = -1, My = -1;

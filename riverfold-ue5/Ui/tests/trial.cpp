@@ -210,6 +210,18 @@ static void Play(Screen &screen, Trial::Line line, const std::function<void(int 
 				for (const EdgePtr &e : w.Net()->edges) if (e && e->tram) std::printf("     rails %u: %u to %u, %.0f m, kind %d\n", e->id, e->a, e->b, e->Length(), int(e->road));
 				for (auto &[id, v] : w.Roads()->vehicles) for (const Strip &x : v.way) std::printf("     way of %u, head %.1f, timer %d: type %d, edge %u %s, %.1f to %.1f\n", id, v.head, int(v.timer), int(x.type), x.lane.edge, x.lane.forward ? "on" : "back", x.from, x.end);
 				for (auto &[id, b] : w.Stops()->Plan()->berths) if (w.Stops()->Plan()->owners.at(b.station) == 1) std::printf("     stop %u of %u: edge %u, %.0f to %.0f, side %d\n", id, b.station, b.edge, b.from, b.to, int(b.side));
+				if (line == Trial::Line::Ship) for (auto &[id, ship] : w.Fleet()->ships) if (const SeaPtr sea = w.Fleet()->SeaFor(ship.Model().size)) {
+					const ShipSize &z = ship.Model().size;
+					std::printf("     ship %u needs %d deep, %d wide, %d high (decimetres)\n", id, z.draught, z.beam, z.height);
+					std::vector<std::pair<std::string, Vec2>> ends;
+					for (auto &[no, b] : w.Stops()->Plan()->berths) if (b.kind == StopKind::Dock && w.Stops()->Plan()->owners.at(b.station) == 1) ends.push_back({"dock " + std::to_string(b.station), b.line.at(b.line.size() / 2)});
+					for (auto &[no, y] : w.Fleet()->Harbour()->yards) if (y.company == 1) ends.push_back({"shipyard", y.Gate()});
+					for (auto &[name, p] : ends) { const int near = sea->Nearest(p, 200); std::printf("     %s at %.0f %.0f: water number %d\n", name.c_str(), p.x, p.y, near < 0 ? -1 : sea->part[size_t(near)]); }
+					for (size_t i = 0; i + 1 < ends.size(); i++) for (size_t j = i + 1; j < ends.size(); j++) {
+						const Vec2 p = ends[i].second, q = ends[j].second;
+						for (double t = 0; t < (q - p).Length(); t += 12) { const Vec2 m = p + (q - p) * (t / (q - p).Length()); const int at = sea->chart->IndexOf(m); if (at >= 0 && !sea->room[size_t(at)]) std::printf("     %s to %s, closed after %.0f m: %.1f m deep, %.1f m high\n", ends[i].first.c_str(), ends[j].first.c_str(), t, sea->chart->depth[size_t(at)] / 10.0, sea->chart->head[size_t(at)] / 2.0); }
+					}
+				}
 				for (auto &[id, y] : w.Roads()->Plan()->yards) if (y.company == 1) std::printf("     depot %u: edge %u at %.0f, side %d\n", id, y.edge, y.s, int(y.side));
 			}
 			if (m.what == Trial::What::Failed) for (auto &[id, owner] : w.Stops()->Plan()->owners) if (owner == screen.me.company) { Ask b = screen.me; b.window = Window::Station; b.about = id; Show(Make(w, b)); }
