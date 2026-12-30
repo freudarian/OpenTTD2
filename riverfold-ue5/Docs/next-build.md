@@ -228,6 +228,12 @@ The code of the game was read once for work that holds up the picture, and for w
 - "slow look at a new step" is `Adopt` after a normal step.
 - When none of these is there and "render" or "gpu" is high in "long frame", it is the engine: new shaders, or shadows and Lumen after much land changed.
 
+**The first road** (found in version 30: "Waited for PSO creation" in the log). The engine makes the programs of the graphics card early for components that come from a file. Ours are made with `NewObject` while playing, so it never did, and flat drawing on the screen (lines, pictures) is not made early for anybody. `RvWarm.cpp` now draws each material once in small squares before the camera, and models of each material, behind the loading picture; `DrawAll` draws a thick line and a picture below it. The loading picture waits as before until all programs are ready, so loading can take a little longer the first time after a new driver.
+
+- `bash Scripts/dev.sh first` forgets all programs, builds the six lines of the test and lists what was still missing (material, kind of piece, step of the drawing). Then `dev.sh first -RvNoWarm` shows what it was before. A line that stays: add that material to the list in `RvWarm.cpp`.
+- The log says how many kinds are drawn. No small squares may be seen when the loading picture goes away.
+- A new `AddPatch` with another material belongs in that list as well.
+
 Known, and left as it is, with the reason:
 
 - `ARvWorld::Do` copies the whole moment again after each click (`Take` with `bNew`), on the thread of the game. The answer must be there at once, because the tools go on with it. If "copies" is high, split `Take`: the gates and lamps of all roads (`TakeRoads`) are only needed when `Lanes` changed, and can come with the next step.
