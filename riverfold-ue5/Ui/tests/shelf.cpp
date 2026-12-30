@@ -160,6 +160,7 @@ static void Things()
 	d.name = "My lane";
 	Must(KeepThing(all, folder, {rvui::Keep::What::Design, d.name, TextOf(d)}).empty() && all->designs.size() == 1 && all->designs[0] == d, "a design");
 	{ std::ofstream out(folder / "strange.txt"); out << "face 1 2 x"; }
+	p.name = "Zoë";
 	{ std::ofstream out(folder / "copy.txt"); out << TextOf(p); }
 	const auto again = ReadKept(folder);
 	Must(again->faces.size() == 4 && again->designs.size() == 1 && again->designs[0] == d && again->faces[3].name == "Zoë" && again->faces[3].parts == p.parts, "read again after a restart, and strange files do no harm");

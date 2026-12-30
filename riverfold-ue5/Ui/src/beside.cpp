@@ -169,7 +169,7 @@ static Sheet BesidePanel(const World &w, const Ask &ask)
 	name.need = Need::Text; name.question = "A name for this design"; name.text = d.name; name.filled = true;
 	top.buttons.push_back(Grey(Press(3, "Save", "Keep", "Keep this design for later, also for other games", name, [ask, d](const Given &g) {
 		Design now = d;
-		now.name = g.text.substr(0, 60);
+		now.name = ShortText(g.text, 60);
 		Act act = Go(WithDesign(ask, now));
 		act.keep = Keep{Keep::What::Design, now.name, TextOf(now)};
 		act.done = "\"" + now.name + "\" is kept";

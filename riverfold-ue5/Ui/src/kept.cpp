@@ -45,7 +45,7 @@ bool WriteBeside(const fs::path &file, const std::string &text)
 /** A name on one line, that can be drawn. */
 static bool Plain(const std::string &name)
 {
-	return !name.empty() && name.size() <= 60 && name.find_first_not_of(' ') != std::string::npos && std::none_of(name.begin(), name.end(), [](char c) { return uint8_t(c) < 32 || c == 127; });
+	return !name.empty() && name.size() <= 60 && name.find_first_not_of(' ') != std::string::npos && IsText(name);
 }
 
 std::string TextOf(const Album::Portrait &face)
@@ -68,6 +68,14 @@ std::optional<Album::Portrait> FaceFrom(const std::string &text)
 	return out;
 }
 
+/** A design with something in it. Without that, any file with one short line would be a design. */
+static std::optional<Design> DesignIn(const std::string &text)
+{
+	auto design = DesignFrom(text);
+	if (design && (!Plain(design->name) || (design->left.empty() && design->right.empty()))) return {};
+	return design;
+}
+
 static const auto BY_NAME = [](const auto &a, const auto &b) { return a.name < b.name; };
 
 std::shared_ptr<const Album> ReadKept(const fs::path &folder)
@@ -83,7 +91,7 @@ std::shared_ptr<const Album> ReadKept(const fs::path &folder)
 		bytes << in.rdbuf();
 		const std::string text = bytes.str();
 		if (auto face = FaceFrom(text)) { if (all->faces.size() < Album::MOST) all->faces.push_back(std::move(*face)); }
-		else if (auto design = DesignFrom(text); design && Plain(design->name) && all->designs.size() < Album::MOST) all->designs.push_back(std::move(*design));
+		else if (auto design = DesignIn(text); design && all->designs.size() < Album::MOST) all->designs.push_back(std::move(*design));
 	}
 	/* Two files with one name, because the player copied one: the first counts. */
 	auto tidy = [](auto &list) { std::stable_sort(list.begin(), list.end(), BY_NAME); list.erase(std::unique(list.begin(), list.end(), [](const auto &a, const auto &b) { return a.name == b.name; }), list.end()); };
@@ -107,7 +115,7 @@ std::string KeepThing(std::shared_ptr<const Album> &all, const fs::path &folder,
 	std::optional<Album::Portrait> person;
 	std::optional<Design> design;
 	if (!keep.text.empty()) {
-		if (face) person = FaceFrom(keep.text); else design = DesignFrom(keep.text);
+		if (face) person = FaceFrom(keep.text); else design = DesignIn(keep.text);
 		if (face ? !person || person->name != keep.name : !design || design->name != keep.name) return "This name cannot be used.";
 	}
 	if (face) Change(next->faces, keep.name, person); else Change(next->designs, keep.name, design);

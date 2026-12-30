@@ -358,7 +358,7 @@ Sheet MakeFaceMaker(const World &w, const Ask &given)
 		Input name;
 		name.need = Need::Text; name.question = "A name for this face"; name.text = c->manager.substr(0, 60); name.filled = true;
 		keep.buttons.push_back(Press(33, "Save", "For other games", "Keep this face, so that you can take it in another game too", name, [face, go = Try(ask, face, thrown)](const Given &g) {
-			Album::Portrait p{g.text.substr(0, 60), face};
+			Album::Portrait p{ShortText(g.text, 60), face};
 			Act act = Go(go);
 			act.keep = Keep{Keep::What::Face, p.name, TextOf(p)};
 			act.done = "\"" + p.name + "\" is kept";

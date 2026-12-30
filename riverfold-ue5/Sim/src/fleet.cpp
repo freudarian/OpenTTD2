@@ -8,7 +8,7 @@ namespace rv {
 
 using namespace tune;
 
-static std::string Tidy(const std::string &name) { std::string s = name.substr(0, 40); std::erase_if(s, [](char c) { return uint8_t(c) < 32; }); return s; }
+static std::string Tidy(const std::string &name) { return ShortText(name, 40); }
 static Answer No(const std::string &why) { return {false, why, 0, 0}; }
 
 std::string Dispatch::NewName(uint8_t company) const

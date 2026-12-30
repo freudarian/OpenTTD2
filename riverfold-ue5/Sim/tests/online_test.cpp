@@ -137,6 +137,20 @@ static void TestSecrets()
 	s(lock, q, p);
 	Check(std::string(s.bytes.begin(), s.bytes.end()).find("sesame") == std::string::npos, "nothing readable is kept or sent");
 	Check(IsText("Aan de Rivier, \xC3\xA9\xE2\x82\xAC\xF0\x9F\x9A\x82") && !IsText("a\nb") && !IsText("\xC0\x80") && !IsText("\xED\xA0\x80") && !IsText("a\xE2\x80\xAE") && !IsText("\xF0\x9F"), "good and bad text");
+	{
+		/* A name of a vehicle or a depot: never half a letter, because a saved game with that would not open. */
+		const std::string train = std::string(39, 'a') + "\xC3\xA9";
+		Check(ShortText(train, 40) == std::string(39, 'a') && ShortText(train, 41) == train && ShortText("a\nb\xC3", 40) == "ab" && ShortText("\xC3\xA9\x80", 40).empty() && ShortText("", 40).empty(), "a short name has whole letters");
+		uint32_t dice = 1;
+		bool all = true;
+		for (int k = 0; k < 20000 && all; k++) {
+			std::string any;
+			for (int n = 0; n < 24; n++) { dice = dice * 1664525u + 1013904223u; const uint8_t b = uint8_t(dice >> 24); any += char(k & 1 ? b : (b & 3) ? 0x80 | (b & 0x3F) : 0xC0 | (b & 0x3F)); }
+			const std::string is = ShortText(any, 16);
+			all = is.size() <= 16 && IsText(is);
+		}
+		Check(all, "whatever comes in");
+	}
 }
 
 /* PBKDF2 with an own salt of 32 bytes cannot use the examples of the RFC, so this is compared with what Python's hashlib gives. */
