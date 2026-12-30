@@ -6692,6 +6692,14 @@ en The hill is not high enough here for a tunnel.
 # to
 en The hill is too wide here: no other side within 3 km.
 # to
+en Look out
+# to
+en no ship fits below this bridge: draw it {1} higher, or let it open for ships
+# to
+en Ships below it
+# to
+en up to {1} high
+# to
 en A tunnel
 # to
 en A bridge
@@ -9248,8 +9256,6 @@ en A depot for trams
 # to
 en A depot for buses and trucks
 # to
-en Look out
-# to
 en on the other side of the road, because there is no room on this one
 # to
 en of tram track
@@ -11069,6 +11075,150 @@ en Show only names with these letters
 en Search for {1}
 # to
 
+# Ui start
+en New game
+# to
+en Drawing the land.
+# to
+en {1} with {2}, {3}. {4} is water. The highest point lies at {5} m.
+# to
+en Begin this game. A large world takes a while to make
+# to
+en Begin this game
+# to
+en Another world
+# to
+en The same choices with other land
+# to
+en The number of the world. The same number and the same choices give the same land
+# to
+en World {1}
+# to
+en Type the number of a world that you know
+# to
+en All rules
+# to
+en Every rule of the next game: loans, prices, trains, disasters
+# to
+en What the next game brings along
+# to
+en Nature
+# to
+en Towns and industries
+# to
+en Game and rivals
+# to
+en Heights
+# to
+en Size, land and climate
+# to
+en Sea, rivers, lakes and woods
+# to
+en How many there are, and how towns grow
+# to
+en Years, money, and companies of the computer
+# to
+en From west to east
+# to
+en How large the map is.
+# to
+en From south to north
+# to
+en It need not be a square.
+# to
+en How high the hills are.
+# to
+en Flat
+# to
+en Hills
+# to
+en Mountains
+# to
+en High mountains
+# to
+en It decides the weather, the industries and the houses.
+# to
+en North, with snow
+# to
+en South, with desert
+# to
+en Toy land
+# to
+en Roughness
+# to
+en Smooth slopes, or many small bumps.
+# to
+en Variety
+# to
+en How different one region is from another.
+# to
+en How much of the land lies in the snow.
+# to
+en Only in the north.
+# to
+en How much of the land is desert.
+# to
+en Only in the south.
+# to
+en Sea
+# to
+en About how much of the map is sea.
+# to
+en The sea lies
+# to
+en At which sides of the map.
+# to
+en At no side
+# to
+en All around
+# to
+en North and south
+# to
+en East and west
+# to
+en Rivers
+# to
+en Ships can use the wide ones.
+# to
+en Lakes
+# to
+en Water between the hills.
+# to
+en Wetlands
+# to
+en Soft ground. Building there costs more.
+# to
+en Woods, and trees between the fields.
+# to
+en How many there are in the beginning.
+# to
+en Large towns
+# to
+en How many of them are cities.
+# to
+en What fits the map
+# to
+en Names of places
+# to
+en In which language towns have their names.
+# to
+en Dutch
+# to
+en German
+# to
+en French
+# to
+en Nordic
+# to
+en Spanish
+# to
+en Invented
+# to
+en From an add-on
+# to
+en Choice
+# to
+
 # Ui stations
 en My stations
 # to
@@ -12380,6 +12530,8 @@ en loan $ {1}
 # to
 en no limit
 # to
+en drawing of the windows
+# to
 en Saving...
 # to
 en {1} new in the chat
@@ -12405,6 +12557,8 @@ en Keeping this in a file comes in a later version
 en Click on a station
 # to
 en Click on one of your vehicles, or choose one in the list
+# to
+en ImageWrapper
 # to
 en Ctrl + scroll: turn, or the other side. Right button: ready
 # to
@@ -12566,8 +12720,6 @@ en Camera: pictures, small views, what to see
 # to
 en Back to the game
 # to
-en New game
-# to
 en Sound, music and choices
 # to
 en Quit
@@ -12579,36 +12731,6 @@ en Your company: loan, colours, headquarters
 en All companies
 # to
 en Game: sound, music, settings and saved games
-# to
-en Flat
-# to
-en Hills
-# to
-en Mountains
-# to
-en High mountains
-# to
-en North, with snow
-# to
-en South, with desert
-# to
-en Toy land
-# to
-en Start year
-# to
-en Rivals are
-# to
-en Counts
-# to
-en Free building
-# to
-en Add-ons: {1}
-# to
-en All rules
-# to
-en World number {1}
-# to
-en A large world takes a while to make.
 # to
 en Sound and music
 # to
@@ -12663,4 +12785,6 @@ en Copy MP3 files into the folder MP3 beside the game
 
 # Game RvWorld
 en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
+# to
+en look at a new step
 # to
