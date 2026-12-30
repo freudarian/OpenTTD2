@@ -144,5 +144,39 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 3. **Two computers**, later: nobody has tried this yet. The firewall of Windows asks once.
 4. **Far shapes**: `-RvFarTowns` and `-RvFarWorks` are both off. Measure them each alone, and together, above a large town and above a large industry. If they win and look the same from 1,300 m, turn them on.
 5. **Snow**: people, cows and goods have no white backs. Calm banks have ice while snow lies.
+6. **Saved games of version 28** stand in the new list and open. The folder is the same, `Saved/SaveGames/*.riverfold`.
 
 Not there yet: own models and sounds of add-ons, also those that come from a host. Languages of a host do work.
+
+## Hitches and memory
+
+The code of the game was read once for work that holds up the picture, and for what only grows. Repaired, each in a commit that can be taken alone:
+
+| Commit | What | How to see it with `-RvSlow` |
+| --- | --- | --- |
+| 045997958 | The look ahead of the bar tools (ten times in a second) runs on a worker | "slow hand" while drawing a road from the bar |
+| 6f9d13198 | The log also names clicks, the player, the windows and new steps | see below |
+| c5c37ac7c | Pictures of the tool windows and buttons of the bars are made on workers | "slow drawing of the windows" when a bar opens for the first time |
+| 295168a92 | Animals and people are looked for on a worker, also when a town builds a street | "traffic" in "slow parts", low flight over towns |
+| 893652aba | Houses more than 12 km away let go of their lists | memory after a flight over the whole region |
+| 24fc2376f | All sounds are read behind the loading screen | no "slow reading of a sound" after the first seconds |
+
+**The frame of about 170 ms while drawing a road** is not explained by one thing that can be measured without Unreal. The rules themselves need 25 ms at most for a click, measured in the container in a world of 8 km, and the look ahead 5 ms. So fly to a town, draw ten pieces of road with `-RvSlow`, and read the lines around each "long frame":
+
+- "slow click: ... waits" is the step of the rules that was still running; "rules" the building itself; "copies" the copy of the world for the picture (`Take`); "shows" what `FollowNetwork` does.
+- "slow look at a new step" is `Adopt` after a normal step.
+- When none of these is there and "render" or "gpu" is high in "long frame", it is the engine: new shaders, or shadows and Lumen after much land changed.
+
+Known, and left as it is, with the reason:
+
+- `ARvWorld::Do` copies the whole moment again after each click (`Take` with `bNew`), on the thread of the game. The answer must be there at once, because the tools go on with it. If "copies" is high, split `Take`: the gates and lamps of all roads (`TakeRoads`) are only needed when `Lanes` changed, and can come with the next step.
+- `ShowLoose` never takes instances away, because the engine then forgets how fast the others move and they get smeared. After a night in a large town the hidden ones stay. If "loose" shows up in "slow parts", take them away in a frame in which the camera jumps.
+- The joints of all monorails are found again when any road is built (`JointsOf` in RvTraffic.cpp). Cheap without many monorails.
+- A window of the library is made by the worker of the rules, but a click makes it at once on the thread of the game. "slow player" tells.
+- A song is read when it begins: "slow beginning of a song". If that is more than some milliseconds, ask for it with `LoadPackageAsync` a few seconds earlier.
+
+**Possible errors of the compiler**, because Epic's pages for them could not be read from here: `FImageUtils::DecompressImage(const void*, int64, FImage&)`, `FImage::ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB)` and `FModuleManager::Get().LoadModule` in RvPlayer.cpp (pictures of the tools, c5c37ac7c).
+
+**Tests without Unreal:** `ui_trial_beside_bus` and so on look ahead on another thread while the world goes on. With ThreadSanitizer (GCC) six lines in world 7 gave no warning. Six lines one after the other in world 5 (`./trial all 5`) still fail for the ship, which finds no way by water: known, with the vehicles thread. Each line alone in world 5 passes.
+
+What a new player misses in the first ten minutes: [first-minutes.md](first-minutes.md), only a proposal.

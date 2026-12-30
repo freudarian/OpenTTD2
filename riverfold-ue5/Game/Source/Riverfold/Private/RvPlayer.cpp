@@ -1,3 +1,4 @@
+#include "RvPlayer.h"
 #include "RvPaper.h"
 #include "RvWorld.h"
 #include "rvui/field.h"

@@ -92,6 +92,7 @@ USoundWave* ARvWorld::WaveOf(Sound What, const Timbre& Tone)
 	{
 		const FString File = UTF8_TO_TCHAR(Name.c_str());
 		if (const TObjectPtr<USoundWave>* Known = Waves.Find(File)) { if (*Known) return *Known; continue; }
+		const FRvSlow Slow(TEXT("reading of a sound"));
 		USoundWave* Wave = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Generated/Sound/S_%s.S_%s"), *File, *File), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		Waves.Add(File, Wave);
 		if (!Wave) continue;
@@ -294,6 +295,7 @@ void ARvWorld::PlayMusic(float Real)
 	if (Now.begins || (!bSilent && !Now.paused && !MusicPlayer->IsPlaying() && Now.at < Is.seconds - 1))
 	{
 		const FString File = FString(UTF8_TO_TCHAR(Is.file)).ToLower().Replace(TEXT("-"), TEXT("_"));
+		const FRvSlow Slow(TEXT("beginning of a song"));
 		USoundWave* Wave = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Generated/Sound/M_%s.M_%s"), *File, *File), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (Now.begins) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s begins, %s"), Seconds, *File, Wave ? TEXT("file found") : TEXT("FILE MISSING"));
 		if (!Wave) return;
@@ -313,6 +315,16 @@ void ARvWorld::PlayMusic(float Real)
 void ARvWorld::PlaySounds(float Delta)
 {
 	if (!Shared) return;
+	/* The files are read behind the loading screen, one in a frame. Else the first train, the first hammer and the first rain each hold up the picture. */
+	for (bool bOne = false; !bOne && WavesRead < SOUNDS * 4; WavesRead++)
+	{
+		const Sound What = Sound(WavesRead / 4);
+		Timbre Tone;
+		Tone.kind = uint8(WavesRead % 4);
+		if (Tone.kind && Tone.kind >= SpecOf(What).kinds) continue;
+		WaveOf(What, Tone);
+		bOne = true;
+	}
 	/* With -RvSoundLog the log tells every three seconds what plays. */
 	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("RvSoundLog"));
 	if (bLog && FMath::FloorToInt(SoundClock / 3) != FMath::FloorToInt((SoundClock + Delta) / 3))
