@@ -303,6 +303,7 @@ public:
 	rvui::Reply UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse);
 	std::optional<rvui::Load> LiftUi(const rvui::Ask& Ask, const rvui::Spot& Spot); ///< Dragging in windows: see Docs/keys.md.
 	rvui::Landing OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot);
+	bool WithWorld(TFunctionRef<void(const rv::World&)> Work);           ///< Between two steps, on the thread of the game. False: there is no world yet.
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:

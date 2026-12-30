@@ -388,7 +388,7 @@ static int32 SpotAt(const ARvPlayer& P, const FVector2D& At, rvui::Spot& Out)
 bool ARvPlayer::LiftAt(const FVector2D& At, const FRvButton& Pressed)
 {
 	/* Only rows and cells. A button that asks something, or the head of a window, works at once. */
-	if (Pressed.Act != ERvAct::Ui || bUiAsked || bHand || (Pressed.Value < 0 && Pressed.Value > -1000000) || Pressed.Value <= -2000000 || Pressed.Value >= int32(UiActs.size())) return false;
+	if (Pressed.Act != ERvAct::Ui || bUiAsked || HasHand() || (Pressed.Value < 0 && Pressed.Value > -1000000) || Pressed.Value <= -2000000 || Pressed.Value >= int32(UiActs.size())) return false;
 	rvui::Spot Spot;
 	const int32 i = SpotAt(*this, At, Spot);
 	if (i < 0 || UiSpots[i].bButton || Spot.row == rvui::NO_ROW) return false;

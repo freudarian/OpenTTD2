@@ -8,6 +8,7 @@
 #include "rvui/tools.h"
 #include "rvui/drag.h"
 #include "rvui/keys.h"
+#include "rvui/bars.h"
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "RvPlayer.generated.h"
@@ -21,7 +22,7 @@ struct FRvKeys;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show };
+enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show, Bar };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
 enum ERvSheet { RvNoSheet, RvGame, RvNew };
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
@@ -97,7 +98,7 @@ public:
 	uint32 Chosen = 0;                 ///< The vehicle that was looked at last: the camera follows this one.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
-	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false; };
+	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false; };
 	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; };
 	TArray<FPane> Panes;                     ///< The open windows. The last one lies on top.
 	bool bUi = false, bUiAsked = false;      ///< A window is open. A button waits for an answer.
@@ -112,6 +113,14 @@ public:
 	TArray<FUiSpot> UiSpots;                 ///< Rows, cells and buttons of the windows as they were drawn, for dragging. The last one lies on top.
 	int32 UiDrag = -1, UiOver = -1;          ///< The window that is pulled by its head, and the one under the mouse.
 	FVector2D UiGrip = FVector2D::ZeroVector;
+	rvui::Bench Bench;                       ///< The build bars: one for each kind of transport, and the tool that one of them gave. See Docs/bars.md.
+	rvui::Preview Seen;                      ///< What a click with the tool in the hand would do: marks on the land and words beside the mouse.
+	uint64 SeenKey = 0;
+	int32 BenchDone = 0;                     ///< How often a tool of a bar built something.
+	void OpenBar(int32 Which);               ///< A place in rvui::Bars(). The bar that is open closes.
+	void SyncBench();                        ///< The windows of the bar and of its tool follow the bench.
+	rvui::Ask Who() const;
+	bool HasHand() const { return bHand || Bench.hand.has_value(); }
 	rvui::Hand Hand;                         ///< A tool of the library Ui, such as "Add stops" of the orders.
 	bool bHand = false, bHandDown = false, bHandWas = false;
 	double HandWait = 0;
@@ -129,7 +138,7 @@ public:
 	void AnswerOnMap(const FVector2D& At);
 	uint32 StationNear(const FVector2D& At) const;
 	uint32 VehicleNear(const FVector2D& At, int32 Sort) const;
-	void DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false);
+	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
 	void PressUi(int32 Value);
 	void GiveUi(int32 Value);
 	bool TypeUi(APlayerController* PC);
@@ -289,6 +298,9 @@ private:
 	double StoryAt = -1;
 	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
+	void DrawSeen(ARvPlayer& P, float S);                ///< The preview of a tool of the library Ui.
+	UTexture2D* Choice(const char* Name);                ///< A picture of something to choose, from Content/Choices. Null: there is none.
+	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Choices;
 	void DrawMusic(ARvPlayer& P, float S);
 	void DrawPaper(ARvPlayer& P, float S);
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);

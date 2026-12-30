@@ -240,6 +240,13 @@ rvui::Hand ARvWorld::TakeHand(const rvui::Ask& Ask)
 	Settle();
 	return rvui::Take(*Shared->World, Ask);
 }
+bool ARvWorld::WithWorld(TFunctionRef<void(const rv::World&)> Work)
+{
+	if (!Shared || !Shared->World) return false;
+	Settle();
+	Work(*Shared->World);
+	return true;
+}
 rvui::Reply ARvWorld::UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse)
 {
 	rvui::Reply None; None.hand = Hand;

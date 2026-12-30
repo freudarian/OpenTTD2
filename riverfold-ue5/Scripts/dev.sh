@@ -1,6 +1,8 @@
 #!/bin/bash
 # For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | film NAME
 cd "$(dirname "$0")/.."
+# The pictures of what a player can choose: the game reads them from its Content folder.
+mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Game/Content/Choices/ 2>/dev/null
 UE=${UE:-/f/Engines/Unreal/UE_5.9/Engine}; P="$(cygpath -m "$PWD")/Game/Riverfold.uproject"
 case $1 in
 build) "$UE/Build/BatchFiles/Build.bat" RiverfoldEditor Win64 Development -Project="$P" -WaitMutex 2>&1 | grep -E "error|warning C|Result|executor:" ;;

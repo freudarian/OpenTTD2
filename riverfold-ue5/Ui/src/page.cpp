@@ -165,7 +165,6 @@ private:
 	/** Colour alone never tells: a bar is only coloured as its text is. */
 	static std::string TipOf(const Button &b) { return b.enabled || b.why.empty() ? b.tip : b.tip.empty() ? b.why : b.tip + "\n" + b.why; }
 
-	const Option *Now(const Button &b) const { for (const Option &o : b.input.options) if (o.now) return &o; return nullptr; }
 	std::string LabelOf(const Button &b) const
 	{
 		if (b.shape == Shape::Field) return b.input.text.empty() ? b.text.empty() ? "Search" : b.text : b.input.text;

@@ -34,7 +34,7 @@ void ARvPlayer::UpdateTips(float Delta)
 
 	/* Beside the mouse. */
 	const bool bLine = (Tool == RvDrawRoad || Tool == RvDrawTrack) && bChain, bBrush = Tool >= RvRaise && Tool <= RvFlatten, bTake = Tool == RvRemove;
-	if (bHand || !bHasPoint || !(bLine || bBrush || bTake)) { Tip = {}; TipWait = 1; }
+	if (HasHand() || !bHasPoint || !(bLine || bBrush || bTake)) { Tip = {}; TipWait = 1; }
 	else if (TipWait >= 0.1)
 	{
 		if (bLine)
@@ -62,7 +62,7 @@ void ARvPlayer::UpdateTips(float Delta)
 	}
 
 	/* The track that the own trains have claimed, while a signal is in the hand. */
-	if (Tool != RvSignal && !(bHand && Hand.ask.window == rvui::Window::PlaceSignals)) { Claims.clear(); ClaimWait = 1; }
+	if (Tool != RvSignal && !(HasHand() && (Bench.hand ? *Bench.hand : Hand).ask.window == rvui::Window::PlaceSignals)) { Claims.clear(); ClaimWait = 1; }
 	else if (ClaimWait >= 0.3)
 	{
 		const double Far = FMath::Clamp(Distance * 1.2, 300.0, 3000.0);

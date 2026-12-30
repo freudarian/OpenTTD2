@@ -163,7 +163,7 @@ bool ARvPlayer::MapMouse(bool bMouse, const FVector2D& At, bool bPressed, bool b
 		M.Clicked.Reset();
 		const bool bThing = Hit.what > rvui::MapHit::What::Land;
 		if (Hit.what != rvui::MapHit::What::Nothing) GoTo(FVector2D(Hit.place.x, Hit.place.y), bThing ? 700.0 : FMath::Max(300.0, WantedDistance));
-		if (const rvui::Ask Next = rvui::AboutHit(M.Ask, Hit); bThing && Next.window != rvui::Window::None && !bHand && (Tool == RvLook || Tool == RvTrain))
+		if (const rvui::Ask Next = rvui::AboutHit(M.Ask, Hit); bThing && Next.window != rvui::Window::None && !HasHand() && (Tool == RvLook || Tool == RvTrain))
 			OpenUi(Next, -2); // -2: from a window that is not one of the panes, so the map stays open beside it.
 	}
 	if (M.Hold != FRvMap::EHold::Nothing)
@@ -267,7 +267,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	if (PicW < 64 || PicH < 64) { M.Frame = FBox2D(ForceInit); return; }
 	const float W = PicW + Side + 3 * Pad, H = PicH + Head + Pad;
 	/* A tool of the windows has its options at the right side: then the map stands beside them. */
-	const float Taken = P.bHand && Canvas->ClipX - 568 * S > W ? 554 * S : 0;
+	const float Taken = P.HasHand() && Canvas->ClipX - 568 * S > W ? 554 * S : 0;
 	const FVector2D Usual(Canvas->ClipX - W - 14 * S - Taken, Top), Most(FMath::Max(0.f, Canvas->ClipX - W), FMath::Max(Top, Canvas->ClipY - H));
 	FVector2D Corner = Usual;
 	if (!M.bLarge)
