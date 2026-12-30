@@ -65,6 +65,9 @@ RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 
 | The same with the build bars, several windows, own MP3s and the buildings of the worlds (2026-12-30, version 28) | 81 | 15.2 ms | 17.9 ms | 22.5 ms |
 | The same with the paper windows, the evening, near things, night lights and shores (2026-12-30, version 29) | 79 | 15.8 ms | 18.4 ms | 22.4 ms |
 | The same with playing together and only the build bars (2026-12-30, version 30) | 80 | 15.3 ms | 17.8 ms | 167.5 ms, once: the first piece of road waits for a pipeline of the graphics card; else 21.2 ms |
+| The same with the crash report of its own and the first road made ready (2026-12-30, version 31) | 79 | 15.5 ms | 19.8 ms | 397.8 ms, once in the fast flight of the first run; the second run 22.6 ms |
+| The same with the first part of the balance and loading for rivals (2026-12-30, version 32) | 77 | 16.7 ms | 19.6 ms | 404.6 ms, once in the fast flight of the first run after packaging |
+| The same with choosing vehicles on the land and the second part of the balance (2026-12-30, version 33) | 75 | 16.4 ms | 19.4 ms | 24.1 ms. The second and third start stuttered in the first minute (56 and 59 fps, 99% 104 and 79 ms), the first, fourth and fifth did not; the cause is not known |
 | Lumen on, first real map (The River Bend) | 84 | 15.6 ms | 17.6 ms | 26.9 ms |
 | Lumen off, first real map | 99 | 13.1 ms | 14.3 ms | 18.7 ms |
 | Lumen on, town of 336 houses | 85 | 14.6 ms | 16.3 ms | 21.2 ms |
