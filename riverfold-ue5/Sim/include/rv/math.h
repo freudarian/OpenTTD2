@@ -28,6 +28,12 @@ double Atan2(double y, double x);
 double Acos(double x);
 double Exp(double x);
 
+/**
+ * The sides of the world, decided here for all texts, names, the sun and the sea. North is +y. In the picture, who looks along +y has +x at the LEFT, so east is -x.
+ * For the same reason Vec2::Left(), a turn from x towards y, lies at the right hand of who looks along the vector.
+ */
+constexpr double EAST = -1; ///< Times x: metres to the east.
+
 struct Vec2 {
 	double x = 0, y = 0;
 	Vec2 operator+(Vec2 o) const { return {x + o.x, y + o.y}; }
@@ -37,7 +43,7 @@ struct Vec2 {
 	double Cross(Vec2 o) const { return x * o.y - y * o.x; }
 	double Length() const { return std::sqrt(x * x + y * y); }
 	Vec2 Unit() const { double l = Length(); return l > 1e-12 ? Vec2{x / l, y / l} : Vec2{1, 0}; }
-	Vec2 Left() const { return {-y, x}; } ///< A quarter turn from x towards y.
+	Vec2 Left() const { return {-y, x}; } ///< A quarter turn from x towards y. In the picture that is at the right hand: see EAST.
 };
 
 struct Vec3 {

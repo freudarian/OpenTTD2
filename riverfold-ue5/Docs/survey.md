@@ -10,7 +10,7 @@ Ask it on the thread of the game when the mouse has stood still for a moment, no
 
 ## The map window
 
-`MapPlan::Picture` draws the land, once for each zoom. `DrawMap(world, view, low, high, width, height, company, companies)` gives what lies on it, with nothing where nothing is: one number for each pixel, `0xAARRGGBB`, from the north-west corner. Draw it over the land.
+`MapPlan::Picture` draws the land, once for each zoom. `DrawMap(world, view, low, high, width, height, company, companies)` gives what lies on it, with nothing where nothing is: one number for each pixel, `0xAARRGGBB`, from the corner with small x and large y. On the screen +x is at the left (see `rv::EAST`), so turn it over, and draw it over the land.
 
 | View | What it shows |
 |---|---|

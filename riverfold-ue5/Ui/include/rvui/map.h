@@ -17,7 +17,7 @@ const std::vector<Maker> &MapWindows();
 struct MapPicture {
 	Vec2 low, high;
 	int width = 0, height = 0;
-	std::vector<uint32_t> pixels;          ///< 0xAARRGGBB, from the north-west corner. Clear where nothing is.
+	std::vector<uint32_t> pixels;          ///< 0xAARRGGBB, from the corner with small x and large y, the north-east: turn the picture over for the screen. Clear where nothing is.
 	uint32_t number = 0;                   ///< Another one: make the texture again.
 };
 

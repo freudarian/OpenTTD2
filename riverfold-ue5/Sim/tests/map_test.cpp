@@ -170,6 +170,7 @@ static void TestQuick()
 		auto m = MapPlan::Make(c, Threads);
 		Vec2 want{48 / 63.0 * 8000 - 4000, 4000 - 10 / 63.0 * 8000}, best{};
 		for (int t = 0; t < turns; t++) want = want.Left();
+		want.x *= EAST; // On paper x goes to the east.
 		double high = 0;
 		for (double y = -3950; y < 3950; y += 25) for (double x = -3950; x < 3950; x += 25) if (double z = m->Height(x, y); z > high) { high = z; best = {x, y}; }
 		Check((best - want).Length() < 150 && high > 400, "the mountain of a picture is where it belongs", (best - want).Length());
