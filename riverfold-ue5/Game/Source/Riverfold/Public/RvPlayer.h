@@ -27,6 +27,9 @@ class UTextureRenderTarget2D;
 /** The numbers of the tools on the bar. The brushes come first, in the order of rv::Brush. */
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
+/** Whether the tools of before the build bars still have their buttons and keys. The one line to change is in RvPlayer.cpp; -RvOnlyBars tries it. */
+bool RvOldTools();
+
 /** What the buttons of the windows do. */
 enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show, Bar };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
@@ -246,12 +249,17 @@ public:
 	FString Message;                   ///< Shown for a few seconds.
 	double MessageTime = 0;
 	bool bGoodNews = false, bShowPanels = false;
+	static bool TestsLines();          ///< -RvLines: whole lines with the real mouse, RvLineTest.cpp.
 	static FBox2D BarButton(int32 Tool, const FVector2D& Screen); ///< Where a tool lies on the screen.
 
 private:
 	void Load(float Delta);
 	void Play(float Delta);
 	void PressKeys(float Delta);
+	/* Whole lines with the real mouse, -RvLines: RvLineTest.cpp. */
+	void PressLines(float Delta);
+	int32 ButtonAt(const FVector2D& At) const;
+	TSharedPtr<struct FRvLineTest> LineTest;
 	void RunTest(float Delta);
 	void FinishTest();
 	void PlaceCamera(float Delta);

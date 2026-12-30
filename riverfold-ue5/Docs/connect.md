@@ -21,8 +21,9 @@ Everything below is on claude/project-thread-69k0le after 0585ce2e1 and b1b79bc7
 | 9 | **Words beside the mouse and marks** (group 3, points 4 and 5): the price before removing, measurements, claimed track, money that floats up. Both `DrawTip` and `DrawSeen` now use the same note. | `RvTips.cpp`, a55077932 | The rules are asked while a step runs: `Glance` waits after one second. | Remove a road; raise land; a signal in the hand; a train that arrives with cargo. |
 | 10 | **Faces and pictures of stories**; the best results of all games in `Saved/best.txt`. | `RvFaces.cpp`, 5a2eb0e75 | A face stays empty: it is made on a worker. | Company, Face; a scenario with a picture. |
 | 11 | **Choices that stay after a restart**: size, dark, songs, names over the land. | `TextOfLikes` in `RvKeys.cpp` | Not kept, because a test runs: tests never change the settings of the player. | Dark and 125 per cent, then start again. |
+| 12 | **Whole lines with the real mouse**: bus, truck, train, tram, ship, aircraft, built with buttons only. The same clicks work without Unreal. | `RvLineTest.cpp`, [bars.md](bars.md) "Whole lines" | The report names the button that is missing or covered. | `-RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvYear=1960 -RvRivals=0`, then the same with `-RvOnlyBars`. When both pass: `bOldTools` to false. |
 
-New wrappers: `UiPage.cpp` and `UiPaint.cpp`. New headers of Unreal: `CanvasItem.h`, `TextureResource.h`, `Misc/ScopeExit.h`. No new module.
+New wrappers: `UiPage.cpp`, `UiPaint.cpp` and `UiTrial.cpp`. New headers of Unreal: `CanvasItem.h`, `TextureResource.h`, `Misc/ScopeExit.h`. No new module.
 
 **Left out on purpose.** `DrawView` in `RvPaper.cpp` is the place for the picture of a camera in a window (group 7): now a dark rectangle. Pictures of saved games come with group 6. Translations: set `say` in `PaperLook`, and all windows follow. The test `ClickBar` looks for its button where it was drawn: a button that a scrolled window hides is not found.
 

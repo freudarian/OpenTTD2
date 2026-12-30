@@ -126,18 +126,22 @@ static void Play(World &w, Trial::Line line)
 int main(int argc, char **argv)
 {
 	using namespace rvui;
-	const std::string part = argc > 1 ? argv[1] : "";
-	for (int i = 0; i < int(Trial::Line::COUNT); i++) if (part.empty() || part == Trial::NameOf(Trial::Line(i))) {
+	/* All: one after the other in one world, as the game does it with -RvLines. */
+	const std::string part = argc > 1 ? argv[1] : "all";
+	std::optional<World> w;
+	for (int i = 0; i < int(Trial::Line::COUNT); i++) if (part == "all" || part == Trial::NameOf(Trial::Line(i))) {
 		/* A world as a new game has it: towns, industries, and nobody at work yet. */
-		MapChoices c;
-		c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : 5; c.width = c.depth = 8; c.first_year = 1960;
-		NewGame g;
-		g.map = MapPlan::Make(c, Threads);
-		g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
-		World w(g, Threads);
-		const Parallel threads = Threads;
-		for (int n = 0; n < World::MONTH; n++) { w.Step(&threads); w.changed.clear(); }
-		Play(w, Trial::Line(i));
+		if (!w) {
+			MapChoices c;
+			c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : 5; c.width = c.depth = 8;
+			NewGame g;
+			g.map = MapPlan::Make(c, Threads);
+			g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
+			w.emplace(g, Threads);
+			const Parallel threads = Threads;
+			for (int n = 0; n < World::MONTH; n++) { w->Step(&threads); w->changed.clear(); }
+		}
+		Play(*w, Trial::Line(i));
 	}
 	std::printf("%d failed\n", failures);
 	return failures != 0;
