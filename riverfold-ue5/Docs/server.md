@@ -75,11 +75,26 @@ It shows what the server tells and types what you type. `leave` goes away, the s
 
 The line of the players themselves is not hidden (`Docs/connection.md`).
 
+## From inside the game
+
+Off by itself. With `Commands in the game = yes` in `server.txt` and a password for managers, the owner can play along and type the same commands in the console of the game:
+
+1. "Tools for makers" on in "Your choices". The key left of the 1 opens the console ([makers.md](makers.md)).
+2. `server password`. The next line is the password: it is shown as dots, and does not go into the lines above, the file of the console, the arrows or a report.
+3. `server help`, `server players`, `server set Interest 4%` and so on. The answer comes in the same panel, only for who asked.
+
+- The owner sees at the server, and in `log.txt`, who typed what: `Anna (3) > remove bert`. Also who became a manager, and who gave a wrong password, with the address.
+- After two wrong passwords an address waits, each time longer, up to a minute. This is the same count as for the password of the game.
+- `password`, `control`, `log`, `stop` and `move` only work at the server itself, or with control from outside (not `password`). They would shut the owner out, or let somebody into the company of others. `players` leaves out the addresses.
+- Another password for managers ends the rights of everybody who had the old one.
+- The line of a player is not hidden (`connection.md`). The password itself never travels, but who listens can read the commands and their answers.
+- A game that somebody hosts from the picture takes no such lines: that player has the windows.
+
 ## For who builds on it
 
 - `Server` (`rvserver/server.h`) knows no screen and no keyboard: `Begin`, then `Update` sixty times in a second, `Type`, `Fresh`. The tests run it in the same way as `main.cpp`.
-- `online::Host` with an empty name is a host that nobody plays at. New for this: `Host::Locks` (locks instead of words), `Manage::What::Seat` (`move`), `Host::AddressOf`, and `Wire::Listen(port, true)` for only this computer.
+- `online::Host` with an empty name is a host that nobody plays at. New for this: `Host::Locks` (locks instead of words), `Manage::What::Seat` (`move`), `Host::AddressOf`, `Host::on_line`, `Answer` and `on_note` (commands from inside the game), and `Wire::Listen(port, true)` for only this computer.
 - `rvui/typed.h` finds settings by their names: `TypedOf`, `SetTyped`.
 - Two worlds with different add-ons cannot exist together, so `open` ends the old one before the new one is read. When that fails, the newest save is opened.
 - What the server tells is English only, for now.
-- Tests: `Server/tests/server_test.cpp`, in five parts, with real connections. Not tried: Windows and macOS, a player in Unreal, more than three players, a server that runs for days.
+- Tests: `Server/tests/server_test.cpp`, in six parts, with real connections. Not tried: Windows and macOS, a player in Unreal, more than three players, a server that runs for days.

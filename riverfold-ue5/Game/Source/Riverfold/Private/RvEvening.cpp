@@ -85,6 +85,7 @@ void URvEvening::Init()
 		if (C.to != online::Chat::To::Notice && C.from == Game->together.Player()) return;
 		Said.Add({FString(UTF8_TO_TCHAR((C.name.empty() ? C.text : C.name + ": " + C.text).c_str())), true, true});
 	};
+	Game->together.server_said = [this](const std::string& Text) { if (Answered.size() < 300) Answered.push_back(Text); };
 	Game->together.files = [this](const std::string&) { bFiles = true; };
 	PlayerFile = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/player.dat") : TEXT("player.dat"));
 	if (TArray<uint8> Bytes; FFileHelper::LoadFileToArray(Bytes, *PlayerFile, FILEREAD_Silent))

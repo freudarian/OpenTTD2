@@ -157,6 +157,8 @@ void Guest::Take(ToGuest &message)
 	} else if (Refused *m = std::get_if<Refused>(&message)) {
 		if (m->number) std::erase_if(this->hoped, [&](const Please &p) { return p.number == m->number; });
 		if (this->on_refused) this->on_refused(m->number, m->text);
+	} else if (OwnerSays *m = std::get_if<OwnerSays>(&message)) {
+		if (this->on_answer) this->on_answer(m->text);
 	} else if (Deeds *m = std::get_if<Deeds>(&message)) {
 		this->deeds.assign(m->list.begin(), m->list.end());
 	} else if (Offers *m = std::get_if<Offers>(&message)) {
@@ -359,6 +361,7 @@ void Guest::SetDoor(Entry entry, const std::string &given, uint32_t rounds)
 
 void Guest::Invite(uint8_t player, bool on) { if (this->me && this->state != State::Ended) this->Send(online::Invite{player, on}); }
 void Guest::Rename(const std::string &now) { if (this->me && this->state != State::Ended && IsText(now)) this->Send(online::Rename{now}); }
+void Guest::Order(const std::string &line) { if (this->me && this->state != State::Ended && !line.empty() && line.size() <= LONGEST_LIST && IsText(line)) this->Send(OwnerLine{line}); }
 void Guest::Look(const Manage &what) { if (this->me && this->state != State::Ended) this->Send(what); }
 
 } // namespace rv::online

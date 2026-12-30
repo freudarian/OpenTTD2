@@ -20,6 +20,7 @@ struct Plan {
 	bool control = false;                  ///< Can be controlled from another program.
 	bool control_everywhere = false;       ///< Also from other computers.
 	int32_t control_port = rv::online::PORT + 1;
+	bool managers_type = false;            ///< Players with the password of the managers can type commands in the console of the game.
 	bool log = false;                      ///< Everything that is told also goes to a file.
 	rvui::Shelf shelf;                     ///< The land and the rules of a new world. Its add-ons and languages are read from the disk.
 };

@@ -51,6 +51,9 @@ public:
 	rv::SafeFunction<void(const std::string &addon)> files; ///< All that a host gave for this add-on is on the disk now: load its pictures and sounds, and read the add-ons of Shelf again.
 	rv::SafeFunction<void(std::string)> tell; ///< A sentence for the player: why something was refused, that the line broke.
 	rv::SafeFunction<void(const rv::online::Chat &)> said; ///< For a line on the screen.
+	rv::SafeFunction<void(const std::string &)> server_said; ///< The answer of a server to ToServer. For the console.
+	/** A line for the server that this player is on, or the password of its managers. Gives what is wrong, or nothing. See Docs/server.md, "From inside the game". */
+	std::string ToServer(const std::string &line, bool password);
 	int32_t save_every = 10;               ///< Minutes between saving by itself, at most a day. 0: never.
 	rv::SafeFunction<void(std::shared_ptr<const rv::Frozen>, std::vector<uint8_t> book)> keep; ///< Save this, beside the thread of the game. Now and then, and before another world comes.
 

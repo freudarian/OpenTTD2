@@ -64,6 +64,7 @@ const std::vector<Choice> &Choices()
 		{"Control", "no", "Whether another program on this computer may control the server: rv_server control. It needs a password: type \"password control\" at the server.", [](Plan &p, const std::string &v) { return YesNo(v, p.control); }},
 		{"Control port", "28471", "Where that program calls.", [](Plan &p, const std::string &v) { return Number(v, 1, 65535, p.control_port); }},
 		{"Control from everywhere", "no", "Also from other computers. Safer is no, and a tunnel such as SSH or a VPN: see Docs/server.md.", [](Plan &p, const std::string &v) { return YesNo(v, p.control_everywhere); }},
+		{"Commands in the game", "no", "Whether a player with the password of the managers can type commands in the console of the game. See Docs/server.md.", [](Plan &p, const std::string &v) { return YesNo(v, p.managers_type); }},
 		{"Log", "no", "Everything that the server tells also goes to log.txt. The chat of the players is in it.", [](Plan &p, const std::string &v) { return YesNo(v, p.log); }},
 	};
 	return all;

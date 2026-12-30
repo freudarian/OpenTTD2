@@ -39,6 +39,12 @@ std::string TimeOfDay()
 	auto two = [](int n) { return std::string(n < 10 ? "0" : "") + std::to_string(n); };
 	return two(t.tm_hour) + ":" + two(t.tm_min) + ":" + two(t.tm_sec);
 }
+/** Somebody may type a password behind the word. It goes nowhere. */
+std::string Shown(const std::string &line)
+{
+	const std::vector<std::string> w = rvui::Console::Words(line);
+	return w.size() > 1 && rvui::Lower(w[0]) == "password" && !(w.size() == 2 || (w.size() == 3 && rvui::Lower(w[2]) == "none")) ? "password ..." : line;
+}
 /** What happens gets the time. An answer to somebody who types does not. */
 bool Happens(Voice v) { return v == Voice::Game || v == Voice::Good || v == Voice::Fault || v == Voice::Chat; }
 
@@ -251,6 +257,9 @@ void Server::Open(std::unique_ptr<World> world, const std::vector<uint8_t> &book
 	this->host->on_keep = [this](std::shared_ptr<const Frozen> game, std::vector<uint8_t> b) { this->Keep(std::move(game), std::move(b)); };
 	this->host->on_chat = [this](const on::Chat &c) { this->Tell(c.to == on::Chat::To::Notice ? Voice::Game : Voice::Chat, c.to == on::Chat::To::Notice ? c.text : c.name + ": " + c.text); };
 	this->host->on_done = [this](const Command &, const Result &r, uint32_t) { this->touched |= r.ok; };
+	if (this->plan.managers_type) this->host->on_line = [this](uint8_t player, const std::string &line) { this->orders.push_back({player, line}); };
+	this->host->on_note = [this](const std::string &text) { this->Tell(Voice::Game, text); };
+	this->orders.clear();
 	this->host->make_again = [this]() -> std::unique_ptr<World> { std::string problem; return this->Make(problem); };
 	this->host->on_old_world = [this] {
 		/* A new world takes the place of this one. The saves by itself go round, so the old one gets a file of its own. */
@@ -359,6 +368,7 @@ void Server::Update(double seconds)
 		this->host->on_keep = std::move(keep);
 	} else this->host->Update(seconds);
 	this->host->Now().changed.clear();
+	for (; !this->orders.empty(); this->orders.pop_front()) this->Obey(this->orders.front().first, this->orders.front().second);
 	const World &w = this->host->Now();
 	if (this->beacon) this->beacon->Update({this->plan.name, this->version, std::to_string(w.Map()->Choices().width) + " km, " + std::to_string(w.Money()->Today().year), int32_t(this->host->People().size()), this->plan.players, this->keys.game.Closed(), this->wire.Port(), ""});
 	if (this->goods && this->goods->ready) { this->host->Give(std::move(this->goods->files)); this->goods = nullptr; }
@@ -386,18 +396,19 @@ void Server::Update(double seconds)
 
 void Server::Tell(Voice voice, const std::string &text) { this->console.Tell(voice, (Happens(voice) ? TimeOfDay() + "  " : "") + text); }
 
-void Server::Flush()
+std::string Server::Flush()
 {
 	const std::string text = this->console.Fresh();
-	if (text.empty()) return;
+	if (text.empty()) return text;
 	this->desk.Tell(text);
 	if (this->screen.size() + text.size() < MOST_KEPT) this->screen += text;
-	if (!this->plan.log || this->written > MOST_LOG) return;
+	if (!this->plan.log || this->written > MOST_LOG) return text;
 	std::ofstream out(this->folder / "log.txt", std::ios::binary | std::ios::app);
 	if (!this->written) { out.seekp(0, std::ios::end); this->written = size_t(std::max<std::streamoff>(out.tellp(), 0)); }
 	out << text;
 	this->written += text.size();
 	if (this->written > MOST_LOG) out << "This file is full. Move it away, and start the server again.\n";
+	return text;
 }
 std::string Server::Fresh() { this->Flush(); std::string out; out.swap(this->screen); return out; }
 
@@ -429,12 +440,35 @@ void Server::Type(const std::string &line, bool here)
 	if (!this->asking.empty() && here && !this->deep) { this->Password(line); return; }
 	const std::vector<std::string> words = rvui::Console::Words(line);
 	if (words.empty()) return;
-	this->console.Tell(Voice::Typed, "> " + line);
+	this->console.Tell(Voice::Typed, "> " + Shown(line));
 	if (!this->host) { this->Wrong("There is no world yet."); return; }
 	if (this->Run(words, line, here && !this->deep)) return;
 	const std::string word = rvui::Lower(words[0]);
 	if (WithoutPicture(word)) { this->console.Run(this->host->Now(), rvui::Ask(), line); return; }
 	this->Wrong("There is no command \"" + words[0] + "\". Type help to see them all.");
+}
+
+/** A line of a player with the password of the managers. The owner sees who typed it. */
+void Server::Obey(uint8_t player, const std::string &line)
+{
+	std::string name;
+	for (const on::Person &p : this->host->People()) if (p.id == player) name = p.name;
+	const std::vector<std::string> words = rvui::Console::Words(line);
+	if (name.empty() || words.empty()) return;
+	const std::string word = rvui::Lower(words[0]);
+	this->console.Tell(Voice::Typed, TimeOfDay() + "  " + name + " (" + std::to_string(player) + ") > " + Shown(line));
+	this->Flush();
+	bool never = false; // They would shut the owner out, or let somebody into a company of others.
+	for (const char *w : {"password", "control", "log", "stop", "move"}) never |= word == w;
+	this->asked = true;
+	if (never) this->Wrong("This can only be done at the server itself.");
+	else if (!this->Run(words, line, false)) {
+		if (WithoutPicture(word)) this->console.Run(this->host->Now(), rvui::Ask(), line);
+		else this->Wrong("There is no command \"" + words[0] + "\". Type server help to see them all.");
+	}
+	this->asked = false;
+	const std::string said = this->Flush();
+	if (this->host) this->host->Answer(player, said.empty() ? "Done." : Cut(said, 0, said.size() - 1));
 }
 
 const on::Person *Server::PlayerOf(const std::string &word)
@@ -517,7 +551,7 @@ bool Server::Run(const std::vector<std::string> &words, const std::string &, boo
 	} else if (word == "players") {
 		for (const on::Person &p : this->host->People()) {
 			const auto company = e.companies.find(p.company);
-			this->Say(std::to_string(p.id) + ". " + p.name + ", " + (!p.here ? "still loading the world" : company == e.companies.end() ? "watching" : "for " + company->second.name) + (p.manager ? ", looks after the game" : "") + ", from " + this->host->AddressOf(p.id) + ", " + std::to_string(p.delay) + " ms");
+			this->Say(std::to_string(p.id) + ". " + p.name + ", " + (!p.here ? "still loading the world" : company == e.companies.end() ? "watching" : "for " + company->second.name) + (p.manager ? ", looks after the game" : "") + (this->asked ? "" : ", from " + this->host->AddressOf(p.id)) + ", " + std::to_string(p.delay) + " ms");
 		}
 		if (this->host->People().empty()) this->Say("Nobody plays now.");
 	} else if (word == "say" || word == "tell") {
@@ -592,7 +626,7 @@ bool Server::Run(const std::vector<std::string> &words, const std::string &, boo
 			this->save_file = rvui::GameLoop::FileFor(rest); this->save_name = rest;
 			if (this->save_file.empty() || rest.size() > 100 || this->save_file.starts_with(AUTOSAVE)) { this->save_file.clear(); this->save_name.clear(); this->Wrong("This name is not possible for a saved game."); return true; }
 		}
-		this->Look({What::Save, 0, 0, "", {}}, more ? "" : "Saved.");
+		this->Look({What::Save, 0, 0, "", {}}, "The world is being saved.");
 	} else if (word == "saves") {
 		const std::vector<Saved> all = this->Saves();
 		for (const Saved &s : all) this->Say(s.problem.empty() ? "\"" + s.card.name + "\", " + rvui::Date(s.card.day) + (s.card.company.empty() ? "" : ", " + s.card.company) + ", " + std::to_string(s.card.width) + " km" : s.file + ": " + s.problem);
