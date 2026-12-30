@@ -10,7 +10,7 @@
 #include "rvart/shore.h"
 
 /** Kinds of things. Each can be switched off, to measure it: -RvNoSites, -RvNoWorks and so on, see RvNearName. */
-enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, Ditch, COUNT };
+enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, Ditch, Foot, COUNT };
 const TCHAR* RvNearName(ERvNear What);
 /** False when the command line has -RvNo and this name. */
 bool RvHas(const TCHAR* Name);

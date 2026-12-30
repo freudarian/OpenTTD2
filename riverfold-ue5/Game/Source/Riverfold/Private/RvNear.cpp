@@ -18,7 +18,7 @@ using namespace rv;
 
 const TCHAR* RvNearName(ERvNear What)
 {
-	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches")};
+	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet")};
 	static_assert(UE_ARRAY_COUNT(Names) == int32(ERvNear::COUNT));
 	return Names[int32(What)];
 }
@@ -41,6 +41,7 @@ static double FarOf(ERvNear What)
 		case ERvNear::Goods: case ERvNear::Feast: return 600;
 		case ERvNear::Bank: return 380;
 		case ERvNear::RoadSign: case ERvNear::Fence: case ERvNear::Rock: case ERvNear::Ditch: return 420;
+		case ERvNear::Foot: return 160;
 		default: return 900;
 	}
 }
@@ -1112,6 +1113,54 @@ struct FFinder
 				}
 			}
 	}
+	/* ---- What grows at the foot of trees that stand alone, so that they don't look put down on a lawn. A wood has a floor of its own. ---- */
+	void Feet()
+	{
+		if (!RvHas(ERvNear::Foot) || !Now.Map || !Now.Trees) return;
+		const double R = FarOf(ERvNear::Foot) * 1.12 * Ask.Reach;
+		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		for (int32 Cy = FMath::FloorToInt32((Ask.Eye.Y - R) / SQUARE); Cy <= FMath::FloorToInt32((Ask.Eye.Y + R) / SQUARE); Cy++)
+			for (int32 Cx = FMath::FloorToInt32((Ask.Eye.X - R) / SQUARE); Cx <= FMath::FloorToInt32((Ask.Eye.X + R) / SQUARE); Cx++)
+			{
+				const Vec2 At{Cx * SQUARE, Cy * SQUARE}, Mid = At + Vec2(SQUARE / 2, SQUARE / 2);
+				if (!Now.Map->Inside(Mid.x, Mid.y, 0)) continue;
+				std::vector<Tree> Near = Now.Trees->In(At - Vec2(14, 14), At + Vec2(SQUARE + 14, SQUARE + 14)), Lone;
+				uint32 State = 1;
+				for (const Tree& Q : Near)
+				{
+					if (Q.p.x < At.x || Q.p.y < At.y || Q.p.x >= At.x + SQUARE || Q.p.y >= At.y + SQUARE || Q.size < 0.5f || Q.kind == TreeKind::Bush || Q.kind == TreeKind::Cactus) continue;
+					int32 Others = 0;
+					for (const Tree& O : Near) Others += (O.p - Q.p).Length() < 14;
+					if (Others > 4 || Lone.size() >= 24 || Land.CoverAt(Q.p.x, Q.p.y, Land.Height(Q.p.x, Q.p.y)).town >= 0.3) continue; // In a town many have a seat around them.
+					Lone.push_back(Q);
+					State = Join(Join(State, Q.p.x), Q.p.y);
+				}
+				if (Lone.empty()) continue;
+				FRvThingPtr T = Want(ERvNear::Foot, uint64(uint32(Cy + 4096)) << 16 | uint32(Cx + 4096), FVector(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)), State, SQUARE * 0.7);
+				if (!T) continue;
+				std::vector<art::Placement> Found;
+				for (const Tree& Q : Lone)
+				{
+					art::Random Dice(uint64(uint32(FMath::RoundToInt32(Q.p.x * 10))) * 7919 + uint64(uint32(FMath::RoundToInt32(Q.p.y * 10))));
+					constexpr int32 MILD[] = {art::piece::GRASS, art::piece::FERN, art::piece::MEADOW, art::piece::BUSH, art::piece::MEADOW}, COLD[] = {art::piece::FERN, art::piece::GRASS, art::piece::SEDGE, art::piece::ROCKS, art::piece::MEADOW}, DRY[] = {art::piece::DUNE_GRASS, art::piece::GORSE, art::piece::DUNE_GRASS, art::piece::ROCKS, art::piece::GRASS}, SWEET[] = {art::piece::FLOWERS, art::piece::MEADOW, art::piece::BUSH, art::piece::FLOWERS, art::piece::GRASS};
+					const bool bDry = Clime == art::Clime::Hot && RvDryAt(Land, Q.p);
+					const double Turn = Dice.In(0, 2 * UE_DOUBLE_PI);
+					const int32 Many = 1 + Dice.Below(3);
+					for (int32 i = 0; i < Many; i++)
+					{
+						const int32 Which = (bDry ? DRY : Clime == art::Clime::Cold ? COLD : Clime == art::Clime::Toy ? SWEET : MILD)[Dice.Below(5)];
+						const double A = Turn + i * 1.3 + Dice.Around(0.4), Off = Dice.In(0.45, 1.3), X = Q.p.x + Off * FMath::Cos(A), Y = Q.p.y + Off * FMath::Sin(A);
+						if (Land.Water(X, Y) != Terrain::NO_WATER) continue;
+						art::Placement P;
+						P.piece = Which; P.scale = Dice.In(0.7, 1.2); 
+						P.frame = art::Frame{}.Moved({X, Y, Land.Height(X, Y) - 0.04}).Turned(Dice.In(0, 6));
+						Found.push_back(P);
+					}
+				}
+				T->Add(Found);
+			}
+	}
+
 	/** The world for rules that only follow from what is there. */
 	Place Around() const
 	{
@@ -1122,7 +1171,7 @@ struct FFinder
 
 	void All()
 	{
-		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Verges(); Ditches();
+		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Feet(); Verges(); Ditches();
 		for (const auto& [Key, State] : Ask.Have) if (!Seen.Contains(Key)) Out.Gone.Add(Key);
 	}
 };

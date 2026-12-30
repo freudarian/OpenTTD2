@@ -34,6 +34,14 @@ struct Block {
 	bool odd = false;         ///< Its front has a middle.
 	bool upper = false;       ///< It stands on another block: its lowest floor is a floor like the others.
 	SafeFunction<int(int side, int floor, int i, int count)> pick = {}; ///< Which piece, or -1 for none.
+	V3 second{1, 1, 1};       ///< Another tone, where `pattern` says so.
+	int pattern = 0;          ///< 0 none, 1 every third floor, 2 a stripe in the middle, 3 the two highest floors, 4 both outer bays.
+	/** The colour of a bay above the ground floor. `i` -1: a corner. */
+	V3 Tone(int floor, int i, int count) const
+	{
+		const bool other = this->pattern == 1 ? floor % 3 == 2 : this->pattern == 2 ? i >= 0 && count > 2 && i == count / 2 : this->pattern == 3 ? this->floors > 4 && floor >= this->floors - 2 : this->pattern == 4 && (i < 0 || (count > 3 && (i == 0 || i == count - 1)));
+		return other ? this->second : this->tint;
+	}
 	double High() const { return this->z + this->Level(this->floors); }
 	double Level(int floor) const { return this->upper ? floor * CITY_FLOOR : floor == 0 ? 0 : CITY_BASE + (floor - 1) * CITY_FLOOR; } ///< Of a floor above the lowest one.
 };
@@ -227,7 +235,7 @@ private:
 					if (by_turret) what = Blank;
 					const double z = b.Level(floor);
 					if (floor == 0 && !b.upper) this->Add(Ground(b.finish, what), at, b.finish >= Modern && what < 2 ? b.tint : what >= 2 ? this->wood : WHITE, {1, k, 1});
-					else this->Add(Upper(b.finish, what), at.Moved({0, 0, z}), b.tint, {1, k, 1});
+					else this->Add(Upper(b.finish, what), at.Moved({0, 0, z}), b.Tone(floor, i, count), {1, k, 1});
 					if (floor == 0 && !b.upper && what == 2) { this->Lamp(this->Local(at, {.9, 1.33, 2.6}), 7); this->Lamp(this->Local(at, {.9, -1.33, 2.6}), 7); }
 					if (floor == 0 && !b.upper && what == 3) this->Lamp(this->Local(at, {1.2, 0, 2.8}), 6);
 				}
@@ -260,7 +268,7 @@ private:
 				continue;
 			}
 			if (b.finish == Modern) {
-				for (int floor = 0; floor < b.floors; floor++) this->Add(piece::MODERN_CORNER, c.Moved({0, 0, b.Level(floor)}), b.tint, {1, 1, (b.Level(floor + 1) - b.Level(floor)) / CITY_FLOOR});
+				for (int floor = 0; floor < b.floors; floor++) this->Add(piece::MODERN_CORNER, c.Moved({0, 0, b.Level(floor)}), b.Tone(floor, -1, 0), {1, 1, (b.Level(floor + 1) - b.Level(floor)) / CITY_FLOOR});
 				if (b.top == Top::Plain) this->Add(piece::MODERN_EDGE_CORNER, c.Moved({0, 0, high}), b.tint);
 				continue;
 			}
@@ -577,12 +585,26 @@ private:
 		}
 	}
 
+	/** Colours of tall flats: many more of them, and most have a second tone in bands, in a stripe, or above. Always the same for one building. */
+	void Tones(Block &b)
+	{
+		if (!this->art.tones) return;
+		Random p(this->art.seed * 2 + 931);
+		constexpr uint32_t WALLS[][2] = {{0xF7EFDC, 0xC9785A}, {0xEFE7DA, 0x7F9AA0}, {0xD9C3A5, 0xF4EBDC}, {0xB9CFC8, 0xF3EDDF}, {0xE2A78A, 0xF6E6D2}, {0xC98F74, 0xEBD9C2}, {0xDDE3DF, 0x8FA79A}, {0xF3E3C3, 0xA9B9A0}, {0xB8C6D3, 0xF2EEE6}, {0xD6B7A6, 0xF3E8DD}, {0xF5F1E8, 0xD9A24E}, {0xA9B79C, 0xEEE6D3}, {0xC7B9C9, 0xF3EDEA}, {0xE8D2B4, 0x9A6B52}};
+		constexpr uint32_t WOODS[] = {0x4E7A6A, 0x3D5A73, 0xB8623E, 0x8A6A3E, 0x5C4A3E, 0xF4EFE6, 0x8C3F3A, 0x6F8F86};
+		constexpr uint32_t SWEET[][2] = {{0xF6B8C8, 0xFFF3E6}, {0xA8DCCB, 0xFFF3E6}, {0xF9D77E, 0xE98BA6}, {0xB7C8F2, 0xFFF1DC}, {0xD9B8EA, 0xF9E3A2}, {0xFFE9D2, 0x7FC9C4}, {0xF4A48C, 0xFFF0DE}};
+		const auto &w = this->art.clime == Clime::Toy ? SWEET[p.Below(7)] : WALLS[p.Below(14)];
+		b.tint = Rgb(w[0]); b.second = Rgb(w[1]); b.pattern = p.Below(5);
+		this->wood = Rgb(WOODS[p.Below(8)]);
+	}
+
 	/** Tall flats with deep balconies. */
 	void Slab(double w, double d)
 	{
 		this->wood = this->Pick({0x4E7A6A, 0x3D5A73, 0xB8623E, 0x8A6A3E});
 		const V3 tint = this->Pick({0xF7EFDC, 0xF0CFA4, 0xBFD8D2, 0xEDB79C, 0xF1DC9A});
 		Block b{-d / 2, d / 2 - 1.2, -w / 2, w / 2, std::max(2, this->art.floors), Modern, tint, Top::Plain};
+		this->Tones(b);
 		const int style = this->r.Below(3), count = std::max(1, static_cast<int>(std::lround(w / CITY_BAY)));
 		b.pick = [=](int side, int floor, int i, int) {
 			if (floor == 0) return side == 0 ? (i == count / 2 ? 2 : 3) : side == 2 ? (i == 0 ? 4 : 1) : i % 2;
@@ -611,6 +633,7 @@ private:
 			Block b{-d / 2, front, left, right, part, Modern, tint, Top::Plain};
 			b.z = z;
 			b.upper = step > 0;
+			this->Tones(b);
 			const int n = step;
 			b.pick = [=](int side, int floor, int i, int count) { if (floor == 0 && n == 0) return side == 0 ? (i == count / 2 ? 2 : 3) : side == 2 ? 4 : 1; if (side == 0) return (i + floor + n) % 2 == 0 ? Balcony : Tall; return side == 2 ? (i % 2 == 0 ? Balcony : Window) : i % 2 == 0 ? Window : Blank; };
 			this->Build(b);
