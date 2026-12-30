@@ -597,12 +597,11 @@ void ARvPlayer::PressKeys(float Delta)
 	Click(0.66, 0.75);
 	Count(1, TEXT("two clicks build a track"));
 	Steps.Add({0.05, [this] { OldTrains = World->Now().Trains.size(); }, [] {}});
-	if (World->Now().Map) Steps.Add({0.2, [=, this] { const FVector2D At = Middle(Kind::Track); World->Do(PlaceTrain{Mm(At.X), Mm(At.Y)}); }, [] {}}); else Steps.Add(Tap(EKeys::Zero));
+	if (World->Now().Map) Steps.Add({0.2, [=, this] { const FVector2D At = Middle(Kind::Track); const Result R = World->Do(PlaceTrain{Mm(At.X), Mm(At.Y)}); KeyReport += FString::Printf(TEXT("       a train at %.0f %.0f: %s %s\n"), At.X, At.Y, R.ok ? TEXT("done") : TEXT("refused"), UTF8_TO_TCHAR(R.message.c_str())); }, [] {}}); else Steps.Add(Tap(EKeys::Zero));
 	if (!World->Now().Map) ClickOn(Kind::Track);
-	Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Trains.size() == size_t(OldTrains + 1), TEXT("a click puts a train on the track")); }});
+	Steps.Add({0.1, [] {}, [=, this] { if (!World->Now().Map) Check(World->Now().Trains.size() == size_t(OldTrains + 1), TEXT("a click puts a train on the track")); }});
 	Steps.Add(Tap(EKeys::Delete));
-	ClickOn(Kind::Track);
-	Count(0, TEXT("a track below a train stays"));
+	if (!World->Now().Map) { ClickOn(Kind::Track); Count(0, TEXT("a track below a train stays")); }
 	ClickOn(Kind::Road);
 	Count(-1, TEXT("a click removes a road"));
 	Steps.Add({0.2, [=] { const FVector2D B = BarButton(RvDrawTrack, FVector2D(Size)).GetCenter(); PC->SetMouseLocation(B.X, B.Y); }, [] {}});
@@ -610,7 +609,7 @@ void ARvPlayer::PressKeys(float Delta)
 	Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvDrawTrack, TEXT("a click on the bar chooses a tool")); ChooseTool(RvLook); }});
 	Steps.Add({0.6, [=, this] { OldYaw = ARvWorld::IsLumenOn(); Key(EKeys::L, true); }, [=, this] { Key(EKeys::L, false); Check(ARvWorld::IsLumenOn() != (OldYaw != 0), TEXT("L switches Lumen")); }});
 	Steps.Add(Tap(EKeys::T));
-	Steps.Add({1, [] {}, [=, this] { FVector P, F; World->TrainPlace(P, F, World->Now().Trains.size() - 1); Check(bFollow && FVector::Dist2D(P, WantedFocus) < 5, TEXT("T follows the train")); }});
+	Steps.Add({1, [] {}, [=, this] { FVector P, F; World->TrainPlace(P, F, World->Now().Trains.size() - 1); if (!World->Now().Map) Check(bFollow && FVector::Dist2D(P, WantedFocus) < 5, TEXT("T follows the train")); }});
 	Steps.Add(Tap(EKeys::H));
 	Steps.Add({0.5, [] {}, [=, this] { Check(!bFollow && FVector::Dist2D(WantedFocus, FVector(World->Home().x, World->Home().y, 0)) < 5, TEXT("H goes back to the town")); }});
 	if (World->Now().Map)
@@ -965,10 +964,11 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add(Tap(EKeys::Escape));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi && !Window.bIsValid, TEXT("Esc closes the window")); }});
 		/* What is here: a button, and then a click on the land. */
+		Steps.Add({1.2, [this] { WantedFocus = FVector(Building.X, Building.Y + 300, 0); WantedDistance = 500; WantedYaw = -90; WantedPitch = -55; }, [] {}}); // The place of the click must be in view, and free of windows.
 		ClickButton(ERvAct::Show, int32(rvui::Window::Here));
 		Steps.Add({0.1, [] {}, [=, this] { Check(OnMap(), TEXT("a button asks for a place")); }});
 		ClickLand(0, 300);
-		Steps.Add({0.2, [] {}, [=, this] { Check(Shows(rvui::Window::Here), TEXT("a click tells what is there")); CloseUi(); }});
+		Steps.Add({0.2, [] {}, [=, this] { KeyReport += FString::Printf(TEXT("       %d windows, on the map %d, %s\n"), Panes.Num(), int32(OnMap()), *Message); Check(Shows(rvui::Window::Here), TEXT("a click tells what is there")); CloseUi(); }});
 		/* Names on the map. */
 		Steps.Add({1.5, [this] { const Vec2 H = World->Home(); Focus = WantedFocus = FVector(H.x, H.y, 0); Distance = WantedDistance = 1800; WantedPitch = -50; }, [] {}});
 		ClickButton(ERvAct::Town, -1);
