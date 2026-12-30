@@ -352,7 +352,7 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		double h = place.Height(q);
 		if (h < 1.2 || place.Wet(q)) return fail(q, "A part of the site is under water.");
 		if (OwnerOf(place.lands, q)) return fail(q, "A company has bought this land.");
-		if (place.map) if (const Landmark *l = place.map->LandmarkAt(q, std::max(half.x, half.y) / 4 + 3)) return fail(q, l->kind == LandmarkKind::Lighthouse ? "A lighthouse is in the way." : "A transmitter is in the way.");
+		if (const Landmark *l = MarkAt(place.map, place.lands, q, std::max(half.x, half.y) / 4 + 3)) return fail(q, std::string(WhatIs(l->kind)) + " is in the way.");
 		low = std::min(low, h); high = std::max(high, h);
 	}
 	double steep = (high - low) / (2 * round), limit = spec.siting == Siting::Hills ? 0.16 : spec.siting == Siting::Woods ? 0.14 : 0.08;
@@ -501,7 +501,7 @@ std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 		if (place.map) for (int k = 0; k < 9; k++) {
 			const double u = (k % 3) / 2.0, v = (k / 3) / 2.0;
 			const Vec2 a = f.corner[0] + (f.corner[1] - f.corner[0]) * u, b = f.corner[3] + (f.corner[2] - f.corner[3]) * u;
-			ok &= !place.map->LandmarkAt(a + (b - a) * v, 25);
+			ok &= !MarkAt(place.map, place.lands, a + (b - a) * v, 25);
 		}
 		if (ok) for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, lo - Vec2{10, 10}, hi + Vec2{10, 10})) if (inside(c.p, c.radius + 1)) { ok = false; break; }
 		if (ok) out.push_back(f);
@@ -584,7 +584,7 @@ std::vector<Stone> StonesIn(const Place &place, const std::vector<SitePtr> &site
 		s.p = {q.x, q.y, z};
 		/* Not where somebody has built. */
 		const double room = s.size / 2 + 2;
-		bool free = OwnerOf(place.lands, q) == 0 && !place.map->LandmarkAt(q, 15);
+		bool free = OwnerOf(place.lands, q) == 0 && !MarkAt(place.map, place.lands, q, 15);
 		for (uint32_t id : place.net.Near(q.x - 20, q.y - 20, q.x + 20, q.y + 20)) { if (!free) break; const Edge &e = *place.net.GetEdge(id); if (const Hit h = NearestOf(e, q, false); h.distance < RulesOf(e).side + room && std::abs(e.Z(h.s) - z) < 8) free = false; }
 		for (const SitePtr &site : sites) { if (!free) break; if ((site->Middle() - q).Length() < 400 && site->Distance(q) < room + 3) free = false; }
 		if (free && place.buildings) for (const BuildingPtr &b : place.buildings->Near(q - Vec2{20, 20}, q + Vec2{20, 20})) if (b->Distance(q) < room + 2) { free = false; break; }

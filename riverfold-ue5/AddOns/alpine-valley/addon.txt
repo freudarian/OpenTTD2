@@ -121,6 +121,17 @@ industry dairy
 	part silo 2 5 5 10
 	part barn 1 16 12 7
 
+object summit-cross
+	like transmitter
+	name Summit cross
+	height 6
+	room 4
+	many 8
+	place hills
+	build yes
+	remove no
+	price 2500
+
 names alps
 	name Alpine
 	first Edel, Stein, Gams, Fern, Hoch, Nieder, Silber, Lawin, Murmel, Arven, Zirben, Gletsch

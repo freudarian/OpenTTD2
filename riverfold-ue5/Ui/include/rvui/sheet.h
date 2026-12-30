@@ -52,6 +52,7 @@ enum class Window : uint16_t {
 	NewGame = 334,                         ///< The next world, from the shelf: see start.h.
 	Reports = 335,                         ///< What happened before the game stopped, from the shelf: see black_box.h.
 	Advice = 336,                          ///< A vehicle that needs attention, with a remedy: see notes.h.
+	Objects = 337,                         ///< Things in the landscape: those of add-ons, and in Creative also lighthouses and transmitters.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */

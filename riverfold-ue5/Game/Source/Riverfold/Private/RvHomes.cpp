@@ -36,7 +36,7 @@ FLinearColor RvPaintColour(uint8 Company) { const art::V3 C = RvPaint(Company); 
 art::LandmarkArt RvLandmarkOf(const MapPlan& Map, const Landmark& Mark, const Terrain& Land)
 {
 	art::LandmarkArt Art;
-	Art.kind = art::LandmarkArt::Kind(Mark.kind);
+	Art.kind = art::LandmarkArt::Kind(LikeOf(Mark.kind));
 	Art.land = art::LandmarkArt::Land(FMath::Min(int32(Map.Choices().climate), 3));
 	Art.frame.o = {Mark.p.x, Mark.p.y, Land.Height(Mark.p.x, Mark.p.y)};
 	Art.frame = Art.frame.Turned(Mark.turn);

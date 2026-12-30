@@ -112,16 +112,39 @@ struct TownPlace {
 	bool river, coast;
 };
 
-/** Things that stand in the landscape for everybody. Nobody can remove them. New kinds only at the end. */
+/** Things that stand in the landscape. Those of add-ons come after COUNT. New kinds only at the end. */
 enum class LandmarkKind : uint8_t { Lighthouse, Transmitter, COUNT };
+/** Where the map maker puts an object of an add-on. The built-in ones have rules of their own. */
+enum class MarkPlace : uint8_t { Anywhere, Shore, Hills, Flat, Woods, COUNT };
+struct MarkSpec {
+	const char *name = "";
+	int32_t from = 0, until = 9999;  ///< Years in which it can be placed. What the map maker puts down was always there.
+	int64_t price = 0;               ///< Cents for placing it. Removing costs a tenth.
+	int32_t height = 10, room = 9;   ///< Metres. Room: from the middle to the edge of its level ground.
+	MarkPlace place = MarkPlace::Anywhere;
+	uint8_t climates = 15;           ///< Bits, in the order of Climate.
+	int32_t many = 0;                ///< In 100 square kilometres of a new map, besides those with rules of their own.
+	bool build = false, remove = false; ///< Whether every company may do that. In Creative anybody may.
+};
+const MarkSpec &SpecOf(LandmarkKind kind);
+template <> uint64_t Beyond<LandmarkKind>(); ///< In addon.cpp.
+struct Lands;
 struct Landmark {
-	static constexpr double ROUND = 9;  ///< Metres of level ground around the middle. Everything has to stay outside.
-	LandmarkKind kind;
-	Vec2 p;
-	double turn;         ///< Where its door looks: a lighthouse away from the sea.
-	double height;       ///< Metres above the ground.
-	uint32_t seed;       ///< For what only the picture shows, and the rhythm of its light.
+	static constexpr double ROUND = 9;  ///< Metres of level ground around the middle of the built-in ones. For others: Round().
+	static constexpr int MOST_ROOM = 25;
+	LandmarkKind kind = LandmarkKind::Lighthouse;
+	Vec2 p{};
+	double turn = 0;     ///< Where its door looks: a lighthouse away from the sea.
+	double height = 0;   ///< Metres above the ground.
+	uint32_t seed = 0;   ///< For what only the picture shows, and the rhythm of its light.
 	std::string name;
+	uint32_t id = 0;     ///< 0: the map maker put it here. The others: see Lands::marks.
+	uint8_t company = 0; ///< Who placed it. 0: it belongs to nobody.
+	double z = 0;        ///< Height of its ground. Only when it has a number.
+	double Round() const { return SpecOf(this->kind).room; } ///< Everything has to stay outside.
+	static constexpr int CELL = 256, CELLS = 256;
+	static int32_t CellOf(Vec2 p) { return std::clamp(int(std::floor(p.y / CELL)) + CELLS / 2, 0, CELLS - 1) * CELLS + std::clamp(int(std::floor(p.x / CELL)) + CELLS / 2, 0, CELLS - 1); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.p.x, s.p.y, s.turn, s.height, s.seed, s.name, s.id, s.company, s.z); }
 	/** How bright its light is now, from 0 to 1, for somebody in the direction @p towards from it. In the dark only: see Sky. */
 	double Light(Vec2 towards, double seconds) const;
 	double Beam(double seconds) const; ///< Lighthouse: the direction of its first beam. The second one looks the other way.
@@ -169,8 +192,9 @@ public:
 	const std::vector<Lake> &Lakes() const { return this->lakes; }
 	const std::vector<TownPlace> &Towns() const { return this->towns; }
 	const std::vector<Site> &Sites() const { return this->sites; }
-	const std::vector<Landmark> &Landmarks() const { return this->landmarks; } ///< Lighthouses and transmitters.
-	const Landmark *LandmarkAt(Vec2 p, double room) const; ///< One that stands closer than this, or null.
+	const std::vector<Landmark> &Landmarks() const { return this->landmarks; } ///< As the map was made. For what stands there now: MarksIn().
+	const Landmark *LandmarkAt(Vec2 p, double room, const Lands *lands = nullptr) const; ///< One that stands closer than this, or null. Lands: leaves out those that are gone by now.
+	const std::vector<std::pair<int32_t, uint32_t>> &LandmarkCells() const { return this->landmark_cells; } ///< Landmark::CellOf() and the place in Landmarks(), in order.
 	const std::vector<TownWish> &MissedTowns() const { return this->missed; } ///< Wishes that stood in water or outside the map.
 	double Highest() const { return this->highest; }
 	double SnowLine() const { return this->snow_line; }
@@ -212,6 +236,7 @@ private:
 	std::vector<TownPlace> towns;
 	std::vector<Site> sites;
 	std::vector<Landmark> landmarks;
+	std::vector<std::pair<int32_t, uint32_t>> landmark_cells;
 	std::vector<TownWish> missed;
 	int pw = 0, ph = 0;              ///< Squares of 512 m, each with the towns and fields that touch it.
 	std::vector<std::vector<uint16_t>> town_near, site_near;

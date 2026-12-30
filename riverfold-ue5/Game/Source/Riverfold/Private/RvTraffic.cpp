@@ -747,10 +747,10 @@ void ARvWorld::UpdateTraffic(float Delta)
 			if (Far > 9000) continue;
 			const art::LandmarkArt Art = RvLandmarkOf(*Moment->Map, Mark, Land());
 			Parts.clear();
-			const double Bright = !bDark ? 0 : Mark.kind == LandmarkKind::Lighthouse ? 1 : Mark.Light({ViewPoint.X - Mark.p.x, ViewPoint.Y - Mark.p.y}, Clock);
+			const double Bright = !bDark ? 0 : LikeOf(Mark.kind) == LandmarkKind::Lighthouse ? 1 : Mark.Light({ViewPoint.X - Mark.p.x, ViewPoint.Y - Mark.p.y}, Clock);
 			art::PoseLandmark(Art, Mark.Beam(Clock), Bright, Parts);
 			for (const art::Placement& Q : Parts) Loose.Add(Q);
-			if (bDark && Mark.kind == LandmarkKind::Lighthouse && Far < Least) { Least = Far; Nearest = &Mark; }
+			if (bDark && LikeOf(Mark.kind) == LandmarkKind::Lighthouse && Far < Least) { Least = Far; Nearest = &Mark; }
 		}
 		for (int32 i = 0; i < 2; i++)
 		{

@@ -7,7 +7,7 @@
 
 namespace rvui {
 
-static const Window ALL[] = {Window::ChangeTrack, Window::ChangeRoad, Window::ChangeBridge, Window::ClearArea, Window::Crossing, Window::CloseTrack, Window::ShapeLand, Window::Trees, Window::Land, Window::Signs, Window::River, Window::Improve, Window::Airfield, Window::Points, Window::Demolish};
+static const Window ALL[] = {Window::ChangeTrack, Window::ChangeRoad, Window::ChangeBridge, Window::ClearArea, Window::Crossing, Window::CloseTrack, Window::ShapeLand, Window::Trees, Window::Land, Window::Signs, Window::River, Window::Objects, Window::Improve, Window::Airfield, Window::Points, Window::Demolish};
 static Ask With(uint8_t company, Window window, int tab = 0) { Ask a; a.window = window; a.company = company; a.player = 3; a.tab = tab; return a; }
 
 /** The computer company with the most track. */
@@ -94,6 +94,8 @@ static void TestUse(int nature)
 	std::string slow;
 	for (int n = 0; n < 4000 && Now() - start < 70000; n++) {
 		const Window x = ALL[random.Below(uint32_t(std::size(ALL)))];
+		/* Without add-ons there are objects only in Creative. */
+		if (const int free = x == Window::Objects; w->Money()->settings[Setting::Creative] != free) w->Do({1, EconomyCommand{ChangeSetting{Setting::Creative, free}}}, threads);
 		Hand h = Take(*w, With(who, x, int(random.Below(4))));
 		const std::string tool = std::to_string(int(x)) + "/" + std::to_string(h.ask.tab);
 		if (x == Window::Airfield) { std::vector<uint32_t> own; for (auto &[id, s] : w->Stops()->Plan()->slabs) if (s.field.size && w->Stops()->Plan()->owners.at(s.station) == who) own.push_back(id); if (!own.empty() && random.Below(4)) h.ask.about = own[random.Below(uint32_t(own.size()))]; }
@@ -182,7 +184,7 @@ static void TestUse(int nature)
 	Check(refused == 0, "what the preview allows is done", refused);
 	Check(price == 0, "for the price that it shows", price);
 	Check(wrong.empty(), "previews and panels are well-formed", double(wrong.size()));
-	for (Window x : ALL) if (nature == 0 ? x != Window::Airfield : nature == 5 ? x == Window::River || x == Window::Points : x == Window::Airfield) Check(tally[x].done > 0, "tool " + std::to_string(int(x)) + " was used", tally[x].done);
+	for (Window x : ALL) if (nature == 0 ? x != Window::Airfield : nature == 5 ? x == Window::River || x == Window::Points : x == Window::Airfield || x == Window::Objects) Check(tally[x].done > 0, "tool " + std::to_string(int(x)) + " was used", tally[x].done);
 	std::string problem;
 	Check(Unpack(Pack(*w->Freeze(), {}, 1, Threads), Threads, problem) != nullptr, "the game can still be saved and loaded " + problem);
 }

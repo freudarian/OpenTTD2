@@ -28,19 +28,19 @@ Making a map of 8 x 8 km takes about 0.15 s and one of 32 x 32 km about 2.5 s on
 | What covers the land | `GroundAt(x, y, height)`: forest, farm, sand, town, rock, marsh, snow, desert, jungle |
 | Towns, with size, people and name | `Towns()` |
 | Places for industries | `Sites()`. For new ones during the game: `Suits(use, place)` and `FindSite(...)` |
-| Lighthouses and transmitters | `Landmarks()`, `LandmarkAt(place, room)` |
+| Lighthouses and transmitters | `MarksIn(map, lands, low, high)`, `MarkAt(map, lands, place, room)` in property.h and industry.h: with what was placed, and without what was removed. `MapPlan::Landmarks()` is how the map began |
 | Whether a player may build here | `Inside(x, y, margin)`. The land goes on for about 1 km beyond the edge |
 
 A map can also begin with a picture of heights (`MapChoices::picture`), a list of towns (`ReadTowns`) or flat empty land (`empty`). `Heights()` gives the picture back. Reading and writing files is work for the game, not for the rules.
 
 ## Lighthouses and transmitters
 
-They belong to the map, like the towns: nobody builds, buys or removes them, and they are not saved. Code: `src/map_marks.cpp`, test: `mark_test`. Maps with `rules` 1 or 2 have none, so older games stay as they were.
+The map maker puts them down. Companies cannot place or remove them; in Creative anybody can. Add-ons bring more kinds of objects, which can have other rules: see [add-ons.md](add-ons.md). Code: `src/map_marks.cpp`, test: `mark_test`. Maps with `rules` 1 or 2 have none, so older games stay as they were.
 
 - A **lighthouse** stands on dry, level land at the sea, best on a cape: the sea lies in at least 7 of 16 directions at 600 m. Two are at least 2.5 km apart. A map of 8 km has about three.
 - A **transmitter** stands on the highest place within 1 km, 18 m or more above the average there. Two are at least 3.5 km apart.
 - The ground below them is level, 9 m around. Roads, tracks, houses, stations, industries and trees stay outside (`Surroundings::InTheWay`), tunnels may go below, and no runway points at one. Remove says why it stays.
-- **For the picture:** `p`, `turn` (the door), `height` (24 and 95 m), `seed`, `name` ("Lighthouse of Alderbend"). The ground height is `land.Height(p)`. In the dark: a lighthouse has two beams, one opposite the other; `Beam(seconds)` is the direction of the first, and `Light(towards, seconds)` how bright it looks from there. Each has its own rhythm, 9 to 15 seconds for a turn. The lamps of a transmitter are red and go on and off, `Light` gives 1 or 0. `seconds` as in atmosphere.md.
+- **For the picture:** `p`, `turn` (the door), `height` (24 and 95 m), `seed`, `name` ("Lighthouse of Alderbend"). The ground height is `land.Height(p)`. Which model: `LikeOf(kind)`, never `kind` itself. In the dark: a lighthouse has two beams, one opposite the other; `Beam(seconds)` is the direction of the first, and `Light(towards, seconds)` how bright it looks from there. Each has its own rhythm, 9 to 15 seconds for a turn. The lamps of a transmitter are red and go on and off, `Light` gives 1 or 0. `seconds` as in atmosphere.md.
 
 ## The River Bend
 

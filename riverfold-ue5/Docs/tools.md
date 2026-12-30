@@ -31,6 +31,7 @@ Marks: `Line` has a width and may have arrows. `Area` has corners. `Circle` has 
 | `ShapeLand` 307 | brush | page: slope, terraces, cliffs, beach; size, strength, height of steps | A slope: first pull from its beginning to its end, then brush. |
 | `Trees` 308 | brush | page: plant or fell; kind, size, how close | Sends again when the mouse has moved by 0.7 of the radius. |
 | `Land` 309 | pull a rectangle | page: buy or sell | |
+| `Objects` 337 | click, turn | which kind | Things in the landscape: those of add-ons that companies may place. In Creative all of them, also lighthouses and transmitters. |
 | `Signs` 310 | click, or pull a sign | for all or only the own company | A click on a sign gives it another text. Without a text it goes away. Pulling moves it. |
 | `River` 311 | pull from one place to another | depth | For larger ships. |
 | `Beside` 312 | none | own designs | What comes beside each new road or track, see below. |

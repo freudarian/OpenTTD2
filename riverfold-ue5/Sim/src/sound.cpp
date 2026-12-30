@@ -394,7 +394,7 @@ Sound SoundOf(const Command &command)
 		else if constexpr (std::is_same_v<T, BuildRoads>) return c.draft.tool == RoadTool::Remove ? Sound::Demolish : c.draft.tool == RoadTool::Rule ? Sound::Click : Sound::Hammer;
 		else if constexpr (std::is_same_v<T, BuildHarbour>) return c.draft.tool == HarbourTool::Remove ? Sound::Demolish : Sound::Splash;
 		else if constexpr (std::is_same_v<T, BuildStation>) return c.draft.kind == StopKind::Dock ? Sound::Splash : Sound::Hammer;
-		else if constexpr (std::is_same_v<T, NewBridge>) return Sound::Hammer;
+		else if constexpr (std::is_same_v<T, NewBridge> || std::is_same_v<T, PutMark>) return Sound::Hammer;
 		else if constexpr (std::is_same_v<T, ChangeRail>) return Sound::LayTrack;
 		else if constexpr (std::is_same_v<T, ChangeRoad> || std::is_same_v<T, BuildRing>) return Sound::LayRoad;
 		else if constexpr (std::is_same_v<T, PlantTrees>) return Sound::Plant;

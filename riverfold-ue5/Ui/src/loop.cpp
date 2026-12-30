@@ -18,10 +18,10 @@ static std::string NewId()
 	static std::atomic<uint32_t> count{0};
 	return std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + "-" + std::to_string(++count);
 }
-static void WriteWorld(const fs::path &file, const std::string &world, bool aside)
+static void WriteWorld(const fs::path &file, const std::string &world, bool aside, bool idle, uint64_t began)
 {
 	std::ofstream out(Worlds(file), std::ios::binary | std::ios::trunc);
-	out << world << '\n' << (aside ? "aside\n" : "");
+	out << world << '\n' << (aside ? "aside" : "") << '\n' << (idle ? "idle" : "") << '\n' << began << '\n';
 }
 /** The same game once more, under another name and as old as it was. */
 static bool CopyAs(const fs::path &path, const fs::path &to, const std::string &name, std::string &problem)
@@ -152,6 +152,9 @@ void GameLoop::Read()
 			std::string more;
 			std::getline(in, s.world); std::getline(in, more);
 			s.put_aside = more == "aside";
+			more.clear(); std::getline(in, more);
+			s.idle = more == "idle";
+			if (!(in >> s.began)) s.began = 0;
 		}
 		this->saves.push_back(std::move(s));
 	}
@@ -263,9 +266,7 @@ void GameLoop::Work()
 				if (!CopyAs(path, aside, w->what.aside_name, w->problem)) { w->what.game = nullptr; w->over = true; return; } // Better not saved than another game lost.
 				w->problem.clear();
 				fs::copy_file(Players(path), Players(aside), fs::copy_options::overwrite_existing, error);
-				std::string world;
-				if (std::ifstream in(Worlds(path), std::ios::binary); in) std::getline(in, world);
-				WriteWorld(aside, world, true);
+				WriteWorld(aside, w->what.aside_world, true, false, w->what.aside_began);
 				for (const fs::path &p : older) { fs::remove(p, error); fs::remove(OlderSave(p), error); fs::remove(Players(p), error); fs::remove(Worlds(p), error); }
 			}
 			SaveCard card;
@@ -282,7 +283,7 @@ void GameLoop::Work()
 					out.write(reinterpret_cast<const char *>(w->what.book.data()), std::streamsize(w->what.book.size()));
 				}
 				fs::rename(fresh, book, error);
-				WriteWorld(path, w->what.world, false);
+				WriteWorld(path, w->what.world, false, w->what.idle, w->what.began);
 			} else if (w->problem.empty()) w->problem = "The game could not be saved.";
 			w->what.game = nullptr;
 			w->over = true;
@@ -362,7 +363,13 @@ void GameLoop::Arrived()
 	this->enter = false;
 	this->Clean(j->file);
 	this->world.clear();
-	for (const SavedGame &s : this->saves) if (!j->file.empty() && s.file == j->file) this->world = s.world;
+	this->played = false; this->branched = 0;
+	for (const SavedGame &s : this->saves) if (!j->file.empty() && s.file == j->file) {
+		this->played = !s.idle;
+		this->world = s.world; this->branched = s.began;
+		/* From an older save it goes another way. That is a world of its own from now on, so that neither way counts as the newer one of the other. */
+		for (const SavedGame &o : this->saves) if (!s.world.empty() && o.world == s.world && o.problem.empty() && o.card.ticks > s.card.ticks) { this->world.clear(); this->branched = s.card.ticks; }
+	}
 	if (this->world.empty()) this->world = NewId();
 	if (!this->menu) this->Tell(j->file.empty() ? "A new world. Have a good time." : "The game is loaded.", true);
 }
@@ -413,7 +420,7 @@ void GameLoop::Keep(std::shared_ptr<const Frozen> game, std::vector<uint8_t> boo
 	const bool by_itself = this->file_next.empty();
 	if (by_itself && !this->Touched()) return; // It is on the disk already, or nobody has played in it.
 	Write w;
-	w.game = std::move(game); w.book = std::move(book); w.company = this->together.Company(); w.file = this->file_next; w.name = this->name_next; w.tell = this->tell_next; w.world = this->world;
+	w.game = std::move(game); w.book = std::move(book); w.company = this->together.Company(); w.file = this->file_next; w.name = this->name_next; w.tell = this->tell_next; w.world = this->world; w.idle = !this->played; w.began = this->branched;
 	if (by_itself) {
 		if (!this->slot) {
 			/* Go on after the newest one of the last evening. The list has the newest first. */
@@ -434,7 +441,8 @@ void GameLoop::PutAside(Write &w) const
 {
 	if (w.file != QUICK && w.file != LAST && !w.file.starts_with(AUTOSAVE)) return;
 	const auto there = std::find_if(this->saves.begin(), this->saves.end(), [&](const SavedGame &s) { return s.file == w.file; });
-	if (there == this->saves.end() || !there->problem.empty()) return;
+	if (there == this->saves.end() || !there->problem.empty() || there->idle) return; // Nothing is lost with a world that was only looked at.
+	if (there->began && there->card.ticks < there->began + SHORT) return;
 	auto alike = [](const SaveCard &a, const SaveCard &b) { return a.company == b.company && a.width == b.width && a.depth == b.depth && a.climate == b.climate; };
 	auto same = [&](const SavedGame &a, const SavedGame &b) { return a.world.empty() || b.world.empty() ? alike(a.card, b.card) : a.world == b.world; };
 	if (there->world.empty()) {
@@ -447,6 +455,7 @@ void GameLoop::PutAside(Write &w) const
 		if (s.put_aside && !s.world.empty() && s.world == there->world) w.older.push_back(s.file);
 	}
 	const std::string called = (there->card.company.empty() ? std::string("Last game") : "Last game of " + there->card.company) + ", " + TextOf(DateOf(there->card.day));
+	w.aside_world = there->world; w.aside_began = there->began;
 	w.aside_name = called;
 	for (int k = 2; this->Known(w.aside_name); k++) w.aside_name = called + " (" + std::to_string(k) + ")";
 	w.aside = this->FreeFile(w.aside_name);
@@ -515,7 +524,7 @@ void GameLoop::Rename(const std::string &file, const std::string &name)
 		fs::remove(Worlds(path), error);
 		fs::remove(path, error);
 	}
-	if (!old->world.empty()) WriteWorld(to, old->world, false); // From now on it is the player's.
+	if (!old->world.empty()) WriteWorld(to, old->world, false, false, old->began); // From now on it is the player's.
 	if (this->from == file) this->from = next;
 	this->Read();
 }
@@ -580,7 +589,7 @@ void GameLoop::Quit()
 Together::Answer GameLoop::Do(const Command &command)
 {
 	Together::Answer a = this->together.Do(command);
-	if (!a.sent && a.result.ok) this->changed = true;
+	if (!a.sent && a.result.ok) this->changed = this->played = true;
 	return a;
 }
 
@@ -594,10 +603,10 @@ void GameLoop::Update(double seconds)
 	this->together.hold = this->Still();
 	this->together.Update(seconds);
 	const Together::Role role = this->together.Is();
-	if (role == Together::Role::Open) this->changed = true; // Others do things too.
+	if (role == Together::Role::Open) this->changed = this->played = true; // Others do things too.
 	if (role != this->was) {
 		if (role == Together::Role::Guest) { this->menu = false; this->begun = true; this->from.clear(); this->Tell("Welcome.", true); }
-		if (this->was == Together::Role::Guest && role == Together::Role::Alone) { this->from.clear(); this->changed = true; this->world = NewId(); } // Goes on alone with a world that is nowhere on this computer.
+		if (this->was == Together::Role::Guest && role == Together::Role::Alone) { this->from.clear(); this->changed = this->played = true; this->world = NewId(); this->branched = 0; } // Goes on alone with a world that is nowhere on this computer.
 		if (this->was == Together::Role::Guest && role == Together::Role::Nothing) { this->menu = true; this->begun = false; }
 		if (this->was == Together::Role::Joining && (role == Together::Role::Alone || role == Together::Role::Nothing)) this->asked = false;
 		this->was = role;

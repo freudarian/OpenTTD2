@@ -331,6 +331,10 @@ en Which houses can reach a stop.
 en Who owns what.
 # to
 
+# Sim addon
+en A lighthouse
+# to
+
 # Sim cargo
 en tonnes of coal
 # to
@@ -393,6 +397,10 @@ en Village station
 en Town station
 # to
 en Glass hall
+# to
+en Lighthouse
+# to
+en Transmitter
 # to
 en This text is too long.
 # to
@@ -470,6 +478,8 @@ en The lowest number of floors comes first.
 # to
 en A house needs homes or jobs.
 # to
+en It needs a climate.
+# to
 en The lowest number comes first.
 # to
 en It must be made for something, such as: for trains.
@@ -487,8 +497,6 @@ en In the sea only a producer can stand, on a site of at most 60 by 44 m without
 en Something must stand on the site: write "part".
 # to
 en A part is larger than the site.
-# to
-en It needs a climate.
 # to
 en A list of names needs at least 8 parts after "first" and 3 after "last".
 # to
@@ -529,6 +537,8 @@ en There is no year yet for this track. Write before it: change track
 en brings {1}, number {2}
 # to
 en The game that runs now has other add-ons. Close it first.
+# to
+en A transmitter
 # to
 en The add-on "{1}", version {2}, is not on this computer.
 # to
@@ -1218,7 +1228,7 @@ en {1} already has this colour. Choose another first colour.
 # to
 en This land belongs to another company.
 # to
-en A lighthouse or a transmitter is in the way.
+en {1} is in the way.
 # to
 en The headquarters needs dry ground.
 # to
@@ -1836,10 +1846,6 @@ en A part of the site is under water.
 # to
 en A company has bought this land.
 # to
-en A lighthouse is in the way.
-# to
-en A transmitter is in the way.
-# to
 en The land is too steep here: {1}%. At most {2}% is possible.
 # to
 en Another industry is in the way.
@@ -1961,8 +1967,6 @@ en There is no platform of yours near enough for an entrance here.
 en This platform has a second entrance already. Remove the platform, or choose another one.
 # to
 en There is no room for an entrance here.
-# to
-en {1} is in the way.
 # to
 en There is water behind the tracks.
 # to
@@ -2117,12 +2121,6 @@ en People settle
 en Farms, woods and mines
 # to
 en Ready
-# to
-
-# Sim map_marks
-en Lighthouse
-# to
-en Transmitter
 # to
 
 # Sim map_names
@@ -2513,6 +2511,38 @@ en Big
 en Tiny
 # to
 
+# Sim marks
+en This is beyond the edge of the map.
+# to
+en It needs dry ground.
+# to
+en The land is too steep here.
+# to
+en It is too high for a place so near an airport.
+# to
+en A station or a depot is in the way.
+# to
+en This does not exist.
+# to
+en This can only be placed in Creative, to make a world by hand.
+# to
+en Nobody makes this yet.
+# to
+en Nobody makes this any more.
+# to
+en There are 5,000 of these things already. Remove some first.
+# to
+en This is only possible on a map.
+# to
+en Ships sail to a dock or a shipyard here, so the water has to stay deep.
+# to
+en The lighthouse shows all ships the way
+# to
+en The whole region listens to this transmitter
+# to
+en {1} belongs to the landscape
+# to
+
 # Sim models
 en Steam. Good at everything, best at nothing.
 # to
@@ -2779,6 +2809,8 @@ en clears an area
 en removes a sign
 # to
 en puts up a sign
+# to
+en places something in the landscape
 # to
 en throws a drawing away
 # to
@@ -3612,8 +3644,6 @@ en A vehicle is on this road. Try again when it has passed.
 # to
 en There is a signal, a platform or a depot in the way.
 # to
-en This is only possible on a map.
-# to
 en One thing stays.
 # to
 en {1} things stay.
@@ -3643,8 +3673,6 @@ en This sign belongs to another company.
 en Write something on the sign.
 # to
 en A company can have 1,000 signs.
-# to
-en This is beyond the edge of the map.
 # to
 en This drawing no longer exists.
 # to
@@ -4199,8 +4227,6 @@ en This industry makes as much as others bring.
 en Choose from a tenth to four times the normal production.
 # to
 en Chosen by hand.
-# to
-en This does not exist.
 # to
 en There is no place for this now.
 # to
@@ -5200,8 +5226,6 @@ en A station is in the way of the wall.
 # to
 en There is no room for a wall here.
 # to
-en Ships sail to a dock or a shipyard here, so the water has to stay deep.
-# to
 
 # Sim wire
 en Nobody answers at this address. Is the game open there, and does the firewall let it through?
@@ -5266,10 +5290,6 @@ en There can be one wall on each side.
 # to
 en There are no woods to work in here.
 # to
-en The lighthouse shows all ships the way
-# to
-en The whole region listens to this transmitter
-# to
 en There is no bridge here.
 # to
 en Choose a kind of bridge.
@@ -5324,6 +5344,8 @@ en A train is on this track. Try again when it has passed.
 # to
 en A stop was built here, so it cannot be undone any more.
 # to
+en This is gone already, so it cannot be undone any more.
+# to
 en This land has another owner now, so it cannot be undone any more.
 # to
 en The land has changed after this, so it cannot be undone any more.
@@ -5333,10 +5355,6 @@ en There is no money here.
 en An industry
 # to
 en The headquarters of a company
-# to
-en A lighthouse
-# to
-en A transmitter
 # to
 en The free air of an airport
 # to
@@ -5790,6 +5808,12 @@ en Sign
 # to
 en A name or a note on the map
 # to
+en Statue
+# to
+en Objects
+# to
+en Things in the landscape, such as those of add-ons
+# to
 en Build or move your headquarters, in the window of your company
 # to
 en Train
@@ -5817,8 +5841,6 @@ en Airports, and fields for helicopters
 en Land
 # to
 en Hills, trees, land and signs
-# to
-en Nobody makes this yet.
 # to
 en Not before {1}.
 # to
@@ -8496,11 +8518,31 @@ en Deepen {1} of river
 # to
 en Trees to fell
 # to
+en There is nothing to place in this game. Add-ons can bring objects. In Creative there are also lighthouses and transmitters.
+# to
+en From {1}
+# to
+en Until {1}
+# to
+en What to place
+# to
+en Click where it must stand, on dry and fairly level land.
+# to
+en The tool "Remove" takes it away again, if it can be removed.
+# to
+en An object
+# to
+en There is nothing to place in this game.
+# to
+en Height
+# to
 en Shape land
 # to
 en Buy land, so that nobody else builds there
 # to
 en Put names and notes on the map
+# to
+en Put things in the landscape
 # to
 
 # Ui likes
@@ -8851,8 +8893,6 @@ en Names of towns, stations and industries
 
 # Ui measure
 en Area
-# to
-en Height
 # to
 en below the sea
 # to
@@ -12038,8 +12078,6 @@ en Large adverts
 # to
 en Road works
 # to
-en Statue
-# to
 en New buildings
 # to
 en Exclusive rights
@@ -12563,6 +12601,8 @@ en Remove a depot
 en of steps
 # to
 en of wall
+# to
+en Remove: {1}
 # to
 en Another kind of road, one way, tram rails or a toll
 # to

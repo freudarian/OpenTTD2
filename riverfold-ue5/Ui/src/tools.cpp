@@ -81,7 +81,7 @@ static Sheet MakeTools(const World &, const Ask &ask)
 	s.title = "Tools"; s.icon = "Edit"; s.company = ask.company;
 	const std::pair<const char *, std::vector<Window>> GROUPS[] = {
 		{"Tracks and roads", {Window::ChangeTrack, Window::ChangeRoad, Window::ChangeBridge, Window::Crossing, Window::CloseTrack, Window::Points, Window::Beside}},
-		{"Land and water", {Window::ShapeLand, Window::Trees, Window::Land, Window::River, Window::Signs}},
+		{"Land and water", {Window::ShapeLand, Window::Trees, Window::Land, Window::River, Window::Signs, Window::Objects}},
 		{"Stations", {Window::Improve, Window::Airfield}},
 		{"Take away", {Window::ClearArea}},
 	};
