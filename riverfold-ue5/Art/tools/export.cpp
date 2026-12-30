@@ -58,7 +58,7 @@ int main(int argc, char **argv)
 	if (f == nullptr) return 1;
 	Number(f, static_cast<int>(used.size()));
 	for (int i : used) {
-		Shape s = i == piece::COUNT ? body : MakePiece(i);
+		Shape s = i == piece::COUNT ? body : std::getenv("LIGHT") != nullptr && PieceAt(i).leaves ? LightTree(i) : MakePiece(i); // LIGHT: the trees for far away.
 		/* What is left from far away in the game, when loose leaves have vanished. */
 		if (std::getenv("BARE") != nullptr && i != piece::COUNT && !PieceAt(i).leaves) std::erase_if(s.triangles, [](const Triangle &t) { return t.paint.surface == Surface::Leaf; });
 		Number(f, i);

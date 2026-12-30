@@ -59,7 +59,7 @@ H('Camera/CameraComponent.h','class UCameraComponent : public USceneComponent { 
 H('Rv/EditorMesh.h','''
 #ifdef RV_EDITOR
 enum class ENaniteShapePreservation : uint8 { None, PreserveArea, Voxelize };
-struct FMeshNaniteSettings { uint8 bEnabled : 1; ENaniteShapePreservation ShapePreservation; };
+struct FMeshNaniteSettings { uint8 bEnabled : 1; ENaniteShapePreservation ShapePreservation; bool bLerpUVs = true; };
 struct FMeshBuildSettings { uint8 bRecomputeNormals : 1, bRecomputeTangents : 1, bGenerateLightmapUVs : 1, bUseFullPrecisionUVs : 1; float DistanceFieldResolutionScale; };
 struct FStaticMeshSourceModel { FMeshBuildSettings BuildSettings; };
 #define RV_EDITOR_MESH void SetNumSourceModels(int32) {} FStaticMeshSourceModel& GetSourceModel(int32) { static FStaticMeshSourceModel m; return m; } FMeshDescription* CreateMeshDescription(int32) { return nullptr; } void CommitMeshDescription(int32) {} FMeshNaniteSettings GetNaniteSettings() const { return {}; } void SetNaniteSettings(const FMeshNaniteSettings&) {} void Build(bool) {}

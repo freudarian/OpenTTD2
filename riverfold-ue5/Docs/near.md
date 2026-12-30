@@ -176,9 +176,19 @@ The first `costs` run (version 33): trees cost about 5 ms in the flight, of whic
 | `single` | each leaf of a tree is one triangle with two sides, not two triangles back to back: an oak goes from 98,000 to 57,000 triangles | nowhere; when crowns get darker or lighter, tell the models thread |
 | `sun`, `steps` | the sun turns in every frame, or in the steps of the game. Only for the table | see below |
 | `shade` | trees beyond 1200 m throw no shadow | woods far away get lighter: look at this one with care |
+| `light`, `lighter` | trees in squares beyond 1000 or 500 m have a quarter of the leaves, each twice as large: an oak goes from 57,000 to 13,000 triangles with the same green, outline and colours | `light` nowhere; `lighter`: woods half way, when a square changes |
+| `bushes` | hazel and gorse beyond 600 m throw no shadow | nowhere |
+| `fine` | shadows use the same shapes as the picture, not one step coarser. Sounds dearer, but [a measurement at Epic's forum](https://forums.unrealengine.com/t/ue-5-7-2-vsm-performance-with-nanite-voxelize-and-r-shadow-nanitelodbias/2706943) of crowns that are cubes from far away, as ours, was cheapest that way | nowhere, or sharper |
+| `seen` | no shadow is drawn where nothing receives it. Should be on already: the table then says so | nowhere |
+| `distant` | new and still a trial at Epic: far shadows without a store of older ones, which with a turning sun is empty anyway. The table says when our Unreal does not have it | shadows of hills and woods far away |
+| `trees` | light, bushes and fine together | |
 | `five` | history, rays, coarse, shapes and leaves together | |
 
 `single` needs new assets once: `Scripts/dev.sh assets -RvThin` (the material `M_ArtLeaf` and the trees `SM_..._One`; a run without options makes them too). When it wins and looks the same, it becomes the standard: then the old trees go, `M_ArtGlass` gets a form with two sides for seeing through trees, and gardens and parks get the same leaves.
+
+`light`, `lighter` and `trees` need `dev.sh assets -RvThin` too (the trees `SM_..._Light`). Without them these rows show the usual trees and save nothing.
+
+**Two repairs for all assets (Art), always on.** Plants no longer read their roughness from the fourth number of a colour: from far away Nanite makes cubes of them and [keeps the spread of directions there](https://dev.epicgames.com/documentation/unreal-engine/nanite-foliage?lang=en-US), so far woods could shine. And Nanite no longer takes the mean of our texture coordinates (`bLerpUVs`), which are numbers of a kind of paint: a mean of lamp and wall was something else. To check: a wood at 500 m against a low sun has no shine, and windows and lamps of a town at 300 m at night stay whole.
 
 **The steps of the sun are on in play.** `ARvWorld::SunStepFor`: the light waits until the shadow of the top of a tree of 10 m would move by most of a pixel, seen from as near as the camera is to the ground. That is 0.1 degree at most (twice in a second), and at least what passes in a twentieth of a second. `-RvSunStep=0` turns it in every frame, `-RvSunStep=0.1` always by so much. To check: stand low beside a tree at noon and in the evening and look at the edge of its shadow; it must glide. Epic also lowers the sharpness of shadows of a light that moves and brings it back when it rests (`r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving`): when shadows go sharp and soft in turns, set that variable to the value of `ResolutionLodBiasDirectional`.
 

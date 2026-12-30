@@ -1698,6 +1698,22 @@ static void Shores()
 	}
 }
 
+static void LightTrees()
+{
+	for (int kind = 0; kind < static_cast<int>(Wild::End); kind++) for (int snow = 0; snow < 2; snow++) {
+		const int index = TreePiece(static_cast<Wild>(kind), snow != 0, false, 1);
+		const Shape full = MakePiece(index), light = LightTree(index);
+		double covers[2]{}, high[2]{}, wide[2]{};
+		for (int k = 0; k < 2; k++) for (const Triangle &t : (k == 0 ? full : light).triangles) {
+			if (t.paint.surface == Surface::Leaf) covers[k] += Len(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) / 2;
+			for (const V3 &p : t.p) { high[k] = std::max(high[k], p.z); wide[k] = std::max(wide[k], std::hypot(p.x, p.y)); }
+		}
+		CHECK(std::abs(covers[0] - covers[1]) <= covers[0] * .03, "a light tree has as much green as the full one: %s", PieceAt(index).name.c_str());
+		CHECK(std::abs(high[0] - high[1]) < .25 && std::abs(wide[0] - wide[1]) < .25, "a light tree is as large as the full one: %s", PieceAt(index).name.c_str());
+		CHECK(kind == static_cast<int>(Wild::Palm) || kind == static_cast<int>(Wild::Pine) || covers[0] < 5 || light.triangles.size() * 2 < full.triangles.size(), "a light tree is lighter: %s", PieceAt(index).name.c_str());
+	}
+}
+
 static void Fences()
 {
 	auto ground = [](double x, double y) { return 3 * std::sin(x * .05) + 2 * std::sin(y * .07); };
@@ -1905,6 +1921,7 @@ int main()
 	Street();
 	Platforms();
 	Trees();
+	LightTrees();
 	Industries();
 	Trains();
 	Ways();

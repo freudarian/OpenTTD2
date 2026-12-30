@@ -679,11 +679,13 @@ void ARvWorld::MakeWorld()
 		if (!Map->Choices().town_wishes.empty()) HomePlace = {double(Map->Choices().town_wishes[0].x), double(Map->Choices().town_wishes[0].y)};
 		/* Every tree of the map has a model of its own. */
 		for (int32& Slot : PlantSlot) Slot = -1;
-		PlantMeshes.Empty(); ThinMeshes.Empty();
+		PlantMeshes.Empty(); ThinMeshes.Empty(); LightMeshes.Empty(); LowPlants.Empty();
 		for (int32 Kind = 0; Kind < int32(TreeKind::COUNT); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++)
 		{
 			const int32 Piece = art::TreePiece(art::Wild(Kind), State & 1, State & 2, Pick);
-			if (PlantSlot[Piece] < 0) PlantSlot[Piece] = PlantMeshes.Add(PieceMeshes[Piece]);
+			if (PlantSlot[Piece] >= 0) continue;
+			PlantSlot[Piece] = PlantMeshes.Add(PieceMeshes[Piece]);
+			LowPlants.Add(Piece == art::piece::HAZEL || Piece == art::piece::HAZEL_SNOW || Piece == art::piece::GORSE);
 		}
 	}
 	SparePlants.SetNum(PlantMeshes.Num());
@@ -2126,8 +2128,19 @@ double ARvWorld::Surface(double X, double Y) const
 	return Water == Terrain::NO_WATER ? High : FMath::Max(High, Water);
 }
 
-UStaticMesh* ARvWorld::PlantMesh(int32 Kind)
+UStaticMesh* ARvWorld::PlantMesh(int32 Kind, bool bLight)
 {
+	if (bLight && PlantMeshes[Kind])
+	{
+		LightMeshes.SetNum(PlantMeshes.Num());
+		if (!LightMeshes[Kind])
+		{
+			const FString Name = PlantMeshes[Kind]->GetName() + TEXT("_Light");
+			LightMeshes[Kind] = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name));
+			if (!LightMeshes[Kind]) LightMeshes[Kind] = PlantMeshes[Kind]; // A kind without leaves, or older assets.
+		}
+		return LightMeshes[Kind];
+	}
 	if (!bThinTrees || !PlantMeshes[Kind]) return PlantMeshes[Kind];
 	ThinMeshes.SetNum(PlantMeshes.Num());
 	if (!ThinMeshes[Kind])
@@ -2143,7 +2156,12 @@ UStaticMesh* ARvWorld::PlantMesh(int32 Kind)
 void ARvWorld::LightTree(UInstancedStaticMeshComponent* Part, int32 Kind)
 {
 	if (bLitTrees && !LitLeaves) LitLeaves = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/M_ArtLeafLit.M_ArtLeafLit"));
-	if (!LitLeaves || PlantMesh(Kind) == PlantMeshes[Kind]) return;
+	if (!LitLeaves) return;
+	if (PlantMesh(Kind) == PlantMeshes[Kind] || Part->GetStaticMesh() != PlantMesh(Kind))
+	{
+		if (Part->GetMaterial(0) == LitLeaves) Part->SetMaterial(0, nullptr); // The light trees for far away have the usual one.
+		return;
+	}
 	UMaterialInterface* Leaves = bLitTrees ? LitLeaves.Get() : PlantMesh(Kind)->GetMaterial(0);
 	if (Part->GetMaterial(0) != Leaves) Part->SetMaterial(0, Leaves);
 }
@@ -2152,28 +2170,36 @@ void ARvWorld::ThinTrees(bool bThin, bool bLit)
 {
 	if (bThin == bThinTrees && bLit == bLitTrees) return;
 	bThinTrees = bThin; bLitTrees = bLit;
-	auto Set = [this](UInstancedStaticMeshComponent* Part, int32 k) { if (!Part) return; if (Part->GetStaticMesh() != PlantMesh(k)) Part->SetStaticMesh(PlantMesh(k)); LightTree(Part, k); };
-	for (auto& [Key, C] : Cells) for (int32 k = 0; k < C.Parts.Num(); k++) Set(C.Parts[k], k);
+	auto Set = [this](UInstancedStaticMeshComponent* Part, int32 k, bool bLight = false) { if (!Part) return; if (UStaticMesh* Mesh = PlantMesh(k, bLight); Part->GetStaticMesh() != Mesh) Part->SetStaticMesh(Mesh); LightTree(Part, k); };
+	for (auto& [Key, C] : Cells) for (int32 k = 0; k < C.Parts.Num(); k++) Set(C.Parts[k], k, C.bLight);
 	for (int32 k = 0; k < SparePlants.Num(); k++) for (UInstancedStaticMeshComponent* Part : SparePlants[k]) Set(Part, k);
 }
 
 /** A few squares in each frame, the others later. Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either. */
 void ARvWorld::ShadeTrees()
 {
-	const double From = TreeShade, Height = FMath::Max(0.0, ViewPoint.Z);
+	const double Height = FMath::Max(0.0, ViewPoint.Z);
+	const bool bAny = TreeShade > 0 || TreeLight > 0 || BushShade > 0;
 	int32 Changed = 0;
 	for (auto& [Key, C] : Cells)
 	{
-		if (From <= 0 && !C.bShadeless) continue;
+		if (!bAny && !C.bShadeless && !C.bLight && !C.bLowless) continue;
 		const FVector2D Middle((Key % CELLS + 0.5) * CELL - ROOT / 2, (Key / CELLS + 0.5) * CELL - ROOT / 2);
 		const double D = FMath::Sqrt((Middle - FVector2D(ViewPoint)).SizeSquared() + Height * Height);
-		const bool bNone = From > 0 && D > (C.bShadeless ? From : From + CELL * 0.4);
-		if (bNone == C.bShadeless) continue;
-		C.bShadeless = bNone;
-		for (UInstancedStaticMeshComponent* Part : C.Parts) if (Part && bool(Part->CastShadow) == bNone) Part->SetCastShadow(!bNone);
+		auto Beyond = [D](double From, bool bNow) { return From > 0 && D > (bNow ? From : From + CELL * 0.4); };
+		const bool bNone = Beyond(TreeShade, C.bShadeless), bLight = Beyond(TreeLight, C.bLight), bLow = Beyond(BushShade, C.bLowless);
+		if (bNone == C.bShadeless && bLight == C.bLight && bLow == C.bLowless) continue;
+		C.bShadeless = bNone; C.bLight = bLight; C.bLowless = bLow;
+		for (int32 k = 0; k < C.Parts.Num(); k++) if (UInstancedStaticMeshComponent* Part = C.Parts[k])
+		{
+			if (UStaticMesh* Mesh = PlantMesh(k, bLight); Part->GetStaticMesh() != Mesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
+			if (bool(Part->CastShadow) != Shades(C, k)) Part->SetCastShadow(Shades(C, k));
+		}
 		if (++Changed >= 2) break;
 	}
 }
+
+bool ARvWorld::Shades(const FRvCell& C, int32 Kind) const { return !C.bShadeless && !(C.bLowless && LowPlants.IsValidIndex(Kind) && LowPlants[Kind]); }
 
 void ARvWorld::UpdatePlants()
 {
@@ -2220,7 +2246,7 @@ void ARvWorld::UpdatePlants()
 			if (SparePlants[k].Num()) Part = SparePlants[k].Pop(EAllowShrinking::No);
 			else
 			{
-				Part = AddInstances(PlantMesh(k), {});
+				Part = AddInstances(PlantMesh(k, C.bLight), {});
 				LightTree(Part, k);
 				/* Each kind ends at a distance of its own, measured from the camera to the tree: so woods get thinner instead of ending in a straight line, and there are fewer trees to draw. */
 				static const bool bSquares = FParse::Param(FCommandLine::Get(), TEXT("RvTreeSquares"));
@@ -2228,7 +2254,9 @@ void ARvWorld::UpdatePlants()
 				if (!bSquares) Part->SetCullDistances(int32(End), int32(End));
 			}
 		}
-		if (bool(Part->CastShadow) == C.bShadeless) Part->SetCastShadow(!C.bShadeless); // It may come from another square.
+		/* It may come from another square. */
+		if (bool(Part->CastShadow) != Shades(C, k)) Part->SetCastShadow(Shades(C, k));
+		if (UStaticMesh* Mesh = PlantMesh(k, C.bLight); Part->GetStaticMesh() != Mesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
 		RvCheckPlaces(Part, C.Waiting[k]);
 		if (Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0) Part->BatchUpdateInstancesTransforms(0, C.Waiting[k], true, true, true);
 		else { Part->ClearInstances(); Part->AddInstances(C.Waiting[k], false, true, false); }

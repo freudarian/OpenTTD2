@@ -294,4 +294,37 @@ void MakeTree(Shape &s, int index)
 	}
 }
 
+Shape LightTree(int index, int fewer)
+{
+	const Shape full = MakePiece(index);
+	Shape s;
+	const double larger = std::sqrt(static_cast<double>(fewer));
+	Random r(977 + index);
+	auto same = [](V3 a, V3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; };
+	const auto &all = full.triangles;
+	int left = 0, kept = 0; // Of each group of `fewer` leaves one stays, and which one is chance: so no part of the crown gets bare.
+	for (size_t i = 0; i < all.size(); i++) {
+		const Triangle &t = all[i];
+		/* The two halves of a leaf, as Leaf makes them. */
+		if (t.paint.surface == Surface::Leaf && i + 1 < all.size() && same(t.p[0], all[i + 1].p[0]) && same(t.p[2], all[i + 1].p[1])) {
+			if (left == 0) { left = fewer; kept = 1 + r.Below(fewer); }
+			if (left-- == kept) {
+				const V3 middle = Mix(t.p[0], t.p[2], .5);
+				for (int k = 0; k < 2; k++) {
+					s.triangles.push_back(all[i + k]);
+					for (V3 &p : s.triangles.back().p) p = middle + (p - middle) * larger;
+				}
+			}
+			i++;
+			continue;
+		}
+		if (t.paint.surface == Surface::Wood && index != piece::PINE && index != piece::PINE_SNOW) { // The red twigs of a pine are part of its colour.
+			const double longest = std::max({Len(t.p[1] - t.p[0]), Len(t.p[2] - t.p[1]), Len(t.p[0] - t.p[2])});
+			if (Len(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) < .045 * longest) continue; // A twig.
+		}
+		s.triangles.push_back(t);
+	}
+	return s;
+}
+
 } // namespace rv::art

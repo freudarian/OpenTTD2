@@ -728,6 +728,8 @@ col *= lerp(1, Tint, saturate(UV.x));
 col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random), saturate(-UV.y));
 col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
 Rough = max(A, 0.06);
+/* From far away a plant is made of small cubes, and the engine keeps the spread of their directions where the roughness was. So plants don't use that. */
+Rough = lerp(Rough, lerp(0.88, 0.72, saturate(-UV.y)), step(0.01, -UV.y));
 Metal = saturate(UV.y) * step(UV.y, 1.5);
 /* Snow lies on what looks up, less on leaves. */
 float leaf = saturate(-UV.y), nz = normalize(N).z;
@@ -896,7 +898,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 			if (!Old) { A.GetVertexPositions()[Id] = P; if (!T.bLoose) Points.Add(Key, Id); }
 			V[k] = D->CreateVertexInstance(Id);
 			A.GetVertexInstanceNormals()[V[k]] = T.N[Order[k]];
-			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, T.C.Grain));
+			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, bLeaves && T.C.Grain == 0 ? -0.02f : T.C.Grain)); // -0.02: the wood of a plant, see Rough in M_Art.
 			/* The engine stores these as sRGB bytes. */
 			const FLinearColor Col(T.C.RGB.X, T.C.RGB.Y, T.C.RGB.Z, T.C.Rough);
 			A.GetVertexInstanceColors()[V[k]] = FVector4f(Col);
@@ -914,6 +916,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
 	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0 && FCString::Strcmp(Material, TEXT("M_Beam")) != 0 && FCString::Strncmp(Material, TEXT("M_Pool"), 6) != 0;
 	if (bLeaves) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize; // Or crowns get bare from far away.
+	Nanite.bLerpUVs = false; // Our coordinates are numbers of a kind of paint, not places on a picture: a mean of two kinds is a third one.
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->CommitMeshDescription(0);
 	Mesh->Build(true);
@@ -1289,12 +1292,12 @@ static void MakeModels()
 }
 
 /** A piece of Art. With bBoth a flat leaf has a second triangle for its back. */
-static FShape ShapeOf(int32 i, bool bBoth)
+static FShape ShapeOf(int32 i, bool bBoth, bool bLight = false)
 {
 	FShape S;
 	auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
 	const bool bAllNight = rv::art::LitAllNight(i);
-	for (const rv::art::Triangle& T : rv::art::MakePiece(i).triangles)
+	for (const rv::art::Triangle& T : (bLight ? rv::art::LightTree(i) : rv::art::MakePiece(i)).triangles)
 	{
 		const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
 		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
@@ -1349,6 +1352,18 @@ static void MakeThinTrees()
 	{
 		const rv::art::Piece Piece = rv::art::PieceAt(i);
 		if (Piece.leaves) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str())) + TEXT("_One")), ShapeOf(i, false), true, TEXT("Art/"), TEXT("M_ArtLeaf"));
+	}
+}
+
+/** The trees of the woods once more for far away, with a quarter of the leaves, each twice as large. To compare: Docs/near.md. */
+static void MakeLightTrees()
+{
+	TSet<int32> Trees;
+	for (int32 Kind = 0; Kind < int32(rv::art::Wild::End); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++) Trees.Add(rv::art::TreePiece(rv::art::Wild(Kind), State & 1, State & 2, Pick));
+	for (const int32 i : Trees)
+	{
+		const rv::art::Piece Piece = rv::art::PieceAt(i);
+		if (Piece.leaves) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str())) + TEXT("_Light")), ShapeOf(i, true, true), true, TEXT("Art/"), TEXT("M_Art"));
 	}
 }
 
@@ -1408,11 +1423,11 @@ int32 URvMakeAssetsCommandlet::Main(const FString& Params)
 	/* With -RvSounds only the sounds, which take long and seldom change. */
 	if (FParse::Param(*Params, TEXT("RvSounds"))) { MakeSounds(); return 0; }
 	/* With -RvThin only the trees with single leaves and their material. */
-	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeThinTrees(); return 0; }
+	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeThinTrees(); MakeLightTrees(); return 0; }
 	const bool bArt = FParse::Param(*Params, TEXT("RvArt")); // Only the pieces and their material.
 	MakeMaterials();
 	if (!bArt) MakeModels();
-	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) { MakePieces(); MakeThinTrees(); }
+	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) { MakePieces(); MakeThinTrees(); MakeLightTrees(); }
 	if (bArt) return 0;
 	if (FPackageName::DoesPackageExist(TEXT("/Game/Maps/Region"))) return 0;
 	UPackage* Package = CreatePackage(TEXT("/Game/Maps/Region"));
