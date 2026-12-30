@@ -329,6 +329,7 @@ private:
 	void PressKeys(float Delta);
 	/* Whole lines with the real mouse, -RvLines: RvLineTest.cpp. */
 	void PressLines(float Delta);
+	bool PressPair(float Delta);       ///< Two programs play together, -RvPair: RvPairTest.cpp.
 	void PressChecks(float Delta);     ///< What a person would try after a new build, -RvChecks: RvChecks.cpp.
 	TSharedPtr<struct FRvLineTest> LineTest;
 	void RunTest(float Delta);

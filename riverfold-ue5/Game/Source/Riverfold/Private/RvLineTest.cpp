@@ -15,6 +15,9 @@
 #include "rvui/trial.h"
 #include <memory>
 
+bool RvPairGuest();
+bool RvPairLinesDone(const FString& Report, int32 Passed, int32 Failed);
+
 namespace
 {
 	using FTrial = rvui::Trial;
@@ -94,7 +97,7 @@ void ARvPlayer::PressLines(float Delta)
 		FString Only;
 		FParse::Value(FCommandLine::Get(), TEXT("RvLines="), Only);
 		for (int32 i = 0; i < int32(FTrial::Line::COUNT); i++) if (Only.IsEmpty() || Only == UTF8_TO_TCHAR(FTrial::NameOf(FTrial::Line(i)))) LineTest->Lines.Add(FTrial::Line(i));
-		World->Hurry(rv::World::MONTH); // The first month, so that the industries are at work.
+		if (!RvPairGuest()) World->Hurry(rv::World::MONTH); // The first month, so that the industries are at work.
 	}
 	FRvLineTest& T = *LineTest;
 	T.Time += Delta;
@@ -121,6 +124,7 @@ void ARvPlayer::PressLines(float Delta)
 		if (T.Lines.IsEmpty())
 		{
 			T.Report += FString::Printf(TEXT("%d of %d lines work\n"), T.Passed, T.Passed + T.Failed);
+			if (RvPairLinesDone(T.Report, T.Passed, T.Failed)) { CloseUi(); LineTest.Reset(); return; }
 			FFileHelper::SaveStringToFile(T.Report, *(Base + TEXT(".txt")));
 			bKeys = false;
 			RvQuit(TEXT("the test is done"));
@@ -149,7 +153,7 @@ void ARvPlayer::PressLines(float Delta)
 		if (M.what == FTrial::What::Press && !M.press) { Note(FString::Printf(TEXT("FAILED: this step says to press a button, but not which: \"%s\" (step %d)"), UTF8_TO_TCHAR(M.name.c_str()), T.Steps)); T.Step.what = FTrial::What::Failed; }
 		if (M.what == FTrial::What::Wait)
 		{
-			if (M.days) World->Hurry(FMath::Max(1, M.days * rv::World::MONTH / 30));
+			if (M.days && !RvPairGuest()) World->Hurry(FMath::Max(1, M.days * rv::World::MONTH / 30));
 			T.Go(EPart::Ask, 0.15);
 		}
 		else if (M.what == FTrial::What::Done || M.what == FTrial::What::Failed || T.Steps > 20000)

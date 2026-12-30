@@ -160,9 +160,9 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 
 # The build after that (version 31)
 
-This branch joins 9ycqxj 4b9dde008 (version 30, which builds on Windows, with only the build bars), 0hgo8s ed26e859a (rivals with trains, no world lost, the running news), 69k0le 4557858c3 (a world from a picture of heights, files picked inside the game, a report after a bad end, and rows 18 to 23 of [connect.md](connect.md)) and xop689 23c491d1 (smoke of what has broken down, the sound of road works). Never built in Unreal.
+This branch joins 9ycqxj b9c62b198 (version 30, which builds on Windows, with only the build bars), 0hgo8s ed26e859a (rivals with trains, no world lost, the running news), 69k0le dbdbb9a68 (a world from a picture of heights, files picked inside the game, a report after a bad end, and rows 18 to 23 of [connect.md](connect.md)) and xop689 23c491d1 (smoke of what has broken down, the sound of road works). Never built in Unreal.
 
-`RvMakeAssets -RvSounds` once: `near_digger`, `near_drill` and `near_drill2` are new. No new pieces and no new materials. New files that must be compiled: `RvTicker`, `RvReports`, `RvPress`, `UiNotes`, `UiTicker`, `UiHeights`, `UiFiles`, `UiBlackBox`.
+`RvMakeAssets -RvSounds` once: `near_digger`, `near_drill` and `near_drill2` are new. No new pieces and no new materials. New files that must be compiled: `RvTicker`, `RvReports`, `RvPress`, `RvWarm`, `UiNotes`, `UiTicker`, `UiHeights`, `UiFiles`, `UiBlackBox`.
 
 If the Windows compiler refuses something in `rv/safe.h`, `rv/paths.h` or `rvart/safe.h` (functions that may be called when they are empty): those templates are new in 31, and only GCC and Clang have seen them. The message goes to the vehicles thread.
 
