@@ -16,7 +16,7 @@ using namespace rv;
 
 const TCHAR* RvNearName(ERvNear What)
 {
-	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed")};
+	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks")};
 	static_assert(UE_ARRAY_COUNT(Names) == int32(ERvNear::COUNT));
 	return Names[int32(What)];
 }
@@ -38,7 +38,7 @@ static double FarOf(ERvNear What)
 		case ERvNear::Site: case ERvNear::Works: case ERvNear::Land: return 1000;
 		case ERvNear::Goods: case ERvNear::Feast: return 600;
 		case ERvNear::Bank: return 380;
-		case ERvNear::RoadSign: return 420;
+		case ERvNear::RoadSign: case ERvNear::Fence: case ERvNear::Rock: return 420;
 		default: return 900;
 	}
 }
@@ -811,9 +811,83 @@ struct FFinder
 		T.Boats = art::PlanBoats(Pond);
 	}
 
+	/* ---- Fences where a track goes through fields. ---- */
+	void Fences()
+	{
+		if (!RvHas(ERvNear::Fence) || !Now.Map || !Now.Sites) return;
+		const double R = FarOf(ERvNear::Fence);
+		/* Farms with fields that may reach so far. */
+		std::vector<SitePtr> Farms;
+		for (const SitePtr& S : *Now.Sites) if (SpecOf(S->kind).fields && (S->Middle() - Vec2(Ask.Eye.X, Ask.Eye.Y)).Length() < R * Ask.Reach + 2500) Farms.push_back(S);
+		if (Farms.empty()) return;
+		const Place Here = Around();
+		std::vector<Field> All;
+		bool bKnown = false;
+		for (const uint32 Id : Edges(R))
+		{
+			const Edge* E = Now.Net->GetEdge(Id);
+			if (!E || E->kind != Kind::Track) continue;
+			const Vec3 Mid = E->At(E->Length() / 2);
+			/* What lies around it: another road there makes another gap. */
+			uint32 State = Join(uint32(E->crossings.size()), E->Length());
+			const double Half = E->Length() / 2 + 20;
+			for (const uint32 Other : Now.Net->Near(Mid.x - Half, Mid.y - Half, Mid.x + Half, Mid.y + Half)) State = Join(State, Other);
+			FRvThingPtr T = Want(ERvNear::Fence, Id, ToV(Mid), State, E->Length() / 2);
+			if (!T) continue;
+			if (!bKnown) { bKnown = true; for (const SitePtr& S : Farms) for (const Field& F : FieldsOf(*S, Here)) All.push_back(F); }
+			uint32 Part = 0;
+			for (const std::vector<Vec3>& Line : FencesOf(*E, All, Here))
+			{
+				std::vector<art::V3> Points;
+				for (const Vec3& P : Line) Points.push_back(ToA(P));
+				T->Add(art::BuildTrackFence(Points, uint64(Id) * 16 + Part++, RvClimeOf(Now.Map.get())));
+			}
+		}
+	}
+
+	/* ---- Loose rocks. ---- */
+	void Rocks()
+	{
+		if (!RvHas(ERvNear::Rock) || !Now.Map || !Now.Sites) return;
+		const double R = FarOf(ERvNear::Rock) * 1.12 * Ask.Reach;
+		const Place Here = Around();
+		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		for (int32 Cy = FMath::FloorToInt32((Ask.Eye.Y - R) / SQUARE); Cy <= FMath::FloorToInt32((Ask.Eye.Y + R) / SQUARE); Cy++)
+			for (int32 Cx = FMath::FloorToInt32((Ask.Eye.X - R) / SQUARE); Cx <= FMath::FloorToInt32((Ask.Eye.X + R) / SQUARE); Cx++)
+			{
+				const Vec2 At{Cx * SQUARE, Cy * SQUARE}, Mid = At + Vec2(SQUARE / 2, SQUARE / 2);
+				if (!Now.Map->Inside(Mid.x, Mid.y, 0)) continue;
+				uint32 State = 1;
+				for (const uint32 Id : Now.Net->Near(At.x, At.y, At.x + SQUARE, At.y + SQUARE)) State = Join(State, Id);
+				if (Now.Homes) State = Join(State, uint32(Now.Homes->Near(At, At + Vec2(SQUARE, SQUARE)).size()));
+				/* The land may be moved, and land may be bought. */
+				for (int32 i = 0; i < 9; i++) { const Vec2 P = At + Vec2((i % 3 + 0.5) * SQUARE / 3, (i / 3 + 0.5) * SQUARE / 3); State = Join(State, Land.Height(P.x, P.y)); State = Join(State, uint32(OwnerOf(More.Lands.get(), P))); }
+				FRvThingPtr T = Want(ERvNear::Rock, uint64(uint32(Cy + 4096)) << 16 | uint32(Cx + 4096), FVector(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)), State, SQUARE * 0.7);
+				if (!T) continue;
+				for (const Stone& S : StonesIn(Here, *Now.Sites, {At.x, At.y, At.x + SQUARE, At.y + SQUARE}))
+				{
+					art::RockArt Art;
+					Art.kind = art::RockArt::Kind(S.kind); Art.at = ToA(S.p); Art.size = S.size; Art.turn = S.turn;
+					Art.seed = uint64(FMath::RoundToInt32(S.p.x * 100)) * 7919 + uint64(FMath::RoundToInt32(S.p.y * 100));
+					Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, S.p.XY());
+					Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+					std::vector<art::Placement> Out2;
+					art::PutRock(Art, Out2);
+					T->Add(Out2);
+				}
+			}
+	}
+	/** The world for rules that only follow from what is there. */
+	Place Around() const
+	{
+		static const std::vector<House> NoHouses;
+		static const std::vector<TownSpot> NoTowns;
+		return {&Land, *Now.Net, Now.Houses ? *Now.Houses : NoHouses, Now.Towns ? *Now.Towns : NoTowns, Now.Map.get(), Now.Homes.get(), Now.Layout.get(), Now.Rails.get(), Now.Lanes ? Now.Lanes->streets.get() : nullptr, More.Lands.get()};
+	}
+
 	void All()
 	{
-		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks();
+		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks();
 		for (const auto& [Key, State] : Ask.Have) if (!Seen.Contains(Key)) Out.Gone.Add(Key);
 	}
 };
