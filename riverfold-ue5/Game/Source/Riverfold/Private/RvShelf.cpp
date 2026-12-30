@@ -21,6 +21,7 @@ namespace
 	rvui::Shelf GShelf;
 	bool GShelfIsRead = false;
 	rvui::Speaker GSpeaker;
+	std::shared_ptr<const rv::Language> GSpoken; // The same one, for parts of the library that translate by themselves.
 	std::string GTongue;   ///< The key of the language, "nl". Empty: English. It stays when the language is gone for a while.
 	std::string GAddOns;   ///< What was chosen the last time, as the text of a list. A list needs a name to be read again.
 	/** At the front of a text that is in the language of the player already. It is never drawn. */
@@ -52,7 +53,8 @@ namespace
 	void Speak()
 	{
 		const uint32 About = rvui::TongueOf(RvShelf(), GTongue);
-		GSpeaker.Use(About ? std::make_shared<const rv::Language>(GShelf.languages[About - 1]) : nullptr);
+		GSpoken = About ? std::make_shared<const rv::Language>(GShelf.languages[About - 1]) : nullptr;
+		GSpeaker.Use(GSpoken);
 	}
 }
 
@@ -127,6 +129,7 @@ FString RvSay(const FString& Text)
 	if (GSpeaker.English() || Text.IsEmpty() || Text.Contains(SAID)) return Text;
 	return SAID + Words(GSpeaker.Say(TCHAR_TO_UTF8(*Text)));
 }
+std::shared_ptr<const rv::Language> RvLanguage() { return GSpoken; }
 FString RvAsIs(const FString& Text) { return GSpeaker.English() || Text.IsEmpty() ? Text : SAID + Text; }
 /** Money, units and dates as the player likes them. Only for texts of the game itself: those of the windows have it already. */
 FString RvStyled(const FString& Text)

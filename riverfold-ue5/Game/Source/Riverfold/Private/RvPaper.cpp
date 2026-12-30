@@ -201,6 +201,34 @@ void ARvHud::DrawSmall(const rvui::Page& Page, float X, float Y, const FLinearCo
 	}
 }
 
+void ARvHud::DrawBetween(const rvui::Page& Page, double X, double Y, double From, double To, float Alpha)
+{
+	if (!Look || !Canvas || Page.items.empty() || From >= To) return;
+	const FVector2D At(X, FMath::RoundToDouble(Y));
+	const FLinearColor Tint(1, 1, 1, Alpha);
+	const FTexture* Texture = PaperOf(AtlasTexture);
+	if (!Texture) { if (X >= From && X < To) DrawPlain(Page, At, Tint, 0, int32(Page.items.size())); return; }
+	rvui::Mesh Mesh = Look->Atlas.Weave(Page);
+	for (rvui::Quad& Q : Mesh.quads)
+	{
+		/* What sticks out goes, and as much of the picture with it. */
+		const double A = FMath::Clamp(At.X + Q.x, From, To), B = FMath::Clamp(At.X + Q.x + Q.w, From, To);
+		if (Q.w <= 0) continue;
+		const double Part = Q.uw / Q.w, Cut = A - (At.X + Q.x);
+		Q.u = float(Q.u + Cut * Part); Q.uw = float((B - A) * Part);
+		Q.x = float(A - At.X); Q.w = float(B - A);
+	}
+	for (const rvui::Stroke& Each : Mesh.strokes)
+	{
+		if (Each.piece >= 0) continue;
+		TArray<FCanvasUVTri> Triangles;
+		AddQuads(Triangles, Mesh, Each, At, Look->Atlas.Side(), Tint);
+		FCanvasTriangleItem Item(Triangles, Texture);
+		Item.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Item);
+	}
+}
+
 /** A whole window. Its triangles stay from frame to frame: only the call to draw them comes again. */
 void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 {

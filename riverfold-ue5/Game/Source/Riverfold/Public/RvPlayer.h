@@ -15,6 +15,7 @@
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "rvui/page.h"
+#include "rvui/ticker.h"
 #include <filesystem>
 #include <map>
 #include "RvPlayer.generated.h"
@@ -35,7 +36,7 @@ enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDraw
 bool RvOldTools();
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, Ui, UiGive, Music, StationSet, Show, Bar, NoHelp };
+enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, Ui, UiGive, Music, StationSet, Show, Bar, NoHelp, News };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
 enum ERvSheet { RvNoSheet, RvGame };
 enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraWays, RvCameraEnd = RvCameraWays + 9 }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way.
@@ -63,7 +64,7 @@ bool RvBeginBox(const std::string& Version, bool bTest); void RvEndBox(); void R
 TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask);
 FString RvKeepList(const rvui::Keep& Keep);     ///< A list of add-ons for other games. Gives why not.
 FString RvKeepThing(const rvui::Keep& Keep); void RvReadKept(); ///< Designs and faces for other games, in Taste::kept.
-uint32 RvTongue(); void RvSpeak(uint32 About);  ///< The language, as a place in the window: 0 is English.
+std::shared_ptr<const rv::Language> RvLanguage(); /* Null: English. */ uint32 RvTongue(); void RvSpeak(uint32 About);  ///< The language, as a place in the window: 0 is English.
 int32 RvAddOnCount();                           ///< That the next new game gets.
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
@@ -115,6 +116,10 @@ public:
 	/* One sentence for a new player, above the build bars: rvui/first.h. */
 	rvui::FirstLine First;
 	rvui::NextStep Step;
+	rvui::Ticker Ticker;                     ///< Small news that runs by. Each world has a player of its own, so it begins empty.
+	FBox2D TickerBox = FBox2D(ForceInit);    ///< Where it was drawn last,
+	double TickerUnit = 1;                   ///< and the pixels for one unit of it.
+	void PressTicker();                      ///< To the place of the news under the mouse, or to the list of all news.
 	double StepWait = 0, StepShown = 0;
 	void UpdateFirst(float Delta);
 	void StopHelp();
@@ -433,9 +438,11 @@ private:
 	void WriteText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font = nullptr, float Scale = 1);
 	void GetTextSize(const FString& Text, float& Wide, float& High, UFont* Font = nullptr, float Scale = 1) const;
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
-	std::optional<rv::Line> Small;     ///< The newest line of news.
+	void DrawTicker(ARvPlayer& P, float S);       ///< The line at the lower edge where small news runs by: RvTicker.cpp.
+	void DrawBetween(const rvui::Page& Page, double X, double Y, double From, double To, float Alpha); ///< As DrawSmall, but nothing left of From or right of To. X may lie between two pixels: what moves slowly would jerk otherwise.
 	void Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
-	double NewsTime = 0;
+	double TickerSince = 0;            ///< When it was drawn last, in seconds of the computer.
+	float BarsLeft = 0;                ///< Where the bars at the lower edge begin.
 	float MoneyHalf = 0;               ///< Half the width of the panel with the money and the date.
 	/* Icons: all of them in one texture, in a large and a small size. See Art/ICONS.md. */
 	UPROPERTY() TObjectPtr<class UTexture2D> IconTexture[4];

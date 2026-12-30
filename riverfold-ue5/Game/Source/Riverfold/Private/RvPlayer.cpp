@@ -1638,6 +1638,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 		const bool bAbove = First.Min.X - Long - 22 * Unit < 6 * Unit;
 		float Bx = bAbove ? First.Min.X : First.Min.X - Long - 22 * Unit;
 		const float By = bAbove ? First.Min.Y - 78 * Unit : First.Min.Y;
+		BarsLeft = FMath::Min(Bx, First.Min.X) - 11 * Unit;
 		Ledge(Bx, By, Long, Unit, 1);
 		for (int32 i = 0; i < Count; i++, Bx += Step)
 			SceneButton(const_cast<ARvPlayer*>(&P), int32(BarScenes[i]), FMath::Max(0, RvIconNumber(All[i].icon)), RvSay(UTF8_TO_TCHAR(All[i].name)) + TEXT(": ") + RvSay(UTF8_TO_TCHAR(All[i].tip)), Bx, By, Unit, false, P.Bench.bar.window == All[i].bar, true, ERvAct::Bar, i);
@@ -1660,7 +1661,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	WriteText(Text, Pale, X, Y, Font, S * 1.1f);
 }
 
-/** The money, the date and the newest line of news, at the top. */
+/** The money and the date, at the top. */
 void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 {
 	const FRvMoment& Now = P.World->Now();
@@ -1682,14 +1683,6 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 	WriteText(Loan, Soft, X, Y + 12 * S, Font, S);
 	X += W[1] + Gap;
 	WriteText(Date, Pale, X, Y + 10 * S, Font, 1.1f * S);
-	/* News stays for a while. */
-	if (auto New = P.World->NextLine()) { Small = New; NewsTime = GetWorld()->GetTimeSeconds(); }
-	if (!Small || GetWorld()->GetTimeSeconds() - NewsTime > 14) return;
-	const FString Text = RvOwn(UTF8_TO_TCHAR(Small->text.c_str()));
-	float Tw = 0, Th = 0;
-	GetTextSize(Text, Tw, Th, Font, S);
-	PaperBox((Canvas->ClipX - Tw) / 2 - 12 * S, Y + 80 * S, Tw + 24 * S, Th + 12 * S);
-	WriteText(Text, Pale, (Canvas->ClipX - Tw) / 2, Y + 86 * S, Font, S);
 }
 
 void ARvHud::DrawHUD()
@@ -1744,6 +1737,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	DrawBar(*P, S);
 	DrawFirst(*P, S);
 	if (P->World->Now().Map) DrawCompany(*P, S);
+	DrawTicker(*P, S);
 	if (P->Sheet) DrawSheet(*P, S);
 	DrawMenu(*P, S);
 	DrawUi(*P, S);
@@ -1753,8 +1747,8 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	DrawLoad(*P, S);
-	/* A small sign while something is saved or loaded beside the game. */
-	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : !Evening.Waits.IsEmpty() ? Evening.Waits : Evening.bSaving ? FString(TEXT("Saving...")) : Evening.Unread ? FString::Printf(TEXT("%d new in the chat"), Evening.Unread) : FString(); !Busy.IsEmpty())
+	/* A small sign while something is loaded beside the game. "Saving" stands in the line at the lower edge. */
+	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : !Evening.Waits.IsEmpty() ? Evening.Waits : Evening.Unread ? FString::Printf(TEXT("%d new in the chat"), Evening.Unread) : FString(); !Busy.IsEmpty())
 	{
 		float Tw = 0, Th = 0;
 		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);
