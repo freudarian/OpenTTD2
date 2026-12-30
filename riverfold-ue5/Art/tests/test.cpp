@@ -2,6 +2,7 @@
 #include "rvart/wall.h"
 #include "rvart/face.h"
 #include "rvart/bar.h"
+#include "rvart/choice.h"
 #include "rvart/panel.h"
 #include "rvart/icon.h"
 #include "rvart/night.h"
@@ -1770,8 +1771,25 @@ void Builds()
 	CHECK(UnitsOf(0) == 0 && UnitsOf(1) == 1 && UnitsOf(100000) == 14, "units");
 }
 
+/** Each choice has its picture, of the right size and with a background that one can see through. */
+void Choices()
+{
+	for (int i = 0; i < CHOICES; i++) {
+		const std::string name(NameOf(static_cast<Choice>(i)));
+		CHECK(ChoiceOf(name) == static_cast<Choice>(i), "%s is there twice", name.c_str());
+		unsigned char b[26] = {};
+		FILE *f = std::fopen((std::string(RV_ART_PICTURES "/") + name + ".png").c_str(), "rb");
+		CHECK(f != nullptr, "no picture for %s", name.c_str());
+		if (f == nullptr) continue;
+		const size_t got = std::fread(b, 1, sizeof b, f); std::fclose(f);
+		CHECK(got == sizeof b && b[18] * 256 + b[19] == CHOICE_WIDE && b[22] * 256 + b[23] == CHOICE_HIGH && b[24] == 8 && b[25] == 6, "the picture of %s has another size", name.c_str());
+	}
+	CHECK(ChoiceOf("Nothing") == Choice::End, "a name that is not there");
+}
+
 int main()
 {
+	Choices();
 	Shores();
 	Builds();
 	FarTowns();
