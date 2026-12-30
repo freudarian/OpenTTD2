@@ -36,7 +36,7 @@ void ARvWorld::Leave(ELeave What)
 	for (auto& [Key, C] : HomeCells)
 	{
 		const bool bHide = What == ELeave::Houses || (What == ELeave::FarHouses && C.Level <= 1);
-		for (auto& [Piece, Part] : C.Parts) { Show(Part.Component, bHide); Shade(Part.Component, What == ELeave::HouseShadows); }
+		for (auto& [Piece, Part] : C.Parts) { Show(Part.Component, bHide || (What == ELeave::WindowDress && Piece >= art::piece::DRESS_BLIND && Piece <= art::piece::DRESS_OPEN)); Shade(Part.Component, What == ELeave::HouseShadows); }
 		Show(C.Bodies, bHide);
 		Show(C.Far, bHide);
 	}
@@ -164,6 +164,7 @@ namespace
 		{TEXT("as in version 35: platforms and the sea drawn behind hills"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("hidden"), false, 0, 0, false, false, false, false, true},
 		{TEXT("as in version 35: shadows of bridges new in each frame"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("deck"), false, 0, 0, false, false, false, false, false, true},
 		{TEXT("as in version 35: all four of these"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("unseen"), false, 0, 0, false, false, true, true, true, true},
+		{TEXT("as in version 36: windows of large buildings all alike"), ELeave::WindowDress, nullptr, 0, 0, false, 0, false, TEXT("windows")},
 		{TEXT("trees all together: light, bushes, fine"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("trees"), false, 1000, 600},
 		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("five")},
 	};

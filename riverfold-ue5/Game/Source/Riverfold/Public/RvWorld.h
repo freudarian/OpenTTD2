@@ -281,7 +281,7 @@ public:
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
 	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
-	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours };
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, WindowDress };
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
 	/** Trees farther than so many metres throw no shadow. 0: all do. Off, see -RvTry=shade in RvCosts.cpp. */

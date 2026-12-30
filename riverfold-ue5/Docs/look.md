@@ -118,3 +118,15 @@ What keeps it cheap:
 To measure: **`Scripts/dev.sh cheap wind -RvOnly=still -RvLow`**, about two and a half minutes. `-RvLow` walks through a meadow 3 m above the grass instead of the usual flight, which is too high to see any of it; "flight" in the table is then that walk. The row "grass stands still" is what the wind costs, four times. The aim is below 0.5 ms; if it is more, make 46 and 52 smaller first.
 
 What to look for: no gap or jump where the grass stands still; the first time after new assets grass may appear a moment late; no grey smear behind blades while the camera stands still. **Needs assets**: `M_GrassWind`, the `SM_Grass` meshes (their second coordinate is now a height) and `MPC_Sky` (four new numbers).
+
+## Seen from close by (version 37)
+
+New pieces at the end of the list, so **all assets must be made again**. All of it was written without Unreal; what the checker shows is in the pictures `riverfold-art/unreal-close/` of the project files.
+
+| What | From | Switch for the old way | Row in `dev.sh cheap` |
+| --- | --- | --- | --- |
+| Windows of large buildings differ: blinds, slats, coloured curtains, nets, plants, a lamp, a window that stands open | 330 m | `-RvNoWindowDress` | `windows` |
+
+To measure: `Scripts/dev.sh cheap close -RvOnly=windows`, on the usual flight. The row leaves the new things out, so what it wins is what they cost.
+
+What to look for: curtains must lie behind the bars and in front of the glass, without flicker from 100 m; by night a lit window shines through its curtain. Open windows show a dark room.
