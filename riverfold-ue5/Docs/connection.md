@@ -1,5 +1,7 @@
 # The connection between computers
 
+A game can also run on a server that nobody plays at: `Docs/server.md`.
+
 `multiplayer.md` needs a line for each guest that brings bytes, complete and in order. `Sim/include/rv/wire.h` is such a line for the home network. So for the first game on two computers, Unreal has to provide very little.
 
 ## Try it without Unreal
@@ -32,7 +34,7 @@ The class `rvui::Together` (together.md) does all of this list except the first 
 | The world on the screen | After `on_new_world` everything is drawn again. `Now()` of a guest is null until then. |
 | Commands | Every place that calls `World::Do` or `World::Step` now goes through one spot: `Host::Do` / `Guest::Do`, and `Update` makes the steps. This is the largest piece of work. A game alone can be a `Host` without guests, so there is only one way. |
 | Files | The ticket of a guest for each game (`Pass()`), the book of the host (`Book()`), and the last addresses. |
-| The version | A text that changes with each version of the rules, such as the commit. |
+| The version | A text that changes with each version of the rules: the number of the saves and one made from the text of the rules (`Docs/server.md`, "The same version"). |
 
 The whole connection, for a host:
 

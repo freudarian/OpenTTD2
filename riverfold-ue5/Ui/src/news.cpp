@@ -3,6 +3,7 @@
 #include "rv/paper.h"
 #include "rvui/ticker.h"
 #include <algorithm>
+#include <map>
 
 namespace rvui {
 
@@ -10,6 +11,8 @@ using namespace rv;
 
 /* Ask::filter: 0 the group that the list shows, 1 only one's own. From 2 on for each group two numbers, one's own and others: 0 as usual, else a rv::Show + 1. */
 static constexpr size_t FIRST = 2;
+static constexpr int SAME = 3;                       // So many of one kind in one month stand together in the list.
+static constexpr uint64_t BUNDLE = uint64_t(1) << 48; // Keys in Ask::picked: bundles that are open.
 static const char *const ICONS[] = {"Finish", "Industries", "Companies", "Money", "Train", "Crash", "Towns", "Station", "Help"};
 
 const char *IconOf(NewsGroup group) { return group < NewsGroup::COUNT ? ICONS[size_t(group)] : "News"; }
@@ -91,13 +94,43 @@ Sheet MakeNews(const World &w, const Ask &ask)
 		if (ask.Filter(1) && n->company != ask.company && n->actor != ask.company) continue;
 		if (Found(n->text, ask.find)) fits.push_back(&*n);
 	}
+	/* Many of the same in one month are one line, at the place of the newest. A click opens it. Someone who searches wants to see each one. */
+	struct Entry { const News *news; uint64_t bundle; int many; };
+	auto KeyOf = [](const News &n) { const rv::Date d = DateOf(n.day); return BUNDLE | uint64_t(n.kind) << 32 | uint64_t(uint32_t(d.year * 12 + d.month)); };
+	std::map<uint64_t, int> many;
+	if (ask.find.empty()) for (const News *n : fits) many[KeyOf(*n)]++;
+	std::vector<Entry> lines;
+	std::map<uint64_t, bool> begun;
+	for (const News *n : fits) {
+		const uint64_t key = KeyOf(*n);
+		const auto same = many.find(key);
+		if (same == many.end() || same->second < SAME || OneFor(n->kind, same->second).empty()) { lines.push_back({n, 0, 1}); continue; }
+		if (begun.try_emplace(key, true).second) {
+			lines.push_back({n, key, same->second});
+			if (std::find(ask.picked.begin(), ask.picked.end(), key) != ask.picked.end()) for (const News *each : fits) if (KeyOf(*each) == key) lines.push_back({each, key, 0});
+		}
+	}
 	const int32_t count = std::clamp(ask.count, 1, 500);
-	list.total = int32_t(fits.size());
+	list.total = int32_t(lines.size());
 	list.from = s.from = std::clamp(ask.from, 0, std::max(0, list.total - count));
 	for (int32_t i = list.from; i < std::min(list.total, list.from + count); i++) {
-		const News &n = *fits[size_t(i)];
+		const Entry &line = lines[size_t(i)];
+		const News &n = *line.news;
+		if (line.many > 1) {
+			const bool open = std::find(ask.picked.begin(), ask.picked.end(), line.bundle) != ask.picked.end();
+			Row all;
+			all.key = line.bundle;
+			Cell what = Say(OneFor(n.kind, line.many));
+			what.icon = ICONS[int(GroupOf(n.kind))];
+			what.tip = open ? "Click to close" : "Click to see each of them";
+			all.cells = {Say(Date(n.day), Tone::Dim), what};
+			all.act = Go(Pick(ask, line.bundle));
+			list.rows.push_back(std::move(all));
+			continue;
+		}
 		Row r;
 		r.key = n.id;
+		r.depth = line.bundle ? 1 : 0;
 		Cell what = Say(n.text, n.weight >= 2 ? Tone::Normal : Tone::Dim);
 		what.icon = ICONS[int(GroupOf(n.kind))];
 		r.cells = {Say(Date(n.day), Tone::Dim), what};

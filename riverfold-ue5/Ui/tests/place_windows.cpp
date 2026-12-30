@@ -53,6 +53,18 @@ static void TestPlaces()
 	if (mine) Look(w, For(Window::Industry, mine->id), "mine");
 	Look(w, For(Window::NewIndustry), "new-industry");
 	Look(w, For(Window::News), "news");
+	/* Many of the same in one month stand together, and open with a click. */
+	Check(!OneFor(NewsKind::TrainOld, 12).empty() && OneFor(NewsKind::Accident, 12).empty(), OneFor(NewsKind::TrainOld, 12));
+	{
+		for (int i = 0; i < 5; i++) const_cast<Economy *>(&*w.Money())->Tell(NewsKind::TrainOld, 1, me, {}, 0, 0, "Old vehicle " + std::to_string(i) + " is getting old.", "Old vehicle " + std::to_string(i), me);
+		std::optional<Ask> open;
+		int32_t closed = 0;
+		for (const Part &p : Make(w, For(Window::News)).parts) if (p.kind == Part::Kind::Table) { closed = p.total; for (const Row &r : p.rows) if (!open && r.cells[1].text == OneFor(NewsKind::TrainOld, 5) && r.act) open = *r.act->go; }
+		Check(open.has_value(), "equal news is one line");
+		if (open) for (const Part &p : Make(w, *open).parts) if (p.kind == Part::Kind::Table) { int deep = 0; for (const Row &r : p.rows) deep += r.depth; Check(p.total == closed + 5 && deep == 5, "a click shows each of them", p.total - closed); }
+		Ask search = For(Window::News); search.find = "is getting old";
+		for (const Part &p : Make(w, search).parts) if (p.kind == Part::Kind::Table) Check(p.total >= 5, "who searches sees each one", p.total);
+	}
 	Ask wish = For(Window::News);
 	wish.tab = 1;
 	const Sheet wishes = Look(w, wish, "news-wishes");

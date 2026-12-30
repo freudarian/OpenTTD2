@@ -1,5 +1,6 @@
 // Riverfold: what the player likes about orders, the mouse, texts and windows.
 #include "rvui/likes.h"
+#include "rvui/tools.h"
 #include "rvui/vehicles.h"
 #include "rv/safe.h"
 #include <algorithm>
@@ -107,6 +108,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 	windows.buttons.push_back(Switch(now, 79, "Edit", "Keep the tool", "After building, the tool stays in your hand for the next one", now.keep_tool, [](Taste &t, bool v) { t.keep_tool = v; }));
 	windows.buttons.push_back(Switch(now, 78, "Help", "Help with the first line", "One sentence says what comes next, until your first line earns money", now.first_line, [](Taste &t, bool v) { t.first_line = v; }));
 	windows.buttons.push_back(Switch(now, 89, "News", "Running news", "Small news runs by at the lower edge. Without this, each line stands there for a moment", now.news_runs, [](Taste &t, bool v) { t.news_runs = v; }));
+	windows.buttons.push_back(Switch(now, 91, "Info", "Outline below the mouse", "What a click would open gets a soft line around it, and its name when the mouse rests", now.outline, [](Taste &t, bool v) { t.outline = v; }));
 	windows.buttons.push_back(Switch(now, 90, "Search", "Tools for makers", "A console and an inspector, for who makes add-ons and stories or looks for a fault. They only look", now.makers, [](Taste &t, bool v) { t.makers = v; }));
 	windows.buttons.push_back(Switch(now, 87, "Money", "The books at New Year", "The income and costs of the year open by themselves when it ends", now.year_books, [](Taste &t, bool v) { t.year_books = v; }));
 	windows.buttons.push_back(Choice(now, 88, "Info", "Tips", "How long the mouse must rest on something before a tip comes", "When must a tip come?", {"At once", "After a moment", "A little later", "Much later"}, size_t(std::find(std::begin(Taste::TIP_WAITS), std::end(Taste::TIP_WAITS), now.tip_wait) - std::begin(Taste::TIP_WAITS)), [](Taste &t, int64_t v) { t.tip_wait = Taste::TIP_WAITS[v]; }));
@@ -148,7 +150,7 @@ std::string TextOfLikes(const Taste &t)
 	put("units", int(t.style.units), int(usual.style.units)); put("days", int(t.style.days), int(usual.style.days)); put("thousands", int(t.style.groups), int(usual.style.groups));
 	put("save-every", t.save_every, usual.save_every); put("save-slots", t.save_slots, usual.save_slots);
 	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool); put("first-line", t.first_line, usual.first_line); put("news-runs", t.news_runs, usual.news_runs);
-	put("makers", t.makers, usual.makers); put("year-books", t.year_books, usual.year_books); put("tip-wait", t.tip_wait, usual.tip_wait);
+	put("makers", t.makers, usual.makers); put("outline", t.outline, usual.outline); put("year-books", t.year_books, usual.year_books); put("tip-wait", t.tip_wait, usual.tip_wait);
 	put("window", t.display.window, usual.display.window); put("sharp", t.display.sharp, usual.display.sharp); put("detail", int(t.display.detail), int(usual.display.detail)); put("light", t.display.light, usual.display.light);
 	put("most-pictures", t.display.most, usual.display.most); put("wait-for-screen", t.display.wait, usual.display.wait); put("meter", t.display.meter, usual.display.meter);
 	put("dark", t.dark, usual.dark); put("size", t.size, usual.size); put("near-mouse", t.near_mouse, usual.near_mouse);
@@ -159,6 +161,11 @@ std::string TextOfLikes(const Taste &t)
 		for (const int32_t song : t.own) out += " " + std::to_string(song);
 		out += "\n";
 	}
+	for (const Favourite &f : t.favourites) {
+		out += "favourite = " + std::to_string(f.window) + " " + std::to_string(f.about) + " " + std::to_string(f.tab) + " " + std::to_string(f.filter.size());
+		for (const int32_t v : f.filter) out += " " + std::to_string(v);
+		out += " " + f.name + "\n";
+	}
 	if (t.style.sign != usual.style.sign) out += "sign = " + t.style.sign + "\n";
 	return out;
 }
@@ -166,7 +173,7 @@ void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
 	t.orders = usual.orders; t.steering = usual.steering; t.display = usual.display; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.first_line = usual.first_line; t.news_runs = usual.news_runs; t.year_books = usual.year_books; t.tip_wait = usual.tip_wait; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
-	t.makers = usual.makers; t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own;
+	t.makers = usual.makers; t.outline = usual.outline; t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own; t.favourites.clear();
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
 		while (!line.empty() && line.back() == '\r') line.pop_back();
@@ -178,6 +185,17 @@ void ReadLikes(Taste &t, const std::string &text)
 		if (word == "songs") {
 			t.own.clear();
 			for (int song; in >> song;) if (song >= 0 && song < int(rv::Songs().size()) && std::find(t.own.begin(), t.own.end(), song) == t.own.end()) t.own.push_back(song);
+			continue;
+		}
+		if (word == "favourite") {
+			Favourite f;
+			size_t many = 0;
+			if (!(in >> f.window >> f.about >> f.tab >> many) || f.tab < 0 || f.tab > 20 || many > 30) continue;
+			f.filter.resize(many);
+			for (int32_t &x : f.filter) in >> x;
+			if (!in || !std::getline(in >> std::ws, f.name)) continue;
+			f.name = FavouriteName(f.name);
+			if (!f.name.empty() && CanKeep(Window(f.window)) && size_t(std::count_if(t.favourites.begin(), t.favourites.end(), [&](const Favourite &o) { return o.window == f.window; })) < FAVOURITES) t.favourites.push_back(std::move(f));
 			continue;
 		}
 		int v = -1;
@@ -196,8 +214,8 @@ void ReadLikes(Taste &t, const std::string &text)
 		if (word == "sharp") for (const int32_t much : Display::SHARP) if (v == much) t.display.sharp = v;
 		if (word == "most-pictures") for (const int32_t many : Display::MOST) if (v == many) t.display.most = v;
 		one("detail", int(Display::Detail::COUNT), [&](int x) { t.display.detail = Display::Detail(x); });
-		yes("makers", t.makers); yes("dark", t.dark); yes("near-mouse", t.near_mouse);
-		for (size_t i = 0; i < t.see.size(); i++) one((std::string("see-") + THINGS[i]).c_str(), int(See::COUNT), [&](int x) { t.see[i] = See(x); });
+		yes("makers", t.makers); yes("outline", t.outline); yes("dark", t.dark); yes("near-mouse", t.near_mouse);
+		for (size_t i = 0; i < t.see.size(); i++) one((std::string("see-") + THINGS[i]).c_str(), int(See::COUNT), [&](int x) { t.see[i] = static_cast<enum See>(x); });
 		for (size_t i = 0; i < t.tags.size(); i++) yes((std::string("names-") + TAGS[i]).c_str(), t.tags[i]);
 		speed("move", t.steering.move); speed("turn", t.steering.turn); speed("wheel", t.steering.wheel);
 	}

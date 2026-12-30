@@ -10,6 +10,7 @@ namespace rv {
 enum class NewsGroup : uint8_t { Arrivals, Industries, Companies, Money, Vehicles, Accidents, Towns, Stations, Advice, COUNT };
 const char *NameOf(NewsGroup group);
 NewsGroup GroupOf(NewsKind kind);
+std::string OneFor(NewsKind kind, int count); ///< One sentence for many of the same, or nothing for news that should always stand alone.
 enum class Show : uint8_t { Off, Small, Page, COUNT }; ///< Off: only in the list of the past.
 
 struct NewsChoice {

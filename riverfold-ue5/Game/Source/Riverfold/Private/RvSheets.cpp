@@ -145,7 +145,11 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
 	/* The last place is for a tool. When all others are taken, the oldest window goes. */
 	auto Count = [this] { int32 N = 0; for (const FPane& P : Panes) N += !P.bTool && !P.bBar; return N; };
-	while (Count() >= RV_PANES - 2) ClosePane(Panes.IndexOfByPredicate([](const FPane& P) { return !P.bTool && !P.bBar; }));
+	while (Count() >= RV_PANES - 2)
+	{
+		const int32 Loose = Panes.IndexOfByPredicate([](const FPane& P) { return !P.bTool && !P.bBar && !P.bPinned; });
+		ClosePane(Loose >= 0 ? Loose : Panes.IndexOfByPredicate([](const FPane& P) { return !P.bTool && !P.bBar; }));
+	}
 	FPane New;
 	New.Ask = Ask; New.bShelf = bShelf;
 	for (int32 Slot = 0; Slot < RV_PANES - 2; Slot++) if (PaneOf(Slot) < 0) { New.Slot = Slot; break; }
@@ -183,12 +187,12 @@ void ARvPlayer::ClosePane(int32 Index)
 	bUi = Panes.Num() > 0;
 }
 
-void ARvPlayer::CloseUi()
+void ARvPlayer::CloseUi(bool bPinned)
 {
 	while (Bench.Cancel()) {}
-	while (Panes.Num()) ClosePane(Panes.Num() - 1);
+	for (int32 i = Panes.Num() - 1; i >= 0; i--) if (bPinned || !Panes[i].bPinned) ClosePane(FMath::Min(i, Panes.Num() - 1));
 	Seen = rvui::Preview(); SeenKey = 0; SeenTurn++; World->WantFresh(nullptr);
-	bUi = false; bUiAsked = false; bHand = false;
+	bUi = Panes.Num() > 0; bUiAsked = false; bHand = false;
 }
 
 void ARvPlayer::DropHand()
@@ -203,7 +207,7 @@ bool ARvPlayer::EscapeUi()
 	if (bUiAsked) { GiveUi(-1); return true; }
 	if (Bench.hand || Bench.bar.window != rvui::Window::None) { Bench.Cancel(); SyncBench(); return true; } // First what was begun, then the tool, then the bar.
 	if (bHand) { if (!rvui::Cancel(Hand)) DropHand(); return true; }
-	if (Panes.Num()) { ClosePane(Panes.Num() - 1); return true; }
+	for (int32 i = Panes.Num() - 1; i >= 0; i--) if (!Panes[i].bPinned) { ClosePane(i); return true; }
 	return false;
 }
 
@@ -219,7 +223,11 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 		rvui::Mouse Now;
 		Now.at = {Here.X, Here.Y}; Now.over = bHere && !OnMap(); Now.down = bPressed; Now.far = Distance; Now.seconds = HandWait; Now.other = bOther;
 		HandWait = 0;
+		if (bPressed && !bHandWas) HandBefore = bOfBar ? *Bench.hand : Hand;
+		bHandWas = bPressed;
 		rvui::Reply R = World->UseHand(bOfBar ? *Bench.hand : Hand, Now);
+		/* Only the price: the tool is as it was before the click. Stops for a list of orders cost nothing. */
+		if ((!R.act.commands.empty() || R.ask) && InHand() != rvui::Window::AddOrders && OnlyPrice(Seen)) { R = rvui::Reply(); R.hand = HandBefore; }
 		if (bOfBar) Bench.hand = R.hand; else Hand = R.hand;
 		const int32 Index = Panes.IndexOfByPredicate([](const FPane& P) { return P.bTool; });
 		const int32 Slot = Index >= 0 ? Panes[Index].Slot : -1;
@@ -478,6 +486,16 @@ void ARvPlayer::PressUi(int32 Value)
 	/* A click in another window: never mind the choice that was open. What was typed stays. */
 	if (bUiAsked && !OnMap() && !rvui::Field::Types(UiAsked.input) && Value <= -1000000 && UiAskedSlot != (Value <= -2000000 ? -2000000 - Value : -1000000 - Value)) GiveUi(-1);
 	/* A click on a window brings it to the front, and a press on its head pulls it along. */
+	if (Value <= -3000000) { if (const int32 Index = PaneOf(-3000000 - Value); Index >= 0) Panes[Index].bPinned = !Panes[Index].bPinned; return; }
+	/* Two clicks on a title roll the window up, or down again. */
+	if (Value <= -2000000)
+	{
+		const int32 Slot = -2000000 - Value, Index = PaneOf(Slot);
+		const double Clock = FPlatformTime::Seconds();
+		const bool bTwice = Slot == HeadSlot && Clock - HeadClick < 0.4;
+		HeadClick = bTwice ? 0 : Clock; HeadSlot = Slot;
+		if (bTwice && Index >= 0 && !Panes[Index].bTool && !Panes[Index].bBar) { Panes[Index].bRolled = !Panes[Index].bRolled; UiDrag = -1; return; }
+	}
 	if (Value <= -2000000) { if (const int32 Index = PaneOf(-2000000 - Value); Index >= 0) { UiDrag = Panes[Index].Slot; UiWas = Panes[Index].At; UiGrip = Mouse - Panes[Index].At; FrontPane(Index); } return; }
 	if (Value <= -1000000) { FrontPane(PaneOf(-1000000 - Value)); return; }
 	if (Value >= 0)

@@ -1,6 +1,7 @@
 /* The game instance: it holds the GameLoop of the library Ui, with the world, from the start of the program to its end. */
 #include "RvEvening.h"
 #include "RvPlayer.h"
+#include "RvRulesName.gen.h"
 #include "RvWorld.h"
 #include "rvui/shelf.h"
 #include "Async/ParallelFor.h"
@@ -12,9 +13,6 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "Misc/SecureHash.h"
-#include "Modules/ModuleManager.h"
-#include "HAL/PlatformProcess.h"
 #include "GameFramework/Actor.h"
 #include "UnrealClient.h"
 
@@ -25,16 +23,8 @@ std::atomic<uint8> GRvCompany{1}, GRvSeat{1};
 static void ManyThreads(int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }, Count < 4 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None); }
 static std::filesystem::path PathOf(const FString& Folder) { return std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)); }
 
-/** Only the same program can play together, so its name for that is made from the file of the program itself. */
-static std::string ProgramName()
-{
-#if IS_MONOLITHIC
-	const FString File = FPlatformProcess::ExecutablePath();
-#else
-	const FString File = FModuleManager::Get().GetModuleFilename(TEXT("Riverfold"));
-#endif
-	return std::string("saves ") + std::to_string(int(SAVE_VERSION)) + ", " + TCHAR_TO_UTF8(*LexToString(FMD5Hash::HashFile(*File)));
-}
+/** Only programs with the same rules can play together. The server without a picture has the same name: see NameRules in Riverfold.Build.cs. */
+static std::string ProgramName() { return std::to_string(int(SAVE_VERSION)) + "-" RV_RULES_NAME; }
 
 URvEvening* URvEvening::Of(const UObject* Context) { return Cast<URvEvening>(UGameplayStatics::GetGameInstance(Context)); }
 

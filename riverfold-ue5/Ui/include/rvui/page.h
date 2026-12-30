@@ -69,6 +69,7 @@ struct Hit {
 		Slide,     ///< `button`: a bar with a value. SlideTo() gives the number.
 		Act,       ///< `act`: of a row, a cell or the title of a column.
 		Give,      ///< The answer to the question that is open: `give`.
+		Pin,       ///< Closing all windows leaves this one, or no longer.
 		Pan,       ///< The scroll bar of the whole window: PanTo().
 		COUNT
 	} what = What::Window;
@@ -94,6 +95,9 @@ struct PageLook {
 	int32_t hover = -1;                    ///< The number of the hit below the mouse in the page before. -1: none.
 	bool down = false;                     ///< The left button of the mouse.
 	double scroll = 0;                     ///< Units, of the body. Page::scroll is what it became.
+	bool rolled = false;                   ///< Only its title: the player rolled it up, with two clicks there.
+	bool pinned = false;                   ///< Closing all windows leaves it.
+	bool pins = false;                     ///< It can be pinned: no tool, bar or question.
 	bool pulls = false;                    ///< Something is dragged: the places between things become wider.
 	/* The question of a button of this window (Button::input). */
 	const Button *asked = nullptr;

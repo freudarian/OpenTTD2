@@ -4,6 +4,7 @@
 #include "rvui/keys.h"
 #include "rvui/likes.h"
 #include "rvui/makers.h"
+#include "rvui/pace.h"
 #include "rvui/vehicles.h"
 #include "rv/addon.h"
 #include "rv/property.h"
@@ -248,12 +249,41 @@ static void TestPanel(const World &w)
 
 } // namespace rvui
 
+namespace rvui {
+/** The measurements. */
+static void TestSpeeds()
+{
+	Ask ask;
+	ask.taste = On(false);
+	Check(MakeSpeeds(PaceNow(), ask).gone, "without the switch there are no measurements");
+	ask.taste = On();
+	ask.window = Window::Speeds;
+	Pace pace;
+	Check(!MakeSpeeds(pace.Now(), ask).gone && Wrong(MakeSpeeds(pace.Now(), ask), ask).empty(), "a window before the first picture");
+	/* 300 pictures of 10 ms, and one slow one because of the land. */
+	for (int i = 0; i < 300; i++) {
+		pace.Spent(Cost::Traffic, 1); pace.Spent(Cost::Traffic, 0.5);
+		if (i == 200) pace.Spent(Cost::Land, 90);
+		if (i % 3 == 0) pace.Once(Cost::Rules, 7);
+		pace.Frame(i == 200 ? 100 : 10, 4, 5, i == 200 ? 9 : 8);
+	}
+	const PaceNow now = pace.Now();
+	Check(now.frames.size() == Pace::KEEP && std::abs(now[Cost::Traffic].mean - 1.5) < 1e-3 && now[Cost::Frame].longest == 100 && now.frames[now.frames.size() - 100] == 100, "what is spent twice in a picture is added up");
+	Check(now[Cost::Land].then == 90 && std::abs(now[Cost::Card].then - 9) < 1e-3 && now[Cost::Rules].count == 100 && std::abs(now[Cost::Rules].mean - 7) < 1e-3, "and the slowest picture tells why it was slow");
+	const Sheet s = MakeSpeeds(now, ask);
+	const std::string bad = Wrong(s, ask), text = PlainText(s);
+	Check(bad.empty(), "its window is well-formed " + bad);
+	Check(text.find("Land, 0.4 ms, 90 ms, 90 ms") != std::string::npos && text.find("The speed depends on: Graphics card") != std::string::npos, "and tells it in words");
+	Keep(s, "speeds");
+}
+} // namespace rvui
+
 int main()
 {
 	using namespace rvui;
 	std::setvbuf(stdout, nullptr, _IOLBF, 0);
 	std::set<int> kinds;
-	TestTyping();
+	TestTyping(); TestSpeeds();
 	{ const auto w = Busy(3); TestThings(*w, "all", kinds); TestWindows(*w); TestCommands(*w);
 #ifdef PAGES
 		TestPanel(*w);

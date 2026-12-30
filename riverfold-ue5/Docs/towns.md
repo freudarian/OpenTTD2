@@ -16,6 +16,8 @@ Towns build their own streets and houses, with the same road rules as players. T
 - `Towns::SpeedOf` says how many buildings a town begins in 100 years. Stations with regular visits count most. People and mail that leave, food and water in places that need them, work near by, adverts and road works change it. Without service a town stays about the same, and some houses become empty.
 - For each building a town first looks for a free plot beside any street, also a street of a player. Then it builds a new street, or puts a larger building in place of an old one.
 - A building is 150 days in the making. `StepOf(building, day)` gives the step: ground, frame, scaffolding, finished.
+- A building lies in one of five parts (`Zone`): Core, Centre, Middle, Edge and Outside. Outside is the last quarter of the radius, with few buildings, large gardens and many farmhouses.
+- A town of 800 people or more that lies at a hill may build a street through it, with a tunnel, to flat land behind it (`PlanTunnel`). It has at most one, and one more for each 5,000 people. New maps have none. In 6 years on two very hilly maps of 8 km towns that grew fast dug 1 and 4.
 - Settings are in `TownRules`: speed, pattern of the streets, whether towns build streets, whether these may cross tracks, and whether companies may found towns.
 
 ## Service

@@ -21,6 +21,8 @@ struct Knob {
 };
 /** @param world Null: for a new game. */
 std::vector<Knob> KnobsOf(const rv::World *world, const rv::Settings &settings, const rv::TownRules &towns, const Ask &ask);
+/** What the window of a new game shows on page Ask::tab, 0 to 3: the land as well as the rules. */
+std::vector<Knob> KnobsOfNew(const Shelf &shelf, const Ask &ask);
 std::string TextOf(const Knob &knob, int32_t value);
 Row RowOf(const Knob &knob);               ///< For a table of three columns: name, value and nothing.
 Part KnobTable();                          ///< With those columns.

@@ -23,7 +23,7 @@ Start with all that has a switch off. If that works, take half of the switches a
 
 A part that does not work and cannot be repaired quickly: turn it off in the code and give the version out without it. For a switch that is `RvHas(TEXT("Pools"))`: write `false` in that place, and tell the coordinator.
 
-`-RvSlow` names the part of a frame that took long: trains, sounds, land, lines, homes, near, movers, traffic, smoke, loose, preview, plants, glass, grass.
+`-RvSlow` names the part of a frame that took long: trains, sounds, land, lines, homes, near, movers, traffic, smoke, loose, preview, plants, glass, grass. From version 33 on the same lines also stand in `Saved/slow.txt`, in Shipping too (there it is `%LOCALAPPDATA%/Riverfold/Saved/slow.txt`). Each start begins a new file.
 
 ## The checks, most risky first
 
@@ -187,6 +187,22 @@ Joined: version 31 (9ycqxj 82e43ae0c), 0hgo8s ab13175c9 (objects in add-ons, sav
 | --- | --- |
 | **Objects in the landscape**: in Creative, "Objects" on the bar for land. Place a lighthouse, take it away, undo and redo: it comes and goes at once. After dark its beams turn, and no beam stays where it stood. A new game with the add-on Toy box: "Tower of blocks", 10 m high, with a lamp on top. One with Alpine valley: small masts of 6 m on the summits. [connect.md](connect.md), 10 | the add-ons not chosen |
 
+# Version 33, so far
+
+Never built in Unreal. Joined: version 32 (9ycqxj 3109e2b7a), 69k0le 4ce46eb01 (rows 27 to 32 of [connect.md](connect.md): choosing vehicles on the land, the wash of colour, how long everything takes, settings for the screen and typing; roads no longer hang in the air; a save with the shipyard of a rival opens) and 0hgo8s c1e1a5ce7 (rivals see that a works needs two things, [balance.md](balance.md)).
+
+- **`Scripts/dev.sh assets` must run again**: `M_Wash` is new.
+- Saved games stay version 9.
+- **The second part of the balance** (0hgo8s c1e1a5ce7): payments a third higher, ships and docks twice as dear, farms and sheds where a town ends, and towns that dig a tunnel for a street now and then. Read for the picture: a tunnel of a town goes the same way as one of the player (hole in the land, walls, inside, no lamps and trees along that street), and the farms and sheds are kinds of buildings that were there. One line changed: `RvTownArt` allows a garden of 15 m before a house, because out there it can be 14 m, and its gate would have stood two metres short of the pavement. Look at both: a town of more than 800 people at a hill, a few years on, and the last houses along a street.
+- **The server without a picture** (69k0le 0ee4a9ed8, [server.md](server.md)) came with it. For the build it means one thing: `Riverfold.Build.cs` now writes `Private/RvRulesName.gen.h` (row 33 of [connect.md](connect.md)). If that fails, put a file there with the line `#define RV_RULES_NAME "test"`, and take the call of `NameRules()` out.
+- New files: `RvSelect`, `RvWash`, and the wrappers `UiSelect`, `UiWash`, `UiPace`.
+
+Two answers to findings of version 31:
+
+- **"Ensure condition failed: OriginX <= OriginMax" (DoubleFloat.cpp), once while loading.** Likely cause, read and not proven: `RvWarm.cpp`, new in 31, moved whole components with instances along with the camera, and the views behind the loading picture are many kilometres apart. No other component with instances ever moves. Now they stay in the middle of the world and only their instance moves. To compare on 31: `-RvNoWarm` should take the fault away. The drawing of `RvWarm.cpp` is off in 33 anyway (see "The first road"), so the fault should not come at all now.
+- **`RvCheckPlaces`** (RvWorld.h, not in Shipping) looks at the places of the instanced models before they go to the engine: near things, traffic, smoke, rain, night, plants, grass, buildings, and those of `RvWarm.cpp`. One that is not a number, more than 60 km away, or enormous gives an error in the log: "Riverfold: a broken place: COMPONENT with MODEL, instance N of M: ...". At most 20 lines. Also when the component itself is not in the middle.
+- **One frame of 398 ms in Shipping.** With `-RvSlow` all its lines also go to `Saved/slow.txt`, with the second and the frame. "long frame" now also says how long the engine threw things away (garbage collection) in the frame before, how many pipelines were under way, and where the camera was.
+
 ## The checks by themselves
 
 `Scripts/dev.sh checks` does what a person would try after a new build, with the real mouse and keys and with fixed cameras, on 3440 x 1440 (about eight minutes, a guess). `Scripts/dev.sh checks shore` does one of them. The switch is `-RvKeys -RvChecks`, or `-RvChecks=NAME`. Each line of the report begins with `ok` or `FAILED`; the log has the same lines behind "Riverfold check:". It is written after each line, so it also tells how far a run came that broke. The pictures are `Saved/Tests/checks-*.png`.
@@ -238,11 +254,11 @@ The code of the game was read once for work that holds up the picture, and for w
 - "slow look at a new step" is `Adopt` after a normal step.
 - When none of these is there and "render" or "gpu" is high in "long frame", it is the engine: new shaders, or shadows and Lumen after much land changed.
 
-**The first road** (found in version 30: "Waited for PSO creation" in the log). The engine makes the programs of the graphics card early for components that come from a file. Ours are made with `NewObject` while playing, so it never did, and flat drawing on the screen (lines, pictures) is not made early for anybody. `RvWarm.cpp` now draws each material once in small squares before the camera, and models of each material, behind the loading picture; `DrawAll` draws a thick line and a picture below it. The loading picture waits as before until all programs are ready, so loading can take a little longer the first time after a new driver.
+**The first road** (found in version 30: "Waited for PSO creation" in the log). Version 31 drew each material once behind the loading picture (`RvWarm.cpp`) and also a thick line and a picture below it (`DrawAll`). Measured on Aurora with an empty memory of the graphics card (`-clearPSODriverCache`), six lines of the test: with it, five materials were still missed and two frames waited 100 and 200 ms behind the loading picture. With `-RvNoWarm` nothing waited, and only the engine's own `DefaultLightFunctionMaterial` was missed. So the engine makes the programs of our materials early by itself, and the squares themselves asked for some that the game never needs (they move, so they have a speed). What had waited in version 30 was most likely the flat drawing, which `-RvNoWarm` does not turn off.
 
-- `bash Scripts/dev.sh first` forgets all programs, builds the six lines of the test and lists what was still missing (material, kind of piece, step of the drawing). Then `dev.sh first -RvNoWarm` shows what it was before. A line that stays: add that material to the list in `RvWarm.cpp`.
-- The log says how many kinds are drawn. No small squares may be seen when the loading picture goes away.
-- A new `AddPatch` with another material belongs in that list as well.
+- Since version 33 the squares are off. The thick line and the picture stay. `-RvWarm` turns the squares on, to compare.
+- **Never use `-clearPSODriverCache` on a computer of a player.** `dev.sh first` did until 30 December 2026. The engine then empties a folder of the graphics driver. Epic does not say that it takes only the files of this game, and very likely it takes those of all games. They come back by themselves, but each game starts slower once.
+- `bash Scripts/dev.sh first` builds the six lines and lists what was missed (material, kind of piece, step of the drawing) and which frames waited. Only `DefaultLightFunctionMaterial` may be there. If that holds in version 33 too, also for the new material `M_Wash`, `RvWarm.cpp` can go.
 
 Known, and left as it is, with the reason:
 

@@ -32,6 +32,7 @@ Marks: `Line` has a width and may have arrows. `Area` has corners. `Circle` has 
 | `Trees` 308 | brush | page: plant or fell; kind, size, how close | Sends again when the mouse has moved by 0.7 of the radius. |
 | `Land` 309 | pull a rectangle | page: buy or sell | |
 | `Objects` 337 | click, turn | which kind | Things in the landscape: those of add-ons that companies may place. In Creative all of them, also lighthouses and transmitters. |
+| `Houses` 339 | click beside a street of a town | which kind | Only in Creative. What stands there makes room, and the town leaves the new building alone. |
 | `Signs` 310 | click, or pull a sign | for all or only the own company | A click on a sign gives it another text. Without a text it goes away. Pulling moves it. |
 | `River` 311 | pull from one place to another | depth | For larger ships. |
 | `Beside` 312 | none | own designs | What comes beside each new road or track, see below. |
@@ -69,11 +70,26 @@ The same words for every tool, in `Ui/include/rvui/measure.h`: "Length", "Size" 
 - A piece shorter than 10 m does not count for the steepest, so a stone is not a hill. In a new road or track the slope of the plan itself counts.
 - From 10,000 m² an area is told in hectares.
 
+- While a track or a road is drawn, `RidingOn` and `AddRide` add how long the fastest own vehicle that fits needs for it, with its bends and slopes.
+
 Test: `ui_tools_measure`.
+
+## Own favourites
+
+Below the settings of a tool, "Keep these settings" gives them a name: the size of a station, the kind of depot, a kind of line. A click on the name sets the tool that way again, in every game. Twelve for each tool. For the tools where `CanKeep` says so: lines, depots, stations, stops, docks, airports and houses. The direction is not kept, nor a drawing that goes on. They lie in `Taste::favourites`, one line each in the file of the choices.
+
+## Draw now, build later
+
+"Only plan it" in the panel of the tool that draws lines: each click then adds a piece to a drawing (`KeepDrafts`), nothing is built and nothing is paid. The next piece joins the planned ones as if they were there.
+
+- The list tells all own drawings. A click goes on with one, and shows it on the land. Each can be built, looked at, named and thrown away, and its last piece can be taken back.
+- "Build" builds all of a drawing at once, for the price of that moment, and then throws it away. When it cannot be built, it stays.
+- When the land has changed and a piece no longer fits, that piece is red, with the reason.
+- Drawings are in the saved game. Only the own company sees them.
 
 ## Wrappers
 
-`orders.cpp` (also the window `Orders`), `tools.cpp`, `ways.cpp`, `land.cpp`, `stops.cpp`, `beside.cpp`, `measure.cpp`, `style.cpp`. `toolkit.h` is only for them.
+`orders.cpp` (also the window `Orders`), `tools.cpp`, `ways.cpp`, `land.cpp`, `stops.cpp`, `beside.cpp`, `measure.cpp`, `style.cpp`, `draw.cpp`. `toolkit.h` is only for them.
 
 ## Choices that a player may notice
 

@@ -12,6 +12,8 @@ Zone ZoneAt(const TownData &t, Vec2 p)
 {
 	const int32_t people = std::max({t.people, t.homes + t.begun, 40});
 	double v = (p - t.Centre()).Length() / t.Radius();
+	/* Where a town ends there are small farms and sheds. */
+	if (v > (people < 200 ? 0.75 : people < 4000 ? 0.92 : 0.96)) return Zone::Outside;
 	if (people < 200) return v < 0.3 ? Zone::Middle : Zone::Edge;
 	if (people < 1000) return v < 0.24 ? Zone::Centre : v < 0.6 ? Zone::Middle : Zone::Edge;
 	if (people < 4000) return v < 0.30 ? Zone::Centre : v < 0.70 ? Zone::Middle : Zone::Edge;
@@ -26,14 +28,14 @@ static const District *DistrictAt(const TownLand &w, Vec2 p)
 }
 
 /** Metres between the pavement and the front, and room beside the house. */
-static double FrontGarden(Zone z, uint32_t seed) { double v = Hash01(int32_t(seed), 3, 41); return z <= Zone::Centre ? 0.3 : z == Zone::Middle ? 1.2 + 1.5 * v : 3.5 + 4.5 * v; }
+static double FrontGarden(Zone z, uint32_t seed) { double v = Hash01(int32_t(seed), 3, 41); return z <= Zone::Centre ? 0.3 : z == Zone::Middle ? 1.2 + 1.5 * v : z == Zone::Edge ? 3.5 + 4.5 * v : 5 + 9 * v; }
 static double SideRoom(Zone z, BuildingKind kind, uint32_t seed)
 {
 	double v = Hash01(int32_t(seed), 4, 41);
 	bool row = SpecOf(kind).row;
 	if (z <= Zone::Centre) return row ? 0 : 2 + 2 * v;
 	if (z == Zone::Middle) return row ? (v < 0.75 ? 0 : 2.5 * v) : 2 + 2.5 * v;
-	return (row ? 1.5 : 3) + 7 * v;
+	return (row ? 1.5 : 3) + (z == Zone::Outside ? 14 : 7) * v;
 }
 
 BuildingKind Choose(const TownLand &w, const TownData &t, Vec2 p, bool work, Random &random, uint32_t)
@@ -163,6 +165,11 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 		/* The walls of the higher one must reach the ground of the lower one. */
 		if (b.p.z - 0.2 < o->p.z - o->base) return false;
 		low = std::min(low, o->p.z - 0.2);
+	}
+	/* Before the door the ground must be able to come down to the floor. */
+	for (double across : {-0.6, 0.0, 0.6}) {
+		const Vec2 q = p + f * (b.depth / 2 + 0.6) + l * across;
+		if ((w.land.Height(q.x, q.y) - b.p.z) * w.land.Kept(int(std::floor(q.x + 0.5)), int(std::floor(q.y + 0.5))) / 255 > 0.3) return false;
 	}
 	b.base = std::max(0.5, b.p.z - std::min(low, street) + 0.4);
 	for (const SitePtr &s : w.sites) {
@@ -465,7 +472,7 @@ static void Fill(const TownLand &w, NewTown &out, int32_t people)
 			const Vec2 p = out.net.GetEdge(row.edge)->path.At(s);
 			const Zone zone = ZoneAt(t, p);
 			/* Some plots stay open, most of them at the edge. */
-			if (t.random.Below(100) < (zone == Zone::Edge ? 16u : zone == Zone::Middle ? 6u : 2u)) { s += 9; continue; }
+			if (t.random.Below(100) < (zone == Zone::Outside ? 30u : zone == Zone::Edge ? 16u : zone == Zone::Middle ? 6u : 2u)) { s += 9; continue; }
 			bool work = int64_t(t.jobs) * 100 < int64_t(t.homes) * 38 && t.random.Below(3) == 0;
 			BuildingKind kind = Choose(w, t, p, work, t.random);
 			uint32_t seed = t.random.Next();

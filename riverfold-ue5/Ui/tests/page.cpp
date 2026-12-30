@@ -53,6 +53,20 @@ static void TestClicks()
 	Check(bad.empty(), "nothing lies over something else");
 	Check(page.high <= 800 && page.most > 100, "a window that is too high can be scrolled", page.most);
 	Check(page.hits[size_t(page.At(300, 15))].what == Hit::What::Title && page.hits[size_t(page.At(page.wide - 20, 20))].what == Hit::What::Close && page.hits[size_t(page.At(page.wide - 55, 20))].what == Hit::What::Back && page.At(-3, 5) < 0 && page.At(page.wide / 2, page.high + 9) < 0, "the title, the corner, and the land beside it");
+	{
+		/* Rolled up it is only its title, with the same width. The pin is only there when the game asks for it, and not in the way of the other two. */
+		PageLook small = look;
+		small.rolled = true;
+		const Page only = Lay(s, small, atlas);
+		int buttons = 0;
+		for (const Hit &h : only.hits) buttons += h.what == Hit::What::Button || h.what == Hit::What::Act || h.what == Hit::What::Pan;
+		Check(only.high < 60 && only.wide == page.wide && only.most == 0 && buttons == 0 && Crooked(only, nullptr).empty(), "a window that is rolled up is only its title", only.high);
+		auto pins = [&](const PageLook &l) { int n = 0; for (const Hit &h : Lay(s, l, atlas).hits) n += h.what == Hit::What::Pin; return n; };
+		small.rolled = false;
+		const int without = pins(small);
+		small.pins = true;
+		Check(without == 0 && pins(small) == 1 && Crooked(Lay(s, small, atlas), &s).empty(), "a pin in the title");
+	}
 	/* The middle of each place answers with that place, or with a smaller one on it. */
 	int wrong = 0, seen = 0;
 	for (const double scroll : {0.0, page.most / 2, page.most}) {

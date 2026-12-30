@@ -440,6 +440,22 @@ return col;
 		K.Finish(false, false);
 	}
 	{
+		/* Colours on the land. They come towards the camera a little, more from far away, so that the land never sticks through; houses and trees stand before them. */
+		FMaterialMaker K(TEXT("M_Wash"));
+		K.M->BlendMode = BLEND_Translucent;
+		K.M->SetShadingModel(MSM_Unlit);
+		K.M->TwoSided = true;
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		Connect(K.M->GetEditorOnlyData()->EmissiveColor, K.Code(TEXT("return RGB * RGB * 4000;"), CMOT_Float3, {{"RGB", V}}));
+		auto* O = K.Code(TEXT("return saturate(A * (abs(UV.x) > 0.9 ? 1.2 : 1));"), CMOT_Float1, {{"A", nullptr}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}});
+		Connect(O->Inputs[0].Input, V, 4);
+		Connect(K.M->GetEditorOnlyData()->Opacity, O);
+		auto* P = K.Add<UMaterialExpressionWorldPosition>();
+		P->WorldPositionShaderOffset = WPT_CameraRelativeNoOffsets;
+		K.M->GetEditorOnlyData()->WorldPositionOffset.Expression = K.Code(TEXT("float3 d = -RvD(P); float l = length(d); return d / max(l, 1) * min(20 + 0.012 * l, 0.3 * l);"), CMOT_Float3, {{"P", P}});
+		K.Finish(false, false);
+	}
+	{
 		/* Smoke, steam and fire: balls with soft edges. Each has a colour, and the fourth number is how thick it is. */
 		FMaterialMaker K(TEXT("M_Smoke"));
 		K.M->BlendMode = BLEND_Translucent;

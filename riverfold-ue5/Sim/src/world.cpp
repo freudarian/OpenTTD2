@@ -581,12 +581,43 @@ void World::FreeLand(const std::vector<EdgePtr> &gone, std::vector<LandChange> &
 {
 	std::vector<Channel> dry;
 	std::set<uint32_t> joined;
+	std::map<uint32_t, double> ends; ///< Crossings and ends of bridges, and how far the ground around them was not that of the lines alone.
 	for (const EdgePtr &e : gone) {
 		this->FreeGround({CorridorOf(*e)}, log);
+		if (e->kind != Kind::Canal) for (const bool first : {true, false}) {
+			const size_t n = e->bridge.size();
+			const double cut = first ? e->cut_a : e->cut_b;
+			bool bridge = false;
+			for (size_t k = 0; k < std::min<size_t>(3, n); k++) bridge |= e->bridge[first ? k : n - 1 - k] == uint8_t(Bed::Bridge);
+			if (cut > 0 || bridge) { double &far = ends[first ? e->a : e->b]; far = std::max(far, cut + 12); }
+		}
 		if (e->kind != Kind::Canal) continue;
 		dry.push_back(ChannelOf(*e));
 		for (Vec2 q : {e->line.front(), e->line.back()}) for (uint32_t id : this->net->Near(q.x - 30, q.y - 30, q.x + 30, q.y + 30)) if (this->net->GetEdge(id)->kind == Kind::Canal) joined.insert(id);
 	}
+	/* The surface of a crossing can lie lower than its lines, and the end of a bridge has no ground. What stays there gets ground of its own again. */
+	std::vector<Corridor> bare;
+	std::vector<uint32_t> nodes;
+	for (auto [node, far] : ends) if (const Node *at = this->net->GetNode(node)) {
+		nodes.push_back(node);
+		for (uint32_t id : at->edges) {
+			const Edge &e = *this->net->GetEdge(id);
+			if (e.kind == Kind::Canal) continue;
+			const Corridor all = CorridorOf(e);
+			for (const bool first : {true, false}) {
+				if ((first ? e.a : e.b) != node) continue;
+				const double cut = first ? e.cut_a : e.cut_b;
+				Corridor c{{}, {}, all.half_width, all.drop};
+				for (size_t k = 0; k < all.line.size() && double(k) * e.Spacing() < far; k++) if (double(k) * e.Spacing() >= cut) {
+					const size_t i = first ? k : all.line.size() - 1 - k;
+					c.line.push_back(all.line[i]);
+					c.bridge.push_back(all.bridge[i]);
+				}
+				if (!c.line.empty()) bare.push_back(std::move(c));
+			}
+		}
+	}
+	if (!bare.empty()) FitLand(this->land, *this->net, {}, nodes, this->Workers(), log, bare);
 	if (dry.empty()) return;
 	this->land.Drain(dry, log);
 	/* The canals that it joined keep their water. */

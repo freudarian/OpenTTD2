@@ -666,13 +666,13 @@ void Writer::Work()
 	this->page.wide = w;
 	this->pen.Listen(W::Window, 0, 0, w, 0);                                  // Its height comes at the end.
 	this->pen.body = true;
-	double end = this->Parts(PAD, TITLE + PAD, w - 2 * PAD) + 2;
+	double end = this->look.rolled ? TITLE + 3 : this->Parts(PAD, TITLE + PAD, w - 2 * PAD) + 2;
 	this->pen.body = false;
-	const double top = TITLE + 2, high = std::min(end, std::max(this->look.tall, 200.0));
+	const double top = TITLE + 2, high = this->look.rolled ? end : std::min(end, std::max(this->look.tall, 200.0));
 	this->page.high = high; this->page.top = top; this->page.bottom = high - 3;
 	this->page.most = std::max(0.0, end - high); this->page.scroll = std::clamp(this->look.scroll, 0.0, this->page.most);
 	/* The list takes as many rows as there is room for. */
-	for (const Part &p : this->sheet.parts) if (p.kind == Part::Kind::Table && (p.total > int32_t(p.rows.size()) || p.from > 0 || p.rows.size() > 6)) {
+	if (!this->look.rolled) for (const Part &p : this->sheet.parts) if (p.kind == Part::Kind::Table && (p.total > int32_t(p.rows.size()) || p.from > 0 || p.rows.size() > 6)) {
 		double tall = ROW;
 		for (const rvui::Row &r : p.rows) for (const Cell &c : r.cells) if (c.face) tall = 58;
 		this->page.rows = std::clamp(int32_t(p.rows.size()) + int32_t(std::floor((this->look.tall - end) / tall)), 5, 60);
@@ -687,16 +687,26 @@ void Writer::Work()
 	this->pen.Skin(Skin::Title, 1, 1, w - 2, TITLE, this->accent);
 	double tx = 14;
 	if (Is(this->sheet.icon)) { this->pen.Icon(this->sheet.icon, 10, 6, 30, "", 1, this->accent); tx = 48; }
-	const double right = w - 42 - (this->sheet.back ? 34 : 0);
+	const double pin = w - 72 - (this->sheet.back ? 34 : 0), right = w - 42 - (this->sheet.back ? 34 : 0) - (this->look.pins && this->look.pinned ? 34 : 0);
 	this->pen.Text(this->pen.Cut(this->Say(this->sheet.title), right - tx - 6, 19, true), tx, 21, 19, Ink::OnPaint, true);
-	this->pen.Listen(W::Title, 0, 0, w, TITLE);
+	Hit &head = this->pen.Listen(W::Title, 0, 0, w, TITLE);
+	if (this->look.pins) head.tip = this->Say(this->look.rolled ? "Two clicks: the whole window" : "Two clicks: only its title");
+	bool over = this->pen.Hovers();
 	auto corner = [&](W what, const char *icon, double x, const char *tip) {
 		this->pen.Listen(what, x, 6, 30, 30).tip = this->Say(tip);
 		if (this->pen.Hovers()) this->pen.Skin(Skin::ButtonOver, x, 6, 30, 30);
 		this->pen.Icon(icon, x + 2, 8, 26);
 	};
 	corner(W::Close, "Close", w - 38, "Close this window");
-	if (this->sheet.back) corner(W::Back, "Back", w - 72, "Back to the window before");
+	over |= this->pen.Hovers();
+	if (this->sheet.back) { corner(W::Back, "Back", w - 72, "Back to the window before"); over |= this->pen.Hovers(); }
+	/* The pin only shows while the mouse is on the title, or when it holds. */
+	if (this->look.pins) {
+		this->pen.Listen(W::Pin, pin, 6, 30, 30).tip = this->Say(this->look.pinned ? "Let it go: closing all windows closes this one too" : "Pin it: closing all windows leaves this one");
+		const bool here = this->pen.Hovers();
+		if (here) this->pen.Skin(Skin::ButtonOver, pin, 6, 30, 30);
+		if (here || over || this->look.pinned) this->pen.Icon("Pinned", pin + 2, 8, 26, "", this->look.pinned || here ? 1.f : .5f);
+	}
 	if (this->page.most > 0) {
 		const double h = this->page.bottom - top - 6, size = std::max(30.0, h * h / (h + this->page.most));
 		this->pen.Listen(W::Pan, w - 13, top + 3, 12, h);

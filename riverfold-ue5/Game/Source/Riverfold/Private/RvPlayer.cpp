@@ -4,6 +4,7 @@
 #include "rvui/field.h"
 #include "rvui/start.h"
 #include "rvui/vehicles.h"
+#include "rvui/pace.h"
 #include "rvart/icon.h"
 #include "rvart/bar.h"
 #include "Async/Async.h"
@@ -143,6 +144,7 @@ void ARvPlayer::PlaceCamera(float Delta)
 	World->ViewSpeed = Delta > 0 ? (P - Last) / Delta : FVector::ZeroVector;
 	if (World->ViewSpeed.Size() > 6000) World->ViewSpeed = FVector::ZeroVector;
 	World->ViewPoint = P;
+	World->WashWish = FVector2D(Focus); World->WashFar = Distance;
 	World->bBuilding = Tool != RvLook;
 	World->ViewWay = Camera ? Camera->GetForwardVector() : FVector(1, 0, 0);
 	Last = P;
@@ -246,6 +248,7 @@ void ARvPlayer::Play(float Delta)
 	}
 	UseTool(Delta, Start / 100, Sight);
 	UpdateTips(Delta);
+	SeePointed(Delta, bMouse);
 	FVector P, F;
 	Aloft = 0;
 	if (bFollow && World->TrainAt(Chosen, P, F)) { WantedFocus = Focus = FVector(P.X, P.Y, 0); if (RvFleetOf(Chosen) == 3) Aloft = FMath::Max(0.0, P.Z - World->Surface(P.X, P.Y)); }
@@ -424,6 +427,7 @@ bool ARvPlayer::BuildDraft()
 		All.more.insert(All.more.end(), Extra.more.begin(), Extra.more.end());
 		All.rows = Extra.rows; All.walls = Extra.walls; All.plots = Extra.plots;
 	}
+	if (const rv::Plan* Shown = World->Plan(); OnlyPrice(Shown && Shown->line.size() > 1 ? rvui::TipOf(*Shown, &GRvTaste) : rvui::Preview())) return false;
 	const FRvDone R = World->Do(All);
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
 	/* The host has not built it yet: go on from the end that the preview shows. */
@@ -446,7 +450,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
-		if (!bHasPoint || !bDown) return;
+		if (!bHasPoint || !bDown || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
 		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
 		/* A guest sends the work of the brush ten times in a second, not in each frame. */
@@ -502,9 +506,9 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	}
 	if (Tool == RvLook && World->Now().Map)
 	{
-		if (OnMap()) { if (bHasPoint && bPressed) AnswerOnMap(Aim(Start, Direction)); return; } // A window waits for a click on the map.
-		if (HasHand()) return;                                                                 // A tool of the windows has the mouse.
-		if (bHasPoint && bPressed) Select(Aim(Start, Direction));
+		if (OnMap()) { bPointerDown = bBoxing = false; if (bHasPoint && bPressed) AnswerOnMap(Aim(Start, Direction)); return; } // A window waits for a click on the map.
+		if (HasHand()) { bPointerDown = bBoxing = false; return; }                             // A tool of the windows has the mouse.
+		UsePointer(bPressed, bDown, PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl), bHasPoint ? Aim(Start, Direction) : FVector2D(Point));
 		return;
 	}
 	if (Tool == RvTrain || Tool == RvRemove)
@@ -526,7 +530,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 			return;
 		}
 		TipAt = At;
-		if (bPressed)
+		if (bPressed && !OnlyPrice(Tip))
 		{
 			const Result R = World->Do(Remove{Mm(At.X), Mm(At.Y)});
 			if (!R.ok) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
@@ -697,7 +701,6 @@ void ARvPlayer::PressKeys(float Delta)
 			return false;
 		};
 		auto Goes = [](rvui::Window Which) { return [Which](const rvui::Act& Act) { return Act.go && Act.go->window == Which && Act.go->about; }; };
-		auto Model = [](const char* Name) { const auto& M = TrainModels(); for (size_t i = 0; i < M.size(); i++) if (!strcmp(M[i].name, Name)) return int32(i); return 0; };
 		auto Slabs = [this] { return World->Now().Layout ? int32(World->Now().Layout->slabs.size()) : 0; };
 		Steps.Add({0.8, [this] { WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0); WantedDistance = 760; WantedYaw = -90; WantedPitch = -55; }, [] {}});
 		Steps.Add({1.2, [this] { MakeFlat(Building + FVector2D(-160, -250), Building + FVector2D(620, -250), World->Land().Height(Building.X + 200, Building.Y - 250)); }, [] {}});
@@ -731,7 +734,7 @@ void ARvPlayer::PressKeys(float Delta)
 			Check(Shows(rvui::Window::Shop), TEXT("its window opens the shop"));
 			/* The shop itself is tested in the library Ui. */
 			if (World->Now().Rails->depots.empty()) return;
-			const Result R = World->Do(TrainCommand{BuyTrain{World->Now().Rails->depots.begin()->first, {uint16_t(Model("Kestrel")), uint16_t(Model("Coach")), uint16_t(Model("Coach"))}, 0}});
+			const Result R = World->Do(TrainCommand{BuyTrain{World->Now().Rails->depots.begin()->first, StageCars(2), 0}});
 			CloseUi();
 			if (R.ok) ShowUi(rvui::Window::Orders, R.id, uint8(rvui::Kind::Train));
 			Chosen = R.id;
@@ -1332,6 +1335,7 @@ void ARvPlayer::Tick(float Delta)
 {
 	Super::Tick(Delta);
 	const FRvSlow Slow(TEXT("player"));
+	const FRvSpend Spend(rvui::Cost::Player);
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = false;
@@ -1733,6 +1737,7 @@ void ARvHud::DrawHUD()
 	if (!P || !P->World || !Canvas) return;
 	const float S = Canvas->ClipY / 1080;
 	FRvSlow Slow(TEXT("drawing of the windows"));
+	const FRvSpend Spend(rvui::Cost::Windows);
 	BeginPaper(S); Slow.Part(TEXT("begins"));
 	DrawAll(*P, S); Slow.Part(TEXT("windows"));
 	EndPaper(); Slow.Part(TEXT("ends"));
@@ -1768,6 +1773,8 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
 	DrawFloats(*P, S);
+	if (!P->HasHand() && (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack)) for (const rvui::Mark& M : P->Tip.marks) DrawMark(*P, M, S);
+	DrawPointed(*P, S);
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
 	if (P->Tool == RvStation || P->Tool == RvDepot || P->Tool == RvSignal) DrawRails(*P, S);

@@ -2,6 +2,7 @@
 #include "firm.h"
 #include "rvui/camera.h"
 #include "rvui/vehicles.h"
+#include "rvui/wash.h"
 #include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
@@ -41,8 +42,18 @@ std::optional<Moving> MovingOf(const World &w, uint8_t kind, uint32_t id, double
 			auto r = w.Roads()->vehicles.find(id);
 			if (r == w.Roads()->vehicles.end()) return {};
 			m.p = w.Roads()->HeadOf(r->second); m.speed = r->second.speed; m.inside = r->second.state == TrainState::InDepot;
-			Vec3 b;
-			if (w.Roads()->Point(r->second, 8, b)) { const Vec3 d{m.p.x - b.x, m.p.y - b.y, m.p.z - b.z}; const double l = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z); if (l > 1) m.dir = {d.x / l, d.y / l, d.z / l}; }
+			/* At a depot a part of it is behind the door already, or not out yet, and has no place: then the part that can be seen tells where it goes. */
+			Vec3 a, b;
+			m.aims = false;
+			for (double front = 0; front < 30 && !m.aims; front += 2) {
+				if (!w.Roads()->Point(r->second, front, a)) continue;
+				for (double back = 8; back > 1 && !m.aims; back -= 2) {
+					if (!w.Roads()->Point(r->second, front + back, b)) continue;
+					const Vec3 d{a.x - b.x, a.y - b.y, a.z - b.z};
+					const double l = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+					if (l > 1) { m.dir = {d.x / l, d.y / l, d.z / l}; m.aims = true; }
+				}
+			}
 			m.body = 12;
 			break;
 		}
@@ -94,12 +105,13 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 		if (way > Way::Still) way = Way::Round;
 	}
 	const bool ride = way == Way::Ride;
+	if (!m.aims && this->set) m.dir = {std::cos(this->heading), std::sin(this->heading), 0};
 	/* The middle of a train is better to look at than its front, and it does not jump when the train turns round. */
 	bool fresh = !this->set || this->kind != s.kind || this->id != s.id;
 	if (s.kind && !ride) m.p = m.middle;
 	/* Its front is at the other end when a train turns round. Who rides along closes the eyes for a moment, and then sits there. */
 	if (ride && !fresh) {
-		if (this->blink == 0 && (std::abs(Wrap(std::atan2(m.dir.y, m.dir.x) - this->heading)) > 2 || std::hypot(m.p.x - this->p.x, m.p.y - this->p.y) > 40)) { this->blink = 1e-9; this->over = false; }
+		if (this->blink == 0 && (std::abs(Wrap(std::atan2(m.dir.y, m.dir.x) - this->heading)) > 1.2 || std::hypot(m.p.x - this->p.x, m.p.y - this->p.y) > 40)) { this->blink = 1e-9; this->over = false; }
 		if (this->blink > 0) {
 			if (this->leaves) return this->last;
 			this->blink += seconds;
@@ -118,7 +130,7 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 	spring(this->p.x, this->v.x, m.p.x, m.dir.x * m.speed); spring(this->p.y, this->v.y, m.p.y, m.dir.y * m.speed); spring(this->p.z, this->v.z, m.p.z, m.dir.z * m.speed);
 	/* Straight ahead while it stands. */
 	const double off = !s.kind || m.speed > 0.3 || ride ? Wrap(std::atan2(m.dir.y, m.dir.x) - this->heading) : 0;
-	if (ride) this->heading += off * Near(5, seconds);
+	if (ride) this->heading += std::clamp(off * Near(5, seconds), -2.2 * seconds, 2.2 * seconds);
 	/* A train that turns round at a station: the camera goes round it gently, and slower from further away. */
 	else { const double most = std::clamp(36 / std::max(1.0, this->far), 0.12, 0.45); Spring(this->heading, this->swing, this->heading + std::clamp(off, -most, most), 0, 1.8, seconds); }
 	this->far += (s.far - this->far) * Near(2.5, seconds);
@@ -486,7 +498,7 @@ Sheet MakePhoto(const World &w, const Ask &ask)
 	return s;
 }
 
-Sheet MakeSeeThrough(const World &, const Ask &ask)
+Sheet MakeSeeThrough(const World &w, const Ask &ask)
 {
 	Sheet s;
 	if (!ask.taste) { s.gone = true; return s; }
@@ -511,6 +523,19 @@ Sheet MakeSeeThrough(const World &, const Ask &ask)
 	}
 	list.total = int32_t(list.rows.size());
 	s.parts.push_back(std::move(list));
+	Part land;
+	land.kind = Part::Kind::Buttons; land.title = "Colours on the land";
+	for (size_t i = 0; i < size_t(Wash::COUNT); i++) {
+		const WashSpec &spec = SpecOf(Wash(i));
+		Taste n = now;
+		n.wash = Wash(i);
+		Button b = Press(40 + int32_t(i), spec.icon, i ? spec.name : "", spec.tip, like(n));
+		b.pressed = i && now.wash == Wash(i);
+		if (!i) b = Grey(b, now.wash == Wash::None ? "It is so already." : "");
+		land.buttons.push_back(b);
+	}
+	s.parts.push_back(std::move(land));
+	if (now.wash != Wash::None) s.parts.push_back(LegendOf(w, now.wash));
 	Part more;
 	more.kind = Part::Kind::Buttons;
 	Taste t = now;
@@ -519,7 +544,7 @@ Sheet MakeSeeThrough(const World &, const Ask &ask)
 	mouse.pressed = now.near_mouse;
 	more.buttons.push_back(mouse);
 	Taste plain = now;
-	plain.see = {};
+	plain.see = {}; plain.wash = Wash::None;
 	more.buttons.push_back(Grey(Press(21, "Undo", "", "Everything as it is", like(plain)), plain == now ? "It is so already." : ""));
 	s.parts.push_back(std::move(more));
 	Part tags;

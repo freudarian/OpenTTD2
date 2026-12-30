@@ -52,6 +52,8 @@ constexpr double TREES_AROUND = 330;       ///< Metres: about 1,000 trees in a d
 constexpr int TREES_BACK = 40;            ///< One in so many of the missing trees grows back in a year, if some are left.
 
 /* Companies. */
+constexpr int64_t PAYMENTS = 133;         ///< Per cent of the prices in the list of cargo: how fast money comes in, for every game. See Docs/balance.md.
+constexpr int64_t SHIP_PRICES = 200;      ///< Per cent of the prices in the lists of ships and docks. Those of add-ons stay as they are.
 constexpr int64_t LOAN_STEP = 25000000;   ///< 250,000.
 constexpr int DEBT_EXTRA = 400;           ///< Extra interest on debt, in hundredths of a per cent.
 constexpr int WARN_DEBT[3] = {3, 6, 9};   ///< Months in debt until each warning.
