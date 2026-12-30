@@ -71,7 +71,7 @@ float3 RvMeadow(float2 P, float dist, float fineness, float World)
 {
 	float big = RvFbm(P / 420), mid = RvFbm(P / 60 + 3), near1 = RvNoise(P * 0.9);
 	float close = saturate(1 - dist / 260), closer = saturate(1 - dist / 70);
-	float3 m = lerp(float3(0.070, 0.118, 0.024), float3(0.128, 0.158, 0.042), saturate(big * 1.3 - 0.15));
+	float3 m = lerp(float3(0.066, 0.121, 0.026), float3(0.116, 0.158, 0.043), saturate(big * 1.3 - 0.15));
 	m = lerp(m, float3(0.185, 0.175, 0.062), saturate(mid * 1.7 - 1.0) * 0.6);
 	/* Whole regions are drier or greener, so that the land is not the same everywhere from high up. And each world has its own green. */
 	float region = smoothstep(0.32, 0.68, RvFbm(P / 2300 + 9));
@@ -263,7 +263,7 @@ float edge = min(min(in2.x, size.x - in2.x), min(in2.y, size.y - in2.y));
 float middle = size.x * 0.5, cut = step(RvHash(id + block * 31 + 5), 0.4);
 edge = min(lerp(edge, min(edge, abs(in2.x - middle)), cut), (0.5 - max(inblock.x, inblock.y)) * 1500); id.x += 0.5 * cut * step(middle, in2.x);
 float pick = RvHash(id * 2 + block * 31);
-float3 crop = pick < 0.24 ? float3(0.31, 0.225, 0.085) : pick < 0.42 ? float3(0.098, 0.148, 0.034) : pick < 0.56 ? float3(0.128, 0.084, 0.050) : pick < 0.66 ? float3(0.34, 0.285, 0.060) : pick < 0.86 ? float3(0.074, 0.128, 0.027) : meadow;
+float3 crop = pick < 0.24 ? float3(0.29, 0.220, 0.092) : pick < 0.42 ? float3(0.098, 0.148, 0.034) : pick < 0.56 ? float3(0.128, 0.084, 0.050) : pick < 0.66 ? float3(0.27, 0.240, 0.066) : pick < 0.86 ? float3(0.074, 0.128, 0.027) : meadow;
 float rows = sin((pick > 0.5 ? F.x : F.y) * 4.2);
 crop *= 1 + 0.11 * rows * saturate(1 - dist / 220) + 0.16 * (mid - 0.5);
 crop *= lerp(1, 0.75 + 0.5 * near2, closer * 0.5);
@@ -281,7 +281,7 @@ float3 col = lerp(meadow, crop, saturate(farm * 3 - 1.2));
 )") TEXT(R"(
 /* Woods. The floor shows between the trees near the camera. From higher up it takes the colour of the trees, and where they are too small to draw it is what you see of
  * trees and floor together: measured, so that nothing jumps where the trees end. Groups of one kind have their own colour, as on the land. */
-float3 floor3 = lerp(float3(0.050, 0.070, 0.018), float3(0.085, 0.066, 0.030), near1);
+float3 floor3 = lerp(lerp(float3(0.052, 0.094, 0.022), float3(0.074, 0.104, 0.028), near1), float3(0.092, 0.074, 0.034), 0.6 * smoothstep(0.50, 0.66, 0.55 * mid + 0.45 * near1)); /* Moss and grass, with patches of old leaves. */
 float wood = saturate(forest * 1.5 - 0.15 + (mid - 0.5) * 0.7 * saturate(forest * 4)), pixel = fwidth(P.x) + fwidth(P.y);
 float2 lean = 0;
 if (wood > 0.01 && dist > 600)
@@ -361,8 +361,9 @@ s += float2(RvNoise(R + float2(0.3, 0)) - RvNoise(R), RvNoise(R + float2(0, 0.3)
 Rough = lerp(0.06, 0.5, saturate(dist / 7000));
 Spec = lerp(0.5, 0.06, saturate(dist / 9000));
 Bump = normalize(float3(s * saturate(1 - dist / 2500), 1));
-return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 90));
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}, {"Spec", CMOT_Float1}});
+float3 water = lerp(float3(0.011, 0.049, 0.057), float3(0.019, 0.073, 0.076), RvFbm(P / 90));
+return lerp(water, lerp(float3(0.060, 0.098, 0.115), float3(0.100, 0.140, 0.155), RvFbm(P / 45)), 0.8 * saturate(White)); /* Between banks of snow it is grey and lighter: cold water with thin ice. */
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"White", K.Weather(false)}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}, {"Spec", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Normal, C, 1);
@@ -699,12 +700,12 @@ return col;
 		Connect(E->Roughness, C, 1);
 		K.Finish(true, true);
 	}
-	/* Five times: for leaves with a single triangle at the end, and solid, one that can be looked through, one without snow for people, animals and goods, and one with a picture on it for models of add-ons. The game uses the second one only where something fades now. */
-	for (const int32 Sort : {0, 1, 2, 3, 4})
+	/* Six times: for leaves with a single triangle at the end, without and with light through them, and solid, one that can be looked through, one without snow for people, animals and goods, and one with a picture on it for models of add-ons. The game uses the second one only where something fades now. */
+	for (const int32 Sort : {0, 1, 2, 3, 4, 5})
 	{
-		const bool bGlass = Sort == 1, bBare = Sort == 2, bOwn = Sort == 3, bLeaf = Sort == 4;
+		const bool bGlass = Sort == 1, bBare = Sort == 2, bOwn = Sort == 3, bThrough = Sort == 5, bLeaf = Sort == 4 || bThrough;
 		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
-		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bBare ? TEXT("M_ArtBare") : bOwn ? TEXT("M_ArtOwn") : bLeaf ? TEXT("M_ArtLeaf") : TEXT("M_Art"));
+		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bBare ? TEXT("M_ArtBare") : bOwn ? TEXT("M_ArtOwn") : bThrough ? TEXT("M_ArtLeafLit") : bLeaf ? TEXT("M_ArtLeaf") : TEXT("M_Art"));
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
 		Paint->ConstDefaultValue = FLinearColor::White;
@@ -735,7 +736,8 @@ col = lerp(col, float3(0.72, 0.76, 0.82), lying); Rough = lerp(Rough, 0.6, lying
 /* For the night. Lamps go on one after another, and each window has its own people. */
 float lamp = saturate(-UV.x) * saturate(2 + UV.x), pane = saturate(-UV.x - 1);
 float3 Q = RvD(WP) * 0.01;
-float who = RvHash(floor(Q.xy / 1.9) + floor(Q.z / 2.7) * 17 + Random * 91);
+float own_window = frac(-UV.x) * pane; /* The panes of one window have one number (ShapeOf): it is lit as a whole. Older pieces and far shapes have none, and there it goes by place. */
+float who = own_window > 0.02 ? RvHash(float2(floor(own_window * 128 + 0.5), Random * 91 + 3)) : RvHash(floor(Q.xy / 1.9) + floor(Q.z / 2.7) * 17 + Random * 91);
 float marked = saturate(UV.y - 2);
 float3 own = pow(max(RGB, 0), 2.2);
 float high = max(own.r, max(own.g, own.b)), low = min(own.r, min(own.g, own.b));
@@ -743,7 +745,7 @@ float coloured = step(low * 6, high); /* Red, green and blue lamps keep their co
 float always = step(0.001, Lamps);
 Glow = lamp * LampGlow * lerp(step(Random * 0.98 + 0.01, Lamps) * float3(1, 0.80, 0.52), always * own / max(high, 0.01), coloured);
 Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* Signals: also by day. A lens that is off has a dark tint. */
-Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(floor(Q.xy / 1.9) + Random * 13));
+Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(float2(who * 57, Random * 13))) * lerp(0.55, 1.15, RvHash(float2(who * 31, Random * 7)));
 return col;
 )"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"White", bBare ? K.Code(TEXT("return 0.0;"), CMOT_Float1, {}) : K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
@@ -759,6 +761,12 @@ return col;
 			K.M->TwoSided = true;
 			K.M->bTangentSpaceNormal = false;
 			Connect(E->Normal, K.Code(TEXT("return normalize(N);"), CMOT_Float3, {{"N", K.Add<UMaterialExpressionVertexNormalWS>()}}));
+		}
+		if (bThrough)
+		{
+			/* A part of the light goes through a leaf (V = -1) and comes out with its colour, a little yellower. Wood gets none. */
+			K.M->SetShadingModel(MSM_TwoSidedFoliage);
+			Connect(E->SubsurfaceColor, K.Code(TEXT("return Col * float3(1.10, 1.0, 0.6) * 0.5 * saturate(-UV.y);"), CMOT_Float3, {{"Col", C}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}));
 		}
 		if (bGlass)
 		{
@@ -1294,6 +1302,27 @@ static FShape ShapeOf(int32 i, bool bBoth)
 		S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
 		if (S.bLoose && bBoth) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
 	}
+	/* The panes that belong to one window: glass in the same direction, at most a glazing bar apart. */
+	TArray<int32> Panes;
+	for (int32 k = 0; k < S.Tris.Num(); k++) if (S.Tris[k].C.Kind == -2) Panes.Add(k);
+	TArray<int32> Group;
+	Group.Init(0, Panes.Num());
+	int32 Windows = 0;
+	auto BoxOf = [&](int32 a) { FBox3f B(ForceInit); for (const FVector3f& P : S.Tris[Panes[a]].P) B += P; return B; };
+	TArray<FBox3f> Boxes;
+	for (int32 a = 0; a < Panes.Num(); a++) Boxes.Add(BoxOf(a).ExpandBy(0.11f));
+	for (int32 a = 0; a < Panes.Num() && Panes.Num() < 20000; a++)
+	{
+		if (Group[a]) continue;
+		Group[a] = ++Windows;
+		TArray<int32> Next{a};
+		while (Next.Num())
+		{
+			const int32 b = Next.Pop();
+			for (int32 c = 0; c < Panes.Num(); c++) if (!Group[c] && Boxes[b].Intersect(Boxes[c]) && S.Tris[Panes[b]].N[0].Dot(S.Tris[Panes[c]].N[0]) > 0.8f) { Group[c] = Windows; Next.Add(c); }
+		}
+	}
+	for (int32 a = 0; a < Panes.Num(); a++) if (Group[a]) S.Tris[Panes[a]].C.Kind = -2 - (4 + (Group[a] * 37) % 120) / 128.f;
 	return S;
 }
 
