@@ -80,7 +80,7 @@ void Host::Deliver(Chat chat)
 		}
 	};
 	for (auto &[line, g] : this->guests) if (g.stage == Stage::Playing && hears(g.player)) this->Send(g, chat);
-	if (this->me && hears(this->me)) this->Hear(chat);
+	if (this->me ? hears(this->me) : chat.to == Chat::To::Everybody || chat.to == Chat::To::Notice) this->Hear(chat);
 }
 
 int Host::TriedToo(const std::string &address)
@@ -445,7 +445,7 @@ void Host::On(Visitor &g, Chat &m)
 
 void Host::On(Visitor &g, Manage &m)
 {
-	if (!g.manager) { this->Refuse(g, 0, "Only the host can do this."); return; }
+	if (!g.manager || m.what == Manage::What::Seat) { this->Refuse(g, 0, "Only the host can do this."); return; }
 	std::string problem;
 	if (!this->Look(m, &problem)) this->Refuse(g, 0, problem);
 }
@@ -693,7 +693,7 @@ void Host::Say(Chat chat)
 	chat.text = Trimmed(chat.text, LONGEST_LIST);
 	if (chat.text.empty()) return;
 	chat.from = this->me;
-	chat.name = this->me ? this->book.accounts[this->me].name : "Host";
+	chat.name = this->me ? this->book.accounts[this->me].name : this->book.rules.name.empty() ? "Host" : this->book.rules.name; // A server that nobody plays at speaks with its own name.
 	if (!this->me && chat.to != Chat::To::Player) chat.to = Chat::To::Everybody;
 	this->Deliver(chat);
 }
@@ -720,6 +720,17 @@ bool Host::Look(const Manage &m, std::string *problem)
 			if (!this->book.accounts.contains(m.who)) return no("This player is not here.");
 			if (const uint8_t company = this->CompanyOf(m.who)) { this->Seat(m.who, 0); this->book.gates[company].invited.erase(m.who); }
 			return true;
+		case Manage::What::Seat: {
+			if (!this->book.accounts.contains(m.who)) return no("This player is not here.");
+			const Economy *e = this->world->Money();
+			const auto c = e ? e->companies.find(uint8_t(std::clamp(m.value, 0, 255))) : decltype(e->companies.end()){};
+			if (!e || c == e->companies.end()) return no("This company does not exist.");
+			if (c->second.computer) return no("This company belongs to the computer.");
+			if (this->CompanyOf(m.who) == c->first) return true;
+			this->Seat(m.who, c->first);
+			this->Tell(rv::ItemOf(this->book.accounts, m.who).name + " now works for " + c->second.name + ".");
+			return true;
+		}
 		case Manage::What::CloseCompany: {
 			const Result r = this->Carry({this->me, EconomyCommand{CloseCompany{m.who}}, 0});
 			if (problem) *problem = r.message;
@@ -814,6 +825,8 @@ void Host::Keep()
 	if (!this->on_keep) return;
 	if (auto frozen = this->world->Freeze()) this->on_keep(frozen, this->Book());
 }
+
+std::string Host::AddressOf(uint8_t player) const { for (auto &[line, g] : this->guests) if (player && !g.over && g.player == player) return g.address; return ""; }
 
 std::vector<uint8_t> Host::Book() const
 {

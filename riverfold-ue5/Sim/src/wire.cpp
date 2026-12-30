@@ -394,12 +394,13 @@ Wire::~Wire()
 	this->works->thread.join();
 }
 
-std::string Wire::Listen(uint16_t port)
+std::string Wire::Listen(uint16_t port, bool only_here)
 {
 	this->Deaf();
 	int e = 0;
 	/* One ear for old and new addresses. Where the new ones do not exist, only for old ones. */
 	for (int family : {AF_INET6, AF_INET}) {
+		if (only_here && family == AF_INET6) continue; // 127.0.0.1 is enough.
 		const Socket s = ::socket(family, SOCK_STREAM, 0);
 		if (s == NONE) { e = Error(); continue; }
 #ifdef _WIN32
@@ -410,7 +411,7 @@ std::string Wire::Listen(uint16_t port)
 		sockaddr_storage a{};
 		socklen_t size;
 		if (family == AF_INET6) { Set(s, IPPROTO_IPV6, IPV6_V6ONLY, 0); auto &six = reinterpret_cast<sockaddr_in6 &>(a); six.sin6_family = AF_INET6; six.sin6_port = htons(port); size = sizeof six; }
-		else { auto &four = reinterpret_cast<sockaddr_in &>(a); four.sin_family = AF_INET; four.sin_port = htons(port); size = sizeof four; }
+		else { auto &four = reinterpret_cast<sockaddr_in &>(a); four.sin_family = AF_INET; four.sin_port = htons(port); if (only_here) four.sin_addr.s_addr = htonl(INADDR_LOOPBACK); size = sizeof four; }
 		if (::bind(s, reinterpret_cast<sockaddr *>(&a), size) != 0 || ::listen(s, 16) != 0) { e = Error(); Shut(s); continue; }
 		NoWaiting(s);
 		size = sizeof a;
