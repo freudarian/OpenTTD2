@@ -8,6 +8,7 @@
 static World NewWorld(uint32_t seed, int size, int32_t year = 1950)
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = size;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
@@ -284,7 +285,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x7ac0d4888c769fe9;
+	static constexpr uint64_t EXPECTED = 0x077d87eafeb5c618;
 	uint64_t flown = 0;
 	std::thread other([&] { flown = Flights(6, 6000, false); });
 	const uint64_t wild = Wilder(9, 40, false);

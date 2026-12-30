@@ -7,6 +7,7 @@
 static World NewWorld(uint32_t seed, int size)
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = size;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
@@ -286,6 +287,7 @@ static void TestFlood()
 static void TestMouth()
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = 3; c.width = c.depth = 4; c.climate = Climate::North;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
@@ -385,7 +387,7 @@ static void TestWild(uint32_t seed)
 static void TestSame()
 {
 	/* The same numbers with every compiler. See TestSame in the other tests. */
-	static constexpr uint64_t EXPECTED = 0x87f0751cfd0b4b07;
+	static constexpr uint64_t EXPECTED = 0x152ce9c985ce1866;
 	uint64_t all = 0;
 	for (int n = 0; n < 2; n++) {
 		uint64_t digest[2];

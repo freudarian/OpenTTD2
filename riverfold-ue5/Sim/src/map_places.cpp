@@ -108,7 +108,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 			if (!m.dry.empty() && m.dry[at] > 0) good *= 0.45;
 			if (m.height[at] > m.snow_line) good *= 0.6;
 			double dry = 1 - SmoothStep(0.15, 0.5, water.Mean(q.i, q.j, 7));
-			q.small = ((c.rules < 7 ? 0.12 : 0.04) + level) * draw * high * good * dry;
+			q.small = ((c.rules < 7 ? 0.12 : 0.05) + level) * draw * high * good * dry;
 			q.large = wide * (1 - SmoothStep(0.45, 0.75, water.Mean(q.i, q.j, 55))) * level * draw * high * good * dry;
 		}
 	});
@@ -119,7 +119,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 		bool city = people[k] >= 4000;
 		if (!city && people[k] >= 300) hard_due += hard_share * 2; // Villages below that size need nothing.
 		const bool hard = !city && people[k] >= 300 && hard_due >= 100;
-		double radius = TownRadius(people[k]), best = 0.03;
+		double radius = TownRadius(people[k]), best = c.rules >= 7 && people[k] < 1000 ? 0.008 : 0.03; // In the mountains a small village takes what there is.
 		const Look *found = nullptr;
 		double apart = std::clamp(std::sqrt(m.half.x * m.half.y * 4 / count) * 0.62, 650.0, 2600.0);
 		for (int pass = hard ? 0 : 1; pass < 2 && !found; pass++) for (const Look &q : all) {

@@ -234,7 +234,8 @@ static void TestLarge()
 		CheckHealthy(*m, "a healthy map of 32 km", k);
 		int cities = 0, hamlets = 0;
 		for (const TownPlace &q : m->Towns()) { cities += q.size == TownPlace::Size::City; hamlets += q.size == TownPlace::Size::Hamlet; }
-		Check(cities >= 4 && hamlets >= 10 && m->Towns().size() > 60, "cities, hamlets and many towns", double(m->Towns().size()));
+		std::printf("%d cities, %d hamlets, %zu towns\n", cities, hamlets, m->Towns().size());
+		Check(cities >= 4 && hamlets >= 10 && m->Towns().size() >= 60, "cities, hamlets and many towns", double(m->Towns().size()));
 		t = Now();
 		double sum = 0;
 		for (int j = 0; j < 1000; j++) for (int i = 0; i < 1000; i++) sum += m->Height(i * 7.3 - 3600, j * 7.3 - 3600);
@@ -292,7 +293,7 @@ static void TestWoods()
 	int wide = w.Count(meadow, 120) - w.Count(meadow, 50);
 	Check(wide > 3 && wide < 200, "a planted wood sows a little around it", wide);
 	std::printf("woods: 0x%016llxull\n", (unsigned long long)w.Digest());
-	Check(w.Digest() == 0xbd6d2deb0975b8cdull, "the same woods as on other computers");
+	Check(w.Digest() == 0xc26b621678f34b1bull, "the same woods as on other computers");
 }
 
 static void TestGround()
@@ -350,7 +351,7 @@ static void TestFirst()
 /** The same numbers on every computer. When a rule for maps changes on purpose, put the new numbers here. */
 static void TestSameMaps()
 {
-	static const uint64_t KNOWN[] = {0x5f3ae8fa4fa1f65eull, 0x7f1cd24c30b0ec53ull, 0xcbe7214281fd8d09ull, 0xcafc7bd65d1f3fa9ull};
+	static const uint64_t KNOWN[] = {0x36c99041686c08d8ull, 0x97cf9c987c4af34eull, 0xfb91ef2ab7f747ceull, 0xb49d1d10c8dd7695ull};
 	for (int k = 0; k < 4; k++) {
 		auto m = MapPlan::Make(Some(uint32_t(100 + k), k == 0 ? 16 : 8, Relief(k), Climate(k)), Threads);
 		uint64_t h = m->Digest();

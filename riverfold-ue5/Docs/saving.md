@@ -13,7 +13,7 @@ std::string problem;
 WriteSave(file, bytes, problem);
 ```
 
-On the largest map, after two years: 26 MB, 0.7 s on another thread, and 3.2 s to load, most of it for making the map again.
+On the largest map, after two years: about 8 MB, 1 s on another thread, and 3 to 5 s to load, most of it for making the map again.
 
 - `WriteSave` first writes a new file, and then gives it the right name. The save that was there becomes `<name>.old`. So a crash or a power cut never costs more than the last save. A damaged file never takes the place of a good one.
 - `Unpack` also refuses a file in which the rules ask for something that is not there (`rv::MissedHere()`), and one with lines that do not end at their points or have a gap (`Network::Sound()`, with wide limits: only what never was right in any version). The sentence is the same as for a damaged file.
@@ -74,6 +74,6 @@ The 32 km world of the year 2020 with 14 rivals (35,600 changed tiles):
 
 | | Version 9 | Version 10 |
 |---|---|---|
-| File | 197 MB | FILE MB |
+| File | 197 MB | 49 MB |
 | Memory after loading | 1,300 MB | 590 MB |
-| Writing, on other threads | WOLD s | WNEW s |
+| Writing, on other threads | 4 to 9 s | 4 s |

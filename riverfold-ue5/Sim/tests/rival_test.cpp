@@ -7,6 +7,7 @@
 static World NewWorld(uint32_t seed, int size, int rivals, int nature, int skill = 1)
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = size; if (nature == 5) c.sea = 45;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
@@ -66,6 +67,7 @@ static void TestNature(int nature)
 static void TestOil()
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = 1; c.width = c.depth = 16;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
@@ -233,7 +235,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x9eacd7153ae519bc;
+	static constexpr uint64_t EXPECTED = 0x16386900075ddcf3;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");

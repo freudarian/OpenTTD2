@@ -431,11 +431,14 @@ void Economy::Populate(Outside &outside)
 		}
 	}
 	int target = this->Target();
-	while (int(this->industries.size()) < target) {
-		Works kind = this->NextKind(skip);
-		if (kind == Works::COUNT) break;
-		if (!this->OpenAnywhere(kind, outside, 300, 0)) skip[int(kind)] = true;
-	}
+	auto fill = [&] {
+		while (int(this->industries.size()) < target) {
+			Works kind = this->NextKind(skip);
+			if (kind == Works::COUNT) break;
+			if (!this->OpenAnywhere(kind, outside, 300, 0)) skip[int(kind)] = true;
+		}
+	};
+	fill();
 	const Climate climate = Climate(this->settings[Setting::Climate]);
 	/* Every larger town in the desert has its water tower, and somewhere there is a spring for them. */
 	const MapPlan *land = outside.Here().map;
@@ -448,6 +451,7 @@ void Economy::Populate(Outside &outside)
 		for (; springs < 1 + towers / 6; springs++) if (!this->OpenAnywhere(Works::Spring, outside, 1000, 0)) break;
 	}
 	/* On a small map something may still be made that nobody takes. Then there is one more. */
+	std::vector<bool> useless(size_t(WorksEnd()), false); // No use here, because nobody takes what they make.
 	for (int c = 0; c < CargosEnd() && target > 0; c++) {
 		if (TownTakes(Cargo(c))) continue;
 		bool made = false, taken = false;
@@ -457,7 +461,7 @@ void Economy::Populate(Outside &outside)
 		/* First the ones that need nothing else. */
 		std::stable_sort(takers.begin(), takers.end(), [](Works a, Works b) { bool one = SpecOf(a).recipes[0].in[1].amount > 0, two = SpecOf(b).recipes[0].in[1].amount > 0; return one != two ? two : SpecOf(a).often > SpecOf(b).often; });
 		bool opened = false;
-		for (Works kind : takers) if (this->OpenAnywhere(kind, outside, 1000, 0)) { opened = true; break; }
+		for (Works kind : takers) if (!useless[size_t(kind)] && this->OpenAnywhere(kind, outside, 1000, 0)) { opened = true; break; }
 		if (opened) continue;
 		/* No place for a taker, such as a refinery without any water. Then those go that make nothing else of use. */
 		std::vector<uint32_t> idle;
@@ -465,8 +469,11 @@ void Economy::Populate(Outside &outside)
 			const Slots &s = SlotsOf(i.kind);
 			if (s.In(Cargo(c)) < 0 && !s.out.empty() && std::all_of(s.out.begin(), s.out.end(), [&](Cargo o) { return o == Cargo(c); })) idle.push_back(id);
 		}
-		if (idle.size() < this->industries.size()) for (uint32_t id : idle) this->industries.erase(id);
+		const bool gone = !idle.empty() && idle.size() < this->industries.size();
+		if (gone) for (uint32_t id : idle) { const size_t kind = size_t(this->industries.at(id).kind); useless[kind] = skip[kind] = true; this->industries.erase(id); }
 		this->RebuildSites();
+		if (gone) fill();
+		if (gone) c = -1; // One of them may have been the only one to take something else. Each round takes a kind away for good.
 	}
 }
 
