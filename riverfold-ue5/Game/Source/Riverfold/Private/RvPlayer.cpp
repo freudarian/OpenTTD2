@@ -1341,7 +1341,7 @@ static const FLinearColor &Pale = GRvInks.Ink, &Soft = GRvInks.Soft, &Gold = GRv
 
 bool RvOldTools()
 {
-	constexpr bool bOldTools = true; // <- false: only the build bars, the list of vehicles and Undo.
+	constexpr bool bOldTools = false; // <- false: only the build bars, the list of vehicles and Undo.
 	/* The older test of the controls presses the keys of these tools, so it keeps them. */
 	static const bool bNow = [] {
 		const TCHAR* Line = FCommandLine::Get();
