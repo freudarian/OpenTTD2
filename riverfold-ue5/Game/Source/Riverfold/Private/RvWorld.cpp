@@ -30,7 +30,7 @@
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
 #include "DynamicRHI.h"
-#include "PipelineStateCache.h"
+#include "ShaderPipelineCache.h"
 #include "UObject/UObjectGlobals.h"
 #include "RenderTimer.h"
 
@@ -2441,7 +2441,7 @@ void ARvWorld::Tick(float Delta)
 	FString Parts;
 	using rvui::Cost;
 	auto Lap = [&](const TCHAR* Name, Cost What) { const double Now = FPlatformTime::Seconds(); RvSpent(What, Now - Mark); if (bSlow && Now - Mark > 0.004) Parts += FString::Printf(TEXT(" %s %.0f"), Name, (Now - Mark) * 1000); Mark = Now; };
-	if (bSlow && Delta > 0.06) { RvSlowSay(FString::Printf(TEXT("long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f, thrown away %.0f, pipelines under way %d, at %.0f, %.0f, %.0f m"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), GRvGarbage, int32(PipelineStateCache::NumActivePrecacheRequests()), ViewPoint.X, ViewPoint.Y, ViewPoint.Z)); }
+	if (bSlow && Delta > 0.06) { RvSlowSay(FString::Printf(TEXT("long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f, thrown away %.0f, pipelines under way %d, at %.0f, %.0f, %.0f m"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), GRvGarbage, int32(FShaderPipelineCache::NumPrecompilesRemaining()), ViewPoint.X, ViewPoint.Y, ViewPoint.Z)); }
 	if (bSlow) { WatchSlow(); GRvGarbage = 0; WriteSlow(false); }
 	MoveTrains(Delta); Lap(TEXT("trains"), Cost::Trains);
 	if (IsGone()) return;

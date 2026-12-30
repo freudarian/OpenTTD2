@@ -429,6 +429,9 @@ private:
 	bool bShots = false, bOneShot = false;
 	int32 Shot = 0, Settled = 0, LoadStep = 0;
 	double LoadWait = 0;
+	int32 ProgramsLeft = 0, ProgramsMost = 0; ///< Behind the loading picture: what the graphics card still has to make ready, now and at most.
+	double ProgramsStill = 0, ProgramsWait = 0; ///< Seconds: since that number changed, and all the waiting for it.
+	bool WaitForPrograms(float Delta);
 	uint64 LastCycles = 0;
 	FString TestName;
 

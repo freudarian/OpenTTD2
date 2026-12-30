@@ -201,7 +201,7 @@ Two answers to findings of version 31:
 
 - **"Ensure condition failed: OriginX <= OriginMax" (DoubleFloat.cpp), once while loading.** Likely cause, read and not proven: `RvWarm.cpp`, new in 31, moved whole components with instances along with the camera, and the views behind the loading picture are many kilometres apart. No other component with instances ever moves. Now they stay in the middle of the world and only their instance moves. To compare on 31: `-RvNoWarm` should take the fault away. The drawing of `RvWarm.cpp` is off in 33 anyway (see "The first road"), so the fault should not come at all now.
 - **`RvCheckPlaces`** (RvWorld.h, not in Shipping) looks at the places of the instanced models before they go to the engine: near things, traffic, smoke, rain, night, plants, grass, buildings, and those of `RvWarm.cpp`. One that is not a number, more than 60 km away, or enormous gives an error in the log: "Riverfold: a broken place: COMPONENT with MODEL, instance N of M: ...". At most 20 lines. Also when the component itself is not in the middle.
-- **One frame of 398 ms in Shipping.** With `-RvSlow` all its lines also go to `Saved/slow.txt`, with the second and the frame. "long frame" now also says how long the engine threw things away (garbage collection) in the frame before, how many pipelines were under way, and where the camera was.
+- **One frame of 398 ms in Shipping.** With `-RvSlow` all its lines also go to `Saved/slow.txt`, with the second and the frame. "long frame" now also says how long the engine threw things away (garbage collection) in the frame before, how many pipelines were under way (since 34 the number of the loading picture, with the recorded list), and where the camera was.
 
 ## Version 34, so far
 
@@ -211,6 +211,39 @@ Not built in Unreal yet. All of it is on its own commits, after version 33.
 | --- | --- | --- |
 | Checks for what is new in 33 | `RvChecks.cpp`, `Scripts/dev.sh` | `Scripts/dev.sh checks`, and `server` and `newcomer` |
 | A first bus line takes 15 clicks and not 19 | see `Docs/first-minutes.md`, "Fewer clicks" | `Scripts/dev.sh newcomer` |
+| The loading picture waits for the graphics card at every view | `ARvPlayer::WaitForPrograms`; `-RvNoWait`: as before | `Scripts/dev.sh firststart`, see below |
+| A recorded list of programs for the graphics card, if it is still needed | `Game/Config/Windows/WindowsEngine.ini`, `Scripts/dev.sh programs` | see below |
+
+### The long frame of a first start
+
+Versions 31 and 32 had one frame of about 400 ms in "fast flight over 32 km", only in the first run of Shipping after a new package. **Likely, not proven:** programs of the graphics card (pipeline states, PSOs) that its driver did not know yet. A file that is read from the disk for the first time would look the same.
+
+What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/documentation/unreal-engine/avoiding-runtime-shader-compilation-in-unreal-engine), [precaching](https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine), [recorded list](https://dev.epicgames.com/documentation/unreal-engine/manually-creating-bundled-pso-caches-in-unreal-engine)):
+
+1. Begin with precaching: the engine makes the programs early by itself. It is on in Riverfold.
+2. Keep the loading picture until `FShaderPipelineCache::NumPrecompilesRemaining()` is zero. With an empty driver this should take less than a minute.
+3. Only when there are still long frames: add a recorded list. It can hold only what the engine missed. Some steps that finish the picture are missed in 5.6 and 5.7, at 100 to 300 ms each ([forum, with an answer of Epic](https://forums.unrealengine.com/t/pso-precaching-misses/2686523)). Whether 5.9 still misses them was not found.
+
+**What was wrong here:** each view behind the loading picture stayed for at most 4 seconds, and only the last one waited for the programs, at most 20 seconds. Things without their programs are not drawn, so on a first start a view could go by without them, and what the engine misses was then made in the middle of the game. Now every view waits, and is drawn after that. The number need not come to zero ([Epic](https://forums.unrealengine.com/t/pso-precache-loading-screen/2658405)), so waiting ends when it stands still for 6 seconds, and after 2 minutes in all. After 2 seconds a sentence below the bar tells the player why. This draws nothing new: it is not the warm-up of `RvWarm.cpp`, which stays off.
+
+**Steps for the build:**
+
+1. `package Development`, then `bash Scripts/dev.sh firststart`. Three flights: `first-new` (the driver forgets the game), `first-again` right after it, and `first-old` (forgets, and waits as before 34). Of each it shows the row "fast flight", how long the loading waited, and the long frames after it.
+
+| `first-new` | `first-old` | Then |
+| --- | --- | --- |
+| no long frame | a long frame | It was the programs, and waiting is enough. Leave out step 2 |
+| a long frame | a long frame, and none in `first-again` | The engine misses some. Do step 2 |
+| no long frame | no long frame | Not the programs, or not in Development. Try `firststart Shipping`. If that has none either, look at the first run after a restart of the computer: the disk |
+| a long frame | also in `first-again` | Not the programs. The lines around it in `slow.txt` tell more |
+
+2. `bash Scripts/dev.sh programs`, right after `package Development` and before any other package. It records a flight, the six lines and all checks, about 40 minutes with the real mouse, and makes `Game/Build/Windows/PipelineCaches/Riverfold_PCD3D_SM6.spc`. Commit that file (`.gitignore` lets it through), package again, and `Game/Saved/Cooked/Windows/Riverfold/Content/PipelineCaches/Windows` must have a `.stable.upipelinecache`. Then `firststart` again. `ALL=1` records everything and not only what the engine missed.
+3. `firststart Shipping`, for the version that goes out. It is not known whether Shipping listens to `-clearPSODriverCache`: when the loading waited as short in `first-new` as in `first-again`, it does not, and only the first run after a new package counts.
+
+- The list gets old when materials change much. An old one does no harm, it only helps less. Record it again for a version that goes out, when `first-new` has a long frame.
+- If the package stops at `PipelineFileCache.cpp` (`checkNoEntry`): a fault of 5.8 with some lists, whose repair Epic [announced for 5.8.2](https://forums.unrealengine.com/t/ue-5-7-3-d3d12-sm6-pso-cache-pipeline-compute-pso-bundling-and-late-pso-hitches-on-pc/2745197). Take the `.spc` away and make it again.
+- Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
+- Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
 ## The checks by themselves
 
