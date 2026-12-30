@@ -63,7 +63,7 @@ int main(int argc, char** argv)
 	}
 	/* BRIDGES=1: where signals hang on one bridge, and where there is no room for one. */
 	std::vector<art::SignalBridge> Over = art::BridgesOver(RvSignalPlaces(*M->Net, *M->Rails)); std::vector<std::vector<art::Placement>> OverParts; std::vector<bool> Fits; for (auto& B : Over) { OverParts.emplace_back(); Fits.push_back(RvFitBridge(W->land, *M, B, OverParts.back())); if (std::getenv("BRIDGES")) printf("signal bridge at %.0f %.0f, %.0f m, %d signals%s\n", B.a.x, B.a.y, art::Len(B.b - B.a), int(B.ids.size()), Fits.back() ? "" : ": no room"); }
-	if (std::getenv("DOCKS")) { for (auto& [Id, S2] : M->Layout->slabs) if (S2.dock) { const Vec3 P2 = S2.At(S2.Length() / 2); printf("dock at %.0f %.0f\n", P2.x, P2.y); } return 0; }
+	if (std::getenv("DOCKS")) { for (auto& [Id, S2] : M->Layout->slabs) if (S2.dock) { const Vec3 P2 = S2.At(S2.Length() / 2); const FRvDock D2 = RvDockOf(S2, art::V3{1, 1, 1}); const auto Wet = [&](double u) { const art::V3 q = D2.Frame.At({u, 0, 0}); const double w = W->land.Water(q.x, q.y); return w == Terrain::NO_WATER ? -99.0 : w - W->land.Height(q.x, q.y); }; printf("dock at %.0f %.0f, size %d, %.0f by %.0f m, %.0f on land, x to %.2f %.2f; water before it %.1f m deep, behind it %.1f\n", P2.x, P2.y, int(S2.dock), D2.Art.length, D2.Art.deep, D2.Art.shore, D2.Frame.x.x, D2.Frame.x.y, Wet(12), Wet(-D2.Art.deep - 12)); } return 0; }
 	if (std::getenv("BRIDGES")) { printf("%d signals\n", int(M->Rails->signals.size())); return 0; }
 	/* COUNT="name x y;name x y": what a camera sees there from four distances. */
 	if (const char* Places = std::getenv("COUNT")) { extern void CountScene(const World&, const TSharedPtr<FRvMoment>&, const char*); CountScene(*W, M, Places); return 0; }

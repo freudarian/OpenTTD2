@@ -908,6 +908,11 @@ static void Docks()
 		const WorksLook look = BuildDock(d, {}), again = BuildDock(d, {});
 		CHECK(look.still.size() == again.still.size() && look.still.size() > 60 && look.still.size() < 3500, "A dock has %zu pieces", look.still.size());
 		for (const Placement &p : look.still) CHECK(p.frame.o.x <= .01 && p.frame.o.x > -d.deep - .01 && std::abs(p.frame.o.y) <= d.length / 2 + .01, "%s of a dock is outside", PieceAt(p.piece).name.c_str());
+		/* With land around it: what grows stands outside its walls and on the ground, and nothing else does. */
+		d.ground = [&](double x, double) { return x < -d.deep + d.shore ? -.3 : -.3 - (x + d.deep - d.shore) * .5; };
+		int wild = 0;
+		for (const Placement &p : BuildDock(d, {}).still) if (p.frame.o.x < -d.deep || std::abs(p.frame.o.y) > d.length / 2 + .01) { wild++; CHECK(std::abs(p.frame.o.z - d.ground(p.frame.o.x, p.frame.o.y)) < .05 && p.frame.o.z < 0, "%s beside a dock floats", PieceAt(p.piece).name.c_str()); }
+		CHECK(wild > 10 && wild < 200, "%d plants and stones around a dock", wild);
 		size_t count = 0;
 		for (double work : {0.0, 3.0, 35.0}) {
 			std::vector<Placement> cranes;

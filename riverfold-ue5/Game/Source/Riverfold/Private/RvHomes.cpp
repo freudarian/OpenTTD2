@@ -222,11 +222,15 @@ FRvDock RvDockOf(const Slab& S, const art::V3& Paint)
 {
 	const double Long = S.Length();
 	const Vec3 Middle = S.At(Long / 2);
-	const Vec2 Out = S.Direction(Long / 2).Left() * (S.left ? 1.0 : -1.0);
+	/* The rules lay the line of every dock so that Left() of it is towards the water; `left` is for platforms only. Until version 35 each harbour stood the wrong way round. */
+	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("RvOldDocks"));
+	const Vec2 Out = S.Direction(Long / 2).Left() * (bOld && !S.left ? -1.0 : 1.0);
 	FRvDock D;
 	D.Art.size = S.dock; D.Art.length = Long; D.Art.deep = S.width; D.Art.shore = S.shore;
 	D.Art.company = Paint;
 	D.Art.seed = S.id;
+	static const bool bPlain = FParse::Param(FCommandLine::Get(), TEXT("RvPlainDocks"));
+	D.Art.plain = bPlain;
 	const Vec2 Front = Middle.XY() + Out * (S.width / 2);
 	/* A little above the levelled ground, so that no grass shows through the paving of its yard. */
 	D.Frame = FrameAt({Front.x, Front.y, S.z + 0.08}, Out);
@@ -840,7 +844,9 @@ void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 
 void FBuilder::AddDock(const Slab& S)
 {
-	const FRvDock D = RvDockOf(S, Paint);
+	FRvDock D = RvDockOf(S, Paint);
+	const art::Frame At = D.Frame;
+	D.Art.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
 	AddStill(art::BuildDock(D.Art, D.Frame));
 }
 
