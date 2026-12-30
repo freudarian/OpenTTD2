@@ -9,6 +9,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Materials/MaterialExpressionTextureObject.h"
+#include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
@@ -110,7 +111,7 @@ static UMaterialParameterCollection* SkyValues()
 	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Sky"), RF_Public | RF_Standalone);
 	uint32 Number = 1;
 	/* Always the same ids, so that a material made earlier still finds them. */
-	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea")})
+	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea"), TEXT("WindX"), TEXT("WindY"), TEXT("DriftX"), TEXT("DriftY")})
 	{
 		FCollectionScalarParameter P;
 		P.ParameterName = Name;
@@ -640,9 +641,11 @@ return lerp(col, float3(0.72, 0.76, 0.82), White);
 		K.PullForward();
 		K.Finish(false, false);
 	}
+	/* Blades of grass and small plants. The red of a point is how high it is on a blade; U = 2 a blade, U = 3 a flower, a stone or dry grass with its own colour; V is the height above the ground in metres.
+	 * M_GrassWind is the same and moves. Moving costs time on the graphics card, so the game gives it only to the squares of grass around the camera: see ARvWorld::BlowGrass. */
+	for (const bool bWind : {false, true})
 	{
-		/* Blades of grass and small plants. The red of a point is how high it is on a blade; U = 2 a blade, U = 3 a flower, a stone or dry grass with its own colour. */
-		FMaterialMaker K(TEXT("M_Grass"));
+		FMaterialMaker K(bWind ? TEXT("M_GrassWind") : TEXT("M_Grass"));
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* C = K.Code(TEXT(R"(
 float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01;
@@ -659,6 +662,24 @@ return lerp(m, float3(0.70, 0.74, 0.80), saturate(White * (1.25 - 0.75 * tip * s
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
+		if (bWind)
+		{
+			auto* Rel = K.Add<UMaterialExpressionWorldPosition>();
+			Rel->WorldPositionShaderOffset = WPT_CameraRelativeNoOffsets;
+			auto* At = K.Add<UMaterialExpressionWorldPosition>();
+			At->WorldPositionShaderOffset = WPT_ExcludeAllShaderOffsets;
+			/* Gusts run over the land with the wind, and each blade trembles a little by itself. The foot stays where it is, and beyond 46 m nothing moves, so nobody sees where M_Grass takes over. */
+			E->WorldPositionOffset.Expression = K.Code(TEXT(R"(
+float h = UV.y, fade = saturate((46 - length(RvD(Rel)) * 0.01) / 14);
+if (h <= 0 || fade <= 0) return 0;
+float2 p = RvD(WP).xy * 0.01, wind = float2(WindX, WindY);
+float gust = RvNoise((p - float2(DriftX, DriftY)) / 6);
+float shake = sin(Clock * 5.1 + dot(p, float2(9, 7))) * 0.6 + sin(Clock * 7.9 + dot(p, float2(-6, 11))) * 0.4;
+float2 lean = wind * (0.15 + 0.85 * gust + 0.12 * shake) + float2(-wind.y, wind.x) * shake * (0.10 + 0.20 * gust);
+float2 off = lean * (0.7 * h * h / (h + 0.15));
+return float3(off, -dot(off, off) / (2 * max(h, 0.05))) * 100 * fade;
+)"), CMOT_Float3, {{"Rel", Rel}, {"WP", At}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Clock", K.Add<UMaterialExpressionTime>()}, {"WindX", K.Sky(TEXT("WindX"))}, {"WindY", K.Sky(TEXT("WindY"))}, {"DriftX", K.Sky(TEXT("DriftX"))}, {"DriftY", K.Sky(TEXT("DriftY"))}});
+		}
 		K.M->SetUsageByFlag(MATUSAGE_Voxels, true); // For grass from far away.
 		K.Finish(true, true);
 	}
@@ -947,6 +968,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	A.Register();
 	const FPolygonGroupID Group = D->CreatePolygonGroup();
 	A.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Model");
+	const bool bGrass = FCString::Strncmp(Name, TEXT("SM_Grass"), 8) == 0; // Its V is a height, for the wind: see M_GrassWind.
 	TMap<FIntVector, FVertexID> Points;
 	for (const auto& T : Shape.Tris)
 	{
@@ -962,7 +984,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 			if (!Old) { A.GetVertexPositions()[Id] = P; if (!T.bLoose) Points.Add(Key, Id); }
 			V[k] = D->CreateVertexInstance(Id);
 			A.GetVertexInstanceNormals()[V[k]] = T.N[Order[k]];
-			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, bLeaves && T.C.Grain == 0 ? -0.02f : T.C.Grain)); // -0.02: the wood of a plant, see Rough in M_Art.
+			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, bGrass ? FMath::Max(P.Z * 0.01f, 0.f) : bLeaves && T.C.Grain == 0 ? -0.02f : T.C.Grain)); // -0.02: the wood of a plant, see Rough in M_Art.
 			/* The engine stores these as sRGB bytes. */
 			const FLinearColor Col(T.C.RGB.X, T.C.RGB.Y, T.C.RGB.Z, T.C.Rough);
 			A.GetVertexInstanceColors()[V[k]] = FVector4f(Col);

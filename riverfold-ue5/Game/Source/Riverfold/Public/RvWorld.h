@@ -73,7 +73,7 @@ struct FRvPlants { int32 Cell; uint32 Version; TArray<TArray<FTransform>> Kinds;
 /** The kinds of patches of grass, in the order of GrassMeshes. */
 enum ERvGrass { RvShort, RvTall, RvFlowers, RvPoppies, RvWeeds, RvGrasses };
 struct FRvGrass { FIntPoint Cell; uint32 Version; TArray<FTransform> Tufts[RvGrasses]; };
-struct FRvTuft { FIntPoint Cell{MAX_int32, 0}; uint32 Wanted = 1; bool bBusy = false; TObjectPtr<UInstancedStaticMeshComponent> Parts[RvGrasses]; };
+struct FRvTuft { FIntPoint Cell{MAX_int32, 0}; uint32 Wanted = 1; bool bBusy = false, bBlows = false; TObjectPtr<UInstancedStaticMeshComponent> Parts[RvGrasses]; };
 
 struct FRvCell
 {
@@ -274,6 +274,7 @@ public:
 	double BushShade = 0;            ///< Metres. Bushes farther than this throw no shadow. 0: they all do.
 	bool Shades(const FRvCell& C, int32 Kind) const;
 	/** Small things on houses are there up to 9 km, as in version 34, and slabs, paths and furrows throw a shadow. To compare: -RvFarSmall, -RvFlatShades, and -RvTry=before in RvCosts.cpp. */
+	bool bStill = FParse::Param(FCommandLine::Get(), TEXT("RvNoWind")); ///< Grass does not move.
 	bool bAllFar = FParse::Param(FCommandLine::Get(), TEXT("RvFarSmall")), bFlatShades = FParse::Param(FCommandLine::Get(), TEXT("RvFlatShades"));
 	/** Signals beside each other hang on one bridge over their tracks. Only the picture; -RvNoSignalBridges: each on its own post, as before. */
 	struct FSignalBridge { rv::art::SignalBridge Is; std::vector<rv::art::Placement> Parts; bool bChecked = false, bFits = false; };
@@ -386,6 +387,7 @@ protected:
 	rvui::Glass Glass;
 	TMap<UInstancedStaticMeshComponent*, uint8> Seen; ///< Only those that are not as usual.
 	void UpdateGrass();
+	void BlowGrass();
 	void MoveTrains(float Delta);
 	URvPatchComponent* AddPatch(UMaterialInterface* Material, bool bShadow);
 	UInstancedStaticMeshComponent* AddInstances(UStaticMesh* Mesh, const TArray<FTransform>& Where);
@@ -394,6 +396,7 @@ protected:
 	TSharedPtr<TQueue<FRvMade, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Made;
 	TSharedPtr<TQueue<FRvPlants, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Grown;
 	TSharedPtr<TQueue<FRvGrass, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Mown;
+	FVector2D GrassWind = FVector2D::ZeroVector, GrassDrift = FVector2D::ZeroVector; ///< How far grass leans, from 0 to 1, and how far the gusts have run, in metres.
 	TArray<FRvTuft> Tufts;               ///< Squares of grass around the camera. Each has a fixed place in a turning grid.
 	TArray<FRvNode> Nodes;
 	TArray<int32> Asking;
@@ -574,6 +577,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> VergeMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ShoreMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> DitchMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> WindMaterial; ///< M_Grass that moves.
 	UPROPERTY() TObjectPtr<UMaterialInterface> ShoulderMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;

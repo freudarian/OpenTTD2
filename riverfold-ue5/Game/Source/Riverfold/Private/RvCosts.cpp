@@ -97,6 +97,7 @@ namespace
 		bool bLit = false;               ///< And light shines through them.
 		double Light = 0, Bush = 0;      ///< Trees farther than this are the light ones, and bushes farther than this throw no shadow. Metres.
 		bool bBefore = false;            ///< Small things on far houses, and shadows of what lies on the ground, as in version 34.
+		bool bStill = false;             ///< Grass does not move.
 	};
 	const FTry Tries[] = {
 		{TEXT("no trees"), ELeave::Trees}, {TEXT("trees without shadow"), ELeave::TreeShadows}, {TEXT("no grass"), ELeave::Grass}, {TEXT("no things near the camera"), ELeave::Near},
@@ -128,6 +129,7 @@ namespace
 		{TEXT("shadows only where somebody sees them"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=1"), 0, 0, false, 0, false, TEXT("seen")},
 		{TEXT("far shadows from one coarse picture"), ELeave::Nothing, TEXT("r.Shadow.Virtual.PrefilteredDistant=1"), 0, 0, false, 0, false, TEXT("distant")},
 		{TEXT("as in version 34: chimneys and railings up to 9 km, slabs and paths with shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("before"), false, 0, 0, true},
+		{TEXT("grass stands still"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("still"), false, 0, 0, false, true},
 		{TEXT("trees all together: light, bushes, fine"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("trees"), false, 1000, 600},
 		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("five")},
 	};
@@ -279,6 +281,7 @@ bool ARvPlayer::TryCosts(float Delta)
 		World->TreeShade = bOn ? T.Shade : 0;
 		World->TreeLight = bOn ? T.Light : 0;
 		World->BushShade = bOn ? T.Bush : 0;
+		if (T.bStill) World->bStill = bOn;
 		if (T.bBefore) { World->bAllFar = bOn; World->ShadeFlat(bOn); }
 		World->ThinTrees(bOn && T.bThin, bOn && T.bLit);
 		if (T.bNoLumen) ARvWorld::SetLumen(!bOn);
@@ -348,6 +351,7 @@ void ARvPlayer::TryCheaper()
 		if (T->Shade > 0) World->TreeShade = T->Shade;
 		if (T->Light > 0) World->TreeLight = T->Light;
 		if (T->Bush > 0) World->BushShade = T->Bush;
+		if (T->bStill) World->bStill = true;
 		if (T->bBefore) { World->bAllFar = true; World->ShadeFlat(true); }
 	}
 }

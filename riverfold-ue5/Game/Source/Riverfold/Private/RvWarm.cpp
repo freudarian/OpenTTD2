@@ -86,6 +86,7 @@ void ARvWorld::Warm(bool bOn, const FVector& Eye, const FRotator& Turn)
 		for (const TObjectPtr<UStaticMesh>& Mesh : PlantMeshes) Look(Mesh.Get());
 		for (const TObjectPtr<UStaticMesh>& Mesh : GrassMeshes) Look(Mesh.Get());
 		for (UStaticMesh* Mesh : {SleeperMesh.Get(), PierMesh.Get(), PuffMesh.Get()}) Look(Mesh);
+		if (WindMaterial && GrassMeshes.Num()) Model(GrassMeshes[0].Get(), WindMaterial.Get());
 		/* What fades before the camera, and models of add-ons. */
 		for (UMaterialInterface* Other : {GlassMaterial.Get(), OwnMaterial.Get()}) if (Other && PieceMeshes.Num()) Model(PieceMeshes[0].Get(), Other);
 		UE_LOG(LogTemp, Display, TEXT("Riverfold: %d kinds of things are drawn once while loading"), Warmers.Num());
