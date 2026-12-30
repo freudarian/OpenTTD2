@@ -103,6 +103,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 	example.rows = {Fact("Money looks like this", Say("$ 1,250,000")), Fact("Sizes", Say("120 km/h, 340 m, 7.5 km, 80 t")), Fact("Days", Say("3 Mar 1925"))};
 
 	windows.buttons.push_back(Switch(now, 76, "Place", "Keep their places", "A window opens where you left it, and as large as you made it", now.frames, [](Taste &t, bool v) { t.frames = v; }));
+	windows.buttons.push_back(Switch(now, 79, "Edit", "Keep the tool", "After building, the tool stays in your hand for the next one", now.keep_tool, [](Taste &t, bool v) { t.keep_tool = v; }));
 	Act back;
 	back.frames_back = true;
 	windows.buttons.push_back(Press(77, "Undo", "All as usual", "Forget the places and sizes of all windows", back));
@@ -122,14 +123,14 @@ std::string TextOfLikes(const Taste &t)
 	put("wheel-back", t.steering.wheel_back, usual.steering.wheel_back); put("tilt-back", t.steering.tilt_back, usual.steering.tilt_back);
 	put("units", int(t.style.units), int(usual.style.units)); put("days", int(t.style.days), int(usual.style.days)); put("thousands", int(t.style.groups), int(usual.style.groups));
 	put("save-every", t.save_every, usual.save_every); put("save-slots", t.save_slots, usual.save_slots);
-	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames);
+	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool);
 	if (t.style.sign != usual.style.sign) out += "sign = " + t.style.sign + "\n";
 	return out;
 }
 void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
-	t.orders = usual.orders; t.steering = usual.steering; t.style = usual.style; t.frames = usual.frames; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
+	t.orders = usual.orders; t.steering = usual.steering; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
 		while (!line.empty() && line.back() == '\r') line.pop_back();
@@ -147,7 +148,7 @@ void ReadLikes(Taste &t, const std::string &text)
 		one("save-every", 1441, [&](int x) { t.save_every = x; }); if (word == "save-slots" && v >= 1 && v <= 10) t.save_slots = v;
 		one("edge", int(Steering::Edge::COUNT), [&](int x) { t.steering.edge = Steering::Edge(x); });
 		one("units", int(Style::Units::COUNT), [&](int x) { t.style.units = Style::Units(x); }); one("days", int(Style::Days::COUNT), [&](int x) { t.style.days = Style::Days(x); }); one("thousands", int(Style::Groups::COUNT), [&](int x) { t.style.groups = Style::Groups(x); });
-		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames);
+		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames); yes("keep-tool", t.keep_tool);
 		speed("move", t.steering.move); speed("turn", t.steering.turn); speed("wheel", t.steering.wheel);
 	}
 }

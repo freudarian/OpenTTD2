@@ -75,6 +75,11 @@ static constexpr DeedSpec DEEDS[] = {
 	D(Deeper, "deeper", Drawing, Drawing, true, "Down", "End lower", "Let the end of the line down", "F", "PageDown")
 	D(Larger, "larger", Drawing, Brush, true, "Plus", "Larger brush", "Ctrl and the wheel do this too", "RightBracket", "")
 	D(Smaller, "smaller", Drawing, Brush, true, "Minus", "Smaller brush", "Ctrl and the wheel do this too", "LeftBracket", "")
+	D(TurnIt, "turn-it", Drawing, Placing, false, "Redo", "Turn it", "What you place turns, or goes to the other side. Ctrl and the wheel do this too", "X", "")
+	D(TurnBack, "turn-back", Drawing, Placing, false, "Undo", "Turn it back", "The other way round", "Shift+X", "")
+	D(More, "more", Drawing, Placing, false, "Plus", "More", "More tracks or bays, or signals farther apart", "R", "PageUp")
+	D(Fewer, "fewer", Drawing, Placing, false, "Minus", "Fewer", "Fewer tracks or bays, or signals closer together", "F", "PageDown")
+	D(NextSort, "next-sort", Drawing, Placing, false, "Next", "Next kind", "Another kind of depot, stop or signal", "K", "")
 
 	D(Help, "help", Windows, Always, false, "Help", "Keys", "This list", "F1", "")
 	D(Map, "map", Windows, Always, false, "Map", "Map", "The map of the whole land", "M", "")
@@ -343,7 +348,7 @@ std::optional<Act> ActOf(Deed deed, const Ask &from)
 
 static const char *const GROUPS[] = {"Camera", "View", "Tools", "Drawing", "Windows", "Game", "Music"}, *const GROUP_ICONS[] = {"Camera", "Look", "Edit", "Track", "List", "Game", "Music"};
 static_assert(std::size(GROUPS) == size_t(DeedGroup::COUNT));
-static std::string Where(Scope s) { return s == Scope::Drawing ? "While you draw a road or a track. " : s == Scope::DrawRoad ? "While you draw a road. " : s == Scope::DrawTrack ? "While you draw track. " : s == Scope::Brush ? "While you shape land. " : ""; }
+static std::string Where(Scope s) { return s == Scope::Drawing ? "While you draw a road or a track. " : s == Scope::DrawRoad ? "While you draw a road. " : s == Scope::DrawTrack ? "While you draw track. " : s == Scope::Brush ? "While you shape land. " : s == Scope::Placing ? "While you place something. " : ""; }
 
 Sheet MakeKeys(const Ask &ask)
 {

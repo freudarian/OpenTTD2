@@ -182,7 +182,7 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::M) && World->Now().Map) { bChart = !bChart; World->WantChart(bChart); }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
 	if (Hit(EKeys::Escape) && bMenu) bMenu = false;
-	else if (Hit(EKeys::Escape) && (bUiAsked || bHand) && EscapeUi()) {}
+	else if (Hit(EKeys::Escape) && (bUiAsked || HasHand() || Bench.bar.window != rvui::Window::None) && EscapeUi()) {}
 	else if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (!bTest) bMenu = true; }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
@@ -262,7 +262,7 @@ void ARvPlayer::Play(float Delta)
 	else
 	{
 		/* A short click on the right button ends the line, and then puts the tool away. */
-		if (bDragging && Dragged < 6 && !bKeys) { if (bUiAsked && OnMap()) GiveUi(-1); else if (bHand) EscapeUi(); else if (bChain) EndChain(); else ChooseTool(RvLook); }
+		if (bDragging && Dragged < 6 && !bKeys) { if (bUiAsked && OnMap()) GiveUi(-1); else if (HasHand()) EscapeUi(); else if (bChain) EndChain(); else ChooseTool(RvLook); }
 		bDragging = false;
 	}
 	Mouse = Now;
@@ -270,6 +270,7 @@ void ARvPlayer::Play(float Delta)
 	const int32 Wheel = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
 	if (const int32 Under = PaneOf(UiOver); Wheel != 0 && bInWindow && Under >= 0) { Panes[Under].Ask.from = FMath::Max(0, Panes[Under].Ask.from - Wheel * 3); SendUi(Under); }
 	else if (Wheel != 0 && bInWindow) Scroll = FMath::Max(0, Scroll - Wheel * 3);
+	else if (Wheel != 0 && Bench.hand && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) { rvui::Wheel(*Bench.hand, Wheel); SeenKey = 0; SyncBench(); } // Turns what is in the hand, or puts it on the other side.
 	else if (Wheel != 0)
 	{
 		if ((Tool == RvDrawRoad || Tool == RvDrawTrack) && Down(EKeys::LeftControl)) Up = FMath::Clamp(Up + Wheel, -15.0, 60.0);
@@ -285,7 +286,7 @@ void ARvPlayer::Play(float Delta)
 	if (Down(EKeys::RightBracket)) Radius = FMath::Min(200.0, Radius * (1 + Delta));
 	if (Down(EKeys::LeftBracket)) Radius = FMath::Max(8.0, Radius / (1 + Delta));
 
-	if (bHand)
+	if (HasHand())
 	{
 		UseHand(Delta, bHasPoint, Point, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Down(EKeys::LeftControl) || Down(EKeys::RightControl));
 	}
@@ -316,6 +317,7 @@ void ARvPlayer::ChooseTool(int32 NewTool)
 	EndChain();
 	Up = 0;
 	if (NewTool != RvLook && bHand) DropHand(); // A tool of the game takes the place of one of the windows.
+	if (NewTool != RvLook && (Bench.hand || Bench.bar.window != rvui::Window::None)) { while (Bench.Cancel()) {} SyncBench(); }
 	Tool = NewTool;
 	if (Tool == RvTrain) Sheet = RvNoSheet;
 	World->WantPlan(nullptr);
@@ -504,7 +506,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	if ((Tool == RvLook || Tool == RvTrain) && World->Now().Map)
 	{
 		if (OnMap()) { if (bHasPoint && bPressed) AnswerOnMap(Aim(Start, Direction)); return; } // A window waits for a click on the map.
-		if (bHand) return;                                                                     // A tool of the windows has the mouse.
+		if (HasHand()) return;                                                                 // A tool of the windows has the mouse.
 		if (bHasPoint && bPressed) Select(Aim(Start, Direction));
 		return;
 	}
@@ -810,6 +812,53 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT("-orders.png"), true, false); }, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; Check(T && int32(T->Orders.size()) == OldCount + 1, TEXT("a click on a station with that tool adds a stop to the orders")); }});
 		Steps.Add(Tap(EKeys::Escape));
 		Steps.Add({0.3, [] {}, [=, this] { Check(!bHand, TEXT("Escape puts the tool away")); CloseUi(); }});
+		/* The build bars: a road, two bus stops and a depot, with buttons only. */
+		auto ClickUi = [&](rvui::Window Wanted, int32 Tab, const TCHAR* Name) {
+			Steps.Add({0.4, [=, this] { for (int32 i = 0; i < Buttons.Num(); i++) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size())) if (const auto& Go = UiActs[Buttons[i].Value].Act.go; Go && Go->window == Wanted && (Tab < 0 || int32(Go->tab) == Tab)) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, Name); }, [] {}});
+			Steps.Add(Tap(EKeys::LeftMouseButton));
+			Steps.Add({0.3, [] {}, [] {}});
+		};
+		auto Shot = [&](const TCHAR* Name) { Steps.Add({0.6, [=, this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + Name, true, false); }, [] {}}); };
+		auto Point = [&](double X, double Y) { Steps.Add({0.5, [=, this] { FVector2D At; const double Gx = Building.X + X, Gy = Building.Y + Y; if (PC->ProjectWorldLocationToScreen(FVector(Gx, Gy, World->Land().Height(Gx, Gy)) * 100, At)) PC->SetMouseLocation(At.X, At.Y); }, [] {}}); };
+		Steps.Add({1.5, [this] { WantedFocus = FVector(Building.X + 480, Building.Y - 420, 0); WantedDistance = 700; WantedYaw = -90; WantedPitch = -55; MakeFlat(Building + FVector2D(20, -420), Building + FVector2D(510, -420), World->Land().Height(Building.X + 265, Building.Y - 420)); }, [] {}});
+		ClickButton(ERvAct::Bar, 1);
+		Steps.Add({0.4, [] {}, [=, this] { Check(Bench.bar.window == rvui::Window::RoadBar && Panes.ContainsByPredicate([](const FPane& Each) { return Each.bBar; }), TEXT("a button at the bottom opens the bar for roads")); OldCount = CountEdges(World); }});
+		ClickUi(rvui::Window::Draw, -1, TEXT("the bar for roads has a button for a road"));
+		Steps.Add({0.2, [] {}, [=, this] { Check(Bench.hand.has_value(), TEXT("the button for a road puts the tool in the hand")); }});
+		ClickLand(65, -420);
+		Point(465, -420);
+		Shot(TEXT("-bar-road.png"));
+		ClickLand(465, -420);
+		Steps.Add(Tap(EKeys::Escape));
+		Steps.Add({0.5, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(CountEdges(World) > OldCount && Bench.hand.has_value(), TEXT("two clicks build a road, and Escape ends the line but keeps the tool")); OldCount = BenchDone; }});
+		ClickUi(rvui::Window::PlaceStop, 0, TEXT("the bar for roads has a button for a bus stop"));
+		Point(140, -420);
+		Shot(TEXT("-bar-stop.png"));
+		ClickLand(140, -420);
+		ClickLand(400, -420);
+		Steps.Add({0.5, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(BenchDone == OldCount + 2, TEXT("two clicks on the road build two bus stops")); OldCount = BenchDone; }});
+		ClickUi(rvui::Window::PlaceDepot, 1, TEXT("the bar for roads has a button for a depot"));
+		Point(265, -395);
+		Shot(TEXT("-bar-depot.png"));
+		ClickLand(265, -395);
+		Steps.Add({0.5, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(BenchDone == OldCount + 1, TEXT("a click beside the road builds a depot for buses")); }});
+		Steps.Add(Tap(EKeys::Escape));
+		Steps.Add({0.3, [] {}, [=, this] { Check(!Bench.hand && Bench.bar.window == rvui::Window::RoadBar, TEXT("Escape puts the tool away and keeps the bar")); }});
+		Steps.Add(Tap(EKeys::Escape));
+		Steps.Add({0.3, [] {}, [=, this] { Check(Bench.bar.window == rvui::Window::None && !Panes.Num(), TEXT("Escape again closes the bar")); CloseUi(); }});
+		/* The rest of the bus line: a click on the depot, a bus, its stops, and off it goes. */
+		ClickLand(265, -395);
+		Steps.Add({0.4, [] {}, [=, this] { Check(Depot && bYard, TEXT("a click on the depot without a tool opens it, with the buses to buy")); }});
+		Shot(TEXT("-bar-buy.png"));
+		ClickButton(ERvAct::BuyRoad, -1);
+		Steps.Add({0.4, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); const FRvTrainInfo* T = Info(Chosen); Check(T && T->bRoad && bOrdering, TEXT("buying a bus asks for its stops")); }});
+		ClickLand(140, -420);
+		ClickLand(400, -420);
+		Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); Check(T && T->Orders.size() == 2, TEXT("clicks on the two bus stops give the bus its orders")); }});
+		ClickButton(ERvAct::Run, -1);
+		Steps.Add({14, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); KeyReport += TEXT("       ") + (T ? T->Name + TEXT(": ") + T->Status : FString()) + TEXT("\n"); Check(T && !T->bInDepot && !T->bStopped, TEXT("the bus leaves the depot for its first stop")); }});
+		Shot(TEXT("-bar-bus.png"));
+		ClickButton(ERvAct::Close, -1);
 		/* The small music player in the corner. */
 		ClickButton(ERvAct::Music, 7);
 		Steps.Add({0.2, [] {}, [=, this] { Check(bMusic, TEXT("the button in the corner opens the music player")); OldCount = GRvTaste.music_loud; }});
@@ -1404,6 +1453,8 @@ void ARvHud::TopButton(ARvPlayer& P, int32 Scene, int32 Which, const FString& Ti
 	X += FMath::RoundToFloat(41 * S);
 }
 
+int32 RvIconNumber(const char* Name);
+
 void ARvHud::DrawBar(const ARvPlayer& P, float S)
 {
 	const TCHAR* Names[] = {TEXT("Raise"), TEXT("Lower"), TEXT("Smooth"), TEXT("Flatten"), TEXT("Road"), TEXT("Track"), TEXT("Station"), TEXT("Depot"), TEXT("Signals"), TEXT("Trains"), TEXT("Remove"), TEXT("Undo")};
@@ -1414,6 +1465,19 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	const float Unit = FMath::Min(Screen.Y / 1080, Screen.X / 1420);
 	const FBox2D First = ARvPlayer::BarButton(1, Screen), Last = ARvPlayer::BarButton(RvTools - 1, Screen);
 	Ledge(First.Min.X, First.Min.Y, Last.Max.X - First.Min.X, Unit, 1);
+	{
+		/* One bar for each kind of transport, as a small window that stays open while the player builds. */
+		static const art::Scene BarScenes[] = {art::Scene::Rails, art::Scene::Ways, art::Scene::Streets, art::Scene::Water, art::Scene::Air, art::Scene::Land};
+		const std::vector<rvui::BarLook>& All = rvui::Bars();
+		const int32 Count = FMath::Min(int32(All.size()), 6);
+		const float Step = 66 * Unit, Long = Count * Step - 4 * Unit;
+		const bool bAbove = First.Min.X - Long - 22 * Unit < 6 * Unit;
+		float Bx = bAbove ? First.Min.X : First.Min.X - Long - 22 * Unit;
+		const float By = bAbove ? First.Min.Y - 78 * Unit : First.Min.Y;
+		Ledge(Bx, By, Long, Unit, 1);
+		for (int32 i = 0; i < Count; i++, Bx += Step)
+			SceneButton(const_cast<ARvPlayer*>(&P), int32(BarScenes[i]), FMath::Max(0, RvIconNumber(All[i].icon)), FString(UTF8_TO_TCHAR(All[i].name)) + TEXT(": ") + UTF8_TO_TCHAR(All[i].tip), Bx, By, Unit, false, P.Bench.bar.window == All[i].bar, true, ERvAct::Bar, i);
+	}
 	for (int32 i = 1; i < RvTools; i++)
 	{
 		const FBox2D B = ARvPlayer::BarButton(i, Screen);

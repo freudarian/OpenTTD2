@@ -5,7 +5,7 @@ Everything that a key does stands in one table, in `Ui/src/keys.cpp`. The player
 ## Keys, for the game
 
 1. One `rvui::Keyboard` for the player. In each picture: `for (name : keyboard.Watch(taste))`, look at `FKey(name)`: is it down, or was it just pressed? Those go into `down`. The names are the ones of Unreal.
-2. `Now now = keyboard.Step(taste, down, scopes, typing)`. `scopes` says what is in the hand: `WITH_NOTHING`, `WITH_ROAD`, `WITH_TRACK` or `WITH_BRUSH`. `typing` is true while a field has the keyboard. When the program loses the keyboard, give an empty `down`.
+2. `Now now = keyboard.Step(taste, down, scopes, typing)`. `scopes` says what is in the hand: `WITH_NOTHING`, `WITH_ROAD`, `WITH_TRACK`, `WITH_BRUSH` or `WITH_PLACE` (`Bench::Scopes()` knows it). `typing` is true while a field has the keyboard. When the program loses the keyboard, give an empty `down`.
 3. `now.Held(Deed::Forward)` holds as long as the key is down. `now.hit` are those that were pressed just now.
 4. For each deed in `now.hit` ask `ActOf(deed, ask)` first. When it gives an `Act`, carry it out as a click: a window (close it when it is open already), undo, redo, or the music. The others are the game's own: tools, pause, speed, saving, names, places of the camera. `Deed::Map`, `Deed::Credits` and `Deed::CloseAll` are the game's too. `Window::Chat` comes from `Together`.
 5. Escape, the left button, the wheel and Alt + F4 stay as they are. Which button turns the camera is a choice of its own: [likes.md](likes.md).
