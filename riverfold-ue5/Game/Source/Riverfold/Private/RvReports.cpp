@@ -5,6 +5,7 @@
 #include "DynamicRHI.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProcess.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/Paths.h"
 #include "RHIGlobals.h"
