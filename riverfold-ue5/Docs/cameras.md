@@ -46,5 +46,5 @@ Tests: `ui_cameras_tour` travels for 24 minutes past a living world and checks t
 - Seeing through: each piece carries the number of its `Thing` as a fourth number of the instance. `M_ArtGlass` is `M_Art` once more, but masked, and reads `MPC_Glass`. `ARvWorld::UpdateGlass` gives it only to squares where something fades now, and hides what is not there at all. After a change run `Scripts/dev.sh assets`. Without these two files hiding still works, and glass does not.
 - Vehicles, the bodies of platforms and roofs that are one mesh (`Bodies`), and roads never become glass.
 - Pictures are in `Saved/Pictures` of the game, because Windows often forbids a new program to write in the folder of pictures. With HDR switched on in Windows the engine gives no picture; the game says so after 20 seconds.
-- The picture of the whole map has north up and **east at the left**, as the game shows the land: Unreal counts y to the other side than the rules. The map window does the same.
+- The picture of the whole map has north up and west at the left, where x is large (`rv::EAST`), as the game shows the land: Unreal counts y to the other side than the rules. The map window does the same.
 - Not yet: the journey does not begin by itself when nobody touches anything, because there is no setting for it.

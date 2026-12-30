@@ -5214,11 +5214,31 @@ en Another program uses this port already. Choose another number.
 # to
 en The connection broke ({1}).
 # to
+en select failed
+# to
+en WSAPoll
+# to
+en reached itself
+# to
+en line {1} ends: {2}
+# to
+en connect to {1} gives {2}
+# to
 en The other side closed the connection.
+# to
+en line {1}: {2}
 # to
 en This computer does not answer.
 # to
+en stops listening, the thread had
+# to
+en let go
+# to
+en NOT let go
+# to
 en This is not an address. It looks like 192.168.1.20 or name.example:28470.
+# to
+en looking up {1} gives {2}, addresses: {3}
 # to
 en There is no computer with the name {1}.
 # to
@@ -9121,6 +9141,28 @@ en free download
 en Unknown song
 # to
 
+# Ui page
+en Not before
+# to
+en Lock
+# to
+en Close this window
+# to
+en Back to the window before
+# to
+en Cancel
+# to
+en Yes
+# to
+en Press the key, alone or with Ctrl, Shift or Alt
+# to
+en Click on the map, or choose:
+# to
+
+# Ui paint
+en Gear
+# to
+
 # Ui place
 en Takes
 # to
@@ -9589,8 +9631,6 @@ en How many players may be here, with you
 en Companies are open
 # to
 en New companies let everybody play with them. Otherwise only who is invited
-# to
-en Gear
 # to
 en Port {1}
 # to
@@ -10568,8 +10608,6 @@ en Letters with an address
 # to
 en They want to go to a certain station. Otherwise any station is good.
 # to
-en Yes
-# to
 en {1} minutes a year
 # to
 en No setting with these letters.
@@ -10615,6 +10653,12 @@ en Dark
 en Dark windows, for the evening
 # to
 en Windows of light paper
+# to
+en How large must windows and their texts be?
+# to
+en Size: {1}%
+# to
+en Larger or smaller windows and texts
 # to
 en All keys, and to change them
 # to
@@ -12302,6 +12346,8 @@ en These recordings by others were cut, made even in loudness, turned into loops
 # to
 en Music in Riverfold
 # to
+en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
+# to
 
 # Game RvSheets
 en That is not possible
@@ -12314,23 +12360,7 @@ en Click on a station
 # to
 en Click on one of your vehicles, or choose one in the list
 # to
-en Ctrl + scroll: turn, or the other side.  Right button: ready
-# to
-en Cancel
-# to
-en Click on the map, or choose:
-# to
-en Search...
-# to
-en {1} to {2} of {3}   (turn the wheel for more)
-# to
-en Ready (Enter)
-# to
-en Cancel (Esc)
-# to
-en Press the key, alone or with Ctrl, Shift or Alt
-# to
-en Clicking on the map for this comes in a later version.
+en Ctrl + scroll: turn, or the other side. Right button: ready
 # to
 
 # Game RvShelf

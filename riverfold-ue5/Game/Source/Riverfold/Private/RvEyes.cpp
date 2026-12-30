@@ -493,7 +493,7 @@ void ARvPlayer::TakeStep(float Delta)
 }
 
 /** The whole land from above, piece by piece. The large camera goes over each piece, so that the land, houses and trees there are made, and a second one takes
- *  the picture without perspective. North is up, and east is at the left: as in the game itself, see Docs/map-window.md. */
+ *  the picture without perspective. North is up, and west is at the left, where x is large: as in the game itself, see Docs/map-window.md. */
 void ARvPlayer::MapStep(APlayerController* PC, float Delta)
 {
 	FRvEyes& E = Cameras();
@@ -502,7 +502,7 @@ void ARvPlayer::MapStep(APlayerController* PC, float Delta)
 	if (PC->WasInputKeyJustPressed(EKeys::Escape)) { End(); Tell(TEXT("The picture of the map was stopped"), true); return; }
 	const rvui::Tile& T = M.Tiles[M.Next];
 	const double Side = TILE * M.Metres, Limit = World->Reach() - 10;
-	const FVector2D Middle(T.low.x + Side / 2, T.high.y - Side / 2); // The pieces at the south and the east are taken as large as the others, and only a part of them is used.
+	const FVector2D Middle(T.low.x + Side / 2, T.high.y - Side / 2); // The pieces at the south and the side with the largest x are taken as large as the others, and only a part of them is used.
 	const FVector2D Over(FMath::Clamp(Middle.X, -Limit, Limit), FMath::Clamp(Middle.Y, -Limit, Limit));
 	const double Ground = World->Surface(Over.X, Over.Y);
 	rvui::Shot High;
@@ -533,7 +533,7 @@ void ARvPlayer::MapStep(APlayerController* PC, float Delta)
 	TArray<FColor> Points;
 	FTextureRenderTargetResource* Film = Films[RV_PANES]->GameThread_GetRenderTargetResource();
 	if (!Film || !Film->ReadPixels(Points) || Points.Num() < TILE * TILE) { End(); Tell(TEXT("The picture of the map could not be made"), false); return; }
-	/* The first column is the one furthest to the east. */
+	/* The first column is the one with the largest x, in the west. */
 	const int32 X0 = M.Wide - (T.x + T.wide), From = TILE - T.wide;
 	for (int32 y = 0; y < T.tall; y++) FMemory::Memcpy(M.Points.GetData() + int64(T.y + y) * M.Wide + X0, Points.GetData() + int64(y) * TILE + From, T.wide * sizeof(FColor));
 	M.Shots = M.Frames = 0; M.Waited = 0;

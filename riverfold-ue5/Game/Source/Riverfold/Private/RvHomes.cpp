@@ -165,7 +165,7 @@ bool RvFarTowns()
 	return bOn;
 }
 
-bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")) && RvHas(TEXT("Worlds")); return bOn; }
+bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
 art::Clime RvClimeOf(const MapPlan* Map) { return Map ? art::Clime(FMath::Clamp(int32(Map->Choices().climate), 0, 3)) : art::Clime::Mild; }
 bool RvDryAt(const Terrain& Land, Vec2 P) { const Cover C = Land.CoverAt(P.x, P.y, Land.Height(P.x, P.y)); return C.jungle <= C.desert; }
 
