@@ -66,7 +66,12 @@ struct FRvMap
 	bool bPulls = false, bOver = false;
 	double Longest = 0;                      ///< Seconds, for the tests: the longest that a frame has waited for the map.
 
-	FVector2D Screen(const rv::Vec2& Place) const { double X = 0, Y = 0; Map.PixelOf(Place, X, Y); return Picture.Min + FVector2D(X, Y) * Grain; }
+	/* In the world of Unreal, who looks along +y has +x at the left. The library Ui draws +x at the right. So the picture is turned over here, and
+	 * north stays at the top: then a bend to the left on the map is one to the left on the land. */
+	int32 Across = 0;                        ///< The width that the library has now, in its points.
+	FVector2D OnScreen(double X, double Y) const { return Picture.Min + FVector2D(Across - X, Y) * Grain; }
+	FVector2D OnMap(const FVector2D& At) const { const FVector2D P = (At - Picture.Min) / Grain; return FVector2D(Across - P.X, P.Y); }
+	FVector2D Screen(const rv::Vec2& Place) const { double X = 0, Y = 0; Map.PixelOf(Place, X, Y); return OnScreen(X, Y); }
 };
 
 /** Something for ships is in the hand: then the map shows where they can go, in the place of the view. */
@@ -118,6 +123,7 @@ void ARvPlayer::MapStill(const rv::World& W, double Seconds, const rv::Parallel&
 	}
 	else M.Map.ShowWater(nullptr);
 	M.Map.Resize(M.Wide, M.High);
+	M.Across = M.Wide;
 	M.Map.Update(W, Seconds, Threads);
 
 	M.Marks.Reset();
@@ -132,7 +138,7 @@ void ARvPlayer::MapStill(const rv::World& W, double Seconds, const rv::Parallel&
 	}
 	auto At = [&](const FVector2D& P) { return M.Map.At(W, P.X, P.Y); };
 	if (M.Click) { M.Clicked = At(*M.Click); M.Click.Reset(); }
-	M.Hover = M.bOver && M.Hold == FRvMap::EHold::Nothing ? At((M.Mouse - M.Picture.Min) / M.Grain) : rvui::MapHit();
+	M.Hover = M.bOver && M.Hold == FRvMap::EHold::Nothing ? At(M.OnMap(M.Mouse)) : rvui::MapHit();
 	M.SheetAge += Seconds;
 	if (M.bNewSheet || M.SheetAge > 0.5)
 	{
@@ -168,10 +174,10 @@ bool ARvPlayer::MapMouse(bool bMouse, const FVector2D& At, bool bPressed, bool b
 		{
 			const FVector2D Step = At - M.Last;
 			M.Last = At;
-			if (bLand) M.Map.Drag(Step.X / M.Grain, Step.Y / M.Grain); else M.Shift += Step / M.Unit;
+			if (bLand) M.Map.Drag(-Step.X / M.Grain, Step.Y / M.Grain); else M.Shift += Step / M.Unit;
 		}
 		if (bDown) return true;
-		if (bLand && !M.bPulls) M.Click = (At - M.Picture.Min) / M.Grain;
+		if (bLand && !M.bPulls) M.Click = M.OnMap(At);
 		M.Hold = FRvMap::EHold::Nothing;
 		return true;
 	}
@@ -180,7 +186,7 @@ bool ARvPlayer::MapMouse(bool bMouse, const FVector2D& At, bool bPressed, bool b
 	if (Paper) for (const FRvButton& B : Buttons) if ((B.Act == ERvAct::ClosePage || B.Act == ERvAct::PagePlace) && B.Box.IsInside(At)) return false;
 	M.Mouse = At;
 	M.bOver = M.Picture.IsInside(At);
-	if (Wheel && M.bOver) M.Map.Zoom(Wheel, (At.X - M.Picture.Min.X) / M.Grain, (At.Y - M.Picture.Min.Y) / M.Grain);
+	if (Wheel && M.bOver) { const FVector2D P = M.OnMap(At); M.Map.Zoom(Wheel, P.X, P.Y); }
 	else if (Wheel && M.List.bIsValid && M.List.IsInside(At)) M.Scroll = FMath::Clamp(M.Scroll - Wheel * 3, 0, M.MostScroll);
 	if (!bPressed) return true;
 	for (int32 i = M.Spots.Num() - 1; i >= 0; i--)
@@ -293,11 +299,11 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		const rvui::MapPicture& Pic = *Pictures[k];
 		Upload(MapTexture[k], MapShown[k], Pic);
 		if (!MapTexture[k] || Pic.pixels.empty()) continue;
-		const FVector2D A = M.Screen({Pic.low.x, Pic.high.y}), B = M.Screen({Pic.high.x, Pic.low.y}), Size = B - A;
+		const FVector2D A = M.Screen({Pic.high.x, Pic.high.y}), B = M.Screen({Pic.low.x, Pic.low.y}), Size = B - A;
 		if (Size.X < 1 || Size.Y < 1) continue;
 		const FVector2D From(FMath::Max(A.X, M.Picture.Min.X), FMath::Max(A.Y, M.Picture.Min.Y)), To(FMath::Min(B.X, M.Picture.Max.X), FMath::Min(B.Y, M.Picture.Max.Y));
 		if (To.X <= From.X || To.Y <= From.Y) continue;
-		DrawTexture(MapTexture[k], From.X, From.Y, To.X - From.X, To.Y - From.Y, (From.X - A.X) / Size.X, (From.Y - A.Y) / Size.Y, (To.X - From.X) / Size.X, (To.Y - From.Y) / Size.Y, FLinearColor::White, BLEND_Translucent);
+		DrawTexture(MapTexture[k], From.X, From.Y, To.X - From.X, To.Y - From.Y, 1 - (From.X - A.X) / Size.X, (From.Y - A.Y) / Size.Y, -(To.X - From.X) / Size.X, (To.Y - From.Y) / Size.Y, FLinearColor::White, BLEND_Translucent);
 	}
 	/* Vehicles in the colour of their company. Trouble has a red ring. */
 	auto Spot = [&](const FVector2D& Q, float Size, const FLinearColor& Colour) { DrawRect(Colour, Q.X - Size / 2, Q.Y - Size / 2, Size, Size); };
@@ -315,7 +321,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	rv::Vec2 Corners[4];
 	if (SeenFrom(PC, *P.World, FVector2D(Canvas->ClipX, Canvas->ClipY), Corners)) for (const rvui::MapLine& L : M.Map.View(Corners))
 	{
-		const FVector2D A = M.Picture.Min + FVector2D(L.ax, L.ay) * M.Grain, B = M.Picture.Min + FVector2D(L.bx, L.by) * M.Grain;
+		const FVector2D A = M.OnScreen(L.ax, L.ay), B = M.OnScreen(L.bx, L.by);
 		Canvas->K2_DrawLine(A, B, 4 * S, FLinearColor(0, 0, 0, 0.5f));
 		Canvas->K2_DrawLine(A, B, 2 * S, FLinearColor::White);
 	}
