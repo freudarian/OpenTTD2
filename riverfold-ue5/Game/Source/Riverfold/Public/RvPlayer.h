@@ -171,6 +171,15 @@ public:
 	uint32 StationNear(const FVector2D& At) const;
 	uint32 VehicleNear(const FVector2D& At, int32 Sort) const;
 	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
+	/** A click of a window that is being carried out. As a guest it waits for the host after each command, because the next one may need what the last one made. */
+	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false, bShelf = false; std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
+	std::map<uint32, FUiWork> UiWaits;       ///< By the number of the command that is under way.
+	bool GoOnUi(FUiWork Work);
+	void HearUi(FUiWork& Work, const rv::Result& R);
+	void EndUi(const FUiWork& Work);
+	void HearHost(uint32 Number, const rv::Result& R);
+	uint8 WasMe = 1;                         ///< The company in the last frame.
+	double BrushOwed = 0;                    ///< Seconds that the brush of a guest has worked and the host does not know yet.
 	void PressUi(int32 Value);
 	void GiveUi(int32 Value);
 	bool TypeUi(APlayerController* PC);

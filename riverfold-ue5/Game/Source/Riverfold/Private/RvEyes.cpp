@@ -40,7 +40,7 @@ namespace
 }
 
 /** Pictures that are ready, or why not. Other threads write here. */
-struct FRvDone { FString File, Wrong; };
+struct FRvShotDone { FString File, Wrong; };
 
 struct FRvEyes
 {
@@ -90,7 +90,7 @@ struct FRvEyes
 	struct FPicture { rvui::Shoot What; int32 Frames = 0; bool bTaken = false; double Waited = 0, Shape = 0; FString File; };
 	TOptional<FPicture> Picture;
 	FDelegateHandle Taken;
-	TSharedPtr<TQueue<FRvDone, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Done = MakeShared<TQueue<FRvDone, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
+	TSharedPtr<TQueue<FRvShotDone, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Done = MakeShared<TQueue<FRvShotDone, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	int32 Writing = 0;
 	FString Told;                            ///< The name of the last picture.
 	double TellUntil = 0;
@@ -405,7 +405,7 @@ static void Write(FRvEyes& E, TArray64<FColor>&& Points, int32 Wide, int32 High,
 			for (int32 x = 0; x < W; x++) To[x].A = 255;
 		}
 		TArray64<uint8> Bytes;
-		FRvDone Is;
+		FRvShotDone Is;
 		Is.File = File;
 		if (!FImageUtils::CompressImage(Bytes, TEXT("png"), FImageView(Points.GetData(), W, H), 0)) Is.Wrong = TEXT("The picture could not be made");
 		else if (!FFileHelper::SaveArrayToFile(Bytes, *File)) Is.Wrong = TEXT("The picture could not be written on the disk");
@@ -417,7 +417,7 @@ static void Write(FRvEyes& E, TArray64<FColor>&& Points, int32 Wide, int32 High,
 void ARvPlayer::Develop()
 {
 	FRvEyes& E = Cameras();
-	FRvDone Is;
+	FRvShotDone Is;
 	while (E.Done->Dequeue(Is))
 	{
 		E.Writing--;
@@ -590,7 +590,7 @@ void ARvPlayer::CameraButton(int32 Which)
 {
 	FRvEyes& E = Cameras();
 	rvui::Ask From;
-	From.company = 1; From.player = 1;
+	From.company = RvMe(); From.player = RvSeat();
 	From.eye = {Focus.X, Focus.Y};
 	From.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 	auto Open = [&](rvui::Window Window) { rvui::Ask Next = From; Next.window = Window; OpenUi(Next); E.bWindow = false; };

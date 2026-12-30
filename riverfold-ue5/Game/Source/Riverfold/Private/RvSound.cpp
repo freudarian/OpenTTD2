@@ -326,7 +326,7 @@ void ARvWorld::PlaySounds(float Delta)
 	{
 		FScopeLock Hold(&Shared->EarLock);
 		Shared->Ear.ear = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z};
-		Shared->Ear.company = 1;
+		Shared->Ear.company = RvMe();
 		Shared->Ear.part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
 		Shared->bEars = true;
 	}

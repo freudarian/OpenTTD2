@@ -10,6 +10,7 @@
 #undef IN
 #undef OUT
 #include "rvui/loop.h"
+#include <atomic>
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")
@@ -25,7 +26,16 @@ struct FRvEveningNow
 	FString Text;                          ///< "Loading the game". Empty: nothing is on its way.
 	double Pace = 1;                       ///< How fast the time goes. 0: a pause.
 	rvui::GameLoop::Menu Offers;
+	bool bGuest = false;                   ///< In the world of somebody else: commands go to the host, and what they did comes a moment later.
+	bool bOthers = false;                  ///< A host or a guest: there is somebody to talk with.
+	int32 Unread = 0;                      ///< Lines of the others since the window Chat was open.
+	FString Waits;                         ///< Why the time stands still or runs behind, while playing with others. Mostly empty.
 };
+/** Who sits here: the company, 0 for somebody who only watches, and the number of the player. Alone both are 1. Any thread may ask. */
+extern std::atomic<uint8> GRvCompany, GRvSeat;
+inline uint8 RvMe() { return GRvCompany; }
+inline uint8 RvSeat() { return GRvSeat; }
+
 struct FRvSaid { FString Text; bool bGood = true; };
 
 /**
@@ -46,6 +56,9 @@ public:
 	void Look();                           ///< Copies what the picture needs. Only while no step is under way.
 
 	FRvEveningNow Now;
+	/** What became of a command that went to the host. The player empties it. */
+	struct FAnswer { uint32 Number = 0; rv::Result Result; };
+	std::vector<FAnswer> Answers;
 	TArray<FRvSaid> Said;                  ///< Sentences for the screen. The player empties it.
 	std::vector<rvui::Ask> Windows;        ///< Windows that open by themselves. The player empties it.
 
@@ -65,6 +78,10 @@ public:
 	void KeepPictures(const rvui::Sheet& Sheet); ///< Only for the thread that has the loop.
 
 private:
+	void KeepPlayer(bool bNow);            ///< The name, choices and tickets of the player, in a file of their own.
+	FString PlayerFile;
+	std::vector<uint8_t> KeptPlayer;
+	double SincePlayer = 0;                ///< When it was looked at.
 	std::unique_ptr<rvui::GameLoop> Game;
 	std::vector<int> Tiles;
 	bool bDone = false, bPosing = false;

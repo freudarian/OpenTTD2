@@ -274,7 +274,7 @@ void ARvPlayer::DoDeed(Deed D)
 			bCredits = false;
 			if (Paper) { Paper.reset(); World->ClosePage(); }
 			return;
-		case Deed::Here: if (bLand && bHasPoint) { rvui::Ask From; From.company = 1; From.player = 1; OpenUi(rvui::HereAt(From, {Point.X, Point.Y}), -2); } return; // -2: the tool stays in the hand.
+		case Deed::Here: if (bLand && bHasPoint) { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); OpenUi(rvui::HereAt(From, {Point.X, Point.Y}), -2); } return; // -2: the tool stays in the hand.
 
 		case Deed::Undo: Undo(); return;
 		case Deed::Straight: bStraight = !bStraight; return;
@@ -311,13 +311,13 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Save: PoseThen([](rvui::GameLoop& Game) { Game.QuickSave(); }); return;
 		case Deed::Load: World->Loop().QuickLoad(); return;
 
-		case Deed::Chat: return; // Not in the game yet: talking with others (group 6).
+		case Deed::Chat: if (!World->Evening->Now.bOthers) return; break; // Alone there is nobody to talk with.
 		case Deed::Help: bHelp = false; break; // Whoever knows this window does not need the short list any more.
 		default: break;
 	}
 	/* All others are windows, or the same as a button in one. */
 	rvui::Ask From;
-	From.company = 1; From.player = 1;
+	From.company = RvMe(); From.player = RvSeat();
 	From.eye = {Focus.X, Focus.Y};
 	From.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 	if (const std::optional<rvui::Ask> Next = rvui::WindowOf(D, From))
