@@ -82,6 +82,7 @@ struct FRvCell
 	TArray<TArray<FTransform>> Waiting;
 	TArray<UInstancedStaticMeshComponent*> Parts; ///< KeptPlants holds them.
 	int32 Next = MAX_int32;
+	bool bShadeless = false;         ///< Far away: its trees throw no shadow, see ShadeTrees.
 	int32 Month = 0;                 ///< Trees grow, so the picture is made again after some months.
 };
 
@@ -259,9 +260,12 @@ public:
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
 	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
-	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun };
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours };
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
+	/** Trees farther than so many metres throw no shadow. 0: all do. Off, see -RvTry=shade in RvCosts.cpp. */
+	double TreeShade = 0;
+	void ShadeTrees();
 	void TurnSun(double Degrees);            ///< So far away from where it stood.
 	static bool IsLumenOn();
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.

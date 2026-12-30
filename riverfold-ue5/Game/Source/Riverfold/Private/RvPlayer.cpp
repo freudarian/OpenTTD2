@@ -68,6 +68,7 @@ void ARvPlayer::BeginPlay()
 	int32 Lumen = 1;
 	FParse::Value(Line, TEXT("RvLumen="), Lumen);
 	RvShowScreen();
+	TryCheaper();
 	if (!Lumen) World->SetLumen(false);
 	bHelp = !bTest;
 	bShowPanels = bKeys;
