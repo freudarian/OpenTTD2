@@ -297,7 +297,7 @@ static void Industries()
 		CHECK(all_crops.size() > 200 && all_crops.size() < 1000, "a field has %zu pieces", all_crops.size());
 		for (const Placement &p : all_crops) CHECK(std::abs(p.frame.o.z - field.ground(p.frame.o.x, p.frame.o.y)) < .1, "a crop floats");
 	}
-	CHECK(BuildHedges(field).size() > 100, "a field has no hedge");
+	{ double hedge = 0; for (const Placement &p : BuildHedges(field)) { hedge += p.piece == piece::HEDGE_LONG ? 6 : p.piece == piece::HEDGE ? 1.5 : 0; CHECK(std::abs(p.frame.o.z - field.ground(p.frame.o.x, p.frame.o.y)) < .15 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "a hedge floats"); } CHECK(hedge > 280, "a field has only %.0f m of hedge", hedge); }
 }
 
 struct Rods { int rod, piston; double length, radius, crank, low, high; }; // The cross heads stay between their bars.

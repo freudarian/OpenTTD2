@@ -1058,6 +1058,11 @@ UInstancedStaticMeshComponent* ARvWorld::AddInstances(UStaticMesh* Mesh, const T
 	C->SetStaticMesh(Mesh);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetCanEverAffectNavigation(false);
+	/* Savings to measure: small things (radius in metres) without a shadow, or left out of the light that Lumen bounces around. Docs/near.md, "Speed of a low flight". */
+	static const FVector2f From = [] { FVector2f V(0, 0); FParse::Value(FCommandLine::Get(), TEXT("RvShadowFrom="), V.X); FParse::Value(FCommandLine::Get(), TEXT("RvLightFrom="), V.Y); return V; }();
+	const double Size = Mesh ? Mesh->GetBounds().SphereRadius / 100 : 1e9;
+	if (Size < From.X) C->SetCastShadow(false);
+	if (Size < From.Y) C->bAffectDistanceFieldLighting = false;
 	C->RegisterComponent();
 	C->AddInstances(Where, false, true, false);
 	KeptPlants.Add(C);
@@ -1295,7 +1300,8 @@ void ARvWorld::UpdateHomes()
 	}
 	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < art::piece::COUNT; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
 	/* Metres up to which each level is shown. */
-	static constexpr double Far[] = {1e9, 9000, 1300, 330};
+	static const double Detail = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }(); // To measure.
+	static const double Far[] = {1e9, 9000, 1300 * Detail, 330 * Detail};
 	const double Start = FPlatformTime::Seconds(), High = FMath::Max(0.0, ViewPoint.Z - Shared->World->land.Height(FMath::Clamp(ViewPoint.X, -15999.0, 15998.0), FMath::Clamp(ViewPoint.Y, -15999.0, 15998.0)));
 	for (auto& [Key, C] : HomeCells)
 	{

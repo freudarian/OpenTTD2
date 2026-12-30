@@ -1586,13 +1586,29 @@ std::vector<Placement> BuildHedges(const FieldArt &field)
 		const double length = Len(d);
 		const V3 way = Norm(d), out_way{way.y, -way.x, 0};
 		const int count = std::max(1, static_cast<int>(length / 1.5));
+		int covered = 0; // So many more places have their hedge already.
 		for (int i = 0; i < count; i++) {
 			const double off = r.Around(.10), size = r.In(.95, 1.3);
 			const bool open = k == gap && std::abs(i - count / 2) < 3, tree = r.Chance(.035);
 			const V3 p = V3{a.x, a.y, 0} + way * ((i + .5) * length / count) + out_way * off;
 			if (open) continue;
 			const Frame f = OnLand(field, p, out_way, .7);
-			out.push_back({piece::HEDGE, f, size, {1, 1, 1}, {1, 1, 1}});
+			/* Four in one where the land is straight: a quarter of the pieces for the same hedge. */
+			if (covered > 0) covered--;
+			else {
+				const double step = length / count;
+				bool straight = i + 4 <= count && !(k == gap && i < count / 2 + 3 && i + 3 > count / 2 - 3);
+				auto high = [&](double n) { return GroundOf(field, V3{a.x, a.y, 0} + way * ((i + n) * step) + out_way * off); };
+				for (int n = 1; n < 4 && straight; n++) straight = std::abs(high(n) - high(0) - (high(4) - high(0)) * n / 4) < .10;
+				if (straight) {
+					const V3 q = V3{a.x, a.y, 0} + way * ((i + 2) * step) + out_way * off;
+					Frame g = OnLand(field, q, out_way, .7);
+					g.o.z = (high(0) + high(4)) / 2;
+					g.y = Norm(V3{way.x * 4 * step, way.y * 4 * step, high(4) - high(0)}); g.z = Norm(Cross(out_way, g.y)); g.x = Cross(g.y, g.z);
+					out.push_back({piece::HEDGE_LONG, g, 1, {1, 1, 1}, {size, step / 1.5, size}});
+					covered = 3;
+				} else out.push_back({piece::HEDGE, f, size, {1, 1, 1}, {1, 1, 1}});
+			}
 			if (tree) { Frame up; up.o = f.o; const double turn = r.In(0, 2 * Pi); out.push_back({r.Chance(.6) ? piece::OAK : piece::BIRCH, up.Turned(turn), r.In(.8, 1.05), {1, 1, 1}, {1, 1, 1}}); }
 		}
 	}

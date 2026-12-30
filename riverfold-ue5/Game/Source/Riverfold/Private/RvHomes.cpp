@@ -72,7 +72,10 @@ bool StopArtOf(const Network& Net, const Lanes& Lanes, const Berth& B, int32 Yea
 
 int32 LevelOf(int32 Piece)
 {
-	if (Piece >= art::piece::CROP_GREEN && Piece <= art::piece::SCARECROW) return 2;
+	/* Two savings to measure: Docs/near.md, "Speed of a low flight". */
+	static const bool bCropsNear = FParse::Param(FCommandLine::Get(), TEXT("RvCropsNear")), bNoFarRails = FParse::Param(FCommandLine::Get(), TEXT("RvNoFarRails"));
+	if (Piece >= art::piece::CROP_GREEN && Piece <= art::piece::SCARECROW) return bCropsNear ? 3 : 2;
+	if (bNoFarRails && (Piece == art::piece::RAIL_PLAIN || Piece == art::piece::RAIL_TIMBER || Piece == art::piece::RAILING || Piece == art::piece::RAILING_POST || Piece == art::piece::COPING)) return 2;
 	return FMath::Clamp(art::DetailOf(Piece), 0, 3);
 }
 
