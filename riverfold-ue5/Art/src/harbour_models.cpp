@@ -16,7 +16,7 @@ void Deck(Shape &s, bool wood)
 	if (wood) for (int i = 0; i < 40; i++) { double y = -5; while (y < 4.99) { double e = y + r.In(3, 5); if (5 - e < 1.5) e = 5; s.Box({-5 + i * .25 + .006, y + .006, -.09}, {-4.75 + i * .25 - .006, e - .006, r.In(-.008, .0)}, Vary(Pine.Times(.92), r, .13), .008); y = e; } }
 	else {
 		s.Box({-5, -5, -.5}, {5, 5, -.10}, Rubble.Times(.7), .01);
-		for (int i = 0; i < 10; i++) { double y = -5 - (i % 2 ? .0 : .0); int k = 0; while (y < 4.99) { double e = y + (k++ == 0 && i % 2 ? .75 : 1.4286); if (5 - e < .4) e = 5; s.Box({-5 + i + .008, y + .008, -.14}, {-4 + i - .008, e - .008, r.In(-.012, 0)}, Vary(i == 0 || i == 9 ? Made(Surface::Stone, 0xC79A72, .9) : i == 4 || i == 5 ? Made(Surface::Stone, 0xD8BE98, .9) : Limestone.Times(.92), r, .09), .025); y = e; } }
+		for (int i = 0; i < 10; i++) { double y = -5 - (i % 2 ? .0 : .0); int k = 0; while (y < 4.99) { double e = y + (k++ == 0 && i % 2 ? .75 : 1.4286); if (5 - e < .4) e = 5; s.Box({-5 + i + .008, y + .008, -.14}, {-4 + i - .008, e - .008, r.In(-.012, 0)}, Vary(i == 0 || i == 9 ? Made(Surface::Stone, 0xC79A72, .9) : i == 4 || i == 5 ? Made(Surface::Stone, 0xD8BE98, .9) : Limestone.Times(.74), r, .09), .025); y = e; } }
 	}
 	for (double x : {-2.5, 2.5}) s.Box({x - .16, -5, wood ? -.46 : -.95}, {x + .16, 5, wood ? -.08 : -.49}, wood ? Pile.Times(1.1) : Limestone.Times(.75), .01);
 	for (double x : {-2.5, 2.5}) for (double y : {-2.5, 2.5}) {
