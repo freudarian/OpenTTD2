@@ -187,10 +187,6 @@ void ARvPlayer::DoDeed(Deed D)
 	static const TPair<Deed, int32> Tools[] = {{Deed::Raise, RvRaise}, {Deed::Lower, RvLower}, {Deed::Smooth, RvSmooth}, {Deed::Flatten, RvFlatten}, {Deed::Road, RvDrawRoad}, {Deed::Track, RvDrawTrack}, {Deed::Station, RvStation}, {Deed::Depot, RvDepot}, {Deed::Signal, RvSignal}, {Deed::Train, RvTrain}, {Deed::Remove, RvRemove}};
 	for (const auto& [Which, What] : Tools) if (D == Which) { ChooseTool(Tool == What ? int32(RvLook) : What); return; }
 
-	/* The game's own windows. Take a line away when the window of the library Ui takes its place (group 2 of Docs/connect.md): then WindowOf below opens that one. */
-	static const TPair<Deed, int32> Own[] = {{Deed::Money, RvMoney}, {Deed::Towns, RvTowns}, {Deed::Industries, RvWorksList}, {Deed::Stations, RvStations}, {Deed::News, RvNews}};
-	for (const auto& [Which, What] : Own) if (D == Which) { if (bLand) OpenSheet(Sheet == What ? int32(RvNoSheet) : What); return; }
-
 	auto LookNow = [this] { FLook L; L.Focus = WantedFocus; L.Distance = WantedDistance; L.Yaw = WantedYaw; L.Pitch = WantedPitch; return L; };
 	auto LookLike = [this](const FLook& L) { WantedFocus = L.Focus; WantedDistance = L.Distance; WantedYaw = Yaw + FMath::Fmod(FMath::Fmod(L.Yaw - Yaw, 360.0) + 540, 360.0) - 180; WantedPitch = L.Pitch; bFollow = false; }; // The short way round.
 	switch (D)

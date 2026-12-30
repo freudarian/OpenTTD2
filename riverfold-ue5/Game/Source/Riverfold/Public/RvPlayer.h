@@ -21,9 +21,9 @@ struct FRvKeys;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music, StationSet };
-/** The windows for the company and the world. */
-enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame, RvNew };
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Station, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music, StationSet, Show };
+/** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
+enum ERvSheet { RvNoSheet, RvGame, RvNew };
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
@@ -87,7 +87,7 @@ public:
 	bool bYard = false;                ///< The depot of the window stands beside a road.
 	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false, bRow = false;
 	/* The window for trains. The screen fills in where its buttons are. */
-	uint32 Chosen = 0, Depot = 0, Station = 0; ///< A train, or a depot to buy in, or a station.
+	uint32 Chosen = 0, Depot = 0;      ///< A train, or a depot to buy in.
 	TArray<uint16> Basket;             ///< Models of the new train.
 	int32 ShopPage = 0;
 	int32 Taking = 0;                  ///< 1: the orders of another vehicle are copied, 2: shared. The window asks which one.
@@ -130,14 +130,20 @@ public:
 	void PressUi(int32 Value);
 	void GiveUi(int32 Value);
 	bool TypeUi(APlayerController* PC);
-	int32 Sheet = RvNoSheet, Scroll = 0;
+	int32 Sheet = RvNoSheet;
 	FRvNewGame Fresh;   ///< What is chosen in the window for a new game.
 	bool bMusic = false; ///< The small music player is open.
 	bool bUntouched = true; ///< The main menu has been open since this world came: nothing has changed in it.
 	FString SongShown; double SongUntil = 0; ///< The song that has just begun, for a small line in the corner.
 	bool bMenu = false; ///< The main menu lies over the world.
-	uint32 Subject = 0;                ///< The town or industry of the window.
-	void OpenSheet(int32 New, uint32 About = 0);
+	void OpenSheet(int32 New);
+	/** Opens a window of the library Ui from a bar or from a click in the picture. Toggle: when it is open already, it closes. */
+	void ShowUi(rvui::Window Which, uint32 About = 0, uint8 Kind = 0, bool bToggle = false);
+	bool Shows(rvui::Window Which) const { return Panes.ContainsByPredicate([Which](const FPane& P) { return !P.bTool && P.Ask.window == Which; }); }
+	void AskHere();                    ///< The next click on the land tells what is there.
+	void KeepNews(rvui::Ask* Ask, bool bOpens);
+	void WatchWorld();                 ///< Opens the windows that come by themselves: a page of the story, and the result at the end.
+	int64 SeenStory = -1, SeenEnd = -1; ///< The page and the news that opened them last. -1: nothing was looked at yet.
 	/* The map window, key M. See RvMap.cpp. */
 	bool bChart = false;
 	TSharedPtr<FRvMap> Chart;

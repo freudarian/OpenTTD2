@@ -45,6 +45,7 @@ void ARvPlayer::BeginPlay()
 	Super::BeginPlay();
 	for (TActorIterator<ARvWorld> It(GetWorld()); It; ++It) World = *It;
 	const Vec2 Town = World->Home();
+	KeepNews(nullptr, true);
 	FindPlaces();
 	Focus = WantedFocus = FVector(Town.x, Town.y, 0);
 	const TCHAR* Line = FCommandLine::Get();
@@ -145,6 +146,7 @@ void ARvPlayer::Play(float Delta)
 	if (!World->Report.IsEmpty()) { Tell(World->Report, true); World->Report.Empty(); }
 	if (!GRvSong.IsEmpty()) { SongShown = GRvSong; SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
 	World->bHold = bMenu;
+	if (!bMenu) WatchWorld();
 	if (!bMenu) bUntouched = false;
 	/* Every ten minutes, in turn under three names. */
 	if (!bMenu) SinceSave += Delta;
@@ -197,7 +199,7 @@ void ARvPlayer::Play(float Delta)
 
 	const int32 Wheel = bOnMap ? 0 : Turned;
 	if (const int32 Under = PaneOf(UiOver); Wheel != 0 && bInWindow && Under >= 0) { Panes[Under].Ask.from = FMath::Max(0, Panes[Under].Ask.from - Wheel * 3); SendUi(Under); }
-	else if (Wheel != 0 && bInWindow) Scroll = FMath::Max(0, Scroll - Wheel * 3);
+	else if (Wheel != 0 && bInWindow) {}
 	else if (Wheel != 0)
 	{
 		if ((Tool == RvDrawRoad || Tool == RvDrawTrack) && Down(EKeys::LeftControl)) Up = FMath::Clamp(Up + Wheel, -15.0, 60.0);
@@ -591,6 +593,16 @@ void ARvPlayer::PressKeys(float Delta)
 			Steps.Add(Tap(EKeys::LeftMouseButton));
 			Steps.Add({0.2, [] {}, [] {}});
 		};
+		/* A button, a row or a cell in a window of the library Ui, by what it does. */
+		auto ClickUi = [&](TFunction<bool(const rvui::Act&)> Good, const TCHAR* Name) {
+			Steps.Add({0.2, [=, this] {
+				for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size()) && Good(UiActs[Buttons[i].Value].Act)) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; }
+				Check(false, *(FString(TEXT("a button is missing: ")) + Name));
+			}, [] {}});
+			Steps.Add(Tap(EKeys::LeftMouseButton));
+			Steps.Add({0.3, [] {}, [] {}});
+		};
+		auto Goes = [](rvui::Window Which) { return [Which](const rvui::Act& Act) { return Act.go && Act.go->window == Which && Act.go->about; }; };
 		auto Model = [](const char* Name) { const auto& M = TrainModels(); for (size_t i = 0; i < M.size(); i++) if (!strcmp(M[i].name, Name)) return int32(i); return 0; };
 		auto Slabs = [this] { return World->Now().Layout ? int32(World->Now().Layout->slabs.size()) : 0; };
 		Steps.Add({0.8, [this] { WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0); WantedDistance = 760; WantedYaw = -90; WantedPitch = -55; }, [] {}});
@@ -705,11 +717,12 @@ void ARvPlayer::PressKeys(float Delta)
 			Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes again")); bFollow = false; }});
 		}
 		/* The windows of the company and the world. */
-		ClickButton(ERvAct::Sheet, RvMoney);
-		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvMoney && Window.bIsValid, TEXT("a button opens the window for money")); OldCount = int32(World->Now().Loan / 100000); }});
-		Steps.Add({0.2, [=, this] { for (const FRvButton& B : Buttons) if ((B.Act == ERvAct::Borrow || B.Act == ERvAct::Repay) && B.Value) { const FVector2D C = B.Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("a button for the loan is missing")); }, [] {}});
-		Steps.Add(Tap(EKeys::LeftMouseButton));
+		ClickButton(ERvAct::Show, int32(rvui::Window::Company));
+		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Company) && Window.bIsValid, TEXT("a button opens the window of the company")); OldCount = int32(World->Now().Loan / 100000); }});
+		ClickUi([](const rvui::Act& Act) { for (const rv::Command& C : Act.commands) if (const EconomyCommand* E = std::get_if<EconomyCommand>(&C.what)) if (std::holds_alternative<Borrow>(*E) || std::holds_alternative<Repay>(*E)) return true; return false; }, TEXT("the loan"));
 		Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(int32(World->Now().Loan / 100000) != OldCount, TEXT("a button changes the loan")); }});
+		ClickButton(ERvAct::Show, int32(rvui::Window::Company));
+		Steps.Add({0.1, [] {}, [=, this] { Check(!bUi, TEXT("the same button closes it")); }});
 		/* The list of vehicles, which the library Ui describes. */
 		Steps.Add(Tap(EKeys::F10));
 		Steps.Add({0.3, [] {}, [=, this] { bool bFresh = false; const auto Made = World->UiSheet(bFresh); Check(bUi && Made && !Made->parts.empty() && !Made->title.empty(), TEXT("F10 opens the list of vehicles")); OldCount = FrontUi() ? FrontUi()->sort : -1; }});
@@ -768,29 +781,40 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add(Tap(EKeys::Tab));
 		Steps.Add({0.2, [] {}, [=, this] { Check(FMath::Abs(WantedPitch - OldHeight) < 0.1, TEXT("Tab looks as before again")); }});
 		Steps.Add(Tap(EKeys::F3));
-		Steps.Add({0.2, [] {}, [=, this] { Check(Sheet == RvTowns, TEXT("F3 opens the list of towns")); }});
-		ClickButton(ERvAct::Town, -1);
-		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvOneTown && Subject, TEXT("a click on a town opens its window")); OldFocus = WantedFocus; }});
-		ClickButton(ERvAct::Place, -1);
-		Steps.Add({0.1, [] {}, [=, this] { const auto B = World->Now().Books; const FRvTownInfo* T = B ? B->Towns.FindByPredicate([&](const FRvTownInfo& I) { return I.Id == Subject; }) : nullptr; Check(T && FVector2D::Distance(FVector2D(WantedFocus), T->Place) < 1, TEXT("Show moves the camera to the town")); }});
-		ClickButton(ERvAct::Sheet, RvWorksList);
-		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvWorksList, TEXT("a button opens the list of industries")); }});
-		Steps.Add({0.3, [=, this] { OldCount = Scroll; PC->SetMouseLocation(Window.GetCenter().X, Window.GetCenter().Y); }, [] {}});
+		Steps.Add({0.2, [] {}, [=, this] { Check(Shows(rvui::Window::Towns), TEXT("F3 opens the list of towns")); }});
+		ClickUi(Goes(rvui::Window::Town), TEXT("a town"));
+		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Town), TEXT("a click on a town opens its window")); OldFocus = WantedFocus; }});
+		ClickUi([](const rvui::Act& Act) { return Act.look.has_value(); }, TEXT("show the town"));
+		Steps.Add({0.1, [] {}, [=, this] {
+			const auto B = World->Now().Books;
+			const FPane* Pane = Panes.FindByPredicate([](const FPane& P) { return P.Ask.window == rvui::Window::Town; });
+			const FRvTownInfo* T = B && Pane ? B->Towns.FindByPredicate([&](const FRvTownInfo& I) { return I.Id == Pane->Ask.about; }) : nullptr;
+			Check(T && FVector2D::Distance(FVector2D(WantedFocus), T->Place) < 1, TEXT("a button moves the camera to the town"));
+			CloseUi();
+		}});
+		ClickButton(ERvAct::Show, int32(rvui::Window::Industries));
+		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Industries), TEXT("a button opens the list of industries")); }});
+		Steps.Add({0.3, [=, this] { OldCount = FrontUi() ? FrontUi()->from : 0; PC->SetMouseLocation(Window.GetCenter().X, Window.GetCenter().Y); }, [] {}});
 		Steps.Add(Tap(EKeys::MouseScrollDown));
-		Steps.Add({0.2, [] {}, [=, this] { const auto B = World->Now().Books; Check(Scroll > OldCount || !B || B->Works.Num() <= 24, TEXT("the wheel moves a long list")); }});
-		ClickButton(ERvAct::Works, -1);
-		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvOneWorks && Subject, TEXT("a click on an industry opens its window")); }});
-		ClickButton(ERvAct::Sheet, RvStations);
-		ClickButton(ERvAct::Station, -1);
-		Steps.Add({0.2, [] {}, [=, this] { Check(Sheet == RvNoSheet && Station && Window.bIsValid, TEXT("the list of stations opens a station")); }});
-		ClickButton(ERvAct::Sheet, RvNews);
-		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvNews, TEXT("a button opens the news")); }});
+		Steps.Add({0.2, [] {}, [=, this] { const auto& Sites = World->Now().Sites; Check((FrontUi() && FrontUi()->from > OldCount) || !Sites || Sites->size() <= 40, TEXT("the wheel moves a long list")); }});
+		ClickUi(Goes(rvui::Window::Industry), TEXT("an industry"));
+		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Industry), TEXT("a click on an industry opens its window")); CloseUi(); }});
+		ClickButton(ERvAct::Show, int32(rvui::Window::Stations));
+		ClickUi(Goes(rvui::Window::Station), TEXT("a station"));
+		Steps.Add({0.2, [] {}, [=, this] { Check(Shows(rvui::Window::Station) && Window.bIsValid, TEXT("the list of stations opens a station")); CloseUi(); }});
+		ClickButton(ERvAct::Show, int32(rvui::Window::News));
+		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::News), TEXT("a button opens the news")); }});
 		Steps.Add(Tap(EKeys::Escape));
-		Steps.Add({0.2, [] {}, [=, this] { Check(Sheet == RvNoSheet && !Window.bIsValid, TEXT("Esc closes the window")); }});
+		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi && !Window.bIsValid, TEXT("Esc closes the window")); }});
+		/* What is here: a button, and then a click on the land. */
+		ClickButton(ERvAct::Show, int32(rvui::Window::Here));
+		Steps.Add({0.1, [] {}, [=, this] { Check(OnMap(), TEXT("a button asks for a place")); }});
+		ClickLand(0, 300);
+		Steps.Add({0.2, [] {}, [=, this] { Check(Shows(rvui::Window::Here), TEXT("a click tells what is there")); CloseUi(); }});
 		/* Names on the map. */
 		Steps.Add({1.5, [this] { const Vec2 H = World->Home(); Focus = WantedFocus = FVector(H.x, H.y, 0); Distance = WantedDistance = 1800; WantedPitch = -50; }, [] {}});
 		ClickButton(ERvAct::Town, -1);
-		Steps.Add({0.1, [] {}, [=, this] { Check(Sheet == RvOneTown && Subject, TEXT("a click on the name of a town opens its window")); }});
+		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Town), TEXT("a click on the name of a town opens its window")); CloseUi(); }});
 		Steps.Add(Tap(EKeys::N));
 		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; OpenSheet(RvNoSheet); }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});

@@ -44,8 +44,10 @@ int32 ARvPlayer::FrontPane(int32 Index)
 }
 
 /** Opens a window, or changes the one that the click came from. A window that is open already comes to the front. */
-void ARvPlayer::OpenUi(const rvui::Ask& Ask, int32 From, bool bInPlace)
+void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace)
 {
+	rvui::Ask Ask = Wanted;
+	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
 	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
 	if (rvui::IsTool(Ask.window))
 	{
@@ -149,6 +151,9 @@ void ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		Told = Words(R.message); bOk = false;
 		break;
 	}
+	/* Another look for a station: only the picture shows it, so it has to be made again. */
+	if (bOk) for (const rv::Command& C : Act.commands) if (const auto* What = std::get_if<rv::StationCommand>(&C.what)) if (const auto* Look = std::get_if<rv::SetStyle>(What))
+		if (const auto& Infos = World->Now().Infos) if (const FRvStationInfo* I = Infos->Stations.FindByPredicate([&](const FRvStationInfo& S) { return S.Id == Look->station; })) World->Redraw(I->Place, 400);
 	if (!bOk) { if (!Act.quiet) Tell(Told.IsEmpty() ? TEXT("That is not possible") : Told, false); }
 	else if (!Told.IsEmpty()) Tell(Told, true);
 	else if (!Act.done.empty()) Tell(Words(Act.done), true);

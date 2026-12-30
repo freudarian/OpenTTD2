@@ -1,6 +1,7 @@
 // The tools for stations, depots and signals, and the window for trains.
 #include "RvPlayer.h"
 #include "RvWorld.h"
+#include "rvui/places.h"
 #include "rvart/icon.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -253,16 +254,21 @@ void ARvPlayer::Select(const FVector2D& At)
 	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == 1 && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ChooseTool(RvTrain); OpenDepot(Id, false, true); return; }
 	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == 1 && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id, true); return; }
 	for (const auto& [Id, D] : Now.Rails->depots) if (D.company == 1 && InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id); return; }
-	Station = 0;
 	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) for (double s = 0; s <= S.Length(); s += 8)
 	{
 		const Vec3 P = S.At(s);
-		if (FVector2D::Distance(At, FVector2D(P.x, P.y)) < FMath::Max(9.0, Distance * 0.012)) { Station = S.station; Sheet = RvNoSheet; return; }
+		if (FVector2D::Distance(At, FVector2D(P.x, P.y)) < FMath::Max(9.0, Distance * 0.012)) { ShowUi(rvui::Window::Station, S.station); return; }
 	}
-	if (Now.Layout) for (const auto& [Id, B] : Now.Layout->berths) if ((B.kind == StopKind::Bus || B.kind == StopKind::Truck) && B.Distance({At.X, At.Y}) < FMath::Max(7.0, Distance * 0.012)) { Station = B.station; Sheet = RvNoSheet; return; }
-	/* An industry, or the town of a building. */
-	if (Now.Sites) for (const SitePtr& S : *Now.Sites) if (S->Distance({At.X, At.Y}) < 2) { OpenSheet(RvOneWorks, S->id); return; }
-	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({At.X - 40, At.Y - 40}, {At.X + 40, At.Y + 40})) if (H->Distance({At.X, At.Y}) < 2) { OpenSheet(RvOneTown, H->town); return; }
+	if (Now.Layout) for (const auto& [Id, B] : Now.Layout->berths) if (B.kind != StopKind::Rail && B.Distance({At.X, At.Y}) < FMath::Max(7.0, Distance * 0.012)) { ShowUi(rvui::Window::Station, B.station); return; }
+	/* An industry, or a building and why it stands there. */
+	if (Now.Sites) for (const SitePtr& S : *Now.Sites) if (S->Distance({At.X, At.Y}) < 2) { ShowUi(rvui::Window::Industry, S->id); return; }
+	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({At.X - 40, At.Y - 40}, {At.X + 40, At.Y + 40})) if (H->Distance({At.X, At.Y}) < 2)
+	{
+		rvui::Ask From;
+		From.company = 1; From.player = 1;
+		OpenUi(rvui::AboutBuilding(From, *H));
+		return;
+	}
 }
 
 const FRvTrainInfo* ARvPlayer::Info(uint32 Id) const
@@ -298,12 +304,6 @@ void ARvPlayer::Press(const FRvButton& B)
 	/* Orders and starting are the same for everything; the rest has its own commands. */
 	const bool bRoad = RvFleetOf(Chosen) == 1, bShip = RvFleetOf(Chosen) == 2, bPlane = RvFleetOf(Chosen) == 3;
 	auto Send = [&](const auto& What, const TCHAR* Done) { return bPlane ? Sent(World->Do(PlaneCommand{What}), Done) : bShip ? Sent(World->Do(ShipCommand{What}), Done) : bRoad ? CommandRoad(TrafficCommand{What}, Done) : Command(TrainCommand{What}, Done); };
-	if (B.Act == ERvAct::Style && Station)
-	{
-		if (Sent(World->Do(StationCommand{SetStyle{Station, StationStyle(B.Value)}}), TEXT("The station gets another building")))
-			if (const FRvStationInfo* I = World->Now().Infos->Stations.FindByPredicate([&](const FRvStationInfo& S) { return S.Id == Station; })) World->Redraw(I->Place, 400);
-		return;
-	}
 	switch (B.Act)
 	{
 		case ERvAct::OpenYard: OpenDepot(B.Value, true); break;
@@ -342,7 +342,7 @@ void ARvPlayer::Press(const FRvButton& B)
 		case ERvAct::OpenTrain: Chosen = B.Value; Depot = 0; bOrdering = false; Taking = 0; break;
 		case ERvAct::OpenDepot: OpenDepot(B.Value); break;
 		case ERvAct::Back: Chosen = Depot = 0; Basket.Empty(); bOrdering = false; break;
-		case ERvAct::Close: ChooseTool(RvLook); Station = 0; Sheet = RvNoSheet; break;
+		case ERvAct::Close: ChooseTool(RvLook); Sheet = RvNoSheet; break;
 		case ERvAct::Page: ShopPage = B.Value; break;
 		case ERvAct::Add: if (Basket.Num() < 40) Basket.Add(uint16(B.Value)); break;
 		case ERvAct::Less: if (Basket.Num()) Basket.Pop(); break;
@@ -433,29 +433,7 @@ void ARvHud::DrawTrains(ARvPlayer& P, float S)
 	auto Line = [&](const FString& T, float Y, const FLinearColor& Ink, float Size = 1, float Dx = 0) { DrawText(T, Ink, X + Dx * S, Y, Font, Size * S); };
 	const FLinearColor Dim = Pale.CopyWithNewOpacity(0.65f);
 
-	if (P.Tool != RvTrain)
-	{
-		const FRvStationInfo* I = P.Station ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == P.Station; }) : nullptr;
-		if (!I) return;
-		Open(96 + I->Lines.Num() * 22);
-		float Y = Top + 9 * S;
-		Line(I->Name, Y, Warm, 1.25f);
-		Y += 32 * S;
-		for (const FString& L : I->Lines) { Line(L, Y, Pale); Y += 22 * S; }
-		/* How the building looks: all styles that are sold in this year, also those of add-ons. */
-		Y += 8 * S;
-		float Bx = X;
-		Line(TEXT("Building"), Y + 4 * S, Dim);
-		Bx += 84 * S;
-		for (int32 k = 0; k < int32(Beyond<StationStyle>()); k++)
-		{
-			if (k == int32(StationStyle::COUNT)) continue;
-			const StyleSpec& Spec = SpecOf(StationStyle(k));
-			if (Spec.from > Now.Date.year) continue;
-			Button(P, Text(Spec.name), Bx, Y, S, ERvAct::Style, k, I->Style == k, I->Company == 1);
-		}
-		return;
-	}
+	if (P.Tool != RvTrain) return;
 	float Y = Top + 9 * S;
 	const std::vector<TrainModel>& Models = TrainModels();
 	if (P.Depot && P.bHangar)

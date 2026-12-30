@@ -1,4 +1,5 @@
 #include "RvWorld.h"
+#include "rvui/places.h"
 #include "Async/ParallelFor.h"
 #include "Tasks/Task.h"
 #include "Components/DirectionalLightComponent.h"
@@ -195,53 +196,11 @@ static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 {
 	auto Out = MakeShared<FRvBooks, ESPMode::ThreadSafe>();
 	auto Text = [](const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); };
-	const Economy& E = *W.Money();
-	for (const auto& [Id, T] : W.Cities()->list)
-	{
-		FRvTownInfo& I = Out->Towns.AddDefaulted_GetRef();
-		I.Id = Id; I.Name = Text(T.name); I.Place = FVector2D(T.x, T.y) / 1000;
-		I.State = Text(W.Cities()->StateOf(T, *W.Map(), E.clock.day));
-		I.People = T.people; I.Homes = T.homes; I.Jobs = T.jobs; I.Buildings = T.buildings; I.Opinion = T.OpinionOf(1);
-		if (T.past.size()) { I.Left = T.past.back().left_people; I.LeftMail = T.past.back().left_mail; }
-		if (const auto S = T.served.find(1); S != T.served.end()) { I.Mine = S->second.people_month; I.MineMail = S->second.mail_month; }
-		for (const TownData::Month& M : T.past) I.Past.Add(M.people);
-	}
+	for (const auto& [Id, T] : W.Cities()->list) Out->Towns.Add({Id, Text(T.name), FVector2D(T.x, T.y) / 1000, T.people});
 	Out->Towns.Sort([](const FRvTownInfo& A, const FRvTownInfo& B) { return A.People != B.People ? A.People > B.People : A.Id < B.Id; });
-	for (const auto& [Id, T] : E.industries)
-	{
-		if (T.gone || !T.site) continue;
-		FRvWorksInfo& I = Out->Works.AddDefaulted_GetRef();
-		I.Id = Id; I.Name = Text(T.name); I.Status = Text(E.StatusOf(T)); I.Change = Text(T.change); I.Carried = T.Carried(3);
-		I.Place = FVector2D(T.site->x, T.site->y) / 1000;
-		const Slots& S = SlotsOf(T.kind);
-		const Industry::Month Month = T.past.empty() ? T.now : T.past.back();
-		auto Goods = [&](Cargo K) { const CargoSpec& C = SpecOf(K); FString Name = Text(C.name); if (Name.Len()) Name[0] = FChar::ToUpper(Name[0]); return Name; };
-		for (size_t i = 0; i < S.in.size() && i < T.in.size(); i++) I.Takes.Add(FString::Printf(TEXT("%s: %d in store, %d came last month"), *Goods(S.in[i]), T.in[i], Month.got[i]));
-		for (size_t i = 0; i < S.out.size() && i < T.out.size(); i++) I.Makes.Add(FString::Printf(TEXT("%s: made %d last month, %d taken away"), *Goods(S.out[i]), Month.made[i], Month.taken[i]));
-	}
-	for (auto N = E.news.rbegin(); N != E.news.rend() && Out->News.Num() < 80; ++N)
-	{
-		if (N->company > 1) continue;
-		Out->News.Add({Text(TextOf(DateOf(N->day))), Text(N->text), FVector2D(N->x, N->y) / 1000, N->x != 0 || N->y != 0});
-	}
-	if (const auto C = E.companies.find(1); C != E.companies.end())
-	{
-		for (auto Y = C->second.years.rbegin(); Y != C->second.years.rend() && Out->Years.Num() < 3; ++Y) Out->Years.Emplace(Y->year, Y->rows);
-		for (const Quarter& Q : C->second.quarters) Out->Quarters.Add(Q);
-	}
-	Out->MostLoan = E.MostLoan();
-	Out->bBuyAny = E.settings[Setting::BuyHealthy] != 0;
-	for (const auto& [Id, C] : E.companies)
-	{
-		if (Id == 1) continue;
-		FRvFirm F;
-		F.Id = Id; F.Name = Text(C.name); F.Manager = Text(C.manager); F.bComputer = C.computer; F.bForSale = C.for_sale;
-		if (!C.quarters.empty()) F.Rating = C.quarters.back().rating;
-		F.Value = W.PriceOf(Id);
-		F.bLetIn = W.Rail() && W.Rail()->Welcome(1, Id);
-		if (W.Stops()) if (const auto G = W.Stops()->guests.find(1); G != W.Stops()->guests.end()) F.bShares = std::find(G->second.begin(), G->second.end(), Id) != G->second.end();
-		Out->Firms.Add(F);
-	}
+	const std::map<uint8_t, Career>& Careers = W.Tale().careers;
+	if (const auto Mine = Careers.find(1); Mine != Careers.end() && !Mine->second.open.empty()) Out->StoryPage = Mine->second.open.front();
+	for (const News& N : W.Money()->news) if ((N.kind == NewsKind::Final || N.kind == NewsKind::GameOver) && N.company <= 1) Out->End = N.id;
 	return Out;
 }
 
@@ -255,8 +214,18 @@ void FRvShared::ReadNews()
 		const TownData* Largest = nullptr;
 		for (const auto& [Id, T] : World->Cities()->list) if (!Largest || T.people > Largest->people) Largest = &T;
 		Desk = std::make_unique<NewsDesk>(1, Largest ? Largest->name : std::string(), Largest ? uint32(Largest->x) : 1);
+		if (bChoice) Desk->choice = Choice;
 	}
 	Desk->Read(*World->Money());
+}
+/** Which news opens the newspaper, as the player chose in the window with the news. */
+void ARvWorld::ChooseNews(const rvui::Ask& Wanted)
+{
+	if (!Shared) return;
+	FScopeLock Lock(&Shared->DeskLock);
+	for (size_t g = 0; g < Shared->Choice.size(); g++) { const rvui::NewsWish Wish = rvui::WishOf(Wanted, g); Shared->Choice[g] = {rv::Show(Wish.mine), rv::Show(Wish.others)}; }
+	Shared->bChoice = true;
+	if (Shared->Desk) Shared->Desk->choice = Shared->Choice;
 }
 std::optional<Page> ARvWorld::NextPage() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextPage(FPlatformTime::Seconds()) : std::optional<Page>(); }
 std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextLine(FPlatformTime::Seconds()) : std::optional<Line>(); }

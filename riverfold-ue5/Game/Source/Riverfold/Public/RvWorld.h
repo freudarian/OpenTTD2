@@ -21,6 +21,8 @@ struct FRvShared
 	std::atomic<bool> bStop{false};
 	FCriticalSection DeskLock;
 	std::unique_ptr<rv::NewsDesk> Desk; ///< The newspaper. Use it only with the lock.
+	std::array<rv::NewsChoice, size_t(rv::NewsGroup::COUNT)> Choice; ///< What the player chose about news. With the same lock.
+	bool bChoice = false;          ///< Something was chosen.
 	FCriticalSection EarLock;
 	rv::Listener Ear;              ///< Where the camera listens. With the lock.
 	bool bEars = false;            ///< Somebody listens.
@@ -163,6 +165,7 @@ public:
 	std::optional<rv::Page> NextPage();
 	std::optional<rv::Line> NextLine();
 	void ClosePage();
+	void ChooseNews(const rvui::Ask& Wanted); ///< Wanted: the window with the news, whose filter has the choice.
 	void SoundOnce(const rv::Noted& Once) { if (Later.Num() < 32) Later.Add({Once, 0}); } ///< A sound that the player asked for.
 	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
 	void WantPlan(const rv::Draft* Draft, const std::vector<rv::Draft>* More = nullptr);   ///< Call in each frame: what the player is drawing now, or nothing.
