@@ -1521,8 +1521,31 @@ void Nights()
 }
 
 /* Signs, bought land, tolls, roundabouts, second entrances and halls. */
+/** Lookouts: found where there is something to see, and whole on every kind of land that is not too steep. */
+static void Views()
+{
+	double turn = 0;
+	const auto look = [&](SafeFunction<double(double, double)> ground, SafeFunction<bool(double, double)> water) { ViewAsk a; a.ground = std::move(ground); a.water = std::move(water); a.out = .3; return ViewFrom(a, turn); };
+	const auto level = [](double, double) { return 5.0; }; const auto dry = [](double, double) { return false; }; const auto lake = [](double x, double y) { return std::hypot(x - 120, y) < 50; };
+	CHECK(look(level, dry) == 0, "a plain is no view");
+	CHECK(look(level, lake) > VIEW_GOOD && std::abs(turn) < .5, "a lake is a view, %.2f towards %.2f", look(level, lake), turn);
+	CHECK(look([](double x, double) { return x > 20 && x < 40 ? 12.0 : 5.0; }, lake) < VIEW_GOOD, "not behind a hill");
+	CHECK(look([](double x, double) { return 60 - std::clamp(x, 0.0, 250.0) * .22; }, dry) > VIEW_GOOD, "a valley is a view");
+	int whole = 0;
+	for (int world = 0; world < 5; world++) for (int seed = 0; seed < 40; seed++) {
+		ViewArt a; a.seed = seed; a.clime = world == 1 ? Clime::Cold : world == 2 || world == 3 ? Clime::Hot : world == 4 ? Clime::Toy : Clime::Mild; a.dry = world == 2; a.year = 1880 + seed * 4; a.frame = Frame{{70, -30, 8}}.Turned(seed);
+		const double fall = seed % 8 * .15; const Frame f = a.frame; a.ground = [=](double x, double y) { const V3 d = V3{x, y, 8} - f.o; return 8 - fall * std::max(0.0, Dot(d, f.x)) + .03 * Dot(d, f.y); };
+		const ViewLook l = BuildView(a); whole += !l.still.empty();
+		CHECK(l.still.empty() || (!l.seats.empty() && l.crew.size() >= 3 && l.still.size() < 60), "lookout %d has %zu pieces", seed, l.still.size());
+		for (const Placement &p : l.still) { const V3 d = p.frame.o - f.o; const double x = Dot(d, f.x), y = Dot(d, f.y); CHECK(Finite(p.frame.o) && x > -2 && x < VIEW_DEEP + .1 && y > -VIEW_WIDE / 2 - .1 && y < VIEW_WIDE / 2 + 3 && d.z > -6 && d.z < 1, "%s of a lookout stands at %.1f %.1f %.1f", PieceAt(p.piece).name.c_str(), x, y, d.z); }
+		CHECK(BuildView(a).still.size() == l.still.size(), "a lookout is always the same");
+	}
+	CHECK(whole > 150, "%d of 200 lookouts fit", whole);
+}
+
 void Places()
 {
+	Views();
 	for (double inner : {12.0, 16.0, 20.0, 24.0, 36.0}) for (uint64_t seed = 0; seed < 12; seed++) {
 		RingArt a; a.inner = inner; a.seed = seed; a.arms = {.2, 1.9, 3.6, 4.9}; a.left_hand = seed % 2 != 0;
 		a.ground = [](double x, double y) { return .03 * x - .02 * y; };

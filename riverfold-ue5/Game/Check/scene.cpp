@@ -113,7 +113,7 @@ int main(int argc, char** argv)
 		for (auto& [k, a] : All) printf("%-10s %6.0f things %8.0f pieces %8.0f triangles %6.0f moving\n", RvNearName(ERvNear(k)), a[0], a[1], a[2], a[3]);
 		if (std::getenv("TOWNS")) { for (const TownSpot& t : *M->Towns) printf("town %u at %.0f %.0f, %.0f m, %d buildings\n", t.id, t.centre.x, t.centre.y, t.radius, int(M->Homes->Near(t.centre - Vec2{t.radius, t.radius}, t.centre + Vec2{t.radius, t.radius}).size())); for (const SitePtr& t : *M->Sites) if (SpecOf(t->kind).fields) printf("%s at %.0f %.0f\n", SpecOf(t->kind).name, t->Middle().x, t->Middle().y); }
 		printf("slowest look %.1f ms, year %d, tick %llu\n", Slowest * 1000, M->Date.year, (unsigned long long)M->Tick);
-		const int want = std::getenv("KIND") ? atoi(std::getenv("KIND")) : -1; int n = 0; for (auto& [k, p] : Where) if (int(k >> 56) == want && n++ < 12) printf("%llx at %.0f %.0f %.1f\n", (unsigned long long)k, p.X, p.Y, p.Z);
+		const int want = std::getenv("KIND") ? atoi(std::getenv("KIND")) : -1; int n = 0; for (auto& [k, p] : Where) if (int(k >> 56) == want && n++ < (std::getenv("ALL") ? 1 << 30 : 12)) printf("%llx at %.0f %.0f %.1f\n", (unsigned long long)k, p.X, p.Y, p.Z);
 		return 0;
 	}
 	const double X = atof(argv[3]), Y = atof(argv[4]), High = atof(argv[5]), R = atof(argv[7]);

@@ -139,7 +139,7 @@ In the streets: `M_Road` has a new input, the fourth number of each corner, whic
 
 ## Great works and growing industries (after version 37)
 
-Models only: nothing in the game asks for them yet, because the rules come later. All of it was written without Unreal. There are 1331 pieces now, so **all assets must be made again** when this joins. Pictures: `riverfold-art/unreal-great-works/` of the project files.
+Models only: nothing in the game asks for them yet, because the rules come later. All of it was written without Unreal. There were 1331 pieces now, so **all assets must be made again** when this joins. Pictures: `riverfold-art/unreal-great-works/` of the project files.
 
 **Great works** (`rvart/great.h`, `BuildGreat`): park 90 x 70, market hall 56 x 36, theatre 44 x 58, stadium 130 x 100 m, each good from 80% to 125%. The **width lies along the street**, and x of the frame points **to the street**. The floor must be as high as the highest land below it, at most 2 m above the street. `step` is 0 to 5, `part` 0 to 1 within a step; 5 is finished. Build it again only when `GreatStage(step, part)` changes. The look follows the world by itself.
 

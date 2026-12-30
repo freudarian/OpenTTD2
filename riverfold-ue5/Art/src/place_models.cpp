@@ -339,6 +339,96 @@ void HallEnd(Shape &s)
 }
 void Glow(Shape &s, uint32_t colour) { s.Blob({0, 0, 0}, {1, 1, 1}, 16, Made(Surface::Lamp, colour, .3)); }
 
+/* ---- A lookout. ---- */
+
+const Paint Plank = Made(Surface::Wood, 0xFFFFFF, .8, true);
+
+void ViewDeck(Shape &s)
+{
+	Random r(1951);
+	constexpr int N = 11; const double w = 2.5 / N;
+	for (int i = 0; i < N; i++) { const double y = -1.25 + i * w; s.Box({-1.6 - r.Unit() * .03, y + .008, -.05}, {1.6 + r.Unit() * .03, y + w - .008, 0}, Vary(Plank, r, .10), .008); }
+	for (double x : {-1.45, 0.0, 1.45}) s.Box({x - .05, -1.25, -.21}, {x + .05, 1.25, -.05}, Plank.Times(.72), .01);
+}
+/** 2.5 m along y, with a cross in each half. x is outside. */
+void ViewRail(Shape &s)
+{
+	Random r(1952);
+	for (double y : {-1.20, 0.0, 1.20}) { s.Box({-.05, y - .05, -.22}, {.05, y + .05, 1.06}, Vary(Plank.Times(.9), r, .06), .012); s.Blob({0, y, 1.09}, {.055, .055, .045}, 10, Plank); }
+	s.Box({-.075, -1.25, .96}, {.075, 1.25, 1.01}, Vary(Plank, r, .05), .015);
+	s.Box({-.03, -1.25, .10}, {.03, 1.25, .18}, Vary(Plank, r, .05), .01);
+	for (double y : {-.60, .60}) for (double k : {-1.0, 1.0}) s.Beam({k * .012, y - .54, k > 0 ? .19 : .95}, {k * .012, y + .54, k > 0 ? .95 : .19}, {1, 0, 0}, .035, .07, Vary(Plank, r, .08), .006);
+}
+/** For a coin. It looks along x. */
+void ViewScope(Shape &s)
+{
+	s.Lathe({0, 0, 0}, {{.20, 0}, {.20, .03}, {.12, .07}, {.055, .12}, {.045, .30}, {.045, .98}, {.075, 1.00}, {.075, 1.04}, {.04, 1.06}, {.04, 1.13}, {0, 1.13}}, 20, Tint);
+	s.Box({-.09, -.07, .72}, {.09, .07, .96}, Tint.Times(.85), .02); s.Box({-.095, -.02, .86}, {-.088, .02, .90}, Brass, .003); s.Box({-.096, -.035, .75}, {-.088, .035, .80}, Iron, .003);
+	for (double k : {-1.0, 1.0}) s.Beam({0, k * .115, 1.10}, {0, k * .115, 1.34}, {1, 0, 0}, .05, .025, Tint, .008);
+	s.Bar({0, -.115, 1.12}, {0, .115, 1.12}, .022, .022, 10, Tint);
+	const Placed placed(s, s.at.Moved({0, 0, 1.32}).Tipped(Pi / 2 + .05));
+	s.Lathe({0, 0, -.34}, {{0, 0}, {.05, 0}, {.05, .03}, {.035, .04}, {.035, .10}, {.055, .13}, {.075, .20}, {.075, .52}, {.095, .56}, {.095, .74}, {.085, .75}, {.080, .70}, {0, .70}}, 22, Tint);
+	for (double z : {-.13, .17}) s.Lathe({0, 0, z}, {{.076, 0}, {.084, .005}, {.084, .035}, {.076, .04}}, 22, Brass);
+	s.Lathe({0, 0, .355}, {{.078, 0}, {0, .012}}, 20, Glass);
+}
+/** The view as a picture, `w` x `h` around the origin: who looks at it stands at -x. */
+void Landscape(Shape &s, double w, double h, uint64_t seed)
+{
+	Random r(seed);
+	const auto at = [&](double u, double v, double d) { return V3{-d, w * (.5 - u), h * (v - .5)}; }; // u to the right, v up.
+	const auto lie = [&](double u0, double v0, double u1, double v1, double d, uint32_t c) { s.Quad(at(u0, v0, d), at(u1, v0, d), at(u1, v1, d), at(u0, v1, d), Made(Surface::Plain, c, .6)); };
+	const auto hill = [&](double u, double wide, double foot, double v, double d, uint32_t c) { constexpr int N = 9; const Paint p = Made(Surface::Plain, c, .6); for (int i = 0; i < N; i++) { const auto e = [&](int k) { const double t = 2.0 * k / N - 1; return at(std::clamp(u + t * wide, 0.0, 1.0), foot + (v - foot) * (1 - t * t), d); }; const double a = std::clamp(u + (2.0 * i / N - 1) * wide, 0.0, 1.0), b = std::clamp(u + (2.0 * (i + 1) / N - 1) * wide, 0.0, 1.0); if (b - a > .001) s.Quad(at(a, foot, d), at(b, foot, d), e(i + 1), e(i), p); } };
+	lie(0, .45, 1, 1, .001, 0xBFE0EA); lie(0, 0, 1, .46, .001, 0x5FA3BC);
+	{ constexpr int N = 14; for (int i = 0; i < N; i++) { const double p = 2 * Pi * i / N, q = 2 * Pi * (i + 1) / N, k = h / w; s.Tri(at(.74, .80, .002), at(.74 + .10 * k * std::cos(p), .80 + .10 * std::sin(p), .002), at(.74 + .10 * k * std::cos(q), .80 + .10 * std::sin(q), .002), Made(Surface::Plain, 0xF7C95A, .6)); } }
+	hill(.28, .36, .45, .86, .0025, 0x8FA7B5); hill(.62, .40, .45, .72, .003, 0x7E9C93); hill(.05, .40, .42, .62, .0035, 0x6F9A5C); hill(.95, .34, .42, .58, .004, 0x5F8E50);
+	hill(.18, .42, 0, .24, .0045, 0x86B04F); hill(.85, .45, 0, .16, .005, 0x9BBE5A);
+	for (int i = 0; i < 5; i++) { const double u = .06 + i * .055, v = .13 + r.Unit() * .05; s.Tri(at(u - .022, v, .006), at(u + .022, v, .006), at(u, v + .19, .006), Made(Surface::Plain, i % 2 ? 0x3F6F33 : 0x4F7F3C, .6)); }
+	s.Tri(at(.52, .30, .0055), at(.585, .30, .0055), at(.55, .47, .0055), Made(Surface::Plain, 0xFFF9EC, .6)); lie(.515, .265, .595, .30, .0055, 0xB5533A);
+}
+void ViewBoard(Shape &s)
+{
+	for (double y : {-.55, .55}) { s.Box({-.05, y - .05, -.02}, {.05, y + .05, .86}, Plank, .012); s.Box({-.09, y - .09, 0}, {.09, y + .09, .03}, Iron, .008); }
+	const Placed placed(s, s.at.Moved({.0, 0, .98}).Tipped(.95));
+	s.Box({0, -.80, -.33}, {.05, .80, .33}, Plank.Times(.85), .015);
+	Landscape(s, 1.48, .54, 5); // The frame lies around it.
+	for (double k : {-1.0, 1.0}) { s.Box({-.022, -.80, k * .30 - .03}, {.0, .80, k * .30 + .03}, Plank, .008); s.Box({-.022, k * .77 - .03, -.27}, {.0, k * .77 + .03, .27}, Plank, .008); }
+}
+/** A painter stands at -x. */
+void Easel(Shape &s)
+{
+	Random r(1956);
+	for (double k : {-1.0, 1.0}) s.Beam({-.10, k * .34, 0}, {.10, k * .05, 1.72}, {0, 1, 0}, .035, .025, Pine, .006);
+	s.Beam({.62, 0, 0}, {.10, 0, 1.55}, {0, 1, 0}, .035, .025, Pine.Times(.9), .006);
+	s.Box({-.10, -.36, .80}, {.03, .36, .835}, Pine, .008);
+	{ const Placed placed(s, s.at.Moved({-.035, 0, 1.13}).Tipped(.115)); s.Box({.0, -.36, -.29}, {.022, .36, .29}, White, .006); Landscape(s, .68, .54, 9); }
+	/* Paint, brushes in a glass, and a stool. */
+	constexpr uint32_t DABS[] = {0xD9483B, 0xF7C948, 0x2F6FA8, 0x3E8E6A, 0xFFF9EC};
+	for (int i = 0; i < 5; i++) s.Blob({-.065, -.28 + i * .07, .838}, {.018, .024, .010}, 8, Made(Surface::Plain, DABS[i], .4));
+	s.Lathe({-.05, .22, .835}, {{0, 0}, {.03, 0}, {.034, .09}, {.028, .09}, {.026, .02}, {0, .02}}, 12, Glass);
+	for (int i = 0; i < 4; i++) s.Bar({-.05, .22, .85}, {-.05 + .04 * std::cos(i * 1.7), .22 + .04 * std::sin(i * 1.7), 1.04}, .005, .004, 5, Vary(Pine, r, .2));
+	s.Lathe({-.75, .42, .42}, {{0, 0}, {.17, 0}, {.18, .025}, {.17, .05}, {0, .05}}, 18, Plank);
+	for (int i = 0; i < 3; i++) { const double a = i * 2 * Pi / 3; s.Bar({-.75 + .20 * std::cos(a), .42 + .20 * std::sin(a), 0}, {-.75 + .09 * std::cos(a), .42 + .09 * std::sin(a), .43}, .016, .016, 7, Pine); }
+}
+/** A cloth with squares, 1.7 m wide, and what is on it. */
+void Picnic(Shape &s)
+{
+	Random r(1957);
+	constexpr int N = 8; const double w = 1.7 / N; const Paint cloth = Made(Surface::Cloth, 0xFFFFFF, .9, true), light = Made(Surface::Cloth, 0xFFF9EC, .9);
+	const auto z = [](int i, int k) { return .012 + .008 * std::sin(i * 1.9 + k) * std::cos(k * 1.4); };
+	for (int i = 0; i < N; i++) for (int k = 0; k < N; k++) { const double x = -.85 + i * w, y = -.85 + k * w; s.Quad({x, y, z(i, k)}, {x + w, y, z(i + 1, k)}, {x + w, y + w, z(i + 1, k + 1)}, {x, y + w, z(i, k + 1)}, (i + k) % 2 ? cloth : light); }
+	/* A basket with two lids and a handle. */
+	const Paint reed = Made(Surface::Wood, 0xB9824A, .85);
+	for (int i = 0; i < 5; i++) s.Box({-.02 - i * .006, .28 - i * .006, .02 + i * .045}, {.32 + i * .006, .74 + i * .006, .062 + i * .045}, Vary(reed, r, .12), .015);
+	for (double k : {-1.0, 1.0}) s.Beam({.15, .51 + k * .01, .255}, {.15, .51 + k * .25, k > 0 ? .255 : .33}, {1, 0, 0}, .36, .02, reed.Times(1.1), .008);
+	{ std::vector<V3> bow; for (int i = 0; i <= 10; i++) { const double t = Pi * i / 10; bow.push_back({.15 + .18 * std::cos(t), .51, .22 + .24 * std::sin(t)}); } s.Tube(bow, .012, .012, 7, reed.Times(.8)); }
+	s.Lathe({-.38, .35, .02}, {{0, 0}, {.042, 0}, {.044, .17}, {.016, .23}, {.016, .30}, {0, .30}}, 14, Made(Surface::Glass, 0x3E6B3A, .15));
+	const Paint plate = Made(Surface::Plain, 0xFBF6E8, .3);
+	for (const V3 &p : {V3{-.35, -.10, .02}, V3{.25, -.25, .02}, V3{-.15, -.52, .02}}) s.Lathe(p, {{0, 0}, {.08, 0}, {.13, .018}, {.125, .022}, {.07, .010}, {0, .010}}, 20, plate);
+	s.Lathe({.25, -.25, .03}, {{0, 0}, {.08, 0}, {.08, .06}, {0, .06}}, 18, Made(Surface::Plain, 0xF2C75A, .6)); // Cheese.
+	s.Beam({-.45, -.12, .06}, {-.25, -.08, .06}, {0, 1, 0}, .085, .06, Made(Surface::Plain, 0xC98A4A, .8), .025); // Bread.
+	for (int i = 0; i < 4; i++) s.Blob({-.15 + .045 * std::cos(i * 1.6), -.52 + .045 * std::sin(i * 1.6), .062 + (i == 3) * .04}, {.034, .034, .032}, 10, Made(Surface::Plain, i % 2 ? 0xD9483B : 0x9BBE3A, .4));
+}
+
 } // namespace
 
 void MakePlace(Shape &s, int i)
@@ -364,6 +454,12 @@ void MakePlace(Shape &s, int i)
 		case piece::HALL_BEAM: HallBeam(s); break;
 		case piece::HALL_VAULT: Vault(s); break;
 		case piece::HALL_END: HallEnd(s); break;
+		case piece::VIEW_DECK: ViewDeck(s); break;
+		case piece::VIEW_RAIL: ViewRail(s); break;
+		case piece::VIEW_SCOPE: ViewScope(s); break;
+		case piece::VIEW_BOARD: ViewBoard(s); break;
+		case piece::EASEL: Easel(s); break;
+		case piece::PICNIC: Picnic(s); break;
 		case piece::GLOW_WHITE: Glow(s, 0xFFF6DC); break;
 		case piece::GLOW_RED: Glow(s, 0xFF3A28); break;
 		case piece::GLOW_GREEN: Glow(s, 0x3DE070); break;
