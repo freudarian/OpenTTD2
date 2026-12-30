@@ -56,6 +56,15 @@ Not in the game yet: smoke of vehicles, trails and lamps of aircraft (`rvart/puf
 - Its cost: compare with `-RvNoShores` on a beach at 20 m height. Most of it is the number of pixels, so a camera low over the beach is the worst place.
 - Nothing may show at canals, locks, docks and shipyards.
 
+## Snow
+
+All pieces of `Art` get snow from their material, by the height and place of each point: reeds and leaves for a part, stones, fences, flower boxes and trees on what looks up. New since 2026-12-30:
+
+- `M_Shore` has ice while snow lies: a shelf of 1 to 6 m along calm banks, with loose pieces before it, old snow on top, and open water in the middle. It grows and melts with the snow. By the sea there is hardly any. The wet ground becomes less. It is part of the sum of `ShoreAt`, so it can be drawn without the engine (`SNOW=1 scene`, `SNOW=1 preview.py`).
+- `M_ArtBare` is `M_Art` without snow, for people, animals, sails and goods that were just put down (`art::KeepsBare`). They got white hair and backs before.
+
+To look at in Unreal: a river in the north with `-RvSnow=1`; the ice must lie flat on the water, without a hard end between two squares.
+
 ## How long a look takes
 
 Things near the camera are found on a worker, about three times in a second. Since 2026-12-30 a look begins nothing new after 8 ms: it shows what is ready, the nearest squares first, and goes on at once. The worker remembers where water is until the land there changes (`FRvNearMemory`), and things that are only seen from close by no longer come in two steps. The things themselves are the same as before, compared over the whole test save.

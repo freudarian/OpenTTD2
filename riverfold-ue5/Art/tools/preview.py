@@ -44,7 +44,11 @@ def material(name):
         way, up, white, over = n.new("ShaderNodeNewGeometry"), n.new("ShaderNodeSeparateXYZ"), n.new("ShaderNodeMapRange"), n.new("ShaderNodeMixRGB")
         link.new(way.outputs["Normal"], up.inputs[0])
         link.new(up.outputs[2], white.inputs[0])
-        white.inputs[1].default_value, white.inputs[2].default_value = .55, .80
+        white.interpolation_type = "SMOOTHSTEP"
+        white.inputs[1].default_value, white.inputs[2].default_value = .45, .80
+        if name == "Leaf":  # As in M_Art: leaves that stand up are white for a part.
+            white.interpolation_type = "LINEAR"
+            white.inputs[1].default_value, white.inputs[2].default_value, white.inputs[4].default_value = -.44, .67, .85
         link.new(white.outputs[0], over.inputs[0])
         link.new(colour, over.inputs[1])
         over.inputs[2].default_value = (.82, .87, .95, 1)

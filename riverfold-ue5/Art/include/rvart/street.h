@@ -164,6 +164,8 @@ struct Piece {
 	bool leaves = false; ///< Many small loose parts: keep their area from far away.
 };
 Piece PieceAt(int index);
+/** People, animals and goods that were just put down: no snow stays on them. */
+bool KeepsBare(int piece);
 /** How soon a piece may be left out far away: 0 never (walls, roof, foot), 1 seen in the outline (chimneys, dormers, trees), 2 on the walls, 3 small things in the garden. */
 int DetailOf(int index);
 /** Kinds of trees on the maps, in the order of rv::TreeKind. */

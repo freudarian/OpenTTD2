@@ -316,6 +316,10 @@ float n1 = RvNoise(P * 0.35), n2 = RvNoise(P * 1.7), n3 = lerp(0.5, RvNoise(P * 
 /* The last wave runs up the ground and back. */
 float run = 0.5 + 0.5 * sin(6.2832 * (t / 6.5 + wide * 2)), edge = -lerp(0.10, 1.5, W) * run * (0.5 + n1);
 float reach = lerp(0.8, 3.2, W) * (0.6 + 0.8 * n1);
+/* Ice grows out from the bank while snow lies, where the water is calm. Open water stays in the middle, for boats and ships. */
+float cold = smoothstep(0.45, 1, White) * (1 - 0.85 * smoothstep(0.25, 0.7, W)), shelf = cold * (1.2 + 3.4 * n1 + 1.1 * n2), out1 = u - shelf;
+float ice = u >= -0.3 && cold > 0.01 ? 1 - smoothstep(-0.12, 0.12, out1) : 0;
+float floe = u >= 0 && out1 > 0 ? smoothstep(0.58, 0.68, n2 * 0.55 + n3 * 0.45) * (1 - smoothstep(0.2, 1.5, out1)) * cold : 0;
 float wet = (1 - smoothstep(reach * 0.3, reach, -u)) * (1 - smoothstep(0.10, lerp(0.30, 0.55, W), high)) * step(u, 0) * (1 - 0.7 * White);
 float film = u < 0 ? smoothstep(-0.10, 0.06, u - edge) * (1 - smoothstep(0.02, 0.12 + 0.3 * W, high)) : 0;
 /* Water that is not deep yet shows its ground. */
@@ -327,9 +331,12 @@ float rim = (1 - smoothstep(0.02, lerp(0.10, 0.28, W), abs(u - edge))) * lerp(0.
 float behind = u > edge ? 0.40 * W * (1 - smoothstep(0.4 * W, 1.8 * W + 0.01, u - 1.2 * W * (n2 - 0.5))) * smoothstep(0.50, 0.72, n3 * 0.6 + n2 * 0.4) : 0;
 float3 ground = lerp(float3(0.058, 0.046, 0.028), float3(0.205, 0.150, 0.090), S) * (0.85 + 0.3 * n2), low = lerp(float3(0.036, 0.056, 0.034), float3(0.105, 0.200, 0.170), S * min(1, W * 2));
 float3 col = ground; Op = wet * 0.82; Rough = lerp(0.42, 0.22, S);
-float3 cols[3] = {ground * 0.8, low, float3(0.72, 0.76, 0.76)};
-float3 thick = saturate(float3(film * 0.55, shallow, max(max(wave, rim), behind))), dull = float3(0.06, 0.08, 0.65);
-for (int i = 0; i < 3; i++) { float both = thick[i] + Op * (1 - thick[i]), k = thick[i] / max(both, 1e-4); col = lerp(col, cols[i], k); Rough = lerp(Rough, dull[i], k); Op = both; }
+/* Grey-green ice with old snow blown over it, and a bright broken edge. */
+float drift = smoothstep(0.42, 0.66, n1 * 0.5 + n2 * 0.5 + 0.12 * n3) * 0.85, brim = 1 - smoothstep(0, 0.5, abs(out1 + 0.12));
+float3 frozen = lerp(lerp(float3(0.30, 0.40, 0.42), float3(0.72, 0.76, 0.82), drift), float3(0.66, 0.74, 0.78), brim * 0.6);
+float4 thick = saturate(float4(film * 0.55, shallow, max(max(wave, rim), behind), max(ice * 0.93, floe * 0.85))), dull = float4(0.06, 0.08, 0.65, lerp(0.22, 0.62, drift));
+float3 cols[4] = {ground * 0.8, low, float3(0.72, 0.76, 0.76), frozen};
+for (int i = 0; i < 4; i++) { float both = thick[i] + Op * (1 - thick[i]), k = thick[i] / max(both, 1e-4); col = lerp(col, cols[i], k); Rough = lerp(Rough, dull[i], k); Op = both; }
 Op *= shown;
 return col;
 )"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"VC", Join}, {"White", K.Weather(false)}}, {{"Rough", CMOT_Float1}, {"Op", CMOT_Float1}});
@@ -603,9 +610,11 @@ return col;
 		Connect(E->Roughness, C, 1);
 		K.Finish(true, true);
 	}
+	/* M_ArtBare is the same without snow, for people, animals and goods. */
+	for (bool bBare : {false, true})
 	{
 		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
-		FMaterialMaker K(TEXT("M_Art"));
+		FMaterialMaker K(bBare ? TEXT("M_ArtBare") : TEXT("M_Art"));
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
 		Paint->ConstDefaultValue = FLinearColor::White;
@@ -633,7 +642,7 @@ Glow = lamp * LampGlow * lerp(step(Random * 0.98 + 0.01, Lamps) * float3(1, 0.80
 Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* Signals: also by day. A lens that is off has a dark tint. */
 Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(floor(Q.xy / 1.9) + Random * 13));
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"White", K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"White", bBare ? K.Code(TEXT("return 0.0;"), CMOT_Float1, {}) : K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
@@ -1166,7 +1175,7 @@ static void MakePieces()
 			S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
 			if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
 		}
-		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : TEXT("M_Art"));
+		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : rv::art::KeepsBare(i) ? TEXT("M_ArtBare") : TEXT("M_Art"));
 	}
 }
 

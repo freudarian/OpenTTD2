@@ -237,7 +237,7 @@ ShoreStrip BuildShoreStrip(const BankArt &bank, const std::function<bool(double 
 	return out;
 }
 
-ShoreLook ShoreAt(const ShorePoint &p, double t)
+ShoreLook ShoreAt(const ShorePoint &p, double t, double white)
 {
 	/* Keep this the same as M_Shore in SHORE.md and RvMakeAssets. */
 	auto hash = [](double x, double y) { uint32_t h = static_cast<uint32_t>(static_cast<int32_t>(std::floor(x))) * 0x9E3779B1u + static_cast<uint32_t>(static_cast<int32_t>(std::floor(y))) * 0x85EBCA77u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13; h *= 0x297A2D39u; h ^= h >> 15; return (h >> 8) / 16777216.0; };
@@ -249,7 +249,11 @@ ShoreLook ShoreAt(const ShorePoint &p, double t)
 	/* The last wave runs up the ground and back. */
 	const double run = .5 + .5 * std::sin(6.2832 * (t / 6.5 + wide * 2)), edge = -std::lerp(.10, 1.5, W) * run * (.5 + n1);
 	const double reach = std::lerp(.8, 3.2, W) * (.6 + .8 * n1);
-	const double wet = step(reach, reach * .3, -u) * step(std::lerp(.30, .55, W), .10, p.high) * (u < 0 ? 1 : 0);
+	/* Ice grows out from the bank while snow lies, where the water is calm. Open water stays in the middle, for boats and ships. */
+	const double cold = step(.45, 1, white) * (1 - .85 * step(.25, .7, W)), shelf = cold * (1.2 + 3.4 * n1 + 1.1 * n2), far = u - shelf;
+	const double ice = u >= -.3 && cold > .01 ? step(.12, -.12, far) : 0;
+	const double floe = u >= 0 && far > 0 ? step(.58, .68, n2 * .55 + n3 * .45) * step(1.5, .2, far) * cold : 0; // Loose pieces before it.
+	const double wet = step(reach, reach * .3, -u) * step(std::lerp(.30, .55, W), .10, p.high) * (u < 0 ? 1 : 0) * (1 - .7 * white);
 	const double film = u < 0 ? step(-.10, .06, u - edge) * step(.12 + .3 * W, .02, p.high) : 0;
 	/* Water that is not deep yet shows its ground. */
 	const double shallow = u >= 0 ? .80 * sat(1 - u / (std::lerp(1.3, 6.5, S * W) * (.7 + .6 * n1))) : 0;
@@ -266,6 +270,10 @@ ShoreLook ShoreAt(const ShorePoint &p, double t)
 	over(ground * .8, film * .55, .06);
 	over(low, shallow, .08);
 	over({.72, .76, .76}, std::max({wave, rim, behind}), .65);
+	/* Grey-green ice with old snow blown over it, and a bright broken edge. */
+	const double drift = step(.42, .66, n1 * .5 + n2 * .5 + .12 * n3) * .85, brim = step(.5, .0, std::abs(far + .12));
+	const V3 frozen = Mix(Mix(V3{.30, .40, .42}, V3{.72, .76, .82}, drift), V3{.66, .74, .78}, brim * .6);
+	over(frozen, std::max(ice * .93, floe * .85), std::lerp(.22, .62, drift));
 	out.opacity *= p.there;
 	return out;
 }
