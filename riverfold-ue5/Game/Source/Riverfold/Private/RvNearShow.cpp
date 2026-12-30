@@ -20,6 +20,7 @@ struct FRvNearShown
 	TMap<uint64, TArray<UTextRenderComponent*>> Words;
 	TArray<UTextRenderComponent*> SpareWords;
 	UE::Tasks::TTask<TSharedPtr<FRvNearFound>> Finding;
+	TSharedPtr<FRvNearMemory, ESPMode::ThreadSafe> Memory = MakeShared<FRvNearMemory, ESPMode::ThreadSafe>(); ///< Belongs to the worker while Finding runs.
 	double Asked = -1e9;
 	double Slowest = 0;
 };
@@ -41,6 +42,7 @@ void ARvWorld::UpdateNear(float Delta)
 	{
 		const TSharedPtr<FRvNearFound> Found = N.Finding.GetResult();
 		N.Finding = {};
+		if (Found->bMore) N.Asked = -1e9;                 // Go on at once.
 		auto Drop = [&](uint64 Key) {
 			FRvThingPtr Old;
 			if (!N.Things.RemoveAndCopyValue(Key, Old)) return;
@@ -113,6 +115,8 @@ void ARvWorld::UpdateNear(float Delta)
 		Ask.Now = Moment;
 		Ask.Eye = ViewPoint;
 		Ask.bPeople = !bNight && Sky.rain < 0.5 && SkyWhite < 0.5;
+		static const bool bAll = FParse::Param(FCommandLine::Get(), TEXT("RvNearAll"));
+		Ask.Memory = N.Memory; Ask.Most = bAll ? 0 : 0.008;
 		for (const auto& [Key, T] : N.Things) Ask.Have.Add(Key, {T->State, T->Level});
 		N.Finding = UE::Tasks::Launch(TEXT("RvNear"), [Shared = Shared, Ask = MoveTemp(Ask)]() -> TSharedPtr<FRvNearFound> {
 			const FRvReading May(*Shared);

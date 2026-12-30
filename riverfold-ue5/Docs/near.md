@@ -45,6 +45,19 @@ Not in the game yet: smoke of vehicles, trails and lamps of aircraft (`rvart/puf
 - Its cost: compare with `-RvNoShores` on a beach at 20 m height. Most of it is the number of pixels, so a camera low over the beach is the worst place.
 - Nothing may show at canals, locks, docks and shipyards.
 
+## How long a look takes
+
+Things near the camera are found on a worker, about three times in a second. Since 2026-12-30 a look begins nothing new after 8 ms: it shows what is ready, the nearest squares first, and goes on at once. The worker remembers where water is until the land there changes (`FRvNearMemory`), and things that are only seen from close by no longer come in two steps. The things themselves are the same as before, compared over the whole test save.
+
+| Flight over the rich test save, 60 m high, 150 m/s | before | now |
+| --- | --- | --- |
+| first look at a bend of the river | 163 ms | 16 ms, and the rest in the next looks |
+| middle look | 7.5 ms | 0.9 ms |
+| one look in 20 takes longer than | 30 ms | 7 ms |
+| slowest look | 67 ms | 16 ms |
+
+Measured on Linux with `FLY=150 scene` (see `Game/Check`; `MOST=0` makes everything in one look), not in Unreal. Banks came in at 329 m or further away. `-RvNearAll` does the same in the game, to compare.
+
 ## Industries that wake up
 
 An industry without transport stands still. When something is taken there (`LifeOf` above 0), wheels, belts and cranes turn, cows, sheep and hens come out one after the other, chimneys smoke, fields get crops, and more lamps burn.

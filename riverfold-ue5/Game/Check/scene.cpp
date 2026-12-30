@@ -37,6 +37,27 @@ int main(int argc, char** argv)
 	TSharedPtr<FRvMoment> Last = Moment(*W, nullptr); extern void Feast(World&); Feast(*W); extern void Stations_(World&, const Parallel&); Stations_(*W, par);
 	for (int i = 0; i < atoi(argv[2]); i++) { W->Step(&par); if (i % 10 == 0) Last = Moment(*W, Last.Get()); }
 	const TSharedPtr<FRvMoment> M = Moment(*W, Last.Get());
+	/* FLY=1: a flight low over the map, with a look every 0.3 s as in the game. What does each look cost, and how late do things come? */
+	if (std::getenv("FLY"))
+	{
+		const double Fast = atof(std::getenv("FLY")) > 1 ? atof(std::getenv("FLY")) : 150;
+		std::vector<double> Costs; double Worst = 0, Closest = 1e9; int Late = 0; FVector At;
+		const double Most = std::getenv("MOST") ? atof(std::getenv("MOST")) / 1000 : 0.008;
+		for (const auto& [From, To] : std::vector<std::pair<Vec2, Vec2>>{{{-3300, -3400}, {3000, -3300}}, {{-3300, 1500}, {-1500, 1300}}, {{1500, -1700}, {3200, 1200}}, {{-2800, 3500}, {-2700, -3500}}}) {
+			FRvNearAsk A; A.Now = M; A.Most = Most; A.Memory = MakeShared<FRvNearMemory, ESPMode::ThreadSafe>(); const Vec2 Way = (To - From).Unit(); const double Long = (To - From).Length();
+			for (double d = 0, Step = 0; d < Long; d += Step) {
+				const Vec2 P = From + Way * d; A.Eye = FVector(P.x, P.y, W->land.Height(P.x, P.y) + 60);
+				const double t = FPlatformTime::Seconds(); const auto F = FindNear(W->land, A); const double c = FPlatformTime::Seconds() - t;
+				Step = Fast * (F->bMore ? c + 0.02 : 0.3); Late += F->bMore;
+				if (d > Fast) for (auto& T : F->Fresh) if (T->What == ERvNear::Bank && !A.Have.Contains(T->Key)) Closest = std::min(Closest, FVector::Dist2D(T->Middle, A.Eye) - 90);
+				if (d > 0) { Costs.push_back(c); if (c > Worst) { Worst = c; At = A.Eye; } } else printf("the first look %.1f ms\n", c * 1000);
+				for (const uint64 K : F->Gone) A.Have.Remove(K); for (auto& T : F->Fresh) A.Have.Add(T->Key, {T->State, T->Level});
+			}
+		}
+		std::sort(Costs.begin(), Costs.end()); double Sum = 0; for (double c : Costs) Sum += c;
+		printf("%zu looks: middle %.1f ms, mean %.1f, 1 in 20 above %.1f, worst %.1f at %.0f %.0f; %d were not ready, the nearest bank came at %.0f m\n", Costs.size(), Costs[Costs.size() / 2] * 1000, Sum / Costs.size() * 1000, Costs[Costs.size() * 19 / 20] * 1000, Worst * 1000, At.X, At.Y, Late, Closest);
+		return 0;
+	}
 	/* WORKS=1: every industry with what moves and smokes there, asleep and awake. */
 	if (std::getenv("WORKS"))
 	{

@@ -46,7 +46,7 @@ int main(int argc, char **argv)
 	std::vector<Placement> street = houses == -30300 ? SampleFences(body) : houses == -30200 ? SampleWaiting(body) : houses <= -30100 ? SampleFeast(-houses - 30100, 3.1, body) : houses <= -30000 ? SampleBuild(-houses - 30000, 3.1, body) : houses <= -20000 ? SampleStation(body, static_cast<StationLook>((-houses - 20000) % 10), true, (-houses - 20000) / 10 % 10, std::array{Clime::Mild, Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[(-houses - 20000) / 100 % 6], (-houses - 20000) / 100 % 10 != 4) : houses <= -10000 ? SampleWorks((-houses - 10000) % 100, 5.3, (-houses - 10000) / 1000 % 10 > 0, (-houses - 10000) / 100 % 10, std::array{Clime::Mild, Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[(-houses - 10000) / 1000 % 6], (-houses - 10000) / 1000 % 10 != 4) : houses <= -2200 ? SampleShore((-houses - 2200) % 10, seed * .37 + (-houses - 2200) / 10 * .1, body) : houses <= -2100 ? SampleQuarter(houses != -2101, seed, houses == -2102 ? Clime::Hot : houses == -2103 ? Clime::Cold : houses == -2105 ? Clime::Toy : Clime::Mild, houses == -2104 ? 1990 : 1900) : houses > 0 ? SampleStreet(houses, seed) : houses == 0 ? SampleWoods(seed) : houses == -10 ? SampleVillage(seed) : houses == -11 ? SampleKinds(body, false) : houses == -12 ? SampleKinds(body, true) : houses == -20 ? SampleTunnels(body) : houses <= -2000 ? SampleNight(-houses - 2000, lights, body) : houses <= -1900 ? SamplePlace(-houses - 1900, body) : houses <= -1800 ? SampleTrouble(-houses - 1800, body) : houses <= -1700 ? SampleHead(-houses - 1700) : houses <= -1600 ? SampleWall(-houses - 1600, body) : houses <= -1500 ? SampleStation(body, static_cast<StationLook>(-houses - 1500)) : houses <= -1400 ? SampleLife((-houses - 1400) % 10, seed * .37 + (-houses - 1400) / 10 * .1, body) : houses <= -1300 ? SampleLandmark(-houses - 1300, body) : houses <= -1200 ? SampleLeaf(-houses - 1200, body) : houses <= -1100 ? SampleWay(-houses - 1100, body) : houses <= -1000 ? SampleRoadside(-houses - 1000, body) : houses <= -900 ? SampleAirport(-houses - 900, body) : houses <= -800 ? SamplePlanes(-houses - 800, body) : houses <= -700 ? SampleHarbour(-houses - 700, body) : houses <= -600 ? SampleBoats(-houses - 600, body) : houses <= -500 ? SampleCanal(-houses - 500, body) : houses <= -400 ? SampleCars(-houses - 400, body) : houses <= -300 ? SampleRoad(-houses - 300, body) : houses <= -200 ? SampleTown(-houses - 200) : houses <= -100 ? SampleWorks(-houses - 100, -1) : houses <= -30 ? SampleWorks(-houses - 30, 5.3) : houses <= -13 && houses > -20 ? SampleWorks(-houses - 13, -1) : houses == -7 ? SampleTrains(body) : houses == -8 ? SampleBridges(body) : houses == -9 ? SampleYard(body, 1) : houses <= -3 ? SampleWorks(-houses - 3, 5.3) : houses == -2 ? SampleTrees() : SampleStation(body);
 	if (std::getenv("FAR") != nullptr) { // The same as one simple shape.
 		FarTown far = JoinFar(street, {});
-		body = std::move(far.shape);
+		body.triangles.insert(body.triangles.end(), far.shape.triangles.begin(), far.shape.triangles.end());
 		street = std::move(far.rest);
 		street.push_back({piece::COUNT, {}, 1, {1, 1, 1}});
 	} else
@@ -58,7 +58,9 @@ int main(int argc, char **argv)
 	if (f == nullptr) return 1;
 	Number(f, static_cast<int>(used.size()));
 	for (int i : used) {
-		const Shape s = i == piece::COUNT ? body : MakePiece(i);
+		Shape s = i == piece::COUNT ? body : MakePiece(i);
+		/* What is left from far away in the game, when loose leaves have vanished. */
+		if (std::getenv("BARE") != nullptr && i != piece::COUNT && !PieceAt(i).leaves) std::erase_if(s.triangles, [](const Triangle &t) { return t.paint.surface == Surface::Leaf; });
 		Number(f, i);
 		Number(f, static_cast<int>(s.triangles.size()));
 		for (const Triangle &t : s.triangles) {

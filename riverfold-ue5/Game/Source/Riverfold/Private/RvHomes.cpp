@@ -510,10 +510,9 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
 	}
 	else
 	{
-		/* Not yet in the jungle: roofs of leaves there show their laths from a little way off, as if they were broken. */
-		if (const bool bDry = RvDryAt(Land, Site.Middle()); RvVaried() && (Clime != art::Clime::Hot || bDry))
+		if (RvVaried())
 		{
-			Works.varied = true; Works.clime = Clime; Works.dry = bDry;
+			Works.varied = true; Works.clime = Clime; Works.dry = RvDryAt(Land, Site.Middle());
 			Works.ground = [this](double X, double Y) { return Land.Height(X, Y); };
 		}
 		Look = art::BuildWorks(Works);
