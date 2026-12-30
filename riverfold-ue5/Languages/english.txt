@@ -10838,8 +10838,6 @@ en Nothing here is about to leave.
 # to
 en Copy which
 # to
-en The {1} is not for sale any more.
-# to
 en Copy, same orders
 # to
 en Buy one as another that you have, and share its orders
@@ -11872,13 +11870,15 @@ en Put it into a group
 # to
 en You have no groups yet. Make one in the window for groups.
 # to
+en The {1} is not for sale any more.
+# to
 en In which
+# to
+en {1} for it.
 # to
 en Buy another one that shares its orders
 # to
 en Buy another one with a list of orders of its own
-# to
-en {1} for it.
 # to
 en It brings {1}
 # to
