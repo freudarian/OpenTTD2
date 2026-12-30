@@ -257,7 +257,7 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 		if (UiMustWait())
 		{
 			if (bHit && bOver && !bHandDown) bHandDown = true;
-			if (bHandDown && !bDown) { bHandDown = false; if (bOver && HandLater.Num() < 16) HandLater.Add(At); }
+			if (bHandDown && !bDown) { bHandDown = false; if (bOver && HandLater.Num() < MOST_LATER) HandLater.Add(At); else if (bOver) TellWait(); }
 			return;
 		}
 		if (HandLater.Num())
@@ -356,10 +356,12 @@ bool ARvPlayer::UiMustWait() const
 	return false;
 }
 
+void ARvPlayer::TellWait() { Tell(TEXT("Wait a moment: the host has not answered yet"), false); }
+
 void ARvPlayer::DoClick(const FUiAct& Click, const rvui::Given& Given)
 {
 	if (!Click.On || Click.Act.commands.empty() || !(UiMustWait() || UiLater.size())) { DoUi(Click.Act, Click.Slot, Click.bInPlace); return; }
-	if (UiLater.size() < 16) UiLater.push_back({Click.Slot, Click.On, Given});
+	if (UiLater.size() < size_t(MOST_LATER)) UiLater.push_back({Click.Slot, Click.On, Given}); else TellWait();
 }
 
 /** The answer is there: the next click that waited, in its window as it is now. */
@@ -397,7 +399,7 @@ bool ARvPlayer::GoOnUi(FUiWork Work)
 			if (Work.bShelf) { HearUi(Work, ShelfDo(C)); continue; }
 			const FRvDone R = World->Do(C.what);
 			if (R.bSent && Work.Act.each && !Work.Act.with_new) continue; // Many at once, such as starting all trains: they don't need each other.
-			if (R.bSent) { UiWaits.emplace(R.Number, MoveTemp(Work)); return true; } // HearHost goes on.
+			if (R.bSent) { UiWaits.insert_or_assign(R.Number, MoveTemp(Work)); return true; } // HearHost goes on.
 			HearUi(Work, R);
 		}
 		/* More commands for what was just made: a new point goes into the orders this way. */

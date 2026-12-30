@@ -45,6 +45,7 @@ void ARvWorld::ShowLoose()
 			const int32 Room = FMath::Max(Where.Num(), Before * 3 / 2);
 			TArray<FTransform> More;
 			for (int32 i = Before; i < Room; i++) More.Add(Where.IsValidIndex(i) ? Where[i] : Hidden);
+			RvCheckPlaces(Part, More);
 			Part->AddInstances(More, false, true, false);
 			Last.Append(More);
 		}
@@ -55,6 +56,7 @@ void ARvWorld::ShowLoose()
 		if (bMoved || Loose.bMoved[k])
 		{
 			for (int32 i = 0; i < Where.Num(); i++) if (FVector::DistSquared(Where[i].GetLocation(), Last[i].GetLocation()) > 1e6) Last[i] = Where[i];
+			RvCheckPlaces(Part, Where);
 			Part->BatchUpdateInstancesTransforms(0, Where, Last, true, false, false);
 		}
 		Loose.bMoved[k] = bMoved;
@@ -904,6 +906,7 @@ void ARvWorld::UpdateSmoke(float Delta)
 	TArray<float> Data;
 	Where.Reserve(All.Num()); Data.Reserve(All.Num() * 4);
 	for (const FRvSoft& S : All) { Where.Add(S.Where); Data.Append({S.Colour.R, S.Colour.G, S.Colour.B, S.Colour.A}); }
+	RvCheckPlaces(PuffPart, Where);
 	if (Where.Num() == PuffPart->GetInstanceCount()) { if (Where.Num()) PuffPart->BatchUpdateInstancesTransforms(0, Where, true, false, true); }
 	else { PuffPart->ClearInstances(); if (Where.Num()) PuffPart->AddInstances(Where, false, true, false); }
 	if (Where.Num()) PuffPart->SetCustomData(0, Where.Num() - 1, Data, true);

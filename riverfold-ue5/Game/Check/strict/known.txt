@@ -129,6 +129,7 @@ StaticMeshResources.h: FStaticMeshLODResources FStaticMeshRenderData FStaticMesh
 Tasks/Task.h: UE::Tasks::ETaskPriority UE::Tasks::TTask
 TextureResource.h: FTexture FTextureResource
 UObject/SavePackage.h: FSavePackageArgs
+UObject/UObjectGlobals.h: FCoreUObjectDelegates
 UnrealClient.h: FScreenshotRequest FViewport
 Windows/AllowWindowsPlatformTypes.h:
 Windows/HideWindowsPlatformTypes.h:

@@ -139,6 +139,7 @@ typedef TIntPoint<int32> FIntPoint;
 inline uint32 GetTypeHash(const FIntPoint&) { return 0; }
 struct FIntVector { int32 X = 0, Y = 0, Z = 0; FIntVector() = default; FIntVector(int32 a, int32 b, int32 c) : X(a), Y(b), Z(c) {} bool operator==(const FIntVector&) const = default; };
 inline uint32 GetTypeHash(const FIntVector&) { return 0; }
+struct FString;
 template <class T> struct RvVec3;
 template <class T> struct RvVec2
 {
@@ -167,7 +168,7 @@ template <class T> struct RvVec3
 	RvVec3 operator*(T) const { return *this; } RvVec3 operator/(T) const { return *this; } RvVec3 operator+(T) const { return *this; } RvVec3 operator-(T) const { return *this; } RvVec3 operator-() const { return *this; }
 	RvVec3& operator+=(const RvVec3&) { return *this; } RvVec3& operator-=(const RvVec3&) { return *this; } RvVec3& operator*=(T) { return *this; } RvVec3& operator/=(T) { return *this; }
 	bool operator==(const RvVec3&) const = default; T operator|(const RvVec3&) const { return X; } RvVec3 operator^(const RvVec3&) const { return *this; }
-	T Size() const { return X; } T Length() const { return X; } T Size2D() const { return X; } T SizeSquared() const { return X; } T SizeSquared2D() const { return X; } bool IsZero() const { return true; } bool IsNearlyZero(T = 0) const { return true; } bool Normalize(T = 0) { return true; } bool Equals(const RvVec3&, T = 0) const { return true; }
+	T Size() const { return X; } T Length() const { return X; } FString ToString() const; T GetAbsMax() const { return X; } T Size2D() const { return X; } T SizeSquared() const { return X; } T SizeSquared2D() const { return X; } bool IsZero() const { return true; } bool IsNearlyZero(T = 0) const { return true; } bool Normalize(T = 0) { return true; } bool Equals(const RvVec3&, T = 0) const { return true; }
 	RvVec3 GetSafeNormal(T = 0, const RvVec3& = RvVec3()) const { return *this; } RvVec3 GetSafeNormal2D(T = 0) const { return *this; } RvVec3 GetUnsafeNormal() const { return *this; } RvVec3 RotateAngleAxis(T, const RvVec3&) const { return *this; } FRotator Rotation() const;
 	static T Dist(const RvVec3&, const RvVec3&) { return 0; } static T Distance(const RvVec3&, const RvVec3&) { return 0; } static T Dist2D(const RvVec3&, const RvVec3&) { return 0; } static T DistSquared(const RvVec3&, const RvVec3&) { return 0; } static T DistSquared2D(const RvVec3&, const RvVec3&) { return 0; }
 	static T DotProduct(const RvVec3&, const RvVec3&) { return 0; } static RvVec3 CrossProduct(const RvVec3& a, const RvVec3&) { return a; } RvVec3 Cross(const RvVec3&) const { return *this; } T Dot(const RvVec3&) const { return X; }
@@ -187,7 +188,7 @@ struct FQuat; struct FMatrix { FQuat ToQuat() const; FMatrix() = default; FMatri
 struct FQuat { double X = 0, Y = 0, Z = 0, W = 1; FQuat() = default; explicit FQuat(const FMatrix&) {} explicit FQuat(const FRotator&) {} FQuat(FVector, double) {} static const FQuat Identity; FVector RotateVector(const FVector& v) const { return v; } FQuat operator*(const FQuat&) const { return *this; } bool operator==(const FQuat&) const = default; };
 inline const FQuat FQuat::Identity; inline FQuat FMatrix::ToQuat() const { return {}; } inline FQuat FRotator::Quaternion() const { return {}; }
 struct FRotationMatrix : FMatrix { explicit FRotationMatrix(const FRotator&) {} static FMatrix MakeFromX(const FVector&) { return {}; } static FMatrix MakeFromXZ(const FVector&, const FVector&) { return {}; } static FMatrix MakeFromZX(const FVector&, const FVector&) { return {}; } };
-struct FTransform { FTransform() = default; explicit FTransform(const FVector&) {} explicit FTransform(const FQuat&) {} explicit FTransform(const FRotator&) {} FTransform(const FQuat&, const FVector&, const FVector& = FVector::OneVector) {} FTransform(const FRotator&, const FVector&, const FVector& = FVector::OneVector) {} static const FTransform Identity; FVector GetLocation() const { return {}; } FVector GetTranslation() const { return {}; } void SetLocation(const FVector&) {} bool Equals(const FTransform&, double = 1e-4) const { return true; } FVector TransformPosition(const FVector& v) const { return v; } };
+struct FTransform { FTransform() = default; explicit FTransform(const FVector&) {} explicit FTransform(const FQuat&) {} explicit FTransform(const FRotator&) {} FTransform(const FQuat&, const FVector&, const FVector& = FVector::OneVector) {} FTransform(const FRotator&, const FVector&, const FVector& = FVector::OneVector) {} static const FTransform Identity; FVector GetLocation() const { return {}; } FVector GetTranslation() const { return {}; } FVector GetScale3D() const { return {}; } bool ContainsNaN() const { return false; } FString ToHumanReadableString() const; void SetLocation(const FVector&) {} bool Equals(const FTransform&, double = 1e-4) const { return true; } FVector TransformPosition(const FVector& v) const { return v; } };
 inline const FTransform FTransform::Identity;
 template <class T> RvVec3<T>::RvVec3(const FVector4f& v) : X(T(v.X)), Y(T(v.Y)), Z(T(v.Z)) {}
 struct FMatrix44f { static const FMatrix44f Identity; FVector4f TransformPosition(const FVector3f&) const { return {}; } FVector4f TransformVector(const FVector3f&) const { return {}; } }; inline const FMatrix44f FMatrix44f::Identity;
@@ -336,4 +337,4 @@ template <class T> T* NewObject(UObject* = nullptr) { static_assert(std::is_base
 template <class T> T* LoadObject(UObject*, const TCHAR*, const TCHAR* = nullptr, uint32 = 0) { static_assert(std::is_base_of_v<UObject, T>); return nullptr; }
 template <class T> struct TSubclassOf { TSubclassOf() = default; TSubclassOf(UClass*) {} TSubclassOf& operator=(UClass*) { return *this; } };
 template <class T> const T* GetDefault() { return nullptr; } template <class T> T* GetMutableDefault() { return nullptr; }
-inline uint64 GFrameCounter = 0;
+inline uint64 GFrameCounter = 0; inline double GStartTime = 0;

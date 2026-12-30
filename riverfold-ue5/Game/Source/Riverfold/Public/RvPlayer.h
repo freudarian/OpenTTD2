@@ -250,6 +250,9 @@ public:
 	struct FUiLater { int32 Slot = -1; rvui::Clicked On; rvui::Given Given; };
 	std::deque<FUiLater> UiLater;
 	TArray<FVector> HandLater;               ///< Places where the tool Add stops was clicked in that time.
+	uint32 WasVisit = 0;                     ///< URvEvening::Visit, when these were last looked at.
+	static constexpr int32 MOST_LATER = 16;  ///< More clicks than this don't wait: the player hears it.
+	void TellWait();
 	bool UiMustWait() const;                 ///< A command is under way whose result the next click has to see.
 	void DoLater();
 	void DoClick(const FUiAct& Click, const rvui::Given& Given); ///< At once, or when the command before it has come back.
