@@ -86,6 +86,7 @@ struct Mover {
 
 	/* Not saved. */
 	int ghost = -1;                        ///< The queue of the old lane.
+	bool as_before = false;                ///< Only while roads change: everything on its way is as it was.
 	double top = 14;                       ///< Highest speed.
 	double pull = 12;                      ///< Watts for each kilogram.
 };
@@ -242,7 +243,7 @@ private:
 	void Bind(Strip &strip) const;
 	void Enter(Mover &mover, int queue, double at);
 	void Leave(Mover &mover, int queue);
-	void Register(Mover &mover);           ///< On all its strips, and what it has borrowed.
+	void Register(Mover &mover, const std::vector<int> *number = nullptr); ///< On all its strips, and what it has borrowed. @param number New numbers of its queues, when its roads are as they were.
 	void Unregister(Mover &mover);
 	void Thin();
 	double PlaceIn(const Mover &mover, int queue) const; ///< Its front, along that strip.

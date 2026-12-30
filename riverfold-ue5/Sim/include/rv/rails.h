@@ -104,7 +104,7 @@ public:
 
 	/** Bridges with a speed limit. */
 	struct Slow { double from, to, speed; };
-	const std::vector<Slow> &SlowOf(uint32_t edge) const { return this->on[edge].slow; }
+	const std::vector<Slow> &SlowOf(uint32_t edge) const { return this->On(edge).slow; }
 	/** Metres from a place to the next switch or crossing in a direction. Looking back from a signal: the longest train that can wait there. 1e9: none near. */
 	double RoomBehind(Part p, double s) const;
 	bool Fouled(uint32_t edge, double s) const; ///< A train that ends here would touch one on another track.
@@ -118,7 +118,11 @@ private:
 		std::vector<double> cuts;          ///< Places of signals.
 		std::vector<int> pieces;           ///< One more than cuts.
 	};
-	std::vector<OnEdge> on;                ///< For each edge.
+	std::vector<uint32_t> ids;             ///< Of all tracks, in order.
+	std::vector<OnEdge> on;                ///< For each of them, behind an empty one.
+	std::vector<uint32_t> place;           ///< For each edge: where it is in that list. 0: not a track.
+	const OnEdge &On(uint32_t edge) const { return this->on[edge < this->place.size() ? this->place[edge] : 0]; }
+	OnEdge &On(uint32_t edge) { return this->on[edge < this->place.size() ? this->place[edge] : 0]; }
 	std::map<uint32_t, uint32_t> depot_at;
 	std::vector<uint8_t> by_path;
 };

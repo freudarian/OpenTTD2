@@ -1,6 +1,7 @@
 // Riverfold: what vehicles must know about roads: lanes, turns at crossings, level crossings, and depots beside the road.
 // See Docs/roads.md.
 #pragma once
+#include "rv/pages.h"
 #include "rv/station.h"
 #include <unordered_map>
 
@@ -106,8 +107,8 @@ public:
 	Lanes(NetworkPtr net, StreetsPtr streets, const Lanes *before);
 
 	const Edge &Get(uint32_t edge) const { return *this->net->GetEdge(edge); }
-	const Street *Of(uint32_t edge) const { return edge < this->street.size() ? this->street[edge].get() : nullptr; } ///< Null: not a road.
-	const Crossing *At(uint32_t node) const { return node < this->crossing.size() ? this->crossing[node].get() : nullptr; }
+	const Street *Of(uint32_t edge) const { return this->street[edge]; } ///< Null: not a road.
+	const Crossing *At(uint32_t node) const { return this->crossing[node]; }
 	uint32_t EndOf(Way w) const { const Edge &e = this->Get(w.edge); return w.forward ? e.b : e.a; }
 	int LanesOf(Way w) const { const Street *s = this->Of(w.edge); return s ? s->lanes[w.forward] : 0; }
 	/** Distances in the direction of travel. A lane begins behind the crossing where it comes from. */
@@ -121,11 +122,18 @@ public:
 	void TurnsFrom(Lane from, Way to, std::vector<uint16_t> &out, bool tram = false) const;
 	const Turn *Find(Lane from, Lane to) const;
 	bool Serves(Way w, const Berth &berth) const { return berth.edge == w.edge && (berth.side == this->Kerb()) == w.forward; } ///< A vehicle that drives there can stop at it.
+	/** How many queues there are on each road and at each node. In lists of their own, because all of them are counted at every change of a road. */
+	struct Count { int queues = 0; bool gates = false; };
+	const std::vector<Count> &LaneCounts() const { return this->lane_count; }
+	const std::vector<Count> &TurnCounts() const { return this->turn_count; }
 	int Kerb() const { return this->streets->left_hand ? -1 : 1; } ///< Which side the kerb of the forward lanes is on: 1 is Left().
 
 private:
-	std::vector<std::shared_ptr<const Street>> street;     ///< For each edge.
-	std::vector<std::shared_ptr<const Crossing>> crossing; ///< For each node.
+	Pages<Street> street;                  ///< For each edge.
+	Pages<Crossing> crossing;              ///< For each node.
+	std::vector<double> speeds;            ///< For each edge.
+	std::vector<Count> lane_count, turn_count; ///< For each edge and each node.
+	std::vector<uint32_t> over;            ///< Roads with a level crossing.
 	std::shared_ptr<const Street> MakeStreet(const Edge &edge) const;
 	std::shared_ptr<const Crossing> MakeCrossing(const Node &node) const;
 };
