@@ -9692,8 +9692,6 @@ en The pictures per second, small in the corner
 # Ui loop
 en This saved game can't get another name.
 # to
-en The new file can't be written. Is the disk full?
-# to
 en Continue
 # to
 en The new file can't be written.
