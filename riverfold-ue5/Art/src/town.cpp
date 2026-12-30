@@ -697,13 +697,32 @@ private:
 		this->Add(piece::MARKET_SIGN, this->At({front + .2, w * .22, z + .1}), this->wood);
 		for (int i = 0; i < static_cast<int>(w / 3); i++) if (i % 4 != 3) this->Add(piece::SUN_PANELS, this->At({-d * .2, -w / 2 + 2 + i * 2.7, z + .12}));
 		for (int i = 0; i < static_cast<int>(w / CITY_BAY); i++) this->Add(piece::AWNING, this->At({front + .18, (i + .5) * w / static_cast<int>(w / CITY_BAY) - w / 2, 3.0}), this->wood * 1.2, {1, 1.05, 1});
-		/* Paving and places for cars. */
-		const int nx = 2, ny = std::max(2, static_cast<int>(w / 4));
-		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) this->Add(piece::FLAT_ROOF, this->At({front + (i + .5) * 3.7, (k + .5) * w / ny - w / 2, .05}), WHITE, {3.7 / 4, w / ny / 4, 1});
-		for (int k = 0; k <= static_cast<int>(w / 2.8); k++) if (std::abs(k * 2.8 - w / 2) > 3.2) this->Add(piece::PARK_LINE, this->At({front + 5.0, k * 2.8 - w / 2 + .1, .055}));
-		this->Add(piece::TROLLEYS, this->At({front + 1.3, -w * .17, .05}));
-		this->Add(piece::TROLLEYS, this->At({front + 1.3, w * .36, .05}));
-		for (double k : {-1.0, 1.0}) { this->Add(piece::STREET_LAMP, this->At({front + 6.9, k * 2.6, .05})); this->Lamp({front + 6.9, k * 2.6, 3.4}, 11); this->Stand(piece::APPLE, front + 6.2, k * (w / 2 - .8), 0, .6); }
+		/* Paving and places for cars. It begins level at the doors, and comes down to the land at the road. */
+		const bool lies = this->art.settled && this->art.ground;
+		const int nx = lies ? 4 : 2, ny = std::max(2, static_cast<int>(w / 4));
+		const double deep = 7.4, one = deep / nx;
+		auto high = [&](double x, double y) { if (!lies) return .05; const double t = std::clamp((x - front - .8) / (deep - 1.2), 0.0, 1.0); return .05 + (this->Land(x, y) + .02) * t * t * (3 - 2 * t); };
+		auto put = [&](int piece, double x, double y, V3 stretch) {
+			Frame f = this->At({x, y, high(x, y) - .05});
+			if (lies) {
+				const double sx = one * stretch.x / 2, sy = 1.2, zx = (high(x + sx, y) - high(x - sx, y)) / (2 * sx), zy = (high(x, y + sy) - high(x, y - sy)) / (2 * sy);
+				const V3 z = Norm({-zx, -zy, 1}), u = Norm(V3{1, 0, 0} - z * z.x), v = Cross(z, u);
+				const Frame &a = this->art.frame;
+				f.x = a.Way(u); f.y = a.Way(v); f.z = a.Way(z);
+			}
+			f.o.z += piece == piece::PARK_LINE ? .055 : .05;
+			this->Add(piece, f, WHITE, piece == piece::FLAT_ROOF ? V3{one / 4 * (lies ? 1.02 : 1), w / ny / 4 * (lies ? 1.01 : 1), 1} : stretch);
+		};
+		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) put(piece::FLAT_ROOF, front + (i + .5) * one, (k + .5) * w / ny - w / 2, {1, 1, 1});
+		for (int k = 0; k <= static_cast<int>(w / 2.8); k++) if (std::abs(k * 2.8 - w / 2) > 3.2) put(piece::PARK_LINE, front + 5.0, k * 2.8 - w / 2 + .1, {1, 1, 1});
+		/* A wall where its sides stand above the land. */
+		if (lies) for (double k : {-1.0, 1.0}) for (int i = 0; i < nx; i++) {
+			const double x = front + (i + .5) * one, y = k * w / 2, gap = high(x - one / 2, y) - .02 - std::min(this->Land(x - one / 2, y), this->Land(x + one / 2, y));
+			if (gap > .12) this->Add(piece::CITY_FOOT, this->At({x, y, high(x + one / 2, y) - .03}, k * Pi / 2), WHITE, {1, one / CITY_BAY, (gap + .4) / 2});
+		}
+		this->Add(piece::TROLLEYS, this->At({front + 1.3, -w * .17, high(front + 1.3, -w * .17)}));
+		this->Add(piece::TROLLEYS, this->At({front + 1.3, w * .36, high(front + 1.3, w * .36)}));
+		for (double k : {-1.0, 1.0}) { const double z2 = high(front + 6.9, k * 2.6); this->Add(piece::STREET_LAMP, this->At({front + 6.9, k * 2.6, z2})); this->Lamp({front + 6.9, k * 2.6, z2 + 3.35}, 11); this->Stand(piece::APPLE, front + 6.2, k * (w / 2 - .8), 0, .6); }
 	}
 
 	void Stadium(double w, double d)
@@ -842,6 +861,10 @@ private:
 		works.style = Style::Mill;
 		works.seed = this->art.seed;
 		works.parts = {{Part::Hall, this->art.frame.o, std::atan2(this->art.frame.x.y, this->art.frame.x.x) + Pi / 2, w, d, CITY_BASE + this->art.floors * 3.3}};
+		if (this->art.settled && this->art.ground) {
+			works.settled = true;
+			works.ground = [f = this->art.frame, land = this->art.ground](double x, double y) { const V3 p = V3{x, y, f.o.z} - f.o; return f.o.z + land(Dot(p, f.x), Dot(p, f.y)); };
+		}
 		WorksLook look = BuildWorks(works);
 		this->out.still.insert(this->out.still.end(), look.still.begin(), look.still.end());
 		this->out.marks.insert(this->out.marks.end(), look.marks.begin(), look.marks.end());

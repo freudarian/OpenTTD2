@@ -322,8 +322,8 @@ struct FBuilder
 	art::TownArt ArtOf(const Building& B) const
 	{
 		art::TownArt Art = RvTownArt(Land, Net, B);
-		static const bool bTones = RvHas(TEXT("TowerTones"));
-		if (bRich) { Art.varied = true; Art.tones = bTones; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
+		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled"));
+		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
 		return Art;
 	}
 	const art::Lot& LotFor(const Building& B)
@@ -357,6 +357,7 @@ struct FBuilder
 	void AddWorks(const WorksSite& Site, bool bAwake);
 	void AddKerbsides(const FRvMoment& Now, const FBox2D& Square);
 	void AddGreens(const FRvMoment& Now, const FBox2D& Square);
+	void AddEntrances(const FRvMoment& Now, const FBox2D& Square);
 	void AddGround(const WorksSite& Site, FRvMesh& Mesh);
 	void AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, uint8 Style = 1);
@@ -619,6 +620,8 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
 		{
 			Works.varied = true; Works.clime = Clime; Works.dry = RvDryAt(Land, Site.Middle());
 			Works.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+			static const bool bSettled = RvHas(TEXT("Settled"));
+			Works.settled = bSettled;
 		}
 		Look = art::BuildWorks(Works);
 		/* The trees and small things around it may not stand on a road or a track. */
@@ -1463,6 +1466,8 @@ void FBuilder::AddBridges(const Edge& E, const FRvMoment& Now)
 			Art.gaps.push_back({L.s, L.half});
 			AddStill(art::BuildLeaf(Part));
 		}
+		static const bool bHeads = RvHas(TEXT("BridgeHeads"));
+		Art.heads = bHeads;
 		AddStill(art::BuildBridge(Art));
 		i = End;
 	}
@@ -1503,8 +1508,78 @@ struct FRvWay
 	}
 };
 
+/** Where a country road becomes a street: a hedge, flowers and two boulders at each side, so that a town has an edge. */
+void FBuilder::AddEntrances(const FRvMoment& Now, const FBox2D& Square)
+{
+	static const bool bOn = RvHas(TEXT("Entrances"));
+	if (!bOn || !bRich || !Now.Around) return;
+	for (const uint32 Id : Net.Near(Square.Min.X, Square.Min.Y, Square.Max.X, Square.Max.Y))
+	{
+		const Edge* E = Net.GetEdge(Id);
+		if (!E || E->kind != Kind::Road || E->road != RoadKind::Country || E->Length() < 40) continue;
+		for (const bool bAtB : {false, true})
+		{
+			const Node* N = Net.GetNode(bAtB ? E->b : E->a);
+			if (!N || !Square.IsInside(FVector2D(N->p.x, N->p.y))) continue;
+			bool bTown = false;
+			for (const uint32 Other : N->edges) if (const Edge* O = Net.GetEdge(Other); O && O->id != E->id && O->kind == Kind::Road && SpecOf(O->road).Paved()) bTown = true;
+			if (!bTown) continue;
+			const double In = (bAtB ? E->cut_b : E->cut_a) + 8, S = bAtB ? E->Length() - In : In;
+			if (In > E->Length() / 2 || !OnGround(*E, FMath::Min(S, bAtB ? E->Length() : 0.0), FMath::Max(S, bAtB ? E->Length() : 0.0))) continue;
+			const Vec2 P = E->path.At(S), D = E->path.Direction(S) * (bAtB ? 1.0 : -1.0); // D looks into the town.
+			for (const double Side : {-1.0, 1.0})
+			{
+				art::Random Dice(uint64(N->id) * 4 + (Side > 0 ? 1 : 0) + 77);
+				const Vec2 Away = D.Left() * Side;
+				auto Place = [&](int32 Piece, double Ahead, double Beside, double Yaw, double Scale) {
+					const Vec2 Q = P + D * Ahead + Away * (RulesOf(*E).side + Beside);
+					const Vec3 At{Q.x, Q.y, Land.Height(Q.x, Q.y)};
+					if (Taken(Q.x, Q.y) || Now.Around->InTheWay(At, 0.8) || (Homes && Homes->At(Q, 1.2)) || FMath::Abs(At.z - E->Z(S)) > 1.3) return;
+					art::Frame F = FrameAt(At, D);
+					F.o.z -= 0.04;
+					Add({Piece, F.Turned(Yaw), Scale, {1, 1, 1}, {1, 1, 1}});
+				};
+				const bool bDry = Clime == art::Clime::Hot && RvDryAt(Land, P);
+				Place(bDry ? art::piece::CLAY_JARS : art::piece::FLOWERS, 0, 1.5, Dice.In(0, 6), 1.25);
+				Place(bDry ? art::piece::GORSE : art::piece::FLOWERS, -1.7, 1.7, Dice.In(0, 6), 1.05);
+				Place(art::piece::ROCKS, 1.5, 1.6, Dice.In(0, 6), 0.45);
+				Place(bDry ? art::piece::GORSE : art::piece::BUSH, -0.6, 3.0, Dice.In(0, 6), 1.1);
+				Place(bDry ? art::piece::DUNE_GRASS : art::piece::BUSH, 1.2, 3.1, Dice.In(0, 6), 0.9);
+			}
+		}
+	}
+}
+
 void FBuilder::AddPortal(const FRvPortal& P)
 {
+	/* The bank around a mouth: ferns and boulders beside its walls, and bushes above it. */
+	static const bool bBanks = RvHas(TEXT("MouthBanks"));
+	if (bBanks && bRich)
+	{
+		const Vec3 At = P.P;
+		const art::Frame F = FrameAt(At, P.In);
+		/* Above the mouth only the line below it may be near. */
+		auto Other = [&](double X, double Y) {
+			for (const Kind K : {Kind::Road, Kind::Track, Kind::Canal}) if (const Hit H = Net.Nearest({X, Y}, 14, K); const Edge* E = Net.GetEdge(H.edge)) if (E->id != P.A.edge && E->id != P.B.edge && H.distance < RulesOf(*E).side + 1) return true;
+			return Land.Water(X, Y) != Terrain::NO_WATER;
+		};
+		const double Half = art::TunnelHalf(P.Kind) + 1;
+		const bool bDry = Clime == art::Clime::Hot && RvDryAt(Land, At.XY());
+		art::Random Dice(uint64(P.A.edge) * 7 + uint64(P.A.s) + 3);
+		for (int32 i = 0; i < 12; i++)
+		{
+			const bool bAbove = i < 5;
+			const double Side = i % 2 ? 1 : -1, X = bAbove ? Dice.In(2.2, 6.5) : Dice.In(-8, -1), Y = bAbove ? Dice.In(-1, 1) * (Half + 2) : Side * (Half + Dice.In(2.2, 5));
+			art::Frame Q = F.Moved({X, Y, 0});
+			const double Z = Land.Height(Q.o.x, Q.o.y);
+			if (Z - At.z < (bAbove ? art::TunnelHigh(P.Kind) - 0.5 : 0.8) || Z - At.z > 16 || (bAbove ? Other(Q.o.x, Q.o.y) : Taken(Q.o.x, Q.o.y)) || (Homes && Homes->At({Q.o.x, Q.o.y}, 1))) continue;
+			constexpr int32 GREEN[] = {art::piece::FERN, art::piece::BUSH, art::piece::ROCKS, art::piece::MEADOW, art::piece::FERN}, DRY[] = {art::piece::DUNE_GRASS, art::piece::GORSE, art::piece::ROCKS, art::piece::ROCKS, art::piece::GORSE};
+			const int32 Which = (bDry ? DRY : GREEN)[Dice.Below(5)];
+			Q.o.z = Z - 0.05;
+			Add({Which, Q.Turned(Dice.In(0, 6)), Which == art::piece::ROCKS ? Dice.In(0.35, 0.7) : Dice.In(0.8, 1.2), {1, 1, 1}, {1, 1, 1}});
+		}
+	}
+
 	const bool bTwo = P.B.edge != 0;
 	/* When it comes out before the end, the other side makes the other half. */
 	constexpr double LONG = 2400;
@@ -1568,7 +1643,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	Mark(rvui::Thing::Houses);
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) B.AddBuilding(*H, Now.Day);
 	B.AddKerbsides(Now, Wanted.Square);
-	B.AddGreens(Now, Wanted.Square);
+	B.AddGreens(Now, Wanted.Square); B.AddEntrances(Now, Wanted.Square);
 	FRvMesh Fields;
 	Mark(rvui::Thing::Industries);
 	for (const SitePtr& S : Wanted.Sites)
