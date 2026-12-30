@@ -275,7 +275,7 @@ When neither loading waited, the driver knew this package already, because no ma
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
-## Version 36, so far
+## Version 36, closed for new features
 
 Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build on Windows. **All assets again** (`dev.sh assets`): new materials M_Ditch and M_GrassWind, more numbers in MPC_Sky.
 
@@ -290,6 +290,10 @@ Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build
 | Queues at docks, runways and crossings; rivals search in steps; an airport can become a larger kind; the camera waits at the door of a depot (from the vehicles thread) | rules only, no Unreal code | a busy airport and dock at triple speed; the window of an airport offers the larger kinds |
 | Keys for the connection come from Windows itself (from the maps thread) | `bcrypt.lib` in `Riverfold.Build.cs` | playing together as before |
 | What only Windows has is asked for only there (from the models thread) | `RvPathText`, [mac.md](mac.md) | the buttons for the folders MP3, Files and Reports still open them |
+
+The packaged game of 35 ended before a window came, because a member of a class asked the command line before `main()` (`RvHomes.cpp`). `strict.sh` now finds that (`early.py`). The editor never shows it: start the **packaged** game once in each version.
+
+Version 33 broke twice about 15 seconds after its start, while its folders AddOns and MP3 were gone. The code goes on without either folder, at the start and later, so they are probably not the cause. The files of the game itself may have been in the middle of `package`: that now refuses while that game runs. Nothing keeps a player from starting the game during `package`, so don't. If it breaks again, look in the reports of the game (`Docs/reports.md`) and in `Saved/Crashes`.
 
 `strict.sh` now also finds a number that becomes a bool (C4800), a name of `[A, B]` made in a lambda inside a lambda with a list (C3493), and a function of the models that only the editor builds. It needs `clang-tidy` and takes about four minutes.
 
