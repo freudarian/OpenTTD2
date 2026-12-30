@@ -368,6 +368,7 @@ private:
 	std::array<ChangeRoad, 2> RailsFor(const RivalLine &line) const;
 	bool PassingLoop(const Rival &r, RivalLine &line);
 	uint32_t RigStop(const Party &party) const;
+	std::pair<const RivalLine *, int> OwnDock(const Rival &r, const Party &party) const; ///< A line of its own with room at its dock there, and which end that is.
 	bool DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, Vec2 &out, int32_t &depth) const;
 	bool FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t size, Vec2 &at, Vec2 &way) const;
 	int ShipFor(Cargo cargo, int32_t depth, Vec2 a, Vec2 b) const;

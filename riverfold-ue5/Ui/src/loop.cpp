@@ -421,7 +421,7 @@ void GameLoop::PutAside(Write &w) const
 	if (w.file != QUICK && w.file != LAST && !w.file.starts_with(AUTOSAVE)) return;
 	const auto there = std::find_if(this->saves.begin(), this->saves.end(), [&](const SavedGame &s) { return s.file == w.file; });
 	if (there == this->saves.end() || !there->problem.empty() || there->idle) return; // Nothing is lost with a world that was only looked at.
-	if (there->began && there->card.ticks < there->began + SHORT) return;
+	if (there->began && there->card.ticks < there->began + SHORTER_BY) return;
 	auto alike = [](const SaveCard &a, const SaveCard &b) { return a.company == b.company && a.width == b.width && a.depth == b.depth && a.climate == b.climate; };
 	auto same = [&](const SavedGame &a, const SavedGame &b) { return a.world.empty() || b.world.empty() ? alike(a.card, b.card) : a.world == b.world; };
 	if (there->world.empty()) {

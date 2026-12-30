@@ -30,7 +30,7 @@
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
 #include "DynamicRHI.h"
-#include "PipelineStateCache.h"
+#include "ShaderPipelineCache.h"
 #include "UObject/UObjectGlobals.h"
 #include "RenderTimer.h"
 
@@ -2073,8 +2073,27 @@ double ARvWorld::Surface(double X, double Y) const
 	return Water == Terrain::NO_WATER ? High : FMath::Max(High, Water);
 }
 
+/** A few squares in each frame, the others later. Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either. */
+void ARvWorld::ShadeTrees()
+{
+	const double From = TreeShade, Height = FMath::Max(0.0, ViewPoint.Z);
+	int32 Changed = 0;
+	for (auto& [Key, C] : Cells)
+	{
+		if (From <= 0 && !C.bShadeless) continue;
+		const FVector2D Middle((Key % CELLS + 0.5) * CELL - ROOT / 2, (Key / CELLS + 0.5) * CELL - ROOT / 2);
+		const double D = FMath::Sqrt((Middle - FVector2D(ViewPoint)).SizeSquared() + Height * Height);
+		const bool bNone = From > 0 && D > (C.bShadeless ? From : From + CELL * 0.4);
+		if (bNone == C.bShadeless) continue;
+		C.bShadeless = bNone;
+		for (UInstancedStaticMeshComponent* Part : C.Parts) if (Part && bool(Part->CastShadow) == bNone) Part->SetCastShadow(!bNone);
+		if (++Changed >= 2) break;
+	}
+}
+
 void ARvWorld::UpdatePlants()
 {
+	ShadeTrees();
 	FRvPlants Done;
 	while (Grown->Dequeue(Done))
 	{
@@ -2124,6 +2143,7 @@ void ARvWorld::UpdatePlants()
 				if (!bSquares) Part->SetCullDistances(int32(End), int32(End));
 			}
 		}
+		if (bool(Part->CastShadow) == C.bShadeless) Part->SetCastShadow(!C.bShadeless); // It may come from another square.
 		RvCheckPlaces(Part, C.Waiting[k]);
 		if (Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0) Part->BatchUpdateInstancesTransforms(0, C.Waiting[k], true, true, true);
 		else { Part->ClearInstances(); Part->AddInstances(C.Waiting[k], false, true, false); }
@@ -2441,7 +2461,7 @@ void ARvWorld::Tick(float Delta)
 	FString Parts;
 	using rvui::Cost;
 	auto Lap = [&](const TCHAR* Name, Cost What) { const double Now = FPlatformTime::Seconds(); RvSpent(What, Now - Mark); if (bSlow && Now - Mark > 0.004) Parts += FString::Printf(TEXT(" %s %.0f"), Name, (Now - Mark) * 1000); Mark = Now; };
-	if (bSlow && Delta > 0.06) { RvSlowSay(FString::Printf(TEXT("long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f, thrown away %.0f, pipelines under way %d, at %.0f, %.0f, %.0f m"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), GRvGarbage, int32(PipelineStateCache::NumActivePrecacheRequests()), ViewPoint.X, ViewPoint.Y, ViewPoint.Z)); }
+	if (bSlow && Delta > 0.06) { RvSlowSay(FString::Printf(TEXT("long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f, thrown away %.0f, pipelines under way %d, at %.0f, %.0f, %.0f m"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), GRvGarbage, int32(FShaderPipelineCache::NumPrecompilesRemaining()), ViewPoint.X, ViewPoint.Y, ViewPoint.Z)); }
 	if (bSlow) { WatchSlow(); GRvGarbage = 0; WriteSlow(false); }
 	MoveTrains(Delta); Lap(TEXT("trains"), Cost::Trains);
 	if (IsGone()) return;

@@ -78,8 +78,8 @@ private:
 	void Station(int which, std::string name);
 	void Depot(Kind kind, std::string name);
 	void Away();
-	void Buy(Kind kind);
-	void Orders(Kind kind);
+	void Buy(Kind kind, bool quick = false);
+	void Orders(Kind kind, bool quick = false);
 	bool FindWorks(const View &view, double least, double most);
 	bool FindStreet(const View &view, bool rails);
 	bool FindShores(const View &view);

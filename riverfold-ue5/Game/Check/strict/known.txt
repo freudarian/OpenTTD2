@@ -118,6 +118,7 @@ Rendering/ColorVertexBuffer.h: FColorVertexBuffer
 Rendering/PositionVertexBuffer.h: FPositionVertexBuffer
 Rendering/StaticMeshVertexBuffer.h: FStaticMeshVertexBuffer
 RenderingThread.h:
+ShaderPipelineCache.h: FShaderPipelineCache
 Scalability.h: Scalability::FQualityLevels
 SceneInterface.h:
 SceneManagement.h:

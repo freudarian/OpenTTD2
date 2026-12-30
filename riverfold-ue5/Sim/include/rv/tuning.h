@@ -54,6 +54,7 @@ constexpr int TREES_BACK = 40;            ///< One in so many of the missing tre
 /* Companies. */
 constexpr int64_t PAYMENTS = 133;         ///< Per cent of the prices in the list of cargo: how fast money comes in, for every game. See Docs/balance.md.
 constexpr int64_t SHIP_PRICES = 200;      ///< Per cent of the prices in the lists of ships and docks. Those of add-ons stay as they are.
+constexpr int64_t FERRY_PRICES = 100;     ///< The same for ferries. They carry far less money than a tanker.
 constexpr int64_t LOAN_STEP = 25000000;   ///< 250,000.
 constexpr int DEBT_EXTRA = 400;           ///< Extra interest on debt, in hundredths of a per cent.
 constexpr int WARN_DEBT[3] = {3, 6, 9};   ///< Months in debt until each warning.
@@ -107,6 +108,7 @@ constexpr int RATE_FEW = 150;             ///< Little cargo waits: at most what 
 constexpr int RATE_STATUE = 80;
 constexpr int RATE_STEP = 12;             ///< Change in each 100 ticks: from nothing to good in about nine months, so one missed train is no disaster.
 constexpr int RATE_START = 550;
+constexpr int DOCK_PATIENCE = 8;          ///< People at a dock go home so many times less often: they know when the ferry sails, and that no other one comes.
 constexpr int GONE_TICKS = 365 * DAY_TICKS; ///< Without any vehicle for a year, and without a line that brings one, a kind is not collected any more.
 
 /* People. */

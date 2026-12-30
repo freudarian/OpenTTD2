@@ -42,6 +42,7 @@ public:
 	uint32_t Scopes() const;               ///< For Keyboard::Step().
 	void Built(const rv::World &world, bool ok); ///< The commands of the tool were carried out, or refused.
 	bool Cancel();                         ///< False: there was nothing to put away.
+	void PutAway(Window tool);             ///< For Act::put_away. The bar stays.
 	void Remember(const Taste &taste);     ///< When the taste changed: the bar and the tool have it too.
 
 private:

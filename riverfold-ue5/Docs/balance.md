@@ -27,9 +27,11 @@ A railway with as many trains as the mine can fill (three to eight) needs 4 to 5
 - In every world something pays from the first year. In the toy world begin with moonberries: the jam kitchen needs nothing else. Yarn alone stops the kite works and the plush works.
 - A tanker is still the best line there is, where a rig gives enough oil.
 
-## The two numbers
+## The numbers
 
-Both stand in `tuning.h`, in per cent. They hold for every game, also for older saved ones.
+They stand in `tuning.h`. The first three are per cent. They hold for every game, also for older saved ones.
 
 - `PAYMENTS = 133`: what all cargo pays. With 100 a full railway needed 5 to 7 years, and only 4 of the 24 companies ever paid back their loan.
 - `SHIP_PRICES = 200`: ships and docks. With 100 the best tanker earned its price in eight months. Ships of add-ons and shipyards keep their own price.
+- `FERRY_PRICES = 100`: ferries for people instead of that. A ferry has much less to carry than a tanker.
+- `DOCK_PATIENCE = 8`: people at a dock go home so many times later than elsewhere. A single ferry comes about every ten months, and before this nearly everybody had gone by then. Seven ferries of rivals in three worlds of 16 km now earn their price in 4 to 11 years. In the table above, made before these two numbers, the row of ships for people is still the old one.

@@ -10,7 +10,7 @@
 
 namespace {
 	constexpr double SEEN = 6000;                ///< Metres: nobody points at a vehicle that is farther away.
-	constexpr double SHORT = 7;                  ///< Pixels that the mouse may move in a click.
+	constexpr double SHORT_CLICK = 7;                  ///< Pixels that the mouse may move in a click.
 	constexpr double TWICE = 0.4;                ///< Seconds between two clicks that belong together.
 
 	/** Boxes around the parts of a vehicle: the two ends in metres, how wide and how high. */
@@ -140,7 +140,7 @@ void ARvPlayer::UsePointer(bool bPressed, bool bDown, bool bAdds, const FVector2
 {
 	if (bPressed && !bOverBar) { bPointerDown = true; bBoxing = false; BoxFrom = Mouse; BoxAt = At; bBoxLand = bHasPoint; }
 	if (!bPointerDown) return;
-	if (bDown) { bBoxing |= FVector2D::Distance(Mouse, BoxFrom) > SHORT * 2; return; }
+	if (bDown) { bBoxing |= FVector2D::Distance(Mouse, BoxFrom) > SHORT_CLICK * 2; return; }
 	bPointerDown = false;
 	if (bBoxing) { bBoxing = false; TakeBox(bAdds); return; }
 	if (bBoxLand || VehicleOnScreen(BoxFrom)) SelectAt(BoxAt, BoxFrom, bAdds);

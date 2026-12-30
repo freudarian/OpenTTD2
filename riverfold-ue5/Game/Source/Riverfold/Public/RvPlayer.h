@@ -375,6 +375,7 @@ private:
 	TSharedPtr<struct FRvLineTest> LineTest;
 	void RunTest(float Delta);
 	void FinishTest();
+	void TryCheaper();                ///< -RvTry=WORD+WORD: plays with something cheaper, RvCosts.cpp.
 	bool TryCosts(float Delta);        ///< The low flight again and again, each time without something, -RvCosts: RvCosts.cpp. False: not asked for.
 	void PlaceCamera(float Delta);
 	void FindPlaces();
@@ -429,6 +430,9 @@ private:
 	bool bShots = false, bOneShot = false;
 	int32 Shot = 0, Settled = 0, LoadStep = 0;
 	double LoadWait = 0;
+	int32 ProgramsLeft = 0, ProgramsMost = 0; ///< Behind the loading picture: what the graphics card still has to make ready, now and at most.
+	double ProgramsStill = 0, ProgramsWait = 0; ///< Seconds: since that number changed, and all the waiting for it.
+	bool WaitForPrograms(float Delta);
 	uint64 LastCycles = 0;
 	FString TestName;
 
