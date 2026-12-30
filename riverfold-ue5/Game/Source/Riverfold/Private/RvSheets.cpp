@@ -4,6 +4,8 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "rvart/icon.h"
+#include "rvui/music.h"
+#include "rvui/own_music.h"
 
 /* The colours of these windows, all here, so that they are easy to change. */
 namespace
@@ -22,24 +24,112 @@ namespace
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 }
 
-void ARvPlayer::OpenUi(const rvui::Ask& Ask)
+void ARvPlayer::SendUi(int32 Index)
 {
-	ChooseTool(RvLook);
-	Sheet = RvNoSheet; bChart = false; World->WantChart(false);
-	Ui = Ask; Ui.company = 1; Ui.player = 1;
-	bUi = true; bUiAsked = false;
-	World->WantSheet(&Ui);
+	if (!Panes.IsValidIndex(Index)) return;
+	rvui::Ask& Ask = Panes[Index].Ask;
+	Ask.company = 1; Ask.player = 1;
+	Ask.eye = {Focus.X, Focus.Y};
+	Ask.taste = std::make_shared<const rvui::Taste>(GRvTaste);
+	World->WantSheet(&Ask, Panes[Index].Slot);
+}
+
+int32 ARvPlayer::FrontPane(int32 Index)
+{
+	if (!Panes.IsValidIndex(Index) || Index == Panes.Num() - 1) return Index;
+	const FPane Copy = Panes[Index];
+	Panes.RemoveAt(Index);
+	Panes.Add(Copy);
+	return Panes.Num() - 1;
+}
+
+/** Opens a window, or changes the one that the click came from. A window that is open already comes to the front. */
+void ARvPlayer::OpenUi(const rvui::Ask& Ask, int32 From, bool bInPlace)
+{
+	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; bChart = false; World->WantChart(false); }
+	if (rvui::IsTool(Ask.window))
+	{
+		/* A tool in the hand: its window holds the options. Other options keep what was begun. */
+		rvui::Ask Mine = Ask; Mine.company = 1; Mine.player = 1; Mine.taste = std::make_shared<const rvui::Taste>(GRvTaste);
+		if (!bHand) ChooseTool(RvLook);
+		if (bHand && Hand.ask.window == Mine.window) Hand.ask = Mine; else Hand = World->TakeHand(Mine);
+		bHand = true; bHandDown = bHandWas = false; HandWait = 0;
+		int32 Index = Panes.IndexOfByPredicate([](const FPane& P) { return P.bTool; });
+		if (Index < 0) { FPane New; New.bTool = true; New.Slot = RV_PANES - 1; New.At = FVector2D(-1, -1); Index = Panes.Add(New); }
+		Panes[Index].Ask = Hand.ask;
+		bUi = true;
+		SendUi(FrontPane(Index));
+		return;
+	}
+	if (Panes.IsValidIndex(From) && !Panes[From].bTool && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; SendUi(From); return; }
+	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
+	/* The last place is for a tool. When all others are taken, the oldest window goes. */
+	auto Count = [this] { int32 N = 0; for (const FPane& P : Panes) N += !P.bTool; return N; };
+	while (Count() >= RV_PANES - 1) ClosePane(Panes.IndexOfByPredicate([](const FPane& P) { return !P.bTool; }));
+	FPane New;
+	New.Ask = Ask;
+	for (int32 Slot = 0; Slot < RV_PANES - 1; Slot++) if (PaneOf(Slot) < 0) { New.Slot = Slot; break; }
+	New.At = FVector2D(-1, -1); // The first drawing gives it a place.
+	Panes.Add(New);
+	bUi = true;
+	SendUi(Panes.Num() - 1);
+}
+
+void ARvPlayer::ClosePane(int32 Index)
+{
+	if (!Panes.IsValidIndex(Index)) return;
+	if (bUiAsked && UiAskedSlot == Panes[Index].Slot) bUiAsked = false;
+	if (Panes[Index].bTool) bHand = false;
+	if (UiDrag == Panes[Index].Slot) UiDrag = -1;
+	World->WantSheet(nullptr, Panes[Index].Slot);
+	Panes.RemoveAt(Index);
+	bUi = Panes.Num() > 0;
 }
 
 void ARvPlayer::CloseUi()
 {
-	bUi = false; bUiAsked = false;
-	World->WantSheet(nullptr);
+	while (Panes.Num()) ClosePane(Panes.Num() - 1);
+	bUi = false; bUiAsked = false; bHand = false;
+}
+
+void ARvPlayer::DropHand()
+{
+	if (const int32 Index = Panes.IndexOfByPredicate([](const FPane& P) { return P.bTool; }); Index >= 0) ClosePane(Index);
+	bHand = false;
+}
+
+/** Escape and the right button: first the question goes, then what a tool had begun, then the tool, then the window on top. */
+bool ARvPlayer::EscapeUi()
+{
+	if (bUiAsked) { GiveUi(-1); return true; }
+	if (bHand) { if (!rvui::Cancel(Hand)) DropHand(); return true; }
+	if (Panes.Num()) { ClosePane(Panes.Num() - 1); return true; }
+	return false;
+}
+
+/** A tool of the library Ui in the hand. It looks at the mouse ten times in a second, and at once when the button goes down or up. */
+void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bDown, bool bOther)
+{
+	if (!bHand) return;
+	if (!bDown) bHandDown = false;
+	HandWait += Delta;
+	if (bHandDown == bHandWas && HandWait < 0.1) return;
+	rvui::Mouse Now;
+	Now.at = {At.X, At.Y}; Now.over = bOver && !OnMap(); Now.down = bHandDown; Now.far = Distance; Now.seconds = HandWait; Now.other = bOther;
+	HandWait = 0; bHandWas = bHandDown;
+	rvui::Reply R = World->UseHand(Hand, Now);
+	Hand = R.hand;
+	const int32 Index = Panes.IndexOfByPredicate([](const FPane& P) { return P.bTool; });
+	const int32 Slot = Index >= 0 ? Panes[Index].Slot : -1;
+	if (!R.say.empty()) Tell(Words(R.say), false);
+	if (!R.act.Nothing()) DoUi(R.act, Slot);
+	if (R.ask && bHand) { UiAsked = *R.ask; UiAskedSlot = Slot; bUiAsked = true; UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiArea.clear(); }
 }
 
 /** Everything that a click does, in the order of Docs/windows.md. */
-void ARvPlayer::DoUi(const rvui::Act& Act)
+void ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 {
+	if (Act.run) if (const std::string Wrong = Act.run(); !Wrong.empty()) { Tell(Words(Wrong), false); return; }
 	bool bOk = true;
 	FString Told;
 	uint32 Made = 0;
@@ -51,38 +141,69 @@ void ARvPlayer::DoUi(const rvui::Act& Act)
 		bOk = false;
 		if (!Act.each) break;
 	}
-	if (!bOk) Tell(Told.IsEmpty() ? TEXT("That is not possible") : Told, false);
+	/* More commands for what was just made: a new point goes into the orders this way. */
+	if (bOk && Act.with_new) for (const rv::Command& C : Act.with_new(Made))
+	{
+		const rv::Result R = World->Do(C.what);
+		if (R.ok) { if (!R.message.empty()) Told = Words(R.message); continue; }
+		Told = Words(R.message); bOk = false;
+		break;
+	}
+	if (!bOk) { if (!Act.quiet) Tell(Told.IsEmpty() ? TEXT("That is not possible") : Told, false); }
 	else if (!Told.IsEmpty()) Tell(Told, true);
 	else if (!Act.done.empty()) Tell(Words(Act.done), true);
+	if (Act.keep) Tell(TEXT("Keeping this in a file comes in a later version"), false);
+	if (Act.taste)
+	{
+		/* What the player likes, at once, and kept in the settings file. The songs in the folder are not a choice. */
+		const auto Mine = GRvTaste.mine;
+		GRvTaste = *Act.taste; GRvTaste.mine = Mine;
+		RvKeepLoud(true);
+	}
+	rvui::Carry(RvJukebox(), Act);
+	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
 	if (bOk || Act.each)
 	{
 		if (Act.go)
 		{
 			rvui::Ask Next = *Act.go;
 			if (Act.about_new) Next.about = Made;
-			if (Next.window == rvui::Window::Orders)
-			{
-				/* The game has the window with orders itself, for trains. */
-				if (Next.kind == uint8(rvui::Kind::Train)) { CloseUi(); ChooseTool(RvTrain); Chosen = Next.about; Depot = 0; return; }
-				Tell(TEXT("Open this vehicle from its depot to see its orders"), false);
-			}
-			else { Ui = Next; Ui.company = 1; Ui.player = 1; }
+			const int32 From = PaneOf(Slot);
+			OpenUi(Next, From < 0 ? -2 : From, bInPlace); // -2: from a window that is gone, so the tools of the game stay as they are.
 		}
-		if (Act.look) { GoTo(FVector2D(Act.look->p.x, Act.look->p.y), Act.look->far); }
-		if (Act.close) { CloseUi(); return; }
+		if (Act.look)
+		{
+			GoTo(FVector2D(Act.look->p.x, Act.look->p.y), Act.look->far);
+			if (Act.look->follow) { Chosen = Act.look->follow; bFollow = true; }
+		}
+		if (Act.close) { ClosePane(PaneOf(Slot)); return; }
 	}
-	if (bUi) World->WantSheet(&Ui);
+	SendUi(PaneOf(Slot));
 }
 
 void ARvPlayer::PressUi(int32 Value)
 {
-	if (Value >= 0) { if (Value < int32(UiActs.size())) { const rvui::Act Copy = UiActs[Value]; DoUi(Copy); } return; }
+	/* A click on a window brings it to the front, and a press on its head pulls it along. */
+	if (Value <= -2000000) { if (const int32 Index = PaneOf(-2000000 - Value); Index >= 0) { UiDrag = Panes[Index].Slot; UiGrip = Mouse - Panes[Index].At; FrontPane(Index); } return; }
+	if (Value <= -1000000) { FrontPane(PaneOf(-1000000 - Value)); return; }
+	if (Value >= 0)
+	{
+		if (Value >= int32(UiActs.size())) return;
+		const FUiAct Copy = UiActs[Value];
+		FrontPane(PaneOf(Copy.Slot));
+		DoUi(Copy.Act, Copy.Slot, Copy.bInPlace);
+		return;
+	}
 	const int32 i = -Value - 1;
 	if (i >= int32(UiNeeds.size())) return;
-	UiAsked = UiNeeds[i];
+	UiAsked = UiNeeds[i].first;
+	UiAskedSlot = UiNeeds[i].second;
+	FrontPane(PaneOf(UiAskedSlot));
 	bUiAsked = true;
 	UiTyped = Words(UiAsked.input.text);
 	UiNumber = UiAsked.input.number;
+	UiArea.clear();
+	if (OnMap() && !bHand) ChooseTool(RvLook);
 }
 
 /** An answer in the small window that asks for something. -1: no, -2: yes or ready, -3 and -4: less and more, from 0: that option. */
@@ -97,8 +218,64 @@ void ARvPlayer::GiveUi(int32 Value)
 	rvui::Given Given;
 	Given.text = TCHAR_TO_UTF8(*UiTyped);
 	Given.number = UiNumber;
-	if (Value >= 0 && Value < int32(In.options.size())) Given.number = In.options[Value].value;
-	DoUi(UiAsked.Do(Given));
+	if (Value >= 0 && Value < int32(In.options.size())) { Given.number = In.options[Value].value; if (In.need == rvui::Need::Vehicle || In.need == rvui::Need::Station) Given.id = uint32(In.options[Value].value); }
+	DoUi(UiAsked.Do(Given), UiAskedSlot);
+}
+
+/** The station nearest to a click: a platform, a stop at the kerb or a dock. 0: none near enough. */
+uint32 ARvPlayer::StationNear(const FVector2D& At) const
+{
+	const FRvMoment& Now = World->Now();
+	uint32 Best = 0;
+	double Near = FMath::Clamp(Distance * 0.06, 40.0, 400.0);
+	if (!Now.Layout) return 0;
+	for (const auto& [Id, S] : Now.Layout->slabs)
+	{
+		const double Long = S.Length();
+		double Far = 1e9;
+		for (double s = 0; s <= Long; s += 10) { const rv::Vec3 P = S.At(s); Far = FMath::Min(Far, FVector2D::Distance(At, FVector2D(P.x, P.y))); }
+		if (Far < Near) { Near = Far; Best = S.station; }
+	}
+	for (const auto& [Id, B] : Now.Layout->berths) if (const double Far = B.Distance({At.X, At.Y}); Far < Near) { Near = Far; Best = B.station; }
+	return Best;
+}
+
+/** The own vehicle nearest to a click. Sort: 0 any, otherwise a Kind of the library Ui. */
+uint32 ARvPlayer::VehicleNear(const FVector2D& At, int32 Sort) const
+{
+	const FRvMoment& Now = World->Now();
+	double Near = FMath::Max(14.0, Distance * 0.03);
+	uint32 Found = 0;
+	if (Sort == 0 || Sort == int32(rvui::Kind::Train)) for (const FRvTrainView& T : Now.Fleet) if (T.State != rv::TrainState::InDepot) for (const FRvCarView& C : T.Cars)
+		if (const double Far = FVector2D::Distance(At, FVector2D((C.Front + C.Back) / 2)); C.bShown && Far < Near) { Near = Far; Found = T.Id; }
+	if (Sort == 0 || Sort == int32(rvui::Kind::Road)) for (const FRvRoadView& V : Now.Wheels) if (!V.bCar && V.Company == 1 && V.Holds.Num())
+		if (const double Far = FVector2D::Distance(At, FVector2D(V.Holds[0] + V.Holds.Last()) / 2); Far < Near) { Near = Far; Found = V.Id; }
+	if (Sort == 0 || Sort == int32(rvui::Kind::Ship)) for (const FRvShipView& V : Now.Ships) if (V.Company == 1)
+		if (const double Far = FVector2D::Distance(At, V.P) - rv::ShipModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
+	if (Sort == 0 || Sort == int32(rvui::Kind::Plane)) for (const FRvPlaneView& V : Now.Planes) if (V.Company == 1)
+		if (const double Far = FVector2D::Distance(At, V.P) - rv::PlaneModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
+	return Found;
+}
+
+/** A click on the land while a button waits for a place, a station, a vehicle or an area. */
+void ARvPlayer::AnswerOnMap(const FVector2D& At)
+{
+	if (!OnMap()) return;
+	const rvui::Input& In = UiAsked.input;
+	rvui::Given Given;
+	Given.place = {At.X, At.Y};
+	if (In.need == rvui::Need::Station) { Given.id = StationNear(At); if (!Given.id) { Tell(TEXT("Click on a station"), false); return; } }
+	if (In.need == rvui::Need::Vehicle) { Given.id = VehicleNear(At, int32(In.number)); if (!Given.id) { Tell(TEXT("Click on one of your vehicles, or choose one in the list"), false); return; } }
+	if (In.need == rvui::Need::Area)
+	{
+		/* A click on the first corner closes the area. */
+		const bool bEnds = UiArea.size() >= 3 && FVector2D::Distance(At, FVector2D(UiArea[0].x, UiArea[0].y)) < FMath::Max(10.0, Distance * 0.03);
+		if (!bEnds) UiArea.push_back({At.X, At.Y});
+		if (!bEnds && UiArea.size() < 60) return;
+		Given.area = UiArea;
+	}
+	bUiAsked = false;
+	DoUi(UiAsked.Do(Given), UiAskedSlot);
 }
 
 /** Letters for a field. True while a field is open: then no key does anything else. */
@@ -120,30 +297,81 @@ bool ARvPlayer::TypeUi(APlayerController* PC)
 	return true;
 }
 
+/** All open windows, the oldest first, and the question that waits for a click on the map. */
 void ARvHud::DrawUi(ARvPlayer& P, float S)
 {
-	if (!P.bUi) return;
-	bool bFresh = false;
-	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Held = P.World->UiSheet(bFresh);
-	if (!Held) return;
-	const rvui::Sheet& Sheet = *Held;
-	if (Sheet.gone) { if (Sheet.back) P.OpenUi(*Sheet.back); else P.CloseUi(); return; }
-	if (bFresh) P.Ui.from = Sheet.from;
 	P.UiActs.clear(); P.UiNeeds.clear();
+	P.UiOver = -1;
+	if (!P.bUi && !P.bUiAsked) return;
+	float Mx = -1, My = -1;
+	GetOwningPlayerController()->GetMousePosition(Mx, My);
+	if (P.UiDrag >= 0)
+	{
+		const int32 Index = P.PaneOf(P.UiDrag);
+		if (Index < 0 || !GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton)) P.UiDrag = -1;
+		else P.Panes[Index].At = FVector2D(FMath::Clamp(Mx - float(P.UiGrip.X), -500 * S, Canvas->ClipX - 120 * S), FMath::Clamp(My - float(P.UiGrip.Y), 0.f, Canvas->ClipY - 60 * S));
+	}
+	for (int32 Index = 0; Index < P.Panes.Num(); Index++) if (!DrawPane(P, S, Index)) return;
+	for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid) { if (Pane.Box.IsInside(FVector2D(Mx, My))) P.UiOver = Pane.Slot; P.Window = P.Window.bIsValid ? P.Window + Pane.Box : Pane.Box; }
+	if (!P.OnMap()) return;
+	/* A question that a click on the map answers: a line at the top, and the choices that it has beside it. */
 	UFont* Font = GEngine->GetMediumFont();
-	const float W = 780 * S, Left = 14 * S, X = Left + 14 * S, Top = 52 * S, Right = Left + W - 14 * S, Line = 24 * S;
+	const rvui::Input& In = P.UiAsked.input;
+	FString Question = In.question.empty() ? Words(P.UiAsked.tip) : Words(In.question);
+	if (In.need == rvui::Need::Area) Question += FString::Printf(TEXT("   (%d corners; click on the first one to close it)"), int32(P.UiArea.size()));
+	float Tw = 0, Th = 0;
+	GetTextSize(Question, Tw, Th, Font, 1.05f * S);
+	const int32 Count = FMath::Min(int32(In.options.size()), 12);
+	const float Bw = FMath::Max(Tw + 150 * S, 420 * S), Bh = (54 + (Count ? 30 + ((Count + 2) / 3) * 28 : 0)) * S, Bx0 = (Canvas->ClipX - Bw) / 2, By0 = 118 * S;
+	DrawRect(UiBack.CopyWithNewOpacity(0.95f), Bx0, By0, Bw, Bh);
+	DrawRect(UiGold, Bx0, By0, Bw, 2 * S);
+	P.Buttons.Add({FBox2D(FVector2D(Bx0, By0), FVector2D(Bx0 + Bw, By0 + Bh)), ERvAct::Ui, -1000000 - RV_PANES});
+	DrawText(Question, UiGold, Bx0 + 14 * S, By0 + 12 * S, Font, 1.05f * S);
+	float Cx = Bx0 + Bw - 110 * S;
+	Button(P, TEXT("Cancel"), Cx, By0 + 9 * S, S, ERvAct::UiGive, -1, false, true);
+	if (Count) DrawText(TEXT("Click on the map, or choose:"), UiDim, Bx0 + 14 * S, By0 + 42 * S, Font, 0.9f * S);
+	for (int32 i = 0; i < Count; i++)
+	{
+		const rvui::Option& O = In.options[i];
+		float Ox = Bx0 + 14 * S + (i % 3) * (Bw - 28 * S) / 3;
+		Button(P, O.text.empty() ? FString::Printf(TEXT("%lld"), (long long)O.value) : Words(O.text).Left(22), Ox, By0 + (66 + (i / 3) * 28) * S, S, ERvAct::UiGive, i, O.now, O.enabled);
+	}
+}
+
+bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
+{
+	bool bFresh = false;
+	const int32 Slot = P.Panes[Index].Slot;
+	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Held = P.World->UiSheet(bFresh, Slot);
+	if (!Held) return true;
+	const rvui::Sheet& Sheet = *Held;
+	if (Sheet.gone) { if (Sheet.back && !P.Panes[Index].bTool) P.OpenUi(*Sheet.back, Index, true); else P.ClosePane(Index); return false; }
+	ARvPlayer::FPane& Pane = P.Panes[Index];
+	if (bFresh) Pane.Ask.from = Sheet.from;
+	UFont* Font = GEngine->GetMediumFont();
+	/* Each new window opens a little to the right of and below the one before. A tool stands at the right side. */
+	const float W = (Pane.bTool ? 540 : 780) * S;
+	if (Pane.At.X < 0) Pane.At = Pane.bTool ? FVector2D(Canvas->ClipX - W - 14 * S, 110 * S) : FVector2D((14 + (Slot % 5) * 44) * S, (52 + (Slot % 5) * 36) * S);
+	const float Left = Pane.At.X, X = Left + 14 * S, Top = Pane.At.Y, Right = Left + W - 14 * S, Line = 24 * S;
 	const float Floor = Canvas->ClipY - 100 * S;
-	static float High = 300;
+	float& High = Pane.High;
 	float Mx = -1, My = -1;
 	GetOwningPlayerController()->GetMousePosition(Mx, My);
 	const FVector2D Mouse(Mx, My);
-	const bool bFree = !P.bUiAsked; // While the small window asks something, nothing below it listens.
-	P.Window = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High));
-	DrawRect(UiBack, Left, Top, W, High);
+	/* While the small window asks something, nothing below it listens. And a window under another one does not feel the mouse there. */
+	bool bCovered = false;
+	for (int32 i = Index + 1; i < P.Panes.Num(); i++) bCovered |= P.Panes[i].Box.bIsValid && P.Panes[i].Box.IsInside(Mouse);
+	const bool bFree = !P.bUiAsked || P.OnMap();
+	Pane.Box = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High));
+	P.Buttons.Add({Pane.Box, ERvAct::Ui, -1000000 - Slot});
+	P.Buttons.Add({FBox2D(FVector2D(Left, Top), FVector2D(Left + W - 110 * S, Top + 34 * S)), ERvAct::Ui, -2000000 - Slot});
+	DrawRect(UiBack.CopyWithNewOpacity(0.94f), Left, Top, W, High);
+	DrawRect(Index == P.Panes.Num() - 1 ? UiGold.CopyWithNewOpacity(0.5f) : UiDim.CopyWithNewOpacity(0.2f), Left, Top + High - 1 * S, W, 1 * S);
 	if (Sheet.company) DrawRect(RvPaintColour(Sheet.company), Left, Top, W, 3 * S);
 	float Y = Top + 9 * S;
+	const FVector2D Seen = bCovered ? FVector2D(-10000, -10000) : Mouse;
 
-	auto Keep = [&](const rvui::Act& Act) { P.UiActs.push_back(Act); return int32(P.UiActs.size()) - 1; };
+	auto Keep = [&](const rvui::Act& Act, bool bInPlace = false) { P.UiActs.push_back({Act, Slot, bInPlace}); return int32(P.UiActs.size()) - 1; };
 	auto Colour = [&](rvui::Tone Tone, uint8 Company) {
 		switch (Tone)
 		{
@@ -159,7 +387,7 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 	/* One button, of any shape. */
 	auto Press = [&](const rvui::Button& B, float& Bx, float By) {
 		int32 Value = 0;
-		if (B.input.need != rvui::Need::Nothing) { P.UiNeeds.push_back(B); Value = -int32(P.UiNeeds.size()); }
+		if (B.input.need != rvui::Need::Nothing) { P.UiNeeds.push_back({B, Slot}); Value = -int32(P.UiNeeds.size()); }
 		else Value = Keep(B.act);
 		FString Label = Words(B.text);
 		if (B.shape == rvui::Shape::Field) Label = B.input.text.empty() ? (Label.IsEmpty() ? FString(TEXT("Search...")) : Label) : TEXT("\"") + Words(B.input.text) + TEXT("\"");
@@ -174,7 +402,7 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 		{
 			if (Picture >= 0) { Icon(Picture, Bx, By + 1 * S, 22 * S, B.enabled ? 1 : 0.35f); Bx += 24 * S; }
 			Button(P, Label, Bx, By, S, ERvAct::Ui, Value, B.pressed, B.enabled);
-			if (FBox2D(FVector2D(From, By), FVector2D(Bx, By + 25 * S)).IsInside(Mouse) && !Tip.IsEmpty()) TipFor(Tip);
+			if (FBox2D(FVector2D(From, By), FVector2D(Bx, By + 25 * S)).IsInside(Seen) && !Tip.IsEmpty()) TipFor(Tip);
 		}
 		if (!bFree) P.Buttons.SetNum(Before);
 	};
@@ -194,7 +422,7 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 		while (Text.Len() > 3 && Wide(Text, Size) > Room - (Tx - Cx) - 6 * S) Text = Text.LeftChop(4) + TEXT("...");
 		const float At = bRight ? Cx + Room - 10 * S - Wide(Text, Size) : Tx;
 		DrawText(Text, Colour(C.tone, C.company), At, Cy + 3 * S, Font, Size * S);
-		if (!C.tip.empty() && FBox2D(FVector2D(Cx, Cy), FVector2D(Cx + Room, Cy + Line)).IsInside(Mouse)) TipFor(Words(C.tip));
+		if (!C.tip.empty() && FBox2D(FVector2D(Cx, Cy), FVector2D(Cx + Room, Cy + Line)).IsInside(Seen)) TipFor(Words(C.tip));
 	};
 
 	/* The head of the window. */
@@ -205,7 +433,7 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 		float A = Left + W - 32 * S;
 		const int32 Before = P.Buttons.Num();
 		Button(P, TEXT("x"), A, Top + 7 * S, S, ERvAct::Ui, Keep([] { rvui::Act Shut; Shut.close = true; return Shut; }()), false, true);
-		if (Sheet.back) { A = Left + W - 96 * S; Button(P, TEXT("Back"), A, Top + 7 * S, S, ERvAct::Ui, Keep(rvui::Go(*Sheet.back)), false, true); }
+		if (Sheet.back) { A = Left + W - 96 * S; Button(P, TEXT("Back"), A, Top + 7 * S, S, ERvAct::Ui, Keep(rvui::Go(*Sheet.back), true), false, true); }
 		if (!bFree) P.Buttons.SetNum(Before);
 		Y += 36 * S;
 	}
@@ -262,7 +490,7 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 					const rvui::Column& C = Part.columns[c];
 					const FString Title = Words(C.title) + (C.sorted > 0 ? TEXT(" ^") : C.sorted < 0 ? TEXT(" v") : TEXT(""));
 					const FBox2D Box(FVector2D(Cx, Y), FVector2D(Cx + Widths[c], Y + Line));
-					const bool bOver = bFree && C.act && Box.IsInside(Mouse);
+					const bool bOver = bFree && C.act && Box.IsInside(Seen);
 					if (bOver) DrawRect(UiOver, Cx, Y, Widths[c] - 2 * S, Line);
 					DrawText(Title, C.sorted ? UiGold : UiDim, C.right ? Cx + Widths[c] - 10 * S - Wide(Title) : Cx + 2 * S, Y + 3 * S, Font, S);
 					if (bOver && !C.tip.empty()) TipFor(Words(C.tip));
@@ -272,14 +500,14 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 				Y += Line + 2 * S;
 				/* As many rows as fit: the library gets that number with the next question. */
 				const int32 Fits = FMath::Clamp(FMath::FloorToInt((Floor - Y - 30 * S) / Line), 4, 40);
-				if (Fits != P.Ui.count) { P.Ui.count = Fits; P.World->WantSheet(&P.Ui); }
+				if (Fits != Pane.Ask.count) { Pane.Ask.count = Fits; P.SendUi(Index); }
 				if (Part.rows.empty()) { DrawText(Words(Part.empty), UiDim, X, Y + 3 * S, Font, S); Y += Line; }
 				int32 Shown = 0;
 				for (const rvui::Row& R : Part.rows)
 				{
 					if (Shown++ >= Fits) break;
 					const FBox2D Box(FVector2D(X - 4 * S, Y), FVector2D(Right, Y + Line - 1 * S));
-					const bool bOver = bFree && Box.IsInside(Mouse);
+					const bool bOver = bFree && Box.IsInside(Seen);
 					DrawRect(R.picked ? UiPicked : bOver ? UiOver : Shown % 2 ? UiRow : FLinearColor(0, 0, 0, 0), X - 4 * S, Y, Right - X + 4 * S, Line - 1 * S);
 					if (bFree && R.act) P.Buttons.Add({Box, ERvAct::Ui, Keep(*R.act)});
 					Cx = X + R.depth * 16 * S;
@@ -353,7 +581,7 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 	High = FMath::Clamp(Y - Top + 6 * S, 120 * S, Floor - Top + 40 * S);
 
 	/* The small window that asks for something before a button can do its work. */
-	if (!P.bUiAsked) return;
+	if (!P.bUiAsked || P.UiAskedSlot != Slot || P.OnMap()) return true;
 	const rvui::Input& In = P.UiAsked.input;
 	const int32 Count = int32(In.options.size()), Columns = In.need == rvui::Need::Pick ? FMath::Max(1, (Count + 13) / 14) : 1, PerColumn = (Count + Columns - 1) / Columns;
 	const float Aw = (In.need == rvui::Need::Pick ? 30 + Columns * 210 : 420) * S, Ah = (In.need == rvui::Need::Pick ? 86 + PerColumn * 28 : 124) * S;
@@ -378,7 +606,7 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 				if (const int32 Picture = IconNumber(O.icon); Picture >= 0) { Icon(Picture, Ox, Oy + 1 * S, 22 * S, O.enabled ? 1 : 0.35f); Ox += 25 * S; }
 				const float From = Ox;
 				Button(P, O.text.empty() ? FString::Printf(TEXT("%lld"), (long long)O.value) : Words(O.text), Ox, Oy, S, ERvAct::UiGive, i, O.now, O.enabled);
-				if (!O.enabled && !O.why.empty() && FBox2D(FVector2D(From, Oy), FVector2D(Ox, Oy + 25 * S)).IsInside(Mouse)) TipFor(Words(O.why));
+				if (!O.enabled && !O.why.empty() && FBox2D(FVector2D(From, Oy), FVector2D(Ox, Oy + 25 * S)).IsInside(Seen)) TipFor(Words(O.why));
 			}
 			Button(P, TEXT("Cancel"), Bx, By, S, ERvAct::UiGive, -1, false, true);
 			break;
@@ -409,4 +637,5 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 			Button(P, TEXT("Cancel"), Bx, By, S, ERvAct::UiGive, -1, false, true);
 			break;
 	}
+	return true;
 }

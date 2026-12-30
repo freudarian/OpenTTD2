@@ -268,24 +268,41 @@ void ARvWorld::WantChart(bool bOn) { GWantChart = bOn; }
 
 /* The open window of the library Ui. A step makes it again some times in a second; a click makes it at once, also while the game is paused. */
 static FCriticalSection GUiLock;
-static rvui::Ask GUiAsk;
-static std::atomic<uint32> GUiVersion{0};
-static std::atomic<bool> GUiOpen{false};
-void ARvWorld::WantSheet(const rvui::Ask* Ask)
+static rvui::Ask GUiAsk[RV_PANES];
+static std::atomic<uint32> GUiVersion[RV_PANES];
+static std::atomic<bool> GUiOpen[RV_PANES];
+void ARvWorld::WantSheet(const rvui::Ask* Ask, int32 Slot)
 {
-	{ FScopeLock Lock(&GUiLock); GUiOpen = Ask != nullptr; if (Ask) GUiAsk = *Ask; GUiVersion++; }
-	if (!Ask || !Shared || !Shared->World) { UiNow.Reset(); return; }
+	if (Slot < 0 || Slot >= RV_PANES) return;
+	{ FScopeLock Lock(&GUiLock); GUiOpen[Slot] = Ask != nullptr; if (Ask) GUiAsk[Slot] = *Ask; GUiVersion[Slot]++; }
+	if (!Ask || !Shared || !Shared->World) { UiNow[Slot].Reset(); return; }
 	Settle();
-	if (!Shared->World->Money()) { UiNow.Reset(); return; }
-	UiNow = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(*Shared->World, *Ask));
-	UiNowVersion = GUiVersion; UiNowTick = Shared->World->tick;
+	if (!Shared->World->Money()) { UiNow[Slot].Reset(); return; }
+	UiNow[Slot] = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(*Shared->World, *Ask));
+	UiNowVersion[Slot] = GUiVersion[Slot]; UiNowTick[Slot] = Shared->World->tick;
 }
-TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> ARvWorld::UiSheet(bool& bFresh) const
+TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> ARvWorld::UiSheet(bool& bFresh, int32 Slot) const
 {
-	const uint32 Version = GUiVersion;
-	if (Moment && Moment->Ui && Moment->UiVersion == Version && (!UiNow || Moment->Tick > UiNowTick)) { bFresh = true; return Moment->Ui; }
-	bFresh = UiNow && UiNowVersion == Version;
-	return UiNow ? UiNow : Moment ? Moment->Ui : nullptr;
+	bFresh = false;
+	if (Slot < 0 || Slot >= RV_PANES) return nullptr;
+	const uint32 Version = GUiVersion[Slot];
+	if (Moment && Moment->Ui[Slot] && Moment->UiVersion[Slot] == Version && (!UiNow[Slot] || Moment->Tick > UiNowTick[Slot])) { bFresh = true; return Moment->Ui[Slot]; }
+	bFresh = UiNow[Slot] && UiNowVersion[Slot] == Version;
+	return UiNow[Slot] ? UiNow[Slot] : Moment ? Moment->Ui[Slot] : nullptr;
+}
+rvui::Hand ARvWorld::TakeHand(const rvui::Ask& Ask)
+{
+	rvui::Hand None; None.ask = Ask;
+	if (!Shared || !Shared->World) return None;
+	Settle();
+	return rvui::Take(*Shared->World, Ask);
+}
+rvui::Reply ARvWorld::UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse)
+{
+	rvui::Reply None; None.hand = Hand;
+	if (!Shared || !Shared->World) return None;
+	Settle();
+	return rvui::Use(*Shared->World, Hand, Mouse);
 }
 
 /** The land with roads, tracks, buildings and stations on it, and where the vehicles are. */
@@ -548,17 +565,17 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 	}
 	else { M->Books = Before->Books; M->Life = Before->Life; M->Towns = Before->Towns; }
 	if (GWantChart) M->Overview = !Before || !Before->Overview || W.tick % 20 == 0 ? TakeChart(W) : Before->Overview;
-	if (GUiOpen)
+	for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot])
 	{
-		const uint32 Version = GUiVersion;
-		if (!Before || !Before->Ui || Before->UiVersion != Version || W.tick % 10 == 0)
+		const uint32 Version = GUiVersion[Slot];
+		if (!Before || !Before->Ui[Slot] || Before->UiVersion[Slot] != Version || W.tick % 10 == 0)
 		{
 			rvui::Ask Asked;
-			{ FScopeLock Lock(&GUiLock); Asked = GUiAsk; }
-			M->Ui = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(W, Asked));
+			{ FScopeLock Lock(&GUiLock); Asked = GUiAsk[Slot]; }
+			M->Ui[Slot] = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(W, Asked));
 		}
-		else M->Ui = Before->Ui;
-		M->UiVersion = Version;
+		else M->Ui[Slot] = Before->Ui[Slot];
+		M->UiVersion[Slot] = Version;
 	}
 	M->Day = E->clock.day;
 	M->Date = E->Today();

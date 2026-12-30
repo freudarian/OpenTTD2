@@ -5,6 +5,7 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
 #include "RvSim.h"
+#include "rvui/tools.h"
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "RvPlayer.generated.h"
@@ -86,16 +87,37 @@ public:
 	bool bOrdering = false;            ///< Clicks on stations become orders.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
-	rvui::Ask Ui;
-	bool bUi = false, bUiAsked = false;
-	rvui::Button UiAsked;                    ///< The button that waits for a text, a number or a choice.
+	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false; };
+	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; };
+	TArray<FPane> Panes;                     ///< The open windows. The last one lies on top.
+	bool bUi = false, bUiAsked = false;      ///< A window is open. A button waits for an answer.
+	rvui::Button UiAsked;                    ///< The button that waits for a text, a number, a choice, or a click on the map.
+	int32 UiAskedSlot = -1;                  ///< The window that it stands in.
 	FString UiTyped;
 	int64 UiNumber = 0;
-	std::vector<rvui::Act> UiActs;           ///< What each thing that was drawn does: the value of its button is the place here.
-	std::vector<rvui::Button> UiNeeds;       ///< Buttons that ask something first: value -1 is the first one.
-	void OpenUi(const rvui::Ask& Ask);
+	std::vector<rvui::Vec2> UiArea;          ///< Corners clicked so far, for a question about an area.
+	std::vector<FUiAct> UiActs;              ///< What each thing that was drawn does: the value of its button is the place here.
+	std::vector<std::pair<rvui::Button, int32>> UiNeeds; ///< Buttons that ask something first, with their window: value -1 is the first one.
+	int32 UiDrag = -1, UiOver = -1;          ///< The window that is pulled by its head, and the one under the mouse.
+	FVector2D UiGrip = FVector2D::ZeroVector;
+	rvui::Hand Hand;                         ///< A tool of the library Ui, such as "Add stops" of the orders.
+	bool bHand = false, bHandDown = false, bHandWas = false;
+	double HandWait = 0;
+	bool OnMap() const { const rvui::Need N = UiAsked.input.need; return bUiAsked && (N == rvui::Need::Place || N == rvui::Need::Vehicle || N == rvui::Need::Station || N == rvui::Need::Area); }
+	int32 PaneOf(int32 Slot) const { return Panes.IndexOfByPredicate([Slot](const FPane& P) { return P.Slot == Slot; }); }
+	const rvui::Ask* FrontUi() const { return Panes.Num() ? &Panes.Last().Ask : nullptr; }
+	void OpenUi(const rvui::Ask& Ask, int32 From = -1, bool bInPlace = false);
 	void CloseUi();
-	void DoUi(const rvui::Act& Act);
+	void ClosePane(int32 Index);
+	void SendUi(int32 Index);
+	int32 FrontPane(int32 Index);
+	void DropHand();
+	void UseHand(float Delta, bool bOver, const FVector& At, bool bDown, bool bOther);
+	bool EscapeUi();
+	void AnswerOnMap(const FVector2D& At);
+	uint32 StationNear(const FVector2D& At) const;
+	uint32 VehicleNear(const FVector2D& At, int32 Sort) const;
+	void DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false);
 	void PressUi(int32 Value);
 	void GiveUi(int32 Value);
 	bool TypeUi(APlayerController* PC);
@@ -216,6 +238,7 @@ private:
 	const void* ChartShown = nullptr;
 	void DrawMenu(ARvPlayer& P, float S);
 	void DrawUi(ARvPlayer& P, float S);
+	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawMusic(ARvPlayer& P, float S);
 	void DrawPaper(ARvPlayer& P, float S);
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);

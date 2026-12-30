@@ -283,9 +283,11 @@ protected:
 	void PlaySounds(float Delta);
 	void PlayMusic(float Real);
 public:
-	void WantSheet(const rvui::Ask* Ask);    ///< Which window of the library Ui is open. Null: none. Makes it at once.
-	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiSheet(bool& bFresh) const; ///< Fresh: made for the question as it is now.
-	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiNow; uint32 UiNowVersion = 0; uint64 UiNowTick = 0;
+	void WantSheet(const rvui::Ask* Ask, int32 Slot = 0);    ///< Which window of the library Ui is open in this place. Null: none. Makes it at once.
+	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiSheet(bool& bFresh, int32 Slot = 0) const; ///< Fresh: made for the question as it is now.
+	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiNow[RV_PANES]; uint32 UiNowVersion[RV_PANES] = {}; uint64 UiNowTick[RV_PANES] = {};
+	rvui::Hand TakeHand(const rvui::Ask& Ask);                          ///< A tool of the library Ui in the hand: see Docs/tools.md.
+	rvui::Reply UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse);
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:
