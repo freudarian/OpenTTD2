@@ -26,6 +26,8 @@ struct Town : Outside {
 	std::map<uint8_t, Facts> facts;
 	std::vector<TownSpot> towns;
 	std::vector<uint8_t> closed;
+	uint32_t hungry = 0; ///< A town that cannot grow without food.
+	std::vector<Cargo> Lacks(uint32_t town) const override { return town == hungry ? std::vector<Cargo>{Cargo::Food} : std::vector<Cargo>{}; }
 	int changed = 0;
 	std::shared_ptr<Woods> woods;
 	int Fell(Vec2 p, double radius, int most) override { return woods ? woods->Fell(p, radius, most, true) : -1; }
@@ -135,6 +137,7 @@ static void TestCargo()
 	}
 	Check(falls && positive, "the price only falls with time, and never to nothing");
 	Check(UnitPay(Cargo::Coal, 5000, 6000) >= UnitPay(Cargo::Coal, 5000, 9000) && UnitPay(Cargo::Coal, 0, 0) == 0, "a detour never earns more, and going nowhere earns nothing");
+	Check(UnitPay(Cargo::People, 400, 900) == UnitPay(Cargo::People, 800, 900) && UnitPay(Cargo::People, 200, 900) <= UnitPay(Cargo::People, 400, 900) / 2 + 1 && UnitPay(Cargo::People, 0, 0) == 0 && UnitPay(Cargo::Mail, 300, 900) < UnitPay(Cargo::Mail, 800, 900), "people pay for twice the metres within a town, up to 800, so stops close together are no trick");
 	Check(rate(Cargo::Coal, 60, 400) < rate(Cargo::Coal, 60, 5000) / 2.5, "very short trips hardly pay", rate(Cargo::Coal, 60, 400) / rate(Cargo::Coal, 60, 5000));
 
 	{
@@ -570,6 +573,8 @@ static void TestCompany()
 	const Subsidy *offer = nullptr;
 	for (int i = 0; i < 20 * YEAR && !offer; i++) { g.Step(t3); for (auto &[id, q] : g.subsidies) if (q.kind == Cargo::Coal) offer = &q; }
 	Check(offer && offer->from.id == mine && offer->to.id == power, "a subsidy is offered: " + (g.news.empty() ? std::string() : g.news.back().text));
+	if (offer) Check(offer->want == Want::Works && g.WhyOf(*offer, t3.Here()).find("waits for coal") != std::string::npos, "because the power station waits: " + g.WhyOf(*offer, t3.Here()));
+	Check(offer && g.StatusOf(g.industries.at(power)) == "Waits for coal.", "and says so itself: " + g.StatusOf(g.industries.at(power)));
 	if (offer) {
 		auto bring = [&](uint8_t company) { Packet q = g.Make(Cargo::Coal, 10, {Party::Type::Industry, mine}); Drop d; d.company = company; d.x = 6000000; d.industries = {power}; return g.Deliver(d, q); };
 		int64_t usual = UnitPay(Cargo::Coal, 6000, 0) * 10;
@@ -642,7 +647,7 @@ static void TestFirstLine()
 		return paid_back;
 	};
 	int good = play(5000, 3, 60, true);
-	Check(good >= 3 && good <= 7, "a good first line pays back its loan in a few years", good);
+	Check(good >= 2 && good <= 4, "a good first line pays back its loan in a few years", good);
 	int silly = play(700, 3, 60, true);
 	Check(silly == 0 || silly > good, "a very short one does worse", silly);
 }
@@ -769,16 +774,44 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x383d09fce53709d7;
+	constexpr uint64_t EXPECTED = 0x82f730eab940b664;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));
 	Check(c.e.Digest() == EXPECTED, "the economy is the same as on the other computers. After a change of the rules, put the new number in TestSame");
 }
 
+/** Nobody asks for something without a reason. A power station that gets coal does not ask for it, a hungry town does. */
+static void TestWishes()
+{
+	Settings with = Quiet();
+	with[Setting::Subsidies] = 1;
+	Town t4;
+	t4.hungry = 3;
+	Economy h(22, with, {});
+	const uint32_t dig = Put(h, Works::CoalMine, 0, 0), burn = Put(h, Works::PowerStation, 6000000, 0), cook = Put(h, Works::FoodWorks, 3000000, 3000000);
+	std::map<uint32_t, Subsidy> all;
+	const uint8_t carrier = uint8_t(h.Do(0, StartCompany{}, t4).id);
+	bool once = true;
+	for (int i = 0; i < 12 * YEAR; i++) {
+		if (i % (20 * tune::DAY_TICKS) == 0) {
+			h.industries.at(cook).in.fill(200);
+			h.industries.at(cook).out.fill(0);
+			Drop d; d.company = carrier; d.x = 6000000; d.industries = {burn};
+			Packet p = h.Make(Cargo::Coal, 1, {Party::Type::Industry, dig});
+			h.Deliver(d, p);
+		}
+		h.Step(t4);
+		for (auto &[id, q] : h.subsidies) { all.emplace(id, q); once &= !h.WhyOf(q, t4.Here()).empty(); }
+	}
+	std::map<Want, int> count;
+	for (auto &[id, q] : all) { count[q.want]++; if (q.want == Want::Grow) once &= q.kind == Cargo::Food && q.from.id == cook && q.to == Party{Party::Type::Town, 3}; if (q.want == Want::Works) once &= q.to.id != burn; }
+	Check(once && count[Want::Grow] > 0 && count[Want::Travel] > 0 && count[Want::Shops] > 0, "each wish has its reason", double(all.size()));
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; void (*run)(); } parts[] = {{"cargo", TestCargo}, {"places", TestPlaces}, {"work", TestWork}, {"growth", TestGrowth}, {"company", TestCompany}, {"firstline", TestFirstLine}, {"wild", TestWild}, {"same", TestSame}};
+	struct Part { const char *name; void (*run)(); } parts[] = {{"cargo", TestCargo}, {"places", TestPlaces}, {"work", TestWork}, {"growth", TestGrowth}, {"company", TestCompany}, {"wishes", TestWishes}, {"firstline", TestFirstLine}, {"wild", TestWild}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

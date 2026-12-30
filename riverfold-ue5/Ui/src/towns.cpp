@@ -174,6 +174,7 @@ Sheet MakeTown(const World &w, const Ask &ask)
 	if (tab == 0) {
 		Part how;
 		how.rows.push_back(Sentence(w.Cities()->StateOf(t, *w.Map(), day)));
+		AddWishes(how, w, ask, {Party::Type::Town, t.id});
 		s.parts.push_back(how);
 		Part facts;
 		facts.kind = Part::Kind::Facts;

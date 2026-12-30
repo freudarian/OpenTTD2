@@ -86,6 +86,7 @@ en {1} day
 en {1} points
 en {1} point
 en {1} passengers
+en {1} animals
 en {1} passenger
 en {1} houses
 en {1} house

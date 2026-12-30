@@ -18,6 +18,7 @@ constexpr int LEAVE_TICKS = 200;          ///< The time of leaving is kept to 10
 constexpr int LATE_SLOW = 600;            ///< Of the price is lost for each time the fair duration, in thousandths, while less than half of it too late...
 constexpr int LATE_FAST = 1200;           ///< ...and after that. So the first delay hurts little, and a long one much.
 constexpr int LATE_LEAST = 120;           ///< It never becomes less than this, in thousandths.
+constexpr int SHORT_RIDE = 800;           ///< Metres. People who ride within a town pay for twice the metres, up to this, or no line there would ever earn its price. 0: they pay only for the metres.
 
 /* Industries. */
 constexpr int LAND_FOR_ONE = 4;           ///< Square kilometres for each industry at the normal number. 256 on the largest map, about 2 km apart.
@@ -79,10 +80,12 @@ constexpr int RECESSION_LEAST = 6, RECESSION_MORE = 13; ///< 6 to 18 months.
 constexpr int RECESSION_WORK = 500;       ///< Thousandths that are still made.
 
 /* Subsidies. */
-constexpr int OFFER_MONTHS = 5;           ///< A new offer about twice in a year.
+constexpr int OFFER_MONTHS = 5;           ///< A new offer about twice in a year. The first one comes at once.
 constexpr int OFFERS = 6;                 ///< At most so many open at once: a list that can be read.
 constexpr int OFFER_DAYS = 365;
-constexpr int OFFER_NEAR = 2500, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
+constexpr int OFFER_SHOPS = 1500;         ///< People in a town whose shops ask for goods.
+constexpr int OFFER_PEOPLE = 500;         ///< People in a town, before many of them want to go somewhere.
+constexpr int OFFER_NEAR = 1000, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
 
 /* Stations. */
 constexpr double STATION_SLOPE = 0.03;    ///< The land may rise so much. Joris's wish.
@@ -169,6 +172,7 @@ constexpr double ROOF_TOP = 11;           ///< Metres from the floor of a headqu
 constexpr double ROOF_HALF = 9;           ///< Half the side of that landing. The house itself is 26 m wide.
 constexpr int GUEST_FEE = 60;             ///< Per cent of its running costs that a train pays each day on the track of another company. Clearly cheaper than own track, and worth it for the owner of a quiet line.
 constexpr int STOP_GUESS = 15;            ///< Seconds at a platform, for telling when a way will be free.
+constexpr int OFFER_RAIL = 2000, OFFER_RAIL_FAR = 5000; ///< Metres. Works at such a distance go first: a railway is worth its price there.
 constexpr int OFFER_CHANCE = 50;          ///< Per cent of the new models that a maker offers to one company first.
 constexpr int OFFER_STANDS = 60;          ///< Days to answer: two and a half minutes.
 constexpr int SHARE_TICKS = 20;           ///< Vehicles that share what comes in take turns of a second.

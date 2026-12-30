@@ -215,6 +215,7 @@ public:
 	void Judge(uint32_t town, uint8_t company, int32_t change); ///< Changes an opinion.
 	void Month(uint32_t town, int32_t day);
 	void Count(uint32_t town, int32_t day);     ///< Works out people, homes and jobs again.
+	std::vector<Cargo> Lacks(const TownData &town, const MapPlan &map, int32_t day) const; ///< What it cannot grow without, and does not get.
 	int32_t SpeedOf(const TownData &town, const MapPlan &map, int32_t day, std::string *why = nullptr) const; ///< Buildings in 100 years.
 	std::string StateOf(const TownData &town, const MapPlan &map, int32_t day) const; ///< For its window.
 	std::string WhyOf(const Building &building, int32_t day) const;

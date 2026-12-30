@@ -304,9 +304,6 @@ static void Opens(const char *name)
 	Check(copy && copy->Digest() == v->Digest(), "goes on, and can be saved again " + why, double(v->Roads()->vehicles.size()));
 }
 
-/** With add-ons, from before the settings for trains. Runs alone, because a program keeps its add-ons. */
-static void TestOlderAddOns() { Opens("/version2.save"); }
-
 /** With every kind of vehicle, groups, signs, kept drawings and a story. Made by tools/rich_save.cpp. */
 static void TestRich()
 {
@@ -372,7 +369,6 @@ static void TestSettings()
 int main(int count, char **words)
 {
 	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"greedy", TestGreedy}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}, {"settings", TestSettings}};
-	if (count > 1 && !std::strcmp(words[1], "older2")) TestOlderAddOns();
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

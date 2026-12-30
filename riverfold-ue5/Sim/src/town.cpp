@@ -159,6 +159,13 @@ static std::vector<Cargo> Needs(const TownData &t, const MapPlan &map)
 	return out;
 }
 
+std::vector<Cargo> Towns::Lacks(const TownData &t, const MapPlan &map, int32_t day) const
+{
+	std::vector<Cargo> out = Needs(t, map);
+	std::erase_if(out, [&](Cargo c) { auto g = t.got.find(c); return g != t.got.end() && day - g->second <= 90; });
+	return out;
+}
+
 int32_t Towns::SpeedOf(const TownData &t, const MapPlan &map, int32_t day, std::string *why) const
 {
 	static constexpr int GROWTH[5] = {0, 50, 100, 180, 320};
@@ -166,8 +173,8 @@ int32_t Towns::SpeedOf(const TownData &t, const MapPlan &map, int32_t day, std::
 	auto say = [&](const std::string &text) { if (why) *why = text; };
 	if (this->rules.growth == 0) { say("Towns don't grow in this game."); return 0; }
 	if (t.frozen) { say("Somebody has asked it to stop growing."); return 0; }
-	for (Cargo c : Needs(t, map)) if (auto g = t.got.find(c); g == t.got.end() || day - g->second > 90) {
-		say(std::string("It needs ") + SpecOf(c).name + " before it can grow in this climate.");
+	if (const std::vector<Cargo> lacks = this->Lacks(t, map, day); !lacks.empty()) {
+		say(std::string("It needs ") + SpecOf(lacks[0]).name + " before it can grow in this climate.");
 		return 0;
 	}
 	const int stops = t.GoodStops(day);

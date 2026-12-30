@@ -37,3 +37,24 @@ They stand in `tuning.h`. The first three are per cent. They hold for every game
 - `SHIP_PRICES = 200`: ships and docks. With 100 the best tanker earned its price in eight months. Ships of add-ons and shipyards keep their own price.
 - `FERRY_PRICES = 100`: ferries for people instead of that. A ferry has much less to carry than a tanker.
 - `DOCK_PATIENCE = 8`: people at a dock go home so many times later than elsewhere. A single ferry comes about every ten months, and before this nearly everybody had gone by then. Seven ferries of rivals in three worlds of 16 km now earn their price in 4 to 11 years. In the table above, made before these two numbers, the row of ships for people is still the old one.
+
+## What changed since then
+
+Version 37: building costs much less (economy.md has every price), what cargo pays and what vehicles cost stayed the same. People who ride within a town pay for twice the metres, up to 800 m. Rivals choose their lines anew for these prices.
+
+Played on 2026-12-30: companies of the computer alone, from 1950, on maps of 8 km. How many years a line of three or four years and older needs to earn its price back, the middle one of all lines. The first two columns are ten games of 5 or 10 years on the same maps with the old and the new prices, the last one eight other games of 9 years with the lowest fare as well.
+
+| Line | Old prices | New prices | With the lowest fare |
+|---|---|---|---|
+| Railway | 8.3 | 5.2 | 5.2 |
+| Bus between towns | 6.3 | 3.1 | 4.2 |
+| Truck | 10.0 | 3.0 | 6.2, only 8 lines |
+| Bus in a town | 9.9 | 4.2, only 4 lines | 5.2 |
+| Tram | 6.6 | 5.1 | 4.8 |
+| Aircraft | 1.7 | 1.6 | 2.3, only 4 lines |
+
+Counted from the first day of building, with later trains and passing loops, the best railway on each of eight maps needed 2.8 to 4.6 years, the middle one 3.6 (before the lowest fare and the wishes).
+
+The last column was played with a kinder fare, four times the metres up to 800 m. With twice the metres, as it is now, a town bus with stops 500 m apart earned a little more, not less.
+
+These are all lines that a careful company of the computer built, the bad ones as well. The best quarter of the railways needs less than 4 years. A player who chooses one good place does better.
