@@ -40,6 +40,9 @@ static void TestRide()
 	const Journey hill = JourneyOver(Flat(4000, 100, 0.02), r), steep = JourneyOver(Flat(4000, 100, 0.06), r);
 	Check(hill.seconds > flat.seconds && !hill.heavy && steep.heavy && steep.seconds > 3000, "hills cost time, and one is too steep", hill.seconds);
 	Check(!JourneyOver({}, r).ok && !JourneyOver(Flat(100, 10), {}).ok, "nothing gives nothing");
+	/* Rivals ask for the way between two places where somebody may have taken the road away. */
+	const Network none;
+	Check(WayAlong(none, {}, {}, Kind::Road, 1000, false).empty(), "without a road there is no way");
 }
 
 /** One bus and one train, each alone on a line of its own: nothing is in the way, so they need the time that is expected. */
