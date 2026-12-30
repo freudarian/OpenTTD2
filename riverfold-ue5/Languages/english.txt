@@ -1746,6 +1746,8 @@ en has been banned by the host.
 # to
 en This address is not on the list.
 # to
+en This company belongs to the computer.
+# to
 en Saving is not possible here.
 # to
 en This is not possible here.
@@ -5507,6 +5509,10 @@ en Change 340 m of road
 
 # Ui trial
 en ok     two clicks build a track
+# to
+
+# Ui typed
+en Yes or No
 # to
 
 # Ui addons
@@ -12254,56 +12260,6 @@ en Search for {1}
 # to
 
 # Ui start
-en New game
-# to
-en Drawing the land.
-# to
-en {1} with {2}, {3}. {4} is water. The highest point lies at {5} m.
-# to
-en Begin this game. A large world takes a while to make
-# to
-en Begin this game
-# to
-en Another world
-# to
-en The same choices with other land
-# to
-en The number of the world. The same number and the same choices give the same land
-# to
-en World {1}
-# to
-en Type the number of a world that you know
-# to
-en All rules
-# to
-en Every rule of the next game: loans, prices, trains, disasters
-# to
-en What the next game brings along
-# to
-en Choose a PNG in which light is high and dark is low
-# to
-en From a picture
-# to
-en Make the land from a picture of heights, such as one of a real place
-# to
-en Without the picture
-# to
-en The game makes the land again
-# to
-en Nature
-# to
-en Towns and industries
-# to
-en Game and rivals
-# to
-en Size, land and climate
-# to
-en Sea, rivers, lakes and woods
-# to
-en How many there are, and how towns grow
-# to
-en Years, money, and companies of the computer
-# to
 en From west to east
 # to
 en How large the map is.
@@ -12417,6 +12373,56 @@ en A quarter to the right
 en The picture decides this.
 # to
 en From an add-on
+# to
+en New game
+# to
+en Drawing the land.
+# to
+en {1} with {2}, {3}. {4} is water. The highest point lies at {5} m.
+# to
+en Begin this game. A large world takes a while to make
+# to
+en Begin this game
+# to
+en Another world
+# to
+en The same choices with other land
+# to
+en The number of the world. The same number and the same choices give the same land
+# to
+en World {1}
+# to
+en Type the number of a world that you know
+# to
+en All rules
+# to
+en Every rule of the next game: loans, prices, trains, disasters
+# to
+en What the next game brings along
+# to
+en Choose a PNG in which light is high and dark is low
+# to
+en From a picture
+# to
+en Make the land from a picture of heights, such as one of a real place
+# to
+en Without the picture
+# to
+en The game makes the land again
+# to
+en Nature
+# to
+en Towns and industries
+# to
+en Game and rivals
+# to
+en Size, land and climate
+# to
+en Sea, rivers, lakes and woods
+# to
+en How many there are, and how towns grow
+# to
+en Years, money, and companies of the computer
 # to
 en Choice
 # to
@@ -13141,6 +13147,18 @@ en Ten more buildings at once
 en Take away {1} with all its buildings?
 # to
 en Take the whole town away
+# to
+
+# Ui typed
+en There is no setting "{1}".{2}
+# to
+en There is: {1}.
+# to
+en {1} cannot be "{2}". It can be: {3}.
+# to
+en {1} can be {2}.
+# to
+en {1} cannot change here.
 # to
 
 # Ui vehicle
@@ -13991,6 +14009,8 @@ en Click: a platform of {1} m beside this track
 en Click: a station of {1} m with {2} {3}. Hold and pull for another length
 # to
 en no depots
+# to
+en No engine or coach is for sale in this year.
 # to
 en the test is done
 # to
