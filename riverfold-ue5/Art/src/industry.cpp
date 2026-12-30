@@ -1733,34 +1733,62 @@ std::vector<Placement> BuildHedges(const FieldArt &field)
 
 /* ---- Samples. ---- */
 
-/** New parts for a sample, each on the nearest free ground: one more building, something high, and a building of another shape. */
-static void Grow(WorksArt &w, int steps, double built)
+/** New parts for a sample, each on the nearest free ground of its site. The rules choose their own. */
+static void Grow(WorksArt &w, int which, int steps, double built)
 {
-	const WorksPart *house = nullptr, *high = nullptr;
-	for (const WorksPart &p : w.parts) {
-		if (house == nullptr && (p.kind == Part::Hall || p.kind == Part::Barn || p.kind == Part::Shed)) house = &p;
-		if (high == nullptr && (p.kind == Part::Chimney || p.kind == Part::Silo || p.kind == Part::Tank || p.kind == Part::Tower || p.kind == Part::Pump)) high = &p;
-	}
-	const WorksPart one = house ? *house : WorksPart{Part::Shed, {}, 0, 11, 8, 6}, two = high ? *high : WorksPart{Part::Chimney, {}, 0, 4, 4, one.height * 2.2};
-	const WorksPart all[] = {{one.kind, {}, 0, one.width * .8, one.depth * 1.15, one.height * .9}, {two.kind, {}, 0, two.width, two.depth, two.height * 1.05}, {one.kind, {}, Pi / 2, one.width * 1.5, one.depth * .8, one.height}};
-	for (int i = 0; i < std::min(steps, 3); i++) {
-		WorksPart p = all[i];
+	struct New { Part kind; double width, depth, height; };
+	struct Row { int which; double half_width, half_depth; New parts[3]; }; ///< The first two as in the rules.
+	static constexpr Row ROWS[] = {
+		{0, 55, 40, {{Part::Shed, 18, 9, 6}, {Part::Hall, 20, 12, 12}, {Part::Headframe, 9, 9, 21}}}, // Coal mine.
+		{1, 70, 50, {{Part::Office, 16, 10, 10}, {Part::Chimney, 6, 6, 60}, {Part::Cooler, 28, 28, 42}}}, // Power station.
+		{2, 42, 36, {{Part::Shed, 12, 8, 5}, {Part::Silo, 6, 6, 14}, {Part::Barn, 24, 12, 9}}}, // Farm.
+		{3, 38, 28, {{Part::Silo, 7, 7, 18}, {Part::Shed, 14, 9, 6}, {Part::Hall, 20, 12, 14}}}, // Mill.
+		{4, 55, 45, {{Part::Shed, 16, 8, 6}, {Part::Heap, 18, 14, 6}, {Part::Headframe, 9, 9, 18}}}, // Iron ore mine.
+		{5, 60, 50, {{Part::Shed, 12, 8, 5}, {Part::Heap, 14, 14, 6}, {Part::Crane, 6, 6, 16}}}, // Quarry.
+		{6, 70, 60, {{Part::Shed, 12, 8, 5}, {Part::Heap, 12, 6, 3}, {Part::Yard, 20, 14, 0}}}, // Forest.
+		{7, 48, 36, {{Part::Shed, 14, 9, 6}, {Part::Yard, 20, 14, 0}, {Part::Hall, 26, 14, 9}}}, // Sawmill.
+		{8, 55, 45, {{Part::Pump, 9, 4, 8}, {Part::Tank, 12, 12, 9}, {Part::Pump, 9, 4, 8}}}, // Oil field.
+		{9, 80, 55, {{Part::Office, 18, 10, 11}, {Part::Chimney, 5, 5, 44}, {Part::Hall, 44, 20, 17}}}, // Steelworks.
+		{10, 65, 45, {{Part::Tower, 8, 8, 24}, {Part::Chimney, 4, 4, 32}, {Part::Hall, 32, 18, 13}}}, // Factory.
+		{11, 50, 38, {{Part::Tank, 8, 8, 10}, {Part::Silo, 7, 7, 14}, {Part::Hall, 26, 15, 10}}}, // Food works.
+		{12, 40, 26, {{Part::Shed, 11, 8, 6}, {Part::Crane, 4, 4, 8}, {Part::Shed, 14, 8, 7}}}, // Fishing ground.
+		{13, 85, 60, {{Part::Tank, 12, 12, 9}, {Part::Tower, 7, 7, 34}, {Part::Tank, 18, 18, 12}}}, // Refinery.
+		{14, 75, 38, {{Part::Shed, 14, 9, 7}, {Part::Silo, 8, 8, 20}, {Part::Hall, 32, 16, 11}}}, // Export port.
+		{15, 48, 38, {{Part::Shed, 12, 8, 6}, {Part::Heap, 10, 10, 4}, {Part::Crane, 7, 7, 22}}}, // Building yard.
+		{17, 60, 42, {{Part::Tank, 9, 9, 9}, {Part::Shed, 16, 9, 7}, {Part::Hall, 34, 16, 12}}}, // Paper works.
+		{18, 42, 32, {{Part::Shed, 14, 8, 6}, {Part::Tower, 7, 7, 20}, {Part::Hall, 22, 14, 11}}}, // Printing works.
+		{19, 42, 34, {{Part::Shed, 10, 7, 5}, {Part::Pond, 12, 9, 0}, {Part::Hall, 16, 11, 8}}}, // Gold mine.
+		{20, 40, 34, {{Part::Shed, 13, 9, 6}, {Part::Tank, 5, 5, 7}, {Part::Shed, 18, 10, 6}}}, // Fruit farm.
+		{21, 55, 45, {{Part::Shed, 15, 9, 6}, {Part::Tank, 6, 6, 6}, {Part::Yard, 16, 12, 0}}}, // Rubber farm.
+		{22, 42, 34, {{Part::Shed, 10, 7, 5}, {Part::Pond, 13, 9, 0}, {Part::Headframe, 7, 7, 14}}}, // Gem mine.
+		{23, 26, 22, {{Part::Pump, 6, 5, 6}, {Part::Tank, 8, 8, 6}, {Part::Shed, 10, 7, 4}}}, // Spring.
+		{25, 45, 36, {{Part::Shed, 12, 8, 7}, {Part::Heap, 12, 11, 6}, {Part::Headframe, 8, 8, 14}}}, // Button hill.
+		{26, 42, 36, {{Part::Heap, 9, 9, 7}, {Part::Barn, 18, 11, 9}, {Part::Windmill, 8, 8, 16}}}, // Yarn meadow.
+		{27, 38, 32, {{Part::Tank, 8, 8, 8}, {Part::Pump, 6, 5, 7}, {Part::Pond, 12, 11, 0}}}, // Paint spring.
+		{28, 48, 42, {{Part::Shed, 11, 8, 7}, {Part::Yard, 14, 12, 0}, {Part::Tower, 6, 6, 14}}}, // Moonberry grove.
+		{29, 48, 36, {{Part::Shed, 12, 8, 7}, {Part::Windmill, 7, 7, 18}, {Part::Hall, 24, 15, 12}}}, // Kite works.
+		{30, 48, 38, {{Part::Shed, 12, 8, 7}, {Part::Chimney, 5, 5, 22}, {Part::Hall, 24, 15, 13}}}, // Plush works.
+		{31, 38, 30, {{Part::Tank, 9, 9, 12}, {Part::Shed, 12, 8, 7}, {Part::Hall, 20, 13, 11}}}, // Jam kitchen.
+		{32, 28, 28, {{Part::Shed, 9, 7, 6}, {Part::Yard, 12, 9, 0}, {Part::Windmill, 9, 9, 22}}}, // Breeze tower.
+	};
+	for (const Row &row : ROWS) for (int i = 0; row.which == which && i < std::min(steps, 3); i++) {
+		WorksPart p{row.parts[i].kind, {}, 0, row.parts[i].width, row.parts[i].depth, row.parts[i].height};
 		p.later = true;
-		double least = 1e9; V3 best;
-		for (int x = -70; x <= 70; x += 2) for (int y = -26; y <= 60; y += 2) {
-			const bool turned = p.turn != 0;
-			const double a = (turned ? p.depth : p.width) / 2 + 3, b = (turned ? p.width : p.depth) / 2 + 3;
+		double least = 1e9;
+		for (double turn : {0.0, Pi / 2}) for (double x = -row.half_width; x <= row.half_width; x++) for (double y = -row.half_depth; y <= row.half_depth; y++) {
+			const double a = (turn > 0 ? p.depth : p.width) / 2, b = (turn > 0 ? p.width : p.depth) / 2;
+			if (std::abs(x) + a > row.half_width || std::abs(y) + b > row.half_depth) continue;
 			bool free = true;
 			for (const WorksPart &q : w.parts) {
 				const double c = std::abs(std::cos(q.turn)), d = std::abs(std::sin(q.turn));
-				if (std::abs(q.at.x - x) < a + (q.width * c + q.depth * d) / 2 && std::abs(q.at.y - y) < b + (q.width * d + q.depth * c) / 2) free = false;
+				if (std::abs(q.at.x - x) < a + 3 + (q.width * c + q.depth * d) / 2 && std::abs(q.at.y - y) < b + 3 + (q.width * d + q.depth * c) / 2) free = false;
 			}
-			if (const double far = std::hypot(x, y); free && far < least) { least = far; best = {static_cast<double>(x), static_cast<double>(y), 0}; }
+			if (const double far = std::hypot(x, y) + (turn > 0 ? 2 : 0); free && far < least) { least = far; p.at = {x, y, 0}; p.turn = turn; }
 		}
-		p.at = best;
+		if (least > 1e8) break;
 		w.parts.push_back(p);
 	}
-	if (steps > 0) w.parts.back().built = built;
+	if (w.parts.back().later) w.parts.back().built = built;
 }
 
 std::vector<Placement> SampleWorks(int which, double run, bool varied, uint64_t seed, Clime clime, bool dry, int steps, double built)
@@ -1813,7 +1841,7 @@ std::vector<Placement> SampleWorks(int which, double run, bool varied, uint64_t 
 		case 32: w.parts = {{Part::Windmill, {0, 12, 0}, 0, 14, 14, 38}, {Part::Yard, {0, -6, 0}, 0, 18, 14, 0}, {Part::Shed, {-16, 4, 0}, Pi / 2, 9, 7, 6}}; break;
 		default: w.parts = {{Part::Hall, {0, 8, 0}, 0, 26, 15, 17}, {Part::Silo, {18, 13, 0}, 0, 7, 7, 18}, {Part::Silo, {18, 5, 0}, 0, 7, 7, 18.6}, {Part::Silo, {26, 9, 0}, 0, 7, 7, 17.5}, {Part::Chimney, {-17, 13, 0}, 0, 4, 4, 24}, {Part::Shed, {-18, -8, 0}, Pi / 2, 12, 8, 5}, {Part::Yard, {2, -8, 0}, 0, 14, 10, 0}}; break;
 	}
-	Grow(w, steps, built);
+	Grow(w, which, steps, built);
 	const WorksLook look = BuildWorks(w);
 	out = look.still;
 	for (const Mover &m : look.moving) {

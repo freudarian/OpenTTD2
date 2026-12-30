@@ -146,3 +146,41 @@ Models only: nothing in the game asks for them yet, because the rules come later
 **Industries that grow** (`rvart/industry.h`): put each new part at the **end** of the list, in the order in which it came, with `later = true`. While it is being built, `built` goes from 0 to 1; build the look again when `WorksStage(built)` changes. All that stood there stays as it was; only trees and small things on the ground of the new part go away. Any kind of part can be drawn in any industry, in about 0.7 to 2 times its usual size, except `Pier`, which has no model. Tanks, silos, chimneys, coolers, towers and pumps are round: they follow the width only. A part needs about 3 m of free ground around it for its building site.
 
 For the game (`FBuilder::AddWorks`): fill in `later`, `built` and `year` when `WorksSite` has them. Not done: oil rigs (`BuildRig` shows a new part at once, without a building site), people on the building sites of industries, and far shapes for the new pieces. A very large hall costs up to 1,730 pieces while it is being built.
+
+### Proposal for the parts of growing industries
+
+Three steps, one part in each, given as width x depth x height in metres. No new pieces. Pictures: `growing-mild`, `growing-north-and-desert` and `growing-toy-world` (.png) in the folder above. Measured in 12 worlds of 8 km (three for each climate, rules as at 14:00 UTC on 2026-12-30), with 3 m between all parts: every part fitted inside the present site, only one of three printing works was too full, so its hall became smaller afterwards. The slope of the land and water near the site were not part of that. The bank, the water tower and the oil rig don't grow.
+
+| Industry | First | Second | Third |
+| --- | --- | --- | --- |
+| Coal mine | Shed 18 x 9 x 6 | Hall 20 x 12 x 12 | Headframe 9 x 9 x 21 |
+| Power station | Office 16 x 10 x 10 | Chimney 6 x 6 x 60 | Cooler 28 x 28 x 42 |
+| Farm | Shed 12 x 8 x 5 | Silo 6 x 6 x 14 | Barn 24 x 12 x 9 |
+| Mill | Silo 7 x 7 x 18 | Shed 14 x 9 x 6 | Hall 20 x 12 x 14 |
+| Iron ore mine (and copper ore mine) | Shed 16 x 8 x 6 | Heap 18 x 14 x 6 | Headframe 9 x 9 x 18 |
+| Quarry | Shed 12 x 8 x 5 | Heap 14 x 14 x 6 | Crane 6 x 6 x 16 |
+| Forest | Shed 12 x 8 x 5 | Heap 12 x 6 x 3 | Yard 20 x 14 x 0 |
+| Sawmill (and lumber works) | Shed 14 x 9 x 6 | Yard 20 x 14 x 0 | Hall 26 x 14 x 9 |
+| Oil field | Pump 9 x 4 x 8 | Tank 12 x 12 x 9 | Pump 9 x 4 x 8 |
+| Steelworks (and copper smelter) | Office 18 x 10 x 11 | Chimney 5 x 5 x 44 | Hall 44 x 20 x 17 |
+| Factory (and workshop) | Tower 8 x 8 x 24 | Chimney 4 x 4 x 32 | Hall 32 x 18 x 13 |
+| Food works | Tank 8 x 8 x 10 | Silo 7 x 7 x 14 | Hall 26 x 15 x 10 |
+| Fishing ground | Shed 11 x 8 x 6 | Crane 4 x 4 x 8 | Shed 14 x 8 x 7 |
+| Refinery | Tank 12 x 12 x 9 | Tower 7 x 7 x 34 | Tank 18 x 18 x 12 |
+| Export port | Shed 14 x 9 x 7 | Silo 8 x 8 x 20 | Hall 32 x 16 x 11 |
+| Building yard | Shed 12 x 8 x 6 | Heap 10 x 10 x 4 | Crane 7 x 7 x 22 |
+| Paper works | Tank 9 x 9 x 9 | Shed 16 x 9 x 7 | Hall 34 x 16 x 12 |
+| Printing works | Shed 14 x 8 x 6 | Tower 7 x 7 x 20 | Hall 22 x 14 x 11 |
+| Gold mine | Shed 10 x 7 x 5 | Pond 12 x 9 x 0 | Hall 16 x 11 x 8 |
+| Fruit farm | Shed 13 x 9 x 6 | Tank 5 x 5 x 7 | Shed 18 x 10 x 6 |
+| Rubber farm | Shed 15 x 9 x 6 | Tank 6 x 6 x 6 | Yard 16 x 12 x 0 |
+| Gem mine | Shed 10 x 7 x 5 | Pond 13 x 9 x 0 | Headframe 7 x 7 x 14 |
+| Spring | Pump 6 x 5 x 6 | Tank 8 x 8 x 6 | Shed 10 x 7 x 4 |
+| Button hill | Shed 12 x 8 x 7 | Heap 12 x 11 x 6 | Headframe 8 x 8 x 14 |
+| Yarn meadow | Heap 9 x 9 x 7 | Barn 18 x 11 x 9 | Windmill 8 x 8 x 16 |
+| Paint spring | Tank 8 x 8 x 8 | Pump 6 x 5 x 7 | Pond 12 x 11 x 0 |
+| Moonberry grove | Shed 11 x 8 x 7 | Yard 14 x 12 x 0 | Tower 6 x 6 x 14 |
+| Kite works | Shed 12 x 8 x 7 | Windmill 7 x 7 x 18 | Hall 24 x 15 x 12 |
+| Plush works | Shed 12 x 8 x 7 | Chimney 5 x 5 x 22 | Hall 24 x 15 x 13 |
+| Jam kitchen | Tank 9 x 9 x 12 | Shed 12 x 8 x 7 | Hall 20 x 13 x 11 |
+| Breeze tower | Shed 9 x 7 x 6 | Yard 12 x 9 x 0 | Windmill 9 x 9 x 22 |
