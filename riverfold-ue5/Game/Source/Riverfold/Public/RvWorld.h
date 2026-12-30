@@ -230,6 +230,7 @@ public:
 	const FRvMoment& Now() const { return *Moment; }     ///< The moment that the picture shows.
 	void Warm(bool bOn, const FVector& Eye = FVector::ZeroVector, const FRotator& Turn = FRotator::ZeroRotator); ///< Draws each kind of thing once, behind the loading picture.
 	rv::Vec2 Home() const { return HomePlace; }          ///< Where the player begins.
+	rv::Vec2 Meadow() const;
 	double Surface(double X, double Y) const;            ///< The land, or the water above it. Metres.
 	double Reach() const { return FMath::Min(Land().Reach().x, Land().Reach().y); } ///< Half the side of the map.
 	/** Everything about the evening: saving, loading, the menu, quitting. Waits for the step that is under way, so not in each frame: see Evening->Now. */

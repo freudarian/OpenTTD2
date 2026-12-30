@@ -2164,6 +2164,29 @@ double ARvWorld::Surface(double X, double Y) const
 	return Water == Terrain::NO_WATER ? High : FMath::Max(High, Water);
 }
 
+/** Open grass near the place where the player begins, to measure grass from close by. */
+Vec2 ARvWorld::Meadow() const
+{
+	const Terrain& Land = Shared->World->land;
+	for (int32 i = 60; i < 6000; i++)
+	{
+		/* Outward in a spiral. */
+		const double Far = 9 * FMath::Sqrt(double(i)) * 6, a = i * 2.39996;
+		const Vec2 At{HomePlace.x + Far * FMath::Cos(a), HomePlace.y + Far * FMath::Sin(a)};
+		if (FMath::Max(FMath::Abs(At.x), FMath::Abs(At.y)) > REGION_HALF - 200) continue;
+		bool bGood = true;
+		for (int32 k = 0; k < 25 && bGood; k++)
+		{
+			const int32 X = FMath::RoundToInt(At.x) + (k % 5 - 2) * 14, Y = FMath::RoundToInt(At.y) + (k / 5 - 2) * 14;
+			const double Z = Land.Height(X, Y);
+			const auto C = Land.CoverAt(X, Y, Z);
+			bGood = C.sand < 0.1f && C.farm < 0.1f && C.rock < 0.1f && C.snow < 0.2f && C.desert < 0.1f && C.forest < 0.15f && C.town < 0.3f && Land.Kept(X, Y) < 100 && Land.Water(X, Y, Z) == Terrain::NO_WATER && FMath::Abs(Z - Land.Height(At.x, At.y)) < 4;
+		}
+		if (bGood) return At;
+	}
+	return HomePlace;
+}
+
 UStaticMesh* ARvWorld::PlantMesh(int32 Kind, bool bLight)
 {
 	if (bLight && PlantMeshes[Kind])

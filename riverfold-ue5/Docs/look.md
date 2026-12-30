@@ -71,3 +71,50 @@ Until now every tree was green all year, while the rules had `SeasonOf` ready (D
 | `-RvDay=300` | holds a day of the year (0 to 364): 118 blossom, 200 summer, 285 autumn, 20 winter. Also in shots and tests, which else have summer so that they can be compared |
 
 What to look for: with `-RvDay=285` and `-RvDay=20` a wood at 3000 to 4000 m, where the trees end and the land takes over, has no line; when the game runs at its fastest through October and November there is no stutter (the squares are made again four times; `rv` log of slow frames, "plants"); bare trees at 500 m are a brown haze and not black. A game that begins on 1 January begins with bare trees, and leaves come after about four minutes.
+
+## Ten differences, and the places where things meet (version 36)
+
+The ten pictures of version 33 held beside the chosen look. What a player sees first, without what 34 to 36 had repaired already:
+
+| | Difference | Now | Switch for the old way |
+| --- | --- | --- | --- |
+| 1 | Harbours had their sheds at the water and their back to the land, and were bare | sheds on the land side, goods in rows, trees, a working edge along the water | `-RvOldDocks`, `-RvPlainDocks` |
+| 2 | The sea ended in a dark band | fades into the air | `-RvNoFarSea` |
+| 3 | Side walls of houses were bare | windows, climbing plants, painted signs | `-RvBareSides` |
+| 4 | Stations stood alone in the grass; platforms were hollow at their ends | a forecourt with a path to the road; walls, steps and plants at the ends | `-RvNoCourts`, `-RvNoPlatformEnds` |
+| 5 | Grass airfields looked like a checkerboard | mown lanes | `-RvNoMownLanes` |
+| 6 | Streets were cut off square (almost 300 in a map of 16 km) | round ends with a pavement | `-RvNoRoadEnds` |
+| 7 | Smoke of steam trains was a brown pipe | white billows | `-RvNoBillows` |
+| 8 | The same yellow tower everywhere | 14 pairs of colours, 7 in the toy world, 5 patterns | `-RvNoTowerTones` |
+| 9 | Lone trees stood on the bare lawn | flowers, roots and stones at their foot, up to 160 m | `-RvNoTreeFeet` |
+| 10 | Land beyond the edge of the map is pulled into stripes | not changed: `Terrain` belongs to the rules | |
+
+| Where things meet | Now | Switch for the old way |
+| --- | --- | --- |
+| Parking places of supermarkets and yards of warehouses hung in the air on slopes | they stand on a wall, or lie on the ground | `-RvNoSettled` |
+| Beams of bridges ended in bare grass | a stone head with loose rocks | `-RvNoBridgeHeads` |
+| Tunnel mouths | banks and plants beside them | `-RvNoMouthBanks` |
+| Where a road enters a town (72 in a map of 16 km) | two stones with flowers | `-RvNoEntrances` |
+
+Pieces drawn beside version 33, mild world, the same saved game: whole city 290,111 (was 291,215); beside a station 319,133 (307,167); at a bridge 323,961 (324,799); at the edge of a town 125,864 (122,038). The new things themselves are 1 to 2 percent.
+
+What to look for: a street that ends in a slope; a station on a hillside; the stone head of a bridge must not stand in the road below it; plants at tunnel mouths must not hang over the opening. The checker finds the places: `MEETS=1 ENDS=1 LONE=1 DOCKS=1 /tmp/rv-scene/scene SAVE 20`. **Needs all assets.** Picture made with Blender from a saved game, not the game itself: project files `riverfold-art/unreal-meeting/before-after.png`.
+
+## Grass in the wind (version 36)
+
+`M_GrassWind` is `M_Grass` that leans: the wind of the weather, gusts that run over the land, and a small tremble. The foot of a blade stays where it is. Snow holds the grass nearly still.
+
+What keeps it cheap:
+
+- Only squares of grass within 52 m of the camera get it (`ARvWorld::BlowGrass`), and the movement fades out between 32 and 46 m. All other grass has the material of before and costs nothing extra. From higher than about 50 m nothing moves.
+- One square changes its material in each frame.
+- Grass throws no shadow, so no shadows are made again.
+
+| Switch | |
+| --- | --- |
+| `-RvNoWind` | grass stands still |
+| `-RvTry=still` | the same, by its word in the table |
+
+To measure: **`Scripts/dev.sh cheap wind -RvOnly=still -RvLow`**, about two and a half minutes. `-RvLow` walks through a meadow 3 m above the grass instead of the usual flight, which is too high to see any of it; "flight" in the table is then that walk. The row "grass stands still" is what the wind costs, four times. The aim is below 0.5 ms; if it is more, make 46 and 52 smaller first.
+
+What to look for: no gap or jump where the grass stands still; the first time after new assets grass may appear a moment late; no grey smear behind blades while the camera stands still. **Needs assets**: `M_GrassWind`, the `SM_Grass` meshes (their second coordinate is now a height) and `MPC_Sky` (four new numbers).
