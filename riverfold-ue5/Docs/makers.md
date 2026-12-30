@@ -1,6 +1,6 @@
 # Tools for makers
 
-For people who write stories, rivals or add-ons, and for whoever looks for a fault: a console and an inspector. Both only look. No command changes the world, a saved game or the fingerprint of a game with others (test `ui_makers`: the digest before and after is the same).
+For people who write stories, rivals or add-ons, and for whoever looks for a fault: a console and an inspector. Both only look. No command except `server` changes the world, a saved game or the fingerprint of a game with others (test `ui_makers`: the digest before and after is the same).
 
 **One switch.** "Tools for makers" in "Your choices", off by default (`Taste::makers`). While it is off, neither key does anything and nothing is collected. A report of a game that stopped says once in a minute that the switch was on.
 
@@ -30,6 +30,7 @@ For people who write stories, rivals or add-ons, and for whoever looks for a fau
 - It shows what the game tells: messages, refusals, loading, the chat, and what stories and rivals noted. It listens from the moment the switch is on, so it also has what came before it was opened: the last 2000 lines.
 - Tab finishes a word, the arrows bring back earlier lines, Page Up, Page Down and the wheel go through what was told, Ctrl+V pastes.
 - `help` tells all commands: help, version, addons, describe, day, map, settings, companies, players, find, go, inspect, picture, notes, speed, log, clear, close. A name with spaces stands between " and ".
+- `server` looks after a server that you play on, when its owner allows that: [server.md](server.md), "From inside the game". It is the only word that goes to another computer. After `server password` the next line is not shown and not kept.
 - `log on` also writes everything to `Saved/Console.txt`, on this computer only. The chat is in it. At 20 MB it stops.
 
 A new command: one line in `Commands()` and its part in `Console::Run`. It may read the world and give an `Act` for the window, never a `Command` for the rules.

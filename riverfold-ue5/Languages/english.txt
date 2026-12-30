@@ -1674,6 +1674,8 @@ en {1} would like to join your company.
 # to
 en Only the host can look after this game.
 # to
+en You can look after this game now. To see what you can type here: server help
+# to
 en You have no company.
 # to
 en Choose a password.
@@ -1691,6 +1693,12 @@ en {1} is now called {2}.
 en Not so fast. Wait a moment before you say more.
 # to
 en Only the host can do this.
+# to
+en This game takes no typed commands. The owner of a server can allow them.
+# to
+en First the password of the managers. Type: server password
+# to
+en Not so fast. This line was not carried out: {1}
 # to
 en Only the host changes the rules of the game.
 # to
@@ -6738,6 +6746,8 @@ en Year
 # to
 
 # Ui console
+en server password
+# to
 en help, or help with the name of a command
 # to
 en All commands, or how to use one
@@ -6784,6 +6794,10 @@ en What the stories and rivals that players wrote have noted
 # to
 en Opens a window that tells how long each part of the game takes
 # to
+en server password, and then server help
+# to
+en Looks after the server that you play on. With the password of its managers
+# to
 en log on or log off
 # to
 en Writes everything here to a file too
@@ -6801,6 +6815,8 @@ en There is no command "{1}".{2} Type help to see them all.
 en There is no command "{1}". Type help to see them all.
 # to
 en Put a name with spaces between " and ". The arrows bring back what you typed, Page Up and Page Down show older lines.
+# to
+en Type the password of the managers now. It is not shown.
 # to
 en Nothing goes to the file any more.
 # to
@@ -12925,6 +12941,8 @@ en Start or load a game of your own first.
 en Your own game is open to others. Close it for them first.
 # to
 en The host offers pictures and sounds of add-ons that you do not have. You can get them in "Play together".
+# to
+en This is only for a game on a server of your own, when you play on it.
 # to
 en There is no world to go on with.
 # to

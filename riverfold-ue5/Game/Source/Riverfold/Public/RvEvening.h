@@ -67,6 +67,7 @@ public:
 	struct FAnswer { uint32 Number = 0; rv::Result Result; };
 	std::vector<FAnswer> Answers;
 	uint32 Visit = 0;                        ///< Another number each time when the player joins, leaves, or loses the line. Commands are counted from the beginning again then, so an old answer must not reach a new click.
+	std::vector<std::string> Answered;       ///< What a server said to what was typed in that console.
 	std::vector<rv::online::Chat> Heard;   ///< Lines of the chat for the console of makers, which empties it.
 	std::string Program;                   ///< What this program calls itself when it looks for others.
 	TArray<FRvSaid> Said;                  ///< Sentences for the screen. The player empties it.

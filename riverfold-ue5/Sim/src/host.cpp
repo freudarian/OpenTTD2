@@ -388,9 +388,20 @@ void Host::On(Visitor &g, Answered &m)
 	if (g.asked != MANAGER && gate == this->book.gates.end()) { this->Refuse(g, 0, "This company does not exist."); return; }
 	const secret::Lock &l = g.asked == MANAGER ? this->manager_lock : gate->second.lock;
 	if (int wait = this->TriedToo(g.address)) { this->Refuse(g, 0, "Too many wrong passwords. Try again in " + std::to_string(wait) + " seconds."); return; }
-	if (!secret::Opens(l, g.question, m.proof, g.asked == MANAGER ? "manager" : "company " + std::to_string(g.asked))) { this->WrongPassword(g.address); this->Refuse(g, 0, "This password is not right."); return; }
+	if (!secret::Opens(l, g.question, m.proof, g.asked == MANAGER ? "manager" : "company " + std::to_string(g.asked))) {
+		this->WrongPassword(g.address);
+		if (g.asked == MANAGER && this->on_note) this->on_note(this->book.accounts[g.player].name + " (" + g.address + ") gave a wrong password for managers.");
+		this->Refuse(g, 0, "This password is not right.");
+		return;
+	}
 	this->tries.erase(g.address);
-	if (g.asked == MANAGER) { g.manager = true; this->Refresh(); return; }
+	if (g.asked == MANAGER) {
+		g.manager = true;
+		if (this->on_note) this->on_note(this->book.accounts[g.player].name + " (" + g.address + ") can look after the game now.");
+		if (this->on_line) this->Send(g, OwnerSays{"You can look after this game now. To see what you can type here: server help"});
+		this->Refresh();
+		return;
+	}
 	this->Seat(g.player, g.asked);
 	this->Tell(this->book.accounts[g.player].name + " now works for " + rv::ItemOf(this->world->Money()->companies, g.asked).name + ".");
 }
@@ -448,6 +459,36 @@ void Host::On(Visitor &g, Manage &m)
 	if (!g.manager || m.what == Manage::What::Seat) { this->Refuse(g, 0, "Only the host can do this."); return; }
 	std::string problem;
 	if (!this->Look(m, &problem)) this->Refuse(g, 0, problem);
+}
+
+void Host::On(Visitor &g, OwnerLine &m)
+{
+	m.text = Trimmed(m.text, LONGEST_LIST);
+	if (m.text.empty()) return;
+	if (!this->on_line) { this->Send(g, OwnerSays{"This game takes no typed commands. The owner of a server can allow them."}); return; }
+	if (!g.manager) { this->Send(g, OwnerSays{"First the password of the managers. Type: server password"}); return; }
+	if (!g.lines.Take(1)) { this->Send(g, OwnerSays{"Not so fast. This line was not carried out: " + m.text}); return; }
+	this->on_line(g.player, m.text);
+}
+void Host::Answer(uint8_t player, const std::string &text)
+{
+	/* A guest takes no text with an end of a line in it. */
+	std::vector<std::string> lines;
+	for (size_t at = 0; at <= text.size();) {
+		const size_t end = std::min(text.find('\n', at), text.size());
+		if (end > at) lines.push_back(ShortText(Cut(text, at, end - at), 1000));
+		at = end + 1;
+	}
+	for (auto &[line, g] : this->guests) if (g.player == player && g.stage != Stage::Stranger && !g.over) for (const std::string &l : lines) this->Send(g, OwnerSays{l});
+}
+void Host::Locks(const secret::Lock &game, const secret::Lock &managers)
+{
+	this->lock = game;
+	if (managers.rounds != this->manager_lock.rounds || !secret::Same(managers.stored, this->manager_lock.stored) || managers.salt != this->manager_lock.salt) {
+		this->manager_lock = managers;
+		for (auto &[line, g] : this->guests) g.manager = false;
+		this->Refresh();
+	}
 }
 
 /* ---------------------------------------------------------------- Commands */
@@ -643,7 +684,7 @@ void Host::Update(double seconds)
 	this->now += seconds;
 	for (auto &[line, g] : this->guests) {
 		if (g.over) continue;
-		for (Tap *t : {&g.messages, &g.bytes, &g.chats, &g.time, &g.files}) t->Fill(seconds);
+		for (Tap *t : {&g.messages, &g.bytes, &g.chats, &g.lines, &g.time, &g.files}) t->Fill(seconds);
 		if (g.stage == Stage::Stranger) { if (this->now - g.since > STRANGER) this->Dismiss(g, End::Silent, "It took too long. Try again."); continue; }
 		if (this->now - g.heard > SILENCE) { this->Dismiss(g, End::Silent, "The host has not heard from you for a while.", "does not answer any more."); continue; }
 		if (g.stage == Stage::Loading && this->now - g.since > LOADING) { this->Dismiss(g, End::Slow, "Loading the world took too long.", "could not load the world in time."); continue; }

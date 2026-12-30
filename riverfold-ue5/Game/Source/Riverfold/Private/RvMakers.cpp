@@ -54,7 +54,7 @@ void ARvPlayer::SeeMakers()
 {
 	URvEvening* Evening = World ? World->Evening : nullptr;
 	if (!Evening) return;
-	if (!GRvTaste.makers) { Makers.Reset(); GMakers.Reset(); Evening->Heard.clear(); return; }
+	if (!GRvTaste.makers) { Makers.Reset(); GMakers.Reset(); Evening->Heard.clear(); Evening->Answered.clear(); return; }
 	if (!GMakers)
 	{
 		static const bool bOnce = [] { RvBeforeEnd([] { GMakers.Reset(); }); return true; }();
@@ -67,6 +67,8 @@ void ARvPlayer::SeeMakers()
 	if (C.version.empty()) C.version = "Riverfold, " + Evening->Program;
 	for (const rv::online::Chat& Said : Evening->Heard) C.Tell(rvui::Voice::Chat, Said.name.empty() ? Said.text : Said.name + ": " + Said.text);
 	Evening->Heard.clear();
+	for (const std::string& Text : Evening->Answered) C.Tell(rvui::Voice::Answer, Text);
+	Evening->Answered.clear();
 	if (Evening->Now.Text != M.Text) { M.Text = Evening->Now.Text; ConsoleHears(rvui::Voice::Game, M.Text); }
 	const double Clock = FPlatformTime::Seconds();
 	if (Clock > M.NextLook && World->Now().Map)
@@ -130,7 +132,7 @@ bool ARvPlayer::TypeConsole(APlayerController* PC, const TArray<TCHAR>& Letters)
 /** Also for a test. */
 void ARvPlayer::EnterConsole(const std::string& Line)
 {
-	if (!Makers || Line.empty()) return;
+	if (!Makers || (Line.empty() && !Makers->Console.Secret())) return;
 	if (!World->Now().Map) { ConsoleHears(rvui::Voice::Warning, TEXT("There is no game yet.")); return; }
 	const TSharedPtr<FRvMakers> Keep = Makers; // The line may turn the switch off.
 	/* Who plays along: the window of the players as text, so nothing that the window would not show. Before the world is held, because the loop waits for it too. */
@@ -148,9 +150,11 @@ void ARvPlayer::EnterConsole(const std::string& Line)
 		}
 	}
 	Keep->Console.players = [&Others] { return Others; };
+	Keep->Console.server = [Evening = World->Evening](const std::string& Text, bool bPassword) { return Evening->Loop().together.ToServer(Text, bPassword); };
 	rvui::Act Act;
 	World->WithWorld([&](const rv::World& W) { Act = Keep->Console.Run(W, Who(), Line); });
 	Keep->Console.players = nullptr;
+	Keep->Console.server = nullptr;
 	DoUi(Act, -1);
 	SeeMakers();
 }

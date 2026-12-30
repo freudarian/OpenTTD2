@@ -331,10 +331,19 @@ std::string Together::Join(const std::string &where)
 	};
 	this->guest->on_old_world = [this] { if (this->leaving) this->leaving(); };
 	this->guest->on_chat = [this](const on::Chat &c) { this->Hear(c); };
+	this->guest->on_answer = [this](const std::string &text) { if (this->server_said) this->server_said(text); };
 	this->guest->on_new_world = [this] { this->Arrive(); };
 	this->guest->on_offers = [this] { if (uint64_t size = 0; !this->Missing(size).empty()) this->Tell("The host offers pictures and sounds of add-ons that you do not have. You can get them in \"Play together\"."); };
 	this->guest->on_room = [this] { this->MakeRoom(); };
 	this->guest->on_file = [this](const FileNote &note, std::vector<uint8_t> b) { this->Took(note, std::move(b)); };
+	return "";
+}
+
+std::string Together::ToServer(const std::string &line, bool password)
+{
+	if (!this->guest || !this->inside) return "This is only for a game on a server of your own, when you play on it.";
+	if (line.size() > on::LONGEST_LIST) return "This line is too long.";
+	if (password) this->guest->Manager(line); else this->guest->Order(line);
 	return "";
 }
 

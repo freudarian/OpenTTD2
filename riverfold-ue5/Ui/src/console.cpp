@@ -72,6 +72,7 @@ void Console::Put(char32_t letter)
 void Console::Press(Key key)
 {
 	const size_t step = std::max<size_t>(this->page > 2 ? this->page - 2 : 1, 1);
+	if (this->secret && (key == Key::Earlier || key == Key::Later || key == Key::Finish)) return;
 	switch (key) {
 		case Key::Earlier:
 			if (this->at >= this->past.size()) return;
@@ -104,6 +105,12 @@ std::string Console::Enter()
 	std::string line;
 	line.swap(this->field.text);
 	this->at = 0; this->up = 0; this->draft.clear();
+	if (this->secret) { this->stamp++; return line; }
+	if (const std::vector<std::string> w = Words(line); w.size() > 2 && Lower(w[0]) == "server" && Lower(w[1]) == "password") {
+		/* Somebody typed it behind the word. */
+		this->Tell(Voice::Typed, "> server password");
+		return "server password";
+	}
 	if (!line.empty()) {
 		this->Tell(Voice::Typed, "> " + line);
 		if (this->past.empty() || this->past.back() != line) this->past.push_back(line);
@@ -146,6 +153,7 @@ const std::vector<Console::Command> &Console::Commands()
 		{"picture", "picture screen, picture clean, picture map or picture heights", "Takes a picture: with windows, without them, the whole land from above, or its heights"},
 		{"notes", "notes", "What the stories and rivals that players wrote have noted"},
 		{"speed", "speed", "Opens a window that tells how long each part of the game takes"},
+		{"server", "server password, and then server help", "Looks after the server that you play on. With the password of its managers"},
 		{"log", "log on or log off", "Writes everything here to a file too"},
 		{"clear", "clear", "Wipes this panel"},
 		{"close", "close", "Closes this panel"},
@@ -201,6 +209,11 @@ std::string Joined(const std::vector<std::string> &words, size_t from) { std::st
 Act Console::Run(const World &w, const Ask &ask, const std::string &line)
 {
 	Act act;
+	if (this->secret) {
+		this->secret = false;
+		if (this->server) act.run = [to = this->server, line] { return to(line, true); };
+		return act;
+	}
 	const std::vector<std::string> words = Words(line);
 	if (words.empty()) return act;
 	const std::string word = Lower(words[0]);
@@ -227,6 +240,15 @@ Act Console::Run(const World &w, const Ask &ask, const std::string &line)
 		return act;
 	}
 	if (word == "version") { this->Say(this->version.empty() ? "Riverfold" : this->version); return act; }
+	if (word == "server") {
+		if (!more) { this->Usage(*c); return act; }
+		if (low == "password") { this->secret = true; this->Say("Type the password of the managers now. It is not shown."); return act; }
+		size_t at = 0;
+		while (at < line.size() && (line[at] == ' ' || line[at] == '\t')) at++;
+		at = line.find_first_of(" \t", at); // The rest as it is: its " are for the server.
+		if (this->server && at != std::string::npos) act.run = [to = this->server, text = Cut(line, at + 1)] { return to(text, false); };
+		return act;
+	}
 	if (word == "clear") { this->lines.clear(); this->up = 0; this->stamp++; return act; }
 	if (word == "close") { this->open = false; this->stamp++; return act; }
 	if (word == "log") {
@@ -344,6 +366,7 @@ Page ConsolePage(Console &console, const PageLook &look, Kit &kit)
 	pen.Skin(rv::art::Skin::Field, SIDE - 6, foot, wide + 12, 34);
 	/* The end of a long line is what somebody types at. */
 	std::string typed = console.Typed();
+	if (console.Secret()) { std::string dots; for (const char c : typed) if ((uint8_t(c) & 0xC0) != 0x80) dots += "\xE2\x80\xA2"; typed = dots; }
 	while (typed.size() > 1 && pen.Wide(typed, 16) > wide - 30) { size_t n = 1; while (n < typed.size() && (uint8_t(typed[n]) & 0xC0) == 0x80) n++; typed.erase(0, n); }
 	pen.Text(">", SIDE, foot + 17, 16, Ink::Gold, true);
 	const double end = SIDE + 16 + pen.Text(typed, SIDE + 16, foot + 17, 16);
