@@ -38,6 +38,8 @@ static void TestLines()
 	c.what = ScriptCommand{long_one};
 	Check(LineOf(c).size() < 1300 && Has(LineOf(c), " bytes") && !CommandOf(LineOf(c)), "a long one is cut off", double(LineOf(c).size()));
 	Check(WithoutUser("C:\\Users\\Ann Lee\\Game\\a.cpp, C:\\Users\\Bo\\b") == "C:\\Users\\...\\Game\\a.cpp, C:\\Users\\...\\b" && WithoutUser("/home/ann/x") == "/home/.../x" && WithoutUser("C:\\Users\\Ann") == "C:\\Users\\...", "without the name of the player");
+	Check(WithoutUser("c:\\users\\ann\\x, C:/USERS/Ann/x, \\\\pc\\Users\\\\Bo\\\\x") == "c:\\users\\...\\x, C:/USERS/.../x, \\\\pc\\Users\\\\...\\\\x", "in any capitals and slashes");
+	Check(WithoutUser("C:\\Users\\Ann\\OneDrive - Smith & Co\\Game\\a.cpp") == "C:\\Users\\...\\OneDrive - ...\\Game\\a.cpp" && WithoutUser("D:\\onedrive - School") == "D:\\onedrive - ..." && WithoutUser("the users/home of /usersx/a") == "the users/home of /usersx/a" && WithoutUser("/").size() == 1, "without the name of an employer");
 }
 
 static void TestBox()
