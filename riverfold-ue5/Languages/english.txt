@@ -5447,6 +5447,12 @@ en Shift + X
 en Languages
 # to
 
+# Ui ticker
+en Paused
+# to
+en Saving
+# to
+
 # Ui together
 en Player
 # to
@@ -8414,7 +8420,7 @@ en Mouse and camera
 # to
 en Money, sizes and dates
 # to
-en Places of the windows
+en Windows and news
 # to
 en At the edge
 # to
@@ -8521,6 +8527,10 @@ en A window opens where you left it, and as large as you made it
 en Keep the tool
 # to
 en After building, the tool stays in your hand for the next one
+# to
+en Running news
+# to
+en Small news runs by at the lower edge. Without this, each line stands there for a moment
 # to
 en Forget the places and sizes of all windows
 # to
@@ -8687,8 +8697,6 @@ en {1} on each platform
 en Your own music
 # to
 en The music is off
-# to
-en Paused
 # to
 en The next song comes soon
 # to

@@ -66,7 +66,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 	out.resize(5);
 	Part &orders = out[0], &mouse = out[1], &texts = out[2], &example = out[3], &windows = out[4];
 	for (Part *p : {&orders, &mouse, &texts, &windows}) p->kind = Part::Kind::Buttons;
-	orders.title = "What a new stop in the orders does"; mouse.title = "Mouse and camera"; texts.title = "Money, sizes and dates"; windows.title = "Places of the windows";
+	orders.title = "What a new stop in the orders does"; mouse.title = "Mouse and camera"; texts.title = "Money, sizes and dates"; windows.title = "Windows and news";
 	orders.buttons = OrderLikes(ask, uint8_t(Kind::All));
 
 	const Steering &s = now.steering;
@@ -104,6 +104,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 
 	windows.buttons.push_back(Switch(now, 76, "Place", "Keep their places", "A window opens where you left it, and as large as you made it", now.frames, [](Taste &t, bool v) { t.frames = v; }));
 	windows.buttons.push_back(Switch(now, 79, "Edit", "Keep the tool", "After building, the tool stays in your hand for the next one", now.keep_tool, [](Taste &t, bool v) { t.keep_tool = v; }));
+	windows.buttons.push_back(Switch(now, 81, "News", "Running news", "Small news runs by at the lower edge. Without this, each line stands there for a moment", now.news_runs, [](Taste &t, bool v) { t.news_runs = v; }));
 	Act back;
 	back.frames_back = true;
 	windows.buttons.push_back(Press(77, "Undo", "All as usual", "Forget the places and sizes of all windows", back));
@@ -128,7 +129,7 @@ std::string TextOfLikes(const Taste &t)
 	put("wheel-back", t.steering.wheel_back, usual.steering.wheel_back); put("tilt-back", t.steering.tilt_back, usual.steering.tilt_back);
 	put("units", int(t.style.units), int(usual.style.units)); put("days", int(t.style.days), int(usual.style.days)); put("thousands", int(t.style.groups), int(usual.style.groups));
 	put("save-every", t.save_every, usual.save_every); put("save-slots", t.save_slots, usual.save_slots);
-	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool);
+	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool); put("news-runs", t.news_runs, usual.news_runs);
 	put("dark", t.dark, usual.dark); put("size", t.size, usual.size); put("near-mouse", t.near_mouse, usual.near_mouse);
 	for (size_t i = 0; i < t.see.size(); i++) put((std::string("see-") + THINGS[i]).c_str(), int(t.see[i]), int(usual.see[i]));
 	for (size_t i = 0; i < t.tags.size(); i++) put((std::string("names-") + TAGS[i]).c_str(), t.tags[i], usual.tags[i]);
@@ -143,7 +144,7 @@ std::string TextOfLikes(const Taste &t)
 void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
-	t.orders = usual.orders; t.steering = usual.steering; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
+	t.orders = usual.orders; t.steering = usual.steering; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.news_runs = usual.news_runs; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
 	t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own;
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
@@ -167,7 +168,7 @@ void ReadLikes(Taste &t, const std::string &text)
 		one("save-every", 1441, [&](int x) { t.save_every = x; }); if (word == "save-slots" && v >= 1 && v <= 10) t.save_slots = v;
 		one("edge", int(Steering::Edge::COUNT), [&](int x) { t.steering.edge = Steering::Edge(x); });
 		one("units", int(Style::Units::COUNT), [&](int x) { t.style.units = Style::Units(x); }); one("days", int(Style::Days::COUNT), [&](int x) { t.style.days = Style::Days(x); }); one("thousands", int(Style::Groups::COUNT), [&](int x) { t.style.groups = Style::Groups(x); });
-		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames); yes("keep-tool", t.keep_tool);
+		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames); yes("keep-tool", t.keep_tool); yes("news-runs", t.news_runs);
 		if (word == "size") for (const int32_t size : Taste::SIZES) if (v == size) t.size = v;
 		yes("dark", t.dark); yes("near-mouse", t.near_mouse);
 		for (size_t i = 0; i < t.see.size(); i++) one((std::string("see-") + THINGS[i]).c_str(), int(See::COUNT), [&](int x) { t.see[i] = See(x); });

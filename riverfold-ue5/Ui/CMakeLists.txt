@@ -120,6 +120,11 @@ target_compile_definitions(bars PRIVATE ICONS="${RVUI_ICONS}" CHOICES="${CMAKE_C
 foreach(part look use ships bench line)
     add_test(NAME ui_bars_${part} COMMAND bars ${part})
 endforeach()
+# The line with small news.
+add_executable(ticker tests/ticker.cpp)
+target_link_libraries(ticker PRIVATE rvui Threads::Threads)
+target_compile_definitions(ticker PRIVATE ICONS="${RVUI_ICONS}")
+add_test(NAME ui_ticker COMMAND ticker)
 # Add-ons, lists and languages on the disk, and saying them.
 add_executable(shelf tests/shelf.cpp)
 target_link_libraries(shelf PRIVATE rvui Threads::Threads)

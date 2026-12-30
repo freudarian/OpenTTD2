@@ -116,6 +116,7 @@ struct Taste {
 	Style style;
 	bool frames = true;                    ///< Windows open where they were: see frames.h.
 	bool keep_tool = true;                 ///< A tool stays in the hand after something was built. Otherwise it is put away: see Bench in bars.h.
+	bool news_runs = true;                 ///< Small news runs by at the lower edge. Otherwise each line stands there for a moment: see ticker.h.
 	bool operator==(const Taste &) const = default;
 };
 

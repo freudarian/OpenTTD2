@@ -1,6 +1,7 @@
 // Riverfold: what has happened, and which news a player wants to see.
 #include "places.h"
 #include "rv/paper.h"
+#include "rvui/ticker.h"
 #include <algorithm>
 
 namespace rvui {
@@ -10,6 +11,8 @@ using namespace rv;
 /* Ask::filter: 0 the group that the list shows, 1 only one's own. From 2 on for each group two numbers, one's own and others: 0 as usual, else a rv::Show + 1. */
 static constexpr size_t FIRST = 2;
 static const char *const ICONS[] = {"Finish", "Industries", "Companies", "Money", "Train", "Crash", "Towns", "Station", "Help"};
+
+const char *IconOf(NewsGroup group) { return group < NewsGroup::COUNT ? ICONS[size_t(group)] : "News"; }
 
 NewsWish WishOf(const Ask &news, size_t group)
 {
