@@ -693,7 +693,7 @@ void ARvWorld::MakeWorld()
 		if (!Map->Choices().town_wishes.empty()) HomePlace = {double(Map->Choices().town_wishes[0].x), double(Map->Choices().town_wishes[0].y)};
 		/* Every tree of the map has a model of its own. */
 		for (int32& Slot : PlantSlot) Slot = -1;
-		PlantMeshes.Empty();
+		PlantMeshes.Empty(); ThinMeshes.Empty();
 		for (int32 Kind = 0; Kind < int32(TreeKind::COUNT); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++)
 		{
 			const int32 Piece = art::TreePiece(art::Wild(Kind), State & 1, State & 2, Pick);
@@ -719,6 +719,22 @@ void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 
+/* The look of the pictures that were chosen ("Warm miniature"): shadows that keep their colours, red that stays red, and walls that are not burnt out. Fitted to them with the sums of Unreal's own tones: Docs/look.md.
+ * The nights stay as they were. -RvOldLook: as in version 34. */
+static bool NewLook() { static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("RvOldLook")); return !bOld; }
+static void SetTones(FPostProcessSettings& S, float Night)
+{
+	if (!NewLook()) return;
+	S.bOverride_FilmSlope = S.bOverride_FilmToe = S.bOverride_FilmShoulder = S.bOverride_ExpandGamut = true;
+	S.FilmSlope = FMath::Lerp(0.74f, 0.88f, Night);
+	S.FilmToe = 0.55f;
+	S.FilmShoulder = FMath::Lerp(0.18f, 0.26f, Night);
+	S.ExpandGamut = Night; // It turns bright red into orange.
+}
+static float DayWarmth() { return NewLook() ? 6400 : 6700; }
+static float DayBias() { return NewLook() ? 0.5f : 0.3f; }
+static float SkyShare(float Night) { return NewLook() ? FMath::Lerp(1.6f, 1.1f, Night) : 1.1f; }
+
 void ARvWorld::BuildSky()
 {
 	auto Add = [this](auto* C) { C->SetupAttachment(RootComponent); return C; };
@@ -740,7 +756,7 @@ void ARvWorld::BuildSky()
 	auto* Sky = Add(NewObject<USkyLightComponent>(this));
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->bRealTimeCapture = true;
-	Sky->SetIntensity(1.1f);
+	Sky->SetIntensity(SkyShare(0));
 	Sky->RegisterComponent();
 	SkyLight = Sky;
 	auto* Fog = Add(NewObject<UExponentialHeightFogComponent>(this));
@@ -762,12 +778,13 @@ void ARvWorld::BuildSky()
 	FPostProcessSettings& S = Post->Settings;
 	S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureMaxBrightness = true;
 	S.AutoExposureMinBrightness = 12.6f; S.AutoExposureMaxBrightness = 14.2f;
-	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = 0.3f;
+	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = DayBias();
 	S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.25f;
 	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.15f;
 	S.bOverride_ColorSaturation = true; S.ColorSaturation = FVector4(1.08, 1.08, 1.08, 1);
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0;
-	S.bOverride_WhiteTemp = true; S.WhiteTemp = 6700;
+	S.bOverride_WhiteTemp = true; S.WhiteTemp = DayWarmth();
+	SetTones(S, 0);
 	Post->RegisterComponent();
 	Grade = Post;
 }
@@ -791,6 +808,18 @@ bool ARvWorld::NextSnowfall(const Vec2& At, double& From, double& Until) const
 	for (double t = 0; t < 3600; t += 2) if (const double Is = FreshSnow(*Moment->Map, At, Start + t, Time).from; Is < Low) { Low = Is; When = t; }
 	UE_LOG(LogTemp, Display, TEXT("Riverfold snowfall: none at %.0f, %.0f (height %.0f m) within an hour; the lowest edge is %.0f m after %.0f s, winter %.2f, day %d"), At.x, At.y, High, Low, When, Time.winter, Moment->Date.day_of_year);
 	return false;
+}
+
+double ARvWorld::SunStepFor(const FVector& Way) const
+{
+	static const double Fixed = [] { float D = -1; FParse::Value(FCommandLine::Get(), TEXT("RvSunStep="), D); return D < 0 ? -1.0 : FMath::DegreesToRadians(FMath::Min(double(D), 5.0)); }();
+	if (Fixed >= 0) return Fixed;
+	/* The nearest things are about one and a half times as far away as the camera is high. A pixel there is so many metres: 3440 beside each other, over 60 degrees. */
+	const double High = ViewPoint.Z - Surface(ViewPoint.X, ViewPoint.Y), Pixel = FMath::Max(High * 1.5, 8.0) * 0.000336;
+	/* The shadow of the top of a tree of 10 m goes farthest when the sun is low: by 10 m / sin2 of its height for each radian. */
+	const double Sin = FMath::Max(Way.Z, 0.05);
+	/* Never smaller than what passes in a twentieth of a second (half a circle takes 17 minutes): when the sun is so low, shadows run, and twenty steps a second look smooth. */
+	return FMath::Clamp(0.8 * Pixel * Sin * Sin / 10, FMath::DegreesToRadians(0.009), FMath::DegreesToRadians(0.1));
 }
 
 void ARvWorld::UpdateSky(float Delta)
@@ -900,28 +929,36 @@ void ARvWorld::UpdateSky(float Delta)
 	FVector Dir(To.x, To.y, FMath::Max(To.z, bMoon ? 0.3 : 0.11));
 	if (bMoon && To.z < 0.3 && FVector2D(Dir).IsNearlyZero()) Dir.X = 1;
 	Dir.Normalize();
-	/* Each turn of the light makes all shadows of the whole picture new (Epic: virtual shadow maps, moving lights). With small steps only some frames pay for that. Off until it is measured: Docs/near.md, "What costs what". */
-	static const double SunStep = [] { float D = 0; FParse::Value(FCommandLine::Get(), TEXT("RvSunStep="), D); return FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(double(D), 0.0, 5.0))); }();
-	if (SunStep >= 1 || (Dir | SunShown) < SunStep) { SunShown = Dir; SunLight->SetWorldRotation((-Dir).Rotation()); }
+	/* Each turn of the light makes all shadows of the whole picture new (Epic: virtual shadow maps, moving lights): about 2 ms of the graphics card in version 33. With small steps only some frames pay for that. */
+	if (FVector::Dist(Dir, SunShown) >= SunStepFor(Dir)) { SunShown = Dir; SunLight->SetWorldRotation((-Dir).Rotation()); }
 	const float Dim = float(1 - Sky.Dark()), Glow = float(Light.glow);
 	const float Lux = bMoon ? 900 * float(1 - FMath::SmoothStep(-0.14, -0.02, Light.sun.z)) : 75000 * float(FMath::SmoothStep(-0.02, 0.12, Light.sun.z));
 	/* Under a grey sky there is little sun left, and the light comes from everywhere. */
 	const float Grey = float(FMath::Pow(Sky.clouds, 1.5));
 	SunLight->SetIntensity(FMath::Max(1.f, Lux * Dim * (1 - 0.5f * Grey)));
-	if (SkyLight) SkyLight->SetIntensity(1.1f + 0.9f * Grey);
-	SunLight->SetLightColor(bMoon ? FLinearColor(0.56f, 0.68f, 1) : FMath::Lerp(FLinearColor(1, 0.93f, 0.82f), FLinearColor(1, 0.86f, 0.72f), Glow));
+	/* Light that comes through thick clouds is white. Unreal's air takes some of the blue out of it, so there is a little more in it here: or snow under a grey sky looks brown. */
+	const FLinearColor Fine = FMath::Lerp(FLinearColor(1, 0.93f, 0.82f), FLinearColor(1, 0.86f, 0.72f), Glow);
+	SunLight->SetLightColor(bMoon ? FLinearColor(0.56f, 0.68f, 1) : NewLook() ? FMath::Lerp(Fine, FLinearColor(0.86f, 0.94f, 1), Grey * (1 - 0.6f * Glow)) : Fine);
 	SunLight->CloudShadowStrength = bMoon ? 0.2f : 0.55f;
 
 	/* The eye gets used to the dark, but not all the way: a night must look like one. With a tool in the hand it is as clear as by day. */
 	const float Night = FMath::Max(float(1 - Light.day), 1 - float(FMath::SmoothStep(0.0, 0.4, Light.sun.z)));
+	if (SkyLight) SkyLight->SetIntensity(FMath::Lerp(SkyShare(Night), 2.f, Grey));
 	static float Clear = 0;
 	Clear = FMath::FInterpTo(Clear, bBuilding ? 1.f : 0.f, Delta, 3);
 	FPostProcessSettings& S = Grade->Settings;
 	/* The clouds themselves take most of the light away, so the eye must be able to follow. */
 	S.AutoExposureMinBrightness = FMath::Lerp(12.6f, 7.4f, Night) - 5 * Grey;
 	S.AutoExposureMaxBrightness = FMath::Lerp(14.2f, 9.4f, Night);
-	S.AutoExposureBias = FMath::Lerp(0.3f, FMath::Lerp(-1.0f, 0.2f, Clear), Night) - 0.55f * Grey * (1 - Clear);
-	S.WhiteTemp = FMath::Lerp(6700.f, 7600.f, Night * (1 - Clear));
+	S.AutoExposureBias = FMath::Lerp(DayBias(), FMath::Lerp(-1.0f, 0.2f, Clear), Night) - 0.55f * Grey * (1 - Clear);
+	S.WhiteTemp = FMath::Lerp(DayWarmth(), 7600.f, Night * (1 - Clear));
+	if (NewLook())
+	{
+		/* The eye makes every picture as bright as grey stone. A land full of snow must stay white, most of all under a grey sky. */
+		S.AutoExposureBias += float(Sky.white) * (0.6f + 2.0f * Grey) * (1 - Night);
+		S.WhiteTemp = FMath::Lerp(S.WhiteTemp, 6300.f, float(Sky.white) * (1 - Night));
+	}
+	SetTones(S, Night);
 	/* More and darker clouds with the weather. */
 	if (Cloud)
 	{
@@ -2109,6 +2146,37 @@ double ARvWorld::Surface(double X, double Y) const
 	return Water == Terrain::NO_WATER ? High : FMath::Max(High, Water);
 }
 
+UStaticMesh* ARvWorld::PlantMesh(int32 Kind)
+{
+	if (!bThinTrees || !PlantMeshes[Kind]) return PlantMeshes[Kind];
+	ThinMeshes.SetNum(PlantMeshes.Num());
+	if (!ThinMeshes[Kind])
+	{
+		const FString Name = PlantMeshes[Kind]->GetName() + TEXT("_One");
+		ThinMeshes[Kind] = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name));
+		if (!ThinMeshes[Kind]) ThinMeshes[Kind] = PlantMeshes[Kind]; // A kind without leaves.
+	}
+	return ThinMeshes[Kind];
+}
+
+/** Leaves that light shines through. Only trees with single leaves can have them. */
+void ARvWorld::LightTree(UInstancedStaticMeshComponent* Part, int32 Kind)
+{
+	if (bLitTrees && !LitLeaves) LitLeaves = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/M_ArtLeafLit.M_ArtLeafLit"));
+	if (!LitLeaves || PlantMesh(Kind) == PlantMeshes[Kind]) return;
+	UMaterialInterface* Leaves = bLitTrees ? LitLeaves.Get() : PlantMesh(Kind)->GetMaterial(0);
+	if (Part->GetMaterial(0) != Leaves) Part->SetMaterial(0, Leaves);
+}
+
+void ARvWorld::ThinTrees(bool bThin, bool bLit)
+{
+	if (bThin == bThinTrees && bLit == bLitTrees) return;
+	bThinTrees = bThin; bLitTrees = bLit;
+	auto Set = [this](UInstancedStaticMeshComponent* Part, int32 k) { if (!Part) return; if (Part->GetStaticMesh() != PlantMesh(k)) Part->SetStaticMesh(PlantMesh(k)); LightTree(Part, k); };
+	for (auto& [Key, C] : Cells) for (int32 k = 0; k < C.Parts.Num(); k++) Set(C.Parts[k], k);
+	for (int32 k = 0; k < SparePlants.Num(); k++) for (UInstancedStaticMeshComponent* Part : SparePlants[k]) Set(Part, k);
+}
+
 /** A few squares in each frame, the others later. Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either. */
 void ARvWorld::ShadeTrees()
 {
@@ -2172,7 +2240,8 @@ void ARvWorld::UpdatePlants()
 			if (SparePlants[k].Num()) Part = SparePlants[k].Pop(EAllowShrinking::No);
 			else
 			{
-				Part = AddInstances(PlantMeshes[k], {});
+				Part = AddInstances(PlantMesh(k), {});
+				LightTree(Part, k);
 				/* Each kind ends at a distance of its own, measured from the camera to the tree: so woods get thinner instead of ending in a straight line, and there are fewer trees to draw. */
 				static const bool bSquares = FParse::Param(FCommandLine::Get(), TEXT("RvTreeSquares"));
 				const double End = Far * 100 * (0.78 + 0.22 * FMath::Frac(k * 0.618));
