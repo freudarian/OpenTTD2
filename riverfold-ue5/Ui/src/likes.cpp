@@ -104,7 +104,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 
 	windows.buttons.push_back(Switch(now, 76, "Place", "Keep their places", "A window opens where you left it, and as large as you made it", now.frames, [](Taste &t, bool v) { t.frames = v; }));
 	windows.buttons.push_back(Switch(now, 79, "Edit", "Keep the tool", "After building, the tool stays in your hand for the next one", now.keep_tool, [](Taste &t, bool v) { t.keep_tool = v; }));
-	windows.buttons.push_back(Switch(now, 80, "Help", "Help with the first line", "One sentence says what comes next, until your first line earns money", now.first_line, [](Taste &t, bool v) { t.first_line = v; }));
+	windows.buttons.push_back(Switch(now, 78, "Help", "Help with the first line", "One sentence says what comes next, until your first line earns money", now.first_line, [](Taste &t, bool v) { t.first_line = v; }));
 	Act back;
 	back.frames_back = true;
 	windows.buttons.push_back(Press(77, "Undo", "All as usual", "Forget the places and sizes of all windows", back));
