@@ -119,7 +119,7 @@ Look at this in Unreal: trails must begin and end softly, follow a turn, and not
 
 ## Speed of a low flight
 
-Version 28 has 81 fps on average and 66 in the low flight. Written without Unreal, so nothing here is known to be faster yet: these are the savings that are worth a measurement, each with its own switch and off by default.
+Version 30 has 80 fps on average and 67 in the low flight, version 28 had 81 and 66. Written without Unreal, so nothing here is known to be faster yet: these are the savings that are worth a measurement, each with its own switch and off by default.
 
 Counted with the stand-in at 160 m over the largest town of the rich save. An "object" is one component with instances of one piece:
 
@@ -143,6 +143,17 @@ Already saved, without a switch: hedges around fields are laid in pieces of 6 m 
 | `-RvCropsNear` | crops end at 330 m; the ground keeps their colour | 4,684 instances | fields that turn smooth |
 
 Shadows of Nanite are always drawn, however far away: a cull distance for shadows does nothing for our pieces, so leaving out the shadow by size is what remains.
+
+### What costs what, in one run
+
+`Scripts/dev.sh costs NAME` (a test with `-RvCosts`, about 7 minutes) flies the low flight again and again, each time without one part of the picture (trees, grass, houses, only the far houses, shadows, clouds, the sun, Lumen) or with another setting, and stands still over the town for two seconds. The usual picture comes back after every fourth. The table in `Saved/Tests/NAME.txt` gives what each saves; the first line says below which number a saving means nothing. The code is `RvCosts.cpp`; a part can be added there with one line. The numbers to keep are those of a Development package, compared only with each other.
+
+This run comes before the twelve below, and says which of them are still worth doing.
+
+- **The low flight does not pass over a town.** It crosses open land 1.5 km from the middle of the town, so houses count little there and trees, land, shadows and light count most. The counts above are of another place.
+- **The sun stands still in all tests, but not in play.** Epic says that a light that turns makes all its shadows new. So a flight in play can be slower than every number in the README. The rows "the sun moves" show how much. If much is lost, and the rows with steps win it back, `-RvSunStep=0.1` turns the light a tenth of a degree at a time, about twice in a second (it is off now). Look then for a jerk in the frames and for shadows that jump, most of all when the sun is low. Epic also says that such steps make some frames slower than others; the column "99% below" tells.
+- **The far shapes** (`-RvFarTowns -RvFarWorks`) can never save more than the row "the same, only the far squares", because that leaves these squares out altogether. Measured in version 30: they win nothing over the usual test world. The only place where they could win is an old game with many large towns in view: run `costs` there once, with `-RvOpen=NAME` for a saved game of the test folder. When that row stays below 0.5 ms, they are taken out of the game, with `Art/src/far_data.cpp` and `rvart_bake_far`.
+- A setting "one step lower" that saves more than 0.5 ms and that nobody sees in a picture side by side is the cheapest gain of all: it goes to `RvScreen.cpp` or `DefaultEngine.ini`.
 
 ### One session on Aurora
 
@@ -176,3 +187,5 @@ What Epic says about this: [Lumen performance](https://dev.epicgames.com/documen
 - `SmokeTrouble` (`RvTrails.cpp`): dark smoke from the first engine of a train, or the first funnel of a ship, as long as its state is `Broken`. An electric engine smokes from its roof. It comes and goes in about 2.5 seconds. Off: `-RvNoTrouble`. Road vehicles had it already (`SmokeRoad`).
 - Road works: a digger that goes on (`near_digger`, up to 160 m) and now and then a pneumatic drill (`near_drill`, `near_drill2`, up to 170 m), at the nearest machine. Silent in the dark, when the machines stand still, and before 1935, when people dig by hand. How loud: `DigLoud` and the row `drill` in `Art/src/nature_sound.cpp`. Run `RvMakeAssets -RvSounds` for the three new files.
 - To check: wait for a breakdown (or set breakdowns to many) and fly to it; the smoke stands above the engine, not beside it. Dig up a street in a town by day and come closer than 100 m; with `-RvSoundLog` the drill writes a line. Not built in Unreal, and nobody has listened to it there.
+
+Gardens, courts and shop windows of towns: off with `-RvNoYards`, to compare.

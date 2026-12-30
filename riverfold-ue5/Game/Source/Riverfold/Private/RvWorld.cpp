@@ -780,7 +780,9 @@ void ARvWorld::UpdateSky(float Delta)
 	FVector Dir(To.x, To.y, FMath::Max(To.z, bMoon ? 0.3 : 0.11));
 	if (bMoon && To.z < 0.3 && FVector2D(Dir).IsNearlyZero()) Dir.X = 1;
 	Dir.Normalize();
-	SunLight->SetWorldRotation((-Dir).Rotation());
+	/* Each turn of the light makes all shadows of the whole picture new (Epic: virtual shadow maps, moving lights). With small steps only some frames pay for that. Off until it is measured: Docs/near.md, "What costs what". */
+	static const double SunStep = [] { float D = 0; FParse::Value(FCommandLine::Get(), TEXT("RvSunStep="), D); return FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(double(D), 0.0, 5.0))); }();
+	if (SunStep >= 1 || (Dir | SunShown) < SunStep) { SunShown = Dir; SunLight->SetWorldRotation((-Dir).Rotation()); }
 	const float Dim = float(1 - Sky.Dark()), Glow = float(Light.glow);
 	const float Lux = bMoon ? 900 * float(1 - FMath::SmoothStep(-0.14, -0.02, Light.sun.z)) : 75000 * float(FMath::SmoothStep(-0.02, 0.12, Light.sun.z));
 	/* Under a grey sky there is little sun left, and the light comes from everywhere. */

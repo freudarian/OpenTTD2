@@ -235,6 +235,11 @@ public:
 	bool Pick(const FVector& Start, const FVector& Direction, FVector& Hit) const; ///< Metres.
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
+	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun };
+	void Leave(ELeave What);
+	void LeaveNear(bool bHide);
+	void TurnSun(double Degrees);            ///< So far away from where it stood.
 	static bool IsLumenOn();
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }
@@ -453,6 +458,7 @@ private:
 
 	UPROPERTY() TObjectPtr<class UVolumetricCloudComponent> Cloud;
 	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunLight;
+	FVector SunShown = FVector::ZeroVector;  ///< Where the light comes from in the picture. With -RvSunStep=DEGREES it follows the rules in steps.
 	UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLight;
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Mist;
 	UPROPERTY() TObjectPtr<class UPostProcessComponent> Grade;

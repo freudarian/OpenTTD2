@@ -16,3 +16,7 @@ What to check:
 - Zoom out slowly over a wood from 300 m to 5 km: nothing should jump. If the trees still end in a square, Nanite doesn't listen to the distances: compare with `-RvTreeSquares`, which is the old way.
 - The speed at 1, 3 and 10 km against the version before: M_Land has about a fifth more to work out, and there are fewer trees. When it costs too much, `rv.PlantDistance 2600` should now hardly be seen.
 - A new game in the toy world and in the south: the grass near the camera has another green too.
+
+## Measuring it
+
+Two runs of `dev.sh test`, one after the other, and compare the rows "region from above", "down to the town" and "fast flight": without a switch, and with `-RvTreeSquares` (trees end in squares, as before). `rv.PlantDistance 2600` in the console sets how far trees stand. The new colours of the land have no switch: compare with version 30.

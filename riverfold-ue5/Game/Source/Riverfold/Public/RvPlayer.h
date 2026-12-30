@@ -296,6 +296,7 @@ private:
 	TSharedPtr<struct FRvLineTest> LineTest;
 	void RunTest(float Delta);
 	void FinishTest();
+	bool TryCosts(float Delta);        ///< The low flight again and again, each time without something, -RvCosts: RvCosts.cpp. False: not asked for.
 	void PlaceCamera(float Delta);
 	void FindPlaces();
 	void UseTool(float Delta, const FVector& Start, const FVector& Direction);

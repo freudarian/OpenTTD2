@@ -33,6 +33,16 @@ struct FRvNearShown
 /** Which pieces of a thing must be shown again. */
 static void Renew(TSet<int32>& Changed, const FRvThing& T) { for (const auto& [Piece, Where] : T.Where) Changed.Add(Piece); }
 
+void ARvWorld::LeaveNear(bool bHide)
+{
+	static bool bGone = false;
+	if (!NearShown || (!bHide && !bGone)) return;
+	bGone = bHide;
+	for (auto& [Piece, Part] : NearShown->Parts) if (Part) Part->SetHiddenInGame(bHide);
+	for (auto* List : {&NearShown->Bodies, &NearShown->Shores}) for (auto& [Key, Part] : *List) if (Part) Part->SetHiddenInGame(bHide);
+	for (auto* List : {&NearShown->SpareBodies, &NearShown->SpareShores}) for (URvPatchComponent* Part : *List) if (Part) Part->SetHiddenInGame(bHide);
+}
+
 int32 ARvWorld::ShoresNear(const FVector2D& Place, double Around) const
 {
 	int32 N = 0;
