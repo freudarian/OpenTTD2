@@ -2,8 +2,10 @@
 #include "rvui/own.h"
 #include "rv/addon_files.h"
 #include "rv/sound.h"
+#include "rv/station.h"
 #include "rv/safe.h"
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstring>
@@ -487,14 +489,50 @@ std::string ReadSound(Bytes b, OwnSound &out)
 
 /* ---------------------------------------------------------------- All of a game */
 
+/** Whether a triangle may reach into a box: always when it does, and sometimes when it only comes near. */
+static bool Reaches(const OwnModel &m, std::array<double, 3> low, std::array<double, 3> high)
+{
+	for (const OwnPart &p : m.parts) for (size_t t = 0; t + 2 < p.corners.size(); t += 3) {
+		bool in = true;
+		for (size_t k = 0; k < 3; k++) {
+			const double a = p.points[p.corners[t]].p[k], b = p.points[p.corners[t + 1]].p[k], c = p.points[p.corners[t + 2]].p[k];
+			in &= std::max({a, b, c}) > low[k] && std::min({a, b, c}) < high[k];
+		}
+		if (in) return true;
+	}
+	return false;
+}
+
+/** The game lays these again and again along a line. The room of the traffic must stay free, whatever is in the file. */
+static std::string WhyNotRepeats(const Catalog &goods, Good kind, size_t n, const OwnModel &m)
+{
+	const bool track = kind == Good::Track;
+	if (n >= (track ? goods.rails.size() : goods.bridges.size())) return "There is no such thing in this game.";
+	if (track && (goods.rails[n].like == rv::Rail::Monorail || goods.rails[n].like == rv::Rail::Maglev)) return "A beam or a guideway cannot have a model of its own, only a track with rails.";
+	const int along = track ? 0 : 1;
+	const double length = double(m.high[along]) - m.low[along], shortest = track ? 0.5 : 2, longest = track ? 6 : 50;
+	if (length < shortest || length > longest) return track ? "A piece of track must be 0.5 to 6 metres long. The game repeats it." : "The side of a bridge must be 2 to 50 metres long. The game repeats it.";
+	if (std::abs(double(m.high[along]) + m.low[along]) > 0.2) return "Its middle along the line must stand at 0, or the pieces do not meet.";
+	if (m.triangles > 150 * length) return "It may have at most 150 triangles for each metre of its length, because the game repeats it.";
+	if (track) {
+		if (std::max(-m.low[1], m.high[1]) > 2.5 || m.low[2] < -1 || m.high[2] > 0.6) return "A track may reach 2.5 metres to each side, 1 metre down and 0.6 metres up.";
+		if (Reaches(m, {-1e9, -1.7, 0.1}, {1e9, 1.7, 1e9})) return "It stands in the way of the trains: less than 1.7 metres from the middle it may be at most 0.1 metres high.";
+		return "";
+	}
+	if (m.high[0] > goods.bridges[n].room + 1 || m.low[0] < -7 || m.low[2] < -8 || m.high[2] > 60) return "The side of a bridge may stand out 1 metre more than its number `beside`, reach 7 metres inwards, 8 metres down and 60 metres up.";
+	if (Reaches(m, {-1e9, -1e9, -0.2}, {-0.3, 1e9, 6.8})) return "It stands in the way of the traffic: up to 6.8 metres above the bridge it may reach at most 0.3 metres inwards.";
+	return "";
+}
+
 std::string WhyNotFits(const Catalog &goods, Good kind, int32_t number, const OwnModel &m)
 {
 	const size_t n = size_t(number);
+	if (kind == Good::Bridge || kind == Good::Track) return WhyNotRepeats(goods, kind, n, m);
 	/* Metres along x and y. A little may hang over: buffers, mirrors and roofs. */
 	double along = 0, across = 0;
 	/* Towns have hundreds of houses, and trains many wagons. The models of the game get simpler far away, and these do not. */
-	const int most = kind == Good::House || kind == Good::Object ? 8000 : kind == Good::Train || kind == Good::Road ? 12000 : MOST_TRIANGLES;
-	if (m.triangles > most) return kind == Good::House || kind == Good::Object ? "A house or an object may have at most 8,000 triangles, because there can be hundreds of them." : "A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.";
+	const int most = kind == Good::House || kind == Good::Object || kind == Good::Station ? 8000 : kind == Good::Train || kind == Good::Road ? 12000 : MOST_TRIANGLES;
+	if (m.triangles > most) return most == 8000 ? "A house, a station or an object may have at most 8,000 triangles, because there can be hundreds of them." : "A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.";
 	switch (kind) {
 		case Good::Train: if (n < goods.trains.size()) { along = goods.trains[n].length / 10.0; across = 4; } break;
 		case Good::Road: if (n < goods.roads.size()) { along = goods.roads[n].length / 10.0; across = 3; } break;
@@ -503,10 +541,11 @@ std::string WhyNotFits(const Catalog &goods, Good kind, int32_t number, const Ow
 		case Good::House: if (n < goods.houses.size()) { along = goods.houses[n].depth; across = goods.houses[n].width; } break;
 		case Good::Industry: if (n < goods.works.size()) { along = goods.works[n].half_width * 2.0; across = goods.works[n].half_depth * 2.0; } break;
 		case Good::Object: if (n < goods.marks.size()) along = across = goods.marks[n].room * 2.0; break;
-		default: return "The game shows only vehicles, houses, industries and objects with a model of their own.";
+		case Good::Station: if (n < goods.styles.size()) { along = rv::HALL_DEPTH; across = rv::HALL_WIDTH; } break;
+		default: return "The game shows no model of its own for this.";
 	}
 	if (along <= 0) return "There is no such thing in this game.";
-	const double spare = kind == Good::Train || kind == Good::Road ? 0.3 : 1.0, height = kind == Good::Object ? (n < goods.marks.size() ? goods.marks[n].height + 1.0 : 0) : kind == Good::House || kind == Good::Industry ? 250 : kind == Good::Train ? 5.5 : kind == Good::Road ? 4.8 : 80;
+	const double spare = kind == Good::Train || kind == Good::Road ? 0.3 : 1.0, height = kind == Good::Object ? (n < goods.marks.size() ? goods.marks[n].height + 1.0 : 0) : kind == Good::House || kind == Good::Industry ? 250 : kind == Good::Train ? 5.5 : kind == Good::Road ? 4.8 : kind == Good::Station ? 40 : 80;
 	const double x = std::max(-double(m.low[0]), double(m.high[0])), y = std::max(-double(m.low[1]), double(m.high[1]));
 	if (x > along / 2 + spare || y > across / 2 + spare || m.high[2] > height) return "It is larger than its numbers say, or not in the middle. It would stick into what stands beside it.";
 	if (std::max(m.high[0] - m.low[0], m.high[1] - m.low[1]) < 0.3) return "It is so small that nobody would see it. One unit in the model is one metre.";

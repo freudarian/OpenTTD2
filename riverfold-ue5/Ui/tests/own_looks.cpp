@@ -216,6 +216,36 @@ static void Loading()
 	many.triangles = 13000;
 	Check(WhyNotFits(*none, rv::Good::Road, 0, many).find("12,000") != std::string::npos && WhyNotFits(*none, rv::Good::Aircraft, 0, many).empty(), "13,000 triangles are too many for a road vehicle");
 
+	/* What the game repeats along a line: it must have the right length, and the room of the traffic stays free. */
+	auto put = [](double x0, double y0, double z0, double x1, double y1, double z1) { // A triangle through a box.
+		OwnModel m; m.triangles = 1; m.parts.resize(1);
+		for (const auto &q : {std::array{x0, y0, z0}, std::array{x1, y1, z0}, std::array{x1, y1, z1}}) { OwnPart::Point p{}; for (size_t k = 0; k < 3; k++) p.p[k] = float(q[k]); m.parts[0].points.push_back(p); }
+		m.parts[0].corners = {0, 1, 2};
+		for (size_t k = 0; k < 3; k++) { m.low[k] = float(std::array{x0, y0, z0}[k]); m.high[k] = float(std::array{x1, y1, z1}[k]); }
+		return m;
+	};
+	auto fits = [&](rv::Good k, int n, const OwnModel &m, const char *word, const char *what) { const std::string why = WhyNotFits(*none, k, n, m); Check(*word ? why.find(word) != std::string::npos : why.empty(), std::string(what) + ": " + why); };
+	const int iron = none->Find(rv::Good::Bridge, "timber-trestle"), plain = none->Find(rv::Good::Track, "plain"), halt = none->Find(rv::Good::Station, "halt");
+	Check(iron > 0 && plain >= 0 && halt >= 0, "a bridge, a track and a station to try");
+	fits(rv::Good::Bridge, iron, put(0, -6, -1, .4, 6, 1.2), "", "the side of a bridge");
+	fits(rv::Good::Bridge, iron, put(-3, -6, 7, 0, 6, 9), "", "half a roof above the traffic");
+	fits(rv::Good::Bridge, iron, put(-3, -6, 5, 0, 6, 9), "in the way of the traffic", "a roof that is too low");
+	fits(rv::Good::Bridge, iron, put(0, -.5, 0, .4, .5, 1), "2 to 50 metres", "a very short side");
+	fits(rv::Good::Bridge, iron, put(0, 0, 0, .4, 12, 1), "middle", "a side beside its middle");
+	fits(rv::Good::Bridge, iron, put(0, -6, 0, 9, 6, 1), "stand out", "a side that stands out");
+	fits(rv::Good::Bridge, 9999, put(0, -6, 0, .4, 6, 1), "no such thing", "no bridge");
+	fits(rv::Good::Track, plain, put(-1, -1.3, -.2, 1, 1.3, 0), "", "sleepers");
+	fits(rv::Good::Track, plain, put(-1, 1.8, -.2, 1, 2.2, .5), "", "a rail for power beside the track");
+	fits(rv::Good::Track, plain, put(-1, -2, -.2, 1, 2, .5), "in the way of the trains", "something across the rails");
+	fits(rv::Good::Track, plain, put(-1, -2, -.2, 1, 4, 0), "2.5 metres", "a very wide track");
+	fits(rv::Good::Track, none->Find(rv::Good::Track, "maglev"), put(-1, -1, -.2, 1, 1, 0), "only a track with rails", "a guideway");
+	OwnModel heavy = put(-1, -1.3, -.2, 1, 1.3, 0); heavy.triangles = 301;
+	fits(rv::Good::Track, plain, heavy, "150 triangles", "a heavy track");
+	fits(rv::Good::Station, halt, put(-4, -11, -1, 4, 11, 9), "", "a station building");
+	fits(rv::Good::Station, halt, put(-9, -11, -1, 9, 11, 9), "larger", "a station that stands in its platform");
+	heavy.triangles = 8001;
+	fits(rv::Good::Station, halt, heavy, "8,000", "a heavy station");
+
 	/* The example, made by Scripts/toy_box.py. */
 	const fs::path examples = fs::path(SOUNDS).parent_path() / "AddOns";
 	const File toys = Load(examples / "toy-box" / "addon.txt");
@@ -224,7 +254,7 @@ static void Loading()
 	Check(box && problems.empty(), problems.empty() ? "the example can be used" : problems[0].text);
 	if (!box) return;
 	const OwnThings toy = LoadOwn({examples}, *box);
-	Check(toy.looks.size() == 3 && toy.tones.size() == 2 && toy.left.empty(), toy.left.empty() ? "the example brings three looks and two sounds" : toy.left[0], double(toy.looks.size()));
+	Check(toy.looks.size() == 6 && toy.tones.size() == 2 && toy.left.empty(), toy.left.empty() ? "the example brings six looks and two sounds" : toy.left[0], double(toy.looks.size()));
 	for (const auto &l : toy.looks) Check(Whole(*l.model) && (l.kind != rv::Good::House || l.model->pictures.size() == 1), "the models of the example");
 }
 

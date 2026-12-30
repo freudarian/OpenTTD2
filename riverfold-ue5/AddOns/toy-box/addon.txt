@@ -4,7 +4,7 @@ name Toy box
 maker Riverfold
 version 1
 license CC0
-about A bus, a cottage and a tower out of a toy box, a wooden click, and another whistle.
+about A bus, a cottage, a tower, a station, a bridge and a track out of a toy box, a wooden click, and another whistle.
 
 # Another sound for something that the game has: the name of the sound, and the file.
 file sound click sounds/wood.wav
@@ -27,3 +27,26 @@ object block-tower
 	remove yes
 	price 1200
 	picture models/tower.glb
+
+# The building of a station. The platforms stay those of the game.
+station block-station
+	like village
+	name Station of blocks
+	picture models/station.glb
+
+# One side of 12 metres, which the game repeats. Where a line bends too much for it, the bridge is what it is like.
+bridge block-bridge
+	like iron-girders
+	name Bridge of blocks
+	from 1850
+	longest 200
+	pillars 24
+	picture models/bridge.glb
+
+# Four sleepers. The rails are those of the game.
+track painted-track
+	like plain
+	name Painted track
+	from 1850
+	price 50
+	picture models/track.glb

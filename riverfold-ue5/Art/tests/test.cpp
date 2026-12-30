@@ -559,12 +559,13 @@ static void Line()
 	}
 
 	/* Bridges in bends and on slopes: free above, pillars only where they may stand, and down to the ground. */
-	for (bool road : {false, true}) for (int style = 0; style < static_cast<int>(BridgeArt::Style::End); style++) for (double radius : {1e6, 90.0, -90.0, 30.0}) for (double slope : {0.0, .028, -.08}) {
+	for (bool road : {false, true}) for (int style = 0; style <= static_cast<int>(BridgeArt::Style::End); style++) for (double radius : {1e6, 90.0, -90.0, 30.0}) for (double slope : {0.0, .028, -.08}) {
 		if (!road && (std::abs(radius) < 90 || slope < 0)) continue;
 		for (double length : {7.0, 31.0, 75.0}) {
 			BridgeArt b;
 			b.road = road;
 			b.style = static_cast<BridgeArt::Style>(style);
+			if (b.style == BridgeArt::Style::End) { b.style = BridgeArt::Style::Iron; b.own = {piece::GIRDER, 4, -1.5}; } // As if an add-on brought its sides.
 			b.along = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 10 + s * slope}; f.x = Norm({std::cos(a), std::sin(a), slope}); f.y = {-std::sin(a), std::cos(a), 0}; f.z = Cross(f.x, f.y); return f; };
 			b.from = 3; b.to = 3 + length;
 			b.ground = [](double, double) { return 0.0; };
@@ -586,6 +587,29 @@ static void Line()
 			CHECK(low < -.5, "a bridge ends %.2f m above the ground", low);
 			CHECK(style >= 6 || wide < BridgeHalf(road) + (style == 1 ? .8 : 0) + (std::abs(radius) < 50 ? .9 : .7), "a bridge is %.2f m wide (road %d, style %d, radius %.0f)", wide, road, style, radius);
 		}
+	}
+	/* Sides of an add-on: as many as fit, not where they are too long for a bend, and deep ones only above free land. */
+	for (double radius : {1e6, 90.0}) for (double deep : {-1.0, -6.0}) for (bool busy : {false, true}) {
+		BridgeArt b;
+		b.style = BridgeArt::Style::Iron;
+		b.along = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 20}; f.x = {std::cos(a), std::sin(a), 0}; f.y = {-std::sin(a), std::cos(a), 0}; return f; };
+		b.to = 100;
+		b.ground = [](double, double) { return 0.0; };
+		if (busy) b.free = [](double s) { return s < 45 || s > 55; };
+		b.own = {piece::RIB, 20, deep};
+		b.apart = 40;
+		const BridgeLook look = BuildBridge(b);
+		const auto sides = std::count_if(look.still.begin(), look.still.end(), [](const Placement &p) { return p.piece == piece::RIB; });
+		const bool fits = radius > 1e5 && !(busy && deep < -2);
+		CHECK(sides == (fits ? 10 : 0), "%d sides of an add-on (radius %.0f, deep %.0f, busy %d)", static_cast<int>(sides), radius, deep, busy);
+		if (fits) for (double s : look.pillars) CHECK(std::abs(std::remainder(s, 20)) < .01, "a pillar at %.1f stands between two places where sides meet", s);
+	}
+	{
+		const auto bend = [](double s) { Frame f; f.o = {90 * std::sin(s / 90), 90 - 90 * std::cos(s / 90), s * .02}; f.x = {std::cos(s / 90), std::sin(s / 90), 0}; f.y = {-std::sin(s / 90), std::cos(s / 90), 0}; return f; };
+		const std::vector<Placement> ties = BuildTies(bend, 0, 61, piece::RIB, 6, {1, 1, 1}, [](double s) { return s < 30 || s > 36; });
+		CHECK(ties.size() == 9, "%zu pieces of track", ties.size());
+		for (const Placement &p : ties) CHECK(std::abs(Len(p.frame.x) - 1) < 1e-6 && std::abs(Dot(p.frame.x, p.frame.z)) < 1e-6 && p.stretch.x > .9 && p.stretch.x < 1.1, "a piece of track is bent");
+		CHECK(BuildTies(bend, 0, 61, 0, 6, {1, 1, 1}).empty() && BuildTies(bend, 0, 61, piece::RIB, 0, {1, 1, 1}).empty(), "nothing without a model");
 	}
 	/* Tunnels: nothing within the room for the traffic, also in a bend. */
 	for (TunnelArt::Kind kind : {TunnelArt::Kind::Track, TunnelArt::Kind::Road, TunnelArt::Kind::Double}) for (double radius : {1e6, 90.0, -90.0}) {
