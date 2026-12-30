@@ -147,6 +147,8 @@ struct Trainful {
 	double room = 0, kmh = 1000, running = 0, price = 0;
 	Trainful(Cargo cargo, int32_t year) { for (uint16_t m : BestTrain(cargo, year, cargo == Cargo::People ? 180 : 160)) { const TrainModel &t = TrainModels()[m]; this->room += RoomFor(t, cargo); this->kmh = std::min(this->kmh, double(t.kmh)); this->running += double(t.running); this->price += double(t.price); } }
 };
+/** What was built. Where a new track crosses an older one, that one is divided and its halves get new numbers too: they were there before, and must stay when the plan is given up. */
+bool IsNew(const Network &before, const Edge &e) { return !before.GetEdge(e.id) && !before.Nearest(e.path.At(e.Length() / 2), 0.5, e.kind).edge; }
 /** A railway begins with one train, and passing loops let more follow when many wait. */
 constexpr double MORE_TRAINS = 3, LOOP_PRICE = 120 * K;
 /** The highest price that is wise for a railway, in the prices of the first year. @param train The price of one. @param loves Somebody who loves trains waits longer for the money to come back. */
@@ -1381,7 +1383,7 @@ bool World::PassingLoop(const Rival &r, RivalLine &l)
 	d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y);
 	const NetworkPtr before = this->net;
 	if (!this->Act(r, Build{d}).ok) return false;
-	for (const EdgePtr &x : this->net->edges) if (x && x->owner == r.company && !before->GetEdge(x->id)) l.track.push_back(x->path.At(x->Length() / 2));
+	for (const EdgePtr &x : this->net->edges) if (x && x->owner == r.company && IsNew(*before, *x)) l.track.push_back(x->path.At(x->Length() / 2));
 	/* One track for each direction. The signal stands in front of the switch where the tracks come together. */
 	bool good = true;
 	for (int way : {1, -1}) {
@@ -1764,7 +1766,7 @@ void World::Think(Rival &r)
 			const NetworkPtr before = this->net;
 			const Result done = this->Act(r, Build{d});
 			if (!done.ok) { this->GiveUp(r, YEAR); return; }
-			for (const EdgePtr &e : this->net->edges) if (e && e->owner == r.company && !before->GetEdge(e->id)) l.track.push_back(e->path.At(e->Length() / 2));
+			for (const EdgePtr &e : this->net->edges) if (e && e->owner == r.company && IsNew(*before, *e)) l.track.push_back(e->path.At(e->Length() / 2));
 			r.joined = true;
 			r.end = done.end.XY();
 			r.part++;
