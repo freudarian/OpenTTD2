@@ -267,6 +267,7 @@ void World::TownMonth(TownData &t)
 	all.Month(t.id, day);
 	this->ForgetPlots(t.id);
 	t.speed = all.SpeedOf(t, *this->map, day);
+	this->GreatMonth(t);
 	static constexpr int32_t STEPS[] = {500, 1000, 2000, 5000, 10000, 20000, 50000, 100000};
 	for (int32_t step : STEPS) if (t.people >= step && t.largest < step && t.past.size() > 1) this->economy->Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, t.name + " now has more than " + std::to_string(step) + " people.", t.name);
 	t.largest = std::max(t.largest, t.people);

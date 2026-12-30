@@ -277,6 +277,8 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	};
 	if (!station.only) for (const House &h : place.houses) count(h.p.XY(), LifeOf(h));
 	if (!station.only && place.buildings) for (const BuildingPtr &b : place.buildings->Near({x0, y0}, {x1, y1})) count(b->p.XY(), LifeOf(*b, economy.clock.day));
+	const auto work = economy.great.find(station.town);
+	if (work != economy.great.end() && work->second.visits && !station.only) count({work->second.x, work->second.y}, HouseLife{0, 0, 0, work->second.visits});
 	if (station.town == 0) homes = pull = shops = neighbours = 0;
 	/* The people of a rig live there, and choose between the companies that come. */
 	bool rig = false;
@@ -291,6 +293,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	station.homes = int32_t(homes / 100);
 	station.pull = int32_t(pull);
 	station.town_takes = WhatTownTakes(pull, neighbours, shops);
+	if (work != economy.great.end() && neighbours > 0) station.town_takes |= work->second.takes;
 	uint64_t accepts = station.town_takes;
 	if (!station.heads.empty()) accepts |= Bit(Cargo::People) | Bit(Cargo::Mail);
 	for (uint32_t id : station.industries) if (auto i = economy.industries.find(id); i != economy.industries.end() && i->second.state != WorkState::Building) for (Cargo kind : SlotsOf(i->second.kind).in) accepts |= Bit(kind);

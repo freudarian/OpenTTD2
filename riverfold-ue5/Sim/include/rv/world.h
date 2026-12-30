@@ -405,6 +405,7 @@ private:
 	void MakeTowns(const NewGame &game, const Parallel &parallel);
 	void StepTowns();
 	void TownMonth(TownData &town);
+	void GreatMonth(TownData &t); ///< Trial only.
 	bool TownBuilds(TownData &town, bool at_once = true);
 	void NextStreet(TownData &town);
 	void BuildStreet(const Plan &plan);

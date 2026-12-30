@@ -3,6 +3,7 @@
 #pragma once
 #include "rv/company.h"
 #include "rv/industry.h"
+#include "rv/great.h"
 #include <variant>
 
 namespace rv {
@@ -203,6 +204,8 @@ public:
 	PerCargo made, delivered, lost; ///< Everything that ever was. Checks that nothing appears or disappears.
 	int32_t recession = 0;                   ///< Months that are left.
 	int64_t costs_index = 1000000, pay_index = 1000000; ///< Rise of prices, in millionths.
+	std::map<uint32_t, GreatWork> great;      ///< Trial only.
+	bool GreatTakes(uint32_t town, Cargo kind) const { auto g = this->great.find(town); return g != this->great.end() && g->second.takes >> int(kind) & 1; }
 	std::vector<Handed> handed;              ///< In this step. The world empties it, so it is never saved.
 
 	Economy(uint64_t seed, const Settings &settings, const Area &area);
