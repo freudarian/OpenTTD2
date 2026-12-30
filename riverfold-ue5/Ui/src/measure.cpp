@@ -89,7 +89,37 @@ Preview TipOf(std::string what, bool ok, std::string problem, Vec3 where, int64_
 	if (taste) Dress(taste->style, p);
 	return p;
 }
-Preview TipOf(const Plan &plan, const Taste *taste)
+Riding RidingOn(const World &world, uint8_t company, rv::Kind kind)
+{
+	Riding r;
+	if (kind == rv::Kind::Track || kind == rv::Kind::Road) r.rider = UsualRider(world, company, kind, r.name);
+	return r;
+}
+void AddRide(Preview &p, const std::vector<const Plan *> &plans, const Riding &riding)
+{
+	if (!riding.rider.Good()) return;
+	Course all;
+	for (const Plan *plan : plans) {
+		if (plan->line.size() < 2) return;
+		if (plan->draft.kind == rv::Kind::Road && SpecOf(plan->draft.road).path) return; // Nobody drives there.
+		if (all.at.empty()) all = CourseOf(*plan); else all.Add(CourseOf(*plan));
+	}
+	const Journey j = JourneyOver(all, riding.rider);
+	if (!j.ok) return;
+	p.facts.push_back(Fact("A ride over it", Say(Clock(int64_t(std::llround(j.seconds / World::STEP))) + " for " + riding.name)));
+	if (j.heavy) p.facts.push_back(Fact("Slowest place", Say("Too steep: only at walking speed", Tone::Warning)));
+	else if (j.slowest < riding.rider.top * 0.95) p.facts.push_back(Fact("Slowest place", Number(j.slowest * 3.6, Measure::Speed)));
+	else return;
+	Mark m;
+	m.points = {{j.where.x, j.where.y, 0}};
+	/* On the line itself, also where that is a bridge. */
+	double best = 1e18;
+	for (const Plan *plan : plans) for (const Vec3 &q : plan->line) if (const double d = (q.XY() - j.where).Length(); d < best) { best = d; m.points[0] = q; }
+	m.shape = Mark::Shape::Spot; m.hangs = true; m.icon = "Speed"; m.tone = Tone::Warning;
+	p.marks.push_back(std::move(m));
+}
+
+Preview TipOf(const Plan &plan, const Taste *taste, const Riding *riding)
 {
 	static const char *const NAMES[] = {"Road", "Track", "Canal"};
 	const size_t kind = plan.draft.kind == rv::Kind::Track ? 1 : plan.draft.kind == rv::Kind::Canal ? 2 : 0;
@@ -104,6 +134,7 @@ Preview TipOf(const Plan &plan, const Taste *taste)
 		if (plan.tunnel_length > 0) p.facts.push_back(Fact("Tunnel", Say(Long(plan.tunnel_length))));
 		if (!plan.locks.empty()) p.facts.push_back(Fact("Locks", Number(double(plan.locks.size()), Measure::Count)));
 		if (plan.trees > 0) p.facts.push_back(Fact("Trees to fell", Number(plan.trees, Measure::Count)));
+		if (riding) AddRide(p, {&plan}, *riding);
 	}
 	if (taste) Dress(taste->style, p);
 	return p;

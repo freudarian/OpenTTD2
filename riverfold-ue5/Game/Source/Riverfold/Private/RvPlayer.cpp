@@ -4,6 +4,7 @@
 #include "rvui/field.h"
 #include "rvui/start.h"
 #include "rvui/vehicles.h"
+#include "rvui/pace.h"
 #include "rvart/icon.h"
 #include "rvart/bar.h"
 #include "Async/Async.h"
@@ -423,6 +424,7 @@ bool ARvPlayer::BuildDraft()
 		All.more.insert(All.more.end(), Extra.more.begin(), Extra.more.end());
 		All.rows = Extra.rows; All.walls = Extra.walls; All.plots = Extra.plots;
 	}
+	if (const rv::Plan* Shown = World->Plan(); OnlyPrice(Shown && Shown->line.size() > 1 ? rvui::TipOf(*Shown, &GRvTaste) : rvui::Preview())) return false;
 	const FRvDone R = World->Do(All);
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
 	/* The host has not built it yet: go on from the end that the preview shows. */
@@ -445,7 +447,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
-		if (!bHasPoint || !bDown) return;
+		if (!bHasPoint || !bDown || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
 		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
 		/* A guest sends the work of the brush ten times in a second, not in each frame. */
@@ -525,7 +527,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 			return;
 		}
 		TipAt = At;
-		if (bPressed)
+		if (bPressed && !OnlyPrice(Tip))
 		{
 			const Result R = World->Do(Remove{Mm(At.X), Mm(At.Y)});
 			if (!R.ok) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
@@ -1331,6 +1333,7 @@ void ARvPlayer::Tick(float Delta)
 {
 	Super::Tick(Delta);
 	const FRvSlow Slow(TEXT("player"));
+	const FRvSpend Spend(rvui::Cost::Player);
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = false;
@@ -1732,6 +1735,7 @@ void ARvHud::DrawHUD()
 	if (!P || !P->World || !Canvas) return;
 	const float S = Canvas->ClipY / 1080;
 	FRvSlow Slow(TEXT("drawing of the windows"));
+	const FRvSpend Spend(rvui::Cost::Windows);
 	BeginPaper(S); Slow.Part(TEXT("begins"));
 	DrawAll(*P, S); Slow.Part(TEXT("windows"));
 	EndPaper(); Slow.Part(TEXT("ends"));
@@ -1767,6 +1771,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
 	DrawFloats(*P, S);
+	if (!P->HasHand() && (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack)) for (const rvui::Mark& M : P->Tip.marks) DrawMark(*P, M, S);
 	DrawPointed(*P, S);
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);

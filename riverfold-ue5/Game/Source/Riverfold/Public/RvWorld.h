@@ -180,6 +180,19 @@ struct FRvLater { rv::Noted What; double At = 0; };
 /** What became of a command. In somebody else's game it was only sent: then ok is true, there is no number of a new thing yet, and the end of a line is not known. */
 struct FRvDone : rv::Result { bool bSent = false; uint32 Number = 0; };
 
+namespace rvui { enum class Cost : uint8_t; }
+/** For the window "How long everything takes" of the tools for makers. Costs nothing while they are off. From any thread. */
+void RvSpent(rvui::Cost Cost, double Seconds, bool bOnce = false);
+struct FRvSpend
+{
+	explicit FRvSpend(rvui::Cost InCost, bool bInOnce = false) : Cost(InCost), bOnce(bInOnce), Start(FPlatformTime::Seconds()) {}
+	~FRvSpend() { RvSpent(Cost, FPlatformTime::Seconds() - Start, bOnce); }
+private:
+	rvui::Cost Cost;
+	bool bOnce;
+	double Start;
+};
+
 /** With -RvSlow the log names what held up the thread of the game for more than 4 ms, and how long each part of it took. */
 struct FRvSlow
 {

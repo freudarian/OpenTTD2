@@ -38,7 +38,7 @@ static void TestWash(const World &w, uint8_t company, Vec2 middle)
 	const Washed a = WashLand(w, Wash::Slopes, middle, 1000, company, Paint), b = WashLand(w, Wash::Slopes, {middle.x + 0.01, middle.y}, 1000, company, Paint);
 	Check(std::fmod(a.field.low.x - b.field.low.x, a.field.side) == 0, "squares keep their places", 0);
 	double before = 0;
-	for (double d = 50; d < 20000; d *= 1.1) { Check(WashHalf(d) >= before && WashHalf(d) <= WASH_WIDEST, "wider from farther away", WashHalf(d)); before = WashHalf(d); if (Wrong) break; }
+	for (double d = 50; d < 20000; d *= 1.1) { Check(WashHalf(d) >= before && WashHalf(d) <= WASH_WIDEST, "wider from farther away", WashHalf(d)); before = WashHalf(d); if (failures) break; }
 	Check(WashLand(w, Wash::None, middle, 500, company, Paint).Points() == 0, "nothing for nothing", 0);
 }
 
@@ -51,7 +51,7 @@ static void TestWindow(const World &w, uint8_t company)
 		taste->wash = Wash(i);
 		ask.taste = taste;
 		const Sheet s = Make(w, ask);
-		Show(s, ("what to see " + std::to_string(i)).c_str());
+		Show(s);
 		int pressed = 0, spots = 0;
 		for (const Part &p : s.parts) {
 			for (const Button &b : p.buttons) if (b.id >= 40 && b.id < 40 + int(Wash::COUNT)) { pressed += b.pressed; if (!b.act.taste || b.act.taste->wash != Wash(b.id - 40)) pressed = 99; }
@@ -70,9 +70,12 @@ int main()
 	auto w = Busy(3, 1);
 	Vec2 middle;
 	size_t most = 0;
-	for (auto &[id, t] : w->Cities()->towns) if (t.people > int(most)) { most = size_t(t.people); middle = {double(t.x), double(t.y)}; }
+	std::map<std::pair<int, int>, size_t> crowd;
+	for (auto &[cell, list] : w->Cities()->buildings.Cells()) for (const BuildingPtr &b : *list) if (const size_t n = ++crowd[{int(b->p.x / 500), int(b->p.y / 500)}]; n > most) { most = n; middle = b->p.XY(); }
+	const uint64_t before = w->Digest();
 	TestWash(*w, 1, middle);
 	TestWindow(*w, 1);
-	std::printf("%d failed\n", Wrong);
-	return Wrong != 0;
+	Check(w->Digest() == before, "the world is the same");
+	std::printf("%d failed\n", failures);
+	return failures != 0;
 }

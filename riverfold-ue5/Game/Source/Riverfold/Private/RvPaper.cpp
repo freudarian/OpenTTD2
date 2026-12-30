@@ -374,7 +374,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	const bool bBefore = Drawn.Sheet.Get() == Used.Get();
 	FRvDrawn::FKey Key;
 	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = Pane.Size.wide > 0 ? FMath::Min(Pane.Size.high, (Floor - Roof) / U) : (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.Tongue = RvTongue();
-	Key.bPulls = P.Dragging(); Key.bAsked = bMine;
+	Key.bPulls = P.Dragging(); Key.bAsked = bMine; Key.bRolled = Pane.bRolled && !bMine; Key.bPinned = Pane.bPinned; Key.bPins = !Pane.bTool && !Pane.bBar && !Pane.bShelf;
 	if (bMine)
 	{
 		const rvui::Input& In = P.UiAsked.input;
@@ -387,7 +387,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	for (int32 Round = 0; Round < 2 && !(bBefore && Key == Drawn.Key && !Drawn.Page.items.empty()); Round++)
 	{
 		rvui::PageLook Like = PaperLook();
-		Like.wide = Key.Wide; Like.tall = Key.Tall; Like.hover = Key.Hover; Like.down = Key.bDown; Like.scroll = Key.Scroll; Like.pulls = Key.bPulls;
+		Like.wide = Key.Wide; Like.tall = Key.Tall; Like.hover = Key.Hover; Like.down = Key.bDown; Like.scroll = Key.Scroll; Like.pulls = Key.bPulls; Like.rolled = Key.bRolled; Like.pinned = Key.bPinned; Like.pins = Key.bPins;
 		if (bMine) { Like.asked = &P.UiAsked; Like.typed = Key.Typed; Like.number = Key.Number; Like.caret = Key.bCaret; }
 		Drawn.Sheet = Used;
 		Drawn.bSaves = Pane.Ask.window == rvui::Window::Saves;
@@ -492,6 +492,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		int32 Value = -1000000 - Slot;                                            // The window comes to the front, and nothing else.
 		ERvAct Does = ERvAct::Ui;
 		if (Hit.what == rvui::Hit::What::Title) Value = -2000000 - Slot;
+		else if (Hit.what == rvui::Hit::What::Pin && bFree) Value = -3000000 - Slot;
 		else if (!bFree || !Hit.enabled) {}
 		else if (Hit.what == rvui::Hit::What::Give) { Does = ERvAct::UiGive; Value = Hit.give; }
 		else if (Drawn.Acts[i]) { P.UiActs.push_back(*Drawn.Acts[i]); Value = int32(P.UiActs.size()) - 1; }

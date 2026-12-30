@@ -53,6 +53,8 @@ enum class Window : uint16_t {
 	Reports = 335,                         ///< What happened before the game stopped, from the shelf: see black_box.h.
 	Advice = 336,                          ///< A vehicle that needs attention, with a remedy: see notes.h.
 	Objects = 337,                         ///< Things in the landscape: those of add-ons, and in Creative also lighthouses and transmitters.
+	Houses = 339,                          ///< Only in Creative: a building of a chosen kind, beside a street.
+	Speeds = 340,                          ///< How long each part of the game takes, for makers: see pace.h.
 	Inspect = 338,                         ///< All that the game knows about one thing, for makers: see makers.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
@@ -109,6 +111,17 @@ struct Style {
 	bool operator==(const Style &) const = default;
 };
 
+/** How a tool was set, under a name of the player. See Docs/bars.md, "Own favourites". */
+struct Favourite {
+	int32_t window = 0;                    ///< The tool: a Window.
+	uint32_t about = 0;                    ///< Which button of the bar, as in Ask::about.
+	int32_t tab = 0;
+	std::vector<int32_t> filter;
+	std::string name;                      ///< 1 to 40 letters.
+	bool operator==(const Favourite &) const = default;
+};
+inline constexpr size_t FAVOURITES = 12;   ///< For each tool.
+
 struct Taste {
 	static constexpr int LOUDEST = 10;
 	bool music = true;
@@ -132,6 +145,7 @@ struct Taste {
 	std::map<std::string, std::array<std::string, 2>> keys; ///< Only other keys than usual: see TextOfKeys() of keys.h to keep them.
 	std::shared_ptr<const OwnState> mine;  ///< The player's own songs, from OwnMusic::State() in own_music.h. Not kept.
 	std::shared_ptr<const struct Album> kept; ///< Designs and faces for other games, from ReadKept() of kept.h. Not a choice, so not in the text of likes.h.
+	std::vector<Favourite> favourites;     ///< In the order in which they were made.
 	NewOrders orders;
 	Steering steering;
 	Display display;
@@ -376,6 +390,7 @@ struct Sheet {
 /* ---------------------------------------------------------------- For the game */
 
 Sheet Make(const rv::World &world, const Ask &ask); ///< Any window. On a world that stands still: between two steps, or on a copy. An unknown window is `gone`.
+Sheet Finish(Sheet sheet, const Ask &ask); ///< The way of writing that the player chose, and the stamp: for a window that did not come from Make.
 /** Changes only when the window would change. It is as quick as Make, because it is made of the same: when you want the sheet anyway, compare Sheet::stamp instead. */
 uint64_t Stamp(const rv::World &world, const Ask &ask);
 bool Slow(Window window);                  ///< Can take more than a millisecond in a large game: make it on a worker, some times in a second.

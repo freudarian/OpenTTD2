@@ -10,6 +10,7 @@
 #include "rvui/tools.h"
 #include "rvui/drag.h"
 #include "rvui/later.h"
+#include "rvui/measure.h"
 #include "rvui/select.h"
 #include "rvui/console.h"
 #include "rvui/keys.h"
@@ -111,6 +112,9 @@ public:
 	/* What the tools of the game tell beside the mouse, claimed track, and money that floats up. See RvTips.cpp. */
 	struct FFloat { rvui::Amount Amount; double Age = 0; };
 	rvui::Preview Tip;
+	rvui::Riding Ride;                       ///< Who would drive over the line that is being drawn.
+	double RideWait = 0;
+	int32 RideOf = -1;                       ///< Asked for this tool.
 	std::vector<rvui::Mark> Claims;
 	TArray<FFloat> Floats;
 	rvui::Till Till;
@@ -153,7 +157,7 @@ public:
 	uint32 Chosen = 0;                 ///< The vehicle that was looked at last: the camera follows this one.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
-	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false, bShelf = false; float Scroll = 0, Most = 0, TableTop = 0, TableEnd = 0; rvui::Size Size; rvui::Window SizeOf = rvui::Window::None; rvui::Screen Screen; TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Own; }; ///< Size: what the player made of it, in units. Wide 0: as it is by itself. ///< bShelf: from the shelf and not from a world, and then what it shows is in Own. Scroll and most: units, when it is higher than the screen. Table: where the long list is, on the screen.
+	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false, bShelf = false, bRolled = false, bPinned = false; float Scroll = 0, Most = 0, TableTop = 0, TableEnd = 0; rvui::Size Size; rvui::Window SizeOf = rvui::Window::None; rvui::Screen Screen; TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Own; }; ///< Size: what the player made of it, in units. Wide 0: as it is by itself. ///< bShelf: from the shelf and not from a world, and then what it shows is in Own. Scroll and most: units, when it is higher than the screen. Table: where the long list is, on the screen.
 	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; rvui::Clicked On; };
 	TArray<FPane> Panes;                     ///< The open windows. The last one lies on top.
 	bool bUi = false, bUiAsked = false;      ///< A window is open. A button waits for an answer.
@@ -205,7 +209,9 @@ public:
 	int32 PaneOf(int32 Slot) const { return Panes.IndexOfByPredicate([Slot](const FPane& P) { return P.Slot == Slot; }); }
 	const rvui::Ask* FrontUi() const { return Panes.Num() ? &Panes.Last().Ask : nullptr; }
 	void OpenUi(const rvui::Ask& Ask, int32 From = -1, bool bInPlace = false, bool bShelf = false);
-	void CloseUi();
+	void CloseUi(bool bPinned = true);       ///< False: those that are pinned stay.
+	double HeadClick = 0;                    ///< When the title of a window was clicked last, and which one.
+	int32 HeadSlot = -1;
 	void ClosePane(int32 Index);
 	void SendUi(int32 Index);
 	int32 FrontPane(int32 Index);
@@ -232,6 +238,9 @@ public:
 	void OpenChosen(const std::vector<uint64_t>& Keys, bool bAdds);
 	void TakeBox(bool bAdds);
 	void SelectAt(const FVector2D& At, const FVector2D& On, bool bAdds);
+	bool RailPrice();
+	bool OnlyPrice(const rvui::Preview& Seen); ///< The key "Only show the price" is down: a click tells it, and builds nothing.
+	rvui::Hand HandBefore;                   ///< As it was before the button went down, for that key.
 	void Greet(uint32 Id);                   ///< The whistle or horn of the one that is chosen already.
 	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
 	/** A click of a window that is being carried out. As a guest it waits for the host after each command, because the next one may need what the last one made. */

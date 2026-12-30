@@ -47,6 +47,10 @@ Sheet Make(const rv::World &world, const Ask &ask)
 		part.buttons.push_back(Press(INSPECT, "Search", "Inspect", "All that the game knows about this, for makers", Go(*to)));
 		s.parts.push_back(std::move(part));
 	}
+	return Finish(std::move(s), ask);
+}
+Sheet Finish(Sheet s, const Ask &ask)
+{
 	if (ask.taste) Dress(ask.taste->style, s);
 	s.stamp = DigestOf(s);
 	return s;

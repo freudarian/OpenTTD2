@@ -146,6 +146,13 @@ void ARvPlayer::UsePointer(bool bPressed, bool bDown, bool bAdds, const FVector2
 	if (bBoxLand || VehicleOnScreen(BoxFrom)) SelectAt(BoxAt, BoxFrom, bAdds);
 }
 
+bool ARvPlayer::OnlyPrice(const rvui::Preview& What)
+{
+	if (!Held(rvui::Deed::Price)) return false;
+	Tell(RvOwn(UTF8_TO_TCHAR(rvui::PriceWords(What).c_str())), false);
+	return true;
+}
+
 /** The window with the list of vehicles, with these chosen. */
 void ARvPlayer::OpenChosen(const std::vector<uint64_t>& Keys, bool bAdds)
 {

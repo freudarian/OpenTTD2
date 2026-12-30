@@ -41,7 +41,9 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	for (auto &[id, c] : e.companies) if (c.head.built) g->heads[id] = {Metres(c.head.x), Metres(c.head.y)};
 	for (auto &[id, s] : w.Stops()->all) if (s.only) g->only[id] = s.only;
 	g->longest = w.Rail()->LongestOf(h.ask.company);
+	if (h.ask.window == Window::Draw && h.ask.tab != 3) g->ride = RidingOn(w, h.ask.company, h.ask.tab == 0 ? rv::Kind::Track : rv::Kind::Road);
 	if (h.ask.window == Window::ChangeTrack) for (auto &[id, t] : w.Rail()->trains) for (const Stretch &s : w.Rail()->ClaimOf(t)) g->busy.insert(s.edge);
+	if (h.ask.window == Window::Draw) if (const rv::Kept *k = DrawingOf(w, h.ask)) g->drawing = *k;
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
 	if (h.ask.window == Window::Points) for (auto &[id, x] : w.Air()->points) if (x.company == h.ask.company) g->air[id] = x;
 	if (h.ask.window == Window::AddOrders) ClickOrder(w, h, g->ready);
@@ -62,16 +64,98 @@ const std::vector<const std::vector<Kit> *> &Kits()
 	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits()};
 	return ALL;
 }
+static Sheet MakePanel(const World &w, const Ask &ask); ///< The window of a tool, with the favourites of the player.
 const Kit *KitOf(Window window) { for (const auto *list : Kits()) for (const Kit &k : *list) if (k.window == window) return &k; return nullptr; }
 const std::vector<Maker> &ToolWindows()
 {
 	static const std::vector<Maker> LIST = [] {
 		std::vector<Maker> out;
-		for (const auto *list : Kits()) for (const Kit &k : *list) out.push_back({k.window, k.name, k.panel, k.window == Window::Airfield || k.window == Window::AddOrders});
+		for (const auto *list : Kits()) for (const Kit &k : *list) out.push_back({k.window, k.name, CanKeep(k.window) ? MakePanel : k.panel, k.window == Window::Airfield || k.window == Window::AddOrders});
 		return out;
 	}();
 	return LIST;
 }
+bool CanKeep(Window window)
+{
+	switch (window) {
+		case Window::Draw: case Window::PlaceDepot: case Window::PlaceStation: case Window::PlaceStop: case Window::PlaceDock: case Window::PlaceAirport: case Window::Houses: return true;
+		default: return false;
+	}
+}
+std::string FavouriteName(const std::string &text)
+{
+	std::string out;
+	for (const char c : text) if (uint8_t(c) >= 32 && c != 127) out += c;
+	while (!out.empty() && out.back() == ' ') out.pop_back();
+	size_t from = 0;
+	while (from < out.size() && out[from] == ' ') from++;
+	out = Cut(out, from);
+	if (out.size() > 40) { out.resize(40); while (!out.empty() && (uint8_t(out.back()) & 0xc0) == 0x80) out.pop_back(); if (!out.empty() && uint8_t(out.back()) >= 0xc0) out.pop_back(); }
+	return out;
+}
+/** What of the settings belongs to a favourite: not the direction, nor a drawing that goes on. */
+static Favourite Settings(const Kit &k, const Ask &ask)
+{
+	Favourite f;
+	f.window = int32_t(ask.window); f.about = ask.about; f.tab = ask.tab; f.filter = ask.filter;
+	if (k.turn >= 0 && size_t(k.turn) < f.filter.size()) f.filter[size_t(k.turn)] = 0;
+	if (ask.window == Window::Draw && f.filter.size() > DRAW_PLAN) f.filter[DRAW_PLAN] = 0;
+	while (!f.filter.empty() && !f.filter.back()) f.filter.pop_back();
+	return f;
+}
+/** Below the settings of a tool: the favourites of the player, and a button to keep these. */
+static void AddFavourites(const Kit &k, const Ask &ask, Sheet &s)
+{
+	if (!ask.taste || !CanKeep(ask.window) || ask.kind == 1) return;
+	const Favourite now = Settings(k, ask);
+	Part p;
+	p.kind = Part::Kind::Buttons; p.title = "Own favourites";
+	int same = -1, count = 0;
+	for (size_t i = 0; i < ask.taste->favourites.size(); i++) {
+		const Favourite &f = ask.taste->favourites[i];
+		if (f.window != now.window) continue;
+		count++;
+		Ask to = ask;
+		to.about = f.about; to.tab = f.tab; to.filter = f.filter;
+		if (k.turn >= 0 && ask.Filter(size_t(k.turn))) to = to.With(size_t(k.turn), ask.Filter(size_t(k.turn)));
+		Button b = Press(900 + int32_t(i), s.icon, f.name, "Sets the tool as you kept it", Go(to));
+		Favourite plain = now;
+		plain.name = f.name;
+		b.pressed = plain == f;
+		if (b.pressed) same = int(i);
+		p.buttons.push_back(std::move(b));
+	}
+	if (same >= 0) {
+		Act a;
+		Taste t = *ask.taste;
+		t.favourites.erase(t.favourites.begin() + same);
+		a.taste = std::move(t); a.done = "It is no longer a favourite";
+		p.buttons.push_back(Press(990, "Bin", "", "No longer a favourite", std::move(a)));
+	} else {
+		Input in;
+		in.need = Need::Text; in.question = "Name of this favourite"; in.text = s.title + " " + std::to_string(count + 1);
+		Button b = Press(991, "Plus", count ? "" : "Keep these settings", "Keep the settings of this tool as a favourite, for every game", in, [taste = ask.taste, now](const Given &g) {
+			Act a;
+			Favourite f = now;
+			f.name = FavouriteName(g.text);
+			if (f.name.empty()) return a;
+			Taste t = *taste;
+			t.favourites.push_back(std::move(f));
+			a.taste = std::move(t); a.done = "Kept as a favourite";
+			return a;
+		});
+		p.buttons.push_back(Grey(std::move(b), size_t(count) >= FAVOURITES ? "Twelve for each tool is the most. Take one away first." : ""));
+	}
+	s.parts.push_back(std::move(p));
+}
+static Sheet MakePanel(const World &w, const Ask &ask)
+{
+	const Kit &k = *KitOf(ask.window);
+	Sheet s = k.panel(w, ask);
+	AddFavourites(k, ask, s);
+	return s;
+}
+
 bool IsTool(Window window) { const Kit *k = KitOf(window); return k && k->grip != Kit::Grip::None; }
 
 /** All tools that are not on the bar of the game, in groups. */
@@ -81,7 +165,7 @@ static Sheet MakeTools(const World &, const Ask &ask)
 	s.title = "Tools"; s.icon = "Edit"; s.company = ask.company;
 	const std::pair<const char *, std::vector<Window>> GROUPS[] = {
 		{"Tracks and roads", {Window::ChangeTrack, Window::ChangeRoad, Window::ChangeBridge, Window::Crossing, Window::CloseTrack, Window::Points, Window::Beside}},
-		{"Land and water", {Window::ShapeLand, Window::Trees, Window::Land, Window::River, Window::Signs, Window::Objects}},
+		{"Land and water", {Window::ShapeLand, Window::Trees, Window::Land, Window::River, Window::Signs, Window::Objects, Window::Houses}},
 		{"Stations", {Window::Improve, Window::Airfield}},
 		{"Take away", {Window::ClearArea}},
 	};
@@ -174,6 +258,15 @@ static void Stroke(const World &w, Reply &r, bool pressed, double seconds)
 	if (!p.ok) { if (pressed) r.say = p.problem; return; }
 	r.act = Send(h.ask, p.commands);
 	r.act.quiet = true;
+}
+
+std::string PriceWords(const Preview &p)
+{
+	if (!p.shown) return "Nothing would happen here.";
+	const std::string what = p.what.empty() ? "" : p.what + ". ";
+	if (!p.problem.empty()) return what + p.problem;
+	if (!p.cost || *p.cost == 0) return what + "It costs nothing.";
+	return what + (*p.cost < 0 ? "It brings in " + Cash(-*p.cost) : (p.most ? "It costs at most " : "It costs ") + Cash(*p.cost)) + ". Nothing was built.";
 }
 
 Reply Use(const World &w, const Hand &hand, const Mouse &m)

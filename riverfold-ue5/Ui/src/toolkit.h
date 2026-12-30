@@ -1,5 +1,7 @@
 // Riverfold: what all tools share. Not for the game.
 #pragma once
+#include "rv/property.h"
+#include "rvui/measure.h"
 #include "rvui/keys.h"
 #include "rvui/tools.h"
 #include "rv/math.h"
@@ -32,6 +34,8 @@ struct Ground {
 	int32_t year = 0, costs = 100;
 	int64_t index = 1000000, cash = 0;
 	bool unlimited = false, creative = false;
+	Riding ride;                           ///< While a track or a road is drawn.
+	rv::Kept drawing;                      ///< That goes on with each click, when lines are only planned. id 0: none yet.
 	double longest = 0;                    ///< Metres, of the own trains.
 
 	rv::Place At(const rv::Terrain &land) const;
@@ -55,6 +59,8 @@ struct Kit {
 const std::vector<const std::vector<Kit> *> &Kits();
 const Kit *KitOf(Window window);
 const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits();
+inline constexpr size_t DRAW_PLAN = 10;    ///< In Ask::filter of the tool Draw. 0: build at once. Otherwise lines go into the first own drawing with at least this number, or into a new one.
+const rv::Kept *DrawingOf(const rv::World &world, const Ask &ask); ///< Null: none.
 Reply UseLine(const rv::World &world, const Hand &hand, const Mouse &mouse); ///< Use(), for the tool Draw.
 Preview DemolishWork(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< What the tool Demolish does.
 Preview TakeAway(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< The same, but only for what this tool builds: when the switch "Take away" of its bar is on (Ask::kind is 1).

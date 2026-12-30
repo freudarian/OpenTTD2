@@ -4,13 +4,15 @@
 #include "rvui/measure.h"
 #include "rv/ships.h"
 #include <algorithm>
+#include <mutex>
 #include <set>
 
 namespace rvui {
 
 using namespace rv;
 
-enum { L_SORT, L_STRAIGHT, L_STEADY, L_BRIDGE, L_WISH, L_OPENS, L_ONEWAY, L_RAILS, L_UP, L_SIDE };
+enum { L_SORT, L_STRAIGHT, L_STEADY, L_BRIDGE, L_WISH, L_OPENS, L_ONEWAY, L_RAILS, L_UP, L_SIDE, L_PLAN };
+static_assert(L_PLAN == DRAW_PLAN);
 static constexpr int UP_LEAST = -15, UP_MOST = 60; ///< Metres. In the filter: from 0.
 enum class Mode { Free, Bridge, Tunnel, Second, Loop };
 static Mode ModeOf(const Ask &ask)
@@ -151,6 +153,60 @@ static void Below(const Ground &g, const Terrain &land, const std::vector<Plan> 
 	else p.facts.push_back(Fact("Ships below it", Say("up to " + Long(std::floor(free)) + " high")));
 }
 
+/* ---------------------------------------------------------------- Drawings for later */
+
+const Kept *DrawingOf(const World &w, const Ask &ask)
+{
+	const int from = ask.Filter(L_PLAN);
+	if (from <= 0) return nullptr;
+	for (auto k = w.Drafts().lower_bound(uint32_t(from)); k != w.Drafts().end(); ++k) if (k->second.company == ask.company) return &k->second;
+	return nullptr;
+}
+
+/** What a drawing would make of the land. The last one stays, because each move of the mouse needs it again. */
+struct Planned {
+	NetworkPtr on;
+	std::shared_ptr<const Surroundings> beside;
+	std::vector<Draft> drafts;
+	std::vector<Plan> plans;
+	Surroundings around;                   ///< With all of them.
+	NetworkPtr after;
+};
+static std::shared_ptr<const Planned> PlannedOn(const Ground &g, const Terrain &land, const std::vector<House> &houses)
+{
+	static std::mutex lock;
+	static std::shared_ptr<const Planned> last;
+	{
+		const std::lock_guard<std::mutex> hold(lock);
+		if (last && last->on == g.net && last->beside == g.around && last->drafts == g.drawing.drafts) return last;
+	}
+	auto p = std::make_shared<Planned>();
+	p->on = g.net; p->beside = g.around; p->drafts = g.drawing.drafts;
+	p->plans = MakePlans(land, *g.net, houses, p->drafts, g.around.get());
+	if (g.around) p->around = *g.around;
+	for (const Plan &plan : p->plans) if (plan.ok) {
+		p->after = plan.after;
+		if (plan.layout) p->around.layout = plan.layout;
+		if (plan.rails) p->around.rails = plan.rails;
+		if (plan.streets) p->around.streets = plan.streets;
+	}
+	const std::lock_guard<std::mutex> hold(lock);
+	last = p;
+	return p;
+}
+/** The lines that were drawn before, paler than the new one. @return False: they no longer fit. */
+static bool ShowDrawing(const Planned &was, Preview &p)
+{
+	for (const Plan &plan : was.plans) if (plan.line.size() > 1) {
+		Mark m;
+		m.points = plan.line; m.hangs = true; m.tone = plan.ok ? Tone::Dim : Tone::Bad; m.wide = 2 * (plan.draft.kind == rv::Kind::Canal ? CANAL_HALF : RulesOf(plan.draft.kind, plan.draft.road).side);
+		p.marks.push_back(std::move(m));
+	}
+	if (was.plans.empty() || was.plans.back().ok) return true;
+	p.ok = false; p.problem = "This drawing no longer fits here: " + was.plans.back().problem; p.where = was.plans.back().where;
+	return false;
+}
+
 static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 {
 	static const std::vector<House> NONE;
@@ -174,12 +230,18 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 			m.points = {{hand.line.from.x, hand.line.from.y, 0}, {h.at.x, h.at.y, 0}}; m.wide = 2; m.arrows = true;
 			if (hand.line.leaves) p.marks.push_back(m);
 		}
+		if (!g.drawing.drafts.empty()) ShowDrawing(*PlannedOn(g, land, g.houses ? *g.houses : NONE), p);
 		p.marks.push_back(Spot(hand.line.on ? Vec3{hand.line.from.x, hand.line.from.y, 0} : Vec3{h.at.x, h.at.y, 0}, icon, Tone::Normal));
 		return p;
 	}
-	std::vector<Draft> pieces = Pieces(*g.net, hand);
 	const std::vector<House> &houses = g.houses ? *g.houses : NONE;
-	const std::vector<Plan> plans = pieces.size() == 1 ? std::vector<Plan>{MakePlan(land, *g.net, houses, pieces[0], g.around.get())} : MakePlans(land, *g.net, houses, pieces, g.around.get());
+	const bool only = h.ask.Filter(L_PLAN) > 0; // It is only planned.
+	const std::shared_ptr<const Planned> was = g.drawing.drafts.empty() ? nullptr : PlannedOn(g, land, houses);
+	if (was) { Preview p; p.shown = true; p.what = g.drawing.name; if (!ShowDrawing(*was, p)) return p; }
+	const Network &net = was && was->after ? *was->after : *g.net;
+	const Surroundings *around = was ? &was->around : g.around.get();
+	std::vector<Draft> pieces = Pieces(net, hand);
+	const std::vector<Plan> plans = pieces.size() == 1 ? std::vector<Plan>{MakePlan(land, net, houses, pieces[0], around)} : MakePlans(land, net, houses, pieces, around);
 	const Plan *bad = nullptr;
 	int64_t cost = 0;
 	double metres = 0;
@@ -196,16 +258,33 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 		p.marks.push_back(std::move(m));
 	}
 	if (last.bridge != BridgeKind::Auto) p.facts.push_back(Fact("Kind of bridge", Say(std::string(SpecOf(last.bridge).name) + ", " + std::to_string(SpecOf(last.bridge).speed) + " km/h")));
+	if (tab != 3) { std::vector<const Plan *> rides; for (const Plan &plan : plans) rides.push_back(&plan); AddRide(p, rides, g.ride); }
+	if (was) ShowDrawing(*was, p);
 	if (bad) return p;
 	if (tab != 3) Below(g, land, plans, p);
 	Build build{pieces[0], {pieces.begin() + 1, pieces.end()}};
 	if (mode == Mode::Free && tab != 3 && !h.ask.picked.empty()) {
 		const Design design = DesignOf(h.ask);
-		const LayerPlan more = LayOut(*g.net, plans[0], design);
+		const LayerPlan more = LayOut(net, plans[0], design);
 		if (!more.problem.empty()) { p.ok = false; p.problem = more.problem; return p; }
 		build.more.insert(build.more.end(), more.more.begin(), more.more.end());
 		build.rows = more.rows; build.walls = more.walls; build.plots = more.plots;
 		if (!design.left.empty() || !design.right.empty()) p.facts.push_back(Fact("Beside it", Say((design.name.empty() ? std::string("your design") : design.name) + ", not in this price")));
+	}
+	if (only) {
+		/* Nothing is built, so nothing is paid and no council is asked. */
+		int64_t all = cost;
+		KeepDrafts keep{g.drawing.id, {}, g.drawing.drafts};
+		if (was) for (const Plan &plan : was->plans) all += plan.cost;
+		keep.drafts.push_back(build.draft);
+		keep.drafts.insert(keep.drafts.end(), build.more.begin(), build.more.end());
+		p.ok = true; p.problem.clear(); p.cost.reset();
+		p.what = "Only planned: " + p.what;
+		p.facts.push_back(Fact("This piece", Number(double(cost), Measure::Money)));
+		if (was) p.facts.push_back(Fact("The whole drawing", Number(double(all), Measure::Money)));
+		p.commands = {By(h.ask, std::move(keep))};
+		if (last.line.size() > 1 && mode == Mode::Free) p.end = last.line.back();
+		return p;
 	}
 	Finish(g, p, cost, false);
 	p.commands = {By(h.ask, std::move(build))};
@@ -285,6 +364,56 @@ static Part Bridges(const Ask &ask, int32_t year, bool canal, bool pictures)
 	KeyNext(list, ask, Deed::Bridge);
 	return Group("Kind of bridge", std::move(list));
 }
+/** Lines that wait to be built: the switch, and what was drawn before. */
+static Part Drawings(const World &w, const Ask &ask)
+{
+	Part p;
+	p.kind = Part::Kind::Table; p.title = "Draw now, build later";
+	p.columns.resize(1);
+	p.columns[0].grows = true;
+	const int from = ask.Filter(L_PLAN);
+	const Kept *now = DrawingOf(w, ask);
+	uint32_t newest = 0;
+	for (auto &[id, k] : w.Drafts()) newest = std::max(newest, id);
+	Button only = Press(700, "Edit", "Only plan it", from ? "Build at once again" : "Lines are kept as a drawing. You build them later, all at once", Go(ask.With(L_PLAN, from ? 0 : int32_t(newest) + 1)));
+	only.pressed = from > 0;
+	p.buttons.push_back(std::move(only));
+	if (now) p.buttons.push_back(Press(701, "Plus", "Another drawing", "The next line begins a new one", Go(ask.With(L_PLAN, int32_t(newest) + 1))));
+	for (auto &[id, k] : w.Drafts()) {
+		if (k.company != ask.company || k.drafts.empty()) continue;
+		Row r;
+		r.key = id; r.picked = now && now->id == id;
+		Cell name = Say(k.name);
+		name.icon = "Edit"; name.tip = Many(int64_t(k.drafts.size()), "piece", "pieces");
+		r.cells = {name};
+		r.act = Go(ask.With(L_PLAN, r.picked ? 0 : int32_t(id)));
+		/* Its first commands build it, and the last one throws the drawing away. When it cannot be built, it stays. */
+		const Draft &first = k.drafts[0];
+		Input sure;
+		sure.need = Need::Sure; sure.question = "Build all of " + k.name + " now?";
+		r.buttons.push_back(Press(1, "Check", "Build", "Build all of it now", sure, [ask, k = k](const Given &) {
+			Act a = Send(ask, {By(ask, Build{k.drafts[0], {k.drafts.begin() + 1, k.drafts.end()}}), By(ask, KeepDrafts{k.id, {}, {}})}, "Built");
+			a.go = ask.With(L_PLAN, 0);
+			return a;
+		}));
+		Act look;
+		look.look = Look{{Metres(first.ax), Metres(first.ay)}, 600};
+		r.buttons.push_back(Press(2, "Look", "", "Go there", look));
+		Input called;
+		called.need = Need::Text; called.question = "Name of this drawing"; called.text = k.name; called.filled = true;
+		r.buttons.push_back(Press(3, "Edit", "", "Another name", called, [ask, k = k](const Given &g) { return Send(ask, {By(ask, KeepDrafts{k.id, g.text, k.drafts})}); }));
+		Act away = Send(ask, {By(ask, k.drafts.size() > 1 && r.picked ? KeepDrafts{id, {}, {k.drafts.begin(), k.drafts.end() - 1}} : KeepDrafts{id, {}, {}})});
+		if (r.picked) r.buttons.push_back(Press(4, "Undo", "", "Take away its last piece", away));
+		Input gone;
+		gone.need = Need::Sure; gone.question = "Throw " + k.name + " away?";
+		Button bin = Press(5, "Bin", "", "Throw it away", gone, [ask, id = id](const Given &) { Act a = Send(ask, {By(ask, KeepDrafts{id, {}, {}})}); a.go = ask.With(L_PLAN, 0); return a; });
+		bin.shape = Shape::Danger;
+		r.buttons.push_back(std::move(bin));
+		p.rows.push_back(std::move(r));
+	}
+	p.total = int32_t(p.rows.size());
+	return p;
+}
 static Sheet DrawPanel(const World &w, const Ask &ask)
 {
 	const int32_t year = w.Money()->Today().year;
@@ -358,6 +487,7 @@ static Sheet DrawPanel(const World &w, const Ask &ask)
 		case Mode::Second: help = {"Click on your track where the second one begins, and then where it ends."}; break;
 		case Mode::Loop: help = {"Click on your track where the loop leaves it, and then where it comes back. Trains can pass each other there."}; break;
 	}
+	parts.push_back(Drawings(w, ask));
 	Sheet s = Panel(ask, {}, {}, std::move(help));
 	static const char *const TITLES[] = {"Track", "Road", "Tram track", "Canal"}, *const ICONS[] = {"Track", "Street", "TramRails", "Canal"};
 	s.title = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : mode == Mode::Second ? "Second track" : mode == Mode::Loop ? "Passing loop" : TITLES[tab];

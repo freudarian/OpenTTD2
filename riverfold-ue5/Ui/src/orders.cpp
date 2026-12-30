@@ -1,6 +1,7 @@
 // Riverfold: the window for the orders of a vehicle, and the tool that puts what you click on into them.
 #include "garage.h"
 #include "toolkit.h"
+#include "rv/forecast.h"
 #include "rvui/likes.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
@@ -446,6 +447,29 @@ std::string MoveOrder(const World &w, const Ask &ask, int from, int to, Act &act
 	return "";
 }
 
+/** How the line really does, beside what is possible. */
+static Part Doing(const World &w, Kind kind, uint32_t list)
+{
+	Part p;
+	p.kind = Part::Kind::Facts; p.title = "How this line does";
+	const LineLook look = LookAtLine(w, kind == Kind::Train ? rv::Kind::Track : rv::Kind::Road, list);
+	if (!look.ok) return p;
+	auto time = [](int32_t seconds) { return Clock(int64_t(std::llround(seconds / World::STEP))); };
+	auto station = [&](uint32_t id) { auto s = w.Stops()->all.find(id); return s == w.Stops()->all.end() ? std::string("a stop that is gone") : s->second.name; };
+	/* The legs stand in the tip: most players only want to know whether it runs well. */
+	std::string legs;
+	for (const LineLook::Leg &l : look.legs) if (l.real || l.expected) {
+		legs += (legs.empty() ? "" : "\n") + station(l.from) + " to " + station(l.to) + ": " + (l.real ? time(l.real) : "not known yet") + (l.expected ? ", " + time(l.expected) + " with a free way" : "") + ", " + std::to_string(l.full) + "% full";
+	}
+	auto add = [&](const char *what, Cell c) { c.tip = legs; p.rows.push_back(Fact(what, std::move(c))); };
+	if (look.real) add("One round", Say(time(look.real), look.expected && look.real > look.expected * 3 / 2 ? Tone::Warning : Tone::Normal));
+	if (look.expected) add("With a free way", Say(time(look.expected)));
+	if (look.room > 0) add("It can carry in a month", Number(double(look.room), Measure::Count));
+	add("Earned, this year and last", Number(double(look.earned - look.cost), Measure::Money, look.earned < look.cost ? Tone::Bad : Tone::Normal));
+	if (!look.advice.empty()) p.rows.push_back(Sentence(look.advice, Tone::Warning));
+	return p;
+}
+
 Sheet MakeOrders(const World &w, const Ask &ask)
 {
 	Sheet s;
@@ -519,6 +543,8 @@ Sheet MakeOrders(const World &w, const Ask &ask)
 	}
 	s.parts.push_back(std::move(table));
 	if (d.chosen >= 0) s.parts.push_back(Choices(d));
+
+	if (kind == Kind::Train || kind == Kind::Road) if (Part does = Doing(w, kind, u.list); !does.rows.empty()) s.parts.push_back(std::move(does));
 
 	Part more;
 	more.kind = Part::Kind::Buttons; more.title = "The whole list";

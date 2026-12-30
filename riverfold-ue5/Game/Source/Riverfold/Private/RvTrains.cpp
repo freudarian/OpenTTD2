@@ -27,6 +27,14 @@ const TCHAR* SignalName(int32 Kind)
 	return Names[FMath::Clamp(Kind, 0, 4)];
 }
 
+/** With the key for it: what the station, the depot or the signals would cost. */
+bool ARvPlayer::RailPrice()
+{
+	if (!Held(rvui::Deed::Price)) return false;
+	const FRvAnswer* Shown = World->Answer();
+	return OnlyPrice(Shown ? rvui::TipOf(std::string(TCHAR_TO_UTF8(*Shown->About)), Shown->bOk, std::string(TCHAR_TO_UTF8(*Shown->Problem)), {}, Shown->Cost) : rvui::Preview());
+}
+
 /** Stations, depots and signals. The preview shows exactly what a click builds. */
 void ARvPlayer::UseRails(const FVector2D& At)
 {
@@ -135,6 +143,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 				if (FVector2D::Distance(From, At) > 25) { D.drag = true; D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(At.X); D.by = Mm(At.Y); }
 				if (bDown) { World->WantSite(&Wish); return; }
 				bRow = false;
+				if (RailPrice()) return;
 				const Result R = World->Do(BuildRails{D});
 				if (!R.ok) Tell(Text(R.message), false); else MessageTime = 0;
 				return;
@@ -145,6 +154,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	if (Tool == RvStation && !StopSort ? !bStationGo : !bPressed) return;
 	/* A station is built as the preview showed it. Before the first preview is there, as the game placed it itself. */
 	if (const FRvAnswer* Shown = World->Answer(); Wish.bStation && Shown && Shown->Wish.Same(Wish)) Wish.Station = Shown->Draft;
+	if (RailPrice()) return;
 	const Result R = Wish.bHarbour ? World->Do(BuildHarbour{Wish.Harbour}) : Wish.bRoad ? World->Do(BuildRoads{Wish.Road}) : Wish.bStation ? World->Do(BuildStation{Wish.Station}) : World->Do(BuildRails{Wish.Rail});
 	if (!R.ok) { Tell(Text(R.message), false); return; }
 	EndChain();
