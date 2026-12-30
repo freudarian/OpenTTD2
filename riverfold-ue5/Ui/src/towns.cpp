@@ -168,11 +168,11 @@ static void AddGreat(Sheet &s, const World &w, const Ask &ask, const TownData &t
 	const bool asks = g.state == GreatWork::State::Wished;
 	const std::string name = std::string("great ") + SpecOf(spec.kind).name;
 	const Company *sponsor = Firm(w, g.patron);
-	Part what;
-	what.kind = Part::Kind::Facts; what.title = Capital(name);
-	if (asks) what.rows.push_back(Sentence("The town plans a " + name + " and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.", Tone::Good));
+	Part say, what;
+	say.title = Capital(name); what.kind = Part::Kind::Facts;
+	if (asks) say.rows.push_back(Sentence("The town plans a " + name + " and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.", Tone::Good));
 	else if (sponsor) { Cell c = Say(sponsor->name, Tone::Company); c.company = sponsor->id; c.colour = sponsor->colours[0]; what.rows.push_back(Fact("Sponsor", c)); }
-	else what.rows.push_back(Sentence("The sponsor is gone. Another company can take over the project.", Tone::Warning));
+	else say.rows.push_back(Sentence("The sponsor is gone. Another company can take over the project.", Tone::Warning));
 	const int64_t part = Creative(w) ? 0 : e.Cost(g.part);
 	Cell paid = Say(std::to_string(g.paid) + " of " + std::to_string(GREAT_PARTS));
 	paid.share = double(g.paid) / GREAT_PARTS; paid.tip = "Each payment is " + Cash(part) + ". The next one is due when the work is far enough";
@@ -189,6 +189,7 @@ static void AddGreat(Sheet &s, const World &w, const Ask &ask, const TownData &t
 	}
 	if (asks) what.rows.push_back(Fact("Shortest time to build", Number(spec.days, Measure::Days)));
 	else { Cell c = Say(Percent(g.Far(day) / 1000.0)); c.share = g.Far(day) / 1000.0; c.tip = "It needs its goods and its time. " + Count(std::max(0, spec.days - (day - g.since))) + " days at least"; what.rows.push_back(Fact("Finished", c)); }
+	if (say.rows.empty()) what.title = say.title; else s.parts.push_back(say);
 	s.parts.push_back(what);
 	Part act;
 	act.kind = Part::Kind::Buttons;
