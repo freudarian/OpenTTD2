@@ -33,6 +33,8 @@ UTexture2D* ARvHud::FacePicture(const rvui::Face& Face, bool bSmall)
 	if (Making == GFaceMaking.end())
 	{
 		if (GFaceMaking.size() >= 8) return nullptr; // The others first.
+		static const bool bOnce = [] { RvBeforeEnd([] { for (auto& [Which, Making] : GFaceMaking) Making.Wait(); GFaceMaking.clear(); }); return true; }();
+		(void)bOnce;
 		rv::art::FaceArt Art;
 		static_assert(sizeof(Art.parts) == sizeof(Face.parts));
 		for (size_t i = 0; i < Art.parts.size(); i++) Art.parts[i] = Face.parts[i];

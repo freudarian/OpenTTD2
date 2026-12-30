@@ -116,6 +116,8 @@ public:
 	void UpdateFirst(float Delta);
 	void StopHelp();
 	int32 ButtonAt(const FVector2D& At) const; ///< The button that a click there would press.
+	bool FreeSpot(FVector2D& Out) const;       ///< For the tests: a place on the screen without a window or a button.
+	bool BringFree(const FVector2D& P);        ///< For the tests: moves the camera until this place of the land lies there.
 	int32 ButtonFor(const std::function<bool(const rvui::Act&)>& Press, int32& Option) const; ///< The button in the open windows that does this, or -1. Option: the choice in the list that it opens, or -1.
 	/* Stations, depots and signals. */
 	int32 Tracks = 2, SignalType = 0, Every = 250;
@@ -235,6 +237,7 @@ public:
 	bool MapReady() const;
 	int32 MapTab() const;
 	bool MapFind(int32 What, FVector2D& At) const;
+	bool MapPlace(const FVector2D& Land, FVector2D& At) const; ///< Where this place lies on the map that is open. False: not in view.
 	/* Keys, the mouse and dragging. See RvKeys.cpp. */
 	TSharedPtr<FRvKeys> Keys;
 	FRvKeys& Hands();
@@ -279,6 +282,7 @@ public:
 	double MessageTime = 0;
 	bool bGoodNews = false, bShowPanels = false;
 	static bool TestsLines();          ///< -RvLines: whole lines with the real mouse, RvLineTest.cpp.
+	static bool TestsChecks();         ///< -RvKeys -RvChecks: RvChecks.cpp.
 	static FBox2D BarButton(int32 Tool, const FVector2D& Screen); ///< Where a tool lies on the screen.
 
 private:
@@ -287,6 +291,7 @@ private:
 	void PressKeys(float Delta);
 	/* Whole lines with the real mouse, -RvLines: RvLineTest.cpp. */
 	void PressLines(float Delta);
+	void PressChecks(float Delta);     ///< What a person would try after a new build, -RvChecks: RvChecks.cpp.
 	TSharedPtr<struct FRvLineTest> LineTest;
 	void RunTest(float Delta);
 	void FinishTest();

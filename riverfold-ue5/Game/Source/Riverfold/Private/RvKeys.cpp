@@ -110,7 +110,14 @@ void RvKeepLikes(bool bWrite)
 {
 	RvKeepShelf(bWrite, Testing());
 	if (!bWrite) RvReadKept();
-	if (Testing()) return;
+	if (Testing())
+	{
+		/* Only -RvChecks keeps the keys, under a name of its own: its second start looks whether they are still there. */
+		if (!ARvPlayer::TestsChecks()) return;
+		if (bWrite) GConfig->SetString(TEXT("RiverfoldChecks"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
+		else if (FString Text; GConfig->GetString(TEXT("RiverfoldChecks"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
+		return;
+	}
 	if (bWrite)
 	{
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);

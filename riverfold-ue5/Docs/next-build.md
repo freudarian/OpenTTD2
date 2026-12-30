@@ -79,7 +79,7 @@ Turns off the journey, the small view, riding along, photos and also seeing thro
 ### 7. Night: [night.md](night.md)
 
 - `-RvLamps=0` (no real lights), `-RvNoPools`, `-RvNoHeadlights`, `-RvNoPlaneLamps`, `-RvNoKerbsides`, `-RvNoStreetTrees`.
-- `-RvHour=23` over a large town, with `stat gpu`. Too slow: `-RvPools=800 -RvPoolFar=1000`, or `-RvLamps=12`.
+- `-RvHour=23` (since version 30 also in a test without `-RvSky`) over a large town, with `stat gpu`. Too slow: `-RvPools=800 -RvPoolFar=1000`, or `-RvLamps=12`.
 
 ### 8. Smoke, trails and industries that wake up: [near.md](near.md)
 
@@ -157,6 +157,36 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 9. **The screen and typing** (joined from the vehicles thread at 53b639829): rows 13 to 15 of [connect.md](connect.md). When nothing can be typed, look first at `GameViewportClientClassName` in `DefaultEngine.ini`.
 10. **Credits** have a button now, in the main menu beside "Language" and in the window "Game" beside the music. Before, only F8 opened them. Every name must be there as a whole.
 11. **Two pictures shortly after each other** with the camera window, four times as large: both must be in the folder. Before, the second one took the name of the first.
+
+## The checks by themselves
+
+`Scripts/dev.sh checks` does what a person would try after a new build, with the real mouse and keys and with fixed cameras, on 3440 x 1440 (about eight minutes, a guess). `Scripts/dev.sh checks shore` does one of them. The switch is `-RvKeys -RvChecks`, or `-RvChecks=NAME`. Each line of the report begins with `ok` or `FAILED`; the log has the same lines behind "Riverfold check:". It is written after each line, so it also tells how far a run came that broke. The pictures are `Saved/Tests/checks-*.png`.
+
+| Name | What it does | What it can't tell: look at the picture |
+| --- | --- | --- |
+| `shore` | Looks for a bank, from 20 m high: the strip is there, and what it costs in a frame | whether the waves look good: `shore`, `shore-without` |
+| `glass` | Holds C over a town and lets go | `glass-before`, `glass-held`, `glass-after` |
+| `photo` | F12, "Take it", and reads the file. It moves the picture out of the player's folder | `photo` |
+| `view` | The camera button, a small view, and closed again | `view` |
+| `map` | M, three clicks far apart, and whether left, right and up are the same as on the land | whether rivers and woods look alike: `map` |
+| `group` | Pulls a train from the list of vehicles onto a group | `group`, with the train on the mouse |
+| `language` | Game, Language, the first translation, English | `language` |
+| `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
+| `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
+| `restart` | The second start: the map still opens with Ctrl + K. Then M is back | `restart` |
+
+- Changed keys are kept only with `-RvChecks`, in a part of the settings file of its own (`RiverfoldChecks`), so a test never touches the keys of the player.
+- `not there to click on: ...` means that no button was drawn within five seconds. Look at the picture of that check first.
+- The limits are guesses until they were measured: 1.5 ms for the strip, and 150 MB or 4% for two more loads.
+
+## When the game closes
+
+All test runs of version 29 ended with "exit code 43", although their reports were whole. Git Bash shows only the lowest byte of the number. 43 is what is left of 777003, which Epic calls `CrashReporterCrashed` ([ECrashExitCodes](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Core/ECrashExitCodes)): the crash reporter broke while it handled a crash. So the game most likely breaks while it closes, after the report was written. `Scripts/dev.sh test` now asks Windows for the whole number.
+
+- `Saved/Tests/end.txt` holds one line for each part of the end, written at once. The last line tells after what it broke. A good end has "asked to close", "the engine begins to close", "a level ends", "nobody looks at its world any more", "the evening ends", "the world is gone", "the engine lets go of its parts", "the engine is closed, its objects go", "the program itself ends" and "the static objects of the game go". The order of the parts of the engine is Epic's.
+- In the log of a test of 29 stand "LogExit: Exiting." and "Log file closed", and `Saved/Crashes` has nothing new. So when it breaks, then after that: while the program deletes its static objects.
+- Two suspects are repaired, neither is proven. First, `TFuture`s that live as long as the program: each holds an event of the engine and gives it back when it is deleted, and those of the icons were still there after every run. They go now while the engine is still whole: `RvBeforeEnd`, use it for each new one. Second, pieces of land were given back to the graphics card when the last objects were deleted. Now they stay (`RvPatch.cpp`); `-RvFreeAtEnd` does it as before.
+- When it still breaks: the last line of `end.txt`, the last 15 lines of the log and the folder `Saved/Crashes` say where to look.
 
 ## Hitches and memory
 

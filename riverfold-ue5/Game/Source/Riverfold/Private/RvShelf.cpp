@@ -239,6 +239,8 @@ void ARvPlayer::WatchSketch()
 		if (Made) { Shelf.sketch = Made; SendShelf(); } else if (!G.Stop->load()) G.Failed = G.Of;
 	}
 	if (!bOpen || Want == G.Failed || (Shelf.sketch && Shelf.sketch->key == Want) || !Shelf.map.Problem().empty()) return;
+	static const bool bOnce = [] { RvBeforeEnd([] { if (GSketching.Task.IsValid()) { GSketching.Stop->store(true); GSketching.Task.Wait(); GSketching.Task = {}; } }); return true; }();
+	(void)bOnce;
 	G.Of = Want;
 	G.Stop = std::make_shared<std::atomic<bool>>(false);
 	G.Task = UE::Tasks::Launch(TEXT("RvSketch"), [Map = Shelf.map, Stop = G.Stop]() {
