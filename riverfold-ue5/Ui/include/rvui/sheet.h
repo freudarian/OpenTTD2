@@ -133,6 +133,7 @@ struct Taste {
 	Style style;
 	bool frames = true;                    ///< Windows open where they were: see frames.h.
 	bool keep_tool = true;                 ///< A tool stays in the hand after something was built. Otherwise it is put away: see Bench in bars.h.
+	bool first_line = true;                ///< One sentence above the build bars says what comes next, until the first line earns money: see first.h.
 	bool operator==(const Taste &) const = default;
 };
 

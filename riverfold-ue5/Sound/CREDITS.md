@@ -69,6 +69,20 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | hammer | hammering on metal.wav | Fenodyrie | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/588259/ |
 | splash | Big Water Splash | qubodup | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/442773/ |
 | fell | timber tree falling 1 | matt_beer | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/515313/ |
+| near_gull, near_gull2 | Herring Gull passing over roof | genghisattenborough | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/744592/ |
+| near_gull3 | Herring Gull 2.wav | Canardo55 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/538015/ |
+| near_duck, near_duck2 | Duck_quack_1_Sweden.wav | calodas | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/188376/ |
+| near_duck3 | Duck_quack_2_Sweden.wav | calodas | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/188375/ |
+| near_goose, near_goose2 | Geese honking | iamkaylagreen | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/470035/ |
+| near_frog, near_frog2, near_frog3 | Croaking Frogs | Breviceps | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/573584/ |
+| near_cow, near_cow2 | Cow moo #8 | spurioustransients | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/513565/ |
+| near_sheep, near_sheep2 | sheep bleat outdoors | Yuval | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/210511/ |
+| near_sheep3 | Sheep bleating | zachrau | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/362283/ |
+| near_hen | Clucking Chickens | flumpytripod | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/830091/ |
+| near_hen2 | Chicken clucking | Breviceps | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/456803/ |
+| near_rooster | Rooster crow | arelitron | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/582624/ |
+| near_lap | 200906 Water waves lapping, lake, gentle, close, PEC 9am.flac | TRP | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/568819/ |
+| near_reeds | A light breeze, the rustle of reeds. The rustle of dry grass | ReflektWave | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/843069/ |
 
 # Music by others
 

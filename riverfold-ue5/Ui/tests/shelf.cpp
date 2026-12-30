@@ -27,7 +27,7 @@ static void Read()
 	/* Nothing there at all, except the example. */
 	Shelf shelf = ReadShelf(at.All(), wrong);
 	Must(wrong.empty(), "no problems: " + (wrong.empty() ? "" : wrong[0]));
-	Must(shelf.addons.size() == 1 && shelf.languages.size() == 1 && shelf.presets.empty(), "the example is found");
+	Must(shelf.addons.size() == 2 && shelf.languages.size() == 1 && shelf.presets.empty(), "the two examples are found");
 	Must(TongueOf(shelf, "nl") == 1 && TongueOf(shelf, "") == 0 && TongueOf(shelf, "xx") == 0 && KeyOfTongue(shelf, 1) == "nl" && KeyOfTongue(shelf, 0).empty() && KeyOfTongue(shelf, 9).empty(), "a language is found by its key");
 	/* The same add-on twice, one with a fault, a language of the game, one that adds to it, and things that are no languages. */
 	fs::create_directories(at.root / "mine");
@@ -42,7 +42,7 @@ static void Read()
 	Put(at.root / "languages" / "how.md", "Hello.\n");
 	wrong.clear();
 	shelf = ReadShelf(at.All(), wrong);
-	Must(shelf.addons.size() == 3, "three add-ons, and the same one only once: " + std::to_string(shelf.addons.size()));
+	Must(shelf.addons.size() == 4, "four add-ons, and the same one only once: " + std::to_string(shelf.addons.size()));
 	for (const std::string &w : wrong) std::printf("  %s\n", w.c_str());
 	for (const std::string &text : shelf.addons) { rv::AddOn a; std::vector<rv::AddOnProblem> bad; if (!ReadAddOn(text, a, bad)) std::printf("  %s: %s\n", a.key.c_str(), bad.empty() ? "" : bad[0].text.c_str()); }
 	if (shelf.languages.size() != 3) { Must(false, "three languages: " + std::to_string(shelf.languages.size())); return; }
@@ -88,7 +88,7 @@ static void Choice()
 	const std::string kept = WritePreset(PresetOf(shelf, ask, "last"));
 	Put(at.root / "mine" / "a" / "addon.txt", "addon other\nname Other\nmaker Me\nlicense CC0\nversion 1\n");
 	shelf = ReadShelf(at.All(), wrong);
-	Must(shelf.addons.size() == 2, "a new one stands before it");
+	Must(shelf.addons.size() == 3, "a new one stands before them");
 	rv::Preset p;
 	Must(ReadPreset(kept, p), "it can be read again");
 	Must(!ReadPreset(WritePreset(PresetOf(shelf, ask, "")), p), "a list without a name cannot: so it needs one in the settings file");

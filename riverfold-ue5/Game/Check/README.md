@@ -2,6 +2,8 @@
 
 **Run `strict.sh` before every hand-over of code that was not built.** It reads all files of the game in about a minute, as strictly as we can: each class of Unreal is only known after its own header, two kinds of numbers don't go into one `FMath::Max`, a text needs its star in `Printf` and `UE_LOG`, and each `UPROPERTY` and `UFUNCTION` is looked at. It also says whether each file of `Sim`, `Art` and `Ui` is in exactly one module. It must find nothing. What is new of Unreal goes into `strict/engine.py`, as Epic's documentation gives it. It does not read `RvPatch.cpp` and the editor module.
 
+It also reads `RvMakeAssetsCommandlet.cpp` of the editor module, and `strict/shaders.py` gives the text of each material to a real shader compiler (`apt-get install glslang-tools`; without it that part is left out). That compiler is not the one of Unreal: a mistake it finds is worth a repair, but only Unreal can say that a material is good.
+
 `unreal/` is a small stand-in for the names of Unreal that our own code uses: arrays, maps, vectors, tasks, components. We wrote it ourselves. It is not a part of the game, and no build of Unreal sees this folder.
 
 - `look.sh ../Source/Riverfold/Private/RvNear.cpp` says whether a file compiles. RvNear, RvNearShow, RvHomes and RvLines are clean. For RvWorld and RvTraffic only look at your own lines: it doesn't know everything they use.

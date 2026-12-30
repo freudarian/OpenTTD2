@@ -1,5 +1,6 @@
 // Riverfold: the layout of all windows. The look is that of Art/PANELS.md.
 #include "rvui/page.h"
+#include "rvui/first.h"
 #include "rvui/style.h"
 #include "rvui/drag.h"
 #include <algorithm>
@@ -928,6 +929,28 @@ Page AskPage(const Button &b, int corners, const PageLook &look, Kit &kit)
 	if (count) pen.Text(pen.Say("Click on the map, or choose:"), 16, 68, 15, Ink::Soft);
 	const double each = (page.wide - 32 - 12) / 3;
 	for (int i = 0; i < count; i++) { const Option &o = in.options[size_t(i)]; give(o.text.empty() ? std::to_string(o.value) : pen.Say(o.text), i, 16 + i % 3 * (each + 6), 84 + i / 3 * 40, o.now ? Skin::ButtonOn : Skin::Button, o.enabled, each); }
+	Sort(page);
+	return page;
+}
+
+Page StripPage(const NextStep &step, const PageLook &look, Kit &kit)
+{
+	Page page;
+	if (step.text.empty()) return page;
+	Pen pen(page, look, kit);
+	const std::vector<std::string> lines = pen.Wrap(pen.Say(step.text), 640, 17);
+	double wide = 0;
+	for (const std::string &l : lines) wide = std::max(wide, pen.Wide(l, 17));
+	page.wide = 56 + wide + 52; page.high = std::max(50.0, 24 + double(lines.size()) * 23); page.bottom = page.high;
+	pen.Listen(W::Window, 0, 0, page.wide, page.high);
+	pen.Skin(Skin::Window, 0, 0, page.wide, page.high);
+	pen.Icon(step.icon, 14, page.high / 2 - 15, 30);
+	double y = page.high / 2 - double(lines.size() - 1) * 11.5;
+	for (const std::string &l : lines) { pen.Text(l, 56, y, 17); y += 23; }
+	const double x = page.wide - 40, top = page.high / 2 - 15;
+	pen.Listen(W::Close, x, top, 30, 30).tip = pen.Say("Without this help. Your choices has a switch that brings it back");
+	if (pen.Hovers()) pen.Skin(Skin::ButtonOver, x, top, 30, 30);
+	pen.Icon("Close", x + 2, top + 2, 26);
 	Sort(page);
 	return page;
 }

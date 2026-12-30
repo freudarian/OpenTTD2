@@ -144,7 +144,7 @@ void URvEvening::Look()
 	GRvCompany = Game->Now() ? With.Company() : 1;
 	GRvSeat = Game->Now() ? With.Player() : 1;
 	KeepPlayer(false);
-	if (bFiles) { bFiles = false; RvReadShelf(); } // A host gave files of an add-on: its languages can be chosen now.
+	if (bFiles) { bFiles = false; Files++; RvReadShelf(); } // A host gave files of an add-on: its languages can be chosen now.
 	if (Now.bMenu) Now.Offers = Game->Offers();
 	for (rvui::GameLoop::Message M; Game->Take(M);) Said.Add({FString(UTF8_TO_TCHAR(M.text.c_str())), M.good});
 	for (rvui::Ask Ask; Game->Take(Ask);) Windows.push_back(Ask);

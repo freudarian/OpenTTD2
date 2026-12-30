@@ -120,6 +120,11 @@ void ConcreteDeck(Shape &s)
 		s.Quad(a + y0, a + y1, b + y1, b + y0, Concrete.Times(i == N - 1 ? .7 : 1));
 		if (i > 0 && i + 1 < N) { s.Tri(o[0] + y1, b + y1, a + y1, Concrete); s.Tri(o[0] + y0, a + y0, b + y0, Concrete); }
 	}
+	/* A band of tiles along the edge. */
+	{
+		const Paint tiles[] = {Made(Surface::Plaster, 0x3E7F95, .35), Made(Surface::Plaster, 0xF4E8CF, .4), Made(Surface::Plaster, 0xD9774E, .4), Made(Surface::Plaster, 0xF4E8CF, .4)};
+		for (double k : {-1.0, 1.0}) for (int i = 0; i < 12; i++) { const double a = -1.97 + i * 3.94 / 12, b = a + 3.94 / 12 - .02; s.Box({std::min(k * 2.23, k * 2.262), a, -.31}, {std::max(k * 2.23, k * 2.262), b, .03}, tiles[i % 4], .004); }
+	}
 	/* A seam with a dark line, and an edge that drips. */
 	for (double k : {-1.0, 1.0}) { s.Box({k * 2.2 - .05, -1.99, -.40}, {k * 2.2 + .05, 1.99, .12}, Concrete.Times(1.04), .02); s.Box({k * 1.9 - .02, -1.985, -.475}, {k * 1.9 + .02, 1.985, -.40}, Concrete.Times(.8), .006); }
 }

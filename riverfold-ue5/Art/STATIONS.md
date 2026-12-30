@@ -110,3 +110,7 @@ See [BUILDING-SITES.md](BUILDING-SITES.md).
 4. Platforms in other styles, if they are wanted: now only the building follows the style.
 
 Sources: [TSI Infrastructure, sections 4.2.9.1 to 4.2.9.4](https://www.legislation.gov.uk/eur/2014/1299/annexes/2020-01-31), and the [same rules at the European railway agency](https://era.europa.eu/system/files/2022-10/Annex%203%20-%20TSI%20INF.pdf).
+
+## Improved on 2026-12-30
+
+The glass station has a wave of coloured glass (partly in the colour of the station), a toy station has its own foot, cloth and sweets, and platforms have a runner of warm bricks, with flowers where the ramps begin. `BuildPlatform` gives up to four tubs more; `PlatformBody` has the same number of triangles.

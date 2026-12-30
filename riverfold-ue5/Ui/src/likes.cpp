@@ -104,6 +104,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 
 	windows.buttons.push_back(Switch(now, 76, "Place", "Keep their places", "A window opens where you left it, and as large as you made it", now.frames, [](Taste &t, bool v) { t.frames = v; }));
 	windows.buttons.push_back(Switch(now, 79, "Edit", "Keep the tool", "After building, the tool stays in your hand for the next one", now.keep_tool, [](Taste &t, bool v) { t.keep_tool = v; }));
+	windows.buttons.push_back(Switch(now, 78, "Help", "Help with the first line", "One sentence says what comes next, until your first line earns money", now.first_line, [](Taste &t, bool v) { t.first_line = v; }));
 	Act back;
 	back.frames_back = true;
 	windows.buttons.push_back(Press(77, "Undo", "All as usual", "Forget the places and sizes of all windows", back));
@@ -141,7 +142,7 @@ std::string TextOfLikes(const Taste &t)
 	put("wheel-back", t.steering.wheel_back, usual.steering.wheel_back); put("tilt-back", t.steering.tilt_back, usual.steering.tilt_back);
 	put("units", int(t.style.units), int(usual.style.units)); put("days", int(t.style.days), int(usual.style.days)); put("thousands", int(t.style.groups), int(usual.style.groups));
 	put("save-every", t.save_every, usual.save_every); put("save-slots", t.save_slots, usual.save_slots);
-	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool);
+	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool); put("first-line", t.first_line, usual.first_line);
 	put("window", t.display.window, usual.display.window); put("sharp", t.display.sharp, usual.display.sharp); put("detail", int(t.display.detail), int(usual.display.detail)); put("light", t.display.light, usual.display.light);
 	put("most-pictures", t.display.most, usual.display.most); put("wait-for-screen", t.display.wait, usual.display.wait); put("meter", t.display.meter, usual.display.meter);
 	put("dark", t.dark, usual.dark); put("size", t.size, usual.size); put("near-mouse", t.near_mouse, usual.near_mouse);
@@ -158,7 +159,7 @@ std::string TextOfLikes(const Taste &t)
 void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
-	t.orders = usual.orders; t.steering = usual.steering; t.display = usual.display; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
+	t.orders = usual.orders; t.steering = usual.steering; t.display = usual.display; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.first_line = usual.first_line; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
 	t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own;
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
@@ -182,7 +183,7 @@ void ReadLikes(Taste &t, const std::string &text)
 		one("save-every", 1441, [&](int x) { t.save_every = x; }); if (word == "save-slots" && v >= 1 && v <= 10) t.save_slots = v;
 		one("edge", int(Steering::Edge::COUNT), [&](int x) { t.steering.edge = Steering::Edge(x); });
 		one("units", int(Style::Units::COUNT), [&](int x) { t.style.units = Style::Units(x); }); one("days", int(Style::Days::COUNT), [&](int x) { t.style.days = Style::Days(x); }); one("thousands", int(Style::Groups::COUNT), [&](int x) { t.style.groups = Style::Groups(x); });
-		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames); yes("keep-tool", t.keep_tool);
+		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames); yes("keep-tool", t.keep_tool); yes("first-line", t.first_line);
 		if (word == "size") for (const int32_t size : Taste::SIZES) if (v == size) t.size = v;
 		yes("window", t.display.window); yes("light", t.display.light); yes("wait-for-screen", t.display.wait); yes("meter", t.display.meter);
 		if (word == "sharp") for (const int32_t much : Display::SHARP) if (v == much) t.display.sharp = v;

@@ -1,6 +1,6 @@
 # The first ten minutes of a new player
 
-A proposal, in words only. Nothing of it is built. It says where nothing on the screen tells a new player what to do next, and the smallest help for each place.
+**The strip is built** for version 30 (`rvui/first.h`, `Ui/src/first.cpp`, drawn in `RvTips.cpp`), and never compiled in Unreal. The four words elsewhere, and what is to decide, are still only a proposal. This page says where nothing on the screen tells a new player what to do next, and the smallest help for each place.
 
 **How it was looked at:** the text of the code for the menu, the new game and the bars was read, and all windows of a first bus line were written out, step by step, with the clicks of `rvui/trial.h` (24 steps, from the bar to the first money). Nobody has watched a real new player yet, and no picture of the game was looked at. An hour beside somebody who has never seen it is worth more than this page.
 
@@ -42,6 +42,8 @@ Measured without Unreal, at normal speed (a month lasts 76 seconds), with one bu
 The first ride is empty, because travellers only come to a stop after a vehicle was there. Then the bus stands behind the traffic of the town. A new player sees only costs all that time, and may think that something is wrong. The time is rounded up to ten days.
 
 ## The smallest help: one line of words
+
+The sentences in the game are shorter and there are more of them: one for each window that is open. The table is the idea. The cross on the strip and "Help with the first line" in "Your choices" turn it off, and it ends by itself a minute after the first money. `ui_trial_*` checks after each click that the sentence asks for the click that follows; `TELL=1 ./trial bus` prints them all. A light goes around the button that is meant. `-RvNoFirstLine` leaves all of it out.
 
 One strip of paper above the build bars, with one sentence, and a cross to close it. **It looks at the world and not at the clicks**, so it is never behind, also when the player does things in another order, and it needs nothing in a saved game.
 

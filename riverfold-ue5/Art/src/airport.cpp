@@ -252,7 +252,11 @@ WorksLook BuildAirport(const AirportArt &a)
 	/* Terminals, in bays of 12 m. */
 	for (const AirportArt::Hall &t : a.terminals) {
 		const Frame f = At(t.at, t.turn);
-		if (grass) { Add(s, piece::AIR_HUT, f.Moved({-4, 0, 0}), a.company); mark(f, {.3, 0, 2.4}, 6); mark(f, {-5.5, 3.4, 5.6}, .15, Mark::Kind::Smoke); continue; }
+		if (grass) { Add(s, piece::AIR_HUT, f.Moved({-4, 0, 0}), a.company); mark(f, {.3, 0, 2.4}, 6); mark(f, {-5.5, 3.4, 5.6}, .15, Mark::Kind::Smoke);
+			/* A small garden, where people drink coffee and look at the aircraft. */
+			for (double k : {1.0, -1.0}) { Add(s, piece::TERMINAL_PARASOL, f.Moved({.6, k * 4.9, 0}).Turned(k), k > 0 ? a.company : Rgb(0xF0B32C)); Add(s, piece::BENCH, f.Moved({-1.0, k * 2.6, 0})); Add(s, piece::TUB, f.Moved({-.9, k * 1.2, 0})); Add(s, piece::FLOWERS, f.Moved({-4.2, k * 4.5, 0}).Turned(k * Pi / 2)); Add(s, piece::PICKETS, f.Moved({1.9, k * 2.4, 0})); Add(s, piece::PICKETS, f.Moved({1.9, k * 4.4, 0})); Add(s, piece::APPLE, f.Moved({-7.4, k * 6.2, 0}).Turned(k * 2), PLAIN, {1, 1, 1}, .62 + .06 * k); }
+			for (int i = 0; i < 3; i++) Add(s, piece::BICYCLE, f.Moved({-6.9, -1.4 + i * .7, 0}).Turned(.1), Rgb(i == 0 ? 0xD9483B : i == 1 ? 0x2F6FA8 : 0xE0A030));
+			continue; }
 		const int look = static_cast<int>(a.field) - 1, n = std::max(1, static_cast<int>(std::lround(t.length / TERMINAL_BAY)));
 		const int bay = look == 0 ? piece::TERMINAL_TOWN : look == 1 ? piece::TERMINAL_CITY : piece::TERMINAL_LARGE, end = look == 0 ? piece::TERMINAL_TOWN_END : look == 1 ? piece::TERMINAL_CITY_END : piece::TERMINAL_LARGE_END;
 		const double wide = t.length / n, half = t.length / 2;
@@ -305,6 +309,10 @@ WorksLook BuildAirport(const AirportArt &a)
 		const Frame pole = f.Moved({13.6, 13.6, 0});
 		Add(s, piece::WINDSOCK_POLE, pole); out.moving.push_back({Mover::Way::Swing, {piece::WINDSOCK, pole.Moved({0, 0, 5.7}), 1, PLAIN, {1, 1, 1}}, .11, .35, r.Unit(), 0});
 		Add(s, piece::EXTINGUISHER, f.Moved({-13.6, -12.6, 0}).Turned(.8));
+		/* Flowers and a bench in the corners, outside the reach of the blades. */
+		Add(s, piece::BENCH, f.Moved({12.9, -12.9, 0}).Turned(Pi * .75), a.company);
+		for (double k : {0.0, 1.0}) Add(s, piece::TUB, f.Moved({13.9 - k * 3.4, -10.5 - k * 3.4, 0}));
+		for (const V3 &v : {V3{-14.0, 5.6, 0}, V3{-5.6, 14.0, 0}, V3{10.2, 14.1, 0}, V3{14.1, 10.2, 0}, V3{-14.1, -9.2, 0}, V3{-9.8, -14.1, 0}}) Add(s, piece::TUB, f.Moved(v));
 	}
 	for (const Spot &t : a.socks) { const Frame f = At(t.at, t.turn); Add(s, piece::WINDSOCK_POLE, f); out.moving.push_back({Mover::Way::Swing, {piece::WINDSOCK, f.Moved({0, 0, 5.7}), 1, PLAIN, {1, 1, 1}}, .11, .35, r.Unit(), 0}); }
 	for (const Spot &t : a.radars) { const Frame f = At(t.at, t.turn); Add(s, piece::RADAR_MAST, f, a.company); out.moving.push_back({Mover::Way::Turn, {piece::RADAR_DISH, f.Moved({0, 0, 10.3}).Tipped(-Pi / 2), 1, a.company, {1, 1, 1}}, 1.0, 0, r.Unit() * 6, 0}); mark(f, {0, 0, 13}, 10); }

@@ -11,7 +11,7 @@ LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 # Files that hold keys, letters for networks or sounds, or a test, and nothing that a player reads.
 SKIP = {"secret.cpp", "save.cpp", "gauge.cpp", "sound.cpp", "names.cpp", "shelf.cpp", "UiShelf.cpp", "trial.cpp"}
 # Lines of the game itself that only makers see: the log, the tests, the settings file and the names of files.
-MAKERS = re.compile(r"UE_LOG|GConfig|FParse|Param\(|Check\(|Steps\.Add|KeyReport|ProjectSavedDir|LoadObject|CVar|Report \+=|Text \+=|TEXT\(\"Rv|RvHas\(|Put\(TEXT|TCHAR\* (const )?(Names|Signs)\[|const Signs\[|PictureFolder\(|CreateDefaultSubobject|FPaths::|BCFRVXY|/Game/|/Engine/")
+MAKERS = re.compile(r"UE_LOG|FRvSlow |Slow\.Part|GConfig|FParse|Param\(|Check\(|Steps\.Add|KeyReport|ProjectSavedDir|LoadObject|CVar|Report \+=|Text \+=|TEXT\(\"Rv|RvHas\(|Put\(TEXT|TCHAR\* (const )?(Names|Signs)\[|const Signs\[|PictureFolder\(|CreateDefaultSubobject|FPaths::|BCFRVXY|/Game/|/Engine/")
 
 TESTS = re.compile(r"::(PressKeys|RunTest|FinishTest|Shoot\w*|PlayMusic|UpdateSky)\(|^void RvKeep|Path\(|Places\(")
 
@@ -94,6 +94,8 @@ def wanted(s):
         return False
     if re.search(r"\{\d\}\{\d\}", s):
         return False  # Two gaps that touch: nobody could tell what stands in which.
+    if re.fullmatch(r"\S*[a-z][A-Z]\S*|[A-Z0-9]{4,}", s):
+        return False  # The name of an icon, such as DepotRoad, or a word in a file, such as RIFF.
     return words[0].isupper() or (" " in words and re.match(r"[a-z]", words) is not None)
 
 

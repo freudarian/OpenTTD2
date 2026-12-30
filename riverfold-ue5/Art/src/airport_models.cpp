@@ -90,6 +90,17 @@ void CityBay(Shape &s)
 		s.Box({-1.0, -6, CITY_HIGH}, {1.1, 6, CITY_HIGH + .28}, Concrete, .04); s.Box({1.05, -6, CITY_HIGH - .03}, {1.13, 6, CITY_HIGH + .31}, Flat, .01);
 	});
 	s.Box({-19.01, -6, CITY_HIGH + .02}, {-.99, 6, CITY_HIGH + .22}, Made(Surface::Wood, 0xB98A5C, .85), .01);
+	/* A garden on the roof along the road: beds between a path of pale stone. */
+	{
+		Random r(9961);
+		const Paint stone = Made(Surface::Stone, 0xEFE4CB, .9), soil = Made(Surface::Plain, 0x6A4A34, .95);
+		for (int i = 0; i < 12; i++) for (int j = 0; j < 2; j++) s.Box({-10.7 + j * .9 + .02, -6 + i + .02, CITY_HIGH + .2}, {-9.8 + j * .9 - .02, -5 + i - .02, CITY_HIGH + .245}, Vary(stone, r, .06), .006);
+		for (double y : {-3.0, 3.0}) {
+			s.Box({-17.6, y - 2.5, CITY_HIGH + .1}, {-14.0, y + 2.5, CITY_HIGH + .62}, Made(Surface::Wood, 0xD6B27A, .8), .03);
+			s.Box({-17.45, y - 2.35, CITY_HIGH + .6}, {-14.15, y + 2.35, CITY_HIGH + .66}, soil, .01);
+			for (int i = 0; i < 26; i++) { const double q = r.In(.22, .55); s.Blob({r.In(-17.1, -14.5), y + r.In(-2.0, 2.0), CITY_HIGH + .66 + q * .35}, {q, q, q * .8}, 9, Vary(Made(Surface::Plain, i % 5 == 0 ? 0xE58AA0 : i % 5 == 1 ? 0xF2C24E : i % 2 ? 0x6E9B4B : 0x89AE58, .95), r, .10)); }
+		}
+	}
 	/* People look at the aircraft from the roof. */
 	{ const V3 v[] = {{.85, -6, CITY_HIGH + .28}, {.85, -4, CITY_HIGH + .28}, {.85, -2, CITY_HIGH + .28}, {.85, 0, CITY_HIGH + .28}, {.85, 2, CITY_HIGH + .28}, {.85, 4, CITY_HIGH + .28}, {.85, 6, CITY_HIGH + .28}}; Railing(s, v, 1.05, White, 3, false); }
 	s.Box({-19.8, -6, CITY_HIGH + .2}, {-19.5, 6, CITY_HIGH + .8}, Wall, .02);
@@ -271,7 +282,7 @@ void Hangar(Shape &s, int size)
 	/* The roof with ridges across, and ribs inside. */
 	const int parts = std::max(4, static_cast<int>(std::lround(D / 6)));
 	for (int i = 0; i < N; i++) {
-		Facing(s, arch(i, .5, 0), arch(i + 1, .5, 0), arch(i + 1, -D - .3, 0), arch(i, -D - .3, 0), out(i, 1), out(i + 1, 1), out(i + 1, 1), out(i, 1), i == N / 2 - 1 || i == N / 2 ? Tint : Silver);
+		Facing(s, arch(i, .5, 0), arch(i + 1, .5, 0), arch(i + 1, -D - .3, 0), arch(i, -D - .3, 0), out(i, 1), out(i + 1, 1), out(i + 1, 1), out(i, 1), i == N / 2 - 1 || i == N / 2 ? Tint : i == 8 || i == 23 ? Made(Surface::Glass, 0x9CC3CC, .15) : i == 9 || i == 22 || i == 7 || i == 24 ? White : Silver);
 		Facing(s, arch(i, .5, .25), arch(i + 1, .5, .25), arch(i + 1, -D - .3, .25), arch(i, -D - .3, .25), out(i, -1), out(i + 1, -1), out(i + 1, -1), out(i, -1), Made(Surface::Metal, 0xDAD3BF, .6));
 		for (double x : {.5, -D - .3}) { const V3 n{x > 0 ? 1.0 : -1.0, 0, 0}; Facing(s, arch(i, x, 0), arch(i + 1, x, 0), arch(i + 1, x, .25), arch(i, x, .25), n, n, n, n, Tint); }
 	}
@@ -285,6 +296,19 @@ void Hangar(Shape &s, int size)
 	}
 	/* Back wall. */
 	{ std::vector<V3> o{{0, -W + .1, 0}, {0, W - .1, 0}}; for (int i = 0; i <= N; i++) { const V3 v = arch(i, 0, .2); o.push_back({0, v.y, v.z}); } s.Plate(o, -D, -D + .3, Made(Surface::Metal, 0xE9DFC8, .6)); const Placed p(s, s.at.Moved({-D, 0, 0}).Turned(Pi)); s.Box({-.1, -W, 0}, {.08, W, 1.3}, Brick, .02); for (int i = -2; i <= 2; i++) Pane(s, {.0, i * W * .36, eave * .5}, W * .24, eave * .32, White, 3); }
+	/* A sun rises on the back wall, above the windows. */
+	{
+		const Placed p(s, s.at.Moved({-D, 0, 0}).Turned(Pi));
+		const double base = eave * .87, q0 = rise * .34;
+		const Paint gold = Made(Surface::Metal, 0xF0B34A, .5), pale = Made(Surface::Metal, 0xF8EBD0, .55);
+		auto edge = [&](double a) { double q = 0; while (q < W + rise) { const double y = (q + .1) * std::cos(a), z = base + (q + .1) * std::sin(a); if (std::abs(y) > W - 1.0 || z > eave + (rise - .9) * std::sqrt(std::max(0.0, 1 - y * y / (W * W)))) break; q += .1; } return q; };
+		for (int i = 0; i < 18; i++) {
+			const double a = Pi * (i + .06) / 18, b = Pi * (i + .94) / 18, qa = edge(a), qb = edge(b);
+			s.Quad({.03, q0 * 1.15 * std::cos(a), base + q0 * 1.15 * std::sin(a)}, {.03, qa * std::cos(a), base + qa * std::sin(a)}, {.03, qb * std::cos(b), base + qb * std::sin(b)}, {.03, q0 * 1.15 * std::cos(b), base + q0 * 1.15 * std::sin(b)}, i % 2 ? Tint : pale);
+			s.Tri({.03, 0, base}, {.03, q0 * std::cos(a), base + q0 * std::sin(a)}, {.03, q0 * std::cos(Pi * (i + 1) / 18), base + q0 * std::sin(Pi * (i + 1) / 18)}, gold);
+		}
+		s.Box({-.02, -W + .5, base - .16}, {.10, W - .5, base}, White, .02);
+	}
 	/* Front: posts beside the door, and the shield above it with the sign of the company. */
 	for (double k : {1.0, -1.0}) { s.Box({-.35, k > 0 ? W - 1.55 : -W, 0}, {.12, k > 0 ? W : -W + 1.55, z.door + .1}, White, .03); s.Box({-.05, k > 0 ? W - 1.6 : -W - .02, 0}, {.17, k > 0 ? W + .02 : -W + 1.6, 1.3}, Brick, .02); }
 	{ std::vector<V3> o{{0, -W + .05, z.door}, {0, W - .05, z.door}}; for (int i = 0; i <= N; i++) { const V3 v = arch(i, 0, .15); o.push_back({0, v.y, v.z}); } s.Plate(o, -.25, .12, White); }
@@ -400,6 +424,9 @@ void PadGround(Shape &s)
 	Random r(9970);
 	const Paint green = Made(Surface::Plain, 0x3E7A5C, .85), white = Made(Surface::Plain, 0xF6F1E4, .7), yellow = Made(Surface::Plain, 0xF2C230, .6);
 	for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) s.Box({-15 + i * 5 + .02, -15 + j * 5 + .02, -.1}, {-10 + i * 5 - .02, -10 + j * 5 - .02, .06}, Vary(Floor, r, .05), .02);
+	/* Warm slabs in the corners, and a dashed edge in red and white. */
+	for (double kx : {1.0, -1.0}) for (double ky : {1.0, -1.0}) for (int i = 0; i < 4; i++) for (int j = 0; j + i < 4; j++) { const double x = kx * (14.0 - i * 1.5), y = ky * (14.0 - j * 1.5); s.Box({x - .72, y - .72, .05}, {x + .72, y + .72, .075}, Vary(Made(Surface::Stone, (i + j) % 2 ? 0xE9DCC3 : 0xC98F62, .9), r, .06), .006); }
+	for (int side = 0; side < 4; side++) { const Placed p(s, s.at.Turned(side * Pi / 2)); for (int i = 0; i < 12; i++) s.Box({14.80, -14.75 + i * 2.458, .05}, {14.97, -14.75 + (i + 1) * 2.458 - .03, .09}, i % 2 ? white : Made(Surface::Plain, 0xD0402F, .6), .006); }
 	auto at = [](double q, int i, double z) { const double a = 2 * Pi * i / N; return V3{q * std::cos(a), q * std::sin(a), z}; };
 	const struct { double r0, r1; const Paint *p; } rings[] = {{0, 5.4, &green}, {5.4, 6.0, &yellow}, {6.0, 11.2, &green}, {11.2, 12.0, &white}};
 	for (const auto &q : rings) for (int i = 0; i < N; i++) { if (q.r0 == 0) s.Tri({0, 0, .08}, at(q.r1, i, .08), at(q.r1, i + 1, .08), *q.p); else s.Quad(at(q.r0, i, .08), at(q.r1, i, .08), at(q.r1, i + 1, .08), at(q.r0, i + 1, .08), *q.p); }

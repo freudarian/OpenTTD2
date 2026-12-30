@@ -1,5 +1,6 @@
 // What the player hears: the rules say which sounds go on around the camera, and this plays them.
 #include "RvWorld.h"
+#include "RvOwn.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -83,6 +84,8 @@ void RvKeepLoud(bool bWrite)
 	GLoudRead = true;
 }
 static float Chosen(int32 Group) { if (!GLoudRead) RvKeepLoud(false); return GRvLoud[0] * GRvLoud[FMath::Clamp(Group, 0, 4) + 1] * 0.01f; }
+/** All volumes together that a sound of this group gets. For RvNature.cpp. */
+float RvLoudOf(SoundGroup Group) { return GROUPS[int32(Group)] * ALL * Chosen(int32(Group)); }
 static const uint64 BACKDROP = uint64(1) << 63;
 
 USoundWave* ARvWorld::WaveOf(Sound What, const Timbre& Tone)
@@ -106,8 +109,9 @@ USoundWave* ARvWorld::WaveOf(Sound What, const Timbre& Tone)
 
 FRvSpeaker* ARvWorld::Begin(Sound What, const Timbre& Tone, uint64 Key, bool bOnce, bool bEverywhere, const Vec3& Place)
 {
-	USoundWave* Wave = WaveOf(What, Tone);
-	if (!Wave || Speakers.Num() >= 48) return nullptr;
+	const TSharedPtr<const FRvOwnTone, ESPMode::ThreadSafe> Own = OwnTone(What, Tone);
+	USoundWave* Wave = Own ? nullptr : WaveOf(What, Tone);
+	if ((!Wave && !Own) || Speakers.Num() >= 48) return nullptr;
 	if (What == Sound::Fanfare || What == Sound::Press) GHush = 4;
 	UAudioComponent* Player = nullptr;
 	for (UAudioComponent* Free : Players) if (Free && !Speakers.ContainsByPredicate([Free](const FRvSpeaker& S) { return S.Player == Free; })) { Player = Free; break; }
@@ -126,13 +130,15 @@ FRvSpeaker* ARvWorld::Begin(Sound What, const Timbre& Tone, uint64 Key, bool bOn
 	Player->AttenuationOverrides.bSpatialize = true;
 	Player->bIsUISound = bEverywhere;
 	Player->SetWorldLocation(FVector(Place.x, Place.y, Place.z) * 100);
+	if (Own) Wave = OwnWave(Own, SpecOf(What).goes_on, Tone.start);
 	Player->SetSound(Wave);
 	FRvSpeaker& S = Speakers.AddDefaulted_GetRef();
 	S.Key = Key; S.Sound = What; S.Player = Player; S.bOnce = bOnce; S.bSeen = true;
 	S.Rate = S.WantedRate = float(Tone.pitch);
 	Player->SetPitchMultiplier(S.Rate);
 	Player->SetVolumeMultiplier(0.001f);
-	Player->Play(bOnce ? 0.f : float(Tone.start) * Wave->Duration);
+	if (Own && bOnce) S.Seconds = Own->Seconds() + 0.3; // A sound of ours never says that it is over.
+	Player->Play(bOnce || Own ? 0.f : float(Tone.start) * Wave->Duration);
 	return &S;
 }
 
@@ -362,6 +368,7 @@ void ARvWorld::PlaySounds(float Delta)
 		if (S.bOnce)
 		{
 			S.Loud += Delta; // Here: how long it has played.
+			if (S.Seconds > 0 && S.Loud * S.Rate > S.Seconds) S.Player->Stop();
 			if (!S.Player->IsPlaying() && S.Loud > 0.2f) Speakers.RemoveAtSwap(i);
 			continue;
 		}

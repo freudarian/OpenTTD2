@@ -146,6 +146,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 10: ShowShelf(rvui::Window::Languages); break;
 				case 11: ShowShelf(rvui::Window::AddOns); break;      // This one and the next are for the next game.
 				case 12: ShowShelf(rvui::Window::Settings); break;
+				case 13: bCredits = !bCredits; break;
 				default: break;
 			}
 			break;
@@ -238,6 +239,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 			const float By = My + (88 + i * 38 + (i >= 6 ? 12 : 0) + (i >= 8 ? 8 : 0)) * S;
 			if (Lines[i].Value == 10) { Icon(int32(art::Icon::Language), Bx, By + 2 * S, 26 * S); Bx += 32 * S; } // Also for who cannot read the word.
 			Button(P, Lines[i].Text, Bx, By, S * 1.25f, ERvAct::Menu, Lines[i].Value, Lines[i].Value == 10 && P.Shows(rvui::Window::Languages), Lines[i].bCan);
+			if (Lines[i].Value == 10) Button(P, TEXT("Credits"), Bx, By, S * 1.25f, ERvAct::Menu, 13, P.bCredits, true);
 		}
 		return;
 	}
@@ -338,6 +340,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvTaste.music_loud + 1) << 4, false, GRvTaste.music_loud < 10);
 				Button(P, GRvTaste.music ? TEXT("On") : TEXT("Off"), Bx, Y - 3 * S, S, ERvAct::Loud, 7, GRvTaste.music, true);
 				Button(P, TEXT("Next song"), Bx, Y - 3 * S, S, ERvAct::Loud, 8, false, GRvTaste.music);
+				Button(P, TEXT("Credits"), Bx, Y - 3 * S, S, ERvAct::Menu, 13, P.bCredits, true);
 				Y += 30 * S;
 			}
 			Y += 10 * S;
@@ -535,9 +538,9 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	const rvui::Taste& T = GRvTaste;
 	const rvui::OwnSong* Own = rvui::OwnOf(T, T.song);
 	const bool bPlays = T.music && T.song >= 0 && (Own || T.song < int32(All.size()));
-	/* Names from a file of the player are a stranger's words: drawn as plain text, as everything here. */
-	const FString Name = !bPlays ? FString() : Own ? FString(UTF8_TO_TCHAR(Own->title.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Name().c_str()));
-	const FString Artist = !bPlays ? FString() : Own ? FString(UTF8_TO_TCHAR(Own->artist.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Artist().c_str()));
+	/* Names from a file of the player are a stranger's words: drawn as plain text, as everything here. No name of a song is translated. */
+	const FString Name = !bPlays ? FString() : RvAsIs(Own ? FString(UTF8_TO_TCHAR(Own->title.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Name().c_str())));
+	const FString Artist = !bPlays ? FString() : RvAsIs(Own ? FString(UTF8_TO_TCHAR(Own->artist.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Artist().c_str())));
 	const int32 Mine = T.mine ? T.mine->Count() : 0;
 	const float Edge = 12 * S;
 	if (!P.bMusic)
@@ -552,7 +555,7 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 			PaperBox(X - Tw - 22 * S, Y - 4 * S, Tw + 18 * S, 42 * S);
 			WriteText(P.SongShown, Ink, X - Tw - 13 * S, Y + 8 * S, Font, 0.95f * S);
 		}
-		IconButton(P, int32(T.mute || !T.music ? art::Icon::Mute : art::Icon::Music), bPlays ? TEXT("Music: ") + Name : FString(TEXT("Music")), X, Y, S, ERvAct::Music, 7, false, true);
+		IconButton(P, int32(T.mute || !T.music ? art::Icon::Mute : art::Icon::Music), bPlays ? RvSay(TEXT("Music")) + TEXT(": ") + Name : FString(TEXT("Music")), X, Y, S, ERvAct::Music, 7, false, true);
 		return;
 	}
 	/* Beside the bar with tools where the screen is wide, above it where it is not. */

@@ -16,6 +16,7 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoFences` | posts and wires (rails in the north and the toy world) on both sides of a track through fields | `FencesOf`, below 420 m |
 | `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
+| `-RvNoNature` | sounds of animals, small waves and reeds close to the camera | a beach or reeds below 80 m; a farm that works |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
 | `-RvNoFeasts` | band, flags and confetti for a minute after a first arrival | |
 | `-RvNoWalls` | walls and steps along roads and tracks | |
@@ -55,6 +56,16 @@ Not in the game yet: smoke of vehicles, trails and lamps of aircraft (`rvart/puf
 - Do the waves run towards the land, and does wet sand end softly?
 - Its cost: compare with `-RvNoShores` on a beach at 20 m height. Most of it is the number of pixels, so a camera low over the beach is the worst place.
 - Nothing may show at canals, locks, docks and shipyards.
+
+## Sounds of animals and water
+
+`RvNature.cpp` plays 21 real recordings (all CC0, `Sound/CREDITS.md`): gulls, ducks and geese that are shown there (`AddLife`), cows, sheep, hens and a rooster at farms, frogs in reeds at night, small waves at the nearest edge of the water and reeds in the wind. All of it is quiet, stops at 55 to 190 m, and belongs to the group Places in the settings. An idle farm is silent. Run `RvMakeAssets -RvSounds` first. The code checks out against the stand-in only; it wasn't built in Unreal, and nobody has listened to the result yet.
+
+What to check, with `-RvSoundLog` (a line `Riverfold nature:` for each call, `FILE MISSING` when the asset is not there):
+- Low over a beach: small waves from the side of the water, gone at 85 m, no click while flying along the shore.
+- A farm with transport: a call every 5 to 10 seconds, from different places. A farm without transport: nothing.
+- Reeds at night: frogs. By day hardly any.
+- Beside a busy road or station the vehicles stay louder. If not, lower the numbers in `Art/src/nature_sound.cpp`.
 
 ## Snow
 
@@ -104,3 +115,57 @@ Look at this in Unreal: a farm before and after its first truck or train; a coal
 | `-RvNoTrails` | white trails behind jets that fly higher than 180 m above the land: the nearest 10, below 7000 m |
 
 Look at this in Unreal: trails must begin and end softly, follow a turn, and not jump when the game goes faster; `-RvSlow` names the part "smoke" when it takes long. A frame has at most about 6000 balls of trails; a jet has about 100.
+
+## Speed of a low flight
+
+Version 28 has 81 fps on average and 66 in the low flight. Written without Unreal, so nothing here is known to be faster yet: these are the savings that are worth a measurement, each with its own switch and off by default.
+
+Counted with the stand-in at 160 m over the largest town of the rich save. An "object" is one component with instances of one piece:
+
+| What is shown | objects | instances |
+| --- | --- | --- |
+| squares within 330 m, with all details | 1,193 | 40,518 |
+| squares up to 1,300 m | 353 | 11,978 (14,144 before) |
+| squares up to 9,000 m | 2,298 | 29,759 |
+| things of `RvNear` | | up to 3,067 |
+
+Already saved, without a switch: hedges around fields are laid in pieces of 6 m where the land is straight. The same hedge, 722 + 188 pieces instead of 3,076.
+
+| Switch | What it does | What it takes away in that place | What may be seen |
+| --- | --- | --- | --- |
+| `-RvFarTowns -RvFarWorks` | one simple mesh for each square beyond 1,300 m | 2,193 objects and 28,332 instances | colours or roofs that jump at 1,300 m |
+| `-RvLightFrom=1.5` | things with a radius below 1.5 m stay out of the distance fields, so out of the light that Lumen bounces. Epic advises this for instances that matter little | about 10,100 of the 40,518 near ones | slightly lighter corners behind small things |
+| `-RvShadowFrom=0.75` | things with a radius below 0.75 m throw no shadow, also the arms and legs of people | about 1,900 near ones, and shadows that are drawn anew each frame because they move | flower boxes and lamps on walls without a shadow, from close by |
+| `-RvNearSlots` | when one thing comes or goes, only its own instances are sent, not all instances of the same piece. Each instance that is put again also makes its part of the shadows new | about 80 instances in each look instead of 520, three looks in a second | nothing; look for things that stay behind or are missing |
+| `-RvNoFarRails` | railings of bridges and stones on the edge of flat roofs end at 1,300 m | 3,864 instances and 35 objects (most of it is also saved by the far meshes) | bridges without a railing from afar |
+| `-RvDetail=0.7` | details end at 230 and 910 m instead of 330 and 1,300 | 396 objects and 4,399 instances near, a third of what `RvNear` puts again | windows and flowers that appear closer to the camera |
+| `-RvCropsNear` | crops end at 330 m; the ground keeps their colour | 4,684 instances | fields that turn smooth |
+
+Shadows of Nanite are always drawn, however far away: a cull distance for shadows does nothing for our pieces, so leaving out the shadow by size is what remains.
+
+### One session on Aurora
+
+No other game or compiler may run, always 3440 x 1440, with the same saved game. Each run is `-RvTest=NAME` with the switch; the file in `Saved/Tests` has the row "low flight". Run the first line again at the end: when it differs by more than 2%, the numbers are not good enough.
+
+| Run | Switches | Compare with |
+| --- | --- | --- |
+| 1 | none | |
+| 2 | `-RvNoNear` | 1: what all things near the camera cost together |
+| 3 | `-RvNoShores` | 1: the strip along the water, mostly pixels |
+| 4 | `-RvNoFences -RvNoRocks -RvNoVaried` | 1: what version 29 added on land |
+| 5 | `-RvNoShipSmoke -RvNoRoadSmoke -RvNoTrails -RvNoWorksSmoke` | 1: smoke |
+| 6 | `-RvFarTowns -RvFarWorks` | 1 |
+| 7 | `-RvLightFrom=1.5` | 1 |
+| 8 | `-RvShadowFrom=0.75` | 1 |
+| 9 | `-RvNearSlots` | 1: also the column "longest" and 95% |
+| 10 | `-RvFarTowns -RvFarWorks -RvLightFrom=1.5 -RvShadowFrom=0.75 -RvNearSlots` | 1: all that costs little to the eye |
+| 11 | the same with `-RvDetail=0.7` | 10 |
+| 12 | none | 1 |
+
+Runs 6 to 9 are the ones to keep when time is short. `-RvNoFarRails` and `-RvCropsNear` are only worth a run when 10 is still below 72 fps. At night the lamps count too: two runs with the night switches of `night.md` are enough there.
+
+Where the time goes, in one extra run without switches: `ProfileGPU` once in the middle of the low flight (look at Shadow Depths, Lumen Scene Update, Nanite and Translucency), and `r.Shadow.Virtual.Stats 1` (the number of invalidated pages should be near zero when nothing but people moves). When Shadow Depths is the largest, 8 and 9 matter most; when it is Lumen Scene Update, 7; when the row "render ms" is above "GPU ms", the number of objects does, so 6 and 11.
+
+After that, a switch that wins at least 0.3 ms and that nobody can see becomes the standard, and gets a `-RvNo...` name instead.
+
+What Epic says about this: [Lumen performance](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-for-unreal-engine), [virtual shadow maps](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine).

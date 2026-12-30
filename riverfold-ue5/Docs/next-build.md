@@ -145,8 +145,18 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 4. **Far shapes**: `-RvFarTowns` and `-RvFarWorks` are both off. Measure them each alone, and together, above a large town and above a large industry. If they win and look the same from 1,300 m, turn them on.
 5. **Snow**: people, cows and goods have no white backs. Calm banks have ice while snow lies.
 6. **Saved games of version 28** stand in the new list and open. The folder is the same, `Saved/SaveGames/*.riverfold`.
+7. **Own models and sounds of add-ons** ([own-looks.md](own-looks.md)). First `Scripts/dev.sh assets`: `M_ArtOwn` is new, and `M_Art`, `M_ArtBare` and `M_ArtGlass` are made from the same text. Then start with `-RvFresh -RvUse=toy-box`, or choose "Toy box" at "Add-ons" before a new game:
+   - The log says `Riverfold add-ons: 2 models, 2 sounds, 0 files not used`.
+   - Cottages look like a box of blocks with a red roof, and stand with the door to the street. Buses of the model Ladybird look like a toy, in the colour of the company, and drive with their windscreen in front. Both throw a shadow, and their windows are lit in the evening.
+   - A click on a button sounds like wood. That one is a `.wav`. The whistle of a train is the `.ogg`.
+   - Without a picture, but with sound: `-RvNoOwnLooks`. The other way around: `-RvNoOwnSounds`.
+   - Compiler: the risky files are `RvOwn.cpp` (buffers of a mesh, `VorbisAudioInfo.h`) and the lines about Vorbis in `Riverfold.Build.cs`. If only those lines fail, take them away: the game then plays `.wav` only.
+   - Two programs: the host with the toy box, the guest without it (take it out of the folder of the second copy). The guest first sees the usual cottages. At "Play together" it can get the files, and then the cottages change.
 
-Not there yet: own models and sounds of add-ons, also those that come from a host. Languages of a host do work.
+8. **From high up** ([high.md](high.md), joined from the models thread at eea31ef7): zoom out slowly over a wood from 300 m to 5 km, and measure the speed at 1, 3 and 10 km. `RvMakeAssets` for all materials. `-RvTreeSquares` is the old way.
+9. **The screen and typing** (joined from the vehicles thread at 53b639829): rows 13 to 15 of [connect.md](connect.md). When nothing can be typed, look first at `GameViewportClientClassName` in `DefaultEngine.ini`.
+10. **Credits** have a button now, in the main menu beside "Language" and in the window "Game" beside the music. Before, only F8 opened them. Every name must be there as a whole.
+11. **Two pictures shortly after each other** with the camera window, four times as large: both must be in the folder. Before, the second one took the name of the first.
 
 ## Hitches and memory
 
@@ -179,4 +189,6 @@ Known, and left as it is, with the reason:
 
 **Tests without Unreal:** `ui_trial_beside_bus` and so on look ahead on another thread while the world goes on. With ThreadSanitizer (GCC) six lines in world 7 gave no warning. Six lines one after the other in world 5 (`./trial all 5`) still fail for the ship, which finds no way by water: known, with the vehicles thread. Each line alone in world 5 passes.
 
-What a new player misses in the first ten minutes: [first-minutes.md](first-minutes.md), only a proposal.
+**The help for a new player** (`-RvNoFirstLine` turns it off, see [first-minutes.md](first-minutes.md)): start a new game with `-RvFresh` or "New game". A strip of paper stands above the build bars, and a gold frame around the button Roads. Follow the sentences with a bus until it earns. Then the last one goes away after a minute, and a new game shows nothing more until "Help with the first line" in "Your choices" is on again. Look whether the strip lies under the windows, and not over the hint of a tool.
+
+**Joined from the models thread** (775aad6ed): `RvMakeAssets` for all pieces, and with `-RvSounds`. New: `RvNature.cpp`, see "Sounds of animals and water" in [near.md](near.md).

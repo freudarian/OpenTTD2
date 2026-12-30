@@ -1,6 +1,7 @@
 /* Languages and add-ons: what is on this computer, what the player chose, and how every text gets its language. See Docs/shelf.md.
    Reading the disk and finding the sentences is plain C++ in Ui/src/shelf.cpp, with tests. */
 #include "RvPlayer.h"
+#include "RvOwn.h"
 #include "RvWorld.h"
 #include "Async/ParallelFor.h"
 #include "Engine/Texture2D.h"
@@ -58,6 +59,7 @@ namespace
 /* ---------------------------------------------------------------- The shelf */
 
 FString RvAddOnFolder() { return OwnFolder(); }
+std::vector<std::filesystem::path> RvAddOnRoots() { return Places().addons; }
 
 /** Where the player puts pictures of heights, pictures for stories and texts: the folder Files beside the program, as MP3 and AddOns. With -RvFiles= a test names another. */
 std::filesystem::path RvFilesFolder()

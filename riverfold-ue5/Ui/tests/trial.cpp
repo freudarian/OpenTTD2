@@ -1,6 +1,7 @@
 // Whole lines, built only with the clicks of a player: rvui/trial.h, without a picture. What the game does with the mouse, this does with the same acts.
 #include "look.h"
 #include "rvui/together.h"
+#include "rvui/first.h"
 #include "rvui/trial.h"
 #include "rvui/vehicles.h"
 
@@ -139,6 +140,36 @@ struct Screen {
 	}
 };
 
+static void Each(const World &w, uint32_t id, const std::function<void(const Unit &)> &visit)
+{
+	auto in = [&](const auto &all) { for (auto &[number, u] : all) if (number == id) visit(u); };
+	in(w.Rail()->trains); in(w.Roads()->vehicles); in(w.Fleet()->ships); in(w.Air()->planes);
+}
+/** The sentence for a new player must ask for what the script does next. Gives what is wrong, or nothing. */
+static std::string Misleads(const Screen &screen, const NextStep &step, const Trial::Move &m, Trial::Line line)
+{
+	using At = NextStep::At;
+	/* It leads to a bus line, and only follows somebody who begins with something else. Signals and the length of a station are not for the first line. */
+	if (line != Trial::Line::Bus && step.step == At::Begin) return "";
+	if (line == Trial::Line::Train && (step.step == At::Shed || step.step == At::Second) && !(screen.Now() && screen.Now()->ask.about == uint32_t(BarItem::Depot))) return "";
+	auto any = [&](const std::function<bool(const Act &)> &is) {
+		if (screen.bench.bar.window != Window::None) for (const Act &a : Screen::All(Make(screen.w, screen.bench.bar))) if (is(a)) return true;
+		for (const Ask &o : screen.open) for (const Act &a : Screen::All(Make(screen.w, o))) if (is(a)) return true;
+		return false;
+	};
+	const bool shop = step.step == At::Buy && std::any_of(screen.open.begin(), screen.open.end(), [](const Ask &a) { return a.window == Window::Shop; });
+	if (shop) return ""; // It says what to choose, and the player chooses. Buy can be grey until then.
+	if (step.press && !any(step.press)) return "there is no such button";
+	switch (m.what) {
+		case Trial::What::Bar: return step.bar == m.open.window ? "" : "another bar";
+		case Trial::What::Press: return !step.press ? "no button" : any([&](const Act &a) { return m.press(a) && step.press(a); }) ? "" : "another button";
+		case Trial::What::Land: return step.press || step.bar != Window::None || !screen.Now() ? "not a click on the land" : "";
+		case Trial::What::Open: return step.at && (line == Trial::Line::Aircraft || (*step.at - m.at).Length() < 40) ? "" : "another place"; // Each airport has a hangar: any of them is right.
+		case Trial::What::Escape: return step.step == At::Free || screen.bench.bar.window != Window::None ? "" : "not Escape";
+		default: return "";
+	}
+}
+
 /** @param wait Lets so many steps pass in the world. 0: only a moment. */
 static void Play(Screen &screen, Trial::Line line, const std::function<void(int steps)> &wait)
 {
@@ -148,10 +179,34 @@ static void Play(Screen &screen, Trial::Line line, const std::function<void(int 
 	int days = 0;
 	double slowest = 0;
 	std::string slow;
+	/* The help for a new player: only for somebody who has nothing yet. */
+	bool alone = true;
+	for (const auto &[id, owner] : w.Stops()->Plan()->owners) alone &= owner != screen.me.company;
+	double asks = 0;
+	std::string told;
+	FirstLine first;
+	NextStep::At reached = NextStep::At::Nothing;
+	bool well = true;
 	for (int n = 0; n < 5000; n++) {
 		const double start = Now();
 		const Trial::Move m = trial.Next(screen.View());
 		if (Now() - start > slowest) { slowest = Now() - start; slow = m.name; }
+		if (alone) {
+			const Trial::View v = screen.View();
+			const double began = Now2();
+			const NextStep step = first.Look(w, screen.me, v.hand, v.open);
+			asks = std::max(asks, Now2() - began);
+			if (m.what != Trial::What::Wait && m.what != Trial::What::Done && m.what != Trial::What::Failed) if (const std::string bad = Misleads(screen, step, m, line); !bad.empty()) { std::printf("     %s, but the help says: %s (%s)\n", m.name.c_str(), step.text.c_str(), bad.c_str()); well = false; }
+			if (step.step < reached && reached != NextStep::At::Lost && step.step != NextStep::At::Free && reached != NextStep::At::Free) { std::printf("     the help goes back: %s\n", step.text.c_str()); well = false; }
+#ifdef PAGES
+			static Atlas atlas;
+			if (!step.text.empty()) if (const std::string bad = Crooked(StripPage(step, {}, atlas), nullptr); !bad.empty()) { std::printf("     the strip: %s\n", bad.c_str()); well = false; }
+#endif
+			if (StepOf(w, screen.me, nullptr, {}).text.empty()) { std::printf("     no help when all windows are closed, before %s\n", m.name.c_str()); well = false; }
+			if (std::getenv("TELL") && step.text != told) std::printf("     help: %s\n", (told = step.text).c_str());
+			if (step.step != NextStep::At::Free) reached = step.step;
+			if (m.what == Trial::What::Done) { Check(well, std::string("the help for a new player asks for each step: ") + Trial::NameOf(line)); bool earns = false; Each(w, trial.Vehicle(), [&](const Unit &u) { earns |= u.earned + u.earned_before > 0; }); Check(step.done == earns, "and it ends when the line earns, not before"); Check(asks < 50, "it is quick", asks); }
+		}
 		if (m.what == Trial::What::Done || m.what == Trial::What::Failed) {
 			std::printf("%s     said last: %s. Slowest: %.0f ms, before \"%s\". %d days\n", trial.report.c_str(), screen.said.c_str(), slowest, slow.c_str(), days);
 			if (m.what == Trial::What::Failed && trial.Vehicle()) for (int k = 1; k < 5; k++) { Ask a = screen.me; a.window = Window::Vehicle; a.kind = uint8_t(k); a.about = trial.Vehicle(); const Sheet s = Make(w, a); if (!s.gone) Show(s); }
@@ -215,7 +270,7 @@ static void PlayAsGuest(std::unique_ptr<World> world, Trial::Line line)
 	if (guest.Is() != Together::Role::Guest) return;
 	press(guest, Window::Players, "New company", {});
 	Check(until([&] { return guest.Company() > 1; }, 0.004), "with a company of its own", guest.Company());
-	Screen screen{*guest.Now(), {}, {}, {}, {}, {}, {}, {}};
+	Screen screen{*guest.Now(), {}, {}, {}, {}, {}, {}, {}, {}};
 	screen.me.company = guest.Company(); screen.me.player = guest.Player();
 	screen.order = [&](const Command &c) { return guest.Do(c); };
 	guest.answered = [&](uint32_t number, const Result &r) { screen.Answered(number, r); };
@@ -258,7 +313,7 @@ int main(int argc, char **argv)
 			wait(World::MONTH);
 		}
 		if (guest) { PlayAsGuest(std::move(w), Trial::Line(i)); w.reset(); continue; }
-		Screen screen{*w, {}, {}, {}, {}, {}, {}, {}};
+		Screen screen{*w, {}, {}, {}, {}, {}, {}, {}, {}};
 		screen.me.company = 1; screen.me.player = 1; screen.beside = beside;
 		Play(screen, Trial::Line(i), wait);
 		if (beside) std::printf("     the longest look beside the world: %.0f ms\n", screen.longest);

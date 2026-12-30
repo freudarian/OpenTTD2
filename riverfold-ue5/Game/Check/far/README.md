@@ -1,0 +1,14 @@
+# The view from high up, without Unreal
+
+`far` draws the game from high up: the same squares of land as `MakeLand` and `WantsDetail`, water, roads, towns as one simple mesh, and trees up to `rv.PlantDistance`. The colours come from the text of the materials in `RvMakeAssetsCommandlet.cpp`: `shaders.py` takes the sums out and `shade.cpp` runs them on the processor. So a change to M_Land can be seen after a minute, on any computer.
+
+    build.sh librv.a librvart.a
+    echo "out.ppm 0 -3000 3000 90 45 860 540" | /tmp/rv-far/far 0 16 7 170
+
+The words are the climate (0 mild, 1 north, 2 south, 3 toys), kilometres, the number of the map and the day of the year. Each line is a picture: file, place, metres above the ground, turn, degrees down, width and height.
+
+- `SAVE=file` draws a saved game. `WHITE=1` lays snow everywhere. `PLANTS=0` leaves out the trees, `SQUARES=1` lets them end as before.
+- `SHIMMER=1` says how much a point changes when the camera moves by less than a pixel. Without the smoothing of Unreal, so only good to compare.
+- `MEASURE=1` gives the mean colour of woods, with trees and (`PLANTS=0`) without. They must be about the same.
+
+Light, mist and tones are set by eye to look like pictures of the game from Aurora. It doesn't draw clouds, sleepers, single pieces of houses or reflections, and it says nothing about speed. A tree has at most 160 triangles here.

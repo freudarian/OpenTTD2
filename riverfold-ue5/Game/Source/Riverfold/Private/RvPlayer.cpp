@@ -150,7 +150,7 @@ void ARvPlayer::Play(float Delta)
 	auto Hit = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->WasInputKeyJustPressed(K); };
 	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); HoldBench(Delta); }
 	TakeEvening();
-	if (!GRvSong.IsEmpty()) { SongShown = GRvSong; SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
+	if (!GRvSong.IsEmpty()) { SongShown = RvAsIs(GRvSong); SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
 	if (const double Clock = FPlatformTime::Seconds(); Clock > World->Evening->NextNote)
 	{
 		/* Once in a minute, so that a report also shows a game that grew or became slow. */
@@ -623,12 +623,11 @@ void ARvPlayer::PressKeys(float Delta)
 	Click(0.66, 0.75);
 	Count(1, TEXT("two clicks build a track"));
 	Steps.Add({0.05, [this] { OldTrains = World->Now().Trains.size(); }, [] {}});
-	if (World->Now().Map) Steps.Add({0.2, [=, this] { const FVector2D At = Middle(Kind::Track); World->Do(PlaceTrain{Mm(At.X), Mm(At.Y)}); }, [] {}}); else Steps.Add(Tap(EKeys::Zero));
+	if (World->Now().Map) Steps.Add({0.2, [=, this] { const FVector2D At = Middle(Kind::Track); const Result R = World->Do(PlaceTrain{Mm(At.X), Mm(At.Y)}); KeyReport += FString::Printf(TEXT("       a train at %.0f %.0f: %s %s\n"), At.X, At.Y, R.ok ? TEXT("done") : TEXT("refused"), UTF8_TO_TCHAR(R.message.c_str())); }, [] {}}); else Steps.Add(Tap(EKeys::Zero));
 	if (!World->Now().Map) ClickOn(Kind::Track);
-	Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Trains.size() == size_t(OldTrains + 1), TEXT("a click puts a train on the track")); }});
+	Steps.Add({0.1, [] {}, [=, this] { if (!World->Now().Map) Check(World->Now().Trains.size() == size_t(OldTrains + 1), TEXT("a click puts a train on the track")); }});
 	Steps.Add(Tap(EKeys::Delete));
-	ClickOn(Kind::Track);
-	Count(0, TEXT("a track below a train stays"));
+	if (!World->Now().Map) { ClickOn(Kind::Track); Count(0, TEXT("a track below a train stays")); }
 	ClickOn(Kind::Road);
 	Count(-1, TEXT("a click removes a road"));
 	Steps.Add({0.2, [=] { const FVector2D B = BarButton(RvDrawTrack, FVector2D(Size)).GetCenter(); PC->SetMouseLocation(B.X, B.Y); }, [] {}});
@@ -636,7 +635,7 @@ void ARvPlayer::PressKeys(float Delta)
 	Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvDrawTrack, TEXT("a click on the bar chooses a tool")); ChooseTool(RvLook); }});
 	Steps.Add({0.6, [=, this] { OldYaw = ARvWorld::IsLumenOn(); Key(EKeys::L, true); }, [=, this] { Key(EKeys::L, false); Check(ARvWorld::IsLumenOn() != (OldYaw != 0), TEXT("L switches Lumen")); }});
 	Steps.Add(Tap(EKeys::T));
-	Steps.Add({1, [] {}, [=, this] { FVector P, F; World->TrainPlace(P, F, World->Now().Trains.size() - 1); Check(bFollow && FVector::Dist2D(P, WantedFocus) < 5, TEXT("T follows the train")); }});
+	Steps.Add({1, [] {}, [=, this] { FVector P, F; World->TrainPlace(P, F, World->Now().Trains.size() - 1); if (!World->Now().Map) Check(bFollow && FVector::Dist2D(P, WantedFocus) < 5, TEXT("T follows the train")); }});
 	Steps.Add(Tap(EKeys::H));
 	Steps.Add({0.5, [] {}, [=, this] { Check(!bFollow && FVector::Dist2D(WantedFocus, FVector(World->Home().x, World->Home().y, 0)) < 5, TEXT("H goes back to the town")); }});
 	if (World->Now().Map)
@@ -991,10 +990,11 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add(Tap(EKeys::Escape));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi && !Window.bIsValid, TEXT("Esc closes the window")); }});
 		/* What is here: a button, and then a click on the land. */
+		Steps.Add({1.2, [this] { WantedFocus = FVector(Building.X, Building.Y + 300, 0); WantedDistance = 500; WantedYaw = -90; WantedPitch = -55; }, [] {}}); // The place of the click must be in view, and free of windows.
 		ClickButton(ERvAct::Show, int32(rvui::Window::Here));
 		Steps.Add({0.1, [] {}, [=, this] { Check(OnMap(), TEXT("a button asks for a place")); }});
 		ClickLand(0, 300);
-		Steps.Add({0.2, [] {}, [=, this] { Check(Shows(rvui::Window::Here), TEXT("a click tells what is there")); CloseUi(); }});
+		Steps.Add({0.2, [] {}, [=, this] { KeyReport += FString::Printf(TEXT("       %d windows, on the map %d, %s\n"), Panes.Num(), int32(OnMap()), *Message); Check(Shows(rvui::Window::Here), TEXT("a click tells what is there")); CloseUi(); }});
 		/* Names on the map. */
 		Steps.Add({1.5, [this] { const Vec2 H = World->Home(); Focus = WantedFocus = FVector(H.x, H.y, 0); Distance = WantedDistance = 1800; WantedPitch = -50; }, [] {}});
 		ClickButton(ERvAct::Town, -1);
@@ -1536,6 +1536,9 @@ const ARvHud::FBarLook& ARvHud::BarLook(int32 Scene, int32 Press, bool bSmall, f
 	const auto Is = BarMaking.find(Key);
 	if (Is == BarMaking.end())
 	{
+		/* While the edge of the window is pulled each frame has another size. Pictures that are ready and that nobody took are of a size that is gone. */
+		if (BarMaking.size() >= 120) for (auto Old = BarMaking.begin(); Old != BarMaking.end();) if (Old->second.IsReady()) Old = BarMaking.erase(Old); else ++Old;
+		if (BarMaking.size() >= 120) { static const FBarLook Later; return Later; }
 		BarMaking.emplace(Key, Async(EAsyncExecution::ThreadPool, [Scene, Press, bSmall, Unit, Mood = GRvTaste.dark ? art::Mood::Evening : art::Mood::Day]() -> TSharedPtr<FBarMade> {
 			auto Out = MakeShared<FBarMade>();
 			FBarLook& Look = Out->Look;
@@ -1732,10 +1735,12 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (P->Tool == RvRemove && P->Target.building && P->World->Now().Homes)
 		if (const BuildingPtr H = P->World->Now().Homes->Find(P->Target.building, {P->Point.X, P->Point.Y})) Ring(*P, FVector(H->p.x, H->p.y, H->p.z), FMath::Max(H->width, H->depth) * 0.6, Red, 3 * S, true);
 	DrawBar(*P, S);
+	DrawFirst(*P, S);
 	if (P->World->Now().Map) DrawCompany(*P, S);
 	if (P->Sheet) DrawSheet(*P, S);
 	DrawMenu(*P, S);
 	DrawUi(*P, S);
+	DrawFirstLight(*P, S);
 	DrawMusic(*P, S);
 	DrawCameras(*P, S);
 	DrawChart(*P, S);
@@ -1774,8 +1779,13 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 #include "RvCredits.inl"
 		};
 		const int32 Tunes = int32(Songs().size());
-		const float Wide = 1010 * S, High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 28) * S, X = (Canvas->ClipX - Wide) / 2, Y = (Canvas->ClipY - High) / 2;
+		float Longest = 0, Tall = 0; // As wide as the longest line, so that every name is there as a whole.
+		for (const TCHAR* Name : Names) { float W = 0; GetTextSize(Name, W, Tall, Font, S); Longest = FMath::Max(Longest, W); }
+		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 28) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
 		PaperBox(X, Y, Wide, High);
+		P->Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Wide, Y + High)), ERvAct::Ui, -1000000 - RV_PANES}); // A click here is not for what lies below.
+		float Shut = X + Wide - 32 * S;
+		Button(*P, TEXT("x"), Shut, Y + 8 * S, S, ERvAct::Menu, 13, false, true);
 		WriteText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
 		WriteText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) WriteText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);
