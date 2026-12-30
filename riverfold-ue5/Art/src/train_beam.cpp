@@ -104,6 +104,19 @@ void Buffalo(Shape &s)
 		for (double x : {-6.5, 6.5}) { b.Side(s, k, x - 1.8, x + 1.8, .16, .52, .05, .010, Coal.Times(1.5)); for (int i = 0; i < 5; i++) s.Bar({x - 1.44 + i * .72, k * 1.38, .34}, {x - 1.44 + i * .72, k * 1.455, .34}, .05, .04, 10, Silver); }
 		const V3 grip[] = {{6.80, k * 1.44, 1.2}, {6.80, k * 1.482, 1.25}, {6.80, k * 1.482, 2.6}, {6.80, k * 1.44, 2.65}}; s.Tube(grip, .014, .014, 7, Chrome);
 	}
+	/* A cow with two calves on both sides, and coolers on the hump. */
+	{
+		const Painting side = PaintingOn(b, .35);
+		side.Bison(s, {4.55, 2.21, 0}, 1.45, Ivory); side.Bison(s, {2.92, 1.99, 0}, .80, Ivory); side.Bison(s, {1.78, 1.93, 0}, .62, Ivory);
+		const V3 ground[] = {{1.25, 1.69, .012}, {2.4, 1.67, .022}, {4.6, 1.68, .024}, {6.4, 1.70, .010}}; side.Line(s, ground, Brass);
+		for (double k : {-1.0, 1.0}) {
+			for (double x : {-6.7, -2.8, 1.12, 6.62}) b.Side(s, k, x - .012, x + .012, .70, 2.9, 0, .009, Livery.Times(.70));
+			for (int i = 0; i < 26; i++) { const double x = -9.0 + i * .60; const V3 at = b.P(b.OnSide(x, .82), .82, k); s.Blob(at, {.022, .014, .022}, 6, Silver); }
+			for (int j = 0; j < 4; j++) h.Side(s, k, 1.7, 5.9, 2.70 + j * .10, 2.75 + j * .10, .02, .014, Coal);
+			const V3 rail[] = {{-8.9, k * .98, 3.42}, {-8.8, k * 1.02, 3.60}, {.1, k * 1.02, 3.60}, {.2, k * .98, 3.42}}; s.Tube(rail, .018, .018, 7, Ivory);
+			for (double x : {-6.6, -4.4, -2.2}) s.Bar({x, k * 1.02, 3.40}, {x, k * 1.02, 3.60}, .014, .014, 6, Ivory);
+		}
+	}
 	/* Curls on its forehead, in brass. */
 	for (double y : {-.36, 0.0, .36}) { const V3 at = b.P(0, 1.88, 1); std::vector<V3> curl; for (int i = 0; i <= 14; i++) { const double t = i * .45, r = .16 - i * .009; curl.push_back({at.x + .015, y + r * std::cos(t), 1.88 + r * std::sin(t)}); } s.Tube(curl, .016, .012, 6, Brass); }
 	for (double x : {-7.6, -5.2, -2.8}) Cooler(s, x, 3.58, 1.0, .82, Grey.Times(1.2));

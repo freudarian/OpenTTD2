@@ -20,6 +20,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/App.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Kismet/GameplayStatics.h"
@@ -75,7 +76,7 @@ ARvWorld::ARvWorld()
 	PuffMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Generated/SM_Puff.SM_Puff"));
 	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
-	PreviewMaterial = Material(TEXT("M_Preview")); WashMaterial = Material(TEXT("M_Wash")); ShoreMaterial = Material(TEXT("M_Shore"));
+	PreviewMaterial = Material(TEXT("M_Preview")); WashMaterial = Material(TEXT("M_Wash")); ShoreMaterial = Material(TEXT("M_Shore")); DitchMaterial = Material(TEXT("M_Ditch")); WindMaterial = Material(TEXT("M_GrassWind"));
 	SkyValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Sky.MPC_Sky"));
 	GlassMaterial = Material(TEXT("M_ArtGlass")); OwnMaterial = Material(TEXT("M_ArtOwn")); GlassValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Glass.MPC_Glass"));
 	WeatherMap = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Generated/T_Weather.T_Weather"));
@@ -1060,6 +1061,14 @@ void ARvWorld::UpdateSky(float Delta)
 		auto Put = [this](const TCHAR* Name, float Value) { UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, Name, Value); };
 		static const float LampGlow = [] { float V = 900; FParse::Value(FCommandLine::Get(), TEXT("RvLampGlow="), V); return V; }();
 		static const float WindowGlow = [] { float V = 260; FParse::Value(FCommandLine::Get(), TEXT("RvWindowGlow="), V); return V; }();
+		{
+			/* Slowly, because time in the game can run fast. Grass under snow hardly moves. */
+			const double Step = FMath::Min(FApp::GetDeltaTime(), 0.1), Force = FMath::Sqrt(Sky.wind.x * Sky.wind.x + Sky.wind.y * Sky.wind.y);
+			const FVector2D Way = Force > 0.01 ? FVector2D(Sky.wind.x, Sky.wind.y) / Force : FVector2D::ZeroVector;
+			GrassWind += (Way * FMath::Clamp(0.15 + Force / 12, 0.0, 1.0) * (1 - 0.8 * FMath::Clamp(Sky.white, 0.0, 1.0)) - GrassWind) * FMath::Min(1.0, Step / 1.5);
+			GrassDrift += GrassWind * (9 * Step);
+			Put(TEXT("WindX"), float(GrassWind.X)); Put(TEXT("WindY"), float(GrassWind.Y)); Put(TEXT("DriftX"), float(GrassDrift.X)); Put(TEXT("DriftY"), float(GrassDrift.Y));
+		}
 		Put(TEXT("Wet"), float(Sky.wet));
 		Put(TEXT("White"), float(Sky.white));
 		Put(TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f);
@@ -2236,6 +2245,29 @@ double ARvWorld::Surface(double X, double Y) const
 	return Water == Terrain::NO_WATER ? High : FMath::Max(High, Water);
 }
 
+/** Open grass near the place where the player begins, to measure grass from close by. */
+Vec2 ARvWorld::Meadow() const
+{
+	const Terrain& Land = Shared->World->land;
+	for (int32 i = 60; i < 6000; i++)
+	{
+		/* Outward in a spiral. */
+		const double Far = 9 * FMath::Sqrt(double(i)) * 6, a = i * 2.39996;
+		const Vec2 At{HomePlace.x + Far * FMath::Cos(a), HomePlace.y + Far * FMath::Sin(a)};
+		if (FMath::Max(FMath::Abs(At.x), FMath::Abs(At.y)) > REGION_HALF - 200) continue;
+		bool bGood = true;
+		for (int32 k = 0; k < 25 && bGood; k++)
+		{
+			const int32 X = FMath::RoundToInt(At.x) + (k % 5 - 2) * 14, Y = FMath::RoundToInt(At.y) + (k / 5 - 2) * 14;
+			const double Z = Land.Height(X, Y);
+			const auto C = Land.CoverAt(X, Y, Z);
+			bGood = C.sand < 0.1f && C.farm < 0.1f && C.rock < 0.1f && C.snow < 0.2f && C.desert < 0.1f && C.forest < 0.15f && C.town < 0.3f && Land.Kept(X, Y) < 100 && Land.Water(X, Y, Z) == Terrain::NO_WATER && FMath::Abs(Z - Land.Height(At.x, At.y)) < 4;
+		}
+		if (bGood) return At;
+	}
+	return HomePlace;
+}
+
 UStaticMesh* ARvWorld::PlantMesh(int32 Kind, bool bLight)
 {
 	if (bLight && PlantMeshes[Kind])
@@ -2323,6 +2355,9 @@ void ARvWorld::UpdateYear()
 	/* The last one is for grass and fields: fresh in spring and dull from autumn to spring. -RvNoGrassYear leaves them as in summer. */
 	static const bool bGrass = !FParse::Param(FCommandLine::Get(), TEXT("RvNoGrassYear"));
 	const double Wanted[4] = {Now.autumn, Now.bloom, 1 - Now.leaves, bGrass ? Now.bloom * 0.9 - FMath::Max(Now.autumn * 0.55, 1 - Now.leaves) : 0};
+	/* The pale sea at the horizon. -RvNoFarSea: dark blue there, as until version 35. */
+	static const bool bNoSea = FParse::Param(FCommandLine::Get(), TEXT("RvNoFarSea"));
+	if (bNoSea && SkyValues && ShownYear[0] < -1) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("FarSea"), 0.f); // Once in each world.
 	const TCHAR* Names[4] = {TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass")};
 	for (int32 k = 0; k < 4; k++) if (FMath::Abs(ShownYear[k] - Wanted[k]) > 0.004 && SkyValues)
 	{
@@ -2538,6 +2573,30 @@ static float GrassNoise(double X, double Y)
 }
 static float GrassFbm(double X, double Y) { return GrassNoise(X, Y) * 0.5f + GrassNoise(X * 2.03 + 17.1, Y * 2.03 + 17.1) * 0.3f + GrassNoise(X * 4.1 + 5.7, Y * 4.1 + 5.7) * 0.2f; }
 
+/** Grass near the camera moves in the wind: those squares get M_GrassWind, which stands still again before 46 m. All others keep M_Grass and cost nothing extra. One square in each frame changes, so there is no long frame. */
+void ARvWorld::BlowGrass()
+{
+	if (!WindMaterial) return;
+	const double Up = FMath::Max(0.0, ViewPoint.Z - Shared->World->land.Height(FMath::Clamp(ViewPoint.X, -15900.0, 15900.0), FMath::Clamp(ViewPoint.Y, -15900.0, 15900.0)));
+	for (FRvTuft& T : Tufts)
+	{
+		if (T.Cell.X == MAX_int32) continue;
+		const double Dx = FMath::Max(0.0, FMath::Abs(T.Cell.X * 32.0 + 16 - ViewPoint.X) - 16), Dy = FMath::Max(0.0, FMath::Abs(T.Cell.Y * 32.0 + 16 - ViewPoint.Y) - 16);
+		/* On from 52 m and off after 64 m, so that a square at the edge does not change to and fro. The land may be 6 m higher there. */
+		const double Far = FVector(Dx, Dy, FMath::Max(0.0, Up - 6)).Size();
+		const bool bBlows = !bStill && Far < (T.bBlows ? 64 : 52);
+		if (bBlows == T.bBlows) continue;
+		T.bBlows = bBlows;
+		bool bAny = false;
+		for (int32 k = 0; k < RvGrasses; k++) if (T.Parts[k])
+		{
+			T.Parts[k]->SetMaterial(0, bBlows ? WindMaterial.Get() : GrassMeshes[k]->GetMaterial(0));
+			bAny = true;
+		}
+		if (bAny) return;
+	}
+}
+
 /** Patches of grass around a low camera: short and long grass, flowers, and weeds beside roads and tracks. */
 void ARvWorld::UpdateGrass()
 {
@@ -2553,12 +2612,13 @@ void ARvWorld::UpdateGrass()
 		{
 			auto& Part = T.Parts[k];
 			if (!Part && Done.Tufts[k].IsEmpty()) continue;
-			if (!Part) { Part = AddInstances(GrassMeshes[k], {}); Part->SetCastShadow(false); Part->bAffectDistanceFieldLighting = false; Part->SetVisibleInRayTracing(false); }
+			if (!Part) { Part = AddInstances(GrassMeshes[k], {}); Part->SetCastShadow(false); Part->bAffectDistanceFieldLighting = false; Part->SetVisibleInRayTracing(false); if (T.bBlows) Part->SetMaterial(0, WindMaterial); }
 			Part->ClearInstances();
 			RvCheckPlaces(Part, Done.Tufts[k]);
 			Part->AddInstances(Done.Tufts[k], false, true, false);
 		}
 	}
+	BlowGrass();
 	const FVector2D Eye(FMath::Clamp(ViewPoint.X, -15900.0, 15900.0), FMath::Clamp(ViewPoint.Y, -15900.0, 15900.0));
 	if (ViewPoint.Z - Shared->World->land.Height(Eye.X, Eye.Y) > 130) return;
 	const FIntPoint Middle(FMath::FloorToInt(Eye.X / SQUARE), FMath::FloorToInt(Eye.Y / SQUARE));

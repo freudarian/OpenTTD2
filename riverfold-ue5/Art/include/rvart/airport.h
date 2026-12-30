@@ -30,6 +30,7 @@ struct AirportArt {
 	std::vector<Spot> radars, socks, fuel; ///< Only looks: put them where there is room. Fuel needs 24 x 14 m.
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
+	bool squares = false;         ///< A grass runway in bright squares, as until version 35.
 };
 struct StandSize { double wide, deep, wings; };
 StandSize SizeOfStand(int size);

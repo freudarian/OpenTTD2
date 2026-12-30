@@ -63,7 +63,21 @@ int main(int argc, char** argv)
 	}
 	/* BRIDGES=1: where signals hang on one bridge, and where there is no room for one. */
 	std::vector<art::SignalBridge> Over = art::BridgesOver(RvSignalPlaces(*M->Net, *M->Rails)); std::vector<std::vector<art::Placement>> OverParts; std::vector<bool> Fits; for (auto& B : Over) { OverParts.emplace_back(); Fits.push_back(RvFitBridge(W->land, *M, B, OverParts.back())); if (std::getenv("BRIDGES")) printf("signal bridge at %.0f %.0f, %.0f m, %d signals%s\n", B.a.x, B.a.y, art::Len(B.b - B.a), int(B.ids.size()), Fits.back() ? "" : ": no room"); }
-	if (std::getenv("DOCKS")) { for (auto& [Id, S2] : M->Layout->slabs) if (S2.dock) { const Vec3 P2 = S2.At(S2.Length() / 2); printf("dock at %.0f %.0f\n", P2.x, P2.y); } return 0; }
+	if (std::getenv("DOCKS")) { for (auto& [Id, S2] : M->Layout->slabs) if (S2.dock) { const Vec3 P2 = S2.At(S2.Length() / 2); const FRvDock D2 = RvDockOf(S2, art::V3{1, 1, 1}); const auto Wet = [&](double u) { const art::V3 q = D2.Frame.At({u, 0, 0}); const double w = W->land.Water(q.x, q.y); return w == Terrain::NO_WATER ? -99.0 : w - W->land.Height(q.x, q.y); }; printf("dock at %.0f %.0f, size %d, %.0f by %.0f m, %.0f on land, x to %.2f %.2f; water before it %.1f m deep, behind it %.1f\n", P2.x, P2.y, int(S2.dock), D2.Art.length, D2.Art.deep, D2.Art.shore, D2.Frame.x.x, D2.Frame.x.y, Wet(12), Wet(-D2.Art.deep - 12)); } return 0; }
+	/* MEETS=1: where bridges and tunnels begin, shipyards, and buildings on the steepest ground. */
+	if (std::getenv("MEETS")) {
+		for (uint32 i = 1; i < M->Net->edges.size(); i++) if (const Edge* E2 = M->Net->GetEdge(i)) for (size_t k = 1; k < E2->bridge.size(); k++) if ((E2->bridge[k] == 0) != (E2->bridge[k - 1] == 0)) { const Vec3 p = E2->At(double(k) * E2->Spacing()); printf("%s of a %s at %.0f %.0f\n", E2->bridge[k] + E2->bridge[k - 1] == int(Bed::Bridge) ? "bridge" : "tunnel", E2->kind == Kind::Road ? SpecOf(E2->road).name : E2->kind == Kind::Track ? "track" : "canal", p.x, p.y); }
+		for (uint32 i = 1; i < M->Net->nodes.size(); i++) if (const Node* N2 = M->Net->GetNode(i)) { bool a = false, b = false; for (uint32 e : N2->edges) if (const Edge* E2 = M->Net->GetEdge(e); E2 && E2->kind == Kind::Road) { a |= E2->road == RoadKind::Country; b |= SpecOf(E2->road).Paved(); } if (a && b) printf("entrance %.0f %.0f, %d arms\n", N2->p.x, N2->p.y, int(N2->edges.size())); }
+		for (auto& [Id, S2] : M->Layout->slabs) if (S2.dock) printf("dock %.0f %.0f\n", S2.At(0).x, S2.At(0).y);
+		std::vector<std::pair<double, BuildingPtr>> Steep; for (const BuildingPtr& H : M->Homes->Near({-8000, -8000}, {8000, 8000})) { double lo = 1e9, hi = -1e9; for (int k = 0; k < 9; k++) { const Vec2 q = H->p.XY() + H->Front() * ((k % 3 - 1) * H->depth / 2) + H->Front().Left() * ((k / 3 - 1) * H->width / 2); const double z = W->land.Height(q.x, q.y); lo = std::min(lo, z); hi = std::max(hi, z); } Steep.push_back({hi - lo, H}); }
+		std::sort(Steep.begin(), Steep.end(), [](auto& a, auto& b) { return a.first > b.first; }); for (size_t k = 0; k < std::min<size_t>(12, Steep.size()); k++) printf("building kind %d, %.1f m of slope, at %.0f %.0f, looks to %.1f %.1f\n", int(Steep[k].second->kind), Steep[k].first, Steep[k].second->p.x, Steep[k].second->p.y, Steep[k].second->Front().x, Steep[k].second->Front().y);
+		return 0; }
+	/* ENDS=1: where roads end, and airfields. */
+	if (std::getenv("ENDS")) { for (uint32 i = 1; i < M->Net->nodes.size(); i++) if (const Node* N2 = M->Net->GetNode(i); N2 && N2->edges.size() == 1) if (const Edge* E2 = M->Net->GetEdge(N2->edges[0]); E2 && E2->kind == Kind::Road) printf("end at %.0f %.0f, %s, width %.1f and %.1f m, houses near %d\n", N2->p.x, N2->p.y, SpecOf(E2->road).name, SpecOf(E2->road).half * 2, SpecOf(E2->road).side, int(M->Homes->Near({N2->p.x - 40, N2->p.y - 40}, {N2->p.x + 40, N2->p.y + 40}).size())); for (auto& [Id, S2] : M->Layout->slabs) if (S2.field.size) printf("field size %d at %.0f %.0f\n", int(S2.field.size), S2.At(0).x, S2.At(0).y); return 0; }
+	/* LONE=1: trees that stand alone. */
+	if (std::getenv("LONE")) { int Many = 0; for (const Tree& T2 : M->Trees->In({-6000, -6000}, {6000, 6000})) { if (T2.size < .8f) continue; const int n = int(M->Trees->In(T2.p - Vec2(14, 14), T2.p + Vec2(14, 14)).size()); if (n <= 3 && W->land.CoverAt(T2.p.x, T2.p.y, W->land.Height(T2.p.x, T2.p.y)).town < .1 && Many++ % 1500 == 0) printf("tree %.0f %.0f kind %d\n", T2.p.x, T2.p.y, int(T2.kind)); } printf("%d alone\n", Many); return 0; }
+	/* PLATFORMS=1: every platform, how far the land lies below its ends, and the road beside its building. */
+	if (std::getenv("PLATFORMS")) { for (auto& [Id, S2] : M->Layout->slabs) if (!S2.bays && !S2.dock && !S2.rig && !S2.field.size) { const double L = S2.Length(); auto Drop = [&](double at) { const Vec3 p = S2.At(at); const Vec2 d = S2.Direction(at) * (at < L / 2 ? -3.0 : 3.0); return p.z - W->land.Height(p.x + d.x, p.y + d.y); }; const Vec3 P2 = S2.At(L / 2); const bool h = S2.hall >= 0; const Vec3 H2 = h ? S2.HallAt() : P2; const Hit Rd = M->Net->Nearest(H2.XY(), 400, Kind::Road); printf("platform at %.0f %.0f, %.0f by %.1f m, below its ends %.1f and %.1f m, left %d right %d%s, road %.0f m\n", P2.x, P2.y, L, S2.width, Drop(0), Drop(L), int(S2.left != 0), int(S2.right != 0), h ? ", building" : "", M->Net->GetEdge(Rd.edge) ? Rd.distance : -1.0); if (h) printf("  building at %.0f %.0f, looks to %.2f %.2f\n", H2.x, H2.y, S2.HallFront().x, S2.HallFront().y); } return 0; }
 	if (std::getenv("BRIDGES")) { printf("%d signals\n", int(M->Rails->signals.size())); return 0; }
 	/* COUNT="name x y;name x y": what a camera sees there from four distances. */
 	if (const char* Places = std::getenv("COUNT")) { extern void CountScene(const World&, const TSharedPtr<FRvMoment>&, const char*); CountScene(*W, M, Places); return 0; }
@@ -86,7 +100,7 @@ int main(int argc, char** argv)
 		std::map<uint64, FVector> Where;
 		for (const FVector& E : Eyes) {
 			FRvNearAsk A; A.Now = M; A.Eye = E; const double t = FPlatformTime::Seconds(); auto F = FindNear(W->land, A); Slowest = std::max(Slowest, FPlatformTime::Seconds() - t);
-			for (auto& T : F->Fresh) { auto& a = All[int(T->What)]; a[0]++; for (auto& [k, w] : T->Where) a[1] += w.Num(); if (T->Body) a[2] += Meshes[T->Body.Get()].Indices.Num() / 3; a[3] += double(T->Crew.size() + T->Boats.size() + T->Moving.Num()); Where[T->Key] = T->Middle; }
+			for (auto& T : F->Fresh) { auto& a = All[int(T->What)]; a[0]++; for (auto& [k, w] : T->Where) a[1] += w.Num(); if (T->Ditch && std::getenv("DITCHES")) { int Wet = 0; for (const FColor& c : Meshes[T->Ditch.Get()].Colours) Wet += c.R > 140; if (Wet > 200) printf("%s with a wet ditch at %.0f %.0f, %d\n", RvNearName(T->What), T->Middle.X, T->Middle.Y, Wet); } if (T->Body) a[2] += Meshes[T->Body.Get()].Indices.Num() / 3; a[3] += double(T->Crew.size() + T->Boats.size() + T->Moving.Num()); Where[T->Key] = T->Middle; }
 			/* A second look must find nothing new. */
 			for (auto& T : F->Fresh) A.Have.Add(T->Key, {T->State, T->Level}); auto G = FindNear(W->land, A); if (G->Fresh.Num() || G->Gone.Num()) printf("NOT STILL: %d fresh %d gone, first kind %d\n", G->Fresh.Num(), G->Gone.Num(), G->Fresh.Num() ? int(G->Fresh[0]->What) : -1);
 			FRvNearPose P; P.View.eye = {E.X, E.Y, E.Z}; P.View.far = 1e9; P.Tick = M->Tick; std::vector<art::Placement> Out; for (auto& T : F->Fresh) PoseNear(*T, *M, P, Out);
@@ -120,6 +134,21 @@ int main(int argc, char** argv)
 			}
 		}
 	};
+	/* Ditches beside tracks and roads. */
+	auto Ditch = [&](const FRvThing& T) {
+		const FRvMesh& M2 = Meshes[T.Ditch.Get()];
+		for (int32 i = 0; i + 2 < M2.Indices.Num(); i += 3) {
+			const uint32 q[3] = {M2.Indices[i], M2.Indices[i + 2], M2.Indices[i + 1]};
+			auto At = [&](double u, double v) { art::DitchPoint P; const double w[3] = {1 - u - v, u, v}; double a = 0, wet = 0, th = 0; for (int k = 0; k < 3; k++) { const FVector3f p = M2.Positions[q[k]], n = M2.Normals[q[k]]; P.at = P.at + art::V3{(p.X + T.Middle.X * 100) / 100 - X, (p.Y + T.Middle.Y * 100) / 100 - Y, (p.Z + T.Middle.Z * 100) / 100 - Z0} * w[k]; P.up = P.up + art::V3{n.X, n.Y, n.Z} * w[k]; a += M2.UVs[q[k]].X * w[k]; wet += M2.Colours[q[k]].R / 255. * w[k]; th += M2.Colours[q[k]].A / 255. * w[k]; } P.across = float(a); P.wet = float(wet); P.there = float(th); return P; };
+			const art::DitchPoint A = At(0, 0); if (std::max(std::abs(A.at.x), std::abs(A.at.y)) > R) continue;
+			const int N2 = std::hypot(A.at.x, A.at.y) > 40 ? 6 : 20;
+			for (int a = 0; a < N2; a++) for (int b = 0; a + b < N2; b++) for (int up = 0; up < (a + b + 1 < N2 ? 2 : 1); up++) {
+				const art::DitchPoint p[3] = {up ? At((a + 1.) / N2, double(b) / N2) : At(double(a) / N2, double(b) / N2), up ? At((a + 1.) / N2, (b + 1.) / N2) : At((a + 1.) / N2, double(b) / N2), At(double(a) / N2, (b + 1.) / N2)};
+				art::DitchPoint m = p[0]; m.across = (p[0].across + p[1].across + p[2].across) / 3; m.wet = (p[0].wet + p[1].wet + p[2].wet) / 3;
+				art::Triangle t; for (int k = 0; k < 3; k++) { t.p[k] = p[k].at; t.n[k] = art::Norm(p[k].up); } t.paint.rgb = art::DitchAt(m, std::getenv("SNOW") ? 1 : 0); if (!std::getenv("SNOW") && std::abs(m.across) > .12 + .24 * m.wet) t.paint.rgb = t.paint.rgb * 2.6; if (std::abs(m.across) > .8 && !std::getenv("SNOW")) t.paint.rgb = art::Rgb(0x86AE55); t.paint.rough = m.wet > .4 && std::abs(m.across) < .2 ? .12 : .95; Body.triangles.push_back(t);
+			}
+		}
+	};
 	/* The land and the water. */
 	const double S = R > 200 ? 4 : R > 60 ? 2 : 1; const int N = int(R / S);
 	for (int j = -N; j < N; j++) for (int i = -N; i < N; i++) { auto at = [&](int a, int b) { const double x = X + a * S, y = Y + b * S; return art::V3{a * S, b * S, W->land.Height(x, y) - Z0}; }; art::Paint p; { const double x = X + (i + .5) * S, y = Y + (j + .5) * S; const Cover c = W->land.CoverAt(x, y, W->land.Height(x, y)); p.rgb = art::Mix(art::Rgb(0x86AE55), art::Rgb(0xDCC79A), c.sand); } p.rough = .95; Body.Quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), p);
@@ -135,7 +164,7 @@ int main(int argc, char** argv)
 	/* Wheels, cows and flags, as UpdateMovers shows them. */
 	for (const FRvMover& V : H.Movers) { const auto L2 = M->Life->find(V.Site); const int Busy = !V.Site ? 100 : L2 == M->Life->end() ? 0 : L2->second; if (Busy < V.Mover.least) continue; art::Placement P = V.Mover.part; P.frame = art::MovedAt(V.Mover, Busy ? 7.3 : 0); P.frame.o = P.frame.o - art::V3{X, Y, Z0}; if (P.piece >= 0) Out.push_back(P); }
 	FRvNearAsk A; A.Now = M; A.Eye = FVector(X, Y, Z0 + High); const auto F = FindNear(W->land, A); FRvNearPose P; P.View.eye = {X, Y, Z0 + High}; P.View.far = 1e9; P.View.seconds = M->Tick * World::STEP; P.View.year = M->Date.year; P.Tick = M->Tick; P.Wind = 1; std::vector<art::Placement> Moving;
-	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); PoseNear(*T, *M, P, Moving); }
+	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); if (T->Ditch) Ditch(*T); PoseNear(*T, *M, P, Moving); }
 	/* Signals, some on bridges. */
 	for (const auto& [Id, S2] : M->Rails->signals) if (const Edge* E = M->Net->GetEdge(S2.edge)) {
 		const Vec2 P2 = E->path.At(S2.s), Way = E->path.Direction(S2.s) * (S2.forward ? 1.0 : -1.0); const double Z = E->Z(S2.s); if (!Inside(P2)) continue; art::SignalArt Sig; Sig.look = M->Date.year >= 1965 ? art::SignalArt::Look::Lights : art::SignalArt::Look::Arms;
@@ -153,6 +182,8 @@ int main(int argc, char** argv)
 	for (const auto& [Id, C] : Road->vehicles) if (C.state != TrainState::InDepot) Drive(C, art::HoldsOf(art::Road(C.model)), [&](auto Holds) { art::RoadArt Art; Art.road = art::Road(C.model); Art.company = CompanyColour; Art.turned = C.flips & 1; art::PoseRoad(Art, Holds, C.travelled, Wheels); art::LightRoad(Art, Holds, Art.turned, Night); });
 	if (std::getenv("NIGHT")) Wheels.insert(Wheels.end(), Night.parts.begin(), Night.parts.end());
 	for (art::Placement p : Wheels) if (p.piece >= 0) { p.frame.o = p.frame.o - art::V3{X, Y, Z0}; Out.push_back(p); }
+	/* WHERE=name: where a piece stands, and which way its front looks. */
+	if (const char* Name = std::getenv("WHERE")) for (auto& p : Out) if (p.piece >= 0 && art::PieceAt(p.piece).name.rfind(Name, 0) == 0) printf("%s at %.0f %.0f, %.1f up, towards %.2f %.2f, size %.2f\n", art::PieceAt(p.piece).name.c_str(), p.frame.o.x + X, p.frame.o.y + Y, p.frame.o.z, p.frame.x.x, p.frame.x.y, p.stretch.z * p.scale);
 	std::erase_if(Out, [&](const art::Placement& p) { return std::abs(p.frame.o.x) > R || std::abs(p.frame.o.y) > R; });
 	Out.push_back({art::piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
 	std::set<int> used; for (auto& p : Out) used.insert(p.piece);

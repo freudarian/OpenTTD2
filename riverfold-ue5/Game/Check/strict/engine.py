@@ -166,7 +166,7 @@ class UMaterial : public UMaterialInterface { public: static UMaterial *GetDefau
 ''','Materials/MaterialInterface.h','Engine/EngineTypes.h')
 H('Materials/MaterialExpression.h','class UMaterialExpression : public UObject {};','Materials/Material.h')
 def Expression(name,body='',*needs): H('Materials/MaterialExpression%s.h'%name,'class UMaterialExpression%s : public UMaterialExpression { public: %s };'%(name,body),'Materials/MaterialExpression.h',*needs)
-for name in 'CameraPositionWS VertexNormalWS CameraVectorWS PerInstanceRandom VertexColor PixelDepth SceneDepth'.split(): Expression(name)
+for name in 'CameraPositionWS VertexNormalWS CameraVectorWS PerInstanceRandom VertexColor PixelDepth SceneDepth Time'.split(): Expression(name)
 SAMPLE='enum EMaterialSamplerType : int { SAMPLERTYPE_Color, SAMPLERTYPE_Grayscale, SAMPLERTYPE_LinearColor };'
 H('Materials/MaterialExpressionTextureBase.h',SAMPLE+' class UMaterialExpressionTextureBase : public UMaterialExpression { public: TObjectPtr<UTexture> Texture; TEnumAsByte<EMaterialSamplerType> SamplerType; void AutoSetSampleType() {} };','Materials/MaterialExpression.h','Engine/Texture.h')
 H('Materials/MaterialExpressionTextureObject.h','class UMaterialExpressionTextureObject : public UMaterialExpressionTextureBase {};','Materials/MaterialExpressionTextureBase.h')

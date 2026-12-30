@@ -143,6 +143,22 @@ void Tank(Shape &s)
 		for (double x : {-HX + .24, -1.55, 1.55, HX - .24}) s.Lathe({0, 0, x}, {{R - .002, -.05}, {R + .016, -.05}, {R + .016, .05}, {R - .002, .05}}, 48, Livery.Times(.8));
 		for (double x : {-3.1, 0.0, 3.1}) s.Lathe({0, 0, x}, {{R - .001, -.028}, {R + .022, -.028}, {R + .022, .028}, {R - .001, .028}}, 48, Brass); }
 	for (double x : {-1.55, 1.55}) for (int i = 0; i < 18; i++) { const double t = -.5 + i * (Pi + 1.0) / 17; const V3 d{0, std::cos(t), std::sin(t)}; s.Bar(V3{x, 0, Z} + d * R, V3{x, 0, Z} + d * (R + .032), .018, .012, 6, Livery); }
+	/* Two light rings, one with a drop on both sides, rivets along the seams, and hoses on the path. */
+	{ const Placed along(s, AlongX(s.at.Moved({0, 0, Z}))); for (double x : {-2.33, 2.33}) { s.Lathe({0, 0, x}, {{R - .002, -.62}, {R + .008, -.62}, {R + .008, .62}, {R - .002, .62}}, 48, Lining); for (double e : {-.66, .66}) s.Lathe({0, 0, x + e}, {{R - .002, -.035}, {R + .012, -.035}, {R + .012, .035}, {R - .002, .035}}, 48, Brass); } }
+	{
+		Painting side; side.step = .16; side.lift = .012;
+		side.on = [=](double x, double z, double k, V3 *out) { const double u = std::clamp((z - Z) / R, -.99, .99); *out = {0, k * std::sqrt(1 - u * u), u}; return V3{x, 0, Z} + *out * R; };
+		for (double x : {-2.33}) { // On the other one is the plate.
+			std::vector<V3> drop; for (int i = 0; i < 24; i++) { const double t = 2 * Pi * i / 24, thin = std::pow(std::sin(t / 2), 1.4); drop.push_back({x + .30 * std::sin(t) * thin, Z + .02 + .40 * std::cos(t), 0}); }
+			side.Patch(s, {x, Z - .10, 0}, drop, Livery);
+			Painting over = side; over.lift = .018; const V3 shine[] = {{x - .13, Z - .04, .006}, {x - .15, Z - .14, .026}, {x - .10, Z - .24, .026}, {x - .02, Z - .29, .006}}; over.Line(s, shine, Lining);
+		}
+	}
+	for (double x : {-HX + .24, -1.55, 1.55, HX - .24}) for (int i = 0; i < 30; i++) { const double t = 2 * Pi * i / 30; for (double e : {-.032, .032}) s.Blob(V3{x + e, 0, Z} + V3{0, std::cos(t), std::sin(t)} * (R + .016), {.012, .012, .012}, 5, Livery.Times(.9)); }
+	for (double k : {-1.0, 1.0}) {
+		for (int ring = 0; ring < 3; ring++) { std::vector<V3> hose; for (int i = 0; i <= 18; i++) { const double t = 2 * Pi * i / 18; hose.push_back({k * 3.86 + .20 * std::cos(t), k * 1.17 + .15 * std::sin(t), 1.27 + ring * .045}); } s.Tube(hose, .022, .022, 7, Black.Times(1.4)); }
+		s.Box({k * -3.95 - .22, k * 1.17 - .12, 1.24}, {k * -3.95 + .22, k * 1.17 + .12, 1.42}, Livery.Times(.75), .015); s.Box({k * -3.95 - .04, k * 1.297 - .008, 1.32}, {k * -3.95 + .04, k * 1.297 + .008, 1.38}, Brass, .004);
+	}
 	/* Dome with a lid, a path around it, and ladders. */
 	s.Lathe({0, 0, Z + R - .08}, {{.46, 0}, {.42, .06}, {.42, .34}, {.36, .42}, {.20, .46}, {0, .47}}, 30, Livery);
 	s.Lathe({0, 0, Z + R + .36}, {{.26, 0}, {.26, .05}, {.07, .08}, {.05, .13}, {0, .14}}, 22, Brass);

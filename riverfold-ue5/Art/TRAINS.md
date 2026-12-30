@@ -76,5 +76,6 @@ Lamp glass has `Surface::Lamp`, and windows have `Surface::Glass`.
 - Rails lie 1.5 m apart, measured between their middles, as in the preview of the game.
 - All vehicles stay within 3.0 m of width, and leave 11 cm to a platform on straight track. That fits the platforms of `EdgeDistance`.
 - The brass plates on tanks, cabs and wagons are free for names and numbers.
+- `rvart_export one.bin -31000` to `-31049` writes one train vehicle alone, `-31100` to `-31116` a road vehicle, `-31200` to `-31211` a ship and `-31300` to `-31311` an aircraft, in the order of their lists, and prints its length.
 - `rvart_export trains.bin -7` writes two trains in a bend, with wagons that are full, half full and empty. `-400` to `-406` write all kinds beside each other: steam, two times diesel, electric, old wagons, new wagons and coaches (`SampleCars`).
 - Nothing of this ran in Unreal or on Windows yet.

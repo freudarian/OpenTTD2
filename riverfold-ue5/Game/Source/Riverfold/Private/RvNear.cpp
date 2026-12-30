@@ -1,5 +1,6 @@
 #include "RvNear.h"
 #include "RvEvening.h"
+#include "rvart/fence.h"
 #include "rvart/head.h"
 #include "rvart/panel.h"
 #include "rvart/roadside.h"
@@ -17,7 +18,7 @@ using namespace rv;
 
 const TCHAR* RvNearName(ERvNear What)
 {
-	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges")};
+	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet")};
 	static_assert(UE_ARRAY_COUNT(Names) == int32(ERvNear::COUNT));
 	return Names[int32(What)];
 }
@@ -39,7 +40,8 @@ static double FarOf(ERvNear What)
 		case ERvNear::Site: case ERvNear::Works: case ERvNear::Land: return 1000;
 		case ERvNear::Goods: case ERvNear::Feast: return 600;
 		case ERvNear::Bank: return 380;
-		case ERvNear::RoadSign: case ERvNear::Fence: case ERvNear::Rock: return 420;
+		case ERvNear::RoadSign: case ERvNear::Fence: case ERvNear::Rock: case ERvNear::Ditch: return 420;
+		case ERvNear::Foot: return 160;
 		default: return 900;
 	}
 }
@@ -891,6 +893,123 @@ struct FFinder
 		}
 	}
 
+	/* ---- What stands beside a road or a track. ---- */
+	struct FBeside
+	{
+		const Edge* E = nullptr;
+		std::vector<Paved> Built;
+		std::vector<Tree> Trees;
+		TArray<const std::vector<Vec2>*> Stops;
+		TArray<SitePtr> Works;
+	};
+	/** Another number when something was built or moved around it. */
+	uint32 AroundLine(const Edge& E, uint32 State, FBeside& L) const
+	{
+		const Vec3 Mid = E.At(E.Length() / 2);
+		const double Half = E.Length() / 2;
+		L.E = &E;
+		for (const uint32 Other : Now.Net->Near(Mid.x - Half, Mid.y - Half, Mid.x + Half, Mid.y + Half)) State = Join(State, Other);
+		for (int32 i = 1; i < 8; i++) { const Vec2 P = E.path.At(E.Length() * i / 8); State = Join(State, Land.Height(P.x, P.y)); }
+		for (const FSlabAt& S : Slabs) if ((S.M - Mid.XY()).Length() < Half + S.Length / 2 + 20) State = Join(State, S.S->id);
+		if (Now.Layout) for (const auto& [Number, B] : Now.Layout->berths) if (B.edge == E.id && !B.line.empty()) { L.Stops.Add(&B.line); State = Join(State, uint32(Number)); }
+		return State;
+	}
+	/** Trees count up to `Wide` metres from the middle of the line. */
+	void Gather(FBeside& L, double Wide) const
+	{
+		const Edge& E = *L.E;
+		const Vec3 Mid = E.At(E.Length() / 2);
+		const double Half = E.Length() / 2;
+		const Vec2 Low{Mid.x - Half - 12, Mid.y - Half - 12}, High{Mid.x + Half + 12, Mid.y + Half + 12};
+		L.Built = PavedIn(Now.Layout.get(), Now.Rails.get(), Now.Lanes ? Now.Lanes->streets.get() : nullptr, Low, High);
+		if (Now.Trees) L.Trees = Now.Trees->In(Low, High);
+		std::erase_if(L.Trees, [&](const Tree& Q) { return NearestOf(E, Q.p).distance > Wide; });
+		if (Now.Sites) for (const SitePtr& S : *Now.Sites) if ((S->Middle() - Mid.XY()).Length() < Half + 160) L.Works.Add(S);
+	}
+	/** Something is less than Room away. */
+	bool Full(const FBeside& L, double X, double Y, double Room) const
+	{
+		const Vec2 P{X, Y};
+		const Hit Own = NearestOf(*L.E, P);
+		if (!OnGround(*L.E, FMath::Max(0.0, Own.s - 5), FMath::Min(L.E->Length(), Own.s + 5))) return true;
+		for (const double C : L.E->crossings) if (FMath::Abs(C - Own.s) < 9) return true;
+		if (Wet(X, Y)) return true;
+		/* On a steep bank there is a wall, or nothing. */
+		if (FMath::Abs(Land.Height(X, Y) - L.E->Z(Own.s)) > 1.4) return true;
+		for (const uint32 Other : Now.Net->Near(X - 16, Y - 16, X + 16, Y + 16))
+		{
+			const Edge* O = Other == L.E->id ? nullptr : Now.Net->GetEdge(Other);
+			/* The line itself goes on in another piece, just as far away as this one. */
+			if (O && NearestOf(*O, P).distance < (O->kind == Kind::Road ? SpecOf(O->road).half + 0.5 : RulesOf(*O).side + (O->kind == Kind::Track && L.E->kind == Kind::Track ? 0.8 : 1)) + Room) return true;
+		}
+		if (Now.Homes && Now.Homes->At(P, Room + 0.6)) return true;
+		for (const Paved& C : L.Built) if ((C.p - P).Length() < C.radius + Room) return true;
+		for (const std::vector<Vec2>* Line : L.Stops) for (const Vec2& Q : *Line) if ((Q - P).Length() < 11 + Room) return true;
+		for (const Tree& Q : L.Trees) if ((Q.p - P).Length() < Room + 0.5) return true;
+		for (const SitePtr& S : L.Works) for (const WorksSite::Part& Part : S->parts)
+		{
+			const Vec2 D = P - Part.p.XY();
+			const double C = FMath::Cos(Part.turn), N = FMath::Sin(Part.turn);
+			if (FMath::Abs(D.x * C + D.y * N) < Part.width / 2 + 2 + Room && FMath::Abs(D.y * C - D.x * N) < Part.depth / 2 + 2 + Room) return true;
+		}
+		return false;
+	}
+
+	/* ---- Ditches: only how they look, the land stays as it is. ---- */
+	/** Along one side, Off metres from the middle. */
+	art::Ditch DitchOf(const FBeside& L, int32 Side, double From, double Long, double Off, double Half, double Lift) const
+	{
+		const Edge* E = L.E;
+		art::DitchArt Art;
+		Art.length = Long; Art.half = Half; Art.lift = Lift; Art.seed = uint64(E->id) * 2 + Side; Art.clime = RvClimeOf(Now.Map.get());
+		Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Land, E->At(E->Length() / 2).XY());
+		Art.along = [E, Side, From, Long, Off](double S) {
+			const double Where = From + FMath::Clamp(S, 0.0, Long);
+			const Vec2 Out2 = E->path.Direction(Where).Left() * (Side ? 1.0 : -1.0), Q = E->path.At(Where) + Out2 * Off;
+			art::Frame F;
+			F.o = {Q.x, Q.y, E->Z(Where)};
+			F.x = {Out2.x, Out2.y, 0};
+			F.y = {-Out2.y, Out2.x, 0};
+			return F;
+		};
+		Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+		Art.taken = [this, &L](double X, double Y, double Room) { return Full(L, X, Y, Room); };
+		return art::BuildDitch(Art);
+	}
+	static void PutDitch(FRvThing& T, FRvMesh& Mesh, const art::Ditch& D)
+	{
+		const uint32 First = Mesh.Positions.Num();
+		for (const art::DitchPoint& P : D.points)
+		{
+			const FVector3f Q((FVector(P.at.x, P.at.y, P.at.z) - T.Middle) * 100);
+			Mesh.Positions.Add(Q); Mesh.Normals.Add(FVector3f(P.up.x, P.up.y, P.up.z)); Mesh.UVs.Add(FVector2f(P.across, P.along)); Mesh.Box += Q;
+			Mesh.Colours.Add(FColor(uint8(FMath::Clamp(P.wet, 0.f, 1.f) * 255), 0, 0, uint8(FMath::Clamp(P.there, 0.f, 1.f) * 255)));
+		}
+		for (size_t i = 0; i < D.triangles.size(); i += 3) Mesh.Indices.Append({First + D.triangles[i], First + D.triangles[i + 2], First + D.triangles[i + 1]});
+		T.Add(D.plants);
+	}
+	/** Those of roads belong to their verges, which leave room for them. */
+	void Ditches()
+	{
+		if (!RvHas(ERvNear::Ditch) || !Now.Map) return;
+		constexpr double ENDS = 1;
+		for (const uint32 Id : Edges(FarOf(ERvNear::Ditch)))
+		{
+			const Edge* E = Now.Net->GetEdge(Id);
+			if (!E || E->kind != Kind::Track || E->Length() < 24) continue;
+			const Vec3 Mid = E->At(E->Length() / 2);
+			FBeside L;
+			const uint32 State = AroundLine(*E, Join(uint32(E->crossings.size()), E->Length()), L);
+			FRvThingPtr T = Want(ERvNear::Ditch, Id, ToV(Mid), State, E->Length() / 2);
+			if (!T) continue;
+			Gather(L, 8);
+			FRvMesh Mesh;
+			/* Between the ballast and the place of a fence, on the worn strip: see AddVerge in RvLines.cpp. */
+			for (int32 Side = 0; Side < 2; Side++) PutDitch(*T, Mesh, DitchOf(L, Side, ENDS, E->Length() - 2 * ENDS, 4.15, 1, 0.07));
+			if (Mesh.Indices.Num()) T->Ditch = FRvGpuMesh::Make(Mesh, nullptr);
+		}
+	}
+
 	/* ---- What stands beside roads outside towns: hedges, walls, rows of trees, rails and lamps. ---- */
 	void Verges()
 	{
@@ -914,21 +1033,14 @@ struct FFinder
 			/* What was built or moved around it makes other gaps. */
 			uint32 State = Join(uint32(Close) * 2 + bLit, E->Length());
 			State = Join(State, uint32((Years >= 1935) + (Years >= 1950) + (Years >= 1955)));
-			for (const uint32 Other : Now.Net->Near(Mid.x - Half, Mid.y - Half, Mid.x + Half, Mid.y + Half)) State = Join(State, Other);
-			for (int32 i = 1; i < 8; i++) { const Vec2 P = E->path.At(E->Length() * i / 8); State = Join(State, Land.Height(P.x, P.y)); }
-			for (const FSlabAt& S : Slabs) if ((S.M - Mid.XY()).Length() < Half + S.Length / 2 + 20) State = Join(State, S.S->id);
-			TArray<const std::vector<Vec2>*> Stops;
-			if (Now.Layout) for (const auto& [Number, B] : Now.Layout->berths) if (B.edge == Id && !B.line.empty()) { Stops.Add(&B.line); State = Join(State, uint32(Number)); }
+			FBeside Near;
+			State = AroundLine(*E, State, Near);
 			FRvThingPtr T = Want(ERvNear::Verge, Id, ToV(Mid), State, Half);
 			if (!T) continue;
 			const RoadSpec& Spec = SpecOf(E->road);
-			const Vec2 Low{Mid.x - Half - 12, Mid.y - Half - 12}, High{Mid.x + Half + 12, Mid.y + Half + 12};
-			const std::vector<Paved> Built = PavedIn(Now.Layout.get(), Now.Rails.get(), Now.Lanes ? Now.Lanes->streets.get() : nullptr, Low, High);
-			std::vector<Tree> Trees;
-			if (Now.Trees) Trees = Now.Trees->In(Low, High);
-			std::erase_if(Trees, [&](const Tree& Q) { return NearestOf(*E, Q.p).distance > Spec.half + Spec.side + 9; });
-			TArray<SitePtr> Works;
-			if (Now.Sites) for (const SitePtr& S : *Now.Sites) if ((S->Middle() - Mid.XY()).Length() < Half + 160) Works.Add(S);
+			Gather(Near, Spec.half + Spec.side + 9);
+			static const bool bDitches = RvHas(ERvNear::Ditch);
+			FRvMesh Mesh;
 			std::vector<art::Placement> Found;
 			for (int32 Side = 0; Side < 2; Side++)
 			{
@@ -946,35 +1058,24 @@ struct FFinder
 					return F;
 				};
 				Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
-				Art.taken = [&](double X, double Y, double Room) {
-					const Vec2 P{X, Y};
-					const Hit Own = NearestOf(*E, P);
-					if (!OnGround(*E, FMath::Max(0.0, Own.s - 5), FMath::Min(E->Length(), Own.s + 5))) return true;
-					for (const double C : E->crossings) if (FMath::Abs(C - Own.s) < 9) return true;
-					if (Wet(X, Y)) return true;
-					/* On a steep bank there is a wall, or nothing. */
-					if (FMath::Abs(Land.Height(X, Y) - E->Z(Own.s)) > 1.4) return true;
-					for (const uint32 Other : Now.Net->Near(X - 16, Y - 16, X + 16, Y + 16))
-					{
-						const Edge* O = Other == Id ? nullptr : Now.Net->GetEdge(Other);
-						/* The road itself goes on in another piece, just as far away as this one. */
-						if (O && NearestOf(*O, P).distance < (O->kind == Kind::Road ? SpecOf(O->road).half + 0.5 : RulesOf(*O).side + 1) + Room) return true;
-					}
-					if (Now.Homes && Now.Homes->At(P, Room + 0.6)) return true;
-					for (const Paved& C : Built) if ((C.p - P).Length() < C.radius + Room) return true;
-					for (const std::vector<Vec2>* Line : Stops) for (const Vec2& Q : *Line) if ((Q - P).Length() < 11 + Room) return true;
-					for (const Tree& Q : Trees) if ((Q.p - P).Length() < Room + 0.5) return true;
-					for (const SitePtr& S : Works) for (const WorksSite::Part& Part : S->parts)
-					{
-						const Vec2 D = P - Part.p.XY();
-						const double C = FMath::Cos(Part.turn), N = FMath::Sin(Part.turn);
-						if (FMath::Abs(D.x * C + D.y * N) < Part.width / 2 + 2 + Room && FMath::Abs(D.y * C - D.x * N) < Part.depth / 2 + 2 + Room) return true;
-					}
-					return false;
-				};
+				Art.taken = [&](double X, double Y, double Room) { return Full(Near, X, Y, Room); };
 				const std::vector<art::Placement> All = art::BuildVerge(Art);
-				Found.insert(Found.end(), All.begin(), All.end());
+				/* A ditch beyond the hedge, the wall or the row of trees. Bushes make room for it. */
+				constexpr double Off = 3.35, Half = 1.1;
+				art::Ditch Dug;
+				if (bDitches) Dug = DitchOf(Near, Side, From, Long, Spec.half + Spec.side + Off, Half, 0.03);
+				PutDitch(*T, Mesh, Dug);
+				for (const art::Placement& P : All)
+				{
+					if (!Dug.parts.empty())
+					{
+						const Hit At = NearestOf(*E, {P.frame.o.x, P.frame.o.y});
+						if (At.distance > Spec.half + Spec.side + Off - Half - 0.15 && Dug.Has(At.s - From)) continue;
+					}
+					Found.push_back(P);
+				}
 			}
+			if (Mesh.Indices.Num()) T->Ditch = FRvGpuMesh::Make(Mesh, nullptr);
 			T->Add(Found);
 			art::LampsOf(Found, {}, T->Lights);
 		}
@@ -1012,6 +1113,54 @@ struct FFinder
 				}
 			}
 	}
+	/* ---- What grows at the foot of trees that stand alone, so that they don't look put down on a lawn. A wood has a floor of its own. ---- */
+	void Feet()
+	{
+		if (!RvHas(ERvNear::Foot) || !Now.Map || !Now.Trees) return;
+		const double R = FarOf(ERvNear::Foot) * 1.12 * Ask.Reach;
+		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		for (int32 Cy = FMath::FloorToInt32((Ask.Eye.Y - R) / SQUARE); Cy <= FMath::FloorToInt32((Ask.Eye.Y + R) / SQUARE); Cy++)
+			for (int32 Cx = FMath::FloorToInt32((Ask.Eye.X - R) / SQUARE); Cx <= FMath::FloorToInt32((Ask.Eye.X + R) / SQUARE); Cx++)
+			{
+				const Vec2 At{Cx * SQUARE, Cy * SQUARE}, Mid = At + Vec2(SQUARE / 2, SQUARE / 2);
+				if (!Now.Map->Inside(Mid.x, Mid.y, 0)) continue;
+				std::vector<Tree> Near = Now.Trees->In(At - Vec2(14, 14), At + Vec2(SQUARE + 14, SQUARE + 14)), Lone;
+				uint32 State = 1;
+				for (const Tree& Q : Near)
+				{
+					if (Q.p.x < At.x || Q.p.y < At.y || Q.p.x >= At.x + SQUARE || Q.p.y >= At.y + SQUARE || Q.size < 0.5f || Q.kind == TreeKind::Bush || Q.kind == TreeKind::Cactus) continue;
+					int32 Others = 0;
+					for (const Tree& O : Near) Others += (O.p - Q.p).Length() < 14;
+					if (Others > 4 || Lone.size() >= 24 || Land.CoverAt(Q.p.x, Q.p.y, Land.Height(Q.p.x, Q.p.y)).town >= 0.3) continue; // In a town many have a seat around them.
+					Lone.push_back(Q);
+					State = Join(Join(State, Q.p.x), Q.p.y);
+				}
+				if (Lone.empty()) continue;
+				FRvThingPtr T = Want(ERvNear::Foot, uint64(uint32(Cy + 4096)) << 16 | uint32(Cx + 4096), FVector(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)), State, SQUARE * 0.7);
+				if (!T) continue;
+				std::vector<art::Placement> Found;
+				for (const Tree& Q : Lone)
+				{
+					art::Random Dice(uint64(uint32(FMath::RoundToInt32(Q.p.x * 10))) * 7919 + uint64(uint32(FMath::RoundToInt32(Q.p.y * 10))));
+					constexpr int32 MILD[] = {art::piece::GRASS, art::piece::FERN, art::piece::MEADOW, art::piece::BUSH, art::piece::MEADOW}, COLD[] = {art::piece::FERN, art::piece::GRASS, art::piece::SEDGE, art::piece::ROCKS, art::piece::MEADOW}, DRY[] = {art::piece::DUNE_GRASS, art::piece::GORSE, art::piece::DUNE_GRASS, art::piece::ROCKS, art::piece::GRASS}, SWEET[] = {art::piece::FLOWERS, art::piece::MEADOW, art::piece::BUSH, art::piece::FLOWERS, art::piece::GRASS};
+					const bool bDry = Clime == art::Clime::Hot && RvDryAt(Land, Q.p);
+					const double Turn = Dice.In(0, 2 * UE_DOUBLE_PI);
+					const int32 Many = 1 + Dice.Below(3);
+					for (int32 i = 0; i < Many; i++)
+					{
+						const int32 Which = (bDry ? DRY : Clime == art::Clime::Cold ? COLD : Clime == art::Clime::Toy ? SWEET : MILD)[Dice.Below(5)];
+						const double A = Turn + i * 1.3 + Dice.Around(0.4), Off = Dice.In(0.45, 1.3), X = Q.p.x + Off * FMath::Cos(A), Y = Q.p.y + Off * FMath::Sin(A);
+						if (Land.Water(X, Y) != Terrain::NO_WATER) continue;
+						art::Placement P;
+						P.piece = Which; P.scale = Dice.In(0.7, 1.2); 
+						P.frame = art::Frame{}.Moved({X, Y, Land.Height(X, Y) - 0.04}).Turned(Dice.In(0, 6));
+						Found.push_back(P);
+					}
+				}
+				T->Add(Found);
+			}
+	}
+
 	/** The world for rules that only follow from what is there. */
 	Place Around() const
 	{
@@ -1022,7 +1171,7 @@ struct FFinder
 
 	void All()
 	{
-		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Verges();
+		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Feet(); Verges(); Ditches();
 		for (const auto& [Key, State] : Ask.Have) if (!Seen.Contains(Key)) Out.Gone.Add(Key);
 	}
 };
