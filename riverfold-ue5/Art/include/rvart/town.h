@@ -25,6 +25,7 @@ struct TownArt {
 	double base = 1;                  ///< How far the walls must go down below the ground floor.
 	double front = 0;                 ///< Free depth between the plot and the pavement.
 	bool left = false, right = false; ///< A neighbour touches, on the side of -y or y.
+	double left_high = 1e9, right_high = 1e9; ///< The neighbour hides the wall up to here, in metres above `frame`. What is higher gets windows or a painting. 1e9: all of it is hidden, or plain.
 	int year = 1900;
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 	uint64_t town = 0;                ///< As Site::town.
@@ -41,6 +42,9 @@ struct TownLook {
 };
 /** Every kind works, with any size close to that of the rules. Safe on any thread. */
 TownLook BuildTown(const TownArt &art);
+
+/** Height of the roof above the ground floor, without chimneys. */
+double TopOf(Town kind, int floors);
 
 /** Kinds to look at: `which` counts from 0 to TOWN_SAMPLES - 1. */
 std::vector<Placement> SampleTown(int which);

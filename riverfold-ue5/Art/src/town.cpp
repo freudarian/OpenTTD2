@@ -206,11 +206,22 @@ private:
 			if (b.odd && side % 2 == 0 && count % 2 == 0) count += length / CITY_BAY > count ? 1 : -1;
 			const double wide = length / count, k = wide / CITY_BAY;
 			const bool shut = b.closed[side], before = b.closed[(side + 3) % 4], after = b.closed[(side + 1) % 4];
+			/* A side wall that rises above its neighbour: windows, or a large painting. */
+			const double hidden = !shut || b.joined[side] || b.z > 0 || b.upper ? 1e9 : side == 1 ? this->art.right_high : side == 3 ? this->art.left_high : 1e9;
+			bool windows = false;
+			if (hidden < high - 2.5 && b.finish != Curtain) {
+				Random own(this->art.seed * 4 + 1301 + side);
+				const double room = high + (b.top == Top::Mansard ? 1.8 : 0) - hidden - 1.3; // The wall goes on beside a steep roof.
+				if (room > 5.4 && length > 6 && own.Chance(.6)) {
+					const double size = std::min({1.45, room / 8, (length - 1) / 6});
+					this->Add(piece::MURAL_TRAIN + own.Below(4), f.Moved({0, 0, hidden + .7 + (room - 8 * size) * .5}), WHITE, {1, size, size});
+				} else windows = true;
+			}
 			for (int i = 0; i < count; i++) {
 				const Frame at = f.Moved({0, (i + .5) * wide - length / 2, 0});
 				for (int n = 0; n < deep && !b.upper; n++) this->Add(piece::CITY_FOOT, at.Moved({0, 0, -down * n / deep}), WHITE, {1, k, down / deep / 2});
 				for (int floor = 0; floor < b.floors; floor++) {
-					int what = shut ? 0 : b.pick(side, floor, i, count);
+					int what = shut ? (windows && floor > 0 && b.Level(floor) > hidden - .5 && (count < 3 || i % 2 == 1) ? Window : 0) : b.pick(side, floor, i, count);
 					if (what < 0) continue;
 					const bool by_turret = floor > 0 && ((i == count - 1 && b.turret[side]) || (i == 0 && b.turret[(side + 3) % 4]));
 					if (by_turret) what = Blank;
@@ -1361,6 +1372,19 @@ BuildSiteArt SiteOf(const TownArt &art)
 	Random r(art.seed ^ 0x51AB); constexpr uint32_t WALLS[] = {0xDB8E70, 0xE0A67E, 0xD07F68, 0xE6C8A4}; a.wall = Rgb(WALLS[r.Below(4)]);
 	if (art.ground) { const Frame from = art.frame, to = lot.frame; a.ground = [land = art.ground, from, to](double x, double y) { const V3 d = to.At({x, y, 0}) - from.o; return land(Dot(d, from.x), Dot(d, from.y)); }; }
 	return a;
+}
+
+double TopOf(Town kind, int floors)
+{
+	switch (kind) {
+		case Town::Cottage: case Town::GardenHouse: return 7.3;
+		case Town::Workshop: return 7.9;
+		case Town::GableHouse: case Town::WingHouse: case Town::Farmhouse: case Town::Villa: return 10;
+		case Town::WorkersRow: return 10.3;
+		case Town::Shop: case Town::Inn: return 10.9;
+		case Town::Merchant: return 13.8;
+		default: return CITY_BASE + (std::max(1, floors) - 1) * CITY_FLOOR + CITY_ROOF;
+	}
 }
 
 TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }

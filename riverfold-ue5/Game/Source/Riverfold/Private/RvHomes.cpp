@@ -498,6 +498,15 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 	{
 		static_assert(int(art::Town::End) == int(BuildingKind::COUNT));
 		art::TownArt Art = ArtOf(B);
+		/* What rises above a lower neighbour is not a bare wall. */
+		static const bool bBare = FParse::Param(FCommandLine::Get(), TEXT("RvBareSides"));
+		if (bRich && Homes && !bBare) for (const bool bRight : {false, true}) if (bRight ? Art.right : Art.left)
+		{
+			const art::V3 At = Art.frame.At({0, (B.width / 2 + 3) * (bRight ? 1 : -1), 0});
+			const BuildingPtr H = Homes->At({At.x, At.y}, 1);
+			const double Top = H && H->id != B.id ? H->p.z - B.p.z + art::TopOf(art::Town(LikeOf(H->kind)), H->floors) : -1;
+			(bRight ? Art.right_high : Art.left_high) = Top < 0 ? 1e9 : Top;
+		}
 		/* What lies behind it: each place belongs to the nearest building, so no two yards overlap. */
 		art::YardArt Yard;
 		if (bSite) Art.front = 0;
