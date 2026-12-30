@@ -136,3 +136,13 @@ What to look for: curtains must lie behind the bars and in front of the glass, w
 On the banks: a wall must stand against its bank without a gap behind it, and steps must follow the land. The land in the checker is drawn in coarse triangles, so look at this first. Only the line that is nearest plants a bank between two lines. In open land of a map of 16 km about 250 to 400 pieces stand within 80 m of a deep cutting.
 
 In the streets: `M_Road` has a new input, the fourth number of each corner, which tells streets apart (`RvLines.cpp`), and `MPC_Sky` a new value `PlainStreets`. Look for a grey road (the material did not compile), shimmering drains at 50 m, and drains in the wrong place where a street widens. Snow melts on the covers.
+
+## Great works and growing industries (after version 37)
+
+Models only: nothing in the game asks for them yet, because the rules come later. All of it was written without Unreal. There are 1331 pieces now, so **all assets must be made again** when this joins. Pictures: `riverfold-art/unreal-great-works/` of the project files.
+
+**Great works** (`rvart/great.h`, `BuildGreat`): park 90 x 70, market hall 56 x 36, theatre 44 x 58, stadium 130 x 100 m, each good from 80% to 125%. The **width lies along the street**, and x of the frame points **to the street**. The floor must be as high as the highest land below it, at most 2 m above the street. `step` is 0 to 5, `part` 0 to 1 within a step; 5 is finished. Build it again only when `GreatStage(step, part)` changes. The look follows the world by itself.
+
+**Industries that grow** (`rvart/industry.h`): put each new part at the **end** of the list, in the order in which it came, with `later = true`. While it is being built, `built` goes from 0 to 1; build the look again when `WorksStage(built)` changes. All that stood there stays as it was; only trees and small things on the ground of the new part go away. Any kind of part can be drawn in any industry, in about 0.7 to 2 times its usual size, except `Pier`, which has no model. Tanks, silos, chimneys, coolers, towers and pumps are round: they follow the width only. A part needs about 3 m of free ground around it for its building site.
+
+For the game (`FBuilder::AddWorks`): fill in `later`, `built` and `year` when `WorksSite` has them. Not done: oil rigs (`BuildRig` shows a new part at once, without a building site), people on the building sites of industries, and far shapes for the new pieces. A very large hall costs up to 1,730 pieces while it is being built.

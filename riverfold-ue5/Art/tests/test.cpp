@@ -302,6 +302,55 @@ static void Industries()
 	{ double hedge = 0; for (const Placement &p : BuildHedges(field)) { hedge += p.piece == piece::HEDGE_LONG ? 6 : p.piece == piece::HEDGE ? 1.5 : 0; CHECK(std::abs(p.frame.o.z - field.ground(p.frame.o.x, p.frame.o.y)) < .15 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "a hedge floats"); } CHECK(hedge > 280, "a field has only %.0f m of hedge", hedge); }
 }
 
+/** Any part in any industry and any size, and an industry that grows keeps what it has. */
+static void GrowingWorks()
+{
+	struct Size { Part kind; double width, depth, height; };
+	constexpr Size sizes[] = {{Part::Hall, 30, 16, 11}, {Part::Shed, 11, 8, 5.5}, {Part::Office, 14, 10, 8}, {Part::Barn, 20, 12, 9}, {Part::Silo, 7, 7, 15}, {Part::Tank, 12, 12, 9}, {Part::Chimney, 5, 5, 34}, {Part::Cooler, 28, 28, 42}, {Part::Headframe, 9, 9, 20},
+		{Part::Pump, 9, 4, 8}, {Part::Crane, 7, 7, 18}, {Part::Belt, 24, 3, 8}, {Part::Windmill, 8, 8, 16}, {Part::Tower, 8, 8, 26}, {Part::Yard, 24, 16, 0}, {Part::Heap, 16, 14, 6}, {Part::Pond, 14, 10, 0}};
+	constexpr double SCALES[][2] = {{1, 1}, {.7, .7}, {1.6, .8}, {.75, 1.5}, {2, 1.6}};
+	size_t most = 0;
+	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int c = 0; c < 6; c++) for (size_t kind = 0; kind < std::size(sizes); kind++) {
+		const Size &q = sizes[kind]; const double *scale = SCALES[(style + c + kind) % 5];
+		const bool round = q.width == q.depth;
+		WorksArt w;
+		Vary(w, c);
+		w.style = static_cast<Style>(style); w.seed = style * 37 + kind; w.year = c % 2 ? 1920 : 1980;
+		w.parts = {{Part::Hall, {-20, 14, 0}, 0, 26, 14, 10}, {Part::Shed, {14, 16, 0}, Pi / 2, 10, 7, 5}, {Part::Yard, {-4, -14, 0}, 0, 18, 14, 0}};
+		const WorksLook old = BuildWorks(w);
+		WorksPart part{q.kind, {70, 0, .4}, kind * .7, q.width * scale[0], q.depth * (round ? scale[0] : scale[1]), q.height * (kind % 2 ? 1.15 : .85)};
+		part.later = true;
+		w.parts.push_back(part);
+		for (double built : {0.0, .2, .3, .4, .5, .6, .7, .8, .95, 1.0}) {
+			w.parts.back().built = built;
+			const WorksLook a = BuildWorks(w), b = BuildWorks(w);
+			CHECK(SumOf(a.still) == SumOf(b.still) && a.moving.size() == b.moving.size(), "an industry that grows is not the same the second time");
+			/* All in the same order, without what stood in the way. Lamps may move. */
+			size_t kept = 0, gone = 0;
+			for (const Placement &p : old.still) {
+				if (kept < a.still.size() && a.still[kept].piece == p.piece && Len(a.still[kept].frame.o - p.frame.o) < 1e-9) { kept++; continue; }
+				if (p.piece != piece::STREET_LAMP && Len(V3{p.frame.o.x - 70, p.frame.o.y, 0}) > std::hypot(part.width, part.depth) / 2 + 1.2) gone++;
+			}
+			CHECK(gone == 0, "what stood there changed when a %zu was built (style %d, %zu of %zu)", kind, style, gone, old.still.size());
+			int found = 0;
+			auto check = [&](const Placement &p) {
+				CHECK(p.piece >= 0 && p.piece < piece::COUNT && Finite(p.frame.o) && p.scale > 0 && std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .02, "%s is not sound (kind %zu, style %d, built %.1f: %.2f %.2f %.2f, scale %.2f)", PieceAt(p.piece).name.c_str(), kind, style, built, p.stretch.x, p.stretch.y, p.stretch.z, p.scale);
+				CHECK(std::abs(Dot(p.frame.x, p.frame.y)) + std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "axes are not square");
+				const V3 d = p.frame.o - part.at; const double x = std::abs(Dot(d, V3{std::cos(part.turn), std::sin(part.turn), 0})), y = std::abs(Dot(d, V3{-std::sin(part.turn), std::cos(part.turn), 0}));
+				if (Len({d.x, d.y, 0}) > 45 || p.piece == piece::RAILS) return; // Rails lead away from a shaft.
+				found++;
+				CHECK(x < part.width / 2 + 17 && y < part.depth / 2 + 9 && d.z > -1.7 && d.z < std::max(part.height, 3.0) + 14, "%s stands far from its part (kind %zu, style %d, built %.1f: %.1f %.1f %.1f)", PieceAt(p.piece).name.c_str(), kind, style, built, x - part.width / 2, y - part.depth / 2, d.z);
+			};
+			for (size_t i = kept; i < a.still.size(); i++) check(a.still[i]);
+			for (const Mover &m : a.moving) check(m.part);
+			CHECK(found > 0, "a new part shows nothing (kind %zu, style %d, built %.1f)", kind, style, built);
+			most = std::max(most, a.still.size() - std::min(a.still.size(), old.still.size()));
+		}
+	}
+	CHECK(WorksStage(0) == 0 && WorksStage(.999) == 8 && WorksStage(1) == 9, "wrong steps");
+	std::printf("Growing industries: at most %zu pieces for a new part\n", most);
+}
+
 struct Rods { int rod, piston; double length, radius, crank, low, high; }; // The cross heads stay between their bars.
 
 static void Trains()
@@ -2194,6 +2243,7 @@ int main()
 	LightTrees();
 	Seasons();
 	Industries();
+	GrowingWorks();
 	Trains();
 	Ways();
 	Leaves();
