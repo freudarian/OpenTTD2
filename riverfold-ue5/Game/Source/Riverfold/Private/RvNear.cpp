@@ -18,7 +18,7 @@ using namespace rv;
 
 const TCHAR* RvNearName(ERvNear What)
 {
-	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet")};
+	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet"), TEXT("Slopes")};
 	static_assert(UE_ARRAY_COUNT(Names) == int32(ERvNear::COUNT));
 	return Names[int32(What)];
 }
@@ -41,6 +41,7 @@ static double FarOf(ERvNear What)
 		case ERvNear::Goods: case ERvNear::Feast: return 600;
 		case ERvNear::Bank: return 380;
 		case ERvNear::RoadSign: case ERvNear::Fence: case ERvNear::Rock: case ERvNear::Ditch: return 420;
+		case ERvNear::Slope: return 300;
 		case ERvNear::Foot: return 160;
 		default: return 900;
 	}
@@ -158,7 +159,7 @@ struct FFinder
 	/** A thing to fill in, or nothing when it is too far away or still the same. */
 	FRvThingPtr Want(ERvNear What, uint64 Id, const FVector& P, uint32 State, double Size = 0)
 	{
-		if (!RvHas(What)) return nullptr;
+		if (!RvHas(What) || (What == ERvNear::Slope && Ask.bNoSlopes)) return nullptr;
 		const uint64 Key = uint64(What) << 56 | Id;
 		const TPair<uint32, uint8>* Have = Ask.Have.Find(Key);
 		const double Far = FMath::Max(0.0, FVector::Dist(P, Ask.Eye) - Size) / Ask.Reach;
@@ -926,19 +927,21 @@ struct FFinder
 		std::erase_if(L.Trees, [&](const Tree& Q) { return NearestOf(E, Q.p).distance > Wide; });
 		if (Now.Sites) for (const SitePtr& S : *Now.Sites) if ((S->Middle() - Mid.XY()).Length() < Half + 160) L.Works.Add(S);
 	}
-	/** Something is less than Room away. */
-	bool Full(const FBeside& L, double X, double Y, double Room) const
+	/** Something is less than Room away. Bank: a steep bank is no reason to say so. */
+	bool Full(const FBeside& L, double X, double Y, double Room, bool bBank = false) const
 	{
 		const Vec2 P{X, Y};
 		const Hit Own = NearestOf(*L.E, P);
 		if (!OnGround(*L.E, FMath::Max(0.0, Own.s - 5), FMath::Min(L.E->Length(), Own.s + 5))) return true;
 		for (const double C : L.E->crossings) if (FMath::Abs(C - Own.s) < 9) return true;
 		if (Wet(X, Y)) return true;
-		/* On a steep bank there is a wall, or nothing. */
-		if (FMath::Abs(Land.Height(X, Y) - L.E->Z(Own.s)) > 1.4) return true;
+		/* On a steep bank there is a wall, or what Slopes() puts there. */
+		if (bBank ? More.Lands && WallAt(*More.Lands, P, Room + 3) : FMath::Abs(Land.Height(X, Y) - L.E->Z(Own.s)) > 1.4) return true;
 		for (const uint32 Other : Now.Net->Near(X - 16, Y - 16, X + 16, Y + 16))
 		{
 			const Edge* O = Other == L.E->id ? nullptr : Now.Net->GetEdge(Other);
+			/* A bank between two lines belongs to the nearest one, or both would plant it. */
+			if (const double Off = O && bBank ? NearestOf(*O, P).distance - Own.distance : 1e9; Off < (Other < L.E->id ? 0.5 : -0.5)) return true;
 			/* The line itself goes on in another piece, just as far away as this one. */
 			if (O && NearestOf(*O, P).distance < (O->kind == Kind::Road ? SpecOf(O->road).half + 0.5 : RulesOf(*O).side + (O->kind == Kind::Track && L.E->kind == Kind::Track ? 0.8 : 1)) + Room) return true;
 		}
@@ -1081,6 +1084,65 @@ struct FFinder
 		}
 	}
 
+	/* ---- The banks beside tracks and roads outside towns. ---- */
+	void Slopes()
+	{
+		if (!RvHas(ERvNear::Slope) || !Now.Map) return;
+		constexpr double ENDS = 6, PART = 200; // Free at a crossing. A long line comes in parts, so only what is near is made.
+		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		for (const uint32 Id : Edges(FarOf(ERvNear::Slope) * 1.12))
+		{
+			const Edge* E = Now.Net->GetEdge(Id);
+			if (!E || (E->kind != Kind::Track && (E->kind != Kind::Road || (E->road != RoadKind::Country && E->road != RoadKind::Avenue && E->road != RoadKind::Highway)))) continue;
+			const bool bTrack = E->kind == Kind::Track;
+			const double Begin = E->cut_a + ENDS, All = E->Length() - E->cut_b - ENDS - Begin;
+			if (All < 16) continue;
+			const int32 Parts = FMath::CeilToInt32(All / PART);
+			const double Long = All / Parts;
+			FBeside L;
+			uint32 Line = 0;
+			bool bGathered = false;
+			for (int32 Part = 0; Part < Parts; Part++)
+			{
+				const double From = Begin + Part * Long;
+				const Vec3 Mid = E->At(From + Long / 2);
+				if (Away(Mid.x, Mid.y) - Long / 2 > FarOf(ERvNear::Slope) * 1.12 * Ask.Reach) continue;
+				if (!bTrack && Now.Homes && Now.Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size() >= 3) continue; // Gardens.
+				if (!Line) Line = AroundLine(*E, Join(uint32(E->crossings.size()), E->Length()), L) | 1;
+				/* Beside a road, beyond the hedge and the ditch where there are any: those stand on level land. */
+				const double Off = bTrack ? 3.2 : SpecOf(E->road).half + SpecOf(E->road).side + 0.6;
+				uint32 State = Line;
+				for (int32 i = 0; i < 8; i++)
+				{
+					const double At = From + Long * (i / 2 + 0.5) / 4;
+					const Vec2 P = E->path.At(At) + E->path.Direction(At).Left() * ((i % 2 ? 1 : -1) * (Off + 5));
+					State = Join(State, Land.Height(P.x, P.y));
+				}
+				FRvThingPtr T = Want(ERvNear::Slope, uint64(Id) << 8 | uint64(Part & 255), ToV(Mid), State, Long / 2);
+				if (!T) continue;
+				if (!bGathered) { bGathered = true; Gather(L, 22); }
+				for (int32 Side = 0; Side < 2; Side++)
+				{
+					art::SlopeArt Art;
+					Art.length = Long; Art.seed = (uint64(Id) << 9 | uint64(Part)) * 2 + Side; Art.track = bTrack; Art.clime = Clime;
+					Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Mid.XY());
+					Art.along = [E, Side, From, Long, Off](double At) {
+						const double Where = From + FMath::Clamp(At, 0.0, Long);
+						const Vec2 Out2 = E->path.Direction(Where).Left() * (Side ? 1.0 : -1.0), Q = E->path.At(Where) + Out2 * Off;
+						art::Frame F;
+						F.o = {Q.x, Q.y, E->Z(Where)};
+						F.x = {Out2.x, Out2.y, 0};
+						F.y = {-Out2.y, Out2.x, 0};
+						return F;
+					};
+					Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+					Art.taken = [this, &L](double X, double Y, double Room) { return Full(L, X, Y, Room, true); };
+					T->Add(art::BuildSlope(Art));
+				}
+			}
+		}
+	}
+
 	/* ---- Loose rocks. ---- */
 	void Rocks()
 	{
@@ -1173,7 +1235,7 @@ struct FFinder
 
 	void All()
 	{
-		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Feet(); Verges(); Ditches();
+		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Feet(); Verges(); Ditches(); Slopes();
 		for (const auto& [Key, State] : Ask.Have) if (!Seen.Contains(Key)) Out.Gone.Add(Key);
 	}
 };

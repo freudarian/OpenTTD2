@@ -41,6 +41,7 @@ void ARvWorld::Leave(ELeave What)
 		Show(C.Far, bHide);
 	}
 	LeaveNear(What == ELeave::Near);
+	bNoSlopes = What == ELeave::Slopes; // They go and come within a second: the search near the camera makes them.
 	/* The land in one colour without any work: what is left out is what the colours of M_Land cost. */
 	static bool bPlain = false;
 	if (What == ELeave::LandColours || bPlain)
@@ -165,6 +166,7 @@ namespace
 		{TEXT("as in version 35: shadows of bridges new in each frame"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("deck"), false, 0, 0, false, false, false, false, false, true},
 		{TEXT("as in version 35: all four of these"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("unseen"), false, 0, 0, false, false, true, true, true, true},
 		{TEXT("as in version 36: windows of large buildings all alike"), ELeave::WindowDress, nullptr, 0, 0, false, 0, false, TEXT("windows")},
+		{TEXT("as in version 36: bare banks beside tracks and roads"), ELeave::Slopes, nullptr, 0, 0, false, 0, false, TEXT("slopes")},
 		{TEXT("trees all together: light, bushes, fine"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("trees"), false, 1000, 600},
 		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("five")},
 	};

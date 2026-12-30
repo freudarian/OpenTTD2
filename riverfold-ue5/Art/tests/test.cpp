@@ -1960,6 +1960,28 @@ static void Thatched()
 	}
 }
 
+/** Banks beside lines: only on what is steep, on the ground, never where something else is, and the same each time. */
+static void Slopes()
+{
+	for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) for (double high : {-5.0, -1.5, 0.0, 1.5, 5.0}) for (uint64_t seed = 1; seed < 8; seed++) {
+		SlopeArt a;
+		a.length = 200; a.seed = seed; a.track = seed % 2 != 0; a.clime = clime; a.dry = seed % 3 != 0;
+		a.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; };
+		a.ground = [high](double x, double) { return high * std::clamp((x - 1) / (std::abs(high) * 1.5 + .01), 0.0, 1.0); };
+		a.taken = [](double, double y, double room) { return std::abs(y - 100) < 10 + room; };
+		const std::vector<Placement> all = BuildSlope(a), again = BuildSlope(a);
+		CHECK(all.size() == again.size() && all.size() < 700, "%zu and %zu pieces on a bank", all.size(), again.size());
+		CHECK(high == 0 ? all.empty() : std::abs(high) < 2 || !all.empty(), "%zu pieces on a bank of %.1f m", all.size(), high);
+		for (const Placement &p : all) {
+			const V3 o = p.frame.o;
+			CHECK(Finite(o) && o.y > -4 && o.y < 204 && o.x > 0 && o.x < 14, "a piece lies at %.1f %.1f", o.x, o.y);
+			CHECK(std::abs(o.y - 100) > 9.5, "%s stands where something else is", PieceAt(p.piece).name.c_str());
+			CHECK(std::abs(o.z - a.ground(o.x, o.y)) < .7, "%s hangs %.2f m", PieceAt(p.piece).name.c_str(), o.z - a.ground(o.x, o.y));
+			CHECK(std::abs(Dot(Cross(p.frame.x, p.frame.y), p.frame.z) - 1) < 1e-6, "%s has axes that are not square", PieceAt(p.piece).name.c_str());
+		}
+	}
+}
+
 static void FarTowns()
 {
 	auto bounds = [](const std::vector<Triangle> &all, V3 &low, V3 &high) { low = {1e9, 1e9, 1e9}; high = -low; for (const Triangle &t : all) for (V3 p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; } };
@@ -2120,6 +2142,7 @@ int main()
 	Boarding();
 	Thatched();
 	Greens();
+	Slopes();
 	FarTowns();
 	South();
 	Yards();
