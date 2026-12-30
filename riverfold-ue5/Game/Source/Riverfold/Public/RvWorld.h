@@ -208,6 +208,10 @@ public:
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
 	void WantFresh(const rvui::Preview* Seen); ///< The new road or track of a tool of the bars, on the land. Null: nothing. Call it when the answer of the tool is another one.
 	bool HasFresh() const { return Fresh && Fresh->Mesh; }
+	/** Works out on another thread what a click would do. While one is under way only the newest question waits. The answer, with the new road or track on the land, comes with Pondered. */
+	void Ponder(uint32 Turn, std::function<rvui::Preview(const rv::Terrain&)> Work);
+	void Pondered(uint32 Turn, rvui::Preview& Seen); ///< Call it in each frame. Seen changes when there is a new answer of this turn.
+	bool IsStill() const { return !Stepping.IsValid() || Stepping.IsCompleted(); } ///< Who looks at the world now does not have to wait for the rules.
 	void WantSite(const FRvWish* Wish);      ///< The same for stations, depots and signals.
 	const FRvAnswer* Answer() const { return Wished.IsSet() && Answered.IsValid() ? Answered.Get() : nullptr; }
 	const FRvTrainView* Train(uint32 Id) const { return Moment->Fleet.FindByPredicate([Id](const FRvTrainView& T) { return T.Id == Id; }); }
@@ -390,6 +394,11 @@ private:
 	int32 BusyHomes = 0;
 
 	struct FPlanned { TSharedPtr<FRvPreview> Preview; };
+	struct FPondered { uint32 Turn = 0; rvui::Preview Seen; TSharedPtr<FRvPreview> Look; };
+	TSharedPtr<TQueue<TSharedPtr<FPondered>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Ponderings;
+	bool bPondering = false;
+	uint32 NextTurn = 0;
+	std::function<rvui::Preview(const rv::Terrain&)> NextPonder;
 	TSharedPtr<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Thought;
 	TSharedPtr<FRvPreview> Preview, Mark, Fresh;
 	std::vector<rv::Draft> DrawingMore, PlannedMore; ///< The drafts after the first, built with it.

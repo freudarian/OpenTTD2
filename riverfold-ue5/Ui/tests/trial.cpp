@@ -6,6 +6,8 @@
 
 namespace rvui {
 
+static double Now2() { return Now(); } // Screen has a Now of its own.
+
 /** The screen of a player: the bars, a tool of a window, and the open windows. As ARvPlayer in the game. */
 struct Screen {
 	World &w;
@@ -19,6 +21,10 @@ struct Screen {
 	struct Work { Act act; std::vector<Command> list; size_t next = 0; bool more = false, ok = true; uint32_t made = 0; };
 	std::map<uint32_t, Work> waits;
 	int answers = 0;
+	bool beside = false;                   ///< Look with another thread while the world goes on. With -fsanitize=thread this finds what is not safe.
+	double longest = 0;                    ///< Of that, in milliseconds.
+	std::vector<std::pair<double, std::string>> slow; ///< What the thread of the game waits for with a click: the tool, and each command.
+	void Note(double start, const std::string &what) { this->slow.emplace_back(Now2() - start, what); }
 
 	const Hand *Now() const { return this->hand ? &*this->hand : this->bench.hand ? &*this->bench.hand : nullptr; }
 	Trial::View View() const
@@ -50,7 +56,9 @@ struct Screen {
 		for (;;) {
 			while (k.next < k.list.size()) {
 				const Command c = k.list[k.next++];
+				const double began = Now2();
 				const Together::Answer a = this->order ? this->order(c) : Together::Answer{false, 0, this->w.Do(c, threads)};
+				this->Note(began, "command " + std::to_string(c.what.index()) + (a.result.ok ? "" : ", refused"));
 				if (a.sent) { this->waits.emplace(a.number, std::move(k)); return true; }
 				this->Hear(k, a.result);
 			}
@@ -96,9 +104,25 @@ struct Screen {
 	/** The button of the mouse goes down and up. */
 	void Click(Vec2 p)
 	{
+		/* The game works out what a click would do beside the next steps of the world: RvWorld.cpp, Ponder. */
+		if (this->beside) if (Hand *h = this->hand ? &*this->hand : this->bench.hand ? &*this->bench.hand : nullptr) {
+			Hand over = *h;
+			over.at = p; over.over = true; over.far = 400;
+			if (const Thought t = Think(this->w, over)) {
+				Preview seen;
+				const double start = Now2();
+				std::thread other([&] { seen = t.work(this->w.land); this->longest = std::max(this->longest, Now2() - start); });
+				const Parallel threads = Threads;
+				for (int i = 0; i < 3; i++) this->w.Step(&threads);
+				other.join();
+				this->w.changed.clear();
+			}
+		}
 		for (bool down : {true, false}) if (Hand *h = this->hand ? &*this->hand : this->bench.hand ? &*this->bench.hand : nullptr) {
 			const bool of_bar = !this->hand;
+			const double began = Now2();
 			Reply r = Use(this->w, *h, {p, true, down, 400, 0.05});
+			this->Note(began, "tool " + std::to_string(int(h->ask.window)) + (down ? " down" : " up"));
 			*h = r.hand;
 			if (!r.say.empty()) this->said = r.say;
 			if (r.ask) { this->said = "asks: " + r.ask->input.question; return; }
@@ -179,7 +203,7 @@ static void PlayAsGuest(std::unique_ptr<World> world, Trial::Line line)
 	if (guest.Is() != Together::Role::Guest) return;
 	press(guest, Window::Players, "New company", {});
 	Check(until([&] { return guest.Company() > 1; }, 0.004), "with a company of its own", guest.Company());
-	Screen screen{*guest.Now(), {}, {}, {}, {}, {}, {}, {}, 0};
+	Screen screen{*guest.Now(), {}, {}, {}, {}, {}, {}, {}};
 	screen.me.company = guest.Company(); screen.me.player = guest.Player();
 	screen.order = [&](const Command &c) { return guest.Do(c); };
 	guest.answered = [&](uint32_t number, const Result &r) { screen.Answered(number, r); };
@@ -203,6 +227,8 @@ int main(int argc, char **argv)
 	using namespace rvui;
 	/* All: one after the other in one world, as the game does it with -RvLines. "guest_": by a guest, each in a world of its own. */
 	std::string part = argc > 1 ? argv[1] : "all";
+	const bool beside = part.starts_with("beside_");
+	if (beside) part = part.substr(7);
 	const bool guest = part.starts_with("guest_");
 	if (guest) part = part.substr(6);
 	const Parallel threads = Threads;
@@ -220,9 +246,11 @@ int main(int argc, char **argv)
 			wait(World::MONTH);
 		}
 		if (guest) { PlayAsGuest(std::move(w), Trial::Line(i)); w.reset(); continue; }
-		Screen screen{*w, {}, {}, {}, {}, {}, {}, {}, 0};
-		screen.me.company = 1; screen.me.player = 1;
+		Screen screen{*w, {}, {}, {}, {}, {}, {}, {}};
+		screen.me.company = 1; screen.me.player = 1; screen.beside = beside;
 		Play(screen, Trial::Line(i), wait);
+		if (beside) std::printf("     the longest look beside the world: %.0f ms\n", screen.longest);
+		if (beside) { std::sort(screen.slow.rbegin(), screen.slow.rend()); for (size_t n = 0; n < screen.slow.size() && n < 4; n++) std::printf("     %.1f ms: %s\n", screen.slow[n].first, screen.slow[n].second.c_str()); }
 	}
 	std::printf("%d failed\n", failures);
 	return failures != 0;

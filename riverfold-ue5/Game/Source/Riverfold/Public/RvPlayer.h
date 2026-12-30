@@ -147,6 +147,7 @@ public:
 	rvui::Bench Bench;                       ///< The build bars: one for each kind of transport, and the tool that one of them gave. See Docs/bars.md.
 	rvui::Preview Seen;                      ///< What a click with the tool in the hand would do: marks on the land and words beside the mouse.
 	uint64 SeenKey = 0;
+	uint32 SeenTurn = 0;                     ///< Counts when a tool goes away: answers from before it are not for the next one.
 	int32 BenchDone = 0;                     ///< How often a tool of a bar built something.
 	void OpenBar(int32 Which);               ///< A place in rvui::Bars(). The bar that is open closes.
 	void SyncBench();                        ///< The windows of the bar and of its tool follow the bench.

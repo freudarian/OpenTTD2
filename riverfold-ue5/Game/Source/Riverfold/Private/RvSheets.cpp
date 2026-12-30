@@ -74,7 +74,7 @@ void ARvPlayer::SyncBench()
 		SendUi(Index);
 	}
 	else if (Index >= 0 && !bHand) ClosePane(Index);
-	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr); }
+	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; SeenTurn++; World->WantFresh(nullptr); }
 	bUi = Panes.Num() > 0;
 }
 
@@ -155,7 +155,7 @@ void ARvPlayer::CloseUi()
 {
 	while (Bench.Cancel()) {}
 	while (Panes.Num()) ClosePane(Panes.Num() - 1);
-	Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr);
+	Seen = rvui::Preview(); SeenKey = 0; SeenTurn++; World->WantFresh(nullptr);
 	bUi = false; bUiAsked = false; bHand = false;
 }
 
@@ -204,14 +204,17 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 			const rvui::Thought T = rvui::Think(W, Bench.hand ? *Bench.hand : Hand);
 			if (T.key == SeenKey) return;
 			SeenKey = T.key;
-			Seen = T ? T.work(W.land) : rvui::Preview();
-			World->WantFresh(&Seen);
+			if (T) World->Ponder(SeenTurn, T.work); else { Seen = rvui::Preview(); SeenTurn++; World->WantFresh(nullptr); }
 		});
 	};
+	World->Pondered(SeenTurn, Seen);
+	static const bool bSlow = FParse::Param(FCommandLine::Get(), TEXT("RvSlow"));
+	const double Began = FPlatformTime::Seconds();
+	ON_SCOPE_EXIT { if (const double Took = FPlatformTime::Seconds() - Began; bSlow && Took > 0.004) UE_LOG(LogTemp, Display, TEXT("Riverfold slow hand: %.0f ms%s"), Took * 1000, bHit || !bDown ? TEXT("") : TEXT(", button down")); };
 	/* A short click can go down and up within one frame: the tool sees both. */
 	if (bHit && bOver && !bHandDown) { bHandDown = true; Look(true); }
 	if (HasHand() && bHandDown && !bDown) { bHandDown = false; Look(false); }
-	else if (HasHand() && HandWait >= 0.1) Look(bHandDown);
+	else if (HasHand() && HandWait >= 0.1 && (World->IsStill() || HandWait >= 0.25)) Look(bHandDown); // Rather a frame later than waiting for the rules.
 }
 
 /** Everything that a click does, in the order of Docs/windows.md. */

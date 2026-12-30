@@ -87,6 +87,7 @@ void ARvWorld::Setup()
 	Housed = MakeShared<TQueue<FRvHomes, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Laid = MakeShared<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Thought = MakeShared<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
+	Ponderings = MakeShared<TQueue<TSharedPtr<FPondered>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	MakeWorld();
 
 	/* All pieces of land have the same triangles: a grid, and a skirt that hangs down around it and hides the seams. */
@@ -1282,9 +1283,34 @@ void ARvWorld::WantMark(uint32 Edge)
 	Mark = E ? MakeMark(*E) : nullptr;
 }
 
-void ARvWorld::WantFresh(const rvui::Preview* Seen)
+static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok) : nullptr; }
+void ARvWorld::WantFresh(const rvui::Preview* Seen) { Fresh = Seen ? FreshOf(*Seen, Shared->World->land) : nullptr; }
+
+void ARvWorld::Ponder(uint32 Turn, std::function<rvui::Preview(const Terrain&)> Work)
 {
-	Fresh = Seen && Seen->shown && Seen->after && !Seen->edges.empty() ? MakeFresh(*Seen->after, Seen->edges, Shared->World->land, Seen->ok) : nullptr;
+	if (bPondering) { NextTurn = Turn; NextPonder = MoveTemp(Work); return; }
+	bPondering = true;
+	UE::Tasks::Launch(TEXT("RvPonder"), [Shared = Shared, Out = Ponderings, Turn, Work = MoveTemp(Work)] {
+		TSharedPtr<FPondered> Done = MakeShared<FPondered>();
+		Done->Turn = Turn;
+		if (const FRvReading May(*Shared); May) { Done->Seen = Work(Shared->World->land); Done->Look = FreshOf(Done->Seen, Shared->World->land); }
+		Out->Enqueue(MoveTemp(Done));
+	}, UE::Tasks::ETaskPriority::High);
+}
+void ARvWorld::Pondered(uint32 Turn, rvui::Preview& Seen)
+{
+	TSharedPtr<FPondered> Done;
+	while (Ponderings->Dequeue(Done))
+	{
+		bPondering = false;
+		if (Done->Turn != Turn) continue; // Of a tool that went away.
+		Seen = MoveTemp(Done->Seen);
+		Fresh = MoveTemp(Done->Look);
+	}
+	if (bPondering || !NextPonder) return;
+	auto Work = MoveTemp(NextPonder);
+	NextPonder = nullptr;
+	if (NextTurn == Turn) Ponder(Turn, MoveTemp(Work));
 }
 
 /** Plans on a worker thread. When the mouse moves faster than that, only the newest place counts. */
