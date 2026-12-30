@@ -168,6 +168,7 @@ void ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		{
 			rvui::Ask Next = *Act.go;
 			if (Act.about_new) Next.about = Made;
+			if (Next.window == rvui::Window::Map) { ShowMap(true, &Next); return; } // Beside this window, which stays.
 			const int32 From = PaneOf(Slot);
 			OpenUi(Next, From < 0 ? -2 : From, bInPlace); // -2: from a window that is gone, so the tools of the game stay as they are.
 		}

@@ -177,11 +177,11 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::Pause) || Hit(EKeys::P)) World->Pace = World->Pace > 0 ? 0 : 1;
 	if (Hit(EKeys::Add) || Hit(EKeys::Equals)) World->Pace = World->Pace >= 2 ? 4 : World->Pace >= 1 ? 2 : 1;
 	if (Hit(EKeys::Subtract) || Hit(EKeys::Hyphen)) World->Pace = World->Pace > 2 ? 2 : 1;
-	if (Hit(EKeys::M) && World->Now().Map) { bChart = !bChart; World->WantChart(bChart); }
+	if (Hit(EKeys::M) && World->Now().Map) ShowMap(!bChart);
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
 	if (Hit(EKeys::Escape) && bMenu) bMenu = false;
 	else if (Hit(EKeys::Escape) && (bUiAsked || bHand) && EscapeUi()) {}
-	else if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (!bTest) bMenu = true; }
+	else if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (bChart) ShowMap(false); else if (!bTest) bMenu = true; }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
 	if ((Tool == RvDrawTrack || Tool == RvDrawRoad) && Hit(EKeys::J)) bOpens = !bOpens;
@@ -232,18 +232,12 @@ void ARvPlayer::Play(float Delta)
 	}
 	const bool bInWindow = bMouse && Window.bIsValid && Window.IsInside(Now);
 	bOverBar |= bInWindow;
-	/* A click on the map window goes there. */
-	if (bMouse && bChart && ChartBox.bIsValid && ChartBox.IsInside(Now))
-	{
-		bOverBar = true;
-		if (const auto Shown = World->Now().Overview; Shown && Hit(EKeys::LeftMouseButton))
-		{
-			const FVector2D Part = (Now - ChartBox.Min) / ChartBox.GetSize();
-			GoTo(FVector2D((Part.X * 2 - 1) * Shown->Half.X, (1 - Part.Y * 2) * Shown->Half.Y), FMath::Max(300.0, WantedDistance));
-		}
-	}
+	/* The map window lies above the names and the other windows. */
+	const int32 Turned = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
+	const bool bOnMap = MapMouse(bMouse, Now, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Turned);
+	bOverBar |= bOnMap;
 	/* What was drawn last lies on top. */
-	if (bMouse) for (int32 i = Buttons.Num() - 1; i >= 0; i--)
+	if (bMouse && !bOnMap) for (int32 i = Buttons.Num() - 1; i >= 0; i--)
 	{
 		if (!Buttons[i].Box.IsInside(Now)) continue;
 		bOverBar = true;
@@ -265,7 +259,7 @@ void ARvPlayer::Play(float Delta)
 	}
 	Mouse = Now;
 
-	const int32 Wheel = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
+	const int32 Wheel = bOnMap ? 0 : Turned;
 	if (const int32 Under = PaneOf(UiOver); Wheel != 0 && bInWindow && Under >= 0) { Panes[Under].Ask.from = FMath::Max(0, Panes[Under].Ask.from - Wheel * 3); SendUi(Under); }
 	else if (Wheel != 0 && bInWindow) Scroll = FMath::Max(0, Scroll - Wheel * 3);
 	else if (Wheel != 0)
@@ -805,6 +799,25 @@ void ARvPlayer::PressKeys(float Delta)
 		ClickButton(ERvAct::Music, 2);
 		ClickButton(ERvAct::Music, 7);
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bMusic && !RvJukebox().Paused(), TEXT("the music player closes and the music goes on")); }});
+		/* The map window: its button, another view, the wheel, a click on a vehicle, and the key. */
+		ClickButton(ERvAct::Sheet, 1001);
+		Steps.Add({2, [] {}, [=, this] { Check(MapReady(), TEXT("the button on the bar opens the map")); OldCount = MapTab(); }});
+		auto ToMap = [&](int32 What, const TCHAR* Name) { Steps.Add({0.2, [=, this] { FVector2D At; if (MapFind(What, At)) PC->SetMouseLocation(At.X, At.Y); else Check(false, Name); }, [] {}}); };
+		ToMap(0, TEXT("the map has a button for another view"));
+		Steps.Add(Tap(EKeys::LeftMouseButton));
+		Steps.Add({0.3, [] {}, [=, this] { Check(MapTab() != OldCount, TEXT("a click chooses another view of the map")); }});
+		ToMap(2, TEXT("the map shows land"));
+		Steps.Add({0.1, [=, this] { OldDistance = WantedDistance; OldFocus = WantedFocus; Key(EKeys::MouseScrollUp, true); }, [=, this] { Key(EKeys::MouseScrollUp, false); Check(WantedDistance == OldDistance, TEXT("the wheel over the map does not move the camera")); }});
+		Steps.Add(Tap(EKeys::LeftMouseButton));
+		Steps.Add({0.4, [] {}, [=, this] { Check(FVector::Dist2D(WantedFocus, OldFocus) > 1, TEXT("a click on the map moves the camera there")); }});
+		ToMap(3, TEXT("the map has a button for the whole region"));
+		Steps.Add(Tap(EKeys::LeftMouseButton));
+		Steps.Add({0.3, [] {}, [] {}});
+		ToMap(1, TEXT("the map shows a vehicle"));
+		Steps.Add(Tap(EKeys::LeftMouseButton));
+		Steps.Add({0.4, [] {}, [=, this] { Check(bUi && FrontUi() && FrontUi()->window != rvui::Window::Fleet && bChart, TEXT("a click on a vehicle in the map opens its window")); CloseUi(); }});
+		Steps.Add(Tap(EKeys::M));
+		Steps.Add({0.2, [] {}, [=, this] { Check(!bChart, TEXT("M closes the map")); }});
 		Steps.Add(Tap(EKeys::F3));
 		Steps.Add({0.2, [] {}, [=, this] { Check(Sheet == RvTowns, TEXT("F3 opens the list of towns")); }});
 		ClickButton(ERvAct::Town, -1);
@@ -905,6 +918,7 @@ void ARvPlayer::RunTest(float Delta)
 	if (bFilm && !bShots) { Film(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSpans"))) { ShootSpans(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvSheets"))) { ShootSheets(Delta); return; }
+	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvMapWindow"))) { ShootMap(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvGround"))) { ShootGround(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvRoads"))) { ShootRoads(Delta); return; }
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvBends")))

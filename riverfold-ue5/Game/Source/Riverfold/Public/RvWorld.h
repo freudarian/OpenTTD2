@@ -185,7 +185,8 @@ public:
 	bool bHold = false;  ///< The main menu lies over the world: time stands still.
 	FString LoadedFrom;  ///< The saved game that this world came from. Empty: a new one.
 	double Pace = 1; ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
-	void WantChart(bool bOn); ///< The map window is open or not.
+	void WantChart(bool bOn) { bChart = bOn; } ///< The map window is open or not.
+	TFunction<void(const rv::World& W, double Seconds, const rv::Parallel& Threads)> WhenStill; ///< The map window looks at the world here: at most once in a frame, on the thread of the game, while the rules stand still. Seconds: real ones since the last time.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
 	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.
 	FVector ViewWay = FVector(1, 0, 0);      ///< Where the camera looks.
@@ -250,6 +251,8 @@ protected:
 	int32 Busy = 0, BusyPlants = 0, Frame = 0;
 	bool bComplete = false;
 	double SimTime = 0;
+	bool bChart = false;
+	double SinceStill = 0;
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Moment;
 	UE::Tasks::TTask<FRvStepped> Stepping;
 	TSharedPtr<TQueue<FString, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Written; ///< Answers of the saving.

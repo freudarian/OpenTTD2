@@ -12,6 +12,7 @@
 
 class ARvWorld;
 class UCameraComponent;
+struct FRvMap;
 
 /** The numbers of the tools on the bar. The brushes come first, in the order of rv::Brush. */
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
@@ -129,8 +130,16 @@ public:
 	bool bMenu = false; ///< The main menu lies over the world.
 	uint32 Subject = 0;                ///< The town or industry of the window.
 	void OpenSheet(int32 New, uint32 About = 0);
-	bool bChart = false;               ///< The map window, key M.
-	FBox2D ChartBox = FBox2D(ForceInit); ///< Where its picture is on the screen.
+	/* The map window, key M. See RvMap.cpp. */
+	bool bChart = false;
+	TSharedPtr<FRvMap> Chart;
+	FRvMap& MapOf();
+	void ShowMap(bool bOn, const rvui::Ask* As = nullptr);
+	bool MapMouse(bool bMouse, const FVector2D& At, bool bPressed, bool bDown, int32 Wheel);
+	void MapStill(const rv::World& W, double Seconds, const rv::Parallel& Threads);
+	bool MapReady() const;
+	int32 MapTab() const;
+	bool MapFind(int32 What, FVector2D& At) const;
 	bool bNames = true;                ///< Of towns and stations, in the world.
 	std::optional<rv::Page> Paper;     ///< The page that lies open.
 	double PaperUntil = 0;
@@ -175,6 +184,7 @@ private:
 	bool StageCrash();
 	void ShootSpans(float Delta);
 	void ShootSheets(float Delta);
+	void ShootMap(float Delta);
 	void ShootGround(float Delta);
 	void ShootRoads(float Delta);
 	void ShootCanals(float Delta);
@@ -234,8 +244,8 @@ private:
 	void DrawNames(ARvPlayer& P, float S);
 	void DrawSheet(ARvPlayer& P, float S);
 	void DrawChart(ARvPlayer& P, float S);        ///< The map window.
-	UPROPERTY() TObjectPtr<class UTexture2D> ChartTexture;
-	const void* ChartShown = nullptr;
+	UPROPERTY() TObjectPtr<class UTexture2D> MapTexture[2]; ///< The land, and what the view shows over it.
+	uint32 MapShown[2] = {0, 0};                  ///< The numbers of the pictures in them.
 	void DrawMenu(ARvPlayer& P, float S);
 	void DrawUi(ARvPlayer& P, float S);
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.

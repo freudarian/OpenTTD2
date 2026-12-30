@@ -130,8 +130,6 @@ struct FRvWorksInfo
 	TArray<FString> Takes, Makes;
 };
 struct FRvNewsLine { FString Date, Text; FVector2D Place = FVector2D::ZeroVector; bool bPlace = false; };
-/** The whole map from above with all that is built, and the vehicles on it. Made once in a second while the map window is open. */
-struct FRvChart { int32 Size = 0; TArray<FColor> Pixels; std::vector<rv::Dot> Dots; FVector2D Half = FVector2D::ZeroVector; };
 
 /** Another company, for the window with all of them. */
 /** What the player chooses for a new game. */
@@ -192,7 +190,6 @@ struct FRvMoment
 	std::vector<rv::RoadWreck> RoadWrecks;
 	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> Infos;
 	TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> Books;
-	TSharedPtr<const FRvChart, ESPMode::ThreadSafe> Overview;   ///< Only while the map window is open.
 	std::vector<rv::Train> Trains;
 	int32 Day = 0;                                           ///< Of the money clock.
 	rv::Date Date;

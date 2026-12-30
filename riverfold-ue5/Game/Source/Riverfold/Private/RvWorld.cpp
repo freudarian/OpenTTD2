@@ -263,8 +263,6 @@ std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); r
 void ARvWorld::ClosePage() { FScopeLock Lock(&Shared->DeskLock); if (Shared->Desk) Shared->Desk->ClosePage(FPlatformTime::Seconds()); }
 
 int32 GRvLinesMade = 0, GRvLandMade = 0, GRvTiles = 0; // Counted for -RvSlow.
-static std::atomic<bool> GWantChart{false}; ///< The map window is open.
-void ARvWorld::WantChart(bool bOn) { GWantChart = bOn; }
 
 /* The open window of the library Ui. A step makes it again some times in a second; a click makes it at once, also while the game is paused. */
 static FCriticalSection GUiLock;
@@ -303,32 +301,6 @@ rvui::Reply ARvWorld::UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse)
 	if (!Shared || !Shared->World) return None;
 	Settle();
 	return rvui::Use(*Shared->World, Hand, Mouse);
-}
-
-/** The land with roads, tracks, buildings and stations on it, and where the vehicles are. */
-static TSharedPtr<const FRvChart, ESPMode::ThreadSafe> TakeChart(const World& W)
-{
-	constexpr int32 SIZE = 512;
-	static std::shared_ptr<const MapPlan> LandOf;
-	static std::vector<uint8_t> Land;
-	const std::shared_ptr<const MapPlan> Map = W.Map();
-	if (!Map) return nullptr;
-	if (Map != LandOf) { Land = Map->Picture(SIZE, SIZE, Many, false); LandOf = Map; }
-	auto Out = MakeShared<FRvChart, ESPMode::ThreadSafe>();
-	const Vec2 Half = Map->Half();
-	Out->Size = SIZE;
-	Out->Half = FVector2D(Half.x, Half.y);
-	const std::vector<uint32_t> Over = DrawMap(W, MapView::Network, Half * -1, Half, SIZE, SIZE, 1);
-	Out->Pixels.SetNumUninitialized(SIZE * SIZE);
-	for (int32 i = 0; i < SIZE * SIZE; i++)
-	{
-		const uint32 C = size_t(i) < Over.size() ? Over[i] : 0;
-		const int32 A = C >> 24;
-		const int32 R = Land.size() >= size_t(i) * 3 + 3 ? Land[i * 3] : 0, Gn = Land.size() >= size_t(i) * 3 + 3 ? Land[i * 3 + 1] : 0, B = Land.size() >= size_t(i) * 3 + 3 ? Land[i * 3 + 2] : 0;
-		Out->Pixels[i] = FColor(uint8((R * (255 - A) + int32((C >> 16) & 255) * A) / 255), uint8((Gn * (255 - A) + int32((C >> 8) & 255) * A) / 255), uint8((B * (255 - A) + int32(C & 255) * A) / 255), 255);
-	}
-	Out->Dots = DotsOn(W, Half * -1, Half);
-	return Out;
 }
 
 static std::atomic<float> GViewX{0}, GViewY{0}; ///< Where the camera is, for the thread of the rules.
@@ -564,7 +536,6 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 		M->Books = TakeBooks(W);
 	}
 	else { M->Books = Before->Books; M->Life = Before->Life; M->Towns = Before->Towns; }
-	if (GWantChart) M->Overview = !Before || !Before->Overview || W.tick % 20 == 0 ? TakeChart(W) : Before->Overview;
 	for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot])
 	{
 		const uint32 Version = GUiVersion[Slot];
@@ -2198,12 +2169,19 @@ void ARvWorld::MoveTrains(float Delta)
 {
 	/* The world moves in fixed steps of 1/20 s. What you see lies between the last two steps. The next one starts early, so that it is ready in time. */
 	SimTime += FMath::Min(Delta, 0.25f) * (bHold ? 0 : Pace);
+	SinceStill += Delta;
+	bool bLooked = !bChart || !WhenStill;
+	auto Look = [&] { if (bLooked || Stepping.IsValid()) return; static const Parallel Threads = Many; bLooked = true; WhenStill(*Shared->World, SinceStill, Threads); SinceStill = 0; };
 	while (SimTime >= World::STEP)
 	{
 		if (!Stepping.IsValid()) StartStep();
 		if (!Stepping.IsCompleted() && SimTime < 3 * World::STEP) break;
 		Settle();
+		Look(); // Also here: when the time goes fast, the next step begins at once.
 	}
+	/* While the game is paused, a step that was started early would never be taken over, and the map would wait for ever. */
+	if (!bLooked && (bHold || Pace <= 0) && Stepping.IsValid() && Stepping.IsCompleted()) Settle();
+	Look();
 	if (!Stepping.IsValid() && SimTime > World::STEP * 0.3) StartStep();
 	const std::vector<rv::Train>& Trains = Moment->Trains;
 	const double Behind = FMath::Max(0.0, World::STEP - SimTime);
