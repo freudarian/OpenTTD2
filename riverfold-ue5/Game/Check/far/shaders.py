@@ -10,7 +10,7 @@ def cpp(t):
 out = ['/* Made by shaders.py. */', cpp(raw('* Helpers =')).replace('float3 RvD(FWSVector3 v) { return WSDemote(v); }', '')]
 m = re.search(r'TEXT\("(float2 P = RvD\(WP\)[^"]*float old[^"]*)"\)', S)
 out.append('static float SnowHere(float3 WP) {' + cpp(m.group(1)) + '}')
-ARGS = 'float3 WP, float3 Cam, float4 VC, float3 N, float2 UV0, float2 UV1, float2 UV2, float Wet, float White, float World, float3 &Bump, float &Rough, float &Metal, float &Spec, float &Op'
+ARGS = 'float3 WP, float3 Cam, float4 VC, float3 N, float2 UV0, float2 UV1, float2 UV2, float Wet, float White, float World, float Grass, float3 &Bump, float &Rough, float &Metal, float &Spec, float &Op'
 def add(name, text, before=''): out.append('static float3 %s(%s) { %s\n%s\n}' % (name, ARGS, before, cpp(text)))
 add('Land', raw('K(TEXT("M_Land"))'))
 add('River', raw('M_River'))
