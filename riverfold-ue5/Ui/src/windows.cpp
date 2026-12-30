@@ -8,6 +8,7 @@
 #include "rvui/game.h"
 #include "rvui/keys.h"
 #include "rvui/music.h"
+#include "rvui/notes.h"
 #include "rvui/style.h"
 #include "rvui/vehicles.h"
 
@@ -26,6 +27,7 @@ static std::vector<const std::vector<Maker> *> Lists()
 		&MusicWindows(),
 		&KeyWindows(),
 		&CameraWindows(),
+		&NoteWindows(),
 	};
 }
 static const Maker *Of(Window window) { for (const auto *list : Lists()) for (const Maker &m : *list) if (m.window == window) return &m; return nullptr; }

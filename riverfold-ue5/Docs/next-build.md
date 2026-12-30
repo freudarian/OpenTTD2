@@ -160,9 +160,9 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 
 # The build after that (version 31)
 
-This branch joins 9ycqxj 9eb6bb228 (version 30), 0hgo8s ed26e859a (rivals with trains, no world lost, the running news), 69k0le 2dbf63086 (a world from a picture of heights, files picked inside the game, a report after a bad end) and xop689 23c491d1 (smoke of what has broken down, the sound of road works). Never built in Unreal.
+This branch joins 9ycqxj 9eb6bb228 (version 30), 0hgo8s ed26e859a (rivals with trains, no world lost, the running news), 69k0le b8ed251ed (a world from a picture of heights, files picked inside the game, a report after a bad end, and rows 18 to 23 of [connect.md](connect.md)) and xop689 23c491d1 (smoke of what has broken down, the sound of road works). Never built in Unreal.
 
-`RvMakeAssets -RvSounds` once: `near_digger`, `near_drill` and `near_drill2` are new. No new pieces and no new materials. New files that must be compiled: `RvTicker`, `RvReports`, `UiTicker`, `UiHeights`, `UiFiles`, `UiBlackBox`.
+`RvMakeAssets -RvSounds` once: `near_digger`, `near_drill` and `near_drill2` are new. No new pieces and no new materials. New files that must be compiled: `RvTicker`, `RvReports`, `RvPress`, `UiNotes`, `UiTicker`, `UiHeights`, `UiFiles`, `UiBlackBox`.
 
 | Look at | Switch |
 | --- | --- |
@@ -171,6 +171,7 @@ This branch joins 9ycqxj 9eb6bb228 (version 30), 0hgo8s ed26e859a (rivals with t
 | **No world is lost**: play without saving, then load another game or begin a new one. The world that was left stands in the list of saved games. [loop.md](loop.md) | - |
 | **A world from a picture of heights**: "New game", choose a PNG from the folder that the game opens. The preview shows it, and the hills stand where they are white, not turned or mirrored: north is up. [windows.md](windows.md) | - |
 | **A report after a bad end**, on the own computer only. [reports.md](reports.md). It says goodbye when the world goes, so a break later, while the program itself ends, makes no report. Start and quit once: the next start must not say that something went wrong. | - |
+| **Rows 18 to 23 of [connect.md](connect.md)**: percentages above vehicles, advice, yearly books, size and place of windows, the face of who refuses, the newspaper in three prints with pictures, the land as a picture. Most risky: 18 (sizes and places) and 19 (the picture in the newspaper, which may cost a jerk). | 19: `-RvNoPress` |
 | **Broken trains and ships** smoke darkly above the engine or the funnel, and stop when they go on. [near.md](near.md) | `-RvNoTrouble` |
 | **Road works** can be heard: ask a council for them, and stand beside the digger by day. | `-RvNoNature` |
 

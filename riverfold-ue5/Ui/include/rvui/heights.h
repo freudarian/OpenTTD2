@@ -1,6 +1,7 @@
 // Riverfold: a world from a picture of heights: a PNG, light is high. See Docs/windows.md.
 #pragma once
 #include "rv/map.h"
+#include "rv/world.h"
 #include <string>
 
 namespace rvui {
@@ -19,5 +20,13 @@ std::string ReadHeights(const std::string &png, rv::HeightPicture &out);
 
 /** Puts it in the land of the next game: with the shape of the picture, as far as maps can have it. */
 void UseHeights(rv::MapChoices &map, rv::HeightPicture picture);
+
+/**
+ * The land as it lies now, with everything that players did to it, as a PNG of 16 bits that ReadHeights understands: the sea is black, and light is high.
+ * How high the highest place is stands in it too, so that a new game with it has the same hills. It only reads the world. Put it in the folder of RvFilesFolder, where New game finds it.
+ */
+std::string LandPicture(const rv::World &world, const rv::Parallel &parallel, int widest = PICTURE_KEEPS);
+/** A name that every computer can have for a file. Empty: "Land". */
+std::string FileNameOf(const std::string &name);
 
 } // namespace rvui

@@ -73,6 +73,23 @@ void ARvPlayer::WatchWorld()
 	/* The result. A saved game from after the end does not show it again. */
 	if (SeenEnd >= 0 && Books->End && int64(Books->End) != SeenEnd) { RvBestIsDue(); Come(rvui::Window::Final); }
 	SeenEnd = Books->End;
+	if (World->Now().Tick < SeenTick) SeenYear = -1;
+	SeenTick = World->Now().Tick;
+	/* The books of the year that has just ended, with a sound that says how it went. Not over a menu, and not when they lie open already. */
+	if (SeenYear > 0 && Books->Closed.year > SeenYear && GRvTaste.year_books && !Shows(rvui::Window::Final))
+	{
+		if (!Shows(rvui::Window::Books)) Come(rvui::Window::Books);
+		Noted Once;
+		Once.sound = Books->Closed.good ? Sound::Fanfare : Sound::Warning; Once.everywhere = true; Once.loud = 0.7;
+		World->SoundOnce(Once);
+	}
+	SeenYear = Books->Closed.year ? Books->Closed.year : FMath::Max(SeenYear, 1); // A company without a whole year: its first books come, too.
+	/* A vehicle that needs attention, in a small window. One at a time: the next one waits until this one is read. */
+	if (!Shows(rvui::Window::Advice) && !World->Evening->Now.bMenu) if (const auto Is = World->NextAdvice())
+	{
+		rvui::Ask Me; Me.company = RvMe(); Me.player = RvSeat();
+		OpenUi(rvui::AdviceAsk(*Is, Me), -2);
+	}
 }
 
 /** What the player chose about news belongs to the player, so it is kept with the settings. */
@@ -377,44 +394,6 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 	}
 }
 
-/** A page of the newspaper at the right. It goes away by itself. */
-void ARvHud::DrawPaper(ARvPlayer& P, float S)
-{
-	const double Now = FPlatformTime::Seconds();
-	if (!P.Paper)
-	{
-		P.Paper = P.World->NextPage();
-		if (P.Paper) P.PaperUntil = Now + FMath::Max(6.0, P.Paper->seconds);
-	}
-	if (!P.Paper) return;
-	if (Now > P.PaperUntil) { P.Paper.reset(); return; }
-	UFont* Font = GEngine->GetMediumFont();
-	const FLinearColor Print(0.05f, 0.04f, 0.03f);
-	const float W = 460 * S, X = Canvas->ClipX - W - 14 * S;
-	const TArray<FString> Head = Wrap(RvOwn(Str(P.Paper->headline)), W - 40 * S, Font, 1.6f * S), Lines = Wrap(RvOwn(Str(P.Paper->text)), W - 40 * S, Font, 1.05f * S);
-	const float High = (128 + Head.Num() * 31 + Lines.Num() * 22) * S;
-	float Y = Canvas->ClipY - 130 * S - High;
-	auto Middle = [&](const FString& T, float Size) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); WriteText(T, Print, X + (W - Tw) / 2, Y, Font, Size * S); };
-	const FBox2D Page(FVector2D(X, Y), FVector2D(X + W, Y + High));
-	DrawRect(FLinearColor(0, 0, 0, 0.4f), X + 5 * S, Y + 5 * S, W, High);
-	DrawRect(FLinearColor(0.80f, 0.75f, 0.62f), X, Y, W, High);
-	Y += 10 * S;
-	Middle(Str(P.Paper->paper), 1.5f);
-	Y += 32 * S;
-	DrawRect(Print, X + 16 * S, Y, W - 32 * S, 2 * S);
-	Y += 4 * S;
-	Middle(RvOwn(Str(P.Paper->date)), 0.9f);
-	Y += 20 * S;
-	DrawRect(Print, X + 16 * S, Y, W - 32 * S, 1 * S);
-	Y += 10 * S;
-	for (const FString& L : Head) { Middle(L, 1.6f); Y += 31 * S; }
-	for (const FString& L : Lines) { WriteText(L, Print, X + 20 * S, Y, Font, 1.05f * S); Y += 22 * S; }
-	Y += 9 * S;
-	float Bx = X + 20 * S;
-	if (P.Paper->has_place) Button(P, TEXT("Show"), Bx, Y, S, ERvAct::PagePlace, 0, true, true);
-	Button(P, TEXT("Close"), Bx, Y, S, ERvAct::ClosePage, 0, true, true);
-}
-
 /** Pictures of the windows, with -RvShots -RvSheets. */
 void ARvPlayer::ShootSheets(float Delta)
 {
@@ -460,9 +439,9 @@ void ARvPlayer::ShootSheets(float Delta)
 				Page Sheet;
 				Sheet.paper = "The Riverfold Lantern"; Sheet.date = TextOf(World->Now().Date);
 				Sheet.headline = "First train arrives!"; Sheet.text = "Citizens celebrate. The first train of the company has arrived at the station, and many people came to see it.";
-				Sheet.seconds = 60; Sheet.has_place = true;
+				Sheet.seconds = 60; Sheet.has_place = true; Sheet.era = EraOf(World->Now().Date.year); Sheet.x = int32(World->Home().x * 1000); Sheet.y = int32(World->Home().y * 1000);
 				Paper = Sheet;
-				PaperUntil = FPlatformTime::Seconds() + 60;
+				PaperUntil = FPlatformTime::Seconds() + 60; bPageNew = true;
 				bChart = false; World->WantChart(false);
 				OpenSheet(RvGame);
 				break;

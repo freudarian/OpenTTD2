@@ -11,6 +11,7 @@ The news itself is part of the world: `Economy::news`, written with `Economy::Te
 3. `Page` has everything for the newspaper: the name of the paper, date, headline, text, the era of the print, and what the picture shows: the place, a vehicle, the manager's face, or nothing. A click goes to the place. Call `ClosePage` when the player closes it early.
 4. `past` and `Find(words, group)` are for the window with old news. Lines with `has_place` can be clicked.
 5. "Paused" and "saving" in the lower line come from the game itself.
+6. **Who asks what in the game.** `ARvWorld` reads the news and gives pages, lines and advice (`NextPage`, `NextAdvice`; the company is the one of the player at this computer). `RvPress.cpp` draws the page, `rvui::PressOf` says what its picture is. `WatchWorld` in `RvWindows.cpp` opens the advice as a small window (`rvui/notes.h`), one at a time.
 
 ## For vehicles and towns
 
@@ -21,8 +22,10 @@ The news itself is part of the world: `Economy::news`, written with `Economy::Te
 ## Choices, so that they can be changed
 
 - Print with engravings until 1929, black and white until 1985, then colour.
+- The picture follows the print: brown paper with fine lines like an engraving, then grey on grey paper, then colours and a red band. A place is photographed from the air at that moment, 250 m away and from another side for each page. Above it there may be nothing to see for the first moments: then the frame is empty, three seconds at most. `-RvNoPress` leaves the pictures of places out. A manager has a portrait in the same print, a vehicle its icon and its name.
 - Each kind of news has several headlines, which take turns. New ones can be added to the list in `paper.cpp`.
 - Nine groups of news, each off, small or a page, separately for the player's company and for everything else. First arrivals of others are small. What stations take is small for the player and off for others.
 - A page stays 14 seconds, with 6 seconds of rest after it. At most 2 pages and 5 lines wait. What is too much becomes one line, such as "12 industries produce more", or stays in the list.
+- After loading a game nothing is said about what was wrong already, until it gets worse with another vehicle. Only the choice "a window" opens a window; "a line" stays a line.
 - One piece of advice in 45 seconds, the most urgent kind first, with a remedy. The same vehicle comes back after a year.
 - All texts are in English in the code for now, like the other rules. Translations need numbers in place of texts everywhere at once.

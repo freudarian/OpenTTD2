@@ -819,6 +819,7 @@ double WideOf(Window window)
 		case Window::Stations: case Window::Towns: case Window::Industries: return 820;
 		case Window::AddOrders: return 460;
 		case Window::Music: return 440;
+		case Window::Advice: return 480;
 		case Window::PlaceDepot: case Window::PlaceStation: case Window::PlaceStop: case Window::PlaceSignals: case Window::PlaceDock: case Window::PlaceAirport: case Window::Mould: case Window::Draw: return 460;
 		case Window::Beside: case Window::Airfield: case Window::RailBar: case Window::RoadBar: case Window::TramBar: case Window::WaterBar: case Window::AirBar: case Window::LandBar: return 620;
 		default: return IsTool(window) ? 520 : 720;

@@ -159,6 +159,7 @@ void ARvPlayer::Play(float Delta)
 		RvNote(FString::Printf(TEXT("%d-%02d-%02d, pace %.1f, %.1f ms a picture, %.1f GB in use"), int32(Day.year), int32(Day.month), int32(Day.day), World->Pace(), Delta * 1000, double(FPlatformMemory::GetStats().UsedPhysical) / (1024.0 * 1024 * 1024)));
 	}
 	if (!bMenu) WatchWorld();
+	if (bPageNew) OpenPage();
 	else if (World->Evening->bStopped && !World->Evening->Now.bCovers) { World->Evening->bStopped = false; ShowShelf(rvui::Window::Reports); } // The last time did not end well.
 	if (bAway) { PlaceCamera(Delta); return; }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
@@ -252,6 +253,16 @@ void ARvPlayer::Tell(const FString& Text, bool bGood)
 	Message = Text;
 	bGoodNews = bGood;
 	MessageTime = 5;
+	MessageFace.reset();
+	/* When a rival is in the way, the player sees who. */
+	if (bGood || !World || !World->Now().Map || !(Text.Contains(TEXT("compan")) || Text.Contains(TEXT("belongs")))) return;
+	const std::optional<rv::Vec2> At = bHasPoint ? std::optional<rv::Vec2>(rv::Vec2{Point.X, Point.Y}) : std::nullopt;
+	World->WithWorld([&](const rv::World& W) {
+		const uint8 Who = rvui::RefusedBy(W, RvMe(), TCHAR_TO_UTF8(*Text), At);
+		if (!Who) return;
+		MessageFace = rvui::FaceOf(W, Who);
+		if (const auto C = W.Money()->companies.find(Who); C != W.Money()->companies.end()) MessageFrom = FString(UTF8_TO_TCHAR(C->second.name.c_str()));
+	});
 }
 
 /** What the evening has to say: that a game was saved, or why not. And windows that open by themselves. */
@@ -1657,6 +1668,19 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	float W = 0, H = 0;
 	GetTextSize(Text, W, H, Font, S * 1.1f);
 	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - 112 * S;
+	if (P.MessageTime > 0 && P.MessageFace)
+	{
+		/* The manager who does not want it, with the name of the company below the words. */
+		const float Wide = 56 * S, High = Wide * 1.25f, From = Y + H + 8 * S - High;
+		float Nw = 0, Nh = 0;
+		GetTextSize(RvAsIs(P.MessageFrom), Nw, Nh, Font, S * 0.95f);
+		const float All = FMath::Max(W, Nw), Left = (Canvas->ClipX - All) / 2 + Wide / 2;
+		PaperBox(Left - Wide - 22 * S, From - 8 * S, All + Wide + 38 * S, High + 16 * S, 0, true);
+		DrawFace(*P.MessageFace, Left - Wide - 12 * S, From, Wide);
+		WriteText(Text, Pale, Left, From + 10 * S, Font, S * 1.1f);
+		WriteText(RvAsIs(P.MessageFrom), Soft, Left, From + 36 * S, Font, S * 0.95f);
+		return;
+	}
 	PaperBox(X - 14 * S, Y - 6 * S, W + 28 * S, H + 12 * S, 0, P.MessageTime > 0 && !P.bGoodNews);
 	WriteText(Text, Pale, X, Y, Font, S * 1.1f);
 }
@@ -1759,7 +1783,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	/* The words for the picture under the mouse, after a short wait. */
 	if (TipNow != TipWas) { TipWas = TipNow; TipSince = FPlatformTime::Seconds(); }
 	static const bool bTipsAtOnce = FParse::Param(FCommandLine::Get(), TEXT("RvTips"));
-	if (!TipNow.IsEmpty() && (bTipsAtOnce || FPlatformTime::Seconds() - TipSince > 0.35))
+	if (!TipNow.IsEmpty() && (bTipsAtOnce || FPlatformTime::Seconds() - TipSince > GRvTaste.tip_wait / 1000.0))
 	{
 		if (Look) DrawWordsAtMouse(rvui::TipPage(TCHAR_TO_UTF8(*RvBare(TipNow)), PaperLook(), Look->Atlas), 14 * S, 24 * S);
 	}

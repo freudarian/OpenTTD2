@@ -164,7 +164,7 @@ static void TestSettings()
 		ReadLikes(back, TextOfLikes(*taste));
 		if (!(back == *taste)) { same = false; std::printf("     %s\n", TextOfLikes(*taste).c_str()); }
 	}
-	Check(good && used.size() == 27, "every button of the page, by chance", double(used.size()));
+	Check(good && used.size() == 29, "every button of the page, by chance", double(used.size()));
 	Check(same, "kept as text and read again");
 	/* Every choice in all pages of the settings stays, except those that the game keeps in its own way: volumes, whose music, and keys. */
 	bool all_stay = true;
@@ -291,7 +291,30 @@ static void TestFrames()
 	}
 	Check(inside, "100,000 windows on other screens, all to be seen");
 	Check(stays, "and on the same screen exactly where they were");
+	/* Sizes that a player can choose, and edges that windows cling to. */
+	bool fits = true, clings = true;
+	for (int i = 0; i < 20000; i++) {
+		const Screen s{double(random(200, 5000)), double(random(200, 3000)), double(random(0, 60)), double(random(0, 100))};
+		const double usual = random(300, 900);
+		const Size size = Fitting({double(random(-500, 6000)), double(random(-500, 6000))}, usual, s);
+		fits &= size.wide <= s.wide && size.high <= s.high && size.wide >= std::min(180.0, s.wide) && size.high > 0;
+		const Box box{double(random(0, 3000)), double(random(0, 2000)), 400, 300}, to = Cling(box, s, {{500, 300, 400, 300}});
+		clings &= std::abs(to.x - box.x) <= 9.001 && std::abs(to.y - box.y) <= 9.001 && to.wide == box.wide && to.high == box.high;
+	}
+	Check(fits, "each size fits on its screen");
+	Check(clings, "a window never jumps further than nine points");
+	const Box side = Cling({906, 304, 400, 300}, small, {{500, 300, 400, 300}});
+	Check(at(side, 908, 300) || at(side, 900, 300), "beside another one it lies straight", side.x);
+	Check(at(Cling({4, 60, 400, 300}, small, {}), 0, 60) && at(Cling({4, 50, 400, 300}, small, {}), 0, 48), "at the edge, too");
+	/* A page that is lower than the player allows: only its place counts. */
+	Frames low;
+	low.Put(b, {100, 700, 500, 200}, small, false);
+	low.Resize(b, {500, 600});
+	Check(low.SizeOf(b) && low.SizeOf(b)->high == 600 && at(low.Where(b, {500, 200}, small, {}, true), 100, 700), "a short page stays where it was");
+	low.Resize(a, {500, 600});
+	Check(!low.SizeOf(a) && !low.Knows(a), "a size only with a place");
 	f.Clear();
+	Check(!f.Knows(b), "forgotten");
 	Check(f.Empty() && f.Text().empty(), "all as usual again");
 }
 

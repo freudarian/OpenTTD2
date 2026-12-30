@@ -38,6 +38,8 @@ struct FRvShared
 	rv::Listener Ear;              ///< Where the camera listens. With the lock.
 	bool bEars = false;            ///< Somebody listens.
 	rv::Ears Ears;                 ///< Only on the thread that steps.
+	rvui::Adviser Adviser;         ///< Finds vehicles that need attention. Only on the thread that reads the news.
+	int32 AdviceTurn = 0;
 	void ReadNews();
 	std::atomic<int32> Readers{0};
 	/** The world will go: no thread begins to look at it any more, and those that do are waited for. */
@@ -211,6 +213,7 @@ public:
 	const rv::Terrain& Land() const { return Shared->World->land; }
 	std::optional<rv::Page> NextPage();
 	std::optional<rv::Line> NextLine();
+	std::optional<rv::Advice> NextAdvice();
 	void ClosePage();
 	/** A short look at the world while it stands still. False: it is busy with a step, so ask again in the next frame. @param bWait Wait for the end of the step. */
 	bool Glance(TFunctionRef<void(const rv::World&)> See, bool bWait = false);
