@@ -233,3 +233,10 @@ target_compile_definitions(script_test PRIVATE RV_SOURCE="${CMAKE_CURRENT_SOURCE
 foreach(part language wrong wild limits story rival same)
     add_test(NAME script_${part} COMMAND script_test ${part})
 endforeach()
+
+# Somebody takes away what others are just using.
+add_executable(havoc_test tests/havoc_test.cpp)
+target_link_libraries(havoc_test PRIVATE rv Threads::Threads)
+foreach(part wild1 wild2 wild3 wild4 wild5 wild6 wild7 wild8)
+    add_test(NAME havoc_${part} COMMAND havoc_test ${part})
+endforeach()
