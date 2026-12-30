@@ -131,7 +131,8 @@ struct Industry {
 template <> struct EmptyOf<Industry> { static Industry Make() { Industry i; i.site = EmptyOf<SitePtr>::Make(); return i; } }; ///< See rv/safe.h.
 
 struct TownSpot { uint32_t id = 0; std::string name; Vec2 centre; double radius = 0; int32_t people = 0;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.name, s.centre.x, s.centre.y, s.radius, s.people); }
+	uint64_t takes = 0; ///< Goods for its great works, one bit for each.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.name, s.centre.x, s.centre.y, s.radius, s.people); a.Since(12, s.takes); }
 };
 
 struct Layout;

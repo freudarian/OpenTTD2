@@ -1,5 +1,6 @@
 // Riverfold: the list of towns, and the window of one town.
 #include "places.h"
+#include "firm.h"
 #include "toolkit.h"
 #include "rvui/map.h"
 #include "rv/tuning.h"
@@ -110,6 +111,7 @@ Sheet MakeTowns(const World &w, const Ask &ask)
 		r.cells = {name, Number(t.people, Measure::Count), speed, like, Number(mine(t), Measure::Count)};
 		r.act = Go(OpenAt(ask, Window::Town, t.id));
 		r.buttons.push_back(Press(1, "Place", "", "Show " + t.name, Show(t.Centre(), 900)));
+		if (t.great.state != GreatWork::State::None) r.buttons.push_back(Press(2, "NewBuildings", "", t.great.state == GreatWork::State::Wished ? "It looks for a sponsor for a great work" : "It builds a great work", Go(OpenAt(ask, Window::Town, t.id))));
 		list.rows.push_back(std::move(r));
 	}
 	s.parts.push_back(std::move(list));
@@ -155,6 +157,52 @@ static Part Council(const World &w, const Ask &ask, const TownData &t)
 	return p;
 }
 
+/** The great work that this town plans or builds: what it costs, what it still needs, and who is the sponsor. */
+static void AddGreat(Sheet &s, const World &w, const Ask &ask, const TownData &t)
+{
+	const GreatWork &g = t.great;
+	if (g.state == GreatWork::State::None) return;
+	const Economy &e = *w.Money();
+	const GreatSpec &spec = GREAT[g.which];
+	const int32_t day = e.clock.day;
+	const bool asks = g.state == GreatWork::State::Wished;
+	const std::string name = std::string("great ") + SpecOf(spec.kind).name;
+	const Company *sponsor = Firm(w, g.patron);
+	Part what;
+	what.kind = Part::Kind::Facts; what.title = Capital(name);
+	if (asks) what.rows.push_back(Sentence("The town plans a " + name + " and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.", Tone::Good));
+	else if (sponsor) { Cell c = Say(sponsor->name, Tone::Company); c.company = sponsor->id; c.colour = sponsor->colours[0]; what.rows.push_back(Fact("Sponsor", c)); }
+	else what.rows.push_back(Sentence("The sponsor is gone. Another company can take over the project.", Tone::Warning));
+	const int64_t part = Creative(w) ? 0 : e.Cost(g.part);
+	Cell paid = Say(std::to_string(g.paid) + " of " + std::to_string(GREAT_PARTS));
+	paid.share = double(g.paid) / GREAT_PARTS; paid.tip = "Each payment is " + Cash(part) + ". The next one is due when the work is far enough";
+	what.rows.push_back(Fact("Payments of " + Cash(part), paid));
+	for (size_t k = 0; k < 2; k++) if (g.kind[k] != NOTHING) {
+		Cell c = Say(asks ? CargoText(g.need[k], g.kind[k]) : Count(g.got[k]) + " of " + CargoText(g.need[k], g.kind[k]));
+		c.icon = IconOf(g.kind[k]); c.share = g.need[k] ? double(g.got[k]) / g.need[k] : 1; c.tip = "Every company can bring it to a station in the town, and is paid as usual";
+		Row r = Fact(Capital(SpecOf(g.kind[k]).name), c);
+		const Industry *near = nullptr;
+		double far = 1e18;
+		for (auto &[id, i] : e.industries) if (i.site && !i.gone && SlotsOf(i.kind).Out(g.kind[k]) >= 0) if (const double d = (i.site->Middle() - t.Centre()).Length(); d < far) { far = d; near = &i; }
+		if (near) r.buttons.push_back(Press(1, "Place", "", "Show " + near->name + ", the nearest that makes it", Show(near->site->Middle(), 500)));
+		what.rows.push_back(std::move(r));
+	}
+	if (asks) what.rows.push_back(Fact("Shortest time to build", Number(spec.days, Measure::Days)));
+	else { Cell c = Say(Percent(g.Far(day) / 1000.0)); c.share = g.Far(day) / 1000.0; c.tip = "It needs its goods and its time. " + Count(std::max(0, spec.days - (day - g.since))) + " days at least"; what.rows.push_back(Fact("Finished", c)); }
+	s.parts.push_back(what);
+	Part act;
+	act.kind = Part::Kind::Buttons;
+	if (asks || (g.paid < GREAT_PARTS && g.patron != ask.company)) {
+		Button b = Press(60, "Check", "Become the sponsor", "Pay the first of the payments, " + Cash(part) + ". The town starts to build", Send(ask, {By(ask, TownCommand{BuildGreat{t.id}})}, "You are the sponsor. The town starts to build."));
+		b.shape = Shape::Main;
+		std::string no = w.Cities()->Refuses(t.id, ask.company, "a great work", e.settings[Setting::Councils]);
+		if (no.empty() && !asks && g.patron && day - g.last <= GREAT_UNPAID) no = "Another company is the sponsor.";
+		act.buttons.push_back(Grey(b, no.empty() ? MoneyNo(w, ask.company, part) : no));
+	}
+	act.buttons.push_back(Press(61, "Place", "Show the plot", "Go to the place that the town keeps for it", Show(g.Middle(), 400)));
+	s.parts.push_back(act);
+}
+
 Sheet MakeTown(const World &w, const Ask &ask)
 {
 	Sheet s;
@@ -176,6 +224,7 @@ Sheet MakeTown(const World &w, const Ask &ask)
 		how.rows.push_back(Sentence(w.Cities()->StateOf(t, *w.Map(), day)));
 		AddWishes(how, w, ask, {Party::Type::Town, t.id});
 		s.parts.push_back(how);
+		AddGreat(s, w, ask, t);
 		Part facts;
 		facts.kind = Part::Kind::Facts;
 		facts.rows = {Fact("People", Number(t.people, Measure::Count)), Fact("Work in the town", Number(t.jobs, Measure::Count)), Fact("Buildings", Number(t.buildings, Measure::Count))};

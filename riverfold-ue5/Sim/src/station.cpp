@@ -32,6 +32,7 @@ HouseLife LifeOf(const Building &b, int32_t day)
 {
 	if (b.empty || StepOf(b, day) != BuildStep::Finished) return {};
 	HouseLife life{b.Homes(), b.Jobs(), 0, 0};
+	if (b.great != GreatStep::None) { life.visits = VisitsOf(b.kind); return life; }
 	switch (LikeOf(b.kind)) {
 		case BuildingKind::Shop: life.shops = 5; break;
 		case BuildingKind::Inn: life.shops = 3; life.visits = 25; break;
@@ -209,6 +210,12 @@ Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place
 	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near({x0, y0}, {x1, y1})) if (count(b->p.XY(), LifeOf(*b, around.day))) out.buildings.push_back(b->id);
 	if (people) pull += 40 * int64_t(out.industries.size()) + 60 * int64_t(out.heads.size());
 	out.takes |= WhatTownTakes(pull, neighbours, shops);
+	if (neighbours > 0) {
+		uint64_t great = 0;
+		double nearest = 1e18;
+		for (const TownSpot &t : place.towns) if (const double d = (t.centre - mine[0]->line[0]).Length() - t.radius; d < nearest) { nearest = d; great = t.takes; }
+		out.takes |= great;
+	}
 	if (!out.heads.empty()) out.takes |= Bit(Cargo::People) | Bit(Cargo::Mail);
 	if (people && pull > 0) out.brings |= Bit(Cargo::People) | Bit(Cargo::Mail);
 	return out;
@@ -291,6 +298,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	station.homes = int32_t(homes / 100);
 	station.pull = int32_t(pull);
 	station.town_takes = WhatTownTakes(pull, neighbours, shops);
+	if (neighbours > 0) for (const TownSpot &t : place.towns) if (t.id == station.town) station.town_takes |= t.takes;
 	uint64_t accepts = station.town_takes;
 	if (!station.heads.empty()) accepts |= Bit(Cargo::People) | Bit(Cargo::Mail);
 	for (uint32_t id : station.industries) if (auto i = economy.industries.find(id); i != economy.industries.end() && i->second.state != WorkState::Building) for (Cargo kind : SlotsOf(i->second.kind).in) accepts |= Bit(kind);

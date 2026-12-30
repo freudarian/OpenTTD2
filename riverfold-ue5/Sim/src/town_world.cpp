@@ -107,7 +107,7 @@ void World::MakeTowns(const NewGame &game, const Parallel &parallel)
 void World::RefreshSpots()
 {
 	this->spots.clear();
-	for (const auto &[id, t] : this->towns->list) this->spots.push_back({id, t.name, t.Centre(), t.Radius(), t.people});
+	for (const auto &[id, t] : this->towns->list) this->spots.push_back({id, t.name, t.Centre(), t.Radius(), t.people, t.takes});
 }
 
 /* ---------------------------------------------------------------- Building */
@@ -266,6 +266,7 @@ void World::TownMonth(TownData &t)
 	}
 	all.Month(t.id, day);
 	this->ForgetPlots(t.id);
+	this->MonthOfGreat(t);
 	t.speed = all.SpeedOf(t, *this->map, day);
 	static constexpr int32_t STEPS[] = {500, 1000, 2000, 5000, 10000, 20000, 50000, 100000};
 	for (int32_t step : STEPS) if (t.people >= step && t.largest < step && t.past.size() > 1) this->economy->Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, t.name + " now has more than " + std::to_string(step) + " people.", t.name);
@@ -388,6 +389,7 @@ Result World::Run(uint8_t, const AskTown &c)
 		default:
 			if (t.random.Below(5) == 0) {
 				t.opinion[me] = std::min(t.OpinionOf(me), -700);
+				std::erase(t.friends, me);
 				t.refused_until[me] = day + 700;
 				/* People hear about it too. Good service wins them back in the end. */
 				for (auto &[id, s] : this->stations->all) if (s.town == t.id && s.company == me) for (auto &[kind, rated] : s.rated) rated.rating = rated.rating * 3 / 5;
@@ -492,6 +494,7 @@ Result World::Run(uint8_t, const Protect &c)
 {
 	BuildingPtr b = this->towns->buildings.Find(c.building, {c.x / 1000.0, c.y / 1000.0});
 	if (!b) return No("There is no building here.");
+	if (b->great != GreatStep::None) return No("Nobody can change a great work.");
 	if (!this->Creative()) {
 		if (b->kept && b->kept != this->payer && this->economy->companies.contains(b->kept)) return No(rv::ItemOf(this->economy->companies, b->kept).name + " protects this building.");
 		if (auto t = this->towns->list.find(b->town); t != this->towns->list.end() && this->economy->settings[Setting::Councils] > 0 && t->second.OpinionOf(this->payer) < 0) return No("The council of " + t->second.name + " doesn't listen to you, because your name is " + OpinionWord(t->second.OpinionOf(this->payer)) + ".");
@@ -507,6 +510,7 @@ Result World::Run(uint8_t, const ChangePlot &c)
 {
 	const BuildingPtr old = this->towns->buildings.Find(c.building, {c.x / 1000.0, c.y / 1000.0});
 	if (!old) return No("There is no building here.");
+	if (old->great != GreatStep::None) return No("Nobody can change a great work.");
 	const TownData &t = rv::ItemOf(this->towns->list, old->town);
 	const BuildingKind kind = c.kind == BuildingKind::COUNT ? old->kind : c.kind;
 	if (!Known(kind) || c.back < -1 || c.back > 40000 || c.turn < -45000 || c.turn > 45000 || c.floors < 0 || c.floors > 100) return No("This is not possible.");
@@ -571,7 +575,7 @@ std::optional<Building> World::Try(const PutBuilding &c, std::string &why, std::
 	Buildings left = this->towns->buildings;
 	const double wide = SpecOf(c.kind).width / 2.0 + 3;
 	const Vec2 way = e.path.Direction(h.s), out = way.Left() * at.side;
-	for (double s = -wide; s <= wide; s += 2) for (double d = 9; d < 12.0 + SpecOf(c.kind).depth; d += 2) if (BuildingPtr b = left.At(e.path.At(h.s) + way * s + out * d)) { if (goes) goes->push_back(b); left.Remove(*b); }
+	for (double s = -wide; s <= wide; s += 2) for (double d = 9; d < 12.0 + SpecOf(c.kind).depth; d += 2) if (BuildingPtr b = left.At(e.path.At(h.s) + way * s + out * d); b && b->great == GreatStep::None) { if (goes) goes->push_back(b); left.Remove(*b); }
 	TownLand w = this->LandFor(around.get());
 	const TownLand then{w.land, w.net, left, w.sites, w.districts, w.around, w.rules, w.day, w.year};
 	Building b;

@@ -52,6 +52,33 @@ enum class Favour : uint8_t { SmallAdverts, Adverts, LargeAdverts, RoadWorks, St
 struct FavourSpec { const char *name; int64_t price; int32_t opinion; int32_t days; int32_t reach, points; }; ///< Opinion: the lowest that is enough. Reach: metres around the town where stations get so many points more, in thousandths.
 const FavourSpec &SpecOf(Favour favour);
 
+/** What a town wishes for once in some years, and what a company builds for it. */
+struct GreatSpec { BuildingKind kind; uint8_t width, depth; int32_t people; int64_t price; int32_t days, raw, made, visits, good_days; }; ///< People: from so many on. Price in cents, days: the shortest time. Good days: the town grows twice as fast.
+constexpr int GREATS = 4, GREAT_PARTS = 5; ///< Paid in five equal parts.
+constexpr int32_t GREAT_UNPAID = 2 * 365;  ///< Days without a payment, and then another company may go on with it.
+extern const GreatSpec GREAT[GREATS]; ///< The smallest first.
+struct GreatWork {
+	enum class State : uint8_t { None, Wished, Building, COUNT } state = State::None;
+	uint8_t which = 0;               ///< In GREAT.
+	uint8_t patron = 0;              ///< Who pays. 0: nobody now.
+	uint8_t paid = 0;                ///< Parts.
+	uint8_t below = GREATS;          ///< The next wish is smaller than this one, because nobody wanted it.
+	uint32_t building = 0;
+	int32_t x = 0, y = 0;            ///< Its middle, in millimetres.
+	int32_t since = 0;               ///< Day of the wish, or of the first part.
+	int32_t last = 0;                ///< Day of the last part.
+	int32_t rest = 0;                ///< No new wish before this day.
+	int64_t part = 0;                ///< Price of one part, in cents of the first year.
+	std::array<Cargo, 2> kind{NOTHING, NOTHING};
+	std::array<int32_t, 2> need{}, got{};
+	int32_t carts = 0;               ///< How much of it the town brought itself.
+	Vec2 Middle() const { return {this->x / 1000.0, this->y / 1000.0}; }
+	int Share() const;               ///< Of the goods, in thousandths.
+	int Far(int32_t day) const;      ///< Of the whole work, in thousandths: goods and time.
+	double Part(int32_t day) const { return std::clamp((this->Far(day) * GREAT_PARTS - (this->paid - 1) * 1000) / 1000.0, 0.0, 1.0); } ///< Of the step that it is in now, 0 to 1. For the picture.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.state, s.which, s.patron, s.paid, s.below, s.building, s.x, s.y, s.since, s.last, s.rest, s.part, s.need, s.got, s.carts); for (auto &c : s.kind) a.OrNone(c, NOTHING); }
+};
+
 struct TownData {
 	struct Month {
 		int32_t people = 0, jobs = 0, visits = 0;
@@ -93,6 +120,11 @@ struct TownData {
 	int32_t largest = 0;             ///< Most people so far, for the news.
 	std::deque<Month> past;          ///< The last month at the back, at most ten years.
 
+	GreatWork great;
+	uint64_t takes = 0;              ///< Cargo for its great works, one bit for each. It goes on taking that afterwards.
+	std::vector<uint8_t> friends;    ///< Companies that opened one. Their name stays good.
+	int32_t good_until = 0;          ///< It grows twice as fast.
+
 	Vec2 Centre() const { return {this->x / 1000.0, this->y / 1000.0}; }
 	double Radius() const { return 85 + 7.0 * std::sqrt(double(std::max({this->people, this->homes + this->begun, 40}))); } ///< About how far the houses go.
 	TownPlace::Size Size() const;
@@ -102,6 +134,7 @@ struct TownData {
 	{
 		a(s.id, s.name, s.x, s.y, s.people, s.homes, s.jobs, s.buildings, s.empty, s.begun, s.have, s.pattern, s.axis, s.frozen, s.founder, s.random.state, s.meter, s.prepare, s.street, s.wants_street, s.failed, s.speed);
 		a(s.stops, s.served, s.got, s.got_month, s.opinion, s.refused_until, s.statues, s.exclusive, s.exclusive_until, s.works_until, s.new_buildings_until, s.work_near, s.largest, s.past);
+		a.Since(12, s.great); a.Since(12, s.takes); a.Since(12, s.friends); a.Since(12, s.good_until);
 	}
 };
 const char *OpinionWord(int32_t opinion); ///< "terrible" to "excellent"
@@ -129,7 +162,8 @@ struct RenameTown { uint32_t town = 0; std::string name; template <class S, clas
 struct GrowTown { uint32_t town = 0; int32_t buildings = 10; template <class S, class A> static void Fields(S &s, A &a) { a(s.town, s.buildings); } };
 struct RemoveTown { uint32_t town = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.town); } };
 struct ChangeTownRules { TownRules rules; template <class S, class A> static void Fields(S &s, A &a) { a(s.rules); } }; ///< Only for the host.
-using TownCommand = std::variant<FoundTown, AskTown, DrawDistrict, Protect, FreezeTown, PutBuilding, RenameTown, GrowTown, RemoveTown, ChangeTownRules, ChangePlot>;
+struct BuildGreat { uint32_t town = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.town); } }; ///< Pays the first part of the great work that a town wishes for, or goes on with one that nobody pays any more.
+using TownCommand = std::variant<FoundTown, AskTown, DrawDistrict, Protect, FreezeTown, PutBuilding, RenameTown, GrowTown, RemoveTown, ChangeTownRules, ChangePlot, BuildGreat>;
 
 /* ---------------------------------------------------------------- Making plans */
 
@@ -164,8 +198,8 @@ struct ByHand {
 
 /** Where a building could stand: beside a street, seen from its start to its end. */
 struct Frontage { uint32_t edge = 0; int side = 1; double s = 0; }; ///< s: the middle of the front.
-/** Puts a building of this kind beside a street. False if it does not fit. @param instead: a building that would go. */
-bool Fit(const TownLand &w, const TownData &town, BuildingKind kind, const Frontage &where, uint32_t seed, Building &out, uint32_t instead = 0, const ByHand *hand = nullptr);
+/** Puts a building of this kind beside a street. False if it does not fit. @param instead: a building that would go. @param size: width and depth. 0: the usual one. */
+bool Fit(const TownLand &w, const TownData &town, BuildingKind kind, const Frontage &where, uint32_t seed, Building &out, uint32_t instead = 0, const ByHand *hand = nullptr, Vec2 size = {});
 /** A kind for this place. COUNT: nothing. */
 BuildingKind Choose(const TownLand &w, const TownData &town, Vec2 p, bool work, Random &random, uint32_t instead = 0);
 /** A new building on a free plot beside a street. False if there is no place. */
@@ -178,6 +212,8 @@ BuildingKind Missing(const TownData &town, int32_t year, uint32_t skip = 0, cons
 bool Counted(BuildingKind kind);
 /** A place for a building that stands once in each town. */
 bool PlanSpecial(const TownLand &w, TownData &town, BuildingKind kind, Building &out);
+/** A plot for a great work, from a quarter larger than usual to a fifth smaller. */
+bool PlanGreat(const TownLand &w, TownData &town, const GreatSpec &spec, Building &out);
 /** Which sides of a building touch a neighbour. */
 uint8_t TouchesOf(const Buildings &all, const Building &b);
 
