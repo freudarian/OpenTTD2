@@ -171,6 +171,14 @@ static void TestGreedy()
 	Check(!loads({middle, middle + 1, middle, middle + 2}, 9, 2) && !loads({middle, middle}, 9, 2), "also in two parts");
 	Check(!loads({middle, middle + 1, middle + 2}, 2), "and more wet tiles than there may be");
 	Check(!loads({middle, middle + 60}, 9) && !loads({3}, 9), "and land far outside the map");
+	/* The game stops the player long before its own save would be refused. */
+	std::vector<LandChange> many;
+	std::vector<int> changed;
+	Terrain land(map);
+	for (int n = 0; n < MOST_HEAVY - 10001; n++) many.push_back({n, tile, nullptr}); // Restore puts back what was before.
+	Check(land.Restore(many, changed) && !land.Full(), "so much wet land may still grow");
+	Check(land.Restore({{MOST_HEAVY, tile, nullptr}}, changed) && land.Full(), "and here digging stops");
+	Check(land.Restore({{MOST_HEAVY, nullptr, tile}}, changed) && !land.Full(), "until some of it is gone");
 	/* Lists whose few bytes ask for much memory. */
 	const std::vector<uint8_t> zeros(5000, 0);
 	Saver s;
@@ -241,6 +249,13 @@ static void TestFiles()
 	Check(stays == int(cuts.size()), "a save that was cut anywhere never pushes away the good older one", stays);
 	{ std::fstream f(file, std::ios::binary | std::ios::in | std::ios::out); f.seekp(std::streamoff(bytes.size() / 2)); f.put(char(bytes[bytes.size() / 2] ^ 1)); }
 	Check(!WholeSave(file), "one changed byte in the middle is seen");
+	std::vector<uint8_t> version = SaveNow(w, card);
+	version[8] = 0;
+	const bool none = WholeSave(version);
+	version[8] = uint8_t(SAVE_VERSION + 1);
+	const bool newer = WholeSave(version);
+	version[10] = 1;
+	Check(!none && newer && !WholeSave(version), "and a version that never was, but one of a newer game is whole");
 	/* The older one can't be replaced, here because a folder has its name: then the good newest one stays where it is. */
 	std::filesystem::remove(OlderSave(file));
 	card.name = "good"; WriteSave(file, SaveNow(w, card), why);

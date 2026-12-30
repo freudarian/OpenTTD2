@@ -358,6 +358,7 @@ void Terrain::Put(int tile, TilePtr now, std::vector<LandChange> &log)
 	TilePtr before = this->tiles[tile].exchange(now, std::memory_order_acq_rel);
 	if (!before && now) this->edited++;
 	if (before && !now) this->edited--;
+	this->heavy += (now ? now->Heavy() : 0) - (before ? before->Heavy() : 0);
 	this->stamps[size_t(tile)] = ++this->stamp;
 	for (LandChange &c : log) if (c.tile == tile) { c.after = now; return; }
 	log.push_back({tile, before, now});

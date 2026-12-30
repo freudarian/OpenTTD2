@@ -9,7 +9,9 @@
 #include "rv/station.h"
 #include "rv/traffic.h"
 #include "rv/forecast.h"
+#include "rv/train.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace rvui {
@@ -18,6 +20,7 @@ using namespace rv;
 using namespace rv::tune;
 
 static constexpr uint32_t GOOD = 0x3c9a4a, QUICK = 0x9cc24a, FAIR = 0xe0b83a, SLOW = 0xe08a3a, BAD = 0xc8402e, QUIET = 0x9a9a9a;
+static constexpr uint32_t LEVEL = 0x9a6a3a, FIFTH = 0x5a3414, COAST = 0x2f6fb0;
 static constexpr uint32_t THIN = 0x58000000, THICK = 0xb0000000; ///< How much of the land they cover.
 static constexpr int ACROSS = 128;
 
@@ -32,6 +35,8 @@ const WashSpec &SpecOf(Wash wash)
 		{"House", "Served houses", "What your stops reach, and which houses nobody serves"},
 		{"Noise", "Room for airports", "How large an airport the towns accept, by its noise"},
 		{"Ship", "Room for ships", "How deep the water is, and how much room bridges leave"},
+		{"Heights", "Lines of height", "Lines along places that are equally high"},
+		{"Locked", "Where you may drive", "What your depots are joined to, and which tracks are closed to you"},
 	};
 	static_assert(std::size(all) == size_t(Wash::COUNT));
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
@@ -61,6 +66,8 @@ const std::vector<MapKey> &KeysOf(Wash wash)
 		{{"Served by you", GOOD}, {"Only by others", SLOW}, {"By nobody", QUIET}},
 		{{"Every airport", GOOD}, {"Up to a city airport", QUICK}, {"Up to a town airport", FAIR}, {"Only an airstrip", SLOW}, {"No airport", BAD}},
 		{{"Every ship", GOOD}, {"All but the largest ships", QUICK}, {"Coasters and small ferries", FAIR}, {"Only river boats", SLOW}, {"Too shallow or too low", BAD}},
+		{{"Each 5 m, from far away up to 40 m", LEVEL}, {"Each fifth line", FIFTH}, {"The level of the sea", COAST}},
+		{{"Joined to a depot of yours", GOOD}, {"Open to you, but not joined to one", FAIR}, {"Closed to you", BAD}},
 	};
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
 }
@@ -90,16 +97,37 @@ static WashField FieldAround(Vec2 middle, double half)
 	return f;
 }
 
-Washed WashSlopes(const Terrain &land, Vec2 middle, double half)
+double LineStep(double half) { return half <= 500 ? 5 : half <= 1000 ? 10 : half <= 2000 ? 20 : 40; }
+
+Washed WashGround(const Terrain &land, Wash wash, Vec2 middle, double half)
 {
-	Washed out{Wash::Slopes, middle, half, {}, FieldAround(middle, half)};
+	Washed out{wash, middle, half, {}, FieldAround(middle, half)};
 	WashField &f = out.field;
 	const int n = f.across + 1;
+	const double step = LineStep(half);
 	std::vector<double> high(size_t(n) * size_t(n));
 	for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) high[size_t(j * n + i)] = land.Height(f.low.x + i * f.side, f.low.y + j * f.side);
 	for (int j = 0; j < f.across; j++) for (int i = 0; i < f.across; i++) {
 		const double a = high[size_t(j * n + i)], b = high[size_t(j * n + i + 1)], c = high[size_t(j * n + n + i)], d = high[size_t(j * n + n + i + 1)];
 		if (land.Water(f.low.x + (i + 0.5) * f.side, f.low.y + (j + 0.5) * f.side, (a + b + c + d) / 4) > (a + b + c + d) / 4) continue; // Below water.
+		if (wash == Wash::Heights) {
+			/* Where a line goes in and out of each half of the square. Halves, because a triangle never has two ways to go. */
+			const Vec3 p{f.low.x + i * f.side, f.low.y + j * f.side, a}, q{p.x + f.side, p.y, b}, r{p.x, p.y + f.side, c}, s{q.x, r.y, d};
+			for (const auto &t : {std::array{p, q, r}, std::array{q, s, r}}) {
+				const auto [least, most] = std::minmax({t[0].z, t[1].z, t[2].z});
+				for (int k = std::max(0, int(std::ceil(least / step))); k * step < most; k++) {
+					Stripe line;
+					for (int m = 0; m < 3; m++) if (const Vec3 &u = t[size_t(m)], &v = t[size_t(m + 1) % 3]; (u.z <= k * step) != (v.z <= k * step)) {
+						const double at = (k * step - u.z) / (v.z - u.z);
+						line.line.push_back({Lerp(u.x, v.x, at), Lerp(u.y, v.y, at), k * step});
+					}
+					if (line.line.size() != 2) continue;
+					line.half = half / (k % 5 ? 1000 : 500); line.rgb = k == 0 ? COAST : k % 5 ? LEVEL : FIFTH;
+					out.stripes.push_back(std::move(line));
+				}
+			}
+			continue;
+		}
 		const double x = (b + d - a - c) / (2 * f.side), y = (c + d - a - b) / (2 * f.side), slope = std::sqrt(x * x + y * y);
 		f.cells[size_t(j * f.across + i)] = (slope <= 0.03 ? GOOD : slope <= 0.06 ? FAIR : slope <= 0.12 ? SLOW : BAD) | THIN;
 	}
@@ -165,11 +193,34 @@ int ShipsAt(uint8_t depth, uint8_t head)
 	return 0;
 }
 
+/** For each edge: whether a train, bus, truck or tram from a depot of this company comes there. */
+static std::vector<bool> FromDepots(const World &world, uint8_t company)
+{
+	const Network &net = *world.Net();
+	std::vector<bool> out(net.edges.size(), false);
+	if (const Railway *rail = world.Rail()) {
+		const TracksPtr tracks = rail->Map();
+		std::vector<uint32_t> open;
+		auto reach = [&](uint32_t id) { const Edge *e = tracks->Get(id); if (e && !out[id] && rail->Welcome(e->owner, company)) { out[id] = true; open.push_back(id); } };
+		for (auto &[id, d] : tracks->rails->depots) if (const Node *n = d.company == company ? net.GetNode(d.node) : nullptr) for (uint32_t e : n->edges) reach(e);
+		while (!open.empty()) { const uint32_t id = open.back(); open.pop_back(); for (bool f : {true, false}) for (const auto &p : tracks->After({id, f})) reach(p.edge); }
+	}
+	if (const Traffic *roads = world.Roads()) for (bool tram : {false, true}) {
+		const LanesPtr lanes = roads->Map();
+		std::vector<bool> seen(out.size(), false);
+		std::vector<uint32_t> open;
+		auto reach = [&](uint32_t id) { const Street *s = lanes->Of(id); if (s && !seen[id] && (tram ? s->tram : s->cars)) { seen[id] = out[id] = true; open.push_back(id); } };
+		for (auto &[id, y] : lanes->streets->yards) if (y.company == company && y.tram == tram) reach(y.edge);
+		while (!open.empty()) { const Edge &e = *net.GetEdge(open.back()); open.pop_back(); for (uint32_t node : {e.a, e.b}) if (const Node *n = net.GetNode(node)) for (uint32_t to : n->edges) reach(to); }
+	}
+	return out;
+}
+
 Washed WashLand(const World &world, Wash wash, Vec2 middle, double half, uint8_t company, const SafeFunction<uint32_t(const Company &)> &paint)
 {
 	Washed out;
 	out.wash = wash; out.middle = middle; out.half = half;
-	if (wash == Wash::Slopes) return WashSlopes(world.land, middle, half);
+	if (OnlyLand(wash)) return WashGround(world.land, wash, middle, half);
 	if (wash == Wash::None || wash >= Wash::COUNT || !world.Money() || !world.Net() || !world.Cities()) return out;
 	const Vec2 low{middle.x - half, middle.y - half}, high{middle.x + half, middle.y + half};
 	std::map<uint8_t, uint32_t> colours;
@@ -253,12 +304,14 @@ Washed WashLand(const World &world, Wash wash, Vec2 middle, double half, uint8_t
 				for (int x = std::max(0, int((m.x - r - f.low.x) / f.side)); x <= std::min(f.across - 1, int((m.x + r - f.low.x) / f.side)); x++) f.cells[size_t(y * f.across + x)] = of(owner) | THICK;
 		}
 	}
+	const std::vector<bool> joined = wash == Wash::Access ? FromDepots(world, company) : std::vector<bool>();
 	for (uint32_t id : world.Net()->Near(low.x, low.y, high.x, high.y)) {
 		const Edge *e = world.Net()->GetEdge(id);
 		if (!e) continue;
 		const bool path = e->kind == rv::Kind::Road && SpecOf(e->road).path;
 		if (wash == Wash::Owners) lay(*e, 0, e->Length(), e->owner ? of(e->owner) : QUIET);
 		else if (e->kind == rv::Kind::Canal || path) continue;
+		else if (wash == Wash::Access) lay(*e, 0, e->Length(), joined[id] ? GOOD : e->kind == rv::Kind::Road || !world.Rail() || world.Rail()->Welcome(e->owner, company) ? FAIR : BAD);
 		else if (wash == Wash::Speed) for (const LimitPiece &l : LimitsOn(*e)) lay(*e, l.from, l.to, l.kmh == 0 || l.kmh > 120 ? GOOD : l.kmh > 80 ? QUICK : l.kmh > 50 ? FAIR : l.kmh > 30 ? SLOW : BAD);
 		else if (wash == Wash::Traffic && e->kind == rv::Kind::Road && world.Roads()) {
 			const int jam = std::max(world.Roads()->JamOf({id, true}), world.Roads()->JamOf({id, false}));

@@ -34,7 +34,6 @@ void Traffic::Reset()
 	this->borrowed.clear();
 	this->gate_of.clear();
 	this->closed.clear();
-
 }
 
 void Traffic::Bind(Strip &s) const

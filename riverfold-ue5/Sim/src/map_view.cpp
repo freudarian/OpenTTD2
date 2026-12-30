@@ -71,7 +71,8 @@ double MapPlan::Outland(double x, double y) const
 	const uint32_t s = this->choices.seed;
 	const double broad = Noise(x / 7100, y / 7100, s + 131) + 0.5 * Noise(x / 2900, y / 2900, s + 132) + 0.6 - 1.2 * this->choices.sea / 100.0;
 	const double land = broad * this->highest * 0.5 + Clamp01(broad + 0.2) * this->highest * (0.22 * Noise(x / 1300, y / 1300, s + 133) + 0.09 * Noise(x / 480, y / 480, s + 134));
-	return Lerp(this->Height(q.x, q.y), std::max(land, -40.0), SmoothStep(0, 2500, out));
+	const double seam = Lerp(this->Height(q.x, q.y), this->Land(q.x, q.y), SmoothStep(0, 60, out)); // Rivers have no water out here, so their beds end.
+	return Lerp(seam, std::max(land, -40.0), SmoothStep(0, 2500, out));
 }
 
 double MapPlan::Height(double x, double y) const { return this->Shaped(x, y, this->Land(x, y)); }

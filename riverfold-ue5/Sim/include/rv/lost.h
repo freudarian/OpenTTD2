@@ -9,7 +9,7 @@ struct LostWhy {
 	bool at = false;                       ///< There is a place to look at.
 	Vec2 place;
 };
-/** Takes as long as looking for the way itself, so ask it when a player looks, not in each frame. The last answers are kept: asking again costs nothing while roads, tracks and orders are the same. */
+/** Takes as long as looking for the way itself, so ask it when a player looks, not in each frame. */
 LostWhy WhyLost(const World &world, const RealTrain &train);
 LostWhy WhyLost(const World &world, const RoadVehicle &vehicle);
 

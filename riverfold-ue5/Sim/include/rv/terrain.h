@@ -43,6 +43,7 @@ public:
 	uint8_t Keep(int i) const { return this->keep ? (*this->keep)[size_t(i)] : uint8_t(0); } ///< 255 below a road or track, where brushes do nothing.
 	bool Free() const { return !this->keep; } ///< Brushes work everywhere.
 	bool Wide() const { return bool(this->wide); } ///< It takes three times as much memory.
+	int Heavy() const { return int(this->Wide()) + int(bool(this->water)); } ///< Tables of 16 kB beside its own.
 	bool Goes(float below) const { return float(this->low) * (1.0f / STEPS) < below; } ///< Whether some of it lies lower than that.
 	bool SameHeights(const LandTile &o) const;
 	bool SameKeep(const LandTile &o) const { return this->keep == o.keep || (this->keep && o.keep && *this->keep == *o.keep); }
@@ -77,13 +78,25 @@ private:
 #endif
 /** Every so many tiles in few bytes: only what differs from the map. */
 void SaveLand(Saver &s, const MapPlan &map, const std::vector<std::pair<int, TilePtr>> &tiles, size_t first, size_t step);
+constexpr int MOST_HEAVY = 60000;          ///< So many tiles may have water of their own or very high cliffs: 1 GB. Every second tile of a map of 16 km.
 /** What all parts of the land in one file may ask for together, so that a file made on purpose can't take all memory. No tile comes twice, or lies far outside the map. */
 struct LandRoom {
 	std::vector<std::atomic<uint8_t>> taken = std::vector<std::atomic<uint8_t>>(size_t(TILE_COUNT) * TILE_COUNT);
-	std::atomic<int> large = 60000;        ///< How many may have water of their own or very high cliffs: 1 GB. Every second tile of a map of 16 km.
+	std::atomic<int> large = MOST_HEAVY;
 };
 /** Reads them, also those of older versions. False when something is damaged. */
 bool LoadLand(Loader &l, const MapPlan &map, std::vector<std::pair<int, TilePtr>> &tiles, LandRoom &room);
+/** A place in the map that one thread changes while others read it. */
+#ifdef __cpp_lib_atomic_shared_ptr
+using TileSlot = std::atomic<TilePtr>;
+#else
+struct TileSlot { ///< The standard library of a Mac has only the older way.
+	TilePtr load(std::memory_order o) const { return std::atomic_load_explicit(&this->tile, o); }
+	TilePtr exchange(TilePtr now, std::memory_order o) { return std::atomic_exchange_explicit(&this->tile, std::move(now), o); }
+private:
+	TilePtr tile;
+};
+#endif
 struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the land is as it was generated.
 LandRect TileRect(int tile);
 struct Triangle { Vec3 a, b, c; };
@@ -191,6 +204,8 @@ public:
 	static std::vector<int> TilesAround(const Corridor &corridor);
 
 	void SetTown(Vec2 centre, double radius) { this->town = centre; this->town_radius = radius; }
+	/** So much land has water of its own or very high cliffs that no more may be dug: a file with MOST_HEAVY is refused, as it would take all memory. The rest is for floods and roads that are still to come. */
+	bool Full() const { return this->heavy.load() >= MOST_HEAVY - 10000; }
 	size_t EditedTiles() const { return this->edited.load(); }
 	/** The number of changes until now, and the last one of a tile. For who remembers something about the land: it is still true when no tile of it has a higher number. Only between changes, on the thread that makes them. */
 	uint32_t Changes() const { return this->stamp; }
@@ -209,6 +224,7 @@ private:
 	double town_radius = 1;
 	std::vector<TileSlot> tiles;
 	std::atomic<size_t> edited = 0;
+	std::atomic<int> heavy = 0;
 	std::vector<uint32_t> stamps;          ///< Of each tile: when it changed for the last time. Not saved.
 	uint32_t stamp = 0;
 };

@@ -196,6 +196,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 	if (r.message = this->Council({c.x / 1000.0, c.y / 1000.0}, "digging"); !r.message.empty()) return r;
 	if (c.brush >= Brush::COUNT || c.radius < 1000 || c.radius > 400000 || c.strength < 0 || c.strength > 10000 || c.microseconds < 0) return r;
 	if ((c.brush == Brush::Terrace || c.brush == Brush::Cliff) && (c.level < 1000 || c.level > 40000)) { r.message = "Choose steps of 1 to 40 m."; return r; }
+	if (this->land.Full()) { r.message = "So much land has been dug away in this world that no more can be shaped."; return r; }
 	/* Others may not shape land that was bought. */
 	if (!this->lands->owner.empty()) for (double dy = -c.radius / 1000.0; dy < c.radius / 1000.0 + Lands::SQUARE; dy += Lands::SQUARE) for (double dx = -c.radius / 1000.0; dx < c.radius / 1000.0 + Lands::SQUARE; dx += Lands::SQUARE) {
 		const Vec2 q{std::min(dx, c.radius / 1000.0), std::min(dy, c.radius / 1000.0)};
