@@ -78,7 +78,7 @@ struct RingBuilder {
 			const Vec2 far{wide + LONGEST, wide + LONGEST};
 			for (const BuildingPtr &b : around->buildings->Near(middle - far, middle + far)) {
 				if (b->Distance(middle) >= wide + 1 || n.p.z >= b->p.z + 4 + 3.3 * b->floors) continue;
-				if (SpecOf(b->kind).once) return this->Fail(b->p, "An important building of the town stands where the roundabout would be.");
+				if (SpecOf(b->kind).once || b->great != GreatStep::None) return this->Fail(b->p, "An important building of the town stands where the roundabout would be.");
 				houses.push_back(b);
 			}
 			rest = *around;

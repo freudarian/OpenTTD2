@@ -634,6 +634,7 @@ Result World::PullDown(uint8_t player, BuildingPtr b)
 	Result r;
 	const Vec2 at = b->p.XY();
 	const int64_t cost = this->economy->Cost(PullPrice(*b));
+	if (b->great != GreatStep::None) { r.message = b->great == GreatStep::Wished ? "The town keeps this place free for its great work." : "Nobody can take down a great work."; return r; }
 	if (r.message = this->CannotPay(cost); !r.message.empty()) return r;
 	Past p;
 	p.building = b;

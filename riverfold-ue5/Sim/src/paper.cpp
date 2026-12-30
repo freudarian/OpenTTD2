@@ -24,7 +24,7 @@ NewsGroup GroupOf(NewsKind kind)
 		case NewsKind::StationAccepts: case NewsKind::StationGone: return NewsGroup::Stations;
 		case NewsKind::VehicleNew: case NewsKind::VehicleOffer: case NewsKind::TrainLost: case NewsKind::TrainLoss: case NewsKind::TrainOld: case NewsKind::TrainWaits: case NewsKind::TrainOrders: case NewsKind::TrainJam: case NewsKind::TrainReplace: return NewsGroup::Vehicles;
 		case NewsKind::Accident: case NewsKind::Disaster: return NewsGroup::Accidents;
-		case NewsKind::TownNew: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::TownWorks: case NewsKind::TownBribe: return NewsGroup::Towns;
+		case NewsKind::TownNew: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::TownWorks: case NewsKind::TownBribe: case NewsKind::GreatWished: case NewsKind::GreatOpens: return NewsGroup::Towns;
 		default: return NewsGroup::Money;
 	}
 }
@@ -64,6 +64,8 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::Disaster, {"Disaster strikes @", "@ will not forget this day", "What happened last night?"}},
 		{NewsKind::RightsGiven, {"@ has the town to itself", "Town hall chooses @"}},
 		{NewsKind::TownGrows, {"@ keeps growing", "Full houses in @", "@ needs a larger map"}},
+		{NewsKind::GreatWished, {"@ looks for a sponsor", "A great project in @"}},
+		{NewsKind::GreatOpens, {"All of @ celebrates", "The ribbon is cut in @"}},
 		{NewsKind::TownBuilding, {"Something to be proud of in @", "Scaffolding down in @", "@ builds"}},
 		{NewsKind::TownWorks, {"Mind the hole in @", "Shovels out in @", "Detours in @"}},
 		{NewsKind::TownBribe, {"An envelope too many in @", "Red faces at the town hall of @", "Council of @ counts its change"}},

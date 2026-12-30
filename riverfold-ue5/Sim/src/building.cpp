@@ -66,6 +66,7 @@ bool Overlap(const Building &a, const Building &b, double room)
 BuildStep StepOf(const Building &b, int32_t day)
 {
 	int32_t age = day - b.started;
+	if (b.great != GreatStep::None) return b.great == GreatStep::Finished ? BuildStep::Finished : b.great < GreatStep::Frame ? BuildStep::Ground : b.great < GreatStep::Roof ? BuildStep::Frame : BuildStep::Scaffolding;
 	return age < 20 ? BuildStep::Ground : age < 70 ? BuildStep::Frame : age < BUILD_DAYS ? BuildStep::Scaffolding : BuildStep::Finished;
 }
 

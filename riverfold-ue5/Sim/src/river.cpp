@@ -184,7 +184,7 @@ void World::NextFlood()
 	std::set<uint32_t> lines;
 	for (const FloodFront &f : this->flood.fronts) {
 		const Vec2 p = MiddleOf(f.block);
-		if (const BuildingPtr b = this->towns->buildings.At(p, 1)) {
+		if (const BuildingPtr b = this->towns->buildings.At(p, 1); b && b->great == GreatStep::None) {
 			this->Demolish(*b);
 			this->towns->Count(b->town, this->economy->clock.day);
 		}

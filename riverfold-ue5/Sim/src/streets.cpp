@@ -392,7 +392,7 @@ struct StreetBuilder {
 			if (this->around) if (const char *what = rest.InTheWay(q, 2)) return this->Fail(q, std::string("There is ") + char(what[0] + 32) + (what + 1) + " where the depot would stand.");
 			if (this->around && this->around->buildings) for (const BuildingPtr &b : this->around->buildings->Near(p - Vec2{LONGEST, LONGEST}, p + Vec2{LONGEST, LONGEST})) {
 				if (b->Distance(p) >= 2 || std::find(houses.begin(), houses.end(), b) != houses.end()) continue;
-				if (SpecOf(b->kind).once) return this->Fail(q, "An important building of the town stands where the depot would be.");
+				if (SpecOf(b->kind).once || b->great != GreatStep::None) return this->Fail(q, "An important building of the town stands where the depot would be.");
 				houses.push_back(b);
 			}
 		}

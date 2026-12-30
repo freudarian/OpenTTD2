@@ -571,7 +571,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			/* A factory stands still when nobody takes its products. Whoever supplies it should do that too. */
 			double worth = 1;
 			for (const RivalLine &l : r.lines) if (l.to == Party{Party::Type::Industry, id} && !l.closing) worth = from.state == WorkState::Full ? 30 : 3; // Its own line there brings in nothing before that.
-			if (TownTakes(cargo) && !rig) for (const TownData *t : cities) if (t->people > 700) {
+			if (!rig) for (const TownData *t : cities) if (t->people > 700 && (TownTakes(cargo) || t->takes >> int(cargo) & 1)) {
 				const double far = (from.site->Middle() - t->Centre()).Length();
 				RivalLine l;
 				l.cargo = cargo; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Town, t->id};

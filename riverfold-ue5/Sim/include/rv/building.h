@@ -34,6 +34,9 @@ struct BuildingSpec {
 };
 const BuildingSpec &SpecOf(BuildingKind kind);
 
+/** Steps of a great work (great.cpp): a large park, market hall, theatre or stadium that a company pays for. From Fence to Roof is as in the models. */
+enum class GreatStep : uint8_t { None, Wished, Fence, Ground, Frame, Walls, Roof, Finished, COUNT };
+
 /** Never changed once it stands, so every thread can read it. A changed building is a new object with the same id. */
 struct Building {
 	uint32_t id = 0, town = 0;
@@ -51,6 +54,7 @@ struct Building {
 	int32_t started = 0;             ///< Day of the money clock.
 	int32_t year = 0;                ///< Of the calendar, for its style.
 	uint32_t seed = 0;               ///< For everything that only the picture shows.
+	GreatStep great = GreatStep::None; ///< None: an ordinary building. Wished: only its plot is marked.
 
 	Vec2 Front() const { return {Cos(this->turn), Sin(this->turn)}; }
 	double Distance(Vec2 q) const;   ///< From its walls. 0 inside.
@@ -58,7 +62,7 @@ struct Building {
 	int Jobs() const { return int(SpecOf(this->kind).jobs) * this->floors; }
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
-		a(s.id, s.town, s.kind, s.zone, s.p.x, s.p.y, s.p.z, s.turn, s.base, s.width, s.depth, s.floors, s.touches, s.empty, s.kept, s.reason, s.started, s.year, s.seed);
+		a(s.id, s.town, s.kind, s.zone, s.p.x, s.p.y, s.p.z, s.turn, s.base, s.width, s.depth, s.floors, s.touches, s.empty, s.kept, s.reason, s.started, s.year, s.seed); a.Since(12, s.great);
 	}
 };
 using BuildingPtr = std::shared_ptr<const Building>;
@@ -70,6 +74,7 @@ bool Overlap(const Building &a, const Building &b, double room);
 enum class BuildStep : uint8_t { Ground, Frame, Scaffolding, Finished };
 constexpr int BUILD_DAYS = 150;
 BuildStep StepOf(const Building &building, int32_t day);
+int VisitsOf(BuildingKind great); ///< How many people a finished great work attracts, counted as jobs.
 
 /** All buildings, in squares of 128 m. Copies are cheap. To see what changed, compare the lists of two copies: equal pointers are equal squares. */
 class Buildings {
@@ -104,6 +109,6 @@ private:
 };
 
 /** The farthest that a wall can be from the middle of its building. */
-constexpr double LONGEST = 58;
+constexpr double LONGEST = 103; // Half the diagonal of the largest stadium.
 
 } // namespace rv

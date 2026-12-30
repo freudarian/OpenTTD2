@@ -297,6 +297,9 @@ private:
 	std::vector<std::pair<Vec2, double>> QuaysNear(Vec2 p, double reach) const;
 	Result Run(uint8_t player, const PutBuilding &c);
 	Result Run(uint8_t player, const ChangePlot &c);
+	Result Run(uint8_t player, const BuildGreat &c);
+	void MonthOfGreat(TownData &t);
+	void StepOfGreat(TownData &t, GreatStep step);
 	Result Run(uint8_t player, const RenameTown &c);
 	Result Run(uint8_t player, const GrowTown &c);
 	Result Run(uint8_t player, const RemoveTown &c);
