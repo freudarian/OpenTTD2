@@ -6,6 +6,7 @@
 #include "rvart/adobe.h"
 #include "rvart/safe.h"
 #include <algorithm>
+#include <map>
 
 namespace rv::art {
 
@@ -91,11 +92,12 @@ std::vector<SignalLight> LightsOf(const SignalArt &s)
 	return out;
 }
 
-std::vector<Placement> BuildGantry(V3 a, V3 b)
+std::vector<Placement> BuildGantry(V3 a, V3 b) { return BuildGantry(a, b, std::max(a.z, b.z) + GANTRY_HIGH); }
+std::vector<Placement> BuildGantry(V3 a, V3 b, double top)
 {
 	std::vector<Placement> out;
 	const V3 d{b.x - a.x, b.y - a.y, 0};
-	const double length = Len(d), top = std::max(a.z, b.z) + GANTRY_HIGH;
+	const double length = Len(d);
 	Frame f;
 	f.y = Norm(d);
 	f.x = Cross(f.y, f.z);
@@ -103,6 +105,58 @@ std::vector<Placement> BuildGantry(V3 a, V3 b)
 	const int bays = std::max(1, static_cast<int>(std::lround(length / 2)));
 	for (int i = 0; i < bays; i++) { Frame bay = f; bay.o = V3{a.x, a.y, top} + f.y * ((i + .5) * length / bays); Add(out, piece::GANTRY, bay, PLAIN, {1, length / bays / 2, 1}); }
 	return out;
+}
+
+std::vector<SignalBridge> BridgesOver(std::span<const SignalPlace> posts)
+{
+	constexpr double CELL = 16;
+	auto key = [](double x, double y) { return std::pair{static_cast<int>(std::floor(x / CELL)), static_cast<int>(std::floor(y / CELL))}; };
+	std::map<std::pair<int, int>, std::vector<size_t>> cells;
+	for (size_t i = 0; i < posts.size(); i++) cells[key(posts[i].track.x, posts[i].track.y)].push_back(i);
+	std::vector<bool> used(posts.size());
+	std::vector<SignalBridge> out;
+	for (size_t i = 0; i < posts.size(); i++) {
+		if (used[i]) continue;
+		const V3 way = Norm(V3{posts[i].way.x, posts[i].way.y, 0}), across{-way.y, way.x, 0};
+		auto beside = [&](size_t k) { return Dot(posts[k].track - posts[i].track, across); };
+		std::vector<size_t> all{i}; // The first one says where the bridge stands.
+		used[i] = true;
+		for (size_t n = 0; n < all.size() && all.size() < 24; n++) {
+			const auto [cx, cy] = key(posts[all[n]].track.x, posts[all[n]].track.y);
+			for (int x = cx - 1; x <= cx + 1; x++) for (int y = cy - 1; y <= cy + 1; y++) {
+				const auto it = cells.find({x, y});
+				if (it == cells.end()) continue;
+				for (size_t k : it->second) {
+					if (used[k] || std::abs(Dot(posts[k].way, way)) < .985 || std::abs(posts[k].track.z - posts[i].track.z) > .7) continue;
+					if (std::abs(Dot(posts[k].track - posts[i].track, way)) > 4 || std::abs(beside(k) - beside(all[n])) > BRIDGE_GAP) continue;
+					used[k] = true;
+					all.push_back(k);
+				}
+			}
+		}
+		double low = 0, high = 0;
+		for (size_t k : all) { low = std::min(low, beside(k)); high = std::max(high, beside(k)); }
+		if (high - low < 3) { for (size_t k : all) if (k != i) used[k] = false; continue; } // One track with a signal for each direction.
+		SignalBridge b;
+		std::sort(all.begin(), all.end());
+		double along = 0;
+		for (size_t k : all) { along += Dot(posts[k].track - posts[i].track, way) / static_cast<double>(all.size()); b.ids.push_back(posts[k].id); }
+		b.a = posts[i].track + way * along + across * (low - BRIDGE_LEG);
+		b.b = posts[i].track + way * along + across * (high + BRIDGE_LEG);
+		out.push_back(std::move(b));
+	}
+	return out;
+}
+
+Frame OnBridge(const SignalBridge &b, const SignalPlace &p, double side)
+{
+	const V3 d = Norm(V3{b.b.x - b.a.x, b.b.y - b.a.y, 0});
+	const V3 way = Norm(V3{p.way.x, p.way.y, 0});
+	Frame f;
+	f.x = way * -1.0;
+	f.y = Cross(f.z, f.x);
+	f.o = V3{b.a.x, b.a.y, std::max(b.a.z, b.b.z) + GANTRY_HIGH} + d * Dot(p.track - b.a, d) + f.y * side;
+	return f;
 }
 
 /* ---- Depots. ---- */

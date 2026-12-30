@@ -36,6 +36,7 @@ int main(int argc, char** argv)
 	if (!W) { printf("%s\n", why.c_str()); return 1; }
 	const Parallel par = Threads;
 	if (std::getenv("STORM")) { extern void Extra(World&, const Parallel&); Extra(*W, par); }
+	if (std::getenv("SIGNALS")) { extern void SignalRow(World&, const Parallel&); SignalRow(*W, par); }
 	TSharedPtr<FRvMoment> Last = Moment(*W, nullptr); extern void Feast(World&); Feast(*W); extern void Stations_(World&, const Parallel&); Stations_(*W, par);
 	for (int i = 0; i < atoi(argv[2]); i++) { W->Step(&par); if (i % 10 == 0) Last = Moment(*W, Last.Get()); }
 	const TSharedPtr<FRvMoment> M = Moment(*W, Last.Get());
@@ -60,6 +61,12 @@ int main(int argc, char** argv)
 		printf("%zu looks: middle %.1f ms, mean %.1f, 1 in 20 above %.1f, worst %.1f at %.0f %.0f; %d were not ready, the nearest bank came at %.0f m\n", Costs.size(), Costs[Costs.size() / 2] * 1000, Sum / Costs.size() * 1000, Costs[Costs.size() * 19 / 20] * 1000, Worst * 1000, At.X, At.Y, Late, Closest);
 		return 0;
 	}
+	/* BRIDGES=1: where signals hang on one bridge, and where there is no room for one. */
+	std::vector<art::SignalBridge> Over = art::BridgesOver(RvSignalPlaces(*M->Net, *M->Rails)); std::vector<std::vector<art::Placement>> OverParts; std::vector<bool> Fits; for (auto& B : Over) { OverParts.emplace_back(); Fits.push_back(RvFitBridge(W->land, *M, B, OverParts.back())); if (std::getenv("BRIDGES")) printf("signal bridge at %.0f %.0f, %.0f m, %d signals%s\n", B.a.x, B.a.y, art::Len(B.b - B.a), int(B.ids.size()), Fits.back() ? "" : ": no room"); }
+	if (std::getenv("DOCKS")) { for (auto& [Id, S2] : M->Layout->slabs) if (S2.dock) { const Vec3 P2 = S2.At(S2.Length() / 2); printf("dock at %.0f %.0f\n", P2.x, P2.y); } return 0; }
+	if (std::getenv("BRIDGES")) { printf("%d signals\n", int(M->Rails->signals.size())); return 0; }
+	/* COUNT="name x y;name x y": what a camera sees there from four distances. */
+	if (const char* Places = std::getenv("COUNT")) { extern void CountScene(const World&, const TSharedPtr<FRvMoment>&, const char*); CountScene(*W, M, Places); return 0; }
 	/* WORKS=1: every industry with what moves and smokes there, asleep and awake. */
 	if (std::getenv("WORKS"))
 	{
@@ -129,6 +136,14 @@ int main(int argc, char** argv)
 	for (const FRvMover& V : H.Movers) { const auto L2 = M->Life->find(V.Site); const int Busy = !V.Site ? 100 : L2 == M->Life->end() ? 0 : L2->second; if (Busy < V.Mover.least) continue; art::Placement P = V.Mover.part; P.frame = art::MovedAt(V.Mover, Busy ? 7.3 : 0); P.frame.o = P.frame.o - art::V3{X, Y, Z0}; if (P.piece >= 0) Out.push_back(P); }
 	FRvNearAsk A; A.Now = M; A.Eye = FVector(X, Y, Z0 + High); const auto F = FindNear(W->land, A); FRvNearPose P; P.View.eye = {X, Y, Z0 + High}; P.View.far = 1e9; P.View.seconds = M->Tick * World::STEP; P.View.year = M->Date.year; P.Tick = M->Tick; P.Wind = 1; std::vector<art::Placement> Moving;
 	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); PoseNear(*T, *M, P, Moving); }
+	/* Signals, some on bridges. */
+	for (const auto& [Id, S2] : M->Rails->signals) if (const Edge* E = M->Net->GetEdge(S2.edge)) {
+		const Vec2 P2 = E->path.At(S2.s), Way = E->path.Direction(S2.s) * (S2.forward ? 1.0 : -1.0); const double Z = E->Z(S2.s); if (!Inside(P2)) continue; art::SignalArt Sig; Sig.look = M->Date.year >= 1965 ? art::SignalArt::Look::Lights : art::SignalArt::Look::Arms;
+		const Vec2 Post = P2 + Way.Left() * -art::SIGNAL_BESIDE; art::Frame Fr = FrameAt({Post.x, Post.y, Z}, Way * -1.0);
+		for (size_t i = 0; i < Over.size(); i++) if (Fits[i] && std::count(Over[i].ids.begin(), Over[i].ids.end(), Id)) { Sig.hanging = true; Fr = art::OnBridge(Over[i], {Id, {P2.x, P2.y, Z}, {Way.x, Way.y, 0}}, .55); }
+		art::PoseSignal(Sig, Fr, Moving);
+	}
+	for (size_t i = 0; i < Over.size(); i++) if (Fits[i]) Moving.insert(Moving.end(), OverParts[i].begin(), OverParts[i].end());
 	std::vector<art::Mark> Marks; double Shake = 0; PoseTroubles(*M, W->land, A.Eye, 0, Moving, Marks, Shake);
 	for (art::Placement p : Moving) if (p.piece >= 0) { p.frame.o = p.frame.o - art::V3{X, Y, Z0}; Out.push_back(p); }
 	/* Buses and cars with their headlights. */

@@ -296,6 +296,8 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 
 **Not in 35:** 69k0le 30b339f81 (rivals that keep growing, and the settings that forbid them trains, ships and so on). These four settings are written from save version 10 on, and `SAVE_VERSION` is still 9: so they are lost when a game is saved, and a guest would get another world than the host. It can come when the version goes up.
 
+**About as light as 33:** `dev.sh cheap` has a row "before" for the small things on far houses and the shadows of what lies on the ground (89f5d8a1 of the models thread). Signals beside each other hang on one bridge; `-RvNoSignalBridges` puts each on its own post again. Finding room for the bridges takes at most about 0.7 ms a frame.
+
 **After loading another game:** the numbers for the materials (autumn, blossom, bare trees and now grass) were remembered for the whole program, but each world of the engine starts with those of the file. So a game loaded in winter could show green trees until the season changed. They are now remembered per world (`ShownYear`). To see: load a game in January twice.
 
 **All checks by themselves: `Scripts/dev.sh version build`.** It makes everything (build, all models, both packages) and then runs the first start of both packages, the flight over the usual world and over a late one, ten worlds in a row, the pictures, the rules and the server. Nobody needs to watch, it takes no mouse, it goes on after a failure, and what needs a step that failed is "not run". Then `Packaged/version/summary.txt` has one page: what failed and the first line that says why, the speeds with those of the run before in brackets, long frames, start and loading, and the memory that each world keeps. While it runs, that page tells how far it is.

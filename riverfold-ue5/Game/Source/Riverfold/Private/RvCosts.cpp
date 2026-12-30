@@ -26,10 +26,10 @@ void ARvWorld::Leave(ELeave What)
 		if (bHide) Gone.Add(C); else Gone.Remove(C);
 		C->SetHiddenInGame(bHide);
 	};
-	auto Shade = [](UPrimitiveComponent* C, bool bNone) {
+	auto Shade = [this](UPrimitiveComponent* C, bool bNone) {
 		if (!C || Shadeless.Contains(C) == bNone) return;
 		if (bNone) Shadeless.Add(C); else Shadeless.Remove(C);
-		C->SetCastShadow(!bNone);
+		C->SetCastShadow(!bNone && (bFlatShades || !IsFlat(Cast<UInstancedStaticMeshComponent>(C))));
 	};
 	for (auto& [Key, C] : Cells) for (UInstancedStaticMeshComponent* Part : C.Parts) { Show(Part, What == ELeave::Trees); if (What == ELeave::TreeShadows || Shadeless.Contains(Part)) Shade(Part, What == ELeave::TreeShadows); }
 	for (FRvTuft& T : Tufts) for (auto& Part : T.Parts) Show(Part, What == ELeave::Grass);
@@ -72,6 +72,14 @@ void ARvWorld::Leave(ELeave What)
 	SunLight->MarkRenderStateDirty();
 }
 
+bool ARvWorld::IsFlat(const UInstancedStaticMeshComponent* Part) const { return Part && FlatMeshes.Contains(Part->GetStaticMesh()); }
+void ARvWorld::ShadeFlat(bool bShade)
+{
+	if (bShade == bFlatShades) return;
+	bFlatShades = bShade;
+	for (UInstancedStaticMeshComponent* Part : KeptPlants) if (IsFlat(Part)) Part->SetCastShadow(bShade);
+}
+
 FVector ARvWorld::ToSun() const { return SunLight ? -SunLight->GetForwardVector() : FVector(0, 0, 1); }
 
 void ARvWorld::TurnSun(double Degrees)
@@ -96,6 +104,7 @@ namespace
 		const TCHAR* Word = nullptr;     ///< Cheaper, and maybe nobody sees it: -RvTry=WORD plays with it, and -RvCosts=cheap measures only these.
 		bool bLit = false;               ///< And light shines through them.
 		double Light = 0, Bush = 0;      ///< Trees farther than this are the light ones, and bushes farther than this throw no shadow. Metres.
+		bool bBefore = false;            ///< Small things on far houses, and shadows of what lies on the ground, as in version 34.
 	};
 	const FTry Tries[] = {
 		{TEXT("no trees"), ELeave::Trees}, {TEXT("trees without shadow"), ELeave::TreeShadows}, {TEXT("no grass"), ELeave::Grass}, {TEXT("no things near the camera"), ELeave::Near},
@@ -133,6 +142,7 @@ namespace
 		{TEXT("shadows of the finest shapes"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("fine")},
 		{TEXT("shadows only where somebody sees them"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=1"), 0, 0, false, 0, false, TEXT("seen")},
 		{TEXT("far shadows from one coarse picture"), ELeave::Nothing, TEXT("r.Shadow.Virtual.PrefilteredDistant=1"), 0, 0, false, 0, false, TEXT("distant")},
+		{TEXT("as in version 34: chimneys and railings up to 9 km, slabs and paths with shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("before"), false, 0, 0, true},
 		{TEXT("trees all together: light, bushes, fine"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("trees"), false, 1000, 600},
 		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("five")},
 	};
@@ -289,6 +299,7 @@ bool ARvPlayer::TryCosts(float Delta)
 		World->TreeShade = bOn ? T.Shade : 0;
 		World->TreeLight = bOn ? T.Light : 0;
 		World->BushShade = bOn ? T.Bush : 0;
+		if (T.bBefore) { World->bAllFar = bOn; World->ShadeFlat(bOn); }
 		World->ThinTrees(bOn && T.bThin, bOn && T.bLit);
 		if (T.bNoLumen) ARvWorld::SetLumen(!bOn);
 		if (!bOn && T.Turn > 0) World->TurnSun(0);
@@ -358,5 +369,6 @@ void ARvPlayer::TryCheaper()
 		if (T->Shade > 0) World->TreeShade = T->Shade;
 		if (T->Light > 0) World->TreeLight = T->Light;
 		if (T->Bush > 0) World->BushShade = T->Bush;
+		if (T->bBefore) { World->bAllFar = true; World->ShadeFlat(true); }
 	}
 }

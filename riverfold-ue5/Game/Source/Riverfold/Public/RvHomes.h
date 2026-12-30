@@ -88,6 +88,10 @@ double RvLandmarkSize(const rv::Landmark& Mark);
 void RvResize(std::span<rv::art::Placement> Parts, const rv::art::V3& About, double Size);
 /** A stop at the kerb as the models want it. False: its road is gone. */
 bool StopArtOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
+/** All signals on plain rails, for art::BridgesOver. */
+std::vector<rv::art::SignalPlace> RvSignalPlaces(const rv::Network& Net, const rv::Rails& All);
+/** Finds room for the legs of a signal bridge and builds it. False: there is no room, or something crosses over the tracks. */
+bool RvFitBridge(const rv::Terrain& Land, const FRvMoment& Now, rv::art::SignalBridge& Is, std::vector<rv::art::Placement>& Parts);
 inline rv::art::Frame GateOf(const rv::Yard& Y) { return FrameAt(Y.p, Y.in); }
 const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** The colour of a company: the first one keeps the green of the game, the others get their own. */

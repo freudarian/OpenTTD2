@@ -86,6 +86,7 @@ ARvWorld::ARvWorld()
 		const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(art::PieceAt(i).name.c_str()));
 		PieceMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name)));
 		if (!PieceMeshes.Last()) UE_LOG(LogTemp, Error, TEXT("There is no model %s. Run Scripts/dev.sh assets."), *Name);
+		if (PieceMeshes.Last() && art::LiesFlat(i)) FlatMeshes.Add(PieceMeshes.Last());
 	}
 	for (const TCHAR* Name : {TEXT("SM_Grass"), TEXT("SM_GrassTall"), TEXT("SM_GrassFlowers"), TEXT("SM_GrassPoppies"), TEXT("SM_GrassVerge")}) GrassMeshes.Add(Mesh(Name));
 	LocoMesh = Mesh(TEXT("SM_Loco")); WagonMesh = Mesh(TEXT("SM_Wagon")); SleeperMesh = Mesh(TEXT("SM_Sleeper")); PierMesh = Mesh(TEXT("SM_Pier"));
@@ -1142,7 +1143,7 @@ UInstancedStaticMeshComponent* ARvWorld::AddInstances(UStaticMesh* Mesh, const T
 	/* Savings to measure: small things (radius in metres) without a shadow, or left out of the light that Lumen bounces around. Docs/near.md, "Speed of a low flight". */
 	static const FVector2f From = [] { FVector2f V(0, 0); FParse::Value(FCommandLine::Get(), TEXT("RvShadowFrom="), V.X); FParse::Value(FCommandLine::Get(), TEXT("RvLightFrom="), V.Y); return V; }();
 	const double Size = Mesh ? Mesh->GetBounds().SphereRadius / 100 : 1e9;
-	if (Size < From.X) C->SetCastShadow(false);
+	if (Size < From.X || (!bFlatShades && FlatMeshes.Contains(Mesh))) C->SetCastShadow(false);
 	if (Size < From.Y) C->bAffectDistanceFieldLighting = false;
 	C->RegisterComponent();
 	RvCheckPlaces(C, Where);
@@ -1411,6 +1412,7 @@ void ARvWorld::UpdateHomes()
 		if (C.Far) C.Far->Show(nullptr, FVector::ZeroVector);
 	}
 	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
+	static const TArray<bool> Small = [] { TArray<bool> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(i < art::piece::COUNT && art::SmallFromAfar(i)); return L; }();
 	/* Metres up to which each level is shown. */
 	static const double Detail = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }(); // To measure.
 	static const double Far[] = {1e9, 9000, 1300 * Detail, 330 * Detail};
@@ -1451,7 +1453,9 @@ void ARvWorld::UpdateHomes()
 			}, UE::Tasks::ETaskPriority::BackgroundHigh);
 		}
 		if (Level > 0 && C.Asked != C.Wanted) NotYet(ERvPart::Homes);
-		if (C.Next >= RV_PIECES && Level != C.Level) { C.Level = Level; C.Next = 0; }
+		/* Very far away also without chimneys, dormers, sheds and railings: they are smaller than three pixels there, and each kind in each square costs as much as a house. */
+		const bool bPlain = Level == 1 && !bAllFar && Away > 3500 * Detail * (C.bPlain ? 1 : 1.15);
+		if (C.Next >= RV_PIECES && (Level != C.Level || bPlain != C.bPlain)) { C.Level = Level; C.bPlain = bPlain; C.Next = 0; }
 		/* The simple shape comes before the pieces go, and stays until they are back. */
 		if (const bool bWant = C.In().Far && (C.Level == 1 || (C.bFar && C.Next < RV_PIECES)); bWant != C.bFar)
 		{
@@ -1464,7 +1468,7 @@ void ARvWorld::UpdateHomes()
 			const int32 k = C.Next;
 			FRvHomeCell::FPart* Part = C.Parts.Find(k);
 			const TArray<FTransform>& Where = C.In().Where[k];
-			if (Levels[k] > C.Level || Where.IsEmpty() || (C.Level == 1 && C.In().Far && RvFar(k)))
+			if (Levels[k] > C.Level || Where.IsEmpty() || (C.bPlain && Small[k]) || (C.Level == 1 && C.In().Far && RvFar(k)))
 			{
 				if (!Part) continue;
 				Part->Component->ClearInstances();

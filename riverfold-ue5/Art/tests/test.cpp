@@ -474,8 +474,32 @@ template <class F> static void Corners(const Placement &p, F f)
 	for (const Triangle &t : made[p.piece].triangles) for (const V3 &q : t.p) f(p.frame.At(V3{q.x * p.stretch.x, q.y * p.stretch.y, q.z * p.stretch.z} * p.scale));
 }
 
+/** Signals beside each other hang on one bridge, whose legs stand clear of all their tracks. */
+static void SignalBridges()
+{
+	for (double turn : {0.0, .7, 2.9}) {
+		const V3 way{std::cos(turn), std::sin(turn), 0}, across{-way.y, way.x, 0};
+		auto at = [&](uint32_t id, double along, double beside, bool back = false) { return SignalPlace{id, way * along + across * beside + V3{100, -50, 3}, back ? way * -1.0 : way}; };
+		const std::vector<SignalPlace> posts{at(1, 0, 0), at(2, 1.5, 4.5), at(3, -2, 9, true), at(4, 60, 0), at(5, 60, 0, true), at(6, 0, 40), at(7, 9, 44.5), at(8, 200, 0), at(9, 200, 10)};
+		const auto all = BridgesOver(posts);
+		CHECK(all.size() == 2, "%zu signal bridges", all.size());
+		if (all.size() != 2) return;
+		CHECK((all[0].ids == std::vector<uint32_t>{1, 2, 3}) && (all[1].ids == std::vector<uint32_t>{8, 9}), "a bridge has the wrong signals");
+		CHECK(std::abs(Len(all[0].b - all[0].a) - 9 - 2 * BRIDGE_LEG) < .01, "a bridge is %.2f m long", Len(all[0].b - all[0].a));
+		for (int i = 0; i < 3; i++) {
+			std::vector<Placement> parts;
+			PoseSignal({SignalArt::Kind::Path, SignalArt::Look::Lights, 0, true}, OnBridge(all[0], posts[i], .5), parts);
+			for (const Placement &p : parts) Corners(p, [&](V3 q) { CHECK(q.z > 3 + GANTRY_HIGH - .02, "a signal hangs below its bridge"); });
+			const V3 off = OnBridge(all[0], posts[i], 0).o - posts[i].track;
+			CHECK(std::abs(Dot(off, across)) < .01 && std::abs(Dot(off, way)) < 4, "a signal is not above its track");
+		}
+		for (const Placement &p : BuildGantry(all[0].a, all[0].b)) Corners(p, [&](V3 q) { const V3 d = q - posts[0].track; if (d.z < 5.6) for (double t : {0.0, 4.5, 9.0}) CHECK(std::abs(Dot(d, across) - t) > 2.1, "a leg stands %.2f m from a track", std::abs(Dot(d, across) - t)); });
+	}
+}
+
 static void Line()
 {
+	SignalBridges();
 	/* Signals always have the same number of pieces, stay clear of trains, and change colour once. */
 	for (int kind = 0; kind < static_cast<int>(SignalArt::Kind::End); kind++) for (int look = 0; look < 2; look++) for (bool hanging : {false, true}) {
 		size_t count = 0;

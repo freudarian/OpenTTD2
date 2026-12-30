@@ -15,11 +15,11 @@ Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. 
 | Public buildings of the south were those of the mild world | `art::BuildSouthHall` (rvart/adobe.h), eleven kinds: church, chapel, town hall, school, post office, theatre, museum, hospital, fire station, market, warehouse. In the desert pale blocks with towers and domes, in the rainforest painted wood on posts with roofs above each other. Offices, department stores, towers, supermarkets and stadiums stay as they are | `-RvNoSouthHalls` | a town of 1500 people in the south; no roof in the next house; the church on its place |
 | Grass and fields were the same all year (only woods and trees changed) | one more number in `MPC_Sky`, `Grass`: fresh in spring, dull from autumn on; young corn, stubble, ploughed land and winter corn. In `RvMeadow`, so land, blades, verges and ballast agree | `-RvNoGrassYear` | `-RvDay=118`, `200`, `285` and `20`, close by and from high up: blades and land must have the same colour |
 | Nobody sat on a bench, no fish jumped | people on some benches of squares and parks; fish in deep water near the camera | `-RvNoSitters`, `-RvNoFish` | a park at noon; a lake from 40 m, half a minute. People must sit on the bench and look away from its back |
+| Signals on tracks beside each other each had a post, often in the narrow space between two tracks | one bridge over all of them (`art::BridgesOver`, rvart/line.h; room for the legs: `RvFitBridge`). Only the picture: rules, clicks and saves stay as they are. Tracks at most 11 m apart, signals at most 4 m before or behind each other, plain rails only (wires and beams are in the way). No bridge where a leg finds no room or a road or track crosses over | `-RvNoSignalBridges` | two or more tracks with signals beside each other: every head right above its own track and towards its trains; build a road or another track beside it: a leg moves or the posts come back, without flicker |
 
 ## Not done
 
 | Gap | Why it waits |
 |---|---|
 | Ditches beside country roads | need the shape of the land |
-| Signal bridges over several tracks (`BuildGantry`) | the rules put each signal beside its own track. Only where two tracks leave no room for a mast |
 | The toy world has no vehicles of its own; it has only its cargo, houses and industries | large; ask first |
