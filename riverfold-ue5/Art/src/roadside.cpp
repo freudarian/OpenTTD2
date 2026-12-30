@@ -631,7 +631,7 @@ std::vector<Placement> SampleDepots(int which, Shape &body)
 		f.o = {x + 10, 0, 0};
 		const WorksLook a = BuildDepot(d, f); out.insert(out.end(), a.still.begin(), a.still.end()); PoseDoors(d, f, 0, i % 2 ? .1 : 1, out);
 		for (double k : {-.75, .75}) body.Box({x + 10 + k - .04, -14, .0}, {x + 10 + k + .04, 22, .15}, Made(Surface::Metal, 0x9A9590, .35), .01);
-		RoadDepotArt b; b.year = c.year; b.clime = c.clime; b.dry = c.dry; b.varied = true; b.seed = 13 + i; b.tram = i % 2; b.company = company[(i + 1) % 4];
+		RoadDepotArt b; b.year = c.year; b.clime = c.clime; b.dry = c.dry; b.varied = true; b.seed = 13 + i; b.tram = i % 2 != 0; b.company = company[(i + 1) % 4];
 		Frame g; g.o = {x - 8, -2.2, 0}; g.x = {0, 1, 0}; g.y = {-1, 0, 0};
 		const WorksLook e = BuildRoadDepot(b, g); out.insert(out.end(), e.still.begin(), e.still.end()); PoseRoadDepotDoor(b, g, i % 2 ? 1 : .3, out);
 	}

@@ -651,7 +651,7 @@ std::vector<Placement> SampleGreens(Clime clime, int year)
 		GreenArt a;
 		a.clime = clime; a.year = year; a.radius = k < 3 ? 6 : 11;
 		a.frame.o = {(k / 4 - 1) * -27., (k % 4 - 1.5) * 27., 0};
-		for (a.seed = 1; a.seed < 4000; a.seed++) { a.city = a.seed % 2; if (GreenOf(a) == static_cast<Green>(k == 0 ? 11 : k)) break; }
+		for (a.seed = 1; a.seed < 4000; a.seed++) { a.city = a.seed % 2 != 0; if (GreenOf(a) == static_cast<Green>(k == 0 ? 11 : k)) break; }
 		const std::vector<Placement> one = BuildGreen(a);
 		out.insert(out.end(), one.begin(), one.end());
 	}

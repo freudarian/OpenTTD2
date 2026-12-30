@@ -46,7 +46,7 @@ constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(
 constexpr int HOUSES = 5; ///< The bodies before the station.
 /** Finishes that each body can have, as bits. Only these walls are made. */
 constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011, 0b10011, 0b01011, 0b01110, 0b0100000, 0b0101000, 0b0101000, 0b10000000, 0b11000000, 0b11000000};
-constexpr bool Allows(Body body, Finish finish) { return FINISHES_OF[static_cast<int>(body)] >> static_cast<int>(finish) & 1; }
+constexpr bool Allows(Body body, Finish finish) { return (FINISHES_OF[static_cast<int>(body)] >> static_cast<int>(finish) & 1) != 0; }
 /** Number of the piece for the walls of a body. */
 constexpr int WallPiece(int body, int finish)
 {
