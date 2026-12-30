@@ -373,7 +373,11 @@ static void TestMore(Kind kind)
 		int64_t when = 0;
 		const Place place = w->Here();
 		const Dispatch::Scene scene{const_cast<Economy &>(*w->Money()), const_cast<Stations &>(*w->Stops()), place};
-		for (const Unit *x : mine) if (x->state == TrainState::Driving) { const auto e = all.Expected(*x, scene); for (size_t i = 0; i < e.size(); i++) if (e[i] >= 0) { known++; if (int(i) != x->order && !u && e[i] - w->tick > 200) { u = x; at = i; when = e[i]; } } }
+		/* A slow ship may still be on its first round. */
+		for (int more = 0; !known && more < 40; more++) {
+			if (more) for (int i = 0; i < 1000; i++) w->Step(&threads);
+			all.LookAll([&](const Unit &y, Vec3) { const Unit *x = &y; if (y.company == fleet.company && y.state == TrainState::Driving) { const auto e = all.Expected(*x, scene); for (size_t i = 0; i < e.size(); i++) if (e[i] >= 0) { known++; if (int(i) != x->order && !u && e[i] - w->tick > 200) { u = x; at = i; when = e[i]; } } } });
+		}
 		Check(known > 0, word + ": when they are expected", known);
 		if (u) { const uint32_t id = u->id; const int64_t begin = w->tick; int64_t came = -1; for (int i = 0; i < 90000 && came < 0; i++) { w->Step(&threads); const Unit *x = nullptr; all.LookAll([&](const Unit &y, Vec3) { if (y.id == id) x = &y; }); if (!x) break; if (x->state == TrainState::AtStation && x->order == int(at)) came = w->tick; } w->changed.clear(); std::printf("     expected after %d ticks, came after %d\n", int(when - begin), int(came - begin)); Check(came > 0, word + ": and it comes there"); }
 	}

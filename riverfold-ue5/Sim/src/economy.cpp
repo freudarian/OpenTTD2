@@ -732,7 +732,7 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 			if (s.winner == 0) {
 				s.winner = drop.company;
 				s.until = this->clock.day + 365 * this->settings[Setting::SubsidyYears];
-				this->Tell(NewsKind::SubsidyWon, 2, 0, to, drop.x, drop.y, c->second.name + " wins the subsidy for " + SpecOf(s.kind).name + ", and gets " + std::to_string(s.factor) + "% of the normal payment until " + TextOf(DateOf(this->clock.calendar + s.until - this->clock.day)) + ".", c->second.name, c->first);
+				this->Tell(NewsKind::SubsidyWon, 2, 0, to, drop.x, drop.y, c->second.name + " is awarded the subsidy for " + SpecOf(s.kind).name + ", and is paid " + std::to_string(s.factor) + "% of the normal rate until " + TextOf(DateOf(this->clock.calendar + s.until - this->clock.day)) + ".", c->second.name, c->first);
 			}
 			extra += MulDiv(total, s.factor - 100, 100);
 			break;
@@ -881,7 +881,7 @@ void Economy::MonthOfSubsidies(Outside &outside)
 	for (auto s = this->subsidies.begin(); s != this->subsidies.end();) {
 		if (s->second.until > day) { ++s; continue; }
 		const Subsidy &old = s->second;
-		this->Tell(NewsKind::SubsidyOver, old.winner ? 1 : 0, old.winner, old.to, 0, 0, std::string(old.winner ? "The subsidy is over: " : "Nobody won the subsidy: ") + SpecOf(old.kind).name + " from " + this->NameOf(old.from, place) + " to " + this->NameOf(old.to, place) + ".");
+		this->Tell(NewsKind::SubsidyOver, old.winner ? 1 : 0, old.winner, old.to, 0, 0, std::string(old.winner ? "The subsidy has ended: " : "No company claimed the subsidy: ") + SpecOf(old.kind).name + " from " + this->NameOf(old.from, place) + " to " + this->NameOf(old.to, place) + ".");
 		s = this->subsidies.erase(s);
 	}
 	int open = 0;
@@ -936,7 +936,7 @@ void Economy::MonthOfSubsidies(Outside &outside)
 		s.id = this->next_subsidy++;
 		s.until = day + tune::OFFER_DAYS;
 		s.factor = this->settings[Setting::SubsidyFactor];
-		this->Tell(NewsKind::SubsidyOffered, 1, 0, s.from, int32_t(a.x * 1000), int32_t(a.y * 1000), this->WhyOf(s, place) + " Who brings " + SpecOf(s.kind).name + " from " + this->NameOf(s.from, place) + " to " + this->NameOf(s.to, place) + "? The first company gets " + std::to_string(s.factor) + "% of the normal payment.");
+		this->Tell(NewsKind::SubsidyOffered, 1, 0, s.from, int32_t(a.x * 1000), int32_t(a.y * 1000), std::string("Subsidy offered: ") + SpecOf(s.kind).name + " from " + this->NameOf(s.from, place) + " to " + this->NameOf(s.to, place) + ". " + this->WhyOf(s, place) + " The first company to deliver is paid " + std::to_string(s.factor) + "% of the normal rate.");
 		this->subsidies.emplace(s.id, s);
 		return;
 	}

@@ -32,7 +32,7 @@ void AddWishes(Part &part, const World &w, const Ask &ask, const Party &party)
 	const Place place = w.Here();
 	for (auto &[id, s] : e.subsidies) if (s.winner == 0 && (s.to == party || s.from == party)) {
 		const std::string why = e.WhyOf(s, place);
-		Row r = Sentence((why.empty() ? "" : why + " ") + "Who brings it first from " + e.NameOf(s.from, place) + " gets " + Times(s.factor) + " the usual payment.", Tone::Good);
+		Row r = Sentence(std::string("Subsidy offered: ") + SpecOf(s.kind).name + " from " + e.NameOf(s.from, place) + " to " + e.NameOf(s.to, place) + ", at " + Times(s.factor) + " the normal rate." + (why.empty() ? "" : " " + why), Tone::Good);
 		r.act = Go(OpenAt(ask, Window::Subsidies));
 		part.rows.push_back(std::move(r));
 	}
@@ -47,8 +47,8 @@ Sheet MakeSubsidies(const World &w, const Ask &ask)
 	for (const bool won : {false, true}) {
 		Part list;
 		list.kind = Part::Kind::Table;
-		list.title = won ? "Won" : "Open: the first who brings it wins";
-		list.empty = !e.settings[Setting::Subsidies] ? "This game has no subsidies." : won ? "Nobody has won one now." : "No offers now. One comes when a town or an industry lacks something.";
+		list.title = won ? "Awarded" : "On offer: the first company to deliver wins";
+		list.empty = !e.settings[Setting::Subsidies] ? "This game has no subsidies." : won ? "No subsidy is running now." : "No subsidies on offer now. One comes when a town or an industry lacks something.";
 		list.columns.resize(7);
 		static const char *const TITLES[] = {"Cargo", "From", "To", "Distance", "Pays", "Time left", "Why"}, *const WIDEST[] = {"Moonberries", "", "", "100 km", "2.5 x", "12 months", "Many visitors"};
 		for (size_t i = 0; i < 7; i++) { list.columns[i].title = TITLES[i]; list.columns[i].widest = WIDEST[i]; }
@@ -83,7 +83,7 @@ Sheet MakeSubsidies(const World &w, const Ask &ask)
 			} else r.cells.push_back(a && b ? Number(std::hypot(a->x - b->x, a->y - b->y), Measure::Metres) : Say(""));
 			const int32_t factor = won && sub->factor ? sub->factor : e.settings[Setting::SubsidyFactor];
 			Cell pays = Say(Times(factor), Tone::Good);
-			pays.number = factor / 100.0; pays.measure = Measure::Count; pays.tip = "So many times the usual payment";
+			pays.number = factor / 100.0; pays.measure = Measure::Count; pays.tip = "So many times the normal rate";
 			r.cells.push_back(pays);
 			const int32_t days = std::max(0, sub->until - e.clock.day), months = (days + 29) / 30;
 			Cell left = Number(days, Measure::Days, days < 90 ? Tone::Warning : Tone::Normal);

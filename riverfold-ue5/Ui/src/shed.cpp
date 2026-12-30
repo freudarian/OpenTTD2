@@ -129,6 +129,7 @@ static void Trains(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 		Cell name = Say(t.name, t.stopped ? Tone::Normal : Tone::Good);
 		name.icon = IconOf(Kind::Train, t);
 		name.tip = t.stopped ? (t.WhyNot().empty() ? "Ready to go. " : t.WhyNot() + " ") + Count(std::llround(t.made.length)) + " m, " + Count(std::llround(t.made.mass / 1000)) + " t, " + Count(t.made.power) + " kW" : "It is about to leave";
+		name.key = uint64_t(t.id) << 32 | 3; // A guest's click finds it again: 0 would be the whole row.
 		name.act = Go(About(ask, Window::Vehicle, Kind::Train, t.id));
 		r.cells.push_back(name);
 		auto gap = [&](uint32_t before) {

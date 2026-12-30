@@ -83,6 +83,7 @@ en {1} day
 en {1} points
 en {1} point
 en {1} passengers
+en {1} animals
 en {1} passenger
 en {1} houses
 en {1} house
@@ -108,6 +109,7 @@ en In which shipyard? It costs {1}
 en Strength {1}%
 en Dense {1}%
 en {1} Depot
+en {1} Depot {2}
 en {1} Road Depot
 en {1} Road Depot {2}
 en {1} Tram Depot
