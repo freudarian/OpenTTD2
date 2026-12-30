@@ -57,5 +57,6 @@ std::string LineOf(const rv::Command &command);
 std::optional<rv::Command> CommandOf(const std::string &line);
 /** Without any folder of this computer, because it can have a name in it. Only what lies below the folder of the game or the engine stays: "C:\Users\Ann\Riverfold\Saved" becomes "...\Riverfold\Saved". */
 std::string WithoutPaths(const std::string &text);
+std::string WithoutUser(std::string text); ///< Only the name of who uses the computer, and of an employer.
 
 } // namespace rvui

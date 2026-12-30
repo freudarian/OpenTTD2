@@ -37,6 +37,9 @@ static void TestLines()
 	long_one.lines.assign(400, "a long line of a story");
 	c.what = ScriptCommand{long_one};
 	Check(LineOf(c).size() < 1300 && Has(LineOf(c), " bytes") && !CommandOf(LineOf(c)), "a long one is cut off", double(LineOf(c).size()));
+	Check(WithoutUser("C:\\Users\\Ann Lee\\Game\\a.cpp, C:\\Users\\Bo\\b") == "C:\\Users\\...\\Game\\a.cpp, C:\\Users\\...\\b" && WithoutUser("/home/ann/x") == "/home/.../x" && WithoutUser("C:\\Users\\Ann") == "C:\\Users\\...", "without the name of the player");
+	Check(WithoutUser("c:\\users\\ann\\x, C:/USERS/Ann/x, \\\\pc\\Users\\\\Bo\\\\x") == "c:\\users\\...\\x, C:/USERS/.../x, \\\\pc\\Users\\\\...\\\\x", "in any capitals and slashes");
+	Check(WithoutUser("C:\\Users\\Ann\\OneDrive - Smith & Co\\Game\\a.cpp") == "C:\\Users\\...\\OneDrive - ...\\Game\\a.cpp" && WithoutUser("D:\\onedrive - School") == "D:\\onedrive - ..." && WithoutUser("the users/home of /usersx/a") == "the users/home of /usersx/a" && WithoutUser("/").size() == 1, "without the name of an employer");
 	auto gone = [](const std::string &from, const std::string &to) { if (WithoutPaths(from) != to) std::printf("     \"%s\" became \"%s\"\n", from.c_str(), WithoutPaths(from).c_str()); return WithoutPaths(from) == to; };
 	Check(gone("C:\\Users\\Ann Lee\\Game\\a.cpp, D:\\Users\\Bo\\b", "......") && gone("/home/ann/x", "...") && gone("at C:\\Users\\Ann\nnext", "at ...\nnext"), "no path of the computer");
 	Check(gone("c:\\users\\ann\\x", "...") && gone("c:/users/ann/x", "...") && gone("\\\\server\\ann\\x", "...") && gone("\"/Users/ann/x\" is gone", "\"...\" is gone"), "written in another way");
