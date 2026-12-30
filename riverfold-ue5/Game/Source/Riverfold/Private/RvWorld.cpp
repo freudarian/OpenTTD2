@@ -58,6 +58,9 @@ static int32 Wrap(int32 V, int32 N) { return ((V % N) + N) % N; }
 static constexpr int32 LINES = 256;      ///< Side of a square with roads and tracks.
 static int32 LineCell(Vec2 P) { return FMath::Clamp(FMath::FloorToInt((P.y + REGION_HALF) / LINES), 0, 124) * 125 + FMath::Clamp(FMath::FloorToInt((P.x + REGION_HALF) / LINES), 0, 124); }
 
+/** Every square has its own moment, so that not all of them change in one frame. */
+static double RvOwnMoment(int32 Key) { return Hash01(Key, 3, 91); }
+
 ARvWorld::ARvWorld()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -715,13 +718,21 @@ void ARvWorld::MakeWorld()
 		if (!Map->Choices().town_wishes.empty()) HomePlace = {double(Map->Choices().town_wishes[0].x), double(Map->Choices().town_wishes[0].y)};
 		/* Every tree of the map has a model of its own. */
 		for (int32& Slot : PlantSlot) Slot = -1;
+		for (int32& Slot : BareSlot) Slot = -1;
+		if (BareMeshes.IsEmpty()) for (int32 i = 0; i < art::piece::COUNT; i++) if (art::SeasonalOf(i) > 0)
+		{
+			const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(art::PieceAt(i).name.c_str())) + TEXT("_Winter");
+			if (UStaticMesh* Bare = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name))) BareMeshes.Add(i, Bare);
+		}
 		PlantMeshes.Empty(); ThinMeshes.Empty(); LightMeshes.Empty(); LowPlants.Empty();
 		for (int32 Kind = 0; Kind < int32(TreeKind::COUNT); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++)
 		{
 			const int32 Piece = art::TreePiece(art::Wild(Kind), State & 1, State & 2, Pick);
 			if (PlantSlot[Piece] >= 0) continue;
 			PlantSlot[Piece] = PlantMeshes.Add(PieceMeshes[Piece]);
-			LowPlants.Add(Piece == art::piece::HAZEL || Piece == art::piece::HAZEL_SNOW || Piece == art::piece::GORSE);
+			const bool bLow = Piece == art::piece::HAZEL || Piece == art::piece::HAZEL_SNOW || Piece == art::piece::GORSE;
+			LowPlants.Add(bLow);
+			if (const TObjectPtr<UStaticMesh>* Bare = BareMeshes.Find(Piece)) { BareSlot[Piece] = PlantMeshes.Add(*Bare); LowPlants.Add(bLow); }
 		}
 	}
 	SparePlants.SetNum(PlantMeshes.Num());
@@ -1380,6 +1391,17 @@ void ARvWorld::UpdateHomes()
 	/* Metres up to which each level is shown. */
 	static const double Detail = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }(); // To measure.
 	static const double Far[] = {1e9, 9000, 1300 * Detail, 330 * Detail};
+	/* Trees in gardens and streets: all of one square at once, a few squares in each frame. */
+	int32 Changed = 0;
+	if (!BareMeshes.IsEmpty()) for (auto& [Key, C] : HomeCells)
+	{
+		const bool bBare = Year.leaves < 0.15 + 0.7 * RvOwnMoment(Key);
+		if (bBare == C.bBare) continue;
+		C.bBare = bBare;
+		bool bAny = false;
+		for (const auto& [Piece, Bare] : BareMeshes) if (FRvHomeCell::FPart* Part = C.Parts.Find(Piece)) { Part->Component->SetStaticMesh(HomeMesh(C, Piece)); bAny = true; }
+		if (bAny && ++Changed >= 2) break;
+	}
 	const double Start = FPlatformTime::Seconds(), High = FMath::Max(0.0, ViewPoint.Z - Shared->World->land.Height(FMath::Clamp(ViewPoint.X, -15999.0, 15998.0), FMath::Clamp(ViewPoint.Y, -15999.0, 15998.0)));
 	for (auto& [Key, C] : HomeCells)
 	{
@@ -1433,7 +1455,8 @@ void ARvWorld::UpdateHomes()
 			{
 				TArray<UInstancedStaticMeshComponent*>& Spares = SparePieces.FindOrAdd(k);
 				UInstancedStaticMeshComponent* New = Spares.Num() ? Spares.Pop(EAllowShrinking::No) : nullptr;
-				if (!New) { New = AddInstances(PieceMeshes[k], {}); New->SetNumCustomDataFloats(4); }
+				if (!New) { New = AddInstances(HomeMesh(C, k), {}); New->SetNumCustomDataFloats(4); }
+				else if (BareMeshes.Contains(k) && New->GetStaticMesh() != HomeMesh(C, k)) New->SetStaticMesh(HomeMesh(C, k));
 				Part = &C.Parts.Add(k, {New, 0});
 			}
 			else Part->Component->ClearInstances();
@@ -2259,8 +2282,36 @@ void ARvWorld::ShadeTrees()
 
 bool ARvWorld::Shades(const FRvCell& C, int32 Kind) const { return !C.bShadeless && !(C.bLowless && LowPlants.IsValidIndex(Kind) && LowPlants[Kind]); }
 
+/**
+ * Blossom, autumn colours and bare trees, as rv::SeasonOf says. The colours are numbers for the materials, and trees change to the model without leaves one
+ * after another. -RvNoSeasons: always summer, as before. -RvDay=300 holds a day of the year, also in tests, which else have summer so that they can be compared.
+ */
+void ARvWorld::UpdateYear()
+{
+	static const int32 Held = [] { int32 D = -1; FParse::Value(FCommandLine::Get(), TEXT("RvDay="), D); return D; }();
+	static const bool bSummer = FParse::Param(FCommandLine::Get(), TEXT("RvNoSeasons")) || (Held < 0 && !FParse::Param(FCommandLine::Get(), TEXT("RvSky")) && (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr));
+	Season Now;
+	if (!bSummer && Moment && Moment->Map && Moment->Map->Choices().climate != Climate::Toy) Now = SeasonOf(Held >= 0 ? Held : Moment->Date.day_of_year, Moment->Map->Choices().climate);
+	Year = Now;
+	static double Shown[3] = {-1, -1, -1};
+	const double Wanted[3] = {Now.autumn, Now.bloom, 1 - Now.leaves};
+	const TCHAR* Names[3] = {TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare")};
+	for (int32 k = 0; k < 3; k++) if (FMath::Abs(Shown[k] - Wanted[k]) > 0.004 && SkyValues)
+	{
+		Shown[k] = Wanted[k];
+		UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, Names[k], float(Wanted[k]));
+	}
+}
+
+UStaticMesh* ARvWorld::HomeMesh(const FRvHomeCell& C, int32 Piece) const
+{
+	const TObjectPtr<UStaticMesh>* Bare = C.bBare ? BareMeshes.Find(Piece) : nullptr;
+	return Bare ? Bare->Get() : PieceMeshes[Piece].Get();
+}
+
 void ARvWorld::UpdatePlants()
 {
+	UpdateYear();
 	ShadeTrees();
 	FRvPlants Done;
 	while (Grown->Dequeue(Done))
@@ -2334,13 +2385,16 @@ void ARvWorld::UpdatePlants()
 			const int32 Key = y * CELLS + x;
 			if (Distance(Key) > Far) continue;
 			FRvCell& C = Cells.FindOrAdd(Key);
+			const uint8 Leaves = BareMeshes.IsEmpty() ? 4 : uint8(FMath::RoundToInt(FMath::Clamp(Year.leaves + (RvOwnMoment(Key) - 0.5) * 0.24, 0.0, 1.0) * 4));
+			if (C.Asked && C.Leaves != Leaves && C.Asked == C.Wanted) C.Wanted++;
 			if (Moment->Trees && C.Asked && Moment->Trees->month - C.Month >= 6 + Key % 6) C.Wanted++;
 			if (C.bBusy || C.Asked == C.Wanted || C.Next < PlantMeshes.Num()) continue;
 			C.Asked = C.Wanted;
+			C.Leaves = Leaves;
 			C.Month = Moment->Trees ? Moment->Trees->month : 0;
 			C.bBusy = true;
 			BusyPlants++;
-			UE::Tasks::Launch(TEXT("RvPlants"), [Shared = Shared, Grown = Grown, Key, Version = C.Wanted, X = x * CELL - ROOT / 2, Y = y * CELL - ROOT / 2, Now = Moment, Slots = TArray<int32>(PlantSlot, UE_ARRAY_COUNT(PlantSlot)), Kinds = PlantMeshes.Num()] {
+			UE::Tasks::Launch(TEXT("RvPlants"), [Shared = Shared, Grown = Grown, Key, Version = C.Wanted, X = x * CELL - ROOT / 2, Y = y * CELL - ROOT / 2, Now = Moment, Slots = TArray<int32>(PlantSlot, UE_ARRAY_COUNT(PlantSlot)), Bare = TArray<int32>(BareSlot, UE_ARRAY_COUNT(BareSlot)), Leaves, Kinds = PlantMeshes.Num()] {
 				FRvReading May(*Shared);
 				if (!May) return;
 				FRvPlants P{Key, Version};
@@ -2354,7 +2408,10 @@ void ARvWorld::UpdatePlants()
 						if (FMath::Max(FMath::Abs(Q.p.x), FMath::Abs(Q.p.y)) > REGION_HALF - 2) continue;
 						const uint32 Pick = uint32(FMath::FloorToInt(Q.p.x * 7) * 31 + FMath::FloorToInt(Q.p.y * 7));
 						const bool bSnow = SnowOn(*Now->Map, Q.p, Time) > 0.5;
-						P.Kinds[Slots[art::TreePiece(art::Wild(Q.kind), bSnow, Q.dying, Pick % 8)]].Add(FTransform(FRotator(0, FMath::RadiansToDegrees(Q.turn), 0), Cm(Q.p), FVector(Q.size)));
+						const int32 Piece = art::TreePiece(art::Wild(Q.kind), bSnow, Q.dying, Pick % 8);
+						/* Each tree loses its leaves at a moment of its own, and always the same one. */
+						const bool bBare = Bare[Piece] >= 0 && Leaves * 0.25 < 0.02 + 0.96 * Hash01(int32(Pick), 7, 40);
+						P.Kinds[bBare ? Bare[Piece] : Slots[Piece]].Add(FTransform(FRotator(0, FMath::RadiansToDegrees(Q.turn), 0), Cm(Q.p), FVector(Q.size)));
 					}
 				}
 				else

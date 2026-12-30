@@ -105,7 +105,7 @@ static UMaterialParameterCollection* SkyValues()
 	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Sky"), RF_Public | RF_Standalone);
 	uint32 Number = 1;
 	/* Always the same ids, so that a material made earlier still finds them. */
-	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World")})
+	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare")})
 	{
 		FCollectionScalarParameter P;
 		P.ParameterName = Name;
@@ -282,6 +282,7 @@ float3 col = lerp(meadow, crop, saturate(farm * 3 - 1.2));
 /* Woods. The floor shows between the trees near the camera. From higher up it takes the colour of the trees, and where they are too small to draw it is what you see of
  * trees and floor together: measured, so that nothing jumps where the trees end. Groups of one kind have their own colour, as on the land. */
 float3 floor3 = lerp(lerp(float3(0.052, 0.094, 0.022), float3(0.074, 0.104, 0.028), near1), float3(0.092, 0.074, 0.034), 0.6 * smoothstep(0.50, 0.66, 0.55 * mid + 0.45 * near1)); /* Moss and grass, with patches of old leaves. */
+floor3 = lerp(floor3, lerp(float3(0.150, 0.082, 0.026), float3(0.108, 0.070, 0.036), Bare) * (0.75 + 0.5 * near1), (RvIs(World, 0) * 0.75 + RvIs(World, 1) * 0.4) * max(Autumn * 0.7, Bare * 0.8) * smoothstep(0.25, 0.55, mid * 0.5 + near1 * 0.5)); /* Fallen leaves. */
 float wood = saturate(forest * 1.5 - 0.15 + (mid - 0.5) * 0.7 * saturate(forest * 4)), pixel = fwidth(P.x) + fwidth(P.y);
 float2 lean = 0;
 if (wood > 0.01 && dist > 600)
@@ -297,6 +298,10 @@ if (wood > 0.01 && dist > 600)
 	crowns *= 1 + (tops - 0.5) * 0.9 * crown * away + (tops2 - 0.5) * 0.45 * clump;
 	/* The sun falls on one side of the crowns, and on one side of the higher groups. */
 	lean = float2(RvNoise((P + float2(2, 0)) / 5.5) - tops, RvNoise((P + float2(0, 2)) / 5.5) - tops) * 1.6 * crown * away + float2(RvNoise((P + float2(9, 0)) / 26) - tops2, RvNoise((P + float2(0, 9)) / 26) - tops2) * 0.9 * clump * smoothstep(900, 2500, dist);
+	/* The year, for the share of the trees that lose their leaves: as the trees themselves near the camera. */
+	float turns = (RvIs(World, 0) * 0.62 + RvIs(World, 1) * 0.30) * smoothstep(0.30, 0.62, stand + (tops2 - 0.5) * 0.3 * clump);
+	crowns = lerp(crowns, lerp(float3(0.098, 0.062, 0.020), float3(0.150, 0.100, 0.024), tops2), turns * Autumn);
+	crowns = lerp(crowns, float3(0.066, 0.055, 0.040) * (0.8 + 0.4 * tops2), turns * Bare);
 	floor3 = lerp(floor3, crowns, smoothstep(600, 2200, dist));
 }
 col = lerp(col, floor3, wood);
@@ -336,7 +341,7 @@ float a = RvNoise(P * 2.3), bx = RvNoise((P + float2(e, 0)) * 2.3), by = RvNoise
 Bump = normalize(normalize(N) - float3(bx - a, by - a, 0) * amount * 2.6 - float3(lean * wood, 0));
 Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8 * close) - 0.25 * Wet * (1 - white);
 return col;
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bare", K.Sky(TEXT("Bare"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
 		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		Connect(Join->Inputs[0].Input, V, 0);
@@ -724,6 +729,17 @@ return col;
 		else Cover = K.Code(TEXT("return float3(1, 1, 1);"), CMOT_Float3, {});
 		auto* C = K.Code(TEXT(R"(
 float3 col = pow(max(RGB, 0), 2.2) * Cover; /* Bytes hold sRGB. */
+/* Trees that change with the year: the sum of SeasonLeaf in Art/src/trees.cpp. What tells their kind is V: -1.125 an oak, and an eighth further for each next one. Each tree has its own days. */
+float season = floor(-UV.y * 8 - 7.5);
+if (season > 0.5 && season < 6.5 && Autumn + Bloom > 0.002)
+{
+	float own = RvNoise(RvD(WP).xy * 0.01 / 6.5) * 0.5, turned = smoothstep(own, own + 0.5, Autumn), fresh = smoothstep(own, own + 0.5, Bloom);
+	float shine = dot(col, float3(0.3, 0.6, 0.1));
+	float3 gold = season < 1.5 ? float3(0.340, 0.175, 0.038) : season < 2.5 ? float3(0.400, 0.150, 0.030) : season < 3.5 ? float3(0.520, 0.370, 0.042) : season < 4.5 ? float3(0.400, 0.330, 0.060) : season < 5.5 ? float3(0.420, 0.085, 0.026) : float3(0.380, 0.260, 0.045);
+	col = lerp(col, gold * (0.45 + 2.6 * shine), saturate(turned * (1.25 + 1.5 * shine) - 0.25));
+	col = lerp(col, col * float3(1.14, 1.12, 0.85), fresh);
+	if (season > 4.5 && season < 5.5) col = lerp(col, float3(0.74, 0.50, 0.52), saturate(fresh * 1.4 - 0.1) * clamp(shine * 5.5 - 0.25, 0, 0.92));
+}
 col *= lerp(1, Tint, saturate(UV.x));
 col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random), saturate(-UV.y));
 col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
@@ -749,7 +765,7 @@ Glow = lamp * LampGlow * lerp(step(Random * 0.98 + 0.01, Lamps) * float3(1, 0.80
 Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* Signals: also by day. A lens that is off has a dark tint. */
 Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(float2(who * 57, Random * 13))) * lerp(0.55, 1.15, RvHash(float2(who * 31, Random * 7)));
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"White", bBare ? K.Code(TEXT("return 0.0;"), CMOT_Float1, {}) : K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", bBare ? K.Code(TEXT("return 0.0;"), CMOT_Float1, {}) : K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
@@ -1292,15 +1308,15 @@ static void MakeModels()
 }
 
 /** A piece of Art. With bBoth a flat leaf has a second triangle for its back. */
-static FShape ShapeOf(int32 i, bool bBoth, bool bLight = false)
+static FShape ShapeOf(int32 i, bool bBoth, bool bLight = false, bool bWinter = false)
 {
 	FShape S;
 	auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
 	const bool bAllNight = rv::art::LitAllNight(i);
-	for (const rv::art::Triangle& T : (bLight ? rv::art::LightTree(i) : rv::art::MakePiece(i)).triangles)
+	for (const rv::art::Triangle& T : (bWinter ? rv::art::WinterTree(i) : bLight ? rv::art::LightTree(i) : rv::art::MakePiece(i)).triangles)
 	{
 		const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
-		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
+		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? (bWinter ? -1.f : -1.f - rv::art::SeasonalOf(i) / 8.f) : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
 		S.bLoose = T.paint.surface == rv::art::Surface::Leaf;
 		S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
 		if (S.bLoose && bBoth) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
@@ -1367,6 +1383,12 @@ static void MakeLightTrees()
 	}
 }
 
+/** Trees and bushes without their leaves, for the winter: SM_..._Winter. */
+static void MakeWinterTrees()
+{
+	for (int32 i = 0; i < rv::art::piece::COUNT; i++) if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(rv::art::PieceAt(i).name.c_str())) + TEXT("_Winter")), ShapeOf(i, true, false, true), true, TEXT("Art/"), TEXT("M_Art"));
+}
+
 /**
  * The sounds: the recordings of Sound/recorded, and the calculated ones from Sound/calculated or, until they are there, from Game/Saved/SoundPack.
  * A recording goes before a calculated file with the same name. They become /Game/Generated/Sound/S_name.
@@ -1423,11 +1445,11 @@ int32 URvMakeAssetsCommandlet::Main(const FString& Params)
 	/* With -RvSounds only the sounds, which take long and seldom change. */
 	if (FParse::Param(*Params, TEXT("RvSounds"))) { MakeSounds(); return 0; }
 	/* With -RvThin only the trees with single leaves and their material. */
-	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeThinTrees(); MakeLightTrees(); return 0; }
+	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeThinTrees(); MakeLightTrees(); MakeWinterTrees(); return 0; }
 	const bool bArt = FParse::Param(*Params, TEXT("RvArt")); // Only the pieces and their material.
 	MakeMaterials();
 	if (!bArt) MakeModels();
-	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) { MakePieces(); MakeThinTrees(); MakeLightTrees(); }
+	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) { MakePieces(); MakeThinTrees(); MakeLightTrees(); MakeWinterTrees(); }
 	if (bArt) return 0;
 	if (FPackageName::DoesPackageExist(TEXT("/Game/Maps/Region"))) return 0;
 	UPackage* Package = CreatePackage(TEXT("/Game/Maps/Region"));

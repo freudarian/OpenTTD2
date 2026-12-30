@@ -59,6 +59,12 @@ int main(int argc, char **argv)
 	Number(f, static_cast<int>(used.size()));
 	for (int i : used) {
 		Shape s = i == piece::COUNT ? body : std::getenv("LIGHT") != nullptr && PieceAt(i).leaves ? LightTree(i) : MakePiece(i); // LIGHT: the trees for far away.
+		/* YEAR=autumn,bloom (0 to 1 each), or YEAR=bare: the trees at another time of the year. */
+		if (const char *year = std::getenv("YEAR"); year != nullptr && i != piece::COUNT && SeasonalOf(i) > 0) {
+			double autumn = 0, bloom = 0;
+			if (std::sscanf(year, "%lf,%lf", &autumn, &bloom) < 1) s = WinterTree(i);
+			else for (Triangle &t : s.triangles) if (t.paint.surface == Surface::Leaf) t.paint.rgb = SeasonLeaf(SeasonalOf(i), t.paint.rgb, autumn, bloom);
+		}
 		/* What is left from far away in the game, when loose leaves have vanished. */
 		if (std::getenv("BARE") != nullptr && i != piece::COUNT && !PieceAt(i).leaves) std::erase_if(s.triangles, [](const Triangle &t) { return t.paint.surface == Surface::Leaf; });
 		Number(f, i);

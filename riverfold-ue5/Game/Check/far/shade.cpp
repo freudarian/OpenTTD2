@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <type_traits>
 float WeatherPicture[128][128][4]; float ShaderTime = 3, WhichWorld = 0;
+static const float Autumn = std::getenv("AUTUMN") ? float(std::atof(std::getenv("AUTUMN"))) : 0, Bare = std::getenv("BARE") ? float(std::atof(std::getenv("BARE"))) : 0; // The year.
 namespace {
 typedef float float2 __attribute__((ext_vector_type(2))); typedef float float3 __attribute__((ext_vector_type(3))); typedef float float4 __attribute__((ext_vector_type(4)));
 typedef int int2 __attribute__((ext_vector_type(2))); typedef uint32_t uint2 __attribute__((ext_vector_type(2))); using uint = uint32_t;
