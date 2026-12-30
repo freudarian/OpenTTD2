@@ -143,11 +143,30 @@ static void TestAlone()
 		Check(Idle(s) && !s.g.InMenu() && s.Print() == print && s.g.Number() == number + 1, "continue: the same world, loaded once");
 		Play(s, 50);
 		/* A name that is taken in other letters, and one of nothing. */
-		s.g.Save("my : first/save?"); s.g.Save("..."); s.g.Save("CON");
+		s.g.Save("my first save"); s.g.Save("..."); s.g.Save("CON");
 		Check(Idle(s) && s.Heard("name with letters"), "strange names");
 		std::set<std::string> files;
 		for (const SavedGame &x : s.g.Saves()) files.insert(x.file);
 		Check(files.contains("my first save 2") && files.contains("Game CON"), "each game has its own file");
+		/* The overseer found these: a game of the player was written over. */
+		const size_t many = s.g.Saves().size();
+		s.told.clear();
+		s.g.Save("CON"); Idle(s);
+		Check(s.Heard("with this name already") && s.g.Saves().size() == many, "a name that is there is refused");
+		s.g.Rename("Game CON", "MY : first/SAVE?");
+		Check(s.g.Saves().size() == many && s.g.Is().busy == GameLoop::Busy::No, "also for another name");
+		for (const char *own : {"quick", "Last Game", "autosave-1", "Autosave-2"}) { s.g.Save(own); Idle(s); }
+		s.g.Save(); s.g.Save(); Idle(s);
+		std::set<std::string> after;
+		for (const SavedGame &x : s.g.Saves()) after.insert(x.file);
+		Check(after.contains("Game quick") && !after.contains("Game Last Game") && after.contains("Game autosave-1") && after.contains("Game Autosave-2") && s.g.Saves().size() == many + 5, "names that the game uses itself get another file:" + [&] { std::string all; for (const std::string &f : after) all += " " + f + ";"; return all; }());
+		s.g.Save("Z\xc3\xbcrich"); s.g.Save("Z\xc3\x9cRICH"); Idle(s);
+		after.clear();
+		for (const SavedGame &x : s.g.Saves()) after.insert(x.file);
+		Check(after.contains("Z\xc3\xbcrich") && after.contains("Z\xc3\x9cRICH 2"), "names that are one file on some computers");
+		std::ofstream(folder / "odd \xff name.riverfold", std::ios::binary) << "x";
+		fs::create_directory(folder / "folder.riverfold");
+		s.g.Load("folder");
 		s.g.Remove("Game CON");
 		s.g.Load("Game CON");
 		s.Frame();
