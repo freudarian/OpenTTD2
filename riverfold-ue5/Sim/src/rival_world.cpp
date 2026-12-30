@@ -22,7 +22,7 @@ constexpr int32_t YEAR = 365;
 constexpr double PLATFORM = 140;           // Metres.
 constexpr double SPUR = 90;                // Of the track to the depot.
 constexpr double HARD_METRE = 6 * K;          // About what a metre of railway costs more on a bridge or in a tunnel.
-constexpr int64_t DREAM = 22;              // So many times what a year brings may a railway cost, for who loves trains. It begins with one train, and more follow on the same track.
+constexpr int64_t DREAM = 15;              // So many times what a year brings may a railway cost, for who loves trains. It begins with one train, and more follow on the same track.
 constexpr int DOCK = 2;                    // The size of its docks.
 
 int32_t Mm(double v) { return int32_t(std::llround(v * 1000)); }
@@ -201,7 +201,30 @@ int64_t World::FundsOf(const Rival &r) const
 {
 	const Company &me = rv::ItemOf(this->economy->companies, r.company);
 	if (this->economy->settings[Setting::Unlimited] || this->Creative()) return 1000000 * K;
-	return me.cash + std::max<int64_t>(0, this->economy->MostLoan() - me.loan);
+	/* A rival whose thoughts a player wrote decides itself how much it dares. */
+	bool story = false;
+	for (auto &[id, s] : this->scripts.all) story |= s.company == r.company && !s.off;
+	if (story) return me.cash + std::max<int64_t>(0, this->economy->MostLoan() - me.loan);
+	return me.cash - me.loan * this->economy->settings[Setting::Interest] / 20000 - MulDiv(200 * K, this->economy->costs_index, 1000000) + std::max<int64_t>(0, this->BearsLoan(r) - me.loan); // Half a year of interest stays in the bank.
+}
+
+/** The highest loan that its lines can bear. First it borrows for something to live from, and then only what the last year has shown to be wise. */
+int64_t World::BearsLoan(const Rival &r) const
+{
+	const Economy &e = *this->economy;
+	const Company &me = rv::ItemOf(e.companies, r.company);
+	const int64_t most = e.MostLoan();
+	if (r.lines.empty()) return most * (r.nature == Nature::Railwayman ? 65 : 50) / 100;
+	/* What this year and the last one brought, without building and without the bank. */
+	const Date today = e.MoneyDate();
+	int64_t won = 0;
+	for (const Year &y : me.years) if (y.year >= today.year - 1) for (int i = int(Row::RunTrains); i <= int(Row::Subsidies); i++) won += y.rows[size_t(i)];
+	const int32_t days = std::min(e.clock.day - me.founded, YEAR + today.day_of_year);
+	if (days < YEAR || e.clock.day - r.lines[0].begun < YEAR / 2) return most / 2;
+	won = std::max<int64_t>(0, won / days * YEAR);
+	/* Half of it for the bank at most, and paid back in ten years. */
+	const int64_t interest = std::max(e.settings[Setting::Interest], 500);
+	return std::min(won * 5000 / interest, most * 9 / 10);
 }
 
 /** This plan does not work. What is there already goes away again. */
@@ -608,7 +631,11 @@ bool World::PlatformAt(const Rival &r, const Party &party, Vec2 &way, uint32_t t
 	}
 	/* In a town where most people live and work. */
 	if (town) std::sort(places.begin(), places.end(), [](const Place &p, const Place &q) { return p.homes != q.homes ? p.homes > q.homes : p.number < q.number; });
-	for (size_t n = turn; n < std::min<size_t>(places.size(), turn + 8); n++) {
+	uint32_t good = 0;
+	for (size_t n = town ? 0 : turn; n < places.size() && good < (town ? turn : 0) + 8; n++) {
+		/* The other side of a river is of no use to people without a bridge. */
+		if (town && this->PeopleNear(places[n].a + places[n].way * (PLATFORM / 2), true) < std::max(250.0, places[n].homes * 0.6)) continue;
+		if (good++ < (town ? turn : 0)) continue;
 		const Vec2 a = places[n].a, turned = places[n].way, end = a + turned * PLATFORM;
 		const StationPlan plan = PlanStation(this->Here(), this->stations->Plan(), r.company, this->PlatformDraft(a, turned), {-most.x, -most.y, most.x, most.y}, around.get());
 		if (!plan.ok) continue;
@@ -627,11 +654,18 @@ bool World::PlatformAt(const Rival &r, const Party &party, Vec2 &way, uint32_t t
 	return false;
 }
 /** Who lives and works so near that they would walk to a train. */
-double World::PeopleNear(Vec2 p) const
+/** @param dry Only those who get there without crossing water. */
+double World::PeopleNear(Vec2 p, bool dry) const
 {
+	const Chart *chart = dry && this->economy->settings[Setting::Walking] ? this->Here().chart : nullptr;
+	auto wet = [&](Vec2 from) {
+		const int steps = int((from - p).Length() / 20);
+		for (int i = 1; i < steps; i++) if (chart->Depth(p + (from - p) * (double(i) / steps)) > 0) return true;
+		return false;
+	};
 	constexpr double FAR = tune::REACH_RAIL * 0.85; // As they walk, it is further.
 	double sum = 0;
-	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{FAR, FAR}, p + Vec2{FAR, FAR})) if (b->Distance(p) < FAR) sum += b->Homes() + b->Jobs();
+	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{FAR, FAR}, p + Vec2{FAR, FAR})) if (b->Distance(p) < FAR && !(chart && wet(b->p.XY()))) sum += b->Homes() + b->Jobs();
 	return sum;
 }
 
@@ -646,7 +680,7 @@ StationDraft World::PlatformDraft(Vec2 a, Vec2 way) const
 /** What this line of a plan could carry in a month. Its places are known. */
 double World::RailUnits(const Rival &r, const RivalLine &l) const
 {
-	if (l.cargo == Cargo::People) return std::min(this->PeopleNear(l.at[0] + r.ways[0] * (PLATFORM / 2)), this->PeopleNear(l.at[1] + r.ways[1] * (PLATFORM / 2))) * 0.18;
+	if (l.cargo == Cargo::People) return std::min(this->PeopleNear(l.at[0] + r.ways[0] * (PLATFORM / 2), true), this->PeopleNear(l.at[1] + r.ways[1] * (PLATFORM / 2), true)) * 0.18;
 	const auto i = this->economy->industries.find(l.from.id);
 	if (i == this->economy->industries.end()) return 0;
 	const Slots &slots = SlotsOf(i->second.kind);
@@ -1269,7 +1303,9 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	else if (air) price = PlaneModels()[static_cast<const Plane *>(unit(l.vehicles[0]))->model].price;
 	else if (const int m = rail ? -1 : BestRoad(l.cargo, DateOf(this->economy->clock.calendar).year, l.kind == RivalLine::Kind::Tram); m >= 0) price = RoadModels()[size_t(m)].price;
 	if (rail) {
-		if (waiting < each || day - l.begun < YEAR || won <= 0 || cash < 1000 * K) return;
+		if (waiting < each || day - l.begun < YEAR || won <= 0) return;
+		/* More trains on a track that is there already are the best use of borrowed money. */
+		if (cash < 1000 * K) { if (AtFirst(*this->economy, this->FundsOf(r)) > 1300 * K) this->Act(r, EconomyCommand{Borrow{4 * tune::LOAN_STEP}}); return; }
 		/* An older game can have a place where both tracks go both ways: only for two trains. */
 		const size_t room_for = l.loops ? l.loops + 1 : l.loop == 1 ? 2 : 1;
 		if (l.vehicles.size() < room_for) { this->BuyFor(r, l); return; }
@@ -1289,8 +1325,8 @@ void World::KeepHouse(Rival &r)
 {
 	const Company &me = rv::ItemOf(this->economy->companies, r.company);
 	auto now = [&](int64_t cents) { return MulDiv(cents, this->economy->costs_index, 1000000); };
-	if (me.loan > 0 && me.cash > me.loan / 3 + now(2500 * K)) this->Act(r, EconomyCommand{Repay{std::min(me.loan, (me.cash - now(2000 * K)) / tune::LOAN_STEP * tune::LOAN_STEP)}});
-	if (me.cash < 0) this->Act(r, EconomyCommand{Borrow{0}});
+	if (me.loan > 0 && me.cash > (this->scripts.Of(r.company) ? me.loan / 3 : 0) + now(2500 * K)) this->Act(r, EconomyCommand{Repay{std::min(me.loan, (me.cash - now(2000 * K)) / tune::LOAN_STEP * tune::LOAN_STEP)}});
+	if (me.cash < 0) this->Act(r, EconomyCommand{Borrow{(-me.cash / tune::LOAN_STEP + 2) * tune::LOAN_STEP}}); // Not everything that the bank gives.
 	if (!me.head.built && !r.lines.empty() && me.cash > now(1500 * K)) {
 		const Vec2 near = r.lines[0].at[0];
 		for (int i = 0; i < 4; i++) {
@@ -1532,7 +1568,7 @@ void World::Think(Rival &r)
 			if (this->BuyFor(r, l)) { if (++r.part < wanted) { r.next += 200; return; } }
 			else if (r.part == 0) {
 				/* So close to the first journey it rather waits for money. */
-				this->Act(r, EconomyCommand{Borrow{0}});
+				this->Act(r, EconomyCommand{Borrow{2 * tune::LOAN_STEP}});
 				r.next += 400;
 				if (++r.tries > 40) this->GiveUp(r, YEAR);
 				return;

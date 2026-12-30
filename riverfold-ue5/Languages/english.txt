@@ -13397,6 +13397,58 @@ en the guest goes on alone
 en the checks are done
 # to
 
+# Game RvCosts
+en no trees
+# to
+en trees without shadow
+# to
+en no grass
+# to
+en no things near the camera
+# to
+en no houses, industries, stations
+# to
+en the same, only the far squares
+# to
+en the same, without shadow
+# to
+en no roads and tracks
+# to
+en no clouds
+# to
+en clouds without shadow
+# to
+en no sun at all
+# to
+en no Lumen
+# to
+en the sun moves
+# to
+en the sun moves, 0.1 degree at a time
+# to
+en the sun moves, 0.25 degree at a time
+# to
+en sharpness 50
+# to
+en light one step lower
+# to
+en reflections one step lower
+# to
+en smooth edges one step lower
+# to
+en clouds and air one step lower
+# to
+en finish of the picture one step lower
+# to
+en shadows half as sharp
+# to
+en What costs what, test {1}. Milliseconds of the graphics card. A saving below {2} means nothing: so much differ the usual pictures.
+# to
+en as usual
+# to
+en the test is done
+# to
+
 # Game RvEnd
 en the static objects of the game go
 # to
@@ -13471,8 +13523,6 @@ en No place {1} yet
 
 # Game RvLineTest
 en an option in the list
-# to
-en the test is done
 # to
 en FAILED: this step says to press a button, but not which: "{1}" (step {2})
 # to

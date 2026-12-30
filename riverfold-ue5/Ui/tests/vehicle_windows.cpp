@@ -339,6 +339,7 @@ static void TestOrders(Kind kind)
 static void TestMore(Kind kind)
 {
 	auto w = kind == Kind::Plane ? Busy(3, 1, 8, 6) : kind == Kind::Ship ? Busy(3, 1, 8, 5) : Busy(3);
+	const_cast<Rivals &>(w->Others()).all.clear(); // Nobody else sells or buys vehicles while the windows are tried.
 	const Parallel threads = Threads;
 	const Dispatch &all = kind == Kind::Train ? static_cast<const Dispatch &>(*w->Rail()) : kind == Kind::Road ? static_cast<const Dispatch &>(*w->Roads()) : kind == Kind::Ship ? static_cast<const Dispatch &>(*w->Fleet()) : *w->Air();
 	const char *names[] = {"", "train", "road", "ship", "plane"};
