@@ -1967,8 +1967,27 @@ double ARvWorld::Surface(double X, double Y) const
 	return Water == Terrain::NO_WATER ? High : FMath::Max(High, Water);
 }
 
+/** A few squares in each frame, the others later. Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either. */
+void ARvWorld::ShadeTrees()
+{
+	const double From = TreeShade, Height = FMath::Max(0.0, ViewPoint.Z);
+	int32 Changed = 0;
+	for (auto& [Key, C] : Cells)
+	{
+		if (From <= 0 && !C.bShadeless) continue;
+		const FVector2D Middle((Key % CELLS + 0.5) * CELL - ROOT / 2, (Key / CELLS + 0.5) * CELL - ROOT / 2);
+		const double D = FMath::Sqrt((Middle - FVector2D(ViewPoint)).SizeSquared() + Height * Height);
+		const bool bNone = From > 0 && D > (C.bShadeless ? From : From + CELL * 0.4);
+		if (bNone == C.bShadeless) continue;
+		C.bShadeless = bNone;
+		for (UInstancedStaticMeshComponent* Part : C.Parts) if (Part && bool(Part->CastShadow) == bNone) Part->SetCastShadow(!bNone);
+		if (++Changed >= 2) break;
+	}
+}
+
 void ARvWorld::UpdatePlants()
 {
+	ShadeTrees();
 	FRvPlants Done;
 	while (Grown->Dequeue(Done))
 	{
@@ -2018,6 +2037,7 @@ void ARvWorld::UpdatePlants()
 				if (!bSquares) Part->SetCullDistances(int32(End), int32(End));
 			}
 		}
+		if (bool(Part->CastShadow) == C.bShadeless) Part->SetCastShadow(!C.bShadeless); // It may come from another square.
 		if (Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0) Part->BatchUpdateInstancesTransforms(0, C.Waiting[k], true, true, true);
 		else { Part->ClearInstances(); Part->AddInstances(C.Waiting[k], false, true, false); }
 		C.Waiting[k].Empty();

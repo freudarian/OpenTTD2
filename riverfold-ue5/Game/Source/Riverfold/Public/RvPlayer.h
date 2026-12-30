@@ -347,6 +347,7 @@ private:
 	TSharedPtr<struct FRvLineTest> LineTest;
 	void RunTest(float Delta);
 	void FinishTest();
+	void TryCheaper();                ///< -RvTry=WORD+WORD: plays with something cheaper, RvCosts.cpp.
 	bool TryCosts(float Delta);        ///< The low flight again and again, each time without something, -RvCosts: RvCosts.cpp. False: not asked for.
 	void PlaceCamera(float Delta);
 	void FindPlaces();
