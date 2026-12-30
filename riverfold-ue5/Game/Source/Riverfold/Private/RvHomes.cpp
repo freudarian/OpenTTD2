@@ -320,6 +320,7 @@ struct FBuilder
 	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
 	art::TownArt ArtOf(const Building& B) const
 	{
+		static const bool bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")); // Here, not in the class: before main() the program has no command line yet, and Shipping ends on that.
 		art::TownArt Art = RvTownArt(Land, Net, B);
 		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
 		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
