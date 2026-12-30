@@ -1122,15 +1122,27 @@ en Nobody has brought supplies for years.
 # to
 en {1} is being built.
 # to
+en {1} cannot grow without {2}.
+# to
+en The shops of {1} have no {2} to sell.
+# to
+en {1} stands still and waits for {2}.
+# to
+en Many people of {1} want to visit {2}.
+# to
+en Many people of {1} want to work in {2}.
+# to
+en Many people of {1} want to reach the harbour of {2}.
+# to
+en Many people of {1} want to reach the airport of {2}.
+# to
 en The subsidy is over:
 # to
 en Nobody won the subsidy:
 # to
 en {1} from {2} to {3}.
 # to
-en Who brings
-# to
-en {1} from {2} to {3}? The first company gets {4}% of the normal payment.
+en {1} Who brings {2} from {3} to {4}? The first company gets {5}% of the normal payment.
 # to
 en Prices do not rise any more.
 # to
@@ -12964,17 +12976,27 @@ en Platform 3, 12 m
 # to
 
 # Ui subsidies
+en Cannot grow
+# to
+en Empty shops
+# to
+en Many visitors
+# to
+en {1}Who brings it first from {2} gets {3} the usual payment.
+# to
 en Open: the first who brings it wins
 # to
 en This game has no subsidies.
 # to
 en Nobody has won one now.
 # to
-en No offers now. New ones come about twice a year.
+en No offers now. One comes when a town or an industry lacks something.
 # to
 en Distance
 # to
 en Pays
+# to
+en Why
 # to
 en So many times the usual payment
 # to

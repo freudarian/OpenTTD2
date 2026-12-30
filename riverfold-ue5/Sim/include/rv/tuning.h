@@ -79,10 +79,12 @@ constexpr int RECESSION_LEAST = 6, RECESSION_MORE = 13; ///< 6 to 18 months.
 constexpr int RECESSION_WORK = 500;       ///< Thousandths that are still made.
 
 /* Subsidies. */
-constexpr int OFFER_MONTHS = 5;           ///< A new offer about twice in a year.
+constexpr int OFFER_MONTHS = 5;           ///< A new offer about twice in a year. The first one comes at once.
 constexpr int OFFERS = 6;                 ///< At most so many open at once: a list that can be read.
 constexpr int OFFER_DAYS = 365;
-constexpr int OFFER_NEAR = 2500, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
+constexpr int OFFER_SHOPS = 1500;         ///< People in a town whose shops ask for goods.
+constexpr int OFFER_PEOPLE = 500;         ///< People in a town, before many of them want to go somewhere.
+constexpr int OFFER_NEAR = 1000, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
 
 /* Stations. */
 constexpr double STATION_SLOPE = 0.03;    ///< The land may rise so much. Joris's wish.
