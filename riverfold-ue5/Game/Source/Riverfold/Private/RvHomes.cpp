@@ -312,9 +312,9 @@ struct FBuilder
 	art::Clime Clime = art::Clime::Mild;
 	bool bRich = true;               ///< Roofs in many colours, shop windows, gardens and courts. Off with -RvNoYards, to compare.
 	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
-	inline static const bool bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls"));
 	art::TownArt ArtOf(const Building& B) const
 	{
+		static const bool bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")); // Here, not in the class: before main() the program has no command line yet, and Shipping ends on that.
 		art::TownArt Art = RvTownArt(Land, Net, B);
 		if (bRich) { Art.varied = true; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
 		return Art;
