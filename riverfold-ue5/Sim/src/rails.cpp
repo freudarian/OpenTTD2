@@ -73,21 +73,24 @@ static bool GoesOn(const Edge &e, const Edge &o, const Foul &f)
 Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::move(now)), rails(std::move(on_it))
 {
 	const size_t count = this->net->edges.size();
-	this->on.resize(count);
-	auto same = [&](uint32_t id) { return before && id < before->on.size() && id < before->net->edges.size() && before->net->edges[id] == this->net->edges[id]; };
+	auto same = [&](uint32_t id) { return before && id < before->net->edges.size() && before->net->edges[id] == this->net->edges[id]; };
+	/* Most of a large world is roads, and most tracks are as they were. */
+	this->place.resize(count);
+	for (uint32_t id = 1; id < count; id++) if (same(id) ? before->place[id] != 0 : this->Get(id) != nullptr) { this->ids.push_back(id); this->place[id] = uint32_t(this->ids.size()); }
+	this->on.resize(this->ids.size() + 1);
 	/* Places where tracks touch. Only pairs with a new track take work. */
 	std::vector<std::shared_ptr<std::vector<Foul>>> fresh(count);
 	auto mine = [&](uint32_t id) -> std::vector<Foul> & {
 		if (!fresh[id]) {
 			fresh[id] = std::make_shared<std::vector<Foul>>();
-			if (same(id) && before->on[id].fouls) for (const Foul &f : *before->on[id].fouls) if (same(f.other)) fresh[id]->push_back(f);
+			if (same(id) && before->On(id).fouls) for (const Foul &f : *before->On(id).fouls) if (same(f.other)) fresh[id]->push_back(f);
 		}
 		return *fresh[id];
 	};
 	for (uint32_t id = 1; id < count; id++) {
 		if (same(id)) continue;
 		/* Whatever touched the old one must forget it. */
-		if (before && id < before->on.size() && before->on[id].fouls) for (const Foul &f : *before->on[id].fouls) if (this->Get(f.other)) mine(f.other);
+		if (before && before->On(id).fouls) for (const Foul &f : *before->On(id).fouls) if (this->Get(f.other)) mine(f.other);
 		const Edge *e = this->Get(id);
 		if (!e) continue;
 		double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
@@ -106,17 +109,16 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 			}
 		}
 	}
-	for (uint32_t id = 1; id < count; id++) {
-		if (!this->Get(id)) continue;
+	for (uint32_t id : this->ids) {
 		if (fresh[id]) {
 			std::sort(fresh[id]->begin(), fresh[id]->end(), [](const Foul &a, const Foul &b) { return a.other != b.other ? a.other < b.other : a.from != b.from ? a.from < b.from : a.other_from < b.other_from; });
-			this->on[id].fouls = fresh[id];
-		} else if (same(id)) this->on[id].fouls = before->on[id].fouls;
+			this->On(id).fouls = fresh[id];
+		} else if (same(id)) this->On(id).fouls = before->On(id).fouls;
 	}
 
-	for (uint32_t id = 1; id < count; id++) if (const Edge *e = this->Get(id); e && e->rail > Rail::Electric) if (const int32_t kmh = SpecOf(e->rail).kmh) this->on[id].slow.push_back({0, e->Length(), kmh / 3.6});
-	for (uint32_t id = 1; id < count; id++) if (const Edge *e = this->Get(id); e && e->bridge_kind != BridgeKind::Auto) {
-		std::vector<Slow> &slow = this->on[id].slow;
+	for (uint32_t id : this->ids) if (const Edge *e = this->Get(id); e->rail > Rail::Electric) if (const int32_t kmh = SpecOf(e->rail).kmh) this->On(id).slow.push_back({0, e->Length(), kmh / 3.6});
+	for (uint32_t id : this->ids) if (const Edge *e = this->Get(id); e->bridge_kind != BridgeKind::Auto) {
+		std::vector<Slow> &slow = this->On(id).slow;
 		const size_t first = slow.size(); // That of the track itself stays apart.
 		const double step = e->Spacing();
 		for (size_t i = 0; i < e->bridge.size(); i++) {
@@ -127,38 +129,34 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 	}
 
 	/* Signals divide the track into pieces, and switches join them. */
-	for (auto &[id, s] : this->rails->signals) if (this->Get(s.edge)) this->on[s.edge].signals.push_back(&s);
-	for (auto &[id, x] : this->rails->shuts) if (this->Get(x.edge)) this->on[x.edge].shuts.push_back(&x);
+	for (auto &[id, s] : this->rails->signals) if (this->Get(s.edge)) this->On(s.edge).signals.push_back(&s);
+	for (auto &[id, x] : this->rails->shuts) if (this->Get(x.edge)) this->On(x.edge).shuts.push_back(&x);
 	for (auto &[id, d] : this->rails->depots) this->depot_at[d.node] = id;
 	std::vector<int> parent;
 	SafeFunction<int(int)> root = [&](int p) { while (parent[p] != p) p = parent[p] = parent[parent[p]]; return p; };
-	for (uint32_t id = 1; id < count; id++) {
-		if (!this->Get(id)) continue;
-		OnEdge &o = this->on[id];
+	for (uint32_t id : this->ids) {
+		OnEdge &o = this->On(id);
 		std::sort(o.signals.begin(), o.signals.end(), [](const Signal *a, const Signal *b) { return a->s != b->s ? a->s < b->s : a->id < b->id; });
 		for (const Signal *s : o.signals) if (o.cuts.empty() || s->s > o.cuts.back()) o.cuts.push_back(s->s);
 		for (size_t i = 0; i <= o.cuts.size(); i++) { o.pieces.push_back(int(parent.size())); parent.push_back(int(parent.size())); }
 	}
-	for (const NodePtr &n : this->net->nodes) {
-		if (!n) continue;
-		int first = -1;
-		for (uint32_t id : n->edges) {
-			const Edge *e = this->Get(id);
-			if (!e) continue;
-			for (int end = 0; end < 2; end++) {
-				if ((end ? e->b : e->a) != n->id) continue;
-				int p = end ? this->on[id].pieces.back() : this->on[id].pieces.front();
-				if (first < 0) first = p; else parent[std::max(root(p), root(first))] = std::min(root(p), root(first));
-			}
+	std::vector<int> first(this->net->nodes.size(), -1); // Of the pieces that end at each node.
+	for (uint32_t id : this->ids) {
+		const Edge &e = *this->Get(id);
+		for (int end = 0; end < 2; end++) {
+			const int p = end ? this->On(id).pieces.back() : this->On(id).pieces.front();
+			int &f = first[end ? e.b : e.a];
+			if (f < 0) f = p; else { const int x = root(p), y = root(f); parent[std::max(x, y)] = std::min(x, y); }
 		}
 	}
+
 	std::vector<int> number(parent.size(), -1);
 	int pieces = 0;
 	for (OnEdge &o : this->on) for (int &p : o.pieces) { int r = root(p); if (number[r] < 0) number[r] = pieces++; p = number[r]; }
 	this->by_path.assign(pieces, 0);
 	for (auto &[id, s] : this->rails->signals) {
 		if (s.kind != SignalKind::Path || !this->Get(s.edge)) continue;
-		const OnEdge &o = this->on[s.edge];
+		const OnEdge &o = this->On(s.edge);
 		size_t i = std::lower_bound(o.cuts.begin(), o.cuts.end(), s.s) - o.cuts.begin();
 		this->by_path[o.pieces[s.forward ? i + 1 : i]] = 1;
 	}
@@ -180,8 +178,8 @@ std::vector<Part> Tracks::After(Part p) const
 	return out;
 }
 
-const std::vector<Foul> &Tracks::FoulsOf(uint32_t edge) const { static const std::vector<Foul> none; return edge < this->on.size() && this->on[edge].fouls ? *this->on[edge].fouls : none; }
-const std::vector<const Signal *> &Tracks::SignalsOf(uint32_t edge) const { static const std::vector<const Signal *> none; return edge < this->on.size() ? this->on[edge].signals : none; }
+const std::vector<Foul> &Tracks::FoulsOf(uint32_t edge) const { static const std::vector<Foul> none; return this->On(edge).fouls ? *this->On(edge).fouls : none; }
+const std::vector<const Signal *> &Tracks::SignalsOf(uint32_t edge) const { return this->On(edge).signals; }
 
 constexpr double SAME = 0.001; ///< Metres.
 
@@ -205,23 +203,23 @@ bool Tracks::Closed(Part p, double from, double to) const
 
 uint32_t Tracks::ShutAt(Part p, double s) const
 {
-	for (const Shut *x : this->on[p.edge].shuts) if (p.forward ? s > x->from + SAME && s < x->to + SAME : s < x->to - SAME && s > x->from - SAME) return x->row;
+	for (const Shut *x : this->On(p.edge).shuts) if (p.forward ? s > x->from + SAME && s < x->to + SAME : s < x->to - SAME && s > x->from - SAME) return x->row;
 	return 0;
 }
 bool Tracks::Enters(Part p, double from, double to, uint32_t row) const
 {
-	for (const Shut *x : this->on[p.edge].shuts) if (x->row != row && (p.forward ? from < x->from + SAME && to > x->from + SAME : from > x->to - SAME && to < x->to - SAME)) return true;
+	for (const Shut *x : this->On(p.edge).shuts) if (x->row != row && (p.forward ? from < x->from + SAME && to > x->from + SAME : from > x->to - SAME && to < x->to - SAME)) return true;
 	return false;
 }
 
 int Tracks::PieceAt(uint32_t edge, double s) const
 {
-	const OnEdge &o = this->on[edge];
+	const OnEdge &o = this->On(edge);
 	return o.pieces[std::upper_bound(o.cuts.begin(), o.cuts.end(), s + SAME) - o.cuts.begin()];
 }
 void Tracks::PiecesOf(const Stretch &t, std::vector<int> &out) const
 {
-	const OnEdge &o = this->on[t.edge];
+	const OnEdge &o = this->On(t.edge);
 	if (t.to - t.from <= 2 * SAME) return;
 	size_t lo = std::upper_bound(o.cuts.begin(), o.cuts.end(), t.from + SAME) - o.cuts.begin(), hi = std::lower_bound(o.cuts.begin(), o.cuts.end(), t.to - SAME) - o.cuts.begin();
 	auto add = [&](int p) { if (std::find(out.begin(), out.end(), p) == out.end()) out.push_back(p); };

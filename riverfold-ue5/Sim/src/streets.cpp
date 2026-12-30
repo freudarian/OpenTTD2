@@ -205,8 +205,9 @@ Lanes::Lanes(NetworkPtr n, StreetsPtr s, const Lanes *before) : net(std::move(n)
 {
 	const Network &now = *this->net;
 	if (before && before->streets->left_hand != this->streets->left_hand) before = nullptr;
-	this->street.resize(now.edges.size());
-	this->crossing.resize(now.nodes.size());
+	const size_t edges = now.edges.size(), nodes = now.nodes.size();
+	if (before) { this->street = before->street; this->crossing = before->crossing; this->speeds = before->speeds; this->lane_count = before->lane_count; this->turn_count = before->turn_count; }
+	this->street.Resize(edges); this->crossing.Resize(nodes); this->speeds.resize(edges); this->lane_count.resize(edges); this->turn_count.resize(nodes);
 	auto node_same = [&](uint32_t id) { return before && before->net->GetNode(id) == now.GetNode(id); };
 	auto edge_same = [&](uint32_t id) { return before && before->net->GetEdge(id) == now.GetEdge(id); };
 	/* Where a road just goes on, the other one matters too. */
@@ -215,19 +216,42 @@ Lanes::Lanes(NetworkPtr n, StreetsPtr s, const Lanes *before) : net(std::move(n)
 		const Node &n = *now.GetNode(id);
 		return n.edges.size() != 2 || (edge_same(n.edges[0]) && edge_same(n.edges[1]));
 	};
-	for (uint32_t id = 1; id < now.edges.size(); id++) {
-		const Edge *e = now.GetEdge(id);
-		if (!e || e->kind != Kind::Road) continue;
-		/* The number of a track below it may be another one now. */
-		if (edge_same(id) && end_same(e->a) && end_same(e->b) && e->crossings.empty()) this->street[id] = before->street[id]; else this->street[id] = this->MakeStreet(*e);
-		this->fastest = std::max(this->fastest, this->street[id]->speed);
+	/* In a large world nearly everything is as it was, so only what lies beside a change is looked at. */
+	std::vector<uint32_t> ends, look; // Nodes and edges.
+	for (uint32_t id = 1; id < edges; id++) if (!edge_same(id)) {
+		look.push_back(id);
+		if (const Edge *e = now.GetEdge(id)) { ends.push_back(e->a); ends.push_back(e->b); }
+		if (const Edge *e = before ? before->net->GetEdge(id) : nullptr) for (uint32_t n : {e->a, e->b}) if (n < nodes) ends.push_back(n);
 	}
-	for (uint32_t id = 1; id < now.nodes.size(); id++) {
+	for (uint32_t id = 1; id < nodes; id++) if (!node_same(id)) ends.push_back(id);
+	auto once = [](std::vector<uint32_t> &all) { std::sort(all.begin(), all.end()); all.erase(std::unique(all.begin(), all.end()), all.end()); };
+	once(ends);
+	for (uint32_t id : ends) if (const Node *n = now.GetNode(id)) look.insert(look.end(), n->edges.begin(), n->edges.end());
+	if (before) for (uint32_t id : before->over) if (id < edges) look.push_back(id);
+	once(look);
+	if (before) for (uint32_t id : before->over) if (edge_same(id)) this->over.push_back(id);
+	for (uint32_t id : look) {
+		const Edge *e = now.GetEdge(id);
+		if (!e || e->kind != Kind::Road) { if (this->street[id]) this->street.Put(id, nullptr); this->speeds[id] = 0; this->lane_count[id] = {}; continue; }
+		if (!e->crossings.empty() && !edge_same(id)) this->over.push_back(id);
+		/* The number of a track below it may be another one now. */
+		if (edge_same(id) && end_same(e->a) && end_same(e->b) && e->crossings.empty()) continue;
+		std::shared_ptr<const Street> made = this->MakeStreet(*e);
+		this->speeds[id] = made->speed;
+		this->lane_count[id] = {made->lanes[0] + made->lanes[1], !made->gates.empty()};
+		const Street *was = edge_same(id) ? this->street[id] : nullptr;
+		if (!was || was->from != made->from || was->to != made->to) { ends.push_back(e->a); ends.push_back(e->b); }
+		this->street.Put(id, std::move(made));
+	}
+	once(this->over);
+	once(ends);
+	for (double v : this->speeds) this->fastest = std::max(this->fastest, v);
+	for (uint32_t id : ends) {
 		const Node *n = now.GetNode(id);
-		if (!n) continue;
 		bool same = node_same(id), road = false;
-		for (uint32_t e : n->edges) { const Edge *x = now.GetEdge(e); road |= x->kind == Kind::Road; same &= x->kind != Kind::Road || (edge_same(e) && this->street[e]->from == before->street[e]->from && this->street[e]->to == before->street[e]->to); }
-		if (road) this->crossing[id] = same ? before->crossing[id] : this->MakeCrossing(*n);
+		if (n) for (uint32_t e : n->edges) { const Edge *x = now.GetEdge(e); road |= x->kind == Kind::Road; same &= x->kind != Kind::Road || (edge_same(e) && this->street[e]->from == before->street[e]->from && this->street[e]->to == before->street[e]->to); }
+		if (!road) { if (this->crossing[id]) this->crossing.Put(id, nullptr); } else if (!same) this->crossing.Put(id, this->MakeCrossing(*n));
+		this->turn_count[id].queues = this->crossing[id] ? int(this->crossing[id]->turns.size()) : 0;
 	}
 }
 

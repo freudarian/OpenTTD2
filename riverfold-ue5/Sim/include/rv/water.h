@@ -38,9 +38,17 @@ public:
 private:
 	Vec2 low;
 	int side = 0;
-	void Fill(const Place &place, int x0, int y0, int x1, int y1);
-	void Rapids(const Place &place, int x0, int y0, int x1, int y1);
-	void Bridges(const Place &place, int x0, int y0, int x1, int y1);
+	/** A piece of it that is worked out apart. */
+	struct Piece {
+		int x0, y0, x1, y1;
+		std::vector<uint8_t> depth{}, head{};
+		size_t At(int x, int y) const { return size_t(y - this->y0) * size_t(this->x1 - this->x0) + size_t(x - this->x0); }
+	};
+	void Fill(const Place &place, Piece &out) const;
+	void Rapids(const Place &place, Piece &out) const;
+	void Bridges(const Place &place, Piece &out) const;
+	bool Same(const Piece &piece) const;
+	void Put(const Piece &piece);
 };
 using ChartPtr = std::shared_ptr<const Chart>;
 

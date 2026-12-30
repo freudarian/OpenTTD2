@@ -39,7 +39,7 @@ ChartPtr World::ChartFor(const std::vector<int> &tiles, const Network &net) cons
 		};
 		const auto &was = this->charted->edges, &now = net.edges;
 		for (size_t i = 0; i < std::max(was.size(), now.size()); i++) {
-			const EdgePtr a = i < was.size() ? was[i] : nullptr, b = i < now.size() ? now[i] : nullptr;
+			const Edge *a = i < was.size() ? was[i].get() : nullptr, *b = i < now.size() ? now[i].get() : nullptr;
 			if (a == b) continue;
 			if (a) along(*a);
 			if (b) along(*b);
@@ -65,7 +65,7 @@ void World::FollowWater(const std::vector<int> &tiles)
 	if (this->charted != this->net) {
 		const auto &was = this->charted->edges, &is = this->net->edges;
 		for (size_t i = 0; i < std::max(was.size(), is.size()) && !canals; i++) {
-			const EdgePtr a = i < was.size() ? was[i] : nullptr, b = i < is.size() ? is[i] : nullptr;
+			const Edge *a = i < was.size() ? was[i].get() : nullptr, *b = i < is.size() ? is[i].get() : nullptr;
 			canals = a != b && ((a && a->kind == Kind::Canal) || (b && b->kind == Kind::Canal));
 		}
 	}

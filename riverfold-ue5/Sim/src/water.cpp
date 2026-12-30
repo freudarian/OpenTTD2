@@ -24,21 +24,23 @@ static double WaterAt(const Place &place, Vec2 p, double &ground)
 	return place.land ? place.land->Water(p.x, p.y, ground) : place.map->Water(p.x, p.y, ground);
 }
 
-void Chart::Fill(const Place &place, int x0, int y0, int x1, int y1)
+void Chart::Fill(const Place &place, Piece &out) const
 {
+	const auto [x0, y0, x1, y1] = std::array{out.x0, out.y0, out.x1, out.y1};
+	out.depth.assign(size_t(x1 - x0) * size_t(y1 - y0), 0);
+	out.head.assign(out.depth.size(), OPEN);
 	/* Around the middle too, so that a stream between two points, or a bank in the middle of one, is seen. */
 	static constexpr Vec2 AROUND[] = {{0, 0}, {-5, -5}, {5, -5}, {-5, 5}, {5, 5}};
 	for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
-		const size_t i = size_t(y) * size_t(this->side) + size_t(x);
+		const int i = y * this->side + x;
 		double least = 25.5;
 		for (Vec2 d : AROUND) {
 			double ground;
-			const double water = WaterAt(place, this->PointOf(int(i)) + d, ground);
+			const double water = WaterAt(place, this->PointOf(i) + d, ground);
 			least = std::min(least, water == Terrain::NO_WATER ? 0.0 : water - ground);
 			if (least < 0.1) break;
 		}
-		this->depth[i] = least < 0.1 ? 0 : uint8_t(std::min(255.0, least * 10));
-		this->head[i] = OPEN;
+		out.depth[out.At(x, y)] = least < 0.1 ? 0 : uint8_t(std::min(255.0, least * 10));
 	}
 	/* The legs of rigs. */
 	if (place.layout) for (auto &[id, s] : place.layout->slabs) if (s.rig) {
@@ -47,16 +49,17 @@ void Chart::Fill(const Place &place, int x0, int y0, int x1, int y1)
 		for (int y = std::max(y0, int((std::min(a.y, a.y + way.y) - wide - this->low.y) / CELL)); y <= std::min(y1 - 1, int((std::max(a.y, a.y + way.y) + wide - this->low.y) / CELL)); y++)
 			for (int x = std::max(x0, int((std::min(a.x, a.x + way.x) - wide - this->low.x) / CELL)); x <= std::min(x1 - 1, int((std::max(a.x, a.x + way.x) + wide - this->low.x) / CELL)); x++) {
 				const Vec2 to = this->PointOf(y * this->side + x) - a;
-				if ((to - way * Clamp01(to.Dot(way) / way.Dot(way))).Length() < wide) this->depth[size_t(y) * size_t(this->side) + size_t(x)] = 0;
+				if ((to - way * Clamp01(to.Dot(way) / way.Dot(way))).Length() < wide) out.depth[out.At(x, y)] = 0;
 			}
 	}
-	this->Rapids(place, x0, y0, x1, y1);
-	this->Bridges(place, x0, y0, x1, y1);
+	this->Rapids(place, out);
+	this->Bridges(place, out);
 }
 
 /** Where a river falls too fast it is closed. */
-void Chart::Rapids(const Place &place, int x0, int y0, int x1, int y1)
+void Chart::Rapids(const Place &place, Piece &out) const
 {
+	const auto [x0, y0, x1, y1] = std::array{out.x0, out.y0, out.x1, out.y1};
 	const MapPlan *map = place.map ? place.map : place.land ? place.land->Map() : nullptr;
 	if (!map) return;
 	const Vec2 a = this->low + Vec2{double(x0), double(y0)} * CELL, b = this->low + Vec2{double(x1), double(y1)} * CELL;
@@ -70,15 +73,15 @@ void Chart::Rapids(const Place &place, int x0, int y0, int x1, int y1)
 		const int lx = std::max(x0, int((std::min(p.p.x, q.p.x) - wide - this->low.x) / CELL)), hx = std::min(x1 - 1, int((std::max(p.p.x, q.p.x) + wide - this->low.x) / CELL));
 		const int ly = std::max(y0, int((std::min(p.p.y, q.p.y) - wide - this->low.y) / CELL)), hy = std::min(y1 - 1, int((std::max(p.p.y, q.p.y) + wide - this->low.y) / CELL));
 		for (int y = ly; y <= hy; y++) for (int x = lx; x <= hx; x++) {
-			const int n = y * this->side + x;
-			const Vec2 to = this->PointOf(n) - p.p.XY();
-			if ((to - way * Clamp01(to.Dot(way) / std::max(way.Dot(way), 1e-9))).Length() < wide) this->depth[size_t(n)] = 0;
+			const Vec2 to = this->PointOf(y * this->side + x) - p.p.XY();
+			if ((to - way * Clamp01(to.Dot(way) / std::max(way.Dot(way), 1e-9))).Length() < wide) out.depth[out.At(x, y)] = 0;
 		}
 	}
 }
 
-void Chart::Bridges(const Place &place, int x0, int y0, int x1, int y1)
+void Chart::Bridges(const Place &place, Piece &out) const
 {
+	const auto [x0, y0, x1, y1] = std::array{out.x0, out.y0, out.x1, out.y1};
 	const Vec2 a = this->low + Vec2{double(x0), double(y0)} * CELL, b = this->low + Vec2{double(x1), double(y1)} * CELL;
 	for (uint32_t id : place.net.Near(a.x - CELL, a.y - CELL, b.x + CELL, b.y + CELL)) {
 		const Edge &e = *place.net.GetEdge(id);
@@ -92,13 +95,14 @@ void Chart::Bridges(const Place &place, int x0, int y0, int x1, int y1)
 			const int lx = std::max(x0, int(std::floor((p.x - wide - this->low.x) / CELL))), hx = std::min(x1 - 1, int(std::floor((p.x + wide - this->low.x) / CELL)));
 			const int ly = std::max(y0, int(std::floor((p.y - wide - this->low.y) / CELL))), hy = std::min(y1 - 1, int(std::floor((p.y + wide - this->low.y) / CELL)));
 			for (int y = ly; y <= hy; y++) for (int x = lx; x <= hx; x++) {
-				const size_t n = size_t(y) * size_t(this->side) + size_t(x);
-				if (!this->depth[n]) continue;
+				const int n = y * this->side + x;
+				if (!out.depth[out.At(x, y)]) continue;
 				/* Free below the part that opens, except close to its piers. */
-				if (std::any_of(open.begin(), open.end(), [&](const Free &f) { const Vec2 to = this->PointOf(int(n)) - f.p; return std::abs(to.Dot(f.along)) <= f.half && std::abs(to.Cross(f.along)) < wide + CELL; })) continue;
+				if (std::any_of(open.begin(), open.end(), [&](const Free &f) { const Vec2 to = this->PointOf(n) - f.p; return std::abs(to.Dot(f.along)) <= f.half && std::abs(to.Cross(f.along)) < wide + CELL; })) continue;
 				double ground;
-				const double water = WaterAt(place, this->PointOf(int(n)), ground), free = e.z[i] - (e.kind == Kind::Canal ? TROUGH : DECK_THICK) - water;
-				this->head[n] = std::min(this->head[n], uint8_t(std::clamp(free * 2, 0.0, 254.0)));
+				const double water = WaterAt(place, this->PointOf(n), ground), free = e.z[i] - (e.kind == Kind::Canal ? TROUGH : DECK_THICK) - water;
+				uint8_t &head = out.head[out.At(x, y)];
+				head = std::min(head, uint8_t(std::clamp(free * 2, 0.0, 254.0)));
 			}
 		}
 	}
@@ -117,21 +121,48 @@ ChartPtr Chart::Make(const Place &place, Vec2 reach, const Parallel &parallel)
 	const int parts = (c->side + PART - 1) / PART;
 	parallel(parts * parts, [&](int n) {
 		const int x = n % parts * PART, y = n / parts * PART;
-		c->Fill(place, x, y, std::min(c->side, x + PART), std::min(c->side, y + PART));
+		Piece piece{x, y, std::min(c->side, x + PART), std::min(c->side, y + PART)};
+		c->Fill(place, piece);
+		c->Put(piece);
 	});
 	return c;
 }
 
+bool Chart::Same(const Piece &piece) const
+{
+	const size_t wide = size_t(piece.x1 - piece.x0);
+	for (int y = piece.y0; y < piece.y1; y++) {
+		const size_t to = size_t(y) * size_t(this->side) + size_t(piece.x0), from = piece.At(piece.x0, y);
+		if (std::memcmp(this->depth.data() + to, piece.depth.data() + from, wide) || std::memcmp(this->head.data() + to, piece.head.data() + from, wide)) return false;
+	}
+	return true;
+}
+void Chart::Put(const Piece &piece)
+{
+	const size_t wide = size_t(piece.x1 - piece.x0);
+	for (int y = piece.y0; y < piece.y1; y++) {
+		const size_t to = size_t(y) * size_t(this->side) + size_t(piece.x0), from = piece.At(piece.x0, y);
+		std::memcpy(this->depth.data() + to, piece.depth.data() + from, wide);
+		std::memcpy(this->head.data() + to, piece.head.data() + from, wide);
+	}
+}
+
 ChartPtr Chart::Changed(const Place &place, const std::vector<Area> &areas) const
 {
-	auto c = std::make_shared<Chart>(*this);
+	/* The chart of a large map has millions of points, and most work near water changes none of them. So it is copied only when it must be. */
+	std::shared_ptr<Chart> c;
 	for (const Area &a : areas) {
 		const auto at = [&](double v, double from) { return int(std::floor((v - from) / CELL)); };
 		const int x0 = std::max(0, at(a.low.x, this->low.x) - 1), y0 = std::max(0, at(a.low.y, this->low.y) - 1);
 		const int x1 = std::min(this->side, at(a.high.x, this->low.x) + 2), y1 = std::min(this->side, at(a.high.y, this->low.y) + 2);
-		if (x0 < x1 && y0 < y1) c->Fill(place, x0, y0, x1, y1);
+		if (x0 >= x1 || y0 >= y1) continue;
+		Piece piece{x0, y0, x1, y1};
+		this->Fill(place, piece);
+		if ((c ? *c : *this).Same(piece)) continue;
+		if (!c) c = std::make_shared<Chart>(*this);
+		c->Put(piece);
 	}
-	return *c == *this ? nullptr : c;
+	return c;
 }
 
 /* ---------------------------------------------------------------- For one size of ship */
@@ -284,14 +315,25 @@ SeaPtr Sea::After(const Sea &old, ChartPtr chart)
 int Sea::Nearest(Vec2 p, double within) const
 {
 	const int side = this->chart->Side(), steps = int(within / Chart::CELL) + 1;
+	const Vec2 at = (p - this->chart->PointOf(0)) * (1.0 / Chart::CELL);
+	const int cx = int(std::floor(at.x + 0.5)), cy = int(std::floor(at.y + 0.5));
 	int found = -1;
 	double best = within;
-	for (int dy = -steps; dy <= steps; dy++) for (int dx = -steps; dx <= steps; dx++) {
-		const int i = this->chart->IndexOf(p + Vec2{double(dx), double(dy)} * Chart::CELL);
-		if (i < 0 || !this->room[size_t(i)]) continue;
-		if (double d = (this->chart->PointOf(i) - p).Length(); d < best || (d == best && i < found)) { best = d; found = i; }
+	const uint8_t *all = this->room.All().data();
+	/* From this row to the outside: one that is further away than the best point so far can't have a nearer one. Most rows are land from one end to the other. */
+	for (int n = 0; n <= steps * 2; n++) {
+		const int dy = n % 2 ? -(n + 1) / 2 : n / 2, y = cy + dy;
+		if ((std::abs(dy) - 1) * Chart::CELL > best) break;
+		if (y < 0 || y >= side) continue;
+		const int reach = std::min(steps, int(best / Chart::CELL) + 1), first = std::max(0, cx - reach), end = std::min(side, cx + reach + 1);
+		const uint8_t *row = all + size_t(y) * size_t(side);
+		for (int x = first; x < end; x++) {
+			for (uint64_t eight; x + 8 <= end && (std::memcpy(&eight, row + x, 8), !eight);) x += 8;
+			if (x >= end || !row[x]) continue;
+			const int i = y * side + x;
+			if (const double d = (this->chart->PointOf(i) - p).Length(); d < best || (d == best && i < found)) { best = d; found = i; }
+		}
 	}
-	(void)side;
 	return found;
 }
 
