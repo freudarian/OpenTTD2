@@ -266,6 +266,11 @@ public:
 	/** Trees farther than so many metres throw no shadow. 0: all do. Off, see -RvTry=shade in RvCosts.cpp. */
 	double TreeShade = 0;
 	void ShadeTrees();
+	/** Trees whose leaves have one triangle for both sides, instead of two back to back. Off, see -RvTry=single in RvCosts.cpp. */
+	void ThinTrees(bool bThin);
+	/** So far, in radians, may the light turn at once: what it moves stays smaller than a pixel. -RvSunStep=DEGREES: always this much, 0: in every frame. */
+	double SunStepFor(const FVector& Way) const;
+	FVector ToSun() const;                   ///< As the light stands in the picture.
 	void TurnSun(double Degrees);            ///< So far away from where it stood.
 	static bool IsLumenOn();
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
@@ -497,7 +502,7 @@ private:
 
 	UPROPERTY() TObjectPtr<class UVolumetricCloudComponent> Cloud;
 	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunLight;
-	FVector SunShown = FVector::ZeroVector;  ///< Where the light comes from in the picture. With -RvSunStep=DEGREES it follows the rules in steps.
+	FVector SunShown = FVector::ZeroVector;  ///< Where the light comes from in the picture. It follows the rules in steps: SunStepFor.
 	UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLight;
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Mist;
 	UPROPERTY() TObjectPtr<class UPostProcessComponent> Grade;
@@ -514,6 +519,9 @@ private:
 	UPROPERTY() TObjectPtr<URvPatchComponent> WashPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> ThinMeshes; ///< The same with single leaves: only loaded when asked for.
+	bool bThinTrees = false;
+	UStaticMesh* PlantMesh(int32 Kind);
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> LocoMesh;

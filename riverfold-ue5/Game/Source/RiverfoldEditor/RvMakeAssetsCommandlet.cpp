@@ -699,12 +699,12 @@ return col;
 		Connect(E->Roughness, C, 1);
 		K.Finish(true, true);
 	}
-	/* Four times: solid, one that can be looked through, one without snow for people, animals and goods, and one with a picture on it for models of add-ons. The game uses the second one only where something fades now. */
-	for (const int32 Sort : {0, 1, 2, 3})
+	/* Five times: for leaves with a single triangle at the end, and solid, one that can be looked through, one without snow for people, animals and goods, and one with a picture on it for models of add-ons. The game uses the second one only where something fades now. */
+	for (const int32 Sort : {0, 1, 2, 3, 4})
 	{
-		const bool bGlass = Sort == 1, bBare = Sort == 2, bOwn = Sort == 3;
+		const bool bGlass = Sort == 1, bBare = Sort == 2, bOwn = Sort == 3, bLeaf = Sort == 4;
 		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
-		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bBare ? TEXT("M_ArtBare") : bOwn ? TEXT("M_ArtOwn") : TEXT("M_Art"));
+		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bBare ? TEXT("M_ArtBare") : bOwn ? TEXT("M_ArtOwn") : bLeaf ? TEXT("M_ArtLeaf") : TEXT("M_Art"));
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
 		Paint->ConstDefaultValue = FLinearColor::White;
@@ -753,6 +753,13 @@ return col;
 		Connect(E->Roughness, C, 1);
 		Connect(E->Metallic, C, 2);
 		Connect(E->EmissiveColor, C, 3);
+		if (bLeaf)
+		{
+			/* For leaves with one triangle instead of two back to back. Both sides get the light of the front, as the two triangles do: Unreal turns the normal of a back side around only when it is in tangent space. */
+			K.M->TwoSided = true;
+			K.M->bTangentSpaceNormal = false;
+			Connect(E->Normal, K.Code(TEXT("return normalize(N);"), CMOT_Float3, {{"N", K.Add<UMaterialExpressionVertexNormalWS>()}}));
+		}
 		if (bGlass)
 		{
 			/* What is left of a kind of things, and less around the mouse. Points are left out in a pattern that changes in each frame, so that the smoothing over time makes an even veil of it. */
@@ -1273,6 +1280,23 @@ static void MakeModels()
 	}
 }
 
+/** A piece of Art. With bBoth a flat leaf has a second triangle for its back. */
+static FShape ShapeOf(int32 i, bool bBoth)
+{
+	FShape S;
+	auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
+	const bool bAllNight = rv::art::LitAllNight(i);
+	for (const rv::art::Triangle& T : rv::art::MakePiece(i).triangles)
+	{
+		const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
+		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
+		S.bLoose = T.paint.surface == rv::art::Surface::Leaf;
+		S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
+		if (S.bLoose && bBoth) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
+	}
+	return S;
+}
+
 /** Houses, gardens and plants, see Art/README.md. With -RvFrom=NAME only that piece and those after it. */
 static void MakePieces()
 {
@@ -1283,18 +1307,19 @@ static void MakePieces()
 		const rv::art::Piece Piece = rv::art::PieceAt(i);
 		bHere |= First == UTF8_TO_TCHAR(Piece.name.c_str());
 		if (!bHere) continue;
-		FShape S;
-		auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
-		const bool bAllNight = rv::art::LitAllNight(i);
-		for (const rv::art::Triangle& T : rv::art::MakePiece(i).triangles)
-		{
-			const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
-			const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
-			S.bLoose = T.paint.surface == rv::art::Surface::Leaf;
-			S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
-			if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
-		}
-		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : rv::art::KeepsBare(i) ? TEXT("M_ArtBare") : TEXT("M_Art"));
+		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), ShapeOf(i, true), Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : rv::art::KeepsBare(i) ? TEXT("M_ArtBare") : TEXT("M_Art"));
+	}
+}
+
+/** The trees of the woods once more, each leaf with one triangle for both sides: about 40% fewer triangles and the same picture. To compare: Docs/near.md. */
+static void MakeThinTrees()
+{
+	TSet<int32> Trees;
+	for (int32 Kind = 0; Kind < int32(rv::art::Wild::End); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++) Trees.Add(rv::art::TreePiece(rv::art::Wild(Kind), State & 1, State & 2, Pick));
+	for (const int32 i : Trees)
+	{
+		const rv::art::Piece Piece = rv::art::PieceAt(i);
+		if (Piece.leaves) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str())) + TEXT("_One")), ShapeOf(i, false), true, TEXT("Art/"), TEXT("M_ArtLeaf"));
 	}
 }
 
@@ -1353,10 +1378,12 @@ int32 URvMakeAssetsCommandlet::Main(const FString& Params)
 {
 	/* With -RvSounds only the sounds, which take long and seldom change. */
 	if (FParse::Param(*Params, TEXT("RvSounds"))) { MakeSounds(); return 0; }
+	/* With -RvThin only the trees with single leaves and their material. */
+	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeThinTrees(); return 0; }
 	const bool bArt = FParse::Param(*Params, TEXT("RvArt")); // Only the pieces and their material.
 	MakeMaterials();
 	if (!bArt) MakeModels();
-	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) MakePieces();
+	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) { MakePieces(); MakeThinTrees(); }
 	if (bArt) return 0;
 	if (FPackageName::DoesPackageExist(TEXT("/Game/Maps/Region"))) return 0;
 	UPackage* Package = CreatePackage(TEXT("/Game/Maps/Region"));

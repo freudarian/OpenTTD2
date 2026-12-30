@@ -151,15 +151,17 @@ Shadows of Nanite are always drawn, however far away: a cull distance for shadow
 This run comes before the twelve below, and says which of them are still worth doing.
 
 - **The low flight does not pass over a town.** It crosses open land 1.5 km from the middle of the town, so houses count little there and trees, land, shadows and light count most. The counts above are of another place.
-- **The sun stands still in all tests, but not in play.** Epic says that a light that turns makes all its shadows new. So a flight in play can be slower than every number in the README. The rows "the sun moves" show how much. If much is lost, and the rows with steps win it back, `-RvSunStep=0.1` turns the light a tenth of a degree at a time, about twice in a second (it is off now). Look then for a jerk in the frames and for shadows that jump, most of all when the sun is low. Epic also says that such steps make some frames slower than others; the column "99% below" tells.
+- **The sun stands still in all tests, but not in play.** Epic says that a light that turns makes all its shadows new. So a flight in play can be slower than every number in the README. The rows "the sun moves" show how much. If much is lost, and the rows with steps win it back, `-RvSunStep=0.1` turns the light a tenth of a degree at a time, about twice in a second. Look then for a jerk in the frames and for shadows that jump, most of all when the sun is low. Epic also says that such steps make some frames slower than others; the column "99% below" tells.
 - **The far shapes** (`-RvFarTowns -RvFarWorks`) can never save more than the row "the same, only the far squares", because that leaves these squares out altogether. Measured in version 30: they win nothing over the usual test world. The only place where they could win is an old game with many large towns in view: run `costs` there once, with `-RvOpen=NAME` for a saved game of the test folder. When that row stays below 0.5 ms, they are taken out of the game, with `Art/src/far_data.cpp` and `rvart_bake_far`.
 - A setting "one step lower" that saves more than 0.5 ms and that nobody sees in a picture side by side is the cheapest gain of all: it goes to `RvScreen.cpp` or `DefaultEngine.ini`.
 
 ### What can become cheaper, for version 34
 
-The low flight went from 14.0 to 14.3 and 14.9 ms of the graphics card in versions 30, 31 and 32. The code between them was compared: the land, trees, houses, materials and settings are drawn the same, and the test world is the same (288,903 trees, 16,736 houses, 166 industries). New in the picture of the test are only the line with news (`-RvNoTicker`) and the kinds that are drawn once while loading (`-RvNoWarm`). So measure first whether the difference is real: the packages of 30 and 32 in turns in one session, 30, 32, 30, 32. When 32 is slower each time, run it with those two switches.
+The low flight went from 14.0 to 14.3 and 14.9 ms of the graphics card in versions 30, 31 and 32. The code between them was compared: the land, trees, houses, materials and settings are drawn the same, and the test world is the same (288,903 trees, 16,736 houses, 166 industries). New in the picture of the test are only the line with news (`-RvNoTicker`) and the kinds that are drawn once while loading (`-RvNoWarm`). Measured on Aurora in turns, 32 and 33 are equal (60 to 63 fps): the loss was a difference between sessions.
 
-`Scripts/dev.sh cheap NAME` (a test with `-RvCosts=cheap`, about 4 minutes) measures only the settings below and keeps a picture of each, always from the same place at the end of the flight: `Saved/Tests/NAME-02-....png`, beside the usual ones (`-as-usual`). The whole run, `dev.sh costs`, has the same rows at its end, and pictures too. The table first says what each variable was: when it already had the cheaper value, that row does nothing. In play: `-RvTry=history` or several, `-RvTry=history+rays+leaves`.
+The first `costs` run (version 33): trees cost about 5 ms in the flight, of which about 3 ms are their shadows, and nothing over the town; the sun with its shadows 5 ms; a sun that turns 2 ms more, and nothing more when it turns in steps of 0.1 degree. The usual pictures differed by up to 3.6 ms, so all smaller numbers of that run say little.
+
+`Scripts/dev.sh cheap NAME` (a test with `-RvCosts=cheap`, about 15 minutes) measures only the settings below, each beside a usual picture, and all of it twice; "All rounds together" at the end gives the mean and how far the two rounds differ. The numbers are of the middle half of the frames, so that another program that wakes up counts less. It keeps a picture of each, always from the same place at the end of the flight: `Saved/Tests/NAME-02-....png`, beside the usual ones (`-as-usual`). The whole run, `dev.sh costs`, has the same rows at its end, and pictures too. The table first says what each variable was: when it already had the cheaper value, that row does nothing. In play: `-RvTry=history` or several, `-RvTry=history+rays+leaves`.
 
 | Word | What changes | Where it could be seen |
 | --- | --- | --- |
@@ -168,11 +170,17 @@ The low flight went from 14.0 to 14.3 and 14.9 ms of the graphics card in versio
 | `coarse` | no coarse shadow pages for smoke and fog | smoke in the shadow of a hill |
 | `shapes` | shapes are exact to 1.5 pixels, not 1; also in shadows | crowns of trees half way |
 | `leaves` | no reflections on leaves ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-for-unreal-engine): hard to see) | trees against a low sun |
-| `mirrors` | reflections for one in four pixels | water and windows |
 | `places` | light from around is measured every 24 pixels, not 16 | dark corners, under eaves |
 | `beside` | the same picture, but the card does the light beside other work | nowhere |
+| `soft` | shadows a little less sharp (a bias of -0.5; the table says what it was) | edges of shadows close by |
+| `single` | each leaf of a tree is one triangle with two sides, not two triangles back to back: an oak goes from 98,000 to 57,000 triangles | nowhere; when crowns get darker or lighter, tell the models thread |
+| `sun`, `steps` | the sun turns in every frame, or in the steps of the game. Only for the table | see below |
 | `shade` | trees beyond 1200 m throw no shadow | woods far away get lighter: look at this one with care |
 | `five` | history, rays, coarse, shapes and leaves together | |
+
+`single` needs new assets once: `Scripts/dev.sh assets -RvThin` (the material `M_ArtLeaf` and the trees `SM_..._One`; a run without options makes them too). When it wins and looks the same, it becomes the standard: then the old trees go, `M_ArtGlass` gets a form with two sides for seeing through trees, and gardens and parks get the same leaves.
+
+**The steps of the sun are on in play.** `ARvWorld::SunStepFor`: the light waits until the shadow of the top of a tree of 10 m would move by most of a pixel, seen from as near as the camera is to the ground. That is 0.1 degree at most (twice in a second), and at least what passes in a twentieth of a second. `-RvSunStep=0` turns it in every frame, `-RvSunStep=0.1` always by so much. To check: stand low beside a tree at noon and in the evening and look at the edge of its shadow; it must glide. Epic also lowers the sharpness of shadows of a light that moves and brings it back when it rests (`r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving`): when shadows go sharp and soft in turns, set that variable to the value of `ResolutionLodBiasDirectional`.
 
 The full run has one more new row, "the land in one colour": what the colours of the land (`M_Land`) cost at most. Above 0.5 ms it is worth to make that material cheaper; that can be done without changing a pixel.
 
