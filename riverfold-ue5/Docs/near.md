@@ -42,3 +42,17 @@ Not in the game yet: smoke of vehicles, trails and lamps of aircraft (`rvart/puf
 - Do the waves run towards the land, and does wet sand end softly?
 - Its cost: compare with `-RvNoShores` on a beach at 20 m height. Most of it is the number of pixels, so a camera low over the beach is the worst place.
 - Nothing may show at canals, locks, docks and shipyards.
+
+## Industries that wake up
+
+An industry without transport stands still. When something is taken there (`LifeOf` above 0), wheels, belts and cranes turn, cows, sheep and hens come out one after the other, chimneys smoke, fields get crops, and more lamps burn.
+
+| Switch | What |
+| --- | --- |
+| `-RvNoMovers` | wheels, belts, cranes, animals of industries, and flags of towns: below 900 m (towns 600 m) |
+| `-RvNoWorksSmoke` | smoke, steam, dust and flames of industries below 1800 m, and the small stoves of docks, depots, locks and airfields below 600 m |
+| `-RvNoVaried` | own shapes, colours, trees and small things for each industry, station and platform, that fit the climate |
+
+New here: smoke is also seen where the square is drawn with few details (beyond 1300 m); stoves of docks, depots and locks smoke at all; oil rigs stand in the sea as `BuildRig` makes them (they were drawn as an ordinary industry, without deck and legs); `varied` is on.
+
+Look at this in Unreal: a farm before and after its first truck or train; a coal mine at work from 200 m and from 1500 m; an oil rig with its landings for ships and the pad for helicopters; no tree of an industry on a road or a track. `Game/Check` lists all industries of a save with `WORKS=1`, and `AWAKE=0` or `AWAKE=100` in front of `scene` makes them sleep or work.

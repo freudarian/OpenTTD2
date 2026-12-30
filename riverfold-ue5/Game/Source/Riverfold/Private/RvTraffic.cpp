@@ -67,13 +67,14 @@ void ARvWorld::UpdateMovers(float Delta)
 {
 	if (Moment->Life) for (auto& [Key, C] : HomeCells)
 	{
-		if (C.Level < 2 || (C.Content.Movers.IsEmpty() && C.Content.Smoke.IsEmpty())) continue;
+		if (C.Level < 1 || (C.Content.Movers.IsEmpty() && C.Content.Smoke.IsEmpty())) continue;
 		const double Far = FVector::Dist2D(C.Content.Origin / 100, ViewPoint);
 		if (Far > 1800) continue;
 		uint32 Last = 0;
 		int32 Busy = 0;
 		double Run = 0;
-		if (Far < 900) for (const FRvMover& M : C.Content.Movers)
+		static const bool bMoves = RvHas(TEXT("Movers")), bSmokes = RvHas(TEXT("WorksSmoke"));
+		if (bMoves && C.Level >= 2 && Far < 900) for (const FRvMover& M : C.Content.Movers)
 		{
 			if (!M.Site)
 			{
@@ -96,11 +97,13 @@ void ARvWorld::UpdateMovers(float Delta)
 			P.frame = art::MovedAt(M.Mover, Run);
 			Loose.Add(P);
 		}
-		for (int32 i = 0; i < C.Content.Smoke.Num(); i++)
+		if (bSmokes) for (int32 i = 0; i < C.Content.Smoke.Num(); i++)
 		{
 			const FRvSmoke& M = C.Content.Smoke[i];
+			/* A stove in the office of a dock or in a depot: a little, near by. */
+			if (!M.Site && Far > 600) continue;
 			const auto L = Moment->Life->find(M.Site);
-			const int32 Life = L == Moment->Life->end() ? 0 : L->second;
+			const int32 Life = !M.Site ? 25 : L == Moment->Life->end() ? 0 : L->second;
 			if (Life < 5) continue;
 			using Kind = art::Mark::Kind;
 			const Kind K = M.Mark.kind;
