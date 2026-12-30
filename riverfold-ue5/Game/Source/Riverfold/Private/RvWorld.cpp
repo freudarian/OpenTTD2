@@ -51,7 +51,7 @@ ARvWorld::ARvWorld()
 	PuffMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Generated/SM_Puff.SM_Puff"));
 	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
-	PreviewMaterial = Material(TEXT("M_Preview"));
+	PreviewMaterial = Material(TEXT("M_Preview")); ShoreMaterial = Material(TEXT("M_Shore"));
 	SkyValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Sky.MPC_Sky"));
 	WeatherMap = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Generated/T_Weather.T_Weather"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));

@@ -12,7 +12,7 @@ Not tried or measured in Unreal yet.
 - `height(s, x)`: the land and the bottom above the water. Jetties become as long as the depth asks, and are left out where it is too steep or shallow.
 - `taken(x, y)`: true for tracks, roads, houses, docks, canals with walls, and water where ships of the game sail.
 - `houses`: 0 to 1, for example 1 within 200 m of a town and 0 at 800 m. Near a town come jetties, huts and people; far away mostly plants.
-- Stretches of about 100 m are good. 100 m has about 10 to 80 pieces; most are reeds, which are light.
+- Stretches of about 100 m are good. 100 m has about 20 to 200 pieces; most are reeds, which are light.
 
 Skip banks inside stations, docks and industries. Leave `people` off at night, in winter and in heavy rain.
 
@@ -35,3 +35,10 @@ The hulls have a closed floor above the water, so the game's flat water doesn't 
 ## Pictures
 
 `rvart_export out.bin -2200 1` a lake near a town, `-2201` a river, `-2202` a beach, `-2203` the toy world, `-2204` all boats.
+`-2205` all stones and plants of the banks.
+
+## Stones, plants, and the strip along the water
+
+`BuildBank` also gives pebbles, stones, boulders, bulrushes, sedge and irises on rivers and lakes, and on beaches dune grass, stones and the line of weed that the last high water left. They come in groups, with quiet places between them.
+
+`BuildShoreStrip(bank, there)` gives a net along the line: from 5.5 m on land to 11 m into the water. `there(x, y)` is false where the water ends at something built, or where another square has the strip. Set `sandy(x, y)` so that beaches get sand and rivers dark earth. `ShoreAt(point, seconds)` is what a material must show there: colour, roughness and opacity. `M_Shore` in `RvMakeAssetsCommandlet.cpp` has the same sum; change both together.

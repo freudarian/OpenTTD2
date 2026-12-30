@@ -61,10 +61,27 @@ int main(int argc, char** argv)
 	std::vector<art::Placement> Out; art::Shape Body;
 	auto Back = [&](int32 k, const FTransform& T, const float* t) { art::Placement P; P.piece = k; const FVector o = T.T / 100; P.frame.o = {o.X - X, o.Y - Y, o.Z - Z0}; P.frame.x = {T.Q.X.X, T.Q.X.Y, T.Q.X.Z}; P.frame.y = {T.Q.Y.X, T.Q.Y.Y, T.Q.Y.Z}; P.frame.z = {T.Q.Z.X, T.Q.Z.Y, T.Q.Z.Z}; P.stretch = {T.S.X, T.S.Y, T.S.Z}; P.tint = {t[0], t[1], t[2]}; Out.push_back(P); };
 	auto Mesh = [&](const TSharedPtr<FRvGpuMesh>& G, const FVector& At, int Colour) { if (!G) return; const FRvMesh& M2 = Meshes[G.Get()]; const auto& I = M2.Indices; for (int32 i = 0; i + 2 < I.Num(); i += 3) { art::Triangle T; for (int k = 0; k < 3; k++) { const uint32 q = I[i + (k == 0 ? 0 : k == 1 ? 2 : 1)]; const FVector3f p = M2.Positions[q], n = M2.Normals[q]; T.p[k] = {(p.X + At.X) / 100 - X, (p.Y + At.Y) / 100 - Y, (p.Z + At.Z) / 100 - Z0}; T.n[k] = {n.X, n.Y, n.Z}; } if (Colour < 0) { const FColor c = M2.Colours[I[i]]; T.paint.rgb = {pow(c.R / 255., 2.2), pow(c.G / 255., 2.2), pow(c.B / 255., 2.2)}; T.paint.rough = c.A / 255.; } else { static const uint32_t C[] = {0x57565C, 0xCFC4AE, 0xA09A90, 0x9A8F80, 0x9AA0A4, 0x9BBE62, 0xB5A888, 0xC89A50}; T.paint.rgb = art::Rgb(C[Colour]); } Body.triangles.push_back(T); } };
+	/* The strip along the water, with the sum of its material laid over the ground. */
+	auto Shore = [&](const FRvThing& T) {
+		const FRvMesh& M2 = Meshes[T.Shore.Get()]; const double Time = std::getenv("TIME") ? atof(std::getenv("TIME")) : 2;
+		for (int32 i = 0; i + 2 < M2.Indices.Num(); i += 3) {
+			const uint32 q[3] = {M2.Indices[i], M2.Indices[i + 2], M2.Indices[i + 1]};
+			auto At = [&](double u, double v) { art::ShorePoint P; const double w[3] = {1 - u - v, u, v}; double a = 0, h = 0, s2 = 0, wa = 0, th = 0; for (int k = 0; k < 3; k++) { const FVector3f p = M2.Positions[q[k]]; P.at = P.at + art::V3{p.X / 100. + T.Middle.X, p.Y / 100. + T.Middle.Y, p.Z / 100. + T.Middle.Z} * w[k]; a += M2.UVs[q[k]].X * w[k]; h += M2.UVs[q[k]].Y * w[k]; const FColor c = M2.Colours[q[k]]; s2 += c.R / 255. * w[k]; wa += c.G / 255. * w[k]; th += c.A / 255. * w[k]; } P.across = float(a); P.high = float(h); P.sand = float(s2); P.waves = float(wa); P.there = float(th); return P; };
+			const art::ShorePoint A = At(0, 0), B = At(1, 0), C = At(0, 1); if (std::max(std::abs(A.at.x - X), std::abs(A.at.y - Y)) > R) continue;
+			const double Long = std::max({art::Len(B.at - A.at), art::Len(C.at - A.at), art::Len(C.at - B.at)}); const int N2 = std::clamp(int(Long / (std::hypot(A.at.x - X, A.at.y - Y) > 24 ? .2 : .06)), 1, 48);
+			for (int a = 0; a < N2; a++) for (int b = 0; a + b < N2; b++) for (int up = 0; up < (a + b + 1 < N2 ? 2 : 1); up++) {
+				const art::ShorePoint p[3] = {up ? At((a + 1.) / N2, double(b) / N2) : At(double(a) / N2, double(b) / N2), up ? At((a + 1.) / N2, (b + 1.) / N2) : At((a + 1.) / N2, double(b) / N2), At(double(a) / N2, (b + 1.) / N2)};
+				art::ShorePoint m = p[0]; m.at = (p[0].at + p[1].at + p[2].at) * (1. / 3); m.across = (p[0].across + p[1].across + p[2].across) / 3; m.high = (p[0].high + p[1].high + p[2].high) / 3;
+				const art::ShoreLook L = art::ShoreAt(m, Time);
+				const Cover c = W->land.CoverAt(m.at.x, m.at.y, m.at.z); const bool bWater = m.across >= 0; const art::V3 Under = bWater ? art::Rgb(0x3F7F8C) : art::Mix(art::Rgb(0x86AE55), art::Rgb(0xDCC79A), c.sand);
+				art::Triangle t; for (int k = 0; k < 3; k++) { t.p[k] = p[k].at - art::V3{X, Y, Z0 + .024 * std::clamp(p[k].across > 0 ? double(p[k].across) : -p[k].across - 3., 0., 1.)}; t.n[k] = {0, 0, 1}; } t.paint.rgb = art::Mix(Under, L.colour, L.opacity); t.paint.rough = std::lerp(bWater ? .15 : .95, L.rough, L.opacity); Body.triangles.push_back(t);
+			}
+		}
+	};
 	/* The land and the water. */
-	const double S = R > 200 ? 4 : 2; const int N = int(R / S);
-	for (int j = -N; j < N; j++) for (int i = -N; i < N; i++) { auto at = [&](int a, int b) { const double x = X + a * S, y = Y + b * S; return art::V3{a * S, b * S, W->land.Height(x, y) - Z0}; }; art::Paint p; p.rgb = art::Rgb(0x86AE55); p.rough = .95; Body.Quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), p);
-		const double w = W->land.Water(X + (i + .5) * S, Y + (j + .5) * S); if (w != Terrain::NO_WATER) { art::Paint q; q.rgb = art::Rgb(0x3F7F8C); q.rough = .15; const double z = w - Z0; Body.Quad({i * S, j * S, z}, {i * S + S, j * S, z}, {i * S + S, j * S + S, z}, {i * S, j * S + S, z}, q); } }
+	const double S = R > 200 ? 4 : R > 60 ? 2 : 1; const int N = int(R / S);
+	for (int j = -N; j < N; j++) for (int i = -N; i < N; i++) { auto at = [&](int a, int b) { const double x = X + a * S, y = Y + b * S; return art::V3{a * S, b * S, W->land.Height(x, y) - Z0}; }; art::Paint p; { const double x = X + (i + .5) * S, y = Y + (j + .5) * S; const Cover c = W->land.CoverAt(x, y, W->land.Height(x, y)); p.rgb = art::Mix(art::Rgb(0x86AE55), art::Rgb(0xDCC79A), c.sand); } p.rough = .95; Body.Quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), p);
+		double w = Terrain::NO_WATER; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) w = std::max(w, W->land.Water(X + (i + .5 + a) * S, Y + (j + .5 + b) * S)); if (w != Terrain::NO_WATER) { art::Paint q; q.rgb = art::Rgb(0x3F7F8C); q.rough = .15; auto c = [&](int a, int b) { double sum = 0, n = 0; for (int k = -2; k <= 2; k++) for (int l = -2; l <= 2; l++) if (const double h = W->land.Water(X + (a + k) * S, Y + (b + l) * S); h != Terrain::NO_WATER) sum += h, n++; return art::V3{a * S, b * S, (n ? sum / n : w) - Z0}; }; Body.Quad(c(i, j), c(i + 1, j), c(i + 1, j + 1), c(i, j + 1), q); } }
 	const FVector Zero(X * 100, Y * 100, 0); TArray<uint32> Edges, Nodes;
 	FRvHomesWanted Q; Q.Now = M; Q.Square = FBox2D(FVector2D(X - R, Y - R), FVector2D(X + R, Y + R)); auto Inside = [&](Vec2 p) { return std::abs(p.x - X) < R && std::abs(p.y - Y) < R; };
 	for (uint32 Id : M->Net->Near(X - R, Y - R, X + R, Y + R)) { const Edge* E = M->Net->GetEdge(Id); Edges.Add(Id); Nodes.AddUnique(E->a); Nodes.AddUnique(E->b); if (std::any_of(E->bridge.begin(), E->bridge.end(), [](uint8 b) { return b != 0; })) Q.Spans.Add(Id); if (E->kind == Kind::Road && (E->tram || !SpecOf(E->road).cars)) Q.Trams.Add(Id); if (E->kind == Kind::Track && E->rail != Rail::Plain) Q.Ways.Add(Id); if (E->kind == Kind::Canal) Q.Canals.Add(Id); }
@@ -74,7 +91,7 @@ int main(int argc, char** argv)
 	const FRvHomes H = MakeHomes(W->land, Q); for (int32 k = 0; k < art::piece::COUNT; k++) for (int32 i = 0; i < H.Where[k].Num(); i++) Back(k, H.Where[k][i], &H.Tint[k][i * 3]);
 	if (std::getenv("FAR")) { Out.clear(); Mesh(H.Far, H.Origin, -1); } Mesh(H.Bodies, H.Origin, -1); Mesh(H.Fields, H.Origin, -1);
 	FRvNearAsk A; A.Now = M; A.Eye = FVector(X, Y, Z0 + High); const auto F = FindNear(W->land, A); FRvNearPose P; P.View.eye = {X, Y, Z0 + High}; P.View.far = 1e9; P.View.seconds = M->Tick * World::STEP; P.View.year = M->Date.year; P.Tick = M->Tick; P.Wind = 1; std::vector<art::Placement> Moving;
-	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); PoseNear(*T, *M, P, Moving); }
+	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); PoseNear(*T, *M, P, Moving); }
 	std::vector<art::Mark> Marks; double Shake = 0; PoseTroubles(*M, W->land, A.Eye, 0, Moving, Marks, Shake);
 	for (art::Placement p : Moving) if (p.piece >= 0) { p.frame.o = p.frame.o - art::V3{X, Y, Z0}; Out.push_back(p); }
 	/* Buses and cars with their headlights. */

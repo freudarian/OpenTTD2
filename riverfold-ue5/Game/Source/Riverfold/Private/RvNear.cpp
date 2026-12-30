@@ -664,6 +664,22 @@ struct FFinder
 		return false;
 	}
 
+	/** Whether the water ends at something that was built: a canal, a lock, a dock or a shipyard. */
+	bool Walled(double X, double Y) const
+	{
+		const Hit H = Now.Net->Nearest({X, Y}, 26, Kind::Canal);
+		if (const Edge* E = Now.Net->GetEdge(H.edge); E && H.distance < RulesOf(*E).side + 2) return true;
+		if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs)
+		{
+			if (!S.dock) continue;
+			const Vec3 M = S.At(S.Length() / 2);
+			if (FMath::Abs(M.x - X) + FMath::Abs(M.y - Y) > S.Length() + 80) continue;
+			for (const Vec2& P : S.line) if ((P - Vec2(X, Y)).Length() < S.width / 2 + 6) return true;
+		}
+		if (Now.Harbours) for (const auto& [Id, Y2] : Now.Harbours->yards) if ((Y2.p - Vec2(X, Y)).Length() < 30) return true;
+		return false;
+	}
+
 	void Bank(FRvThing& T, Vec2 At, uint32 Number)
 	{
 		/* Where the water begins, on a net of 4 m. One more square on each side, because of its bends. */
@@ -702,10 +718,12 @@ struct FFinder
 			for (int32 Steps = 0; Steps < N * N; Steps++) { const int32* B = Before.Find(First); if (!B || *B == Start || Used.Contains(*B)) break; First = *B; }
 			std::vector<Vec2> Line;
 			for (const int32* P = &First; P && !Used.Contains(*P); P = Next.Find(*P)) { Used.Add(*P); Line.push_back(Places[*P]); }
-			if (Line.size() >= 7) Lines.push_back(Line);
+			if (Line.size() >= 3) Lines.push_back(Line);
 		}
 		const art::LifeLand Climate = art::LifeLand(FMath::Min(int32(Now.Map->Choices().climate), 3));
 		const double Houses = NearTown(At + Vec2(SQUARE / 2, SQUARE / 2)), Level = T.Middle.Z;
+		FRvMesh Shore;
+		TMap<int32, bool> Closed;                     ///< Walled, for squares of 4 m.
 		TArray<FVector2D> Posts;                       ///< Jetties and huts: no boats there.
 		int32 Part = 0;
 		for (std::vector<Vec2>& Line : Lines)
@@ -713,24 +731,61 @@ struct FFinder
 			for (int32 Round = 0; Round < 3; Round++) { std::vector<Vec2> Soft = Line; for (size_t i = 1; i + 1 < Line.size(); i++) Soft[i] = (Line[i - 1] + Line[i] * 2 + Line[i + 1]) * 0.25; Line = Soft; }
 			std::vector<double> S{0};
 			for (size_t i = 1; i < Line.size(); i++) S.push_back(S.back() + (Line[i] - Line[i - 1]).Length());
+			/* The height of the water, which goes down along a river. */
+			std::vector<double> Levels;
+			for (size_t i = 0; i < Line.size(); i++)
+			{
+				const Vec2 Way = (Line[FMath::Min(i + 1, Line.size() - 1)] - Line[i > 0 ? i - 1 : 0]).Unit(), P = Line[i] - Way.Left() * 1.5;
+				const double Here = Land.Water(P.x, P.y);
+				Levels.push_back(Here != Terrain::NO_WATER ? Here : i > 0 ? Levels.back() : Level);
+			}
+			const auto OnLine = [Line, S, Levels](double On) {
+				On = FMath::Clamp(On, 0.0, S.back());
+				const size_t i = FMath::Clamp<int32>(int32(std::upper_bound(S.begin(), S.end(), On) - S.begin()) - 1, 0, int32(S.size()) - 2);
+				const Vec2 Way = (Line[i + 1] - Line[i]).Unit(), P = Line[i] + Way * (On - S[i]);
+				/* x to the water, on the right of the line. */
+				return FrameAt({P.x, P.y, FMath::Lerp(Levels[i], Levels[i + 1], FMath::Clamp((On - S[i]) / FMath::Max(S[i + 1] - S[i], 0.01), 0.0, 1.0))}, Way.Left() * -1);
+			};
+			const auto Sandy = [this](double X, double Y) { return double(Land.CoverAt(X, Y, Land.Height(X, Y)).sand); };
+			/* Water on the other side within 60 m: a river. */
+			auto WaterOf = [&](const art::Frame& F) {
+				bool bLand = false;
+				for (double X = 12; X <= 60; X += 6) { const art::V3 P = F.At({X, 0, 0}); bLand |= !Wet(P.x, P.y); }
+				return bLand ? art::Water::River : FMath::Abs(Level) < 0.05 ? art::Water::Sea : art::Water::Lake;
+			};
+			static const bool bStrips = RvHas(TEXT("Shores"));
+			if (bStrips)
+			{
+				art::BankArt Whole;
+				Whole.length = S.back();
+				Whole.along = OnLine;
+				Whole.height = [this, OnLine](double D, double X) { const art::Frame F = OnLine(D); const art::V3 P = F.At({X, 0, 0}); return Land.Height(P.x, P.y) - F.o.z; };
+				Whole.sandy = Sandy;
+				Whole.water = WaterOf(OnLine(S.back() / 2));
+				const art::ShoreStrip Strip = art::BuildShoreStrip(Whole, [&](double X, double Y) {
+					if (X < At.x || Y < At.y || X >= At.x + SQUARE || Y >= At.y + SQUARE) return false;
+					const int32 Cell = FMath::FloorToInt32((Y - At.y) / 4) * 64 + FMath::FloorToInt32((X - At.x) / 4);
+					const bool* Known = Closed.Find(Cell);
+					return !(Known ? *Known : Closed.Add(Cell, Walled(X, Y)));
+				});
+				const uint32 First = Shore.Positions.Num();
+				for (const art::ShorePoint& P : Strip.points)
+				{
+					const FVector3f Q((FVector(P.at.x, P.at.y, P.at.z) - T.Middle) * 100);
+					Shore.Positions.Add(Q); Shore.Normals.Add(FVector3f(0, 0, 1)); Shore.UVs.Add(FVector2f(P.across, P.high)); Shore.Box += Q;
+					Shore.Colours.Add(FColor(uint8(FMath::Clamp(P.sand, 0.f, 1.f) * 255), uint8(P.waves * 255), Whole.water == art::Water::River ? 255 : 0, uint8(P.there * 255)));
+				}
+				for (size_t i = 0; i < Strip.triangles.size(); i += 3) Shore.Indices.Append({First + Strip.triangles[i], First + Strip.triangles[i + 2], First + Strip.triangles[i + 1]});
+			}
 			for (double From = 0; S.back() - From > 20; From += 100, Part++)
 			{
 				art::BankArt Art;
 				Art.length = FMath::Min(100.0, S.back() - From);
-				Art.along = [Line, S, From, Level](double D) {
-					const double On = FMath::Clamp(From + D, 0.0, S.back());
-					const size_t i = FMath::Clamp<int32>(int32(std::upper_bound(S.begin(), S.end(), On) - S.begin()) - 1, 0, int32(S.size()) - 2);
-					const Vec2 Way = (Line[i + 1] - Line[i]).Unit(), P = Line[i] + Way * (On - S[i]);
-					/* x to the water, on the right of the line. */
-					return FrameAt({P.x, P.y, Level}, Way.Left() * -1);
-				};
-				Art.height = [this, Along = Art.along, Level](double D, double X) { const art::V3 P = Along(D).At({X, 0, 0}); return Land.Height(P.x, P.y) - Level; };
+				Art.along = [OnLine, From](double D) { return OnLine(From + D); };
+				Art.height = [this, Along = Art.along](double D, double X) { const art::Frame F = Along(D); const art::V3 P = F.At({X, 0, 0}); return Land.Height(P.x, P.y) - F.o.z; };
+				Art.sandy = Sandy;
 				Art.taken = [this, At](double X, double Y) { return X < At.x || Y < At.y || X >= At.x + SQUARE || Y >= At.y + SQUARE || Taken(X, Y, 3); };
-				/* Water on the other side within 45 m: a river. */
-				const art::Frame Mid = Art.along(Art.length / 2);
-				bool bLand = false;
-				for (double X = 12; X <= 60; X += 6) { const art::V3 P = Mid.At({X, 0, 0}); bLand |= !Wet(P.x, P.y); }
-				Art.water = bLand ? art::Water::River : FMath::Abs(Level) < 0.05 ? art::Water::Sea : art::Water::Lake;
+				Art.water = WaterOf(Art.along(Art.length / 2));
 				Art.land = Climate; Art.houses = Houses; Art.people = Ask.bPeople; Art.year = Now.Date.year;
 				Art.seed = uint64(Number) * 8 + Part;
 				const std::vector<art::Placement> All = art::BuildBank(Art);
@@ -738,6 +793,7 @@ struct FFinder
 				for (const art::Placement& P : All) if (P.piece == art::piece::JETTY || P.piece == art::piece::JETTY_HEAD || P.piece == art::piece::BOAT_HUT) Posts.Add(FVector2D(P.frame.o.x, P.frame.o.y));
 			}
 		}
+		if (Shore.Indices.Num()) T.Shore = FRvGpuMesh::Make(Shore, nullptr);
 		/* Boats keep near the shore, for ships of the game sail further out. In every fourth square. */
 		if (Hash(int32(Number), 5, 77) % 4 && Houses < 0.6) return;
 		art::Pond Pond;

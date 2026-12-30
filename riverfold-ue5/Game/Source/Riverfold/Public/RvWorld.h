@@ -367,6 +367,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> PavementMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> BallastMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> VergeMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> ShoreMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ShoulderMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
