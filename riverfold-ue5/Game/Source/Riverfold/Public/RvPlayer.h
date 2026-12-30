@@ -16,6 +16,9 @@ class ARvWorld;
 class UCameraComponent;
 struct FRvMap;
 struct FRvKeys;
+struct FRvEyes;
+class USceneCaptureComponent2D;
+class UTextureRenderTarget2D;
 
 /** The numbers of the tools on the bar. The brushes come first, in the order of rv::Brush. */
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
@@ -23,6 +26,7 @@ enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDraw
 /** What the buttons of the windows do. */
 enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music, StationSet };
 /** The windows for the company and the world. */
+enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraWays, RvCameraEnd = RvCameraWays + 9 }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way.
 enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame, RvNew };
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
@@ -163,6 +167,26 @@ public:
 	void HoldLoad(APlayerController* PC, const FVector2D& At, bool bCovered, float Delta);
 	bool DropLoad();
 	bool Dragging() const;             ///< Something from a window hangs on the mouse.
+	bool AnyKey(const APlayerController* PC); ///< Any key, any button of the mouse, or the wheel.
+	/* Cameras that move by themselves, small views, seeing through things, and pictures. See RvEyes.cpp. */
+	TSharedPtr<FRvEyes> Eyes;
+	UPROPERTY() TArray<TObjectPtr<USceneCaptureComponent2D>> Lenses; ///< One for each place of a window, and the last one for the picture of the whole map.
+	UPROPERTY() TArray<TObjectPtr<UTextureRenderTarget2D>> Films;
+	FRvEyes& Cameras();
+	bool MoveEyes(APlayerController* PC, float Delta); ///< First in each frame. True: the player has no hands now.
+	void DriveCamera(FVector& Place, FRotator& Turn);  ///< Something else than the player may move the camera.
+	void Travel(bool bOn);             ///< The camera goes around by itself.
+	void RideAlong(const rvui::Way* Way); ///< With the vehicle that it follows. Null: the player turns the camera.
+	bool IsTravelling() const;
+	bool EyesReady(int32 What) const;  ///< For the test of the controls. 0: the window of the camera is open. 1: a small view shows a picture. 2: the camera travels. 3: a picture was written.
+	bool CanSee(rvui::Thing What, const FVector2D& Place) const; ///< False: it is glass now, so a click does not mean it.
+	void CameraButton(int32 Which);
+	void TakePicture(const rvui::Shoot& What);
+	void Develop();
+	void TakeStep(float Delta);
+	void MapStep(APlayerController* PC, float Delta);
+	void ShowViews(const rv::World* W, double Part, float Delta);
+	USceneCaptureComponent2D* LensFor(int32 Number, int32 Wide, int32 High);
 	bool bNames = true;                ///< Of towns and stations, in the world.
 	std::optional<rv::Page> Paper;     ///< The page that lies open.
 	double PaperUntil = 0;
@@ -275,6 +299,9 @@ private:
 	void DrawUi(ARvPlayer& P, float S);
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawMusic(ARvPlayer& P, float S);
+	bool DrawEyes(ARvPlayer& P, float S);         ///< Darkness, the edges of a photo, and the name of what the camera shows. True: nothing else belongs on the screen.
+	void DrawCameras(ARvPlayer& P, float S);      ///< The small window of the camera.
+	void DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, bool bCovered);
 	void DrawPaper(ARvPlayer& P, float S);
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
 	std::optional<rv::Line> Small;     ///< The newest line of news.

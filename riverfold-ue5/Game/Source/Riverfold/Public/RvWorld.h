@@ -180,6 +180,11 @@ public:
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }
 
+	const rv::World* Peek(float Delta, double& Part) const; ///< For cameras: the world as it is, at almost any moment. Null while a step runs. Part: how far the picture of this frame is ahead of it, in steps; less than 0 is behind. Use it at once and don't keep it.
+	TArray<FVector> MoreEyes;                ///< Metres. Extra cameras: land, houses, trees and vehicles are shown around these too.
+	double EyesTo(const FVector& P) const { double D = FVector::Dist(P, ViewPoint); for (const FVector& E : MoreEyes) D = FMath::Min(D, FVector::Dist(P, E)); return D; } ///< Metres from the nearest camera.
+	TOptional<rvui::Photo> Pose;             ///< The hour and the weather for a picture. Only this screen, and nothing in the rules.
+	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.
 	bool bQuitWhenSaved = false; ///< The game closes as soon as the save that runs now is on disk.
@@ -235,6 +240,10 @@ protected:
 	void Ask(int32 Index);
 	void Touch(int32 Index, const rv::LandRect& Rect);
 	void UpdatePlants();
+	void UpdateGlass();
+	void See(UInstancedStaticMeshComponent* Part, uint8 How); ///< 0 as it is, 1 with the material that can be looked through, 2 not at all.
+	rvui::Glass Glass;
+	TMap<UInstancedStaticMeshComponent*, uint8> Seen; ///< Only those that are not as usual.
 	void UpdateGrass();
 	void MoveTrains(float Delta);
 	URvPatchComponent* AddPatch(UMaterialInterface* Material, bool bShadow);
@@ -354,6 +363,8 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> PlaneMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> PuffMesh;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ArtMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> GlassMaterial;
+	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> GlassValues;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LandMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WaterMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RiverMaterial;

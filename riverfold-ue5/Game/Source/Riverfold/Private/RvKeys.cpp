@@ -113,10 +113,27 @@ void RvKeepLikes(bool bWrite)
 	{
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *Packed(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *Packed(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		/* What can be seen through, near the mouse, which names, and dark windows: one digit for each. */
+		std::string See;
+		for (const auto S : GRvTaste.see) See += char('0' + int(S));
+		See += GRvTaste.near_mouse ? '1' : '0';
+		for (const bool b : GRvTaste.tags) See += b ? '1' : '0';
+		See += GRvTaste.dark ? '1' : '0';
+		GConfig->SetString(TEXT("Riverfold"), TEXT("See"), *Words(See), GGameUserSettingsIni);
 		return;
 	}
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, Unpacked(Text));
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, Unpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
+	{
+		const std::string See = TCHAR_TO_UTF8(*Text);
+		size_t i = 0;
+		if (See.size() != GRvTaste.see.size() + GRvTaste.tags.size() + 2) return; // Of another version, or damaged.
+		for (auto& S : GRvTaste.see) S = std::remove_reference_t<decltype(S)>(FMath::Clamp(int32(See[i++] - '0'), 0, 2)); // Solid, glass or hidden.
+		GRvTaste.near_mouse = See[i++] == '1';
+		for (bool& b : GRvTaste.tags) b = See[i++] == '1';
+		GRvTaste.dark = See[i] == '1';
+	}
 }
 
 /** "K", or what the player chose. Empty: this has no key. */
@@ -145,6 +162,12 @@ FRvKeys& ARvPlayer::Hands()
 }
 bool ARvPlayer::Held(Deed D) const { return Keys && Keys->Now.Held(D); }
 bool ARvPlayer::Dragging() const { return Keys && Keys->Load && Keys->bMoves; }
+
+bool ARvPlayer::AnyKey(const APlayerController* PC)
+{
+	for (const FKey& K : {EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::MiddleMouseButton, EKeys::MouseScrollUp, EKeys::MouseScrollDown, EKeys::Escape}) if (PC->IsInputKeyDown(K) || PC->WasInputKeyJustPressed(K)) return true;
+	return !Hands().All.Down(PC, rvui::AllKeys()).empty();
+}
 
 /** What is in the hand decides what some of the keys do. */
 static uint32 ScopesOf(int32 Tool)
@@ -267,8 +290,7 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Save: if (World->Save(QuickName())) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); return;
 		case Deed::Load: if (!ARvWorld::Load(this, QuickName())) Tell(TEXT("There is no saved game yet. ") + RvWithKey(TEXT("Save one first"), Deed::Save), false); return;
 
-		/* Not in the game yet: photos (group 7) and talking with others (group 6). */
-		case Deed::Picture: case Deed::Chat: return;
+		case Deed::Chat: return; // Not in the game yet: talking with others (group 6).
 		case Deed::Help: bHelp = false; break; // Whoever knows this window does not need the short list any more.
 		default: break;
 	}

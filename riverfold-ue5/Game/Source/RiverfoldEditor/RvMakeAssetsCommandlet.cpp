@@ -104,6 +104,29 @@ static UMaterialParameterCollection* SkyValues()
 	return Made;
 }
 
+/** What can be looked through now: see rvui::Glass. The game sets these numbers in each frame. */
+static UMaterialParameterCollection* GlassValues()
+{
+	static UMaterialParameterCollection* Made = nullptr;
+	if (Made) return Made;
+	UPackage* Package = CreatePackage(TEXT("/Game/Generated/MPC_Glass"));
+	Package->FullyLoad();
+	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Glass"), RF_Public | RF_Standalone);
+	uint32 Number = 1;
+	/* ShownA: trees, houses, industries, stations. ShownB: bridges, wires, and what is left right at the mouse. Mouse: a place in centimetres, and how far from it things fade. */
+	for (const TCHAR* Name : {TEXT("ShownA"), TEXT("ShownB"), TEXT("Mouse")})
+	{
+		FCollectionVectorParameter P;
+		P.ParameterName = Name;
+		P.DefaultValue = Number < 3 ? FLinearColor(1, 1, 1, 1) : FLinearColor(0, 0, 0, 0);
+		P.Id = FGuid(0x52760002, Number++, 0, 0);
+		Made->VectorParameters.Add(P);
+	}
+	Made->PostEditChange();
+	Save(Made);
+	return Made;
+}
+
 /** Snow and wet ground for each place of the map. The game writes it while it runs. */
 static UTexture2D* WeatherMap()
 {
@@ -145,6 +168,14 @@ struct FMaterialMaker
 	{
 		auto* E = Add<UMaterialExpressionCollectionParameter>();
 		E->Collection = SkyValues();
+		E->ParameterName = Name;
+		E->ParameterId = E->Collection->GetParameterId(Name);
+		return E;
+	}
+	UMaterialExpression* Glass(const TCHAR* Name)
+	{
+		auto* E = Add<UMaterialExpressionCollectionParameter>();
+		E->Collection = GlassValues();
 		E->ParameterName = Name;
 		E->ParameterId = E->Collection->GetParameterId(Name);
 		return E;
@@ -516,9 +547,11 @@ return col;
 		Connect(E->Roughness, C, 1);
 		K.Finish(true, true);
 	}
+	/* Twice: solid, and one that can be looked through. The game uses the second one only where something fades now. */
+	for (const bool bGlass : {false, true})
 	{
 		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
-		FMaterialMaker K(TEXT("M_Art"));
+		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : TEXT("M_Art"));
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
 		Paint->ConstDefaultValue = FLinearColor::White;
@@ -554,6 +587,22 @@ return col;
 		Connect(E->Roughness, C, 1);
 		Connect(E->Metallic, C, 2);
 		Connect(E->EmissiveColor, C, 3);
+		if (bGlass)
+		{
+			/* What is left of a kind of things, and less around the mouse. Points are left out in a pattern that changes in each frame, so that the smoothing over time makes an even veil of it. */
+			K.M->BlendMode = BLEND_Masked;
+			K.M->OpacityMaskClipValue = 0.0f;
+			auto* Kind = K.Add<UMaterialExpressionPerInstanceCustomData>();
+			Kind->DataIndex = 3;
+			Kind->ConstDefaultValue = 0; // Plants have no numbers of their own: they are trees.
+			auto* Mask = K.Code(TEXT(R"(
+int kind = int(Kind + 0.5);
+float left = kind < 4 ? A[kind] : kind == 4 ? B.x : kind == 5 ? B.y : 1;
+float close = Mouse.w > 0 && kind < 3 ? lerp(B.z, 1, saturate(length(RvD(WP).xy - Mouse.xy) / Mouse.w)) : 1;
+return min(left, close) - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001 + step(0.999, min(left, close));
+)"), CMOT_Float1, {{"Kind", Kind}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"A", K.Glass(TEXT("ShownA"))}, {"B", K.Glass(TEXT("ShownB"))}, {"Mouse", K.Glass(TEXT("Mouse"))}});
+			Connect(E->OpacityMask, Mask);
+		}
 		K.M->SetUsageByFlag(MATUSAGE_Voxels, true); // For crowns from far away.
 		K.Finish(true, true);
 	}

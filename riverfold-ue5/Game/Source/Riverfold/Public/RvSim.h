@@ -16,6 +16,7 @@
 #include "rv/sound.h"
 #include "rvui/sheet.h"
 #include "rvui/tools.h"
+#include "rvui/camera.h"
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")

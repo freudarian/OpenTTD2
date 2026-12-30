@@ -26,7 +26,8 @@ struct FRvHomes
 {
 	int32 Cell = 0;
 	TArray<FTransform> Where[rv::art::piece::COUNT];
-	TArray<float> Tint[rv::art::piece::COUNT]; ///< Three for each instance.
+	TArray<float> Tint[rv::art::piece::COUNT]; ///< Four for each instance: the colour, and which rvui::Thing it belongs to, for seeing through it. 7: none.
+	uint8 Things[rv::art::piece::COUNT] = {};  ///< All of those together, a bit for each.
 	TArray<FRvMover> Movers;                   ///< Wheels, belts and animals.
 	TArray<FRvSmoke> Smoke;                    ///< Chimneys, steam and dust.
 	TArray<FVector> Lamps;                     ///< Where lamps shine from, in metres.

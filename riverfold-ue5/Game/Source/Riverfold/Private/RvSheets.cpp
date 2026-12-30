@@ -62,7 +62,7 @@ void ARvPlayer::OpenUi(const rvui::Ask& Ask, int32 From, bool bInPlace)
 		return;
 	}
 	if (Panes.IsValidIndex(From) && !Panes[From].bTool && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; SendUi(From); return; }
-	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
+	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
 	/* The last place is for a tool. When all others are taken, the oldest window goes. */
 	auto Count = [this] { int32 N = 0; for (const FPane& P : Panes) N += !P.bTool; return N; };
 	while (Count() >= RV_PANES - 1) ClosePane(Panes.IndexOfByPredicate([](const FPane& P) { return !P.bTool; }));
@@ -166,6 +166,7 @@ void ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		RvKeepLoud(true);
 	}
 	rvui::Carry(RvJukebox(), Act);
+	if (Act.shoot) TakePicture(*Act.shoot);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
 	if (bOk || Act.each)
 	{
@@ -271,7 +272,8 @@ void ARvPlayer::AnswerOnMap(const FVector2D& At)
 	rvui::Given Given;
 	Given.place = {At.X, At.Y};
 	if (In.need == rvui::Need::Station) { Given.id = StationNear(At); if (!Given.id) { Tell(TEXT("Click on a station"), false); return; } }
-	if (In.need == rvui::Need::Vehicle) { Given.id = VehicleNear(At, int32(In.number)); if (!Given.id) { Tell(TEXT("Click on one of your vehicles, or choose one in the list"), false); return; } }
+	if (In.need == rvui::Need::Vehicle) { Given.id = VehicleNear(At, int32(In.number)); if (!Given.id) { Tell(TEXT("Click on one of your vehicles, or choose one in the list"), false); return; } Given.number = RvFleetOf(Given.id) + 1; }
+	if (UiAsked.input.need == rvui::Need::Place) if (const FPane* From = Panes.FindByPredicate([this](const FPane& P) { return P.Slot == UiAskedSlot; }); From && From->Ask.window == rvui::Window::Photo) Given.number = FMath::Max<int64>(1, int64(FVector::Dist(World->ViewPoint, FVector(At, World->Surface(At.X, At.Y))))); // The true distance, for what must be sharp.
 	if (In.need == rvui::Need::Area)
 	{
 		/* A click on the first corner closes the area. */
@@ -598,6 +600,17 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 					Number++;
 				}
 				Y += Gh + 10 * S;
+				break;
+			}
+			case rvui::Part::Kind::View:
+			{
+				/* The land through a camera of its own. */
+				const float Vh = (Right - X) * 9 / 16;
+				const FBox2D Box(FVector2D(X, Y), FVector2D(Right, Y + Vh));
+				bool bHides = Y + 40 * S > Canvas->ClipY || Right < 0 || X > Canvas->ClipX;
+				for (int32 i = Index + 1; i < P.Panes.Num(); i++) bHides |= P.Panes[i].Box.bIsValid && P.Panes[i].Box.IsInside(Box.Min + FVector2D(1, 1)) && P.Panes[i].Box.IsInside(Box.Max - FVector2D(1, 1));
+				DrawView(P, Slot, Part, Box, bHides);
+				Y += Vh + 10 * S;
 				break;
 			}
 			default: break;

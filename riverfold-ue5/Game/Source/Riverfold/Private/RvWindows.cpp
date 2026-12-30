@@ -26,6 +26,7 @@ void ARvPlayer::OpenSheet(int32 New, uint32 About)
 {
 	if (New == 1001) { ShowMap(!bChart); return; }
 	if (New == 1002 || New == 1003) { DoDeed(New == 1002 ? rvui::Deed::Help : rvui::Deed::Settings); return; }
+	if (New >= RvCamera && New < RvCameraEnd) { CameraButton(New); return; }
 	if (New == 1000) { if (bUi) CloseUi(); else { rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet); } return; }
 	if (bUi && New != RvNoSheet) CloseUi();
 	if (New && Tool == RvTrain) ChooseTool(RvLook);
@@ -209,8 +210,9 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		return;
 	}
 	const TCHAR* Names[] = {TEXT("Money"), TEXT("Towns"), TEXT("Industries"), TEXT("Stations"), TEXT("News"), TEXT("Companies"), TEXT("Game")};
-	float X = Canvas->ClipX / 2 - 573 * S;
-	Ledge(X, 14 * S, 366 * S, S, 0.62f);
+	float X = Canvas->ClipX / 2 - 614 * S;
+	Ledge(X, 14 * S, 407 * S, S, 0.62f);
+	TopButton(P, int32(art::Scene::Land), int32(art::Icon::Camera), TEXT("Camera: pictures, small views, what to see"), X, 14 * S, S, ERvAct::Sheet, RvCamera, P.EyesReady(0), true);
 	TopButton(P, int32(art::Scene::Land), int32(art::Icon::Map), RvWithKey(TEXT("Map"), rvui::Deed::Map), X, 14 * S, S, ERvAct::Sheet, 1001, P.bChart, true);
 	TopButton(P, int32(art::Scene::Rails), int32(art::Icon::Train), RvWithKey(TEXT("All vehicles"), rvui::Deed::Vehicles), X, 14 * S, S, ERvAct::Sheet, 1000, P.bUi, true);
 	static const art::Scene Lands[] = {art::Scene::Desk, art::Scene::Town, art::Scene::Town, art::Scene::Town, art::Scene::Desk, art::Scene::Town, art::Scene::Desk};
@@ -227,7 +229,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 void ARvHud::DrawNames(ARvPlayer& P, float S)
 {
 	const FRvMoment& Now = P.World->Now();
-	if (!P.bNames || !Now.Books || !Now.Infos) return;
+	if (!P.bNames || !Now.Books || !Now.Infos || P.IsTravelling()) return;
 	UFont* Font = GEngine->GetMediumFont();
 	const FVector Eye = P.World->ViewPoint;
 	TArray<FBox2D> Taken;
@@ -244,9 +246,9 @@ void ARvHud::DrawNames(ARvPlayer& P, float S)
 		if (P.Tool == RvLook) P.Buttons.Add({Box, Act, int32(Id)});
 	};
 	/* The largest towns first: a smaller one gives way. */
-	for (const FRvTownInfo& T : Now.Books->Towns)
+	if (GRvTaste.tags[size_t(rvui::Tag::Towns)]) for (const FRvTownInfo& T : Now.Books->Towns)
 		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); Far > 350 && Far < 5000 + T.People * 14.0) Name(FString::Printf(TEXT("%s  %s"), *T.Name, *Count(T.People)), T.Place, 45, S, Ink, ERvAct::Town, T.Id);
-	for (const FRvStationInfo& T : Now.Infos->Stations)
+	if (GRvTaste.tags[size_t(rvui::Tag::Stations)]) for (const FRvStationInfo& T : Now.Infos->Stations)
 		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); T.Company == 1 && Far > 120 && Far < 4500) Name(T.Name, T.Place, 22, 0.95f * S, Gold, ERvAct::Station, T.Id);
 }
 

@@ -147,13 +147,18 @@ struct FBuilder
 	const Terrain& Land;
 	const Network& Net;
 	FRvHomes Out;
+	uint8 Is = NOTHING_SEEN;         ///< To which rvui::Thing belongs what comes now. The material and ARvWorld::UpdateGlass use it.
+	static constexpr uint8 NOTHING_SEEN = 7;
+	static bool IsTree(int32 Piece) { return (Piece >= art::piece::OAK && Piece <= art::piece::GORSE) || (Piece >= art::piece::BEECH && Piece <= art::piece::BARE_SPRUCE); }
 
 	void Add(const art::Placement& P)
 	{
+		const uint8 Thing = Is == uint8(rvui::Thing::Houses) && IsTree(P.piece) ? uint8(rvui::Thing::Trees) : Is; // Trees in gardens are trees.
+		Out.Things[P.piece] |= 1 << Thing;
 		Out.Where[P.piece].Add(PlaceOf(P));
 		const double Lamp = P.piece == art::piece::STREET_LAMP ? 4.3 : P.piece == art::piece::PLATFORM_LAMP ? 3.4 : P.piece == art::piece::PARAPET_LAMP ? 2.6 : P.piece == art::piece::WALL_LAMP ? 0.01 : 0;
 		if (Lamp > 0) Out.Lamps.Add(FVector(P.frame.o.x + P.frame.z.x * Lamp * P.scale + P.frame.x.x * 0.35, P.frame.o.y + P.frame.z.y * Lamp * P.scale + P.frame.x.y * 0.35, P.frame.o.z + P.frame.z.z * Lamp * P.scale));
-		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});
+		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z), float(Thing)});
 	}
 	void Put(int32 Piece, double X, double Y, double Turn, double Scale)
 	{
@@ -1037,7 +1042,10 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	FBuilder B{Land, *Now.Net, {}};
 	const FVector2D Middle = Wanted.Square.GetCenter();
 	B.Out.Origin = FVector(Middle.X, Middle.Y, 0) * 100;
+	auto Mark = [&B](rvui::Thing Thing) { B.Is = uint8(Thing); };
+	Mark(rvui::Thing::Houses);
 	for (const House& H : Wanted.Houses) B.AddHouse(H, Wanted.bTrees);
+	B.Is = FBuilder::NOTHING_SEEN;
 	/* Lighthouses and transmitters of the map. Their lamps move, so those come with the vehicles. */
 	if (Now.Map) for (const Landmark& Mark : Now.Map->Landmarks())
 	{
@@ -1049,14 +1057,17 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	static const bool bPlain = FParse::Param(FCommandLine::Get(), TEXT("RvNoYards"));
 	B.Homes = Now.Homes.get(); B.Year = Now.Date.year; B.bRich = !bPlain;
 	if (Now.Map) B.Clime = art::Clime(FMath::Clamp(int32(Now.Map->Choices().climate), 0, 3));
+	Mark(rvui::Thing::Houses);
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) B.AddBuilding(*H, Now.Day);
 	FRvMesh Fields;
+	Mark(rvui::Thing::Industries);
 	for (const SitePtr& S : Wanted.Sites)
 	{
 		B.AddWorks(*S);
 		if (SpecOf(S->kind).fields) B.AddFields(*S, Now, Fields);
 	}
 	FRvMesh Bodies;
+	Mark(rvui::Thing::Stations);
 	if (Now.Layout) for (uint32 Id : Wanted.Slabs) if (const auto S = Now.Layout->slabs.find(Id); S != Now.Layout->slabs.end())
 	{
 		/* Docks, airports and decks at sea come with water and aircraft. */
@@ -1066,9 +1077,18 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		if (S->second.dock) { B.AddDock(S->second); continue; }
 		if (S->second.bays) B.AddBays(S->second, Now, Bodies); else { const FRvStationInfo* Info = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S->second.station; }) : nullptr; B.AddPlatform(S->second, *Now.Layout, Bodies, Info ? Info->Style : 1); }
 	}
+	Mark(rvui::Thing::Wires);
 	for (uint32 Id : Wanted.Trams) B.AddTram(Id, Now, Bodies);
-	for (uint32 Id : Wanted.Ways) B.AddWay(Id, Now, Bodies);
+	for (uint32 Id : Wanted.Ways)
+	{
+		/* A beam or a guideway is what the train rides on: only wires can be looked through. */
+		const Edge* E = B.Net.GetEdge(Id);
+		B.Is = E && RvWayOf(*E) == art::Way::Rails ? uint8(rvui::Thing::Wires) : FBuilder::NOTHING_SEEN;
+		B.AddWay(Id, Now, Bodies);
+	}
+	B.Is = FBuilder::NOTHING_SEEN;
 	for (uint32 Id : Wanted.Canals) B.AddCanal(Id, Now);
+	Mark(rvui::Thing::Stations);
 	if (Now.Harbours) for (uint32 Id : Wanted.Shipyards) if (const auto Y = Now.Harbours->yards.find(Id); Y != Now.Harbours->yards.end()) B.AddShipyard(Y->second);
 	if (Now.Lanes) for (uint32 Id : Wanted.Yards) if (const auto Y = Now.Lanes->streets->yards.find(Id); Y != Now.Lanes->streets->yards.end()) B.AddYard(Y->second);
 	if (Now.Layout) for (uint32 Id : Wanted.Stops) if (const auto S = Now.Layout->berths.find(Id); S != Now.Layout->berths.end()) B.AddStop(S->second, Now, Bodies);
@@ -1077,7 +1097,9 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	{
 		const Edge* E = B.Net.GetEdge(Id);
 		if (!E) continue;
+		Mark(rvui::Thing::Bridges);
 		B.AddBridges(*E, Now);
+		B.Is = FBuilder::NOTHING_SEEN;
 		if (std::find(E->bridge.begin(), E->bridge.end(), uint8(Bed::Tunnel)) == E->bridge.end()) continue;
 		Vec2 Low(1e9, 1e9), High(-1e9, -1e9);
 		for (const Vec2& P : E->line) { Low = {FMath::Min(Low.x, P.x), FMath::Min(Low.y, P.y)}; High = {FMath::Max(High.x, P.x), FMath::Max(High.y, P.y)}; }

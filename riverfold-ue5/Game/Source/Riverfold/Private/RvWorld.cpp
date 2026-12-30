@@ -52,6 +52,7 @@ ARvWorld::ARvWorld()
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
 	PreviewMaterial = Material(TEXT("M_Preview"));
 	SkyValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Sky.MPC_Sky"));
+	GlassMaterial = Material(TEXT("M_ArtGlass")); GlassValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Glass.MPC_Glass"));
 	WeatherMap = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Generated/T_Weather.T_Weather"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
 	for (const TCHAR* Name : {TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush")}) PlantMeshes.Add(Mesh(Name));
@@ -795,13 +796,15 @@ void ARvWorld::UpdateSky(float Delta)
 {
 	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky"));
 	if (bFixed || !Moment || !SunLight || !Grade) return;
-	static const SkyChoices Choices = [] {
+	static const SkyChoices Usual = [] {
 		SkyChoices C;
 		float Hour = 0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("RvHour="), Hour)) C.hold = Hour;
 		C.always_fine = FParse::Param(FCommandLine::Get(), TEXT("RvFine"));
 		return C;
 	}();
+	SkyChoices Choices = Usual;
+	if (Pose && Pose->hour >= 0) Choices.hold = Pose->hour;
 	const double Seconds = (double(Moment->Tick) + FMath::Clamp(SimTime / World::STEP, 0.0, 1.0)) * World::STEP + SkyShift;
 	Light = DaylightAt(Seconds, Choices);
 	if (Moment->Map)
@@ -852,6 +855,8 @@ void ARvWorld::UpdateSky(float Delta)
 			FParse::Value(FCommandLine::Get(), TEXT("RvWhite="), ForcedWhite);
 			FParse::Value(FCommandLine::Get(), TEXT("RvRain="), ForcedRain);
 			if (FCString::Strifind(FCommandLine::Get(), TEXT("RvSnow=")) != nullptr) ForcedWhite = 1; // Snow that falls everywhere lies everywhere.
+			if (Pose && Pose->sky == rvui::Photo::Sky::Snow) ForcedWhite = 1;
+			else if (Pose && (Pose->sky == rvui::Photo::Sky::Rain || Pose->sky == rvui::Photo::Sky::Storm)) ForcedRain = 1; // Wet everywhere. It takes the snow away, as in a test.
 			WeatherTask = UE::Tasks::Launch(TEXT("RvWeatherMap"), [Map = Moment->Map, Seconds, Time, Chosen = Choices, ForcedWhite, ForcedRain]() -> TSharedPtr<TArray<FColor>> {
 				auto Out = MakeShared<TArray<FColor>>();
 				Out->SetNumUninitialized(128 * 128);
@@ -880,6 +885,7 @@ void ARvWorld::UpdateSky(float Delta)
 			if (bFirstWeather) { WeatherTask.Wait(); WeatherAge = 2; }
 		}
 	}
+	if (Pose) Sky = rvui::WeatherFor(*Pose, Sky);
 	float Forced = 0;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvWhite="), Forced)) Sky.white = Forced;
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvRain="), Forced)) { Sky.rain = Forced; Sky.clouds = FMath::Max(Sky.clouds, 0.6 + 0.4 * Forced); Sky.wet = 1; }
@@ -1305,7 +1311,8 @@ void ARvWorld::UpdateHomes()
 	for (auto& [Key, C] : HomeCells)
 	{
 		const FBox2D Square(FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF, FVector2D(Key % 125 + 1, Key / 125 + 1) * LINES - REGION_HALF);
-		const double Away = FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(FVector2D(ViewPoint)) + High * High);
+		double Away = FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(FVector2D(ViewPoint)) + High * High);
+		for (const FVector& E : MoreEyes) Away = FMath::Min(Away, FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(FVector2D(E))) + 60); // They hang low, and their picture is small.
 		int32 Level = 0;
 		while (Level < 3 && Away < Far[Level + 1] * (C.Level > Level ? 1.15 : 1)) Level++;
 		if (Level > 0 && C.Content.Until <= Moment->Day) { C.Content.Until = MAX_int32; C.Wanted++; }
@@ -1333,6 +1340,7 @@ void ARvWorld::UpdateHomes()
 			{
 				if (!Part) continue;
 				Part->Component->ClearInstances();
+				See(Part->Component, 0);
 				SparePieces.FindOrAdd(k).Add(Part->Component);
 				C.Parts.Remove(k);
 				continue;
@@ -1342,7 +1350,7 @@ void ARvWorld::UpdateHomes()
 			{
 				TArray<UInstancedStaticMeshComponent*>& Spares = SparePieces.FindOrAdd(k);
 				UInstancedStaticMeshComponent* New = Spares.Num() ? Spares.Pop(EAllowShrinking::No) : nullptr;
-				if (!New) { New = AddInstances(PieceMeshes[k], {}); New->SetNumCustomDataFloats(3); }
+				if (!New) { New = AddInstances(PieceMeshes[k], {}); New->SetNumCustomDataFloats(4); }
 				Part = &C.Parts.Add(k, {New, 0});
 			}
 			else Part->Component->ClearInstances();
@@ -1582,6 +1590,11 @@ bool ARvWorld::WantsDetail(const FRvNode& Node) const
 		const double DX = FMath::Max3(Node.X - V.X, 0.0, V.X - (Node.X + Node.Size)), DY = FMath::Max3(Node.Y - V.Y, 0.0, V.Y - (Node.Y + Node.Size));
 		const double DZ = V.Z - Shared->World->land.Height(FMath::Clamp(V.X, -15999.0, 15998.0), FMath::Clamp(V.Y, -15999.0, 15998.0));
 		Best = FMath::Min(Best, DX * DX + DY * DY + DZ * DZ);
+	}
+	for (const FVector& E : MoreEyes)
+	{
+		const double DX = FMath::Max3(Node.X - E.X, 0.0, E.X - (Node.X + Node.Size)), DY = FMath::Max3(Node.Y - E.Y, 0.0, E.Y - (Node.Y + Node.Size));
+		Best = FMath::Min(Best, 4 * (DX * DX + DY * DY)); // Their pictures are small, so they need half as much.
 	}
 	return Best < FMath::Square(CVarDetail.GetValueOnGameThread() * Node.Size);
 }
@@ -1904,6 +1917,18 @@ void ARvWorld::StartStep()
 	}, UE::Tasks::ETaskPriority::High);
 }
 
+const World* ARvWorld::Peek(float Delta, double& Part) const
+{
+	Part = 0;
+	if (!Shared || !Shared->World || !Moment || !Moment->Map) return nullptr;
+	/* A step begins early. When it is ready it waits until the picture gets there: until then the world is one step further than Moment. */
+	const bool bAhead = Stepping.IsValid();
+	if (bAhead && !Stepping.IsCompleted()) return nullptr;
+	const double At = (SimTime + FMath::Min(Delta, 0.25f) * (bHold ? 0 : Pace)) / World::STEP; // As MoveTrains will count in this frame.
+	Part = FMath::Min(0.0, At - (bAhead ? 2 : 1));
+	return Shared->World.get();
+}
+
 void ARvWorld::Settle()
 {
 	if (!Stepping.IsValid()) return;
@@ -1971,14 +1996,16 @@ void ARvWorld::UpdatePlants()
 	const double Far = CVarPlants.GetValueOnGameThread(), High = FMath::Max(0.0, ViewPoint.Z);
 	auto Distance = [&](int32 Key) {
 		const FVector2D Middle((Key % CELLS + 0.5) * CELL - ROOT / 2, (Key / CELLS + 0.5) * CELL - ROOT / 2);
-		return FMath::Sqrt((Middle - FVector2D(ViewPoint)).SizeSquared() + High * High);
+		double D = FMath::Sqrt((Middle - FVector2D(ViewPoint)).SizeSquared() + High * High);
+		for (const FVector& E : MoreEyes) D = FMath::Min(D, FVector2D::Distance(Middle, FVector2D(E)) * 2.5); // Trees around the other cameras, less far.
+		return D;
 	};
 	/* Let go of far squares, a few in each frame. */
 	int32 Dropped = 0;
 	for (auto It = Cells.CreateIterator(); It && Dropped < 3; ++It)
 	{
 		if (It->Value.bBusy || Distance(It->Key) < Far * 1.25) continue;
-		for (int32 k = 0; k < It->Value.Parts.Num(); k++) if (auto& Part = It->Value.Parts[k]) { Part->ClearInstances(); SparePlants[k].Add(Part); Part = nullptr; }
+		for (int32 k = 0; k < It->Value.Parts.Num(); k++) if (auto& Part = It->Value.Parts[k]) { Part->ClearInstances(); See(Part, 0); SparePlants[k].Add(Part); Part = nullptr; }
 		It.RemoveCurrent();
 		Dropped++;
 	}
@@ -2002,7 +2029,10 @@ void ARvWorld::UpdatePlants()
 		bComplete = false;
 	}
 	/* Ask for squares, the nearest first. */
-	const int32 CX = FMath::FloorToInt((ViewPoint.X + ROOT / 2) / CELL), CY = FMath::FloorToInt((ViewPoint.Y + ROOT / 2) / CELL), Reach = FMath::CeilToInt(Far / CELL);
+	for (int32 Eye = -1; Eye < MoreEyes.Num(); Eye++)
+	{
+	const FVector At = Eye < 0 ? ViewPoint : MoreEyes[Eye];
+	const int32 CX = FMath::FloorToInt((At.X + ROOT / 2) / CELL), CY = FMath::FloorToInt((At.Y + ROOT / 2) / CELL), Reach = FMath::CeilToInt((Eye < 0 ? Far : Far / 2.5) / CELL);
 	for (int32 Ring = 0; Ring <= Reach && BusyPlants < 6; Ring++)
 	{
 		for (int32 y = CY - Ring; y <= CY + Ring && BusyPlants < 6; y++) for (int32 x = CX - Ring; x <= CX + Ring && BusyPlants < 6; x++)
@@ -2043,7 +2073,70 @@ void ARvWorld::UpdatePlants()
 			}, UE::Tasks::ETaskPriority::BackgroundNormal);
 		}
 	}
+	}
 	if (BusyPlants > 0) bComplete = false;
+}
+
+/** Changes one part, and only when something changes: that makes the engine set it up again. */
+void ARvWorld::See(UInstancedStaticMeshComponent* Part, uint8 How)
+{
+	const uint8* Was = Seen.Find(Part);
+	if ((Was ? *Was : 0) == How) return;
+	if (How) Seen.Add(Part, How); else Seen.Remove(Part);
+	Part->SetMaterial(0, How == 1 ? GlassMaterial.Get() : nullptr); // Null: the one of the model.
+	Part->SetVisibility(How != 2);
+}
+
+void ARvWorld::UseGlass(const rvui::Glass& Now)
+{
+	Glass = Now;
+	if (!GlassValues) return;
+	auto Put = [this](const TCHAR* Name, double X, double Y, double Z, double W) { UKismetMaterialLibrary::SetVectorParameterValue(this, GlassValues, Name, FLinearColor(float(X), float(Y), float(Z), float(W))); };
+	Put(TEXT("ShownA"), Now.shown[0], Now.shown[1], Now.shown[2], Now.shown[3]);
+	Put(TEXT("ShownB"), Now.shown[4], Now.shown[5], Now.inside, 0);
+	Put(TEXT("Mouse"), Now.mouse.x * 100, Now.mouse.y * 100, Now.mouse.z * 100, Now.radius * 100);
+}
+
+/** Seeing through things. Usually every piece has a solid material, which is quicker to draw. Only the parts where something fades now get the masked one, and what
+ *  is hidden altogether is not drawn. The nearest first, and not all in one frame. How much of a thing is left stands in MPC_Glass, so between those moments nothing
+ *  has to change here. */
+void ARvWorld::UpdateGlass()
+{
+	bool bAny = Glass.radius > 0;
+	for (const double V : Glass.shown) bAny |= V < 0.999;
+	if (!bAny && Seen.IsEmpty()) return;
+	const FVector2D Eye(ViewPoint), Mouse(Glass.mouse.x, Glass.mouse.y);
+	auto How = [&](uint8 Things, const FBox2D& Square, double Away) -> uint8 {
+		bool bAll = Things != 0 && !(Things >> 6), bGone = false, bLess = false;
+		for (int32 i = 0; i < int32(rvui::Thing::COUNT); i++) if (Things >> i & 1) { bAll &= Glass.shown[i] <= 0.001; bGone |= Glass.shown[i] <= 0.001; bLess |= Glass.shown[i] < 0.999; }
+		if (bAll) return 2;
+		if (!GlassMaterial || !GlassValues) return 0;
+		if (bGone) return 1; // Something else uses the same piece, and that stays.
+		if (bLess && Away < 2500) return 1;
+		return Glass.radius > 0 && (Things & 7) && Square.ComputeSquaredDistanceToPoint(Mouse) < FMath::Square(Glass.radius) ? 1 : 0;
+	};
+	const double Start = FPlatformTime::Seconds();
+	auto Late = [&] { return FPlatformTime::Seconds() - Start > 0.001; };
+	for (const bool bNear : {true, false})
+	{
+		for (auto& [Key, C] : HomeCells)
+		{
+			const FBox2D Square(FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF, FVector2D(Key % 125 + 1, Key / 125 + 1) * LINES - REGION_HALF);
+			const double Away = FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(Eye));
+			if ((Away < 800) != bNear) continue;
+			for (auto& [Piece, Part] : C.Parts) See(Part.Component, How(C.Content.Things[Piece], Square, Away));
+			if (Late()) return;
+		}
+		for (auto& [Key, C] : Cells)
+		{
+			const FVector2D Low(Key % CELLS * CELL - ROOT / 2, Key / CELLS * CELL - ROOT / 2);
+			const FBox2D Square(Low, Low + FVector2D(CELL, CELL));
+			const double Away = FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(Eye));
+			if ((Away < 800) != bNear) continue;
+			for (UInstancedStaticMeshComponent* Part : C.Parts) if (Part) See(Part, How(1, Square, Away));
+			if (Late()) return;
+		}
+	}
 }
 
 /* The same noise as in the materials, so that long grass stands where the ground is painted dark. */
@@ -2243,6 +2336,7 @@ void ARvWorld::Tick(float Delta)
 	ShowLoose(); Lap(TEXT("loose"));
 	UpdatePreview(); Lap(TEXT("preview"));
 	UpdatePlants(); Lap(TEXT("plants"));
+	UpdateGlass(); Lap(TEXT("glass"));
 	UpdateGrass(); Lap(TEXT("grass"));
 	if (Parts.Len()) UE_LOG(LogTemp, Display, TEXT("Riverfold slow parts in frame %d:%s"), Frame, *Parts);
 	StreamMs = (FPlatformTime::Seconds() - Start) * 1000;

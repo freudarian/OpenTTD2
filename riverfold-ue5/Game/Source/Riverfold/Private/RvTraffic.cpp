@@ -196,7 +196,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 
 	for (const FRvTrainView& T : Moment->Fleet)
 	{
-		if (T.State == TrainState::InDepot || T.Cars.IsEmpty() || FVector::Dist(T.Head, ViewPoint) > 5000) continue;
+		if (T.State == TrainState::InDepot || T.Cars.IsEmpty() || EyesTo(T.Head) > 5000) continue;
 		const FRvTrainView* const* Found = Old.Find(T.Id);
 		const FRvTrainView* O = Found && (*Found)->Cars.Num() == T.Cars.Num() && (*Found)->bFlipped == T.bFlipped ? *Found : nullptr;
 		const Wreck* Hit = nullptr;
@@ -306,7 +306,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				while (o < Was->Num() && Before((*Was)[o], V)) o++;
 				if (o < Was->Num() && (*Was)[o].Id == V.Id && (*Was)[o].bCar == V.bCar && (*Was)[o].Holds.Num() == V.Holds.Num() && (*Was)[o].bTurned == V.bTurned && FVector::DistSquared((*Was)[o].Holds[0], V.Holds[0]) < 64) O = &(*Was)[o];
 			}
-			const double Far = FVector::Dist(V.Holds[0], ViewPoint);
+			const double Far = EyesTo(V.Holds[0]);
 			if (Far > (V.bCar ? 1500 : 5000)) continue;
 			Holds.Reset();
 			for (int32 h = 0; h < V.Holds.Num(); h++) Holds.Add(ToA(O ? FMath::Lerp(O->Holds[h], V.Holds[h], Part) : V.Holds[h]));
@@ -374,7 +374,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		auto Towards = [Delta](double& Value, double To, double Seconds) { Value = To > Value ? FMath::Min(To, Value + Delta / Seconds) : FMath::Max(To, Value - Delta / Seconds); };
 		for (const FRvPlaneView& V : Moment->Planes)
 		{
-			if (FVector2D::DistSquared(V.P, FVector2D(ViewPoint)) > FMath::Square(9000.0)) continue;
+			if (EyesTo(FVector(V.P, V.Z)) > 9000) continue;
 			FVector2D P = V.P, Dir = V.Dir;
 			double Z = V.Z, Bank = V.Bank, Pitch = V.Pitch;
 			if (Earlier) if (const FRvPlaneView* O = Earlier->Planes.FindByPredicate([&](const FRvPlaneView& S) { return S.Id == V.Id; }); O && FVector2D::DistSquared(O->P, V.P) < 2500)
@@ -482,7 +482,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		std::vector<art::Placement> Out;
 		for (const FRvShipView& V : Moment->Ships)
 		{
-			if (FVector2D::DistSquared(V.P, FVector2D(ViewPoint)) > FMath::Square(6000.0)) continue;
+			if (EyesTo(FVector(V.P, V.Z)) > 6000) continue;
 			FVector2D P = V.P, Dir = V.Dir;
 			double Travelled = V.Travelled, Z = V.Z;
 			if (Earlier) if (const FRvShipView* O = Earlier->Ships.FindByPredicate([&](const FRvShipView& S) { return S.Id == V.Id; }); O && FVector2D::DistSquared(O->P, V.P) < 400)

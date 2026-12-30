@@ -121,9 +121,10 @@ void ARvPlayer::PlaceCamera(float Delta)
 	Yaw = Follow(Yaw, WantedYaw, 14, D);
 	Pitch = Follow(Pitch, WantedPitch, 14, D);
 	FocusHeight = Follow(FocusHeight, Ground(Focus.X, Focus.Y) + Aloft, 6, D);
-	const FRotator Turn(Pitch, Yaw, 0);
+	FRotator Turn(Pitch, Yaw, 0);
 	FVector P = FVector(Focus.X, Focus.Y, FocusHeight + 1.5) - Turn.Vector() * Distance;
 	P.Z = FMath::Max(P.Z, Ground(P.X, P.Y) + 2.0);
+	DriveCamera(P, Turn);
 	SetActorLocationAndRotation(P * 100, Turn);
 	World->ViewSpeed = Delta > 0 ? (P - Last) / Delta : FVector::ZeroVector;
 	if (World->ViewSpeed.Size() > 6000) World->ViewSpeed = FVector::ZeroVector;
@@ -137,11 +138,11 @@ void ARvPlayer::Play(float Delta)
 {
 	auto* PC = Cast<APlayerController>(GetController());
 	if (!PC) return;
-	const bool bTyping = TypeUi(PC); // A field takes all the keys, the mouse goes on.
+	const bool bAway = MoveEyes(PC, Delta);       // The camera travels by itself, or takes a large picture: then keys and buttons do nothing else.
+	const bool bTyping = !bAway && TypeUi(PC); // A field takes all the keys, the mouse goes on.
 	auto Down = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->IsInputKeyDown(K); };
 	auto Hit = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->WasInputKeyJustPressed(K); };
-	TakeKeys(PC, bTyping);
-	MoveByKeys(PC, Delta);
+	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); }
 	if (!World->Report.IsEmpty()) { Tell(World->Report, true); World->Report.Empty(); }
 	if (!GRvSong.IsEmpty()) { SongShown = GRvSong; SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
 	World->bHold = bMenu;
@@ -149,6 +150,7 @@ void ARvPlayer::Play(float Delta)
 	/* Every ten minutes, in turn under three names. */
 	if (!bMenu) SinceSave += Delta;
 	if (SinceSave > 600 && !bTest && !bChain) { SinceSave = 0; World->Save(FString::Printf(TEXT("autosave-%d"), ++Saves % 3 + 1)); }
+	if (bAway) { PlaceCamera(Delta); return; }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
 	if (Hit(EKeys::Escape) && bMenu) bMenu = false;
 	else if (Hit(EKeys::Escape) && bHidden) bHidden = false;
@@ -439,6 +441,13 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 			if (!bPressed) return;
 			const Result R = World->Do(PlaceTrain{Mm(At.X), Mm(At.Y)});
 			Tell(R.ok ? RvWithKey(TEXT("The train is on the track. Follow it"), rvui::Deed::Follow) : UTF8_TO_TCHAR(R.message.c_str()), R.ok);
+			return;
+		}
+		/* What is glass now can't be meant. */
+		if (const auto Meant = FindTarget(*World->Now().Net, *World->Now().Houses, {At.X, At.Y}, World->Now().Around.get()); (Meant.house >= 0 || Meant.building) && !CanSee(rvui::Thing::Houses, At))
+		{
+			if (bPressed) Tell(TEXT("Houses are see-through now, so none is taken away"), false);
+			World->WantMark(0); Target = {};
 			return;
 		}
 		if (bPressed)
@@ -762,6 +771,18 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.4, [] {}, [=, this] { Check(bUi && FrontUi() && FrontUi()->window != rvui::Window::Fleet && bChart, TEXT("a click on a vehicle in the map opens its window")); CloseUi(); }});
 		Steps.Add(Tap(EKeys::M));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bChart, TEXT("M closes the map")); }});
+		/* The camera: its button and window, a small view, a journey that a key ends, and a picture. */
+		ClickButton(ERvAct::Sheet, RvCamera);
+		Steps.Add({0.3, [] {}, [=, this] { Check(EyesReady(0), TEXT("the button on the bar opens the window of the camera")); }});
+		ClickButton(ERvAct::Sheet, RvCameraView);
+		Steps.Add({2, [] {}, [=, this] { Check(EyesReady(1), TEXT("a small view shows the land")); FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT("-view.png"), true, false); }});
+		Steps.Add({0.3, [] {}, [this] { CloseUi(); }});
+		Steps.Add({1, [this] { OldFocus = WantedFocus; Travel(true); }, [=, this] { Check(EyesReady(2), TEXT("the camera travels by itself")); }});
+		Steps.Add(Tap(EKeys::SpaceBar));
+		Steps.Add({0.3, [] {}, [=, this] { Check(!EyesReady(2) && FVector::Dist2D(OldFocus, WantedFocus) < 1, TEXT("a key ends that, and the camera of the player is where it was")); }});
+		Steps.Add(Tap(EKeys::F12));
+		Steps.Add({0.4, [] {}, [=, this] { Check(FrontUi() && FrontUi()->window == rvui::Window::Photo, TEXT("F12 opens the window for pictures")); }});
+		Steps.Add({6, [this] { rvui::Shoot What; What.times = 2; TakePicture(What); }, [=, this] { Check(EyesReady(3), TEXT("a picture twice as large as the screen is written")); CloseUi(); }});
 		/* Another key for the map, and the window with all keys. */
 		Steps.Add({0.1, [] { rvui::Assign(GRvTaste, rvui::Deed::Map, 0, rvui::ChordFrom("Ctrl+K")); }, [] {}});
 		Steps.Add(Tap(EKeys::M));
@@ -1442,7 +1463,8 @@ void ARvHud::DrawHUD()
 	P->Buttons.Reset();
 	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;
-	if (P->bHidden) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
+	const bool bAlone = DrawEyes(*P, S);
+	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
@@ -1464,6 +1486,7 @@ void ARvHud::DrawHUD()
 	DrawMenu(*P, S);
 	DrawUi(*P, S);
 	DrawMusic(*P, S);
+	DrawCameras(*P, S);
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	DrawLoad(*P, S);
