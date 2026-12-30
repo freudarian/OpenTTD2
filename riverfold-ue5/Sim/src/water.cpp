@@ -315,14 +315,25 @@ SeaPtr Sea::After(const Sea &old, ChartPtr chart)
 int Sea::Nearest(Vec2 p, double within) const
 {
 	const int side = this->chart->Side(), steps = int(within / Chart::CELL) + 1;
+	const Vec2 at = (p - this->chart->PointOf(0)) * (1.0 / Chart::CELL);
+	const int cx = int(std::floor(at.x + 0.5)), cy = int(std::floor(at.y + 0.5));
 	int found = -1;
 	double best = within;
-	for (int dy = -steps; dy <= steps; dy++) for (int dx = -steps; dx <= steps; dx++) {
-		const int i = this->chart->IndexOf(p + Vec2{double(dx), double(dy)} * Chart::CELL);
-		if (i < 0 || !this->room[size_t(i)]) continue;
-		if (double d = (this->chart->PointOf(i) - p).Length(); d < best || (d == best && i < found)) { best = d; found = i; }
+	const uint8_t *all = this->room.All().data();
+	/* From this row to the outside: one that is further away than the best point so far can't have a nearer one. Most rows are land from one end to the other. */
+	for (int n = 0; n <= steps * 2; n++) {
+		const int dy = n % 2 ? -(n + 1) / 2 : n / 2, y = cy + dy;
+		if ((std::abs(dy) - 1) * Chart::CELL > best) break;
+		if (y < 0 || y >= side) continue;
+		const int reach = std::min(steps, int(best / Chart::CELL) + 1), first = std::max(0, cx - reach), end = std::min(side, cx + reach + 1);
+		const uint8_t *row = all + size_t(y) * size_t(side);
+		for (int x = first; x < end; x++) {
+			for (uint64_t eight; x + 8 <= end && (std::memcpy(&eight, row + x, 8), !eight);) x += 8;
+			if (x >= end || !row[x]) continue;
+			const int i = y * side + x;
+			if (const double d = (this->chart->PointOf(i) - p).Length(); d < best || (d == best && i < found)) { best = d; found = i; }
+		}
 	}
-	(void)side;
 	return found;
 }
 
