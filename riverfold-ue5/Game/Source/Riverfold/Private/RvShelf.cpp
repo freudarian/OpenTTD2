@@ -115,15 +115,15 @@ FString RvStyled(const FString& Text)
 }
 FString RvOwn(const FString& Text) { return RvSay(RvStyled(Text)); }
 
-static FString Bare(const FString& Text)
+std::string RvSpoken(const std::string& Text) { return GSpeaker.Say(Text); }
+bool RvIsEnglish() { return GSpeaker.English(); }
+FString RvBare(const FString& Text)
 {
 	if (GSpeaker.English()) return Text;
 	FString Out = RvSay(Text);
 	Out.ReplaceInline(SAID, TEXT(""));
 	return Out;
 }
-void ARvHud::WriteText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font, float Scale) { AHUD::DrawText(Bare(Text), Colour, X, Y, Font, Scale); }
-void ARvHud::GetTextSize(const FString& Text, float& Wide, float& High, UFont* Font, float Scale) const { AHUD::GetTextSize(Bare(Text), Wide, High, Font, Scale); }
 
 /* ---------------------------------------------------------------- Add-ons */
 

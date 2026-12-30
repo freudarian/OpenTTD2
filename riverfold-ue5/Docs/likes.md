@@ -14,6 +14,8 @@ New orders, the mouse, money, sizes, dates, and the places of windows. All of it
 
 New `.cpp` files that need a wrapper: `style`, `mouse`, `frames`, `likes`.
 
+8. **The size of windows** (`Taste::size`, per cent, one of `SIZES`): `RvPaper.cpp` uses it, see [page.md](page.md).
+
 ## For who makes a window
 
 Go on writing `$ 1,250`, `120 km/h`, `340 m`, `80 t` and `3 Mar 1925`, best with `Cash`, `Number`, `Long` and `Date`. One function changes the finished texts. It knows: `$ ` before a number; km/h, km, m, m², kW, kN, t, ha, and hectares, metres, kilometres and tonnes behind one; rows such as "16 to 40 m" or "2, 4 or 8 km"; and days. A length in another form stays metric. Don't write a number with exactly three digits behind the dot.

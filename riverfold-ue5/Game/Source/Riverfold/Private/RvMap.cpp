@@ -1,7 +1,7 @@
 /* The map window: the pictures, the marks and the names of rvui::MapWindow, with the buttons and the legend of Window::Map beside them. See Docs/map-window.md.
    MapWindow looks at the world itself, so ARvWorld calls MapStill() at a moment when the rules stand still. All that is seen each frame, and all that the
    mouse does, needs only where the map is: so drawing, pulling and zooming never wait for the rules. */
-#include "RvPlayer.h"
+#include "RvPaper.h"
 #include "RvWorld.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -14,7 +14,8 @@
 
 namespace
 {
-	const FLinearColor MapBack(0.02f, 0.03f, 0.03f, 0.9f), MapInk(0.93f, 0.9f, 0.82f), MapDim(0.93f, 0.9f, 0.82f, 0.6f), MapGold(1, 0.68f, 0.25f), MapBad(1, 0.2f, 0.12f), MapSea(0.05f, 0.07f, 0.08f);
+	const FLinearColor &MapInk = GRvInks.Ink, &MapDim = GRvInks.Soft, &MapGold = GRvInks.Gold; // On paper: see RvPaper.h.
+	const FLinearColor MapPale(0.93f, 0.9f, 0.82f), MapWarm(1, 0.68f, 0.25f), MapBad(1, 0.2f, 0.12f), MapSea(0.05f, 0.07f, 0.08f); // On the map itself.
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 	FString Said(const std::string& Text) { return RvSay(Words(Text)); } // Before it is cut or put together.
 	/** The colours of the canvas are those of the screen, as in RvPaintColour. */
@@ -290,7 +291,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	PC->GetMousePosition(Mx, My);
 	const FVector2D Mouse(Mx, My);
 	if (M.Frame.IsInside(Mouse)) TipNow.Reset(); // What lies below the map says nothing.
-	DrawRect(MapBack, Corner.X, Corner.Y, W, H);
+	PaperBox(Corner.X, Corner.Y, W, H);
 	DrawRect(MapSea, M.Picture.Min.X, M.Picture.Min.Y, PicW, PicH);
 
 	/* The pictures lie where their corners are now, so an old one moves along until the new one is ready. Only the part inside the window. */
@@ -335,8 +336,8 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		const FVector2D Q = M.Screen(N.Place) - FVector2D(Tw, Th) / 2;
 		if (Q.X < M.Picture.Min.X || Q.Y < M.Picture.Min.Y || Q.X + Tw > M.Picture.Max.X || Q.Y + Th > M.Picture.Max.Y) continue;
 		WriteText(N.Text, FLinearColor(0, 0, 0, 0.85f), Q.X + 1 * S, Q.Y + 1 * S, Font, Size * S);
-		if (bCity) WriteText(N.Text, MapInk, Q.X + 0.6f * S, Q.Y, Font, Size * S); // Bold: twice, beside each other.
-		WriteText(N.Text, N.Kind == rvui::MapName::Kind::Station ? MapGold : MapInk, Q.X, Q.Y, Font, Size * S);
+		if (bCity) WriteText(N.Text, MapPale, Q.X + 0.6f * S, Q.Y, Font, Size * S); // Bold: twice, beside each other.
+		WriteText(N.Text, N.Kind == rvui::MapName::Kind::Station ? MapWarm : MapPale, Q.X, Q.Y, Font, Size * S);
 	}
 	/* The scale. */
 	{
@@ -344,10 +345,10 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		const FString Long = Words(M.Map.Ruler(130 * S / M.Grain, Points, &GRvTaste));
 		const float Rw = Points * M.Grain, Rx = M.Picture.Min.X + 10 * S, Ry = M.Picture.Max.Y - 12 * S;
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), Rx - 5 * S, Ry - 22 * S, FMath::Max(Rw, Width(Long, 0.85f)) + 10 * S, 29 * S);
-		DrawRect(MapInk, Rx, Ry, Rw, 2 * S);
-		DrawRect(MapInk, Rx, Ry - 5 * S, 2 * S, 7 * S);
-		DrawRect(MapInk, Rx + Rw - 2 * S, Ry - 5 * S, 2 * S, 7 * S);
-		WriteText(Long, MapInk, Rx + 5 * S, Ry - 20 * S, Font, 0.85f * S);
+		DrawRect(MapPale, Rx, Ry, Rw, 2 * S);
+		DrawRect(MapPale, Rx, Ry - 5 * S, 2 * S, 7 * S);
+		DrawRect(MapPale, Rx + Rw - 2 * S, Ry - 5 * S, 2 * S, 7 * S);
+		WriteText(Long, MapPale, Rx + 5 * S, Ry - 20 * S, Font, 0.85f * S);
 	}
 	if (M.bOver && M.Hold == FRvMap::EHold::Nothing && !M.Hover.name.empty()) TipFor(RvSay(RvStyled(Words(M.Hover.name))) + (M.Hover.more.empty() ? FString() : TEXT("   ") + RvOwn(Words(M.Hover.more))));
 
@@ -439,7 +440,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 			if (!Next(At)) continue;
 			const FBox2D Box(FVector2D(Left - 3 * S, At), FVector2D(Right, At + Line - 1 * S));
 			const bool bOver = R.act && Box.IsInside(Mouse) && M.Hold == FRvMap::EHold::Nothing;
-			if (bOver) { DrawRect(FLinearColor(1, 1, 1, 0.12f), Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y); if (!C.tip.empty()) TipFor(Words(C.tip)); }
+			if (bOver) { DrawRect(GRvInks.Over, Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y); if (!C.tip.empty()) TipFor(Words(C.tip)); }
 			float X = Left, End = Right;
 			if (R.cells.size() > 1) { const FString Much = Words(R.cells[1].text); End -= Width(Much, 0.9f); WriteText(Much, R.cells[1].tone == rvui::Tone::Dim ? MapDim : MapInk, End, At + 1 * S, Font, 0.9f * S); }
 			Mark(C, X, At);

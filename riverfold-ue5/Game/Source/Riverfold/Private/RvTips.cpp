@@ -1,6 +1,6 @@
 /* What the tools of the game itself tell beside the mouse, the track that trains have claimed, and money that floats up. The words come from the library Ui: see Docs/tools.md, "Help for the tools that the game has" and "Measurements".
  * All of it goes through DrawMark and DrawTip in RvSheets.cpp, which also draw what a tool of the library in the hand would do. */
-#include "RvPlayer.h"
+#include "RvPaper.h"
 #include "RvNear.h"
 #include "RvWorld.h"
 #include "rvui/measure.h"
@@ -11,7 +11,7 @@
 #include "GameFramework/PlayerController.h"
 
 namespace {
-	const FLinearColor TipGood(0.45f, 0.85f, 0.4f);
+	const FLinearColor TipGood(0.45f, 0.85f, 0.4f); // Over the land.
 	constexpr double FLOATS_FOR = 2.6; // Seconds that an amount is seen.
 	FString TipWords(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 }

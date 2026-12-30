@@ -3,6 +3,9 @@
 #include "../../Sim/tests/common.h"
 #include "rv/save.h"
 #include "rvui/sheet.h"
+#ifdef PAGES
+#include "shown.h"
+#endif
 #include <cstdlib>
 #include <fstream>
 #include <regex>
@@ -125,7 +128,13 @@ static std::set<std::string> IconNames()
 		for (const Line &l : p.lines) { std::printf("   %s:", l.name.c_str()); for (double v : l.values) std::printf(" %.4g", v); std::printf("\n"); }
 	}
 }
-/** A picture can be made of it: see Art/tools/windows.py. RV_JSON: a folder. */
-[[maybe_unused]] static void Keep(const Sheet &s, const std::string &name) { if (const char *f = std::getenv("RV_JSON")) std::ofstream(std::string(f) + "/" + name + ".json") << Json(s); }
+/** Every window of the tests: its layout is checked. RV_PNG: a folder for its picture, RV_JSON: one for its text (Art/tools/windows.py draws that). */
+[[maybe_unused]] static void Keep(const Sheet &s, const std::string &name)
+{
+#ifdef PAGES
+	Shown(s, name);
+#endif
+	if (const char *f = std::getenv("RV_JSON")) std::ofstream(std::string(f) + "/" + name + ".json") << Json(s);
+}
 
 } // namespace rvui

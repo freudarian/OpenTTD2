@@ -197,16 +197,17 @@ static void TestSettings()
 		all_stay = back == *taste;
 		if (!all_stay) std::printf("     %s: %s\n", b.text.c_str(), TextOfLikes(*taste).c_str());
 		if (taste->dark) turned.insert("dark");
+		if (taste->size != 100) turned.insert("size");
 		if (!taste->own.empty()) turned.insert("songs");
 	}
-	Check(all_stay && turned.size() == 2, "every choice of all pages stays after a restart", double(turned.size()));
+	Check(all_stay && turned.size() == 3, "every choice of all pages stays after a restart", double(turned.size()));
 	/* What is seen through, and the names over the land: chosen in the window of the camera. */
 	Taste seen, seen_back;
 	seen.near_mouse = false; seen.see[size_t(Thing::Houses)] = See::Glass; seen.see[size_t(Thing::Wires)] = See::Hidden; seen.tags[size_t(Tag::Money)] = false;
 	ReadLikes(seen_back, TextOfLikes(seen));
 	Check(seen_back == seen, "also what is seen through and which names are shown");
 	Taste odd;
-	ReadLikes(odd, "songs = 99 -4 x\nsee-trees = 7\ndark = 2\nnames-money = -1\nedge = 9\nunits = -1\nsign = 5\nmove = 100000\nmove = x\n= \nsign\nturn = 99999999999999999\nfuture = 3\r\nwheel = 50\r\n");
+	ReadLikes(odd, "songs = 99 -4 x\nsee-trees = 7\ndark = 2\nnames-money = -1\nedge = 9\nunits = -1\nsign = 5\nmove = 100000\nmove = x\n= \nsign\nturn = 99999999999999999\nfuture = 3\r\nwheel = 50\r\nsize = 1000\nsize = 0\n");
 	Taste want;
 	want.steering.wheel = 50;
 	Check(odd == want && TextOfLikes(Taste{}).empty(), "a strange file does no harm");

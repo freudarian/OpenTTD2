@@ -1,4 +1,4 @@
-#include "RvPlayer.h"
+#include "RvPaper.h"
 #include "RvWorld.h"
 #include "rvui/vehicles.h"
 #include "rvart/icon.h"
@@ -174,6 +174,8 @@ void ARvPlayer::Play(float Delta)
 	const int32 Turned = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
 	const bool bOnMap = MapMouse(bMouse, Now, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Turned);
 	bOverBar |= bOnMap;
+	/* A bar in a window that is pulled along with the mouse. What costs something waits until it is let go. */
+	if (UiSlid && (bUiSlidLast || UiSlid->Act.commands.empty())) { const FUiAct Copy = *UiSlid; UiSlid.Reset(); DoUi(Copy.Act, Copy.Slot, Copy.bInPlace); }
 	/* What was drawn last lies on top. */
 	if (bMouse && !bOnMap) for (int32 i = Buttons.Num() - 1; i >= 0; i--)
 	{
@@ -196,7 +198,13 @@ void ARvPlayer::Play(float Delta)
 	if (bMouse) Mouse = Now;
 
 	const int32 Wheel = bOnMap ? 0 : Turned;
-	if (const int32 Under = PaneOf(UiOver); Wheel != 0 && bInWindow && Under >= 0) { Panes[Under].Ask.from = FMath::Max(0, Panes[Under].Ask.from - Wheel * 3); SendUi(Under); }
+	if (const int32 Under = PaneOf(UiOver); Wheel != 0 && bInWindow && Under >= 0) 
+	{
+		/* Over the long list the wheel moves the list; elsewhere the whole window, when it is higher than the screen. */
+		FPane& Pane = Panes[Under];
+		if (Pane.TableEnd > Pane.TableTop && ((Now.Y >= Pane.TableTop && Now.Y <= Pane.TableEnd) || Pane.Most <= 0)) { Pane.Ask.from = FMath::Max(0, Pane.Ask.from - Wheel * 3); SendUi(Under); }
+		else Pane.Scroll = FMath::Clamp(Pane.Scroll - Wheel * 60, 0.f, Pane.Most);
+	}
 	else if (Wheel != 0 && bInWindow) {}
 	else if (Wheel != 0 && Bench.hand && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) { rvui::Wheel(*Bench.hand, Wheel); SeenKey = 0; SyncBench(); } // Turns what is in the hand, or puts it on the other side.
 	else if (Wheel != 0)
@@ -679,7 +687,7 @@ void ARvPlayer::PressKeys(float Delta)
 			WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0);
 		}, [] {}});
 		ClickUi([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::AddOrders; }, TEXT("Add stops"));
-		Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Fleet.Num() == 1 && bHand, TEXT("a train is bought, and the tool for its stops is in the hand")); }});
+		Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Fleet.Num() == 1 && HasHand(), TEXT("a train is bought, and the tool for its stops is in the hand")); }});
 		ClickLand(65, -250);
 		ClickLand(465, -250);
 		Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); Check(T && T->Orders.size() == 2, TEXT("clicks on stations give orders")); CloseUi(); ShowUi(rvui::Window::Vehicle, Chosen, uint8(rvui::Kind::Train)); }});
@@ -795,12 +803,12 @@ void ARvPlayer::PressKeys(float Delta)
 		}, [=, this] { bool bFresh = false; const auto Made = Panes.Num() == 2 ? World->UiSheet(bFresh, Panes[1].Slot) : nullptr; Check(Made && !Made->gone && !Made->parts.empty(), TEXT("two windows are open at once, and one is the order window")); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; OldCount = T ? int32(T->Orders.size()) : -1; }});
 		Steps.Add({0.3, [=, this] { for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size()) && UiActs[Buttons[i].Value].Act.go && UiActs[Buttons[i].Value].Act.go->window == rvui::Window::AddOrders) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("the order window has a button to add stops")); }, [] {}});
 		Steps.Add(Tap(EKeys::LeftMouseButton));
-		Steps.Add({0.4, [] {}, [=, this] { Check(bHand && Panes.Num() == 3, TEXT("Add stops puts a tool in the hand, with its own window")); }});
+		Steps.Add({0.4, [] {}, [=, this] { Check(HasHand() && Panes.Num() == 3, TEXT("Add stops puts a tool in the hand, with its own window")); }});
 		Steps.Add({0.2, [this] { int32 N = 0; for (FPane& Each : Panes) if (!Each.bTool) Each.At = FVector2D(10 + 560 * N++, 400); }, [] {}}); // Out of the way of the stations.
 		ClickLand(65, -250);
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT("-orders.png"), true, false); }, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; Check(T && int32(T->Orders.size()) == OldCount + 1, TEXT("a click on a station with that tool adds a stop to the orders")); }});
 		Steps.Add(Tap(EKeys::Escape));
-		Steps.Add({0.3, [] {}, [=, this] { Check(!bHand, TEXT("Escape puts the tool away")); CloseUi(); }});
+		Steps.Add({0.3, [] {}, [=, this] { Check(!HasHand(), TEXT("Escape puts the tool away")); CloseUi(); }});
 		/* The build bars: a road, two bus stops and a depot, with buttons only. */
 		auto ClickBar = [&](rvui::Window Wanted, int32 Tab, const TCHAR* Name) {
 			Steps.Add({0.4, [=, this] { for (int32 i = 0; i < Buttons.Num(); i++) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size())) if (const auto& Go = UiActs[Buttons[i].Value].Act.go; Go && Go->window == Wanted && (Tab < 0 || int32(Go->tab) == Tab)) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, Name); }, [] {}});
@@ -1281,7 +1289,9 @@ void ARvPlayer::Tick(float Delta)
 	else Play(Delta);
 }
 
-static const FLinearColor Panel(0.02f, 0.03f, 0.03f, 0.62f), Pale(0.93f, 0.9f, 0.82f), Warm(1, 0.68f, 0.25f), Blue(0.35f, 0.75f, 1), Red(1, 0.25f, 0.16f);
+/* Over the land. And the inks for texts on paper: see RvPaper.h. */
+static const FLinearColor Warm(1, 0.68f, 0.25f), Blue(0.35f, 0.75f, 1), Red(1, 0.25f, 0.16f);
+static const FLinearColor &Pale = GRvInks.Ink, &Soft = GRvInks.Soft, &Gold = GRvInks.Gold;
 
 FBox2D ARvPlayer::BarButton(int32 Tool, const FVector2D& Screen)
 {
@@ -1332,14 +1342,14 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	const float W = 330 * S, X = Canvas->ClipX - W - 14 * S;
 	float Y = 14 * S;
 	auto Row = [&](const TCHAR* Name, const FString& Value, FLinearColor Ink) {
-		WriteText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
+		WriteText(Name, Soft, X + 12 * S, Y, Font, S);
 		WriteText(RvOwn(Value), Ink, X + 165 * S, Y, Font, S);
 		Y += 21 * S;
 	};
 	const bool bRoad = Kind == Kind::Road;
-	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 280 + (Kind == Kind::Canal ? 0 : 21) : 161) + (bRoad ? 63 : Kind == Kind::Track ? 21 : 0)) * S);
+	PaperBox(X, Y, W, ((Plan && Plan->line.size() > 1 ? 280 + (Kind == Kind::Canal ? 0 : 21) : 161) + (bRoad ? 63 : Kind == Kind::Track ? 21 : 0)) * S);
 	Y += 9 * S;
-	WriteText(bRoad ? TEXT("Road") : Kind == Kind::Canal ? TEXT("Canal   (K: back to roads)") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
+	WriteText(bRoad ? TEXT("Road") : Kind == Kind::Canal ? TEXT("Canal   (K: back to roads)") : TEXT("Track"), Gold, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
 	Row(TEXT("Height of the end"), FString::Printf(TEXT("%+.0f m   (%s, %s)"), P.Up, *RvKeyText(rvui::Deed::Higher), *RvKeyText(rvui::Deed::Deeper)), Pale);
 	if (bRoad) Row(TEXT("Shape"), RvWithKey(P.bStraight ? TEXT("straight  ") : TEXT("smooth  "), rvui::Deed::Straight), Pale); else Row(TEXT("Next"), P.bChain ? TEXT("choose the end") : TEXT("choose the start"), Pale);
@@ -1350,12 +1360,12 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		Row(TEXT("Direction"), P.RoadSort == RoadKind::Highway ? FString(TEXT("one way, always")) : RvWithKey(P.bRoadOneWay ? TEXT("one way  ") : TEXT("both ways  "), rvui::Deed::OneWay), Pale);
 		Row(TEXT("Tram rails"), !Sort.cars ? FString(TEXT("yes, always")) : RvWithKey(P.bRoadRails ? TEXT("yes  ") : TEXT("no  "), rvui::Deed::Rails), Pale);
 	}
-	if (Kind == Kind::Track) Row(TEXT("Kind"), RvWithKey(FString(UTF8_TO_TCHAR(SpecOf(P.RailSort).name)) + TEXT("  "), rvui::Deed::NextKind), P.RailSort == Rail::Plain ? Pale : Blue);
-	Row(TEXT("Aim the end"), P.bPinned ? TEXT("pull, then let go") : TEXT("hold the button and pull"), P.bPinned ? Blue : Pale);
+	if (Kind == Kind::Track) Row(TEXT("Kind"), RvWithKey(FString(UTF8_TO_TCHAR(SpecOf(P.RailSort).name)) + TEXT("  "), rvui::Deed::NextKind), P.RailSort == Rail::Plain ? Pale : Gold);
+	Row(TEXT("Aim the end"), P.bPinned ? TEXT("pull, then let go") : TEXT("hold the button and pull"), P.bPinned ? Gold : Pale);
 	Row(TEXT("Slope"), RvWithKey(P.bSteady ? TEXT("even, through hills  ") : TEXT("follows the land  "), rvui::Deed::Steady), Pale);
 	Row(TEXT("Bridges"), RvWithKey((P.Bridge == BridgeKind::Auto ? FString(TEXT("best kind")) : FString(UTF8_TO_TCHAR(SpecOf(P.Bridge).name))) + TEXT("  "), rvui::Deed::Bridge), Pale);
-	if (Kind != Kind::Canal) Row(TEXT("Beside it"), RvWithKey((P.Beside ? FString(UTF8_TO_TCHAR(OwnDesigns()[P.Beside - 1].name.c_str())) : FString(TEXT("nothing"))) + TEXT("  "), rvui::Deed::Beside), P.Beside ? Blue : Pale);
-	if (Kind != Kind::Canal) Row(TEXT("Over water"), RvWithKey(P.bOpens ? TEXT("low, opens for ships  ") : TEXT("high enough for ships  "), rvui::Deed::Opens), P.bOpens ? Blue : Pale);
+	if (Kind != Kind::Canal) Row(TEXT("Beside it"), RvWithKey((P.Beside ? FString(UTF8_TO_TCHAR(OwnDesigns()[P.Beside - 1].name.c_str())) : FString(TEXT("nothing"))) + TEXT("  "), rvui::Deed::Beside), P.Beside ? Gold : Pale);
+	if (Kind != Kind::Canal) Row(TEXT("Over water"), RvWithKey(P.bOpens ? TEXT("low, opens for ships  ") : TEXT("high enough for ships  "), rvui::Deed::Opens), P.bOpens ? Gold : Pale);
 	if (!Plan || Plan->line.size() < 2) return;
 	/* Length, slope, bend and price stand beside the mouse: see RvTips.cpp. */
 	if (Kind == Kind::Track) Row(TEXT("Trains can go"), Plan->speed >= NO_LIMIT - 0.01 ? FString(TEXT("as fast as they can")) : FString::Printf(TEXT("%.0f km/h"), Plan->speed * 3.6), Pale);
@@ -1379,7 +1389,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		const uint8 State = FMath::Max(Plan->state[i], Plan->state[j]);
 		AHUD::DrawLine(A, At(Plan->line[i].z), B, At(Plan->line[j].z), State == 2 ? Red : State == 1 ? Blue : Warm, 3 * S);
 	}
-	WriteText(RvOwn(FString::Printf(TEXT("%.0f m high"), High)), Pale.CopyWithNewOpacity(0.7f), Gx + 5 * S, Y + 3 * S, Font, 0.8f * S);
+	WriteText(RvOwn(FString::Printf(TEXT("%.0f m high"), High)), Soft, Gx + 5 * S, Y + 3 * S, Font, 0.8f * S);
 
 	for (const Vec3& J : Plan->joints) Ring(P, FVector(J.x, J.y, J.z), Dot * 1.6, Blue, 3 * S, false);
 	if (Plan->ok) return;
@@ -1394,7 +1404,7 @@ static const int32 IconSizes[4] = {64, 32, 64, 32};
 
 void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha, bool bPaper)
 {
-	const int32 k = (Size > 44 ? 0 : 1) + (bPaper ? 2 : 0);
+	const int32 k = (Size > 44 ? 0 : 1) + (bPaper || !GRvInks.bDark ? 2 : 0);
 	if (!GIconSheet[k])
 	{
 		if (!GIconMaking[k].IsValid()) GIconMaking[k] = Async(EAsyncExecution::ThreadPool, [k]() -> TSharedPtr<FRvIconSheet> {
@@ -1433,15 +1443,15 @@ void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha, bool b
 }
 
 /** A square button with only a picture. Its words come when the mouse rests on it. */
-void ARvHud::IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan, float Wide, UTexture2D* Own)
+void ARvHud::IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan, float Wide)
 {
 	const float Side = Wide * S;
 	const FBox2D Box(FVector2D(X, Y), FVector2D(X + Side, Y + Side));
 	float Mx = 0, My = 0;
 	const bool bOver = GetOwningPlayerController()->GetMousePosition(Mx, My) && Box.IsInside(FVector2D(Mx, My));
-	DrawRect(bOn ? Warm.CopyWithNewOpacity(0.9f) : FLinearColor(1, 1, 1, bOver && bCan ? 0.24f : bCan ? 0.10f : 0.04f), X, Y, Side, Side);
-	if (Own) DrawTexture(Own, X + 3 * S, Y + 3 * S, Side - 6 * S, Side - 6 * S, 0, 0, 1, 1, FLinearColor(1, 1, 1, bCan ? 1 : 0.35f), BLEND_Translucent);
-	else Icon(Which, X + 3 * S, Y + 3 * S, Side - 6 * S, bCan ? 1 : 0.35f);
+	FLinearColor Unused;
+	ClayButton(Box, bOn, bCan, bOver && bCan, Unused);
+	Icon(Which, X + 3 * S, Y + 3 * S, Side - 6 * S, bCan ? 1 : 0.35f);
 	if (bOver) TipFor(Tip);
 	if (bCan) P.Buttons.Add({Box, Act, Value});
 	X += Side + 4 * S;
@@ -1465,14 +1475,14 @@ static UTexture2D* PictureOf(const std::vector<uint8_t>& Pixels, int32 Wide, int
 const ARvHud::FBarLook& ARvHud::BarLook(int32 Scene, int32 Press, bool bSmall, float Unit)
 {
 	/* Another size of the window: all pictures are made again. */
-	if (FMath::Abs(Unit - BarUnit) > 0.004f) { BarLooks.Reset(); BarPictures.Reset(); BarUnit = Unit; }
+	if (FMath::Abs(Unit - BarUnit) > 0.004f || bBarDark != GRvTaste.dark) { BarLooks.Reset(); BarPictures.Reset(); BarUnit = Unit; bBarDark = GRvTaste.dark; }
 	const uint32 Key = uint32(Scene) | uint32(Press) << 8 | (bSmall ? 1u << 16 : 0u);
 	if (const FBarLook* Known = BarLooks.Find(Key)) return *Known;
 	FBarLook Look;
 	if (Scene >= 1000)
 	{
 		/* The ledge: Scene - 1000 units long. */
-		const art::LedgePicture Made = art::DrawBarLedge(Scene - 1000, Unit, art::Mood::Day);
+		const art::LedgePicture Made = art::DrawBarLedge(Scene - 1000, Unit, GRvTaste.dark ? art::Mood::Evening : art::Mood::Day);
 		Look.Picture = PictureOf(Made.pixels, Made.width, Made.height);
 		Look.X = Look.Y = Made.out; Look.Wide = Made.width; Look.High = Made.height;
 	}
@@ -1480,7 +1490,7 @@ const ARvHud::FBarLook& ARvHud::BarLook(int32 Scene, int32 Press, bool bSmall, f
 	{
 		art::BarArt Art;
 		Art.scene = art::Scene(FMath::Clamp(Scene, 0, int32(art::Scene::End) - 1)); Art.press = art::Press(FMath::Clamp(Press, 0, int32(art::Press::End) - 1));
-		Art.scale = Unit; Art.size = bSmall ? 0.62 : 1;
+		Art.scale = Unit; Art.size = bSmall ? 0.62 : 1; Art.mood = GRvTaste.dark ? art::Mood::Evening : art::Mood::Day;
 		const art::BarPicture Made = art::DrawBarButton(Art);
 		Look.Picture = PictureOf(Made.pixels, Made.width, Made.height);
 		Look.X = Made.x; Look.Y = Made.y; Look.Wide = Made.width; Look.High = Made.height;
@@ -1504,8 +1514,8 @@ FBox2D ARvHud::SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString
 	{
 		const float Px = X - FMath::RoundToFloat(Look.X), Py = Y - FMath::RoundToFloat(Look.Y);
 		DrawTexture(Look.Picture, Px, Py, Look.Wide, Look.High, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
-		Icon(Which, Px + Look.IconX, Py + Look.IconY, Look.IconSide, bCan ? 1 : 0.42f, true);
-		if (!Key.IsEmpty()) WriteText(Key, FLinearColor(0.09f, 0.06f, 0.045f), Px + Look.KeyX, Py + Look.KeyY - 2 * Unit, GEngine->GetMediumFont(), Unit * 0.8f);
+		Icon(Which, Px + Look.IconX, Py + Look.IconY, Look.IconSide, bCan ? 1 : 0.42f, !GRvTaste.dark);
+		if (!Key.IsEmpty()) WriteText(Key, GRvInks.Ink, Px + Look.KeyX, Py + Look.KeyY - 2 * Unit, GEngine->GetMediumFont(), Unit * 0.8f);
 	}
 	if (bOver) TipFor(Tip);
 	if (bCan && P) P->Buttons.Add({Box, Act, Value});
@@ -1564,7 +1574,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	float W = 0, H = 0;
 	GetTextSize(Text, W, H, Font, S * 1.1f);
 	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - 112 * S;
-	DrawRect(P.MessageTime > 0 && !P.bGoodNews ? FLinearColor(0.16f, 0.02f, 0.012f, 0.86f) : Panel, X - 12 * S, Y - 6 * S, W + 24 * S, H + 12 * S);
+	PaperBox(X - 14 * S, Y - 6 * S, W + 28 * S, H + 12 * S, 0, P.MessageTime > 0 && !P.bGoodNews);
 	WriteText(Text, Pale, X, Y, Font, S * 1.1f);
 }
 
@@ -1583,10 +1593,11 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 	const float Gap = 22 * S, All = W[0] + W[1] + W[2] + 4 * Gap;
 	float X = (Canvas->ClipX - All) / 2;
 	const float Y = 14 * S;
-	DrawRect(Panel, X, Y, All, 38 * S);
-	WriteText(Money, Now.Cash < 0 ? Red : Warm, X + Gap, Y + 8 * S, Font, 1.35f * S);
+	PaperBox(X, Y, All, 38 * S);
+	MoneyHalf = All / 2; // The small buttons stand at both sides of it.
+	WriteText(Money, Now.Cash < 0 ? GRvInks.Bad : Gold, X + Gap, Y + 8 * S, Font, 1.35f * S);
 	X += W[0] + 2 * Gap;
-	WriteText(Loan, Pale.CopyWithNewOpacity(0.7f), X, Y + 12 * S, Font, S);
+	WriteText(Loan, Soft, X, Y + 12 * S, Font, S);
 	X += W[1] + Gap;
 	WriteText(Date, Pale, X, Y + 10 * S, Font, 1.1f * S);
 	/* News stays for a while. */
@@ -1595,7 +1606,7 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 	const FString Text = RvOwn(UTF8_TO_TCHAR(Small->text.c_str()));
 	float Tw = 0, Th = 0;
 	GetTextSize(Text, Tw, Th, Font, S);
-	DrawRect(Panel, (Canvas->ClipX - Tw) / 2 - 12 * S, Y + 80 * S, Tw + 24 * S, Th + 12 * S);
+	PaperBox((Canvas->ClipX - Tw) / 2 - 12 * S, Y + 80 * S, Tw + 24 * S, Th + 12 * S);
 	WriteText(Text, Pale, (Canvas->ClipX - Tw) / 2, Y + 86 * S, Font, S);
 }
 
@@ -1605,16 +1616,24 @@ void ARvHud::DrawHUD()
 	auto* P = Cast<ARvPlayer>(GetOwningPawn());
 	if (!P || !P->World || !Canvas) return;
 	const float S = Canvas->ClipY / 1080;
+	BeginPaper(S);
+	DrawAll(*P, S);
+	EndPaper();
+}
+
+void ARvHud::DrawAll(ARvPlayer& Player, float S)
+{
+	ARvPlayer* const P = &Player;
 	const FRvEveningNow& Evening = P->World->Evening->Now;
 	const bool bGone = P->World->IsGone() || Evening.bCovers;
 	if (bGone || P->bLoading)
 	{
 		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.52f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
-		DrawRect(FLinearColor(0.012f, 0.03f, 0.028f), 0, 0, Canvas->ClipX, Canvas->ClipY);
-		WriteText(TEXT("Riverfold"), FLinearColor(0.93f, 0.9f, 0.82f), X, Y - 74 * S, GEngine->GetLargeFont(), 2.4f * S);
-		DrawRect(FLinearColor(0.93f, 0.9f, 0.82f, 0.15f), X, Y, W, 6 * S);
-		DrawRect(FLinearColor(1, 0.68f, 0.25f), X, Y, W * Done, 6 * S);
-		if (bGone) WriteText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), FLinearColor(0.93f, 0.9f, 0.82f, 0.7f), X, Y + 16 * S, GEngine->GetMediumFont(), S);
+		DrawRect(GRvInks.Paper, 0, 0, Canvas->ClipX, Canvas->ClipY);
+		WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S);
+		DrawRect(GRvInks.Line, X, Y, W, 6 * S);
+		DrawRect(Gold, X, Y, W * Done, 6 * S);
+		if (bGone) WriteText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), Soft, X, Y + 16 * S, nullptr, S);
 		return;
 	}
 	if (P->World->Evening->IsPosing()) return; // This frame is a picture for the list of saved games.
@@ -1654,7 +1673,7 @@ void ARvHud::DrawHUD()
 	{
 		float Tw = 0, Th = 0;
 		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);
-		DrawRect(Panel, Canvas->ClipX - Tw - 40 * S, 60 * S, Tw + 26 * S, Th + 12 * S);
+		PaperBox(Canvas->ClipX - Tw - 40 * S, 60 * S, Tw + 26 * S, Th + 12 * S);
 		WriteText(Busy, Pale, Canvas->ClipX - Tw - 27 * S, 66 * S, GEngine->GetMediumFont(), S);
 	}
 	if (!P->bTest && !P->HasHand()) DrawTip(*P, P->Tip, S);
@@ -1663,19 +1682,14 @@ void ARvHud::DrawHUD()
 	static const bool bTipsAtOnce = FParse::Param(FCommandLine::Get(), TEXT("RvTips"));
 	if (!TipNow.IsEmpty() && (bTipsAtOnce || FPlatformTime::Seconds() - TipSince > 0.35))
 	{
-		float Mx = 0, My = 0, Tw = 0, Th = 0;
-		GetOwningPlayerController()->GetMousePosition(Mx, My);
-		GetTextSize(TipNow, Tw, Th, GEngine->GetMediumFont(), S);
-		const float Tx = FMath::Clamp(Mx + 14 * S, 4 * S, Canvas->ClipX - Tw - 20 * S), Ty = My > Canvas->ClipY * 0.8f ? My - Th - 26 * S : My + 24 * S;
-		DrawRect(FLinearColor(0.02f, 0.03f, 0.03f, 0.94f), Tx, Ty, Tw + 16 * S, Th + 10 * S);
-		WriteText(TipNow, Pale, Tx + 8 * S, Ty + 5 * S, GEngine->GetMediumFont(), S);
+		if (Look) DrawWordsAtMouse(rvui::TipPage(TCHAR_TO_UTF8(*RvBare(TipNow)), PaperLook(), Look->Atlas), 14 * S, 24 * S);
 	}
 	TipNow.Reset();
 
 	UFont* Font = GEngine->GetMediumFont();
 	double Sum = 0, Worst = 0;
 	for (float Ms : P->Recent) { Sum += Ms; Worst = FMath::Max(Worst, double(Ms)); }
-	DrawRect(Panel, 14 * S, 14 * S, 270 * S, 30 * S);
+	PaperBox(14 * S, 14 * S, 270 * S, 30 * S);
 	WriteText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
 	if (P->bCredits)
 	{
@@ -1684,8 +1698,8 @@ void ARvHud::DrawHUD()
 #include "RvCredits.inl"
 		};
 		const int32 Tunes = int32(Songs().size());
-		const float Wide = 1010 * S, High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20) * S, X = (Canvas->ClipX - Wide) / 2, Y = (Canvas->ClipY - High) / 2;
-		DrawRect(Panel, X, Y, Wide, High);
+		const float Wide = 1010 * S, High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 28) * S, X = (Canvas->ClipX - Wide) / 2, Y = (Canvas->ClipY - High) / 2;
+		PaperBox(X, Y, Wide, High);
 		WriteText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
 		WriteText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) WriteText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);
@@ -1696,6 +1710,7 @@ void ARvHud::DrawHUD()
 			const Song& T = Songs()[i];
 			WriteText(FString::Printf(TEXT("\"%s\" by %s, %s, %s"), UTF8_TO_TCHAR(T.title), UTF8_TO_TCHAR(T.maker), UTF8_TO_TCHAR(T.license), UTF8_TO_TCHAR(T.link)), Pale, X + 14 * S, My + (30 + i * 20) * S, Font, S);
 		}
+		WriteText(TEXT("Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito"), Pale, X + 14 * S, My + (36 + Tunes * 20) * S, Font, S);
 		return;
 	}
 	if (!P->bHelp || P->Window.bIsValid) return;

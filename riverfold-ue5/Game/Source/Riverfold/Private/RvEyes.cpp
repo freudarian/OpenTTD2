@@ -2,7 +2,7 @@
    seen through, and pictures. How a camera moves, and what fades, stands in rvui/camera.h: here the engine gets it. See Docs/cameras.md.
    MoveEyes() comes first in each frame. Everything that needs the world asks ARvWorld::Peek(), and when a step of the rules runs just then the camera goes
    on as fast as it went: so the rules never wait for a camera, and no camera waits for them. */
-#include "RvPlayer.h"
+#include "RvPaper.h"
 #include "RvNear.h"
 #include "RvWorld.h"
 #include "Camera/CameraComponent.h"
@@ -28,7 +28,7 @@ using rvui::Thing;
 
 namespace
 {
-	const FLinearColor EyeBack(0.02f, 0.03f, 0.03f, 0.92f), EyeInk(0.93f, 0.9f, 0.82f), EyeDim(0.93f, 0.9f, 0.82f, 0.6f), EyeGold(1, 0.68f, 0.25f);
+	const FLinearColor EyeInk(0.93f, 0.9f, 0.82f), EyeDim(0.93f, 0.9f, 0.82f, 0.6f), EyeGold(1, 0.68f, 0.25f); // Over the land and on a dark screen. On paper: GRvInks.
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 	FVector At(const rv::Vec3& P) { return FVector(P.x, P.y, P.z); }
 	rv::Vec3 Of(const FVector& P) { return {P.X, P.Y, P.Z}; }
@@ -366,7 +366,7 @@ void ARvPlayer::ShowViews(const rv::World* W, double Part, float Delta)
 }
 
 /** In a window. @param bCovered Another window lies over it: then it stands still. */
-void ARvHud::DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, bool bCovered)
+void ARvHud::DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, const FBox2D& Uv, bool bCovered)
 {
 	FRvEyes::FView& V = P.Cameras().Views[Slot];
 	if (V.Subject.kind != Part.subject.kind || V.Subject.id != Part.subject.id || FMath::Abs(V.Subject.p.x - Part.subject.p.x) > 1 || FMath::Abs(V.Subject.p.y - Part.subject.p.y) > 1 || GFrameCounter - V.Seen > 300) { V.Chase.Jump(); V.bPicture = false; V.Since = 1e9; }
@@ -374,7 +374,7 @@ void ARvHud::DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FB
 	V.Way = Part.way;
 	if (!bCovered) V.Seen = GFrameCounter;
 	const FVector2D Size = Box.GetSize();
-	if (V.bPicture && P.Films.IsValidIndex(Slot) && P.Films[Slot]) DrawTexture(P.Films[Slot], Box.Min.X, Box.Min.Y, Size.X, Size.Y, 0, 0, 1, 1, FLinearColor::White, BLEND_Opaque);
+	if (V.bPicture && P.Films.IsValidIndex(Slot) && P.Films[Slot]) DrawTexture(P.Films[Slot], Box.Min.X, Box.Min.Y, Size.X, Size.Y, Uv.Min.X, Uv.Min.Y, Uv.GetSize().X, Uv.GetSize().Y, FLinearColor::White, BLEND_Opaque);
 	else DrawRect(FLinearColor(0.012f, 0.03f, 0.028f), Box.Min.X, Box.Min.Y, Size.X, Size.Y);
 }
 
@@ -626,19 +626,18 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 		float W = 0, H = 0;
 		GetTextSize(Text, W, H, Font, S);
 		const float Bw = W + (E.Writing > 0 ? 28 : 190) * S, X = (Canvas->ClipX - Bw) / 2, Y = 72 * S;
-		DrawRect(EyeBack, X, Y, Bw, 38 * S);
+		PaperBox(X, Y, Bw, 38 * S);
 		P.Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Bw, Y + 38 * S)), ERvAct::Ui, -1000000 - RV_PANES});
-		WriteText(Text, EyeInk, X + 14 * S, Y + 10 * S, Font, S);
+		WriteText(Text, GRvInks.Ink, X + 14 * S, Y + 10 * S, Font, S);
 		float Bx = X + W + 28 * S;
 		if (E.Writing <= 0) Button(P, TEXT("Open the folder"), Bx, Y + 7 * S, S, ERvAct::Sheet, RvCameraFolder, false, true);
 	}
 	if (!E.bWindow || P.bMenu) return;
 	const bool bRides = P.bFollow && P.Chosen;
 	const float X = FMath::Min(Canvas->ClipX / 2 + 300 * S, Canvas->ClipX - 444 * S), Y = 72 * S, W = 430 * S, H = 236 * S;
-	DrawRect(EyeBack, X, Y, W, H);
-	DrawRect(EyeGold.CopyWithNewOpacity(0.5f), X, Y, W, 2 * S);
+	PaperBox(X, Y, W, H);
 	P.Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)), ERvAct::Ui, -1000000 - RV_PANES});
-	WriteText(TEXT("Camera"), EyeGold, X + 14 * S, Y + 10 * S, Font, 1.25f * S);
+	WriteText(TEXT("Camera"), GRvInks.Gold, X + 14 * S, Y + 10 * S, Font, 1.25f * S);
 	float Bx = X + W - 32 * S;
 	Button(P, TEXT("x"), Bx, Y + 8 * S, S, ERvAct::Sheet, RvCamera, false, true);
 	struct FLine { rv::art::Icon Icon; FString Text; int32 Does; };
@@ -653,11 +652,11 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 		Ly += 32 * S;
 	}
 	Ly += 6 * S;
-	if (!bRides) { WriteText(TEXT("Follow a vehicle, and here you can ride along with it."), EyeDim, X + 14 * S, Ly + 4 * S, Font, 0.95f * S); return; }
+	if (!bRides) { WriteText(TEXT("Follow a vehicle, and here you can ride along with it."), GRvInks.Soft, X + 14 * S, Ly + 4 * S, Font, 0.95f * S); return; }
 	static const rv::art::Icon Pictures[] = {rv::art::Icon::Renew, rv::art::Icon::Locked, rv::art::Icon::Look, rv::art::Icon::Next, rv::art::Icon::Down, rv::art::Icon::Seen};
 	const TCHAR* Tips[] = {TEXT("Go round it slowly"), TEXT("Look from one side"), TEXT("Travel beside it"), TEXT("Travel behind it"), TEXT("Look from above"), TEXT("Ride along, and look ahead")};
 	static_assert(UE_ARRAY_COUNT(Pictures) == int32(rvui::Way::COUNT));
-	WriteText(TEXT("Go along"), EyeInk, X + 14 * S, Ly + 4 * S, Font, S);
+	WriteText(TEXT("Go along"), GRvInks.Ink, X + 14 * S, Ly + 4 * S, Font, S);
 	Bx = X + 96 * S;
 	Button(P, TEXT("My own way"), Bx, Ly, S, ERvAct::Sheet, RvCameraOwn, !E.Along, true);
 	for (int32 i = 0; i < int32(rvui::Way::COUNT); i++) IconButton(P, int32(Pictures[i]), Tips[i], Bx, Ly - 3 * S, S, ERvAct::Sheet, RvCameraWays + i, E.Along && *E.Along == rvui::Way(i), true, 30);

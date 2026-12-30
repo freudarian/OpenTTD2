@@ -69,44 +69,6 @@ void ARvHud::DrawFace(const rvui::Face& Face, float X, float Y, float Wide)
 	else DrawRect(FLinearColor(1, 1, 1, 0.06f), X, Y, Wide, High);
 }
 
-/** An icon with a small sign in its corner, such as a plus. Made once for each pair, on another thread. */
-UTexture2D* ARvHud::BadgePicture(int32 Which, const char* Badge)
-{
-	static const char* const Signs[] = {"", "Plus", "Minus", "Check", "Cross", "Arrow", "Coin", "Lock", "Star", "Gear"};
-	static_assert(std::size(Signs) == size_t(rv::art::Badge::End));
-	static std::map<int32, TFuture<std::vector<uint8_t>>> Making;
-	int32 Sign = 0;
-	for (int32 i = 1; i < int32(std::size(Signs)); i++) if (!std::strcmp(Signs[i], Badge)) Sign = i;
-	if (!Sign || Which < 0 || Which >= rv::art::ICONS) return nullptr;
-	constexpr int32 Side = 64;
-	const int32 Key = Which * 100 + Sign;
-	if (const TObjectPtr<UTexture2D>* Known = BadgePictures.Find(Key)) return Known->Get();
-	const auto Is = Making.find(Key);
-	if (Is == Making.end())
-	{
-		rv::art::IconArt Art;
-		Art.icon = rv::art::Icon(Which); Art.badge = rv::art::Badge(Sign); Art.size = Side;
-		Making.emplace(Key, Async(EAsyncExecution::ThreadPool, [Art]() -> std::vector<uint8_t> { return rv::art::DrawIcon(Art); }));
-		return nullptr;
-	}
-	if (!Is->second.IsReady()) return nullptr;
-	const std::vector<uint8_t> Pixels = Is->second.Get();
-	Making.erase(Is);
-	UTexture2D* Made = Pixels.size() == size_t(Side) * Side * 4 ? UTexture2D::CreateTransient(Side, Side, PF_R8G8B8A8) : nullptr;
-	if (Made)
-	{
-		Made->SRGB = true;
-		Made->Filter = TF_Bilinear;
-		Made->AddressX = Made->AddressY = TA_Clamp;
-		FTexture2DMipMap& Mip = Made->GetPlatformData()->Mips[0];
-		FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Pixels.data(), Pixels.size());
-		Mip.BulkData.Unlock();
-		Made->UpdateResource();
-	}
-	BadgePictures.Add(Key, Made);
-	return Made;
-}
-
 /* ---------------------------------------------------------------- Pictures of stories */
 
 /** A texture from a PNG that may come from a stranger. Kept as long as the bytes are the same; those are looked up twice in a second. Null: none, or it can't be read. */

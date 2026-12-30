@@ -99,6 +99,8 @@ struct Taste {
 	int32_t save_every = 10;               ///< Minutes between saving by itself. 0: only when a game is left. For GameLoop::Likes().
 	int32_t save_slots = 3;                ///< So many of those are kept, 1 to 10.
 	bool dark = false;                     ///< The evening colours of the windows. Light paper is usual.
+	int32_t size = 100;                    ///< Of all windows and their texts, in per cent: one of SIZES. The bars at the edges stay as they are.
+	static constexpr int32_t SIZES[] = {80, 90, 100, 110, 125, 150};
 	std::array<See, size_t(Thing::COUNT)> see{};
 	bool near_mouse = true;                ///< While building, trees and houses near the mouse fade by themselves.
 	std::array<bool, size_t(Tag::COUNT)> tags{true, true, true, true, true, true};
