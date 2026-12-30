@@ -1,6 +1,7 @@
 // Riverfold: roads and railway tracks that are drawn freely. A Network never changes once it is in the world:
 // building makes a new one that shares all other parts, so every thread can keep reading the old one.
 #pragma once
+#include "rv/knob.h"
 #include "rv/archive.h"
 #include "rv/path.h"
 #include "rv/terrain.h"
@@ -335,7 +336,7 @@ constexpr int64_t TREE_PRICE = 4000;  ///< Cents to fell one tree.
 constexpr double EARTH_PRICE = 50;     ///< Cents for one cubic metre near the old surface. The same for lines, stations and brushes, so that shaping the land first makes no line cheaper.
 constexpr double EARTH_TWICE = 15;     ///< At this height or depth in metres it costs twice as much, at twice that five times. So a bank is cheap, and a mountain is not.
 /** Cents for each square metre that goes so many metres up or down from the old surface. */
-inline double EarthPrice(double metres) { return EARTH_PRICE * (metres + metres * metres * metres / (3 * EARTH_TWICE * EARTH_TWICE)); }
+inline double EarthPrice(double metres) { return KEarth() * EARTH_PRICE * (metres + metres * metres * metres / (3 * EARTH_TWICE * EARTH_TWICE)); }
 constexpr double TUNNEL_DEPTH = 8;     ///< So deep below the ground a line must lie before a tunnel is possible.
 constexpr double HIGHEST_BRIDGE = 60; ///< Metres above the ground.
 inline double TreeRoom(const Edge &edge) { return RulesOf(edge).flat + 3; } ///< Trees closer to the middle of a line have to go.

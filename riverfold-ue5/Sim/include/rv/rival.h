@@ -56,7 +56,7 @@ struct RoadSpot {
 	bool operator<(const RoadSpot &o) const { return this->far != o.far ? this->far < o.far : this->edge != o.edge ? this->edge < o.edge : this->part < o.part; }
 };
 /** Something that a rival could build. */
-struct RivalIdea { RivalLine line; double cost = 0, profit = 0, metres = 0; }; ///< In cents.
+struct RivalIdea { RivalLine line; double cost = 0, profit = 0, metres = 0, units = 0; }; ///< In cents.
 
 struct Rival {
 	/** What it does now. One small thing each time, so that no step takes long, and it looks like somebody building. */

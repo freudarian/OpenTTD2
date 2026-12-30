@@ -17,14 +17,14 @@ constexpr int CARE = 5;                    // And between two looks at a line th
 constexpr int64_t PACE[3] = {120, 60, 30}; // Steps between two actions of one rival, for each skill.
 constexpr int64_t IDLE = 3000, IDLE_LARGE = 12000; // Steps. Two months of waiting for a load, or behind others who do, is more than a line needs. Trains, ships and aircraft need more, and block nobody.
 constexpr int64_t PATIENCE = 6000;         // Steps, four months, for a full ship or train.
-constexpr double WET_METRE = 5 * K;  ///< What a metre over water adds to a road or a track: a bridge, or a way around.
+const double WET_METRE = 5 * K * (KBridge() + KRoadBridge()) / 2;  ///< What a metre over water adds to a road or a track: a bridge, or a way around.
 constexpr double QUAY_TRIPS = 0.05; ///< Journeys in a month for each inhabitant near a dock, seen in long games.
 constexpr uint32_t SHORE = 1000, WAY = 100; // What Rival::part counts while it looks for docks, or for a way for a railway.
 constexpr size_t LINES[3] = {8, 20, 50};
 constexpr int32_t YEAR = 365;
 constexpr double PLATFORM = 140;           // Metres.
 constexpr double SPUR = 90;                // Of the track to the depot.
-constexpr double HARD_METRE = 6 * K;          // About what a metre of railway costs more on a bridge or in a tunnel.
+const double HARD_METRE = 6 * K * KBridge();          // About what a metre of railway costs more on a bridge or in a tunnel.
 constexpr int64_t DREAM = 15;              // So many times what a year brings may a railway cost, for who loves trains. It begins with one train, and more follow on the same track.
 constexpr int DOCK = 2;                    // The size of its docks.
 
@@ -140,7 +140,7 @@ struct Trainful {
 	Trainful(Cargo cargo, int32_t year) { for (uint16_t m : BestTrain(cargo, year, cargo == Cargo::People ? 180 : 160)) { const TrainModel &t = TrainModels()[m]; this->room += RoomFor(t, cargo); this->kmh = std::min(this->kmh, double(t.kmh)); this->running += double(t.running); this->price += double(t.price); } }
 };
 /** A railway begins with one train, and passing loops let more follow when many wait. */
-constexpr double MORE_TRAINS = 3, LOOP_PRICE = 600 * K;
+constexpr double MORE_TRAINS = 3; const double LOOP_PRICE = 600 * K * (KStation() + KTrack()) / 2;
 /** The highest price that is wise for a railway, in the prices of the first year. @param train The price of one. @param loves Somebody who loves trains waits longer for the money to come back. */
 double WiseFor(Cargo cargo, double units, double metres, double room, double kmh, double running, double pay, double train, bool loves)
 {
@@ -463,7 +463,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		if (all) {
 			if (cost > double(funds) || profit <= 0) return;
 			const double dearer = double(e.costs_index) / 1000000.0;
-			all->push_back({line, cost * dearer, profit * dearer, metres}); // In the money of today.
+			all->push_back({line, cost * dearer, profit * dearer, metres, units}); // In the money of today.
 			all->back().line.wanted = uint32_t(count); all->back().line.income = int64_t(profit);
 			return;
 		}
@@ -524,9 +524,9 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		}
 		if (far > 9000) continue;
 		l.kind = RivalLine::Kind::Coach;
-		if (far > 1000 && far < 4500) offer(l, Nature::Coachman, std::min(units, 300.0), far, int64_t(far * 0.75 * K + 60 * K + water * WET_METRE));
+		if (far > 1000 && far < 4500) offer(l, Nature::Coachman, std::min(units, 300.0), far, int64_t(far * (0.6 * KRoad() + 0.15) * K + 60 * K + water * WET_METRE));
 		l.kind = RivalLine::Kind::Train;
-		if (far > 2200 && std::min(a.people, b.people) > 600) offer(l, Nature::Railwayman, units * 1.3, far, int64_t(far * 1.1 * K + 600 * K + water * WET_METRE));
+		if (far > 2200 && std::min(a.people, b.people) > 600) offer(l, Nature::Railwayman, units * 1.3, far, int64_t(far * (0.8 * KTrack() + 0.3) * K + 600 * K + water * WET_METRE));
 	}
 	for (auto &[id, from] : e.industries) {
 		if (!open(from)) continue;
@@ -547,9 +547,9 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 				RivalLine l;
 				l.cargo = cargo; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Town, t->id};
 				l.kind = RivalLine::Kind::Truck;
-				if (road && far > 500 && far < 4500) offer(l, Nature::Haulier, left, far, int64_t(far * 0.75 * K + 80 * K), worth);
+				if (road && far > 500 && far < 4500) offer(l, Nature::Haulier, left, far, int64_t(far * (0.6 * KRoad() + 0.15) * K + 80 * K), worth);
 				l.kind = RivalLine::Kind::Train;
-				if (far > 2200 && far < 10000) offer(l, Nature::Railwayman, left, far, int64_t(far * 1.1 * K + 600 * K), worth);
+				if (far > 2200 && far < 10000) offer(l, Nature::Railwayman, left, far, int64_t(far * (0.8 * KTrack() + 0.3) * K + 600 * K), worth);
 				/* A works on an island, or behind a bay. */
 				l.kind = RivalLine::Kind::Ship;
 				if (auto q = quay.find(t->id); boat && q != quay.end() && q->second.part == rv::ItemOf(shore, id) && far > 1500 && far < 14000) offer(l, Nature::Skipper, left, far, 2 * DockOf(DOCK).price + 400 * K, worth);
@@ -567,9 +567,9 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 				if (auto s = shore.find(other); boat && s != shore.end() && s->second == rv::ItemOf(shore, id) && far > 1500 && far < 14000) { l.kind = RivalLine::Kind::Ship; offer(l, Nature::Skipper, left, far, (rig ? 600 : 1000) * K, worth * sells); }
 				if (rig) continue;
 				l.kind = RivalLine::Kind::Truck;
-				if (road && far > 700 && far < 4000) offer(l, Nature::Haulier, left, far, int64_t(far * 0.75 * K + 80 * K), worth * sells);
+				if (road && far > 700 && far < 4000) offer(l, Nature::Haulier, left, far, int64_t(far * (0.6 * KRoad() + 0.15) * K + 80 * K), worth * sells);
 				l.kind = RivalLine::Kind::Train;
-				if (far > 1800 && far < 10000) offer(l, Nature::Railwayman, left, far, int64_t(far * 1.1 * K + 600 * K), worth * sells);
+				if (far > 1800 && far < 10000) offer(l, Nature::Railwayman, left, far, int64_t(far * (0.8 * KTrack() + 0.3) * K + 600 * K), worth * sells);
 			}
 		}
 	}

@@ -370,7 +370,7 @@ struct Builder {
 		s.id = this->now->next++; s.station = this->plan.station; s.left = left; s.right = right; s.width = width; s.z = z + RAIL_TOP + PLATFORM_TOP;
 		Path middle = Beside(path, off);
 		s.line = middle.Points(std::max(2, int(std::ceil(middle.length / 2)) + 1));
-		this->plan.cost += std::llround(middle.length * width) * PLATFORM_PRICE;
+		this->plan.cost += int64_t(double(std::llround(middle.length * width) * PLATFORM_PRICE) * KStation());
 		return this->now->slabs[s.id] = s;
 	}
 	/** A building behind the first platform where there is room. */

@@ -470,7 +470,7 @@ struct RailBuilder {
 		d.name = this->NameFor(d.p.XY(), "Depot");
 		this->now->depots[d.id] = d;
 		this->plan.fresh = {d.id};
-		this->plan.cost = DEPOT_PRICE;
+		this->plan.cost = int64_t(double(DEPOT_PRICE) * KStation());
 		this->plan.pads = PadsOf(d);
 		return true;
 	}

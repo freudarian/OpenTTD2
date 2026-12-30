@@ -17,14 +17,14 @@ namespace rv {
 
 const Rules &RulesOf(Kind kind, RoadKind road)
 {
-	static const Rules track{90, 0.028, 3.2, 0.55, 2.2, 20, 5.0, 6.5, 40, 80000, 1400000};
+	static const Rules track{90, 0.028, 3.2, 0.55, 2.2, 20, 5.0, 6.5, 40, int64_t(80000 * KTrack()), int64_t(1400000 * KBridge())};
 	static const std::array<Rules, size_t(RoadKind::COUNT)> roads = [] {
 		std::array<Rules, size_t(RoadKind::COUNT)> all{};
 		for (size_t i = 0; i < all.size(); i++) {
 			const RoadSpec &s = SpecOf(RoadKind(i));
 			const double side = s.half + s.side;
 			/* Slopes change more slowly where people drive fast. A bridge costs as much as it is wide. */
-			all[i] = {s.radius, s.grade, side + 1.5, 0.3, side, 16, 3.5, 5.5, s.kmh > 100 ? 40.0 : 12.0, 60000 + s.extra, std::llround(side * 10) * 900000 / 64};
+			all[i] = {s.radius, s.grade, side + 1.5, 0.3, side, 16, 3.5, 5.5, s.kmh > 100 ? 40.0 : 12.0, int64_t((60000 + s.extra) * KRoad()), int64_t(double(std::llround(side * 10) * 900000 / 64) * KRoadBridge())};
 		}
 		return all;
 	}();
@@ -1565,7 +1565,7 @@ struct Planner {
 			double h = std::abs(p.line[i].z - this->rules.drop - p.ground[i]);
 			metres += this->spacing;
 			/* The flat part, and a bank of 1 : 1.5 on both sides. */
-			earth += this->spacing * (2 * this->rules.flat * EarthPrice(h) + 3 * EARTH_PRICE * (h * h / 2 + h * h * h * h / (12 * EARTH_TWICE * EARTH_TWICE)));
+			earth += this->spacing * (2 * this->rules.flat * EarthPrice(h) + 3 * KEarth() * EARTH_PRICE * (h * h / 2 + h * h * h * h / (12 * EARTH_TWICE * EARTH_TWICE)));
 		}
 		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge / 1000 * SpecOf(p.bridge).price + std::llround(deep) * this->rules.bridge / 100 * 170 + std::llround(p.length) * (SpecOf(p.draft.rail).extra + (this->Road() && p.draft.tram && p.draft.road != RoadKind::Tramway ? TRAM_PRICE : 0)) + std::llround(earth);
 		for (const Lock &l : p.locks) p.cost += LOCK_PRICE + std::llround((l.High() - l.Low()) * double(LOCK_METRE));
