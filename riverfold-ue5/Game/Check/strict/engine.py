@@ -145,6 +145,8 @@ H('Interfaces/IAudioFormat.h','struct FSoundQualityInfo { int32 Quality; uint32 
 H('Decoders/VorbisAudioInfo.h','struct FSoundQualityInfo; class FVorbisAudioInfo { public: bool ReadCompressedInfo(const uint8*, uint32, FSoundQualityInfo*) { return true; } void ExpandFile(uint8*, FSoundQualityInfo*) {} };')
 H('LocalVertexFactory.h','namespace ERHIFeatureLevel { enum Type : int { SM5, SM6 }; } inline ERHIFeatureLevel::Type GMaxRHIFeatureLevel; class FLocalVertexFactory { public: FLocalVertexFactory(ERHIFeatureLevel::Type, const char*) {} };')
 
+H('UObject/SoftObjectPath.h','struct FSoftObjectPath { FSoftObjectPath() = default; explicit FSoftObjectPath(const FString&) {} };')
+H('Engine/StreamableManager.h','struct FStreamableHandle { }; struct FStreamableDelegate { }; struct FStreamableManager { TSharedPtr<FStreamableHandle> RequestAsyncLoad(TArray<FSoftObjectPath>, FStreamableDelegate) { return {}; } };','UObject/SoftObjectPath.h')
 H('Engine/GameInstance.h','class UGameInstance : public UObject { public: virtual void Init() {} virtual void Shutdown() {} virtual void OnStart() {} UWorld* GetWorld() const { return nullptr; } };')
 H('Misc/SecureHash.h','struct FMD5Hash { static FMD5Hash HashFile(const TCHAR*) { return {}; } }; inline FString LexToString(const FMD5Hash&) { return {}; }')
 

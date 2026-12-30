@@ -54,13 +54,14 @@ void ARvPlayer::BeginPlay()
 	for (TActorIterator<ARvWorld> It(GetWorld()); It; ++It) World = *It;
 	const Vec2 Town = World->Home();
 	KeepNews(nullptr, true);
-	FindPlaces();
 	Focus = WantedFocus = FVector(Town.x, Town.y, 0);
 	const TCHAR* Line = FCommandLine::Get();
 	bTest = FParse::Value(Line, TEXT("RvTest="), TestName);
 	bShots = FParse::Param(Line, TEXT("RvShots"));
 	bKeys = FParse::Param(Line, TEXT("RvKeys"));
 	bTest |= bShots;
+	Building = Shaping = FVector2D(Town.x, Town.y);
+	if (bTest || bKeys) FindPlaces(); // In a large world this takes long, and only tests build there.
 	bMusic = FParse::Param(Line, TEXT("RvMusicOpen")); // For pictures of the small music player.
 	RvShelf().map.seed = uint32(FMath::RandRange(1, 99999));
 	FParse::Value(Line, TEXT("RvShot="), Shot);
@@ -1099,31 +1100,45 @@ void ARvPlayer::Load(float Delta)
 	const FShot Views[] = {{0, 0, 21000, -90, -50}, {0, 0, 9000, -60, -40}, {T.x, T.y, 4200, -70, -28}, {T.x, T.y, 2000, -65, -32}, {T.x, T.y, 1100, -60, -36}, {T.x, T.y, 620, -55, -36},
 		{T.x, T.y, 300, -60, -40}, {T.x, T.y, 95, 35, -48}, {T.x, T.y, 28, -70, -9}, {T.x, T.y, 28, 110, -9}, {P.X, P.Y, 32, TrainYaw + 140, -13}, {P.X, P.Y, 12, TrainYaw + 90, -3},
 		{T.x, River, 160, 12, -14}, {T.x, River, 14, 100, -5}, {8200, -6400, 900, 45, -20}, {-15500, 15500, 500, -40, -25}, {T.x, T.y, 700, -60, -35}};
-	const int32 Count = UE_ARRAY_COUNT(Views);
-	const FShot& V = Views[FMath::Min(LoadStep, Count - 1)];
+	/* The first world of the program shows all of it, because the graphics card must see everything once. After that only what the player will see: from far, from nearer, and where the game begins. */
+	static bool bSeenAll = false;
+	static const bool bAllViews = FParse::Param(FCommandLine::Get(), TEXT("RvAllViews"));
+	if (LoadStep == 0 && LoadWait == 0) { bShortLoad = bSeenAll && !bAllViews; LoadBegan = FPlatformTime::Seconds(); }
+	static const int32 Few[] = {2, 4, UE_ARRAY_COUNT(Views) - 1};
+	const int32 Count = bShortLoad ? int32(UE_ARRAY_COUNT(Few)) : int32(UE_ARRAY_COUNT(Views));
+	const int32 Step = FMath::Min(LoadStep, Count - 1);
+	const FShot& V = Views[bShortLoad ? Few[Step] : Step];
 	Focus = WantedFocus = FVector(V.X, V.Y, 0);
 	Distance = WantedDistance = V.Distance;
 	Yaw = WantedYaw = V.Yaw;
 	Pitch = WantedPitch = V.Pitch;
 	PlaceCamera(0);
 	World->Warm(true, GetActorLocation(), GetActorRotation());
-	if (LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
-	World->WantPlan(LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
+	if (!bShortLoad && LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
+	World->WantPlan(!bShortLoad && LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
 	LoadWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
+	for (int32 i = 0; i < 4; i++) if (World->WaitsFor() >> i & 1) LoadLacks[i] += Delta;
+	LoadLong += Delta;
 	const bool bLast = LoadStep >= Count - 1;
 	/* -RvNoWait: as before version 34, only at the last view and at most 20 seconds. To compare. */
 	static const bool bOldWait = FParse::Param(FCommandLine::Get(), TEXT("RvNoWait"));
 	if (!bOldWait && WaitForPrograms(Delta)) { LoadWait = 0; Settled = 0; } // The view stays: with its programs ready it must be drawn as well.
 	const bool bBuilt = !bOldWait || !bLast || PipelineStateCache::NumActivePrecacheRequests() == 0;
-	if ((Settled > (bLast ? 20 : 6) && bBuilt) || LoadWait > (bLast ? 20 : 4)) { LoadStep++; LoadWait = 0; Settled = 0; }
+	if ((Settled > (bLast ? 20 : 6) && bBuilt) || LoadWait > (bLast ? 20 : 4))
+	{
+		RvSlowSay(FString::Printf(TEXT("loading, view %d of %d: %.1f s, waited for land %.1f, roads and tracks %.1f, houses %.1f, trees %.1f"), LoadStep + 1, Count, LoadLong, LoadLacks[0], LoadLacks[1], LoadLacks[2], LoadLacks[3]));
+		LoadStep++; LoadWait = 0; Settled = 0; LoadLong = 0;
+		for (double& Each : LoadLacks) Each = 0;
+	}
 	Loaded = float(LoadStep) / Count;
 	if (LoadStep < Count) return;
 	bLoading = false;
+	bSeenAll = true;
 	World->Warm(false);
 	Recent.Empty();
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: loading is done"));
-	RvSlowSay(FString::Printf(TEXT("loading is done: waited %.1f s for programs of the graphics card, at most %d at once, %d left"), ProgramsWait, ProgramsMost, int32(FShaderPipelineCache::NumPrecompilesRemaining())));
+	RvSlowSay(FString::Printf(TEXT("loading is done in %.1f s: waited %.1f s for programs of the graphics card, at most %d at once, %d left"), FPlatformTime::Seconds() - LoadBegan, ProgramsWait, ProgramsMost, int32(FShaderPipelineCache::NumPrecompilesRemaining())));
 	ProgramsLeft = ProgramsMost = 0; ProgramsStill = ProgramsWait = 0;
 }
 
@@ -1382,6 +1397,8 @@ void ARvPlayer::Tick(float Delta)
 		return;
 	}
 	World->LandMs = bLoading ? 30 : 3;
+	static const bool bNoHurry = FParse::Param(FCommandLine::Get(), TEXT("RvNoHurry"));
+	World->bHurry = bLoading && !bNoHurry;
 	if (bLoading) Load(Delta);
 	else if (bKeys) { PressKeys(Delta); if (!World->IsGone()) Play(Delta); } // A test may have left the world.
 	else if (bTest) RunTest(Delta);
@@ -1803,6 +1820,15 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;
 	const bool bAlone = DrawEyes(*P, S);
+	if (P->bHidden != bWasHidden) { bWasHidden = P->bHidden; HiddenSince = FPlatformTime::Seconds(); }
+	if (P->bHidden && !bAlone && FPlatformTime::Seconds() - HiddenSince < 5)
+	{
+		const FString Way = TEXT("Escape: the windows come back");
+		float Tw = 0, Th = 0;
+		GetTextSize(Way, Tw, Th, GEngine->GetMediumFont(), S);
+		PaperBox((Canvas->ClipX - Tw) / 2 - 14 * S, 14 * S, Tw + 28 * S, Th + 14 * S);
+		WriteText(Way, Pale, (Canvas->ClipX - Tw) / 2, 21 * S, GEngine->GetMediumFont(), S);
+	}
 	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
 	DrawFloats(*P, S);
@@ -1842,6 +1868,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		float Tw = 0, Th = 0;
 		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);
 		PaperBox(Canvas->ClipX - Tw - 40 * S, 60 * S, Tw + 26 * S, Th + 12 * S);
+		if (Evening.Text.IsEmpty() && Evening.Waits.IsEmpty()) P->Buttons.Add({FBox2D(FVector2D(Canvas->ClipX - Tw - 40 * S, 60 * S), FVector2D(Canvas->ClipX - 14 * S, 72 * S + Th)), ERvAct::Show, int32(rvui::Window::Chat)});
 		WriteText(Busy, Pale, Canvas->ClipX - Tw - 27 * S, 66 * S, GEngine->GetMediumFont(), S);
 	}
 	if (!P->bTest && !P->HasHand()) DrawTip(*P, P->Tip, S);

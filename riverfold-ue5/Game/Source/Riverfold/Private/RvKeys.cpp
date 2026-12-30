@@ -239,6 +239,8 @@ void ARvPlayer::HoldBench(float Delta)
 }
 
 /** What a key does once. */
+bool ARvPlayer::HasPlace(int32 i) const { return Keys && Keys->Places[i].IsSet(); }
+
 void ARvPlayer::DoDeed(Deed D)
 {
 	FRvKeys& K = Hands();

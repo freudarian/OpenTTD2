@@ -125,6 +125,11 @@ add_executable(words tests/words.cpp)
 target_link_libraries(words PRIVATE rvui Threads::Threads)
 target_compile_definitions(words PRIVATE ICONS="${RVUI_ICONS}" WORDS="${CMAKE_CURRENT_SOURCE_DIR}/../Languages/english.txt")
 add_test(NAME ui_words COMMAND words)
+# Every window has a button that leads to it.
+add_executable(reach tests/reach.cpp)
+target_link_libraries(reach PRIVATE rvui Threads::Threads)
+target_compile_definitions(reach PRIVATE ICONS="${RVUI_ICONS}")
+add_test(NAME ui_reach COMMAND reach)
 # The build bars and what stays in the hand.
 add_executable(bars tests/bars.cpp)
 target_link_libraries(bars PRIVATE rvui Threads::Threads)

@@ -7320,6 +7320,14 @@ en Carries nothing
 # to
 en Which cargo they carry
 # to
+en Shipyards
+# to
+en Hangars
+# to
+en Depots
+# to
+en All that you have, and the shop for new vehicles in each
+# to
 en All groups
 # to
 en In no group
@@ -8229,8 +8237,6 @@ en For trams
 en Size of the airport
 # to
 en Stands
-# to
-en Hangars
 # to
 en Runways
 # to
@@ -9195,8 +9201,6 @@ en Pull a rectangle around what must go.
 en Roads and tracks
 # to
 en Platforms and stops
-# to
-en Depots
 # to
 en Stays
 # to
@@ -11371,6 +11375,12 @@ en A submarine
 en Disaster
 # to
 en Let a disaster happen now
+# to
+en Place a building
+# to
+en A building of a chosen kind, beside a street
+# to
+en First choose All free.
 # to
 en Click a mine, a farm or a forest
 # to
@@ -13720,6 +13730,14 @@ en A small view of this place
 # to
 en Travel around by itself, until a key is pressed
 # to
+en Straight from above, and back
+# to
+en Only the land, without windows
+# to
+en Remember this place as
+# to
+en Go back to place
+# to
 en Follow a vehicle, and here you can ride along with it.
 # to
 en Go along
@@ -13867,6 +13885,8 @@ en loan $ {1}
 en no limit
 # to
 en Your graphics card gets ready. This takes longer the first time, and after an update.
+# to
+en Escape: the windows come back
 # to
 en {1} new in the chat
 # to
@@ -14072,7 +14092,7 @@ en Normal speed
 # to
 en Fastest
 # to
-en Camera: pictures, small views, what to see
+en Camera: pictures, small views, what to see, places to remember
 # to
 en Back to the game
 # to
@@ -14138,6 +14158,8 @@ en Copy MP3 files into the folder MP3 beside the game
 # to
 
 # Game RvWorld
+en Art/
+# to
 en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
 # to
 en a level ends

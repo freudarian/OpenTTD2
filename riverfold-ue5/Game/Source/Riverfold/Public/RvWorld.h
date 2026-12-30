@@ -191,6 +191,7 @@ void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const FTransform* 
 inline void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const TArray<FTransform>& Where) { RvCheckPlaces(Part, Where.GetData(), Where.Num()); }
 /** With -RvSlow: a line for the log and for Saved/slow.txt, which Shipping writes as well. Any thread. */
 void RvSlowSay(const FString& Text);
+TArray<struct FSoftObjectPath> RvModelsToRead(); ///< All that the world reads when it begins, so that somebody can ask for it earlier.
 /** At the start of each frame, on the thread of the game: a long one is looked into, see RvPause.cpp. False: nobody minds a pause now. */
 void RvBeat(bool bWatch);
 
@@ -286,6 +287,10 @@ public:
 	static bool IsLumenOn();
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }
+	/** What the picture still waits for: a bit for each ERvPart. */
+	enum class ERvPart : uint8 { Land, Lines, Homes, Plants, COUNT };
+	uint32 WaitsFor() const { return Lacks; }
+	bool bHurry = false;                     ///< Behind the loading picture more may be done in a frame. -RvNoHurry: never.
 	double LandMs = 3;                                  ///< The land may take this long in a frame to change its pieces. More behind the loading picture.
 
 	const rv::World* Peek(float Delta, double& Part) const; ///< For cameras: the world as it is, at almost any moment. Null while a step runs. Part: how far the picture of this frame is ahead of it, in steps; less than 0 is behind. Use it at once and don't keep it.
@@ -395,6 +400,9 @@ protected:
 	TArray<TArray<UInstancedStaticMeshComponent*>> SparePlants;
 	int32 Busy = 0, BusyPlants = 0, Frame = 0;
 	bool bComplete = false;
+	uint32 Lacks = 0;
+	void NotYet(ERvPart What) { bComplete = false; Lacks |= 1u << uint32(What); }
+	double WaitedForWorld = 0;
 	double SimTime = 0;
 	double Owed = 0;                         ///< Real seconds that the GameLoop has not got yet.
 	bool bChart = false;

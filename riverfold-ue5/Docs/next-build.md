@@ -288,6 +288,33 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 | Late worlds are smoother: a new road renews only what lies beside it (from the vehicles thread) | rules, `pages.h` | `slow step` with `-RvSlow` in a late world |
 | Sixteen more ways to save on the sun, its shadows and the woods, all off in play | `RvCosts.cpp` | `dev.sh cheap trees -RvOnly=...` and `dev.sh cheap sun -RvOnly=...`, about ten minutes each, see [near.md](near.md); `light`, `lighter` and `trees` need the new assets |
 | Woods far away don't shine (from the models thread) | `M_Art`, `MakeMesh` | **needs `dev.sh assets`**; look at woods 1 to 3 km away under a low sun |
+| The woods follow the seasons (from the models thread) | [look.md](look.md) | **needs `dev.sh assets`** for all models |
+| Every window has a button, and so have the things that only a letter key did | see below | the test `ui_reach` presses all buttons of the windows; look at the camera button and at Game |
+| Quicker start and loading | see below | the lines "start:" and "loading" in `Saved/slow.txt` |
+
+**Buttons for what only a key did.** Joris could not find the depots behind the letter B, so nothing may have only a key.
+
+| What | Where it is now |
+| --- | --- |
+| Remembered places 1 to 4 (go there, and remember this one), home, straight from above, only the land | the camera button. When all windows are hidden, "Escape: the windows come back" stands above for 5 seconds |
+| Chat, players | on the top bar while others play along, and in Game; the sign "3 new in the chat" can be clicked |
+| All tools together | Game, "More tools" |
+| All your depots, shipyards and hangars | the list of vehicles, "Depots". From there each opens, with its shop |
+| Place a building (Creative) | the window Creative, "Place a building" |
+| Console and inspector | Game, after "Tools for makers" is on in the settings |
+
+Left without a button, on purpose: "Only show the price" (every tool shows its price beside the mouse already), "Close all windows" (each has its cross), and pressing Ctrl for more things at once.
+
+**Where the time of a start goes.** Read in the code, not measured. What was changed, each with a switch to compare:
+
+| Before | Now | Switch |
+| --- | --- | --- |
+| The world read about 500 models one after the other on the thread of the game, and again for each new or loaded world, because the old level let go of them | `URvEvening` asks for all of them at once when the program starts, they are read beside the saved game, and they are kept | `-RvNoEarly` |
+| Behind the loading picture houses had 1 ms and plants 1.2 ms of a frame, as in play | 12 ms each, and more jobs at once | `-RvNoHurry` |
+| Each world flew past 17 views, because the graphics card must have seen all once | only the first world of the program does; the next show 3 | `-RvAllViews` |
+| Good places for the tests were looked for in every start | only in tests | - |
+
+To measure: start with `-RvSlow`, load a saved game with F9, and read `Saved/slow.txt`: "start: ..." has the milliseconds of the models and of the waiting for the world, "loading, view 3 of 17: ..." what each view waited for, and "loading is done in ..." the whole. When a view waits longest for land, the 30 ms of `LandMs` are the limit. If the second world shows a long frame in the first seconds, compare with `-RvAllViews`. The memory grows a little, because the models stay between two worlds: the check `loads` tells.
 
 **The pause lines.** A thread of its own looks at the clock. When a frame lasts longer than 60 ms after the loading, it asks the engine where three threads are at that moment: the game, the one that draws, and the one that talks to the graphics card. It asks again after 80, 100, 130 ms and so on, ten times at most. The innermost function comes first. This works the same way as the engine's own detector of pauses, which Shipping leaves out. Read them like this:
 

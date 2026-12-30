@@ -334,6 +334,7 @@ inline bool IsValid(const UObject*) { return true; }
 template <class T, class U> T* Cast(U* u) { return dynamic_cast<T*>(u); } template <class T, class U> T* Cast(const TObjectPtr<U>& u) { return dynamic_cast<T*>(u.p); }
 UObject* GetTransientPackage_(); inline UObject* GetTransientPackage() { return nullptr; }
 template <class T> T* NewObject(UObject* = nullptr) { static_assert(std::is_base_of_v<UObject, T>); return nullptr; } template <class T> T* NewObject(UObject*, FName, EObjectFlags = RF_NoFlags) { return nullptr; }
+struct FSoftObjectPath;
 template <class T> T* LoadObject(UObject*, const TCHAR*, const TCHAR* = nullptr, uint32 = 0) { static_assert(std::is_base_of_v<UObject, T>); return nullptr; }
 template <class T> struct TSubclassOf { TSubclassOf() = default; TSubclassOf(UClass*) {} TSubclassOf& operator=(UClass*) { return *this; } };
 template <class T> const T* GetDefault() { return nullptr; } template <class T> T* GetMutableDefault() { return nullptr; }

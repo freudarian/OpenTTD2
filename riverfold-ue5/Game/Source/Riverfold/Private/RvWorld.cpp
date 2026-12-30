@@ -23,6 +23,7 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Kismet/GameplayStatics.h"
+#include "UObject/SoftObjectPath.h"
 #include "Misc/ScopeExit.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -69,6 +70,7 @@ ARvWorld::ARvWorld()
 	auto Material = [](const TCHAR* Name) { return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Generated/%s.%s"), Name, Name)); };
 	auto Mesh = [](const TCHAR* Name) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/%s.%s"), Name, Name)); };
 	if (HasAnyFlags(RF_ClassDefaultObject)) return;
+	const double Start = FPlatformTime::Seconds();
 	LandMaterial = Material(TEXT("M_Land")); WaterMaterial = Material(TEXT("M_Water")); RiverMaterial = Material(TEXT("M_River")); FieldMaterial = Material(TEXT("M_Field")); ArtMaterial = Material(TEXT("M_Art"));
 	PuffMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Generated/SM_Puff.SM_Puff"));
 	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
@@ -88,6 +90,23 @@ ARvWorld::ARvWorld()
 	for (const TCHAR* Name : {TEXT("SM_Grass"), TEXT("SM_GrassTall"), TEXT("SM_GrassFlowers"), TEXT("SM_GrassPoppies"), TEXT("SM_GrassVerge")}) GrassMeshes.Add(Mesh(Name));
 	LocoMesh = Mesh(TEXT("SM_Loco")); WagonMesh = Mesh(TEXT("SM_Wagon")); SleeperMesh = Mesh(TEXT("SM_Sleeper")); PierMesh = Mesh(TEXT("SM_Pier"));
 	PlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+	RvSlowSay(FString::Printf(TEXT("start: the models of the world were there after %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000));
+}
+
+TArray<FSoftObjectPath> RvModelsToRead()
+{
+	TArray<FSoftObjectPath> Out;
+	auto Add = [&](const FString& Folder, const FString& Name) { Out.Add(FSoftObjectPath(FString::Printf(TEXT("/Game/Generated/%s%s.%s"), *Folder, *Name, *Name))); };
+	for (const TCHAR* Name : {TEXT("M_Land"), TEXT("M_Water"), TEXT("M_River"), TEXT("M_Field"), TEXT("M_Art"), TEXT("M_Road"), TEXT("M_Pavement"), TEXT("M_Ballast"), TEXT("M_Verge"), TEXT("M_Shoulder"), TEXT("M_Rail"), TEXT("M_Preview"), TEXT("M_Wash"), TEXT("M_Shore"), TEXT("M_ArtGlass"), TEXT("M_ArtOwn"),
+		TEXT("MPC_Sky"), TEXT("MPC_Glass"), TEXT("T_Weather"), TEXT("SM_Puff"), TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush"), TEXT("SM_Grass"), TEXT("SM_GrassTall"), TEXT("SM_GrassFlowers"), TEXT("SM_GrassPoppies"), TEXT("SM_GrassVerge"),
+		TEXT("SM_Loco"), TEXT("SM_Wagon"), TEXT("SM_Sleeper"), TEXT("SM_Pier")}) Add(FString(), Name);
+	for (int32 i = 0; i < art::piece::COUNT; i++)
+	{
+		const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(art::PieceAt(i).name.c_str()));
+		Add(TEXT("Art/"), Name);
+		if (art::SeasonalOf(i) > 0) Add(TEXT("Art/"), Name + TEXT("_Winter"));
+	}
+	return Out;
 }
 
 void ARvWorld::Setup()
@@ -136,6 +155,7 @@ void ARvWorld::Setup()
 	FRvNode Root{-ROOT / 2, -ROOT / 2, ROOT};
 	Nodes.Add(Root);
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: region ready in %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000);
+	RvSlowSay(FString::Printf(TEXT("start: the world is there after %.0f ms, of that %.0f ms of waiting for the saved game or the new land"), (FPlatformTime::Seconds() - Start) * 1000, WaitedForWorld * 1000));
 }
 
 /** Copies what the picture needs. Runs where the rules run. */
@@ -702,6 +722,7 @@ void ARvWorld::MakeWorld()
 	rvui::GameLoop& Game = Evening->Loop();
 	const double Start = FPlatformTime::Seconds();
 	while (!Game.Now()) { Game.Update(0); FPlatformProcess::Sleep(0.002f); }
+	WaitedForWorld = FPlatformTime::Seconds() - Start;
 	Shared->World = Game.Now();
 	Evening->Leaving = [Shared = Shared] { Shared->LetGo(); };
 	Evening->TakeTiles(); Evening->TakeDone();
@@ -1413,7 +1434,7 @@ void ARvWorld::UpdateHomes()
 		if (Level > 0 && C.In().Until <= Moment->Day) { C.Content->Until = MAX_int32; C.Wanted++; }
 		/* Far behind the last level nothing of it is shown, and the lists of its pieces go: a long flight over the region would keep them all. They are made again when somebody comes back. */
 		if (C.Content && Away > 12000 && Level == 0 && C.Level == 0 && !C.bBusy && C.Next >= RV_PIECES) { C.Content.Reset(); C.Lights.reset(); C.Wanted++; }
-		if (Level > 0 && !C.bBusy && C.Asked != C.Wanted && C.Next >= RV_PIECES && BusyHomes < 8)
+		if (Level > 0 && !C.bBusy && C.Asked != C.Wanted && C.Next >= RV_PIECES && BusyHomes < (bHurry ? 32 : 8))
 		{
 			C.Asked = C.Wanted;
 			C.bBusy = true;
@@ -1427,7 +1448,7 @@ void ARvWorld::UpdateHomes()
 				Housed->Enqueue(MoveTemp(H));
 			}, UE::Tasks::ETaskPriority::BackgroundHigh);
 		}
-		if (Level > 0 && C.Asked != C.Wanted) bComplete = false;
+		if (Level > 0 && C.Asked != C.Wanted) NotYet(ERvPart::Homes);
 		if (C.Next >= RV_PIECES && Level != C.Level) { C.Level = Level; C.Next = 0; }
 		/* The simple shape comes before the pieces go, and stays until they are back. */
 		if (const bool bWant = C.In().Far && (C.Level == 1 || (C.bFar && C.Next < RV_PIECES)); bWant != C.bFar)
@@ -1436,7 +1457,7 @@ void ARvWorld::UpdateHomes()
 			if (!C.Far) C.Far = AddPatch(ArtMaterial, true);
 			C.Far->Show(bWant ? C.In().Far : nullptr, bWant ? C.In().Origin : FVector::ZeroVector);
 		}
-		for (; C.Next < RV_PIECES && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
+		for (; C.Next < RV_PIECES && FPlatformTime::Seconds() - Start < (bHurry ? 0.012 : 0.001); C.Next++)
 		{
 			const int32 k = C.Next;
 			FRvHomeCell::FPart* Part = C.Parts.Find(k);
@@ -1465,9 +1486,9 @@ void ARvWorld::UpdateHomes()
 			Part->Component->AddInstances(Where, false, true, false);
 			Part->Component->SetCustomData(0, Where.Num() - 1, C.In().Tint[k], true);
 		}
-		if (C.Next < RV_PIECES) bComplete = false;
+		if (C.Next < RV_PIECES) NotYet(ERvPart::Homes);
 	}
-	if (BusyHomes > 0) bComplete = false;
+	if (BusyHomes > 0) NotYet(ERvPart::Homes);
 }
 
 /** Makes roads and tracks on worker threads, and shows them when they are ready. */
@@ -1515,7 +1536,7 @@ void ARvWorld::UpdateLines()
 	}
 	for (auto& [Key, C] : LineCells)
 	{
-		if (C.bBusy || C.Asked == C.Wanted || BusyLines >= 12) continue;
+		if (C.bBusy || C.Asked == C.Wanted || BusyLines >= (bHurry ? 48 : 12)) continue;
 		C.Asked = C.Wanted;
 		C.bBusy = true;
 		BusyLines++;
@@ -1529,7 +1550,7 @@ void ARvWorld::UpdateLines()
 			Laid->Enqueue(MoveTemp(L));
 		}, UE::Tasks::ETaskPriority::BackgroundHigh);
 	}
-	if (BusyLines > 0) bComplete = false;
+	if (BusyLines > 0) NotYet(ERvPart::Lines);
 }
 
 void ARvWorld::WantPlan(const Draft* Draft, const std::vector<rv::Draft>* More)
@@ -1778,16 +1799,16 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 	   one step at a time, so that no single change takes hundreds of small ones away. What was not on the screen before is always drawn, or there would be a hole. */
 	if (bShow && Nodes[Index].Mesh)
 	{
-		if (bDeeper && !Nodes[Index].bDeep && FPlatformTime::Seconds() > LandUntil) { bDeeper = false; bComplete = false; }
+		if (bDeeper && !Nodes[Index].bDeep && FPlatformTime::Seconds() > LandUntil) { bDeeper = false; NotYet(ERvPart::Land); }
 		else if (!bDeeper && bChildren && Nodes[Index].bDeep && LandUntil < 1e300)
 		{
 			bool bSteps = false;
 			for (int32 Child : Nodes[Index].Child) bSteps |= Nodes[Child].bDeep;
-			if (bSteps || FPlatformTime::Seconds() > LandUntil) { bDeeper = true; bComplete = false; }
+			if (bSteps || FPlatformTime::Seconds() > LandUntil) { bDeeper = true; NotYet(ERvPart::Land); }
 		}
 	}
 	Nodes[Index].bDeep = bDeeper;
-	if (bDetail && !bChildren) bComplete = false;
+	if (bDetail && !bChildren) NotYet(ERvPart::Land);
 	const int32 Children[4] = {Nodes[Index].Child[0], Nodes[Index].Child[1], Nodes[Index].Child[2], Nodes[Index].Child[3]};
 	if (Children[0] >= 0) for (int32 Child : Children)
 	{
@@ -1843,7 +1864,7 @@ void ARvWorld::UpdateLand()
 		Node.Mesh->Upload();
 		Uploads++; GRvLandMade++;
 	}
-	bComplete = true;
+	bComplete = true; Lacks = 0;
 	Asking.Reset();
 	Slow.Part(TEXT("new pieces"));
 	LandUntil = bLimit ? FMath::Max(Now + Most, FPlatformTime::Seconds() + Most * 0.5) : 1e301;
@@ -1857,7 +1878,7 @@ void ARvWorld::UpdateLand()
 	for (int32 Index : Asking)
 	{
 		FRvNode& Node = Nodes[Index];
-		if (Started >= Room) { bComplete = false; break; }
+		if (Started >= Room) { NotYet(ERvPart::Land); break; }
 		if (Node.Asked == Node.Wanted) continue;
 		Node.Asked = Node.Wanted;
 		Started++; Busy++;
@@ -1866,7 +1887,7 @@ void ARvWorld::UpdateLand()
 			if (May) Made->Enqueue(FRvMade{Index, Version, MakeLand(*Shared, Net.get(), X, Y, Size, GridSize)});
 		}, UE::Tasks::ETaskPriority::BackgroundHigh);
 	}
-	if (Busy > 0) bComplete = false;
+	if (Busy > 0) NotYet(ERvPart::Land);
 }
 
 void ARvWorld::Touch(int32 Index, const LandRect& Rect)
@@ -2347,7 +2368,7 @@ void ARvWorld::UpdatePlants()
 	{
 		while (C.Next < PlantMeshes.Num() && !C.Parts[C.Next] && C.Waiting[C.Next].IsEmpty()) C.Next++;
 		if (C.Next >= PlantMeshes.Num()) continue;
-		if (FPlatformTime::Seconds() - Start > 0.0012) { bComplete = false; break; }
+		if (FPlatformTime::Seconds() - Start > (bHurry ? 0.012 : 0.0012)) { NotYet(ERvPart::Plants); break; }
 		const int32 k = C.Next++;
 		auto& Part = C.Parts[k];
 		if (!Part)
@@ -2370,16 +2391,17 @@ void ARvWorld::UpdatePlants()
 		if (Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0) Part->BatchUpdateInstancesTransforms(0, C.Waiting[k], true, true, true);
 		else { Part->ClearInstances(); Part->AddInstances(C.Waiting[k], false, true, false); }
 		C.Waiting[k].Empty();
-		bComplete = false;
+		NotYet(ERvPart::Plants);
 	}
 	/* Ask for squares, the nearest first. */
+	const int32 Most = bHurry ? 24 : 6;
 	for (int32 Eye = -1; Eye < MoreEyes.Num(); Eye++)
 	{
 	const FVector At = Eye < 0 ? ViewPoint : MoreEyes[Eye];
 	const int32 CX = FMath::FloorToInt((At.X + ROOT / 2) / CELL), CY = FMath::FloorToInt((At.Y + ROOT / 2) / CELL), Reach = FMath::CeilToInt((Eye < 0 ? Far : Far / 2.5) / CELL);
-	for (int32 Ring = 0; Ring <= Reach && BusyPlants < 6; Ring++)
+	for (int32 Ring = 0; Ring <= Reach && BusyPlants < Most; Ring++)
 	{
-		for (int32 y = CY - Ring; y <= CY + Ring && BusyPlants < 6; y++) for (int32 x = CX - Ring; x <= CX + Ring && BusyPlants < 6; x++)
+		for (int32 y = CY - Ring; y <= CY + Ring && BusyPlants < Most; y++) for (int32 x = CX - Ring; x <= CX + Ring && BusyPlants < Most; x++)
 		{
 			if (FMath::Max(FMath::Abs(x - CX), FMath::Abs(y - CY)) != Ring || x < 0 || y < 0 || x >= CELLS || y >= CELLS) continue;
 			const int32 Key = y * CELLS + x;
@@ -2425,7 +2447,7 @@ void ARvWorld::UpdatePlants()
 		}
 	}
 	}
-	if (BusyPlants > 0) bComplete = false;
+	if (BusyPlants > 0) NotYet(ERvPart::Plants);
 }
 
 /** Changes one part, and only when something changes: that makes the engine set it up again. */
