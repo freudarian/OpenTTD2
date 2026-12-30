@@ -294,6 +294,14 @@ Hit NearestOf(const Edge &e, Vec2 p, bool tunnels)
 	return h;
 }
 
+bool CloserThan(const Edge &e, Vec2 p, double reach)
+{
+	/* No point of the line is more than 16 pieces away from one of these. */
+	const double far = reach + 17 * e.Spacing();
+	for (size_t i = 0; i < e.line.size(); i += 16) if (const Vec2 to = p - e.line[i]; to.Dot(to) < far * far) return NearestOf(e, p, false).distance < reach;
+	return false;
+}
+
 std::vector<Meet> Network::MeetsOf(uint32_t edge) const
 {
 	std::vector<Meet> out;

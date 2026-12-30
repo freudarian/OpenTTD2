@@ -77,6 +77,34 @@ double MapPlan::Outland(double x, double y) const
 
 double MapPlan::Height(double x, double y) const { return this->Shaped(x, y, this->Land(x, y)); }
 
+void MapPlan::Corners(int x, int y, double *out) const
+{
+	/* The same sums as in Land. All four mostly lie in one square of the grid. */
+	const double u = (x - this->corner.x) / CELL, v = (y - this->corner.y) / CELL, us[2] = {u, (x + 1 - this->corner.x) / CELL}, vs[2] = {v, (y + 1 - this->corner.y) / CELL};
+	const int i = int(std::floor(u)), j = int(std::floor(v));
+	if (i < 1 || j < 1 || i + 3 > this->w || j + 3 > this->h || us[1] >= i + 1 || vs[1] >= j + 1) { for (int k = 0; k < 4; k++) out[k] = this->Height(x + (k & 1), y + (k >> 1)); return; }
+	double line[2][4], ky[2][4], bump[4];
+	for (int a = 0; a < 2; a++) {
+		double kx[4];
+		SplineShares(us[a] - i, kx); SplineShares(vs[a] - j, ky[a]);
+		for (int b = 0; b < 4; b++) {
+			const float *row = this->height.data() + size_t(j + b - 1) * this->w;
+			line[a][b] = kx[0] * row[i - 1] + kx[1] * row[i] + kx[2] * row[i + 1] + kx[3] * row[i + 2];
+		}
+	}
+	const float *low = this->bumps.data() + size_t(j) * this->w + i, *high = low + this->w;
+	bool any = false;
+	for (int k = 0; k < 4; k++) { bump[k] = Lerp(Lerp(low[0], low[1], us[k & 1] - i), Lerp(high[0], high[1], us[k & 1] - i), vs[k >> 1] - j); any |= bump[k] > 0; }
+	double wide[4], small[4];
+	if (any) { NoiseCorners(x, y, 88, this->choices.seed + 101, wide); NoiseCorners(x, y, 35, this->choices.seed + 102, small); }
+	for (int k = 0; k < 4; k++) {
+		double z = 0;
+		for (int b = 0; b < 4; b++) z += ky[k >> 1][b] * line[k & 1][b];
+		if (bump[k] > 0) z += bump[k] * (wide[k] + 0.42 * small[k]) * SmoothStep(0, 5, std::abs(z));
+		out[k] = this->Shaped(x + (k & 1), y + (k >> 1), z);
+	}
+}
+
 void MapPlan::Heights(int x0, int y0, int size, float *out) const
 {
 	/* The same sums as in Spline and Between. What is the same for all metres of a row or a column is done once. */
@@ -177,7 +205,7 @@ double MapPlan::LakeAt(double x, double y) const
 
 double MapPlan::Water(double x, double y, double ground) const
 {
-	double level = NO_WATER, land = this->Land(x, y);
+	double level = NO_WATER;
 	int bi = int(std::floor((x - this->corner.x) / 64)), bj = int(std::floor((y - this->corner.y) / 64));
 	if (bi >= 0 && bj >= 0 && bi < this->bw && bj < this->bh) {
 		size_t b = size_t(bj) * this->bw + bi;
@@ -190,7 +218,7 @@ double MapPlan::Water(double x, double y, double ground) const
 			if (q < near) { near = q; level = Lerp(r.za, r.zb, t); }
 		}
 	}
-	if (double lake = this->LakeAt(x, y); lake > land) level = std::max(level, lake);
+	if (double lake = this->LakeAt(x, y); lake != NO_WATER && lake > this->Land(x, y)) level = std::max(level, lake);
 	if (ground < 0 && level < 0) level = 0;
 	return level > ground ? level : NO_WATER;
 }

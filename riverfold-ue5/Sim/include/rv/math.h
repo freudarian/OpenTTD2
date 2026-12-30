@@ -76,6 +76,8 @@ struct Random {
 
 /** Smooth noise from -1 to 1, about one hill for each unit. */
 double Noise(double x, double y, uint32_t seed);
+/** Exactly Noise(x / size, y / size, seed) for the corners of a square metre: (x, y), (x + 1, y), (x, y + 1) and (x + 1, y + 1). */
+void NoiseCorners(int x, int y, double size, uint32_t seed, double *out);
 /** Exactly the same as Noise(x / size, y / size, seed) for a row of whole x, but quicker. */
 class NoiseRow {
 public:
