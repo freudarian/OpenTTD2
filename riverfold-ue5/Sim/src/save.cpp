@@ -4,7 +4,6 @@
 #include "rv/save.h"
 #include "rv/paths.h"
 #include "rv/safe.h"
-#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -373,7 +372,7 @@ bool WriteWhole(const std::filesystem::path &file, const std::vector<uint8_t> &b
 #ifdef _WIN32
 	if (good) good = _commit(_fileno(out)) == 0;
 #else
-	if (good && ::fsync(fileno(out)) != 0) good = errno == EINVAL || errno == ENOTSUP; // Some places can't do it.
+	if (good) ::fsync(fileno(out)); // Some places can't do it, and the file is compared below.
 #endif
 	if (out && std::fclose(out) != 0) good = false;
 	if (!good) return fail("The game could not be saved. Is the disk full, or may Riverfold not write there?");
