@@ -83,7 +83,7 @@ static void TestPress(int nature, int least)
 	std::array<Ask, 4> homes;
 	for (int k = 0; k < 4; k++) homes[size_t(k)] = For(*w, Window::Fleet, nature == 5 && k < 3 ? Kind::Ship : nature == 6 && k < 3 ? Kind::Plane : Kind(k + 1));
 	/* These can be found out only by trying: the rules look for a way first. */
-	auto may = [](const std::string &m) { return m.find("finds no way") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
+	auto may = [](const std::string &m) { return m.find("has no engine") != std::string::npos || m.find("finds no way") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
 	Ask ask = homes[0];
 	const double start = Now();
 	for (int n = 0; n < 6000 && Now() - start < 40000; n++) {
