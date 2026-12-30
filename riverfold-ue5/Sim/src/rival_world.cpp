@@ -1859,7 +1859,7 @@ void World::StepRivals()
 		return one;
 	};
 	if (this->tick % TURN == 2) {
-		if (Rival *one = next(true); one && this->economy->companies.contains(one->company)) this->Think(*one);
+		if (Rival *one = next(true)) if (auto c = this->economy->companies.find(one->company); c != this->economy->companies.end() && c->second.computer) this->Think(*one); // Below it is noticed that somebody bought it.
 		return;
 	}
 	if (this->tick % TURN != 7) return;
