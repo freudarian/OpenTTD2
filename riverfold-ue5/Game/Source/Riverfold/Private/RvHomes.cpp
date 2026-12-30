@@ -159,10 +159,10 @@ void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin)
 	}
 }
 
-bool RvFarTowns()
+bool RvFar(int32 Piece)
 {
-	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("RvFarTowns"));
-	return bOn;
+	static const bool bTowns = FParse::Param(FCommandLine::Get(), TEXT("RvFarTowns")), bWorks = FParse::Param(FCommandLine::Get(), TEXT("RvFarWorks"));
+	return (bTowns || bWorks) && art::HasFar(Piece) && (art::InTown(Piece) ? bTowns : bWorks);
 }
 
 bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
@@ -219,11 +219,11 @@ struct FBuilder
 	const Terrain& Land;
 	const Network& Net;
 	FRvHomes Out;
-	std::vector<art::Placement> Town; ///< What has a simple shape for far away, with -RvFarTowns.
+	std::vector<art::Placement> Town; ///< What has a simple shape for far away, with -RvFarTowns or -RvFarWorks.
 
 	void Add(const art::Placement& P)
 	{
-		if (RvFarTowns() && art::HasFar(P.piece)) Town.push_back(P);
+		if (RvFar(P.piece)) Town.push_back(P);
 		Out.Where[P.piece].Add(PlaceOf(P));
 		if (!bLooked) art::LampsOf({&P, 1}, {}, Out.Lights);
 		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});

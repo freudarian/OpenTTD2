@@ -1,6 +1,16 @@
-// Riverfold: makes the simple shapes of pieces for far away, and writes src/far_data.cpp. Run it again when a piece of a town changes.
+// Riverfold: makes the simple shapes of pieces for far away, and writes src/far_data.cpp. Run it again when a piece of a town, industry or station changes (4 minutes).
 // Each piece is cut into a few parts, and each part becomes the smallest solid with sides in a small set of directions.
+#include "rvart/airport.h"
+#include "rvart/harbour.h"
+#include "rvart/industry.h"
+#include "rvart/line.h"
 #include "rvart/night.h"
+#include "rvart/plane.h"
+#include "rvart/road.h"
+#include "rvart/ship.h"
+#include "rvart/train.h"
+#include "rvart/roadside.h"
+#include "rvart/station.h"
 #include "rvart/town.h"
 #include "rvart/yard.h"
 #include <algorithm>
@@ -58,7 +68,7 @@ void Fit(Part &part, bool leaves)
 		for (int i = 0; i < 6; i++) for (double up : {-.75, .75}) { const double a = (i + (up > 0 ? .5 : 0)) * Pi / 3; ways.push_back(Norm({std::cos(a), std::sin(a), up})); }
 		V3 low{1e9, 1e9, 1e9}, high = -low;
 		for (const Point &q : part.points) { low = {std::min(low.x, q.p.x), std::min(low.y, q.p.y), std::min(low.z, q.p.z)}; high = {std::max(high.x, q.p.x), std::max(high.y, q.p.y), std::max(high.z, q.p.z)}; }
-		if (high.z - low.z > 1.6 * (high.x - low.x)) for (int i = 0; i < 6; i++) ways.push_back({std::cos(i * Pi / 3), std::sin(i * Pi / 3), 0}); // Tall and thin.
+		if (high.z - low.z > 1.6 * (high.x - low.x)) for (int i = 0; i < 6; i++) { ways.push_back({std::cos(i * Pi / 3), std::sin(i * Pi / 3), 0}); ways.push_back(Norm({std::cos(i * Pi / 3), std::sin(i * Pi / 3), .32})); } // Tall and thin: a poplar or a spruce.
 	} else {
 		double all = 0;
 		std::vector<std::pair<V3, double>> groups;
@@ -75,6 +85,24 @@ void Fit(Part &part, bool leaves)
 			bool close = false;
 			for (V3 w : ways) close = close || Dot(w, way) > .95;
 			if (!close) ways.push_back(way);
+		}
+		/* Gables have thin slopes, which count for little above. So look where a corner of the box is empty. */
+		V3 low{1e9, 1e9, 1e9}, high = -low;
+		for (const Point &q : part.points) { low = {std::min(low.x, q.p.x), std::min(low.y, q.p.y), std::min(low.z, q.p.z)}; high = {std::max(high.x, q.p.x), std::max(high.y, q.p.y), std::max(high.z, q.p.z)}; }
+		for (int side = 0; side < 4; side++) {
+			V3 best;
+			double most = .6;
+			for (int steep = 20; steep <= 60; steep += 5) {
+				const double c = std::cos(steep * Pi / 180), t = std::sin(steep * Pi / 180);
+				const V3 n = side == 0 ? V3{t, 0, c} : side == 1 ? V3{-t, 0, c} : side == 2 ? V3{0, t, c} : V3{0, -t, c};
+				double far = -1e9;
+				for (const Point &q : part.points) far = std::max(far, Dot(q.p, n));
+				const double empty = Dot({n.x > 0 ? high.x : low.x, n.y > 0 ? high.y : low.y, high.z}, n) - far;
+				if (empty > most) { most = empty; best = n; }
+			}
+			bool close = most <= .6;
+			for (V3 w : ways) close = close || Dot(w, best) > .95;
+			if (!close) ways.push_back(best);
 		}
 	}
 	part.planes = part.cuts;
@@ -337,6 +365,11 @@ std::vector<Face> Bake(const Shape &shape, bool leaves, bool opening, bool bay, 
 			Mixed near;
 			if (!round) near = Seen(part.points, s.n, [&](V3 p) { return Dot(p, s.n) > s.d - .8; });
 			(near.area > area * .02 ? near : any).Give(f);
+			if (!round && s.n.z > .25) { // A roof has the colour of its tiles, not that of its edges.
+				std::vector<Point> tiles;
+				for (const Point &q : part.points) if (q.paint->surface == Surface::Tile) tiles.push_back(q);
+				if (tiles.size() > part.points.size() * .2) { const Mixed roof = Seen(tiles, s.n, [&](V3 p) { return Dot(p, s.n) > s.d - .8; }); if (roof.area > area * .2) roof.Give(f); }
+			}
 			if (round) { f.round = true; f.centre = centre - V3{0, 0, .3}; f.surface = Surface::Leaf; if (s.n.z < -.2) { f.plain = f.plain * .75; f.tinted = f.tinted * .75; } }
 			out.push_back(f);
 			/* Glass in a wall becomes a side of its own. */
@@ -348,6 +381,7 @@ std::vector<Face> Bake(const Shape &shape, bool leaves, bool opening, bool bay, 
 			if (glass.area < .3 || glass.area < (a1 - a0) * (b1 - b0) * .35) continue;
 			Face g;
 			glass.Give(g);
+			if (const double full = std::min(1.0, glass.area / ((a1 - a0) * (b1 - b0)) + .1); full < .85) { g.plain = Mix(f.plain, g.plain, full); g.tinted = Mix(f.tinted, g.tinted, full); g.surface = f.surface; } // Rows of windows with much wall between them.
 			const V3 o = s.n * (s.d + .06);
 			g.corners = {o + u * a0 + v * b0, o + u * a1 + v * b0, o + u * a1 + v * b1, o + u * a0 + v * b1};
 			out.push_back(g);
@@ -371,6 +405,33 @@ int main(int argc, char **argv)
 	}
 	take(SampleTrees());
 	for (int i = 0; i < piece::WINDOW; i++) used.insert(i);
+	/* Industries, stations, airports, docks and depots. Those that no town has are switched on by themselves in the game. */
+	const std::set<int> town = used;
+	std::vector<Placement> all;
+	auto look_at = [&](auto &&make) { Shape body; take(make(body)); };
+	for (int which = 0; which < 37; which++) for (int clime = 0; clime < 4; clime++) for (int dry = 0; dry < (clime == 2 ? 2 : 1); dry++) for (uint64_t seed = 0; seed < 4; seed++) {
+		take(SampleWorks(which, 0, seed > 0, seed, static_cast<Clime>(clime), dry != 0));
+	}
+	for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (int clime = 0; clime < 4; clime++) for (uint64_t seed = 0; seed < 12; seed++) for (bool varied : {false, true}) for (bool dry : {false, true}) {
+		StationArt art;
+		art.look = static_cast<StationLook>(look); art.seed = seed; art.clime = static_cast<Clime>(clime); art.varied = varied; art.dry = dry;
+		take(BuildStation(art).still);
+		look_at([&](Shape &body) { return SampleStation(body, art.look, varied, seed, art.clime, dry); });
+	}
+	for (int look = 0; look < 5; look++) { look_at([&](Shape &body) { return SampleAirport(look, body); }); look_at([&](Shape &body) { return SampleHarbour(look, body); }); }
+	look_at([&](Shape &body) { return SampleRig(body); });
+	for (int which = 0; which < 8; which++) look_at([&](Shape &body) { return SampleRoadside(which, body); });
+	look_at([&](Shape &body) { return SampleYard(body, 0); });
+	look_at([&](Shape &body) { return SampleBridges(body); });
+	for (bool far : {false, true}) look_at([&](Shape &body) { return SampleKinds(body, far); });
+	/* Not the vehicles that stand there. */
+	std::set<int> built = std::move(used);
+	used.clear();
+	for (int look = 0; look < 12; look++) { look_at([&](Shape &body) { return SampleBoats(look, body); }); look_at([&](Shape &body) { return SamplePlanes(look, body); }); look_at([&](Shape &body) { return SampleCars(look, body); }); look_at([&](Shape &body) { return SampleRoad(look, body); }); }
+	look_at([&](Shape &body) { return SampleTrains(body); });
+	std::erase_if(built, [&](int i) { const bool out = used.contains(i) && !town.contains(i); if (out && DetailOf(i) < 2) std::printf("NOT %s\n", PieceAt(i).name.c_str()); return out; });
+	used = std::move(built);
+	std::erase_if(used, [](int i) { return i >= piece::CROP_GREEN && i <= piece::SCARECROW; }); // The game shows no crops at this distance.
 	auto wall_of = [](int i) { int body = 0; while (body + 1 < BODIES && WallPiece(body + 1, 0) <= i) body++; return static_cast<Body>(body); };
 	FILE *f = std::fopen(argc > 1 ? argv[1] : "src/far_data.cpp", "wb");
 	if (f == nullptr) return 1;
@@ -394,14 +455,15 @@ int main(int argc, char **argv)
 		int triangles = 0;
 		for (const Face &q : faces) triangles += static_cast<int>(q.corners.size()) - 2;
 		/* A shape with much open space, such as a mast, would become a block. */
-		const bool bad = !opening && name.rfind("Roof_", 0) != 0 && leaf == 0 && miss > total * .22 + .5;
+		const bool open = i == piece::HEADFRAME || i == piece::WINDING_WHEEL || i == piece::WIND_PUMP || i == piece::WIND_WHEEL || i == piece::PORTICO || name.rfind("Bridge_Truss", 0) == 0 || name == "Bridge_Portal" || name == "Bridge_Bent" || name == "Bridge_Concrete_Deck" || name == "Bridge_Tube_Track"; // Bars or columns that close a ring, which Miss takes for a wall.
+		const bool bad = open || (!opening && name.rfind("Roof_", 0) != 0 && leaf == 0 && miss > total * (town.contains(i) ? .22 : .11) + .5);
 		std::printf("%s %s: %d of %zu triangles, %.1f of %.1f m2 too much\n", bad ? "LEFT" : "ok", name.c_str(), triangles, s.triangles.size(), miss, total);
 		if (faces.empty() || bad) { left++; continue; }
 		made++;
 		std::string line;
 		auto put = [&](double v) { line += std::to_string(std::clamp(static_cast<int>(std::lround(v)), -32768, 32767)) + ","; size++; };
 		auto three = [&](V3 v, double k) { put(v.x * k); put(v.y * k); put(v.z * k); };
-		put(i); put(static_cast<double>(faces.size()));
+		put(town.contains(i) ? i : i + 8192); put(static_cast<double>(faces.size()));
 		for (const Face &q : faces) {
 			put(static_cast<int>(q.surface)); put(q.rough * 100); put(q.round);
 			const double shade = q.round ? 1e4 : 8.6e3; // Joints and ledges throw small shadows, which are gone here.

@@ -31,6 +31,17 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 
 `-RvNearLog` writes every 300 frames how many things there are and the longest time in one frame. `-RvFarTowns` is the other way around: it is off until somebody measured it. Beyond 1,300 m it shows one simple mesh for each square of a town instead of its pieces. A very dense town centre has about 1.2 million triangles in one square kilometre that way, so look at the memory too.
 
+`-RvFarWorks` does the same for industries, stations, airports, docks, depots and bridges, and works with or without `-RvFarTowns`. It is also off until it is measured. Pieces made of open bars (headframes, trusses, cranes) stay as they are, because a simple shape would close them. Counted in the rich test save beyond 1,300 m (instances are what costs time, for Nanite keeps the triangles low):
+
+| | pieces before | pieces left | triangles of the simple shapes |
+| --- | --- | --- | --- |
+| neither switch | 62,350 | 62,350 | 0 |
+| `-RvFarWorks` | 62,350 | 51,148 | 0.3 million |
+| `-RvFarTowns` | 62,350 | 13,350 | 0.8 million |
+| both | 62,350 | 2,148 | 1.1 million |
+
+Making all squares takes 1.0 s on a worker without, and 1.5 s with both. To measure: a flight 200 to 400 m above industries and stations, with and without each switch. To look at: colours and roofs must not jump when a square changes at 1,300 m.
+
 Left and right: Unreal counts y to the right and the models count it to the left. So what a model calls traffic on the left is traffic on the right in the game. The traffic lights had this wrong and stood in the road.
 
 Not in the game yet: smoke of vehicles, trails and lamps of aircraft (`rvart/puff.h`), lamps in windows of these things at night.
