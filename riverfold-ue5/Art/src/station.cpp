@@ -94,7 +94,7 @@ void Canopy(Shape &s, const RoofShape &q, bool slim, CanopyLook look = CanopyLoo
 	}
 	if (look == CanopyLook::Slate || look == CanopyLook::Tile) RidgeTiles(s, {0, y0, q.ridge + .08}, {0, y1, q.ridge + .08}, look == CanopyLook::Slate ? Cover::Slate : Cover::Pantile, r);
 	else if (look == CanopyLook::Shingle) ClimeRidge(s, {0, y0, q.ridge}, {0, y1, q.ridge}, false, Cover::Slate, r);
-	else if (look == CanopyLook::Thatch) s.Bar({0, y0, q.ridge + .16}, {0, y1, q.ridge + .16}, .22, .22, 12, Made(Surface::Leaf, 0xB8924F, .95), true);
+	else if (look == CanopyLook::Thatch) s.Bar({0, y0, q.ridge + .16}, {0, y1, q.ridge + .16}, .22, .22, 12, Made(Surface::Cloth, 0xB8924F, .95), true);
 	else s.Bar({0, y0, q.ridge + .07}, {0, y1, q.ridge + .07}, .07, .07, 10, Painted);
 	s.Bar({0, BAY / 2, q.ridge - .15}, {0, BAY / 2, q.eaves - .15}, .010, .010, 6, Iron);
 	Lantern(s, {0, BAY / 2, q.eaves - .13}, 1.1);

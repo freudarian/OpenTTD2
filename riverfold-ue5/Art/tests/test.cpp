@@ -1692,6 +1692,31 @@ static void Fences()
 	CHECK(BuildTrackFence({}, 1, Clime::Mild).empty(), "A fence of nothing");
 }
 
+/** From far away the game leaves out loose straw. What is below it must be a closed roof. */
+static void Thatched()
+{
+	for (int i : {piece::THATCH_SMALL, piece::THATCH_LARGE, piece::CANOPY_THATCH, piece::CANOPY_SLIM_THATCH}) {
+		const Shape s = MakePiece(i);
+		V3 low{1e9, 1e9, 0}, high{-1e9, -1e9, 0};
+		for (const Triangle &t : s.triangles) if (t.paint.surface == Surface::Cloth) for (V3 p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), 0}; high = {std::max(high.x, p.x), std::max(high.y, p.y), 0}; }
+		for (int a = 0; a < 40; a++) for (int b = 0; b < 30; b++) {
+			const double x = low.x + (high.x - low.x) * (a + .47) / 40, y = low.y + (high.y - low.y) * (b + .53) / 30;
+			double top = -1e9; bool straw = false;
+			for (const Triangle &t : s.triangles) {
+				if (t.paint.surface == Surface::Leaf) continue;
+				const double d = (t.p[1].x - t.p[0].x) * (t.p[2].y - t.p[0].y) - (t.p[2].x - t.p[0].x) * (t.p[1].y - t.p[0].y);
+				if (d < 1e-9) continue; // Only what looks up.
+				const double u = ((x - t.p[0].x) * (t.p[2].y - t.p[0].y) - (t.p[2].x - t.p[0].x) * (y - t.p[0].y)) / d, v = ((t.p[1].x - t.p[0].x) * (y - t.p[0].y) - (x - t.p[0].x) * (t.p[1].y - t.p[0].y)) / d;
+				if (u < 0 || v < 0 || u + v > 1) continue;
+				const double z = t.p[0].z + (t.p[1].z - t.p[0].z) * u + (t.p[2].z - t.p[0].z) * v;
+				if (z > top) { top = z; straw = t.paint.surface == Surface::Cloth || t.paint.surface == Surface::Wood; }
+				if (z > top - .001 && t.paint.surface == Surface::Cloth) straw = true;
+			}
+			CHECK(top > -1e8 && straw, "%s is open at %.1f %.1f", PieceAt(i).name.c_str(), x, y);
+		}
+	}
+}
+
 static void FarTowns()
 {
 	auto bounds = [](const std::vector<Triangle> &all, V3 &low, V3 &high) { low = {1e9, 1e9, 1e9}; high = -low; for (const Triangle &t : all) for (V3 p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; } };
@@ -1820,6 +1845,7 @@ int main()
 	Shores();
 	Builds();
 	Fences();
+	Thatched();
 	FarTowns();
 	South();
 	Yards();
