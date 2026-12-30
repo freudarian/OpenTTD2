@@ -56,7 +56,7 @@ And for a guest: `line = wire.Dial(address)`, `guest.Received`, `guest.Gone`. Wh
 
 ## Nobody listens in
 
-Since version 36 everything on a line of `Wire` is encrypted. It is not a method of our own: the [Noise protocol](https://noiseprotocol.org), pattern NX, as `Noise_NX_25519_ChaChaPoly_SHA256`, with the parts of [Monocypher](https://monocypher.org) 4.0.3 (`Sim/third`, BSD or CC0). `wire_test` compares it byte by byte with published test vectors (cacophony 0.10.1). Nobody outside has checked how we put it into `Wire`.
+Since version 35 everything on a line of `Wire` is encrypted. It is not a method of our own: the [Noise protocol](https://noiseprotocol.org), pattern NX, as `Noise_NX_25519_ChaChaPoly_SHA256`, with the parts of [Monocypher](https://monocypher.org) 4.0.3 (`Sim/third`, BSD or CC0). `wire_test` compares it byte by byte with published test vectors (cacophony 0.10.1). Nobody outside has checked how we put it into `Wire`.
 
 | What | How |
 |---|---|
@@ -89,3 +89,7 @@ The router of the host must let TCP on the port through (28470) to the computer 
 - `Beacon` only answers private addresses, with 600 bytes at most, so that nobody can use it against others.
 - The address given to `Connected` has no port, and an old address inside a new one is written the old way: a ban holds for both.
 - A guest is about 3 steps (0.15 s) behind on a good line. When more steps wait than the line needs, it runs 6% faster until they are gone.
+
+## Tried with somebody in the middle
+
+`Sim/tests/line_test.cpp` puts a program between a caller and a host that changes one bit, repeats, swaps, leaves out, shortens and cuts messages, says old ones again, or stops passing them on without telling anybody. The line then ends with a sentence for the player, and nothing that was changed ever reaches the game. Whoever comes back with the ticket has the same company. Seven lines together cost about 0.004 ms of work for each step of the game, both ends counted.

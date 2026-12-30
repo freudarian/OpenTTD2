@@ -1744,9 +1744,15 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 {
 	const Terrain& Land = Shared.World->land;
 	const int32 Step = Size / Grid, N = Grid + 1, W = N + 2;
+	/* Beyond the edge of the map the land goes on, only to look at. */
+	auto Outside = [Map = Land.Map(), Reach = Land.Reach()](double Px, double Py) { return Map && (FMath::Abs(Px) > Reach.x + MapPlan::EDGE || FMath::Abs(Py) > Reach.y + MapPlan::EDGE); };
 	TArray<float> H;
 	H.SetNumUninitialized(W * W);
-	for (int32 j = 0; j < W; j++) for (int32 i = 0; i < W; i++) H[j * W + i] = Land.Sample(X + (i - 1) * Step, Y + (j - 1) * Step);
+	for (int32 j = 0; j < W; j++) for (int32 i = 0; i < W; i++)
+	{
+		const int32 Px = X + (i - 1) * Step, Py = Y + (j - 1) * Step;
+		H[j * W + i] = Outside(Px, Py) ? float(Land.Map()->Outland(Px, Py)) : Land.Sample(Px, Py);
+	}
 	FRvMesh M;
 	const int32 Count = N * N + 4 * N;
 	M.Positions.SetNumUninitialized(Count); M.Normals.SetNumUninitialized(Count); M.UVs.SetNumZeroed(Count); M.Colours.SetNumUninitialized(Count); M.More.SetNumUninitialized(Count);
@@ -1757,9 +1763,13 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 		const int32 K = j * N + i;
 		M.Positions[K] = FVector3f(i * Step * 100.f - Half, j * Step * 100.f - Half, *P * 100);
 		M.Normals[K] = FVector3f(P[-1] - P[1], P[-W] - P[W], 2.f * Step).GetUnsafeNormal();
-		const Cover C = Land.CoverAt(X + i * Step, Y + j * Step, *P);
+		const Vec2 At{double(X + i * Step), double(Y + j * Step)};
+		const bool bOut = Outside(At.x, At.y);
+		const Vec2 Like = bOut ? Land.Map()->Inland(At) : At;
+		Cover C = Land.CoverAt(Like.x, Like.y, *P);
+		if (bOut) C.town = 0; // No houses stand there, and no rivers run.
 		M.Colours[K] = Pack(C);
-		M.UVs[K] = FVector2f(C.jungle, float(1 - FMath::SmoothStep(8.0, 70.0, Land.RiverDistance(X + i * Step, Y + j * Step))));
+		M.UVs[K] = FVector2f(C.jungle, bOut ? 0.f : float(1 - FMath::SmoothStep(8.0, 70.0, Land.RiverDistance(At.x, At.y))));
 		M.More[K] = FVector4f(C.rock, C.marsh, C.snow, C.desert);
 		M.Box += M.Positions[K];
 	}

@@ -190,6 +190,10 @@ public:
 
 	const MapChoices &Choices() const { return this->choices; }
 	Vec2 Half() const { return this->half; }  ///< The map runs from -half to half.
+	static constexpr double EDGE = 1000;      ///< So far beyond the map the heights still go on by themselves, in metres.
+	/** For the picture only: the height beyond the edge too, where the map has no land. In the map the same as Height. */
+	double Outland(double x, double y) const;
+	Vec2 Inland(Vec2 p) const;                ///< And a place in the map whose ground can lie there: for GroundAt. A place in the map stays the same.
 	const std::vector<River> &Rivers() const { return this->rivers; }
 	const std::vector<Lake> &Lakes() const { return this->lakes; }
 	const std::vector<TownPlace> &Towns() const { return this->towns; }
@@ -214,6 +218,7 @@ private:
 	struct Around { Vec2 at; int i, j; double u, v; };
 
 	double Land(double x, double y) const;
+	Vec2 Mirror(Vec2 p) const;
 	double LakeAt(double x, double y) const;
 	double Shaped(double x, double y, double z) const;
 	double Spline(const std::vector<float> &grid, double x, double y) const;

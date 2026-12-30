@@ -237,8 +237,9 @@ void Host::On(Visitor &g, Enter &m)
 	for (int n = 2; taken(name); n++) name = wanted + " " + std::to_string(n);
 	a.name = name;
 	a.seen = ++this->book.visits;
-	const secret::Key ticket = secret::RandomKey();
-	a.ticket = secret::LockFor(ticket);
+	/* A ticket stays the same for as long as the player is known. With a new one each time, a line that broke before this answer arrived, or a host that goes on from an older save, would cost somebody their company. */
+	secret::Key ticket{};
+	if (!known) { ticket = secret::RandomKey(); a.ticket = secret::LockFor(ticket); }
 	g.player = player;
 	g.inbox.most = MOST_FROM_GUEST;
 	this->MoveOn(g, Stage::Waiting);

@@ -81,6 +81,21 @@ static void TestAdvice(World &w, uint8_t me)
 	const Act &first = s.parts[1].buttons[0].act;
 	Check(first.go && first.go->window == Window::Vehicle && !Make(w, *first.go).gone, "that opens its window");
 	for (const Button &x : s.parts[2].buttons) if (x.act.go) Check(!Make(w, *x.act.go).gone, x.text + " opens something");
+	/* The real cause, when there is one: here its goal is gone. */
+	const uint32_t lost = got->vehicles[0];
+	auto &lists = const_cast<Traffic *>(w.Roads())->lists;
+	auto list = lists.find(cars.at(lost).list);
+	Check(list != lists.end() && !list->second.orders.empty(), "it has orders");
+	if (list != lists.end()) {
+		const auto kept = list->second.orders;
+		for (Order &o : list->second.orders) { o.kind = OrderKind::Station; o.target = 99999; }
+		auto says = [&](const Sheet &sheet) { for (const Part &p : sheet.parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) if (c.text.find("is not there any more") != std::string::npos) return true; return false; };
+		Check(says(Make(w, wants)), "the advice names the cause");
+		Ask one = ask;
+		one.window = Window::Vehicle; one.kind = uint8_t(Kind::Road); one.about = lost;
+		Check(says(Make(w, one)), "and so does the window of the vehicle");
+		list->second.orders = kept;
+	}
 	a.trouble = b.trouble = Unit::Trouble::None;
 	Check(Make(w, wants).gone, "it closes when all is well");
 	/* What was solved before anybody read it never comes. */

@@ -121,7 +121,7 @@ static void TestDamage()
 	/* Lines that do not fit together. */
 	auto spoil = [&](const char *what, const std::function<void(Edge &)> &change) {
 		Network net = *w.Net();
-		for (EdgePtr &e : net.edges) if (e) { auto now = std::make_shared<Edge>(*e); change(*now); e = now; break; }
+		for (size_t i = 0; i < net.edges.size(); i++) if (net.edges[i]) { auto now = std::make_shared<Edge>(*net.edges[i]); change(*now); net.edges.Change(i) = now; break; }
 		Check(!net.Sound(), std::string("not sound: ") + what);
 	};
 	Check(w.Net()->Sound(), "the lines are sound");

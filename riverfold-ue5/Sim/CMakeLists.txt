@@ -11,7 +11,7 @@ add_library(rv STATIC ${RV_SOURCES})
 target_sources(rv INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/missed.cpp) # Every test fails when something was asked that is not there.
 target_include_directories(rv PUBLIC include)
 if(WIN32)
-    target_link_libraries(rv PUBLIC ws2_32) # Only for wire.cpp.
+    target_link_libraries(rv PUBLIC ws2_32 bcrypt) # Only for wire.cpp and secret.cpp.
 endif()
 if(MSVC)
     target_compile_options(rv PUBLIC /W4 /wd4458 /fp:precise /utf-8)
@@ -78,7 +78,7 @@ add_executable(rv_beginner tools/beginner.cpp)
 target_link_libraries(rv_beginner PRIVATE rv Threads::Threads)
 add_executable(map_test tests/map_test.cpp)
 target_link_libraries(map_test PRIVATE rv Threads::Threads)
-foreach(part quick many1 many2 large woods ground first same)
+foreach(part quick many1 many2 large woods ground edge first same)
     add_test(NAME map_${part} COMMAND map_test ${part})
 endforeach()
 # A whole game on a new map.
@@ -113,7 +113,7 @@ endforeach()
 # Trains in a whole game.
 add_executable(rail_test tests/rail_test.cpp)
 target_link_libraries(rail_test PRIVATE rv Threads::Threads)
-foreach(part line shut beside goal area bays wild1 wild2 wild3 same sound kinds)
+foreach(part line shut lost beside goal area bays wild1 wild2 wild3 same sound kinds)
     add_test(NAME rail_${part} COMMAND rail_test ${part})
 endforeach()
 # Towns: see Docs/towns.md.
@@ -146,6 +146,13 @@ endforeach()
 add_executable(wire_test tests/wire_test.cpp)
 target_link_libraries(wire_test PRIVATE rv Threads::Threads)
 add_test(NAME online_wire COMMAND wire_test)
+if(UNIX) # Somebody in the middle, written with the sockets of Linux.
+    add_executable(line_test tests/line_test.cpp)
+    target_link_libraries(line_test PRIVATE rv Threads::Threads)
+    foreach(part middle again invitation back eight)
+        add_test(NAME online_line_${part} COMMAND line_test ${part})
+    endforeach()
+endif()
 add_executable(rv_together tools/two_computers.cpp)
 target_link_libraries(rv_together PRIVATE rv Threads::Threads)
 # Canals and locks: see Docs/canals.md.

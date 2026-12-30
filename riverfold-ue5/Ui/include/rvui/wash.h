@@ -1,6 +1,7 @@
-// Riverfold: colours on the land itself: how fast one may go, how steep it is, whose it is, where cars stand still, and what stops reach. See Docs/windows.md, "Colours on the land".
+// Riverfold: colours on the land itself: how fast one may go, how steep it is, whose it is, where cars stand still, what stops reach, where an airport may stand, and which ships fit. See Docs/windows.md, "Colours on the land".
 #pragma once
 #include "rv/survey.h"
+#include "rv/water.h"
 #include "rvui/sheet.h"
 
 namespace rvui {
@@ -41,6 +42,20 @@ double WashHalf(double distance);
 Washed WashLand(const rv::World &world, Wash wash, Vec2 middle, double half, uint8_t company, const rv::SafeFunction<uint32_t(const rv::Company &)> &paint);
 /** Of Wash::Slopes. On any thread, as the terrain. */
 Washed WashSlopes(const rv::Terrain &land, Vec2 middle, double half);
+
+/** The largest airport that the towns accept with its middle here: 1 to 4 as in FieldOf(). 0: none. By its noise, or by their number: what the game was set to. How it is turned matters a little too, so near a limit it is a guess. */
+class Quiet {
+public:
+	Quiet(const rv::World &world, Vec2 middle, double half); ///< For places in this square.
+	int Largest(Vec2 p) const;
+private:
+	struct Ear { Vec2 p; int32_t room; };  ///< A town, and how much more noise it bears.
+	std::vector<Ear> ears;
+	bool counts = false;                   ///< A fixed number for each town: `room` is how many more it takes.
+};
+/** The largest kind of ship that a point of the chart lets through: 4 every one, 3 up to large ones, 2 coasters, 1 river boats, 0 none. */
+int ShipsAt(uint8_t depth, uint8_t head);
+int ShipClass(const rv::ShipSize &size);
 
 /** What the colours mean. Owners has none: those are the colours of the companies. */
 const std::vector<rv::MapKey> &KeysOf(Wash wash);

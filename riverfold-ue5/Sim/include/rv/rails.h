@@ -88,7 +88,7 @@ public:
 	std::vector<Part> After(Part p) const; ///< Where a train can go on, in order of the edges.
 	const std::vector<Foul> &FoulsOf(uint32_t edge) const;
 	const std::vector<const Signal *> &SignalsOf(uint32_t edge) const; ///< In order of s.
-	uint32_t DepotAt(uint32_t node) const { auto d = this->depot_at.find(node); return d == this->depot_at.end() ? 0 : d->second; }
+	uint32_t DepotAt(uint32_t node) const { auto d = this->found->depot_at.find(node); return d == this->found->depot_at.end() ? 0 : d->second; }
 	/** The first signal for this direction, further than s in it. @param s Along the edge. */
 	const Signal *NextSignal(Part p, double s) const;
 	const Signal *SignalAt(Part p, double s) const; ///< Exactly here.
@@ -99,8 +99,8 @@ public:
 	/* Pieces of track between signals. */
 	int PieceAt(uint32_t edge, double s) const; ///< Exactly at a signal: the one towards b.
 	void PiecesOf(const Stretch &stretch, std::vector<int> &out) const; ///< Adds those that are not there yet, in the order of driving.
-	bool ByPath(int piece) const { return this->by_path[piece] != 0; } ///< A path signal leads into it, so that more trains can use it at once.
-	size_t Pieces() const { return this->by_path.size(); }
+	bool ByPath(int piece) const { return this->found->by_path[piece] != 0; } ///< A path signal leads into it, so that more trains can use it at once.
+	size_t Pieces() const { return this->found->by_path.size(); }
 
 	/** Bridges with a speed limit. */
 	struct Slow { double from, to, speed; };
@@ -118,13 +118,16 @@ private:
 		std::vector<double> cuts;          ///< Places of signals.
 		std::vector<int> pieces;           ///< One more than cuts.
 	};
-	std::vector<uint32_t> ids;             ///< Of all tracks, in order.
-	std::vector<OnEdge> on;                ///< For each of them, behind an empty one.
-	std::vector<uint32_t> place;           ///< For each edge: where it is in that list. 0: not a track.
-	const OnEdge &On(uint32_t edge) const { return this->on[edge < this->place.size() ? this->place[edge] : 0]; }
-	OnEdge &On(uint32_t edge) { return this->on[edge < this->place.size() ? this->place[edge] : 0]; }
-	std::map<uint32_t, uint32_t> depot_at;
-	std::vector<uint8_t> by_path;
+	struct Follows {
+		std::vector<uint32_t> ids;         ///< Of all tracks, in order.
+		std::vector<OnEdge> on;            ///< For each of them, behind an empty one.
+		std::vector<uint32_t> place;       ///< For each edge: where it is in that list. 0: not a track. It may be shorter than the network, when only roads came later.
+		std::map<uint32_t, uint32_t> depot_at;
+		std::vector<uint8_t> by_path;
+		uint32_t PlaceOf(uint32_t edge) const { return edge < this->place.size() ? this->place[edge] : 0; }
+	};
+	std::shared_ptr<const Follows> found;  ///< Shared while only roads change.
+	const OnEdge &On(uint32_t edge) const { return this->found->on[this->found->PlaceOf(edge)]; }
 };
 using TracksPtr = std::shared_ptr<const Tracks>;
 

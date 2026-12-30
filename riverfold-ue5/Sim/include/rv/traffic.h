@@ -86,7 +86,6 @@ struct Mover {
 
 	/* Not saved. */
 	int ghost = -1;                        ///< The queue of the old lane.
-	bool as_before = false;                ///< Only while roads change: everything on its way is as it was.
 	double top = 14;                       ///< Highest speed.
 	double pull = 12;                      ///< Watts for each kilogram.
 };
@@ -225,9 +224,9 @@ private:
 	std::map<uint32_t, Junction> junctions; ///< Only those that are busy.
 	/* These follow from the vehicles. */
 	std::vector<std::vector<Mover *>> queues; ///< Everybody on a lane or turn, the first one in front.
-	std::vector<int> lane_base, turn_base;
+	std::vector<int> used;                 ///< Those that had somebody since they were emptied.
+	bool used_all = false;                 ///< Too many to write down.
 	std::map<std::pair<uint32_t, uint32_t>, bool> closed; ///< Level crossings that are closed now.
-	std::vector<uint32_t> gated;           ///< Roads with level crossings.
 	std::map<Lane, std::vector<std::pair<uint32_t, Borrowed>>, bool (*)(const Lane &, const Lane &)> borrowed{[](const Lane &a, const Lane &b) { return a.edge != b.edge ? a.edge < b.edge : a.forward != b.forward ? a.forward < b.forward : a.index < b.index; }};
 	LayoutPtr seen;
 	mutable int64_t searches = 0;          ///< To see who has looked for a way.
@@ -239,11 +238,11 @@ private:
 
 	/* traffic.cpp: queues and places */
 	void Reset();                          ///< Empty queues for the present lanes.
-	int QueueOf(const Lane &lane) const { return this->lane_base[lane.edge] + (lane.forward ? this->lanes->LanesOf({lane.edge, false}) : 0) + lane.index; }
+	int QueueOf(const Lane &lane) const { return this->lanes->LaneBase(lane.edge) + (lane.forward ? this->lanes->LanesOf({lane.edge, false}) : 0) + lane.index; }
 	void Bind(Strip &strip) const;
 	void Enter(Mover &mover, int queue, double at);
 	void Leave(Mover &mover, int queue);
-	void Register(Mover &mover, const std::vector<int> *number = nullptr); ///< On all its strips, and what it has borrowed. @param number New numbers of its queues, when its roads are as they were.
+	void Register(Mover &mover);           ///< On all its strips, and what it has borrowed.
 	void Unregister(Mover &mover);
 	void Thin();
 	double PlaceIn(const Mover &mover, int queue) const; ///< Its front, along that strip.

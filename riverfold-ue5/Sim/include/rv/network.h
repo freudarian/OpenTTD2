@@ -3,6 +3,7 @@
 #pragma once
 #include "rv/archive.h"
 #include "rv/path.h"
+#include "rv/paged.h"
 #include "rv/terrain.h"
 #include <memory>
 #include <string>
@@ -188,8 +189,8 @@ struct Meet { double s = 0; uint32_t edge = 0; double other = 0; };
 
 class Network {
 public:
-	std::vector<EdgePtr> edges{nullptr}; ///< The place in the list is the id. Ids are never used again.
-	std::vector<NodePtr> nodes{nullptr};
+	Paged<EdgePtr> edges{nullptr};       ///< The place in the list is the id. Ids are never used again.
+	Paged<NodePtr> nodes{nullptr};
 
 	const Edge *GetEdge(uint32_t id) const { return id < this->edges.size() ? this->edges[id].get() : nullptr; }
 	const Node *GetNode(uint32_t id) const { return id < this->nodes.size() ? this->nodes[id].get() : nullptr; }
@@ -208,7 +209,7 @@ public:
 	/** Makes one track of pieces that follow each other. @param turned Which of them go the other way. @return Its number, or 0 when they differ too much for that. */
 	uint32_t Join(const std::vector<uint32_t> &pieces, const std::vector<bool> &turned, std::map<uint32_t, MovedTo> &joined);
 	void RemoveEdge(uint32_t id);  ///< Also removes nodes that nothing uses any more.
-	void Replace(std::shared_ptr<const Edge> edge) { this->edges[edge->id] = std::move(edge); }
+	void Replace(std::shared_ptr<const Edge> edge) { const uint32_t id = edge->id; this->edges.Change(id) = std::move(edge); }
 
 	void Save(Saver &s) const;
 	bool Load(Loader &l);
@@ -220,7 +221,7 @@ public:
 	std::shared_ptr<Network> Without(const Network &before, const Network &after) const;
 
 private:
-	std::map<int, std::vector<uint32_t>> cells; ///< Squares of 256 m.
+	Paged<std::shared_ptr<const std::vector<uint32_t>>, 64> cells; ///< Squares of 256 m. Null: nothing there.
 	void Index(const Edge &edge, bool add);
 	void Link(uint32_t node, uint32_t edge, bool add);
 };

@@ -2111,6 +2111,76 @@ en This belongs to the oil rig.
 en This belongs to another company.
 # to
 
+# Sim lost
+en Two tracks meet here at a corner that is too sharp for a train. Join them with a bend.
+# to
+en These roads meet, but nobody can turn from one into the other here.
+# to
+en The {1} ends beside another one, but they are not joined.
+# to
+en The {1} ends here. {2} are missing.
+# to
+en No {1} leads to {2}. It comes no nearer than {3}.
+# to
+en somebody else
+# to
+en the goal
+# to
+en a depot of yours
+# to
+en the depot
+# to
+en There is no depot where it can go.
+# to
+en That depot is not there any more.
+# to
+en That waypoint is not there any more.
+# to
+en The station that it was sent to is not there any more.
+# to
+en {1} has no platform for trains.
+# to
+en All platforms of {1} are kept for other lines.
+# to
+en The platform that it was sent to is not there any more.
+# to
+en A one-way signal faces the wrong way here. Click it to turn it, or let trains pass in both directions.
+# to
+en The track is closed here. Open it again.
+# to
+en The wires end here, and this train needs them. Make it electric track all the way.
+# to
+en Another kind of track begins here, on which this train cannot run.
+# to
+en The track of {1} begins here, and your trains may not go there.
+# to
+en It would have to turn around here. Trains only do that in stations and at the end of a track. Add a bend that leads the right way.
+# to
+en It would have to turn around at the end of this track, but it is too long for that. Make the track longer, or the train shorter.
+# to
+en has no stop for people where this
+# to
+en has no stop for cargo where this
+# to
+en {1} can halt.{2}
+# to
+en The stops there are of another kind.
+# to
+en A one-way road begins here, in the wrong direction.
+# to
+en The street is closed here for road works. It opens again by itself.
+# to
+en The rails for trams end here.
+# to
+en This way is only for trams, or for people on foot.
+# to
+en The tram would have to turn around here. It needs a loop, or a stop with bays, unless it has a cab at both ends.
+# to
+en It would have to turn around here, and there is no room for that.
+# to
+en {1} can turn here from one road into the other.
+# to
+
 # Sim makers
 en A new
 # to
@@ -9964,6 +10034,10 @@ en Look for an airport that is closed, too small, or too far away.
 # to
 en Open its window
 # to
+en Where
+# to
+en Move the camera to what is in the way
+# to
 en Where it goes: {1}
 # to
 en Renewal
@@ -11228,8 +11302,6 @@ en This address may come in again
 # to
 
 # Ui plots
-en Where
-# to
 en Built in
 # to
 en Room for people
@@ -13320,6 +13392,8 @@ en It finds no way to its goal. Look for a gap in the road, or for a one-way roa
 # to
 en It finds no way to its goal. Look for an airport that is closed, too small, or too far away.
 # to
+en It finds no way to its goal.
+# to
 en This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.
 # to
 en Let it stop
@@ -13472,6 +13546,16 @@ en Served houses
 # to
 en What your stops reach, and which houses nobody serves
 # to
+en Noise
+# to
+en Room for airports
+# to
+en How large an airport the towns accept, by its noise
+# to
+en Room for ships
+# to
+en How deep the water is, and how much room bridges leave
+# to
 en Up to 3%: a station fits
 # to
 en Up to 6%: easy to build on
@@ -13479,6 +13563,26 @@ en Up to 6%: easy to build on
 en Up to 12%: a line must wind
 # to
 en Steeper
+# to
+en Every airport
+# to
+en Up to a city airport
+# to
+en Up to a town airport
+# to
+en Only an airstrip
+# to
+en No airport
+# to
+en Every ship
+# to
+en All but the largest ships
+# to
+en Coasters and small ferries
+# to
+en Only river boats
+# to
+en Too shallow or too low
 # to
 en Towns, or nobody
 # to

@@ -334,6 +334,34 @@ static void TestGround()
 	Check(s.Cells() == 0, "and is forgotten");
 }
 
+/** Beyond the edge of the map the picture goes on with land like that in it. */
+static void TestEdge()
+{
+	for (int size : {2, 8}) {
+		auto map = MapPlan::Make(Some(4, size, Relief::Hilly, Climate::Mild), Threads);
+		const double half = size * 500.0;
+		auto high = [&](double x, double y) { return map->Outland(x, y); };
+		bool same = true, within = true;
+		double steep = 0, jump = 0;
+		int moves = 0, dry = 0;
+		for (int k = 0; k < 40; k++) {
+			const double along = (k - 19.5) * half / 20;
+			double before = 0;
+			for (double out = 0; out < 16000; out += 8) {
+				const Vec2 p = k % 4 == 0 ? Vec2{out, along} : k % 4 == 1 ? Vec2{-out, along} : k % 4 == 2 ? Vec2{along, out} : Vec2{along, -out}, q = map->Inland(p);
+				if (out <= half) same &= q.x == p.x && q.y == p.y && map->Outland(p.x, p.y) == map->Height(p.x, p.y);
+				within &= std::abs(q.x) <= half + 1000 && std::abs(q.y) <= half + 1000;
+				const double z = high(p.x, p.y), step = std::abs(z - before);
+				if (out > 0) { if (out <= half + 1000) steep = std::max(steep, step); else { jump = std::max(jump, step); if (std::max(z, before) > 0) { dry++; moves += step > 0.001; } } }
+				before = z;
+			}
+		}
+		Check(same && within, "a place in the map stays, one beyond it is like one in the map", size);
+		Check(jump < steep * 2.5, "without a cliff", jump);
+		Check(moves > dry * 8 / 10, "and without stripes", double(moves) / std::max(1, dry));
+	}
+}
+
 static void TestFirst()
 {
 	FirstMap f = TheRiverBend();
@@ -369,6 +397,7 @@ int main(int argc, char **argv)
 	if (part == "many2") TestMany(36, 72);
 	if (part == "large") TestLarge();
 	if (part == "ground") TestGround();
+	if (part == "edge") TestEdge();
 	if (part == "first") TestFirst();
 	if (part == "woods") TestWoods();
 	if (part == "same") TestSameMaps();
