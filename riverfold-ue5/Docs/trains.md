@@ -118,3 +118,9 @@ An express on electric track, Larkspur with Swift coaches at 200 km/h, takes 442
 ## Changing the kind of a track
 
 `ChangeRail` refuses when trains stand in a depot there and could not come out again, and names them. When trains that cannot use the new track have orders there, it is done, and `Result::message` names them although `ok` is true: show it as a warning. `Plan::speed` and the information about a track use `TrackSpeed(rail, curve)`. At `NO_LIMIT` write nothing, because then only the train counts.
+
+## Why it is lost
+
+`WhyLost(world, train)` and `WhyLost(world, road vehicle)` in `lost.h` answer the question that a player asks when a vehicle finds no way: what is in the way, and where. The search goes on from the vehicle as far as it may go, once by the rules and then with one rule left out at a time (signals for one direction, closed tracks, owners, kind of track, wires, length, turning around, road works, one-way roads). The first rule without which there is a way is the cause, and the place where that way breaks it is what the player sees. When nothing helps, it looks for the smallest gap between what the vehicle reaches and its goal, and tells the metres.
+
+It only reads the world and is not part of the rules of the game. It takes a few milliseconds in a large world, so the window of a vehicle asks it only while the vehicle is lost. The last answers are kept until roads, tracks or orders change. "Where" in the window of the vehicle, and in the advice about lost vehicles, moves the camera to the place.

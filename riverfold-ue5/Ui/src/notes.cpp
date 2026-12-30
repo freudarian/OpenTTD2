@@ -2,6 +2,7 @@
 #include "rvui/notes.h"
 #include "firm.h"
 #include "garage.h"
+#include "rv/lost.h"
 #include "rv/survey.h"
 #include "rv/safe.h"
 #include <algorithm>
@@ -134,6 +135,10 @@ Sheet MakeAdvice(const World &w, const Ask &ask)
 	if (a.kind == AdviceKind::Lost && kind == Kind::Road) a.remedy = "Look for a gap in the road, a one-way road in the wrong direction, or a stop that no longer exists.";
 	if (a.kind == AdviceKind::Lost && kind == Kind::Ship) a.remedy = "Look for land in between, a bridge that is too low, or a dock that no longer exists.";
 	if (a.kind == AdviceKind::Lost && kind == Kind::Plane) a.remedy = "Look for an airport that is closed, too small, or too far away.";
+	LostWhy why;
+	if (a.kind == AdviceKind::Lost && kind == Kind::Train) why = WhyLost(w, static_cast<const RealTrain &>(*all[0]));
+	if (a.kind == AdviceKind::Lost && kind == Kind::Road) why = WhyLost(w, static_cast<const RoadVehicle &>(*all[0]));
+	if (!why.text.empty()) a.remedy = why.text;
 	Part text;
 	Row what = Sentence(a.text);
 	what.cells[0].icon = ICONS[size_t(a.kind)];
@@ -153,6 +158,7 @@ Sheet MakeAdvice(const World &w, const Ask &ask)
 		look.look = Look{PlaceOf(w, kind, first), 250, first.id, uint8_t(kind)};
 		more.buttons.push_back(Press(1, "Camera", "Show", "Move the camera there", look));
 	}
+	if (why.at) { Act look; look.look = Look{why.place, 150, 0, 0}; more.buttons.push_back(Press(6, "Lost", "Where", "Move the camera to what is in the way", look)); }
 	if (a.kind == AdviceKind::Lost || a.kind == AdviceKind::Orders || a.kind == AdviceKind::NoOrders || a.kind == AdviceKind::ShortRunway) more.buttons.push_back(Press(2, "Orders", "Orders", "Where it goes: " + first.name, Go(About(ask, Window::Orders, kind, first.id))));
 	if (a.kind == AdviceKind::Old) more.buttons.push_back(Press(3, "Renew", "Renewal", "Old vehicles can be replaced by themselves", Go(About(ask, Window::Replace, kind, 0))));
 	if (a.kind != AdviceKind::ShortPlatform && a.kind != AdviceKind::ShortRunway) {
