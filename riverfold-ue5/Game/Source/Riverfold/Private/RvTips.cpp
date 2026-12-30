@@ -77,6 +77,8 @@ void ARvPlayer::UpdateTips(float Delta)
 void ARvHud::DrawFloats(const ARvPlayer& P, float S)
 {
 	for (const rvui::Mark& Mark : P.Claims) DrawMark(P, Mark, S);
+	/* What a guest has asked for, until the host has built it. */
+	for (const auto& [Number, Work] : P.UiWaits) for (const rvui::Mark& Mark : Work.Marks) DrawMark(P, Mark, S);
 	UFont* Font = GEngine->GetMediumFont();
 	for (const ARvPlayer::FFloat& Each : P.Floats)
 	{

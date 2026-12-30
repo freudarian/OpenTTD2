@@ -145,4 +145,4 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 4. **Far shapes**: `-RvFarTowns` and `-RvFarWorks` are both off. Measure them each alone, and together, above a large town and above a large industry. If they win and look the same from 1,300 m, turn them on.
 5. **Snow**: people, cows and goods have no white backs. Calm banks have ice while snow lies.
 
-Not there yet: what a guest asked for is only drawn when the host has done it, and models and sounds of add-ons that come from a host.
+Not there yet: own models and sounds of add-ons, also those that come from a host. Languages of a host do work.

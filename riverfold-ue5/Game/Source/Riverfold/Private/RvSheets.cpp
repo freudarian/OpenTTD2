@@ -240,6 +240,7 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 	if (World->IsGone()) return true; // It was the way out of this world.
 	FUiWork Work;
 	Work.bBench = bBenchActs;
+	if (bBenchActs && Seen.ok) Work.Marks = Seen.marks;
 	Work.bShelf = Panes.IsValidIndex(PaneOf(Slot)) && Panes[PaneOf(Slot)].bShelf; // Rules of the next game: no world hears of them.
 	Work.Act = Act; Work.Slot = Slot; Work.bInPlace = bInPlace; Work.List = Act.commands;
 	return GoOnUi(MoveTemp(Work));

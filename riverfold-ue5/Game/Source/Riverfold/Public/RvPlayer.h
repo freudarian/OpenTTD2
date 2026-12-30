@@ -175,7 +175,7 @@ public:
 	uint32 VehicleNear(const FVector2D& At, int32 Sort) const;
 	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
 	/** A click of a window that is being carried out. As a guest it waits for the host after each command, because the next one may need what the last one made. */
-	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false, bShelf = false, bBench = false; std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
+	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false, bShelf = false, bBench = false; std::vector<rvui::Mark> Marks; /* On the land as long as the host has not answered. */ std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
 	std::map<uint32, FUiWork> UiWaits;       ///< By the number of the command that is under way.
 	bool GoOnUi(FUiWork Work);
 	void HearUi(FUiWork& Work, const rv::Result& R);

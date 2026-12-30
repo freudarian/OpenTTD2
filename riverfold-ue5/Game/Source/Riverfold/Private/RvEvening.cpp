@@ -92,6 +92,7 @@ void URvEvening::Init()
 		if (C.to != online::Chat::To::Notice && C.from == Game->together.Player()) return;
 		Said.Add({FString(UTF8_TO_TCHAR((C.name.empty() ? C.text : C.name + ": " + C.text).c_str())), true});
 	};
+	Game->together.files = [this](const std::string&) { bFiles = true; };
 	PlayerFile = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/player.dat") : TEXT("player.dat"));
 	if (TArray<uint8> Bytes; FFileHelper::LoadFileToArray(Bytes, *PlayerFile, FILEREAD_Silent))
 		if (!Game->together.Recall(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) UE_LOG(LogTemp, Warning, TEXT("Riverfold: player.dat is damaged, so the names and addresses for playing together are gone"));
@@ -140,6 +141,7 @@ void URvEvening::Look()
 	GRvCompany = Game->Now() ? With.Company() : 1;
 	GRvSeat = Game->Now() ? With.Player() : 1;
 	KeepPlayer(false);
+	if (bFiles) { bFiles = false; RvReadShelf(); } // A host gave files of an add-on: its languages can be chosen now.
 	if (Now.bMenu) Now.Offers = Game->Offers();
 	for (rvui::GameLoop::Message M; Game->Take(M);) Said.Add({FString(UTF8_TO_TCHAR(M.text.c_str())), M.good});
 	for (rvui::Ask Ask; Game->Take(Ask);) Windows.push_back(Ask);
