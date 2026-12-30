@@ -1,6 +1,6 @@
 /* What the tools of the game itself tell beside the mouse, the track that trains have claimed, and money that floats up. The words come from the library Ui: see Docs/tools.md, "Help for the tools that the game has" and "Measurements".
- * A tool of the library in the hand (bHand) is drawn elsewhere. DrawTip and DrawMark take the same rvui::Preview and rvui::Mark, so one drawing can serve both. */
-#include "RvPlayer.h"
+ * A tool of the library in the hand has its own marks: DrawSeen. */
+#include "RvPaper.h"
 #include "RvWorld.h"
 #include "rvui/measure.h"
 #include "rvui/style.h"
@@ -10,7 +10,8 @@
 #include "GameFramework/PlayerController.h"
 
 namespace {
-	const FLinearColor TipBack(0.02f, 0.03f, 0.03f, 0.9f), TipInk(0.93f, 0.9f, 0.82f), TipDim(0.93f, 0.9f, 0.82f, 0.65f), TipGold(1, 0.68f, 0.25f), TipBad(1, 0.34f, 0.24f), TipGood(0.45f, 0.85f, 0.4f);
+	/* Over the land. */
+	const FLinearColor TipInk(0.93f, 0.9f, 0.82f), TipDim(0.93f, 0.9f, 0.82f, 0.65f), TipGold(1, 0.68f, 0.25f), TipBad(1, 0.34f, 0.24f), TipGood(0.45f, 0.85f, 0.4f);
 	constexpr double FLOATS_FOR = 2.6; // Seconds that an amount is seen.
 	FString TipWords(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 	FLinearColor TipColour(rvui::Tone Tone, uint8 Company)
@@ -143,43 +144,5 @@ void ARvHud::DrawFloats(const ARvPlayer& P, float S)
 /** The words beside the mouse: what it is, the price, the measurements, and why not. */
 void ARvHud::DrawTip(const rvui::Preview& Tip, float S)
 {
-	float Mx = 0, My = 0;
-	if (!Tip.shown || !GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
-	UFont* Font = GEngine->GetMediumFont();
-	const rvui::Part Panel = Tip.Panel();
-	auto Wide = [&](const FString& Text, float Size = 1) { float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, Size * S); return Tw; };
-	struct FLine { FString Name; TArray<FString> Texts; FLinearColor Ink; };
-	TArray<FLine> Lines;
-	float Names = 0, Texts = 0;
-	for (const rvui::Row& Row : Panel.rows)
-	{
-		if (Row.cells.size() < 2) continue;
-		FLine Line;
-		Line.Name = TipWords(Row.cells[0].text);
-		Line.Texts = Wrap(TipWords(Row.cells[1].text), 330 * S, Font, S);
-		Line.Ink = TipColour(Row.cells[1].tone, Row.cells[1].company);
-		if (!Line.Name.IsEmpty()) Names = FMath::Max(Names, Wide(Line.Name) + 14 * S);
-		Lines.Add(Line);
-	}
-	const FString Title = TipWords(Panel.title);
-	float High = Title.IsEmpty() ? 12 * S : 38 * S, W = Wide(Title, 1.1f);
-	for (const FLine& Line : Lines)
-	{
-		High += FMath::Max(1, Line.Texts.Num()) * 20 * S;
-		for (const FString& Text : Line.Texts) Texts = FMath::Max(Texts, Wide(Text) + (Line.Name.IsEmpty() ? 0 : Names));
-	}
-	W = FMath::Max(W, Texts) + 20 * S;
-	/* At the right below the mouse, or at another side where there is no room. */
-	const float X = Mx + 24 * S + W > Canvas->ClipX ? FMath::Max(0.f, Mx - W - 14 * S) : Mx + 24 * S;
-	float Y = My + 22 * S + High > Canvas->ClipY - 100 * S ? FMath::Max(0.f, My - High - 12 * S) : My + 22 * S;
-	DrawRect(Tip.problem.empty() ? TipBack : FLinearColor(0.16f, 0.02f, 0.012f, 0.9f), X, Y, W, High);
-	Y += 6 * S;
-	if (!Title.IsEmpty()) { DrawText(Title, TipGold, X + 10 * S, Y, Font, 1.1f * S); Y += 26 * S; }
-	for (const FLine& Line : Lines)
-	{
-		const float From = X + 10 * S + (Line.Name.IsEmpty() ? 0 : Names);
-		if (!Line.Name.IsEmpty()) DrawText(Line.Name, TipDim, X + 10 * S, Y, Font, S);
-		for (const FString& Text : Line.Texts) { DrawText(Text, Line.Ink, From, Y, Font, S); Y += 20 * S; }
-		if (Line.Texts.IsEmpty()) Y += 20 * S;
-	}
+	if (Tip.shown && Look) DrawWordsAtMouse(rvui::NotePage(Tip, PaperLook(), Look->Atlas), 24 * S, 22 * S);
 }

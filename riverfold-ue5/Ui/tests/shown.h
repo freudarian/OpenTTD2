@@ -120,7 +120,7 @@ struct Canvas {
 	for (const rv::art::Mood mood : {rv::art::Mood::Day, rv::art::Mood::Evening}) {
 		atlas.Set(std::getenv("RV_SCALE") ? std::atof(std::getenv("RV_SCALE")) : 4.0 / 3, mood);
 		const Page page = Lay(sheet, look, atlas);
-		Canvas canvas(int((page.wide + 40) * atlas.Scale()), int((page.high + 40) * atlas.Scale()), mood == rv::art::Mood::Day ? 0x7E9A5B : 0x2A3A44);
+		Canvas canvas(int((page.wide + 40) * atlas.Scale()), int((page.high + 40) * atlas.Scale()), std::getenv("RV_GROUND") ? uint32_t(std::strtoul(std::getenv("RV_GROUND"), nullptr, 16)) : mood == rv::art::Mood::Day ? 0x7E9A5B : 0x2A3A44);
 		Draw(canvas, atlas, page, &sheet, look, int(20 * atlas.Scale()), int(20 * atlas.Scale()));
 		canvas.Write(std::string(folder) + "/" + name + (mood == rv::art::Mood::Day ? "" : "-dark") + ".png");
 	}

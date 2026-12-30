@@ -808,7 +808,7 @@ double WideOf(Window window)
 		case Window::AddOrders: return 460;
 		case Window::Music: return 440;
 		case Window::PlaceDepot: case Window::PlaceStation: case Window::PlaceStop: case Window::PlaceSignals: case Window::PlaceDock: case Window::PlaceAirport: case Window::Mould: case Window::Draw: return 460;
-		case Window::Beside: case Window::Airfield: return 620;
+		case Window::Beside: case Window::Airfield: case Window::RailBar: case Window::RoadBar: case Window::TramBar: case Window::WaterBar: case Window::AirBar: case Window::LandBar: return 620;
 		default: return IsTool(window) ? 520 : 720;
 	}
 }
@@ -878,7 +878,7 @@ Page NotePage(const Preview &preview, const PageLook &look, Kit &kit)
 	if (!title.empty()) { pen.Text(title, 14, y + 11, 17, Ink::Ink, true); y += 27; }
 	for (const Said &s : all) {
 		pen.Text(s.name, 14, y + 10, 16, Ink::Soft);
-		const Ink ink = s.cell->tone == Tone::Bad ? Ink::Bad : s.cell->tone == Tone::Good ? Ink::Good : s.cell->tone == Tone::Warning ? Ink::Gold : Ink::Ink;
+		const Ink ink = s.cell->tone == Tone::Bad ? Ink::Bad : s.cell->tone == Tone::Good ? Ink::Good : s.cell->tone == Tone::Warning ? Ink::Gold : s.cell->tone == Tone::Dim ? Ink::Soft : Ink::Ink;
 		if (*s.cell->icon) pen.Icon(s.cell->icon, 14 + (s.name.empty() ? 0 : names), y - 2, 24);
 		for (const std::string &l : s.lines) { pen.Text(l, 14 + (s.name.empty() ? 0 : names) + (*s.cell->icon ? 28 : 0), y + 10, 16, ink, true); y += 22; }
 	}

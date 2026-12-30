@@ -1,6 +1,6 @@
 /* The keys, the camera under the keys and the mouse, and dragging in windows. All that a key does stands in the table of rvui::Keyboard, and the
    player can change it in the window Keys: see Docs/keys.md and Docs/likes.md. Only the left button, the wheel, Escape and Ctrl are asked for elsewhere. */
-#include "RvPlayer.h"
+#include "RvPaper.h"
 #include "RvWorld.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -22,7 +22,7 @@ using rvui::Deed;
 
 namespace
 {
-	const FLinearColor KeyBack(0.02f, 0.03f, 0.03f, 0.94f), KeyInk(0.93f, 0.9f, 0.82f), KeyGold(1, 0.68f, 0.25f), KeyGood(0.45f, 0.85f, 0.4f), KeyBad(1, 0.35f, 0.25f);
+	const FLinearColor &KeyInk = GRvInks.Ink, &KeyGold = GRvInks.Gold, &KeyGood = GRvInks.Good, &KeyBad = GRvInks.Bad; // On paper: see RvPaper.h.
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 
 	/** Keys by name, and the same ones for the engine. Made again only when the names change. */
@@ -512,7 +512,7 @@ void ARvHud::DrawLoad(ARvPlayer& P, float S)
 	GetTextSize(Tip, Tw, H, Font, S);
 	const float W = FMath::Max(Ww + 34 * S, Tw) + 18 * S, High = (Tip.IsEmpty() ? 34 : 56) * S;
 	const float X = FMath::Clamp(Mx + 16 * S, 0.f, Canvas->ClipX - W), Y = FMath::Clamp(My + 18 * S, 0.f, Canvas->ClipY - High);
-	DrawRect(KeyBack, X, Y, W, High);
+	PaperBox(X, Y, W, High);
 	for (int32 i = 0; i < rv::art::ICONS; i++) if (K.Load->icon && *K.Load->icon && !FCStringAnsi::Strcmp(rv::art::NameOf(rv::art::Icon(i)), K.Load->icon)) { Icon(i, X + 7 * S, Y + 5 * S, 24 * S); break; }
 	DrawText(What, KeyInk, X + 36 * S, Y + 8 * S, Font, 1.05f * S);
 	if (!Tip.IsEmpty()) DrawText(Tip, Colour, X + 9 * S, Y + 33 * S, Font, S);
@@ -531,7 +531,7 @@ void ARvHud::DrawHelp(const ARvPlayer& P, float S)
 		GetTextSize(Words(R.cells[0].text), W, H, Font, S); Left = FMath::Max(Left, W);
 		GetTextSize(Words(R.cells[1].text), W, H, Font, S); Right = FMath::Max(Right, W);
 	}
-	DrawRect(KeyBack.CopyWithNewOpacity(0.78f), 14 * S, 52 * S, FMath::Max(270 * S, Left + Right + 34 * S), (10 + int32(List.rows.size()) * 20) * S);
+	PaperBox(14 * S, 52 * S, FMath::Max(270 * S, Left + Right + 34 * S), (10 + int32(List.rows.size()) * 20) * S);
 	float Y = 57 * S;
 	for (const rvui::Row& R : List.rows)
 	{

@@ -30,7 +30,7 @@ After this every window can open, so do all of it at once. Guides: [windows.md](
 | Numbers | `TextOf(input, number)` in place of the own text. A slider: `number` between `least` and `most`. |
 | Orders | `DoUi` sends trains to the own panel and refuses the others. Open `Window::Orders` for every kind, and take the own panel away. |
 | More than one window | A list of open `Ask`s in place of one, each with its own sheet. `Frames` says where each opens and keeps it: likes.md, point 7. Make the ones for which `Slow(window)` is true on a worker. |
-| The look | The paper windows: `Art/PANELS.md`. |
+| The look | Written: [page.md](page.md), and the list below. |
 
 **Check:** in `Fleet` choose a vehicle and open it, rename it with "é", copy it with a click on another vehicle in the land, open its orders (also of a ship), move one up, close all, load the game: the windows open where they were.
 

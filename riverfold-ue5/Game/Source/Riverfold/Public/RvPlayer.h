@@ -11,6 +11,7 @@
 #include "rvui/bars.h"
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
+#include "rvui/page.h"
 #include "RvPlayer.generated.h"
 
 class ARvWorld;
@@ -98,7 +99,7 @@ public:
 	uint32 Chosen = 0;                 ///< The vehicle that was looked at last: the camera follows this one.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
-	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false; };
+	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false; float Scroll = 0, Most = 0, TableTop = 0, TableEnd = 0; }; ///< Scroll and most: units, when it is higher than the screen. Table: where the long list is, on the screen.
 	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; };
 	TArray<FPane> Panes;                     ///< The open windows. The last one lies on top.
 	bool bUi = false, bUiAsked = false;      ///< A window is open. A button waits for an answer.
@@ -113,6 +114,11 @@ public:
 	TArray<FUiSpot> UiSpots;                 ///< Rows, cells and buttons of the windows as they were drawn, for dragging. The last one lies on top.
 	int32 UiDrag = -1, UiOver = -1;          ///< The window that is pulled by its head, and the one under the mouse.
 	FVector2D UiGrip = FVector2D::ZeroVector;
+	bool bUiHeld = false;                    ///< The left button was down in the last frame.
+	int32 UiSlides = -1, UiSlideHit = -1;    ///< The window with the bar that is being pulled, and which place of its page. A scroll bar too.
+	int64 UiSlideNumber = 0;
+	TOptional<FUiAct> UiSlid;                ///< The bar has a new value. The next step of the player does it.
+	bool bUiSlidLast = false;                ///< Let go: now also what costs money.
 	rvui::Bench Bench;                       ///< The build bars: one for each kind of transport, and the tool that one of them gave. See Docs/bars.md.
 	rvui::Preview Seen;                      ///< What a click with the tool in the hand would do: marks on the land and words beside the mouse.
 	uint64 SeenKey = 0;
@@ -297,6 +303,24 @@ private:
 	uint32 StoryPage = 0, StorySum = 0;
 	double StoryAt = -1;
 	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
+	/* The look of windows, bars and texts. See RvPaper.cpp. */
+	TSharedPtr<struct FRvLook> Look;                     ///< The atlas, and each window as it was drawn last.
+	UPROPERTY() TObjectPtr<UTexture2D> AtlasTexture;
+	UPROPERTY() TMap<uint64, TObjectPtr<UTexture2D>> GraphTextures;
+	void BeginPaper(float S);
+	void EndPaper();
+	void DrawAll(ARvPlayer& P, float S);
+	rvui::PageLook PaperLook() const;                    ///< For small pages: colours of companies, and translations.
+	void DrawMesh(ARvPlayer& P, struct FRvDrawn& Drawn, const FVector2D& At); ///< Draws a page with its corner there.
+	void DrawSmall(const rvui::Page& Page, float X, float Y, const FLinearColor& Tint = FLinearColor::White); ///< A page of one frame, without pictures of its own.
+	void DrawView(ARvPlayer& P, const rvui::Part& Part, const FBox2D& Box, const FBox2D& Uv); ///< The land through a camera of its own, inside a window.
+	/** A panel. Pixels. Skin: a number of rv::art::Skin. */
+	void PaperBox(float X, float Y, float W, float H, int32 Skin = 0, bool bBad = false);
+	/* These two stand in for those of AHUD, so that all texts have the same letters. */
+	void DrawText(const FString& Text, FLinearColor Colour, float X, float Y, UFont* Font = nullptr, float Scale = 1, bool bScale = false);
+	void GetTextSize(const FString& Text, float& W, float& H, UFont* Font = nullptr, float Scale = 1);
+	void ClayButton(const FBox2D& Box, bool bOn, bool bCan, bool bOver, FLinearColor& Ink);
+	void DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy); ///< Beside the mouse, and always on the screen.
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawSeen(ARvPlayer& P, float S);                ///< The preview of a tool of the library Ui.
 	UTexture2D* Choice(const char* Name);                ///< A picture of something to choose, from Content/Choices. Null: there is none.
@@ -307,14 +331,16 @@ private:
 	std::optional<rv::Line> Small;     ///< The newest line of news.
 	void Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
 	double NewsTime = 0;
+	float MoneyHalf = 0;               ///< Half the width of the panel with the money and the date.
 	/* Icons: all of them in one texture, in a large and a small size. See Art/ICONS.md. */
 	UPROPERTY() TObjectPtr<class UTexture2D> IconTexture[4];
-	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1, bool bPaper = false); ///< Paper: with a dark rim, for a light ground.
+	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1, bool bPaper = false); ///< Paper: with a dark rim, for a light ground. On paper by itself.
 	/* The buttons of the bars: each group of tools stands in its own small landscape. See Art/PANELS.md. */
 	struct FBarLook { class UTexture2D* Picture = nullptr; float X = 0, Y = 0, Wide = 0, High = 0, IconX = 0, IconY = 0, IconSide = 0, KeyX = 0, KeyY = 0; };
 	TMap<uint32, FBarLook> BarLooks;
 	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> BarPictures;
 	float BarUnit = 0;
+	bool bBarDark = false;
 	const FBarLook& BarLook(int32 Scene, int32 Press, bool bSmall, float Unit);
 	/** @param P Null: the click is counted elsewhere. @param Unit Pixels for one unit of the bar. @return Its box. */
 	FBox2D SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString& Tip, float X, float Y, float Unit, bool bSmall, bool bOn, bool bCan, ERvAct Act, int32 Value, const FString& Key = FString());
