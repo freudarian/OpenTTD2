@@ -538,6 +538,7 @@ static int32 LoadEdges = 0, LoadTrains = 0, LoadDay = 0;
 /** Tests the controls: presses keys and mouse buttons as a player would, and checks what the game does. */
 void ARvPlayer::PressKeys(float Delta)
 {
+	if (PressPair(Delta)) return;
 	if (TestsLines()) { PressLines(Delta); return; }
 	if (TestsChecks()) { PressChecks(Delta); return; }
 	auto* PC = Cast<APlayerController>(GetController());
@@ -1339,7 +1340,7 @@ void ARvPlayer::Tick(float Delta)
 		return;
 	}
 	if (bLoading) Load(Delta);
-	else if (bKeys) { PressKeys(Delta); Play(Delta); }
+	else if (bKeys) { PressKeys(Delta); if (!World->IsGone()) Play(Delta); } // A test may have left the world.
 	else if (bTest) RunTest(Delta);
 	else Play(Delta);
 }
