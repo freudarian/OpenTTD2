@@ -6,8 +6,10 @@
 #include "rvart/icon.h"
 #include "rvui/start.h"
 #include "HAL/PlatformApplicationMisc.h"
+#include "Misc/App.h"
 #include "RvViewport.h"
 #include "rvui/field.h"
+#include "rvui/files.h"
 #include "rvui/music.h"
 #include "rvui/own_music.h"
 #include "rvui/style.h"
@@ -115,7 +117,8 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	rvui::Ask Ask = Wanted;
 	/* The languages always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
-	bShelf |= Ask.window == rvui::Window::Languages || (Panes.IsValidIndex(From) && Panes[From].bShelf);
+	bShelf |= Ask.window == rvui::Window::Languages || Ask.window == rvui::Window::Reports || (Panes.IsValidIndex(From) && Panes[From].bShelf);
+	RvNote(FString::Printf(TEXT("Opens window %d, about %u"), int32(Ask.window), uint32(Ask.about)));
 	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
 	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
@@ -354,6 +357,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	if (Act.shoot) TakePicture(*Act.shoot);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
 	if (Act.map) RvShelf().map = *Act.map;
+	if (Act.reports != rvui::Act::Reports::No) { if (const FString Why = RvDoReports(Act); !Why.IsEmpty()) Tell(Why, false); }
 	if (Act.start) { StartNew(); return; }
 	if (bOk || Act.each)
 	{
@@ -395,6 +399,7 @@ void ARvPlayer::PressUi(int32 Value)
 	if (i >= int32(UiNeeds.size())) return;
 	UiAsked = UiNeeds[i].first;
 	UiAskedSlot = UiNeeds[i].second;
+	if (UiAsked.input.need == rvui::Need::File) LookForFiles();
 	FrontPane(PaneOf(UiAskedSlot));
 	bUiAsked = true;
 	UiTyped = Words(UiAsked.input.text);
@@ -403,18 +408,37 @@ void ARvPlayer::PressUi(int32 Value)
 	if (OnMap() && !HasHand()) ChooseTool(RvLook);
 }
 
+/** The files that the player can choose from. They are looked up again when the folder was opened. */
+void ARvPlayer::LookForFiles()
+{
+	UiFiles = rvui::FilesIn(RvFilesFolder(), UiAsked.input.text);
+	UiAsked.input = rvui::WithFiles(UiAsked.input, UiFiles);
+}
+
 /** An answer in the small window that asks for something. -1: no, -2: yes or ready, -3 and -4: less and more, from 0: that option. */
 void ARvPlayer::GiveUi(int32 Value)
 {
 	if (!bUiAsked) return;
 	const rvui::Input& In = UiAsked.input;
 	if (Value == -3 || Value == -4) { rvui::Field Field; Field.number = UiNumber; Field.Step(In, Value == -3 ? -1 : 1); UiNumber = Field.number; UiFigures.clear(); return; }
-	bUiAsked = false;
+	if (In.need == rvui::Need::File && Value == -2)
+	{
+		/* The question stays open, and what is put there appears after a second. */
+		FPlatformProcess::ExploreFolder(RvFilesFolder().c_str());
+		FilesWait = 1;
+		return;
+	}
+	bUiAsked = false; FilesWait = 0;
 	if (Value == -1) return;
 	rvui::Given Given;
 	Given.text = TCHAR_TO_UTF8(*UiTyped);
 	Given.number = In.need == rvui::Need::Number ? FMath::Clamp<int64>(UiNumber, In.least, In.most) : UiNumber;
 	if (Value >= 0 && Value < int32(In.options.size())) { Given.number = In.options[Value].value; if (In.need == rvui::Need::Vehicle || In.need == rvui::Need::Station) Given.id = uint32(In.options[Value].value); }
+	if (In.need == rvui::Need::File)
+	{
+		if (Value < 0 || Value >= int32(UiFiles.size())) return;
+		if (const std::string No = rvui::ReadFile(UiFiles[Value], Given.text); !No.empty()) { Tell(Words(No), false); return; }
+	}
 	DoUi(UiAsked.Do(Given), UiAskedSlot);
 }
 
@@ -480,6 +504,7 @@ bool ARvPlayer::TypeUi(APlayerController* PC)
 {
 	const TArray<TCHAR> Letters = MoveTemp(URvViewport::Typed);
 	URvViewport::Typed.Reset(); // Also when nobody asks: what was typed before does not count.
+	if (bUiAsked && FilesWait > 0 && UiAsked.input.need == rvui::Need::File && (FilesWait -= FApp::GetDeltaTime()) <= 0) { LookForFiles(); FilesWait = 1; }
 	if (!bUiAsked || !rvui::Field::Types(UiAsked.input)) return false;
 	rvui::Field Field;
 	Field.text = TCHAR_TO_UTF8(*UiTyped); Field.number = UiNumber; Field.typed = UiFigures;

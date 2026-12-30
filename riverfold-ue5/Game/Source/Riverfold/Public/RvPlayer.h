@@ -14,6 +14,7 @@
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "rvui/page.h"
+#include <filesystem>
 #include <map>
 #include "RvPlayer.generated.h"
 
@@ -55,7 +56,9 @@ FString RvStyled(const FString& Text);          ///< With the money, units and d
 FString RvOwn(const FString& Text);             ///< Both, for sentences of the rules that the game shows by itself.
 FString RvPacked(const std::string& Text); std::string RvUnpacked(const FString& Text); ///< Any text on one line of the settings file.
 namespace rvui { struct Shelf; }
-rvui::Shelf& RvShelf(); void RvReadShelf(); FString RvAddOnFolder(); void RvKeepShelf(bool bWrite, bool bTesting);
+rvui::Shelf& RvShelf(); void RvReadShelf(); FString RvAddOnFolder(); std::filesystem::path RvFilesFolder();
+/* What happened before the game stopped: RvReports.cpp. */
+bool RvBeginBox(const std::string& Version, bool bTest); void RvEndBox(); void RvFillReports(); void RvNote(const FString& What); void RvNoteDeed(const rv::Command& What); void RvNoteRefused(const std::string& Why); FString RvDoReports(const rvui::Act& Act); void RvKeepShelf(bool bWrite, bool bTesting);
 TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask);
 FString RvKeepList(const rvui::Keep& Keep);     ///< A list of add-ons for other games. Gives why not.
 FString RvKeepThing(const rvui::Keep& Keep); void RvReadKept(); ///< Designs and faces for other games, in Taste::kept.
@@ -136,6 +139,9 @@ public:
 	int32 UiAskedSlot = -1;                  ///< The window that it stands in.
 	FString UiTyped;
 	int64 UiNumber = 0;
+	std::vector<std::filesystem::path> UiFiles; ///< For Need::File: the options.
+	double FilesWait = 0;              ///< Seconds until the folder is looked at again. 0: it was not opened.
+	void LookForFiles();
 	std::string UiFigures;             ///< Of a number that is being typed: see rvui::Field.
 	std::vector<rvui::Vec2> UiArea;          ///< Corners clicked so far, for a question about an area.
 	std::vector<FUiAct> UiActs;              ///< What each thing that was drawn does: the value of its button is the place here.

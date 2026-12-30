@@ -83,6 +83,7 @@ void URvEvening::Init()
 	Setup.shelf = PathOf(RvAddOnFolder());
 	Setup.parallel = ManyThreads;
 	Setup.picture = [this] { FScopeLock Hold(&PictureLock); return Picture; };
+	bStopped = RvBeginBox(Setup.version, bTest) && !bTest;
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
 	Game->together.leaving = [this] { if (Leaving) Leaving(); };
 	Game->together.done = [this](const Command&, const Result& R, bool) { bDone = true; Tiles.insert(Tiles.end(), R.tiles.begin(), R.tiles.end()); };
@@ -117,6 +118,7 @@ void URvEvening::Shutdown()
 	KeepPlayer(true);
 	Leaving = nullptr;
 	Game.reset(); // Waits until the last file is written.
+	RvEndBox();
 	Super::Shutdown();
 }
 
@@ -130,6 +132,7 @@ void URvEvening::Look()
 	Now.bCovers = Is.covers || !Game->Now();
 	Now.bSaving = Is.saving;
 	Now.Done = Is.done;
+	if (Is.busy != Noted) { Noted = Is.busy; RvNote(Noted == rvui::GameLoop::Busy::No ? FString(TEXT("Ready")) : FString(UTF8_TO_TCHAR(Is.text.c_str()))); }
 	if (Is.busy == rvui::GameLoop::Busy::No) Now.Text.Reset(); else Now.Text = UTF8_TO_TCHAR(Is.text.c_str());
 	Now.Pace = Game->together.Paused() ? 0 : Game->together.Speed() / 100.0;
 	const rvui::Together& With = Game->together;

@@ -6015,6 +6015,50 @@ en Throw this design away
 en Paths, trees, tracks, walls and houses that come with each new road or track
 # to
 
+# Ui black_box
+en Riverfold report
+# to
+en Nobody got this file: it only stands on your own computer. You can send it to who makes the game, or throw it away. It tells which program and computer this was, and what was built and clicked last. Names that you gave to companies, stations and vehicles can stand in it. Your own name, messages to others and addresses do not.
+# to
+en The game stopped without saying goodbye.
+# to
+en Started at {1} UTC
+# to
+en Company {1}: {2}
+# to
+en Refused: {1}
+# to
+en The player asked for this report.
+# to
+en The program broke down:
+# to
+en Reports
+# to
+en Info
+# to
+en The last time the game stopped without saying goodbye. That can be a fault in the game, but also a computer that was switched off.
+# to
+en There are no reports.
+# to
+en A report tells what happened before the game stopped. It only stands on this computer: nobody gets it unless you send it.
+# to
+en Your last saved game is behind "Continue", as always.
+# to
+en To read a report, or to send it to somebody
+# to
+en Edit
+# to
+en Write one now
+# to
+en For something strange that did not stop the game
+# to
+en Report
+# to
+en Riverfold report 2026-12-30 14-03-22
+# to
+en Throw this report away
+# to
+
 # Ui books
 en Trains
 # to
@@ -6063,8 +6107,6 @@ en For
 en Your books
 # to
 en Books of {1}
-# to
-en Report
 # to
 en Earlier years
 # to
@@ -6137,8 +6179,6 @@ en Further away
 en Follow it with the large camera
 # to
 en Go there with the large camera
-# to
-en Info
 # to
 en Open the window of this vehicle
 # to
@@ -6345,8 +6385,6 @@ en Money, headquarters and manager
 en How well the company does, part by part
 # to
 en The colours of the company and its vehicles
-# to
-en Edit
 # to
 en The name of your company
 # to
@@ -6885,6 +6923,12 @@ en Draw
 en Roads, tracks and canals
 # to
 
+# Ui files
+en This file is too large.
+# to
+en This file cannot be read.
+# to
+
 # Ui firm
 en The loan is as high as possible.
 # to
@@ -7359,6 +7403,30 @@ en Give this model a name of your own
 en Show it again when you buy
 # to
 en Hide it when you buy
+# to
+
+# Ui heights
+en This picture is damaged, or not complete.
+# to
+en This is not a PNG picture.
+# to
+en This picture is too large.
+# to
+en IHDR
+# to
+en This picture is too small. It needs at least 16 points on each side.
+# to
+en This picture is too large. It may have 8,192 points on each side.
+# to
+en This picture is interlaced. Save it again without that.
+# to
+en PLTE
+# to
+en IDAT
+# to
+en IEND
+# to
+en This picture has only one grey, so there would be no hills.
 # to
 
 # Ui here
@@ -9250,6 +9318,8 @@ en Yes
 # to
 en Press the key, alone or with Ctrl, Shift or Alt
 # to
+en There is no such file in the folder yet
+# to
 en Click on the map, or choose:
 # to
 
@@ -10762,6 +10832,8 @@ en All keys, and to change them
 # to
 en The language of all texts
 # to
+en When something went wrong: what happened, to send it yourself
+# to
 en There is no music.
 # to
 en Song
@@ -11180,13 +11252,23 @@ en Every rule of the next game: loans, prices, trains, disasters
 # to
 en What the next game brings along
 # to
+en Choose a PNG in which light is high and dark is low
+# to
+en Heights
+# to
+en From a picture
+# to
+en Make the land from a picture of heights, such as one of a real place
+# to
+en Without the picture
+# to
+en The game makes the land again
+# to
 en Nature
 # to
 en Towns and industries
 # to
 en Game and rivals
-# to
-en Heights
 # to
 en Size, land and climate
 # to
@@ -11291,6 +11373,24 @@ en Nordic
 en Spanish
 # to
 en Invented
+# to
+en Highest place
+# to
+en How high the lightest part of the picture is.
+# to
+en The dark part of the picture that lies under water.
+# to
+en Turned
+# to
+en Which side of the picture is north.
+# to
+en A quarter to the left
+# to
+en Upside down
+# to
+en A quarter to the right
+# to
+en The picture decides this.
 # to
 en From an add-on
 # to
@@ -12625,7 +12725,19 @@ en Music in Riverfold
 en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
 # to
 
+# Game RvReports
+en Program: {1}
+# to
+en Computer: {1}, {2}, driver {3}
+# to
+en Memory: {1} GB. System: {2}
+# to
+en There is no folder for reports
+# to
+
 # Game RvSheets
+en Opens window {1}, about {2}
+# to
 en Scenario {1}
 # to
 en The list is kept

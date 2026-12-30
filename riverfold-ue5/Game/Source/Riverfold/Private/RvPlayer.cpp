@@ -151,7 +151,15 @@ void ARvPlayer::Play(float Delta)
 	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); HoldBench(Delta); }
 	TakeEvening();
 	if (!GRvSong.IsEmpty()) { SongShown = GRvSong; SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
+	if (const double Clock = FPlatformTime::Seconds(); Clock > World->Evening->NextNote)
+	{
+		/* Once in a minute, so that a report also shows a game that grew or became slow. */
+		World->Evening->NextNote = Clock + 60;
+		const rv::Date& Day = World->Now().Date;
+		RvNote(FString::Printf(TEXT("%d-%02d-%02d, pace %.1f, %.1f ms a picture, %.1f GB in use"), int32(Day.year), int32(Day.month), int32(Day.day), World->Pace(), Delta * 1000, double(FPlatformMemory::GetStats().UsedPhysical) / (1024.0 * 1024 * 1024)));
+	}
 	if (!bMenu) WatchWorld();
+	else if (World->Evening->bStopped && !World->Evening->Now.bCovers) { World->Evening->bStopped = false; ShowShelf(rvui::Window::Reports); } // The last time did not end well.
 	if (bAway) { PlaceCamera(Delta); return; }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
 	if (Hit(EKeys::Escape) && bMenu && !Panes.Num()) World->Loop().Escape(); // A window over the menu closes first.

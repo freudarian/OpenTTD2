@@ -4,6 +4,7 @@
 #include "RvWorld.h"
 #include "Async/ParallelFor.h"
 #include "Engine/Texture2D.h"
+#include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
@@ -58,6 +59,18 @@ namespace
 
 FString RvAddOnFolder() { return OwnFolder(); }
 
+/** Where the player puts pictures of heights, pictures for stories and texts: the folder Files beside the program, as MP3 and AddOns. With -RvFiles= a test names another. */
+std::filesystem::path RvFilesFolder()
+{
+	FString Folder = FPaths::RootDir() / TEXT("Files");
+#if WITH_EDITOR
+	Folder = FPaths::ProjectSavedDir() / TEXT("Files");
+#endif
+	FParse::Value(FCommandLine::Get(), TEXT("RvFiles="), Folder);
+	if (!IFileManager::Get().MakeDirectory(*Folder, true)) { Folder = FPaths::ProjectSavedDir() / TEXT("Files"); IFileManager::Get().MakeDirectory(*Folder, true); } // Where Windows lets nobody write.
+	return std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder));
+}
+
 /** Reads the folders again, because the player may have put something there while the game runs. The settings for the next game stay. */
 void RvReadShelf()
 {
@@ -68,6 +81,7 @@ void RvReadShelf()
 	GShelfIsRead = true;
 	for (const std::string& Problem : Problems) UE_LOG(LogTemp, Warning, TEXT("Riverfold shelf: %s"), *Words(Problem));
 	UE_LOG(LogTemp, Display, TEXT("Riverfold shelf: %d add-ons, %d lists, %d languages"), int32(GShelf.addons.size()), int32(GShelf.presets.size()), int32(GShelf.languages.size()));
+	RvFillReports();
 	Speak();
 }
 rvui::Shelf& RvShelf()

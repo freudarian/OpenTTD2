@@ -71,6 +71,9 @@ public:
 	void Pose(TFunction<void()> Then);
 	bool IsPosing() const { return bPosing; } ///< This frame is without windows.
 	void Tick(double Seconds);             ///< In each frame, by ARvWorld.
+	bool bStopped = false;                 ///< The last time did not end well, and the player does not know yet.
+	rvui::GameLoop::Busy Noted = rvui::GameLoop::Busy::No; ///< For the report: see RvReports.cpp.
+	double NextNote = 0;
 	bool bTest = false;                    ///< Tests save in a folder of their own.
 
 	/** The picture of a saved game, for a window that was made. The PNG, or nothing. */
