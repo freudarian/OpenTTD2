@@ -157,7 +157,7 @@ private:
 	std::string world;                     ///< Which world this is. See SavedGame::world.
 	bool played = false;                   ///< Somebody gave a command in it, now or before it was saved.
 	uint64_t branched = 0;                 ///< See SavedGame::began.
-	static constexpr uint64_t SHORT = 3600; ///< Steps, three minutes: another way that is shorter is not kept by itself, or trying the same thing ten times leaves ten files.
+	static constexpr uint64_t SHORTER_BY = 3600; ///< Steps, three minutes: another way that is shorter is not kept by itself, or trying the same thing ten times leaves ten files.
 	std::string file_next, name_next;      ///< For the next call of `keep`. Empty: it saves by itself.
 	bool tell_next = false, kept = false;
 	int slots = 3;                         ///< Of saves by itself.

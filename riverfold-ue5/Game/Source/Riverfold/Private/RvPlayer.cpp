@@ -25,6 +25,7 @@
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
 #include "PipelineStateCache.h"
+#include "ShaderPipelineCache.h"
 
 using namespace rv;
 
@@ -67,6 +68,7 @@ void ARvPlayer::BeginPlay()
 	int32 Lumen = 1;
 	FParse::Value(Line, TEXT("RvLumen="), Lumen);
 	RvShowScreen();
+	TryCheaper();
 	if (!Lumen) World->SetLumen(false);
 	bHelp = !bTest;
 	bShowPanels = bKeys;
@@ -1067,6 +1069,24 @@ static constexpr int32 PARTS = 10;
 struct FShot { double X, Y, Distance, Yaw, Pitch; const TCHAR* Name; };
 
 /**
+ * On a computer where this version never ran, or after a new driver, the card makes hundreds of programs (pipeline states). Things whose programs are not ready
+ * are not drawn, so a view that goes by too early shows nothing, and what the engine did not foresee is then made while somebody plays: one long frame.
+ * The number is that of the engine for a loading picture: the recorded list (Docs/next-build.md, "The long frame of a first start") and what it makes early by itself.
+ * It need not come to zero (Epic says so), so waiting ends when it stands still for six seconds, and after two minutes in all.
+ */
+bool ARvPlayer::WaitForPrograms(float Delta)
+{
+	constexpr double STILL = 6, LONGEST = 120;
+	const int32 Left = int32(FShaderPipelineCache::NumPrecompilesRemaining());
+	ProgramsStill = Left != ProgramsLeft ? 0 : ProgramsStill + Delta;
+	ProgramsLeft = Left;
+	ProgramsMost = FMath::Max(ProgramsMost, Left);
+	if (!Left || ProgramsStill > STILL || ProgramsWait > LONGEST) return false;
+	ProgramsWait += Delta;
+	return true;
+}
+
+/**
  * The graphics card builds its programs when something is drawn for the first time, which can take a third of a second.
  * So look at every kind of view behind the loading picture, before the player gets the controls.
  */
@@ -1092,7 +1112,10 @@ void ARvPlayer::Load(float Delta)
 	LoadWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
 	const bool bLast = LoadStep >= Count - 1;
-	const bool bBuilt = !bLast || PipelineStateCache::NumActivePrecacheRequests() == 0;
+	/* -RvNoWait: as before version 34, only at the last view and at most 20 seconds. To compare. */
+	static const bool bOldWait = FParse::Param(FCommandLine::Get(), TEXT("RvNoWait"));
+	if (!bOldWait && WaitForPrograms(Delta)) { LoadWait = 0; Settled = 0; } // The view stays: with its programs ready it must be drawn as well.
+	const bool bBuilt = !bOldWait || !bLast || PipelineStateCache::NumActivePrecacheRequests() == 0;
 	if ((Settled > (bLast ? 20 : 6) && bBuilt) || LoadWait > (bLast ? 20 : 4)) { LoadStep++; LoadWait = 0; Settled = 0; }
 	Loaded = float(LoadStep) / Count;
 	if (LoadStep < Count) return;
@@ -1100,6 +1123,8 @@ void ARvPlayer::Load(float Delta)
 	World->Warm(false);
 	Recent.Empty();
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: loading is done"));
+	RvSlowSay(FString::Printf(TEXT("loading is done: waited %.1f s for programs of the graphics card, at most %d at once, %d left"), ProgramsWait, ProgramsMost, int32(FShaderPipelineCache::NumPrecompilesRemaining())));
+	ProgramsLeft = ProgramsMost = 0; ProgramsStill = ProgramsWait = 0;
 }
 
 void ARvPlayer::RunTest(float Delta)
@@ -1761,6 +1786,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S);
 		DrawRect(GRvInks.Line, X, Y, W, 6 * S);
 		DrawRect(Gold, X, Y, W * Done, 6 * S);
+		if (!bGone && P->ProgramsWait > 2 && P->ProgramsLeft) WriteText(RvSay(TEXT("Your graphics card gets ready. This takes longer the first time, and after an update.")) + FString::Printf(TEXT("   %d"), P->ProgramsLeft), Soft, X, Y + 16 * S, nullptr, S);
 		if (bGone) WriteText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), Soft, X, Y + 16 * S, nullptr, S);
 		return;
 	}

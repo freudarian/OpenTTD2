@@ -71,7 +71,7 @@ const std::vector<Maker> &ToolWindows()
 {
 	static const std::vector<Maker> LIST = [] {
 		std::vector<Maker> out;
-		for (const auto *list : Kits()) for (const Kit &k : *list) out.push_back({k.window, k.name, CanKeep(k.window) ? MakePanel : k.panel, k.window == Window::Airfield || k.window == Window::AddOrders});
+		for (const auto *list : Kits()) for (const Kit &k : *list) out.push_back({k.window, k.name, k.window == Window::AddOrders ? k.panel : MakePanel, k.window == Window::Airfield || k.window == Window::AddOrders});
 		return out;
 	}();
 	return LIST;
@@ -153,7 +153,9 @@ static Sheet MakePanel(const World &w, const Ask &ask)
 {
 	const Kit &k = *KitOf(ask.window);
 	Sheet s = k.panel(w, ask);
-	AddFavourites(k, ask, s);
+	if (CanKeep(ask.window)) AddFavourites(k, ask, s);
+	/* Nothing else on the screen says how the hand gets empty. */
+	if (k.grip != Kit::Grip::None && !s.gone) { Part p; p.rows = {Sentence("The right button puts the tool away.", Tone::Dim)}; s.parts.push_back(std::move(p)); }
 	return s;
 }
 

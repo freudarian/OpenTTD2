@@ -161,12 +161,20 @@ void Trial::Depot(Kind kind, std::string name)
 }
 
 /** The depot, its shop, and a vehicle for the cargo. */
-void Trial::Buy(Kind kind)
+void Trial::Buy(Kind kind, bool quick)
 {
 	const uint8_t sort = uint8_t(kind);
 	auto shed = [this, kind](const View &v) -> std::optional<Shed> { for (const Shed &s : ShedsOf(v.world, kind, v.me.company)) if (s.id == this->depot) return s; return {}; };
 	auto press = [](rv::SafeFunction<bool(const Act &)> is) { Move m; m.what = What::Press; m.press = std::move(is); return m; };
-	this->Add("a click on the depot opens it", [this, shed, sort](const View &v) -> std::optional<Move> {
+	/* With the tool still in the hand, or without it. */
+	if (quick) this->Add("a click on the new depot opens it, and the tool goes away", [shed](const View &v) -> std::optional<Move> {
+		const auto s = shed(v);
+		if (!s || !v.hand) return {};
+		Move m;
+		m.what = What::Land; m.at = s->p; m.far = 200;
+		return m;
+	}, [this](const View &v) { const Ask *a = Open(v, Window::Shed); return a && a->about == this->depot && !v.hand; });
+	else this->Add("a click on the depot opens it", [this, shed, sort](const View &v) -> std::optional<Move> {
 		const auto s = shed(v);
 		if (!s) return {};
 		Move m;
@@ -175,7 +183,8 @@ void Trial::Buy(Kind kind)
 	}, [this](const View &v) { const Ask *a = Open(v, Window::Shed); return a && a->about == this->depot; });
 	this->Add("Buy opens the shop", [this, press](const View &) { return press([this](const Act &a) { return a.commands.empty() && a.go && a.go->window == Window::Shop && a.go->about == this->depot; }); }, [](const View &v) { return Open(v, Window::Shop) != nullptr; });
 	/* The cargo first: then the shop shows only what can carry it, and changes it for that. */
-	this->Add("the shop shows only what carries the cargo", [this, press](const View &) { return press([this](const Act &a) { return a.commands.empty() && a.go && a.go->window == Window::Shop && a.go->about == this->depot && a.go->Filter(CARGO) == int(this->cargo) + 1; }); }, [this](const View &v) { const Ask *a = Open(v, Window::Shop); return a && a->Filter(CARGO) == int(this->cargo) + 1; });
+	if (quick) this->Add("beside a stop for passengers the shop begins with what carries people", [](const View &) { return Move{}; }, [this](const View &v) { const Ask *a = Open(v, Window::Shop); return a && a->Filter(CARGO) == int(this->cargo) + 1; });
+	else this->Add("the shop shows only what carries the cargo", [this, press](const View &) { return press([this](const Act &a) { return a.commands.empty() && a.go && a.go->window == Window::Shop && a.go->about == this->depot && a.go->Filter(CARGO) == int(this->cargo) + 1; }); }, [this](const View &v) { const Ask *a = Open(v, Window::Shop); return a && a->Filter(CARGO) == int(this->cargo) + 1; });
 	/* An engine and wagons, or one vehicle: the first one that is sold here and takes the cargo. */
 	auto choose = [=, this](std::string name, bool leads) {
 		this->Add(std::move(name), [=, this](const View &v) -> std::optional<Move> {
@@ -223,7 +232,7 @@ void Trial::Buy(Kind kind)
 	});
 }
 /** Its window, two stops, and off it goes. */
-void Trial::Orders(Kind kind)
+void Trial::Orders(Kind kind, bool quick)
 {
 	auto goes = [this](Window window) { return [this, window](const View &) { Move m; m.what = What::Press; m.press = [this, window](const Act &a) { return a.commands.empty() && a.go && a.go->window == window && a.go->about == this->vehicle; }; return m; }; };
 	auto shows = [this](Window window) { return [this, window](const View &v) { const Ask *a = Open(v, window); return a && a->about == this->vehicle; }; };
@@ -239,7 +248,7 @@ void Trial::Orders(Kind kind)
 		m.what = What::Land; m.at = *p;
 		return m;
 	}, [this, kind](const View &v) { return OrdersOf(v, kind, this->vehicle) == this->before + 1; });
-	this->Add("Escape puts that tool away", [](const View &) { Move m; m.what = What::Escape; return m; }, [](const View &v) { return !v.hand; });
+	if (!quick) this->Add("Escape puts that tool away", [](const View &) { Move m; m.what = What::Escape; return m; }, [](const View &v) { return !v.hand; });
 	this->Add("Start", [](const View &) {
 		Move m;
 		m.what = What::Press;
@@ -249,7 +258,7 @@ void Trial::Orders(Kind kind)
 			return false;
 		};
 		return m;
-	}, [this, kind](const View &v) { const Unit *u = Find(v.world, kind, this->vehicle); return u && !u->stopped; });
+	}, [this, kind](const View &v) { const Unit *u = Find(v.world, kind, this->vehicle); return u && !u->stopped && !v.hand; });
 	this->Add("it leaves the depot", [this](const View &) { this->order = -1; this->changes = 0; Move m; m.days = 5; return m; }, [this, kind](const View &v) { const Unit *u = Find(v.world, kind, this->vehicle); return u && u->state != TrainState::InDepot; }, true);
 	this->Add("it comes to both stations, and goes on", [](const View &) { Move m; m.days = 5; return m; }, [this, kind](const View &v) {
 		const Unit *u = Find(v.world, kind, this->vehicle);
@@ -431,7 +440,7 @@ Trial::Trial(Line line) : line(line)
 			search("there is a street for it", [this](const View &v) { return this->FindStreet(v, false); });
 			this->Station(0, "a click on the street builds a stop"); this->Station(1, "and a second one");
 			this->Tool(BarItem::Depot); this->Depot(Kind::Road, "a click beside the street builds a depot");
-			this->Away(); this->Buy(Kind::Road); this->Orders(Kind::Road);
+			this->Buy(Kind::Road, true); this->Orders(Kind::Road, true); // As few clicks as possible. The other lines put each tool away by hand.
 			break;
 		case Line::Truck:
 			this->Bar(Window::RoadBar);
@@ -470,7 +479,7 @@ Trial::Trial(Line line) : line(line)
 			}, [=, this](const View &v) { if (i >= this->way.size()) return true; const rv::Hit h = v.world.Net()->Nearest(this->way[i], 11, rv::Kind::Road, true); return h.edge && v.world.Net()->GetEdge(h.edge)->tram; });
 			this->Tool(BarItem::TramStop); this->Station(0, "a click on the rails builds a stop"); this->Station(1, "and a second one");
 			this->Tool(BarItem::Depot); this->Depot(Kind::Road, "a click beside the rails builds a depot");
-			this->Away(); this->Buy(Kind::Road); this->Orders(Kind::Road);
+			this->Buy(Kind::Road, true); this->Orders(Kind::Road, true);
 			break;
 		case Line::Ship:
 			this->Bar(Window::WaterBar);

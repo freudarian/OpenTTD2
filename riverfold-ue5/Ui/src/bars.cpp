@@ -292,6 +292,7 @@ void Bench::Built(const World &, bool ok)
 	const Kit *k = KitOf(this->hand->ask.window);
 	if (t && !t->keep_tool && !this->hand->line.on && k && k->grip != Kit::Grip::Brush) this->Leave();
 }
+void Bench::PutAway(Window tool) { if (this->hand && this->hand->ask.window == tool) { rvui::Cancel(*this->hand); this->Leave(); } }
 bool Bench::Cancel()
 {
 	if (this->hand) {

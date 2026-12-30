@@ -201,7 +201,56 @@ Two answers to findings of version 31:
 
 - **"Ensure condition failed: OriginX <= OriginMax" (DoubleFloat.cpp), once while loading.** Likely cause, read and not proven: `RvWarm.cpp`, new in 31, moved whole components with instances along with the camera, and the views behind the loading picture are many kilometres apart. No other component with instances ever moves. Now they stay in the middle of the world and only their instance moves. To compare on 31: `-RvNoWarm` should take the fault away. The drawing of `RvWarm.cpp` is off in 33 anyway (see "The first road"), so the fault should not come at all now.
 - **`RvCheckPlaces`** (RvWorld.h, not in Shipping) looks at the places of the instanced models before they go to the engine: near things, traffic, smoke, rain, night, plants, grass, buildings, and those of `RvWarm.cpp`. One that is not a number, more than 60 km away, or enormous gives an error in the log: "Riverfold: a broken place: COMPONENT with MODEL, instance N of M: ...". At most 20 lines. Also when the component itself is not in the middle.
-- **One frame of 398 ms in Shipping.** With `-RvSlow` all its lines also go to `Saved/slow.txt`, with the second and the frame. "long frame" now also says how long the engine threw things away (garbage collection) in the frame before, how many pipelines were under way, and where the camera was.
+- **One frame of 398 ms in Shipping.** With `-RvSlow` all its lines also go to `Saved/slow.txt`, with the second and the frame. "long frame" now also says how long the engine threw things away (garbage collection) in the frame before, how many pipelines were under way (since 34 the number of the loading picture, with the recorded list), and where the camera was.
+
+## Version 34, so far
+
+Not built in Unreal yet.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| `strict.sh` also finds names that Windows has taken, as `SHORT` was in 33 | `Game/Check/strict/windows.py` | nothing to do in the game |
+| Checks for what is new in 33 | `RvChecks.cpp`, `Scripts/dev.sh` | `Scripts/dev.sh checks`, and `server` and `newcomer` |
+| A first bus line takes 15 clicks and not 19 | see `Docs/first-minutes.md`, "Fewer clicks" | `Scripts/dev.sh newcomer` |
+| The loading picture waits for the graphics card at every view | `ARvPlayer::WaitForPrograms`; `-RvNoWait`: as before | `Scripts/dev.sh firststart`, see below |
+| Ten cheaper settings for the low flight, all off (from the models thread) | `RvCosts.cpp`, `ARvWorld::ShadeTrees` | `Scripts/dev.sh cheap NAME`, see [near.md](near.md) |
+| The owner of a server types its commands in the console of the game (from the vehicles thread) | `RvMakers.cpp`, [server.md](server.md), "From inside the game" | row 34 of [connect.md](connect.md) |
+| A recorded list of programs for the graphics card, if it is still needed | `Game/Config/Windows/WindowsEngine.ini`, `Scripts/dev.sh programs` | see below |
+
+### The long frame of a first start
+
+Versions 31 and 32 had one frame of about 400 ms in "fast flight over 32 km", only in the first run of Shipping after a new package. **Likely, not proven:** programs of the graphics card (pipeline states, PSOs) that its driver did not know yet. A file that is read from the disk for the first time would look the same.
+
+What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/documentation/unreal-engine/avoiding-runtime-shader-compilation-in-unreal-engine), [precaching](https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine), [recorded list](https://dev.epicgames.com/documentation/unreal-engine/manually-creating-bundled-pso-caches-in-unreal-engine)):
+
+1. Begin with precaching: the engine makes the programs early by itself. It is on in Riverfold.
+2. Keep the loading picture until `FShaderPipelineCache::NumPrecompilesRemaining()` is zero. With an empty driver this should take less than a minute.
+3. Only when there are still long frames: add a recorded list. It can hold only what the engine missed. Some steps that finish the picture are missed in 5.6 and 5.7, at 100 to 300 ms each ([forum, with an answer of Epic](https://forums.unrealengine.com/t/pso-precaching-misses/2686523)). Whether 5.9 still misses them was not found.
+
+**What was wrong here:** each view behind the loading picture stayed for at most 4 seconds, and only the last one waited for the programs, at most 20 seconds. Things without their programs are not drawn, so on a first start a view could go by without them, and what the engine misses was then made in the middle of the game. Now every view waits, and is drawn after that. The number need not come to zero ([Epic](https://forums.unrealengine.com/t/pso-precache-loading-screen/2658405)), so waiting ends when it stands still for 6 seconds, and after 2 minutes in all. After 2 seconds a sentence below the bar tells the player why. This draws nothing new: it is not the warm-up of `RvWarm.cpp`, which stays off.
+
+**Steps for the build:**
+
+1. `package Shipping`, and then before anything else starts that package: `bash Scripts/dev.sh firststart Shipping`. Two flights: `first-new`, and `first-again` right after it. Of each it shows the row "fast flight", how long the loading waited, and the long frames after it. The script stops when the package was started before. Whether a flight of Development before it already counts for the driver is not known, so do this before those tests if that is possible.
+
+Compare with the first run of Shipping of version 33 (its `slow.txt`), which still waited in the old way:
+
+| `first-new` | `first-again` | Then |
+| --- | --- | --- |
+| no long frame, and the loading waited longer | no long frame | Waiting is very likely enough. Leave out step 2 |
+| a long frame | no long frame, and the loading waited shorter | The engine likely misses some programs. Do step 2 |
+| a long frame | no long frame, and the loading waited as short | Not the programs: they were all known. Likely the disk, which reads the package for the first time |
+| a long frame | a long frame | Not a matter of the first start. The lines around it in `slow.txt` tell more |
+
+When neither loading waited, the driver knew this package already, because no material changed since the last one. Then the test says nothing, and the next version that changes materials counts. To see the old way on a new package: `firststart Shipping -RvNoWait`.
+
+2. `package Development`, then `bash Scripts/dev.sh programs`, before any other package. It records a flight, the six lines and all checks, about 40 minutes with the real mouse, and makes `Game/Build/Windows/PipelineCaches/Riverfold_PCD3D_SM6.spc`. Commit that file (`.gitignore` lets it through), package again, and `Game/Saved/Cooked/Windows/Riverfold/Content/PipelineCaches/Windows` must have a `.stable.upipelinecache`. Then step 1 again. `ALL=1` records everything and not only what the engine missed.
+
+- Epic tests a first start with `-clearPSODriverCache`. Not here: see "The first road" below.
+- The list gets old when materials change much. An old one does no harm, it only helps less. Record it again for a version that goes out, when `first-new` has a long frame.
+- If the package stops at `PipelineFileCache.cpp` (`checkNoEntry`): a fault of 5.8 with some lists, whose repair Epic [announced for 5.8.2](https://forums.unrealengine.com/t/ue-5-7-3-d3d12-sm6-pso-cache-pipeline-compute-pso-bundling-and-late-pso-hitches-on-pc/2745197). Take the `.spc` away and make it again.
+- Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
+- Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
 ## The checks by themselves
 
@@ -215,13 +264,22 @@ Two answers to findings of version 31:
 | `view` | The camera button, a small view, and closed again | `view` |
 | `map` | M, three clicks far apart, and whether left, right and up are the same as on the land | whether rivers and woods look alike: `map` |
 | `group` | Pulls a train from the list of vehicles onto a group | `group`, with the train on the mouse |
+| `select` | Two trains stand on the land: the outline, a click, two clicks, Ctrl + click three times, a box around both, and a click on a house | `select-outline`, `select-box`, `select-chosen`, `select-house` |
+| `wash` | The camera button, "What to see", each of the five colours on the land, and none again | whether they can be read: `wash-speed`, `wash-slopes`, `wash-owners`, `wash-jams`, `wash-served` |
+| `plan` | Road, "Only plan it", two clicks: nothing is built. The tool goes away, comes back, and "Build" builds it | `plan`, `plan-built` |
+| `favourite` | Keeps the settings of the road tool under a name, changes them, takes the favourite, and throws it away | `favourite` |
+| `windows` | Two clicks on a title roll a window up and down. A pinned window stays with Escape | `windows-rolled`, `windows-pinned` |
+| `tunnel` | A land of its own (`-RvMap=7 -RvSize=8 -RvRelief=2`), a second start: towns grow until one has dug a tunnel. The road lies free before both ends, and the hill lies over them | whether the walls stand well in the hill: `tunnel-one`, `tunnel-other`, `tunnel-above` |
 | `language` | Game, Language, the first translation, English | `language` |
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
 | `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
 | `restart` | The second start: the map still opens with Ctrl + K. Then M is back | `restart` |
 | `host`, `guest` | Only with `Scripts/dev.sh together`: see below | `togetherhost-*`, `togetherguest-*` |
+| `server` | Only with `Scripts/dev.sh server`: see below | `joinserver-*` |
 
 - `Scripts/dev.sh together` starts two programs beside each other, for a screen 3440 wide, and prints both reports. There is only one mouse, so they take turns through the files `Saved/Tests/together-turn-1.txt` to `5`: don't touch the mouse meanwhile. What it does with the real mouse and keys, and `-RvPair` (RvPairTest.cpp) does not: open and close the game with a password in the window Play, join by typing the address, a wrong password and then the right one, get the models of an add-on that only the host has (Toy box), start a company with a password in the window Players, write to each other after Enter, show a place and go there, raise land as a guest and compare its height at the host, make the picture of the whole map as a guest, and go on alone after the host closed. Most of the time goes to that picture (25 pieces of 2048 points). When something fails without which the rest makes no sense, both stop at once. The file of the picture is taken away again. Never run in Unreal so far.
+- `Scripts/dev.sh server` builds the server without a picture (in `Packaged/Server`), gives it a new folder with the password "sesame", starts it, and lets the game join it over "Play together" with the address localhost. The game reads the welcome of the server, writes in the chat, starts a company, raises the land, and sees the time go on. Then the server is told to stop, the game shows the ways on, and goes on alone. Two more lines tell whether the server heard the player and saved its world. Without Unreal the start, the password and the stop were tried on Linux.
+- `Scripts/dev.sh newcomer` is a new player with the money of a new company who only does what the line of help says (`-RvByHelp` in `RvLineTest.cpp`): the button that it names, and the place that it shows. `newcomer.txt` has every sentence with the second at which it came, and a line with FAILED when the help does not ask for what comes next.
 - Changed keys are kept only with `-RvChecks`, in a part of the settings file of its own (`RiverfoldChecks`), so a test never touches the keys of the player.
 - `not there to click on: ...` means that no button was drawn within five seconds. Look at the picture of that check first.
 - The limits are guesses until they were measured: 1.5 ms for the strip, and 150 MB or 4% for two more loads.
@@ -257,7 +315,8 @@ The code of the game was read once for work that holds up the picture, and for w
 **The first road** (found in version 30: "Waited for PSO creation" in the log). Version 31 drew each material once behind the loading picture (`RvWarm.cpp`) and also a thick line and a picture below it (`DrawAll`). Measured on Aurora with an empty memory of the graphics card (`-clearPSODriverCache`), six lines of the test: with it, five materials were still missed and two frames waited 100 and 200 ms behind the loading picture. With `-RvNoWarm` nothing waited, and only the engine's own `DefaultLightFunctionMaterial` was missed. So the engine makes the programs of our materials early by itself, and the squares themselves asked for some that the game never needs (they move, so they have a speed). What had waited in version 30 was most likely the flat drawing, which `-RvNoWarm` does not turn off.
 
 - Since version 33 the squares are off. The thick line and the picture stay. `-RvWarm` turns the squares on, to compare.
-- `bash Scripts/dev.sh first` forgets all programs, builds the six lines and lists what was missed (material, kind of piece, step of the drawing) and which frames waited. Only `DefaultLightFunctionMaterial` may be there. If that holds in version 33 too, also for the new material `M_Wash`, `RvWarm.cpp` can go.
+- **Never use `-clearPSODriverCache` on a computer of a player.** `dev.sh first` did until 30 December 2026. The engine then empties a folder of the graphics driver. Epic does not say that it takes only the files of this game, and very likely it takes those of all games. They come back by themselves, but each game starts slower once.
+- `bash Scripts/dev.sh first` builds the six lines and lists what was missed (material, kind of piece, step of the drawing) and which frames waited. Only `DefaultLightFunctionMaterial` may be there. If that holds in version 33 too, also for the new material `M_Wash`, `RvWarm.cpp` can go.
 
 Known, and left as it is, with the reason:
 

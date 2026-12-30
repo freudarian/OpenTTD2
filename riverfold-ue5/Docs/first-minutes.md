@@ -1,6 +1,6 @@
 # The first ten minutes of a new player
 
-**The strip is built** for version 30 (`rvui/first.h`, `Ui/src/first.cpp`, drawn in `RvTips.cpp`), and never compiled in Unreal. The four words elsewhere, and what is to decide, are still only a proposal. This page says where nothing on the screen tells a new player what to do next, and the smallest help for each place.
+**The strip is built** since version 30 (`rvui/first.h`, `Ui/src/first.cpp`, drawn in `RvTips.cpp`), and the four words elsewhere are built for version 34. What is to decide is still only a proposal. This page says where nothing on the screen tells a new player what to do next, and the smallest help for each place.
 
 **How it was looked at:** the text of the code for the menu, the new game and the bars was read, and all windows of a first bus line were written out, step by step, with the clicks of `rvui/trial.h` (24 steps, from the bar to the first money). Nobody has watched a real new player yet, and no picture of the game was looked at. An hour beside somebody who has never seen it is worth more than this page.
 
@@ -64,9 +64,22 @@ One strip of paper above the build bars, with one sentence, and a cross to close
 - It never comes back after the first money of the player, in any game. That is one more value in `rvui::Taste`, "Help for the first line", with a switch in "Your choices" to see it again.
 - It can be written without Unreal: `rvui::NextStep(world, ask, hand)` gives the sentence and the button, and `trial.cpp` can check after each of its steps that the sentence asks for the step that follows.
 
-Size: about 60 lines in Ui, a test in `trial.cpp`, and 20 lines in the game to draw it. Nine sentences to translate.
+Size at first: about 60 lines in Ui, a test in `trial.cpp`, and 20 lines in the game to draw it. Nine sentences to translate.
 
-## Four words elsewhere, without the strip
+## Fewer clicks
+
+With buttons only, a first bus line took 19 clicks from the start to a bus that drives. For version 34 it takes 15:
+
+| Before | Now | Clicks less |
+| --- | --- | --- |
+| Put the tool for depots away, and then click on the depot | A click on a depot that stands there opens it, also with that tool in the hand, and the tool goes away. The words beside the mouse say so | 1 |
+| In the shop: "All cargo", and then "Passengers" | The shop begins with passengers when the nearest own stop is one for passengers | 2 |
+| Put the tool "Add stops" away, and look for Start in the window of the bus | Start is in the window of the orders and in that of "Add stops". It also puts that tool away | 1 |
+| Start could be clicked before the bus had orders, and then it drove nowhere | It is grey, and says why. "Start all" leaves such vehicles in the depot | 1, for who did that |
+
+Nothing opens by itself after a depot was built, as in the rule file about the build menus. `ui_trial_bus` and `ui_trial_tram` go the new way, the others still put each tool away by hand, so both ways stay tested. The line of help follows both.
+
+## Four words elsewhere, without the strip (built for version 34)
 
 1. **The window Orders:** when it has two stops and the vehicle still stands in the depot, the button Start is there too.
 2. **The vehicle window:** Start is grey without orders: "First give it orders: it has nowhere to go."

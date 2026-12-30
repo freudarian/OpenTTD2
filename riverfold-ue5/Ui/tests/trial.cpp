@@ -67,6 +67,7 @@ struct Screen {
 			k.more = true; k.list = k.act.with_new(k.made); k.next = 0;
 		}
 		if (!k.ok) return false;
+		if (k.act.put_away != Window::None) { if (this->hand && this->hand->ask.window == k.act.put_away) this->hand.reset(); this->bench.PutAway(k.act.put_away); }
 		if (!k.act.close && k.act.go) { Ask to = *k.act.go; if (k.act.about_new) to.about = k.made; this->Show(to); }
 		return true;
 	}
@@ -165,7 +166,7 @@ static std::string Misleads(const Screen &screen, const NextStep &step, const Tr
 		case Trial::What::Press: return !step.press ? "no button" : any([&](const Act &a) { return m.press(a) && step.press(a); }) ? "" : "another button";
 		case Trial::What::Land: return step.press || step.bar != Window::None || !screen.Now() ? "not a click on the land" : "";
 		case Trial::What::Open: return step.at && (line == Trial::Line::Aircraft || (*step.at - m.at).Length() < 40) ? "" : "another place"; // Each airport has a hangar: any of them is right.
-		case Trial::What::Escape: return step.step == At::Free || screen.bench.bar.window != Window::None ? "" : "not Escape";
+		case Trial::What::Escape: return step.step == At::Free || step.step == At::Start || screen.bench.bar.window != Window::None ? "" : "not Escape";
 		default: return "";
 	}
 }

@@ -1,5 +1,9 @@
 Game/Binaries/
-Game/Build/
+# Of Game/Build only the recorded list of programs for the graphics card is kept: Docs/next-build.md, "The long frame of a first start".
+Game/Build/*
+!Game/Build/Windows/
+Game/Build/Windows/*
+!Game/Build/Windows/PipelineCaches/
 Game/DerivedDataCache/
 Game/Intermediate/
 Game/Saved/
