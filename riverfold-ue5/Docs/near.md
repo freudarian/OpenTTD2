@@ -285,7 +285,7 @@ Looked at and left alone: the search for squares of trees takes 3 millionths of 
 
 ### Everything of 35, 36 and 37 beside version 33
 
-Counted like the table of version 35 above, after the savings below. Triangles are only those large enough to be drawn (an estimate), in the picture; shadow casters too. Parts and pieces are everything around the camera. The things of `RvNear` (banks, fences, shores) are not in it.
+Counted like the table of version 35 above, with all models up to the great works, and after the savings below. Triangles are only those large enough to be drawn (an estimate), in the picture; shadow casters too. Parts and pieces are everything around the camera. The things of `RvNear` (banks, fences, shores) are not in it.
 
 | Place, height | M triangles 33 | now | shadow casters 33 | now | parts 33 | now | pieces 33 | now | |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
