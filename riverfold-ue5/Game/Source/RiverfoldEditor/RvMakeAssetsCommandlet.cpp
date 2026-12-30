@@ -1,6 +1,7 @@
 #include "RvMakeAssetsCommandlet.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Factories/WorldFactory.h"
 #include "Factories/SoundFactory.h"
@@ -29,6 +30,7 @@
 #include "Materials/MaterialExpressionTransformPosition.h"
 #include "MeshDescription.h"
 #include "Misc/PackageName.h"
+#include "Misc/Paths.h"
 #include "StaticMeshAttributes.h"
 #include "UObject/SavePackage.h"
 #include "rvart/night.h"
@@ -258,8 +260,8 @@ float2 id = float2(floor((F.x + shift) / size.x), floor(F.y / size.y));
 float2 in2 = float2(F.x + shift, F.y) - id * size;
 float edge = min(min(in2.x, size.x - in2.x), min(in2.y, size.y - in2.y));
 /* Some fields are divided once more. */
-float half1 = size.x * 0.5, cut = step(RvHash(id + block * 31 + 5), 0.4);
-edge = min(lerp(edge, min(edge, abs(in2.x - half1)), cut), (0.5 - max(inblock.x, inblock.y)) * 1500); id.x += 0.5 * cut * step(half1, in2.x);
+float middle = size.x * 0.5, cut = step(RvHash(id + block * 31 + 5), 0.4);
+edge = min(lerp(edge, min(edge, abs(in2.x - middle)), cut), (0.5 - max(inblock.x, inblock.y)) * 1500); id.x += 0.5 * cut * step(middle, in2.x);
 float pick = RvHash(id * 2 + block * 31);
 float3 crop = pick < 0.24 ? float3(0.31, 0.225, 0.085) : pick < 0.42 ? float3(0.098, 0.148, 0.034) : pick < 0.56 ? float3(0.128, 0.084, 0.050) : pick < 0.66 ? float3(0.34, 0.285, 0.060) : pick < 0.86 ? float3(0.074, 0.128, 0.027) : meadow;
 float rows = sin((pick > 0.5 ? F.x : F.y) * 4.2);
@@ -276,7 +278,7 @@ meadow = lerp(meadow, pasture, open1);
 float puddle = smoothstep(0.52, 0.60, RvFbm(P / 11));
 meadow = lerp(meadow, lerp(float3(0.105, 0.115, 0.040), float3(0.040, 0.048, 0.030), puddle) * (0.8 + 0.4 * near1), marsh * 0.9);
 float3 col = lerp(meadow, crop, saturate(farm * 3 - 1.2));
-
+)") TEXT(R"(
 /* Woods. The floor shows between the trees near the camera. From higher up it takes the colour of the trees, and where they are too small to draw it is what you see of
  * trees and floor together: measured, so that nothing jumps where the trees end. Groups of one kind have their own colour, as on the land. */
 float3 floor3 = lerp(float3(0.050, 0.070, 0.018), float3(0.085, 0.066, 0.030), near1);

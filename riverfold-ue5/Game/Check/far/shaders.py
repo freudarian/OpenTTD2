@@ -1,6 +1,7 @@
 """Takes the sums of the ground out of RvMakeAssetsCommandlet.cpp and writes them as C++, so that a program can draw with them. shaders.py COMMANDLET.cpp OUT.inc"""
 import re, sys
 S = open(sys.argv[1], encoding='utf8').read()
+S = S.replace(')") TEXT(R"(', '') # A long text in two parts, for the compiler of Windows.
 def raw(start):
     i = S.index(start); a = S.index('TEXT(R"(', i) + 8; return S[a:S.index(')")', a)]
 def cpp(t):
