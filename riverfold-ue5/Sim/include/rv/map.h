@@ -163,6 +163,7 @@ public:
 	/** Makes a map. Gives nothing if progress stopped it. The choices must have no Problem(). */
 	static std::shared_ptr<const MapPlan> Make(const MapChoices &choices, const Parallel &parallel, const MapProgress &progress = {});
 
+	void Corners(int x, int y, double *out) const; ///< Exactly Height() at the corners of a square metre: (x, y), (x + 1, y), (x, y + 1) and (x + 1, y + 1). In half the time.
 	double Height(double x, double y) const;  ///< The land, anywhere. Beyond the map it goes on as scenery.
 	void Heights(int x0, int y0, int size, float *out) const; ///< A square of whole metres, row by row: exactly the same as Height, but quicker.
 	/** Height of the river, lake or sea here, or NO_WATER. */

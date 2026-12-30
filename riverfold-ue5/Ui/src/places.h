@@ -19,6 +19,8 @@ Sheet MakeWaypoint(const rv::World &w, const Ask &ask);
 /** The own vehicles whose next stop is this station, the first one on top. */
 Part BoardOf(const rv::World &w, const Ask &ask, const rv::Station &station);
 Sheet MakeStation(const rv::World &w, const Ask &ask);
+/** Adds a sentence for each open subsidy that this place asks for, or that begins here. A click opens the list. */
+void AddWishes(Part &part, const rv::World &w, const Ask &ask, const rv::Party &party);
 
 /** Another window for the same player. */
 inline Ask OpenAt(const Ask &ask, Window window, uint32_t about = 0) { Ask a; a.window = window; a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.host = ask.host; a.taste = ask.taste; a.about = about; return a; }

@@ -231,6 +231,7 @@ struct House { Vec3 p; float turn, size; uint8_t kind; };
 using HousesPtr = std::shared_ptr<const std::vector<House>>;
 
 Hit NearestOf(const Edge &edge, Vec2 p, bool tunnels = true); ///< The place on this edge.
+bool CloserThan(const Edge &edge, Vec2 p, double reach); ///< Exactly NearestOf(edge, p, false).distance < reach, and quick for those that lie far away.
 
 constexpr int32_t TRACK_APART = 5500;  ///< Millimetres between two tracks beside each other: room for signals and for two bridges.
 constexpr int32_t HIGHWAY_APART = 15000; ///< And between the two halves of a highway.

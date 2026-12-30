@@ -34,6 +34,18 @@ double Noise(double x, double y, uint32_t seed)
 	return 1.6 * Lerp(Lerp(a, b, su), Lerp(c, d, su), sv);
 }
 
+void NoiseCorners(int x0, int y0, double size, uint32_t seed, double *out)
+{
+	const double xs[2] = {x0 / size, (x0 + 1) / size}, ys[2] = {y0 / size, (y0 + 1) / size}, fx = std::floor(xs[0]), fy = std::floor(ys[0]);
+	if (std::floor(xs[1]) != fx || std::floor(ys[1]) != fy) { for (int k = 0; k < 4; k++) out[k] = Noise(xs[k & 1], ys[k >> 1], seed); return; }
+	const int32_t ix = int32_t(fx), iy = int32_t(fy);
+	const uint32_t ha = Hash(ix, iy, seed), hb = Hash(ix + 1, iy, seed), hc = Hash(ix, iy + 1, seed), hd = Hash(ix + 1, iy + 1, seed);
+	for (int k = 0; k < 4; k++) {
+		const double u = xs[k & 1] - fx, v = ys[k >> 1] - fy, su = u * u * u * (u * (u * 6 - 15) + 10), sv = v * v * v * (v * (v * 6 - 15) + 10);
+		out[k] = 1.6 * Lerp(Lerp(Slope(ha, u, v), Slope(hb, u - 1, v), su), Lerp(Slope(hc, u, v - 1), Slope(hd, u - 1, v - 1), su), sv);
+	}
+}
+
 NoiseRow::NoiseRow(int x0, int count, double size, uint32_t seed) : size(size), seed(seed), at(size_t(count))
 {
 	for (int n = 0; n < count; n++) {
@@ -139,6 +151,7 @@ double Terrain::Height(double x, double y) const
 	if (const int i = InTile(ix), j = InTile(iy); i < TILE - 1 && j < TILE - 1) {
 		const TilePtr tile = this->edited.load(std::memory_order_relaxed) == 0 ? nullptr : this->Find(TileOf(ix), TileOf(iy));
 		if (const int at = j * TILE + i; tile) return Lerp(Lerp(tile->Height(at), tile->Height(at + 1), u), Lerp(tile->Height(at + TILE), tile->Height(at + TILE + 1), u), v);
+		if (this->map) { double z[4]; this->map->Corners(ix, iy, z); return Lerp(Lerp(float(z[0]), float(z[1]), u), Lerp(float(z[2]), float(z[3]), u), v); }
 		return Lerp(Lerp(float(this->Generated(ix, iy)), float(this->Generated(ix + 1, iy)), u), Lerp(float(this->Generated(ix, iy + 1)), float(this->Generated(ix + 1, iy + 1)), u), v);
 	}
 	return Lerp(Lerp(this->Sample(ix, iy), this->Sample(ix + 1, iy), u), Lerp(this->Sample(ix, iy + 1), this->Sample(ix + 1, iy + 1), u), v);
@@ -740,7 +753,7 @@ void Terrain::Release(const std::vector<int> &which, const std::vector<Corridor>
 void Terrain::Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log)
 {
 	constexpr double MARGIN = 1.5; // A point of the land also carries the metre beside it.
-	struct Open { int tile; TilePtr old; std::shared_ptr<LandWork> now; };
+	struct Open { int tile; TilePtr old; std::shared_ptr<LandWork> now; std::vector<float> made; }; ///< Made: the heights of new land, all at once, because that is quicker than each point for each triangle.
 	std::map<int, Open> open;
 	Open *last = nullptr; // Triangles lie together, so the tile is mostly the same as before.
 	for (const Triangle &t : triangles) {
@@ -761,11 +774,19 @@ void Terrain::Clear(const std::vector<Triangle> &triangles, double below, std::v
 				if (!last || last->tile != tile) {
 					auto [found, fresh] = open.try_emplace(tile);
 					last = &found->second;
-					if (fresh) { last->tile = tile; last->old = this->Find(TileOf(x), TileOf(y)); }
+					if (fresh) {
+						last->tile = tile; last->old = this->Find(TileOf(x), TileOf(y));
+						if (!last->old && this->map) { const LandRect r = TileRect(tile); last->made.resize(TILE * TILE); this->map->Heights(r.x0, r.y0, TILE, last->made.data()); }
+					}
 				}
-				float now = last->now ? last->now->height[at] : last->old ? last->old->Height(at) : float(this->Generated(x, y));
+				const float now = last->now ? last->now->height[at] : last->old ? last->old->Height(at) : last->made.empty() ? float(this->Generated(x, y)) : last->made[size_t(at)];
 				if (now <= z) continue;
-				if (!last->now) last->now = this->CopyOrGenerate(TileOf(x), TileOf(y));
+				if (!last->now && last->made.empty()) last->now = this->CopyOrGenerate(TileOf(x), TileOf(y));
+				else if (!last->now) {
+					last->now = std::make_shared<LandWork>();
+					last->now->keep.fill(0);
+					for (size_t i = 0; i < last->made.size(); i++) last->now->height[i] = LandTile::Kept(last->made[i]);
+				}
 				last->now->height[at] = std::min(now, float(z));
 			}
 		}

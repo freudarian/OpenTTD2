@@ -1,5 +1,6 @@
 // Riverfold: the list of subsidies, open and won.
 #include "firm.h"
+#include "places.h"
 #include <algorithm>
 #include <cmath>
 
@@ -9,6 +10,33 @@ using namespace rv;
 
 /** A factor in per cent: "3 x", "2.5 x" */
 static std::string Times(int32_t factor) { return std::to_string(factor / 100) + (factor % 100 ? "." + std::to_string(factor % 100 / 10) : "") + " x"; }
+
+/** Why somebody asks, in a word or two. */
+static const char *Short(Want want)
+{
+	switch (want) {
+		case Want::Grow: return "Cannot grow";
+		case Want::Shops: return "Empty shops";
+		case Want::Works: return "Stands still";
+		case Want::Travel: return "Many visitors";
+		case Want::Jobs: return "Work";
+		case Want::Harbour: return "Harbour";
+		case Want::Airport: return "Airport";
+		default: return "";
+	}
+}
+
+void AddWishes(Part &part, const World &w, const Ask &ask, const Party &party)
+{
+	const Economy &e = *w.Money();
+	const Place place = w.Here();
+	for (auto &[id, s] : e.subsidies) if (s.winner == 0 && (s.to == party || s.from == party)) {
+		const std::string why = e.WhyOf(s, place);
+		Row r = Sentence((why.empty() ? "" : why + " ") + "Who brings it first from " + e.NameOf(s.from, place) + " gets " + Times(s.factor) + " the usual payment.", Tone::Good);
+		r.act = Go(OpenAt(ask, Window::Subsidies));
+		part.rows.push_back(std::move(r));
+	}
+}
 
 Sheet MakeSubsidies(const World &w, const Ask &ask)
 {
@@ -20,10 +48,10 @@ Sheet MakeSubsidies(const World &w, const Ask &ask)
 		Part list;
 		list.kind = Part::Kind::Table;
 		list.title = won ? "Won" : "Open: the first who brings it wins";
-		list.empty = !e.settings[Setting::Subsidies] ? "This game has no subsidies." : won ? "Nobody has won one now." : "No offers now. New ones come about twice a year.";
-		list.columns.resize(6);
-		static const char *const TITLES[] = {"Cargo", "From", "To", "Distance", "Pays", "Time left"}, *const WIDEST[] = {"Moonberries", "", "", "100 km", "2.5 x", "12 months"};
-		for (size_t i = 0; i < 6; i++) { list.columns[i].title = TITLES[i]; list.columns[i].widest = WIDEST[i]; }
+		list.empty = !e.settings[Setting::Subsidies] ? "This game has no subsidies." : won ? "Nobody has won one now." : "No offers now. One comes when a town or an industry lacks something.";
+		list.columns.resize(7);
+		static const char *const TITLES[] = {"Cargo", "From", "To", "Distance", "Pays", "Time left", "Why"}, *const WIDEST[] = {"Moonberries", "", "", "100 km", "2.5 x", "12 months", "Many visitors"};
+		for (size_t i = 0; i < 7; i++) { list.columns[i].title = TITLES[i]; list.columns[i].widest = WIDEST[i]; }
 		list.columns[1].grows = list.columns[2].grows = true;
 		list.columns[3].right = list.columns[4].right = list.columns[5].right = true;
 		if (won) { list.columns[3].title = "Company"; list.columns[3].widest = "Company 100 Lines"; list.columns[3].right = false; }
@@ -62,6 +90,9 @@ Sheet MakeSubsidies(const World &w, const Ask &ask)
 			if (months > 2) left.text = Count(months) + " months";
 			left.share = std::clamp(days / (365.0 * year), 0.0, 1.0);
 			r.cells.push_back(left);
+			Cell why = Say(Short(sub->want), Tone::Dim);
+			why.tip = e.WhyOf(*sub, place);
+			r.cells.push_back(why);
 			list.rows.push_back(std::move(r));
 		}
 		s.parts.push_back(std::move(list));

@@ -426,6 +426,8 @@ private:
 	void SiteChanged(const Party &party) override;
 	void Claims(const Party &party, Cargo kind, std::vector<Claim> &out) const override;
 	void Arrive(uint32_t station, Packet packet) override;
+	std::vector<Cargo> Lacks(uint32_t town) const override;
+	Want Draws(uint32_t town) const override;
 	void Merged(uint8_t from, uint8_t to) override;
 	void Closed(uint8_t company) override;
 	uint8_t payer = 1;                                   ///< The company of the command that is running.

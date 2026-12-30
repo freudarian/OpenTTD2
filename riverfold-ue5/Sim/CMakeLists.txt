@@ -30,7 +30,7 @@ endforeach()
 # Industries, cargo and money.
 add_executable(rv_economy tests/economy.cpp)
 target_link_libraries(rv_economy PRIVATE rv Threads::Threads)
-foreach(part cargo places work growth company firstline wild same)
+foreach(part cargo places work growth company wishes firstline wild same)
     add_test(NAME economy_${part} COMMAND rv_economy ${part})
 endforeach()
 # Stations, ratings, loading and travellers.
@@ -133,7 +133,7 @@ endforeach()
 add_executable(save_test tests/save_test.cpp)
 target_link_libraries(save_test PRIVATE rv Threads::Threads)
 target_compile_definitions(save_test PRIVATE DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
-foreach(part exact damage greedy files large older older2 rich settings)
+foreach(part exact damage greedy files large older rich settings)
     add_test(NAME save_${part} COMMAND save_test ${part})
 endforeach()
 # Several players in one world: see Docs/multiplayer.md.

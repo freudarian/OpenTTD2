@@ -337,6 +337,19 @@ static void TestGround()
 /** Beyond the edge of the map the picture goes on with land like that in it. */
 static void TestEdge()
 {
+	{
+		auto map = MapPlan::Make(Some(9, 4, Relief::Mountains, Climate::Mild), Threads);
+		Random r;
+		r.state = 5;
+		int other = 0;
+		for (int k = 0; k < 60000; k++) {
+			const int x = int(r.Below(6600)) - 3300, y = int(r.Below(6600)) - 3300; // Also beyond the grid.
+			double z[4];
+			map->Corners(x, y, z);
+			for (int c = 0; c < 4; c++) other += z[c] != map->Height(x + (c & 1), y + (c >> 1));
+		}
+		Check(other == 0, "four corners at once are exactly the same", other);
+	}
 	for (int size : {2, 8}) {
 		auto map = MapPlan::Make(Some(4, size, Relief::Hilly, Climate::Mild), Threads);
 		const double half = size * 500.0;

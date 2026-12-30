@@ -1517,16 +1517,13 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		const double metres = (l.at[0] - l.at[1]).Length(), have = double(l.vehicles.size());
 		const Outlook now = OutlookOf(l.kind, l.cargo, double(comes), metres, t.room, t.kmh, t.running, PayOf(*this->economy), have), then = OutlookOf(l.kind, l.cargo, double(comes), metres, t.room, t.kmh, t.running, PayOf(*this->economy), have + 1);
 		if (then.count <= now.count || then.profit - now.profit < (t.price + LOOP_PRICE) / 5) return;
+		if (double(won) < t.price * have / 5) return; // And only where those of now are worth their price.
 		/* More trains on a track that is there already are the best use of borrowed money. */
 		if (cash < 1000 * K) { if (AtFirst(*this->economy, this->FundsOf(r)) > 1300 * K) this->Act(r, EconomyCommand{Borrow{4 * tune::LOAN_STEP}}); return; }
 		/* An older game can have a place where both tracks go both ways: only for two trains. */
 		const size_t room_for = l.loops ? l.loops + 1 : l.loop == 1 ? 2 : 1;
 		if (l.vehicles.size() < room_for) { this->BuyFor(r, l); return; }
 		if (l.loop == 2 || (l.loop == 1 && !l.loops)) return;
-		/* A third one only where the others are worth their price. */
-		int64_t paid = 0;
-		for (uint16_t m : BestTrain(l.cargo, DateOf(this->economy->clock.calendar).year, l.cargo != Cargo::People ? 160 : 180)) paid += TrainModels()[m].price;
-		if (l.loops && won < paid * int64_t(l.vehicles.size()) / 5) return;
 		if (this->PassingLoop(r, l) && l.vehicles.size() < l.loops + 1) this->BuyFor(r, l);
 		return;
 	}

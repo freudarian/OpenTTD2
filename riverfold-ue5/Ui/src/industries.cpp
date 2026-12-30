@@ -101,6 +101,7 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 	how.rows.push_back(Sentence(e.StatusOf(i), i.state == WorkState::Working ? Tone::Good : i.state == WorkState::Building ? Tone::Normal : Tone::Warning));
 	if (i.warned >= 0) how.rows.push_back(Sentence("It closes soon when nobody comes.", Tone::Bad));
 	if (!i.change.empty()) how.rows.push_back(Sentence(i.change, Tone::Dim));
+	AddWishes(how, w, ask, {Party::Type::Industry, i.id});
 	s.parts.push_back(how);
 
 	const Industry::Month last = i.past.empty() ? Industry::Month() : i.past.back();

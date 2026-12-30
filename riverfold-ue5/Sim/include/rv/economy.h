@@ -90,6 +90,17 @@ struct News {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.day, s.kind, s.weight, s.company, s.about, s.x, s.y, s.text, s.who, s.actor, s.number); }
 };
 
+/** Why a town or an industry pays extra. New ones only at the end. */
+enum class Want : uint8_t {
+	None,    ///< Of games from before version 11.
+	Grow,    ///< A town in snow or desert stands still without it.
+	Shops,   ///< The shops of a town have nothing to sell.
+	Works,   ///< An industry waits for it.
+	Travel,  ///< Many people want to go to that town.
+	Jobs, Harbour, Airport, ///< The same, and what draws them there.
+	COUNT
+};
+
 struct Subsidy {
 	uint32_t id = 0;
 	Cargo kind = Cargo::Coal;
@@ -97,7 +108,8 @@ struct Subsidy {
 	int32_t until = 0;       ///< Day of the money clock.
 	uint8_t winner = 0;      ///< 0: still open.
 	int32_t factor = 0;      ///< Payment for the winner, in per cent.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.kind, s.from, s.to, s.until, s.winner, s.factor); }
+	Want want = Want::None;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.kind, s.from, s.to, s.until, s.winner, s.factor); a.Since(11, s.want); }
 };
 
 /** A connection that was used. */
@@ -130,6 +142,8 @@ public:
 	/** A lumber works fells trees: gives how many there were, at most @p most. -1: the world has no trees of its own yet. */
 	virtual int Fell(Vec2 /*middle*/, double /*radius*/, int /*most*/) { return -1; }
 	virtual Facts FactsOf(uint8_t /*company*/) const { return {}; }
+	virtual std::vector<Cargo> Lacks(uint32_t /*town*/) const { return {}; } ///< What this town cannot grow without, and does not get.
+	virtual Want Draws(uint32_t /*town*/) const { return Want::Travel; } ///< Why people want to go to this town.
 	/** Everything of one company now belongs to another. */
 	virtual void Merged(uint8_t /*from*/, uint8_t /*to*/) {}
 	/** The company is gone: remove its property. */
@@ -249,6 +263,7 @@ public:
 	HeadPlan PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside) const;
 	std::string StatusOf(const Industry &industry) const; ///< "Has iron ore, waits for coal."
 	int LifeOf(const Industry &industry) const; ///< 0 asleep, to 100 very busy: smoke, wheels, people.
+	std::string WhyOf(const Subsidy &, const Place &) const; ///< One sentence about who asks and why. Empty for a subsidy of an older game.
 	std::string NameOf(const Party &party, const Place &place) const;
 	Date Today() const { return DateOf(this->clock.calendar); }
 	std::vector<Score> League(const Outside &outside) const; ///< The best first.
