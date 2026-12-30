@@ -193,7 +193,9 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 		if (!R.act.Nothing())
 		{
 			/* What a tool of a bar builds: the bench hears how it went, and other windows open beside the bar. */
+			bBenchActs = bOfBar;
 			const bool bOk = DoUi(R.act, bOfBar ? -1 : Slot);
+			bBenchActs = false;
 			if (bOfBar && !R.act.commands.empty()) { BenchDone += bOk; World->WithWorld([&](const rv::World& W) { Bench.Built(W, bOk); }); SyncBench(); }
 		}
 		if (R.ask && HasHand()) { UiAsked = *R.ask; UiAskedSlot = Slot; bUiAsked = true; UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiArea.clear(); }
@@ -237,6 +239,7 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 	if (Act.run) if (const std::string Wrong = Act.run(); !Wrong.empty()) { Tell(Words(Wrong), false); return false; }
 	if (World->IsGone()) return true; // It was the way out of this world.
 	FUiWork Work;
+	Work.bBench = bBenchActs;
 	Work.bShelf = Panes.IsValidIndex(PaneOf(Slot)) && Panes[PaneOf(Slot)].bShelf; // Rules of the next game: no world hears of them.
 	Work.Act = Act; Work.Slot = Slot; Work.bInPlace = bInPlace; Work.List = Act.commands;
 	return GoOnUi(MoveTemp(Work));
@@ -284,7 +287,9 @@ void ARvPlayer::HearHost(uint32 Number, const rv::Result& R)
 	FUiWork Work = MoveTemp(Found->second);
 	UiWaits.erase(Found);
 	HearUi(Work, R);
-	GoOnUi(MoveTemp(Work));
+	const bool bBench = Work.bBench;
+	/* What the tool of a bar thought to have built is not there: its line does not go on from there. */
+	if (!GoOnUi(MoveTemp(Work)) && bBench && Bench.hand) { World->WithWorld([&](const rv::World& W) { Bench.Built(W, false); }); SyncBench(); }
 }
 
 void ARvPlayer::EndUi(const FUiWork& Work)

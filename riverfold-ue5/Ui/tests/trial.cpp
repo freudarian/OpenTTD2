@@ -1,5 +1,6 @@
 // Whole lines, built only with the clicks of a player: rvui/trial.h, without a picture. What the game does with the mouse, this does with the same acts.
 #include "look.h"
+#include "rvui/together.h"
 #include "rvui/trial.h"
 #include "rvui/vehicles.h"
 
@@ -13,6 +14,11 @@ struct Screen {
 	std::optional<Hand> hand;              ///< Of a window, such as "Add stops".
 	std::vector<Ask> open;
 	std::string said;
+	std::function<Together::Answer(const Command &)> order; ///< Of a guest: it only asks the host.
+	/** A click that is being carried out. As a guest it waits after each command, as ARvPlayer::GoOnUi does. */
+	struct Work { Act act; std::vector<Command> list; size_t next = 0; bool more = false, ok = true; uint32_t made = 0; };
+	std::map<uint32_t, Work> waits;
+	int answers = 0;
 
 	const Hand *Now() const { return this->hand ? &*this->hand : this->bench.hand ? &*this->bench.hand : nullptr; }
 	Trial::View View() const
@@ -29,13 +35,42 @@ struct Screen {
 	}
 	bool Carry(const Act &act)
 	{
-		uint32_t made = 0;
+		Work k;
+		k.act = act; k.list = act.commands;
+		return this->GoOn(std::move(k));
+	}
+	void Hear(Work &k, const Result &r)
+	{
+		if (r.ok) { if (!k.more) k.made = r.id; return; }
+		this->said = r.message; k.ok = false; k.next = k.list.size();
+	}
+	bool GoOn(Work k)
+	{
 		const Parallel threads = Threads;
-		for (const Command &c : act.commands) { const Result r = this->w.Do(c, threads); if (!r.ok) { this->said = r.message; return false; } made = r.id; }
-		if (act.with_new) for (const Command &c : act.with_new(made)) if (const Result r = this->w.Do(c, threads); !r.ok) { this->said = r.message; return false; }
-		if (act.close) return true;
-		if (act.go) { Ask to = *act.go; if (act.about_new) to.about = made; this->Show(to); }
+		for (;;) {
+			while (k.next < k.list.size()) {
+				const Command c = k.list[k.next++];
+				const Together::Answer a = this->order ? this->order(c) : Together::Answer{false, 0, this->w.Do(c, threads)};
+				if (a.sent) { this->waits.emplace(a.number, std::move(k)); return true; }
+				this->Hear(k, a.result);
+			}
+			if (k.more || !k.ok || !k.act.with_new) break;
+			k.more = true; k.list = k.act.with_new(k.made); k.next = 0;
+		}
+		if (!k.ok) return false;
+		if (!k.act.close && k.act.go) { Ask to = *k.act.go; if (k.act.about_new) to.about = k.made; this->Show(to); }
 		return true;
+	}
+	/** The host has answered. */
+	void Answered(uint32_t number, const Result &r)
+	{
+		const auto found = this->waits.find(number);
+		if (found == this->waits.end()) return;
+		Work k = std::move(found->second);
+		this->waits.erase(found);
+		this->answers++;
+		this->Hear(k, r);
+		this->GoOn(std::move(k));
 	}
 	/** Every act that a click in a window can have, on what is not grey. */
 	static std::vector<Act> All(const Sheet &s)
@@ -80,12 +115,11 @@ struct Screen {
 	}
 };
 
-static void Play(World &w, Trial::Line line)
+/** @param wait Lets so many steps pass in the world. 0: only a moment. */
+static void Play(Screen &screen, Trial::Line line, const std::function<void(int steps)> &wait)
 {
-	Screen screen{w, {}, {}, {}, {}, {}};
-	const auto taste = std::make_shared<Taste>();
-	screen.me.company = 1; screen.me.player = 1; screen.me.taste = taste;
-	const Parallel threads = Threads;
+	World &w = screen.w;
+	screen.me.taste = std::make_shared<Taste>();
 	Trial trial(line);
 	int days = 0;
 	double slowest = 0;
@@ -103,7 +137,7 @@ static void Play(World &w, Trial::Line line)
 				for (auto &[id, b] : w.Stops()->Plan()->berths) if (w.Stops()->Plan()->owners.at(b.station) == 1) std::printf("     stop %u of %u: edge %u, %.0f to %.0f, side %d\n", id, b.station, b.edge, b.from, b.to, int(b.side));
 				for (auto &[id, y] : w.Roads()->Plan()->yards) if (y.company == 1) std::printf("     depot %u: edge %u at %.0f, side %d\n", id, y.edge, y.s, int(y.side));
 			}
-			if (m.what == Trial::What::Failed) for (auto &[id, owner] : w.Stops()->Plan()->owners) if (owner == 1) { Ask b = screen.me; b.window = Window::Station; b.about = id; Show(Make(w, b)); }
+			if (m.what == Trial::What::Failed) for (auto &[id, owner] : w.Stops()->Plan()->owners) if (owner == screen.me.company) { Ask b = screen.me; b.window = Window::Station; b.about = id; Show(Make(w, b)); }
 			Check(m.what == Trial::What::Done, std::string("a whole line, only with clicks: ") + Trial::NameOf(line));
 			return;
 		}
@@ -115,10 +149,51 @@ static void Play(World &w, Trial::Line line)
 			case Trial::What::Turn: if (screen.bench.hand) Wheel(*screen.bench.hand, m.steps); break;
 			case Trial::What::Escape: screen.Escape(); break;
 			case Trial::What::Open: screen.Show(m.open); break;
-			default: for (int i = 0; i < m.days * World::MONTH / 30; i++) { w.Step(&threads); w.changed.clear(); } days += m.days; break;
+			default: wait(m.days * World::MONTH / 30); days += m.days; break;
 		}
 	}
 	Check(false, std::string("it never ends: ") + Trial::NameOf(line));
+}
+
+/** The same clicks by somebody who joined the game of another player, over a real line inside this computer: every command goes to the host first. */
+static void PlayAsGuest(std::unique_ptr<World> world, Trial::Line line)
+{
+	Together host("trial 1", Threads), guest("trial 1", Threads);
+	auto frame = [&](double seconds) { host.Update(seconds); guest.Update(seconds); for (Together *t : {&host, &guest}) if (World *w = t->Now()) w->changed.clear(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+	auto until = [&](const std::function<bool()> &good, double seconds) { for (const double end = Now() + 40000; Now() < end;) { if (good()) return true; frame(seconds); } return good(); };
+	auto press = [&](Together &t, Window window, const std::string &what, const Given &g) {
+		Ask a; a.window = window; a.company = t.Company(); a.player = t.Player();
+		const Sheet s = t.Make(a);
+		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.text == what || b.tip == what) { const Act act = b.Do(g); if (act.run) act.run(); for (const Command &c : act.commands) t.Do(c); return true; }
+		return false;
+	};
+	host.save_every = guest.save_every = 0;
+	host.Begin(std::move(world), 1);
+	Given port;
+	port.number = 28490 + int(line);
+	press(host, Window::Play, "Only to change when another program uses this number", port);
+	const std::string no = host.Open();
+	Check(no.empty(), "the host is open " + no);
+	guest.Join("127.0.0.1:" + std::to_string(port.number));
+	Check(until([&] { return guest.Is() == Together::Role::Guest && guest.Now() && guest.Status().empty(); }, 0.004), "the guest is in " + guest.Status());
+	if (guest.Is() != Together::Role::Guest) return;
+	press(guest, Window::Players, "New company", {});
+	Check(until([&] { return guest.Company() > 1; }, 0.004), "with a company of its own", guest.Company());
+	Screen screen{*guest.Now(), {}, {}, {}, {}, {}, {}, {}, 0};
+	screen.me.company = guest.Company(); screen.me.player = guest.Player();
+	screen.order = [&](const Command &c) { return guest.Do(c); };
+	guest.answered = [&](uint32_t number, const Result &r) { screen.Answered(number, r); };
+	Play(screen, line, [&](int steps) {
+		const uint64_t to = guest.Now()->tick + std::max(steps, 2);
+		if (steps > 20) host.Speed(1000);
+		until([&] { return guest.Now()->tick >= to; }, World::STEP);
+		if (steps > 20) host.Speed(100);
+	});
+	Check(screen.waits.empty() && screen.answers > 5, "the host answered every click", screen.answers);
+	host.Pause(true);
+	Check(until([&] { return guest.Paused() && guest.Now()->tick == host.Now()->tick; }, 0.004), "both stand still at the same moment", double(host.Now()->tick) - double(guest.Now()->tick));
+	Check(guest.Now()->Digest() == host.Now()->Digest(), "both have the same world");
+	guest.answered = nullptr;
 }
 
 } // namespace rvui
@@ -126,7 +201,9 @@ static void Play(World &w, Trial::Line line)
 int main(int argc, char **argv)
 {
 	using namespace rvui;
-	const std::string part = argc > 1 ? argv[1] : "";
+	std::string part = argc > 1 ? argv[1] : "";
+	const bool guest = part.starts_with("guest_");
+	if (guest) part = part.substr(6);
 	for (int i = 0; i < int(Trial::Line::COUNT); i++) if (part.empty() || part == Trial::NameOf(Trial::Line(i))) {
 		/* A world as a new game has it: towns, industries, and nobody at work yet. */
 		MapChoices c;
@@ -134,10 +211,15 @@ int main(int argc, char **argv)
 		NewGame g;
 		g.map = MapPlan::Make(c, Threads);
 		g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
-		World w(g, Threads);
+		auto world = std::make_unique<World>(g, Threads);
+		World &w = *world;
 		const Parallel threads = Threads;
-		for (int n = 0; n < World::MONTH; n++) { w.Step(&threads); w.changed.clear(); }
-		Play(w, Trial::Line(i));
+		auto wait = [&](int steps) { for (int n = 0; n < steps; n++) { w.Step(&threads); w.changed.clear(); } };
+		wait(World::MONTH);
+		if (guest) { PlayAsGuest(std::move(world), Trial::Line(i)); continue; }
+		Screen screen{w, {}, {}, {}, {}, {}, {}, {}, 0};
+		screen.me.company = 1; screen.me.player = 1;
+		Play(screen, Trial::Line(i), wait);
 	}
 	std::printf("%d failed\n", failures);
 	return failures != 0;
