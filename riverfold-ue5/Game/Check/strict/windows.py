@@ -22,6 +22,7 @@ PASSED = {
     "NEAR": "Sim/src/industry.cpp",
     "SIZE": "Ui/src/console.cpp Art/src/yard.cpp",
     "byte": "Art/src/shape.cpp",
+    "errno": "Sim/src/save.cpp",
 }
 
 

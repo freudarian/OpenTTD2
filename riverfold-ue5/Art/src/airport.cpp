@@ -12,7 +12,7 @@ constexpr V3 PLAIN{1, 1, 1};
 void Add(std::vector<Placement> &out, int piece, const Frame &f, V3 tint = PLAIN, V3 stretch = {1, 1, 1}, double scale = 1) { out.push_back({piece, f, scale, tint, stretch}); }
 Frame At(V3 p, double turn) { Frame f; f.o = p; return f.Turned(turn); }
 
-const Paint Tarmac = Made(Surface::Stone, 0x625F63, .92), Taxi = Made(Surface::Stone, 0x7A7674, .92), Verge = Made(Surface::Stone, 0x8D877E, .95), Slab = Made(Surface::Stone, 0xBDB6A8, .9), Joint = Made(Surface::Stone, 0x8F897E, .95), White = Made(Surface::Plain, 0xF6F1E4, .7), Yellow = Made(Surface::Plain, 0xF2B92E, .7), Red = Made(Surface::Plain, 0xD0452F, .7), Mown = Made(Surface::Plain, 0x9DBB5E, .95), Mown2 = Made(Surface::Plain, 0x8BAC51, .95), Green = Made(Surface::Plain, 0x3E7A5C, .85);
+const Paint Tarmac = Made(Surface::Stone, 0x625F63, .92), Taxi = Made(Surface::Stone, 0x7A7674, .92), Verge = Made(Surface::Stone, 0x8D877E, .95), Slab = Made(Surface::Stone, 0xBDB6A8, .9), Joint = Made(Surface::Stone, 0x8F897E, .95), White = Made(Surface::Plain, 0xF6F1E4, .7), Yellow = Made(Surface::Plain, 0xF2B92E, .7), Red = Made(Surface::Plain, 0xD0452F, .7), Mown = Made(Surface::Plain, 0x8CA552, .95), Mown2 = Made(Surface::Plain, 0x819B4B, .95), Green = Made(Surface::Plain, 0x3E7A5C, .85);
 
 /** Distance to a line, seen from above. */
 double Away(V3 p, const std::vector<V3> &line)
@@ -148,9 +148,11 @@ Shape PaveAirport(const AirportArt &a)
 		const Strip p(s, w.line.front(), w.line.back());
 		const double h = w.width / 2, l = p.length, z = .05 + .003 * i, up = .085 + .003 * i;
 		if (grass) {
-			/* Stripes as a mower leaves them. */
-			const int n = std::max(2, static_cast<int>(std::lround(l / 12)));
-			for (int k = 0; k < n; k++) for (int q = 0; q < 2; q++) p.Rect(l * k / n, l * (k + 1) / n, q ? 0 : -h, q ? h : 0, z, (k + q) % 2 ? Mown : Mown2);
+			/* Long lanes as a mower leaves them, each a little different along the way, and worn where wheels touch down. */
+			if (a.squares) { const int m = std::max(2, static_cast<int>(std::lround(l / 12))); for (int k = 0; k < m; k++) for (int q = 0; q < 2; q++) p.Rect(l * k / m, l * (k + 1) / m, q ? 0 : -h, q ? h : 0, z, Made(Surface::Plain, (k + q) % 2 ? 0x9DBB5E : 0x8BAC51, .95)); }
+			const int n = std::max(2, static_cast<int>(std::lround(l / 24))), lanes = std::max(4, static_cast<int>(std::lround(w.width / 5)));
+			if (!a.squares) for (int q = 0; q < lanes; q++) for (int k = 0; k < n; k++) p.Rect(l * k / n, l * (k + 1) / n, -h + w.width * q / lanes, -h + w.width * (q + 1) / lanes, z, (q % 2 ? Mown : Mown2).Times(r.In(.975, 1.025)));
+			if (!a.squares) for (double u : {l * .16, l * .84}) for (int k = 0; k < 9; k++) { const double at = u + r.Around(l * .05), v = r.Around(2.2), long_ = r.In(4, 11); p.Rect(at - long_ / 2, at + long_ / 2, v - .28, v + .28, z + .008 + k * .0008, Made(Surface::Plain, 0x9A9058, .95).Times(r.In(.95, 1.05))); }
 			for (double u : {3.0, l - 5.4}) for (int k = 0; k < 4; k++) p.Rect(u, u + 2.4, -h + 3 + k * (w.width - 6) / 4 + 1, -h + 3 + (k + 1) * (w.width - 6) / 4 - 1, up, White);
 			continue;
 		}

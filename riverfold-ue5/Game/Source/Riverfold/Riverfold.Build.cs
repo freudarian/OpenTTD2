@@ -15,8 +15,11 @@ public class Riverfold : ModuleRules
 		PublicIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../Sim/include")));
 		PublicIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../Art/include")));
 		PublicIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../Ui/include")));
-		PublicSystemLibraries.Add("ws2_32.lib");
-		PublicSystemLibraries.Add("bcrypt.lib"); // Keys from the system itself: secret.cpp.
+		if (Target.Platform == UnrealTargetPlatform.Win64)
+		{
+			PublicSystemLibraries.Add("ws2_32.lib");
+			PublicSystemLibraries.Add("bcrypt.lib"); // Keys from the system itself: secret.cpp.
+		}
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "ApplicationCore", "ImageCore", "RenderCore", "RHI" });
 		/* Unpacks the .ogg files of add-ons: RvOwn.cpp. Without these two lines only their .wav files play. */
 		PrivateDependencyModuleNames.Add("VorbisAudioDecoder");

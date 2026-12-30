@@ -138,7 +138,7 @@ Sheet MakeAdvice(const World &w, const Ask &ask)
 	LostWhy why;
 	if (a.kind == AdviceKind::Lost && kind == Kind::Train) why = WhyLost(w, static_cast<const RealTrain &>(*all[0]));
 	if (a.kind == AdviceKind::Lost && kind == Kind::Road) why = WhyLost(w, static_cast<const RoadVehicle &>(*all[0]));
-	if (!why.text.empty()) a.remedy = why.text;
+	if (!why.text.empty()) a.remedy = all.size() > 1 ? all[0]->name + ": " + why.text : why.text; // The others may be lost for another reason.
 	Part text;
 	Row what = Sentence(a.text);
 	what.cells[0].icon = ICONS[size_t(a.kind)];

@@ -14,6 +14,8 @@ struct DockArt {
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
 	double busy = .5;            ///< 0 to 1: how many goods stand there.
+	bool plain = false;          ///< Goods scattered over the whole deck, and nothing that grows around it, as until version 35.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from the frame. With it stones and grass lie where the walls of the dock meet the shore.
 };
 /** Origin: the middle of the side where ships lie, at the height of the deck. x points to the water, and y along it. */
 WorksLook BuildDock(const DockArt &dock, const Frame &frame);

@@ -1,6 +1,7 @@
 // Riverfold: rounded bodies of road vehicles, and panes, bands and arches that follow their shape.
 #include "rvart/safe.h"
 #include "hull.h"
+#include <algorithm>
 
 namespace rv::art {
 
@@ -343,6 +344,89 @@ void Bench(Shape &s, V3 at, double half, double way)
 	s.Box(at + V3{-.21, -half, .36}, at + V3{.21, half, .43}, Floor, .015);
 	for (int i = 0; i < 3; i++) s.Box(at + V3{-way * .22 - .015, -half, .54 + i * .13}, at + V3{-way * .22 + .015, half, .63 + i * .13}, Floor, .008);
 	for (double k : {-1.0, 1.0}) { s.Box(at + V3{-way * .22 - .03, k * (half - .06) - .02, 0}, at + V3{-way * .22 + .02, k * (half - .06) + .02, .90}, Black, .006); s.Box(at + V3{way * .15 - .02, k * (half - .06) - .02, 0}, at + V3{way * .15 + .02, k * (half - .06) + .02, .37}, Black, .006); }
+}
+
+/* ---- Paint on the sides. ---- */
+
+Painting PaintingOn(const Hull &h, double step)
+{
+	Painting p;
+	p.step = step;
+	p.on = [&h](double x, double z, double k, V3 *out) { const double t = h.OnSide(x, z); *out = h.Out(t, z, k); return h.P(t, z, k); };
+	return p;
+}
+void Painting::Tri(Shape &s, double k, V3 a, V3 b, V3 c, const Paint &paint, int deep) const
+{
+	const double ab = Len(b - a), bc = Len(c - b), ca = Len(a - c), most = std::max({ab, bc, ca});
+	if (most > this->step && deep < 9) {
+		/* Always the longest side: neighbours then share their corners. */
+		if (ab >= most) { const V3 m = (a + b) * .5; this->Tri(s, k, a, m, c, paint, deep + 1); this->Tri(s, k, m, b, c, paint, deep + 1); }
+		else if (bc >= most) { const V3 m = (b + c) * .5; this->Tri(s, k, a, b, m, paint, deep + 1); this->Tri(s, k, a, m, c, paint, deep + 1); }
+		else { const V3 m = (c + a) * .5; this->Tri(s, k, a, b, m, paint, deep + 1); this->Tri(s, k, m, b, c, paint, deep + 1); }
+		return;
+	}
+	V3 n[3], p[3];
+	const V3 in[3] = {a, b, c};
+	for (int i = 0; i < 3; i++) { p[i] = this->on(in[i].x, in[i].y, k, n + i); p[i] = p[i] + n[i] * this->lift; }
+	Facing(s, p[0], p[1], p[2], p[2], n[0], n[1], n[2], n[2], paint);
+}
+void Painting::Patch(Shape &s, V3 middle, std::span<const V3> corners, const Paint &paint) const
+{
+	for (double k : {1.0, -1.0}) for (size_t i = 0; i < corners.size(); i++) { V3 a = corners[i], b = corners[(i + 1) % corners.size()]; a.z = b.z = middle.z = 0; this->Tri(s, k, middle, a, b, paint); }
+}
+void Painting::Spot(Shape &s, V3 at, double rx, double rz, const Paint &paint, double lean, int sides) const
+{
+	std::vector<V3> round;
+	const double c = std::cos(lean), q = std::sin(lean);
+	for (int i = 0; i < sides; i++) { const double a = 2 * Pi * i / sides, x = rx * std::cos(a), z = rz * std::sin(a); round.push_back({at.x + x * c - z * q, at.y + x * q + z * c, 0}); }
+	this->Patch(s, at, round, paint);
+}
+void Painting::Line(Shape &s, std::span<const V3> path, const Paint &paint) const
+{
+	std::vector<V3> up, down;
+	for (size_t i = 0; i < path.size(); i++) {
+		V3 way = path[std::min(i + 1, path.size() - 1)] - path[i > 0 ? i - 1 : 0]; way.z = 0; way = Norm(way);
+		const V3 at{path[i].x, path[i].y, 0}, side{-way.y, way.x, 0};
+		up.push_back(at + side * path[i].z); down.push_back(at - side * path[i].z);
+	}
+	for (double k : {1.0, -1.0}) for (size_t i = 0; i + 1 < path.size(); i++) { this->Tri(s, k, down[i], down[i + 1], up[i + 1], paint); this->Tri(s, k, down[i], up[i + 1], up[i], paint); }
+}
+void Painting::Bison(Shape &s, V3 at, double q, const Paint &paint) const
+{
+	const auto p = [&](double x, double z, double wide = 0) { return V3{at.x + x * q, at.y + z * q, wide * q}; };
+	const V3 body[] = {p(-.44, .02), p(-.40, .13), p(-.22, .17), p(-.04, .22), p(.10, .31), p(.22, .31), p(.32, .24), p(.42, .16), p(.50, .06), p(.50, -.08), p(.43, -.19), p(.35, -.17), p(.27, -.13), p(.14, -.16), p(-.10, -.11), p(-.26, -.09), p(-.40, -.12), p(-.46, -.08)};
+	this->Patch(s, p(.05, .05), body, paint);
+	const V3 horn[] = {p(.36, .17, .028), p(.43, .22, .026), p(.49, .24, .018), p(.52, .31, .004)}, tail[] = {p(-.42, .10, .012), p(-.50, .05, .012), p(-.52, -.08, .020), p(-.52, -.13, .006)};
+	this->Line(s, horn, paint); this->Line(s, tail, paint);
+	for (double x : {-.40, -.29, .13, .23}) { const V3 leg[] = {p(x, -.07, .042), p(x - .015, -.22, .026), p(x, -.35, .026)}; this->Line(s, leg, paint); }
+}
+void Painting::Swift(Shape &s, V3 at, double q, double lean, const Paint &paint) const
+{
+	const double c = std::cos(lean), w = std::sin(lean);
+	const auto p = [&](double x, double z, double wide = 0) { return V3{at.x + (x * c - z * w) * q, at.y + (x * w + z * c) * q, wide * q}; };
+	/* Long wings like a sickle, and a forked tail. */
+	const V3 body[] = {p(.34, .02, .004), p(.26, .01, .05), p(.12, 0, .075), p(-.08, -.02, .055), p(-.24, -.04, .028)}, up[] = {p(.14, .03, .07), p(.02, .22, .055), p(-.18, .38, .035), p(-.46, .47, .002)}, down[] = {p(.10, -.03, .06), p(-.04, -.16, .045), p(-.20, -.24, .028), p(-.42, -.28, .002)};
+	this->Line(s, body, paint); this->Line(s, up, paint); this->Line(s, down, paint);
+	for (double e : {1.0, -1.0}) { const V3 tail[] = {p(-.20, -.035, .024), p(-.34, -.05 + e * .04, .016), p(-.46, -.06 + e * .09, .002)}; this->Line(s, tail, paint); }
+}
+void Painting::Wagtail(Shape &s, V3 at, double q, const Paint &paint, const Paint &breast) const
+{
+	const auto p = [&](double x, double z, double wide = 0) { return V3{at.x + x * q, at.y + z * q, wide * q}; };
+	const V3 tail[] = {p(-.10, .02, .045), p(-.30, .08, .034), p(-.52, .16, .026)}, bill[] = {p(.34, .22, .022), p(.44, .21, .003)};
+	this->Line(s, tail, paint); this->Line(s, bill, paint);
+	for (double x : {.02, .10}) { const V3 leg[] = {p(x, -.08, .012), p(x + .02, -.26, .010)}; const V3 foot[] = {p(x - .03, -.26, .010), p(x + .07, -.26, .008)}; this->Line(s, leg, paint); this->Line(s, foot, paint); }
+	this->Spot(s, p(.06, .03), .21 * q, .125 * q, paint, .30); this->Spot(s, p(.27, .21), .088 * q, .080 * q, paint);
+	Painting over = *this; over.lift += .006;
+	over.Spot(s, p(.15, .02), .085 * q, .07 * q, breast, .5); over.Spot(s, p(.29, .225), .018 * q, .018 * q, breast, 0, 8);
+}
+void Painting::Stork(Shape &s, V3 at, double q, const Paint &paint, const Paint &bill, const Paint &cloth) const
+{
+	const auto p = [&](double x, double z, double wide = 0) { return V3{at.x + x * q, at.y + z * q, wide * q}; };
+	const V3 neck[] = {p(.10, .02, .050), p(.24, .06, .026), p(.36, .10, .020)}, beak[] = {p(.39, .10, .018), p(.58, .06, .003)}, legs[] = {p(-.16, -.01, .016), p(-.36, -.02, .010), p(-.52, -.01, .012)};
+	const V3 front[] = {p(.10, .03, .075), p(.02, .18, .070), p(-.12, .32, .055), p(-.24, .40, .010)}, behind[] = {p(.12, .03, .05), p(.12, .20, .050), p(.05, .34, .035), p(-.02, .42, .006)}, rope[] = {p(.52, .072, .005), p(.52, -.05, .005)};
+	this->Line(s, legs, bill); this->Line(s, beak, bill); this->Line(s, rope, paint); this->Line(s, behind, paint); this->Line(s, front, paint); this->Line(s, neck, paint);
+	this->Spot(s, p(0, 0), .19 * q, .070 * q, paint, .08); this->Spot(s, p(.38, .105), .036 * q, .032 * q, paint);
+	const V3 sack[] = {p(.52, -.04), p(.47, -.09), p(.455, -.15), p(.48, -.20), p(.52, -.215), p(.56, -.20), p(.585, -.15), p(.57, -.09)}; this->Patch(s, p(.52, -.13), sack, cloth);
 }
 
 } // namespace rv::art

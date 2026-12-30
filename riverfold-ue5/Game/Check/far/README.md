@@ -13,3 +13,5 @@ The words are the climate (0 mild, 1 north, 2 south, 3 toys), kilometres, the nu
 - `MEASURE=1` gives the mean colour of woods, with trees and (`PLANTS=0`) without. They must be about the same.
 
 Light, mist and tones are set by eye to look like pictures of the game from Aurora. It doesn't draw clouds, sleepers, single pieces of houses or reflections, and it says nothing about speed. A tree has at most 160 triangles here.
+
+`same.sh OLD.cpp` compares the colours of land, water and verges with those of an older `RvMakeAssetsCommandlet.cpp` (from `git show`), in 600,000 random places, and counts how many random numbers a pixel needs. For a change that must only be quicker.

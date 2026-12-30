@@ -36,6 +36,8 @@ namespace
 		FString Own = FPaths::RootDir() / TEXT("AddOns");
 #if WITH_EDITOR
 		Own = FPaths::ProjectDir() / TEXT("..") / TEXT("AddOns");
+#elif PLATFORM_MAC
+		Own = FPaths::ProjectSavedDir() / TEXT("AddOns"); // There the program may write only in its own folder.
 #endif
 		FParse::Value(FCommandLine::Get(), TEXT("RvAddOns="), Own);
 		return Own;
@@ -67,7 +69,7 @@ std::vector<std::filesystem::path> RvAddOnRoots() { return Places().addons; }
 std::filesystem::path RvFilesFolder()
 {
 	FString Folder = FPaths::RootDir() / TEXT("Files");
-#if WITH_EDITOR
+#if WITH_EDITOR || PLATFORM_MAC
 	Folder = FPaths::ProjectSavedDir() / TEXT("Files");
 #endif
 	FParse::Value(FCommandLine::Get(), TEXT("RvFiles="), Folder);

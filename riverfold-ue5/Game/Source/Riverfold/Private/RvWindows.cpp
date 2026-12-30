@@ -1,6 +1,7 @@
 // The buttons for all windows, the main menu, the newspaper, and the names on the map. The windows themselves come from the library Ui: see RvSheets.cpp.
 #include "RvPaper.h"
 #include "RvWorld.h"
+#include "RvOwn.h"
 #include "rvart/icon.h"
 #include "rvart/bar.h"
 #include "Engine/Canvas.h"
@@ -186,7 +187,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			else if (B.Value == 5 || B.Value == 6) { GRvTaste.music_loud = FMath::Clamp(GRvTaste.music_loud + (B.Value == 6 ? 1 : -1), 0, 10); GRvTaste.mute = false; }
 			else if (B.Value == 7) bMusic = !bMusic;
 			else if (B.Value >= 10 && B.Value < 13) { GRvTaste.from = rvui::MusicFrom(B.Value - 10); RvJukebox().Skip(); }
-			else if (B.Value == 9) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
+			else if (B.Value == 9) FPlatformProcess::ExploreFolder(*RvPathText(RvOwnMusic()->Folder()));
 			if (B.Value == 2 || B.Value == 5 || B.Value == 6 || B.Value >= 10) RvKeepLoud(true);
 			break;
 		case ERvAct::StationSet:

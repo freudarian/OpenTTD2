@@ -5404,6 +5404,8 @@ en Riverfold! 1
 # Sim world
 en Choose steps of 1 to 40 m.
 # to
+en So much land has been dug away in this world that no more can be shaped.
+# to
 en There is a tunnel just below.
 # to
 en Aircraft come down and go up here, so the land may not be higher.

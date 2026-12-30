@@ -14,6 +14,73 @@ constexpr double SHED_WIDE = 8, SHED_DEEP = 12, CRANE_X = -7.5;
 int CranesOf(const DockArt &d) { return d.size >= 3 ? std::max(2, static_cast<int>(d.length / 60)) : 0; }
 double CranePlace(const DockArt &d, int i) { const int n = CranesOf(d); return (i + .5) / n * d.length - d.length / 2; }
 
+/** Which squares of the deck of a deep dock are blocks, and which are streets. Counted from the quay. */
+struct DockPlan {
+	static constexpr int QUAY = 2; ///< Rows of squares along the ships.
+	int rows = 0;                  ///< Rows of blocks. 0: the dock is not deep enough.
+	int Away(int j, int ny) const { return (std::abs(2 * j - (ny - 1))) / 2; } ///< Squares from the street in the middle.
+	bool InRow(int i) const { return i >= QUAY && (i - QUAY) / 3 < this->rows && (i - QUAY) % 3 < 2; }
+	bool InBlock(int i, int j, int ny) const { const int a = this->Away(j, ny); return this->InRow(i) && a > 0 && (a - 1) % 3 < 2; }
+};
+DockPlan PlanDock(const DockArt &d, bool wood, int nx, int ny)
+{
+	DockPlan p;
+	/* At the back the houses need 23 m, with a lane before them. */
+	if (!wood && !d.plain && ny >= 5) p.rows = std::max(0, (nx - DockPlan::QUAY - 2) / 3);
+	return p;
+}
+
+/** What fills a block between the lanes. `f` is its middle, and `deep` and `wide` its size. */
+enum class Block : uint8_t { Cargo, Timber, Steel, Boats, Sheds, Park, Boxes, End };
+void FillBlock(Block what, const DockArt &d, const Frame &f, double deep, double wide, Random &r, WorksLook &out)
+{
+	std::vector<Placement> &s = out.still;
+	constexpr uint32_t TINTS[] = {0x5F8A6A, 0xB98458, 0x5F7FA0, 0xC2473A, 0xE0A93C};
+	/* Rows of the same thing. Some places are still free, more on a quiet day. */
+	auto rows = [&](int piece, double x, double y, double long_, double across, bool tinted) {
+		const int nx = std::max(1, static_cast<int>((deep - 1.5) / x)), ny = std::max(1, static_cast<int>((wide - 1.5) / y));
+		for (int j = 0; j < ny; j++) {
+			const V3 tint = tinted ? Rgb(TINTS[r.Below(5)]) : PLAIN;
+			for (int i = 0; i < nx; i++) if (r.Chance(.5 + .45 * d.busy)) Add(s, piece, f.Moved({(i + .5 - nx / 2.0) * x + r.Around(.08), (j + .5 - ny / 2.0) * y + r.Around(.08), 0}).Turned(r.Around(.03)), tint, {long_, across, 1});
+		}
+	};
+	switch (what) {
+		case Block::Cargo: rows(piece::CARGO, 5.4, 4.2, 1, 1, true); break;
+		case Block::Timber: rows(piece::PLANKS, 5.2, 3.6, 1, 1, false); break;
+		case Block::Steel: rows(piece::STEEL_STACK, 6.4, 3.8, 1, 1, true); break;
+		case Block::Boxes:
+			for (int i = 0; i < static_cast<int>((deep - 1) / 5); i++) for (int j = 0; j < static_cast<int>((wide - 1) / 2.4); j++) { const int high = r.Below(3) + (d.busy > .3); for (int l = 0; l < high; l++) Add(s, piece::CONTAINER, f.Moved({(i + .5) * 5 - static_cast<int>((deep - 1) / 5) * 2.5, (j + .5) * 2.4 - static_cast<int>((wide - 1) / 2.4) * 1.2, l * 2.3}), Rgb(TINTS[r.Below(5)]), {1, 1, 1}, .9); }
+			break;
+		case Block::Boats:
+			/* Boats out of the water for the winter, with nets to dry. */
+			for (int j = 0; j < static_cast<int>(wide / 4.4); j++) { const double y = (j + .5) * 4.4 - static_cast<int>(wide / 4.4) * 2.2; if (j % 3 == 2) { for (double x : {-5.0, 0.0, 5.0}) Add(s, piece::NET_RACK, f.Moved({x, y, 0})); continue; } for (double x : {-4.6, 4.6}) if (r.Chance(.8)) Add(s, piece::BOAT, f.Moved({x + r.Around(.4), y, .1}).Turned(r.Around(.08)), Rgb(TINTS[r.Below(5)])); }
+			for (int i = 0; i < 4; i++) Add(s, i % 2 ? piece::CRAB_POTS : piece::FISH_BOXES, f.Moved({-deep / 2 + 1.4, r.Around(wide / 2 - 2), 0}).Turned(r.In(0, 6)));
+			break;
+		case Block::Sheds: {
+			const int n = std::max(1, static_cast<int>((wide - 1) / (SHED_WIDE + .04)));
+			constexpr uint32_t WALLS[] = {0xB85A42, 0xD9A566, 0x9C4A3C, 0xE2CFAE, 0xC77B5A, 0x7F9A8C, 0xD8B98C};
+			int color = r.Below(7);
+			for (int i = 0; i < n; i++) {
+				const Frame shed = f.Moved({-deep / 2 + SHED_DEEP / 2 + .8, (i + .5 - n / 2.0) * (SHED_WIDE + .04), 0});
+				color = (color + 1 + r.Below(5)) % 7;
+				Add(s, r.Chance(.45) ? piece::HARBOUR_STORE : piece::HARBOUR_SHED, shed, Rgb(WALLS[color]));
+				out.marks.push_back({Mark::Kind::Lamp, shed.At({SHED_DEEP / 2 + .6, 0, 3.6}), 6});
+				if (r.Chance(.7)) Add(s, r.Chance(.5) ? piece::SACKS : piece::CRATES, shed.Moved({SHED_DEEP / 2 + 2.4, 2.4, 0}).Turned(r.In(0, 6)));
+			}
+			break;
+		}
+		default: {
+			/* A small garden, where people wait for their ship. */
+			const int ny = std::max(1, static_cast<int>(std::lround((wide - 1.6) / 8)));
+			for (int i = 0; i < 2; i++) for (int j = 0; j < ny; j++) Add(s, piece::LAWN, f.Moved({(i - .5) * (deep - 1.6) / 2, (j + .5) * (wide - 1.6) / ny - (wide - 1.6) / 2, .05}), PLAIN, {(deep - 1.6) / 16, (wide - 1.6) / ny / 8, 1});
+			for (double x : {-1.0, 1.0}) for (double y : {-1.0, 1.0}) Add(s, r.Chance(.5) ? piece::BIRCH : piece::BEECH, f.Moved({x * (deep / 2 - 4) + r.Around(.6), y * (wide / 2 - 3.6) + r.Around(.6), 0}).Turned(r.In(0, 6)), PLAIN, {1, 1, 1}, r.In(.62, .8));
+			Add(s, piece::ROUND_BENCH, f.Moved({0, 0, .06})); Add(s, piece::BIRCH, f.Turned(1), PLAIN, {1, 1, 1}, .7);
+			for (int i = 0; i < 6; i++) Add(s, i % 2 ? piece::FLOWERS : piece::MEADOW, f.Moved({r.Around(deep / 2 - 2), r.Around(wide / 2 - 2), .03}).Turned(r.In(0, 6)));
+			break;
+		}
+	}
+}
+
 } // namespace
 
 WorksLook BuildDock(const DockArt &d, const Frame &f)
@@ -27,7 +94,9 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	/* The deck, in squares of about 10 m. */
 	const int nx = std::max(1, static_cast<int>(std::lround(d.deep / 10))), ny = std::max(1, static_cast<int>(std::lround(d.length / 10)));
 	const double wx = d.deep / nx, wy = d.length / ny;
-	for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) Add(s, wood ? piece::DOCK_WOOD : piece::DOCK_STONE, f.Moved({-(i + .5) * wx, -half + (j + .5) * wy, 0}), PLAIN, {wx / 10, wy / 10, 1});
+	/* A deep dock is a small harbour quarter: a street along the quay, one from the land to the water, and blocks between lanes. */
+	const DockPlan plan = PlanDock(d, wood, nx, ny);
+	for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) Add(s, wood ? piece::DOCK_WOOD : piece::DOCK_STONE, f.Moved({-(i + .5) * wx, -half + (j + .5) * wy, 0}), plan.rows > 0 && !plan.InBlock(i, j, ny) ? V3{.74, .75, .79} : PLAIN, {wx / 10, wy / 10, 1});
 	/* The side for ships: fenders, bollards and ladders. */
 	const int edges = std::max(1, static_cast<int>(std::lround(d.length / 5)));
 	for (int i = 0; i < edges; i++) {
@@ -37,7 +106,6 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 		if (i % 5 == 3) { for (double z = 0; z > -3; z -= 1) Add(s, piece::LOCK_LADDER, f.Moved({-.02, y + 1.2, z - 1}).Turned(Pi)); Add(s, piece::RING_POST, f.Moved({-1.3, y + 2.1, 0}).Turned(Pi)); }
 	}
 	/* Both ends, and the way along them on the piles. */
-	const double pier = d.deep - d.shore;
 	for (double k : {1.0, -1.0}) {
 		const int n = std::max(1, static_cast<int>(std::lround(d.deep / 5)));
 		for (int i = 0; i < n; i++) Add(s, piece::QUAY_RAIL, f.Moved({-(i + .5) * d.deep / n, k * (half - .12), 0}).Turned(k * Pi / 2), wood ? Rgb(0x8A5F3E) : d.company, {1, d.deep / n / 5, 1});
@@ -74,6 +142,30 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 		taken.push_back({row - 7, row + 9.5, mid - 4.4, mid + 4.4});
 		y += k * (SHED_WIDE + .04);
 	}
+	/* The blocks. No two beside each other hold the same, and the first behind the quay is for goods. */
+	if (plan.rows > 0) {
+		std::vector<Block> before(static_cast<size_t>(ny), Block::End);
+		for (int row = 0; row < plan.rows; row++) {
+			Block last = Block::End;
+			for (int j = 0; j < ny;) {
+				if (!plan.InBlock(DockPlan::QUAY + row * 3, j, ny)) { j++; continue; }
+				int to = j;
+				while (to < ny && plan.InBlock(DockPlan::QUAY + row * 3, to, ny) && to - j < 2) to++;
+				Block what = last;
+				for (int tries = 0; tries < 20 && (what == last || what == before[static_cast<size_t>(j)] || what == Block::End || (what == Block::Boxes && d.size < 3) || (row == 0 && (what == Block::Park || what == Block::Sheds))); tries++) what = static_cast<Block>(r.Below(static_cast<int>(Block::End)));
+				if (what == Block::Boxes && d.size < 3) what = Block::Cargo;
+				const double y0 = -half + j * wy, y1 = -half + to * wy, x1 = -(DockPlan::QUAY + row * 3) * wx, x0 = x1 - 2 * wx;
+				FillBlock(what, d, f.Moved({(x0 + x1) / 2, (y0 + y1) / 2, 0}), x1 - x0, y1 - y0, r, out);
+				taken.push_back({x0 - .5, x1 + .5, y0 - .5, y1 + .5});
+				for (int k = j; k < to; k++) before[static_cast<size_t>(k)] = what;
+				last = what;
+				j = to;
+			}
+			/* Lamps in the lane behind this row. */
+			const double lane = -(DockPlan::QUAY + row * 3 + 2.5) * wx;
+			for (double y : {-half + 5, -half / 2, -5.4, 5.4, half / 2, half - 5}) if (free(lane, y, .4)) { lamp(lane, y); taken.push_back({lane - .8, lane + .8, y - .8, y + .8}); }
+		}
+	}
 	/* People wait on benches below a roof, near the quay. */
 	for (int i = 0; i < (d.size == 3 ? 2 : 1); i++) { const double y = (i == 0 ? 1 : -1) * end * (d.size == 3 ? 24 : 10.5), x = d.size == 3 ? -17.5 : -6.0; Add(s, piece::DOCK_SHELTER, f.Moved({x, y, 0}), d.company); out.marks.push_back({Mark::Kind::Lamp, f.At({x, y, 2.4}), 5}); taken.push_back({x - 3, x + 4, y - 5, y + 5}); }
 	/* Rails for the cranes. */
@@ -105,6 +197,7 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 		const double x = -(i + .5) * wx / 2 + r.Around(.6), y = -half + (j + .5) * wy / 2 + r.Around(.6), turn = r.Below(4) * Pi / 2 + r.Around(.12);
 		const int pick = r.Below(100), color2 = r.Below(5);
 		if (!free(x, y, 1.9) || std::abs(y) > half - 2.6) continue;
+		if (plan.rows > 0 && x < -DockPlan::QUAY * wx && x > -d.deep + 14) continue; // The lanes stay free.
 		const Frame at = f.Moved({x, y, 0});
 		if (pick >= 18 + 42 * d.busy) continue;
 		constexpr uint32_t TINTS[] = {0x5F8A6A, 0xB98458, 0x5F7FA0, 0xC2473A, 0xE0A93C};
@@ -124,7 +217,19 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	}
 	/* Gulls on the bollards. */
 	for (int i = 0; i < edges; i += 2) if (r.Chance(.22)) Add(s, piece::GULL, f.Moved({-.75, -half + (i + .5) * d.length / edges, wood ? .62 : .78}).Turned(r.In(0, 2 * Pi)));
-	(void)pier;
+	/* Where its walls meet the shore: loose stones at the water, and grass that grows up against them. */
+	if (d.ground && !d.plain) {
+		Random wild(d.seed * 2 + 43);
+		auto grow = [&](double x, double y) {
+			const double z = d.ground(x, y);
+			if (z < -DOCK_ABOVE - 1.0 || z > 1.5) return;
+			const double turn = wild.In(0, 2 * Pi), scale = wild.In(.8, 1.25);
+			if (z < -DOCK_ABOVE + .5) Add(s, wild.Chance(.6) ? piece::BANK_BOULDERS : piece::BANK_STONES, f.Moved({x, y, z}).Turned(turn), PLAIN, {1, 1, 1}, scale * 1.3);
+			else { constexpr int GREEN[] = {piece::MEADOW, piece::GRASS, piece::DUNE_GRASS, piece::MEADOW, piece::BUSH, piece::FERN}; const int pick = GREEN[wild.Below(6)]; Add(s, pick, f.Moved({x, y, z - .03}).Turned(turn), PLAIN, {1, 1, 1}, scale); }
+		};
+		for (double k : {1.0, -1.0}) for (double x = -d.deep; x < 0; x += 1.7) grow(x + wild.Around(.5), k * (half + 1.0 + wild.In(0, .9)));
+		for (double y = -half; y <= half; y += 2.1) if (std::abs(y) > 5.5) grow(-d.deep - .7 - wild.In(0, .8), y + wild.Around(.6));
+	}
 	return out;
 }
 
