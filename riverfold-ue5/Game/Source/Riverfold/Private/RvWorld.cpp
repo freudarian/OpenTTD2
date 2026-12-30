@@ -196,6 +196,19 @@ void ARvWorld::ClosePage() { FScopeLock Lock(&Shared->DeskLock); if (Shared->Des
 
 int32 GRvLinesMade = 0, GRvLandMade = 0, GRvTiles = 0; // Counted for -RvSlow.
 
+static bool RvTellsSlow() { static const bool bSlow = FParse::Param(FCommandLine::Get(), TEXT("RvSlow")); return bSlow; }
+void FRvSlow::Part(const TCHAR* Which)
+{
+	const double Now = FPlatformTime::Seconds();
+	if (RvTellsSlow() && Now - Mark > 0.001) Parts += FString::Printf(TEXT(" %s %.0f"), Which, (Now - Mark) * 1000);
+	Mark = Now;
+}
+FRvSlow::~FRvSlow()
+{
+	const double Took = FPlatformTime::Seconds() - Start;
+	if (RvTellsSlow() && Took > 0.004) UE_LOG(LogTemp, Display, TEXT("Riverfold slow %s: %.0f ms%s%s"), Name, Took * 1000, Parts.IsEmpty() ? TEXT("") : TEXT(":"), *Parts);
+}
+
 /* The open window of the library Ui. A step makes it again some times in a second; a click makes it at once, also while the game is paused. */
 static FCriticalSection GUiLock;
 static rvui::Ask GUiAsk[RV_PANES];
@@ -1823,7 +1836,7 @@ bool ARvWorld::Settle()
 	Stepping.Wait();
 	if (FPlatformTime::Seconds() - Waited > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold waited %.0f ms for a step"), (FPlatformTime::Seconds() - Waited) * 1000);
 	const uint64 Old = Moment->Tick;
-	if (Stepping.GetResult().Now) Adopt(Stepping.GetResult());
+	if (Stepping.GetResult().Now) { const FRvSlow Slow(TEXT("look at a new step")); Adopt(Stepping.GetResult()); }
 	Stepping = {};
 	Evening->Look();
 	/* No new step: a guest waits for the host. The picture stays at the end of the last one. */
@@ -1877,10 +1890,11 @@ void ARvWorld::Hurry(int32 Steps)
 FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 {
 	const double Start = FPlatformTime::Seconds();
-	Settle();
+	FRvSlow Slow(TEXT("click"));
+	Settle(); Slow.Part(TEXT("waits"));
 	rvui::GameLoop& Game = Evening->Loop();
 	const Command Asked{Game.together.Player(), What, Game.together.Company()};
-	const rvui::Together::Answer Answer = Game.Do(Asked);
+	const rvui::Together::Answer Answer = Game.Do(Asked); Slow.Part(TEXT("rules"));
 	FRvDone R;
 	static_cast<Result&>(R) = Answer.result;
 	/* A guest only asks. What came of it is in URvEvening::Answers later, with this number. Until then the player goes on as if it went well. */
@@ -1894,10 +1908,11 @@ FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 		if (Shared->World->Money()) Copy->Books = TakeBooks(*Shared->World);
 		Now = Copy;
 	}
+	Slow.Part(TEXT("copies"));
 	Evening->TakeDone();
 	FRvStepped Stepped{Now, Evening->TakeTiles()};
-	TakeWaters(*Shared->World, Stepped);
-	Adopt(Stepped);
+	TakeWaters(*Shared->World, Stepped); Slow.Part(TEXT("water"));
+	Adopt(Stepped); Slow.Part(TEXT("shows"));
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
 	if (!(GRvTaste.style == rvui::Style())) R.message = rvui::Written(GRvTaste.style, R.message); // As the windows write it.
 	return R;

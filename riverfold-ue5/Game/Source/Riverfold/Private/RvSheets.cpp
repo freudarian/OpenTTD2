@@ -208,9 +208,7 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 		});
 	};
 	World->Pondered(SeenTurn, Seen);
-	static const bool bSlow = FParse::Param(FCommandLine::Get(), TEXT("RvSlow"));
-	const double Began = FPlatformTime::Seconds();
-	ON_SCOPE_EXIT { if (const double Took = FPlatformTime::Seconds() - Began; bSlow && Took > 0.004) UE_LOG(LogTemp, Display, TEXT("Riverfold slow hand: %.0f ms%s"), Took * 1000, bHit || !bDown ? TEXT("") : TEXT(", button down")); };
+	const FRvSlow Slow(TEXT("hand"));
 	/* A short click can go down and up within one frame: the tool sees both. */
 	if (bHit && bOver && !bHandDown) { bHandDown = true; Look(true); }
 	if (HasHand() && bHandDown && !bDown) { bHandDown = false; Look(false); }

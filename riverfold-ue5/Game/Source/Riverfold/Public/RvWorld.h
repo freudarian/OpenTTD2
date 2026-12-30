@@ -175,6 +175,18 @@ struct FRvLater { rv::Noted What; double At = 0; };
 /** What became of a command. In somebody else's game it was only sent: then ok is true, there is no number of a new thing yet, and the end of a line is not known. */
 struct FRvDone : rv::Result { bool bSent = false; uint32 Number = 0; };
 
+/** With -RvSlow the log names what held up the thread of the game for more than 4 ms, and how long each part of it took. */
+struct FRvSlow
+{
+	explicit FRvSlow(const TCHAR* InName) : Name(InName), Start(FPlatformTime::Seconds()), Mark(Start) {}
+	~FRvSlow();
+	void Part(const TCHAR* Which); ///< This part ends here.
+private:
+	const TCHAR* Name;
+	double Start, Mark;
+	FString Parts;
+};
+
 UCLASS()
 class ARvWorld : public AActor
 {

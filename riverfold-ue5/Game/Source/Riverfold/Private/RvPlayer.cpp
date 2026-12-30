@@ -1283,6 +1283,7 @@ void ARvPlayer::FinishTest()
 void ARvPlayer::Tick(float Delta)
 {
 	Super::Tick(Delta);
+	const FRvSlow Slow(TEXT("player"));
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = false;
@@ -1652,9 +1653,10 @@ void ARvHud::DrawHUD()
 	auto* P = Cast<ARvPlayer>(GetOwningPawn());
 	if (!P || !P->World || !Canvas) return;
 	const float S = Canvas->ClipY / 1080;
-	BeginPaper(S);
-	DrawAll(*P, S);
-	EndPaper();
+	FRvSlow Slow(TEXT("drawing of the windows"));
+	BeginPaper(S); Slow.Part(TEXT("begins"));
+	DrawAll(*P, S); Slow.Part(TEXT("windows"));
+	EndPaper(); Slow.Part(TEXT("ends"));
 }
 
 void ARvHud::DrawAll(ARvPlayer& Player, float S)
