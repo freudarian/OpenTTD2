@@ -81,13 +81,33 @@ static void TestLanguage()
 	const bool read = more.Read("en {1} of {2}\nto {2}: {1}\nen The {1} of {2} is gone.\nto {2} heeft geen {1} meer.\nen {2} for {1}\nto {1}{2}\n", wrong);
 	Check(read && more.Say("The mayor of Elm of West is gone.") == "West: Elm heeft geen mayor meer.", "the longest sentence fits first: " + more.Say("The mayor of Elm of West is gone."));
 	Check(more.Say("a for b") == "ba", "gaps may change their order, and touch in the translation");
-	wrong.clear();
+	{
+		Language de, pt, br;
+		wrong.clear();
+		const bool good = de.Read("language de\nen coal\nto Kohle\nkind f\nform of der Kohle\nen steel\nto Stahl\nkind m\nform of des Stahls\nen {1} is full.\nto {1} ist voll.\nwhen 1 f Die {1} ist voll.\nwhen 1 m Der {1} ist voll.\n"
+			"en the price of {1}\nto der Preis {1.of}\nen Open\nto Offen\nin button \xC3\x96"
+			"ffnen\nen {1}, {2}\nto {1}, {2}\nen ice\nto \xC3\xA9is\n", wrong)
+			&& pt.Read("language pt-PT\nen Train\nto Comboio\nen Bus\nto Autocarro\nen Ship\nto Navio\n", wrong) && br.Read("language pt-BR\nones 0 1\nen Train\nto Trem\nen {1} trains\nto {1} trens\none {1} trem\n", wrong);
+		Check(good, "kinds, forms and places can be read" + (wrong.empty() ? "" : ": " + wrong[0].text));
+		auto is = [&](const std::string &s, const char *want) { Check(s == want, s); };
+		is(de.Say("Coal is full."), "Die Kohle ist voll."); is(de.Say("Steel is full."), "Der Stahl ist voll."); is(de.Say("Elm is full."), "Elm ist voll.");
+		is(de.Say("the price of coal"), "der Preis der Kohle"); is(de.Say("the price of milk"), "der Preis milk");
+		is(de.Say("Open"), "Offen"); is(de.Say("Open", "button"), "\xC3\x96" "ffnen"); is(de.Say("Ice"), "\xC3\x89is");
+		is(de.Say("Coal, steel, coal, steel, coal, steel, coal, coal, steel, coal"), "Kohle, Stahl, Kohle, Stahl, Kohle, Stahl, Kohle, Kohle, Stahl, Kohle");
+		std::vector<Language> all{pt, br, de};
+		FillBases(all);
+		is(all[1].Say("Train") + all[1].Say("Bus") + all[0].Say("Train") + all[0].Say("5 trains"), "TremAutocarroComboio5 trens");
+		is(br.Say("0 trains") + br.Say("1 trains") + br.Say("2 trains"), "0 trem1 trem2 trens");
+		Check(Suits(all, "pt_BR.UTF-8") == 1 && Suits(all, "pt") == 0 && Suits(all, "de-AT") == 2 && Suits(all, "en_US") == -1 && Suits(all, "") == -1, "the language of the computer");
+		Check(Pretend("Open").size() > 8 && Pretend("").empty(), Pretend("Open the depot of this company"));
+		wrong.clear();
+	}
 	for (const char *bad : {"en {0} x\n", "en {1}{2} x\n", "en {1}\n", "to first\n", "en a {1} a {1}\n", "en a\nto {1}\n", "what is this\n", "en \xff\xfe\n", "en }\n", "en\n"}) { Language l; const size_t n = wrong.size(); Check(!l.Read(bad, wrong) && wrong.size() > n, std::string("refused: ") + (wrong.empty() ? "" : wrong.back().text)); }
 	/* Nonsense must not hang or crash. */
 	Random r{5};
 	for (int i = 0; i < 3000; i++) {
 		std::string t;
-		for (int k = int(r.Below(120)); k > 0; k--) { static const char *const part[] = {"en ", "to ", "one ", "{1}", "{2}", "{", "}", " ", "a", "ab", "\n", "7"}; t += part[r.Below(12)]; }
+		for (int k = int(r.Below(120)); k > 0; k--) { static const char *const part[] = {"en ", "to ", "one ", "{1}", "{2}", "{", "}", " ", "a", "ab", "\n", "7", "when 1 f ", "form of ", "{1.of}", "kind f\n"}; t += part[r.Below(16)]; }
 		Language l;
 		l.Read(t, wrong);
 		wrong.clear();

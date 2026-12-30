@@ -68,21 +68,20 @@ void ARvHud::DrawFace(const rvui::Face& Face, float X, float Y, float Wide)
 
 /* ---------------------------------------------------------------- Pictures of stories */
 
-/** The picture of a page of the story: a PNG inside the saved game. The rules allow at most 300 kilobytes. Null: none, or it can't be read. */
-UTexture2D* ARvHud::StoryPicture(ARvWorld& World, uint32 Page)
+/** A texture from a PNG that may come from a stranger. Kept as long as the bytes are the same; those are looked up twice in a second. Null: none, or it can't be read. */
+static UTexture2D* PngPicture(FRvPng& Is, TObjectPtr<UTexture2D>& Texture, uint64 Key, TFunctionRef<std::vector<uint8_t>()> Get)
 {
-	/* The editor can give a page another picture, so the key has a number made from the bytes. That is looked up twice in a second. */
 	const double Now = FPlatformTime::Seconds();
-	if (Page == StoryPage && Now - StoryAt < 0.5) return StoryTexture;
-	const std::vector<uint8_t> Bytes = World.StoryPicture(Page);
+	if (Key == Is.Key && Now - Is.At < 0.5) return Texture;
+	const std::vector<uint8_t> Bytes = Get();
 	uint32 Sum = 2166136261u;
 	for (const uint8_t Byte : Bytes) Sum = (Sum ^ Byte) * 16777619u;
-	const bool bSame = Page == StoryPage && Sum == StorySum;
-	StoryPage = Page; StoryAt = Now;
-	if (bSame) return StoryTexture;
-	StorySum = Sum;
-	StoryTexture = nullptr;
-	/* A picture can come from a stranger. Its size stands in the file at a fixed place: a small file could ask for a very large one. */
+	const bool bSame = Key == Is.Key && Sum == Is.Sum;
+	Is.Key = Key; Is.At = Now;
+	if (bSame) return Texture;
+	Is.Sum = Sum;
+	Texture = nullptr;
+	/* Its size stands in the file at a fixed place: a small file could ask for a very large one. */
 	if (Bytes.size() < 33) return nullptr;
 	static const uint8_t Start[8] = {0x89, 'P', 'N', 'G', 13, 10, 26, 10};
 	if (FMemory::Memcmp(Bytes.data(), Start, 8) != 0) return nullptr; // Only a PNG has its size there.
@@ -90,9 +89,14 @@ UTexture2D* ARvHud::StoryPicture(ARvWorld& World, uint32 Page)
 	if (Number(16) == 0 || Number(20) == 0 || Number(16) > 4096 || Number(20) > 4096) return nullptr;
 	TArray<uint8> Buffer;
 	Buffer.Append(Bytes.data(), int32(Bytes.size()));
-	StoryTexture = FImageUtils::ImportBufferAsTexture2D(Buffer);
-	return StoryTexture;
+	Texture = FImageUtils::ImportBufferAsTexture2D(Buffer);
+	return Texture;
 }
+
+/** The picture of a page of the story: a PNG inside the saved game. The rules allow at most 300 kilobytes. */
+UTexture2D* ARvHud::StoryPicture(ARvWorld& World, uint32 Page) { return PngPicture(StoryPng, StoryTexture, Page, [&] { return World.StoryPicture(Page); }); }
+/** The small picture of the screen in a saved game. */
+UTexture2D* ARvHud::SavePicture(ARvWorld& World, uint64 Key) { return PngPicture(SavePng, SaveTexture, Key, [&] { return World.Evening->SavePicture(Key); }); }
 
 /* ---------------------------------------------------------------- The best results of all games */
 

@@ -45,6 +45,8 @@ public:
 	/* ---- What the game wants to hear. All may be empty. */
 	std::function<void(const rv::Command &, const rv::Result &, bool mine)> done; ///< After each command, of everybody. Draw result.tiles again.
 	std::function<void()> fresh;           ///< Another world: draw everything again.
+	std::function<void()> leaving;         ///< The world of now goes in a moment: stop every thread that looks at it, and forget it. `fresh` comes when there is another one, or none.
+	std::function<void(uint32_t number, const rv::Result &)> answered; ///< Of a guest: what became of the command with this number from Answer. `done` comes for it too, when the host has not refused it.
 	std::function<void(const std::string &addon)> files; ///< All that a host gave for this add-on is on the disk now: load its pictures and sounds, and read the add-ons of Shelf again.
 	std::function<void(std::string)> tell; ///< A sentence for the player: why something was refused, that the line broke.
 	std::function<void(const rv::online::Chat &)> said; ///< For a line on the screen.
@@ -60,6 +62,7 @@ public:
 	void Leave();                          ///< Of somebody else's game, or stops asking.
 	std::string Status() const;            ///< For a line on the screen while joining, or why the game stands still. May be empty.
 	bool hold = false;                     ///< The own world stands still, such as behind the main menu. Not while it is open to others.
+	bool Steady() const;                   ///< The next Update cannot bring another world, so it may run on another thread while the picture looks at the land.
 	bool Ended() const { return this->inside && this->over; } ///< The game of somebody else has ended. Its last world can still be seen.
 	bool NeedsPassword() const;            ///< The game that one wants to join asks for its password: open the window Play.
 	double Progress() const;               ///< Of loading, 0 to 1. Below 0: nothing loads.

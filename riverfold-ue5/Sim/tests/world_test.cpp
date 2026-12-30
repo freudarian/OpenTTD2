@@ -379,6 +379,76 @@ static void TestLines()
 }
 
 /** Parallel tracks, loops, crossovers and slips, and doing things again. */
+/** Fences follow from the fields, the track and what crosses it. */
+static void TestFences()
+{
+	int tried = 0, gaps = 0;
+	double metres = 0;
+	bool good = true;
+	for (uint32_t seed = 7; seed < 20 && tried < 4; seed++) {
+		World w(Rich(SmallMap(seed, Climate::Mild, 8)), Threads);
+		for (auto &[id, farm] : w.Money()->industries) {
+			if (!SpecOf(farm.kind).fields) continue;
+			const std::vector<Field> before = FieldsOf(*farm.site, w.Here());
+			if (before.size() < 8) continue;
+			Vec2 middle;
+			for (const Field &f : before) middle = middle + (f.corner[0] + f.corner[2]) * (0.5 / double(before.size()));
+			const Vec2 way = (before[0].corner[1] - before[0].corner[0]).Unit();
+			middle = middle + way.Left() * 110;
+			if (!w.Do(Line(Kind::Track, middle - way * 250, middle + way * 250), Threads).ok) continue;
+			const uint32_t rail = w.Net()->Nearest(middle, 5, Kind::Track).edge;
+			auto all = [&] { return FencesOf(*w.Net()->GetEdge(rail), FieldsOf(*farm.site, w.Here()), w.Here()); };
+			auto far = [](const std::vector<std::vector<Vec3>> &x) { double sum = 0; for (const auto &l : x) for (size_t i = 1; i < l.size(); i++) sum += (l[i].XY() - l[i - 1].XY()).Length(); return sum; };
+			const auto fences = all();
+			if (fences.size() < 2) continue;
+			tried++;
+			metres += far(fences);
+			int left = 0, right = 0;
+			for (const auto &l : fences) for (const Vec3 &p : l) {
+				const Hit h = NearestOf(*w.Net()->GetEdge(rail), p.XY());
+				good &= h.distance > 3 && h.distance < 9 && std::abs(p.z - w.land.Height(p.x, p.y)) < 0.01;
+				((p.XY() - middle).Dot(way.Left()) > 0 ? left : right)++;
+			}
+			good &= left > 5 && right > 5;
+			/* A road across it needs a gate on both sides. */
+			if (w.Do(Line(Kind::Road, middle - way.Left() * 90, middle + way.Left() * 90), Threads).ok) {
+				gaps++;
+				for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Track) for (const auto &l : FencesOf(*e, FieldsOf(*farm.site, w.Here()), w.Here())) for (const Vec3 &p : l) for (const EdgePtr &o : w.Net()->edges) if (o && o->kind == Kind::Road) good &= NearestOf(*o, p.XY()).distance > RulesOf(*o).side;
+			}
+			break;
+		}
+	}
+	Check(tried > 2 && good, "fences on both sides of a track through fields, metres", metres);
+	Check(gaps > 0, "with room for a road that crosses", gaps);
+}
+
+static void TestStones()
+{
+	World w(Rich(SmallMap(9, Climate::Mild, 8)), Threads);
+	std::vector<SitePtr> sites;
+	for (auto &[id, i] : w.Money()->industries) sites.push_back(i.site);
+	const Area whole{-4000, -4000, 4000, 4000};
+	const double before = Now();
+	const std::vector<Stone> all = StonesIn(w.Here(), sites, whole);
+	const double took = Now() - before;
+	size_t parts = 0;
+	for (int k = 0; k < 64; k++) parts += StonesIn(w.Here(), sites, {-4000.0 + k % 8 * 1000, -4000.0 + k / 8 * 1000, -3000.0 + k % 8 * 1000, -3000.0 + k / 8 * 1000}).size();
+	Check(all.size() > 200 && parts == all.size(), "rocks, the same ones in small pieces", double(all.size()));
+	double steep = 0;
+	bool good = true;
+	int kinds[3]{};
+	for (const Stone &s : all) { steep += w.Map()->Slope(s.p.x, s.p.y) / double(all.size()); good &= s.size > 0.5 && s.size < 5 && !w.Here().Wet(s.p.XY()); kinds[int(s.kind)]++; }
+	Check(good && steep > 0.1 && kinds[0] && kinds[1] && kinds[2], "mostly on steep land", steep);
+	Check(took < 1500, "without taking long, in ms for 64 km\u00b2", took);
+	/* A road takes them away, and nothing else. */
+	for (const Stone &s : all) {
+		if (!w.Do(Line(Kind::Road, s.p.XY() - Vec2{60, 0}, s.p.XY() + Vec2{60, 0}), Threads).ok) continue;
+		const std::vector<Stone> now = StonesIn(w.Here(), sites, {s.p.x - 1, s.p.y - 1, s.p.x + 1, s.p.y + 1}), rest = StonesIn(w.Here(), sites, whole);
+		Check(now.empty() && rest.size() < all.size() && rest.size() + 40 > all.size(), "gone under a road", double(all.size() - rest.size()));
+		break;
+	}
+}
+
 static void TestBeside()
 {
 	auto map = SmallMap(7, Climate::Mild, 8);
@@ -471,7 +541,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"join", TestJoin}, {"economy", TestEconomy}, {"property", TestProperty}, {"lines", TestLines}, {"beside", TestBeside}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"join", TestJoin}, {"economy", TestEconomy}, {"property", TestProperty}, {"lines", TestLines}, {"beside", TestBeside}, {"fences", TestFences}, {"stones", TestStones}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

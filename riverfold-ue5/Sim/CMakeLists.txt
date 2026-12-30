@@ -81,7 +81,7 @@ endforeach()
 # A whole game on a new map.
 add_executable(world_test tests/world_test.cpp)
 target_link_libraries(world_test PRIVATE rv Threads::Threads)
-foreach(part join economy property lines beside wild1 wild2 wild3 same)
+foreach(part join economy property lines beside fences stones wild1 wild2 wild3 same)
     add_test(NAME world_${part} COMMAND world_test ${part})
 endforeach()
 # Kinds of roads.

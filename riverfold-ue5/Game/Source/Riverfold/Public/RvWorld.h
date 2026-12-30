@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "RvHomes.h"
 #include "RvLines.h"
+#include "RvEvening.h"
 #include "rv/addon.h"
 #include "rvui/drag.h"
 #include "Tasks/Task.h"
@@ -17,13 +18,13 @@ class UStaticMesh;
 void RvAddToSheet(const rv::World& World, const rvui::Ask& Ask, rvui::Sheet& Sheet);
 
 /* Add-ons, in RvShelf.cpp. */
-FString RvUseAddOns(bool bChosen);               ///< Before a new world: those that the player chose, or none. Gives why they are left out.
+std::vector<rv::UsedAddOn> RvChosenAddOns();     ///< For rvui::NewWorld: those that the player chose for the next game.
 int32 RvDrawn(rv::Good What, int32 Number);      ///< The built-in model that is drawn for this one. Always use it to go from a number of the rules to one of the models.
 
 /** What a worker thread needs to go on when the level is already gone. */
 struct FRvShared
 {
-	std::unique_ptr<rv::World> World;
+	rv::World* World = nullptr;    ///< It belongs to the GameLoop of URvEvening. Null after LetGo().
 	TSharedPtr<FRvTriangles> Grid;
 	TArray<uint32> Corners;        ///< The same triangles, to take some away for a tunnel.
 	std::atomic<bool> bStop{false};
@@ -36,6 +37,20 @@ struct FRvShared
 	bool bEars = false;            ///< Somebody listens.
 	rv::Ears Ears;                 ///< Only on the thread that steps.
 	void ReadNews();
+	std::atomic<int32> Readers{0};
+	/** The world will go: no thread begins to look at it any more, and those that do are waited for. */
+	void LetGo() { bStop = true; while (Readers.load() > 0) FPlatformProcess::Sleep(0.0005f); World = nullptr; }
+};
+/** A thread beside the frame looks at the world: FRvReading May(*Shared); if (!May) return; */
+struct FRvReading
+{
+	FRvShared& Of;
+	bool bMay;
+	explicit FRvReading(FRvShared& Shared) : Of(Shared) { Of.Readers++; bMay = !Of.bStop; }
+	~FRvReading() { Of.Readers--; }
+	FRvReading(const FRvReading&) = delete;
+	FRvReading& operator=(const FRvReading&) = delete;
+	explicit operator bool() const { return bMay; }
 };
 
 struct FRvNode
@@ -168,10 +183,10 @@ public:
 	rv::Vec2 Home() const { return HomePlace; }          ///< Where the player begins.
 	double Surface(double X, double Y) const;            ///< The land, or the water above it. Metres.
 	double Reach() const { return FMath::Min(Land().Reach().x, Land().Reach().y); } ///< Half the side of the map.
-	bool Save(const FString& Name);                      ///< Writes the game in the background. False in the test region.
-	static void StartNew(const UObject* Context, const struct FRvNewGame& Wanted); ///< Starts again with a new world.
-	static bool Load(const UObject* Context, const FString& Name); ///< Starts again with a saved game. False if there is none.
-	FString Report;                                      ///< What saving or loading has to say. The player empties it.
+	/** Everything about the evening: saving, loading, the menu, quitting. Waits for the step that is under way, so not in each frame: see Evening->Now. */
+	rvui::GameLoop& Loop() { Settle(); return Evening->Loop(); }
+	UPROPERTY() TObjectPtr<URvEvening> Evening;
+	bool IsGone() const { return !Shared || Shared->bStop; } ///< The world has gone, and another one comes. Then nothing here may be asked.
 	const rv::Terrain& Land() const { return Shared->World->land; }
 	std::optional<rv::Page> NextPage();
 	std::optional<rv::Line> NextLine();
@@ -204,10 +219,8 @@ public:
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.
-	bool bQuitWhenSaved = false; ///< The game closes as soon as the save that runs now is on disk.
-	bool bHold = false;  ///< The main menu lies over the world: time stands still.
-	FString LoadedFrom;  ///< The saved game that this world came from. Empty: a new one.
-	double Pace = 1; ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
+	double Pace() const { return Evening->Now.Pace; } ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
+	void SetPace(double Times);
 	void WantChart(bool bOn) { bChart = bOn; } ///< The map window is open or not.
 	TFunction<void(const rv::World& W, double Seconds, const rv::Parallel& Threads)> WhenStill; ///< The map window looks at the world here: at most once in a frame, on the thread of the game, while the rules stand still. Seconds: real ones since the last time.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
@@ -240,7 +253,11 @@ protected:
 	void ShowAqueducts();
 	void MakeWorld();
 	void StartStep();
-	void Settle();                           ///< Waits until the rules have nothing to do.
+	bool Settle();                           ///< Waits until the rules have nothing to do. True: there was a new step.
+	bool Breathe(float Delta);               ///< While no time goes on, or another world comes. False: this world has gone.
+	static FRvStepped TakeStep(FRvShared& Shared, URvEvening& Evening, const FRvMoment& Before);
+	float SinceSheets = 0;
+	bool bNext = false;                      ///< The level was opened again for the next world.
 	void Adopt(const FRvStepped& Step);
 	void TouchTiles(const std::vector<int>& Tiles);
 	void UpdateMovers(float Delta);
@@ -289,7 +306,6 @@ protected:
 	double SinceStill = 0;
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Moment;
 	UE::Tasks::TTask<FRvStepped> Stepping;
-	TSharedPtr<TQueue<FString, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Written; ///< Answers of the saving.
 	rv::Vec2 HomePlace;
 	int32 PlantSlot[rv::art::piece::COUNT];
 
@@ -328,6 +344,7 @@ public:
 	std::optional<rvui::Load> LiftUi(const rvui::Ask& Ask, const rvui::Spot& Spot); ///< Dragging in windows: see Docs/keys.md.
 	rvui::Landing OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot);
 	double Shaking = 0;  ///< The ground trembles below the camera, 0 to 1. For the player's camera: a few centimetres at most.
+	bool bHold = false;  ///< The picture of the whole map is being made: the world stands still. The player sets it in each frame.
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:

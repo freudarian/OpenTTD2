@@ -191,7 +191,7 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 	if (!bHands) E.bLetGo = E.bHeldBack = false;
 
 	/* Behind the main menu, as long as nobody has begun to play: then Play goes straight on at the place of the player. */
-	const bool bBehind = bMenu && bUntouched && bLand && World->Now().Books && !bKeys && !bTest;
+	const bool bBehind = bMenu && !World->Evening->Now.Offers.can_go_back && bLand && World->Now().Books && !bKeys && !bTest;
 	if (bBehind && !E.Tour) Travel(true);
 	if (E.Tour && !E.bAsked && !bBehind) Travel(false);
 	if (E.Tour && E.bAsked && bHands && !E.bLetGo) Travel(false);

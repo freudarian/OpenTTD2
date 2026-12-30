@@ -41,7 +41,7 @@ public:
 private:
 	bool set = false, lost = false;
 	Vec3 p, v;
-	double heading = 0, turn = 0.8, round = 0.03, slope = 0.45, lift = 0, rising = 0, far = 0;
+	double heading = 0, turn = 0.8, round = 0.03, slope = 0.45, lift = 0, rising = 0, swing = 0, far = 0;
 	uint8_t kind = 0;
 	uint32_t id = 0;
 	Shot last;

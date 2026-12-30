@@ -137,18 +137,8 @@ static void KeepAddOns(const rvui::Ask& Ask)
 }
 int32 RvAddOnCount() { rv::Preset Last; return !GAddOns.empty() && rv::ReadPreset(GAddOns, Last) ? int32(Last.items.size()) : 0; }
 
-/** Before a new world is made, and while no other one is there. Without the ones that were chosen when they do not work: a game without them is better than none. */
-FString RvUseAddOns(bool bChosen)
-{
-	std::vector<rv::AddOnProblem> Problems;
-	const std::vector<rv::UsedAddOn> Used = bChosen ? rvui::ChosenOf(RvShelf(), AddOnAsk(rvui::Ask())) : std::vector<rv::UsedAddOn>();
-	if (rv::UseAddOns(Used, Problems)) { UE_LOG(LogTemp, Display, TEXT("Riverfold shelf: the new world has %d add-ons"), int32(Used.size())); return FString(); }
-	const FString Why = Problems.empty() ? FString(TEXT("These add-ons do not work together.")) : Words(Problems[0].text);
-	UE_LOG(LogTemp, Warning, TEXT("Riverfold shelf: the add-ons are left out: %s"), *Why);
-	Problems.clear();
-	if (Used.size() && !rv::UseAddOns({}, Problems) && Problems.size()) UE_LOG(LogTemp, Error, TEXT("Riverfold shelf: %s"), *Words(Problems[0].text));
-	return Why;
-}
+/** For the next game. The GameLoop puts them in place when the last world is gone, and tells it when they do not work together. */
+std::vector<rv::UsedAddOn> RvChosenAddOns() { return rvui::ChosenOf(RvShelf(), AddOnAsk(rvui::Ask())); }
 
 int32 RvDrawn(rv::Good What, int32 Number) { return rvui::DrawnAs(rv::Goods(), What, Number); }
 

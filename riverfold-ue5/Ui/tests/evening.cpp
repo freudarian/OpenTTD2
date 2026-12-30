@@ -488,13 +488,106 @@ static void TestWild(uint32_t seed)
 	Check(!touched || (t.g.From() == from && t.Print() == print), "the next evening begins where this one ended: " + from + ", " + t.g.From());
 }
 
+/** As the game in Unreal does it: steps on another thread beside the picture, while a third one reads the land all the time. */
+struct Scene {
+	Seat s;
+	std::atomic<const rv::World *> seen{nullptr}; ///< What the picture shows.
+	std::atomic<int> readers{0};
+	std::atomic<bool> stop{false}, beside{false};
+	std::atomic<int64_t> read{0};
+	std::thread painter;
+	int left = 0, surprises = 0, together = 0, alone = 0;
+	explicit Scene(const fs::path &folder) : s(folder)
+	{
+		this->s.g.together.leaving = [this] {
+			this->left++;
+			if (this->beside) this->surprises++; // A world that goes during a step beside the picture would pull the land away from under it.
+			this->seen = nullptr;
+			while (this->readers > 0) std::this_thread::yield();
+		};
+		this->painter = std::thread([this] {
+			double sum = 0;
+			for (int i = 0; !this->stop; i++) {
+				this->readers++;
+				if (const rv::World *w = this->seen) { for (int k = 0; k < 50; k++) sum += w->land.Height((i * 37 + k * 91) % 1500 - 700, (i * 53 + k * 17) % 1500 - 700); this->read++; }
+				this->readers--;
+				std::this_thread::yield();
+			}
+			if (sum == 0.125) std::printf(" ");
+		});
+	}
+	~Scene() { this->stop = true; this->painter.join(); }
+	void Frame()
+	{
+		GameLoop &g = this->s.g;
+		if (this->seen && this->seen != g.Now()) this->surprises++;
+		this->seen = g.Now();
+		if (g.Now() && g.Steady() && !g.Still()) {
+			const rv::World *const before = g.Now();
+			this->beside = true;
+			std::thread([&] { this->s.Frame(World::STEP); }).join();
+			this->beside = false;
+			if (g.Now() != before) this->surprises++;
+			this->together++;
+		} else { this->s.Frame(0.02); this->alone++; }
+	}
+	bool Till(const std::function<bool()> &good) { for (const double end = Now() + 40000; Now() < end;) { this->Frame(); if (good()) return true; if (this->s.g.Still()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); } return false; }
+	bool Rests() { return this->Till([&] { return this->s.g.Now() && this->s.g.Is().busy == GameLoop::Busy::No && !this->s.g.Is().saving; }); }
+	bool Runs(int steps) { const int64_t to = this->s.g.Now()->tick + steps; return this->Till([&] { return this->s.g.Now()->tick >= to; }); }
+};
+static void TestBeside()
+{
+	Scene a(Empty("beside")), b(Empty("beside2"));
+	GameLoop &g = a.s.g;
+	g.New(Small(6));
+	Check(a.Rests() && a.Runs(60), "a new world, steps beside the picture");
+	g.QuickSave();
+	Check(a.Rests() && a.Runs(60), "saved while it goes on");
+	uint32_t number = g.Number();
+	g.QuickLoad();
+	Check(a.Rests() && g.Number() != number && a.left == 1 && a.Runs(20), "loaded: the picture lets go once", a.left);
+	g.ToMenu(); a.Frame();
+	const int64_t tick = g.Now()->tick;
+	for (int i = 0; i < 40; i++) a.Frame();
+	Check(g.Still() && g.Now()->tick == tick, "no time in the menu");
+	number = g.Number();
+	g.Back();
+	Check(a.Runs(20) && g.Number() == number, "back in the same world");
+	/* Two computers. */
+	Check(a.s.Press("Only to change when another program uses this number", "28483").empty(), "its own number");
+	g.Host();
+	const auto both = [&](const std::function<bool()> &good) { for (const double end = Now() + 40000; Now() < end;) { a.Frame(); b.Frame(); if (good()) return true; std::this_thread::sleep_for(std::chrono::milliseconds(1)); } return false; };
+	b.s.g.New(Small(7));
+	Check(b.Rests() && b.Runs(5), "the other plays alone first");
+	const int before = b.left;
+	b.s.g.Join("127.0.0.1:28483");
+	Check(both([&] { return b.s.g.together.Is() == Together::Role::Guest && b.s.g.Now() && b.s.g.Steady() && !b.s.g.Still(); }), "joined" + b.s.All());
+	const int64_t from = b.s.g.Now() ? b.s.g.Now()->tick : 0;
+	Check(both([&] { return b.s.g.Now() && b.s.g.Now()->tick > from + 40; }) && b.left == before + 1, "a guest runs beside its picture too", b.left - before);
+	std::map<uint32_t, bool> heard;
+	b.s.g.together.answered = [&](uint32_t n, const rv::Result &r) { heard[n] = r.ok; };
+	b.s.g.Do({0, EconomyCommand{StartCompany{}}, b.s.g.together.Player()});
+	Check(both([&] { return b.s.g.together.Company() != 0; }), "a company of its own");
+	const Together::Answer sent = b.s.g.Do(Rename(b.s, "Beside the picture"));
+	Check(sent.sent && both([&] { return heard.contains(sent.number); }) && heard[sent.number], "and hears what became of its command");
+	g.Leave();
+	g.ToMenu();
+	b.s.g.Leave();
+	Check(both([&] { return b.s.g.together.Is() == Together::Role::Alone && b.s.g.Is().busy == GameLoop::Busy::No; }), "left again" + b.s.All());
+	b.Rests();
+	g.Quit();
+	Check(a.Till([&] { return g.MayClose(); }), "closes");
+	std::printf("     %d steps beside the picture, %d frames without, the land read %lld times\n", a.together + b.together, a.alone + b.alone, (long long)(a.read + b.read));
+	Check(a.surprises + b.surprises == 0 && a.read > 100 && b.read > 100, "the picture never looked at a world that was gone", a.surprises + b.surprises);
+}
+
 } // namespace rvui
 
 int main(int argc, char **argv)
 {
 	std::setvbuf(stdout, nullptr, _IOLBF, 0);
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

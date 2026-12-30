@@ -76,19 +76,13 @@ ARvWorld::ARvWorld()
 void ARvWorld::Setup()
 {
 	const double Start = FPlatformTime::Seconds();
-	/* Other add-ons can only come when the last world is gone, and a worker may still hold it for a moment. */
-	static TWeakPtr<FRvShared, ESPMode::ThreadSafe> Last;
-	for (int32 i = 0; i < 100 && Last.IsValid(); i++) FPlatformProcess::Sleep(0.01f);
-	if (Last.IsValid()) UE_LOG(LogTemp, Warning, TEXT("Riverfold: the world of the last game is still there"));
 	Shared = MakeShared<FRvShared, ESPMode::ThreadSafe>();
-	Last = Shared;
 	Made = MakeShared<TQueue<FRvMade, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Grown = MakeShared<TQueue<FRvPlants, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Mown = MakeShared<TQueue<FRvGrass, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Housed = MakeShared<TQueue<FRvHomes, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Laid = MakeShared<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Thought = MakeShared<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
-	Written = MakeShared<TQueue<FString, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	MakeWorld();
 
 	/* All pieces of land have the same triangles: a grid, and a skirt that hangs down around it and hides the seams. */
@@ -203,9 +197,10 @@ static rvui::Ask GUiAsk[RV_PANES];
 static std::atomic<uint32> GUiVersion[RV_PANES];
 static std::atomic<bool> GUiOpen[RV_PANES];
 /** Every window of the library Ui comes from here. */
-static TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> MakeSheet(const World& W, const rvui::Ask& Ask)
+static TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> MakeSheet(URvEvening& Evening, const World& W, const rvui::Ask& Ask)
 {
-	auto Made = MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(W, Ask));
+	auto Made = MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(Evening.Loop().Make(Ask));
+	if (Ask.window == rvui::Window::Saves) Evening.KeepPictures(*Made);
 	RvAddToSheet(W, Ask, *Made);
 	return Made;
 }
@@ -232,7 +227,7 @@ void ARvWorld::WantSheet(const rvui::Ask* Ask, int32 Slot)
 	if (!Ask || !Shared || !Shared->World) { UiNow[Slot].Reset(); return; }
 	Settle();
 	if (!Shared->World->Money()) { UiNow[Slot].Reset(); return; }
-	UiNow[Slot] = MakeSheet(*Shared->World, *Ask);
+	UiNow[Slot] = MakeSheet(*Evening, *Shared->World, *Ask);
 	UiNowVersion[Slot] = GUiVersion[Slot]; UiNowTick[Slot] = Shared->World->tick;
 }
 TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> ARvWorld::UiSheet(bool& bFresh, int32 Slot) const
@@ -393,9 +388,11 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 }
 
 /** @param bNew The player has just changed something, so all texts are made again. */
-static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRvMoment* Before, bool bNew = true)
+static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening, World& W, const FRvMoment* Before, bool bNew = true)
 {
 	auto M = MakeShared<FRvMoment, ESPMode::ThreadSafe>();
+	/* One call can make more than one step, when others play too. */
+	auto Every = [&](uint64 Steps) { return !Before || W.tick / Steps != Before->Tick / Steps; };
 	M->Net = W.Net();
 	M->Houses = W.Houses();
 	M->Trains = W.trains;
@@ -486,15 +483,15 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 		if (Needs != rv::Rail::Monorail && Needs != rv::Rail::Maglev) continue;
 		for (const Part& P : T.way) if (!M->Held.Contains(P.edge)) M->Held.Add(P.edge, Id);
 	}
-	if (bNew || !Before || !Before->Green || W.tick % 4 == 0)
+	if (bNew || !Before || !Before->Green || Every(4))
 	{
 		auto Green = std::make_shared<std::map<uint32_t, bool>>();
 		for (const auto& [Id, S] : M->Rails->signals) (*Green)[Id] = Rail.LightOf(S).green;
 		M->Green = Green;
 	}
 	else M->Green = Before->Green;
-	M->Infos = bNew || !Before || !Before->Infos || W.tick % 10 == 0 ? TakeInfos(W) : Before->Infos;
-	const bool bSlow = !Before || !Before->Life || W.tick % 40 == 0;
+	M->Infos = bNew || !Before || !Before->Infos || Every(10) ? TakeInfos(W) : Before->Infos;
+	const bool bSlow = !Before || !Before->Life || Every(40);
 	if (bSlow)
 	{
 		auto Life = std::make_shared<std::map<uint32_t, int>>();
@@ -507,11 +504,11 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 	for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot])
 	{
 		const uint32 Version = GUiVersion[Slot];
-		if (!Before || !Before->Ui[Slot] || Before->UiVersion[Slot] != Version || W.tick % 10 == 0)
+		if (!Before || !Before->Ui[Slot] || Before->UiVersion[Slot] != Version || Every(10))
 		{
 			rvui::Ask Asked;
 			{ FScopeLock Lock(&GUiLock); Asked = GUiAsk[Slot]; }
-			M->Ui[Slot] = MakeSheet(W, Asked);
+			M->Ui[Slot] = MakeSheet(Evening, W, Asked);
 		}
 		else M->Ui[Slot] = Before->Ui[Slot];
 		M->UiVersion[Slot] = Version;
@@ -527,128 +524,21 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 	return M;
 }
 
-static FString LoadName; ///< The saved game with which the world starts.
-static std::filesystem::path SaveFile(const FString& Name)
-{
-	const FString File = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("SaveGames") / Name + TEXT(".riverfold"));
-	return std::filesystem::path(*File);
-}
-
-bool ARvWorld::Save(const FString& Name)
-{
-	Settle();
-	const auto Frozen = Shared->World->Freeze();
-	if (!Frozen) return false;
-	UE::Tasks::Launch(TEXT("RvSave"), [Frozen, Name, Written = Written] {
-		SaveCard Card;
-		Card.name = TCHAR_TO_UTF8(*Name);
-		Card.saved = FDateTime::UtcNow().ToUnixTimestamp();
-		const std::filesystem::path File = SaveFile(Name);
-		std::error_code Code;
-		std::filesystem::create_directories(File.parent_path(), Code);
-		std::string Problem;
-		const bool bOk = WriteSave(File, Pack(*Frozen, Card, 1, Many), Problem);
-		Written->Enqueue(bOk ? FString(TEXT("The game is saved")) : FString(UTF8_TO_TCHAR(Problem.c_str())));
-	}, UE::Tasks::ETaskPriority::BackgroundNormal);
-	return true;
-}
-
-static TOptional<FRvNewGame> NewWanted; ///< The choices with which the world starts.
-void ARvWorld::StartNew(const UObject* Context, const FRvNewGame& Wanted)
-{
-	NewWanted = Wanted;
-	LoadName.Empty();
-	UGameplayStatics::OpenLevel(Context, FName(*UGameplayStatics::GetCurrentLevelName(Context)));
-}
-
-bool ARvWorld::Load(const UObject* Context, const FString& Name)
-{
-	std::error_code Code;
-	if (!std::filesystem::exists(SaveFile(Name), Code)) return false;
-	LoadName = Name;
-	UGameplayStatics::OpenLevel(Context, FName(*UGameplayStatics::GetCurrentLevelName(Context)));
-	return true;
-}
-
 void ARvWorld::MakeWorld()
 {
-	const TCHAR* Line = FCommandLine::Get();
-	/* When the game starts, the world behind the main menu is the newest saved game, so that "Continue" needs no second loading. */
-	if (static bool bFirst = true; bFirst)
-	{
-		bFirst = false;
-		const bool bPlain = LoadName.IsEmpty() && !FParse::Param(Line, TEXT("RvShots")) && !FParse::Param(Line, TEXT("RvNoMenu")) && !FParse::Param(Line, TEXT("RvRegion")) && !FParse::Param(Line, TEXT("RvFresh"))
-			&& FCString::Strifind(Line, TEXT("RvTest=")) == nullptr && FCString::Strifind(Line, TEXT("RvMap=")) == nullptr;
-		if (bPlain)
-		{
-			const FString Folder = FPaths::ProjectSavedDir() / TEXT("SaveGames");
-			TArray<FString> Files;
-			IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.riverfold")), true, false);
-			FDateTime Newest = FDateTime::MinValue();
-			for (const FString& File : Files) if (const FDateTime When = IFileManager::Get().GetTimeStamp(*(Folder / File)); When > Newest) { Newest = When; LoadName = FPaths::GetBaseFilename(File); }
-		}
-	}
-	LoadedFrom.Empty();
-	if (!LoadName.IsEmpty())
-	{
-		std::vector<uint8_t> Bytes;
-		std::string Problem;
-		std::unique_ptr<rv::World> Old;
-		if (ReadSave(SaveFile(LoadName), Bytes, Problem)) Old = Unpack(Bytes, Many, Problem);
-		if (Old) { Shared->World = std::move(Old); LoadedFrom = LoadName; }
-		UE_LOG(LogTemp, Display, TEXT("Riverfold: the world comes from the saved game %s: %s"), *LoadName, Shared->World ? TEXT("loaded") : TEXT("NOT LOADED"));
-		Report = Shared->World ? FString(TEXT("The game is loaded")) : FString(UTF8_TO_TCHAR(Problem.c_str()));
-		LoadName.Empty();
-	}
-	if (!Shared->World && FParse::Param(Line, TEXT("RvRegion"))) Shared->World = std::make_unique<rv::World>(20261226, Many);
-	if (!Shared->World)
-	{
-		NewGame Game;
-		MapChoices Choices;
-		int32 Seed = 0, Climate = 0, Relief = 1;
-		if (FParse::Value(Line, TEXT("RvMap="), Seed))
-		{
-			Choices.seed = Seed;
-			Choices.width = Choices.depth = 32;
-			if (FParse::Value(Line, TEXT("RvClimate="), Climate)) Choices.climate = rv::Climate(FMath::Clamp(Climate, 0, 3));
-			if (FParse::Value(Line, TEXT("RvRelief="), Relief)) Choices.relief = rv::Relief(FMath::Clamp(Relief, 0, 3));
-			Game.map = MapPlan::Make(Choices, Many);
-		}
-		else if (!NewWanted) { RvUseAddOns(false); Game = TheFirstGame(Many); }
-		/* Money counts in a normal game. Without a limit: with -RvCreative, and in tests, which build more than a new company can pay. */
-		const bool bTest = FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
-		Game.settings[Setting::Unlimited] = (bTest || FParse::Param(Line, TEXT("RvCreative"))) && !FParse::Param(Line, TEXT("RvLimit"));
-		if (int32 Many2 = 0; FParse::Value(Line, TEXT("RvRivals="), Many2)) { Game.settings[Setting::Rivals] = FMath::Clamp(Many2, 0, 14); Game.settings[Setting::RivalMonths] = 0; }
-		if (int32 Year = 0; FParse::Value(Line, TEXT("RvYear="), Year)) Game.settings[Setting::FirstYear] = FMath::Clamp(Year, 1850, 2100);
-		/* For tests: -RvFresh starts as the window for a new game does, with -RvSize= and -RvClimate=. */
-		if (!NewWanted && FParse::Param(Line, TEXT("RvFresh")))
-		{
-			NewWanted = FRvNewGame();
-			NewWanted->Seed = 4711; NewWanted->Size = 8;
-			FParse::Value(Line, TEXT("RvSize="), NewWanted->Size);
-			FParse::Value(Line, TEXT("RvClimate="), NewWanted->Climate);
-		}
-		if (NewWanted)
-		{
-			MapChoices Own;
-			Own.seed = uint32(NewWanted->Seed);
-			Own.width = Own.depth = NewWanted->Size;
-			Own.climate = rv::Climate(FMath::Clamp(NewWanted->Climate, 0, 3));
-			Own.relief = rv::Relief(FMath::Clamp(NewWanted->Relief, 0, 3));
-			Own.first_year = NewWanted->Year;
-			/* The rules and add-ons that were chosen beside that window. The add-ons come before the map, because they bring names and houses. */
-			if (const FString Why = RvUseAddOns(true); !Why.IsEmpty()) Report = Why;
-			Game = NewGame();
-			Game.settings = RvShelf().settings; Game.towns = RvShelf().towns;
-			Game.map = MapPlan::Make(Own, Many);
-			Game.settings[Setting::FirstYear] = NewWanted->Year;
-			Game.settings[Setting::Rivals] = NewWanted->Rivals;
-			Game.settings[Setting::RivalSkill] = NewWanted->Skill;
-			Game.settings[Setting::Creative] = NewWanted->bCreative;
-			NewWanted.Reset();
-		}
-		Shared->World = std::make_unique<rv::World>(Game, Many);
-	}
+	/* The GameLoop has the world already when this level was opened for it. Only at the start of the program it may still be on its way: it began to load before the level did. */
+	Evening = URvEvening::Of(this);
+	checkf(Evening, TEXT("GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening"));
+	rvui::GameLoop& Game = Evening->Loop();
+	const double Start = FPlatformTime::Seconds();
+	while (!Game.Now()) { Game.Update(0); FPlatformProcess::Sleep(0.002f); }
+	Shared->World = Game.Now();
+	Evening->Leaving = [Shared = Shared] { Shared->LetGo(); };
+	Evening->TakeTiles(); Evening->TakeDone();
+	for (int32 Slot = 0; Slot < RV_PANES; Slot++) GUiOpen[Slot] = false; // The windows of the last world.
+	if (static bool bFirst = true; bFirst) { bFirst = false; if (FParse::Param(FCommandLine::Get(), TEXT("RvMenu"))) Game.ToMenu(); }
+	Evening->Look();
+	UE_LOG(LogTemp, Display, TEXT("Riverfold: world number %u, from the saved game \"%s\", waited %.0f ms for it"), Game.Number(), UTF8_TO_TCHAR(Game.From().c_str()), (FPlatformTime::Seconds() - Start) * 1000);
 	World& W = *Shared->World;
 	W.changed.clear();
 	HomePlace = W.town;
@@ -666,14 +556,17 @@ void ARvWorld::MakeWorld()
 		}
 	}
 	SparePlants.SetNum(PlantMeshes.Num());
-	Moment = Take(W, nullptr);
+	Moment = Take(*Evening, W, nullptr);
 	Shared->ReadNews();
 }
 
 void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (Stepping.IsValid()) Stepping.Wait();
-	if (Shared) Shared->bStop = true;
+	Stepping = {};
+	/* The world belongs to the GameLoop, which goes on without this level: so wait for all who still look at it. */
+	if (Shared) Shared->LetGo();
+	if (Evening) Evening->Leaving = nullptr;
 	Nodes.Empty();
 	Super::EndPlay(Reason);
 }
@@ -1251,7 +1144,8 @@ void ARvWorld::UpdateHomes()
 			BusyHomes++;
 			static const bool bTrees = FCString::Strifind(FCommandLine::Get(), TEXT("RvStreets=")) != nullptr;
 			UE::Tasks::Launch(TEXT("RvHomes"), [Shared = Shared, Housed = Housed, Key, W = FRvHomesWanted{Moment, Square, C.Houses, C.Sites, C.Slabs, C.Depots, C.Spans, C.Yards, C.Stops, C.Trams, C.Canals, C.Shipyards, bTrees, C.Ways}] {
-				if (Shared->bStop) return;
+				FRvReading May(*Shared);
+				if (!May) return;
 				FRvHomes H = MakeHomes(Shared->World->land, W);
 				H.Cell = Key;
 				Housed->Enqueue(MoveTemp(H));
@@ -1348,7 +1242,8 @@ void ARvWorld::UpdateLines()
 		BusyLines++;
 		const FVector Origin(((Key % 125 + 0.5) * LINES - REGION_HALF) * 100, ((Key / 125 + 0.5) * LINES - REGION_HALF) * 100, 0);
 		UE::Tasks::Launch(TEXT("RvLines"), [Shared = Shared, Laid = Laid, Net = ShownNet, Key, Version = C.Wanted, Origin, Edges = C.Edges.Array(), Nodes = C.Nodes.Array(), Lays = Lays] {
-			if (Shared->bStop) return;
+			FRvReading May(*Shared);
+			if (!May) return;
 			FRvLines L = MakeLines(Shared->World->land, *Net, Edges, Nodes, Origin, Lays);
 			L.Cell = Key;
 			L.Version = Version;
@@ -1393,7 +1288,8 @@ void ARvWorld::UpdatePreview()
 		bPlanning = true;
 		PlannedChanges = Changes;
 		UE::Tasks::Launch(TEXT("RvPlan"), [Shared = Shared, Thought = Thought, Now = Moment, Draft = *Drawing, More = DrawingMore] {
-			if (!Shared->bStop) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get(), More)});
+			const FRvReading May(*Shared);
+			if (May) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get(), More)});
 		}, UE::Tasks::ETaskPriority::High);
 	}
 	const TSharedPtr<FRvPreview> Now = Drawing ? Preview : Wished ? (Answered ? Answered->Look : nullptr) : Mark;
@@ -1635,7 +1531,8 @@ void ARvWorld::UpdateLand()
 		Node.Asked = Node.Wanted;
 		Started++; Busy++;
 		UE::Tasks::Launch(TEXT("RvLand"), [Shared = Shared, Made = Made, Net = ShownNet, Index, Version = Node.Wanted, X = Node.X, Y = Node.Y, Size = Node.Size] {
-			if (!Shared->bStop) Made->Enqueue(FRvMade{Index, Version, MakeLand(*Shared, Net.get(), X, Y, Size, GridSize)});
+			const FRvReading May(*Shared);
+			if (May) Made->Enqueue(FRvMade{Index, Version, MakeLand(*Shared, Net.get(), X, Y, Size, GridSize)});
 		}, UE::Tasks::ETaskPriority::BackgroundHigh);
 	}
 	if (Busy > 0) bComplete = false;
@@ -1819,36 +1716,47 @@ void ARvWorld::Adopt(const FRvStepped& Step)
 	TouchTiles(Step.Tiles);
 }
 
+/** What the game does in one turn: the next step, and what others did. Runs where the rules run. Without anything new, Now is empty. */
+FRvStepped ARvWorld::TakeStep(FRvShared& Shared, URvEvening& Evening, const FRvMoment& Before)
+{
+	FRvStepped Out;
+	World& W = *Shared.World;
+	const double T1 = FPlatformTime::Seconds();
+	Out.Tiles = Evening.TakeTiles();
+	Out.Tiles.insert(Out.Tiles.end(), W.changed.begin(), W.changed.end());
+	W.changed.clear();
+	const bool bDone = Evening.TakeDone();
+	if (W.tick == Before.Tick && !bDone && Out.Tiles.empty()) return Out;
+	TakeWaters(W, Out);
+	Out.Now = Take(Evening, W, &Before, bDone);
+	const double T2 = FPlatformTime::Seconds();
+	if (W.tick / 10 != Before.Tick / 10) Shared.ReadNews();
+	Listener Ear;
+	bool bEars;
+	{ FScopeLock Hold(&Shared.EarLock); Ear = Shared.Ear; bEars = Shared.bEars; }
+	if (bEars && W.tick != Before.Tick)
+	{
+		Out.Heard = MakeShared<FRvHeard>();
+		Out.Heard->Noted = Shared.Ears.Listen(W, Ear);
+		if (W.tick / 4 != Before.Tick / 4) { Out.Heard->Voices = VoicesNear(W, Ear); Out.Heard->Back = BackdropAt(W, Ear); Out.Heard->bVoices = true; }
+	}
+	const double T3 = FPlatformTime::Seconds();
+	if (T3 - T1 > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold slow copy: tick %lld, take %.0f ms, news %.0f ms"), int64(W.tick), (T2 - T1) * 1000, (T3 - T2) * 1000);
+	return Out;
+}
+
 /** The rules work out the next step on another thread, while the picture shows the last one. */
 void ARvWorld::StartStep()
 {
+	if (IsGone() || !Evening->Runs()) return;
 	GViewX = float(ViewPoint.X); GViewY = float(ViewPoint.Y);
-	Stepping = UE::Tasks::Launch(TEXT("RvStep"), [Shared = Shared, Before = Moment] {
-		FRvStepped Out;
-		static const Parallel Threads = Many;
-		World& W = *Shared->World;
+	/* The GameLoop counts real seconds: at double speed a step takes half as many. */
+	const double Real = World::STEP / FMath::Max(0.05, Pace());
+	Stepping = UE::Tasks::Launch(TEXT("RvStep"), [Shared = Shared, Game = Evening.Get(), Before = Moment, Real] {
 		const double T0 = FPlatformTime::Seconds();
-		W.Step(&Threads);
-		const double T1 = FPlatformTime::Seconds();
-		Out.Tiles.swap(W.changed);
-		TakeWaters(W, Out);
-		Out.Now = Take(W, Before.Get(), false);
-		const double T2 = FPlatformTime::Seconds();
-		if (W.tick % 10 == 0) Shared->ReadNews();
-		{
-			Listener Ear;
-			bool bEars;
-			{ FScopeLock Hold(&Shared->EarLock); Ear = Shared->Ear; bEars = Shared->bEars; }
-			if (bEars)
-			{
-				Out.Heard = MakeShared<FRvHeard>();
-				Out.Heard->Noted = Shared->Ears.Listen(W, Ear);
-				if (W.tick % 4 == 0) { Out.Heard->Voices = VoicesNear(W, Ear); Out.Heard->Back = BackdropAt(W, Ear); Out.Heard->bVoices = true; }
-			}
-		}
-		const double T3 = FPlatformTime::Seconds();
-		if (T3 - T0 > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold slow step: tick %lld, step %.0f ms, take %.0f ms, news %.0f ms"), int64(W.tick), (T1 - T0) * 1000, (T2 - T1) * 1000, (T3 - T2) * 1000);
-		return Out;
+		Game->Loop().Update(Real); // Never brings another world: see URvEvening::Runs.
+		if (const double Took = FPlatformTime::Seconds() - T0; Took > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold slow step: tick %lld, %.0f ms"), int64(Shared->World->tick), Took * 1000);
+		return TakeStep(*Shared, *Game, *Before);
 	}, UE::Tasks::ETaskPriority::High);
 }
 
@@ -1859,20 +1767,59 @@ const World* ARvWorld::Peek(float Delta, double& Part) const
 	/* A step begins early. When it is ready it waits until the picture gets there: until then the world is one step further than Moment. */
 	const bool bAhead = Stepping.IsValid();
 	if (bAhead && !Stepping.IsCompleted()) return nullptr;
-	const double At = (SimTime + FMath::Min(Delta, 0.25f) * (bHold ? 0 : Pace)) / World::STEP; // As MoveTrains will count in this frame.
+	const double At = (SimTime + FMath::Min(Delta, 0.25f) * (!bHold && (bAhead || Evening->Runs()) ? Pace() : 0)) / World::STEP; // As MoveTrains will count in this frame.
 	Part = FMath::Min(0.0, At - (bAhead ? 2 : 1));
-	return Shared->World.get();
+	return Shared->World;
 }
 
-void ARvWorld::Settle()
+bool ARvWorld::Settle()
 {
-	if (!Stepping.IsValid()) return;
+	if (!Stepping.IsValid()) return false;
 	const double Waited = FPlatformTime::Seconds();
 	Stepping.Wait();
 	if (FPlatformTime::Seconds() - Waited > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold waited %.0f ms for a step"), (FPlatformTime::Seconds() - Waited) * 1000);
-	Adopt(Stepping.GetResult());
+	const uint64 Old = Moment->Tick;
+	if (Stepping.GetResult().Now) Adopt(Stepping.GetResult());
 	Stepping = {};
+	Evening->Look();
+	/* No new step: a guest waits for the host. The picture stays at the end of the last one. */
+	if (Moment->Tick == Old) { SimTime = FMath::Min(SimTime, World::STEP); return false; }
 	SimTime -= World::STEP;
+	return true;
+}
+
+/** In a frame in which no time goes on: in the menu, during a pause, and while a world is made, loaded or fetched. All on the thread of the game, because the world can go here. */
+bool ARvWorld::Breathe(float Delta)
+{
+	Settle();
+	Evening->Loop().Update(Delta);
+	if (!IsGone())
+	{
+		const uint64 Old = Moment->Tick;
+		const FRvStepped Step = TakeStep(*Shared, *Evening, *Moment);
+		if (Step.Now) Adopt(Step);
+		SimTime = Moment->Tick != Old ? 0 : FMath::Min(SimTime, World::STEP);
+	}
+	/* Windows about the evening change without the time of the game: a file was written, or somebody came in. */
+	if ((SinceSheets += Delta) > 0.3f && !IsGone())
+	{
+		SinceSheets = 0;
+		for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot] && (GUiAsk[Slot].window == rvui::Window::Saves || (GUiAsk[Slot].window >= rvui::Window::Play && GUiAsk[Slot].window <= rvui::Window::HouseRules)))
+			UiNow[Slot] = MakeSheet(*Evening, *Shared->World, GUiAsk[Slot]);
+	}
+	Evening->Look();
+	if (!IsGone()) return true;
+	/* Everything here belongs to a world that has gone. The next one gets a new level. */
+	if (!bNext && Evening->Loop().Now()) { bNext = true; UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this))); }
+	return false;
+}
+
+void ARvWorld::SetPace(double Times)
+{
+	rvui::Together& Game = Loop().together;
+	Game.Pause(Times <= 0);
+	if (Times > 0) Game.Speed(FMath::RoundToInt(Times * 100));
+	Evening->Look();
 }
 
 void ARvWorld::Hurry(int32 Steps)
@@ -1886,10 +1833,11 @@ Result ARvWorld::Do(const decltype(Command::what)& What)
 {
 	const double Start = FPlatformTime::Seconds();
 	Settle();
-	const Command Asked{1, What, 1};
-	Result R = Shared->World->Do(Asked, Many);
+	rvui::GameLoop& Game = Evening->Loop();
+	const Command Asked{Game.together.Player(), What, Game.together.Company()};
+	Result R = Game.Do(Asked).result;
 	if (R.ok) if (const Sound Made = SoundOf(Asked); Made != Sound::COUNT && Later.Num() < 8) { Noted Once; Once.sound = Made; Once.everywhere = true; Once.loud = 0.8; Later.Add({Once, SoundClock}); }
-	auto Now = Take(*Shared->World, Moment.Get());
+	auto Now = Take(*Evening, *Shared->World, Moment.Get());
 	if (std::holds_alternative<EconomyCommand>(What) || std::holds_alternative<TownCommand>(What))
 	{
 		/* The window shows the answer at once. */
@@ -1897,7 +1845,8 @@ Result ARvWorld::Do(const decltype(Command::what)& What)
 		if (Shared->World->Money()) Copy->Books = TakeBooks(*Shared->World);
 		Now = Copy;
 	}
-	FRvStepped Stepped{Now, R.tiles};
+	Evening->TakeDone();
+	FRvStepped Stepped{Now, Evening->TakeTiles()};
 	TakeWaters(*Shared->World, Stepped);
 	Adopt(Stepped);
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
@@ -1984,7 +1933,8 @@ void ARvWorld::UpdatePlants()
 			C.bBusy = true;
 			BusyPlants++;
 			UE::Tasks::Launch(TEXT("RvPlants"), [Shared = Shared, Grown = Grown, Key, Version = C.Wanted, X = x * CELL - ROOT / 2, Y = y * CELL - ROOT / 2, Now = Moment, Slots = TArray<int32>(PlantSlot, UE_ARRAY_COUNT(PlantSlot)), Kinds = PlantMeshes.Num()] {
-				if (Shared->bStop) return;
+				FRvReading May(*Shared);
+				if (!May) return;
 				FRvPlants P{Key, Version};
 				P.Kinds.SetNum(Kinds);
 				if (Now->Trees)
@@ -2125,7 +2075,8 @@ void ARvWorld::UpdateGrass()
 		T.Cell = Cell; T.Wanted = 1; T.bBusy = true;
 		Started++;
 		UE::Tasks::Launch(TEXT("RvGrass"), [Shared = Shared, Mown = Mown, Cell, Now = Moment] {
-			if (Shared->bStop) return;
+			FRvReading May(*Shared);
+			if (!May) return;
 			FRvGrass G{Cell, 1};
 			const Terrain& Land = Shared->World->land;
 			const double X0 = Cell.X * SQUARE, Y0 = Cell.Y * SQUARE;
@@ -2210,21 +2161,23 @@ void ARvWorld::TrainPlace(FVector& Place, FVector& Forward, int32 Train) const
 void ARvWorld::MoveTrains(float Delta)
 {
 	/* The world moves in fixed steps of 1/20 s. What you see lies between the last two steps. The next one starts early, so that it is ready in time. */
-	SimTime += FMath::Min(Delta, 0.25f) * (bHold ? 0 : Pace);
 	SinceStill += Delta;
+	if (!bHold && !Stepping.IsValid() && !Evening->Runs() && !Breathe(Delta)) return;
+	const bool bRuns = !bHold && (Stepping.IsValid() || Evening->Runs());
+	if (bRuns) SimTime += FMath::Min(Delta, 0.25f) * Pace();
 	bool bLooked = !bChart || !WhenStill;
 	auto Look = [&] { if (bLooked || Stepping.IsValid()) return; static const Parallel Threads = Many; bLooked = true; WhenStill(*Shared->World, SinceStill, Threads); SinceStill = 0; };
-	while (SimTime >= World::STEP)
+	while (bRuns && SimTime >= World::STEP)
 	{
 		if (!Stepping.IsValid()) StartStep();
+		if (!Stepping.IsValid()) break; // A pause has just begun.
 		if (!Stepping.IsCompleted() && SimTime < 3 * World::STEP) break;
-		Settle();
+		const bool bNew = Settle();
 		Look(); // Also here: when the time goes fast, the next step begins at once.
+		if (!bNew) break;
 	}
-	/* While the game is paused, a step that was started early would never be taken over, and the map would wait for ever. */
-	if (!bLooked && (bHold || Pace <= 0) && Stepping.IsValid() && Stepping.IsCompleted()) Settle();
 	Look();
-	if (!Stepping.IsValid() && SimTime > World::STEP * 0.3) StartStep();
+	if (!bHold && !Stepping.IsValid() && SimTime > World::STEP * 0.3) StartStep();
 	const std::vector<rv::Train>& Trains = Moment->Trains;
 	const double Behind = FMath::Max(0.0, World::STEP - SimTime);
 	for (int32 v = int32(Trains.size()) * rv::Train::VEHICLES; v < Vehicles.Num(); v++) Vehicles[v]->SetVisibility(false);
@@ -2250,6 +2203,9 @@ void ARvWorld::MoveTrains(float Delta)
 void ARvWorld::Tick(float Delta)
 {
 	Super::Tick(Delta);
+	if (!Shared) return;
+	Evening->Tick(Delta);
+	if (IsGone()) { Breathe(Delta); return; }
 	Frame++;
 	/* With -RvSlow the log names the part of a frame that took long. */
 	static const bool bSlow = FParse::Param(FCommandLine::Get(), TEXT("RvSlow"));
@@ -2258,9 +2214,9 @@ void ARvWorld::Tick(float Delta)
 	auto Lap = [&](const TCHAR* Name) { const double Now = FPlatformTime::Seconds(); if (bSlow && Now - Mark > 0.004) Parts += FString::Printf(TEXT(" %s %.0f"), Name, (Now - Mark) * 1000); Mark = Now; };
 	if (bSlow && Delta > 0.06) UE_LOG(LogTemp, Display, TEXT("Riverfold long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 	MoveTrains(Delta); Lap(TEXT("trains"));
+	if (IsGone()) return;
 	PlaySounds(Delta); PlayMusic(Delta); Lap(TEXT("sounds"));
 	UpdateSky(Delta);
-	if (Written->Dequeue(Report) && bQuitWhenSaved) FGenericPlatformMisc::RequestExit(false);
 	/* Clouds must not hide the map. */
 	if (Cloud) Cloud->SetVisibility(ViewPoint.Z < 2600);
 	const double Start = FPlatformTime::Seconds();

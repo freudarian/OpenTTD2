@@ -54,10 +54,6 @@ void ARvPlayer::BeginPlay()
 	bShots = FParse::Param(Line, TEXT("RvShots"));
 	bKeys = FParse::Param(Line, TEXT("RvKeys"));
 	bTest |= bShots;
-	/* The main menu comes once, when the game starts. */
-	static bool bMenuSeen = false;
-	bMenu = (!bMenuSeen && !bTest && !FParse::Param(Line, TEXT("RvNoMenu"))) || FParse::Param(Line, TEXT("RvMenu"));
-	bMenuSeen = true;
 	bMusic = FParse::Param(Line, TEXT("RvMusicOpen")); // For pictures of the small music player.
 	Fresh.Seed = FMath::RandRange(1, 99999);
 	FParse::Value(Line, TEXT("RvShot="), Shot);
@@ -147,21 +143,16 @@ void ARvPlayer::Play(float Delta)
 	auto Down = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->IsInputKeyDown(K); };
 	auto Hit = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->WasInputKeyJustPressed(K); };
 	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); }
-	if (!World->Report.IsEmpty()) { Tell(World->Report, true); World->Report.Empty(); }
+	TakeEvening();
 	if (!GRvSong.IsEmpty()) { SongShown = GRvSong; SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
-	World->bHold = bMenu;
 	if (!bMenu) WatchWorld();
-	if (!bMenu) bUntouched = false;
-	/* Every ten minutes, in turn under three names. */
-	if (!bMenu) SinceSave += Delta;
-	if (SinceSave > 600 && !bTest && !bChain) { SinceSave = 0; World->Save(FString::Printf(TEXT("autosave-%d"), ++Saves % 3 + 1)); }
 	if (bAway) { PlaceCamera(Delta); return; }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
-	if (Hit(EKeys::Escape) && bMenu && !Panes.Num()) bMenu = false; // A window over the menu closes first.
+	if (Hit(EKeys::Escape) && bMenu && !Panes.Num()) World->Loop().Escape(); // A window over the menu closes first.
 	else if (Hit(EKeys::Escape) && bHidden) bHidden = false;
 	else if (Hit(EKeys::Escape) && DropLoad()) {}
 	else if (Hit(EKeys::Escape) && (bUiAsked || bHand) && EscapeUi()) {}
-	else if (Hit(EKeys::Escape)) { if (Panes.Num() && Panes.Last().bShelf) EscapeUi(); else if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (Panes.Num()) EscapeUi(); else if (bChart) ShowMap(false); else if (!bTest) bMenu = true; }
+	else if (Hit(EKeys::Escape)) { if (Panes.Num() && Panes.Last().bShelf) EscapeUi(); else if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (Panes.Num()) EscapeUi(); else if (bChart) ShowMap(false); else if (!bTest) PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); }
 
 	FVector Start, Sight;
 	double X = 0, Y = 0;
@@ -237,6 +228,23 @@ void ARvPlayer::Tell(const FString& Text, bool bGood)
 	Message = Text;
 	bGoodNews = bGood;
 	MessageTime = 5;
+}
+
+/** What the evening has to say: that a game was saved, or why not. And windows that open by themselves. */
+void ARvPlayer::TakeEvening()
+{
+	URvEvening& Evening = *World->Evening;
+	for (const FRvSaid& S : Evening.Said) Tell(RvOwn(S.Text), S.bGood);
+	Evening.Said.Reset();
+	std::vector<rvui::Ask> Windows;
+	Windows.swap(Evening.Windows);
+	for (const rvui::Ask& Ask : Windows) OpenUi(Ask, -2);
+}
+
+/** Takes a small picture for the list of saved games first. That needs one frame without windows. */
+void ARvPlayer::PoseThen(TFunction<void(rvui::GameLoop&)> Then)
+{
+	World->Evening->Pose([World = TWeakObjectPtr<ARvWorld>(World.Get()), Then = MoveTemp(Then)] { if (World.IsValid() && !World->IsGone()) Then(World->Loop()); });
 }
 
 void ARvPlayer::EndChain() { bRow = bChain = bHasWay = bPulling = bPinned = bHasTurn = bBackwards = false; More.clear(); }
@@ -885,17 +893,17 @@ void ARvPlayer::PressKeys(float Delta)
 		ClickButton(ERvAct::Town, -1);
 		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Town), TEXT("a click on the name of a town opens its window")); CloseUi(); }});
 		/* The language and the add-ons, through the example in the folder AddOns. */
-		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 6}); }, [=, this] { Check(Shows(rvui::Window::Languages), TEXT("a button opens the languages")); }});
+		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 10}); }, [=, this] { Check(Shows(rvui::Window::Languages), TEXT("a button opens the languages")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.about = 1; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvTongue() == 1 && RvSay(TEXT("Covered bridge")).Contains(TEXT("brug")) && RvSay(RvSay(TEXT("Covered bridge"))) == RvSay(TEXT("Covered bridge")), TEXT("a click chooses Dutch")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.about = 0; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvTongue() == 0 && RvSay(TEXT("Covered bridge")) == TEXT("Covered bridge"), TEXT("and English again")); CloseUi(); }});
-		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 7}); }, [=, this] { Check(Shows(rvui::Window::AddOns) && RvAddOnCount() == 0, TEXT("a button opens the add-ons")); }});
+		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 11}); }, [=, this] { Check(Shows(rvui::Window::AddOns) && RvAddOnCount() == 0, TEXT("a button opens the add-ons")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked = {0}; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 1, TEXT("one add-on is chosen for the next game")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked.clear(); OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 0, TEXT("and taken away again")); CloseUi(); }});
 		Steps.Add(Tap(EKeys::N));
 		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; OpenSheet(RvNoSheet); }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
 		Steps.Add(Tap(EKeys::F5));
-		Steps.Add({2, [] {}, [=, this] { Check(Message == TEXT("The game is saved"), TEXT("F5 saves the game")); KeyReport += TEXT("       ") + Message + TEXT("\n"); LoadReport = KeyReport; LoadEdges = CountEdges(World); LoadTrains = World->Now().Trains.size() + World->Now().Fleet.Num() * 100; LoadDay = World->Now().Day; }});
+		Steps.Add({2, [] {}, [=, this] { Check(Message == TEXT("The game is saved."), TEXT("F5 saves the game")); KeyReport += TEXT("       ") + Message + TEXT("\n"); LoadReport = KeyReport; LoadEdges = CountEdges(World); LoadTrains = World->Now().Trains.size() + World->Now().Fleet.Num() * 100; LoadDay = World->Now().Day; }});
 		Steps.Add({5, [=] { Key(EKeys::F9, true); }, [=, this] { Key(EKeys::F9, false); Check(false, TEXT("F9 loads the game")); }});
 	}
 
@@ -1181,9 +1189,19 @@ void ARvPlayer::FinishTest()
 void ARvPlayer::Tick(float Delta)
 {
 	Super::Tick(Delta);
-	if (!World) return;
+	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
+	const FRvEveningNow& Evening = World->Evening->Now;
+	World->bHold = false;
+	bMenu = Evening.bMenu && !Sheet && !Panes.ContainsByPredicate([](const FPane& P) { return !P.bShelf; }); // Languages open over the menu.
 	Recent.Add(Delta * 1000);
 	if (Recent.Num() > 240) Recent.RemoveAt(0, Recent.Num() - 240);
+	if (Evening.bCovers)
+	{
+		/* The loading screen. The world behind it is still there, and Escape goes back to it. */
+		if (const auto* PC = Cast<APlayerController>(GetController()); PC && PC->WasInputKeyJustPressed(EKeys::Escape)) World->Loop().Cancel();
+		TakeEvening();
+		return;
+	}
 	if (bLoading) Load(Delta);
 	else if (bKeys) { PressKeys(Delta); Play(Delta); }
 	else if (bTest) RunTest(Delta);
@@ -1498,15 +1516,19 @@ void ARvHud::DrawHUD()
 	auto* P = Cast<ARvPlayer>(GetOwningPawn());
 	if (!P || !P->World || !Canvas) return;
 	const float S = Canvas->ClipY / 1080;
-	if (P->bLoading)
+	const FRvEveningNow& Evening = P->World->Evening->Now;
+	const bool bGone = P->World->IsGone() || Evening.bCovers;
+	if (bGone || P->bLoading)
 	{
-		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.52f;
+		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.52f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
 		DrawRect(FLinearColor(0.012f, 0.03f, 0.028f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 		DrawText(TEXT("Riverfold"), FLinearColor(0.93f, 0.9f, 0.82f), X, Y - 74 * S, GEngine->GetLargeFont(), 2.4f * S);
 		DrawRect(FLinearColor(0.93f, 0.9f, 0.82f, 0.15f), X, Y, W, 6 * S);
-		DrawRect(FLinearColor(1, 0.68f, 0.25f), X, Y, W * P->Loaded, 6 * S);
+		DrawRect(FLinearColor(1, 0.68f, 0.25f), X, Y, W * Done, 6 * S);
+		if (bGone) DrawText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), FLinearColor(0.93f, 0.9f, 0.82f, 0.7f), X, Y + 16 * S, GEngine->GetMediumFont(), S);
 		return;
 	}
+	if (P->World->Evening->IsPosing()) return; // This frame is a picture for the list of saved games.
 	P->Buttons.Reset();
 	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;
@@ -1538,6 +1560,14 @@ void ARvHud::DrawHUD()
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	DrawLoad(*P, S);
+	/* A small sign while something is saved or loaded beside the game. */
+	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : Evening.bSaving ? FString(TEXT("Saving...")) : FString(); !Busy.IsEmpty())
+	{
+		float Tw = 0, Th = 0;
+		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);
+		DrawRect(Panel, Canvas->ClipX - Tw - 40 * S, 60 * S, Tw + 26 * S, Th + 12 * S);
+		DrawText(Busy, Pale, Canvas->ClipX - Tw - 27 * S, 66 * S, GEngine->GetMediumFont(), S);
+	}
 	if (!P->bTest && !P->bHand) DrawTip(P->Tip, S);
 	/* The words for the picture under the mouse, after a short wait. */
 	if (TipNow != TipWas) { TipWas = TipNow; TipSince = FPlatformTime::Seconds(); }
