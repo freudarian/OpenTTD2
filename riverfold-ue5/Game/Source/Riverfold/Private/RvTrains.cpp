@@ -375,16 +375,34 @@ bool ARvPlayer::StageLines()
 FVector2D ARvPlayer::OnStage(double X, double Y) const { return Stage + FVector2D(X, Y).GetRotated(FMath::RadiansToDegrees(StageTurn)); }
 
 /** Buys the trains and lets them come to the crossing. Returns an error, or nothing. */
+std::vector<uint16_t> ARvPlayer::StageCars(int32 Coaches) const
+{
+	/* What is sold depends on the year of the game. The engine that goes about as fast as the coaches of the test need, so not the fastest. */
+	const auto& All = TrainModels();
+	const int32 Year = World->Now().Date.year;
+	int32 Engine = -1, Coach = -1;
+	for (int32 i = 0; i < int32(All.size()); i++)
+	{
+		const TrainModel& M = All[i];
+		if (M.needs != Rail::Plain || M.partner >= 0 || !OnSale(M, Year)) continue;
+		if (M.engine && !Known(M.load) && M.power >= 400 && (Engine < 0 || FMath::Abs(M.kmh - 90) < FMath::Abs(All[Engine].kmh - 90))) Engine = i;
+		if (!M.engine && M.load == Cargo::People && Coach < 0) Coach = i;
+	}
+	if (Engine < 0 || Coach < 0) return {};
+	std::vector<uint16_t> Cars{uint16_t(Engine)};
+	for (int32 i = 0; i < Coaches; i++) Cars.push_back(uint16_t(Coach));
+	return Cars;
+}
+
 FString ARvPlayer::StageTrains()
 {
-	auto Model = [](const char* Name) { const auto& M = TrainModels(); for (size_t i = 0; i < M.size(); i++) if (!strcmp(M[i].name, Name)) return uint16_t(i); return uint16_t(0); };
 	const auto& Depots = World->Now().Rails->depots;
 	if (Depots.size() < 2) return TEXT("no depots");
 	uint32 Sheds[2] = {0, 0};
 	for (const auto& [Id, D] : Depots) for (int32 i = 0; i < 2; i++) if (FVector2D::Distance(FVector2D(D.p.x, D.p.y), i ? OnStage(365, -330) : OnStage(-90, 0)) < 30) Sheds[i] = Id;
 	auto Buy = [&](uint32 Shed, int32 Coaches, std::vector<uint32> Stops) {
-		std::vector<uint16_t> Cars{Model("Kestrel")};
-		for (int32 i = 0; i < Coaches; i++) Cars.push_back(Model("Coach"));
+		const std::vector<uint16_t> Cars = StageCars(Coaches);
+		if (Cars.empty()) { Tell(TEXT("No engine or coach is for sale in this year."), false); return 0u; }
 		const Result R = World->Do(TrainCommand{BuyTrain{Shed, Cars, 0}});
 		if (!R.ok) { Tell(Text(R.message), false); return 0u; }
 		std::vector<Order> List;

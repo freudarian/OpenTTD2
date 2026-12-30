@@ -700,7 +700,6 @@ void ARvPlayer::PressKeys(float Delta)
 			return false;
 		};
 		auto Goes = [](rvui::Window Which) { return [Which](const rvui::Act& Act) { return Act.go && Act.go->window == Which && Act.go->about; }; };
-		auto Model = [](const char* Name) { const auto& M = TrainModels(); for (size_t i = 0; i < M.size(); i++) if (!strcmp(M[i].name, Name)) return int32(i); return 0; };
 		auto Slabs = [this] { return World->Now().Layout ? int32(World->Now().Layout->slabs.size()) : 0; };
 		Steps.Add({0.8, [this] { WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0); WantedDistance = 760; WantedYaw = -90; WantedPitch = -55; }, [] {}});
 		Steps.Add({1.2, [this] { MakeFlat(Building + FVector2D(-160, -250), Building + FVector2D(620, -250), World->Land().Height(Building.X + 200, Building.Y - 250)); }, [] {}});
@@ -734,7 +733,7 @@ void ARvPlayer::PressKeys(float Delta)
 			Check(Shows(rvui::Window::Shop), TEXT("its window opens the shop"));
 			/* The shop itself is tested in the library Ui. */
 			if (World->Now().Rails->depots.empty()) return;
-			const Result R = World->Do(TrainCommand{BuyTrain{World->Now().Rails->depots.begin()->first, {uint16_t(Model("Kestrel")), uint16_t(Model("Coach")), uint16_t(Model("Coach"))}, 0}});
+			const Result R = World->Do(TrainCommand{BuyTrain{World->Now().Rails->depots.begin()->first, StageCars(2), 0}});
 			CloseUi();
 			if (R.ok) ShowUi(rvui::Window::Orders, R.id, uint8(rvui::Kind::Train));
 			Chosen = R.id;
