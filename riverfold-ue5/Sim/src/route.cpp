@@ -34,7 +34,10 @@ public:
 		if (chain.empty()) { out.problem = "There is no way between these places."; return out; }
 		/* As few corners as possible first. When a bend then finds no room, a line that follows the search more or less closely may have it. */
 		const std::vector<Vec2> all = chain;
-		for (double loose : {1.08, 1.3, 1.02, 1.7}) {
+		const int manner = track ? this->wish.manner : -1;
+		constexpr double LOOSE[] = {1.08, 1.3, 1.02, 1.7};
+		for (int k = manner < 0 ? 0 : manner * 2; k < (manner < 0 ? 4 : manner * 2 + 2) && k < 4; k++) {
+			const double loose = LOOSE[k];
 			chain = this->Pull(all, loose);
 			if (leaves) chain.insert(chain.begin(), this->wish.a);
 			if (arrives) chain.push_back(this->wish.b);
@@ -42,7 +45,8 @@ public:
 			if (!out.drafts.empty() || !track) break;
 		}
 		/* Between houses and in hills those corners are often too sharp for a train. */
-		if (out.drafts.empty() && track && leaves && arrives) if (Route round = this->Swing(); !round.drafts.empty()) out = round;
+		if (out.drafts.empty() && track && leaves && arrives && (manner < 0 || manner == 2)) if (Route round = this->Swing(); !round.drafts.empty()) out = round;
+		if (out.drafts.empty() && manner >= 0 && manner < 2) out.more = true;
 		this->Heights(out);
 		return out;
 	}
@@ -366,7 +370,10 @@ private:
 	std::vector<Vec2> Pull(const std::vector<Vec2> &chain, double loose) const
 	{
 		std::vector<double> sum{0};
-		for (size_t i = 1; i < chain.size(); i++) sum.push_back(sum.back() + this->Price(chain[i - 1], chain[i]));
+		for (size_t i = 1; i < chain.size(); i++) {
+			const double one = this->Price(chain[i - 1], chain[i]);
+			sum.push_back(sum.back() + (one < 1e17 ? one : (chain[i] - chain[i - 1]).Length() * 5)); // Something stands between two places of the search. A straight line may go around it.
+		}
 		std::vector<Vec2> out{chain[0]};
 		for (size_t i = 0; i + 1 < chain.size();) {
 			size_t next = i + 1;

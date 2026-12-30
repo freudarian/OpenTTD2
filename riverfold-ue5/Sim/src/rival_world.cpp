@@ -18,6 +18,7 @@ constexpr int64_t IDLE = 3000, IDLE_LARGE = 12000; // Steps. Two months of waiti
 constexpr int64_t PATIENCE = 6000;         // Steps, four months, for a full ship or train.
 constexpr double WET_METRE = 5 * K;  ///< What a metre over water adds to a road or a track: a bridge, or a way around.
 constexpr double QUAY_TRIPS = 0.05; ///< Journeys in a month for each inhabitant near a dock, seen in long games.
+constexpr uint32_t SHORE = 1000, WAY = 100; // What Rival::part counts while it looks for docks, or for a way for a railway.
 constexpr size_t LINES[3] = {8, 20, 50};
 constexpr int32_t YEAR = 365;
 constexpr double PLATFORM = 140;           // Metres.
@@ -815,15 +816,15 @@ std::pair<const RivalLine *, int> World::OwnDock(const Rival &r, const Party &pa
 	}
 	return {nullptr, 0};
 }
-/** A dock near a town or an industry. */
-bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, Vec2 &out, int32_t &depth) const
+/** A dock near a town or an industry. @param turn So many good places it leaves out. @param place Where it goes on, because it looks at a few places each time. Afterwards 0: that was the last one. */
+bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, uint32_t &place, Vec2 &at, Vec2 &out, int32_t &depth) const
 {
 	const DockSpec &spec = DockOf(DOCK);
 	const Industry *works = nullptr;
 	Vec2 base;
 	if (party.type == Party::Type::Town) base = rv::ItemOf(this->towns->list, party.id).Centre();
 	else { works = &rv::ItemOf(this->economy->industries, party.id); base = works->site->Middle(); }
-	const Place place = this->Here();
+	const Place here = this->Here();
 	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company);
 	const Vec2 most = this->land.Reach();
 	const double last = works ? spec.reach + 100 : rv::ItemOf(this->towns->list, party.id).Radius() + spec.reach / 2;
@@ -840,9 +841,9 @@ bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, 
 		for (double far = 30; far < last; far += 15) {
 			const Vec2 p = base + way * far;
 			if (std::max(std::abs(p.x) - most.x, std::abs(p.y) - most.y) > -80) break;
-			if (!place.Wet(p)) continue;
+			if (!here.Wet(p)) continue;
 			double deep = 0;
-			for (double more = 15; more < 80; more += 15) deep = std::max(deep, place.chart->Depth(p + way * more));
+			for (double more = 15; more < 80; more += 15) deep = std::max(deep, here.chart->Depth(p + way * more));
 			if (deep < 2) { if (deep < 0.1) continue; break; }
 			if (works) { if (const double from = works->site->Distance(p); from < spec.reach - 50) good.push_back({from, k, p}); break; }
 			if (const double homes = people(p); homes > 500) good.push_back({-homes, k, p});
@@ -859,9 +860,9 @@ bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, 
 		for (int k = 0; k < (2 * wide + 1) * (2 * wide + 1); k++) {
 			const Vec2 p = base + Vec2{double(k % (2 * wide + 1) - wide), double(k / (2 * wide + 1) - wide)} * STEP;
 			double from = works ? works->site->Distance(p) : 0;
-			if ((works && (from < 60 || from > spec.reach - 50)) || std::max(std::abs(p.x) - most.x, std::abs(p.y) - most.y) > -80 || !place.Wet(p)) continue;
+			if ((works && (from < 60 || from > spec.reach - 50)) || std::max(std::abs(p.x) - most.x, std::abs(p.y) - most.y) > -80 || !here.Wet(p)) continue;
 			/* The land is not far, but no further from the works than ships may load. */
-			if (![&] { for (int n = 0; n < 8; n++) if (!place.Wet(p + Vec2{Cos(n * PI / 4), Sin(n * PI / 4)} * STEP)) return true; return false; }()) continue;
+			if (![&] { for (int n = 0; n < 8; n++) if (!here.Wet(p + Vec2{Cos(n * PI / 4), Sin(n * PI / 4)} * STEP)) return true; return false; }()) continue;
 			if (!works && (from = -people(p)) > -500) continue;
 			along.push_back({from, k, p});
 		}
@@ -873,18 +874,22 @@ bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, 
 			if (works || std::none_of(good.begin(), good.end(), [&](const auto &o) { return (std::get<2>(o) - std::get<2>(one)).Length() < 90; })) good.push_back(one); // throws: no, because these are tuples.
 		}
 	}
-	uint32_t found = 0;
+	constexpr uint32_t EACH = 6;
+	uint32_t found = place / 100;
+	const uint32_t first = place % 100;
 	RivalLine l;
 	l.kind = RivalLine::Kind::Ship;
-	for (size_t i = 0; i < good.size(); i++) {
+	for (size_t i = first; i < good.size(); i++) {
+		if (i == first + EACH) { place = found * 100 + uint32_t(i); return false; }
 		const Vec2 p = std::get<2>(good[i]); // throws: no, because it is a tuple.
-		const Quay q = FindQuay(place, p, {}, spec.length, spec.yard, spec.depth);
+		const Quay q = FindQuay(here, p, {}, spec.length, spec.yard, spec.depth);
 		if (!q.ok || q.depth < 20) continue;
-		if (!PlanStation(place, this->stations->Plan(), r.company, this->EndDraft(l, p, q.out), {-most.x, -most.y, most.x, most.y}, around.get()).ok) continue;
+		if (!PlanStation(here, this->stations->Plan(), r.company, this->EndDraft(l, p, q.out), {-most.x, -most.y, most.x, most.y}, around.get()).ok) continue;
 		if (found++ < turn) continue;
 		at = p; out = q.out; depth = q.depth;
 		return true;
 	}
+	place = 0;
 	return false;
 }
 /** An airport beside a town: near enough for its people, with the terminal on their side. */
@@ -1052,7 +1057,7 @@ bool World::Prepare(Rival &r)
 	RivalLine &l = r.plan;
 	const uint32_t turn = r.tries;
 	Vec2 a, b;
-	if (!this->MiddleOfParty(l.from, a) || !this->MiddleOfParty(l.to, b)) return false;
+	if (!this->MiddleOfParty(l.from, a) || !this->MiddleOfParty(l.to, b)) { r.part = 0; return false; }
 	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company);
 	RouteWish wish;
 	r.drafts.clear();
@@ -1074,21 +1079,31 @@ bool World::Prepare(Rival &r)
 	}
 	if (l.kind == RivalLine::Kind::Ship) {
 		if (turn > 2) return false;
-		int32_t depth[2]{DockOf(DOCK).depth, DockOf(DOCK).depth};
-		const Party *ends[2] = {&l.from, &l.to};
-		for (int n = 0; n < 2; n++) {
-			if ((l.stops[n] = this->RigStop(*ends[n]))) { for (auto &[id, berth] : this->stations->Plan()->berths) if (berth.station == l.stops[n] && berth.kind == StopKind::Dock) l.at[n] = berth.line[0]; continue; }
-			if (const auto [own, end] = this->OwnDock(r, *ends[n]); own && l.cargo == Cargo::People) {
-				l.stops[n] = own->stops[end]; l.at[n] = own->at[end]; depth[n] = own->size;
+		/* A few places at the shore each time, for one end after the other, and at last the ships. All at once would be too long a step. */
+		const int n = int(r.part / SHORE);
+		auto nothing = [&] { l.stops[0] = l.stops[1] = l.yard = 0; r.part = 0; return false; };
+		if (r.part == 0) nothing();
+		if (n < 2) {
+			const Party &end = n == 0 ? l.from : l.to;
+			int32_t depth = DockOf(DOCK).depth;
+			if ((l.stops[n] = this->RigStop(end))) { for (auto &[id, berth] : this->stations->Plan()->berths) if (berth.station == l.stops[n] && berth.kind == StopKind::Dock) l.at[n] = berth.line[0]; }
+			else if (const auto [own, side] = this->OwnDock(r, end); own && l.cargo == Cargo::People) {
+				l.stops[n] = own->stops[side]; l.at[n] = own->at[side]; depth = own->size;
 				if (own->yard && this->ships->Harbour()->yards.contains(own->yard)) { l.yard = own->yard; l.shed = own->shed; }
-				continue;
+			} else {
+				uint32_t place = r.part % SHORE;
+				const bool found = this->DockAt(r, end, turn, place, l.at[n], r.ways[n], depth);
+				if (!found && !place) return nothing();
+				if (!found) { r.part = uint32_t(n) * SHORE + place; return false; }
 			}
-			if (!this->DockAt(r, *ends[n], turn, l.at[n], r.ways[n], depth[n])) { l.stops[0] = l.stops[1] = l.yard = 0; return false; }
+			(n == 0 ? r.end.x : r.end.y) = depth;
+			r.part = uint32_t(n + 1) * SHORE;
+			return false;
 		}
-		l.size = std::min(depth[0], depth[1]);
-		if (this->SuitShip(l)) return true;
-		l.stops[0] = l.stops[1] = l.yard = 0;
-		return false;
+		l.size = int32_t(std::min(r.end.x, r.end.y));
+		if (!this->SuitShip(l)) return nothing();
+		r.part = 0;
+		return true;
 	}
 	if (l.kind == RivalLine::Kind::Tram) {
 		if (turn > 0) return false;
@@ -1136,11 +1151,21 @@ bool World::Prepare(Rival &r)
 		if (h.edge && k.edge && !WayAlong(*this->net, h, k, Kind::Road, (wish.a - wish.b).Length() * 1.8 + 400, false).empty()) return true;
 	} else {
 		wish.a_z = r.end.x; wish.a_slope = r.end.y; // From FirstEnd().
-		r.ways[1] = (b - a).Unit();
-		if (!this->PlatformAt(r, l.to, r.ways[1], 3 * turn, false, l.at[1], wish.b_z, wish.b_slope)) {
-			if (turn == 0) r.tries = 100; // There is no place at all.
+		/* The other platform first, and the next times a way between them, in one manner after the other. */
+		if (r.part < WAY) {
+			double z = 0, slope = 0;
+			r.part = 0;
+			r.ways[1] = (b - a).Unit();
+			if (!this->PlatformAt(r, l.to, r.ways[1], 3 * turn, false, l.at[1], z, slope)) {
+				if (turn == 0) r.tries = 100; // There is no place at all.
+				return false;
+			}
+			l.shed = {z, slope}; // Until there is a depot.
+			r.part = WAY;
 			return false;
 		}
+		wish.b_z = l.shed.x; wish.b_slope = l.shed.y;
+		wish.manner = int(r.part - WAY);
 		/* Now it knows who lives near them. */
 		if (l.cargo == Cargo::People) {
 			const Trainful t(l.cargo, YearOf(*this->economy));
@@ -1153,6 +1178,7 @@ bool World::Prepare(Rival &r)
 		wish.leave = r.ways[0]; wish.arrive = r.ways[1];
 	}
 	const Route route = FindRoute(this->land, *this->net, *around, wish);
+	r.part = route.more ? r.part + 1 : 0;
 	if (route.drafts.empty()) return false;
 	/* Planning each part takes long, so a way with many bridges is left at once. */
 	if (l.kind == RivalLine::Kind::Train && route.cost + route.cost / 8 + 700 * K > this->RailWorth(r, l)) return false;
@@ -1500,7 +1526,7 @@ void World::Think(Rival &r)
 				return;
 			}
 			if (r.lines.size() >= LINES[r.skill] || AtFirst(*this->economy, this->FundsOf(r)) < 1200 * K || !this->FindIdea(r)) { r.next += 400; return; }
-			r.stage = Stage::Looks;
+			r.stage = Stage::Looks; r.part = 0;
 			r.joined = false;
 			return;
 		}
@@ -1511,7 +1537,9 @@ void World::Think(Rival &r)
 				if (this->FirstEnd(r, z, slope)) { r.joined = true; r.end = {z, slope}; return; }
 				if (r.tries == 0) r.tries = 100; // There is no place at all.
 			} else {
+				if (!rail && !ship) r.part = 0;
 				if (this->Prepare(r)) { r.stage = Stage::Checks; r.part = 0; r.joined = false; return; }
+				if (r.part) { r.next = int64_t(this->tick) + 1; return; } // It goes on at once.
 				r.joined = false;
 			}
 			if (++r.tries < (!air ? 5u : 3 * FieldTries(r))) return;
@@ -1527,17 +1555,17 @@ void World::Think(Rival &r)
 				if (rail) for (int n = 0; n < 2; n++) if (n == 0 ? r.part == 0 : r.part + 1 == r.drafts.size()) {
 					const Vec2 most = this->land.Reach();
 					const StationPlan there = PlanStation({&this->land, *base, *this->houses, this->spots, this->map.get(), &this->towns->buildings, this->stations->Plan().get()}, this->stations->Plan(), r.company, this->PlatformDraft(l.at[n], r.ways[n]), {-most.x, -most.y, most.x, most.y}, around.get());
-					if (!there.ok || !there.after) { r.stage = Stage::Looks; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
+					if (!there.ok || !there.after) { r.stage = Stage::Looks; r.part = 0; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
 					base = there.after;
 					/* The track to the depot as well. */
-					if (n == 0) if (const Plan spur = MakePlan(this->land, *base, *this->houses, this->SpurDraft(l.at[0], r.ways[0]), around.get()); !spur.ok) { r.stage = Stage::Looks; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
+					if (n == 0) if (const Plan spur = MakePlan(this->land, *base, *this->houses, this->SpurDraft(l.at[0], r.ways[0]), around.get()); !spur.ok) { r.stage = Stage::Looks; r.part = 0; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
 				}
 				if (r.part > 0) {
 					last = MakePlan(this->land, *base, *this->houses, r.drafts[r.part - 1], around.get());
 					if (last.ok) { d.ax = Mm(last.line.back().x); d.ay = Mm(last.line.back().y); }
 				}
 				const Plan plan = MakePlan(this->land, last.ok ? *last.after : *base, *this->houses, d, around.get());
-				if (!plan.ok) { r.stage = Stage::Looks; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
+				if (!plan.ok) { r.stage = Stage::Looks; r.part = 0; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
 				r.price += plan.cost;
 				r.part++;
 				return;
@@ -1567,7 +1595,7 @@ void World::Think(Rival &r)
 			if (auto i = this->economy->industries.find(l.from.id); l.from.type == Party::Type::Industry && i != this->economy->industries.end() && i->second.state == WorkState::Full) for (const RivalLine &o : r.lines) rescue |= o.to == l.from && !o.closing;
 			if (r.price > AtFirst(*this->economy, this->FundsOf(r)) * 9 / 10 || r.price > std::max(rail ? this->RailWorth(r, l) : 0, l.income * (rescue ? 30 : whole && r.nature >= Nature::Railwayman ? 16 : 12))) {
 				/* Other places for the platforms can make the way much cheaper. */
-				if (rail && ++r.tries < 5) { r.stage = Stage::Looks; return; }
+				if (rail && ++r.tries < 5) { r.stage = Stage::Looks; r.part = 0; return; }
 				this->GiveUp(r, 2 * YEAR);
 				return;
 			}
@@ -1822,8 +1850,19 @@ bool World::AskedByRival(Rival &r, std::vector<RivalIdea> &ideas, Word word, con
 
 void World::StepRivals()
 {
-	if (this->tick % TURN != 7) return;
 	Rivals &all = this->rivals;
+	/* Who is in the middle of a search goes on in steps of its own. So the others need not wait for it, and there are never two long looks in one step. */
+	auto searches = [](const Rival &r) { return r.stage == Rival::Stage::Looks && r.part > 0 && (r.plan.kind == RivalLine::Kind::Train || r.plan.kind == RivalLine::Kind::Ship); };
+	auto next = [&](bool search) {
+		Rival *one = nullptr;
+		for (auto &[id, r] : all.all) if (searches(r) == search && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
+		return one;
+	};
+	if (this->tick % TURN == 2) {
+		if (Rival *one = next(true)) if (auto c = this->economy->companies.find(one->company); c != this->economy->companies.end() && c->second.computer) this->Think(*one); // Below it is noticed that somebody bought it.
+		return;
+	}
+	if (this->tick % TURN != 7) return;
 	const Settings &settings = this->economy->settings;
 	std::erase_if(all.all, [&](const auto &one) { auto c = this->economy->companies.find(one.first); return c == this->economy->companies.end() || !c->second.computer; });
 	for (auto &[id, s] : this->scripts.all) if (s.company && !all.all.contains(s.company)) { s.Restart(); s.company = 0; }
@@ -1859,9 +1898,7 @@ void World::StepRivals()
 		for (auto &[n, s] : this->scripts.all) if (s.program->kind == ScriptKind::Rival && !s.company && !s.off) { s.Restart(); s.company = id; s.Happens(Event::Start); break; }
 		break; // One each time, because the list of companies was used.
 	}
-	Rival *one = nullptr;
-	for (auto &[id, r] : all.all) if (r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
-	if (one) { this->Think(*one); return; }
+	if (Rival *one = next(false)) { this->Think(*one); return; }
 	/* Where ships can go takes long to work out on a big map. So that is done here, one size each time, before a company asks for it. It changes nothing in the game. */
 	if (all.all.empty() || !this->ships) return;
 	const int32_t year = this->economy->clock.calendar ? DateOf(this->economy->clock.calendar).year : 1925;
