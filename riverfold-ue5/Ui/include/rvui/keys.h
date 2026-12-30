@@ -24,6 +24,8 @@ enum class Deed : uint16_t {
 	Raise, Lower, Smooth, Flatten, Road, Track, Station, Depot, Signal, Train, Remove, AllTools, Here, Undo, Redo, Price,
 	/* While a road or a track is drawn, or land is shaped. */
 	NextKind, Straight, Steady, Bridge, Opens, Beside, OneWay, Rails, Higher, Deeper, Larger, Smaller,
+	/* While something is placed: a depot, a station, signals. */
+	TurnIt, TurnBack, More, Fewer, NextSort,
 	/* Windows. */
 	Help, Map, Money, Towns, Industries, Stations, News, Vehicles, Trains, RoadVehicles, Ships, Aircraft, Groups, Company, Graphs, League, Subsidies, Goals, Settings, Chat, Credits, CloseAll,
 	/* The game. */
@@ -33,9 +35,9 @@ enum class Deed : uint16_t {
 	COUNT
 };
 /** Where a key works. Two deeds can have the same key when they never work at the same time. */
-enum class Scope : uint8_t { Always, Drawing, DrawRoad, DrawTrack, Brush, COUNT }; ///< Drawing: a road or a track.
+enum class Scope : uint8_t { Always, Drawing, DrawRoad, DrawTrack, Brush, Placing, COUNT }; ///< Drawing: a road or a track. Placing: a depot, a station or signals.
 constexpr uint32_t BitOf(Scope s) { return 1u << int(s); }
-constexpr uint32_t WITH_NOTHING = BitOf(Scope::Always), WITH_ROAD = WITH_NOTHING | BitOf(Scope::Drawing) | BitOf(Scope::DrawRoad), WITH_TRACK = WITH_NOTHING | BitOf(Scope::Drawing) | BitOf(Scope::DrawTrack), WITH_BRUSH = WITH_NOTHING | BitOf(Scope::Brush); ///< For Keyboard::Step: what is in the hand.
+constexpr uint32_t WITH_NOTHING = BitOf(Scope::Always), WITH_ROAD = WITH_NOTHING | BitOf(Scope::Drawing) | BitOf(Scope::DrawRoad), WITH_TRACK = WITH_NOTHING | BitOf(Scope::Drawing) | BitOf(Scope::DrawTrack), WITH_BRUSH = WITH_NOTHING | BitOf(Scope::Brush), WITH_PLACE = WITH_NOTHING | BitOf(Scope::Placing); ///< For Keyboard::Step: what is in the hand.
 enum class DeedGroup : uint8_t { Camera, View, Tools, Drawing, Windows, Game, Music, COUNT };
 
 struct DeedSpec {

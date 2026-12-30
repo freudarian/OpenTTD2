@@ -1,4 +1,5 @@
 // Riverfold: all windows together. A new group of windows adds one line to Lists().
+#include "rvui/bars.h"
 #include "rvui/map.h"
 #include "rvui/places.h"
 #include "rvui/camera.h"
@@ -20,6 +21,7 @@ static std::vector<const std::vector<Maker> *> Lists()
 		&PlaceWindows(),
 		&CompanyWindows(),
 		&ToolWindows(),
+		&BarWindows(),
 		&GameWindows(),
 		&MusicWindows(),
 		&KeyWindows(),

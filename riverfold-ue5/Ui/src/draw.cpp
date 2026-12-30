@@ -1,0 +1,336 @@
+// Riverfold: drawing tracks, roads, tram tracks and canals: a click for each point, as smooth as the player likes. Also bridges and tunnels on their own, a second track, and a passing loop. See Docs/bars.md.
+#include "toolkit.h"
+#include "rvui/bars.h"
+#include "rvui/measure.h"
+#include <algorithm>
+
+namespace rvui {
+
+using namespace rv;
+
+enum { L_SORT, L_STRAIGHT, L_STEADY, L_BRIDGE, L_WISH, L_OPENS, L_ONEWAY, L_RAILS, L_UP, L_SIDE };
+static constexpr int UP_LEAST = -15, UP_MOST = 60; ///< Metres. In the filter: from 0.
+enum class Mode { Free, Bridge, Tunnel, Second, Loop };
+static Mode ModeOf(const Ask &ask)
+{
+	switch (ask.about) {
+		case uint32_t(BarItem::Bridge): return Mode::Bridge;
+		case uint32_t(BarItem::Tunnel): return Mode::Tunnel;
+		case uint32_t(BarItem::SecondTrack): return Mode::Second;
+		case uint32_t(BarItem::Loop): return Mode::Loop;
+		default: return Mode::Free;
+	}
+}
+static double UpOf(const Ask &ask) { return Or(ask, L_UP, -UP_LEAST) + UP_LEAST; }
+
+/* ---------------------------------------------------------------- What will be drawn */
+
+static Draft Begin(const Hand &h, Vec2 to)
+{
+	const Ask &ask = h.ask;
+	const Mode mode = ModeOf(ask);
+	Draft d;
+	d.kind = ask.tab == 0 ? rv::Kind::Track : ask.tab == 3 ? rv::Kind::Canal : rv::Kind::Road;
+	d.ax = Mm(h.line.from.x); d.ay = Mm(h.line.from.y); d.bx = Mm(to.x); d.by = Mm(to.y);
+	d.a_up = Mm(h.line.from_up); d.b_up = Mm(UpOf(ask));
+	d.has_dir = h.line.leaves;
+	if (h.line.leaves) { d.dx = Mm(h.line.way.x); d.dy = Mm(h.line.way.y); }
+	if (d.kind != rv::Kind::Canal) {
+		d.steady = Yes(ask, L_STEADY, mode == Mode::Bridge || mode == Mode::Tunnel);
+		d.wish = Draft::Wish(std::clamp(Or(ask, L_WISH, int(mode == Mode::Bridge || mode == Mode::Tunnel ? Draft::Wish::Structures : Draft::Wish::Usual)), 0, int(Draft::Wish::COUNT) - 1));
+		d.opens = Yes(ask, L_OPENS, false);
+	}
+	d.bridge = BridgeKind(std::clamp(Or(ask, L_BRIDGE, 0), 0, int(BridgeKind::COUNT) - 1));
+	const int sort = Or(ask, L_SORT, -1);
+	if (d.kind == rv::Kind::Track) {
+		if (sort >= 0) d.rail = Rail(std::min(sort, int(Rail::COUNT) - 1));
+		if (mode == Mode::Second || mode == Mode::Loop) { d.beside = mode == Mode::Loop ? Draft::Beside::Loop : Draft::Beside::Parallel; if (ask.Filter(L_SIDE) == 2) d.apart = -d.apart; d.has_dir = false; }
+	}
+	if (d.kind == rv::Kind::Road) {
+		d.straight = Yes(ask, L_STRAIGHT, mode == Mode::Bridge || mode == Mode::Tunnel);
+		d.road = ask.tab == 2 ? sort == 1 ? RoadKind::Street : RoadKind::Tramway : RoadKind(std::clamp(sort, 0, int(RoadKind::COUNT) - 1));
+		d.one_way = ask.tab == 1 && Yes(ask, L_ONEWAY, false) ? 1 : 0;
+		d.tram = ask.tab == 2 ? sort == 1 : Yes(ask, L_RAILS, false) && !SpecOf(d.road).path && d.road != RoadKind::Highway;
+	}
+	return d;
+}
+/** The pieces of a line: one, or two where one piece would have to turn too far to arrive in the chosen direction. */
+static std::vector<Draft> Pieces(const Network &net, const Hand &h)
+{
+	const Vec2 end = h.line.pinned ? h.line.pin : h.at;
+	Draft d = Begin(h, end);
+	if (!h.line.arrives || d.beside != Draft::Beside::No) return {d};
+	Vec2 arrive = h.line.turn - end;
+	if (arrive.Length() < 1) return {d};
+	arrive = arrive.Unit();
+	const Snap from = FindSnap(net, d.kind, h.line.from), to = FindSnap(net, d.kind, end);
+	if (to.type != Snap::None) return {d}; // It joins something there, and that decides.
+	const Vec2 a = from.type != Snap::None ? from.p.XY() : h.line.from;
+	std::vector<Vec2> ways; // In which it can leave.
+	if (from.type == Snap::AtNode) {
+		const Node &n = *net.GetNode(from.id);
+		if (d.kind == rv::Kind::Track || n.edges.size() == 1) for (uint32_t id : n.edges) ways.push_back(net.GetEdge(id)->Away(n.id) * -1);
+	} else if (from.type == Snap::OnEdge && d.kind == rv::Kind::Track) {
+		const Vec2 way = net.GetEdge(from.id)->path.Direction(from.s);
+		ways = {way, way * -1};
+	}
+	if (d.straight && d.kind == rv::Kind::Road) ways.clear();
+	if (ways.empty() && d.has_dir) if (const Vec2 pull = h.line.way - a; pull.Length() > 1) ways.push_back(pull.Unit());
+	d.has_end = true; d.exact = true; d.ex = Mm(h.line.turn.x); d.ey = Mm(h.line.turn.y);
+	if (ways.empty()) return {d};
+	auto best = [&](Vec2 goal) { size_t at = 0; for (size_t i = 1; i < ways.size(); i++) if (ways[i].Dot(goal) > ways[at].Dot(goal)) at = i; return at; };
+	const size_t chosen = best(end - a);
+	const Path both = Path::Join(a, ways[chosen], end, arrive);
+	if (both.arcs.size() != 2 || !(both.length > 1) || both.Turn() <= 4.3) return {d};
+	const Vec2 middle = both.arcs[1].start;
+	if (best(middle - a) != chosen) return {d};
+	Draft second = d;
+	d.has_end = false;
+	d.bx = Mm(middle.x); d.by = Mm(middle.y);
+	d.b_up = int32_t(d.a_up + (d.b_up - d.a_up) * (both.arcs[0].length / both.length));
+	second.ax = d.bx; second.ay = d.by; second.a_up = d.b_up; second.has_dir = false; second.straight = false;
+	return {d, second};
+}
+
+/** Straight through the hill in front of the mouse: up to where the land is as low again. */
+static std::optional<std::pair<Vec2, Vec2>> Through(const Ground &g, const Terrain &land, const Ask &ask, Vec2 at, std::string &why)
+{
+	const rv::Kind kind = ask.tab == 0 ? rv::Kind::Track : rv::Kind::Road;
+	Vec2 from = at, way;
+	/* On from the end of a road or track. Otherwise straight up the slope. */
+	if (const Snap s = FindSnap(*g.net, kind, at); s.type == Snap::AtNode) {
+		const Node &n = *g.net->GetNode(s.id);
+		if (n.edges.size() == 1) { from = n.p.XY(); way = g.net->GetEdge(n.edges[0])->Away(n.id) * -1; }
+	}
+	if (way.Length() < 0.5) {
+		const double e = 15;
+		way = {land.Height(at.x + e, at.y) - land.Height(at.x - e, at.y), land.Height(at.x, at.y + e) - land.Height(at.x, at.y - e)};
+		if (way.Length() / (2 * e) < 0.05) { why = "Point at the foot of a slope, where the tunnel must begin."; return {}; }
+		way = way.Unit();
+	}
+	const double low = land.Height(from.x, from.y), grade = RulesOf(kind).grade * 0.8;
+	bool up = false;
+	for (double s = 10; s <= 3000; s += 10) {
+		const Vec2 p = from + way * s;
+		if (g.map && !g.map->Inside(p.x, p.y)) break;
+		const double z = land.Height(p.x, p.y);
+		if (z > low + TUNNEL_DEPTH + 2) up = true;
+		if (up && z <= low + std::min(grade * s, 25.0)) return std::pair{from, p};
+		if (!up && (s > 150 || z < low - 6)) { why = "The hill is not high enough here for a tunnel."; return {}; }
+	}
+	why = "The hill is too wide here: no other side within 3 km.";
+	return {};
+}
+
+static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
+{
+	static const std::vector<House> NONE;
+	static const char *const NAMES[] = {"Track", "Road", "Tram track", "Canal"};
+	const int tab = std::clamp(h.ask.tab, 0, 3);
+	const Mode mode = ModeOf(h.ask);
+	Hand hand = h;
+	if (mode == Mode::Tunnel) {
+		std::string why;
+		const auto way = Through(g, land, h.ask, h.at, why);
+		if (!way) return Fail("A tunnel", why, Vec3{h.at.x, h.at.y, 0});
+		hand.line = {}; hand.line.on = true; hand.line.from = way->first; hand.line.from_up = UpOf(h.ask); hand.at = way->second;
+	}
+	const char *const icon = tab == 0 ? "Track" : tab == 1 ? "Street" : tab == 2 ? "TramRails" : "Canal";
+	if (!hand.line.on || hand.line.pulls) {
+		Preview p;
+		p.shown = true; p.what = mode == Mode::Bridge ? "A bridge" : NAMES[tab];
+		p.problem = hand.line.on ? "Pull to choose the direction, or let go." : mode == Mode::Second || mode == Mode::Loop ? "Click on your track, where it begins." : mode == Mode::Bridge ? "Click where the bridge begins." : "Click where it begins.";
+		if (hand.line.on) {
+			Mark m;
+			m.points = {{hand.line.from.x, hand.line.from.y, 0}, {h.at.x, h.at.y, 0}}; m.wide = 2; m.arrows = true;
+			if (hand.line.leaves) p.marks.push_back(m);
+		}
+		p.marks.push_back(Spot(hand.line.on ? Vec3{hand.line.from.x, hand.line.from.y, 0} : Vec3{h.at.x, h.at.y, 0}, icon, Tone::Normal));
+		return p;
+	}
+	std::vector<Draft> pieces = Pieces(*g.net, hand);
+	const std::vector<House> &houses = g.houses ? *g.houses : NONE;
+	const std::vector<Plan> plans = pieces.size() == 1 ? std::vector<Plan>{MakePlan(land, *g.net, houses, pieces[0], g.around.get())} : MakePlans(land, *g.net, houses, pieces, g.around.get());
+	const Plan *bad = nullptr;
+	int64_t cost = 0;
+	double metres = 0;
+	for (const Plan &plan : plans) { if (!plan.ok && !bad) bad = &plan; cost += plan.cost; metres += plan.length; }
+	const Plan &last = bad ? *bad : plans.back();
+	Preview p = TipOf(last);
+	const std::string kind = tab == 0 ? Lower(SpecOf(pieces[0].rail).name) + (pieces[0].rail == Rail::Plain ? " track" : "") : tab == 3 ? "canal" : Lower(SpecOf(pieces[0].road).name);
+	p.what = mode == Mode::Tunnel ? "A tunnel" : mode == Mode::Bridge && last.bridge != BridgeKind::Auto ? SpecOf(last.bridge).name : Long(metres) + " of " + (tab == 2 ? "tram track" : kind);
+	if (plans.size() > 1) for (Row &r : p.facts) if (r.cells[0].text == "Length") r.cells[1] = Say(Long(metres));
+	for (const Plan &plan : plans) if (plan.line.size() > 1) {
+		Mark m;
+		m.points = plan.line; m.hangs = true; m.tone = bad ? Tone::Bad : Tone::Good; m.arrows = plan.draft.one_way != 0 || plan.draft.road == RoadKind::Highway;
+		m.wide = 2 * (tab == 3 ? CANAL_HALF : RulesOf(plan.draft.kind, plan.draft.road).side);
+		p.marks.push_back(std::move(m));
+	}
+	if (last.bridge != BridgeKind::Auto) p.facts.push_back(Fact("Kind of bridge", Say(std::string(SpecOf(last.bridge).name) + ", " + std::to_string(SpecOf(last.bridge).speed) + " km/h")));
+	if (bad) return p;
+	Build build{pieces[0], {pieces.begin() + 1, pieces.end()}};
+	if (mode == Mode::Free && tab != 3 && !h.ask.picked.empty()) {
+		const Design design = DesignOf(h.ask);
+		const LayerPlan more = LayOut(*g.net, plans[0], design);
+		if (!more.problem.empty()) { p.ok = false; p.problem = more.problem; return p; }
+		build.more.insert(build.more.end(), more.more.begin(), more.more.end());
+		build.rows = more.rows; build.walls = more.walls; build.plots = more.plots;
+		if (!design.left.empty() || !design.right.empty()) p.facts.push_back(Fact("Beside it", Say((design.name.empty() ? std::string("your design") : design.name) + ", not in this price")));
+	}
+	Finish(g, p, cost, false);
+	p.commands = {By(h.ask, std::move(build))};
+	p.after = last.after; p.edges = last.fresh;
+	if (last.line.size() > 1 && mode == Mode::Free) p.end = last.line.back();
+	return p;
+}
+
+/* ---------------------------------------------------------------- The mouse */
+
+Reply UseLine(const World &w, const Hand &hand, const Mouse &m)
+{
+	Reply r;
+	r.hand = hand;
+	Hand &h = r.hand;
+	Hand::Line &l = h.line;
+	const bool pressed = m.down && !hand.down && m.over;
+	h.at = m.at; h.over = m.over; h.far = m.far; h.other = m.other; h.down = m.down && (hand.down || m.over);
+	const Mode mode = ModeOf(h.ask);
+	const double pull = std::max(6.0, m.far * 0.02);
+	auto build = [&] {
+		const Preview p = See(w, h);
+		if (!p.ok) { r.say = p.problem; return false; }
+		r.act = Send(h.ask, p.commands);
+		/* The next piece goes on from here. */
+		if (p.end) { l = {}; l.on = true; l.from = p.end->XY(); l.from_up = UpOf(h.ask); } else l = {};
+		return true;
+	};
+	if (mode == Mode::Tunnel) { if (pressed) build(); return r; }
+	if (!l.on) {
+		if (!pressed) return r;
+		l = {};
+		l.on = l.pulls = true; l.from = m.at; l.from_up = UpOf(h.ask);
+		return r;
+	}
+	if (l.pulls) {
+		if (!m.down) l.pulls = false;
+		else if (m.over && (m.at - l.from).Length() > pull) { l.leaves = true; l.way = m.at; }
+		return r;
+	}
+	if (l.pinned) {
+		if (m.over && m.down) { if ((m.at - l.pin).Length() > pull) { l.arrives = true; l.turn = m.at; } return r; }
+		if (m.down) return r;
+		if (!build()) l.pinned = l.arrives = false;
+		return r;
+	}
+	if (pressed) { l.pinned = true; l.arrives = false; l.pin = m.at; }
+	return r;
+}
+
+/* ---------------------------------------------------------------- The panel */
+
+static std::string NotYet(int32_t from, int32_t year) { return !from ? "Nobody makes this yet." : from > year ? "Not before " + std::to_string(from) + "." : ""; }
+static Part Group(std::string title, std::vector<Button> list) { Part p; p.kind = Part::Kind::Buttons; p.title = std::move(title); p.buttons = std::move(list); return p; }
+static Part Bridges(const Ask &ask, int32_t year, bool canal)
+{
+	static const char *const PICTURES[] = {"", "BridgeTimber", "BridgeStone", "BridgeIron", "BridgeSteel", "BridgeConcrete", "BridgeSteelArch", "BridgeHanging", "BridgeCables", "BridgeTube"};
+	static_assert(std::size(PICTURES) == size_t(BridgeKind::COUNT));
+	const int now = Or(ask, L_BRIDGE, 0);
+	std::vector<Button> list;
+	for (int i = 0; i < int(BridgeKind::COUNT); i++) {
+		const BridgeSpec &s = SpecOf(BridgeKind(i));
+		if (canal && i && !s.water) continue;
+		Button b = Pictured(200 + i, ask, L_BRIDGE, i, i == now, PICTURES[i], "Bridge", i ? s.name : "What fits best",
+			i ? std::to_string(s.speed) + " km/h, up to " + Long(s.longest) + " long and " + Long(s.highest) + " high. " + Percent(s.price / 1000.0) + " of the usual price" : "The game chooses for each bridge, by its length and height");
+		list.push_back(i ? Grey(std::move(b), NotYet(std::max(s.from, 1), year)) : std::move(b));
+	}
+	KeyNext(list, ask, Deed::Bridge);
+	return Group("Kind of bridge", std::move(list));
+}
+static Sheet DrawPanel(const World &w, const Ask &ask)
+{
+	const int32_t year = w.Money()->Today().year;
+	const int tab = std::clamp(ask.tab, 0, 3);
+	const Mode mode = ModeOf(ask);
+	std::vector<Part> parts;
+	std::vector<Button> kinds;
+	if (tab == 0) {
+		static const char *const PICTURES[] = {"TrackPlain", "TrackElectric", "TrackMonorail", "TrackMaglev"}, *const ICONS[] = {"Track", "Wires", "Monorail", "Maglev"};
+		const int now = Or(ask, L_SORT, 0);
+		for (int i = 0; i < int(Rail::COUNT); i++) { const RailSpec &s = SpecOf(Rail(i)); kinds.push_back(Grey(Pictured(100 + i, ask, L_SORT, i, i == now, PICTURES[i], ICONS[i], s.name, s.kmh ? "Up to " + std::to_string(s.kmh) + " km/h" : "Only bends and slopes hold trains up"), i ? NotYet(s.from, year) : "")); }
+	} else if (tab == 1) {
+		static const char *const PICTURES[] = {"RoadStreet", "RoadCountry", "RoadAvenue", "RoadHighway", "RoadTramway", "RoadFootpath", "RoadCyclepath"}, *const ICONS[] = {"Street", "Country", "Avenue", "Highway", "TramRails", "Footpath", "Cycleway"};
+		const int now = std::max(0, Or(ask, L_SORT, 0));
+		for (int i = 0; i < int(RoadKind::COUNT); i++) if (RoadKind(i) != RoadKind::Tramway) {
+			const RoadSpec &s = SpecOf(RoadKind(i));
+			kinds.push_back(Grey(Pictured(100 + i, ask, L_SORT, i, i == now, PICTURES[i], ICONS[i], s.name, s.path ? "No vehicles come here" : Many(s.lanes, "lane", "lanes") + " in each direction, up to " + std::to_string(s.kmh) + " km/h"), NotYet(s.from, year)));
+		}
+	} else if (tab == 2) {
+		const int now = Or(ask, L_SORT, 0) == 1;
+		const std::string no = NotYet(SpecOf(RoadKind::Tramway).from, year);
+		kinds.push_back(Grey(Pictured(100, ask, L_SORT, 0, now == 0, "RoadTramway", "TramRails", "Tram track", "Only for trams, on grass"), no));
+		kinds.push_back(Grey(Pictured(101, ask, L_SORT, 1, now == 1, "RoadStreet", "Street", "Street with rails", "Trams and other traffic together"), no));
+	}
+	if (!kinds.empty()) { KeyNext(kinds, ask, Deed::NextKind); if (mode != Mode::Bridge) parts.push_back(Group("Kind", std::move(kinds))); }
+	if (mode == Mode::Bridge) parts.push_back(Bridges(ask, year, false));
+
+	std::vector<Button> how;
+	auto toggle = [&](int id, size_t filter, bool usual, const char *icon, const char *text, const char *tip, std::optional<Deed> deed) { Button b = Toggle(id, ask, filter, usual, icon, text, tip); if (deed) KeyOn(b, ask, *deed); return b; };
+	if (tab == 1 || tab == 2) how.push_back(toggle(10, L_STRAIGHT, mode == Mode::Bridge || mode == Mode::Tunnel, "Highway", "Straight", "Straight pieces. Otherwise smooth bends", Deed::Straight));
+	if (tab < 3 && mode != Mode::Second && mode != Mode::Loop) {
+		how.push_back(toggle(11, L_STEADY, mode == Mode::Bridge || mode == Mode::Tunnel, "Slope", "Steady slope", "One even slope, through hills and over valleys. Otherwise it follows the land", Deed::Steady));
+		if (mode != Mode::Tunnel) how.push_back(toggle(12, L_OPENS, false, "OpenBridge", "Opens for ships", "Low bridges, with a part that opens", Deed::Opens));
+	}
+	if (tab == 1) {
+		const int sort = std::max(0, Or(ask, L_SORT, 0));
+		const RoadSpec &s = SpecOf(RoadKind(std::min(sort, int(RoadKind::COUNT) - 1)));
+		how.push_back(Grey(toggle(13, L_ONEWAY, false, "OneWay", "One way", "Traffic only goes in the direction in which you draw", Deed::OneWay), s.path ? "No vehicles come here." : ""));
+		how.push_back(Grey(toggle(14, L_RAILS, false, "TramRails", "Tram rails", "With rails for trams", Deed::Rails), s.path ? "Trams cannot use a path." : sort == int(RoadKind::Highway) ? "Trams cannot use a highway." : NotYet(SpecOf(RoadKind::Tramway).from, year)));
+	}
+	if (mode == Mode::Second || mode == Mode::Loop) { Button b = Press(15, "Convert", "Other side", "On the other side of that track", Go(ask.With(L_SIDE, ask.Filter(L_SIDE) == 2 ? 0 : 2))); b.pressed = ask.Filter(L_SIDE) == 2; how.push_back(std::move(b)); }
+	if (mode == Mode::Free && tab < 3) {
+		Ask beside = ask;
+		beside.window = Window::Beside; beside.filter.clear(); beside.about = 0; beside.kind = 0; beside.tab = 0; beside.other = 0;
+		Button b = Press(16, "Design", "Beside it", "Paths, trees, tracks, walls and houses that come with each new line", Go(beside));
+		b.pressed = !ask.picked.empty();
+		KeyOn(b, ask, Deed::Beside);
+		how.push_back(std::move(b));
+	}
+	if (!how.empty()) parts.push_back(Group("How it runs", std::move(how)));
+	if (tab < 3 && (mode == Mode::Free)) {
+		std::vector<Button> wish;
+		const int now = Or(ask, L_WISH, 0);
+		static const char *const WORDS[][3] = {{"Convert", "As usual", "What is cheapest"}, {"Bridge", "Bridges and tunnels", "As soon as they are possible"}, {"Cliff", "Banks and cuttings", "As long as they are possible"}};
+		for (int i = 0; i < 3; i++) wish.push_back(Pictured(20 + i, ask, L_WISH, i, i == now, "", WORDS[i][0], WORDS[i][1], WORDS[i][2]));
+		parts.push_back(Group("Through hills and valleys", std::move(wish)));
+	}
+	if (mode == Mode::Free) parts.push_back(Bridges(ask, year, tab == 3));
+	if (mode == Mode::Free || mode == Mode::Bridge) {
+		const int up = int(UpOf(ask));
+		auto step = [&](int id, const char *icon, const char *text, const char *tip, int to, Deed deed) { Button b = Press(id, icon, text, tip, Go(ask.With(L_UP, std::clamp(to, UP_LEAST, UP_MOST) - UP_LEAST + 1))); KeyOn(b, ask, deed); return Grey(std::move(b), to < UP_LEAST || to > UP_MOST ? "It cannot go farther." : ""); };
+		Button level = Press(32, "Back", "On the ground", "The end lies on the land again", Go(ask.With(L_UP, 0)));
+		level.pressed = up == 0;
+		parts.push_back(Group("Its end: " + (up ? std::to_string(std::abs(up)) + " m " + (up > 0 ? "above" : "below") + " the ground" : std::string("on the ground")), {step(30, "Up", "Higher", "The end of the next piece goes up by 1 m. Hold the key to go on", up + 1, Deed::Higher), step(31, "Down", "Lower", "The end of the next piece goes down by 1 m. Hold the key to go on", up - 1, Deed::Deeper), level}));
+	}
+	std::vector<std::string> help;
+	switch (mode) {
+		case Mode::Free: help = {"Click where it begins, and then for each next point. It joins what is there by itself.", "Hold the button at a point and pull to choose its direction. The right button ends the line."}; if (tab == 3) help.push_back("Locks and aqueducts come by themselves where the land rises or falls."); break;
+		case Mode::Bridge: help = {"Click on one side, and then on the other.", "Bridges also come by themselves while you draw."}; break;
+		case Mode::Tunnel: help = {"Click at the foot of a slope, or at the end of your road or track in front of a hill.", "The game finds the other side, and shows it before you click."}; break;
+		case Mode::Second: help = {"Click on your track where the second one begins, and then where it ends."}; break;
+		case Mode::Loop: help = {"Click on your track where the loop leaves it, and then where it comes back. Trains can pass each other there."}; break;
+	}
+	Sheet s = Panel(ask, {}, {}, std::move(help));
+	static const char *const TITLES[] = {"Track", "Road", "Tram track", "Canal"}, *const ICONS[] = {"Track", "Street", "TramRails", "Canal"};
+	s.title = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : mode == Mode::Second ? "Second track" : mode == Mode::Loop ? "Passing loop" : TITLES[tab];
+	s.icon = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : ICONS[tab];
+	s.parts.insert(s.parts.begin(), std::make_move_iterator(parts.begin()), std::make_move_iterator(parts.end()));
+	return s;
+}
+
+const std::vector<Kit> &DrawKits()
+{
+	static const std::vector<Kit> LIST = {{Window::Draw, "Draw", "Track", "Roads, tracks and canals", Kit::Grip::Click, nullptr, DrawPanel, DrawWork}};
+	return LIST;
+}
+
+} // namespace rvui

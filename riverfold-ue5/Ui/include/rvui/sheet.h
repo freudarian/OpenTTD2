@@ -46,6 +46,9 @@ enum class Window : uint16_t {
 	Music = 317,                           ///< The small player. See music.h.
 	Saves = 118,                           ///< Saved games. Only from GameLoop::Make: see loop.h.
 	Keys = 319,                            ///< See keys.h.
+	/* The build bars, and the tools on them. See bars.h. */
+	RailBar = 320, RoadBar = 321, TramBar = 322, WaterBar = 323, AirBar = 324, LandBar = 325,
+	Draw = 326, PlaceDepot = 327, PlaceStation = 328, PlaceStop = 329, PlaceSignals = 330, PlaceDock = 331, PlaceAirport = 332, Mould = 333,
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -110,6 +113,7 @@ struct Taste {
 	Steering steering;
 	Style style;
 	bool frames = true;                    ///< Windows open where they were: see frames.h.
+	bool keep_tool = true;                 ///< A tool stays in the hand after something was built. Otherwise it is put away: see Bench in bars.h.
 	bool operator==(const Taste &) const = default;
 };
 
@@ -245,6 +249,8 @@ struct Button {
 	Act act;
 	Input input;                           ///< When it needs something, `act` is empty and `then` makes it.
 	std::function<Act(const Given &)> then;
+	const char *picture = "";              ///< Name of a picture (rvart/choice.h), for a choice in a small window. Large, with the text below it. While there is none of that name, show the icon large.
+	std::string key;                       ///< The key that does the same, to be written small in the corner: "Shift + X". May be empty.
 	Act Do(const Given &given = {}) const { return this->then ? this->then(given) : this->act; }
 };
 

@@ -1,0 +1,323 @@
+// The build bars: every button and choice, building with each tool in a world with companies, turning, and what stays in the hand.
+#include "look.h"
+#include "rvui/bars.h"
+#include "rv/harbour.h"
+
+namespace rvui {
+
+static Ask Me(uint8_t company, std::shared_ptr<const Taste> taste = std::make_shared<Taste>()) { Ask a; a.company = company; a.player = 3; a.taste = taste; return a; }
+static uint8_t Largest(const World &w)
+{
+	std::map<uint8_t, double> metres;
+	for (const EdgePtr &e : w.Net()->edges) if (e && e->owner) metres[e->owner] += e->Length() * (e->kind == rv::Kind::Track ? 3 : 1);
+	uint8_t best = 2;
+	for (auto &[id, m] : metres) if (m > metres[best]) best = id;
+	return best;
+}
+static const Button *Find(const Sheet &s, const std::string &text) { for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.text == text) return &b; return nullptr; }
+static const Button *Find(const Sheet &s, BarItem item) { for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.id == int32_t(item)) return &b; return nullptr; }
+
+/** Every button of every bar, and every choice in the window that it opens. */
+static void TestLook()
+{
+	auto w = Busy(3);
+	const uint8_t who = Largest(*w);
+	std::map<std::string, int> wrong;
+	std::set<std::string> pictures;
+	int windows = 0;
+	for (const BarLook &l : Bars()) {
+		Check(BarExists(*w, l.bar), std::string("the bar ") + l.name);
+		Bench bench;
+		bench.Open(*w, Me(who), l.bar);
+		const Sheet bar = Make(*w, bench.bar);
+		if (const std::string bad = Wrong(bar, bench.bar); !bad.empty()) wrong[std::string(l.name) + ": " + bad]++;
+		Keep(bar, std::string("bar-") + l.name);
+		for (const Part &p : bar.parts) for (const Button &b : p.buttons) if (b.enabled && b.act.go && b.id < 90) {
+			Bench own = bench;
+			const bool took = own.Click(*w, b.act, true);
+			if (b.id == int32_t(BarItem::Head)) { if (took) wrong["the headquarters are a window"]++; continue; }
+			if (!took || !own.hand) { wrong[b.text + " takes no tool"]++; continue; }
+			if (const Button *now = Find(Make(*w, own.bar), BarItem(b.id)); !now || !now->pressed) wrong[b.text + " is not pressed"]++;
+			std::set<uint64_t> seen;
+			std::vector<Ask> todo{own.hand->ask};
+			while (!todo.empty() && seen.size() < 60) {
+				const Ask a = todo.back();
+				todo.pop_back();
+				const Sheet s = Make(*w, a);
+				if (!seen.insert(s.stamp ? s.stamp : DigestOf(s)).second) continue;
+				windows++;
+				if (const std::string bad = Wrong(s, a); !bad.empty()) wrong[b.text + ": " + bad]++;
+				if (seen.size() == 1) Keep(s, std::string("tool-") + l.name + "-" + std::to_string(b.id));
+				for (const Part &q : s.parts) for (const Button &c : q.buttons) {
+					if (*c.picture) pictures.insert(c.picture);
+					if (c.enabled && c.act.go && c.act.go->window == a.window) todo.push_back(*c.act.go);
+				}
+			}
+		}
+	}
+	for (auto &[m, n] : wrong) std::printf("     wrong %d times: %s\n", n, m.c_str());
+	std::printf("     %d windows, %zu pictures:", windows, pictures.size());
+	for (const std::string &p : pictures) std::printf(" %s", p.c_str());
+	std::printf("\n");
+	Check(wrong.empty(), "bars and choices are well-formed", double(wrong.size()));
+}
+
+/** Carries out what a click does, as the game would. */
+static bool Carry(World &w, const Preview &p, const Reply &r, std::string &why, int64_t &paid)
+{
+	paid = 0;
+	const Parallel threads = Threads;
+	for (const Command &c : r.act.commands) { const Result x = w.Do(c, threads); if (!x.ok) { why = x.message; return false; } paid += x.cost; }
+	(void)p;
+	return true;
+}
+
+struct Used { int shown = 0, ok = 0, done = 0; std::map<std::string, int> no, refused; double slowest = 0, sum = 0; };
+/** Uses the tools of all bars at places where a player would. */
+static void TestUse(int nature)
+{
+	auto w = nature ? Busy(3, 1, 8, nature) : Busy(3);
+	const uint8_t who = Largest(*w);
+	const Parallel threads = Threads;
+	Random random;
+	random.state = 5 + uint64_t(nature);
+	std::map<std::string, Used> used;
+	std::map<std::string, int> wrong;
+	const std::vector<std::pair<Window, BarItem>> ALL = nature == 5
+		? std::vector<std::pair<Window, BarItem>>{{Window::WaterBar, BarItem::Dock}, {Window::WaterBar, BarItem::Shipyard}, {Window::WaterBar, BarItem::Canal}, {Window::WaterBar, BarItem::Buoy}}
+		: std::vector<std::pair<Window, BarItem>>{{Window::RailBar, BarItem::Depot}, {Window::RailBar, BarItem::Station}, {Window::RailBar, BarItem::Signals}, {Window::RailBar, BarItem::Track}, {Window::RailBar, BarItem::Waypoint}, {Window::RailBar, BarItem::SecondTrack}, {Window::RailBar, BarItem::Loop},
+			{Window::RoadBar, BarItem::Depot}, {Window::RoadBar, BarItem::BusStop}, {Window::RoadBar, BarItem::TruckStop}, {Window::RoadBar, BarItem::Road}, {Window::RoadBar, BarItem::Bridge}, {Window::RoadBar, BarItem::Tunnel}, {Window::RoadBar, BarItem::Paths},
+			{Window::TramBar, BarItem::Depot}, {Window::TramBar, BarItem::TramTrack}, {Window::TramBar, BarItem::TramStop}, {Window::AirBar, BarItem::Airport}, {Window::AirBar, BarItem::Heliport}, {Window::LandBar, BarItem::Raise}, {Window::LandBar, BarItem::Flatten}};
+	auto may = [](const std::string &m) { for (const char *x : {"train", "vehicle", "bus", "truck", "tram", "aircraft", "ship", "Somebody", "drives", "is there now", "tunnel just below"}) if (m.find(x) != std::string::npos) return true; return false; };
+	for (const auto &[bar, item] : ALL) {
+		Used &u = used[std::to_string(int(bar)) + "/" + std::to_string(int(item))];
+		const double start = Now();
+		for (int n = 0; n < 60 && Now() - start < 2500; n++) {
+			Bench b;
+			b.Open(*w, Me(who), bar);
+			const Sheet s = Make(*w, b.bar);
+			b.Click(*w, Find(s, item)->act, true);
+			if (!b.hand) { wrong["no tool"]++; break; }
+			for (int k = int(random.Below(4)); k > 0; k--) {
+				const Sheet panel = Make(*w, b.hand->ask);
+				std::vector<const Button *> list;
+				for (const Part &p : panel.parts) for (const Button &x : p.buttons) if (x.enabled && x.act.go && x.act.go->window == b.hand->ask.window) list.push_back(&x);
+				if (!list.empty()) b.Click(*w, list[random.Below(uint32_t(list.size()))]->act, false);
+			}
+			const bool takes = item != BarItem::Raise && item != BarItem::Flatten && item != BarItem::Waypoint && item != BarItem::Buoy && random.Below(8) == 0;
+			if (takes) b.Click(*w, Find(Make(*w, b.bar), BarItem::TakeAway)->act, true);
+			/* A place: near what it belongs to, or somewhere. */
+			const Network &net = *w->Net();
+			Vec2 at{double(random.Below(7000)) - 3500, double(random.Below(7000)) - 3500}, along{1, 0};
+			const rv::Kind like = bar == Window::RailBar ? rv::Kind::Track : rv::Kind::Road;
+			if (bar == Window::WaterBar) {
+				for (int i = 0; i < 400; i++) { const Vec2 p{double(random.Below(7800)) - 3900, double(random.Below(7800)) - 3900}; if (w->land.Water(p.x, p.y) != Terrain::NO_WATER || w->land.Water(p.x + 60, p.y) == Terrain::NO_WATER) continue; at = p + Vec2{item == BarItem::Buoy ? 300.0 : 30.0, 0}; break; }
+			} else if (bar != Window::AirBar && random.Below(6)) for (int i = 0; i < 400; i++) if (const Edge *e = net.GetEdge(random.Below(uint32_t(net.edges.size()))); e && e->kind == like && (e->owner == who || (e->owner == 0 && like == rv::Kind::Road)) && (bar != Window::TramBar || item == BarItem::TramTrack || random.Below(30) == 0 || e->tram || e->road == RoadKind::Tramway)) {
+				const double s = random.Below(uint32_t(e->Length() * 100)) / 100.0;
+				along = e->path.Direction(s);
+				at = e->path.At(s) + along.Left() * (double(random.Below(item == BarItem::Depot ? 60 : 8)) - (item == BarItem::Depot ? 30 : 4));
+				break;
+			}
+			if (random.Below(3) == 0) Wheel(*b.hand, int(random.Below(9)) - 4);
+			std::string why;
+			auto frame = [&](Vec2 p, bool down) {
+				Hand look = *b.hand;
+				look.at = p; look.over = true;
+				const double t0 = Now();
+				const Preview seen = See(*w, look);
+				const double took = Now() - t0;
+				u.slowest = std::max(u.slowest, took); u.sum += took;
+				if (seen.shown) {
+					u.shown++; u.ok += seen.ok;
+					if (!seen.ok) u.no[seen.problem]++;
+					if (seen.what.empty() || seen.ok != seen.problem.empty()) wrong[std::to_string(int(item)) + " words: " + seen.what + ", " + seen.problem]++;
+					for (const Mark &m : seen.marks) if (m.points.empty() || (m.shape == Mark::Shape::Spot) != (*m.icon != 0) || m.wide <= 0) wrong[std::to_string(int(item)) + " a strange mark"]++;
+				}
+				Reply r = Use(*w, *b.hand, {p, true, down, 300, 0.05});
+				b.hand = r.hand;
+				if (!r.act.commands.empty()) {
+					int64_t paid = 0;
+					const int64_t before = w->Money()->companies.at(who).cash;
+					const bool ok = Carry(*w, seen, r, why, paid);
+					u.done += ok;
+					if (!ok && !may(why)) u.refused[why]++;
+					(void)before;
+					b.Built(*w, ok);
+				}
+			};
+			const bool draws = b.hand->ask.window == Window::Draw && !takes;
+			if (draws) {
+				const double far = 60 + random.Below(200);
+				Vec2 to = at + along * far + along.Left() * (item == BarItem::SecondTrack || item == BarItem::Loop ? 0.0 : double(random.Below(200)) - 100);
+				frame(at, false); frame(at, true); frame(at, false);
+				frame(to, false); frame(to, true);
+				if (random.Below(2)) frame(to + Vec2{double(random.Below(80)) - 40, 30}, true);
+				frame(to, false);
+				if (random.Below(2)) { to = to + along * 90; frame(to, false); frame(to, true); frame(to, false); }
+				b.Cancel();
+			} else {
+				frame(at, false); frame(at, true);
+				if (random.Below(4) == 0) frame(at + along * 160, true);
+				frame(at, false);
+			}
+			if (random.Below(3) == 0) w->Do({3, Undo{}, who}, threads);
+			for (int i = 0; i < 3; i++) w->Step(&threads);
+			w->changed.clear();
+		}
+	}
+	int refused = 0;
+	for (auto &[name, u] : used) {
+		std::printf("     %s: shown %d, possible %d, done %d, slowest %.1f ms, usually %.1f\n", name.c_str(), u.shown, u.ok, u.done, u.slowest, u.sum / std::max(1, u.shown));
+		for (auto &[m, n] : u.refused) { refused += n; std::printf("       refused %d times: %s\n", n, m.c_str()); }
+		if (std::getenv("WHY")) for (auto &[m, n] : u.no) std::printf("       %d times: %s\n", n, m.c_str());
+		Check(u.done > 0, "tool " + name + " was used", u.done);
+	}
+	for (auto &[m, n] : wrong) std::printf("     wrong %d times: %s\n", n, m.c_str());
+	Check(refused == 0, "what the preview allows is done", refused);
+	Check(wrong.empty(), "previews are well-formed", double(wrong.size()));
+	std::string problem;
+	Check(Unpack(Pack(*w->Freeze(), {}, 1, Threads), Threads, problem) != nullptr, "the game can still be saved and loaded " + problem);
+}
+
+/** Turning, the bar that stays open, the switch, what is remembered, and the keys. */
+static void TestBench()
+{
+	auto w = Busy(3);
+	const uint8_t who = Largest(*w);
+	auto taste = std::make_shared<Taste>();
+	const Ask me = Me(who, taste);
+	Bench b;
+	auto press = [&](BarItem item) { const Sheet s = Make(*w, b.bar); const Button *x = Find(s, item); return x && b.Click(*w, x->act, true); };
+	auto choose = [&](const std::string &text) { const Sheet s = Make(*w, b.hand->ask); const Button *x = Find(s, text); return x && x->enabled && b.Click(*w, x->act, false); };
+	b.Open(*w, me, Window::RoadBar);
+	Check(b.bar.window == Window::RoadBar && !b.hand, "a bar opens without a tool");
+	Check(press(BarItem::Depot) && b.hand && b.hand->ask.window == Window::PlaceDepot && b.hand->ask.tab == 1, "the depot of the road bar is for buses and trucks");
+	const Sheet kinds = Make(*w, b.hand->ask);
+	Check(Find(kinds, "Buses and trucks")->pressed && std::string(Find(kinds, "Buses and trucks")->picture) == "DepotRoad" && Find(kinds, "Trains") && Find(kinds, "Trams") && Find(kinds, "Ships"), "the window has a picture for each kind of depot");
+	/* Beside a road of a town: on the side of the mouse, and with Ctrl and the wheel on the other. */
+	int sides = 0, tried = 0;
+	for (const EdgePtr &e : w->Net()->edges) if (e && e->kind == rv::Kind::Road && !e->one_way && e->Length() > 60 && tried < 400) {
+		const Vec2 on = e->path.At(e->Length() / 2), out = e->path.Direction(e->Length() / 2).Left();
+		Hand h = *b.hand;
+		h.at = on + out * 9; h.over = true;
+		const Preview left = See(*w, h);
+		Hand t = h;
+		Wheel(t, 1);
+		tried++;
+		const Preview right = See(*w, t);
+		if (!left.ok || !right.ok) continue;
+		auto side = [&](const Preview &p) { const RoadDraft &d = std::get<BuildRoads>(p.commands.back().what).draft; return out.Dot(Vec2{d.x / 1000.0, d.y / 1000.0} - on); };
+		if (side(left) > 0 && (side(right) < 0) == (t.ask.Filter(0) % 2 == 0)) sides++;
+	}
+	Check(sides > 3, "a depot comes on the side of the mouse, and the wheel puts it on the other", sides);
+	/* The bar stays, and the tool too. */
+	b.Built(*w, true);
+	Check(b.hand && b.bar.window == Window::RoadBar, "after building the tool stays in the hand");
+	Taste away; away.keep_tool = false;
+	b.Remember(away); b.Built(*w, true);
+	Check(!b.hand && b.bar.window == Window::RoadBar && !b.bar.about, "or it is put away, and the bar stays");
+	b.Remember(*taste);
+	/* Choices are kept. */
+	press(BarItem::BusStop);
+	Check(choose("Yard with bays") && choose("7"), "bays for buses");
+	Check(press(BarItem::Depot) && press(BarItem::BusStop) && Find(Make(*w, b.hand->ask), "7")->pressed, "a tool is as it was left");
+	Check(press(BarItem::BusStop) && !b.hand, "the same button puts it away");
+	/* Another kind of road, for the tool in the hand as well. */
+	press(BarItem::Road);
+	{ const Sheet s = Make(*w, b.bar); Given g; g.number = int(RoadKind::Avenue); b.Click(*w, Find(s, BarItem::Kind)->Do(g), true); }
+	Check(b.hand && Find(Make(*w, b.hand->ask), "Avenue")->pressed && Find(Make(*w, b.bar), BarItem::Kind)->text == "Avenue", "the kind on the bar is the kind in the hand");
+	/* Beside the line, and back. */
+	Check(choose("Beside it") && b.hand->ask.window == Window::Beside, "the window for what comes beside the line");
+	b.Cancel();
+	Check(b.hand && b.hand->ask.window == Window::Draw && b.bar.about == uint32_t(BarItem::Road), "and back to the line");
+	/* Keys. */
+	const Ask before = b.hand->ask;
+	Check(b.Scopes() == WITH_ROAD && b.Key(*w, me, Deed::OneWay) && Find(Make(*w, b.hand->ask), "One way")->pressed, "a key is a button");
+	Check(b.Key(*w, me, Deed::Station) && b.bar.window == Window::RailBar && b.hand->ask.window == Window::PlaceStation, "a key takes a tool, and opens its bar");
+	Check(b.Scopes() == WITH_PLACE && b.Key(*w, me, Deed::More) && Find(Make(*w, b.hand->ask), "3")->pressed && b.Key(*w, me, Deed::Fewer) && Find(Make(*w, b.hand->ask), "2")->pressed, "more and fewer tracks");
+	b.hand->ask.other = 5;
+	Check(b.Key(*w, me, Deed::TurnIt) && b.hand->ask.Filter(3) == 7, "turning by hand goes on from how it lay", b.hand->ask.Filter(3));
+	for (int i = 0; i < 30; i++) Wheel(*b.hand, 1);
+	Check(b.hand->ask.Filter(3) == 13, "all the way round", b.hand->ask.Filter(3));
+	Check(choose("By itself") && !b.hand->ask.Filter(3), "and by itself again");
+	Check(!b.Key(*w, me, Deed::Map), "other keys are not for the bars");
+	/* Cancel: first what was begun, then the tool, then the bar. */
+	b.Key(*w, me, Deed::Track);
+	Reply r = Use(*w, *b.hand, {{0, 0}, true, true, 300, 0.05}); b.hand = r.hand;
+	r = Use(*w, *b.hand, {{0, 0}, true, false, 300, 0.05}); b.hand = r.hand;
+	Check(b.hand->line.on && b.Cancel() && b.hand && !b.hand->line.on && b.Cancel() && !b.hand && b.bar.window == Window::RailBar && b.Cancel() && b.bar.window == Window::None && !b.Cancel(), "the right button takes one step back each time");
+	(void)before;
+}
+
+/** A line of points, as smooth as before, and depots that bring their own road or track. */
+static void TestLine()
+{
+	auto w = Busy(3);
+	const uint8_t who = Largest(*w);
+	const Parallel threads = Threads;
+	w->Do({3, EconomyCommand{Borrow{}}, who}, threads);
+	Bench b;
+	b.Open(*w, Me(who), Window::RoadBar);
+	b.Click(*w, Find(Make(*w, b.bar), BarItem::Road)->act, true);
+	auto frame = [&](Vec2 p, bool down) { Reply r = Use(*w, *b.hand, {p, true, down, 200, 0.05}); b.hand = r.hand; bool ok = true; for (const Command &c : r.act.commands) ok &= w->Do(c, threads).ok; if (!r.act.commands.empty()) b.Built(*w, ok); return !r.act.commands.empty() && ok; };
+	/* Somewhere on empty land. */
+	int chains = 0, joined = 0, arrived = 0, sheds = 0, houses = 0;
+	Random random;
+	random.state = 3;
+	for (int n = 0; n < 200 && (chains < 5 || arrived < 5); n++) {
+		const Vec2 at{double(random.Below(6000)) - 3000, double(random.Below(6000)) - 3000};
+		if (w->Net()->Nearest(at, 300, rv::Kind::Road).edge) continue;
+		b.hand->line = {};
+		frame(at, true); frame(at, false);
+		if (!frame(at + Vec2{100, 0}, true)) if (!frame(at + Vec2{100, 0}, false)) continue;
+		const Vec2 from = b.hand->line.from;
+		if (!b.hand->line.on || (from - at - Vec2{100, 0}).Length() > 3) continue;
+		/* The next point, and it arrives in the direction in which the player pulls. */
+		const Vec2 to = at + Vec2{190, 60};
+		frame(to, true); frame(to + Vec2{0, 40}, true);
+		if (!frame(to + Vec2{0, 40}, false)) continue;
+		chains++;
+		const Snap s = FindSnap(*w->Net(), rv::Kind::Road, to);
+		if (s.type == Snap::AtNode) { const Node &e = *w->Net()->GetNode(s.id); const Vec2 way = w->Net()->GetEdge(e.edges[0])->Away(e.id) * -1; arrived += way.y > 0.95; }
+		joined += b.hand->line.on;
+		(void)houses;
+	}
+	Check(chains >= 5 && joined == chains, "a road of several points goes on from its end", chains);
+	Check(arrived == chains, "and arrives in the chosen direction", arrived);
+	/* Depots away from everything bring their own road or track, and so near a track. */
+	for (const auto &[bar, tab] : {std::pair{Window::RailBar, 0}, std::pair{Window::RoadBar, 1}, std::pair{Window::TramBar, 2}}) {
+		b.Open(*w, Me(who), bar);
+		b.Click(*w, Find(Make(*w, b.bar), BarItem::Depot)->act, true);
+		int done = 0;
+		for (int n = 0; n < 60 && done < 3; n++) done += frame({double(random.Below(6000)) - 3000, double(random.Below(6000)) - 3000}, true) || (frame({0, 0}, false), false);
+		Check(done >= 1, "a depot on open land, kind " + std::to_string(tab), done);
+		sheds += done;
+	}
+	b.Open(*w, Me(who), Window::RailBar);
+	b.Click(*w, Find(Make(*w, b.bar), BarItem::Depot)->act, true);
+	int beside = 0, tried = 0;
+	for (const EdgePtr &e : w->Net()->edges) if (e && e->kind == rv::Kind::Track && e->owner == who && e->Length() > 150) {
+		if (tried++ > 60) break;
+		Hand h = *b.hand;
+		h.over = true; h.at = e->path.At(e->Length() / 2) + e->path.Direction(e->Length() / 2).Left() * 14;
+		const Preview p = See(*w, h);
+		beside += p.ok && p.commands.size() == 2;
+		if (!p.ok && std::getenv("WHY")) std::printf("       %s\n", p.problem.c_str());
+	}
+	std::printf("     beside %d of %d tracks a depot is possible\n", beside, tried);
+	Check(beside > 0, "a depot beside a track brings its switch", beside);
+}
+
+} // namespace rvui
+
+int main(int argc, char **argv)
+{
+	const std::string part = argc > 1 ? argv[1] : "";
+	if (part.empty() || part == "look") rvui::TestLook();
+	if (part.empty() || part == "use") rvui::TestUse(0);
+	if (part.empty() || part == "ships") rvui::TestUse(5);
+	if (part.empty() || part == "bench") rvui::TestBench();
+	if (part.empty() || part == "line") rvui::TestLine();
+	std::printf("%d failed\n", failures);
+	return failures != 0;
+}

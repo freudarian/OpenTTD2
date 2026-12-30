@@ -154,11 +154,31 @@ class Board:
                 a = .35 if off else 1; tx = at + 12
                 if b.get('icon'): self.icon(b['icon'], at + 6, y + 4, h - 10, b.get('badge', 'None'), alpha=a); tx = at + h + 2
                 self.text(b.get('text', ''), tx, y + h / 2 - 1, 16, 'soft' if off else 'FFFAF0' if skin in ('Main', 'Danger') else '3A2F28' if skin == 'ButtonOn' else 'ink', True)
+                if b.get('key'): self.text(b['key'], at + wide - 4, y + 7, 10, 'soft', False, 'r')
                 if b.get('input', {}).get('need') == 'pick': self.glyph('Down', at + wide - 22, y + 9, 16, 'soft')
             at += wide + 6 if not tabs else wide + 4
         return y + h + (6 if tabs else 0)
 
+    def tiles(self, buttons, x, y, w):
+        """Choices with a picture each: the picture, with its name below it. Where there is no picture yet, its icon."""
+        n = max(1, min(4, int((w + 8) / 118))); wide = (w - 8 * (n - 1)) / n; high = 112
+        for i, b in enumerate(buttons):
+            a, t = x + i % n * (wide + 8), y + i // n * (high + 8); off = b.get('off', False)
+            self.skin('ButtonOff' if off else 'ButtonOn' if b.get('pressed') else 'Button', a, t, wide, high)
+            file = os.path.join(HERE, '..', 'pictures', 'choices', b.get('picture', '') + '.png'); ph = 68; pw = min(wide - 12, ph * 4 / 3)
+            if b.get('picture') and os.path.exists(file): self.put(Image.open(file).convert('RGBA').resize((round(pw * self.k), round(pw * .75 * self.k)), Image.LANCZOS), round((a + (wide - pw) / 2) * self.k), round((t + 6) * self.k), .4 if off else 1)
+            else: self.icon(b['icon'], a + wide / 2 - 28, t + 10, 56, alpha=.35 if off else 1)
+            words, line, lines = b.get('text', '').split(), '', []
+            for word in words:
+                if line and self.wide(line + ' ' + word, 13, True) > wide - 10: lines.append(line); line = word
+                else: line = (line + ' ' + word).strip()
+            lines.append(line)
+            for k, one in enumerate(lines[:2]): self.text(one, a + wide / 2, t + (90 if len(lines) == 1 else 83 + 15 * k), 13, 'soft' if off else '3A2F28' if b.get('pressed') else 'ink', True, 'm')
+            if b.get('key'): self.text(b['key'], a + wide - 6, t + 10, 11, 'soft', False, 'r')
+        return y + (len(buttons) + n - 1) // n * (high + 8)
+
     def part_buttons(self, p, x, y, w):
+        if any(b.get('picture') for b in p['buttons']): return self.tiles(p['buttons'], x, y, w)
         arrows = [b for b in p['buttons'] if b.get('shape') == 'arrows']; rest = [b for b in p['buttons'] if b.get('shape') != 'arrows']
         if rest: y = self.row(rest, x, y, w)
         for b in arrows:

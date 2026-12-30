@@ -37,12 +37,15 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	g->costs = e.settings[Setting::BuildingCosts]; g->index = e.costs_index;
 	g->creative = e.settings[Setting::Creative]; g->unlimited = e.settings[Setting::Unlimited];
 	if (auto c = e.companies.find(h.ask.company); c != e.companies.end()) g->cash = c->second.cash;
+	g->day = e.clock.day; g->walking = e.settings[Setting::Walking];
+	for (auto &[id, c] : e.companies) if (c.head.built) g->heads[id] = {Metres(c.head.x), Metres(c.head.y)};
+	for (auto &[id, s] : w.Stops()->all) if (s.only) g->only[id] = s.only;
 	g->longest = w.Rail()->LongestOf(h.ask.company);
 	if (h.ask.window == Window::ChangeTrack) for (auto &[id, t] : w.Rail()->trains) for (const Stretch &s : w.Rail()->ClaimOf(t)) g->busy.insert(s.edge);
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
 	if (h.ask.window == Window::Points) for (auto &[id, x] : w.Air()->points) if (x.company == h.ask.company) g->air[id] = x;
 	if (h.ask.window == Window::AddOrders) ClickOrder(w, h, g->ready);
-	if (kit.council && !g->creative && !w.Tale().remove_all) if (const TownData *t = w.Cities()->At(h.ask.window == Window::ClearArea && h.down ? (h.from + h.at) * 0.5 : h.at, 60)) g->council = w.Cities()->Refuses(t->id, h.ask.company, kit.council, e.settings[Setting::Councils]);
+	if (kit.council && !g->creative && !w.Tale().remove_all) if (const TownData *t = w.Cities()->At(h.ask.window == Window::ClearArea && h.down ? (h.from + h.at) * 0.5 : h.at, 60)) g->council = w.Cities()->Refuses(t->id, h.ask.company, h.ask.kind == 1 && kit.window >= Window::Draw ? "demolishing" : kit.council, e.settings[Setting::Councils]);
 	return g;
 }
 
@@ -56,7 +59,7 @@ static const std::vector<Kit> &OwnKits()
 }
 const std::vector<const std::vector<Kit> *> &Kits()
 {
-	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits()};
+	static const std::vector<const std::vector<Kit> *> ALL = {&OwnKits(), &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits()};
 	return ALL;
 }
 const Kit *KitOf(Window window) { for (const auto *list : Kits()) for (const Kit &k : *list) if (k.window == window) return &k; return nullptr; }
@@ -130,7 +133,7 @@ Thought Think(const World &w, const Hand &h)
 	const Kit *k = KitOf(h.ask.window);
 	if (!k || !k->work || !w.Money() || (!h.over && !h.down)) return t;
 	t.work = [g = Moment(w, h, *k), h, k](const Terrain &land) {
-		Preview p = k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y) ? Fail(k->name, "This is beyond the edge of the map.") : k->work(*g, land, h);
+		Preview p = k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y) ? Fail(k->name, "This is beyond the edge of the map.") : h.ask.kind == 1 && k->window >= Window::Draw && k->window <= Window::PlaceAirport ? TakeAway(*g, land, h) : k->work(*g, land, h);
 		AddSizes(land, h, *k, p);
 		if (h.ask.taste) Dress(h.ask.taste->style, p);
 		return p;
@@ -143,6 +146,8 @@ Thought Think(const World &w, const Hand &h)
 	for (int32_t f : a.filter) put(uint64_t(f) + 1);
 	for (uint64_t p : a.picked) put(p);
 	for (Vec2 p : {h.at, h.down ? h.from : h.at}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
+	if (h.line.on) for (Vec2 p : {h.line.from, h.line.way, h.line.pin, h.line.turn}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
+	put(uint64_t(h.line.on) | uint64_t(h.line.pulls) << 1 | uint64_t(h.line.leaves) << 2 | uint64_t(h.line.pinned) << 3 | uint64_t(h.line.arrives) << 4); put(uint64_t(std::llround(h.line.from_up * 100) + 100000));
 	put(h.down); put(h.other); put(h.held); put(h.ends.size());
 	put(uint64_t(reinterpret_cast<uintptr_t>(w.Net().get()))); put(w.tick / 40);
 	t.key = key ? key : 1;
@@ -156,6 +161,8 @@ static void Stroke(const World &w, Reply &r, bool pressed, double seconds)
 	Hand &h = r.hand;
 	if (pressed) {
 		h.started = true;
+		/* Flat is as high as where the stroke began. */
+		if (h.ask.window == Window::Mould) h.ends = {{h.at.x, h.at.y, w.land.Height(h.at.x, h.at.y)}};
 		h.stroke = std::max(h.stroke + 1, 0x40000000u | uint32_t(w.tick & 0x3FFFFFFF));
 	}
 	if (!h.started) return;
@@ -178,6 +185,9 @@ Reply Use(const World &w, const Hand &hand, const Mouse &m)
 	const bool pressed = m.down && !hand.down && m.over, released = !m.down && hand.down;
 	h.at = m.at; h.over = m.over; h.far = m.far; h.other = m.other;
 	if (!k || !k->work || !w.Money()) { h.down = m.down; return r; }
+	if (k->window == Window::Draw && h.ask.kind != 1) return UseLine(w, hand, m);
+	/* What lies along the nearest road shows in the panel which way that is, and turning by hand begins there. */
+	if (k->turns == 24 && m.over && !h.ask.Filter(size_t(k->turn))) if (const auto way = WayNear(*w.Net(), m.at)) h.ask.other = uint32_t(TurnOf(*way));
 	if (pressed) { h.down = true; h.from = m.at; }
 	/* A slope first needs its two ends. */
 	if (h.ask.window == Window::ShapeLand && h.ask.tab == 0 && h.ends.size() < 2) {
@@ -186,17 +196,18 @@ Reply Use(const World &w, const Hand &hand, const Mouse &m)
 		return r;
 	}
 	if (k->grip == Kit::Grip::Brush) {
-		if (!m.down) { h.down = h.started = false; return r; }
+		if (!m.down) { h.down = h.started = false; if (h.ask.window == Window::Mould) h.ends.clear(); return r; }
 		if (!h.down || !m.over) return r;
 		Stroke(w, r, pressed, m.seconds);
 		return r;
 	}
-	if (k->grip == Kit::Grip::Click && !pressed) { if (!m.down) h.down = false; return r; }
-	if (k->grip == Kit::Grip::Pull && !released) return r;
+	const bool pulls = k->grip == Kit::Grip::Pull && !(h.ask.kind == 1 && k->window >= Window::Draw && k->window <= Window::PlaceAirport && k->window != Window::PlaceSignals);
+	if (!pulls && !pressed) { if (!m.down) h.down = false; return r; }
+	if (pulls && !released) return r;
 	/* Something happens now: the same as the preview shows. */
 	const Preview p = See(w, h);
 	h.down = m.down; h.held = 0;
-	if (k->grip == Kit::Grip::Pull && !m.over) return r; // Let go above a window: never mind.
+	if (pulls && !m.over) return r; // Let go above a window: never mind.
 	if (!p.ok) { r.say = p.problem; return r; }
 	const Act act = Send(h.ask, p.commands);
 	if (p.act) { r.act = *p.act; return r; }
@@ -210,17 +221,58 @@ Reply Use(const World &w, const Hand &hand, const Mouse &m)
 
 bool Cancel(Hand &h)
 {
-	const bool any = h.down || !h.ends.empty();
+	const bool any = h.down || !h.ends.empty() || h.line.on;
+	h.line = {};
 	h.down = h.started = false; h.held = 0; h.ends.clear();
 	return any;
 }
 void Wheel(Hand &h, int steps)
 {
 	const Kit *k = KitOf(h.ask.window);
-	if (!k || k->size < 0 || !steps) return;
+	if (!k || !steps) return;
+	if (k->turns) { h.ask = Turned(h.ask, steps); return; }
+	if (k->size < 0) return;
 	double now = Or(h.ask, size_t(k->size), k->usual);
 	now = steps > 0 ? std::max(now + 1, now * std::pow(1.15, steps)) : std::min(now - 1, now * std::pow(1.15, steps));
 	h.ask = h.ask.With(size_t(k->size), std::clamp(int(std::lround(now)), k->least, k->most) + 1);
+}
+
+Ask Turned(const Ask &ask, int steps)
+{
+	const Kit *k = KitOf(ask.window);
+	if (!k || !k->turns || !steps) return ask;
+	const int now = ask.Filter(size_t(k->turn)), from = now > 0 ? now - 1 : k->turns == 24 ? int(ask.other % 24) : 0;
+	return ask.With(size_t(k->turn), ((from + steps) % k->turns + k->turns) % k->turns + 1);
+}
+int TurnOf(Vec2 way) { return int((std::lround(Atan2(way.y, way.x) / STEP) + 48) % 24); }
+std::optional<Vec2> WayNear(const Network &net, Vec2 p, double reach)
+{
+	Hit best;
+	best.distance = reach;
+	for (rv::Kind kind : {rv::Kind::Road, rv::Kind::Track}) if (const Hit h = net.Nearest(p, reach, kind); h.edge && h.distance < best.distance) best = h;
+	if (!best.edge) return {};
+	return net.GetEdge(best.edge)->path.Direction(best.s);
+}
+void KeyOn(Button &b, const Ask &ask, Deed deed)
+{
+	static const Taste USUAL;
+	b.key = KeyText(ask.taste ? *ask.taste : USUAL, deed);
+}
+Button Pictured(int32_t id, const Ask &ask, size_t filter, int value, bool now, const char *picture, const char *icon, std::string text, std::string tip)
+{
+	Button b = Press(id, icon, std::move(text), std::move(tip), Go(ask.With(filter, value + 1)));
+	b.pressed = now; b.picture = picture;
+	return b;
+}
+void KeyNext(std::vector<Button> &list, const Ask &ask, Deed next, std::optional<Deed> back)
+{
+	const int n = int(list.size());
+	int now = 0;
+	while (now < n && !list[size_t(now)].pressed) now++;
+	if (now == n) return;
+	auto go = [&](int step, Deed deed) { for (int i = 1; i < n; i++) { int k = now + i * step; if (back) { if (k < 0 || k >= n) return; } else k %= n; if (list[size_t(k)].enabled) { KeyOn(list[size_t(k)], ask, deed); return; } } };
+	go(1, next);
+	if (back) go(-1, *back);
 }
 
 /* ---------------------------------------------------------------- Words */
@@ -299,7 +351,7 @@ Sheet Panel(const Ask &ask, std::vector<Button> tabs, std::vector<Button> option
 	s.title = k.name; s.icon = k.icon; s.company = ask.company;
 	Ask home = ask;
 	home.window = Window::Tools; home.filter.clear(); home.picked.clear(); home.tab = 0; home.about = home.other = 0;
-	s.back = home;
+	if (ask.window < Window::Draw || ask.window > Window::Mould) s.back = home;
 	for (std::vector<Button> *list : {&tabs, &options}) if (!list->empty()) { Part p; p.kind = Part::Kind::Buttons; p.buttons = std::move(*list); s.parts.push_back(std::move(p)); }
 	Part text;
 	for (std::string &h : help) text.rows.push_back(Sentence(std::move(h), Tone::Dim));
