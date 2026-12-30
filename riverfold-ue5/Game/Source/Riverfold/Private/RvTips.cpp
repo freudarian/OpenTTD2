@@ -55,7 +55,7 @@ void ARvPlayer::UpdateTips(float Delta)
 		}
 		else if (World->Glance([this](const rv::World& W) {
 			rvui::Ask Ask;
-			Ask.company = 1; Ask.player = 1;
+			Ask.company = RvMe(); Ask.player = RvSeat();
 			Ask.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 			Tip = rvui::Removal(W, Ask, {TipAt.X, TipAt.Y});
 		}, TipWait > 0.4)) TipWait = 0;
@@ -66,7 +66,7 @@ void ARvPlayer::UpdateTips(float Delta)
 	else if (ClaimWait >= 0.3)
 	{
 		const double Far = FMath::Clamp(Distance * 1.2, 300.0, 3000.0);
-		if (World->Glance([&](const rv::World& W) { Claims = rvui::Claimed(W, 1, {Focus.X - Far, Focus.Y - Far}, {Focus.X + Far, Focus.Y + Far}); }, ClaimWait > 0.8)) ClaimWait = 0;
+		if (World->Glance([&](const rv::World& W) { Claims = rvui::Claimed(W, RvMe(), {Focus.X - Far, Focus.Y - Far}, {Focus.X + Far, Focus.Y + Far}); }, ClaimWait > 0.8)) ClaimWait = 0;
 	}
 
 	/* Money that a vehicle has just earned. */
@@ -77,7 +77,7 @@ void ARvPlayer::UpdateTips(float Delta)
 		if (World->Glance([this](const rv::World& W) {
 			if (W.tick < TillTick) { Till = {}; Floats.Reset(); } // Another game was loaded.
 			TillTick = W.tick;
-			for (rvui::Amount& Each : Till.Ring(W, 1)) if (Floats.Num() < 60) { Each.text = rvui::Written(GRvTaste.style, Each.text); Floats.Add({Each, 0}); }
+			for (rvui::Amount& Each : Till.Ring(W, RvMe())) if (Floats.Num() < 60) { Each.text = rvui::Written(GRvTaste.style, Each.text); Floats.Add({Each, 0}); }
 		}, TillWait > 1)) TillWait = 0;
 	}
 }

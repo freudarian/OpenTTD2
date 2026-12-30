@@ -151,8 +151,8 @@ static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 	for (const auto& [Id, T] : W.Cities()->list) Out->Towns.Add({Id, Text(T.name), FVector2D(T.x, T.y) / 1000, T.people});
 	Out->Towns.Sort([](const FRvTownInfo& A, const FRvTownInfo& B) { return A.People != B.People ? A.People > B.People : A.Id < B.Id; });
 	const std::map<uint8_t, Career>& Careers = W.Tale().careers;
-	if (const auto Mine = Careers.find(1); Mine != Careers.end() && !Mine->second.open.empty()) Out->StoryPage = Mine->second.open.front();
-	for (const News& N : W.Money()->news) if ((N.kind == NewsKind::Final || N.kind == NewsKind::GameOver) && N.company <= 1) Out->End = N.id;
+	if (const auto Mine = Careers.find(RvMe()); Mine != Careers.end() && !Mine->second.open.empty()) Out->StoryPage = Mine->second.open.front();
+	for (const News& N : W.Money()->news) if ((N.kind == NewsKind::Final || N.kind == NewsKind::GameOver) && (N.company == 0 || N.company == RvMe())) Out->End = N.id;
 	return Out;
 }
 
@@ -402,7 +402,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 	const Railway& Rail = *W.Rail();
 	M->Rails = Rail.Plan();
 	M->Tracks = Rail.Map();
-	M->Longest = Rail.LongestOf(1);
+	M->Longest = Rail.LongestOf(RvMe());
 	M->Wrecks = Rail.wrecks;
 	TakeRoads(W, Before, *M);
 	if (const Planes* Air = W.Air())
@@ -510,9 +510,9 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 	M->Day = E->clock.day;
 	M->Date = E->Today();
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
-	const auto C = E->companies.find(1);
+	const auto C = E->companies.find(RvMe()); // Nothing for somebody who only watches.
 	if (C != E->companies.end()) { M->Cash = C->second.cash; M->Loan = C->second.loan; M->Company = C->second.name; }
-	for (auto N = E->news.rbegin(); N != E->news.rend(); ++N) if (N->weight > 0 && (N->company == 0 || N->company == 1)) { M->News = *N; break; }
+	for (auto N = E->news.rbegin(); N != E->news.rend(); ++N) if (N->weight > 0 && (N->company == 0 || N->company == RvMe())) { M->News = *N; break; }
 	return M;
 }
 
@@ -1756,7 +1756,9 @@ void ARvWorld::StartStep()
 	if (IsGone() || !Evening->Runs()) return;
 	GViewX = float(ViewPoint.X); GViewY = float(ViewPoint.Y);
 	/* The GameLoop counts real seconds: at double speed a step takes half as many. */
-	const double Real = World::STEP / FMath::Max(0.05, Pace());
+	/* A guest follows the host, so there only the real time counts, also when a turn brings no step. */
+	const double Real = Evening->Now.bGuest ? FMath::Min(Owed, 1.0) : World::STEP / FMath::Max(0.05, Pace());
+	Owed = 0;
 	Stepping = UE::Tasks::Launch(TEXT("RvStep"), [Shared = Shared, Game = Evening.Get(), Before = Moment, Real] {
 		const double T0 = FPlatformTime::Seconds();
 		Game->Loop().Update(Real); // Never brings another world: see URvEvening::Runs.
@@ -1786,6 +1788,7 @@ bool ARvWorld::Breathe(float Delta)
 {
 	Settle();
 	Evening->Loop().Update(Delta);
+	Owed = 0;
 	if (!IsGone())
 	{
 		const uint64 Old = Moment->Tick;
@@ -1822,13 +1825,17 @@ void ARvWorld::Hurry(int32 Steps)
 	Later.Reset(); // Nobody wants to hear all of that at once.
 }
 
-Result ARvWorld::Do(const decltype(Command::what)& What)
+FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 {
 	const double Start = FPlatformTime::Seconds();
 	Settle();
 	rvui::GameLoop& Game = Evening->Loop();
 	const Command Asked{Game.together.Player(), What, Game.together.Company()};
-	Result R = Game.Do(Asked).result;
+	const rvui::Together::Answer Answer = Game.Do(Asked);
+	FRvDone R;
+	static_cast<Result&>(R) = Answer.result;
+	/* A guest only asks. What came of it is in URvEvening::Answers later, with this number. Until then the player goes on as if it went well. */
+	if (Answer.sent) { R.ok = R.bSent = true; R.Number = Answer.number; BrushMs += (FPlatformTime::Seconds() - Start) * 1000; return R; }
 	if (R.ok) if (const Sound Made = SoundOf(Asked); Made != Sound::COUNT && Later.Num() < 8) { Noted Once; Once.sound = Made; Once.everywhere = true; Once.loud = 0.8; Later.Add({Once, SoundClock}); }
 	auto Now = Take(*Evening, *Shared->World, Moment.Get());
 	if (std::holds_alternative<EconomyCommand>(What) || std::holds_alternative<TownCommand>(What))
@@ -2085,6 +2092,7 @@ void ARvWorld::MoveTrains(float Delta)
 {
 	/* The world moves in fixed steps of 1/20 s. What you see lies between the last two steps. The next one starts early, so that it is ready in time. */
 	SinceStill += Delta;
+	Owed += Delta;
 	if (!Stepping.IsValid() && !Evening->Runs() && !Breathe(Delta)) return;
 	const bool bRuns = Stepping.IsValid() || Evening->Runs();
 	if (bRuns) SimTime += FMath::Min(Delta, 0.25f) * Pace();

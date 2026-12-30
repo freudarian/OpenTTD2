@@ -38,7 +38,7 @@ void ARvPlayer::ShowUi(rvui::Window Which, uint32 About, uint8 Kind, bool bToggl
 		if (const int32 Is = Panes.IndexOfByPredicate([&](const FPane& P) { return !P.bTool && P.Ask.window == Which && P.Ask.about == About && P.Ask.kind == Kind; }); Is >= 0) { ClosePane(Is); return; }
 	rvui::Ask Next;
 	Next.window = Which; Next.about = About; Next.kind = Kind;
-	Next.company = 1; Next.player = 1;
+	Next.company = RvMe(); Next.player = RvSeat();
 	OpenUi(Next);
 }
 
@@ -52,7 +52,7 @@ void ARvPlayer::AskHere()
 	rvui::Button Where;
 	Where.input.need = rvui::Need::Place;
 	Where.input.question = "What is here? Click on the land";
-	Where.then = [](const rvui::Given& Given) { rvui::Ask From; From.company = 1; From.player = 1; return rvui::Go(rvui::HereAt(From, Given.place)); };
+	Where.then = [](const rvui::Given& Given) { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); return rvui::Go(rvui::HereAt(From, Given.place)); };
 	UiAsked = Where; UiAskedSlot = -1; bUiAsked = true;
 	UiTyped.Empty(); UiNumber = 0; UiArea.clear();
 }
@@ -61,7 +61,7 @@ void ARvPlayer::WatchWorld()
 {
 	const auto Books = World->Now().Books;
 	if (!Books || bTest) return;
-	auto Come = [this](rvui::Window Which) { rvui::Ask Next; Next.window = Which; Next.company = 1; Next.player = 1; OpenUi(Next, -2); }; // -2: the tool stays in the hand.
+	auto Come = [this](rvui::Window Which) { rvui::Ask Next; Next.window = Which; Next.company = RvMe(); Next.player = RvSeat(); OpenUi(Next, -2); }; // -2: the tool stays in the hand.
 	/* A page of the story that waits. When the player closes it without an answer, it stays in the window with the goals. */
 	if (Books->StoryPage && int64(Books->StoryPage) != SeenStory) Come(rvui::Window::Page);
 	SeenStory = Books->StoryPage;
@@ -135,6 +135,8 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 5: FGenericPlatformMisc::RequestExit(false); break;
 				/* From a game, a picture first: the player may save in that window. */
 				case 6: OpenSheet(RvNoSheet); if (World->Evening->Now.bMenu) ShowUi(rvui::Window::Saves); else World->Evening->Pose([Me = TWeakObjectPtr<ARvPlayer>(this)] { if (Me.IsValid() && !Me->World->IsGone()) Me->ShowUi(rvui::Window::Saves); }); break;
+				case 7: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Play); break;
+				case 8: World->Loop().Leave(); break; // Back to the own newest game, in the menu.
 				case 9: OpenSheet(RvNoSheet); CloseUi(); PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); break;
 				default: break;
 			}
@@ -233,7 +235,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	if (P.bMenu)
 	{
 		/* The main menu, over the world that goes on behind it. */
-		const float Mw = 360 * S, Mh = 380 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
+		const float Mw = 360 * S, Mh = 418 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
 		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 		DrawRect(Back, Mx, My, Mw, Mh);
 		DrawText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
@@ -245,13 +247,14 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 			{TEXT("Back to the game"), 4, Can.can_go_back},
 			{TEXT("New game"), 1, true},
 			{TEXT("Saved games"), 6, true},
+			{TEXT("Play together"), 7, true},
 			{TEXT("Sound, music and choices"), 2, true},
-			{TEXT("Save and quit"), 3, true},
-			{TEXT("Quit without saving"), 5, true}};
+			{Can.guest ? TEXT("Leave this game") : TEXT("Save and quit"), Can.guest ? 8 : 3, true},
+			{Can.guest ? TEXT("Quit") : TEXT("Quit without saving"), Can.guest ? 3 : 5, true}};
 		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Lines)); i++)
 		{
 			float Bx = Mx + 28 * S;
-			Button(P, Lines[i].Text, Bx, My + (88 + i * 38 + (i >= 5 ? 12 : 0)) * S, S * 1.25f, ERvAct::Menu, Lines[i].Value, false, Lines[i].bCan);
+			Button(P, Lines[i].Text, Bx, My + (88 + i * 38 + (i >= 6 ? 12 : 0)) * S, S * 1.25f, ERvAct::Menu, Lines[i].Value, false, Lines[i].bCan);
 		}
 		return;
 	}
@@ -538,7 +541,7 @@ void ARvPlayer::ShootSheets(float Delta)
 			rvui::Ask Orders;
 			Orders.window = rvui::Window::Orders;
 			if (World->Now().Fleet.Num()) { Orders.kind = uint8(rvui::Kind::Train); Orders.about = World->Now().Fleet[0].Id; }
-			else for (const FRvRoadView& V : World->Now().Wheels) if (!V.bCar && V.Company == 1) { Orders.kind = uint8(rvui::Kind::Road); Orders.about = V.Id; break; }
+			else for (const FRvRoadView& V : World->Now().Wheels) if (!V.bCar && V.Company == RvMe()) { Orders.kind = uint8(rvui::Kind::Road); Orders.about = V.Id; break; }
 			OpenUi(Orders, -2);
 			if (Shot >= 6) { rvui::Ask Add = Orders; Add.window = rvui::Window::AddOrders; Add.other = 1; OpenUi(Add, -2); }
 		}

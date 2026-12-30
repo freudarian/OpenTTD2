@@ -86,7 +86,7 @@ FRvMap& ARvPlayer::MapOf()
 	if (Chart) return *Chart;
 	Chart = MakeShared<FRvMap>();
 	Chart->Ask.window = rvui::Window::Map;
-	Chart->Ask.company = 1; Chart->Ask.player = 1;
+	Chart->Ask.company = RvMe(); Chart->Ask.player = RvSeat();
 	World->WhenStill = [Weak = TWeakObjectPtr<ARvPlayer>(this)](const rv::World& W, double Seconds, const rv::Parallel& Threads) { if (ARvPlayer* P = Weak.Get(); P && P->bChart) P->MapStill(W, Seconds, Threads); };
 	return *Chart;
 }
@@ -103,7 +103,7 @@ void ARvPlayer::ShowMap(bool bOn, const rvui::Ask* As)
 	M.Ask.about = 0;
 	M.Map.Take(M.Ask);
 	M.Ask.about = As->about;
-	M.Ask.company = 1; M.Ask.player = 1;
+	M.Ask.company = RvMe(); M.Ask.player = RvSeat();
 	M.bNewSheet = true;
 }
 

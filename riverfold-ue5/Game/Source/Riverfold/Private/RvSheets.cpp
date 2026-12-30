@@ -28,7 +28,7 @@ void ARvPlayer::SendUi(int32 Index)
 {
 	if (!Panes.IsValidIndex(Index)) return;
 	rvui::Ask& Ask = Panes[Index].Ask;
-	Ask.company = 1; Ask.player = 1;
+	Ask.company = RvMe(); Ask.player = RvSeat();
 	Ask.eye = {Focus.X, Focus.Y};
 	Ask.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 	World->WantSheet(&Ask, Panes[Index].Slot);
@@ -53,7 +53,7 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace)
 	if (rvui::IsTool(Ask.window))
 	{
 		/* A tool in the hand: its window holds the options. Other options keep what was begun. */
-		rvui::Ask Mine = Ask; Mine.company = 1; Mine.player = 1; Mine.taste = std::make_shared<const rvui::Taste>(GRvTaste);
+		rvui::Ask Mine = Ask; Mine.company = RvMe(); Mine.player = RvSeat(); Mine.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 		if (!bHand) ChooseTool(RvLook);
 		if (bHand && Hand.ask.window == Mine.window) Hand.ask = Mine; else Hand = World->TakeHand(Mine);
 		bHand = true; bHandDown = bHandWas = false; HandWait = 0;
@@ -138,25 +138,60 @@ void ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 {
 	if (Act.run) World->Loop(); // Waits for the step: what runs here can be about the GameLoop itself.
 	if (Act.run) if (const std::string Wrong = Act.run(); !Wrong.empty()) { Tell(Words(Wrong), false); return; }
-	bool bOk = true;
-	FString Told;
-	uint32 Made = 0;
-	for (const rv::Command& C : Act.commands)
+	if (World->IsGone()) return; // It was the way out of this world.
+	FUiWork Work;
+	Work.Act = Act; Work.Slot = Slot; Work.bInPlace = bInPlace; Work.List = Act.commands;
+	GoOnUi(MoveTemp(Work));
+}
+
+/** What became of one command of a click. */
+void ARvPlayer::HearUi(FUiWork& Work, const rv::Result& R)
+{
+	if (R.ok) { if (!Work.bMore) Work.Made = R.id; if (!R.message.empty()) Work.Told = Words(R.message); return; }
+	if (Work.bOk || Work.bMore) Work.Told = Words(R.message);
+	Work.bOk = false;
+	if (!Work.Act.each || Work.bMore) Work.Next = Work.List.size();
+}
+
+void ARvPlayer::GoOnUi(FUiWork Work)
+{
+	for (;;)
 	{
-		const rv::Result R = World->Do(C.what);
-		if (R.ok) { Made = R.id; if (!R.message.empty()) Told = Words(R.message); continue; }
-		if (bOk) Told = Words(R.message);
-		bOk = false;
-		if (!Act.each) break;
+		while (Work.Next < Work.List.size())
+		{
+			const FRvDone R = World->Do(Work.List[Work.Next++].what);
+			if (R.bSent && Work.Act.each && !Work.Act.with_new) continue; // Many at once, such as starting all trains: they don't need each other.
+			if (R.bSent) { UiWaits.emplace(R.Number, MoveTemp(Work)); return; } // HearHost goes on.
+			HearUi(Work, R);
+		}
+		/* More commands for what was just made: a new point goes into the orders this way. */
+		if (Work.bMore || !Work.bOk || !Work.Act.with_new) break;
+		Work.bMore = true;
+		Work.List = Work.Act.with_new(Work.Made);
+		Work.Next = 0;
 	}
-	/* More commands for what was just made: a new point goes into the orders this way. */
-	if (bOk && Act.with_new) for (const rv::Command& C : Act.with_new(Made))
-	{
-		const rv::Result R = World->Do(C.what);
-		if (R.ok) { if (!R.message.empty()) Told = Words(R.message); continue; }
-		Told = Words(R.message); bOk = false;
-		break;
-	}
+	EndUi(Work);
+}
+
+/** The host has answered. */
+void ARvPlayer::HearHost(uint32 Number, const rv::Result& R)
+{
+	const auto Found = UiWaits.find(Number);
+	/* Of a tool of the game: only what went wrong is news. */
+	if (Found == UiWaits.end()) { if (!R.ok && !R.message.empty()) Tell(Words(R.message), false); return; }
+	FUiWork Work = MoveTemp(Found->second);
+	UiWaits.erase(Found);
+	HearUi(Work, R);
+	GoOnUi(MoveTemp(Work));
+}
+
+void ARvPlayer::EndUi(const FUiWork& Work)
+{
+	const rvui::Act& Act = Work.Act;
+	const int32 Slot = Work.Slot;
+	const bool bOk = Work.bOk, bInPlace = Work.bInPlace;
+	const FString& Told = Work.Told;
+	const uint32 Made = Work.Made;
 	/* Another look for a station: only the picture shows it, so it has to be made again. */
 	if (bOk) for (const rv::Command& C : Act.commands) if (const auto* What = std::get_if<rv::StationCommand>(&C.what)) if (const auto* Look = std::get_if<rv::SetStyle>(What))
 		if (const auto& Infos = World->Now().Infos) if (const FRvStationInfo* I = Infos->Stations.FindByPredicate([&](const FRvStationInfo& S) { return S.Id == Look->station; })) World->Redraw(I->Place, 400);
@@ -262,11 +297,11 @@ uint32 ARvPlayer::VehicleNear(const FVector2D& At, int32 Sort) const
 	uint32 Found = 0;
 	if (Sort == 0 || Sort == int32(rvui::Kind::Train)) for (const FRvTrainView& T : Now.Fleet) if (T.State != rv::TrainState::InDepot) for (const FRvCarView& C : T.Cars)
 		if (const double Far = FVector2D::Distance(At, FVector2D((C.Front + C.Back) / 2)); C.bShown && Far < Near) { Near = Far; Found = T.Id; }
-	if (Sort == 0 || Sort == int32(rvui::Kind::Road)) for (const FRvRoadView& V : Now.Wheels) if (!V.bCar && V.Company == 1 && V.Holds.Num())
+	if (Sort == 0 || Sort == int32(rvui::Kind::Road)) for (const FRvRoadView& V : Now.Wheels) if (!V.bCar && V.Company == RvMe() && V.Holds.Num())
 		if (const double Far = FVector2D::Distance(At, FVector2D(V.Holds[0] + V.Holds.Last()) / 2); Far < Near) { Near = Far; Found = V.Id; }
-	if (Sort == 0 || Sort == int32(rvui::Kind::Ship)) for (const FRvShipView& V : Now.Ships) if (V.Company == 1)
+	if (Sort == 0 || Sort == int32(rvui::Kind::Ship)) for (const FRvShipView& V : Now.Ships) if (V.Company == RvMe())
 		if (const double Far = FVector2D::Distance(At, V.P) - rv::ShipModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
-	if (Sort == 0 || Sort == int32(rvui::Kind::Plane)) for (const FRvPlaneView& V : Now.Planes) if (V.Company == 1)
+	if (Sort == 0 || Sort == int32(rvui::Kind::Plane)) for (const FRvPlaneView& V : Now.Planes) if (V.Company == RvMe())
 		if (const double Far = FVector2D::Distance(At, V.P) - rv::PlaneModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
 	return Found;
 }
