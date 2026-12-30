@@ -133,7 +133,7 @@ endforeach()
 add_executable(save_test tests/save_test.cpp)
 target_link_libraries(save_test PRIVATE rv Threads::Threads)
 target_compile_definitions(save_test PRIVATE DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
-foreach(part exact damage files large older older2 rich)
+foreach(part exact damage files large older older2 rich settings)
     add_test(NAME save_${part} COMMAND save_test ${part})
 endforeach()
 # Several players in one world: see Docs/multiplayer.md.
@@ -207,7 +207,7 @@ endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)
 target_link_libraries(rival_test PRIVATE rv Threads::Threads)
-foreach(part copies1 copies2 bus coach truck train loop loops takeover ship air contest same oil)
+foreach(part copies1 copies2 bus coach truck train loop loops takeover late kinds ship air contest same oil)
     add_test(NAME rival_${part} COMMAND rival_test ${part})
 endforeach()
 

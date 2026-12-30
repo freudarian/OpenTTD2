@@ -374,7 +374,8 @@ private:
 	int ShipFor(Cargo cargo, int32_t depth, Vec2 a, Vec2 b) const;
 	bool SuitShip(RivalLine &line) const; ///< The best ship, its income and how many, for docks that have their places. False: none that earns its price.
 	Result YardFor(const Rival &r, const RivalLine &line, uint32_t turn, Vec2 &at, bool look = false);
-	Draft SpurDraft(Vec2 a, Vec2 way) const;
+	Draft SpurDraft(const Network &net, Vec2 a, Vec2 way) const;
+	std::vector<Vec2> LooseTrack(uint8_t company) const;
 	bool Prepare(Rival &r);
 	std::vector<RoadSpot> SpotsOnRoad(const Rival &r, Vec2 p, double least, double most, bool shed, const Industry *works) const;
 	Result NearRoad(const Rival &r, Vec2 p, double least, double most, uint32_t turn, bool shed, Vec2 &at);

@@ -61,6 +61,14 @@ static void TestNature(int nature)
 	std::string why;
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 	Check(copy && copy->Digest() == w.Digest(), "saved " + why);
+	if (nature != 4) return;
+	/* When its railways close, no piece of track may stay behind. */
+	Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
+	auto railways = [&] { size_t n = r.stage != Rival::Stage::Rests && r.plan.kind == RivalLine::Kind::Train; for (const RivalLine &l : r.lines) n += l.kind == RivalLine::Kind::Train; return n; };
+	auto track = [&] { double sum = 0; for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Track && e->owner == r.company) sum += e->Length(); return sum; };
+	const double before = track();
+	for (int k = 0; k < World::MONTH * 24 && railways(); k += 10) { for (RivalLine &l : r.lines) l.closing |= l.kind == RivalLine::Kind::Train; Run(w, 10); }
+	Check(before > 1000 && !railways() && track() == 0, "a closed railway leaves no track behind, metres", track());
 }
 
 /** Oil by ship from a rig: docks beside a refinery that lies at the shore itself, no years of waiting for a full load, and money at the end. */
@@ -181,6 +189,64 @@ static void TestTakeover()
 	Show(w);
 }
 
+/** Who has many lines still thinks of new ones, and old vehicles become the best model on sale, one by one. */
+/** Kinds of transport that the settings forbid. */
+static void TestKinds()
+{
+	World w = NewWorld(7, 8, 3, 0, 2);
+	for (Setting no : {Setting::RivalTrains, Setting::RivalShips, Setting::RivalAircraft}) Check(w.Do({0, EconomyCommand{ChangeSetting{no, 0}}}, Threads).ok, "the host forbids it");
+	Run(w, World::MONTH * 14);
+	size_t lines = 0, others = 0;
+	auto count = [&] {
+		lines = others = 0;
+		for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) { lines++; others += l.kind == RivalLine::Kind::Train || l.kind == RivalLine::Kind::Ship || l.kind == RivalLine::Kind::Air; }
+	};
+	count();
+	Check(w.Others().all.size() == 3 && lines > 2 && !others, "only lines with road vehicles", double(lines));
+	for (auto &[id, r] : w.Others().all) Check(r.nature < Nature::Railwayman, "and nobody who loves what is forbidden");
+	const size_t before = lines;
+	Check(w.Do({0, EconomyCommand{ChangeSetting{Setting::RivalRoads, 0}}}, Threads).ok, "roads too");
+	Run(w, World::MONTH * 6);
+	size_t new_ones = 0;
+	for (auto &[id, r] : w.Others().all) new_ones += r.stage == Rival::Stage::Looks || r.stage == Rival::Stage::Checks;
+	count();
+	Check(lines <= before + 3 && !new_ones, "then only what was begun is finished", double(lines) - double(before));
+}
+
+static void TestLate()
+{
+	World w = NewWorld(7, 8, 1, 1, 2);
+	for (int k = 0; k < 24 && (w.Others().all.empty() || w.Others().all.begin()->second.lines.empty()); k++) Run(w, World::MONTH);
+	Check(!w.Others().all.empty() && !w.Others().all.begin()->second.lines.empty(), "a first line");
+	Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
+	if (r.lines.empty()) return;
+	/* As many as take longer than a month to look after. */
+	Company &me = const_cast<Economy &>(*w.Money()).companies.at(r.company);
+	me.years.back().start += 5000000000 - me.cash; me.cash = 5000000000;
+	const RivalLine first = r.lines[0];
+	while (r.lines.size() < 48) { r.lines.push_back(first); r.lines.back().id = r.next_line++; }
+	Run(w, World::MONTH * 2); // What it had begun before.
+	int builds = 0;
+	for (int i = 0; i < World::MONTH * 6; i++) { Run(w, 1); builds += r.stage != Rival::Stage::Rests && r.stage != Rival::Stage::Tears; }
+	Check(builds > 1000, "with 48 lines it still looks for new ones", builds);
+	/* Twenty years later. */
+	r.lines.resize(1);
+	r.turn = 0;
+	std::set<uint16_t> old, now;
+	for (auto &[id, v] : w.Roads()->vehicles) old.insert(v.model);
+	Economy &e = const_cast<Economy &>(*w.Money());
+	const size_t many = w.Roads()->vehicles.size();
+	e.clock.calendar += 365 * 25;
+	Run(w, World::MONTH * 3);
+	for (auto &[id, v] : w.Roads()->vehicles) now.insert(v.model);
+	bool rule = false;
+	for (const Swap &s : w.Roads()->swaps) rule |= s.company == r.company && old.contains(s.from) && s.old;
+	Check(rule, "a better model for what grows old", double(w.Roads()->swaps.size()));
+	bool stay = false;
+	for (uint16_t m : old) stay |= now.contains(m);
+	Check(many > 0 && stay, "and what is not old stays", double(now.size()));
+}
+
 /** Several companies for many years, each year a copy that goes on in the same way. */
 static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 {
@@ -235,7 +301,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x16386900075ddcf3;
+	static constexpr uint64_t EXPECTED = 0x8a45534c57c8e653;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -243,7 +309,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

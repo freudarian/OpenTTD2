@@ -365,6 +365,11 @@ static void Managers()
 	Check(!Has(bert.answers, "stands still"), "the answer is only for who asked");
 	Check(asks(e, anna, "help", "say:") && asks(e, anna, "settings Interest", "Interest") && asks(e, anna, "nose", "no command"), "help, settings, and what is not there");
 	Check(asks(e, anna, "players", "Bert") && !Has(anna.answers, "127.0.0.1"), "without the addresses of the others");
+	Check(asks(e, anna, "save A name", "being saved") && asks(e, anna, "save Another", "again in"), "a pause between the saves of a manager: " + anna.answers);
+	Check(asks(e, anna, "new", "again in"), "also for a new world");
+	e.told.clear();
+	e.Type("save Another");
+	Check(!Has(e.told, "again in"), "not for the owner");
 	for (const char *never : {"password game", "control", "log off", "stop", "move bert 1", "PASSWORD managers none"}) Check(asks(e, anna, never, "at the server itself") && !e.server->Over() && !e.server->AsksPassword(), std::string("not from here: ") + never);
 	e.told.clear();
 	Check(asks(e, anna, "password game verysecret", "at the server itself") && !Has(e.told, "verysecret"), "a password behind the word is not shown");
@@ -376,7 +381,12 @@ static void Managers()
 	e.For(300);
 	bert.answers.clear(); bert.guest->Order("resume");
 	Check(e.Until([&] { return Has(bert.answers, "password of the managers"); }), "still nothing for the other one");
-	Check(asks(e, anna, "remove bert", "") && e.Until([&] { return bert.Out(); }), "one player sends another away");
+	Check(asks(e, anna, "ban bert", "") && e.Until([&] { return bert.Out(); }), "one player sends another away");
+	Check(e.server->Game()->Banned().size() == 1 && e.Until([&] { return Has(anna.answers, "allow with the number"); }, 2) && !Has(anna.answers, "127.0.0.1"), "without the address: " + anna.answers);
+	Check(asks(e, anna, "bans", "1. Bert") && !Has(anna.answers, "127.0.0.1"), "also in the list: " + anna.answers);
+	e.told.clear(); e.Type("bans");
+	Check(Has(e.told, "1. Bert, from 127.0.0.1"), "the owner sees it: " + e.told);
+	Check(asks(e, anna, "allow 7", "no number") && asks(e, anna, "allow 1", "Bert may come in") && e.server->Game()->Banned().empty(), "and by its number again: " + anna.answers);
 	e.Type("password managers"); e.Type("quite another one");
 	e.For(600);
 	Check(asks(e, anna, "status", "password of the managers"), "another password ends the rights of now");
