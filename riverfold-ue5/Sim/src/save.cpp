@@ -4,8 +4,16 @@
 #include "rv/save.h"
 #include "rv/paths.h"
 #include "rv/safe.h"
+#include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <set>
+#ifdef _WIN32
+#	include <io.h>
+#else
+#	include <unistd.h>
+#endif
 
 namespace rv {
 
@@ -309,36 +317,6 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 
 std::filesystem::path OlderSave(const std::filesystem::path &file) { std::filesystem::path out = file; out += ".old"; return out; }
 
-bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &bytes, std::string &problem, std::shared_ptr<const MapPlan> proof, const Parallel &parallel)
-{
-	if (proof) {
-		const Parallel one = [](int count, const SafeFunction<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
-		if (!Unpack(bytes, parallel ? parallel : one, problem, {}, proof)) { problem = "The game could not be saved, because something in it is wrong. The save before it is still there."; return false; }
-	}
-	std::filesystem::path fresh = file;
-	fresh += ".new";
-	std::error_code error;
-	{
-		std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-		out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
-		out.flush();
-		if (!out) {
-			out.close();
-			std::filesystem::remove(fresh, error);
-			problem = "The game could not be saved. Is the disk full, or may Riverfold not write there?";
-			return false;
-		}
-	}
-	/* The save that is there becomes the older one, unless it is damaged: then the older one is worth more. */
-	SaveCard card;
-	std::string why;
-	if (ReadCard(file, card, why)) std::filesystem::rename(file, OlderSave(file), error);
-	std::filesystem::rename(fresh, file, error);
-	if (error) { problem = "The game was saved, but only as " + NameOfPath(fresh) + "."; return false; }
-	problem.clear();
-	return true;
-}
-
 static bool ReadFile(const std::filesystem::path &file, size_t most, std::vector<uint8_t> &out)
 {
 	/* A folder can have the name of a saved game, and on some computers it opens like a file. No game comes near two gigabytes. */
@@ -352,6 +330,92 @@ static bool ReadFile(const std::filesystem::path &file, size_t most, std::vector
 	in.seekg(0);
 	in.read(reinterpret_cast<char *>(out.data()), std::streamsize(size));
 	return bool(in);
+}
+
+bool WholeSave(const std::vector<uint8_t> &bytes)
+{
+	if (bytes.size() < FIRST || std::memcmp(bytes.data(), LETTERS, 8)) return false;
+	std::set<std::string> parts;
+	int land = 0;
+	for (size_t at = FIRST; at < bytes.size();) {
+		if (bytes.size() - at < HEAD) return false;
+		const std::string name(bytes.begin() + long(at), bytes.begin() + long(at) + 4);
+		const uint64_t size = WholeAt(bytes, at + 4, 8), seal = WholeAt(bytes, at + 12, 8);
+		if (parts.empty() && name != "card") return false;
+		at += HEAD;
+		if (size > bytes.size() - at || SealOf(bytes.data() + at, size_t(size)) != seal) return false;
+		at += size_t(size);
+		parts.insert(name);
+		land += name == "land";
+	}
+	/* A file that ends between two parts has only good seals. The land comes last. */
+	return land == LAND_PARTS && parts.contains("map ") && parts.contains("own ");
+}
+
+bool WholeSave(const std::filesystem::path &file)
+{
+	std::vector<uint8_t> bytes;
+	return ReadFile(file, SIZE_MAX, bytes) && WholeSave(bytes);
+}
+
+bool WriteWhole(const std::filesystem::path &file, const std::vector<uint8_t> &bytes, std::string &problem)
+{
+	std::error_code error;
+	auto fail = [&](const char *why) { std::filesystem::remove(file, error); problem = why; return false; };
+	std::FILE *out = nullptr;
+#ifdef _WIN32
+	if (_wfopen_s(&out, file.c_str(), L"wb")) out = nullptr;
+#else
+	out = std::fopen(file.c_str(), "wb");
+#endif
+	bool good = out && std::fwrite(bytes.data(), 1, bytes.size(), out) == bytes.size() && std::fflush(out) == 0;
+	/* Out of the memory of the system and onto the disk. Else a power cut can leave the new name with nothing behind it. */
+#ifdef _WIN32
+	if (good) good = _commit(_fileno(out)) == 0;
+#else
+	if (good && ::fsync(fileno(out)) != 0) good = errno == EINVAL || errno == ENOTSUP; // Some places can't do it.
+#endif
+	if (out && std::fclose(out) != 0) good = false;
+	if (!good) return fail("The game could not be saved. Is the disk full, or may Riverfold not write there?");
+	/* What stands there now is what it should be. */
+	std::ifstream in(file, std::ios::binary);
+	std::vector<char> piece(1 << 20);
+	size_t at = 0;
+	while (at < bytes.size()) {
+		const size_t n = std::min(piece.size(), bytes.size() - at);
+		if (!in.read(piece.data(), std::streamsize(n)) || std::memcmp(piece.data(), bytes.data() + at, n)) return fail("The game could not be saved: the disk gives back something else than was written.");
+		at += n;
+	}
+	if (in.peek() != std::ifstream::traits_type::eof()) return fail("The game could not be saved: the disk gives back something else than was written.");
+	return true;
+}
+
+bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &bytes, std::string &problem, std::shared_ptr<const MapPlan> proof, const Parallel &parallel)
+{
+	if (proof) {
+		const Parallel one = [](int count, const SafeFunction<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
+		if (!Unpack(bytes, parallel ? parallel : one, problem, {}, proof)) { problem = "The game could not be saved, because something in it is wrong. The save before it is still there."; return false; }
+	}
+	if (!WholeSave(bytes)) { problem = "The game could not be saved, because something in it is wrong. The save before it is still there."; return false; }
+	std::filesystem::path fresh = file;
+	fresh += ".new";
+	if (!WriteWhole(fresh, bytes, problem)) return false;
+	/* The save that is there becomes the older one, unless it is damaged: then the older one is worth more. Its card alone says nothing about the rest of it. */
+	std::error_code error;
+	const bool moved = std::filesystem::exists(file, error) && WholeSave(file);
+	const std::string only = "The game was saved, but only as " + NameOfPath(fresh) + ".";
+	if (moved) {
+		std::filesystem::rename(file, OlderSave(file), error);
+		if (error) { problem = only; return false; } // Nothing takes the place of a good save that can't step aside.
+	}
+	std::filesystem::rename(fresh, file, error);
+	if (error) {
+		if (moved) std::filesystem::rename(OlderSave(file), file, error);
+		problem = only;
+		return false;
+	}
+	problem.clear();
+	return true;
 }
 
 bool ReadSave(const std::filesystem::path &file, std::vector<uint8_t> &out, std::string &problem)

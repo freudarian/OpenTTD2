@@ -226,6 +226,33 @@ static void TestFiles()
 	card.name = "three"; WriteSave(file, SaveNow(w, card), why);
 	Check(ReadCard(file, read, why) && read.name == "three" && ReadCard(OlderSave(file), read, why) && read.name == "one", "a broken file never takes the place of a good one");
 	Check(ReadSave(file, bytes, why) && Unpack(bytes, Threads, why, {}, w.Map()) != nullptr, "the file opens");
+	/* A file that was cut has a good card, and may even end between two parts. The good older one stays, whatever is cut. */
+	Check(WholeSave(bytes) && WholeSave(file) && WholeSave(OlderSave(file)), "whole saves");
+	std::vector<size_t> cuts{bytes.size() - 1, bytes.size() / 2, bytes.size() / 3};
+	for (size_t at = 12; at < bytes.size();) { cuts.push_back(at); size_t size = 0; for (int k = 7; k >= 0; k--) size = size << 8 | bytes[at + 4 + size_t(k)]; at += 20 + size; }
+	int stays = 0;
+	for (const size_t cut : cuts) {
+		card.name = "good"; WriteSave(file, SaveNow(w, card), why);
+		card.name = "cut"; WriteSave(file, SaveNow(w, card), why); // Now the good one is the older one.
+		std::filesystem::resize_file(file, cut);
+		card.name = "next";
+		stays += WriteSave(file, SaveNow(w, card), why) && ReadCard(file, read, why) && read.name == "next" && ReadCard(OlderSave(file), read, why) && read.name == "good" && WholeSave(OlderSave(file));
+	}
+	Check(stays == int(cuts.size()), "a save that was cut anywhere never pushes away the good older one", stays);
+	{ std::fstream f(file, std::ios::binary | std::ios::in | std::ios::out); f.seekp(std::streamoff(bytes.size() / 2)); f.put(char(bytes[bytes.size() / 2] ^ 1)); }
+	Check(!WholeSave(file), "one changed byte in the middle is seen");
+	/* The older one can't be replaced, here because a folder has its name: then the good newest one stays where it is. */
+	std::filesystem::remove(OlderSave(file));
+	card.name = "good"; WriteSave(file, SaveNow(w, card), why);
+	std::filesystem::create_directories(OlderSave(file) / "in the way");
+	card.name = "next";
+	Check(!WriteSave(file, SaveNow(w, card), why) && ReadCard(file, read, why) && read.name == "good" && WholeSave(file), "a good save that can't step aside stays: " + why);
+	std::filesystem::path beside = file;
+	beside += ".new";
+	Check(WholeSave(beside) && ReadCard(beside, read, why) && read.name == "next", "and the new one lies beside it");
+	std::filesystem::remove_all(OlderSave(file));
+	std::vector<uint8_t> half(bytes.begin(), bytes.begin() + long(bytes.size() / 2));
+	Check(!WriteSave(file, half, why) && ReadCard(file, read, why) && read.name == "good", "half a game is not written at all");
 	Check(!WriteSave(folder / "nowhere" / "game.save", bytes, why) && !why.empty(), "a wrong folder is told: " + why);
 	std::filesystem::remove_all(folder);
 }
