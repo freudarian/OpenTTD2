@@ -408,7 +408,14 @@ void Traffic::Ask(int64_t tick)
 	auto look = [&](Mover &m) {
 		if (m.way.empty() || m.way.back().type != Strip::Type::Lane || m.passes || m.old_lane >= 0) return;
 		const Strip &lane = m.way.back();
-		const double rest = lane.end - this->PlaceIn(m, lane.queue);
+		const double place = this->PlaceIn(m, lane.queue);
+		double rest = lane.end - place;
+		/* Rails so close to the crossing that it can't stand behind them: it waits before the rails, so it asks from there. */
+		const Street &street = *this->lanes->Of(lane.lane.edge);
+		for (const Gate &g : street.gates) {
+			const double from = lane.lane.forward ? g.from : street.length - g.to, to = from + g.to - g.from;
+			if (!g.leaf && from >= place && lane.end - to < m.body + 1 && !this->closed.contains({lane.lane.edge, uint32_t(&g - street.gates.data())})) rest = std::min(rest, from - place);
+		}
 		if (rest > m.speed * m.speed / (2 * ROAD_EASE) + m.speed * 0.6 + 8) return;
 		if (const RoadVehicle *v = this->Company(m)) {
 			if (v->stopped || v->state != TrainState::Driving || m.route.empty()) return;
