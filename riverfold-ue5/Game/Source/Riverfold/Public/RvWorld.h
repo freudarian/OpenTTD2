@@ -273,6 +273,7 @@ public:
 	TOptional<rvui::Photo> Pose;             ///< The hour and the weather for a picture. Only this screen, and nothing in the rules.
 	/* For the checks, see RvChecks.cpp. */
 	const rvui::Glass& GlassNow() const { return Glass; }
+	bool WashReady(rvui::Wash Which) const;                 ///< These colours lie on the land now. None: no colours at all.
 	int32 GlassParts() const { return Seen.Num(); } ///< Parts that are not drawn as usual now.
 	int32 ShoresNear(const FVector2D& Place, double Around) const; ///< Strips along the water that are shown there.
 	void HideShores(bool bHide);

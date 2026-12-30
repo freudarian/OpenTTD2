@@ -43,3 +43,9 @@ void ARvWorld::UpdateWash(float Delta)
 		Out->Enqueue(MoveTemp(Look));
 	}, UE::Tasks::ETaskPriority::Normal);
 }
+
+bool ARvWorld::WashReady(rvui::Wash Which) const
+{
+	if (Which == rvui::Wash::None) return !WashShown && !WashPart->Mesh;
+	return WashIs == Which && !bWashing && WashShown && WashShown->Mesh && WashPart->Mesh == WashShown->Mesh;
+}

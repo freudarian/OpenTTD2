@@ -203,6 +203,15 @@ Two answers to findings of version 31:
 - **`RvCheckPlaces`** (RvWorld.h, not in Shipping) looks at the places of the instanced models before they go to the engine: near things, traffic, smoke, rain, night, plants, grass, buildings, and those of `RvWarm.cpp`. One that is not a number, more than 60 km away, or enormous gives an error in the log: "Riverfold: a broken place: COMPONENT with MODEL, instance N of M: ...". At most 20 lines. Also when the component itself is not in the middle.
 - **One frame of 398 ms in Shipping.** With `-RvSlow` all its lines also go to `Saved/slow.txt`, with the second and the frame. "long frame" now also says how long the engine threw things away (garbage collection) in the frame before, how many pipelines were under way, and where the camera was.
 
+## Version 34, so far
+
+Not built in Unreal yet. All of it is on its own commits, after version 33.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Checks for what is new in 33 | `RvChecks.cpp`, `Scripts/dev.sh` | `Scripts/dev.sh checks`, and `server` and `newcomer` |
+| A first bus line takes 15 clicks and not 19 | see `Docs/first-minutes.md`, "Fewer clicks" | `Scripts/dev.sh newcomer` |
+
 ## The checks by themselves
 
 `Scripts/dev.sh checks` does what a person would try after a new build, with the real mouse and keys and with fixed cameras, on 3440 x 1440 (about eight minutes, a guess). `Scripts/dev.sh checks shore` does one of them. The switch is `-RvKeys -RvChecks`, or `-RvChecks=NAME`. Each line of the report begins with `ok` or `FAILED`; the log has the same lines behind "Riverfold check:". It is written after each line, so it also tells how far a run came that broke. The pictures are `Saved/Tests/checks-*.png`.
@@ -215,13 +224,22 @@ Two answers to findings of version 31:
 | `view` | The camera button, a small view, and closed again | `view` |
 | `map` | M, three clicks far apart, and whether left, right and up are the same as on the land | whether rivers and woods look alike: `map` |
 | `group` | Pulls a train from the list of vehicles onto a group | `group`, with the train on the mouse |
+| `select` | Two trains stand on the land: the outline, a click, two clicks, Ctrl + click three times, a box around both, and a click on a house | `select-outline`, `select-box`, `select-chosen`, `select-house` |
+| `wash` | The camera button, "What to see", each of the five colours on the land, and none again | whether they can be read: `wash-speed`, `wash-slopes`, `wash-owners`, `wash-jams`, `wash-served` |
+| `plan` | Road, "Only plan it", two clicks: nothing is built. The tool goes away, comes back, and "Build" builds it | `plan`, `plan-built` |
+| `favourite` | Keeps the settings of the road tool under a name, changes them, takes the favourite, and throws it away | `favourite` |
+| `windows` | Two clicks on a title roll a window up and down. A pinned window stays with Escape | `windows-rolled`, `windows-pinned` |
+| `tunnel` | A land of its own (`-RvMap=7 -RvSize=8 -RvRelief=2`), a second start: towns grow until one has dug a tunnel. The road lies free before both ends, and the hill lies over them | whether the walls stand well in the hill: `tunnel-one`, `tunnel-other`, `tunnel-above` |
 | `language` | Game, Language, the first translation, English | `language` |
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
 | `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
 | `restart` | The second start: the map still opens with Ctrl + K. Then M is back | `restart` |
 | `host`, `guest` | Only with `Scripts/dev.sh together`: see below | `togetherhost-*`, `togetherguest-*` |
+| `server` | Only with `Scripts/dev.sh server`: see below | `joinserver-*` |
 
 - `Scripts/dev.sh together` starts two programs beside each other, for a screen 3440 wide, and prints both reports. There is only one mouse, so they take turns through the files `Saved/Tests/together-turn-1.txt` to `5`: don't touch the mouse meanwhile. What it does with the real mouse and keys, and `-RvPair` (RvPairTest.cpp) does not: open and close the game with a password in the window Play, join by typing the address, a wrong password and then the right one, get the models of an add-on that only the host has (Toy box), start a company with a password in the window Players, write to each other after Enter, show a place and go there, raise land as a guest and compare its height at the host, make the picture of the whole map as a guest, and go on alone after the host closed. Most of the time goes to that picture (25 pieces of 2048 points). When something fails without which the rest makes no sense, both stop at once. The file of the picture is taken away again. Never run in Unreal so far.
+- `Scripts/dev.sh server` builds the server without a picture (in `Packaged/Server`), gives it a new folder with the password "sesame", starts it, and lets the game join it over "Play together" with the address localhost. The game reads the welcome of the server, writes in the chat, starts a company, raises the land, and sees the time go on. Then the server is told to stop, the game shows the ways on, and goes on alone. Two more lines tell whether the server heard the player and saved its world. Without Unreal the start, the password and the stop were tried on Linux.
+- `Scripts/dev.sh newcomer` is a new player with the money of a new company who only does what the line of help says (`-RvByHelp` in `RvLineTest.cpp`): the button that it names, and the place that it shows. `newcomer.txt` has every sentence with the second at which it came, and a line with FAILED when the help does not ask for what comes next.
 - Changed keys are kept only with `-RvChecks`, in a part of the settings file of its own (`RiverfoldChecks`), so a test never touches the keys of the player.
 - `not there to click on: ...` means that no button was drawn within five seconds. Look at the picture of that check first.
 - The limits are guesses until they were measured: 1.5 ms for the strip, and 150 MB or 4% for two more loads.

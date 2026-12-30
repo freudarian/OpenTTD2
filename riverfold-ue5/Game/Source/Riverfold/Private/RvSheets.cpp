@@ -460,6 +460,11 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	if (Act.map) RvShelf().map = *Act.map;
 	if (Act.reports != rvui::Act::Reports::No) { if (const FString Why = RvDoReports(Act); !Why.IsEmpty()) Tell(Why, false); }
 	if (Act.start) { StartNew(); return; }
+	if (bOk && Act.put_away != rvui::Window::None && InHand() == Act.put_away)
+	{
+		if (Bench.hand) { Bench.PutAway(Act.put_away); SyncBench(); } else DropHand();
+		bHandDown = bHandWas = false; HandLater.Reset();
+	}
 	if (bOk || Act.each)
 	{
 		if (Act.go)

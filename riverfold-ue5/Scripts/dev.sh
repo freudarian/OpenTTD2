@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | checks [NAME] [game options] | together [game options] | first [game options] | film NAME
+# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | checks [NAME] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | film NAME
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Game/Content/Choices/ 2>/dev/null
@@ -33,9 +33,15 @@ test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/River
 costs) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-900} bash Scripts/dev.sh test "$n" -RvCosts "$@" ;;
 # What a person would try after a new build, with the real mouse and keys: see RvChecks.cpp. Without a name all of them, and a second start for the changed key.
 checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; w="-windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960"
+	[ "$n" = tunnel ] && w="${w/-RvMap=5/-RvMap=7} -RvRelief=2" # A land where a town soon digs one.
 	one() { rm -f "$f/$1.txt"; run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe $w -RvTest=$1 "${@:2}"; cat "$f/$1.txt"; }
 	if [ "$n" = all ]; then one checks -RvChecks "$@"; else one checks -RvChecks=$n "$@"; fi
-	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac ;;
+	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac
+	[ "$n" = all ] && bash Scripts/dev.sh checks tunnel "$@" ;;
+# A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
+newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
+	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"
+	cat "$f/newcomer.txt" ;;
 # Two programs beside each other play together, with the one mouse in turns: the parts host and guest of RvChecks.cpp. Only the host has the add-on Toy box. Don't touch the mouse meanwhile.
 together) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; mkdir -p "$f"; r=$(cygpath -m "$PWD")
 	rm -f "$f"/together-turn-*.txt "$f/togetherhost.txt" "$f/togetherguest.txt"; rm -rf "$f/guest-addons"; mkdir -p "$f/guest-addons"
@@ -43,6 +49,20 @@ together) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; mkdir -p 
 	run 1800 $e $w -WinX=0 -RvChecks=host -RvTest=togetherhost -RvFresh -RvUse=toy-box -RvAddOns=$r/AddOns "$@" &
 	run 1800 $e $w -WinX=1720 -RvChecks=guest -RvTest=togetherguest -RvAddOns=$r/$f/guest-addons "$@"
 	wait; cat "$f/togetherhost.txt" "$f/togetherguest.txt" ;;
+# The game joins the server without a picture on this computer: the part server of RvChecks.cpp. The server gets a folder and a password of its own, and stops when "stop" is typed at it: when the game asks for that, or when the game has ended.
+server) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; d="$f/server"; b=${SERVER_BUILD:-Packaged/Server}; mkdir -p "$f"
+	cmake -S Server -B "$b" > /dev/null && cmake --build "$b" --config Release --parallel 2>&1 | grep -E "error|FAILED"
+	s=$(ls "$b/Release/rv_server.exe" "$b/rv_server.exe" "$b/rv_server" 2>/dev/null | head -n 1); [ -n "$s" ] || { echo "FAILED server: rv_server was not built"; exit 1; }
+	rm -rf "$d"; rm -f "$f"/together-turn-*.txt "$f/server-over.txt" "$f/joinserver.txt"; mkdir -p "$d"
+	"$s" settings "$d" > /dev/null; sed -i 's/^World = .*/World = 7/; s/^Log = .*/Log = yes/; s/^From west to east = .*/From west to east = 4 km/; s/^From south to north = .*/From south to north = 4 km/' "$d/server.txt"
+	printf 'sesame\nsesame\n' | "$s" password game "$d" > /dev/null; echo 'tell {player} Welcome, {name}' > "$d/joins.txt"
+	(for i in $(seq 1200); do [ -e "$f/together-turn-6.txt" ] || [ -e "$f/server-over.txt" ] && break; sleep 1; done; echo stop) | "$s" "$d" > "$d/told.txt" 2>&1 &
+	for i in $(seq 120); do grep -q "Type help" "$d/told.txt" && break; sleep 1; done
+	if ! grep -q "Type help" "$d/told.txt"; then echo "FAILED server: it does not start"; elif [ -n "$SERVER_ONLY" ]; then $SERVER_ONLY; else
+		run 1200 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=1720 -ResY=1300 -ForceRes -nosound -unattended -RvKeys -RvMap=7 -RvSize=5 -RvRivals=0 -RvYear=1960 -RvChecks=server -RvTest=joinserver "$@"; fi
+	touch "$f/server-over.txt"; wait; cat "$f/joinserver.txt" 2>/dev/null
+	grep -q "hello server" "$d/log.txt" 2>/dev/null && echo "ok     server: it heard what the player wrote" || echo "FAILED server: it heard nothing from the player"
+	grep -q "The world is saved. Goodbye." "$d/told.txt" && echo "ok     server: it saved its world and stopped" || { echo "FAILED server: it did not stop well"; tail -n 5 "$d/told.txt"; } ;;
 # Which materials the graphics card still has to make ready while somebody builds. It forgets all of them first. Only DefaultLightFunctionMaterial listed: good. Compare with -RvWarm.
 first) f=Packaged/Development/Windows/Riverfold/Saved
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 -clearPSODriverCache -dpcvars=r.PSOPrecache.Validation=2 "${@:2}"

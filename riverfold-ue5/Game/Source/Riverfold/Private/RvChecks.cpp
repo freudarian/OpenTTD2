@@ -1,7 +1,9 @@
 /* What a person would try after a new build, done with the real mouse and keys and with fixed cameras. Each check ends with one line that says ok or FAILED, and most with a picture.
  *     Scripts/dev.sh checks            starts the game twice: the second start looks whether the changed key is still there
- *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group language loads keys restart
+ *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group select wash plan favourite windows language loads keys restart, and tunnel in a land of its own
  *     Scripts/dev.sh together          two programs beside each other: "host" and "guest" play together
+ *     Scripts/dev.sh server            the game joins the server without a picture: "server"
+ *     Scripts/dev.sh newcomer          a bus line, only with what the line of help says: RvLineTest.cpp with -RvByHelp
  * That is -RvKeys -RvChecks or -RvChecks=shore. The report and the pictures are in Saved/Tests, and the log has the same lines behind "Riverfold check:". See "The checks by themselves" in Docs/next-build.md. */
 #include "RvPlayer.h"
 #include "RvWorld.h"
@@ -18,8 +20,10 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 #include "rvui/bars.h"
+#include "rvui/select.h"
 #include "rvui/together.h"
 #include "rvui/vehicles.h"
+#include "rvui/wash.h"
 #include <functional>
 #include <vector>
 
@@ -53,6 +57,8 @@ namespace
 		FVector2D Aim = FVector2D::ZeroVector, To = FVector2D::ZeroVector, Goal = FVector2D::ZeroVector;
 		TArray<FString> Files;
 		uint32 Group = 0;
+		int32 Before = 0, Made = 0;          ///< Numbers of something, such as roads and drawings.
+		double High = 0;                     ///< Pixels.
 		int32 Stage = 0;                     ///< Of playing together: how many worlds came.
 		FVector Mark = FVector::ZeroVector;  ///< A place and its height.
 	};
@@ -109,7 +115,7 @@ void ARvPlayer::PressChecks(float Delta)
 		R.bStarted = true;
 		FString Only;
 		FParse::Value(FCommandLine::Get(), TEXT("RvChecks="), Only);
-		if (Only.IsEmpty()) R.Parts = {TEXT("shore"), TEXT("glass"), TEXT("photo"), TEXT("view"), TEXT("map"), TEXT("group"), TEXT("language"), TEXT("loads"), TEXT("keys")};
+		if (Only.IsEmpty()) R.Parts = {TEXT("shore"), TEXT("glass"), TEXT("photo"), TEXT("view"), TEXT("map"), TEXT("group"), TEXT("select"), TEXT("wash"), TEXT("plan"), TEXT("favourite"), TEXT("windows"), TEXT("language"), TEXT("loads"), TEXT("keys")};
 		else R.Parts = {Only};
 		if (Only != TEXT("restart")) GRvTaste.keys.clear(); // A run that broke may have left one behind.
 	}
@@ -128,17 +134,19 @@ void ARvPlayer::PressChecks(float Delta)
 	};
 	auto Hold = [Do, Wait, Key](const FKey& K, double Seconds) { Do([Key, K] { Key(K, true); }); Wait(Seconds); Do([Key, K] { Key(K, false); }); Wait(0.1); };
 	auto Tap = [Hold](const FKey& K) { Hold(K, 0.12); };
-	/** Fixed cameras. It is there at once, and the land around it is made. */
-	auto Look = [this, Do, Wait, Until](double X, double Y, double Far, double InYaw, double InPitch) {
-		Do([this, X, Y, Far, InYaw, InPitch] {
+	/** Fixed cameras. It is there at once, and the land around it is made. The place is asked for when the step comes: in Z the direction of the camera in degrees. */
+	auto LookAt = [this, Do, Wait, Until](std::function<FVector()> Where, double Far, double InPitch) {
+		Do([this, Where, Far, InPitch] {
+			const FVector P = Where();
 			CloseUi(); ChooseTool(RvLook); bFollow = false;
-			Focus = WantedFocus = FVector(X, Y, 0); Distance = WantedDistance = Far; Yaw = WantedYaw = InYaw; Pitch = WantedPitch = InPitch;
-			FocusHeight = World->Surface(X, Y);
+			Focus = WantedFocus = FVector(P.X, P.Y, 0); Distance = WantedDistance = Far; Yaw = WantedYaw = P.Z; Pitch = WantedPitch = InPitch;
+			FocusHeight = World->Surface(P.X, P.Y);
 		});
 		Wait(0.5);
 		Until(12, [this] { return World->IsComplete(); });
 		Wait(1);
 	};
+	auto Look = [LookAt](double X, double Y, double Far, double InYaw, double InPitch) { LookAt([X, Y, InYaw] { return FVector(X, Y, InYaw); }, Far, InPitch); };
 	/** Finds something to click on, waits for it, goes there with the mouse and clicks. */
 	using FFind = std::function<bool(FVector2D&)>;
 	auto Click = [Do, Wait, Until, Tap, Place, Check](FFind Find, const FString& Name) {
@@ -185,6 +193,94 @@ void ARvPlayer::PressChecks(float Delta)
 			return false;
 		};
 	};
+
+	/* A button in a window, by its number there. */
+	auto InPane = [this](rvui::Window Which, int32 Id) -> FFind {
+		return [this, Which, Id](FVector2D& At) {
+			const int32 Index = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
+			if (Index < 0) return false;
+			for (const FUiSpot& S : UiSpots) if (S.Slot == Panes[Index].Slot && S.bButton && S.Spot.row == rvui::NO_ROW && S.Spot.button == Id) { At = S.Box.GetCenter(); return true; }
+			return false;
+		};
+	};
+	/* A row of a window has a cell with this in it. */
+	auto Reads = [this](rvui::Window Which, const char* Text) {
+		const int32 Index = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
+		const auto Sheet = Index >= 0 ? World->Now().Ui[Panes[Index].Slot] : nullptr;
+		if (Sheet) for (const rvui::Part& Each : Sheet->parts) for (const rvui::Row& Row : Each.rows) for (const rvui::Cell& Cell : Row.cells) if (Cell.text.find(Text) != std::string::npos) return true;
+		return false;
+	};
+	/* Empties the field that is open, writes small letters into it, and Enter. */
+	auto Write = [this, Do, Wait, Until, Hold, Tap, Key, Check](const TCHAR* Text) {
+		Until(3, [this] { return bUiAsked; });
+		Do([this, Check] { if (!bUiAsked || UiAsked.input.need != rvui::Need::Text) Check(false, TEXT("a field to write in")); });
+		Until(6, [this, Key] {
+			if (UiTyped.IsEmpty()) { Key(EKeys::BackSpace, false); return true; }
+			Run().bWheel = !Run().bWheel;
+			Key(EKeys::BackSpace, Run().bWheel);
+			return false;
+		});
+		for (const TCHAR* c = Text; *c; c++) Hold(*c == TEXT(' ') ? EKeys::SpaceBar : FKey(FName(*FString::Chr(FChar::ToUpper(*c)))), 0.05);
+		Do([this, Check, Want = FString(Text)] { if (UiTyped != Want) Check(false, FString::Printf(TEXT("the field holds \"%s\" and not \"%s\""), *UiTyped, *Want)); });
+		Tap(EKeys::Enter);
+		Wait(0.4);
+	};
+	/* The same in a row of the window. */
+	auto InRow = [this](rvui::Window Which, uint64 Row, int32 Id) -> FFind {
+		return [this, Which, Row, Id](FVector2D& At) {
+			const int32 Index = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
+			if (Index < 0) return false;
+			for (const FUiSpot& S : UiSpots) if (S.Slot == Panes[Index].Slot && S.bButton && S.Spot.row == Row && S.Spot.button == Id) { At = S.Box.GetCenter(); return true; }
+			return false;
+		};
+	};
+	/* The window itself, or null. */
+	auto PaneIs = [this](rvui::Window Which) -> const FPane* { return Panes.FindByPredicate([Which](const FPane& P) { return P.Ask.window == Which; }); };
+	/* A long window: turns the wheel over it until this is on the screen. */
+	auto Roll = [this, Until, PaneIs, Place, Key](rvui::Window Which, FFind Wanted) {
+		Until(12, [this, Which, Wanted, PaneIs, Place, Key] {
+			FVector2D At;
+			if (Wanted(At)) { Key(EKeys::MouseScrollDown, false); return true; }
+			if (Run().Time - Run().Turned < 0.12) return false;
+			Run().Turned = Run().Time;
+			if (const FPane* P = PaneIs(Which); P && P->Box.bIsValid) Place(P->TableEnd > P->TableTop ? FVector2D(P->Box.GetCenter().X, (P->TableTop + P->TableEnd) / 2) : P->Box.GetCenter());
+			Run().bWheel = !Run().bWheel;
+			Key(EKeys::MouseScrollDown, Run().bWheel);
+			return false;
+		});
+	};
+	/* The title of a window, and the pin on it. */
+	auto Head = [Button, PaneIs](rvui::Window Which) -> FFind { return [=](FVector2D& At) { const FPane* P = PaneIs(Which); return P && Button(ERvAct::Ui, -2000000 - P->Slot)(At); }; };
+	auto PinOf = [Button, PaneIs](rvui::Window Which) -> FFind { return [=](FVector2D& At) { const FPane* P = PaneIs(Which); return P && Button(ERvAct::Ui, -3000000 - P->Slot)(At); }; };
+	/* Two clicks, quickly after each other. */
+	auto Twice = [Do, Wait, Until, Hold, Place, Check](FFind Find, const FString& Name) {
+		Until(5, [Find] { FVector2D At; return Find(At); });
+		Do([Find, Place, Check, Name] { FVector2D At; if (Find(At)) Place(At); else Check(false, TEXT("not there to click on twice: ") + Name); });
+		Wait(0.6); // So that a click before this one does not count.
+		Hold(EKeys::LeftMouseButton, 0.04);
+		Hold(EKeys::LeftMouseButton, 0.04);
+		Wait(0.4);
+	};
+	/* From Aim to To with the button down. It is not let go. */
+	auto Pull = [Do, Wait, Place, Key] {
+		Do([Place] { Place(Run().Aim); });
+		Wait(0.3);
+		Do([Key] { Key(EKeys::LeftMouseButton, true); });
+		Wait(0.15);
+		for (int32 i = 1; i <= 12; i++) { Do([Place, i] { const FRun& Is = Run(); Place(FMath::Lerp(Is.Aim, Is.To, i / 12.0)); }); Wait(0.05); }
+		Wait(0.5);
+	};
+	/* One of the groups at the bottom, and then one of its tools. */
+	auto BarOf = [this](rvui::Window Which) -> FFind {
+		return [this, Which](FVector2D& At) {
+			for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (const FRvButton& B = Buttons[i]; B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(rvui::Bars().size()) && rvui::Bars()[B.Value].bar == Which) { At = B.Box.GetCenter(); return true; }
+			return false;
+		};
+	};
+	auto ToolButton = [Ui](rvui::BarItem Item) { return Ui([Item](const rvui::Act& Act) { return Act.commands.empty() && Act.go && Act.go->about == uint32(Item) && rvui::IsTool(Act.go->window) && Act.go->kind == 0; }); };
+	/* A place on the land that no window covers. */
+	auto Land = [this, InSight](std::function<FVector2D()> Where) -> FFind { return [this, InSight, Where](FVector2D& At) { return InSight(Where(), At) && ButtonAt(At) < 0; }; };
+	auto Roads = [this] { int32 N = 0; for (const EdgePtr& E : World->Now().Net->edges) N += E != nullptr; return N; };
 
 	auto Build = [&](const FString& Part) {
 		if (Part == TEXT("shore"))
@@ -358,23 +454,277 @@ void ARvPlayer::PressChecks(float Delta)
 			/* Beside each other, however wide they are on this screen. */
 			Do([this] { double X = 40; for (FPane& Each : Panes) { Each.At = FVector2D(X, 160); X += (Each.Box.bIsValid ? Each.Box.GetSize().X : 560) + 20; } });
 			Wait(0.7);
-			Do([this, RowAt, Place, Check] {
+			Do([this, RowAt, Check] {
 				FRun& Is = Run();
 				const bool bFrom = RowAt(rvui::Window::Fleet, rvui::KeyOf(rvui::Kind::Train, StageTrain[0]))(Is.Aim), bTo = RowAt(rvui::Window::Groups, Is.Group)(Is.To);
 				Check(bFrom && bTo, TEXT("the train and the group are both in their lists"));
-				Place(Is.Aim);
 			});
-			Wait(0.3);
-			Do([Key] { Key(EKeys::LeftMouseButton, true); });
-			Wait(0.15);
-			for (int32 i = 1; i <= 12; i++) { Do([Place, i] { const FRun& Is = Run(); Place(FMath::Lerp(Is.Aim, Is.To, i / 12.0)); }); Wait(0.05); }
-			Wait(0.5);
+			Pull();
 			Do([this, Check] { Check(Dragging(), TEXT("the train hangs on the mouse")); });
 			Snap(TEXT("group"));
 			Do([Key] { Key(EKeys::LeftMouseButton, false); });
 			auto Joined = [this] { bool bIs = false; World->WithWorld([&](const rv::World& W) { if (const Railway* All = W.Rail()) if (const auto It = All->trains.find(StageTrain[0]); It != All->trains.end()) bIs = Run().Group && It->second.group == Run().Group; }); return bIs; };
 			Until(3, Joined);
 			Do([this, Check, Joined] { Check(Joined() && !Dragging(), TEXT("letting go puts it into the group")); CloseUi(); });
+		}
+		else if (Part == TEXT("select"))
+		{
+			/* The two trains of "group", or new ones. Both stand still on the land, so that they can be hit. */
+			auto Outside = [this](int32 Which) {
+				const FRvTrainView* T = World->Train(StageTrain[Which]);
+				if (!T || T->State == TrainState::InDepot) return false;
+				for (const FRvCarView& C : T->Cars) if (!C.bShown) return false;
+				return T->Cars.Num() > 0;
+			};
+			auto Middle = [this](int32 Which) { const FRvTrainView* T = World->Train(StageTrain[Which]); return T && T->Cars.Num() ? (T->Cars[T->Cars.Num() / 2].Front + T->Cars[T->Cars.Num() / 2].Back) / 2 : FVector::ZeroVector; };
+			auto Seen = [this](const FVector& P, FVector2D& At) { const auto* Hand = Cast<APlayerController>(GetController()); return Hand && Hand->ProjectWorldLocationToScreen((P + FVector(0, 0, 2)) * 100, At); };
+			auto Train = [this, Middle, Seen](int32 Which) -> FFind { return [this, Middle, Seen, Which](FVector2D& At) { return Seen(Middle(Which), At) && ButtonAt(At) < 0; }; };
+			auto Has = [this, PaneIs](int32 Which) { const FPane* P = PaneIs(rvui::Window::Fleet); return P && rvui::Picked(P->Ask, rvui::KeyOf(rvui::Kind::Train, StageTrain[Which])); };
+			auto Both = [this, Middle] { return FVector(FVector2D(Middle(0) + Middle(1)) / 2, -90); };
+			Do([this, Check, Outside] {
+				FString Why;
+				if (!World->Train(StageTrain[0]) || !World->Train(StageTrain[1])) Why = StageLines() ? StageTrains() : FString(TEXT("no place for the lines"));
+				if (Why.IsEmpty()) for (int32 i = 1; i >= 0; i--)
+				{
+					World->Do(TrainCommand{RunTrain{StageTrain[i], true}});
+					if (!HurryUntil([&] { return Outside(i); }, 6000)) Why = TEXT("a train does not come out of its depot");
+					World->Do(TrainCommand{RunTrain{StageTrain[i], false}});
+				}
+				if (Why.IsEmpty() && !HurryUntil([&] { return World->Train(StageTrain[0])->Speed == 0 && World->Train(StageTrain[1])->Speed == 0; }, 2000)) Why = TEXT("the trains do not stop");
+				Check(Why.IsEmpty(), TEXT("two trains stand on the land ") + Why);
+				if (!Why.IsEmpty()) Run().Steps.clear();
+			});
+			LookAt(Both, 620, -58);
+			Do([Train, Place, Check] { FVector2D At; const bool bThere = Train(0)(At); Check(bThere, TEXT("the first train is on the screen")); if (bThere) Place(At); });
+			Until(3, [this] { return Pointing.Vehicle == StageTrain[0]; });
+			Do([this, Check] { Check(Pointing.Vehicle == StageTrain[0] && !Pointing.Thing.name.empty(), GRvTaste.outline ? TEXT("the mouse over a train gives it an outline") : TEXT("the outline is switched off in the settings of this player")); });
+			Wait(1);
+			Snap(TEXT("select-outline"));
+			Click(Train(0), TEXT("the first train"));
+			Until(3, [this] { return Shows(rvui::Window::Vehicle); });
+			Do([this, Check, PaneIs] { const FPane* P = PaneIs(rvui::Window::Vehicle); Check(P && P->Ask.about == StageTrain[0], TEXT("a click opens the window of that train")); });
+			Snap(TEXT("select-click"));
+			LookAt(Both, 620, -58);
+			Twice(Train(0), TEXT("the first train"));
+			Do([this, Check] { Check(bFollow && Chosen == StageTrain[0], TEXT("two clicks and the camera rides along")); });
+			LookAt(Both, 620, -58);
+			Do([Key] { Key(EKeys::LeftControl, true); });
+			Wait(0.2);
+			Click(Train(0), TEXT("the first train, with Ctrl"));
+			Until(3, [this] { return Shows(rvui::Window::Fleet); });
+			Do([this, Check, Has] { Check(Has(0) && !Has(1), TEXT("a click with Ctrl chooses the train in the list")); for (FPane& P : Panes) P.At = FVector2D(20, 160); });
+			Wait(0.4);
+			Click(Train(1), TEXT("the second train, with Ctrl"));
+			Do([Check, Has] { Check(Has(0) && Has(1), TEXT("and another one beside it")); });
+			Click(Train(0), TEXT("the first train again, with Ctrl"));
+			Do([Check, Has, Key] { Check(!Has(0) && Has(1), TEXT("a second click with Ctrl takes it out again")); Key(EKeys::LeftControl, false); });
+			/* The box around both. */
+			LookAt(Both, 760, -62);
+			Do([this, Check, Seen] {
+				FRun& Is = Run();
+				FBox2D Around(ForceInit);
+				bool bAll = true;
+				for (int32 i = 0; i < 2; i++) if (const FRvTrainView* T = World->Train(StageTrain[i])) for (const FRvCarView& C : T->Cars) for (const FVector& End : {C.Front, C.Back}) { FVector2D At; if (Seen(End, At)) Around += At; else bAll = false; }
+				Is.Aim = Around.Min - FVector2D(40, 40); Is.To = Around.Max + FVector2D(40, 40);
+				Check(bAll && ButtonAt(Is.Aim) < 0 && ButtonAt(Is.To) < 0, TEXT("there is room for a box around both trains"));
+			});
+			Pull();
+			Do([this, Check] { Check(bBoxing, TEXT("pulling the mouse over the land draws a box")); });
+			Snap(TEXT("select-box"));
+			Do([Key] { Key(EKeys::LeftMouseButton, false); });
+			Until(3, [this] { return Shows(rvui::Window::Fleet); });
+			Do([Check, Has] { Check(Has(0) && Has(1), TEXT("letting go opens the list with both trains chosen")); });
+			Snap(TEXT("select-chosen"));
+			/* What is no vehicle: a house in the town. */
+			const Vec2 H = World->Home();
+			Look(H.x, H.y, 300, -60, -48);
+			Do([this, Check] {
+				const auto* Hand = Cast<APlayerController>(GetController());
+				const FVector2D Size(GEngine->GameViewport->Viewport->GetSizeXY());
+				FRun& Is = Run();
+				bool bFound = false;
+				for (int32 i = 6; i <= 14 && !bFound; i++) for (int32 j = 5; j <= 13 && !bFound; j++)
+				{
+					const FVector2D At(Size.X * i / 20, Size.Y * j / 20);
+					FVector Start, Sight, Hit;
+					if (ButtonAt(At) >= 0 || VehicleOnScreen(At) || !Hand->DeprojectScreenPositionToWorld(At.X, At.Y, Start, Sight) || !World->Pick(Start / 100, Sight, Hit)) continue;
+					FRvPointed What;
+					World->WithWorld([&](const rv::World& W) { FindPointed(W, FVector2D(Hit.X, Hit.Y), At, What); });
+					if (What.Thing.opens && What.Thing.opens->window == rvui::Window::Building) { bFound = true; Is.Aim = At; }
+				}
+				Check(bFound, TEXT("there is a house in the middle of the town"));
+			});
+			Click([](FVector2D& At) { At = Run().Aim; return true; }, TEXT("a house"));
+			Until(3, [this] { return Shows(rvui::Window::Building); });
+			Do([this, Check] { Check(Shows(rvui::Window::Building), TEXT("a click on a house opens its window")); });
+			Snap(TEXT("select-house"));
+			Do([this] { CloseUi(); });
+		}
+		else if (Part == TEXT("wash"))
+		{
+			const Vec2 H = World->Home();
+			Look(H.x, H.y, 1100, -60, -50);
+			Click(Button(ERvAct::Sheet, RvCamera), TEXT("the camera on the bar"));
+			Click(Button(ERvAct::Sheet, RvCameraSee), TEXT("What to see"));
+			Until(3, [this] { return Shows(rvui::Window::SeeThrough); });
+			Do([this, Check] { Check(Shows(rvui::Window::SeeThrough), TEXT("the button opens the window")); });
+			static const TCHAR* const Names[] = {TEXT("none"), TEXT("speed"), TEXT("slopes"), TEXT("owners"), TEXT("jams"), TEXT("served")};
+			static_assert(UE_ARRAY_COUNT(Names) == size_t(rvui::Wash::COUNT));
+			for (int32 i = 1; i < int32(rvui::Wash::COUNT); i++)
+			{
+				const FString Name = Names[i];
+				const FFind Wanted = InPane(rvui::Window::SeeThrough, 40 + i);
+				Roll(rvui::Window::SeeThrough, Wanted);
+				Click(Wanted, TEXT("the colours ") + Name);
+				Until(10, [this, i] { return World->WashReady(rvui::Wash(i)); });
+				Do([this, Check, Name, i] { Check(GRvTaste.wash == rvui::Wash(i) && World->WashReady(rvui::Wash(i)), TEXT("a click lays these colours on the land: ") + Name); });
+				Wait(0.7);
+				Snap(*(TEXT("wash-") + Name));
+			}
+			Click(InPane(rvui::Window::SeeThrough, 40), TEXT("no colours"));
+			Until(3, [this] { return World->WashReady(rvui::Wash::None); });
+			Do([this, Check] { Check(World->WashReady(rvui::Wash::None), TEXT("and one click takes them away")); GRvTaste.wash = rvui::Wash::None; RvKeepLoud(true); CloseUi(); });
+		}
+		else if (Part == TEXT("plan") || Part == TEXT("favourite"))
+		{
+			/* A strip of land for a road of 220 metres, behind the lines of "group". */
+			auto End = [this](int32 Which) { return Building + FVector2D(Which ? 110 : -110, -270); };
+			auto Filter = [this](size_t Which) { return Bench.hand ? Bench.hand->ask.Filter(Which) : -1; };
+			Do([this] { MakeFlat(Building + FVector2D(-170, -270), Building + FVector2D(170, -270), World->Land().Height(Building.X, Building.Y - 270)); });
+			LookAt([this] { return FVector(Building + FVector2D(0, -270), -90); }, 460, -62);
+			Click(BarOf(rvui::Window::RoadBar), TEXT("Roads on the bar"));
+			Click(ToolButton(rvui::BarItem::Road), TEXT("Road"));
+			Do([this, Check] { Check(Bench.hand && Bench.hand->ask.window == rvui::Window::Draw, TEXT("the button puts the road in the hand")); });
+			if (Part == TEXT("plan"))
+			{
+				const FFind Only = InPane(rvui::Window::Draw, 700);
+				Roll(rvui::Window::Draw, Only);
+				Click(Only, TEXT("Only plan it"));
+				Do([Check, Filter] { Check(Filter(10) > 0, TEXT("the button lets lines be planned only")); }); // DRAW_PLAN in Ui/src/toolkit.h.
+				for (int32 i = 0; i < 8; i++) { Do([this] { BringFree(Building + FVector2D(0, -270)); }); Wait(0.5); }
+				Do([this, Roads] { Run().Before = Roads(); World->WithWorld([](const rv::World& W) { Run().Made = int32(W.Drafts().size()); }); });
+				for (int32 i = 0; i < 2; i++) Click(Land([End, i] { return End(i); }), i ? TEXT("the end of the road") : TEXT("the beginning of the road"));
+				auto Drawn = [this] { int32 N = 0; World->WithWorld([&](const rv::World& W) { N = int32(W.Drafts().size()); }); return N; };
+				Until(4, [Drawn] { return Drawn() > Run().Made; });
+				Tap(EKeys::RightMouseButton);
+				Do([Check, Drawn, Roads] { Check(Drawn() == Run().Made + 1 && Roads() == Run().Before, TEXT("two clicks draw a plan, and nothing is built")); });
+				Snap(TEXT("plan"));
+				/* Something else first. */
+				Tap(EKeys::Escape);
+				Do([this] { ChooseTool(RvLook); CloseUi(); });
+				Wait(3);
+				Do([Check, Drawn, Roads] { Check(Drawn() == Run().Made + 1 && Roads() == Run().Before, TEXT("without the tool the plan stays")); });
+				Click(BarOf(rvui::Window::RoadBar), TEXT("Roads on the bar"));
+				Click(ToolButton(rvui::BarItem::Road), TEXT("Road"));
+				const FFind Builds = [this, InRow](FVector2D& At) { uint64 Last = 0; World->WithWorld([&](const rv::World& W) { if (!W.Drafts().empty()) Last = W.Drafts().rbegin()->first; }); return Last && InRow(rvui::Window::Draw, Last, 1)(At); };
+				Roll(rvui::Window::Draw, Builds);
+				Click(Builds, TEXT("Build"));
+				Until(3, [this] { return bUiAsked; });
+				Do([this, Check] { Check(bUiAsked && UiAsked.input.need == rvui::Need::Sure, TEXT("the list of plans has a button that builds it, and it asks first")); });
+				Click(Button(ERvAct::UiGive, -2), TEXT("Yes"));
+				Until(6, [Drawn, Roads] { return Drawn() == Run().Made && Roads() > Run().Before; });
+				Do([this, Check, Drawn, Roads] { Check(Drawn() == Run().Made && Roads() > Run().Before, TEXT("now the road is there, and the plan is gone. Said last: ") + Message); });
+				Until(12, [this] { return World->IsComplete(); });
+				Snap(TEXT("plan-built"));
+			}
+			else
+			{
+				const FFind Keep = InPane(rvui::Window::Draw, 991), Bin = InPane(rvui::Window::Draw, 990), Steady = InPane(rvui::Window::Draw, 11);
+				const FFind Mine = [InPane](FVector2D& At) { return InPane(rvui::Window::Draw, 900 + int32(GRvTaste.favourites.size()) - 1)(At); };
+				Do([] { Run().Before = int32(GRvTaste.favourites.size()); });
+				Roll(rvui::Window::Draw, Steady);
+				Click(Steady, TEXT("Steady slope"));
+				Do([Filter] { Run().Made = Filter(2); });
+				Roll(rvui::Window::Draw, Keep);
+				Click(Keep, TEXT("Keep these settings"));
+				Write(TEXT("my road"));
+				Do([Check] { Check(int32(GRvTaste.favourites.size()) == Run().Before + 1 && GRvTaste.favourites.back().name == "my road", TEXT("the button keeps the settings under a name")); });
+				Snap(TEXT("favourite"));
+				Click(Steady, TEXT("Steady slope again"));
+				Do([Check, Filter] { Check(Filter(2) != Run().Made, TEXT("the settings are different now")); });
+				Roll(rvui::Window::Draw, Mine);
+				Click(Mine, TEXT("the favourite"));
+				Do([Check, Filter] { Check(Filter(2) == Run().Made, TEXT("a click on the favourite brings the settings back")); });
+				Roll(rvui::Window::Draw, Bin);
+				Click(Bin, TEXT("No longer a favourite"));
+				Do([Check] { Check(int32(GRvTaste.favourites.size()) == Run().Before, TEXT("and the button beside it throws it away")); });
+				Click(Steady, TEXT("Steady slope, as it was"));
+			}
+			Do([this] { ChooseTool(RvLook); CloseUi(); });
+			Tap(EKeys::Escape);
+			Do([this] { CloseUi(); });
+		}
+		else if (Part == TEXT("windows"))
+		{
+			Do([this] {
+				CloseUi(); ChooseTool(RvLook);
+				rvui::Ask Fleet, Groups;
+				Fleet.window = rvui::Window::Fleet; Fleet.kind = uint8(rvui::Kind::Road);
+				Groups.window = rvui::Window::Groups; Groups.kind = uint8(rvui::Kind::Road);
+				OpenUi(Fleet);
+				OpenUi(Groups, -2);
+			});
+			Wait(1);
+			Do([this] { double X = 40; for (FPane& Each : Panes) { Each.At = FVector2D(X, 160); X += (Each.Box.bIsValid ? Each.Box.GetSize().X : 560) + 20; } });
+			Wait(0.7);
+			auto High = [PaneIs] { const FPane* P = PaneIs(rvui::Window::Fleet); return P && P->Box.bIsValid ? P->Box.GetSize().Y : 0.0; };
+			auto Rolled = [PaneIs] { const FPane* P = PaneIs(rvui::Window::Fleet); return P && P->bRolled; };
+			Do([High] { Run().High = High(); });
+			Twice(Head(rvui::Window::Fleet), TEXT("the title of the list"));
+			Do([Check, High, Rolled] { Check(Rolled() && High() > 0 && High() < Run().High * 0.5, FString::Printf(TEXT("two clicks on its title roll the window up, from %.0f to %.0f pixels"), Run().High, High())); });
+			Snap(TEXT("windows-rolled"));
+			Twice(Head(rvui::Window::Fleet), TEXT("the title of the list"));
+			Do([Check, High, Rolled] { Check(!Rolled() && FMath::Abs(High() - Run().High) < 4, TEXT("and two more bring it back as it was")); });
+			Click(PinOf(rvui::Window::Fleet), TEXT("the pin"));
+			Do([Check, PaneIs] { const FPane* P = PaneIs(rvui::Window::Fleet); Check(P && P->bPinned, TEXT("the pin holds the window")); });
+			Snap(TEXT("windows-pinned"));
+			Click(Head(rvui::Window::Groups), TEXT("the title of the other window")); // So that it lies in front.
+			Tap(EKeys::Escape);
+			Do([this, Check] { Check(!Shows(rvui::Window::Groups) && Shows(rvui::Window::Fleet), TEXT("Escape closes the other window, and the pinned one stays")); });
+			Click(PinOf(rvui::Window::Fleet), TEXT("the pin again"));
+			Do([Check, PaneIs] { const FPane* P = PaneIs(rvui::Window::Fleet); Check(P && !P->bPinned, TEXT("a second click takes the pin out")); });
+			Tap(EKeys::Escape);
+			Do([this, Check] { Check(!Shows(rvui::Window::Fleet), TEXT("and then Escape closes it too")); CloseUi(); });
+		}
+		else if (Part == TEXT("tunnel"))
+		{
+			/* A tunnel that a town digs by itself. The towns grow first, because a new land has none. Not every land has a fitting hill beside a town: in the one that dev.sh takes (-RvMap=7 -RvSize=8 -RvRelief=2) the first growth digs two. */
+			auto Mouths = [this] {
+				TArray<FRvPortal> Out;
+				const double Far = World->Reach();
+				for (const FRvPortal& P : PortalsIn(*World->Now().Net, {-Far, -Far}, {Far, Far})) if (const EdgePtr E = World->Now().Net->edges[P.A.edge]; E && E->owner == 0) Out.Add(P);
+				return Out;
+			};
+			Do([this, Check, Note, Mouths] {
+				TArray<uint32> Towns;
+				World->WithWorld([&](const rv::World& W) { if (W.Cities()) for (const auto& [Id, T] : W.Cities()->list) Towns.Add(Id); });
+				if (Mouths().IsEmpty()) World->Do(EconomyCommand{ChangeSetting{Setting::Creative, 1}});
+				int32 Grown = 0;
+				for (; Grown < 60 && Towns.Num() && Mouths().IsEmpty(); Grown++) World->Do(TownCommand{GrowTown{Towns[Grown % Towns.Num()], 50}});
+				World->Do(EconomyCommand{ChangeSetting{Setting::Creative, 0}});
+				const TArray<FRvPortal> All = Mouths();
+				Check(All.Num() >= 2, FString::Printf(TEXT("a town has dug a tunnel after growing %d times"), Grown));
+				FRun& Is = Run();
+				Is.Spots.Reset();
+				/* Both ends of the first one. In Z the way in. */
+				for (const FRvPortal& P : All) if (P.A.edge == All[0].A.edge && Is.Spots.Num() < 2)
+				{
+					Is.Spots.Add(FVector(P.P.x, P.P.y, FMath::RadiansToDegrees(FMath::Atan2(P.In.y, P.In.x))));
+					const Vec2 Before = P.P.XY() - P.In * 9, Behind = P.P.XY() + P.In * 14;
+					const double Low = World->Surface(Before.x, Before.y) - P.P.z, High = World->Surface(Behind.x, Behind.y) - P.P.z;
+					Check(FMath::Abs(Low) < 1.5 && High > art::TunnelHigh(P.Kind), FString::Printf(TEXT("end %d: the road lies free before it (%.1f m), and the hill lies over it (%.1f m)"), Is.Spots.Num(), Low, High));
+				}
+				Check(Is.Spots.Num() == 2, TEXT("the tunnel has two ends"));
+				if (Is.Spots.Num() == 2) Note(FString::Printf(TEXT("from %.0f, %.0f to %.0f, %.0f"), Is.Spots[0].X, Is.Spots[0].Y, Is.Spots[1].X, Is.Spots[1].Y)); else Is.Steps.clear();
+			});
+			for (int32 i = 0; i < 2; i++)
+			{
+				LookAt([i] { return Run().Spots[i]; }, 55, -14);
+				Do([this, Check, i] { Check(World->IsComplete(), FString::Printf(TEXT("end %d is drawn from nearby"), i + 1)); });
+				Snap(i ? TEXT("tunnel-other") : TEXT("tunnel-one"));
+			}
+			LookAt([] { const FRun& Is = Run(); return FVector(FVector2D(Is.Spots[0] + Is.Spots[1]) / 2, Is.Spots[0].Z + 60); }, 260, -38);
+			Snap(TEXT("tunnel-above"));
 		}
 		else if (Part == TEXT("language"))
 		{
@@ -485,7 +835,7 @@ void ARvPlayer::PressChecks(float Delta)
 			Snap(TEXT("restart"));
 			Do([this, Check] { ShowMap(false); GRvTaste.keys.clear(); RvKeepLoud(true); Check(RvKeyText(rvui::Deed::Map) == TEXT("M"), TEXT("the usual key is back")); }); // For the next time.
 		}
-		else if (Part == TEXT("host") || Part == TEXT("guest"))
+		else if (Part == TEXT("host") || Part == TEXT("guest") || Part == TEXT("server"))
 		{
 			/* Each new world brings a new player and new steps. Stage tells how far it was. */
 			using ERole = rvui::Together::Role;
@@ -503,37 +853,6 @@ void ARvPlayer::PressChecks(float Delta)
 				Until(Most, [Which] { FVector What; return HasTurn(Which, What); });
 				Do([Which, Need] { FVector What; Need(HasTurn(Which, What), FString::Printf(TEXT("the other program gives turn %d"), Which)); });
 			};
-			/* A button in a window, by its number there. */
-			auto InPane = [this](rvui::Window Which, int32 Id) -> FFind {
-				return [this, Which, Id](FVector2D& At) {
-					const int32 Index = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
-					if (Index < 0) return false;
-					for (const FUiSpot& S : UiSpots) if (S.Slot == Panes[Index].Slot && S.bButton && S.Spot.row == rvui::NO_ROW && S.Spot.button == Id) { At = S.Box.GetCenter(); return true; }
-					return false;
-				};
-			};
-			/* A row of a window has a cell with this in it. */
-			auto Reads = [this](rvui::Window Which, const char* Text) {
-				const int32 Index = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
-				const auto Sheet = Index >= 0 ? World->Now().Ui[Panes[Index].Slot] : nullptr;
-				if (Sheet) for (const rvui::Part& Each : Sheet->parts) for (const rvui::Row& Row : Each.rows) for (const rvui::Cell& Cell : Row.cells) if (Cell.text.find(Text) != std::string::npos) return true;
-				return false;
-			};
-			/* Empties the field that is open, writes small letters into it, and Enter. */
-			auto Write = [this, Do, Wait, Until, Hold, Tap, Key, Check](const TCHAR* Text) {
-				Until(3, [this] { return bUiAsked; });
-				Do([this, Check] { if (!bUiAsked || UiAsked.input.need != rvui::Need::Text) Check(false, TEXT("a field to write in")); });
-				Until(6, [this, Key] {
-					if (UiTyped.IsEmpty()) { Key(EKeys::BackSpace, false); return true; }
-					Run().bWheel = !Run().bWheel;
-					Key(EKeys::BackSpace, Run().bWheel);
-					return false;
-				});
-				for (const TCHAR* c = Text; *c; c++) Hold(*c == TEXT(' ') ? EKeys::SpaceBar : FKey(FName(*FString::Chr(FChar::ToUpper(*c)))), 0.05);
-				Do([this, Check, Want = FString(Text)] { if (UiTyped != Want) Check(false, FString::Printf(TEXT("the field holds \"%s\" and not \"%s\""), *UiTyped, *Want)); });
-				Tap(EKeys::Enter);
-				Wait(0.4);
-			};
 			auto OpenPlay = [this, Do, Until, Click, Button, Check] {
 				Do([this] { CloseUi(); ChooseTool(RvLook); });
 				Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
@@ -546,6 +865,34 @@ void ARvPlayer::PressChecks(float Delta)
 				Tap(EKeys::Enter);
 				Until(3, [this] { return Shows(rvui::Window::Chat); });
 				Do([this, Check] { Check(Shows(rvui::Window::Chat), TEXT("Enter opens the chat")); });
+			};
+			/* The brush, through the host. */
+			auto RaiseLand = [&] {
+				Do([this] { CloseUi(); ChooseTool(RvLook); bFollow = false; Focus = WantedFocus = FVector(Shaping, 0); Distance = WantedDistance = 420; Pitch = WantedPitch = -62; });
+				Click(BarOf(rvui::Window::LandBar), TEXT("Land on the bar"));
+				Click(ToolButton(rvui::BarItem::Raise), TEXT("Raise"));
+				Do([this, Check] { Check(HasHand(), TEXT("the button puts the brush in the hand")); });
+				for (int32 i = 0; i < 8; i++) { Do([this] { BringFree(Shaping); }); Wait(0.6); }
+				Until(12, [this] { return World->IsComplete(); });
+				Do([this, InSight, Place, Check] {
+					FVector2D At;
+					const bool bSeen = InSight(Shaping, At);
+					Check(bSeen && ButtonAt(At) < 0, TEXT("the place for the brush lies free on the screen"));
+					Run().Mark = FVector(Shaping, World->Land().Height(Shaping.X, Shaping.Y));
+					if (bSeen) Place(At);
+				});
+				Wait(0.4);
+				Hold(EKeys::LeftMouseButton, 1.5);
+				Until(6, [this] { const FVector& M = Run().Mark; return FMath::Abs(World->Land().Height(M.X, M.Y) - M.Z) > 0.3 && World->Loop().together.Hoped().empty(); });
+				Wait(1); // The last strokes come back from the host.
+				Do([this, Check] {
+					FVector& M = Run().Mark;
+					const double Now = World->Land().Height(M.X, M.Y);
+					Check(Now - M.Z > 0.3, FString::Printf(TEXT("the brush raises the land through the host: from %.2f to %.2f m%s%s"), M.Z, Now, Message.IsEmpty() ? TEXT("") : TEXT(". Said last: "), *Message));
+					M.Z = Now;
+				});
+				Snap(TEXT("brush"));
+				Do([this] { CloseUi(); ChooseTool(RvLook); });
 			};
 			/* The last place that somebody showed in the chat. */
 			auto Shown = [this](FVector& What) { for (int32 i = int32(UiActs.size()) - 1; i >= 0; i--) if (const auto& Look = UiActs[i].Act.look; Look && !Look->follow) { What = FVector(Look->p.x, Look->p.y, 0); return true; } return false; };
@@ -600,6 +947,53 @@ void ARvPlayer::PressChecks(float Delta)
 				Do([this, Is, Check] { Check(Is(ERole::Alone), TEXT("the button closes the game, and the host plays on alone")); GiveTurn(5, FVector::ZeroVector); });
 				Wait(3);
 				Do([] { Run().bLoads = false; });
+			}
+			else if (Part == TEXT("server") && R.Stage == 0)
+			{
+				Until(90, [Is] { return Is(ERole::Alone); });
+				Do([Is, Need] { Need(Is(ERole::Alone), TEXT("the player begins in a world of their own")); });
+				OpenPlay();
+				Click(InPane(rvui::Window::Play, 40), TEXT("the address"));
+				Write(TEXT("localhost"));
+				auto Asks = [this, InPane] { FVector2D At; return World->Loop().together.NeedsPassword() && InPane(rvui::Window::Play, 20)(At); };
+				Until(45, Asks);
+				Do([Asks, Need, Status] { Need(Asks(), TEXT("the server answers, and asks for its password ") + Status()); Run().Stage = 1; });
+				Click(InPane(rvui::Window::Play, 20), TEXT("Password"));
+				Write(TEXT("sesame"));
+				Until(120, [] { return false; }); // The world of the server comes, and with it another player.
+				Do([Need, Status] { Need(false, TEXT("the password brings the world of the server: ") + Status()); });
+			}
+			else if (Part == TEXT("server") && R.Stage == 1)
+			{
+				Until(90, [Is] { return Is(ERole::Guest); });
+				Do([Is, Need, Status] { Need(Is(ERole::Guest), TEXT("the player is in the world of the server ") + Status()); });
+				Wait(2);
+				Snap(TEXT("server"));
+				OpenChat();
+				Until(5, [Reads] { return Reads(rvui::Window::Chat, "Welcome"); });
+				Do([Reads, Check] { Check(Reads(rvui::Window::Chat, "Welcome"), TEXT("the server greets who comes in, as its owner wrote in joins.txt")); });
+				Click(InPane(rvui::Window::Chat, 11), TEXT("the field of the chat"));
+				Write(TEXT("hello server"));
+				Until(5, [Reads] { return Reads(rvui::Window::Chat, "hello server"); });
+				Do([Reads, Check] { Check(Reads(rvui::Window::Chat, "hello server"), TEXT("what the player wrote stands in the chat")); });
+				Snap(TEXT("server-chat"));
+				OpenPlay();
+				Click(InPane(rvui::Window::Play, int32(rvui::Window::Players)), TEXT("the tab Players"));
+				Click(InPane(rvui::Window::Players, 20), TEXT("New company"));
+				Until(10, [this] { return World->Loop().together.Company() != 0; });
+				Do([this, Need] { Need(World->Loop().together.Company() != 0, TEXT("the button starts a company on the server")); });
+				RaiseLand();
+				Do([this] { World->WithWorld([](const rv::World& W) { Run().Before = int32(W.tick); }); });
+				Wait(4);
+				Do([this, Check] { int32 Now = 0; World->WithWorld([&](const rv::World& W) { Now = int32(W.tick); }); Check(Now > Run().Before + 40, FString::Printf(TEXT("the time of the server goes on: %d steps in four seconds"), Now - Run().Before)); GiveTurn(6, Run().Mark); });
+				/* Scripts/dev.sh types "stop" at the server now. */
+				Until(40, [this, InPane] { FVector2D At; return World->Loop().together.Ended() && InPane(rvui::Window::Play, 22)(At); });
+				Do([this, InPane, Need, Status] { FVector2D At; Need(World->Loop().together.Ended() && InPane(rvui::Window::Play, 22)(At), TEXT("the server stopped, and the window with the ways on opens by itself ") + Status()); });
+				Snap(TEXT("server-stopped"));
+				Do([] { Run().Stage = 2; });
+				Click(InPane(rvui::Window::Play, 22), TEXT("Go on alone"));
+				Until(90, [] { return false; }); // Another world again.
+				Do([Need] { Need(false, TEXT("the player goes on alone")); });
 			}
 			else if (R.Stage == 0)
 			{
@@ -676,35 +1070,7 @@ void ARvPlayer::PressChecks(float Delta)
 					const double Off = FVector2D::Distance(FVector2D(WantedFocus), FVector2D(What));
 					Check(Off < 5, FString::Printf(TEXT("a click on the place brings the camera there, %.1f m beside it"), Off));
 				});
-				/* The brush. */
-				Do([this] { CloseUi(); ChooseTool(RvLook); bFollow = false; Focus = WantedFocus = FVector(Shaping, 0); Distance = WantedDistance = 420; Pitch = WantedPitch = -62; });
-				Click([this](FVector2D& At) {
-					for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (const FRvButton& B = Buttons[i]; B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(rvui::Bars().size()) && rvui::Bars()[B.Value].bar == rvui::Window::LandBar) { At = B.Box.GetCenter(); return true; }
-					return false;
-				}, TEXT("Land on the bar"));
-				Click(Ui([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Mould && Act.go->about == uint32(rvui::BarItem::Raise); }), TEXT("Raise"));
-				Do([this, Check] { Check(HasHand(), TEXT("the button puts the brush in the hand")); });
-				for (int32 i = 0; i < 8; i++) { Do([this] { BringFree(Shaping); }); Wait(0.6); }
-				Until(12, [this] { return World->IsComplete(); });
-				Do([this, InSight, Place, Check] {
-					FVector2D At;
-					const bool bSeen = InSight(Shaping, At);
-					Check(bSeen && ButtonAt(At) < 0, TEXT("the place for the brush lies free on the screen"));
-					Run().Mark = FVector(Shaping, World->Land().Height(Shaping.X, Shaping.Y));
-					if (bSeen) Place(At);
-				});
-				Wait(0.4);
-				Hold(EKeys::LeftMouseButton, 1.5);
-				Until(6, [this] { const FVector& M = Run().Mark; return FMath::Abs(World->Land().Height(M.X, M.Y) - M.Z) > 0.3 && World->Loop().together.Hoped().empty(); });
-				Wait(1); // The last strokes come back from the host.
-				Do([this, Check] {
-					FVector& M = Run().Mark;
-					const double Now = World->Land().Height(M.X, M.Y);
-					Check(Now - M.Z > 0.3, FString::Printf(TEXT("the brush raises the land through the host: from %.2f to %.2f m%s%s"), M.Z, Now, Message.IsEmpty() ? TEXT("") : TEXT(". Said last: "), *Message));
-					M.Z = Now;
-				});
-				Snap(TEXT("brush"));
-				Do([this] { CloseUi(); ChooseTool(RvLook); });
+				RaiseLand();
 				/* The picture of the whole map. The world of a guest goes on afterwards from where the host is. */
 				auto Newest = [Folder] {
 					TArray<FString> Now;

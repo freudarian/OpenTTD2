@@ -84,6 +84,7 @@ std::string MoveOrder(const rv::World &w, const Ask &ask, int from, int to, Act 
 rv::Command SellAll(const Ask &ask, Kind kind, uint32_t id);
 rv::Command CopyOf(const Ask &ask, Kind kind, uint32_t id, uint32_t shed, bool share);
 rv::Command RefitFor(const Ask &ask, Kind kind, uint32_t id, rv::Cargo cargo);
+std::string NoGoal(const rv::World &w, Kind kind, const Unit &u); ///< Why a vehicle in a depot cannot leave: it has no orders. Empty: it can.
 std::string NotStanding(Kind kind, const Unit &u); ///< Why it cannot be changed now. Empty: it can.
 std::vector<Option> Refits(const rv::World &w, Kind kind, const Unit &u);
 Button RefitButton(const rv::World &w, const Ask &ask, Kind kind, const Unit &u, int32_t id);

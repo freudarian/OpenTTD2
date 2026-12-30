@@ -7212,6 +7212,14 @@ en Click on your depot. There you buy vehicles.
 # to
 en Well done, this line earns money. Longer ways pay more, and more vehicles carry more.
 # to
+en Your shipyard is ready. Click on it: there you buy ships.
+# to
+en Your depot is ready. Click on it: there you buy vehicles.
+# to
+en Everything is ready. Click on Start.
+# to
+en Start
+# to
 en Put the tool away: a short press of the right mouse button, or Escape.
 # to
 en Now click on the other stop.
@@ -7224,13 +7232,9 @@ en Here you say where it goes. Click on Add stops.
 # to
 en It does not know yet where to go. Click on Orders.
 # to
-en Everything is ready. Click on Start.
-# to
-en Start
-# to
 en It finds no way from one stop to the other. Look for a gap between them.
 # to
-en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes.
+en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.
 # to
 en Everything is ready. Click on Start all.
 # to
@@ -9998,6 +10002,10 @@ en No service due:
 # to
 en Service due:
 # to
+en Let it drive
+# to
+en It is wrecked.
+# to
 en Add stops
 # to
 en Click one after another on the map: stations,
@@ -10153,8 +10161,6 @@ en Double
 en The same order once more, after this one
 # to
 en It no longer exists.
-# to
-en It is wrecked.
 # to
 en How this line does
 # to
@@ -10567,6 +10573,18 @@ en of road
 en not joined to other rails yet: draw a track to it
 # to
 en not joined to another road yet: draw a road to it
+# to
+en Your depot for trains
+# to
+en Your depot for trams
+# to
+en Your depot for buses and trucks
+# to
+en Your shipyard
+# to
+en A click
+# to
+en opens it. There you buy vehicles
 # to
 en Only the look
 # to
@@ -11962,8 +11980,6 @@ en year old
 # to
 en years old
 # to
-en Let it drive
-# to
 en Keep it here
 # to
 en Buy more wagons for {1}
@@ -12027,6 +12043,8 @@ en How many vehicles are inside now
 en Far away
 # to
 en From where you look now
+# to
+en First give it orders. It does not know where to go.
 # to
 en Buy a new
 # to
@@ -12646,8 +12664,6 @@ en An airport
 # to
 en Click on one of your airports.
 # to
-en A click
-# to
 en opens its window
 # to
 en Serves
@@ -12949,6 +12965,8 @@ en Keep the settings of this tool as a favourite, for every game
 en Kept as a favourite
 # to
 en Twelve for each tool is the most. Take one away first.
+# to
+en The right button puts the tool away.
 # to
 en Land and water
 # to

@@ -246,7 +246,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 		Button run = u.stopped ? Press(1, "Start", "Start", "Let it drive", Send(ask, {Tell(ask, kind, RunTrain{u.id, true})})) : Press(1, "Halt", "Stop", "Let it stop", Send(ask, {Tell(ask, kind, RunTrain{u.id, false})}));
 		run.shape = Shape::Main;
 		Grey(run, no);
-		if (u.stopped) Grey(run, ready);
+		if (u.stopped) Grey(Grey(run, ready), NoGoal(w, kind, u));
 		work.buttons.push_back(run);
 	}
 	work.buttons.push_back(Press(2, "Camera", "Follow", "The camera goes with it", show));
