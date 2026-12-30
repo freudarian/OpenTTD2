@@ -127,6 +127,13 @@ static void TestPlaces()
 	if (q.ok) Check((PlanOf(q.layout->slabs.begin()->second)->start - PlanOf(one->slabs.begin()->second)->start).Length() < 0.01, "from the same place");
 	d.field = {}; d.field.stands = 2;
 	Check(!PlanStation(here, one, 1, d, all).ok, "it cannot shrink");
+	d.field = {}; d.bays = 3;
+	q = PlanStation(here, one, 1, d, all);
+	const Slab *city = q.ok ? &q.layout->slabs.begin()->second : nullptr;
+	Check(city && city->field.size == 3 && PlanOf(*city) && city->field.stands == FieldOf(3).stands && city->field.length == int(FieldOf(3).length), "it becomes a city airport " + q.problem, double(q.cost) / 100);
+	Check(city && city->id == one->slabs.begin()->first && q.station == p.station && (PlanOf(*city)->start - PlanOf(one->slabs.begin()->second)->start).Length() < 0.01, "the same one, from the same place");
+	d.bays = 6;
+	Check(!PlanStation(here, one, 1, d, all).ok, "but no field for helicopters");
 	const StationPlan gone = PlanRemoval(one, 1, {0, 0});
 	Check(gone.ok && gone.layout->berths.empty() && gone.layout->slabs.empty(), "it can be removed", double(gone.cost) / 100);
 

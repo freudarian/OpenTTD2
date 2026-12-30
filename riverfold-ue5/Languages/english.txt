@@ -12798,6 +12798,8 @@ en The airport is closed for landings
 # to
 en Rebuild it
 # to
+en It can only become a larger one of the same sort.
+# to
 en Nobody builds this any more.
 # to
 en What kind of airport it becomes
@@ -12809,8 +12811,6 @@ en Where aircraft are bought and serviced
 en With two of them more aircraft can come
 # to
 en Fast aircraft need a long one
-# to
-en The buildings on the other side of the runway
 # to
 en The airport is rebuilt
 # to

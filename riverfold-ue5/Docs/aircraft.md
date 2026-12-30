@@ -13,6 +13,7 @@ Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (a
 - Settings: `AirPace` (how much slower than on paper), `AirAccidents` (never, rare, real), `AirRange`. Breakdowns, the most aircraft and noise are settings of their own.
 - `BuyPlane` needs an airport with a hangar. `CloseAirport` closes it for landings: nobody new comes, and those on the ground may leave. The number of a hangar in orders and in `BuyPlane` is that of the slab.
 - `Danger` refuses to change or remove an airport while somebody rolls, stands or takes off there, or while aircraft are in its hangar. An airport that grows needs it empty too. So close it first.
+- With `along`, more stands, hangars or runways, or a longer one, are added to the same airport. With a larger `bays` it becomes that kind, when that is built in this year: it keeps its station, its number, its height and the start of its runway, and costs the difference in price. It never shrinks, and a field for helicopters gets no runway (`Grows`).
 
 ## For the picture
 
