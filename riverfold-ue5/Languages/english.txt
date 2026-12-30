@@ -13538,6 +13538,8 @@ en Scenario {1}
 # to
 en The list is kept
 # to
+en Wait a moment: the host has not answered yet
+# to
 en That is not possible
 # to
 en Copied

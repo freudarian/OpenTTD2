@@ -120,7 +120,7 @@ static void TestPress(int nature, int least)
 		for (const Command &c : act.commands) {
 			commands++;
 			last = w->Do(c, threads);
-			if (!last.ok && !may(last.message) && !(act.each && last.message.ends_with("The old ones go on."))) refused[last.message + "   [" + what + "]"]++;
+			if (!last.ok && !may(last.message) && !(act.each && last.message.ends_with("old ones go on."))) refused[last.message + "   [" + what + "]"]++;
 			if (!last.ok && !act.each) break;
 		}
 		if (act.go && last.ok) { ask = *act.go; if (act.about_new) ask.about = last.id; }

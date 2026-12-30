@@ -284,6 +284,8 @@ void ARvPlayer::TakeEvening()
 	std::vector<rvui::Ask> Windows;
 	Windows.swap(Evening.Windows);
 	for (const rvui::Ask& Ask : Windows) OpenUi(Ask, -2);
+	/* Another game, or none any more: what still waited for the host of the old one is not meant for this one. */
+	if (WasVisit != Evening.Visit) { WasVisit = Evening.Visit; UiWaits.clear(); UiLater.clear(); HandLater.Reset(); }
 	std::vector<URvEvening::FAnswer> Answers;
 	Answers.swap(Evening.Answers);
 	for (const URvEvening::FAnswer& A : Answers) if (!World->IsGone()) HearHost(A.Number, A.Result);
