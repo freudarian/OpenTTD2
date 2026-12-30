@@ -184,7 +184,9 @@ private:
 	bool Fits(const Ship &ship, const Berth &dock) const;
 	double FreeSlot(const Ship &ship, const Berth &dock) const; ///< The middle of it, or -1.
 	bool TakeSlot(Ship &ship, Scene &scene); ///< At the best dock of the station of its order, when nobody came earlier.
-	void GoAnchor(Ship &ship, Vec2 near, Scene &scene);
+	bool Beside(const Ship &ship) const;
+	int Crowd(const Ship &ship, const Layout &layout) const;
+	void GoAnchor(Ship &ship, Vec2 near, Scene &scene, bool ahead = false); ///< Ahead: beside its way, not back.
 	void Drop(Ship &ship) const { ship.way.clear(); ship.marks.clear(); ship.narrows.clear(); ship.gates.clear(); }
 	void Release(Ship &ship) { ship.berth = 0; ship.slot = 0; ship.queued = -1; }
 	bool Seek(Ship &ship, Scene &scene);

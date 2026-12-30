@@ -13,6 +13,7 @@ Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (a
 - Settings: `AirPace` (how much slower than on paper), `AirAccidents` (never, rare, real), `AirRange`. Breakdowns, the most aircraft and noise are settings of their own.
 - `BuyPlane` needs an airport with a hangar. `CloseAirport` closes it for landings: nobody new comes, and those on the ground may leave. The number of a hangar in orders and in `BuyPlane` is that of the slab.
 - `Danger` refuses to change or remove an airport while somebody rolls, stands or takes off there, or while aircraft are in its hangar. An airport that grows needs it empty too. So close it first.
+- With `along`, more stands, hangars or runways, or a longer one, are added to the same airport. With a larger `bays` it becomes that kind, when that is built in this year: it keeps its station, its number, its height and the start of its runway, and costs the difference in price. It never shrinks, and a field for helicopters gets no runway (`Grows`).
 
 ## For the picture
 
@@ -29,9 +30,11 @@ Rules for gameplay description 15. Files: `airfield.h` (airports), `planes.h` (a
 
 **In the air** it follows straight lines and circles. Its height depends on the distance, the hills and its direction. Two that would meet pass above and below each other.
 
-**Landing** needs a free stand, a gap behind the one before, and a way out of the runway. Until then it circles beside the airport. Every aircraft has its own height there, 80 m apart, and when the lowest one lands the others step down. Helicopters have their own circles on the side of the terminal. If the runway is not free at the last moment, it goes up again and keeps its turn.
+**Landing** needs a free stand, a gap behind the one before, and a way out of the runway. Until then it circles beside the airport. Every aircraft has its own height there, 80 m apart, and when the lowest one lands the others step down. Helicopters have their own circles on the side of the terminal. If the runway is not free at the last moment, it goes up again and keeps its turn. Two on the same circle that would have to pass through each other's height take each other's place. Whoever comes down stays above those who wait until it has left their circles.
 
-**With two runways** the second one is for landings and the first one for starts. Those who have landed cross the first one, and starts wait for them.
+**A busy runway:** the next one lines up while the one before it still rolls away, and may land behind one that has just left the ground. Aircraft stay at their stands while many stand in the row before the runway, or those who landed would have to stand behind them. One runway of a large airport takes a landing or a start each 45 seconds or so (test `air_busy`).
+
+**With two runways** the second one is for landings and the first one for starts. Those who have landed cross the first one, and starts wait for them. They may cross right behind one that starts.
 
 **Over a point:** `PutPoint{x, y}` makes a point anywhere on the map, and the `id` of the answer goes into an order `OrderKind::Waypoint`. `DropPoint` takes it away, `NameMark` renames it, and `Planes::points` has all of them. An aircraft flies exactly over it, without slowing down, and goes on to the next order. The points count for its range, so an order that is too far says so. An order list with one airport and a point is a round trip. Nothing stands at a point, it costs nothing, and only the company that made it can use it: at most 500, and 100 m apart. **For the picture:** show the names only while the player chooses orders.
 

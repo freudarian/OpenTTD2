@@ -186,10 +186,50 @@ int Planes::PlaceFor(const Plane &s, const Base &b, bool hangar) const
 	return -1;
 }
 
+/** How many are on their way from a stand to the runway. */
+int Planes::Queue(uint32_t field) const
+{
+	int n = 0;
+	for (auto &[id, o] : this->planes) n += o.field == field && o.place < 0 && !o.Model().Rises() && (o.phase == Phase::Rolling || o.phase == Phase::Pushing);
+	return n;
+}
+
+/** Seconds until the runway is free for a start, when all who use it go away from its beginning. Below 0: somebody is, or comes, at the beginning. */
+double Planes::GoesAway(const Plane &s, const FieldPlan &plan)
+{
+	double most = 0;
+	for (uint32_t id : this->HoldsOf(plan.slab, plan, plan.Runway(0))) {
+		if (id == s.id) continue;
+		const Plane &o = rv::ItemOf(this->planes, id);
+		if (o.phase == Phase::Flying) continue;
+		if (o.phase != Phase::Rolling || o.leg >= int(o.route.size())) return -1;
+		const FieldPlan::Link &l = plan.links[size_t(o.route[size_t(o.leg)])];
+		if ((l.way != Way::TakeOff && l.way != Way::Run) || o.on < o.Body() + s.Body() + BEHIND_START) return -1;
+		most = std::max(most, l.way == Way::Run ? (l.Length() - o.on) / ROLL_LONG + 8 : StartTime(o, plan) / 2);
+	}
+	return most;
+}
+
+/** Whether everybody on the first runway starts and has passed this place already. */
+bool Planes::AllPast(const Plane &s, const FieldPlan &plan, Vec2 place)
+{
+	bool some = false;
+	for (uint32_t id : this->HoldsOf(plan.slab, plan, plan.Runway(0))) {
+		if (id == s.id) continue;
+		const Plane &o = rv::ItemOf(this->planes, id);
+		const bool starts = o.phase == Phase::Flying || (o.phase == Phase::Rolling && o.leg < int(o.route.size()) && plan.links[size_t(o.route[size_t(o.leg)])].way == Way::TakeOff);
+		if (!starts || (o.p - place).Dot(plan.along) < (o.Body() + s.Span()) / 2 + BEHIND_START) return false;
+		some = true;
+	}
+	return some;
+}
+
 bool Planes::RunwayFree(const Plane &s, uint32_t field)
 {
 	const Base *b = this->BaseOf(field);
-	const double need = StartTime(s, *b->plan);
+	const double away = this->GoesAway(s, *b->plan);
+	if (away < 0) return false;
+	const double need = StartTime(s, *b->plan) + away;
 	/* Those who wait to cross it after landing go first, or the landings behind them would have to stop. */
 	for (auto &[id, o] : this->planes) if (o.asked >= 0 && o.field == field && o.phase == Phase::Rolling && o.taken < int(o.route.size()) && b->plan->links[size_t(o.route[size_t(o.taken)])].way == Way::Cross && this->HoldsOf(field, *b->plan, o.route[size_t(o.taken) + 1]).empty()) return false;
 	for (auto &[id, o] : this->planes) if (o.phase == Phase::Landing && o.field == field && o.strip == 0 && !o.Model().Rises() && this->TimeLeft(o, o.way, o.along) - 8 < need) return false;
@@ -237,6 +277,8 @@ void Planes::Leave(Plane &s, Scene &scene)
 		if (slot < 0) { s.asked = -1; s.field = 0; s.place = -1; return; }
 	}
 	if (rises && !inside && slot >= plan.field.hangars) { s.phase = Phase::Rising; s.from = slot; s.place = -1; s.asked = -1; return; }
+	/* Not into a long row before the runway: those who landed would have to stand behind it, while the stands that are kept for them are empty. */
+	if (!here && !rises && this->Queue(b->slab) >= START_ROW + plan.field.runways) { s.asked = -1; if (inside) { s.field = 0; s.place = -1; } return; }
 	int next = -1;
 	if (here) { next = this->PlaceFor(s, *b, this->ToHangar(s)); if (next < 0 || next == slot || plan.Between(slot, next).empty()) { s.asked = -1; if (next == slot && !inside) { s.phase = Phase::Parked; this->Arrive(s, scene); } return; } }
 	if (inside) { s.field = b->slab; s.place = slot; s.phase = Phase::Parked; }
@@ -299,9 +341,21 @@ void Planes::Roll(Plane &s, Scene &scene)
 	if (now != Way::TakeOff) for (int k = 0; k < 3 && s.taken < all && stop() < s.speed * s.speed / (2 * ROLL_BRAKE) + ROLL_LOOK; k++) {
 		const FieldPlan::Link &n = link(s.taken);
 		if (n.way == Way::LineUp && !this->RunwayFree(s, s.field)) { if (s.asked < 0) s.asked = tick; break; }
-		if (!this->Take(s, plan, n.needs, tick)) break;
+		if (n.way == Way::LineUp || n.way == Way::TakeOff) {
+			/* It stands ready while the one before it still rolls away, and goes when that one is in the air or off the runway. */
+			std::vector<int> own;
+			for (int x : n.needs) if (x != plan.Runway(0)) own.push_back(x);
+			if (n.way == Way::TakeOff) for (uint32_t id : this->HoldsOf(s.field, plan, plan.Runway(0))) if (id != s.id && rv::ItemOf(this->planes, id).phase != Phase::Flying) own.clear();
+			if (own.empty() || !this->Take(s, plan, own, tick)) break;
+			if (std::vector<uint32_t> &who = this->HoldsOf(s.field, plan, plan.Runway(0)); std::find(who.begin(), who.end(), s.id) == who.end()) who.push_back(s.id);
+		} else if (n.way == Way::Cross && this->AllPast(s, plan, n.line.front())) {
+			/* Behind the tail of one that starts. */
+			std::vector<int> own;
+			for (int x : n.needs) if (x != plan.Runway(0)) own.push_back(x);
+			if (!this->Take(s, plan, own, tick)) break;
+			if (std::vector<uint32_t> &who = this->HoldsOf(s.field, plan, plan.Runway(0)); std::find(who.begin(), who.end(), s.id) == who.end()) who.push_back(s.id);
+		} else if (!this->Take(s, plan, n.needs, tick)) break;
 		end += n.Length(); s.taken++;
-		if (n.way == Way::LineUp) { for (int x : link(s.taken).needs) this->HoldsOf(s.field, plan, x).push_back(s.id); end += link(s.taken).Length(); s.taken++; }
 	}
 	if (now == Way::TakeOff) {
 		/* It leaves the ground after a part of the runway that it needs, or at the end when the runway is too short. */

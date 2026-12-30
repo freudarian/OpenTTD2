@@ -353,11 +353,19 @@ bool Ships::Fits(const Ship &s, const Berth &b) const
 	return sea && b.kind == StopKind::Dock && DockLength(b) >= s.Body() && DockFits(*sea, b, s.Body());
 }
 
+/** Whether it is on its way out from the quay: past the moment at which it still lets others go first. */
+static bool Goes(const Ship &o, const Berth &b)
+{
+	return o.behind == b.id || (o.berth == b.id && o.phase == Phase::Leaving && (o.p - MooringAt(b, o.slot, o.Beam(), o.Body()).at).Length() > 0.1);
+}
+
 double Ships::FreeSlot(const Ship &s, const Berth &b) const
 {
+	/* Whoever goes away now will be gone when this one comes. */
+	const bool far = b.Distance(s.p) > SHIP_NEXT;
 	std::vector<std::pair<double, double>> used;
 	for (auto &[id, o] : this->ships) {
-		if (o.id == s.id) continue;
+		if (o.id == s.id || (far && Goes(o, b))) continue;
 		if (o.berth == b.id) used.push_back({o.slot - o.Body() / 2 - SHIP_GAP, o.slot + o.Body() / 2 + SHIP_GAP});
 		if (o.behind == b.id) used.push_back({o.behind_slot - o.Body() / 2 - SHIP_GAP, o.behind_slot + o.Body() / 2 + SHIP_GAP});
 	}
@@ -389,11 +397,17 @@ bool Ships::TakeSlot(Ship &s, Scene &scene)
 		/* Somebody who came earlier, and could go there too. */
 		bool after = false;
 		for (const Ship *x : this->afloat) if (x != &s && x->queued >= 0 && !x->berth && !x->stopped && (x->queued < s.queued || (x->queued == s.queued && x->id < s.id))) if (const Order *w = this->OrderOf(*x); w && w->kind == OrderKind::Station && w->target == o->target && (!w->berth || w->berth == b->id) && this->Fits(*x, *b)) after = true;
-		/* One at a time comes to this dock or leaves it, or they would meet right before the quay. */
-		for (const Ship *x : this->afloat) if (x != &s) after |= (x->berth == b->id && x->phase != Phase::Moored && x->phase != Phase::Mooring) || x->behind == b->id;
 		if (after) continue;
 		const double slot = this->FreeSlot(s, *b);
 		if (slot < 0) continue;
+		/* Two that come to pieces of the quay beside each other, or a ship that would like to go: they would meet right before the quay. */
+		const bool far = b->Distance(s.p) > SHIP_NEXT;
+		for (const Ship *x : this->afloat) if (x != &s) {
+			if (Goes(*x, *b)) after |= !far;
+			else if (x->berth == b->id && x->phase == Phase::Leaving) after = true;
+			else if (x->berth == b->id && x->phase == Phase::Sailing) after |= std::abs(x->slot - slot) < (x->Body() + s.Body()) / 2 + SHIP_BESIDE;
+		}
+		if (after) continue;
 		const uint32_t old = s.berth;
 		s.berth = b->id; s.slot = slot;
 		const Found f = this->GoTo(s, MooringAt(*b, slot, s.Beam(), s.Body()).before, Aim::Dock, b->id);
@@ -403,8 +417,26 @@ bool Ships::TakeSlot(Ship &s, Scene &scene)
 	return false;
 }
 
+/** Above 0: so many wait for these docks already that one more had better stay outside, on open water, instead of in a narrow way in. How many stay there, with this one. */
+int Ships::Crowd(const Ship &s, const Layout &layout) const
+{
+	const Order *o = this->OrderOf(s);
+	if (!o || o->kind != OrderKind::Station) return 0;
+	int places = SHIP_CROWD, before = 0;
+	for (const Berth *b : DocksOf(s, *o, layout)) places += std::max(1, int(DockLength(*b) / 80));
+	for (const Ship *x : this->afloat) if (x != &s && x->queued >= 0 && !x->berth && (s.queued < 0 || x->queued < s.queued || (x->queued == s.queued && x->id < s.id))) if (const Order *w = this->OrderOf(*x); w && w->kind == OrderKind::Station && w->target == o->target) before++;
+	return std::max(0, before - places + 1);
+}
+
+/** Whether it passes somebody closely now. Then it does not change its mind. */
+bool Ships::Beside(const Ship &s) const
+{
+	for (const Ship *o : this->afloat) if (o != &s && (o->p - s.p).Length() < (o->Body() + s.Body()) / 2 + 60) return true;
+	return false;
+}
+
 /** To a free place close by, where it is in nobody's way. */
-void Ships::GoAnchor(Ship &s, Vec2 near, Scene &scene)
+void Ships::GoAnchor(Ship &s, Vec2 near, Scene &scene, bool ahead)
 {
 	const Sea *sea = this->SeaOf(s.Model().size);
 	const int64_t queued = s.queued;
@@ -424,11 +456,17 @@ void Ships::GoAnchor(Ship &s, Vec2 near, Scene &scene)
 		if (scene.leaves) for (const LeafSite &x : scene.leaves->Sites()) if (const Vec2 to = p - x.p.XY(); (to - x.along * std::clamp(to.Dot(x.along), -x.half, x.half)).Length() < s.Body() + x.side + LEAF_STOP + 10) return false;
 		return true;
 	};
+	/* Nobody lies between here and there. */
+	auto past = [&](Vec2 p) {
+		for (const Ship *o : this->afloat) if (o != &s && !Sails(*o) && Between((s.p + p) * 0.5, (p - s.p).Unit(), (p - s.p).Length() / 2, o->p, o->dir, Half(*o)) < (s.Beam() + o->Beam()) / 2 + SHIP_PASS) return false;
+		return true;
+	};
 	/* First where others have room to pass. */
 	if (sea) for (auto [straight, room] : {std::pair{true, SEA_ROOM}, {false, SEA_ROOM}, {true, 2}, {false, 2}}) for (double r = ANCHOR_NEAR; r <= ANCHOR_FAR; r += 30) for (int k = 0; k < 24; k++) {
-		const double turn = (k * 5 % 24) * PI / 12;
-		const Vec2 p = near + Vec2{Cos(turn), Sin(turn)} * r;
-		if (!free(p, straight, room)) continue;
+		/* On its way it looks ahead first, on both sides, so that it does not turn around among the others. */
+		const double turn = ahead ? (k + 3) / 2 * (k % 2 ? -1 : 1) * PI / 12 : (k * 5 % 24) * PI / 12;
+		const Vec2 to{Cos(turn), Sin(turn)}, p = near + (ahead ? s.dir * to.x + s.dir.Left() * to.y : to) * r;
+		if (!free(p, straight, room) || (straight && ahead && !past(p))) continue;
 		const uint32_t goal = s.goal;
 		if (const Found f = this->GoTo(s, p, Aim::Anchor, goal); f != Found::Yes) { s.queued = queued; if (f == Found::Later) return; continue; }
 		s.phase = Phase::Sailing; s.queued = queued;
@@ -513,8 +551,9 @@ void Ships::Move(Ship &s, Scene &scene)
 			/* Not while another one comes or leaves here, and not into somebody who passes. */
 			bool clear = true;
 			if ((s.p - m.at).Length() < 0.1) for (const Ship *o : this->afloat) if (o != &s) {
-				if (o->behind == s.berth || (o->berth == s.berth && (o->phase == Phase::Sailing || o->phase == Phase::Mooring))) return;
-				if (o->berth == s.berth && o->phase == Phase::Leaving && (o->p - MooringAt(b->second, o->slot, o->Beam(), o->Body()).at).Length() > 0.1) return;
+				if (o->behind == s.berth && std::abs(o->behind_slot - s.slot) < (o->Body() + s.Body()) / 2 + SHIP_BESIDE) return;
+				if (o->berth == s.berth && (o->phase == Phase::Mooring || (o->phase == Phase::Sailing && (o->p - m.before).Length() < SHIP_NEXT)) && std::abs(o->slot - s.slot) < (o->Body() + s.Body()) / 2 + SHIP_BESIDE) return;
+				if (o->berth == s.berth && o->phase == Phase::Leaving && std::abs(o->slot - s.slot) < (o->Body() + s.Body()) / 2 + SHIP_BESIDE && (o->p - MooringAt(b->second, o->slot, o->Beam(), o->Body()).at).Length() > 0.1) return;
 			}
 			for (const Ship *o : this->afloat) if (o != &s && (o->p - to).Length() < (o->Body() + s.Body()) / 2 + 20 && Between(to, s.dir, Half(s), o->p, o->dir, Half(*o)) < (s.Beam() + o->Beam()) / 2 + 1) clear = false;
 			if (!clear) { if (s.waiting < 0) s.waiting = tick; if (tick - s.waiting < SHIP_PATIENCE) return; }
@@ -540,7 +579,12 @@ void Ships::Move(Ship &s, Scene &scene)
 		if (s.queued >= 0 && !s.to_depot) {
 			const Order *o = this->OrderOf(s);
 			if (!o || o->kind != OrderKind::Station) { this->Forget(s); return; }
-			if (this->TakeSlot(s, scene)) s.phase = Phase::Sailing;
+			if (this->TakeSlot(s, scene)) { s.phase = Phase::Sailing; return; }
+			/* From outside a little closer, when it is among the first now. */
+			if (tick - s.searched < SHIP_SEARCH_LOST) return;
+			double far = 1e18;
+			for (const Berth *b : DocksOf(s, *o, layout)) far = std::min(far, b->Distance(s.p));
+			if (far > SHIP_CLOSER && far < 1e17 && !this->Crowd(s, layout)) this->Seek(s, scene);
 			return;
 		}
 		if (tick - s.searched >= SHIP_SEARCH_LOST) this->Seek(s, scene);
@@ -562,6 +606,12 @@ void Ships::Move(Ship &s, Scene &scene)
 	const double rest = s.marks.empty() ? 0 : s.marks.back() - s.along;
 	if (s.aim == Aim::Dock && !s.berth && rest < SHIP_RESERVE && !(narrow && !there) && (there || (tick + s.id * 3) % SHIP_LOOK == 0)) {
 		if (!this->TakeSlot(s, scene)) { auto b = layout.berths.find(s.goal); this->GoAnchor(s, b == layout.berths.end() ? s.p : MooringAt(b->second, DockLength(b->second) / 2, s.Beam(), s.Body()).before, scene); }
+		return;
+	}
+	if (s.aim == Aim::Dock && !s.berth && !narrow && rest < SHIP_OUTSIDE * 2 && (tick + s.id * 3) % SHIP_LOOK == 0) if (const Sea *sea = this->SeaOf(s.Model().size)) if (const int i = sea->chart->IndexOf(s.p); i >= 0 && sea->room[size_t(i)] >= SEA_ROOM) if (const int crowd = this->Crowd(s, layout); crowd && rest < std::min(SHIP_OUTSIDE + crowd * SHIP_APART, SHIP_OUTSIDE * 2) && !this->Beside(s)) {
+		if (s.queued < 0) s.queued = tick;
+		s.searched = tick;
+		this->GoAnchor(s, s.p, scene, true);
 		return;
 	}
 	if (s.aim == Aim::Point && !(narrow && !there) && rest < 40 + s.speed * s.speed) { this->NextOrder(s); s.aim = Aim::None; s.searched = -100000; return; }

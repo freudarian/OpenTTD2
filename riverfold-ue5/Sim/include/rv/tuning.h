@@ -280,6 +280,11 @@ constexpr double SHIP_TURN = 0.08;        ///< Radians in a second on the spot: 
 constexpr double SIDE_SPEED = 2.4;        ///< Metres in a second, sideways to the quay with tugs.
 constexpr double SHIP_LEAN = 0.3;         ///< Of its speed, to the side of its way.
 constexpr double SHIP_RESERVE = 380;      ///< Metres before a dock where it asks for a place: enough to stop.
+constexpr double SHIP_OUTSIDE = 1200, SHIP_APART = 100; ///< Metres before a dock where it anchors when many wait there already, and so much further back for each one that stays outside too.
+constexpr int SHIP_CROWD = 2;             ///< Ships that wait near a dock, besides one for each 80 m of quay.
+constexpr double SHIP_CLOSER = 500;       ///< Metres: from further away it comes closer when its turn is near.
+constexpr double SHIP_NEXT = 130;         ///< Metres from a dock: so far away the next ship may set off for a place that another one is just leaving.
+constexpr double SHIP_BESIDE = 40;        ///< Metres between two pieces of a quay, so that ships come and go there at the same time.
 constexpr double SHIP_GAP = 4, SHIP_PASS = 12; ///< Metres between ships at rest, and between ships that sail.
 constexpr int SHIP_LOOK = 10;             ///< Ticks between two looks around.
 constexpr double SHIP_AHEAD = 48;         ///< Seconds that it looks ahead: the time to stop from full speed.
@@ -369,6 +374,10 @@ constexpr int SERVE_LEAST = 80, SERVE_MOST = 180; ///< Ticks in which they come,
 constexpr int SERVE_LENGTH = 500;         ///< Decimetres: from this length on it takes the most.
 constexpr int SERVE_STAY = 40;            ///< And two seconds between, when there is nothing to load.
 constexpr double START_WAIT = 25;         ///< When somebody waits so long to start, the landings leave a gap.
+constexpr double LAND_GAP = 17;            ///< Seconds between who rolls off the runway and the next one that lands.
+constexpr double LAND_LATE = 10;           ///< Seconds after the runway is ready. Who would land later than that looks for a better moment on its circle.
+constexpr double BEHIND_START = 60;        ///< Metres between the tail of who rolls away and who goes on to the runway behind it.
+constexpr int START_ROW = 4;               ///< So many, and one more for each runway, may be on their way to it. The others wait at their stands.
 constexpr double HOVER = 40;              ///< Height above the ground where a helicopter stops flying and goes straight down,
 constexpr double RIG_PAD_OUT = 43.5;      ///< Metres from the middle of the deck to the landing for helicopters.
 constexpr double RIG_PAD = 6;             ///< The landing for helicopters above the deck of an oil rig, away from the waves and the flame.

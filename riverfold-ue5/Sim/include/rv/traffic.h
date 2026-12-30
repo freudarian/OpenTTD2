@@ -257,6 +257,7 @@ private:
 	/* Driving */
 	void Ask(int64_t tick);                ///< Who may cross where.
 	bool Grant(Mover &mover, bool force, bool &conflict, uint16_t &turn);
+	bool Circle(const Mover &m);
 	bool RingFree(Mover &mover, Way from, Way to) const;
 	bool Choose(Mover &mover, uint16_t &turn);
 	void Drive(Mover &mover, double stop_at, bool halt, int64_t tick);

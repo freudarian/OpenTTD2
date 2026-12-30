@@ -200,6 +200,9 @@ private:
 	bool Crowded(const Plane &plane, const FieldPlan &plan, const std::vector<int> &blocks); ///< The circle past the stands would be too full.
 	std::vector<int> Wanted(const Plane &plane, const FieldPlan &plan); ///< What it waits for.
 	bool Take(Plane &plane, const FieldPlan &plan, const std::vector<int> &blocks, int64_t tick);
+	double GoesAway(const Plane &plane, const FieldPlan &plan);
+	bool AllPast(const Plane &plane, const FieldPlan &plan, Vec2 place);
+	int Queue(uint32_t field) const;
 	bool RunwayFree(const Plane &plane, uint32_t field); ///< Nobody is about to land where it wants to start.
 	bool SlotFree(const Plane &plane, uint32_t field, int place) const;
 	int PlaceFor(const Plane &plane, const Base &base, bool hangar) const; ///< -1: none.
@@ -241,8 +244,8 @@ private:
 	static double Slow(const Plane &plane); ///< When it lands.
 	static double Bend(const Plane &plane); ///< Radius of its circles.
 	double TimeLeft(const Plane &plane, const Path &way, double along) const; ///< Seconds until it touches down.
-	static double RollTime(const Plane &plane);  ///< Seconds that it keeps the runway after landing,
-	static double StartTime(const Plane &plane, const FieldPlan &plan); ///< and for a start.
+	static double RunFor(const Plane &plane);    ///< Metres of the runway that it needs after landing, before it can roll out.
+	static double StartTime(const Plane &plane, const FieldPlan &plan); ///< Seconds that it needs for a start.
 
 	/* fleets.cpp: what the player does, and age */
 	void Refresh(Plane &plane) const;

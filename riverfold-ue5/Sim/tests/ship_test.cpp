@@ -426,6 +426,46 @@ static void TestWait()
 	Check(t.aground == 0 && t.jumps == 0, "on the water, without jumps", t.aground + t.jumps * 1000);
 }
 
+/** Far too many ships for one harbour, at the end of a strait and in a bay. */
+static void TestHarbour()
+{
+	struct Try { uint32_t seed; int size, count, least; };
+	for (const Try &x : {Try{12, 2, 20, 28}, Try{9, 3, 24, 36}}) {
+		Port t(x.seed, 1930);
+		const uint32_t yard = t.Fill(14, x.size, COASTER, 500, x.seed);
+		Check(yard && t.stations.size() >= 5, "docks", double(t.stations.size()));
+		if (!yard || t.stations.size() < 5) continue;
+		/* The one with the least water around it. */
+		const SeaPtr sea = Sea::Make(t.chart, COASTER);
+		auto open = [&](uint32_t st) { const Vec2 m = t.Before(st); int n = 0; for (int a = -400; a <= 400; a += 20) for (int b = -400; b <= 400; b += 20) if (a * a + b * b <= 160000) n += sea->PartAt(m + Vec2{double(a), double(b)}) >= 0; return n; };
+		std::vector<uint32_t> by = t.stations, ids;
+		std::stable_sort(by.begin(), by.end(), [&](uint32_t a, uint32_t b) { return open(a) < open(b); });
+		const char *names[] = {"Gannet", "Walrus", "Puffin"};
+		for (int i = 0; i < x.count; i++) ids.push_back(t.Buy(yard, names[i % 3], {Port::To(by[0]), Port::To(by[size_t(1 + i % 4)])}));
+		std::map<uint32_t, int> visits;
+		std::map<uint32_t, TrainState> was;
+		int together = 0;
+		for (int i = 0; i < 90000; i++) {
+			t.Step();
+			int coming = 0;
+			for (uint32_t id : ids) {
+				const Ship &s = t.sh.ships.at(id);
+				if (i >= 18000 && was[id] != TrainState::AtStation && s.state == TrainState::AtStation && s.visited == by[0]) visits[id]++;
+				was[id] = s.state;
+				coming += s.berth == t.BerthOf(by[0]).id;
+			}
+			together = std::max(together, coming);
+		}
+		int all = 0;
+		for (auto &[id, n] : visits) all += n;
+		std::printf("      %d ships: %d visits in an hour, %d seconds in which two touch, up to %d with a place, %.3f ms a step, at most %.1f\n", x.count, all, t.touching, together, t.total / t.steps, t.worst);
+		Check(all >= x.least, "the harbour is busy", all);
+		Check(t.touching < 60, "they hardly ever touch", t.touching);
+		if (x.size == 3) Check(together >= 2, "several come to a long quay at the same time", together);
+		Check(t.aground == 0 && t.jumps == 0, "on the water, without jumps", t.aground + t.jumps * 1000);
+	}
+}
+
 static void TestMeet()
 {
 	Port t(6, 1975);
@@ -753,13 +793,13 @@ static void TestSame()
 	}
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0x0d9137737d1f16bd;
+	constexpr uint64_t EXPECTED = 0x9d6be70056b44fad;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 
 int main(int argc, char **argv)
 {
-	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"seas", TestSeas}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"rig", TestRig}, {"canal", TestCanal}, {"same", TestSame}};
+	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"seas", TestSeas}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"harbour", TestHarbour}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"rig", TestRig}, {"canal", TestCanal}, {"same", TestSame}};
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) p.run();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;
