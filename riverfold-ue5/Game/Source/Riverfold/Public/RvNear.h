@@ -10,7 +10,7 @@
 #include "rvart/shore.h"
 
 /** Kinds of things. Each can be switched off, to measure it: -RvNoSites, -RvNoWorks and so on, see RvNearName. */
-enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, COUNT };
+enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, Ditch, COUNT };
 const TCHAR* RvNearName(ERvNear What);
 /** False when the command line has -RvNo and this name. */
 bool RvHas(const TCHAR* Name);
@@ -49,6 +49,7 @@ struct FRvThing
 	TArray<FRvWords> Words;
 	TSharedPtr<FRvGpuMesh> Body;                       ///< Centimetres from Middle.
 	TSharedPtr<FRvGpuMesh> Shore;                      ///< Wet ground, shallow water and small waves along a bank, for M_Shore. The same way.
+	TSharedPtr<FRvGpuMesh> Ditch;                      ///< Ditches beside a track or a road, for M_Ditch. The same way.
 	TArray<rv::art::Mover> Moving;
 	std::vector<rv::art::Crew> Crew;
 	rv::art::RoadWorksLook Machines;                   ///< Only its machines are filled in.

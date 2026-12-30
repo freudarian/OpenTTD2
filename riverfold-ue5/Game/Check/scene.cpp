@@ -86,7 +86,7 @@ int main(int argc, char** argv)
 		std::map<uint64, FVector> Where;
 		for (const FVector& E : Eyes) {
 			FRvNearAsk A; A.Now = M; A.Eye = E; const double t = FPlatformTime::Seconds(); auto F = FindNear(W->land, A); Slowest = std::max(Slowest, FPlatformTime::Seconds() - t);
-			for (auto& T : F->Fresh) { auto& a = All[int(T->What)]; a[0]++; for (auto& [k, w] : T->Where) a[1] += w.Num(); if (T->Body) a[2] += Meshes[T->Body.Get()].Indices.Num() / 3; a[3] += double(T->Crew.size() + T->Boats.size() + T->Moving.Num()); Where[T->Key] = T->Middle; }
+			for (auto& T : F->Fresh) { auto& a = All[int(T->What)]; a[0]++; for (auto& [k, w] : T->Where) a[1] += w.Num(); if (T->Ditch && std::getenv("DITCHES")) { int Wet = 0; for (const FColor& c : Meshes[T->Ditch.Get()].Colours) Wet += c.R > 140; if (Wet > 200) printf("%s with a wet ditch at %.0f %.0f, %d\n", RvNearName(T->What), T->Middle.X, T->Middle.Y, Wet); } if (T->Body) a[2] += Meshes[T->Body.Get()].Indices.Num() / 3; a[3] += double(T->Crew.size() + T->Boats.size() + T->Moving.Num()); Where[T->Key] = T->Middle; }
 			/* A second look must find nothing new. */
 			for (auto& T : F->Fresh) A.Have.Add(T->Key, {T->State, T->Level}); auto G = FindNear(W->land, A); if (G->Fresh.Num() || G->Gone.Num()) printf("NOT STILL: %d fresh %d gone, first kind %d\n", G->Fresh.Num(), G->Gone.Num(), G->Fresh.Num() ? int(G->Fresh[0]->What) : -1);
 			FRvNearPose P; P.View.eye = {E.X, E.Y, E.Z}; P.View.far = 1e9; P.Tick = M->Tick; std::vector<art::Placement> Out; for (auto& T : F->Fresh) PoseNear(*T, *M, P, Out);
@@ -120,6 +120,21 @@ int main(int argc, char** argv)
 			}
 		}
 	};
+	/* Ditches beside tracks and roads. */
+	auto Ditch = [&](const FRvThing& T) {
+		const FRvMesh& M2 = Meshes[T.Ditch.Get()];
+		for (int32 i = 0; i + 2 < M2.Indices.Num(); i += 3) {
+			const uint32 q[3] = {M2.Indices[i], M2.Indices[i + 2], M2.Indices[i + 1]};
+			auto At = [&](double u, double v) { art::DitchPoint P; const double w[3] = {1 - u - v, u, v}; double a = 0, wet = 0, th = 0; for (int k = 0; k < 3; k++) { const FVector3f p = M2.Positions[q[k]], n = M2.Normals[q[k]]; P.at = P.at + art::V3{(p.X + T.Middle.X * 100) / 100 - X, (p.Y + T.Middle.Y * 100) / 100 - Y, (p.Z + T.Middle.Z * 100) / 100 - Z0} * w[k]; P.up = P.up + art::V3{n.X, n.Y, n.Z} * w[k]; a += M2.UVs[q[k]].X * w[k]; wet += M2.Colours[q[k]].R / 255. * w[k]; th += M2.Colours[q[k]].A / 255. * w[k]; } P.across = float(a); P.wet = float(wet); P.there = float(th); return P; };
+			const art::DitchPoint A = At(0, 0); if (std::max(std::abs(A.at.x), std::abs(A.at.y)) > R) continue;
+			const int N2 = std::hypot(A.at.x, A.at.y) > 40 ? 6 : 20;
+			for (int a = 0; a < N2; a++) for (int b = 0; a + b < N2; b++) for (int up = 0; up < (a + b + 1 < N2 ? 2 : 1); up++) {
+				const art::DitchPoint p[3] = {up ? At((a + 1.) / N2, double(b) / N2) : At(double(a) / N2, double(b) / N2), up ? At((a + 1.) / N2, (b + 1.) / N2) : At((a + 1.) / N2, double(b) / N2), At(double(a) / N2, (b + 1.) / N2)};
+				art::DitchPoint m = p[0]; m.across = (p[0].across + p[1].across + p[2].across) / 3; m.wet = (p[0].wet + p[1].wet + p[2].wet) / 3;
+				art::Triangle t; for (int k = 0; k < 3; k++) { t.p[k] = p[k].at; t.n[k] = art::Norm(p[k].up); } t.paint.rgb = art::DitchAt(m, std::getenv("SNOW") ? 1 : 0); if (!std::getenv("SNOW") && std::abs(m.across) > .12 + .24 * m.wet) t.paint.rgb = t.paint.rgb * 2.6; if (std::abs(m.across) > .8 && !std::getenv("SNOW")) t.paint.rgb = art::Rgb(0x86AE55); t.paint.rough = m.wet > .4 && std::abs(m.across) < .2 ? .12 : .95; Body.triangles.push_back(t);
+			}
+		}
+	};
 	/* The land and the water. */
 	const double S = R > 200 ? 4 : R > 60 ? 2 : 1; const int N = int(R / S);
 	for (int j = -N; j < N; j++) for (int i = -N; i < N; i++) { auto at = [&](int a, int b) { const double x = X + a * S, y = Y + b * S; return art::V3{a * S, b * S, W->land.Height(x, y) - Z0}; }; art::Paint p; { const double x = X + (i + .5) * S, y = Y + (j + .5) * S; const Cover c = W->land.CoverAt(x, y, W->land.Height(x, y)); p.rgb = art::Mix(art::Rgb(0x86AE55), art::Rgb(0xDCC79A), c.sand); } p.rough = .95; Body.Quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), p);
@@ -135,7 +150,7 @@ int main(int argc, char** argv)
 	/* Wheels, cows and flags, as UpdateMovers shows them. */
 	for (const FRvMover& V : H.Movers) { const auto L2 = M->Life->find(V.Site); const int Busy = !V.Site ? 100 : L2 == M->Life->end() ? 0 : L2->second; if (Busy < V.Mover.least) continue; art::Placement P = V.Mover.part; P.frame = art::MovedAt(V.Mover, Busy ? 7.3 : 0); P.frame.o = P.frame.o - art::V3{X, Y, Z0}; if (P.piece >= 0) Out.push_back(P); }
 	FRvNearAsk A; A.Now = M; A.Eye = FVector(X, Y, Z0 + High); const auto F = FindNear(W->land, A); FRvNearPose P; P.View.eye = {X, Y, Z0 + High}; P.View.far = 1e9; P.View.seconds = M->Tick * World::STEP; P.View.year = M->Date.year; P.Tick = M->Tick; P.Wind = 1; std::vector<art::Placement> Moving;
-	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); PoseNear(*T, *M, P, Moving); }
+	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); if (T->Ditch) Ditch(*T); PoseNear(*T, *M, P, Moving); }
 	/* Signals, some on bridges. */
 	for (const auto& [Id, S2] : M->Rails->signals) if (const Edge* E = M->Net->GetEdge(S2.edge)) {
 		const Vec2 P2 = E->path.At(S2.s), Way = E->path.Direction(S2.s) * (S2.forward ? 1.0 : -1.0); const double Z = E->Z(S2.s); if (!Inside(P2)) continue; art::SignalArt Sig; Sig.look = M->Date.year >= 1965 ? art::SignalArt::Look::Lights : art::SignalArt::Look::Arms;

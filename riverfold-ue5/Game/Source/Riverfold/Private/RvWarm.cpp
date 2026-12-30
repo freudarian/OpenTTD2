@@ -55,7 +55,7 @@ void ARvWorld::Warm(bool bOn, const FVector& Eye, const FRotator& Turn)
 		/* The same materials and shadows as in UpdateLines, UpdateHomes, RvNearShow and Setup. A new kind of AddPatch belongs here as well. */
 		const struct { UMaterialInterface* Material; bool bShadow; } Patches[] = {
 			{RoadMaterial, false}, {PavementMaterial, false}, {PavementMaterial, true}, {BallastMaterial, false}, {RailMaterial, false}, {VergeMaterial, false}, {ShoulderMaterial, false},
-			{PreviewMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {RiverMaterial, false}};
+			{PreviewMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {DitchMaterial, false}, {RiverMaterial, false}};
 		for (const auto& Each : Patches)
 		{
 			if (!Each.Material) continue;

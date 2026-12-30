@@ -217,6 +217,86 @@ std::vector<Placement> SampleVerges(Shape &body, Clime clime, int year)
 	return out;
 }
 
+Ditch BuildDitch(const DitchArt &art)
+{
+	Ditch out;
+	const bool sand = art.clime == Clime::Hot && art.dry;
+	constexpr double LEAST = 18, TAPER = 5;
+	if (!art.along || !art.ground || sand || art.length < LEAST) return out;
+	Random r(art.seed * 53 + 29);
+	const int steps = static_cast<int>(std::ceil(art.length / 3));
+	const double step = art.length / steps;
+	/* Where there is room, and the land is about flat from side to side. */
+	std::vector<uint8_t> free(steps + 1, 0);
+	double gap = r.Chance(.3) ? r.In(10, 60) : 0, whole = r.In(70, 260);
+	for (int i = 0; i <= steps; i++) {
+		/* Now and then there is none: the land belonged to somebody else. */
+		if (gap > 0) { gap -= step; continue; }
+		if ((whole -= step) < 0) { whole = r.In(70, 260); gap = r.In(8, 50); continue; }
+		const Frame f = art.along(i * step);
+		const auto high = [&](double d) { const V3 q = f.At({d, 0, 0}); return art.ground(q.x, q.y); };
+		const double in = high(-art.half), mid = high(0), away = high(art.half);
+		free[i] = std::abs(in - away) < .30 * art.half && std::abs(mid - (in + away) / 2) < .10 && !(art.taken && art.taken(f.o.x, f.o.y, art.half));
+	}
+	/* Across: the edge under the land, the top of the bank, its foot, and the middle. The light sees slopes twice as steep as they are. */
+	constexpr int WIDE = 7;
+	constexpr double SIDE[WIDE] = {-1, -.66, -.30, 0, .30, .66, 1}, HIGH[WIDE] = {-.05, .17, .035, .03, .035, .20, -.05}, LEAN[WIDE] = {-.35, .10, .75, 0, -.75, -.10, .35};
+	for (int a = 0; a <= steps; a++) {
+		if (!free[a]) continue;
+		int b = a;
+		while (b < steps && free[b + 1]) b++;
+		const double from = a * step, to = b * step;
+		if (to - from >= LEAST) {
+			out.parts.push_back({from, to});
+			const uint32_t first = static_cast<uint32_t>(out.points.size());
+			std::vector<float> wet;
+			for (int i = a; i <= b; i++) {
+				const Frame f = art.along(i * step), before = art.along(std::max(0.0, i * step - 6)), after = art.along(std::min(art.length, i * step + 6));
+				/* Water stands only where the line is nearly level, and not everywhere. */
+				const double falls = std::abs(art.ground(after.o.x, after.o.y) - art.ground(before.o.x, before.o.y)) / std::max(1.0, Len(V3{after.o.x - before.o.x, after.o.y - before.o.y, 0}));
+				const double some = .5 + .5 * std::sin(i * step / 23.0 + static_cast<double>(art.seed % 97));
+				const double end = std::clamp(std::min(i * step - from, to - i * step) / TAPER, 0.0, 1.0), size = end * end * (3 - 2 * end);
+				wet.push_back(static_cast<float>(size * std::clamp(1.4 - falls / .012, 0.0, 1.0) * std::clamp(some * 1.7 - .25, 0.0, 1.0)));
+				for (int k = 0; k < WIDE; k++) {
+					DitchPoint p;
+					const V3 q = f.At({SIDE[k] * art.half * (.35 + .65 * size), 0, 0});
+					p.at = {q.x, q.y, art.ground(q.x, q.y) + (k == 0 || k == WIDE - 1 ? 0 : art.lift) + HIGH[k] * (k == 0 || k == WIDE - 1 ? 1 : size) - .02 * (1 - size)};
+					p.up = Norm(f.x * (LEAN[k] * size) + V3{0, 0, 1});
+					p.across = static_cast<float>(SIDE[k]); p.along = static_cast<float>(i * step); p.wet = wet.back(); p.there = static_cast<float>(size);
+					out.points.push_back(p);
+				}
+			}
+			/* Which way around: the ditch can be at the left or at the right of its line. */
+			const Frame f = art.along(from), next = art.along(from + step);
+			const bool left = Cross(f.x, next.o - f.o).z > 0;
+			for (int i = 0; i < b - a; i++) for (int k = 0; k + 1 < WIDE; k++) {
+				const uint32_t p = first + i * WIDE + k, q = p + WIDE;
+				if (left) out.triangles.insert(out.triangles.end(), {p, p + 1, q + 1, p, q + 1, q});
+				else out.triangles.insert(out.triangles.end(), {p, q + 1, p + 1, p, q, q + 1});
+			}
+			if (art.clime != Clime::Toy) for (double s = from + TAPER + r.In(0, 6); s < to - TAPER; s += r.In(3, 12)) {
+				const double water = wet[std::min(wet.size() - 1, static_cast<size_t>((s - from) / step))];
+				const double side = r.Chance(.5) ? 1 : -1;
+				const int what = water > .45 ? (r.Chance(.35) ? piece::CATTAILS : r.Chance(.3) ? piece::WATER_IRIS : piece::SEDGE) : r.Chance(.45) ? piece::WILD_VERGE : piece::SEDGE;
+				Frame g = art.along(s).Moved({side * art.half * (water > .45 ? .34 : .62), 0, 0});
+				g.o.z = art.ground(g.o.x, g.o.y) + art.lift + (water > .45 ? .02 : .10);
+				const double turn = what == piece::WILD_VERGE ? 0 : r.In(0, 2 * Pi), size = r.In(.45, .75) * std::min(1.0, art.half);
+				Add(out.plants, what, g.Turned(turn), PLAIN, PLAIN, size);
+			}
+		}
+		a = b;
+	}
+	return out;
+}
+
+V3 DitchAt(const DitchPoint &p, double white)
+{
+	const double side = std::abs(p.across), low = std::clamp((.52 - side) / .3, 0.0, 1.0), water = std::clamp((.12 + .24 * p.wet - side) / .06, 0.0, 1.0) * std::clamp(p.wet * 3 - .3, 0.0, 1.0);
+	V3 c = Mix(V3{.085, .128, .034}, V3{.052, .050, .026}, low);
+	c = Mix(c, V3{.018, .024, .022}, water);
+	return Mix(c, V3{.72, .76, .82} * (1 - .18 * water), white);
+}
+
 void PutRock(const RockArt &rock, std::vector<Placement> &out)
 {
 	Random r(rock.seed * 13 + 5);

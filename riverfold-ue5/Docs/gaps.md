@@ -7,7 +7,8 @@ Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. 
 | Gap | What there is now | Switch | What to look at in Unreal |
 |---|---|---|---|
 | Trees were the same all year | blossom, autumn colours, bare in winter (Docs/look.md) | `-RvNoSeasons` | `-RvDay=118`, `285` and `20` |
-| Roads between towns were bare | `art::BuildVerge`: country road, avenue and highway, for each world and year. No ditches: they would have to be dug into the land | `-RvNoVerges` | a road between two towns; nothing may stand on asphalt, at a crossing or in front of a gate; its cost (`-RvNoVerges` against without) |
+| Roads between towns were bare | `art::BuildVerge`: country road, avenue and highway, for each world and year. | `-RvNoVerges` | a road between two towns; nothing may stand on asphalt, at a crossing or in front of a gate; its cost (`-RvNoVerges` against without) |
+| No ditches beside tracks and roads | `art::BuildDitch`, material `M_Ditch`: two low banks of about 20 cm with mud or still water between them, only where the land is flat and free. The land and the rules stay as they are. Not in deserts | `-RvNoDitches` | the banks end softly in the grass and in the worn strip beside the ballast; nothing flickers from 300 m; no grass far too high in the water; none in front of stations, crossings or buildings |
 | Rainforest towns had the clay houses of the desert | `art::BuildHut`: painted wood on posts, verandas, roofs of palm leaves, later more tin | `-RvNoHuts` | a town in the green part of the south; no roof may cut into the next house |
 | One street lamp for all years | five: oil until 1885, then the old double one, a swan's neck from 1935, slim from 1972, flat from 2008 (`art::LampOf`). A street changes when its square is made again | none | a town in 1870, 1950, 1990 and 2010, also at night |
 | Large harbours had rails for cranes and no cranes | cranes work while a cargo ship lies there, and come to rest slowly; ships with own cranes use them at small docks; people get a gangway | `-RvNoCranes` | a dock of size 3 with a cargo ship; a ferry at a dock: the gangway ends at its deck |
@@ -21,5 +22,4 @@ Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. 
 
 | Gap | Why it waits |
 |---|---|
-| Ditches beside country roads | need the shape of the land |
 | The toy world has no vehicles of its own; it has only its cargo, houses and industries | large; ask first |

@@ -690,6 +690,40 @@ return lerp(col, float3(0.72, 0.76, 0.82), White);
 		K.PullForward();
 		K.Finish(false, false);
 	}
+	{
+		/* Ditches beside tracks and roads: grass on two low banks, and mud or still water between them. U goes from -1 to 1 across, V in metres along. Red is how wet it is, alpha how much of it is there. See BuildDitch in Art. */
+		FMaterialMaker K(TEXT("M_Ditch"));
+		K.M->BlendMode = BLEND_Masked;
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
+		Connect(Join->Inputs[0].Input, V, 0);
+		Connect(Join->Inputs[1].Input, V, 4);
+		auto* C = K.Code(TEXT(R"(
+float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01;
+float n = RvFbm(P / 1.3 + 5) * 0.6 + RvNoise(P * 3.1) * 0.4, side = abs(UV.x);
+float sharp = saturate(0.035 / max(fwidth(P.x) + fwidth(P.y), 1e-4));
+float grain = lerp(0.5, RvHash(P * 33), sharp);
+/* The banks end in the grass without a straight line. */
+Mask = saturate(1.75 - side * 1.35 + (n - 0.5) * 0.8) * saturate(VC.a * 1.6) - grain * 0.55 - 0.02;
+float low = saturate((0.52 - side + (n - 0.5) * 0.18) / 0.30);
+float water = saturate((0.12 + 0.24 * VC.r - side + (n - 0.5) * 0.10) / 0.05) * saturate(VC.r * 3 - 0.3);
+float3 grass = RvMeadow(P, dist, 1, World, Grass) * lerp(1.0, 0.80, low);
+float3 mud = lerp(float3(0.060, 0.046, 0.030), grass * 0.55, saturate(n * 1.3 - VC.r * 0.5)) * (0.75 + 0.5 * RvNoise(P * 5));
+float3 col = lerp(grass, mud, low * low * 0.85);
+/* A little duckweed on the water. */
+float3 pool = lerp(float3(0.014, 0.018, 0.016), float3(0.060, 0.098, 0.026), smoothstep(0.62, 0.70, RvNoise(P * 1.7 + 30)) * (1 - White));
+col = lerp(col, pool, water);
+Rough = lerp(lerp(0.95, 0.70, low * VC.r), lerp(0.10, 0.45, White), water);
+return lerp(col, float3(0.72, 0.76, 0.82) * (1 - 0.18 * water), White);
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", Join}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}}, {{"Rough", CMOT_Float1}, {"Mask", CMOT_Float1}});
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Roughness, C, 1);
+		Connect(E->OpacityMask, C, 2);
+		K.M->OpacityMaskClipValue = 0.0f;
+		K.PullForward();
+		K.Finish(false, false);
+	}
 	Ground(TEXT("M_Rail"), TEXT("float top = step(0.5, UV.x); Rough = lerp(0.7, 0.24, top); Metal = lerp(0.2, 1, top); return lerp(float3(0.16, 0.085, 0.05), float3(0.55, 0.54, 0.52), top);"));
 	{
 		/* For all models. The colour of a point says how it looks, its alpha how rough it is. U = 1 is paint that differs for each house, U = 2 is a leaf. */

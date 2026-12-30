@@ -3,6 +3,8 @@
 #include "rvart/safe.h"
 #include "street.h"
 #include "yard.h"
+#include <utility>
+#include <vector>
 
 namespace rv::art {
 
@@ -24,6 +26,27 @@ struct VergeArt {
 	SafeFunction<bool(double x, double y, double room)> taken; ///< Another road, a track, water, a building, a tree or a field's gate is less than `room` away. Empty: all is free.
 };
 std::vector<Placement> BuildVerge(const VergeArt &art);
+/** Ditches along one side of a track or a road. The land stays as it is: two low banks with a dark, often wet bottom between them make it look dug. */
+struct DitchArt {
+	SafeFunction<Frame(double s)> along; ///< The middle of the ditch, x away from the line and y along it. The height does not matter.
+	double length = 0, half = 1;         ///< Metres, and half of its width with the banks.
+	double lift = 0;                     ///< Metres that a strip lies above the land there, as beside the ballast.
+	uint64_t seed = 0;
+	Clime clime = Clime::Mild;
+	bool dry = true;                     ///< Only for Hot: no ditches in the desert.
+	SafeFunction<double(double x, double y)> ground;
+	SafeFunction<bool(double x, double y, double room)> taken;
+};
+struct DitchPoint { V3 at, up; float across = 0, along = 0, wet = 0, there = 1; }; ///< Across: -1 to 1, 1 is away from the line. There: 0 at both ends.
+struct Ditch {
+	std::vector<DitchPoint> points;
+	std::vector<uint32_t> triangles;     ///< Seen from above they go around to the left.
+	std::vector<Placement> plants;
+	std::vector<std::pair<double, double>> parts; ///< From where to where, in metres along the line.
+	bool Has(double s) const { for (const auto &[a, b] : this->parts) if (s > a && s < b) return true; return false; }
+};
+Ditch BuildDitch(const DitchArt &art);
+V3 DitchAt(const DitchPoint &p, double white = 0); ///< The colour that M_Ditch gives, without its fine noise, to draw pictures without the engine.
 std::vector<Placement> SampleVerges(Shape &body, Clime clime, int year); ///< A country road, an avenue and a highway beside each other.
 
 struct RockArt {

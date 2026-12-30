@@ -19,4 +19,5 @@ for n in ('Road', 'Shoulder', 'Pavement', 'Ballast'): add(n, raw('Ground(TEXT("M
 i = S.index('Ground(TEXT("M_Rail")'); a = S.index('TEXT("float', i) + 6; add('Rail', S[a:S.index('"));', a)], 'float2 UV = UV0;')
 add('Field', raw('K(TEXT("M_Field"))'), 'float2 UV = UV0; float3 RGB = VC.xyz;')
 add('Verge', raw('K(TEXT("M_Verge"))').replace('Mask', 'Op'), 'float2 UV = UV0; float3 RGB = VC.xyz;')
+add('Ditch', raw('K(TEXT("M_Ditch"))').replace('Mask', 'Op'), 'float2 UV = UV0;')
 open(sys.argv[2], 'w').write('\n'.join(out) + '\n')
