@@ -181,7 +181,7 @@ bool KeepsBare(int piece);
 int DetailOf(int index);
 /** Of those with DetailOf 1: small ones on something larger, less than about 3 pixels from 3.5 km away. They can go there, and nothing is left hanging in the air. */
 bool SmallFromAfar(int index);
-/** Lies on the ground, so its shadow would be hidden under it: slabs, paths, painted lines, furrows. */
+/** Its shadow would be hidden: slabs, paths, painted lines and furrows on the ground, paintings on a wall, and what hangs behind a window. */
 bool LiesFlat(int index);
 /** Kinds of trees on the maps, in the order of rv::TreeKind. */
 enum class Wild : uint8_t { Round, Tall, Pine, Bush, Willow, Spruce, Birch, Palm, Acacia, Cactus, Jungle, Lolly, Cone, End };

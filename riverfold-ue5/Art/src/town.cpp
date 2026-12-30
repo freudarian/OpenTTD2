@@ -227,7 +227,11 @@ private:
 			}
 			for (int i = 0; i < count; i++) {
 				const Frame at = f.Moved({0, (i + .5) * wide - length / 2, 0});
-				for (int n = 0; n < deep && !b.upper; n++) this->Add(piece::CITY_FOOT, at.Moved({0, 0, -down * n / deep}), WHITE, {1, k, down / deep / 2});
+				/* Between two houses nobody sees its stones: one long piece for two or three bays. */
+				if (const int part = std::max(1, static_cast<int>(2.9 / k)); !shut || i % part == 0) {
+					const int bays = shut ? std::min(part, count - i) : 1;
+					for (int n = 0; n < deep && !b.upper; n++) this->Add(piece::CITY_FOOT, at.Moved({0, (bays - 1) * wide / 2, -down * n / deep}), WHITE, {1, k * bays, down / deep / 2});
+				}
 				for (int floor = 0; floor < b.floors; floor++) {
 					int what = shut ? (windows && floor > 0 && b.Level(floor) > hidden - .5 && (count < 3 || i % 2 == 1) ? Window : 0) : b.pick(side, floor, i, count);
 					if (what < 0) continue;
