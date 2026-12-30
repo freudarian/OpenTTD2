@@ -4076,9 +4076,11 @@ en These places are too close to each other.
 # to
 en There is no way between these places.
 # to
-en This way turns back too far.
-# to
 en There is no room for the bends.
+# to
+en It is too steep between these places.
+# to
+en This way turns back too far.
 # to
 
 # Sim run
@@ -5441,6 +5443,12 @@ en Shift + X
 
 # Ui shelf
 en Languages
+# to
+
+# Ui ticker
+en Paused
+# to
+en Saving
 # to
 
 # Ui together
@@ -8436,7 +8444,7 @@ en Mouse and camera
 # to
 en Money, sizes and dates
 # to
-en Places of the windows
+en Windows and news
 # to
 en Screen and speed
 # to
@@ -8550,6 +8558,10 @@ en Help with the first line
 # to
 en One sentence says what comes next, until your first line earns money
 # to
+en Running news
+# to
+en Small news runs by at the lower edge. Without this, each line stands there for a moment
+# to
 en Forget the places and sizes of all windows
 # to
 en As many as possible
@@ -8606,6 +8618,14 @@ en The pictures per second, small in the corner
 # to
 
 # Ui loop
+en This saved game can't get another name.
+# to
+en The new file can't be written. Is the disk full?
+# to
+en Continue
+# to
+en The new file can't be written.
+# to
 en Game {1}
 # to
 en The game is saved.
@@ -8630,6 +8650,10 @@ en This saved game is gone.
 # to
 en Autosave {1}
 # to
+en Last game
+# to
+en Last game of {1}
+# to
 en This game belongs to somebody else. Its host saves it.
 # to
 en There is nothing to save.
@@ -8650,19 +8674,9 @@ en This game is just being loaded.
 # to
 en There is a saved game with this name already. Choose another name.
 # to
-en This saved game can't get another name.
-# to
-en The new file can't be written. Is the disk full?
-# to
-en Continue
-# to
-en The new file can't be written.
-# to
 en This file can't be deleted.
 # to
 en Others can come in now.
-# to
-en Last game
 # to
 en Welcome.
 # to
@@ -8765,8 +8779,6 @@ en {1} on each platform
 en Your own music
 # to
 en The music is off
-# to
-en Paused
 # to
 en The next song comes soon
 # to
@@ -12409,6 +12421,56 @@ en Points and buoys for orders
 en Remove one thing, with its price
 # to
 
+# Game RvChecks
+en the camera on the bar
+# to
+en a small view of this place
+# to
+en the whole region
+# to
+en a place on the map
+# to
+en no place for the lines
+# to
+en The dragged ones
+# to
+en Game on the bar
+# to
+en the first translation
+# to
+en {1} MB in use
+# to
+en the key of the map
+# to
+en the checks are done
+# to
+
+# Game RvEnd
+en the static objects of the game go
+# to
+en the engine begins to close
+# to
+en the game runs
+# to
+en the engine lets go of its parts
+# to
+en the engine is closed, its objects go
+# to
+en the program itself ends
+# to
+en BROKEN: a thread or an object ended the program
+# to
+en asked to close
+# to
+
+# Game RvEvening
+en the evening ends
+# to
+en the world is gone
+# to
+en the player quits
+# to
+
 # Game RvEyes
 en The picture could not be made
 # to
@@ -12453,6 +12515,8 @@ en No place {1} yet
 
 # Game RvLineTest
 en an option in the list
+# to
+en the test is done
 # to
 en said last: {1}
 # to
@@ -12758,6 +12822,8 @@ en no depots
 # Game RvWindows
 en What is here? Click on the land
 # to
+en the menu
+# to
 en Normal speed
 # to
 en Fastest
@@ -12829,4 +12895,8 @@ en Copy MP3 files into the folder MP3 beside the game
 
 # Game RvWorld
 en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
+# to
+en a level ends
+# to
+en nobody looks at its world any more
 # to

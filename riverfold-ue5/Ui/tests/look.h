@@ -39,14 +39,19 @@ namespace rvui {
 		if (auto w = Unpack(bytes, Threads, problem)) return w;
 		std::printf("     %s: %s\n", name.c_str(), problem.c_str());
 	}
-	MapChoices c;
-	c.seed = nature == 4 ? 4 : nature ? 11 : 3; c.width = c.depth = size; c.first_year = 1960; if (nature == 5) c.sea = 45;
-	NewGame g;
-	g.map = MapPlan::Make(c, Threads);
-	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = rivals; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::RivalNature] = nature; g.settings[Setting::Unlimited] = 1;
-	auto w = std::make_unique<World>(g, Threads);
+	std::unique_ptr<World> w;
 	const Parallel threads = Threads;
-	for (int i = 0; i < World::MONTH * 12 * years; i++) { w->Step(&threads); w->changed.clear(); }
+	/* The tests of a world of all kinds need at least one train. When the rules change, the next seed may be the one that has it. */
+	for (const int seed : nature == 4 ? std::vector<int>{4} : nature ? std::vector<int>{11} : std::vector<int>{3, 14, 13}) {
+		MapChoices c;
+		c.seed = seed; c.width = c.depth = size; c.first_year = 1960; if (nature == 5) c.sea = 45;
+		NewGame g;
+		g.map = MapPlan::Make(c, Threads);
+		g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = rivals; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::RivalNature] = nature; g.settings[Setting::Unlimited] = 1;
+		w = std::make_unique<World>(g, Threads);
+		for (int i = 0; i < World::MONTH * 12 * years; i++) { w->Step(&threads); w->changed.clear(); }
+		if (nature || years < 3 || !w->Rail()->trains.empty()) break;
+	}
 	if (file) { std::ofstream out(name, std::ios::binary); const auto bytes = Pack(*w->Freeze(), {}, 1, Threads); out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size())); }
 	return w;
 }

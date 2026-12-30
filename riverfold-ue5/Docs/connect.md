@@ -168,6 +168,10 @@ One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop
 
 **Check:** a language chosen in the menu is still there after a restart; a new game with the example add-on, then "New game" again without it; a saved game with add-ons; the buttons are wide enough in Dutch.
 
+## 9. The running line of news
+
+[ticker.md](ticker.md). `Ticker` takes the place of the box with the newest line. It needs nothing else, so it can go along with any other group.
+
 ## In every group
 
 - Commands for the company and player of the `Ask`: now both are fixed at 1. That is right until group 6.

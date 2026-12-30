@@ -22,6 +22,8 @@ struct SavedGame {
 	rv::SaveCard card;                     ///< With the name that the player gave.
 	int64_t written = 0;                   ///< A larger number is newer.
 	std::string problem;                   ///< Why it can't be loaded. Empty: it can.
+	std::string world;                     ///< The same for all saves of one world. Empty: from before this was kept.
+	bool put_aside = false;                ///< The game kept it by itself, because another world needed its place.
 };
 
 class GameLoop {
@@ -130,7 +132,9 @@ private:
 	struct Write {
 		std::shared_ptr<const rv::Frozen> game;
 		std::vector<uint8_t> book, picture;
-		std::string file, name;
+		std::string file, name, world;
+		std::string aside, aside_name;     ///< What is in the file now belongs to another world and goes here first.
+		std::vector<std::string> older;    ///< Those that were put aside before, of that same world.
 		uint8_t company = 1;
 		bool tell = false;
 	};
@@ -145,6 +149,7 @@ private:
 	std::deque<Message> messages;
 	std::deque<Ask> windows;
 	std::string from;
+	std::string world;                     ///< Which world this is. See SavedGame::world.
 	std::string file_next, name_next;      ///< For the next call of `keep`. Empty: it saves by itself.
 	bool tell_next = false, kept = false;
 	int slots = 3;                         ///< Of saves by itself.
@@ -177,6 +182,7 @@ private:
 	void Arrived();
 	void Newest();
 	void Clean(const std::string &file);
+	void PutAside(Write &w) const;
 };
 
 } // namespace rvui
