@@ -8344,6 +8344,8 @@ en Between centre and edge
 # to
 en Edge
 # to
+en Where the town ends
+# to
 en Joined
 # to
 en Small blocks
