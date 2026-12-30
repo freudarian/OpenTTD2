@@ -27,7 +27,7 @@ struct Model {
 	bool leads = true;                     ///< Not a wagon.
 	int32_t partner = -1;
 	rv::Rail needs = rv::Rail::Plain;
-	bool tram = false;
+	bool tram = false, cab = true;         ///< Cab: at both ends. Without it a tram needs a loop or a yard with bays where its rails end.
 	int32_t runway = 0, range = 0;
 	bool Takes(rv::Cargo kind) const { return this->room > 0 && rv::Known(kind) && (kind == this->load || (this->looks >> int(rv::SpecOf(kind).look) & 1)); }
 };
@@ -50,7 +50,9 @@ const char *Word(Kind kind, bool many = false); ///< "train"
 const char *ShedWord(Kind kind);           ///< "depot"
 struct Shed { uint32_t id = 0; Kind kind = Kind::Train; uint8_t company = 0; std::string name; Vec2 p; bool tram = false; };
 std::vector<Shed> ShedsOf(const rv::World &w, Kind kind, uint8_t company); ///< Where vehicles are bought: depots, shipyards, airports with a hangar.
-std::string NotHere(const rv::World &w, uint8_t company, const Shed &d, uint16_t model); ///< Why this company can't buy it here, apart from the money. Empty: it can.
+/** Ask::filter of the shop. From BASKET on: models of the new train, each one more than its number. */
+enum ShopFilter : size_t { WHAT, CARGO, HIDDEN, SHOWN, BASKET };
+std::string NotHere(const rv::World &w, uint8_t company, const Shed &shed, uint16_t model); ///< Why this company can't buy it here, apart from the money. Empty: it can.
 std::string GroupName(const rv::World &w, Kind kind, uint32_t group);
 /** Waypoints, buoys and points for aircraft: all of a kind that a company may use. */
 struct Beacon { uint32_t id = 0; std::string name; Vec2 p; };

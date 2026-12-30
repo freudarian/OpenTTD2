@@ -29,7 +29,7 @@ Model ModelOf(Kind kind, uint16_t n)
 	} else if (kind == Kind::Road) {
 		const RoadModel &m = RoadModels()[n];
 		o = Common(m);
-		o.tram = m.tram; o.power = m.power; o.tonnes = (m.kilograms + 500) / 1000;
+		o.tram = m.tram; o.cab = !m.tram || m.cab; o.power = m.power; o.tonnes = (m.kilograms + 500) / 1000;
 		o.what = m.tram ? "tram" : m.load == Cargo::People ? "bus" : "truck";
 		o.icon = m.tram ? "Tram" : m.load == Cargo::People ? "Bus" : "Truck";
 	} else if (kind == Kind::Ship) {

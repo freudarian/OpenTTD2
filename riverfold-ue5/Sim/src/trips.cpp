@@ -94,6 +94,8 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 		const double fast = std::min(top, l.Of(w.edge)->speed);
 		for (const Goal &g : goals) if (g.way == w && g.s >= at) if (double c = cost + (g.s - at) / fast + g.extra; c < best) { best = c; goal = &g; last = id; }
 	};
+	/* It comes on to this road from a depot or a bay: all of it must stand on the rails before the driver can walk to the other end. */
+	const bool enters = v.way.empty() || v.way.back().type != Strip::Type::Lane;
 	auto spread = [&](Way w, double cost, uint32_t id, const Lane *only) {
 		const Street &street = *l.Of(w.edge);
 		const Crossing *c = l.At(l.EndOf(w));
@@ -121,7 +123,7 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 			go(t.to, CROSSING_COST * (c->open ? 0 : 1) + std::abs(t.bend) * 1.5 + (t.back ? BACK_COST : 0));
 		}
 		/* Where the rails end, the driver of a tram goes to the other cab. */
-		if (const Way back{w.edge, !w.forward}; tram && v.Model().cab && !rails && l.LanesOf(back) && street.to - street.from > v.body) go(back, BACK_COST);
+		if (const Way back{w.edge, !w.forward}; tram && v.Model().cab && !rails && l.LanesOf(back) && (id == 0 && enters ? l.End(w) - s : street.to - street.from) > v.body + STOP_LINE + 0.5) go(back, BACK_COST);
 	};
 	arrive(from, s, 0, 0);
 	/* Too close to its end to change to another lane. */
@@ -176,14 +178,16 @@ bool Traffic::DriveOut(RoadVehicle &v, Scene &scene)
 	v.speed = 0;
 	const Way near{y->second.edge, (y->second.side == 1) == (this->lanes->Kerb() == 1)}, far{near.edge, !near.forward};
 	const Street &street = *this->lanes->Of(near.edge);
+	/* Rails without cars have one lane for each direction too: a tram may cross to the other one. */
+	const bool both = street.plain || (street.tram && !street.cars && this->lanes->LanesOf(near) == 1 && this->lanes->LanesOf(far) == 1);
 	/* Looking for a way takes much more work than looking out of the gate. */
 	auto may = [&](Way w) { const Lane l(w, 0); const double join = this->lanes->OnEdge(w, y->second.s) + DRIVEWAY; return this->lanes->LanesOf(w) && this->MayJoin(v, l, join - this->Driveway(y->second, l, true).end); };
-	if (v.trouble == Unit::Trouble::None && !may(near) && !(street.plain && may(far))) return false;
+	if (v.trouble == Unit::Trouble::None && !may(near) && !(both && may(far))) return false;
 	const std::vector<Goal> goals = this->GoalsOf(v, scene);
 	Found best;
 	Way way;
 	for (Way w : {near, far}) {
-		if (!this->lanes->LanesOf(w) || (w == far && !street.plain)) continue;
+		if (!this->lanes->LanesOf(w) || (w == far && !both)) continue;
 		Found f = this->Find(v, w, this->lanes->OnEdge(w, y->second.s) + DRIVEWAY, goals);
 		if (w == far) f.cost += 4;
 		if (f.found && (!best.found || f.cost < best.cost)) { best = f; way = w; }
