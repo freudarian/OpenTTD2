@@ -141,6 +141,9 @@ An `Act` can have `with_new`: when all commands went well, call it with the id o
 - A click with the "What is here" tool opens `Make(world, HereAt(ask, p))`.
 - After "Begin" with "Empty land" there are no companies: ask the player to found one, as in a new game.
 - **A new game** (334, `rvui/start.h`): a small map of the land, "Another world", a world by its number, and four pages of choices. It needs a `Shelf` and no world.
+- **From a picture of heights** (button 6 of that window, `rvui/heights.h`): a PNG in which light is high. Any PNG of 16 to 8,192 points on a side works, except an interlaced one; real places can be found as such pictures. `ReadHeights` trusts nothing in the file, keeps at most 1,024 points (the picture goes into each saved game), stretches it from the darkest to the lightest, makes slopes again of a picture with only 256 greys, and takes a large black part as the sea. The map gets the shape of the picture. The player then chooses the highest place, the water, and which side is north. The rules had this land already: `MapChoices::picture`.
+- **A file** (`Need::File`, `rvui/files.h`): the player puts it in the folder `Files` beside the game and picks it by its name, the newest first. READY means "Open the folder".
+- **Reports** (335): [reports.md](reports.md).
 - **In the main menu** there is no world: keep a `Shelf` and use `Make(shelf, ask)` for `Settings`, `AddOns` and `Languages`, and `Do(shelf, command)` in the place of `World::Do`. A new game begins with `shelf.settings`, `shelf.towns` and `ChosenOf(shelf, ask)` for `UseAddOns`. Keep `PresetOf(shelf, ask, "")` as the choice of the last time.
 - `Languages` needs the shelf in a game too. The game keeps the choice, `ask.about`, with the taste.
 

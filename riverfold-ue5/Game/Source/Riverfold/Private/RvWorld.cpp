@@ -1909,9 +1909,11 @@ FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 	Settle(); Slow.Part(TEXT("waits"));
 	rvui::GameLoop& Game = Evening->Loop();
 	const Command Asked{Game.together.Player(), What, Game.together.Company()};
+	RvNoteDeed(Asked);
 	const rvui::Together::Answer Answer = Game.Do(Asked); Slow.Part(TEXT("rules"));
 	FRvDone R;
 	static_cast<Result&>(R) = Answer.result;
+	if (!R.ok && !Answer.sent) RvNoteRefused(R.message);
 	/* A guest only asks. What came of it is in URvEvening::Answers later, with this number. Until then the player goes on as if it went well. */
 	if (Answer.sent) { R.ok = R.bSent = true; R.Number = Answer.number; BrushMs += (FPlatformTime::Seconds() - Start) * 1000; return R; }
 	if (R.ok) if (const Sound Made = SoundOf(Asked); Made != Sound::COUNT && Later.Num() < 8) { Noted Once; Once.sound = Made; Once.everywhere = true; Once.loud = 0.8; Later.Add({Once, SoundClock}); }

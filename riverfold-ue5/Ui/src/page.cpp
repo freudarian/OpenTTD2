@@ -713,7 +713,7 @@ void Writer::Question()
 	const double w = this->look.wide;
 	this->pen.layer = 2;
 	const int count = int(in.options.size());
-	const bool picks = in.need == Need::Pick;
+	const bool files = in.need == Need::File, picks = in.need == Need::Pick || (files && count > 0);
 	/* As many columns as fit, and at most twelve below each other. */
 	double each = 150;
 	for (const Option &o : in.options) each = std::max(each, 24 + this->pen.Wide(this->Say(o.text), 16, true) + (Is(o.icon) ? 28 : 0) + (o.colour >= 0 ? 22 : 0));
@@ -743,7 +743,7 @@ void Writer::Question()
 	};
 	const double foot = ay + ah - 50;
 	double bx = ax + 16;
-	switch (in.need) {
+	switch (picks ? Need::Pick : in.need) {
 		case Need::Pick:
 			for (int i = 0; i < count; i++) {
 				const Option &o = in.options[size_t(i)];
@@ -759,6 +759,7 @@ void Writer::Question()
 				const std::string t = o.text.empty() ? std::to_string(o.value) : this->Say(o.text);
 				this->pen.Text(this->pen.Cut(t, ox + each - 8 - tx, 16, true), tx, oy + 16, 16, InkOf(skin), true);
 			}
+			if (files) bx += give("Open the folder", "Load", Hit::READY, bx, foot, Skin::Button, true);
 			give("Cancel", "", Hit::CANCEL, bx, foot, Skin::Button, true);
 			break;
 		case Need::Text: {
@@ -787,6 +788,11 @@ void Writer::Question()
 			break;
 		case Need::Key:
 			this->pen.Text(this->Say("Press the key, alone or with Ctrl, Shift or Alt"), ax + 16, y + 11, 16, Ink::Soft);
+			give("Cancel", "", Hit::CANCEL, bx, foot, Skin::Button, true);
+			break;
+		case Need::File:
+			this->pen.Text(this->Say("There is no such file in the folder yet"), ax + 16, y + 11, 16, Ink::Soft);
+			bx += give("Open the folder", "Load", Hit::READY, bx, foot, Skin::Main, true);
 			give("Cancel", "", Hit::CANCEL, bx, foot, Skin::Button, true);
 			break;
 		default:

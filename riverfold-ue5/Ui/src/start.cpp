@@ -1,5 +1,6 @@
 // Riverfold: the window for a new game, and the small map in it. See rvui/start.h.
 #include "knobs.h"
+#include "rvui/heights.h"
 #include "rvui/start.h"
 #include <algorithm>
 #include <cmath>
@@ -106,6 +107,15 @@ std::shared_ptr<const Sketch> DrawSketch(const MapChoices &choices, const Parall
 
 static constexpr int32_t SIDES[] = {MapChoices::ANY_SIDES, 0, MapChoices::NORTH | MapChoices::EAST | MapChoices::SOUTH | MapChoices::WEST, MapChoices::NORTH, MapChoices::EAST, MapChoices::SOUTH, MapChoices::WEST, MapChoices::NORTH | MapChoices::SOUTH, MapChoices::EAST | MapChoices::WEST};
 static constexpr int32_t SIZES[] = {2, 4, 8, 16, 32};
+static constexpr int32_t TOPS[] = {50, 100, 150, 200, 300, 400, 600, 800, 1000, 1500, 2000, 3000}; ///< Metres.
+
+/** Others may still draw the old picture, so a changed one is another one. */
+template <class Change> static void WithPicture(MapChoices &map, Change &&change)
+{
+	auto now = std::make_shared<HeightPicture>(*map.picture);
+	change(*now);
+	map.picture = std::move(now);
+}
 
 /** Something of the land as a row. */
 static Knob MapKnob(const MapChoices &map, int32_t id, const char *name, const char *help, int32_t value, int32_t normal, std::vector<const char *> words, void (*change)(MapChoices &, int32_t))
@@ -160,6 +170,20 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 	auto open = [&](Window which) { Ask a; a.window = which; a.company = ask.company; a.player = ask.player; a.taste = ask.taste; return Go(a); };
 	go.buttons.push_back(Press(4, "Rules", "All rules", "Every rule of the next game: loans, prices, trains, disasters", open(Window::Settings)));
 	go.buttons.push_back(Press(5, "Addons", "Add-ons", "What the next game brings along", open(Window::AddOns)));
+	Input file;
+	file.need = Need::File; file.question = "Choose a PNG in which light is high and dark is low"; file.text = "png";
+	Button heights = Press(6, "Heights", m.picture ? "Another picture" : "From a picture", "Make the land from a picture of heights, such as one of a real place", file, [m](const Given &g) {
+		Act a;
+		HeightPicture picture;
+		if (m.picture) { picture.highest = m.picture->highest; }
+		if (const std::string no = ReadHeights(g.text, picture); !no.empty()) { a.run = [no] { return no; }; return a; }
+		a.map = m;
+		UseHeights(*a.map, std::move(picture));
+		return a;
+	});
+	heights.pressed = m.picture != nullptr;
+	go.buttons.push_back(std::move(heights));
+	if (m.picture) { Act made; made.map = m; made.map->picture = nullptr; go.buttons.push_back(Press(7, "Bin", "Without the picture", "The game makes the land again", made)); }
 	s.parts.push_back(go);
 
 	Part tabs;
@@ -208,6 +232,21 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 		default:
 			for (Setting which : {Setting::FirstYear, Setting::LastYear, Setting::DayLength, Setting::StartLoan, Setting::Unlimited, Setting::Creative, Setting::Rivals, Setting::RivalSkill, Setting::RivalNature, Setting::RivalMonths}) rule(int32_t(which) + 1);
 			break;
+	}
+	if (m.picture) {
+		if (ask.tab == 0) {
+			const HeightPicture &p = *m.picture;
+			int32_t top = 0;
+			for (int32_t i = 1; i < int32_t(std::size(TOPS)); i++) if (std::abs(TOPS[i] - p.highest) < std::abs(TOPS[top] - p.highest)) top = i;
+			std::vector<Knob> own;
+			std::swap(own, all);
+			add(230, "Highest place", "How high the lightest part of the picture is.", top, 5, {"50 m", "100 m", "150 m", "200 m", "300 m", "400 m", "600 m", "800 m", "1,000 m", "1,500 m", "2,000 m", "3,000 m"}, [](MapChoices &c, int32_t v) { WithPicture(c, [v](HeightPicture &x) { x.highest = TOPS[v]; }); });
+			Knob &sea = add(231, "Water", "The dark part of the picture that lies under water.", (p.sea_level * 100 + 32767) / 65535, 1, {}, [](MapChoices &c, int32_t v) { WithPicture(c, [v](HeightPicture &x) { x.sea_level = uint16_t(v * 65535 / 100); }); });
+			sea.most = 90; sea.step = 1;
+			add(232, "Turned", "Which side of the picture is north.", p.turns % 4, 0, {"As it is", "A quarter to the left", "Upside down", "A quarter to the right"}, [](MapChoices &c, int32_t v) { if ((c.picture->turns ^ v) & 1) std::swap(c.width, c.depth); WithPicture(c, [v](HeightPicture &x) { x.turns = uint8_t(v); }); });
+			all.insert(all.end(), own.begin(), own.end());
+		}
+		for (Knob &k : all) for (int32_t id : {202, 205, 210, 211, 213}) if (k.id == id) k.why = "The picture decides this.";
 	}
 	if (int32_t(m.names) > 6) for (Knob &k : all) if (k.id == 222) { k.words.push_back("From an add-on"); k.value = k.most = 7; }
 	Part list = KnobTable();

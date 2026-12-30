@@ -300,6 +300,7 @@ Sheet Make(const Shelf &shelf, const Ask &ask)
 		case Window::Music: s = MakeMusic(ask); break;
 		case Window::Keys: s = MakeKeys(ask); break;
 		case Window::NewGame: s = MakeNewGame(shelf, ask); break;
+		case Window::Reports: s = MakeReports(shelf, ask); break;
 		default: s.gone = true;
 	}
 	if (ask.taste) Dress(ask.taste->style, s);

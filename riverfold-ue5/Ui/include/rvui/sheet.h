@@ -50,6 +50,7 @@ enum class Window : uint16_t {
 	RailBar = 320, RoadBar = 321, TramBar = 322, WaterBar = 323, AirBar = 324, LandBar = 325,
 	Draw = 326, PlaceDepot = 327, PlaceStation = 328, PlaceStop = 329, PlaceSignals = 330, PlaceDock = 331, PlaceAirport = 332, Mould = 333,
 	NewGame = 334,                         ///< The next world, from the shelf: see start.h.
+	Reports = 335,                         ///< What happened before the game stopped, from the shelf: see black_box.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -214,8 +215,10 @@ struct Act {
 	std::optional<rv::MapChoices> map;     ///< The land of the next game: put it in Shelf::map, and draw its picture again. See start.h.
 	bool start = false;                    ///< Begin the next game: GameLoop::New(NextWorld(...)).
 	bool open_music = false;               ///< Show OwnMusic::Folder() in the file window of the computer.
+	enum class Reports : uint8_t { No, Folder, Write, Drop, COUNT } reports = Reports::No; ///< BlackBox: show its folder, Report(), or Drop(report). Afterwards fill the shelf again.
+	std::string report;
 	bool frames_back = false;              ///< Frames::Clear(), and put the open windows where they usually are.
-	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && !this->map && !this->start; }
+	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -230,7 +233,7 @@ enum class Need : uint8_t {
 	Station,     ///< Given::id: a click on a station.
 	Area,        ///< Given::area: 3 to 60 corners, each a click on the map. A double click or a click on the first one ends it.
 	Key,         ///< Given::text is the code of a key, from Keyboard::Catch() of keys.h. `text` is that of now. Escape: nothing happens.
-	File,        ///< Given::text is all that is in a file that the player chooses. `text` says which: "txt" or "png".
+	File,        ///< Given::text is all that is in a file that the player chooses. `text` says which: "txt" or "png". With files.h the player picks one from a folder; READY opens that folder.
 	COUNT
 };
 struct Option { int64_t value = 0; const char *icon = ""; std::string text{}; bool enabled = true; std::string why{}; bool now = false; int32_t colour = -1; }; ///< Now: what it is at this moment. Colour: a number in the palette for companies.
