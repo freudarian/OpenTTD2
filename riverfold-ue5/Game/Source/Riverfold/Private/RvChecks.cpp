@@ -697,7 +697,7 @@ void ARvPlayer::PressChecks(float Delta)
 			};
 			Do([this, Check, Note, Mouths] {
 				TArray<uint32> Towns;
-				World->WithWorld([&](const rv::World& W) { if (W.Cities()) for (const auto& [Id, T] : W.Cities()->list) Towns.Add(Id); });
+				World->WithWorld([&](const rv::World& W) { if (W.Cities()) for (const auto& C : W.Cities()->list) Towns.Add(C.first); });
 				if (Mouths().IsEmpty()) World->Do(EconomyCommand{ChangeSetting{Setting::Creative, 1}});
 				int32 Grown = 0;
 				for (; Grown < 60 && Towns.Num() && Mouths().IsEmpty(); Grown++) World->Do(TownCommand{GrowTown{Towns[Grown % Towns.Num()], 50}});
