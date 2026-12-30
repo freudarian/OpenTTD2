@@ -195,7 +195,8 @@ void ARvPlayer::Play(float Delta)
 	const bool bOnMap = MapMouse(bMouse, Now, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Turned);
 	bOverBar |= bOnMap;
 	/* A bar in a window that is pulled along with the mouse. What costs something waits until it is let go. */
-	if (UiSlid && (bUiSlidLast || UiSlid->Act.commands.empty())) { const FUiAct Copy = *UiSlid; UiSlid.Reset(); DoUi(Copy.Act, Copy.Slot, Copy.bInPlace); }
+	DoLater();
+	if (UiSlid && (bUiSlidLast || UiSlid->Act.commands.empty())) { const FUiAct Copy = *UiSlid; UiSlid.Reset(); rvui::Given Given; Given.number = UiSlideNumber; DoClick(Copy, Given); }
 	/* What was drawn last lies on top. */
 	if (bMouse && !bOnMap) for (int32 i = Buttons.Num() - 1; i >= 0; i--)
 	{
@@ -1757,7 +1758,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;
 	const bool bAlone = DrawEyes(*P, S);
-	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
+	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
 	DrawFloats(*P, S);
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);

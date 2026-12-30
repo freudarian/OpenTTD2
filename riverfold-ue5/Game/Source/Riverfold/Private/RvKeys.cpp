@@ -481,7 +481,7 @@ void ARvPlayer::HoldLoad(APlayerController* PC, const FVector2D& At, bool bCover
 		/* It was a click after all. */
 		const TOptional<FUiAct> Click = K.Click;
 		DropLoad();
-		if (Click) DoUi(Click->Act, Click->Slot, Click->bInPlace);
+		if (Click) DoClick(*Click, {});
 		return;
 	}
 	rvui::Spot Spot;
@@ -512,7 +512,7 @@ void ARvPlayer::HoldLoad(APlayerController* PC, const FVector2D& At, bool bCover
 	if (!Landing.ok) { if (!Landing.tip.empty()) Tell(Words(Landing.tip), false); return; }
 	if (Landing.ask)
 	{
-		UiAsked = *Landing.ask;
+		UiAsked = *Landing.ask; UiAskedOn = rvui::Clicked();
 		UiAskedSlot = On; bUiAsked = true;
 		UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiFigures.clear();
 		UiArea.clear();

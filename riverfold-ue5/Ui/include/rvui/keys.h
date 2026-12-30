@@ -27,7 +27,7 @@ enum class Deed : uint16_t {
 	/* While something is placed: a depot, a station, signals. */
 	TurnIt, TurnBack, More, Fewer, NextSort,
 	/* Windows. */
-	Help, Map, Money, Towns, Industries, Stations, News, Vehicles, Trains, RoadVehicles, Ships, Aircraft, Groups, Company, Graphs, League, Subsidies, Goals, Settings, Chat, Credits, CloseAll,
+	Help, Map, Money, Towns, Industries, Stations, News, Vehicles, Trains, RoadVehicles, Ships, Aircraft, Groups, Company, Graphs, League, Subsidies, Goals, Settings, Chat, Credits, CloseAll, Inspect, Console, ///< The last two only with Taste::makers. The console is a matter of the game: see console.h.
 	/* The game. */
 	Pause, Faster, Slower, Save, Load,
 	/* Music. */

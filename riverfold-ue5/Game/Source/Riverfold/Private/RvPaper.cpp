@@ -411,6 +411,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 					break;
 				default: break;
 			}
+			if (Does && !Does->Act.commands.empty()) Does->On = rvui::WhereIs(Sheet, Hit.button, Hit.act);
 			Drawn.Acts.push_back(std::move(Does));
 		}
 		/* What lies under the mouse now can be another place than before: then once more. */
@@ -465,7 +466,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		else if (Hit->button)
 		{
 			const int64 Number = Page.SlideTo(*Hit, Here.X);
-			if (Number != P.UiSlideNumber) { P.UiSlideNumber = Number; rvui::Given Given; Given.number = Number; P.UiSlid = ARvPlayer::FUiAct{Hit->button->Do(Given), Slot, false}; }
+			if (Number != P.UiSlideNumber) { P.UiSlideNumber = Number; rvui::Given Given; Given.number = Number; P.UiSlid = ARvPlayer::FUiAct{Hit->button->Do(Given), Slot, false}; P.UiSlid->On = rvui::WhereIs(Sheet, Hit->button, nullptr); }
 			P.bUiSlidLast = !bDown;
 			if (!bDown) P.UiSlides = -1;
 		}
@@ -493,7 +494,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		else if (!bFree || !Hit.enabled) {}
 		else if (Hit.what == rvui::Hit::What::Give) { Does = ERvAct::UiGive; Value = Hit.give; }
 		else if (Drawn.Acts[i]) { P.UiActs.push_back(*Drawn.Acts[i]); Value = int32(P.UiActs.size()) - 1; }
-		else if (Hit.what == rvui::Hit::What::Button && Hit.button) { P.UiNeeds.push_back({*Hit.button, Slot}); Value = -int32(P.UiNeeds.size()); }
+		else if (Hit.what == rvui::Hit::What::Button && Hit.button) { P.UiNeeds.push_back({*Hit.button, Slot}); P.UiNeedsOn.push_back(rvui::WhereIs(Sheet, Hit.button, nullptr)); Value = -int32(P.UiNeeds.size()); }
 		P.Buttons.Add({Box, Does, Value});
 		if (Hit.spot) Lies(Box, Hit.row, Hit.cell, Hit.id, Hit.what == rvui::Hit::What::Button || Hit.what == rvui::Hit::What::Slide);
 	}

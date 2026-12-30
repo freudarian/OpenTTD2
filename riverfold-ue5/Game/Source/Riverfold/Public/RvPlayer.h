@@ -9,6 +9,7 @@
 #include "RvSim.h"
 #include "rvui/tools.h"
 #include "rvui/drag.h"
+#include "rvui/later.h"
 #include "rvui/keys.h"
 #include "rvui/bars.h"
 #include "rvui/first.h"
@@ -17,6 +18,7 @@
 #include "rvui/page.h"
 #include "rvui/ticker.h"
 #include "rvui/frames.h"
+#include <deque>
 #include <filesystem>
 #include <map>
 #include "RvPlayer.generated.h"
@@ -150,7 +152,7 @@ public:
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
 	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false, bShelf = false; float Scroll = 0, Most = 0, TableTop = 0, TableEnd = 0; rvui::Size Size; rvui::Window SizeOf = rvui::Window::None; rvui::Screen Screen; TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Own; }; ///< Size: what the player made of it, in units. Wide 0: as it is by itself. ///< bShelf: from the shelf and not from a world, and then what it shows is in Own. Scroll and most: units, when it is higher than the screen. Table: where the long list is, on the screen.
-	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; };
+	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; rvui::Clicked On; };
 	TArray<FPane> Panes;                     ///< The open windows. The last one lies on top.
 	bool bUi = false, bUiAsked = false;      ///< A window is open. A button waits for an answer.
 	rvui::Button UiAsked;                    ///< The button that waits for a text, a number, a choice, or a click on the map.
@@ -164,6 +166,8 @@ public:
 	std::vector<rvui::Vec2> UiArea;          ///< Corners clicked so far, for a question about an area.
 	std::vector<FUiAct> UiActs;              ///< What each thing that was drawn does: the value of its button is the place here.
 	std::vector<std::pair<rvui::Button, int32>> UiNeeds; ///< Buttons that ask something first, with their window: value -1 is the first one.
+	std::vector<rvui::Clicked> UiNeedsOn;    ///< Where each of them stands.
+	rvui::Clicked UiAskedOn;                 ///< And the one that waits for an answer.
 	struct FUiSpot { FBox2D Box; int32 Slot = -1; rvui::Spot Spot; bool bButton = false; };
 	TArray<FUiSpot> UiSpots;                 ///< Rows, cells and buttons of the windows as they were drawn, for dragging. The last one lies on top.
 	int32 UiDrag = -1, UiOver = -1;          ///< The window that is pulled by its head, and the one under the mouse.
@@ -211,8 +215,15 @@ public:
 	uint32 VehicleNear(const FVector2D& At, int32 Sort) const;
 	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
 	/** A click of a window that is being carried out. As a guest it waits for the host after each command, because the next one may need what the last one made. */
-	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false, bShelf = false, bBench = false; std::vector<rvui::Mark> Marks; /* On the land as long as the host has not answered. */ std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
+	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false, bShelf = false, bBench = false, bFirst = false; double Since = 0; std::vector<rvui::Mark> Marks; /* On the land as long as the host has not answered. */ std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
 	std::map<uint32, FUiWork> UiWaits;       ///< By the number of the command that is under way.
+	/* Clicks of a guest that wait until the command before them has come back: rvui/later.h. */
+	struct FUiLater { int32 Slot = -1; rvui::Clicked On; rvui::Given Given; };
+	std::deque<FUiLater> UiLater;
+	TArray<FVector> HandLater;               ///< Places where the tool Add stops was clicked in that time.
+	bool UiMustWait() const;                 ///< A command is under way whose result the next click has to see.
+	void DoLater();
+	void DoClick(const FUiAct& Click, const rvui::Given& Given); ///< At once, or when the command before it has come back.
 	bool GoOnUi(FUiWork Work);
 	void HearUi(FUiWork& Work, const rv::Result& R);
 	void KeepUi(const rvui::Act& Act);

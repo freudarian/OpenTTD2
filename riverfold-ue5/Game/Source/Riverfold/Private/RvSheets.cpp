@@ -212,10 +212,12 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 {
 	if (!HasHand()) return;
 	HandWait += Delta;
+	FVector Here = At;
+	bool bHere = bOver;
 	auto Look = [&](bool bPressed) {
 		const bool bOfBar = Bench.hand.has_value();
 		rvui::Mouse Now;
-		Now.at = {At.X, At.Y}; Now.over = bOver && !OnMap(); Now.down = bPressed; Now.far = Distance; Now.seconds = HandWait; Now.other = bOther;
+		Now.at = {Here.X, Here.Y}; Now.over = bHere && !OnMap(); Now.down = bPressed; Now.far = Distance; Now.seconds = HandWait; Now.other = bOther;
 		HandWait = 0;
 		rvui::Reply R = World->UseHand(bOfBar ? *Bench.hand : Hand, Now);
 		if (bOfBar) Bench.hand = R.hand; else Hand = R.hand;
@@ -230,7 +232,7 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 			bBenchActs = false;
 			if (bOfBar && !R.act.commands.empty()) { BenchDone += bOk; World->WithWorld([&](const rv::World& W) { Bench.Built(W, bOk); }); SyncBench(); }
 		}
-		if (R.ask && HasHand()) { UiAsked = *R.ask; UiAskedSlot = Slot; bUiAsked = true; UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiFigures.clear(); UiArea.clear(); }
+		if (R.ask && HasHand()) { UiAsked = *R.ask; UiAskedSlot = Slot; UiAskedOn = rvui::Clicked(); bUiAsked = true; UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiFigures.clear(); UiArea.clear(); }
 		/* What a click would do now, when that may have changed. */
 		if (HasHand()) World->WithWorld([&](const rv::World& W) {
 			const rvui::Thought T = rvui::Think(W, Bench.hand ? *Bench.hand : Hand);
@@ -241,6 +243,25 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 	};
 	World->Pondered(SeenTurn, Seen);
 	const FRvSlow Slow(TEXT("hand"));
+	/* An order that a guest gave comes into the list when the host has answered. The next stop goes behind it, so that click waits: made now, it would take its place. */
+	if (InHand() == rvui::Window::AddOrders)
+	{
+		if (UiMustWait())
+		{
+			if (bHit && bOver && !bHandDown) bHandDown = true;
+			if (bHandDown && !bDown) { bHandDown = false; if (bOver && HandLater.Num() < 16) HandLater.Add(At); }
+			return;
+		}
+		if (HandLater.Num())
+		{
+			Here = HandLater[0]; bHere = true;
+			HandLater.RemoveAt(0);
+			Look(true);
+			if (HasHand()) Look(false);
+			return;
+		}
+	}
+	else HandLater.Reset();
 	/* A short click can go down and up within one frame: the tool sees both. */
 	if (bHit && bOver && !bHandDown) { bHandDown = true; Look(true); }
 	if (HasHand() && bHandDown && !bDown) { bHandDown = false; Look(false); }
@@ -311,10 +332,41 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 	if (World->IsGone()) return true; // It was the way out of this world.
 	FUiWork Work;
 	Work.bBench = bBenchActs;
+	Work.bFirst = !bBenchActs || InHand() == rvui::Window::AddOrders; // Lines and stations are drawn by their places, so those need not wait for each other.
+	Work.Since = FPlatformTime::Seconds();
 	if (bBenchActs && Seen.ok) Work.Marks = Seen.marks;
 	Work.bShelf = Panes.IsValidIndex(PaneOf(Slot)) && Panes[PaneOf(Slot)].bShelf; // Rules of the next game: no world hears of them.
 	Work.Act = Act; Work.Slot = Slot; Work.bInPlace = bInPlace; Work.List = Act.commands;
 	return GoOnUi(MoveTemp(Work));
+}
+
+bool ARvPlayer::UiMustWait() const
+{
+	/* Not for ever: a host that doesn't answer for five seconds must not make the windows dead. */
+	const double Now = FPlatformTime::Seconds();
+	for (const auto& [Number, Work] : UiWaits) if (Work.bFirst && Now - Work.Since < 5) return true;
+	return false;
+}
+
+void ARvPlayer::DoClick(const FUiAct& Click, const rvui::Given& Given)
+{
+	if (!Click.On || Click.Act.commands.empty() || !(UiMustWait() || UiLater.size())) { DoUi(Click.Act, Click.Slot, Click.bInPlace); return; }
+	if (UiLater.size() < 16) UiLater.push_back({Click.Slot, Click.On, Given});
+}
+
+/** The answer is there: the next click that waited, in its window as it is now. */
+void ARvPlayer::DoLater()
+{
+	while (!UiLater.empty() && !UiMustWait())
+	{
+		const FUiLater Next = UiLater.front();
+		UiLater.pop_front();
+		const int32 Index = PaneOf(Next.Slot);
+		if (Index < 0) continue;
+		std::optional<rvui::Act> Act;
+		World->WithWorld([&](const rv::World& W) { Act = rvui::Again(rvui::Make(W, Panes[Index].Ask), Next.On, Next.Given); });
+		if (Act) DoUi(*Act, Next.Slot);
+	}
 }
 
 /** What became of one command of a click. */
@@ -346,6 +398,7 @@ bool ARvPlayer::GoOnUi(FUiWork Work)
 		Work.List = Work.Act.with_new(Work.Made);
 		Work.Next = 0;
 	}
+	if (!Work.bOk && Work.bFirst) { UiLater.clear(); HandLater.Reset(); } // What was clicked after it was meant for a world where it had worked.
 	EndUi(Work);
 	return Work.bOk;
 }
@@ -375,7 +428,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	if (bOk) for (const rv::Command& C : Act.commands) if (const auto* What = std::get_if<rv::StationCommand>(&C.what)) if (const auto* Look = std::get_if<rv::SetStyle>(What))
 		if (const auto& Infos = World->Now().Infos) if (const FRvStationInfo* I = Infos->Stations.FindByPredicate([&](const FRvStationInfo& S) { return S.Id == Look->station; })) World->Redraw(I->Place, 400);
 	if (!bOk) { if (!Act.quiet) Tell(Told.IsEmpty() ? TEXT("That is not possible") : Told, false); }
-	else if (!Told.IsEmpty()) Tell(Told, true);
+	else if (!Told.IsEmpty() && !Act.calm) Tell(Told, true);
 	else if (!Act.done.empty()) Tell(Words(Act.done), true);
 	if (bOk && Act.keep) KeepUi(Act);
 	if (Act.taste)
@@ -429,13 +482,14 @@ void ARvPlayer::PressUi(int32 Value)
 		if (Value >= int32(UiActs.size())) return;
 		const FUiAct Copy = UiActs[Value];
 		FrontPane(PaneOf(Copy.Slot));
-		DoUi(Copy.Act, Copy.Slot, Copy.bInPlace);
+		DoClick(Copy, {});
 		return;
 	}
 	const int32 i = -Value - 1;
 	if (i >= int32(UiNeeds.size())) return;
 	UiAsked = UiNeeds[i].first;
 	UiAskedSlot = UiNeeds[i].second;
+	UiAskedOn = i < int32(UiNeedsOn.size()) ? UiNeedsOn[i] : rvui::Clicked();
 	if (UiAsked.input.need == rvui::Need::File) LookForFiles();
 	FrontPane(PaneOf(UiAskedSlot));
 	bUiAsked = true;
@@ -476,7 +530,7 @@ void ARvPlayer::GiveUi(int32 Value)
 		if (Value < 0 || Value >= int32(UiFiles.size())) return;
 		if (const std::string No = rvui::ReadFile(UiFiles[Value], Given.text); !No.empty()) { Tell(Words(No), false); return; }
 	}
-	DoUi(UiAsked.Do(Given), UiAskedSlot);
+	DoClick({UiAsked.Do(Given), UiAskedSlot, false, UiAskedOn}, Given);
 }
 
 /** The station nearest to a click: a platform, a stop at the kerb or a dock. 0: none near enough. */
@@ -533,7 +587,7 @@ void ARvPlayer::AnswerOnMap(const FVector2D& At)
 		Given.area = UiArea;
 	}
 	bUiAsked = false;
-	DoUi(UiAsked.Do(Given), UiAskedSlot);
+	DoClick({UiAsked.Do(Given), UiAskedSlot, false, UiAskedOn}, Given);
 }
 
 /** Letters for a field. True while a field is open: then no key does anything else. */
@@ -717,7 +771,7 @@ void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
 /** All open windows, the oldest first, and the question that waits for a click on the map. */
 void ARvHud::DrawUi(ARvPlayer& P, float S)
 {
-	P.UiActs.clear(); P.UiNeeds.clear(); P.UiSpots.Reset();
+	P.UiActs.clear(); P.UiNeeds.clear(); P.UiNeedsOn.clear(); P.UiSpots.Reset();
 	P.UiOver = -1;
 	ON_SCOPE_EXIT { P.bUiHeld = GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton); if (!P.bUiHeld && P.PaneOf(P.UiSlides) < 0) P.UiSlides = -1; };
 	if (!P.bUi && !P.bUiAsked) return;

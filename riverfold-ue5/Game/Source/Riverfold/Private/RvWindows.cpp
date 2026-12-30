@@ -58,7 +58,7 @@ void ARvPlayer::AskHere()
 	Where.input.need = rvui::Need::Place;
 	Where.input.question = "What is here? Click on the land";
 	Where.then = [](const rvui::Given& Given) { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); return rvui::Go(rvui::HereAt(From, Given.place)); };
-	UiAsked = Where; UiAskedSlot = -1; bUiAsked = true;
+	UiAsked = Where; UiAskedSlot = -1; UiAskedOn = rvui::Clicked(); bUiAsked = true;
 	UiTyped.Empty(); UiNumber = 0; UiFigures.clear(); UiArea.clear();
 }
 
