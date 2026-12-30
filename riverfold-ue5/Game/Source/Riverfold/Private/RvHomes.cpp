@@ -1,4 +1,5 @@
 #include "RvHomes.h"
+#include "rvart/far.h"
 #include "rvart/place.h"
 #include "rvart/yard.h"
 #include "RvLines.h"
@@ -158,6 +159,12 @@ void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin)
 	}
 }
 
+bool RvFarTowns()
+{
+	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("RvFarTowns"));
+	return bOn;
+}
+
 art::PlatformSite RvPlatformOf(const Slab& S, art::V3 Paint)
 {
 	art::PlatformSite Site;
@@ -207,9 +214,11 @@ struct FBuilder
 	const Terrain& Land;
 	const Network& Net;
 	FRvHomes Out;
+	std::vector<art::Placement> Town; ///< What has a simple shape for far away, with -RvFarTowns.
 
 	void Add(const art::Placement& P)
 	{
+		if (RvFarTowns() && art::HasFar(P.piece)) Town.push_back(P);
 		Out.Where[P.piece].Add(PlaceOf(P));
 		const double Lamp = P.piece == art::piece::STREET_LAMP ? 4.3 : P.piece == art::piece::PLATFORM_LAMP ? 3.4 : P.piece == art::piece::PARAPET_LAMP ? 2.6 : P.piece == art::piece::WALL_LAMP ? 0.01 : 0;
 		if (Lamp > 0) Out.Lamps.Add(FVector(P.frame.o.x + P.frame.z.x * Lamp * P.scale + P.frame.x.x * 0.35, P.frame.o.y + P.frame.z.y * Lamp * P.scale + P.frame.x.y * 0.35, P.frame.o.z + P.frame.z.z * Lamp * P.scale));
@@ -1126,5 +1135,15 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	}
 	if (Fields.Indices.Num()) B.Out.Fields = FRvGpuMesh::Make(Fields, nullptr);
 	if (Bodies.Indices.Num()) B.Out.Bodies = FRvGpuMesh::Make(Bodies, nullptr);
+	/* A few pieces cost less as they are. */
+	if (B.Town.size() >= 40)
+	{
+		art::FarArt Far;
+		Far.origin = {B.Out.Origin.X / 100, B.Out.Origin.Y / 100, 0};
+		const art::FarTown Joined = art::JoinFar(B.Town, Far);
+		FRvMesh Mesh;
+		AddShape(Mesh, Joined.shape, FVector::ZeroVector);
+		if (Mesh.Indices.Num()) B.Out.Far = FRvGpuMesh::Make(Mesh, nullptr);
+	}
 	return MoveTemp(B.Out);
 }

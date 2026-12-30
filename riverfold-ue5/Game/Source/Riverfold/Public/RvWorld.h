@@ -81,6 +81,8 @@ struct FRvHomeCell
 	TMap<int32, FPart> Parts;        ///< KeptPlants holds the components.
 	URvPatchComponent* Fields = nullptr;
 	URvPatchComponent* Bodies = nullptr;
+	URvPatchComponent* Far = nullptr; ///< See FRvHomes::Far.
+	bool bFar = false;               ///< It can be seen now.
 };
 
 /** Pieces that move. They are collected again in each frame, and the instances only change where needed. */

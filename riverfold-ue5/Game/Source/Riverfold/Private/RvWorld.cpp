@@ -1,5 +1,6 @@
 #include "RvWorld.h"
 #include "RvNear.h"
+#include "rvart/far.h"
 #include "Async/ParallelFor.h"
 #include "Tasks/Task.h"
 #include "Components/DirectionalLightComponent.h"
@@ -1301,6 +1302,9 @@ void ARvWorld::UpdateHomes()
 		if (C.Content.Bodies) C.Content.Bodies->Upload();
 		if (C.Content.Bodies && !C.Bodies) C.Bodies = AddPatch(ArtMaterial, true);
 		if (C.Bodies) C.Bodies->Show(C.Content.Bodies, C.Content.Origin);
+		if (C.Content.Far) C.Content.Far->Upload();
+		C.bFar = false;
+		if (C.Far) C.Far->Show(nullptr, FVector::ZeroVector);
 	}
 	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < art::piece::COUNT; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
 	/* Metres up to which each level is shown. */
@@ -1328,12 +1332,19 @@ void ARvWorld::UpdateHomes()
 		}
 		if (Level > 0 && C.Asked != C.Wanted) bComplete = false;
 		if (C.Next >= art::piece::COUNT && Level != C.Level) { C.Level = Level; C.Next = 0; }
+		/* The simple shape comes before the pieces go, and stays until they are back. */
+		if (const bool bWant = C.Content.Far && (C.Level == 1 || (C.bFar && C.Next < art::piece::COUNT)); bWant != C.bFar)
+		{
+			C.bFar = bWant;
+			if (!C.Far) C.Far = AddPatch(ArtMaterial, true);
+			C.Far->Show(bWant ? C.Content.Far : nullptr, bWant ? C.Content.Origin : FVector::ZeroVector);
+		}
 		for (; C.Next < art::piece::COUNT && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
 		{
 			const int32 k = C.Next;
 			FRvHomeCell::FPart* Part = C.Parts.Find(k);
 			const TArray<FTransform>& Where = C.Content.Where[k];
-			if (Levels[k] > C.Level || Where.IsEmpty())
+			if (Levels[k] > C.Level || Where.IsEmpty() || (C.Level == 1 && C.Content.Far && art::HasFar(k)))
 			{
 				if (!Part) continue;
 				Part->Component->ClearInstances();

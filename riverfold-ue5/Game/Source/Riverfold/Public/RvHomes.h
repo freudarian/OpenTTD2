@@ -32,6 +32,7 @@ struct FRvHomes
 	TArray<FVector> Lamps;                     ///< Where lamps shine from, in metres.
 	TSharedPtr<FRvGpuMesh> Fields;             ///< The colour of the crops, for far away.
 	TSharedPtr<FRvGpuMesh> Bodies;             ///< Platforms, which bend with the tracks.
+	TSharedPtr<FRvGpuMesh> Far;                ///< All buildings of the square as one simple shape, for level 1. Only with -RvFarTowns.
 	FVector Origin = FVector::ZeroVector;
 	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
@@ -72,5 +73,7 @@ const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** The colour of a company: the first one keeps the green of the game, the others get their own. */
 rv::art::V3 RvPaint(uint8 Company);
 FLinearColor RvPaintColour(uint8 Company);
+/** Whether towns far away are one simple shape for each square. Off, until somebody measured it: -RvFarTowns. */
+bool RvFarTowns();
 /** How near a piece must be: 0 and 1 always, 2 within about a kilometre, 3 close by. */
 int32 LevelOf(int32 Piece);
