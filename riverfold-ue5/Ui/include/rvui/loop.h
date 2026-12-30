@@ -50,7 +50,7 @@ public:
 	void Escape();                         ///< One of those two.
 	void New(NewWorld world);
 	void Load(const std::string &file);    ///< As in SavedGame::file.
-	void Save(const std::string &name = ""); ///< Under a name of the player. Empty: after the company and the day.
+	void Save(const std::string &name = ""); ///< Under a new name of the player: one that is there already is refused, see Over(). Empty: after the company and the day.
 	void QuickSave();
 	void QuickLoad();
 	void Remove(const std::string &file);  ///< Deletes a saved game.
@@ -163,6 +163,7 @@ private:
 	std::string Called() const;            ///< The usual name for a game of now.
 	std::string InUse(const std::string &file) const;
 	Sheet MakeSaves(const Ask &ask);
+	bool Known(const std::string &name, const std::string &except = "") const;
 	std::string FreeFile(const std::string &name) const;
 	void Keep(std::shared_ptr<const rv::Frozen> game, std::vector<uint8_t> book);
 	bool SaveAs(const std::string &file, const std::string &name, bool tell);
