@@ -288,6 +288,7 @@ public:
 	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiNow[RV_PANES]; uint32 UiNowVersion[RV_PANES] = {}; uint64 UiNowTick[RV_PANES] = {};
 	rvui::Hand TakeHand(const rvui::Ask& Ask);                          ///< A tool of the library Ui in the hand: see Docs/tools.md.
 	rvui::Reply UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse);
+	bool WithWorld(TFunctionRef<void(const rv::World&)> Work);           ///< Between two steps, on the thread of the game. False: there is no world yet.
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:
