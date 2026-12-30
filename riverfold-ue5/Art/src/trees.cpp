@@ -358,7 +358,7 @@ Shape WinterTree(int index)
 			if (i + 1 < all.size() && same(t.p[0], all[i + 1].p[0]) && same(t.p[2], all[i + 1].p[1])) {
 				const V3 at = t.p[0], way = t.p[2] - t.p[0], side = all[i + 1].p[2] - t.p[1];
 				if (r.Chance(keeps)) Leaf(s, at, Norm(way), t.n[0], Len(way) * .9, Len(side) * .7, Vary(dry, r, .2));
-				else if (r.Chance(.24)) Leaf(s, at - way * .6, Norm(way + V3{0, 0, .35 * Len(way)}), t.n[0], Len(way) * r.In(2.0, 3.2), std::max(.010, Len(side) * .10), Vary(twig, r, .16));
+				else if (r.Chance(kind == 4 ? .13 : .24)) Leaf(s, at - way * .6, Norm(way + V3{0, 0, .35 * Len(way)}), t.n[0], Len(way) * r.In(2.0, 3.2), std::max(.010, Len(side) * .10), Vary(twig, r, .16));
 				i++;
 			}
 			continue; // Also other green things, such as grass around the foot.
