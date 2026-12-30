@@ -27,6 +27,8 @@ public:
 	}
 
 private:
+	/** Dice for what must stay the same in all steps. The others depend on how many people and goods there are. */
+	Random Own(int what) const { return Random(this->a.seed * 7 + 311 + what * 1009); }
 	/** In which step a thing comes. */
 	enum Stage : int { Goods, Found, Bones, Walls, Roofs, Done };
 	const GreatArt &a;
@@ -147,7 +149,7 @@ private:
 		for (int i = 0; i < 4; i++) this->Foot(f.Turned(i * Pi / 2).Moved({2.5, 0, 0}), .85, order);
 		if (this->There(Roofs, order)) {
 			this->Add(piece::GREAT_TOWER + this->world, f, this->Paint());
-			const double hour = this->r.In(0, 2 * Pi);
+			const double hour = this->Own(2).In(0, 2 * Pi);
 			for (int i = 0; i < 4; i++) { const Frame c = f.Turned(i * Pi / 2).Moved({2.62, 0, GREAT_CLOCK}); this->Add(piece::WALL_CLOCK, c, PLAIN, PLAIN, 2.4); this->Add(piece::HAND_HOUR, c.Moved({.34, 0, 0}).Rolled(-hour), PLAIN, PLAIN, 2.4); this->Add(piece::HAND_MINUTE, c.Moved({.39, 0, 0}).Rolled(-hour * 12), PLAIN, PLAIN, 2.4); }
 			this->Lamp({x, y, 19.5}, 14);
 		} else if (this->There(Bones, order)) {
@@ -326,7 +328,7 @@ private:
 	void Stadium()
 	{
 		constexpr double OUT = GREAT_STAND + GREAT_TURN; const double hx = (this->D - 9) / 2, hy = this->W / 2 - 1.5, sx = hx - OUT, sy = hy - OUT, cx = -3.2, tall = 1.42;
-		const V3 club = this->world == 4 ? Rgb(0x5B8BD9) : this->Cloth(this->r.Below(4));
+		const V3 club = this->world == 4 ? Rgb(0x5B8BD9) : this->Cloth(this->Own(1).Below(4));
 		int n = 0; const int all = 2 * (static_cast<int>(std::lround(2 * sx / 6)) + static_cast<int>(std::lround(2 * sy / 6))) + 24;
 		auto part = [&](const Frame &field, double k, bool round, bool open) {
 			const double order = (n++ + .5) / all; const int piece = (round ? piece::GREAT_SEATS_ROUND : piece::GREAT_SEATS) + this->world;
@@ -422,6 +424,7 @@ private:
 		/* Trees: small in the step of the walls, and most of them later. A row stands around the edge. */
 		const auto free = [&](double x, double y, double room) { for (const Zone &q : taken) if (std::hypot(x - q.x, y - q.y) < q.r + room) return false; return true; };
 		const int row = static_cast<int>((this->D + this->W) / 7.5); int count = 0;
+		this->r = this->Own(3);
 		auto tree = [&](double x, double y, double size, double order) { const double yaw = this->r.In(0, 6); const int kind = this->Tree(this->r.Below(4)); if (!free(x, y, 1.1)) return; taken.push_back({x, y, 1.7}); count++; this->Put(Walls, order, kind, this->OnLand(x, y, yaw), PLAIN, PLAIN, size * (this->step < Done ? .75 : 1)); };
 		for (int i = 0; i < 2 * row; i++) { double u = (i + .5) / (2 * row) * 2 * (this->D + this->W); const double x1 = this->D / 2 - 3.2, y1 = this->W / 2 - 3.2; const double x = u < this->W ? x1 : u < this->W + this->D ? x1 - (u - this->W) * x1 * 2 / this->D : u < 2 * this->W + this->D ? -x1 : -x1 + (u - 2 * this->W - this->D) * x1 * 2 / this->D, y = u < this->W ? -y1 + u * 2 * y1 / this->W : u < this->W + this->D ? y1 : u < 2 * this->W + this->D ? y1 - (u - this->W - this->D) * 2 * y1 / this->W : -y1; const double size = this->r.In(.78, 1.05); tree(x, y, size, (i % 7) / 7.0); }
 		for (int i = 0; i < 260 && count < 66; i++) { const double x = this->r.Around(rx - 3), y = this->r.Around(ry - 3), size = this->r.In(.6, 1.0); tree(x, y, size, (i % 9) / 9.0); }

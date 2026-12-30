@@ -2072,12 +2072,21 @@ static void GreatWorks()
 		const double fall = size == 0 ? 0 : kind == 0 ? 3 : 1; ///< Of the land, to each side of the middle.
 		if (fall > 0) a.ground = [=](double x, double y) { return (kind == 0 ? 0 : -fall) - fall * x / (a.depth / 2) * .7 - fall * y / (a.width / 2) * .3; };
 		size_t last = 0; int same = 0;
+		a.step = GREAT_STEPS - 1; const SiteLook ready = BuildGreat(a);
 		for (int stage = 0; stage < (GREAT_STEPS - 1) * GREAT_PARTS + 1; stage++) {
 			a.step = stage / GREAT_PARTS; a.part = (stage % GREAT_PARTS + .5) / GREAT_PARTS;
 			if (a.step < GREAT_STEPS - 1) CHECK(GreatStage(a.step, a.part) == stage, "stage %d", stage);
 			const SiteLook l = BuildGreat(a);
 			same += l.still.size() == last; last = l.still.size(); most = std::max(most, last);
 			CHECK(last > 40 && l.crew.size() <= 60 && (a.step < GREAT_STEPS - 1 || l.crew.empty()), "great work %d in world %d, stage %d: %zu pieces, %zu people", kind, world, stage, last, l.crew.size());
+			/* What stands keeps its colour and its place until the end. */
+			if (stage % 5 == 4) for (const Placement &p : l.still) {
+				const bool part = p.piece >= piece::GREAT_BAY && p.piece < piece::GREAT_GROUND, tree = kind == 0 && (p.piece == piece::OAK || p.piece == piece::BIRCH || p.piece == piece::SPRUCE || p.piece == piece::PINE || p.piece == piece::PALM || p.piece == piece::LOLLY || p.piece == piece::CONE);
+				if (!part && !tree) continue;
+				const auto q = std::find_if(ready.still.begin(), ready.still.end(), [&](const Placement &o) { return o.piece == p.piece && Len(V3{o.frame.o.x - p.frame.o.x, o.frame.o.y - p.frame.o.y, 0}) < .01 && std::abs(o.frame.o.z - p.frame.o.z) < 1; });
+				CHECK(q != ready.still.end() || !tree, "a tree of the park moves");
+				if (q != ready.still.end()) CHECK(Len(q->tint - p.tint) < 1e-9, "great work %d in world %d, stage %d: %s changes its colour", kind, world, stage, PieceAt(p.piece).name.c_str());
+			}
 			if (stage % 7 == 3) CHECK(BuildGreat(a).still.size() == last, "a great work is always the same");
 			std::vector<Placement> all = l.still; for (const Mover &m : l.moving) all.push_back(m.part);
 			for (const Placement &p : all) {
