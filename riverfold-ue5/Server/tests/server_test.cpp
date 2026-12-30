@@ -180,6 +180,16 @@ static void Sealing()
 	for (int i = 0; i < 40; i++) r.Type("status");
 	e.For(100);
 	Check(r.Stands() == Remote::State::In || r.Stands() == Remote::State::Ended, "a flood of lines does no harm: " + r.Why());
+	{
+		/* Silent strangers take all places. */
+		on::Wire quiet;
+		for (int i = 0; i < 12; i++) quiet.Dial("127.0.0.1:" + std::to_string(port));
+		e.For(40);
+		Remote &owner = e.Call(port);
+		e.Until([&] { return owner.Stands() == Remote::State::NeedsPassword; });
+		owner.Password("a long password");
+		Check(e.Until([&] { return owner.Stands() == Remote::State::In; }), "twelve silent strangers do not keep the owner out: " + owner.Why());
+	}
 	Remote &last = e.Call(port);
 	e.Until([&] { return last.Stands() == Remote::State::NeedsPassword; });
 	last.Password("a long password");

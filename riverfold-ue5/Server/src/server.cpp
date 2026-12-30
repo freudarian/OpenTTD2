@@ -403,6 +403,7 @@ std::string Server::Flush()
 	this->desk.Tell(text);
 	if (this->screen.size() + text.size() < MOST_KEPT) this->screen += text;
 	if (!this->plan.log || this->written > MOST_LOG) return text;
+	if (!this->written) OwnFile(this->folder / "log.txt"); // The chat of the players is in it.
 	std::ofstream out(this->folder / "log.txt", std::ios::binary | std::ios::app);
 	if (!this->written) { out.seekp(0, std::ios::end); this->written = size_t(std::max<std::streamoff>(out.tellp(), 0)); }
 	out << text;

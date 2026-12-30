@@ -18,6 +18,7 @@ struct Keys {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.game, s.managers, s.control); }
 };
 bool ReadKeys(const std::filesystem::path &folder, Keys &out); ///< False: the file is damaged. Without a file there are no passwords, and that is good.
+void OwnFile(const std::filesystem::path &file); ///< Makes this file, if it is not there, so that only its owner can open it.
 std::string WriteKeys(const std::filesystem::path &folder, const Keys &keys); ///< Gives what went wrong, or nothing.
 
 /** Chooses a password: "game" to come in, "managers" to look after the game from within, "control" from outside. Empty: none. Gives what is wrong, or nothing. */
