@@ -488,6 +488,9 @@ bool Traffic::Jammed(const Mover &m) const
 static double SafeSpeed(double gap, double other) { const double b = ROAD_BRAKE * REACTION; return std::max(0.0, std::sqrt(b * b + other * other + 2 * ROAD_BRAKE * std::max(0.0, gap)) - b); }
 static double Towards(double rest) { return rest <= 0 ? 0 : std::max(0.15, std::sqrt(2 * ROAD_EASE * rest)); }
 
+/** Seconds until who overtakes is so far to the side that it no longer touches the one in front. */
+static double AsideIn(const Mover &m) { return std::max(0.0, PASS_CLEAR - std::abs(m.shift)) / (SIDEWAYS * 1.6); }
+
 /** The highest speed that is safe now. @param stop_at Along the last lane, or below 0. @param rest Metres to a place that it may not pass. */
 double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 {
@@ -553,6 +556,11 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 		if (last && stop_at >= 0) line(away(stop_at));
 	}
 	if (m.passed_by) allowed = std::min(allowed, m.pass_speed);
+	/* Who begins to pass is still behind the other until it has moved aside. */
+	if (passed && m.way.back().queue >= 0 && passed->way.back().queue == m.way.back().queue) {
+		const double gap = this->PlaceIn(*passed, m.way.back().queue) - passed->body - this->PlaceIn(m, m.way.back().queue), aside = AsideIn(m);
+		if (gap > 0 && aside > 0) allowed = std::min(allowed, passed->speed + std::max(0.0, gap - 0.5) / aside);
+	}
 	if (m.passes) for (const Borrowed &b : m.borrowed) {
 		const double length = this->lanes->Of(b.lane.edge)->length;
 		line(length - b.from - 3 - this->PlaceIn(m, m.way.back().queue));
@@ -630,6 +638,7 @@ void Traffic::Overtake(Mover &m, double, const Mover &)
 	const double place = this->PlaceIn(m, s.queue), front = this->PlaceIn(u, s.queue), gap = front - u.body - place;
 	const double fast = std::min(m.top, street.speed) * 0.85;
 	if (gap > 12 + m.speed * 1.5 || place - m.body < s.from || u.speed > fast - PASS_FASTER || u.passed_by || u.passes || u.old_lane >= 0 || u.way.back().queue != s.queue || !u.borrowed.empty()) return;
+	if ((m.speed - u.speed) * AsideIn(m) > gap - 0.5) return; // It would touch the one in front before it is beside it.
 	/* Not somebody who waits for a crossing or a gate, or is about to leave its stop. */
 	const RoadVehicle *v = this->Company(u);
 	const bool stands = v && (v->state == TrainState::Broken || v->state == TrainState::AtStation || v->stopped);

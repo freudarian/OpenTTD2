@@ -204,6 +204,7 @@ constexpr double REACTION = 0.6;          ///< Seconds. With it a queue leaves a
 constexpr double ROAD_GAP = 2.0;          ///< Metres between two vehicles that stand.
 constexpr double STOP_LINE = 0.8;         ///< Metres before the crossing where the first one stands.
 constexpr double SIDEWAYS = 1.3;          ///< Metres a second to the side while changing lanes: two and a half seconds.
+constexpr double PASS_CLEAR = 2.3;        ///< Metres to the side where two vehicles no longer touch.
 constexpr double PASS_MOST = 190;         ///< Metres of the other lane that somebody borrows to overtake.
 constexpr double PASS_FASTER = 2.5;       ///< m/s. With less difference nobody overtakes.
 constexpr double ROAD_QUICKEST = 1.6;     ///< m/s2 for getting going, with people standing in the bus.
