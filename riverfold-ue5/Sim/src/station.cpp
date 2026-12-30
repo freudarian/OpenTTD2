@@ -480,6 +480,7 @@ void Stations::Rate(Station &s, Economy &economy)
 		int32_t waiting = s.waiting.Amount(kind);
 		if (waiting > 0) {
 			int64_t part = int64_t(110 - SpecOf(kind).waits) * (1000 - r.rating) * (waiting > 2 * std::max(r.in_month, 30) ? 3 : 1); // Of 5,000,000.
+			if (kind == Cargo::People && s.arrived >> int(Fleet::Ships) & 1) part /= DOCK_PATIENCE;
 			int32_t gone = std::min(Portion(waiting, part, 5000000, this->random), waiting);
 			for (Packet &p : s.waiting.Take(kind, gone).packets) economy.Lose(p);
 			r.gone += gone;
