@@ -146,6 +146,13 @@ endforeach()
 add_executable(wire_test tests/wire_test.cpp)
 target_link_libraries(wire_test PRIVATE rv Threads::Threads)
 add_test(NAME online_wire COMMAND wire_test)
+if(UNIX) # Somebody in the middle, written with the sockets of Linux.
+    add_executable(line_test tests/line_test.cpp)
+    target_link_libraries(line_test PRIVATE rv Threads::Threads)
+    foreach(part middle again invitation back eight)
+        add_test(NAME online_line_${part} COMMAND line_test ${part})
+    endforeach()
+endif()
 add_executable(rv_together tools/two_computers.cpp)
 target_link_libraries(rv_together PRIVATE rv Threads::Threads)
 # Canals and locks: see Docs/canals.md.

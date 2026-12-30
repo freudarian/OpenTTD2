@@ -89,3 +89,7 @@ The router of the host must let TCP on the port through (28470) to the computer 
 - `Beacon` only answers private addresses, with 600 bytes at most, so that nobody can use it against others.
 - The address given to `Connected` has no port, and an old address inside a new one is written the old way: a ban holds for both.
 - A guest is about 3 steps (0.15 s) behind on a good line. When more steps wait than the line needs, it runs 6% faster until they are gone.
+
+## Tried with somebody in the middle
+
+`Sim/tests/line_test.cpp` puts a program between a caller and a host that changes one bit, repeats, swaps, leaves out, shortens and cuts messages, says old ones again, or stops passing them on without telling anybody. The line then ends with a sentence for the player, and nothing that was changed ever reaches the game. Whoever comes back with the ticket has the same company. Seven lines together cost about 0.004 ms of work for each step of the game, both ends counted.
