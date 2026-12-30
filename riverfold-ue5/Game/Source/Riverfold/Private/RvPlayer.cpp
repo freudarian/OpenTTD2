@@ -215,6 +215,7 @@ void ARvPlayer::Play(float Delta)
 		UseHand(Delta, bHasPoint, Point, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Down(EKeys::LeftControl) || Down(EKeys::RightControl));
 	}
 	UseTool(Delta, Start / 100, Sight);
+	UpdateTips(Delta);
 	FVector P, F;
 	Aloft = 0;
 	if (bFollow && World->TrainAt(Chosen, P, F)) { WantedFocus = Focus = FVector(P.X, P.Y, 0); if (RvFleetOf(Chosen) == 3) Aloft = FMath::Max(0.0, P.Z - World->Surface(P.X, P.Y)); }
@@ -444,6 +445,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 			Tell(R.ok ? RvWithKey(TEXT("The train is on the track. Follow it"), rvui::Deed::Follow) : UTF8_TO_TCHAR(R.message.c_str()), R.ok);
 			return;
 		}
+		TipAt = At;
 		if (bPressed)
 		{
 			const Result R = World->Do(Remove{Mm(At.X), Mm(At.Y)});
@@ -1214,7 +1216,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		Y += 21 * S;
 	};
 	const bool bRoad = Kind == Kind::Road;
-	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 385 + (Plan->bridge_length > 0 ? 21 : 0) + (Plan->tunnel_length > 0 ? 21 : 0) : 161) + (bRoad ? 63 : Kind == Kind::Track ? 21 : 0)) * S);
+	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 280 + (Kind == Kind::Canal ? 0 : 21) : 161) + (bRoad ? 63 : Kind == Kind::Track ? 21 : 0)) * S);
 	Y += 9 * S;
 	DrawText(bRoad ? TEXT("Road") : Kind == Kind::Canal ? TEXT("Canal   (K: back to roads)") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
@@ -1234,16 +1236,9 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	if (Kind != Kind::Canal) Row(TEXT("Beside it"), RvWithKey((P.Beside ? FString(UTF8_TO_TCHAR(OwnDesigns()[P.Beside - 1].name.c_str())) : FString(TEXT("nothing"))) + TEXT("  "), rvui::Deed::Beside), P.Beside ? Blue : Pale);
 	if (Kind != Kind::Canal) Row(TEXT("Over water"), RvWithKey(P.bOpens ? TEXT("low, opens for ships  ") : TEXT("high enough for ships  "), rvui::Deed::Opens), P.bOpens ? Blue : Pale);
 	if (!Plan || Plan->line.size() < 2) return;
-	const Rules& Limit = bRoad ? RulesOf(Kind, P.RoadSort) : RulesOf(Kind);
-	Row(TEXT("Length"), FString::Printf(TEXT("%.0f m"), Plan->length), Pale);
-	Row(TEXT("Tightest bend"), Plan->radius > 9000 ? FString(TEXT("straight")) : FString::Printf(TEXT("%.0f m"), Plan->radius), Plan->radius < Limit.radius - 0.01 ? Red : Pale);
-	Row(TEXT("Steepest slope"), FString::Printf(TEXT("%.1f %%"), Plan->grade * 100), Plan->grade > Limit.grade * 1.04 ? Red : Pale);
-	if (Kind == Kind::Canal) Row(TEXT("Locks"), FString::FromInt(int32(Plan->locks.size())), Plan->locks.empty() ? Pale : Blue);
-	else if (!bRoad) Row(TEXT("Trains can go"), Plan->speed >= NO_LIMIT - 0.01 ? FString(TEXT("as fast as they can")) : FString::Printf(TEXT("%.0f km/h"), Plan->speed * 3.6), Pale);
-	else Row(TEXT("New crossings"), FString::FromInt(int32(Plan->joints.size())), Pale);
-	if (Plan->bridge_length > 0) Row(TEXT("Bridge"), FString::Printf(TEXT("%s, %.0f m, %.0f m high"), UTF8_TO_TCHAR(SpecOf(Plan->bridge).name), Plan->bridge_length, Plan->bridge_height), Blue);
-	if (Plan->tunnel_length > 0) Row(TEXT("Tunnel"), FString::Printf(TEXT("%.0f m"), Plan->tunnel_length), Blue);
-	Row(TEXT("Price"), Plan->ok ? TEXT("$ ") + FString::FormatAsNumber(int32(Plan->cost / 100)) : FString(TEXT("-")), Pale);
+	/* Length, slope, bend and price stand beside the mouse: see RvTips.cpp. */
+	if (Kind == Kind::Track) Row(TEXT("Trains can go"), Plan->speed >= NO_LIMIT - 0.01 ? FString(TEXT("as fast as they can")) : FString::Printf(TEXT("%.0f km/h"), Plan->speed * 3.6), Pale);
+	else if (bRoad) Row(TEXT("New crossings"), FString::FromInt(int32(Plan->joints.size())), Pale);
 
 	/* The heights from the side. */
 	Y += 6 * S;
@@ -1268,17 +1263,6 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	for (const Vec3& J : Plan->joints) Ring(P, FVector(J.x, J.y, J.z), Dot * 1.6, Blue, 3 * S, false);
 	if (Plan->ok) return;
 	Ring(P, FVector(Plan->where.x, Plan->where.y, Plan->where.z), Dot * 2, Red, 3 * S, false);
-	/* Say what is wrong beside the mouse. */
-	float Mx = 0, My = 0;
-	if (!P.bTest && GetOwningPlayerController()->GetMousePosition(Mx, My))
-	{
-		const FString Text = UTF8_TO_TCHAR(Plan->problem.c_str());
-		float Tw = 0, Th = 0;
-		GetTextSize(Text, Tw, Th, Font, S);
-		const float Tx = FMath::Clamp(Mx + 22 * S, 0.f, Canvas->ClipX - Tw - 24 * S), Ty = My + 22 * S;
-		DrawRect(FLinearColor(0.16f, 0.02f, 0.012f, 0.86f), Tx, Ty, Tw + 20 * S, Th + 12 * S);
-		DrawText(Text, Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
-	}
 }
 
 /* The pixels of all icons are made once, on another thread, while the game loads. */
@@ -1498,6 +1482,7 @@ void ARvHud::DrawHUD()
 	if (P->bTest && !P->bShowPanels) return;
 	if (P->bHidden) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
+	DrawFloats(*P, S);
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
 	if (P->Tool == RvStation || P->Tool == RvDepot || P->Tool == RvSignal) DrawRails(*P, S);
@@ -1521,6 +1506,7 @@ void ARvHud::DrawHUD()
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	DrawLoad(*P, S);
+	if (!P->bTest && !P->bHand) DrawTip(P->Tip, S);
 	/* The words for the picture under the mouse, after a short wait. */
 	if (TipNow != TipWas) { TipWas = TipNow; TipSince = FPlatformTime::Seconds(); }
 	static const bool bTipsAtOnce = FParse::Param(FCommandLine::Get(), TEXT("RvTips"));

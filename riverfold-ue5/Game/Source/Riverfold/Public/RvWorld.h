@@ -168,6 +168,8 @@ public:
 	std::optional<rv::Page> NextPage();
 	std::optional<rv::Line> NextLine();
 	void ClosePage();
+	/** A short look at the world while it stands still. False: it is busy with a step, so ask again in the next frame. @param bWait Wait for the end of the step. */
+	bool Glance(TFunctionRef<void(const rv::World&)> See, bool bWait = false);
 	std::vector<uint8_t> StoryPicture(uint32 Page); ///< The PNG of a page of the story. Empty: none.
 	void ChooseNews(const rvui::Ask& Wanted); ///< Wanted: the window with the news, whose filter has the choice.
 	void SoundOnce(const rv::Noted& Once) { if (Later.Num() < 32) Later.Add({Once, 0}); } ///< A sound that the player asked for.
