@@ -361,6 +361,12 @@ static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last)
 			edges(piece::RAIL_PLAIN, 2, half, 0, PLAIN);
 			for (double s : places(25, 9, 5)) pillar(s, 1.92, Rgb(0xE8DECB));
 			ends(1.94);
+			/* Struts lean out from the pillars below the deck, and boxes with flowers hang on the rail of a road. */
+			for (double s : places(25, 9, 5)) {
+				if (b.along(s).o.z + sink - 1.92 - lowest(s, 1.5) < 5.5) continue;
+				for (double way : {-1.0, 1.0}) for (double k : {-1.0, 1.0}) { const V3 p = on(s + way * .3, k * half * .42, -5.6), q = on(s + way * 4.6, k * half * .42, -2.05); Add(out.still, piece::RIB, Side(p, q), Rgb(0xE8DECB), {.8, Len(q - p) / 5, .8}); }
+			}
+			if (b.road) for (double s = b.from + 5; s < b.to - 4; s += 5) for (double k : {1.0, -1.0}) { Frame f = up(s).Turned(k > 0 ? Pi / 2 : -Pi / 2); f.o = on(s, k * half, 0); Add(out.still, piece::FLOWER_BOX, f.Moved({-.13, 0, 1.0}), Rgb(static_cast<int>(s / 5) % 2 ? 0x3E7F95 : 0xD9774E), {1, 1.25, 1}); }
 			if (b.road) for (double s = b.from + 15; s < b.to - 10; s += 30) for (double k : {1.0, -1.0}) { Frame f = up(s).Turned(k > 0 ? Pi / 2 : -Pi / 2); f.o = on(s, k * half, 0); Add(out.still, piece::PARAPET_LAMP, f.Moved({-.17, 0, 1.0})); lamp(s, k, 2.8); }
 			break;
 		case Style::SteelArch: {
@@ -393,7 +399,7 @@ static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last)
 		}
 		case Style::Hanging: case Style::Cables: {
 			const bool hanging = b.style == Style::Hanging;
-			const V3 paint = hanging ? Rgb(0xC75A41) : Rgb(0xF1EDE3), rope = hanging ? Rgb(0xC75A41) : Rgb(0xF7F5EF);
+			const V3 paint = hanging ? Rgb(0xC75A41) : Rgb(0xF1EDE3), trim = hanging ? paint : Rgb(0x2F7F8A), rope = hanging ? Rgb(0xC75A41) : Rgb(0xF7F5EF);
 			middle(hanging ? piece::BRIDGE_FLOOR : piece::CONCRETE_DECK, 4, hanging ? (half - .06) / 2.2 : half / 2.2, 0, hanging ? PLAIN : Rgb(0xEDE7DA));
 			if (hanging) { edges(piece::GIRDER, FLOOR_LONG, half, 0, paint); edges(piece::RAILING, RAIL_LONG, half, 0, paint); } else edges(piece::RAIL_PLAIN, 2, half, 0, PLAIN);
 			const double deep = hanging ? GIRDER_DEEP + .02 : 1.94, y = half + 1.0;
@@ -422,13 +428,14 @@ static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last)
 					Frame leg = at;
 					for (int i = 0; i < parts; i++) { leg.o.z = foot + i * tall / parts; Add(out.still, piece::TOWER_LEG, leg, paint, {1, 1, tall / parts / 6}); }
 					leg.o.z = top;
-					Add(out.still, piece::TOWER_TOP, leg, paint);
+					Add(out.still, piece::TOWER_TOP, leg, trim);
 				}
 				/* Beams between the legs: below the deck, above the traffic, and near the top. */
 				Frame across = up(s).Turned(Pi / 2);
 				const double over = b.road ? 6.4 : 7.0;
-				for (double z : {-deep - .9, over + 1.3, high - .8}) if (z < 0 || (z >= over + 1.2 && z < high + .1 && (z < over + 2 || z > over + 5))) Add(out.still, piece::TOWER_BEAM, across.Moved({0, 0, sink + z}), paint, {y - .6, 1, 1});
+				for (double z : {-deep - .9, over + 1.3, high - .8}) if (z < 0 || (z >= over + 1.2 && z < high + .1 && (z < over + 2 || z > over + 5))) Add(out.still, piece::TOWER_BEAM, across.Moved({0, 0, sink + z}), trim, {y - .6, 1, 1});
 			}
+			if (!hanging && b.road) for (double s = b.from + 15; s < b.to - 10; s += 30) for (double k : {1.0, -1.0}) { Frame f = up(s).Turned(k > 0 ? Pi / 2 : -Pi / 2); f.o = on(s, k * half, 0); Add(out.still, piece::PARAPET_LAMP, f.Moved({-.17, 0, 1.0})); lamp(s, k, 2.8); }
 			for (size_t i = 0; i <= towers.size(); i++) {
 				const bool first = i == 0, last = i == towers.size();
 				const double s0 = first ? b.from : towers[i - 1], s1 = last ? b.to : towers[i];
@@ -438,7 +445,7 @@ static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last)
 						if (end == 0 ? first : last) continue;
 						const double from = end == 0 ? s0 : s1, way = end == 0 ? 1 : -1, reach = (s1 - s0) * (first || last ? .96 : .48);
 						const int ropes = std::clamp(static_cast<int>(reach / 9), 3, 14);
-						for (int n = 1; n <= ropes; n++) for (double k : {1.0, -1.0}) bar(piece::CABLE, on(from + way * reach * n / ropes, k * (half + .12), -.1), on(from, k * (y - .1), high * (.52 + .44 * n / ropes)), .45, rope);
+						for (int n = 1; n <= ropes; n++) for (double k : {1.0, -1.0}) bar(piece::CABLE, on(from + way * reach * n / ropes, k * (half + .12), -.1), on(from, k * (y - .1), high * (.52 + .44 * n / ropes)), .45, Mix(Rgb(0xE0702E), Rgb(0xF6CF6A), static_cast<double>(n - 1) / (ropes - 1))); // From sunset to gold.
 					}
 					continue;
 				}
