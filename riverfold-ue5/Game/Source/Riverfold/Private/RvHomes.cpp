@@ -177,6 +177,9 @@ struct FBuilder
 	int32 Year = 1900;
 	art::Clime Clime = art::Clime::Mild;
 	bool bRich = true;               ///< Roofs in many colours, shop windows, gardens and courts. Off with -RvNoYards, to compare.
+	bool bWorlds = true;             ///< Industries and stations that differ and fit the climate. Off with -RvNoWorlds, to compare.
+	const rv::MapPlan* Plan = nullptr;
+	bool Dry(const Vec3& P) const { return !Plan || Plan->GroundAt(P.x, P.y, P.z).desert > 0.5f; } ///< In the south: a desert, and not a jungle.
 	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
 	art::TownArt ArtOf(const Building& B) const
 	{
@@ -400,6 +403,8 @@ void FBuilder::AddWorks(const WorksSite& Site)
 	Works.seed = Site.seed;
 	Works.style = art::StyleOf(Trade);
 	Works.goods = art::GoodsOf(Trade);
+	/* Not yet in the jungle: roofs of leaves there show their laths from a little way off, as if they were broken. */
+	if (bWorlds && !Site.parts.empty() && (Clime != art::Clime::Hot || Dry(Site.parts[0].p))) { Works.varied = true; Works.clime = Clime; Works.dry = true; }
 	for (const WorksSite::Part& P : Site.parts)
 		Works.parts.push_back({art::Part(P.kind), {P.p.x, P.p.y, P.p.z}, P.turn, P.width, P.depth, P.height});
 	const art::WorksLook Look = art::BuildWorks(Works);
@@ -815,6 +820,8 @@ void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint
 	Site.right = S.right != 0;
 	Site.seed = S.id;
 	Site.accent = Paint;
+	const bool bDry = S.line.empty() || Dry({S.line[0].x, S.line[0].y, S.z});
+	if (bWorlds) { Site.varied = true; Site.station = S.station; Site.clime = Clime; Site.dry = bDry; }
 	Site.along = [&S](double At) {
 		const Vec3 P = S.At(At);
 		const Vec2 Way = S.Direction(At);
@@ -862,6 +869,7 @@ void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint
 	Art.floor = House.floor;
 	Art.ground = House.ground;
 	Art.accent = Paint;
+	if (bWorlds) { Art.varied = true; Art.clime = Clime; Art.dry = bDry; }
 	const art::TownLook Look = art::BuildStation(Art);
 	for (const art::Placement& Q : Look.still) Add(Q);
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({0, M});
@@ -1047,7 +1055,8 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		for (const art::Mover& M : Look.moving) B.Out.Movers.Add({0, M});
 	}
 	static const bool bPlain = FParse::Param(FCommandLine::Get(), TEXT("RvNoYards"));
-	B.Homes = Now.Homes.get(); B.Year = Now.Date.year; B.bRich = !bPlain;
+	static const bool bSame = FParse::Param(FCommandLine::Get(), TEXT("RvNoWorlds"));
+	B.Homes = Now.Homes.get(); B.Year = Now.Date.year; B.bRich = !bPlain; B.bWorlds = !bSame; B.Plan = Now.Map.get();
 	if (Now.Map) B.Clime = art::Clime(FMath::Clamp(int32(Now.Map->Choices().climate), 0, 3));
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) B.AddBuilding(*H, Now.Day);
 	FRvMesh Fields;
