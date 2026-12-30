@@ -583,11 +583,76 @@ static void TestBeside()
 
 } // namespace rvui
 
+/** Saved games of older versions: each opens, by "Continue" and from the list, can be played and saved, and its own file is never touched. More of them: RV_OLDER names a folder. */
+static void TestOlder()
+{
+	using namespace rvui;
+	const fs::path folder = Empty("older");
+	fs::create_directories(folder);
+	auto bytes = [](const fs::path &p) { std::ifstream in(p, std::ios::binary); return std::vector<char>((std::istreambuf_iterator<char>(in)), {}); };
+	std::map<std::string, std::vector<char>> before; // By the name of the file in the folder.
+	auto put = [&](const fs::path &from, const std::string &as) { fs::copy_file(from, folder / (as + ".riverfold")); before[as] = bytes(from); };
+	std::vector<fs::path> all;
+	for (const char *name : {"version3.save", "version5.save", "version6.save", "version7.save", "version7_rich.save", "version8_rich.save"}) if (fs::exists(fs::path(DATA) / name)) all.push_back(fs::path(DATA) / name);
+	if (const char *more = std::getenv("RV_OLDER")) for (const auto &f : fs::directory_iterator(more)) all.push_back(f.path());
+	Check(all.size() >= 3, "there are older games", double(all.size()));
+	for (const fs::path &f : all) put(f, "My game " + f.stem().string());
+	/* As an older version leaves them: the newest is an autosave, and there are a quick save and a last game. */
+	put(all[0], "quick"); put(all[1], "last game"); put(all[2], "autosave-2");
+	const auto now = fs::file_time_type::clock::now();
+	for (const auto &[name, b] : before) fs::last_write_time(folder / (name + ".riverfold"), now - std::chrono::hours(name == "autosave-2" ? 1 : 5));
+	auto same = [&](const std::string &name) { return bytes(folder / (name + ".riverfold")) == before[name]; };
+	auto old = [&](const std::string &name) { return bytes(folder / (name + ".riverfold.old")) == before[name]; };
+	{
+		Seat s(folder);
+		int good = 0;
+		for (const SavedGame &g : s.g.Saves()) good += g.problem.empty();
+		Check(good == int(before.size()), "the list knows them all", good);
+		s.g.Start();
+		Idle(s);
+		s.g.Continue();
+		Check(Idle(s) && s.g.From() == "autosave-2", "continue opens the newest" + s.All());
+		Play(s, 40);
+		s.g.Quit();
+		Check(Until({&s}, [&] { return s.g.MayClose(); }, 60, 0), "and the evening ends");
+	}
+	Check(same("autosave-2"), "its file stays as it was");
+	Check(!same("last game") && old("last game"), "the last game of before is kept beside the new one");
+	for (const fs::path &f : all) {
+		const std::string name = "My game " + f.stem().string();
+		Seat s(folder);
+		s.g.Start();
+		Idle(s);
+		s.told.clear();
+		s.g.Load(name);
+		Check(Until({&s}, [&] { return s.g.From() == name && s.g.Is().busy == GameLoop::Busy::No; }, 60, 0), name + " opens" + s.All());
+		const uint64_t print = s.Print();
+		Play(s, 40);
+		Check(s.Print() != print, name + ": time goes on");
+		s.g.together.Save(); // As it does by itself.
+		Check(Idle(s) && s.g.From().starts_with("autosave"), name + ": saved by itself, in " + s.g.From());
+		s.g.QuickSave();
+		Idle(s);
+		s.g.Save(name);
+		Idle(s);
+		Check(same(name), name + ": its own file stays as it was");
+		Play(s, 5);
+		const uint64_t last = s.Print();
+		s.g.Save("Again " + f.stem().string());
+		Idle(s);
+		s.g.Load(name); // Another one between, so that it is really read again.
+		Until({&s}, [&] { return s.g.From() == name; }, 60, 0);
+		s.g.Load("Again " + f.stem().string());
+		Check(Until({&s}, [&] { return s.g.From() != name; }, 60, 0) && s.Print() == last, name + ": saved by this version, it is the same game" + s.All());
+	}
+	for (const auto &[name, b] : before) if (name.starts_with("My game")) Check(same(name), name + " is still what it was");
+}
+
 int main(int argc, char **argv)
 {
 	std::setvbuf(stdout, nullptr, _IOLBF, 0);
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"older", TestOlder}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -362,6 +362,7 @@ private:
 	void DrawAll(ARvPlayer& P, float S);
 	rvui::PageLook PaperLook() const;                    ///< For small pages: colours of companies, and translations.
 	void DrawMesh(ARvPlayer& P, struct FRvDrawn& Drawn, const FVector2D& At); ///< Draws a page with its corner there.
+	void DrawPlain(const rvui::Page& Page, const FVector2D& At, const FLinearColor& Tint, int32 From, int32 To); ///< Without the texture of the paper look.
 	void DrawSmall(const rvui::Page& Page, float X, float Y, const FLinearColor& Tint = FLinearColor::White); ///< A page of one frame, without pictures of its own.
 	/** A panel. Pixels. Skin: a number of rv::art::Skin. */
 	void PaperBox(float X, float Y, float W, float H, int32 Skin = 0, bool bBad = false);

@@ -18,7 +18,7 @@ When the build finds a fault in one file, look for the same fault in the others 
 Start with all that has a switch off. If that works, take half of the switches away, and so on. So a fault is found in about five starts, without a build.
 
 ```
--RvNoNear -RvNoPools -RvLamps=0 -RvNoHeadlights -RvNoPlaneLamps -RvNoKerbsides -RvNoMovers -RvNoWorksSmoke -RvNoVaried -RvNoShipSmoke -RvNoRoadSmoke -RvNoSparks -RvNoTrails -RvNoHalls -RvNoDoors -RvNoTroubles -RvNoEyes -RvNoGlass -RvNoTips
+-RvNoNear -RvNoPools -RvLamps=0 -RvNoHeadlights -RvNoPlaneLamps -RvNoKerbsides -RvNoMovers -RvNoWorksSmoke -RvNoVaried -RvNoShipSmoke -RvNoRoadSmoke -RvNoSparks -RvNoTrails -RvNoHalls -RvNoDoors -RvNoTroubles -RvNoEyes -RvNoGlass -RvNoTips -RvNoPaper
 ```
 
 A part that does not work and cannot be repaired quickly: turn it off in the code and give the version out without it. For a switch that is `RvHas(TEXT("Pools"))`: write `false` in that place, and tell the coordinator.
@@ -31,6 +31,7 @@ A part that does not work and cannot be repaired quickly: turn it off in the cod
 
 It has no switch, because it holds the world. `-RvNoMenu` goes straight into a new game, past the menu. If the evening cannot be repaired, do not give this version out: tell the coordinator. Tests keep their games in `Saved/Tests/SaveGames`, never beside those of the player.
 
+- Older saved games: `Ui/tests/evening.cpp older` opens games of versions 3, 5, 6, 7 and 8 through the same code, by "Continue" and from the list, plays on, saves in every way, and finds their files unchanged. Only the game's own files (`autosave-1` to `-3`, `quick`, `last game`) are replaced in turn, as before, with one older copy kept beside each. In Unreal, open one of Joris's own games once.
 - "Continue" does not load twice, and is quick when the game already lies behind the menu.
 - Speed alone is as before.
 - Save, rename, load and delete in the window "Saved games". Each game has a picture, and saving makes no hitch.
@@ -40,9 +41,9 @@ It has no switch, because it holds the world. `-RvNoMenu` goes straight into a n
 - Load three games after each other, then new game, then the menu. Memory does not keep growing (`stat memory`), nothing of the old world stays, and there is no crash: the level opens again for each world.
 - `-RvShots`, `-RvKeys` and `-RvTest=` still run. `Scripts/dev.sh test evening -RvKeys -RvYear=1950` is the click test. Its last part is F9, after which the test goes on in the new level and writes its report.
 
-### 2. The paper windows (`RvPaper`): [page.md](page.md)
+### 2. The paper windows: `-RvNoPaper`, [page.md](page.md)
 
-It has no switch, and every text in the game goes through it. So look at it in the first minute: when the texture fails, there are no letters at all. The list with what can go wrong, and where, is at the top of [connect.md](connect.md). In short:
+`-RvNoPaper` draws the same windows plainly: flat panels and the engine's own letters, at the same places, so every click still works. The game does this by itself, with one line in the log, when the texture cannot be made. The fonts are compiled into the program and no material is used, so nothing else can fail to load. Every text in the game goes through this, so look at both in the first minute. The switch is there to find faults and to be able to play on, not to give out. The list with what can go wrong, and where, is at the top of [connect.md](connect.md). In short:
 
 - Letters and icons are sharp in the first second after loading, light and dark, at 80 and 150 per cent.
 - A click does what the button says, also in a window that is scrolled.
