@@ -17,14 +17,14 @@ namespace rv {
 
 const Rules &RulesOf(Kind kind, RoadKind road)
 {
-	static const Rules track{90, 0.028, 3.2, 0.55, 2.2, 20, 5.0, 6.5, 40, 80000, 1400000};
+	static const Rules track{90, 0.028, 3.2, 0.55, 2.2, 20, 5.0, 6.5, 40, 16000, 280000}; // 160 for a metre: a good railway earns its price back in 2 to 3 years. A bridge costs 17 times as much, so a line that follows the land is cheap.
 	static const std::array<Rules, size_t(RoadKind::COUNT)> roads = [] {
 		std::array<Rules, size_t(RoadKind::COUNT)> all{};
 		for (size_t i = 0; i < all.size(); i++) {
 			const RoadSpec &s = SpecOf(RoadKind(i));
 			const double side = s.half + s.side;
 			/* Slopes change more slowly where people drive fast. A bridge costs as much as it is wide. */
-			all[i] = {s.radius, s.grade, side + 1.5, 0.3, side, 16, 3.5, 5.5, s.kmh > 100 ? 40.0 : 12.0, 60000 + s.extra, std::llround(side * 10) * 900000 / 64};
+			all[i] = {s.radius, s.grade, side + 1.5, 0.3, side, 16, 3.5, 5.5, s.kmh > 100 ? 40.0 : 12.0, 18000 + s.extra, std::llround(side * 10) * 270000 / 64};
 		}
 		return all;
 	}();
@@ -56,12 +56,12 @@ const RoadSpec &SpecOf(RoadKind road)
 {
 	static const RoadSpec list[int(RoadKind::COUNT)] = {
 		{"Town street", 1, 1, 4.0, ROAD_HALF, PAVEMENT, 50, 14, 0.09, 0, true, KERB, false},
-		{"Country road", 1, 1, 3.5, 3.6, 1.2, 80, 30, 0.09, -4000, true, 0.02, false}, // Without pavements and lamps.
-		{"Avenue", 1880, 2, 3.5, 7.0, 3.0, 60, 25, 0.08, 24000, true, KERB, false},
-		{"Highway", 1935, 2, 3.75, 4.75, 1.5, 120, 200, 0.06, 45000, true, 0.02, false}, // With a hard shoulder of 1 m on each side.
-		{"Tram track", 1890, 1, 3.4, 3.4, 0.6, 70, 25, 0.08, 9000, false, 0.02, false}, // Two tracks on grass.
-		{"Footpath", 1, 1, 1.0, 1.1, 0.3, 5, 4, 0.16, -46000, false, 0.02, true},
-		{"Cycle path", 1880, 1, 1.5, 1.6, 0.4, 20, 9, 0.08, -36000, false, 0.02, true}, // Since the first bicycles with two equal wheels.
+		{"Country road", 1, 1, 3.5, 3.6, 1.2, 80, 30, 0.09, -1200, true, 0.02, false}, // Without pavements and lamps.
+		{"Avenue", 1880, 2, 3.5, 7.0, 3.0, 60, 25, 0.08, 7200, true, KERB, false},
+		{"Highway", 1935, 2, 3.75, 4.75, 1.5, 120, 200, 0.06, 13500, true, 0.02, false}, // With a hard shoulder of 1 m on each side.
+		{"Tram track", 1890, 1, 3.4, 3.4, 0.6, 70, 25, 0.08, 2700, false, 0.02, false}, // Two tracks on grass.
+		{"Footpath", 1, 1, 1.0, 1.1, 0.3, 5, 4, 0.16, -13800, false, 0.02, true},
+		{"Cycle path", 1880, 1, 1.5, 1.6, 0.4, 20, 9, 0.08, -10800, false, 0.02, true}, // Since the first bicycles with two equal wheels.
 	};
 	return list[road < RoadKind::COUNT ? int(road) : 0];
 }
@@ -69,7 +69,7 @@ const RoadSpec &SpecOf(RoadKind road)
 const RailSpec &OwnRail(Rail rail)
 {
 	/* The first trains for the last two come in the same year, see models.cpp. */
-	static const RailSpec list[int(Rail::COUNT)] = {{"Plain track", 1, 0, 1000, 0, false, Rail::Plain}, {"Electric track", 1895, 45000, 1500, 0, false, Rail::Electric}, {"Monorail", 1984, 260000, 2000, 0, true, Rail::Monorail}, {"Maglev", 2010, 700000, 3000, 0, true, Rail::Maglev}};
+	static const RailSpec list[int(Rail::COUNT)] = {{"Plain track", 1, 0, 1000, 0, false, Rail::Plain}, {"Electric track", 1895, 9000, 1500, 0, false, Rail::Electric}, {"Monorail", 1984, 52000, 2000, 0, true, Rail::Monorail}, {"Maglev", 2010, 140000, 3000, 0, true, Rail::Maglev}};
 	return list[int(rail)];
 }
 

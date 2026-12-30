@@ -856,7 +856,7 @@ en In hundredths of a per cent for each year.
 # to
 en Building costs
 # to
-en Per cent of the normal price.
+en Everything that you build or buy. 100: quick, 165: normal, 300: slow.
 # to
 en Running costs
 # to
@@ -4889,6 +4889,10 @@ en Too close to a stop: waiting vehicles would stand before the gate.
 en There is
 # to
 en {1} where the depot would stand.
+# to
+en An important building of the town stands where the depot would be.
+# to
+en {1} houses would have to go for this depot.
 # to
 en Tram Depot
 # to
@@ -10702,7 +10706,15 @@ en A depot for trams
 # to
 en A depot for buses and trucks
 # to
+en Houses to pull down
+# to
 en on the other side of the road, because there is no room on this one
+# to
+en house of the town stands
+# to
+en houses of the town stand
+# to
+en {1} in the way. Pull down?
 # to
 en of tram track
 # to
@@ -12590,6 +12602,14 @@ en Without the picture
 # to
 en The game makes the land again
 # to
+en Quick
+# to
+en A good railway earns its price back in 2 to 3 years
+# to
+en Everything costs two thirds more. A good railway earns its price back in 3 to 4 years
+# to
+en Everything costs three times as much. Each line has to be planned well
+# to
 en Nature
 # to
 en Towns and industries
@@ -13728,15 +13748,9 @@ en a normal toll
 # to
 en a high toll
 # to
-en house of the town stands
-# to
-en houses of the town stand
-# to
 en {1} too close. Pull down?
 # to
 en Change to {1}
-# to
-en Houses to pull down
 # to
 en Ask me each time
 # to
@@ -13791,8 +13805,6 @@ en Everybody drives on the left now
 en Only the host of the game can change this.
 # to
 en There are vehicles on the roads already.
-# to
-en {1} in the way. Pull down?
 # to
 en A roundabout
 # to

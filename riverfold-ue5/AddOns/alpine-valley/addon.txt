@@ -33,7 +33,7 @@ track narrow-gauge
 	like plain
 	name Narrow gauge
 	from 1890
-	price -250
+	price -50
 	keep 70
 	speed 60
 	own-trains yes

@@ -369,6 +369,9 @@ static void TestNewGame()
 	Check(shelf.sketch->towns == int32_t(plan->Towns().size()), "with the towns of the map");
 	look("new-game");
 
+	Check(button(Make(shelf, ask), 20).pressed, "quick prices, when nothing is chosen");
+	for (int i : {1, 2, 0}) Check(follow(button(Make(shelf, ask), 20 + i).act) && button(Make(shelf, ask), 20 + i).pressed && NextWorld(shelf, {}).settings[Setting::BuildingCosts] == (i == 1 ? 165 : i == 2 ? 300 : 100), "prices " + std::to_string(i));
+
 	/* All rows of all pages: each step that a click can take, and the way back. */
 	int rows = 0;
 	for (int tab = 0; tab < 4; tab++) {

@@ -147,7 +147,9 @@ static void TestEconomy()
 	int n = 0;
 	for (; n < 400; n++) {
 		uint64_t before = w.Digest();
-		last = w.Do(Line(Kind::Road, o + Vec2{n * 30.0 - 4000, -2500}, o + Vec2{n * 30.0 - 4000, -2400}), Threads);
+		Command dear = Line(Kind::Road, o + Vec2{n * 30.0 - 4000, -2500}, o + Vec2{n * 30.0 - 4000, -2400});
+		std::get<Build>(dear.what).draft.road = RoadKind::Highway;
+		last = w.Do(dear, Threads);
 		if (last.ok) paid += last.cost; else if (last.message.find("costs") != std::string::npos) { Check(w.Digest() == before, "a refusal for lack of money changes nothing"); break; }
 	}
 	Check(last.message.find("and you have") != std::string::npos && Cash(w) == cash - paid && Cash(w) >= 0, "money runs out: " + last.message, n);

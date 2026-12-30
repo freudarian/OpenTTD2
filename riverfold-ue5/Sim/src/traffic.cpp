@@ -608,11 +608,13 @@ double Traffic::Allowed(Mover &m, double stop_at, double &rest) const
 void Traffic::Trim(Mover &m, int64_t tick)
 {
 	(void)tick;
+	const RoadVehicle *v = this->Company(m);
+	const double gap = v && v->state == TrainState::Turning ? 0 : ROAD_GAP; // A tram at the end of short rails has no more room than its own length, and goes back at once.
 	while (m.way.size() > 1) {
 		const double first = m.way.front().Length();
 		/* Into a depot: its tail is beside the lane until it is around the bend. */
 		const Strip &next = m.way[1];
-		if (m.Tail() < first + (next.type != Strip::Type::In ? ROAD_GAP : next.court ? this->BendOf(m) * 1.5 : std::min(next.Length() - m.body, OFF_LANE))) return; // Who comes behind it must see its tail while it stands on the crossing.
+		if (m.Tail() < first + (next.type != Strip::Type::In ? gap : next.court ? this->BendOf(m) * 1.5 : std::min(next.Length() - m.body, OFF_LANE))) return; // Who comes behind it must see its tail while it stands on the crossing.
 		this->Leave(m, m.way.front().queue);
 		if (m.way.front().yard) { this->gate_of.erase(m.way.front().yard); if (!m.passes) this->GiveBack(m); }
 		else if (m.way.front().across > 0 && m.way.front().type == Strip::Type::Out && !m.passes) this->GiveBack(m);

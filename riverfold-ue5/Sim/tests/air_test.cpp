@@ -320,7 +320,6 @@ static void TestFly()
 	}
 }
 
-/** Twenty aircraft and three gates. */
 /** One runway of a large airport, with more aircraft than it can take: it hardly ever stands empty. */
 static void TestBusy()
 {
@@ -345,6 +344,7 @@ static void TestBusy()
 	t.Good("a busy runway", 60);
 }
 
+/** Twenty aircraft and three gates. */
 static void TestCrowd()
 {
 	struct Try { int size, stands, count, runways; };

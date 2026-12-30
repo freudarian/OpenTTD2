@@ -216,7 +216,9 @@ static uint32_t Beside(World &w, int size, Vec2 town, Random &r)
 		const double turn = r.Below(6283) / 1000.0;
 		const double way = r.Below(6283) / 1000.0;
 		const double far = 500.0 + r.Below(1200 + 2 * uint32_t(k));
-		const Result a = w.Do(Airfield(size, town + Vec2{Cos(way), Sin(way)} * far, {Cos(turn), Sin(turn)}), Threads);
+		const Vec2 at = town + Vec2{Cos(way), Sin(way)} * far;
+		if (w.Homes()->Near(at - Vec2{400, 400}, at + Vec2{400, 400}).size() < 20) continue; // Nobody would come.
+		const Result a = w.Do(Airfield(size, at, {Cos(turn), Sin(turn)}), Threads);
 		if (a.ok) for (auto &[id, s] : w.Stops()->Plan()->slabs) if (s.field.size && a.id == s.station) return id;
 		if (a.ok) return w.Stops()->Plan()->slabs.rbegin()->first;
 	}
@@ -252,7 +254,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 	if (check) Check(!w.Do({1, PlaneCommand{BuyPlane{from, 60000}}}, Threads).ok && !w.Do({1, PlaneCommand{BuyPlane{from, model, Cargo(77)}}}, Threads).ok && !w.Do({2, PlaneCommand{SellPlane{mine[0]}}, 2}, Threads).ok, "wrong wishes are refused");
 	std::unique_ptr<World> copy;
 	const Parallel p = Threads;
-	bool refused = false, equal = true;
+	bool refused = false, equal = true, rolls = false;
 	for (int i = 0; i < steps; i++) {
 		w.Step(&p); w.changed.clear();
 		if (copy) { copy->Step(&p); copy->changed.clear(); }
@@ -262,6 +264,16 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 			if (i == 997 * 7 + 500) w.Do({1, EconomyCommand{ChangeSetting{Setting::AirPace, 1}}}, Threads); // Saved right after it, and later with it.
 			copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 			if (!copy || copy->Digest() != w.Digest()) { Check(false, "saved with aircraft at step " + std::to_string(i) + " " + why); return 0; }
+		}
+		/* It cannot grow under somebody who rolls there. */
+		if (!rolls) for (uint32_t id : mine) if (const Plane &x = w.Air()->planes.at(id); x.field == from && x.phase == Plane::Phase::Rolling && !rolls) {
+			const Slab s = w.Stops()->Plan()->slabs.at(from);
+			StationDraft more;
+			const Vec2 on = PlanOf(s)->At(s.field.length / 2.0, 0);
+			more.kind = StopKind::Air; more.bays = s.field.size; more.ax = Mm(on.x); more.ay = Mm(on.y); more.along = true; more.field.stands = uint8_t(s.field.stands + 1);
+			const Result grown = w.Do({1, BuildStation{more}}, Threads);
+			Check(!grown.ok && grown.message.find("uses this airport now") != std::string::npos, "no larger airport under an aircraft that rolls: " + grown.message);
+			rolls = true;
 		}
 		/* Building something in the way of those that land. */
 		if (i == 3000) {
@@ -274,6 +286,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 		}
 	}
 	if (check) {
+		Check(rolls, "an aircraft rolled on it");
 		int64_t earned = 0;
 		for (auto &[id, s] : w.Air()->planes) { earned += s.earned + s.earned_before; std::printf("  %s: %s\n", s.name.c_str(), w.Air()->StatusOf(s, Planes::Scene{*const_cast<Economy *>(w.Money()), *const_cast<Stations *>(w.Stops()), w.Here()}).c_str()); }
 		Check(earned > 0, "they earn money", double(earned / 100));

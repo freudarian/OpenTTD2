@@ -145,6 +145,7 @@ Result World::Run(uint8_t player, const BuildStation &c, const Parallel &paralle
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
 	StationPlan plan = PlanStation(this->Here(), this->stations->Plan(), this->payer, d, {-half.x, -half.y, half.x, half.y}, around.get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
+	if (r.message = this->planes->Danger(*plan.layout); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	Past p;
 	if (plan.after) {

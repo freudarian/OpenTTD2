@@ -234,6 +234,24 @@ static void TestTakeover()
 	Show(w);
 }
 
+/** A plan that is given up takes only its own track away, also where that crossed an older railway of the same company. */
+static void TestKeeps()
+{
+	World w = NewWorld(1, 8, 1, 4);
+	const Parallel threads = Threads;
+	int torn = 0, lost = 0;
+	for (int i = 0; i < 13500; i++) {
+		w.Step(&threads); w.changed.clear();
+		if (w.Others().all.empty()) continue;
+		const Rival &r = w.Others().all.begin()->second;
+		if (r.stage != Rival::Stage::Tears || r.lines.empty()) continue;
+		torn++;
+		for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train && !l.closing) for (Vec2 p : l.track) lost += !w.Net()->Nearest(p, 5, Kind::Track).edge;
+	}
+	Check(torn > 100, "a plan was given up beside a railway that works", torn);
+	Check(lost == 0, "and all of that railway stays", lost);
+}
+
 /** Who has many lines still thinks of new ones, and old vehicles become the best model on sale, one by one. */
 /** Kinds of transport that the settings forbid. */
 static void TestKinds()
@@ -354,7 +372,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

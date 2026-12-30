@@ -353,11 +353,25 @@ private:
 		const double length = (b - a).Length();
 		const int parts = std::max(1, int(std::ceil(length / std::min(this->cell, 40.0))));
 		double sum = 0;
-		Spot last = this->Look(a);
+		/* Looking takes nearly all of the time, so it is done for many places at once. The ones between two steps have odd numbers. */
+		constexpr int GROUP = 32;
+		const bool track = this->wish.kind == Kind::Track;
+		std::vector<Spot> seen;
+		auto at = [&](int half) -> const Spot & {
+			while (size_t(half) >= seen.size()) {
+				const int from = int(seen.size());
+				seen.resize(std::min(size_t(parts) * 2 + 1, seen.size() + GROUP));
+				const auto look = [&](int part) { for (int k = from + part * 4; k < std::min(int(seen.size()), from + part * 4 + 4); k++) if (track || k % 2 == 0) seen[size_t(k)] = this->Look(a + (b - a) * (k * 0.5 / parts)); };
+				const int groups = (int(seen.size()) - from + 3) / 4;
+				if (this->around.workers) (*this->around.workers)(groups, look); else for (int part = 0; part < groups; part++) look(part);
+			}
+			return seen[size_t(half)];
+		};
+		Spot last = at(0);
 		for (int i = 1; i <= parts; i++) {
-			const Spot now = this->Look(a + (b - a) * (double(i) / parts));
+			const Spot now = at(i * 2);
 			if (now.extra >= 1000 && i < parts) return {1e18, true};
-			if (this->wish.kind == Kind::Track && this->Look(a + (b - a) * ((i - 0.5) / parts)).extra >= 1000) return {1e18, true}; // A house can stand between two of these places.
+			if (track && at(i * 2 - 1).extra >= 1000) return {1e18, true}; // A house can stand between two of these places.
 			const double step = length / parts;
 			sum += step * (1 + this->Climb((now.z - last.z) / step) + 0.5 * (double(last.extra >= 1000 ? 0 : last.extra) + double(now.extra >= 1000 ? 0 : now.extra)));
 			if (sum > most) return {sum, i == parts};

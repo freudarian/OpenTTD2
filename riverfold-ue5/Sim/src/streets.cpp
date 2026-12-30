@@ -1,5 +1,6 @@
 // Riverfold: lanes and turns, as they follow from the roads, and what is built beside roads.
 #include "rv/ring.h"
+#include "rv/roadwork.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
 #include <algorithm>
@@ -370,6 +371,10 @@ struct StreetBuilder {
 		const RoadSpec &spec = SpecOf(e.road);
 		const Vec2 gate = on.XY() + y.in * (spec.half + spec.side);
 		y.p = {gate.x, gate.y, on.z + KERB};
+		/* Ordinary houses can go when the player says so, as for a roundabout: in the middle of a town there is hardly any other place. */
+		std::vector<BuildingPtr> &houses = this->plan.houses;
+		Surroundings rest;
+		if (this->around) { rest = *this->around; rest.buildings = nullptr; }
 		for (double a : {-YARD_WIDE / 2, 0.0, YARD_WIDE / 2}) for (double d : {2.5, YARD_DEEP / 2, YARD_DEEP}) {
 			const Vec2 p = gate + along * a + y.in * d;
 			const Vec3 q{p.x, p.y, y.p.z};
@@ -384,12 +389,19 @@ struct StreetBuilder {
 			for (const House &house : this->place.houses) if (std::abs(house.p.x - p.x) < 40 && (house.p.XY() - p).Length() < 2 + 7 * house.size) return this->Fail(q, "There is a house where the depot would stand.");
 			if (OnPlatform(this->stations, p, 2)) return this->Fail(q, "There is a platform where the depot would stand.");
 			if (OnYard(*this->now, p, 0.5)) return this->Fail(q, "There is another depot here.");
-			if (this->around) if (const char *what = this->around->InTheWay(q, 2)) return this->Fail(q, std::string("There is ") + char(what[0] + 32) + (what + 1) + " where the depot would stand.");
+			if (this->around) if (const char *what = rest.InTheWay(q, 2)) return this->Fail(q, std::string("There is ") + char(what[0] + 32) + (what + 1) + " where the depot would stand.");
+			if (this->around && this->around->buildings) for (const BuildingPtr &b : this->around->buildings->Near(p - Vec2{LONGEST, LONGEST}, p + Vec2{LONGEST, LONGEST})) {
+				if (b->Distance(p) >= 2 || std::find(houses.begin(), houses.end(), b) != houses.end()) continue;
+				if (SpecOf(b->kind).once) return this->Fail(q, "An important building of the town stands where the depot would be.");
+				houses.push_back(b);
+			}
 		}
+		if (!houses.empty() && !this->draft.houses) return this->Fail(houses[0]->p, houses.size() == 1 ? "There is a house where the depot would stand." : std::to_string(houses.size()) + " houses would have to go for this depot.");
 		y.name = this->NameFor(gate, tram ? "Tram Depot" : "Road Depot");
 		this->now->yards[y.id] = y;
 		this->plan.fresh = y.id;
 		this->plan.cost = YARD_PRICE;
+		for (const BuildingPtr &b : houses) this->plan.cost += PullPrice(*b);
 		this->plan.pads = PadsOf(y);
 		return true;
 	}

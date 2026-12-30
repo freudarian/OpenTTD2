@@ -282,6 +282,7 @@ private:
 	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep = nullptr, const std::vector<WallRow> *rows = nullptr, WallPlan *walls = nullptr);
 	Result TakeBack(uint8_t player);
 	Result PullDown(uint8_t player, BuildingPtr building);
+	int64_t PullAll(uint8_t player, const std::vector<BuildingPtr> &houses, Result &r); ///< @return What it costs.
 	Result Run(uint8_t player, const NewBridge &c, const Parallel &parallel);
 	Result Run(uint8_t player, const ChangeRail &c, const Parallel &parallel);
 	Result Run(uint8_t player, const ChangeRoad &c, const Parallel &parallel); ///< See roadwork.cpp.

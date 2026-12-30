@@ -230,7 +230,9 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 		p.what = what;
 		for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
 		if (plan.fresh) p.marks.push_back(Spot(rv::ItemOf(plan.streets->yards, plan.fresh).p, "Depot", Tone::Good));
-		Finish(g, p, plan.cost + more, false);
+		for (const BuildingPtr &b : plan.houses) p.marks.push_back(Round(b->p.XY(), 9, Tone::Bad));
+		if (!plan.houses.empty()) p.facts.push_back(Fact("Houses to pull down", Number(double(plan.houses.size()), Measure::Count, Tone::Warning)));
+		Finish(g, p, plan.cost + more, !plan.houses.empty());
 		p.commands = std::move(commands);
 		return p;
 	};
@@ -246,6 +248,16 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 			if (const RoadPlan second = PlanStreets(g.At(land), g.lanes, g.around->layout, g.company, over, g.around.get()); second.ok) {
 				Preview p = done(second, 0, {By(h.ask, BuildRoads{over})});
 				p.facts.push_back(Fact("Look out", Say("on the other side of the road, because there is no room on this one", Tone::Warning)));
+				return p;
+			}
+		}
+		/* Or in the place of houses, after a question. */
+		if (!plan.houses.empty()) {
+			RoadDraft instead = d;
+			instead.houses = true;
+			if (const RoadPlan third = PlanStreets(g.At(land), g.lanes, g.around->layout, g.company, instead, g.around.get()); third.ok) {
+				Preview p = done(third, 0, {By(h.ask, BuildRoads{instead})});
+				p.sure = Many(int64_t(third.houses.size()), "house of the town stands", "houses of the town stand") + " in the way. Pull down?";
 				return p;
 			}
 		}

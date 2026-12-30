@@ -57,7 +57,7 @@ bridge covered-bridge
 track narrow-gauge
 	like plain               plain, electric, monorail or maglev
 	from 1890                always needed
-	price -250               for each metre, more than plain track
+	price -50                for each metre, more than plain track
 	keep 70                  per cent of what plain track costs to keep
 	speed 60                 0: only bends and slopes hold trains up
 	own-trains yes           other trains cannot run on it
