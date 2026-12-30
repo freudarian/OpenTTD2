@@ -28,6 +28,7 @@ std::string Clock(int64_t ticks)
 	return (ticks < 0 && s ? "-" : "") + std::to_string(s / 60) + (rest.size() < 2 ? ":0" : ":") + rest;
 }
 /** Only the letters A to Z: the rest of UTF-8 stays as it is. */
+std::string CargoText(int64_t much, rv::Cargo c) { return Count(much) + " " + (*rv::SpecOf(c).unit ? std::string(rv::SpecOf(c).unit) + " " : "") + rv::SpecOf(c).name; }
 std::string Lower(const std::string &text) { std::string s = text; for (char &c : s) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a'); return s; }
 bool Found(const std::string &text, const std::string &find) { return find.empty() || Lower(text).find(Lower(find)) != std::string::npos; }
 

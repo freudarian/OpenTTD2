@@ -10,11 +10,14 @@ assets) shift; "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -run=RvMakeAssets 
 shots) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -nosound -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
 # As shots, but with sound, so softly that nobody hears it. The log tells what plays.
 listen) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -RvSoundQuiet -RvSoundLog -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
-# The folder MP3 beside Riverfold.exe holds the player's own songs. It is set aside while the package is made, and put back: no song in it is ever removed or replaced.
-package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"
+# The folder MP3 beside Riverfold.exe holds the player's own songs. It is set aside while the package is made, and put back: no song in it is ever removed or replaced. The same for the folder AddOns.
+package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/Windows/AddOns"; b="Packaged/AddOns-kept-$2"
 	if [ -d "$m" ] && [ ! -e "$k" ]; then mv "$m" "$k"; fi
+	if [ -d "$a" ] && [ ! -e "$b" ]; then mv "$a" "$b"; fi
 	"$UE/Build/BatchFiles/RunUAT.bat" BuildCookRun -project="$P" -platform=Win64 -clientconfig=$2 -build -cook -stage -pak -package -archive -archivedirectory="$(cygpath -m "$PWD")/Packaged/$2" -nop4 -utf8output -unattended -installed -NoCompileUAT -WaitForUATMutex -UbtArgs=-WaitMutex 2>&1 | grep -E "error|Error:|BUILD|AutomationTool exiting|COMMAND time|warning C" | cut -c1-260
 	if [ -d "$k" ] && [ ! -e "$m" ] && [ -d "Packaged/$2/Windows" ]; then mv "$k" "$m"; fi
+	if [ -d "$b" ] && [ ! -e "$a" ] && [ -d "Packaged/$2/Windows" ]; then mv "$b" "$a"; fi
+	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; [ -e "$a/alpine-valley" ] || cp -r AddOns/alpine-valley "$a/"; fi
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; [ -e "$m/Read me.txt" ] || cp Scripts/mp3-readme.txt "$m/Read me.txt"; fi ;;
 test) n=$2; shift 2; timeout 240 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@" > /dev/null 2>&1; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
 # Films camera flights and zooms and looks for squares that flash. The frames take 4 GB for a moment.

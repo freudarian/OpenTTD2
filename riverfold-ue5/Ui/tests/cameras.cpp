@@ -28,7 +28,7 @@ struct Watch {
 		if (last && std::max(last->dark, s.dark) < 0.98) {
 			const double now = Far(last->eye, s.eye) / seconds, t = Angle(*last, s) / seconds;
 			step = std::max(step, now); turn = std::max(turn, t);
-			if (went >= 0) { const double j = std::abs(now - went) / seconds; if (j > 300 && std::getenv("RV_WHY")) std::printf("     frame %d: %.1f after %.1f m/s, eye %.1f %.1f %.1f from %.1f %.1f %.1f, dark %.2f\n", frames, now, went, s.eye.x, s.eye.y, s.eye.z, last->eye.x, last->eye.y, last->eye.z, s.dark); jerk = std::max(jerk, j); }
+			if (went >= 0) { const double j = std::abs(now - went) / seconds; if (j > 150 && std::getenv("RV_WHY")) std::printf("     frame %d: %.1f after %.1f m/s, eye %.1f %.1f %.1f from %.1f %.1f %.1f, dark %.2f\n", frames, now, went, s.eye.x, s.eye.y, s.eye.z, last->eye.x, last->eye.y, last->eye.z, s.dark); jerk = std::max(jerk, j); }
 			went = now;
 		} else went = -1;
 		last = s;

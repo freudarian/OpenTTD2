@@ -16,7 +16,7 @@ Needs Unreal Engine 5.9 and Visual Studio 2026 with the C++ tools 14.50.
 
 ## Controls
 
-W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E turn, T follows the chosen train, H returns to the town, L switches Lumen, F1 hides the help.
+W A S D move (Shift: faster), wheel zooms to the mouse, right mouse or Q / E turn, the middle mouse button pulls the land along, T follows the chosen train, H returns to the town, L switches Lumen, Tab looks straight down. F1 opens the window with all keys, where each can be changed; the mouse, the edge of the screen and its speeds are in the settings (Ctrl + comma, or the window Game).
 
 | Key | Tool |
 |---|---|
@@ -49,7 +49,7 @@ Sound, the hour and the weather come from the rules in `Sim` (`rv/sound.h`, `rv/
 
 Options for the start: `-RvYear=1850..2100`, `-RvRegion` for the old test region, `-RvMap=SEED -RvClimate=0..3 -RvRelief=0..3` for another map.
 
-More tools since the fourteenth version: J in the road and track tools asks for a bridge that opens for ships where the line crosses water. V chooses what lies beside a new road or track: rows of trees, paths, a tramway, or building plots where the town builds first. In the station tool R and F go down to one bay, which is a bay beside the lane, and Y gives a yard with more bays its tram rails. While giving orders to an aircraft, Ctrl and a click makes a point to fly over. A click on the train or ship that is already chosen sounds its whistle or horn. M opens the map with all that is built and every vehicle as a dot, and a click on it goes there. The button Companies lists the other companies, with switches for their trains on your tracks and their vehicles at your stations, and a button to buy one. New maps have lighthouses and transmitters, and at night the nearest lighthouse sweeps two beams over the land. Test switches: `-RvLay`, `-RvPlots=N`, `-RvLeaf`, `-RvLeafUp=0.7`, `-RvAirPoint`, `-RvMark`.
+More tools since the fourteenth version: J in the road and track tools asks for a bridge that opens for ships where the line crosses water. V chooses what lies beside a new road or track: rows of trees, paths, a tramway, or building plots where the town builds first. In the station tool R and F go down to one bay, which is a bay beside the lane, and Y gives a yard with more bays its tram rails. While giving orders to an aircraft, Ctrl and a click makes a point to fly over. A click on the train or ship that is already chosen sounds its whistle or horn. M or the button with the map opens the map window: eight views with a legend, the wheel zooms, pulling moves the land or (at its head) the window, and a click goes there and opens the window of what is there. The button Companies lists the other companies, with switches for their trains on your tracks and their vehicles at your stations, and a button to buy one. New maps have lighthouses and transmitters, and at night the nearest lighthouse sweeps two beams over the land. Test switches: `-RvLay`, `-RvPlots=N`, `-RvLeaf`, `-RvLeafUp=0.7`, `-RvAirPoint`, `-RvMark`. Pictures of the map window: `-RvShots -RvMapWindow`.
 
 ## Measured on 2026-12-26
 
@@ -62,6 +62,7 @@ RTX 5060 Ti, i9-12900, 3440 x 1440 (drawn at 67% and scaled up by TSR), test of 
 | The same with cars on the roads, painted lanes and the three repairs of 2026-12-29 (version to play) | 75 | 16.5 ms | 20.5 ms | 24.0 ms |
 | The same with depots, stops, yards, traffic lights and tram rails (2026-12-29, version to play) | 74 | 17.1 ms | 20.4 ms | 25.6 ms |
 | The same with ships, locks, aqueducts, airports and aircraft (2026-12-29, version to play) | 79 | 15.7 ms | 19.2 ms | 23.2 ms |
+| The same with the build bars, several windows, own MP3s and the buildings of the worlds (2026-12-30, version 28) | 81 | 15.2 ms | 17.9 ms | 22.5 ms |
 | Lumen on, first real map (The River Bend) | 84 | 15.6 ms | 17.6 ms | 26.9 ms |
 | Lumen off, first real map | 99 | 13.1 ms | 14.3 ms | 18.7 ms |
 | Lumen on, town of 336 houses | 85 | 14.6 ms | 16.3 ms | 21.2 ms |

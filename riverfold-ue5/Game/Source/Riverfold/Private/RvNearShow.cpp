@@ -145,7 +145,8 @@ void ARvWorld::UpdateNear(float Delta)
 		Ask.Memory = N.Memory; Ask.Most = bAll ? 0 : 0.008;
 		for (const auto& [Key, T] : N.Things) Ask.Have.Add(Key, {T->State, T->Level});
 		N.Finding = UE::Tasks::Launch(TEXT("RvNear"), [Shared = Shared, Ask = MoveTemp(Ask)]() -> TSharedPtr<FRvNearFound> {
-			if (Shared->bStop) return MakeShared<FRvNearFound>();
+			const FRvReading May(*Shared);
+			if (!May) return MakeShared<FRvNearFound>();
 			return FindNear(Shared->World->land, Ask);
 		}, UE::Tasks::ETaskPriority::BackgroundNormal);
 	}

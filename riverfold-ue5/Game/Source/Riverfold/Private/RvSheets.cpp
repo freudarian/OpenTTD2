@@ -1,19 +1,24 @@
-/* Draws the windows that the library Ui describes, and passes on the clicks. One function for each kind of part draws every window. See Docs/windows.md. */
-#include "RvPlayer.h"
+/* The windows that the library Ui describes: which are open, what their clicks do, and the marks of a tool on the land. RvPaper.cpp draws them. See Docs/windows.md and Docs/page.md. */
+#include "RvPaper.h"
 #include "RvWorld.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "rvart/icon.h"
 #include "rvui/music.h"
 #include "rvui/own_music.h"
+#include "rvui/style.h"
 #include "ImageUtils.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+#include "rvart/panel.h"
 
-/* The colours of these windows, all here, so that they are easy to change. */
 namespace
 {
-	const FLinearColor UiBack(0.02f, 0.03f, 0.03f, 0.88f), UiInk(0.93f, 0.9f, 0.82f), UiDim(0.93f, 0.9f, 0.82f, 0.6f), UiGold(1, 0.68f, 0.25f), UiBad(1, 0.34f, 0.24f), UiGood(0.45f, 0.85f, 0.4f);
-	const FLinearColor UiRow(1, 1, 1, 0.045f), UiOver(1, 1, 1, 0.12f), UiPicked(1, 0.68f, 0.25f, 0.28f), UiBar(0.45f, 0.85f, 0.4f, 0.22f), UiShade(0, 0, 0, 0.5f);
+	/* Over the land, where there is no paper below: bright, by day and by night. */
+	const FLinearColor UiInk(0.93f, 0.9f, 0.82f), UiDim(0.93f, 0.9f, 0.82f, 0.6f), UiGold(1, 0.68f, 0.25f), UiBad(1, 0.34f, 0.24f), UiGood(0.45f, 0.85f, 0.4f);
 
 	int32 IconNumber(const char* Name)
 	{
@@ -24,6 +29,8 @@ namespace
 		return Found ? *Found : -1;
 	}
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
+	/** In the language of the player already, because it is cut or put together below. */
+	FString Said(const std::string& Text) { return RvSay(Words(Text)); }
 }
 int32 RvIconNumber(const char* Name) { return IconNumber(Name); }
 
@@ -67,7 +74,7 @@ void ARvPlayer::SyncBench()
 		SendUi(Index);
 	}
 	else if (Index >= 0 && !bHand) ClosePane(Index);
-	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; }
+	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr); }
 	bUi = Panes.Num() > 0;
 }
 
@@ -79,6 +86,8 @@ void ARvPlayer::SendUi(int32 Index)
 	Ask.company = 1; Ask.player = 1;
 	Ask.eye = {Focus.X, Focus.Y};
 	Ask.taste = std::make_shared<const rvui::Taste>(GRvTaste);
+	if (Panes[Index].bShelf) { World->WantSheet(nullptr, Panes[Index].Slot); Panes[Index].Own = RvShelfSheet(Ask); return; } // It changes only by a click.
+	Panes[Index].Own.Reset();
 	World->WantSheet(&Ask, Panes[Index].Slot);
 }
 
@@ -92,9 +101,16 @@ int32 ARvPlayer::FrontPane(int32 Index)
 }
 
 /** Opens a window, or changes the one that the click came from. A window that is open already comes to the front. */
-void ARvPlayer::OpenUi(const rvui::Ask& Ask, int32 From, bool bInPlace)
+void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool bShelf)
 {
-	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; bChart = false; World->WantChart(false); }
+	rvui::Ask Ask = Wanted;
+	/* The languages always come from the shelf, and a window of the shelf stays one. */
+	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
+	bShelf |= bSame || Ask.window == rvui::Window::Languages;
+	if (bShelf) ShelfChoice(Ask, bSame);
+	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
+	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
+	if (Ask.window == rvui::Window::Vehicle && Ask.about && Ask.about != Chosen) { Chosen = Ask.about; bFollow = false; } // The camera follows the one that was looked at last.
 	if (rvui::IsTool(Ask.window))
 	{
 		/* A tool in the hand: its window holds the options. Other options keep what was begun. */
@@ -110,13 +126,13 @@ void ARvPlayer::OpenUi(const rvui::Ask& Ask, int32 From, bool bInPlace)
 		SendUi(FrontPane(Index));
 		return;
 	}
-	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; SendUi(From); return; }
-	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
+	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; Panes[From].bShelf = bShelf; SendUi(From); return; }
+	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
 	/* The last place is for a tool. When all others are taken, the oldest window goes. */
 	auto Count = [this] { int32 N = 0; for (const FPane& P : Panes) N += !P.bTool && !P.bBar; return N; };
 	while (Count() >= RV_PANES - 2) ClosePane(Panes.IndexOfByPredicate([](const FPane& P) { return !P.bTool && !P.bBar; }));
 	FPane New;
-	New.Ask = Ask;
+	New.Ask = Ask; New.bShelf = bShelf;
 	for (int32 Slot = 0; Slot < RV_PANES - 2; Slot++) if (PaneOf(Slot) < 0) { New.Slot = Slot; break; }
 	New.At = FVector2D(-1, -1); // The first drawing gives it a place.
 	Panes.Add(New);
@@ -139,7 +155,7 @@ void ARvPlayer::CloseUi()
 {
 	while (Bench.Cancel()) {}
 	while (Panes.Num()) ClosePane(Panes.Num() - 1);
-	Seen = rvui::Preview(); SeenKey = 0;
+	Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr);
 	bUi = false; bUiAsked = false; bHand = false;
 }
 
@@ -187,6 +203,7 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 			if (T.key == SeenKey) return;
 			SeenKey = T.key;
 			Seen = T ? T.work(W.land) : rvui::Preview();
+			World->WantFresh(&Seen);
 		});
 	};
 	/* A short click can go down and up within one frame: the tool sees both. */
@@ -216,13 +233,15 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		SyncBench();
 		return bOk;
 	}
+	if (Act.run) World->Loop(); // Waits for the step: what runs here can be about the GameLoop itself.
 	if (Act.run) if (const std::string Wrong = Act.run(); !Wrong.empty()) { Tell(Words(Wrong), false); return false; }
 	bool bOk = true;
 	FString Told;
 	uint32 Made = 0;
+	const bool bShelf = Panes.IsValidIndex(PaneOf(Slot)) && Panes[PaneOf(Slot)].bShelf; // Rules of the next game: no world hears of them.
 	for (const rv::Command& C : Act.commands)
 	{
-		const rv::Result R = World->Do(C.what);
+		const rv::Result R = bShelf ? ShelfDo(C) : World->Do(C.what);
 		if (R.ok) { Made = R.id; if (!R.message.empty()) Told = Words(R.message); continue; }
 		if (bOk) Told = Words(R.message);
 		bOk = false;
@@ -236,19 +255,26 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		Told = Words(R.message); bOk = false;
 		break;
 	}
+	/* Another look for a station: only the picture shows it, so it has to be made again. */
+	if (bOk) for (const rv::Command& C : Act.commands) if (const auto* What = std::get_if<rv::StationCommand>(&C.what)) if (const auto* Look = std::get_if<rv::SetStyle>(What))
+		if (const auto& Infos = World->Now().Infos) if (const FRvStationInfo* I = Infos->Stations.FindByPredicate([&](const FRvStationInfo& S) { return S.Id == Look->station; })) World->Redraw(I->Place, 400);
 	if (!bOk) { if (!Act.quiet) Tell(Told.IsEmpty() ? TEXT("That is not possible") : Told, false); }
 	else if (!Told.IsEmpty()) Tell(Told, true);
 	else if (!Act.done.empty()) Tell(Words(Act.done), true);
-	if (Act.keep) Tell(TEXT("Keeping this in a file comes in a later version"), false);
+	if (Act.keep && Act.keep->what == rvui::Keep::What::AddOnList) { const FString Why = RvKeepList(*Act.keep); Tell(Why.IsEmpty() ? TEXT("The list is kept") : Why, Why.IsEmpty()); }
+	else if (Act.keep) Tell(TEXT("Keeping this in a file comes in a later version"), false);
 	if (Act.taste)
 	{
 		/* What the player likes, at once, and kept in the settings file. The songs in the folder are not a choice. */
 		const auto Mine = GRvTaste.mine;
 		GRvTaste = *Act.taste; GRvTaste.mine = Mine;
+		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);
+		World->Loop().Likes(GRvTaste);
 		Bench.Remember(GRvTaste);
 	}
 	rvui::Carry(RvJukebox(), Act);
+	if (Act.shoot) TakePicture(*Act.shoot);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
 	if (bOk || Act.each)
 	{
@@ -256,6 +282,7 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		{
 			rvui::Ask Next = *Act.go;
 			if (Act.about_new) Next.about = Made;
+			if (Next.window == rvui::Window::Map) { ShowMap(true, &Next); return bOk; } // Beside this window, which stays.
 			const int32 From = PaneOf(Slot);
 			OpenUi(Next, From < 0 ? -2 : From, bInPlace); // -2: from a window that is gone, so the tools of the game stay as they are.
 		}
@@ -292,7 +319,7 @@ void ARvPlayer::PressUi(int32 Value)
 	UiTyped = Words(UiAsked.input.text);
 	UiNumber = UiAsked.input.number;
 	UiArea.clear();
-	if (OnMap() && !bHand) ChooseTool(RvLook);
+	if (OnMap() && !HasHand()) ChooseTool(RvLook);
 }
 
 /** An answer in the small window that asks for something. -1: no, -2: yes or ready, -3 and -4: less and more, from 0: that option. */
@@ -354,7 +381,8 @@ void ARvPlayer::AnswerOnMap(const FVector2D& At)
 	rvui::Given Given;
 	Given.place = {At.X, At.Y};
 	if (In.need == rvui::Need::Station) { Given.id = StationNear(At); if (!Given.id) { Tell(TEXT("Click on a station"), false); return; } }
-	if (In.need == rvui::Need::Vehicle) { Given.id = VehicleNear(At, int32(In.number)); if (!Given.id) { Tell(TEXT("Click on one of your vehicles, or choose one in the list"), false); return; } }
+	if (In.need == rvui::Need::Vehicle) { Given.id = VehicleNear(At, int32(In.number)); if (!Given.id) { Tell(TEXT("Click on one of your vehicles, or choose one in the list"), false); return; } Given.number = RvFleetOf(Given.id) + 1; }
+	if (UiAsked.input.need == rvui::Need::Place) if (const FPane* From = Panes.FindByPredicate([this](const FPane& P) { return P.Slot == UiAskedSlot; }); From && From->Ask.window == rvui::Window::Photo) Given.number = FMath::Max<int64>(1, int64(FVector::Dist(World->ViewPoint, FVector(At, World->Surface(At.X, At.Y))))); // The true distance, for what must be sharp.
 	if (In.need == rvui::Need::Area)
 	{
 		/* A click on the first corner closes the area. */
@@ -396,97 +424,105 @@ UTexture2D* ARvHud::Choice(const char* Name)
 	return Made;
 }
 
+static FLinearColor SeenColour(rvui::Tone Tone, uint8 Company)
+{
+	return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? UiGood : UiInk;
+}
+
+/** One mark over the land, drawn on the screen. */
+void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLies)
+{
+	UFont* Font = GEngine->GetMediumFont();
+	auto Place = [&](const rv::Vec3& At, bool bHangs) { return Project(FVector(At.x, At.y, (bHangs ? At.z : P.World->Surface(At.x, At.y)) + 0.5) * 100); };
+	const FLinearColor Is = SeenColour(M.tone, M.company);
+	const int32 N = int32(M.points.size());
+	if (!N) return;
+	if (M.shape == rvui::Mark::Shape::Circle)
+	{
+		FVector Before = FVector::ZeroVector;
+		for (int32 i = 0; i <= 48; i++)
+		{
+			const double A = i * UE_TWO_PI / 48;
+			const FVector Q = Place({M.points[0].x + FMath::Cos(A) * M.wide, M.points[0].y + FMath::Sin(A) * M.wide, M.points[0].z}, M.hangs);
+			if (i > 0 && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Is, 2 * S);
+			Before = Q;
+		}
+	}
+	else if (M.shape != rvui::Mark::Shape::Spot)
+	{
+		/* A line is as thick on the screen as it is wide on the land, but never thinner than two points. */
+		const bool bArea = M.shape == rvui::Mark::Shape::Area;
+		float Thick = 2 * S;
+		if (!bArea && N > 1)
+		{
+			const rv::Vec3& A = M.points[N / 2];
+			const FVector Q0 = Place(A, M.hangs), Q1 = Place({A.x + M.wide, A.y, A.z}, M.hangs), Q2 = Place({A.x, A.y + M.wide, A.z}, M.hangs);
+			if (Q0.Z > 0 && Q1.Z > 0 && Q2.Z > 0) Thick = FMath::Clamp(float(FMath::Max(FVector2D::Distance(FVector2D(Q0), FVector2D(Q1)), FVector2D::Distance(FVector2D(Q0), FVector2D(Q2)))) * 0.7f, 2 * S, 60 * S);
+		}
+		FVector Before = Place(M.points[0], M.hangs);
+		for (int32 i = 1; i < N + (bArea ? 1 : 0); i++)
+		{
+			const FVector Q = Place(M.points[i % N], M.hangs);
+			if (!bLies && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
+			Before = Q;
+		}
+		if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
+		{
+			const FVector A = Place(M.points[i - 1], M.hangs), B = Place(M.points[i], M.hangs);
+			if (A.Z <= 0 || B.Z <= 0) continue;
+			const FVector2D Way = (FVector2D(B) - FVector2D(A)).GetSafeNormal(), Side(-Way.Y, Way.X), Tip(B);
+			AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 + Side.X * 6) * S, Tip.Y - (Way.Y * 10 + Side.Y * 6) * S, UiInk, 2 * S);
+			AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 - Side.X * 6) * S, Tip.Y - (Way.Y * 10 - Side.Y * 6) * S, UiInk, 2 * S);
+		}
+	}
+	if (M.shape == rvui::Mark::Shape::Spot || (M.icon && *M.icon) || !M.text.empty())
+	{
+		const FVector Q = Place(M.points[0], M.hangs);
+		if (Q.Z <= 0) return;
+		float Tx = Q.X + 4 * S;
+		if (const int32 Picture = IconNumber(M.icon); Picture >= 0) { Icon(Picture, Q.X - 13 * S, Q.Y - 30 * S, 26 * S); Tx = Q.X + 16 * S; }
+		else if (M.shape == rvui::Mark::Shape::Spot) DrawRect(Is, Q.X - 4 * S, Q.Y - 4 * S, 8 * S, 8 * S);
+		if (!M.text.empty()) { const FString Text = Said(M.text); float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, 0.9f * S); PaperBox(Tx - 6 * S, Q.Y - 29 * S, Tw + 12 * S, Th + 6 * S, int32(rv::art::Skin::Tip)); WriteText(Text, Is, Tx, Q.Y - 26 * S, Font, 0.9f * S); }
+	}
+}
+
 /** What a click with the tool in the hand would do: marks on the land, and beside the mouse what it is, the price, and why not. */
-void ARvHud::DrawSeen(ARvPlayer& P, float S)
+void ARvHud::DrawSeen(const ARvPlayer& P, float S)
 {
 	const rvui::Preview& Seen = P.Seen;
 	if (!Seen.shown) return;
-	UFont* Font = GEngine->GetMediumFont();
-	auto Colour = [&](rvui::Tone Tone, uint8 Company) { return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? UiGood : UiInk; };
-	auto Screen = [&](const rv::Vec3& At, bool bHangs) { return Project(FVector(At.x, At.y, (bHangs ? At.z : P.World->Surface(At.x, At.y)) + 0.5) * 100); };
-	for (const rvui::Mark& M : Seen.marks)
-	{
-		const FLinearColor Is = Colour(M.tone, M.company);
-		const int32 N = int32(M.points.size());
-		if (!N) continue;
-		if (M.shape == rvui::Mark::Shape::Circle)
-		{
-			FVector Before = FVector::ZeroVector;
-			for (int32 i = 0; i <= 48; i++)
-			{
-				const double A = i * UE_TWO_PI / 48;
-				const FVector Q = Screen({M.points[0].x + FMath::Cos(A) * M.wide, M.points[0].y + FMath::Sin(A) * M.wide, M.points[0].z}, M.hangs);
-				if (i > 0 && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Is, 2 * S);
-				Before = Q;
-			}
-		}
-		else if (M.shape != rvui::Mark::Shape::Spot)
-		{
-			/* A line is as thick on the screen as it is wide on the land, but never thinner than two points. */
-			const bool bArea = M.shape == rvui::Mark::Shape::Area;
-			float Thick = 2 * S;
-			if (!bArea && N > 1)
-			{
-				const rv::Vec3& A = M.points[N / 2];
-				const FVector Q0 = Screen(A, M.hangs), Q1 = Screen({A.x + M.wide, A.y, A.z}, M.hangs), Q2 = Screen({A.x, A.y + M.wide, A.z}, M.hangs);
-				if (Q0.Z > 0 && Q1.Z > 0 && Q2.Z > 0) Thick = FMath::Clamp(float(FMath::Max(FVector2D::Distance(FVector2D(Q0), FVector2D(Q1)), FVector2D::Distance(FVector2D(Q0), FVector2D(Q2)))) * 0.7f, 2 * S, 60 * S);
-			}
-			FVector Before = Screen(M.points[0], M.hangs);
-			for (int32 i = 1; i < N + (bArea ? 1 : 0); i++)
-			{
-				const FVector Q = Screen(M.points[i % N], M.hangs);
-				if (Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
-				Before = Q;
-			}
-			if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
-			{
-				const FVector A = Screen(M.points[i - 1], M.hangs), B = Screen(M.points[i], M.hangs);
-				if (A.Z <= 0 || B.Z <= 0) continue;
-				const FVector2D Way = (FVector2D(B) - FVector2D(A)).GetSafeNormal(), Side(-Way.Y, Way.X), Tip(B);
-				AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 + Side.X * 6) * S, Tip.Y - (Way.Y * 10 + Side.Y * 6) * S, UiInk, 2 * S);
-				AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 - Side.X * 6) * S, Tip.Y - (Way.Y * 10 - Side.Y * 6) * S, UiInk, 2 * S);
-			}
-		}
-		if (M.shape == rvui::Mark::Shape::Spot || (M.icon && *M.icon) || !M.text.empty())
-		{
-			const FVector Q = Screen(M.points[0], M.hangs);
-			if (Q.Z <= 0) continue;
-			float Tx = Q.X + 4 * S;
-			if (const int32 Picture = IconNumber(M.icon); Picture >= 0) { Icon(Picture, Q.X - 13 * S, Q.Y - 30 * S, 26 * S); Tx = Q.X + 16 * S; }
-			else if (M.shape == rvui::Mark::Shape::Spot) DrawRect(Is, Q.X - 4 * S, Q.Y - 4 * S, 8 * S, 8 * S);
-			if (!M.text.empty()) { const FString Text = Words(M.text); float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, 0.9f * S); DrawRect(UiBack, Tx - 3 * S, Q.Y - 28 * S, Tw + 6 * S, Th + 4 * S); DrawText(Text, Is, Tx, Q.Y - 26 * S, Font, 0.9f * S); }
-		}
-	}
-	if (Seen.where) if (const FVector Q = Screen(*Seen.where, true); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
+	const bool bFresh = P.World->HasFresh();
+	/* The new road or track itself lies on the land already, with its bridges. */
+	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S, bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && M.tone == rvui::Tone::Good);
+	if (Seen.where) if (const FVector Q = Project(FVector(Seen.where->x, Seen.where->y, Seen.where->z + 0.5) * 100); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
+	DrawTip(P, Seen, S);
+}
+
+/** Beside the mouse: what it is, the price, the measurements, and why not. */
+void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
+{
+	if (!Seen.shown || !Look) return;
 	/* The words beside the mouse. They grow with their text, so that another language fits too. */
 	float Mx = -1, My = -1;
 	if (!GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
 	for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid && Pane.Box.IsInside(FVector2D(Mx, My))) return;
-	const rvui::Part Panel = Seen.Panel();
-	TArray<TPair<FString, FLinearColor>> Lines;
-	if (!Panel.title.empty()) Lines.Add({Words(Panel.title), UiGold});
-	for (const rvui::Row& Row : Panel.rows)
+	rvui::Preview Told = Seen;
+	if (&Seen == &P.Seen && P.Bench.hand && P.Bench.hand->ask.window >= rvui::Window::PlaceDepot && P.Bench.hand->ask.window <= rvui::Window::PlaceAirport)
 	{
-		FString Text;
-		rvui::Tone Tone = rvui::Tone::Normal;
-		for (const rvui::Cell& C : Row.cells) if (!C.text.empty()) { Text += (Text.IsEmpty() ? TEXT("") : TEXT(":  ")) + Words(C.text); if (C.tone != rvui::Tone::Normal) Tone = C.tone; }
-		if (!Text.IsEmpty()) Lines.Add({Text, Colour(Tone, 0)});
+		rvui::Row Help;
+		Help.cells.resize(2);
+		Help.cells[1].text = "Ctrl + scroll: turn, or the other side. Right button: ready"; Help.cells[1].tone = rvui::Tone::Dim;
+		Told.facts.push_back(Help);
 	}
-	if (P.Bench.hand && P.Bench.hand->ask.window >= rvui::Window::PlaceDepot && P.Bench.hand->ask.window <= rvui::Window::PlaceAirport) Lines.Add({TEXT("Ctrl + scroll: turn, or the other side.  Right button: ready"), UiDim});
-	if (!Lines.Num()) return;
-	float Wide = 0, Th = 0;
-	for (const auto& Line : Lines) { float Tw = 0; GetTextSize(Line.Key, Tw, Th, Font, 0.95f * S); Wide = FMath::Max(Wide, Tw); }
-	const float Bw = Wide + 20 * S, Bh = Lines.Num() * 21 * S + 12 * S;
-	const float Bx = FMath::Min(Mx + 26 * S, Canvas->ClipX - Bw - 6 * S), By = FMath::Min(My + 26 * S, Canvas->ClipY - Bh - 110 * S);
-	DrawRect(UiBack, Bx, By, Bw, Bh);
-	for (int32 i = 0; i < Lines.Num(); i++) DrawText(Lines[i].Key, Lines[i].Value, Bx + 10 * S, By + 7 * S + i * 21 * S, Font, 0.95f * S);
+	DrawWordsAtMouse(rvui::NotePage(Told, PaperLook(), Look->Atlas), 26 * S, 26 * S);
 }
 
 /** All open windows, the oldest first, and the question that waits for a click on the map. */
 void ARvHud::DrawUi(ARvPlayer& P, float S)
 {
-	P.UiActs.clear(); P.UiNeeds.clear();
+	P.UiActs.clear(); P.UiNeeds.clear(); P.UiSpots.Reset();
 	P.UiOver = -1;
+	ON_SCOPE_EXIT { P.bUiHeld = GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton); if (!P.bUiHeld && P.PaneOf(P.UiSlides) < 0) P.UiSlides = -1; };
 	if (!P.bUi && !P.bUiAsked) return;
 	float Mx = -1, My = -1;
 	GetOwningPlayerController()->GetMousePosition(Mx, My);
@@ -506,351 +542,20 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 	}
 	if (!P.OnMap()) return;
 	/* A question that a click on the map answers: a line at the top, and the choices that it has beside it. */
-	UFont* Font = GEngine->GetMediumFont();
-	const rvui::Input& In = P.UiAsked.input;
-	FString Question = In.question.empty() ? Words(P.UiAsked.tip) : Words(In.question);
-	if (In.need == rvui::Need::Area) Question += FString::Printf(TEXT("   (%d corners; click on the first one to close it)"), int32(P.UiArea.size()));
-	float Tw = 0, Th = 0;
-	GetTextSize(Question, Tw, Th, Font, 1.05f * S);
-	const int32 Count = FMath::Min(int32(In.options.size()), 12);
-	const float Bw = FMath::Max(Tw + 150 * S, 420 * S), Bh = (54 + (Count ? 30 + ((Count + 2) / 3) * 28 : 0)) * S, Bx0 = (Canvas->ClipX - Bw) / 2, By0 = 118 * S;
-	DrawRect(UiBack.CopyWithNewOpacity(0.95f), Bx0, By0, Bw, Bh);
-	DrawRect(UiGold, Bx0, By0, Bw, 2 * S);
-	P.Buttons.Add({FBox2D(FVector2D(Bx0, By0), FVector2D(Bx0 + Bw, By0 + Bh)), ERvAct::Ui, -1000000 - RV_PANES});
-	DrawText(Question, UiGold, Bx0 + 14 * S, By0 + 12 * S, Font, 1.05f * S);
-	float Cx = Bx0 + Bw - 110 * S;
-	Button(P, TEXT("Cancel"), Cx, By0 + 9 * S, S, ERvAct::UiGive, -1, false, true);
-	if (Count) DrawText(TEXT("Click on the map, or choose:"), UiDim, Bx0 + 14 * S, By0 + 42 * S, Font, 0.9f * S);
-	for (int32 i = 0; i < Count; i++)
+	if (!Look) return;
+	rvui::PageLook Like = PaperLook();
+	const double U = Look->Unit;
+	auto Lay = [&] { return rvui::AskPage(P.UiAsked, int(P.UiArea.size()), Like, Look->Atlas); };
+	rvui::Page Page = Lay();
+	const FVector2D At(FMath::RoundToDouble((Canvas->ClipX - Page.wide * U) / 2), FMath::RoundToDouble(118 * S));
+	Like.hover = Page.At((Mx - At.X) / U, (My - At.Y) / U);
+	Like.down = GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton);
+	if (Like.hover >= 0) Page = Lay();
+	DrawSmall(Page, At.X, At.Y);
+	for (const rvui::Hit& Hit : Page.hits)
 	{
-		const rvui::Option& O = In.options[i];
-		float Ox = Bx0 + 14 * S + (i % 3) * (Bw - 28 * S) / 3;
-		Button(P, O.text.empty() ? FString::Printf(TEXT("%lld"), (long long)O.value) : Words(O.text).Left(22), Ox, By0 + (66 + (i / 3) * 28) * S, S, ERvAct::UiGive, i, O.now, O.enabled);
+		const bool bGives = Hit.what == rvui::Hit::What::Give && Hit.enabled;
+		P.Buttons.Add({FBox2D(At + FVector2D(Hit.x, Hit.y) * U, At + FVector2D(Hit.x + Hit.w, Hit.y + Hit.h) * U), bGives ? ERvAct::UiGive : ERvAct::Ui, bGives ? Hit.give : -1000000 - RV_PANES});
 	}
-}
-
-bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
-{
-	bool bFresh = false;
-	const int32 Slot = P.Panes[Index].Slot;
-	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Held = P.World->UiSheet(bFresh, Slot);
-	if (!Held) return true;
-	const rvui::Sheet& Sheet = *Held;
-	if (Sheet.gone) { if (Sheet.back && !P.Panes[Index].bTool) P.OpenUi(*Sheet.back, Index, true); else P.ClosePane(Index); return false; }
-	ARvPlayer::FPane& Pane = P.Panes[Index];
-	if (bFresh) Pane.Ask.from = Sheet.from;
-	UFont* Font = GEngine->GetMediumFont();
-	/* Each new window opens a little to the right of and below the one before. A tool stands at the right side. */
-	const float W = (Pane.bBar ? 620 : Pane.bTool ? 560 : 780) * S;
-	/* The small window of a tool stands beside its bar, at the left of it. */
-	FVector2D ToolPlace(Canvas->ClipX - W - 14 * S, 110 * S);
-	for (const ARvPlayer::FPane& Each : P.Panes) if (Each.bBar && Each.At.X >= 0) ToolPlace = FVector2D(FMath::Max(6.0 * S, Each.At.X - W - 8 * S), Each.At.Y);
-	if (Pane.At.X < 0) Pane.At = Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, (52 + (Slot % 5) * 36) * S);
-	const float Left = Pane.At.X, X = Left + 14 * S, Top = Pane.At.Y, Right = Left + W - 14 * S, Line = 24 * S;
-	const float Floor = Canvas->ClipY - 100 * S;
-	float& High = Pane.High;
-	float Mx = -1, My = -1;
-	GetOwningPlayerController()->GetMousePosition(Mx, My);
-	const FVector2D Mouse(Mx, My);
-	/* While the small window asks something, nothing below it listens. And a window under another one does not feel the mouse there. */
-	bool bCovered = false;
-	for (int32 i = Index + 1; i < P.Panes.Num(); i++) bCovered |= P.Panes[i].Box.bIsValid && P.Panes[i].Box.IsInside(Mouse);
-	const bool bFree = !P.bUiAsked || P.OnMap();
-	Pane.Box = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High));
-	P.Buttons.Add({Pane.Box, ERvAct::Ui, -1000000 - Slot});
-	P.Buttons.Add({FBox2D(FVector2D(Left, Top), FVector2D(Left + W - 110 * S, Top + 34 * S)), ERvAct::Ui, -2000000 - Slot});
-	DrawRect(UiBack.CopyWithNewOpacity(0.94f), Left, Top, W, High);
-	DrawRect(Index == P.Panes.Num() - 1 ? UiGold.CopyWithNewOpacity(0.5f) : UiDim.CopyWithNewOpacity(0.2f), Left, Top + High - 1 * S, W, 1 * S);
-	if (Sheet.company) DrawRect(RvPaintColour(Sheet.company), Left, Top, W, 3 * S);
-	float Y = Top + 9 * S;
-	const FVector2D Seen = bCovered ? FVector2D(-10000, -10000) : Mouse;
-
-	auto Keep = [&](const rvui::Act& Act, bool bInPlace = false) { P.UiActs.push_back({Act, Slot, bInPlace}); return int32(P.UiActs.size()) - 1; };
-	auto Colour = [&](rvui::Tone Tone, uint8 Company) {
-		switch (Tone)
-		{
-			case rvui::Tone::Dim: return UiDim;
-			case rvui::Tone::Title: case rvui::Tone::Warning: return UiGold;
-			case rvui::Tone::Good: return UiGood;
-			case rvui::Tone::Bad: return UiBad;
-			case rvui::Tone::Company: return RvPaintColour(Company);
-			default: return UiInk;
-		}
-	};
-	auto Wide = [&](const FString& Text, float Size = 1) { float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, Size * S); return Tw; };
-	/* One button, of any shape. */
-	auto Press = [&](const rvui::Button& B, float& Bx, float By) {
-		int32 Value = 0;
-		if (B.input.need != rvui::Need::Nothing) { P.UiNeeds.push_back({B, Slot}); Value = -int32(P.UiNeeds.size()); }
-		else Value = Keep(B.act);
-		FString Label = Words(B.text);
-		if (B.shape == rvui::Shape::Field) Label = B.input.text.empty() ? (Label.IsEmpty() ? FString(TEXT("Search...")) : Label) : TEXT("\"") + Words(B.input.text) + TEXT("\"");
-		if (B.input.need == rvui::Need::Pick) for (const rvui::Option& O : B.input.options) if (O.now && !O.text.empty()) Label = Words(O.text); // What is chosen now says more than the name of the menu.
-		if (B.input.need == rvui::Need::Number && B.shape == rvui::Shape::Slider) Label += FString::Printf(TEXT(" %lld"), (long long)B.input.number);
-		const FString Tip = Words(B.tip) + (B.enabled || B.why.empty() ? FString() : TEXT("  (") + Words(B.why) + TEXT(")"));
-		const int32 Picture = IconNumber(B.icon);
-		const float From = Bx;
-		const int32 Before = P.Buttons.Num();
-		if (B.picture && *B.picture)
-		{
-			/* A choice with a picture: large, with its name below it. Without a file of that name, the icon large. */
-			const float Pw = 124 * S, Ph = 93 * S;
-			const FBox2D Box(FVector2D(Bx, By), FVector2D(Bx + Pw + 8 * S, By + Ph + 30 * S));
-			const bool bOver = bFree && Box.IsInside(Seen);
-			DrawRect(B.pressed ? UiPicked : bOver && B.enabled ? UiOver : UiRow, Bx, By, Pw + 8 * S, Ph + 30 * S);
-			if (B.pressed) DrawRect(UiGold, Bx, By + Ph + 28 * S, Pw + 8 * S, 2 * S);
-			if (UTexture2D* Shown = Choice(B.picture)) { FCanvasTileItem Tile(FVector2D(Bx + 4 * S, By + 4 * S), Shown->GetResource(), FVector2D(Pw, Ph), FLinearColor(1, 1, 1, B.enabled ? 1 : 0.4f)); Tile.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(Tile); }
-			else if (Picture >= 0) Icon(Picture, Bx + 4 * S + (Pw - 64 * S) / 2, By + 16 * S, 64 * S, B.enabled ? 1 : 0.35f);
-			FString Name = Label;
-			while (Name.Len() > 3 && Wide(Name, 0.85f) > Pw) Name = Name.LeftChop(4) + TEXT("...");
-			DrawText(Name, B.enabled ? UiInk : UiDim, Bx + 4 * S + (Pw - Wide(Name, 0.85f)) / 2, By + Ph + 7 * S, Font, 0.85f * S);
-			if (bOver && !Tip.IsEmpty()) TipFor(Tip);
-			if (bFree && B.enabled) P.Buttons.Add({Box, ERvAct::Ui, Value});
-			Bx += Pw + 14 * S;
-			return;
-		}
-		if (Picture >= 0 && Label.IsEmpty()) IconButton(P, Picture, Tip, Bx, By - 1 * S, S, ERvAct::Ui, Value, B.pressed, B.enabled, 27);
-		else
-		{
-			if (Picture >= 0) { Icon(Picture, Bx, By + 1 * S, 22 * S, B.enabled ? 1 : 0.35f); Bx += 24 * S; }
-			Button(P, Label, Bx, By, S, ERvAct::Ui, Value, B.pressed, B.enabled);
-			if (FBox2D(FVector2D(From, By), FVector2D(Bx, By + 25 * S)).IsInside(Seen) && !Tip.IsEmpty()) TipFor(Tip);
-		}
-		if (!bFree) P.Buttons.SetNum(Before);
-	};
-	auto Head = [&](const rvui::Part& Part) {
-		if (Part.title.empty() && (Part.kind == rvui::Part::Kind::Buttons || Part.buttons.empty())) return;
-		DrawText(Words(Part.title), UiGold, X, Y, Font, 1.05f * S);
-		if (Part.kind != rvui::Part::Kind::Buttons && !Part.buttons.empty()) { float Bx = X + Wide(Words(Part.title), 1.05f) + 16 * S; for (const rvui::Button& B : Part.buttons) Press(B, Bx, Y - 4 * S); }
-		Y += 26 * S;
-	};
-	auto Put = [&](const rvui::Cell& C, float Cx, float Cy, float Room, bool bRight, float Size = 1) {
-		if (C.share >= 0) DrawRect(UiBar, Cx, Cy + 2 * S, FMath::Clamp(float(C.share), 0.f, 1.f) * (Room - 8 * S), Line - 6 * S);
-		float Tx = Cx;
-		if (C.colour >= 0) { DrawRect(RvPaintColour(uint8(C.colour + 1)), Tx, Cy + 5 * S, 10 * S, 10 * S); Tx += 14 * S; }
-		const int32 Picture = IconNumber(C.icon);
-		if (Picture >= 0) { Icon(Picture, Tx, Cy, 20 * S); Tx += 23 * S; }
-		FString Text = Words(C.text);
-		while (Text.Len() > 3 && Wide(Text, Size) > Room - (Tx - Cx) - 6 * S) Text = Text.LeftChop(4) + TEXT("...");
-		const float At = bRight ? Cx + Room - 10 * S - Wide(Text, Size) : Tx;
-		DrawText(Text, Colour(C.tone, C.company), At, Cy + 3 * S, Font, Size * S);
-		if (!C.tip.empty() && FBox2D(FVector2D(Cx, Cy), FVector2D(Cx + Room, Cy + Line)).IsInside(Seen)) TipFor(Words(C.tip));
-	};
-
-	/* The head of the window. */
-	{
-		float Tx = X;
-		if (const int32 Picture = IconNumber(Sheet.icon); Picture >= 0) { Icon(Picture, Tx, Y - 3 * S, 24 * S); Tx += 30 * S; }
-		DrawText(Words(Sheet.title), UiGold, Tx, Y, Font, 1.25f * S);
-		float A = Left + W - 32 * S;
-		const int32 Before = P.Buttons.Num();
-		Button(P, TEXT("x"), A, Top + 7 * S, S, ERvAct::Ui, Keep([] { rvui::Act Shut; Shut.close = true; return Shut; }()), false, true);
-		if (Sheet.back) { A = Left + W - 96 * S; Button(P, TEXT("Back"), A, Top + 7 * S, S, ERvAct::Ui, Keep(rvui::Go(*Sheet.back), true), false, true); }
-		if (!bFree) P.Buttons.SetNum(Before);
-		Y += 36 * S;
-	}
-
-	for (const rvui::Part& Part : Sheet.parts)
-	{
-		Head(Part);
-		switch (Part.kind)
-		{
-			case rvui::Part::Kind::Text:
-				for (const rvui::Row& R : Part.rows) if (!R.cells.empty()) { Put(R.cells[0], X, Y, Right - X, false); Y += 21 * S; }
-				break;
-			case rvui::Part::Kind::Facts:
-				for (const rvui::Row& R : Part.rows)
-				{
-					if (R.cells.size() > 0) Put(R.cells[0], X, Y, 250 * S, false);
-					if (R.cells.size() > 1) Put(R.cells[1], X + 250 * S, Y, Right - X - 250 * S, false);
-					Y += 21 * S;
-				}
-				break;
-			case rvui::Part::Kind::Buttons:
-			{
-				float Bx = X;
-				bool bTall = false;
-				for (const rvui::Button& B : Part.buttons)
-				{
-					const bool bPicture = B.picture && *B.picture;
-					const float Needed = bPicture ? 132 * S : (IconNumber(B.icon) >= 0 ? 30 * S : 0) + (B.text.empty() ? 0 : Wide(Words(B.text)) + 110 * S);
-					if (Bx > X && Bx + FMath::Min(Needed, 260 * S) > Right) { Bx = X; Y += (bTall ? 129 : 31) * S; bTall = false; }
-					bTall |= bPicture;
-					Press(B, Bx, Y);
-				}
-				Y += (bTall ? 132 : 34) * S;
-				break;
-			}
-			case rvui::Part::Kind::Table:
-			{
-				/* Each column as wide as its longest text; one of them takes what is left. */
-				float Tools = 0;
-				for (const rvui::Row& R : Part.rows) Tools = FMath::Max(Tools, R.buttons.size() * 31 * S);
-				TArray<float> Widths;
-				float Sum = 0;
-				int32 Grows = -1;
-				for (int32 c = 0; c < int32(Part.columns.size()); c++)
-				{
-					const rvui::Column& C = Part.columns[c];
-					Widths.Add(FMath::Max(Wide(Words(C.widest)), Wide(Words(C.title)) + 14 * S) + 18 * S);
-					Sum += Widths.Last();
-					if (C.grows && Grows < 0) Grows = c;
-				}
-				const float Room = Right - X - Tools;
-				if (Grows >= 0) Widths[Grows] = FMath::Max(60 * S, Widths[Grows] + Room - Sum);
-				else if (Sum > Room) for (float& Each : Widths) Each *= Room / Sum;
-				float Cx = X;
-				for (int32 c = 0; c < int32(Part.columns.size()); c++)
-				{
-					const rvui::Column& C = Part.columns[c];
-					const FString Title = Words(C.title) + (C.sorted > 0 ? TEXT(" ^") : C.sorted < 0 ? TEXT(" v") : TEXT(""));
-					const FBox2D Box(FVector2D(Cx, Y), FVector2D(Cx + Widths[c], Y + Line));
-					const bool bOver = bFree && C.act && Box.IsInside(Seen);
-					if (bOver) DrawRect(UiOver, Cx, Y, Widths[c] - 2 * S, Line);
-					DrawText(Title, C.sorted ? UiGold : UiDim, C.right ? Cx + Widths[c] - 10 * S - Wide(Title) : Cx + 2 * S, Y + 3 * S, Font, S);
-					if (bOver && !C.tip.empty()) TipFor(Words(C.tip));
-					if (bFree && C.act) P.Buttons.Add({Box, ERvAct::Ui, Keep(*C.act)});
-					Cx += Widths[c];
-				}
-				Y += Line + 2 * S;
-				/* As many rows as fit: the library gets that number with the next question. */
-				const int32 Fits = FMath::Clamp(FMath::FloorToInt((Floor - Y - 30 * S) / Line), 4, 40);
-				if (Fits != Pane.Ask.count) { Pane.Ask.count = Fits; P.SendUi(Index); }
-				if (Part.rows.empty()) { DrawText(Words(Part.empty), UiDim, X, Y + 3 * S, Font, S); Y += Line; }
-				int32 Shown = 0;
-				for (const rvui::Row& R : Part.rows)
-				{
-					if (Shown++ >= Fits) break;
-					const FBox2D Box(FVector2D(X - 4 * S, Y), FVector2D(Right, Y + Line - 1 * S));
-					const bool bOver = bFree && Box.IsInside(Seen);
-					DrawRect(R.picked ? UiPicked : bOver ? UiOver : Shown % 2 ? UiRow : FLinearColor(0, 0, 0, 0), X - 4 * S, Y, Right - X + 4 * S, Line - 1 * S);
-					if (bFree && R.act) P.Buttons.Add({Box, ERvAct::Ui, Keep(*R.act)});
-					Cx = X + R.depth * 16 * S;
-					for (int32 c = 0; c < int32(R.cells.size()) && c < Widths.Num(); c++)
-					{
-						const rvui::Cell& C = R.cells[c];
-						const float Room = Widths[c] - (c == 0 ? R.depth * 16 * S : 0);
-						Put(C, Cx, Y, Room, Part.columns[c].right || C.measure != rvui::Measure::None);
-						if (bFree && C.act) P.Buttons.Add({FBox2D(FVector2D(Cx, Y), FVector2D(Cx + Room, Y + Line - 1 * S)), ERvAct::Ui, Keep(*C.act)});
-						Cx += Room;
-					}
-					float Bx = Right - Tools;
-					if (bOver || R.picked) for (const rvui::Button& B : R.buttons) Press(B, Bx, Y - 1 * S);
-					Y += Line;
-				}
-				if (Part.total > int32(Part.rows.size()) || Part.from > 0)
-				{
-					DrawText(FString::Printf(TEXT("%d to %d of %d   (turn the wheel for more)"), Part.from + 1, Part.from + FMath::Min(Fits, int32(Part.rows.size())), Part.total), UiDim, X, Y + 4 * S, Font, 0.9f * S);
-					Y += 22 * S;
-				}
-				Y += 8 * S;
-				break;
-			}
-			case rvui::Part::Kind::Strip:
-				for (const rvui::Row& R : Part.rows)
-				{
-					float Cx = X;
-					for (int32 c = 0; c < int32(R.cells.size()) && Cx < Right - 40 * S; c++)
-					{
-						const rvui::Cell& C = R.cells[c];
-						if (C.gap) { Cx += 5 * S; continue; }
-						const float Room = c == 0 ? 150 * S : FMath::Max(34 * S, Wide(Words(C.text)) + (IconNumber(C.icon) >= 0 ? 34 : 14) * S);
-						if (c > 0) DrawRect(C.picked ? UiPicked : UiRow, Cx, Y, Room - 3 * S, Line - 2 * S);
-						Put(C, Cx + 2 * S, Y, Room, false, c == 0 ? 1 : 0.9f);
-						if (bFree && C.act) P.Buttons.Add({FBox2D(FVector2D(Cx, Y), FVector2D(Cx + Room - 3 * S, Y + Line - 2 * S)), ERvAct::Ui, Keep(*C.act)});
-						Cx += Room;
-					}
-					Y += Line + 2 * S;
-				}
-				Y += 6 * S;
-				break;
-			case rvui::Part::Kind::Graph:
-			{
-				/* Lines or bars between the lowest and the highest value. */
-				const float Gh = 150 * S, Gw = Right - X - 150 * S;
-				double Low = 0, Top2 = 1;
-				for (const rvui::Line& L : Part.lines) for (const double V : L.values) if (V == V) { Low = FMath::Min(Low, V); Top2 = FMath::Max(Top2, V); }
-				DrawRect(UiRow, X, Y, Gw, Gh);
-				int32 Number = 0;
-				for (const rvui::Line& L : Part.lines)
-				{
-					const FLinearColor Is = L.company ? RvPaintColour(L.company) : Colour(L.tone, 0);
-					const int32 N = int32(L.values.size());
-					for (int32 i = 0; i < N; i++)
-					{
-						if (L.values[i] != L.values[i]) continue;
-						const float Px = X + Gw * (i + 0.5f) / FMath::Max(N, 1), Py = Y + Gh - Gh * float((L.values[i] - Low) / (Top2 - Low));
-						if (Part.bars) DrawRect(Is, Px - 3 * S, Py, 6 * S, Y + Gh - Py);
-						else if (i > 0 && L.values[i - 1] == L.values[i - 1]) Canvas->K2_DrawLine(FVector2D(X + Gw * (i - 0.5f) / N, Y + Gh - Gh * float((L.values[i - 1] - Low) / (Top2 - Low))), FVector2D(Px, Py), 2 * S, Is);
-					}
-					DrawRect(Is, X + Gw + 12 * S, Y + (4 + Number * 20) * S, 10 * S, 10 * S);
-					DrawText(Words(L.name), UiInk, X + Gw + 28 * S, Y + Number * 20 * S, Font, 0.9f * S);
-					Number++;
-				}
-				Y += Gh + 10 * S;
-				break;
-			}
-			default: break;
-		}
-	}
-	High = FMath::Clamp(Y - Top + 6 * S, 120 * S, Floor - Top + 40 * S);
-
-	/* The small window that asks for something before a button can do its work. */
-	if (!P.bUiAsked || P.UiAskedSlot != Slot || P.OnMap()) return true;
-	const rvui::Input& In = P.UiAsked.input;
-	const int32 Count = int32(In.options.size()), Columns = In.need == rvui::Need::Pick ? FMath::Max(1, (Count + 13) / 14) : 1, PerColumn = (Count + Columns - 1) / Columns;
-	const float Aw = (In.need == rvui::Need::Pick ? 30 + Columns * 210 : 420) * S, Ah = (In.need == rvui::Need::Pick ? 86 + PerColumn * 28 : 124) * S;
-	const float Ax = Left + (W - Aw) / 2, Ay = Top + 90 * S;
-	if (Ay + Ah + 10 * S > Top + High) DrawRect(UiBack, Left, Top + High, W, Ay + Ah + 10 * S - Top - High); // A short window grows under the question.
-	DrawRect(UiShade, Left, Top, W, High);
-	DrawRect(UiBack.CopyWithNewOpacity(0.97f), Ax, Ay, Aw, Ah);
-	DrawRect(UiGold, Ax, Ay, Aw, 2 * S);
-	const FString Question = In.question.empty() ? Words(P.UiAsked.tip) : Words(In.question);
-	DrawText(Question, UiGold, Ax + 14 * S, Ay + 12 * S, Font, 1.05f * S);
-	float Bx = Ax + 14 * S;
-	const float By = Ay + Ah - 36 * S;
-	switch (In.need)
-	{
-		case rvui::Need::Pick:
-			for (int32 i = 0; i < Count; i++)
-			{
-				const rvui::Option& O = In.options[i];
-				float Ox = Ax + (14 + (i / PerColumn) * 210) * S;
-				const float Oy = Ay + (42 + (i % PerColumn) * 28) * S;
-				if (O.colour >= 0) { DrawRect(RvPaintColour(uint8(O.colour + 1)), Ox, Oy + 6 * S, 12 * S, 12 * S); Ox += 16 * S; }
-				if (const int32 Picture = IconNumber(O.icon); Picture >= 0) { Icon(Picture, Ox, Oy + 1 * S, 22 * S, O.enabled ? 1 : 0.35f); Ox += 25 * S; }
-				const float From = Ox;
-				Button(P, O.text.empty() ? FString::Printf(TEXT("%lld"), (long long)O.value) : Words(O.text), Ox, Oy, S, ERvAct::UiGive, i, O.now, O.enabled);
-				if (!O.enabled && !O.why.empty() && FBox2D(FVector2D(From, Oy), FVector2D(Ox, Oy + 25 * S)).IsInside(Seen)) TipFor(Words(O.why));
-			}
-			Button(P, TEXT("Cancel"), Bx, By, S, ERvAct::UiGive, -1, false, true);
-			break;
-		case rvui::Need::Text:
-			DrawRect(UiRow, Ax + 14 * S, Ay + 44 * S, Aw - 28 * S, 28 * S);
-			DrawText(P.UiTyped + (FMath::Fmod(FPlatformTime::Seconds(), 1.0) < 0.5 ? TEXT("|") : TEXT("")), UiInk, Ax + 22 * S, Ay + 49 * S, Font, S);
-			Button(P, TEXT("Ready (Enter)"), Bx, By, S, ERvAct::UiGive, -2, false, true);
-			Button(P, TEXT("Cancel (Esc)"), Bx, By, S, ERvAct::UiGive, -1, false, true);
-			break;
-		case rvui::Need::Number:
-		{
-			float Nx = Ax + 14 * S;
-			Button(P, TEXT("-"), Nx, Ay + 46 * S, S, ERvAct::UiGive, -3, false, P.UiNumber > In.least);
-			const FString Shown = In.measure == rvui::Measure::Money ? Words(rvui::Cash(P.UiNumber)) : FString::Printf(TEXT("%lld"), (long long)P.UiNumber);
-			DrawText(Shown, UiInk, Nx + 6 * S, Ay + 50 * S, Font, 1.1f * S);
-			Nx += Wide(Shown, 1.1f) + 20 * S;
-			Button(P, TEXT("+"), Nx, Ay + 46 * S, S, ERvAct::UiGive, -4, false, P.UiNumber < In.most);
-			Button(P, TEXT("Ready"), Bx, By, S, ERvAct::UiGive, -2, false, true);
-			Button(P, TEXT("Cancel"), Bx, By, S, ERvAct::UiGive, -1, false, true);
-			break;
-		}
-		case rvui::Need::Sure:
-			Button(P, TEXT("Yes"), Bx, By, S, ERvAct::UiGive, -2, false, true);
-			Button(P, TEXT("No"), Bx, By, S, ERvAct::UiGive, -1, false, true);
-			break;
-		default:
-			DrawText(TEXT("Clicking on the map for this comes in a later version."), UiDim, Ax + 14 * S, Ay + 46 * S, Font, S);
-			Button(P, TEXT("Cancel"), Bx, By, S, ERvAct::UiGive, -1, false, true);
-			break;
-	}
-	return true;
+	if (Like.hover >= 0 && Like.hover < int32(Page.hits.size()) && !Page.hits[Like.hover].tip.empty()) TipFor(RvAsIs(Words(Page.hits[Like.hover].tip)));
 }

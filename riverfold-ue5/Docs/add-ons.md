@@ -108,11 +108,7 @@ to In dit depot staan {1} treinen.
 one In dit depot staat {1} trein.          when the first number is 1
 ```
 
-- `{1}` to `{9}` are gaps for names, numbers and the like. They may change their order. What stands in a gap is translated too, if it is known: the name of a cargo, for example.
-- `few` is for languages with another word after 2, 3 and 4 (and 22, 33, but not 12 to 14).
-- When several sentences fit, the one with the most letters of its own is used. What nobody translated stays English.
-- `python3 Scripts/words.py` writes all sentences of the rules, ready to be translated. With a file behind it, only those that this file does not have yet.
-- **For the window:** `Language::Read` for the file of the game first, and then for those of all add-ons. After that send every text through `Say()`, also `Result::message`, names of models and the news, just before drawing it. Not what players typed: names and chat. `Knows()` finds what is missing while playing.
+Everything else about translations, such as genders, regions and what builders must do, is in [languages.md](languages.md).
 
 ### New cargo
 

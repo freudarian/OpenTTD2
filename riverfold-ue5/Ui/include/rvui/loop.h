@@ -50,7 +50,7 @@ public:
 	void Escape();                         ///< One of those two.
 	void New(NewWorld world);
 	void Load(const std::string &file);    ///< As in SavedGame::file.
-	void Save(const std::string &name = ""); ///< Under a name of the player. Empty: after the company and the day.
+	void Save(const std::string &name = ""); ///< Under a new name of the player: one that is there already is refused, see Over(). Empty: after the company and the day.
 	void QuickSave();
 	void QuickLoad();
 	void Remove(const std::string &file);  ///< Deletes a saved game.
@@ -70,6 +70,7 @@ public:
 	rv::World *Now() { return this->together.Now(); }
 	uint32_t Number() const { return this->number; } ///< Another number is another world: draw everything again.
 	bool InMenu() const { return this->menu; }
+	bool Steady() const { return !this->job && !this->closing && this->together.Steady(); } ///< See Together::Steady.
 	bool Still() const;                    ///< No time passes, because of the menu or because something loads.
 
 	enum class Busy : uint8_t { No, Making, Loading, Joining, Leaving, COUNT }; ///< Leaving: the last save is being written.
@@ -163,6 +164,7 @@ private:
 	std::string Called() const;            ///< The usual name for a game of now.
 	std::string InUse(const std::string &file) const;
 	Sheet MakeSaves(const Ask &ask);
+	bool Known(const std::string &name, const std::string &except = "") const;
 	std::string FreeFile(const std::string &name) const;
 	void Keep(std::shared_ptr<const rv::Frozen> game, std::vector<uint8_t> book);
 	bool SaveAs(const std::string &file, const std::string &name, bool tell);

@@ -250,7 +250,7 @@ struct Draft {
 	bool steady = false;                      ///< One even slope from a to b, through hills and over valleys. Otherwise it follows the land.
 	/** Along tracks or roads that exist, from the place nearest to a to the place nearest to b. A loop leaves that track and joins it again. */
 	enum class Beside : uint8_t { No, Parallel, Loop, COUNT } beside = Beside::No;
-	int32_t apart = TRACK_APART;              ///< Millimetres to the left, seen from a to b. Less than 0: to the right.
+	int32_t apart = TRACK_APART;              ///< Millimetres towards Vec2::Left(): to the right, seen from a to b. Less than 0: to the left.
 	bool slip = false;                        ///< A curve from one track to the other where they cross. See SlipsAt().
 	RoadKind road = RoadKind::Street;
 	int8_t one_way = 0;                       ///< 1: only from a to b, -1: only from b to a. A highway always has a direction: 0 goes on in the direction of the highway that it joins, or else from a to b.

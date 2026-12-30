@@ -1,0 +1,94 @@
+/* What the tools of the game itself tell beside the mouse, the track that trains have claimed, and money that floats up. The words come from the library Ui: see Docs/tools.md, "Help for the tools that the game has" and "Measurements".
+ * All of it goes through DrawMark and DrawTip in RvSheets.cpp, which also draw what a tool of the library in the hand would do. */
+#include "RvPaper.h"
+#include "RvNear.h"
+#include "RvWorld.h"
+#include "rvui/measure.h"
+#include "rvui/style.h"
+#include "rvui/tools.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "GameFramework/PlayerController.h"
+
+namespace {
+	const FLinearColor TipGood(0.45f, 0.85f, 0.4f); // Over the land.
+	constexpr double FLOATS_FOR = 2.6; // Seconds that an amount is seen.
+	FString TipWords(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
+}
+
+/** Asks the rules a few times in a second. Nothing here changes the world. */
+void ARvPlayer::UpdateTips(float Delta)
+{
+	static const bool bOn = RvHas(TEXT("Tips"));
+	if (!bOn) return;
+	TipWait += Delta; ClaimWait += Delta; TillWait += Delta;
+
+	/* Beside the mouse. */
+	const bool bLine = (Tool == RvDrawRoad || Tool == RvDrawTrack) && bChain, bBrush = Tool >= RvRaise && Tool <= RvFlatten, bTake = Tool == RvRemove;
+	if (HasHand() || !bHasPoint || !(bLine || bBrush || bTake)) { Tip = {}; TipWait = 1; }
+	else if (TipWait >= 0.1)
+	{
+		if (bLine)
+		{
+			const rv::Plan* Plan = World->Plan();
+			Tip = Plan && Plan->line.size() > 1 ? rvui::TipOf(*Plan, &GRvTaste) : rvui::Preview{};
+			TipWait = 0;
+		}
+		else if (bBrush)
+		{
+			static const char* const Names[] = {"Raise", "Lower", "Smooth", "Flatten"};
+			Tip = {};
+			Tip.shown = Tip.ok = true;
+			Tip.what = Names[Tool - RvRaise];
+			Tip.facts = rvui::AtBrush(World->Land(), {Point.X, Point.Y}, Radius).Rows();
+			rvui::Dress(GRvTaste.style, Tip);
+			TipWait = 0;
+		}
+		else if (World->Glance([this](const rv::World& W) {
+			rvui::Ask Ask;
+			Ask.company = 1; Ask.player = 1;
+			Ask.taste = std::make_shared<const rvui::Taste>(GRvTaste);
+			Tip = rvui::Removal(W, Ask, {TipAt.X, TipAt.Y});
+		}, TipWait > 0.4)) TipWait = 0;
+	}
+
+	/* The track that the own trains have claimed, while a signal is in the hand. */
+	if (Tool != RvSignal && InHand() != rvui::Window::PlaceSignals) { Claims.clear(); ClaimWait = 1; }
+	else if (ClaimWait >= 0.3)
+	{
+		const double Far = FMath::Clamp(Distance * 1.2, 300.0, 3000.0);
+		if (World->Glance([&](const rv::World& W) { Claims = rvui::Claimed(W, 1, {Focus.X - Far, Focus.Y - Far}, {Focus.X + Far, Focus.Y + Far}); }, ClaimWait > 0.8)) ClaimWait = 0;
+	}
+
+	/* Money that a vehicle has just earned. */
+	for (int32 i = Floats.Num() - 1; i >= 0; i--) if ((Floats[i].Age += Delta) > FLOATS_FOR) Floats.RemoveAt(i);
+	if (!GRvTaste.tags[size_t(rvui::Tag::Money)]) { Till = {}; Floats.Reset(); }
+	else if (TillWait >= 0.3)
+	{
+		if (World->Glance([this](const rv::World& W) {
+			if (W.tick < TillTick) { Till = {}; Floats.Reset(); } // Another game was loaded.
+			TillTick = W.tick;
+			for (rvui::Amount& Each : Till.Ring(W, 1)) if (Floats.Num() < 60) { Each.text = rvui::Written(GRvTaste.style, Each.text); Floats.Add({Each, 0}); }
+		}, TillWait > 1)) TillWait = 0;
+	}
+}
+
+/** What lies over the land, and so below all windows. */
+void ARvHud::DrawFloats(const ARvPlayer& P, float S)
+{
+	for (const rvui::Mark& Mark : P.Claims) DrawMark(P, Mark, S);
+	UFont* Font = GEngine->GetMediumFont();
+	for (const ARvPlayer::FFloat& Each : P.Floats)
+	{
+		const FVector At(Each.Amount.p.x, Each.Amount.p.y, Each.Amount.p.z + 6);
+		if (FVector::Dist(At, P.World->ViewPoint) > 3000) continue;
+		const FVector Q = Project(At * 100);
+		if (Q.Z <= 0) continue;
+		const float Part = float(Each.Age / FLOATS_FOR), Alpha = FMath::Clamp((1 - Part) * 2.5f, 0.f, 1.f), Y = Q.Y - (14 + 44 * Part) * S;
+		const FString Text = TipWords(Each.Amount.text);
+		float Tw = 0, Th = 0;
+		GetTextSize(Text, Tw, Th, Font, 1.1f * S);
+		WriteText(Text, FLinearColor(0, 0, 0, 0.7f * Alpha), Q.X - Tw / 2 + 1.5f * S, Y + 1.5f * S, Font, 1.1f * S);
+		WriteText(Text, TipGood.CopyWithNewOpacity(Alpha), Q.X - Tw / 2, Y, Font, 1.1f * S);
+	}
+}

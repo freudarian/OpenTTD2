@@ -31,23 +31,67 @@ std::string GameLoop::FileFor(const std::string &name)
 	const std::string low = Small(out.substr(0, out.find('.')));
 	bool taken = low == "con" || low == "prn" || low == "aux" || low == "nul";
 	for (const char *port : {"com", "lpt"}) taken |= low.size() == 4 && low.starts_with(port) && low[3] >= '0' && low[3] <= '9';
+	/* And these are for the game itself, which writes over them. */
+	const std::string whole = Small(out);
+	taken |= whole == QUICK || whole == LAST || whole.starts_with(AUTOSAVE);
 	return taken ? "Game " + out : out;
 }
 fs::path GameLoop::PathOf(const std::string &file) const { return this->setup.saves / fs::path(std::u8string(reinterpret_cast<const char8_t *>((file + END).c_str()))); }
 
-/** Another file when a game with another name would need the same one. */
+/** Whether another game has this name already. Large and small letters are the same. */
+bool GameLoop::Known(const std::string &name, const std::string &except) const
+{
+	auto same = [&](const std::string &n, const std::string &file) { return file != except && Small(n) == Small(name); };
+	for (const SavedGame &s : this->saves) if (same(s.card.name, s.file)) return true;
+	for (const Write &w : this->line) if (same(w.name, w.file)) return true;
+	return this->writing && same(this->writing->what.name, this->writing->what.file);
+}
+
+/** Names that some computer may take for the same: only there it is known which letters are the large ones of which. */
+static std::string Loose(const std::string &s)
+{
+	std::string out;
+	for (const char c : Small(s)) if (static_cast<unsigned char>(c) < 128) out += c; else if (out.empty() || out.back() != '?') out += '?';
+	return out;
+}
+
+/** A file that nobody uses yet, so nothing is ever written over. The disk knows best which names are the same there. */
 std::string GameLoop::FreeFile(const std::string &name) const
 {
 	const std::string file = FileFor(name);
 	if (file.empty()) return "";
 	for (int k = 1;; k++) {
 		const std::string tried = k == 1 ? file : file + " " + std::to_string(k);
-		bool other = false;
-		for (const SavedGame &s : this->saves) other |= Small(s.file) == Small(tried) && s.card.name != name;
-		for (const Write &w : this->line) other |= Small(w.file) == Small(tried) && w.name != name;
-		if (this->writing) other |= Small(this->writing->what.file) == Small(tried) && this->writing->what.name != name;
-		if (!other) return tried;
+		std::error_code error;
+		bool used = fs::exists(this->PathOf(tried), error) || error || fs::exists(OlderSave(this->PathOf(tried)), error) || error;
+		for (const SavedGame &s : this->saves) used |= Loose(s.file) == Loose(tried);
+		for (const Write &w : this->line) used |= Loose(w.file) == Loose(tried);
+		if (this->writing) used |= Loose(this->writing->what.file) == Loose(tried);
+		if (!used) return tried;
+		if (k > 9999) return "";
 	}
+}
+
+/** The name of a file as UTF-8. False when it is no proper text: such a file is not ours. */
+static bool TextOf(const fs::path &file, std::string &out)
+{
+	const auto &native = file.native();
+	if constexpr (sizeof(fs::path::value_type) == 2) {
+		for (size_t i = 0; i < native.size(); i++) {
+			const auto c = static_cast<char16_t>(native[i]);
+			if (c < 0xD800 || c > 0xDFFF) continue;
+			if (c > 0xDBFF || i + 1 >= native.size()) return false;
+			if (const auto next = static_cast<char16_t>(native[++i]); next < 0xDC00 || next > 0xDFFF) return false;
+		}
+	} else for (size_t i = 0; i < native.size(); i++) {
+		const auto c = static_cast<unsigned char>(native[i]);
+		const int more = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : -1;
+		if (more < 0 || i + size_t(more) >= native.size() + (more == 0)) return false;
+		for (int k = 0; k < more; k++) if ((static_cast<unsigned char>(native[++i]) & 0xC0) != 0x80) return false;
+	}
+	const std::u8string wide = file.u8string();
+	out.assign(reinterpret_cast<const char *>(wide.c_str()), wide.size());
+	return true;
 }
 
 void GameLoop::Read()
@@ -56,8 +100,9 @@ void GameLoop::Read()
 	std::error_code error;
 	std::map<std::string, fs::path> found; // By name. The older one only when the newer one is gone.
 	for (fs::directory_iterator i(this->setup.saves, error), end; !error && i != end; i.increment(error)) {
-		const std::u8string wide = i->path().filename().u8string();
-		std::string name(reinterpret_cast<const char *>(wide.c_str()), wide.size());
+		std::string name;
+		if (std::error_code odd; !i->is_regular_file(odd)) continue;
+		if (!TextOf(i->path().filename(), name)) continue;
 		const bool old = name.ends_with(".old");
 		if (old) name.resize(name.size() - 4);
 		if (!name.ends_with(END)) continue;
@@ -110,7 +155,7 @@ GameLoop::~GameLoop()
 	this->Drop();
 	for (auto &j : this->dropped) if (j->thread.joinable()) j->thread.join();
 	while (this->writing || !this->line.empty()) { this->Work(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
-	this->together.keep = nullptr; this->together.fresh = nullptr; this->together.tell = nullptr;
+	this->together.keep = nullptr; this->together.fresh = nullptr; this->together.leaving = nullptr; this->together.tell = nullptr;
 }
 
 void GameLoop::Open(Window window)
@@ -352,7 +397,12 @@ void GameLoop::Save(const std::string &name)
 	if (this->together.Is() == Together::Role::Guest) { this->Tell("This game belongs to somebody else. Its host saves it.", false); return; }
 	const World *w = this->Now();
 	if (!w || !w->Money()) { this->Tell("There is nothing to save.", false); return; }
-	const std::string called = name.empty() ? this->Called() : name;
+	std::string called = name;
+	if (name.empty()) {
+		/* Twice on one day of the game: two games. */
+		called = this->Called();
+		for (int k = 2; this->Known(called); k++) called = this->Called() + " (" + std::to_string(k) + ")";
+	} else if (this->Known(name)) { this->Tell("There is a saved game with this name already. Choose another name, or save over that one.", false); return; }
 	const std::string file = this->FreeFile(called);
 	if (file.empty()) { this->Tell("Give it a name with letters.", false); return; }
 	if (!this->SaveAs(file, called, true)) this->Tell("This world can't be saved.", false);
@@ -378,6 +428,7 @@ void GameLoop::Rename(const std::string &file, const std::string &name)
 	const auto old = std::find_if(this->saves.begin(), this->saves.end(), [&](const SavedGame &s) { return s.file == file; });
 	if (old == this->saves.end()) { this->Tell("This saved game is gone.", false); return; }
 	if (old->card.name == name) return;
+	if (this->Known(name, file)) { this->Tell("There is a saved game with this name already. Choose another name.", false); return; }
 	const std::string next = this->FreeFile(name);
 	if (next.empty()) { this->Tell("Give it a name with letters.", false); return; }
 	const fs::path path = this->PathOf(file), to = this->PathOf(next), fresh = With(to, ".new");

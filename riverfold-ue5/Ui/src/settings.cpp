@@ -212,6 +212,14 @@ static std::vector<Part> Likes(const Ask &ask, bool songs)
 		b.pressed = now.dark == dark;
 		look.buttons.push_back(b);
 	}
+	Input sizes;
+	sizes.need = Need::Pick; sizes.question = "How large must windows and their texts be?";
+	for (const int32_t size : Taste::SIZES) {
+		Option o;
+		o.value = size; o.text = std::to_string(size) + "%" + (size == 80 ? ", small" : size == 100 ? ", as usual" : size == 150 ? ", very large" : ""); o.now = size == now.size;
+		sizes.options.push_back(o);
+	}
+	look.buttons.push_back(Press(54, "Search", "Size: " + std::to_string(now.size) + "%", "Larger or smaller windows and texts", sizes, [now, like](const Given &g) { Taste t = now; for (const int32_t size : Taste::SIZES) if (g.number == size) t.size = size; return like(t); }));
 	Act tongue = Go(Open(ask, Window::Languages));
 	look.buttons.push_back(Press(53, "Buttons", "Keys", "All keys, and to change them", Go(Open(ask, Window::Keys))));
 	look.buttons.push_back(Press(52, "Language", "Language", "The language of all texts", tongue));

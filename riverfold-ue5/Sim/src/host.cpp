@@ -776,6 +776,7 @@ void Host::Invite(uint8_t player, bool on)
 
 void Host::Change(std::unique_ptr<World> next, const std::vector<uint8_t> &records)
 {
+	if (this->world && this->on_old_world) this->on_old_world();
 	this->world = std::move(next);
 	this->Give({});
 	this->events.clear();

@@ -17,7 +17,7 @@ int64_t RemovalPrice(const World &world, Vec2 p, uint8_t company, std::string &p
 enum class MapView : uint8_t { Network, Owners, Towns, Service, Traffic, Industries, Flows, Speed, COUNT };
 struct MapKey { const char *name; uint32_t rgb; };
 const std::vector<MapKey> &KeysOf(MapView view);       ///< For the legend. Owners has none: ask the companies.
-/** One pixel after the other, from the north-west corner, as 0xAARRGGBB. 0: nothing here. @param companies Colours for MapView::Owners, by number. On the thread of the game: see Docs/survey.md for the time that it takes. */
+/** One pixel after the other, from the north-east corner (small x, large y), so turn it over for the screen, as 0xAARRGGBB. 0: nothing here. @param companies Colours for MapView::Owners, by number. On the thread of the game: see Docs/survey.md for the time that it takes. */
 struct MapHide {
 	uint32_t companies = 0;                ///< One bit for each. They look like nobody's in Owners.
 	std::vector<Works> works;              ///< In order. These industries are quiet in Industries.

@@ -298,7 +298,7 @@ static void TestOrders(Kind kind)
 	if (kind == Kind::Plane) { press(37, "speed", pick(30)); Check(orders()[size_t(stop)].most_kmh == 60, "plane: not slower than it can"); }
 	{ const Order o = orders()[size_t(stop)]; Check(o.load == Loading::FullAny && o.unload == Unloading::Transfer && o.even && (kind != Kind::Train || (o.place == 2 && o.turn == Side::Turn && o.calls && o.most_kmh == 80)), word + ": what it does at the station"); }
 	{ const Sheet s = Make(*w, ask); const Button *b = Of(s, 33); if (b && b->enabled) { const uint32_t berth = uint32_t(b->input.options.back().value); press(33, "a platform", pick(berth)); Check(orders()[size_t(stop)].berth == berth, word + ": always the same place in the station"); } }
-	if (std::getenv("RV_JSON")) { std::ofstream(std::string(std::getenv("RV_JSON")) + "/orders-" + word + ".json") << Json(Make(*w, ask)); }
+	Keep(Make(*w, ask), std::string("orders-") + word);
 	press(32, "through"); Check(orders()[size_t(stop)].pass, word + ": it goes through without stopping");
 	Check(!Of(Make(*w, ask), 30)->enabled, word + ": then there is nothing to load");
 	row(0, 1, "skip there"); Check(unit()->order == 0 || unit()->state == TrainState::AtStation, word + ": it goes on with the first one");

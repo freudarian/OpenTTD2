@@ -112,6 +112,11 @@ std::vector<Part> LikesOf(const Ask &ask)
 
 /* ---------------------------------------------------------------- As text */
 
+/* These words stand in the files of players: never change one, and put new ones at the end. */
+static const char *const THINGS[] = {"trees", "houses", "industries", "stations", "bridges", "wires"};
+static const char *const TAGS[] = {"towns", "stations", "waypoints", "signs", "money", "loading"};
+static_assert(std::size(THINGS) == size_t(Thing::COUNT) && std::size(TAGS) == size_t(Tag::COUNT));
+
 std::string TextOfLikes(const Taste &t)
 {
 	const Taste usual;
@@ -124,6 +129,14 @@ std::string TextOfLikes(const Taste &t)
 	put("units", int(t.style.units), int(usual.style.units)); put("days", int(t.style.days), int(usual.style.days)); put("thousands", int(t.style.groups), int(usual.style.groups));
 	put("save-every", t.save_every, usual.save_every); put("save-slots", t.save_slots, usual.save_slots);
 	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool);
+	put("dark", t.dark, usual.dark); put("size", t.size, usual.size); put("near-mouse", t.near_mouse, usual.near_mouse);
+	for (size_t i = 0; i < t.see.size(); i++) put((std::string("see-") + THINGS[i]).c_str(), int(t.see[i]), int(usual.see[i]));
+	for (size_t i = 0; i < t.tags.size(); i++) put((std::string("names-") + TAGS[i]).c_str(), t.tags[i], usual.tags[i]);
+	if (!t.own.empty()) {
+		out += "songs =";
+		for (const int32_t song : t.own) out += " " + std::to_string(song);
+		out += "\n";
+	}
 	if (t.style.sign != usual.style.sign) out += "sign = " + t.style.sign + "\n";
 	return out;
 }
@@ -131,6 +144,7 @@ void ReadLikes(Taste &t, const std::string &text)
 {
 	const Taste usual;
 	t.orders = usual.orders; t.steering = usual.steering; t.style = usual.style; t.frames = usual.frames; t.keep_tool = usual.keep_tool; t.save_every = usual.save_every; t.save_slots = usual.save_slots;
+	t.dark = usual.dark; t.size = usual.size; t.near_mouse = usual.near_mouse; t.see = usual.see; t.tags = usual.tags; t.own = usual.own;
 	std::istringstream all(text);
 	for (std::string line; std::getline(all, line);) {
 		while (!line.empty() && line.back() == '\r') line.pop_back();
@@ -139,6 +153,11 @@ void ReadLikes(Taste &t, const std::string &text)
 		const std::string word = line.substr(0, is), rest = line.substr(is + 3);
 		if (word == "sign") { if (const std::string clean = CleanSign(rest); !clean.empty()) t.style.sign = clean; continue; }
 		std::istringstream in(rest);
+		if (word == "songs") {
+			t.own.clear();
+			for (int song; in >> song;) if (song >= 0 && song < int(rv::Songs().size()) && std::find(t.own.begin(), t.own.end(), song) == t.own.end()) t.own.push_back(song);
+			continue;
+		}
 		int v = -1;
 		if (!(in >> v) || v < 0) continue;
 		auto one = [&](const char *name, int count, auto put) { if (word == name && v < count) put(v); };
@@ -149,6 +168,10 @@ void ReadLikes(Taste &t, const std::string &text)
 		one("edge", int(Steering::Edge::COUNT), [&](int x) { t.steering.edge = Steering::Edge(x); });
 		one("units", int(Style::Units::COUNT), [&](int x) { t.style.units = Style::Units(x); }); one("days", int(Style::Days::COUNT), [&](int x) { t.style.days = Style::Days(x); }); one("thousands", int(Style::Groups::COUNT), [&](int x) { t.style.groups = Style::Groups(x); });
 		yes("order-calls", t.orders.calls); yes("middle-turns", t.steering.middle); yes("wheel-back", t.steering.wheel_back); yes("tilt-back", t.steering.tilt_back); yes("sign-behind", t.style.behind); yes("frames", t.frames); yes("keep-tool", t.keep_tool);
+		if (word == "size") for (const int32_t size : Taste::SIZES) if (v == size) t.size = v;
+		yes("dark", t.dark); yes("near-mouse", t.near_mouse);
+		for (size_t i = 0; i < t.see.size(); i++) one((std::string("see-") + THINGS[i]).c_str(), int(See::COUNT), [&](int x) { t.see[i] = See(x); });
+		for (size_t i = 0; i < t.tags.size(); i++) yes((std::string("names-") + TAGS[i]).c_str(), t.tags[i]);
 		speed("move", t.steering.move); speed("turn", t.steering.turn); speed("wheel", t.steering.wheel);
 	}
 }

@@ -8,7 +8,7 @@ namespace rv {
 
 /** A row of trees beside the first line of a Build. */
 struct TreeRow {
-	int32_t apart = 12000;            ///< Millimetres from the middle of the line to the middle of the row, to the left. Less than 0: to the right.
+	int32_t apart = 12000;            ///< Millimetres from the middle of the line to the middle of the row, towards Vec2::Left(): at the right hand of who looks along the line, see EAST. Less than 0: at the left.
 	int32_t wide = 6000;              ///< Millimetres.
 	TreeKind kind = TreeKind::Mix;
 	int32_t cut_a = 0, cut_b = 0;     ///< Millimetres that stay free at the two ends.
@@ -19,7 +19,7 @@ constexpr int32_t MOST_BESIDE = 60000; ///< Millimetres from the line to anythin
 
 /** Building plots beside the first line of a Build: the town puts its houses here first, and they stay within the strip. */
 struct PlotRow {
-	int32_t apart = 20000;            ///< Millimetres from the middle of the line to the middle of the strip, to the left. Less than 0: to the right.
+	int32_t apart = 20000;            ///< Millimetres from the middle of the line to the middle of the strip, towards Vec2::Left(): at the right hand of who looks along the line, see EAST. Less than 0: at the left.
 	int32_t wide = 24000;             ///< Millimetres, MIN_PLOTS or more.
 	uint8_t wish = 0;                 ///< A Wish of town.h: what for.
 	uint8_t floors = 0;               ///< At most so many. 0: as the town likes.
@@ -60,7 +60,7 @@ struct LayerPlan {
 	std::vector<TreeRow> rows;
 	std::vector<WallRow> walls;
 	std::vector<PlotRow> plots;
-	struct Place { double from, to; }; ///< Metres to the left of the line, or below 0 to the right. from is nearer to the line.
+	struct Place { double from, to; }; ///< Metres to the right of the line, or below 0 to the left. from is nearer to the line.
 	std::vector<Place> left, right;   ///< For each layer, to draw the cross-section.
 };
 /** Works out what a design needs beside a line. @param net The network without the line. Safe on any thread. */

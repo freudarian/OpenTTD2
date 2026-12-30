@@ -201,7 +201,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 
 	for (const FRvTrainView& T : Moment->Fleet)
 	{
-		if (T.State == TrainState::InDepot || T.Cars.IsEmpty() || FVector::Dist(T.Head, ViewPoint) > 5000) continue;
+		if (T.State == TrainState::InDepot || T.Cars.IsEmpty() || EyesTo(T.Head) > 5000) continue;
 		const FRvTrainView* const* Found = Old.Find(T.Id);
 		const FRvTrainView* O = Found && (*Found)->Cars.Num() == T.Cars.Num() && (*Found)->bFlipped == T.bFlipped ? *Found : nullptr;
 		const Wreck* Hit = nullptr;
@@ -223,7 +223,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			const FRvCarView& C = T.Cars[c];
 			const TrainModel& M = Models[FMath::Min<size_t>(C.Model, Models.size() - 1)];
 			art::CarArt Car;
-			Car.car = art::Car(FMath::Min<int32>(C.Model, int32(art::Car::End) - 1)); // In the same order.
+			Car.car = art::Car(FMath::Min<int32>(RvDrawn(Good::Train, C.Model), int32(art::Car::End) - 1)); // In the same order.
 			if (Cargo(C.Cargo) != NOTHING) Car.look = art::Goods(SpecOf(Cargo(C.Cargo)).look);
 			else if (M.load != NOTHING) Car.look = art::Goods(SpecOf(M.load).look);
 			Car.company = RvPaint(T.Company);
@@ -317,7 +317,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				while (o < Was->Num() && Before((*Was)[o], V)) o++;
 				if (o < Was->Num() && (*Was)[o].Id == V.Id && (*Was)[o].bCar == V.bCar && (*Was)[o].Holds.Num() == V.Holds.Num() && (*Was)[o].bTurned == V.bTurned && FVector::DistSquared((*Was)[o].Holds[0], V.Holds[0]) < 64) O = &(*Was)[o];
 			}
-			const double Far = FVector::Dist(V.Holds[0], ViewPoint);
+			const double Far = EyesTo(V.Holds[0]);
 			if (Far > (V.bCar ? 1500 : 5000)) continue;
 			Holds.Reset();
 			for (int32 h = 0; h < V.Holds.Num(); h++) Holds.Add(ToA(O ? FMath::Lerp(O->Holds[h], V.Holds[h], Part) : V.Holds[h]));
@@ -330,7 +330,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			else
 			{
 				art::RoadArt Art;
-				Art.road = art::Road(V.Model);
+				Art.road = art::Road(RvDrawn(Good::Road, V.Model));
 				Art.company = RvPaint(V.Company);
 				if (Cargo(V.Cargo) != NOTHING) Art.goods = art::Goods(SpecOf(Cargo(V.Cargo)).look);
 				Art.colour = GoodsColour(Cargo(V.Cargo));
@@ -358,10 +358,10 @@ void ARvWorld::UpdateTraffic(float Delta)
 		{
 			TArray<art::V3, TInlineAllocator<6>> Holds;
 			Out.clear();
-			if (W.vehicle && W.model < int32(art::Road::End))
+			if (W.vehicle && RvDrawn(Good::Road, W.model) < int32(art::Road::End))
 			{
 				art::RoadArt Art;
-				Art.road = art::Road(W.model);
+				Art.road = art::Road(RvDrawn(Good::Road, W.model));
 				Art.company = CompanyColour;
 				for (double B : art::HoldsOf(Art.road)) Holds.Add(ToA(At - Way * B));
 				art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
@@ -390,7 +390,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		auto Towards = [Delta](double& Value, double To, double Seconds) { Value = To > Value ? FMath::Min(To, Value + Delta / Seconds) : FMath::Max(To, Value - Delta / Seconds); };
 		for (const FRvPlaneView& V : Moment->Planes)
 		{
-			if (FVector2D::DistSquared(V.P, FVector2D(ViewPoint)) > FMath::Square(9000.0)) continue;
+			if (EyesTo(FVector(V.P, V.Z)) > 9000) continue;
 			FVector2D P = V.P, Dir = V.Dir;
 			double Z = V.Z, Bank = V.Bank, Pitch = V.Pitch;
 			if (Earlier) if (const FRvPlaneView* O = Earlier->Planes.FindByPredicate([&](const FRvPlaneView& S) { return S.Id == V.Id; }); O && FVector2D::DistSquared(O->P, V.P) < 2500)
@@ -410,7 +410,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Towards(L.Ground, bAloft ? 0 : 1, 2.5);
 			Towards(L.Open, Phase == EPhase::Parked ? 1 : 0, 6);
 			art::PlaneArt& Art = Arts.Add(V.Id);
-			Art.plane = art::Plane(V.Model);
+			Art.plane = art::Plane(RvDrawn(Good::Aircraft, V.Model));
 			Art.company = RvPaint(V.Company);
 			Art.turns = L.Turns; Art.gear = L.Gear; Art.ground = L.Ground; Art.open = L.Open;
 			art::Frame F;
@@ -442,7 +442,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		{
 			if (FVector::DistSquared(K.P, ViewPoint) > FMath::Square(4000.0) || K.Model >= PlaneModels().size()) continue;
 			art::PlaneArt Art;
-			Art.plane = art::Plane(K.Model);
+			Art.plane = art::Plane(RvDrawn(Good::Aircraft, K.Model));
 			Art.company = CompanyColour;
 			Art.gear = 0;
 			art::Frame F = FrameAt({K.P.X, K.P.Y, K.P.Z + 0.6}, {K.Dir.X, K.Dir.Y});
@@ -510,7 +510,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		std::vector<art::Placement> Out;
 		for (const FRvShipView& V : Moment->Ships)
 		{
-			if (FVector2D::DistSquared(V.P, FVector2D(ViewPoint)) > FMath::Square(6000.0)) continue;
+			if (EyesTo(FVector(V.P, V.Z)) > 6000) continue;
 			FVector2D P = V.P, Dir = V.Dir;
 			double Travelled = V.Travelled, Z = V.Z;
 			if (Earlier) if (const FRvShipView* O = Earlier->Ships.FindByPredicate([&](const FRvShipView& S) { return S.Id == V.Id; }); O && FVector2D::DistSquared(O->P, V.P) < 400)
@@ -518,7 +518,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				P = FMath::Lerp(O->P, V.P, Part); Dir = FMath::Lerp(O->Dir, V.Dir, Part).GetSafeNormal(); Travelled = FMath::Lerp(O->Travelled, V.Travelled, Part); Z = FMath::Lerp(O->Z, V.Z, Part);
 			}
 			art::BoatArt Art;
-			Art.boat = art::Boat(V.Model);
+			Art.boat = art::Boat(RvDrawn(Good::Ship, V.Model));
 			Art.company = RvPaint(V.Company);
 			if (Cargo(V.Cargo) != NOTHING) Art.look = art::Goods(SpecOf(Cargo(V.Cargo)).look);
 			Art.goods = GoodsColour(Cargo(V.Cargo));
@@ -971,7 +971,8 @@ void ARvWorld::WantSite(const FRvWish* Wish)
 	bAnswering = true;
 	AnsweredChanges = Changes;
 	UE::Tasks::Launch(TEXT("RvSite"), [Shared = Shared, Answers = Answers, Now = Moment, Wish = *Wish] {
-		if (!Shared->bStop) Answers->Enqueue(Think(*Shared, *Now, Wish));
+		const FRvReading May(*Shared);
+			if (May) Answers->Enqueue(Think(*Shared, *Now, Wish));
 	}, UE::Tasks::ETaskPriority::High);
 }
 

@@ -1,0 +1,179 @@
+# What Scripts/words.py cannot find by itself: how texts are joined, single small words, and signs. By hand.
+# The test ui_words says which text of a window is missing. Add it here when it is made of parts, and only then.
+
+# Joints. Both sides are translated by themselves.
+en {1}: {2}
+en {1}, {2}
+en {1}. {2}
+en {1}. {2}.
+en {1} and {2}
+en {1} of {2}
+en {1}, {2} and {3}
+en {1} ({2})
+en {1} {2} km/h
+en {1} km/h
+en {1} km/h.
+en {1} km
+en {1} m
+en {1} t
+en {1} kW
+en {1} kN
+en {1} m²
+en {1} hectares
+en {1} hectare
+
+# Days.
+en {1} Jan {2}
+en {1} Feb {2}
+en {1} Mar {2}
+en {1} Apr {2}
+en {1} May {2}
+en {1} Jun {2}
+en {1} Jul {2}
+en {1} Aug {2}
+en {1} Sep {2}
+en {1} Oct {2}
+en {1} Nov {2}
+en {1} Dec {2}
+
+# Amounts. A translation of the first line can ask for a form of the cargo: {2.of}.
+en {1} bags of {2}
+en {1} bags
+en {1} balls of {2}
+en {1} balls
+en {1} baskets of {2}
+en {1} baskets
+en {1} buckets of {2}
+en {1} buckets
+en {1} cases of {2}
+en {1} cases
+en {1} crates of {2}
+en {1} crates
+en {1} cubic metres of {2}
+en {1} cubic metres
+en {1} jars of {2}
+en {1} jars
+en {1} pots of {2}
+en {1} pots
+en {1} tonnes of {2}
+en {1} tonnes
+
+# Things that are counted.
+en {1} trains
+en {1} train
+en {1} ships
+en {1} ship
+en {1} aircraft
+en {1} vehicles
+en {1} vehicle
+en {1} road vehicles
+en {1} road vehicle
+en {1} buses
+en {1} bus
+en {1} trucks
+en {1} truck
+en {1} trams
+en {1} tram
+en {1} months
+en {1} month
+en {1} years
+en {1} year
+en {1} days
+en {1} day
+en {1} points
+en {1} point
+en {1} passengers
+en {1} passenger
+en {1} houses
+en {1} house
+en {1} stations
+en {1} station
+en {1} towns
+en {1} town
+en {1} people
+en {1} year ago
+en {1} years ago
+en {1} ha
+en All {1}
+en Hide {1}
+en For {1}
+en Depots for {1}
+en By {1}
+en Near {1}
+en There are no {1} here.
+en Service for {1}?
+en In which depot? It costs {1}
+en In which hangar? It costs {1}
+en In which shipyard? It costs {1}
+en Strength {1}%
+en Dense {1}%
+en {1} Depot
+en {1} Road Depot
+en {1} Road Depot {2}
+en needs {1}
+en Ctrl + {1}
+en Shift + {1}
+en Alt + {1}
+
+# Cargo, in the middle of a sentence. At the beginning it gets a capital by itself.
+en passengers
+en mail
+en coal
+en iron ore
+en stone
+en wood
+en grain
+en animals
+en fish
+en oil
+en steel
+en planks
+en fuel
+en chemicals
+en food
+en goods
+en valuables
+en paper
+en gold
+en fruit
+en copper ore
+en copper
+en rubber
+en precious stones
+en drinking water
+en buttons
+en yarn
+en paint
+en moonberries
+en kites
+en plush friends
+en moonberry jam
+en nothing
+
+# Small words.
+en trains
+en ships
+en aircraft
+en vehicles
+en road vehicles
+en buses
+en trucks
+en trams
+en To
+en By
+en No
+en Bank
+en Factory
+en Farm
+en Quarry
+en Refinery
+en Sawmill
+en Steelworks
+en excellent
+en good
+en fair
+en poor
+en bad
+en Where vehicles lose time.
+en Which houses can reach a stop.
+en Who owns what.

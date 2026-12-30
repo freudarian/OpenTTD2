@@ -143,11 +143,30 @@ static void TestAlone()
 		Check(Idle(s) && !s.g.InMenu() && s.Print() == print && s.g.Number() == number + 1, "continue: the same world, loaded once");
 		Play(s, 50);
 		/* A name that is taken in other letters, and one of nothing. */
-		s.g.Save("my : first/save?"); s.g.Save("..."); s.g.Save("CON");
+		s.g.Save("my first save"); s.g.Save("..."); s.g.Save("CON");
 		Check(Idle(s) && s.Heard("name with letters"), "strange names");
 		std::set<std::string> files;
 		for (const SavedGame &x : s.g.Saves()) files.insert(x.file);
 		Check(files.contains("my first save 2") && files.contains("Game CON"), "each game has its own file");
+		/* The overseer found these: a game of the player was written over. */
+		const size_t many = s.g.Saves().size();
+		s.told.clear();
+		s.g.Save("CON"); Idle(s);
+		Check(s.Heard("with this name already") && s.g.Saves().size() == many, "a name that is there is refused");
+		s.g.Rename("Game CON", "MY : first/SAVE?");
+		Check(s.g.Saves().size() == many && s.g.Is().busy == GameLoop::Busy::No, "also for another name");
+		for (const char *own : {"quick", "Last Game", "autosave-1", "Autosave-2"}) { s.g.Save(own); Idle(s); }
+		s.g.Save(); s.g.Save(); Idle(s);
+		std::set<std::string> after;
+		for (const SavedGame &x : s.g.Saves()) after.insert(x.file);
+		Check(after.contains("Game quick") && !after.contains("Game Last Game") && after.contains("Game autosave-1") && after.contains("Game Autosave-2") && s.g.Saves().size() == many + 5, "names that the game uses itself get another file:" + [&] { std::string all; for (const std::string &f : after) all += " " + f + ";"; return all; }());
+		s.g.Save("Z\xc3\xbcrich"); s.g.Save("Z\xc3\x9cRICH"); Idle(s);
+		after.clear();
+		for (const SavedGame &x : s.g.Saves()) after.insert(x.file);
+		Check(after.contains("Z\xc3\xbcrich") && after.contains("Z\xc3\x9cRICH 2"), "names that are one file on some computers");
+		std::ofstream(folder / "odd \xff name.riverfold", std::ios::binary) << "x";
+		fs::create_directory(folder / "folder.riverfold");
+		s.g.Load("folder");
 		s.g.Remove("Game CON");
 		s.g.Load("Game CON");
 		s.Frame();
@@ -469,13 +488,171 @@ static void TestWild(uint32_t seed)
 	Check(!touched || (t.g.From() == from && t.Print() == print), "the next evening begins where this one ended: " + from + ", " + t.g.From());
 }
 
+/** As the game in Unreal does it: steps on another thread beside the picture, while a third one reads the land all the time. */
+struct Scene {
+	Seat s;
+	std::atomic<const rv::World *> seen{nullptr}; ///< What the picture shows.
+	std::atomic<int> readers{0};
+	std::atomic<bool> stop{false}, beside{false};
+	std::atomic<int64_t> read{0};
+	std::thread painter;
+	int left = 0, surprises = 0, together = 0, alone = 0;
+	explicit Scene(const fs::path &folder) : s(folder)
+	{
+		this->s.g.together.leaving = [this] {
+			this->left++;
+			if (this->beside) this->surprises++; // A world that goes during a step beside the picture would pull the land away from under it.
+			this->seen = nullptr;
+			while (this->readers > 0) std::this_thread::yield();
+		};
+		this->painter = std::thread([this] {
+			double sum = 0;
+			for (int i = 0; !this->stop; i++) {
+				this->readers++;
+				if (const rv::World *w = this->seen) { for (int k = 0; k < 50; k++) sum += w->land.Height((i * 37 + k * 91) % 1500 - 700, (i * 53 + k * 17) % 1500 - 700); this->read++; }
+				this->readers--;
+				std::this_thread::yield();
+			}
+			if (sum == 0.125) std::printf(" ");
+		});
+	}
+	~Scene() { this->stop = true; this->painter.join(); }
+	void Frame()
+	{
+		GameLoop &g = this->s.g;
+		if (this->seen && this->seen != g.Now()) this->surprises++;
+		this->seen = g.Now();
+		if (g.Now() && g.Steady() && !g.Still()) {
+			const rv::World *const before = g.Now();
+			this->beside = true;
+			std::thread([&] { this->s.Frame(World::STEP); }).join();
+			this->beside = false;
+			if (g.Now() != before) this->surprises++;
+			this->together++;
+		} else { this->s.Frame(0.02); this->alone++; }
+	}
+	bool Till(const std::function<bool()> &good) { for (const double end = Now() + 40000; Now() < end;) { this->Frame(); if (good()) return true; if (this->s.g.Still()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); } return false; }
+	bool Rests() { return this->Till([&] { return this->s.g.Now() && this->s.g.Is().busy == GameLoop::Busy::No && !this->s.g.Is().saving; }); }
+	bool Runs(int steps) { const int64_t to = this->s.g.Now()->tick + steps; return this->Till([&] { return this->s.g.Now()->tick >= to; }); }
+};
+static void TestBeside()
+{
+	Scene a(Empty("beside")), b(Empty("beside2"));
+	GameLoop &g = a.s.g;
+	g.New(Small(6));
+	Check(a.Rests() && a.Runs(60), "a new world, steps beside the picture");
+	g.QuickSave();
+	Check(a.Rests() && a.Runs(60), "saved while it goes on");
+	uint32_t number = g.Number();
+	g.QuickLoad();
+	Check(a.Rests() && g.Number() != number && a.left == 1 && a.Runs(20), "loaded: the picture lets go once", a.left);
+	g.ToMenu(); a.Frame();
+	const int64_t tick = g.Now()->tick;
+	for (int i = 0; i < 40; i++) a.Frame();
+	Check(g.Still() && g.Now()->tick == tick, "no time in the menu");
+	number = g.Number();
+	g.Back();
+	Check(a.Runs(20) && g.Number() == number, "back in the same world");
+	/* Two computers. */
+	Check(a.s.Press("Only to change when another program uses this number", "28483").empty(), "its own number");
+	g.Host();
+	const auto both = [&](const std::function<bool()> &good) { for (const double end = Now() + 40000; Now() < end;) { a.Frame(); b.Frame(); if (good()) return true; std::this_thread::sleep_for(std::chrono::milliseconds(1)); } return false; };
+	b.s.g.New(Small(7));
+	Check(b.Rests() && b.Runs(5), "the other plays alone first");
+	const int before = b.left;
+	b.s.g.Join("127.0.0.1:28483");
+	Check(both([&] { return b.s.g.together.Is() == Together::Role::Guest && b.s.g.Now() && b.s.g.Steady() && !b.s.g.Still(); }), "joined" + b.s.All());
+	const int64_t from = b.s.g.Now() ? b.s.g.Now()->tick : 0;
+	Check(both([&] { return b.s.g.Now() && b.s.g.Now()->tick > from + 40; }) && b.left == before + 1, "a guest runs beside its picture too", b.left - before);
+	std::map<uint32_t, bool> heard;
+	b.s.g.together.answered = [&](uint32_t n, const rv::Result &r) { heard[n] = r.ok; };
+	b.s.g.Do({0, EconomyCommand{StartCompany{}}, b.s.g.together.Player()});
+	Check(both([&] { return b.s.g.together.Company() != 0; }), "a company of its own");
+	const Together::Answer sent = b.s.g.Do(Rename(b.s, "Beside the picture"));
+	Check(sent.sent && both([&] { return heard.contains(sent.number); }) && heard[sent.number], "and hears what became of its command");
+	g.Leave();
+	g.ToMenu();
+	b.s.g.Leave();
+	Check(both([&] { return b.s.g.together.Is() == Together::Role::Alone && b.s.g.Is().busy == GameLoop::Busy::No; }), "left again" + b.s.All());
+	b.Rests();
+	g.Quit();
+	Check(a.Till([&] { return g.MayClose(); }), "closes");
+	std::printf("     %d steps beside the picture, %d frames without, the land read %lld times\n", a.together + b.together, a.alone + b.alone, (long long)(a.read + b.read));
+	Check(a.surprises + b.surprises == 0 && a.read > 100 && b.read > 100, "the picture never looked at a world that was gone", a.surprises + b.surprises);
+}
+
 } // namespace rvui
+
+/** Saved games of older versions: each opens, by "Continue" and from the list, can be played and saved, and its own file is never touched. More of them: RV_OLDER names a folder. */
+static void TestOlder()
+{
+	using namespace rvui;
+	const fs::path folder = Empty("older");
+	fs::create_directories(folder);
+	auto bytes = [](const fs::path &p) { std::ifstream in(p, std::ios::binary); return std::vector<char>((std::istreambuf_iterator<char>(in)), {}); };
+	std::map<std::string, std::vector<char>> before; // By the name of the file in the folder.
+	auto put = [&](const fs::path &from, const std::string &as) { fs::copy_file(from, folder / (as + ".riverfold")); before[as] = bytes(from); };
+	std::vector<fs::path> all;
+	for (const char *name : {"version3.save", "version5.save", "version6.save", "version7.save", "version7_rich.save", "version8_rich.save"}) if (fs::exists(fs::path(DATA) / name)) all.push_back(fs::path(DATA) / name);
+	if (const char *more = std::getenv("RV_OLDER")) for (const auto &f : fs::directory_iterator(more)) all.push_back(f.path());
+	Check(all.size() >= 3, "there are older games", double(all.size()));
+	for (const fs::path &f : all) put(f, "My game " + f.stem().string());
+	/* As an older version leaves them: the newest is an autosave, and there are a quick save and a last game. */
+	put(all[0], "quick"); put(all[1], "last game"); put(all[2], "autosave-2");
+	const auto now = fs::file_time_type::clock::now();
+	for (const auto &[name, b] : before) fs::last_write_time(folder / (name + ".riverfold"), now - std::chrono::hours(name == "autosave-2" ? 1 : 5));
+	auto same = [&](const std::string &name) { return bytes(folder / (name + ".riverfold")) == before[name]; };
+	auto old = [&](const std::string &name) { return bytes(folder / (name + ".riverfold.old")) == before[name]; };
+	{
+		Seat s(folder);
+		int good = 0;
+		for (const SavedGame &g : s.g.Saves()) good += g.problem.empty();
+		Check(good == int(before.size()), "the list knows them all", good);
+		s.g.Start();
+		Idle(s);
+		s.g.Continue();
+		Check(Idle(s) && s.g.From() == "autosave-2", "continue opens the newest" + s.All());
+		Play(s, 40);
+		s.g.Quit();
+		Check(Until({&s}, [&] { return s.g.MayClose(); }, 60, 0), "and the evening ends");
+	}
+	Check(same("autosave-2"), "its file stays as it was");
+	Check(!same("last game") && old("last game"), "the last game of before is kept beside the new one");
+	for (const fs::path &f : all) {
+		const std::string name = "My game " + f.stem().string();
+		Seat s(folder);
+		s.g.Start();
+		Idle(s);
+		s.told.clear();
+		s.g.Load(name);
+		Check(Until({&s}, [&] { return s.g.From() == name && s.g.Is().busy == GameLoop::Busy::No; }, 60, 0), name + " opens" + s.All());
+		const uint64_t print = s.Print();
+		Play(s, 40);
+		Check(s.Print() != print, name + ": time goes on");
+		s.g.together.Save(); // As it does by itself.
+		Check(Idle(s) && s.g.From().starts_with("autosave"), name + ": saved by itself, in " + s.g.From());
+		s.g.QuickSave();
+		Idle(s);
+		s.g.Save(name);
+		Idle(s);
+		Check(same(name), name + ": its own file stays as it was");
+		Play(s, 5);
+		const uint64_t last = s.Print();
+		s.g.Save("Again " + f.stem().string());
+		Idle(s);
+		s.g.Load(name); // Another one between, so that it is really read again.
+		Until({&s}, [&] { return s.g.From() == name; }, 60, 0);
+		s.g.Load("Again " + f.stem().string());
+		Check(Until({&s}, [&] { return s.g.From() != name; }, 60, 0) && s.Print() == last, name + ": saved by this version, it is the same game" + s.All());
+	}
+	for (const auto &[name, b] : before) if (name.starts_with("My game")) Check(same(name), name + " is still what it was");
+}
 
 int main(int argc, char **argv)
 {
 	std::setvbuf(stdout, nullptr, _IOLBF, 0);
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"older", TestOlder}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
