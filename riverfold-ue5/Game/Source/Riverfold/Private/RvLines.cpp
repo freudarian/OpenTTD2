@@ -210,13 +210,13 @@ FRvJoint RvCrossAt(const Network& Net, const Edge& E, const FRvOver& Over)
 /** The places along an edge where its beam must be level: roads and other tracks across it. Kept for the networks that are in use, because the track and every train on it ask for them. */
 static TArray<double> FlatOn(const Network& Net, const Edge& E)
 {
-	struct FKept { const Network* Net; const Edge* Is; TArray<double> At; };
+	struct FKept { const Network* Net; const Edge* Is; size_t Edges; const Edge* Last; TArray<double> At; }; // A new network can lie where an older one was: what is built has a higher number.
 	static FCriticalSection Lock;
 	static TMap<uint64, FKept> Kept;
 	const uint64 Key = (uint64(reinterpret_cast<UPTRINT>(&Net)) << 20) ^ E.id;
 	{
 		FScopeLock Hold(&Lock);
-		if (const FKept* Was = Kept.Find(Key); Was && Was->Net == &Net && Was->Is == &E) return Was->At;
+		if (const FKept* Was = Kept.Find(Key); Was && Was->Net == &Net && Was->Is == &E && Was->Edges == Net.edges.size() && Was->Last == Net.edges.back().get()) return Was->At;
 	}
 	TArray<FRvOver> Over;
 	RvOversOn(Net, E, Over);
@@ -224,7 +224,7 @@ static TArray<double> FlatOn(const Network& Net, const Edge& E)
 	for (const FRvOver& O : Over) At.Add(O.S);
 	FScopeLock Hold(&Lock);
 	if (Kept.Num() > 20000) Kept.Reset();
-	Kept.Add(Key, {&Net, &E, At});
+	Kept.Add(Key, {&Net, &E, Net.edges.size(), Net.edges.back().get(), At});
 	return At;
 }
 

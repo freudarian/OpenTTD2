@@ -387,10 +387,11 @@ private:
 	TMap<uint32, float> LeafShut;            ///< How far the barriers of each bridge that opens are down.
 	TMap<uint64, FRvTurn> Turned;            ///< Where the beam of each switch lies, and which beam of a crossing is up.
 	TArray<struct FRvJoint> Joints;          ///< All switches and crossings of beams and guideways.
-	const void* JointsOf = nullptr;          ///< The network that they belong to.
+	rv::NetworkPtr JointsOf;                 ///< The network that they belong to. Held, or a new one could get the same address.
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
 	TSharedPtr<struct FRvTrails> TrailsShown;
+	TSharedPtr<struct FRvLife> LifeShown;     ///< People and animals near the camera: RvTraffic.cpp.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.
 	double Seconds = 0;
