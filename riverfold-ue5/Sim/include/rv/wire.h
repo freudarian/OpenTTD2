@@ -36,8 +36,8 @@ public:
 	Wire(const Wire &) = delete;
 	Wire &operator=(const Wire &) = delete;
 
-	/** Lets others in. @param port 0: any free one. Gives what went wrong, or nothing. */
-	std::string Listen(uint16_t port = PORT);
+	/** Lets others in. @param port 0: any free one. @param only_here Only programs on this computer. Gives what went wrong, or nothing. */
+	std::string Listen(uint16_t port = PORT, bool only_here = false);
 	uint16_t Port() const;                 ///< Where it listens, or 0.
 	void Deaf();                           ///< Lets nobody in any more. Lines go on.
 	/** Calls somebody. `connected` or `gone` tells later how that went. */
