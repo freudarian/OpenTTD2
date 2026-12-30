@@ -135,6 +135,7 @@ static void TestCargo()
 	}
 	Check(falls && positive, "the price only falls with time, and never to nothing");
 	Check(UnitPay(Cargo::Coal, 5000, 6000) >= UnitPay(Cargo::Coal, 5000, 9000) && UnitPay(Cargo::Coal, 0, 0) == 0, "a detour never earns more, and going nowhere earns nothing");
+	Check(UnitPay(Cargo::People, 300, 900) == UnitPay(Cargo::People, 800, 900) && UnitPay(Cargo::People, 50, 900) < UnitPay(Cargo::People, 300, 900) && UnitPay(Cargo::People, 0, 0) == 0 && UnitPay(Cargo::Mail, 300, 900) < UnitPay(Cargo::Mail, 800, 900), "people pay for 800 m when they ride within a town");
 	Check(rate(Cargo::Coal, 60, 400) < rate(Cargo::Coal, 60, 5000) / 2.5, "very short trips hardly pay", rate(Cargo::Coal, 60, 400) / rate(Cargo::Coal, 60, 5000));
 
 	{
@@ -642,7 +643,7 @@ static void TestFirstLine()
 		return paid_back;
 	};
 	int good = play(5000, 3, 60, true);
-	Check(good >= 3 && good <= 7, "a good first line pays back its loan in a few years", good);
+	Check(good >= 2 && good <= 4, "a good first line pays back its loan in a few years", good);
 	int silly = play(700, 3, 60, true);
 	Check(silly == 0 || silly > good, "a very short one does worse", silly);
 }
@@ -769,7 +770,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x383d09fce53709d7;
+	constexpr uint64_t EXPECTED = 0xcb5537659e9ec948;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));

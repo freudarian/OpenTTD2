@@ -354,13 +354,13 @@ private:
 		const int parts = std::max(1, int(std::ceil(length / std::min(this->cell, 40.0))));
 		double sum = 0;
 		/* Looking takes nearly all of the time, so it is done for many places at once. The ones between two steps have odd numbers. */
-		constexpr int GROUP = 32;
+		constexpr int AT_ONCE = 32;
 		const bool track = this->wish.kind == Kind::Track;
 		std::vector<Spot> seen;
 		auto at = [&](int half) -> const Spot & {
 			while (size_t(half) >= seen.size()) {
 				const int from = int(seen.size());
-				seen.resize(std::min(size_t(parts) * 2 + 1, seen.size() + GROUP));
+				seen.resize(std::min(size_t(parts) * 2 + 1, seen.size() + AT_ONCE));
 				const auto look = [&](int part) { for (int k = from + part * 4; k < std::min(int(seen.size()), from + part * 4 + 4); k++) if (track || k % 2 == 0) seen[size_t(k)] = this->Look(a + (b - a) * (k * 0.5 / parts)); };
 				const int groups = (int(seen.size()) - from + 3) / 4;
 				if (this->around.workers) (*this->around.workers)(groups, look); else for (int part = 0; part < groups; part++) look(part);
