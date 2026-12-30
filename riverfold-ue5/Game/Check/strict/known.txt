@@ -40,6 +40,7 @@ Engine/GameInstance.h: UGameInstance
 Engine/GameViewportClient.h: UGameViewportClient
 Engine/Scene.h: EAutoExposureMethod EDynamicGlobalIlluminationMethod::Type EReflectionMethod::Type FPostProcessSettings
 Engine/StaticMesh.h: FStaticMaterial UStaticMesh
+Engine/StreamableManager.h: FStreamableDelegate FStreamableHandle FStreamableManager FSoftObjectPath
 Engine/Texture.h: EPixelFormat ETextureSourceFormat TextureAddress TextureCompressionSettings TextureFilter TextureGroup TextureMipGenSettings UTexture
 Engine/Texture2D.h: FByteBulkData FTexture2DMipMap FTexturePlatformData FUpdateTextureRegion2D UTexture2D
 Engine/TextureRenderTarget2D.h: ETextureRenderTargetFormat FReadSurfaceDataFlags FTextureRenderTargetResource UTextureRenderTarget UTextureRenderTarget2D
@@ -61,7 +62,10 @@ HAL/PlatformApplicationMisc.h: FPlatformApplicationMisc
 HAL/PlatformMemory.h: FPlatformMemory FPlatformMemoryConstants FPlatformMemoryStats
 HAL/PlatformMisc.h:
 HAL/PlatformProcess.h: FPlatformProcess
-HAL/PlatformStackWalk.h: FPlatformStackWalk
+HAL/PlatformStackWalk.h: FPlatformStackWalk FProgramCounterSymbolInfo
+HAL/PlatformTLS.h: FPlatformTLS
+HAL/RunnableThread.h: FRunnableThread
+HAL/ThreadManager.h: FThreadManager
 HighResScreenshot.h: FHighResScreenshotConfig
 ImageCore.h [ImageCore]: EGammaSpace ERawImageFormat::Type FImage FImageView
 ImageUtils.h: FImageUtils
@@ -130,6 +134,7 @@ StaticMeshResources.h: FStaticMeshLODResources FStaticMeshRenderData FStaticMesh
 Tasks/Task.h: UE::Tasks::ETaskPriority UE::Tasks::TTask
 TextureResource.h: FTexture FTextureResource
 UObject/SavePackage.h: FSavePackageArgs
+UObject/SoftObjectPath.h: FSoftObjectPath
 UObject/UObjectGlobals.h: FCoreUObjectDelegates
 UnrealClient.h: FScreenshotRequest FViewport
 Windows/AllowWindowsPlatformTypes.h:

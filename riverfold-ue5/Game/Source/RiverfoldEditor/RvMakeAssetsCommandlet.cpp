@@ -67,11 +67,12 @@ float RvFbm(float2 p) { return RvNoise(p) * 0.5 + RvNoise(p * 2.03 + 17.1) * 0.3
 /* The colour of grass land. Blades of grass use it too, so that they belong to the ground below them. */
 /* World: 0 mild, 1 north, 2 south, 3 toys. */
 float RvIs(float World, float which) { return step(abs(World - which), 0.5); }
-float3 RvMeadow(float2 P, float dist, float fineness, float World)
+/** `Grass`: 1 in the middle of spring, 0 in summer, down to -1 when it is winter without snow. The world decides how much of it shows. */
+float3 RvMeadow(float2 P, float dist, float fineness, float World, float Grass)
 {
 	float big = RvFbm(P / 420), mid = RvFbm(P / 60 + 3), near1 = RvNoise(P * 0.9);
 	float close = saturate(1 - dist / 260), closer = saturate(1 - dist / 70);
-	float3 m = lerp(float3(0.070, 0.118, 0.024), float3(0.128, 0.158, 0.042), saturate(big * 1.3 - 0.15));
+	float3 m = lerp(float3(0.066, 0.121, 0.026), float3(0.116, 0.158, 0.043), saturate(big * 1.3 - 0.15));
 	m = lerp(m, float3(0.185, 0.175, 0.062), saturate(mid * 1.7 - 1.0) * 0.6);
 	/* Whole regions are drier or greener, so that the land is not the same everywhere from high up. And each world has its own green. */
 	float region = smoothstep(0.32, 0.68, RvFbm(P / 2300 + 9));
@@ -82,6 +83,10 @@ float3 RvMeadow(float2 P, float dist, float fineness, float World)
 	m = lerp(m, m * float3(0.62, 0.80, 0.54), lush * close * 0.85);
 	m = lerp(m, float3(0.190, 0.168, 0.068), dry * (1 - lush) * saturate(1 - dist / 150) * 0.5);
 	m *= lerp(1, 0.80 + 0.40 * near1, close * 0.6);
+	/* The year: fresh and bright in spring; from autumn on dull, with more old straw where the ground is dry, but never without any green. */
+	float yearly = RvIs(World, 0) + RvIs(World, 1) * 0.8, fresh = saturate(Grass) * yearly, tired = saturate(-Grass) * yearly;
+	m *= lerp(float3(1, 1, 1), float3(0.90, 1.06, 0.86), fresh);
+	m = lerp(m, lerp(float3(0.096, 0.098, 0.040), float3(0.148, 0.126, 0.062), saturate(big * 0.7 + mid * 0.8 - 0.30)) * (0.80 + 0.40 * near1), tired * (0.58 + 0.25 * dry));
 	if (fineness > 0)
 	{
 		/* Fine stripes that look like blades lying in two directions. */
@@ -105,7 +110,7 @@ static UMaterialParameterCollection* SkyValues()
 	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Sky"), RF_Public | RF_Standalone);
 	uint32 Number = 1;
 	/* Always the same ids, so that a material made earlier still finds them. */
-	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World")})
+	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass")})
 	{
 		FCollectionScalarParameter P;
 		P.ParameterName = Name;
@@ -249,7 +254,7 @@ float jungle = UV0.x, bank = UV0.y, rocky = UV1.x, marsh = UV1.y, snow = UV2.x, 
 float big = RvFbm(P / 420), mid = RvFbm(P / 60 + 3), near1 = RvNoise(P * 0.9), near2 = RvNoise(P * 4.3);
 float close = saturate(1 - dist / 260), closer = saturate(1 - dist / 70);
 
-float3 meadow = RvMeadow(P, dist, 1, World);
+float3 meadow = RvMeadow(P, dist, 1, World, Grass);
 
 /* Fields: turned blocks of land, each with its own crop, rows and hedge. */
 float2 blocks = (P + (float2(RvNoise(P / 430 + 81), RvNoise(P / 430 + 27)) - 0.5) * 420) / 1500, block = floor(blocks), inblock = abs(blocks - block - 0.5); float turn = RvHash(block) * 1.4;
@@ -263,7 +268,13 @@ float edge = min(min(in2.x, size.x - in2.x), min(in2.y, size.y - in2.y));
 float middle = size.x * 0.5, cut = step(RvHash(id + block * 31 + 5), 0.4);
 edge = min(lerp(edge, min(edge, abs(in2.x - middle)), cut), (0.5 - max(inblock.x, inblock.y)) * 1500); id.x += 0.5 * cut * step(middle, in2.x);
 float pick = RvHash(id * 2 + block * 31);
-float3 crop = pick < 0.24 ? float3(0.31, 0.225, 0.085) : pick < 0.42 ? float3(0.098, 0.148, 0.034) : pick < 0.56 ? float3(0.128, 0.084, 0.050) : pick < 0.66 ? float3(0.34, 0.285, 0.060) : pick < 0.86 ? float3(0.074, 0.128, 0.027) : meadow;
+float3 crop = pick < 0.24 ? float3(0.29, 0.220, 0.092) : pick < 0.42 ? float3(0.098, 0.148, 0.034) : pick < 0.56 ? float3(0.128, 0.084, 0.050) : pick < 0.66 ? float3(0.27, 0.240, 0.066) : pick < 0.86 ? float3(0.074, 0.128, 0.027) : meadow;
+/* The year on the fields: young corn in spring; after the harvest stubble, and then ploughed land or green winter corn. */
+float yearly = RvIs(World, 0) + RvIs(World, 1), spring = saturate(Grass) * yearly, after = saturate(Autumn * 1.6 + Bare) * yearly, winter = Bare * yearly, sown = step(0.55, RvHash(id * 3 + block * 7 + 11));
+float3 young = lerp(float3(0.128, 0.084, 0.050), float3(0.094, 0.165, 0.036), 0.72), idle = lerp(lerp(float3(0.225, 0.178, 0.092), float3(0.118, 0.080, 0.050), winter), float3(0.084, 0.118, 0.038), sown * winter);
+if (pick < 0.56) crop = lerp(lerp(crop, young, spring * (pick < 0.24 ? 0.95 : pick < 0.42 ? 0.4 : 0.75)), idle, after * (pick < 0.24 ? 1 : 0.85));
+else if (pick < 0.66) crop = lerp(lerp(crop, float3(0.38, 0.330, 0.050), spring * 0.5), lerp(float3(0.112, 0.098, 0.052), float3(0.080, 0.105, 0.036), winter), after);
+else if (pick < 0.86) crop = lerp(lerp(crop, float3(0.086, 0.158, 0.032), spring), idle, after * 0.9);
 float rows = sin((pick > 0.5 ? F.x : F.y) * 4.2);
 crop *= 1 + 0.11 * rows * saturate(1 - dist / 220) + 0.16 * (mid - 0.5);
 crop *= lerp(1, 0.75 + 0.5 * near2, closer * 0.5);
@@ -281,7 +292,8 @@ float3 col = lerp(meadow, crop, saturate(farm * 3 - 1.2));
 )") TEXT(R"(
 /* Woods. The floor shows between the trees near the camera. From higher up it takes the colour of the trees, and where they are too small to draw it is what you see of
  * trees and floor together: measured, so that nothing jumps where the trees end. Groups of one kind have their own colour, as on the land. */
-float3 floor3 = lerp(float3(0.050, 0.070, 0.018), float3(0.085, 0.066, 0.030), near1);
+float3 floor3 = lerp(lerp(float3(0.052, 0.094, 0.022), float3(0.074, 0.104, 0.028), near1), float3(0.092, 0.074, 0.034), 0.6 * smoothstep(0.50, 0.66, 0.55 * mid + 0.45 * near1)); /* Moss and grass, with patches of old leaves. */
+floor3 = lerp(floor3, lerp(float3(0.150, 0.082, 0.026), float3(0.108, 0.070, 0.036), Bare) * (0.75 + 0.5 * near1), (RvIs(World, 0) * 0.75 + RvIs(World, 1) * 0.4) * max(Autumn * 0.7, Bare * 0.8) * smoothstep(0.25, 0.55, mid * 0.5 + near1 * 0.5)); /* Fallen leaves. */
 float wood = saturate(forest * 1.5 - 0.15 + (mid - 0.5) * 0.7 * saturate(forest * 4)), pixel = fwidth(P.x) + fwidth(P.y);
 float2 lean = 0;
 if (wood > 0.01 && dist > 600)
@@ -297,6 +309,10 @@ if (wood > 0.01 && dist > 600)
 	crowns *= 1 + (tops - 0.5) * 0.9 * crown * away + (tops2 - 0.5) * 0.45 * clump;
 	/* The sun falls on one side of the crowns, and on one side of the higher groups. */
 	lean = float2(RvNoise((P + float2(2, 0)) / 5.5) - tops, RvNoise((P + float2(0, 2)) / 5.5) - tops) * 1.6 * crown * away + float2(RvNoise((P + float2(9, 0)) / 26) - tops2, RvNoise((P + float2(0, 9)) / 26) - tops2) * 0.9 * clump * smoothstep(900, 2500, dist);
+	/* The year, for the share of the trees that lose their leaves: as the trees themselves near the camera. */
+	float turns = (RvIs(World, 0) * 0.62 + RvIs(World, 1) * 0.30) * smoothstep(0.30, 0.62, stand + (tops2 - 0.5) * 0.3 * clump);
+	crowns = lerp(crowns, lerp(float3(0.098, 0.062, 0.020), float3(0.150, 0.100, 0.024), tops2), turns * Autumn);
+	crowns = lerp(crowns, float3(0.066, 0.055, 0.040) * (0.8 + 0.4 * tops2), turns * Bare);
 	floor3 = lerp(floor3, crowns, smoothstep(600, 2200, dist));
 }
 col = lerp(col, floor3, wood);
@@ -336,7 +352,7 @@ float a = RvNoise(P * 2.3), bx = RvNoise((P + float2(e, 0)) * 2.3), by = RvNoise
 Bump = normalize(normalize(N) - float3(bx - a, by - a, 0) * amount * 2.6 - float3(lean * wood, 0));
 Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8 * close) - 0.25 * Wet * (1 - white);
 return col;
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bare", K.Sky(TEXT("Bare"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
 		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		Connect(Join->Inputs[0].Input, V, 0);
@@ -361,8 +377,9 @@ s += float2(RvNoise(R + float2(0.3, 0)) - RvNoise(R), RvNoise(R + float2(0, 0.3)
 Rough = lerp(0.06, 0.5, saturate(dist / 7000));
 Spec = lerp(0.5, 0.06, saturate(dist / 9000));
 Bump = normalize(float3(s * saturate(1 - dist / 2500), 1));
-return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 90));
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}, {"Spec", CMOT_Float1}});
+float3 water = lerp(float3(0.011, 0.049, 0.057), float3(0.019, 0.073, 0.076), RvFbm(P / 90));
+return lerp(water, lerp(float3(0.060, 0.098, 0.115), float3(0.100, 0.140, 0.155), RvFbm(P / 45)), 0.8 * saturate(White)); /* Between banks of snow it is grey and lighter: cold water with thin ice. */
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"White", K.Weather(false)}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}, {"Spec", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Normal, C, 1);
@@ -522,7 +539,7 @@ return Base.rgb * Tint * (29 * w * lean * smoothstep(0.5, 0.12, p.z) / (d2 + 0.0
 	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
 		FMaterialMaker K(Name);
-		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
@@ -543,7 +560,7 @@ float dash = step(frac(UV.y / 7), 0.45);
 float rim = n * lane * 0.5 - 0.05 < wide - 0.1 ? n * lane * 0.5 - 0.05 : wide - 0.45;
 float paint = road * step(0.5, n) * (inner * lerp(RvLine(off, 0.07) * dash, RvLine(abs(off) - 0.13, 0.055), solid) + RvLine(abs(UV.x) - rim, 0.06));
 /* Only trams: two tracks in the grass. */
-col = lerp(col, RvMeadow(P, length(RvD(Cam) - RvD(WP)) * 0.01, 1, World) * 0.94, tram * step(n, 0.5));
+col = lerp(col, RvMeadow(P, length(RvD(Cam) - RvD(WP)) * 0.01, 1, World, Grass) * 0.94, tram * step(n, 0.5));
 col = lerp(col, float3(0.62, 0.60, 0.54), saturate(paint) * 0.85);
 float rail = RvLine(abs(abs(UV.x) - lane * 0.5) - 0.75, 0.05) * tram;
 col = lerp(col, float3(0.21, 0.20, 0.195), rail);
@@ -561,7 +578,7 @@ return col;
 	Ground(TEXT("M_Shoulder"), TEXT(R"(
 float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01;
 float3 col = lerp(float3(0.165, 0.145, 0.112), float3(0.27, 0.245, 0.20), RvNoise(P * 13)) * (0.82 + 0.36 * RvFbm(P * 2.3));
-col = lerp(col, RvMeadow(P, dist, 1, World) * 0.9, smoothstep(0.42, 0.72, RvFbm(P * 0.9 + 31)) * 0.85);
+col = lerp(col, RvMeadow(P, dist, 1, World, Grass) * 0.9, smoothstep(0.42, 0.72, RvFbm(P * 0.9 + 31)) * 0.85);
 Rough = 0.95 - 0.3 * Wet; Metal = 0;
 col *= 1 - 0.3 * Wet;
 col = lerp(col, float3(0.70, 0.74, 0.80), smoothstep(0.3, 0.7, White + (RvNoise(P * 1.3) - 0.5) * 0.4));
@@ -596,7 +613,7 @@ float n = RvFbm(P / 1.3 + 5) * 0.65 + RvNoise(P * 4.1) * 0.35;
 float over = smoothstep(2.20, 3.10, a + (n - 0.5) * 1.0);
 float3 earth = float3(0.085, 0.060, 0.036) * (0.75 + 0.5 * RvNoise(P * 2.3));
 col = lerp(col, earth, saturate(over * 1.7) * (0.55 + 0.45 * (1 - stones * sharp)));
-col = lerp(col, RvMeadow(P, dist, 1, World) * 0.92, smoothstep(0.50, 0.95, over));
+col = lerp(col, RvMeadow(P, dist, 1, World, Grass) * 0.92, smoothstep(0.50, 0.95, over));
 col *= 1 - 0.25 * Wet;
 col = lerp(col, float3(0.70, 0.74, 0.80), smoothstep(0.35, 0.75, White * (0.55 + 0.6 * saturate(over * 1.5 + middle)) + (stones - 0.5) * 0.5));
 return col;
@@ -629,11 +646,11 @@ float2 P = RvD(WP).xy * 0.01; float dist = length(RvD(Cam) - RvD(WP)) * 0.01;
 Rough = max(A, 0.08);
 if (UV.x > 2.5) return lerp(pow(max(RGB, 0), 2.2) * lerp(0.85, 1.15, Random), float3(0.70, 0.74, 0.80), White * 0.8);
 float tip = RGB.r;
-float3 m = RvMeadow(P, dist, 0, World);
+float3 m = RvMeadow(P, dist, 0, World, Grass);
 m = m * lerp(0.50, 1.62, tip) * lerp(0.86, 1.16, Random) + tip * tip * float3(0.020, 0.016, 0.0);
 /* Under snow only the tips still show, and from far away it is all white. */
 return lerp(m, float3(0.70, 0.74, 0.80), saturate(White * (1.25 - 0.75 * tip * saturate(1 - dist / 60))));
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", nullptr}, {"A", nullptr}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}}, {{"Rough", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", nullptr}, {"A", nullptr}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}}, {{"Rough", CMOT_Float1}});
 		Connect(C->Inputs[2].Input, V, 0);
 		Connect(C->Inputs[3].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
@@ -661,10 +678,10 @@ float stones = lerp(0.5, RvHash(P * 14) * 0.6 + RvNoise(P * 9) * 0.4, saturate(s
 float3 gravel = lerp(float3(0.050, 0.046, 0.043), float3(0.170, 0.156, 0.140), stones);
 float3 earth = lerp(float3(0.085, 0.060, 0.036), float3(0.120, 0.090, 0.055), track > 0.5 ? 0.0 : 0.6) * (0.72 + 0.56 * RvNoise(P * 2.3));
 float3 col = lerp(earth, gravel, track * saturate(1.3 - edge * 2.4) + (1 - track) * 0.25 * step(0.8, stones));
-col = lerp(col, RvMeadow(P, dist, 1, World) * 0.8, saturate(edge * 0.9 - 0.25) * 0.6);
+col = lerp(col, RvMeadow(P, dist, 1, World, Grass) * 0.8, saturate(edge * 0.9 - 0.25) * 0.6);
 Rough = 0.95;
 return lerp(col, float3(0.72, 0.76, 0.82), White);
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", V}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}}, {{"Rough", CMOT_Float1}, {"Mask", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"RGB", V}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}}, {{"Rough", CMOT_Float1}, {"Mask", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Roughness, C, 1);
@@ -699,12 +716,12 @@ return col;
 		Connect(E->Roughness, C, 1);
 		K.Finish(true, true);
 	}
-	/* Four times: solid, one that can be looked through, one without snow for people, animals and goods, and one with a picture on it for models of add-ons. The game uses the second one only where something fades now. */
-	for (const int32 Sort : {0, 1, 2, 3})
+	/* Six times: for leaves with a single triangle at the end, without and with light through them, and solid, one that can be looked through, one without snow for people, animals and goods, and one with a picture on it for models of add-ons. The game uses the second one only where something fades now. */
+	for (const int32 Sort : {0, 1, 2, 3, 4, 5})
 	{
-		const bool bGlass = Sort == 1, bBare = Sort == 2, bOwn = Sort == 3;
+		const bool bGlass = Sort == 1, bBare = Sort == 2, bOwn = Sort == 3, bThrough = Sort == 5, bLeaf = Sort == 4 || bThrough;
 		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
-		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bBare ? TEXT("M_ArtBare") : bOwn ? TEXT("M_ArtOwn") : TEXT("M_Art"));
+		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bBare ? TEXT("M_ArtBare") : bOwn ? TEXT("M_ArtOwn") : bThrough ? TEXT("M_ArtLeafLit") : bLeaf ? TEXT("M_ArtLeaf") : TEXT("M_Art"));
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
 		Paint->ConstDefaultValue = FLinearColor::White;
@@ -723,10 +740,23 @@ return col;
 		else Cover = K.Code(TEXT("return float3(1, 1, 1);"), CMOT_Float3, {});
 		auto* C = K.Code(TEXT(R"(
 float3 col = pow(max(RGB, 0), 2.2) * Cover; /* Bytes hold sRGB. */
+/* Trees that change with the year: the sum of SeasonLeaf in Art/src/trees.cpp. What tells their kind is V: -1.125 an oak, and an eighth further for each next one. Each tree has its own days. */
+float season = floor(-UV.y * 8 - 7.5);
+if (season > 0.5 && season < 6.5 && Autumn + Bloom > 0.002)
+{
+	float own = RvNoise(RvD(WP).xy * 0.01 / 6.5) * 0.5, turned = smoothstep(own, own + 0.5, Autumn), fresh = smoothstep(own, own + 0.5, Bloom);
+	float shine = dot(col, float3(0.3, 0.6, 0.1));
+	float3 gold = season < 1.5 ? float3(0.340, 0.175, 0.038) : season < 2.5 ? float3(0.400, 0.150, 0.030) : season < 3.5 ? float3(0.520, 0.370, 0.042) : season < 4.5 ? float3(0.400, 0.330, 0.060) : season < 5.5 ? float3(0.420, 0.085, 0.026) : float3(0.380, 0.260, 0.045);
+	col = lerp(col, gold * (0.45 + 2.6 * shine), saturate(turned * (1.25 + 1.5 * shine) - 0.25));
+	col = lerp(col, col * float3(1.14, 1.12, 0.85), fresh);
+	if (season > 4.5 && season < 5.5) col = lerp(col, float3(0.74, 0.50, 0.52), saturate(fresh * 1.4 - 0.1) * clamp(shine * 5.5 - 0.25, 0, 0.92));
+}
 col *= lerp(1, Tint, saturate(UV.x));
 col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random), saturate(-UV.y));
 col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
 Rough = max(A, 0.06);
+/* From far away a plant is made of small cubes, and the engine keeps the spread of their directions where the roughness was. So plants don't use that. */
+Rough = lerp(Rough, lerp(0.88, 0.72, saturate(-UV.y)), step(0.01, -UV.y));
 Metal = saturate(UV.y) * step(UV.y, 1.5);
 /* Snow lies on what looks up, less on leaves. */
 float leaf = saturate(-UV.y), nz = normalize(N).z;
@@ -735,7 +765,8 @@ col = lerp(col, float3(0.72, 0.76, 0.82), lying); Rough = lerp(Rough, 0.6, lying
 /* For the night. Lamps go on one after another, and each window has its own people. */
 float lamp = saturate(-UV.x) * saturate(2 + UV.x), pane = saturate(-UV.x - 1);
 float3 Q = RvD(WP) * 0.01;
-float who = RvHash(floor(Q.xy / 1.9) + floor(Q.z / 2.7) * 17 + Random * 91);
+float own_window = frac(-UV.x) * pane; /* The panes of one window have one number (ShapeOf): it is lit as a whole. Older pieces and far shapes have none, and there it goes by place. */
+float who = own_window > 0.02 ? RvHash(float2(floor(own_window * 128 + 0.5), Random * 91 + 3)) : RvHash(floor(Q.xy / 1.9) + floor(Q.z / 2.7) * 17 + Random * 91);
 float marked = saturate(UV.y - 2);
 float3 own = pow(max(RGB, 0), 2.2);
 float high = max(own.r, max(own.g, own.b)), low = min(own.r, min(own.g, own.b));
@@ -743,9 +774,9 @@ float coloured = step(low * 6, high); /* Red, green and blue lamps keep their co
 float always = step(0.001, Lamps);
 Glow = lamp * LampGlow * lerp(step(Random * 0.98 + 0.01, Lamps) * float3(1, 0.80, 0.52), always * own / max(high, 0.01), coloured);
 Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* Signals: also by day. A lens that is off has a dark tint. */
-Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(floor(Q.xy / 1.9) + Random * 13));
+Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(float2(who * 57, Random * 13))) * lerp(0.55, 1.15, RvHash(float2(who * 31, Random * 7)));
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"White", bBare ? K.Code(TEXT("return 0.0;"), CMOT_Float1, {}) : K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", bBare ? K.Code(TEXT("return 0.0;"), CMOT_Float1, {}) : K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
@@ -753,6 +784,19 @@ return col;
 		Connect(E->Roughness, C, 1);
 		Connect(E->Metallic, C, 2);
 		Connect(E->EmissiveColor, C, 3);
+		if (bLeaf)
+		{
+			/* For leaves with one triangle instead of two back to back. Both sides get the light of the front, as the two triangles do: Unreal turns the normal of a back side around only when it is in tangent space. */
+			K.M->TwoSided = true;
+			K.M->bTangentSpaceNormal = false;
+			Connect(E->Normal, K.Code(TEXT("return normalize(N);"), CMOT_Float3, {{"N", K.Add<UMaterialExpressionVertexNormalWS>()}}));
+		}
+		if (bThrough)
+		{
+			/* A part of the light goes through a leaf (V = -1) and comes out with its colour, a little yellower. Wood gets none. */
+			K.M->SetShadingModel(MSM_TwoSidedFoliage);
+			Connect(E->SubsurfaceColor, K.Code(TEXT("return Col * float3(1.10, 1.0, 0.6) * 0.5 * saturate(-UV.y);"), CMOT_Float3, {{"Col", C}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}));
+		}
 		if (bGlass)
 		{
 			/* What is left of a kind of things, and less around the mouse. Points are left out in a pattern that changes in each frame, so that the smoothing over time makes an even veil of it. */
@@ -881,7 +925,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 			if (!Old) { A.GetVertexPositions()[Id] = P; if (!T.bLoose) Points.Add(Key, Id); }
 			V[k] = D->CreateVertexInstance(Id);
 			A.GetVertexInstanceNormals()[V[k]] = T.N[Order[k]];
-			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, T.C.Grain));
+			A.GetVertexInstanceUVs().Set(V[k], 0, FVector2f(T.C.Kind, bLeaves && T.C.Grain == 0 ? -0.02f : T.C.Grain)); // -0.02: the wood of a plant, see Rough in M_Art.
 			/* The engine stores these as sRGB bytes. */
 			const FLinearColor Col(T.C.RGB.X, T.C.RGB.Y, T.C.RGB.Z, T.C.Rough);
 			A.GetVertexInstanceColors()[V[k]] = FVector4f(Col);
@@ -899,6 +943,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
 	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0 && FCString::Strcmp(Material, TEXT("M_Beam")) != 0 && FCString::Strncmp(Material, TEXT("M_Pool"), 6) != 0;
 	if (bLeaves) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize; // Or crowns get bare from far away.
+	Nanite.bLerpUVs = false; // Our coordinates are numbers of a kind of paint, not places on a picture: a mean of two kinds is a third one.
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->CommitMeshDescription(0);
 	Mesh->Build(true);
@@ -1273,6 +1318,44 @@ static void MakeModels()
 	}
 }
 
+/** A piece of Art. With bBoth a flat leaf has a second triangle for its back. */
+static FShape ShapeOf(int32 i, bool bBoth, bool bLight = false, bool bWinter = false)
+{
+	FShape S;
+	auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
+	const bool bAllNight = rv::art::LitAllNight(i);
+	for (const rv::art::Triangle& T : (bWinter ? rv::art::WinterTree(i) : bLight ? rv::art::LightTree(i) : rv::art::MakePiece(i)).triangles)
+	{
+		const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
+		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? (bWinter ? -1.f : -1.f - rv::art::SeasonalOf(i) / 8.f) : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
+		S.bLoose = T.paint.surface == rv::art::Surface::Leaf;
+		S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
+		if (S.bLoose && bBoth) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
+	}
+	/* The panes that belong to one window: glass in the same direction, at most a glazing bar apart. */
+	TArray<int32> Panes;
+	for (int32 k = 0; k < S.Tris.Num(); k++) if (S.Tris[k].C.Kind == -2) Panes.Add(k);
+	TArray<int32> Group;
+	Group.Init(0, Panes.Num());
+	int32 Windows = 0;
+	auto BoxOf = [&](int32 a) { FBox3f B(ForceInit); for (const FVector3f& P : S.Tris[Panes[a]].P) B += P; return B; };
+	TArray<FBox3f> Boxes;
+	for (int32 a = 0; a < Panes.Num(); a++) Boxes.Add(BoxOf(a).ExpandBy(0.11f));
+	for (int32 a = 0; a < Panes.Num() && Panes.Num() < 20000; a++)
+	{
+		if (Group[a]) continue;
+		Group[a] = ++Windows;
+		TArray<int32> Next{a};
+		while (Next.Num())
+		{
+			const int32 b = Next.Pop();
+			for (int32 c = 0; c < Panes.Num(); c++) if (!Group[c] && Boxes[b].Intersect(Boxes[c]) && S.Tris[Panes[b]].N[0].Dot(S.Tris[Panes[c]].N[0]) > 0.8f) { Group[c] = Windows; Next.Add(c); }
+		}
+	}
+	for (int32 a = 0; a < Panes.Num(); a++) if (Group[a]) S.Tris[Panes[a]].C.Kind = -2 - (4 + (Group[a] * 37) % 120) / 128.f;
+	return S;
+}
+
 /** Houses, gardens and plants, see Art/README.md. With -RvFrom=NAME only that piece and those after it. */
 static void MakePieces()
 {
@@ -1283,19 +1366,38 @@ static void MakePieces()
 		const rv::art::Piece Piece = rv::art::PieceAt(i);
 		bHere |= First == UTF8_TO_TCHAR(Piece.name.c_str());
 		if (!bHere) continue;
-		FShape S;
-		auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
-		const bool bAllNight = rv::art::LitAllNight(i);
-		for (const rv::art::Triangle& T : rv::art::MakePiece(i).triangles)
-		{
-			const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
-			const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? -1.f : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
-			S.bLoose = T.paint.surface == rv::art::Surface::Leaf;
-			S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
-			if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
-		}
-		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : rv::art::KeepsBare(i) ? TEXT("M_ArtBare") : TEXT("M_Art"));
+		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), ShapeOf(i, true), Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : rv::art::KeepsBare(i) ? TEXT("M_ArtBare") : TEXT("M_Art"));
 	}
+}
+
+/** The trees of the woods once more, each leaf with one triangle for both sides: about 40% fewer triangles and the same picture. To compare: Docs/near.md. */
+static void MakeThinTrees()
+{
+	TSet<int32> Trees;
+	for (int32 Kind = 0; Kind < int32(rv::art::Wild::End); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++) Trees.Add(rv::art::TreePiece(rv::art::Wild(Kind), State & 1, State & 2, Pick));
+	for (const int32 i : Trees)
+	{
+		const rv::art::Piece Piece = rv::art::PieceAt(i);
+		if (Piece.leaves) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str())) + TEXT("_One")), ShapeOf(i, false), true, TEXT("Art/"), TEXT("M_ArtLeaf"));
+	}
+}
+
+/** The trees of the woods once more for far away, with a quarter of the leaves, each twice as large. To compare: Docs/near.md. */
+static void MakeLightTrees()
+{
+	TSet<int32> Trees;
+	for (int32 Kind = 0; Kind < int32(rv::art::Wild::End); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++) Trees.Add(rv::art::TreePiece(rv::art::Wild(Kind), State & 1, State & 2, Pick));
+	for (const int32 i : Trees)
+	{
+		const rv::art::Piece Piece = rv::art::PieceAt(i);
+		if (Piece.leaves) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str())) + TEXT("_Light")), ShapeOf(i, true, true), true, TEXT("Art/"), TEXT("M_Art"));
+	}
+}
+
+/** Trees and bushes without their leaves, for the winter: SM_..._Winter. */
+static void MakeWinterTrees()
+{
+	for (int32 i = 0; i < rv::art::piece::COUNT; i++) if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(rv::art::PieceAt(i).name.c_str())) + TEXT("_Winter")), ShapeOf(i, true, false, true), true, TEXT("Art/"), TEXT("M_Art"));
 }
 
 /**
@@ -1353,10 +1455,12 @@ int32 URvMakeAssetsCommandlet::Main(const FString& Params)
 {
 	/* With -RvSounds only the sounds, which take long and seldom change. */
 	if (FParse::Param(*Params, TEXT("RvSounds"))) { MakeSounds(); return 0; }
+	/* With -RvThin only the trees with single leaves and their material. */
+	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeThinTrees(); MakeLightTrees(); MakeWinterTrees(); return 0; }
 	const bool bArt = FParse::Param(*Params, TEXT("RvArt")); // Only the pieces and their material.
 	MakeMaterials();
 	if (!bArt) MakeModels();
-	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) MakePieces();
+	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) { MakePieces(); MakeThinTrees(); MakeLightTrees(); MakeWinterTrees(); }
 	if (bArt) return 0;
 	if (FPackageName::DoesPackageExist(TEXT("/Game/Maps/Region"))) return 0;
 	UPackage* Package = CreatePackage(TEXT("/Game/Maps/Region"));

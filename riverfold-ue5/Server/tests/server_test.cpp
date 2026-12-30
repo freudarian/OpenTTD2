@@ -456,7 +456,7 @@ int main(int count, char **args)
 {
 	using namespace rvserver;
 	const std::string part = count > 1 ? args[1] : "";
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	if (part.empty() || part == "plan") PlanFile();
 	if (part.empty() || part == "control") Sealing();
 	if (part.empty() || part == "play") Play();

@@ -156,6 +156,11 @@ namespace piece {
 		SITE_GROUND, SITE_FOOT, SITE_STRING, BRICK_RUN, POST_WOOD, POST_STEEL, JOIST_WOOD, JOIST_STEEL, KNEE_WOOD, SITE_BOARDS, SITE_SLAB, RAFTERS, SCAFFOLD, SCAFFOLD_END, SCAFFOLD_LADDER, SCAFFOLD_NET, HOIST_ARM, HOIST_BUCKET, BRICK_PALLET, SITE_HUT, SITE_FENCE, SITE_BOARD, BARROW, PRIVY, CEMENT_BAGS, DIGGER_TRACKS, DIGGER_BODY, DIGGER_BOOM, DIGGER_STICK, DIGGER_SCOOP, ROLLER_BODY, ROLLER_DRUM, ROAD_CONE, WORKS_SIGN, WORKS_TENT, CLAY_TUBES, EARTH_HEAP, TAR_POT, HAMMER, SHOVEL, BROOM, TRUMPET, DRUM, DRUM_STICK, HAND_FLAG, BUNTING, FEAST_POLE, FLOWER_ARCH, CONFETTO, OWNER_STATUE, STATUE_BED, WAY_BOARD, WAY_HUT, LOAD_BOX, LOAD_PEN, STRONG_BOX, ///< Building sites, road works, feasts, statues, waypoints and goods that wait. See build.h, feast.h and wait.h.
 		PEBBLES, BANK_STONES, BANK_BOULDERS, CATTAILS, SEDGE, WATER_IRIS, DUNE_GRASS, SEA_WRACK, ///< Nature along the water. See shore.h.
 		FIELD_POST, FIELD_END, FIELD_WIRES, FIELD_RAILS, ///< Fences beside a track through fields. See fence.h.
+		FIELD_HEDGE, WILD_VERGE, DRY_WALL, CRASH_RAIL, CRASH_END, ROAD_POST, SNOW_POLE, TALL_LAMP, ///< Beside roads outside towns. See fence.h.
+		LAMP_OIL, LAMP_SWAN, LAMP_SLIM, LAMP_FLAT, ///< Street lamps of other times than STREET_LAMP: before 1885, from 1935, from 1972 and from 2008. See LampOf.
+		HUT_BLANK, HUT_WINDOW, HUT_DOOR, HUT_SHOP, HUT_POST, HUT_DECK, HUT_DECK_OPEN, HUT_STEPS, HUT_THATCH, HUT_TIN, ///< Houses of the rainforest. See adobe.h.
+		DEPOT_WOOD, DEPOT_LOG, DEPOT_CLAY, DEPOT_STEEL, DEPOT_TOY, SHED_WALL, SHED_DOOR, SHED_CORNER, SHED_ROOF, SHED_BACK, SHED_LEAF, ///< Depots of other times and worlds. See DepotLook.
+		ROAD_HALL_WOOD, ROAD_HALL_LOG, ROAD_HALL_CLAY, ROAD_HALL_STEEL, ROAD_HALL_TOY, ROAD_ROOF_SHINGLE, ROAD_ROOF_THATCH, ROAD_ROOF_ARCH, ROAD_FRONT_WOOD, ROAD_FRONT_LOG, ROAD_FRONT_CLAY, ROAD_FRONT_STEEL, ROAD_FRONT_TOY,
 		COUNT
 	};
 }
@@ -169,12 +174,33 @@ Piece PieceAt(int index);
 bool KeepsBare(int piece);
 /** How soon a piece may be left out far away: 0 never (walls, roof, foot), 1 seen in the outline (chimneys, dormers, trees), 2 on the walls, 3 small things in the garden. */
 int DetailOf(int index);
+/** Of those with DetailOf 1: small ones on something larger, less than about 3 pixels from 3.5 km away. They can go there, and nothing is left hanging in the air. */
+bool SmallFromAfar(int index);
+/** Lies on the ground, so its shadow would be hidden under it: slabs, paths, painted lines, furrows. */
+bool LiesFlat(int index);
 /** Kinds of trees on the maps, in the order of rv::TreeKind. */
 enum class Wild : uint8_t { Round, Tall, Pine, Bush, Willow, Spruce, Birch, Palm, Acacia, Cactus, Jungle, Lolly, Cone, End };
+/** The lamp that a town puts along its streets in a year. x points away from the road. */
+int LampOf(int year, Clime clime);
 /** The piece for a tree. Give every tree a `pick` of its own, from its place: some kinds have more than one model. */
 int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick);
 /** The model of a piece. x points out of the wall or to the street, y along it and z up. The same number always gives the same model. */
 Shape MakePiece(int index);
+/**
+ * A tree for far away: one leaf of every `fewer`, each so much larger that together they cover the same, and no thin twigs. The outline, the colours and
+ * what one sees through the crown stay as they are.
+ */
+Shape LightTree(int index, int fewer = 4);
+/**
+ * Trees and bushes that change with the seasons: 0 for all others (firs, palms, hedges), and otherwise how. 1 brown as an oak, 2 copper as a beech,
+ * 3 yellow as a birch, 4 pale as a willow, 5 with blossom in spring and red in autumn, 6 a bush.
+ */
+int SeasonalOf(int index);
+constexpr int SEASONAL = 7;
+/** Such a tree without its leaves: with fine twigs in their place, and here and there a dry leaf. */
+Shape WinterTree(int index);
+/** The colour of a leaf, linear. `autumn` and `bloom` are those of rv::SeasonOfTree. The materials do the same sum in Unreal. */
+V3 SeasonLeaf(int seasonal, V3 rgb, double autumn, double bloom);
 
 /* ---- Plans of the bodies. Both the models and the rules read them. ---- */
 

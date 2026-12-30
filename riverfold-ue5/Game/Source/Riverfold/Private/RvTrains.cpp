@@ -443,7 +443,8 @@ void ARvPlayer::ShootTrains(float Delta)
 	static const FView Views[] = {{TEXT("1-lines"), 330, 0, 560, -60, -40, 3, false}, {TEXT("2-station"), 65, 0, 75, 30, -20, 2, false}, {TEXT("3-depot"), -95, 0, 60, 215, -18, 2, false}, {TEXT("4-shop"), -95, 0, 160, 215, -35, 2, true},
 		{TEXT("5-leaving"), -80, 0, 55, 205, -16, 2, false}, {TEXT("6-train"), 0, 0, 34, 60, -12, 1.5, false}, {TEXT("7-window"), 0, 0, 200, 60, -30, 1.5, true}, {TEXT("8-red-signal"), 300, 0, 45, 130, -14, 1.5, false}, {TEXT("9-crossing"), 350, 0, 150, 120, -26, 2, false},
 		{TEXT("10-crash"), 365, 0, 70, 130, -22, 1.2, false}, {TEXT("11-wreck"), 365, 0, 60, 60, -20, 7, true}, {TEXT("12-preview"), 200, 120, 300, 40, -45, 1, true}};
-	const int32 Count = UE_ARRAY_COUNT(Views);
+	static const bool bAtStation = FParse::Param(FCommandLine::Get(), TEXT("RvAtStation"));
+	const int32 Count = bAtStation ? 6 : UE_ARRAY_COUNT(Views);
 	const double Turned = FMath::RadiansToDegrees(StageTurn);
 	auto Log = [](const TCHAR* What, bool bOk) { UE_LOG(LogTemp, Display, TEXT("Riverfold trains: %s %s"), What, bOk ? TEXT("ok") : TEXT("FAILED")); };
 	const FView& V = Views[Shot];
@@ -465,7 +466,11 @@ void ARvPlayer::ShootTrains(float Delta)
 				Log(TEXT("the train comes out"), HurryUntil([&] { return Head(0).X > -60; }, 2000));
 				break;
 			}
-			case 5: Log(TEXT("the train drives"), HurryUntil([&] { return Head(0).X > 170; }, 6000)); break;
+			case 5:
+				/* With -RvAtStation the pictures end with the train beside the platform. */
+				if (bAtStation) Log(TEXT("the train stands at the station"), HurryUntil([&] { const FRvTrainView* T = World->Train(StageTrain[0]); return T && T->Speed == 0 && Head(0).X > 20; }, 6000));
+				else Log(TEXT("the train drives"), HurryUntil([&] { return Head(0).X > 170; }, 6000));
+				break;
 			case 6:
 				Chosen = StageTrain[0];
 				ShowUi(rvui::Window::Vehicle, Chosen, uint8(rvui::Kind::Train));
@@ -501,9 +506,10 @@ void ARvPlayer::ShootTrains(float Delta)
 	bShowPanels = V.bPanels;
 	FVector P, F;
 	const bool bTrain = (Shot == 5 || Shot == 6) && World->TrainAt(StageTrain[0], P, F);
-	const FVector2D At = bTrain ? FVector2D(P) : OnStage(V.X, V.Y);
+	const bool bStands = bAtStation && Shot == 5;
+	const FVector2D At = bStands ? OnStage(65, 0) : bTrain ? FVector2D(P) : OnStage(V.X, V.Y);
 	Focus = WantedFocus = FVector(At, 0);
-	Distance = WantedDistance = V.Distance;
+	Distance = WantedDistance = bStands ? 62 : V.Distance;
 	Yaw = WantedYaw = V.Yaw + Turned;
 	Pitch = WantedPitch = V.Pitch;
 	FocusHeight = World->Surface(At.X, At.Y);
@@ -511,7 +517,7 @@ void ARvPlayer::ShootTrains(float Delta)
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
 	/* What moves can't wait for everything. */
-	if (TestWait < 1000 && TestWait > V.Wait && (Settled > 20 || TestWait > (Shot == 9 ? V.Wait : 12)))
+	if (TestWait < 1000 && TestWait > RvEyeWait(V.Wait) && (Settled > 20 || TestWait > (Shot == 9 ? V.Wait : 12)))
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), V.bPanels, false);
 		TestWait = 1000;
@@ -571,7 +577,7 @@ void ARvPlayer::ShootSpans(float Delta)
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
-	if (TestWait < 1000 && TestWait > 2 && (Settled > 30 || TestWait > 15))
+	if (TestWait < 1000 && TestWait > RvEyeWait(2) && (Settled > 30 || TestWait > 15))
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), V.bPanels, false);
 		TestWait = 1000;
@@ -619,7 +625,7 @@ void ARvPlayer::ShootGround(float Delta)
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
-	if (TestWait < 1000 && TestWait > 4 && (Settled > 20 || TestWait > 12))
+	if (TestWait < 1000 && TestWait > RvEyeWait(4) && (Settled > 20 || TestWait > 12))
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
@@ -812,7 +818,7 @@ void ARvPlayer::ShootRoads(float Delta)
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
-	if (TestWait < 1000 && TestWait > 5 && (Settled > 20 || TestWait > 14))
+	if (TestWait < 1000 && TestWait > RvEyeWait(5) && (Settled > 20 || TestWait > 14))
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
@@ -924,7 +930,7 @@ void ARvPlayer::ShootShips(float Delta)
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
-	if (TestWait < 1000 && TestWait > 5 && (Settled > 20 || TestWait > 14))
+	if (TestWait < 1000 && TestWait > RvEyeWait(5) && (Settled > 20 || TestWait > 14))
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
@@ -1051,7 +1057,7 @@ void ARvPlayer::ShootAir(float Delta)
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
-	if (TestWait < 1000 && TestWait > 5 && (Settled > 20 || TestWait > 14))
+	if (TestWait < 1000 && TestWait > RvEyeWait(5) && (Settled > 20 || TestWait > 14))
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
@@ -1169,7 +1175,7 @@ void ARvPlayer::ShootWays(float Delta)
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
-	if (TestWait < 1000 && TestWait > 5 && (Settled > 20 || TestWait > 14))
+	if (TestWait < 1000 && TestWait > RvEyeWait(5) && (Settled > 20 || TestWait > 14))
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
@@ -1293,7 +1299,7 @@ void ARvPlayer::ShootCanals(float Delta)
 	PlaceCamera(0);
 	TestWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
-	if (TestWait < 1000 && TestWait > 5 && (Settled > 20 || TestWait > 14))
+	if (TestWait < 1000 && TestWait > RvEyeWait(5) && (Settled > 20 || TestWait > 14))
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;

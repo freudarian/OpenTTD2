@@ -121,6 +121,7 @@ Sheet MakeCreative(const World &w, const Ask &ask)
 	Button bad = Press(6, "Warning", "Disaster", "Let a disaster happen now", which, [play](const Given &g) { return play(What::Disaster, 0, g.number); });
 	bad.shape = Shape::Danger;
 	tools.buttons.push_back(Grey(bad, guest));
+	tools.buttons.push_back(Grey(Press(7, "House", "Place a building", "A building of a chosen kind, beside a street", Go(Open(ask, Window::Houses))), all_free ? "" : "First choose All free."));
 	s.parts.push_back(std::move(tools));
 
 	/* Mines and farms by hand. */

@@ -392,7 +392,9 @@ void TilePlane(Shape &s, V3 a, V3 b, V3 c, V3 d, Cover cover, Random &r)
 			if (y1 - y0 < .06) continue;
 			const double lift = base + .022 + r.Around(.006), slip = r.Around(.012);
 			const bool moss = r.Chance(row < 3 ? .06 : .012);
-			const Paint p = moss ? Vary(Made(Surface::Tile, slate ? 0x75836A : 0xA9764A, .95), r, .1) : Vary(slate ? colour::Slate : colour::Clay, r, .15);
+			/* Old and a bit green, but still in the colour of its own roof, whatever that is. */
+			Paint p = Vary(slate ? colour::Slate : colour::Clay, r, .15);
+			if (moss) { p = p.Times(.6); p.rgb.y *= 1.22; p.rough = .88; }
 			if (slate) {
 				/* Cut corners at the lower end. */
 				const double e = (y1 - y0) * .27, g = .004, q = z0 + slip;

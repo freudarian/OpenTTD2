@@ -3,8 +3,10 @@
 #include "rvart/line.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
+#include "rvart/adobe.h"
 #include "rvart/safe.h"
 #include <algorithm>
+#include <map>
 
 namespace rv::art {
 
@@ -90,11 +92,12 @@ std::vector<SignalLight> LightsOf(const SignalArt &s)
 	return out;
 }
 
-std::vector<Placement> BuildGantry(V3 a, V3 b)
+std::vector<Placement> BuildGantry(V3 a, V3 b) { return BuildGantry(a, b, std::max(a.z, b.z) + GANTRY_HIGH); }
+std::vector<Placement> BuildGantry(V3 a, V3 b, double top)
 {
 	std::vector<Placement> out;
 	const V3 d{b.x - a.x, b.y - a.y, 0};
-	const double length = Len(d), top = std::max(a.z, b.z) + GANTRY_HIGH;
+	const double length = Len(d);
 	Frame f;
 	f.y = Norm(d);
 	f.x = Cross(f.y, f.z);
@@ -102,6 +105,58 @@ std::vector<Placement> BuildGantry(V3 a, V3 b)
 	const int bays = std::max(1, static_cast<int>(std::lround(length / 2)));
 	for (int i = 0; i < bays; i++) { Frame bay = f; bay.o = V3{a.x, a.y, top} + f.y * ((i + .5) * length / bays); Add(out, piece::GANTRY, bay, PLAIN, {1, length / bays / 2, 1}); }
 	return out;
+}
+
+std::vector<SignalBridge> BridgesOver(std::span<const SignalPlace> posts)
+{
+	constexpr double CELL = 16;
+	auto key = [](double x, double y) { return std::pair{static_cast<int>(std::floor(x / CELL)), static_cast<int>(std::floor(y / CELL))}; };
+	std::map<std::pair<int, int>, std::vector<size_t>> cells;
+	for (size_t i = 0; i < posts.size(); i++) cells[key(posts[i].track.x, posts[i].track.y)].push_back(i);
+	std::vector<bool> used(posts.size());
+	std::vector<SignalBridge> out;
+	for (size_t i = 0; i < posts.size(); i++) {
+		if (used[i]) continue;
+		const V3 way = Norm(V3{posts[i].way.x, posts[i].way.y, 0}), across{-way.y, way.x, 0};
+		auto beside = [&](size_t k) { return Dot(posts[k].track - posts[i].track, across); };
+		std::vector<size_t> all{i}; // The first one says where the bridge stands.
+		used[i] = true;
+		for (size_t n = 0; n < all.size() && all.size() < 24; n++) {
+			const auto [cx, cy] = key(posts[all[n]].track.x, posts[all[n]].track.y);
+			for (int x = cx - 1; x <= cx + 1; x++) for (int y = cy - 1; y <= cy + 1; y++) {
+				const auto it = cells.find({x, y});
+				if (it == cells.end()) continue;
+				for (size_t k : it->second) {
+					if (used[k] || std::abs(Dot(posts[k].way, way)) < .985 || std::abs(posts[k].track.z - posts[i].track.z) > .7) continue;
+					if (std::abs(Dot(posts[k].track - posts[i].track, way)) > 4 || std::abs(beside(k) - beside(all[n])) > BRIDGE_GAP) continue;
+					used[k] = true;
+					all.push_back(k);
+				}
+			}
+		}
+		double low = 0, high = 0;
+		for (size_t k : all) { low = std::min(low, beside(k)); high = std::max(high, beside(k)); }
+		if (high - low < 3) { for (size_t k : all) if (k != i) used[k] = false; continue; } // One track with a signal for each direction.
+		SignalBridge b;
+		std::sort(all.begin(), all.end());
+		double along = 0;
+		for (size_t k : all) { along += Dot(posts[k].track - posts[i].track, way) / static_cast<double>(all.size()); b.ids.push_back(posts[k].id); }
+		b.a = posts[i].track + way * along + across * (low - BRIDGE_LEG);
+		b.b = posts[i].track + way * along + across * (high + BRIDGE_LEG);
+		out.push_back(std::move(b));
+	}
+	return out;
+}
+
+Frame OnBridge(const SignalBridge &b, const SignalPlace &p, double side)
+{
+	const V3 d = Norm(V3{b.b.x - b.a.x, b.b.y - b.a.y, 0});
+	const V3 way = Norm(V3{p.way.x, p.way.y, 0});
+	Frame f;
+	f.x = way * -1.0;
+	f.y = Cross(f.z, f.x);
+	f.o = V3{b.a.x, b.a.y, std::max(b.a.z, b.b.z) + GANTRY_HIGH} + d * Dot(p.track - b.a, d) + f.y * side;
+	return f;
 }
 
 /* ---- Depots. ---- */
@@ -118,8 +173,128 @@ V3 BricksOf(uint64_t seed)
 
 } // namespace
 
+DepotLook DepotLookOf(int year, Clime clime, bool dry, uint64_t seed)
+{
+	Random r(seed * 2 + 811);
+	const int modern = 1972 + r.Below(16), bricks = 1912 + r.Below(24);
+	if (clime == Clime::Toy) return DepotLook::Toy;
+	if (year >= modern + (clime == Clime::Mild ? 0 : 12)) return DepotLook::Steel;
+	if (clime == Clime::Cold) return DepotLook::Log;
+	if (clime == Clime::Hot) return dry ? DepotLook::Clay : DepotLook::Hut;
+	return year < bricks ? DepotLook::Timber : DepotLook::Brick;
+}
+
+DepotColours ColoursOf(DepotLook look, Clime clime, bool dry, uint64_t seed)
+{
+	Random r(seed * 2 + 3);
+	auto pick = [&](std::initializer_list<uint32_t> all) { return Rgb(all.begin()[r.Below(static_cast<int>(all.size()))]); };
+	switch (look) {
+		case DepotLook::Timber: { const V3 wall = pick({0xB98A5E, 0xA8754C, 0x8F9A72, 0xC9A06A}); return {wall, Rgb(0x8A7A6A), pick({0x3E6B5C, 0x7A3E2E, 0x3E5A78})}; }
+		case DepotLook::Log: { const V3 wall = pick({0xA06A3E, 0x8C5A38, 0xA0483A, 0x86402F}); return {wall, Rgb(0x6E675F), pick({0xE7DFC9, 0x3E6B5C, 0xD9A441})}; }
+		case DepotLook::Clay: { const V3 wall = pick({0xE8C79A, 0xE0AE7C, 0xF0DDBB, 0xD99A6C}); return {wall, wall, pick({0x3E8FA6, 0x2F7F6E, 0x9A5A36})}; }
+		case DepotLook::Hut: { const V3 wall = pick({0x5FA89C, 0xDDB05E, 0xD68B74, 0x93B286, 0xEADFC4}); return {wall, Rgb(0xC98A5A), pick({0xF0E2C0, 0x2F6E73, 0xB5482F})}; }
+		case DepotLook::Steel: {
+			const V3 wall = clime == Clime::Cold ? pick({0xB23A2C, 0x9FB4C0, 0x3F6F78}) : clime == Clime::Hot ? dry ? pick({0xEAD9B5, 0xD9B07C, 0xF1ECDD}) : pick({0x4FA79A, 0xE8B04A, 0xD9E2D0}) : pick({0x9DB4BE, 0x7E9B84, 0xE4DDCB, 0xB9695A});
+			return {wall, clime == Clime::Hot ? Rgb(0xEFEAE0) : pick({0x8C979F, 0x6F7F88, 0xA9AFB0}), pick({0x2F6E93, 0xD9A441, 0x4A5A62, 0xC2503A})};
+		}
+		case DepotLook::Toy: return {pick({0x6EC6F0, 0xFFD166, 0xB79CED, 0x8EDC8A, 0xFF9FB2}), pick({0xF25C54, 0x4CC9C0, 0xF78C40}), pick({0xF25C54, 0x3F8EFC, 0xFFD166})};
+		default: return {pick({0xC4694A, 0xCB7A55, 0xD8A878, 0xB55A44}), {1, 1, 1}, Rgb(0x3E6B5C)};
+	}
+}
+
+namespace {
+
+DepotLook LookOf(const DepotArt &d) { return d.varied ? DepotLookOf(d.year, d.clime, d.dry, d.seed) : DepotLook::Brick; }
+
+/** All depots that are not of bricks. The places of its doors, tracks and lamps are the same. */
+WorksLook BuildDepotOf(const DepotArt &d, const Frame &f, DepotLook look)
+{
+	WorksLook out;
+	Random r(d.seed * 2 + 17);
+	const DepotColours c = ColoursOf(look, d.clime, d.dry, d.seed);
+	const bool rails = d.way == Way::Rails, clay = look == DepotLook::Clay, steel = look == DepotLook::Steel, toy = look == DepotLook::Toy, wood = !clay && !steel;
+	const int logs = look == DepotLook::Log ? piece::LOG_BLANK - piece::WOOD_BLANK : 0;
+	const int tracks = std::clamp(d.tracks, 1, 6), bays = std::max(2, static_cast<int>(std::lround(d.length / (clay ? ADOBE_BAY : BAY_WIDE))));
+	const double wide = d.length / bays, half = DEPOT_TRACK / 2, right = -half, left = (tracks - 1) * DEPOT_TRACK + half, rise = steel ? 1.35 : DEPOT_RISE;
+	auto lamp = [&](V3 at, double reach) { out.marks.push_back({Mark::Kind::Lamp, f.At(at), reach}); };
+	/** A part of a wall that looks along x, two floors high. */
+	auto bay = [&](const Frame &at, double w, bool door) {
+		if (steel) { Add(out.still, door ? piece::SHED_DOOR : piece::SHED_WALL, at, c.wall, {1, w / BAY_WIDE, 1}); return; }
+		if (clay) {
+			const V3 s{1, w / ADOBE_BAY, STOREY / ADOBE_FLOOR};
+			Add(out.still, piece::ADOBE_FOOT, at, c.wall, {1, w / ADOBE_BAY, 1});
+			for (int floor = 0; floor < 2; floor++) Add(out.still, floor == 0 && door ? piece::ADOBE_DOOR : r.Chance(.5) ? floor == 1 && r.Chance(.3) ? piece::ADOBE_SCREEN : piece::ADOBE_WINDOW : piece::ADOBE_BLANK, at.Moved({0, 0, floor * STOREY}), c.wall, s);
+			Add(out.still, piece::ADOBE_TOP, at.Moved({0, 0, DEPOT_WALL}), c.wall, {1, w / ADOBE_BAY, 1});
+			return;
+		}
+		Add(out.still, piece::WORKS_FOOT, at, PLAIN, {1, w / BAY_WIDE, 1});
+		for (int floor = 0; floor < 2; floor++) Add(out.still, (floor == 0 && door ? piece::WOOD_DOOR : r.Chance(.62) ? piece::WOOD_WINDOW : piece::WOOD_BLANK) + logs, at.Moved({0, 0, floor * STOREY}), c.wall, {1, w / BAY_WIDE, 1});
+	};
+	for (int k = 0; k < 2; k++) {
+		const Frame side = k == 0 ? f.Moved({-d.length / 2, left, 0}).Turned(Pi / 2) : f.Moved({-d.length / 2, right, 0}).Turned(-Pi / 2);
+		const int entry = k == 0 ? bays - 2 : 1;
+		for (int i = 0; i < bays; i++) {
+			const Frame at = side.Moved({0, (i + .5 - bays / 2.0) * wide, 0});
+			bay(at, wide, i == entry);
+			if (i == entry) { Add(out.still, piece::WALL_LAMP, at.Moved({.14, .75, 2.3})); out.marks.push_back({Mark::Kind::Lamp, at.At({.8, .75, 2.3}), 6}); }
+		}
+		const int early[] = {piece::BARREL, piece::CRATES, piece::BENCH, piece::LOGS}, late[] = {piece::BARREL, piece::CRATES, piece::TYRE_STACK, piece::PLANKS}, south[] = {piece::CLAY_JARS, piece::CRATES, piece::BENCH, piece::BARREL};
+		const int *things = steel ? late : clay ? south : early;
+		for (int i = 0; i < bays; i++) { const int which = r.Below(7); if (which < 4 && i != entry) Add(out.still, things[which], side.Moved({things[which] == piece::BENCH ? .6 : 1.05, (i + .5 - bays / 2.0) * wide, 0})); }
+	}
+	const int front = look == DepotLook::Log ? piece::DEPOT_LOG : clay ? piece::DEPOT_CLAY : steel ? piece::DEPOT_STEEL : toy ? piece::DEPOT_TOY : piece::DEPOT_WOOD;
+	for (int t = 0; t < tracks; t++) {
+		const double y = t * DEPOT_TRACK;
+		Add(out.still, front, f.Moved({0, y, 0}), c.wall);
+		Add(out.still, piece::DEPOT_SIGN, f.Moved({look == DepotLook::Log ? .22 : .12, y, 5.62}), d.company);
+		Add(out.still, piece::WALL_LAMP, f.Moved({.16, y - half + .42, 4.0}), PLAIN, {1, 1, 1}, 1.3);
+		lamp({.9, y - half + .42, 4.0}, 9);
+		const Frame back = f.Moved({-d.length, y, 0}).Turned(Pi), ridge = f.Moved({-d.length / 2, y, DEPOT_WALL}).Turned(Pi / 2);
+		for (int i = 0; i < 2; i++) bay(back.Moved({0, (i - .5) * half, 0}), half, false);
+		/* The roof. */
+		if (steel) {
+			Add(out.still, piece::SHED_BACK, back.Moved({0, 0, DEPOT_WALL}), c.wall);
+			const double length = d.length + .1; for (int i = 0; i < bays; i++) Add(out.still, piece::SHED_ROOF, ridge.Moved({0, (i + .5 - bays / 2.0) * length / bays, 0}), c.roof, {1, length / bays / BAY_WIDE, 1});
+		} else if (clay) {
+			Add(out.still, piece::ADOBE_ROOF, ridge.Moved({0, 0, .1}), c.wall, {(DEPOT_TRACK - .1) / 4, (d.length - .3) / 4, 1});
+			Add(out.still, piece::ADOBE_DOME, ridge.Moved({0, (r.Unit() - .5) * d.length * .4, .13}), r.Chance(.5) ? Rgb(0x4F9AA8) : Rgb(0xF4EBD6), PLAIN, 1.3);
+		} else {
+			Add(out.still, piece::WOOD_GABLE_SMALL + logs, back.Moved({0, 0, DEPOT_WALL}), c.wall, {1, DEPOT_TRACK / SPAN_SMALL, rise / (SPAN_SMALL / 2 * WORKS_PITCH)});
+			const int roof = toy ? piece::WORKS_ROOF + static_cast<int>(Cover::Pantile) : look == DepotLook::Hut ? piece::THATCH_SMALL : piece::SHINGLE_SMALL;
+			const double length = d.length + .3, part = length / bays;
+			for (int i = 0; i < bays; i++) Add(out.still, roof, ridge.Moved({0, (i + .5 - bays / 2.0) * part, 0}), toy ? c.roof : PLAIN, {DEPOT_TRACK / SPAN_SMALL, part / BAY_WIDE, rise / (SPAN_SMALL / 2 * WORKS_PITCH)});
+			if (look != DepotLook::Hut) for (int k : {-1, 1}) { Add(out.still, piece::MONITOR, ridge.Moved({0, k * d.length * .22, rise + .1}), PLAIN, {.8, .8, 1}); for (int e : {0, 1}) Add(out.still, piece::MONITOR_END, ridge.Moved({0, k * d.length * .22, 0}).Turned(e * Pi).Moved({0, 1.6, rise + .1}), PLAIN, {.8, 1, 1}); }
+		}
+		const double height = DEPOT_WALL + (clay ? .6 : rise);
+		if (rails && (steel || clay)) Add(out.still, piece::ROOF_VENT, [&] { Frame top = f.Moved({-d.length * .3, y, height + .1}); const V3 x = top.x; top.x = top.z; top.z = x * -1.0; return top; }());
+		if (rails) out.marks.push_back({Mark::Kind::Smoke, f.At({-d.length / 2, y, height + 1.7}), .4});
+		else { const int floors = std::max(1, static_cast<int>(std::lround((d.length - .6) / 3))); for (int i = 0; i < floors; i++) Add(out.still, piece::WAY_FLOOR, f.Moved({-.3 - (i + .5) * (d.length - .6) / floors, y, RAIL_HIGH}), PLAIN, {(d.length - .6) / floors / 3, 1, 1}); }
+		for (double x : {.25, .75}) lamp({-d.length * x, y, 5.6}, 10);
+	}
+	for (int side = 0; side < 4; side++) {
+		const Frame at = f.Moved({side == 0 || side == 3 ? 0 : -d.length, side < 2 ? left : right, 0}).Turned(side * Pi / 2);
+		if (steel) Add(out.still, piece::SHED_CORNER, at, c.wall);
+		else if (clay) { Add(out.still, piece::ADOBE_CORNER, at.Moved({0, 0, -1.6}), c.wall, {1, 1, (DEPOT_WALL + 1.6) / ADOBE_FLOOR}); if (side == 1 || side == 2) Add(out.still, piece::ADOBE_POST, at.Moved({0, 0, DEPOT_WALL}), c.wall); }
+		else if (wood) for (int floor = 0; floor < 2; floor++) Add(out.still, piece::WOOD_CORNER + logs, at.Moved({0, 0, floor * STOREY}), c.wall);
+	}
+	const Frame yard = f.Moved({-d.length + 3.2, left + 4.6, 0});
+	if (!rails) { Add(out.still, piece::POWER_HUT, yard.Turned(Pi / 2)); return out; }
+	/* Water for steam, and later a tank and a pump for diesel. */
+	if (steel) {
+		Add(out.still, piece::TANK_SMALL, yard.Moved({0, .3, 0}), PLAIN, {1, 1, 1.15}, .5);
+		Add(out.still, piece::FUEL_PUMP, f.Moved({6.5, right - .3, 0}).Turned(Pi / 2), d.company, PLAIN, 1.15);
+	} else {
+		Add(out.still, piece::WATER_TOWER, yard.Turned(-Pi / 2), clay || wood ? Mix(c.wall, Rgb(0xC98A5A), .5) : c.wall);
+		Add(out.still, piece::WATER_CRANE, f.Moved({6.5, right + .45, 0}).Turned(Pi / 2), d.company);
+	}
+	return out;
+}
+
+} // namespace
+
 WorksLook BuildDepot(const DepotArt &d, const Frame &f)
 {
+	if (const DepotLook look = LookOf(d); look != DepotLook::Brick) return BuildDepotOf(d, f, look);
 	WorksLook out;
 	Random r(d.seed * 2 + 17);
 	const bool rails = d.way == Way::Rails;
@@ -175,12 +350,15 @@ WorksLook BuildDepot(const DepotArt &d, const Frame &f)
 	return out;
 }
 
-void PoseDoors(const DepotArt &, const Frame &f, int track, double open, std::vector<Placement> &out)
+void PoseDoors(const DepotArt &d, const Frame &f, int track, double open, std::vector<Placement> &out)
 {
 	const double turn = std::clamp(open, 0.0, 1.0) * Pi * .55, y = track * DEPOT_TRACK;
 	/* Each leaf runs along y from its hinge. */
-	Add(out, piece::DEPOT_DOOR, f.Moved({.02, y - DEPOT_DOOR, 0}).Turned(-turn), Rgb(0x3E6B5C));
-	Add(out, piece::DEPOT_DOOR, f.Moved({.02, y + DEPOT_DOOR, 0}).Turned(Pi + turn), Rgb(0x3E6B5C));
+	const DepotLook look = LookOf(d);
+	const V3 tint = ColoursOf(look, d.clime, d.dry, d.seed).door;
+	const int leaf = look == DepotLook::Steel ? piece::SHED_LEAF : piece::DEPOT_DOOR;
+	Add(out, leaf, f.Moved({.02, y - DEPOT_DOOR, 0}).Turned(-turn), tint);
+	Add(out, leaf, f.Moved({.02, y + DEPOT_DOOR, 0}).Turned(Pi + turn), tint);
 }
 
 /* ---- Level crossings. ---- */

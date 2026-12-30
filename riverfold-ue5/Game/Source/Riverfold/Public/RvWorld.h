@@ -64,6 +64,7 @@ struct FRvNode
 	uint32 Wanted = 1, Asked = 0, Made = 0; ///< Numbers of the state of the land.
 	int32 Seen = 0;
 	double AskedAt = 0;
+	bool bDeep = false;              ///< Its four parts were drawn in the last frame, and not the piece itself.
 	TSharedPtr<FRvGpuMesh> Mesh;
 	TObjectPtr<URvPatchComponent> Component;
 };
@@ -83,6 +84,9 @@ struct FRvCell
 	TArray<UInstancedStaticMeshComponent*> Parts; ///< KeptPlants holds them.
 	int32 Next = MAX_int32;
 	bool bShadeless = false;         ///< Far away: its trees throw no shadow, see ShadeTrees.
+	bool bLight = false;             ///< Far away: its trees have fewer and larger leaves.
+	uint8 Leaves = 4;                ///< How many of its trees had leaves when it was asked for, in quarters.
+	bool bLowless = false;           ///< Half far away: its bushes throw no shadow.
 	int32 Month = 0;                 ///< Trees grow, so the picture is made again after some months.
 };
 
@@ -109,6 +113,7 @@ struct FRvHomeCell
 	std::shared_ptr<const std::vector<rv::art::NightLight>> Lights; ///< Of the content. A worker reads them too.
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
+	bool bPlain = false;             ///< So far away that also small things on houses are left out: art::SmallFromAfar.
 	int32 Next = RV_PIECES;
 	struct FPart { UInstancedStaticMeshComponent* Component; uint32 Version; };
 	TMap<int32, FPart> Parts;        ///< KeptPlants holds the components.
@@ -116,6 +121,7 @@ struct FRvHomeCell
 	URvPatchComponent* Bodies = nullptr;
 	URvPatchComponent* Far = nullptr; ///< See FRvHomes::Far.
 	bool bFar = false;               ///< It can be seen now.
+	bool bBare = false;              ///< Winter: the trees of its gardens and streets have no leaves.
 };
 
 /** Pieces that move. They are collected again in each frame, and the instances only change where needed. */
@@ -186,6 +192,9 @@ void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const FTransform* 
 inline void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const TArray<FTransform>& Where) { RvCheckPlaces(Part, Where.GetData(), Where.Num()); }
 /** With -RvSlow: a line for the log and for Saved/slow.txt, which Shipping writes as well. Any thread. */
 void RvSlowSay(const FString& Text);
+TArray<struct FSoftObjectPath> RvModelsToRead(); ///< All that the world reads when it begins, so that somebody can ask for it earlier.
+/** At the start of each frame, on the thread of the game: a long one is looked into, see RvPause.cpp. False: nobody minds a pause now. */
+void RvBeat(bool bWatch);
 
 namespace rvui { enum class Cost : uint8_t; }
 /** For the window "How long everything takes" of the tools for makers. Costs nothing while they are off. From any thread. */
@@ -260,16 +269,41 @@ public:
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
 	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
-	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours };
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows };
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
 	/** Trees farther than so many metres throw no shadow. 0: all do. Off, see -RvTry=shade in RvCosts.cpp. */
 	double TreeShade = 0;
+	double TreeLight = 0;            ///< Metres. Trees in squares farther than this are the light ones, SM_..._Light. 0: never.
+	double BushShade = 0;            ///< Metres. Bushes farther than this throw no shadow. 0: they all do.
+	bool Shades(const FRvCell& C, int32 Kind) const;
+	/** Small things on houses are there up to 9 km, as in version 34, and slabs, paths and furrows throw a shadow. To compare: -RvFarSmall, -RvFlatShades, and -RvTry=before in RvCosts.cpp. */
+	bool bAllFar = FParse::Param(FCommandLine::Get(), TEXT("RvFarSmall")), bFlatShades = FParse::Param(FCommandLine::Get(), TEXT("RvFlatShades"));
+	/** Signals beside each other hang on one bridge over their tracks. Only the picture; -RvNoSignalBridges: each on its own post, as before. */
+	struct FSignalBridge { rv::art::SignalBridge Is; std::vector<rv::art::Placement> Parts; bool bChecked = false, bFits = false; };
+	std::vector<FSignalBridge> SignalBridges;
+	TMap<uint32, int32> BridgeOf;            ///< For each signal on a bridge: which one.
+	rv::RailsPtr BridgesFor;              ///< The signals that were looked at,
+	rv::NetworkPtr BridgesOn;                ///< and the tracks.
+	void FindSignalBridges();
+	bool IsFlat(const UInstancedStaticMeshComponent* Part) const; ///< Lies on the ground, see art::LiesFlat.
+	void ShadeFlat(bool bShade);
+	TArray<bool> LowPlants;          ///< For each of the PlantMeshes: a bush.
 	void ShadeTrees();
+	/** Trees whose leaves have one triangle for both sides, instead of two back to back. Off, see -RvTry=single in RvCosts.cpp. */
+	void ThinTrees(bool bThin, bool bLit = false);
+	/** So far, in radians, may the light turn at once: what it moves stays smaller than a pixel. -RvSunStep=DEGREES: always this much, 0: in every frame. */
+	double SunStepFor(const FVector& Way) const;
+	FVector ToSun() const;                   ///< As the light stands in the picture.
 	void TurnSun(double Degrees);            ///< So far away from where it stood.
 	static bool IsLumenOn();
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }
+	/** What the picture still waits for: a bit for each ERvPart. */
+	enum class ERvPart : uint8 { Land, Lines, Homes, Plants, COUNT };
+	uint32 WaitsFor() const { return Lacks; }
+	bool bHurry = false;                     ///< Behind the loading picture more may be done in a frame. -RvNoHurry: never.
+	double LandMs = 3;                                  ///< The land may take this long in a frame to change its pieces. More behind the loading picture.
 
 	const rv::World* Peek(float Delta, double& Part) const; ///< For cameras: the world as it is, at almost any moment. Null while a step runs. Part: how far the picture of this frame is ahead of it, in steps; less than 0 is behind. Use it at once and don't keep it.
 	TArray<FVector> MoreEyes;                ///< Metres. Extra cameras: land, houses, trees and vehicles are shown around these too.
@@ -297,6 +331,7 @@ public:
 	UE::Tasks::TTask<TSharedPtr<TArray<FColor>>> WeatherTask;
 	double WeatherAge = 1e9;
 	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> SkyValues; ///< Wet, white and lit, for all materials.
+	double ShownYear[4] = {-2, -2, -2, -2}; ///< What the materials know of the season. Each world of the engine starts with the numbers of the file, so this lives as long as one world.
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
 	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses, transmitters and other objects are shown,
 	std::shared_ptr<const rv::Lands> MarksWith; ///< and what players placed and removed since.
@@ -351,6 +386,7 @@ protected:
 	void UpdatePreview();
 	void UpdateWash(float Delta);
 	void UpdateLand();
+	double LandUntil = 0;            ///< After this moment the land changes no more pieces in this frame.
 	void Visit(int32 Index, bool bShow, double Now);
 	bool WantsDetail(const FRvNode& Node) const;
 	void Split(int32 Index);
@@ -377,6 +413,9 @@ protected:
 	TArray<TArray<UInstancedStaticMeshComponent*>> SparePlants;
 	int32 Busy = 0, BusyPlants = 0, Frame = 0;
 	bool bComplete = false;
+	uint32 Lacks = 0;
+	void NotYet(ERvPart What) { bComplete = false; Lacks |= 1u << uint32(What); }
+	double WaitedForWorld = 0;
 	double SimTime = 0;
 	double Owed = 0;                         ///< Real seconds that the GameLoop has not got yet.
 	bool bChart = false;
@@ -385,6 +424,10 @@ protected:
 	UE::Tasks::TTask<FRvStepped> Stepping;
 	rv::Vec2 HomePlace;
 	int32 PlantSlot[rv::art::piece::COUNT];
+	int32 BareSlot[rv::art::piece::COUNT]; ///< The same tree without leaves, or -1.
+	rv::Season Year;                 ///< What the trees show now, see UpdateYear.
+	void UpdateYear();
+	UStaticMesh* HomeMesh(const FRvHomeCell& C, int32 Piece) const;
 
 	TSharedPtr<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Laid;
 	TMap<int32, FRvLineCell> LineCells;
@@ -394,6 +437,7 @@ protected:
 	rv::HousesPtr ShownHouses;
 	std::shared_ptr<const rv::Buildings> ShownHomes;
 	rv::SitesPtr ShownSites;
+	std::vector<std::pair<int32, int32>> ShownHeads;  ///< Headquarters, for the lawns that make room.
 	std::map<uint32_t, bool> Awake;
 	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
 	rv::LayoutPtr ShownLayout;
@@ -459,6 +503,7 @@ private:
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
 	TSharedPtr<struct FRvTrails> TrailsShown;
+	TSharedPtr<struct FRvMoving> Moving;      ///< Doors, landing gear, cranes, lamps: RvTraffic.cpp.
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People and animals near the camera: RvTraffic.cpp.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.
@@ -498,7 +543,7 @@ private:
 
 	UPROPERTY() TObjectPtr<class UVolumetricCloudComponent> Cloud;
 	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunLight;
-	FVector SunShown = FVector::ZeroVector;  ///< Where the light comes from in the picture. With -RvSunStep=DEGREES it follows the rules in steps.
+	FVector SunShown = FVector::ZeroVector;  ///< Where the light comes from in the picture. It follows the rules in steps: SunStepFor.
 	UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLight;
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Mist;
 	UPROPERTY() TObjectPtr<class UPostProcessComponent> Grade;
@@ -515,7 +560,15 @@ private:
 	UPROPERTY() TObjectPtr<URvPatchComponent> WashPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> ThinMeshes; ///< The same with single leaves: only loaded when asked for.
+	UPROPERTY() TObjectPtr<UMaterialInterface> LitLeaves;
+	bool bThinTrees = false, bLitTrees = false;
+	void LightTree(UInstancedStaticMeshComponent* Part, int32 Kind);
+	UPROPERTY() TMap<int32, TObjectPtr<UStaticMesh>> BareMeshes; ///< For each piece that loses its leaves, SM_..._Winter.
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> LightMeshes; ///< The same with fewer and larger leaves, for far away: only loaded when asked for.
+	UStaticMesh* PlantMesh(int32 Kind, bool bLight = false);
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
+	TSet<const UStaticMesh*> FlatMeshes;     ///< Some of the PieceMeshes, which keep them.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> LocoMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> WagonMesh;

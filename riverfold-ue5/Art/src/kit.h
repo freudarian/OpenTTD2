@@ -58,6 +58,8 @@ void MakeFarTree(Shape &s, int index); ///< Trees of the other climates, with sn
 void Trunk(Shape &s, std::span<const V3> path, double r0, double r1, int roots, const Paint &bark, Random &r);
 
 void MakeWorksWall(Shape &s, int index);  ///< Walls and roofs of industries.
+/** Steel sheets with ribs that stand upright, before x = 0. `top` gives the upper edge at y. */
+void Ribs(Shape &s, double y0, double y1, double z0, const SafeFunction<double(double)> &top, const Paint &paint);
 void MakeWorksPart(Shape &s, int index);  ///< Chimneys, towers and belts.
 void MakeWorksYard(Shape &s, int index);  ///< Things in yards, animals and crops.
 

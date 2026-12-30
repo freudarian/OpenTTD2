@@ -183,6 +183,7 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		for (int c = 0; c < 64; c++) if (used >> c & 1) o.push_back({c + 1, IconOf(Cargo(c)), NameOf(Cargo(c))});
 		sieve.buttons.push_back(Choice(12, ask, 1, "Goods", "All cargo", "Which cargo they carry", o));
 	}
+	if (mine) sieve.buttons.push_back(Press(29, kind == Kind::Ship ? "Shipyard" : kind == Kind::Plane ? "Airport" : "Depot", kind == Kind::Ship ? "Shipyards" : kind == Kind::Plane ? "Hangars" : "Depots", "All that you have, and the shop for new vehicles in each", Go(About(ask, Window::Shed, kind, 0))));
 	if (kind != Kind::All && mine) {
 		std::vector<Option> o{{0, "", "All groups"}, {-1, "Minus", "In no group"}};
 		for (auto &[id, g] : AllOf(w, kind).groups) if (g.company == ask.company) o.push_back({id, "Group", g.name, true, "", false, g.colour});

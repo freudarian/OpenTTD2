@@ -10,6 +10,9 @@ Shape MakePiece(int i)
 	else if (i < piece::WINDOW) MakeFoot(s, static_cast<Body>(i - piece::FEET));
 	else if (i == piece::DEPOT_FRONT || i == piece::DEPOT_DOOR) MakeWorksWall(s, i);
 	else if (i >= piece::ADOBE_GATE && i <= piece::VAULT_END) MakeAdobe(s, i);
+	else if (i >= piece::ROAD_HALL_WOOD) MakeRoadside(s, i);
+	else if (i >= piece::DEPOT_WOOD) MakeWorksWall(s, i);
+	else if (i >= piece::HUT_BLANK) MakeAdobe(s, i);
 	else if (i >= piece::FIELD_POST) MakeFence(s, i);
 	else if (i >= piece::PEBBLES) MakeBank(s, i);
 	else if (i >= piece::SITE_GROUND) MakeBuild(s, i);

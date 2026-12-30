@@ -201,8 +201,8 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	std::atomic<int64_t> room = MOST_LISTS;
 	auto read = [&](const char *name, const SafeFunction<bool(Loader &)> &fill) {
 		std::vector<uint8_t> plain;
-		if (card.version >= 10 && !UnsqueezeBytes(parts.at(name), plain)) return false;
-		Loader l(card.version >= 10 ? plain : parts.at(name));
+		if (card.version >= 10 && !UnsqueezeBytes(rv::ItemOf(parts, name), plain)) return false;
+		Loader l(card.version >= 10 ? plain : rv::ItemOf(parts, name));
 		l.version = card.version;
 		l.room = &room;
 		return fill(l) && l.Good() && l.AtEnd();

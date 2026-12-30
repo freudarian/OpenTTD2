@@ -219,11 +219,203 @@ void Cloth(Shape &s)
 	s.Bar({.03, -1.4, .30}, {.03, 1.4, .30}, .025, .025, 7, Pine);
 }
 
+/* ---- Houses of the rainforest. ---- */
+
+const Paint Boarding = Made(Surface::Wood, 0xFFFFFF, .75, true), Trim = Made(Surface::Wood, 0xF3EDDD, .7), Dark = Made(Surface::Plain, 0x2A2420, .95), Deck = Made(Surface::Wood, 0xA98B68, .85);
+
+/** Boards that lie over each other, from y0 to y1 and z0 to z1. */
+void Weathered(Shape &s, double y0, double y1, double z0, double z1, Random &r)
+{
+	if (y1 - y0 < .01) return;
+	const int rows = std::max(1, static_cast<int>(std::lround((z1 - z0) / .19)));
+	const double high = (z1 - z0) / rows;
+	for (int i = 0; i < rows; i++) {
+		const double a = z0 + i * high, b = a + high;
+		const Paint p = Vary(Boarding, r, .07);
+		s.Quad({.035, y0, a}, {.035, y1, a}, {.008, y1, b}, {.008, y0, b}, p);
+		s.Quad({0, y0, a}, {0, y1, a}, {.035, y1, a}, {.035, y0, a}, p.Times(.6));
+	}
+}
+/** The wall around an opening, with what closes it at the back. */
+void HutWall(Shape &s, double half, double low, double high, Random &r, double deep = .16)
+{
+	constexpr double W = HUT_BAY / 2, H = HUT_FLOOR;
+	if (half <= 0) Weathered(s, -W, W, .10, H - .12, r);
+	else {
+		Weathered(s, -W, -half, .10, H - .12, r); Weathered(s, half, W, .10, H - .12, r);
+		if (low > .12) Weathered(s, -half, half, .10, low, r);
+		Weathered(s, -half, half, high, H - .12, r);
+		s.Quad({-deep, -half, low}, {-deep, half, low}, {-deep, half, high}, {-deep, -half, high}, Dark);
+		s.Quad({.01, -half, low}, {-deep, -half, low}, {-deep, -half, high}, {.01, -half, high}, Boarding.Times(.5));
+		s.Quad({-deep, half, low}, {.01, half, low}, {.01, half, high}, {-deep, half, high}, Boarding.Times(.5));
+		for (double k : {-1.0, 1.0}) s.Box({-.02, std::min(k * half, k * (half + .09)), low - .02}, {.055, std::max(k * half, k * (half + .09)), high + .02}, Trim, .008);
+		s.Box({-.02, -half - .13, high}, {.075, half + .13, high + .10}, Trim, .01);
+		if (low > .12) s.Box({-.04, -half - .12, low - .08}, {.10, half + .12, low}, Trim, .01);
+	}
+	s.Box({-.06, -W, -.06}, {.05, W, .12}, Trim, .008);
+	s.Box({-.06, -W, H - .13}, {.05, W, H + .0}, Trim, .008);
+	s.Quad({-.02, W, 0}, {-.02, -W, 0}, {-.02, -W, H}, {-.02, W, H}, Boarding.Times(.6));
+}
+/** A shutter of slats, from its hinge at the origin to +y. */
+void Slats(Shape &s, double wide, double high, const Paint &p)
+{
+	for (double y : {0.0, wide - .05}) s.Box({0, y, 0}, {.035, y + .05, high}, p, .005);
+	for (double z : {0.0, high / 2 - .025, high - .05}) s.Box({0, .04, z}, {.034, wide - .04, z + .05}, p);
+	for (double z = .07; z < high - .07; z += .062) s.Quad({.032, .05, z}, {.032, wide - .05, z}, {.004, wide - .05, z + .058}, {.004, .05, z + .058}, p.Times(.93));
+}
+
+void HutWindow(Shape &s)
+{
+	Random r(2351);
+	constexpr double HALF = .46, LOW = .85, HIGH = 2.05;
+	HutWall(s, HALF, LOW, HIGH, r);
+	s.Quad({-.07, -HALF, LOW}, {-.07, HALF, LOW}, {-.07, HALF, HIGH}, {-.07, -HALF, HIGH}, Glass);
+	s.Box({-.07, -.02, LOW}, {-.03, .02, HIGH}, Trim); for (double z : {LOW + .4, LOW + .8}) s.Box({-.07, -HALF, z - .015}, {-.035, HALF, z + .015}, Trim);
+	/* The shutters stand open. */
+	const Paint shutter = Boarding.Times(.55);
+	for (double k : {-1.0, 1.0}) { const Placed placed(s, s.at.Moved({.06, k * (HALF + .10), LOW - .01}).Turned(k > 0 ? -.22 : Pi + .22)); if (k < 0) { const Placed flip(s, s.at.Moved({-.035, 0, 0})); Slats(s, .48, HIGH - LOW, shutter); } else Slats(s, .48, HIGH - LOW, shutter); }
+}
+
+void HutDoor(Shape &s)
+{
+	Random r(2357);
+	constexpr double HALF = .56, HIGH = 2.12;
+	HutWall(s, HALF, .02, HIGH, r);
+	const Paint door = Boarding.Times(.5);
+	for (double k : {-1.0, 1.0}) { const Placed placed(s, s.at.Moved({-.06, k > 0 ? .005 : -.545, .04})); s.Box({0, 0, 0}, {.03, .54, .95}, door, .006); s.Box({.028, .09, .14}, {.042, .45, .82}, door.Times(.85), .01); const Placed up(s, s.at.Moved({0, 0, .97})); Slats(s, .54, HIGH - 1.04, door); }
+	s.Blob({-.005, .07, 1.02}, {.03, .03, .03}, 8, Brass);
+	/* Fretwork lets the air in above it. */
+	for (int i = 0; i < 9; i++) { const double y = -.48 + i * .12; s.Bar({.03, y, 2.27}, {.03, y, 2.52}, .014, .014, 5, Trim, false); s.Blob({.03, y, 2.40}, {.012, .036, .036}, 8, Trim); }
+	s.Box({.0, -.60, 2.52}, {.06, .60, 2.57}, Trim, .006);
+}
+
+void HutShop(Shape &s)
+{
+	Random r(2371);
+	constexpr double HALF = .98, LOW = .92, HIGH = 2.10;
+	HutWall(s, HALF, LOW, HIGH, r, .7);
+	s.Quad({-.7, HALF, HIGH}, {-.7, -HALF, HIGH}, {0, -HALF, HIGH}, {0, HALF, HIGH}, Boarding.Times(.4));
+	s.Box({-.7, -HALF, LOW - .06}, {.26, HALF + .0, LOW}, Deck, .012);
+	/* The hatch is held up by two sticks. */
+	{ const Placed placed(s, s.at.Moved({.06, 0, HIGH + .05}).Tipped(-1.15)); for (int i = 0; i < 8; i++) s.Box({0, -HALF + i * .245, -1.05}, {.03, -HALF + .235 + i * .245, 0}, Vary(Boarding.Times(.85), r, .06), .004); }
+	for (double k : {-1.0, 1.0}) s.Bar({.05, k * .9, LOW + .25}, {.92, k * .9, HIGH - .36}, .014, .014, 5, Deck, false);
+	/* Fruit in crates. */
+	constexpr uint32_t FRUIT[] = {0xE8B32E, 0xE07A2E, 0x8DB23C, 0xC8402E, 0xF0D25A};
+	for (int i = 0; i < 4; i++) {
+		const double y = -.72 + i * .48;
+		s.Box({-.18, y - .20, LOW}, {.20, y + .20, LOW + .12}, Pine, .008);
+		for (int n = 0; n < 16; n++) s.Blob({-.13 + (n % 4) * .092 + r.Around(.01), y - .14 + (n / 4) * .093 + r.Around(.01), LOW + .14 + r.Unit() * .03}, {.047, .047, .045}, 7, Vary(Made(Surface::Plain, FRUIT[(i * 3) % 5], .6), r, .15));
+	}
+	for (int i = 0; i < 9; i++) s.Lathe({-.55, -.8 + i * .2, LOW}, {{.05, 0}, {.055, .16}, {.025, .22}, {.025, .28}, {0, .28}}, 9, Vary(Made(Surface::Glass, i % 2 ? 0x6C8F4A : 0xB8742E, .3), r, .2));
+	s.Bar({-.1, .3, HIGH}, {-.1, .3, HIGH - .18}, .006, .006, 4, Iron, false);
+	for (int i = 0; i < 14; i++) { const double a = i * 2.4, z = HIGH - .2 - i * .014; s.Bar({-.1 + .04 * std::cos(a), .3 + .04 * std::sin(a), z}, {-.1 + .10 * std::cos(a), .3 + .10 * std::sin(a), z + .10}, .018, .012, 6, Vary(Made(Surface::Plain, 0xE9C738, .6), r, .1), true); } // Bananas.
+}
+
+/** One bay of the veranda. x = 0 is the wall. The posts come from the builder. */
+void HutDeck(Shape &s, bool open)
+{
+	Random r(open ? 2377 : 2381);
+	constexpr double W = HUT_BAY / 2, D = HUT_DEEP;
+	for (int i = 0; i < 11; i++) s.Box({.02 + i * .154, -W, -.05}, {.165 + i * .154, W, .025}, Vary(Deck, r, .09), .006);
+	s.Box({D - .14, -W, -.20}, {D - .04, W, -.05}, Trim, .008);
+	for (double y : {-W + .3, W - .3}) s.Box({0, y - .04, -.18}, {D - .1, y + .04, -.05}, Deck.Times(.7));
+	if (!open) {
+		for (double z : {.12, .84}) s.Box({D - .13, -W, z}, {D - .07, W, z + .055}, Trim, .008);
+		for (int i = 0; i < 9; i++) { const double y = -W + .133 + i * .267; s.Beam({D - .10, y - .11, .17}, {D - .10, y + .11, .84}, {1, 0, 0}, .022, .022, Trim); s.Beam({D - .10, y + .11, .17}, {D - .10, y - .11, .84}, {1, 0, 0}, .022, .022, Trim); }
+	}
+	/* Cut boards hang below the edge above it. */
+	s.Box({D - .13, -W, HUT_FLOOR - .22}, {D - .07, W, HUT_FLOOR - .06}, Trim, .008);
+	for (int i = 0; i < 12; i++) { const double y = -W + .1 + i * .2; s.Lathe({D - .10, y, HUT_FLOOR - .34}, {{0, 0}, {.03, .03}, {.05, .08}, {.02, .13}}, 6, Trim); }
+	for (double k : {-1.0, 1.0}) s.Beam({D - .10, k * W, HUT_FLOOR - .62}, {D - .10, k * (W - .40), HUT_FLOOR - .20}, {1, 0, 0}, .05, .05, Trim, .008);
+	s.Quad({D, -W, HUT_FLOOR - .06}, {0, -W, HUT_FLOOR - .06}, {0, W, HUT_FLOOR - .06}, {D, W, HUT_FLOOR - .06}, Trim.Times(.8));
+}
+
+/** Four sides of a roof over 8 x 8 m, with the ridge along y. `side(half eave, half ridge, frame, length up the slope)`: y along the eave, z up the slope and x out. */
+template <class F> void Hipped(Shape &s, double high, double ridge, F side)
+{
+	for (int i = 0; i < 4; i++) {
+		const bool end = i % 2; // The short sides are triangles.
+		const double in = end ? 4 - ridge : 4, up = std::hypot(in, high);
+		const Placed turned(s, s.at.Turned(i * Pi / 2));
+		const V3 z = Norm(V3{-in, 0, high}), y{0, 1, 0};
+		const Frame f{{4, 0, 0}, Cross(y, z), y, z};
+		const Placed placed(s, Frame{s.at.At(f.o), s.at.Way(f.x), s.at.Way(f.y), s.at.Way(f.z)});
+		side(4.0, end ? 0.0 : ridge, up);
+	}
+}
+
+void PalmRoof(Shape &s)
+{
+	Random r(2389);
+	constexpr double HIGH = 3.0, RIDGE = 1.7;
+	const Paint body = Made(Surface::Cloth, 0x9C7F50, .95, true), below = Made(Surface::Cloth, 0x6F5A3A, .95, true), straw = Made(Surface::Leaf, 0xCBAC70, .95, true), old = Made(Surface::Leaf, 0xA88A56, .95, true), fresh = Made(Surface::Leaf, 0xDEC68A, .95, true);
+	Hipped(s, HIGH, RIDGE, [&](double low, double top, double up) {
+		constexpr int ROWS = 7;
+		auto half = [&](double z) { return low + (top - low) * std::clamp(z / up, 0.0, 1.0); };
+		for (int row = 0; row < ROWS; row++) {
+			const double z0 = up * row / ROWS - .10, z1 = up * (row + 1) / ROWS, a = half(z0) + .05, b = half(z1) + .02;
+			s.Quad({.17, -a, z0}, {.17, a, z0}, {.04, b, z1}, {.04, -b, z1}, Vary(body, r, .06));
+			s.Quad({0, -a, z0}, {0, a, z0}, {.17, a, z0}, {.17, -a, z0}, below);
+			/* Loose leaves hang over each edge. */
+			for (double y = -a; y < a; y += .075) for (int n = 0; n < 3; n++) {
+				const double at = y + r.Around(.04), z = z0 + r.In(.10, .66);
+				if (std::abs(at) > half(z) - .02) continue;
+				Leaf(s, {.17 - (z - z0) * .12 + .012, at, z}, {.10 + r.Around(.06), r.Around(.22), -1}, {1, 0, 0}, r.In(.26, .48), r.In(.035, .06), Vary(r.Chance(.25) ? fresh : r.Chance(.35) ? old : straw, r, .12));
+			}
+		}
+	});
+	/* A thick ridge, tied with sticks, and rolls along the corners. */
+	const V3 a{0, -RIDGE - .15, HIGH + .10}, b{0, RIDGE + .15, HIGH + .10};
+	s.Bar(a, b, .20, .20, 10, body.Times(.9), true);
+	for (int i = 0; i < 6; i++) { const double y = -1.5 + i * .6; for (double k : {-1.0, 1.0}) s.Bar({-k * .12, y - .1, HIGH + .40}, {k * .42, y + .1, HIGH - .12}, .025, .02, 6, below, true); }
+	for (double x : {-1.0, 1.0}) for (double y : {-1.0, 1.0}) s.Bar({x * 4.02, y * 4.02, .03}, {0, y * RIDGE, HIGH + .06}, .12, .13, 8, body.Times(.92), true);
+	s.Quad({-3.98, 3.98, -.02}, {3.98, 3.98, -.02}, {3.98, -3.98, -.02}, {-3.98, -3.98, -.02}, below.Times(.8));
+}
+
+void TinRoof(Shape &s)
+{
+	Random r(2393);
+	constexpr double HIGH = 2.6, RIDGE = 1.8, WAVE = .16;
+	const Paint tin = Made(Surface::Metal, 0xFFFFFF, .5, true), rim = Trim;
+	Hipped(s, HIGH, RIDGE, [&](double low, double top, double up) {
+		auto reach = [&](double y) { return up * std::clamp((low - std::abs(y)) / (low - top), 0.0, 1.0); };
+		const int n = static_cast<int>(std::lround(2 * low / (WAVE / 2)));
+		for (int i = 0; i < n; i++) {
+			const double y0 = -low + i * WAVE / 2, y1 = y0 + WAVE / 2, x0 = i % 2 ? .055 : .02, x1 = i % 2 ? .02 : .055;
+			/* Each sheet is .8 m wide, and some are newer or have rust. */
+			Random own(static_cast<uint64_t>(i / 10 + 77 + static_cast<int>(top * 100)));
+			const double old = own.Unit();
+			Paint p = tin.Times(own.In(.86, 1.08)); if (old < .22) p.rgb = {p.rgb.x * .86, p.rgb.y * .62, p.rgb.z * .48};
+			const double z0 = reach(y0), z1 = reach(y1);
+			if (std::max(z0, z1) <= .01) continue;
+			s.Quad({x0, y0, -.12}, {x1, y1, -.12}, {x1, y1, z1}, {x0, y0, z0}, p);
+		}
+		for (double z = up / 3; z < up - .2; z += up / 3) { const double h = low + (top - low) * z / up; s.Box({.02, -h + .1, z - .012}, {.062, h - .1, z + .012}, tin.Times(.7)); }
+		s.Box({-.06, -low, -.20}, {.0, low, -.02}, rim, .008);
+	});
+	s.Bar({0, -RIDGE, HIGH + .05}, {0, RIDGE, HIGH + .05}, .09, .09, 8, tin.Times(.85), true);
+	for (double x : {-1.0, 1.0}) for (double y : {-1.0, 1.0}) s.Bar({x * 4, y * 4, .02}, {0, y * RIDGE, HIGH + .05}, .06, .07, 7, tin.Times(.85), true);
+	s.Quad({-3.98, 3.98, -.08}, {3.98, 3.98, -.08}, {3.98, -3.98, -.08}, {-3.98, -3.98, -.08}, Trim.Times(.75));
+}
+
 } // namespace
 
 void MakeAdobe(Shape &s, int index)
 {
 	switch (index) {
+		case piece::HUT_BLANK: { Random r(2347); HutWall(s, 0, 0, 0, r); break; }
+		case piece::HUT_WINDOW: HutWindow(s); break;
+		case piece::HUT_DOOR: HutDoor(s); break;
+		case piece::HUT_SHOP: HutShop(s); break;
+		case piece::HUT_POST: s.Box({-.075, -.075, 0}, {.075, .075, 1}, Made(Surface::Wood, 0xFFFFFF, .75, true), .012); break;
+		case piece::HUT_DECK: HutDeck(s, false); break;
+		case piece::HUT_DECK_OPEN: HutDeck(s, true); break;
+		case piece::HUT_STEPS:
+			for (int i = 0; i < 3; i++) s.Box({.02 + i * .27, -.55, -.21 - i * .19}, {.31 + i * .27, .55, -.15 - i * .19}, Made(Surface::Wood, 0xE8DCC8, .85, true), .008);
+			for (double k : {-1.0, 1.0}) s.Beam({-.02, k * .56, -.14}, {.98, k * .56, -.86}, {0, 1, 0}, .05, .16, Made(Surface::Wood, 0xC4B49C, .85, true), .008);
+			break;
+		case piece::HUT_THATCH: PalmRoof(s); break;
+		case piece::HUT_TIN: TinRoof(s); break;
 		case piece::ADOBE_BLANK: Blank(s); break;
 		case piece::ADOBE_WINDOW: Window(s); break;
 		case piece::ADOBE_SCREEN: Screen(s); break;

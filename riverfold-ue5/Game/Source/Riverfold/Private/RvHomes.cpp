@@ -188,6 +188,7 @@ bool RvFar(int32 Piece)
 }
 
 bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
+bool RvDepotLooks() { static const bool bOn = RvVaried() && RvHas(TEXT("DepotLooks")); return bOn; }
 art::Clime RvClimeOf(const MapPlan* Map) { return Map ? art::Clime(FMath::Clamp(int32(Map->Choices().climate), 0, 3)) : art::Clime::Mild; }
 bool RvDryAt(const Terrain& Land, Vec2 P) { const Cover C = Land.CoverAt(P.x, P.y, Land.Height(P.x, P.y)); return C.jungle <= C.desert; }
 
@@ -215,6 +216,21 @@ art::PlatformSite RvPlatformOf(const Terrain& Land, const Slab& S, art::V3 Paint
 	static const bool bDoors = RvHas(TEXT("Doors"));
 	if (S.door >= 0 && bDoors) art::AddDoorStairs(Site, S.door);
 	return Site;
+}
+
+FRvDock RvDockOf(const Slab& S, const art::V3& Paint)
+{
+	const double Long = S.Length();
+	const Vec3 Middle = S.At(Long / 2);
+	const Vec2 Out = S.Direction(Long / 2).Left() * (S.left ? 1.0 : -1.0);
+	FRvDock D;
+	D.Art.size = S.dock; D.Art.length = Long; D.Art.deep = S.width; D.Art.shore = S.shore;
+	D.Art.company = Paint;
+	D.Art.seed = S.id;
+	const Vec2 Front = Middle.XY() + Out * (S.width / 2);
+	/* A little above the levelled ground, so that no grass shows through the paving of its yard. */
+	D.Frame = FrameAt({Front.x, Front.y, S.z + 0.08}, Out);
+	return D;
 }
 
 art::TownArt RvTownArt(const Terrain& Land, const Network& Net, const Building& B)
@@ -296,10 +312,11 @@ struct FBuilder
 	art::Clime Clime = art::Clime::Mild;
 	bool bRich = true;               ///< Roofs in many colours, shop windows, gardens and courts. Off with -RvNoYards, to compare.
 	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
+	inline static const bool bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls"));
 	art::TownArt ArtOf(const Building& B) const
 	{
 		art::TownArt Art = RvTownArt(Land, Net, B);
-		if (bRich) { Art.varied = true; Art.town = B.town; Art.clime = Clime; }
+		if (bRich) { Art.varied = true; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
 		return Art;
 	}
 	const art::Lot& LotFor(const Building& B)
@@ -307,6 +324,8 @@ struct FBuilder
 		if (const art::Lot* Known = Lots.Find(B.id)) return *Known;
 		return Lots.Add(B.id, art::LotOf(ArtOf(B)));
 	}
+	TMap<uint32, art::YardArt> Grounds; ///< What lies behind each building that was asked for: with use None there is no room, or it has no yard.
+	const art::YardArt& YardFor(const Building& B);
 	/** Whether a road with its pavement, a track or water is there. */
 	bool Taken(double X, double Y) const
 	{
@@ -330,6 +349,8 @@ struct FBuilder
 	}
 	void AddWorks(const WorksSite& Site, bool bAwake);
 	void AddKerbsides(const FRvMoment& Now, const FBox2D& Square);
+	void AddGreens(const FRvMoment& Now, const FBox2D& Square);
+	void AddGround(const WorksSite& Site, FRvMesh& Mesh);
 	void AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint8 Style = 1);
 	void AddDepot(const Depot& D);
@@ -444,6 +465,19 @@ void FBuilder::AddPark(const Building& B)
 	Put(art::piece::STREET_LAMP, B.p.x, B.p.y, B.turn, 1);
 }
 
+const art::YardArt& FBuilder::YardFor(const Building& B)
+{
+	if (const art::YardArt* Known = Grounds.Find(B.id)) return *Known;
+	art::YardArt Yard;
+	if (const art::Lot Mine = LotFor(B); Homes && !B.empty && Mine.use != art::YardUse::None)
+	{
+		std::vector<art::Lot> Near;
+		for (const BuildingPtr& H : Homes->Near({B.p.x - 45, B.p.y - 45}, {B.p.x + 45, B.p.y + 45})) if (H->id != B.id) Near.push_back(LotFor(*H));
+		Yard = art::YardOf(Mine, Near, [this](double X, double Y) { return Taken(X, Y); });
+	}
+	return Grounds.Add(B.id, Yard);
+}
+
 void FBuilder::AddBuilding(const Building& B, int32 Day)
 {
 	const BuildStep Step = StepOf(B, Day);
@@ -465,13 +499,10 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 		if (bSite) Art.front = 0;
 		else if (bRich && Homes && !B.empty)
 		{
-			const art::Lot Mine = LotFor(B);
-			if (Mine.use != art::YardUse::None)
+			Yard = YardFor(B);
+			if (Yard.use != art::YardUse::None)
 			{
-				std::vector<art::Lot> Near;
-				for (const BuildingPtr& H : Homes->Near({B.p.x - 45, B.p.y - 45}, {B.p.x + 45, B.p.y + 45})) if (H->id != B.id) Near.push_back(LotFor(*H));
-				Yard = art::YardOf(Mine, Near, [this](double X, double Y) { return Taken(X, Y); });
-				Yard.seed = Art.seed; Yard.year = Year; Yard.clime = Art.clime;
+				Yard.seed = Art.seed; Yard.year = Year; Yard.clime = Art.clime; Yard.dry = Art.dry;
 				const art::Frame At = Yard.frame;
 				Yard.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
 			}
@@ -572,6 +603,158 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({Site.id, M});
 }
 
+/** From a place to a rectangle, 0 inside it. */
+static double FromRect(Vec2 D, Vec2 Ahead, double Back, double Front, double Low, double High)
+{
+	const double X = D.Dot(Ahead), Y = D.Dot(Ahead.Left());
+	return FMath::Sqrt(FMath::Square(FMath::Max3(0.0, Back - X, X - Front)) + FMath::Square(FMath::Max3(0.0, Low - Y, Y - High)));
+}
+
+/** Lawns between the buildings of a town that belong to nobody: art::BuildGreen. Each square of 32 m fills its own ground with three at most, the largest first. */
+void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
+{
+	static const bool bOn = RvHas(TEXT("Greens"));
+	if (!bOn || !bRich || !Homes || !Now.Around) return;
+	constexpr double CELL = 32;
+	for (int32 J = FMath::CeilToInt(Square.Min.Y / CELL - 0.5); (J + 0.5) * CELL < Square.Max.Y; J++) for (int32 I = FMath::CeilToInt(Square.Min.X / CELL - 0.5); (I + 0.5) * CELL < Square.Max.X; I++)
+	{
+		const Vec2 Corner{I * CELL, J * CELL}, Mid = Corner + Vec2{CELL / 2, CELL / 2};
+		if (Land.CoverAt(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)).town < 0.3) continue;
+		const std::vector<BuildingPtr> Near = Homes->Near({Mid.x - 60, Mid.y - 60}, {Mid.x + 60, Mid.y + 60});
+		if (Near.size() < 3) continue;
+		/* The plots around it, with the gardens in front and behind. */
+		struct FPlot { Vec2 At, Ahead; double Back, Front, Low, High; };
+		std::vector<FPlot> Plots;
+		int32 High = 0;
+		for (const BuildingPtr& H : Near)
+		{
+			const double Reach = (H->p.XY() - Mid).Length() - H->width / 2 - H->depth / 2;
+			if (Reach < 60) High += H->floors > 3 || H->zone <= Zone::Centre;
+			if (Reach > CELL * 0.71 + 18) continue;
+			Plots.push_back({H->p.XY(), H->Front(), -H->depth / 2 - 1, H->depth / 2 + RvTownArt(Land, Net, *H).front + 1, -H->width / 2 - 1, H->width / 2 + 1});
+			if (const art::YardArt& Y = YardFor(*H); Y.use != art::YardUse::None) Plots.push_back({{Y.frame.o.x, Y.frame.o.y}, {Y.frame.x.x, Y.frame.x.y}, Y.x0 - 0.4, Y.x1, Y.y0 - 0.4, Y.y1 + 0.4});
+		}
+		std::vector<Vec2> Wet;
+		for (int32 K = 0; K < 144; K++) if (const Vec2 P = Corner + Vec2{(K % 12) * 4 - 6.0, (K / 12) * 4 - 6.0}; Land.Water(P.x, P.y) != Terrain::NO_WATER) Wet.push_back(P);
+		/** How large a circle may be here. */
+		auto Room = [&](Vec2 P, double Least) {
+			double R = FMath::Min(FMath::Min(P.x - Corner.x, Corner.x + CELL - P.x), FMath::Min(P.y - Corner.y, Corner.y + CELL - P.y)) - 0.3;
+			for (const FPlot& O : Plots) { if (R <= Least) return 0.0; R = FMath::Min(R, FromRect(P - O.At, O.Ahead, O.Back, O.Front, O.Low, O.High)); }
+			if (R <= Least) return 0.0;
+			for (const Vec2& W : Wet) R = FMath::Min(R, (W - P).Length() - 4);
+			if (R <= Least) return 0.0;
+			if (const Hit H = Net.Nearest(P, 24, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) R = FMath::Min(R, H.distance - RulesOf(*E).side - 0.8);
+			for (const Kind K : {Kind::Track, Kind::Canal}) if (const Hit H = Net.Nearest(P, 30, K); const Edge* E = Net.GetEdge(H.edge)) R = FMath::Min(R, H.distance - RulesOf(*E).side - 2.5);
+			return R;
+		};
+		std::vector<std::pair<Vec2, double>> Used;
+		for (int32 Turn = 0; Turn < 3; Turn++)
+		{
+			Vec2 Best = Mid;
+			double R = 0;
+			for (int32 K = 0; K < 49; K++)
+			{
+				const Vec2 P = Corner + Vec2{4 + (K % 7) * 4 + 2 * Hash01(I, J, 11 + K) - 1, 4 + (K / 7) * 4 + 2 * Hash01(I, J, 71 + K) - 1};
+				double Has = Room(P, FMath::Max(R + 0.3, art::GREEN_LEAST));
+				for (const auto& [At, Wide] : Used) Has = FMath::Min(Has, (At - P).Length() - Wide - 0.5);
+				if (Has > R + 0.3) { R = Has; Best = P; }
+			}
+			R = FMath::Min(R, art::GREEN_MOST);
+			/* Stations, depots, industries and all else that somebody built, and water. */
+			auto Free = [&](double Wide) {
+				const double Z = Land.Height(Best.x, Best.y);
+				if (Now.Around->InTheWay({Best.x, Best.y, Z}, Wide + 1) || Now.Around->OnStation({Best.x, Best.y, Z}, Wide + 2)) return false;
+				for (int32 K = 0; K < 8; K++)
+				{
+					const double X = Best.x + Wide * FMath::Cos(K * UE_DOUBLE_PI / 4), Y = Best.y + Wide * FMath::Sin(K * UE_DOUBLE_PI / 4), G = Land.Height(X, Y);
+					if (Land.Water(X, Y) != Terrain::NO_WATER || FMath::Abs(G - Z) > 0.4 + 0.16 * Wide) return false;
+				}
+				return true;
+			};
+			if (R < art::GREEN_LEAST) break;
+			const double Asked = R;
+			while (R >= art::GREEN_LEAST && !Free(R)) R *= 0.75;
+			Used.push_back({Best, R < art::GREEN_LEAST ? FMath::Min(Asked, 3.0) : R}); // Where something stands, look elsewhere.
+			if (R < art::GREEN_LEAST || (R < 4.5 && Hash01(I, J, 131 + Turn) < 0.25)) continue;
+			art::GreenArt Art;
+			Art.radius = R;
+			Art.seed = uint64(Hash(I, J, 137 + Turn)) << 20 ^ uint64(Now.Map ? Now.Map->Choices().seed : 0);
+			Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Best); Art.city = High * 3 > int32(Near.size());
+			/* It looks at the street. */
+			Vec2 Way{FMath::Cos(double(I * 3 + J)), FMath::Sin(double(I * 3 + J))};
+			if (const Hit H = Net.Nearest(Best, 60, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) if (const Vec2 To = E->At(H.s).XY() - Best; To.Length() > 1) Way = To.Unit();
+			Art.frame = FrameAt({Best.x, Best.y, Land.Height(Best.x, Best.y)}, Way);
+			const art::Frame At = Art.frame;
+			Art.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
+			const std::vector<Tree> Trees = Now.Trees ? Now.Trees->In(Best - Vec2{R, R}, Best + Vec2{R, R}) : std::vector<Tree>();
+			Art.taken = [&Trees, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return std::any_of(Trees.begin(), Trees.end(), [&](const Tree& T) { return (T.p - Vec2{Q.x, Q.y}).Length() < 0.9; }); };
+			Out.bGreens = true;
+			for (const art::Placement& Q : art::BuildGreen(Art)) Add(Q);
+		}
+	}
+}
+
+/** The ground of a farm: trodden earth around the buildings, and grass where the fields begin. Otherwise the corn would grow up to the doors. */
+void FBuilder::AddGround(const WorksSite& Site, FRvMesh& Mesh)
+{
+	static const bool bOn = RvHas(TEXT("FarmGround"));
+	const Vec2 Mid = Site.Middle();
+	if (!bOn || Site.parts.empty() || Land.CoverAt(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)).farm < 0.2) return;
+	auto Away = [&](Vec2 P) {
+		double D = 1e9;
+		for (const WorksSite::Part& Q : Site.parts) D = FMath::Min(D, FromRect(P - Q.p.XY(), {FMath::Cos(Q.turn), FMath::Sin(Q.turn)}, -Q.width / 2, Q.width / 2, -Q.depth / 2, Q.depth / 2));
+		return D;
+	};
+	art::Random R(Site.seed ^ 0xFA23);
+	constexpr int32 ROUND = 128;
+	constexpr double GRASS = 9, STEP = 2.5;
+	double Edge[ROUND], Far = 0;
+	const double A1 = R.In(0, 6), A2 = R.In(0, 6);
+	for (int32 K = 0; K < ROUND; K++)
+	{
+		const double A = K * UE_DOUBLE_TWO_PI / ROUND;
+		const Vec2 To{FMath::Cos(A), FMath::Sin(A)};
+		double Q = 140;
+		while (Q > 4 && Away(Mid + To * Q) > GRASS + 1.2 * FMath::Sin(A * 5 + A1) + 0.7 * FMath::Sin(A * 13 + A2)) Q -= 0.5;
+		Edge[K] = Q;
+	}
+	/* No sharp corners. */
+	for (int32 Pass = 0; Pass < 3; Pass++) { double Old[ROUND]; for (int32 K = 0; K < ROUND; K++) Old[K] = Edge[K]; for (int32 K = 0; K < ROUND; K++) Edge[K] = (Old[(K + ROUND - 1) % ROUND] + 2 * Old[K] + Old[(K + 1) % ROUND]) / 4; }
+	/* Up to a road, a track or water. */
+	for (int32 K = 0; K < ROUND; K++)
+	{
+		const double A = K * UE_DOUBLE_TWO_PI / ROUND;
+		for (double Q = 6; Q < Edge[K]; Q += 1.5) if (Taken(Mid.x + Q * FMath::Cos(A), Mid.y + Q * FMath::Sin(A))) { Edge[K] = Q - 1.5; break; }
+		Far = FMath::Max(Far, Edge[K]);
+	}
+	const int32 Rings = FMath::Max(2, FMath::CeilToInt(Far / STEP));
+	const uint32 First = Mesh.Positions.Num();
+	const FLinearColor Earth(0.200f, 0.142f, 0.084f), Lawn(0.096f, 0.138f, 0.036f);
+	for (int32 I = 0; I <= Rings; I++) for (int32 K = 0; K < ROUND; K++)
+	{
+		const double A = K * UE_DOUBLE_TWO_PI / ROUND, Q = Edge[K] * I / Rings, X = Mid.x + Q * FMath::Cos(A), Y = Mid.y + Q * FMath::Sin(A);
+		const double Worn = Away({X, Y}) + 1.3 * FMath::Sin(X * 0.7 + A1) * FMath::Sin(Y * 0.6 + A2) + 0.8 * FMath::Sin(X * 0.23 + Y * 0.31);
+		/* Its edge goes into the ground, so that no line of light shows under it. */
+		const FVector3f P(FVector(X, Y, Land.Height(X, Y) + (I == Rings ? -0.02 : 0.08)) * 100 - Out.Origin);
+		Mesh.Positions.Add(P);
+		Mesh.Normals.Add(FVector3f(Land.Height(X - 2, Y) - Land.Height(X + 2, Y), Land.Height(X, Y - 2) - Land.Height(X, Y + 2), 4).GetSafeNormal());
+		Mesh.UVs.Add(FVector2f(0, 0)); // No rows.
+		Mesh.Colours.Add(FMath::Lerp(Earth, Lawn, float(FMath::SmoothStep(1.2, 5.0, Worn))).ToFColor(true));
+		Mesh.Box += P;
+		if (I == 0) continue;
+		const uint32 C = First + I * ROUND + K, D = First + I * ROUND + (K + 1) % ROUND, L = C - ROUND, M = D - ROUND;
+		Mesh.Indices.Append({L, D, C, L, M, D});
+	}
+	/* Weeds and bushes where the plough turns. */
+	for (int32 K = 0; K < 26; K++)
+	{
+		const int32 At = R.Below(ROUND);
+		const double A = At * UE_DOUBLE_TWO_PI / ROUND, Q = Edge[At] - R.In(0.3, 1.8), X = Mid.x + Q * FMath::Cos(A), Y = Mid.y + Q * FMath::Sin(A), Which = R.Unit();
+		if (Away({X, Y}) < 4 || Taken(X, Y)) continue;
+		Put(Which < 0.35 ? art::piece::BUSH : Which < 0.6 ? art::piece::FERN : Which < 0.8 ? art::piece::FLOWERS : art::piece::HAZEL, X, Y, R.In(0, 6), R.In(0.6, 1.0));
+	}
+}
+
 /** Lamps, trees and flower boxes along the streets of towns: art::BuildPavement. A street belongs to the square that has its middle. */
 void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 {
@@ -640,6 +823,7 @@ void FBuilder::AddYard(const Yard& Y)
 	Art.tram = Y.tram;
 	Art.company = CompanyColour;
 	Art.seed = Y.id;
+	Art.varied = RvDepotLooks(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Y.p.XY());
 	AddStill(art::BuildRoadDepot(Art, GateOf(Y)));
 }
 
@@ -656,16 +840,8 @@ void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 
 void FBuilder::AddDock(const Slab& S)
 {
-	const double Long = S.Length();
-	const Vec3 Middle = S.At(Long / 2);
-	const Vec2 Out2 = S.Direction(Long / 2).Left() * (S.left ? 1.0 : -1.0);
-	art::DockArt Art;
-	Art.size = S.dock; Art.length = Long; Art.deep = S.width; Art.shore = S.shore;
-	Art.company = Paint;
-	Art.seed = S.id;
-	const Vec2 Front = Middle.XY() + Out2 * (S.width / 2);
-	/* A little above the levelled ground, so that no grass shows through the paving of its yard. */
-	AddStill(art::BuildDock(Art, FrameAt({Front.x, Front.y, S.z + 0.08}, Out2)));
+	const FRvDock D = RvDockOf(S, Paint);
+	AddStill(art::BuildDock(D.Art, D.Frame));
 }
 
 void FBuilder::AddShipyard(const Shipyard& Y)
@@ -1019,6 +1195,7 @@ void FBuilder::AddDepot(const Depot& D)
 	if (const Node* N = Net.GetNode(D.node); N && !N->edges.empty()) if (const Edge* E = Net.GetEdge(N->edges[0])) Art.way = RvWayOf(*E);
 	Art.company = CompanyColour;
 	Art.seed = D.id;
+	Art.varied = RvDepotLooks(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, D.p.XY());
 	AddStill(art::BuildDepot(Art, FrameAt(D.p, D.in * -1.0)));
 }
 
@@ -1270,12 +1447,14 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	Mark(rvui::Thing::Houses);
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) B.AddBuilding(*H, Now.Day);
 	B.AddKerbsides(Now, Wanted.Square);
+	B.AddGreens(Now, Wanted.Square);
 	FRvMesh Fields;
 	Mark(rvui::Thing::Industries);
 	for (const SitePtr& S : Wanted.Sites)
 	{
 		const auto Busy = Now.Life ? Now.Life->find(S->id) : std::map<uint32_t, int>::const_iterator();
 		B.AddWorks(*S, Now.Life && Busy != Now.Life->end() && Busy->second > 0);
+		B.AddGround(*S, Fields);
 		if (SpecOf(S->kind).fields) B.AddFields(*S, Now, Fields);
 	}
 	FRvMesh Bodies;
@@ -1330,4 +1509,59 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 		if (Mesh.Indices.Num()) B.Out.Far = FRvGpuMesh::Make(Mesh, nullptr);
 	}
 	return MoveTemp(B.Out);
+}
+
+/* ---- Signals beside each other hang on one bridge. ---- */
+
+std::vector<art::SignalPlace> RvSignalPlaces(const Network& Net, const Rails& All)
+{
+	std::vector<art::SignalPlace> Places;
+	for (const auto& [Id, S] : All.signals)
+	{
+		const Edge* E = Net.GetEdge(S.edge);
+		if (!E || E->rail != Rail::Plain || S.s < 0 || S.s > E->Length()) continue; // Wires, beams and guideways are in the way.
+		const Vec2 P = E->path.At(S.s), Way = E->path.Direction(S.s) * (S.forward ? 1.0 : -1.0);
+		Places.push_back({Id, {P.x, P.y, E->Z(S.s)}, {Way.x, Way.y, 0}});
+	}
+	return Places;
+}
+
+bool RvFitBridge(const Terrain& Land, const FRvMoment& Now, art::SignalBridge& Is, std::vector<art::Placement>& Parts)
+{
+	const Network& Net = *Now.Net;
+	const Vec2 A{Is.a.x, Is.a.y}, Z{Is.b.x, Is.b.y}, Way = (Z - A).Unit();
+	const double Level = Is.a.z;
+	const std::vector<uint32_t> Near = Net.Near(FMath::Min(A.x, Z.x) - 26, FMath::Min(A.y, Z.y) - 26, FMath::Max(A.x, Z.x) + 26, FMath::Max(A.y, Z.y) + 26);
+	/* Nothing may cross over the tracks there: another line, a road, a hall. */
+	const double Long = (Z - A).Length();
+	for (double s = 0; s <= Long; s += 2) for (const uint32 Id : Near) if (const Edge* E = Net.GetEdge(Id))
+	{
+		const Hit H = NearestOf(*E, A + Way * s);
+		if (!H.edge) continue;
+		const double High = E->Z(H.s) - Level;
+		if ((E->path.At(H.s) - (A + Way * s)).Length() < 8 && High > 1.5 && High < 14) return false;
+	}
+	auto IsFree = [&](Vec2 P) {
+		if (FMath::Abs(Land.Height(P.x, P.y) - Level) > 3) return false;
+		for (const uint32 Id : Near) if (const Edge* E = Net.GetEdge(Id))
+		{
+			const Hit H = NearestOf(*E, P);
+			const double Room = E->kind == Kind::Track ? art::BRIDGE_LEG - 0.1 : E->kind == Kind::Canal ? CANAL_HALF + 1 : SpecOf(E->road).half + 1.2;
+			if (H.edge && (E->path.At(H.s) - P).Length() < Room) return false;
+		}
+		if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) if (!S.line.empty() && (S.line[S.line.size() / 2] - P).Length() < S.Length() / 2 + 20)
+			for (const Vec2& Q : S.line) if ((Q - P).Length() < S.width / 2 + 1.5) return false;
+		const double Water = Land.Water(P.x, P.y);
+		return Water == Terrain::NO_WATER || Water < Land.Height(P.x, P.y);
+	};
+	/* Further out when a track without a signal lies beside the last one. */
+	auto Foot = [&](Vec2 From, Vec2 Out, art::V3& To) {
+		for (double s = 0; s <= 10; s += 0.8) if (const Vec2 P = From + Out * s; IsFree(P)) { To = {P.x, P.y, Land.Height(P.x, P.y)}; return true; }
+		return false;
+	};
+	if (!Foot(A, Way * -1.0, Is.a) || !Foot(Z, Way, Is.b)) return false;
+	const double Deck = Level + art::GANTRY_HIGH;
+	Parts = art::BuildGantry(Is.a, Is.b, Deck);
+	Is.a.z = Is.b.z = Level; // The signals stand at the height of the tracks and the bridge.
+	return true;
 }

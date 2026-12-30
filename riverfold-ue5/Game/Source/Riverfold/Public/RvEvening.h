@@ -92,6 +92,10 @@ public:
 	void KeepPictures(const rvui::Sheet& Sheet); ///< Only for the thread that has the loop.
 
 private:
+	/* All models and materials: asked for at once when the program starts, read beside the saved game, and kept while levels come and go.
+	 * Without this each new level threw them away and read them again, one after the other. -RvNoEarly: as before. */
+	TSharedPtr<struct FStreamableManager> Reader;
+	TSharedPtr<struct FStreamableHandle> Early;
 	void KeepPlayer(bool bNow);            ///< The name, choices and tickets of the player, in a file of their own.
 	FString PlayerFile;
 	std::vector<uint8_t> KeptPlayer;
