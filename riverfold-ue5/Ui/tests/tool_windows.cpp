@@ -77,7 +77,7 @@ static bool Carry(World &w, const Preview &p, const Reply &r, Random &random, Ta
 /** A hand that takes every tool, changes its options and uses it everywhere. */
 static void TestUse(int nature)
 {
-	auto w = nature ? Busy(3, 1, 8, nature) : Busy(3);
+	auto w = nature ? Busy(3, 1, 8, nature) : Rails(3);
 	const uint8_t who = Largest(*w);
 	Random random;
 	random.state = 9 + nature;
@@ -238,7 +238,7 @@ static void TestMeasure()
 /** Who a station serves, claimed track, and money that floats up. */
 static void TestHelp()
 {
-	auto w = Busy(3);
+	auto w = Rails(3);
 	const uint8_t who = Largest(*w);
 	const Parallel threads = Threads;
 	Till till;
@@ -278,7 +278,7 @@ static void TestHelp()
 /** Things that take several steps. */
 static void TestSteps()
 {
-	auto w = Busy(3);
+	auto w = Rails(3);
 	const uint8_t who = Largest(*w);
 	auto move = [&](Hand &h, Vec2 p, bool down) { Reply r = Use(*w, h, {p, true, down, 200, 0.05}); h = r.hand; return r; };
 	auto send = [&](const Act &a) { Result last; for (const Command &c : a.commands) last = w->Do(c, Threads); return last; };

@@ -152,7 +152,7 @@ static Result Do(World &w, const Act &a) { Result r{true, "", {}, 0, 0, {}}; for
 
 static void TestDrag()
 {
-	auto w = Busy(3);
+	auto w = Rails(3);
 	for (Kind kind : {Kind::Train, Kind::Road}) {
 		const std::string word = kind == Kind::Train ? "trains: " : "road: ";
 		/* Who has most of them. */

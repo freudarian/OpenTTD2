@@ -82,7 +82,7 @@ struct Used { int shown = 0, ok = 0, done = 0; std::map<std::string, int> no, re
 /** Uses the tools of all bars at places where a player would. */
 static void TestUse(int nature)
 {
-	auto w = nature ? Busy(3, 1, 8, nature) : Busy(3);
+	auto w = nature ? Busy(3, 1, 8, nature) : Rails(3);
 	const uint8_t who = Largest(*w);
 	const Parallel threads = Threads;
 	Random random;
@@ -188,7 +188,7 @@ static void TestUse(int nature)
 /** Turning, the bar that stays open, the switch, what is remembered, and the keys. */
 static void TestBench()
 {
-	auto w = Busy(3);
+	auto w = Rails(3);
 	const uint8_t who = Largest(*w);
 	auto taste = std::make_shared<Taste>();
 	const Ask me = Me(who, taste);
@@ -258,7 +258,7 @@ static void TestBench()
 /** A line of points, as smooth as before, and depots that bring their own road or track. */
 static void TestLine()
 {
-	auto w = Busy(3);
+	auto w = Rails(3);
 	const uint8_t who = Largest(*w);
 	const Parallel threads = Threads;
 	w->Do({3, EconomyCommand{Borrow{}}, who}, threads);
