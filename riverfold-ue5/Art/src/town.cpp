@@ -247,6 +247,9 @@ private:
 				if (shut) {
 					/* The wall between two houses goes up beside the roof. */
 					const Frame inner = at.Moved({-.34, 0, high}).Turned(Pi); // Its other side can be seen from the street.
+					/* A stone edge at both ends, or one looks into the hollow wall from the street. */
+					const double tall = b.top == Top::Mansard ? CITY_ROOF : .46 * CITY_FLOOR;
+					if (b.top == Top::Mansard || b.top == Top::Flat || b.top == Top::Plain) for (int end : {-1, 1}) if (i == (end < 0 ? 0 : count - 1)) this->Add(piece::COPING, at.Moved({0, end * wide / 2, high + tall / 2}).Rolled(end * -Pi / 2), WHITE, {1, tall / CITY_BAY, 1});
 					if (b.top == Top::Mansard) { this->Add(Upper(b.finish, Blank), at.Moved({0, 0, high}), b.tint, {1, k, CITY_ROOF / CITY_FLOOR}); this->Add(Upper(b.finish, Blank), inner, b.tint, {1, k, CITY_ROOF / CITY_FLOOR}); this->Add(piece::COPING, at.Moved({0, 0, high + CITY_ROOF}), WHITE, {1, k, 1}); }
 					else if (b.top == Top::Flat || b.top == Top::Plain) { this->Add(Upper(b.finish, Blank), at.Moved({0, 0, high}), b.tint, {1, k, .46}); this->Add(Upper(b.finish, Blank), inner, b.tint, {1, k, .46}); this->Add(piece::COPING, at.Moved({0, 0, high + .46 * CITY_FLOOR}), WHITE, {1, k, 1}); }
 					continue;
