@@ -1454,6 +1454,8 @@ void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha, bool b
 	const int32 k = (Size > 44 ? 0 : 1) + (bPaper || !GRvInks.bDark ? 2 : 0);
 	if (!GIconSheet[k])
 	{
+		static const bool bOnce = [] { RvBeforeEnd([] { for (auto& Making : GIconMaking) { if (Making.IsValid()) Making.Wait(); Making = {}; } }); return true; }();
+		(void)bOnce;
 		if (!GIconMaking[k].IsValid()) GIconMaking[k] = Async(EAsyncExecution::ThreadPool, [k]() -> TSharedPtr<FRvIconSheet> {
 			auto Sheet = MakeShared<FRvIconSheet>();
 			if (k < 2) { Sheet->Pixels = art::DrawIcons(IconSizes[k], 16, Sheet->Wide, Sheet->High); return Sheet; }
@@ -1471,6 +1473,7 @@ void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha, bool b
 		});
 		if (!GIconMaking[k].IsReady()) return;
 		GIconSheet[k] = GIconMaking[k].Get();
+		GIconMaking[k] = {}; // It holds an event of the engine, and this list lives longer than the engine.
 	}
 	const FRvIconSheet& Sheet = *GIconSheet[k];
 	if (!IconTexture[k] && Sheet.Wide > 0)

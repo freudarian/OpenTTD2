@@ -26,6 +26,8 @@ void RvEndMark(const char* Text)
 struct FRvLastOne { ~FRvLastOne() { RvEndMark("the static objects of the game go"); } };
 static FRvLastOne GLastOne;
 
+void RvBeforeEnd(TFunction<void()> Do) { FCoreDelegates::OnEnginePreExit.AddLambda([Do = MoveTemp(Do)] { Do(); }); }
+
 void RvWatchEnd(bool bTest)
 {
 	static bool bOnce = false;

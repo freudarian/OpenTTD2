@@ -40,6 +40,7 @@ inline uint8 RvSeat() { return GRvSeat; }
 extern std::atomic<bool> GRvEngineGoes;    ///< The engine closes: nothing may be given back to the graphics card now.
 void RvQuit(const TCHAR* Who);             ///< The only way to close the program. Who: for the log.
 void RvWatchEnd(bool bTest);               ///< Call once at the start. In a test the parts of the end are written down.
+void RvBeforeEnd(TFunction<void()> Do);    ///< Does it while all parts of the engine are still there: for what lives as long as the program and holds something of the engine, such as a TFuture.
 void RvEndMark(const char* Text);          ///< One line in Saved/Tests/end.txt. Outside tests it does nothing.
 
 struct FRvSaid { FString Text; bool bGood = true; };
