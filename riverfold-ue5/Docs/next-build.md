@@ -174,3 +174,9 @@ Known, and left as it is, with the reason:
 - The joints of all monorails are found again when any road is built (`JointsOf` in RvTraffic.cpp). Cheap without many monorails.
 - A window of the library is made by the worker of the rules, but a click makes it at once on the thread of the game. "slow player" tells.
 - A song is read when it begins: "slow beginning of a song". If that is more than some milliseconds, ask for it with `LoadPackageAsync` a few seconds earlier.
+
+**Possible errors of the compiler**, because Epic's pages for them could not be read from here: `FImageUtils::DecompressImage(const void*, int64, FImage&)`, `FImage::ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB)` and `FModuleManager::Get().LoadModule` in RvPlayer.cpp (pictures of the tools, c5c37ac7c).
+
+**Tests without Unreal:** `ui_trial_beside_bus` and so on look ahead on another thread while the world goes on. With ThreadSanitizer (GCC) six lines in world 7 gave no warning. Six lines one after the other in world 5 (`./trial all 5`) still fail for the ship, which finds no way by water: known, with the vehicles thread. Each line alone in world 5 passes.
+
+What a new player misses in the first ten minutes: [first-minutes.md](first-minutes.md), only a proposal.
