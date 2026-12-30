@@ -1154,7 +1154,7 @@ struct Planner {
 	void FindTunnels()
 	{
 		Plan &p = this->plan;
-		if (this->around && this->around->company == 0) return; // Towns go around hills.
+		if (this->around && this->around->company == 0 && p.draft.wish != Draft::Wish::Structures) return; // Towns go around hills, unless they want a tunnel: PlanTunnel().
 		const Draft::Wish wish = p.draft.wish;
 		const double enough = wish == Draft::Wish::Structures ? TUNNEL_DEPTH : wish == Draft::Wish::Earth ? 20 : 13;
 		for (int i = 0; i <= this->Last(); i++) {

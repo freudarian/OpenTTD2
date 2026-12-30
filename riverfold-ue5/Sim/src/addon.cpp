@@ -232,6 +232,9 @@ struct Form {
 		if (this->Writes()) { std::string s; for (int64_t v : now) s += (s.empty() ? "" : " ") + Show(v, scale); this->Put(word, s); }
 		if (!this->Take(word)) return now;
 		std::vector<std::string> words = WordsOf(this->line->rest);
+		/* Older files have four numbers for the parts of a town. The outer edge is then like the fourth. */
+		const size_t zones = size_t(Zone::COUNT);
+		if (now.size() == zones && (words.size() == zones - 1 || (words.size() == zones + 1 && words[zones - 1] == "x"))) words.insert(words.begin() + long(zones) - 1, words[zones - 2]);
 		int64_t part = 100;
 		if (words.size() == now.size() + 2 && words[now.size()] == "x") {
 			auto o = this->options->find(words.back());
@@ -375,8 +378,8 @@ struct Form {
 		this->Number("homes", s.homes, 1, 0, 60);
 		this->Number("jobs", s.jobs, 1, 0, 60);
 		this->Years(s.from, s.until);
-		const std::vector<int64_t> four = this->Numbers("often", {s.often[0], s.often[1], s.often[2], s.often[3]}, 1, 0, 200);
-		for (int i = 0; i < 4; i++) s.often[i] = uint8_t(four[size_t(i)]);
+		const std::vector<int64_t> zones = this->Numbers("often", {std::begin(s.often), std::end(s.often)}, 1, 0, 200);
+		for (size_t i = 0; i < zones.size(); i++) s.often[i] = uint8_t(zones[i]);
 		this->Choice("town", s.size, SIZES);
 		this->Choice("row", s.row, YES_NO);
 		this->Choice("once", s.once, YES_NO);
@@ -541,7 +544,7 @@ std::string Odd(const BuildingSpec &s)
 {
 	if (s.once && !s.homes && !s.jobs) return "";
 	if (s.least_floors > s.most_floors) return "The lowest number of floors comes first.";
-	return !s.homes && !s.jobs && (s.often[0] || s.often[1] || s.often[2] || s.often[3]) ? "A house needs homes or jobs." : "";
+	return !s.homes && !s.jobs && std::any_of(std::begin(s.often), std::end(s.often), [](uint8_t n) { return n > 0; }) ? "A house needs homes or jobs." : "";
 }
 std::string Odd(const CargoSpec &) { return ""; }
 std::string Odd(const BridgeSpec &) { return ""; }

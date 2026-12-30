@@ -106,7 +106,7 @@ object old-oak
 	build yes                companies may place it
 	price 900
 	years 1850               in which they may
-	remove no                nobody can take it away
+	remove no                only the company that placed it can take it away
 	picture models/oak.glb
 ```
 
@@ -165,6 +165,8 @@ house observatory
 ```
 
 Every town that is large enough builds it, and new maps begin with it. The building that it is like comes as well.
+
+A house has `often`, with a number from 0 to 200 for each part of a town: core, centre, middle, edge and outside, such as `often 0 4 30 40 60`. With four numbers the outside is like the edge.
 
 ### Industries in the sea
 
