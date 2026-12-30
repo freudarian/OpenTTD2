@@ -4,6 +4,8 @@
 #include "GameFramework/Actor.h"
 #include "RvHomes.h"
 #include "RvLines.h"
+#include "rvui/drag.h"
+#include "Tasks/Task.h"
 #include "RvWorld.generated.h"
 
 class UInstancedStaticMeshComponent;
@@ -13,9 +15,17 @@ class UStaticMesh;
 /** What a worker thread needs to go on when the level is already gone. */
 struct FRvShared
 {
-	TUniquePtr<rv::World> World;
+	std::unique_ptr<rv::World> World;
 	TSharedPtr<FRvTriangles> Grid;
+	TArray<uint32> Corners;        ///< The same triangles, to take some away for a tunnel.
 	std::atomic<bool> bStop{false};
+	FCriticalSection DeskLock;
+	std::unique_ptr<rv::NewsDesk> Desk; ///< The newspaper. Use it only with the lock.
+	FCriticalSection EarLock;
+	rv::Listener Ear;              ///< Where the camera listens. With the lock.
+	bool bEars = false;            ///< Somebody listens.
+	rv::Ears Ears;                 ///< Only on the thread that steps.
+	void ReadNews();
 };
 
 struct FRvNode
@@ -30,17 +40,20 @@ struct FRvNode
 };
 
 struct FRvMade { int32 Node; uint32 Version; TSharedPtr<FRvGpuMesh> Mesh; };
-struct FRvPlants { int32 Cell; uint32 Version; TArray<FTransform> Kinds[4]; };
-struct FRvGrass { FIntPoint Cell; uint32 Version; TArray<FTransform> Tufts; };
-struct FRvTuft { FIntPoint Cell{MAX_int32, 0}; uint32 Wanted = 1; bool bBusy = false; TObjectPtr<UInstancedStaticMeshComponent> Part; };
+struct FRvPlants { int32 Cell; uint32 Version; TArray<TArray<FTransform>> Kinds; }; ///< For each of the PlantMeshes.
+/** The kinds of patches of grass, in the order of GrassMeshes. */
+enum ERvGrass { RvShort, RvTall, RvFlowers, RvPoppies, RvWeeds, RvGrasses };
+struct FRvGrass { FIntPoint Cell; uint32 Version; TArray<FTransform> Tufts[RvGrasses]; };
+struct FRvTuft { FIntPoint Cell{MAX_int32, 0}; uint32 Wanted = 1; bool bBusy = false; TObjectPtr<UInstancedStaticMeshComponent> Parts[RvGrasses]; };
 
 struct FRvCell
 {
 	uint32 Wanted = 1, Asked = 0, Made = 0;
 	bool bBusy = false;
-	TArray<FTransform> Waiting[4];
-	TObjectPtr<UInstancedStaticMeshComponent> Parts[4];
-	int32 Next = 4;
+	TArray<TArray<FTransform>> Waiting;
+	TArray<UInstancedStaticMeshComponent*> Parts; ///< KeptPlants holds them.
+	int32 Next = MAX_int32;
+	int32 Month = 0;                 ///< Trees grow, so the picture is made again after some months.
 };
 
 /** A square of the map with its roads and tracks. */
@@ -50,19 +63,83 @@ struct FRvLineCell
 	bool bBusy = false;
 	TSet<uint32> Edges, Nodes;
 	TObjectPtr<URvPatchComponent> Parts[RvParts];
-	TObjectPtr<UInstancedStaticMeshComponent> Sleepers, Piers;
+	TObjectPtr<UInstancedStaticMeshComponent> Sleepers;
 };
 
-/** A square of the map with its houses. */
+/** A square of the map with its houses, industries and fields. */
 struct FRvHomeCell
 {
 	uint32 Wanted = 0, Asked = 0;
 	bool bBusy = false;
 	TArray<rv::House> Houses;
-	FRvHomes Waiting;
+	TArray<rv::SitePtr> Sites;
+	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals, Shipyards, Ways;
+	FRvHomes Content;
+	uint32 Version = 0;              ///< Of the content.
+	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
 	int32 Next = rv::art::piece::COUNT;
-	TObjectPtr<UInstancedStaticMeshComponent> Parts[rv::art::piece::COUNT];
+	struct FPart { UInstancedStaticMeshComponent* Component; uint32 Version; };
+	TMap<int32, FPart> Parts;        ///< KeptPlants holds the components.
+	URvPatchComponent* Fields = nullptr;
+	URvPatchComponent* Bodies = nullptr;
 };
+
+/** Pieces that move. They are collected again in each frame, and the instances only change where needed. */
+struct FRvLoose
+{
+	TArray<FTransform> Where[rv::art::piece::COUNT];
+	TArray<FTransform> Last[rv::art::piece::COUNT];
+	bool bMoved[rv::art::piece::COUNT] = {};
+	TArray<float> Tint[rv::art::piece::COUNT], Shown[rv::art::piece::COUNT];
+	UInstancedStaticMeshComponent* Parts[rv::art::piece::COUNT] = {};
+	void Add(const rv::art::Placement& P);
+};
+/** A cloud of smoke. Metres and seconds. */
+struct FRvPuff { FVector Place, Speed; float Age = 0, Life = 1, Size = 1, Grow = 1; FLinearColor Colour; };
+
+/** What the player wants to build at a station or on the tracks, and what the rules say about it. */
+struct FRvWish
+{
+	bool bStation = false, bRoad = false, bHarbour = false;
+	rv::HarbourDraft Harbour;             ///< A shipyard or a buoy.
+	rv::StationDraft Station;
+	bool bAt = false;                     ///< A railway station with one click: the rules choose its place around Mouse, Long metres, along a track that is there or in the direction Way.
+	FVector2D Mouse = FVector2D::ZeroVector, Way = FVector2D(1, 0);
+	double Long = 0;
+	rv::RoadDraft Road;                   ///< A depot beside a road.
+	rv::RailDraft Rail;
+	bool Same(const FRvWish& O) const;
+};
+struct FRvAnswer
+{
+	FRvWish Wish;
+	rv::StationDraft Draft;               ///< What a click builds: the station as the rules placed it.
+	bool bAlong = false, bMoved = false;  ///< Beside a track that was there. Moved: it does not fit at the mouse, this is the nearest place where it does.
+	double Long = 0, Moved = 0;           ///< Metres.
+	FString First;                        ///< Why it does not fit at the mouse.
+	bool bOk = false, bTight = false;
+	FString Problem, About;
+	int64 Cost = 0;
+	FVector Where = FVector::ZeroVector;
+	TSharedPtr<FRvPreview> Look;
+	TArray<FVector> Marks;                ///< New signals.
+};
+
+/** The world after a step. */
+/** @param Waters Water that the map does not have, for each tile of land that changed: canals, wider rivers and floods. */
+/** What there is to hear after a step. */
+struct FRvHeard { std::vector<rv::Voice> Voices; rv::Backdrop Back; bool bVoices = false; std::vector<rv::Noted> Noted; };
+struct FRvStepped { TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now; std::vector<int> Tiles; TArray<TPair<int32, rv::WaterShape>> Waters; TSharedPtr<FRvHeard> Heard; };
+/** One source of sound that plays. */
+struct FRvSpeaker
+{
+	uint64 Key = 0;
+	rv::Sound Sound = rv::Sound::Click;
+	class UAudioComponent* Player = nullptr;
+	float Loud = 0, Wanted = 0, Rate = 1, WantedRate = 1;
+	bool bOnce = false, bSeen = false;
+};
+struct FRvLater { rv::Noted What; double At = 0; };
 
 UCLASS()
 class ARvWorld : public AActor
@@ -74,12 +151,28 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float Delta) override;
 
-	const rv::World& Sim() const { return *Shared->World; }
+	const FRvMoment& Now() const { return *Moment; }     ///< The moment that the picture shows.
+	rv::Vec2 Home() const { return HomePlace; }          ///< Where the player begins.
+	double Surface(double X, double Y) const;            ///< The land, or the water above it. Metres.
+	double Reach() const { return FMath::Min(Land().Reach().x, Land().Reach().y); } ///< Half the side of the map.
+	bool Save(const FString& Name);                      ///< Writes the game in the background. False in the test region.
+	static void StartNew(const UObject* Context, const struct FRvNewGame& Wanted); ///< Starts again with a new world.
+	static bool Load(const UObject* Context, const FString& Name); ///< Starts again with a saved game. False if there is none.
+	FString Report;                                      ///< What saving or loading has to say. The player empties it.
 	const rv::Terrain& Land() const { return Shared->World->land; }
-	rv::Result Do(const std::variant<rv::Sculpt, rv::Build, rv::Remove, rv::PlaceTrain, rv::Undo>& What); ///< The only way for a player to change something.
-	void WantPlan(const rv::Draft* Draft);   ///< Call in each frame: what the player is drawing now, or nothing.
+	std::optional<rv::Page> NextPage();
+	std::optional<rv::Line> NextLine();
+	void ClosePage();
+	void SoundOnce(const rv::Noted& Once) { if (Later.Num() < 32) Later.Add({Once, 0}); } ///< A sound that the player asked for.
+	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
+	void WantPlan(const rv::Draft* Draft, const std::vector<rv::Draft>* More = nullptr);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
+	void WantSite(const FRvWish* Wish);      ///< The same for stations, depots and signals.
+	const FRvAnswer* Answer() const { return Wished.IsSet() && Answered.IsValid() ? Answered.Get() : nullptr; }
+	const FRvTrainView* Train(uint32 Id) const { return Moment->Fleet.FindByPredicate([Id](const FRvTrainView& T) { return T.Id == Id; }); }
+	bool TrainAt(uint32 Id, FVector& Place, FVector& Forward) const; ///< Where the picture shows it now. Metres.
+	void Hurry(int32 Steps);                 ///< For tests: the rules go on without a picture.
 	bool Pick(const FVector& Start, const FVector& Direction, FVector& Hit) const; ///< Metres.
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	void SetLumen(bool bOn);
@@ -87,7 +180,30 @@ public:
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }
 
+	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
+	void AddLife(double Seconds); ///< People and animals near the camera.
+	bool bQuitWhenSaved = false; ///< The game closes as soon as the save that runs now is on disk.
+	bool bHold = false;  ///< The main menu lies over the world: time stands still.
+	FString LoadedFrom;  ///< The saved game that this world came from. Empty: a new one.
+	double Pace = 1; ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
+	void WantChart(bool bOn) { bChart = bOn; } ///< The map window is open or not.
+	TFunction<void(const rv::World& W, double Seconds, const rv::Parallel& Threads)> WhenStill; ///< The map window looks at the world here: at most once in a frame, on the thread of the game, while the rules stand still. Seconds: real ones since the last time.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
+	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.
+	FVector ViewWay = FVector(1, 0, 0);      ///< Where the camera looks.
+	UPROPERTY() TObjectPtr<class UTexture2D> WeatherMap; ///< Snow and wet ground for each place, 128 x 128 over the whole map.
+	UE::Tasks::TTask<TSharedPtr<TArray<FColor>>> WeatherTask;
+	double WeatherAge = 1e9;
+	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> SkyValues; ///< Wet, white and lit, for all materials.
+	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
+	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses and transmitters have their squares.
+	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> LampLights; ///< For the lamps nearest to the camera.
+	double LampsAsked = -1e9;
+	float LitWindows = 0;                    ///< The part of the windows with light.
+	double LitAsked = -1e9;
+	bool bBuilding = false;                  ///< A tool is in the hand: then the night is as clear as the day.
+	rv::Daylight Light;                      ///< Sun and moon now.
+	rv::Weather Sky;                         ///< The weather at the camera now.
 	FVector ViewSpeed = FVector::ZeroVector;
 	double BrushMs = 0, StreamMs = 0;
 
@@ -95,6 +211,19 @@ protected:
 	static constexpr int32 GridSize = 64;
 	void BuildSky();
 	void BuildWater();
+	void ShowWaters(const TArray<TPair<int32, rv::WaterShape>>& Waters);
+	void ShowSluices();
+	void ShowAqueducts();
+	void MakeWorld();
+	void StartStep();
+	void Settle();                           ///< Waits until the rules have nothing to do.
+	void Adopt(const FRvStepped& Step);
+	void TouchTiles(const std::vector<int>& Tiles);
+	void UpdateMovers(float Delta);
+	void UpdateTraffic(float Delta);
+	void UpdateSmoke(float Delta);
+	void ShowLoose();
+	void Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour);
 	void UpdateLines();
 	void UpdateHomes();
 	void FollowNetwork();
@@ -119,15 +248,74 @@ protected:
 	TArray<FRvNode> Nodes;
 	TArray<int32> Asking;
 	TMap<int32, FRvCell> Cells;
-	TArray<TObjectPtr<UInstancedStaticMeshComponent>> SparePlants[4];
+	TArray<TArray<UInstancedStaticMeshComponent*>> SparePlants;
 	int32 Busy = 0, BusyPlants = 0, Frame = 0;
 	bool bComplete = false;
 	double SimTime = 0;
+	bool bChart = false;
+	double SinceStill = 0;
+	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Moment;
+	UE::Tasks::TTask<FRvStepped> Stepping;
+	TSharedPtr<TQueue<FString, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Written; ///< Answers of the saving.
+	rv::Vec2 HomePlace;
+	int32 PlantSlot[rv::art::piece::COUNT];
 
 	TSharedPtr<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Laid;
 	TMap<int32, FRvLineCell> LineCells;
 	rv::NetworkPtr ShownNet;
+	rv::LayoutPtr LaysOf;                    ///< The stations for which Lays was made.
+	TArray<FRvLay> Lays;                     ///< Bays beside a lane.
 	rv::HousesPtr ShownHouses;
+	std::shared_ptr<const rv::Buildings> ShownHomes;
+	rv::SitesPtr ShownSites;
+	std::map<uint32_t, bool> Awake;
+	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
+	rv::LayoutPtr ShownLayout;
+	rv::RailsPtr ShownRails;
+	rv::StreetsPtr ShownStreets;
+	rv::HarboursPtr ShownHarbours;
+	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Earlier; ///< The step before this one.
+	TMap<uint32, float> DoorsOpen;           ///< Of buses and trams at a stop.
+	TMap<uint64, float> Barriers;            ///< How far the arms of each level crossing are down.
+	TArray<FRvSpeaker> Speakers;             ///< What plays now.
+	TArray<FRvLater> Later;                  ///< Sounds that happen once, some after a delay.
+	rv::Backdrop Background;
+	double SoundClock = 0;
+	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Players; ///< All that were made, also those that are silent.
+	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
+	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
+	void PlaySounds(float Delta);
+	void PlayMusic(float Real);
+public:
+	void WantSheet(const rvui::Ask* Ask, int32 Slot = 0);    ///< Which window of the library Ui is open in this place. Null: none. Makes it at once.
+	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiSheet(bool& bFresh, int32 Slot = 0) const; ///< Fresh: made for the question as it is now.
+	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiNow[RV_PANES]; uint32 UiNowVersion[RV_PANES] = {}; uint64 UiNowTick[RV_PANES] = {};
+	rvui::Hand TakeHand(const rvui::Ask& Ask);                          ///< A tool of the library Ui in the hand: see Docs/tools.md.
+	rvui::Reply UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse);
+	std::optional<rvui::Load> LiftUi(const rvui::Ask& Ask, const rvui::Spot& Spot); ///< Dragging in windows: see Docs/keys.md.
+	rvui::Landing OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot);
+	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
+	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
+private:
+	void Hear(const FRvHeard& Heard);
+	class USoundWave* WaveOf(rv::Sound Sound, const rv::Timbre& Timbre);
+	FRvSpeaker* Begin(rv::Sound Sound, const rv::Timbre& Timbre, uint64 Key, bool bOnce, bool bEverywhere, const rv::Vec3& Place);
+	struct FRvTurn { int32 From = 0, To = 0; float T = 1; };
+	TMap<uint32, float> LeafShut;            ///< How far the barriers of each bridge that opens are down.
+	TMap<uint64, FRvTurn> Turned;            ///< Where the beam of each switch lies, and which beam of a crossing is up.
+	TArray<struct FRvJoint> Joints;          ///< All switches and crossings of beams and guideways.
+	const void* JointsOf = nullptr;          ///< The network that they belong to.
+	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
+	TArray<FRvPuff> Puffs;
+	UInstancedStaticMeshComponent* PuffPart = nullptr;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.
+	double Seconds = 0;
+	TOptional<FRvWish> Wished;
+	TSharedPtr<FRvAnswer> Answered;
+	TSharedPtr<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Answers;
+	uint32 AnsweredChanges = 0;
+	bool bAnswering = false;
+	TMap<int32, TArray<UInstancedStaticMeshComponent*>> SparePieces;
 	int32 BusyLines = 0;
 	TSharedPtr<TQueue<FRvHomes, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Housed;
 	TMap<int32, FRvHomeCell> HomeCells;
@@ -136,31 +324,48 @@ protected:
 	struct FPlanned { TSharedPtr<FRvPreview> Preview; };
 	TSharedPtr<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Thought;
 	TSharedPtr<FRvPreview> Preview, Mark;
+	std::vector<rv::Draft> DrawingMore, PlannedMore; ///< The drafts after the first, built with it.
 	TOptional<rv::Draft> Drawing, Planned;  ///< What the player draws now, and what was worked out last.
 	uint32 Changes = 1, PlannedChanges = 0; ///< Counts the changes of the world.
 	uint32 Marked = 0;
 	bool bPlanning = false;
 
 	UPROPERTY() TObjectPtr<class UVolumetricCloudComponent> Cloud;
+	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunLight;
+	UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLight;
+	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Mist;
+	UPROPERTY() TObjectPtr<class UPostProcessComponent> Grade;
+	void UpdateSky(float Delta);
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Kept;
+	TMap<uint32, URvPatchComponent*> LockWater; ///< The water in the chamber of each lock that is at work. It only moves up and down. In Kept as well.
+	TArray<URvPatchComponent*> BridgeWater;     ///< The water on each aqueduct. In Kept as well.
+	TMap<int32, URvPatchComponent*> ExtraWater; ///< For each tile of land with water that the map does not have. They are in Kept as well.
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Spare;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;
 	UPROPERTY() TObjectPtr<URvPatchComponent> PreviewPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
-	UPROPERTY() TObjectPtr<UStaticMesh> GrassMesh;
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> LocoMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> WagonMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> SleeperMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> PierMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> PlaneMesh;
+	UPROPERTY() TObjectPtr<UStaticMesh> PuffMesh;
+	UPROPERTY() TObjectPtr<UMaterialInterface> ArtMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LandMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WaterMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> RiverMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> FieldMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RoadMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PavementMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> BallastMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> VergeMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> ShoulderMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PreviewMaterial;
+	/* Last, because it is large: the engine keeps the places of the members above in 16 bits. */
+	FRvLoose Loose;
 };

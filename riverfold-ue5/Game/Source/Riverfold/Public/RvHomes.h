@@ -1,16 +1,70 @@
-// Puts houses together from the pieces of Art, see Art/README.md.
+// Puts houses, industries and fields together from the pieces of Art, see Art/README.md.
 #pragma once
 #include "CoreMinimal.h"
+#include "RvPatch.h"
 #include "RvSim.h"
-#include "rvart/street.h"
+#include "rvart/line.h"
+#include "rvart/road.h"
+#include "rvart/roadside.h"
+#include "rvart/canal.h"
+#include "rvart/harbour.h"
+#include "rvart/airport.h"
+#include "rvart/plane.h"
+#include "rv/airfield.h"
+#include "rvart/ship.h"
+#include "rvart/town.h"
+#include "rvart/station.h"
+#include "rvart/train.h"
+#include "rvart/landmark.h"
+#include "rvart/life.h"
 
-/** Instances for one square of the map. */
+struct FRvMover { uint32 Site; rv::art::Mover Mover; };
+struct FRvSmoke { uint32 Site; rv::art::Mark Mark; };
+
+/** Everything that stands in one square of the map. */
 struct FRvHomes
 {
 	int32 Cell = 0;
 	TArray<FTransform> Where[rv::art::piece::COUNT];
 	TArray<float> Tint[rv::art::piece::COUNT]; ///< Three for each instance.
+	TArray<FRvMover> Movers;                   ///< Wheels, belts and animals.
+	TArray<FRvSmoke> Smoke;                    ///< Chimneys, steam and dust.
+	TArray<FVector> Lamps;                     ///< Where lamps shine from, in metres.
+	TSharedPtr<FRvGpuMesh> Fields;             ///< The colour of the crops, for far away.
+	TSharedPtr<FRvGpuMesh> Bodies;             ///< Platforms, which bend with the tracks.
+	FVector Origin = FVector::ZeroVector;
+	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
 
-/** Runs on any thread. With `bTrees` each house also gets a tree behind it, to measure gardens. */
-FRvHomes MakeHomes(const rv::Terrain& Land, const rv::Network& Net, const TArray<rv::House>& Houses, bool bTrees);
+struct FRvHomesWanted
+{
+	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now;
+	FBox2D Square;                             ///< Metres.
+	TArray<rv::House> Houses;                  ///< Of the test region.
+	TArray<rv::SitePtr> Sites;
+	TArray<uint32> Slabs, Depots;              ///< Platforms and depots that belong to this square.
+	TArray<uint32> Spans;                      ///< Roads and tracks with a bridge or a tunnel.
+	TArray<uint32> Yards, Stops;               ///< Depots beside a road, and stops at the kerb.
+	TArray<uint32> Trams;                      ///< Roads with rails.
+	TArray<uint32> Canals, Shipyards;
+	bool bTrees = false;                       ///< Gives each house of the test region a tree behind it, to measure gardens.
+	TArray<uint32> Ways;                       ///< Tracks that are not plain: with wires, a beam or a guideway.
+};
+/** Runs on any thread. */
+FRvHomes MakeHomes(const rv::Terrain& Land, const FRvHomesWanted& Wanted);
+FTransform PlaceOf(const rv::art::Placement& P);
+/** An airport as the models want it, with stands and hangars in the order of the rules. False: it is no airport. */
+bool AirportArtOf(const rv::Slab& S, const rv::Layout& Stops, rv::art::AirportArt& Art);
+/** x along a direction, z up. */
+rv::art::Frame FrameAt(const rv::Vec3& P, rv::Vec2 Way);
+/** A stop at the kerb as the models want it. False: its road is gone. */
+/** A lighthouse or transmitter of the map, for the models. */
+rv::art::LandmarkArt RvLandmarkOf(const rv::MapPlan& Map, const rv::Landmark& Mark, const rv::Terrain& Land);
+bool StopArtOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
+inline rv::art::Frame GateOf(const rv::Yard& Y) { return FrameAt(Y.p, Y.in); }
+const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
+/** The colour of a company: the first one keeps the green of the game, the others get their own. */
+rv::art::V3 RvPaint(uint8 Company);
+FLinearColor RvPaintColour(uint8 Company);
+/** How near a piece must be: 0 and 1 always, 2 within about a kilometre, 3 close by. */
+int32 LevelOf(int32 Piece);

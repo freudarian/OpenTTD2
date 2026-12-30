@@ -1,8 +1,200 @@
-// The rules, for use in Unreal. Unreal has a macro with the name PI, which must not reach them.
+// The rules, for use in Unreal. Unreal has macros with names such as PI, which must not reach them.
 #pragma once
 #include "CoreMinimal.h"
 #pragma push_macro("PI")
+#pragma push_macro("IN")
+#pragma push_macro("OUT")
 #undef PI
-#include "rv/surface.h"
+#undef IN
+#undef OUT
 #include "rv/world.h"
+#include "rv/surface.h"
+#include "rv/paper.h"
+#include "rv/flood.h"
+#include "rv/layers.h"
+#include "rv/survey.h"
+#include "rv/sound.h"
+#include "rvui/sheet.h"
+#include "rvui/tools.h"
+#pragma pop_macro("OUT")
+#pragma pop_macro("IN")
 #pragma pop_macro("PI")
+
+/** A vehicle of a train. Metres, at the top of the rails. */
+struct FRvCarView { uint16 Model = 0; bool bShown = false, bTurned = false; uint8 Cargo = 0; float Fill = 0; FVector Front = FVector::ZeroVector, Back = FVector::ZeroVector; };
+struct FRvTrainView
+{
+	uint32 Id = 0, Depot = 0;
+	uint8 Company = 0;
+	rv::TrainState State = rv::TrainState::InDepot;
+	bool bStopped = true, bFlipped = false;
+	double Speed = 0, Travelled = 0;
+	FVector Head = FVector::ZeroVector;
+	TArray<FRvCarView> Cars;
+};
+/** A bus, truck or tram, or somebody's car. Metres, on the surface of the road. */
+struct FRvRoadView
+{
+	uint32 Id = 0;
+	uint16 Model = 0;
+	uint8 Company = 0, Cargo = 0, Look = 0;
+	bool bCar = false, bTurned = false, bDoors = false, bBroken = false;
+	float Fill = 0, Speed = 0;
+	double Travelled = 0;
+	TArray<FVector, TInlineAllocator<6>> Holds; ///< The places that its model asks for.
+};
+enum { RV_PANES = 6 }; ///< So many windows of the library Ui can be open at once.
+/** Whose list a vehicle is in, by its number: 0 a train, 1 on a road, 2 a ship, 3 an aircraft. The rules give each its own range. */
+inline int32 RvFleetOf(uint32 Id) { return Id < (1u << 28) ? 0 : Id < (1u << 29) ? 1 : Id < (3u << 28) ? 2 : 3; }
+/** A lock that is at work: its gates from 0 closed to 1 open, and the water in its chamber. */
+/** A part of a bridge that opens for ships. */
+struct FRvLeafView { uint32 Id = 0, Edge = 0; float Up = 0; bool bShut = false; FVector Place = FVector::ZeroVector; };
+
+struct FRvSluice { uint32 Id = 0; float Lower = 0, Upper = 0; double Water = 0; };
+
+/** An aircraft that is out of its hangar. */
+struct FRvPlaneView
+{
+	uint32 Id = 0, Field = 0;
+	uint16 Model = 0;
+	uint8 Company = 0, Phase = 0;
+	int32 Place = -1;                     ///< Its stand or hangar at that airport, as the rules count them.
+	float Speed = 0, Bank = 0, Pitch = 0;
+	float Served = 0;                     ///< Stairs and trucks at its stand: 0 away, 1 all there.
+	double Z = 0;                         ///< Its wheels.
+	FVector2D P = FVector2D::ZeroVector, Dir = FVector2D(1, 0);
+};
+struct FRvAirWreck { uint16 Model = 0; FVector P = FVector::ZeroVector; FVector2D Dir = FVector2D(1, 0); };
+
+/** A ship on the water. */
+struct FRvShipView
+{
+	uint32 Id = 0;
+	uint16 Model = 0;
+	uint8 Company = 0, Cargo = 0;
+	bool bMoored = false;
+	float Fill = 0, Speed = 0;
+	double Travelled = 0, Z = 0;          ///< Z: the water where it lies.
+	FVector2D P = FVector2D::ZeroVector, Dir = FVector2D(1, 0);
+};
+/** A level crossing. */
+struct FRvGate
+{
+	uint32 Edge = 0, Index = 0;   ///< The road, and the number of the gate on it.
+	double Middle = 0, Angle = 0; ///< Along the road, and from the road to the track.
+	std::vector<double> Tracks;   ///< Metres across the tracks, from the middle.
+	uint8 Way = 0;                ///< An art::Way: rails, a beam that comes up out of the road, or a guideway.
+	FVector Place = FVector::ZeroVector;
+};
+/** One arm of a crossing that can get traffic lights. */
+struct FRvLampArm
+{
+	uint32 Node = 0, Edge = 0;
+	bool bForward = true, bWide = false;
+	double Kerb = 0;
+	FVector Place = FVector::ZeroVector, Back = FVector::ZeroVector; ///< Where the first one waits at the edge of the asphalt, and the direction to who waits.
+};
+/** For the windows. Made a few times in a second. */
+struct FRvTrainInfo
+{
+	uint32 Id = 0, Depot = 0;
+	FString Name, Status, WhyNot;
+	bool bStopped = true, bInDepot = true, bToDepot = false;
+	int32 Kmh = 0, Most = 0, Full = 0, Order = 0;
+	int64 Earned = 0, Cost = 0, Value = 0;
+	std::vector<rv::Order> Orders;
+	TArray<FString> OrderNames, Odd;
+	TArray<uint16> Models;
+	bool bShip = false, bPlane = false;
+	bool bRoad = false, bTram = false;    ///< A bus, a truck or a tram: Models has its one model.
+};
+struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0, Style = 1; ///< Style: rv::StationStyle.
+	 int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
+struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
+
+struct FRvTownInfo
+{
+	uint32 Id = 0;
+	FString Name, State;
+	FVector2D Place = FVector2D::ZeroVector;
+	int32 People = 0, Homes = 0, Jobs = 0, Buildings = 0, Opinion = 0;
+	int32 Left = 0, LeftMail = 0, Mine = 0, MineMail = 0;  ///< Travellers and mail in the last month, and with this company.
+	TArray<int32> Past;                                    ///< People at the end of each month.
+};
+struct FRvWorksInfo
+{
+	uint32 Id = 0;
+	FString Name, Status, Change;
+	FVector2D Place = FVector2D::ZeroVector;
+	int32 Carried = 0;                                     ///< Per cent of its products in the last months.
+	TArray<FString> Takes, Makes;
+};
+struct FRvNewsLine { FString Date, Text; FVector2D Place = FVector2D::ZeroVector; bool bPlace = false; };
+
+/** Another company, for the window with all of them. */
+/** What the player chooses for a new game. */
+struct FRvNewGame { int32 Seed = 1, Size = 16, Climate = 0, Relief = 1, Year = 1930, Rivals = 2, Skill = 1; bool bCreative = false; };
+
+struct FRvFirm { uint8 Id = 0; FString Name, Manager; int64 Value = 0; int32 Rating = 0; bool bComputer = false, bForSale = false, bLetIn = false, bShares = false; };
+
+/** Books, towns and industries, for their windows. Made every two seconds. */
+struct FRvBooks
+{
+	TArray<FRvTownInfo> Towns;                             ///< The largest first.
+	TArray<FRvWorksInfo> Works;
+	TArray<FRvNewsLine> News;                              ///< The newest first.
+	TArray<TPair<int32, std::array<int64_t, rv::ROWS>>> Years; ///< This year first.
+	TArray<rv::Quarter> Quarters;
+	int64 MostLoan = 0;
+	TArray<FRvFirm> Firms;                                 ///< All other companies.
+	bool bBuyAny = false;                                  ///< Also companies that are not for sale can be bought.
+};
+
+/** What the picture and the windows need from one moment of the world. It never changes, so any thread can read it while the rules go on. */
+struct FRvMoment
+{
+	rv::NetworkPtr Net;
+	rv::HousesPtr Houses;                                    ///< Only in the test region. The others below only on a map.
+	std::shared_ptr<const rv::MapPlan> Map;
+	std::shared_ptr<const rv::Buildings> Homes;
+	std::shared_ptr<const rv::Woods> Trees;
+	std::shared_ptr<const rv::Surroundings> Around;
+	std::shared_ptr<const std::vector<rv::TownSpot>> Towns;
+	std::shared_ptr<const std::map<uint32_t, int>> Life;     ///< How busy each industry is.
+	rv::SitesPtr Sites;
+	rv::LayoutPtr Layout;
+	rv::RailsPtr Rails;                                      ///< Signals, depots and waypoints.
+	rv::TracksPtr Tracks;
+	double Longest = 0;                                      ///< Metres, of the player's own trains.
+	uint64 Tick = 0;
+	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Ui[RV_PANES]; ///< The open windows of the library Ui, made between two steps.
+	uint32 UiVersion[RV_PANES] = {};
+	TArray<FRvTrainView> Fleet;
+	std::shared_ptr<const std::map<uint32_t, bool>> Green;   ///< The signals that show green.
+	std::vector<rv::Wreck> Wrecks;
+	TMap<uint32, uint32> Held;                               ///< Beams and guideways that a train has claimed, with that train. For switches.
+	rv::LanesPtr Lanes;                                      ///< Null in the test region.
+	TArray<FRvRoadView> Wheels;                              ///< Vehicles of companies in order of their numbers, then the cars near the camera in order of theirs.
+	TSharedPtr<const TArray<FRvGate>, ESPMode::ThreadSafe> Gates;
+	TSharedPtr<const TArray<FRvLampArm>, ESPMode::ThreadSafe> Arms;
+	TArray<uint8> Lamps;                  ///< For each arm: 0 no lights or far away, 1 red, 2 green.
+	rv::HarboursPtr Harbours;             ///< Shipyards and buoys. Null in the test region.
+	rv::ChartPtr Chart;                   ///< Where ships can go.
+	TArray<FRvShipView> Ships;
+	TArray<FRvPlaneView> Planes;
+	TArray<FRvAirWreck> AirWrecks;
+	TArray<FRvLeafView> Leaves;           ///< All parts of bridges that open.
+	TArray<FRvSluice> Sluices;            ///< Only the locks with ships, or with water that is not low yet.
+	TSet<uint32> DoorsWanted;             ///< Depots beside a road where a vehicle drives in or out.
+	TBitArray<> Shut;                                        ///< For each of the gates.
+	std::vector<rv::RoadWreck> RoadWrecks;
+	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> Infos;
+	TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> Books;
+	std::vector<rv::Train> Trains;
+	int32 Day = 0;                                           ///< Of the money clock.
+	rv::Date Date;
+	int64 Cash = 0, Loan = 0;                                ///< Cents.
+	bool bUnlimited = false;                                 ///< The company may go below zero.
+	std::string Company;
+	rv::News News;                                           ///< The newest line for the player. Its id is 0 when there is none.
+};

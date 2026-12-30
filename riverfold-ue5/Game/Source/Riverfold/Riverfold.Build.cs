@@ -12,6 +12,8 @@ public class Riverfold : ModuleRules
 		CppCompileWarningSettings.ShadowVariableWarningLevel = WarningLevel.Off;
 		PublicIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../Sim/include")));
 		PublicIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../Art/include")));
+		PublicIncludePaths.Add(Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../Ui/include")));
+		PublicSystemLibraries.Add("ws2_32.lib");
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "RenderCore", "RHI" });
 	}
 }
