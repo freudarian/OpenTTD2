@@ -277,17 +277,20 @@ When neither loading waited, the driver knew this package already, because no ma
 
 ## Version 36, so far
 
-Not built in Unreal yet. Version 35 is 0ca18fb16. **All assets again** (`dev.sh assets`): new materials M_Ditch and M_GrassWind, more numbers in MPC_Sky.
+Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build on Windows. **All assets again** (`dev.sh assets`): new materials M_Ditch and M_GrassWind, more numbers in MPC_Sky.
 
 | What | Where | How to see it |
 | --- | --- | --- |
 | Grass near the camera moves in the wind; ditches, harbours the right way round, squares before stations, round ends of streets, town entrances, tunnel mouths, white steam and more (from the models thread) | [look.md](look.md), a switch for each | `Scripts/dev.sh cheap still -RvLow` measures the wind in the grass |
 | The same picture with less work for the graphics card (from the models thread) | [near.md](near.md), "Work that nobody sees" | `Scripts/dev.sh cheap unseen -RvOnly=ground+again+hidden+deck+unseen` |
 | The land goes on beyond the edge of the map (from the maps thread) | `MakeLand` in `RvWorld.cpp`, [maps.md](maps.md) | fly to a corner of the map: no stripes |
-| Room for airports and room for ships as colours on the land (from the maps thread) | `Ui/src/wash.cpp` | the button "What to see"; `dev.sh checks` presses all of them |
+| Room for airports, room for ships, lines of height and where you may drive as colours on the land (from the maps thread) | `Ui/src/wash.cpp` | the button "What to see"; `dev.sh checks` presses all of them |
 | A lost train, bus or truck names the cause, and "Where" goes there (from the maps thread) | `SimLost.cpp` is a new file | take a piece out of a track that a train needs |
+| Queues at docks, runways and crossings; rivals search in steps; an airport can become a larger kind; the camera waits at the door of a depot (from the vehicles thread) | rules only, no Unreal code | a busy airport and dock at triple speed; the window of an airport offers the larger kinds |
 | Keys for the connection come from Windows itself (from the maps thread) | `bcrypt.lib` in `Riverfold.Build.cs` | playing together as before |
 | What only Windows has is asked for only there (from the models thread) | `RvPathText`, [mac.md](mac.md) | the buttons for the folders MP3, Files and Reports still open them |
+
+`strict.sh` now also finds a number that becomes a bool (C4800), a name of `[A, B]` in a lambda inside a lambda (C3493), and a function of the models that only the editor builds. It needs `clang-tidy` and takes about four minutes.
 
 ## Version 35, closed for new features
 
