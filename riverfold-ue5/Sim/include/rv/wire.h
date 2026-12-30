@@ -45,6 +45,9 @@ public:
 	void Send(uint32_t line, std::vector<uint8_t> bytes);
 	void Close(uint32_t line);             ///< After what was sent before, or five seconds later.
 	void Poll(const Ears &ears);           ///< Each frame: tells what has happened since the last time.
+	/** To look for a fault: from now on it writes down each step of calling, with the codes of the system. */
+	void Tell();
+	std::vector<std::string> Steps() const;
 private:
 	struct Works;
 	std::shared_ptr<Works> works;
