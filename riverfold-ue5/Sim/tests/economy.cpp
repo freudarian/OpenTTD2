@@ -769,7 +769,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xdc25b3cd0b922b34;
+	constexpr uint64_t EXPECTED = 0xc564703ee96c8aef;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));

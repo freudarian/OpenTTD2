@@ -360,7 +360,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x61c1b0af2f58b0e8;
+	constexpr uint64_t EXPECTED = 0xd7a84a6e62fbd7ab;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);
@@ -417,9 +417,49 @@ static void TestHard()
 	}
 }
 
+/** Towns between hills: farms at the outer edge, and now and then a street through a hill. */
+static void TestTunnels()
+{
+	MapChoices c;
+	c.seed = 9; c.width = c.depth = 8; c.climate = Climate::North; c.relief = Relief::Mountains; c.roughness = 80; c.first_year = 1950;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Rivals] = 0;
+	World w(g, Threads);
+	auto dug = [&] {
+		std::map<uint32_t, int> towns;
+		for (const EdgePtr &e : w.Net()->edges) {
+			if (!e || e->kind != Kind::Road) continue;
+			for (double s = 5; s < e->Length(); s += 10) if (e->InTunnel(s)) {
+				uint32_t best = 0;
+				double near = 1e9;
+				for (const auto &[id, t] : w.Cities()->list) if (const double far = (t.Centre() - e->path.At(s)).Length(); far < near) { near = far; best = id; }
+				towns[best]++;
+				break;
+			}
+		}
+		return towns;
+	};
+	Check(dug().empty(), "a new map has no tunnels");
+	for (int month = 0; month < 48; month++) {
+		for (auto &[id, t] : const_cast<Towns &>(*w.Cities()).list) t.meter += int64_t(100) * 365 * tune::DAY_TICKS * 8; // Eight more buildings a month.
+		for (int i = 0; i < World::MONTH; i++) w.Step(&Threads0);
+	}
+	int all = 0, most = 0;
+	for (const auto &[id, n] : dug()) { all += n; most = std::max(most, n - w.Cities()->list.at(id).people / 5000); }
+	Check(all > 0 && most <= 1, "some towns dig a tunnel, and none digs many", all);
+	std::map<Zone, int> zones;
+	int farms = 0;
+	for (auto &[cell, list] : w.Cities()->buildings.Cells()) for (const BuildingPtr &b : *list) { zones[b->zone]++; farms += b->zone == Zone::Outside && b->kind == BuildingKind::Farmhouse; }
+	Check(zones[Zone::Outside] > 10 && zones[Zone::Outside] < zones[Zone::Middle] && farms * 5 > zones[Zone::Outside], "farms stand where a town ends", zones[Zone::Outside]);
+	std::string why;
+	const bool sound = Healthy(w, why) && SoundTowns(w, why);
+	Check(sound, "hills " + why);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"hard", TestHard}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -148,6 +148,8 @@ struct TownLand {
 Zone ZoneAt(const TownData &town, Vec2 p);
 /** Looks for a good new street. False if there is none now. */
 bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out);
+/** A street through a hill, to land behind it where houses can stand. Seldom, because most towns have better places. */
+bool PlanTunnel(const TownLand &w, TownData &town, double reach, Plan &out);
 /** The same street again, some steps later. False when something is in the way now. */
 bool PlanAgain(const TownLand &w, const Draft &draft, Plan &out);
 /** The first streets of a new town. */

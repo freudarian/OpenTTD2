@@ -364,7 +364,7 @@ static void TestMore(Kind kind)
 	{ Given g; g.text = "Test group"; const Act a = Of(Make(*w, chosen), 27)->Do(g); Result r = Do(*w, a); Act b; b.commands = a.with_new(r.id); r = Do(*w, b); Check(r.ok && mine[0]->group && rows(fleet.With(2, int32_t(mine[0]->group))) == size_t(lists[mine[0]->list]), word + ": a new group with all that share their orders"); }
 	{ Ask g = fleet; g.window = Window::Groups; rows(g); }
 	for (int tab = 0; tab < 3; tab++) { Ask a = fleet; a.window = Window::Vehicle; a.about = mine[0]->id; a.tab = tab; const Sheet s = Make(*w, a); if (const std::string bad = Wrong(s, a); !bad.empty()) Check(false, word + ": " + bad); Keep(s, "vehicle-" + word + std::to_string(tab)); }
-	/* Expected at its stops: it comes about then. */
+	/* Expected at its stops: it comes there, later when it first waits for a full load. */
 	{
 		int known = 0;
 		const Unit *u = nullptr;
@@ -374,7 +374,7 @@ static void TestMore(Kind kind)
 		const Dispatch::Scene scene{const_cast<Economy &>(*w->Money()), const_cast<Stations &>(*w->Stops()), place};
 		for (const Unit *x : mine) if (x->state == TrainState::Driving) { const auto e = all.Expected(*x, scene); for (size_t i = 0; i < e.size(); i++) if (e[i] >= 0) { known++; if (int(i) != x->order && !u && e[i] - w->tick > 200) { u = x; at = i; when = e[i]; } } }
 		Check(known > 0, word + ": when they are expected", known);
-		if (u) { const uint32_t id = u->id; const int64_t begin = w->tick; int64_t came = -1; for (int i = 0; i < 40000 && came < 0; i++) { w->Step(&threads); const Unit *x = nullptr; all.LookAll([&](const Unit &y, Vec3) { if (y.id == id) x = &y; }); if (!x) break; if (x->state == TrainState::AtStation && x->order == int(at)) came = w->tick; } w->changed.clear(); std::printf("     expected after %d ticks, came after %d\n", int(when - begin), int(came - begin)); Check(came > 0, word + ": and it comes there"); }
+		if (u) { const uint32_t id = u->id; const int64_t begin = w->tick; int64_t came = -1; for (int i = 0; i < 90000 && came < 0; i++) { w->Step(&threads); const Unit *x = nullptr; all.LookAll([&](const Unit &y, Vec3) { if (y.id == id) x = &y; }); if (!x) break; if (x->state == TrainState::AtStation && x->order == int(at)) came = w->tick; } w->changed.clear(); std::printf("     expected after %d ticks, came after %d\n", int(when - begin), int(came - begin)); Check(came > 0, word + ": and it comes there"); }
 	}
 	/* Sent to a depot, and renewed there at once. */
 	{

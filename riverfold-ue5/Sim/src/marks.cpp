@@ -140,7 +140,7 @@ std::string KeepsMark(const Landmark &l, uint8_t company, bool free)
 {
 	if (free) return "";
 	if (l.company && l.company != company) return "This belongs to another company.";
-	if (SpecOf(l.kind).remove) return "";
+	if (SpecOf(l.kind).remove || (company && l.company == company)) return ""; // Whoever placed it can always take it away.
 	return (l.kind == LandmarkKind::Lighthouse ? "The lighthouse shows all ships the way" : l.kind == LandmarkKind::Transmitter ? "The whole region listens to this transmitter" : l.name + " belongs to the landscape") + std::string(". It has to stay.");
 }
 

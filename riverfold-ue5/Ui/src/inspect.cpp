@@ -571,7 +571,7 @@ bool Small(Making &m)
 /* ---------------------------------------------------------------- Towns, industries and the land */
 
 const char *const WORK[] = {"Being built", "Working", "Waiting for supplies", "Full", "Resting"};
-const char *const ZONES[] = {"The heart of the town", "Centre", "Between centre and edge", "Edge"};
+const char *const ZONES[] = {"The heart of the town", "Centre", "Between centre and edge", "Edge", "Where the town ends"};
 const char *const PATTERNS[] = {"Loose", "Joined", "Small blocks", "Large blocks"};
 const char *const SIZES[] = {"Hamlet", "Village", "Town", "City"};
 const char *const TREES[] = {"Round", "Tall", "Pine", "Bush", "Willow", "Spruce", "Birch", "Palm", "Acacia", "Cactus", "Jungle tree", "Lolly", "Cone"};

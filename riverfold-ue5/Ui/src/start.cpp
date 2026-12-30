@@ -128,6 +128,70 @@ static Knob MapKnob(const MapChoices &map, int32_t id, const char *name, const c
 	return k;
 }
 
+/** The choices on one page of that window. */
+std::vector<Knob> KnobsOfNew(const Shelf &shelf, const Ask &ask)
+{
+	const MapChoices &m = shelf.map, usual;
+	const int32_t tab = ask.tab;
+	std::vector<Knob> all;
+	auto add = [&](int32_t id, const char *name, const char *help, int32_t value, int32_t normal, std::vector<const char *> words, void (*change)(MapChoices &, int32_t)) -> Knob & { all.push_back(MapKnob(m, id, name, help, value, normal, std::move(words), change)); return all.back(); };
+	const std::vector<Knob> rules = KnobsOf(nullptr, shelf.settings, shelf.towns, ask);
+	auto rule = [&](int32_t id) { for (const Knob &k : rules) if (k.id == id) { all.push_back(k); all.back().why.clear(); } };
+	auto size = [](int32_t km) { int32_t i = 0; while (i < 4 && SIZES[i] < km) i++; return i; };
+	const std::vector<const char *> kilometres{"2 km", "4 km", "8 km", "16 km", "32 km"}, amounts{"None", "Few", "Normal", "Many"};
+	switch (tab) {
+		case 0:
+			add(200, "From west to east", "How large the map is.", size(m.width), size(usual.width), kilometres, [](MapChoices &c, int32_t v) { c.width = SIZES[v]; });
+			add(201, "From south to north", "It need not be a square.", size(m.depth), size(usual.depth), kilometres, [](MapChoices &c, int32_t v) { c.depth = SIZES[v]; });
+			add(202, "Land", "How high the hills are.", int32_t(m.relief), int32_t(usual.relief), {"Flat", "Hills", "Mountains", "High mountains"}, [](MapChoices &c, int32_t v) { c.relief = Relief(v); });
+			add(203, "Climate", "It decides the weather, the industries and the houses.", int32_t(m.climate), int32_t(usual.climate), {"Mild", "North, with snow", "South, with desert", "Toy land"}, [](MapChoices &c, int32_t v) { c.climate = Climate(v); });
+			add(204, "Roughness", "Smooth slopes, or many small bumps.", m.roughness, usual.roughness, {}, [](MapChoices &c, int32_t v) { c.roughness = uint8_t(v); });
+			add(205, "Variety", "How different one region is from another.", m.variety, usual.variety, {}, [](MapChoices &c, int32_t v) { c.variety = uint8_t(v); });
+			add(206, "Snow", "How much of the land lies in the snow.", m.snow, usual.snow, {}, [](MapChoices &c, int32_t v) { c.snow = uint8_t(v); }).why = m.climate == Climate::North ? "" : "Only in the north.";
+			add(207, "Desert", "How much of the land is desert.", m.desert, usual.desert, {}, [](MapChoices &c, int32_t v) { c.desert = uint8_t(v); }).why = m.climate == Climate::South ? "" : "Only in the south.";
+			break;
+		case 1: {
+			int32_t side = 0;
+			for (int32_t i = 0; i < int32_t(std::size(SIDES)); i++) if (SIDES[i] == m.sea_sides) side = i;
+			add(210, "Sea", "About how much of the map is sea.", m.sea, usual.sea, {}, [](MapChoices &c, int32_t v) { c.sea = uint8_t(v); });
+			add(211, "The sea lies", "At which sides of the map.", side, 0, {"By chance", "At no side", "All around", "North", "East", "South", "West", "North and south", "East and west"}, [](MapChoices &c, int32_t v) { c.sea_sides = uint8_t(SIDES[v]); });
+			add(212, "Rivers", "Ships can use the wide ones.", int32_t(m.rivers), int32_t(usual.rivers), amounts, [](MapChoices &c, int32_t v) { c.rivers = Amount(v); });
+			add(213, "Lakes", "Water between the hills.", int32_t(m.lakes), int32_t(usual.lakes), amounts, [](MapChoices &c, int32_t v) { c.lakes = Amount(v); });
+			add(214, "Wetlands", "Soft ground. Building there costs more.", int32_t(m.wetlands), int32_t(usual.wetlands), amounts, [](MapChoices &c, int32_t v) { c.wetlands = Amount(v); });
+			add(215, "Trees", "Woods, and trees between the fields.", int32_t(m.trees), int32_t(usual.trees), amounts, [](MapChoices &c, int32_t v) { c.trees = Amount(v); });
+			break;
+		}
+		case 2:
+			add(220, "Towns", "How many there are in the beginning.", int32_t(m.towns), int32_t(usual.towns), amounts, [](MapChoices &c, int32_t v) { c.towns = Amount(v); });
+			add(221, "Large towns", "How many of them are cities.", m.cities == 255 ? 0 : std::min<int32_t>(m.cities, 8) + 1, 0, {"What fits the map", "None", "1", "2", "3", "4", "5", "6", "7", "8"}, [](MapChoices &c, int32_t v) { c.cities = uint8_t(v ? v - 1 : 255); });
+			add(222, "Names of places", "In which language towns have their names.", int32_t(m.names), int32_t(usual.names), {"English", "Dutch", "German", "French", "Nordic", "Spanish", "Invented"}, [](MapChoices &c, int32_t v) { c.names = NameStyle(v); });
+			add(223, "Industries", "How many there are in the beginning.", int32_t(m.industries), int32_t(usual.industries), amounts, [](MapChoices &c, int32_t v) { c.industries = Amount(v); });
+			rule(int32_t(Setting::Industries) + 1); rule(int32_t(Setting::Production) + 1);
+			rule(100); rule(101); rule(102);
+			break;
+		default:
+			for (Setting which : {Setting::FirstYear, Setting::LastYear, Setting::DayLength, Setting::StartLoan, Setting::Unlimited, Setting::Creative, Setting::Rivals, Setting::RivalSkill, Setting::RivalNature, Setting::RivalMonths}) rule(int32_t(which) + 1);
+			break;
+	}
+	if (m.picture) {
+		if (tab == 0) {
+			const HeightPicture &p = *m.picture;
+			int32_t top = 0;
+			for (int32_t i = 1; i < int32_t(std::size(TOPS)); i++) if (std::abs(TOPS[i] - p.highest) < std::abs(TOPS[top] - p.highest)) top = i;
+			std::vector<Knob> own;
+			std::swap(own, all);
+			add(230, "Highest place", "How high the lightest part of the picture is.", top, 5, {"50 m", "100 m", "150 m", "200 m", "300 m", "400 m", "600 m", "800 m", "1,000 m", "1,500 m", "2,000 m", "3,000 m"}, [](MapChoices &c, int32_t v) { WithPicture(c, [v](HeightPicture &x) { x.highest = TOPS[v]; }); });
+			Knob &sea = add(231, "Water", "The dark part of the picture that lies under water.", (p.sea_level * 100 + 32767) / 65535, 1, {}, [](MapChoices &c, int32_t v) { WithPicture(c, [v](HeightPicture &x) { x.sea_level = uint16_t(v * 65535 / 100); }); });
+			sea.most = 90; sea.step = 1;
+			add(232, "Turned", "Which side of the picture is north.", p.turns % 4, 0, {"As it is", "A quarter to the left", "Upside down", "A quarter to the right"}, [](MapChoices &c, int32_t v) { if ((c.picture->turns ^ v) & 1) std::swap(c.width, c.depth); WithPicture(c, [v](HeightPicture &x) { x.turns = uint8_t(v); }); });
+			all.insert(all.end(), own.begin(), own.end());
+		}
+		for (Knob &k : all) for (int32_t id : {202, 205, 210, 211, 213}) if (k.id == id) k.why = "The picture decides this.";
+	}
+	if (int32_t(m.names) > 6) for (Knob &k : all) if (k.id == 222) { k.words.push_back("From an add-on"); k.value = k.most = 7; }
+	return all;
+}
+
 Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 {
 	Ask ask = given;
@@ -193,62 +257,7 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 	for (int i = 0; i < 4; i++) { Ask then = ask; then.tab = i; then.from = 0; Button b = Press(10 + i, ICONS[i], NAMES[i], TIPS[i], Go(then)); b.pressed = ask.tab == i; b.shape = Shape::Tab; tabs.buttons.push_back(b); }
 	s.parts.push_back(tabs);
 
-	std::vector<Knob> all;
-	auto add = [&](int32_t id, const char *name, const char *help, int32_t value, int32_t normal, std::vector<const char *> words, void (*change)(MapChoices &, int32_t)) -> Knob & { all.push_back(MapKnob(m, id, name, help, value, normal, std::move(words), change)); return all.back(); };
-	const std::vector<Knob> rules = KnobsOf(nullptr, shelf.settings, shelf.towns, ask);
-	auto rule = [&](int32_t id) { for (const Knob &k : rules) if (k.id == id) { all.push_back(k); all.back().why.clear(); } };
-	auto size = [](int32_t km) { int32_t i = 0; while (i < 4 && SIZES[i] < km) i++; return i; };
-	const std::vector<const char *> kilometres{"2 km", "4 km", "8 km", "16 km", "32 km"}, amounts{"None", "Few", "Normal", "Many"};
-	switch (ask.tab) {
-		case 0:
-			add(200, "From west to east", "How large the map is.", size(m.width), size(usual.width), kilometres, [](MapChoices &c, int32_t v) { c.width = SIZES[v]; });
-			add(201, "From south to north", "It need not be a square.", size(m.depth), size(usual.depth), kilometres, [](MapChoices &c, int32_t v) { c.depth = SIZES[v]; });
-			add(202, "Land", "How high the hills are.", int32_t(m.relief), int32_t(usual.relief), {"Flat", "Hills", "Mountains", "High mountains"}, [](MapChoices &c, int32_t v) { c.relief = Relief(v); });
-			add(203, "Climate", "It decides the weather, the industries and the houses.", int32_t(m.climate), int32_t(usual.climate), {"Mild", "North, with snow", "South, with desert", "Toy land"}, [](MapChoices &c, int32_t v) { c.climate = Climate(v); });
-			add(204, "Roughness", "Smooth slopes, or many small bumps.", m.roughness, usual.roughness, {}, [](MapChoices &c, int32_t v) { c.roughness = uint8_t(v); });
-			add(205, "Variety", "How different one region is from another.", m.variety, usual.variety, {}, [](MapChoices &c, int32_t v) { c.variety = uint8_t(v); });
-			add(206, "Snow", "How much of the land lies in the snow.", m.snow, usual.snow, {}, [](MapChoices &c, int32_t v) { c.snow = uint8_t(v); }).why = m.climate == Climate::North ? "" : "Only in the north.";
-			add(207, "Desert", "How much of the land is desert.", m.desert, usual.desert, {}, [](MapChoices &c, int32_t v) { c.desert = uint8_t(v); }).why = m.climate == Climate::South ? "" : "Only in the south.";
-			break;
-		case 1: {
-			int32_t side = 0;
-			for (int32_t i = 0; i < int32_t(std::size(SIDES)); i++) if (SIDES[i] == m.sea_sides) side = i;
-			add(210, "Sea", "About how much of the map is sea.", m.sea, usual.sea, {}, [](MapChoices &c, int32_t v) { c.sea = uint8_t(v); });
-			add(211, "The sea lies", "At which sides of the map.", side, 0, {"By chance", "At no side", "All around", "North", "East", "South", "West", "North and south", "East and west"}, [](MapChoices &c, int32_t v) { c.sea_sides = uint8_t(SIDES[v]); });
-			add(212, "Rivers", "Ships can use the wide ones.", int32_t(m.rivers), int32_t(usual.rivers), amounts, [](MapChoices &c, int32_t v) { c.rivers = Amount(v); });
-			add(213, "Lakes", "Water between the hills.", int32_t(m.lakes), int32_t(usual.lakes), amounts, [](MapChoices &c, int32_t v) { c.lakes = Amount(v); });
-			add(214, "Wetlands", "Soft ground. Building there costs more.", int32_t(m.wetlands), int32_t(usual.wetlands), amounts, [](MapChoices &c, int32_t v) { c.wetlands = Amount(v); });
-			add(215, "Trees", "Woods, and trees between the fields.", int32_t(m.trees), int32_t(usual.trees), amounts, [](MapChoices &c, int32_t v) { c.trees = Amount(v); });
-			break;
-		}
-		case 2:
-			add(220, "Towns", "How many there are in the beginning.", int32_t(m.towns), int32_t(usual.towns), amounts, [](MapChoices &c, int32_t v) { c.towns = Amount(v); });
-			add(221, "Large towns", "How many of them are cities.", m.cities == 255 ? 0 : std::min<int32_t>(m.cities, 8) + 1, 0, {"What fits the map", "None", "1", "2", "3", "4", "5", "6", "7", "8"}, [](MapChoices &c, int32_t v) { c.cities = uint8_t(v ? v - 1 : 255); });
-			add(222, "Names of places", "In which language towns have their names.", int32_t(m.names), int32_t(usual.names), {"English", "Dutch", "German", "French", "Nordic", "Spanish", "Invented"}, [](MapChoices &c, int32_t v) { c.names = NameStyle(v); });
-			add(223, "Industries", "How many there are in the beginning.", int32_t(m.industries), int32_t(usual.industries), amounts, [](MapChoices &c, int32_t v) { c.industries = Amount(v); });
-			rule(int32_t(Setting::Industries) + 1); rule(int32_t(Setting::Production) + 1);
-			rule(100); rule(101); rule(102);
-			break;
-		default:
-			for (Setting which : {Setting::FirstYear, Setting::LastYear, Setting::DayLength, Setting::StartLoan, Setting::Unlimited, Setting::Creative, Setting::Rivals, Setting::RivalSkill, Setting::RivalNature, Setting::RivalMonths}) rule(int32_t(which) + 1);
-			break;
-	}
-	if (m.picture) {
-		if (ask.tab == 0) {
-			const HeightPicture &p = *m.picture;
-			int32_t top = 0;
-			for (int32_t i = 1; i < int32_t(std::size(TOPS)); i++) if (std::abs(TOPS[i] - p.highest) < std::abs(TOPS[top] - p.highest)) top = i;
-			std::vector<Knob> own;
-			std::swap(own, all);
-			add(230, "Highest place", "How high the lightest part of the picture is.", top, 5, {"50 m", "100 m", "150 m", "200 m", "300 m", "400 m", "600 m", "800 m", "1,000 m", "1,500 m", "2,000 m", "3,000 m"}, [](MapChoices &c, int32_t v) { WithPicture(c, [v](HeightPicture &x) { x.highest = TOPS[v]; }); });
-			Knob &sea = add(231, "Water", "The dark part of the picture that lies under water.", (p.sea_level * 100 + 32767) / 65535, 1, {}, [](MapChoices &c, int32_t v) { WithPicture(c, [v](HeightPicture &x) { x.sea_level = uint16_t(v * 65535 / 100); }); });
-			sea.most = 90; sea.step = 1;
-			add(232, "Turned", "Which side of the picture is north.", p.turns % 4, 0, {"As it is", "A quarter to the left", "Upside down", "A quarter to the right"}, [](MapChoices &c, int32_t v) { if ((c.picture->turns ^ v) & 1) std::swap(c.width, c.depth); WithPicture(c, [v](HeightPicture &x) { x.turns = uint8_t(v); }); });
-			all.insert(all.end(), own.begin(), own.end());
-		}
-		for (Knob &k : all) for (int32_t id : {202, 205, 210, 211, 213}) if (k.id == id) k.why = "The picture decides this.";
-	}
-	if (int32_t(m.names) > 6) for (Knob &k : all) if (k.id == 222) { k.words.push_back("From an add-on"); k.value = k.most = 7; }
+	const std::vector<Knob> all = KnobsOfNew(shelf, ask);
 	Part list = KnobTable();
 	list.columns[0].title = "Choice"; list.columns[0].widest = "From south to north";
 	for (const Knob &k : all) list.rows.push_back(RowOf(k));

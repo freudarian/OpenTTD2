@@ -116,7 +116,7 @@ static void TestLines()
 			const Dispatch &all = kind == Kind::Track ? static_cast<const Dispatch &>(*w->Rail()) : static_cast<const Dispatch &>(*w->Roads());
 			for (auto &[id, l] : all.lists) {
 				const LineLook look = LookAtLine(*w, kind, id);
-				if (!look.ok) continue;
+				if (!look.ok || !look.expected) continue; // Somebody took its road away.
 				lines++;
 				const double part = look.expected ? double(look.real) / look.expected : 0;
 				/* How long others hold it up depends on the whole game. But nobody is much faster than with a free way. */

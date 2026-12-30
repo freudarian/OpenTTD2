@@ -205,7 +205,13 @@ bool World::TownBuilds(TownData &t, bool at_once)
 	};
 	if (larger_first && larger()) return true;
 	if (PlanPlot(w, t, b)) { this->Raise(b); return true; }
-	if (Plan plan; this->towns->rules.streets && PlanStreet(w, t, t.Radius() * 1.08, plan)) {
+	auto street = [&](Plan &plan) {
+		if (!this->towns->rules.streets) return false;
+		/* Few towns lie at a hill, so they look for a tunnel often and seldom find one. */
+		if (t.people >= 800 && t.random.Below(3) == 0 && PlanTunnel(w, t, t.Radius() * 1.08, plan)) return true;
+		return PlanStreet(w, t, t.Radius() * 1.08, plan);
+	};
+	if (Plan plan; street(plan)) {
 		if (at_once) { this->BuildStreet(plan); return true; }
 		std::set<int32_t> tiles;
 		for (uint32_t id : plan.fresh) for (int tile : Terrain::TilesAround(CorridorOf(*plan.after->GetEdge(id)))) tiles.insert(tile);
