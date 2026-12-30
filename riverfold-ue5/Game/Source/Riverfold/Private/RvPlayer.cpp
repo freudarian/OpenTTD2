@@ -774,7 +774,7 @@ void ARvPlayer::PressKeys(float Delta)
 			Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Fields() == OldCount + 2, TEXT("a click builds a second field for helicopters")); ChooseTool(RvLook); }});
 			Steps.Add({0.6, [=, this] {
 				/* The hangar is where the way into its place ends. */
-				if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) if (S.field.hangars) if (const FieldPtr Plan = PlanOf(S); Plan && !Plan->slots.empty())
+				if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) if (S.field.hangars) if (const FieldPtr Plan = PlanOf(S); Plan && !Plan->slots.empty() && !Plan->links[Plan->slots[0]].line.empty())
 				{
 					const Vec2 Q = Plan->links[Plan->slots[0]].line.back();
 					FVector2D At;
@@ -1032,10 +1032,10 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({5, [=] { Key(EKeys::F9, true); }, [=, this] { Key(EKeys::F9, false); Check(false, TEXT("F9 loads the game")); }});
 	}
 
-	if (KeyTime == 0) Steps[KeyStep].Begin();
+	if (KeyTime == 0 && Steps[KeyStep].Begin) Steps[KeyStep].Begin();
 	KeyTime += Delta;
 	if (KeyTime <= Steps[KeyStep].Seconds) return;
-	Steps[KeyStep].End();
+	if (Steps[KeyStep].End) Steps[KeyStep].End();
 	KeyTime = 0;
 	if (++KeyStep < Steps.Num()) return;
 	FFileHelper::SaveStringToFile(KeyReport, *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));

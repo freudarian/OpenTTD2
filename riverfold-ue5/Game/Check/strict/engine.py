@@ -125,6 +125,7 @@ H('Misc/Paths.h','struct FPaths { static FString GetExtension(const FString&, bo
 H('Modules/ModuleManager.h','struct FDefaultGameModuleImpl {}; struct FModuleManager { static FModuleManager& Get() { static FModuleManager m; return m; } FString GetModuleFilename(FName) const { return {}; } struct IModuleInterface* LoadModule(FName) { return nullptr; } }; \n#define IMPLEMENT_PRIMARY_GAME_MODULE(...)')
 H('PipelineStateCache.h','struct PipelineStateCache { static int32 NumActivePrecacheRequests() { return 0; } };')
 H('HAL/PlatformMisc.h','')
+H('HAL/PlatformStackWalk.h','struct FPlatformStackWalk { static uint32 CaptureStackBackTrace(uint64*, uint32, void* = nullptr) { return 0; } static bool ProgramCounterToHumanReadableString(int32, uint64, ANSICHAR*, SIZE_T) { return true; } };')
 H('CoreGlobals.h','inline TCHAR GErrorHist[16384] = {};')
 H('RHIGlobals.h','inline FString GRHIAdapterName, GRHIAdapterUserDriverVersion;')
 H('DynamicRHI.h','inline uint32 RHIGetGPUFrameCycles(uint32 = 0) { return 0; }')

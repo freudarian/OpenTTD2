@@ -90,6 +90,7 @@ art::CrossArt RvCrossOf(const Network& Net, const FRvJoint& J)
 	auto Free = [&Net](uint32 Id, double At) {
 		return [&Net, Id, At](double S) {
 			const Edge* E = Net.GetEdge(Id);
+			if (!E) return art::Frame{};
 			const double On = FMath::Clamp(At + S, 0.0, E->Length());
 			const Vec2 P = E->path.At(On);
 			return FrameAt({P.x, P.y, E->Z(On)}, E->path.Direction(On));
