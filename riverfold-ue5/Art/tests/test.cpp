@@ -1607,6 +1607,17 @@ void South()
 			if (p.piece >= piece::ADOBE_BLANK && p.piece <= piece::ADOBE_DOME) CHECK(std::abs(p.frame.o.x) < a.depth / 2 + .01 && std::abs(p.frame.o.y) < a.width / 2 + .01 && p.frame.o.z < a.floors * ADOBE_FLOOR + .2, "%s leaves its plot", PieceAt(p.piece).name.c_str());
 		}
 		CHECK(doors == 1 && look.still.size() < 260, "a house of the south has %d doors and %zu pieces", doors, look.still.size());
+		/* The same plot in the rainforest: one door below, and its walls, posts and veranda stay on the plot. */
+		a.dry = false; a.year = 1880 + seed * 10;
+		const TownLook hut = BuildTown(a);
+		int below = 0, roofs = 0;
+		for (const Placement &p : hut.still) {
+			below += p.piece == piece::HUT_DOOR && p.frame.o.z < 1;
+			roofs += p.piece == piece::HUT_THATCH || p.piece == piece::HUT_TIN;
+			if (p.piece >= piece::HUT_BLANK && p.piece <= piece::HUT_DECK_OPEN) CHECK(std::abs(p.frame.o.x) < a.depth / 2 + .01 && std::abs(p.frame.o.y) < a.width / 2 + .01, "%s leaves its plot", PieceAt(p.piece).name.c_str());
+			if (p.piece == piece::HUT_THATCH || p.piece == piece::HUT_TIN) { const double half = 4 * (std::abs(p.frame.x.y) > .5 ? p.stretch.x : p.stretch.y); CHECK((!a.right || p.frame.o.y + half < a.width / 2 + .01) && (!a.left || p.frame.o.y - half > -a.width / 2 - .01), "A roof hangs over the neighbour"); }
+		}
+		CHECK(below == 1 && roofs == 1 && hut.still.size() < 420, "a house of the rainforest has %d doors, %d roofs and %zu pieces", below, roofs, hut.still.size());
 	}
 	for (int i = 0; i < 400; i++) {
 		PatchArt p; p.radius = i % 60 * .1; p.seed = i; p.clime = static_cast<Clime>(i % 4); p.year = i % 2 ? 1900 : 1990;
@@ -1751,6 +1762,73 @@ static void Fences()
 		for (const Placement &p : rock) CHECK(std::abs(p.frame.o.z - ground(p.frame.o.x, p.frame.o.y)) < .15 * a.size + .05 && p.scale > .05 && std::isfinite(p.frame.x.x), "A rock in the air");
 	}
 	CHECK(BuildTrackFence({}, 1, Clime::Mild).empty(), "A fence of nothing");
+}
+
+static void Boarding()
+{
+	int with = 0;
+	for (int b = 0; b < static_cast<int>(Boat::End); b++) {
+		V3 at;
+		if (!BoardAt(static_cast<Boat>(b), at)) continue;
+		with++;
+		/* Something of the ship is right below the feet. */
+		double best = 9;
+		BoatArt art; art.boat = static_cast<Boat>(b); std::vector<Placement> all; PoseBoat(art, {}, all);
+		for (const Placement &p : all) if (p.piece == piece::OTTER + b) for (const Triangle &t : MakePiece(p.piece).triangles) {
+			const V3 q = p.frame.At((t.p[0] + t.p[1] + t.p[2]) * (1.0 / 3)), one = p.frame.At(t.p[0]), two = p.frame.At(t.p[1]), three = p.frame.At(t.p[2]);
+			const double low = std::min({one.z, two.z, three.z}), high = std::max({one.z, two.z, three.z});
+			if (at.x > std::min({one.x, two.x, three.x}) - .3 && at.x < std::max({one.x, two.x, three.x}) + .3 && at.y > std::min({one.y, two.y, three.y}) - .3 && at.y < std::max({one.y, two.y, three.y}) + .3) best = std::min(best, std::max({0.0, low - at.z, at.z - high}));
+			(void)q;
+		}
+		CHECK(best < .3, "The gangway of %s ends %.2f m from its deck", PieceAt(piece::OTTER + b).name.c_str(), best);
+	}
+	CHECK(with == 5, "%d ships with a gangway", with);
+	/* Cranes stop where they are at rest, without a jump. */
+	DockArt d; d.size = 3; d.length = 150;
+	std::vector<Placement> rest, end, slow;
+	PoseDockCranes(d, {}, 0, rest); PoseDockCranes(d, {}, 77, end, 0); PoseDockCranes(d, {}, 77, slow, .02);
+	CHECK(rest.size() == end.size() && rest.size() >= 8, "%zu parts of cranes", rest.size());
+	for (size_t i = 0; i < rest.size(); i++) CHECK(Len(rest[i].frame.o - end[i].frame.o) < .01 && Len(slow[i].frame.o - end[i].frame.o) < .2, "A crane jumps");
+}
+
+static void StreetLamps()
+{
+	/* Each has its light in the glass and high enough, and hangs over the road or stands straight. */
+	std::set<int> all;
+	for (int year = 1850; year < 2060; year += 5) for (Clime clime : {Clime::Mild, Clime::Toy}) all.insert(LampOf(year, clime));
+	CHECK(all.size() == 5, "%zu street lamps", all.size());
+	for (int lamp : all) {
+		std::vector<NightLight> lights;
+		const Placement p{lamp, {}, 1, {1, 1, 1}, {1, 1, 1}};
+		LampsOf({&p, 1}, {}, lights);
+		CHECK(!lights.empty(), "%s gives no light", PieceAt(lamp).name.c_str());
+		bool near = false;
+		for (const Triangle &t : MakePiece(lamp).triangles) if (t.paint.surface == Surface::Lamp) for (const NightLight &l : lights) near |= Len(t.p[0] - l.at) < 1.1;
+		CHECK(near, "The light of %s is not at its lamp", PieceAt(lamp).name.c_str());
+	}
+}
+
+static void Verges()
+{
+	auto ground = [](double x, double y) { return 3 * std::sin(x * .02) + 2 * std::sin(y * .03); };
+	int kinds[piece::COUNT] = {};
+	for (int k = 0; k < 480; k++) {
+		VergeArt a;
+		a.kind = static_cast<VergeArt::Kind>(k % 3); a.clime = static_cast<Clime>(k / 3 % 4); a.dry = k / 12 % 2; a.side = k / 24 % 2; a.year = 1880 + k / 48 * 15; a.lit = k % 2; a.seed = k / 48 * 77 + k;
+		a.strip = k % 3 == 0 ? 1.2 : k % 3 == 1 ? 3 : 1.5; a.length = 30 + k * 2; a.ground = ground;
+		a.along = [&](double s) { Frame f; f.o = {0, s, ground(0, s) + .1}; f.x = {-1, 0, 0}; f.y = {0, -1, 0}; return f; };
+		a.taken = [&](double, double y, double room) { return std::abs(y - 60) < room + 4; };
+		const std::vector<Placement> all = BuildVerge(a), same = BuildVerge(a);
+		CHECK(!all.empty() && all.size() == same.size() && all.size() < a.length * 1.5 + 12, "%zu things beside %.0f m of road", all.size(), a.length);
+		for (const Placement &p : all) {
+			kinds[p.piece]++;
+			const double x = -p.frame.o.x + a.strip; // From the asphalt.
+			CHECK(x > .2 && x < a.strip + 5, "%s stands %.1f m from the asphalt", PieceAt(p.piece).name.c_str(), x);
+			CHECK(std::abs(p.frame.o.z - ground(p.frame.o.x, p.frame.o.y)) < .5 && p.frame.z.z > .7 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .99, "%s off the ground", PieceAt(p.piece).name.c_str());
+			CHECK(std::abs(p.frame.o.y - 60) > 2 || p.piece == piece::CRASH_END, "%s stands in the gate, %.1f", PieceAt(p.piece).name.c_str(), p.frame.o.y);
+		}
+	}
+	for (int i = piece::FIELD_HEDGE; i <= piece::TALL_LAMP; i++) CHECK(kinds[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 }
 
 /** From far away the game leaves out loose straw. What is below it must be a closed roof. */
@@ -1932,6 +2010,9 @@ int main()
 	Shores();
 	Builds();
 	Fences();
+	Verges();
+	StreetLamps();
+	Boarding();
 	Thatched();
 	Greens();
 	FarTowns();

@@ -191,7 +191,8 @@ void Gardener::Bounds()
 	if (this->art.clime == Clime::Cold && this->fence == piece::HEDGE) this->fence = piece::PICKETS;
 	if (this->art.clime == Clime::Toy) { constexpr uint32_t CANDY[] = {0xF28FB0, 0x7FCBE0, 0xF6D35A, 0x9ADB8C}; this->fence = piece::PICKETS; this->paint = Rgb(CANDY[this->r.Below(4)]); }
 	if (this->fence == piece::HEDGE || this->fence == piece::GARDEN_WALL) this->paint = WHITE;
-	if (this->art.clime == Clime::Hot) { constexpr uint32_t MUD[] = {0xF1E2C6, 0xE6CB9C, 0xDDB88C, 0xF4EDDF}; this->fence = piece::MUD_WALL; this->paint = Rgb(MUD[this->r.Below(4)]); }
+	if (this->art.clime == Clime::Hot && !this->art.dry && !court) { this->fence = kind < .5 ? piece::HEDGE : kind < .8 ? piece::PICKETS : piece::PLANK_FENCE; if (this->fence == piece::HEDGE) this->paint = WHITE; }
+	if (this->art.clime == Clime::Hot && this->art.dry) { constexpr uint32_t MUD[] = {0xF1E2C6, 0xE6CB9C, 0xDDB88C, 0xF4EDDF}; this->fence = piece::MUD_WALL; this->paint = Rgb(MUD[this->r.Below(4)]); }
 	const double x0 = this->art.x0, x1 = this->art.x1, y0 = this->art.y0 + .06, y1 = this->art.y1 - .06;
 	this->Fence({x0, y1, 0}, {x0, y0, 0}, this->fence, this->paint);
 	this->Fence({x0, y0, 0}, {x1, y0, 0}, this->fence, this->paint);
@@ -334,7 +335,7 @@ std::vector<Placement> Gardener::Run()
 {
 	if (this->art.use == YardUse::None || this->Deep() < 2.4 || this->Wide() < 3) return {};
 	this->Bounds();
-	if (this->art.clime == Clime::Hot) this->Oasis(); else if (this->art.use == YardUse::Court) this->Court(); else this->Garden();
+	if (this->art.clime == Clime::Hot && this->art.dry) this->Oasis(); else if (this->art.use == YardUse::Court) this->Court(); else this->Garden();
 	return std::move(this->out);
 }
 
@@ -369,7 +370,7 @@ std::vector<Placement> BuildPavement(const PavementArt &art)
 	for (int i = 0; i <= count; i++) {
 		const double s = from + i * step;
 		/* A lamp every 20 to 25 m, and at least one on a short street. */
-		if (i % 3 == std::min(1, count)) { if (art.lamps) put(piece::STREET_LAMP, s, .42, 0, 1); if (r.Chance(.35)) put(piece::LITTER, s + 1.1, .45, 0, 1, bin); continue; }
+		if (i % 3 == std::min(1, count)) { if (art.lamps) put(LampOf(art.year, art.clime), s, .42, 0, 1); if (r.Chance(.35)) put(piece::LITTER, s + 1.1, .45, 0, 1, bin); continue; }
 		if (i % 3 == 2 && r.Chance(.35)) { if (put(piece::PLANTER, s, .48, 0, .8)) continue; }
 		if (!art.trees) continue;
 		if (put(piece::TREE_GRATE, s, .50, 0, .62)) {
@@ -493,7 +494,7 @@ void Greener::Fence(double hx, double hy, int which, V3 tint)
 /** What grows by itself at the edges. */
 void Greener::Wild(int count)
 {
-	const bool hot = this->art.clime == Clime::Hot;
+	const bool hot = this->art.clime == Clime::Hot && this->art.dry;
 	for (int i = 0; i < count; i++) {
 		const double a = this->r.In(0, 2 * Pi), q = this->R * std::sqrt(this->r.In(.5, .95)), kind = this->r.Unit(), turn = this->r.In(0, 2 * Pi), size = this->r.In(.7, 1.15);
 		const int which = hot ? (kind < .5 ? piece::DUNE_GRASS : kind < .8 ? piece::BUSH : piece::CACTUS) : kind < .36 ? piece::FLOWERS : kind < .66 ? piece::BUSH : kind < .86 ? piece::FERN : piece::HAZEL;
@@ -507,7 +508,7 @@ std::vector<Placement> Greener::Run()
 	constexpr uint32_t PAINTS[] = {0x8FB3C4, 0xC96F55, 0x7E9E6E, 0xE0B75A, 0xF3EBDD}, SHEDS[] = {0xC08D58, 0x8FB3C4, 0xA9BF9A, 0xC96F55, 0x7A5A41};
 	const V3 paint = Rgb(PAINTS[this->r.Below(5)]);
 	const double R = this->R;
-	const bool hot = this->art.clime == Clime::Hot, cold = this->art.clime == Clime::Cold;
+	const bool hot = this->art.clime == Clime::Hot && this->art.dry, cold = this->art.clime == Clime::Cold;
 	const int crossing = hot ? piece::MOSAIC : piece::PATIO;
 	switch (this->what) {
 		case Green::Tree:
@@ -669,7 +670,7 @@ V3 RoofTint(uint64_t town, uint64_t seed, bool slate)
 	return V3{want.x / has.x, want.y / has.y, want.z / has.z} * r.In(.90, 1.10);
 }
 
-std::vector<Placement> SampleQuarter(bool rich, uint64_t seed, Clime clime, int year)
+std::vector<Placement> SampleQuarter(bool rich, uint64_t seed, Clime clime, int year, bool dry)
 {
 	std::vector<Placement> out;
 	Random r(seed);
@@ -689,7 +690,7 @@ std::vector<Placement> SampleQuarter(bool rich, uint64_t seed, Clime clime, int 
 			h.art.front = shop ? .3 : r.In(2.4, 3.6);
 			h.art.town = rich ? 6 : 0;
 			h.art.yard = rich;
-			h.art.varied = rich; h.art.clime = clime; h.art.year = year;
+			h.art.varied = rich; h.art.clime = clime; h.art.dry = dry; h.art.year = year;
 			const double away = 5.4 + h.art.front + k.depth / 2, middle = y + k.width / 2;
 			/* Rows: the far side of the street, and two rows with their backs to each other. */
 			h.art.frame.o = {row == 0 ? away : row == 1 ? -away : -54 + away, middle, 0};
@@ -710,7 +711,7 @@ std::vector<Placement> SampleQuarter(bool rich, uint64_t seed, Clime clime, int 
 		std::vector<Lot> near = lots;
 		near.erase(near.begin() + static_cast<long>(i));
 		YardArt yard = YardOf(lots[i], near, taken);
-		yard.seed = all[i].art.seed; yard.clime = clime; yard.year = year;
+		yard.seed = all[i].art.seed; yard.clime = clime; yard.dry = dry; yard.year = year;
 		const std::vector<Placement> more = BuildYard(yard);
 		out.insert(out.end(), more.begin(), more.end());
 	}

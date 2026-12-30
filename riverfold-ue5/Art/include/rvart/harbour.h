@@ -17,8 +17,9 @@ struct DockArt {
 };
 /** Origin: the middle of the side where ships lie, at the height of the deck. x points to the water, and y along it. */
 WorksLook BuildDock(const DockArt &dock, const Frame &frame);
-/** Cranes of a large dock: always the same number of pieces. `work` in seconds since they began for the ship that lies there, 0 at rest. Then their arms lie along the quay, out of the way of ships. */
-void PoseDockCranes(const DockArt &dock, const Frame &frame, double work, std::vector<Placement> &out);
+/** Cranes of a large dock: always the same number of pieces. `work` in seconds since they began for the ship that lies there, 0 at rest. Then their arms lie along the quay, out of the way of ships.
+ * `share`: 0 at rest to 1 at work, for a slow end when the ship leaves. Below 0 it follows from the first ten seconds of `work`. */
+void PoseDockCranes(const DockArt &dock, const Frame &frame, double work, std::vector<Placement> &out, double share = -1);
 /** Bridge for people from the quay to the door of a ship. */
 void PoseGangway(V3 quay, V3 ship, std::vector<Placement> &out);
 

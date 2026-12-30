@@ -28,6 +28,7 @@ struct FRvNearShown
 	TSharedPtr<FRvNearMemory, ESPMode::ThreadSafe> Memory = MakeShared<FRvNearMemory, ESPMode::ThreadSafe>(); ///< Belongs to the worker while Finding runs.
 	double Asked = -1e9;
 	double Slowest = 0;
+	bool bBare = false;                                 ///< Winter: the trees have no leaves.
 };
 
 /** Which pieces of a thing must be shown again. */
@@ -175,6 +176,14 @@ void ARvWorld::UpdateNear(float Delta)
 		}, UE::Tasks::ETaskPriority::BackgroundNormal);
 	}
 
+	/* In winter the trees beside roads have no leaves. */
+	if (const bool bBare = Year.leaves < 0.5; bBare != N.bBare)
+	{
+		N.bBare = bBare;
+		for (const auto& [Piece, Bare] : BareMeshes) if (UInstancedStaticMeshComponent** Part = N.Parts.Find(Piece); Part && *Part) (*Part)->SetStaticMesh(bBare ? Bare.Get() : PieceMeshes[Piece].Get());
+	}
+	const auto MeshOf = [&](int32 Piece) { const TObjectPtr<UStaticMesh>* Bare = N.bBare ? BareMeshes.Find(Piece) : nullptr; return Bare ? Bare->Get() : PieceMeshes[Piece].Get(); };
+
 	/* Put the instances of what changed, for at most a millisecond. */
 	const double Start = FPlatformTime::Seconds();
 	for (auto It = N.Changed.CreateIterator(); It && FPlatformTime::Seconds() - Start < 0.001; ++It)
@@ -186,7 +195,7 @@ void ARvWorld::UpdateNear(float Delta)
 		for (const auto& [Key, T] : N.Things) if (const TArray<FTransform>* W = T->Where.Find(k)) { Where.Append(*W); Tint.Append(T->Tint[k]); }
 		UInstancedStaticMeshComponent*& Part = N.Parts.FindOrAdd(k);
 		if (!Part && Where.IsEmpty()) continue;
-		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); }
+		if (!Part) { Part = AddInstances(MeshOf(k), {}); Part->SetNumCustomDataFloats(3); }
 		Part->ClearInstances();
 		if (Where.IsEmpty()) continue;
 		RvCheckPlaces(Part, Where);
@@ -215,7 +224,7 @@ void ARvWorld::UpdateNear(float Delta)
 		for (const auto& [k, Where] : T->Where)
 		{
 			UInstancedStaticMeshComponent*& Part = N.Parts.FindOrAdd(k);
-			if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); }
+			if (!Part) { Part = AddInstances(MeshOf(k), {}); Part->SetNumCustomDataFloats(3); }
 			FRvNearShown::FSlots& S = N.Slots.FindOrAdd(k);
 			TArray<int32>& Places = Mine.FindOrAdd(k);
 			const TArray<float>& Tint = T->Tint[k];

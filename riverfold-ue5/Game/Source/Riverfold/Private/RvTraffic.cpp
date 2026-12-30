@@ -538,6 +538,52 @@ void ARvWorld::UpdateTraffic(float Delta)
 	{
 		const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
 		std::vector<art::Placement> Out;
+		/* Cranes turn above a cargo ship at a quay, and people get a gangway: -RvNoCranes. */
+		static const bool bCranes = RvHas(TEXT("Cranes"));
+		struct FMoored { int32 Side = 1; bool bCranes = false; };
+		struct FCranes { double Time = 0, Share = 0; };
+		static TMap<uint32, FCranes> Working; // For each dock.
+		static TMap<uint32, double> CraneTime; // For each ship with cranes of its own.
+		TMap<uint32, FMoored> AtDock;
+		if (bCranes && Moment->Layout) for (const auto& [Id, S] : Moment->Layout->slabs)
+		{
+			if (!S.dock || S.rig) continue;
+			const Vec3 Mid = S.At(S.Length() / 2);
+			if (EyesTo(FVector(Mid.x, Mid.y, Mid.z)) > 3500) continue;
+			const FRvStationInfo* I = Moment->Infos ? Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; }) : nullptr;
+			const FRvDock D = RvDockOf(S, RvPaint(I ? I->Company : 1));
+			bool bBusy = false;
+			Out.clear();
+			for (const FRvShipView& V : Moment->Ships)
+			{
+				if (!V.bMoored || V.bBroken) continue;
+				/* Seen from the quay: how far its nearest side is, and where along it. */
+				const art::V3 To = art::V3{V.P.X, V.P.Y, V.Z} - D.Frame.o;
+				const double Away = art::Dot(To, D.Frame.x), On = art::Dot(To, D.Frame.y);
+				const art::Boat Boat = art::Boat(RvDrawn(Good::Ship, V.Model));
+				const art::BoatSize Size = art::SizeOf(Boat);
+				const double Gap = Away - Size.beam / 2;
+				if (Gap < -2 || Gap > 6 || FMath::Abs(On) > S.Length() / 2 + 4) continue;
+				const FVector2D Left(-V.Dir.Y, V.Dir.X);
+				const int32 Side = Left.X * D.Frame.x.x + Left.Y * D.Frame.x.y < 0 ? 1 : -1; // The quay lies to its y, or not.
+				AtDock.Add(V.Id, {Side, S.dock >= 3});
+				art::V3 Door;
+				if (RvOwnPiece(Good::Ship, V.Model)) continue;
+				if (!art::BoardAt(Boat, Door)) { bBusy = true; continue; }
+				const double DoorOn = On + Door.x * (V.Dir.X * D.Frame.y.x + V.Dir.Y * D.Frame.y.y), Across = Away - Door.y, High = V.Z + Door.z - D.Frame.o.z;
+				if (FMath::Abs(DoorOn) > S.Length() / 2 - 0.8) continue;
+				art::PoseGangway(D.Frame.At({-0.7 - FMath::Min(6.0, FMath::Abs(High) * 1.3), DoorOn, 0.05}), D.Frame.At({FMath::Max(Across, 0.3), DoorOn, High}), Out);
+			}
+			if (S.dock >= 3)
+			{
+				FCranes& C = Working.FindOrAdd(Id);
+				C.Share = FMath::Clamp(C.Share + (bBusy ? Delta : -Delta) / 10, 0.0, 1.0);
+				if (C.Share > 0) C.Time += Delta; else C.Time = 0;
+				art::PoseDockCranes(D.Art, D.Frame, C.Time, Out, C.Share);
+			}
+			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
+		for (auto It = CraneTime.CreateIterator(); It; ++It) if (!AtDock.Contains(It.Key())) It.RemoveCurrent();
 		for (const FRvShipView& V : Moment->Ships)
 		{
 			if (EyesTo(FVector(V.P, V.Z)) > 6000) continue;
@@ -553,6 +599,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			if (Cargo(V.Cargo) != NOTHING) Art.look = art::Goods(SpecOf(Cargo(V.Cargo)).look);
 			Art.goods = GoodsColour(Cargo(V.Cargo));
 			Art.fill = V.Fill; Art.travelled = Travelled; Art.time = Seconds; Art.running = !V.bMoored;
+			if (V.bMoored && bCranes) if (const FMoored* M = AtDock.Find(V.Id)) { Art.side = M->Side; if (!M->bCranes) Art.cranes = CraneTime.FindOrAdd(V.Id) += Delta; }
 			art::Frame F;
 			F.o = {P.X, P.Y, Z};
 			F.x = {Dir.X, Dir.Y, 0};

@@ -23,6 +23,8 @@ enum class Boat : uint8_t { ///< In the order of rv::ShipModels(), so that a num
 };
 struct BoatSize { double length, beam, draught, high; }; ///< Never more than in the rules. `high`: above the water.
 BoatSize SizeOf(Boat boat);
+/** Where people step on board, on the side of y: from the middle of the ship at the water. False for ships without passengers. */
+bool BoardAt(Boat boat, V3 &at);
 
 struct BoatArt {
 	Boat boat = Boat::Otter;

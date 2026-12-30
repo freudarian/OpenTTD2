@@ -289,6 +289,7 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 | Sixteen more ways to save on the sun, its shadows and the woods, all off in play | `RvCosts.cpp` | `dev.sh cheap trees -RvOnly=...` and `dev.sh cheap sun -RvOnly=...`, about ten minutes each, see [near.md](near.md); `light`, `lighter` and `trees` need the new assets |
 | Woods far away don't shine (from the models thread) | `M_Art`, `MakeMesh` | **needs `dev.sh assets`**; look at woods 1 to 3 km away under a low sun |
 | The woods follow the seasons (from the models thread) | [look.md](look.md) | **needs `dev.sh assets`** for all models |
+| Hedges, walls, rows of trees and rails beside roads between towns, wooden houses in the rainforest, street lamps of five eras, harbour cranes and gangways (from the models thread) | [gaps.md](gaps.md); `-RvNoVerges`, `-RvNoHuts`, `-RvNoCranes` | **needs `dev.sh assets`**: 22 new models; what to look at stands in gaps.md |
 | Every window has a button, and so have the things that only a letter key did | see below | the test `ui_reach` presses all buttons of the windows; look at the camera button and at Game |
 | Quicker start and loading | see below | the lines "start:" and "loading" in `Saved/slow.txt` |
 

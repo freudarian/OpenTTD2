@@ -142,4 +142,65 @@ TownLook Mason::Run()
 
 TownLook BuildAdobe(const TownArt &art) { return Mason(art).Run(); }
 
+TownLook BuildHut(const TownArt &a)
+{
+	TownLook out;
+	Random r(a.seed ^ 0x4B17);
+	constexpr uint32_t WOOD[] = {0x5FB3AE, 0xF0C65A, 0xE98A6B, 0xF5EEDD, 0x8CB86A, 0x7FA8CF, 0xC9925F, 0xB98050, 0xE7B0A0}, TIN[] = {0xB5533C, 0x7F9C8E, 0xA9ADAB, 0xC27A4E, 0x5E8A96}, CLOTH[] = {0xC9583C, 0x2F7F8A, 0xE0A63A};
+	const V3 wall = Pick(WOOD, r), frame = Rgb(0xF4EEDF);
+	const bool shop = a.kind == Town::Shop || a.kind == Town::Merchant || a.kind == Town::Workshop, tin = a.year >= 1890 && r.Chance(a.floors > 2 ? .85 : a.year < 1930 ? .3 : .55);
+	const int floors = std::clamp(a.floors, 1, 5);
+	const auto add = [&](int piece, V3 at, double yaw = 0, V3 tint = WHITE, V3 stretch = WHITE, double scale = 1) { out.still.push_back({piece, a.frame.Moved(at).Turned(yaw), scale, tint, stretch}); };
+	const auto stand = [&](int piece, double x, double y, double yaw = 0, double scale = 1, V3 tint = WHITE) { add(piece, {x, y, a.ground ? a.ground(x, y) : 0}, yaw, tint, WHITE, scale); };
+	const double deck = a.depth > 6.4 ? HUT_DEEP : 0, x0 = -a.depth / 2 + .25, x1 = a.depth / 2 - deck - (deck > 0 ? .05 : .15), y0 = -a.width / 2 + (a.left ? 0 : .35), y1 = a.width / 2 - (a.right ? 0 : .35);
+	const double lift = HUT_LIFT, wide = y1 - y0, down = a.base + .4;
+	const int bays = std::max(1, static_cast<int>(std::lround(wide / HUT_BAY))), door = bays > 2 ? 1 + r.Below(bays - 2) : r.Below(bays);
+	const double bay = wide / bays, k = bay / HUT_BAY;
+	/* Posts under the house. Between them it is open, for the water and the air. */
+	for (int i = 0; i <= bays; i++) for (double x : {x0 + .12, (x0 + x1) / 2, x1 - .12}) add(piece::HUT_POST, {x, std::clamp(y0 + i * bay, y0 + .1, y1 - .1), -down}, 0, Rgb(0xB79A78), {1.3, 1.3, down + lift});
+	for (int floor = 0; floor < floors; floor++) {
+		const double z = lift + floor * HUT_FLOOR;
+		for (int side = 0; side < 4; side++) {
+			const bool shut = (side == 1 && a.right) || (side == 3 && a.left);
+			const double yaw = side * Pi / 2, whole = side % 2 == 0 ? wide : x1 - x0;
+			const V3 at = side == 0 ? V3{x1, (y0 + y1) / 2, z} : side == 1 ? V3{(x0 + x1) / 2, y1, z} : side == 2 ? V3{x0, (y0 + y1) / 2, z} : V3{(x0 + x1) / 2, y0, z}, along{-std::sin(yaw), std::cos(yaw), 0};
+			const int count = side % 2 == 0 ? bays : std::max(1, static_cast<int>(std::lround(whole / HUT_BAY)));
+			const double w = whole / count;
+			for (int i = 0; i < count; i++) {
+				int what = !shut && r.Chance(side == 0 ? .85 : side == 2 ? .55 : .5) ? piece::HUT_WINDOW : piece::HUT_BLANK;
+				if (side == 0 && floor == 0) what = i == door ? piece::HUT_DOOR : shop ? piece::HUT_SHOP : what;
+				else if (side == 0 && i == door && deck > 0) what = piece::HUT_DOOR;
+				add(what, at + along * ((i + .5) * w - whole / 2), yaw, wall, {1, w / HUT_BAY, 1});
+			}
+		}
+		if (deck > 0) for (int i = 0; i < bays; i++) add(floor == 0 && (i == door || shop) ? piece::HUT_DECK_OPEN : piece::HUT_DECK, {x1, y0 + (i + .5) * bay, z}, 0, frame, {1, k, 1});
+	}
+	const double top = lift + floors * HUT_FLOOR;
+	for (double x : {x0, x1}) for (double y : {y0, y1}) add(piece::HUT_POST, {x, y, lift}, 0, frame, {1, 1, top - lift});
+	if (deck > 0) for (int i = 0; i <= bays; i++) for (int part = 0; part < 1; part++) add(piece::HUT_POST, {x1 + HUT_DEEP - .10, std::clamp(y0 + i * bay, y0 + .07, y1 - .07), -down}, 0, frame, {.8, .8, top + down});
+	/* The roof reaches far out, but not over a neighbour. */
+	const double out_ = tin ? .55 : .75, rx0 = x0 - std::min(out_, .5), rx1 = x1 + deck + out_ * .8, ry0 = y0 - (a.left ? 0 : out_ * .8), ry1 = y1 + (a.right ? 0 : out_ * .8), dx = rx1 - rx0, dy = ry1 - ry0;
+	const bool turned = dx > dy;
+	const double small = std::min(dx, dy), high = std::clamp(small / 8, .62, 1.25) * (tin ? .85 : 1.1);
+	add(tin ? piece::HUT_TIN : piece::HUT_THATCH, {(rx0 + rx1) / 2, (ry0 + ry1) / 2, top - .02}, turned ? Pi / 2 : 0, tin ? Pick(TIN, r) * r.In(.9, 1.1) : V3{1, 1, 1} * r.In(.82, 1.12), turned ? V3{dy / 8, dx / 8, high} : V3{dx / 8, dy / 8, high});
+	/* Steps, and life on the veranda. */
+	const double front = x1 + deck, dy_ = y0 + (door + .5) * bay;
+	add(piece::HUT_STEPS, {front, dy_, lift}, 0, Rgb(0xB79A78));
+	if (deck > 0) for (int i = 0; i < bays; i++) if (i != door) {
+		const double y = y0 + (i + .5) * bay, q = r.Unit();
+		if (q < .22) add(piece::BENCH, {x1 + .45, y, lift + .03}, 0, Pick(CLOTH, r));
+		else if (q < .45) add(piece::POTS, {x1 + 1.3, y, lift + .03}, 0, WHITE, WHITE, .8);
+		else if (q < .58) add(piece::CLAY_JARS, {x1 + .5, y, lift + .03}, 0, WHITE, WHITE, .8);
+		else if (q < .72 && floors > 1 && !shop) add(piece::LAUNDRY, {x1 + 1.0, y, lift + HUT_FLOOR + .03}, 0, WHITE, WHITE, .6);
+	}
+	/* The forest comes up to the house. */
+	if (a.front > 2) for (int i = 0; i < bays + 1; i++) {
+		const double y = y0 + r.Unit() * wide, x = front + r.In(.8, std::min(a.front, 4.0) - .4);
+		if (std::abs(y - dy_) < 1.3) continue;
+		const double q = r.Unit();
+		stand(q < .45 ? piece::FERN : q < .75 ? piece::BUSH : q < .9 ? piece::FLOWERS : piece::PALM, x, y, r.In(0, 2 * Pi), q < .45 ? r.In(1.0, 1.6) : q < .9 ? r.In(.7, 1.0) : r.In(.45, .6));
+	}
+	return out;
+}
+
 } // namespace rv::art
