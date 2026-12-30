@@ -580,7 +580,7 @@ std::string Traffic::Replace(RoadVehicle &v, Scene &scene, bool now)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
-	const Habits habit = this->habits.contains(v.company) ? rv::ItemOf(this->habits, v.company) : Habits{};
+	const Habits &habit = this->HabitsOf(v.company);
 	const bool old = now || habit.Old(day - v.built, v.Model().life);
 	Swap *rule = this->RuleFor(v, v.model, old);
 	if (!rule && !now && !(habit.renew && old)) return "";

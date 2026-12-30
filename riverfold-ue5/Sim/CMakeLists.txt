@@ -24,7 +24,7 @@ enable_testing()
 add_executable(rv_test tests/test.cpp)
 target_link_libraries(rv_test PRIVATE rv Threads::Threads)
 # Each part is a test of its own, so that ctest -j runs them at the same time.
-foreach(part math region brushes drawing wild1 wild2 wild3 wild4 wild5 same)
+foreach(part math region brushes drawing wild1 wild2 wild3 wild4 wild5 short same)
     add_test(NAME ${part} COMMAND rv_test ${part})
 endforeach()
 # Industries, cargo and money.
@@ -158,7 +158,7 @@ target_link_libraries(rv_together PRIVATE rv Threads::Threads)
 # Canals and locks: see Docs/canals.md.
 add_executable(canal_test tests/canal_test.cpp)
 target_link_libraries(canal_test PRIVATE rv Threads::Threads)
-foreach(part mouth draw cross locks river flood wild1 wild2 wild3 same)
+foreach(part mouth draw cross locks river flood wild1 wild2 wild3 wild4 wild5 wild6 same)
     add_test(NAME canal_${part} COMMAND canal_test ${part})
 endforeach()
 # Ships and water: see Docs/ships.md.
@@ -189,7 +189,7 @@ endforeach()
 
 add_executable(sky_test tests/sky_test.cpp)
 target_link_libraries(sky_test PRIVATE rv Threads::Threads)
-foreach(part fly field wild1 wild2 same)
+foreach(part fly field roof wild1 wild2 same)
     add_test(NAME sky_${part} COMMAND sky_test ${part})
 endforeach()
 # Walking to stations.

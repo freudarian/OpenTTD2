@@ -105,10 +105,13 @@ void Stations::FindWays(uint32_t key)
 			int64_t on = NO_WAY; // For somebody who sits in the vehicle when it leaves stop i.
 			for (int k = 2 * n - 1; k >= 0; k--) {
 				int i = k % n, next = (i + 1) % n;
-				uint32_t there = l.stops[next];
-				int64_t off = PlaceOf(there) == goal ? 0 : std::min(place(there) + CHANGE_TICKS, on + STAY_TICKS);
-				if (PlaceOf(there) == goal || place(there) + CHANGE_TICKS <= on + STAY_TICKS) out = there;
-				on = std::min(NO_WAY, off + RideOf(l, i));
+				const uint32_t there = l.stops[next];
+				const bool arrived = PlaceOf(there) == goal;
+				const int64_t change = arrived ? 0 : place(there) + CHANGE_TICKS;
+				const int64_t stay = on + STAY_TICKS;
+				const bool leave = arrived || change <= stay;
+				if (leave) out = there;
+				on = std::min(NO_WAY, (leave ? change : stay) + RideOf(l, i));
 				if (int64_t all = on + WaitOf(l, i); all < at(l.stops[i])) { best[l.stops[i]] = all; better = true; if (!shared.empty()) next_of[l.stops[i]] = out; }
 			}
 		}

@@ -279,6 +279,7 @@ protected:
 	/* fleet.cpp */
 	std::string NewName(uint8_t company) const;
 	bool InGroup(uint32_t group, uint32_t in) const;
+	const Habits &HabitsOf(uint8_t company) const;
 	Swap *RuleFor(const Unit &unit, uint16_t model, bool old); ///< Null when the rule waits until it is old.
 	void Tell(const Unit &unit, NewsKind kind, int weight, const std::string &text, Scene &scene) const;
 	static void NoLonger(Unit &unit) { if (unit.to_depot && (unit.caller.load == Loading::FullAll || unit.caller.load == Loading::FullAny)) unit.caller.load = Loading::Available; } ///< Called to a depot, it no longer waits for a full load.
