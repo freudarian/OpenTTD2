@@ -23,6 +23,7 @@ struct Moving {
 	double speed = 0;                      ///< Metres in a second.
 	double body = 10;                      ///< Its length, of a train not more than 100.
 	bool inside = false;                   ///< In a depot or a hangar.
+	bool aims = true;                      ///< Its direction is known. Not while all of it is behind the door of a depot.
 };
 /** @param part Of a step, from 0 to 1, that the picture is ahead. None: it no longer exists. */
 std::optional<Moving> MovingOf(const rv::World &world, uint8_t kind, uint32_t id, double part = 0);
