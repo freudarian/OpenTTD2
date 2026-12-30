@@ -42,10 +42,65 @@ static void TestRide()
 	Check(!JourneyOver({}, r).ok && !JourneyOver(Flat(100, 10), {}).ok, "nothing gives nothing");
 }
 
+/** One bus and one train, each alone on a line of its own: nothing is in the way, so they need the time that is expected. */
+static void TestAlone()
+{
+	World w = NewWorld(31, 8);
+	w.Do({1, EconomyCommand{ChangeSetting{Setting::Breakdowns, 0}}}, Threads);
+	std::string why;
+	auto all = [&](std::initializer_list<Command> commands, std::vector<uint32_t> &made) {
+		for (const Command &c : commands) { const Result r = w.Do(c, Threads); if (!r.ok) { why = r.message; return false; } made.push_back(r.id); }
+		return true;
+	};
+	/* The first place where all of it fits. */
+	auto somewhere = [&](Kind kind, double length, std::vector<uint32_t> &made, const std::function<bool(Vec2, Vec2, const Command &)> &build) {
+		for (double y = -3000; y < 3000; y += 310) for (double x = -3000; x < 3000; x += 290) {
+			const Vec2 a{x, y}, b{x + length, y};
+			if (w.land.Height(x, y) < 5 || w.land.Height(b.x, y) < 5 || !w.Net()->Near(x - 50, y - 200, x + length + 50, y + 200).empty()) continue;
+			const Command c = Line(kind, a, b);
+			if (const Plan p = MakePlan(w.land, *w.Net(), *w.Houses(), std::get<Build>(c.what).draft, w.Around().get()); !p.ok || p.tunnel_length > 0 || p.bridge_length > 0) continue;
+			if (build(a, b, c)) return true;
+			for (size_t i = 0; i < made.size(); i++) w.Do({1, Undo{}}, Threads);
+			made.clear();
+		}
+		return false;
+	};
+	auto orders = [](uint32_t from, uint32_t to) { Order there, back; there.target = to; back.target = from; return std::vector<Order>{there, back}; };
+	const int32_t year = w.Money()->Today().year;
+	std::vector<uint32_t> bus, train;
+	auto stop = [](Vec2 p) { StationDraft d; d.kind = StopKind::Bus; d.ax = Mm(p.x); d.ay = Mm(p.y); d.join = JOIN_NONE; return Command{1, BuildStation{d}}; };
+	uint16_t model = 0;
+	while (RoadModels()[model].tram || RoadModels()[model].load != Cargo::People || !OnSale(RoadModels()[model], year)) model++;
+	bool ok = somewhere(Kind::Road, 900, bus, [&](Vec2 a, Vec2 b, const Command &c) { return all({c, stop(a + Vec2{120, 5}), stop(b + Vec2{-120, 5}), {1, BuildRoads{{RoadTool::Yard, Mm(a.x + 450), Mm(a.y + 5), Rule::Auto}}}}, bus); });
+	if (ok) ok = all({{1, TrafficCommand{BuyRoad{bus[3], model}}}}, bus) && all({{1, TrafficCommand{SetOrders{bus[4], orders(bus[1], bus[2])}}}, {1, TrafficCommand{RunTrain{bus[4], true}}}}, bus);
+	Check(ok, "a road with two stops and a bus " + (ok ? "" : why));
+
+	auto station = [](Vec2 p, Vec2 q) { StationDraft d; d.ax = Mm(p.x); d.ay = Mm(p.y); d.bx = Mm(q.x); d.by = Mm(q.y); d.join = JOIN_NONE; return Command{1, BuildStation{d}}; };
+	auto named = [](const char *name) { uint16_t i = 0; while (std::strcmp(TrainModels()[i].name, name)) i++; return i; };
+	const Vec2 far{130, 0};
+	bool rails = ok && somewhere(Kind::Track, 1500, train, [&](Vec2 a, Vec2 b, const Command &) {
+		RailDraft shed;
+		shed.tool = RailTool::Depot; shed.ax = Mm(a.x - 95); shed.ay = Mm(a.y);
+		return all({station(a, a + far), station(b - far, b), Line(Kind::Track, a + far, b - far), Line(Kind::Track, a, a - Vec2{90, 0}), {1, BuildRails{shed}}}, train);
+	});
+	if (rails) rails = all({{1, TrainCommand{BuyTrain{w.Rail()->Plan()->depots.begin()->first, {named("Lantern")}, 0}}}}, train) && all({{1, TrainCommand{SetOrders{train[5], orders(train[0], train[1])}}}, {1, TrainCommand{RunTrain{train[5], true}}}}, train);
+	Check(rails, "a track with two stations and a train " + (rails ? "" : why));
+	if (!ok || !rails) return;
+
+	const Parallel parallel = Threads;
+	for (int i = 0; i < 9000; i++) { w.Step(&parallel); w.changed.clear(); }
+	for (Kind kind : {Kind::Road, Kind::Track}) {
+		const LineLook look = LookAtLine(w, kind, kind == Kind::Road ? w.Roads()->vehicles.at(bus[4]).list : w.Rail()->trains.at(train[5]).list);
+		const double part = look.expected ? double(look.real) / look.expected : 0;
+		std::printf("  %s alone: %d s expected, %d s real. %s\n", kind == Kind::Track ? "train" : "bus", look.expected, look.real, look.advice.c_str());
+		Check(look.ok && look.vehicles == 1 && part > 0.8 && part < 1.4, "alone it needs about the time that is expected", part);
+	}
+}
+
 static void TestLines()
 {
 	/* A game that was saved with vehicles of the computer. */
-	int lines = 0, near = 0, shown = 0;
+	int lines = 0, known = 0, near = 0, shown = 0;
 	for (const char *name : {"/version5.save", "/version3.save"}) {
 		std::string why;
 		std::ifstream in(std::string(DATA) + name, std::ios::binary);
@@ -61,13 +116,15 @@ static void TestLines()
 				if (!look.ok) continue;
 				lines++;
 				const double part = look.expected ? double(look.real) / look.expected : 0;
-				near += part > 0.75 && part < 1.6;
+				/* How long others hold it up depends on the whole game. But nobody is much faster than with a free way. */
+				known += look.expected > 0; near += look.expected > 0 && part > 0.75;
 				if (shown++ < 14) std::printf("  %s %u: %d vehicles, %d s expected, %d s real, room %lld. %s\n", kind == Kind::Track ? "track" : "road", id, look.vehicles, look.expected, look.real, (long long)look.room, look.advice.c_str());
 			}
 		}
 		Check(w->Digest() == before, "looking changes nothing");
 	}
-	Check(lines > 3 && near * 3 >= lines * 2, "most lines need about the time that is expected", lines ? double(near) / lines : 0);
+	Check(lines > 3 && known * 3 >= lines * 2 && near == known, "the time with a free way is known for most lines, and nobody is faster", lines ? double(known) / lines : 0);
+	TestAlone();
 }
 
 /** A free line of about this length on level land, from a on. */
