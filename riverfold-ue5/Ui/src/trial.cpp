@@ -25,11 +25,20 @@ static size_t OrdersOf(const View &v, Kind kind, uint32_t id)
 	const auto l = all.lists.find(u->list);
 	return l == all.lists.end() ? 0 : l->second.orders.size();
 }
-static std::vector<uint32_t> Own(const View &v)
+/** The places where vehicles stop. A new one near a station of the player belongs to that station, so counting stations is not enough. */
+static size_t Stops(const View &v)
 {
-	std::vector<uint32_t> out;
-	for (auto &[id, owner] : v.world.Stops()->Plan()->owners) if (owner == v.me.company) out.push_back(id);
-	return out;
+	size_t n = 0;
+	const LayoutPtr plan = v.world.Stops()->Plan();
+	for (auto &[id, b] : plan->berths) if (const auto o = plan->owners.find(b.station); o != plan->owners.end() && o->second == v.me.company) n++;
+	return n;
+}
+static uint32_t Newest(const View &v)
+{
+	const LayoutPtr plan = v.world.Stops()->Plan();
+	uint32_t last = 0, station = 0;
+	for (auto &[id, b] : plan->berths) if (const auto o = plan->owners.find(b.station); id > last && o != plan->owners.end() && o->second == v.me.company) { last = id; station = b.station; }
+	return station;
 }
 /** Where a player clicks to choose a station. */
 static std::optional<Vec2> SpotOf(const View &v, uint32_t station)
@@ -101,7 +110,7 @@ void Trial::Station(int which, std::string name)
 	this->Add(std::move(name), [this, which](const View &v) -> std::optional<Move> {
 		Move m;
 		m.what = What::Land;
-		this->before = Own(v).size();
+		this->before = Stops(v);
 		if (which == 0) this->stations.clear();
 		std::vector<std::pair<double, Vec2>> places;
 		if (this->way.size() == 1) places.push_back({0, this->way[0]});
@@ -124,10 +133,9 @@ void Trial::Station(int which, std::string name)
 		}
 		return {};
 	}, [this, which](const View &v) {
-		const std::vector<uint32_t> own = Own(v);
-		if (own.size() <= this->before) return false;
+		if (Stops(v) <= this->before) return false;
 		this->stations.resize(size_t(which) + 1);
-		this->stations[size_t(which)] = *std::max_element(own.begin(), own.end());
+		this->stations[size_t(which)] = Newest(v);
 		return true;
 	});
 }
@@ -231,7 +239,7 @@ void Trial::Orders(Kind kind)
 		return m;
 	}, [this, kind](const View &v) { return OrdersOf(v, kind, this->vehicle) == this->before + 1; });
 	this->Add("Escape puts that tool away", [](const View &) { Move m; m.what = What::Escape; return m; }, [](const View &v) { return !v.hand; });
-	this->Add("Start", [this](const View &) {
+	this->Add("Start", [](const View &) {
 		Move m;
 		m.what = What::Press;
 		m.press = [](const Act &a) {
@@ -404,11 +412,10 @@ Trial::Trial(Line line) : line(line)
 	};
 	/* Two places that are clicked as they were found, far from each other. */
 	auto place = [=, this](int which, std::string name) {
-		this->Add(std::move(name), [=, this](const View &v) -> std::optional<Move> { this->before = Own(v).size(); return Works(v, this->ends[which]) ? std::optional(land(this->ends[which])) : std::nullopt; }, [=, this](const View &v) {
-			const std::vector<uint32_t> own = Own(v);
-			if (own.size() <= this->before) return false;
+		this->Add(std::move(name), [=, this](const View &v) -> std::optional<Move> { this->before = Stops(v); return Works(v, this->ends[which]) ? std::optional(land(this->ends[which])) : std::nullopt; }, [=, this](const View &v) {
+			if (Stops(v) <= this->before) return false;
 			this->stations.resize(size_t(which) + 1);
-			this->stations[size_t(which)] = *std::max_element(own.begin(), own.end());
+			this->stations[size_t(which)] = Newest(v);
 			return true;
 		});
 	};

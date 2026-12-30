@@ -205,7 +205,7 @@ void ARvPlayer::TakeKeys(APlayerController* PC, bool bTyping)
 /** While a build bar is open, its tools have the first right to a key. */
 bool ARvPlayer::BenchKey(Deed D)
 {
-	if (!Bench.hand && Bench.bar.window == rvui::Window::None) return false;
+	if (!Bench.hand && Bench.bar.window == rvui::Window::None && RvOldTools()) return false; // Without the old tools their keys open the bar that has them.
 	const rvui::DeedSpec& Spec = rvui::SpecOf(D);
 	if (Spec.held) return Bench.hand && Spec.scope != rvui::Scope::Always; // HoldBench does those.
 	bool bTaken = false;
@@ -233,7 +233,7 @@ void ARvPlayer::DoDeed(Deed D)
 	const int32 Year = World->Now().Date.year;
 
 	static const TPair<Deed, int32> Tools[] = {{Deed::Raise, RvRaise}, {Deed::Lower, RvLower}, {Deed::Smooth, RvSmooth}, {Deed::Flatten, RvFlatten}, {Deed::Road, RvDrawRoad}, {Deed::Track, RvDrawTrack}, {Deed::Station, RvStation}, {Deed::Depot, RvDepot}, {Deed::Signal, RvSignal}, {Deed::Train, RvTrain}, {Deed::Remove, RvRemove}};
-	for (const auto& [Which, What] : Tools) if (D == Which) { ChooseTool(Tool == What ? int32(RvLook) : What); return; }
+	for (const auto& [Which, What] : Tools) if (D == Which && (RvOldTools() || What == RvTrain)) { ChooseTool(Tool == What ? int32(RvLook) : What); return; }
 
 	auto LookNow = [this] { FLook L; L.Focus = WantedFocus; L.Distance = WantedDistance; L.Yaw = WantedYaw; L.Pitch = WantedPitch; return L; };
 	auto LookLike = [this](const FLook& L) { WantedFocus = L.Focus; WantedDistance = L.Distance; WantedYaw = Yaw + FMath::Fmod(FMath::Fmod(L.Yaw - Yaw, 360.0) + 540, 360.0) - 180; WantedPitch = L.Pitch; bFollow = false; }; // The short way round.

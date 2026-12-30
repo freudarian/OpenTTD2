@@ -126,7 +126,7 @@ Compare with version 28 on the same map, with no other game or compiler running:
 
 # The build after it (version 30)
 
-This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 are small commits of their own that can be taken alone. Joined for 30: playing together (0hgo8s 55714f9cb), the newest models (xop689 a9f79020b) and the click test of whole lines (69k0le 358b1368b). Never built in Unreal.
+This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 are small commits of their own that can be taken alone. Joined for 30: playing together (0hgo8s 55714f9cb), the newest models (xop689 a9f79020b) and the whole lines with the real mouse, `-RvLines`, see [bars.md](bars.md) (69k0le 28fce174a). Never built in Unreal.
 
 `Scripts/dev.sh assets` for everything again: `M_ArtBare` is new (no snow on people, animals and goods), `M_Art` is made anew and `M_Shore` changed. There are no new pieces.
 

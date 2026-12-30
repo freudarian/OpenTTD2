@@ -56,3 +56,18 @@ Thought t = Think(world, *bench.hand);         // When t.key is another one than
 ## Times
 
 A preview usually takes 0.1 to 2 ms, and at most 18 ms for a station that looks for a place along a track. Making a bar or a small window takes far less than 1 ms.
+
+## Whole lines, only with clicks
+
+`rvui/trial.h` is a script that builds a whole line as a player would: it opens a bar, takes a tool, looks for a place where it works, clicks, buys a vehicle, gives it two stops, starts it, and waits until it earns money. There is one for a bus, a truck, a train (track, two stations, a signal, a depot), a tram, a ship and an aircraft. Two players carry it out:
+
+- **Without Unreal:** `Ui/tests/trial.cpp`, tests `ui_trial_bus` and so on. `./trial all 7` plays all six in one world, `./trial train 11` one of them in another world.
+- **With the real mouse:** `RvLineTest.cpp`. It moves the camera so that the place lies beside the windows, and presses what is on the screen, also a button further down in a window or a choice in a list.
+
+```
+-RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvYear=1960 -RvRivals=0        (-RvLines=train for one of them)
+```
+
+The report is in Saved/Tests/lines.txt, with a picture of each vehicle on its way: lines-train.png. "no such button", "covered by another window" and "not on the screen" are about the windows of the game; a step that fails without such a line is about the rules, and fails without Unreal too.
+
+**The old tools can go when that passes.** Try it first with `-RvOnlyBars` beside the same line. Then change `bOldTools` in `RvOldTools()` (RvPlayer.cpp) to false: the twelve old buttons and their keys are gone, the six bars stand in the middle with the vehicles and Undo behind them, and a letter such as the one for a station opens the bar that has it. The older test with `-RvKeys` alone keeps the old tools, because it presses their keys.

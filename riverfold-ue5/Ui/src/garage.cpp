@@ -165,7 +165,10 @@ std::vector<Shed> ShedsOf(const World &w, Kind kind, uint8_t company)
 			auto o = plan->owners.find(s.station);
 			if (!s.field.size || !s.field.hangars || o == plan->owners.end() || o->second != company) continue;
 			auto t = w.Stops()->all.find(s.station);
-			out.push_back({id, Kind::Plane, company, (t == w.Stops()->all.end() ? std::string("Airport") : t->second.name) + ", hangar", s.At(s.Length() / 2).XY(), false});
+			/* Its own building, not the middle of the runway: there a click opens it. */
+			Vec2 door = s.At(s.Length() / 2).XY();
+			if (const FieldPtr plan_of = PlanOf(s); plan_of && !plan_of->slots.empty()) door = plan_of->links[plan_of->slots[0]].line.back();
+			out.push_back({id, Kind::Plane, company, (t == w.Stops()->all.end() ? std::string("Airport") : t->second.name) + ", hangar", door, false});
 		}
 	}
 	return out;

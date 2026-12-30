@@ -45,6 +45,7 @@ public:
 	Move Next(const View &view);           ///< On the thread of the game. Looking for a place can take some seconds.
 	std::string report;                    ///< "ok     two clicks build a track", a line for each step.
 	uint32_t Vehicle() const { return this->vehicle; }
+	Line Which() const { return this->line; }
 	static const char *NameOf(Line line);
 
 private:

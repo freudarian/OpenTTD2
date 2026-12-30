@@ -201,23 +201,26 @@ static void PlayAsGuest(std::unique_ptr<World> world, Trial::Line line)
 int main(int argc, char **argv)
 {
 	using namespace rvui;
-	std::string part = argc > 1 ? argv[1] : "";
+	/* All: one after the other in one world, as the game does it with -RvLines. "guest_": by a guest, each in a world of its own. */
+	std::string part = argc > 1 ? argv[1] : "all";
 	const bool guest = part.starts_with("guest_");
 	if (guest) part = part.substr(6);
-	for (int i = 0; i < int(Trial::Line::COUNT); i++) if (part.empty() || part == Trial::NameOf(Trial::Line(i))) {
+	const Parallel threads = Threads;
+	std::unique_ptr<World> w;
+	auto wait = [&](int steps) { for (int n = 0; n < steps; n++) { w->Step(&threads); w->changed.clear(); } };
+	for (int i = 0; i < int(Trial::Line::COUNT); i++) if (part == "all" || part == Trial::NameOf(Trial::Line(i))) {
 		/* A world as a new game has it: towns, industries, and nobody at work yet. */
-		MapChoices c;
-		c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : 5; c.width = c.depth = 8; c.first_year = 1960;
-		NewGame g;
-		g.map = MapPlan::Make(c, Threads);
-		g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
-		auto world = std::make_unique<World>(g, Threads);
-		World &w = *world;
-		const Parallel threads = Threads;
-		auto wait = [&](int steps) { for (int n = 0; n < steps; n++) { w.Step(&threads); w.changed.clear(); } };
-		wait(World::MONTH);
-		if (guest) { PlayAsGuest(std::move(world), Trial::Line(i)); continue; }
-		Screen screen{w, {}, {}, {}, {}, {}, {}, {}, 0};
+		if (!w) {
+			MapChoices c;
+			c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : 5; c.width = c.depth = 8;
+			NewGame g;
+			g.map = MapPlan::Make(c, Threads);
+			g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
+			w = std::make_unique<World>(g, Threads);
+			wait(World::MONTH);
+		}
+		if (guest) { PlayAsGuest(std::move(w), Trial::Line(i)); w.reset(); continue; }
+		Screen screen{*w, {}, {}, {}, {}, {}, {}, {}, 0};
 		screen.me.company = 1; screen.me.player = 1;
 		Play(screen, Trial::Line(i), wait);
 	}

@@ -507,6 +507,7 @@ static int32 LoadEdges = 0, LoadTrains = 0, LoadDay = 0;
 /** Tests the controls: presses keys and mouse buttons as a player would, and checks what the game does. */
 void ARvPlayer::PressKeys(float Delta)
 {
+	if (TestsLines()) { PressLines(Delta); return; }
 	auto* PC = Cast<APlayerController>(GetController());
 	auto Key = [&](const FKey& K, bool bDown) { PC->InputKey(FInputKeyEventArgs::CreateSimulated(K, bDown ? IE_Pressed : IE_Released, bDown ? 1 : 0)); };
 	auto Check = [&](bool bOk, const TCHAR* Name) { KeyReport += FString::Printf(TEXT("%s  %s\n"), bOk ? TEXT("ok   ") : TEXT("FAILED"), Name); };
@@ -1305,8 +1306,29 @@ void ARvPlayer::Tick(float Delta)
 static const FLinearColor Warm(1, 0.68f, 0.25f), Blue(0.35f, 0.75f, 1), Red(1, 0.25f, 0.16f);
 static const FLinearColor &Pale = GRvInks.Ink, &Soft = GRvInks.Soft, &Gold = GRvInks.Gold;
 
+bool RvOldTools()
+{
+	constexpr bool bOldTools = true; // <- false: only the build bars, the list of vehicles and Undo.
+	/* The older test of the controls presses the keys of these tools, so it keeps them. */
+	static const bool bNow = [] {
+		const TCHAR* Line = FCommandLine::Get();
+		if (FParse::Param(Line, TEXT("RvOnlyBars"))) return false;
+		return bOldTools || (FParse::Param(Line, TEXT("RvKeys")) && !ARvPlayer::TestsLines());
+	}();
+	return bNow;
+}
+
 FBox2D ARvPlayer::BarButton(int32 Tool, const FVector2D& Screen)
 {
+	if (!RvOldTools())
+	{
+		/* Behind the six build bars: vehicles and Undo. All others have no place, so nobody can click on them. */
+		const int32 Place = Tool == RvTrain ? 0 : Tool == RvUndo ? 1 : -1;
+		if (Place < 0) return FBox2D(ForceInit);
+		const double Unit = FMath::Min(Screen.Y / 1080, Screen.X / 1420), Step = 66 * Unit, All = 8 * Step - 4 * Unit + 22 * Unit;
+		const double X = (Screen.X - All) / 2 + (6 + Place) * Step + 22 * Unit, Y = Screen.Y - 88 * Unit;
+		return FBox2D(FVector2D(X, Y), FVector2D(X + 62 * Unit, Y + 64 * Unit));
+	}
 	const double S = FMath::Min(Screen.Y / 1080, Screen.X / 1420), W = 62 * S, H = 64 * S, Gap = 4 * S, Group = 14 * S;
 	/* Five groups, each with its own small landscape: land, ways, buildings, rails, and taking away. */
 	const double All = 12 * W + 11 * Gap + 4 * Group, Left = (Screen.X - All) / 2 + (Tool - 1) * (W + Gap) + ((FMath::Clamp(Tool, 1, 12) - 1) / 2 - (Tool > 2 ? 1 : 0)) * Group, Top = Screen.Y - H - 24 * S;
@@ -1559,7 +1581,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	const FVector2D Screen(Canvas->ClipX, Canvas->ClipY);
 	const float Unit = FMath::Min(Screen.Y / 1080, Screen.X / 1420);
-	const FBox2D First = ARvPlayer::BarButton(1, Screen), Last = ARvPlayer::BarButton(RvTools - 1, Screen);
+	const FBox2D First = ARvPlayer::BarButton(RvOldTools() ? int32(RvRaise) : int32(RvTrain), Screen), Last = ARvPlayer::BarButton(RvTools - 1, Screen);
 	Ledge(First.Min.X, First.Min.Y, Last.Max.X - First.Min.X, Unit, 1);
 	{
 		/* One bar for each kind of transport, as a small window that stays open while the player builds. */
@@ -1577,6 +1599,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	for (int32 i = 1; i < RvTools; i++)
 	{
 		const FBox2D B = ARvPlayer::BarButton(i, Screen);
+		if (!B.bIsValid) continue;
 		const FString Key = RvKeyText(Deeds[i - 1]);
 		SceneButton(nullptr, int32(Scenes[i - 1]), int32(Pictures[i - 1]), RvWithKey(Names[i - 1], Deeds[i - 1]), B.Min.X, B.Min.Y, Unit, false, P.Tool == i || (i == RvTrain && P.Shows(rvui::Window::Fleet)), true, ERvAct::Close, 0, Key.Len() < 3 ? Key : FString());
 	}
