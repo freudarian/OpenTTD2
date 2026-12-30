@@ -84,6 +84,8 @@ struct FRvCell
 	TArray<UInstancedStaticMeshComponent*> Parts; ///< KeptPlants holds them.
 	int32 Next = MAX_int32;
 	bool bShadeless = false;         ///< Far away: its trees throw no shadow, see ShadeTrees.
+	bool bLight = false;             ///< Far away: its trees have fewer and larger leaves.
+	bool bLowless = false;           ///< Half far away: its bushes throw no shadow.
 	int32 Month = 0;                 ///< Trees grow, so the picture is made again after some months.
 };
 
@@ -268,6 +270,10 @@ public:
 	void LeaveNear(bool bHide);
 	/** Trees farther than so many metres throw no shadow. 0: all do. Off, see -RvTry=shade in RvCosts.cpp. */
 	double TreeShade = 0;
+	double TreeLight = 0;            ///< Metres. Trees in squares farther than this are the light ones, SM_..._Light. 0: never.
+	double BushShade = 0;            ///< Metres. Bushes farther than this throw no shadow. 0: they all do.
+	bool Shades(const FRvCell& C, int32 Kind) const;
+	TArray<bool> LowPlants;          ///< For each of the PlantMeshes: a bush.
 	void ShadeTrees();
 	/** Trees whose leaves have one triangle for both sides, instead of two back to back. Off, see -RvTry=single in RvCosts.cpp. */
 	void ThinTrees(bool bThin, bool bLit = false);
@@ -530,7 +536,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> LitLeaves;
 	bool bThinTrees = false, bLitTrees = false;
 	void LightTree(UInstancedStaticMeshComponent* Part, int32 Kind);
-	UStaticMesh* PlantMesh(int32 Kind);
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> LightMeshes; ///< The same with fewer and larger leaves, for far away: only loaded when asked for.
+	UStaticMesh* PlantMesh(int32 Kind, bool bLight = false);
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> LocoMesh;

@@ -95,6 +95,7 @@ namespace
 		bool bThin = false;              ///< Trees with single leaves.
 		const TCHAR* Word = nullptr;     ///< Cheaper, and maybe nobody sees it: -RvTry=WORD plays with it, and -RvCosts=cheap measures only these.
 		bool bLit = false;               ///< And light shines through them.
+		double Light = 0, Bush = 0;      ///< Trees farther than this are the light ones, and bushes farther than this throw no shadow. Metres.
 	};
 	const FTry Tries[] = {
 		{TEXT("no trees"), ELeave::Trees}, {TEXT("trees without shadow"), ELeave::TreeShadows}, {TEXT("no grass"), ELeave::Grass}, {TEXT("no things near the camera"), ELeave::Near},
@@ -126,6 +127,13 @@ namespace
 		{TEXT("leaves with one triangle for both sides"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("single")},
 		{TEXT("the same, and light shines through the leaves"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("lit"), true},
 		{TEXT("trees beyond 1200 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 1200, false, TEXT("shade")},
+		{TEXT("lighter trees beyond 1000 m"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("light"), false, 1000},
+		{TEXT("lighter trees beyond 500 m"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("lighter"), false, 500},
+		{TEXT("bushes beyond 600 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("bushes"), false, 0, 600},
+		{TEXT("shadows of the finest shapes"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("fine")},
+		{TEXT("shadows only where somebody sees them"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=1"), 0, 0, false, 0, false, TEXT("seen")},
+		{TEXT("far shadows from one coarse picture"), ELeave::Nothing, TEXT("r.Shadow.Virtual.PrefilteredDistant=1"), 0, 0, false, 0, false, TEXT("distant")},
+		{TEXT("trees all together: light, bushes, fine"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("trees"), false, 1000, 600},
 		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("five")},
 	};
 	constexpr int32 TRIES = UE_ARRAY_COUNT(Tries), BLOCK = 4; // The usual picture comes back after every fourth, or after each of the cheaper ones, so that a graphics card that gets warm is seen.
@@ -274,6 +282,8 @@ bool ARvPlayer::TryCosts(float Delta)
 			Old.Reset();
 		}
 		World->TreeShade = bOn ? T.Shade : 0;
+		World->TreeLight = bOn ? T.Light : 0;
+		World->BushShade = bOn ? T.Bush : 0;
 		World->ThinTrees(bOn && T.bThin, bOn && T.bLit);
 		if (T.bNoLumen) ARvWorld::SetLumen(!bOn);
 		if (!bOn && T.Turn > 0) World->TurnSun(0);
@@ -340,5 +350,7 @@ void ARvPlayer::TryCheaper()
 		}
 		if (T->bThin) World->ThinTrees(true, T->bLit);
 		if (T->Shade > 0) World->TreeShade = T->Shade;
+		if (T->Light > 0) World->TreeLight = T->Light;
+		if (T->Bush > 0) World->BushShade = T->Bush;
 	}
 }

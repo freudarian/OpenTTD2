@@ -175,6 +175,11 @@ enum class Wild : uint8_t { Round, Tall, Pine, Bush, Willow, Spruce, Birch, Palm
 int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick);
 /** The model of a piece. x points out of the wall or to the street, y along it and z up. The same number always gives the same model. */
 Shape MakePiece(int index);
+/**
+ * A tree for far away: one leaf of every `fewer`, each so much larger that together they cover the same, and no thin twigs. The outline, the colours and
+ * what one sees through the crown stay as they are.
+ */
+Shape LightTree(int index, int fewer = 4);
 
 /* ---- Plans of the bodies. Both the models and the rules read them. ---- */
 
