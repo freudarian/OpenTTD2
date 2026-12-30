@@ -205,7 +205,13 @@ bool World::TownBuilds(TownData &t, bool at_once)
 	};
 	if (larger_first && larger()) return true;
 	if (PlanPlot(w, t, b)) { this->Raise(b); return true; }
-	if (Plan plan; this->towns->rules.streets && PlanStreet(w, t, t.Radius() * 1.08, plan)) {
+	auto street = [&](Plan &plan) {
+		if (!this->towns->rules.streets) return false;
+		/* Few towns lie at a hill, so they look for a tunnel often and seldom find one. */
+		if (t.people >= 800 && t.random.Below(3) == 0 && PlanTunnel(w, t, t.Radius() * 1.08, plan)) return true;
+		return PlanStreet(w, t, t.Radius() * 1.08, plan);
+	};
+	if (Plan plan; street(plan)) {
 		if (at_once) { this->BuildStreet(plan); return true; }
 		std::set<int32_t> tiles;
 		for (uint32_t id : plan.fresh) for (int tile : Terrain::TilesAround(CorridorOf(*plan.after->GetEdge(id)))) tiles.insert(tile);
@@ -547,33 +553,45 @@ Result World::Run(uint8_t, const FreezeTown &c)
 	return Yes();
 }
 
-Result World::Run(uint8_t, const PutBuilding &c)
+std::optional<Building> World::Try(const PutBuilding &c, std::string &why, std::vector<BuildingPtr> *goes) const
 {
-	if (!this->Creative()) return No(ONLY_CREATIVE);
+	why = ONLY_CREATIVE;
+	if (!this->Creative()) return {};
 	const Vec2 p{c.x / 1000.0, c.y / 1000.0};
 	const TownData *t = this->towns->At(p, 300);
-	if (!t || !Known(c.kind)) return No("There is no town here.");
+	why = "There is no town here.";
+	if (!t || !Known(c.kind)) return {};
 	Hit h = this->net->Nearest(p, 60, Kind::Road);
-	if (h.edge == 0) return No("A building needs a street.");
+	why = "A building needs a street.";
+	if (h.edge == 0) return {};
 	const Edge &e = *this->net->GetEdge(h.edge);
 	const Frontage at{h.edge, (p - e.path.At(h.s)).Dot(e.path.Direction(h.s).Left()) > 0 ? 1 : -1, h.s};
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, 0);
 	/* Whatever stands here goes. */
 	Buildings left = this->towns->buildings;
-	std::vector<BuildingPtr> gone;
 	const double wide = SpecOf(c.kind).width / 2.0 + 3;
 	const Vec2 way = e.path.Direction(h.s), out = way.Left() * at.side;
-	for (double s = -wide; s <= wide; s += 2) for (double d = 9; d < 12.0 + SpecOf(c.kind).depth; d += 2) if (BuildingPtr b = left.At(e.path.At(h.s) + way * s + out * d)) { gone.push_back(b); left.Remove(*b); }
+	for (double s = -wide; s <= wide; s += 2) for (double d = 9; d < 12.0 + SpecOf(c.kind).depth; d += 2) if (BuildingPtr b = left.At(e.path.At(h.s) + way * s + out * d)) { if (goes) goes->push_back(b); left.Remove(*b); }
 	TownLand w = this->LandFor(around.get());
 	const TownLand then{w.land, w.net, left, w.sites, w.districts, w.around, w.rules, w.day, w.year};
 	Building b;
-	bool ok = false;
-	for (int k = 0; k < 20 && !ok; k++) { Frontage near = at; near.s += (k % 2 ? 1 : -1) * ((k + 1) / 2); ok = Fit(then, *t, c.kind, near, Hash(c.x, c.y, uint32_t(this->tick) + uint32_t(k)), b); }
-	if (!ok) return No("It doesn't fit here.");
+	why = "";
+	/* The same place always gives the same house, so that the preview shows what will come. */
+	for (int k = 0; k < 20; k++) { Frontage near = at; near.s += (k % 2 ? 1 : -1) * ((k + 1) / 2); if (Fit(then, *t, c.kind, near, Hash(c.x, c.y, uint32_t(k)), b)) return b; }
+	why = "It doesn't fit here.";
+	return {};
+}
+
+Result World::Run(uint8_t, const PutBuilding &c)
+{
+	std::string why;
+	std::vector<BuildingPtr> gone;
+	std::optional<Building> b = this->Try(c, why, &gone);
+	if (!b) return No(why);
 	for (const BuildingPtr &o : gone) this->Demolish(*o);
-	b.reason = 5; b.kept = std::max<uint8_t>(this->payer, 1);
-	const uint32_t town = t->id;
-	this->Raise(b);
+	b->reason = 5; b->kept = std::max<uint8_t>(this->payer, 1);
+	const uint32_t town = b->town;
+	this->Raise(*b);
 	this->towns->Count(town, this->economy->clock.day);
 	return Yes();
 }

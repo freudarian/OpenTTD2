@@ -43,7 +43,7 @@ together) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; mkdir -p 
 	run 1800 $e $w -WinX=0 -RvChecks=host -RvTest=togetherhost -RvFresh -RvUse=toy-box -RvAddOns=$r/AddOns "$@" &
 	run 1800 $e $w -WinX=1720 -RvChecks=guest -RvTest=togetherguest -RvAddOns=$r/$f/guest-addons "$@"
 	wait; cat "$f/togetherhost.txt" "$f/togetherguest.txt" ;;
-# Which materials the graphics card still has to make ready while somebody builds. It forgets all of them first. Nothing listed: good. Compare with -RvNoWarm.
+# Which materials the graphics card still has to make ready while somebody builds. It forgets all of them first. Only DefaultLightFunctionMaterial listed: good. Compare with -RvWarm.
 first) f=Packaged/Development/Windows/Riverfold/Saved
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 -clearPSODriverCache -dpcvars=r.PSOPrecache.Validation=2 "${@:2}"
 	grep -n -A 8 "PSO PRECACHING MISS" "$f/Logs/Riverfold.log" | grep -E "Material|VertexFactoryType|MeshPassName" | sed 's/^[0-9]*[-:]//; s/^\[[^]]*\]\[[^]]*\]//' | sort | uniq -c | sort -rn | head -40

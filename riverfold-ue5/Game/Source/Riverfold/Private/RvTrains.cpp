@@ -27,6 +27,14 @@ const TCHAR* SignalName(int32 Kind)
 	return Names[FMath::Clamp(Kind, 0, 4)];
 }
 
+/** With the key for it: what the station, the depot or the signals would cost. */
+bool ARvPlayer::RailPrice()
+{
+	if (!Held(rvui::Deed::Price)) return false;
+	const FRvAnswer* Shown = World->Answer();
+	return OnlyPrice(Shown ? rvui::TipOf(std::string(TCHAR_TO_UTF8(*Shown->About)), Shown->bOk, std::string(TCHAR_TO_UTF8(*Shown->Problem)), {}, Shown->Cost) : rvui::Preview());
+}
+
 /** Stations, depots and signals. The preview shows exactly what a click builds. */
 void ARvPlayer::UseRails(const FVector2D& At)
 {
@@ -135,6 +143,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 				if (FVector2D::Distance(From, At) > 25) { D.drag = true; D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(At.X); D.by = Mm(At.Y); }
 				if (bDown) { World->WantSite(&Wish); return; }
 				bRow = false;
+				if (RailPrice()) return;
 				const Result R = World->Do(BuildRails{D});
 				if (!R.ok) Tell(Text(R.message), false); else MessageTime = 0;
 				return;
@@ -145,6 +154,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	if (Tool == RvStation && !StopSort ? !bStationGo : !bPressed) return;
 	/* A station is built as the preview showed it. Before the first preview is there, as the game placed it itself. */
 	if (const FRvAnswer* Shown = World->Answer(); Wish.bStation && Shown && Shown->Wish.Same(Wish)) Wish.Station = Shown->Draft;
+	if (RailPrice()) return;
 	const Result R = Wish.bHarbour ? World->Do(BuildHarbour{Wish.Harbour}) : Wish.bRoad ? World->Do(BuildRoads{Wish.Road}) : Wish.bStation ? World->Do(BuildStation{Wish.Station}) : World->Do(BuildRails{Wish.Rail});
 	if (!R.ok) { Tell(Text(R.message), false); return; }
 	EndChain();
@@ -171,61 +181,23 @@ void ARvPlayer::UseRails(const FVector2D& At)
 static rvui::Kind KindOfId(uint32 Id) { static const rvui::Kind Kinds[] = {rvui::Kind::Train, rvui::Kind::Road, rvui::Kind::Ship, rvui::Kind::Plane}; return Kinds[RvFleetOf(Id)]; }
 
 /** A click on the land without a building tool: it opens the window of what is there. */
-void ARvPlayer::Select(const FVector2D& At)
+void ARvPlayer::Greet(uint32 Found)
 {
-	const FRvMoment& Now = World->Now();
-	if (!Now.Rails || !Now.Infos) return;
-	double Near = FMath::Max(14.0, Distance * 0.02);
-	uint32 Found = 0;
-	for (const FRvTrainView& T : Now.Fleet) if (T.State != TrainState::InDepot) for (const FRvCarView& C : T.Cars)
-		if (const double Far = FVector2D::Distance(At, FVector2D((C.Front + C.Back) / 2)); C.bShown && Far < Near) { Near = Far; Found = T.Id; }
-	for (const FRvRoadView& V : Now.Wheels) if (!V.bCar && V.Company == RvMe() && V.Holds.Num())
-		if (const double Far = FVector2D::Distance(At, FVector2D(V.Holds[0] + V.Holds.Last()) / 2); Far < Near) { Near = Far; Found = V.Id; }
-	for (const FRvShipView& V : Now.Ships) if (V.Company == RvMe())
-		if (const double Far = FVector2D::Distance(At, V.P) - ShipModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
-	for (const FRvPlaneView& V : Now.Planes) if (V.Company == RvMe())
-		if (const double Far = FVector2D::Distance(At, V.P) - PlaneModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
 	/* A click on the train or ship that is already chosen: it answers with its whistle or horn. */
-	if (Found && Found == Chosen && Shows(rvui::Window::Vehicle))
+	if (!Found || Found != Chosen || !Shows(rvui::Window::Vehicle)) return;
+	const FRvMoment& Now = World->Now();
+	Noted N;
+	N.sound = Sound::COUNT;
+	N.loud = 1;
+	for (const FRvTrainView& T : Now.Fleet) if (T.Id == Found && T.Cars.Num())
 	{
-		Noted N;
-		N.sound = Sound::COUNT;
-		N.loud = 1;
-		for (const FRvTrainView& T : Now.Fleet) if (T.Id == Found && T.Cars.Num())
-		{
-			const TrainModel& M = TrainModels()[T.Cars[0].Model];
-			N.sound = VoiceOf(M) == Sound::Steam ? Sound::Whistle : Sound::Horn;
-			N.timbre = CallOf(M, Found);
-			N.p = {T.Cars[0].Front.X, T.Cars[0].Front.Y, T.Cars[0].Front.Z};
-		}
-		for (const FRvShipView& V : Now.Ships) if (V.Id == Found) { N.sound = Sound::ShipHorn; N.timbre = CallOf(ShipModels()[V.Model], Found); N.p = {V.P.X, V.P.Y, 0}; }
-		if (N.sound != Sound::COUNT) World->SoundOnce(N);
+		const TrainModel& M = TrainModels()[T.Cars[0].Model];
+		N.sound = VoiceOf(M) == Sound::Steam ? Sound::Whistle : Sound::Horn;
+		N.timbre = CallOf(M, Found);
+		N.p = {T.Cars[0].Front.X, T.Cars[0].Front.Y, T.Cars[0].Front.Z};
 	}
-	if (Found) { Chosen = Found; ShowUi(rvui::Window::Vehicle, Found, uint8(KindOfId(Found))); return; }
-	/* A hangar of an airport: its window sells aircraft. */
-	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) if (S.field.size && S.field.hangars && !S.rig)
-		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; }); I && I->Company == RvMe())
-			if (const FieldPtr Plan = PlanOf(S)) for (int32 H = 0; H < int32(S.field.hangars) && H < int32(Plan->slots.size()); H++)
-				if (const std::vector<Vec2>& Way = Plan->links[Plan->slots[H]].line; Way.empty()) continue;
-				else if (const Vec2 Q = Way.back(); FVector2D::Distance(At, FVector2D(Q.x, Q.y)) < 40) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Plane)); return; }
-	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == RvMe() && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Ship)); return; }
-	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == RvMe() && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Road)); return; }
-	for (const auto& [Id, D] : Now.Rails->depots) if (D.company == RvMe() && InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Train)); return; }
-	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) for (double s = 0; s <= S.Length(); s += 8)
-	{
-		const Vec3 P = S.At(s);
-		if (FVector2D::Distance(At, FVector2D(P.x, P.y)) < FMath::Max(9.0, Distance * 0.012)) { ShowUi(rvui::Window::Station, S.station); return; }
-	}
-	if (Now.Layout) for (const auto& [Id, B] : Now.Layout->berths) if (B.kind != StopKind::Rail && B.Distance({At.X, At.Y}) < FMath::Max(7.0, Distance * 0.012)) { ShowUi(rvui::Window::Station, B.station); return; }
-	/* An industry, or a building and why it stands there. */
-	if (Now.Sites) for (const SitePtr& S : *Now.Sites) if (S->Distance({At.X, At.Y}) < 2) { ShowUi(rvui::Window::Industry, S->id); return; }
-	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({At.X - 40, At.Y - 40}, {At.X + 40, At.Y + 40})) if (H->Distance({At.X, At.Y}) < 2)
-	{
-		rvui::Ask From;
-		From.company = RvMe(); From.player = RvSeat();
-		OpenUi(rvui::AboutBuilding(From, *H));
-		return;
-	}
+	for (const FRvShipView& V : Now.Ships) if (V.Id == Found) { N.sound = Sound::ShipHorn; N.timbre = CallOf(ShipModels()[V.Model], Found); N.p = {V.P.X, V.P.Y, 0}; }
+	if (N.sound != Sound::COUNT) World->SoundOnce(N);
 }
 
 const FRvTrainInfo* ARvPlayer::Info(uint32 Id) const
@@ -403,16 +375,34 @@ bool ARvPlayer::StageLines()
 FVector2D ARvPlayer::OnStage(double X, double Y) const { return Stage + FVector2D(X, Y).GetRotated(FMath::RadiansToDegrees(StageTurn)); }
 
 /** Buys the trains and lets them come to the crossing. Returns an error, or nothing. */
+std::vector<uint16_t> ARvPlayer::StageCars(int32 Coaches) const
+{
+	/* What is sold depends on the year of the game. The engine that goes about as fast as the coaches of the test need, so not the fastest. */
+	const auto& All = TrainModels();
+	const int32 Year = World->Now().Date.year;
+	int32 Engine = -1, Coach = -1;
+	for (int32 i = 0; i < int32(All.size()); i++)
+	{
+		const TrainModel& M = All[i];
+		if (M.needs != Rail::Plain || M.partner >= 0 || !OnSale(M, Year)) continue;
+		if (M.engine && !Known(M.load) && M.power >= 400 && (Engine < 0 || FMath::Abs(M.kmh - 90) < FMath::Abs(All[Engine].kmh - 90))) Engine = i;
+		if (!M.engine && M.load == Cargo::People && Coach < 0) Coach = i;
+	}
+	if (Engine < 0 || Coach < 0) return {};
+	std::vector<uint16_t> Cars{uint16_t(Engine)};
+	for (int32 i = 0; i < Coaches; i++) Cars.push_back(uint16_t(Coach));
+	return Cars;
+}
+
 FString ARvPlayer::StageTrains()
 {
-	auto Model = [](const char* Name) { const auto& M = TrainModels(); for (size_t i = 0; i < M.size(); i++) if (!strcmp(M[i].name, Name)) return uint16_t(i); return uint16_t(0); };
 	const auto& Depots = World->Now().Rails->depots;
 	if (Depots.size() < 2) return TEXT("no depots");
 	uint32 Sheds[2] = {0, 0};
 	for (const auto& [Id, D] : Depots) for (int32 i = 0; i < 2; i++) if (FVector2D::Distance(FVector2D(D.p.x, D.p.y), i ? OnStage(365, -330) : OnStage(-90, 0)) < 30) Sheds[i] = Id;
 	auto Buy = [&](uint32 Shed, int32 Coaches, std::vector<uint32> Stops) {
-		std::vector<uint16_t> Cars{Model("Kestrel")};
-		for (int32 i = 0; i < Coaches; i++) Cars.push_back(Model("Coach"));
+		const std::vector<uint16_t> Cars = StageCars(Coaches);
+		if (Cars.empty()) { Tell(TEXT("No engine or coach is for sale in this year."), false); return 0u; }
 		const Result R = World->Do(TrainCommand{BuyTrain{Shed, Cars, 0}});
 		if (!R.ok) { Tell(Text(R.message), false); return 0u; }
 		std::vector<Order> List;

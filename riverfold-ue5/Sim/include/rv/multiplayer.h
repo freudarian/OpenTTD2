@@ -66,9 +66,9 @@ bool PlaceOf(const Command &command, int32_t &x, int32_t &y);
 
 /** Looking after a game: for the host, and for who knows the password of the manager. */
 struct Manage {
-	enum class What : uint8_t { Remove, Ban, LiftBan, OnlyWatch, CloseCompany, Pause, Speed, Save, BeginAgain, Rules, COUNT } what = What::Pause;
+	enum class What : uint8_t { Remove, Ban, LiftBan, OnlyWatch, CloseCompany, Pause, Speed, Save, BeginAgain, Rules, Seat, COUNT } what = What::Pause;
 	uint8_t who = 0;                       ///< A player or a company.
-	int32_t value = 0;                     ///< Pause: 0 or 1. Speed: per cent, 25 to 1000.
+	int32_t value = 0;                     ///< Pause: 0 or 1. Speed: per cent, 25 to 1000. Seat: the company that the player works for from now on. Only the host itself may do that.
 	std::string text;                      ///< Why, or the address of LiftBan.
 	HouseRules rules;
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.what, s.who, s.value, s.text, s.rules); }
@@ -193,7 +193,7 @@ public:
 		SafeFunction<void(uint32_t line, std::vector<uint8_t> bytes)> send; ///< Keeps the order, and may never wait.
 		SafeFunction<void(uint32_t line)> close;                            ///< After what was sent before has arrived, or a few seconds later.
 	};
-	/** @param name Of the player at this computer. Empty: nobody plays here. */
+	/** @param name Of the player at this computer. Empty: nobody plays here. Then on_chat still tells what everybody may hear. */
 	Host(std::unique_ptr<World> world, std::string version, std::string name, Wires wires, Parallel parallel, Aside aside = {});
 	~Host() override { if (this->world && this->on_old_world) this->on_old_world(); }
 
@@ -223,6 +223,9 @@ public:
 	bool Recall(const std::vector<uint8_t> &book);       ///< Before anybody comes. False: damaged, nothing changed.
 	std::set<std::string> Banned() const { return this->book.banned; }
 	size_t Guests() const;                                ///< That have been let in.
+	std::string AddressOf(uint8_t player) const;          ///< Where a guest calls from. Empty: this player is not here.
+	/** The passwords of the game and of its managers, as they lie in a file. Not Closed(): none. */
+	void Locks(const secret::Lock &game, const secret::Lock &managers) { this->lock = game; this->manager_lock = managers; }
 
 	SafeFunction<void(std::shared_ptr<const Frozen>, std::vector<uint8_t> book)> on_keep; ///< Time to save.
 	SafeFunction<std::unique_ptr<World>()> make_again;   ///< For HouseRules::again_in and Manage::BeginAgain. Runs aside.

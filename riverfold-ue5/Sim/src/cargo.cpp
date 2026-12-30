@@ -128,7 +128,7 @@ int32_t PriceShare(Cargo kind, int32_t metres, int64_t ticks)
 int64_t UnitPay(Cargo kind, int32_t metres, int64_t ticks, int64_t index)
 {
 	int64_t full = int64_t(SpecOf(kind).price) * metres / 1000;
-	return MulDiv(full * PriceShare(kind, metres, ticks) / 1000, index, 1000000);
+	return MulDiv(full * PriceShare(kind, metres, ticks) / 1000 * tune::PAYMENTS / 100, index, 1000000);
 }
 
 } // namespace rv

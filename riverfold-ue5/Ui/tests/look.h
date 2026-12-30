@@ -52,7 +52,11 @@ namespace rvui {
 		for (int i = 0; i < World::MONTH * 12 * years; i++) { w->Step(&threads); w->changed.clear(); }
 		if (nature || years < 3 || !w->Rail()->trains.empty()) break;
 	}
-	if (file) { std::ofstream out(name, std::ios::binary); const auto bytes = Pack(*w->Freeze(), {}, 1, Threads); out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size())); }
+	if (file) { // Other tests may read it at this moment, so it gets its name when it is complete.
+		const std::string part = name + "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+		{ std::ofstream out(part, std::ios::binary); const auto bytes = Pack(*w->Freeze(), {}, 1, Threads); out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size())); }
+		std::rename(part.c_str(), name.c_str());
+	}
 	return w;
 }
 

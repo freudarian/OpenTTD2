@@ -18,7 +18,7 @@ template <> uint64_t Beyond<BuildingKind>();
 inline int BuildingsEnd() { return int(Beyond<BuildingKind>()); } ///< Add-ons bring more: go through all below this. BUILDINGS itself stands for none.
 
 /** From the middle of a town to its edge. */
-enum class Zone : uint8_t { Core, Centre, Middle, Edge, COUNT };
+enum class Zone : uint8_t { Core, Centre, Middle, Edge, Outside, COUNT }; ///< Outside: small farms and sheds, where the town ends.
 
 struct BuildingSpec {
 	const char *name;
@@ -26,7 +26,7 @@ struct BuildingSpec {
 	uint8_t least_floors, most_floors;
 	uint8_t homes, jobs;             ///< People on each floor.
 	int16_t from, until;             ///< Years in which it is built.
-	uint8_t often[4];                ///< In each zone. 0: never.
+	uint8_t often[int(Zone::COUNT)];                ///< In each zone. 0: never.
 	TownPlace::Size size;            ///< The smallest town that builds it.
 	bool once;                       ///< One in each town.
 	bool row;                        ///< Its sides can touch the neighbours.

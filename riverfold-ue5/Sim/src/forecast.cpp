@@ -212,24 +212,33 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 	else for (auto &[id, v] : world.Roads()->vehicles) if (v.list == list) { count(v); if (!rider.Good()) { rider = RiderOf(world, v); tram = v.Model().tram; } }
 	if (!out.vehicles) return out;
 
-	/* Where the vehicles stop: any place of that station that fits. */
-	auto stop = [&](uint32_t station) {
+	/* Where the vehicles stop: all places of that station that fit. */
+	auto places = [&](uint32_t station) {
+		std::vector<Hit> all;
 		auto at = world.Stops()->all.find(station);
 		if (at != world.Stops()->all.end() && at->second.part_of) station = at->second.part_of;
-		for (auto &[id, b] : world.Stops()->Plan()->berths) if (b.station == station && b.edge && (b.kind == StopKind::Rail) == (kind == Kind::Track) && b.kind != StopKind::Dock && b.kind != StopKind::Air && (!b.yard || b.rails == tram)) return Hit{b.edge, (b.from + b.to) / 2, 0};
-		return Hit{};
+		for (auto &[id, b] : world.Stops()->Plan()->berths) if (b.station == station && b.edge && (b.kind == StopKind::Rail) == (kind == Kind::Track) && b.kind != StopKind::Dock && b.kind != StopKind::Air && (!b.yard || b.rails == tram)) all.push_back(Hit{b.edge, (b.from + b.to) / 2, 0});
+		return all;
+	};
+	/* Not every place can be reached from every other one, such as the platforms on both sides of a station. A few tries are enough: each one that finds nothing has looked at all roads that hang together. */
+	auto ride = [&](uint32_t from, uint32_t to) {
+		Journey j;
+		const std::vector<Hit> a = places(from), b = places(to);
+		int tries = 0;
+		for (size_t sum = 0; sum + 1 < a.size() + b.size() && !j.ok; sum++) for (size_t i = 0; i <= sum && !j.ok; i++) if (i < a.size() && sum - i < b.size() && tries++ < (kind == Kind::Track ? 16 : 4)) j = JourneyOver(WayCourse(*world.Net(), a[i], b[sum - i], kind), rider);
+		return j;
 	};
 	const size_t n = s.stops.size();
 	bool known = true;
-	int worst = -1;
+	int worst = -1, gap = -1;
 	Journey slow;
 	for (size_t i = 0; i < n; i++) {
 		LineLook::Leg leg;
 		leg.from = s.stops[i]; leg.to = s.stops[(i + 1) % n];
 		leg.real = int32_t(s.ride[i] / SECOND);
 		leg.full = s.full[i] / 10;
-		const Journey j = JourneyOver(WayCourse(*world.Net(), stop(leg.from), stop(leg.to), kind), rider);
-		if (j.ok) { leg.expected = std::max(1, int32_t(std::lround(j.seconds))); leg.metres = j.metres; } else known = false;
+		const Journey j = ride(leg.from, leg.to);
+		if (j.ok) { leg.expected = std::max(1, int32_t(std::lround(j.seconds))); leg.metres = j.metres; } else { known = false; if (gap < 0 && kind == Kind::Road && !places(leg.from).empty() && !places(leg.to).empty()) gap = int(i); }
 		out.real += leg.real + STAY_TICKS / SECOND; out.expected += leg.expected + STAY_TICKS / SECOND;
 		if (j.ok && leg.real > leg.expected * 3 / 2 + 20 && (worst < 0 || leg.real - leg.expected > out.legs[size_t(worst)].real - out.legs[size_t(worst)].expected)) worst = int(i);
 		if (j.ok && (!slow.ok || j.slowest < slow.slowest)) slow = j;
@@ -238,7 +247,8 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 	if (!known) out.expected = 0;
 	out.room = out.real > 0 ? room * (World::MONTH / SECOND) / out.real : 0;
 	auto name = [&](uint32_t id) { auto at = world.Stops()->all.find(id); return at == world.Stops()->all.end() ? std::string("the next stop") : at->second.name; };
-	if (worst >= 0) {
+	if (gap >= 0) out.advice = "No road leads from " + name(out.legs[size_t(gap)].from) + " to " + name(out.legs[size_t(gap)].to) + " any more.";
+	else if (worst >= 0) {
 		const LineLook::Leg &leg = out.legs[size_t(worst)];
 		out.advice = "From " + name(leg.from) + " to " + name(leg.to) + " takes " + std::to_string(leg.real) + " seconds, and " + std::to_string(leg.expected) + " would be possible. Something is in the way.";
 	} else if (slow.ok && slow.heavy) out.advice = "A hill on this line is too steep for a full vehicle.";

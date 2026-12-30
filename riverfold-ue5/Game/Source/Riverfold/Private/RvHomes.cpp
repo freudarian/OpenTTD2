@@ -227,7 +227,7 @@ art::TownArt RvTownArt(const Terrain& Land, const Network& Net, const Building& 
 	Art.left = B.touches & 1; Art.right = B.touches & 2;
 	const Hit H = Net.Nearest(B.p.XY(), 45, Kind::Road);
 	const Edge* E = Net.GetEdge(H.edge);
-	Art.front = B.zone == Zone::Core ? 0 : FMath::Clamp(H.distance - (E ? RulesOf(*E).side : ROAD_HALF + PAVEMENT) - B.depth / 2 - 0.2, 0.0, 12.0);
+	Art.front = B.zone == Zone::Core ? 0 : FMath::Clamp(H.distance - (E ? RulesOf(*E).side : ROAD_HALF + PAVEMENT) - B.depth / 2 - 0.2, 0.0, 15.0);
 	const art::Frame Frame = Art.frame;
 	Art.ground = [&Land, Frame](double X, double Y) { const art::V3 Q = Frame.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - Frame.o.z; };
 	return Art;

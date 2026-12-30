@@ -1,5 +1,6 @@
 #include "RvLines.h"
 #include "RvHomes.h"
+#include "rvui/wash.h"
 
 using namespace rv;
 
@@ -687,6 +688,43 @@ TSharedPtr<FRvPreview> MakeFresh(const Network& After, const std::vector<uint32_
 		AddRibbon(Strip, Line, [&](int32 i) { return !bOk ? WRONG : On(i) == Bed::Bridge ? HIGH : On(i) == Bed::Tunnel ? DEEP : GOOD; }, &Ground, E->kind == Kind::Canal ? CANAL_HALF : RulesOf(*E).side);
 	}
 	if (bAny) Out->Mesh = Strip.Make();
+	return Out;
+}
+
+TSharedPtr<FRvPreview> MakeWash(const rvui::Washed& Washed, const Terrain& Land)
+{
+	auto Out = MakeShared<FRvPreview>();
+	FStrip Strip;
+	Strip.Origin = Out->Origin = FVector(Washed.middle.x, Washed.middle.y, Land.Height(Washed.middle.x, Washed.middle.y)) * 100;
+	const rvui::WashField& F = Washed.field;
+	if (F.across > 0 && F.cells.size() == size_t(F.across) * size_t(F.across))
+	{
+		/* A square has a height at each corner, and smaller parts when it is large, so that it follows the hills. */
+		const int32 Parts = FMath::Clamp(FMath::CeilToInt32(F.side / 24), 1, 3);
+		const double Side = F.side / Parts;
+		for (int32 J = 0; J < F.across; J++) for (int32 I = 0; I < F.across; I++)
+		{
+			const uint32 C = F.cells[size_t(J * F.across + I)];
+			if (!(C >> 24)) continue;
+			const FColor Colour(uint8(C >> 16 & 255), uint8(C >> 8 & 255), uint8(C & 255), uint8(C >> 24));
+			const double X = F.low.x + I * F.side, Y = F.low.y + J * F.side;
+			uint32 First = 0;
+			for (int32 V = 0; V <= Parts; V++) for (int32 U = 0; U <= Parts; U++)
+			{
+				const double Px = X + U * Side, Py = Y + V * Side;
+				const uint32 At = Strip.Add(FVector(Px, Py, FMath::Max(Land.Height(Px, Py), Land.Water(Px, Py)) + 0.25) * 100, FVector3f(0, 0, 1), 0, 0, Colour);
+				if (!U && !V) First = At;
+			}
+			for (int32 V = 0; V < Parts; V++) for (int32 U = 0; U < Parts; U++)
+			{
+				const uint32 A = First + V * (Parts + 1) + U;
+				Strip.Quad(A, A + 1, A + Parts + 2, A + Parts + 1);
+			}
+		}
+	}
+	for (const rvui::Stripe& S : Washed.stripes) if (S.line.size() > 1)
+		AddRibbon(Strip, S.line, [C = FColor(uint8(S.rgb >> 16 & 255), uint8(S.rgb >> 8 & 255), uint8(S.rgb & 255), 190)](int32) { return C; }, nullptr, S.half);
+	Out->Mesh = Strip.Make();
 	return Out;
 }
 

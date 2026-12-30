@@ -95,7 +95,7 @@ static PageLook LookOf(const News &n)
 }
 
 /** Many of the same become one sentence. */
-static std::string Together(NewsKind kind, int count)
+std::string OneFor(NewsKind kind, int count)
 {
 	const std::string n = std::to_string(count);
 	switch (kind) {
@@ -110,6 +110,13 @@ static std::string Together(NewsKind kind, int count)
 		case NewsKind::StationAccepts: return n + " stations take other cargo than before.";
 		case NewsKind::FirstArrival: return n + " stations celebrate a first arrival.";
 		case NewsKind::VehicleNew: return n + " new vehicles can be bought.";
+		case NewsKind::TrainOld: return n + " vehicles are getting old.";
+		case NewsKind::TrainLost: return n + " vehicles find no way to their goal.";
+		case NewsKind::TrainLoss: return n + " vehicles lost money last year.";
+		case NewsKind::TrainWaits: return n + " vehicles wait in a depot.";
+		case NewsKind::TrainOrders: return n + " vehicles have orders that need a look.";
+		case NewsKind::TrainJam: return n + " jams held up vehicles.";
+		case NewsKind::TrainReplace: return n + " messages about replacing vehicles.";
 		default: return "";
 	}
 }
@@ -155,7 +162,7 @@ void NewsDesk::AddLine(Line line)
 	for (Line &l : this->lines) {
 		if (l.kind != line.kind || l.mine != line.mine) continue;
 		if (l.text == line.text) return;
-		std::string text = Together(line.kind, l.count + 1);
+		std::string text = OneFor(line.kind, l.count + 1);
 		if (text.empty()) continue;
 		l.count++; l.text = text; l.day = line.day; l.has_place = false;
 		return;

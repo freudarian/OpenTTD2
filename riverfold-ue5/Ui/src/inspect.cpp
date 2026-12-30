@@ -2,6 +2,7 @@
 #include "garage.h"
 #include "firm.h"
 #include "rvui/makers.h"
+#include "rvui/pace.h"
 #include "rv/addon.h"
 #include "rv/airfield.h"
 #include "rv/property.h"
@@ -570,7 +571,7 @@ bool Small(Making &m)
 /* ---------------------------------------------------------------- Towns, industries and the land */
 
 const char *const WORK[] = {"Being built", "Working", "Waiting for supplies", "Full", "Resting"};
-const char *const ZONES[] = {"The heart of the town", "Centre", "Between centre and edge", "Edge"};
+const char *const ZONES[] = {"The heart of the town", "Centre", "Between centre and edge", "Edge", "Where the town ends"};
 const char *const PATTERNS[] = {"Loose", "Joined", "Small blocks", "Large blocks"};
 const char *const SIZES[] = {"Hamlet", "Village", "Town", "City"};
 const char *const TREES[] = {"Round", "Tall", "Pine", "Bush", "Willow", "Spruce", "Birch", "Palm", "Acacia", "Cactus", "Jungle tree", "Lolly", "Cone"};
@@ -770,6 +771,7 @@ Sheet MakeInspect(const World &w, const Ask &given)
 			how.rows.push_back(Sentence("Click on something in the world to see all that the game knows about it. It only looks: nothing changes."));
 			tools.kind = Part::Kind::Buttons;
 			tools.buttons.push_back(Choose(ask, "Choose a thing")); tools.buttons.back().shape = Shape::Main;
+			tools.buttons.push_back(Press(5, "Clock", "Speed", "How long each part of the game takes", Go(Open(ask, Window::Speeds))));
 			s.parts = {how, tools};
 			return s;
 		}
@@ -847,7 +849,7 @@ std::string PlainText(const Sheet &sheet)
 
 const std::vector<Maker> &MakerWindows()
 {
-	static const std::vector<Maker> LIST = {{Window::Inspect, "Inspector", MakeInspect}};
+	static const std::vector<Maker> LIST = {{Window::Inspect, "Inspector", MakeInspect}, {Window::Speeds, "How long everything takes", [](const World &, const Ask &ask) { return MakeSpeeds(PaceNow(), ask); }}};
 	return LIST;
 }
 
