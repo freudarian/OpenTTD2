@@ -302,6 +302,8 @@ void ARvWorld::UpdateNear(float Delta)
 		FString Text;
 		for (int32 i = 0; i < int32(ERvNear::COUNT); i++) if (Count[i]) Text += FString::Printf(TEXT(" %s %d"), RvNearName(ERvNear(i)), Count[i]);
 		UE_LOG(LogTemp, Display, TEXT("Riverfold near:%s; %d pieces that stand, %d that move, slowest %.2f ms"), *Text, Pieces, int32(Out.size()), N.Slowest * 1000);
+		UE_LOG(LogTemp, Display, TEXT("Riverfold: %.0f things a frame sent again, %.0f spared"), double(Sent) / 300, double(Spared) / 300);
+		Sent = Spared = 0;
 		N.Slowest = 0;
 	}
 }
