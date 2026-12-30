@@ -43,6 +43,7 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	g->longest = w.Rail()->LongestOf(h.ask.company);
 	if (h.ask.window == Window::Draw && h.ask.tab != 3) g->ride = RidingOn(w, h.ask.company, h.ask.tab == 0 ? rv::Kind::Track : rv::Kind::Road);
 	if (h.ask.window == Window::ChangeTrack) for (auto &[id, t] : w.Rail()->trains) for (const Stretch &s : w.Rail()->ClaimOf(t)) g->busy.insert(s.edge);
+	if (h.ask.window == Window::Houses) g->house = w.Try(PutOf(h), g->no_house);
 	if (h.ask.window == Window::Draw) if (const rv::Kept *k = DrawingOf(w, h.ask)) g->drawing = *k;
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
 	if (h.ask.window == Window::Points) for (auto &[id, x] : w.Air()->points) if (x.company == h.ask.company) g->air[id] = x;

@@ -368,7 +368,7 @@ static Part Bridges(const Ask &ask, int32_t year, bool canal, bool pictures)
 static Part Drawings(const World &w, const Ask &ask)
 {
 	Part p;
-	p.kind = Part::Kind::Table; p.title = "Draw now, build later";
+	p.kind = Part::Kind::Table; p.title = "Draw now, build later"; p.empty = "No drawing waits to be built.";
 	p.columns.resize(1);
 	p.columns[0].grows = true;
 	const int from = ask.Filter(L_PLAN);

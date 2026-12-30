@@ -35,6 +35,8 @@ struct Ground {
 	int64_t index = 1000000, cash = 0;
 	bool unlimited = false, creative = false;
 	Riding ride;                           ///< While a track or a road is drawn.
+	std::optional<rv::Building> house;     ///< Of the tool Houses.
+	std::string no_house;                  ///< Why there is none.
 	rv::Kept drawing;                      ///< That goes on with each click, when lines are only planned. id 0: none yet.
 	double longest = 0;                    ///< Metres, of the own trains.
 
@@ -59,6 +61,7 @@ struct Kit {
 const std::vector<const std::vector<Kit> *> &Kits();
 const Kit *KitOf(Window window);
 const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits();
+rv::PutBuilding PutOf(const Hand &hand);     ///< In land.cpp: what a click with the tool Houses asks.
 inline constexpr size_t DRAW_PLAN = 10;    ///< In Ask::filter of the tool Draw. 0: build at once. Otherwise lines go into the first own drawing with at least this number, or into a new one.
 const rv::Kept *DrawingOf(const rv::World &world, const Ask &ask); ///< Null: none.
 Reply UseLine(const rv::World &world, const Hand &hand, const Mouse &mouse); ///< Use(), for the tool Draw.

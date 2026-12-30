@@ -378,6 +378,7 @@ static Preview ObjectWork(const Ground &g, const Terrain &land, const Hand &h)
 /** What people come for, in the order of a town. */
 static const char *HouseSort(BuildingKind kind) { const BuildingSpec &s = SpecOf(kind); return s.homes ? "House" : s.jobs ? "Companies" : "Trees"; }
 static BuildingKind HouseOf(const Ask &ask) { return BuildingKind(std::clamp(Or(ask, 0, 0), 0, BuildingsEnd() - 1)); }
+PutBuilding PutOf(const Hand &h) { return {HouseOf(h.ask), Mm(h.at.x), Mm(h.at.y)}; }
 static Sheet HousePanel(const World &w, const Ask &ask)
 {
 	if (!w.Money()->settings[Setting::Creative]) return Panel(ask, {}, {}, {"Towns build their houses themselves. Only in Creative you can place one of a chosen kind. Creative is a rule of a new game."});
@@ -395,25 +396,22 @@ static Preview HouseWork(const Ground &g, const Terrain &land, const Hand &h)
 	const BuildingKind kind = HouseOf(h.ask);
 	const BuildingSpec &spec = SpecOf(kind);
 	if (!g.creative) return Fail(spec.name, "This is only possible in Creative.");
+	if (!g.house) return Fail(spec.name, g.no_house);
+	const rv::Building &b = *g.house;
 	const TownSpot *town = nullptr;
-	for (const TownSpot &t : g.towns) if ((t.centre - h.at).Length() < t.radius + 300 && (!town || (t.centre - h.at).Length() - t.radius < (town->centre - h.at).Length() - town->radius)) town = &t;
-	if (!town) return Fail(spec.name, "There is no town here.");
-	const Hit hit = g.net->Nearest(h.at, 60, rv::Kind::Road);
-	if (!hit.edge) return Fail(spec.name, "A building needs a street.");
-	/* As the rules do it: with its front along the street, on the side of the mouse. */
-	const rv::Edge &e = *g.net->GetEdge(hit.edge);
-	const Vec2 on = e.path.At(hit.s), way = e.path.Direction(hit.s), out = way.Left() * ((h.at - on).Dot(way.Left()) > 0 ? 1.0 : -1.0);
-	const double near = RulesOf(e).side + 1, wide = spec.width / 2.0;
+	for (const TownSpot &t : g.towns) if (t.id == b.town) town = &t;
 	Preview p;
 	p.shown = p.ok = true;
-	p.what = std::string(spec.name) + " in " + town->name;
+	p.what = std::string(spec.name) + (town ? " in " + town->name : "");
 	Mark m;
 	m.shape = Mark::Shape::Area; m.tone = Tone::Good;
-	for (const Vec2 q : {on + way * -wide + out * near, on + way * wide + out * near, on + way * wide + out * (near + spec.depth), on + way * -wide + out * (near + spec.depth)}) m.points.push_back({q.x, q.y, land.Height(q.x, q.y)});
+	const Vec2 front = b.Front() * (b.depth / 2), side = b.Front().Left() * (b.width / 2);
+	for (const Vec2 q : {b.p.XY() + front - side, b.p.XY() + front + side, b.p.XY() - front + side, b.p.XY() - front - side}) m.points.push_back({q.x, q.y, land.Height(q.x, q.y)});
 	p.marks.push_back(std::move(m));
+	p.facts.push_back(Fact("Floors", Number(b.floors, Measure::Count)));
 	if (spec.homes) p.facts.push_back(Fact("Homes on each floor", Number(spec.homes, Measure::Count)));
 	if (spec.jobs) p.facts.push_back(Fact("Jobs on each floor", Number(spec.jobs, Measure::Count)));
-	p.commands = {By(h.ask, TownCommand{PutBuilding{kind, Mm(h.at.x), Mm(h.at.y)}})};
+	p.commands = {By(h.ask, TownCommand{PutOf(h)})};
 	return p;
 }
 

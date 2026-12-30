@@ -1528,6 +1528,8 @@ en with five wagons
 # to
 en the next stop
 # to
+en No road leads from {1} to {2} any more.
+# to
 en From {1} to {2} takes {3} seconds, and {4} would be possible. Something is in the way.
 # to
 en A hill on this line is too steep for a full vehicle.
@@ -3492,6 +3494,20 @@ en {1} stations celebrate a first arrival.
 # to
 en {1} new vehicles can be bought.
 # to
+en {1} vehicles are getting old.
+# to
+en {1} vehicles find no way to their goal.
+# to
+en {1} vehicles lost money last year.
+# to
+en {1} vehicles wait in a depot.
+# to
+en {1} vehicles have orders that need a look.
+# to
+en {1} jams held up vehicles.
+# to
+en {1} messages about replacing vehicles.
+# to
 en The {1} Lantern
 # to
 en The {1} Whistle
@@ -5447,6 +5463,10 @@ en Save and quit
 en last game
 # to
 
+# Ui measure
+en Blue Arrow
+# to
+
 # Ui own_music
 en Open the folder
 # to
@@ -6336,6 +6356,8 @@ en See-through
 # to
 en Not there
 # to
+en Colours on the land
+# to
 en Near the mouse
 # to
 en While you build, trees and houses near the mouse fade by themselves
@@ -6754,6 +6776,8 @@ en Takes a picture: with windows, without them, the whole land from above, or it
 # to
 en What the stories and rivals that players wrote have noted
 # to
+en Opens a window that tells how long each part of the game takes
+# to
 en log on or log off
 # to
 en Writes everything here to a file too
@@ -6793,6 +6817,8 @@ en You play alone.
 en {1} on the calendar. The books are at {2}.
 # to
 en The game has gone on for {1} minutes at normal speed, that is {2} steps.
+# to
+en The window is open.
 # to
 en Number for chance: {1}
 # to
@@ -6876,6 +6902,8 @@ en Ships below it
 # to
 en up to {1} high
 # to
+en This drawing no longer fits here: {1}
+# to
 en A tunnel
 # to
 en A bridge
@@ -6898,6 +6926,12 @@ en Beside it
 # to
 en your design
 # to
+en Only planned: {1}
+# to
+en This piece
+# to
+en The whole drawing
+# to
 en What fits best
 # to
 en {1} km/h, up to {2} long and {3} high. {4} of the usual price
@@ -6907,6 +6941,38 @@ en The game chooses for each bridge, by its length and height
 en The kind for all bridges of this line
 # to
 en Star
+# to
+en Draw now, build later
+# to
+en No drawing waits to be built.
+# to
+en Only plan it
+# to
+en Build at once again
+# to
+en Lines are kept as a drawing. You build them later, all at once
+# to
+en Another drawing
+# to
+en The next line begins a new one
+# to
+en Build all of {1} now?
+# to
+en Build all of it now
+# to
+en Built
+# to
+en Go there
+# to
+en Name of this drawing
+# to
+en Another name
+# to
+en Take away its last piece
+# to
+en Throw {1} away?
+# to
+en Throw it away
 # to
 en Up to {1} km/h
 # to
@@ -7966,8 +8032,6 @@ en Sent to a depot
 # to
 en Care and money
 # to
-en Built
-# to
 en {1} of {2} years
 # to
 en Reliability
@@ -8438,6 +8502,8 @@ en Click on something in the world to see all that the game knows about it. It o
 # to
 en Choose a thing
 # to
+en How long each part of the game takes
+# to
 en What
 # to
 en Owner
@@ -8457,6 +8523,8 @@ en Copied. You can paste it anywhere.
 en Copy as text
 # to
 en Put all these names and values on the clipboard
+# to
+en How long everything takes
 # to
 
 # Ui kept
@@ -9302,6 +9370,20 @@ en An object
 # to
 en There is nothing to place in this game.
 # to
+en Towns build their houses themselves. Only in Creative you can place one of a chosen kind. Creative is a rule of a new game.
+# to
+en Which building
+# to
+en Click beside a street of a town. What stands there makes room.
+# to
+en The town leaves it alone, as if you protect it.
+# to
+en Floors
+# to
+en Homes on each floor
+# to
+en Jobs on each floor
+# to
 en Shape land
 # to
 en Buy land, so that nobody else builds there
@@ -9309,6 +9391,8 @@ en Buy land, so that nobody else builds there
 en Put names and notes on the map
 # to
 en Put things in the landscape
+# to
+en Place a building of a chosen kind, in Creative
 # to
 
 # Ui likes
@@ -9672,6 +9756,12 @@ en Height difference
 # to
 en Steepest
 # to
+en A ride over it
+# to
+en Slowest place
+# to
+en Too steep: only at walking speed
+# to
 en Tightest bend
 # to
 en New station
@@ -9781,6 +9871,10 @@ en Nothing has happened yet.
 en No news fits this choice.
 # to
 en Date
+# to
+en Click to close
+# to
+en Click to see each of them
 # to
 en Click to see where it happened
 # to
@@ -10054,6 +10148,20 @@ en It no longer exists.
 # to
 en It is wrecked.
 # to
+en How this line does
+# to
+en a stop that is gone
+# to
+en {1} to {2}: {3}, {5}% full
+# to
+en One round
+# to
+en With a free way
+# to
+en It can carry in a month
+# to
+en Earned, this year and last
+# to
 en Orders of {1}
 # to
 en {1} and {2} more
@@ -10225,14 +10333,138 @@ en free download
 en Unknown song
 # to
 
+# Ui pace
+en Whole picture
+# to
+en From one picture to the next
+# to
+en Everything that the game itself does for a picture: the parts below
+# to
+en Preparing to draw
+# to
+en The engine sorts what can be seen and tells the graphics card
+# to
+en Graphics card
+# to
+en Light, shadows and all surfaces
+# to
+en Rules, one step
+# to
+en Vehicles, towns, industries and money. It happens beside the picture
+# to
+en Looking at a step
+# to
+en Copies from the rules what the picture needs
+# to
+en Going on to a step
+# to
+en Shows the next step of the rules
+# to
+en Sounds
+# to
+en Which sounds are near, and how loud
+# to
+en Sky
+# to
+en Sun, clouds and weather
+# to
+en Models and pictures of add-ons
+# to
+en New and changed squares of the land
+# to
+en New and changed roads, tracks, bridges and stations
+# to
+en Houses and industries that come nearer
+# to
+en Small things
+# to
+en What stands along streets and tracks near the camera
+# to
+en Trains, ships and aircraft
+# to
+en Where each one is, and which model it shows
+# to
+en Road traffic
+# to
+en Buses, trucks, cars and people
+# to
+en Smoke
+# to
+en Of engines, ships and chimneys
+# to
+en Moving models
+# to
+en Puts everything that moves in its place in the picture
+# to
+en Lines while drawing
+# to
+en The proposal below the mouse, and colours on the land
+# to
+en Plants
+# to
+en Trees and fields
+# to
+en Seeing through
+# to
+en What becomes glass
+# to
+en Grass near the camera
+# to
+en Mouse, keys and camera
+# to
+en What the player does
+# to
+en Drawing windows
+# to
+en All windows, bars and names on the screen
+# to
+en Working out windows
+# to
+en What stands in the open windows. Often it happens beside the picture
+# to
+en Nothing has been measured yet. It begins as soon as a game is shown.
+# to
+en Pictures in a second
+# to
+en The slowest picture
+# to
+en The speed depends on
+# to
+en The last pictures, in milliseconds
+# to
+en Usually
+# to
+en Longest
+# to
+en In the slowest
+# to
+en At the same time
+# to
+en Beside the picture
+# to
+en What the game does for a picture
+# to
+en When it is needed
+# to
+
 # Ui page
 en Not before
 # to
 en Lock
 # to
+en Two clicks: the whole window
+# to
+en Two clicks: only its title
+# to
 en Close this window
 # to
 en Back to the window before
+# to
+en Let it go: closing all windows closes this one too
+# to
+en Pin it: closing all windows leaves this one
+# to
+en Pinned
 # to
 en Cancel
 # to
@@ -10894,8 +11126,6 @@ en Where
 # to
 en Built in
 # to
-en Floors
-# to
 en Room for people
 # to
 en Work
@@ -11177,8 +11407,6 @@ en Save over it
 en The game of now comes in its place
 # to
 en What must it be called?
-# to
-en Another name
 # to
 en With a name of your own it is not overwritten any more
 # to
@@ -11591,8 +11819,6 @@ en {1} minutes a year
 en No setting with these letters.
 # to
 en Setting
-# to
-en Sounds
 # to
 en Windows, keys and language
 # to
@@ -12384,8 +12610,6 @@ en The airport is open
 # to
 en The airport is closed for landings
 # to
-en Go there
-# to
 en Rebuild it
 # to
 en Nobody builds this any more.
@@ -12700,7 +12924,35 @@ en There is no world to go on with.
 # Ui tools
 en All tools to build with
 # to
+en Own favourites
+# to
+en Sets the tool as you kept it
+# to
+en It is no longer a favourite
+# to
+en No longer a favourite
+# to
+en Name of this favourite
+# to
+en Keep these settings
+# to
+en Keep the settings of this tool as a favourite, for every game
+# to
+en Kept as a favourite
+# to
+en Twelve for each tool is the most. Take one away first.
+# to
 en Land and water
+# to
+en Nothing would happen here.
+# to
+en {1}It costs nothing.
+# to
+en It brings in {1}
+# to
+en It costs at most
+# to
+en It costs
 # to
 en Comes back
 # to
@@ -13057,6 +13309,38 @@ en Show them
 
 # Ui vehicles
 en Models
+# to
+
+# Ui wash
+en The land as it is
+# to
+en Speed limits
+# to
+en How fast one may go on each road and track
+# to
+en Slopes
+# to
+en Where a station fits, and what is too steep
+# to
+en Whose land, roads and tracks these are
+# to
+en Jams
+# to
+en Roads where cars must wait
+# to
+en Served houses
+# to
+en What your stops reach, and which houses nobody serves
+# to
+en Up to 3%: a station fits
+# to
+en Up to 6%: easy to build on
+# to
+en Up to 12%: a line must wind
+# to
+en Steeper
+# to
+en Towns, or nobody
 # to
 
 # Ui waypoints

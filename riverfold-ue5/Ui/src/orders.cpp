@@ -448,12 +448,12 @@ std::string MoveOrder(const World &w, const Ask &ask, int from, int to, Act &act
 }
 
 /** How the line really does, beside what is possible. */
-static Part Doing(const World &w, Kind kind, uint32_t list)
+static std::vector<Part> Doing(const World &w, Kind kind, uint32_t list)
 {
 	Part p;
 	p.kind = Part::Kind::Facts; p.title = "How this line does";
 	const LineLook look = LookAtLine(w, kind == Kind::Train ? rv::Kind::Track : rv::Kind::Road, list);
-	if (!look.ok) return p;
+	if (!look.ok) return {};
 	auto time = [](int32_t seconds) { return Clock(int64_t(std::llround(seconds / World::STEP))); };
 	auto station = [&](uint32_t id) { auto s = w.Stops()->all.find(id); return s == w.Stops()->all.end() ? std::string("a stop that is gone") : s->second.name; };
 	/* The legs stand in the tip: most players only want to know whether it runs well. */
@@ -466,8 +466,9 @@ static Part Doing(const World &w, Kind kind, uint32_t list)
 	if (look.expected) add("With a free way", Say(time(look.expected)));
 	if (look.room > 0) add("It can carry in a month", Number(double(look.room), Measure::Count));
 	add("Earned, this year and last", Number(double(look.earned - look.cost), Measure::Money, look.earned < look.cost ? Tone::Bad : Tone::Normal));
-	if (!look.advice.empty()) p.rows.push_back(Sentence(look.advice, Tone::Warning));
-	return p;
+	std::vector<Part> out{std::move(p)};
+	if (!look.advice.empty()) { Part more; more.rows.push_back(Sentence(look.advice, Tone::Warning)); out.push_back(std::move(more)); }
+	return out;
 }
 
 Sheet MakeOrders(const World &w, const Ask &ask)
@@ -544,7 +545,7 @@ Sheet MakeOrders(const World &w, const Ask &ask)
 	s.parts.push_back(std::move(table));
 	if (d.chosen >= 0) s.parts.push_back(Choices(d));
 
-	if (kind == Kind::Train || kind == Kind::Road) if (Part does = Doing(w, kind, u.list); !does.rows.empty()) s.parts.push_back(std::move(does));
+	if (kind == Kind::Train || kind == Kind::Road) for (Part &does : Doing(w, kind, u.list)) s.parts.push_back(std::move(does));
 
 	Part more;
 	more.kind = Part::Kind::Buttons; more.title = "The whole list";

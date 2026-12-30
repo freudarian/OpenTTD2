@@ -41,6 +41,8 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Replace` 6 | `kind`, `filter` 0 a group | Renewal of old vehicles, some months earlier or later, only old ones, money to keep, service interval, and which model comes in the place of which. |
 | `Times` 7 | `kind`, `about` a vehicle | Timetable of its orders, measuring, distances between the vehicles of a line, and who is late. |
 | `Models` 8 | `kind` | Offers of makers, own names for models, and hiding them. |
+| `Houses` 339 | tool | Only in Creative: a building of a chosen kind beside a street. See tools.md. |
+| `Speeds` 340 | | For makers: how long each part of the game takes. See makers.md. |
 | `Orders` 9 | `kind`, `about` a vehicle, `other` | Its orders. `other`: one more than the place of the chosen order, or 0. See "Orders" below. |
 | `Map` | `tab`, `filter` | Buttons and legend beside the map: see map-window.md. |
 | `Towns` | | All towns. Sort, search, filter. Found a town: size, pattern of the streets, then a click on the map. |
@@ -160,6 +162,24 @@ With nothing in the hand, the mouse chooses in the world itself. `Ui/include/rvu
 - Pull a box: the vehicles in it stand chosen in the list of vehicles, ready for all that several can do at once. Only your own, and none that wait in a depot. With one in the box, its own window opens.
 - Ctrl and a click add one vehicle to that list or take it out. Ctrl and a box add all in it.
 - What is glass now cannot be chosen.
+
+## Colours on the land
+
+The window "See through" (`SeeThrough` 221) also has colours that lie on the land itself, under roads and houses: `Taste::wash`, one at a time or none. The legend in the window tells what each colour means. `Ui/include/rvui/wash.h` works out the colours for one square, on any thread; `RvWash.cpp` lays them on the land near the camera with the material `M_Wash`. They change while the player builds, and cost nothing when none is chosen.
+
+## Windows that stay
+
+- Two clicks on a title roll a window up until only its title is left. Two more open it again. While it is rolled up nothing in it is worked out for the screen, and its corner does not change its size.
+- The pin in the title stands there while the mouse is on the title, and all the time when it is used. "Close all windows", Escape and a full screen of windows leave a pinned one alone. Its cross still closes it.
+- `PageLook::rolled`, `pins` and `pinned` in `page.h`; `Hit::What::Pin` is the click. Windows over the menu and the panels of tools have no pin.
+
+## How a line does
+
+In the orders of a train or road vehicle, "How this line does" tells how long a round takes and how long it would take with a free way, what the line can carry in a month, and what it earned this year and last. The tip has each leg. With advice, when the rules know something better.
+
+## The same news many times
+
+`rv::OneFor(kind, count)` gives one sentence for many messages of one kind, such as "12 vehicles are getting old". The line at the lower edge uses it for what waits there. In the window of the news three or more of one kind in one month are one line, and a click shows each of them. Who searches always sees each one. Accidents, disasters and all about companies always stand alone.
 
 ## Pictures without the game
 
