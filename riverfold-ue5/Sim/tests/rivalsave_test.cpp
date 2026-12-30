@@ -72,7 +72,7 @@ static void Play(uint32_t seed, int size, int sea, int nature, bool rich, int64_
 
 int main(int count, char **what)
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	using S = Rival::Stage;
 	using K = RivalLine::Kind;
 	auto number = [&](int i, int64_t otherwise) { return count > i ? std::atoll(what[i]) : otherwise; };

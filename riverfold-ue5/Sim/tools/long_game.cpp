@@ -136,7 +136,7 @@ static void Report(World &w, std::map<uint32_t, Vec2> &cars)
 
 int main(int count, char **args)
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	const int seed = Arg(count, args, "seed", 1), size = Arg(count, args, "size", 16), years = Arg(count, args, "years", 20), crowd = Arg(count, args, "crowd", 1), from = Arg(count, args, "from", 1950);
 	const bool names = Arg(count, args, "names", 0);
 	auto fresh = [&] {

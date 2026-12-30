@@ -144,7 +144,7 @@ static void TestWorld()
 
 int main()
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	rvui::TestRuns(); rvui::TestMouse(); rvui::TestSigns(); rvui::TestStands(); rvui::TestWild(); rvui::TestWorld();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
