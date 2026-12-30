@@ -391,6 +391,7 @@ private:
 	/* The railway of the tests. */
 	void MakeFlat(const FVector2D& A, const FVector2D& B, double Height);
 	bool StageLines();
+	std::vector<uint16_t> StageCars(int32 Coaches) const; ///< An engine and coaches that are for sale in this year. Empty when there are none.
 	FString StageTrains();
 	FVector2D OnStage(double X, double Y) const;
 	bool HurryUntil(TFunctionRef<bool()> Good, int32 Most);

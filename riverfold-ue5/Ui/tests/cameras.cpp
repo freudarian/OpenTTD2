@@ -185,7 +185,7 @@ static void TestWindows()
 	Check(PhotoOf(soft).focus == 50, "sharp at fifty metres");
 	look(soft, "photo-evening");
 	const Sheet see = look(of(Window::SeeThrough), "see-through");
-	Check(see.parts[0].rows[0].buttons[2].act.taste->see[0] == See::Hidden && !see.parts[2].buttons[0].act.taste->tags[0], "hide the trees, and the names of towns");
+	Check(see.parts[0].rows[0].buttons[2].act.taste->see[0] == See::Hidden && !see.parts.back().buttons[0].act.taste->tags[0], "hide the trees, and the names of towns");
 	Ask none = of(Window::SeeThrough);
 	none.taste = nullptr;
 	Check(Make(*w, none).gone, "it needs the taste of a player");

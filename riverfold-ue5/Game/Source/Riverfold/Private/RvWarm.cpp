@@ -43,10 +43,11 @@ void ARvWorld::Warm(bool bOn, const FVector& Eye, const FRotator& Turn)
 			if (auto* Part = Cast<UInstancedStaticMeshComponent>(C.Get())) KeptPlants.RemoveSingleSwap(Part);
 			if (C) C->DestroyComponent();
 		}
-		Warmers.Empty();
+		Warmers.Empty(); WarmOwn.Empty(); WarmLast.Empty();
 		return;
 	}
-	static const bool bWanted = RvHas(TEXT("Warm")); // -RvNoWarm: to compare.
+	/* Off since version 33. Measured in version 31 with an empty memory of the card: the engine makes all these programs in time by itself, and only this drawing missed some. What had waited in version 30 was most likely flat drawing, which ARvHud::DrawAll still does early. -RvWarm: to compare. */
+	static const bool bWanted = FParse::Param(FCommandLine::Get(), TEXT("RvWarm"));
 	if (!bWanted) return;
 	if (Warmers.IsEmpty())
 	{
@@ -61,7 +62,7 @@ void ARvWorld::Warm(bool bOn, const FVector& Eye, const FRotator& Turn)
 			URvPatchComponent* C = AddPatch(Each.Material, Each.bShadow);
 			C->MakeReady();
 			C->Show(Square, Eye);
-			Warmers.Add(C);
+			Warmers.Add(C); WarmOwn.Add(FTransform::Identity);
 		}
 		/* Two models for each material: one alone could be of the few without Nanite. */
 		TMap<UMaterialInterface*, int32> Count;
@@ -73,8 +74,7 @@ void ARvWorld::Warm(bool bOn, const FVector& Eye, const FRotator& Turn)
 			C->SetNumCustomDataFloats(4);
 			C->SetHasPerInstancePrevTransforms(true);
 			if (Other) C->SetMaterial(0, Other);
-			C->AddInstances({FTransform(FQuat::Identity, -Is.Origin * Scale, FVector(Scale))}, false, false, false);
-			Warmers.Add(C);
+			Warmers.Add(C); WarmOwn.Add(FTransform(FQuat::Identity, -Is.Origin * Scale, FVector(Scale)));
 		};
 		auto Look = [&](UStaticMesh* Mesh) {
 			UMaterialInterface* Is = Mesh ? Mesh->GetMaterial(0) : nullptr;
@@ -92,6 +92,21 @@ void ARvWorld::Warm(bool bOn, const FVector& Eye, const FRotator& Turn)
 	}
 	const FVector Way = Turn.Vector(), Right = Turn.RotateVector(FVector(0, 1, 0)), Up = Turn.RotateVector(FVector(0, 0, 1));
 	const int32 Rows = FMath::DivideAndRoundUp(Warmers.Num(), WARM_ROW);
+	/* A patch moves itself. A model stays in the middle of the world, as all others do, and only its instance moves: the camera jumps many kilometres between two views,
+	 * and a component with instances that jumps so far is the likely reason of the fault "OriginX <= OriginMax" (DoubleFloat.cpp) in version 31. */
+	const bool bFirst = WarmLast.Num() != Warmers.Num();
+	if (bFirst) WarmLast.SetNum(Warmers.Num());
 	for (int32 i = 0; i < Warmers.Num(); i++)
-		if (Warmers[i]) Warmers[i]->SetWorldLocationAndRotation(Eye + (Way * WARM_FAR + Right * ((i % WARM_ROW - (WARM_ROW - 1) / 2.0) * WARM_STEP) + Up * ((i / WARM_ROW - (Rows - 1) / 2.0) * WARM_STEP)) * 100, Turn);
+	{
+		if (!Warmers[i]) continue;
+		const FVector At = Eye + (Way * WARM_FAR + Right * ((i % WARM_ROW - (WARM_ROW - 1) / 2.0) * WARM_STEP) + Up * ((i / WARM_ROW - (Rows - 1) / 2.0) * WARM_STEP)) * 100;
+		auto* Part = Cast<UInstancedStaticMeshComponent>(Warmers[i].Get());
+		if (!Part) { Warmers[i]->SetWorldLocationAndRotation(At, Turn); continue; }
+		const FTransform Is(Turn.Quaternion(), At + Turn.RotateVector(WarmOwn[i].GetLocation()), WarmOwn[i].GetScale3D());
+		RvCheckPlaces(Part, &Is, 1);
+		/* After a jump there is no speed: else it would be drawn across the whole picture. */
+		if (bFirst) Part->AddInstances({Is}, false, true, false);
+		else Part->BatchUpdateInstancesTransforms(0, TArray<FTransform>{Is}, TArray<FTransform>{FVector::Dist(Is.GetLocation(), WarmLast[i].GetLocation()) < 1e4 ? WarmLast[i] : Is}, true, false, false);
+		WarmLast[i] = Is;
+	}
 }
