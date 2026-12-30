@@ -1,12 +1,36 @@
 # Connecting the windows to the game
 
-For the thread that builds `Game/Source/Riverfold`. State: the game at c91500633 (9ycqxj), `Ui` at the commit of this file (69k0le). Read by looking at the code; nothing here was tried in Unreal. Each group is one version for a player, and what shares work stands together. Details are in the guides that are linked.
+For the thread that builds `Game/Source/Riverfold`. State: the game at c91500633 (9ycqxj), `Ui` at the commit of this file (69k0le). Read by looking at the code; nothing here was tried in Unreal. **Begin with the list below**: most of groups 1 to 5 is written now. Each group is one version for a player, and what shares work stands together. Details are in the guides that are linked.
 
 **What the game has now.** `RvSheets.cpp` draws one window of `Ui` at a time, opened as `Fleet` with F10, and `World->WantSheet` makes it. It draws `Text`, `Facts`, `Buttons`, `Table`, `Strip` and `Graph`, and asks for a text, a number, a choice, or yes and no. All else goes through the game's own windows (`RvMoney` to `RvNew`) and its own order panel for trains.
 
+## What needs a look in the real game
+
+Everything below is on claude/project-thread-69k0le after 0585ce2e1 and b1b79bc77 were joined, and **was never built in Unreal**. It was read by Clang with stand-in headers, so names of our own code are right; names and rules of Unreal are only as sure as Epic's documentation. Most risky first. Take it as one batch: the pieces use each other.
+
+| | What | Where | How it can go wrong | Look at |
+|---|---|---|---|---|
+| 1 | **The texture of the paper** ([page.md](page.md)). One texture of 2048, or 3072 from about 1570 pixels high or with large texts. New icons and letters go in with `UpdateTextureRegions`, windows are `FCanvasTriangleItem`s that stay from frame to frame. | `RvPaper.cpp` BeginPaper, EndPaper, DrawMesh | Empty or black windows: the texture is not there yet, or the update comes after the drawing. Letters too thin or too thick: gamma of the vertex colours. Fuzzy: not on whole pixels. | Any window in the first second after loading. The same window at 80 and 150 per cent. Press Dark and Light. |
+| 2 | **Clicks in the windows.** Every click now comes from the page: `Page.hits` becomes `Buttons`, `UiActs`, `UiNeeds` and `UiSpots`, and the last one that fits counts. | `RvPaper.cpp` DrawPane | A button does the thing of its neighbour, or nothing. | Your click test of the bus line. Then a menu, a field for a name, yes and no, the arrows of a number, a row of a table and the button in that row. |
+| 3 | **Bars that are pulled** (volume) and windows that scroll. Pulling sends the value while it goes; what costs money waits until the button is let go. The wheel moves the long list when the mouse is over it, and the window elsewhere. | DrawPane, `UiSlides`; `Play` in `RvPlayer.cpp` | The land turns or a tool builds while a bar is pulled. | Volume in Settings; Settings at 150 per cent; the wheel over the list and over its buttons. |
+| 4 | **The time of a frame** with five windows open. A big window is about 2,200 rectangles, so 4,400 triangles through the canvas. When that is too slow: the same triangles in a mesh of Slate, or one render target for each window that is only drawn when it changed. | `stat unit`, 3440 x 1440 | Below 60 fps. | Fleet, orders, graphs, station and the railway bar at once, mouse still and mouse moving. |
+| 5 | **The own windows are gone**: company, money, towns, industries, stations, news, vehicles and depots all open in the windows of the library, also from a click on the land. | commits 24c8162b4, 7f5004404 | A click opens nothing, or the wrong thing. | Each button at the top; a click on a town name, station, house, industry, depot, train, bus, ship and aircraft. |
+| 6 | **Keys, mouse and dragging** (group 4): one list of keys, own keys, scrolling at the edge, pulling rows. | `RvKeys.cpp`, 709931a80 | Two things on one key, or a key that is dead while a window asks something. | `-RvKeys`. Another key for "Map". Pull a vehicle into a group. Right button: turn; middle button: pull the land. |
+| 7 | **The map window** (group 5) with its views. It is made on a worker. It replaced your `DrawChart`; your repair of the mirror image is in it in its own way (e97ff0e57). | `RvMap.cpp`, d26a6a10c | Mirrored again, or its click goes to the land behind it. | `-RvMapLook`; click on a town at the edge; zoom while the game runs four times as fast. |
+| 8 | **All other panels of the game on paper**: money, menu, music, keys, new game, saved games, road and station panel, messages, credits. Their texts now use Nunito, through `DrawText` and `GetTextSize` of `ARvHud`, which hide those of `AHUD`. | `GRvInks`; `PaperBox`, `ClayButton` | A text wider than its panel, because Nunito is not as wide as Roboto everywhere. Light text on light paper where I missed a colour. | Each of them once, light and dark. |
+| 9 | **Words beside the mouse and marks** (group 3, points 4 and 5): the price before removing, measurements, claimed track, money that floats up. Both `DrawTip` and `DrawSeen` now use the same note. | `RvTips.cpp`, a55077932 | The rules are asked while a step runs: `Glance` waits after one second. | Remove a road; raise land; a signal in the hand; a train that arrives with cargo. |
+| 10 | **Faces and pictures of stories**; the best results of all games in `Saved/best.txt`. | `RvFaces.cpp`, 5a2eb0e75 | A face stays empty: it is made on a worker. | Company, Face; a scenario with a picture. |
+| 11 | **Choices that stay after a restart**: size, dark, songs, names over the land. | `TextOfLikes` in `RvKeys.cpp` | Not kept, because a test runs: tests never change the settings of the player. | Dark and 125 per cent, then start again. |
+
+New wrappers: `UiPage.cpp` and `UiPaint.cpp`. New headers of Unreal: `CanvasItem.h`, `TextureResource.h`, `Misc/ScopeExit.h`. No new module.
+
+**Left out on purpose.** `DrawView` in `RvPaper.cpp` is the place for the picture of a camera in a window (group 7): now a dark rectangle. Pictures of saved games come with group 6. Translations: set `say` in `PaperLook`, and all windows follow. The test `ClickBar` looks for its button where it was drawn: a button that a scrolled window hides is not found.
+
+**When something is wrong with the look:** if a picture made by the tests shows it too, it is in `Ui`: send me the window and I repair it. If not, it is in `RvPaper.cpp`.
+
 ## Before the first group: wrappers
 
-Files in `Ui/src` that have none yet: `drag`, `frames`, `keys`, `likes`, `loop`, `measure`, `mouse`, `own_music`, `saves`, `song_file`, `style`. Each like `UiFleet.cpp`. `song_file.cpp` includes `../third/dr_mp3.h`, which needs no wrapper. Saves become version 8 with this join; older ones still load.
+`ArtFace.cpp` is there since group 2. Files in `Ui/src` that had none: `drag`, `frames`, `keys`, `likes`, `loop`, `measure`, `mouse`, `own_music`, `saves`, `song_file`, `style`. Each like `UiFleet.cpp`. `song_file.cpp` includes `../third/dr_mp3.h`, which needs no wrapper. Saves become version 8 with this join; older ones still load.
 
 **Check:** the game builds, F10 works as before, and a saved game of the last version loads.
 
@@ -30,13 +54,20 @@ After this every window can open, so do all of it at once. Guides: [windows.md](
 | Numbers | `TextOf(input, number)` in place of the own text. A slider: `number` between `least` and `most`. |
 | Orders | `DoUi` sends trains to the own panel and refuses the others. Open `Window::Orders` for every kind, and take the own panel away. |
 | More than one window | A list of open `Ask`s in place of one, each with its own sheet. `Frames` says where each opens and keeps it: likes.md, point 7. Make the ones for which `Slow(window)` is true on a worker. |
-| The look | The paper windows: `Art/PANELS.md`. |
+| The look | Written: [page.md](page.md), and the list below. |
 
 **Check:** in `Fleet` choose a vehicle and open it, rename it with "é", copy it with a click on another vehicle in the land, open its orders (also of a ship), move one up, close all, load the game: the windows open where they were.
 
 **Own MP3s** can go into any version, because they touch only `RvSound.cpp`. Joris asked for them, so I advise to take them along here: [atmosphere.md](atmosphere.md), "The player's own music". One `OwnMusic`, `Look()` on a worker, `taste.mine`, `Take(taste)`, `OwnOf`, `Feed`. The buttons are in `Window::Music`. **Check:** copy a song into `MP3` while the game runs, choose "My music", hear it, delete the file, hear the next one.
 
 ## 2. The windows in the place of the own ones
+
+**Written on 2026-12-30 on claude/project-thread-69k0le, but never built in Unreal.** Only what the table says about `RvGame` is still partly to do: its list of saved games waits for group 6, and `RvNew` stays until then too. What is different from the table, and why:
+
+- After building a depot nothing opens. A message says to click on it.
+- The button for trains opens the list of vehicles. Only the test region still has the old train tool.
+- Escape closes the window on top before it opens the main menu.
+- Faces, pictures of stories and the list of best results are in `RvFaces.cpp`. A face is made on another thread and shows an empty frame until then. A story's picture must be a PNG of at most 4096 by 4096. The best results are in `Saved/best.txt`, at most 200 of them are read.
 
 Almost only opening them. For each: the button on the bar, the key, and the click in the picture.
 
@@ -67,6 +98,16 @@ One loop for all tools, so take them together. Guide: [tools.md](tools.md).
 4. **The same words for the own tools**: `TipOf(plan)`, `TipOf(station plan)` and `TipOf("Depot", ok, problem, where, cost)` give a `Preview`. Show its `Panel()` beside the mouse in place of the help line of the station tool, the problem text of a road, and the rows of numbers at the right side. The drawing of the heights can stay. For the brushes to raise, lower, smooth and flatten: `AtBrush(land, p, radius).Rows()`. Tools.md, "Measurements".
 5. In the own tools: `Removal` for the price before removing, `Served` for who a new station serves, `Claimed` while a signal is in the hand, `Till` for money that floats up, and `Beside` with `DesignOf` in the place of the V key.
 
+**Points 4 and 5 were written on 2026-12-30 on claude/project-thread-69k0le, but never built in Unreal**, in `RvTips.cpp`:
+
+- Roads, tracks, canals and the brushes tell their measurements beside the mouse. The panel at the right keeps the choices, the heights from the side, and what only it knows: how fast trains can go, or the number of new crossings.
+- The remove tool tells what goes away and the price before the click. It asks the rules ten times in a second.
+- Claimed track is drawn while a signal is in the hand, also with the tool from the bar (`PlaceSignals`).
+- Money floats up from each vehicle that was just paid, for 2.6 seconds and up to 3 km away. The names over the land have a switch for it (`Tag::Money`).
+- `ARvWorld::Glance` looks at the world only when no step is running, so the picture does not wait for the rules. After 0.4 to 1 second it waits after all.
+- `Served` is left out on purpose: the station tools of the bars tell it already, and the old station tool goes away.
+- The seam for the tools in the hand: `DrawTip(preview, S)` and `DrawMark(player, mark, S)` take what those tools give. Keep one drawing for both, whichever is better.
+
 **Check:** the price beside the mouse is the price that is paid; Escape puts a tool away in two steps; a brush of 200 m keeps the picture smooth; add three stops with three clicks; undo each tool once.
 
 ## 4. Keys, mouse and dragging
@@ -88,6 +129,8 @@ Guides: [keys.md](keys.md), [likes.md](likes.md) points 1, 5 and 6.
 
 ## 6. The whole evening: saved games and playing together
 
+**The part for one player was written on 2026-12-30 on claude/project-thread-0hgo8s, but never built in Unreal**: `RvEvening.h` (the game instance, set in `DefaultEngine.ini`), the menu, "Continue", new games, `Window::Saves` with pictures, F5, F9, saving by itself, the loading screen, and quitting. How it works: "In Unreal" in [loop.md](loop.md). New in the build: the wrapper `UiTongue.cpp` and the module `ImageCore`. Playing together still has to come: the company and the player are 1 until then.
+
 One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop.md](loop.md), with an example, a table of buttons and four small steps. After it: [together.md](together.md), [connection.md](connection.md). `World::Do` becomes `loop.Do`, `World::Step` becomes `loop.Update`, and `Make(world, ask)` becomes `loop.Make(ask)`, which also gives the windows about playing together and `Saves`. The own code for "Continue the last save", F5, F9, saving by itself and the list of ten saves goes away; the files and folders stay the same.
 
 1. `loop.Likes(taste)` at the start and after each `Act::taste`: how often it saves by itself, and how many it keeps.
@@ -108,7 +151,9 @@ One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop
 
 `Languages` and `AddOns` from the `Shelf`: windows.md and [add-ons.md](add-ons.md). For every text: `Written(style, text)` first, `Language::Say` after it. An answer that the player typed is never translated.
 
-**Check:** a language chosen in the menu is still there after a restart.
+**Written on 2026-12-30 on claude/project-thread-ofuxlb, but never built in Unreal:** [shelf.md](shelf.md). There are no translations of the game yet, only the few words of the example. Not done: models and sounds of add-ons.
+
+**Check:** a language chosen in the menu is still there after a restart; a new game with the example add-on, then "New game" again without it; a saved game with add-ons; the buttons are wide enough in Dutch.
 
 ## In every group
 

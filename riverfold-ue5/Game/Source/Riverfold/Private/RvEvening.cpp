@@ -1,0 +1,197 @@
+/* The game instance: it holds the GameLoop of the library Ui, with the world, from the start of the program to its end. */
+#include "RvEvening.h"
+#include "RvPlayer.h"
+#include "RvWorld.h"
+#include "rvui/shelf.h"
+#include "Async/ParallelFor.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "ImageUtils.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/SecureHash.h"
+#include "Modules/ModuleManager.h"
+#include "HAL/PlatformProcess.h"
+#include "GameFramework/Actor.h"
+#include "UnrealClient.h"
+
+using namespace rv;
+
+static void ManyThreads(int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }, Count < 4 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None); }
+static std::filesystem::path PathOf(const FString& Folder) { return std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)); }
+
+/** Only the same program can play together, so its name for that is made from the file of the program itself. */
+static std::string ProgramName()
+{
+#if IS_MONOLITHIC
+	const FString File = FPlatformProcess::ExecutablePath();
+#else
+	const FString File = FModuleManager::Get().GetModuleFilename(TEXT("Riverfold"));
+#endif
+	return std::string("saves ") + std::to_string(int(SAVE_VERSION)) + ", " + TCHAR_TO_UTF8(*LexToString(FMD5Hash::HashFile(*File)));
+}
+
+URvEvening* URvEvening::Of(const UObject* Context) { return Cast<URvEvening>(UGameplayStatics::GetGameInstance(Context)); }
+
+/** The world for a start with something on the command line. Null: a usual start, with the main menu. */
+static std::function<NewGame(const Parallel&)> WorldOfLine()
+{
+	const TCHAR* Line = FCommandLine::Get();
+	const bool bTest = FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
+	int32 Seed = 0;
+	const bool bMap = FParse::Value(Line, TEXT("RvMap="), Seed), bFresh = FParse::Param(Line, TEXT("RvFresh"));
+	if (!bTest && !bMap && !bFresh && !FParse::Param(Line, TEXT("RvNoMenu"))) return nullptr;
+	return [Line, bTest, bMap, bFresh, Seed, Rules = RvShelf().settings, Towns = RvShelf().towns](const Parallel& Threads) {
+		NewGame Game;
+		if (bFresh) { Game.settings = Rules; Game.towns = Towns; }
+		MapChoices Choices;
+		int32 Climate = 0, Relief = 1, Size = bFresh && !bMap ? 8 : 32;
+		FParse::Value(Line, TEXT("RvClimate="), Climate);
+		FParse::Value(Line, TEXT("RvRelief="), Relief);
+		FParse::Value(Line, TEXT("RvSize="), Size);
+		if (bMap || bFresh)
+		{
+			Choices.seed = bMap ? uint32(Seed) : 4711u;
+			Choices.width = Choices.depth = FMath::Clamp(Size, 4, 32);
+			Choices.climate = rv::Climate(FMath::Clamp(Climate, 0, 3));
+			Choices.relief = rv::Relief(FMath::Clamp(Relief, 0, 3));
+			Game.map = MapPlan::Make(Choices, Threads);
+		}
+		else Game = TheFirstGame(Threads);
+		/* Money counts in a normal game. Without a limit: with -RvCreative, and in tests, which build more than a new company can pay. */
+		Game.settings[Setting::Unlimited] = (bTest || FParse::Param(Line, TEXT("RvCreative"))) && !FParse::Param(Line, TEXT("RvLimit"));
+		if (int32 Rivals = 0; FParse::Value(Line, TEXT("RvRivals="), Rivals)) { Game.settings[Setting::Rivals] = FMath::Clamp(Rivals, 0, 14); Game.settings[Setting::RivalMonths] = 0; }
+		if (int32 Year = 0; FParse::Value(Line, TEXT("RvYear="), Year)) Game.settings[Setting::FirstYear] = FMath::Clamp(Year, 1850, 2100);
+		return Game;
+	};
+}
+
+void URvEvening::Init()
+{
+	Super::Init();
+	const TCHAR* Line = FCommandLine::Get();
+	bTest = FParse::Param(Line, TEXT("RvKeys")) || FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
+	rvui::GameLoop::Setup Setup;
+	Setup.version = ProgramName();
+	/* The same folder and the same files as before there was a GameLoop. A test never touches the games of the player. */
+	Setup.saves = PathOf(FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/SaveGames") : TEXT("SaveGames")));
+	Setup.shelf = PathOf(RvAddOnFolder());
+	Setup.parallel = ManyThreads;
+	Setup.picture = [this] { FScopeLock Hold(&PictureLock); return Picture; };
+	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
+	Game->together.leaving = [this] { if (Leaving) Leaving(); };
+	Game->together.done = [this](const Command&, const Result& R, bool) { bDone = true; Tiles.insert(Tiles.end(), R.tiles.begin(), R.tiles.end()); };
+	RvKeepLoud(false);
+	Game->Likes(GRvTaste);
+	if (bTest) Game->together.save_every = 0;
+	if (FParse::Param(Line, TEXT("RvRegion")))
+	{
+		/* The test region has no towns and no money, and can't be saved. */
+		Game->together.Begin(std::make_unique<rv::World>(20261226, ManyThreads));
+		Game->Back();
+	}
+	else if (auto Make = WorldOfLine()) { rvui::NewWorld World; World.make = MoveTemp(Make); if (FParse::Param(Line, TEXT("RvFresh"))) World.addons = RvChosenAddOns(); Game->Start(std::move(World)); }
+	else Game->Start();
+	Look();
+}
+
+void URvEvening::Shutdown()
+{
+	if (Shot.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
+	Leaving = nullptr;
+	Game.reset(); // Waits until the last file is written.
+	Super::Shutdown();
+}
+
+bool URvEvening::Runs() const { return Game && Game->Now() && Game->Steady() && !Game->Still() && !Game->together.Paused(); }
+
+void URvEvening::Look()
+{
+	if (!Game) return;
+	const rvui::GameLoop::State Is = Game->Is();
+	Now.bMenu = Game->InMenu();
+	Now.bCovers = Is.covers || !Game->Now();
+	Now.bSaving = Is.saving;
+	Now.Done = Is.done;
+	if (Is.busy == rvui::GameLoop::Busy::No) Now.Text.Reset(); else Now.Text = UTF8_TO_TCHAR(Is.text.c_str());
+	Now.Pace = Game->together.Paused() ? 0 : Game->together.Speed() / 100.0;
+	if (Now.bMenu) Now.Offers = Game->Offers();
+	for (rvui::GameLoop::Message M; Game->Take(M);) Said.Add({FString(UTF8_TO_TCHAR(M.text.c_str())), M.good});
+	for (rvui::Ask Ask; Game->Take(Ask);) Windows.push_back(Ask);
+	if (Game->MayClose()) FGenericPlatformMisc::RequestExit(false);
+}
+
+/* ---------------------------------------------------------------- Pictures for the list of saved games */
+
+void URvEvening::Pose(TFunction<void()> Then)
+{
+	if (AfterPose) { TFunction<void()> First = MoveTemp(AfterPose); AfterPose = nullptr; First(); }
+	AfterPose = MoveTemp(Then);
+	if (bPosing) return;
+	if (!GEngine || !GEngine->GameViewport || FScreenshotRequest::IsScreenshotRequested()) { TFunction<void()> Now2 = MoveTemp(AfterPose); AfterPose = nullptr; if (Now2) Now2(); return; }
+	bPosing = true;
+	PosedAt = FPlatformTime::Seconds();
+	/* With somebody who listens, the engine writes no file. Only for this one picture: the tests want their files. */
+	Shot = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &URvEvening::Posed);
+	FScreenshotRequest::RequestScreenshot(false);
+}
+
+void URvEvening::Posed(int32 Wide, int32 High, const TArray<FColor>& Pixels)
+{
+	if (Wide > 0 && High > 0 && Pixels.Num() >= Wide * High)
+	{
+		/* The middle of the screen, 16 to 9, and each small pixel the mean of 16 places. */
+		constexpr int32 W = 384, H = 216, Fine = 4;
+		const double Step = FMath::Min(double(Wide) / W, double(High) / H), Left = (Wide - Step * W) / 2, Top = (High - Step * H) / 2;
+		TArray<FColor> Small;
+		Small.SetNumUninitialized(W * H);
+		for (int32 y = 0; y < H; y++) for (int32 x = 0; x < W; x++)
+		{
+			int32 R = 0, G = 0, B = 0;
+			for (int32 j = 0; j < Fine; j++) for (int32 i = 0; i < Fine; i++)
+			{
+				const FColor& C = Pixels[FMath::Clamp(int32(Top + (y + (j + 0.5) / Fine) * Step), 0, High - 1) * Wide + FMath::Clamp(int32(Left + (x + (i + 0.5) / Fine) * Step), 0, Wide - 1)];
+				R += C.R; G += C.G; B += C.B;
+			}
+			constexpr int32 N = Fine * Fine;
+			Small[y * W + x] = FColor(uint8(R / N), uint8(G / N), uint8(B / N), 255);
+		}
+		TArray64<uint8> Png;
+		if (FImageUtils::CompressImage(Png, TEXT("png"), FImageView(Small.GetData(), W, H), 0) && Png.Num() < 1000000)
+		{
+			FScopeLock Hold(&PictureLock);
+			Picture.assign(Png.GetData(), Png.GetData() + Png.Num());
+		}
+	}
+	PosedAt = 0; // The next Tick goes on: not in the middle of drawing.
+}
+
+void URvEvening::Tick(double Seconds)
+{
+	if (!bPosing || (PosedAt > 0 && FPlatformTime::Seconds() - PosedAt < 0.5)) return;
+	bPosing = false;
+	UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
+	Shot.Reset();
+	TFunction<void()> Then = MoveTemp(AfterPose);
+	AfterPose = nullptr;
+	if (Then) Then();
+}
+
+void URvEvening::KeepPictures(const rvui::Sheet& Sheet)
+{
+	for (const rvui::Part& Part : Sheet.parts) for (const rvui::Row& Row : Part.rows) for (const rvui::Cell& Cell : Row.cells) if (Cell.picture)
+		if (const std::vector<uint8_t>* Png = Game->PictureOf(Cell.key))
+		{
+			FScopeLock Hold(&PictureLock);
+			if (SavePictures.size() > 20) SavePictures.clear();
+			SavePictures[Cell.key] = *Png;
+		}
+}
+std::vector<uint8_t> URvEvening::SavePicture(uint64 Key)
+{
+	FScopeLock Hold(&PictureLock);
+	const auto Found = SavePictures.find(Key);
+	return Found == SavePictures.end() ? std::vector<uint8_t>() : Found->second;
+}

@@ -153,7 +153,7 @@ static void Trains(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 			x.icon = m.engine || c.kind == NOTHING ? ModelOf(Kind::Train, c.model).icon : IconOf(c.kind);
 			x.key = c.id; x.length = m.length; x.picked = std::binary_search(picked.begin(), picked.end(), uint64_t(c.id));
 			const int32_t age = (day - c.built) / 365;
-			x.tip = rail.ModelName(ask.company, c.model) + (c.kind != NOTHING && m.room ? ", room for " + Count(RoomFor(m, c.kind)) + " " + (*SpecOf(c.kind).unit ? std::string(SpecOf(c.kind).unit) + " of " : "") + SpecOf(c.kind).name : "") + (m.engine ? ", " + Count(m.power) + " kW" + (m.kmh ? ", " + Count(m.kmh) + " km/h" : "") : "") + ", " + Count(m.tonnes) + " t, " + Count(age) + (age == 1 ? " year old" : " years old");
+			x.tip = rail.ModelName(ask.company, c.model) + (c.kind != NOTHING && m.room ? ", room for " + CargoText(RoomFor(m, c.kind), c.kind) : "") + (m.engine ? ", " + Count(m.power) + " kW" + (m.kmh ? ", " + Count(m.kmh) + " km/h" : "") : "") + ", " + Count(m.tonnes) + " t, " + Count(age) + (age == 1 ? " year old" : " years old");
 			{ RealTrain one; one.day = day; one.cars = {c}; x.tip += ", worth " + Cash(rail.ValueOf(one)); }
 			if (m.engine && age >= m.life - 1) x.tone = Tone::Warning;
 			if (t.stopped) x.act = Go(PickSet(clean, t.cars, i));
@@ -395,7 +395,7 @@ Sheet MakeShed(const World &w, const Ask &ask)
 		const size_t shown = std::min<size_t>(units.size(), 300); // Sorting thousands for a list that shows 300 costs too much.
 		std::partial_sort(units.begin(), units.begin() + std::ptrdiff_t(shown), units.end(), [](const Item &a, const Item &b) { return a.text < b.text; });
 		units.resize(shown);
-		for (const Item &x : units) { const Unit &u = *Find(w, kind, uint32_t(x.key)); int64_t price = 0; for (uint16_t m : ModelsIn(kind, u)) price += w.Money()->Cost(ModelOf(kind, m).price, Setting::BuildingCosts); std::string gone; for (uint16_t m : ModelsIn(kind, u)) if (!AllOf(w, kind).Sells(ask.company, m, w.Money()->Today().year)) gone = "The " + AllOf(w, kind).ModelName(ask.company, m) + " is not for sale any more."; if (gone.empty()) gone = w.Money()->CannotPay(ask.company, price); i.options.push_back({int64_t(u.id), IconOf(kind, u), u.name + ", " + Cash(price), gone.empty(), gone}); }
+		for (const Item &x : units) { const Unit &u = *Find(w, kind, uint32_t(x.key)); int64_t price = 0; for (uint16_t m : ModelsIn(kind, u)) price += w.Money()->Cost(ModelOf(kind, m).price, Setting::BuildingCosts); std::string gone; for (uint16_t m : ModelsIn(kind, u)) if (gone.empty()) gone = NotHere(w, ask.company, *d, m); if (gone.empty()) gone = w.Money()->CannotPay(ask.company, price); i.options.push_back({int64_t(u.id), IconOf(kind, u), u.name + ", " + Cash(price), gone.empty(), gone}); }
 		for (int share = 0; share < 2; share++) {
 			Button b = Press(15 + share, share ? "Shared" : "Copy", share ? "Copy, same orders" : "Copy", share ? "Buy one as another that you have, and share its orders" : "Buy one as another that you have, with the same orders in a list of its own", i, [ask, kind, shed = d->id, share](const Given &g) {
 				Act a = Send(ask, {CopyOf(ask, kind, g.id ? g.id : uint32_t(g.number), shed, share != 0)}, "Bought. It waits for you to start it");
@@ -452,8 +452,7 @@ Sheet MakeShed(const World &w, const Ask &ask)
 /** Ask::filter of the shop. From BASKET on: models of the new train, each one more than its number. */
 enum ShopFilter : size_t { WHAT, CARGO, HIDDEN, SHOWN, BASKET };
 
-/** Why this company can't buy it here, apart from the money. Empty: it can. */
-static std::string NotHere(const World &w, uint8_t company, const Shed &d, uint16_t n)
+std::string NotHere(const World &w, uint8_t company, const Shed &d, uint16_t n)
 {
 	const Model m = ModelOf(d.kind, n);
 	const Dispatch &all = AllOf(w, d.kind);
@@ -613,7 +612,7 @@ Sheet MakeShop(const World &w, const Ask &given)
 		if (m.room) {
 			std::string takes;
 			for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != NOTHING && Cargo(c) != m.load && m.Takes(Cargo(c))) takes += (takes.empty() ? "" : ", ") + std::string(SpecOf(Cargo(c)).name);
-			Row r = Fact("Room", Say(Count(m.room) + " " + (*SpecOf(m.load).unit ? std::string(SpecOf(m.load).unit) + " of " : "") + SpecOf(m.load).name + (m.mail ? " and " + Count(m.mail) + " bags of mail" : "")));
+			Row r = Fact("Room", Say(CargoText(m.room, m.load) + (m.mail ? " and " + Count(m.mail) + " bags of mail" : "")));
 			r.cells[1].icon = IconOf(m.load);
 			facts.rows.push_back(r);
 			if (!takes.empty()) facts.rows.push_back(Fact("Also for", Say(takes)));

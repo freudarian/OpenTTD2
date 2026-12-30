@@ -448,12 +448,13 @@ Piece PieceAt(int i)
 		"Log_Blank", "Log_Window", "Log_Door", "Log_Gate", "Log_Corner", "Log_Gable_Small", "Log_Gable_Large", "Shingle_Small", "Shingle_Large", "Thatch_Small", "Thatch_Large", "Adobe_Gate", "Vault", "Vault_End", "Head_Clad", "Sheep", "Sheep_Head", "Pig",
 		"Canopy_Tile", "Canopy_Glass", "Canopy_Shingle", "Canopy_Thatch", "Canopy_Cloth", "Canopy_Slim_Tile", "Canopy_Slim_Glass", "Canopy_Slim_Shingle", "Canopy_Slim_Thatch", "Canopy_Slim_Cloth",
 		"Site_Ground", "Site_Foot", "Site_String", "Brick_Run", "Post_Wood", "Post_Steel", "Joist_Wood", "Joist_Steel", "Knee_Wood", "Site_Boards", "Site_Slab", "Rafters", "Scaffold", "Scaffold_End", "Scaffold_Ladder", "Scaffold_Net", "Hoist_Arm", "Hoist_Bucket", "Brick_Pallet", "Site_Hut", "Site_Fence", "Site_Board", "Barrow", "Privy", "Cement_Bags", "Digger_Tracks", "Digger_Body", "Digger_Boom", "Digger_Stick", "Digger_Scoop", "Roller_Body", "Roller_Drum", "Road_Cone", "Works_Sign", "Works_Tent", "Clay_Tubes", "Earth_Heap", "Tar_Pot", "Hammer", "Shovel", "Broom", "Trumpet", "Drum", "Drum_Stick", "Hand_Flag", "Bunting", "Feast_Pole", "Flower_Arch", "Confetto", "Owner_Statue", "Statue_Bed", "Way_Board", "Way_Hut", "Load_Box", "Load_Pen", "Strong_Box",
+		"Pebbles", "Bank_Stones", "Bank_Boulders", "Cattails", "Sedge", "Water_Iris", "Dune_Grass", "Sea_Wrack", "Field_Post", "Field_End", "Field_Wires", "Field_Rails",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = i == piece::LILIES || i == piece::HEDGE_LONG || i == piece::BORDER || i == piece::SHUTTERS_BOX || i == piece::FLOWER_RING || i == piece::FLOWER_STAND || i == piece::VEGETABLES || i == piece::BEANS || i == piece::WALL_FRUIT || i == piece::WALL_ROSES || i == piece::ROSE_ARCH || i == piece::PLANTER || i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
+	const bool leaves = (i >= piece::CATTAILS && i <= piece::DUNE_GRASS) || i == piece::LILIES || i == piece::HEDGE_LONG || i == piece::BORDER || i == piece::SHUTTERS_BOX || i == piece::FLOWER_RING || i == piece::FLOWER_STAND || i == piece::VEGETABLES || i == piece::BEANS || i == piece::WALL_FRUIT || i == piece::WALL_ROSES || i == piece::ROSE_ARCH || i == piece::FLOWER_ARCH || i == piece::PLANTER || i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
 	return {OTHER[i - piece::WINDOW], leaves};
 }
 
@@ -485,6 +486,8 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::FIELD_POST) return 3;
+	if (i >= piece::PEBBLES) return i == piece::BANK_BOULDERS ? 2 : 3;
 	if (i >= piece::SITE_GROUND) {
 		if (i == piece::SITE_STRING || i == piece::BARROW || i == piece::CEMENT_BAGS || i == piece::STRONG_BOX || i == piece::ROAD_CONE || (i >= piece::HAMMER && i <= piece::HAND_FLAG) || i == piece::CONFETTO || i == piece::STATUE_BED) return 3;
 		return i == piece::SITE_GROUND || i == piece::POST_WOOD || i == piece::POST_STEEL || i == piece::JOIST_WOOD || i == piece::JOIST_STEEL || i == piece::RAFTERS || i == piece::SCAFFOLD || i == piece::SCAFFOLD_NET || i == piece::OWNER_STATUE ? 0 : i == piece::BRICK_PALLET || i == piece::PRIVY || i == piece::BUNTING || i == piece::EARTH_HEAP || i == piece::CLAY_TUBES || i == piece::TAR_POT || i == piece::LOAD_BOX || i == piece::LOAD_PEN || i == piece::KNEE_WOOD || i == piece::SCAFFOLD_LADDER ? 2 : 1;

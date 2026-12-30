@@ -165,8 +165,49 @@ static void TestSettings()
 	}
 	Check(good && used.size() == 19, "every button of the page, by chance", double(used.size()));
 	Check(same, "kept as text and read again");
+	/* Every choice in all pages of the settings stays, except those that the game keeps in its own way: volumes, whose music, and keys. */
+	bool all_stay = true;
+	std::set<std::string> turned;
+	taste = std::make_shared<Taste>();
+	for (int i = 0; i < 6000 && all_stay; i++) {
+		Ask page;
+		page.window = Window::Settings; page.tab = int32_t(random(size_t(SettingsTab::COUNT))); page.count = 60; page.taste = taste;
+		const Sheet s = Make(shelf, page);
+		std::vector<Button> all;
+		for (const Part &p : s.parts) {
+			for (const Button &b : p.buttons) if (b.enabled) all.push_back(b);
+			for (const Row &r : p.rows) {
+				for (const Button &b : r.buttons) if (b.enabled) all.push_back(b);
+				for (const Cell &c : r.cells) if (c.act) { Button b; b.act = *c.act; all.push_back(b); }
+			}
+		}
+		if (all.empty()) continue;
+		const Button &b = all[random(all.size())];
+		Given g;
+		if (b.input.need == Need::Pick && !b.input.options.empty()) g.number = b.input.options[random(b.input.options.size())].value;
+		if (b.input.need == Need::Number) g.number = b.input.least + int64_t(random(size_t(b.input.most - b.input.least + 1)));
+		if (b.input.need == Need::Text) g.text = "gold";
+		const Act act = b.Do(g);
+		if (!act.taste) continue;
+		taste = std::make_shared<Taste>(*act.taste);
+		Taste back;
+		back.music = taste->music; back.music_loud = taste->music_loud; back.loud = taste->loud; back.from = taste->from; back.keys = taste->keys;
+		back.mute = taste->mute; back.song = taste->song; back.second = taste->second; back.paused = taste->paused; back.mine = taste->mine;
+		ReadLikes(back, TextOfLikes(*taste));
+		all_stay = back == *taste;
+		if (!all_stay) std::printf("     %s: %s\n", b.text.c_str(), TextOfLikes(*taste).c_str());
+		if (taste->dark) turned.insert("dark");
+		if (taste->size != 100) turned.insert("size");
+		if (!taste->own.empty()) turned.insert("songs");
+	}
+	Check(all_stay && turned.size() == 3, "every choice of all pages stays after a restart", double(turned.size()));
+	/* What is seen through, and the names over the land: chosen in the window of the camera. */
+	Taste seen, seen_back;
+	seen.near_mouse = false; seen.see[size_t(Thing::Houses)] = See::Glass; seen.see[size_t(Thing::Wires)] = See::Hidden; seen.tags[size_t(Tag::Money)] = false;
+	ReadLikes(seen_back, TextOfLikes(seen));
+	Check(seen_back == seen, "also what is seen through and which names are shown");
 	Taste odd;
-	ReadLikes(odd, "edge = 9\nunits = -1\nsign = 5\nmove = 100000\nmove = x\n= \nsign\nturn = 99999999999999999\nfuture = 3\r\nwheel = 50\r\n");
+	ReadLikes(odd, "songs = 99 -4 x\nsee-trees = 7\ndark = 2\nnames-money = -1\nedge = 9\nunits = -1\nsign = 5\nmove = 100000\nmove = x\n= \nsign\nturn = 99999999999999999\nfuture = 3\r\nwheel = 50\r\nsize = 1000\nsize = 0\n");
 	Taste want;
 	want.steering.wheel = 50;
 	Check(odd == want && TextOfLikes(Taste{}).empty(), "a strange file does no harm");

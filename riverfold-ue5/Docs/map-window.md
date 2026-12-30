@@ -34,3 +34,4 @@ In `Owners`, `Industries` and `Flows` each company, kind of industry or cargo is
 - A view is made again after 1 to 6 seconds, `Traffic` most often.
 - Below every view except `Network` the land is pale, so that the colours of the view stand out.
 - A spot in a legend has an exact colour: `Cell::rgb`. For companies it is `Cell::colour`, a number in the palette.
+- In the game: `Private/RvMap.cpp`. `ARvWorld::WhenStill` gives it the world once in a frame, between two steps; drawing and the mouse need only the window itself.

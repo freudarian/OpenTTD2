@@ -135,7 +135,7 @@ Result World::Run(uint8_t player, const DeepenRiver &c, const Parallel &parallel
 	const RiverPlan plan = PlanRiver(this->land, *this->net, c.draft, *this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer));
 	if (!plan.ok) { r.message = plan.problem; return r; }
 	const Vec2 middle = plan.line[plan.line.size() / 2].XY();
-	if (r.message = this->Council(middle, "digging"); !r.message.empty()) return r;
+	if (r.message = this->Council({(c.draft.ax / 1000.0 + c.draft.bx / 1000.0) / 2, (c.draft.ay / 1000.0 + c.draft.by / 1000.0) / 2}, "digging"); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	Past p;
 	r.end = plan.line.back();

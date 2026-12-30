@@ -323,9 +323,13 @@ bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &by
 
 static bool ReadFile(const std::filesystem::path &file, size_t most, std::vector<uint8_t> &out)
 {
+	/* A folder can have the name of a saved game, and on some computers it opens like a file. No game comes near two gigabytes. */
+	std::error_code error;
+	if (!std::filesystem::is_regular_file(file, error)) return false;
 	std::ifstream in(file, std::ios::binary | std::ios::ate);
-	if (!in) return false;
-	const size_t size = std::min(size_t(in.tellg()), most);
+	const std::streamoff all = in ? std::streamoff(in.tellg()) : -1;
+	if (all < 0 || (most == SIZE_MAX && all > (std::streamoff(1) << 31))) return false;
+	const size_t size = size_t(std::min(uint64_t(all), uint64_t(most)));
 	out.resize(size);
 	in.seekg(0);
 	in.read(reinterpret_cast<char *>(out.data()), std::streamsize(size));

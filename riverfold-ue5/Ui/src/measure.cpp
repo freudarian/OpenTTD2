@@ -17,7 +17,6 @@ static std::string Slope(double part)
 static std::string High(double m)
 {
 	const long tenths = std::lround(std::abs(m) * 10);
-	if (tenths == 10) return "1 hectare";
 	return tenths < 100 ? std::to_string(tenths / 10) + (tenths % 10 ? "." + std::to_string(tenths % 10) : "") + " m" : Count(std::lround(std::abs(m))) + " m";
 }
 std::string AreaText(double m2)

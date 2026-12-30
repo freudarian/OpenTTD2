@@ -122,7 +122,7 @@ static void Wagons(const World &w, const Ask &ask, Kind kind, const Unit &u, She
 			const Hold &x = u.holds[h];
 			if (!x.room) continue;
 			if (!*load.icon) load.icon = IconOf(x.kind);
-			load.tip += (load.tip.empty() ? "" : ", ") + Count(x.load.Amount()) + " of " + Count(x.room) + " " + (*SpecOf(x.kind).unit ? std::string(SpecOf(x.kind).unit) + " of " : "") + SpecOf(x.kind).name;
+			load.tip += (load.tip.empty() ? "" : ", ") + Count(x.load.Amount()) + " of " + CargoText(x.room, x.kind);
 			in += x.load.Amount(); room += x.room;
 		}
 		if (room) { load.text = Count(in) + " of " + Count(room); load.number = double(in); load.measure = Measure::Count; load.share = std::min(1.0, double(in) / double(room)); }
@@ -159,7 +159,7 @@ static void Aboard(const World &w, const Ask &ask, Kind kind, const Unit &u, She
 		const auto &[x, amount] = list[size_t(i)];
 		Row r;
 		r.key = uint64_t(i) + 1;
-		Cell what = Say(Count(amount) + " " + SpecOf(x.cargo).name);
+		Cell what = Say(CargoText(amount, x.cargo));
 		what.icon = IconOf(x.cargo);
 		auto cell = [&](const Party &party, uint32_t stop, const char *none) {
 			const std::string who = party.type == Party::Type::None ? "" : e.NameOf(party, here), at = station(stop);
@@ -327,14 +327,23 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 			for (const Shed &d : sheds) if (kind != Kind::Road || d.tram == tram) near.push_back(&d);
 			const Vec2 at = PlaceOf(w, kind, u);
 			std::stable_sort(near.begin(), near.end(), [&](const Shed *a, const Shed *b) { return (a->p - at).Length() < (b->p - at).Length(); });
-			for (const Shed *d : near) i.options.push_back({d->id, "Depot", d->name, true, "", d->id == u.depot});
+			std::string nowhere = near.empty() ? std::string("You have no ") + ShedWord(kind) + " for it." : "";
+			bool any = false;
+			for (const Shed *d : near) {
+				std::string why;
+				for (uint16_t m : ModelsIn(kind, u)) if (why.empty()) why = NotHere(w, ask.company, *d, m);
+				if (nowhere.empty()) nowhere = why;
+				any |= why.empty();
+				i.options.push_back({d->id, "Depot", d->name, why.empty(), why, d->id == u.depot});
+			}
+			if (any) nowhere.clear();
 			Button b = Press(23 + share, share ? "Shared" : "Copy", share ? "Copy, same orders" : "Copy", share ? "Buy another one that shares its orders" : "Buy another one with a list of orders of its own", i, [ask, kind, id = u.id, share](const Given &g) {
 				Act a = Send(ask, {CopyOf(ask, kind, id, uint32_t(g.number), share != 0)}, "Bought. It waits for you to start it");
 				a.go = About(ask, Window::Vehicle, kind, 0); a.about_new = true;
 				return a;
 			});
-			if (near.empty()) Grey(b, std::string("You have no ") + ShedWord(kind) + " for it.");
 			Grey(b, gone);
+			Grey(b, nowhere);
 			more.buttons.push_back(Grey(b, e.CannotPay(ask.company, cost)));
 		}
 		Act sold = Send(ask, {SellAll(ask, kind, u.id)}, "Sold");
@@ -383,7 +392,9 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	load.kind = Part::Kind::Facts; load.title = "Aboard";
 	for (auto &[cargo, x] : aboard) {
 		if (!x.second) continue;
-		Cell c = Say(Count(x.first) + " of " + Count(x.second) + (*SpecOf(cargo).unit ? std::string(" ") + SpecOf(cargo).unit : ""));
+		std::string unit = SpecOf(cargo).unit; // "tonnes of": here without the name behind it.
+		if (unit.ends_with(" of")) unit.resize(unit.size() - 3);
+		Cell c = Say(Count(x.first) + " of " + Count(x.second) + (unit.empty() ? "" : " " + unit));
 		c.share = std::min(1.0, double(x.first) / double(x.second)); c.number = double(x.first);
 		Row r = Fact(NameOf(cargo), c);
 		r.cells[0].icon = IconOf(cargo);

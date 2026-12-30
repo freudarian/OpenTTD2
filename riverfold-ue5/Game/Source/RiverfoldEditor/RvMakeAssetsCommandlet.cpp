@@ -21,6 +21,11 @@
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
+#include "Materials/MaterialExpressionPixelDepth.h"
+#include "Materials/MaterialExpressionSceneDepth.h"
+#include "Materials/MaterialExpressionSceneTexture.h"
+#include "Materials/MaterialExpressionTransform.h"
+#include "Materials/MaterialExpressionTransformPosition.h"
 #include "MeshDescription.h"
 #include "Misc/PackageName.h"
 #include "StaticMeshAttributes.h"
@@ -104,6 +109,29 @@ static UMaterialParameterCollection* SkyValues()
 	return Made;
 }
 
+/** What can be looked through now: see rvui::Glass. The game sets these numbers in each frame. */
+static UMaterialParameterCollection* GlassValues()
+{
+	static UMaterialParameterCollection* Made = nullptr;
+	if (Made) return Made;
+	UPackage* Package = CreatePackage(TEXT("/Game/Generated/MPC_Glass"));
+	Package->FullyLoad();
+	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Glass"), RF_Public | RF_Standalone);
+	uint32 Number = 1;
+	/* ShownA: trees, houses, industries, stations. ShownB: bridges, wires, and what is left right at the mouse. Mouse: a place in centimetres, and how far from it things fade. */
+	for (const TCHAR* Name : {TEXT("ShownA"), TEXT("ShownB"), TEXT("Mouse")})
+	{
+		FCollectionVectorParameter P;
+		P.ParameterName = Name;
+		P.DefaultValue = Number < 3 ? FLinearColor(1, 1, 1, 1) : FLinearColor(0, 0, 0, 0);
+		P.Id = FGuid(0x52760002, Number++, 0, 0);
+		Made->VectorParameters.Add(P);
+	}
+	Made->PostEditChange();
+	Save(Made);
+	return Made;
+}
+
 /** Snow and wet ground for each place of the map. The game writes it while it runs. */
 static UTexture2D* WeatherMap()
 {
@@ -145,6 +173,14 @@ struct FMaterialMaker
 	{
 		auto* E = Add<UMaterialExpressionCollectionParameter>();
 		E->Collection = SkyValues();
+		E->ParameterName = Name;
+		E->ParameterId = E->Collection->GetParameterId(Name);
+		return E;
+	}
+	UMaterialExpression* Glass(const TCHAR* Name)
+	{
+		auto* E = Add<UMaterialExpressionCollectionParameter>();
+		E->Collection = GlassValues();
 		E->ParameterName = Name;
 		E->ParameterId = E->Collection->GetParameterId(Name);
 		return E;
@@ -294,6 +330,51 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 		K.Finish(false, false);
 	}
 	{
+		/* Wet ground, shallow water, small waves and foam along rivers and beaches, laid over land and water as a mesh decal.
+		 * The sum is that of rv::art::ShoreAt (Art/src/shore.cpp): change both together. UV: metres towards the water, and metres above it.
+		 * Colour: sand, size of the waves, 1 on a river, 1 where it may show. */
+		FMaterialMaker K(TEXT("M_Shore"));
+		K.M->MaterialDomain = MD_DeferredDecal;
+		K.M->BlendMode = BLEND_Translucent;
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
+		Connect(Join->Inputs[0].Input, V, 0);
+		Connect(Join->Inputs[1].Input, V, 4);
+		auto* C = K.Code(TEXT(R"(
+float dist = length(RvD(Cam) - RvD(WP)) * 0.01, shown = VC.a * saturate((380 - dist) / 80);
+float2 P = RvD(WP).xy * 0.01; float t = View.GameTime, u = UV.x, high = UV.y, S = VC.r, W = VC.g;
+float n1 = RvNoise(P * 0.35), n2 = RvNoise(P * 1.7), n3 = lerp(0.5, RvNoise(P * 7), saturate(2 - dist / 90)), wide = RvNoise(P / 14);
+/* The last wave runs up the ground and back. */
+float run = 0.5 + 0.5 * sin(6.2832 * (t / 6.5 + wide * 2)), edge = -lerp(0.10, 1.5, W) * run * (0.5 + n1);
+float reach = lerp(0.8, 3.2, W) * (0.6 + 0.8 * n1);
+float wet = (1 - smoothstep(reach * 0.3, reach, -u)) * (1 - smoothstep(0.10, lerp(0.30, 0.55, W), high)) * step(u, 0) * (1 - 0.7 * White);
+float film = u < 0 ? smoothstep(-0.10, 0.06, u - edge) * (1 - smoothstep(0.02, 0.12 + 0.3 * W, high)) : 0;
+/* Water that is not deep yet shows its ground. */
+float shallow = u >= 0 ? 0.80 * saturate(1 - u / (lerp(1.3, 6.5, S * W) * (0.7 + 0.6 * n1))) : 0;
+/* Rows of small waves that come in, broken along their length. */
+float row = u / 3.1 + t / 4.2 + wide * 2.4 + n1 * 0.25, crest = frac(row), lace = smoothstep(0.30, 0.62, n3 * 0.55 + n2 * 0.45);
+float wave = u >= 0 ? smoothstep(0.80, 0.93, crest) * (1 - smoothstep(0.955, 1, crest)) * smoothstep(0.38, 0.60, RvNoise(P / 3.5 + float2(floor(row) * 7.3, 0))) * (1 - smoothstep(2.5 * W, 9.5 * W + 0.5, u)) * smoothstep(0.1, 0.7, u) * W * lerp(0.45, 1, lace) : 0;
+float rim = (1 - smoothstep(0.02, lerp(0.10, 0.28, W), abs(u - edge))) * lerp(0.08, 0.95, W) * lace * (1 - smoothstep(0.1, 0.4, high));
+float behind = u > edge ? 0.40 * W * (1 - smoothstep(0.4 * W, 1.8 * W + 0.01, u - 1.2 * W * (n2 - 0.5))) * smoothstep(0.50, 0.72, n3 * 0.6 + n2 * 0.4) : 0;
+float3 ground = lerp(float3(0.058, 0.046, 0.028), float3(0.205, 0.150, 0.090), S) * (0.85 + 0.3 * n2), low = lerp(float3(0.036, 0.056, 0.034), float3(0.105, 0.200, 0.170), S * min(1, W * 2));
+float3 col = ground; Op = wet * 0.82; Rough = lerp(0.42, 0.22, S);
+float3 cols[3] = {ground * 0.8, low, float3(0.72, 0.76, 0.76)};
+float3 thick = saturate(float3(film * 0.55, shallow, max(max(wave, rim), behind))), dull = float3(0.06, 0.08, 0.65);
+for (int i = 0; i < 3; i++) { float both = thick[i] + Op * (1 - thick[i]), k = thick[i] / max(both, 1e-4); col = lerp(col, cols[i], k); Rough = lerp(Rough, dull[i], k); Op = both; }
+Op *= shown;
+return col;
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"VC", Join}, {"White", K.Weather(false)}}, {{"Rough", CMOT_Float1}, {"Op", CMOT_Float1}});
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Roughness, C, 1);
+		Connect(E->Opacity, C, 2);
+		/* A little towards the camera, because the land near by is a net of 1 m. On a river as far as the water itself, see PullForward. */
+		auto* P = K.Add<UMaterialExpressionWorldPosition>();
+		P->WorldPositionShaderOffset = WPT_CameraRelativeNoOffsets;
+		E->WorldPositionOffset.Expression = K.Code(TEXT("float3 d = -RvD(P); float l = length(d); return d / max(l, 1) * (min(15 + 0.004 * l, 0.3 * l) + River.b * clamp((l - 8000) * 0.006, 0, 9000));"), CMOT_Float3, {{"P", P}, {"River", V}});
+		K.Finish(false, false);
+	}
+	{
 		/* What the player is drawing: always visible, also behind hills. */
 		FMaterialMaker K(TEXT("M_Preview"));
 		K.M->BlendMode = BLEND_Translucent;
@@ -335,6 +416,43 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 		auto* L = K.Code(TEXT("return VC.rgb * VC.rgb * pow(saturate(abs(dot(normalize(N), normalize(C)))), 2.5) * Lamps * LampGlow * 0.25;"), CMOT_Float3, {{"VC", K.Add<UMaterialExpressionVertexColor>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"C", K.Add<UMaterialExpressionCameraVectorWS>()}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}});
 		auto* Data = K.M->GetEditorOnlyData();
 		Connect(Data->EmissiveColor, L);
+		K.Finish(true, false);
+	}
+	/* Light of a lamp on whatever stands behind these shapes: see Art/NIGHT.md. The sum is that of rv::art::PoolAt. M_PoolAhead is for headlights. */
+	for (const bool bAhead : {false, true})
+	{
+		FMaterialMaker K(bAhead ? TEXT("M_PoolAhead") : TEXT("M_Pool"));
+		K.M->BlendMode = BLEND_Additive;
+		K.M->SetShadingModel(MSM_Unlit);
+		K.M->bDisableDepthTest = true;
+		auto* Tint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
+		Tint->ConstDefaultValue = FLinearColor::White;
+		/* The place behind this pixel. */
+		auto* Spot = K.Code(TEXT("float3 w = RvD(WP); return w + (w - RvD(Cam)) * (Scene / max(Pixel, 1) - 1);"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"Scene", K.Add<UMaterialExpressionSceneDepth>()}, {"Pixel", K.Add<UMaterialExpressionPixelDepth>()}});
+		auto* In = K.Add<UMaterialExpressionTransformPosition>();
+		In->TransformSourceType = TRANSFORMPOSSOURCE_World;
+		In->TransformType = TRANSFORMPOSSOURCE_Instance;
+		In->Input.Expression = Spot;
+		auto Look = [&](ESceneTextureId Id) { auto* T = K.Add<UMaterialExpressionSceneTexture>(); T->SceneTextureId = Id; return T; };
+		auto* Nor = K.Add<UMaterialExpressionTransform>();
+		Nor->TransformSourceType = TRANSFORMSOURCE_World;
+		Nor->TransformType = TRANSFORM_Instance;
+		Nor->Input.Expression = K.Code(TEXT("return N.xyz;"), CMOT_Float3, {{"N", Look(PPI_WorldNormal)}});
+		auto* L = K.Code(bAhead ? TEXT(R"(
+float3 p = P * 0.01; float d2 = dot(p, p);
+if (d2 >= 1 || p.x <= 0) return 0;
+float w = 1 - d2 * d2; w *= w;
+float lean = saturate(-dot(normalize(p), normalize(N)));
+float2 side = p.yz / p.x / float2(0.24, 0.13);
+return Base.rgb * Tint * (220 * w * (0.3 + 0.7 * lean) * exp(-dot(side, side)) / (d2 + 0.02)) / 3.14159;
+)") : TEXT(R"(
+float3 p = P * 0.01; float d2 = dot(p, p);
+if (d2 >= 1) return 0;
+float w = 1 - d2 * d2; w *= w;
+float lean = saturate(-dot(normalize(p), normalize(N)));
+return Base.rgb * Tint * (29 * w * lean * smoothstep(0.5, 0.12, p.z) / (d2 + 0.0008)) / 3.14159;
+)"), CMOT_Float3, {{"P", In}, {"N", Nor}, {"Base", Look(PPI_BaseColor)}, {"Tint", Tint}});
+		Connect(K.M->GetEditorOnlyData()->EmissiveColor, L);
 		K.Finish(true, false);
 	}
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
@@ -516,9 +634,11 @@ return col;
 		Connect(E->Roughness, C, 1);
 		K.Finish(true, true);
 	}
+	/* Twice: solid, and one that can be looked through. The game uses the second one only where something fades now. */
+	for (const bool bGlass : {false, true})
 	{
 		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
-		FMaterialMaker K(TEXT("M_Art"));
+		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : TEXT("M_Art"));
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
 		Paint->ConstDefaultValue = FLinearColor::White;
@@ -554,6 +674,22 @@ return col;
 		Connect(E->Roughness, C, 1);
 		Connect(E->Metallic, C, 2);
 		Connect(E->EmissiveColor, C, 3);
+		if (bGlass)
+		{
+			/* What is left of a kind of things, and less around the mouse. Points are left out in a pattern that changes in each frame, so that the smoothing over time makes an even veil of it. */
+			K.M->BlendMode = BLEND_Masked;
+			K.M->OpacityMaskClipValue = 0.0f;
+			auto* Kind = K.Add<UMaterialExpressionPerInstanceCustomData>();
+			Kind->DataIndex = 3;
+			Kind->ConstDefaultValue = 0; // Plants have no numbers of their own: they are trees.
+			auto* Mask = K.Code(TEXT(R"(
+int kind = int(Kind + 0.5);
+float left = kind < 4 ? A[kind] : kind == 4 ? B.x : kind == 5 ? B.y : 1;
+float close = Mouse.w > 0 && kind < 3 ? lerp(B.z, 1, saturate(length(RvD(WP).xy - Mouse.xy) / Mouse.w)) : 1;
+return min(left, close) - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001 + step(0.999, min(left, close));
+)"), CMOT_Float1, {{"Kind", Kind}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"A", K.Glass(TEXT("ShownA"))}, {"B", K.Glass(TEXT("ShownB"))}, {"Mouse", K.Glass(TEXT("Mouse"))}});
+			Connect(E->OpacityMask, Mask);
+		}
 		K.M->SetUsageByFlag(MATUSAGE_Voxels, true); // For crowns from far away.
 		K.Finish(true, true);
 	}
@@ -682,7 +818,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	Model.BuildSettings.bUseFullPrecisionUVs = false;
 	Model.BuildSettings.DistanceFieldResolutionScale = bLeaves ? 0.6f : 1.5f;
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
-	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0 && FCString::Strcmp(Material, TEXT("M_Beam")) != 0;
+	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0 && FCString::Strcmp(Material, TEXT("M_Beam")) != 0 && FCString::Strncmp(Material, TEXT("M_Pool"), 6) != 0;
 	if (bLeaves) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize; // Or crowns get bare from far away.
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->CommitMeshDescription(0);
@@ -1079,7 +1215,7 @@ static void MakePieces()
 			S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
 			if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
 		}
-		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM ? TEXT("M_Beam") : TEXT("M_Art"));
+		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), S, Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : TEXT("M_Art"));
 	}
 }
 

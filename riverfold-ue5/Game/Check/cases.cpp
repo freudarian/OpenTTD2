@@ -1,0 +1,45 @@
+#include "rv/world.h"
+#include "rv/ring.h"
+#include "rv/walls.h"
+#include <cstdio>
+using namespace rv;
+static int32_t Mm(double v) { return int32_t(std::lround(v * 1000)); }
+void Extra(World& w, const Parallel& par)
+{
+	auto& e = const_cast<Economy&>(*w.Money());
+	e.settings[Setting::Creative] = 1; for (auto& [id, c] : e.companies) c.cash = 100000000000; for (auto& [id, t] : const_cast<Towns&>(*w.Cities()).list) t.opinion[1] = 1000;
+	auto run = [&](const char* name, decltype(Command::what) what) { const Result r = w.Do({1, what, 1}, par); if (!r.ok) printf("%s: %s\n", name, r.message.c_str()); return r.ok; };
+	const Towns& T = *w.Cities(); const TownData* Big = nullptr; for (auto& [id, t] : T.list) if (!Big || t.people > Big->people) Big = &t;
+	const Vec2 C = Big->Centre(); const uint32_t town = Big->id; printf("town %s at %.0f %.0f, %d people\n", Big->name.c_str(), C.x, C.y, Big->people);
+	if (!e.companies[1].head.built) for (int i = 0; i < 400; i++) { const double a = i * .7, r = 120 + i * 1.5; if (w.Do({1, EconomyCommand{PlaceHead{Mm(C.x + r * std::cos(a)), Mm(C.y + r * std::sin(a)), int32_t(i * 1000)}}, 1}, par).ok) { printf("head at %.0f %.0f\n", C.x + r * std::cos(a), C.y + r * std::sin(a)); break; } }
+	if (const char* s = std::getenv("HEAD")) e.companies[1].head.size = uint8_t(atoi(s));
+	run("statue", TownCommand{AskTown{town, Favour::Statue}}); run("works", TownCommand{AskTown{town, Favour::RoadWorks}});
+	for (auto& [id, until] : w.Roads()->Map()->streets->works) { const Vec3 p = w.Net()->GetEdge(id)->At(20); printf("works at %.0f %.0f\n", p.x, p.y); break; }
+	/* A roundabout, tolls, a rule and a waypoint. */
+	const auto Old = std::make_shared<Network>(*w.Net()); int rings = 0; for (const auto& n : Old->nodes) if (n && rings < 3 && n->edges.size() >= 3 && Old->GetEdge(n->edges[0])->kind == Kind::Road) if (w.Do({1, BuildRing{{Mm(n->p.x), Mm(n->p.y), 0, true}}, 1}, par).ok) { printf("ring at %.0f %.0f\n", n->p.x, n->p.y); rings++; }
+	/* A road of our own with a wall and a toll. */
+	bool road = false, wall = false; for (int i = 0; i < 1500 && !(road && wall); i++) { const double a = i * .9, r = 300 + i * 8, x = C.x + r * std::cos(a), y = C.y + r * std::sin(a); Build b; b.draft.ax = Mm(x); b.draft.ay = Mm(y); b.draft.bx = Mm(x + 160); b.draft.by = Mm(y + 30); if (!wall && road) { const double h0 = w.land.Height(x + 80, y), h1 = w.land.Height(x + 80, y + 50); if (std::abs(h1 - h0) < 6) continue; WallRow row; row.apart = 9000; row.steps = i % 2; b.walls.push_back(row); } if (w.Do({1, b, 1}, par).ok) { if (road && !b.walls.empty()) { wall = true; for (auto& [id, q] : w.Bought()->walls) printf("wall at %.0f %.0f\n", q->line[q->line.size() / 2].x, q->line[q->line.size() / 2].y); } if (!road) { road = run("toll", ChangeRoad{Mm(x + 80), Mm(y + 15), Mm(x + 80), Mm(y + 15), ChangeRoad::What::Toll, 2}); RoadDraft p; p.tool = RoadTool::Point; p.x = Mm(x + 40); p.y = Mm(y + 8); run("point", BuildRoads{p}); printf("toll road at %.0f %.0f\n", x + 80, y + 15); } } }
+	const auto Now1 = std::make_shared<Network>(*w.Net()); for (const auto& ed : Now1->edges) if (ed && ed->kind == Kind::Track && ed->owner && ed->Length() > 80) { const Vec3 p = ed->At(ed->Length() / 2); RailDraft d; d.tool = RailTool::Waypoint; d.ax = d.bx = Mm(p.x); d.ay = d.by = Mm(p.y); if (w.Do({ed->owner, BuildRails{d}, 1}, par).ok) { printf("rail waypoint at %.0f %.0f\n", p.x, p.y); break; } }
+	const auto Now2 = std::make_shared<Network>(*w.Net()); for (const auto& ed : Now2->edges) if (ed && ed->kind == Kind::Track && ed->owner && ed->Length() > 80) { const Vec3 p = ed->At(ed->Length() / 2); RailDraft d; d.tool = RailTool::Close; d.ax = d.bx = Mm(p.x); d.ay = d.by = Mm(p.y); if (w.Do({ed->owner, BuildRails{d}, 1}, par).ok) { printf("closed at %.0f %.0f\n", p.x, p.y); break; } }
+	for (int i = 0; i < 200; i++) { const double a = i * .9, r = 250 + i * 6, x = C.x + r * std::cos(a), y = C.y + r * std::sin(a); if (w.Do({1, BuyLand{Mm(x), Mm(y), Mm(x + 60), Mm(y + 40)}, 1}, par).ok) { printf("land at %.0f %.0f\n", x, y); break; } }
+	for (double r = 60; r < 700; r += 9) { RoadDraft p; p.tool = RoadTool::Rule; p.rule = Rule::Lights; p.x = Mm(C.x + r * std::cos(r)); p.y = Mm(C.y + r * std::sin(r)); if (w.Do({1, BuildRoads{p}, 1}, par).ok) { printf("lights at %.0f %.0f\n", p.x / 1000., p.y / 1000.); if (r > 250) break; } }
+	/* What comes seldom: a feast, and a disaster of each kind. */
+	auto& D = const_cast<Disasters&>(w.Trouble()); for (int k = 0; k < 5; k++) { Disaster d; d.id = D.next++; d.kind = DisasterKind(k); d.phase = Disaster::Phase::Stays; d.begun = int64_t(w.tick); d.length = 4000; d.from = d.to = {C.x + 400, C.y + k * 90, w.land.Height(C.x + 400, C.y + k * 90)}; d.seed = 5; D.now[d.id] = d; }
+}
+void Feast(World& w) { auto& e = const_cast<Economy&>(*w.Money());
+	for (auto& [id, s] : w.Stops()->all) if (id < 1000000) { News n; n.id = e.news.empty() ? 1 : e.news.back().id + 1; n.kind = NewsKind::FirstArrival; n.x = s.x; n.y = s.y; if (std::getenv("FEAST") && int(id) == atoi(std::getenv("FEAST"))) { e.news.push_back(n); printf("feast at %.0f %.0f\n", s.x / 1000., s.y / 1000.); } }
+}
+void Stations_(World& w, const Parallel& par)
+{
+	for (auto& [st, o] : const_cast<Layout&>(*w.Stops()->Plan()).owners) if (o == 6) o = 1;
+	int doors = 0; const Layout L = *w.Stops()->Plan(); std::string last;
+	for (auto& [id, s] : L.slabs) {
+		if (s.dock || s.rig || s.field.size || s.bays || s.roof || doors > 1) continue;
+		bool ok = false; const Vec3 p = s.At(s.Length() * .5); const Vec2 n = s.Direction(3).Left();
+		for (int c = 1; c < 15 && !ok; c++) for (double k : {14.0, -14.0, 22.0, -22.0}) { StationDraft d; d.kind = StopKind::Rail; d.door = true; d.ax = d.bx = Mm(p.x + n.x * k); d.ay = d.by = Mm(p.y + n.y * k); const Result r = w.Do({uint8_t(c), BuildStation{d}, 1}, par); if (r.ok) { ok = true; doors++; printf("door at %.0f %.0f\n", p.x, p.y); break; } last = r.message; if (last.find("no platform") == std::string::npos) printf("%d %s\n", c, last.c_str()); }
+	}
+	printf("%d doors %s\n", doors, last.c_str());
+	int halls = 0; const auto N = std::make_shared<Network>(*w.Net());
+	for (auto& e : N->edges) if (e && e->kind == Kind::Road && e->Length() > 110 && halls < 2) for (double k : {-1.0, 1.0}) { const double m = 20; const Vec3 p = e->At(m); const Vec2 n = e->path.Direction(m).Left() * k; StationDraft d; d.kind = halls ? StopKind::Truck : StopKind::Bus; d.bays = 5; d.cover = true; d.ax = d.bx = Mm(p.x + n.x * 14); d.ay = d.by = Mm(p.y + n.y * 14); const Result r = w.Do({1, BuildStation{d}, 1}, par); if (r.ok) { halls++; printf("hall at %.0f %.0f\n", p.x + n.x * 25, p.y + n.y * 25); break; } last = r.message; if (last.find("no platform") == std::string::npos) {}; }
+	printf("%d halls %s\n", halls, last.c_str());
+}

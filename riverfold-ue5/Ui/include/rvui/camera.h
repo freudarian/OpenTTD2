@@ -38,10 +38,12 @@ public:
 	bool Lost() const { return this->lost; } ///< The vehicle no longer exists. The camera stays where it was.
 	/** To begin, for Round: a direction in radians, how fast it goes round, and how far above the horizon. */
 	void Begin(double turn, double round, double slope) { this->turn = turn; this->round = round; this->slope = slope; }
+	void Leave() { this->leaves = true; }  ///< Another scene comes: when a train turns round now, stay where it was.
 private:
-	bool set = false, lost = false;
+	bool set = false, lost = false, leaves = false, over = false;
+	double blink = 0;                      ///< Seconds since the vehicle turned round while somebody rides along. 0: it did not.
 	Vec3 p, v;
-	double heading = 0, turn = 0.8, round = 0.03, slope = 0.45, lift = 0, rising = 0, far = 0;
+	double heading = 0, turn = 0.8, round = 0.03, slope = 0.45, lift = 0, rising = 0, swing = 0, far = 0;
 	uint8_t kind = 0;
 	uint32_t id = 0;
 	Shot last;
@@ -72,7 +74,7 @@ private:
 	Scene scene, next;
 	Chaser chaser, old;
 	Scene before;
-	double floor = 0, rising = 0;
+	double floor = 0, rising = 0, bend = 0;
 	double left = 0, blend = 1, length = 1, still = 0;
 	Shot now, from;
 };

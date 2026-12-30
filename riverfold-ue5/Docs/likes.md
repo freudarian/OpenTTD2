@@ -4,7 +4,7 @@ New orders, the mouse, money, sizes, dates, and the places of windows. All of it
 
 ## For the game
 
-1. **Keep it.** `TextOfLikes(taste)` and `ReadLikes(taste, text)` (`likes.h`), beside `TextOfKeys` of [keys.md](keys.md). Only what is not as usual is in the text.
+1. **Keep it.** `TextOfLikes(taste)` and `ReadLikes(taste, text)` (`likes.h`), beside `TextOfKeys` of [keys.md](keys.md). Only what is not as usual is in the text. Since 2026-12-30 also dark or light windows, the chosen songs, what is seen through, and which names are shown. The game keeps the volumes, whose music plays and the keys in its own way.
 2. **Set `ask.taste` before every `Make`, `See`, `Use`, `Think` and `Over`**, also in a tool's `hand.ask`. Without it everything is as usual.
 3. **Texts.** What comes from those calls is in the player's style already. For all other English texts of the rules (messages, news on the screen, names beside the mouse, prices that the game writes itself) call `Written(taste.style, text)` (`style.h`) just before the translation. Lines beside a road: write them as before, "340 m", and send them through it. The scale of the map: `Ruler(most, pixels, &taste)`. Axes of a graph: `Written(style, Number(value, part.measure).text)`.
 4. **Fields** (`Need::Number`): write the number with `TextOf(input, number)`. `number`, `least`, `most` and `step` can be in miles or feet. Give the number back as it stands there; `then` makes metres of it.
@@ -13,6 +13,8 @@ New orders, the mouse, money, sizes, dates, and the places of windows. All of it
 7. **Places of windows** (`frames.h`). One `Frames`. When a window opens: `Where(ask, usual size, screen, boxes of the open windows)`. When the player lets it go: `Put(ask, box, screen, sized)`. When the screen changes: `Inside(box, screen)` for each open one. `Text()` and `Read()` keep it. `Act::frames_back`: `Clear()`, and put the open windows where `Where` says. Sizes are after the scale of the interface.
 
 New `.cpp` files that need a wrapper: `style`, `mouse`, `frames`, `likes`.
+
+8. **The size of windows** (`Taste::size`, per cent, one of `SIZES`): `RvPaper.cpp` uses it, see [page.md](page.md).
 
 ## For who makes a window
 

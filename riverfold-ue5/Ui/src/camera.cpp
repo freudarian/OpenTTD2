@@ -76,6 +76,8 @@ static double TopAt(const World &w, Vec2 p, double room)
 }
 double ClearAt(const World &w, Vec2 p) { return TopAt(w, p, 9) + 3; }
 
+static constexpr double CLOSE = 0.35, OPEN = 0.5; ///< Seconds of the eyes.
+
 Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, double part)
 {
 	seconds = std::clamp(seconds, 0.0, 0.1);
@@ -92,10 +94,21 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 	}
 	const bool ride = way == Way::Ride;
 	/* The middle of a train is better to look at than its front, and it does not jump when the train turns round. */
-	const bool fresh = !this->set || this->kind != s.kind || this->id != s.id;
+	bool fresh = !this->set || this->kind != s.kind || this->id != s.id;
 	if (s.kind && !ride) m.p = m.middle;
+	/* Its front is at the other end when a train turns round. Who rides along closes the eyes for a moment, and then sits there. */
+	if (ride && !fresh) {
+		if (this->blink == 0 && (std::abs(Wrap(std::atan2(m.dir.y, m.dir.x) - this->heading)) > 2 || std::hypot(m.p.x - this->p.x, m.p.y - this->p.y) > 40)) { this->blink = 1e-9; this->over = false; }
+		if (this->blink > 0) {
+			if (this->leaves) return this->last;
+			this->blink += seconds;
+			if (this->blink < CLOSE) { this->last.dark = SmoothStep(0, CLOSE, this->blink); return this->last; }
+			fresh = !this->over; this->over = true;
+			if (this->blink >= CLOSE + OPEN) this->blink = 0;
+		}
+	} else this->blink = 0;
 	if (fresh || std::hypot(m.p.x - this->p.x, m.p.y - this->p.y) > 300) {
-		this->set = true; this->kind = s.kind; this->id = s.id; this->p = m.p; this->v = {m.dir.x * m.speed, m.dir.y * m.speed, m.dir.z * m.speed}; this->heading = std::atan2(m.dir.y, m.dir.x); this->far = s.far; this->lift = -1;
+		this->set = true; this->kind = s.kind; this->id = s.id; this->p = m.p; this->v = {m.dir.x * m.speed, m.dir.y * m.speed, m.dir.z * m.speed}; this->heading = std::atan2(m.dir.y, m.dir.x); this->far = s.far; this->lift = -1; this->swing = 0;
 	}
 	/* It knows how fast the vehicle goes, so it does not hang behind. */
 	/* A spring that never swings: also its speed never jumps. */
@@ -103,7 +116,10 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 	const auto spring = [&](double &p, double &v, double to, double speed) { Spring(p, v, to, speed, pull, seconds); };
 	spring(this->p.x, this->v.x, m.p.x, m.dir.x * m.speed); spring(this->p.y, this->v.y, m.p.y, m.dir.y * m.speed); spring(this->p.z, this->v.z, m.p.z, m.dir.z * m.speed);
 	/* Straight ahead while it stands. */
-	if (!s.kind || m.speed > 0.3 || ride) this->heading += Wrap(std::atan2(m.dir.y, m.dir.x) - this->heading) * Near(ride ? 5 : 0.9, seconds);
+	const double off = !s.kind || m.speed > 0.3 || ride ? Wrap(std::atan2(m.dir.y, m.dir.x) - this->heading) : 0;
+	if (ride) this->heading += off * Near(5, seconds);
+	/* A train that turns round at a station: the camera goes round it gently, and slower from further away. */
+	else { const double most = std::clamp(36 / std::max(1.0, this->far), 0.12, 0.45); Spring(this->heading, this->swing, this->heading + std::clamp(off, -most, most), 0, 1.8, seconds); }
 	this->far += (s.far - this->far) * Near(2.5, seconds);
 
 	Shot out;
@@ -114,6 +130,7 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 		const double rise = this->v.z / std::max(4.0, std::hypot(this->v.x, this->v.y));
 		out.at = {out.eye.x + ahead.x * 60, out.eye.y + ahead.y * 60, out.eye.z + rise * 60 - 3.5};
 		out.lens = 75;
+		if (this->blink > 0) out.dark = 1 - SmoothStep(CLOSE, CLOSE + OPEN, this->blink);
 		return this->last = out;
 	}
 	if (way == Way::Round) this->turn += this->round * seconds;
@@ -205,11 +222,13 @@ Tour::Now Tour::Step(double seconds, const World &w, double part)
 	if (this->left <= 0 && this->blend >= 1) {
 		/* It may have moved since it was chosen. */
 		if (this->next.subject.kind) { const auto m = MovingOf(w, this->next.subject.kind, this->next.subject.id); if (!m || m->inside) this->next = this->Choose(w, ++this->number); else this->next.p = m->p; }
-		this->before = this->scene; this->old = this->chaser; this->from = this->now;
+		this->before = this->scene; this->old = this->chaser; this->old.Leave(); this->from = this->now;
 		this->scene = this->next; this->chaser = Chaser(); this->chaser.Begin(this->scene.turn, this->scene.round, this->scene.slope);
 		const double far = std::hypot(this->scene.p.x - this->now.at.x, this->scene.p.y - this->now.at.y);
 		this->fly = this->started && far < FLIGHT;
-		this->length = this->fly ? 5 + far / 300 : 2 * FADE;
+		/* The camera itself can go further than what it looks at, when it ends on the other side. So long that it never speeds up by more than about 90 m/s2. */
+		const double most = far + std::hypot(this->now.eye.x - this->now.at.x, this->now.eye.y - this->now.at.y) + this->scene.subject.far;
+		this->length = this->fly ? std::max(5 + far / 300, std::sqrt(5.8 * most / 90)) : 2 * FADE;
 		this->blend = this->started ? 0 : 0.5; // The first scene comes out of the darkness.
 		this->left = this->scene.seconds + this->length; this->still = 0; this->started = true;
 		this->next = this->Choose(w, ++this->number);
@@ -222,7 +241,7 @@ Tour::Now Tour::Step(double seconds, const World &w, double part)
 	if (!this->fly) {
 		/* Out in the old scene, in with the new one. */
 		if (this->blend < 0.5) { this->now = this->before.seconds > 0 && (this->before.subject.kind || this->before.p.x || this->before.p.y) ? this->old.Step(seconds, w, this->before.subject, this->before.way, part) : this->from; this->now.dark = SmoothStep(0, 0.5, this->blend); }
-		else { this->now = live; this->now.dark = 1 - SmoothStep(0.5, 1, this->blend); }
+		else { this->now = live; this->now.dark = std::max(live.dark, 1 - SmoothStep(0.5, 1, this->blend)); }
 		out.shot = this->now;
 		return out;
 	}
@@ -236,15 +255,21 @@ Tour::Now Tour::Step(double seconds, const World &w, double part)
 	/* Turn the look by direction and distance, not through the point itself, or it would spin where the two cross. */
 	auto polar = [](const Shot &s) { const Vec3 d{s.at.x - s.eye.x, s.at.y - s.eye.y, s.at.z - s.eye.z}; const double l = std::max(1.0, std::hypot(d.x, d.y)); return Vec3{std::atan2(d.y, d.x), std::atan2(d.z, l), std::hypot(l, d.z)}; };
 	const Vec3 pa = polar(a), pb = polar(live);
-	const double turn = pa.x + Wrap(pb.x - pa.x) * e, tilt = Lerp(pa.y, pb.y, e) - arch / 700, reach = Lerp(pa.z, pb.z, e);
+	/* Always round the same side, also when the difference grows past half a circle on the way. */
+	this->bend = t < 0.02 ? Wrap(pb.x - pa.x) : this->bend + Wrap(pb.x - pa.x - this->bend);
+	const double turn = pa.x + this->bend * e, tilt = Lerp(pa.y, pb.y, e) - arch / 700, reach = Lerp(pa.z, pb.z, e);
 	/* Above the land that comes, softly. */
 	const Vec2 go = (live.eye.XY() - a.eye.XY()) * (1.5 / std::max(1.0, this->length));
 	const double under = std::max({LandAt(w, f.eye.XY()), LandAt(w, f.eye.XY() + go * 0.5), LandAt(w, f.eye.XY() + go)});
 	if (t < 0.02) { this->floor = LandAt(w, f.eye.XY()); this->rising = 0; }
 	Spring(this->floor, this->rising, under, 0, 2.5, seconds);
-	f.eye.z = std::max({f.eye.z, this->floor + 6 * std::min(1.0, 4 * t * (1 - t)), LandAt(w, f.eye.XY()) + 1.6});
+	/* The land that comes counts no more where the flight ends: there the new scene knows its own height. */
+	const double over = this->floor + 6 * std::min(1.0, 4 * t * (1 - t)) - f.eye.z;
+	const double lift = (over + std::sqrt(over * over + 16)) / 2 * SmoothStep(0, 0.15, t) * (1 - SmoothStep(0.7, 1, t)); // Begins gently.
+	f.eye.z = std::max(f.eye.z + lift, LandAt(w, f.eye.XY()) + 1.6);
 	f.at = {f.eye.x + std::cos(turn) * std::cos(tilt) * reach, f.eye.y + std::sin(turn) * std::cos(tilt) * reach, f.eye.z + std::sin(tilt) * reach};
 	f.lens = Lerp(a.lens, live.lens, e);
+	f.dark = std::max(a.dark * (1 - SmoothStep(0, 0.3, t)), live.dark * SmoothStep(0.7, 1, t));
 	this->now = out.shot = f;
 	return out;
 }

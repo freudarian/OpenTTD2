@@ -82,7 +82,7 @@ double Terrain::Generated(double x, double y) const
 	double valley = Lerp(-6.5, meadow, SmoothStep(width * 0.55, width * 1.35, river));
 	double h = Lerp(valley, std::max(hills, 9.0), SmoothStep(700, 3300, river));
 
-	/* A sea along the west side. */
+	/* A sea along the east side. */
 	double coast = x + 13300 + 900 * Noise(y / 2600, 0.5, seed + 9);
 	return Lerp(-28, h, SmoothStep(-1500, 1100, coast));
 }

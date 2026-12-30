@@ -34,3 +34,17 @@
 - `Settings`, `Photo`, `SeeThrough` and `View` belong in the menu of the camera in the bar at the top.
 
 Tests: `ui_cameras_tour` travels for 24 minutes past a living world and checks that the camera never jerks, turns too fast, or stands in the ground or in a house.
+
+## In the game
+
+**Written without Unreal: nobody has built or measured it yet.** `Private/RvEyes.cpp`, with one call at the start of each frame (`MoveEyes`), one after the camera of the player has its place (`DriveCamera`), and two in the HUD (`DrawEyes`, `DrawCameras`).
+
+- `ARvWorld::Peek(delta, part)` gives the world at almost any moment, without waiting. While a step runs it gives nothing; then a camera goes on as fast as it went, and gets the missing seconds next time.
+- `ARvWorld::MoreEyes` are the places of extra cameras, and of the next scene of the journey: land, houses, trees and vehicles are shown there too.
+- `ARvWorld::Pose` is the hour and the weather of a photo, only on this screen.
+- The button Camera in the bar at the top opens a small window: pictures (F12), what to see, a small view, the journey, and riding along with the vehicle that is followed.
+- Seeing through: each piece carries the number of its `Thing` as a fourth number of the instance. `M_ArtGlass` is `M_Art` once more, but masked, and reads `MPC_Glass`. `ARvWorld::UpdateGlass` gives it only to squares where something fades now, and hides what is not there at all. After a change run `Scripts/dev.sh assets`. Without these two files hiding still works, and glass does not.
+- Vehicles, the bodies of platforms and roofs that are one mesh (`Bodies`), and roads never become glass.
+- Pictures are in `Saved/Pictures` of the game, because Windows often forbids a new program to write in the folder of pictures. With HDR switched on in Windows the engine gives no picture; the game says so after 20 seconds.
+- The picture of the whole map has north up and west at the left, where x is large (`rv::EAST`), as the game shows the land: Unreal counts y to the other side than the rules. The map window does the same.
+- Not yet: the journey does not begin by itself when nobody touches anything, because there is no setting for it.

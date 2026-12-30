@@ -85,7 +85,7 @@ std::string Stations::NameFor(const Station &station, StopKind kind, const Econo
 	if (town) {
 		static const char *ways[] = {" East", " North East", " North", " North West", " West", " South West", " South", " South East"};
 		Vec2 d = p - town->centre;
-		int way = (int(std::floor(Atan2(d.y, d.x) / (PI / 4) + 0.5)) + 8) % 8;
+		int way = (int(std::floor(Atan2(d.y, d.x * EAST) / (PI / 4) + 0.5)) + 8) % 8;
 		names.push_back(base + ways[way]);
 	}
 	if (!inside) names.push_back(base + " Halt");

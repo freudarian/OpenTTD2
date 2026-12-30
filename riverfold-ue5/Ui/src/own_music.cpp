@@ -264,7 +264,8 @@ void OwnMusic::Look()
 		if (auto song = SongFile::Open(path)) {
 			OwnSong s;
 			s.file = path; s.seconds = song->Seconds();
-			if (s.seconds >= 1 && s.seconds < 24 * 3600) {
+			if (s.seconds >= 1 && s.seconds < 24 * 3600 && s.seconds * 900 < double(f.size) + 60000) // Not a damaged file that claims many hours: no song has less than 1000 bytes in a second.
+			{
 				Label l = LabelOf(path);
 				s.title = std::move(l.title); s.artist = std::move(l.artist);
 				old.song = int32_t(this->now.songs.size()); old.bad = false;

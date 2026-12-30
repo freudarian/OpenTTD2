@@ -5,6 +5,11 @@
 #include "Sound/SoundWaveProcedural.h"
 #include "Async/Async.h"
 #include "Misc/CoreDelegates.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/Paths.h"
 #include "rvui/own_music.h"
 #include "rvui/music.h"
 
@@ -41,7 +46,7 @@ std::shared_ptr<rvui::OwnMusic> RvOwnMusic()
 	FParse::Value(FCommandLine::Get(), TEXT("RvMp3="), Folder);
 	GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)));
 	if (const auto State = GMine->State(); State && !State->folder) GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("MP3")))); // Where Windows lets nobody write.
-	UE_LOG(LogTemp, Display, TEXT("Riverfold music: the folder for own songs is %s"), GMine->Folder().c_str());
+	UE_LOG(LogTemp, Display, TEXT("Riverfold music: the folder for own songs is %s"), *FString(GMine->Folder().c_str()));
 	FCoreDelegates::OnPreExit.AddLambda([] { GMine->Stop(); if (GIsLooking) GLooking.Wait(); });
 	return GMine;
 }
@@ -56,6 +61,7 @@ struct FRvOwnPlay
 static TSharedPtr<FRvOwnPlay, ESPMode::ThreadSafe> GOwn;
 static double GHush = 0; ///< Seconds that something important sounds: the music goes softer.
 static bool GLoudRead = false;
+void RvKeepLikes(bool bWrite); // In RvKeys.cpp.
 void RvKeepLoud(bool bWrite)
 {
 	for (int32 i = 0; i < 6; i++)
@@ -71,6 +77,8 @@ void RvKeepLoud(bool bWrite)
 		GConfig->GetBool(TEXT("Riverfold"), TEXT("MusicOn"), GRvTaste.music, GGameUserSettingsIni);
 		if (int32 Is = 0; GConfig->GetInt(TEXT("Riverfold"), TEXT("MusicFrom"), Is, GGameUserSettingsIni)) GRvTaste.from = rvui::MusicFrom(FMath::Clamp(Is, 0, int32(rvui::MusicFrom::COUNT) - 1));
 	}
+	RvKeepLikes(bWrite);
+	for (int32 i = 0; i < 5; i++) GRvTaste.loud[i] = GRvLoud[i + 1]; // For the window with all settings.
 	if (bWrite) GConfig->Flush(false, GGameUserSettingsIni);
 	GLoudRead = true;
 }
@@ -183,8 +191,8 @@ void ARvWorld::PlayMusic(float Real)
 	auto Say = [&](const TCHAR* What) { UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s"), Seconds, What); };
 	if (Try == 1)
 	{
-		if (At(200)) { Pace = 0; Say(TEXT("the game is paused")); }
-		if (At(260)) { Pace = 4; Say(TEXT("the game runs at its top speed")); }
+		if (At(200)) { SetPace(0); Say(TEXT("the game is paused")); }
+		if (At(260)) { SetPace(4); Say(TEXT("the game runs at its top speed")); }
 		if (At(450) || At(480)) { Box.Skip(); Say(TEXT("the next song is asked for")); }
 	}
 	if (Try == 2)

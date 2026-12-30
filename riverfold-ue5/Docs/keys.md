@@ -40,3 +40,13 @@ New for the game, when it has them: `NorthUp`, `KeepPlace1` to `4` and `GoPlace1
 ## Tests
 
 `ui_keys_table` (4,000 changes by chance, never two that clash), `ui_keys_keyboard`, `ui_keys_window` (each key for a window opens one), `ui_keys_drag` (each promise is kept by the rules; no wagon is lost).
+
+## In the game
+
+`Private/RvKeys.cpp`: `TakeKeys` (all keys), `DoDeed` (what a key does once), `MoveByKeys` and `HoldMouse` (camera), `LiftAt`, `HoldLoad` and `DrawLoad` (dragging), `RvKeepLikes` (the settings file: `Keys` and `Likes`, beside the volumes). For a new button write `RvWithKey(TEXT("Map"), rvui::Deed::Map)`, never the key itself.
+
+- `DoDeed` has a short table `Own` of the game's own windows. When group 2 replaces one, take its line away: then the key opens the window of `Ui`.
+- The tools for stations, depots and signals keep their letters (B C F R V X Y, `ToolKey`) until the ones of `Ui` replace them (group 3).
+- A row or cell that can be dragged does its click when the button comes up. All other buttons work at once.
+- `-RvKeys`, `-RvShots` and `-RvTest=` neither read nor write the player's choices.
+- Not yet: `Price` and `Glass` do nothing, `Picture` and `Chat` wait for groups 7 and 6.

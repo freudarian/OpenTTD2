@@ -319,9 +319,9 @@ std::vector<uint8_t> MapPlan::Picture(Vec2 low, Vec2 high, int width, int height
 				c = Mix(c, {148, 138, 126}, g.rock * 0.85);
 				c = Mix(c, {232, 216, 168}, g.sand);
 				c = Mix(c, {196, 122, 98}, g.town * 0.85);
-				/* Light from the north west. */
+				/* Light from the upper left corner of the screen: x goes to the left there. */
 				double dx = this->Height(x + e, y) - this->Height(x - e, y), dy = this->Height(x, y + e) - this->Height(x, y - e);
-				double light = std::clamp(1 + (dy - dx) / (2 * e) * 1.5, 0.45, 1.4);
+				double light = std::clamp(1 + (dy + dx) / (2 * e) * 1.5, 0.45, 1.4);
 				c = {c.r * light, c.g * light, c.b * light};
 			}
 			uint8_t *p = out.data() + (size_t(row) * width + col) * 3;
@@ -356,7 +356,7 @@ HeightPicture MapPlan::Heights(int width, int height, const Parallel &parallel) 
 	out.sea_level = uint16_t(SEA_GREY);
 	parallel(height, [&](int row) {
 		for (int col = 0; col < width; col++) {
-			double x = col * 2 * this->half.x / std::max(1, width - 1) - this->half.x, y = this->half.y - row * 2 * this->half.y / std::max(1, height - 1);
+			double x = this->half.x - col * 2 * this->half.x / std::max(1, width - 1), y = this->half.y - row * 2 * this->half.y / std::max(1, height - 1);
 			double z = this->Height(x, y), grey = z >= 0 ? SEA_GREY + z / out.highest * (65535 - SEA_GREY) : SEA_GREY - 1 + std::max(z, -DEEP) / DEEP * (SEA_GREY - 1);
 			out.grey[size_t(row) * width + col] = uint16_t(std::clamp(grey, 0.0, 65535.0));
 		}

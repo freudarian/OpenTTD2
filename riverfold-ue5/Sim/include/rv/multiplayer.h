@@ -159,6 +159,7 @@ public:
 	std::function<void(const Command &, const Result &, uint32_t number)> on_done;
 	std::function<void(const Chat &)> on_chat;
 	std::function<void()> on_new_world;    ///< Another world: draw everything again.
+	std::function<void()> on_old_world;    ///< The world goes in a moment: let go of everything that looks at it. Also when the host or the guest itself goes.
 
 	uint8_t Me() const { return this->me; }
 	uint8_t Company() const { const Person *p = this->Find(this->me); return p ? p->company : 0; }
@@ -193,6 +194,7 @@ public:
 	};
 	/** @param name Of the player at this computer. Empty: nobody plays here. */
 	Host(std::unique_ptr<World> world, std::string version, std::string name, Wires wires, Parallel parallel, Aside aside = {});
+	~Host() override { if (this->world && this->on_old_world) this->on_old_world(); }
 
 	/* The network tells. All on the thread of the game. */
 	void Connected(uint32_t line, std::string address); ///< The address is used to slow down who tries passwords, and to ban.
@@ -362,6 +364,7 @@ public:
 	enum class State : uint8_t { Connecting, NeedsPassword, Entering, Waiting, Loading, CatchingUp, Playing, Ended };
 	/** @param least Fewer rounds for a password are refused: a false host could ask for few to guess the password from the answer. */
 	Guest(std::string version, std::string name, std::function<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside = {}, Ticket ticket = Ticket(), uint32_t least = secret::ROUNDS);
+	~Guest() override { if (this->world && this->on_old_world) this->on_old_world(); }
 
 	void Received(const uint8_t *bytes, size_t count);
 	void Gone();                                          ///< The line broke. Make another Guest with the same ticket to come back.
@@ -408,6 +411,7 @@ private:
 	Ticket ticket;
 	uint32_t least;
 	State state = State::Connecting;
+	int arrived = 0;                       ///< The whole copy of a world is here: load it in the next update.
 	End why = End::Left;
 	std::string text, report;
 	double progress = 0;

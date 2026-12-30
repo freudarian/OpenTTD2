@@ -18,6 +18,7 @@
 #	endif
 #	include <winsock2.h>
 #	include <ws2tcpip.h>
+#	include <mswsock.h> // SO_CONNECT_TIME.
 #	ifdef _MSC_VER
 #		pragma comment(lib, "ws2_32.lib")
 #	endif
@@ -80,6 +81,63 @@ std::string Words(int e)
 	return "The connection broke (" + std::to_string(e) + ").";
 }
 #endif
+
+/** How far a call has come. */
+struct Called {
+	enum class State : uint8_t { Waits, Answered, Failed } state = State::Waits;
+	int error = 0;
+	std::string codes;                     ///< What the system said, for who looks for a fault.
+};
+Called HowIsCall(Socket s)
+{
+	Called c;
+	auto note = [&c](const char *what, long long value) { c.codes += (c.codes.empty() ? "" : ", ") + std::string(what) + " " + std::to_string(value); };
+	bool ready = false, failed = false;
+#ifdef _WIN32
+	/* Microsoft documents select for this (connect, Remarks): a call that worked is in the second set, one that failed in the third.
+	   WSAPoll tells about failed calls only since Windows 10 version 2004, and then with the same mark as for a call that worked. */
+	fd_set write, except;
+	FD_ZERO(&write); FD_ZERO(&except);
+	FD_SET(s, &write); FD_SET(s, &except);
+	timeval none{};
+	const int n = ::select(0, nullptr, &write, &except, &none);
+	if (n == 0) return c;
+	if (n < 0) { c.error = Error(); note("select failed", c.error); c.state = Called::State::Failed; return c; }
+	ready = FD_ISSET(s, &write) != 0; failed = FD_ISSET(s, &except) != 0;
+	note("write", ready); note("except", failed);
+	WSAPOLLFD p{};
+	p.fd = s; p.events = POLLOUT;
+	note("WSAPoll", WSAPoll(&p, 1, 0)); note("revents", p.revents);
+#else
+	pollfd p{};
+	p.fd = s; p.events = POLLOUT;
+	if (::poll(&p, 1, 0) <= 0) return c;
+	ready = (p.revents & POLLOUT) != 0;
+	failed = (p.revents & POLLNVAL) != 0;
+	note("revents", p.revents);
+#endif
+	socklen_t size = sizeof c.error;
+	getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&c.error), &size);
+	note("SO_ERROR", c.error);
+	sockaddr_storage other{}, own{};
+	socklen_t a = sizeof other, b = sizeof own;
+	const bool named = ::getpeername(s, reinterpret_cast<sockaddr *>(&other), &a) == 0;
+	note("getpeername", named ? 0 : Error());
+	bool linked = named;
+#ifdef _WIN32
+	/* All bits set: there is no connection, whatever the others say. */
+	DWORD seconds = 0;
+	int length = sizeof seconds;
+	const bool asked = getsockopt(s, SOL_SOCKET, SO_CONNECT_TIME, reinterpret_cast<char *>(&seconds), &length) == 0;
+	note("SO_CONNECT_TIME", asked ? (long long)(int32_t(seconds)) : -Error());
+	linked &= asked && seconds != 0xFFFFFFFFu;
+#endif
+	/* A call to a closed port of this computer can, rarely, get that same port as its own, and then reaches itself. */
+	const bool itself = named && ::getsockname(s, reinterpret_cast<sockaddr *>(&own), &b) == 0 && a == b && std::memcmp(&own, &other, size_t(a)) == 0;
+	if (itself) note("reached itself", 1);
+	c.state = ready && !failed && c.error == 0 && linked && !itself ? Called::State::Answered : Called::State::Failed;
+	return c;
+}
 
 using Clock = std::chrono::steady_clock;
 double Seconds() { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); }
@@ -163,6 +221,7 @@ struct Wire::Works {
 		std::deque<std::vector<uint8_t>> out;
 		size_t at = 0, waiting = 0;
 		std::vector<sockaddr_storage> others; ///< Further addresses of the same name.
+		std::string why;                   ///< What the last address said.
 	};
 	struct News { enum class What : uint8_t { Connected, Received, Gone } what; uint32_t line; std::string text; std::vector<uint8_t> bytes; };
 	std::mutex lock;                       ///< For all below. The thread holds it only while it sends and fetches, never while it waits.
@@ -177,12 +236,20 @@ struct Wire::Works {
 	std::atomic<bool> stop{false};
 	std::atomic<int> asking{0};            ///< Names that are being looked up.
 	std::thread thread;
+	bool telling = false;                  ///< See Wire::Tell.
+	std::vector<std::string> steps;
+	double since = 0;
 
+	void Step(const std::string &text)
+	{
+		if (this->telling && this->steps.size() < 100) this->steps.push_back(std::to_string(int((Seconds() - this->since) * 1000)) + " ms: " + text);
+	}
 	void End(uint32_t id, const std::string &why)
 	{
 		auto l = this->lines.find(id);
 		if (l == this->lines.end()) return;
 		if (l->second.socket != NONE) Shut(l->second.socket);
+		this->Step("line " + std::to_string(id) + " ends: " + why);
 		if (!l->second.closing) this->news.push_back({News::What::Gone, id, why, {}});
 		this->lines.erase(l);
 	}
@@ -195,7 +262,9 @@ struct Wire::Works {
 			const Socket s = ::socket(a.ss_family, SOCK_STREAM, 0);
 			if (s == NONE) continue;
 			Prepare(s);
-			if (::connect(s, reinterpret_cast<const sockaddr *>(&a), a.ss_family == AF_INET ? sizeof(sockaddr_in) : sizeof(sockaddr_in6)) != 0 && !Later(Error())) { Shut(s); continue; }
+			const int e = ::connect(s, reinterpret_cast<const sockaddr *>(&a), a.ss_family == AF_INET ? sizeof(sockaddr_in) : sizeof(sockaddr_in6)) == 0 ? 0 : Error();
+			this->Step("connect to " + NameOf(a) + " gives " + std::to_string(e));
+			if (e != 0 && !Later(e)) { l.why = Words(e); Shut(s); continue; }
 			l.socket = s;
 			l.until = Seconds() + (l.others.empty() ? 8 : 3);
 			return true;
@@ -259,11 +328,11 @@ struct Wire::Works {
 					if (!left || Seconds() > end) break;
 				}
 				if (this->ear != NONE) { Watched p{}; p.fd = this->ear; p.events = POLLIN; list.push_back(p); ids.push_back(0); }
-				for (auto &[id, l] : this->lines) if (l.socket != NONE) {
+				for (auto &[id, l] : this->lines) if (l.socket != NONE && l.open) {
 					Watched p{};
 					p.fd = l.socket;
-					if (!l.open || !l.out.empty()) p.events |= POLLOUT;
-					if (l.open && this->unread[id] < MOST_UNREAD) p.events |= POLLIN;
+					if (!l.out.empty()) p.events |= POLLOUT;
+					if (this->unread[id] < MOST_UNREAD) p.events |= POLLIN;
 					if (p.events) { list.push_back(p); ids.push_back(id); } // Else it would wake for an end that nobody can hear yet.
 				}
 			}
@@ -280,26 +349,27 @@ struct Wire::Works {
 				auto found = this->lines.find(ids[i]);
 				if (found == this->lines.end() || found->second.socket != list[i].fd) continue;
 				Line &l = found->second;
-				if (!l.open) {
-					int e = 0;
-					socklen_t size = sizeof e;
-					if (got) getsockopt(l.socket, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&e), &size);
-					/* Windows can call a line that failed ready, without an error yet. Only a real one has somebody on the other side. */
-					sockaddr_storage a{};
-					socklen_t length = sizeof a;
-					if (got && e == 0 && (got & POLLOUT) && ::getpeername(l.socket, reinterpret_cast<sockaddr *>(&a), &length) == 0) {
-						l.open = true;
-						this->news.push_back({News::What::Connected, ids[i], NameOf(a), {}});
-					} else if (got || now > l.until) {
-						Shut(l.socket); l.socket = NONE;
-						if (!this->Call(l)) this->End(ids[i], got ? Words(e ? e : REFUSED) : "This computer does not answer.");
-					}
-					continue;
-				}
 				if (!l.out.empty() && !this->Write(ids[i], l)) continue;
 				if ((got & (POLLIN | POLLHUP | POLLERR)) && !this->Read(ids[i], l)) continue;
 			}
 			std::vector<uint32_t> over;
+			for (auto &[id, l] : this->lines) if (!l.open && !l.closing && l.socket != NONE) {
+				const Called c = HowIsCall(l.socket);
+				if (!c.codes.empty()) this->Step("line " + std::to_string(id) + ": " + c.codes);
+				if (c.state == Called::State::Answered) {
+					sockaddr_storage a{};
+					socklen_t length = sizeof a;
+					::getpeername(l.socket, reinterpret_cast<sockaddr *>(&a), &length);
+					l.open = true;
+					this->news.push_back({News::What::Connected, id, NameOf(a), {}});
+				} else if (c.state == Called::State::Failed || now > l.until) {
+					l.why = c.state == Called::State::Failed ? Words(c.error ? c.error : REFUSED) : "This computer does not answer.";
+					Shut(l.socket); l.socket = NONE;
+					if (!this->Call(l)) over.push_back(id);
+				}
+			}
+			for (uint32_t id : over) this->End(id, std::string(this->lines[id].why));
+			over.clear();
 			for (auto &[id, l] : this->lines) if (l.closing && (l.out.empty() || now > l.until || !l.open)) over.push_back(id);
 			for (uint32_t id : over) this->End(id, "");
 		}
@@ -363,9 +433,20 @@ void Wire::Deaf()
 	w.port = 0;
 	if (ear == NONE) return;
 	/* While the thread still listens to it, the system goes on taking calls, that then nobody ever answers. It lets go within milliseconds. */
-	w.round.wait_for(hold, std::chrono::milliseconds(200), [&w, now = w.rounds] { return w.rounds != now; });
+	const bool free = w.round.wait_for(hold, std::chrono::milliseconds(200), [&w, now = w.rounds] { return w.rounds != now; });
 	Shut(ear);
+	w.Step(std::string("stops listening, the thread had ") + (free ? "let go" : "NOT let go"));
 }
+
+void Wire::Tell()
+{
+	const std::lock_guard hold(this->works->lock);
+	this->works->telling = true;
+	this->works->since = Seconds();
+	this->works->steps.clear();
+}
+
+std::vector<std::string> Wire::Steps() const { const std::lock_guard hold(this->works->lock); return this->works->steps; }
 
 uint32_t Wire::Dial(const std::string &address)
 {
@@ -394,7 +475,8 @@ uint32_t Wire::Dial(const std::string &address)
 		if (l == works->lines.end()) return;
 		l->second.others = std::move(found);
 		const bool known = !l->second.others.empty();
-		if (!works->Call(l->second)) works->End(id, known ? "This computer cannot be reached." : "There is no computer with the name " + host + ".");
+		works->Step("looking up " + host + " gives " + std::to_string(e) + ", addresses: " + std::to_string(l->second.others.size()));
+		if (!works->Call(l->second)) works->End(id, known ? (l->second.why.empty() ? std::string("This computer cannot be reached.") : std::string(l->second.why)) : "There is no computer with the name " + host + ".");
 	}).detach();
 	return id;
 }
