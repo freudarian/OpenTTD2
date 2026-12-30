@@ -472,18 +472,18 @@ static void TestGates()
 
 	/* A crossroads so close behind the rails that a bus has no room between them: it waits before the rails, and from there it asks for its turn. */
 	Test u(7, Quiet(1985));
-	const uint32_t near = u.Road({0, 0}, {325, 0}, RoadKind::Country);
-	const uint32_t far = u.Road({325, 0}, {600, 0}, RoadKind::Country);
+	const uint32_t west = u.Road({0, 0}, {325, 0}, RoadKind::Country);
+	const uint32_t east = u.Road({325, 0}, {600, 0}, RoadKind::Country);
 	u.Road({325, 0}, {325, 300}); u.Road({325, 0}, {325, -300});
 	u.Lay(Path::Straight({300, -400}, {300, 400}), {300, -400}, {300, 400}, 50, 50, Kind::Track);
-	auto y = std::make_shared<Edge>(*u.net->GetEdge(near));
+	auto y = std::make_shared<Edge>(*u.net->GetEdge(west));
 	y->crossings = {300};
 	u.net->Replace(y);
 	u.Ready();
-	const Street &street = *u.tr.Map()->Of(near);
-	const double behind = u.tr.Map()->End({near, true}) - street.gates.at(0).to;
+	const Street &street = *u.tr.Map()->Of(west);
+	const double behind = u.tr.Map()->End({west, true}) - street.gates.at(0).to;
 	Check(behind > 0 && behind < 10, "there is no room for a bus behind the rails", behind);
-	const uint32_t shed = u.Shed(near, 60), from = u.Stop(near, 160), to = u.Stop(far, 200);
+	const uint32_t shed = u.Shed(west, 60), from = u.Stop(west, 160), to = u.Stop(east, 200);
 	const uint32_t bus = u.Buy(shed, "Dragonfly", {u.To(to), u.To(from)});
 	bool shutting = true, waits = false;
 	u.trains = [&](uint32_t, double, double) { return shutting; };
