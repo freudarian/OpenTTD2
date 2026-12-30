@@ -1,0 +1,87 @@
+// Runs the code of the game that puts things together, without Unreal, in a saved game. run SAVE steps [x y z file radius]
+#include "RvNear.h"
+#include "RvLines.h"
+#pragma push_macro("PI")
+#undef PI
+#include "rv/save.h"
+#pragma pop_macro("PI")
+#include <fstream>
+#include <thread>
+using namespace rv;
+static void Threads(int count, const std::function<void(int)>& work) { std::atomic<int> next{0}; std::vector<std::thread> all; for (int t = 0; t < 8; t++) all.emplace_back([&] { for (int i; (i = next++) < count;) work(i); }); for (auto& t : all) t.join(); }
+static std::map<const FRvGpuMesh*, FRvMesh> Meshes; static std::mutex KeptLock;
+TSharedPtr<FRvGpuMesh> FRvGpuMesh::Make(const FRvMesh& M, TSharedPtr<FRvTriangles>) { TSharedPtr<FRvGpuMesh> G(new FRvGpuMesh); std::lock_guard L(KeptLock); Meshes[G.Get()] = M; return G; }
+void FRvGpuMesh::Upload() {}
+TSharedPtr<FRvMoment> Moment(World& W, const FRvMoment* Before)
+{
+	auto M = MakeShared<FRvMoment>(); const Economy* E = W.Money();
+	M->Net = W.Net(); M->Houses = W.Houses(); M->Tick = W.tick; M->Map = W.Map(); M->Homes = W.Homes(); M->Trees = W.Trees(); M->Around = W.Around(); M->Layout = M->Around->layout; M->Sites = E->Sites(); M->Rails = W.Rail()->Plan();
+	M->Lanes = W.Roads()->Map(); M->Harbours = W.Fleet()->Harbour(); M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns); M->Day = E->clock.day; M->Date = E->Today();
+	for (const auto& [Id, S] : W.Fleet()->ships) { FRvShipView& V = M->Ships.AddDefaulted_GetRef(); V.Id = Id; V.P = FVector2D(S.p.x, S.p.y); }
+	auto Infos = MakeShared<FRvInfos>(); for (const auto& [Id, S] : W.Stops()->all) { FRvStationInfo I; I.Id = Id; I.Company = S.company; I.Style = uint8(S.style); Infos->Stations.Add(I); } M->Infos = Infos;
+	auto Life = std::make_shared<std::map<uint32_t, int>>(); for (const auto& [Id, I] : E->industries) (*Life)[Id] = E->LifeOf(I); M->Life = Life;
+	{ auto Arms = MakeShared<TArray<FRvLampArm>, ESPMode::ThreadSafe>(); for (uint32 i = 1; i < M->Net->edges.size(); i++) { const Edge* E2 = M->Net->GetEdge(i); const Street* S = M->Lanes->Of(i); if (!E2 || !S || E2->kind != Kind::Road) continue; for (bool f : {false, true}) if (S->lanes[f]) if (int l = int(W.Roads()->LampOf(M->Lanes->EndOf(Way{i, f}), Way{i, f}))) { FRvLampArm A; A.Edge = i; A.bForward = f; const Vec3 q = E2->At(M->Lanes->OnEdge(Way{i, f}, M->Lanes->End(Way{i, f}))); A.Place = FVector(q.x, q.y, q.z); Arms->Add(A); M->Lamps.Add(uint8(l)); if (!Before && Arms->Num() < 4) printf("lights at %.0f %.0f\n", q.x, q.y); } } M->Arms = Arms; }
+	M->More = TakeMore(W, Before ? Before->More.Get() : nullptr);
+	return M;
+}
+static void Put(FILE* f, std::initializer_list<double> all) { for (double v : all) { const float x = float(v); fwrite(&x, 4, 1, f); } }
+static void Number(FILE* f, int v) { fwrite(&v, 4, 1, f); }
+int main(int argc, char** argv)
+{
+	if (const char* L = std::getenv("LINE")) FCommandLine::line = L;
+	std::ifstream in(argv[1], std::ios::binary); std::string why;
+	auto W = Unpack(std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), {}), Threads, why);
+	if (!W) { printf("%s\n", why.c_str()); return 1; }
+	const Parallel par = Threads;
+	if (std::getenv("STORM")) { extern void Extra(World&, const Parallel&); Extra(*W, par); }
+	TSharedPtr<FRvMoment> Last = Moment(*W, nullptr); extern void Feast(World&); Feast(*W); extern void Stations_(World&, const Parallel&); Stations_(*W, par);
+	for (int i = 0; i < atoi(argv[2]); i++) { W->Step(&par); if (i % 10 == 0) Last = Moment(*W, Last.Get()); }
+	const TSharedPtr<FRvMoment> M = Moment(*W, Last.Get());
+	if (argc < 6)
+	{
+		/* Everything on the map, a square of 1.5 km each time. */
+		std::map<int, std::array<double, 4>> All; double Slowest = 0; const Vec2 Half = W->land.Reach();
+		std::vector<FVector> Eyes; for (double y = -Half.y + 700; y < Half.y; y += 1500) for (double x = -Half.x + 700; x < Half.x; x += 1500) Eyes.push_back(FVector(x, y, W->land.Height(x, y) + 60));
+		std::map<uint64, FVector> Where;
+		for (const FVector& E : Eyes) {
+			FRvNearAsk A; A.Now = M; A.Eye = E; const double t = FPlatformTime::Seconds(); auto F = FindNear(W->land, A); Slowest = std::max(Slowest, FPlatformTime::Seconds() - t);
+			for (auto& T : F->Fresh) { auto& a = All[int(T->What)]; a[0]++; for (auto& [k, w] : T->Where) a[1] += w.Num(); if (T->Body) a[2] += Meshes[T->Body.Get()].Indices.Num() / 3; a[3] += double(T->Crew.size() + T->Boats.size() + T->Moving.Num()); Where[T->Key] = T->Middle; }
+			/* A second look must find nothing new. */
+			for (auto& T : F->Fresh) A.Have.Add(T->Key, {T->State, T->Level}); auto G = FindNear(W->land, A); if (G->Fresh.Num() || G->Gone.Num()) printf("NOT STILL: %d fresh %d gone, first kind %d\n", G->Fresh.Num(), G->Gone.Num(), G->Fresh.Num() ? int(G->Fresh[0]->What) : -1);
+			FRvNearPose P; P.View.eye = {E.X, E.Y, E.Z}; P.View.far = 1e9; P.Tick = M->Tick; std::vector<art::Placement> Out; for (auto& T : F->Fresh) PoseNear(*T, *M, P, Out);
+			for (auto& p : Out) if (p.piece >= art::piece::COUNT || !std::isfinite(p.frame.o.x + p.frame.x.x)) printf("BAD PIECE\n");
+		}
+		for (auto& [k, a] : All) printf("%-10s %6.0f things %8.0f pieces %8.0f triangles %6.0f moving\n", RvNearName(ERvNear(k)), a[0], a[1], a[2], a[3]);
+		printf("slowest look %.1f ms, year %d, tick %llu\n", Slowest * 1000, M->Date.year, (unsigned long long)M->Tick);
+		const int want = std::getenv("KIND") ? atoi(std::getenv("KIND")) : -1; int n = 0; for (auto& [k, p] : Where) if (int(k >> 56) == want && n++ < 12) printf("%llx at %.0f %.0f %.1f\n", (unsigned long long)k, p.X, p.Y, p.Z);
+		return 0;
+	}
+	const double X = atof(argv[3]), Y = atof(argv[4]), High = atof(argv[5]), R = atof(argv[7]);
+	const double Z0 = W->land.Height(X, Y);
+	std::vector<art::Placement> Out; art::Shape Body;
+	auto Back = [&](int32 k, const FTransform& T, const float* t) { art::Placement P; P.piece = k; const FVector o = T.T / 100; P.frame.o = {o.X - X, o.Y - Y, o.Z - Z0}; P.frame.x = {T.Q.X.X, T.Q.X.Y, T.Q.X.Z}; P.frame.y = {T.Q.Y.X, T.Q.Y.Y, T.Q.Y.Z}; P.frame.z = {T.Q.Z.X, T.Q.Z.Y, T.Q.Z.Z}; P.stretch = {T.S.X, T.S.Y, T.S.Z}; P.tint = {t[0], t[1], t[2]}; Out.push_back(P); };
+	auto Mesh = [&](const TSharedPtr<FRvGpuMesh>& G, const FVector& At, int Colour) { if (!G) return; const FRvMesh& M2 = Meshes[G.Get()]; const auto& I = M2.Indices; for (int32 i = 0; i + 2 < I.Num(); i += 3) { art::Triangle T; for (int k = 0; k < 3; k++) { const uint32 q = I[i + (k == 0 ? 0 : k == 1 ? 2 : 1)]; const FVector3f p = M2.Positions[q], n = M2.Normals[q]; T.p[k] = {(p.X + At.X) / 100 - X, (p.Y + At.Y) / 100 - Y, (p.Z + At.Z) / 100 - Z0}; T.n[k] = {n.X, n.Y, n.Z}; } if (Colour < 0) { const FColor c = M2.Colours[I[i]]; T.paint.rgb = {pow(c.R / 255., 2.2), pow(c.G / 255., 2.2), pow(c.B / 255., 2.2)}; T.paint.rough = c.A / 255.; } else { static const uint32_t C[] = {0x57565C, 0xCFC4AE, 0xA09A90, 0x9A8F80, 0x9AA0A4, 0x9BBE62, 0xB5A888, 0xC89A50}; T.paint.rgb = art::Rgb(C[Colour]); } Body.triangles.push_back(T); } };
+	/* The land and the water. */
+	const double S = R > 200 ? 4 : 2; const int N = int(R / S);
+	for (int j = -N; j < N; j++) for (int i = -N; i < N; i++) { auto at = [&](int a, int b) { const double x = X + a * S, y = Y + b * S; return art::V3{a * S, b * S, W->land.Height(x, y) - Z0}; }; art::Paint p; p.rgb = art::Rgb(0x86AE55); p.rough = .95; Body.Quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), p);
+		const double w = W->land.Water(X + (i + .5) * S, Y + (j + .5) * S); if (w != Terrain::NO_WATER) { art::Paint q; q.rgb = art::Rgb(0x3F7F8C); q.rough = .15; const double z = w - Z0; Body.Quad({i * S, j * S, z}, {i * S + S, j * S, z}, {i * S + S, j * S + S, z}, {i * S, j * S + S, z}, q); } }
+	const FVector Zero(X * 100, Y * 100, 0); TArray<uint32> Edges, Nodes;
+	FRvHomesWanted Q; Q.Now = M; Q.Square = FBox2D(FVector2D(X - R, Y - R), FVector2D(X + R, Y + R)); auto Inside = [&](Vec2 p) { return std::abs(p.x - X) < R && std::abs(p.y - Y) < R; };
+	for (uint32 Id : M->Net->Near(X - R, Y - R, X + R, Y + R)) { const Edge* E = M->Net->GetEdge(Id); Edges.Add(Id); Nodes.AddUnique(E->a); Nodes.AddUnique(E->b); if (std::any_of(E->bridge.begin(), E->bridge.end(), [](uint8 b) { return b != 0; })) Q.Spans.Add(Id); if (E->kind == Kind::Road && (E->tram || !SpecOf(E->road).cars)) Q.Trams.Add(Id); if (E->kind == Kind::Track && E->rail != Rail::Plain) Q.Ways.Add(Id); if (E->kind == Kind::Canal) Q.Canals.Add(Id); }
+	for (auto& [Id, S2] : M->Layout->slabs) if (Inside(S2.At(S2.Length() / 2).XY())) Q.Slabs.Add(Id); for (auto& [Id, D] : M->Rails->depots) if (Inside(D.p.XY())) Q.Depots.Add(Id); for (auto& [Id, D] : M->Lanes->streets->yards) if (Inside(D.p.XY())) Q.Yards.Add(Id); for (auto& [Id, D] : M->Harbours->yards) if (Inside(D.p)) Q.Shipyards.Add(Id);
+	for (auto& [Id, B] : M->Layout->berths) if (!B.yard && !B.line.empty() && (B.kind == StopKind::Bus || B.kind == StopKind::Truck) && Inside(B.line[B.line.size() / 2])) Q.Stops.Add(Id); for (auto& S2 : *M->Sites) if (Inside(S2->Middle())) Q.Sites.Add(S2);
+	const FRvLines L = MakeLines(W->land, *M->Net, Edges, Nodes, Zero); for (int i = 0; i < RvParts; i++) if (i != RvVerge && i != RvShoulder) Mesh(L.Parts[i], Zero, i);
+	const FRvHomes H = MakeHomes(W->land, Q); for (int32 k = 0; k < art::piece::COUNT; k++) for (int32 i = 0; i < H.Where[k].Num(); i++) Back(k, H.Where[k][i], &H.Tint[k][i * 3]);
+	if (std::getenv("FAR")) { Out.clear(); Mesh(H.Far, H.Origin, -1); } Mesh(H.Bodies, H.Origin, -1); Mesh(H.Fields, H.Origin, -1);
+	FRvNearAsk A; A.Now = M; A.Eye = FVector(X, Y, Z0 + High); const auto F = FindNear(W->land, A); FRvNearPose P; P.View.eye = {X, Y, Z0 + High}; P.View.far = 1e9; P.View.seconds = M->Tick * World::STEP; P.View.year = M->Date.year; P.Tick = M->Tick; P.Wind = 1; std::vector<art::Placement> Moving;
+	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); PoseNear(*T, *M, P, Moving); }
+	std::vector<art::Mark> Marks; double Shake = 0; PoseTroubles(*M, W->land, A.Eye, 0, Moving, Marks, Shake);
+	for (art::Placement p : Moving) if (p.piece >= 0) { p.frame.o = p.frame.o - art::V3{X, Y, Z0}; Out.push_back(p); }
+	std::erase_if(Out, [&](const art::Placement& p) { return std::abs(p.frame.o.x) > R || std::abs(p.frame.o.y) > R; });
+	Out.push_back({art::piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
+	std::set<int> used; for (auto& p : Out) used.insert(p.piece);
+	FILE* f = fopen(argv[6], "wb"); Number(f, int(used.size()));
+	for (int i : used) { const art::Shape s = i == art::piece::COUNT ? Body : art::MakePiece(i); Number(f, i); Number(f, int(s.triangles.size())); for (auto& t : s.triangles) { for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z}); Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, double(t.paint.surface), t.paint.tinted ? 1. : 0.}); } }
+	Number(f, int(Out.size())); for (auto& p : Out) { Number(f, p.piece); for (art::V3 v : {p.frame.o, p.frame.x * (p.scale * p.stretch.x), p.frame.y * (p.scale * p.stretch.y), p.frame.z * (p.scale * p.stretch.z), p.tint}) Put(f, {v.x, v.y, v.z}); }
+	for (int i = 0; i <= 160 * 161 + 160; i++) Put(f, {-1000}); Number(f, 0); Number(f, 0); fclose(f); printf("%d placed, %d triangles\n", int(Out.size()), int(Body.triangles.size()));
+}
