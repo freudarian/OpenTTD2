@@ -255,6 +255,28 @@ static double MakesOf(const Industry &i, size_t slot)
 }
 
 /** Where somebody would be glad with a stop, and how many. */
+/** @return -1: this cargo alone keeps a recipe going. 1: it needs something else too, and somebody brings that. 0: nobody does. */
+static int NeedsWith(const Industry &i, Cargo cargo)
+{
+	const Slots &slots = SlotsOf(i.kind);
+	int out = 0;
+	for (const Recipe &r : SpecOf(i.kind).recipes) {
+		bool mine = false, all = true;
+		int others = 0;
+		for (const Recipe::Flow &f : r.in) if (f.kind == cargo) mine = true; else if (f.kind != NOTHING && f.amount > 0) {
+			others++;
+			const int slot = slots.In(f.kind);
+			int64_t got = slot < 0 ? 0 : i.now.got[size_t(slot)];
+			if (slot >= 0) for (size_t m = i.past.size() - std::min<size_t>(i.past.size(), 6); m < i.past.size(); m++) got += i.past[m].got[size_t(slot)];
+			all &= got > 0;
+		}
+		if (!mine) continue;
+		if (!others) return -1;
+		if (all) out = 1;
+	}
+	return out;
+}
+
 double World::CatchAt(const Rival &r, Vec2 p) const
 {
 	double sum = 0;
@@ -471,7 +493,9 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 				const double far = (from.site->Middle() - to.site->Middle()).Length();
 				if (other == id) continue;
 				/* Its store is full, or it soon will be. */
-				const double sells = SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : 0.35;
+				double sells = SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : 0.35;
+				/* A works that needs two things stands still with one of them. So the second one is worth more, and the first one little. */
+				if (const int with = NeedsWith(to, cargo); with >= 0) sells *= with ? 1.5 : 0.2;
 				RivalLine l;
 				l.cargo = cargo; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Industry, other};
 				if (auto s = shore.find(other); boat && s != shore.end() && s->second == rv::ItemOf(shore, id) && far > 1500 && far < 14000) { l.kind = RivalLine::Kind::Ship; offer(l, Nature::Skipper, left, far, (rig ? 600 : 1000) * K, worth * sells); }
