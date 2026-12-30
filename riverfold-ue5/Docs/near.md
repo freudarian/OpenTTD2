@@ -56,3 +56,16 @@ An industry without transport stands still. When something is taken there (`Life
 New here: smoke is also seen where the square is drawn with few details (beyond 1300 m); stoves of docks, depots and locks smoke at all; oil rigs stand in the sea as `BuildRig` makes them (they were drawn as an ordinary industry, without deck and legs); `varied` is on.
 
 Look at this in Unreal: a farm before and after its first truck or train; a coal mine at work from 200 m and from 1500 m; an oil rig with its landings for ships and the pad for helicopters; no tree of an industry on a road or a track. `Game/Check` lists all industries of a save with `WORKS=1`, and `AWAKE=0` or `AWAKE=100` in front of `scene` makes them sleep or work.
+
+## Smoke and trails
+
+`Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.
+
+| Switch | What |
+| --- | --- |
+| `-RvNoShipSmoke` | smoke of ships below 2000 m: dark while they leave, light on their way, none when moored |
+| `-RvNoRoadSmoke` | exhaust of buses and trucks below 350 m, and black smoke of a breakdown below 900 m |
+| `-RvNoSparks` | now and then a spark at the wire of a tram, below 250 m |
+| `-RvNoTrails` | white trails behind jets that fly higher than 180 m above the land: the nearest 10, below 7000 m |
+
+Look at this in Unreal: trails must begin and end softly, follow a turn, and not jump when the game goes faster; `-RvSlow` names the part "smoke" when it takes long. A frame has at most about 6000 balls of trails; a jet has about 100.
