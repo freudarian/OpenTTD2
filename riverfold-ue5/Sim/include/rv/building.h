@@ -82,10 +82,19 @@ public:
 	void Remove(const Building &building);
 	/** Everything with its middle in a rectangle, in order of id. */
 	std::vector<BuildingPtr> Near(Vec2 low, Vec2 high) const;
+	/** Whether @p test is true for one of them. Quicker than Near, because nobody gets a list. */
+	template <class F> bool Any(Vec2 low, Vec2 high, const F &test) const
+	{
+		for (int j = CellOf(low.y); j <= CellOf(high.y); j++) for (auto cell = this->cells.lower_bound(j * COLUMNS + CellOf(low.x)); cell != this->cells.end() && cell->first <= j * COLUMNS + CellOf(high.x); ++cell)
+			for (const BuildingPtr &b : *cell->second) if (b->p.x >= low.x && b->p.y >= low.y && b->p.x <= high.x && b->p.y <= high.y && test(*b)) return true;
+		return false;
+	}
 	/** The building at a place, or null. Up to @p room metres from its walls. */
 	BuildingPtr At(Vec2 p, double room = 0) const;
 	BuildingPtr Find(uint32_t id, Vec2 near) const;
 	const std::map<int, ListPtr> &Cells() const { return this->cells; }
+	static constexpr int COLUMNS = 2 * REGION_HALF / CELL;
+	static int CellOf(double metre) { return std::clamp(int(std::floor((metre + REGION_HALF) / CELL)), 0, COLUMNS - 1); }
 	static LandRect RectOf(int cell);        ///< In metres, for the picture.
 	size_t Count() const { return this->count; }
 

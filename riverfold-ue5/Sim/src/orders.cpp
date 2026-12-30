@@ -37,15 +37,34 @@ int Dispatch::StopOf(const OrderList &list, int order) const
 }
 
 /** Tells the stations which line this is, so that travellers know where it goes. */
-void Dispatch::SyncLine(uint32_t list, Scene &scene)
+void Dispatch::SyncLine(uint32_t list, Scene &scene, const Roll *roll)
 {
 	auto l = this->lists.find(list);
 	int vehicles = 0, kmh = 9999;
-	this->Each([&](Unit &t) { if (t.list == list) { vehicles++; kmh = std::min(kmh, t.kmh); } });
+	if (roll) { if (auto r = roll->lists.find(list); r != roll->lists.end()) { vehicles = r->second.vehicles; kmh = r->second.kmh; } }
+	else this->Each([&](Unit &t) { if (t.list == list) { vehicles++; kmh = std::min(kmh, t.kmh); } });
 	if (l == this->lists.end() || !vehicles) { scene.stations.DropLine(list); return; }
 	std::vector<uint32_t> stops;
 	for (const Order &o : l->second.orders) if (o.kind == OrderKind::Station && !o.pass) stops.push_back(o.target);
 	scene.stations.SetLine(list, l->second.company, stops, vehicles, kmh);
+}
+
+Dispatch::Roll Dispatch::Call(const Scene &scene) const
+{
+	Roll out;
+	this->Each([&](const Unit &t) {
+		Roll::List &l = out.lists[t.list];
+		if (!l.first) l.first = &t;
+		l.vehicles++; l.kmh = std::min(l.kmh, t.kmh);
+		for (const Hold &h : t.holds) if (h.room > 0) l.carries |= 1ull << int(h.kind);
+	});
+	for (auto &[id, b] : scene.stations.Plan()->berths) out.kinds[b.station] |= uint8_t(1u << int(b.kind));
+	return out;
+}
+void Dispatch::SyncAll(Scene &scene)
+{
+	const Roll roll = this->Call(scene);
+	for (auto &[id, l] : this->lists) { this->SyncLine(id, scene, &roll); this->TellOrders(l, scene, &roll); }
 }
 
 bool Dispatch::Due(const Unit &t, const Scene &scene) const
@@ -127,8 +146,12 @@ void Dispatch::NextOrder(Unit &t)
 	t.visited = 0;
 }
 
-std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &scene) const
+std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &scene, const Roll *roll) const
 {
+	static_assert(int(StopKind::COUNT) <= 8);
+	std::array<int8_t, size_t(StopKind::COUNT)> stops_at;
+	stops_at.fill(-1); // Not asked yet.
+	auto suits = [&](int kind) { int8_t &s = stops_at[size_t(kind)]; if (s < 0) s = this->Stops(StopKind(kind), list); return s > 0; };
 	std::vector<std::string> out;
 	int stops = 0;
 	uint32_t before = 0, first = 0;
@@ -141,7 +164,8 @@ std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &sce
 		auto s = scene.stations.all.find(o.target);
 		if (s == scene.stations.all.end()) { out.push_back("A station in the orders no longer exists."); continue; }
 		bool can = false;
-		for (auto &[id, b] : scene.stations.Plan()->berths) can |= b.station == o.target && this->Stops(b.kind, list);
+		if (roll) { if (auto k = roll->kinds.find(o.target); k != roll->kinds.end()) for (int kind = 0; kind < int(StopKind::COUNT) && !can; kind++) can = (k->second >> kind & 1) && suits(kind); }
+		else for (auto &[id, b] : scene.stations.Plan()->berths) if (b.station == o.target && suits(int(b.kind))) { can = true; break; }
 		if (!can) out.push_back(this->NoStop(s->second.name));
 		if (o.pass) continue;
 		if (o.target == before) out.push_back(s->second.name + " comes twice after each other.");
@@ -171,7 +195,8 @@ std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &sce
 	}
 	/* Something to load for it somewhere. */
 	uint64_t carries = 0;
-	this->Each([&](const Unit &t) { if (t.list == list.id) for (const Hold &h : t.holds) if (h.room > 0) carries |= 1ull << int(h.kind); });
+	if (roll) { if (auto r = roll->lists.find(list.id); r != roll->lists.end()) carries = r->second.carries; }
+	else this->Each([&](const Unit &t) { if (t.list == list.id) for (const Hold &h : t.holds) if (h.room > 0) carries |= 1ull << int(h.kind); });
 	if (carries) for (const Order &o : list.orders) if (o.refit != NOTHING) carries |= 1ull << int(o.refit);
 	if (carries && stops > 1) {
 		bool loads = false, known = false;
@@ -187,9 +212,9 @@ std::vector<std::string> Dispatch::OddOf(const OrderList &list, const Scene &sce
 	return out;
 }
 
-void Dispatch::TellOrders(OrderList &list, Scene &scene)
+void Dispatch::TellOrders(OrderList &list, Scene &scene, const Roll *roll)
 {
-	std::vector<std::string> odd = this->OddOf(list, scene);
+	std::vector<std::string> odd = this->OddOf(list, scene, roll);
 	if (odd.empty()) { list.told = 0; return; }
 	Hasher h;
 	for (const std::string &s : odd) for (char c : s) h.Add(uint8_t(c));
@@ -197,7 +222,8 @@ void Dispatch::TellOrders(OrderList &list, Scene &scene)
 	if (list.told == code || list.orders.empty()) return;
 	list.told = code;
 	const Unit *first = nullptr;
-	this->Each([&](Unit &t) { if (t.list == list.id && !first) first = &t; });
+	if (roll) { if (auto r = roll->lists.find(list.id); r != roll->lists.end()) first = r->second.first; }
+	else this->Each([&](Unit &t) { if (t.list == list.id && !first) first = &t; });
 	if (first) this->Tell(*first, NewsKind::TrainOrders, 1, "The orders of " + first->name + " look odd. " + odd[0], scene);
 }
 

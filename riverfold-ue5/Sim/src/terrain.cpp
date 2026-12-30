@@ -34,8 +34,8 @@ double Noise(double x, double y, uint32_t seed)
 	return 1.6 * Lerp(Lerp(a, b, su), Lerp(c, d, su), sv);
 }
 
-Terrain::Terrain(uint32_t seed) : seed(seed), tiles(size_t(TILE_COUNT) * TILE_COUNT) {}
-Terrain::Terrain(std::shared_ptr<const MapPlan> plan) : seed(plan->Choices().seed), map(std::move(plan)), half(map->Half()), tiles(size_t(TILE_COUNT) * TILE_COUNT) {}
+Terrain::Terrain(uint32_t seed) : seed(seed), tiles(size_t(TILE_COUNT) * TILE_COUNT), stamps(size_t(TILE_COUNT) * TILE_COUNT) {}
+Terrain::Terrain(std::shared_ptr<const MapPlan> plan) : seed(plan->Choices().seed), map(std::move(plan)), half(map->Half()), tiles(size_t(TILE_COUNT) * TILE_COUNT), stamps(size_t(TILE_COUNT) * TILE_COUNT) {}
 
 double Terrain::RiverY(double x) const
 {
@@ -112,6 +112,12 @@ double Terrain::Height(double x, double y) const
 {
 	int ix = int(std::floor(x)), iy = int(std::floor(y));
 	double u = x - ix, v = y - iy;
+	/* Mostly all four corners lie in one tile. */
+	if (const int i = InTile(ix), j = InTile(iy); i < TILE - 1 && j < TILE - 1) {
+		const TilePtr tile = this->edited.load(std::memory_order_relaxed) == 0 ? nullptr : this->Find(TileOf(ix), TileOf(iy));
+		if (tile) { const float *h = tile->height.data() + j * TILE + i; return Lerp(Lerp(h[0], h[1], u), Lerp(h[TILE], h[TILE + 1], u), v); }
+		return Lerp(Lerp(float(this->Generated(ix, iy)), float(this->Generated(ix + 1, iy)), u), Lerp(float(this->Generated(ix, iy + 1)), float(this->Generated(ix + 1, iy + 1)), u), v);
+	}
 	return Lerp(Lerp(this->Sample(ix, iy), this->Sample(ix + 1, iy), u), Lerp(this->Sample(ix, iy + 1), this->Sample(ix + 1, iy + 1), u), v);
 }
 
@@ -288,6 +294,7 @@ void Terrain::Put(int tile, TilePtr now, std::vector<LandChange> &log)
 	TilePtr before = this->tiles[tile].exchange(now, std::memory_order_acq_rel);
 	if (!before && now) this->edited++;
 	if (before && !now) this->edited--;
+	this->stamps[size_t(tile)] = ++this->stamp;
 	for (LandChange &c : log) if (c.tile == tile) { c.after = now; return; }
 	log.push_back({tile, before, now});
 }
@@ -716,11 +723,15 @@ void Terrain::Release(const std::vector<int> &which, const std::vector<Corridor>
 		auto now = this->CopyOrGenerate(tile % TILE_COUNT, tile / TILE_COUNT);
 		auto found = lists.find(tile);
 		LandRect rect = TileRect(tile);
-		for (int j = 0; j < TILE; j++) {
-			for (int i = 0; i < TILE; i++) {
+		now->keep.fill(0);
+		/* In squares, as in Shape. Where nothing is within reach, brushes may work. */
+		constexpr int SQUARE = 8;
+		std::vector<Near> here;
+		if (found != lists.end()) for (int low = 0; low < TILE; low += SQUARE) for (int left = 0; left < TILE; left += SQUARE) {
+			Within(found->second, rect.x0 + left, rect.y0 + low, SQUARE, here);
+			if (!here.empty()) for (int j = low; j < low + SQUARE; j++) for (int i = left; i < left + SQUARE; i++) {
 				double best = 1e18;
-				const Near *near = found == lists.end() ? nullptr : Closest(found->second, rect.x0 + i, rect.y0 + j, best);
-				now->keep[j * TILE + i] = near ? Keep(best) : 0;
+				if (Closest(here, rect.x0 + i, rect.y0 + j, best)) now->keep[size_t(j * TILE + i)] = Keep(best);
 			}
 		}
 		this->Put(tile, now, log);

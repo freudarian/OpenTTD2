@@ -139,6 +139,9 @@ public:
 
 	void SetTown(Vec2 centre, double radius) { this->town = centre; this->town_radius = radius; }
 	size_t EditedTiles() const { return this->edited.load(); }
+	/** The number of changes until now, and the last one of a tile. For who remembers something about the land: it is still true when no tile of it has a higher number. Only between changes, on the thread that makes them. */
+	uint32_t Changes() const { return this->stamp; }
+	uint32_t ChangeOf(int tile) const { return this->stamps[size_t(tile)]; }
 
 private:
 	TilePtr Find(int tx, int ty) const;
@@ -152,6 +155,8 @@ private:
 	double town_radius = 1;
 	std::vector<std::atomic<TilePtr>> tiles;
 	std::atomic<size_t> edited = 0;
+	std::vector<uint32_t> stamps;          ///< Of each tile: when it changed for the last time. Not saved.
+	uint32_t stamp = 0;
 };
 
 } // namespace rv

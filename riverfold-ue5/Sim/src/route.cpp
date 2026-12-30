@@ -2,6 +2,8 @@
 // possible, and a wide bend in each corner.
 #include "rv/route.h"
 #include <algorithm>
+#include <array>
+#include <map>
 #include <queue>
 
 namespace rv {
@@ -89,7 +91,18 @@ private:
 	const Spot &Get(int x, int y)
 	{
 		Spot &s = this->spots[size_t(y * this->wide + x)];
-		if (s.extra < 0) s = this->Look(this->At(x, y), std::max(22.0, this->cell * 1.15)); // Its longest step must not jump over a track.
+		if (s.extra >= 0) return s;
+		/* The places beside it are asked next, so it looks at all of them at once. */
+		constexpr int SIDE = 12;
+		const int left = x / SIDE * SIDE, low = y / SIDE * SIDE;
+		const auto look = [&](int part) {
+			for (int k = part * 6; k < part * 6 + 6; k++) {
+				const int i = left + k % SIDE, j = low + k / SIDE;
+				if (i >= this->wide || j >= this->deep) continue;
+				if (Spot &one = this->spots[size_t(j * this->wide + i)]; one.extra < 0) one = this->Look(this->At(i, j), std::max(22.0, this->cell * 1.15)); // Its longest step must not jump over a track.
+			}
+		};
+		if (this->around.workers) (*this->around.workers)(SIDE * SIDE / 6, look); else look(((y - low) * SIDE + x - left) / 6);
 		return s;
 	}
 	/** What a slope adds, for each metre. */
@@ -325,8 +338,17 @@ private:
 		return out;
 	}
 
-	/** The same price as in the search, for a straight line. @param most Above this it need not know how much. */
-	double Price(Vec2 a, Vec2 b, double most = 1e17) const
+	/** The same price as in the search, for a straight line. @param most More than this it needs not know: then the answer is any price above it. */
+	double Price(Vec2 a, Vec2 b, double most = 1e18) const
+	{
+		/* Each way to pull the line straight asks for many of the same ones. */
+		const auto [known, first] = this->prices.try_emplace({a.x, a.y, b.x, b.y}, Known{});
+		if (first || (!known->second.whole && known->second.price <= most)) known->second = this->PriceOf(a, b, most);
+		return known->second.price;
+	}
+	struct Known { double price = 0; bool whole = false; }; ///< Not whole: at least so much.
+	mutable std::map<std::array<double, 4>, Known> prices;
+	Known PriceOf(Vec2 a, Vec2 b, double most) const
 	{
 		const double length = (b - a).Length();
 		const int parts = std::max(1, int(std::ceil(length / std::min(this->cell, 40.0))));
@@ -334,14 +356,14 @@ private:
 		Spot last = this->Look(a);
 		for (int i = 1; i <= parts; i++) {
 			const Spot now = this->Look(a + (b - a) * (double(i) / parts));
-			if (now.extra >= 1000 && i < parts) return 1e18;
-			if (this->wish.kind == Kind::Track && this->Look(a + (b - a) * ((i - 0.5) / parts)).extra >= 1000) return 1e18; // A house can stand between two of these places.
+			if (now.extra >= 1000 && i < parts) return {1e18, true};
+			if (this->wish.kind == Kind::Track && this->Look(a + (b - a) * ((i - 0.5) / parts)).extra >= 1000) return {1e18, true}; // A house can stand between two of these places.
 			const double step = length / parts;
 			sum += step * (1 + this->Climb((now.z - last.z) / step) + 0.5 * (double(last.extra >= 1000 ? 0 : last.extra) + double(now.extra >= 1000 ? 0 : now.extra)));
-			if (sum > most) return 1e18;
+			if (sum > most) return {sum, i == parts};
 			last = now;
 		}
-		return sum;
+		return {sum, true};
 	}
 
 	/** Fewer corners: a straight line where it is hardly worse. @param loose By so much it may be. */
@@ -357,8 +379,8 @@ private:
 			size_t next = i + 1;
 			/* From far to near, in steps that keep the number of tries small. */
 			for (size_t reach = std::min<size_t>(chain.size() - 1 - i, 40); reach > 1; reach = reach * 4 / 5) {
-				const double most = std::min((sum[i + reach] - sum[i]) * loose + 30, 1e16);
-				if (this->Price(chain[i], chain[i + reach], most) <= most) { next = i + reach; break; }
+				const double most = (sum[i + reach] - sum[i]) * loose + 30;
+				if (const double line = this->Price(chain[i], chain[i + reach], most); line < 1e17 && line <= most) { next = i + reach; break; }
 			}
 			out.push_back(chain[next]);
 			i = next;

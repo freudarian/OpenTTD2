@@ -294,15 +294,37 @@ double World::HardWay(Vec2 a, Vec2 b) const
 	constexpr double EACH = 110, CLIMB = EACH * 0.028;
 	const Vec2 along = b - a, aside = along.Left();
 	const int n = int(along.Length() / EACH) + 1;
-	std::vector<double> ground(size_t(n) + 1), low, high;
+	/* All companies ask about the same places again and again. The answer stays true until the land there changes. */
+	const std::array<double, 4> key{a.x, a.y, b.x, b.y};
+	if (auto k = this->hard_ways.find(key); k != this->hard_ways.end()) {
+		if (std::all_of(k->second.tiles.begin(), k->second.tiles.end(), [&](int32_t t) { return this->land.ChangeOf(t) <= k->second.change; })) return k->second.metres;
+		this->hard_ways.erase(k);
+	}
+	KnownWay now;
+	now.change = this->land.Changes();
+	auto on = [&](Vec2 p) {
+		const int x = int(std::floor(p.x)), y = int(std::floor(p.y));
+		for (int dy = 0; dy <= 1; dy++) for (int dx = 0; dx <= 1; dx++) { // All four corners that its height comes from.
+			const int tx = (x + dx + REGION_HALF) >> 6, ty = (y + dy + REGION_HALF) >> 6;
+			if (tx < 0 || ty < 0 || tx >= TILE_COUNT || ty >= TILE_COUNT) continue;
+			if (const int32_t t = ty * TILE_COUNT + tx; now.tiles.empty() || now.tiles.back() != t) now.tiles.push_back(t);
+		}
+	};
 	double best = 1e18;
-	for (double bend : {0.0, 0.22, -0.22}) {
-		for (int i = 0; i <= n; i++) {
-			const double s = double(i) / n;
-			const Vec2 p = a + along * s + aside * (bend * 4 * s * (1 - s));
+	std::array<std::vector<double>, 3> grounds;
+	auto place = [&](int way, int i) { const double s = double(i) / n, bend = way == 0 ? 0.0 : way == 1 ? 0.22 : -0.22; return a + along * s + aside * (bend * 4 * s * (1 - s)); };
+	for (int way = 0; way < 3; way++) { grounds[size_t(way)].resize(size_t(n) + 1); for (int i = 0; i <= n; i++) on(place(way, i)); }
+	const auto look = [&](int part) { // The heights take nearly all of the time.
+		std::vector<double> &ground = grounds[size_t(part / 3)];
+		for (int i = part % 3; i <= n; i += 3) {
+			const Vec2 p = place(part / 3, i);
 			const double z = this->land.Height(p.x, p.y), water = this->land.Water(p.x, p.y, z);
 			ground[size_t(i)] = water == Terrain::NO_WATER ? z : water + 12;
 		}
+	};
+	if (this->workers) (*this->workers)(9, look); else for (int part = 0; part < 9; part++) look(part);
+	std::vector<double> low, high;
+	for (const std::vector<double> &ground : grounds) {
 		/* A track between the hills that it has to climb and the valleys that it has to reach. */
 		low = high = ground;
 		for (int i = 1; i <= n; i++) { high[size_t(i)] = std::max(high[size_t(i)], high[size_t(i - 1)] - CLIMB); low[size_t(i)] = std::min(low[size_t(i)], low[size_t(i - 1)] + CLIMB); }
@@ -311,6 +333,9 @@ double World::HardWay(Vec2 a, Vec2 b) const
 		for (int i = 0; i <= n; i++) if (std::abs((low[size_t(i)] + high[size_t(i)]) / 2 - ground[size_t(i)]) > 9) hard += EACH;
 		best = std::min(best, hard);
 	}
+	if (this->hard_ways.size() > 6000) this->hard_ways.clear(); // Some megabytes at most.
+	now.metres = best;
+	this->hard_ways[key] = std::move(now);
 	return best;
 }
 
@@ -375,11 +400,15 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	int railways = 0;
 	for (const RivalLine &l : r.lines) railways += l.kind == RivalLine::Kind::Train && !l.closing;
 	auto Middle = [&](const Party &p) { return p.type == Party::Type::Town ? rv::ItemOf(this->towns->list, p.id).Centre() : rv::ItemOf(e.industries, p.id).site->Middle(); };
+	/* How many lines of others there already are between two places, in either direction. */
+	auto Between = [](const RivalLine &l) { uint64_t p = uint64_t(l.from.type) << 32 | l.from.id, q = uint64_t(l.to.type) << 32 | l.to.id; if (q < p) std::swap(p, q); return std::array<uint64_t, 3>{p, q, uint64_t(l.cargo)}; };
+	std::map<std::array<uint64_t, 3>, int> theirs;
+	for (auto &[id, o] : this->rivals.all) if (id != r.company) for (const RivalLine &l : o.lines) if (!l.closing) theirs[Between(l)]++;
 	auto offer = [&](const RivalLine &line, Nature nature, double units, double metres, int64_t build, double worth = 1) {
 		if (auto a = r.avoid.find(KeyOf(line)); a != r.avoid.end() && a->second > e.clock.day) return;
 		for (const RivalLine &l : r.lines) if (l.kind == line.kind && l.cargo == line.cargo && l.from == line.from && l.to == line.to) return;
 		/* Who comes second gets less, and the third hardly anything. */
-		for (auto &[id, o] : this->rivals.all) if (id != r.company) for (const RivalLine &l : o.lines) if (l.cargo == line.cargo && !l.closing && ((l.from == line.from && l.to == line.to) || (l.from == line.to && l.to == line.from))) units *= 0.4;
+		if (auto t = theirs.find(Between(line)); t != theirs.end()) for (int n = 0; n < t->second; n++) units *= 0.4;
 		const bool rail = line.kind == RivalLine::Kind::Train;
 		double room = 0, kmh = 0, price = 0, running = 0;
 		const bool ship = line.kind == RivalLine::Kind::Ship, air = line.kind == RivalLine::Kind::Air;
@@ -1821,8 +1850,19 @@ bool World::AskedByRival(Rival &r, std::vector<RivalIdea> &ideas, Word word, con
 
 void World::StepRivals()
 {
-	if (this->tick % TURN != 7) return;
 	Rivals &all = this->rivals;
+	/* Who is in the middle of a search goes on in steps of its own. So the others need not wait for it, and there are never two long looks in one step. */
+	auto searches = [](const Rival &r) { return r.stage == Rival::Stage::Looks && r.part > 0 && (r.plan.kind == RivalLine::Kind::Train || r.plan.kind == RivalLine::Kind::Ship); };
+	auto next = [&](bool search) {
+		Rival *one = nullptr;
+		for (auto &[id, r] : all.all) if (searches(r) == search && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
+		return one;
+	};
+	if (this->tick % TURN == 2) {
+		if (Rival *one = next(true); one && this->economy->companies.contains(one->company)) this->Think(*one);
+		return;
+	}
+	if (this->tick % TURN != 7) return;
 	const Settings &settings = this->economy->settings;
 	std::erase_if(all.all, [&](const auto &one) { auto c = this->economy->companies.find(one.first); return c == this->economy->companies.end() || !c->second.computer; });
 	for (auto &[id, s] : this->scripts.all) if (s.company && !all.all.contains(s.company)) { s.Restart(); s.company = 0; }
@@ -1858,9 +1898,7 @@ void World::StepRivals()
 		for (auto &[n, s] : this->scripts.all) if (s.program->kind == ScriptKind::Rival && !s.company && !s.off) { s.Restart(); s.company = id; s.Happens(Event::Start); break; }
 		break; // One each time, because the list of companies was used.
 	}
-	Rival *one = nullptr;
-	for (auto &[id, r] : all.all) if (r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
-	if (one) { this->Think(*one); return; }
+	if (Rival *one = next(false)) { this->Think(*one); return; }
 	/* Where ships can go takes long to work out on a big map. So that is done here, one size each time, before a company asks for it. It changes nothing in the game. */
 	if (all.all.empty() || !this->ships) return;
 	const int32_t year = this->economy->clock.calendar ? DateOf(this->economy->clock.calendar).year : 1925;

@@ -58,8 +58,21 @@ Ratings, loading times, routes and the choice of destinations belong to stations
 - `World::PriceOf(company)` is the price to buy a company now (`BuyCompany`), and 0 when it does not exist. The buyer also needs enough for its debts and gets its cash and loan.
 - Off at the start of a normal game: inflation, recessions, costs of large networks, buying healthy companies. On at "hard", except the last one.
 - Each larger town in the desert has a water tower at the start, and there is a spring for them. What is made always has a taker on the map: when a refinery finds no water, the wells go too.
-- `rv_long seed=1 size=32 years=20 crowd=3 from=1950` lets 14 computer companies play for years, with three times as many vehicles on their lines. For each year it tells how long the steps took and which part was slow, and which vehicles stand still. At the end: what each model earned against its price. `RV_SAVE=file` keeps the last state.
+- `rv_long seed=1 size=32 years=20 crowd=3 from=1950` lets 14 computer companies play for years, with three times as many vehicles on their lines. For each year it tells how long the steps took and which part was slow, and which vehicles stand still. At the end: what each model earned against its price. `RV_SAVE=file` keeps the last state, with `keep=10` one every ten years. `RV_LOAD=file` goes on from there, `months=6` for so long. `player=1` lets company 1 buy the largest other one every three years, so that a player owns hundreds of vehicles.
 - The climates are equally good for a company. Measured with `rv_climates play`: ten years, 16 companies in each on four maps of 8 km. Without building and buying they earn 470,000 a year in the mild climate, 550,000 in the north, 450,000 in the south and 820,000 in the toy world. Of the first industries at most a tenth closed. `rv_climates start` shows what stands on the maps and how far cargo has to go.
+
+## A late game
+
+The outcome is the same with and without all of this. It only makes steps short.
+
+- Not the mean step matters but the longest: each of them is a small stop in the picture. Long steps come from what rivals and towns look for and build, hardly from vehicles.
+- `Footprints` holds the industries, depots and platforms in squares of 256 m. `Surroundings::InTheWay` and `OnStation` ask it when it is about the same lists, else they look at everything.
+- `NearestOf` first takes a bound from a few points of a line and then skips the pieces that are too far away.
+- `FindRoute` looks at 144 places side by side, remembers the price of each straight line, and stops at a price that is too high.
+- `World::HardWay` keeps its answers until the land between two places changes (`Terrain::ChangeOf`).
+- After a change of the stations, `Dispatch::SyncAll` counts all vehicles once for all lists of orders.
+- Vehicles keep their way when a town adds a street, as long as all roads of that way are still there.
+- Look for slow steps in a saved world of a late year, not in a new one.
 
 ## Not there yet
 
