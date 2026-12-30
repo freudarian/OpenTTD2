@@ -164,7 +164,7 @@ static void TestSettings()
 		ReadLikes(back, TextOfLikes(*taste));
 		if (!(back == *taste)) { same = false; std::printf("     %s\n", TextOfLikes(*taste).c_str()); }
 	}
-	Check(good && used.size() == 29, "every button of the page, by chance", double(used.size()));
+	Check(good && used.size() == 30, "every button of the page, by chance", double(used.size()));
 	Check(same, "kept as text and read again");
 	/* Every choice in all pages of the settings stays, except those that the game keeps in its own way: volumes, whose music, and keys. */
 	bool all_stay = true;
