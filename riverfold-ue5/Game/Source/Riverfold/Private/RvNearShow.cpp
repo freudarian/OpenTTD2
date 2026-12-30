@@ -33,6 +33,14 @@ struct FRvNearShown
 /** Which pieces of a thing must be shown again. */
 static void Renew(TSet<int32>& Changed, const FRvThing& T) { for (const auto& [Piece, Where] : T.Where) Changed.Add(Piece); }
 
+int32 ARvWorld::ShoresNear(const FVector2D& Place, double Around) const
+{
+	int32 N = 0;
+	if (NearShown) for (const auto& [Key, Strip] : NearShown->Shores) N += Strip && Strip->IsShowing() && FVector2D::Distance(FVector2D(Strip->GetComponentLocation()) / 100, Place) < Around;
+	return N;
+}
+void ARvWorld::HideShores(bool bHide) { if (NearShown) for (const auto& [Key, Strip] : NearShown->Shores) if (Strip) Strip->SetVisibility(!bHide); }
+
 void ARvWorld::UpdateNear(float Delta)
 {
 	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("RvNoNear"));

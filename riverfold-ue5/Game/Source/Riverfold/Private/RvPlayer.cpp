@@ -513,6 +513,7 @@ static int32 LoadEdges = 0, LoadTrains = 0, LoadDay = 0;
 void ARvPlayer::PressKeys(float Delta)
 {
 	if (TestsLines()) { PressLines(Delta); return; }
+	if (TestsChecks()) { PressChecks(Delta); return; }
 	auto* PC = Cast<APlayerController>(GetController());
 	auto Key = [&](const FKey& K, bool bDown) { PC->InputKey(FInputKeyEventArgs::CreateSimulated(K, bDown ? IE_Pressed : IE_Released, bDown ? 1 : 0)); };
 	auto Check = [&](bool bOk, const TCHAR* Name) { KeyReport += FString::Printf(TEXT("%s  %s\n"), bOk ? TEXT("ok   ") : TEXT("FAILED"), Name); };

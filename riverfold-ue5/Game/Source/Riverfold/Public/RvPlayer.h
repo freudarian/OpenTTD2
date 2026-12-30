@@ -237,6 +237,7 @@ public:
 	bool MapReady() const;
 	int32 MapTab() const;
 	bool MapFind(int32 What, FVector2D& At) const;
+	bool MapPlace(const FVector2D& Land, FVector2D& At) const; ///< Where this place lies on the map that is open. False: not in view.
 	/* Keys, the mouse and dragging. See RvKeys.cpp. */
 	TSharedPtr<FRvKeys> Keys;
 	FRvKeys& Hands();
@@ -281,6 +282,7 @@ public:
 	double MessageTime = 0;
 	bool bGoodNews = false, bShowPanels = false;
 	static bool TestsLines();          ///< -RvLines: whole lines with the real mouse, RvLineTest.cpp.
+	static bool TestsChecks();         ///< -RvKeys -RvChecks: RvChecks.cpp.
 	static FBox2D BarButton(int32 Tool, const FVector2D& Screen); ///< Where a tool lies on the screen.
 
 private:
@@ -289,6 +291,7 @@ private:
 	void PressKeys(float Delta);
 	/* Whole lines with the real mouse, -RvLines: RvLineTest.cpp. */
 	void PressLines(float Delta);
+	void PressChecks(float Delta);     ///< What a person would try after a new build, -RvChecks: RvChecks.cpp.
 	TSharedPtr<struct FRvLineTest> LineTest;
 	void RunTest(float Delta);
 	void FinishTest();
