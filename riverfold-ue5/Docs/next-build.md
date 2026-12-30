@@ -203,7 +203,9 @@ Joined: 0hgo8s bd101bb0e (objects in add-ons, saves of version 9). **Before vers
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
 | `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
 | `restart` | The second start: the map still opens with Ctrl + K. Then M is back | `restart` |
+| `host`, `guest` | Only with `Scripts/dev.sh together`: see below | `togetherhost-*`, `togetherguest-*` |
 
+- `Scripts/dev.sh together` starts two programs beside each other, for a screen 3440 wide, and prints both reports. There is only one mouse, so they take turns through the files `Saved/Tests/together-turn-1.txt` to `5`: don't touch the mouse meanwhile. What it does with the real mouse and keys, and `-RvPair` (RvPairTest.cpp) does not: open and close the game with a password in the window Play, join by typing the address, a wrong password and then the right one, get the models of an add-on that only the host has (Toy box), start a company with a password in the window Players, write to each other after Enter, show a place and go there, raise land as a guest and compare its height at the host, make the picture of the whole map as a guest, and go on alone after the host closed. Most of the time goes to that picture (25 pieces of 2048 points). When something fails without which the rest makes no sense, both stop at once. The file of the picture is taken away again. Never run in Unreal so far.
 - Changed keys are kept only with `-RvChecks`, in a part of the settings file of its own (`RiverfoldChecks`), so a test never touches the keys of the player.
 - `not there to click on: ...` means that no button was drawn within five seconds. Look at the picture of that check first.
 - The limits are guesses until they were measured: 1.5 ms for the strip, and 150 MB or 4% for two more loads.
