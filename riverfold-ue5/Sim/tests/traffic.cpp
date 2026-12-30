@@ -313,6 +313,21 @@ static void TestStops()
 		Cargo now = t.V(copy.id).kind;
 		Check(t.Run(30000, [&] { if (t.V(copy.id).kind != now) { now = t.V(copy.id).kind; turns++; } }) && turns >= 3, "a truck changes for coal and wood in turn", turns);
 	}
+	{
+		/* The other stop of a line is gone. Each bus must leave the one that is left, or those behind it never get there. */
+		Test u(8, Quiet(1932));
+		const uint32_t one = u.Road({0, 0}, {200, 0}), two = u.Road({200, 0}, {200, 200}), three = u.Road({200, 200}, {0, 200}), four = u.Road({0, 200}, {0, 0});
+		(void)two; (void)four;
+		u.Ready();
+		const uint32_t shed = u.Shed(three, 100), here = u.Stop(one, 100, StopKind::Bus, 0, 1, 14);
+		std::vector<uint32_t> buses;
+		for (int i = 0; i < 3; i++) buses.push_back(u.Buy(shed, "Cricket", {u.To(here), u.To(999)}));
+		std::vector<int> stops(3);
+		std::vector<TrainState> was(3);
+		const bool fine = u.Run(8000, [&] { for (int i = 0; i < 3; i++) { const RoadVehicle &v = u.V(buses[size_t(i)]); stops[size_t(i)] += v.state == TrainState::AtStation && was[size_t(i)] != v.state && v.travelled > 100 * (stops[size_t(i)] + 1) - 100; was[size_t(i)] = v.state; } });
+		const int least = *std::min_element(stops.begin(), stops.end());
+		Check(fine && least >= 3 && u.V(buses[0]).travelled > 1500, "with one stop left, all buses drive around and come back to it", least);
+	}
 }
 
 static void TestLanes()

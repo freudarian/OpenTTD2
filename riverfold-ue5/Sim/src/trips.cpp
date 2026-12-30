@@ -107,9 +107,10 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 	uint32_t last = 0;
 	const Goal *goal = nullptr;
 	/* Goals on a road, when it comes on to it at a place. */
-	auto arrive = [&](Way w, double at, double cost, uint32_t id) {
+	bool again = false; ///< On its own road, but behind it: it has to come back there.
+	auto arrive = [&](Way w, double at, double cost, uint32_t id, double before = 1e18) {
 		const double fast = std::min(top, l.Of(w.edge)->speed);
-		for (const Goal &g : goals) if (g.way == w && g.s >= at) if (double c = cost + (g.s - at) / fast + g.extra; c < best) { best = c; goal = &g; last = id; }
+		for (const Goal &g : goals) if (g.way == w && g.s >= at && g.s < before) if (double c = cost + (g.s - at) / fast + g.extra; c < best) { best = c; goal = &g; last = id; again = before < 1e18; }
 	};
 	/* It comes on to this road from a depot or a bay: all of it must stand on the rails before the driver can walk to the other end. */
 	const bool enters = v.way.empty() || v.way.back().type != Strip::Type::Lane;
@@ -120,11 +121,11 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 		auto go = [&](Way way, double price) {
 			const Street &to = *l.Of(way.edge);
 			const uint32_t next = state(way);
-			if (next == state(from)) return;
 			double more = price + double(to.gates.size()) * GATE_COST + (to.to - to.from) / std::min(top, to.speed);
 			if (const Edge &e = l.Get(way.edge); e.toll && e.owner != v.company) more += TOLL_HASTE[e.toll] * e.Length();
 			if (auto p = this->pace.find(way); p != this->pace.end()) more += p->second / 20.0;
 			const double sum = cost + more;
+			if (next == state(from)) { arrive(way, l.Begin(way), sum - (to.to - to.from) / std::min(top, to.speed), id, s); return; }
 			Seen &there = seen[next];
 			if (there.search == search && there.cost <= sum) return;
 			there = {sum, id, search};
@@ -155,6 +156,7 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 	}
 	if (!goal) return out;
 	out.found = true; out.goal = *goal; out.cost = best;
+	if (again) out.route.push_front(from);
 	for (uint32_t id = last; id; id = seen[id].before) out.route.push_front({id / 2, (id & 1) != 0});
 	return out;
 }
@@ -172,7 +174,7 @@ bool Traffic::Seek(RoadVehicle &v, Scene &scene)
 	const std::vector<Goal> goals = this->GoalsOf(v, scene);
 	Found f = this->Find(v, s.lane, place, goals);
 	/* Where it has just been, and all its other stops are gone: around first, or it would stand there for ever in front of the others. */
-	if (f.found && f.route.empty() && f.goal.aim == Aim::Berth && f.goal.s - place < 1 && tick - v.left < 2 * ROAD_SEARCH) if (const Order *o = this->OrderOf(v); o && o->kind == OrderKind::Station && o->target == v.visited) if (Found on = this->Find(v, s.lane, f.goal.s + 1, goals); on.found) f = std::move(on);
+	if (f.found && f.route.empty() && f.goal.aim == Aim::Berth && f.goal.s - place < 1 && tick - v.left < 2 * ROAD_SEARCH) if (const Order *o = this->OrderOf(v); o && o->kind == OrderKind::Station && o->target == v.caller.last_station) if (Found on = this->Find(v, s.lane, f.goal.s + 1, goals); on.found) f = std::move(on);
 	if (!f.found) {
 		if (v.to_depot && !v.stay && !this->PlansDepot(v)) { v.to_depot = false; return false; } // A service must wait then.
 		this->Vex(v, Unit::Trouble::NoWay, scene);
