@@ -872,6 +872,8 @@ void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 {
 	art::AirportArt Art;
 	if (!Now.Layout || !AirportArtOf(S, *Now.Layout, Art)) return;
+	static const bool bLanes = RvHas(TEXT("MownLanes"));
+	Art.squares = !bLanes;
 	AddShape(Mesh, art::PaveAirport(Art), Out.Origin);
 	const art::WorksLook Look = art::BuildAirport(Art);
 	AddLook(Look);

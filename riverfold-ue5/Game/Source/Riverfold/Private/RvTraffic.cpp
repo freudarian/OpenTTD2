@@ -348,12 +348,21 @@ void ARvWorld::UpdateTraffic(float Delta)
 			if (T.State == TrainState::Broken) continue;
 			const double Before = O ? O->Speed : T.Speed;
 			const bool bPulls = T.Speed > Before + 1e-4, bCoal = Car.car <= art::Car::Marigold;
-			const double Every = !bWorks ? 0.8 : FMath::Clamp(0.75 / T.Speed, 0.05, bPulls ? 0.09 : 0.16);
+			/* Steam comes in beats, that can be told apart when the train sets off. */
+			static const bool bBillows = RvHas(TEXT("Billows"));
+			const double Every = !bWorks ? 0.8 : bCoal && bBillows ? FMath::Clamp(1.3 / T.Speed, 0.08, bPulls ? 0.42 : 0.6) : FMath::Clamp(0.75 / T.Speed, 0.05, bPulls ? 0.09 : 0.16);
 			if (FMath::FloorToDouble(Seconds / Every) == FMath::FloorToDouble((Seconds - Delta) / Every)) continue;
 			const art::Frame Body = art::BodyOf(Car, Front, Back);
 			for (const art::CarMark& K : art::MarksOf(Car.car))
 			{
-				if (K.kind == art::CarMark::Kind::Smoke) Puff(ToV(Body.At(K.at)), Way * T.Speed * 0.35 + FVector(0.4, 0.2, bWorks ? 3.2 : 1.1), bCoal ? 0.42f : 0.2f, (bWorks ? 0.8f : 0.4f) * (bCoal ? 1.f : 0.6f), (bWorks ? 4.5f : 3.f) * (bCoal ? 1.f : 0.5f), !bCoal ? FLinearColor(0.22f, 0.22f, 0.23f, bPulls ? 0.3f : 0.12f) : bPulls ? FLinearColor(0.30f, 0.29f, 0.28f, 0.5f) : FLinearColor(0.80f, 0.80f, 0.79f, bWorks ? 0.42f : 0.22f));
+				if (K.kind == art::CarMark::Kind::Smoke && bCoal && bBillows && bWorks)
+				{
+					/* Each ball has its own size, way and tone: white steam with some grey in it, and no brown pipe. */
+					const float Tone = bPulls ? FMath::FRandRange(0.46f, 0.80f) : FMath::FRandRange(0.76f, 0.90f);
+					const FVector Side(FMath::FRandRange(-0.45, 0.45), FMath::FRandRange(-0.45, 0.45), 0);
+					Puff(ToV(Body.At(K.at)), Way * T.Speed * 0.35 + Side + FVector(0.4, 0.2, FMath::FRandRange(2.6, 3.9)), FMath::FRandRange(0.36f, 0.56f), FMath::FRandRange(0.65f, 1.25f), bPulls ? 5.f : 3.8f, FLinearColor(Tone, Tone * 0.995f, Tone * 0.985f, bPulls ? 0.46f : 0.32f));
+				}
+				else if (K.kind == art::CarMark::Kind::Smoke) Puff(ToV(Body.At(K.at)), Way * T.Speed * 0.35 + FVector(0.4, 0.2, bWorks ? 3.2 : 1.1), bCoal ? 0.42f : 0.2f, (bWorks ? 0.8f : 0.4f) * (bCoal ? 1.f : 0.6f), (bWorks ? 4.5f : 3.f) * (bCoal ? 1.f : 0.5f), !bCoal ? FLinearColor(0.22f, 0.22f, 0.23f, bPulls ? 0.3f : 0.12f) : bPulls ? FLinearColor(0.30f, 0.29f, 0.28f, 0.5f) : FLinearColor(0.80f, 0.80f, 0.79f, bWorks ? 0.42f : 0.22f));
 				if (K.kind == art::CarMark::Kind::Steam && bPulls && T.Speed < 5) Puff(ToV(Body.At(K.at)), ToV(Body.Way(K.way)) * 1.6, 0.18f, 0.9f, 1.4f, FLinearColor(0.93f, 0.94f, 0.95f, 0.3f));
 			}
 		}
