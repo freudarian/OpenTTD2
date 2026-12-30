@@ -155,6 +155,8 @@ void URvEvening::Look()
 	const rvui::Together& With = Game->together;
 	const rvui::Together::Role Role = With.Is();
 	Now.bGuest = Role == rvui::Together::Role::Guest;
+	const int32 Here = int32(Role) * 2 + With.Ended();
+	if (Here != WasHere) { WasHere = Here; Visit++; Answers.clear(); }
 	Now.bOthers = Now.bGuest || Role == rvui::Together::Role::Open;
 	Now.Unread = With.Unread();
 	if (Now.bOthers) Now.Waits = UTF8_TO_TCHAR(With.Status().c_str()); else Now.Waits.Reset();
