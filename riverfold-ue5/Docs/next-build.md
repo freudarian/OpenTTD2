@@ -275,7 +275,7 @@ When neither loading waited, the driver knew this package already, because no ma
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
-## Version 35, so far
+## Version 35, closed for new features
 
 Not built in Unreal yet. Version 34 is e0d0efea2.
 
