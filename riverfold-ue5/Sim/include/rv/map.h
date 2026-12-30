@@ -12,7 +12,7 @@ enum class Amount : uint8_t { None, Few, Normal, Many, COUNT };
 enum class NameStyle : uint8_t { English, Dutch, German, French, Nordic, Spanish, Invented, COUNT };
 template <> uint64_t Beyond<NameStyle>(); ///< Add-ons bring more, from COUNT + 1. See Catalog::names.
 
-/** Heights from a picture: 0 is dark, 65535 is light. The first row is the north side (largest y). */
+/** Heights from a picture: 0 is dark, 65535 is light. The first row is the north side (largest y), and the first point of a row is in the west (largest x). */
 struct HeightPicture {
 	int width = 0, height = 0;
 	std::vector<uint16_t> grey;
@@ -50,7 +50,7 @@ struct Site {
 }; ///< Farms: how far the fields go. Forests: how far the woods go.
 
 struct MapChoices {
-	static constexpr uint8_t WEST = 1, EAST = 2, SOUTH = 4, NORTH = 8, ANY_SIDES = 16;
+	static constexpr uint8_t EAST = 1, WEST = 2, SOUTH = 4, NORTH = 8, ANY_SIDES = 16; ///< East is where x is small: see rv::EAST. The numbers stand in saved games.
 	uint32_t seed = 1;             ///< The number for chance.
 	int32_t width = 8, depth = 8;  ///< Kilometres from west to east and from south to north: 2, 4, 8, 16 or 32.
 	Relief relief = Relief::Hilly;
@@ -70,7 +70,7 @@ struct MapChoices {
 	std::vector<TownWish> town_wishes;
 	std::vector<Site> site_wishes; ///< Places that must be there, unless they lie in the wrong element.
 	bool empty = false;            ///< Flat land without towns, water and industries, for builders.
-	static constexpr uint8_t RULES = 5;
+	static constexpr uint8_t RULES = 6;
 	uint8_t rules = RULES;         ///< How the land is made, so that older saved games find the same land. 1: the sea stays shallow far from the coast. 2: there are no landmarks. 3: no towns are put in snow or desert on purpose. 4: those in the snow only stand above the mean snow line.
 
 	std::string Problem() const;   ///< Why these choices cannot be used, for the player. Empty if they can.

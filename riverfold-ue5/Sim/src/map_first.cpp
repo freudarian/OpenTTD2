@@ -5,13 +5,13 @@ namespace rv {
 
 FirstMap TheRiverBend()
 {
-	/* A river with a wide bend, wooded hills south of it and level fields in the north east. Found by looking at many maps. */
+	/* A river with a wide bend, wooded hills south of it and level fields in the north west. Found by looking at many maps. */
 	FirstMap f;
 	MapChoices &c = f.choices;
 	c.seed = 15;
 	c.width = c.depth = 32;
 	c.sea = 20;
-	c.sea_sides = MapChoices::EAST | MapChoices::SOUTH;
+	c.sea_sides = MapChoices::WEST | MapChoices::SOUTH;
 	f.town = {-227, 12277};
 	f.farm = {481, 13250};
 	f.mill = {-568, 11685};

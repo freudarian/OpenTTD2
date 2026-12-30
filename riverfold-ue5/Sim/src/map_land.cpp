@@ -50,7 +50,7 @@ void MapMaker::Begin()
 	if (c.sea_sides & MapChoices::ANY_SIDES) {
 		/* One side, a corner, a bay of three, sometimes an island. */
 		uint32_t first = this->random.Below(4), pick = this->random.Below(100);
-		static const uint8_t ROUND[4] = {MapChoices::WEST, MapChoices::NORTH, MapChoices::EAST, MapChoices::SOUTH};
+		static const uint8_t ROUND[4] = {MapChoices::EAST, MapChoices::NORTH, MapChoices::WEST, MapChoices::SOUTH};
 		int count = pick < 30 ? 1 : pick < 75 ? 2 : pick < 88 ? 3 : 4;
 		if (c.sea > 60) count = std::max(count, 3);
 		if (c.sea < 12) count = 1;
@@ -78,8 +78,8 @@ double MapMaker::Coast(double x, double y) const
 	double d = 1e6;
 	/* Two sides meet in a round corner. */
 	auto add = [&](double v) { double k = this->side * 0.12, t = Clamp01(0.5 + (d - v) / (2 * k)); d = Lerp(d, v, t) - k * t * (1 - t); };
-	if (this->sides & MapChoices::WEST) add(x + half.x - reach);
-	if (this->sides & MapChoices::EAST) add(half.x - x - reach);
+	if (this->sides & MapChoices::EAST) add(x + half.x - reach);
+	if (this->sides & MapChoices::WEST) add(half.x - x - reach);
 	if (this->sides & MapChoices::SOUTH) add(y + half.y - reach);
 	if (this->sides & MapChoices::NORTH) add(half.y - y - reach);
 	d += wave;
@@ -339,6 +339,7 @@ void MapMaker::PictureLand(const Parallel &parallel)
 	parallel(l.h, [&](int j) {
 		for (int i = 0; i < l.w; i++) {
 			double u = (this->plan.corner.x + i * l.cell + half.x) / (2 * half.x), v = 1 - (this->plan.corner.y + j * l.cell + half.y) / (2 * half.y);
+			if (this->plan.choices.rules >= 6) u = 1 - u; // West is where x is large. Older maps were turned over.
 			u = Clamp01(u); v = Clamp01(v);
 			for (int t = 0; t < p.turns % 4; t++) { double old = u; u = 1 - v; v = old; }
 			/* The average of the points that this cell covers, or between the nearest ones. */

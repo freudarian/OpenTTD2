@@ -44,7 +44,7 @@ They belong to the map, like the towns: nobody builds, buys or removes them, and
 
 ## The River Bend
 
-`TheRiverBend()` gives the choices of the first map and the places of its town, farm, mill and port. The town Alderbend lies in a wide bend, the farm in fields north east of it, the mill at the river, and the port some 23 km away in the opposite corner. Other maps can use `town_wishes` and `site_wishes` in the same way.
+`TheRiverBend()` gives the choices of the first map and the places of its town, farm, mill and port. The town Alderbend lies in a wide bend, the farm in fields north west of it, the mill at the river, and the port some 23 km away in the opposite corner. Other maps can use `town_wishes` and `site_wishes` in the same way.
 
 ## Trees
 
@@ -84,3 +84,7 @@ They belong to the map, like the towns: nobody builds, buys or removes them, and
 - Sizes: 2 to 32 km for each side. On small maps the highest mountains are lower, because they would not fit.
 - Large cities have 4,000 people or more at the start, hamlets fewer than 200. An 8 km map has about 13 towns and a 32 km map about 90.
 - Snow and desert are shares of the land. The snow line follows from them. Some of the towns with 300 people or more stand there on purpose (half the share of such land), because only they need food and water. Maps with `rules` below 4 have hardly any.
+
+## North, east, south and west
+
+North is +y and east is **-x**: in Unreal, who looks along +y has +x at the left. `rv::EAST` in `math.h` decides it for everything: names of new stations ("Alderbend East"), the sides with sea, the sun, and pictures of heights (map rules 6; older maps with a picture stay as they were). Never write "x is east" somewhere else. For the same reason `Vec2::Left()` lies at the right hand of who looks along the vector. Stations keep the names that they have: a name is saved as text.

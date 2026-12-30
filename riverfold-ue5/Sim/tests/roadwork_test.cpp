@@ -414,7 +414,7 @@ static void TestLayers()
 	Design mixed;
 	Layer track; track.what = Layer::What::Track;
 	Layer path; path.what = Layer::What::Road;
-	mixed.left = {Layer{}, track, track, Layer{}, path};
+	mixed.right = {Layer{}, track, track, Layer{}, path};
 	Draft wide = Road(RoadKind::Country, p, p + Vec2{500, 0});
 	LayerPlan b;
 	Result r = w.Do({1, command(wide, mixed, b)}, Threads);
