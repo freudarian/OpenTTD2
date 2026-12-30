@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | checks [NAME] [game options] | first [game options] | film NAME
+# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | checks [NAME] [game options] | together [game options] | first [game options] | film NAME
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Game/Content/Choices/ 2>/dev/null
@@ -34,6 +34,13 @@ checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Save
 	one() { rm -f "$f/$1.txt"; run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe $w -RvTest=$1 "${@:2}"; cat "$f/$1.txt"; }
 	if [ "$n" = all ]; then one checks -RvChecks "$@"; else one checks -RvChecks=$n "$@"; fi
 	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac ;;
+# Two programs beside each other play together, with the one mouse in turns: the parts host and guest of RvChecks.cpp. Only the host has the add-on Toy box. Don't touch the mouse meanwhile.
+together) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; mkdir -p "$f"; r=$(cygpath -m "$PWD")
+	rm -f "$f"/together-turn-*.txt "$f/togetherhost.txt" "$f/togetherguest.txt"; rm -rf "$f/guest-addons"; mkdir -p "$f/guest-addons"
+	w="-windowed -ResX=1720 -ResY=1300 -ForceRes -WinY=40 -nosound -unattended -RvKeys -RvMap=7 -RvSize=5 -RvRivals=0 -RvYear=1960"; e=Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe
+	run 1800 $e $w -WinX=0 -RvChecks=host -RvTest=togetherhost -RvFresh -RvUse=toy-box -RvAddOns=$r/AddOns "$@" &
+	run 1800 $e $w -WinX=1720 -RvChecks=guest -RvTest=togetherguest -RvAddOns=$r/$f/guest-addons "$@"
+	wait; cat "$f/togetherhost.txt" "$f/togetherguest.txt" ;;
 # Which materials the graphics card still has to make ready while somebody builds. It forgets all of them first. Nothing listed: good. Compare with -RvNoWarm.
 first) f=Packaged/Development/Windows/Riverfold/Saved
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 -clearPSODriverCache -dpcvars=r.PSOPrecache.Validation=2 "${@:2}"

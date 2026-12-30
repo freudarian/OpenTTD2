@@ -493,8 +493,8 @@ std::string WhyNotFits(const Catalog &goods, Good kind, int32_t number, const Ow
 	/* Metres along x and y. A little may hang over: buffers, mirrors and roofs. */
 	double along = 0, across = 0;
 	/* Towns have hundreds of houses, and trains many wagons. The models of the game get simpler far away, and these do not. */
-	const int most = kind == Good::House ? 8000 : kind == Good::Train || kind == Good::Road ? 12000 : MOST_TRIANGLES;
-	if (m.triangles > most) return kind == Good::House ? "A house may have at most 8,000 triangles, because a town has hundreds of them." : "A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.";
+	const int most = kind == Good::House || kind == Good::Object ? 8000 : kind == Good::Train || kind == Good::Road ? 12000 : MOST_TRIANGLES;
+	if (m.triangles > most) return kind == Good::House || kind == Good::Object ? "A house or an object may have at most 8,000 triangles, because there can be hundreds of them." : "A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.";
 	switch (kind) {
 		case Good::Train: if (n < goods.trains.size()) { along = goods.trains[n].length / 10.0; across = 4; } break;
 		case Good::Road: if (n < goods.roads.size()) { along = goods.roads[n].length / 10.0; across = 3; } break;
@@ -502,10 +502,11 @@ std::string WhyNotFits(const Catalog &goods, Good kind, int32_t number, const Ow
 		case Good::Aircraft: if (n < goods.planes.size()) { along = goods.planes[n].length / 10.0; across = goods.planes[n].span / 10.0; } break;
 		case Good::House: if (n < goods.houses.size()) { along = goods.houses[n].depth; across = goods.houses[n].width; } break;
 		case Good::Industry: if (n < goods.works.size()) { along = goods.works[n].half_width * 2.0; across = goods.works[n].half_depth * 2.0; } break;
-		default: return "The game shows only vehicles, houses and industries with a model of their own.";
+		case Good::Object: if (n < goods.marks.size()) along = across = goods.marks[n].room * 2.0; break;
+		default: return "The game shows only vehicles, houses, industries and objects with a model of their own.";
 	}
 	if (along <= 0) return "There is no such thing in this game.";
-	const double spare = kind == Good::Train || kind == Good::Road ? 0.3 : 1.0, height = kind == Good::House || kind == Good::Industry ? 250 : kind == Good::Train ? 5.5 : kind == Good::Road ? 4.8 : 80;
+	const double spare = kind == Good::Train || kind == Good::Road ? 0.3 : 1.0, height = kind == Good::Object ? (n < goods.marks.size() ? goods.marks[n].height + 1.0 : 0) : kind == Good::House || kind == Good::Industry ? 250 : kind == Good::Train ? 5.5 : kind == Good::Road ? 4.8 : 80;
 	const double x = std::max(-double(m.low[0]), double(m.high[0])), y = std::max(-double(m.low[1]), double(m.high[1]));
 	if (x > along / 2 + spare || y > across / 2 + spare || m.high[2] > height) return "It is larger than its numbers say, or not in the middle. It would stick into what stands beside it.";
 	if (std::max(m.high[0] - m.low[0], m.high[1] - m.low[1]) < 0.3) return "It is so small that nobody would see it. One unit in the model is one metre.";

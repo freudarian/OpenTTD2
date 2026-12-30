@@ -1,6 +1,6 @@
 # Own models and sounds for add-ons
 
-An add-on can bring models and sounds in files. [add-ons.md](add-ons.md) explains the text around them. The example is [AddOns/toy-box](../AddOns/toy-box/addon.txt): a bus, a cottage and two sounds, made by `Scripts/toy_box.py`. The reader (`Ui/src/own.cpp`) is tested without Unreal. The part that shows and plays them (`RvOwn.cpp`) **was never built in Unreal**.
+An add-on can bring models and sounds in files. [add-ons.md](add-ons.md) explains the text around them. The example is [AddOns/toy-box](../AddOns/toy-box/addon.txt): a bus, a cottage, a tower for the landscape and two sounds, made by `Scripts/toy_box.py`. The reader (`Ui/src/own.cpp`) is tested without Unreal. The part that shows and plays them (`RvOwn.cpp`) **was never built in Unreal**.
 
 ```
 file sound whistle sounds/whistle.ogg        plays instead of the sound `whistle`
@@ -18,8 +18,9 @@ train edelweiss
 - A file `.glb` (glTF 2.0, one file with everything in it). In Blender: File, Export, glTF 2.0, format "glTF Binary", with "+Y up" on and compression off.
 - One unit is one metre. The middle of the thing stands at 0, 0, 0, and the ground, the rail or the water is at height 0.
 - The front looks along +z of the file. In Blender that is -y, the side which the view "Front" shows.
-- It has the size that its numbers say: `length` of a vehicle, `size` of a house, the site of an industry. A model that sticks out is refused, because it would stand in its neighbour.
-- What can have one: trains and wagons, road vehicles, ships, aircraft, houses and industries. All others show what they are `like`.
+- It has the size that its numbers say: `length` of a vehicle, `size` of a house, the site of an industry, `height` and `room` of an object. A model that sticks out is refused, because it would stand in its neighbour.
+- What can have one: trains and wagons, road vehicles, ships, aircraft, houses, industries and objects in the landscape. All others show what they are `like`.
+- An object without a model is drawn as the lighthouse or transmitter that it is `like`, as high as its `height`. With a model it has no turning beam and no blinking lamps, only what the model itself has as `lamp`.
 
 The name of a material says what the game does with it:
 
@@ -35,7 +36,7 @@ The game reads the colour, how rough and how metallic a material is, colours of 
 | Limit | |
 | --- | --- |
 | A file | 16 MB |
-| Triangles | 8,000 for a house, 12,000 for a train or road vehicle, 40,000 for the others |
+| Triangles | 8,000 for a house or an object, 12,000 for a train or road vehicle, 40,000 for the others |
 | Pictures on a model | 4, each at most 2048 points on a side |
 | All add-ons of a game together | 256 models and 256 MB |
 

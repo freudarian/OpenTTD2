@@ -1283,10 +1283,10 @@ void ARvPlayer::ShootCanals(float Delta)
 		if (FParse::Param(FCommandLine::Get(), TEXT("RvMark")) && World->Now().Map)
 		{
 			int32 Seen[2] = {0, 0};
-			for (const Landmark& Mark : World->Now().Map->Landmarks())
+			for (const Landmark* Mark : MarksIn(*World->Now().Map, World->Now().Lands.get(), {-1e6, -1e6}, {1e6, 1e6}))
 			{
-				const int32 Which = Mark.kind == LandmarkKind::Lighthouse ? 0 : 1;
-				if (!Seen[Which]++) { if (Which) Spots[1] = Spots[2] = Spots[3] = FVector2D(Mark.p.x, Mark.p.y); else Spots[0] = FVector2D(Mark.p.x, Mark.p.y); }
+				const int32 Which = LikeOf(Mark->kind) == LandmarkKind::Lighthouse ? 0 : 1;
+				if (!Seen[Which]++) { if (Which) Spots[1] = Spots[2] = Spots[3] = FVector2D(Mark->p.x, Mark->p.y); else Spots[0] = FVector2D(Mark->p.x, Mark->p.y); }
 			}
 			UE_LOG(LogTemp, Display, TEXT("Riverfold marks: %d lighthouses and %d transmitters"), Seen[0], Seen[1]);
 		}

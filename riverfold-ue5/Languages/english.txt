@@ -10190,11 +10190,11 @@ en Its sound must have one or two channels, from 8,000 to 96,000 points in a sec
 # to
 en Its sound is written in a way that the game cannot read.
 # to
-en A house may have at most 8,000 triangles, because a town has hundreds of them.
+en A house or an object may have at most 8,000 triangles, because there can be hundreds of them.
 # to
 en A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.
 # to
-en The game shows only vehicles, houses and industries with a model of their own.
+en The game shows only vehicles, houses, industries and objects with a model of their own.
 # to
 en There is no such thing in this game.
 # to

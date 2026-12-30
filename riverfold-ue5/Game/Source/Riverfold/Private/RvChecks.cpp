@@ -1,9 +1,12 @@
 /* What a person would try after a new build, done with the real mouse and keys and with fixed cameras. Each check ends with one line that says ok or FAILED, and most with a picture.
  *     Scripts/dev.sh checks            starts the game twice: the second start looks whether the changed key is still there
  *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group language loads keys restart
+ *     Scripts/dev.sh together          two programs beside each other: "host" and "guest" play together
  * That is -RvKeys -RvChecks or -RvChecks=shore. The report and the pictures are in Saved/Tests, and the log has the same lines behind "Riverfold check:". See "The checks by themselves" in Docs/next-build.md. */
 #include "RvPlayer.h"
 #include "RvWorld.h"
+#include "RvEvening.h"
+#include "RvOwn.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
@@ -14,6 +17,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "rvui/bars.h"
+#include "rvui/together.h"
 #include "rvui/vehicles.h"
 #include <functional>
 #include <vector>
@@ -48,9 +53,31 @@ namespace
 		FVector2D Aim = FVector2D::ZeroVector, To = FVector2D::ZeroVector, Goal = FVector2D::ZeroVector;
 		TArray<FString> Files;
 		uint32 Group = 0;
+		int32 Stage = 0;                     ///< Of playing together: how many worlds came.
+		FVector Mark = FVector::ZeroVector;  ///< A place and its height.
 	};
 	/** Never deleted: see RvBeforeEnd. */
 	FRun& Run() { static FRun* const Is = new FRun; return *Is; }
+
+	/* Two programs on one computer have one mouse, so they take turns. A turn is a file, with three numbers for the other one. Scripts/dev.sh takes the old ones away. */
+	FString TurnFile(int32 Turn) { return FPaths::ProjectSavedDir() / FString::Printf(TEXT("Tests/together-turn-%d.txt"), Turn); }
+	void GiveTurn(int32 Turn, const FVector& What) { FFileHelper::SaveStringToFile(FString::Printf(TEXT("%.3f %.3f %.3f end"), What.X, What.Y, What.Z), *TurnFile(Turn)); }
+	bool HasTurn(int32 Turn, FVector& What)
+	{
+		FString Text;
+		TArray<FString> Parts;
+		if (!FPaths::FileExists(TurnFile(Turn)) || !FFileHelper::LoadFileToString(Text, *TurnFile(Turn))) return false;
+		Text.ParseIntoArray(Parts, TEXT(" "));
+		if (Parts.Num() < 4) return false; // Half written.
+		What = FVector(FCString::Atod(*Parts[0]), FCString::Atod(*Parts[1]), FCString::Atod(*Parts[2]));
+		return true;
+	}
+	/** A model of an add-on is ready to be drawn. */
+	bool HasOwnModel()
+	{
+		for (int32 i = 0; i < 1000; i++) for (const Good Kind : {Good::House, Good::Road, Good::Object}) if (RvOwnPiece(Kind, i)) return true;
+		return false;
+	}
 }
 
 bool ARvPlayer::TestsChecks()
@@ -457,6 +484,271 @@ void ARvPlayer::PressChecks(float Delta)
 			Do([this, Check] { Check(bChart, TEXT("and it opens the map")); });
 			Snap(TEXT("restart"));
 			Do([this, Check] { ShowMap(false); GRvTaste.keys.clear(); RvKeepLoud(true); Check(RvKeyText(rvui::Deed::Map) == TEXT("M"), TEXT("the usual key is back")); }); // For the next time.
+		}
+		else if (Part == TEXT("host") || Part == TEXT("guest"))
+		{
+			/* Each new world brings a new player and new steps. Stage tells how far it was. */
+			using ERole = rvui::Together::Role;
+			if (!R.bLoads) { R.bLoads = true; R.Stage = 0; }
+			auto Is = [this](ERole Role) { return World->Loop().Now() != nullptr && World->Loop().together.Is() == Role && !World->Evening->Now.bMenu && !World->Evening->Now.bCovers; };
+			auto Status = [this] { return FString(UTF8_TO_TCHAR(World->Loop().together.Status().c_str())); };
+			/* Without this the rest makes no sense. The other program does not have to wait for nothing. */
+			auto Need = [Check](bool bOk, const FString& Name) {
+				Check(bOk, Name);
+				if (bOk) return;
+				for (int32 Turn = 1; Turn <= 5; Turn++) if (FVector Old; !HasTurn(Turn, Old)) GiveTurn(Turn, FVector::ZeroVector);
+				Run().Steps.clear();
+			};
+			auto Turn = [Until, Do, Need](int32 Which, double Most) {
+				Until(Most, [Which] { FVector What; return HasTurn(Which, What); });
+				Do([Which, Need] { FVector What; Need(HasTurn(Which, What), FString::Printf(TEXT("the other program gives turn %d"), Which)); });
+			};
+			/* A button in a window, by its number there. */
+			auto InPane = [this](rvui::Window Which, int32 Id) -> FFind {
+				return [this, Which, Id](FVector2D& At) {
+					const int32 Index = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
+					if (Index < 0) return false;
+					for (const FUiSpot& S : UiSpots) if (S.Slot == Panes[Index].Slot && S.bButton && S.Spot.row == rvui::NO_ROW && S.Spot.button == Id) { At = S.Box.GetCenter(); return true; }
+					return false;
+				};
+			};
+			/* A row of a window has a cell with this in it. */
+			auto Reads = [this](rvui::Window Which, const char* Text) {
+				const int32 Index = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
+				const auto Sheet = Index >= 0 ? World->Now().Ui[Panes[Index].Slot] : nullptr;
+				if (Sheet) for (const rvui::Part& Each : Sheet->parts) for (const rvui::Row& Row : Each.rows) for (const rvui::Cell& Cell : Row.cells) if (Cell.text.find(Text) != std::string::npos) return true;
+				return false;
+			};
+			/* Empties the field that is open, writes small letters into it, and Enter. */
+			auto Write = [this, Do, Wait, Until, Hold, Tap, Key, Check](const TCHAR* Text) {
+				Until(3, [this] { return bUiAsked; });
+				Do([this, Check] { if (!bUiAsked || UiAsked.input.need != rvui::Need::Text) Check(false, TEXT("a field to write in")); });
+				Until(6, [this, Key] {
+					if (UiTyped.IsEmpty()) { Key(EKeys::BackSpace, false); return true; }
+					Run().bWheel = !Run().bWheel;
+					Key(EKeys::BackSpace, Run().bWheel);
+					return false;
+				});
+				for (const TCHAR* c = Text; *c; c++) Hold(*c == TEXT(' ') ? EKeys::SpaceBar : FKey(FName(*FString::Chr(FChar::ToUpper(*c)))), 0.05);
+				Do([this, Check, Want = FString(Text)] { if (UiTyped != Want) Check(false, FString::Printf(TEXT("the field holds \"%s\" and not \"%s\""), *UiTyped, *Want)); });
+				Tap(EKeys::Enter);
+				Wait(0.4);
+			};
+			auto OpenPlay = [this, Do, Until, Click, Button, Check] {
+				Do([this] { CloseUi(); ChooseTool(RvLook); });
+				Click(Button(ERvAct::Sheet, RvGame), TEXT("Game on the bar"));
+				Click(Button(ERvAct::Menu, 7), TEXT("Play together"));
+				Until(3, [this] { return Shows(rvui::Window::Play); });
+				Do([this, Check] { Check(Shows(rvui::Window::Play), TEXT("the button opens the window for playing together")); });
+			};
+			auto OpenChat = [this, Do, Tap, Until, Check] {
+				Do([this] { CloseUi(); ChooseTool(RvLook); });
+				Tap(EKeys::Enter);
+				Until(3, [this] { return Shows(rvui::Window::Chat); });
+				Do([this, Check] { Check(Shows(rvui::Window::Chat), TEXT("Enter opens the chat")); });
+			};
+			/* The last place that somebody showed in the chat. */
+			auto Shown = [this](FVector& What) { for (int32 i = int32(UiActs.size()) - 1; i >= 0; i--) if (const auto& Look = UiActs[i].Act.look; Look && !Look->follow) { What = FVector(Look->p.x, Look->p.y, 0); return true; } return false; };
+
+			if (Part == TEXT("host"))
+			{
+				Until(120, [Is] { return Is(ERole::Alone); });
+				Do([Is, Need] { Need(Is(ERole::Alone), TEXT("the host has a world of its own")); });
+				Wait(2);
+				OpenPlay();
+				Click(InPane(rvui::Window::Play, 31), TEXT("the password of the game"));
+				Write(TEXT("sesame"));
+				Click(InPane(rvui::Window::Play, 35), TEXT("Open"));
+				Until(5, [Is] { return Is(ERole::Open); });
+				Do([Is, Need] { Need(Is(ERole::Open), TEXT("the button opens the game for others")); });
+				Snap(TEXT("play"));
+				Do([this] { CloseUi(); GiveTurn(1, FVector::ZeroVector); });
+
+				Turn(2, 420);
+				Until(5, [this] { return World->Loop().together.Unread() > 0; });
+				Do([this, Check] { Check(World->Loop().together.Unread() > 0, TEXT("the host is told that somebody wrote")); });
+				OpenChat();
+				Until(3, [Reads] { return Reads(rvui::Window::Chat, "hello host"); });
+				Do([Reads, Check] { Check(Reads(rvui::Window::Chat, "hello host"), TEXT("the host reads what the guest wrote")); });
+				Click(InPane(rvui::Window::Chat, 11), TEXT("the field of the chat"));
+				Write(TEXT("hello guest"));
+				Until(3, [Reads] { return Reads(rvui::Window::Chat, "hello guest"); });
+				Do([this] { const Vec2 H = World->Home(); WantedFocus = FVector(H.x, H.y, 0); WantedDistance = 600; WantedPitch = -60; });
+				Wait(1.5);
+				Click(InPane(rvui::Window::Chat, 12), TEXT("Point"));
+				Do([this, Check] { Check(OnMap(), TEXT("the button Point waits for a click on the land")); });
+				Click([this](FVector2D& At) { return FreeSpot(At); }, TEXT("a place on the land"));
+				Until(3, [Shown] { FVector What; return Shown(What); });
+				Do([this, Check, Shown] { FVector What = FVector::ZeroVector; Check(Shown(What), TEXT("the place stands in the chat")); CloseUi(); GiveTurn(3, What); });
+
+				Turn(4, 1200);
+				Until(5, [this] { FVector What; return HasTurn(4, What) && FMath::Abs(World->Land().Height(What.X, What.Y) - What.Z) < 0.01; });
+				Do([this, Check] {
+					FVector What = FVector::ZeroVector;
+					HasTurn(4, What);
+					const double High = World->Land().Height(What.X, What.Y);
+					Check(FMath::Abs(High - What.Z) < 0.01, FString::Printf(TEXT("the land that the guest raised has the same height here: %.3f and %.3f m"), High, What.Z));
+				});
+				OpenPlay();
+				Click(InPane(rvui::Window::Play, int32(rvui::Window::Players)), TEXT("the tab Players"));
+				Until(3, [Reads] { return Reads(rvui::Window::Players, "With a password"); });
+				Do([Reads, Check] { Check(Reads(rvui::Window::Players, "With a password"), TEXT("the host sees the company of the guest, with its password")); });
+				Snap(TEXT("players"));
+				Click(InPane(rvui::Window::Players, int32(rvui::Window::Play)), TEXT("the tab Play together"));
+				Click(InPane(rvui::Window::Play, 35), TEXT("Close for others"));
+				Until(5, [Is] { return Is(ERole::Alone); });
+				Do([this, Is, Check] { Check(Is(ERole::Alone), TEXT("the button closes the game, and the host plays on alone")); GiveTurn(5, FVector::ZeroVector); });
+				Wait(3);
+				Do([] { Run().bLoads = false; });
+			}
+			else if (R.Stage == 0)
+			{
+				Turn(1, 300);
+				Until(60, [Is] { return Is(ERole::Alone); });
+				Do([Is, Need] { Need(Is(ERole::Alone), TEXT("the guest begins in a world of its own")); });
+				OpenPlay();
+				Click(InPane(rvui::Window::Play, 40), TEXT("the address"));
+				Write(TEXT("localhost"));
+				auto Asks = [this, InPane] { FVector2D At; return World->Loop().together.NeedsPassword() && InPane(rvui::Window::Play, 20)(At); };
+				Until(45, Asks);
+				Do([Asks, Need, Status] { Need(Asks(), TEXT("the window asks for the password of the host ") + Status()); });
+				Snap(TEXT("password"));
+				Click(InPane(rvui::Window::Play, 20), TEXT("Password"));
+				Write(TEXT("wrong"));
+				Until(20, [Is] { return Is(ERole::Alone); });
+				Do([Is, Need] { Need(Is(ERole::Alone), TEXT("a wrong password does not open the door, and the own world is still there")); });
+				Until(3, [Reads] { return Reads(rvui::Window::Play, "not right"); });
+				Do([Reads, Check] { Check(Reads(rvui::Window::Play, "not right"), TEXT("the window says that the password is not right")); });
+				Snap(TEXT("wrong"));
+				Click(InPane(rvui::Window::Play, 40), TEXT("the address again"));
+				Write(TEXT("localhost"));
+				Until(45, Asks);
+				Do([Asks, Need, Status] { Need(Asks(), TEXT("it asks for the password again ") + Status()); Run().Stage = 1; });
+				Click(InPane(rvui::Window::Play, 20), TEXT("Password"));
+				Write(TEXT("sesame"));
+				Until(120, [] { return false; }); // The world of the host comes, and with it another player.
+				Do([Need, Status] { Need(false, TEXT("the right password brings the world of the host: ") + Status()); });
+			}
+			else if (R.Stage == 1)
+			{
+				const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Pictures"));
+				Until(90, [Is] { return Is(ERole::Guest); });
+				Do([Is, Need, Status] { Need(Is(ERole::Guest), TEXT("the guest is in the world of the host ") + Status()); });
+				Wait(2);
+				/* An add-on that only the host has. */
+				OpenPlay();
+				Until(20, [InPane] { FVector2D At; return InPane(rvui::Window::Play, 60)(At); }); // The host reads its files first.
+				Do([Check, InPane] { FVector2D At; Check(InPane(rvui::Window::Play, 60)(At) && !HasOwnModel(), TEXT("the window offers the models of the add-on, and nothing came without asking")); });
+				Click(InPane(rvui::Window::Play, 60), TEXT("Get them"));
+				Until(3, [this] { return bUiAsked; });
+				Do([this, Check] { Check(bUiAsked && UiAsked.input.need == rvui::Need::Sure, TEXT("it asks whether this host can be trusted")); });
+				Snap(TEXT("files"));
+				Click(Button(ERvAct::UiGive, -2), TEXT("Yes"));
+				Until(60, [] { return HasOwnModel(); });
+				Do([Check] { Check(HasOwnModel(), TEXT("the files came from the host, and the models are there while the guest plays")); });
+				/* A company, with a password. */
+				Click(InPane(rvui::Window::Play, int32(rvui::Window::Players)), TEXT("the tab Players"));
+				Click(InPane(rvui::Window::Players, 20), TEXT("New company"));
+				Until(10, [this] { return World->Loop().together.Company() != 0; });
+				Do([this, Need] { Need(World->Loop().together.Company() != 0, TEXT("the button starts a company for the guest")); });
+				Click(InPane(rvui::Window::Players, 31), TEXT("With a password"));
+				Write(TEXT("rails"));
+				Until(5, [Reads] { return Reads(rvui::Window::Players, "With a password"); });
+				Do([Reads, Check] { Check(Reads(rvui::Window::Players, "With a password"), TEXT("the company of the guest has a password")); });
+				Snap(TEXT("players"));
+				/* Talking. */
+				OpenChat();
+				Click(InPane(rvui::Window::Chat, 11), TEXT("the field of the chat"));
+				Write(TEXT("hello host"));
+				Until(5, [Reads] { return Reads(rvui::Window::Chat, "hello host"); });
+				Do([this, Reads, Check] { Check(Reads(rvui::Window::Chat, "hello host"), TEXT("what the guest wrote stands in the chat")); CloseUi(); GiveTurn(2, FVector::ZeroVector); });
+
+				Turn(3, 180);
+				OpenChat();
+				Until(5, [Reads, Shown] { FVector What; return Reads(rvui::Window::Chat, "hello guest") && Shown(What); });
+				Do([Reads, Check] { Check(Reads(rvui::Window::Chat, "hello guest"), TEXT("the guest reads the answer of the host")); });
+				Snap(TEXT("chat"));
+				Do([this] { WantedFocus = FVector(WantedFocus.X + 900, WantedFocus.Y, 0); });
+				Click(Ui([](const rvui::Act& Act) { return Act.look && !Act.look->follow; }), TEXT("the place that the host showed"));
+				Do([this, Check] {
+					FVector What = FVector::ZeroVector;
+					HasTurn(3, What);
+					const double Off = FVector2D::Distance(FVector2D(WantedFocus), FVector2D(What));
+					Check(Off < 5, FString::Printf(TEXT("a click on the place brings the camera there, %.1f m beside it"), Off));
+				});
+				/* The brush. */
+				Do([this] { CloseUi(); ChooseTool(RvLook); bFollow = false; Focus = WantedFocus = FVector(Shaping, 0); Distance = WantedDistance = 420; Pitch = WantedPitch = -62; });
+				Click([this](FVector2D& At) {
+					for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (const FRvButton& B = Buttons[i]; B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(rvui::Bars().size()) && rvui::Bars()[B.Value].bar == rvui::Window::LandBar) { At = B.Box.GetCenter(); return true; }
+					return false;
+				}, TEXT("Land on the bar"));
+				Click(Ui([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::Mould && Act.go->about == uint32(rvui::BarItem::Raise); }), TEXT("Raise"));
+				Do([this, Check] { Check(HasHand(), TEXT("the button puts the brush in the hand")); });
+				for (int32 i = 0; i < 8; i++) { Do([this] { BringFree(Shaping); }); Wait(0.6); }
+				Until(12, [this] { return World->IsComplete(); });
+				Do([this, InSight, Place, Check] {
+					FVector2D At;
+					const bool bSeen = InSight(Shaping, At);
+					Check(bSeen && ButtonAt(At) < 0, TEXT("the place for the brush lies free on the screen"));
+					Run().Mark = FVector(Shaping, World->Land().Height(Shaping.X, Shaping.Y));
+					if (bSeen) Place(At);
+				});
+				Wait(0.4);
+				Hold(EKeys::LeftMouseButton, 1.5);
+				Until(6, [this] { const FVector& M = Run().Mark; return FMath::Abs(World->Land().Height(M.X, M.Y) - M.Z) > 0.3 && World->Loop().together.Hoped().empty(); });
+				Wait(1); // The last strokes come back from the host.
+				Do([this, Check] {
+					FVector& M = Run().Mark;
+					const double Now = World->Land().Height(M.X, M.Y);
+					Check(Now - M.Z > 0.3, FString::Printf(TEXT("the brush raises the land through the host: from %.2f to %.2f m%s%s"), M.Z, Now, Message.IsEmpty() ? TEXT("") : TEXT(". Said last: "), *Message));
+					M.Z = Now;
+				});
+				Snap(TEXT("brush"));
+				Do([this] { CloseUi(); ChooseTool(RvLook); });
+				/* The picture of the whole map. The world of a guest goes on afterwards from where the host is. */
+				auto Newest = [Folder] {
+					TArray<FString> Now;
+					IFileManager::Get().FindFiles(Now, *(Folder / TEXT("*.png")), true, false);
+					for (const FString& File : Now) if (!Run().Files.Contains(File)) return File;
+					return FString();
+				};
+				Do([Folder] { Run().Files.Reset(); IFileManager::Get().FindFiles(Run().Files, *(Folder / TEXT("*.png")), true, false); });
+				Tap(EKeys::F12);
+				Until(3, [this] { return Shows(rvui::Window::Photo); });
+				Click(Ui([](const rvui::Act& Act) { return Act.shoot && Act.shoot->what == rvui::Shoot::What::Map; }), TEXT("Whole map"));
+				Until(700, [this, Newest] { return EyesReady(3) && !Newest().IsEmpty(); });
+				Wait(1);
+				Do([this, Check, Note, Folder, Newest] {
+					const FString File = Newest();
+					const int64 Size = File.IsEmpty() ? 0 : IFileManager::Get().FileSize(*(Folder / File));
+					Check(EyesReady(3) && Size > 1000000, TEXT("the guest makes a picture of the whole map"));
+					if (Size > 0) { Note(FString::Printf(TEXT("%s, %lld kB. The test takes it away again"), *File, Size / 1024)); IFileManager::Get().Delete(*(Folder / File)); }
+					CloseUi();
+				});
+				Until(60, [Is, Status] { return Is(ERole::Guest) && Status().IsEmpty(); });
+				Do([Is, Need, Status] { Need(Is(ERole::Guest) && Status().IsEmpty(), TEXT("after that long picture the guest is still in the game ") + Status()); GiveTurn(4, Run().Mark); });
+
+				Turn(5, 180);
+				Until(20, [this, InPane] { FVector2D At; return World->Loop().together.Ended() && InPane(rvui::Window::Play, 22)(At); });
+				Do([this, InPane, Need, Status] { FVector2D At; Need(World->Loop().together.Ended() && InPane(rvui::Window::Play, 22)(At), TEXT("the host closed, and the window with the ways on opens by itself ") + Status()); });
+				Snap(TEXT("closed"));
+				Do([] { Run().Stage = 2; });
+				Click(InPane(rvui::Window::Play, 22), TEXT("Go on alone"));
+				Until(90, [] { return false; }); // Another world again.
+				Do([Need] { Need(false, TEXT("the guest goes on alone")); });
+			}
+			else
+			{
+				Until(60, [Is] { return Is(ERole::Alone); });
+				Do([this, Is, Check] {
+					const FVector M = Run().Mark;
+					Check(Is(ERole::Alone) && World->Loop().together.Company() != 0, TEXT("the guest goes on alone, with its own company"));
+					Check(FMath::Abs(World->Land().Height(M.X, M.Y) - M.Z) < 0.01, TEXT("in the same world, with the land that it raised"));
+				});
+				Wait(1);
+				Snap(TEXT("alone"));
+				Do([] { Run().bLoads = false; });
+			}
 		}
 		else Do([Check] { Check(false, TEXT("there is no check with this name")); });
 	};

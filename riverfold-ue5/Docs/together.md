@@ -41,4 +41,6 @@ Joining keeps the own game waiting until the other world is there. Then `keep` i
 
 ## Tested
 
+In the game itself, with two programs, the real mouse and the real keys: `Scripts/dev.sh together`, see "The checks by themselves" in Docs/next-build.md.
+
 `Ui/tests/play_windows.cpp` plays two copies over a real line inside one computer, only with the buttons of these windows: a wrong password, joining, a company with a door, chat, rights, pause, equal worlds, coming back, and going on alone. `play_windows files` starts a host as a program of its own, with an add-on that the guest does not have. Not tried: two real computers, and inside Unreal.

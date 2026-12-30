@@ -75,9 +75,13 @@ rv::art::TownArt RvTownArt(const rv::Terrain& Land, const rv::Network& Net, cons
 bool AirportArtOf(const rv::Slab& S, const rv::Layout& Stops, rv::art::AirportArt& Art);
 /** x along a direction, z up. */
 rv::art::Frame FrameAt(const rv::Vec3& P, rv::Vec2 Way);
-/** A stop at the kerb as the models want it. False: its road is gone. */
-/** A lighthouse or transmitter of the map, for the models. */
+/** A lighthouse, a transmitter or an object of an add-on, for the models. */
 rv::art::LandmarkArt RvLandmarkOf(const rv::MapPlan& Map, const rv::Landmark& Mark, const rv::Terrain& Land);
+/** How much larger or smaller than the model of the game this one is drawn, so that it is as high as its numbers say. */
+double RvLandmarkSize(const rv::Landmark& Mark);
+/** Makes parts larger or smaller, with this place where it is. */
+void RvResize(std::span<rv::art::Placement> Parts, const rv::art::V3& About, double Size);
+/** A stop at the kerb as the models want it. False: its road is gone. */
 bool StopArtOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
 inline rv::art::Frame GateOf(const rv::Yard& Y) { return FrameAt(Y.p, Y.in); }
 const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};

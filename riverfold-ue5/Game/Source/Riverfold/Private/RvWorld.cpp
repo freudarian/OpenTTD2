@@ -34,6 +34,9 @@
 #include "rv/save.h"
 #pragma pop_macro("PI")
 
+#include <algorithm>
+#include <iterator>
+
 using namespace rv;
 
 static constexpr int32 ROOT = 32768;     ///< Side of the largest piece. The region itself is 32,000 m.
@@ -427,6 +430,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 	M->Trains = W.trains;
 	M->Tick = W.tick;
 	M->Map = W.Map();
+	M->Lands = W.Bought();
 	const Economy* E = W.Money();
 	if (!E) return M;
 	M->Homes = W.Homes();
@@ -985,11 +989,23 @@ void ARvWorld::BuildWater()
 void ARvWorld::FollowNetwork()
 {
 	const NetworkPtr Now = Moment->Net;
-	/* The squares with a lighthouse or a transmitter of the map. */
-	if (Moment->Map != MarksOf)
+	/* The squares where an object came or went. Bought land and walls change these lands too: then nothing differs here. */
+	if (Moment->Map != MarksOf || Moment->Lands != MarksWith)
 	{
+		auto All = [](const MapPlan* Map, const Lands* With) {
+			std::vector<const Landmark*> List;
+			if (Map) List = MarksIn(*Map, With, {-1e6, -1e6}, {1e6, 1e6});
+			std::sort(List.begin(), List.end(), std::less<const Landmark*>());
+			return List;
+		};
+		/* An object that stays keeps its address, and the old ones live as long as we hold their map and lands. */
+		const std::vector<const Landmark*> Old = All(MarksOf.get(), MarksWith.get()), New = All(Moment->Map.get(), Moment->Lands.get());
+		std::vector<const Landmark*> Other;
+		std::set_symmetric_difference(Old.begin(), Old.end(), New.begin(), New.end(), std::back_inserter(Other), std::less<const Landmark*>());
+		for (const Landmark* Mark : Other) HomeCells.FindOrAdd(LineCell(Mark->p)).Wanted++;
+		if (!Other.empty()) Changes++;
 		MarksOf = Moment->Map;
-		if (MarksOf) for (const Landmark& Mark : MarksOf->Landmarks()) HomeCells.FindOrAdd(LineCell(Mark.p)).Wanted++;
+		MarksWith = Moment->Lands;
 	}
 	if (Now != ShownNet)
 	{
