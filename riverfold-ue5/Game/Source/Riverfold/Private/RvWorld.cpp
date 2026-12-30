@@ -191,6 +191,21 @@ static FCriticalSection GUiLock;
 static rvui::Ask GUiAsk[RV_PANES];
 static std::atomic<uint32> GUiVersion[RV_PANES];
 static std::atomic<bool> GUiOpen[RV_PANES];
+/** Every window of the library Ui comes from here. */
+static TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> MakeSheet(const World& W, const rvui::Ask& Ask)
+{
+	auto Made = MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(W, Ask));
+	RvAddToSheet(W, Ask, *Made);
+	return Made;
+}
+std::vector<uint8_t> ARvWorld::StoryPicture(uint32 Page)
+{
+	if (!Shared || !Shared->World) return {};
+	Settle();
+	const auto& Pages = Shared->World->Tale().pages;
+	const auto Found = Pages.find(Page);
+	return Found == Pages.end() ? std::vector<uint8_t>() : Found->second.picture;
+}
 void ARvWorld::WantSheet(const rvui::Ask* Ask, int32 Slot)
 {
 	if (Slot < 0 || Slot >= RV_PANES) return;
@@ -198,7 +213,7 @@ void ARvWorld::WantSheet(const rvui::Ask* Ask, int32 Slot)
 	if (!Ask || !Shared || !Shared->World) { UiNow[Slot].Reset(); return; }
 	Settle();
 	if (!Shared->World->Money()) { UiNow[Slot].Reset(); return; }
-	UiNow[Slot] = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(*Shared->World, *Ask));
+	UiNow[Slot] = MakeSheet(*Shared->World, *Ask);
 	UiNowVersion[Slot] = GUiVersion[Slot]; UiNowTick[Slot] = Shared->World->tick;
 }
 TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> ARvWorld::UiSheet(bool& bFresh, int32 Slot) const
@@ -477,7 +492,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 		{
 			rvui::Ask Asked;
 			{ FScopeLock Lock(&GUiLock); Asked = GUiAsk[Slot]; }
-			M->Ui[Slot] = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(W, Asked));
+			M->Ui[Slot] = MakeSheet(W, Asked);
 		}
 		else M->Ui[Slot] = Before->Ui[Slot];
 		M->UiVersion[Slot] = Version;

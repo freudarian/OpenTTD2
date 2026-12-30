@@ -27,6 +27,7 @@ enum ERvSheet { RvNoSheet, RvGame, RvNew };
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
+void RvBestIsDue();                              ///< The game has just ended: its result goes into the list of the best ones.
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.
 FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"
@@ -266,6 +267,14 @@ private:
 	void DrawLoad(ARvPlayer& P, float S);         ///< What is dragged from a window.
 	void DrawHelp(const ARvPlayer& P, float S);   ///< The short list of keys.
 	void DrawUi(ARvPlayer& P, float S);
+	/* Faces and pictures in those windows. See RvFaces.cpp. */
+	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> FacePictures;
+	class UTexture2D* FacePicture(const rvui::Face& Face, bool bSmall);
+	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
+	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
+	uint32 StoryPage = 0, StorySum = 0;
+	double StoryAt = -1;
+	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawMusic(ARvPlayer& P, float S);
 	void DrawPaper(ARvPlayer& P, float S);

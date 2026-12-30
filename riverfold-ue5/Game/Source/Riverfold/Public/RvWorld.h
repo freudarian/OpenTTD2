@@ -12,6 +12,9 @@ class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 
+/** What a window of the library gets from the game itself: see RvFaces.cpp. */
+void RvAddToSheet(const rv::World& World, const rvui::Ask& Ask, rvui::Sheet& Sheet);
+
 /** What a worker thread needs to go on when the level is already gone. */
 struct FRvShared
 {
@@ -165,6 +168,7 @@ public:
 	std::optional<rv::Page> NextPage();
 	std::optional<rv::Line> NextLine();
 	void ClosePage();
+	std::vector<uint8_t> StoryPicture(uint32 Page); ///< The PNG of a page of the story. Empty: none.
 	void ChooseNews(const rvui::Ask& Wanted); ///< Wanted: the window with the news, whose filter has the choice.
 	void SoundOnce(const rv::Noted& Once) { if (Later.Num() < 32) Later.Add({Once, 0}); } ///< A sound that the player asked for.
 	rv::Result Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.

@@ -66,7 +66,7 @@ void ARvPlayer::WatchWorld()
 	if (Books->StoryPage && int64(Books->StoryPage) != SeenStory) Come(rvui::Window::Page);
 	SeenStory = Books->StoryPage;
 	/* The result. A saved game from after the end does not show it again. */
-	if (SeenEnd >= 0 && Books->End && int64(Books->End) != SeenEnd) Come(rvui::Window::Final);
+	if (SeenEnd >= 0 && Books->End && int64(Books->End) != SeenEnd) { RvBestIsDue(); Come(rvui::Window::Final); }
 	SeenEnd = Books->End;
 }
 
