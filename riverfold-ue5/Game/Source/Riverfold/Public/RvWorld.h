@@ -203,6 +203,7 @@ public:
 	virtual void Tick(float Delta) override;
 
 	const FRvMoment& Now() const { return *Moment; }     ///< The moment that the picture shows.
+	void Warm(bool bOn, const FVector& Eye = FVector::ZeroVector, const FRotator& Turn = FRotator::ZeroRotator); ///< Draws each kind of thing once, behind the loading picture.
 	rv::Vec2 Home() const { return HomePlace; }          ///< Where the player begins.
 	double Surface(double X, double Y) const;            ///< The land, or the water above it. Metres.
 	double Reach() const { return FMath::Min(Land().Reach().x, Land().Reach().y); } ///< Half the side of the map.
@@ -467,6 +468,7 @@ private:
 	TMap<int32, URvPatchComponent*> ExtraWater; ///< For each tile of land with water that the map does not have. They are in Kept as well.
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Spare;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;
+	UPROPERTY() TArray<TObjectPtr<class UMeshComponent>> Warmers; ///< Only while loading, see RvWarm.cpp.
 	UPROPERTY() TObjectPtr<URvPatchComponent> PreviewPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;

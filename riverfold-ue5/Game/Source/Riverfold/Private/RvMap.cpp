@@ -65,6 +65,7 @@ struct FRvMap
 
 	EHold Hold = EHold::Nothing;
 	FVector2D Begin = FVector2D::ZeroVector, Last = FVector2D::ZeroVector, Mouse = FVector2D::ZeroVector;
+	rvui::MapHit Went;                       ///< What was clicked last, for the tests.
 	bool bPulls = false, bOver = false;
 	double Longest = 0;                      ///< Seconds, for the tests: the longest that a frame has waited for the map.
 
@@ -163,6 +164,7 @@ bool ARvPlayer::MapMouse(bool bMouse, const FVector2D& At, bool bPressed, bool b
 		/* What was clicked is known now: the camera goes there, and its window opens unless a tool is in the hand. */
 		const rvui::MapHit Hit = *M.Clicked;
 		M.Clicked.Reset();
+		M.Went = Hit;
 		const bool bThing = Hit.what > rvui::MapHit::What::Land;
 		if (Hit.what != rvui::MapHit::What::Nothing) GoTo(FVector2D(Hit.place.x, Hit.place.y), bThing ? 700.0 : FMath::Max(300.0, WantedDistance));
 		if (const rvui::Ask Next = rvui::AboutHit(M.Ask, Hit); bThing && Next.window != rvui::Window::None && !HasHand() && (Tool == RvLook || Tool == RvTrain))
@@ -477,6 +479,22 @@ bool ARvPlayer::MapPlace(const FVector2D& Land, FVector2D& At) const
 	if (!MapReady()) return false;
 	At = Chart->Screen({Land.X, Land.Y});
 	return Chart->Picture.ExpandBy(-4 * Chart->Unit).IsInside(At);
+}
+
+/**
+ * How far the camera went beside a place that was clicked, in metres. A thing within reach of the mouse takes the click, as the player wants it:
+ * then the camera must stand on that thing, and it must lie so near on the screen that the click could mean it.
+ */
+double ARvPlayer::MapMiss(const FVector2D& Land, FString& Thing) const
+{
+	const double Off = FVector2D::Distance(FVector2D(WantedFocus), Land);
+	if (!Chart || Chart->Went.what <= rvui::MapHit::What::Land) return Off;
+	const rvui::MapHit& Hit = Chart->Went;
+	Thing = Words(Hit.name);
+	const FVector2D On(Hit.place.x, Hit.place.y);
+	double Radius = 3; // Pixels of the map, as in MapWindow::At, which adds nine for the mouse.
+	if (Hit.what == rvui::MapHit::What::Industry) Radius = FMath::Max(Radius, 200 / Chart->Map.Metres());
+	return FVector2D::Distance(On, Land) / Chart->Map.Metres() <= Radius + 10 ? FVector2D::Distance(FVector2D(WantedFocus), On) : Off;
 }
 
 /** Pictures of the map window, with -RvShots -RvMapWindow: each view, a town from near, and the large map. The rules go on four times as fast. With -RvFresh nothing is built first. */

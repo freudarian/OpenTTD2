@@ -49,6 +49,8 @@ class URvPatchComponent : public UMeshComponent
 public:
 	URvPatchComponent();
 	void Show(TSharedPtr<FRvGpuMesh> InMesh, const FVector& Place); ///< Shows a piece, or nothing.
+	/** Asks the engine to make the programs for the graphics card now. It only does that by itself for components that come from a file. */
+	void MakeReady() { PrecachePSOs(); }
 	bool IsShowing() const { return Mesh.IsValid(); }
 
 	virtual FPrimitiveSceneProxy* CreateSceneProxy() override;
