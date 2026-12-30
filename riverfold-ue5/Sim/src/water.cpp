@@ -83,6 +83,7 @@ void Chart::Bridges(const Place &place, Piece &out) const
 {
 	const auto [x0, y0, x1, y1] = std::array{out.x0, out.y0, out.x1, out.y1};
 	const Vec2 a = this->low + Vec2{double(x0), double(y0)} * CELL, b = this->low + Vec2{double(x1), double(y1)} * CELL;
+	std::vector<double> waters(out.depth.size(), 1e30); ///< So far. The points of a bridge lie close together and ask for the same places.
 	for (uint32_t id : place.net.Near(a.x - CELL, a.y - CELL, b.x + CELL, b.y + CELL)) {
 		const Edge &e = *place.net.GetEdge(id);
 		const double wide = (e.kind == Kind::Road ? SpecOf(e.road).half + SpecOf(e.road).side : RulesOf(e.kind).side) + CELL / 2.0;
@@ -99,8 +100,9 @@ void Chart::Bridges(const Place &place, Piece &out) const
 				if (!out.depth[out.At(x, y)]) continue;
 				/* Free below the part that opens, except close to its piers. */
 				if (std::any_of(open.begin(), open.end(), [&](const Free &f) { const Vec2 to = this->PointOf(n) - f.p; return std::abs(to.Dot(f.along)) <= f.half && std::abs(to.Cross(f.along)) < wide + CELL; })) continue;
-				double ground;
-				const double water = WaterAt(place, this->PointOf(n), ground), free = e.z[i] - (e.kind == Kind::Canal ? TROUGH : DECK_THICK) - water;
+				double &water = waters[out.At(x, y)], ground;
+				if (water == 1e30) water = WaterAt(place, this->PointOf(n), ground);
+				const double free = e.z[i] - (e.kind == Kind::Canal ? TROUGH : DECK_THICK) - water;
 				uint8_t &head = out.head[out.At(x, y)];
 				head = std::min(head, uint8_t(std::clamp(free * 2, 0.0, 254.0)));
 			}
@@ -147,17 +149,21 @@ void Chart::Put(const Piece &piece)
 	}
 }
 
-ChartPtr Chart::Changed(const Place &place, const std::vector<Area> &areas) const
+ChartPtr Chart::Changed(const Place &place, const std::vector<Area> &areas, const Parallel *parallel) const
 {
 	/* The chart of a large map has millions of points, and most work near water changes none of them. So it is copied only when it must be. */
 	std::shared_ptr<Chart> c;
+	std::vector<Piece> pieces;
 	for (const Area &a : areas) {
 		const auto at = [&](double v, double from) { return int(std::floor((v - from) / CELL)); };
 		const int x0 = std::max(0, at(a.low.x, this->low.x) - 1), y0 = std::max(0, at(a.low.y, this->low.y) - 1);
 		const int x1 = std::min(this->side, at(a.high.x, this->low.x) + 2), y1 = std::min(this->side, at(a.high.y, this->low.y) + 2);
 		if (x0 >= x1 || y0 >= y1) continue;
-		Piece piece{x0, y0, x1, y1};
-		this->Fill(place, piece);
+		pieces.push_back({x0, y0, x1, y1});
+	}
+	const auto fill = [&](int i) { this->Fill(place, pieces[size_t(i)]); };
+	if (parallel && pieces.size() > 1) (*parallel)(int(pieces.size()), fill); else for (size_t i = 0; i < pieces.size(); i++) fill(int(i));
+	for (const Piece &piece : pieces) {
 		if ((c ? *c : *this).Same(piece)) continue;
 		if (!c) c = std::make_shared<Chart>(*this);
 		c->Put(piece);

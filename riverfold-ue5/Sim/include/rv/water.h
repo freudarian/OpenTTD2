@@ -24,7 +24,7 @@ public:
 	static std::shared_ptr<const Chart> Make(const Place &place, Vec2 reach, const Parallel &parallel);
 	/** After something changed between these corners: land, a road or a track. Gives the same as making it again. Null: nothing changed for ships. */
 	struct Area { Vec2 low, high; };
-	std::shared_ptr<const Chart> Changed(const Place &place, const std::vector<Area> &areas) const;
+	std::shared_ptr<const Chart> Changed(const Place &place, const std::vector<Area> &areas, const Parallel *parallel = nullptr) const;
 
 	int Side() const { return this->side; } ///< Points along each side, from the low corner on.
 	int IndexOf(Vec2 p) const;             ///< The nearest point, or -1 outside the map.

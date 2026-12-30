@@ -53,7 +53,7 @@ ChartPtr World::ChartFor(const std::vector<int> &tiles, const Network &net) cons
 		beside(was, now);
 		beside(now, was);
 	}
-	return areas.empty() ? nullptr : old->Changed(place, areas);
+	return areas.empty() ? nullptr : old->Changed(place, areas, &this->Workers());
 }
 
 /** Every command and every step ends here, so that ships always know the water as it is. */

@@ -79,10 +79,10 @@ private:
 		if (s.wet) s.extra += this->wish.kind == Kind::Track ? 10 : 5;
 		if (this->wish.kind == Kind::Track) for (uint32_t id : this->net.Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) {
 			const Edge &e = *this->net.GetEdge(id);
-			if (e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && NearestOf(e, p, false).distance < reach) { s.extra = 1000; return s; } // No crossing at the same height with those.
+			if (e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && CloserThan(e, p, reach)) { s.extra = 1000; return s; } // No crossing at the same height with those.
 		}
 		/* Beside something that is there already is not enough room, and it looks untidy. To cross it is no problem. */
-		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (NearestOf(*this->net.GetEdge(id), p, false).distance < 22) {
+		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (CloserThan(*this->net.GetEdge(id), p, 22)) {
 			s.extra += 2.5f;
 			break;
 		}
