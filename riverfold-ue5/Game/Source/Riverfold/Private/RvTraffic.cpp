@@ -557,7 +557,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 		if (Was.Key != Lamp) { Was.Value = Was.Key ? Clock : Clock - 100; Was.Key = Lamp; }
 		art::RoadLightArt Art;
 		Art.show = art::ShowOf(Lamp == 2, Clock - Was.Value);
-		Art.wide = A.bWide; Art.left_hand = Moment->Lanes->streets->left_hand; Art.kerb = A.Kerb;
+		Art.wide = A.bWide; Art.kerb = A.Kerb;
+		Art.left_hand = !Moment->Lanes->streets->left_hand; ///< Unreal counts y to the right, the models to the left.
 		art::Frame F;
 		F.o = {A.Place.X, A.Place.Y, A.Place.Z};
 		F.x = {A.Back.X, A.Back.Y, 0};
