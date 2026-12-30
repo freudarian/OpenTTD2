@@ -1,0 +1,42 @@
+# The look of the real game against the chosen pictures
+
+On 2026-12-30 eleven pictures of version 33 were laid beside the pictures that were chosen ("Warm miniature"). None of the repairs was built in Unreal when this was written. **Everything marked (assets) needs a full `dev.sh assets`.** `-RvOldLook` plays with the light and tones of before, to compare; the materials do not change back.
+
+| What differed | Cause | Repair |
+| --- | --- | --- |
+| Shade nearly black, red roofs orange, walls and paving burnt out | Unreal's film tones are steeper than those of the pictures, and `ExpandGamut` turns red to orange | `SetTones`, `SkyShare`, `DayWarmth`, `DayBias` in `RvWorld.cpp`, by day only |
+| Snow grey-brown at noon (139, 133, 121) | Under a grey sky the exposure pulls white down to grey, and the light passes warm air | Exposure rises with the snow and the grey; the sun's light turns white |
+| River nearly black in winter (15, 28, 26) | It mirrors a dark sky and has a dark colour of its own | `M_Water` is greyer and lighter where snow lies (assets) |
+| Forest floor brown | Colour of `floor3` | Greener, with patches of leaves (assets) |
+| Rapeseed glares | Colour of two crops | Calmer (assets) |
+| Windows at night lit in cut-off rectangles, all the same | The light was chosen per square of the wall | Chosen per window, each with its own brightness (assets) |
+| Harbour stones burnt out | Limestone too light | Darker slabs (assets) |
+
+How the tones were fitted: a street was drawn in Blender as plain light, and Unreal's own sums for film tones were applied to it. That gives the orange roofs and the black shade of the real game. The mean difference to the chosen picture goes from 0.085 to 0.037. It is a calculation, not a picture of the game. The estimate for snow is about 220 and neutral.
+
+## The red warning about exposure
+
+Development builds showed "Lumen and real-time sky capture lighting is going to be clipped", at exposure 12.3 to 13.9 with a safe range to 12. `r.EyeAdaptation.CachedLightingPreExposure=12` in `DefaultEngine.ini` should move the range to about -4 to 16. If the warning stays and names a **lower** range, the sign is the other way: use 4.
+
+## Pictures to make
+
+| Command | Shows |
+| --- | --- |
+| `-RvShots -RvTrains -RvAtStation` | picture "6-train": the train stands at its platform |
+| the shots of the map | `16-beach` and `17-beach-low`: the shore from near by |
+| `-RvShots -RvAir` | `1-grass-low`, `2-town-low`, `3-city-low`, `4-large-low`: airports from near by |
+| `-RvSnow=1 -RvHour=12` | snow at noon; it must be white and not brown |
+
+Make the street by day and at night, the snow, the harbour and the station once with and once without `-RvOldLook`.
+
+What to look for: snow above about 200 and equally much red, green and blue, with shapes still in it; shade in which colours can be seen; roofs red; at night no light walls, since the night keeps its old tones. More light from the sky should cost no time.
+
+## Light through leaves
+
+`M_ArtLeafLit` lets the sun shine through leaves. It is **off**, because trees are already the most expensive part. `dev.sh costs` measures it in the row `lit`.
+
+## Seen and not repaired
+
+- The yard of a farm lies directly on the crop.
+- Some moss tiles on sand-coloured roofs are too light.
+- Towns have large empty lawns.

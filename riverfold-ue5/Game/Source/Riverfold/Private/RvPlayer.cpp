@@ -1186,9 +1186,14 @@ void ARvPlayer::RunTest(float Delta)
 			auto Coast = [&] { for (double R = 500; R < 30000; R += 100) for (int32 k = 0; k < 24; k++) { const Vec2 P{T.x + R * FMath::Cos(k * 0.2618), T.y + R * FMath::Sin(k * 0.2618)}; if (Now.Map->Inside(P.x, P.y, 300) && Now.Map->Height(P.x, P.y) < -1 && Now.Map->Water(P.x, P.y) < 0.5) return P; } return T; };
 			auto Second = [&] { const auto& L = Now.Map->Towns(); return L.empty() ? T : L[0].p; };
 			const Vec2 Mine = Nearest({Works::CoalMine}), Power = Nearest({Works::PowerStation}), Farm = Nearest({Works::Farm}), Mill = Nearest({Works::Mill}), R = Water(), Sea = Coast(), City = Second();
+			/* Where the land begins between that water and the town, and the direction of the shore. */
+			Vec2 Beach = Sea;
+			const Vec2 Inland = T - Sea;
+			for (double Way = 0; Way < Inland.Length() && Now.Map->Height(Beach.x, Beach.y) < 0.6; Way += 4) Beach = Sea + Inland * (Way / FMath::Max(1.0, Inland.Length()));
+			const double Along = FMath::RadiansToDegrees(FMath::Atan2(Inland.y, Inland.x)) + 90;
 			OfMap = {{0, 0, 24000, -90, -55, TEXT("1-map")}, {T.x, T.y, 4200, -70, -28, TEXT("2-valley")}, {T.x, T.y, 700, -55, -36, TEXT("3-town")}, {T.x, T.y, 60, 20, -14, TEXT("4-street")}, {Farm.x, Farm.y, 330, 60, -28, TEXT("5-farm")},
 				{Farm.x, Farm.y, 70, 30, -16, TEXT("6-barns")}, {Mill.x, Mill.y, 130, -40, -20, TEXT("7-mill")}, {Mine.x, Mine.y, 190, 40, -20, TEXT("8-mine")}, {Power.x, Power.y, 260, -30, -16, TEXT("9-power")}, {R.x, R.y, 180, 30, -14, TEXT("10-river")},
-				{Sea.x, Sea.y, 900, 160, -16, TEXT("11-coast")}, {City.x, City.y, 1100, -60, -32, TEXT("12-city")}, {City.x, City.y, 90, 100, -16, TEXT("13-city-street")}, {T.x + 2600, T.y - 1500, 260, 10, -12, TEXT("14-wild")}, {City.x, City.y, 9000, -100, -30, TEXT("15-far")}};
+				{Sea.x, Sea.y, 900, 160, -16, TEXT("11-coast")}, {City.x, City.y, 1100, -60, -32, TEXT("12-city")}, {City.x, City.y, 90, 100, -16, TEXT("13-city-street")}, {T.x + 2600, T.y - 1500, 260, 10, -12, TEXT("14-wild")}, {City.x, City.y, 9000, -100, -30, TEXT("15-far")}, {Beach.x, Beach.y, 60, Along + 25, -14, TEXT("16-beach")}, {Beach.x, Beach.y, 22, Along - 20, -10, TEXT("17-beach-low")}};
 		}
 		const TArray<FShot>& Shots = OfMap.Num() ? OfMap : OfRegion;
 		const FShot& S = Shots[Shot];

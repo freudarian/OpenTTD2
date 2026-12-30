@@ -86,6 +86,7 @@ namespace
 		double Shade = 0;                ///< Trees farther than this throw no shadow. Metres.
 		bool bThin = false;              ///< Trees with single leaves.
 		const TCHAR* Word = nullptr;     ///< Cheaper, and maybe nobody sees it: -RvTry=WORD plays with it, and -RvCosts=cheap measures only these.
+		bool bLit = false;               ///< And light shines through them.
 	};
 	const FTry Tries[] = {
 		{TEXT("no trees"), ELeave::Trees}, {TEXT("trees without shadow"), ELeave::TreeShadows}, {TEXT("no grass"), ELeave::Grass}, {TEXT("no things near the camera"), ELeave::Near},
@@ -108,6 +109,7 @@ namespace
 		{TEXT("light at the same time as the rest"), ELeave::Nothing, TEXT("r.LumenScene.Lighting.AsyncCompute=1;r.Lumen.DiffuseIndirect.AsyncCompute=1;r.Lumen.Reflections.AsyncCompute=1"), 0, 0, false, 0, false, TEXT("beside")},
 		{TEXT("shadows a little less sharp"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-0.5"), 0, 0, false, 0, false, TEXT("soft")},
 		{TEXT("leaves with one triangle for both sides"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("single")},
+		{TEXT("the same, and light shines through the leaves"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("lit"), true},
 		{TEXT("trees beyond 1200 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 1200, false, TEXT("shade")},
 		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("five")},
 	};
@@ -257,7 +259,7 @@ bool ARvPlayer::TryCosts(float Delta)
 			Old.Reset();
 		}
 		World->TreeShade = bOn ? T.Shade : 0;
-		World->ThinTrees(bOn && T.bThin);
+		World->ThinTrees(bOn && T.bThin, bOn && T.bLit);
 		if (T.bNoLumen) ARvWorld::SetLumen(!bOn);
 		if (!bOn && T.Turn > 0) World->TurnSun(0);
 		Turned = Shown = 0;
@@ -321,7 +323,7 @@ void ARvPlayer::TryCheaper()
 			UE_LOG(LogTemp, Display, TEXT("%s: %s was %s, now %g."), *Word, *S.Name, *V->GetString(), S.Value);
 			V->Set(S.Value, ECVF_SetByCode);
 		}
-		if (T->bThin) World->ThinTrees(true);
+		if (T->bThin) World->ThinTrees(true, T->bLit);
 		if (T->Shade > 0) World->TreeShade = T->Shade;
 	}
 }

@@ -267,7 +267,7 @@ public:
 	double TreeShade = 0;
 	void ShadeTrees();
 	/** Trees whose leaves have one triangle for both sides, instead of two back to back. Off, see -RvTry=single in RvCosts.cpp. */
-	void ThinTrees(bool bThin);
+	void ThinTrees(bool bThin, bool bLit = false);
 	/** So far, in radians, may the light turn at once: what it moves stays smaller than a pixel. -RvSunStep=DEGREES: always this much, 0: in every frame. */
 	double SunStepFor(const FVector& Way) const;
 	FVector ToSun() const;                   ///< As the light stands in the picture.
@@ -520,7 +520,9 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> ThinMeshes; ///< The same with single leaves: only loaded when asked for.
-	bool bThinTrees = false;
+	UPROPERTY() TObjectPtr<UMaterialInterface> LitLeaves;
+	bool bThinTrees = false, bLitTrees = false;
+	void LightTree(UInstancedStaticMeshComponent* Part, int32 Kind);
 	UStaticMesh* PlantMesh(int32 Kind);
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
