@@ -108,22 +108,26 @@ bool ARvPlayer::EscapeUi()
 }
 
 /** A tool of the library Ui in the hand. It looks at the mouse ten times in a second, and at once when the button goes down or up. */
-void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bDown, bool bOther)
+void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, bool bDown, bool bOther)
 {
 	if (!bHand) return;
-	if (!bDown) bHandDown = false;
 	HandWait += Delta;
-	if (bHandDown == bHandWas && HandWait < 0.1) return;
-	rvui::Mouse Now;
-	Now.at = {At.X, At.Y}; Now.over = bOver && !OnMap(); Now.down = bHandDown; Now.far = Distance; Now.seconds = HandWait; Now.other = bOther;
-	HandWait = 0; bHandWas = bHandDown;
-	rvui::Reply R = World->UseHand(Hand, Now);
-	Hand = R.hand;
-	const int32 Index = Panes.IndexOfByPredicate([](const FPane& P) { return P.bTool; });
-	const int32 Slot = Index >= 0 ? Panes[Index].Slot : -1;
-	if (!R.say.empty()) Tell(Words(R.say), false);
-	if (!R.act.Nothing()) DoUi(R.act, Slot);
-	if (R.ask && bHand) { UiAsked = *R.ask; UiAskedSlot = Slot; bUiAsked = true; UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiArea.clear(); }
+	auto Look = [&](bool bPressed) {
+		rvui::Mouse Now;
+		Now.at = {At.X, At.Y}; Now.over = bOver && !OnMap(); Now.down = bPressed; Now.far = Distance; Now.seconds = HandWait; Now.other = bOther;
+		HandWait = 0;
+		rvui::Reply R = World->UseHand(Hand, Now);
+		Hand = R.hand;
+		const int32 Index = Panes.IndexOfByPredicate([](const FPane& P) { return P.bTool; });
+		const int32 Slot = Index >= 0 ? Panes[Index].Slot : -1;
+		if (!R.say.empty()) Tell(Words(R.say), false);
+		if (!R.act.Nothing()) DoUi(R.act, Slot);
+		if (R.ask && bHand) { UiAsked = *R.ask; UiAskedSlot = Slot; bUiAsked = true; UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiArea.clear(); }
+	};
+	/* A short click can go down and up within one frame: the tool sees both. */
+	if (bHit && bOver && !bHandDown) { bHandDown = true; Look(true); }
+	if (bHand && bHandDown && !bDown) { bHandDown = false; Look(false); }
+	else if (bHand && HandWait >= 0.1) Look(bHandDown);
 }
 
 /** Everything that a click does, in the order of Docs/windows.md. */
@@ -314,7 +318,12 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 		else P.Panes[Index].At = FVector2D(FMath::Clamp(Mx - float(P.UiGrip.X), -500 * S, Canvas->ClipX - 120 * S), FMath::Clamp(My - float(P.UiGrip.Y), 0.f, Canvas->ClipY - 60 * S));
 	}
 	for (int32 Index = 0; Index < P.Panes.Num(); Index++) if (!DrawPane(P, S, Index)) return;
-	for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid) { if (Pane.Box.IsInside(FVector2D(Mx, My))) P.UiOver = Pane.Slot; P.Window = P.Window.bIsValid ? P.Window + Pane.Box : Pane.Box; }
+	/* The window under the mouse takes the wheel and keeps clicks from the land. Between two windows the land is free. */
+	for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid && (Pane.Box.IsInside(FVector2D(Mx, My)) || P.UiOver < 0))
+	{
+		if (!P.Window.bIsValid || Pane.Box.IsInside(FVector2D(Mx, My))) P.Window = Pane.Box;
+		if (Pane.Box.IsInside(FVector2D(Mx, My))) P.UiOver = Pane.Slot;
+	}
 	if (!P.OnMap()) return;
 	/* A question that a click on the map answers: a line at the top, and the choices that it has beside it. */
 	UFont* Font = GEngine->GetMediumFont();
