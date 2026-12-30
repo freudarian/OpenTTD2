@@ -921,6 +921,7 @@ void ARvWorld::UpdateSky(float Delta)
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvRain="), Forced)) { Sky.rain = Forced; Sky.clouds = FMath::Max(Sky.clouds, 0.6 + 0.4 * Forced); Sky.wet = 1; }
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvSnow="), Forced)) { Sky.snow = Forced; Sky.clouds = FMath::Max(Sky.clouds, 0.6 + 0.4 * Forced); Sky.white = 1; }
 	if (FParse::Value(FCommandLine::Get(), TEXT("RvMist="), Forced)) Sky.mist = Forced;
+	if (FParse::Value(FCommandLine::Get(), TEXT("RvClouds="), Forced)) Sky.clouds = Forced; // -RvSnow=1 alone means a sky that is all grey.
 
 	/* One light: the sun by day and the moon by night. The moon never sets here, so that a night is never black. */
 	const bool bMoon = Light.sun.z < -0.02;
@@ -955,7 +956,7 @@ void ARvWorld::UpdateSky(float Delta)
 	if (NewLook())
 	{
 		/* The eye makes every picture as bright as grey stone. A land full of snow must stay white, most of all under a grey sky. */
-		S.AutoExposureBias += float(Sky.white) * (0.6f + 2.0f * Grey) * (1 - Night);
+		S.AutoExposureBias += float(Sky.white) * (0.6f + 1.3f * Grey) * (1 - Night); // As bright under a grey sky as under a fine one: about 210 of 255, so that its shapes can still be seen.
 		S.WhiteTemp = FMath::Lerp(S.WhiteTemp, 6300.f, float(Sky.white) * (1 - Night));
 	}
 	SetTones(S, Night);

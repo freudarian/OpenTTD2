@@ -1251,7 +1251,7 @@ void ARvPlayer::RunTest(float Delta)
 		PlaceCamera(0);
 		TestWait += Delta;
 		Settled = World->IsComplete() ? Settled + 1 : 0;
-		if (TestWait > 2.5 && (Settled > 90 || TestWait > 20) && TestWait < 1000)
+		if (TestWait > RvEyeWait(2.5) && (Settled > 90 || TestWait > 20) && TestWait < 1000)
 		{
 			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + S.Name + TEXT(".png")), false, false);
 			TestWait = 1000;
