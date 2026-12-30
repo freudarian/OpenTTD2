@@ -6,6 +6,7 @@ Everything in this folder is written new. No code or data from OpenTTD or from t
 - `Sim/`: the rules (land, roads, tracks, trains) in plain C++20, without Unreal. `Scripts/sim.sh [PART...]` builds and tests them.
 - `Docs/borders.md`: the borders between rules, picture and controls.
 - `Docs/atmosphere.md`: light, weather, seasons, sound and music.
+- `Docs/mac.md`: a Mac: what it needs, the steps, and what is not tried yet.
 - `Docs/scripts.md`: stories and rivals written by players, with examples in `Scripted`.
 - `Game/`: the Unreal project. It compiles the same rules. The commandlet `RvMakeAssets` makes all models and materials from code, `-RvArt` only the pieces of `Art/`.
 - `Art/`: houses, gardens and trees from pieces, see its own README.
