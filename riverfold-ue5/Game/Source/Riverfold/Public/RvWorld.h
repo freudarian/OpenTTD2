@@ -219,6 +219,8 @@ protected:
 	void TouchTiles(const std::vector<int>& Tiles);
 	void UpdateMovers(float Delta);
 	void UpdateTraffic(float Delta);
+	void UpdateNear(float Delta);            ///< Building sites, headquarters, banks and so on: see RvNear.h.
+	void NearLamps(TFunctionRef<void(const FVector&)> Each) const; ///< Their lamps. Metres.
 	void UpdateSmoke(float Delta);
 	void ShowLoose();
 	void Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour);
@@ -286,6 +288,7 @@ public:
 	void WantSheet(const rvui::Ask* Ask);    ///< Which window of the library Ui is open. Null: none. Makes it at once.
 	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiSheet(bool& bFresh) const; ///< Fresh: made for the question as it is now.
 	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> UiNow; uint32 UiNowVersion = 0; uint64 UiNowTick = 0;
+	double Shaking = 0;  ///< The ground trembles below the camera, 0 to 1. For the player's camera: a few centimetres at most.
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:
@@ -358,6 +361,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PreviewMaterial;
+	TSharedPtr<struct FRvNearShown> NearShown;
+	UPROPERTY() TArray<TObjectPtr<class UTextRenderComponent>> KeptWords; ///< Names on boards.
 	/* Last, because it is large: the engine keeps the places of the members above in 16 bits. */
 	FRvLoose Loose;
 };

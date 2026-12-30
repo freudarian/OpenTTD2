@@ -1,7 +1,8 @@
 #include "RvHomes.h"
+#include "rvart/place.h"
 #include "rvart/yard.h"
 #include "RvLines.h"
-#include "RvLines.h"
+#include "RvNear.h"
 
 using namespace rv;
 
@@ -139,6 +140,65 @@ bool AirportArtOf(const Slab& S, const Layout& Stops, art::AirportArt& Art)
 	return true;
 }
 
+/** The same bytes as in the pieces, see RvMakeAssetsCommandlet. */
+void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin)
+{
+	for (const art::Triangle& T : S.triangles)
+	{
+		auto Byte = [](double V) { return uint8(FMath::Clamp(FMath::Pow(FMath::Clamp(V, 0.0, 1.0), 1 / 2.2) * 255 + 0.5, 0.0, 255.0)); };
+		const FColor Colour(Byte(T.paint.rgb.x), Byte(T.paint.rgb.y), Byte(T.paint.rgb.z), uint8(FMath::Clamp(T.paint.rough, 0.0, 1.0) * 255));
+		const FVector2f UV(T.paint.surface == art::Surface::Lamp ? -1.f : T.paint.surface == art::Surface::Glass ? -2.f : 0.f, T.paint.surface == art::Surface::Metal ? 1.f : 0.f);
+		const uint32 First = M.Positions.Num();
+		for (int32 i = 0; i < 3; i++)
+		{
+			const FVector3f P(FVector(T.p[i].x, T.p[i].y, T.p[i].z) * 100 - Origin);
+			M.Positions.Add(P); M.Normals.Add(FVector3f(T.n[i].x, T.n[i].y, T.n[i].z)); M.UVs.Add(UV); M.Colours.Add(Colour); M.Box += P;
+		}
+		M.Indices.Append({First, First + 2, First + 1});
+	}
+}
+
+art::PlatformSite RvPlatformOf(const Slab& S, art::V3 Paint)
+{
+	art::PlatformSite Site;
+	Site.length = S.Length();
+	Site.width = S.width;
+	Site.left = S.left != 0;
+	Site.right = S.right != 0;
+	Site.seed = S.id;
+	Site.accent = Paint;
+	/* A copy, because the site may live longer than the layout. */
+	Site.along = [S](double At) {
+		const Vec3 P = S.At(At);
+		const Vec2 Way = S.Direction(At);
+		art::Frame F;
+		F.o = {P.x, P.y, S.z};
+		F.x = {Way.y, -Way.x, 0};
+		F.y = {Way.x, Way.y, 0};
+		return F;
+	};
+	if (S.stairs >= 0) Site.stairs.push_back(S.stairs);
+	static const bool bDoors = RvHas(TEXT("Doors"));
+	if (S.door >= 0 && bDoors) art::AddDoorStairs(Site, S.door);
+	return Site;
+}
+
+art::TownArt RvTownArt(const Terrain& Land, const Network& Net, const Building& B)
+{
+	art::TownArt Art;
+	Art.kind = art::Town(B.kind);
+	Art.seed = B.seed;
+	Art.frame = FrameAt(B.p, B.Front());
+	Art.width = B.width; Art.depth = B.depth; Art.floors = B.floors; Art.base = B.base; Art.year = B.year;
+	Art.left = B.touches & 1; Art.right = B.touches & 2;
+	const Hit H = Net.Nearest(B.p.XY(), 45, Kind::Road);
+	const Edge* E = Net.GetEdge(H.edge);
+	Art.front = B.zone == Zone::Core ? 0 : FMath::Clamp(H.distance - (E ? RulesOf(*E).side : ROAD_HALF + PAVEMENT) - B.depth / 2 - 0.2, 0.0, 12.0);
+	const art::Frame Frame = Art.frame;
+	Art.ground = [&Land, Frame](double X, double Y) { const art::V3 Q = Frame.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - Frame.o.z; };
+	return Art;
+}
+
 namespace {
 
 /** Collects pieces for one square. */
@@ -154,6 +214,13 @@ struct FBuilder
 		const double Lamp = P.piece == art::piece::STREET_LAMP ? 4.3 : P.piece == art::piece::PLATFORM_LAMP ? 3.4 : P.piece == art::piece::PARAPET_LAMP ? 2.6 : P.piece == art::piece::WALL_LAMP ? 0.01 : 0;
 		if (Lamp > 0) Out.Lamps.Add(FVector(P.frame.o.x + P.frame.z.x * Lamp * P.scale + P.frame.x.x * 0.35, P.frame.o.y + P.frame.z.y * Lamp * P.scale + P.frame.x.y * 0.35, P.frame.o.z + P.frame.z.z * Lamp * P.scale));
 		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});
+	}
+	/** With its moving parts, and the places of its lamps. */
+	void AddLook(const art::WorksLook& Look)
+	{
+		for (const art::Placement& Q : Look.still) Add(Q);
+		for (const art::Mover& M : Look.moving) Out.Movers.Add({0, M});
+		for (const art::Mark& M : Look.marks) if (M.kind == art::Mark::Kind::Lamp) Out.Lamps.Add(FVector(M.at.x, M.at.y, M.at.z));
 	}
 	void Put(int32 Piece, double X, double Y, double Turn, double Scale)
 	{
@@ -180,15 +247,7 @@ struct FBuilder
 	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
 	art::TownArt ArtOf(const Building& B) const
 	{
-		art::TownArt Art;
-		Art.kind = art::Town(B.kind);
-		Art.seed = B.seed;
-		Art.frame = FrameAt(B.p, B.Front());
-		Art.width = B.width; Art.depth = B.depth; Art.floors = B.floors; Art.base = B.base; Art.year = B.year;
-		Art.left = B.touches & 1; Art.right = B.touches & 2;
-		Art.front = B.zone == Zone::Core ? 0 : Garden(B.p.XY(), B.depth / 2, 12);
-		const art::Frame Frame = Art.frame;
-		Art.ground = [this, Frame](double X, double Y) { const art::V3 Q = Frame.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - Frame.o.z; };
+		art::TownArt Art = RvTownArt(Land, Net, B);
 		if (bRich) { Art.varied = true; Art.town = B.town; Art.clime = Clime; }
 		return Art;
 	}
@@ -336,19 +395,23 @@ void FBuilder::AddPark(const Building& B)
 void FBuilder::AddBuilding(const Building& B, int32 Day)
 {
 	const BuildStep Step = StepOf(B, Day);
+	/* What rises and the scaffold around it are things of RvNear. Here comes only the building itself, as soon as its walls are up. */
+	const bool bSite = Step != BuildStep::Finished && RvHas(ERvNear::Site) && B.kind != BuildingKind::Square && B.kind != BuildingKind::Park && B.kind != BuildingKind::Stadium;
 	if (Step != BuildStep::Finished)
 	{
 		int32 Next = Day + 1;
 		while (Next < Day + BUILD_DAYS && StepOf(B, Next) == Step) Next++;
 		Out.Until = FMath::Min(Out.Until, Next);
+		if (bSite && Step != BuildStep::Scaffolding) return;
 	}
-	else
+	if (Step == BuildStep::Finished || bSite)
 	{
 		static_assert(int(art::Town::End) == int(BuildingKind::COUNT));
 		art::TownArt Art = ArtOf(B);
 		/* What lies behind it: each place belongs to the nearest building, so no two yards overlap. */
 		art::YardArt Yard;
-		if (bRich && Homes && !B.empty)
+		if (bSite) Art.front = 0;
+		else if (bRich && Homes && !B.empty)
 		{
 			const art::Lot Mine = LotFor(B);
 			if (Mine.use != art::YardUse::None)
@@ -407,8 +470,6 @@ void FBuilder::AddWorks(const WorksSite& Site)
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({Site.id, M});
 	for (const art::Mark& M : Look.marks) if (M.kind != art::Mark::Kind::Lamp) Out.Smoke.Add({Site.id, M});
 }
-
-void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin);
 
 void FBuilder::AddYard(const Yard& Y)
 {
@@ -653,7 +714,19 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	Art.year = Now.Date.year;
 	Art.company = Paint;
 	Art.seed = S.id;
+	static const bool bHalls = RvHas(TEXT("Halls"));
+	Art.hall = S.cover && bHalls;
 	for (const art::Placement& Q : art::BuildBayYard(Art).still) Add(Q);
+	if (Art.hall)
+	{
+		const BayHall H = HallOver(*Now.Lanes, *Now.Layout, S);
+		art::HallArt Hall;
+		Hall.frame = FrameAt(H.p, H.front);
+		Hall.length = H.length; Hall.depth = H.depth; Hall.height = H.height;
+		Hall.bays = S.bays;
+		Hall.company = Paint;
+		if (H.length > 0) AddLook(art::BuildHall(Hall));
+	}
 	art::Shape Ground = art::PaveBayYard(Art);
 	if (S.rails)
 	{
@@ -788,43 +861,9 @@ void FBuilder::AddDepot(const Depot& D)
 	for (const art::Placement& P : art::BuildDepot(Art, FrameAt(D.p, D.in * -1.0)).still) Add(P);
 }
 
-/** The same bytes as in the pieces, see RvMakeAssetsCommandlet. */
-void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin)
-{
-	for (const art::Triangle& T : S.triangles)
-	{
-		auto Byte = [](double V) { return uint8(FMath::Clamp(FMath::Pow(FMath::Clamp(V, 0.0, 1.0), 1 / 2.2) * 255 + 0.5, 0.0, 255.0)); };
-		const FColor Colour(Byte(T.paint.rgb.x), Byte(T.paint.rgb.y), Byte(T.paint.rgb.z), uint8(FMath::Clamp(T.paint.rough, 0.0, 1.0) * 255));
-		const FVector2f UV(T.paint.surface == art::Surface::Lamp ? -1.f : T.paint.surface == art::Surface::Glass ? -2.f : 0.f, T.paint.surface == art::Surface::Metal ? 1.f : 0.f);
-		const uint32 First = M.Positions.Num();
-		for (int32 i = 0; i < 3; i++)
-		{
-			const FVector3f P(FVector(T.p[i].x, T.p[i].y, T.p[i].z) * 100 - Origin);
-			M.Positions.Add(P); M.Normals.Add(FVector3f(T.n[i].x, T.n[i].y, T.n[i].z)); M.UVs.Add(UV); M.Colours.Add(Colour); M.Box += P;
-		}
-		M.Indices.Append({First, First + 2, First + 1});
-	}
-}
-
 void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint8 Style)
 {
-	art::PlatformSite Site;
-	Site.length = S.Length();
-	Site.width = S.width;
-	Site.left = S.left != 0;
-	Site.right = S.right != 0;
-	Site.seed = S.id;
-	Site.accent = Paint;
-	Site.along = [&S](double At) {
-		const Vec3 P = S.At(At);
-		const Vec2 Way = S.Direction(At);
-		art::Frame F;
-		F.o = {P.x, P.y, S.z};
-		F.x = {Way.y, -Way.x, 0};
-		F.y = {Way.x, Way.y, 0};
-		return F;
-	};
-	if (S.stairs >= 0) Site.stairs.push_back(S.stairs);
+	const art::PlatformSite Site = RvPlatformOf(S, Paint);
 	for (const art::Placement& P : art::BuildPlatform(Site)) Add(P);
 	AddShape(Mesh, art::PlatformBody(Site), Out.Origin);
 	if (S.stairs >= 0)
@@ -848,6 +887,8 @@ void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint
 			for (const art::Placement& Q : art::BuildFootbridge(Here, There, Paint)) Add(Q);
 		}
 	}
+	static const bool bDoors = RvHas(TEXT("Doors"));
+	if (S.door >= 0 && bDoors) AddLook(art::BuildDoor(Site, S.door, S.door_way, [this](double X, double Y) { return Land.Height(X, Y); }));
 	if (S.hall < 0) return;
 	const Vec3 P = S.HallAt();
 	const Vec2 Front = S.HallFront();

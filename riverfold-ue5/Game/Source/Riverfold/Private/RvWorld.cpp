@@ -1,4 +1,5 @@
 #include "RvWorld.h"
+#include "RvNear.h"
 #include "Async/ParallelFor.h"
 #include "Tasks/Task.h"
 #include "Components/DirectionalLightComponent.h"
@@ -560,6 +561,8 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 		else M->Ui = Before->Ui;
 		M->UiVersion = Version;
 	}
+	/* Twice in a second, and for disasters each step. */
+	M->More = bNew || !Before || !Before->More || W.tick % 10 == 0 || !W.Trouble().now.empty() ? TakeMore(W, Before ? Before->More.Get() : nullptr) : Before->More;
 	M->Day = E->clock.day;
 	M->Date = E->Today();
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
@@ -957,14 +960,15 @@ void ARvWorld::UpdateSky(float Delta)
 			static const float Candela = [] { float V = 9000; FParse::Value(FCommandLine::Get(), TEXT("RvLampLight="), V); return V; }();
 			const int32 Most = 24;
 			TArray<TPair<double, FVector>> Near;
+			auto Try = [&](const FVector& L) {
+				const double Far = FVector::Dist(L, ViewPoint) - 60 * FVector::DotProduct((L - ViewPoint).GetSafeNormal(), ViewWay);
+				if (Far < 420 && LampOn(GetTypeHash(FIntVector(FMath::RoundToInt32(L.X * 10), FMath::RoundToInt32(L.Y * 10), 7)), Dark)) Near.Add({Far, L});
+			};
+			if (On > 0) NearLamps(Try);
 			if (On > 0) for (const auto& [Key, C] : HomeCells)
 			{
 				if (C.Content.Lamps.IsEmpty() || FVector::Dist2D(C.Content.Origin / 100, ViewPoint) > 900) continue;
-				for (const FVector& L : C.Content.Lamps)
-				{
-					const double Far = FVector::Dist(L, ViewPoint) - 60 * FVector::DotProduct((L - ViewPoint).GetSafeNormal(), ViewWay);
-					if (Far < 420 && LampOn(GetTypeHash(FIntVector(FMath::RoundToInt32(L.X * 10), FMath::RoundToInt32(L.Y * 10), 7)), Dark)) Near.Add({Far, L});
-				}
+				for (const FVector& L : C.Content.Lamps) Try(L);
 			}
 			Near.Sort([](const TPair<double, FVector>& A, const TPair<double, FVector>& B) { return A.Key < B.Key; });
 			for (int32 i = 0; i < Most; i++)
@@ -2230,6 +2234,7 @@ void ARvWorld::Tick(float Delta)
 	UpdateLand(); Lap(TEXT("land"));
 	UpdateLines(); Lap(TEXT("lines"));
 	UpdateHomes(); Lap(TEXT("homes"));
+	UpdateNear(Delta); Lap(TEXT("near"));
 	UpdateMovers(Delta); Lap(TEXT("movers"));
 	UpdateTraffic(Delta); Lap(TEXT("traffic"));
 	UpdateSmoke(Delta); Lap(TEXT("smoke"));

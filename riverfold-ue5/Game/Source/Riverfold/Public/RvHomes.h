@@ -53,6 +53,12 @@ struct FRvHomesWanted
 /** Runs on any thread. */
 FRvHomes MakeHomes(const rv::Terrain& Land, const FRvHomesWanted& Wanted);
 FTransform PlaceOf(const rv::art::Placement& P);
+/** Puts a shape of Art into a mesh, with places relative to Origin (centimetres) and the same bytes as in the pieces. */
+void AddShape(FRvMesh& M, const rv::art::Shape& S, const FVector& Origin);
+/** A platform as the models want it. Everything that stands on it must ask for the same one. */
+rv::art::PlatformSite RvPlatformOf(const rv::Slab& S, rv::art::V3 Paint);
+/** A building of a town as the models want it, without what depends on its neighbours. */
+rv::art::TownArt RvTownArt(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& B);
 /** An airport as the models want it, with stands and hangars in the order of the rules. False: it is no airport. */
 bool AirportArtOf(const rv::Slab& S, const rv::Layout& Stops, rv::art::AirportArt& Art);
 /** x along a direction, z up. */
