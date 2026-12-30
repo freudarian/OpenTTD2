@@ -283,6 +283,21 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 | --- | --- | --- |
 | Moss on roofs, lawns in towns, farm yards (from the models thread) | [look.md](look.md); `-RvNoGreens`, `-RvNoFarmGround` | **needs `dev.sh assets`** |
 | The list of saved games is read by the thread that saves, and the settings are written once, 1.5 seconds after the last change | `GameLoop::Work`, `RvKeepSoon` | the test `ui_evening_alone`; with `-RvSlow` no line "slow turn without a step" after a save. Change a setting, close the game within a second, and it must still be there |
+| **With `-RvSlow`, a pause tells what the game was doing** | `RvPause.cpp`; `-RvNoPause` leaves it out | lines "pause in frame N, after 100 ms, game: ... < ... < ..." in `Saved/slow.txt`, see below |
+| A frame never waits for the thread that reads the news | `ARvWorld::NextPage`, `NextAdvice`, `NextLine` | nothing to see |
+| Late worlds are smoother: a new road renews only what lies beside it (from the vehicles thread) | rules, `pages.h` | `slow step` with `-RvSlow` in a late world |
+
+**The pause lines.** A thread of its own looks at the clock. When a frame lasts longer than 60 ms after the loading, it asks the engine where three threads are at that moment: the game, the one that draws, and the one that talks to the graphics card. It asks again after 80, 100, 130 ms and so on, ten times at most. The innermost function comes first. This works the same way as the engine's own detector of pauses, which Shipping leaves out. Read them like this:
+
+| The line of "game" has | Then |
+| --- | --- |
+| `ReadFile`, `CreateFile`, `FFileHelper`, `LoadPackage` | a file on the game's own thread: the function behind it says which. "reads at once: ..." names a file of the package |
+| `ARvWorld::...`, `ARvPlayer::...`, `ARvHud::...` | our own work: the function with the line |
+| `Wait`, `FFrameEndSync`, `FlushRenderingCommands` | it waits for another thread: look at the lines "draws" and "card" of the same moment. `CreatePipelineState` there is a program of the graphics card |
+| `CollectGarbage` | the engine throws things away |
+| the same as always, and `Sleep` nowhere | the computer gave the time to another program |
+
+It needs the names: `Riverfold-Win64-Shipping.pdb` must be in `Game/Binaries/Win64`, where the build puts it, or beside the program. Without it the lines have numbers (`Riverfold-Win64-Shipping.exe+1a2b3c`), which can still be looked up later with the `.pdb` **of the same build**: so keep that file. Not known: whether the engine's functions show their names, because that needs the `.pdb` files or libraries of the installed engine; our own functions at the end of the line do anyway.
 
 ## The checks by themselves
 

@@ -207,9 +207,31 @@ void ARvWorld::ChooseNews(const rvui::Ask& Wanted)
 	Shared->bChoice = true;
 	if (Shared->Desk) Shared->Desk->choice = Shared->Choice;
 }
-std::optional<Page> ARvWorld::NextPage() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextPage(FPlatformTime::Seconds()) : std::optional<Page>(); }
-std::optional<Advice> ARvWorld::NextAdvice() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextAdvice(FPlatformTime::Seconds()) : std::optional<Advice>(); }
-std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextLine(FPlatformTime::Seconds()) : std::optional<Line>(); }
+/* While the step beside this frame reads the news, these three have nothing: the next frame asks again. In a large world it may read for a long time, and a frame must not wait for that. */
+std::optional<Page> ARvWorld::NextPage()
+{
+	if (!Shared->DeskLock.TryLock()) return {};
+	std::optional<Page> Next;
+	if (Shared->Desk) Next = Shared->Desk->NextPage(FPlatformTime::Seconds());
+	Shared->DeskLock.Unlock();
+	return Next;
+}
+std::optional<Advice> ARvWorld::NextAdvice()
+{
+	if (!Shared->DeskLock.TryLock()) return {};
+	std::optional<Advice> Next;
+	if (Shared->Desk) Next = Shared->Desk->NextAdvice(FPlatformTime::Seconds());
+	Shared->DeskLock.Unlock();
+	return Next;
+}
+std::optional<Line> ARvWorld::NextLine()
+{
+	if (!Shared->DeskLock.TryLock()) return {};
+	std::optional<Line> Next;
+	if (Shared->Desk) Next = Shared->Desk->NextLine(FPlatformTime::Seconds());
+	Shared->DeskLock.Unlock();
+	return Next;
+}
 void ARvWorld::ClosePage() { FScopeLock Lock(&Shared->DeskLock); if (Shared->Desk) Shared->Desk->ClosePage(FPlatformTime::Seconds()); }
 
 int32 GRvLinesMade = 0, GRvLandMade = 0, GRvLandShown = 0, GRvTiles = 0; // Counted for -RvSlow.

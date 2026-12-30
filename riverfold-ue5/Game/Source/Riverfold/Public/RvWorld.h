@@ -187,6 +187,8 @@ void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const FTransform* 
 inline void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const TArray<FTransform>& Where) { RvCheckPlaces(Part, Where.GetData(), Where.Num()); }
 /** With -RvSlow: a line for the log and for Saved/slow.txt, which Shipping writes as well. Any thread. */
 void RvSlowSay(const FString& Text);
+/** At the start of each frame, on the thread of the game: a long one is looked into, see RvPause.cpp. False: nobody minds a pause now. */
+void RvBeat(bool bWatch);
 
 namespace rvui { enum class Cost : uint8_t; }
 /** For the window "How long everything takes" of the tools for makers. Costs nothing while they are off. From any thread. */

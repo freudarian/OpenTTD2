@@ -13767,6 +13767,12 @@ en Cover
 en Pull here to change the size of the window
 # to
 
+# Game RvPause
+en long frame
+# to
+en RHIThread
+# to
+
 # Game RvPlayer
 en Undone
 # to
