@@ -84,7 +84,7 @@ struct Rival {
 		a(s.stage, s.company, s.nature, s.skill, s.random.state, s.next, s.plan, s.drafts, s.part, s.tries, s.joined, s.end.x, s.end.y, s.ways[0].x, s.ways[0].y, s.ways[1].x, s.ways[1].y, s.price);
 		a(s.lines, s.next_line, s.avoid, s.looked, s.turn);
 	}
-	bool Healthy() const { return this->company && (this->stage != Stage::Checks || this->part <= this->drafts.size()); }
+	bool Healthy() const { return this->company && (this->stage != Stage::Checks || this->part <= std::max<size_t>(this->drafts.size(), 8)); } // A shipping company also counts the places for a shipyard, up to 8.
 };
 
 struct Rivals {
