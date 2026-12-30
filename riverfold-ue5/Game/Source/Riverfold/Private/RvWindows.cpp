@@ -263,7 +263,9 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	if (ChartShown != Shown.Get() && ChartTexture && ChartTexture->GetPlatformData())
 	{
 		FTexture2DMipMap& Mip = ChartTexture->GetPlatformData()->Mips[0];
-		if (void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE)) { FMemory::Memcpy(Data, Shown->Pixels.GetData(), Shown->Pixels.Num() * sizeof(FColor)); }
+		/* Who looks along +y in Unreal has +x at the left: each row is turned over, or the map would be a mirror image of the land. */
+		if (FColor* Data = static_cast<FColor*>(Mip.BulkData.Lock(LOCK_READ_WRITE)); Data && Shown->Pixels.Num() == Shown->Size * Shown->Size)
+			for (int32 Row = 0; Row < Shown->Size; Row++) for (int32 Col = 0; Col < Shown->Size; Col++) Data[Row * Shown->Size + Col] = Shown->Pixels[Row * Shown->Size + Shown->Size - 1 - Col];
 		Mip.BulkData.Unlock();
 		ChartTexture->UpdateResource();
 		ChartShown = Shown.Get();
@@ -273,7 +275,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	DrawRect(Back, X - 8 * S, Y - 8 * S, Side + 16 * S, Side + 44 * S);
 	DrawTexture(ChartTexture, X, Y, Side, Side, 0, 0, 1, 1, FLinearColor::White, BLEND_Opaque);
 	P.ChartBox = FBox2D(FVector2D(X, Y), FVector2D(X + Side, Y + Side));
-	auto At = [&](double Px, double Py) { return FVector2D(X + (Px / Shown->Half.X + 1) / 2 * Side, Y + (1 - Py / Shown->Half.Y) / 2 * Side); };
+	auto At = [&](double Px, double Py) { return FVector2D(X + (1 - Px / Shown->Half.X) / 2 * Side, Y + (1 - Py / Shown->Half.Y) / 2 * Side); };
 	static const FLinearColor Kinds[] = {FLinearColor(1, 0.86f, 0.25f), FLinearColor(0.35f, 0.75f, 1), FLinearColor(0.95f, 0.55f, 0.2f), FLinearColor(0.6f, 1, 0.55f), FLinearColor(0.75f, 0.85f, 1), FLinearColor(1, 1, 1)};
 	int32 Count[3] = {0, 0, 0};
 	for (const Dot& D : Shown->Dots)
@@ -686,7 +688,12 @@ void ARvPlayer::ShootSheets(float Delta)
 			}
 			case 5: OpenSheet(RvStations); break;
 			case 6: OpenSheet(RvNews); break;
-			case 7: OpenSheet(RvFirms); bChart = true; World->WantChart(true); break;
+			case 7:
+				bChart = true; World->WantChart(true);
+				/* -RvMapLook: from high above, looking north, to compare the map with the land. */
+				if (FParse::Param(FCommandLine::Get(), TEXT("RvMapLook"))) { Sheet = RvNoSheet; Focus = WantedFocus = FVector(WantedFocus.X, WantedFocus.Y, 0); Distance = WantedDistance = 9000; Yaw = WantedYaw = 90; Pitch = WantedPitch = -80; }
+				else OpenSheet(RvFirms);
+				break;
 			case 8:
 			{
 				Page Sheet;
