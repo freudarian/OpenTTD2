@@ -43,3 +43,11 @@ A player can write the thoughts of a rival: which line it builds, what it buys a
 - Aircraft on other tasks.
 
 Checks: `rival_test` (one of each of the six characters for four years, five together for five years with a copy each year, and the same game on two compilers). `RV_MAP=file` writes what they built, `RV_SEED` takes another map.
+
+## Money over many years
+
+Models, tracks and docks have the prices of the first year, and `Economy::costs_index` makes them dearer. Rivals reckon in the prices of the first year: `AtFirst` for what they own and earn, `PayOf` because payments rise more slowly than costs. The price of a plan becomes the money of today when they start to save for it. Script ideas (`Ideas`) are in the money of today.
+
+They learn from their own lines: when those of one kind bring less than was hoped, the next one of that kind counts for that much less. Nothing is saved for it, it follows from the vehicles.
+
+`tools/long_game.cpp` with `full=1 crowd=0 rich=0` plays 30 years with all rules and writes each year what money, towns, traffic, memory and saves do, and which steps are slow.
