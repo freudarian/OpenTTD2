@@ -286,6 +286,7 @@ Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build
 | The land goes on beyond the edge of the map (from the maps thread) | `MakeLand` in `RvWorld.cpp`, [maps.md](maps.md) | fly to a corner of the map: no stripes |
 | Room for airports, room for ships, lines of height and where you may drive as colours on the land (from the maps thread) | `Ui/src/wash.cpp` | the button "What to see"; `dev.sh checks` presses all of them |
 | A lost train, bus or truck names the cause, and "Where" goes there (from the maps thread) | `SimLost.cpp` is a new file | take a piece out of a track that a train needs |
+| The logo: the icon of the program, the picture while it starts, and the loading screen | [LOGO.md](../Art/LOGO.md), `ARvHud::DrawAll` | start the packaged game: the logo stands above the bar, with smooth edges, and not in the main menu |
 | Queues at docks, runways and crossings; rivals search in steps; an airport can become a larger kind; the camera waits at the door of a depot (from the vehicles thread) | rules only, no Unreal code | a busy airport and dock at triple speed; the window of an airport offers the larger kinds |
 | Keys for the connection come from Windows itself (from the maps thread) | `bcrypt.lib` in `Riverfold.Build.cs` | playing together as before |
 | What only Windows has is asked for only there (from the models thread) | `RvPathText`, [mac.md](mac.md) | the buttons for the folders MP3, Files and Reports still open them |
