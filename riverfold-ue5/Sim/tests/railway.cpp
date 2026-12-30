@@ -1208,7 +1208,7 @@ static void TestMore()
 		const uint32_t p1 = w.Track({0, 0}, {200, 0}), m = w.Track({200, 0}, {2200, 0}), p2 = w.Track({2200, 0}, {2400, 0});
 		auto e = std::make_shared<Edge>(*w.net->GetEdge(m));
 		e->owner = 2;
-		w.net->edges[m] = e;
+		w.net->edges.Change(m) = e;
 		w.Ready();
 		const uint32_t a = w.Platform(p1), b = w.Platform(p2), d = w.Shed(-150, 0);
 		const uint32_t x = w.Buy(d, "Kestrel", "Coach", 2);

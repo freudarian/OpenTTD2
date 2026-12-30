@@ -1,6 +1,7 @@
 // Riverfold: what vehicles must know about roads: lanes, turns at crossings, level crossings, and depots beside the road.
 // See Docs/roads.md.
 #pragma once
+#include <array>
 #include "rv/station.h"
 #include <unordered_map>
 
@@ -121,11 +122,21 @@ public:
 	void TurnsFrom(Lane from, Way to, std::vector<uint16_t> &out, bool tram = false) const;
 	const Turn *Find(Lane from, Lane to) const;
 	bool Serves(Way w, const Berth &berth) const { return berth.edge == w.edge && (berth.side == this->Kerb()) == w.forward; } ///< A vehicle that drives there can stop at it.
+	/* Every lane and every turn has a number, for lists of who is on it. */
+	int queues = 0;
+	int LaneBase(uint32_t edge) const { return this->street_start[edge / this->street.PAGE] + this->street_pages[edge / this->street.PAGE]->at[edge % this->street.PAGE]; }
+	int TurnBase(uint32_t node) const { return this->crossing_start[node / this->crossing.PAGE] + this->crossing_pages[node / this->crossing.PAGE]->at[node % this->crossing.PAGE]; }
+	std::vector<uint32_t> gated;           ///< Roads with level crossings, in order.
 	int Kerb() const { return this->streets->left_hand ? -1 : 1; } ///< Which side the kerb of the forward lanes is on: 1 is Left().
 
 private:
-	std::vector<std::shared_ptr<const Street>> street;     ///< For each edge.
-	std::vector<std::shared_ptr<const Crossing>> crossing; ///< For each node.
+	Paged<std::shared_ptr<const Street>> street;     ///< For each edge.
+	Paged<std::shared_ptr<const Crossing>> crossing; ///< For each node.
+	struct StreetPage { int lanes = 0; double fastest = 1; std::array<int, 128> at; std::vector<uint32_t> gated, level; }; ///< Level: crossings at the same height.
+	struct CrossingPage { int turns = 0; std::array<int, 128> at; };
+	std::vector<std::shared_ptr<const StreetPage>> street_pages;
+	std::vector<std::shared_ptr<const CrossingPage>> crossing_pages;
+	std::vector<int> street_start, crossing_start;
 	std::shared_ptr<const Street> MakeStreet(const Edge &edge) const;
 	std::shared_ptr<const Crossing> MakeCrossing(const Node &node) const;
 };

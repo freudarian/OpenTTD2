@@ -206,9 +206,11 @@ void Network::Index(const Edge &edge, bool add)
 {
 	std::set<int> where;
 	for (Vec2 p : edge.line) where.insert(CellOf(p.y) * CELLS + CellOf(p.x));
+	if (this->cells.empty()) this->cells.resize(size_t(CELLS) * CELLS);
 	for (int cell : where) {
-		if (add) this->cells[cell].push_back(edge.id);
-		else std::erase(this->cells[cell], edge.id);
+		auto now = this->cells[size_t(cell)] ? std::make_shared<std::vector<uint32_t>>(*this->cells[size_t(cell)]) : std::make_shared<std::vector<uint32_t>>();
+		if (add) now->push_back(edge.id); else std::erase(*now, edge.id);
+		this->cells.Change(size_t(cell)) = now->empty() ? nullptr : std::move(now);
 	}
 }
 
@@ -216,15 +218,16 @@ void Network::Link(uint32_t node, uint32_t edge, bool add)
 {
 	auto now = std::make_shared<Node>(*this->nodes[node]);
 	if (add) now->edges.push_back(edge); else std::erase(now->edges, edge);
-	if (now->edges.empty()) this->nodes[node] = nullptr; else this->nodes[node] = now;
+	if (now->edges.empty()) this->nodes.Change(node) = nullptr; else this->nodes.Change(node) = now;
 }
 
 std::vector<uint32_t> Network::Near(double x0, double y0, double x1, double y1) const
 {
 	std::vector<uint32_t> found;
+	if (this->cells.empty()) return found;
 	for (int y = CellOf(y0 - 2); y <= CellOf(y1 + 2); y++) {
 		for (int x = CellOf(x0 - 2); x <= CellOf(x1 + 2); x++) {
-			if (auto it = this->cells.find(y * CELLS + x); it != this->cells.end()) found.insert(found.end(), it->second.begin(), it->second.end());
+			if (const auto &cell = this->cells[size_t(y * CELLS + x)]) found.insert(found.end(), cell->begin(), cell->end());
 		}
 	}
 	std::sort(found.begin(), found.end());
@@ -400,7 +403,7 @@ void Network::RemoveEdge(uint32_t id)
 	this->Index(*e, false);
 	this->Link(e->a, id, false);
 	this->Link(e->b, id, false);
-	this->edges[id] = nullptr;
+	this->edges.Change(id) = nullptr;
 }
 
 void Network::Save(Saver &s) const
@@ -419,8 +422,8 @@ bool Network::Load(Loader &l)
 {
 	const uint64_t node_count = l.Short(), edge_count = l.Short();
 	if (!l.Good() || node_count == 0 || edge_count == 0 || node_count > 50000000 || edge_count > 50000000) return false;
-	this->nodes.assign(node_count, nullptr);
-	this->edges.assign(edge_count, nullptr);
+	this->nodes.clear(); this->nodes.resize(node_count);
+	this->edges.clear(); this->edges.resize(edge_count);
 	uint64_t id = 0;
 	for (uint64_t step; (step = l.Short()) != 0;) {
 		if ((id += step) >= node_count || step >= node_count) return false;
@@ -429,7 +432,7 @@ bool Network::Load(Loader &l)
 		n->id = uint32_t(id);
 		if (!l.Good() || n->edges.empty()) return false;
 		for (uint32_t e : n->edges) if (e >= edge_count) return false;
-		this->nodes[id] = n;
+		this->nodes.Change(id) = n;
 	}
 	id = 0;
 	for (uint64_t step; (step = l.Short()) != 0;) {
@@ -444,7 +447,7 @@ bool Network::Load(Loader &l)
 		for (const Leaf &k : e->leaves) if (e->kind == Kind::Canal || !std::isfinite(k.s + k.half + k.room) || k.half < 1 || k.half > 1000 || k.s < 0 || k.s > e->Length()) return false;
 		for (size_t i = 0; i < e->locks.size(); i++) if (const Lock &k = e->locks[i]; !std::isfinite(k.s + k.a + k.b) || k.s < LOCK_LONG / 2 || k.s > e->Length() - LOCK_LONG / 2 || (i > 0 && (k.s < e->locks[i - 1].s + LOCK_LONG || k.a != e->locks[i - 1].b))) return false;
 		e->line = e->path.Points(int(e->z.size()));
-		this->edges[id] = e;
+		this->edges.Change(id) = e;
 		this->Index(*e, true);
 	}
 	for (const NodePtr &n : this->nodes) if (n) for (uint32_t e : n->edges) if (!this->edges[e] || (this->edges[e]->a != n->id && this->edges[e]->b != n->id)) return false;
@@ -573,14 +576,14 @@ std::shared_ptr<Network> Network::Without(const Network &before, const Network &
 		NodePtr old = i < before.nodes.size() ? before.nodes[i] : nullptr;
 		if (old == after.nodes[i]) continue;
 		if (this->nodes[i] != after.nodes[i]) return nullptr;
-		out->nodes[i] = old;
+		out->nodes.Change(i) = old;
 	}
 	for (size_t i = 1; i < after.edges.size(); i++) {
 		EdgePtr old = i < before.edges.size() ? before.edges[i] : nullptr;
 		if (old == after.edges[i]) continue;
 		if (this->edges[i] != after.edges[i]) return nullptr;
 		if (after.edges[i]) out->Index(*after.edges[i], false);
-		out->edges[i] = old;
+		out->edges.Change(i) = old;
 		if (old) out->Index(*old, true);
 	}
 	return out;

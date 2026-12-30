@@ -27,20 +27,10 @@ Traffic::Traffic(uint64_t seed) : lanes(std::make_shared<const Lanes>(std::make_
 
 void Traffic::Reset()
 {
-	const Network &net = *this->lanes->net;
-	this->lane_base.assign(net.edges.size() + 1, 0);
-	this->turn_base.assign(net.nodes.size() + 1, 0);
-	int n = 0;
-	this->gated.clear();
-	for (uint32_t id = 0; id < net.edges.size(); id++) {
-		this->lane_base[id] = n;
-		if (const Street *s = this->lanes->Of(id)) { n += s->lanes[0] + s->lanes[1]; if (!s->gates.empty()) this->gated.push_back(id); }
-	}
-	for (uint32_t id = 0; id < net.nodes.size(); id++) {
-		this->turn_base[id] = n;
-		if (const Crossing *c = this->lanes->At(id)) n += int(c->turns.size());
-	}
-	this->queues.assign(size_t(n), {});
+	/* Only the lists where somebody was. */
+	if (this->used_all) for (auto &q : this->queues) q.clear(); else for (int q : this->used) this->queues[size_t(q)].clear();
+	this->used.clear(); this->used_all = false;
+	this->queues.resize(size_t(this->lanes->queues));
 	this->borrowed.clear();
 	this->gate_of.clear();
 	this->closed.clear();
@@ -54,7 +44,7 @@ void Traffic::Bind(Strip &s) const
 	if (s.type != Strip::Type::Turn) return;
 	const uint32_t node = this->lanes->EndOf(s.lane);
 	const Crossing *c = this->lanes->At(node);
-	for (size_t i = 0; c && i < c->turns.size(); i++) if (c->turns[i].from == s.lane && c->turns[i].to == s.to) { s.turn = &c->turns[i]; s.queue = this->turn_base[node] + int(i); }
+	for (size_t i = 0; c && i < c->turns.size(); i++) if (c->turns[i].from == s.lane && c->turns[i].to == s.to) { s.turn = &c->turns[i]; s.queue = this->lanes->TurnBase(node) + int(i); }
 }
 
 /** Metres on the way into a depot until a tail is beside the lane. Whoever stood in front of the gate has its own front further along. */
@@ -74,6 +64,7 @@ double Traffic::PlaceIn(const Mover &m, int queue) const
 void Traffic::Enter(Mover &m, int queue, double at)
 {
 	std::vector<Mover *> &q = this->queues[size_t(queue)];
+	if (q.empty() && !this->used_all) { if (this->used.size() < this->queues.size() / 2 + 64) this->used.push_back(queue); else this->used_all = true; }
 	/* Who turns off into a depot or bay is counted on along the lane, past those who stand in front of it. It still is behind them, and before everybody who comes after its tail: otherwise a loaded game has another order. */
 	auto turned = [&](const Mover &x, double place) { for (size_t n = 0; n + 1 < x.way.size(); n++) if (x.way[n].queue == queue) return x.way[n + 1].type == Strip::Type::In ? std::max(std::min(place, x.way[n].end), std::min(place - x.body, x.way[n].end + OFF_LANE)) : place; return place; };
 	at = turned(m, at);
@@ -276,7 +267,7 @@ bool Traffic::Grant(Mover &m, bool force, bool &conflict, uint16_t &turn)
 		}
 		const Turn &t = c.turns[i];
 		for (const Turn::Meet &meet : t.meets) {
-			const int q = this->turn_base[node] + meet.other;
+			const int q = this->lanes->TurnBase(node) + meet.other;
 			for (const Mover *u : this->queues[size_t(q)]) if (u != &m && this->PlaceIn(*u, q) - u->body < c.turns[meet.other].Meets(i)->clear) { conflict = k == 0; m.blocker = u->key; return false; }
 		}
 		if (k == 0 && !force && !this->RingFree(m, from, t.to)) return false;
@@ -768,13 +759,13 @@ void Traffic::Drive(Mover &m, double stop_at, bool halt, int64_t tick)
 void Traffic::Gates(Scene &scene, const Trains &trains)
 {
 	this->closed.clear();
-	if (scene.leaves) for (uint32_t edge : this->gated) {
+	if (scene.leaves) for (uint32_t edge : this->lanes->gated) {
 		const Street &street = *this->lanes->Of(edge);
 		for (size_t g = 0; g < street.gates.size(); g++) if (street.gates[g].leaf && scene.leaves->Shut(street.gates[g].leaf)) this->closed[{edge, uint32_t(g)}] = true;
 	}
 	if (!trains) return;
 	std::vector<std::pair<Mover *, Vec3>> hit;
-	for (uint32_t edge : this->gated) {
+	for (uint32_t edge : this->lanes->gated) {
 		const Street &street = *this->lanes->Of(edge);
 		for (size_t g = 0; g < street.gates.size(); g++) for (const Gate::Rail &r : street.gates[g].rails) {
 			if (!trains(r.edge, r.s, GATE_SECONDS)) continue;
@@ -782,7 +773,7 @@ void Traffic::Gates(Scene &scene, const Trains &trains)
 			if (!trains(r.edge, r.s, 0)) continue;
 			/* The train is there now. */
 			const Vec3 p = this->lanes->Get(r.edge).At(r.s);
-			for (int n = 0; n < street.lanes[0] + street.lanes[1]; n++) for (Mover *m : this->queues[size_t(this->lane_base[edge] + n)]) {
+			for (int n = 0; n < street.lanes[0] + street.lanes[1]; n++) for (Mover *m : this->queues[size_t(this->lanes->LaneBase(edge) + n)]) {
 				Vec3 a;
 				bool on = false;
 				for (double b = 0; b <= m->body && !on; b += 1) on = this->Point(*m, b, a) && (a.XY() - p.XY()).Length() < 2.4;
