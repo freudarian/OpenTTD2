@@ -1363,7 +1363,7 @@ BuildSiteArt SiteOf(const TownArt &art)
 	return a;
 }
 
-TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return BuildAdobe(art); return Builder(art).Run(); }
+TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); return Builder(art).Run(); }
 
 TownLook BuildHead(const HeadArt &a)
 {

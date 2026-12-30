@@ -43,6 +43,180 @@ std::vector<Placement> BuildTrackFence(const std::vector<V3> &line, uint64_t see
 	return out;
 }
 
+namespace {
+
+/** Trees for a row beside a road: all of one kind, as somebody planted them together. */
+int RowTree(Clime clime, bool dry, bool city, int pick)
+{
+	switch (clime) {
+		case Clime::Cold: return pick % 3 ? piece::BIRCH : piece::SPRUCE;
+		case Clime::Hot: return dry ? (pick % 2 ? piece::ACACIA : piece::PALM) : piece::PALM;
+		case Clime::Toy: return pick % 2 ? piece::LOLLY : piece::CONE;
+		default: { constexpr int out[] = {piece::POPLAR, piece::OAK, piece::BIRCH, piece::APPLE}, in[] = {piece::OAK, piece::BEECH, piece::POPLAR, piece::BEECH}; return (city ? in : out)[pick % 4]; }
+	}
+}
+
+} // namespace
+
+std::vector<Placement> BuildVerge(const VergeArt &art)
+{
+	std::vector<Placement> out;
+	if (!art.along || art.length < 12) return out;
+	using Kind = VergeArt::Kind;
+	Random r(art.seed * 2 + art.side * 7919 + 41), both(art.seed * 131 + 7); // `both` gives the same on the other side.
+	const bool toy = art.clime == Clime::Toy, cold = art.clime == Clime::Cold, hot = art.clime == Clime::Hot, sand = hot && art.dry;
+	/** A place d metres beyond the strip, on the land. x away from the road. */
+	const auto at = [&](double s, double d) { Frame f = art.along(std::clamp(s, 0.0, art.length)).Moved({d, 0, 0}); if (art.ground) f.o.z = d < 0 ? std::max(f.o.z - .02, art.ground(f.o.x, f.o.y)) : art.ground(f.o.x, f.o.y); return f; };
+	const auto free = [&](const Frame &f, double room) { return !art.taken || !art.taken(f.o.x, f.o.y, room); };
+	const auto put = [&](int piece, Frame f, double scale = 1, V3 tint = PLAIN, V3 stretch = PLAIN) { f.o.z -= .03; Add(out, piece, f, tint, stretch, scale); };
+	/** A long part from one place to the next, leaning with the land. */
+	const auto run = [&](int piece, double from, double to, double d, V3 tint, V3 size = PLAIN) {
+		const Frame a = at(from, d), b = at(to, d);
+		const V3 way = b.o - a.o;
+		const double long_ = Len(way);
+		if (long_ < .5) return;
+		Frame f; f.o = (a.o + b.o) * .5; f.y = way * (1 / long_); f.x = Norm(V3{f.y.y, -f.y.x, 0}); if (Dot(f.x, a.x) < 0) f.x = -f.x;
+		f.z = Cross(f.x, f.y);
+		if (f.z.z < 0) { f.y = -f.y; f.z = -f.z; }
+		put(piece, f, 1, tint, {size.x, long_ / PART * size.y, size.z});
+	};
+	const int parts = std::max(1, static_cast<int>(std::lround(art.length / PART)));
+	const double step = art.length / parts;
+
+	if (art.kind == Kind::Highway) {
+		/* Wooden rails first, bands of steel since the fifties. */
+		const bool steel = art.year >= 1955;
+		const double d = -art.strip + 1.15;
+		bool before = false;
+		for (int i = 0; i <= parts; i++) {
+			const bool now = i < parts && free(at((i + .5) * step, d), .4);
+			if (steel && now != before) {
+				Frame f = at(i * step, d); f.o.z += .03;
+				put(piece::CRASH_END, now ? f.Turned(Pi) : f); // Its y leads out of the row.
+			}
+			before = now;
+			if (!now) continue;
+			if (steel) run(piece::CRASH_RAIL, i * step, (i + 1) * step, d, PLAIN);
+			else { run(piece::FIELD_RAILS, i * step, (i + 1) * step, d, {1.5, 1.5, 1.5}); put(piece::FIELD_POST, at(i * step, d), 1, {1.5, 1.5, 1.5}); }
+			if (i % 12 == 5) put(piece::ROAD_POST, at((i + .5) * step, d + .45));
+			if (art.lit && art.side == 0 && i % 10 == 4 && art.year >= 1950 && free(at((i + .5) * step, d + .7), .8)) put(piece::TALL_LAMP, at((i + .5) * step, d + .7));
+			/* Bushes on the bank beyond it. */
+			if (!sand && r.Chance(.16)) { const Frame f = at((i + r.Unit()) * step, r.In(2.2, 4.5)); if (free(f, 1.6)) put(toy ? piece::CONE : r.Chance(.4) ? piece::GORSE : piece::HAZEL, f.Turned(r.In(0, 2 * Pi)), toy ? .35 : r.In(.4, .8)); }
+		}
+		return out;
+	}
+
+	if (art.kind == Kind::Avenue) {
+		const int tree = RowTree(art.clime, art.dry, true, static_cast<int>(both.Below(12)));
+		constexpr double BETWEEN = 12;
+		const int count = static_cast<int>(art.length / BETWEEN);
+		const double first = (art.length - (count - 1) * BETWEEN) / 2;
+		for (int i = 0; i < count; i++) {
+			const double s = first + i * BETWEEN;
+			const Frame f = at(s, 1.0);
+			if (free(f, 1.6)) put(tree, f.Turned(r.In(0, 2 * Pi)), r.In(.72, .88));
+			if (i % 3 == 1) { const Frame l = at(s + BETWEEN / 2, -art.strip + .45); if (free(l, .5)) put(art.year < 1935 || toy ? LampOf(art.year, art.clime) : piece::TALL_LAMP, l); }
+			if (i % 6 == 3) { const Frame b = at(s + BETWEEN / 2, -.35); if (free(b, .8)) put(piece::BENCH, b.Turned(Pi)); }
+			if (!sand && !toy && free(at(s + BETWEEN / 2, 1.0), 1)) put(piece::WILD_VERGE, at(s + BETWEEN / 2, 1.0));
+		}
+		return out;
+	}
+
+	/* A country road. What stands beside it changes every 60 to 200 m, as the land belongs to somebody else. */
+	enum class Look { Hedge, Row, Fence, Wall, Poles, Wild };
+	const double odd = both.Unit();
+	/* Both sides change at the same places, and a row of trees stands on both. The other side goes the other way. */
+	struct Section { double kind; int tree; };
+	std::vector<Section> plan;
+	std::vector<int> of;
+	while (static_cast<int>(of.size()) < parts) {
+		plan.push_back({both.Unit(), RowTree(art.clime, art.dry, false, static_cast<int>(both.Below(12)))});
+		const int long_ = 15 + static_cast<int>(both.Below(34));
+		for (int i = 0; i < long_ && static_cast<int>(of.size()) < parts; i++) of.push_back(static_cast<int>(plan.size()) - 1);
+	}
+	if (art.side == 1) std::reverse(of.begin(), of.end());
+	int tree = 0, now = -1;
+	Look look = Look::Wild;
+	V3 grey = PLAIN;
+	std::vector<V3> fence;
+	const auto close = [&] { if (fence.size() > 2) { const std::vector<Placement> all = BuildTrackFence(fence, r.Below(1 << 20), art.clime); out.insert(out.end(), all.begin(), all.end()); } fence.clear(); };
+	double last = -1e9; // Where the last tree stands.
+	for (int i = 0; i < parts; i++) {
+		if (of[i] != now) {
+			now = of[i];
+			close();
+			const double kind = plan[now].kind, other = r.Unit();
+			tree = plan[now].tree;
+			grey = sand ? V3{1.2, .98, .74} * r.In(.85, 1.05) : Grey(r, .8, 1.05);
+			if (kind < .24) look = Look::Row;
+			else if (toy) look = other < .6 ? Look::Fence : Look::Wild;
+			else if (cold) look = other < .35 ? Look::Fence : other < .75 ? Look::Poles : Look::Wild;
+			else if (hot) look = other < (art.dry ? .55 : .15) ? Look::Wall : Look::Wild;
+			else look = other < .52 ? Look::Hedge : other < .70 ? Look::Fence : other < .82 ? Look::Wall : Look::Wild;
+		}
+		const double s = (i + .5) * step;
+		const Frame mid = at(s, 1.0);
+		const bool open = free(mid, 1.5) && free(at(i * step, 1.0), 1.2) && free(at((i + 1) * step, 1.0), 1.2);
+		/* Posts at the edge of the asphalt, and a milestone here and there. */
+		if (art.year >= 1935 && !cold && i % 12 == 6 && free(at(s, -.45), .5)) put(piece::ROAD_POST, at(s, -.45));
+		if (art.side == 0 && !toy && i % 125 == 40 + static_cast<int>(odd * 60) && free(at(s, -.1), .8)) put(piece::MILESTONE, at(s, -.1).Turned(Pi));
+		if (!open) { close(); continue; }
+		const auto wild = [&](double d, double chance) {
+			if (!r.Chance(chance)) return;
+			const Frame f = at(s + r.Around(1), d);
+			if (toy) put(piece::FLOWERS, f.Turned(r.In(0, 2 * Pi)), r.In(.7, 1.1));
+			else if (sand) { const bool grass = r.Chance(.85); put(grass ? piece::DUNE_GRASS : piece::CACTUS, f.Turned(r.In(0, 2 * Pi)), grass ? r.In(.6, 1.0) : r.In(.2, .4)); }
+			else if (cold && r.Chance(.35)) put(piece::BOULDER, f.Turned(r.In(0, 2 * Pi)), r.In(.12, .3), Grey(r, .8, 1.1));
+			else if (hot && r.Chance(.5)) put(piece::FERN, f.Turned(r.In(0, 2 * Pi)), r.In(.8, 1.4));
+			else run(piece::WILD_VERGE, i * step, (i + 1) * step, d, PLAIN, {1, 1, r.In(.8, 1.1)});
+		};
+		const auto plant = [&](int kind, double d, double scale, double room) { const Frame f = at(s + r.Around(.6), d); if (!free(f, room)) return false; put(kind, f.Turned(r.In(0, 2 * Pi)), scale); last = s; return true; };
+		switch (look) {
+			case Look::Hedge:
+				run(piece::FIELD_HEDGE, i * step, (i + 1) * step, 1.25, PLAIN, {r.In(.9, 1.15), 1.01, r.In(.85, 1.15)});
+				wild(.35, .6);
+				/* Trees that were left to grow in it. */
+				if (s - last > 22 && r.Chance(.16)) plant(r.Chance(.6) ? piece::OAK : r.Chance(.5) ? piece::HAZEL : piece::BIRCH, 1.5, r.In(.55, .85), 3);
+				break;
+			case Look::Row: if (i % 4 == 1) plant(tree, 1.9, r.In(.75, .95), 2.2); wild(.8, .75); break;
+			case Look::Fence: if (fence.empty()) fence.push_back(at(i * step, 1.3).o); fence.push_back(at((i + 1) * step, 1.3).o); wild(.5, .7); if (!toy && s - last > 14 && r.Chance(.12)) plant(piece::HAZEL, 2.4, r.In(.5, .8), 1.5); break;
+			case Look::Wall: run(piece::DRY_WALL, i * step, (i + 1) * step, 1.2, grey, {1, 1, r.In(.95, 1.05)}); wild(.45, .45); if (s - last > 20 && r.Chance(.12)) plant(hot ? (art.dry ? piece::CACTUS : piece::PALM) : piece::OAK, 2.8, r.In(.6, .85), 2.6); break;
+			case Look::Poles: if (i % 6 == 2) put(piece::SNOW_POLE, at(s, .1).Rolled(r.Around(.03)).Tipped(r.Around(.03))); wild(.9, .5); if (s - last > 18 && r.Chance(.14)) plant(r.Chance(.5) ? piece::BIRCH : piece::SPRUCE, 3, r.In(.5, .8), 2.2); break;
+			case Look::Wild:
+				wild(.7, .8);
+				if (s - last > 12 && r.Chance(.16)) plant(toy ? piece::LOLLY : sand ? (r.Chance(.5) ? piece::CACTUS : piece::ACACIA) : hot ? (r.Chance(.5) ? piece::JUNGLE : piece::PALM) : r.Chance(.5) ? piece::HAZEL : r.Chance(.5) ? piece::GORSE : piece::BIRCH, r.In(2, 3), r.In(.45, .8), 2);
+		}
+	}
+	close();
+	return out;
+}
+
+std::vector<Placement> SampleVerges(Shape &body, Clime clime, int year)
+{
+	std::vector<Placement> out;
+	const auto ground = [](double x, double y) { return .5 * std::sin(x * .07) + .4 * std::sin(y * .05); };
+	const Paint grass = Made(Surface::Plain, clime == Clime::Hot ? 0xD2A867 : clime == Clime::Cold ? 0x7F9C63 : clime == Clime::Toy ? 0x9BD6A0 : 0x86AE55, .95), road = Made(Surface::Plain, 0x8F8B86, .9), line = Made(Surface::Plain, 0xF2EFE6, .8);
+	for (int j = -20; j < 50; j++) for (int i = -20; i < 24; i++) { const auto p = [&](int a, int b) { return V3{a * 3.0, b * 3.0, ground(a * 3.0, b * 3.0)}; }; body.Quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), grass); }
+	struct Way { double x, half, strip; VergeArt::Kind kind; bool pair; };
+	for (const Way &w : {Way{-22, 3.6, 1.2, VergeArt::Kind::Country, false}, Way{6, 7, 3, VergeArt::Kind::Avenue, false}, Way{34, 4.75, 1.5, VergeArt::Kind::Highway, true}, Way{46, 4.75, 1.5, VergeArt::Kind::Highway, true}}) {
+		const auto x = [w](double y) { return w.x + 3 * std::sin(y * .03); };
+		const auto z = [&](double y) { return ground(x(y), y) + .10; };
+		for (int j = -20; j < 48; j++) {
+			const double a = j * 3.0, b = a + 3;
+			const auto strip = [&](double l, double r_, double up, const Paint &p) { body.Quad({x(a) + l, a, z(a) + up}, {x(a) + r_, a, z(a) + up}, {x(b) + r_, b, z(b) + up}, {x(b) + l, b, z(b) + up}, p); };
+			strip(-w.half, w.half, .02, road); if (j % 3 == 0) strip(-.07, .07, .03, line);
+		}
+		for (int side = 0; side < 2; side++) {
+			VergeArt a;
+			a.kind = w.kind; a.length = 180; a.strip = w.strip; a.seed = 11 + static_cast<int>(clime) * 3; a.side = side; a.year = year; a.clime = clime; a.lit = true; a.ground = ground;
+			a.along = [=](double s) { Frame f; const double y = side ? 126 - s : -54 + s, k = side ? 1 : -1; f.o = {x(y) + k * (w.half + w.strip), y, z(y)}; f.x = {k, 0, 0}; f.y = {0, k, 0}; return f; };
+			const std::vector<Placement> all = BuildVerge(a);
+			out.insert(out.end(), all.begin(), all.end());
+		}
+	}
+	return out;
+}
+
 void PutRock(const RockArt &rock, std::vector<Placement> &out)
 {
 	Random r(rock.seed * 13 + 5);

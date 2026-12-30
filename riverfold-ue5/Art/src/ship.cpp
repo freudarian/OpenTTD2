@@ -30,6 +30,19 @@ const ShipPlan &PlanOf(Boat boat)
 
 BoatSize SizeOf(Boat boat) { return PlanOf(boat).size; }
 
+bool BoardAt(Boat boat, V3 &at)
+{
+	const BoatSize s = SizeOf(boat);
+	switch (boat) {
+		case Boat::Duckling: at = {-.35 * s.length, s.beam / 2 - .5, 1.12}; return true;
+		case Boat::Puffin: at = {-.15 * s.length, s.beam / 2 - 1.3, 2.62}; return true;
+		case Boat::Gannet: at = {-.35 * s.length, s.beam / 2 - .7, 2.75}; return true;
+		case Boat::Albatross: at = {-.25 * s.length, s.beam / 2 - .15, 6.25}; return true;
+		case Boat::Skimmer: at = {0, s.beam / 2 - .8, 1.97}; return true;
+		default: return false;
+	}
+}
+
 void PoseBoat(const BoatArt &b, const Frame &f, std::vector<Placement> &out)
 {
 	const ShipPlan &p = PlanOf(b.boat);

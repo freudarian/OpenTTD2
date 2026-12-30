@@ -29,6 +29,7 @@ struct YardArt {
 	uint64_t seed = 0;
 	int year = 1900;
 	Clime clime = Clime::Mild;
+	bool dry = true;                  ///< Only for Hot: a desert, and no rainforest.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame` above. Empty when it is flat.
 	SafeFunction<bool(double x, double y)> taken;    ///< Whether something else is there, in the same frame. Empty when all is free.
 };
@@ -75,6 +76,7 @@ struct GreenArt {
 	int year = 1900;
 	bool city = false;                ///< Between flats and offices: a small park. Else also vegetables, washing and animals.
 	Clime clime = Clime::Mild;
+	bool dry = true;                  ///< Only for Hot: a desert, and no rainforest.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 	SafeFunction<bool(double x, double y)> taken;    ///< A tree that stands there already, in the same frame.
 };
@@ -94,6 +96,6 @@ void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int 
 V3 RoofTint(uint64_t town, uint64_t seed, bool slate);
 
 /** Two rows of houses with their backs to each other: `rich` with all of the above. */
-std::vector<Placement> SampleQuarter(bool rich, uint64_t seed, Clime clime = Clime::Mild, int year = 1900);
+std::vector<Placement> SampleQuarter(bool rich, uint64_t seed, Clime clime = Clime::Mild, int year = 1900, bool dry = true);
 
 } // namespace rv::art

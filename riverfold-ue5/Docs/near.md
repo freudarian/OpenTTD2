@@ -14,6 +14,7 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoPoints` | boards of waypoints, with their name | |
 | `-RvNoBanks` | jetties, beach huts, reeds, stones, plants, anglers, small boats | any water, below 380 m |
 | `-RvNoFences` | posts and wires (rails in the north and the toy world) on both sides of a track through fields | `FencesOf`, below 420 m |
+| `-RvNoVerges` | hedges, walls, wild flowers and rows of trees along country roads; trees and lamps along avenues outside towns; rails, posts and lamps along highways | `Verges`, below 900 m; any road between two towns |
 | `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
 | `-RvNoNature` | sounds of animals, small waves, reeds and road works close to the camera | a beach or reeds below 80 m; a farm that works |

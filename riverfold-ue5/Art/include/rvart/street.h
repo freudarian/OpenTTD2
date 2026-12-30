@@ -156,6 +156,9 @@ namespace piece {
 		SITE_GROUND, SITE_FOOT, SITE_STRING, BRICK_RUN, POST_WOOD, POST_STEEL, JOIST_WOOD, JOIST_STEEL, KNEE_WOOD, SITE_BOARDS, SITE_SLAB, RAFTERS, SCAFFOLD, SCAFFOLD_END, SCAFFOLD_LADDER, SCAFFOLD_NET, HOIST_ARM, HOIST_BUCKET, BRICK_PALLET, SITE_HUT, SITE_FENCE, SITE_BOARD, BARROW, PRIVY, CEMENT_BAGS, DIGGER_TRACKS, DIGGER_BODY, DIGGER_BOOM, DIGGER_STICK, DIGGER_SCOOP, ROLLER_BODY, ROLLER_DRUM, ROAD_CONE, WORKS_SIGN, WORKS_TENT, CLAY_TUBES, EARTH_HEAP, TAR_POT, HAMMER, SHOVEL, BROOM, TRUMPET, DRUM, DRUM_STICK, HAND_FLAG, BUNTING, FEAST_POLE, FLOWER_ARCH, CONFETTO, OWNER_STATUE, STATUE_BED, WAY_BOARD, WAY_HUT, LOAD_BOX, LOAD_PEN, STRONG_BOX, ///< Building sites, road works, feasts, statues, waypoints and goods that wait. See build.h, feast.h and wait.h.
 		PEBBLES, BANK_STONES, BANK_BOULDERS, CATTAILS, SEDGE, WATER_IRIS, DUNE_GRASS, SEA_WRACK, ///< Nature along the water. See shore.h.
 		FIELD_POST, FIELD_END, FIELD_WIRES, FIELD_RAILS, ///< Fences beside a track through fields. See fence.h.
+		FIELD_HEDGE, WILD_VERGE, DRY_WALL, CRASH_RAIL, CRASH_END, ROAD_POST, SNOW_POLE, TALL_LAMP, ///< Beside roads outside towns. See fence.h.
+		LAMP_OIL, LAMP_SWAN, LAMP_SLIM, LAMP_FLAT, ///< Street lamps of other times than STREET_LAMP: before 1885, from 1935, from 1972 and from 2008. See LampOf.
+		HUT_BLANK, HUT_WINDOW, HUT_DOOR, HUT_SHOP, HUT_POST, HUT_DECK, HUT_DECK_OPEN, HUT_STEPS, HUT_THATCH, HUT_TIN, ///< Houses of the rainforest. See adobe.h.
 		COUNT
 	};
 }
@@ -171,6 +174,8 @@ bool KeepsBare(int piece);
 int DetailOf(int index);
 /** Kinds of trees on the maps, in the order of rv::TreeKind. */
 enum class Wild : uint8_t { Round, Tall, Pine, Bush, Willow, Spruce, Birch, Palm, Acacia, Cactus, Jungle, Lolly, Cone, End };
+/** The lamp that a town puts along its streets in a year. x points away from the road. */
+int LampOf(int year, Clime clime);
 /** The piece for a tree. Give every tree a `pick` of its own, from its place: some kinds have more than one model. */
 int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick);
 /** The model of a piece. x points out of the wall or to the street, y along it and z up. The same number always gives the same model. */
