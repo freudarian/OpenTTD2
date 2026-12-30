@@ -34,6 +34,29 @@ double Noise(double x, double y, uint32_t seed)
 	return 1.6 * Lerp(Lerp(a, b, su), Lerp(c, d, su), sv);
 }
 
+NoiseRow::NoiseRow(int x0, int count, double size, uint32_t seed) : size(size), seed(seed), at(size_t(count))
+{
+	for (int n = 0; n < count; n++) {
+		const double x = (x0 + n) / size, fx = std::floor(x), u = x - fx;
+		this->at[size_t(n)] = {int32_t(fx), u, u * u * u * (u * (u * 6 - 15) + 10)};
+	}
+}
+
+void NoiseRow::Fill(double y0, double *out) const
+{
+	/* As in Noise, with the corners looked up once for all metres between them. */
+	const double y = y0 / this->size, fy = std::floor(y), v = y - fy, sv = v * v * v * (v * (v * 6 - 15) + 10);
+	const int32_t iy = int32_t(fy);
+	for (size_t n = 0; n < this->at.size();) {
+		const int32_t ix = this->at[n].i;
+		const uint32_t ha = Hash(ix, iy, this->seed), hb = Hash(ix + 1, iy, this->seed), hc = Hash(ix, iy + 1, this->seed), hd = Hash(ix + 1, iy + 1, this->seed);
+		for (; n < this->at.size() && this->at[n].i == ix; n++) {
+			const auto &[i, u, su] = this->at[n];
+			out[n] = 1.6 * Lerp(Lerp(Slope(ha, u, v), Slope(hb, u - 1, v), su), Lerp(Slope(hc, u, v - 1), Slope(hd, u - 1, v - 1), su), sv);
+		}
+	}
+}
+
 Terrain::Terrain(uint32_t seed) : seed(seed), tiles(size_t(TILE_COUNT) * TILE_COUNT), stamps(size_t(TILE_COUNT) * TILE_COUNT) {}
 Terrain::Terrain(std::shared_ptr<const MapPlan> plan) : seed(plan->Choices().seed), map(std::move(plan)), half(map->Half()), tiles(size_t(TILE_COUNT) * TILE_COUNT), stamps(size_t(TILE_COUNT) * TILE_COUNT) {}
 
@@ -99,13 +122,13 @@ static int InTile(int metre) { return (metre + REGION_HALF) & (TILE - 1); }
 float Terrain::Sample(int x, int y) const
 {
 	TilePtr tile = this->edited.load(std::memory_order_relaxed) == 0 ? nullptr : this->Find(TileOf(x), TileOf(y));
-	return tile ? tile->height[InTile(y) * TILE + InTile(x)] : float(this->Generated(x, y));
+	return tile ? tile->Height(InTile(y) * TILE + InTile(x)) : float(this->Generated(x, y));
 }
 
 uint8_t Terrain::Kept(int x, int y) const
 {
 	TilePtr tile = this->Find(TileOf(x), TileOf(y));
-	return tile ? tile->keep[InTile(y) * TILE + InTile(x)] : 0;
+	return tile ? tile->Keep(InTile(y) * TILE + InTile(x)) : 0;
 }
 
 double Terrain::Height(double x, double y) const
@@ -115,7 +138,7 @@ double Terrain::Height(double x, double y) const
 	/* Mostly all four corners lie in one tile. */
 	if (const int i = InTile(ix), j = InTile(iy); i < TILE - 1 && j < TILE - 1) {
 		const TilePtr tile = this->edited.load(std::memory_order_relaxed) == 0 ? nullptr : this->Find(TileOf(ix), TileOf(iy));
-		if (tile) { const float *h = tile->height.data() + j * TILE + i; return Lerp(Lerp(h[0], h[1], u), Lerp(h[TILE], h[TILE + 1], u), v); }
+		if (const int at = j * TILE + i; tile) return Lerp(Lerp(tile->Height(at), tile->Height(at + 1), u), Lerp(tile->Height(at + TILE), tile->Height(at + TILE + 1), u), v);
 		return Lerp(Lerp(float(this->Generated(ix, iy)), float(this->Generated(ix + 1, iy)), u), Lerp(float(this->Generated(ix, iy + 1)), float(this->Generated(ix + 1, iy + 1)), u), v);
 	}
 	return Lerp(Lerp(this->Sample(ix, iy), this->Sample(ix + 1, iy), u), Lerp(this->Sample(ix, iy + 1), this->Sample(ix + 1, iy + 1), u), v);
@@ -137,14 +160,46 @@ Cover Terrain::CoverAt(double x, double y, double height) const
 	return c;
 }
 
-std::shared_ptr<LandTile> Terrain::CopyOrGenerate(int tx, int ty) const
+int32_t LandTile::StepOf(double height)
 {
-	if (TilePtr old = this->Find(tx, ty)) return std::make_shared<LandTile>(*old);
-	auto tile = std::make_shared<LandTile>();
-	tile->keep.fill(0);
-	for (int j = 0; j < TILE; j++) {
-		for (int i = 0; i < TILE; i++) tile->height[j * TILE + i] = float(this->Generated(tx * TILE + i - REGION_HALF, ty * TILE + j - REGION_HALF));
+	const double v = std::clamp(height, -double(HIGHEST), double(HIGHEST)) * STEPS;
+	return int32_t(std::floor(v + 0.5));
+}
+
+LandTile::LandTile(const LandWork &from, const LandTile *like) : water(from.water)
+{
+	std::array<int32_t, TILE * TILE> steps;
+	int32_t high = INT32_MIN;
+	this->low = INT32_MAX;
+	for (size_t i = 0; i < steps.size(); i++) { steps[i] = StepOf(from.height[i]); this->low = std::min(this->low, steps[i]); high = std::max(high, steps[i]); }
+	if (high - this->low > UINT16_MAX) {
+		for (int32_t &v : steps) v -= this->low;
+		this->above.fill(0);
+		this->wide = std::make_shared<const std::array<int32_t, TILE * TILE>>(steps);
+	} else for (size_t i = 0; i < steps.size(); i++) this->above[i] = uint16_t(steps[i] - this->low);
+	if (like && like->keep && *like->keep == from.keep) this->keep = like->keep;
+	else if (std::any_of(from.keep.begin(), from.keep.end(), [](uint8_t v) { return v != 0; })) this->keep = std::make_shared<const std::array<uint8_t, TILE * TILE>>(from.keep);
+}
+
+bool LandTile::SameHeights(const LandTile &o) const
+{
+	return this == &o || (this->low == o.low && this->above == o.above && (this->wide == o.wide || (this->wide && o.wide && *this->wide == *o.wide)));
+}
+
+std::shared_ptr<LandWork> Terrain::CopyOrGenerate(int tx, int ty) const
+{
+	auto tile = std::make_shared<LandWork>();
+	if (TilePtr old = this->Find(tx, ty)) {
+		for (int i = 0; i < TILE * TILE; i++) { tile->height[size_t(i)] = old->Height(i); tile->keep[size_t(i)] = old->Keep(i); }
+		tile->water = old->water;
+		tile->old = std::move(old);
+		return tile;
 	}
+	tile->keep.fill(0);
+	const int x0 = tx * TILE - REGION_HALF, y0 = ty * TILE - REGION_HALF;
+	if (this->map) this->map->Heights(x0, y0, TILE, tile->height.data());
+	else for (int i = 0; i < TILE * TILE; i++) tile->height[size_t(i)] = float(this->Generated(x0 + i % TILE, y0 + i / TILE));
+	for (float &v : tile->height) v = LandTile::Kept(v);
 	return tile;
 }
 
@@ -165,7 +220,7 @@ static void Blur(const std::vector<float> &in, std::vector<float> &out, int w, i
 	});
 }
 
-void Terrain::Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double flat_level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp)
+void Terrain::Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double flat_level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp, uint32_t when)
 {
 	/* A long frame must not make a jump. */
 	seconds = std::clamp(seconds, 0.0, 0.05);
@@ -177,7 +232,7 @@ void Terrain::Apply(Brush brush, double x, double y, double radius, double stren
 	int tx0 = TileOf(rect.x0 - 1), ty0 = TileOf(rect.y0 - 1), tx1 = TileOf(rect.x1 + 1), ty1 = TileOf(rect.y1 + 1);
 	int nx = tx1 - tx0 + 1, ny = ty1 - ty0 + 1, w = nx * TILE, h = ny * TILE;
 	int ox = tx0 * TILE - REGION_HALF, oy = ty0 * TILE - REGION_HALF;
-	std::vector<std::shared_ptr<LandTile>> work(size_t(nx) * ny);
+	std::vector<std::shared_ptr<LandWork>> work(size_t(nx) * ny);
 	std::vector<float> land(size_t(w) * h);
 	parallel(nx * ny, [&](int k) {
 		work[k] = this->CopyOrGenerate(tx0 + k % nx, ty0 + k / nx);
@@ -274,11 +329,18 @@ void Terrain::Apply(Brush brush, double x, double y, double radius, double stren
 	}
 
 	parallel(nx * ny, [&](int k) {
-		for (int j = 0; j < TILE; j++) std::memcpy(&work[k]->height[j * TILE], &land[size_t(k / nx * TILE + j) * w + k % nx * TILE], TILE * sizeof(float));
+		for (int j = 0; j < TILE; j++) for (int i = 0; i < TILE; i++) {
+			float &old = work[k]->height[j * TILE + i];
+			const float now = land[size_t(k / nx * TILE + j) * w + k % nx * TILE + i], more = std::abs(now - old) * LandTile::STEPS;
+			/* Less than one step: then it is a chance to go one step. On the average the brush is as fast as it should be. */
+			if (more == 0) continue;
+			if (more >= 1) old = now;
+			else if (Hash(ox + k % nx * TILE + i, oy + k / nx * TILE + j, when * 2654435761u + 77) * 0x1p-32 < more) old += std::copysign(1.0f / LandTile::STEPS, now - old);
+		}
 	});
 	for (int k = 0; k < nx * ny; k++) {
 		int tx = tx0 + k % nx, ty = ty0 + k / nx;
-		if (tx >= 0 && ty >= 0 && tx < TILE_COUNT && ty < TILE_COUNT) this->Put(ty * TILE_COUNT + tx, work[k], log);
+		if (tx >= 0 && ty >= 0 && tx < TILE_COUNT && ty < TILE_COUNT) this->Put(ty * TILE_COUNT + tx, *work[k], log);
 	}
 }
 
@@ -299,18 +361,20 @@ void Terrain::Put(int tile, TilePtr now, std::vector<LandChange> &log)
 	log.push_back({tile, before, now});
 }
 
+void Terrain::Put(int tile, const LandWork &now, std::vector<LandChange> &log) { this->Put(tile, std::make_shared<const LandTile>(now, now.old.get()), log); }
+
 bool Terrain::Prepare(int tile)
 {
 	if (this->Find(tile % TILE_COUNT, tile / TILE_COUNT)) return false;
 	std::vector<LandChange> log;
-	this->Put(tile, this->CopyOrGenerate(tile % TILE_COUNT, tile / TILE_COUNT), log);
+	this->Put(tile, *this->CopyOrGenerate(tile % TILE_COUNT, tile / TILE_COUNT), log);
 	return true;
 }
 
 bool Terrain::Restore(const std::vector<LandChange> &changes, std::vector<int> &changed)
 {
 	/* Water that ran in since then does not matter. */
-	for (const LandChange &c : changes) if (const TilePtr now = this->tiles[c.tile].load(std::memory_order_acquire); now != c.after && !(now && c.after && now->height == c.after->height && now->keep == c.after->keep)) return false;
+	for (const LandChange &c : changes) if (const TilePtr now = this->tiles[c.tile].load(std::memory_order_acquire); now != c.after && !(now && c.after && now->SameHeights(*c.after) && now->SameKeep(*c.after))) return false;
 	std::vector<LandChange> log;
 	for (const LandChange &c : changes) { this->Put(c.tile, c.before, log); changed.push_back(c.tile); }
 	return true;
@@ -330,74 +394,6 @@ void Terrain::Load(int tile, TilePtr now)
 	this->Put(tile, std::move(now), log);
 }
 
-/** Numbers of which many are equal to the one before, or close to it. A row of equal ones is a 0 and how many more follow. */
-template <class F> static void SaveRow(Saver &s, int count, const F &value)
-{
-	int64_t last = 0;
-	for (int i = 0; i < count;) {
-		int64_t now = value(i++), step = now - last;
-		s.Number(step);
-		last = now;
-		if (step != 0) continue;
-		const int first = i;
-		while (i < count && value(i) == now) i++;
-		s.Short(uint64_t(i - first));
-	}
-}
-
-template <class F> static bool LoadRow(Loader &l, int count, const F &put)
-{
-	int64_t last = 0;
-	for (int i = 0; i < count && l.Good();) {
-		int64_t step = 0;
-		l(step);
-		last = int64_t(uint64_t(last) + uint64_t(step));
-		if (!put(i++, last)) return false;
-		if (step != 0) continue;
-		uint64_t more = l.Short();
-		if (more > uint64_t(count - i)) return false;
-		for (; more > 0; more--) if (!put(i++, last)) return false;
-	}
-	return l.Good();
-}
-
-static uint32_t MapBits(const MapPlan &map, const LandRect &r, int i) { return std::bit_cast<uint32_t>(float(map.Height(r.x0 + i % TILE, r.y0 + i / TILE))); }
-
-void SaveTile(Saver &s, const MapPlan &map, int tile, const LandTile &land)
-{
-	const LandRect r = TileRect(tile);
-	std::array<int64_t, TILE * TILE> differs;
-	for (int i = 0; i < TILE * TILE; i++) differs[size_t(i)] = int64_t(std::bit_cast<uint32_t>(land.height[size_t(i)])) - MapBits(map, r, i);
-	SaveRow(s, TILE * TILE, [&](int i) { return differs[size_t(i)]; });
-	SaveRow(s, TILE * TILE, [&](int i) { return int64_t(land.keep[size_t(i)]); });
-	s.Short(land.water ? 1 : 0);
-	if (land.water) SaveRow(s, TILE * TILE, [&](int i) { return int64_t(std::bit_cast<uint32_t>((*land.water)[size_t(i)])); });
-}
-
-bool LoadTile(Loader &l, const MapPlan &map, int tile, LandTile &land)
-{
-	const LandRect r = TileRect(tile);
-	bool ok = LoadRow(l, TILE * TILE, [&](int i, int64_t v) {
-		if (v < -int64_t(UINT32_MAX) || v > int64_t(UINT32_MAX)) return false;
-		int64_t bits = v + MapBits(map, r, i);
-		if (bits < 0 || bits > int64_t(UINT32_MAX)) return false;
-		land.height[size_t(i)] = std::bit_cast<float>(uint32_t(bits));
-		return bool(std::isfinite(land.height[size_t(i)]));
-	});
-	if (!ok || !LoadRow(l, TILE * TILE, [&](int i, int64_t v) { land.keep[size_t(i)] = uint8_t(v); return v >= 0 && v <= 255; })) return false;
-	const uint64_t wet = l.version < 2 ? 0 : l.Short();
-	if (wet > 1) return false;
-	if (wet == 0) return l.Good();
-	auto water = std::make_shared<LandTile::Levels>();
-	if (!LoadRow(l, TILE * TILE, [&](int i, int64_t v) {
-		if (v < 0 || v > int64_t(UINT32_MAX)) return false;
-		(*water)[size_t(i)] = std::bit_cast<float>(uint32_t(v));
-		return bool(std::isfinite((*water)[size_t(i)]));
-	})) return false;
-	land.water = water;
-	return true;
-}
-
 uint64_t Terrain::Digest(size_t first, size_t step) const
 {
 	uint64_t h = 1469598103934665603ull;
@@ -405,8 +401,8 @@ uint64_t Terrain::Digest(size_t first, size_t step) const
 		TilePtr t = this->tiles[i].load(std::memory_order_acquire);
 		if (!t) continue;
 		h = (h ^ i) * 1099511628211ull;
-		for (float v : t->height) h = (h ^ std::bit_cast<uint32_t>(v)) * 1099511628211ull;
-		for (uint8_t v : t->keep) h = (h ^ v) * 1099511628211ull;
+		for (int k = 0; k < TILE * TILE; k++) h = (h ^ uint32_t(t->Step(k))) * 1099511628211ull;
+		for (int k = 0; k < TILE * TILE; k++) h = (h ^ t->Keep(k)) * 1099511628211ull;
 		if (t->water) for (float v : *t->water) h = (h ^ std::bit_cast<uint32_t>(v)) * 1099511628211ull;
 	}
 	return h;
@@ -476,7 +472,7 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 	auto lists = NearTiles(corridors);
 	std::vector<std::pair<int, const std::vector<Near> *>> jobs;
 	for (auto &[key, list] : lists) if (std::any_of(list.begin(), list.end(), [](const Near &q) { return !q.c->old; })) jobs.push_back({key, &list});
-	std::vector<std::shared_ptr<LandTile>> made(jobs.size());
+	std::vector<std::shared_ptr<LandWork>> made(jobs.size());
 	parallel(int(jobs.size()), [&](int n) {
 		int tx = jobs[n].first % TILE_COUNT, ty = jobs[n].first / TILE_COUNT;
 		auto tile = this->CopyOrGenerate(tx, ty);
@@ -512,7 +508,7 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 		}
 		if (changed) made[n] = tile;
 	});
-	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, made[n], log);
+	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, *made[n], log);
 }
 
 /** The points of canals that can reach each tile. */
@@ -553,7 +549,7 @@ void Terrain::Dig(const std::vector<Channel> &canals, const Parallel &parallel, 
 	const auto lists = NearChannels(canals);
 	std::vector<std::pair<int, const std::vector<const Channel::Point *> *>> jobs;
 	for (auto &[tile, list] : lists) jobs.push_back({tile, &list});
-	std::vector<std::shared_ptr<LandTile>> made(jobs.size());
+	std::vector<std::shared_ptr<LandWork>> made(jobs.size());
 	parallel(int(jobs.size()), [&](int n) {
 		const int number = jobs[size_t(n)].first;
 		auto tile = this->CopyOrGenerate(number % TILE_COUNT, number / TILE_COUNT);
@@ -580,7 +576,7 @@ void Terrain::Dig(const std::vector<Channel> &canals, const Parallel &parallel, 
 		if (wet) tile->water = water;
 		made[size_t(n)] = tile;
 	});
-	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, made[n], log);
+	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, *made[n], log);
 }
 
 void Terrain::Drain(const std::vector<Channel> &canals, std::vector<LandChange> &log)
@@ -589,13 +585,13 @@ void Terrain::Drain(const std::vector<Channel> &canals, std::vector<LandChange> 
 		const TilePtr old = this->Find(number % TILE_COUNT, number / TILE_COUNT);
 		if (!old || !old->water) continue;
 		auto water = std::make_shared<LandTile::Levels>(*old->water);
-		auto tile = std::make_shared<LandTile>(*old);
+		auto tile = this->CopyOrGenerate(number % TILE_COUNT, number / TILE_COUNT);
 		AlongChannels(number, list, [&](const Channel::Point &q, double far, size_t at) {
 			(*water)[at] = LandTile::BY_MAP;
 			if (q.banks && far < q.half + q.margin) tile->height[at] = std::max(tile->height[at], float(q.fill));
 		});
 		if (std::all_of(water->begin(), water->end(), [](float v) { return v == LandTile::BY_MAP; })) tile->water = nullptr; else tile->water = water;
-		this->Put(number, tile, log);
+		this->Put(number, *tile, log);
 	}
 }
 
@@ -614,7 +610,7 @@ void Terrain::Level(const std::vector<Pad> &pads, bool only_keep, const Parallel
 	}
 	std::vector<std::pair<int, const std::vector<size_t> *>> jobs;
 	for (auto &[tile, list] : lists) jobs.push_back({tile, &list});
-	std::vector<std::shared_ptr<LandTile>> made(jobs.size());
+	std::vector<std::shared_ptr<LandWork>> made(jobs.size());
 	parallel(int(jobs.size()), [&](int k) {
 		auto tile = this->CopyOrGenerate(jobs[k].first % TILE_COUNT, jobs[k].first / TILE_COUNT);
 		const LandRect rect = TileRect(jobs[k].first);
@@ -639,7 +635,7 @@ void Terrain::Level(const std::vector<Pad> &pads, bool only_keep, const Parallel
 		}
 		made[k] = tile;
 	});
-	for (size_t k = 0; k < jobs.size(); k++) this->Put(jobs[k].first, made[k], log);
+	for (size_t k = 0; k < jobs.size(); k++) this->Put(jobs[k].first, *made[k], log);
 }
 
 void Terrain::Embank(const std::vector<WallBed> &beds, const std::map<int, TilePtr> &before, const std::vector<Corridor> &lines, bool front, const Parallel &parallel, std::vector<LandChange> &log)
@@ -658,7 +654,7 @@ void Terrain::Embank(const std::vector<WallBed> &beds, const std::map<int, TileP
 	const auto roads = NearTiles(lines);
 	std::vector<std::pair<int, const std::vector<Spot> *>> jobs;
 	for (auto &[tile, list] : lists) jobs.push_back({tile, &list});
-	std::vector<std::shared_ptr<LandTile>> made(jobs.size());
+	std::vector<std::shared_ptr<LandWork>> made(jobs.size());
 	parallel(int(jobs.size()), [&](int n) {
 		const int key = jobs[size_t(n)].first;
 		auto tile = this->CopyOrGenerate(key % TILE_COUNT, key / TILE_COUNT);
@@ -684,8 +680,8 @@ void Terrain::Embank(const std::vector<WallBed> &beds, const std::map<int, TileP
 			float &land = tile->height[size_t(at)];
 			uint8_t &keep = tile->keep[size_t(at)];
 			/* What was there before the line. In a tile that the line did not touch that is what is there now. */
-			const float old = was == before.end() ? land : was->second ? was->second->height[size_t(at)] : float(this->Generated(q.x, q.y));
-			const uint8_t held = was == before.end() ? keep : was->second ? was->second->keep[size_t(at)] : uint8_t(0);
+			const float old = was == before.end() ? land : was->second ? was->second->Height(at) : float(this->Generated(q.x, q.y));
+			const uint8_t held = was == before.end() ? keep : was->second ? was->second->Keep(at) : uint8_t(0);
 			if (road != roads.end()) if (double side; Closest(road->second, q.x, q.y, side) && side <= 0.3) continue;
 			/* Beyond the end the ground goes down like any bank. */
 			const double beyond = near->beyond > 0 ? std::max(0.0, near->beyond + (near->start ? -along : along)) : 0;
@@ -712,7 +708,7 @@ void Terrain::Embank(const std::vector<WallBed> &beds, const std::map<int, TileP
 		}
 		if (changed) made[size_t(n)] = tile;
 	});
-	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, made[n], log);
+	for (size_t n = 0; n < jobs.size(); n++) if (made[n]) this->Put(jobs[n].first, *made[n], log);
 }
 
 void Terrain::Release(const std::vector<int> &which, const std::vector<Corridor> &corridors, std::vector<LandChange> &log)
@@ -734,14 +730,14 @@ void Terrain::Release(const std::vector<int> &which, const std::vector<Corridor>
 				if (Closest(here, rect.x0 + i, rect.y0 + j, best)) now->keep[size_t(j * TILE + i)] = Keep(best);
 			}
 		}
-		this->Put(tile, now, log);
+		this->Put(tile, *now, log);
 	}
 }
 
 void Terrain::Clear(const std::vector<Triangle> &triangles, double below, std::vector<LandChange> &log)
 {
 	constexpr double MARGIN = 1.5; // A point of the land also carries the metre beside it.
-	struct Open { int tile; TilePtr old; std::shared_ptr<LandTile> now; };
+	struct Open { int tile; TilePtr old; std::shared_ptr<LandWork> now; };
 	std::map<int, Open> open;
 	Open *last = nullptr; // Triangles lie together, so the tile is mostly the same as before.
 	for (const Triangle &t : triangles) {
@@ -764,14 +760,14 @@ void Terrain::Clear(const std::vector<Triangle> &triangles, double below, std::v
 					last = &found->second;
 					if (fresh) { last->tile = tile; last->old = this->Find(TileOf(x), TileOf(y)); }
 				}
-				float now = last->now ? last->now->height[at] : last->old ? last->old->height[at] : float(this->Generated(x, y));
+				float now = last->now ? last->now->height[at] : last->old ? last->old->Height(at) : float(this->Generated(x, y));
 				if (now <= z) continue;
 				if (!last->now) last->now = this->CopyOrGenerate(TileOf(x), TileOf(y));
 				last->now->height[at] = std::min(now, float(z));
 			}
 		}
 	}
-	for (auto &[tile, land] : open) if (land.now) this->Put(tile, land.now, log);
+	for (auto &[tile, land] : open) if (land.now) this->Put(tile, *land.now, log);
 }
 
 } // namespace rv

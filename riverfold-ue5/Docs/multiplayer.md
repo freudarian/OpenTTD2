@@ -9,11 +9,11 @@ One computer is the host. It puts all commands in order and sends them, together
 For a game at home `rv/wire.h` gives the line and finds games. See connection.md, with the exact list, a program to try it on two computers, and what is needed for the internet.
 
 - **For each guest a line** that brings all bytes, in order, both ways. How they are cut on the way does not matter. `send` may never wait.
-- **Encryption** of that line. The rules never send a readable password, but they do not hide chat or the ticket that lets somebody come back. Use what Unreal has for this (DTLS or TLS), not something of our own.
+- **Encryption** of that line. `Wire` does it (see `connection.md`, "Nobody listens in"). With another line, use what that has for it, not something of our own.
 - **Connected** with the address of the other side, and **Gone** when the line breaks. The address slows down who tries passwords, and is used for bans.
 - **`Update`** each frame with the seconds since the last time, on the thread of the game.
 - **`Aside`**: a way to run long work on another thread (making the copy, loading it, passwords). The game may not end before that work is done.
-- Room for the copy of the world when somebody joins: 9 MB for 16 km, up to about 30 MB.
+- Room for the copy of the world when somebody joins: a few MB for 16 km, about 50 MB for a full world of 32 km after 70 years.
 - Finding a game: an invitation code, and passing through home routers. That is outside the rules.
 
 ## The host

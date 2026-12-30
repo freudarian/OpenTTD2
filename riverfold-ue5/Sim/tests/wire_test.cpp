@@ -1,7 +1,14 @@
 // Riverfold: real lines, inside one computer. See Docs/connection.md.
 #include "common.h"
+#include "rv/cipher.h"
 #include "rv/multiplayer.h"
 #include "rv/wire.h"
+
+#ifndef _WIN32
+#	include <netinet/in.h>
+#	include <sys/socket.h>
+#	include <unistd.h>
+#endif
 
 namespace on = rv::online;
 using Bytes = std::vector<uint8_t>;
@@ -112,6 +119,137 @@ static void TestFinding()
 	Check(Until([&] { look(true); return !finder.Found().empty(); }), "a right one comes back");
 }
 
+/* ---------------------------------------------------------------- Under the veil */
+
+static Bytes Hex(std::string_view s) { Bytes b; auto n = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; }; for (size_t i = 0; i + 1 < s.size(); i += 2) b.push_back(uint8_t(n(s[i]) << 4 | n(s[i + 1]))); return b; }
+static secret::Key KeyOf(std::string_view s) { const Bytes b = Hex(s); secret::Key k{}; std::copy(b.begin(), b.end(), k.begin()); return k; }
+static std::string Letters(const Bytes &b) { return {b.begin(), b.end()}; }
+
+/** Published numbers of Noise_NX_25519_ChaChaPoly_SHA256: cacophony 0.10.1, vectors/cacophony.txt (public domain). */
+static void TestVeil()
+{
+	const std::string about = Letters(Hex("4a6f686e2047616c74"));
+	const secret::Key own = KeyOf("4a3acbfdb163dec651dfa3194dece676d437029c62a408b4c5ea9114246e4893");
+	secret::Veil caller(true, {}, KeyOf("893e28b9dc6ca8d611ab664754b8ceb7bac5117349a4439a6b0569da977c464a"), about), called(false, own, KeyOf("bbdb4cdbd309f1a1f2e1456967fe288cadd6f712d65dc7b7793d5e63da6b375b"), about);
+	static const char *const SAID[][2] = {
+		{"4c756477696720766f6e204d69736573", "ca35def5ae56cec33dc2036731ab14896bc4c75dbb07a61f879f8e3afa4c79444c756477696720766f6e204d69736573"},
+		{"4d757272617920526f746862617264", "95ebc60d2b1fa672c1f46a8aa265ef51bfe38e7ccb39ec5be34069f1448088430da8899553a0e2d18bb3bcdf632634e25dd60e400ecc50c371de2cd83257c7636c5913e463b6bd3f3efe3eb1c9e92f10dde5d45c312e42ff98cfadd9f9e92b01ec7604e5d2150eef5db0aed53ab203"},
+		{"462e20412e20486179656b", "deefd230bea16077f1ceecaad5e4284c3bf2c564e20f694a61b9d4"},
+		{"4361726c204d656e676572", "6bfa60de93cf432f460dcc86cf66716c22ffb502125832433808c0"},
+		{"4a65616e2d426170746973746520536179", "9c9608d8fc3ef689ae393775e8bb60c16f28ab12ff5c94015961e54addb3d64983"},
+		{"457567656e2042f6686d20766f6e2042617765726b", "2490983755cc8a904f08a5876acb67db6821de003421b2f72f9f2389b21105ed4d43c4c799"},
+	};
+	Bytes answer;
+	std::string text;
+	const Bytes call = caller.Call(Letters(Hex(SAID[0][0])));
+	Check(call == Hex(SAID[0][1]), "the first message is the published one");
+	Check(called.Answer(call, answer, Letters(Hex(SAID[1][0]))) && answer == Hex(SAID[1][1]), "the second one too");
+	Check(caller.Hear(answer, &text) && text == Letters(Hex(SAID[1][0])) && caller.Host() == secret::PublicOf(own), "who calls hears the text, and the mark of the host");
+	Check(caller.Bond() == called.Bond() && caller.Bond() == KeyOf("6959d38aed4b70824a50c722b47c07e00e88eb3eb14f351c11cbee4f56dac33b"), "both have the published bond");
+	for (size_t i = 2; i < std::size(SAID); i++) {
+		secret::Veil &from = i % 2 ? called : caller, &to = i % 2 ? caller : called;
+		const Bytes plain = Hex(SAID[i][0]);
+		Bytes closed, open;
+		from.Close(plain.data(), plain.size(), closed);
+		Check(closed == Hex(SAID[i][1]) && to.Open(closed.data(), closed.size(), open) && open == plain, "message as published", double(i));
+	}
+	/* Changed, repeated, left out, and points that would give everybody the same key. */
+	Bytes a, b, open;
+	const Bytes word{1, 2, 3};
+	caller.Close(word.data(), 3, a);
+	caller.Close(word.data(), 3, b);
+	Bytes wrong = a;
+	wrong[1] ^= 1;
+	Check(a != b && !called.Open(wrong.data(), wrong.size(), open) && !called.Open(b.data(), b.size(), open) && open.empty(), "a changed message and one that is too early are refused");
+	Check(called.Open(a.data(), a.size(), open) && !called.Open(a.data(), a.size(), open) && called.Open(b.data(), b.size(), open), "the right one is taken, but only once");
+	secret::Veil weak(false, own);
+	Check(!weak.Answer(Bytes(32, 0), answer) && !weak.Ready(), "a key that is no key is refused");
+}
+
+/** Somebody between the two, who gives each of them a line of their own. */
+static void TestBetween()
+{
+	Here host, middle, guest;
+	host.wire.Listen(0); middle.wire.Listen(0);
+	const std::string there = "127.0.0.1:" + std::to_string(host.wire.Port()), false_one = "127.0.0.1:" + std::to_string(middle.wire.Port());
+	auto all = [&] { host.Poll(); middle.Poll(); guest.Poll(); };
+	const uint32_t good = guest.wire.Dial(there, host.wire.Mark());
+	Check(Until([&] { all(); return !host.lines.empty() && !guest.lines.empty(); }) && guest.wire.MarkOf(good) == host.wire.Mark(), "the host shows its mark");
+	const secret::Key bond = guest.wire.Bond(good);
+	Check(bond == host.wire.Bond(host.lines[0]) && bond != secret::Key{}, "both ends have the same bond");
+	guest.lines.clear();
+	guest.wire.Dial(false_one, host.wire.Mark());
+	Check(Until([&] { all(); return guest.gone == 1; }) && guest.lines.empty() && guest.why == on::Wire::OTHER, guest.why);
+	const uint32_t loose = guest.wire.Dial(false_one);
+	Check(Until([&] { all(); return !guest.lines.empty(); }) && guest.wire.Bond(loose) != bond, "without a mark somebody else can answer, with another bond");
+	/* So a proof of the password for that line opens nothing on another one. */
+	const secret::Lock lock = secret::LockFor("open sesame", 1000);
+	const secret::Question q = secret::Ask(lock);
+	const secret::Proof p = secret::Prove("open sesame", q, on::Bound("game", guest.wire.Bond(loose)));
+	Check(!secret::Opens(lock, q, p, on::Bound("game", bond)) && secret::Opens(lock, q, p, on::Bound("game", guest.wire.Bond(loose))), "and a password that it overhears is of no use");
+	/* A host with a kept key is the same one the next evening. */
+	on::Wire one, two;
+	const secret::Key key = secret::RandomKey();
+	one.Own(key); two.Own(key);
+	Check(one.Mark() == two.Mark() && one.Mark() != host.wire.Mark(), "a kept key gives the same mark");
+}
+
+static void TestInvitations()
+{
+	on::Wire wire;
+	const std::string mark = wire.Mark();
+	std::string at, must;
+	for (const char *a : {"192.168.1.20", "203.0.113.7:28999", "2001:db8::17", "[2001:db8::17]:99", "house.example", "a-long-name.of-a-house.example:1025"}) {
+		std::string word = on::Invitation(a, mark), low;
+		const bool good = on::ReadInvitation(word, at, must) && at == a && mark.starts_with(must) && must.size() == 10;
+		Check(good, std::string(a) + " is " + word);
+		for (char c : word) low += c == '-' ? ' ' : c >= 'A' && c <= 'Z' ? char(c + 32) : c;
+		Check(on::ReadInvitation(" " + low + "\n", at, must) && at == a, "and may be typed in small letters");
+	}
+	const std::string word = on::Invitation("192.168.1.20", mark);
+	int taken = 0;
+	for (size_t i = 0; i < word.size(); i++) for (char c : {'0', '7', 'K', 'Z'}) { std::string w = word; if (w[i] == c || w[i] == '-') continue; w[i] = c; taken += on::ReadInvitation(w, at, must); }
+	Check(taken <= 1, "a wrong letter is noticed", taken); // One in 65,536 slips through.
+	int nonsense = 0;
+	Random r{11};
+	for (int i = 0; i < 20000; i++) { std::string w = "RF"; for (int k = r.Below(60); k > 0; k--) w += "0123456789ABCDEFGHJKMNPQRSTVWXYZ-ilou"[r.Below(37)]; nonsense += on::ReadInvitation(w, at, must); }
+	Check(nonsense <= 3 && !on::ReadInvitation("", at, must) && !on::ReadInvitation("RF", at, must) && !on::ReadInvitation("192.168.1.20", at, must), "nonsense is refused", nonsense);
+	Check(on::Invitation("a b", mark).empty() && on::Invitation("fe80::1%eth0", mark).empty(), "no invitation to an address that is none");
+	Check(on::AtHome("192.168.1.20:80") && on::AtHome("::1") && on::AtHome("fe80::1") && !on::AtHome("203.0.113.7") && !on::AtHome("house.example"), "which addresses are at home");
+}
+
+#ifndef _WIN32
+/** Programs that speak another language, or say nothing. */
+static void TestStrangers()
+{
+	Here host;
+	host.wire.Listen(0);
+	Random r{5};
+	int through = 0;
+	std::vector<int> open;
+	for (int i = 0; i < 60; i++) {
+		const int raw = ::socket(AF_INET, SOCK_STREAM, 0);
+		sockaddr_in to{};
+		to.sin_family = AF_INET; to.sin_port = htons(host.wire.Port()); to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		if (::connect(raw, reinterpret_cast<const sockaddr *>(&to), sizeof to) != 0) { ::close(raw); continue; }
+		Bytes b;
+		if (i % 3) b = {'R', 'F', 'L', '2'};
+		for (int k = r.Below(200); k > 0; k--) b.push_back(uint8_t(r.Below(256)));
+		if (!b.empty()) through += ::send(raw, b.data(), b.size(), MSG_NOSIGNAL) > 0;
+		if (i % 6) ::close(raw); else open.push_back(raw);
+		host.Poll();
+	}
+	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+	host.Poll();
+	Check(host.got.empty(), "nothing of it is heard, calls", double(through));
+	Here guest;
+	guest.wire.Dial("127.0.0.1:" + std::to_string(host.wire.Port()));
+	host.lines.clear();
+	Check(Until([&] { host.Poll(); guest.Poll(); return !guest.lines.empty(); }), "and afterwards a real guest still comes in");
+	for (int s : open) ::close(s);
+}
+#endif
+
 /** A host and a guest that only know each other over a real line. */
 static void TestGame()
 {
@@ -133,8 +271,8 @@ static void TestGame()
 		int done = 0;
 		guest.on_done = [&](const Command &, const Result &r, uint32_t mine) { done += mine && r.ok; };
 		auto frame = [&] {
-			here.Poll({[&](uint32_t l, std::string a) { host.Connected(l, a); }, [&](uint32_t l, const uint8_t *b, size_t n) { host.Received(l, b, n); }, [&](uint32_t l, std::string) { host.Gone(l); }});
-			there.Poll({{}, [&](uint32_t, const uint8_t *b, size_t n) { guest.Received(b, n); }, [&](uint32_t, std::string) { guest.Gone(); }});
+			here.Poll({[&](uint32_t l, std::string a) { host.Connected(l, a, here.Bond(l)); }, [&](uint32_t l, const uint8_t *b, size_t n) { host.Received(l, b, n); }, [&](uint32_t l, std::string) { host.Gone(l); }});
+			there.Poll({[&](uint32_t l, std::string) { guest.Bond(there.Bond(l)); }, [&](uint32_t, const uint8_t *b, size_t n) { guest.Received(b, n); }, [&](uint32_t, std::string) { guest.Gone(); }});
 			host.Update(0.002); guest.Update(0.002);
 		};
 		Check(Until([&] { frame(); return guest.Stands() == on::Guest::State::Playing; }, 60), "a guest comes in over a real line: " + guest.Text());
@@ -154,6 +292,12 @@ static void TestGame()
 int main()
 {
 	TestAddresses();
+	TestVeil();
+	TestInvitations();
+	TestBetween();
+#ifndef _WIN32
+	TestStrangers();
+#endif
 	TestLines();
 	TestFinding();
 	TestGame();

@@ -1,4 +1,5 @@
 // Riverfold: how ships sail, give way, moor and wait at anchor. What the player does with them is in voyages.cpp.
+#include "rv/leaf.h"
 #include "rv/ships.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
@@ -419,6 +420,8 @@ void Ships::GoAnchor(Ship &s, Vec2 near, Scene &scene)
 		for (auto &[id, b] : scene.stations.Plan()->berths) if (b.kind == StopKind::Dock && b.Distance(p) < ANCHOR_NEAR - 20 + s.Body() / 2) return false;
 		if (this->canals && FitsCanals(sea->size)) for (const Fairways::Spot &door : this->canals->spots) if (door.wet && (door.p + door.out * (CANAL_IN / 2) - p).Length() < CANAL_IN) return false;
 		for (auto &[id, y] : this->harbours->yards) if ((y.Gate() - p).Length() < ANCHOR_NEAR - 20 + s.Body() / 2) return false;
+		/* Not below a bridge that opens, nor where others wait for it: it would close on top of a ship at anchor. */
+		if (scene.leaves) for (const LeafSite &x : scene.leaves->Sites()) if (const Vec2 to = p - x.p.XY(); (to - x.along * std::clamp(to.Dot(x.along), -x.half, x.half)).Length() < s.Body() + x.side + LEAF_STOP + 10) return false;
 		return true;
 	};
 	/* First where others have room to pass. */

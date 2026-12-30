@@ -366,6 +366,7 @@ static void TestMore(Kind kind)
 	for (int tab = 0; tab < 3; tab++) { Ask a = fleet; a.window = Window::Vehicle; a.about = mine[0]->id; a.tab = tab; const Sheet s = Make(*w, a); if (const std::string bad = Wrong(s, a); !bad.empty()) Check(false, word + ": " + bad); Keep(s, "vehicle-" + word + std::to_string(tab)); }
 	/* Expected at its stops: it comes there, later when it first waits for a full load. */
 	{
+		for (auto &[id, l] : const_cast<Dispatch &>(all).lists) for (Order &o : l.orders) if (o.load == Loading::FullAll || o.load == Loading::FullAny) o.load = Loading::Available; // A factory without deliveries never fills a ship.
 		int known = 0;
 		const Unit *u = nullptr;
 		size_t at = 0;

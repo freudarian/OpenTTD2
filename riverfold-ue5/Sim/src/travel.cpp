@@ -231,10 +231,11 @@ std::vector<Stations::Wish> Stations::WishesOf(uint32_t town, const Place &place
 	if (!home) return out;
 	int64_t sum = TRIP_WISH * 1000ll;
 	std::vector<std::pair<uint32_t, int64_t>> wants;
+	std::set<uint32_t> there;                                                      // Towns that somebody can reach from here.
+	for (auto &[a, from] : this->all) if (from.town == town) for (auto &[b, to] : this->all) if (!there.contains(to.town) && this->WayFrom(a, b) >= 0) there.insert(to.town);
 	for (const TownSpot &t : place.towns) {
 		if (t.id == town) continue;
-		bool reached = false;
-		for (auto &[a, from] : this->all) if (from.town == town) for (auto &[b, to] : this->all) reached |= to.town == t.id && this->WayFrom(a, b) >= 0;
+		const bool reached = there.contains(t.id);
 		int32_t metres = int32_t((t.centre - home->centre).Length());
 		int64_t want = int64_t(t.people) * Charm(int64_t(metres) * 72 / 60, metres); // As if a train of 60 km/h went there.
 		sum += want;

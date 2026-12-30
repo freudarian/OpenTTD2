@@ -294,7 +294,7 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 | Quicker start and loading | see below | the lines "start:" and "loading" in `Saved/slow.txt` |
 | Ten worlds one after the other, without the mouse: `-RvTest=worlds -RvWorlds=10` | `RvWorldsTest.cpp` | part of `dev.sh version` |
 
-**Not in 35:** 69k0le 30b339f81 (rivals that keep growing, and the settings that forbid them trains, ships and so on). These four settings are written from save version 10 on, and `SAVE_VERSION` is still 9: so they are lost when a game is saved, and a guest would get another world than the host. It can come when the version goes up.
+**Saves are version 10 now** (69k0le 866892af8 with 0hgo8s 0ea34a46d): much smaller saved games, an encrypted line between players with invitations, rivals that keep growing and four settings that forbid them a kind of transport. Games of versions 1 to 9 still open; a game of 35 does not open in 34. In Unreal: `SimCipher.cpp` and `SimLandFile.cpp` are new files, so make the project files again when the editor asks. The code of others in `Sim/third` is only included by `cipher.cpp`, never built by itself. To look at: Play together, open, "Copy the invitation"; then Ctrl+V in the field below on another computer or in a second program. A pasted text takes the place of what stood in a field, as long as nobody changed that.
 
 **About as light as 33:** `dev.sh cheap` has a row "before" for the small things on far houses and the shadows of what lies on the ground (89f5d8a1 of the models thread). Signals beside each other hang on one bridge; `-RvNoSignalBridges` puts each on its own post again. Finding room for the bridges takes at most about 0.7 ms a frame.
 

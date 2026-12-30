@@ -1,9 +1,11 @@
 // Riverfold: what the tests share.
 #pragma once
+#include "rv/map.h"
 #include "rv/surface.h"
 #include "rv/world.h"
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <thread>
 
@@ -20,6 +22,8 @@ static void Threads(int count, const std::function<void(int)> &work)
 }
 [[maybe_unused]] static void Serial(int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); }
 [[maybe_unused]] static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+/** How new maps are made. Tests that need a certain place, such as a river of the right width, stay on the land where it was found: see the end of CMakeLists.txt. */
+[[maybe_unused]] static uint8_t LandRules() { const char *land = std::getenv("RV_LAND"); return land ? uint8_t(std::atoi(land)) : MapChoices::RULES; }
 static constexpr uint32_t SEED = 20261226;
 static int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
 

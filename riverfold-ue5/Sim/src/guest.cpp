@@ -74,11 +74,11 @@ void Guest::Enter()
 	this->state = State::Entering;
 	auto job = std::make_shared<Job>();
 	this->jobs.push_back(job);
-	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, ticket = this->ticket] {
+	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, ticket = this->ticket, bond = this->bond] {
 		online::Enter e;
 		e.version = version; e.name = name; e.back = ticket.player;
-		if (question.rounds) e.proof = secret::Prove(password, question, "game", &job->reply);
-		if (ticket.player) e.ticket = secret::Prove(secret::TextOf(ticket.key), secret::AskKey(question.once), "ticket");
+		if (question.rounds) e.proof = secret::Prove(password, question, Bound("game", bond), &job->reply);
+		if (ticket.player) e.ticket = secret::Prove(secret::TextOf(ticket.key), secret::AskKey(question.once), Bound("ticket", bond));
 		job->answer = std::move(e);
 		job->done = true;
 	});
@@ -149,7 +149,7 @@ void Guest::Take(ToGuest &message)
 		if (m->question.rounds < this->least || m->question.rounds > secret::MOST_ROUNDS) return;
 		auto job = std::make_shared<Job>();
 		this->jobs.push_back(job);
-		this->aside([job, question = m->question, password = this->second, purpose = this->purpose] {
+		this->aside([job, question = m->question, password = this->second, purpose = Bound(this->purpose, this->bond)] {
 			job->answer = Answered{secret::Prove(password, question, purpose)};
 			job->done = true;
 		});

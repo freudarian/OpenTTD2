@@ -4,6 +4,8 @@
 #include "rvserver/control.h"
 #include "rvserver/plan.h"
 #include "rvui/console.h"
+#include <map>
+#include <chrono>
 #include <condition_variable>
 #include <filesystem>
 #include <list>
@@ -20,6 +22,8 @@ struct Keys {
 bool ReadKeys(const std::filesystem::path &folder, Keys &out); ///< False: the file is damaged. Without a file there are no passwords, and that is good.
 void OwnFile(const std::filesystem::path &file); ///< Makes this file, if it is not there, so that only its owner can open it.
 std::string WriteKeys(const std::filesystem::path &folder, const Keys &keys); ///< Gives what went wrong, or nothing.
+
+bool OwnKey(const std::filesystem::path &folder, rv::secret::Key &out); ///< The lasting key of this server, by which guests know it again. Made once. False: the file cannot be read or written.
 
 /** Chooses a password: "game" to come in, "managers" to look after the game from within, "control" from outside. Empty: none. Gives what is wrong, or nothing. */
 std::string SetKey(Keys &keys, const std::string &which, const std::string &password);
@@ -102,6 +106,10 @@ private:
 	double looked = 0;
 	std::deque<std::pair<uint8_t, std::string>> orders; ///< Typed by managers in the game, for after the update.
 	bool asked = false;                    ///< One of those is being carried out.
+	std::map<std::string, std::string> banned; ///< Names by address, of who was banned since the start.
+	std::set<std::string> files;           ///< Saved games that managers in the game made,
+	int worlds = 0;                        ///< and how often they changed the world, which saves the old one.
+	std::optional<std::chrono::steady_clock::time_point> wrote; ///< When they did that last.
 	int deep = 0;                          ///< Lines of files that call files.
 
 	void Tell(rvui::Voice voice, const std::string &text);
@@ -120,6 +128,7 @@ private:
 	void Stock();
 	rv::online::Aside Aside();
 	void RunFile(const char *name, const rv::online::Person *who);
+	bool MayWrite(const std::string &file);
 	bool Look(const rv::online::Manage &what, const std::string &done);
 	const rv::online::Person *PlayerOf(const std::string &word);
 	uint8_t CompanyOf(const std::string &word);

@@ -204,6 +204,10 @@ en {1} Road Depot
 # to
 en {1} Road Depot {2}
 # to
+en {1} Tram Depot
+# to
+en {1} Tram Depot {2}
+# to
 en needs {1}
 # to
 en Ctrl + {1}
@@ -339,6 +343,10 @@ en A lighthouse
 en tonnes of coal
 # to
 
+# Sim cipher
+en Riverfold
+# to
+
 # Sim economy
 en Has iron ore, waits for coal.
 # to
@@ -354,8 +362,6 @@ en der Kohle
 # to
 
 # Sim multiplayer
-en Riverfold
-# to
 en Anna
 # to
 en removes something
@@ -387,6 +393,10 @@ en mail van
 
 # Sim train
 en Trains cannot stop at {1}: it has no platform.
+# to
+
+# Sim wire
+en Another computer answers there than the one that you were looking for.
 # to
 
 # Sim addon
@@ -985,6 +995,22 @@ en Whether models can still be bought after their last year. Nobody makes parts 
 en Share of the first vehicle
 # to
 en When cargo changes to another vehicle on its way: how much of what the way so far is worth the vehicle gets that brought it, in per cent. The last one gets the rest.
+# to
+en Rivals with road vehicles
+# to
+en Whether companies of the computer may begin new lines with buses, trucks and trams. What they have stays.
+# to
+en Rivals with trains
+# to
+en Whether companies of the computer may begin new railways. What they have stays.
+# to
+en Rivals with ships
+# to
+en Whether companies of the computer may begin new lines with ships. What they have stays.
+# to
+en Rivals with aircraft
+# to
+en Whether companies of the computer may begin new lines with aircraft. What they have stays.
 # to
 en January
 # to
@@ -5270,15 +5296,21 @@ en WSAPoll
 # to
 en reached itself
 # to
+en The line was disturbed. Join again.
+# to
 en line {1} ends: {2}
 # to
 en connect to {1} gives {2}
+# to
+en What answers there is no game of Riverfold, or one of another version.
 # to
 en The other side closed the connection.
 # to
 en line {1}: {2}
 # to
 en This computer does not answer.
+# to
+en What answers there says nothing. It may be another program, or another version of the game.
 # to
 en stops listening, the thread had
 # to
@@ -6736,7 +6768,17 @@ en Play
 # to
 en Go on
 # to
+en Watch
+# to
 en Play as long as you like
+# to
+en See how the world goes on without you
+# to
+en A new company in the same world. Everything is free now.
+# to
+en Go on in Creative
+# to
+en A new company in this world, where everything is free
 # to
 en Best of all games
 # to
@@ -7823,6 +7865,8 @@ en What it made last month
 en Taken away
 # to
 en How much of that somebody collected, in the last year
+# to
+en How far it is from the place that you look at. Click for the nearest first
 # to
 en It closes soon when nobody comes
 # to
@@ -10930,7 +10974,23 @@ en At home others find it by itself, or with
 # to
 en no network
 # to
-en This connection is not encrypted yet. Use it at home, or over a private network (VPN).
+en Invite a friend
+# to
+en Copied. Send it to your friend, who can paste it under "Play together".
+# to
+en Copy the invitation
+# to
+en One word that says where your game is and how to know it. {1}
+# to
+en This computer has no network.
+# to
+en Address at home
+# to
+en The address in the invitation. For somebody outside your home: the one that your router has on the internet, or the one of a VPN. Empty: the one at home
+# to
+en The address that your friend can reach
+# to
+en Everything between the players is encrypted. For somebody outside your home, the router has to let port {1} through to this computer. A password keeps strangers out.
 # to
 en Games at home
 # to
@@ -10944,11 +11004,13 @@ en Play in this game
 # to
 en It has version {1}, and you have {2}.
 # to
-en With an address
+en With an invitation or an address
 # to
-en Join a game by its address, such as 192.168.1.20
+en Invitation or address
 # to
-en The address of the game
+en Join a game with an invitation, or with its address, such as 192.168.1.20
+# to
+en The invitation, or the address of the game
 # to
 en Where you have been
 # to
@@ -12960,11 +13022,15 @@ en Your own game could not come back. Load it again. {1}
 # to
 en There is nothing to get.
 # to
+en Another computer answers there than the last time. If you trust it, forget this game under "Where you have been", and join again.
+# to
 en Guests do not get a file of an add-on. {1}
 # to
 en Start or load a game of your own first.
 # to
 en Your own game is open to others. Close it for them first.
+# to
+en This is no invitation, and no address either. An invitation begins with RF. An address looks like 192.168.1.20 or name.example:28470.
 # to
 en The host offers pictures and sounds of add-ons that you do not have. You can get them in "Play together".
 # to
@@ -13157,6 +13223,16 @@ en Your passengers last month
 en Your mail last month
 # to
 en {1} that came this month
+# to
+en Where people want to go, and cannot
+# to
+en Everybody finds a way to where they want to go.
+# to
+en Travellers
+# to
+en So many would go there each month
+# to
+en As the crow flies
 # to
 en What it thinks
 # to
@@ -13900,6 +13976,8 @@ en Music in Riverfold
 # to
 en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
 # to
+en Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org
+# to
 
 # Game RvReports
 en Program: {1}
@@ -14167,4 +14245,16 @@ en a level ends
 en nobody looks at its world any more
 # to
 en these lines
+# to
+
+# Game RvWorldsTest
+en worlds: {1}, mean {2} s, longest {3} s
+# to
+en {1} of {2} checks are ok
+# to
+en world {1}, {2}: {3} s
+# to
+en a new one
+# to
+en the saved one
 # to

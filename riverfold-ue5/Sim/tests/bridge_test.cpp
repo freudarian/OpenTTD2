@@ -10,6 +10,7 @@ static const Parallel PARALLEL = Threads;
 static World NewWorld(uint32_t seed, int size)
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = size; c.sea = 35;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);

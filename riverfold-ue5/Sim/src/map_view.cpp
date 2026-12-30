@@ -13,15 +13,16 @@ double MapPlan::Between(const std::vector<float> &grid, double x, double y) cons
 	return Lerp(Lerp(a[0], a[1], u), Lerp(b[0], b[1], u), v);
 }
 
+static void SplineShares(double t, double *k) { double s = 1 - t; k[0] = s * s * s / 6; k[1] = (3 * t * t * t - 6 * t * t + 4) / 6; k[3] = t * t * t / 6; k[2] = 1 - k[0] - k[1] - k[3]; }
+
 /** Smooth in height and slope, and never beyond the points of the grid around it. */
 double MapPlan::Spline(const std::vector<float> &grid, double x, double y) const
 {
 	double u = std::clamp((x - this->corner.x) / CELL, 0.0, this->w - 1.001), v = std::clamp((y - this->corner.y) / CELL, 0.0, this->h - 1.001);
 	int i = int(u), j = int(v);
 	u -= i; v -= j;
-	auto weights = [](double t, double *k) { double s = 1 - t; k[0] = s * s * s / 6; k[1] = (3 * t * t * t - 6 * t * t + 4) / 6; k[3] = t * t * t / 6; k[2] = 1 - k[0] - k[1] - k[3]; };
 	double kx[4], ky[4];
-	weights(u, kx); weights(v, ky);
+	SplineShares(u, kx); SplineShares(v, ky);
 	double sum = 0;
 	for (int b = 0; b < 4; b++) {
 		const float *row = grid.data() + size_t(std::clamp(j + b - 1, 0, this->h - 1)) * this->w;
@@ -42,6 +43,66 @@ double MapPlan::Land(double x, double y) const
 }
 
 double MapPlan::Height(double x, double y) const { return this->Shaped(x, y, this->Land(x, y)); }
+
+void MapPlan::Heights(int x0, int y0, int size, float *out) const
+{
+	/* The same sums as in Spline and Between. What is the same for all metres of a row or a column is done once. */
+	struct Along { int i; double u, k[4]; };
+	std::vector<Along> xs(static_cast<size_t>(size));
+	for (int n = 0; n < size; n++) {
+		Along &a = xs[size_t(n)];
+		a.u = std::clamp((x0 + n - this->corner.x) / CELL, 0.0, this->w - 1.001);
+		a.i = int(a.u); a.u -= a.i;
+		SplineShares(a.u, a.k);
+	}
+	struct Row { int j = -1; std::vector<double> of; };
+	std::array<Row, 4> smooth;
+	std::array<Row, 2> straight;
+	auto spline = [&](int j) -> const double * {
+		Row &r = smooth[size_t(j & 3)];
+		if (r.j == j) return r.of.data();
+		r.j = j; r.of.resize(xs.size());
+		const float *row = this->height.data() + size_t(j) * this->w;
+		for (size_t n = 0; n < xs.size(); n++) {
+			const auto &[i, u, kx] = xs[n];
+			double line = 0;
+			if (i >= 1 && i + 2 < this->w) line = kx[0] * row[i - 1] + kx[1] * row[i] + kx[2] * row[i + 1] + kx[3] * row[i + 2];
+			else for (int a = 0; a < 4; a++) line += kx[a] * row[std::clamp(i + a - 1, 0, this->w - 1)];
+			r.of[n] = line;
+		}
+		return r.of.data();
+	};
+	auto between = [&](int j) -> const double * {
+		Row &r = straight[size_t(j & 1)];
+		if (r.j == j) return r.of.data();
+		r.j = j; r.of.resize(xs.size());
+		const float *row = this->bumps.data() + size_t(j) * this->w;
+		for (size_t n = 0; n < xs.size(); n++) r.of[n] = Lerp(row[xs[n].i], row[xs[n].i + 1], xs[n].u);
+		return r.of.data();
+	};
+	const NoiseRow wide(x0, size, 88, this->choices.seed + 101), small(x0, size, 35, this->choices.seed + 102);
+	std::vector<double> bumps_wide(xs.size()), bumps_small(xs.size());
+	for (int m = 0; m < size; m++) {
+		const double y = y0 + m;
+		wide.Fill(y, bumps_wide.data()); small.Fill(y, bumps_small.data());
+		double v = std::clamp((y - this->corner.y) / CELL, 0.0, this->h - 1.001), ky[4];
+		const int j = int(v), bj = int(std::floor((y - this->corner.y) / 64));
+		v -= j;
+		SplineShares(v, ky);
+		const double *rows[4];
+		for (int b = 0; b < 4; b++) rows[b] = spline(std::clamp(j + b - 1, 0, this->h - 1));
+		const double *low = between(j), *high = between(j + 1);
+		for (int n = 0; n < size; n++) {
+			const double x = x0 + n;
+			double z = 0;
+			for (int b = 0; b < 4; b++) z += ky[b] * rows[b][n];
+			const double bump = Lerp(low[n], high[n], v);
+			if (bump > 0) z += bump * (bumps_wide[size_t(n)] + 0.42 * bumps_small[size_t(n)]) * SmoothStep(0, 5, std::abs(z));
+			if (const int bi = int(std::floor((x - this->corner.x) / 64)); bi >= 0 && bj >= 0 && bi < this->bw && bj < this->bh) if (const size_t b = size_t(bj) * this->bw + bi; this->bucket_start[b] != this->bucket_start[b + 1]) z = this->Shaped(x, y, z);
+			*out++ = float(z);
+		}
+	}
+}
 
 /** The land with the banks and beds of rivers. */
 double MapPlan::Shaped(double x, double y, double z) const
@@ -195,7 +256,10 @@ double MapPlan::SnowAt(double x, double y, double z, double winter, double low) 
 	if (this->snow_line > 1e8) return 0;
 	const uint32_t s = this->choices.seed;
 	double range = this->SnowRange(), broad = Noise(x / 1500, y / 1500, s + 113), small = Noise(x / 92, y / 92, s + 112);
-	double over = (z - this->snow_line) / range + 0.8 * broad + 0.3 * small + 1.6 * winter;
+	/* On level land every small bump of the noise would show as a spot. */
+	const double spots = this->choices.rules < 7 ? 0.3 : 0.3 * Clamp01((this->highest - 40) / 160);
+	double over = (z - this->snow_line) / range + 0.8 * broad + spots * small + 1.6 * winter;
+	if (this->choices.rules >= 7) over += 0.5 * (0.3 - spots) * Noise(x / 420, y / 420, s + 115);
 	if (const double down = Lower(winter, low); down > 0) over += down * (this->snow_line / range + 3);
 	return SmoothStep(-0.35, 0.35, over);
 }
@@ -257,6 +321,7 @@ Ground MapPlan::GroundAt(double x, double y, double z) const
 	/* Woods like wet land and slopes that nobody ploughs. */
 	double many = c.trees == Amount::None ? -9 : c.trees == Amount::Few ? -0.26 : c.trees == Amount::Normal ? 0 : 0.26;
 	double woods = 0.75 * broad + 0.42 * patch + 0.18 * small + 0.75 * (wet - 0.5) + 0.9 * std::min(slope, 0.35) - 0.10 + many;
+	if (c.rules >= 7 && c.relief == Relief::Flat && c.trees != Amount::None) woods += 0.13 + 0.25 * broad; // There are no slopes for them, so they stand in larger woods.
 	if (!this->dry.empty()) woods += 0.9 * g.jungle - 0.22 - 1.4 * g.desert * SmoothStep(25, 130, river);
 	double line = c.climate == Climate::North ? this->snow_line + this->highest * 0.30 : 420 + 90 * broad;
 	double top = 1 - SmoothStep(line, line + 80, z);

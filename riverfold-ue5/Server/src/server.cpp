@@ -23,6 +23,7 @@ namespace {
 constexpr size_t MOST_LOG = 50u << 20;     ///< Bytes of the file.
 constexpr size_t MOST_KEPT = 1u << 20;     ///< Bytes that wait for the screen.
 constexpr const char *AUTOSAVE = "autosave-";
+static constexpr int MANAGER_FILES = 20; ///< So many saved games may managers in the game make while the server runs.
 
 std::string Joined(const std::vector<std::string> &words, size_t from) { std::string s; for (size_t i = from; i < words.size(); i++) s += (i > from ? " " : "") + words[i]; return s; }
 bool IsNumber(const std::string &text) { return !text.empty() && text.size() < 10 && std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; }); }
@@ -62,7 +63,8 @@ const std::vector<Server::Word> &Server::Words()
 		{"remove", "remove anna, or remove anna because of the noise", "Sends a player away, who may come back"},
 		{"ban", "ban anna", "Sends a player away, and lets nobody in from that address any more"},
 		{"bans", "bans", "The addresses that may not come in"},
-		{"allow", "allow 192.168.1.20", "Lets an address in again"},
+		{"allow", "allow 192.168.1.20, or allow 1", "Lets an address in again, or a number of bans"},
+		{"invite", "invite 203.0.113.5, or invite name.example:28470", "One word for players: where this server is, and how to know that it is this one"},
 		{"pause", "pause", "Time stands still"},
 		{"resume", "resume", "Time goes on"},
 		{"speed", "speed 200", "How fast time goes, in per cent: 25 to 1000"},
@@ -194,6 +196,9 @@ std::string Server::Begin()
 	fs::create_directories(this->folder / "saves", error);
 	if (error) return "The folder for saved games cannot be made.";
 	if (!ReadKeys(this->folder, this->keys)) return "The file \"passwords\" is damaged. Remove it, and choose new passwords.";
+	secret::Key own;
+	if (!OwnKey(this->folder, own)) return "The file \"computer key\" cannot be used. Remove it: then players are told once that this is another computer.";
+	this->wire.Own(own);
 	/* The door first: when another server has it, nothing needs to be loaded. */
 	if (const std::string no = this->wire.Listen(uint16_t(this->plan.port)); !no.empty()) return "Port " + std::to_string(this->plan.port) + ": " + no;
 	this->wire.Deaf();
@@ -286,7 +291,7 @@ void Server::Open(std::unique_ptr<World> world, const std::vector<uint8_t> &book
 		if (const std::string no = this->beacon->Begin(this->wire.Port()); !no.empty()) { this->beacon = nullptr; this->Wrong("Computers at home do not see this server in their list: " + no + " Its address works."); }
 	}
 	const std::string own = on::OwnAddress();
-	this->Tell(Voice::Good, "\"" + this->plan.name + "\" is open on port " + std::to_string(this->wire.Port()) + (own.empty() ? "" : ". At home its address is " + own + ":" + std::to_string(this->wire.Port())) + (this->keys.game.Closed() ? ". It has a password." : ". It has no password."));
+	this->Tell(Voice::Good, "\"" + this->plan.name + "\" is open on port " + std::to_string(this->wire.Port()) + (own.empty() ? "" : ". At home its address is " + own + ":" + std::to_string(this->wire.Port())) + (this->keys.game.Closed() ? ". It has a password." : ". It has no password.") + (own.empty() ? "" : " For players from outside, type: invite, and the address that they can reach."));
 }
 
 /** Pictures and sounds of the add-ons, for guests who want them. */
@@ -357,7 +362,7 @@ void Server::Update(double seconds)
 	if (this->over) return;
 	if (this->next) { this->Change(); this->Flush(); return; }
 	this->wire.Poll({
-		[&](uint32_t line, std::string address) { this->host->Connected(line, std::move(address)); },
+		[&](uint32_t line, std::string address) { this->host->Connected(line, std::move(address), this->wire.Bond(line)); },
 		[&](uint32_t line, const uint8_t *bytes, size_t count) { this->host->Received(line, bytes, count); },
 		[&](uint32_t line, std::string) { this->host->Gone(line); }});
 	/* Nothing has happened since the last save: then the next one is not needed. */
@@ -523,6 +528,20 @@ void Server::Password(const std::string &text)
 	if (which == "control" && this->plan.control) this->OpenControl(); // Who was in has to come in again.
 }
 
+/** A manager in the game may not fill the disk of the owner: a pause after each file, and not more than so many of them. @param file Its name, empty when it goes round. */
+bool Server::MayWrite(const std::string &file)
+{
+	if (!this->asked) return true;
+	const auto now = std::chrono::steady_clock::now();
+	const int64_t left = this->wrote ? 60 - std::chrono::duration_cast<std::chrono::seconds>(now - *this->wrote).count() : 0;
+	if (left > 0) { this->Wrong("The last one was just now. It can be done again in " + Many(left, "second", "seconds") + "."); return false; }
+	const bool again = file == "open" || file == "new";
+	if (!file.empty() && (again || !this->files.contains(file)) && int(this->files.size()) + this->worlds >= MANAGER_FILES) { this->Wrong("The managers have made " + std::to_string(MANAGER_FILES) + " saved games since the server started. More of them can only be made at the server itself."); return false; }
+	if (again) this->worlds++; else if (!file.empty()) this->files.insert(file);
+	this->wrote = now;
+	return true;
+}
+
 bool Server::Run(const std::vector<std::string> &words, const std::string &, bool here)
 {
 	using What = on::Manage::What;
@@ -574,14 +593,35 @@ bool Server::Run(const std::vector<std::string> &words, const std::string &, boo
 		const std::string name = p->name, address = this->host->AddressOf(id);
 		if (word == "watch") this->Look({What::OnlyWatch, id, 0, "", {}}, name + " watches now.");
 		else if (word == "move") { if (const uint8_t to = this->CompanyOf(Joined(words, 2))) this->Look({What::Seat, id, to, "", {}}, ""); }
-		else this->Look({word == "ban" ? What::Ban : What::Remove, id, 0, Joined(words, 2), {}}, word == "ban" ? "Nobody comes in from " + address + " any more. To change that: allow " + address : "");
+		else this->Look({word == "ban" ? What::Ban : What::Remove, id, 0, Joined(words, 2), {}}, word != "ban" ? "" : this->asked ? name + " may not come in any more. To change that: bans, and then allow with the number." : "Nobody comes in from " + address + " any more. To change that: allow " + address);
+		if (word == "ban") this->banned[address] = name;
 		this->touched = true;
 	} else if (word == "bans") {
-		for (const std::string &a : this->host->Banned()) this->Say(a);
-		if (this->host->Banned().empty()) this->Say("Everybody may come in.");
+		size_t n = 0;
+		const std::set<std::string> all = this->host->Banned();
+		for (const std::string &a : all) {
+			const auto name = this->banned.find(a);
+			this->Say(std::to_string(++n) + ". " + (name != this->banned.end() ? name->second : this->asked ? "Somebody from before this server started" : "") + (this->asked ? "" : (name != this->banned.end() ? ", from " : "") + a));
+		}
+		if (all.empty()) this->Say("Everybody may come in.");
 	} else if (word == "allow") {
 		if (more != 1) return usage();
-		if (this->Look({What::LiftBan, 0, 0, words[1], {}}, words[1] + " may come in again.")) this->touched = true;
+		std::string address = words[1], name = words[1];
+		if (IsNumber(address)) { // As in bans.
+			const std::set<std::string> all = this->host->Banned();
+			const size_t n = size_t(NumberIn(address));
+			if (!n || n > all.size()) { this->Wrong("There is no number " + address + ". Type bans to see them."); return true; }
+			address = *std::next(all.begin(), ptrdiff_t(n - 1));
+			const auto known = this->banned.find(address);
+			name = known != this->banned.end() ? known->second : this->asked ? "Number " + words[1] : address;
+		}
+		if (this->Look({What::LiftBan, 0, 0, address, {}}, name + " may come in again.")) this->touched = true;
+	} else if (word == "invite") {
+		std::string at = more ? words[1] : on::OwnAddress(), host;
+		uint16_t port = 0;
+		if (more > 1 || !on::ReadAddress(at, host, port)) return usage();
+		if (port == on::PORT && this->wire.Port() != on::PORT) at = (host.find(':') != std::string::npos ? "[" + host + "]" : host) + ":" + std::to_string(this->wire.Port());
+		this->Say(on::Invitation(at, this->wire.Mark()) + "  (for " + at + (on::AtHome(at) ? ", only at home)" : ")"));
 	} else if (word == "pause") this->Look({What::Pause, 0, 1, "", {}}, "Time stands still.");
 	else if (word == "resume") this->Look({What::Pause, 0, 0, "", {}}, this->plan.empty_pause && this->host->People().empty() ? "Time goes on as soon as somebody plays." : "Time goes on.");
 	else if (word == "speed") {
@@ -623,6 +663,7 @@ bool Server::Run(const std::vector<std::string> &words, const std::string &, boo
 		}
 		if (all.empty()) this->Say("Nobody has done anything since the server started.");
 	} else if (word == "save") {
+		if (!this->MayWrite(more ? rvui::GameLoop::FileFor(rest) : "")) return true;
 		if (more) {
 			this->save_file = rvui::GameLoop::FileFor(rest); this->save_name = rest;
 			if (this->save_file.empty() || rest.size() > 100 || this->save_file.starts_with(AUTOSAVE)) { this->save_file.clear(); this->save_name.clear(); this->Wrong("This name is not possible for a saved game."); return true; }
@@ -637,12 +678,14 @@ bool Server::Run(const std::vector<std::string> &words, const std::string &, boo
 		std::string file;
 		for (const Saved &s : this->Saves()) if (file.empty() && (rvui::Lower(s.card.name) == low || rvui::Lower(s.file) == low)) file = s.problem.empty() ? s.file : "";
 		if (file.empty()) { this->Wrong("There is no saved game \"" + rest + "\" that can be opened. Type saves to see them."); return true; }
+		if (!this->MayWrite("open")) return true;
 		/* What the save of now may not write over. */
 		if (file.starts_with(AUTOSAVE)) this->slot = int(NumberIn(Cut(file, std::string(AUTOSAVE).size())));
 		this->next = Next{false, file};
 		this->Say("The server opens it now. The players can come back in a moment.");
 	} else if (word == "new") {
 		if (more > 1 || (more && (!IsNumber(rest) || !NumberIn(rest)))) return usage();
+		if (!this->MayWrite("new")) return true;
 		std::ifstream in(this->folder / "server.txt", std::ios::binary);
 		if (in) {
 			Plan fresh;

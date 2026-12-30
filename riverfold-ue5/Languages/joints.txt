@@ -110,6 +110,8 @@ en Dense {1}%
 en {1} Depot
 en {1} Road Depot
 en {1} Road Depot {2}
+en {1} Tram Depot
+en {1} Tram Depot {2}
 en needs {1}
 en Ctrl + {1}
 en Shift + {1}

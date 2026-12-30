@@ -17,21 +17,55 @@ constexpr int REGION_HALF = 16000;                 ///< The region runs from -16
 constexpr int TILE = 64;                           ///< Edited land is kept in tiles of 64 m, with a height for each metre.
 constexpr int TILE_COUNT = 2 * REGION_HALF / TILE; ///< Tiles along one side.
 
-/** Heights that differ from the generated land. Never changed once it is in the map, so other threads can read it. */
-struct LandTile {
-	std::array<float, TILE * TILE> height;
-	std::array<uint8_t, TILE * TILE> keep; ///< 255 below a road or track, where brushes do nothing.
+struct LandWork;
+class LandTile;
+using TilePtr = std::shared_ptr<const LandTile>;
+
+/** Heights that differ from the generated land. Never changed once it is in the map, so other threads can read it.
+ * Heights lie on steps of 4 mm, also those that nobody changed: large cities change half the map, so a tile has to be small. */
+class LandTile {
+public:
+	static constexpr int STEPS = 256;       ///< Steps in a metre.
+	static constexpr float HIGHEST = 8000;  ///< And as deep.
 	/** The level of water that did not come from the map: canals and floods. BY_MAP: as the map says. DRY: none, though the map would have some. Null: BY_MAP everywhere. */
 	using Levels = std::array<float, TILE * TILE>;
-	std::shared_ptr<const Levels> water;
 	static constexpr float BY_MAP = 1e9f, DRY = -1e9f;
+
+	/** @param like What it was before. What is still the same is kept only once. */
+	explicit LandTile(const LandWork &from, const LandTile *like = nullptr);
+
+	static int32_t StepOf(double height);
+	/** What a height becomes when it is kept. */
+	static float Kept(double height) { return float(StepOf(height)) * (1.0f / STEPS); }
+	int32_t Step(int i) const { return this->low + (this->wide ? (*this->wide)[size_t(i)] : int32_t(this->above[size_t(i)])); }
+	float Height(int i) const { return float(this->Step(i)) * (1.0f / STEPS); }
+	uint8_t Keep(int i) const { return this->keep ? (*this->keep)[size_t(i)] : uint8_t(0); } ///< 255 below a road or track, where brushes do nothing.
+	bool Free() const { return !this->keep; } ///< Brushes work everywhere.
+	bool Goes(float below) const { return float(this->low) * (1.0f / STEPS) < below; } ///< Whether some of it lies lower than that.
+	bool SameHeights(const LandTile &o) const;
+	bool SameKeep(const LandTile &o) const { return this->keep == o.keep || (this->keep && o.keep && *this->keep == *o.keep); }
+
+	std::shared_ptr<const Levels> water;
+
+private:
+	int32_t low = 0;                          ///< The lowest height.
+	std::array<uint16_t, TILE * TILE> above;  ///< Steps above it.
+	std::shared_ptr<const std::array<int32_t, TILE * TILE>> wide; ///< In place of those, when more than 256 m lie between the highest and the lowest.
+	std::shared_ptr<const std::array<uint8_t, TILE * TILE>> keep;  ///< Null: 0 everywhere.
+};
+
+struct LandWork {
+	std::array<float, TILE * TILE> height;
+	std::array<uint8_t, TILE * TILE> keep;
+	std::shared_ptr<const LandTile::Levels> water;
+	TilePtr old; ///< What it was made from.
 };
 
 struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
-using TilePtr = std::shared_ptr<const LandTile>;
-/** One tile in few bytes: only what differs from the map. */
-void SaveTile(Saver &s, const MapPlan &map, int tile, const LandTile &land);
-bool LoadTile(Loader &l, const MapPlan &map, int tile, LandTile &land);
+/** Every so many tiles in few bytes: only what differs from the map. */
+void SaveLand(Saver &s, const MapPlan &map, const std::vector<std::pair<int, TilePtr>> &tiles, size_t first, size_t step);
+/** Reads them, also those of older versions. False when something is damaged. */
+bool LoadLand(Loader &l, const MapPlan &map, std::vector<std::pair<int, TilePtr>> &tiles);
 struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the land is as it was generated.
 LandRect TileRect(int tile);
 struct Triangle { Vec3 a, b, c; };
@@ -104,8 +138,9 @@ public:
 	 * Use a brush for a short time. The result does not depend on the number of frames in that time.
 	 * @param level Height for Brush::Flatten, see Brush for the others.
 	 * @param log Gets each tile that changed.
+	 * @param when Another number each time. Changes smaller than one step of the land then happen now and then, so that slow brushes work too.
 	 */
-	void Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp = {});
+	void Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp = {}, uint32_t when = 0);
 
 	/** Fits the land to roads and tracks. Ground below other roads and tracks stays as it is. */
 	void Shape(const std::vector<Corridor> &corridors, const Parallel &parallel, std::vector<LandChange> &log);
@@ -145,8 +180,9 @@ public:
 
 private:
 	TilePtr Find(int tx, int ty) const;
-	std::shared_ptr<LandTile> CopyOrGenerate(int tx, int ty) const;
+	std::shared_ptr<LandWork> CopyOrGenerate(int tx, int ty) const;
 	void Put(int tile, TilePtr now, std::vector<LandChange> &log);
+	void Put(int tile, const LandWork &now, std::vector<LandChange> &log);
 
 	uint32_t seed;
 	std::shared_ptr<const MapPlan> map;

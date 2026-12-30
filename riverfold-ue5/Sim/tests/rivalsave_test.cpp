@@ -17,6 +17,7 @@ static void Play(uint32_t seed, int size, int sea, int nature, bool rich, int64_
 {
 	constexpr int GOES_ON = 200, TOGETHER = 3;
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = size; c.sea = uint8_t(sea); c.first_year = 1955;
 	if (sea > 40) c.rivers = c.lakes = Amount::Many;
 	NewGame g;

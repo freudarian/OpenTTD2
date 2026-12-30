@@ -306,7 +306,7 @@ int main(int argc, char **argv)
 		/* A world as a new game has it: towns, industries, and nobody at work yet. */
 		if (!w) {
 			MapChoices c;
-			c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : 5; c.width = c.depth = 8;
+			c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : std::string(argv[1]).ends_with("train") ? 6 : 5; c.width = c.depth = 8;
 			NewGame g;
 			g.map = MapPlan::Make(c, Threads);
 			g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;

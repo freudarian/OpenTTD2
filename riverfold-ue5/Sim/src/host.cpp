@@ -145,12 +145,13 @@ void Host::Refresh()
 
 /* ---------------------------------------------------------------- Somebody comes */
 
-void Host::Connected(uint32_t line, std::string address)
+void Host::Connected(uint32_t line, std::string address, const secret::Key &bond)
 {
 	Visitor &g = this->guests[line];
 	g = {};
 	g.line = line;
 	g.address = std::move(address);
+	g.bond = bond;
 	g.since = g.heard = this->now;
 	size_t strangers = 0, same = 0;
 	for (auto &[n, o] : this->guests) if (!o.over && o.stage == Stage::Stranger) { strangers++; same += o.address == g.address; }
@@ -203,7 +204,7 @@ void Host::On(Visitor &g, Enter &m)
 	secret::Key reply{};
 	if (this->lock.Closed()) {
 		if (int wait = this->TriedToo(g.address)) { this->Dismiss(g, End::Wait, "Too many wrong passwords. Try again in " + std::to_string(wait) + " seconds."); return; }
-		if (!secret::Opens(this->lock, g.question, m.proof, "game", &reply)) { this->WrongPassword(g.address); this->Dismiss(g, End::Password, "This password is not right."); return; }
+		if (!secret::Opens(this->lock, g.question, m.proof, Bound("game", g.bond), &reply)) { this->WrongPassword(g.address); this->Dismiss(g, End::Password, "This password is not right."); return; }
 		this->tries.erase(g.address);
 	}
 	auto &accounts = this->book.accounts;
@@ -211,7 +212,7 @@ void Host::On(Visitor &g, Enter &m)
 	/* Somebody who was here before. */
 	uint8_t player = 0;
 	bool known = false;
-	if (auto a = accounts.find(m.back); m.back && m.back != this->me && a != accounts.end() && secret::Opens(a->second.ticket, secret::AskKey(g.question.once), m.ticket, "ticket")) {
+	if (auto a = accounts.find(m.back); m.back && m.back != this->me && a != accounts.end() && secret::Opens(a->second.ticket, secret::AskKey(g.question.once), m.ticket, Bound("ticket", g.bond))) {
 		player = m.back;
 		known = true;
 		if (Visitor *old = connected(player)) this->Dismiss(*old, End::Left, "You came in again from another place.");
@@ -388,7 +389,7 @@ void Host::On(Visitor &g, Answered &m)
 	if (g.asked != MANAGER && gate == this->book.gates.end()) { this->Refuse(g, 0, "This company does not exist."); return; }
 	const secret::Lock &l = g.asked == MANAGER ? this->manager_lock : gate->second.lock;
 	if (int wait = this->TriedToo(g.address)) { this->Refuse(g, 0, "Too many wrong passwords. Try again in " + std::to_string(wait) + " seconds."); return; }
-	if (!secret::Opens(l, g.question, m.proof, g.asked == MANAGER ? "manager" : "company " + std::to_string(g.asked))) {
+	if (!secret::Opens(l, g.question, m.proof, Bound(g.asked == MANAGER ? "manager" : "company " + std::to_string(g.asked), g.bond))) {
 		this->WrongPassword(g.address);
 		if (g.asked == MANAGER && this->on_note) this->on_note(this->book.accounts[g.player].name + " (" + g.address + ") gave a wrong password for managers.");
 		this->Refuse(g, 0, "This password is not right.");
