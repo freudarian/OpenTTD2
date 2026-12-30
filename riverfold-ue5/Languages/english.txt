@@ -150,6 +150,8 @@ en {1} point
 # to
 en {1} passengers
 # to
+en {1} animals
+# to
 en {1} passenger
 # to
 en {1} houses
@@ -199,6 +201,8 @@ en Strength {1}%
 en Dense {1}%
 # to
 en {1} Depot
+# to
+en {1} Depot {2}
 # to
 en {1} Road Depot
 # to
