@@ -161,6 +161,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			}
 			else if (B.Value == 5) FGenericPlatformMisc::RequestExit(false);
 			else if (B.Value == 4) bMenu = false;
+			else if (B.Value >= 6 && B.Value <= 8) ShowShelf(B.Value == 6 ? rvui::Window::Languages : B.Value == 7 ? rvui::Window::AddOns : rvui::Window::Settings); // The last two are for the next game.
 			else if (B.Value == 9) { bMenu = true; OpenSheet(RvNoSheet); }
 			break;
 		case ERvAct::NewSet:
@@ -177,6 +178,9 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 6: Fresh.bCreative = Is != 0; break;
 				default: Fresh.Seed = FMath::RandRange(1, 99999);
 			}
+			/* The window with all rules may be open beside it. */
+			ShelfRules(true);
+			for (int32 i = 0; i < Panes.Num(); i++) if (Panes[i].bShelf) SendUi(i);
 			break;
 		}
 		case ERvAct::NewStart: Tell(TEXT("Making the world..."), true); ARvWorld::StartNew(this, Fresh); break;
@@ -228,16 +232,16 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 TArray<FString> ARvHud::Wrap(const FString& Text, float Wide, UFont* Font, float Scale)
 {
 	TArray<FString> Words, Lines;
-	Text.ParseIntoArray(Words, TEXT(" "));
+	RvSay(Text).ParseIntoArray(Words, TEXT(" ")); // The whole sentence in the language of the player, and after that its pieces as they are.
 	FString Line;
 	for (const FString& Word : Words)
 	{
 		const FString Longer = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
 		float W = 0, H = 0;
-		GetTextSize(Longer, W, H, Font, Scale);
-		if (W > Wide && !Line.IsEmpty()) { Lines.Add(Line); Line = Word; } else Line = Longer;
+		GetTextSize(RvAsIs(Longer), W, H, Font, Scale);
+		if (W > Wide && !Line.IsEmpty()) { Lines.Add(RvAsIs(Line)); Line = Word; } else Line = Longer;
 	}
-	if (!Line.IsEmpty()) Lines.Add(Line);
+	if (!Line.IsEmpty()) Lines.Add(RvAsIs(Line));
 	return Lines;
 }
 
@@ -258,16 +262,18 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	if (P.bMenu)
 	{
 		/* The main menu, over the world that goes on behind it. */
-		const float Mw = 300 * S, Mh = 350 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
+		const float Mw = 300 * S, Mh = 390 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
 		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 		DrawRect(Back, Mx, My, Mw, Mh);
 		DrawText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
-		const TCHAR* Lines[] = {TEXT("Continue the last save"), TEXT("New game"), TEXT("Sound, music and saved games"), TEXT("Save and quit"), TEXT("Back to the game"), TEXT("Quit without saving")};
-		const int32 Order[] = {0, 1, 2, 4, 3, 5};
-		for (int32 i = 0; i < 6; i++)
+		const TCHAR* Lines[] = {TEXT("Continue the last save"), TEXT("New game"), TEXT("Sound, music and saved games"), TEXT("Save and quit"), TEXT("Back to the game"), TEXT("Quit without saving"), TEXT("Language")};
+		const int32 Order[] = {0, 1, 2, 6, 4, 3, 5};
+		for (int32 i = 0; i < 7; i++)
 		{
 			float Bx = Mx + 28 * S;
-			Button(P, Lines[Order[i]], Bx, My + (88 + i * 40 + (i >= 4 ? 12 : 0)) * S, S * 1.25f, ERvAct::Menu, Order[i], false, true);
+			const float By = My + (88 + i * 40 + (i >= 5 ? 12 : 0)) * S;
+			if (Order[i] == 6) { Icon(int32(art::Icon::Language), Bx, By + 2 * S, 26 * S); Bx += 32 * S; } // Also for who cannot read the word.
+			Button(P, Lines[Order[i]], Bx, By, S * 1.25f, ERvAct::Menu, Order[i], Order[i] == 6 && P.Shows(rvui::Window::Languages), true);
 		}
 		return;
 	}
@@ -314,7 +320,7 @@ void ARvHud::DrawNames(ARvPlayer& P, float S)
 	};
 	/* The largest towns first: a smaller one gives way. */
 	if (GRvTaste.tags[size_t(rvui::Tag::Towns)]) for (const FRvTownInfo& T : Now.Books->Towns)
-		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); Far > 350 && Far < 5000 + T.People * 14.0) Name(FString::Printf(TEXT("%s  %s"), *T.Name, *Count(T.People)), T.Place, 45, S, Ink, ERvAct::Town, T.Id);
+		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); Far > 350 && Far < 5000 + T.People * 14.0) Name(RvAsIs(T.Name + TEXT("  ") + RvStyled(Count(T.People))), T.Place, 45, S, Ink, ERvAct::Town, T.Id);
 	if (GRvTaste.tags[size_t(rvui::Tag::Stations)]) for (const FRvStationInfo& T : Now.Infos->Stations)
 		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); T.Company == 1 && Far > 120 && Far < 4500) Name(T.Name, T.Place, 22, 0.95f * S, Gold, ERvAct::Station, T.Id);
 }
@@ -340,7 +346,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 	{
 		case RvNew:
 		{
-			Open(TEXT("New game"), 330);
+			Open(TEXT("New game"), 360);
 			auto Row = [&](const TCHAR* Title, int32 Field, int32 Now, std::initializer_list<TPair<const TCHAR*, int32>> Picks) {
 				Say(Title, Ink);
 				float Bx = X + 110 * S;
@@ -363,6 +369,14 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Count(TEXT("Rivals"), 4, P.Fresh.Rivals, 1, FString::FromInt(P.Fresh.Rivals));
 			Row(TEXT("Rivals are"), 5, P.Fresh.Skill, {{TEXT("Easy"), 0}, {TEXT("Normal"), 1}, {TEXT("Hard"), 2}});
 			Row(TEXT("Money"), 6, P.Fresh.bCreative ? 1 : 0, {{TEXT("Counts"), 0}, {TEXT("Free building"), 1}});
+			{
+				Say(TEXT("More"), Ink);
+				float Mx = X + 110 * S;
+				const int32 Count = RvAddOnCount();
+				Button(P, Count ? FString::Printf(TEXT("Add-ons: %d"), Count) : FString(TEXT("Add-ons")), Mx, Y - 3 * S, S, ERvAct::Menu, 7, P.Shows(rvui::Window::AddOns), true);
+				Button(P, TEXT("All rules"), Mx, Y - 3 * S, S, ERvAct::Menu, 8, P.Shows(rvui::Window::Settings), true);
+				Y += 30 * S;
+			}
 			Say(FString::Printf(TEXT("World number %d"), P.Fresh.Seed), Ink);
 			float Bx = X + 170 * S;
 			Button(P, TEXT("Another"), Bx, Y - 3 * S, S, ERvAct::NewSet, 7 << 20, false, true);
@@ -376,7 +390,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 		{
 			const TArray<FRvSaved>& Saved = SavedGames();
 			const int32 Num = FMath::Min(10, Saved.Num());
-			Open(TEXT("Game"), 434 + FMath::Max(1, Num) * 28);
+			Open(TEXT("Game"), 464 + FMath::Max(1, Num) * 28);
 			Say(TEXT("Sound and music"), Gold, 0, 1.05f);
 			Say(TEXT("Works at once and is remembered."), Dim, 170, 0.9f);
 			Y += 26 * S;
@@ -412,6 +426,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				float Bx = X + 170 * S;
 				Button(P, RvWithKey(TEXT("Keys"), rvui::Deed::Help), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Keys), false, true);
 				Button(P, RvWithKey(TEXT("Mouse, money, units and rules"), rvui::Deed::Settings), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Settings), false, true);
+				Button(P, TEXT("Language"), Bx, Y - 3 * S, S, ERvAct::Menu, 6, false, true);
 			}
 			Y += 34 * S;
 			Say(TEXT("This game"), Gold, 0, 1.05f);
@@ -421,7 +436,9 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Button(P, TEXT("Rivals"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Rivals), false, true);
 				Button(P, TEXT("Creative"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Creative), false, true);
 				Button(P, TEXT("Scenario editor"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Scenario), false, true);
+				Bx = X + 170 * S; Y += 30 * S;
 				Button(P, TEXT("Scripts"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Scripts), false, true);
+				Button(P, TEXT("Add-ons"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::AddOns), false, true); // Those of this game: they are chosen before it begins.
 			}
 			Y += 40 * S;
 			Say(TEXT("Saved games"), Gold, 0, 1.05f);
@@ -458,7 +475,7 @@ void ARvHud::DrawPaper(ARvPlayer& P, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	const FLinearColor Print(0.05f, 0.04f, 0.03f);
 	const float W = 460 * S, X = Canvas->ClipX - W - 14 * S;
-	const TArray<FString> Head = Wrap(Str(P.Paper->headline), W - 40 * S, Font, 1.6f * S), Lines = Wrap(Str(P.Paper->text), W - 40 * S, Font, 1.05f * S);
+	const TArray<FString> Head = Wrap(RvOwn(Str(P.Paper->headline)), W - 40 * S, Font, 1.6f * S), Lines = Wrap(RvOwn(Str(P.Paper->text)), W - 40 * S, Font, 1.05f * S);
 	const float High = (128 + Head.Num() * 31 + Lines.Num() * 22) * S;
 	float Y = Canvas->ClipY - 130 * S - High;
 	auto Middle = [&](const FString& T, float Size) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); DrawText(T, Print, X + (W - Tw) / 2, Y, Font, Size * S); };
@@ -470,7 +487,7 @@ void ARvHud::DrawPaper(ARvPlayer& P, float S)
 	Y += 32 * S;
 	DrawRect(Print, X + 16 * S, Y, W - 32 * S, 2 * S);
 	Y += 4 * S;
-	Middle(Str(P.Paper->date), 0.9f);
+	Middle(RvOwn(Str(P.Paper->date)), 0.9f);
 	Y += 20 * S;
 	DrawRect(Print, X + 16 * S, Y, W - 32 * S, 1 * S);
 	Y += 10 * S;

@@ -155,11 +155,11 @@ void ARvPlayer::Play(float Delta)
 	if (SinceSave > 600 && !bTest && !bChain) { SinceSave = 0; World->Save(FString::Printf(TEXT("autosave-%d"), ++Saves % 3 + 1)); }
 	if (bAway) { PlaceCamera(Delta); return; }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
-	if (Hit(EKeys::Escape) && bMenu) bMenu = false;
+	if (Hit(EKeys::Escape) && bMenu && !Panes.Num()) bMenu = false; // A window over the menu closes first.
 	else if (Hit(EKeys::Escape) && bHidden) bHidden = false;
 	else if (Hit(EKeys::Escape) && DropLoad()) {}
 	else if (Hit(EKeys::Escape) && (bUiAsked || bHand) && EscapeUi()) {}
-	else if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (Panes.Num()) EscapeUi(); else if (bChart) ShowMap(false); else if (!bTest) bMenu = true; }
+	else if (Hit(EKeys::Escape)) { if (Panes.Num() && Panes.Last().bShelf) EscapeUi(); else if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (Panes.Num()) EscapeUi(); else if (bChart) ShowMap(false); else if (!bTest) bMenu = true; }
 
 	FVector Start, Sight;
 	double X = 0, Y = 0;
@@ -880,6 +880,13 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({1.5, [this] { const Vec2 H = World->Home(); Focus = WantedFocus = FVector(H.x, H.y, 0); Distance = WantedDistance = 1800; WantedPitch = -50; }, [] {}});
 		ClickButton(ERvAct::Town, -1);
 		Steps.Add({0.1, [] {}, [=, this] { Check(Shows(rvui::Window::Town), TEXT("a click on the name of a town opens its window")); CloseUi(); }});
+		/* The language and the add-ons, through the example in the folder AddOns. */
+		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 6}); }, [=, this] { Check(Shows(rvui::Window::Languages), TEXT("a button opens the languages")); }});
+		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.about = 1; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvTongue() == 1 && RvSay(TEXT("Covered bridge")).Contains(TEXT("brug")) && RvSay(RvSay(TEXT("Covered bridge"))) == RvSay(TEXT("Covered bridge")), TEXT("a click chooses Dutch")); }});
+		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.about = 0; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvTongue() == 0 && RvSay(TEXT("Covered bridge")) == TEXT("Covered bridge"), TEXT("and English again")); CloseUi(); }});
+		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 7}); }, [=, this] { Check(Shows(rvui::Window::AddOns) && RvAddOnCount() == 0, TEXT("a button opens the add-ons")); }});
+		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked = {0}; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 1, TEXT("one add-on is chosen for the next game")); }});
+		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked.clear(); OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 0, TEXT("and taken away again")); CloseUi(); }});
 		Steps.Add(Tap(EKeys::N));
 		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; OpenSheet(RvNoSheet); }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
@@ -1231,7 +1238,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	float Y = 14 * S;
 	auto Row = [&](const TCHAR* Name, const FString& Value, FLinearColor Ink) {
 		DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
-		DrawText(Value, Ink, X + 165 * S, Y, Font, S);
+		DrawText(RvOwn(Value), Ink, X + 165 * S, Y, Font, S);
 		Y += 21 * S;
 	};
 	const bool bRoad = Kind == Kind::Road;
@@ -1284,7 +1291,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		const uint8 State = FMath::Max(Plan->state[i], Plan->state[j]);
 		AHUD::DrawLine(A, At(Plan->line[i].z), B, At(Plan->line[j].z), State == 2 ? Red : State == 1 ? Blue : Warm, 3 * S);
 	}
-	DrawText(FString::Printf(TEXT("%.0f m high"), High), Pale.CopyWithNewOpacity(0.7f), Gx + 5 * S, Y + 3 * S, Font, 0.8f * S);
+	DrawText(RvOwn(FString::Printf(TEXT("%.0f m high"), High)), Pale.CopyWithNewOpacity(0.7f), Gx + 5 * S, Y + 3 * S, Font, 0.8f * S);
 
 	for (const Vec3& J : Plan->joints) Ring(P, FVector(J.x, J.y, J.z), Dot * 1.6, Blue, 3 * S, false);
 	if (Plan->ok) return;
@@ -1293,7 +1300,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	float Mx = 0, My = 0;
 	if (!P.bTest && GetOwningPlayerController()->GetMousePosition(Mx, My))
 	{
-		const FString Text = UTF8_TO_TCHAR(Plan->problem.c_str());
+		const FString Text = RvOwn(UTF8_TO_TCHAR(Plan->problem.c_str()));
 		float Tw = 0, Th = 0;
 		GetTextSize(Text, Tw, Th, Font, S);
 		const float Tx = FMath::Clamp(Mx + 22 * S, 0.f, Canvas->ClipX - Tw - 24 * S), Ty = My + 22 * S;
@@ -1473,9 +1480,9 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 {
 	const FRvMoment& Now = P.World->Now();
 	UFont* Font = GEngine->GetMediumFont();
-	const FString Money = TEXT("$ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Cash).c_str())), Date = UTF8_TO_TCHAR(TextOf(Now.Date).c_str());
-	FString Loan = Now.Loan ? TEXT("loan $ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Loan).c_str())) : FString();
-	if (Now.bUnlimited) Loan += TEXT("   no limit");
+	const FString Money = RvOwn(TEXT("$ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Cash).c_str()))), Date = RvOwn(UTF8_TO_TCHAR(TextOf(Now.Date).c_str()));
+	FString Loan = Now.Loan ? RvOwn(TEXT("loan $ ") + FString(UTF8_TO_TCHAR(MoneyText(Now.Loan).c_str()))) : FString();
+	if (Now.bUnlimited) Loan += TEXT("   ") + RvSay(TEXT("no limit"));
 	float W[3], H = 0;
 	GetTextSize(Money, W[0], H, Font, 1.35f * S);
 	GetTextSize(Loan, W[1], H, Font, S);
@@ -1492,7 +1499,7 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 	/* News stays for a while. */
 	if (auto New = P.World->NextLine()) { Small = New; NewsTime = GetWorld()->GetTimeSeconds(); }
 	if (!Small || GetWorld()->GetTimeSeconds() - NewsTime > 14) return;
-	const FString Text = UTF8_TO_TCHAR(Small->text.c_str());
+	const FString Text = RvOwn(UTF8_TO_TCHAR(Small->text.c_str()));
 	float Tw = 0, Th = 0;
 	GetTextSize(Text, Tw, Th, Font, S);
 	DrawRect(Panel, (Canvas->ClipX - Tw) / 2 - 12 * S, Y + 80 * S, Tw + 24 * S, Th + 12 * S);

@@ -35,6 +35,18 @@ void RvBestIsDue();                              ///< The game has just ended: i
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.
 FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"
+/* Languages and add-ons: RvShelf.cpp and Docs/shelf.md. All text that is drawn goes through ARvHud::DrawText, and that says it in the language of the player. */
+FString RvSay(const FString& Text);             ///< Now already: for a text that is cut, or becomes a part of another one. It is never translated twice.
+FString RvAsIs(const FString& Text);            ///< Never translated: names of towns, and what the player typed.
+FString RvStyled(const FString& Text);          ///< With the money, units and dates that the player likes. Not for texts of the library Ui, which have that already.
+FString RvOwn(const FString& Text);             ///< Both, for sentences of the rules that the game shows by itself.
+FString RvPacked(const std::string& Text); std::string RvUnpacked(const FString& Text); ///< Any text on one line of the settings file.
+namespace rvui { struct Shelf; }
+rvui::Shelf& RvShelf(); void RvReadShelf(); void RvKeepShelf(bool bWrite, bool bTesting);
+TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask);
+FString RvKeepList(const rvui::Keep& Keep);     ///< A list of add-ons for other games. Gives why not.
+uint32 RvTongue(); void RvSpeak(uint32 About);  ///< The language, as a place in the window: 0 is English.
+int32 RvAddOnCount();                           ///< That the next new game gets.
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
 struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; };
@@ -91,7 +103,7 @@ public:
 	uint32 Chosen = 0;                 ///< The vehicle that was looked at last: the camera follows this one.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
-	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false; };
+	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false; bool bShelf = false; TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Own; }; ///< bShelf: from the shelf and not from a world, and then what it shows is in Own.
 	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; };
 	TArray<FPane> Panes;                     ///< The open windows. The last one lies on top.
 	bool bUi = false, bUiAsked = false;      ///< A window is open. A button waits for an answer.
@@ -112,7 +124,7 @@ public:
 	bool OnMap() const { const rvui::Need N = UiAsked.input.need; return bUiAsked && (N == rvui::Need::Place || N == rvui::Need::Vehicle || N == rvui::Need::Station || N == rvui::Need::Area); }
 	int32 PaneOf(int32 Slot) const { return Panes.IndexOfByPredicate([Slot](const FPane& P) { return P.Slot == Slot; }); }
 	const rvui::Ask* FrontUi() const { return Panes.Num() ? &Panes.Last().Ask : nullptr; }
-	void OpenUi(const rvui::Ask& Ask, int32 From = -1, bool bInPlace = false);
+	void OpenUi(const rvui::Ask& Ask, int32 From = -1, bool bInPlace = false, bool bShelf = false);
 	void CloseUi();
 	void ClosePane(int32 Index);
 	void SendUi(int32 Index);
@@ -136,6 +148,10 @@ public:
 	void OpenSheet(int32 New);
 	/** Opens a window of the library Ui from a bar or from a click in the picture. Toggle: when it is open already, it closes. */
 	void ShowUi(rvui::Window Which, uint32 About = 0, uint8 Kind = 0, bool bToggle = false);
+	void ShowShelf(rvui::Window Which);           ///< Languages, or the add-ons and all rules of the next game.
+	void ShelfChoice(rvui::Ask& Ask, bool bSameWindow);
+	void ShelfRules(bool bToShelf);
+	rv::Result ShelfDo(const rv::Command& Command);
 	bool Shows(rvui::Window Which) const { return Panes.ContainsByPredicate([Which](const FPane& P) { return !P.bTool && P.Ask.window == Which; }); }
 	void AskHere();                    ///< The next click on the land tells what is there.
 	void KeepNews(rvui::Ask* Ask, bool bOpens);
@@ -305,6 +321,9 @@ private:
 	void DrawCameras(ARvPlayer& P, float S);      ///< The small window of the camera.
 	void DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, bool bCovered);
 	void DrawPaper(ARvPlayer& P, float S);
+	/* These two stand before those of AHUD, so that every text on the screen is in the language of the player, and measured in it. */
+	void DrawText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font = nullptr, float Scale = 1);
+	void GetTextSize(const FString& Text, float& Wide, float& High, UFont* Font = nullptr, float Scale = 1) const;
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
 	std::optional<rv::Line> Small;     ///< The newest line of news.
 	void Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);

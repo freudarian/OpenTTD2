@@ -16,6 +16,7 @@ namespace
 {
 	const FLinearColor MapBack(0.02f, 0.03f, 0.03f, 0.9f), MapInk(0.93f, 0.9f, 0.82f), MapDim(0.93f, 0.9f, 0.82f, 0.6f), MapGold(1, 0.68f, 0.25f), MapBad(1, 0.2f, 0.12f), MapSea(0.05f, 0.07f, 0.08f);
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
+	FString Said(const std::string& Text) { return RvSay(Words(Text)); } // Before it is cut or put together.
 	/** The colours of the canvas are those of the screen, as in RvPaintColour. */
 	FLinearColor Shade(uint32 Rgb) { return FLinearColor((Rgb >> 16 & 255) / 255.f, (Rgb >> 8 & 255) / 255.f, (Rgb & 255) / 255.f); }
 	uint32 PaintOnMap(const rv::Company& C)
@@ -134,7 +135,7 @@ void ARvPlayer::MapStill(const rv::World& W, double Seconds, const rv::Parallel&
 	{
 		M.NamesAge = 0; M.NamesMetres = M.Map.Metres();
 		M.Names.Reset();
-		for (const rvui::MapName& N : M.Map.Names(W, M.Letter)) M.Names.Add({M.Map.PlaceOf(N.x, N.y), Words(N.text), N.kind});
+		for (const rvui::MapName& N : M.Map.Names(W, M.Letter)) M.Names.Add({M.Map.PlaceOf(N.x, N.y), N.kind == rvui::MapName::Kind::Station ? Words(N.text) : RvAsIs(Words(N.text)), N.kind});
 	}
 	auto At = [&](const FVector2D& P) { return M.Map.At(W, P.X, P.Y); };
 	if (M.Click) { M.Clicked = At(*M.Click); M.Click.Reset(); }
@@ -348,7 +349,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		DrawRect(MapInk, Rx + Rw - 2 * S, Ry - 5 * S, 2 * S, 7 * S);
 		DrawText(Long, MapInk, Rx + 5 * S, Ry - 20 * S, Font, 0.85f * S);
 	}
-	if (M.bOver && M.Hold == FRvMap::EHold::Nothing && !M.Hover.name.empty()) TipFor(Words(M.Hover.name) + (M.Hover.more.empty() ? FString() : TEXT("   ") + Words(M.Hover.more)));
+	if (M.bOver && M.Hold == FRvMap::EHold::Nothing && !M.Hover.name.empty()) TipFor(RvSay(RvStyled(Words(M.Hover.name))) + (M.Hover.more.empty() ? FString() : TEXT("   ") + RvOwn(Words(M.Hover.more))));
 
 	/* A button of this window: its click goes to MapMouse, not to the buttons of the game. */
 	auto Press = [&](int32 Picture, const FString& Tip, float& X, float Y, bool bOn, bool bCan, FRvMap::EOwn Own, const rvui::Act* Act = nullptr) {
@@ -414,7 +415,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	if (ForShips(P))
 	{
 		float At = 0;
-		for (const rv::MapKey& K : rv::KeysOfWater()) if (Next(At)) { DrawRect(Shade(K.rgb), Left, At + 4 * S, 12 * S, 12 * S); DrawText(Short(UTF8_TO_TCHAR(K.name), Right - Left - 18 * S, 0.9f), MapInk, Left + 18 * S, At + 1 * S, Font, 0.9f * S); }
+		for (const rv::MapKey& K : rv::KeysOfWater()) if (Next(At)) { DrawRect(Shade(K.rgb), Left, At + 4 * S, 12 * S, 12 * S); DrawText(Short(Said(K.name), Right - Left - 18 * S, 0.9f), MapInk, Left + 18 * S, At + 1 * S, Font, 0.9f * S); }
 	}
 	for (size_t i = 1; i < Parts.size(); i++)
 	{
@@ -442,7 +443,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 			float X = Left, End = Right;
 			if (R.cells.size() > 1) { const FString Much = Words(R.cells[1].text); End -= Width(Much, 0.9f); DrawText(Much, R.cells[1].tone == rvui::Tone::Dim ? MapDim : MapInk, End, At + 1 * S, Font, 0.9f * S); }
 			Mark(C, X, At);
-			DrawText(Short(Words(C.text), End - X - 6 * S, 0.9f), C.tone == rvui::Tone::Dim ? MapDim : C.tone == rvui::Tone::Title ? MapGold : MapInk, X, At + 1 * S, Font, 0.9f * S);
+			DrawText(Short(Said(C.text), End - X - 6 * S, 0.9f), C.tone == rvui::Tone::Dim ? MapDim : C.tone == rvui::Tone::Title ? MapGold : MapInk, X, At + 1 * S, Font, 0.9f * S);
 			if (R.act) M.Spots.Add({Box, FRvMap::EOwn::Act, *R.act});
 		}
 	}

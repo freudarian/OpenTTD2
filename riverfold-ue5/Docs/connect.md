@@ -115,7 +115,9 @@ One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop
 
 `Languages` and `AddOns` from the `Shelf`: windows.md and [add-ons.md](add-ons.md). For every text: `Written(style, text)` first, `Language::Say` after it. An answer that the player typed is never translated.
 
-**Check:** a language chosen in the menu is still there after a restart.
+**Written on 2026-12-30 on claude/project-thread-ofuxlb, but never built in Unreal:** [shelf.md](shelf.md). There are no translations of the game yet, only the few words of the example. Not done: models and sounds of add-ons.
+
+**Check:** a language chosen in the menu is still there after a restart; a new game with the example add-on, then "New game" again without it; a saved game with add-ons; the buttons are wide enough in Dutch.
 
 ## In every group
 

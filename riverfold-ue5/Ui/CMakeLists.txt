@@ -108,3 +108,10 @@ target_compile_definitions(bars PRIVATE ICONS="${RVUI_ICONS}" CHOICES="${CMAKE_C
 foreach(part look use ships bench line)
     add_test(NAME ui_bars_${part} COMMAND bars ${part})
 endforeach()
+# Add-ons, lists and languages on the disk, and saying them.
+add_executable(shelf tests/shelf.cpp)
+target_link_libraries(shelf PRIVATE rvui Threads::Threads)
+target_compile_definitions(shelf PRIVATE ICONS="${RVUI_ICONS}" EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/..")
+foreach(part read lists choice speak)
+    add_test(NAME ui_shelf_${part} COMMAND shelf ${part})
+endforeach()

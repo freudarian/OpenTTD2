@@ -186,7 +186,7 @@ struct FBuilder
 	art::TownArt ArtOf(const Building& B) const
 	{
 		art::TownArt Art;
-		Art.kind = art::Town(B.kind);
+		Art.kind = art::Town(LikeOf(B.kind));
 		Art.seed = B.seed;
 		Art.frame = FrameAt(B.p, B.Front());
 		Art.width = B.width; Art.depth = B.depth; Art.floors = B.floors; Art.base = B.base; Art.year = B.year;
@@ -321,7 +321,7 @@ void FBuilder::AddPark(const Building& B)
 	art::Random R(B.seed);
 	const Vec2 Front = B.Front(), Left = Front.Left();
 	auto At = [&](double X, double Y) { return B.p.XY() + Front * X + Left * Y; };
-	const bool bPark = B.kind == BuildingKind::Park;
+	const bool bPark = LikeOf(B.kind) == BuildingKind::Park;
 	for (int32 i = 0; i < (bPark ? 12 : 4); i++)
 	{
 		const double A = i * UE_DOUBLE_TWO_PI / (bPark ? 12 : 4) + (bPark ? R.Around(0.2) : UE_DOUBLE_PI / 4), Far = bPark ? R.In(0.55, 0.85) : 0.8;
@@ -378,7 +378,7 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 		for (const art::Mover& M : Look.moving) Out.Movers.Add({0, M});
 		return;
 	}
-	switch (B.kind)
+	switch (LikeOf(B.kind))
 	{
 		case BuildingKind::GableHouse: AddHouses(B, art::Body::Gable, Step); break;
 		case BuildingKind::Cottage: AddHouses(B, art::Body::Cottage, Step); break;
@@ -400,7 +400,7 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 void FBuilder::AddWorks(const WorksSite& Site)
 {
 	art::WorksArt Works;
-	const art::Trade Trade = art::Trade(Site.kind);
+	const art::Trade Trade = art::Trade(LikeOf(Site.kind));
 	static_assert(int32(art::Trade::End) == rv::WORKS && int32(art::Part::End) == int32(PartKind::COUNT));
 	Works.seed = Site.seed;
 	Works.style = art::StyleOf(Trade);
@@ -898,7 +898,7 @@ void FBuilder::AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& M
 		for (int32 k = 0; k < 4; k++) Art.corner[k] = {F.corner[k].x, F.corner[k].y, 0};
 		Art.crop = art::Crop(Look);
 		Art.seed = F.seed;
-		Art.grow = art::GrowOf(art::Trade(Site.kind));
+		Art.grow = art::GrowOf(art::Trade(LikeOf(Site.kind)));
 		Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
 		for (const art::Placement& P : art::BuildField(Art)) Add(P);
 		for (const art::Placement& P : art::BuildHedges(Art)) Add(P);
@@ -940,7 +940,7 @@ void FBuilder::AddBridges(const Edge& E, const FRvMoment& Now)
 		Art.road = E.kind == Kind::Road;
 		if (Art.road) Art.half = SpecOf(E.road).half + SpecOf(E.road).side + 0.38;
 		static_assert(int(art::BridgeArt::Style::End) == int(BridgeKind::COUNT));
-		Art.style = art::BridgeArt::Style(E.bridge_kind);
+		Art.style = art::BridgeArt::Style(LikeOf(E.bridge_kind));
 		Art.along = [&E](double S) {
 			const double T = FMath::Clamp(S, 0.0, E.Length());
 			const Vec2 D = E.path.Direction(T);

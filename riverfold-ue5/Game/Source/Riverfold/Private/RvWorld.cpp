@@ -1,5 +1,8 @@
 #include "RvWorld.h"
+#include "RvPlayer.h"
 #include "rvui/places.h"
+#include "rvui/shelf.h"
+#include "rvui/style.h"
 #include "Async/ParallelFor.h"
 #include "Tasks/Task.h"
 #include "Components/DirectionalLightComponent.h"
@@ -16,6 +19,7 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformProcess.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "Materials/MaterialInterface.h"
@@ -71,7 +75,12 @@ ARvWorld::ARvWorld()
 void ARvWorld::Setup()
 {
 	const double Start = FPlatformTime::Seconds();
+	/* Other add-ons can only come when the last world is gone, and a worker may still hold it for a moment. */
+	static TWeakPtr<FRvShared, ESPMode::ThreadSafe> Last;
+	for (int32 i = 0; i < 100 && Last.IsValid(); i++) FPlatformProcess::Sleep(0.01f);
+	if (Last.IsValid()) UE_LOG(LogTemp, Warning, TEXT("Riverfold: the world of the last game is still there"));
 	Shared = MakeShared<FRvShared, ESPMode::ThreadSafe>();
+	Last = Shared;
 	Made = MakeShared<TQueue<FRvMade, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Grown = MakeShared<TQueue<FRvPlants, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	Mown = MakeShared<TQueue<FRvGrass, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
@@ -269,13 +278,13 @@ static void TakeRoads(const World& W, const FRvMoment* Before, FRvMoment& M)
 	const std::vector<RoadModel>& Models = RoadModels();
 	for (const auto& [Id, R] : Road->vehicles)
 	{
-		if (R.state == TrainState::InDepot || R.model >= Models.size() || R.model >= int32(art::Road::End)) continue;
+		if (R.state == TrainState::InDepot || R.model >= Models.size() || RvDrawn(Good::Road, R.model) >= int32(art::Road::End)) continue;
 		FRvRoadView V;
 		/* At a depot the part that is inside goes straight on, so that nothing bends through the wall. */
 		const Yard* In = nullptr;
 		for (const Strip& S : R.way) if (S.type == Strip::Type::In || S.type == Strip::Type::Out)
 			if (const auto F = M.Lanes->streets->yards.find(S.yard); F != M.Lanes->streets->yards.end()) { In = &F->second; M.DoorsWanted.Add(S.yard); break; }
-		const std::span<const double> Behind = art::HoldsOf(art::Road(R.model));
+		const std::span<const double> Behind = art::HoldsOf(art::Road(RvDrawn(Good::Road, R.model)));
 		TArray<bool, TInlineAllocator<8>> Known;
 		int32 Good = 0;
 		for (double B : Behind) { Vec3 P; const bool bKnown = Road->Point(R, B, P); Known.Add(bKnown); Good += bKnown; V.Holds.Add(bKnown ? FVector(P.x, P.y, P.z) : FVector::ZeroVector); }
@@ -594,7 +603,7 @@ void ARvWorld::MakeWorld()
 			if (FParse::Value(Line, TEXT("RvRelief="), Relief)) Choices.relief = rv::Relief(FMath::Clamp(Relief, 0, 3));
 			Game.map = MapPlan::Make(Choices, Many);
 		}
-		else Game = TheFirstGame(Many);
+		else if (!NewWanted) { RvUseAddOns(false); Game = TheFirstGame(Many); }
 		/* Money counts in a normal game. Without a limit: with -RvCreative, and in tests, which build more than a new company can pay. */
 		const bool bTest = FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
 		Game.settings[Setting::Unlimited] = (bTest || FParse::Param(Line, TEXT("RvCreative"))) && !FParse::Param(Line, TEXT("RvLimit"));
@@ -616,7 +625,10 @@ void ARvWorld::MakeWorld()
 			Own.climate = rv::Climate(FMath::Clamp(NewWanted->Climate, 0, 3));
 			Own.relief = rv::Relief(FMath::Clamp(NewWanted->Relief, 0, 3));
 			Own.first_year = NewWanted->Year;
+			/* The rules and add-ons that were chosen beside that window. The add-ons come before the map, because they bring names and houses. */
+			if (const FString Why = RvUseAddOns(true); !Why.IsEmpty()) Report = Why;
 			Game = NewGame();
+			Game.settings = RvShelf().settings; Game.towns = RvShelf().towns;
 			Game.map = MapPlan::Make(Own, Many);
 			Game.settings[Setting::FirstYear] = NewWanted->Year;
 			Game.settings[Setting::Rivals] = NewWanted->Rivals;
@@ -1903,6 +1915,7 @@ Result ARvWorld::Do(const decltype(Command::what)& What)
 	TakeWaters(*Shared->World, Stepped);
 	Adopt(Stepped);
 	BrushMs += (FPlatformTime::Seconds() - Start) * 1000;
+	if (!(GRvTaste.style == rvui::Style())) R.message = rvui::Written(GRvTaste.style, R.message); // As the windows write it.
 	return R;
 }
 

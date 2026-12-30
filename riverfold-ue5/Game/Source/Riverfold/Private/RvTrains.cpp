@@ -268,7 +268,7 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	float Y = 14 * S;
 	const FRvAnswer* A = P.World->Answer();
 	/* Why it cannot be built, in full: over as many lines as it needs. */
-	const TArray<FString> Why = A && !A->bOk ? Wrap(A->Problem, W - 28 * S, Font, S) : TArray<FString>();
+	const TArray<FString> Why = A && !A->bOk ? Wrap(RvOwn(A->Problem), W - 28 * S, Font, S) : TArray<FString>();
 	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 6 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1) + FMath::Max(0, Why.Num() - 1);
 	DrawRect(Panel, X, Y, W, (48 + Rows * 21) * S);
 	Y += 9 * S;
@@ -276,7 +276,7 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	Y += 28 * S;
 	auto Row = [&](const TCHAR* Name, const FString& Value, const FLinearColor& Ink) {
 		DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
-		DrawText(Value, Ink, X + 130 * S, Y, Font, S);
+		DrawText(RvOwn(Value), Ink, X + 130 * S, Y, Font, S);
 		Y += 21 * S;
 	};
 	if (P.Tool == RvDepot) Row(TEXT("For"), P.DepotKind == 0 ? TEXT("trains   (B)") : P.DepotKind == 1 ? TEXT("buses and trucks   (B)") : P.DepotKind == 2 ? TEXT("trams   (B)") : P.DepotKind == 3 ? TEXT("ships: a shipyard   (B)") : TEXT("ships: a buoy   (B)"), Pale);
@@ -310,7 +310,7 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	}
 	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? (P.StopSort >= 8 ? TEXT("point at flat, open land") : P.StopSort >= 5 ? TEXT("point at a shore") : P.StopSort ? TEXT("point at a road") : TEXT("choose one end")) : P.Tool == RvDepot ? (P.DepotKind == 4 ? TEXT("point at open water") : P.DepotKind == 3 ? TEXT("point at a shore") : P.DepotKind ? TEXT("point beside a road") : TEXT("the end of a track")) : TEXT("point beside a track"), Pale); return; }
 	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Pale);
-	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); if (A->bMoved) for (const FString& Line : Wrap(TEXT("At the mouse: ") + A->First, W - 28 * S, Font, S)) { DrawText(Line, Warm, X + 12 * S, Y, Font, S); Y += 21 * S; } }
+	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); if (A->bMoved) for (const FString& Line : Wrap(RvSay(TEXT("At the mouse:")) + TEXT(" ") + RvOwn(A->First), W - 28 * S, Font, S)) { DrawText(Line, Warm, X + 12 * S, Y, Font, S); Y += 21 * S; } }
 	else for (const FString& Line : Why) { DrawText(Line, Red, X + 12 * S, Y, Font, S); Y += 21 * S; }
 	const double Dot = FMath::Max(2.0, P.World->ViewPoint.Z * 0.008);
 	for (const FVector& M : A->Marks) Ring(P, M, Dot, A->bTight ? Warm : ::Good, 3 * S, false);
@@ -323,20 +323,20 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 			: A->bAlong ? FString::Printf(TEXT("Click: a platform of %.0f m beside this track"), A->Long)
 			: FString::Printf(TEXT("Click: a station of %.0f m with %d %s. Hold and pull for another length"), A->Long, P.Tracks, P.Tracks == 1 ? TEXT("track") : TEXT("tracks"));
 		float Hw = 0, Hh = 0;
-		GetTextSize(Help, Hw, Hh, Font, S);
+		GetTextSize(RvOwn(Help), Hw, Hh, Font, S);
 		const float Tx = FMath::Clamp(Hx + 22 * S, 0.f, Canvas->ClipX - Hw - 24 * S), Ty = Hy + 22 * S;
 		DrawRect(Panel, Tx, Ty, Hw + 20 * S, Hh + 12 * S);
-		DrawText(Help, Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+		DrawText(RvOwn(Help), Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
 		return;
 	}
 	if (!A->Where.IsZero()) Ring(P, A->Where, Dot * 1.6, Red, 3 * S, false);
 	float Mx = 0, My = 0;
 	if (P.bTest || A->Problem.IsEmpty() || !GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
 	float Tw = 0, Th = 0;
-	GetTextSize(A->Problem, Tw, Th, Font, S);
+	GetTextSize(RvOwn(A->Problem), Tw, Th, Font, S);
 	const float Tx = FMath::Clamp(Mx + 22 * S, 0.f, Canvas->ClipX - Tw - 24 * S), Ty = My + 22 * S;
 	DrawRect(FLinearColor(0.16f, 0.02f, 0.012f, 0.86f), Tx, Ty, Tw + 20 * S, Th + 12 * S);
-	DrawText(A->Problem, Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+	DrawText(RvOwn(A->Problem), Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
 }
 
 /* -------------------------------------------------------- Pictures and the test */

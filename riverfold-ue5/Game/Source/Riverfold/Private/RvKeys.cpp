@@ -80,7 +80,7 @@ static bool Testing()
 	return bIs;
 }
 /** Any text on one line of the settings file, without signs that mean something there. */
-static FString Packed(const std::string& Text)
+FString RvPacked(const std::string& Text)
 {
 	std::string Out;
 	for (const char Letter : Text)
@@ -91,7 +91,7 @@ static FString Packed(const std::string& Text)
 	}
 	return Words(Out);
 }
-static std::string Unpacked(const FString& Text)
+std::string RvUnpacked(const FString& Text)
 {
 	const std::string In = TCHAR_TO_UTF8(*Text);
 	auto Digit = [](char C) { return C >= '0' && C <= '9' ? C - '0' : C >= 'a' && C <= 'f' ? C - 'a' + 10 : -1; };
@@ -108,11 +108,12 @@ static std::string Unpacked(const FString& Text)
 /** The keys, and what the player likes about orders, the mouse, texts and windows. RvKeepLoud calls it, so it goes with the volumes. */
 void RvKeepLikes(bool bWrite)
 {
+	RvKeepShelf(bWrite, Testing());
 	if (Testing()) return;
 	if (bWrite)
 	{
-		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *Packed(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
-		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *Packed(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *RvPacked(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
 		/* What can be seen through, near the mouse, which names, and dark windows: one digit for each. */
 		std::string See;
 		for (const auto S : GRvTaste.see) See += char('0' + int(S));
@@ -122,8 +123,8 @@ void RvKeepLikes(bool bWrite)
 		GConfig->SetString(TEXT("Riverfold"), TEXT("See"), *Words(See), GGameUserSettingsIni);
 		return;
 	}
-	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, Unpacked(Text));
-	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, Unpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
 	{
 		const std::string See = TCHAR_TO_UTF8(*Text);
@@ -149,8 +150,9 @@ FString RvKeyText(Deed D)
 /** "Map (M)" */
 FString RvWithKey(const FString& Text, Deed D)
 {
-	const FString Key = RvKeyText(D);
-	return Key.IsEmpty() ? Text : Text + TEXT(" (") + Key + TEXT(")");
+	/* First the words, then the key: nobody translates "Map (M)". Spaces at the end stay where they are. */
+	const FString Key = RvKeyText(D), Bare = Text.TrimEnd();
+	return Key.IsEmpty() ? Text : RvOwn(Bare) + Text.Mid(Bare.Len()) + TEXT(" (") + Key + TEXT(")");
 }
 
 /* ---------------------------------------------------------------- Keys */
@@ -259,7 +261,7 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Rails: bRoadRails = !bRoadRails; return;
 		case Deed::Bridge:
 			/* The next kind of bridge that exists in this year. */
-			do Bridge = rv::BridgeKind((int32(Bridge) + 1) % int32(rv::BridgeKind::COUNT)); while (Bridge != rv::BridgeKind::Auto && rv::SpecOf(Bridge).from > Year);
+			do Bridge = rv::BridgeKind((int32(Bridge) + 1) % int32(rv::Beyond<rv::BridgeKind>())); while (Bridge != rv::BridgeKind::Auto && rv::SpecOf(Bridge).from > Year);
 			return;
 		case Deed::Beside:
 		{
@@ -271,7 +273,7 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::NextKind:
 			/* The next kind of track or road that exists in this year. After the last road comes a canal. */
 			EndChain();
-			if (Tool == RvDrawTrack) do RailSort = rv::Rail((int32(RailSort) + 1) % int32(rv::Rail::COUNT)); while (RailSort != rv::Rail::Plain && (!rv::SpecOf(RailSort).from || rv::SpecOf(RailSort).from > Year));
+			if (Tool == RvDrawTrack) do RailSort = rv::Rail((int32(RailSort) + 1) % int32(rv::Beyond<rv::Rail>())); while (RailSort != rv::Rail::Plain && (!rv::SpecOf(RailSort).from || rv::SpecOf(RailSort).from > Year));
 			else if (bCanal) { bCanal = false; RoadSort = rv::RoadKind::Street; }
 			else
 			{
@@ -284,7 +286,7 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Faster: World->Pace = World->Pace >= 2 ? 4 : World->Pace >= 1 ? 2 : 1; return;
 		case Deed::Slower: World->Pace = World->Pace > 2 ? 2 : 1; return;
 		case Deed::Save: if (World->Save(QuickName())) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); return;
-		case Deed::Load: if (!ARvWorld::Load(this, QuickName())) Tell(TEXT("There is no saved game yet. ") + RvWithKey(TEXT("Save one first"), Deed::Save), false); return;
+		case Deed::Load: if (!ARvWorld::Load(this, QuickName())) Tell(RvSay(TEXT("There is no saved game yet.")) + TEXT(" ") + RvWithKey(TEXT("Save one first"), Deed::Save), false); return;
 
 		case Deed::Chat: return; // Not in the game yet: talking with others (group 6).
 		case Deed::Help: bHelp = false; break; // Whoever knows this window does not need the short list any more.

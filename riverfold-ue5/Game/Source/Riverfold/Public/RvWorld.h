@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "RvHomes.h"
 #include "RvLines.h"
+#include "rv/addon.h"
 #include "rvui/drag.h"
 #include "Tasks/Task.h"
 #include "RvWorld.generated.h"
@@ -14,6 +15,10 @@ class UStaticMesh;
 
 /** What a window of the library gets from the game itself: see RvFaces.cpp. */
 void RvAddToSheet(const rv::World& World, const rvui::Ask& Ask, rvui::Sheet& Sheet);
+
+/* Add-ons, in RvShelf.cpp. */
+FString RvUseAddOns(bool bChosen);               ///< Before a new world: those that the player chose, or none. Gives why they are left out.
+int32 RvDrawn(rv::Good What, int32 Number);      ///< The built-in model that is drawn for this one. Always use it to go from a number of the rules to one of the models.
 
 /** What a worker thread needs to go on when the level is already gone. */
 struct FRvShared
