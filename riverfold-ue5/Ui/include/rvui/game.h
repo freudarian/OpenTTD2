@@ -38,6 +38,8 @@ struct Shelf {
 	std::vector<std::string> addons;       ///< The text of each addon.txt that was found.
 	std::vector<rv::Preset> presets;
 	std::vector<rv::Language> languages;   ///< Without English.
+	rv::MapChoices map;                    ///< The land of the next game: the window NewGame.
+	std::shared_ptr<const struct Sketch> sketch; ///< Its picture, when that is ready: see start.h.
 };
 /** Settings, AddOns and Languages. In a game too for Languages. */
 Sheet Make(const Shelf &shelf, const Ask &ask);

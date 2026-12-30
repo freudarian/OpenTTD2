@@ -645,7 +645,7 @@ private:
 				case Part::Kind::Table: y = this->Table(p, x, y, w); break;
 				case Part::Kind::Strip: y = this->Strip(p, x, y, w); break;
 				case Part::Kind::Graph: y = this->GraphPart(p, number, x, y, w); break;
-				case Part::Kind::View: this->pen.Skin(Skin::Field, x, y, w, w * 9 / 16 + 8); this->pen.Add(K::View, x + 4, y + 4, w - 8, w * 9 / 16).part = number; y += w * 9 / 16 + 8; break;
+				case Part::Kind::View: { const double high = p.image && p.image->wide > 0 ? std::floor((w - 8) * p.image->high / p.image->wide) : w * 9 / 16; this->pen.Skin(Skin::Field, x, y, w, high + 8); this->pen.Add(K::View, x + 4, y + 4, w - 8, high).part = number; y += high + 8; break; }
 				default: break;
 			}
 			y += tabs ? 4 : 12;

@@ -109,8 +109,6 @@ struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0, Style = 1; ///< Style:
 struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
 
 struct FRvTownInfo { uint32 Id = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; int32 People = 0; };
-/** What the player chooses for a new game. */
-struct FRvNewGame { int32 Seed = 1, Size = 16, Climate = 0, Relief = 1, Year = 1930, Rivals = 2, Skill = 1; bool bCreative = false; };
 
 /** The towns for their names on the map, and what opens a window by itself. Made every two seconds. */
 struct FRvBooks

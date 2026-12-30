@@ -368,6 +368,7 @@ void ARvPlayer::ShowViews(const rv::World* W, double Part, float Delta)
 /** In a window. @param bCovered Another window lies over it: then it stands still. */
 void ARvHud::DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, const FBox2D& Uv, bool bCovered)
 {
+	if (Part.image) { DrawImage(*Part.image, Box, Uv); return; }
 	FRvEyes::FView& V = P.Cameras().Views[Slot];
 	if (V.Subject.kind != Part.subject.kind || V.Subject.id != Part.subject.id || FMath::Abs(V.Subject.p.x - Part.subject.p.x) > 1 || FMath::Abs(V.Subject.p.y - Part.subject.p.y) > 1 || GFrameCounter - V.Seen > 300) { V.Chase.Jump(); V.bPicture = false; V.Since = 1e9; }
 	V.Subject = Part.subject;

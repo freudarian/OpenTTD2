@@ -1,5 +1,6 @@
 #include "RvPaper.h"
 #include "RvWorld.h"
+#include "rvui/start.h"
 #include "rvui/vehicles.h"
 #include "rvart/icon.h"
 #include "rvart/bar.h"
@@ -57,7 +58,7 @@ void ARvPlayer::BeginPlay()
 	bKeys = FParse::Param(Line, TEXT("RvKeys"));
 	bTest |= bShots;
 	bMusic = FParse::Param(Line, TEXT("RvMusicOpen")); // For pictures of the small music player.
-	Fresh.Seed = FMath::RandRange(1, 99999);
+	RvShelf().map.seed = uint32(FMath::RandRange(1, 99999));
 	FParse::Value(Line, TEXT("RvShot="), Shot);
 	bOneShot = Shot > 0;
 	int32 Lumen = 1;
@@ -993,6 +994,9 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 11}); }, [=, this] { Check(Shows(rvui::Window::AddOns) && RvAddOnCount() == 0, TEXT("a button opens the add-ons")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked = {0}; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 1, TEXT("one add-on is chosen for the next game")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked.clear(); OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 0, TEXT("and taken away again")); CloseUi(); }});
+		/* A new game: the small map comes by itself, and another land has another one. */
+		Steps.Add({6, [this] { PressSheet({FBox2D(), ERvAct::Menu, 1}); }, [=, this] { Check(Shows(rvui::Window::NewGame) && RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("the window for a new game shows its land")); }});
+		Steps.Add({6, [this] { rvui::Act Act; Act.map = RvShelf().map; Act.map->seed++; DoUi(Act, Panes.Last().Slot); }, [=, this] { Check(RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("and another world has another land")); CloseUi(); }});
 		Steps.Add(Tap(EKeys::N));
 		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; OpenSheet(RvNoSheet); }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
@@ -1287,6 +1291,7 @@ void ARvPlayer::Tick(float Delta)
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = false;
 	bMenu = Evening.bMenu && !Sheet && !Panes.ContainsByPredicate([](const FPane& P) { return !P.bShelf; }); // Languages open over the menu.
+	WatchSketch();
 	Recent.Add(Delta * 1000);
 	if (Recent.Num() > 240) Recent.RemoveAt(0, Recent.Num() - 240);
 	if (Evening.bCovers)

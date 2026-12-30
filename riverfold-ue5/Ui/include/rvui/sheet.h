@@ -49,6 +49,7 @@ enum class Window : uint16_t {
 	/* The build bars, and the tools on them. See bars.h. */
 	RailBar = 320, RoadBar = 321, TramBar = 322, WaterBar = 323, AirBar = 324, LandBar = 325,
 	Draw = 326, PlaceDepot = 327, PlaceStation = 328, PlaceStop = 329, PlaceSignals = 330, PlaceDock = 331, PlaceAirport = 332, Mould = 333,
+	NewGame = 334,                         ///< The next world, from the shelf: see start.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -193,9 +194,11 @@ struct Act {
 	bool next_song = false;                ///< Jukebox::Skip(). These three: Carry() of music.h does them.
 	bool last_song = false;                ///< Jukebox::Back().
 	std::optional<bool> pause_song;        ///< Jukebox::Pause().
+	std::optional<rv::MapChoices> map;     ///< The land of the next game: put it in Shelf::map, and draw its picture again. See start.h.
+	bool start = false;                    ///< Begin the next game: GameLoop::New(NextWorld(...)).
 	bool open_music = false;               ///< Show OwnMusic::Folder() in the file window of the computer.
 	bool frames_back = false;              ///< Frames::Clear(), and put the open windows where they usually are.
-	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music; }
+	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && !this->map && !this->start; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -296,6 +299,9 @@ struct Column {
 };
 struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; std::vector<double> values; bool picked = false; int32_t colour = -1; }; ///< A value that is not a number (NaN) leaves a hole. Picked: the line that the player looks at, thicker and on top. Colour: one of the palette for companies, for lines that belong to no company.
 
+/** A picture that comes with the window. The first pixel is the one at the top on the left; 0xAARRGGBB. */
+struct Image { int32_t wide = 0, high = 0; std::vector<uint32_t> pixels; uint64_t key = 0; }; ///< Another picture has another key.
+
 /** A piece of a window. They stand below each other. */
 struct Part {
 	enum class Kind : uint8_t {
@@ -305,7 +311,7 @@ struct Part {
 		Table,     ///< `columns` and `rows`. A part of a long list: rows `from` to `from` + rows.size() of `total`.
 		Strip,     ///< `rows` of things beside each other, such as the wagons of trains. The first cell of each row is its title.
 		Graph,     ///< `lines`: all have as many values, one for each of `along`.
-		View,      ///< The land through a camera of its own: `subject` and `way`. A Chaser of camera.h moves it.
+		View,      ///< The land through a camera of its own: `subject` and `way`. A Chaser of camera.h moves it. With an `image`: that picture and no camera, as high as its shape asks for.
 		COUNT
 	} kind = Kind::Text;
 	std::string title;                     ///< May be empty.
@@ -320,6 +326,7 @@ struct Part {
 	bool bars = false;                     ///< Bars instead of lines.
 	Subject subject;
 	Way way = Way::Round;
+	std::shared_ptr<const Image> image;
 };
 
 struct Sheet {

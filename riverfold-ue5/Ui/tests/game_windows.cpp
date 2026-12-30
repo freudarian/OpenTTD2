@@ -2,6 +2,7 @@
 #include "look.h"
 #include "rvui/company.h"
 #include "rvui/game.h"
+#include "rvui/start.h"
 
 namespace rvui {
 
@@ -345,6 +346,75 @@ static void TestMenu()
 	Check(Make(shelf, For(Window::Rivals, 0)).gone, "no other windows without a world");
 }
 
+/** The window for a new game: every choice changes the land or the rules, and the picture shows the land that the game then makes. */
+static void TestNewGame()
+{
+	Shelf shelf;
+	Ask ask = For(Window::NewGame, 0);
+	ask.count = 100;
+	auto look = [&](const std::string &name) { const Sheet s = Make(shelf, ask); Keep(s, name); const std::string bad = Wrong(s, ask); Check(!s.gone && bad.empty(), name + " " + bad); return s; };
+	auto button = [&](const Sheet &s, int32_t id) { for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.id == id) return b; return Button{}; };
+	auto follow = [&](const Act &a) {
+		bool ok = !a.Nothing();
+		for (const Command &c : a.commands) ok &= Do(shelf, c);
+		if (a.map) shelf.map = *a.map;
+		if (a.go) ask = *a.go;
+		return ok;
+	};
+	look("new-drawing");
+	Check(button(Make(shelf, ask), 1).enabled, "one need not wait for the picture");
+	shelf.sketch = DrawSketch(shelf.map, Threads);
+	Check(shelf.sketch && shelf.sketch->image.pixels.size() == size_t(shelf.sketch->image.wide) * size_t(shelf.sketch->image.high), "a picture");
+	const auto plan = MapPlan::Make(shelf.map, Threads);
+	Check(shelf.sketch->towns == int32_t(plan->Towns().size()), "with the towns of the map");
+	look("new-game");
+
+	/* All rows of all pages: each step that a click can take, and the way back. */
+	int rows = 0;
+	for (int tab = 0; tab < 4; tab++) {
+		Check(follow(button(Make(shelf, ask), 10 + tab).act), "to page " + std::to_string(tab));
+		const Sheet first = look("new-game" + std::to_string(tab));
+		for (const Row &r : first.parts.back().rows) {
+			if (r.buttons.empty() || !r.buttons[0].enabled) continue;
+			rows++;
+			const Shelf before = shelf;
+			const Button &b = r.buttons[0];
+			auto shown = [&] { const Sheet now = Make(shelf, ask); for (const Row &q : now.parts.back().rows) if (q.key == r.key) return q.buttons[0].text; return std::string("gone"); };
+			bool moved = b.input.need != Need::Nothing;
+			std::vector<int64_t> tries;
+			for (const Option &o : b.input.options) tries.push_back(o.value);
+			if (tries.empty()) tries = {b.input.least, b.input.most};
+			for (int64_t v : tries) {
+				if (b.input.need != Need::Nothing && v == b.input.number) continue;
+				if (std::any_of(b.input.options.begin(), b.input.options.end(), [&](const Option &o) { return o.value == v && o.now; })) continue;
+				Given g; g.number = v;
+				moved = follow(b.Do(g)) && shown() != b.text;
+				Check(moved, "a choice that changes nothing: " + r.cells[0].text + " " + std::to_string(v));
+				if (tab < 2 || r.key >= 200) Check(KeyOf(shelf.map) != KeyOf(before.map), "the land knows of it: " + r.cells[0].text);
+				shelf = before;
+			}
+			Check(moved, "nothing to choose: " + r.cells[0].text);
+			Check(shelf.map.Problem().empty(), "it leaves a map that works: " + r.cells[0].text);
+		}
+	}
+	Check(rows > 25, "many choices: " + std::to_string(rows));
+	Check(follow(button(Make(shelf, ask), 2).act) && KeyOf(shelf.map) != shelf.sketch->key, "another world");
+	look("new-other");
+	Given g; g.number = 4711;
+	Check(follow(button(Make(shelf, ask), 3).Do(g)) && shelf.map.seed == 4711, "a world by its number");
+	shelf.settings[Setting::FirstYear] = 1931;
+	Check(button(Make(shelf, ask), 1).act.start && NextWorld(shelf, {}).map.first_year == 1931 && NextWorld(shelf, {}).map.seed == 4711, "and begin");
+	shelf.map.width = 3;
+	Check(!button(Make(shelf, ask), 1).enabled && !DrawSketch(shelf.map, Threads), "not with a map that can't be made");
+	/* The pictures of some other lands, to look at. */
+	if (std::getenv("RV_PNG")) for (int i = 0; i < 4; i++) {
+		shelf.map = {}; ask.tab = 0;
+		shelf.map.climate = Climate(i); shelf.map.seed = uint32_t(20 + i); shelf.map.width = i == 1 ? 16 : 8; shelf.map.relief = Relief(i);
+		shelf.sketch = DrawSketch(shelf.map, Threads);
+		look("new-land" + std::to_string(i));
+	}
+}
+
 } // namespace rvui
 
 int main(int count, char **args)
@@ -356,6 +426,7 @@ int main(int count, char **args)
 	if (part.empty() || part == "maker") rvui::TestMaker();
 	if (part.empty() || part == "rivals") rvui::TestRivals();
 	if (part.empty() || part == "menu") rvui::TestMenu();
+	if (part.empty() || part == "new") rvui::TestNewGame();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

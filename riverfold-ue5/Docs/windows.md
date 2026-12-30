@@ -140,6 +140,7 @@ An `Act` can have `with_new`: when all commands went well, call it with the id o
 - Look at `Tale().careers` of the own company some times in a second: when `open` is not empty, open `Page` with `about` 0. A multiplayer guest gets the same.
 - A click with the "What is here" tool opens `Make(world, HereAt(ask, p))`.
 - After "Begin" with "Empty land" there are no companies: ask the player to found one, as in a new game.
+- **A new game** (334, `rvui/start.h`): a small map of the land, "Another world", a world by its number, and four pages of choices. It needs a `Shelf` and no world.
 - **In the main menu** there is no world: keep a `Shelf` and use `Make(shelf, ask)` for `Settings`, `AddOns` and `Languages`, and `Do(shelf, command)` in the place of `World::Do`. A new game begins with `shelf.settings`, `shelf.towns` and `ChosenOf(shelf, ask)` for `UseAddOns`. Keep `PresetOf(shelf, ask, "")` as the choice of the last time.
 - `Languages` needs the shelf in a game too. The game keeps the choice, `ask.about`, with the taste.
 
