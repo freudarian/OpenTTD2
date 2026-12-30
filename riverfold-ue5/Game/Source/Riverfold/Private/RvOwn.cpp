@@ -1,6 +1,7 @@
 /* Models and sounds of add-ons in the game. The files come from strangers: Ui/src/own.cpp has checked every size and number before anything here uses them.
    A thing shows the built-in model that it is like until its own one is ready, and also when there is none. */
 #include "RvOwn.h"
+#include "Interfaces/IAudioFormat.h" // FSoundQualityInfo
 #include "RvEvening.h"
 #include "RvNear.h"
 #include "RvWorld.h"

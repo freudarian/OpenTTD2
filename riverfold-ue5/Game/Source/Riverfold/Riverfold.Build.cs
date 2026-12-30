@@ -17,6 +17,7 @@ public class Riverfold : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "ApplicationCore", "ImageCore", "RenderCore", "RHI" });
 		/* Unpacks the .ogg files of add-ons: RvOwn.cpp. Without these two lines only their .wav files play. */
 		PrivateDependencyModuleNames.Add("VorbisAudioDecoder");
+		PrivateIncludePathModuleNames.Add("TargetPlatform"); // Only for the header with FSoundQualityInfo.
 		AddEngineThirdPartyPrivateStaticDependencies(Target, "UEOgg", "Vorbis", "VorbisFile");
 	}
 }
