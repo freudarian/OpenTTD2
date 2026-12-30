@@ -13,4 +13,11 @@ constexpr double HUT_BAY = 2.4, HUT_FLOOR = 2.75, HUT_DEEP = 1.7, HUT_LIFT = .62
 /** The same kinds in the rainforest: painted wood on posts, with a veranda and a wide roof of palm leaves or tin. */
 TownLook BuildHut(const TownArt &art);
 
+/** Public buildings of the south: town hall, church, school, post office, theatre, museum, hospital, fire station, market and warehouse. */
+bool HasSouthHall(Town kind);
+/** In the desert of pale blocks with domes, and in the rainforest of painted wood on posts, with roofs above each other. */
+TownLook BuildSouthHall(const TownArt &art);
+
+std::vector<Placement> SampleSouth(bool dry);
+
 } // namespace rv::art

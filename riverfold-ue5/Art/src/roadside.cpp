@@ -1,6 +1,7 @@
 // Riverfold: rules for depots, stops and yards beside roads.
 #include "rvart/roadside.h"
 #include "rvart/road.h"
+#include "rvart/line.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -26,9 +27,18 @@ WorksLook BuildRoadDepot(const RoadDepotArt &d, const Frame &gate)
 	const V3 wall = BricksOf(d.seed);
 	const Frame f = gate.Moved({ROAD_DEPOT_WALL, 0, 0}).Turned(Pi); // x now points out of the door.
 	Add(out.still, d.tram ? piece::TRAM_DEPOT_GROUND : piece::ROAD_DEPOT_GROUND, f);
-	Add(out.still, piece::ROAD_DEPOT_HALL, f, wall);
-	Add(out.still, d.tram ? piece::TRAM_DEPOT_FRONT : piece::ROAD_DEPOT_FRONT, f, wall);
-	Add(out.still, DiscOf(d.tram ? StopFor::Tram : StopFor::Bus), f.Moved({.10, 0, 7.55}), d.company, {1, 1, 1}, 2.9);
+	const DepotLook look = d.varied ? DepotLookOf(d.year, d.clime, d.dry, d.seed) : DepotLook::Brick;
+	if (look == DepotLook::Brick) {
+		Add(out.still, piece::ROAD_DEPOT_HALL, f, wall);
+		Add(out.still, d.tram ? piece::TRAM_DEPOT_FRONT : piece::ROAD_DEPOT_FRONT, f, wall);
+	} else {
+		const DepotColours c = ColoursOf(look, d.clime, d.dry, d.seed);
+		const int coat = look == DepotLook::Log ? 1 : look == DepotLook::Clay ? 2 : look == DepotLook::Steel ? 3 : look == DepotLook::Toy ? 4 : 0;
+		Add(out.still, piece::ROAD_HALL_WOOD + coat, f, c.wall);
+		Add(out.still, piece::ROAD_FRONT_WOOD + coat, f, c.wall);
+		if (coat != 2) Add(out.still, coat >= 3 ? piece::ROAD_ROOF_ARCH : look == DepotLook::Hut ? piece::ROAD_ROOF_THATCH : piece::ROAD_ROOF_SHINGLE, f, coat >= 3 ? c.roof : PLAIN);
+	}
+	Add(out.still, DiscOf(d.tram ? StopFor::Tram : StopFor::Bus), f.Moved({look == DepotLook::Brick ? .10 : .24, 0, 7.55}), d.company, {1, 1, 1}, 2.9);
 	for (double k : {1.0, -1.0}) { Add(out.still, piece::WALL_LAMP, f.Moved({.18, k * (ROAD_DEPOT_DOOR / 2 + .25), 4.35}), PLAIN, {1, 1, 1}, 1.3); out.marks.push_back({Mark::Kind::Lamp, f.At({.8, k * (ROAD_DEPOT_DOOR / 2 + .25), 4.3}), 10}); }
 	for (double x : {-3.65, -6.95, -10.25}) out.marks.push_back({Mark::Kind::Lamp, f.At({x, 0, 5.3}), 9});
 	/* What stands beside the door. */
@@ -599,6 +609,31 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 		}
 		const Road buses[] = {Road::Dragonfly, Road::Swallowtail, Road::Firefly, Road::Ladybird}, trams[] = {Road::Linden, Road::SilverBirch, Road::Linden}, trucks[] = {Road::Bison, Road::Mammoth, Road::Ox, Road::Donkey};
 		for (int i = 0; i < 3; i++) drive(a.truck ? trucks[i] : a.tram ? trams[i] : buses[i], i == 1 ? red : a.company, {long_ / 2 - (a.tram ? 30 : 21) - PITCH * (i + (i > 1)), 6.4 + (a.tram ? 19 : 9.5), .15}, {0, -1, 0}, 1);
+	}
+	return out;
+}
+
+std::vector<Placement> SampleDepots(int which, Shape &body)
+{
+	struct Case { int year; Clime clime; bool dry; };
+	constexpr Case ALL[] = {{1950, Clime::Mild, true}, {1900, Clime::Mild, true}, {1950, Clime::Cold, true}, {1950, Clime::Hot, true}, {1950, Clime::Hot, false}, {2010, Clime::Mild, true}, {1950, Clime::Toy, true}};
+	std::vector<Placement> out;
+	const Paint land = Made(Surface::Plain, 0xA9B878, .95);
+	body.Quad({-150, -80, -.05}, {150, -80, -.05}, {150, 90, -.05}, {-150, 90, -.05}, land);
+	const V3 company[] = {Rgb(0x2F6B5E), Rgb(0xC23B2C), Rgb(0x2E5E93), Rgb(0xE0A02E)};
+	int n = 0;
+	for (int i = 0; i < 7; i++) {
+		if (which >= 0 && i != which) continue;
+		const double x = which >= 0 ? 0 : (n++ - 3) * 34.0;
+		const Case &c = ALL[i];
+		Frame f; f.x = {0, -1, 0}; f.y = {1, 0, 0};
+		DepotArt d; d.year = c.year; d.clime = c.clime; d.dry = c.dry; d.varied = true; d.seed = 3 + i; d.company = company[i % 4];
+		f.o = {x + 10, 0, 0};
+		const WorksLook a = BuildDepot(d, f); out.insert(out.end(), a.still.begin(), a.still.end()); PoseDoors(d, f, 0, i % 2 ? .1 : 1, out);
+		for (double k : {-.75, .75}) body.Box({x + 10 + k - .04, -14, .0}, {x + 10 + k + .04, 22, .15}, Made(Surface::Metal, 0x9A9590, .35), .01);
+		RoadDepotArt b; b.year = c.year; b.clime = c.clime; b.dry = c.dry; b.varied = true; b.seed = 13 + i; b.tram = i % 2; b.company = company[(i + 1) % 4];
+		Frame g; g.o = {x - 8, -2.2, 0}; g.x = {0, 1, 0}; g.y = {-1, 0, 0};
+		const WorksLook e = BuildRoadDepot(b, g); out.insert(out.end(), e.still.begin(), e.still.end()); PoseRoadDepotDoor(b, g, i % 2 ? 1 : .3, out);
 	}
 	return out;
 }

@@ -35,12 +35,23 @@ constexpr double GANTRY_HIGH = 6.6;
 
 /* ---- Depots. ---- */
 
+/** How a depot looks. */
+enum class DepotLook : uint8_t { Brick, Timber, Log, Clay, Hut, Steel, Toy, End };
+/** The look of a depot in a world. In the early years boards stand beside bricks, and later halls of steel come. Each depot changes in a year of its own. */
+DepotLook DepotLookOf(int year, Clime clime, bool dry, uint64_t seed);
+struct DepotColours { V3 wall, roof, door; };
+DepotColours ColoursOf(DepotLook look, Clime clime, bool dry, uint64_t seed);
+
 struct DepotArt {
 	int tracks = 1;            ///< 1 to 6, beside each other.
 	double length = 24;
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
 	Way way = Way::Rails;      ///< Other tracks get a light hall with a floor, without smoke, coal and water.
+	int year = 1950;
+	Clime clime = Clime::Mild;
+	bool dry = true;           ///< Only for Hot: false where jungle grows.
+	bool varied = false;       ///< Follow the year and the world. Otherwise it is of bricks.
 };
 constexpr double DEPOT_TRACK = 6.5; ///< Between the tracks of a depot.
 /** x points out of the doors, along the track, and x = 0 is the wall with the doors. The first track lies at y = 0 and the others follow along y. z = 0 is the height of the track. */

@@ -1339,7 +1339,7 @@ Lot LotOf(const TownArt &art)
 {
 	Lot lot{art.frame, art.width, art.depth, YardUseOf(art.kind)};
 	const bool house = art.kind == Town::GableHouse || art.kind == Town::Cottage || art.kind == Town::Merchant || art.kind == Town::Farmhouse || art.kind == Town::WorkersRow || art.kind == Town::Villa || art.kind == Town::GardenHouse || art.kind == Town::WingHouse || art.kind == Town::Workshop || art.kind == Town::Shop || art.kind == Town::Inn;
-	if (!house || (art.clime == Clime::Hot && HasAdobe(art.kind))) return lot;
+	if (!house || (art.clime == Clime::Hot && (HasAdobe(art.kind) || (art.halls && HasSouthHall(art.kind))))) return lot;
 	const Plan &plan = PlanOf(BodyOf(art.kind, art.clime));
 	const V3 low = plan.Low(), high = plan.High();
 	const double wide = high.y - low.y, x = std::max(0.0, art.depth / 2 - high.x); // As Houses.
@@ -1363,7 +1363,7 @@ BuildSiteArt SiteOf(const TownArt &art)
 	return a;
 }
 
-TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); return Builder(art).Run(); }
+TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
 
 TownLook BuildHead(const HeadArt &a)
 {

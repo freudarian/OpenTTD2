@@ -458,6 +458,7 @@ Piece PieceAt(int i)
 		"Pebbles", "Bank_Stones", "Bank_Boulders", "Cattails", "Sedge", "Water_Iris", "Dune_Grass", "Sea_Wrack", "Field_Post", "Field_End", "Field_Wires", "Field_Rails",
 		"Field_Hedge", "Wild_Verge", "Dry_Wall", "Crash_Rail", "Crash_End", "Road_Post", "Snow_Pole", "Tall_Lamp", "Lamp_Oil", "Lamp_Swan", "Lamp_Slim", "Lamp_Flat",
 		"Hut_Blank", "Hut_Window", "Hut_Door", "Hut_Shop", "Hut_Post", "Hut_Deck", "Hut_Deck_Open", "Hut_Steps", "Hut_Thatch", "Hut_Tin",
+		"Depot_Wood", "Depot_Log", "Depot_Clay", "Depot_Steel", "Depot_Toy", "Shed_Wall", "Shed_Door", "Shed_Corner", "Shed_Roof", "Shed_Back", "Shed_Leaf", "Road_Hall_Wood", "Road_Hall_Log", "Road_Hall_Clay", "Road_Hall_Steel", "Road_Hall_Toy", "Road_Roof_Shingle", "Road_Roof_Thatch", "Road_Roof_Arch", "Road_Front_Wood", "Road_Front_Log", "Road_Front_Clay", "Road_Front_Steel", "Road_Front_Toy",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -501,6 +502,7 @@ int LampOf(int year, Clime clime)
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::DEPOT_WOOD) return i == piece::SHED_LEAF ? 1 : 0;
 	if (i >= piece::HUT_BLANK) return i == piece::HUT_POST || i == piece::HUT_DECK || i == piece::HUT_DECK_OPEN ? 1 : i == piece::HUT_STEPS ? 2 : 0;
 	if (i >= piece::LAMP_OIL) return 2;
 	if (i >= piece::FIELD_POST) return i == piece::FIELD_HEDGE || i == piece::DRY_WALL || i == piece::CRASH_RAIL || i == piece::TALL_LAMP ? 2 : 3;
