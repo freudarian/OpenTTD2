@@ -208,6 +208,7 @@ static void TestRich()
 	Check(Healthy(*w, why), "it is sound " + why);
 	Opens("/version7_rich.save");
 	Opens("/version8_rich.save"); // Made with the rules of 28.
+	Opens("/version9_rich.save"); // The last one with every height as it lay in memory.
 }
 
 /** A game that version 1 saved: with a train between two towns and a bus stop, before there were road vehicles. */

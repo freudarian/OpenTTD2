@@ -63,6 +63,7 @@ const std::vector<Server::Word> &Server::Words()
 		{"ban", "ban anna", "Sends a player away, and lets nobody in from that address any more"},
 		{"bans", "bans", "The addresses that may not come in"},
 		{"allow", "allow 192.168.1.20", "Lets an address in again"},
+		{"invite", "invite 203.0.113.5, or invite name.example:28470", "One word for players: where this server is, and how to know that it is this one"},
 		{"pause", "pause", "Time stands still"},
 		{"resume", "resume", "Time goes on"},
 		{"speed", "speed 200", "How fast time goes, in per cent: 25 to 1000"},
@@ -194,6 +195,9 @@ std::string Server::Begin()
 	fs::create_directories(this->folder / "saves", error);
 	if (error) return "The folder for saved games cannot be made.";
 	if (!ReadKeys(this->folder, this->keys)) return "The file \"passwords\" is damaged. Remove it, and choose new passwords.";
+	secret::Key own;
+	if (!OwnKey(this->folder, own)) return "The file \"computer key\" cannot be used. Remove it: then players are told once that this is another computer.";
+	this->wire.Own(own);
 	/* The door first: when another server has it, nothing needs to be loaded. */
 	if (const std::string no = this->wire.Listen(uint16_t(this->plan.port)); !no.empty()) return "Port " + std::to_string(this->plan.port) + ": " + no;
 	this->wire.Deaf();
@@ -286,7 +290,7 @@ void Server::Open(std::unique_ptr<World> world, const std::vector<uint8_t> &book
 		if (const std::string no = this->beacon->Begin(this->wire.Port()); !no.empty()) { this->beacon = nullptr; this->Wrong("Computers at home do not see this server in their list: " + no + " Its address works."); }
 	}
 	const std::string own = on::OwnAddress();
-	this->Tell(Voice::Good, "\"" + this->plan.name + "\" is open on port " + std::to_string(this->wire.Port()) + (own.empty() ? "" : ". At home its address is " + own + ":" + std::to_string(this->wire.Port())) + (this->keys.game.Closed() ? ". It has a password." : ". It has no password."));
+	this->Tell(Voice::Good, "\"" + this->plan.name + "\" is open on port " + std::to_string(this->wire.Port()) + (own.empty() ? "" : ". At home its address is " + own + ":" + std::to_string(this->wire.Port())) + (this->keys.game.Closed() ? ". It has a password." : ". It has no password.") + (own.empty() ? "" : " For players from outside, type: invite, and the address that they can reach."));
 }
 
 /** Pictures and sounds of the add-ons, for guests who want them. */
@@ -357,7 +361,7 @@ void Server::Update(double seconds)
 	if (this->over) return;
 	if (this->next) { this->Change(); this->Flush(); return; }
 	this->wire.Poll({
-		[&](uint32_t line, std::string address) { this->host->Connected(line, std::move(address)); },
+		[&](uint32_t line, std::string address) { this->host->Connected(line, std::move(address), this->wire.Bond(line)); },
 		[&](uint32_t line, const uint8_t *bytes, size_t count) { this->host->Received(line, bytes, count); },
 		[&](uint32_t line, std::string) { this->host->Gone(line); }});
 	/* Nothing has happened since the last save: then the next one is not needed. */
@@ -582,6 +586,12 @@ bool Server::Run(const std::vector<std::string> &words, const std::string &, boo
 	} else if (word == "allow") {
 		if (more != 1) return usage();
 		if (this->Look({What::LiftBan, 0, 0, words[1], {}}, words[1] + " may come in again.")) this->touched = true;
+	} else if (word == "invite") {
+		std::string at = more ? words[1] : on::OwnAddress(), host;
+		uint16_t port = 0;
+		if (more > 1 || !on::ReadAddress(at, host, port)) return usage();
+		if (port == on::PORT && this->wire.Port() != on::PORT) at = (host.find(':') != std::string::npos ? "[" + host + "]" : host) + ":" + std::to_string(this->wire.Port());
+		this->Say(on::Invitation(at, this->wire.Mark()) + "  (for " + at + (on::AtHome(at) ? ", only at home)" : ")"));
 	} else if (word == "pause") this->Look({What::Pause, 0, 1, "", {}}, "Time stands still.");
 	else if (word == "resume") this->Look({What::Pause, 0, 0, "", {}}, this->plan.empty_pause && this->host->People().empty() ? "Time goes on as soon as somebody plays." : "Time goes on.");
 	else if (word == "speed") {

@@ -141,8 +141,24 @@ Sheet Together::MakePlay(const Ask &ask)
 		const std::string at = on::OwnAddress();
 		how.rows = {Fact("Players", Say(std::to_string(this->host->People().size()) + " of " + std::to_string(this->host->Room().rules.most_players))), Fact("At home others find it by itself, or with", Say(at.empty() ? "no network" : at + ":" + std::to_string(this->wire.Port())))};
 		s.parts.push_back(how);
+		const std::string word = this->Invitation();
+		Part friends;
+		friends.kind = Part::Kind::Buttons; friends.title = "Invite a friend";
+		Act copy;
+		copy.copy = word; copy.done = "Copied. Send it to your friend, who can paste it under \"Play together\".";
+		Button invite = Press(36, "Copy", "Copy the invitation", "One word that says where your game is and how to know it. " + word, copy);
+		invite.shape = Shape::Main;
+		friends.buttons.push_back(Grey(invite, word.empty() ? "This computer has no network." : ""));
+		friends.buttons.push_back(Field(37, "Sign", this->wishes.outside.empty() ? "Address at home" : this->wishes.outside, "The address in the invitation. For somebody outside your home: the one that your router has on the internet, or the one of a VPN. Empty: the one at home", "The address that your friend can reach", this->wishes.outside, [this](const std::string &t) -> std::string {
+			std::string host;
+			uint16_t port = 0;
+			if (!t.empty() && !on::ReadAddress(t, host, port)) return "This is not an address. It looks like 192.168.1.20 or name.example:28470.";
+			this->wishes.outside = t;
+			return "";
+		}));
+		s.parts.push_back(friends);
 		Part warn;
-		warn.rows.push_back(Sentence("This connection is not encrypted yet. Use it at home, or over a private network (VPN).", Tone::Dim));
+		warn.rows.push_back(Sentence("Everything between the players is encrypted. For somebody outside your home, the router has to let port " + std::to_string(this->wire.Port()) + " through to this computer. A password keeps strangers out.", Tone::Dim));
 		s.parts.push_back(warn);
 		return s;                          // Who is a host does not look for other games.
 	}
@@ -167,8 +183,8 @@ Sheet Together::MakePlay(const Ask &ask)
 	s.parts.push_back(games);
 
 	Part other;
-	other.kind = Part::Kind::Buttons; other.title = "With an address";
-	Button to = Field(40, "Search", this->wishes.address.empty() ? "Address" : this->wishes.address, "Join a game by its address, such as 192.168.1.20", "The address of the game", this->wishes.address, [this](const std::string &t) { return this->Join(t); });
+	other.kind = Part::Kind::Buttons; other.title = "With an invitation or an address";
+	Button to = Field(40, "Search", this->wishes.address.empty() ? "Invitation or address" : this->wishes.address, "Join a game with an invitation, or with its address, such as 192.168.1.20", "The invitation, or the address of the game", this->wishes.address, [this](const std::string &t) { return this->Join(t); });
 	other.buttons.push_back(to);
 	s.parts.push_back(other);
 	if (!this->wishes.known.empty()) {

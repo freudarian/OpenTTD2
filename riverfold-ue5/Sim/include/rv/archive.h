@@ -17,7 +17,7 @@
 namespace rv {
 
 /** Goes up when a saved struct gets another field. New fields come at the end of Fields, with a.Since(SAVE_VERSION, s.field). See Docs/saving.md. */
-constexpr uint32_t SAVE_VERSION = 9;
+constexpr uint32_t SAVE_VERSION = 10;
 
 /** The numbers of an enum lie below this. Add-ons bring more kinds of some things: those come after COUNT, which itself is never one. */
 template <class E> uint64_t Beyond() { return uint64_t(E::COUNT); }
@@ -153,6 +153,8 @@ public:
 	bool Good() const { return this->good; }
 	void Bad() { this->good = false; }
 	bool AtEnd() const { return this->at == this->bytes.size(); }
+	const uint8_t *Rest() const { return this->bytes.data() + this->at; } ///< What was not read yet, for who reads it in another way.
+	size_t Left() const { return this->bytes.size() - this->at; }
 	template <class T> void Number(T &v)
 	{
 		if constexpr (std::is_enum_v<T>) {

@@ -21,6 +21,8 @@ bool ReadKeys(const std::filesystem::path &folder, Keys &out); ///< False: the f
 void OwnFile(const std::filesystem::path &file); ///< Makes this file, if it is not there, so that only its owner can open it.
 std::string WriteKeys(const std::filesystem::path &folder, const Keys &keys); ///< Gives what went wrong, or nothing.
 
+bool OwnKey(const std::filesystem::path &folder, rv::secret::Key &out); ///< The lasting key of this server, by which guests know it again. Made once. False: the file cannot be read or written.
+
 /** Chooses a password: "game" to come in, "managers" to look after the game from within, "control" from outside. Empty: none. Gives what is wrong, or nothing. */
 std::string SetKey(Keys &keys, const std::string &which, const std::string &password);
 

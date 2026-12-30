@@ -40,7 +40,7 @@ private:
 	MapPlan &plan;
 	Random random;
 	uint32_t seed = 0, warp = 0;
-	double side = 0, peak = 0, sea_reach = 0;
+	double side = 0, peak = 0, sea_reach = 0, ragged = 1;
 	uint8_t sides = 0;
 	std::vector<Inflow> inflows;
 	Vec2 way_out;

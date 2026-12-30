@@ -42,7 +42,7 @@ In multiplayer the host first gives the command `Settle`. It ends undo for every
 
 A struct that is saved has one list `Fields`. It is used for the fingerprint, saving and loading.
 
-Version 8 has measuring of only the rides in a timetable. Version 7 has renewal some months earlier or later, rules only for old vehicles, and groups that stay apart. Version 2 has the kinds of roads and road vehicles. As long as nobody plays with saves that must stay, just change `Fields`. After the first version for players:
+Version 10 stores land in steps and packs everything, see below. Version 8 has measuring of only the rides in a timetable. Version 7 has renewal some months earlier or later, rules only for old vehicles, and groups that stay apart. Version 2 has the kinds of roads and road vehicles. As long as nobody plays with saves that must stay, just change `Fields`. After the first version for players:
 
 1. Add 1 to `SAVE_VERSION` in `archive.h`.
 2. Put a new field at the end: `a.Since(2, s.field)`. An older save gives it the value of a new struct.
@@ -56,6 +56,24 @@ A new part of the world, such as vehicles, needs one line in `Freeze`, `Pack` an
 
 ## The file
 
-8 letters `RIVERFLD`, the version (4 bytes), and then sections: 4 letters, size (8 bytes), seal (8 bytes), bytes. The first is the card. Whole numbers are short: 7 bits in each byte, the lowest first. The bytes can be made about half as large with a general way of packing, which Unreal has; put that around the whole file, but leave the card readable.
+8 letters `RIVERFLD`, the version (4 bytes), and then sections: 4 letters, size (8 bytes), seal (8 bytes), bytes. The first is the card. Whole numbers are short: 7 bits in each byte, the lowest first. Since version 10 the file is packed already (`Sim/src/squeeze.h`), so packing it once more gains nothing.
 
 Give `WriteSave` the map of the game (`World::Map()`) and the threads as well. Then it first loads the new bytes again, and when that fails it keeps the file that is there and says so.
+
+### Changed land
+
+Nearly all of a large, old world is land that towns have changed. Since version 10:
+
+- Heights that were changed lie on steps of 1/256 m (4 mm), in memory and in the file. A tile of 64 m takes 8 KB in memory, and 4 KB more where a road, track or building keeps the ground. It was 20 KB. Read a tile with `LandTile::Height(i)` and `Keep(i)`; changes are made in a `LandWork`.
+- A brush that moves the ground by less than one step moves it a whole step now and then. That comes from the place and the tick (`when` of `Terrain::Apply`), so it is the same on every computer.
+- In the file each height is guessed from the ones beside it, once with the map and once without. Only what the better guess is wrong by is written, in as few bits as its chance allows.
+- An older save opens as before. Its changed land then goes to the nearest step, at most 2 mm away. All players of a game get that same land from the host.
+- Every other part is packed byte by byte, each after what the byte before it makes likely. Only the card stays as it is, so a list of games is quick.
+
+The 32 km world of the year 2020 with 14 rivals (35,600 changed tiles):
+
+| | Version 9 | Version 10 |
+|---|---|---|
+| File | 197 MB | FILE MB |
+| Memory after loading | 1,300 MB | 590 MB |
+| Writing, on other threads | WOLD s | WNEW s |

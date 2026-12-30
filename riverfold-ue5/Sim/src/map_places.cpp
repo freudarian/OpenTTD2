@@ -100,6 +100,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 			q.coast = shore > 0.03;
 			q.noise = Hash01(a, b, this->seed + 72);
 			double level = 1 - SmoothStep(0.02, 0.13, steep.Mean(q.i, q.j, 6)), wide = (1 - SmoothStep(0.02, 0.10, steep.Mean(q.i, q.j, 22))) * (1 - SmoothStep(0.10, 0.40, water.Mean(q.i, q.j, 22)));
+			if (c.rules >= 7) level *= 1 - 0.85 * SmoothStep(0.05, 0.09, steep.Mean(q.i, q.j, 6)); // A town needs level ground.
 			double draw = 0.35 + 0.55 * (1 - SmoothStep(90, 520, away)) + (shore > 0.03 && shore < 0.4 ? 0.45 : 0) + (shore == 0 && water.Mean(q.i, q.j, 13) > 0.05 ? 0.25 : 0);
 			double high = 1 - 0.6 * SmoothStep(0.25, 0.8, m.height[at] / std::max(150.0, m.highest));
 			double good = 0.6 + 0.4 * m.wet[at];
@@ -107,7 +108,7 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 			if (!m.dry.empty() && m.dry[at] > 0) good *= 0.45;
 			if (m.height[at] > m.snow_line) good *= 0.6;
 			double dry = 1 - SmoothStep(0.15, 0.5, water.Mean(q.i, q.j, 7));
-			q.small = (0.12 + level) * draw * high * good * dry;
+			q.small = ((c.rules < 7 ? 0.12 : 0.04) + level) * draw * high * good * dry;
 			q.large = wide * (1 - SmoothStep(0.45, 0.75, water.Mean(q.i, q.j, 55))) * level * draw * high * good * dry;
 		}
 	});
@@ -131,7 +132,8 @@ void MapMaker::PlaceTowns(const Parallel &parallel)
 				double d = (t.p - p).Length(), least = (radius + t.radius) * 1.15 + apart * 0.4;
 				if (d < least) { v = 0; break; }
 				if (city && t.people >= 4000) v *= SmoothStep(0.15, 0.7, d / std::min(this->side, 16000.0));
-				else v *= 0.45 + 0.55 * SmoothStep(least, least + apart, d);
+				else if (c.rules < 7 || city || people[k] >= 1000) v *= 0.45 + 0.55 * SmoothStep(least, least + apart, d);
+				else v *= 0.35 + 0.65 * SmoothStep(least, least + 1.8 * apart, d); // Small ones go where nobody lives yet.
 			}
 			if (v > best) { best = v; found = &q; }
 		}
@@ -180,6 +182,9 @@ double MapPlan::Suits(Use use, Vec2 p) const
 	if (use == Use::Offshore) return sea >= 9 ? SmoothStep(5, 14, deep) * SmoothStep(300, 1200, town) : 0;
 	if (z < 1.5 || this->Water(p.x, p.y) != NO_WATER) return 0;
 	double high = z / std::max(100.0, this->highest);
+	/* A flat world has coal and stone as well, where the land is highest. */
+	const bool flat = this->choices.rules >= 7 && this->choices.relief == Relief::Flat;
+	if (flat && (use == Use::Mine || use == Use::Quarry)) return water ? 0 : (use == Use::Mine ? 0.8 : 0.55) * (0.3 + 0.7 * SmoothStep(0.25, 0.75, z / std::max(8.0, this->highest))) * SmoothStep(100, 550, town);
 	switch (use) {
 		case Use::Mine: return water ? 0 : (0.25 + 0.75 * SmoothStep(0.03, 0.12, steep)) * (1 - SmoothStep(0.22, 0.38, steep)) * (0.35 + 0.65 * SmoothStep(0.06, 0.25, high)) * SmoothStep(80, 500, town) * (1 - 0.5 * SmoothStep(0.55, 0.9, high));
 		case Use::Quarry: return water ? 0 : SmoothStep(0.10, 0.24, steep) * (1 - SmoothStep(0.45, 0.6, steep)) * SmoothStep(150, 600, town);

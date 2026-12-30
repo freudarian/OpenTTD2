@@ -1,5 +1,6 @@
 // Riverfold: the list of towns, and the window of one town.
 #include "places.h"
+#include "toolkit.h"
 #include "rvui/map.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
@@ -187,6 +188,24 @@ Sheet MakeTown(const World &w, const Ask &ask)
 		facts.rows.push_back(Fact("Your mail last month", Number(mine == t.served.end() ? 0 : mine->second.mail_month, Measure::Count)));
 		for (auto &[kind, amount] : t.got_month) { Cell c = Number(amount, Measure::Count); c.icon = IconOf(kind); facts.rows.push_back(Fact(Capital(SpecOf(kind).name) + " that came this month", c)); }
 		s.parts.push_back(facts);
+		if (w.Stops()) {
+			Part wish;
+			wish.kind = Part::Kind::Table; wish.title = "Where people want to go, and cannot"; wish.empty = "Everybody finds a way to where they want to go.";
+			wish.columns = {Title(ask, 0, "Town", "Upper Longbridge Harbour", false, true), Title(ask, 0, "Travellers", "10,000", true, false, "So many would go there each month"), Title(ask, 0, "Far", "100 km", true, false, "As the crow flies")};
+			for (const Stations::Wish &x : w.Stops()->WishesOf(t.id, w.Here())) {
+				if (wish.rows.size() >= 5) break;
+				const TownData &o = rv::ItemOf(w.Cities()->list, x.town);
+				Row r;
+				r.key = o.id;
+				r.cells = {Say(o.name), Number(x.people, Measure::Count), Say(Long((o.Centre() - t.Centre()).Length()))};
+				r.cells[0].icon = o.Size() >= TownPlace::Size::City ? "Towns" : "House";
+				r.act = Go(OpenAt(ask, Window::Town, o.id));
+				r.buttons.push_back(Press(1, "Place", "", "Show " + o.name, Show(o.Centre(), 900)));
+				wish.rows.push_back(std::move(r));
+			}
+			wish.total = int32_t(wish.rows.size());
+			s.parts.push_back(std::move(wish));
+		}
 	} else if (tab == 1) {
 		Part facts;
 		facts.kind = Part::Kind::Facts; facts.title = "What it thinks";

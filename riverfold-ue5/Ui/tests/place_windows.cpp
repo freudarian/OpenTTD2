@@ -74,6 +74,21 @@ static void TestPlaces()
 	for (int k = 0; k < 3; k++) { now = *Make(w, now).parts.at(2).rows.at(5).cells.at(2).act->go; seen.push_back(WishOf(now, 5).others); }
 	Check(seen == std::vector<int32_t>{1, 0, 2} && WishOf(now, 5).mine == 2 && WishOf(now, 4).others == 2, "a click changes one kind of news");
 
+	/* The nearest industry first, seen from the town, and where its people cannot go. */
+	{
+		Ask near = For(Window::Industries);
+		near.eye = town->Centre();
+		for (const Part &p : Make(w, near).parts) if (p.kind == Part::Kind::Table && p.columns.back().act) near = *p.columns.back().act->go;
+		near.eye = town->Centre();
+		std::vector<double> far;
+		const Sheet list = Look(w, near, "industries-near");
+		for (const Part &p : list.parts) if (p.kind == Part::Kind::Table) for (const Row &r : p.rows) if (const Industry &i = rv::ItemOf(w.Money()->industries, uint32_t(r.key)); i.site) far.push_back((i.site->Middle() - town->Centre()).Length());
+		Check(far.size() > 2 && std::is_sorted(far.begin(), far.end()), "the first click on Far gives the nearest", double(far.size()));
+		size_t wishes = 0, places = 0;
+		for (auto &[id, t] : w.Cities()->list) for (const Part &p : Make(w, For(Window::Town, id)).parts) if (p.title.starts_with("Where people")) { places++; wishes += p.rows.size(); }
+		Check(places == w.Cities()->list.size() && wishes > 0, "towns say where their people cannot go", double(wishes));
+	}
+
 	/* What the buttons do. */
 	Ask ask = For(Window::Town, town->id);
 	const uint32_t id = town->id;

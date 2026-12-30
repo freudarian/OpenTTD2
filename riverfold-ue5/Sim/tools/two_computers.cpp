@@ -79,7 +79,7 @@ static int RunHost(double minutes, int kilometres, uint16_t port, const std::str
 		std::printf("%s  the world of %s is %s\n", same ? "ok  " : "FAIL", c.name.c_str(), same ? "equal to this one" : "different");
 	};
 	const on::Wire::Ears ears{
-		[&](uint32_t line, std::string address) { std::printf("  %s calls.\n", address.c_str()); host.Connected(line, std::move(address)); },
+		[&](uint32_t line, std::string address) { std::printf("  %s calls.\n", address.c_str()); host.Connected(line, std::move(address), wire.Bond(line)); },
 		[&](uint32_t line, const uint8_t *bytes, size_t count) { host.Received(line, bytes, count); },
 		[&](uint32_t line, std::string why) { std::printf("  A line ended: %s\n", why.c_str()); host.Gone(line); }};
 	while (true) {
@@ -124,7 +124,7 @@ static int RunGuest(const std::string &address, const std::string &password)
 	guest.on_refused = [&](uint32_t, const std::string &) { refused++; };
 	guest.on_chat = [&](const on::Chat &c) { std::printf("  %s: %s\n", c.name.c_str(), c.text.c_str()); };
 	const on::Wire::Ears ears{
-		[&](uint32_t, std::string who) { std::printf("  There is an answer from %s.\n", who.c_str()); },
+		[&](uint32_t l, std::string who) { std::printf("  There is an answer from %s.\n", who.c_str()); guest.Bond(wire.Bond(l)); },
 		[&](uint32_t, const uint8_t *bytes, size_t count) { guest.Received(bytes, count); },
 		[&](uint32_t, std::string why) { std::printf("  %s\n", why.c_str()); guest.Gone(); }};
 	while (guest.Stands() != on::Guest::State::Ended) {

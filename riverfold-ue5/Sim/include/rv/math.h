@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <vector>
 #include <cfloat>
 #include <cstdint>
 
@@ -73,5 +74,16 @@ struct Random {
 
 /** Smooth noise from -1 to 1, about one hill for each unit. */
 double Noise(double x, double y, uint32_t seed);
+/** Exactly the same as Noise(x / size, y / size, seed) for a row of whole x, but quicker. */
+class NoiseRow {
+public:
+	NoiseRow(int x0, int count, double size, uint32_t seed);
+	void Fill(double y, double *out) const;
+private:
+	struct At { int32_t i; double u, su; };
+	double size;
+	uint32_t seed;
+	std::vector<At> at;
+};
 
 } // namespace rv

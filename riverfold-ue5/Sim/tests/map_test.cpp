@@ -135,6 +135,18 @@ static void TestQuick()
 	/* Farms have fields, loggers have trees, mines have hills. */
 	double fields = 0, woods = 0, mines = 0, all = 0;
 	int farms = 0, loggers = 0, pits = 0, n = 0;
+	/* A square of heights at once: exactly the same, also across the edge of the map. */
+	{
+		std::vector<float> square(64 * 64);
+		int other = 0;
+		const int half = int(a->Half().x);
+		for (int k = 0; k < 60; k++) {
+			const int x0 = int(Hash(k, 1, 5) % uint32_t(2 * half)) - half - (k % 7 ? 0 : 200), y0 = int(Hash(k, 2, 5) % uint32_t(2 * half)) - half;
+			a->Heights(x0, y0, 64, square.data());
+			for (int i = 0; i < 64 * 64; i++) other += square[size_t(i)] != float(a->Height(x0 + i % 64, y0 + i / 64));
+		}
+		Check(other == 0, "a square of heights is the same as one by one", other);
+	}
 	auto large = MapPlan::Make(Some(9, 16, Relief::Hilly, Climate::Mild), Threads);
 	auto around = [&](Vec2 p, double r, auto value) { double sum = 0; for (int i = 0; i < 64; i++) { double t = i * 2.4, d = r * std::sqrt((i + 0.5) / 64); Vec2 q = p + Vec2{Cos(t), Sin(t)} * d; sum += value(q) / 64; } return sum; };
 	auto farm = [&](Vec2 q) { return double(large->GroundAt(q.x, q.y, large->Height(q.x, q.y)).farm); };

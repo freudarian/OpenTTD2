@@ -58,6 +58,13 @@ static void TestLook()
 		for (const Part &p : s.parts) for (const Row &r : p.rows) if (r.act && r.act->go && r.act->go->window >= Window::Company) { const std::string next = Wrong(Make(*w, *r.act->go), *r.act->go); Check(next.empty(), name + ", after a click: " + next); }
 	}
 	Check(Make(*w, For(Window::Company, me, 77)).gone, "a company that does not exist is gone");
+	/* After a bankruptcy: a new company in the same world, where all is free. */
+	const Ask none = For(Window::Final, 0);
+	const Sheet end = Make(*w, none);
+	const size_t before = w->Money()->companies.size();
+	bool pressed = false;
+	for (const Part &p : end.parts) for (const Button &b : p.buttons) if (b.text == "Go on in Creative" && b.enabled) { pressed = true; for (const Command &c : b.Do({}).commands) Check(w->Do(c, Threads).ok, "going on after the end"); }
+	Check(pressed && w->Creative() && w->Money()->companies.size() == before + 1, "a new company in Creative");
 }
 
 static void TestBooks()

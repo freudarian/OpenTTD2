@@ -62,7 +62,8 @@ public:
 	Role Is() const;
 	std::string Open();                    ///< Lets others in, with the choices of the window. Gives what went wrong, or nothing.
 	void Shut();                           ///< The guests go, and the game goes on.
-	std::string Join(const std::string &address); ///< Asks to come in. One's own world stays until the other one is there.
+	std::string Invitation() const;        ///< One word for a friend. Empty: this game is not open, or has no address.
+	std::string Join(const std::string &address); ///< An address, or an invitation. Asks to come in. One's own world stays until the other one is there.
 	void Leave();                          ///< Of somebody else's game, or stops asking.
 	std::string Status() const;            ///< For a line on the screen while joining, or why the game stands still. May be empty.
 	bool hold = false;                     ///< The own world stands still, such as behind the main menu. Not while it is open to others.
@@ -81,13 +82,16 @@ public:
 	bool Recall(const std::vector<uint8_t> &bytes); ///< False: damaged, and nothing has changed.
 
 private:
-	struct Known { std::string address, name; rv::online::Ticket ticket; template <class S, class A> static void Fields(S &s, A &a) { a(s.address, s.name, s.ticket); } };
+	struct Known { std::string address, name; rv::online::Ticket ticket; rv::secret::Key seen{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.address, s.name, s.ticket); a.Since(2, s.seen); }
+		std::string Mark() const { return rv::secret::Same(this->seen, rv::secret::Key{}) ? std::string() : std::string(this->seen.begin(), this->seen.end()); } }; ///< Seen: Wire::MarkOf(), as numbers.
 	struct Wishes {
 		std::string name = "Player", game = "Riverfold", address;
 		int32_t port = rv::online::PORT, most = 8;
 		bool open_companies = false;
 		std::vector<Known> known;          ///< The last one first.
-		template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.game, s.address, s.port, s.most, s.open_companies, s.known); }
+		rv::secret::Key own = rv::secret::RandomKey(); ///< The lasting key of this computer: guests know it again by this.
+		std::string outside;               ///< The address that friends outside this home use. Empty: the one at home.
+		template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.game, s.address, s.port, s.most, s.open_companies, s.known); a.Since(2, s.own); a.Since(2, s.outside); }
 	};
 	struct Work { std::thread thread; std::shared_ptr<std::atomic<bool>> over; };
 
@@ -103,6 +107,8 @@ private:
 	std::unique_ptr<rv::online::Guest> guest;
 	uint32_t line = 0;                     ///< Of the guest.
 	std::string address;                   ///< Where the guest is.
+	std::string mark;                      ///< Of the host there.
+	bool invited = false;                  ///< It was called with an invitation.
 	std::string problem;                   ///< Why the last game with somebody else ended.
 	bool open = false, inside = false, lost = false, over = false; ///< Over: the player knows that it ended.
 	std::deque<rv::online::Chat> chat;
@@ -130,7 +136,7 @@ private:
 	void Took(const rv::FileNote &note, std::vector<uint8_t> bytes);
 	std::string Take();
 	void PartOfAddOns(Sheet &s);
-	void Remember(const std::string &address, const std::string &name, const rv::online::Ticket &ticket);
+	void Remember(const Known &one);
 	const rv::online::Party *Who() const;
 	bool Rules() const;                    ///< May look after the game.
 	std::string Look(const rv::online::Manage &what);
