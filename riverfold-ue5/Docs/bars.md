@@ -23,7 +23,7 @@ if (!r.act.commands.empty()) { bool ok = all commands were done; bench.Built(wor
 Thought t = Think(world, *bench.hand);         // When t.key is another one than before: Preview p = t.work(land), on any thread.
 ```
 
-- `Preview::Panel()` goes beside the mouse: what, the price, the sizes, what a station would bring and take, and the reason in red. `marks` are what to draw over the land. `after` and `edges` are for who can draw the new road or track itself.
+- `Preview::Panel()` goes beside the mouse: what, the price, the sizes, what a station would bring and take, and the reason in red. `marks` are what to draw over the land. `after` and `edges` are the new road or track itself: the game lays it on the land as a ribbon as wide as it will be, blue on bridges and purple in tunnels (`ARvWorld::WantFresh`), and leaves the mark of that line out.
 - **Ctrl + the wheel:** `Wheel(*bench.hand, steps)`. It turns a depot, station, dock or airport by 15 degrees, puts a stop or signal on the other side, or changes the size of a brush. Without Ctrl the wheel is for the camera.
 - **Keys:** `bench.Key(world, me, deed)` before all else, and `bench.Scopes()` for `Keyboard::Step`. A key does what the button with that key does (`Button::key`, to be written small in its corner). `Higher` and `Deeper` are 1 m for each call: call them some times in a second while the key is down.
 - **Right button or Escape:** `bench.Cancel()`: first the line that was begun, then the tool, then the bar.

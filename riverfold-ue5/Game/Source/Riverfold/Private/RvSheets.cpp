@@ -68,7 +68,7 @@ void ARvPlayer::SyncBench()
 		SendUi(Index);
 	}
 	else if (Index >= 0 && !bHand) ClosePane(Index);
-	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; }
+	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr); }
 	bUi = Panes.Num() > 0;
 }
 
@@ -143,7 +143,7 @@ void ARvPlayer::CloseUi()
 {
 	while (Bench.Cancel()) {}
 	while (Panes.Num()) ClosePane(Panes.Num() - 1);
-	Seen = rvui::Preview(); SeenKey = 0;
+	Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr);
 	bUi = false; bUiAsked = false; bHand = false;
 }
 
@@ -191,6 +191,7 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 			if (T.key == SeenKey) return;
 			SeenKey = T.key;
 			Seen = T ? T.work(W.land) : rvui::Preview();
+			World->WantFresh(&Seen);
 		});
 	};
 	/* A short click can go down and up within one frame: the tool sees both. */
@@ -413,11 +414,13 @@ void ARvHud::DrawSeen(ARvPlayer& P, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	auto Colour = [&](rvui::Tone Tone, uint8 Company) { return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? UiGood : UiInk; };
 	auto Screen = [&](const rv::Vec3& At, bool bHangs) { return Project(FVector(At.x, At.y, (bHangs ? At.z : P.World->Surface(At.x, At.y)) + 0.5) * 100); };
+	const bool bFresh = P.World->HasFresh();
 	for (const rvui::Mark& M : Seen.marks)
 	{
 		const FLinearColor Is = Colour(M.tone, M.company);
 		const int32 N = int32(M.points.size());
 		if (!N) continue;
+		const bool bLies = bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && M.tone == rvui::Tone::Good; // The new road or track itself lies on the land already, with its bridges.
 		if (M.shape == rvui::Mark::Shape::Circle)
 		{
 			FVector Before = FVector::ZeroVector;
@@ -444,7 +447,7 @@ void ARvHud::DrawSeen(ARvPlayer& P, float S)
 			for (int32 i = 1; i < N + (bArea ? 1 : 0); i++)
 			{
 				const FVector Q = Screen(M.points[i % N], M.hangs);
-				if (Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
+				if (!bLies && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
 				Before = Q;
 			}
 			if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
