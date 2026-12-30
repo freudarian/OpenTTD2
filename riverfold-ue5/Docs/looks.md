@@ -57,7 +57,7 @@ Shapes, for step 3. They are the solids with which all models of the game are ma
 ## Rules that keep the game safe and fast
 
 - **Only words and numbers.** No code, no script, no path outside the folder, no material and no binary file. An unknown word is a mistake with its line, as in `addon.txt`.
-- **Limits:** 400 pieces in one look (a house of the game has 30 to 150), 20,000 triangles for its shapes, 8 lamps, 4 marks for smoke, 64 looks in one add-on. All of it within the `size`, at most half a metre outside, so that nothing hangs over tracks and streets. All numbers finite.
+- **Limits:** 400 pieces in one look (a small house of the game has 33 to 93, without its garden), 20,000 triangles for its shapes, 8 lamps, 4 marks for smoke, 64 looks in one add-on. All of it within the `size`, at most half a metre outside, so that nothing hangs over tracks and streets. All numbers finite.
 - **The rules of the game never read a look.** So a look can't make two computers different, and a missing or wrong look only means the picture of `like`.
 - **From far away** a building of pieces becomes a simple shape by itself (`JoinFar`). A shape of step 3 is shown up to 1,300 m; beyond that the built-in thing it is `like`.
 - **Snow, night and colours of companies** work by themselves, because everything uses `M_Art`.
