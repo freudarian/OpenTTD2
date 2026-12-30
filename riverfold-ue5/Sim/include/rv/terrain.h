@@ -7,6 +7,7 @@
 #include <atomic>
 #include <memory>
 #include <vector>
+#include <version>
 
 namespace rv {
 
@@ -29,6 +30,17 @@ struct LandTile {
 
 struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
 using TilePtr = std::shared_ptr<const LandTile>;
+/** A place in the map that one thread changes while others read it. */
+#ifdef __cpp_lib_atomic_shared_ptr
+using TileSlot = std::atomic<TilePtr>;
+#else
+struct TileSlot { ///< The standard library of a Mac has only the older way.
+	TilePtr load(std::memory_order o) const { return std::atomic_load_explicit(&this->tile, o); }
+	TilePtr exchange(TilePtr now, std::memory_order o) { return std::atomic_exchange_explicit(&this->tile, std::move(now), o); }
+private:
+	TilePtr tile;
+};
+#endif
 /** One tile in few bytes: only what differs from the map. */
 void SaveTile(Saver &s, const MapPlan &map, int tile, const LandTile &land);
 bool LoadTile(Loader &l, const MapPlan &map, int tile, LandTile &land);
@@ -150,7 +162,7 @@ private:
 	Vec2 half{REGION_HALF, REGION_HALF};
 	Vec2 town{1e9, 1e9};
 	double town_radius = 1;
-	std::vector<std::atomic<TilePtr>> tiles;
+	std::vector<TileSlot> tiles;
 	std::atomic<size_t> edited = 0;
 };
 
