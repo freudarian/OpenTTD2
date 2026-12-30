@@ -455,6 +455,8 @@ protected:
 	std::map<uint32_t, bool> Awake;
 	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
 	rv::LayoutPtr ShownLayout;
+	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> ShownInfos;
+	TMap<uint32, int32> StationLooks;    ///< Company and style of each station, as they are shown.
 	rv::RailsPtr ShownRails;
 	rv::StreetsPtr ShownStreets;
 	rv::HarboursPtr ShownHarbours;

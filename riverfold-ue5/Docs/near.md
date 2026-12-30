@@ -248,7 +248,7 @@ The same picture with less work: no fewer trees, no lower sharpness, no weaker l
 | Word in the table, switch | What version 35 did | Now |
 | --- | --- | --- |
 | `ground`, `-RvAllLand` | every pixel of the land worked out fields, pastures, marsh, rock and fine blades, and the sea its waves, also where none of it shows | only what shows. The colours are the same to the last digit in 600,000 places (`Game/Check/far/same.sh`), with half the random numbers for land beyond 300 m (197 to 100 a pixel), and 36 instead of 68 for the far sea. Lamps and windows are left out where there are none, and windows by day |
-| `again`, `-RvSendAll` | when one house changed, all pieces of its square were put again; when one wagon moved, all pieces of its kind; and a square of trees that was asked again sent every tree. What is put again gets a new shadow | only pieces that changed or moved |
+| `again`, `-RvSendAll` | when one house changed, all pieces of its square were put again; when one wagon moved, all pieces of its kind; and a square of trees that was asked again sent every tree; and when any station changed, every square with a platform or yard was worked out again. What is put again gets a new shadow | only pieces that changed or moved, and only squares with a platform of a station that changed or within 60 m of the change |
 | `hidden`, `-RvAllDrawn` | platforms, bodies of halls and the sea were drawn behind hills | the engine leaves out what is hidden. Roads, rivers and other things that move towards the camera are still always drawn |
 | `deck`, `-RvDeckAnew` | the material of bridges and high pavements moves a little towards the camera, so the engine drew their shadow anew in each frame | the shadow stands still and is kept ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine): "Rigid") |
 | `unseen` | all four together | |
@@ -265,7 +265,7 @@ To measure: **`Scripts/dev.sh cheap unseen -RvOnly=ground+again+hidden+deck+unse
 
 Also worth a run, with the switch that is there since version 30: `-RvNearSlots`, the same idea for the small things near the camera.
 
-What to look for: shadows below bridges near and at 1 km; a platform or the sea that comes a frame late from behind a hill; wagons and cars without a smear when they stop; one new house in a town changes only itself.
+What to look for: shadows below bridges near and at 1 km; a platform or the sea that comes a frame late from behind a hill; wagons and cars without a smear when they stop; one new house in a town changes only itself; a station of another company has the right colour and style after a few seconds; a footbridge gets longer when a platform is added.
 
 Looked at and left alone: the search for squares of trees takes 3 millionths of a second (it now visits only the edge, as tidying); roads and tracks, the year and the seeing through do nothing when nothing changes.
 
