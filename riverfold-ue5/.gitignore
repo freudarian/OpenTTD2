@@ -3,6 +3,7 @@ Game/Binaries/
 Game/Build/*
 !Game/Build/Windows/
 Game/Build/Windows/*
+!Game/Build/Windows/Application.ico
 !Game/Build/Windows/PipelineCaches/
 Game/DerivedDataCache/
 Game/Intermediate/
