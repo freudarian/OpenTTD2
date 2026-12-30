@@ -189,7 +189,13 @@ Joined: version 31 (9ycqxj 82e43ae0c), 0hgo8s ab13175c9 (objects in add-ons, sav
 
 # Version 33, so far
 
-Never built in Unreal. Two answers to findings of version 31:
+Never built in Unreal. Joined: version 32 (9ycqxj 3109e2b7a), 69k0le b174d2460 (rows 27 to 32 of [connect.md](connect.md): choosing vehicles on the land, the wash of colour, how long everything takes, settings for the screen and typing) and 0hgo8s e4d516e20 (rivals see that a works needs two things, [balance.md](balance.md)).
+
+- **`Scripts/dev.sh assets` must run again**: `M_Wash` is new.
+- Saved games stay version 9.
+- New files: `RvSelect`, `RvWash`, and the wrappers `UiSelect`, `UiWash`, `UiPace`.
+
+Two answers to findings of version 31:
 
 - **"Ensure condition failed: OriginX <= OriginMax" (DoubleFloat.cpp), once while loading.** Likely cause, read and not proven: `RvWarm.cpp`, new in 31, moved whole components with instances along with the camera, and the views behind the loading picture are many kilometres apart. No other component with instances ever moves. Now they stay in the middle of the world and only their instance moves. To compare on 31: `-RvNoWarm` should take the fault away.
 - **`RvCheckPlaces`** (RvWorld.h, not in Shipping) looks at the places of the instanced models before they go to the engine: near things, traffic, smoke, rain, night, plants, grass, buildings, and those of `RvWarm.cpp`. One that is not a number, more than 60 km away, or enormous gives an error in the log: "Riverfold: a broken place: COMPONENT with MODEL, instance N of M: ...". At most 20 lines. Also when the component itself is not in the middle.
