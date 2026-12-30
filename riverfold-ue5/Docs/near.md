@@ -283,6 +283,64 @@ What to look for: shadows below bridges near and at 1 km; a platform or the sea 
 
 Looked at and left alone: the search for squares of trees takes 3 millionths of a second (it now visits only the edge, as tidying); roads and tracks, the year and the seeing through do nothing when nothing changes.
 
+### Everything of 35, 36 and 37 beside version 33
+
+Counted like the table of version 35 above, with all models up to the great works, and after the savings below. Triangles are only those large enough to be drawn (an estimate), in the picture; shadow casters too. Parts and pieces are everything around the camera. The things of `RvNear` (banks, fences, shores) are not in it.
+
+| Place, height | M triangles 33 | now | shadow casters 33 | now | parts 33 | now | pieces 33 | now | |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mild, city, 100 m | 5.40 | 5.81 | 2,800 | 2,400 | 13,900 | 14,000 | 310,300 | 331,200 | +7% |
+| mild, city, 500 m | 14.34 | 14.98 | 49,800 | 47,600 | 13,400 | 13,400 | 298,900 | 310,800 | +4% |
+| mild, village, 100 m | 7.52 | 8.09 | 2,200 | 2,100 | 6,400 | 6,300 | 121,000 | 122,300 | +1% |
+| mild, village, 500 m | 5.06 | 5.55 | 10,900 | 11,400 | 6,600 | 6,400 | 122,100 | 121,600 | -0% |
+| mild, farm, 100 m | 1.09 | 1.19 | 420 | 390 | 14,300 | 13,900 | 285,700 | 289,800 | +1% |
+| mild, farm, 500 m | 1.76 | 1.87 | 4,300 | 4,200 | 13,700 | 13,300 | 272,200 | 274,300 | +1% |
+| north, city, 100 m | 5.13 | 5.38 | 2,800 | 2,400 | 11,900 | 12,000 | 281,400 | 303,400 | +8% |
+| north, city, 500 m | 14.17 | 14.61 | 49,400 | 47,100 | 11,600 | 11,600 | 272,000 | 284,800 | +5% |
+| north, village, 100 m | 7.02 | 7.42 | 2,200 | 2,100 | 5,200 | 5,100 | 105,500 | 107,200 | +2% |
+| north, village, 500 m | 5.07 | 5.41 | 11,400 | 11,900 | 5,500 | 5,200 | 107,700 | 107,200 | -0% |
+| north, farm, 100 m | 1.54 | 1.58 | 500 | 410 | 11,900 | 11,300 | 266,900 | 265,600 | -0% |
+| north, farm, 500 m | 1.98 | 1.97 | 5,000 | 3,300 | 11,700 | 11,200 | 257,000 | 257,500 | +0% |
+| south, city, 100 m | 2.38 | 1.64 | 2,300 | 2,000 | 5,800 | 5,700 | 300,600 | 279,300 | -7% |
+| south, city, 500 m | 3.76 | 5.21 | 36,800 | 40,300 | 5,600 | 5,300 | 291,000 | 265,900 | -9% |
+| south, village, 100 m | 2.41 | 1.77 | 2,500 | 2,300 | 4,000 | 3,500 | 197,100 | 168,200 | -15% |
+| south, village, 500 m | 1.19 | 1.17 | 10,800 | 11,500 | 4,200 | 3,700 | 216,300 | 182,500 | -16% |
+| south, farm, 100 m | 0.15 | 0.31 | 170 | 380 | 3,800 | 3,300 | 177,200 | 146,300 | -17% |
+| south, farm, 500 m | 0.91 | 0.91 | 3,400 | 3,400 | 4,000 | 3,400 | 182,800 | 151,200 | -17% |
+| toy world, city, 100 m | 4.85 | 4.93 | 2,700 | 2,500 | 12,900 | 13,200 | 332,900 | 360,900 | +8% |
+| toy world, city, 500 m | 13.55 | 13.87 | 49,200 | 47,500 | 12,600 | 12,800 | 318,500 | 336,400 | +6% |
+| toy world, village, 100 m | 6.71 | 6.94 | 2,400 | 2,300 | 13,500 | 12,900 | 290,300 | 292,400 | +1% |
+| toy world, village, 500 m | 4.53 | 4.78 | 11,400 | 11,300 | 13,900 | 13,100 | 304,000 | 304,000 | +0% |
+| toy world, farm, 100 m | 0.88 | 0.97 | 290 | 290 | 11,600 | 11,100 | 266,900 | 272,700 | +2% |
+| toy world, farm, 500 m | 0.37 | 0.37 | 840 | 950 | 11,200 | 10,700 | 254,000 | 257,900 | +2% |
+
+What was made cheaper after 37, all without a difference that can be seen:
+
+| Change | What it takes away |
+| --- | --- |
+| Closed parts of a wooden wall beside each other are one piece | 9 to 13% of all pieces in the south |
+| The foundation between two houses is one piece for two or three bays | about 1,000 pieces for each city |
+| Curtains and plants behind glass, paintings on walls and the ground of building sites cast no shadow (`-RvFlatShades` brings it back) | 11% of the shadow casters in a city at 100 m |
+| Galleries of wooden houses end at 3,500 m (`-RvFarSmall` brings them back) | 2 to 4% of what is seen in the south from high up |
+
+What is left of the growth is nearly all trees, paths and hedges on lawns and trees in streets: without them (`-RvNoGreens -RvNoStreetTrees`) there would be 7 to 11% fewer pieces, and 3 to 20% fewer triangles at 100 m. That can be seen, so it stays. Looked at and left alone: all these pieces share one material (`M_Art`); street wear is only worked out below 110 m; the foundations of cities are the most numerous piece, but without them houses on slopes would float.
+
+**When the speed drops, switch off in this order**, and stop as soon as it is enough. Play one step for ten minutes before the next. First what nobody sees, then what is only seen close by, last what gives the towns their look.
+
+| Step | Switch | What one loses | Row to measure |
+| --- | --- | --- | --- |
+| 1 | `-RvTry=trees` | nothing but finer far trees and shadows of far bushes | `trees` |
+| 2 | `-RvTry=five` instead, when it wins more (only one word at a time) | a little sharpness of shadows and edges | `five` |
+| 3 | `-RvNoWind` | grass stands still | `still` |
+| 4 | `-RvNoStreetWear` | patches, covers and drains in streets, below 110 m | `streets` |
+| 5 | `-RvNoSlopes` | brambles, walls and steps on banks | `slopes` |
+| 6 | `-RvNoWindowDress` | curtains and plants in large buildings: 3% of the pieces of a city | `windows` |
+| 7 | `-RvNoVerges`, `-RvNoDitches` | wild grass and ditches beside roads | two flights |
+| 8 | `-RvNoStreetTrees` | trees in streets | two flights |
+| 9 | `-RvNoGreens` | trees, paths and hedges on lawns: the largest saving, and the largest loss | two flights |
+
+For steps 1 to 6 one run is enough: `Scripts/dev.sh cheap order -RvOnly=trees+five+still+streets+slopes+windows`. A step that wins less than 0.2 ms is not worth its loss: skip it.
+
 ### One session on Aurora
 
 No other game or compiler may run, always 3440 x 1440, with the same saved game. Each run is `-RvTest=NAME` with the switch; the file in `Saved/Tests` has the row "low flight". Run the first line again at the end: when it differs by more than 2%, the numbers are not good enough.
