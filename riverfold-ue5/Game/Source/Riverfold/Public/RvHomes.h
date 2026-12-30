@@ -41,6 +41,7 @@ struct FRvHomes
 	TSharedPtr<FRvGpuMesh> Far;                ///< All buildings of the square as one simple shape, for level 1. Only with -RvFarTowns or -RvFarWorks.
 	FVector Origin = FVector::ZeroVector;
 	bool bGreens = false;                      ///< Lawns that were made for the free ground of now: a new road, station or headquarters makes them again.
+	bool bCourt = false;                       ///< A square before a station and its path, made for the roads and houses of now, also those up to 80 m away.
 	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
 

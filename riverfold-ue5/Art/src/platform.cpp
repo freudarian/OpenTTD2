@@ -188,11 +188,10 @@ Shape PlatformBody(const PlatformSite &site)
 	}
 	/* The ends: a wall of bricks, and steps down to the land. They lie on the side away from the track. */
 	if (site.land) for (int end = 0; end < 2; end++) {
-		const double u = end ? site.length : 0, out = end ? 1 : -1, z = fall(u);
+		const double u = end ? site.length : 0, z = fall(u);
 		Frame f = site.along(u);
 		if (!end) f = f.Turned(Pi); // y points away from the platform, and x to one of its sides.
 		f = f.Moved({0, 0, z});
-		(void)out;
 		const double gap = f.o.z - site.land(f.At({0, .5, 0}));
 		auto quad = [&](V3 a, V3 b, V3 c, V3 d, const Paint &p) { s.Quad(f.At(a), f.At(b), f.At(c), f.At(d), p); };
 		/* It looks along y: from its right to its left. */

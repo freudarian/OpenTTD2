@@ -884,6 +884,7 @@ double ARvWorld::SunStepFor(const FVector& Way) const
 void ARvWorld::UpdateSky(float Delta)
 {
 	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky")) && !FCString::Strifind(FCommandLine::Get(), TEXT("RvHour="));
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("AllLand"), bAllLand ? 1.f : 0.f); // Also in a test, where the sky stands still.
 	if (bFixed || !Moment || !SunLight || !Grade) return;
 	static const SkyChoices Usual = [] {
 		SkyChoices C;
@@ -1069,7 +1070,6 @@ void ARvWorld::UpdateSky(float Delta)
 			GrassDrift += GrassWind * (9 * Step);
 			Put(TEXT("WindX"), float(GrassWind.X)); Put(TEXT("WindY"), float(GrassWind.Y)); Put(TEXT("DriftX"), float(GrassDrift.X)); Put(TEXT("DriftY"), float(GrassDrift.Y));
 		}
-		Put(TEXT("AllLand"), bAllLand ? 1.f : 0.f);
 		Put(TEXT("Wet"), float(Sky.wet));
 		Put(TEXT("White"), float(Sky.white));
 		Put(TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f);
@@ -1257,6 +1257,10 @@ static FRvStationsChanged StationsChanged(const Layout* Old, const Layout* New)
 void ARvWorld::FollowNetwork()
 {
 	const NetworkPtr Now = Moment->Net;
+	/* A house or road that came may lie on the square before a station, which can belong to the next square of the map. */
+	auto NearCourt = [this](Vec2 P, double Reach) {
+		for (int32 k = 0; k < 9; k++) if (FRvHomeCell* C = HomeCells.Find(LineCell(P + Vec2(k % 3 - 1, k / 3 - 1) * Reach)); C && C->Content && C->Content->bCourt) C->Wanted++;
+	};
 	/* The squares where an object came or went. Bought land and walls change these lands too: then nothing differs here. */
 	if (Moment->Map != MarksOf || Moment->Lands != MarksWith)
 	{
@@ -1321,6 +1325,7 @@ void ARvWorld::FollowNetwork()
 			/* Lawns make room for it: see FBuilder::AddGreens. */
 			int32 Last = -1;
 			for (const Vec2& P : E.line) if (const int32 At = LineCell(P); At != Last) { Last = At; if (FRvHomeCell* C = HomeCells.Find(At); C && C->Content && C->Content->bGreens) C->Wanted++; }
+			if (ShownNet && E.kind == Kind::Road) for (const Vec2& P : E.line) NearCourt(P, 80);
 			/* Lamps and trees along the streets of towns: see FBuilder::AddKerbsides. */
 			for (const Edge* Of : {A, B}) if (Of && Of->kind == Kind::Road && Of->owner == 0) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
 			if (Special(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Spans.Remove(i); C.Wanted++; }
@@ -1367,7 +1372,7 @@ void ARvWorld::FollowNetwork()
 	{
 		static const std::map<int, Buildings::ListPtr> None;
 		const auto &Old = ShownHomes ? ShownHomes->Cells() : None, &New = Moment->Homes->Cells();
-		auto Mark = [&](int32 Cell) { const LandRect R = Buildings::RectOf(Cell); HomeCells.FindOrAdd(LineCell({(R.x0 + R.x1) / 2.0, (R.y0 + R.y1) / 2.0})).Wanted++; };
+		auto Mark = [&](int32 Cell) { const LandRect R = Buildings::RectOf(Cell); const Vec2 Mid{(R.x0 + R.x1) / 2.0, (R.y0 + R.y1) / 2.0}; HomeCells.FindOrAdd(LineCell(Mid)).Wanted++; NearCourt(Mid, 80 + (R.x1 - R.x0) / 2.0); };
 		auto A = Old.begin(); auto B = New.begin();
 		while (A != Old.end() || B != New.end())
 		{
@@ -1428,15 +1433,24 @@ void ARvWorld::FollowNetwork()
 		if (Moment->Layout != ShownLayout)
 		{
 			const FRvStationsChanged Other = StationsChanged(ShownLayout.get(), Moment->Layout.get());
+			auto Beside = [&Other](int32 Key) {
+				const FVector2D Low = FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF;
+				const FBox2D Around(Low - FVector2D(60, 60), Low + FVector2D(LINES + 60, LINES + 60));
+				return Other.Places.ContainsByPredicate([&](const FBox2D& Place) { return Around.Intersect(Place); });
+			};
+			/* Gardens end before a station, also when it lies in the next square. */
+			if (Moment->Homes) for (auto& [Key, C] : HomeCells) if (C.Content && !Slabs.Contains(Key) && Beside(Key))
+			{
+				const Vec2 Low{Key % 125 * double(LINES) - REGION_HALF, Key / 125 * double(LINES) - REGION_HALF};
+				if (!Moment->Homes->Near(Low, Low + Vec2(LINES, LINES)).empty()) C.Wanted++;
+			}
 			for (auto& [Key, List] : Slabs)
 			{
 				FRvHomeCell& C = HomeCells.FindOrAdd(Key);
 				bool bWant = bSendAll || C.Slabs != List;
 				/* Its own stations, for a footbridge or stands that belong together, and what was built right beside them. */
 				for (int32 i = 0; i < List.Num() && !bWant; i++) if (const auto S = Moment->Layout->slabs.find(List[i]); S != Moment->Layout->slabs.end()) bWant = Other.Stations.Contains(S->second.station);
-				const FVector2D Low = FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF;
-				const FBox2D Around(Low - FVector2D(60, 60), Low + FVector2D(LINES + 60, LINES + 60));
-				for (int32 i = 0; i < Other.Places.Num() && !bWant; i++) bWant = Around.Intersect(Other.Places[i]);
+				bWant = bWant || Beside(Key);
 				C.Slabs = MoveTemp(List);
 				if (bWant) C.Wanted++;
 			}
