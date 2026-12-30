@@ -56,7 +56,7 @@ for part in sorted(os.listdir(source)):
 		if path.endswith(('.h', '.cpp')):
 			for n in re.findall(r'^\s*#\s*include\s*"([^"]+)"', open(path).read(), re.M): asked.setdefault(n, os.path.basename(path))
 	for n, who in sorted(asked.items()):
-		if n in own or n.startswith(('..', 'rv/', 'rvui/', 'rvart/')) or n.endswith(('.generated.h', '.inl')): continue
+		if n in own or n.startswith(('..', 'rv/', 'rvui/', 'rvart/')) or n.endswith(('.generated.h', '.gen.h', '.inl')): continue
 		if n not in known: bad.append('%s asks for %s, which is not in known.txt: look up where it is and in which module' % (who, n))
 		elif module[n] and '"%s"' % module[n] not in built: bad.append('%s asks for %s: the module %s is not in %s' % (who, n, module[n], os.path.basename(rules[0])))
 print('\n'.join(['homes: ' + b for b in bad] + ['homes of types: %d headers, %d faults' % (len(now), len(bad))]))
