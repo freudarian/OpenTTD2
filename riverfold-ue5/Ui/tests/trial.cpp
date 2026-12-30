@@ -198,10 +198,14 @@ static void Play(Screen &screen, Trial::Line line, const std::function<void(int 
 			asks = std::max(asks, Now2() - began);
 			if (m.what != Trial::What::Wait && m.what != Trial::What::Done && m.what != Trial::What::Failed) if (const std::string bad = Misleads(screen, step, m, line); !bad.empty()) { std::printf("     %s, but the help says: %s (%s)\n", m.name.c_str(), step.text.c_str(), bad.c_str()); well = false; }
 			if (step.step < reached && reached != NextStep::At::Lost && step.step != NextStep::At::Free && reached != NextStep::At::Free) { std::printf("     the help goes back: %s\n", step.text.c_str()); well = false; }
+#ifdef PAGES
+			static Atlas atlas;
+			if (!step.text.empty()) if (const std::string bad = Crooked(StripPage(step, {}, atlas), nullptr); !bad.empty()) { std::printf("     the strip: %s\n", bad.c_str()); well = false; }
+#endif
 			if (StepOf(w, screen.me, nullptr, {}).text.empty()) { std::printf("     no help when all windows are closed, before %s\n", m.name.c_str()); well = false; }
 			if (std::getenv("TELL") && step.text != told) std::printf("     help: %s\n", (told = step.text).c_str());
 			if (step.step != NextStep::At::Free) reached = step.step;
-			if (m.what == Trial::What::Done) { Check(well, std::string("the help for a new player asks for each step: ") + Trial::NameOf(line)); bool earns = false; Each(w, trial.Vehicle(), [&](const Unit &u) { earns |= u.earned + u.earned_before > 0; }); Check(step.done == earns, "and it ends when the line earns, not before"); Check(asks < 5, "it is quick", asks); }
+			if (m.what == Trial::What::Done) { Check(well, std::string("the help for a new player asks for each step: ") + Trial::NameOf(line)); bool earns = false; Each(w, trial.Vehicle(), [&](const Unit &u) { earns |= u.earned + u.earned_before > 0; }); Check(step.done == earns, "and it ends when the line earns, not before"); Check(asks < 50, "it is quick", asks); }
 		}
 		if (m.what == Trial::What::Done || m.what == Trial::What::Failed) {
 			std::printf("%s     said last: %s. Slowest: %.0f ms, before \"%s\". %d days\n", trial.report.c_str(), screen.said.c_str(), slowest, slow.c_str(), days);

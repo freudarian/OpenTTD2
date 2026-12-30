@@ -11,6 +11,7 @@
 #include "rvui/drag.h"
 #include "rvui/keys.h"
 #include "rvui/bars.h"
+#include "rvui/first.h"
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
 #include "rvui/page.h"
@@ -33,7 +34,7 @@ enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDraw
 bool RvOldTools();
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, Ui, UiGive, Music, StationSet, Show, Bar };
+enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, Ui, UiGive, Music, StationSet, Show, Bar, NoHelp };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
 enum ERvSheet { RvNoSheet, RvGame };
 enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraWays, RvCameraEnd = RvCameraWays + 9 }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way.
@@ -106,6 +107,14 @@ public:
 	double TipWait = 0, ClaimWait = 0, TillWait = 0;
 	FVector2D TipAt = FVector2D::ZeroVector; ///< Where the remove tool points: on a bridge, or on the land.
 	void UpdateTips(float Delta);
+	/* One sentence for a new player, above the build bars: rvui/first.h. */
+	rvui::FirstLine First;
+	rvui::NextStep Step;
+	double StepWait = 0, StepShown = 0;
+	void UpdateFirst(float Delta);
+	void StopHelp();
+	int32 ButtonAt(const FVector2D& At) const; ///< The button that a click there would press.
+	int32 ButtonFor(const std::function<bool(const rvui::Act&)>& Press, int32& Option) const; ///< The button in the open windows that does this, or -1. Option: the choice in the list that it opens, or -1.
 	/* Stations, depots and signals. */
 	int32 Tracks = 2, SignalType = 0, Every = 250;
 	int32 StationLong = 200;           ///< Metres of a station that one click builds.
@@ -272,7 +281,6 @@ private:
 	void PressKeys(float Delta);
 	/* Whole lines with the real mouse, -RvLines: RvLineTest.cpp. */
 	void PressLines(float Delta);
-	int32 ButtonAt(const FVector2D& At) const;
 	TSharedPtr<struct FRvLineTest> LineTest;
 	void RunTest(float Delta);
 	void FinishTest();
@@ -352,6 +360,8 @@ public:
 private:
 	void DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLies = false);
 	void DrawFloats(const ARvPlayer& P, float S);
+	void DrawFirst(ARvPlayer& P, float S);                ///< The strip with the sentence,
+	void DrawFirstLight(const ARvPlayer& P, float S);     ///< and a soft light around the button or the place that it is about.
 	void DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S);
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);

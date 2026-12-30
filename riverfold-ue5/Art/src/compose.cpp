@@ -369,7 +369,7 @@ std::vector<Placement> Builder::Run()
 	this->SetHeight();
 	this->OnHouse(piece::WALLS + WallPiece(body, static_cast<int>(finish)), {}, 0, this->wall);
 	this->OnHouse(piece::ROOFS + body * COVERS + static_cast<int>(cover), {}, 0, roof);
-	this->OnHouse(piece::FEET + body, {}, 0);
+	this->OnHouse(piece::FEET + body, {}, 0, this->site.toy && !toy && this->site.body == Body::Station ? [&] { const V3 want = Mix(Pick(CANDY, this->r), {1, 1, 1}, .25), stone = Rgb(0xBCAF9B); /* Of the foot. */ return V3{want.x / stone.x, want.y / stone.y, want.z / stone.z}; }() : V3{1, 1, 1});
 	this->Openings(finish);
 	if (this->site.body == Body::Corner && this->r.Chance(.6)) this->OnHouse(piece::VANE, {4.5, 2.6, 5.2 + 2.1 * 1.2 + .3}, 0);
 	if (this->site.body == Body::Station) {
@@ -381,6 +381,10 @@ std::vector<Placement> Builder::Run()
 			this->OnHouse(piece::HAND_MINUTE, {k * 4.15, 0, 5.0}, yaw);
 		}
 		for (double y : {-7.2, 7.2}) this->OnGround(piece::BENCH, 3.5, y, 0, this->accent);
+		if (this->site.toy) { // Striped cloth over the windows, and sweets beside the door.
+			for (double k : {-1.0, 1.0}) for (double y : {6.55, 8.5, 10.45, -6.55, -8.5, -10.45}) { this->OnHouse(piece::AWNING, {k * 3, y, 2.52}, k > 0 ? 0 : Pi, this->accent); this->out.back().scale = .60; }
+			for (double y : {-3.1, 3.1}) { this->OnGround(piece::LOLLY, 5.3, y, y); this->out.back().scale = .42; }
+		}
 		for (double y : {-1.75, 1.75, -9.6, 9.6}) this->OnGround(piece::TUB, std::abs(y) < 5 ? 4.55 : 3.6, y, 0);
 		return std::move(this->out);
 	}

@@ -5409,6 +5409,10 @@ en Kestrel 12
 en Riverfold Bramweir 1962-03-04 2.png
 # to
 
+# Ui first
+en Info
+# to
+
 # Ui keys
 en Ctrl + Shift + K
 # to
@@ -6137,8 +6141,6 @@ en Further away
 en Follow it with the large camera
 # to
 en Go there with the large camera
-# to
-en Info
 # to
 en Open the window of this vehicle
 # to
@@ -6899,6 +6901,138 @@ en Pay back as much as possible: {1}
 en The result
 # to
 
+# Ui first
+en A railway begins with a track, best from an industry to one that needs its goods. Click on Track.
+# to
+en Click where the track begins, and then where it ends.
+# to
+en The track needs a station at both ends. Click on Station.
+# to
+en Click on the track, near its beginning.
+# to
+en Click on the streets that get rails, one after the other. After that the line needs stops: Tram stop.
+# to
+en Click where the rails begin, and then where they end. After that the line needs stops: Tram stop.
+# to
+en Trams need rails in the street, and stops beside them. First Change roads, or Tram track, and then Tram stop.
+# to
+en Click on the rails, where many people live.
+# to
+en Ships go from dock to dock. Click on Dock.
+# to
+en Click on the shore, near a town or an industry.
+# to
+en Aircraft fly from airport to airport. Click on Airport.
+# to
+en Click on level land beside a town.
+# to
+en Click where the road begins, and then where it ends. After that the line needs stops: Bus stop, or Truck stop beside an industry.
+# to
+en Click on a road beside an industry. The words beside the mouse say what it brings.
+# to
+en Click on Bus stop. People come to a stop on foot, so it must be near their houses.
+# to
+en Click on a street where many people live. The words beside the mouse say how many.
+# to
+en Bring people from one place to another, and earn money with it. A bus line is the easiest beginning: click on Roads.
+# to
+en The line needs a second stop. Click on Truck stop.
+# to
+en Now a second stop, at an industry that needs what the first one brings.
+# to
+en The line needs a second stop. Click on Tram stop.
+# to
+en Now a second stop on the same rails, some streets away.
+# to
+en The line needs a second station. Click on Station.
+# to
+en Now a second station, at the other end of the track.
+# to
+en The line needs a second dock. Click on Dock.
+# to
+en Now a second dock, on another shore of the same water.
+# to
+en The line needs a second airport. Click on Airport.
+# to
+en Now a second airport, beside a town far away.
+# to
+en The line needs a second stop. Click on Bus stop.
+# to
+en Now a second stop, some streets away in the same town.
+# to
+en Trams are bought in a depot. Click on Depot.
+# to
+en Click beside the rails. The depot turns to them by itself.
+# to
+en Trains are bought in a depot. Click on Depot.
+# to
+en Click at the end of the track, or beside it.
+# to
+en Ships are bought in a shipyard. Click on Shipyard.
+# to
+en Click on the shore of the same water.
+# to
+en Hangar
+# to
+en Aircraft are bought in a hangar, and your airports have none. Build a larger one.
+# to
+en Choose an airport with a hangar, and click on level land beside a town.
+# to
+en Buses and trucks are bought in a depot. Click on Depot.
+# to
+en Click beside a road. The depot turns to it by itself.
+# to
+en Not every model carries people. Click on All cargo, and choose Passengers.
+# to
+en People
+# to
+en A train begins with an engine. Click on one, and then on Add.
+# to
+en Now wagons for the goods: click on one, and then on Add, some times. After that click on Buy.
+# to
+en Click on the model that you like, and then on Buy.
+# to
+en Choose above the list what it must carry, then a model, and then click on Buy.
+# to
+en Click on Buy.
+# to
+en Click on your shipyard. There you buy ships.
+# to
+en Click on the hangar of your airport. There you buy aircraft.
+# to
+en Click on your depot. There you buy vehicles.
+# to
+en Well done, this line earns money. Longer ways pay more, and more vehicles carry more.
+# to
+en Put the tool away: a short press of the right mouse button, or Escape.
+# to
+en Now click on the other stop.
+# to
+en Click on the first stop of the line, and then on the second one.
+# to
+en One stop is not enough. Click on Add stops.
+# to
+en Here you say where it goes. Click on Add stops.
+# to
+en It does not know yet where to go. Click on Orders.
+# to
+en Everything is ready. Click on Start.
+# to
+en Start
+# to
+en It finds no way from one stop to the other. Look for a gap between them.
+# to
+en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes.
+# to
+en Everything is ready. Click on Start all.
+# to
+en Click on your new vehicle in the list.
+# to
+en Everything is ready. Click on your depot, and then on Start all.
+# to
+en Your vehicle does not know yet where to go. Click on your depot, and then on the vehicle.
+# to
+
 # Ui fleet
 en Reliable
 # to
@@ -7039,8 +7173,6 @@ en all your
 en There is no vehicle here.
 # to
 en Choose vehicles first: click before their names.
-# to
-en Start
 # to
 en Start {1}
 # to
@@ -8528,6 +8660,10 @@ en Keep the tool
 # to
 en After building, the tool stays in your hand for the next one
 # to
+en Help with the first line
+# to
+en One sentence says what comes next, until your first line earns money
+# to
 en Forget the places and sizes of all windows
 # to
 
@@ -8898,8 +9034,6 @@ en The nearest {1}, when a service is due
 # to
 en The nearest {1}, always
 # to
-en Hangar
-# to
 en For a service, for another cargo, or to stay there
 # to
 en Which {1}?
@@ -9173,6 +9307,8 @@ en Yes
 en Press the key, alone or with Ctrl, Shift or Alt
 # to
 en Click on the map, or choose:
+# to
+en Without this help. Your choices has a switch that brings it back
 # to
 
 # Ui paint
@@ -10251,8 +10387,6 @@ en Carry cargo
 en Connect two places
 # to
 en Own money
-# to
-en People
 # to
 en At the start
 # to
@@ -12530,8 +12664,6 @@ en loan $ {1}
 # to
 en no limit
 # to
-en drawing of the windows
-# to
 en Saving...
 # to
 en {1} new in the chat
@@ -12785,6 +12917,4 @@ en Copy MP3 files into the folder MP3 beside the game
 
 # Game RvWorld
 en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
-# to
-en look at a new step
 # to

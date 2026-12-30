@@ -257,7 +257,7 @@ void Swallow(Shape &s, bool back)
 	const double rf = back ? .05 : .16;
 	b.levels = {{.32, x0 - (back ? 0 : .10), x1 + (back ? .10 : 0), 1.20, rf}, {.42, x0 - (back ? 0 : .02), x1 + (back ? .02 : 0), 1.25, rf}, {1.20, x0, x1, 1.25, rf}, {2.62, x0 - (back ? 0 : .10), x1 + (back ? .04 : 0), 1.23, rf}};
 	b.Top(.36, .30, 7, .5);
-	b.Skin(s, [&](double z) { return z > 2.7 ? Ivory : Livery; });
+	b.Skin(s, [&](double z) { return z > 1.2 ? Ivory : Livery; });
 	/* A light band with a swallow's tail. */
 	for (double k : {1.0, -1.0}) {
 		b.Side(s, k, x1 + .06, x0 - (back ? .04 : .20), .96, 1.12, 0, .010, Ivory);
@@ -276,6 +276,15 @@ void Swallow(Shape &s, bool back)
 			if (i % 2 == 1) b.Side(s, k, w0 + .02, w1 - .02, 2.10, 2.12, 0, .026, Silver);
 		}
 		if (back) { for (int i = 0; i < 8; i++) b.Side(s, k, -17.6, -16.6, .60 + i * .04, .62 + i * .04, 0, .013, Black); }
+		/* Swallows that fly along the roof. */
+		for (int i = 0; i < (back ? 3 : 5); i++) {
+			const double x = back ? -12.6 - i * 1.9 : -1.6 - i * 1.9, z = 2.53 + .04 * std::sin(i * 2.3), y = b.P(b.OnSide(x, z), z, k).y + k * .014;
+			auto wing = [&](V3 p, V3 q, V3 r) { if (k > 0) s.Tri(q, p, r, Livery); else s.Tri(p, q, r, Livery); };
+			wing({x - .20, y, z - .02}, {x + .20, y, z}, {x - .02, y, z + .05});
+			wing({x - .26, y, z + .15}, {x + .02, y, z}, {x + .08, y, z + .03});
+			wing({x - .40, y, z + .05}, {x - .14, y, z - .015}, {x - .14, y, z + .03});
+			wing({x - .40, y, z - .07}, {x - .14, y, z - .02}, {x - .14, y, z + .015});
+		}
 	}
 	if (!back) {
 		b.EndWindow(s, false, -1.16, 1.16, 1.18, 2.36, .10, Rubber);

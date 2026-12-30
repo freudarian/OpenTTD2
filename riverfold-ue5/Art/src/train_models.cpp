@@ -229,7 +229,7 @@ void CoalWagon(Shape &s)
 	Under(s, BEAM, 2.9);
 	Ends(s, END, BEAM, false);
 	Random r(7010);
-	const Paint inside = Made(Surface::Metal, 0x6A5A50, .85);
+	const Paint inside = Made(Surface::Metal, 0x6A5A50, .85), boards = Made(Surface::Wood, 0xB98350, .85);
 	s.Box({-HX, -HY, FLOOR - .09}, {HX, HY, FLOOR}, inside, .01);
 	for (double k : {-1.0, 1.0}) {
 		s.Box({-HX, k * (HY - .035) - .035, FLOOR - .09}, {HX, k * (HY - .035) + .035, TOP}, Livery, .012);
@@ -239,6 +239,14 @@ void CoalWagon(Shape &s)
 			const double x = -HX + .06 + i * (2 * HX - .12) / 8;
 			s.Box({x - .045, std::min(k * (HY - .01), k * (HY + .085)), FLOOR - .20}, {x + .045, std::max(k * (HY - .01), k * (HY + .085)), TOP - .02}, Livery.Times(.88), .014);
 			Rivets(s, {x + .085, k * HY, FLOOR + .05}, {x + .085, k * HY, TOP - .1}, {0, k, 0}, 10, Livery);
+		}
+		/* Boards of wood raise the sides, and two fields in the middle carry a cream sign with lumps of coal. */
+		for (int i = 0; i < 8; i++) {
+			const double a = -HX + .06 + i * (2 * HX - .12) / 8 + .06, b = a + (2 * HX - .12) / 8 - .12;
+			auto plate = [&](double x0, double x1, double z0, double z1, double out, const Paint &p) { s.Box({x0, std::min(k * (HY - .02), k * (HY + out)), z0}, {x1, std::max(k * (HY - .02), k * (HY + out)), z1}, p, .005); };
+			for (int n = 0; n < 3; n++) plate(a, b, TOP - .46 + n * .145, TOP - .46 + n * .145 + .13, .030, Vary(boards, r, .14));
+			if (i == 3 || i == 4) { plate(a + .02, b - .02, 1.60, 2.36, .014, Pale); for (int n = 0; n < 6; n++) { const int row = n < 3 ? 0 : n < 5 ? 1 : 2; s.Blob({(a + b) / 2 + (n - std::array{1.0, 3.5, 5.0}[static_cast<size_t>(row)]) * .23, k * (HY + .018), 1.80 + row * .17}, {.125, .02, .10}, 7, Night); } }
+			else plate(a + .04, b - .04, 2.30, 2.335, .008, Lining);
 		}
 		/* Slides that let the coal out, below. */
 		s.Quad({-1.25, k * HY, FLOOR - .09}, {1.25, k * HY, FLOOR - .09}, {1.0, k * .55, .62}, {-1.0, k * .55, .62}, Livery.Times(.75));
@@ -259,6 +267,7 @@ void CoalWagon(Shape &s)
 		for (double y : {.93, 1.25}) s.Bar({HX + .07, y, 1.3}, {HX + .07, y, TOP + .02}, .014, .014, 6, Black);
 		for (int i = 0; i < 5; i++) s.Bar({HX + .07, .93, 1.42 + i * .30}, {HX + .07, 1.25, 1.42 + i * .30}, .014, .014, 6, Black);
 		s.Box({BEAM - .06, -1.16, 1.24}, {BEAM + .02, -1.04, 1.40}, Black, .01);
+		for (int n = 0; n < 3; n++) for (int i = 0; i < 4; i++) { const double y0 = std::array{-1.32, -.70, .05, .80}[static_cast<size_t>(i)], y1 = std::array{-.80, -.05, .70, 1.32}[static_cast<size_t>(i)]; s.Box({HX - .02, y0, TOP - .46 + n * .145}, {HX + .03, y1, TOP - .46 + n * .145 + .13}, Vary(boards, r, .14), .005); }
 	}
 	/* A bit of dust that stays in the corners. */
 	for (int i = 0; i < 90; i++) { const double x = r.Around(HX - .2), y = (r.Chance(.5) ? 1 : -1) * r.In(.9, 1.2), q = r.In(.02, .05); s.Blob({x, y, FLOOR + q * .3}, {q, q, q}, 5, Night.Times(1.5)); }

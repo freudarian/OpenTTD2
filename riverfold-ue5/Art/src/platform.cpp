@@ -104,6 +104,13 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site)
 		if (what < 3) put(stand, s, 0, 0, wood);
 		else put(what < 5 ? green : piece::BIN, s, 0, what < 5 && green == piece::PLANTER ? Pi / 2 : 0, what < 5 ? white : site.accent);
 	}
+	/* Where the ramps begin: flowers at both sides, so that the end doesn't look unfinished. */
+	for (double s : {6.9, site.length - 6.9}) {
+		if (half < 1.8 || site.length < 30 || blocked(s - 1, s + 1)) continue;
+		const V3 at = site.along(s).o;
+		if (std::any_of(out.begin(), out.end(), [&](const Placement &p) { return p.piece != piece::EDGE && Len(p.frame.o - at) < 2.6; })) continue;
+		for (double k : {-1.0, 1.0}) put(piece::TUB, s + k * .45, k * (half - .95), 0, white);
+	}
 	for (double s : site.stairs) put(piece::STAIRS, s, 0, 0, site.accent);
 	for (double s : site.stairs_back) put(piece::STAIRS, s, 0, Pi, site.accent);
 	return out;
@@ -137,6 +144,9 @@ Shape PlatformBody(const PlatformSite &site)
 	Random r(site.seed + 99);
 	constexpr double RAMP = 6, DEEP = -2.4, STONE = 1.0;
 	const Paint slab = Made(Surface::Stone, 0xD8C6A6, .92), wall = Made(Surface::Brick, 0xB9684C, .9), cap = Made(Surface::Stone, 0xE3D7C0, .9);
+	const V3 t = Mix(slab.rgb, site.accent, .8);
+	Paint runner = Made(Surface::Stone, 0xC98F6C, .92), border = Made(Surface::Stone, 0xE6D9BE, .92), tile = slab;
+	tile.rgb = t;
 	const double half = site.width / 2, down = PLATFORM_HEIGHT + .05;
 	const int rows = std::max(2, static_cast<int>(std::lround(site.length / STONE))), across = std::max(4, static_cast<int>(std::lround(site.width / .7)));
 	auto fall = [&](double u) { const double t = std::clamp(std::min(u, site.length - u) / RAMP, 0.0, 1.0); return -down * (1 - t); };
@@ -144,10 +154,17 @@ Shape PlatformBody(const PlatformSite &site)
 	auto vary = [&](const Paint &p, double size) { const double f = 1 + r.Around(size); return p.Times(f); };
 	for (int i = 0; i < rows; i++) {
 		const double a = site.length * i / rows, b = site.length * (i + 1) / rows, za = fall(a), zb = fall(b);
+		const int cross = i % 8; // A runner of warm bricks along the middle, with a star in the colour of the station every eight metres.
 		for (int k = 0; k < across; k++) { // Slabs with a narrow joint, which is only darker.
 			const double x0 = -half + site.width * k / across, x1 = -half + site.width * (k + 1) / across, j = .012;
 			s.Quad(on(a, x0, za), on(a, x1, za), on(b, x1, zb), on(b, x0, zb), slab.Times(.62));
-			s.Quad(on(a + j, x0 + j, za + .008), on(a + j, x1 - j, za + .008), on(b - j, x1 - j, zb + .008), on(b - j, x0 + j, zb + .008), vary(slab, .06));
+			s.Quad(on(a + j, x0 + j, za + .008), on(a + j, x1 - j, za + .008), on(b - j, x1 - j, zb + .008), on(b - j, x0 + j, zb + .008), vary([&] {
+				const double at = std::abs((k + .5) - across / 2.0);
+				const int from = std::abs(cross - 4);
+				if (from + at < 1.8 + (across % 2 ? .0 : .2)) return tile;
+				if (at < 1.6) return runner;
+				return at > across / 2.0 - 1 ? border : slab;
+			}(), .06));
 		}
 		for (double k : {-1.0, 1.0}) {
 			const double e = k * half;

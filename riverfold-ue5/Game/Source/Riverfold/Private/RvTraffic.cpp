@@ -1044,6 +1044,7 @@ static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::Thr
 
 void ARvWorld::AddLife(double Seconds)
 {
+	Callers.clear();
 	if (GLifePeople < 0)
 	{
 		GLifePeople = 100; GLifeAnimals = 40;
@@ -1220,6 +1221,10 @@ void ARvWorld::AddLife(double Seconds)
 				View.far = H.kind == art::Animal::Geese ? 600 : bFlies ? 300 : 140;
 				if (!bFlies && H.kind != art::Animal::Geese && High > 150) continue;
 				if (FVector2D::Distance(FVector2D(H.middle.x, H.middle.y), Eye) > View.far + H.radius) continue;
+				/* What the player hears of them: RvNature.cpp. */
+				if (H.kind == art::Animal::Gulls) Callers.push_back({art::Voices::Gull, H.middle + art::V3{0, 0, 16}, H.radius * 0.6, H.seed});
+				else if (H.kind == art::Animal::Ducks) Callers.push_back({art::Voices::Duck, H.middle, H.radius * 0.6, H.seed});
+				else if (H.kind == art::Animal::Geese) Callers.push_back({art::Voices::Goose, H.middle + art::V3{0, 0, 50}, H.radius * 0.5, H.seed});
 				const size_t Before = Parts.size();
 				art::PoseAnimals(H, View, Parts);
 				if (Parts.size() > Before) Animals += H.count;

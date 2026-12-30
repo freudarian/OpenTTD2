@@ -179,4 +179,6 @@ Known, and left as it is, with the reason:
 
 **Tests without Unreal:** `ui_trial_beside_bus` and so on look ahead on another thread while the world goes on. With ThreadSanitizer (GCC) six lines in world 7 gave no warning. Six lines one after the other in world 5 (`./trial all 5`) still fail for the ship, which finds no way by water: known, with the vehicles thread. Each line alone in world 5 passes.
 
-What a new player misses in the first ten minutes: [first-minutes.md](first-minutes.md), only a proposal.
+**The help for a new player** (`-RvNoFirstLine` turns it off, see [first-minutes.md](first-minutes.md)): start a new game with `-RvFresh` or "New game". A strip of paper stands above the build bars, and a gold frame around the button Roads. Follow the sentences with a bus until it earns. Then the last one goes away after a minute, and a new game shows nothing more until "Help with the first line" in "Your choices" is on again. Look whether the strip lies under the windows, and not over the hint of a tool.
+
+**Joined from the models thread** (775aad6ed): `RvMakeAssets` for all pieces, and with `-RvSounds`. New: `RvNature.cpp`, see "Sounds of animals and water" in [near.md](near.md).

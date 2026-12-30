@@ -72,23 +72,8 @@ void ARvPlayer::PressLines(float Delta)
 	/* A button that does this. bList: a choice in the list that it opens, and then Option says which. */
 	auto Find = [&](int32& Option) {
 		Option = -1;
-		for (int32 i = Buttons.Num() - 1; i >= 0; i--)
-		{
-			const FRvButton& B = Buttons[i];
-			if (M.what == FTrial::What::Bar) { if (B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(rvui::Bars().size()) && rvui::Bars()[B.Value].bar == M.open.window) return i; continue; }
-			if (B.Act != ERvAct::Ui) continue;
-			if (B.Value >= 0 && B.Value < int32(UiActs.size()) && M.press(UiActs[B.Value].Act)) return i;
-			const int32 Need = -B.Value - 1;
-			if (B.Value >= 0 || Need >= int32(UiNeeds.size())) continue;
-			const rvui::Button& Asks = UiNeeds[Need].first;
-			if (Asks.input.need != rvui::Need::Pick) continue;
-			for (size_t o = 0; o < Asks.input.options.size(); o++) if (Asks.input.options[o].enabled)
-			{
-				rvui::Given Given;
-				Given.number = Asks.input.options[o].value;
-				if (M.press(Asks.Do(Given))) { Option = int32(o); return i; }
-			}
-		}
+		if (M.what != FTrial::What::Bar) return ButtonFor(M.press, Option);
+		for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (const FRvButton& B = Buttons[i]; B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(rvui::Bars().size()) && rvui::Bars()[B.Value].bar == M.open.window) return i;
 		return -1;
 	};
 	auto Place = [&](const FVector2D& At) { PC->SetMouseLocation(int32(At.X), int32(At.Y)); };
