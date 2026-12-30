@@ -2,6 +2,7 @@
 // The same choices give the same map on every computer. See Docs/maps.md.
 #pragma once
 #include "rv/terrain.h"
+#include "rv/safe.h"
 #include <string>
 
 namespace rv {
@@ -151,7 +152,7 @@ struct Landmark {
 };
 
 /** Called with the name of a step and how much is done, from 0 to 1. Give false to stop. */
-using MapProgress = std::function<bool(const char *step, double done)>;
+using MapProgress = SafeFunction<bool(const char *step, double done)>;
 
 /** A finished map. It never changes, so every thread can read it. */
 class MapPlan {

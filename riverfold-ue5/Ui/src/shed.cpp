@@ -2,6 +2,7 @@
 // Ask::about: the depot, or 0 for a list of all. Ask::picked: the wagons that are chosen, by RailCar::id.
 #include "garage.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -19,7 +20,7 @@ struct Siding {
 	std::map<uint32_t, std::vector<Car>> trains;
 	int32_t longest = 0;                   ///< Decimetres.
 	static int32_t LengthOf(const std::vector<Car> &cars) { int32_t n = 0; for (const Car &c : cars) n += c.length; return n; }
-	size_t At(uint32_t train, uint32_t car) const { const auto &t = this->trains.at(train); return size_t(std::find_if(t.begin(), t.end(), [&](const Car &c) { return c.id == car; }) - t.begin()); }
+	size_t At(uint32_t train, uint32_t car) const { const auto &t = rv::ItemOf(this->trains, train); return size_t(std::find_if(t.begin(), t.end(), [&](const Car &c) { return c.id == car; }) - t.begin()); }
 	/** The chosen ones that stand beside each other: train, first, count. */
 	struct Run { uint32_t train; std::vector<uint32_t> cars; };
 	std::vector<Run> Runs(const std::vector<uint64_t> &picked) const
@@ -39,10 +40,10 @@ struct Siding {
 	/** As the command does it. False: too long. */
 	bool Move(uint32_t from, size_t first, size_t count, uint32_t to, size_t place)
 	{
-		std::vector<Car> &a = this->trains.at(from);
+		std::vector<Car> &a = rv::ItemOf(this->trains, from);
 		const std::vector<Car> moved(a.begin() + std::ptrdiff_t(first), a.begin() + std::ptrdiff_t(first + count));
 		a.erase(a.begin() + std::ptrdiff_t(first), a.begin() + std::ptrdiff_t(first + count));
-		std::vector<Car> &b = this->trains.at(to);
+		std::vector<Car> &b = rv::ItemOf(this->trains, to);
 		if (from == to && place > first) place = std::max(first, place - count);
 		b.insert(b.begin() + std::ptrdiff_t(std::min(place, b.size())), moved.begin(), moved.end());
 		if (LengthOf(b) > this->longest) return false;
@@ -56,7 +57,7 @@ static std::vector<Command> Gather(const Ask &ask, Siding &s, const std::vector<
 {
 	std::vector<Command> out;
 	for (const Siding::Run &r : s.Runs(picked)) {
-		const size_t first = s.At(r.train, r.cars[0]), place = before ? s.At(to, before) : s.trains.at(to).size();
+		const size_t first = s.At(r.train, r.cars[0]), place = before ? s.At(to, before) : rv::ItemOf(s.trains, to).size();
 		if (r.train == to && place == first + r.cars.size()) continue;
 		out.push_back(By(ask, TrainCommand{MoveCars{r.train, int32_t(first), int32_t(r.cars.size()), to, int32_t(place), false}}));
 		if (!s.Move(r.train, first, r.cars.size(), to, place)) { why = "The train would be too long. The longest one is " + Count(s.longest / 10) + " m."; return {}; }
@@ -69,14 +70,14 @@ static std::vector<Command> NewTrain(const Ask &ask, Siding s, const std::vector
 	if (runs.empty()) { why = "Choose wagons first: click on them."; return {}; }
 	size_t many = 0;
 	uint32_t from = runs[0].train;
-	for (const Siding::Run &r : runs) { many += r.cars.size(); if (s.trains.at(r.train).size() > s.trains.at(from).size()) from = r.train; }
-	if (many == s.trains.at(from).size() && std::all_of(runs.begin(), runs.end(), [&](const Siding::Run &r) { return r.train == from; })) { why = "This is a train already."; return {}; }
+	for (const Siding::Run &r : runs) { many += r.cars.size(); if (rv::ItemOf(s.trains, r.train).size() > rv::ItemOf(s.trains, from).size()) from = r.train; }
+	if (many == rv::ItemOf(s.trains, from).size() && std::all_of(runs.begin(), runs.end(), [&](const Siding::Run &r) { return r.train == from; })) { why = "This is a train already."; return {}; }
 	/* First beside each other, and then away together. */
 	std::vector<Command> out;
 	if (runs.size() > 1) out = Gather(ask, s, picked, from, 0, why);
 	if (!why.empty()) return {};
 	const std::vector<Siding::Run> now = s.Runs(picked);
-	if (now.size() != 1 || now[0].cars.size() == s.trains.at(from).size()) { why = "Leave something behind in one of the trains."; return {}; }
+	if (now.size() != 1 || now[0].cars.size() == rv::ItemOf(s.trains, from).size()) { why = "Leave something behind in one of the trains."; return {}; }
 	out.push_back(By(ask, TrainCommand{MoveCars{from, int32_t(s.At(from, now[0].cars[0])), int32_t(many), 0, 0, false}}));
 	return out;
 }
@@ -138,7 +139,7 @@ static void Trains(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 			std::string why;
 			/* Before the next one that stays. */
 			uint32_t to = before;
-			if (to) { const auto &cars = siding.trains.at(t.id); size_t i = siding.At(t.id, to); while (i < cars.size() && std::binary_search(picked.begin(), picked.end(), uint64_t(cars[i].id))) i++; to = i < cars.size() ? cars[i].id : 0; }
+			if (to) { const auto &cars = rv::ItemOf(siding.trains, t.id); size_t i = siding.At(t.id, to); while (i < cars.size() && std::binary_search(picked.begin(), picked.end(), uint64_t(cars[i].id))) i++; to = i < cars.size() ? cars[i].id : 0; }
 			Act a = Send(ask, Gather(ask, tried, picked, t.id, to, why));
 			if (!why.empty()) g.tip = why;
 			else if (a.commands.empty()) g.tip = "They stand here already";
@@ -209,10 +210,10 @@ static void Trains(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 	{
 		std::map<int, std::pair<int, int64_t>> can;
 		std::vector<std::array<uint32_t, 3>> cars; ///< Train, place and model.
-		for (const Siding::Run &r : runs) for (uint32_t c : r.cars) { const uint32_t at = uint32_t(siding.At(r.train, c)); cars.push_back({r.train, at, rail.trains.at(r.train).cars[at].model}); }
+		for (const Siding::Run &r : runs) for (uint32_t c : r.cars) { const uint32_t at = uint32_t(siding.At(r.train, c)); cars.push_back({r.train, at, rv::ItemOf(rv::ItemOf(rail.trains, r.train).cars, at).model}); }
 		for (auto &[train, at, model] : cars) {
 			const Model m = ModelOf(Kind::Train, uint16_t(model));
-			for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != NOTHING && m.Takes(Cargo(c))) { can[c].first++; if (rail.trains.at(train).cars[at].kind != Cargo(c)) can[c].second += e.Cost(m.price / 12, Setting::BuildingCosts); }
+			for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != NOTHING && m.Takes(Cargo(c))) { can[c].first++; if (rv::ItemOf(rv::ItemOf(rail.trains, train).cars, at).kind != Cargo(c)) can[c].second += e.Cost(m.price / 12, Setting::BuildingCosts); }
 		}
 		Input i;
 		i.need = Need::Pick; i.question = "What must the chosen wagons carry?";
@@ -238,7 +239,7 @@ static void Trains(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 		for (size_t i = runs.size(); i--;) {
 			const int32_t at = int32_t(siding.At(runs[i].train, runs[i].cars[0]));
 			all.push_back(By(ask, TrainCommand{SellCars{runs[i].train, at, int32_t(runs[i].cars.size())}}));
-			for (size_t k = 0; k < runs[i].cars.size(); k++) sold.cars.push_back(rail.trains.at(runs[i].train).cars[size_t(at) + k]);
+			for (size_t k = 0; k < runs[i].cars.size(); k++) sold.cars.push_back(rv::ItemOf(rv::ItemOf(rail.trains, runs[i].train).cars, size_t(at) + k));
 		}
 		Input i;
 		i.need = Need::Sure; i.question = "Sell the chosen wagons for " + Cash(rail.ValueOf(sold)) + "?";
@@ -458,7 +459,7 @@ std::string NotHere(const World &w, uint8_t company, const Shed &d, uint16_t n)
 	if (!all.Sells(company, n, w.Money()->Today().year)) return name + " is not for sale now.";
 	if (d.kind == Kind::Train) {
 		const NetworkPtr net = w.Net();
-		const Node *node = net->GetNode(w.Rail()->Plan()->depots.at(d.id).node);
+		const Node *node = net->GetNode(rv::ItemOf(w.Rail()->Plan()->depots, d.id).node);
 		if (!node || node->edges.empty()) return "";
 		const Rail track = net->GetEdge(node->edges[0])->rail;
 		if (Carries(track, m.needs)) return "";
@@ -469,11 +470,11 @@ std::string NotHere(const World &w, uint8_t company, const Shed &d, uint16_t n)
 		const ShipSize &size = ShipModels()[n].size;
 		if (!w.Fleet()->HasSea(size)) return "";
 		const Sea *sea = w.Fleet()->SeaOf(size);
-		if (!sea || sea->Nearest(w.Fleet()->Harbour()->yards.at(d.id).Gate(), 40) < 0) return "The water at this shipyard is too shallow or too narrow for it.";
+		if (!sea || sea->Nearest(rv::ItemOf(w.Fleet()->Harbour()->yards, d.id).Gate(), 40) < 0) return "The water at this shipyard is too shallow or too narrow for it.";
 	}
 	if (d.kind == Kind::Plane) {
 		const PlaneModel &p = PlaneModels()[n];
-		const Airport &field = w.Stops()->Plan()->slabs.at(d.id).field;
+		const Airport &field = rv::ItemOf(w.Stops()->Plan()->slabs, d.id).field;
 		if (!p.Rises() && !field.runways) return "Only helicopters can use this field.";
 		if (!Fits(FieldOf(field.size), p.span / 10.0, p.length / 10.0)) return "It is too large for the stands of this airport.";
 	}

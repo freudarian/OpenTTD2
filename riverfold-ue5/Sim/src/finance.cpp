@@ -3,6 +3,7 @@
 #include "rv/economy.h"
 #include "rv/airfield.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 
 namespace rv {
 
@@ -108,7 +109,7 @@ Answer Economy::Run(uint8_t, const StartCompany &c, Outside &)
 
 Answer Economy::Run(uint8_t company, const Borrow &c, Outside &)
 {
-	Company &me = this->companies.at(company);
+	Company &me = rv::ItemOf(this->companies, company);
 	int64_t room = (this->MostLoan() - me.loan) / tune::LOAN_STEP * tune::LOAN_STEP;
 	if (room <= 0) return {false, "The loan is already as high as possible: " + MoneyText(me.loan) + "."};
 	int64_t amount = c.cents == 0 ? room : std::min(c.cents, room);
@@ -120,7 +121,7 @@ Answer Economy::Run(uint8_t company, const Borrow &c, Outside &)
 
 Answer Economy::Run(uint8_t company, const Repay &c, Outside &)
 {
-	Company &me = this->companies.at(company);
+	Company &me = rv::ItemOf(this->companies, company);
 	if (me.loan == 0) return {false, "There is no loan."};
 	int64_t most = std::min(me.cash >= me.loan ? me.loan : me.cash / tune::LOAN_STEP * tune::LOAN_STEP, me.loan);
 	if (most <= 0) return {false, "Paying back starts at " + MoneyText(std::min(me.loan, tune::LOAN_STEP)) + ", and you have " + MoneyText(me.cash) + "."};
@@ -134,7 +135,7 @@ Answer Economy::Run(uint8_t company, const Repay &c, Outside &)
 
 Answer Economy::Run(uint8_t company, const NameCompany &c, Outside &)
 {
-	Company &me = this->companies.at(company);
+	Company &me = rv::ItemOf(this->companies, company);
 	for (const std::string *text : {&c.name, &c.manager}) {
 		if (text->size() > 48) return {false, "This name is too long."};
 		if (!IsText(*text)) return {false, "This name has a sign that cannot be used."};
@@ -148,7 +149,7 @@ Answer Economy::Run(uint8_t company, const NameCompany &c, Outside &)
 
 Answer Economy::Run(uint8_t company, const Paint &c, Outside &)
 {
-	Company &me = this->companies.at(company);
+	Company &me = rv::ItemOf(this->companies, company);
 	if (c.first >= COLOURS || c.second >= COLOURS || c.kind > Livery::COUNT) return {false, "This colour does not exist."};
 	if (c.kind != Livery::COUNT) { if (c.reset) me.liveries.erase(c.kind); else me.liveries[c.kind] = {c.first, c.second}; return {true, "", 0, 0}; }
 	for (auto &[id, o] : this->companies) if (id != company && o.colours[0] == c.first) return {false, o.name + " already has this colour. Choose another first colour."};
@@ -158,7 +159,7 @@ Answer Economy::Run(uint8_t company, const Paint &c, Outside &)
 
 Answer Economy::Run(uint8_t company, const SetFace &c, Outside &)
 {
-	Company &me = this->companies.at(company);
+	Company &me = rv::ItemOf(this->companies, company);
 	if (c.random) for (uint8_t &part : me.face) part = uint8_t(this->random.Below(256)); else me.face = c.face;
 	return {true, "", 0, 0};
 }
@@ -198,7 +199,7 @@ Answer Economy::Run(uint8_t company, const PlaceHead &c, Outside &outside)
 	HeadPlan plan = this->PlanHead(company, c.x, c.y, outside);
 	if (!plan.ok) return {false, plan.problem};
 	if (std::string no = this->CannotPay(company, plan.cost); !no.empty()) return {false, no};
-	Company &me = this->companies.at(company);
+	Company &me = rv::ItemOf(this->companies, company);
 	me.Post(Row::Headquarters, -plan.cost);
 	me.head.built = true;
 	me.head.x = c.x; me.head.y = c.y; me.head.z = plan.z;
@@ -217,7 +218,7 @@ Answer Economy::Run(uint8_t company, const BuyCompany &c, Outside &outside)
 	int64_t price = this->PriceOf(c.company, outside), all = price + std::max<int64_t>(-found->second.cash, 0);
 	if (std::string no = this->CannotPay(company, all); !no.empty()) return {false, no};
 	Company old = found->second;
-	Company &me = this->companies.at(company);
+	Company &me = rv::ItemOf(this->companies, company);
 	me.Post(Row::Takeovers, -price, {Reason::Type::Company, c.company});
 	me.Post(Row::Takeovers, old.cash, {Reason::Type::Company, c.company});
 	me.loan += old.loan;
@@ -232,7 +233,7 @@ Answer Economy::Run(uint8_t company, const BuyCompany &c, Outside &outside)
 
 Answer Economy::Run(uint8_t company, const GiveMoney &c, Outside &)
 {
-	Company &me = this->companies.at(company);
+	Company &me = rv::ItemOf(this->companies, company);
 	auto other = this->companies.find(c.company);
 	if (c.company == company || other == this->companies.end()) return {false, "Choose another company."};
 	/* Borrowed money stays, or a company could be started only to give its loan away. */
@@ -257,10 +258,10 @@ Answer Economy::Run(uint8_t company, const FoundIndustry &c, Outside &outside)
 	if (!plan.ok) return {false, plan.problem};
 	if (std::string no = this->CannotPay(company, plan.cost); !no.empty()) return {false, no};
 	uint32_t id = this->Open(plan, outside, tune::BUILD_DAYS);
-	Industry &i = this->industries.at(id);
+	Industry &i = rv::ItemOf(this->industries, id);
 	i.founder = company;
 	this->Post(company, Row::Industries, -plan.cost, {Reason::Type::Industry, id});
-	this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, this->companies.at(company).name + " pays for a new industry: " + i.name + ".", i.name, company);
+	this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, rv::ItemOf(this->companies, company).name + " pays for a new industry: " + i.name + ".", i.name, company);
 	return {true, "", plan.cost, id};
 }
 
@@ -277,9 +278,9 @@ Answer Economy::Run(uint8_t company, const SearchIndustry &c, Outside &outside)
 	if (int(this->random.Below(100)) < tune::SEARCH_CHANCE) id = this->OpenAnywhere(c.kind, outside, 300, tune::BUILD_DAYS);
 	this->Post(company, Row::Industries, -cost, {Reason::Type::Industry, id});
 	if (!id) return {true, "The search has found nothing.", cost, 0};
-	Industry &i = this->industries.at(id);
+	Industry &i = rv::ItemOf(this->industries, id);
 	i.founder = company;
-	this->Tell(NewsKind::IndustryPlanned, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, this->companies.at(company).name + " has searched with success: " + i.name + " is being built.", i.name, company);
+	this->Tell(NewsKind::IndustryPlanned, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, rv::ItemOf(this->companies, company).name + " has searched with success: " + i.name + " is being built.", i.name, company);
 	return {true, "The search was successful: " + i.name + ".", cost, id};
 }
 
@@ -347,7 +348,7 @@ void Economy::Begin(int32_t year)
 
 void Economy::EndCompany(uint8_t id, Outside &outside, bool bankrupt)
 {
-	const Company old = this->companies.at(id);
+	const Company old = rv::ItemOf(this->companies, id);
 	outside.Closed(id);
 	this->companies.erase(id);
 	for (auto &[n, i] : this->industries) i.companies.erase(id);

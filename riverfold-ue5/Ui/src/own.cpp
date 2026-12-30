@@ -2,6 +2,7 @@
 #include "rvui/own.h"
 #include "rv/addon_files.h"
 #include "rv/sound.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -50,7 +51,7 @@ private:
 	int count = 0;
 	void Blank() { while (this->at < this->s.size() && (this->s[this->at] == ' ' || this->s[this->at] == '\n' || this->s[this->at] == '\r' || this->s[this->at] == '\t')) this->at++; }
 	bool Take(char c) { this->Blank(); if (this->at >= this->s.size() || this->s[this->at] != c) return false; this->at++; return true; }
-	bool Take(std::string_view word) { if (this->s.substr(this->at, word.size()) != word) return false; this->at += word.size(); return true; }
+	bool Take(std::string_view word) { if (this->at > this->s.size() || !this->s.substr(this->at).starts_with(word)) return false; this->at += word.size(); return true; } // throws: no, because it looks first.
 	bool Text(std::string &out)
 	{
 		if (!this->Take('"')) return false;
@@ -557,7 +558,7 @@ OwnThings LoadOwn(const std::vector<std::filesystem::path> &roots, const Catalog
 				if (why.empty() && tones + sound->Weight() > MOST_OF_SOUNDS) why = "All add-ons together need too much memory.";
 				if (!why.empty()) { no(why); continue; }
 				tones += sound->Weight();
-				for (size_t from = 0; from < s->second.size();) { const size_t end = std::min(s->second.find(' ', from), s->second.size()); out.tones.push_back({s->second.substr(from, end - from), sound}); from = end + 1; }
+				for (size_t from = 0; from < s->second.size();) { const size_t end = std::min(s->second.find(' ', from), s->second.size()); out.tones.push_back({rv::Cut(s->second, from, end - from), sound}); from = end + 1; }
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 // Riverfold: the windows for playing together.
 #include "rvui/together.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -9,9 +10,9 @@ using namespace rv;
 namespace on = rv::online;
 
 static Ask To(const Ask &ask, Window window) { Ask a; a.window = window; a.company = ask.company; a.player = ask.player; a.count = ask.count; a.eye = ask.eye; a.host = ask.host; a.taste = ask.taste; return a; }
-static Act Run(std::function<std::string()> what, std::string done = {}) { Act a; a.run = std::move(what); a.done = std::move(done); return a; }
+static Act Run(rv::SafeFunction<std::string()> what, std::string done = {}) { Act a; a.run = std::move(what); a.done = std::move(done); return a; }
 /** A field to write in. */
-static Button Field(int32_t id, const char *icon, const std::string &shown, const std::string &tip, const std::string &question, const std::string &now, std::function<std::string(const std::string &)> set)
+static Button Field(int32_t id, const char *icon, const std::string &shown, const std::string &tip, const std::string &question, const std::string &now, rv::SafeFunction<std::string(const std::string &)> set)
 {
 	Input in;
 	in.need = Need::Text; in.question = question; in.text = now;
@@ -19,13 +20,13 @@ static Button Field(int32_t id, const char *icon, const std::string &shown, cons
 	b.shape = Shape::Field;
 	return b;
 }
-static Button Amount(int32_t id, const char *icon, const std::string &shown, const std::string &tip, int64_t now, int64_t least, int64_t most, std::function<std::string(int64_t)> set)
+static Button Amount(int32_t id, const char *icon, const std::string &shown, const std::string &tip, int64_t now, int64_t least, int64_t most, rv::SafeFunction<std::string(int64_t)> set)
 {
 	Input in;
 	in.need = Need::Number; in.question = tip; in.number = std::clamp(now, least, most); in.least = least; in.most = most;
 	return Press(id, icon, shown, tip, in, [set](const Given &g) { return Run([set, n = g.number] { return set(n); }); });
 }
-static Button Switch(int32_t id, const char *icon, const std::string &text, const std::string &tip, bool on, std::function<std::string()> flip) { Button b = Press(id, icon, text, tip, Run(std::move(flip))); b.pressed = on; return b; }
+static Button Switch(int32_t id, const char *icon, const std::string &text, const std::string &tip, bool on, rv::SafeFunction<std::string()> flip) { Button b = Press(id, icon, text, tip, Run(std::move(flip))); b.pressed = on; return b; }
 static bool GoodName(const std::string &t) { return !t.empty() && t.size() <= 60 && t.find_first_not_of(' ') != std::string::npos && IsText(t); }
 static const char *const DOORS[] = {"Open for everybody", "With a password", "Only who is invited"};
 
@@ -387,7 +388,7 @@ Sheet Together::MakeRules(const Ask &ask)
 	const std::string own = this->inside ? "Only at the computer of the host." : "";
 	s.title = "Rules"; s.icon = "Settings"; s.company = p->Company();
 	s.parts.push_back(Tabs(ask, true));
-	auto change = [this, now](std::function<void(on::HouseRules &)> set) { on::HouseRules r = now; set(r); return this->Look({on::Manage::What::Rules, 0, 0, "", r}); };
+	auto change = [this, now](rv::SafeFunction<void(on::HouseRules &)> set) { on::HouseRules r = now; set(r); return this->Look({on::Manage::What::Rules, 0, 0, "", r}); };
 
 	Part game;
 	game.kind = Part::Kind::Buttons; game.title = "The game now";

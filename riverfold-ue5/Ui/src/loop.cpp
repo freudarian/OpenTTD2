@@ -1,5 +1,6 @@
 // Riverfold: a whole evening, from the menu and back to it. See Docs/loop.md.
 #include "rvui/loop.h"
+#include "rv/paths.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -66,7 +67,7 @@ std::string GameLoop::FileFor(const std::string &name)
 	taken |= whole == QUICK || whole == LAST || whole.starts_with(AUTOSAVE);
 	return taken ? "Game " + out : out;
 }
-fs::path GameLoop::PathOf(const std::string &file) const { return this->setup.saves / fs::path(std::u8string(reinterpret_cast<const char8_t *>((file + END).c_str()))); }
+fs::path GameLoop::PathOf(const std::string &file) const { return this->setup.saves / PathOfText(file + END); }
 
 /** Whether another game has this name already. Large and small letters are the same. */
 bool GameLoop::Known(const std::string &name, const std::string &except) const
@@ -102,28 +103,6 @@ std::string GameLoop::FreeFile(const std::string &name) const
 	}
 }
 
-/** The name of a file as UTF-8. False when it is no proper text: such a file is not ours. */
-static bool TextOf(const fs::path &file, std::string &out)
-{
-	const auto &native = file.native();
-	if constexpr (sizeof(fs::path::value_type) == 2) {
-		for (size_t i = 0; i < native.size(); i++) {
-			const auto c = static_cast<char16_t>(native[i]);
-			if (c < 0xD800 || c > 0xDFFF) continue;
-			if (c > 0xDBFF || i + 1 >= native.size()) return false;
-			if (const auto next = static_cast<char16_t>(native[++i]); next < 0xDC00 || next > 0xDFFF) return false;
-		}
-	} else for (size_t i = 0; i < native.size(); i++) {
-		const auto c = static_cast<unsigned char>(native[i]);
-		const int more = c < 0x80 ? 0 : c >= 0xC2 && c < 0xE0 ? 1 : c >= 0xE0 && c < 0xF0 ? 2 : c >= 0xF0 && c < 0xF5 ? 3 : -1;
-		if (more < 0 || i + size_t(more) >= native.size() + (more == 0)) return false;
-		for (int k = 0; k < more; k++) if ((static_cast<unsigned char>(native[++i]) & 0xC0) != 0x80) return false;
-	}
-	const std::u8string wide = file.u8string();
-	out.assign(reinterpret_cast<const char *>(wide.c_str()), wide.size());
-	return true;
-}
-
 void GameLoop::Read()
 {
 	this->saves.clear();
@@ -132,7 +111,7 @@ void GameLoop::Read()
 	for (fs::directory_iterator i(this->setup.saves, error), end; !error && i != end; i.increment(error)) {
 		std::string name;
 		if (std::error_code odd; !i->is_regular_file(odd)) continue;
-		if (!TextOf(i->path().filename(), name)) continue;
+		if (!TextOfPath(i->path().filename(), name)) continue;
 		const bool old = name.ends_with(".old");
 		if (old) name.resize(name.size() - 4);
 		if (!name.ends_with(END)) continue;
@@ -260,7 +239,7 @@ void GameLoop::Work()
 		this->PutAside(this->writing->what);
 		std::vector<fs::path> older;
 		for (const std::string &f : this->writing->what.older) older.push_back(this->PathOf(f));
-		this->writing->thread = std::thread([w = this->writing.get(), path = this->PathOf(this->writing->what.file), aside = this->PathOf(this->writing->what.aside), older, parallel = this->setup.parallel] {
+		this->writing->thread = std::thread([w = this->writing.get(), path = this->PathOf(this->writing->what.file), aside = this->PathOf(this->writing->what.aside), older, parallel = this->setup.parallel] { // throws: no, only when the computer has no room for one more thread, as with memory.
 			if (!w->what.aside.empty()) {
 				std::error_code error;
 				if (!CopyAs(path, aside, w->what.aside_name, w->problem)) { w->what.game = nullptr; w->over = true; return; } // Better not saved than another game lost.
@@ -297,7 +276,7 @@ void GameLoop::Work()
 		j.begun = true;
 		std::vector<fs::path> paths;
 		for (const std::string &f : j.files) paths.push_back(this->PathOf(f));
-		j.thread = std::thread([&j, paths, parallel = this->setup.parallel] {
+		j.thread = std::thread([&j, paths, parallel = this->setup.parallel] { // throws: no, only when the computer has no room for one more thread, as with memory.
 			const MapProgress go = [&j](const char *step, double done) { j.step = step; j.done = int(done * 1000); return !j.stop; };
 			for (size_t i = 0; i < paths.size() && !j.world && !j.stop; i++) for (const bool old : {false, true}) {
 				std::vector<uint8_t> bytes;

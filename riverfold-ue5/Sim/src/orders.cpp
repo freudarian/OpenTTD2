@@ -1,6 +1,7 @@
 // Riverfold: orders and timetables, for vehicles of every kind.
 #include "rv/dispatch.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cstdio>
 
@@ -205,7 +206,7 @@ void Dispatch::TellOrders(OrderList &list, Scene &scene)
 void Dispatch::CameTo(Unit &t, Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
-	OrderList &l = this->lists.at(t.list);
+	OrderList &l = rv::ItemOf(this->lists, t.list);
 	Order &o = l.orders[t.order];
 	const int64_t took = tick - t.left;
 	if (t.fill && t.fill_from >= 0) {

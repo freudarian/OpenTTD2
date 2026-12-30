@@ -1,6 +1,7 @@
 // Riverfold: lines between computers over TCP, and finding a game on the home network.
 #include "rv/wire.h"
 #include "rv/archive.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -150,7 +151,7 @@ std::string NameOf(const sockaddr_storage &a)
 	if (a.ss_family == AF_INET) inet_ntop(AF_INET, &reinterpret_cast<const sockaddr_in &>(a).sin_addr, text, sizeof text);
 	else if (a.ss_family == AF_INET6) inet_ntop(AF_INET6, &reinterpret_cast<const sockaddr_in6 &>(a).sin6_addr, text, sizeof text);
 	const std::string s = text;
-	return s.starts_with("::ffff:") && s.find('.') != std::string::npos ? s.substr(7) : s;
+	return s.starts_with("::ffff:") && s.find('.') != std::string::npos ? rv::Cut(s, 7) : s;
 }
 
 /** Gets lines ready to send and to hear. */
@@ -170,16 +171,16 @@ bool ReadAddress(const std::string &text, std::string &host, uint16_t &port)
 {
 	const size_t from = text.find_first_not_of(" \t\r\n"), to = text.find_last_not_of(" \t\r\n");
 	if (from == std::string::npos) return false;
-	const std::string s = text.substr(from, to - from + 1);
+	const std::string s = rv::Cut(text, from, to - from + 1);
 	std::string number;
 	port = PORT;
 	if (s[0] == '[') {
 		const size_t end = s.find(']');
 		if (end == std::string::npos || (end + 1 < s.size() && s[end + 1] != ':')) return false;
-		host = s.substr(1, end - 1);
-		if (end + 1 < s.size()) { number = s.substr(end + 2); if (number.empty()) return false; }
+		host = rv::Cut(s, 1, end - 1);
+		if (end + 1 < s.size()) { number = rv::Cut(s, end + 2); if (number.empty()) return false; }
 	} else if (const size_t colon = s.find(':'); colon != std::string::npos && s.find(':', colon + 1) == std::string::npos) {
-		host = s.substr(0, colon); number = s.substr(colon + 1);
+		host = s.substr(0, colon); number = rv::Cut(s, colon + 1);
 		if (number.empty()) return false;
 	} else host = s;
 	if (host.empty() || host.size() > 253) return false;
@@ -188,7 +189,7 @@ bool ReadAddress(const std::string &text, std::string &host, uint16_t &port)
 	if (host.find(':') != std::string::npos && host.substr(0, host.find('%')).find_first_not_of("0123456789abcdefABCDEF:.") != std::string::npos) return false;
 	if (!number.empty()) {
 		if (number.size() > 5 || number.find_first_not_of("0123456789") != std::string::npos) return false;
-		const int n = std::stoi(number);
+		const int n = int(NumberIn(number));
 		if (n < 1 || n > 65535) return false;
 		port = uint16_t(n);
 	}
@@ -384,7 +385,7 @@ struct Wire::Works {
 Wire::Wire() : works(std::make_shared<Works>())
 {
 	Begin();
-	this->works->thread = std::thread([w = this->works.get()] { w->Run(); });
+	this->works->thread = std::thread([w = this->works.get()] { w->Run(); }); // throws: no, only when the computer has no room for one more thread, as with memory.
 }
 
 Wire::~Wire()
@@ -461,7 +462,7 @@ uint32_t Wire::Dial(const std::string &address)
 		this->works->lines[id];
 	}
 	/* Looking up a name can take seconds. This may outlive the wire, and then does nothing. */
-	std::thread([w = std::weak_ptr<Works>(this->works), id, host, port] {
+	std::thread([w = std::weak_ptr<Works>(this->works), id, host, port] { // throws: no, only when the computer has no room for one more thread, as with memory.
 		addrinfo want{}, *all = nullptr;
 		want.ai_family = AF_UNSPEC; want.ai_socktype = SOCK_STREAM;
 		const int e = ::getaddrinfo(host.c_str(), std::to_string(port).c_str(), &want, &all);

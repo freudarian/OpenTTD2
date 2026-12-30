@@ -1,4 +1,5 @@
 // Riverfold: vehicles of all four kinds in one way.
+#include "rv/safe.h"
 #include "garage.h"
 #include <algorithm>
 
@@ -65,7 +66,7 @@ const Unit *Find(const World &w, Kind kind, uint32_t id)
 		default: return nullptr;
 	}
 }
-void Each(const World &w, Kind kind, uint8_t company, const std::function<void(Kind, const Unit &)> &visit)
+void Each(const World &w, Kind kind, uint8_t company, const rv::SafeFunction<void(Kind, const Unit &)> &visit)
 {
 	auto go = [&](Kind k, const auto &all) { if (kind == Kind::All || kind == k) for (auto &[id, u] : all) if (u.company == company) visit(k, u); };
 	go(Kind::Train, w.Rail()->trains); go(Kind::Road, w.Roads()->vehicles); go(Kind::Ship, w.Fleet()->ships); go(Kind::Plane, w.Air()->planes);

@@ -1,6 +1,7 @@
 // Riverfold: the makers of vehicles: new models, offers to one company before the others, and what each company calls them.
 #include "rv/dispatch.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -75,7 +76,7 @@ Answer Dispatch::Shared(uint8_t company, const AnswerOffer &c, Scene &scene)
 		if (!c.yes) { o.company = 0; o.until = scene.economy.clock.day; return {true, "", 0, c.model}; }
 		o.taken = true;
 		const Ware w = this->WareOf(o.model);
-		scene.economy.Tell(NewsKind::VehicleOffer, 1, 0, {}, 0, 0, scene.economy.companies.at(company).name + " gets the first " + w.name + ". Others can buy it next year.", w.name, company, this->FirstWare() + int32_t(o.model));
+		scene.economy.Tell(NewsKind::VehicleOffer, 1, 0, {}, 0, 0, rv::ItemOf(scene.economy.companies, company).name + " gets the first " + w.name + ". Others can buy it next year.", w.name, company, this->FirstWare() + int32_t(o.model));
 		return {true, "", 0, c.model};
 	}
 	return No("This offer no longer stands.");

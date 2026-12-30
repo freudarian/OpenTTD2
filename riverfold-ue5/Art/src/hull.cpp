@@ -1,4 +1,5 @@
 // Riverfold: rounded bodies of road vehicles, and panes, bands and arches that follow their shape.
+#include "rvart/safe.h"
 #include "hull.h"
 
 namespace rv::art {
@@ -109,7 +110,7 @@ static const std::vector<double> &Steps()
 	return all;
 }
 
-void Hull::Skin(Shape &s, const std::function<Paint(double z)> &paint) const
+void Hull::Skin(Shape &s, const SafeFunction<Paint(double z)> &paint) const
 {
 	const std::vector<Level> &v = this->levels;
 	const std::vector<double> &ts = Steps();
@@ -139,7 +140,7 @@ void Hull::Skin(Shape &s, const std::function<Paint(double z)> &paint) const
 	}
 }
 
-void Hull::Pane(Shape &s, const std::function<double(double, double)> &t, const std::function<double(double)> &side, double u0, double u1, double z0, double z1, double corner, double lift, const Paint &paint) const
+void Hull::Pane(Shape &s, const SafeFunction<double(double, double)> &t, const SafeFunction<double(double)> &side, double u0, double u1, double z0, double z1, double corner, double lift, const Paint &paint) const
 {
 	corner = std::min({corner, (u1 - u0) / 2.01, (z1 - z0) / 2.01});
 	/* Columns: close together in the corners. */

@@ -1,6 +1,7 @@
 // Riverfold: groups of vehicles, and the rules for renewal and replacement.
 #include "garage.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <map>
 #include <set>
@@ -58,7 +59,7 @@ Sheet MakeGroups(const World &w, const Ask &given)
 	for (auto &[id, g] : all.groups) if (g.company == ask.company) inside[g.parent].push_back(&g);
 	for (auto &[id, list] : inside) std::stable_sort(list.begin(), list.end(), [](const Group *a, const Group *b) { return Natural(a->name) < Natural(b->name); });
 	std::vector<std::pair<const Group *, int>> order{{nullptr, 0}};
-	const std::function<void(uint32_t, int)> walk = [&](uint32_t parent, int depth) { if (depth < 60) for (const Group *g : inside[parent]) { order.push_back({g, depth}); walk(g->id, depth + 1); } };
+	const rv::SafeFunction<void(uint32_t, int)> walk = [&](uint32_t parent, int depth) { if (depth < 60) for (const Group *g : inside[parent]) { order.push_back({g, depth}); walk(g->id, depth + 1); } };
 	walk(0, 0);
 	const bool loose = order.size() > 1;   // With groups: a row for the rest.
 	if (loose) order.insert(order.begin() + 1, {nullptr, -1});

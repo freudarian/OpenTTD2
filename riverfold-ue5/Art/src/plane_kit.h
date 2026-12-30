@@ -1,5 +1,6 @@
 // Riverfold: round bodies, wings and engines of aircraft. Not for the game itself.
 #pragma once
+#include "rvart/safe.h"
 #include "hull.h"
 #include "plane_plan.h"
 
@@ -24,12 +25,12 @@ public:
 	double cut = 1e9;          ///< Nothing before this x,
 	bool closed = false;       ///< With a wall there,
 	double from = -1e9;        ///< and nothing behind this one.
-	std::function<bool(int part, double x)> hole; ///< Where the skin is open.
+	SafeFunction<bool(int part, double x)> hole; ///< Where the skin is open.
 
 	V3 P(double x, double a) const;
 	V3 Out(double x, double a) const;
 	/** Colours change at the angles in `lines`, the same on both sides. `paint` gets the number of the part from below to above. */
-	void Skin(Shape &s, std::initializer_list<double> lines, const std::function<Paint(int part, double x)> &paint) const;
+	void Skin(Shape &s, std::initializer_list<double> lines, const SafeFunction<Paint(int part, double x)> &paint) const;
 	/** Pane between four corners on the skin, on both sides or on one. */
 	void Patch(Shape &s, double xa, double aa, double xb, double ab, double xc, double ac, double xd, double ad, double lift, const Paint &paint, int sides = 0) const;
 	void Window(Shape &s, double x, double a, double half_wide, double half_high, const Paint &frame, int sides = 0) const; ///< With round corners.

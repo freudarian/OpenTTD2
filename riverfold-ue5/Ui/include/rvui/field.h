@@ -34,14 +34,14 @@ struct Field {
 			if (this->typed.empty()) this->typed = std::to_string(this->number / Unit(in));
 			this->typed.pop_back();
 			if (this->typed == "-") this->typed.clear();
-			this->number = this->typed.empty() ? std::clamp<int64_t>(0, in.least, in.most) : std::stoll(this->typed) * Unit(in);
+			this->number = this->typed.empty() ? std::clamp<int64_t>(0, in.least, in.most) : rv::NumberIn(this->typed) * Unit(in);
 			return;
 		}
 		if (c == '-') { if (in.least < 0 && this->typed.empty()) this->typed = "-"; return; }
 		if (c < '0' || c > '9' || this->typed.size() >= 15) return;
 		if (this->typed == "0") this->typed.clear();
 		this->typed += char(c);
-		this->number = std::stoll(this->typed) * Unit(in);
+		this->number = rv::NumberIn(this->typed) * Unit(in);
 		/* More than there may be: the most. Less is possible for a moment, because more figures may follow. */
 		if (this->number > in.most) { this->number = in.most; this->typed = std::to_string(in.most / Unit(in)); }
 	}

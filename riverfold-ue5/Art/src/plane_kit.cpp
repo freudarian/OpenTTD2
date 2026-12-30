@@ -1,4 +1,5 @@
 // Riverfold: round bodies, wings and engines of aircraft.
+#include "rvart/safe.h"
 #include "plane_kit.h"
 
 namespace rv::art {
@@ -34,7 +35,7 @@ V3 Fuselage::Out(double x, double a) const
 	return Dot(v, V3{0, std::cos(a), std::sin(a)}) < -1e-6 ? -v : v;
 }
 
-void Fuselage::Skin(Shape &s, std::initializer_list<double> lines, const std::function<Paint(int, double)> &paint) const
+void Fuselage::Skin(Shape &s, std::initializer_list<double> lines, const SafeFunction<Paint(int, double)> &paint) const
 {
 	std::vector<double> xs, as{-Pi / 2};
 	std::vector<int> parts;

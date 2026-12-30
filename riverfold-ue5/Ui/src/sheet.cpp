@@ -1,5 +1,6 @@
 // Riverfold: what all windows have in common.
 #include "rvui/sheet.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -71,7 +72,7 @@ Button Press(int32_t id, const char *icon, std::string text, std::string tip, Ac
 	b.id = id; b.icon = icon; b.text = std::move(text); b.tip = std::move(tip); b.act = std::move(act);
 	return b;
 }
-Button Press(int32_t id, const char *icon, std::string text, std::string tip, Input input, std::function<Act(const Given &)> then)
+Button Press(int32_t id, const char *icon, std::string text, std::string tip, Input input, rv::SafeFunction<Act(const Given &)> then)
 {
 	Button b = Press(id, icon, std::move(text), std::move(tip), Act{});
 	b.input = std::move(input); b.then = std::move(then);

@@ -1,5 +1,6 @@
 // Riverfold: houses put together from pieces by rules. The engine makes a mesh of each piece once, and the game only places them.
 #pragma once
+#include "rvart/safe.h"
 #include "shape.h"
 #include <bit>
 #include <string>
@@ -223,7 +224,7 @@ struct Site {
 	bool left = false, right = false; ///< A neighbour stands close, on the side of -y or y.
 	double floor = NAN;    ///< Height of the ground floor in `frame`, when it must meet something such as a platform.
 	double front = 3;      ///< Depth of the garden before the house, or less than 1 for none.
-	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 	uint64_t town = 0;     ///< A number for the town, or for its quarter: roofs there look alike.
 	bool yard = false;     ///< BuildYard makes the garden behind it, so the washing hangs there.
 	bool varied = false;   ///< Roofs in many colours, other awnings and plants on bare walls.

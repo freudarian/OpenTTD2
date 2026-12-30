@@ -3,6 +3,7 @@
 #include "rvui/first.h"
 #include "rvui/style.h"
 #include "rvui/drag.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -67,7 +68,7 @@ std::vector<std::string> Pen::Wrap(const std::string &text, double wide, double 
 	for (size_t i = 0; i <= text.size();) {
 		size_t end = text.find_first_of(" \n", i);
 		if (end == std::string::npos) end = text.size();
-		const std::string word = text.substr(i, end - i);
+		const std::string word = rv::Cut(text, i, end - i);
 		if (!word.empty()) {
 			const std::string longer = line.empty() ? word : line + " " + word;
 			if (!line.empty() && this->Wide(longer, size, head) > wide) { out.push_back(line); line = word; } else line = longer;
@@ -280,7 +281,7 @@ private:
 			/* What comes later has its year on the picture. */
 			if (static const std::string LATER = "Not before "; !b.enabled && b.why.size() == LATER.size() + 5 && !b.why.compare(0, LATER.size(), LATER)) {
 				this->pen.Skin(Skin::Tip, a + wide - 46, t + 4, 42, 20, -1);
-				this->pen.Text(b.why.substr(LATER.size(), 4), a + wide - 25, t + 14, 13, Ink::OnTip, true, 'm');
+				this->pen.Text(rv::Cut(b.why, LATER.size(), 4), a + wide - 25, t + 14, 13, Ink::OnTip, true, 'm');
 			}
 			if (Is(b.badge)) this->pen.Icon(strcmp(b.badge, "Lock") ? b.badge : "Locked", a + 4, t + 4, 20);
 			const std::vector<std::string> lines = this->pen.Wrap(this->Say(b.text), wide - 10, 13, true);

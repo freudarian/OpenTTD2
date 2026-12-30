@@ -1,5 +1,6 @@
 // Riverfold: windows that open where the player left them.
 #include "rvui/frames.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 #include <sstream>
@@ -47,7 +48,7 @@ bool Frames::Knows(const Ask &ask) const { return this->kept.contains(uint32_t(a
 std::optional<Size> Frames::SizeOf(const Ask &ask) const
 {
 	if (!this->Knows(ask)) return {};
-	const Spot &k = this->kept.at(uint32_t(ask.window));
+	const Spot &k = rv::ItemOf(this->kept, uint32_t(ask.window));
 	return k.wide > 0 ? std::optional<Size>({k.wide, k.high}) : std::nullopt;
 }
 

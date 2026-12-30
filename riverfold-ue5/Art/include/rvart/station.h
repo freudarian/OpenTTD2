@@ -1,5 +1,6 @@
 // Riverfold: platforms that follow curved tracks, and what stands on them. Only how it looks: the rules say where they are.
 #pragma once
+#include "rvart/safe.h"
 #include "town.h"
 
 namespace rv::art {
@@ -13,7 +14,7 @@ constexpr int CANOPY_LOOKS = static_cast<int>(CanopyLook::End);
 struct PlatformSite {
 	double length = 100, width = 4;
 	/** Middle of the platform at a distance along it, at the height of its top: y along the track, x to the right and z up. */
-	std::function<Frame(double s)> along;
+	SafeFunction<Frame(double s)> along;
 	bool left = false, right = true;  ///< Sides with a track: -x and x.
 	uint64_t seed = 0;
 	double canopy = .4;               ///< Part of the length that has a roof, 0 to 1.
@@ -38,7 +39,7 @@ struct StationArt {
 	Frame frame;                ///< Middle of the building, with x to the street and -x to the platform. All looks fit in 23 x 8 m.
 	double floor = 0;           ///< Height of the platform in `frame`, minus 0.12.
 	V3 accent = Rgb(0x2F6B5E);  ///< Of signs. Give the platforms the same.
-	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 	bool varied = false;        ///< More shapes and colours, and buildings that fit the climate.
 	Clime clime = Clime::Mild;
 	bool dry = true;            ///< In Clime::Hot: whether it is a desert, and not a jungle.

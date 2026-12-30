@@ -1,6 +1,7 @@
 // Riverfold: what lies behind and beside the buildings of a town, and along its pavements. Runs in the game.
 #pragma once
 #include "rvart/town.h"
+#include "rvart/safe.h"
 #include <span>
 
 namespace rv::art {
@@ -28,8 +29,8 @@ struct YardArt {
 	uint64_t seed = 0;
 	int year = 1900;
 	Clime clime = Clime::Mild;
-	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame` above. Empty when it is flat.
-	std::function<bool(double x, double y)> taken;    ///< Whether something else is there, in the same frame. Empty when all is free.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame` above. Empty when it is flat.
+	SafeFunction<bool(double x, double y)> taken;    ///< Whether something else is there, in the same frame. Empty when all is free.
 };
 
 /**
@@ -37,18 +38,18 @@ struct YardArt {
  * `near` has all other buildings within 45 m, and `taken` says whether a road, a track, water or an industry is there (in the world).
  * Fill in seed, year and ground afterwards.
  */
-YardArt YardOf(const Lot &mine, std::span<const Lot> near, const std::function<bool(double x, double y)> &taken, double most = 15);
+YardArt YardOf(const Lot &mine, std::span<const Lot> near, const SafeFunction<bool(double x, double y)> &taken, double most = 15);
 std::vector<Placement> BuildYard(const YardArt &art);
 
 /** One side of a street between two crossings. */
 struct PavementArt {
-	std::function<Frame(double s)> along; ///< As Pavement::along in life.h: the edge of the asphalt at the height of the pavement, with x away from the road.
+	SafeFunction<Frame(double s)> along; ///< As Pavement::along in life.h: the edge of the asphalt at the height of the pavement, with x away from the road.
 	double length = 0, width = 2.4;
 	uint64_t seed = 0;                ///< Of the street: both sides get the same trees.
 	bool trees = true, lamps = true;
 	int year = 1900;
 	Clime clime = Clime::Mild;
-	std::function<bool(double x, double y)> taken; ///< Doors of depots, stops, crossings, tracks: in the world.
+	SafeFunction<bool(double x, double y)> taken; ///< Doors of depots, stops, crossings, tracks: in the world.
 };
 /** Everything stands within .85 m of the road, so that people have the rest. */
 std::vector<Placement> BuildPavement(const PavementArt &art);
@@ -62,12 +63,12 @@ struct PatchArt {
 	Clime clime = Clime::Mild;
 };
 /** How far the nearest thing is, up to `most`: 0 when the place itself is taken. */
-double PatchRoom(const V3 &at, const std::function<bool(double x, double y)> &taken, double most = 6);
+double PatchRoom(const V3 &at, const SafeFunction<bool(double x, double y)> &taken, double most = 6);
 /** From 1 m: flowers, a pump, a kiosk, a tree with a bench around it, and from 5 m a small square with a fountain. Empty below 1 m. */
 std::vector<Placement> BuildPatch(const PatchArt &art);
 
 /** Parts of a fence from a to b that follow the ground, with parts of 6 m where it is straight. a, b and ground are seen from `frame`. `which` is PICKETS, HEDGE, PLANK_FENCE, GARDEN_WALL or MUD_WALL. */
-void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int which, V3 tint, const std::function<double(double x, double y)> &ground, const std::function<bool(double x, double y)> &taken = {});
+void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int which, V3 tint, const SafeFunction<double(double x, double y)> &ground, const SafeFunction<bool(double x, double y)> &taken = {});
 
 /** The colour for a roof of tiles or slates. A town has its own favourites. */
 V3 RoofTint(uint64_t town, uint64_t seed, bool slate);

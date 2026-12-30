@@ -1,5 +1,6 @@
 // Riverfold: what the host and the guests share. See multiplayer.h.
 #include "rv/multiplayer.h"
+#include "rv/safe.h"
 
 namespace rv::online {
 
@@ -176,7 +177,7 @@ bool PlaceOf(const Command &command, int32_t &x, int32_t &y) { return PlaceIn(co
 
 /* ---------------------------------------------------------------- Shared */
 
-Party::Party(std::string version, Parallel parallel, Aside aside) : version(std::move(version)), parallel(std::move(parallel)), aside(aside ? std::move(aside) : [](std::function<void()> work) { work(); }) {}
+Party::Party(std::string version, Parallel parallel, Aside aside) : version(std::move(version)), parallel(std::move(parallel)), aside(aside ? std::move(aside) : [](SafeFunction<void()> work) { work(); }) {}
 
 void Party::Hear(const Chat &chat) { if (this->on_chat && !(chat.from && this->muted.contains(chat.from))) this->on_chat(chat); }
 

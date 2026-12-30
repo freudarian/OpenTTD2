@@ -1,5 +1,6 @@
 // Riverfold: buildings that are not finished yet, streets that are dug up, and the people who work there. Runs in the game.
 #pragma once
+#include "rvart/safe.h"
 #include "life.h"
 #include "town.h"
 
@@ -30,7 +31,7 @@ struct BuildSiteArt {
 	V3 wall = Rgb(0xC4694A);      ///< Of its bricks.
 	uint64_t seed = 0;
 	int year = 1900;              ///< Poles of wood until 1950, and machines from 1935 on.
-	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 };
 /** 0, 1 or 2: build the site again when this changes. */
 int StageOf(double part);
@@ -53,7 +54,7 @@ void PoseRoller(const Frame &frame, double range, double seconds, std::vector<Pl
 /* ---- A street that is dug up. ---- */
 
 struct RoadWorksArt {
-	std::function<Frame(double s)> along; ///< The middle of the road, as in TramPostArt: x along it, y to the left and z up.
+	SafeFunction<Frame(double s)> along; ///< The middle of the road, as in TramPostArt: x along it, y to the left and z up.
 	double from = 0, to = 60;     ///< Without the crossings at its ends.
 	double half = 4, kerb = .14;  ///< RoadSpec::half and RoadSpec::kerb.
 	int year = 1950;

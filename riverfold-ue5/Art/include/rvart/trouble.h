@@ -1,5 +1,6 @@
 // Riverfold: rare events that do some damage: an airship, visitors, a raid, a cave-in and a submarine.
 #pragma once
+#include "rvart/safe.h"
 #include "industry.h"
 
 namespace rv::art {
@@ -12,7 +13,7 @@ struct TroubleArt {
 	uint32_t seed = 0;
 	V3 at;              ///< rv::Disaster::Where.
 	V3 from, to;        ///< Its way in this phase.
-	std::function<double(double x, double y)> ground; ///< Height of the land on the map. Empty: that of `at`.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land on the map. Empty: that of `at`.
 };
 struct TroubleLook {
 	std::vector<Placement> parts; ///< All moving. A piece of -1 is not there now.

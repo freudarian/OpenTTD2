@@ -2,6 +2,7 @@
 #include "rv/property.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include "rv/safe.h"
 
 namespace rv {
 
@@ -79,7 +80,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		for (auto &[id, s] : l.slabs) for (uint32_t b : {s.left, s.right}) if (b) used[b]++;
 		auto take = [&](uint32_t id, uint32_t station, Vec2 middle, int64_t cost) {
 			if (!c.stations || !box.Has(middle)) return false;
-			if (l.owners.at(station) != around.company) { keep(FOREIGN); return false; }
+			if (rv::ItemOf(l.owners, station) != around.company) { keep(FOREIGN); return false; }
 			plan.platforms.push_back(id);
 			plan.cost += cost;
 			return true;
@@ -346,7 +347,7 @@ Result World::Run(uint8_t player, const Clear &c, const Parallel &parallel)
 		else if (auto b = l->berths.find(id); b != l->berths.end()) one(here(b->second.line[b->second.line.size() / 2]));
 	}
 	for (uint32_t id : plan.depots) {
-		const Depot &d = this->railway->Plan()->depots.at(id);
+		const Depot &d = rv::ItemOf(this->railway->Plan()->depots, id);
 		one(here(d.p.XY() + d.in * (tune::SHED / 2)));
 	}
 	for (uint32_t id : plan.buildings) {
@@ -356,13 +357,13 @@ Result World::Run(uint8_t player, const Clear &c, const Parallel &parallel)
 		if (b && !one(here(b->p.XY()))) { kept += int(plan.buildings.end() - std::find(plan.buildings.begin(), plan.buildings.end(), id)) - 1; break; } // The council is angry, or the money is gone.
 	}
 	for (uint32_t id : plan.yards) {
-		const Yard &y = this->traffic->Plan()->yards.at(id);
+		const Yard &y = rv::ItemOf(this->traffic->Plan()->yards, id);
 		one(here(y.p.XY() + y.in * (tune::YARD_DEEP / 2)));
 	}
 	for (uint32_t id : plan.harbours) {
 		const HarboursPtr h = this->ships->Harbour();
 		const auto y = h->yards.find(id);
-		one(here(y != h->yards.end() ? y->second.p - y->second.out * (Shipyard::BACK / 2) : h->buoys.at(id).p));
+		one(here(y != h->yards.end() ? y->second.p - y->second.out * (Shipyard::BACK / 2) : rv::ItemOf(h->buoys, id).p));
 	}
 	for (Vec2 p : plan.marks) if (const Landmark *l = MarkAt(this->map.get(), this->lands.get(), p, 0)) {
 		const Result now = this->DropMark(player, *l);
@@ -428,7 +429,7 @@ Result World::Run(uint8_t player, const BuyLand &c, const Parallel &)
 	const Place place = this->Here();
 	const Vec2 far{40, 40};
 	const std::vector<Paved> paved = PavedIn(place.layout, place.rails, place.streets, box.low - far, box.high + far);
-	const int64_t money = this->economy->settings[Setting::Unlimited] || this->Creative() ? INT64_MAX : this->economy->companies.at(this->payer).cash;
+	const int64_t money = this->economy->settings[Setting::Unlimited] || this->Creative() ? INT64_MAX : rv::ItemOf(this->economy->companies, this->payer).cash;
 	int64_t cost = 0;
 	int taken = 0, full = 0, poor = 0;
 	Past p;

@@ -1,6 +1,7 @@
 // Riverfold: goals, scores and pages of a scenario, for who plays it.
 #include "firm.h"
 #include "rvui/game.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -29,7 +30,7 @@ static Part Goals(const World &w, const Ask &ask, bool making)
 	const int32_t today = w.Money()->clock.calendar;
 	/* What is left to do stands first, and in that what ends first. */
 	std::vector<std::pair<const Goal *, const Progress *>> all;
-	for (auto &[id, p] : career->second.goals) all.emplace_back(&tale.goals.at(id), &p);
+	for (auto &[id, p] : career->second.goals) all.emplace_back(&rv::ItemOf(tale.goals, id), &p);
 	std::stable_sort(all.begin(), all.end(), [](const auto &a, const auto &b) {
 		if (a.second->state != b.second->state) return a.second->state < b.second->state;
 		return (a.first->until ? a.first->until : INT32_MAX) < (b.first->until ? b.first->until : INT32_MAX);

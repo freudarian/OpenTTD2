@@ -3,13 +3,14 @@
 #include "rvart/station.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
+#include "rvart/safe.h"
 #include <algorithm>
 
 namespace rv::art {
 
 namespace {
 
-using Line = std::function<Frame(double)>;
+using Line = SafeFunction<Frame(double)>;
 
 Line Straight(V3 o, double angle) { return [=](double s) { Frame f; f.x = {std::cos(angle), std::sin(angle), 0}; f.y = {-f.x.y, f.x.x, 0}; f.o = o + f.x * s; return f; }; }
 /** Bend with 1 / radius, more than 0 to the left. */
@@ -28,7 +29,7 @@ void Bank(Shape &body, const Line &track, double from, double to)
 	}
 }
 void Take(std::vector<Placement> &out, const std::vector<Placement> &more) { out.insert(out.end(), more.begin(), more.end()); }
-void Lay(Way way, const Line &line, double from, double to, Shape &body, std::vector<Placement> &out, const std::function<double(double)> &lean = {}, bool bridge = false)
+void Lay(Way way, const Line &line, double from, double to, Shape &body, std::vector<Placement> &out, const SafeFunction<double(double)> &lean = {}, bool bridge = false)
 {
 	WayArt w; w.way = way; w.along = line; w.from = from; w.to = to; w.lean = lean;
 	if (bridge) w.bed = [](double) { return WayBed::Bridge; };
@@ -36,12 +37,12 @@ void Lay(Way way, const Line &line, double from, double to, Shape &body, std::ve
 	Take(out, DressWay(w));
 	if (bridge) for (double s = from; s < to - .01; s += 1) { const Frame a = line(s), b = line(std::min(to, s + 1)); body.Quad(a.At({0, -2.1, -.12}), b.At({0, -2.1, -.12}), b.At({0, 2.1, -.12}), a.At({0, 2.1, -.12}), Made(Surface::Stone, 0x9C9182, .95)); }
 }
-void Drive(Way way, const std::vector<CarArt> &train, const Line &line, double head, std::vector<Placement> &out, const std::function<double(double)> &lean = {})
+void Drive(Way way, const std::vector<CarArt> &train, const Line &line, double head, std::vector<Placement> &out, const SafeFunction<double(double)> &lean = {})
 {
 	auto on = [&](double s) { return OnWay(way, line(s), lean ? lean(s) : 0); };
 	for (const CarArt &c : train) { const CarSize z = SizeOf(c.car); const double m = head - z.length / 2; PoseCar(c, on(m + z.pivot), on(m - z.pivot), 1.3, out); head -= z.length; }
 }
-void Plant(std::vector<Placement> &out, const std::function<bool(double, double)> &free, int count)
+void Plant(std::vector<Placement> &out, const SafeFunction<bool(double, double)> &free, int count)
 {
 	Random r(9);
 	constexpr int WHAT[] = {piece::OAK, piece::BIRCH, piece::HAZEL, piece::HAZEL, piece::ROCKS, piece::BEECH};
@@ -58,7 +59,7 @@ std::vector<Placement> SampleWay(int which, Shape &body)
 	if (which < 2) {
 		/* High on a bridge, in a bend. */
 		const Line high = Bend({-26, -30, 5.5}, Pi / 2 + .22, -1.0 / 260);
-		const std::function<double(double)> lean = [=](double) { return LeanOf(way, -1.0 / 260); };
+		const SafeFunction<double(double)> lean = [=](double) { return LeanOf(way, -1.0 / 260); };
 		BridgeArt b; b.along = high; b.from = 0; b.to = 118; b.style = BridgeArt::Style::Concrete; b.ground = [](double, double) { return 0.0; };
 		Take(out, BuildBridge(b).still);
 		Lay(way, high, 0, 118, body, out, lean, true);

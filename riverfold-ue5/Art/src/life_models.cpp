@@ -1,6 +1,7 @@
 // Riverfold: pieces of people and animals that move. x points forward, y to the left. Where a piece turns is its origin.
 #include "hull.h"
 #include "rvart/life.h"
+#include "rvart/safe.h"
 
 namespace rv::art {
 
@@ -9,7 +10,7 @@ namespace {
 using namespace colour;
 const Paint Coat = Made(Surface::Cloth, 0xFFFFFF, .9, true), Fur = Made(Surface::Cloth, 0xFFFFFF, .85, true), Dark = Made(Surface::Plain, 0x2A211C, .6), Eye = Made(Surface::Glass, 0x15100D, .1), Linen = Made(Surface::Cloth, 0xF6F1E4, .9), Shoe = Made(Surface::Plain, 0x3A2A22, .6), Pale = Made(Surface::Cloth, 0xF7F0E2, .85), Beak = Made(Surface::Plain, 0xE8952E, .5), Leather = Made(Surface::Cloth, 0x8A5A34, .7);
 Paint SkinOf(int tone) { constexpr uint32_t ALL[] = {0xEDBB96, 0xC68A62, 0x8A5A40}; return Made(Surface::Plain, ALL[tone], .75); }
-std::function<Paint(V3)> All(const Paint &p) { return [p](V3) { return p; }; }
+SafeFunction<Paint(V3)> All(const Paint &p) { return [p](V3) { return p; }; }
 
 /** Frame for Loft that stands: x goes up, and `down` of a cut is to the front. */
 Frame Standing(const Frame &f) { Frame g = f; g.x = f.z; g.y = f.y; g.z = -f.x; return g; }

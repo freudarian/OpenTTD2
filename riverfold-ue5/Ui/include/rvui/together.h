@@ -4,6 +4,7 @@
 #include "rv/multiplayer.h"
 #include "rv/wire.h"
 #include "rvui/sheet.h"
+#include "rv/safe.h"
 #include <atomic>
 #include <filesystem>
 #include <list>
@@ -43,15 +44,15 @@ public:
 	void Save();                           ///< Calls `keep` now, when the world is one's own. Else it does nothing.
 
 	/* ---- What the game wants to hear. All may be empty. */
-	std::function<void(const rv::Command &, const rv::Result &, bool mine)> done; ///< After each command, of everybody. Draw result.tiles again.
-	std::function<void()> fresh;           ///< Another world: draw everything again.
-	std::function<void()> leaving;         ///< The world of now goes in a moment: stop every thread that looks at it, and forget it. `fresh` comes when there is another one, or none.
-	std::function<void(uint32_t number, const rv::Result &)> answered; ///< Of a guest: what became of the command with this number from Answer. `done` comes for it too, when the host has not refused it.
-	std::function<void(const std::string &addon)> files; ///< All that a host gave for this add-on is on the disk now: load its pictures and sounds, and read the add-ons of Shelf again.
-	std::function<void(std::string)> tell; ///< A sentence for the player: why something was refused, that the line broke.
-	std::function<void(const rv::online::Chat &)> said; ///< For a line on the screen.
+	rv::SafeFunction<void(const rv::Command &, const rv::Result &, bool mine)> done; ///< After each command, of everybody. Draw result.tiles again.
+	rv::SafeFunction<void()> fresh;           ///< Another world: draw everything again.
+	rv::SafeFunction<void()> leaving;         ///< The world of now goes in a moment: stop every thread that looks at it, and forget it. `fresh` comes when there is another one, or none.
+	rv::SafeFunction<void(uint32_t number, const rv::Result &)> answered; ///< Of a guest: what became of the command with this number from Answer. `done` comes for it too, when the host has not refused it.
+	rv::SafeFunction<void(const std::string &addon)> files; ///< All that a host gave for this add-on is on the disk now: load its pictures and sounds, and read the add-ons of Shelf again.
+	rv::SafeFunction<void(std::string)> tell; ///< A sentence for the player: why something was refused, that the line broke.
+	rv::SafeFunction<void(const rv::online::Chat &)> said; ///< For a line on the screen.
 	int32_t save_every = 10;               ///< Minutes between saving by itself, at most a day. 0: never.
-	std::function<void(std::shared_ptr<const rv::Frozen>, std::vector<uint8_t> book)> keep; ///< Save this, beside the thread of the game. Now and then, and before another world comes.
+	rv::SafeFunction<void(std::shared_ptr<const rv::Frozen>, std::vector<uint8_t> book)> keep; ///< Save this, beside the thread of the game. Now and then, and before another world comes.
 
 	/* ---- Others */
 	enum class Role : uint8_t { Nothing, Alone, Open, Joining, Guest };

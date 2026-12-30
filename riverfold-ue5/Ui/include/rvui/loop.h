@@ -4,6 +4,7 @@
 #include "rv/addon.h"
 #include "rv/save.h"
 #include "rvui/together.h"
+#include "rv/safe.h"
 
 namespace rvui {
 
@@ -13,7 +14,7 @@ struct NewWorld {
 	rv::Settings settings;                 ///< The climate and the first year follow from the map.
 	rv::TownRules towns;
 	std::vector<rv::UsedAddOn> addons;     ///< From ChosenOf() in game.h.
-	std::function<rv::NewGame(const rv::Parallel &)> make; ///< Instead of all that: rv::TheFirstGame.
+	rv::SafeFunction<rv::NewGame(const rv::Parallel &)> make; ///< Instead of all that: rv::TheFirstGame.
 };
 
 /** A saved game in the list. */
@@ -35,7 +36,7 @@ public:
 		std::filesystem::path saves;       ///< The folder. It is made when it is not there.
 		std::filesystem::path shelf;       ///< With one folder for each add-on, or empty.
 		rv::Parallel parallel;             ///< Used from two threads at the same time while something loads.
-		std::function<std::vector<uint8_t>()> picture; ///< A small PNG of the screen for the list of saved games. May be empty.
+		rv::SafeFunction<std::vector<uint8_t>()> picture; ///< A small PNG of the screen for the list of saved games. May be empty.
 	};
 	explicit GameLoop(Setup setup);
 	~GameLoop();                           ///< Waits until everything is written.

@@ -1,6 +1,7 @@
 // Riverfold: the window for saved games: load, save, another name, delete, and how often the game saves by itself.
 #include "rvui/loop.h"
 #include "rvui/style.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <chrono>
 
@@ -48,7 +49,7 @@ Sheet GameLoop::MakeSaves(const Ask &ask)
 {
 	Sheet out;
 	out.title = "Saved games"; out.icon = "Save";
-	auto does = [](std::function<void()> what, bool close = false) { Act a; a.run = [what = std::move(what)] { what(); return std::string(); }; a.close = close; return a; };
+	auto does = [](rv::SafeFunction<void()> what, bool close = false) { Act a; a.run = [what = std::move(what)] { what(); return std::string(); }; a.close = close; return a; };
 	const bool own = this->Own();
 	const std::string cannot = own ? "" : this->together.Is() == Together::Role::Guest ? "This game belongs to somebody else. Its host saves it." : "There is no game to save.";
 
@@ -88,7 +89,7 @@ Sheet GameLoop::MakeSaves(const Ask &ask)
 	const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 	const std::string behind = this->Now() && !this->Touched() ? this->from : "";
 	for (const Item &i : items) {
-		const SavedGame &s = *known.at(i.key);
+		const SavedGame &s = *rv::ItemOf(known, i.key);
 		Row r;
 		r.key = i.key;
 		r.picked = Picked(ask, i.key);

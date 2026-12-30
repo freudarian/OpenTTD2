@@ -7,6 +7,7 @@
 #include "rv/ring.h"
 #include "rv/traffic.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -853,7 +854,7 @@ void Traffic::StepCars(Scene &scene)
 		if (c.passes == NOBODY && c.speed < 0.05) { gone.push_back(id); continue; } // It stands on the wrong side, and nobody lets it in.
 		c.left -= c.head > was ? int32_t((c.head - was) * 1000) : 0;
 	}
-	for (uint32_t id : gone) { this->Unregister(this->cars.at(id)); this->cars.erase(id); }
+	for (uint32_t id : gone) { this->Unregister(rv::ItemOf(this->cars, id)); this->cars.erase(id); }
 
 	int64_t people = 0;
 	for (const TownSpot &t : scene.place.towns) people += t.people;
@@ -1057,7 +1058,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 	for (uint32_t key : lost) {
 		if (key & CAR) { this->cars.erase(key & ~CAR); continue; }
 		/* Its road is gone, which only happens when somebody did not ask Holds(). It waits in a depot. */
-		RoadVehicle &v = this->vehicles.at(key);
+		RoadVehicle &v = rv::ItemOf(this->vehicles, key);
 		v.way.clear(); v.route.clear(); v.state = TrainState::InDepot; v.speed = v.head = 0; v.timer = 0;
 	}
 	this->Reset();
@@ -1116,7 +1117,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 void Traffic::Thin()
 {
 	std::map<std::pair<int, int>, std::vector<Vec3>> dots;
-	auto each = [&](Mover &m, const std::function<bool(Vec3, int, int)> &use) {
+	auto each = [&](Mover &m, const SafeFunction<bool(Vec3, int, int)> &use) {
 		const double shift = m.shift;
 		m.shift = 0; // Where it will be soon.
 		bool good = true;
@@ -1128,7 +1129,7 @@ void Traffic::Thin()
 	for (auto &[id, v] : this->vehicles) put(v);
 	/* Two on a crossing whose ways did not meet before the change. */
 	std::map<uint32_t, std::vector<std::pair<uint16_t, double>>> crossing;
-	auto turns = [&](const Mover &m, const std::function<void(uint32_t, uint16_t, double)> &use) {
+	auto turns = [&](const Mover &m, const SafeFunction<void(uint32_t, uint16_t, double)> &use) {
 		double at = 0;
 		for (const Strip &s : m.way) {
 			if (s.type == Strip::Type::Turn && m.head > at && m.Tail() < at + s.Length()) { const uint32_t node = this->lanes->EndOf(s.lane); use(node, uint16_t(s.turn - this->lanes->At(node)->turns.data()), m.Tail() - at); }
@@ -1160,7 +1161,7 @@ void Traffic::Thin()
 		if (free) { put(c); cross(c); } else gone.push_back(id);
 	}
 	for (uint32_t id : gone) {
-		this->Unregister(this->cars.at(id));
+		this->Unregister(rv::ItemOf(this->cars, id));
 		this->cars.erase(id);
 	}
 }

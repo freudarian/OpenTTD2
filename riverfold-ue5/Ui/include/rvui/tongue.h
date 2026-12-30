@@ -2,12 +2,12 @@
 #pragma once
 #include "rv/language.h"
 #include "rvui/tools.h"
-#include <functional>
+#include "rv/safe.h"
 
 namespace rvui {
 
 /** Every text that the player sees, with the place where it stands: "title", "column", "button", "width" (only to measure a column), or nothing. For translating, and for a test of all texts. Not what the player typed. */
-using EachText = std::function<void(std::string &text, const char *place)>;
+using EachText = rv::SafeFunction<void(std::string &text, const char *place)>;
 void Texts(Sheet &sheet, const EachText &each);
 void Texts(Preview &preview, const EachText &each);
 void Texts(Button &button, const EachText &each);

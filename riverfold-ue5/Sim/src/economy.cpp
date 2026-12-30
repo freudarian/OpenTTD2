@@ -2,6 +2,7 @@
 #include "rv/addon.h"
 #include "rv/economy.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 
 namespace rv {
 
@@ -289,7 +290,7 @@ uint32_t Economy::Open(const SitePlan &plan, Outside &outside, int days)
 
 void Economy::Close(uint32_t id, Outside &outside, const std::string &why)
 {
-	Industry i = this->industries.at(id);
+	Industry i = rv::ItemOf(this->industries, id);
 	const Slots &slots = SlotsOf(i.kind);
 	for (size_t s = 0; s < slots.out.size(); s++) this->lost[int(slots.out[s])] += i.out[s];
 	this->Tell(NewsKind::IndustryCloses, 2, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " closes. " + why, i.name);
@@ -691,7 +692,7 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 		this->delivered[int(part.kind)] += part.amount;
 		if (to.type == Party::Type::Town) paid.town += part.amount;
 		if (to.type == Party::Type::Industry) {
-			Industry &i = this->industries.at(to.id);
+			Industry &i = rv::ItemOf(this->industries, to.id);
 			int s = SlotsOf(i.kind).In(part.kind);
 			i.in[s] += part.amount;
 			i.now.got[s] += part.amount;
@@ -820,7 +821,7 @@ void Economy::MonthOfIndustries(Outside &outside)
 			} else if (++i.warned > tune::WARN_MONTHS && this->Chance(tune::UNUSED_CLOSE)) { closing.push_back(id); have[int(i.kind)]--; }
 		}
 	}
-	for (uint32_t id : closing) this->Close(id, outside, SpecOf(this->industries.at(id).kind).type == WorksClass::Producer ? "There is nothing left that is worth the work." : "Nobody has brought supplies for years.");
+	for (uint32_t id : closing) this->Close(id, outside, SpecOf(rv::ItemOf(this->industries, id).kind).type == WorksClass::Producer ? "There is nothing left that is worth the work." : "Nobody has brought supplies for years.");
 	const int short_of = frozen ? 0 : this->Target() - int(this->industries.size());
 	for (int n = 0; n < (short_of > 0 ? 1 + short_of / tune::OPEN_MORE : 0); n++) {
 		if (!this->Chance(tune::OPEN_MONTHS)) continue;
@@ -833,7 +834,7 @@ void Economy::MonthOfIndustries(Outside &outside)
 			skip[int(kind)] = true;
 			id = this->OpenAnywhere(kind, outside, 60, tune::BUILD_DAYS);
 		}
-		if (id) { const Industry &i = this->industries.at(id); this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " is being built.", i.name); }
+		if (id) { const Industry &i = rv::ItemOf(this->industries, id); this->Tell(NewsKind::IndustryPlanned, 1, 0, {Party::Type::Industry, id}, i.site->x, i.site->y, i.name + " is being built.", i.name); }
 	}
 }
 

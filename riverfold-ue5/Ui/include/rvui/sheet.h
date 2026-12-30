@@ -11,8 +11,8 @@
 #pragma once
 #include "rv/sound.h"
 #include "rv/world.h"
+#include "rv/safe.h"
 #include <array>
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -205,12 +205,12 @@ struct Act {
 	bool each = false;                     ///< The commands have nothing to do with each other: when one is refused, go on with the next. Tell the first message.
 	std::string done;                      ///< To tell when all went well and the last result had no message of its own. May be empty.
 	std::optional<Ask> go;                 ///< The window looks like this now, or another window opens.
-	std::function<std::vector<rv::Command>(uint32_t)> with_new; ///< When all went well: these commands too, made with the id of the last result. A new point goes into the orders this way.
+	rv::SafeFunction<std::vector<rv::Command>(uint32_t)> with_new; ///< When all went well: these commands too, made with the id of the last result. A new point goes into the orders this way.
 	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
 	bool quiet = false;                    ///< A brush: do not tell when it is refused. The preview shows why.
 	std::optional<Look> look;
 	bool close = false;
-	std::function<std::string()> run;      ///< For playing together, which is not a command. Call it first, on the thread of the game. A text is what went wrong: tell it, and do nothing more.
+	rv::SafeFunction<std::string()> run;      ///< For playing together, which is not a command. Call it first, on the thread of the game. A text is what went wrong: tell it, and do nothing more.
 	std::optional<Keep> keep;              ///< After the commands.
 	std::optional<Shoot> shoot;
 	std::optional<Taste> taste;            ///< The player likes this from now on. At once: a slider can be heard while it moves.
@@ -278,7 +278,7 @@ struct Button {
 	Shape shape = Shape::Normal;
 	Act act;
 	Input input;                           ///< When it needs something, `act` is empty and `then` makes it.
-	std::function<Act(const Given &)> then;
+	rv::SafeFunction<Act(const Given &)> then;
 	const char *picture = "";              ///< Name of a picture (rvart/choice.h), for a choice in a small window. Large, with the text below it. While there is none of that name, show the icon large.
 	std::string key;                       ///< The key that does the same, to be written small in the corner: "Shift + X". May be empty.
 	Act Do(const Given &given = {}) const { return this->then ? this->then(given) : this->act; }
@@ -393,7 +393,7 @@ Cell Number(double number, Measure measure, Tone tone = Tone::Normal); ///< With
 Row Fact(std::string what, Cell much);
 Row Sentence(std::string text, Tone tone = Tone::Normal);
 Button Press(int32_t id, const char *icon, std::string text, std::string tip, Act act);
-Button Press(int32_t id, const char *icon, std::string text, std::string tip, Input input, std::function<Act(const Given &)> then);
+Button Press(int32_t id, const char *icon, std::string text, std::string tip, Input input, rv::SafeFunction<Act(const Given &)> then);
 Button &Grey(Button &button, const std::string &why); ///< Not enabled when there is a reason.
 inline Button Grey(Button &&button, const std::string &why) { Grey(button, why); return std::move(button); }
 Act Send(const Ask &ask, std::vector<rv::Command> commands, std::string done = {});

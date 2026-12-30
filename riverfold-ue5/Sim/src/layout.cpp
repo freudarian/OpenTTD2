@@ -7,6 +7,7 @@
 #include "rv/streets.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <cstdio>
 
 namespace rv {
@@ -195,7 +196,7 @@ LayoutPtr FollowSplit(const LayoutPtr &layout, const Network &before, const Netw
 		for (uint32_t part : parts->second) {
 			double length = after.GetEdge(part)->Length();
 			if (b.from >= at - 0.01 && b.to <= at + length + 0.01) {
-				Berth &n = now->berths.at(id);
+				Berth &n = rv::ItemOf(now->berths, id);
 				n.edge = part;
 				n.from = std::max(b.from - at, 0.0); n.to = std::min(b.to - at, length);
 				found = true;
@@ -414,7 +415,7 @@ struct Builder {
 		} else if (this->draft.join == JOIN_NEAREST) {
 			double best = JOIN_NEAR;
 			for (auto &[id, b] : this->old.berths) {
-				if (this->old.owners.at(b.station) != this->company || b.station == found) continue;
+				if (rv::ItemOf(this->old.owners, b.station) != this->company || b.station == found) continue;
 				if (double d = far(b); d < best && fits(b.station)) { best = d; found = b.station; }
 			}
 		}
@@ -467,7 +468,7 @@ struct Builder {
 		const Vec2 mouse{this->draft.ax / 1000.0, this->draft.ay / 1000.0};
 		const Slab *best = nullptr;
 		double far = DOOR_FAR;
-		for (auto &[id, s] : this->old.slabs) if (!s.bays && this->old.owners.at(s.station) == this->company) if (const double d = Far(s.line, mouse); d < far) { far = d; best = &s; }
+		for (auto &[id, s] : this->old.slabs) if (!s.bays && rv::ItemOf(this->old.owners, s.station) == this->company) if (const double d = Far(s.line, mouse); d < far) { far = d; best = &s; }
 		if (!best) return this->Fail(mouse, "There is no platform of yours near enough for an entrance here.");
 		Slab s = *best;
 		const double length = s.Length();
@@ -586,7 +587,7 @@ struct Builder {
 		if (this->draft.along) {
 			for (auto &[id, s] : this->old.slabs) if (s.field.size && OnSlab(s, mouse, 3)) old = &s;
 			if (!old) return this->Fail(mouse, "There is no airport here.");
-			if (this->old.owners.at(old->station) != this->company) return this->Fail(mouse, "This airport belongs to another company.");
+			if (rv::ItemOf(this->old.owners, old->station) != this->company) return this->Fail(mouse, "This airport belongs to another company.");
 		}
 		FieldGround g = GroundFor(this->place, this->around, wish, old);
 		if (!g.problem.empty()) return this->Fail(g.where, g.problem);
@@ -614,9 +615,9 @@ struct Builder {
 	{
 		const Vec2 mouse{this->draft.ax / 1000.0, this->draft.ay / 1000.0};
 		for (auto &[id, s] : this->old.slabs) {
-			if (s.bays < 2 || s.dock || s.rig || s.roof || s.field.size || this->old.owners.at(s.station) != this->company || !OnBays(s, mouse, 4)) continue;
+			if (s.bays < 2 || s.dock || s.rig || s.roof || s.field.size || rv::ItemOf(this->old.owners, s.station) != this->company || !OnBays(s, mouse, 4)) continue;
 			if (s.cover) return this->Fail(mouse, "There is a building over these bays already.");
-			this->now->slabs.at(id).cover = 1;
+			rv::ItemOf(this->now->slabs, id).cover = 1;
 			this->plan.cost += BAYS_HALL + BAY_HALL * s.bays;
 			this->plan.station = s.station;
 			for (Vec2 p : s.line) this->plan.area.push_back({p.x, p.y, s.z});
@@ -771,11 +772,11 @@ struct Builder {
 			made.push_back(this->AddSlab(path, g.off, g.width, z, sign > 0 ? two : one, sign > 0 ? one : two).id);
 		}
 		for (uint32_t id : made) {
-			Slab &slab = this->now->slabs.at(id);
+			Slab &slab = rv::ItemOf(this->now->slabs, id);
 			if (made.size() > 1 && slab.Length() >= 50) slab.stairs = slab.Length() * 0.62;
 			this->AddHall(slab, {});
 		}
-		for (uint32_t id : made) for (Corridor &c : PadsOf(this->now->slabs.at(id))) this->plan.pads.push_back(std::move(c));
+		for (uint32_t id : made) for (Corridor &c : PadsOf(rv::ItemOf(this->now->slabs, id))) this->plan.pads.push_back(std::move(c));
 		return true;
 	}
 
@@ -841,7 +842,7 @@ struct Builder {
 			const double x = run.OnRun(l, o.from), y = run.OnRun(l, o.to), lo = std::min(x, y), hi = std::max(x, y);
 			if (hi < from + 0.5 || lo > to - 0.5) continue;
 			const Vec2 there = run.At((lo + hi) / 2).XY();
-			if (this->old.owners.at(o.station) != this->company) return this->Fail(there, "This platform belongs to another company.");
+			if (rv::ItemOf(this->old.owners, o.station) != this->company) return this->Fail(there, "This platform belongs to another company.");
 			if (lo > from + 1 || hi < to - 1) return this->Fail(there, "There is a platform beside a part of this already. Stay beside that one, or beside another part.");
 			from = std::max(from, lo); to = std::min(to, hi);
 			shared = &o;
@@ -1017,7 +1018,7 @@ LayoutPtr WithRoofs(const LayoutPtr &layout, const std::vector<std::pair<uint8_t
 	if (gone.empty()) return layout;
 	auto now = std::make_shared<Layout>(*layout);
 	for (uint32_t id : gone) {
-		const uint32_t station = now->slabs.at(id).station;
+		const uint32_t station = rv::ItemOf(now->slabs, id).station;
 		now->slabs.erase(id);
 		std::erase_if(now->berths, [&](const auto &b) { return b.second.yard == id; });
 		bool left = false;
@@ -1039,7 +1040,7 @@ StationPlan PlanRemoval(const LayoutPtr &layout, uint8_t company, Vec2 p, int64_
 	if (!slab && !stop) { plan.problem = "There is no platform or stop here."; return plan; }
 	plan.station = slab ? slab->station : stop->station;
 	if (slab && slab->rig) { plan.problem = "This belongs to the oil rig."; return plan; }
-	if (layout->owners.at(plan.station) != company) { plan.problem = "This belongs to another company."; return plan; }
+	if (rv::ItemOf(layout->owners, plan.station) != company) { plan.problem = "This belongs to another company."; return plan; }
 	auto now = std::make_shared<Layout>(*layout);
 	if (slab) {
 		plan.cost = std::llround(slab->Length() * slab->width) * PLATFORM_PRICE / 10; // Taking it down costs a tenth.

@@ -2,6 +2,7 @@
 #include "rv/leaf.h"
 #include "rv/train.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cstdio>
 #include <queue>
@@ -85,7 +86,7 @@ bool Railway::PieceFree(int piece, uint32_t train, uint32_t *who) const
 	for (uint32_t id : l->second) {
 		if (id == train) continue;
 		std::vector<int> now;
-		for (const Stretch &s : this->ClaimOf(this->trains.at(id))) this->tracks->PiecesOf(s, now);
+		for (const Stretch &s : this->ClaimOf(rv::ItemOf(this->trains, id))) this->tracks->PiecesOf(s, now);
 		if (std::find(now.begin(), now.end(), piece) != now.end()) { if (who) *who = id; return false; }
 	}
 	return true;
@@ -124,7 +125,7 @@ uint32_t Railway::Blocker(const RealTrain &t, const std::vector<Stretch> &track,
 		auto l = this->on.find(edge);
 		if (l == this->on.end()) return 0;
 		for (uint32_t id : l->second) {
-			const RealTrain &o = this->trains.at(id);
+			const RealTrain &o = rv::ItemOf(this->trains, id);
 			for (const Stretch &c : id == t.id && turned ? this->Cover(o, o.Tail(), o.head) : this->ClaimOf(o)) {
 				if (c.edge != edge || c.to <= from + LITTLE || c.from >= to - LITTLE) continue;
 				where = std::max(c.from, from);
@@ -164,7 +165,7 @@ uint32_t Railway::Blocker(const RealTrain &t, const std::vector<Stretch> &track,
 			}
 			uint32_t who = 0;
 			if (whole && !this->PieceFree(pieces[k], t.id, &who)) {
-				const RealTrain &o = this->trains.at(who);
+				const RealTrain &o = rv::ItemOf(this->trains, who);
 				Spot p = this->At(o, o.head);
 				return found(who, *p.edge, p.s);
 			}
@@ -177,7 +178,7 @@ Railway::Light Railway::LightOf(const Signal &g) const
 {
 	/* Green for a train that has claimed the track on both sides of it, and has not passed it yet. */
 	if (auto l = this->on.find(g.edge); l != this->on.end()) for (uint32_t id : l->second) {
-		const RealTrain &t = this->trains.at(id);
+		const RealTrain &t = rv::ItemOf(this->trains, id);
 		for (const Stretch &c : this->Cover(t, t.head, t.claim)) if (c.edge == g.edge && c.forward == g.forward && (g.forward ? c.to > g.s + LITTLE && c.from <= g.s : c.from < g.s - LITTLE && c.to >= g.s)) return {true, id};
 	}
 	std::vector<int> behind;
@@ -185,7 +186,7 @@ Railway::Light Railway::LightOf(const Signal &g) const
 	uint32_t who = 0;
 	/* A train that waits here knows best. */
 	if (auto l = this->on.find(g.edge); l != this->on.end()) for (uint32_t id : l->second) {
-		const RealTrain &t = this->trains.at(id);
+		const RealTrain &t = rv::ItemOf(this->trains, id);
 		if (!t.blocker) continue;
 		Spot end = this->At(t, t.claim);
 		if (end.edge->id == g.edge && end.forward == g.forward && std::abs(end.s - g.s) < LITTLE) return {false, t.blocker};
@@ -202,7 +203,7 @@ bool Railway::GoalOf(const RealTrain &t, int32_t order, const Scene &scene, Goal
 {
 	goal.company = t.company;
 	if (t.to_depot) { goal.what = Goal::AnyShed; return true; }
-	const Order &o = this->lists.at(t.list).orders[order];
+	const Order &o = rv::ItemOf(rv::ItemOf(this->lists, t.list).orders, order);
 	(void)scene;
 	goal.id = o.target; goal.berth = o.berth;
 	switch (o.kind) {
@@ -368,13 +369,13 @@ Railway::Ahead Railway::Look(const RealTrain &t, Part from, double start, const 
 			double end = p.forward ? e.Length() : 0;
 			const Berth *berth = nullptr;
 			if (last && !route.turns) {
-				if (goal.what == Goal::Berths || goal.what == Goal::Pass) { berth = &this->seen->berths.at(route.goal); end = p.forward ? berth->to : berth->from; }
-				if (goal.what == Goal::Point) end = this->tracks->rails->waypoints.at(route.goal).s;
+				if (goal.what == Goal::Berths || goal.what == Goal::Pass) { berth = &rv::ItemOf(this->seen->berths, route.goal); end = p.forward ? berth->to : berth->from; }
+				if (goal.what == Goal::Point) end = rv::ItemOf(this->tracks->rails->waypoints, route.goal).s;
 			}
 			/* A station on the way where it stops too. */
 			const Berth *call = nullptr;
 			if (calls) if (auto l = this->berths_on.find(p.edge); l != this->berths_on.end()) for (const Berth *b : l->second) {
-				if (b->kind != StopKind::Rail || b->station == t.visited || (goal.what <= Goal::Pass && b->station == goal.id) || this->seen->owners.at(b->station) != t.company) continue;
+				if (b->kind != StopKind::Rail || b->station == t.visited || (goal.what <= Goal::Pass && b->station == goal.id) || rv::ItemOf(this->seen->owners, b->station) != t.company) continue;
 				double e1 = p.forward ? b->to : b->from;
 				if ((p.forward ? e1 - pos : pos - e1) < 0.5 || (p.forward ? e1 > end : e1 < end)) continue;
 				if (!call || (p.forward ? e1 < (call->to) : e1 > (call->from))) call = b;
@@ -563,7 +564,7 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 		/* The driver sees wagons on the same track. */
 		for (const Stretch &s : this->Cover(t, t.head, t.head + SIGHT)) if (auto l = this->on.find(s.edge); l != this->on.end()) for (uint32_t id : l->second) {
 			if (id == t.id) continue;
-			const RealTrain &o = this->trains.at(id);
+			const RealTrain &o = rv::ItemOf(this->trains, id);
 			for (const Stretch &c : this->Cover(o, o.Tail(), o.head)) if (c.edge == s.edge && c.to > s.from && c.from < s.to) {
 				double gap = s.forward ? c.from - s.from : s.to - c.to;
 				/* The part that lies between, when the stretch does not begin at its head. */
@@ -739,14 +740,14 @@ void Railway::CheckCrash(RealTrain &t, Scene &scene)
 			if (l == this->on.end()) return;
 			for (uint32_t id : l->second) {
 				if (id == t.id || hit) continue;
-				const RealTrain &o = this->trains.at(id);
+				const RealTrain &o = rv::ItemOf(this->trains, id);
 				for (const Stretch &c : this->Cover(o, o.Tail(), o.head)) if (c.edge == edge && c.to > from + LITTLE && c.from < to - LITTLE) hit = id;
 			}
 		};
 		meets(s.edge, s.from, s.to);
 		for (const Foul &f : this->tracks->FoulsOf(s.edge)) if (f.to > s.from && f.from < s.to) meets(f.other, f.other_from, f.other_to);
 	}
-	if (hit) this->Crash(t, this->trains.at(hit), scene);
+	if (hit) this->Crash(t, rv::ItemOf(this->trains, hit), scene);
 }
 
 void Railway::Crash(RealTrain &a, RealTrain &b, Scene &scene)
@@ -803,18 +804,18 @@ void Railway::FindJams(Scene &scene)
 		for (const Jam &old : this->jams) if (old.trains == jam.trains) { jam = old; break; }
 		const bool fresh = jam.why.empty();
 		jam.turn = 0;
-		for (uint32_t id : jam.trains) if (this->CanBackOut(this->trains.at(id), scene, jam.depot)) { jam.turn = id; break; }
+		for (uint32_t id : jam.trains) if (this->CanBackOut(rv::ItemOf(this->trains, id), scene, jam.depot)) { jam.turn = id; break; }
 		if (!fresh) continue;
 		std::string names;
-		for (size_t i = 0; i < jam.trains.size(); i++) names += (i == 0 ? "" : i + 1 == jam.trains.size() ? " and " : ", ") + this->trains.at(jam.trains[i]).name;
+		for (size_t i = 0; i < jam.trains.size(); i++) names += (i == 0 ? "" : i + 1 == jam.trains.size() ? " and " : ", ") + rv::ItemOf(this->trains, jam.trains[i]).name;
 		bool face = false;
 		if (jam.trains.size() == 2) {
-			const RealTrain &a = this->trains.at(jam.trains[0]), &b = this->trains.at(jam.trains[1]);
+			const RealTrain &a = rv::ItemOf(this->trains, jam.trains[0]), &b = rv::ItemOf(this->trains, jam.trains[1]);
 			face = this->At(a, a.head).forward != this->At(b, b.head).forward || a.way.back().edge != b.way.back().edge;
 		}
 		jam.why = names + " wait for each other. " + (face ? "They stand face to face, and there is no place to pass between them." : "Each one stands where another must go. Longer distances between the signals and the switches, or path signals before the switches, prevent this.");
-		const RealTrain &first = this->trains.at(jam.trains[0]);
-		std::string way = jam.turn ? " " + this->trains.at(jam.turn).name + (jam.depot ? " can go back to a depot." : " can turn around.") : "";
+		const RealTrain &first = rv::ItemOf(this->trains, jam.trains[0]);
+		std::string way = jam.turn ? " " + rv::ItemOf(this->trains, jam.turn).name + (jam.depot ? " can go back to a depot." : " can turn around.") : "";
 		scene.economy.Tell(NewsKind::TrainJam, 1, first.company, {}, int32_t(std::lround(first.block_x * 1000)), int32_t(std::lround(first.block_y * 1000)), jam.why + way, first.name, first.company, int32_t(first.id));
 	}
 	this->jams = std::move(now);
@@ -870,7 +871,7 @@ void Railway::Step(Scene &scene)
 	}
 	std::sort(ask.begin(), ask.end());
 	for (auto [since, id] : ask) {
-		RealTrain &t = this->trains.at(id);
+		RealTrain &t = rv::ItemOf(this->trains, id);
 		if (t.state == TrainState::InDepot) this->Leave(t, scene);
 		else if (t.aim == Aim::None && !this->Extend(t, scene) && this->turn_when_stuck && t.state == TrainState::Driving && t.speed == 0 && t.blocker && t.blocker != BRIDGE && tick - t.waiting_since > STUCK_TICKS && (tick + id) % SEARCH_TICKS == 0) {
 			bool depot = false;
@@ -957,7 +958,7 @@ std::string Railway::Changed::Names(const std::vector<uint32_t> &trains, const R
 {
 	std::string out;
 	const size_t shown = trains.size() > 4 ? 3 : trains.size();
-	for (size_t i = 0; i < shown; i++) out += (i == 0 ? "" : i + 1 == trains.size() ? " and " : ", ") + railway.trains.at(trains[i]).name;
+	for (size_t i = 0; i < shown; i++) out += (i == 0 ? "" : i + 1 == trains.size() ? " and " : ", ") + rv::ItemOf(railway.trains, trains[i]).name;
 	return shown < trains.size() ? out + " and " + std::to_string(trains.size() - shown) + " others" : out;
 }
 
@@ -1098,7 +1099,7 @@ Vec3 Railway::HeadOf(const RealTrain &t) const
 
 bool Railway::Claimed(uint32_t edge, double from, double to) const
 {
-	if (auto l = this->on.find(edge); l != this->on.end()) for (uint32_t id : l->second) for (const Stretch &c : this->ClaimOf(this->trains.at(id))) if (c.edge == edge && c.from < to && c.to > from) return true;
+	if (auto l = this->on.find(edge); l != this->on.end()) for (uint32_t id : l->second) for (const Stretch &c : this->ClaimOf(rv::ItemOf(this->trains, id))) if (c.edge == edge && c.from < to && c.to > from) return true;
 	return false;
 }
 
@@ -1107,7 +1108,7 @@ bool Railway::Coming(uint32_t edge, double s, double seconds) const
 	auto l = this->on.find(edge);
 	if (l == this->on.end()) return false;
 	for (uint32_t id : l->second) {
-		const RealTrain &t = this->trains.at(id);
+		const RealTrain &t = rv::ItemOf(this->trains, id);
 		for (const Stretch &c : this->Cover(t, t.Tail() - 3, std::min(t.claim, t.head + 6 + t.speed * seconds))) if (c.edge == edge && s >= c.from && s <= c.to) return true;
 	}
 	return false;
@@ -1134,7 +1135,7 @@ bool Railway::Healthy() const
 		for (Part p : t.way) if (!track(p.edge)) return false;
 		for (const Stretch &s : t.want) if (!track(s.edge)) return false;
 		if (t.way.empty() != (t.state == TrainState::InDepot)) return false;
-		if (const int n = int(this->lists.at(t.list).orders.size()); t.order < 0 || (n ? t.order >= n : t.order != 0)) return false;
+		if (const int n = int(rv::ItemOf(this->lists, t.list).orders.size()); t.order < 0 || (n ? t.order >= n : t.order != 0)) return false;
 	}
 	return true;
 }

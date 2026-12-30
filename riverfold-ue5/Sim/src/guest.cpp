@@ -1,5 +1,6 @@
 // Riverfold: somebody who plays in the world of another computer. See multiplayer.h.
 #include "rv/multiplayer.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <chrono>
 
@@ -8,7 +9,7 @@ namespace rv::online {
 static constexpr double SILENCE = 15;      ///< Seconds without a sign of life.
 static double Clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-Guest::Guest(std::string version, std::string name, std::function<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside, Ticket ticket, uint32_t least)
+Guest::Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside, Ticket ticket, uint32_t least)
 	: Party(std::move(version), std::move(parallel), std::move(aside)), send(std::move(send)), name(std::move(name)), ticket(ticket), least(least)
 {
 	this->inbox.most = MOST_FROM_HOST;
@@ -290,7 +291,9 @@ void Guest::RunEvent()
 		this->Send(Differs{this->world->tick, c->number});
 		return;
 	}
-	const Command &c = std::get<Command>(e);
+	const Command *said = std::get_if<Command>(&e);
+	if (!said) return;
+	const Command &c = *said;
 	const Result r = this->world->Do(c, this->parallel);
 	uint32_t mine = 0;
 	if (c.player == this->me && !this->hoped.empty()) { mine = this->hoped.front().number; this->hoped.pop_front(); }
