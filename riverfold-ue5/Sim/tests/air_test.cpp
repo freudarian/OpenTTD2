@@ -12,6 +12,7 @@ using namespace rv;
 static std::shared_ptr<const MapPlan> MapOf(uint32_t seed, bool flat, int size = 8)
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = size; c.empty = flat;
 	return MapPlan::Make(c, Threads);
 }

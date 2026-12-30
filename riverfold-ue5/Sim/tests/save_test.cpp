@@ -208,6 +208,7 @@ static void TestRich()
 	Check(Healthy(*w, why), "it is sound " + why);
 	Opens("/version7_rich.save");
 	Opens("/version8_rich.save"); // Made with the rules of 28.
+	Opens("/version9_rich.save"); // The last one with every height as it lay in memory.
 }
 
 /** A game that version 1 saved: with a train between two towns and a bus stop, before there were road vehicles. */
@@ -234,9 +235,32 @@ static void TestOlder()
 	Opens("/version7.save");
 }
 
+/** Each setting with another value than usual. A new one without its version would be forgotten, and guests would play in another world. */
+static void TestSettings()
+{
+	World w(SmallGame(7, 2), Threads);
+	const uint64_t usual = w.Digest();
+	Economy &e = const_cast<Economy &>(*w.Money());
+	std::string why;
+	int kept = 0, seen = 0;
+	for (int i = 0; i < SETTINGS; i++) {
+		const SettingSpec &spec = SpecOf(Setting(i));
+		int32_t &value = e.settings.value[size_t(i)];
+		const int32_t before = value;
+		value = before == spec.most ? spec.least : spec.most;
+		seen += w.Digest() != usual;
+		if (w.Digest() == usual) std::printf("  not in the digest: %s\n", spec.name);
+		auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+		if (copy && copy->Money()->settings.value[size_t(i)] == value && copy->Digest() == w.Digest()) kept++; else std::printf("  forgotten: %s %s\n", spec.name, why.c_str());
+		value = before;
+	}
+	Check(kept == SETTINGS, "every setting is saved", kept);
+	Check(seen == SETTINGS, "and the fingerprint knows it", seen);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}, {"settings", TestSettings}};
 	if (count > 1 && !std::strcmp(words[1], "older2")) TestOlderAddOns();
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);

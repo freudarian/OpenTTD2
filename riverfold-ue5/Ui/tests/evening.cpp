@@ -240,7 +240,7 @@ static void TestTogether()
 
 	b.g.ToMenu();
 	b.g.Join("nonsense::");
-	Check(Until({&a, &b}, [&] { return b.Heard("not an address"); }, 5) && b.g.Now(), "a wrong address" + b.All());
+	Check(Until({&a, &b}, [&] { return b.Heard("no address either"); }, 5) && b.g.Now(), "a wrong address" + b.All());
 	b.g.Join("127.0.0.1:28481");
 	Check(b.g.Is().busy == GameLoop::Busy::Joining, "joining: " + b.g.Is().text);
 	Check(Until({&a, &b}, [&] { return !b.opened.empty(); }) && b.opened[0] == Window::Play && b.opened.size() == 1, "the window for the password opens");

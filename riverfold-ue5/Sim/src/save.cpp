@@ -1,4 +1,5 @@
 // Riverfold: saving a whole game, and loading it again. See Docs/saving.md.
+#include "squeeze.h"
 #include "rv/addon.h"
 #include "rv/save.h"
 #include "rv/paths.h"
@@ -94,15 +95,15 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 	if (!game.scripts.all.empty()) jobs.push_back({"code", [&](Saver &s) { s(game.scripts); }});
 	jobs.push_back({"own ", [&](Saver &s) { s(*game.lands, game.signs, game.next_sign); s.Since(6, game.kept); }});
 	for (int part = 0; part < LAND_PARTS; part++) jobs.push_back({"land", [&, part](Saver &s) {
-		for (size_t i = size_t(part); i < game.tiles.size(); i += LAND_PARTS) {
-			s.Short(uint64_t(game.tiles[i].first) + 1);
-			SaveTile(s, *game.map, game.tiles[i].first, *game.tiles[i].second);
-		}
-		s.Short(0);
+		SaveLand(s, *game.map, game.tiles, size_t(part), LAND_PARTS);
 	}});
 
 	std::vector<Saver> made(jobs.size());
-	parallel(int(jobs.size()), [&](int i) { jobs[size_t(i)].second(made[size_t(i)]); });
+	parallel(int(jobs.size()), [&](int i) {
+		auto &[name, write] = jobs[size_t(i)];
+		write(made[size_t(i)]);
+		if (name != "card" && name != "land") made[size_t(i)].bytes = SqueezeBytes(made[size_t(i)].bytes); // Lists read only the card, and land has a better way of its own.
+	});
 	std::vector<uint8_t> out(LETTERS, LETTERS + 8);
 	for (int i = 0; i < 4; i++) out.push_back(uint8_t(SAVE_VERSION >> (8 * i)));
 	size_t size = out.size();
@@ -187,7 +188,9 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	for (const char *name : {"map ", "main", "net ", "wood", "econ", "town", "stop", "rail", "own "}) if (!parts.contains(name)) return nullptr;
 	if (land.size() != LAND_PARTS || (card.version >= 2 && !parts.contains("road"))) return nullptr;
 	auto read = [&](const char *name, const SafeFunction<bool(Loader &)> &fill) {
-		Loader l(parts[name]);
+		std::vector<uint8_t> plain;
+		if (card.version >= 10 && !UnsqueezeBytes(parts.at(name), plain)) return false;
+		Loader l(card.version >= 10 ? plain : parts.at(name));
 		l.version = card.version;
 		return fill(l) && l.Good() && l.AtEnd();
 	};
@@ -251,13 +254,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	for (size_t part = 0; part < land.size(); part++) jobs.push_back([&, part] {
 		Loader l(land[part]);
 		l.version = card.version;
-		for (uint64_t tile; (tile = l.Short()) != 0;) {
-			if (tile > uint64_t(TILE_COUNT) * TILE_COUNT) return false;
-			auto now = std::make_shared<LandTile>();
-			if (!LoadTile(l, *map, int(tile - 1), *now)) return false;
-			tiles[part].push_back({int(tile - 1), now});
-		}
-		return l.Good() && l.AtEnd();
+		return LoadLand(l, *map, tiles[part]);
 	});
 	/* A file that asks for something that is not there is no good file, also when the game could go on with an empty value. */
 	parallel(int(jobs.size()), [&](int i) { const uint32_t before = MissedHere(); if (!jobs[size_t(i)]() || MissedHere() != before) good = false; });

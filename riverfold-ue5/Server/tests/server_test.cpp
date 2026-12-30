@@ -44,7 +44,7 @@ struct Player {
 	}
 	void Update(double seconds)
 	{
-		this->wire.Poll({[](uint32_t, std::string) {}, [this](uint32_t, const uint8_t *b, size_t n) { this->guest->Received(b, n); }, [this](uint32_t, std::string) { this->guest->Gone(); }});
+		this->wire.Poll({[this](uint32_t l, std::string) { this->guest->Bond(this->wire.Bond(l)); }, [this](uint32_t, const uint8_t *b, size_t n) { this->guest->Received(b, n); }, [this](uint32_t, std::string) { this->guest->Gone(); }});
 		this->guest->Update(seconds);
 	}
 	bool In() const { return this->guest->Stands() == on::Guest::State::Playing; }

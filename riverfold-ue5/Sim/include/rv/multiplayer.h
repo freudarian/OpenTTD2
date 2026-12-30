@@ -119,6 +119,8 @@ struct GotFiles { uint32_t count = 0; template <class S, class A> static void Fi
 struct OwnerLine { std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.text); } }; ///< Typed by who looks after the game, for a server that takes such lines.
 using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage, Fetch, GotFiles, OwnerLine>;
 
+/** What a proof is for, with the line that it goes over. Somebody between the two ends has two other lines, so what they overhear opens nothing. */
+inline std::string Bound(std::string what, const secret::Key &bond) { return secret::Same(bond, secret::Key{}) ? what : what + " " + secret::TextOf(bond); }
 constexpr uint32_t MAGIC = 0x52564631;     ///< Another program that answers is noticed at once.
 constexpr uint32_t PART = 32 * 1024;       ///< Bytes of the world in one message.
 constexpr size_t MOST_FROM_STRANGER = 2 * 1024, MOST_FROM_GUEST = 64 * 1024, MOST_FROM_HOST = 4 * 1024 * 1024; ///< Bytes in one message.
@@ -200,7 +202,8 @@ public:
 	~Host() override { if (this->world && this->on_old_world) this->on_old_world(); }
 
 	/* The network tells. All on the thread of the game. */
-	void Connected(uint32_t line, std::string address); ///< The address is used to slow down who tries passwords, and to ban.
+	/** @param bond Wire::Bond() of this line: a password then only opens on the line that it was given for. */
+	void Connected(uint32_t line, std::string address, const secret::Key &bond = {}); ///< The address is used to slow down who tries passwords, and to ban.
 	void Received(uint32_t line, const uint8_t *bytes, size_t count);
 	void Gone(uint32_t line);
 
@@ -272,6 +275,7 @@ private:
 	struct Visitor {
 		uint32_t line = 0;
 		std::string address;
+		secret::Key bond{};
 		Stage stage = Stage::Stranger;
 		uint8_t player = 0;
 		Inbox inbox;
@@ -377,6 +381,7 @@ public:
 	Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside = {}, Ticket ticket = Ticket(), uint32_t least = secret::ROUNDS);
 	~Guest() override { if (this->world && this->on_old_world) this->on_old_world(); }
 
+	void Bond(const secret::Key &key) { this->bond = key; } ///< Wire::Bond() of this line, when it is there and before anything is received.
 	void Received(const uint8_t *bytes, size_t count);
 	void Gone();                                          ///< The line broke. Make another Guest with the same ticket to come back.
 	/** Each frame. @param seconds Since the last time. @param work Seconds that steps may take now, for catching up. */
@@ -448,6 +453,7 @@ private:
 	std::shared_ptr<Job> loading;
 	std::vector<std::shared_ptr<Job>> jobs; ///< Work on passwords.
 	secret::Question question;
+	secret::Key bond{};
 	secret::Key expected{};                ///< The host must show that it knows the password too.
 	double silent = 0;
 	uint64_t spare = UINT64_MAX;           ///< The fewest steps that waited in this while: so much later than needed everything is.

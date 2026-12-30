@@ -61,7 +61,7 @@ static void TestChart()
 	Check(at >= 0, "a place in shallow sea");
 	const Vec2 p = chart->PointOf(at);
 	std::vector<LandChange> log;
-	for (int k = 0; k < 40; k++) t.land.Apply(Brush::Raise, p.x, p.y, 60, 1, 1, 0, Threads, log);
+	for (int k = 0; k < 40; k++) t.land.Apply(Brush::Raise, p.x, p.y, 60, 1, 1, 0, Threads, log, {}, uint32_t(k));
 	std::vector<Chart::Area> areas;
 	for (const LandChange &c : log) { const LandRect q = TileRect(c.tile); areas.push_back({{double(q.x0), double(q.y0)}, {double(q.x1), double(q.y1)}}); }
 	const ChartPtr next = chart->Changed(t.Here(), areas);

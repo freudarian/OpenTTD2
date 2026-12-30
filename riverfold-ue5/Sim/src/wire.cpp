@@ -1,5 +1,6 @@
 // Riverfold: lines between computers over TCP, and finding a game on the home network.
 #include "rv/wire.h"
+#include "rv/cipher.h"
 #include "rv/archive.h"
 #include "rv/safe.h"
 #include <algorithm>
@@ -196,6 +197,98 @@ bool ReadAddress(const std::string &text, std::string &host, uint16_t &port)
 	return true;
 }
 
+/** A home address: 10.x, 172.16 to 31, 192.168, 169.254, and this computer. */
+static bool HomeNumber(uint32_t n) { return n >> 24 == 10 || n >> 20 == 0xac1 || n >> 16 == 0xc0a8 || n >> 16 == 0xa9fe || n >> 24 == 127; }
+
+bool AtHome(const std::string &address)
+{
+	std::string host;
+	uint16_t port = 0;
+	if (!ReadAddress(address, host, port)) return false;
+	in_addr four{};
+	in6_addr six{};
+	if (::inet_pton(AF_INET, host.c_str(), &four) == 1) return HomeNumber(ntohl(four.s_addr));
+	if (::inet_pton(AF_INET6, host.substr(0, host.find('%')).c_str(), &six) == 1) {
+		const uint8_t *b = reinterpret_cast<const uint8_t *>(&six);
+		return (b[0] & 0xfe) == 0xfc || (b[0] == 0xfe && (b[1] & 0xc0) == 0x80) || host == "::1";
+	}
+	return host == "localhost" || host.ends_with(".local") || host.find('.') == std::string::npos;
+}
+
+/* An invitation, in letters of five bits: what the address is, the address, the port when it is an unusual one, the begin of the mark, and a sum against mistakes. */
+static constexpr char LETTERS[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Without I, L, O and U, which look like others.
+static constexpr size_t MARK_PART = 10, SUM_PART = 2;
+enum : uint8_t { FOUR = 1, SIX = 2, NAMED = 3, HAS_PORT = 8 };
+
+std::string Invitation(const std::string &address, const std::string &mark)
+{
+	std::string host;
+	uint16_t port = 0;
+	if (!ReadAddress(address, host, port) || mark.size() < MARK_PART) return "";
+	std::vector<uint8_t> b{0};
+	in_addr four{};
+	in6_addr six{};
+	auto add = [&](const void *p, size_t n) { b.insert(b.end(), static_cast<const uint8_t *>(p), static_cast<const uint8_t *>(p) + n); };
+	if (::inet_pton(AF_INET, host.c_str(), &four) == 1) { b[0] = FOUR; add(&four, 4); }
+	else if (::inet_pton(AF_INET6, host.c_str(), &six) == 1) { b[0] = SIX; add(&six, 16); }
+	else if (host.find(':') != std::string::npos) return ""; // One with a % only means something on this computer.
+	else { b[0] = NAMED; b.push_back(uint8_t(host.size())); add(host.data(), host.size()); }
+	if (port != PORT) { b[0] |= HAS_PORT; b.push_back(uint8_t(port >> 8)); b.push_back(uint8_t(port)); }
+	add(mark.data(), MARK_PART);
+	const secret::Key sum = secret::Sha256(b.data(), b.size());
+	add(sum.data(), SUM_PART);
+	std::string out = "RF";
+	uint32_t held = 0;
+	int bits = 0, letters = 0;
+	auto put = [&](uint32_t v) { if (letters++ % 4 == 0) out += '-'; out += LETTERS[v & 31]; };
+	for (uint8_t x : b) { held = held << 8 | x; bits += 8; while (bits >= 5) { bits -= 5; put(held >> bits); } }
+	if (bits) put(held << (5 - bits));
+	return out;
+}
+
+bool ReadInvitation(const std::string &text, std::string &address, std::string &must)
+{
+	std::string s;
+	for (char c : text) {
+		if (c >= 'a' && c <= 'z') c = char(c - 32);
+		if (c == ' ' || c == '-' || c == '\t' || c == '\r' || c == '\n') continue;
+		s += c;
+	}
+	if (!s.starts_with("RF") || s.size() > 500) return false;
+	std::vector<uint8_t> b;
+	uint32_t held = 0;
+	int bits = 0;
+	for (size_t i = 2; i < s.size(); i++) {
+		const char c = s[i] == 'O' ? '0' : s[i] == 'I' || s[i] == 'L' ? '1' : s[i];
+		const std::string_view all(LETTERS, 32);
+		const size_t v = all.find(c);
+		if (v == std::string_view::npos) return false;
+		held = held << 5 | uint32_t(v); bits += 5;
+		if (bits >= 8) { bits -= 8; b.push_back(uint8_t(held >> bits)); }
+	}
+	if (b.size() < 1 + MARK_PART + SUM_PART || bits >= 5 || (held & ((1u << bits) - 1))) return false;
+	const secret::Key sum = secret::Sha256(b.data(), b.size() - SUM_PART);
+	if (!std::equal(b.end() - ptrdiff_t(SUM_PART), b.end(), sum.begin())) return false;
+	b.resize(b.size() - SUM_PART);
+	size_t at = 1;
+	const uint8_t what = b[0] & 7;
+	size_t size = what == FOUR ? 4 : what == SIX ? 16 : what == NAMED ? b[at++] : 0;
+	const size_t port = b[0] & HAS_PORT ? 2 : 0;
+	if (!size || (b[0] & ~(7 | HAS_PORT)) || b.size() != at + size + port + MARK_PART) return false;
+	char name[INET6_ADDRSTRLEN] = "";
+	std::string host;
+	if (what == NAMED) host.assign(b.begin() + ptrdiff_t(at), b.begin() + ptrdiff_t(at + size));
+	else { ::inet_ntop(what == FOUR ? AF_INET : AF_INET6, b.data() + at, name, sizeof name); host = name; }
+	at += size;
+	if (port) { host = (what == SIX ? "[" + host + "]" : host) + ":" + std::to_string(b[at] << 8 | b[at + 1]); at += 2; }
+	std::string plain;
+	uint16_t number = 0;
+	if (!ReadAddress(host, plain, number)) return false;
+	address = host;
+	must.assign(b.begin() + ptrdiff_t(at), b.end());
+	return true;
+}
+
 std::string OwnAddress()
 {
 	Begin();
@@ -213,6 +306,14 @@ std::string OwnAddress()
 
 /* ---------------------------------------------------------------- Lines */
 
+namespace {
+constexpr uint8_t OPENING[] = {'R', 'F', 'L', '2'}; ///< Another way of talking gets another number.
+constexpr size_t OPENING_SIZE = sizeof OPENING, PIECE = 32 * 1024, AT_ONCE = 512 * 1024;
+constexpr size_t GREETINGS_EACH = 16;      ///< So many calls of one address may be making keys at the same time.
+constexpr double GREETING = 10;            ///< Seconds for making the keys.
+constexpr char BROKEN[] = "The line was disturbed. Join again.";
+} // namespace
+
 struct Wire::Works {
 	struct Line {
 		Socket socket = NONE;
@@ -223,6 +324,15 @@ struct Wire::Works {
 		size_t at = 0, waiting = 0;
 		std::vector<sockaddr_storage> others; ///< Further addresses of the same name.
 		std::string why;                   ///< What the last address said.
+		/* Under the veil: see cipher.h. */
+		std::unique_ptr<secret::Veil> veil;
+		bool called = false;               ///< This side is the host.
+		std::string must;                  ///< How the mark of the host has to begin. Empty: any will do.
+		std::string who;                   ///< The address, until the line is ready.
+		std::vector<uint8_t> closed, came; ///< On its way out, and what came of a message that is not whole yet.
+		size_t gone = 0;                   ///< So much of `closed` is out.
+		bool Left() const { return !this->out.empty() || this->gone < this->closed.size(); }
+		bool Speaks() const { return this->gone < this->closed.size() || (!this->out.empty() && this->veil && this->veil->Ready()); } ///< Has something that may go out now.
 	};
 	struct News { enum class What : uint8_t { Connected, Received, Gone } what; uint32_t line; std::string text; std::vector<uint8_t> bytes; };
 	std::mutex lock;                       ///< For all below. The thread holds it only while it sends and fetches, never while it waits.
@@ -234,6 +344,7 @@ struct Wire::Works {
 	std::condition_variable round;
 	uint16_t port = 0;
 	uint32_t next = 1;
+	secret::Key own = secret::RandomKey(); ///< The lasting one. See Wire::Own.
 	std::atomic<bool> stop{false};
 	std::atomic<int> asking{0};            ///< Names that are being looked up.
 	std::thread thread;
@@ -251,7 +362,8 @@ struct Wire::Works {
 		if (l == this->lines.end()) return;
 		if (l->second.socket != NONE) Shut(l->second.socket);
 		this->Step("line " + std::to_string(id) + " ends: " + why);
-		if (!l->second.closing) this->news.push_back({News::What::Gone, id, why, {}});
+		const bool unheard = l->second.called && !l->second.veil->Ready(); // Nobody was told of it.
+		if (!l->second.closing && !unheard) this->news.push_back({News::What::Gone, id, why, {}});
 		this->lines.erase(l);
 	}
 	/** Calls the next address of this line. False: there is none. */
@@ -279,36 +391,113 @@ struct Wire::Works {
 			socklen_t size = sizeof a;
 			const Socket s = ::accept(this->ear, reinterpret_cast<sockaddr *>(&a), &size);
 			if (s == NONE) return;
-			if (this->lines.size() >= MOST_LINES) { Shut(s); continue; }
+			const std::string who = NameOf(a);
+			size_t same = 0;
+			for (auto &[id, l] : this->lines) same += l.called && l.who == who && !l.veil->Ready();
+			if (this->lines.size() >= MOST_LINES || same >= GREETINGS_EACH) { Shut(s); continue; }
 			Prepare(s);
 			const uint32_t id = this->next++;
 			Line &l = this->lines[id];
-			l.socket = s; l.open = true;
-			this->news.push_back({News::What::Connected, id, NameOf(a), {}});
+			l.socket = s;
+			this->Greet(l, true, who);
 		}
 	}
-	/** Gives false when the line has ended. */
+	/** The line is there. Before anybody else hears of it, both ends make their keys. */
+	void Greet(Line &l, bool called, std::string who)
+	{
+		l.open = true; l.called = called; l.who = std::move(who);
+		l.until = Seconds() + GREETING;
+		l.veil = std::make_unique<secret::Veil>(!called, called ? this->own : secret::Key{});
+		if (called) return;
+		l.closed.assign(OPENING, OPENING + OPENING_SIZE);
+		Frame(l.closed, l.veil->Call());
+	}
+	static void Frame(std::vector<uint8_t> &out, const std::vector<uint8_t> &bytes)
+	{
+		out.push_back(uint8_t(bytes.size() >> 8)); out.push_back(uint8_t(bytes.size()));
+		out.insert(out.end(), bytes.begin(), bytes.end());
+	}
+	/** Gives false when the line has ended. At most so much at once that the game never waits long for the lock. */
 	bool Write(uint32_t id, Line &l)
 	{
-		while (!l.out.empty()) {
-			const std::vector<uint8_t> &b = l.out.front();
-			const auto n = ::send(l.socket, reinterpret_cast<const char *>(b.data() + l.at), int(std::min<size_t>(b.size() - l.at, 1 << 20)), QUIET);
+		for (size_t sent = 0; sent < AT_ONCE;) {
+			if (l.gone == l.closed.size()) {
+				l.closed.clear(); l.gone = 0;
+				if (l.out.empty() || !l.veil->Ready()) return true;
+				/* Many small ones go together, and a large one goes in pieces. */
+				std::vector<uint8_t> text;
+				while (!l.out.empty() && text.size() < PIECE) {
+					const std::vector<uint8_t> &b = l.out.front();
+					const size_t n = std::min(PIECE - text.size(), b.size() - l.at);
+					text.insert(text.end(), b.begin() + ptrdiff_t(l.at), b.begin() + ptrdiff_t(l.at + n));
+					l.at += n; l.waiting -= n;
+					if (l.at == b.size()) { l.out.pop_front(); l.at = 0; }
+				}
+				const size_t whole = text.size() + secret::Veil::MARK;
+				l.closed.push_back(uint8_t(whole >> 8)); l.closed.push_back(uint8_t(whole));
+				l.veil->Close(text.data(), text.size(), l.closed);
+			}
+			const auto n = ::send(l.socket, reinterpret_cast<const char *>(l.closed.data() + l.gone), int(l.closed.size() - l.gone), QUIET);
 			if (n < 0) { const int e = Error(); if (Later(e)) return true; this->End(id, Words(e)); return false; }
-			l.at += size_t(n); l.waiting -= size_t(n);
-			if (l.at == b.size()) { l.out.pop_front(); l.at = 0; }
+			l.gone += size_t(n); sent += size_t(n);
 		}
+		return true;
+	}
+	/** All whole messages that have come. False: the line has ended. */
+	bool Open(uint32_t id, Line &l)
+	{
+		size_t at = 0;
+		std::vector<uint8_t> text;
+		auto whole = [&](std::vector<uint8_t> *message) {
+			if (l.came.size() - at < 2) return size_t(0);
+			const size_t n = size_t(l.came[at]) << 8 | l.came[at + 1];
+			if (l.came.size() - at - 2 < n) return size_t(0);
+			if (message) message->assign(l.came.begin() + ptrdiff_t(at + 2), l.came.begin() + ptrdiff_t(at + 2 + n));
+			return n + 2;
+		};
+		if (!l.veil->Ready()) {
+			/* Something that is no game of this version is seen at its first letters. */
+			const size_t seen = std::min(l.came.size(), OPENING_SIZE);
+			if (std::memcmp(l.came.data(), OPENING, seen) != 0 || l.came.size() > 1000) { this->End(id, "What answers there is no game of Riverfold, or one of another version."); return false; }
+			if (seen < OPENING_SIZE) return true;
+			at = OPENING_SIZE;
+			std::vector<uint8_t> message, answer;
+			const size_t size = whole(&message);
+			if (!size) return true;
+			at += size;
+			if (l.called) {
+				if (!l.veil->Answer(message, answer)) { this->End(id, BROKEN); return false; }
+				l.closed.insert(l.closed.end(), OPENING, OPENING + OPENING_SIZE);
+				Frame(l.closed, answer);
+			} else {
+				if (!l.veil->Hear(message)) { this->End(id, BROKEN); return false; }
+				const secret::Key &k = l.veil->Host();
+				const secret::Key mark = secret::Sha256(k.data(), k.size());
+				if (l.must.size() > mark.size() || std::memcmp(mark.data(), l.must.data(), l.must.size()) != 0) { this->End(id, Wire::OTHER); return false; }
+			}
+			this->news.push_back({News::What::Connected, id, l.who, {}});
+		}
+		while (const size_t size = whole(nullptr)) {
+			if (!l.veil->Open(l.came.data() + at + 2, size - 2, text)) { this->End(id, BROKEN); return false; }
+			at += size;
+		}
+		l.came.erase(l.came.begin(), l.came.begin() + ptrdiff_t(at));
+		if (text.empty() || l.closing) return true;
+		this->unread[id] += text.size();
+		this->news.push_back({News::What::Received, id, "", std::move(text)});
 		return true;
 	}
 	bool Read(uint32_t id, Line &l)
 	{
 		static thread_local std::vector<uint8_t> room(256 * 1024);
-		while (this->unread[id] < MOST_UNREAD) {
+		for (size_t all = 0; this->unread[id] < MOST_UNREAD && all < AT_ONCE;) {
 			const auto n = ::recv(l.socket, reinterpret_cast<char *>(room.data()), int(room.size()), 0);
 			if (n < 0) { const int e = Error(); if (Later(e)) return true; this->End(id, Words(e)); return false; }
 			if (n == 0) { this->End(id, "The other side closed the connection."); return false; }
+			all += size_t(n);
 			if (l.closing) continue; // Nobody listens any more.
-			this->unread[id] += size_t(n);
-			this->news.push_back({News::What::Received, id, "", std::vector<uint8_t>(room.begin(), room.begin() + n)});
+			l.came.insert(l.came.end(), room.begin(), room.begin() + n);
+			if (!this->Open(id, l)) return false;
 		}
 		return true;
 	}
@@ -325,14 +514,14 @@ struct Wire::Works {
 					/* What was sent last, such as a goodbye, still goes out. */
 					if (end == 0) end = Seconds() + 1;
 					bool left = false;
-					for (auto &[id, l] : this->lines) left |= l.open && !l.out.empty();
+					for (auto &[id, l] : this->lines) left |= l.open && l.Speaks();
 					if (!left || Seconds() > end) break;
 				}
 				if (this->ear != NONE) { Watched p{}; p.fd = this->ear; p.events = POLLIN; list.push_back(p); ids.push_back(0); }
 				for (auto &[id, l] : this->lines) if (l.socket != NONE && l.open) {
 					Watched p{};
 					p.fd = l.socket;
-					if (!l.out.empty()) p.events |= POLLOUT;
+					if (l.Speaks()) p.events |= POLLOUT;
 					if (this->unread[id] < MOST_UNREAD) p.events |= POLLIN;
 					if (p.events) { list.push_back(p); ids.push_back(id); } // Else it would wake for an end that nobody can hear yet.
 				}
@@ -350,7 +539,7 @@ struct Wire::Works {
 				auto found = this->lines.find(ids[i]);
 				if (found == this->lines.end() || found->second.socket != list[i].fd) continue;
 				Line &l = found->second;
-				if (!l.out.empty() && !this->Write(ids[i], l)) continue;
+				if (l.Speaks() && !this->Write(ids[i], l)) continue;
 				if ((got & (POLLIN | POLLHUP | POLLERR)) && !this->Read(ids[i], l)) continue;
 			}
 			std::vector<uint32_t> over;
@@ -361,8 +550,7 @@ struct Wire::Works {
 					sockaddr_storage a{};
 					socklen_t length = sizeof a;
 					::getpeername(l.socket, reinterpret_cast<sockaddr *>(&a), &length);
-					l.open = true;
-					this->news.push_back({News::What::Connected, id, NameOf(a), {}});
+					this->Greet(l, false, NameOf(a));
 				} else if (c.state == Called::State::Failed || now > l.until) {
 					l.why = c.state == Called::State::Failed ? Words(c.error ? c.error : REFUSED) : "This computer does not answer.";
 					Shut(l.socket); l.socket = NONE;
@@ -371,7 +559,10 @@ struct Wire::Works {
 			}
 			for (uint32_t id : over) this->End(id, std::string(this->lines[id].why));
 			over.clear();
-			for (auto &[id, l] : this->lines) if (l.closing && (l.out.empty() || now > l.until || !l.open)) over.push_back(id);
+			for (auto &[id, l] : this->lines) if (l.open && !l.closing && !l.veil->Ready() && now > l.until) over.push_back(id);
+			for (uint32_t id : over) this->End(id, "What answers there says nothing. It may be another program, or another version of the game.");
+			over.clear();
+			for (auto &[id, l] : this->lines) if (l.closing && (!l.Speaks() || now > l.until || !l.open)) over.push_back(id);
 			for (uint32_t id : over) this->End(id, "");
 		}
 		const std::lock_guard hold(this->lock);
@@ -450,7 +641,28 @@ void Wire::Tell()
 
 std::vector<std::string> Wire::Steps() const { const std::lock_guard hold(this->works->lock); return this->works->steps; }
 
-uint32_t Wire::Dial(const std::string &address)
+void Wire::Own(const secret::Key &key) { const std::lock_guard hold(this->works->lock); this->works->own = key; }
+std::string Wire::Mark() const
+{
+	const std::lock_guard hold(this->works->lock);
+	return MarkOf(secret::PublicOf(this->works->own));
+}
+std::string Wire::MarkOf(const secret::Key &open) { const secret::Key k = secret::Sha256(open.data(), open.size()); return {k.begin(), k.end()}; }
+
+std::string Wire::MarkOf(uint32_t line) const
+{
+	const std::lock_guard hold(this->works->lock);
+	auto l = this->works->lines.find(line);
+	return l == this->works->lines.end() || !l->second.veil || !l->second.veil->Ready() ? "" : MarkOf(l->second.veil->Host());
+}
+secret::Key Wire::Bond(uint32_t line) const
+{
+	const std::lock_guard hold(this->works->lock);
+	auto l = this->works->lines.find(line);
+	return l == this->works->lines.end() || !l->second.veil || !l->second.veil->Ready() ? secret::Key{} : l->second.veil->Bond();
+}
+
+uint32_t Wire::Dial(const std::string &address, const std::string &must)
 {
 	std::string host;
 	uint16_t port = 0;
@@ -460,7 +672,7 @@ uint32_t Wire::Dial(const std::string &address)
 		const std::lock_guard hold(this->works->lock);
 		id = this->works->next++;
 		if (!good) { this->works->news.push_back({Works::News::What::Gone, id, "This is not an address. It looks like 192.168.1.20 or name.example:28470.", {}}); return id; }
-		this->works->lines[id];
+		this->works->lines[id].must = must;
 	}
 	/* Looking up a name can take seconds. This may outlive the wire, and then does nothing. */
 	std::thread([w = std::weak_ptr<Works>(this->works), id, host, port] { // throws: no, only when the computer has no room for one more thread, as with memory.
@@ -542,12 +754,7 @@ Socket Open(uint16_t port, int &e)
 	return s;
 }
 
-/** At home: 10.x, 172.16 to 31, 192.168, 169.254, and this computer. */
-bool AtHome(const sockaddr_in &a)
-{
-	const uint32_t n = ntohl(a.sin_addr.s_addr);
-	return n >> 24 == 10 || n >> 20 == 0xac1 || n >> 16 == 0xc0a8 || n >> 16 == 0xa9fe || n >> 24 == 127;
-}
+bool AtHome(const sockaddr_in &a) { return HomeNumber(ntohl(a.sin_addr.s_addr)); }
 } // namespace
 
 struct Beacon::Works { Socket socket = NONE; ~Works() { if (this->socket != NONE) Shut(this->socket); } };

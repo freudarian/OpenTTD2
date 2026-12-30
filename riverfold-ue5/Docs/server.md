@@ -24,7 +24,7 @@ The first start makes a world with the usual choices and writes `server.txt`. Ch
 
 `rv_server settings my-server` shows every setting of land, towns and rules, as lines for `server.txt`. They are those of the window for a new game, by the same names. They count for a **new** world. A world that runs changes with `set`.
 
-The players start the game and choose "Play together", with the address or from the list at home. For players from outside, the router must let TCP on the port through, or use a VPN (`Docs/connection.md`).
+The players start the game and choose "Play together", with the address or from the list at home. For players from outside, the router must let TCP on the port through, or use a VPN (`Docs/connection.md`). Give them an invitation: type `invite` with the address that they can reach.
 
 **The same version.** The server and the game must be made from the same rules. Both have a name for that, calculated from the text of the files in `Sim/include/rv` and `Sim/src`: `Sim/tools/rules_name.cpp` for the server, `NameRules` in `Game/Source/Riverfold/Riverfold.Build.cs` for the game. Before this the name came from the file of the program, so that no other program could ever have the same one. A change in Unreal code or in a window no longer keeps players apart.
 
@@ -92,7 +92,7 @@ Off by itself. With `Commands in the game = yes` in `server.txt` and a password 
 - `password`, `control`, `log`, `stop` and `move` only work at the server itself, or with control from outside (not `password`). They would shut the owner out, or let somebody into the company of others. `players`, `ban` and `bans` leave out the addresses: `bans` gives numbers, and `allow 1` lets the first one in again.
 - After `save`, `new` and `open` a manager in the game waits a minute, and together they can make 20 saved games while the server runs. So nobody fills the disk from inside.
 - Another password for managers ends the rights of everybody who had the old one.
-- The line of a player is not hidden (`connection.md`). The password itself never travels, but who listens can read the commands and their answers.
+- The line of a player is encrypted (`connection.md`). The server keeps its lasting key in the file `computer key`: keep it when the server moves, or players are told that another computer answers. The command `invite`, with the address that players can reach, gives one word for them.
 - A game that somebody hosts from the picture takes no such lines: that player has the windows.
 
 ## For who builds on it

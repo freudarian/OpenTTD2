@@ -71,6 +71,22 @@ std::string WriteKeys(const fs::path &folder, const Keys &keys)
 	return WriteWhole(folder / "passwords", Sealed(std::move(s)), true) ? "" : "The passwords could not be written to the disk.";
 }
 
+bool OwnKey(const fs::path &folder, secret::Key &out)
+{
+	std::error_code error;
+	const fs::path file = folder / "computer key";
+	if (fs::exists(file, error)) {
+		std::ifstream in(file, std::ios::binary);
+		const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+		if (!in || bytes.size() != out.size()) return false;
+		std::copy(bytes.begin(), bytes.end(), out.begin());
+		return true;
+	}
+	if (error) return false;
+	out = secret::RandomKey();
+	return WriteWhole(file, {out.begin(), out.end()}, true);
+}
+
 /* ---------------------------------------------------------------- Saved games */
 
 Keeper::Keeper(Parallel parallel) : parallel(std::move(parallel)), thread([this] { this->Run(); }) {}

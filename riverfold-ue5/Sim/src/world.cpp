@@ -205,7 +205,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 	const Ramp ramp{{c.from_x / 1000.0, c.from_y / 1000.0, c.level / 1000.0}, {c.to_x / 1000.0, c.to_y / 1000.0, c.to_level / 1000.0}};
 	const std::vector<std::pair<Vec2, double>> quays = c.brush == Brush::Lower ? std::vector<std::pair<Vec2, double>>{} : this->QuaysNear({c.x / 1000.0, c.y / 1000.0}, c.radius / 1000.0 + 3);
 	std::vector<LandChange> log;
-	this->land.Apply(c.brush, c.x / 1000.0, c.y / 1000.0, c.radius / 1000.0, c.strength / 1000.0, c.microseconds / 1e6, c.level / 1000.0, parallel, log, ramp);
+	this->land.Apply(c.brush, c.x / 1000.0, c.y / 1000.0, c.radius / 1000.0, c.strength / 1000.0, c.microseconds / 1e6, c.level / 1000.0, parallel, log, ramp, uint32_t(this->tick));
 	/* Brushes work below bridges, but the ground may not come up through them. */
 	double x = c.x / 1000.0, y = c.y / 1000.0, reach = c.radius / 1000.0 + 3;
 	std::set<uint32_t> bridges;
@@ -294,7 +294,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 		for (LandChange &change : log) {
 			auto &all = before.land;
 			auto old = std::find_if(all.begin(), all.end(), [&](const LandChange &o) { return o.tile == change.tile; });
-			if (old != all.end() && (old->after == change.before || (old->after && change.before && old->after->height == change.before->height && old->after->keep == change.before->keep))) old->after = change.after; else all.push_back(change);
+			if (old != all.end() && (old->after == change.before || (old->after && change.before && old->after->SameHeights(*change.before) && old->after->SameKeep(*change.before)))) old->after = change.after; else all.push_back(change);
 		}
 	} else {
 		p.stroke = c.stroke;
@@ -314,15 +314,15 @@ int64_t World::EarthPrice(const std::vector<LandChange> &log) const
 		for (int j = 0; j < TILE; j += SQUARE) for (int i = 0; i < TILE; i += SQUARE) {
 			int64_t moved = 0;
 			for (int b = j; b < j + SQUARE; b++) for (int a = i; a < i + SQUARE; a++) {
-				const float now = c.after->height[b * TILE + a];
-				const float old = c.before ? c.before->height[b * TILE + a] : float(this->land.Generated(rect.x0 + a, rect.y0 + b));
+				const float now = c.after->Height(b * TILE + a);
+				const float old = c.before ? c.before->Height(b * TILE + a) : LandTile::Kept(this->land.Generated(rect.x0 + a, rect.y0 + b));
 				if (now != old) moved += std::llround(std::abs(double(now) - double(old)) * 1000);
 			}
 			if (moved == 0) continue;
-			const double x = rect.x0 + i + SQUARE / 2, y = rect.y0 + j + SQUARE / 2, z = c.after->height[(j + SQUARE / 2) * TILE + i + SQUARE / 2];
+			const double x = rect.x0 + i + SQUARE / 2, y = rect.y0 + j + SQUARE / 2, z = c.after->Height((j + SQUARE / 2) * TILE + i + SQUARE / 2);
 			/* How far it is from the land as the map was made says what it costs. For a small square its middle is good enough. */
 			const int at = (j + SQUARE / 2) * TILE + i + SQUARE / 2;
-			const double made = this->land.Generated(rect.x0 + i + SQUARE / 2, rect.y0 + j + SQUARE / 2), a = z - made, b = c.before ? c.before->height[at] - made : 0;
+			const double made = this->land.Generated(rect.x0 + i + SQUARE / 2, rect.y0 + j + SQUARE / 2), a = z - made, b = c.before ? c.before->Height(at) - made : 0;
 			const double rate = EARTH_PRICE * (1 + (a * a + a * b + b * b) / (3 * EARTH_TWICE * EARTH_TWICE));
 			cents += std::llround(double(moved) / 1000 * rate) * (z < 1 || this->land.Water(x, y, z) != Terrain::NO_WATER ? 3 : 1);
 		}

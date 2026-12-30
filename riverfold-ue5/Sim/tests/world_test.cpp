@@ -5,6 +5,7 @@
 static std::shared_ptr<const MapPlan> SmallMap(uint32_t seed, Climate climate = Climate::Mild, int size = 4)
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = size; c.climate = climate;
 	return MapPlan::Make(c, Threads);
 }
@@ -273,6 +274,7 @@ static void TestWild(uint32_t seed)
 static void TestLines()
 {
 	MapChoices choices;
+	choices.rules = LandRules();
 	choices.seed = 11; choices.width = choices.depth = 8; choices.relief = Relief::Mountains;
 	auto map = MapPlan::Make(choices, Threads);
 	World w(Rich(map), Threads);
@@ -516,7 +518,7 @@ static void TestBeside()
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xa5fa54a35971f53a;
+	constexpr uint64_t EXPECTED = 0xc3f5baa7c934b7dd;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {

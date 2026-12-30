@@ -84,6 +84,7 @@ The map maker puts them down. Companies cannot place or remove them; in Creative
 - Sizes: 2 to 32 km for each side. On small maps the highest mountains are lower, because they would not fit.
 - Large cities have 4,000 people or more at the start, hamlets fewer than 200. An 8 km map has about 13 towns and a 32 km map about 90.
 - Snow and desert are shares of the land. The snow line follows from them. Some of the towns with 300 people or more stand there on purpose (half the share of such land), because only they need food and water. Maps with `rules` below 4 have hardly any.
+- Flat worlds have low ridges, larger woods, more small lakes, and mines where the land is highest. The snow on level land has a soft edge. Coasts are smooth, ordinary or ragged, by chance. Towns look for level ground, and villages for land where nobody lives yet. All this since `rules` 7: older saved games keep their land. Measured on 40 worlds of 8 km: 3 of 525 towns with most of their ground steeper than 8% (before: 10 of 538), and flat ones have about 27 industries (before: 23).
 
 ## North, east, south and west
 

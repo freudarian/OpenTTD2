@@ -78,14 +78,23 @@ static void TestPlay()
 
 	/* Bob finds it with the port that he has chosen too. */
 	bob->Press(Window::Play, "Only to change when another program uses this number", port);
-	const std::string never = bob->Press(Window::Play, "Join a game by its address, such as 192.168.1.20", Text("a b"));
+	const std::string never = bob->Press(Window::Play, "Join a game with an invitation, or with its address, such as 192.168.1.20", Text("a b"));
 	Check(!never.empty() && bob->t.Is() == Together::Role::Nothing, never);
-	Check(bob->Press(Window::Play, "Join a game by its address, such as 192.168.1.20", Text("127.0.0.1:28475")).empty(), "knocking");
+	Check(bob->Press(Window::Play, "Join a game with an invitation, or with its address, such as 192.168.1.20", Text("127.0.0.1:28475")).empty(), "knocking");
 	Until([&] { frame(); return bob->Press(Window::Play, "Password", Text("wrong")).empty(); });
 	Until([&] { frame(); return bob->t.Is() == Together::Role::Nothing; });
 	Check(bob->t.Is() == Together::Role::Nothing && !bob->told.empty(), "a wrong password: " + (bob->told.empty() ? "" : bob->told.back()));
 	bob->See(Window::Play, true, "play-join");
-	bob->Press(Window::Play, "Join a game by its address, such as 192.168.1.20", Text("127.0.0.1:28475"));
+	/* An invitation of Anna, and one of another computer that says it is there. */
+	Check(a.Press(Window::Play, "Address at home", Text("a b")).size() && a.Press(Window::Play, "Address at home", Text("127.0.0.1")).empty(), "an address for friends");
+	const std::string word = a.t.Invitation(), false_one = rv::online::Invitation("127.0.0.1:28475", std::string(32, 'x'));
+	std::string at, must;
+	Check(rv::online::ReadInvitation(word, at, must) && at == "127.0.0.1:28475", "an invitation: " + word);
+	bob->told.clear();
+	bob->Press(Window::Play, "Join a game with an invitation, or with its address, such as 192.168.1.20", Text(false_one));
+	Until([&] { frame(); return bob->t.Is() == Together::Role::Nothing; });
+	Check(bob->t.Is() == Together::Role::Nothing && !bob->told.empty() && bob->told.back() == rv::online::Wire::OTHER, "the invitation of another one: " + (bob->told.empty() ? "" : bob->told.back()));
+	bob->Press(Window::Play, "Join a game with an invitation, or with its address, such as 192.168.1.20", Text(word));
 	Until([&] { frame(); return bob->Press(Window::Play, "Password", Text("sesame")).empty(); });
 	bob->See(Window::Play, true, "play-joining");
 	Until([&] { frame(); return bob->t.Is() == Together::Role::Guest && bob->t.Now() && bob->t.Hoped().empty() && bob->t.Status().empty(); }, 60);
