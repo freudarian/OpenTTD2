@@ -330,6 +330,33 @@ static void TestStops()
 	}
 }
 
+/** Behind a stop where trucks wait for ever, the crossing stays free for the others. */
+static void TestClear()
+{
+	Test t(7, Quiet(1932));
+	const uint32_t west = t.Road({-260, 0}, {0, 0}), east = t.Road({0, 0}, {260, 0}), north = t.Road({0, 0}, {0, 260}), south = t.Road({0, -260}, {0, 0});
+	t.Ready();
+	const uint32_t yard = t.Shed(west, 60), cross = t.Shed(south, 60);
+	const uint32_t slow = t.Stop(east, 45, StopKind::Truck, 0, 1, 14), far = t.Stop(east, 200, StopKind::Truck), n = t.Stop(north, 150), s = t.Stop(south, 150);
+	std::vector<uint32_t> trucks, buses;
+	for (int i = 0; i < 6; i++) trucks.push_back(t.Buy(yard, "Ox", {t.To(slow, Loading::FullAll), t.To(far)}));
+	Check(t.Run(8000), "trucks queue for a load that never comes");
+	for (int i = 0; i < 3; i++) buses.push_back(t.Buy(cross, "Cricket", {t.To(n), t.To(s)}));
+	std::map<uint32_t, TrainState> was;
+	std::map<uint32_t, int> visits;
+	int on = 0, queue = 0;
+	Check(t.Run(16000, [&] {
+		for (uint32_t id : buses) { visits[id] += t.V(id).state == TrainState::AtStation && was[id] != TrainState::AtStation; was[id] = t.V(id).state; }
+		queue = 0;
+		for (uint32_t id : trucks) { const Vec2 p = t.tr.HeadOf(t.V(id)).XY(); const bool stands = t.V(id).speed < 0.1; on += stands && p.Length() < 8; queue += stands; }
+	}), "others cross the road meanwhile");
+	int least = 1000;
+	for (uint32_t id : buses) least = std::min(least, visits[id]);
+	Check(queue >= 3, "they stand in a row", queue);
+	Check(on == 0, "but never on the crossing", on);
+	Check(least >= 4, "so the buses go on", least);
+}
+
 static void TestLanes()
 {
 	/* A highway with slow and fast vehicles, a loop at both ends. */
@@ -442,6 +469,29 @@ static void TestGates()
 	Railway r(1);
 	t.trains = [&](uint32_t e, double s, double seconds) { return r.Coming(e, s, seconds); };
 	Check(t.Run(100), "the railway can be asked");
+
+	/* A crossroads so close behind the rails that a bus has no room between them: it waits before the rails, and from there it asks for its turn. */
+	Test u(7, Quiet(1985));
+	const uint32_t west = u.Road({0, 0}, {325, 0}, RoadKind::Country);
+	const uint32_t east = u.Road({325, 0}, {600, 0}, RoadKind::Country);
+	u.Road({325, 0}, {325, 300}); u.Road({325, 0}, {325, -300});
+	u.Lay(Path::Straight({300, -400}, {300, 400}), {300, -400}, {300, 400}, 50, 50, Kind::Track);
+	auto y = std::make_shared<Edge>(*u.net->GetEdge(west));
+	y->crossings = {300};
+	u.net->Replace(y);
+	u.Ready();
+	const Street &street = *u.tr.Map()->Of(west);
+	const double behind = u.tr.Map()->End({west, true}) - street.gates.at(0).to;
+	Check(behind > 0 && behind < 10, "there is no room for a bus behind the rails", behind);
+	const uint32_t shed = u.Shed(west, 60), from = u.Stop(west, 160), to = u.Stop(east, 200);
+	const uint32_t bus = u.Buy(shed, "Dragonfly", {u.To(to), u.To(from)});
+	bool shutting = true, waits = false;
+	u.trains = [&](uint32_t, double, double) { return shutting; };
+	for (int i = 0; i < 6000 && !waits; i++) { u.Step(); Vec3 q; const RoadVehicle &v = u.V(bus); waits = !v.way.empty() && v.speed == 0 && u.tr.Point(v, 0, q) && q.x > 285 && q.x < 300; }
+	Check(waits, "it waits for a train");
+	shutting = false;
+	bool past = false;
+	Check(u.Run(3000, [&] { Vec3 q; const RoadVehicle &v = u.V(bus); past |= !v.way.empty() && u.tr.Point(v, 0, q) && q.x > 350; }) && past, "and drives on when the train is gone");
 }
 
 static void TestTrams()
@@ -724,7 +774,7 @@ static void TestSame()
 	}
 	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
-	constexpr uint64_t EXPECTED = 0xab20139202a2a235;
+	constexpr uint64_t EXPECTED = 0x3100d2238a7d8731;
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 
@@ -1061,7 +1111,7 @@ static void TestAcross()
 
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"layby", TestLayby}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"clear", TestClear}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"layby", TestLayby}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

@@ -65,11 +65,11 @@ static StationDraft Another(const Ask &ask, const Slab &s)
 	const bool same = size == s.field.size;
 	const FieldSpec &f = FieldOf(size);
 	d.bays = uint8_t(size); d.field.size = uint8_t(size);
-	d.field.stands = uint8_t(std::clamp(Or(ask, 1, same ? s.field.stands : f.stands), std::min(1, f.most_stands), f.most_stands));
-	d.field.hangars = uint8_t(std::clamp(Or(ask, 2, same ? s.field.hangars : f.hangars), 0, f.most_hangars));
-	d.field.runways = f.length > 0 ? uint8_t(std::clamp(Or(ask, 3, same ? s.field.runways : 1), 1, f.most_runways)) : 0;
-	d.field.length = f.length > 0 ? std::clamp(Or(ask, 4, same ? s.field.length : int(f.length)), int(f.length), std::max(int(f.length), int(f.most_length))) : 0;
-	d.field.mirror = Yes(ask, 5, s.field.mirror);
+	d.field.stands = uint8_t(std::clamp(Or(ask, 1, std::max<int>(s.field.stands, same ? 0 : f.stands)), std::min(1, f.most_stands), f.most_stands));
+	d.field.hangars = uint8_t(std::clamp(Or(ask, 2, std::max<int>(s.field.hangars, same ? 0 : f.hangars)), 0, f.most_hangars));
+	d.field.runways = f.length > 0 ? uint8_t(std::clamp(Or(ask, 3, s.field.runways), 1, f.most_runways)) : 0;
+	d.field.length = f.length > 0 ? std::clamp(Or(ask, 4, s.field.length), int(f.length), std::max(int(f.length), int(f.most_length))) : 0;
+	d.field.mirror = s.field.mirror;
 	return d;
 }
 static Sheet AirfieldPanel(const World &w, const Ask &ask)
@@ -129,18 +129,15 @@ static Sheet AirfieldPanel(const World &w, const Ask &ask)
 	Part to;
 	to.kind = Part::Kind::Buttons; to.title = "Rebuild it";
 	std::vector<Option> kinds;
-	for (int i = 1; i <= FIELDS; i++) { const FieldSpec &k = FieldOf(i); const bool can = (k.from <= year && year <= k.until) || i == x.field.size; kinds.push_back({i, k.length > 0 ? "Airport" : "Helipad", k.name, can, can ? "" : year < k.from ? "Not before " + std::to_string(k.from) + "." : "Nobody builds this any more.", false, -1}); }
+	for (int i = 1; i <= FIELDS; i++) { const FieldSpec &k = FieldOf(i); const bool grows = i == x.field.size || Grows(x.field.size, i), can = grows && (i == x.field.size || (k.from <= year && year <= k.until)); kinds.push_back({i, k.length > 0 ? "Airport" : "Helipad", k.name, can, can ? "" : !grows ? "It can only become a larger one of the same sort." : year < k.from ? "Not before " + std::to_string(k.from) + "." : "Nobody builds this any more.", false, -1}); }
 	Button size = Menu(10, ask, 0, x.field.size, "What kind of airport it becomes", kinds);
 	const auto old = size.then;
 	size.then = [old](const Given &g) { Act a = old(g); a.go->filter.resize(1); return a; }; // The other numbers begin again.
 	to.buttons.push_back(std::move(size));
-	if (f.most_stands > 1) to.buttons.push_back(Slider(11, ask, 1, d.field.stands, "Aircraft", "Stands", "Places where aircraft load", 1, f.most_stands, 1, "", Measure::Count));
-	if (f.most_hangars > 0) to.buttons.push_back(Slider(12, ask, 2, d.field.hangars, "Depot", "Hangars", "Where aircraft are bought and serviced", 0, f.most_hangars, 1, "", Measure::Count));
-	if (f.most_runways > 1) to.buttons.push_back(Slider(13, ask, 3, d.field.runways, "Airport", "Runways", "With two of them more aircraft can come", 1, f.most_runways, 1, "", Measure::Count));
-	if (f.length > 0 && f.most_length > f.length) to.buttons.push_back(Slider(14, ask, 4, d.field.length, "Highway", "Runway", "Fast aircraft need a long one", int(f.length), int(f.most_length), 50, " m"));
-	Button side = Press(15, "TurnRound", "Other side", "The buildings on the other side of the runway", Go(ask.With(5, d.field.mirror ? 1 : 2)));
-	side.pressed = d.field.mirror != x.field.mirror;
-	to.buttons.push_back(std::move(side));
+	if (f.most_stands > 1) to.buttons.push_back(Slider(11, ask, 1, d.field.stands, "Aircraft", "Stands", "Places where aircraft load", x.field.stands, f.most_stands, 1, "", Measure::Count));
+	if (f.most_hangars > 0) to.buttons.push_back(Slider(12, ask, 2, d.field.hangars, "Depot", "Hangars", "Where aircraft are bought and serviced", x.field.hangars, f.most_hangars, 1, "", Measure::Count));
+	if (f.most_runways > 1) to.buttons.push_back(Slider(13, ask, 3, d.field.runways, "Airport", "Runways", "With two of them more aircraft can come", x.field.runways, f.most_runways, 1, "", Measure::Count));
+	if (f.length > 0 && f.most_length > f.length) to.buttons.push_back(Slider(14, ask, 4, d.field.length, "Highway", "Runway", "Fast aircraft need a long one", std::max(int(f.length), x.field.length), int(f.most_length), 50, " m"));
 
 	const bool same = d.field == x.field;
 	Part go;

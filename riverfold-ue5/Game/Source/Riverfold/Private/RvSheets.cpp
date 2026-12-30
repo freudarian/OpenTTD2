@@ -1,6 +1,7 @@
 /* The windows that the library Ui describes: which are open, what their clicks do, and the marks of a tool on the land. RvPaper.cpp draws them. See Docs/windows.md and Docs/page.md. */
 #include "RvPaper.h"
 #include "RvWorld.h"
+#include "RvOwn.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "rvart/icon.h"
@@ -293,7 +294,7 @@ void ARvPlayer::KeepUi(const rvui::Act& Act)
 		const rv::Parallel Many = [](int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }); };
 		World->WithWorld([&](const rv::World& W) { Png = rvui::LandPicture(W, Many); });
 		if (Png.empty()) return;
-		const FString Folder(RvFilesFolder().c_str()), Name = Words(rvui::FileNameOf(Keep.name));
+		const FString Folder = RvPathText(RvFilesFolder()), Name = Words(rvui::FileNameOf(Keep.name));
 		FString File = Folder / Name + TEXT(".png");
 		for (int32 i = 2; IFileManager::Get().FileExists(*File) && i < 1000; i++) File = Folder / Name + FString::Printf(TEXT(" %d.png"), i); // Never over an older one.
 		TArray<uint8> Bytes;
@@ -455,7 +456,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	}
 	rvui::Carry(RvJukebox(), Act);
 	if (Act.shoot) TakePicture(*Act.shoot);
-	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
+	if (Act.open_music) FPlatformProcess::ExploreFolder(*RvPathText(RvOwnMusic()->Folder()));
 	if (!Act.copy.empty()) { FPlatformApplicationMisc::ClipboardCopy(*Words(Act.copy)); Tell(TEXT("Copied"), true); }
 	if (Act.map) RvShelf().map = *Act.map;
 	if (Act.reports != rvui::Act::Reports::No) { if (const FString Why = RvDoReports(Act); !Why.IsEmpty()) Tell(Why, false); }
@@ -541,7 +542,7 @@ void ARvPlayer::GiveUi(int32 Value)
 	if (In.need == rvui::Need::File && Value == -2)
 	{
 		/* The question stays open, and what is put there appears after a second. */
-		FPlatformProcess::ExploreFolder(RvFilesFolder().c_str());
+		FPlatformProcess::ExploreFolder(*RvPathText(RvFilesFolder()));
 		FilesWait = 1;
 		return;
 	}
@@ -660,7 +661,7 @@ bool ARvPlayer::TypeUi(APlayerController* PC)
 }
 
 /** Reading a file and unpacking it takes some milliseconds, and a window of a tool shows more than ten. So that is done on other threads, and the picture comes a few frames later. */
-UTexture2D* ARvHud::Choice(const char* Name, bool& bComes)
+UTexture2D* ARvHud::Choice(const char* Name, bool& bComes, int32 Wide)
 {
 	bComes = false;
 	const FName Key(UTF8_TO_TCHAR(Name));
@@ -674,12 +675,27 @@ UTexture2D* ARvHud::Choice(const char* Name, bool& bComes)
 		FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
 		static const bool bOnce = [] { RvBeforeEnd([] { for (auto& [Which, Each] : Making) Each.Wait(); Making.clear(); }); return true; }();
 		(void)bOnce;
-		Making.emplace(Name, Async(EAsyncExecution::ThreadPool, [File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png")]() -> TSharedPtr<FMade> {
+		Making.emplace(Name, Async(EAsyncExecution::ThreadPool, [Wide, File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png")]() -> TSharedPtr<FMade> {
 			TArray<uint8> Bytes;
 			FImage Image;
 			auto Made = MakeShared<FMade>();
 			if (!FPaths::FileExists(File) || !FFileHelper::LoadFileToArray(Bytes, *File) || !FImageUtils::DecompressImage(Bytes.GetData(), Bytes.Num(), Image)) return Made;
 			Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+			/* Half as large, until it is less than twice what the screen shows: the graphics card mixes only four points, so edges would look rough. */
+			for (uint8* const All = Image.RawData.GetData(); Wide > 0 && Image.SizeX >= 2 * Wide; Image.SizeX /= 2, Image.SizeY /= 2)
+				for (int64 y = 0; y < Image.SizeY / 2; y++) for (int64 x = 0; x < Image.SizeX / 2; x++)
+				{
+					int32 Sum[3] = {}, Solid = 0;
+					for (int32 k = 0; k < 4; k++)
+					{
+						const uint8* From = All + ((y * 2 + k / 2) * Image.SizeX + x * 2 + k % 2) * 4;
+						for (int32 c = 0; c < 3; c++) Sum[c] += From[c] * From[3]; // What nobody sees gives no colour.
+						Solid += From[3];
+					}
+					uint8* To = All + (y * (Image.SizeX / 2) + x) * 4;
+					for (int32 c = 0; c < 3; c++) To[c] = uint8(Sum[c] / FMath::Max(Solid, 1));
+					To[3] = uint8(Solid / 4);
+				}
 			Made->Wide = Image.SizeX; Made->High = Image.SizeY; Made->Pixels = MoveTemp(Image.RawData);
 			return Made;
 		}));

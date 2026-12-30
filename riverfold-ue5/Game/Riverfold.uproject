@@ -11,5 +11,5 @@
 		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
 		{ "Name": "AndroidFileServer", "Enabled": false }
 	],
-	"TargetPlatforms": [ "Windows" ]
+	"TargetPlatforms": [ "Windows", "Mac" ]
 }

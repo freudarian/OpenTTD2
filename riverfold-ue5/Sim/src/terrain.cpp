@@ -332,10 +332,12 @@ void Terrain::Apply(Brush brush, double x, double y, double radius, double stren
 		for (int j = 0; j < TILE; j++) for (int i = 0; i < TILE; i++) {
 			float &old = work[k]->height[j * TILE + i];
 			const float now = land[size_t(k / nx * TILE + j) * w + k % nx * TILE + i], more = std::abs(now - old) * LandTile::STEPS;
-			/* Less than one step: then it is a chance to go one step. On the average the brush is as fast as it should be. */
+			/* A few steps: what is beyond whole steps is a chance to go one more. On the average the brush is as fast as it should be. */
 			if (more == 0) continue;
-			if (more >= 1) old = now;
-			else if (Hash(ox + k % nx * TILE + i, oy + k / nx * TILE + j, when * 2654435761u + 77) * 0x1p-32 < more) old += std::copysign(1.0f / LandTile::STEPS, now - old);
+			if (more >= 8) { old = now; continue; }
+			const float whole = std::floor(more);
+			const bool one = Hash(ox + k % nx * TILE + i, oy + k / nx * TILE + j, when * 2654435761u + 77) * 0x1p-32 < more - whole;
+			old += std::copysign((whole + float(one)) / LandTile::STEPS, now - old);
 		}
 	});
 	for (int k = 0; k < nx * ny; k++) {
@@ -356,6 +358,7 @@ void Terrain::Put(int tile, TilePtr now, std::vector<LandChange> &log)
 	TilePtr before = this->tiles[tile].exchange(now, std::memory_order_acq_rel);
 	if (!before && now) this->edited++;
 	if (before && !now) this->edited--;
+	this->heavy += (now ? now->Heavy() : 0) - (before ? before->Heavy() : 0);
 	this->stamps[size_t(tile)] = ++this->stamp;
 	for (LandChange &c : log) if (c.tile == tile) { c.after = now; return; }
 	log.push_back({tile, before, now});

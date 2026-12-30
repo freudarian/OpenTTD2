@@ -95,6 +95,7 @@ struct BridgeArt {
 	SafeFunction<double(double x, double y)> ground;
 	SafeFunction<bool(double s)> free;   ///< Whether a pillar can stand there. Empty when there is nothing below.
 	double half = 0;                      ///< From the middle to the outside, for roads that are wider or narrower than a street. 0: BridgeHalf(road).
+	bool heads = false;                   ///< Both ends rest on a head of stone in the bank, with boulders and plants at its foot. Needs `ground`. False: the beams go into the grass, as until version 35.
 	struct Gap { double s = 0, half = 0; };
 	std::vector<Gap> gaps;                ///< Parts that open for ships, in their order: middle and half the length. They stay empty, with the room for their piers. See leaf.h.
 };

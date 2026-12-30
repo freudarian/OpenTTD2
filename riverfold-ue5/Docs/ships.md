@@ -42,8 +42,8 @@ Rules for ships, docks, shipyards and buoys, after description 14. Code: `water.
 - Nobody, not even the owner, can raise the ground under water up to 90 m in front of a dock or a shipyard (`World::QuaysNear`).
 - A dock looks for the best place at the shore near the mouse, and reaches out up to 110 m to deep water. It may be shallower than it wants. Then only smaller ships come, and the preview shows the depth.
 - Docks and their sizes: Landing (60 m of quay), Quay (130 m), Harbour with cranes (240 m, from 1905, loads twice as fast and serves the widest area). A ship must not be longer than the quay.
-- Several ships lie at one quay when they fit behind each other. One at a time comes or leaves, and those that leave go first.
-- Ships without a place wait at anchor at least 170 m away, not before a dock or shipyard, and go in the order in which they came.
+- Several ships lie at one quay when they fit behind each other. Two places beside each other are used by one ship at a time, and those that leave go first. The next ship sets off as soon as the one before it leaves the quay.
+- Ships without a place wait at anchor at least 170 m away, not before a dock or shipyard, and go in the order in which they came. When two wait there already, and one more for each 80 m of quay, the others anchor outside on open water, each a little further back, and come closer when their turn is near. Else all of them would push into a narrow way in (test `ship_harbour`).
 - Ships keep to starboard. Two that meet pass on the port side. Where the ways cross, the one that has the other on its starboard side waits. They sail around ships that lie still.
 - After a minute without a way out a ship goes on very slowly, even if it touches another. Nobody blocks the water for ever. There are no collisions with damage.
 - Buoys belong to nobody. Everybody may use, rename and remove them.

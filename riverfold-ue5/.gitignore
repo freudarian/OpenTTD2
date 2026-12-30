@@ -3,6 +3,7 @@ Game/Binaries/
 Game/Build/*
 !Game/Build/Windows/
 Game/Build/Windows/*
+!Game/Build/Windows/Application.ico
 !Game/Build/Windows/PipelineCaches/
 Game/DerivedDataCache/
 Game/Intermediate/
@@ -19,3 +20,4 @@ Game/Content/Generated/Sound/
 Ui/build/
 Game/Content/Choices/
 Game/Source/Riverfold/Private/RvRulesName.gen.h
+/street.bin

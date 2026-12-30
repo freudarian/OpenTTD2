@@ -147,9 +147,10 @@ void Trial::Depot(Kind kind, std::string name)
 		m.what = What::Land;
 		this->before = ShedsOf(v.world, kind, v.me.company).size();
 		if (kind == Kind::Train) for (Vec2 p : {this->way.front(), this->way.back()}) if (Works(v, p)) { m.at = p; return m; }
-		for (double far : {13.0, 18.0, 26.0, 45.0, 70.0, 100.0, 140.0, 180.0}) for (size_t i = 0; i + 1 < this->way.size(); i++) {
+		/* In the middle of a large town there are only a few places between the houses, so then it looks again, closer. */
+		for (double each : {25.0, 5.0}) for (double far : {13.0, 18.0, 26.0, 45.0, 70.0, 100.0, 140.0, 180.0}) for (size_t i = 0; i + 1 < this->way.size(); i++) {
 			const Vec2 a = this->way[i], d = this->way[i + 1] - a;
-			for (double s = 20; s < d.Length() - 10; s += 25) for (int side : {-1, 1}) if (const Vec2 p = a + d.Unit() * s + d.Unit().Left() * (side * far); Works(v, p)) { m.at = p; return m; }
+			for (double s = 20; s < d.Length() - 10; s += each) for (int side : {-1, 1}) if (const Vec2 p = a + d.Unit() * s + d.Unit().Left() * (side * far); Works(v, p)) { m.at = p; return m; }
 		}
 		return {};
 	}, [this, kind](const View &v) {

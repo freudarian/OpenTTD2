@@ -22,6 +22,8 @@ struct FRvNearShown
 	TArray<URvPatchComponent*> SpareBodies;
 	TMap<uint64, URvPatchComponent*> Shores;
 	TArray<URvPatchComponent*> SpareShores;
+	TMap<uint64, URvPatchComponent*> Ditches;
+	TArray<URvPatchComponent*> SpareDitches;
 	TMap<uint64, TArray<UTextRenderComponent*>> Words;
 	TArray<UTextRenderComponent*> SpareWords;
 	UE::Tasks::TTask<TSharedPtr<FRvNearFound>> Finding;
@@ -40,8 +42,8 @@ void ARvWorld::LeaveNear(bool bHide)
 	if (!NearShown || (!bHide && !bGone)) return;
 	bGone = bHide;
 	for (auto& [Piece, Part] : NearShown->Parts) if (Part) Part->SetHiddenInGame(bHide);
-	for (auto* List : {&NearShown->Bodies, &NearShown->Shores}) for (auto& [Key, Part] : *List) if (Part) Part->SetHiddenInGame(bHide);
-	for (auto* List : {&NearShown->SpareBodies, &NearShown->SpareShores}) for (URvPatchComponent* Part : *List) if (Part) Part->SetHiddenInGame(bHide);
+	for (auto* List : {&NearShown->Bodies, &NearShown->Shores, &NearShown->Ditches}) for (auto& [Key, Part] : *List) if (Part) Part->SetHiddenInGame(bHide);
+	for (auto* List : {&NearShown->SpareBodies, &NearShown->SpareShores, &NearShown->SpareDitches}) for (URvPatchComponent* Part : *List) if (Part) Part->SetHiddenInGame(bHide);
 }
 
 int32 ARvWorld::ShoresNear(const FVector2D& Place, double Around) const
@@ -75,6 +77,7 @@ void ARvWorld::UpdateNear(float Delta)
 			URvPatchComponent* Body = nullptr;
 			if (N.Bodies.RemoveAndCopyValue(Key, Body)) { Body->Show(nullptr, FVector::ZeroVector); N.SpareBodies.Add(Body); }
 			if (N.Shores.RemoveAndCopyValue(Key, Body)) { Body->Show(nullptr, FVector::ZeroVector); N.SpareShores.Add(Body); }
+			if (N.Ditches.RemoveAndCopyValue(Key, Body)) { Body->Show(nullptr, FVector::ZeroVector); N.SpareDitches.Add(Body); }
 			TArray<UTextRenderComponent*> Words;
 			if (N.Words.RemoveAndCopyValue(Key, Words)) for (UTextRenderComponent* W : Words) { W->SetVisibility(false); N.SpareWords.Add(W); }
 		};
@@ -97,6 +100,13 @@ void ARvWorld::UpdateNear(float Delta)
 				URvPatchComponent* Strip = N.SpareShores.Num() ? N.SpareShores.Pop(EAllowShrinking::No) : AddPatch(ShoreMaterial, false);
 				Strip->Show(T->Shore, T->Middle * 100);
 				N.Shores.Add(T->Key, Strip);
+			}
+			if (T->Ditch && DitchMaterial)
+			{
+				T->Ditch->Upload();
+				URvPatchComponent* Strip = N.SpareDitches.Num() ? N.SpareDitches.Pop(EAllowShrinking::No) : AddPatch(DitchMaterial, false);
+				Strip->Show(T->Ditch, T->Middle * 100);
+				N.Ditches.Add(T->Key, Strip);
 			}
 			for (const FRvWords& W : T->Words)
 			{
@@ -292,6 +302,8 @@ void ARvWorld::UpdateNear(float Delta)
 		FString Text;
 		for (int32 i = 0; i < int32(ERvNear::COUNT); i++) if (Count[i]) Text += FString::Printf(TEXT(" %s %d"), RvNearName(ERvNear(i)), Count[i]);
 		UE_LOG(LogTemp, Display, TEXT("Riverfold near:%s; %d pieces that stand, %d that move, slowest %.2f ms"), *Text, Pieces, int32(Out.size()), N.Slowest * 1000);
+		UE_LOG(LogTemp, Display, TEXT("Riverfold: %.0f things a frame sent again, %.0f spared"), double(Sent) / 300, double(Spared) / 300);
+		Sent = Spared = 0;
 		N.Slowest = 0;
 	}
 }

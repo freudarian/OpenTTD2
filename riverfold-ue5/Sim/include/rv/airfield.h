@@ -25,6 +25,7 @@ struct FieldSpec {
 };
 constexpr int FIELDS = 6;                  ///< 1 grass strip, 2 town, 3 city, 4 international, 5 helicopters, 6 the same with a hangar.
 const FieldSpec &FieldOf(int size);
+bool Grows(int size, int into);           ///< Whether an airport of this size can become one of the other. A field for helicopters gets no runway.
 bool Fits(const FieldSpec &spec, double span, double body); ///< Whether such an aircraft fits on the stands and lanes.
 
 /** The ground of an airport. Its own axes: x along the runway in the direction of flying, from its start, and y towards the terminal. */

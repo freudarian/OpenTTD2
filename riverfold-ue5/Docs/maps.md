@@ -70,6 +70,10 @@ The map maker puts them down. Companies cannot place or remove them; in Creative
 
 `GroundCost(ground)` says how much more building costs on rock, marsh, fields and so on, compared with grass. `SnowAt(x, y, height, winter)` moves the snow line with the seasons, for the picture; the rules use the mean of the year: `InSnow(p)` for towns that need food, and the snow in `GroundAt`. `rv::Scars` in `woods.h` keeps bare earth where somebody built: call `Mark` after building, and grass comes back within ten months.
 
+## Beyond the edge
+
+The heights go on for 1,024 m beyond the map. Further out the last ones would repeat as long stripes. For the picture, `Outland(x, y)` gives the height there: first as in a mirror, so that there is no seam, and after 2.5 km hills of its own, as high and with as much sea as the player chose. `Inland(p)` gives a place in the map whose ground can lie there, for `GroundAt`. In the map both change nothing. The rules never use them: nobody can build there. Lakes and rivers out there have no water of their own.
+
 ## Rules to keep
 
 - The same choices must give the same map on every computer: see [borders.md](borders.md). `map_test same` compares four maps with known numbers. Change those numbers only when all four computers of the test on GitHub agree.

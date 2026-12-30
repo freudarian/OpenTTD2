@@ -200,7 +200,19 @@ public:
 						const double z = kind == piece::BRICK_GATE ? 5.35 * lift.z : kind == piece::WOOD_GATE ? 3.05 * lift.z : 2.75 * lift.z, y = kind == piece::BRICK_DOOR ? -.45 : 0;
 						this->Add(piece::WALL_LAMP, bay.Moved({brick ? .10 : .12, (y + (kind == piece::BRICK_DOOR ? .9 : 0)) * wide / BAY_WIDE, kind == piece::BRICK_DOOR ? 2.0 : z}), {1, 1, 1}, {1, 1, 1}, kind == piece::BRICK_DOOR ? 1 : 1.3);
 						/* Worn stones before it. */
-						if (kind != piece::BRICK_DOOR) for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) if (this->Free(bay.At({1.2 + a * 2, b * 2 - 1.0, 0}), 1, &p)) this->Add(piece::PAVING, bay.Moved({1.15 + a * 2, b * 2 - 1.0, .02}));
+						if (kind != piece::BRICK_DOOR) for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) if (this->Free(bay.At({1.2 + a * 2, b * 2 - 1.0, 0}), 1, &p)) {
+							this->Add(piece::PAVING, bay.Moved({1.15 + a * 2, b * 2 - 1.0, .02}));
+							if (!this->works.settled || !this->works.ground) continue;
+							/* On a slope they are a place to load, with walls down to the land. */
+							const auto foot = [&](V3 at, double yaw) {
+								const Frame f = bay.Moved(at).Turned(yaw);
+								double low = 0;
+								for (double y : {-1.0, 1.0}) { const V3 q = f.At({.1, y, 0}); low = std::max(low, f.o.z - this->works.ground(q.x, q.y)); }
+								if (low > .1 && low < 4) this->Add(piece::CITY_FOOT, f.Moved({0, 0, -.03}), {1, 1, 1}, {1, 2.0 / CITY_BAY, (low + .3) / 2});
+							};
+							if (a == 1) foot({4.08, b * 2 - 1.0, 0}, 0);
+							foot({1.15 + a * 2, (b * 2 - 1) * 1.95, 0}, (b * 2 - 1) * Pi / 2);
+						}
 						this->Lamp(bay, {.8, y, kind == piece::BRICK_DOOR ? 2.0 : z}, 9);
 					}
 					floor += kind == piece::BRICK_TALL || kind == piece::BRICK_GATE ? 2 : 1;
@@ -254,7 +266,13 @@ public:
 	{
 		this->Add(piece::HOIST, wall.Moved({.10, 0, high - 2.2}), this->c.second);
 		const double top = high - 1.4;
-		this->Add(piece::SACKS, wall.Moved({3.6, 1.2, 0}));
+		/* On the stones before a gate, when it has them here. Else on the land. */
+		const V3 place = wall.At({2.7, .5, 0});
+		const bool stones = std::any_of(this->out.still.begin(), this->out.still.end(), [&](const Placement &q) { return q.piece == piece::PAVING && std::hypot(q.frame.o.x - place.x, q.frame.o.y - place.y) < 1.5; });
+		const bool settled = this->works.settled && this->works.ground;
+		Frame heap = wall.Moved(settled && stones ? V3{2.7, .5, .03} : V3{3.6, 1.2, 0});
+		if (settled && !stones) heap.o.z = this->works.ground(heap.o.x, heap.o.y);
+		this->Add(piece::SACKS, heap);
 		this->out.moving.push_back({Mover::Way::Lift, {piece::SACK, wall.Moved({2.55, 0, 1.0}), 1, {1, 1, 1}, {1, 1, 1}}, .55, top - 1.2, this->r.In(0, 9), 1});
 	}
 

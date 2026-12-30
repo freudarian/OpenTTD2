@@ -4,6 +4,7 @@
 #include "Async/Future.h"
 #include "HAL/PlatformProcess.h"
 #include "GameFramework/Actor.h"
+#include "SceneTypes.h"
 #include "RvHomes.h"
 #include "RvLines.h"
 #include "RvEvening.h"
@@ -74,7 +75,7 @@ struct FRvPlants { int32 Cell; uint32 Version; TArray<TArray<FTransform>> Kinds;
 /** The kinds of patches of grass, in the order of GrassMeshes. */
 enum ERvGrass { RvShort, RvTall, RvFlowers, RvPoppies, RvWeeds, RvGrasses };
 struct FRvGrass { FIntPoint Cell; uint32 Version; TArray<FTransform> Tufts[RvGrasses]; };
-struct FRvTuft { FIntPoint Cell{MAX_int32, 0}; uint32 Wanted = 1; bool bBusy = false; TObjectPtr<UInstancedStaticMeshComponent> Parts[RvGrasses]; };
+struct FRvTuft { FIntPoint Cell{MAX_int32, 0}; uint32 Wanted = 1; bool bBusy = false, bBlows = false; TObjectPtr<UInstancedStaticMeshComponent> Parts[RvGrasses]; };
 
 struct FRvCell
 {
@@ -130,10 +131,24 @@ struct FRvLoose
 	TArray<FTransform> Where[RV_PIECES];
 	TArray<FTransform> Last[RV_PIECES];
 	bool bMoved[RV_PIECES] = {};
+	TArray<bool> Moving[RV_PIECES];       ///< Which of them moved in the frame before.
 	TArray<float> Tint[RV_PIECES], Shown[RV_PIECES];
 	UInstancedStaticMeshComponent* Parts[RV_PIECES] = {};
 	void Add(const rv::art::Placement& P);
 };
+/** Finds what changed in a row of things, and calls Do(from, number) for each stretch of it. Short gaps go along; when there are too many stretches it is one long one. */
+template <class FChanged, class FDo> void RvStretches(int32 Num, FChanged&& Changed, FDo&& Do)
+{
+	struct FStretch { int32 From, To; };
+	TArray<FStretch> All;
+	for (int32 i = 0; i < Num; i++)
+	{
+		if (!Changed(i)) continue;
+		if (All.Num() && i - All.Last().To < 4) All.Last().To = i + 1; else All.Add({i, i + 1});
+	}
+	if (All.Num() > 24) { const FStretch One{All[0].From, All.Last().To}; Do(One.From, One.To - One.From); return; }
+	for (const FStretch& S : All) Do(S.From, S.To - S.From);
+}
 /** A cloud of smoke. Metres and seconds. */
 /** A soft ball as it is drawn: smoke, steam, sparks and trails. */
 struct FRvSoft { FTransform Where; FLinearColor Colour; double Far = 0; };
@@ -234,6 +249,7 @@ public:
 	const FRvMoment& Now() const { return *Moment; }     ///< The moment that the picture shows.
 	void Warm(bool bOn, const FVector& Eye = FVector::ZeroVector, const FRotator& Turn = FRotator::ZeroRotator); ///< Draws each kind of thing once, behind the loading picture.
 	rv::Vec2 Home() const { return HomePlace; }          ///< Where the player begins.
+	rv::Vec2 Meadow() const;
 	double Surface(double X, double Y) const;            ///< The land, or the water above it. Metres.
 	double Reach() const { return FMath::Min(Land().Reach().x, Land().Reach().y); } ///< Half the side of the map.
 	/** Everything about the evening: saving, loading, the menu, quitting. Waits for the step that is under way, so not in each frame: see Evening->Now. */
@@ -278,6 +294,17 @@ public:
 	double BushShade = 0;            ///< Metres. Bushes farther than this throw no shadow. 0: they all do.
 	bool Shades(const FRvCell& C, int32 Kind) const;
 	/** Small things on houses are there up to 9 km, as in version 34, and slabs, paths and furrows throw a shadow. To compare: -RvFarSmall, -RvFlatShades, and -RvTry=before in RvCosts.cpp. */
+	/** Work that nobody sees, as in version 35, to measure what leaving it out saves: -RvAllLand works out every kind of land in every pixel, -RvSendAll sends things again that did not change. */
+	bool bAllLand = FParse::Param(FCommandLine::Get(), TEXT("RvAllLand")), bSendAll = FParse::Param(FCommandLine::Get(), TEXT("RvSendAll"));
+	/** Also as in version 35. -RvAllDrawn: platforms and the sea are drawn when a hill or a town hides them. -RvDeckAnew: shadows of bridges and high pavements are made again in each frame. */
+	bool bAllDrawn = FParse::Param(FCommandLine::Get(), TEXT("RvAllDrawn")), bDeckAnew = FParse::Param(FCommandLine::Get(), TEXT("RvDeckAnew"));
+	bool bTreesFixed = false;        ///< A trial, only with -RvTry=fixed: tells the engine that trees never move.
+	void SetAllDrawn(bool bOn);
+	void SetDeckAnew(bool bOn);
+	void SetTreesFixed(bool bOn);
+	static void KeepShadow(UPrimitiveComponent* C, EShadowCacheInvalidationBehavior How);
+	int64 Sent = 0, Spared = 0;      ///< Things sent again to the graphics card, and those that were left alone.
+	bool bStill = FParse::Param(FCommandLine::Get(), TEXT("RvNoWind")); ///< Grass does not move.
 	bool bAllFar = FParse::Param(FCommandLine::Get(), TEXT("RvFarSmall")), bFlatShades = FParse::Param(FCommandLine::Get(), TEXT("RvFlatShades"));
 	/** Signals beside each other hang on one bridge over their tracks. Only the picture; -RvNoSignalBridges: each on its own post, as before. */
 	struct FSignalBridge { rv::art::SignalBridge Is; std::vector<rv::art::Placement> Parts; bool bChecked = false, bFits = false; };
@@ -398,6 +425,7 @@ protected:
 	rvui::Glass Glass;
 	TMap<UInstancedStaticMeshComponent*, uint8> Seen; ///< Only those that are not as usual.
 	void UpdateGrass();
+	void BlowGrass();
 	void MoveTrains(float Delta);
 	URvPatchComponent* AddPatch(UMaterialInterface* Material, bool bShadow);
 	UInstancedStaticMeshComponent* AddInstances(UStaticMesh* Mesh, const TArray<FTransform>& Where);
@@ -406,6 +434,7 @@ protected:
 	TSharedPtr<TQueue<FRvMade, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Made;
 	TSharedPtr<TQueue<FRvPlants, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Grown;
 	TSharedPtr<TQueue<FRvGrass, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Mown;
+	FVector2D GrassWind = FVector2D::ZeroVector, GrassDrift = FVector2D::ZeroVector; ///< How far grass leans, from 0 to 1, and how far the gusts have run, in metres.
 	TArray<FRvTuft> Tufts;               ///< Squares of grass around the camera. Each has a fixed place in a turning grid.
 	TArray<FRvNode> Nodes;
 	TArray<int32> Asking;
@@ -441,6 +470,8 @@ protected:
 	std::map<uint32_t, bool> Awake;
 	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
 	rv::LayoutPtr ShownLayout;
+	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> ShownInfos;
+	TMap<uint32, int32> StationLooks;    ///< Company and style of each station, as they are shown.
 	rv::RailsPtr ShownRails;
 	rv::StreetsPtr ShownStreets;
 	rv::HarboursPtr ShownHarbours;
@@ -589,6 +620,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> BallastMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> VergeMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ShoreMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> DitchMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> WindMaterial; ///< M_Grass that moves.
 	UPROPERTY() TObjectPtr<UMaterialInterface> ShoulderMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;

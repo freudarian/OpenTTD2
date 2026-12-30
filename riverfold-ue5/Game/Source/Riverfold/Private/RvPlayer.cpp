@@ -1801,7 +1801,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	const bool bGone = P->World->IsGone() || Evening.bCovers;
 	if (bGone || P->bLoading)
 	{
-		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.52f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
+		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.74f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
 		/* Below the picture, so nobody sees it: thick lines and whole pictures. The engine makes nothing early for flat drawing. */
 		if (P->bLoading)
 		{
@@ -1810,7 +1810,14 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 			if (UTexture2D* Any = IconTexture[0]) for (const EBlendMode Mode : {BLEND_Translucent, BLEND_Opaque}) DrawTexture(Any, 10, 10, 40, 40, 0, 0, 1, 1, FLinearColor::White, Mode);
 		}
 		DrawRect(GRvInks.Paper, 0, 0, Canvas->ClipX, Canvas->ClipY);
-		WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S);
+		bool bComes = false;
+		const float LogoWide = FMath::Min(900 * S, Canvas->ClipX * 0.7f);
+		if (UTexture2D* Logo = Choice("riverfold-logo", bComes, int32(LogoWide)))
+		{
+			const float High = LogoWide * Logo->GetSizeY() / Logo->GetSizeX();
+			DrawTexture(Logo, (Canvas->ClipX - LogoWide) / 2, Y - 50 * S - High, LogoWide, High, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+		}
+		else if (!bComes) WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S); // Without the file.
 		DrawRect(GRvInks.Line, X, Y, W, 6 * S);
 		DrawRect(Gold, X, Y, W * Done, 6 * S);
 		if (!bGone && P->ProgramsWait > 2 && P->ProgramsLeft) WriteText(RvSay(TEXT("Your graphics card gets ready. This takes longer the first time, and after an update.")) + FString::Printf(TEXT("   %d"), P->ProgramsLeft), Soft, X, Y + 16 * S, nullptr, S);

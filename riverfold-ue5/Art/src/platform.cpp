@@ -186,7 +186,127 @@ Shape PlatformBody(const PlatformSite &site)
 			if (k > 0) s.Quad(f0, g0, g1, f1, cap.Times(.7)); else s.Quad(g0, f0, f1, g1, cap.Times(.7));
 		}
 	}
+	/* The ends: a wall of bricks, and steps down to the land. They lie on the side away from the track. */
+	if (site.land) for (int end = 0; end < 2; end++) {
+		const double u = end ? site.length : 0, z = fall(u);
+		Frame f = site.along(u);
+		if (!end) f = f.Turned(Pi); // y points away from the platform, and x to one of its sides.
+		f = f.Moved({0, 0, z});
+		const double gap = f.o.z - site.land(f.At({0, .5, 0}));
+		auto quad = [&](V3 a, V3 b, V3 c, V3 d, const Paint &p) { s.Quad(f.At(a), f.At(b), f.At(c), f.At(d), p); };
+		/* It looks along y: from its right to its left. */
+		quad({half - .06, -.10, DEEP}, {-half + .06, -.10, DEEP}, {-half + .06, -.10, -.14}, {half - .06, -.10, -.14}, wall.Times(.7));
+		const int bricks = std::max(4, static_cast<int>(site.width / .34));
+		for (int row = 0; row < std::min(16, static_cast<int>((gap + .3) / .135)); row++) for (int i = 0; i < bricks; i++) { const double w = (site.width - .16) / bricks, x0 = -half + .08 + (i + row % 2 * .5) * w, x1 = std::min(half - .08, x0 + w - .012), z1 = -.17 - row * .135; if (x1 - x0 > .06) quad({x1, -.08, z1 - .12}, {x0, -.08, z1 - .12}, {x0, -.08, z1}, {x1, -.08, z1}, vary(wall, .13)); }
+		quad({half, 0, -.16}, {-half, 0, -.16}, {-half, 0, 0}, {half, 0, 0}, cap); quad({-half, 0, -.16}, {half, 0, -.16}, {half, -.10, -.16}, {-half, -.10, -.16}, cap.Times(.7));
+		if (gap < .22 || gap > 2.3) continue;
+		const bool low = end ? site.left : site.right, high = end ? site.right : site.left; // A track beside -x or x of `f`.
+		const double middle = low == high ? 0 : low ? half * .3 : -half * .3, wide = std::min(1.1, half - .35);
+		const int steps = std::max(1, static_cast<int>(std::ceil(gap / .19)));
+		for (int i = 1; i < steps; i++) {
+			const double y0 = (i - 1) * .32, top = -gap * i / steps;
+			auto box = [&](double x0, double x1, double y1, double z0, double z1, const Paint &p) {
+				quad({x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}, p); quad({x1, y1, z0}, {x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}, p.Times(.82));
+				quad({x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}, p.Times(.75)); quad({x0, y1, z0}, {x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, p.Times(.75));
+			};
+			box(middle - wide, middle + wide, y0 + .335, -gap - .5, top, vary(cap, .06));
+		}
+	}
 	return s;
+}
+
+std::vector<Placement> PlantPlatform(const PlatformSite &site, const SafeFunction<bool(V3)> &free)
+{
+	std::vector<Placement> out;
+	if (!site.land) return out;
+	Random r(site.seed * 2 + 811);
+	const bool desert = site.clime == Clime::Hot && site.dry, toy = site.clime == Clime::Toy;
+	auto plant = [&](double u, double x) {
+		Frame f = site.along(u);
+		const V3 p = f.At({x, 0, 0});
+		if (free && !free(p)) return;
+		const double z = site.land(p);
+		if (f.o.z - z > 3 || f.o.z - z < .3) return; // Not on a bridge or in a cutting.
+		constexpr int MILD[] = {piece::GRASS, piece::MEADOW, piece::MEADOW, piece::FERN, piece::BUSH, piece::GRASS, piece::FLOWERS, piece::SEDGE}, DRY[] = {piece::DUNE_GRASS, piece::GORSE, piece::GRASS, piece::DUNE_GRASS, piece::ROCKS, piece::GRASS, piece::DUNE_GRASS, piece::GORSE}, SWEET[] = {piece::FLOWERS, piece::BUSH, piece::MEADOW, piece::FLOWERS, piece::GRASS, piece::MEADOW, piece::BUSH, piece::FLOWERS};
+		f.o = {p.x, p.y, z - .03};
+		out.push_back({(desert ? DRY : toy ? SWEET : MILD)[r.Below(8)], f.Turned(r.In(0, 2 * Pi)), r.In(.75, 1.25), {1, 1, 1}, {1, 1, 1}});
+	};
+	/* In groups: a wall with a plant every metre looks like a planter. */
+	for (double k : {-1.0, 1.0}) if (!(k < 0 ? site.left : site.right)) for (double u = r.In(1, 6); u < site.length - 1; u += r.In(4.5, 11)) for (int i = r.Below(3) + 1; i > 0; i--) plant(std::clamp(u + r.Around(1.6), .5, site.length - .5), k * (site.width / 2 + r.In(.45, 1.1)));
+	return out;
+}
+
+Shape PaveCourt(const CourtArt &a)
+{
+	Shape s;
+	Random r(a.seed * 2 + 821);
+	const bool desert = a.clime == Clime::Hot && a.dry;
+	const Paint slab = Made(Surface::Stone, desert ? 0xD9BE8E : 0xC9BCA6, .92), dark = Made(Surface::Stone, desert ? 0xB99A6C : 0xA2968A, .92), kerb = Made(Surface::Stone, 0xDDD2BC, .9), gravel = Made(Surface::Stone, desert ? 0xCDAF7E : 0xC2B08E, .95);
+	auto on = [&](double x, double y, double up) { return a.frame.At({x, y, (a.ground ? a.ground(x, y) : 0) + up}); };
+	auto quad = [&](double x0, double x1, double y0, double y1, double up, const Paint &p) { s.Quad(on(x0, y0, up), on(x1, y0, up), on(x1, y1, up), on(x0, y1, up), p); };
+	constexpr double UP = .07;
+	const int nx = std::max(2, static_cast<int>(std::lround((a.x1 - a.x0) / 1.05))), ny = std::max(4, static_cast<int>(std::lround(a.half * 2 / 1.05)));
+	const double dx = (a.x1 - a.x0) / nx, dy = a.half * 2 / ny;
+	for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) {
+		const double x0 = a.x0 + i * dx, y0 = -a.half + j * dy, cut = .012;
+		quad(x0, x0 + dx, y0, y0 + dy, UP - .012, slab.Times(.6));
+		/* A lozenge of darker stones in the middle, and a border. */
+		const double at = std::abs(i + .5 - nx / 2.0) / (nx / 2.0) + std::abs(j + .5 - ny / 2.0) / (ny / 4.0);
+		const bool rim = i == 0 || j == 0 || i == nx - 1 || j == ny - 1;
+		quad(x0 + cut, x0 + dx - cut, y0 + cut, y0 + dy - cut, UP, (rim || (at > .7 && at < 1.05) ? dark : slab).Times(r.In(.93, 1.05)));
+	}
+	/* Its edge goes into the ground. */
+	auto edge = [&](double x0, double y0, double x1, double y1) {
+		const int n = std::max(1, static_cast<int>(std::hypot(x1 - x0, y1 - y0) / 1.05));
+		const double l = std::hypot(x1 - x0, y1 - y0), ox = (y1 - y0) / l, oy = -(x1 - x0) / l; // Outwards, when one walks around it with the square at the left.
+		for (int i = 0; i < n; i++) {
+			const double xa = x0 + (x1 - x0) * i / n, ya = y0 + (y1 - y0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n, yb = y0 + (y1 - y0) * (i + 1) / n, w = .16;
+			s.Quad(on(xa, ya, UP + .03), on(xa + ox * w, ya + oy * w, UP + .03), on(xb + ox * w, yb + oy * w, UP + .03), on(xb, yb, UP + .03), kerb.Times(r.In(.95, 1.03)));
+			s.Quad(on(xa + ox * w, ya + oy * w, -.3), on(xb + ox * w, yb + oy * w, -.3), on(xb + ox * w, yb + oy * w, UP + .03), on(xa + ox * w, ya + oy * w, UP + .03), kerb.Times(.85));
+		}
+	};
+	edge(a.x0, -a.half, a.x1, -a.half); edge(a.x1, -a.half, a.x1, a.half); edge(a.x1, a.half, a.x0, a.half);
+	/* The path: gravel, with an uneven edge. */
+	double gone = 0;
+	for (size_t i = 0; i + 1 < a.path.size(); i++) {
+		const V3 p = a.path[i], q = a.path[i + 1];
+		const double l = std::hypot(q.x - p.x, q.y - p.y);
+		const int n = std::max(1, static_cast<int>(std::ceil(l / 1.2)));
+		if (l < .05) continue;
+		const double sx = -(q.y - p.y) / l, sy = (q.x - p.x) / l;
+		auto wide = [&](double u) { return 1.15 + .12 * std::sin(u * 1.7 + 1) + .08 * std::sin(u * 4.1); };
+		for (int k = 0; k < n; k++) {
+			const double u0 = l * k / n, u1 = l * (k + 1) / n, w0 = wide(gone + u0), w1 = wide(gone + u1), xa = p.x + (q.x - p.x) * k / n, ya = p.y + (q.y - p.y) * k / n, xb = p.x + (q.x - p.x) * (k + 1) / n, yb = p.y + (q.y - p.y) * (k + 1) / n;
+			for (int m = 0; m < 4; m++) { const double v0 = -1 + m * .5, v1 = v0 + .5, z0 = m == 0 ? -.03 : .05, z1 = m == 3 ? -.03 : .05; s.Quad(on(xa + sx * v0 * w0, ya + sy * v0 * w0, z0), on(xb + sx * v0 * w1, yb + sy * v0 * w1, z0), on(xb + sx * v1 * w1, yb + sy * v1 * w1, z1), on(xa + sx * v1 * w0, ya + sy * v1 * w0, z1), gravel.Times(r.In(.93, 1.04) * (m == 0 || m == 3 ? .93 : 1))); }
+		}
+		gone += l;
+	}
+	return s;
+}
+
+TownLook BuildCourt(const CourtArt &a)
+{
+	TownLook out;
+	Random r(a.seed * 2 + 823);
+	const bool desert = a.clime == Clime::Hot && a.dry;
+	const V3 white{1, 1, 1};
+	auto put = [&](int which, double x, double y, double yaw, V3 tint, double scale, double up = .07) { out.still.push_back({which, a.frame.Moved({x, y, (a.ground ? a.ground(x, y) : 0) + up}).Turned(yaw), scale, tint, {1, 1, 1}}); };
+	const int tree = a.clime == Clime::Toy ? piece::LOLLY : a.clime == Clime::Hot ? piece::PALM : a.clime == Clime::Cold ? piece::BIRCH : r.Chance(.5) ? piece::BEECH : piece::APPLE;
+	const double x = a.x1 - 1.5;
+	/* Two trees with a seat, a lamp at each corner, and the way in the middle stays free. */
+	for (double k : {-1.0, 1.0}) {
+		put(tree, x, k * (a.half - 4.2), r.In(0, 6), white, r.In(.8, .95)); put(piece::ROUND_BENCH, x, k * (a.half - 4.2), 0, white, 1);
+		put(piece::PLATFORM_LAMP, a.x1 - .7, k * (a.half - .8), 0, a.accent, 1);
+		out.marks.push_back({Mark::Kind::Lamp, a.frame.At({a.x1 - .7, k * (a.half - .8), (a.ground ? a.ground(a.x1 - .7, k * (a.half - .8)) : 0) + 3.2}), 11});
+		put(r.Chance(.5) ? piece::PLANTER : piece::TUB, a.x1 - .8, k * 2.3, 0, white, 1);
+		/* A hedge or flowers along the outside. */
+		for (int i = 0; i < 3; i++) { const double at = a.x0 + 1.6 + i * (a.x1 - a.x0 - 3) / 2; put(desert ? piece::CLAY_JARS : i % 2 ? piece::FLOWERS : piece::BUSH, at, k * (a.half + .85), r.In(0, 6), white, r.In(.8, 1.1), 0); }
+	}
+	put(r.Chance(.5) ? piece::BIKE_STAND : piece::CART, a.x0 + 2.6, (r.Chance(.5) ? 1 : -1) * (a.half - 1.7), Pi / 2, white, 1);
+	/* Lamps along a longer path. */
+	double gone = 0;
+	for (size_t i = 0; i + 1 < a.path.size(); i++) { const V3 p = a.path[i], q = a.path[i + 1]; const double l = std::hypot(q.x - p.x, q.y - p.y); if (l < .05) continue; for (double u = std::max(0.0, 12 - gone); u < l - 3; u += 16) { const double px = p.x + (q.x - p.x) * u / l - (q.y - p.y) / l * 1.7, py = p.y + (q.y - p.y) * u / l + (q.x - p.x) / l * 1.7; put(piece::PLATFORM_LAMP, px, py, std::atan2(q.y - p.y, q.x - p.x), a.accent, 1, 0); out.marks.push_back({Mark::Kind::Lamp, a.frame.At({px, py, (a.ground ? a.ground(px, py) : 0) + 3.1}), 11}); } gone += l; }
+	return out;
 }
 
 std::vector<Placement> SampleStation(Shape &body, StationLook look, bool varied, uint64_t seed, Clime clime, bool dry)

@@ -20,6 +20,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/App.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Kismet/GameplayStatics.h"
@@ -75,7 +76,7 @@ ARvWorld::ARvWorld()
 	PuffMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Generated/SM_Puff.SM_Puff"));
 	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
-	PreviewMaterial = Material(TEXT("M_Preview")); WashMaterial = Material(TEXT("M_Wash")); ShoreMaterial = Material(TEXT("M_Shore"));
+	PreviewMaterial = Material(TEXT("M_Preview")); WashMaterial = Material(TEXT("M_Wash")); ShoreMaterial = Material(TEXT("M_Shore")); DitchMaterial = Material(TEXT("M_Ditch")); WindMaterial = Material(TEXT("M_GrassWind"));
 	SkyValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Sky.MPC_Sky"));
 	GlassMaterial = Material(TEXT("M_ArtGlass")); OwnMaterial = Material(TEXT("M_ArtOwn")); GlassValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Glass.MPC_Glass"));
 	WeatherMap = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Generated/T_Weather.T_Weather"));
@@ -883,6 +884,7 @@ double ARvWorld::SunStepFor(const FVector& Way) const
 void ARvWorld::UpdateSky(float Delta)
 {
 	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky")) && !FCString::Strifind(FCommandLine::Get(), TEXT("RvHour="));
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("AllLand"), bAllLand ? 1.f : 0.f); // Also in a test, where the sky stands still.
 	if (bFixed || !Moment || !SunLight || !Grade) return;
 	static const SkyChoices Usual = [] {
 		SkyChoices C;
@@ -1060,6 +1062,14 @@ void ARvWorld::UpdateSky(float Delta)
 		auto Put = [this](const TCHAR* Name, float Value) { UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, Name, Value); };
 		static const float LampGlow = [] { float V = 900; FParse::Value(FCommandLine::Get(), TEXT("RvLampGlow="), V); return V; }();
 		static const float WindowGlow = [] { float V = 260; FParse::Value(FCommandLine::Get(), TEXT("RvWindowGlow="), V); return V; }();
+		{
+			/* Slowly, because time in the game can run fast. Grass under snow hardly moves. */
+			const double Step = FMath::Min(FApp::GetDeltaTime(), 0.1), Force = FMath::Sqrt(Sky.wind.x * Sky.wind.x + Sky.wind.y * Sky.wind.y);
+			const FVector2D Way = Force > 0.01 ? FVector2D(Sky.wind.x, Sky.wind.y) / Force : FVector2D::ZeroVector;
+			GrassWind += (Way * FMath::Clamp(0.15 + Force / 12, 0.0, 1.0) * (1 - 0.8 * FMath::Clamp(Sky.white, 0.0, 1.0)) - GrassWind) * FMath::Min(1.0, Step / 1.5);
+			GrassDrift += GrassWind * (9 * Step);
+			Put(TEXT("WindX"), float(GrassWind.X)); Put(TEXT("WindY"), float(GrassWind.Y)); Put(TEXT("DriftX"), float(GrassDrift.X)); Put(TEXT("DriftY"), float(GrassDrift.Y));
+		}
 		Put(TEXT("Wet"), float(Sky.wet));
 		Put(TEXT("White"), float(Sky.white));
 		Put(TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f);
@@ -1121,13 +1131,21 @@ void ARvWorld::UpdateSky(float Delta)
 	RainPart->SetCustomData(0, Count - 1, Data, true);
 }
 
+/** When the engine may keep the shadow of a thing from frame to frame. A material that moves its surface makes the engine draw the shadow anew in each frame, unless it is told not to. */
+void ARvWorld::KeepShadow(UPrimitiveComponent* C, EShadowCacheInvalidationBehavior How)
+{
+	if (!C || C->ShadowCacheInvalidationBehavior == How) return;
+	C->ShadowCacheInvalidationBehavior = How;
+	C->MarkRenderStateDirty();
+}
+
 URvPatchComponent* ARvWorld::AddPatch(UMaterialInterface* Material, bool bShadow)
 {
 	auto* C = NewObject<URvPatchComponent>(this);
 	C->SetupAttachment(RootComponent);
 	C->SetMaterial(0, Material);
 	C->SetCastShadow(bShadow);
-	C->bAlwaysDraw = true;
+	C->bAlwaysDraw = bAllDrawn || (Material != ArtMaterial && Material != WaterMaterial); // The others move towards the camera.
 	C->RegisterComponent();
 	Kept.Add(C);
 	return C;
@@ -1199,10 +1217,50 @@ void ARvWorld::BuildWater()
 	}
 }
 
+/** What differs between two layouts of the stations: their numbers, and the places of the platforms and yards that came, went or changed. */
+struct FRvStationsChanged { TSet<uint32> Stations; TArray<FBox2D> Places; };
+static FRvStationsChanged StationsChanged(const Layout* Old, const Layout* New)
+{
+	static const Layout Nothing;
+	const Layout &A = Old ? *Old : Nothing, &B = New ? *New : Nothing;
+	FRvStationsChanged Out;
+	auto SameLine = [](const std::vector<Vec2>& P, const std::vector<Vec2>& Q) { return std::equal(P.begin(), P.end(), Q.begin(), Q.end(), [](const Vec2& S, const Vec2& T) { return S.x == T.x && S.y == T.y; }); };
+	/* All that is kept of a slab and of a berth: see their Fields. */
+	auto SameSlab = [&](const Slab& P, const Slab& Q) {
+		return P.station == Q.station && P.left == Q.left && P.right == Q.right && P.width == Q.width && P.z == Q.z && P.hall == Q.hall && P.stairs == Q.stairs && P.bays == Q.bays && P.dock == Q.dock && P.shore == Q.shore
+			&& P.rig == Q.rig && P.field == Q.field && P.door == Q.door && P.door_way == Q.door_way && P.roof == Q.roof && P.cover == Q.cover && P.rails == Q.rails && SameLine(P.line, Q.line);
+	};
+	auto SameBerth = [&](const Berth& P, const Berth& Q) {
+		return P.station == Q.station && P.kind == Q.kind && P.edge == Q.edge && P.from == Q.from && P.to == Q.to && P.side == Q.side && P.yard == Q.yard && P.bay == Q.bay && P.rails == Q.rails && SameLine(P.line, Q.line);
+	};
+	auto Differ = [](const auto& P, const auto& Q, auto&& Same, auto&& Say) {
+		auto I = P.begin(); auto K = Q.begin();
+		while (I != P.end() || K != Q.end())
+		{
+			if (K == Q.end() || (I != P.end() && I->first < K->first)) { Say(I->first, I->second); ++I; }
+			else if (I == P.end() || K->first < I->first) { Say(K->first, K->second); ++K; }
+			else { if (!Same(I->second, K->second)) { Say(I->first, I->second); Say(K->first, K->second); } ++I; ++K; }
+		}
+	};
+	Differ(A.slabs, B.slabs, SameSlab, [&](uint32, const Slab& S) {
+		Out.Stations.Add(S.station);
+		FBox2D Box(ForceInit);
+		for (const Vec2& P : S.line) Box += FVector2D(P.x, P.y);
+		if (!S.line.empty()) Out.Places.Add(Box.ExpandBy(S.width));
+	});
+	Differ(A.berths, B.berths, SameBerth, [&](uint32, const Berth& S) { Out.Stations.Add(S.station); });
+	Differ(A.owners, B.owners, [](uint8 P, uint8 Q) { return P == Q; }, [&](uint32 Station, uint8) { Out.Stations.Add(Station); }); // Their colours.
+	return Out;
+}
+
 /** Finds what changed in the roads, tracks, houses and industries since the last time. */
 void ARvWorld::FollowNetwork()
 {
 	const NetworkPtr Now = Moment->Net;
+	/* A house or road that came may lie on the square before a station, which can belong to the next square of the map. */
+	auto NearCourt = [this](Vec2 P, double Reach) {
+		for (int32 k = 0; k < 9; k++) if (FRvHomeCell* C = HomeCells.Find(LineCell(P + Vec2(k % 3 - 1, k / 3 - 1) * Reach)); C && C->Content && C->Content->bCourt) C->Wanted++;
+	};
 	/* The squares where an object came or went. Bought land and walls change these lands too: then nothing differs here. */
 	if (Moment->Map != MarksOf || Moment->Lands != MarksWith)
 	{
@@ -1267,6 +1325,7 @@ void ARvWorld::FollowNetwork()
 			/* Lawns make room for it: see FBuilder::AddGreens. */
 			int32 Last = -1;
 			for (const Vec2& P : E.line) if (const int32 At = LineCell(P); At != Last) { Last = At; if (FRvHomeCell* C = HomeCells.Find(At); C && C->Content && C->Content->bGreens) C->Wanted++; }
+			if (ShownNet && E.kind == Kind::Road) for (const Vec2& P : E.line) NearCourt(P, 80);
 			/* Lamps and trees along the streets of towns: see FBuilder::AddKerbsides. */
 			for (const Edge* Of : {A, B}) if (Of && Of->kind == Kind::Road && Of->owner == 0) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
 			if (Special(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Spans.Remove(i); C.Wanted++; }
@@ -1313,7 +1372,7 @@ void ARvWorld::FollowNetwork()
 	{
 		static const std::map<int, Buildings::ListPtr> None;
 		const auto &Old = ShownHomes ? ShownHomes->Cells() : None, &New = Moment->Homes->Cells();
-		auto Mark = [&](int32 Cell) { const LandRect R = Buildings::RectOf(Cell); HomeCells.FindOrAdd(LineCell({(R.x0 + R.x1) / 2.0, (R.y0 + R.y1) / 2.0})).Wanted++; };
+		auto Mark = [&](int32 Cell) { const LandRect R = Buildings::RectOf(Cell); const Vec2 Mid{(R.x0 + R.x1) / 2.0, (R.y0 + R.y1) / 2.0}; HomeCells.FindOrAdd(LineCell(Mid)).Wanted++; NearCourt(Mid, 80 + (R.x1 - R.x0) / 2.0); };
 		auto A = Old.begin(); auto B = New.begin();
 		while (A != Old.end() || B != New.end())
 		{
@@ -1371,11 +1430,48 @@ void ARvWorld::FollowNetwork()
 		if (Moment->Layout) for (const auto& [Id, S] : Moment->Layout->slabs) Slabs.FindOrAdd(LineCell(S.At(S.Length() / 2).XY())).Add(Id);
 		if (Moment->Rails) for (const auto& [Id, D] : Moment->Rails->depots) Depots.FindOrAdd(LineCell(D.p.XY())).Add(Id);
 		for (auto& [Key, C] : HomeCells) { if (C.Slabs.Num()) Slabs.FindOrAdd(Key); if (C.Depots.Num()) Depots.FindOrAdd(Key); }
-		if (Moment->Layout != ShownLayout) for (auto& [Key, List] : Slabs) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); C.Slabs = MoveTemp(List); C.Wanted++; }
+		if (Moment->Layout != ShownLayout)
+		{
+			const FRvStationsChanged Other = StationsChanged(ShownLayout.get(), Moment->Layout.get());
+			auto Beside = [&Other](int32 Key) {
+				const FVector2D Low = FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF;
+				const FBox2D Around(Low - FVector2D(60, 60), Low + FVector2D(LINES + 60, LINES + 60));
+				return Other.Places.ContainsByPredicate([&](const FBox2D& Place) { return Around.Intersect(Place); });
+			};
+			/* Gardens end before a station, also when it lies in the next square. */
+			if (Moment->Homes) for (auto& [Key, C] : HomeCells) if (C.Content && !Slabs.Contains(Key) && Beside(Key))
+			{
+				const Vec2 Low{Key % 125 * double(LINES) - REGION_HALF, Key / 125 * double(LINES) - REGION_HALF};
+				if (!Moment->Homes->Near(Low, Low + Vec2(LINES, LINES)).empty()) C.Wanted++;
+			}
+			for (auto& [Key, List] : Slabs)
+			{
+				FRvHomeCell& C = HomeCells.FindOrAdd(Key);
+				bool bWant = bSendAll || C.Slabs != List;
+				/* Its own stations, for a footbridge or stands that belong together, and what was built right beside them. */
+				for (int32 i = 0; i < List.Num() && !bWant; i++) if (const auto S = Moment->Layout->slabs.find(List[i]); S != Moment->Layout->slabs.end()) bWant = Other.Stations.Contains(S->second.station);
+				bWant = bWant || Beside(Key);
+				C.Slabs = MoveTemp(List);
+				if (bWant) C.Wanted++;
+			}
+		}
 		for (auto& [Key, List] : Depots) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Depots != List) { C.Depots = MoveTemp(List); C.Wanted++; } }
 		ShownLayout = Moment->Layout;
 		ShownRails = Moment->Rails;
 		Changes++;
+	}
+	/* The style and the colour of a station come a moment later than its platforms when another company builds it, and both can change. */
+	if (Moment->Infos != ShownInfos && Moment->Infos && Moment->Layout)
+	{
+		TSet<uint32> Other;
+		for (const FRvStationInfo& I : Moment->Infos->Stations)
+		{
+			const int32 Look = I.Company * 256 + I.Style;
+			int32& Was = StationLooks.FindOrAdd(I.Id, -1);
+			if (Was != Look) { Was = Look; Other.Add(I.Id); }
+		}
+		if (Other.Num()) for (auto& [Key, C] : HomeCells) for (const uint32 Id : C.Slabs) if (const auto S = Moment->Layout->slabs.find(Id); S != Moment->Layout->slabs.end() && Other.Contains(S->second.station)) { C.Wanted++; break; }
+		ShownInfos = Moment->Infos;
 	}
 	/* The fields of a farm change when it wakes up, and every industry then has more lamps on. */
 	if (Moment->Life) for (const SitePtr& S : *Moment->Sites)
@@ -1396,8 +1492,17 @@ void ARvWorld::UpdateHomes()
 		BusyHomes--;
 		FRvHomeCell& C = HomeCells[Done.Cell];
 		C.bBusy = false;
+		const TSharedPtr<FRvHomes> Before = C.Content;
 		C.Content = MakeShared<FRvHomes>(MoveTemp(Done));
 		FRvHomes& Is = *C.Content;
+		/* One new house: only the kinds of pieces that changed are put again. The others keep their shadows. */
+		if (Before && !bSendAll) for (auto& [Piece, Part] : C.Parts) if (Part.Version == C.Version)
+		{
+			const TArray<FTransform>&Old = Before->Where[Piece], &New = Is.Where[Piece];
+			bool bSame = Old.Num() == New.Num() && Before->Tint[Piece] == Is.Tint[Piece];
+			for (int32 i = 0; i < New.Num() && bSame; i++) bSame = New[i].Equals(Old[i], 0.001);
+			if (bSame) { Part.Version = C.Version + 1; Spared += New.Num(); }
+		}
 		C.Lights = std::make_shared<const std::vector<art::NightLight>>(std::move(Is.Lights));
 		C.Version++;
 		C.Next = 0;
@@ -1525,7 +1630,7 @@ void ARvWorld::UpdateLines()
 		for (int32 k = 0; k < RvParts; k++)
 		{
 			if (!C.Parts[k] && !Done.Parts[k]) continue;
-			if (!C.Parts[k]) C.Parts[k] = AddPatch(Materials[k], k == RvDeck); // The low bank of a track throws no shadow: from far away that was a hard dark line.
+			if (!C.Parts[k]) { C.Parts[k] = AddPatch(Materials[k], k == RvDeck); if (k == RvDeck && !bDeckAnew) KeepShadow(C.Parts[k], EShadowCacheInvalidationBehavior::Rigid); } // The low bank of a track throws no shadow: from far away that was a hard dark line.
 			if (Done.Parts[k]) Done.Parts[k]->Upload();
 			C.Parts[k]->Show(Done.Parts[k], Done.Origin);
 		}
@@ -1570,7 +1675,7 @@ void ARvWorld::WantPlan(const Draft* Draft, const std::vector<rv::Draft>* More)
 
 void ARvWorld::WantMark(uint32 Edge)
 {
-	const rv::Edge* E = ShownNet ? ShownNet->GetEdge(Edge) : nullptr; // Empty until the first step has shown a network: the camera behind the menu can come first.
+	const rv::Edge* E = ShownNet ? ShownNet->GetEdge(Edge) : nullptr;
 	if (!E) Edge = 0;
 	if (Marked == Edge) return;
 	Marked = Edge;
@@ -1639,9 +1744,15 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 {
 	const Terrain& Land = Shared.World->land;
 	const int32 Step = Size / Grid, N = Grid + 1, W = N + 2;
+	/* Beyond the edge of the map the land goes on, only to look at. */
+	auto Outside = [Map = Land.Map(), Reach = Land.Reach()](double Px, double Py) { return Map && (FMath::Abs(Px) > Reach.x + MapPlan::EDGE || FMath::Abs(Py) > Reach.y + MapPlan::EDGE); };
 	TArray<float> H;
 	H.SetNumUninitialized(W * W);
-	for (int32 j = 0; j < W; j++) for (int32 i = 0; i < W; i++) H[j * W + i] = Land.Sample(X + (i - 1) * Step, Y + (j - 1) * Step);
+	for (int32 j = 0; j < W; j++) for (int32 i = 0; i < W; i++)
+	{
+		const int32 Px = X + (i - 1) * Step, Py = Y + (j - 1) * Step;
+		H[j * W + i] = Outside(Px, Py) ? float(Land.Map()->Outland(Px, Py)) : Land.Sample(Px, Py);
+	}
 	FRvMesh M;
 	const int32 Count = N * N + 4 * N;
 	M.Positions.SetNumUninitialized(Count); M.Normals.SetNumUninitialized(Count); M.UVs.SetNumZeroed(Count); M.Colours.SetNumUninitialized(Count); M.More.SetNumUninitialized(Count);
@@ -1652,9 +1763,13 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 		const int32 K = j * N + i;
 		M.Positions[K] = FVector3f(i * Step * 100.f - Half, j * Step * 100.f - Half, *P * 100);
 		M.Normals[K] = FVector3f(P[-1] - P[1], P[-W] - P[W], 2.f * Step).GetUnsafeNormal();
-		const Cover C = Land.CoverAt(X + i * Step, Y + j * Step, *P);
+		const Vec2 At{double(X + i * Step), double(Y + j * Step)};
+		const bool bOut = Outside(At.x, At.y);
+		const Vec2 Like = bOut ? Land.Map()->Inland(At) : At;
+		Cover C = Land.CoverAt(Like.x, Like.y, *P);
+		if (bOut) C.town = 0; // No houses stand there, and no rivers run.
 		M.Colours[K] = Pack(C);
-		M.UVs[K] = FVector2f(C.jungle, float(1 - FMath::SmoothStep(8.0, 70.0, Land.RiverDistance(X + i * Step, Y + j * Step))));
+		M.UVs[K] = FVector2f(C.jungle, bOut ? 0.f : float(1 - FMath::SmoothStep(8.0, 70.0, Land.RiverDistance(At.x, At.y))));
 		M.More[K] = FVector4f(C.rock, C.marsh, C.snow, C.desert);
 		M.Box += M.Positions[K];
 	}
@@ -2236,6 +2351,29 @@ double ARvWorld::Surface(double X, double Y) const
 	return Water == Terrain::NO_WATER ? High : FMath::Max(High, Water);
 }
 
+/** Open grass near the place where the player begins, to measure grass from close by. */
+Vec2 ARvWorld::Meadow() const
+{
+	const Terrain& Land = Shared->World->land;
+	for (int32 i = 60; i < 6000; i++)
+	{
+		/* Outward in a spiral. */
+		const double Far = 9 * FMath::Sqrt(double(i)) * 6, a = i * 2.39996;
+		const Vec2 At{HomePlace.x + Far * FMath::Cos(a), HomePlace.y + Far * FMath::Sin(a)};
+		if (FMath::Max(FMath::Abs(At.x), FMath::Abs(At.y)) > REGION_HALF - 200) continue;
+		bool bGood = true;
+		for (int32 k = 0; k < 25 && bGood; k++)
+		{
+			const int32 X = FMath::RoundToInt(At.x) + (k % 5 - 2) * 14, Y = FMath::RoundToInt(At.y) + (k / 5 - 2) * 14;
+			const double Z = Land.Height(X, Y);
+			const auto C = Land.CoverAt(X, Y, Z);
+			bGood = C.sand < 0.1f && C.farm < 0.1f && C.rock < 0.1f && C.snow < 0.2f && C.desert < 0.1f && C.forest < 0.15f && C.town < 0.3f && Land.Kept(X, Y) < 100 && Land.Water(X, Y, Z) == Terrain::NO_WATER && FMath::Abs(Z - Land.Height(At.x, At.y)) < 4;
+		}
+		if (bGood) return At;
+	}
+	return HomePlace;
+}
+
 UStaticMesh* ARvWorld::PlantMesh(int32 Kind, bool bLight)
 {
 	if (bLight && PlantMeshes[Kind])
@@ -2323,6 +2461,9 @@ void ARvWorld::UpdateYear()
 	/* The last one is for grass and fields: fresh in spring and dull from autumn to spring. -RvNoGrassYear leaves them as in summer. */
 	static const bool bGrass = !FParse::Param(FCommandLine::Get(), TEXT("RvNoGrassYear"));
 	const double Wanted[4] = {Now.autumn, Now.bloom, 1 - Now.leaves, bGrass ? Now.bloom * 0.9 - FMath::Max(Now.autumn * 0.55, 1 - Now.leaves) : 0};
+	/* The pale sea at the horizon. -RvNoFarSea: dark blue there, as until version 35. */
+	static const bool bNoSea = FParse::Param(FCommandLine::Get(), TEXT("RvNoFarSea"));
+	if (bNoSea && SkyValues && ShownYear[0] < -1) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("FarSea"), 0.f); // Once in each world.
 	const TCHAR* Names[4] = {TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass")};
 	for (int32 k = 0; k < 4; k++) if (FMath::Abs(ShownYear[k] - Wanted[k]) > 0.004 && SkyValues)
 	{
@@ -2384,6 +2525,7 @@ void ARvWorld::UpdatePlants()
 			else
 			{
 				Part = AddInstances(PlantMesh(k, C.bLight), {});
+				if (bTreesFixed) KeepShadow(Part, EShadowCacheInvalidationBehavior::Static);
 				LightTree(Part, k);
 				/* Each kind ends at a distance of its own, measured from the camera to the tree: so woods get thinner instead of ending in a straight line, and there are fewer trees to draw. */
 				static const bool bSquares = FParse::Param(FCommandLine::Get(), TEXT("RvTreeSquares"));
@@ -2395,7 +2537,17 @@ void ARvWorld::UpdatePlants()
 		if (bool(Part->CastShadow) != Shades(C, k)) Part->SetCastShadow(Shades(C, k));
 		if (UStaticMesh* Mesh = PlantMesh(k, C.bLight); Part->GetStaticMesh() != Mesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
 		RvCheckPlaces(Part, C.Waiting[k]);
-		if (Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0) Part->BatchUpdateInstancesTransforms(0, C.Waiting[k], true, true, true);
+		if (!bSendAll && Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0)
+		{
+			/* A square that is asked again, for the leaves of other trees or after some months: most trees are as they were. */
+			const TArray<FTransform>& New = C.Waiting[k];
+			RvStretches(New.Num(), [&](int32 i) { FTransform Old; return !Part->GetInstanceTransform(i, Old, true) || !Old.Equals(New[i], 0.01); }, [&](int32 From, int32 Num) {
+				Part->BatchUpdateInstancesTransforms(From, TArray<FTransform>(&New[From], Num), true, false, true);
+				Sent += Num; Spared -= Num;
+			});
+			Spared += New.Num();
+		}
+		else if (Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0) Part->BatchUpdateInstancesTransforms(0, C.Waiting[k], true, true, true);
 		else { Part->ClearInstances(); Part->AddInstances(C.Waiting[k], false, true, false); }
 		C.Waiting[k].Empty();
 		NotYet(ERvPart::Plants);
@@ -2408,9 +2560,10 @@ void ARvWorld::UpdatePlants()
 	const int32 CX = FMath::FloorToInt((At.X + ROOT / 2) / CELL), CY = FMath::FloorToInt((At.Y + ROOT / 2) / CELL), Reach = FMath::CeilToInt((Eye < 0 ? Far : Far / 2.5) / CELL);
 	for (int32 Ring = 0; Ring <= Reach && BusyPlants < Most; Ring++)
 	{
-		for (int32 y = CY - Ring; y <= CY + Ring && BusyPlants < Most; y++) for (int32 x = CX - Ring; x <= CX + Ring && BusyPlants < Most; x++)
+		/* Only the edge of each ring: whole rows above and below, and the first and last square of those between. */
+		for (int32 y = CY - Ring; y <= CY + Ring && BusyPlants < Most; y++) for (int32 x = CX - Ring; x <= CX + Ring && BusyPlants < Most; x += Ring == 0 || FMath::Abs(y - CY) == Ring ? 1 : 2 * Ring)
 		{
-			if (FMath::Max(FMath::Abs(x - CX), FMath::Abs(y - CY)) != Ring || x < 0 || y < 0 || x >= CELLS || y >= CELLS) continue;
+			if (x < 0 || y < 0 || x >= CELLS || y >= CELLS) continue;
 			const int32 Key = y * CELLS + x;
 			if (Distance(Key) > Far) continue;
 			FRvCell& C = Cells.FindOrAdd(Key);
@@ -2538,6 +2691,30 @@ static float GrassNoise(double X, double Y)
 }
 static float GrassFbm(double X, double Y) { return GrassNoise(X, Y) * 0.5f + GrassNoise(X * 2.03 + 17.1, Y * 2.03 + 17.1) * 0.3f + GrassNoise(X * 4.1 + 5.7, Y * 4.1 + 5.7) * 0.2f; }
 
+/** Grass near the camera moves in the wind: those squares get M_GrassWind, which stands still again before 46 m. All others keep M_Grass and cost nothing extra. One square in each frame changes, so there is no long frame. */
+void ARvWorld::BlowGrass()
+{
+	if (!WindMaterial) return;
+	const double Up = FMath::Max(0.0, ViewPoint.Z - Shared->World->land.Height(FMath::Clamp(ViewPoint.X, -15900.0, 15900.0), FMath::Clamp(ViewPoint.Y, -15900.0, 15900.0)));
+	for (FRvTuft& T : Tufts)
+	{
+		if (T.Cell.X == MAX_int32) continue;
+		const double Dx = FMath::Max(0.0, FMath::Abs(T.Cell.X * 32.0 + 16 - ViewPoint.X) - 16), Dy = FMath::Max(0.0, FMath::Abs(T.Cell.Y * 32.0 + 16 - ViewPoint.Y) - 16);
+		/* On from 52 m and off after 64 m, so that a square at the edge does not change to and fro. The land may be 6 m higher there. */
+		const double Far = FVector(Dx, Dy, FMath::Max(0.0, Up - 6)).Size();
+		const bool bBlows = !bStill && Far < (T.bBlows ? 64 : 52);
+		if (bBlows == T.bBlows) continue;
+		T.bBlows = bBlows;
+		bool bAny = false;
+		for (int32 k = 0; k < RvGrasses; k++) if (T.Parts[k])
+		{
+			T.Parts[k]->SetMaterial(0, bBlows ? WindMaterial.Get() : GrassMeshes[k]->GetMaterial(0));
+			bAny = true;
+		}
+		if (bAny) return;
+	}
+}
+
 /** Patches of grass around a low camera: short and long grass, flowers, and weeds beside roads and tracks. */
 void ARvWorld::UpdateGrass()
 {
@@ -2553,12 +2730,13 @@ void ARvWorld::UpdateGrass()
 		{
 			auto& Part = T.Parts[k];
 			if (!Part && Done.Tufts[k].IsEmpty()) continue;
-			if (!Part) { Part = AddInstances(GrassMeshes[k], {}); Part->SetCastShadow(false); Part->bAffectDistanceFieldLighting = false; Part->SetVisibleInRayTracing(false); }
+			if (!Part) { Part = AddInstances(GrassMeshes[k], {}); Part->SetCastShadow(false); Part->bAffectDistanceFieldLighting = false; Part->SetVisibleInRayTracing(false); if (T.bBlows) Part->SetMaterial(0, WindMaterial); }
 			Part->ClearInstances();
 			RvCheckPlaces(Part, Done.Tufts[k]);
 			Part->AddInstances(Done.Tufts[k], false, true, false);
 		}
 	}
+	BlowGrass();
 	const FVector2D Eye(FMath::Clamp(ViewPoint.X, -15900.0, 15900.0), FMath::Clamp(ViewPoint.Y, -15900.0, 15900.0));
 	if (ViewPoint.Z - Shared->World->land.Height(Eye.X, Eye.Y) > 130) return;
 	const FIntPoint Middle(FMath::FloorToInt(Eye.X / SQUARE), FMath::FloorToInt(Eye.Y / SQUARE));

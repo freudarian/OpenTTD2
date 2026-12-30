@@ -11,6 +11,7 @@
 #ifdef _WIN32
 #	include <io.h>
 #else
+#	include <cerrno>
 #	include <unistd.h>
 #endif
 
@@ -347,6 +348,11 @@ bool WholeSave(const std::vector<uint8_t> &bytes)
 		parts.insert(name);
 		land += name == "land";
 	}
+	/* The version has no seal. A file of a newer game counts as whole, so that nobody writes over it. */
+	const uint64_t version = WholeAt(bytes, 8, 4);
+	SaveCard card;
+	std::string problem;
+	if (version > 1000 || (version <= SAVE_VERSION && !ReadCard(bytes, card, problem))) return false;
 	/* A file that ends between two parts has only good seals. The land comes last. */
 	return land == LAND_PARTS && parts.contains("map ") && parts.contains("own ");
 }
@@ -372,7 +378,7 @@ bool WriteWhole(const std::filesystem::path &file, const std::vector<uint8_t> &b
 #ifdef _WIN32
 	if (good) good = _commit(_fileno(out)) == 0;
 #else
-	if (good) ::fsync(fileno(out)); // Some places can't do it, and the file is compared below.
+	if (good) good = ::fsync(fileno(out)) == 0 || errno == EINVAL || errno == ENOSYS || errno == ENOTSUP; // Some places can't do it, and the file is compared below.
 #endif
 	if (out && std::fclose(out) != 0) good = false;
 	if (!good) return fail("The game could not be saved. Is the disk full, or may Riverfold not write there?");

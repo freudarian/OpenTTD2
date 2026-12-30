@@ -259,7 +259,7 @@ bool Run::Shift(const Level &level, Network &after, std::set<uint32_t> &moved) c
 		if (auto n = nodes.find(e->b); n != nodes.end()) e->z.back() = n->second;
 	}
 	for (auto &e : made) { bool same = true; const Edge &old = *this->net.GetEdge(e->id); for (size_t i = 0; i < old.z.size(); i++) same &= old.z[i] == e->z[i]; if (same) continue; moved.insert(e->id); after.Replace(e); }
-	for (auto &[id, z] : nodes) { auto n = std::make_shared<Node>(*after.GetNode(id)); n->p.z = z; after.nodes[id] = n; }
+	for (auto &[id, z] : nodes) { auto n = std::make_shared<Node>(*after.GetNode(id)); n->p.z = z; after.nodes.Change(id) = n; }
 	return true;
 }
 
@@ -306,7 +306,7 @@ std::string Run::Apply(const Level &level, Network &after, std::vector<uint32_t>
 			if (after.GetNode(node)->p.z == z) continue;
 			auto n = std::make_shared<Node>(*after.GetNode(node));
 			n->p.z = z;
-			after.nodes[node] = n;
+			after.nodes.Change(node) = n;
 		}
 		after.Replace(now);
 		moved.insert(l.edge);
