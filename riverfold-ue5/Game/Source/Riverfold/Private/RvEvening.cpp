@@ -101,7 +101,10 @@ void URvEvening::Init()
 	RvKeepLoud(false);
 	Game->Likes(GRvTaste);
 	if (bTest) Game->together.save_every = 0;
-	if (FParse::Param(Line, TEXT("RvRegion")))
+	FString Open;
+	/* For tests: -RvOpen=NAME opens that saved game of the test folder at once. */
+	if (FParse::Value(Line, TEXT("RvOpen="), Open)) { Game->Start(); Game->Load(TCHAR_TO_UTF8(*Open)); }
+	else if (FParse::Param(Line, TEXT("RvRegion")))
 	{
 		/* The test region has no towns and no money, and can't be saved. */
 		Game->together.Begin(std::make_unique<rv::World>(20261226, ManyThreads));
@@ -127,6 +130,15 @@ bool URvEvening::Runs() const { return Game && Game->Now() && Game->Steady() && 
 void URvEvening::Look()
 {
 	if (!Game) return;
+	/* The log tells which saved game each world came from, and which games the list holds. */
+	static uint32 Told = 0;
+	if (Game->Now() && Game->Number() != Told)
+	{
+		Told = Game->Number();
+		FString List;
+		for (const rvui::SavedGame& Each : Game->Saves()) List += FString(UTF8_TO_TCHAR(Each.file.c_str())) + TEXT("; ");
+		UE_LOG(LogTemp, Display, TEXT("Riverfold world %u from \"%s\", day %d of %d. Saved games: %s"), Told, UTF8_TO_TCHAR(Game->From().c_str()), Game->Now()->Money() ? int32(Game->Now()->Money()->Today().day) : 0, Game->Now()->Money() ? int32(Game->Now()->Money()->Today().year) : 0, *List);
+	}
 	const rvui::GameLoop::State Is = Game->Is();
 	Now.bMenu = Game->InMenu();
 	Now.bCovers = Is.covers || !Game->Now();
