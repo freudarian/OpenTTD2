@@ -908,6 +908,11 @@ static void Docks()
 		const WorksLook look = BuildDock(d, {}), again = BuildDock(d, {});
 		CHECK(look.still.size() == again.still.size() && look.still.size() > 60 && look.still.size() < 3500, "A dock has %zu pieces", look.still.size());
 		for (const Placement &p : look.still) CHECK(p.frame.o.x <= .01 && p.frame.o.x > -d.deep - .01 && std::abs(p.frame.o.y) <= d.length / 2 + .01, "%s of a dock is outside", PieceAt(p.piece).name.c_str());
+		/* With land around it: what grows stands outside its walls and on the ground, and nothing else does. */
+		d.ground = [&](double x, double) { return x < -d.deep + d.shore ? -.3 : -.3 - (x + d.deep - d.shore) * .5; };
+		int wild = 0;
+		for (const Placement &p : BuildDock(d, {}).still) if (p.frame.o.x < -d.deep || std::abs(p.frame.o.y) > d.length / 2 + .01) { wild++; CHECK(std::abs(p.frame.o.z - d.ground(p.frame.o.x, p.frame.o.y)) < .05 && p.frame.o.z < 0, "%s beside a dock floats", PieceAt(p.piece).name.c_str()); }
+		CHECK(wild > 10 && wild < 200, "%d plants and stones around a dock", wild);
 		size_t count = 0;
 		for (double work : {0.0, 3.0, 35.0}) {
 			std::vector<Placement> cranes;
@@ -1873,6 +1878,39 @@ static void Verges()
 	for (int i = piece::FIELD_HEDGE; i <= piece::TALL_LAMP; i++) CHECK(kinds[i] > 0, "%s is never used", PieceAt(i).name.c_str());
 }
 
+static void Ditches()
+{
+	int parts = 0, wet = 0, all = 0;
+	for (int k = 0; k < 240; k++) {
+		/* Level, going up, and leaning to one side. */
+		const double up = k % 3 == 1 ? .02 : 0, lean = k % 3 == 2 ? .4 : 0;
+		auto ground = [&](double x, double y) { return 5 + x * lean + y * up; };
+		DitchArt a;
+		a.length = 20 + k * 2; a.half = k % 2 ? 1 : 1.1; a.lift = .05; a.seed = k; a.clime = static_cast<Clime>(k / 3 % 4); a.dry = k / 12 % 2; a.ground = ground;
+		const double side = k / 24 % 2 ? 1 : -1;
+		a.along = [&](double s) { Frame f; f.o = {4 * side, s, 0}; f.x = {side, 0, 0}; f.y = {0, side, 0}; return f; };
+		a.taken = [&](double, double y, double room) { return std::abs(y - 60) < room + 4; };
+		const Ditch d = BuildDitch(a), same = BuildDitch(a);
+		CHECK(d.points.size() == same.points.size() && d.plants.size() == same.plants.size(), "Another ditch the second time");
+		if (lean > 0 || (a.clime == Clime::Hot && a.dry)) { CHECK(d.points.empty(), "A ditch on a slope or in the desert"); continue; }
+		CHECK(a.clime != Clime::Toy || d.plants.empty(), "Reeds in the toy world");
+		all++;
+		parts += !d.parts.empty();
+		for (const auto &[from, to] : d.parts) CHECK(to - from >= 18 && from >= 0 && to <= a.length + 1e-6 && (to < 56 || from > 64), "A ditch from %.1f to %.1f", from, to);
+		for (const DitchPoint &p : d.points) {
+			const double h = p.at.z - ground(p.at.x, p.at.y);
+			CHECK(h > -.08 && h < .32 && p.up.z > .7 && std::abs(std::abs(p.at.x) - 4) <= a.half + 1e-6, "A ditch %.2f m above the land", h);
+			CHECK(up == 0 || p.wet < .05, "Water stands on a slope");
+			wet += p.wet > .5;
+		}
+		for (size_t i = 0; i < d.triangles.size(); i += 3) {
+			const V3 p = d.points[d.triangles[i]].at, q = d.points[d.triangles[i + 1]].at, r = d.points[d.triangles[i + 2]].at;
+			CHECK(Cross(q - p, r - p).z > 0, "A ditch looks down");
+		}
+	}
+	CHECK(parts > all * 2 / 3 && wet > 300, "%d of %d with a ditch, %d wet places", parts, all, wet);
+}
+
 /** From far away the game leaves out loose straw. What is below it must be a closed roof. */
 static void Thatched()
 {
@@ -2053,6 +2091,7 @@ int main()
 	Builds();
 	Fences();
 	Verges();
+	Ditches();
 	StreetLamps();
 	Boarding();
 	Thatched();

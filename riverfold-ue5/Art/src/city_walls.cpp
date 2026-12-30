@@ -476,10 +476,96 @@ void TowerRoof(Shape &s)
 	s.Bar({0, 0, 6.3}, {0, 0, 7.0}, .02, .015, 6, Gilt);
 }
 
+/** A painting on a bare wall: 6 m wide and 8 m high, a little faded. Layers of flat shapes, each a few millimetres before the last. */
+struct Mural {
+	Shape &s;
+	double x = .112;
+	static Paint Colour(uint32_t hex) { return Made(Surface::Plaster, hex, .95); }
+	void Poly(std::initializer_list<V3> p, uint32_t hex) { this->Poly(std::vector<V3>(p), hex); }
+	/** Convex, counted from the right as one looks at the wall. Either way round is fine. */
+	void Poly(std::vector<V3> p, uint32_t hex)
+	{
+		this->x += .004;
+		double area = 0;
+		for (size_t i = 0; i < p.size(); i++) { const V3 a = p[i], b = p[(i + 1) % p.size()]; area += a.y * b.z - b.y * a.z; }
+		if (area < 0) std::reverse(p.begin(), p.end());
+		for (V3 &q : p) q = {this->x, std::clamp(q.y, -2.9, 2.9), std::clamp(q.z, .1, 7.9)};
+		for (size_t i = 1; i + 1 < p.size(); i++) if (std::abs((p[i].y - p[0].y) * (p[i + 1].z - p[0].z) - (p[i + 1].y - p[0].y) * (p[i].z - p[0].z)) > 1e-7) this->s.Tri(p[0], p[i], p[i + 1], Colour(hex));
+	}
+	void Rect(double y0, double y1, double z0, double z1, uint32_t hex) { this->Poly({{0, y0, z0}, {0, y1, z0}, {0, y1, z1}, {0, y0, z1}}, hex); }
+	void Disc(double y, double z, double ry, double rz, uint32_t hex, int n = 20) { std::vector<V3> p; for (int i = 0; i < n; i++) p.push_back({0, y + ry * std::cos(i * 2 * Pi / n), z + rz * std::sin(i * 2 * Pi / n)}); this->Poly(p, hex); }
+	void Line(double y0, double z0, double y1, double z1, double w, uint32_t hex) { const double l = std::hypot(y1 - y0, z1 - z0), a = -(z1 - z0) / l * w / 2, b = (y1 - y0) / l * w / 2; this->Poly({{0, y0 + a, z0 + b}, {0, y1 + a, z1 + b}, {0, y1 - a, z1 - b}, {0, y0 - a, z0 - b}}, hex); }
+	/** A hill over the whole width. */
+	void Hill(double z, double high, double phase, double long_, uint32_t hex)
+	{
+		this->x += .004;
+		constexpr int N = 24;
+		auto at = [&](int i) { return std::clamp(z + high * std::sin(i * 6.0 / N * long_ + phase), .1, 7.9); };
+		for (int i = 0; i < N; i++) { const double a = -2.9 + 5.8 * i / N, b = -2.9 + 5.8 * (i + 1) / N; this->s.Quad({this->x, a, .1}, {this->x, b, .1}, {this->x, b, at(i + 1)}, {this->x, a, at(i)}, Colour(hex)); }
+	}
+};
+
+void PaintWall(Shape &s, int which)
+{
+	Mural m{s};
+	s.Box({.08, -3, 0}, {.112, 3, 8}, Mural::Colour(0xEFE3CB), .006);
+	if (which == 0) {
+		/* A train at sunrise. */
+		m.Rect(-2.9, 2.9, 3.0, 7.9, 0xF0C48A); m.Rect(-2.9, 2.9, 5.4, 7.9, 0xE9A978); m.Rect(-2.9, 2.9, 6.9, 7.9, 0xD98C72);
+		for (int i = 0; i < 9; i++) { const double a = Pi * (i + .5) / 9; m.Poly({{0, .6, 4.2}, {0, .6 + 5 * std::cos(a - .08), 4.2 + 5 * std::sin(a - .08)}, {0, .6 + 5 * std::cos(a + .08), 4.2 + 5 * std::sin(a + .08)}}, 0xF6D9A2); }
+		m.Disc(.6, 4.3, 1.25, 1.25, 0xFBEBC2);
+		m.Hill(3.9, .45, .6, 1.1, 0x7FA08E); m.Hill(3.1, .35, 2.4, 1.3, 0x5F8A72); m.Hill(2.0, .08, 0, .5, 0x9DB368);
+		m.Rect(-2.9, 2.9, 1.15, 1.35, 0x5B4A3E);
+		for (int i = 0; i < 12; i++) m.Rect(-2.8 + i * .5, -2.62 + i * .5, .95, 1.15, 0x7A5E48);
+		/* The locomotive and two coaches. */
+		m.Rect(.5, 2.3, 1.75, 2.55, 0x2F6B5E); m.Rect(.3, 1.05, 1.75, 3.05, 0x2F6B5E); m.Rect(.2, 1.15, 3.05, 3.2, 0xB5462F); m.Rect(.5, .85, 2.35, 2.85, 0xF3E3B8);
+		m.Rect(1.95, 2.15, 2.55, 3.1, 0x3A3F45); m.Rect(1.88, 2.22, 3.1, 3.2, 0xD9A23C); m.Disc(1.5, 2.6, .17, .2, 0xD9A23C);
+		for (double y : {.6, 1.15, 1.7, 2.15}) { m.Disc(y, 1.62, .27, .27, 0xB5462F, 14); m.Disc(y, 1.62, .11, .11, 0xF3E3B8, 8); }
+		for (int i = 0; i < 2; i++) { const double y = -1.35 - i * 1.6; m.Rect(y, y + 1.45, 1.75, 2.75, i ? 0x3F6F9A : 0xB5462F); m.Rect(y - .05, y + 1.5, 2.75, 2.9, 0xEFE3CB); for (int k = 0; k < 3; k++) m.Rect(y + .15 + k * .44, y + .45 + k * .44, 2.15, 2.55, 0xF3E3B8); for (double q : {.3, 1.1}) m.Disc(y + q, 1.6, .2, .2, 0x3A3F45, 12); }
+		for (int i = 0; i < 6; i++) m.Disc(1.85 - i * .72, 3.5 + i * .24, .3 + i * .09, .26 + i * .06, i % 2 ? 0xF7EEDC : 0xFFFAEE, 16);
+	} else if (which == 1) {
+		/* A heron in the evening. */
+		m.Rect(-2.9, 2.9, .1, 7.9, 0x5F9AA0); m.Rect(-2.9, 2.9, 5.2, 7.9, 0x4A7F8E);
+		m.Disc(.7, 5.4, 1.7, 1.7, 0xF3E3B8, 28);
+		m.Hill(2.6, .2, 1, 1.2, 0x3F6F6A); m.Rect(-2.9, 2.9, .1, 1.7, 0x86B5B2);
+		for (int i = 0; i < 7; i++) m.Rect(-2.6 + (i * 37 % 41) * .1, -1.6 + (i * 37 % 41) * .1, .35 + i * .19, .41 + i * .19, 0xCFE3DA);
+		m.Line(-.2, 1.0, -.1, 3.0, .09, 0x4A4F58); m.Line(.35, 1.0, .25, 3.0, .09, 0x4A4F58);
+		m.Poly({{0, -1.75, 2.75}, {0, -.4, 2.9}, {0, .75, 3.35}, {0, 1.0, 3.95}, {0, .55, 4.25}, {0, -.35, 3.95}, {0, -1.2, 3.35}}, 0xE8EEF0);
+		m.Poly({{0, -1.95, 2.65}, {0, -.3, 3.05}, {0, .35, 3.55}, {0, -.1, 3.85}, {0, -1.05, 3.4}}, 0x6B8CA8);
+		m.Line(.7, 3.9, 1.15, 4.7, .3, 0xE8EEF0); m.Line(1.15, 4.65, .75, 5.35, .25, 0xE8EEF0); m.Line(.75, 5.3, 1.0, 5.95, .22, 0xE8EEF0);
+		m.Disc(1.12, 6.05, .34, .22, 0xE8EEF0, 14); m.Poly({{0, 1.35, 6.17}, {0, 2.5, 5.9}, {0, 1.35, 5.92}}, 0xE0982F); m.Poly({{0, 1.2, 6.2}, {0, .3, 6.4}, {0, .35, 6.2}, {0, 1.1, 6.08}}, 0x33404E); m.Disc(1.2, 6.08, .05, .05, 0x33404E, 8);
+		for (int i = 0; i < 12; i++) { const double y = i < 6 ? -2.75 + i * .22 : 1.65 + (i - 6) * .22, z = 2.6 + (i * 53 % 17) * .14, lean = ((i * 29 % 11) - 5) * .05; m.Line(y, .2, y + lean, z, .07, 0x3E6B45); if (i % 2) m.Disc(y + lean, z + .25, .1, .34, 0x7A4E30, 10); }
+	} else if (which == 2) {
+		/* Balloons over the fields. */
+		m.Rect(-2.9, 2.9, .1, 7.9, 0xA9CBD3); m.Rect(-2.9, 2.9, 2.0, 4.2, 0xD9E3D3);
+		for (const V3 &c : {V3{-1.9, 6.9, 1}, V3{1.7, 4.1, .8}, V3{-2.0, 3.6, .7}}) for (int i = 0; i < 3; i++) m.Disc(c.x + (i - 1) * .5 * c.z, c.y + (i == 1 ? .14 : 0), .45 * c.z, .28 * c.z, 0xFAF4E6, 14);
+		m.Hill(1.9, .25, .4, 1.1, 0x8FB06A); m.Hill(1.25, .2, 2.2, 1.0, 0xD9B45A); m.Hill(.75, .15, 4, 1.2, 0x5F8F57);
+		struct B { double y, z, r; uint32_t a, b; };
+		for (const B &b : {B{-.7, 5.6, 1.45, 0xC2473A, 0xF3E3B8}, B{1.75, 6.35, .85, 0x2F7F8A, 0xF0C04A}, B{1.25, 3.3, .7, 0xE0982F, 0x7A4E7E}}) {
+			m.Poly({{0, b.y - b.r * .8, b.z - b.r * .55}, {0, b.y + b.r * .8, b.z - b.r * .55}, {0, b.y + b.r * .2, b.z - b.r * 1.35}, {0, b.y - b.r * .2, b.z - b.r * 1.35}}, b.a);
+			m.Disc(b.y, b.z, b.r, b.r, b.a, 28); m.Disc(b.y, b.z, b.r * .68, b.r, b.b, 24); m.Disc(b.y, b.z, b.r * .3, b.r, b.a, 20);
+			for (double k : {-1.0, 1.0}) m.Line(b.y + k * b.r * .18, b.z - b.r * 1.35, b.y + k * b.r * .13, b.z - b.r * 1.7, .035, 0x5B4A3E);
+			m.Rect(b.y - b.r * .18, b.y + b.r * .18, b.z - b.r * 2.0, b.z - b.r * 1.68, 0x8A5A2E);
+		}
+	} else {
+		/* Flowers as high as a house. */
+		m.Rect(-2.9, 2.9, .1, 7.9, 0xF0D9A8); m.Hill(1.0, .2, 1, .8, 0x7FA35A);
+		struct F { double y, z, r; uint32_t petal, heart; int n; };
+		for (const F &q : {F{-1.4, 5.9, 1.15, 0xC2473A, 0xF0C04A, 8}, F{1.35, 6.5, .95, 0x3F7F9A, 0xF7EEDC, 10}, F{.35, 3.9, 1.05, 0xE0802F, 0x7A4E30, 9}, F{-2.0, 3.2, .6, 0x9A5A8A, 0xF0C04A, 7}, F{2.1, 3.4, .62, 0xD9A0A8, 0xC2473A, 8}}) {
+			m.Line(q.y * .6, .5, q.y, q.z, .13, 0x4E7F45);
+			for (double k : {-1.0, 1.0}) { const double lz = .5 + (q.z - .5) * (k < 0 ? .38 : .55), ly = q.y * (.6 + .4 * (lz - .5) / (q.z - .5)); m.Poly({{0, ly, lz}, {0, ly + k * .5, lz + .18}, {0, ly + k * .95, lz + .62}, {0, ly + k * .35, lz + .5}}, 0x5F9450); }
+			for (int i = 0; i < q.n; i++) { const double a = 2 * Pi * i / q.n, c = std::cos(a), d = std::sin(a), w = q.r * 2.2 / q.n; m.Poly({{0, q.y, q.z}, {0, q.y + c * q.r * .6 - d * w, q.z + d * q.r * .6 + c * w}, {0, q.y + c * q.r, q.z + d * q.r}, {0, q.y + c * q.r * .6 + d * w, q.z + d * q.r * .6 - c * w}}, q.petal); }
+			m.Disc(q.y, q.z, q.r * .3, q.r * .3, q.heart, 16);
+		}
+		m.Disc(-.4, 1.6, .22, .2, 0xC2473A, 12); m.Disc(-.4, 1.6, .05, .2, 0x33404E, 8);
+	}
+}
+
 } // namespace
 
 void MakeCityWall(Shape &s, int i)
 {
+	if (i >= piece::MURAL_TRAIN && i <= piece::MURAL_FLOWERS) { PaintWall(s, i - piece::MURAL_TRAIN); return; }
 	if (i >= piece::CITY_WALL && i < piece::CITY_WALL + 12) { Upper(s, (i - piece::CITY_WALL) / 4, (i - piece::CITY_WALL) % 4); return; }
 	if (i >= piece::BASE_BLANK && i < piece::BASE_BLANK + 5) { Base(s, i - piece::BASE_BLANK); return; }
 	if (i >= piece::CITY_CORNER && i < piece::CITY_CORNER + 4) { Corner(s, i - piece::CITY_CORNER); return; }

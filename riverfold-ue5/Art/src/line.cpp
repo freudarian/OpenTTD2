@@ -850,12 +850,61 @@ static BridgeLook BuildPart(const BridgeArt &b, bool first, bool last)
 	return out;
 }
 
+/** The stone in the bank on which an end of a bridge rests. */
+static void AddHeads(const BridgeArt &b, BridgeLook &out)
+{
+	constexpr double UNDER = .5, HIGH = 2.2, MOST = 14;
+	const double half = b.half > 0 ? b.half : BridgeHalf(b.road), mid = (b.from + b.to) / 2;
+	const V3 white{1, 1, 1};
+	for (double way : {1.0, -1.0}) {
+		const double s0 = way > 0 ? b.from : b.to, most = std::min(MOST, std::abs(mid - s0) - 2);
+		auto level = [&](double s) { Frame f = b.along(s); f.x = Norm({f.x.x * way, f.x.y * way, 0}); f.z = {0, 0, 1}; f.y = Cross(f.z, f.x); return f; };
+		auto gap = [&](const Frame &f) { return f.o.z - b.ground(f.o.x, f.o.y); };
+		/* How far it goes in: to where the land lies low enough. */
+		double run = 0;
+		while (run < most && gap(level(s0 + way * run)) < HIGH) run += .5;
+		if (run >= most || run < .5 || (b.free && !b.free(s0 + way * run))) continue;
+		Random r(static_cast<uint64_t>(std::abs(std::lround(level(s0).o.x * 7) + std::lround(level(s0).o.y * 13))) + 5);
+		auto wall = [&](Frame f, double wide) {
+			double low = 1e9;
+			for (double y : {-.5, 0.0, .5}) { const V3 q = f.At({.2, y * wide, 0}); low = std::min(low, b.ground(q.x, q.y)); }
+			const double down = f.o.z - low + .5;
+			if (down > .65 && down < 9) out.still.push_back({piece::CITY_FOOT, f, 1, white, {1, wide / CITY_BAY, down / 2}});
+		};
+		const Frame front = level(s0 + way * run).Moved({0, 0, -UNDER});
+		const int across = std::max(1, static_cast<int>(std::lround(half * 2 / 3.0)));
+		const double one = (half * 2 - .3) / across;
+		for (int i = 0; i < across; i++) wall(front.Moved({0, (i - (across - 1) / 2.0) * one, 0}), one);
+		const int long_ = std::max(1, static_cast<int>(std::lround(run / 2.4)));
+		for (int i = 0; i < long_; i++) for (double k : {-1.0, 1.0}) wall(level(s0 + way * run * (i + .5) / long_).Moved({0, k * (half - .16), -UNDER}).Turned(k * Pi / 2), run / long_ * 1.04);
+		/* Boulders at its foot, and what grows between them where the sun comes. */
+		for (int i = 0; i < 5; i++) {
+			const double y = r.In(-1, 1) * (half + 1.4);
+			Frame f = front.Moved({r.In(.5, 1.7), y, 0}).Turned(r.In(0, 2 * Pi));
+			const double z = b.ground(f.o.x, f.o.y);
+			if (front.o.z - z > 4) continue;
+			f.o.z = z - .05;
+			out.still.push_back({std::abs(y) > half - .6 ? (r.Chance(.5) ? piece::FERN : piece::BUSH) : piece::ROCKS, f, std::abs(y) > half - .6 ? r.In(.6, 1.1) : r.In(.35, .7), white, white});
+		}
+		for (double k : {-1.0, 1.0}) if (r.Chance(.75)) {
+			Frame f = level(s0 + way * run * r.In(.35, .8)).Moved({0, k * (half + r.In(.6, 1.1)), 0}).Turned(r.In(0, 6));
+			f.o.z = b.ground(f.o.x, f.o.y) - .05;
+			out.still.push_back({r.Chance(.5) ? piece::BUSH : piece::FERN, f, r.In(.7, 1.1), white, white});
+		}
+	}
+}
+
 BridgeLook BuildBridge(const BridgeArt &b)
 {
 	using Style = BridgeArt::Style;
 	/* Only bridges on pillars can have a gap. */
-	if (b.gaps.empty() || b.style > Style::Concrete) return BuildPart(b, true, true);
 	BridgeLook out;
+	if (b.heads && b.ground) AddHeads(b, out);
+	if (b.gaps.empty() || b.style > Style::Concrete) {
+		BridgeLook look = BuildPart(b, true, true);
+		look.still.insert(look.still.end(), out.still.begin(), out.still.end());
+		return look;
+	}
 	double from = b.from;
 	for (size_t i = 0; i <= b.gaps.size(); i++) {
 		const bool last = i == b.gaps.size();

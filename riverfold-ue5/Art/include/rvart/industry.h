@@ -78,6 +78,7 @@ struct WorksArt {
 	V3 goods = Rgb(0x2A2B2E); ///< Colour of what lies on its heaps and belts.
 	Clime clime = Clime::Mild; ///< Of the map: logs and dark wooden roofs in the north, and pale blocks with flat or round roofs in the dry south.
 	bool dry = true;          ///< Only for Hot: false where jungle grows. Then boards and thatch.
+	bool settled = false;     ///< Stones before a gate that stand above the land get walls around them, as a place to load. Needs `ground`.
 	bool varied = false;      ///< Every industry gets its own shapes, colours and small things. The game should set it.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land in the world, for the small things. Empty: as high as the nearest part.
 };

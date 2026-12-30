@@ -41,6 +41,7 @@ struct Berth {
 	bool Lay() const { return this->yard && this->bay == LAY; }
 	double Length() const { return this->to - this->from; }
 	double Distance(Vec2 p) const;
+	bool operator==(const Berth &) const = default;
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.kind, s.edge, s.from, s.to, s.side); a.Pairs(s.line); a.Since(2, s.yard); a.Since(2, s.bay); a.Since(3, s.rails); }
 };
 
@@ -79,6 +80,7 @@ struct Slab {
 	/** The building: middle of its floor, and the direction of its front. Only when hall is not -1. */
 	Vec3 HallAt() const;
 	Vec2 HallFront() const;
+	bool operator==(const Slab &) const = default;
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.station, s.left, s.right, s.width, s.z, s.hall, s.stairs); a.Pairs(s.line); a.Since(2, s.bays); a.Since(2, s.dock); a.Since(2, s.shore); a.Since(2, s.rig); a.Since(2, s.field); a.Since(2, s.door); a.Since(2, s.door_way); a.Since(2, s.roof); a.Since(2, s.cover); a.Since(3, s.rails); }
 };
 

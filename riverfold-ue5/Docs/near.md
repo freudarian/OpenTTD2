@@ -15,6 +15,7 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoBanks` | jetties, beach huts, reeds, stones, plants, anglers, small boats | any water, below 380 m |
 | `-RvNoFences` | posts and wires (rails in the north and the toy world) on both sides of a track through fields | `FencesOf`, below 420 m |
 | `-RvNoVerges` | hedges, walls, wild flowers and rows of trees along country roads; trees and lamps along avenues outside towns; rails, posts and lamps along highways | `Verges`, below 900 m; any road between two towns |
+| `-RvNoDitches` | ditches beside tracks, below 420 m, and beside country roads, avenues and highways, together with their verges. Needs the new material `M_Ditch` (`dev.sh assets`) | `Ditches` and `Verges`; a level road between two towns. One mesh for each piece of line |
 | `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
 | `-RvNoNature` | sounds of animals, small waves, reeds and road works close to the camera | a beach or reeds below 80 m; a farm that works |
@@ -132,6 +133,12 @@ Counted without Unreal, with `COUNT=` of `Game/Check` (see `count.cpp`), in two 
 | south, village | 6,011 | 5,952 | 5,517 | 307,000 | 364,000 | 290,000 |
 | south, farms | 6,973 | 6,611 | 6,056 | 341,000 | 395,000 | 319,000 |
 | south, harbour | 4,778 | 4,550 | 4,174 | 232,000 | 268,000 | 219,000 |
+| north, city | 11,217 | 11,760 | 10,922 | 255,000 | 273,000 | 256,000 |
+| north, village | 13,197 | 13,734 | 12,560 | 281,000 | 300,000 | 276,000 |
+| north, farms | 10,915 | 11,372 | 10,412 | 227,000 | 243,000 | 225,000 |
+| north, harbour | 6,126 | 6,374 | 5,616 | 115,000 | 123,000 | 108,000 |
+| toy world, city | 11,585 | 12,230 | 11,274 | 272,000 | 292,000 | 278,000 |
+| toy world, village | 14,808 | 15,463 | 14,040 | 333,000 | 354,000 | 331,000 |
 
 In the picture itself (60 degrees, 3440 x 1440) a mild city has 3% more pieces at 30 and 100 m, and 3 to 7% more triangles that are large enough to be drawn. In the south a village has 40 to 60% more pieces up to 500 m, because its houses stand on posts and have galleries, but never more than 2,200. The north and the toy world were not counted. All of it is an estimate of work, not of milliseconds.
 
@@ -247,6 +254,34 @@ The first `costs` run (version 33): trees cost about 5 ms in the flight, of whic
 The full run has one more new row, "the land in one colour": what the colours of the land (`M_Land`) cost at most. Above 0.5 ms it is worth to make that material cheaper; that can be done without changing a pixel.
 
 A word that saves at least 0.3 ms, more than the first line of the table calls noise, and that nobody sees in the pictures becomes the standard in `DefaultEngine.ini` or `RvScreen.cpp`. None of this was built or measured in Unreal when it was written.
+
+### Work that nobody sees, for version 36
+
+The same picture with less work: no fewer trees, no lower sharpness, no weaker light or shadows. All of it is on, and each has a switch for the way of version 35. None of it was measured in Unreal when it was written.
+
+| Word in the table, switch | What version 35 did | Now |
+| --- | --- | --- |
+| `ground`, `-RvAllLand` | every pixel of the land worked out fields, pastures, marsh, rock and fine blades, and the sea its waves, also where none of it shows | only what shows. The colours are the same to the last digit in 600,000 places (`Game/Check/far/same.sh`), with half the random numbers for land beyond 300 m (197 to 100 a pixel), and 36 instead of 68 for the far sea. Lamps and windows are left out where there are none, and windows by day |
+| `again`, `-RvSendAll` | when one house changed, all pieces of its square were put again; when one wagon moved, all pieces of its kind; and a square of trees that was asked again sent every tree; and when any station changed, every square with a platform or yard was worked out again. What is put again gets a new shadow | only pieces that changed or moved, and only squares with a platform of a station that changed or within 60 m of the change |
+| `hidden`, `-RvAllDrawn` | platforms, bodies of halls and the sea were drawn behind hills | the engine leaves out what is hidden. Roads, rivers and other things that move towards the camera are still always drawn |
+| `deck`, `-RvDeckAnew` | the material of bridges and high pavements moves a little towards the camera, so the engine drew their shadow anew in each frame | the shadow stands still and is kept ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine): "Rigid") |
+| `unseen` | all four together | |
+
+Three trials, off in play:
+
+| Word | What changes | What to look at |
+| --- | --- | --- |
+| `store` | `r.Shadow.Virtual.UseReceiverMaskDirectional=0`. Since 5.7 Unreal draws the moving part of the shadows anew in each frame and only where somebody sees it; before, it kept them. [Epic's forum](https://forums.unrealengine.com/t/constant-invalidation-of-vsm-dynamic-shadows-in-5-7-0/2686534) names this variable. It is the opposite of the row `seen` | nothing should differ |
+| `fixed` | tells the engine that trees never move ("Static"). My guess: a new square of trees then goes into the store of shadows at once | shadows that stay where a tree was, after a square changed or was cut |
+| `both` | the two together | as above |
+
+To measure: **`Scripts/dev.sh cheap unseen -RvOnly=ground+again+hidden+deck+unseen+store+fixed+both`**, about 17 minutes. In the first five rows a negative saving is good: that is what version 36 wins. The summer, the sun and most of the world stand still in this flight, so `again` helps play more than this number. `-RvNearLog` writes how many things a frame were sent again and how many were spared.
+
+Also worth a run, with the switch that is there since version 30: `-RvNearSlots`, the same idea for the small things near the camera.
+
+What to look for: shadows below bridges near and at 1 km; a platform or the sea that comes a frame late from behind a hill; wagons and cars without a smear when they stop; one new house in a town changes only itself; a station of another company has the right colour and style after a few seconds; a footbridge gets longer when a platform is added.
+
+Looked at and left alone: the search for squares of trees takes 3 millionths of a second (it now visits only the edge, as tidying); roads and tracks, the year and the seeing through do nothing when nothing changes.
 
 ### One session on Aurora
 
