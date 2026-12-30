@@ -605,6 +605,7 @@ std::vector<std::pair<uint32_t, bool>> WayAlong(const Network &net, const Hit &f
 	std::vector<Reached> all;
 	std::set<std::tuple<double, uint32_t, bool, int>> open;
 	std::set<std::pair<uint32_t, bool>> seen;
+	if (!net.GetEdge(from.edge) || !net.GetEdge(to.edge)) return {}; // Nothing was near enough, such as after a road was taken away.
 	for (bool forward : {true, false}) open.insert({0.0, from.edge, forward, -1});
 	int last = -1;
 	while (!open.empty() && last < 0) {
