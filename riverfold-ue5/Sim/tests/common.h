@@ -105,6 +105,8 @@ static bool SoundCanal(const World &w, const Edge &e, std::string &why)
 			if (e->kind == Kind::Road && (i * e->Spacing() < e->cut_a || i * e->Spacing() > e->Length() - e->cut_b)) continue;
 			double under = e->z[i] - w.land.Height(e->line[i].x, e->line[i].y);
 			const bool mouth = i + 1 < e->bridge.size() && (e->bridge[i + 1] == uint8_t(Bed::Tunnel) || (i > 0 && e->bridge[i - 1] == uint8_t(Bed::Tunnel))); // The hill begins there.
+			/* The same as above, seen from the other side: after a town has put a crossing in this road, its points lie up to a metre further on. */
+			if (mouth) for (double out : {-1.5, 1.5}) if (const double s = double(i) * e->Spacing() + out; s > 0 && s < e->Length() && e->On(s) == Bed::Ground) { const Vec2 q = e->path.At(s); under = std::max(under, e->Z(s) - w.land.Height(q.x, q.y)); }
 			if (under < (mouth ? -0.3 : e->kind == Kind::Road ? 0.05 : 0.15)) return bad("land above the line", e->At(i * e->Spacing()), under);
 			bool end = false; // The land ends beside a bridge.
 			for (size_t k = i < 2 ? 0 : i - 2; k < std::min(e->bridge.size(), i + 3); k++) end |= e->bridge[k] != 0;

@@ -274,7 +274,7 @@ private:
 	void Lights(int64_t tick);
 	/* trips.cpp */
 	std::vector<Goal> GoalsOf(const RoadVehicle &vehicle, const Scene &scene) const;
-	Found Find(const RoadVehicle &vehicle, Way from, double s, const std::vector<Goal> &goals) const;
+	Found Find(const RoadVehicle &vehicle, Way from, double s, const std::vector<Goal> &goals, bool around = false) const;
 	bool Seek(RoadVehicle &vehicle, Scene &scene); ///< Looks for its goal and the way there.
 	bool DriveOut(RoadVehicle &vehicle, Scene &scene);
 	void Move(RoadVehicle &vehicle, Scene &scene);
