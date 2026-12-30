@@ -230,7 +230,7 @@ Reply UseLine(const World &w, const Hand &hand, const Mouse &m)
 
 static std::string NotYet(int32_t from, int32_t year) { return !from ? "Nobody makes this yet." : from > year ? "Not before " + std::to_string(from) + "." : ""; }
 static Part Group(std::string title, std::vector<Button> list) { Part p; p.kind = Part::Kind::Buttons; p.title = std::move(title); p.buttons = std::move(list); return p; }
-static Part Bridges(const Ask &ask, int32_t year, bool canal)
+static Part Bridges(const Ask &ask, int32_t year, bool canal, bool pictures)
 {
 	static const char *const PICTURES[] = {"", "BridgeTimber", "BridgeStone", "BridgeIron", "BridgeSteel", "BridgeConcrete", "BridgeSteelArch", "BridgeHanging", "BridgeCables", "BridgeTube"};
 	static_assert(std::size(PICTURES) == size_t(BridgeKind::COUNT));
@@ -243,6 +243,15 @@ static Part Bridges(const Ask &ask, int32_t year, bool canal)
 			i ? std::to_string(s.speed) + " km/h, up to " + Long(s.longest) + " long and " + Long(s.highest) + " high. " + Percent(s.price / 1000.0) + " of the usual price" : "The game chooses for each bridge, by its length and height");
 		list.push_back(i ? Grey(std::move(b), NotYet(std::max(s.from, 1), year)) : std::move(b));
 	}
+	/* A window for bridges alone has them all as pictures. Elsewhere one button is enough. */
+	if (!pictures) {
+		std::vector<Option> options;
+		for (const Button &b : list) options.push_back({b.id - 200, "Bridge", b.text, b.enabled, b.why, false, -1});
+		Button menu = Menu(199, ask, L_BRIDGE, 0, "The kind for all bridges of this line", std::move(options));
+		KeyOn(menu, ask, Deed::Bridge);
+		return Group("Kind of bridge", {std::move(menu)});
+	}
+	list[0].picture = "BridgeStone"; list[0].badge = "Star";
 	KeyNext(list, ask, Deed::Bridge);
 	return Group("Kind of bridge", std::move(list));
 }
@@ -271,13 +280,13 @@ static Sheet DrawPanel(const World &w, const Ask &ask)
 		kinds.push_back(Grey(Pictured(101, ask, L_SORT, 1, now == 1, "RoadStreet", "Street", "Street with rails", "Trams and other traffic together"), no));
 	}
 	if (!kinds.empty()) { KeyNext(kinds, ask, Deed::NextKind); if (mode != Mode::Bridge) parts.push_back(Group("Kind", std::move(kinds))); }
-	if (mode == Mode::Bridge) parts.push_back(Bridges(ask, year, false));
+	if (mode == Mode::Bridge) parts.push_back(Bridges(ask, year, false, true));
 
 	std::vector<Button> how;
 	auto toggle = [&](int id, size_t filter, bool usual, const char *icon, const char *text, const char *tip, std::optional<Deed> deed) { Button b = Toggle(id, ask, filter, usual, icon, text, tip); if (deed) KeyOn(b, ask, *deed); return b; };
-	if (tab == 1 || tab == 2) how.push_back(toggle(10, L_STRAIGHT, mode == Mode::Bridge || mode == Mode::Tunnel, "Highway", "Straight", "Straight pieces. Otherwise smooth bends", Deed::Straight));
+	if (tab == 1 || tab == 2) how.push_back(toggle(10, L_STRAIGHT, mode == Mode::Bridge || mode == Mode::Tunnel, "Straight", "Straight", "Straight pieces. Otherwise smooth bends", Deed::Straight));
 	if (tab < 3 && mode != Mode::Second && mode != Mode::Loop) {
-		how.push_back(toggle(11, L_STEADY, mode == Mode::Bridge || mode == Mode::Tunnel, "Slope", "Steady slope", "One even slope, through hills and over valleys. Otherwise it follows the land", Deed::Steady));
+		how.push_back(toggle(11, L_STEADY, mode == Mode::Bridge || mode == Mode::Tunnel, "KeepSlope", "Steady slope", "One even slope, through hills and over valleys. Otherwise it follows the land", Deed::Steady));
 		if (mode != Mode::Tunnel) how.push_back(toggle(12, L_OPENS, false, "OpenBridge", "Opens for ships", "Low bridges, with a part that opens", Deed::Opens));
 	}
 	if (tab == 1) {
@@ -286,7 +295,7 @@ static Sheet DrawPanel(const World &w, const Ask &ask)
 		how.push_back(Grey(toggle(13, L_ONEWAY, false, "OneWay", "One way", "Traffic only goes in the direction in which you draw", Deed::OneWay), s.path ? "No vehicles come here." : ""));
 		how.push_back(Grey(toggle(14, L_RAILS, false, "TramRails", "Tram rails", "With rails for trams", Deed::Rails), s.path ? "Trams cannot use a path." : sort == int(RoadKind::Highway) ? "Trams cannot use a highway." : NotYet(SpecOf(RoadKind::Tramway).from, year)));
 	}
-	if (mode == Mode::Second || mode == Mode::Loop) { Button b = Press(15, "Convert", "Other side", "On the other side of that track", Go(ask.With(L_SIDE, ask.Filter(L_SIDE) == 2 ? 0 : 2))); b.pressed = ask.Filter(L_SIDE) == 2; how.push_back(std::move(b)); }
+	if (mode == Mode::Second || mode == Mode::Loop) { Button b = Press(15, "Mirror", "Other side", "On the other side of that track", Go(ask.With(L_SIDE, ask.Filter(L_SIDE) == 2 ? 0 : 2))); b.pressed = ask.Filter(L_SIDE) == 2; how.push_back(std::move(b)); }
 	if (mode == Mode::Free && tab < 3) {
 		Ask beside = ask;
 		beside.window = Window::Beside; beside.filter.clear(); beside.about = 0; beside.kind = 0; beside.tab = 0; beside.other = 0;
@@ -303,7 +312,7 @@ static Sheet DrawPanel(const World &w, const Ask &ask)
 		for (int i = 0; i < 3; i++) wish.push_back(Pictured(20 + i, ask, L_WISH, i, i == now, "", WORDS[i][0], WORDS[i][1], WORDS[i][2]));
 		parts.push_back(Group("Through hills and valleys", std::move(wish)));
 	}
-	if (mode == Mode::Free) parts.push_back(Bridges(ask, year, tab == 3));
+	if (mode == Mode::Free) parts.push_back(Bridges(ask, year, tab == 3, false));
 	if (mode == Mode::Free || mode == Mode::Bridge) {
 		const int up = int(UpOf(ask));
 		auto step = [&](int id, const char *icon, const char *text, const char *tip, int to, Deed deed) { Button b = Press(id, icon, text, tip, Go(ask.With(L_UP, std::clamp(to, UP_LEAST, UP_MOST) - UP_LEAST + 1))); KeyOn(b, ask, deed); return Grey(std::move(b), to < UP_LEAST || to > UP_MOST ? "It cannot go farther." : ""); };

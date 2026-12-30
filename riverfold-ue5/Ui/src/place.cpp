@@ -95,7 +95,7 @@ static Part Turning(const Ask &ask, bool sides, bool possible = true, const char
 	p.kind = Part::Kind::Buttons;
 	const Kit &k = *KitOf(ask.window);
 	const char *const tip = sides ? "The other side of the road or track. Ctrl and the wheel do this too" : "By 15 degrees. Ctrl and the wheel do this too";
-	Button turn = Press(80, "Redo", sides ? "Other side" : "Turn", tip, Go(Turned(ask, 1)));
+	Button turn = Press(80, sides ? "Mirror" : "Rotate", sides ? "Other side" : "Turn", tip, Go(Turned(ask, 1)));
 	KeyOn(turn, ask, Deed::TurnIt);
 	p.buttons.push_back(Grey(std::move(turn), possible ? "" : why));
 	if (!sides) {
@@ -103,7 +103,7 @@ static Part Turning(const Ask &ask, bool sides, bool possible = true, const char
 		KeyOn(back, ask, Deed::TurnBack);
 		p.buttons.push_back(Grey(std::move(back), possible ? "" : why));
 	}
-	Button self = Press(82, "Convert", "By itself", sides ? "It comes on the side where the mouse is" : "It lies along the nearest road or track", Go(ask.With(size_t(k.turn), 0)));
+	Button self = Press(82, "Check", "By itself", sides ? "It comes on the side where the mouse is" : "It lies along the nearest road or track", Go(ask.With(size_t(k.turn), 0)));
 	self.pressed = !ask.Filter(size_t(k.turn));
 	p.buttons.push_back(Grey(std::move(self), possible ? "" : why));
 	return p;
@@ -113,7 +113,7 @@ static void Before(Sheet &s, std::vector<Part> parts) { s.parts.insert(s.parts.b
 static std::string From(int32_t year, int32_t now) { return year <= now ? "" : "Not before " + std::to_string(year) + "."; }
 static Button Joins(const Ask &ask, size_t filter)
 {
-	return Toggle(90, ask, filter, false, "Station", "Always a new station", "Otherwise it becomes a part of your station when that is near");
+	return Toggle(90, ask, filter, false, "Join", "Always a new station", "Otherwise it becomes a part of your station when that is near");
 }
 static Button Area(const Ask &ask, size_t filter) { return Toggle(91, ask, filter, true, "Catchment", "Show the area", "The place from where people and cargo come"); }
 static Button NumberButton(int32_t id, const Ask &ask, size_t filter, int value, bool now, std::string text, std::string tip)
@@ -133,10 +133,10 @@ static Sheet DepotPanel(const World &w, const Ask &ask)
 	const int tab = std::clamp(ask.tab, 0, 3), rail = std::clamp(Or(ask, D_RAIL, NowRail(year)), 0, int(Rail::COUNT) - 1);
 	static const char *const RAILS[] = {"DepotTrain", "DepotElectric", "DepotMonorail", "DepotMaglev"};
 	struct One { const char *picture, *icon, *text, *tip; } const ALL[] = {
-		{RAILS[rail], "Train", "Trains", "At the end of a track, or beside one: the switch comes with it"},
-		{"DepotRoad", "Bus", "Buses and trucks", "Beside a road"},
-		{"DepotTram", "Tram", "Trams", "Beside a tram track, or a road with rails"},
-		{"Shipyard", "Ship", "Ships", "At the shore, where the water is deep enough"},
+		{RAILS[rail], "Depot", "Trains", "At the end of a track, or beside one: the switch comes with it"},
+		{"DepotRoad", "DepotRoad", "Buses and trucks", "Beside a road"},
+		{"DepotTram", "DepotTram", "Trams", "Beside a tram track, or a road with rails"},
+		{"Shipyard", "Shipyard", "Ships", "At the shore, where the water is deep enough"},
 	};
 	std::vector<Button> kinds;
 	for (int i = 0; i < 4; i++) {
@@ -360,7 +360,7 @@ static Sheet StopPanel(const World &w, const Ask &ask)
 	int sort = std::clamp(Or(ask, T_SORT, InStreet), 0, SORTS - 1);
 	if (tab == 2 && sort == OneBay) sort = InStreet;
 	static const char *const PICTURES[3][SORTS] = {{"BusStop", "BusBay", "BusYard", "BusHall"}, {"TruckStop", "TruckBay", "TruckYard", "TruckHall"}, {"TramStop", "", "TramYard", "TramHall"}};
-	static const char *const ICONS[3][SORTS] = {{"BusStop", "BusStop", "Yard", "Hall"}, {"TruckStop", "TruckStop", "Yard", "Hall"}, {"TramRails", "", "Yard", "Hall"}};
+	static const char *const ICONS[3][SORTS] = {{"BusStop", "BusStop", "Yard", "Hall"}, {"TruckStop", "TruckStop", "Yard", "Hall"}, {"TramStop", "", "Yard", "Hall"}};
 	static const char *const TEXTS[SORTS] = {"On the road", "Bay beside the road", "Yard with bays", "Yard with a building"};
 	static const char *const TIPS[SORTS] = {"They stop on the road itself. Also on a street of a town", "One bay beside the lane, so that others can pass", "Room for many at once, beside the road", "The same, with a roof over the bays"};
 	std::vector<Button> sorts;
@@ -379,7 +379,7 @@ static Sheet StopPanel(const World &w, const Ask &ask)
 		KeyNext(bays, ask, Deed::More, Deed::Fewer);
 		parts.push_back(Choices("Number of bays", std::move(bays)));
 	}
-	if (sort == InStreet) options.push_back(Toggle(40, ask, T_BOTH, true, "Convert", "Both sides", "One on each side of the road, for both directions"));
+	if (sort == InStreet) options.push_back(Toggle(40, ask, T_BOTH, true, "Mirror", "Both sides", "One on each side of the road, for both directions"));
 	if (tab == 2) options.push_back(Toggle(41, ask, T_FREIGHT, false, "Goods", "For cargo", "Trams that carry cargo. Otherwise for people and mail"));
 	options.push_back(Joins(ask, T_JOIN)); options.push_back(Area(ask, T_AREA));
 	Sheet s = Panel(ask, {}, std::move(options), {"Click on a road. The stop turns to the road by itself.", "Stops near each other become one station."});
@@ -414,7 +414,7 @@ static Preview StopWork(const Ground &g, const Terrain &land, const Hand &h)
 	p.what = NAMES[tab][sort];
 	if (plan.station && !plan.fresh_station) p.facts.push_back(Fact("Joins", Say("your station here")));
 	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-	if (!plan.area.empty()) p.marks.push_back(Spot(plan.area[plan.area.size() / 2], tab == 1 ? "TruckStop" : tab == 2 ? "TramRails" : "BusStop", Tone::Good));
+	if (!plan.area.empty()) p.marks.push_back(Spot(plan.area[plan.area.size() / 2], tab == 1 ? "TruckStop" : tab == 2 ? "TramStop" : "BusStop", Tone::Good));
 	AddServed(g, land, plan, p, Yes(h.ask, T_AREA, true));
 	Finish(g, p, plan.cost);
 	p.commands = {By(h.ask, BuildStation{d})};
@@ -449,7 +449,7 @@ static Sheet SignalPanel(const World &w, const Ask &ask)
 	const int far = Or(ask, I_EVERY, 250);
 	for (int m : {50, 100, 150, 200, 250, 300, 400, 500, 750, 1000}) every.push_back(NumberButton(100 + m, ask, I_EVERY, m, m == far, std::to_string(m) + " m", "So far from each other, when you pull along a track"));
 	KeyNext(every, ask, Deed::More, Deed::Fewer);
-	Sheet s = Panel(ask, {}, {Toggle(40, ask, I_BOTH, false, "Convert", "Both directions", "One on each side of the track"), Toggle(41, ask, I_FILL, false, "Next", "Up to the next switch", "One click fills the track, with that distance between them")},
+	Sheet s = Panel(ask, {}, {Toggle(40, ask, I_BOTH, false, "Mirror", "Both directions", "One on each side of the track"), Toggle(41, ask, I_FILL, false, "Next", "Up to the next switch", "One click fills the track, with that distance between them")},
 		{"Click beside a track, on the right side for the trains that it is for.", "Click on a signal to turn it. Pull along a track for a row. That also changes the signals that stand there into this kind."});
 	Before(s, {Choices("Kind of signal", std::move(sorts)), Choices("Look", std::move(looks)), Choices("Distance in a row", std::move(every)), Turning(ask, true, !Yes(ask, I_BOTH, false), "It has both sides already.")});
 	return s;
@@ -555,7 +555,7 @@ static Sheet AirportPanel(const World &w, const Ask &ask)
 	facts.rows.push_back(Fact("Hangars", f.hangars ? Say(std::to_string(f.hangars)) : Say("none: buy helicopters elsewhere", Tone::Warning)));
 	facts.rows.push_back(Fact("Noise for the town", Number(f.noise, Measure::Count)));
 	for (size_t i = 0; i < facts.rows.size(); i++) facts.rows[i].key = i + 1;
-	Sheet s = Panel(ask, {}, {Toggle(40, ask, A_MIRROR, false, "Convert", "Other side", "The building on the other side of the runway"), Joins(ask, A_JOIN), Area(ask, A_AREA)}, {"Click on level land. Towns do not like the noise.", "The hangar is the depot for aircraft."});
+	Sheet s = Panel(ask, {}, {Toggle(40, ask, A_MIRROR, false, "Mirror", "Other side", "The building on the other side of the runway"), Joins(ask, A_JOIN), Area(ask, A_AREA)}, {"Click on level land. Towns do not like the noise.", "The hangar is the depot for aircraft."});
 	auto tab = [&](int id, int t, const char *icon, const char *text, const char *tip) { Ask to = ask.With(A_SIZE, 0); to.tab = t; Button b = Press(id, icon, text, tip, Go(to)); b.pressed = (ask.tab == 1) == (t == 1); b.shape = Shape::Tab; return b; };
 	Before(s, {Choices("", {tab(50, 0, "Airport", "Airports", "With a runway"), tab(51, 1, "Helipad", "Helicopters", "Without a runway")}), Choices("Kind of airport", std::move(kinds)), std::move(facts), Turning(ask, false)});
 	return s;

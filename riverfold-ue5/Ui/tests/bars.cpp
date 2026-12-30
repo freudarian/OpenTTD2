@@ -59,6 +59,12 @@ static void TestLook()
 	std::printf("     %d windows, %zu pictures:", windows, pictures.size());
 	for (const std::string &p : pictures) std::printf(" %s", p.c_str());
 	std::printf("\n");
+	/* Each name has its picture. */
+	std::ifstream in(CHOICES);
+	std::stringstream all;
+	all << in.rdbuf();
+	const std::string text = all.str();
+	for (const std::string &p : pictures) if (!text.empty() && !std::regex_search(text, std::regex("\\b" + p + "\\b"))) wrong["no picture " + p]++;
 	Check(wrong.empty(), "bars and choices are well-formed", double(wrong.size()));
 }
 
@@ -261,7 +267,7 @@ static void TestLine()
 	b.Click(*w, Find(Make(*w, b.bar), BarItem::Road)->act, true);
 	auto frame = [&](Vec2 p, bool down) { Reply r = Use(*w, *b.hand, {p, true, down, 200, 0.05}); b.hand = r.hand; bool ok = true; for (const Command &c : r.act.commands) ok &= w->Do(c, threads).ok; if (!r.act.commands.empty()) b.Built(*w, ok); return !r.act.commands.empty() && ok; };
 	/* Somewhere on empty land. */
-	int chains = 0, joined = 0, arrived = 0, sheds = 0, houses = 0;
+	int chains = 0, joined = 0, arrived = 0, houses = 0;
 	Random random;
 	random.state = 3;
 	for (int n = 0; n < 200 && (chains < 5 || arrived < 5); n++) {
@@ -291,7 +297,6 @@ static void TestLine()
 		int done = 0;
 		for (int n = 0; n < 60 && done < 3; n++) done += frame({double(random.Below(6000)) - 3000, double(random.Below(6000)) - 3000}, true) || (frame({0, 0}, false), false);
 		Check(done >= 1, "a depot on open land, kind " + std::to_string(tab), done);
-		sheds += done;
 	}
 	b.Open(*w, Me(who), Window::RailBar);
 	b.Click(*w, Find(Make(*w, b.bar), BarItem::Depot)->act, true);

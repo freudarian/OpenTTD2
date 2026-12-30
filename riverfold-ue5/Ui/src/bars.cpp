@@ -48,15 +48,15 @@ static const std::vector<Bar> &AllBars()
 		{W::RoadBar, {
 			{I::Road, W::Draw, 1, "Street", "Road", "Draw a road: a click for each point", Deed::Road},
 			DEMOLISH,
-			{I::Depot, W::PlaceDepot, 1, "Depot", "Depot", "Here you buy buses and trucks", Deed::Depot},
-			{I::Waypoint, W::Points, 0, "Waypoint", "Waypoint", "A place on the way, for orders"},
+			{I::Depot, W::PlaceDepot, 1, "DepotRoad", "Depot", "Here you buy buses and trucks", Deed::Depot},
+			{I::Waypoint, W::Points, 0, "WaypointRoad", "Waypoint", "A place on the way, for orders"},
 			{I::BusStop, W::PlaceStop, 0, "BusStop", "Bus stop", "On the road, or a yard with bays"},
 			{I::TruckStop, W::PlaceStop, 1, "TruckStop", "Truck stop", "Where trucks load and unload"},
 			{I::Crossing, W::Crossing, 0, "TrafficLight", "Crossings", "Traffic lights, and who goes first"},
 			{I::Roundabout, W::Crossing, 1, "Roundabout", "Roundabout", "In the place of a crossing"},
 			{I::Bridge, W::Draw, 1, "Bridge", "Bridge", "A bridge of the kind that you choose"},
 			{I::Tunnel, W::Draw, 1, "Tunnel", "Tunnel", "Through a hill"},
-			{I::Change, W::ChangeRoad, 0, "Convert", "Change roads", "Another kind of road, one way, rails for trams or a toll"},
+			{I::Change, W::ChangeRoad, 0, "ConvertRoad", "Change roads", "Another kind of road, one way, rails for trams or a toll"},
 			{I::Paths, W::Draw, 1, "Footpath", "Paths", "For people on foot, and bicycles", Deed::COUNT, {{0, int(RoadKind::Footpath)}}},
 			{I::YardHall, W::Improve, 1, "Hall", "Building", "Over the bays of a yard"},
 			BRIDGE, CLEAR,
@@ -64,12 +64,12 @@ static const std::vector<Bar> &AllBars()
 		{W::TramBar, {
 			{I::TramTrack, W::Draw, 2, "TramRails", "Tram track", "Draw a track for trams, or a street with rails"},
 			DEMOLISH,
-			{I::Depot, W::PlaceDepot, 2, "Depot", "Depot", "Here you buy trams", Deed::Depot},
-			{I::Waypoint, W::Points, 0, "Waypoint", "Waypoint", "A place on the way, for orders"},
-			{I::TramStop, W::PlaceStop, 2, "Tram", "Tram stop", "On the road, or a yard with bays", Deed::Station},
+			{I::Depot, W::PlaceDepot, 2, "DepotTram", "Depot", "Here you buy trams", Deed::Depot},
+			{I::Waypoint, W::Points, 0, "WaypointRoad", "Waypoint", "A place on the way, for orders"},
+			{I::TramStop, W::PlaceStop, 2, "TramStop", "Tram stop", "On the road, or a yard with bays", Deed::Station},
 			{I::Bridge, W::Draw, 2, "Bridge", "Bridge", "A bridge of the kind that you choose"},
 			{I::Tunnel, W::Draw, 2, "Tunnel", "Tunnel", "Through a hill"},
-			{I::Change, W::ChangeRoad, 0, "Convert", "Change roads", "Put rails in a road that is there"},
+			{I::Change, W::ChangeRoad, 0, "ConvertRoad", "Change roads", "Put rails in a road that is there"},
 			CLEAR,
 		}},
 		{W::WaterBar, {
@@ -86,7 +86,7 @@ static const std::vector<Bar> &AllBars()
 			{I::Heliport, W::PlaceAirport, 1, "Helipad", "Helicopters", "A field without a runway", Deed::COUNT, {}, 1948},
 			{I::RoofLanding, W::Improve, 2, "Headquarters", "Roof landing", "For helicopters, on your headquarters", Deed::COUNT, {}, 1948},
 			DEMOLISH,
-			{I::AirPoint, W::Points, 1, "Aircraft", "Point in the air", "Aircraft can fly over it, for orders"},
+			{I::AirPoint, W::Points, 1, "WaypointAir", "Point in the air", "Aircraft can fly over it, for orders"},
 			{I::Airfield, W::Airfield, 0, "Convert", "Change an airport", "More stands, a longer runway, or close it for some time"},
 		}},
 		{W::LandBar, {
@@ -109,7 +109,7 @@ static const Bar *BarFor(Window window) { for (const Bar &b : AllBars()) if (b.w
 const std::vector<BarLook> &Bars()
 {
 	static const std::vector<BarLook> LIST = {
-		{Window::RailBar, "Track", "Railway", "Tracks, depots, stations and signals", Deed::Track}, {Window::RoadBar, "Street", "Roads", "Roads, depots, stops for buses and trucks", Deed::Road}, {Window::TramBar, "Tram", "Trams", "Rails in the road, depots and stops", Deed::COUNT},
+		{Window::RailBar, "Train", "Railway", "Tracks, depots, stations and signals", Deed::Track}, {Window::RoadBar, "Bus", "Roads", "Roads, depots, stops for buses and trucks", Deed::Road}, {Window::TramBar, "Tram", "Trams", "Rails in the road, depots and stops", Deed::COUNT},
 		{Window::WaterBar, "Ship", "Water", "Canals, docks and shipyards", Deed::COUNT}, {Window::AirBar, "Aircraft", "Air", "Airports, and fields for helicopters", Deed::COUNT}, {Window::LandBar, "Raise", "Land", "Hills, trees, land and signs", Deed::Raise},
 	};
 	return LIST;
@@ -332,7 +332,15 @@ bool Bench::Key(const World &w, const Ask &who, Deed deed)
 		const std::string key = KeyText(this->hand->ask.taste ? *this->hand->ask.taste : usual, deed);
 		if (key.empty()) return false;
 		const Sheet s = Make(w, this->hand->ask);
-		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.key == key && b.enabled && b.input.need == Need::Nothing) return this->Click(w, b.act, false);
+		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.key == key && b.enabled) {
+			if (b.input.need == Need::Nothing) return this->Click(w, b.act, false);
+			/* A menu: the next one that is possible. */
+			if (b.input.need != Need::Pick) continue;
+			const std::vector<Option> &list = b.input.options;
+			size_t now = 0;
+			while (now < list.size() && !list[now].now) now++;
+			for (size_t i = 1; i < list.size(); i++) if (const Option &o = list[(now + i) % list.size()]; o.enabled) { Given g; g.number = o.value; return this->Click(w, b.then(g), false); }
+		}
 		return true;
 	}
 	/* The letters and numbers that take a tool: from the bar that is open, or else from the first that has it. */

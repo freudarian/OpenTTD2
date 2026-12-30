@@ -104,7 +104,7 @@ endforeach()
 # The build bars and what stays in the hand.
 add_executable(bars tests/bars.cpp)
 target_link_libraries(bars PRIVATE rvui Threads::Threads)
-target_compile_definitions(bars PRIVATE ICONS="${RVUI_ICONS}")
+target_compile_definitions(bars PRIVATE ICONS="${RVUI_ICONS}" CHOICES="${CMAKE_CURRENT_SOURCE_DIR}/../Art/include/rvart/choice.h")
 foreach(part look use ships bench line)
     add_test(NAME ui_bars_${part} COMMAND bars ${part})
 endforeach()
