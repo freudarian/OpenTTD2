@@ -51,6 +51,7 @@ void Together::Begin(std::unique_ptr<World> world, uint8_t company, const std::v
 	if (!book.empty() && !this->host->Recall(book)) this->Tell("What was kept about the players of this game is damaged. The world is fine.");
 	this->host->Join(company);
 	this->host->on_done = [this](const Command &c, const Result &r, uint32_t) { if (this->done) this->done(c, r, c.player == this->host->Me()); };
+	this->host->on_old_world = [this] { if (this->leaving) this->leaving(); };
 	this->host->on_chat = [this](const on::Chat &c) { this->Hear(c); };
 	this->host->on_keep = [this](std::shared_ptr<const Frozen> f, std::vector<uint8_t> b) { if (this->keep) this->keep(std::move(f), std::move(b)); };
 	this->chat.clear();
@@ -319,8 +320,15 @@ std::string Together::Join(const std::string &where)
 	for (const Known &k : this->wishes.known) if (k.address == where) ticket = k.ticket;
 	this->line = this->wire.Dial(where);
 	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this, l = this->line](std::vector<uint8_t> b) { this->wire.Send(l, std::move(b)); }, this->parallel, this->Aside(), ticket);
-	this->guest->on_done = [this](const Command &c, const Result &r, uint32_t number) { if (this->done) this->done(c, r, number != 0); };
-	this->guest->on_refused = [this](uint32_t, const std::string &why) { this->Tell(why); };
+	this->guest->on_done = [this](const Command &c, const Result &r, uint32_t number) {
+		if (this->done) this->done(c, r, number != 0);
+		if (number && this->answered) this->answered(number, r);
+	};
+	this->guest->on_refused = [this](uint32_t number, const std::string &why) {
+		this->Tell(why);
+		if (number && this->answered) { Result no; no.message = why; this->answered(number, no); }
+	};
+	this->guest->on_old_world = [this] { if (this->leaving) this->leaving(); };
 	this->guest->on_chat = [this](const on::Chat &c) { this->Hear(c); };
 	this->guest->on_new_world = [this] { this->Arrive(); };
 	this->guest->on_offers = [this] { if (uint64_t size = 0; !this->Missing(size).empty()) this->Tell("The host offers pictures and sounds of add-ons that you do not have. You can get them in \"Play together\"."); };
@@ -367,6 +375,13 @@ std::string Together::Status() const
 {
 	if (!this->guest) return this->host ? this->host->Room().pause_text : "";
 	return this->problem.empty() ? this->guest->Text() : this->problem;
+}
+bool Together::Steady() const
+{
+	if (this->waiting) return false;
+	if (!this->guest) return this->host != nullptr;
+	const on::Guest::State s = this->guest->Stands();
+	return this->inside && this->guest->Now() && (s == on::Guest::State::CatchingUp || s == on::Guest::State::Playing || s == on::Guest::State::Ended);
 }
 bool Together::NeedsPassword() const { return this->guest && this->guest->Stands() == on::Guest::State::NeedsPassword; }
 double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }

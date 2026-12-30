@@ -25,6 +25,9 @@ static void TestLight()
 		before = d;
 	}
 	Check(jump < 0.03, "the light never jumps: most in one second", jump);
+	int wrong = 0;
+	for (int i = 0; i < 1440; i++) if (const Daylight d = DaylightAt(i); d.sun.z > 0.05) wrong += d.hour < 11 ? d.sun.x * EAST <= 0 : d.hour > 15 ? d.sun.x * EAST >= 0 : false;
+	Check(wrong == 0 && EAST < 0, "the sun rises in the east, where x is small", wrong);
 	Check(longest < 1e-9, "the direction to the sun has length 1", longest);
 	Check(night / (3 * day) > 0.12 && night / (3 * day) < 0.3, "part of the day that is dark", night / (3 * day));
 	Check(day > 900, "a day takes longer than a year of the calendar, so it feels calm", day / 900);

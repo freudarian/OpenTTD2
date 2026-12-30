@@ -21,6 +21,8 @@ Industries got new lamps beside heaps, winding towers, tanks and cranes. They co
 - **Between them** a lamp gives its light over from one to the other bit by bit: `Real::share` for the real light, the rest for its pool. Nothing jumps.
 - **From very far** pools fade, and the lamps themselves still glow.
 
+Connected in `Private/RvNight.cpp`: see Docs/night.md.
+
 ## In the game
 
 ```cpp

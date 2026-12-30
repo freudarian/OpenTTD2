@@ -112,6 +112,7 @@ void Guest::Take(ToGuest &message)
 		this->Finish(End::Nonsense, "The host says something at the wrong moment.");
 	} else if (Copying *m = std::get_if<Copying>(&message)) {
 		this->copying = true;
+		this->arrived = 0;
 		this->loading = nullptr;
 		this->events.clear();
 		this->known = 0;
@@ -132,7 +133,7 @@ void Guest::Take(ToGuest &message)
 		this->progress = 0.5 * double(this->bytes.size()) / double(this->copy.size);
 		const bool whole = this->bytes.size() == this->copy.size;
 		if (++this->parts % 4 == 0 || whole) this->Send(GotParts{this->parts});
-		if (whole) this->Load();
+		if (whole) this->arrived = 1;
 	} else if (Go *m = std::get_if<Go>(&message)) {
 		if (this->lost && !this->copying) return; // These belong to the world that is given up.
 		for (Event &e : m->events) {
@@ -198,6 +199,7 @@ void Guest::Load()
 {
 	if (SealOf(this->bytes.data(), this->bytes.size()) != this->copy.seal) { this->Finish(End::World, "The world arrived damaged. Try again."); return; }
 	if (this->goods != Goods().digest) {
+		if (this->world && this->on_old_world) this->on_old_world();
 		this->world = nullptr;
 		if (this->on_room) this->on_room();
 	}
@@ -224,12 +226,15 @@ void Guest::Update(double seconds, double work)
 		if (std::holds_alternative<online::Enter>(job->answer)) this->expected = job->reply;
 		this->Send(job->answer);
 	}
+	/* Not in the update in which the last part came: whoever draws the world sees first, in Stands(), that it is about to go. */
+	if (this->arrived && this->arrived++ > 1) { this->arrived = 0; this->Load(); if (this->state == State::Ended) return; }
 	if (this->loading) {
 		this->progress = 0.5 + 0.5 * this->loading->progress;
 		if (!this->loading->done) return;
 		const std::shared_ptr<Job> job = std::move(this->loading);
 		this->loading = nullptr;
 		if (!job->world) { this->Send(Goodbye{End::World, ""}); this->Finish(End::World, "The world could not be loaded. " + job->problem); return; }
+		if (this->world && this->on_old_world) this->on_old_world();
 		this->world = std::move(job->world);
 		this->copying = this->lost = false;
 		this->due = 0;

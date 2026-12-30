@@ -98,7 +98,7 @@ endforeach()
 add_executable(evening tests/evening.cpp)
 target_link_libraries(evening PRIVATE rvui Threads::Threads)
 target_compile_definitions(evening PRIVATE ICONS="${RVUI_ICONS}" EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/..")
-foreach(part alone together addons saves wild1 wild2 wild3)
+foreach(part alone together addons saves beside wild1 wild2 wild3)
     add_test(NAME ui_evening_${part} COMMAND evening ${part})
 endforeach()
 # What the player likes: orders, mouse, style of texts, places of windows.
@@ -108,6 +108,11 @@ target_compile_definitions(likes PRIVATE ICONS="${RVUI_ICONS}")
 foreach(part texts windows orders settings mouse frames)
     add_test(NAME ui_likes_${part} COMMAND likes ${part})
 endforeach()
+# Every text can be translated: Languages/english.txt holds them all, made by Scripts/words.py.
+add_executable(words tests/words.cpp)
+target_link_libraries(words PRIVATE rvui Threads::Threads)
+target_compile_definitions(words PRIVATE ICONS="${RVUI_ICONS}" WORDS="${CMAKE_CURRENT_SOURCE_DIR}/../Languages/english.txt")
+add_test(NAME ui_words COMMAND words)
 # The build bars and what stays in the hand.
 add_executable(bars tests/bars.cpp)
 target_link_libraries(bars PRIVATE rvui Threads::Threads)
@@ -115,6 +120,14 @@ target_compile_definitions(bars PRIVATE ICONS="${RVUI_ICONS}" CHOICES="${CMAKE_C
 foreach(part look use ships bench line)
     add_test(NAME ui_bars_${part} COMMAND bars ${part})
 endforeach()
+# Add-ons, lists and languages on the disk, and saying them.
+add_executable(shelf tests/shelf.cpp)
+target_link_libraries(shelf PRIVATE rvui Threads::Threads)
+target_compile_definitions(shelf PRIVATE ICONS="${RVUI_ICONS}" EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/..")
+foreach(part read lists choice speak)
+    add_test(NAME ui_shelf_${part} COMMAND shelf ${part})
+endforeach()
+
 # With the pictures of the models: every window of the tests is laid out, and its layout is checked.
 if(EXISTS "${RVUI_ART}/src/panel.cpp")
     add_library(rvui_look STATIC ${RVUI_ART}/src/panel.cpp ${RVUI_ART}/src/icon.cpp ${RVUI_ART}/src/bar.cpp ${RVUI_ART}/src/face.cpp ${RVUI_ART}/src/shape.cpp)

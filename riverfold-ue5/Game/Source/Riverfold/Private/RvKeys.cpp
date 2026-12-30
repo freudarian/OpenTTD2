@@ -80,7 +80,7 @@ static bool Testing()
 	return bIs;
 }
 /** Any text on one line of the settings file, without signs that mean something there. */
-static FString Packed(const std::string& Text)
+FString RvPacked(const std::string& Text)
 {
 	std::string Out;
 	for (const char Letter : Text)
@@ -91,7 +91,7 @@ static FString Packed(const std::string& Text)
 	}
 	return Words(Out);
 }
-static std::string Unpacked(const FString& Text)
+std::string RvUnpacked(const FString& Text)
 {
 	const std::string In = TCHAR_TO_UTF8(*Text);
 	auto Digit = [](char C) { return C >= '0' && C <= '9' ? C - '0' : C >= 'a' && C <= 'f' ? C - 'a' + 10 : -1; };
@@ -108,15 +108,33 @@ static std::string Unpacked(const FString& Text)
 /** The keys, and what the player likes about orders, the mouse, texts and windows. RvKeepLoud calls it, so it goes with the volumes. */
 void RvKeepLikes(bool bWrite)
 {
+	RvKeepShelf(bWrite, Testing());
 	if (Testing()) return;
 	if (bWrite)
 	{
-		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *Packed(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
-		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *Packed(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *RvPacked(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		/* What can be seen through, near the mouse, which names, and dark windows: one digit for each. */
+		std::string See;
+		for (const auto S : GRvTaste.see) See += char('0' + int(S));
+		See += GRvTaste.near_mouse ? '1' : '0';
+		for (const bool b : GRvTaste.tags) See += b ? '1' : '0';
+		See += GRvTaste.dark ? '1' : '0';
+		GConfig->SetString(TEXT("Riverfold"), TEXT("See"), *Words(See), GGameUserSettingsIni);
 		return;
 	}
-	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, Unpacked(Text));
-	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, Unpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
+	{
+		const std::string See = TCHAR_TO_UTF8(*Text);
+		size_t i = 0;
+		if (See.size() != GRvTaste.see.size() + GRvTaste.tags.size() + 2) return; // Of another version, or damaged.
+		for (auto& S : GRvTaste.see) S = std::remove_reference_t<decltype(S)>(FMath::Clamp(int32(See[i++] - '0'), 0, 2)); // Solid, glass or hidden.
+		GRvTaste.near_mouse = See[i++] == '1';
+		for (bool& b : GRvTaste.tags) b = See[i++] == '1';
+		GRvTaste.dark = See[i] == '1';
+	}
 }
 
 /** "K", or what the player chose. Empty: this has no key. */
@@ -132,8 +150,9 @@ FString RvKeyText(Deed D)
 /** "Map (M)" */
 FString RvWithKey(const FString& Text, Deed D)
 {
-	const FString Key = RvKeyText(D);
-	return Key.IsEmpty() ? Text : Text + TEXT(" (") + Key + TEXT(")");
+	/* First the words, then the key: nobody translates "Map (M)". Spaces at the end stay where they are. */
+	const FString Key = RvKeyText(D), Bare = Text.TrimEnd();
+	return Key.IsEmpty() ? Text : RvOwn(Bare) + Text.Mid(Bare.Len()) + TEXT(" (") + Key + TEXT(")");
 }
 
 /* ---------------------------------------------------------------- Keys */
@@ -145,6 +164,12 @@ FRvKeys& ARvPlayer::Hands()
 }
 bool ARvPlayer::Held(Deed D) const { return Keys && Keys->Now.Held(D); }
 bool ARvPlayer::Dragging() const { return Keys && Keys->Load && Keys->bMoves; }
+
+bool ARvPlayer::AnyKey(const APlayerController* PC)
+{
+	for (const FKey& K : {EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::MiddleMouseButton, EKeys::MouseScrollUp, EKeys::MouseScrollDown, EKeys::Escape}) if (PC->IsInputKeyDown(K) || PC->WasInputKeyJustPressed(K)) return true;
+	return !Hands().All.Down(PC, rvui::AllKeys()).empty();
+}
 
 /** What is in the hand decides what some of the keys do. */
 static uint32 ScopesOf(int32 Tool)
@@ -172,9 +197,32 @@ void ARvPlayer::TakeKeys(APlayerController* PC, bool bTyping)
 	std::vector<std::string> Down;
 	if (bHere || Testing()) Down = K.Watched.Down(PC, K.Board.Watch(GRvTaste));
 	if (HasLetters(Tool) && !HasCommand(PC)) std::erase_if(Down, [](const std::string& Name) { return Name.size() == 1 && std::strchr("BCFRVXY", Name[0]); });
-	K.Now = K.Board.Step(GRvTaste, Down, ScopesOf(Tool), bTyping);
+	K.Now = K.Board.Step(GRvTaste, Down, Bench.hand ? Bench.Scopes() : ScopesOf(Tool), bTyping);
 	const std::vector<Deed> New = K.Now.hit;
-	for (const Deed D : New) DoDeed(D);
+	for (const Deed D : New) if (!BenchKey(D)) DoDeed(D);
+}
+
+/** While a build bar is open, its tools have the first right to a key. */
+bool ARvPlayer::BenchKey(Deed D)
+{
+	if (!Bench.hand && Bench.bar.window == rvui::Window::None) return false;
+	const rvui::DeedSpec& Spec = rvui::SpecOf(D);
+	if (Spec.held) return Bench.hand && Spec.scope != rvui::Scope::Always; // HoldBench does those.
+	bool bTaken = false;
+	World->WithWorld([&](const rv::World& W) { bTaken = Bench.Key(W, Who(), D); });
+	if (bTaken) { SeenKey = 0; SyncBench(); }
+	return bTaken;
+}
+void ARvPlayer::HoldBench(float Delta)
+{
+	Deed Now = Deed::COUNT;
+	if (Bench.hand) for (const Deed D : {Deed::Higher, Deed::Deeper, Deed::Larger, Deed::Smaller}) if (Held(D)) Now = D;
+	if (Now == Deed::COUNT) { BenchWait = 1; return; }
+	if ((BenchWait += Delta) < 0.12) return;
+	BenchWait = 0;
+	bool bTaken = false;
+	World->WithWorld([&](const rv::World& W) { bTaken = Bench.Key(W, Who(), Now); });
+	if (bTaken) { SeenKey = 0; SyncBench(); }
 }
 
 /** What a key does once. */
@@ -236,7 +284,7 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Rails: bRoadRails = !bRoadRails; return;
 		case Deed::Bridge:
 			/* The next kind of bridge that exists in this year. */
-			do Bridge = rv::BridgeKind((int32(Bridge) + 1) % int32(rv::BridgeKind::COUNT)); while (Bridge != rv::BridgeKind::Auto && rv::SpecOf(Bridge).from > Year);
+			do Bridge = rv::BridgeKind((int32(Bridge) + 1) % int32(rv::Beyond<rv::BridgeKind>())); while (Bridge != rv::BridgeKind::Auto && rv::SpecOf(Bridge).from > Year);
 			return;
 		case Deed::Beside:
 		{
@@ -248,7 +296,7 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::NextKind:
 			/* The next kind of track or road that exists in this year. After the last road comes a canal. */
 			EndChain();
-			if (Tool == RvDrawTrack) do RailSort = rv::Rail((int32(RailSort) + 1) % int32(rv::Rail::COUNT)); while (RailSort != rv::Rail::Plain && (!rv::SpecOf(RailSort).from || rv::SpecOf(RailSort).from > Year));
+			if (Tool == RvDrawTrack) do RailSort = rv::Rail((int32(RailSort) + 1) % int32(rv::Beyond<rv::Rail>())); while (RailSort != rv::Rail::Plain && (!rv::SpecOf(RailSort).from || rv::SpecOf(RailSort).from > Year));
 			else if (bCanal) { bCanal = false; RoadSort = rv::RoadKind::Street; }
 			else
 			{
@@ -257,14 +305,13 @@ void ARvPlayer::DoDeed(Deed D)
 			}
 			return;
 
-		case Deed::Pause: World->Pace = World->Pace > 0 ? 0 : 1; return;
-		case Deed::Faster: World->Pace = World->Pace >= 2 ? 4 : World->Pace >= 1 ? 2 : 1; return;
-		case Deed::Slower: World->Pace = World->Pace > 2 ? 2 : 1; return;
-		case Deed::Save: if (World->Save(QuickName())) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); return;
-		case Deed::Load: if (!ARvWorld::Load(this, QuickName())) Tell(TEXT("There is no saved game yet. ") + RvWithKey(TEXT("Save one first"), Deed::Save), false); return;
+		case Deed::Pause: World->SetPace(World->Pace() > 0 ? 0 : 1); return;
+		case Deed::Faster: World->SetPace(World->Pace() >= 2 ? 4 : World->Pace() >= 1 ? 2 : 1); return;
+		case Deed::Slower: World->SetPace(World->Pace() > 2 ? 2 : 1); return;
+		case Deed::Save: PoseThen([](rvui::GameLoop& Game) { Game.QuickSave(); }); return;
+		case Deed::Load: World->Loop().QuickLoad(); return;
 
-		/* Not in the game yet: photos (group 7) and talking with others (group 6). */
-		case Deed::Picture: case Deed::Chat: return;
+		case Deed::Chat: return; // Not in the game yet: talking with others (group 6).
 		case Deed::Help: bHelp = false; break; // Whoever knows this window does not need the short list any more.
 		default: break;
 	}
@@ -514,8 +561,8 @@ void ARvHud::DrawLoad(ARvPlayer& P, float S)
 	const float X = FMath::Clamp(Mx + 16 * S, 0.f, Canvas->ClipX - W), Y = FMath::Clamp(My + 18 * S, 0.f, Canvas->ClipY - High);
 	PaperBox(X, Y, W, High);
 	for (int32 i = 0; i < rv::art::ICONS; i++) if (K.Load->icon && *K.Load->icon && !FCStringAnsi::Strcmp(rv::art::NameOf(rv::art::Icon(i)), K.Load->icon)) { Icon(i, X + 7 * S, Y + 5 * S, 24 * S); break; }
-	DrawText(What, KeyInk, X + 36 * S, Y + 8 * S, Font, 1.05f * S);
-	if (!Tip.IsEmpty()) DrawText(Tip, Colour, X + 9 * S, Y + 33 * S, Font, S);
+	WriteText(What, KeyInk, X + 36 * S, Y + 8 * S, Font, 1.05f * S);
+	if (!Tip.IsEmpty()) WriteText(Tip, Colour, X + 9 * S, Y + 33 * S, Font, S);
 }
 
 /** The short list of keys in the corner: what helps now. */
@@ -536,8 +583,8 @@ void ARvHud::DrawHelp(const ARvPlayer& P, float S)
 	for (const rvui::Row& R : List.rows)
 	{
 		if (R.cells.size() < 2) continue;
-		DrawText(Words(R.cells[0].text), KeyGold, 22 * S, Y, Font, S);
-		DrawText(Words(R.cells[1].text), KeyInk, 36 * S + Left, Y, Font, S);
+		WriteText(Words(R.cells[0].text), KeyGold, 22 * S, Y, Font, S);
+		WriteText(Words(R.cells[1].text), KeyInk, 36 * S + Left, Y, Font, S);
 		Y += 20 * S;
 	}
 }

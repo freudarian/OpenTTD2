@@ -54,7 +54,7 @@ LayerPlan LayOut(const Network &net, const Plan &line, const Design &design)
 	for (int side = 0; side < 2; side++) {
 		double x = middle;
 		bool built = true;
-		const std::vector<Layer> &layers = side ? design.right : design.left;
+		const std::vector<Layer> &layers = side ? design.left : design.right; // Vec2::Left() lies at the right hand: see EAST.
 		if (layers.size() > 12) { out.problem = "A line can have at most 12 layers on each side."; return out; }
 		for (const Layer &l : layers) {
 			const bool builds = l.what == Layer::What::Road || l.what == Layer::What::Track;
@@ -65,7 +65,7 @@ LayerPlan LayOut(const Network &net, const Plan &line, const Design &design)
 			const double half = builds ? l.what == Layer::What::Track ? 2.3 : RulesOf(Kind::Road, l.road).side : edge(l) ? 0.5 : l.wide / 2000.0;
 			if (builds && built) x += GAP;
 			const double at = x + half;
-			(side ? out.right : out.left).push_back({side ? -x : x, side ? -(x + 2 * half) : x + 2 * half});
+			(side ? out.left : out.right).push_back({side ? -x : x, side ? -(x + 2 * half) : x + 2 * half});
 			x += 2 * half;
 			built = builds;
 			if (l.what != Layer::What::Grass) items.push_back({&l, side ? -at : at, half});

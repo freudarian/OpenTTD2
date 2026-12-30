@@ -116,7 +116,7 @@ rvui::PageLook ARvHud::PaperLook() const
 	rvui::PageLook Like;
 	Like.own = 1;
 	Like.paint = [](uint8_t Company) { return Company <= 1 ? 0 : (Company - 1) % 16; };
-	/* A translation goes in here: Like.say = [](const std::string& Text) { ... }; */
+	if (!RvIsEnglish()) Like.say = [](const std::string& Text) { return RvSpoken(Text); };
 	return Like;
 }
 
@@ -178,8 +178,8 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 				break;
 			case rvui::Element::Kind::Story:
 			{
-				/* The window of saved games has pictures of its own: those come from the GameLoop, group 6. */
-				UTexture2D* Shown = Drawn.bSaves ? nullptr : StoryPicture(*P.World, uint32(Piece.key));
+				/* The window of saved games has pictures of its own: those come from the GameLoop. */
+				UTexture2D* Shown = Drawn.bSaves ? SavePicture(*P.World, Piece.key) : StoryPicture(*P.World, uint32(Piece.key));
 				if (!Shown) break;
 				/* As large as it can be without another shape. What the body cuts off is cut here too. */
 				const double Pw = FMath::Max(1.f, Shown->GetSurfaceWidth()), Ph = FMath::Max(1.f, Shown->GetSurfaceHeight()), Whole = Each.h / FMath::Max(Each.vh, 0.001f), Scale = FMath::Min(Each.w / Pw, Whole / Ph);
@@ -208,17 +208,18 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 				break;
 			}
 			case rvui::Element::Kind::View:
-				if (Drawn.Sheet && Piece.part >= 0 && Piece.part < int32(Drawn.Sheet->parts.size())) DrawView(P, Drawn.Sheet->parts[Piece.part], FBox2D(FVector2D(X, Y), FVector2D(X + Each.w, Y + Each.h)), FBox2D(FVector2D(Each.u, Each.v), FVector2D(Each.u + Each.uw, Each.v + Each.vh)));
+				if (Drawn.Sheet && Piece.part >= 0 && Piece.part < int32(Drawn.Sheet->parts.size()))
+				{
+					/* A camera costs time: it rests while nobody sees its picture. */
+					const FBox2D Box(FVector2D(X, Y), FVector2D(X + Each.w, Y + Each.h));
+					bool bHides = Y + 40 * Look->Unit > Canvas->ClipY || X + Each.w < 0 || X > Canvas->ClipX;
+					for (int32 k = P.PaneOf(Drawn.Slot) + 1; k > 0 && k < P.Panes.Num(); k++) bHides |= P.Panes[k].Box.bIsValid && P.Panes[k].Box.IsInside(Box.Min + FVector2D(1, 1)) && P.Panes[k].Box.IsInside(Box.Max - FVector2D(1, 1));
+					DrawView(P, Drawn.Slot, Drawn.Sheet->parts[Piece.part], Box, FBox2D(FVector2D(Each.u, Each.v), FVector2D(Each.u + Each.uw, Each.v + Each.vh)), bHides);
+				}
 				break;
 			default: break;
 		}
 	}
-}
-
-/** Here comes the picture of a camera in a window. Part says what it looks at, Uv which part of the picture is seen when the window is scrolled. */
-void ARvHud::DrawView(ARvPlayer& P, const rvui::Part& Part, const FBox2D& Box, const FBox2D& Uv)
-{
-	DrawRect(FLinearColor(0.05f, 0.07f, 0.08f), Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y);
 }
 
 /** One window: its layout when something changed, its pixels, and what a click on each place does. False: the list of windows changed. */
@@ -226,7 +227,8 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 {
 	bool bFresh = false;
 	const int32 Slot = P.Panes[Index].Slot;
-	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Held = P.World->UiSheet(bFresh, Slot);
+	const TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Held = P.Panes[Index].bShelf ? P.Panes[Index].Own : P.World->UiSheet(bFresh, Slot);
+	bFresh |= P.Panes[Index].bShelf;
 	if (!Held || !Look) return true;
 	if (Held->gone) { if (Held->back && !P.Panes[Index].bTool) P.OpenUi(*Held->back, Index, true); else P.ClosePane(Index); return false; }
 	ARvPlayer::FPane& Pane = P.Panes[Index];
@@ -239,7 +241,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	FVector2D ToolPlace(Canvas->ClipX - W - 14 * S, 110 * S);
 	for (const ARvPlayer::FPane& Each : P.Panes) if (Each.bBar && Each.At.X >= 0) ToolPlace = FVector2D(FMath::Max(6.0 * S, Each.At.X - W - 8 * S), Each.At.Y);
 	const bool bNew = Pane.At.X < 0 && Pane.At.Y < 0;
-	if (bNew) Pane.At = Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, Roof + (Slot % 5) * 36 * S);
+	if (bNew) Pane.At = Pane.bShelf && P.Sheet == RvNew ? FVector2D(668 * S, Roof) /* Beside the window for a new game. */ : Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, Roof + (Slot % 5) * 36 * S);
 
 	APlayerController* PC = GetOwningPlayerController();
 	float Mx = -1, My = -1;
@@ -254,6 +256,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	/* The layout, when something in it changed. */
 	if (!Look->Panes[Slot]) Look->Panes[Slot] = MakeShared<FRvDrawn>();
 	FRvDrawn& Drawn = *Look->Panes[Slot];
+	Drawn.Slot = Slot;
 	const FVector2D Under = bCovered && !bPulls ? FVector2D(-1e6, -1e6) : FVector2D((Mouse.X - FMath::RoundToDouble(Pane.At.X)) / U, (Mouse.Y - FMath::RoundToDouble(Pane.At.Y)) / U);
 	/* The library makes each window again a few times in a second. While nothing that can be seen changed, the old one is good enough, until the mouse comes to it. */
 	const bool bSame = Drawn.Sheet && Held->stamp && Drawn.Sheet->stamp == Held->stamp && (bCovered || !Pane.Box.bIsValid || !Pane.Box.IsInside(Mouse)) && Drawn.bSaves == (Pane.Ask.window == rvui::Window::Saves);
@@ -261,7 +264,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	const rvui::Sheet& Sheet = *Used;
 	const bool bBefore = Drawn.Sheet.Get() == Used.Get();
 	FRvDrawn::FKey Key;
-	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark;
+	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.Tongue = RvTongue();
 	Key.bPulls = P.Dragging(); Key.bAsked = bMine;
 	if (bMine)
 	{
@@ -366,7 +369,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		P.Buttons.Add({Box, Does, Value});
 		if (Hit.spot) Lies(Box, Hit.row, Hit.cell, Hit.id, Hit.what == rvui::Hit::What::Button || Hit.what == rvui::Hit::What::Slide);
 	}
-	if (Key.Hover >= 0 && Key.Hover < int32(Page.hits.size()) && !Page.hits[Key.Hover].tip.empty()) TipFor(Words(Page.hits[Key.Hover].tip));
+	if (Key.Hover >= 0 && Key.Hover < int32(Page.hits.size()) && !Page.hits[Key.Hover].tip.empty()) TipFor(RvAsIs(Words(Page.hits[Key.Hover].tip))); // The page said it in the language of the player already.
 	return true;
 }
 
@@ -384,23 +387,25 @@ void ARvHud::PaperBox(float X, float Y, float W, float H, int32 Skin, bool bBad)
 	DrawSmall(Page, X, Y);
 }
 
-/** Texts of the game's own panels: white letters from the atlas, in the colour that is asked for. */
-void ARvHud::DrawText(const FString& Text, FLinearColor Colour, float X, float Y, UFont*, float Scale, bool)
+/** Texts of the game's own panels: white letters from the atlas, in the colour that is asked for and in the language of the player. */
+void ARvHud::WriteText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont*, float Scale)
 {
-	if (!Look || Text.IsEmpty()) return;
+	const FString Shown = RvBare(Text);
+	if (!Look || Shown.IsEmpty()) return;
 	rvui::Page Page;
 	rvui::Element One;
 	One.kind = rvui::Element::Kind::Text;
-	One.text = TCHAR_TO_UTF8(*Text);
+	One.text = TCHAR_TO_UTF8(*Shown);
 	One.h = LETTERS * Scale / Look->Unit;
 	One.ink = rvui::Ink::Exact; One.rgb = 0xFFFFFF;
 	Page.items.push_back(std::move(One));
 	DrawSmall(Page, X, Y + 8.5f * Scale, Colour);
 }
-void ARvHud::GetTextSize(const FString& Text, float& W, float& H, UFont*, float Scale)
+void ARvHud::GetTextSize(const FString& Text, float& W, float& H, UFont*, float Scale) const
 {
+	const FString Shown = RvBare(Text);
 	H = 17 * Scale;
-	W = Look && !Text.IsEmpty() ? float(Look->Atlas.Wide(TCHAR_TO_UTF8(*Text), LETTERS * Scale / Look->Unit, false) * Look->Unit) : 0;
+	W = Look && !Shown.IsEmpty() ? float(Look->Atlas.Wide(TCHAR_TO_UTF8(*Shown), LETTERS * Scale / Look->Unit, false) * Look->Unit) : 0;
 }
 
 /** The clay below a button of the game itself. Ink: the colour for its text. */

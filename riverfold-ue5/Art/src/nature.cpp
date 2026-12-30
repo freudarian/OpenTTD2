@@ -80,7 +80,7 @@ void Reeds(Shape &s)
 		const double a = i * 2.4, q = .42 * std::sqrt((i + .5) / 11), x = r.Around(.10), y = r.Around(.10), high = r.In(1.3, 1.75);
 		const V3 foot{q * std::cos(a), q * std::sin(a), -.1}, top = foot + V3{x, y, high};
 		s.Bar(foot, top, .010, .007, 5, Made(Surface::Leaf, 0x8B9A55, .8), false);
-		s.Lathe(top - V3{0, 0, .22}, {{0, 0}, {.030, .015}, {.032, .17}, {0, .19}}, 8, Vary(Made(Surface::Wood, 0x7A4A2A, .95), r, .15));
+		s.Lathe(top - V3{0, 0, .22}, {{0, 0}, {.030, .015}, {.032, .17}, {0, .19}}, 8, Vary(Made(Surface::Wood, 0x5C3B25, .95), r, .15));
 	}
 }
 
@@ -156,7 +156,7 @@ q.rgb = Mix(q.rgb, moss.rgb, std::clamp(green * 1.5 + .1, 0.0, .85));
 void Rocks(Shape &s, int index)
 {
 	Random r(400 + index);
-	const Paint grey = Made(Surface::Stone, 0xA39C90, .92), warm = Made(Surface::Stone, 0xB9A68C, .92);
+	const Paint grey = Made(Surface::Stone, 0xA39C90, .92, true), warm = Made(Surface::Stone, 0xB9A68C, .92, true);
 	switch (index) {
 		case piece::BOULDER: Rock(s, {0, 0, .55}, {1.25, 1.0, .95}, 15, 40, grey, r); break;
 		case piece::ROCKS:

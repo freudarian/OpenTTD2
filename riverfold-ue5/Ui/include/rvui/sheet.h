@@ -353,6 +353,7 @@ std::string Clock(int64_t ticks);          ///< Real time at normal speed: "1:05
 std::string Lower(const std::string &text);
 bool Found(const std::string &text, const std::string &find); ///< Without a difference between A and a. Nothing to find: always.
 const char *IconOf(rv::Cargo cargo);
+std::string CargoText(int64_t much, rv::Cargo cargo); ///< "12 tonnes of coal", "3 passengers"
 std::string NameOf(rv::Cargo cargo);       ///< With a capital, for the beginning of a line. NOTHING: empty.
 
 Cell Say(std::string text, Tone tone = Tone::Normal);

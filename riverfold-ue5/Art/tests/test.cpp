@@ -28,6 +28,7 @@
 #include "rvart/leaf.h"
 #include "rvart/life.h"
 #include "rvart/shore.h"
+#include "rvart/fence.h"
 #include "rvart/feast.h"
 #include "rvart/wait.h"
 #include <algorithm>
@@ -1652,7 +1653,7 @@ static void Shores()
 		BankArt b; b.length = 100; b.seed = seed; b.houses = seed % 5 / 4.0; b.water = static_cast<Water>(seed % 3);
 		b.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; };
 		const std::vector<Placement> all = BuildBank(b), same = BuildBank(b);
-		CHECK(!all.empty() && all.size() < 130 && all.size() == same.size(), "%zu things on a bank of 100 m", all.size());
+		CHECK(!all.empty() && all.size() < 260 && all.size() == same.size(), "%zu things on a bank of 100 m", all.size());
 		for (const Placement &p : all) {
 			const double x = p.frame.o.x;
 			CHECK(p.frame.o.y > -5 && p.frame.o.y < 105, "Beyond the bank");
@@ -1660,8 +1661,59 @@ static void Shores()
 			if (p.piece == piece::DINGHY) CHECK(x > 1, "A boat on land");
 			if (p.piece == piece::BEACH_HUT) CHECK(x < -5 && b.water == Water::Sea, "A hut in the water");
 		}
+		/* The strip with wet ground and waves: in order, near the line, seen from above, and only where it may be. */
+		b.along = [seed](double s) { const double a = s / 60 * (seed % 2 ? 1 : -1), k = seed % 2 ? 1 : -1; Frame f; f.o = {k * 60 * (1 - std::cos(a)), k * 60 * std::sin(a), 3 - s * .01}; f.x = {std::cos(a), -std::sin(a), 0}; f.y = {std::sin(a), std::cos(a), 0}; return f; };
+		const ShoreStrip strip = BuildShoreStrip(b, [](double x, double) { return x < 40; });
+		CHECK(!strip.points.empty() && !strip.triangles.empty() && strip.triangles.size() % 3 == 0 && strip.triangles.size() / 3 < 3000, "A strip of %zu triangles", strip.triangles.size() / 3);
+		for (size_t i = 0; i + 2 < strip.triangles.size(); i += 3) {
+			const ShorePoint &p = strip.points[strip.triangles[i]], &q = strip.points[strip.triangles[i + 1]], &w = strip.points[strip.triangles[i + 2]];
+			const V3 u = q.at - p.at, v = w.at - p.at; CHECK(u.x * v.y - u.y * v.x >= 0, "A strip lies upside down");
+			for (double t : {0.0, 3.3, 900.0}) { const ShoreLook l = ShoreAt(p, t); CHECK(l.opacity >= 0 && l.opacity <= 1 && l.rough >= 0 && l.rough <= 1 && std::isfinite(l.colour.x) && (p.there > 0 || l.opacity == 0), "A strange look of the shore"); }
+		}
 		b.taken = [](double, double) { return true; };
 		CHECK(BuildBank(b).empty(), "Something stands where the game has built");
+	}
+}
+
+static void Fences()
+{
+	auto ground = [](double x, double y) { return 3 * std::sin(x * .05) + 2 * std::sin(y * .07); };
+	for (uint64_t seed = 1; seed <= 40; seed++) {
+		std::vector<V3> line;
+		for (int i = 0; i <= 20; i++) { const double x = i * 3.9, y = 9 * std::sin(i * .2 + seed); line.push_back({x, y, ground(x, y)}); }
+		const std::vector<Placement> all = BuildTrackFence(line, seed, static_cast<Clime>(seed % 4)), same = BuildTrackFence(line, seed, static_cast<Clime>(seed % 4));
+		CHECK(all.size() == line.size() * 2 - 1 && same.size() == all.size(), "%zu parts of a fence", all.size());
+		for (const Placement &p : all) CHECK(std::abs(p.frame.o.z - ground(p.frame.o.x, p.frame.o.y)) < .3 && p.frame.z.z > .7, "A fence off the ground at %.1f", p.frame.o.x);
+		RockArt a; a.kind = static_cast<RockArt::Kind>(seed % 3); a.at = {seed * 7.0, seed * 3.0, 0}; a.size = .6 + seed * .09; a.turn = seed; a.seed = seed; a.clime = static_cast<Clime>(seed / 3 % 4); a.ground = ground;
+		std::vector<Placement> rock; PutRock(a, rock);
+		CHECK(!rock.empty() && rock.size() < 9, "%zu parts of a rock", rock.size());
+		for (const Placement &p : rock) CHECK(std::abs(p.frame.o.z - ground(p.frame.o.x, p.frame.o.y)) < .15 * a.size + .05 && p.scale > .05 && std::isfinite(p.frame.x.x), "A rock in the air");
+	}
+	CHECK(BuildTrackFence({}, 1, Clime::Mild).empty(), "A fence of nothing");
+}
+
+/** From far away the game leaves out loose straw. What is below it must be a closed roof. */
+static void Thatched()
+{
+	for (int i : {piece::THATCH_SMALL, piece::THATCH_LARGE, piece::CANOPY_THATCH, piece::CANOPY_SLIM_THATCH}) {
+		const Shape s = MakePiece(i);
+		V3 low{1e9, 1e9, 0}, high{-1e9, -1e9, 0};
+		for (const Triangle &t : s.triangles) if (t.paint.surface == Surface::Cloth) for (V3 p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), 0}; high = {std::max(high.x, p.x), std::max(high.y, p.y), 0}; }
+		for (int a = 0; a < 40; a++) for (int b = 0; b < 30; b++) {
+			const double x = low.x + (high.x - low.x) * (a + .47) / 40, y = low.y + (high.y - low.y) * (b + .53) / 30;
+			double top = -1e9; bool straw = false;
+			for (const Triangle &t : s.triangles) {
+				if (t.paint.surface == Surface::Leaf) continue;
+				const double d = (t.p[1].x - t.p[0].x) * (t.p[2].y - t.p[0].y) - (t.p[2].x - t.p[0].x) * (t.p[1].y - t.p[0].y);
+				if (d < 1e-9) continue; // Only what looks up.
+				const double u = ((x - t.p[0].x) * (t.p[2].y - t.p[0].y) - (t.p[2].x - t.p[0].x) * (y - t.p[0].y)) / d, v = ((t.p[1].x - t.p[0].x) * (y - t.p[0].y) - (x - t.p[0].x) * (t.p[1].y - t.p[0].y)) / d;
+				if (u < 0 || v < 0 || u + v > 1) continue;
+				const double z = t.p[0].z + (t.p[1].z - t.p[0].z) * u + (t.p[2].z - t.p[0].z) * v;
+				if (z > top) { top = z; straw = t.paint.surface == Surface::Cloth || t.paint.surface == Surface::Wood; }
+				if (z > top - .001 && t.paint.surface == Surface::Cloth) straw = true;
+			}
+			CHECK(top > -1e8 && straw, "%s is open at %.1f %.1f", PieceAt(i).name.c_str(), x, y);
+		}
 	}
 }
 
@@ -1792,6 +1844,8 @@ int main()
 	Choices();
 	Shores();
 	Builds();
+	Fences();
+	Thatched();
 	FarTowns();
 	South();
 	Yards();

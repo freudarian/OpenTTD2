@@ -1,6 +1,7 @@
 /* What the tools of the game itself tell beside the mouse, the track that trains have claimed, and money that floats up. The words come from the library Ui: see Docs/tools.md, "Help for the tools that the game has" and "Measurements".
- * A tool of the library in the hand has its own marks: DrawSeen. */
+ * All of it goes through DrawMark and DrawTip in RvSheets.cpp, which also draw what a tool of the library in the hand would do. */
 #include "RvPaper.h"
+#include "RvNear.h"
 #include "RvWorld.h"
 #include "rvui/measure.h"
 #include "rvui/style.h"
@@ -10,27 +11,16 @@
 #include "GameFramework/PlayerController.h"
 
 namespace {
-	/* Over the land. */
-	const FLinearColor TipInk(0.93f, 0.9f, 0.82f), TipDim(0.93f, 0.9f, 0.82f, 0.65f), TipGold(1, 0.68f, 0.25f), TipBad(1, 0.34f, 0.24f), TipGood(0.45f, 0.85f, 0.4f);
+	const FLinearColor TipGood(0.45f, 0.85f, 0.4f); // Over the land.
 	constexpr double FLOATS_FOR = 2.6; // Seconds that an amount is seen.
 	FString TipWords(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
-	FLinearColor TipColour(rvui::Tone Tone, uint8 Company)
-	{
-		switch (Tone)
-		{
-			case rvui::Tone::Dim: return TipDim;
-			case rvui::Tone::Title: case rvui::Tone::Warning: return TipGold;
-			case rvui::Tone::Good: return TipGood;
-			case rvui::Tone::Bad: return TipBad;
-			case rvui::Tone::Company: return RvPaintColour(Company);
-			default: return TipInk;
-		}
-	}
 }
 
 /** Asks the rules a few times in a second. Nothing here changes the world. */
 void ARvPlayer::UpdateTips(float Delta)
 {
+	static const bool bOn = RvHas(TEXT("Tips"));
+	if (!bOn) return;
 	TipWait += Delta; ClaimWait += Delta; TillWait += Delta;
 
 	/* Beside the mouse. */
@@ -63,7 +53,7 @@ void ARvPlayer::UpdateTips(float Delta)
 	}
 
 	/* The track that the own trains have claimed, while a signal is in the hand. */
-	if (Tool != RvSignal && !(HasHand() && (Bench.hand ? *Bench.hand : Hand).ask.window == rvui::Window::PlaceSignals)) { Claims.clear(); ClaimWait = 1; }
+	if (Tool != RvSignal && InHand() != rvui::Window::PlaceSignals) { Claims.clear(); ClaimWait = 1; }
 	else if (ClaimWait >= 0.3)
 	{
 		const double Far = FMath::Clamp(Distance * 1.2, 300.0, 3000.0);
@@ -83,44 +73,6 @@ void ARvPlayer::UpdateTips(float Delta)
 	}
 }
 
-/** One mark over the land, drawn on the screen. */
-void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& Mark, float S)
-{
-	if (Mark.points.empty()) return;
-	const FLinearColor Ink = TipColour(Mark.tone, Mark.company);
-	auto Place = [&](const rv::Vec3& At) { return Project(FVector(At.x, At.y, (Mark.hangs ? At.z : P.World->Surface(At.x, At.y)) + 0.6) * 100); };
-	if (Mark.shape == rvui::Mark::Shape::Circle) { const rv::Vec3& M = Mark.points[0]; Ring(P, FVector(M.x, M.y, M.z), Mark.wide, Ink, 3 * S, !Mark.hangs); return; }
-	if (Mark.shape == rvui::Mark::Shape::Spot)
-	{
-		const FVector Q = Place(Mark.points[0]);
-		if (Q.Z > 0 && !Mark.text.empty()) DrawText(TipWords(Mark.text), Ink, Q.X + 12 * S, Q.Y - 8 * S, GEngine->GetMediumFont(), S);
-		if (Q.Z > 0) DrawRect(Ink, Q.X - 4 * S, Q.Y - 4 * S, 8 * S, 8 * S);
-		return;
-	}
-	const bool bArea = Mark.shape == rvui::Mark::Shape::Area;
-	const int32 Count = int32(Mark.points.size());
-	FVector Before = Place(Mark.points[0]);
-	double Way = 60 * S; // On the screen, since the last arrow.
-	for (int32 i = 1; i < Count + (bArea ? 1 : 0); i++)
-	{
-		const FVector Now = Place(Mark.points[i % Count]);
-		if (Before.Z <= 0 || Now.Z <= 0) { Before = Now; continue; }
-		const FVector2D A(Before.X, Before.Y), B(Now.X, Now.Y);
-		const double Long = FVector2D::Distance(A, B);
-		if (Long < 3 && i + 1 < Count) continue; // Far away many points fall on one place.
-		AHUD::DrawLine(A.X, A.Y, B.X, B.Y, Ink, 4 * S);
-		Way += Long;
-		if (Mark.arrows && Way > 70 * S && Long > 0.5)
-		{
-			Way = 0;
-			const FVector2D D = (B - A) / Long, Side(-D.Y, D.X), Back = B - D * 9 * S;
-			AHUD::DrawLine(B.X, B.Y, Back.X + Side.X * 6 * S, Back.Y + Side.Y * 6 * S, Ink, 3 * S);
-			AHUD::DrawLine(B.X, B.Y, Back.X - Side.X * 6 * S, Back.Y - Side.Y * 6 * S, Ink, 3 * S);
-		}
-		Before = Now;
-	}
-}
-
 /** What lies over the land, and so below all windows. */
 void ARvHud::DrawFloats(const ARvPlayer& P, float S)
 {
@@ -136,13 +88,7 @@ void ARvHud::DrawFloats(const ARvPlayer& P, float S)
 		const FString Text = TipWords(Each.Amount.text);
 		float Tw = 0, Th = 0;
 		GetTextSize(Text, Tw, Th, Font, 1.1f * S);
-		DrawText(Text, FLinearColor(0, 0, 0, 0.7f * Alpha), Q.X - Tw / 2 + 1.5f * S, Y + 1.5f * S, Font, 1.1f * S);
-		DrawText(Text, TipGood.CopyWithNewOpacity(Alpha), Q.X - Tw / 2, Y, Font, 1.1f * S);
+		WriteText(Text, FLinearColor(0, 0, 0, 0.7f * Alpha), Q.X - Tw / 2 + 1.5f * S, Y + 1.5f * S, Font, 1.1f * S);
+		WriteText(Text, TipGood.CopyWithNewOpacity(Alpha), Q.X - Tw / 2, Y, Font, 1.1f * S);
 	}
-}
-
-/** The words beside the mouse: what it is, the price, the measurements, and why not. */
-void ARvHud::DrawTip(const rvui::Preview& Tip, float S)
-{
-	if (Tip.shown && Look) DrawWordsAtMouse(rvui::NotePage(Tip, PaperLook(), Look->Atlas), 24 * S, 22 * S);
 }

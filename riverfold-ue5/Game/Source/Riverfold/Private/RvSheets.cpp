@@ -6,8 +6,12 @@
 #include "rvart/icon.h"
 #include "rvui/music.h"
 #include "rvui/own_music.h"
+#include "rvui/style.h"
 #include "ImageUtils.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "rvart/panel.h"
 
@@ -25,6 +29,8 @@ namespace
 		return Found ? *Found : -1;
 	}
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
+	/** In the language of the player already, because it is cut or put together below. */
+	FString Said(const std::string& Text) { return RvSay(Words(Text)); }
 }
 int32 RvIconNumber(const char* Name) { return IconNumber(Name); }
 
@@ -80,6 +86,8 @@ void ARvPlayer::SendUi(int32 Index)
 	Ask.company = 1; Ask.player = 1;
 	Ask.eye = {Focus.X, Focus.Y};
 	Ask.taste = std::make_shared<const rvui::Taste>(GRvTaste);
+	if (Panes[Index].bShelf) { World->WantSheet(nullptr, Panes[Index].Slot); Panes[Index].Own = RvShelfSheet(Ask); return; } // It changes only by a click.
+	Panes[Index].Own.Reset();
 	World->WantSheet(&Ask, Panes[Index].Slot);
 }
 
@@ -93,9 +101,13 @@ int32 ARvPlayer::FrontPane(int32 Index)
 }
 
 /** Opens a window, or changes the one that the click came from. A window that is open already comes to the front. */
-void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace)
+void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool bShelf)
 {
 	rvui::Ask Ask = Wanted;
+	/* The languages always come from the shelf, and a window of the shelf stays one. */
+	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
+	bShelf |= bSame || Ask.window == rvui::Window::Languages;
+	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
 	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
 	if (Ask.window == rvui::Window::Vehicle && Ask.about && Ask.about != Chosen) { Chosen = Ask.about; bFollow = false; } // The camera follows the one that was looked at last.
@@ -114,13 +126,13 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace)
 		SendUi(FrontPane(Index));
 		return;
 	}
-	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; SendUi(From); return; }
-	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
+	if (Panes.IsValidIndex(From) && !Panes[From].bTool && !Panes[From].bBar && (bInPlace || Panes[From].Ask.window == Ask.window)) { Panes[From].Ask = Ask; Panes[From].bShelf = bShelf; SendUi(From); return; }
+	for (int32 i = 0; i < Panes.Num(); i++) if (!Panes[i].bTool && !Panes[i].bBar && Panes[i].bShelf == bShelf && Panes[i].Ask.window == Ask.window && Panes[i].Ask.about == Ask.about && Panes[i].Ask.kind == Ask.kind && (Ask.window != rvui::Window::View || Ask.about || Panes[i].Ask.filter == Ask.filter)) { Panes[i].Ask = Ask; SendUi(FrontPane(i)); return; }
 	/* The last place is for a tool. When all others are taken, the oldest window goes. */
 	auto Count = [this] { int32 N = 0; for (const FPane& P : Panes) N += !P.bTool && !P.bBar; return N; };
 	while (Count() >= RV_PANES - 2) ClosePane(Panes.IndexOfByPredicate([](const FPane& P) { return !P.bTool && !P.bBar; }));
 	FPane New;
-	New.Ask = Ask;
+	New.Ask = Ask; New.bShelf = bShelf;
 	for (int32 Slot = 0; Slot < RV_PANES - 2; Slot++) if (PaneOf(Slot) < 0) { New.Slot = Slot; break; }
 	New.At = FVector2D(-1, -1); // The first drawing gives it a place.
 	Panes.Add(New);
@@ -221,13 +233,15 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		SyncBench();
 		return bOk;
 	}
+	if (Act.run) World->Loop(); // Waits for the step: what runs here can be about the GameLoop itself.
 	if (Act.run) if (const std::string Wrong = Act.run(); !Wrong.empty()) { Tell(Words(Wrong), false); return false; }
 	bool bOk = true;
 	FString Told;
 	uint32 Made = 0;
+	const bool bShelf = Panes.IsValidIndex(PaneOf(Slot)) && Panes[PaneOf(Slot)].bShelf; // Rules of the next game: no world hears of them.
 	for (const rv::Command& C : Act.commands)
 	{
-		const rv::Result R = World->Do(C.what);
+		const rv::Result R = bShelf ? ShelfDo(C) : World->Do(C.what);
 		if (R.ok) { Made = R.id; if (!R.message.empty()) Told = Words(R.message); continue; }
 		if (bOk) Told = Words(R.message);
 		bOk = false;
@@ -247,7 +261,8 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 	if (!bOk) { if (!Act.quiet) Tell(Told.IsEmpty() ? TEXT("That is not possible") : Told, false); }
 	else if (!Told.IsEmpty()) Tell(Told, true);
 	else if (!Act.done.empty()) Tell(Words(Act.done), true);
-	if (Act.keep) Tell(TEXT("Keeping this in a file comes in a later version"), false);
+	if (Act.keep && Act.keep->what == rvui::Keep::What::AddOnList) { const FString Why = RvKeepList(*Act.keep); Tell(Why.IsEmpty() ? TEXT("The list is kept") : Why, Why.IsEmpty()); }
+	else if (Act.keep) Tell(TEXT("Keeping this in a file comes in a later version"), false);
 	if (Act.taste)
 	{
 		/* What the player likes, at once, and kept in the settings file. The songs in the folder are not a choice. */
@@ -255,9 +270,11 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		GRvTaste = *Act.taste; GRvTaste.mine = Mine;
 		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);
+		World->Loop().Likes(GRvTaste);
 		Bench.Remember(GRvTaste);
 	}
 	rvui::Carry(RvJukebox(), Act);
+	if (Act.shoot) TakePicture(*Act.shoot);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
 	if (bOk || Act.each)
 	{
@@ -302,7 +319,7 @@ void ARvPlayer::PressUi(int32 Value)
 	UiTyped = Words(UiAsked.input.text);
 	UiNumber = UiAsked.input.number;
 	UiArea.clear();
-	if (OnMap() && !bHand) ChooseTool(RvLook);
+	if (OnMap() && !HasHand()) ChooseTool(RvLook);
 }
 
 /** An answer in the small window that asks for something. -1: no, -2: yes or ready, -3 and -4: less and more, from 0: that option. */
@@ -364,7 +381,8 @@ void ARvPlayer::AnswerOnMap(const FVector2D& At)
 	rvui::Given Given;
 	Given.place = {At.X, At.Y};
 	if (In.need == rvui::Need::Station) { Given.id = StationNear(At); if (!Given.id) { Tell(TEXT("Click on a station"), false); return; } }
-	if (In.need == rvui::Need::Vehicle) { Given.id = VehicleNear(At, int32(In.number)); if (!Given.id) { Tell(TEXT("Click on one of your vehicles, or choose one in the list"), false); return; } }
+	if (In.need == rvui::Need::Vehicle) { Given.id = VehicleNear(At, int32(In.number)); if (!Given.id) { Tell(TEXT("Click on one of your vehicles, or choose one in the list"), false); return; } Given.number = RvFleetOf(Given.id) + 1; }
+	if (UiAsked.input.need == rvui::Need::Place) if (const FPane* From = Panes.FindByPredicate([this](const FPane& P) { return P.Slot == UiAskedSlot; }); From && From->Ask.window == rvui::Window::Photo) Given.number = FMath::Max<int64>(1, int64(FVector::Dist(World->ViewPoint, FVector(At, World->Surface(At.X, At.Y))))); // The true distance, for what must be sharp.
 	if (In.need == rvui::Need::Area)
 	{
 		/* A click on the first corner closes the area. */
@@ -406,77 +424,90 @@ UTexture2D* ARvHud::Choice(const char* Name)
 	return Made;
 }
 
+static FLinearColor SeenColour(rvui::Tone Tone, uint8 Company)
+{
+	return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? UiGood : UiInk;
+}
+
+/** One mark over the land, drawn on the screen. */
+void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLies)
+{
+	UFont* Font = GEngine->GetMediumFont();
+	auto Place = [&](const rv::Vec3& At, bool bHangs) { return Project(FVector(At.x, At.y, (bHangs ? At.z : P.World->Surface(At.x, At.y)) + 0.5) * 100); };
+	const FLinearColor Is = SeenColour(M.tone, M.company);
+	const int32 N = int32(M.points.size());
+	if (!N) return;
+	if (M.shape == rvui::Mark::Shape::Circle)
+	{
+		FVector Before = FVector::ZeroVector;
+		for (int32 i = 0; i <= 48; i++)
+		{
+			const double A = i * UE_TWO_PI / 48;
+			const FVector Q = Place({M.points[0].x + FMath::Cos(A) * M.wide, M.points[0].y + FMath::Sin(A) * M.wide, M.points[0].z}, M.hangs);
+			if (i > 0 && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Is, 2 * S);
+			Before = Q;
+		}
+	}
+	else if (M.shape != rvui::Mark::Shape::Spot)
+	{
+		/* A line is as thick on the screen as it is wide on the land, but never thinner than two points. */
+		const bool bArea = M.shape == rvui::Mark::Shape::Area;
+		float Thick = 2 * S;
+		if (!bArea && N > 1)
+		{
+			const rv::Vec3& A = M.points[N / 2];
+			const FVector Q0 = Place(A, M.hangs), Q1 = Place({A.x + M.wide, A.y, A.z}, M.hangs), Q2 = Place({A.x, A.y + M.wide, A.z}, M.hangs);
+			if (Q0.Z > 0 && Q1.Z > 0 && Q2.Z > 0) Thick = FMath::Clamp(float(FMath::Max(FVector2D::Distance(FVector2D(Q0), FVector2D(Q1)), FVector2D::Distance(FVector2D(Q0), FVector2D(Q2)))) * 0.7f, 2 * S, 60 * S);
+		}
+		FVector Before = Place(M.points[0], M.hangs);
+		for (int32 i = 1; i < N + (bArea ? 1 : 0); i++)
+		{
+			const FVector Q = Place(M.points[i % N], M.hangs);
+			if (!bLies && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
+			Before = Q;
+		}
+		if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
+		{
+			const FVector A = Place(M.points[i - 1], M.hangs), B = Place(M.points[i], M.hangs);
+			if (A.Z <= 0 || B.Z <= 0) continue;
+			const FVector2D Way = (FVector2D(B) - FVector2D(A)).GetSafeNormal(), Side(-Way.Y, Way.X), Tip(B);
+			AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 + Side.X * 6) * S, Tip.Y - (Way.Y * 10 + Side.Y * 6) * S, UiInk, 2 * S);
+			AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 - Side.X * 6) * S, Tip.Y - (Way.Y * 10 - Side.Y * 6) * S, UiInk, 2 * S);
+		}
+	}
+	if (M.shape == rvui::Mark::Shape::Spot || (M.icon && *M.icon) || !M.text.empty())
+	{
+		const FVector Q = Place(M.points[0], M.hangs);
+		if (Q.Z <= 0) return;
+		float Tx = Q.X + 4 * S;
+		if (const int32 Picture = IconNumber(M.icon); Picture >= 0) { Icon(Picture, Q.X - 13 * S, Q.Y - 30 * S, 26 * S); Tx = Q.X + 16 * S; }
+		else if (M.shape == rvui::Mark::Shape::Spot) DrawRect(Is, Q.X - 4 * S, Q.Y - 4 * S, 8 * S, 8 * S);
+		if (!M.text.empty()) { const FString Text = Said(M.text); float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, 0.9f * S); PaperBox(Tx - 6 * S, Q.Y - 29 * S, Tw + 12 * S, Th + 6 * S, int32(rv::art::Skin::Tip)); WriteText(Text, Is, Tx, Q.Y - 26 * S, Font, 0.9f * S); }
+	}
+}
+
 /** What a click with the tool in the hand would do: marks on the land, and beside the mouse what it is, the price, and why not. */
-void ARvHud::DrawSeen(ARvPlayer& P, float S)
+void ARvHud::DrawSeen(const ARvPlayer& P, float S)
 {
 	const rvui::Preview& Seen = P.Seen;
 	if (!Seen.shown) return;
-	UFont* Font = GEngine->GetMediumFont();
-	auto Colour = [&](rvui::Tone Tone, uint8 Company) { return Tone == rvui::Tone::Bad ? UiBad : Tone == rvui::Tone::Warning ? UiGold : Tone == rvui::Tone::Company ? RvPaintColour(Company) : Tone == rvui::Tone::Dim ? UiDim : Tone == rvui::Tone::Good ? UiGood : UiInk; };
-	auto Screen = [&](const rv::Vec3& At, bool bHangs) { return Project(FVector(At.x, At.y, (bHangs ? At.z : P.World->Surface(At.x, At.y)) + 0.5) * 100); };
 	const bool bFresh = P.World->HasFresh();
-	for (const rvui::Mark& M : Seen.marks)
-	{
-		const FLinearColor Is = Colour(M.tone, M.company);
-		const int32 N = int32(M.points.size());
-		if (!N) continue;
-		const bool bLies = bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && M.tone == rvui::Tone::Good; // The new road or track itself lies on the land already, with its bridges.
-		if (M.shape == rvui::Mark::Shape::Circle)
-		{
-			FVector Before = FVector::ZeroVector;
-			for (int32 i = 0; i <= 48; i++)
-			{
-				const double A = i * UE_TWO_PI / 48;
-				const FVector Q = Screen({M.points[0].x + FMath::Cos(A) * M.wide, M.points[0].y + FMath::Sin(A) * M.wide, M.points[0].z}, M.hangs);
-				if (i > 0 && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Is, 2 * S);
-				Before = Q;
-			}
-		}
-		else if (M.shape != rvui::Mark::Shape::Spot)
-		{
-			/* A line is as thick on the screen as it is wide on the land, but never thinner than two points. */
-			const bool bArea = M.shape == rvui::Mark::Shape::Area;
-			float Thick = 2 * S;
-			if (!bArea && N > 1)
-			{
-				const rv::Vec3& A = M.points[N / 2];
-				const FVector Q0 = Screen(A, M.hangs), Q1 = Screen({A.x + M.wide, A.y, A.z}, M.hangs), Q2 = Screen({A.x, A.y + M.wide, A.z}, M.hangs);
-				if (Q0.Z > 0 && Q1.Z > 0 && Q2.Z > 0) Thick = FMath::Clamp(float(FMath::Max(FVector2D::Distance(FVector2D(Q0), FVector2D(Q1)), FVector2D::Distance(FVector2D(Q0), FVector2D(Q2)))) * 0.7f, 2 * S, 60 * S);
-			}
-			FVector Before = Screen(M.points[0], M.hangs);
-			for (int32 i = 1; i < N + (bArea ? 1 : 0); i++)
-			{
-				const FVector Q = Screen(M.points[i % N], M.hangs);
-				if (!bLies && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
-				Before = Q;
-			}
-			if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
-			{
-				const FVector A = Screen(M.points[i - 1], M.hangs), B = Screen(M.points[i], M.hangs);
-				if (A.Z <= 0 || B.Z <= 0) continue;
-				const FVector2D Way = (FVector2D(B) - FVector2D(A)).GetSafeNormal(), Side(-Way.Y, Way.X), Tip(B);
-				AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 + Side.X * 6) * S, Tip.Y - (Way.Y * 10 + Side.Y * 6) * S, UiInk, 2 * S);
-				AHUD::DrawLine(Tip.X, Tip.Y, Tip.X - (Way.X * 10 - Side.X * 6) * S, Tip.Y - (Way.Y * 10 - Side.Y * 6) * S, UiInk, 2 * S);
-			}
-		}
-		if (M.shape == rvui::Mark::Shape::Spot || (M.icon && *M.icon) || !M.text.empty())
-		{
-			const FVector Q = Screen(M.points[0], M.hangs);
-			if (Q.Z <= 0) continue;
-			float Tx = Q.X + 4 * S;
-			if (const int32 Picture = IconNumber(M.icon); Picture >= 0) { Icon(Picture, Q.X - 13 * S, Q.Y - 30 * S, 26 * S); Tx = Q.X + 16 * S; }
-			else if (M.shape == rvui::Mark::Shape::Spot) DrawRect(Is, Q.X - 4 * S, Q.Y - 4 * S, 8 * S, 8 * S);
-			if (!M.text.empty()) { const FString Text = Words(M.text); float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, 0.9f * S); PaperBox(Tx - 6 * S, Q.Y - 29 * S, Tw + 12 * S, Th + 6 * S, int32(rv::art::Skin::Tip)); DrawText(Text, Is, Tx, Q.Y - 26 * S, Font, 0.9f * S); }
-		}
-	}
-	if (Seen.where) if (const FVector Q = Screen(*Seen.where, true); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
+	/* The new road or track itself lies on the land already, with its bridges. */
+	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S, bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && M.tone == rvui::Tone::Good);
+	if (Seen.where) if (const FVector Q = Project(FVector(Seen.where->x, Seen.where->y, Seen.where->z + 0.5) * 100); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
+	DrawTip(P, Seen, S);
+}
+
+/** Beside the mouse: what it is, the price, the measurements, and why not. */
+void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
+{
+	if (!Seen.shown || !Look) return;
 	/* The words beside the mouse. They grow with their text, so that another language fits too. */
 	float Mx = -1, My = -1;
 	if (!GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
 	for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid && Pane.Box.IsInside(FVector2D(Mx, My))) return;
-	if (!Look) return;
 	rvui::Preview Told = Seen;
-	if (P.Bench.hand && P.Bench.hand->ask.window >= rvui::Window::PlaceDepot && P.Bench.hand->ask.window <= rvui::Window::PlaceAirport)
+	if (&Seen == &P.Seen && P.Bench.hand && P.Bench.hand->ask.window >= rvui::Window::PlaceDepot && P.Bench.hand->ask.window <= rvui::Window::PlaceAirport)
 	{
 		rvui::Row Help;
 		Help.cells.resize(2);
@@ -526,5 +557,5 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 		const bool bGives = Hit.what == rvui::Hit::What::Give && Hit.enabled;
 		P.Buttons.Add({FBox2D(At + FVector2D(Hit.x, Hit.y) * U, At + FVector2D(Hit.x + Hit.w, Hit.y + Hit.h) * U), bGives ? ERvAct::UiGive : ERvAct::Ui, bGives ? Hit.give : -1000000 - RV_PANES});
 	}
-	if (Like.hover >= 0 && Like.hover < int32(Page.hits.size()) && !Page.hits[Like.hover].tip.empty()) TipFor(Words(Page.hits[Like.hover].tip));
+	if (Like.hover >= 0 && Like.hover < int32(Page.hits.size()) && !Page.hits[Like.hover].tip.empty()) TipFor(RvAsIs(Words(Page.hits[Like.hover].tip)));
 }

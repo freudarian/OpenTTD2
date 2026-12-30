@@ -16,7 +16,7 @@ The guest starts a company, builds roads and tracks, and talks. At the end every
 
 Windows asks at the first start of the host whether the program may use the network. Say yes for private networks. It needs TCP and UDP 28470.
 
-Done so far: a host and two guests as three programs on one Linux computer, worlds equal. **Two computers, and Windows, have not been tried.**
+Done so far: a host and two guests as three programs on one Linux computer, worlds equal. **Two computers have not been tried.** The Windows code was tried with Wine (built with MinGW), not yet with this version on Windows itself. There `wire_test` prints each step of a call to a closed game with the codes of the system; `Wire::Tell` and `Steps` do that in any program.
 
 ## What Unreal must provide, for a game at home
 

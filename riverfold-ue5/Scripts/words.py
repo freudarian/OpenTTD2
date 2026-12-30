@@ -9,7 +9,24 @@ import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 # Files that hold keys, letters for networks or sounds, and nothing that a player reads.
-SKIP = {"secret.cpp", "save.cpp", "gauge.cpp", "sound.cpp", "names.cpp"}
+SKIP = {"secret.cpp", "save.cpp", "gauge.cpp", "sound.cpp", "names.cpp", "shelf.cpp", "UiShelf.cpp"}
+# Lines of the game itself that only makers see: the log, the tests, the settings file and the names of files.
+MAKERS = re.compile(r"UE_LOG|GConfig|FParse|Param\(|Check\(|Steps\.Add|KeyReport|ProjectSavedDir|LoadObject|CVar|Report \+=|Text \+=|TEXT\(\"Rv|RvHas\(|Put\(TEXT|TCHAR\* (const )?(Names|Signs)\[|const Signs\[|PictureFolder\(|CreateDefaultSubobject|FPaths::|BCFRVXY|/Game/|/Engine/")
+
+TESTS = re.compile(r"::(PressKeys|RunTest|FinishTest|Shoot\w*|PlayMusic|UpdateSky)\(|^void RvKeep|Path\(|Places\(")
+
+
+def for_players(text):
+    """What the game itself draws: without its log and its tests, and without the word TEXT."""
+    out, skips, before = [], False, ""
+    for line in text.split("\n"):
+        if line == "{":
+            skips = TESTS.search(before) is not None
+        out.append("" if skips or MAKERS.search(line) else line)
+        if line == "}":
+            skips = False
+        before = line
+    return re.sub(r'\bTEXT\(("(?:[^"\\\n]|\\.)*")\)', r"\1", "\n".join(out))
 
 
 def rest_of(text, at):
@@ -65,7 +82,7 @@ def sentences(text):
                 break
             i = plus.end()
         out = out.replace("%%", "%")
-        for sign in re.findall(r"%[-0-9.]*(?:l|ll|z)?[dsfgu]|@", out):
+        for sign in re.findall(r"%[-+0-9.]*(?:ll|l|z)?[dsfgu]|@", out):
             gaps += 1
             out = out.replace(sign, "{%d}" % gaps, 1)
         yield out.replace('\\"', '"').replace("\\n", " ")
@@ -75,6 +92,8 @@ def wanted(s):
     words = re.sub(r"\{\d\}|%\S*", "", s).strip()
     if len(words) < 3 or re.search(r"\{[1-9]\d|[_<>=\\]|\.(cpp|h|ogg)\b", s):
         return False
+    if re.search(r"\{\d\}\{\d\}", s):
+        return False  # Two gaps that touch: nobody could tell what stands in which.
     return words[0].isupper() or (" " in words and re.match(r"[a-z]", words) is not None)
 
 
@@ -82,17 +101,26 @@ def main():
     have = set()
     for name in sys.argv[1:]:
         have |= {line[3:].strip() for line in open(name, encoding="utf-8") if line.startswith("en ")}
-    for file in sorted((ROOT / "Sim" / "src").glob("*.cpp")):
+    game = ROOT / "Game" / "Source" / "Riverfold" / "Private"
+    for name in ("joints.txt",):
+        print("\n# Joints and small words")
+        for line in (ROOT / "Languages" / name).read_text(encoding="utf-8").split("\n"):
+            if line.startswith("en ") and line[3:].strip() not in have:
+                have.add(line[3:].strip())
+                print(line.strip() + "\n# to")
+    # The rules, the windows, and what the game draws by itself.
+    for file in [f for part in ("Sim", "Ui") for kind in ("include/*/*.h", "src/*.cpp") for f in sorted((ROOT / part).glob(kind))] + sorted(game.glob("Rv*.cpp")):
         if file.name in SKIP:
             continue
         new = []
-        for s in sentences(file.read_text(encoding="utf-8")):
-            s = " ".join(s.split())
+        text = file.read_text(encoding="utf-8")
+        for s in sentences(for_players(text) if file.parent == game else text):
+            s = re.sub(r"[\t\n]+", " ", s).strip()
             if wanted(s) and s not in have:
                 have.add(s)
                 new.append(s)
         if new:
-            print("\n# " + file.stem)
+            print("\n# " + file.relative_to(ROOT).parts[0] + " " + file.stem)
             for s in new:
                 print("en " + s + "\n# to")
 

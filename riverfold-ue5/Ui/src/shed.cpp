@@ -153,7 +153,7 @@ static void Trains(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 			x.icon = m.engine || c.kind == NOTHING ? ModelOf(Kind::Train, c.model).icon : IconOf(c.kind);
 			x.key = c.id; x.length = m.length; x.picked = std::binary_search(picked.begin(), picked.end(), uint64_t(c.id));
 			const int32_t age = (day - c.built) / 365;
-			x.tip = rail.ModelName(ask.company, c.model) + (c.kind != NOTHING && m.room ? ", room for " + Count(RoomFor(m, c.kind)) + " " + (*SpecOf(c.kind).unit ? std::string(SpecOf(c.kind).unit) + " of " : "") + SpecOf(c.kind).name : "") + (m.engine ? ", " + Count(m.power) + " kW" + (m.kmh ? ", " + Count(m.kmh) + " km/h" : "") : "") + ", " + Count(m.tonnes) + " t, " + Count(age) + (age == 1 ? " year old" : " years old");
+			x.tip = rail.ModelName(ask.company, c.model) + (c.kind != NOTHING && m.room ? ", room for " + CargoText(RoomFor(m, c.kind), c.kind) : "") + (m.engine ? ", " + Count(m.power) + " kW" + (m.kmh ? ", " + Count(m.kmh) + " km/h" : "") : "") + ", " + Count(m.tonnes) + " t, " + Count(age) + (age == 1 ? " year old" : " years old");
 			{ RealTrain one; one.day = day; one.cars = {c}; x.tip += ", worth " + Cash(rail.ValueOf(one)); }
 			if (m.engine && age >= m.life - 1) x.tone = Tone::Warning;
 			if (t.stopped) x.act = Go(PickSet(clean, t.cars, i));
@@ -610,7 +610,7 @@ Sheet MakeShop(const World &w, const Ask &given)
 		if (m.room) {
 			std::string takes;
 			for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != NOTHING && Cargo(c) != m.load && m.Takes(Cargo(c))) takes += (takes.empty() ? "" : ", ") + std::string(SpecOf(Cargo(c)).name);
-			Row r = Fact("Room", Say(Count(m.room) + " " + (*SpecOf(m.load).unit ? std::string(SpecOf(m.load).unit) + " of " : "") + SpecOf(m.load).name + (m.mail ? " and " + Count(m.mail) + " bags of mail" : "")));
+			Row r = Fact("Room", Say(CargoText(m.room, m.load) + (m.mail ? " and " + Count(m.mail) + " bags of mail" : "")));
 			r.cells[1].icon = IconOf(m.load);
 			facts.rows.push_back(r);
 			if (!takes.empty()) facts.rows.push_back(Fact("Also for", Say(takes)));

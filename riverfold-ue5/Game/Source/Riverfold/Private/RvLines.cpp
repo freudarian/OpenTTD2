@@ -302,7 +302,7 @@ art::LeafArt RvLeafOf(const Edge& E, const Leaf& Leaf, const Lanes* Lanes)
 {
 	art::LeafArt Art;
 	Art.road = E.kind == Kind::Road;
-	Art.style = art::BridgeArt::Style(E.bridge_kind);
+	Art.style = art::BridgeArt::Style(LikeOf(E.bridge_kind));
 	Art.along = [&E](double S) {
 		const double T = FMath::Clamp(S, 0.0, E.Length());
 		const Vec2 D = E.path.Direction(T);

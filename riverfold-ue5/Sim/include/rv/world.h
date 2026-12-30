@@ -357,7 +357,7 @@ private:
 	bool FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t size, Vec2 &at, Vec2 &way) const;
 	int ShipFor(Cargo cargo, int32_t depth, Vec2 a, Vec2 b) const;
 	bool SuitShip(RivalLine &line) const; ///< The best ship, its income and how many, for docks that have their places. False: none that earns its price.
-	Result YardFor(const Rival &r, const RivalLine &line, uint32_t turn, Vec2 &at);
+	Result YardFor(const Rival &r, const RivalLine &line, uint32_t turn, Vec2 &at, bool look = false);
 	Draft SpurDraft(Vec2 a, Vec2 way) const;
 	bool Prepare(Rival &r);
 	Result NearRoad(const Rival &r, Vec2 p, double least, double most, uint32_t turn, bool shed, Vec2 &at);

@@ -26,11 +26,13 @@ struct FRvDrawn
 		int32 Hover = -1;
 		bool bDown = false, bPulls = false, bAsked = false, bCaret = true, bDark = false;
 		int64 Number = 0;
+		uint32 Tongue = 0;
 		std::string Typed, Asked;
 		bool operator==(const FKey&) const = default;
 	};
 	FKey Key;
 	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Sheet; ///< The places for the mouse point into it.
+	int32 Slot = 0;
 	bool bSaves = false;                                      ///< The window of saved games.
 	rvui::Page Page;
 	rvui::Mesh Mesh;

@@ -155,7 +155,7 @@ GameLoop::~GameLoop()
 	this->Drop();
 	for (auto &j : this->dropped) if (j->thread.joinable()) j->thread.join();
 	while (this->writing || !this->line.empty()) { this->Work(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
-	this->together.keep = nullptr; this->together.fresh = nullptr; this->together.tell = nullptr;
+	this->together.keep = nullptr; this->together.fresh = nullptr; this->together.leaving = nullptr; this->together.tell = nullptr;
 }
 
 void GameLoop::Open(Window window)

@@ -101,7 +101,7 @@ Daylight DaylightAt(double seconds, const SkyChoices &choices)
 	/* The sun rises in the east, stands in the south at 13 o'clock, and goes down in the west. */
 	const double turn = d.hour >= DAWN && d.hour <= DUSK ? (d.hour - DAWN) / (DUSK - DAWN) * PI : PI + std::fmod(d.hour - DUSK + 24, 24.0) / (24 - DUSK + DAWN) * PI;
 	const double top = 0.95; // 54 degrees: high enough for light in narrow streets, low enough for shadows.
-	d.sun = {Cos(turn), -Sin(turn) * Cos(top), Sin(turn) * Sin(top)};
+	d.sun = {Cos(turn) * EAST, -Sin(turn) * Cos(top), Sin(turn) * Sin(top)};
 	d.moon = {-d.sun.x, -std::abs(d.sun.y), -d.sun.z};
 	d.day = SmoothStep(-0.16, 0.16, d.sun.z);
 	d.glow = SmoothStep(-0.35, 0.0, d.sun.z) * SmoothStep(0.42, 0.08, d.sun.z);

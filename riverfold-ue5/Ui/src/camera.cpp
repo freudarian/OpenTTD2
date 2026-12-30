@@ -95,7 +95,7 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 	const bool fresh = !this->set || this->kind != s.kind || this->id != s.id;
 	if (s.kind && !ride) m.p = m.middle;
 	if (fresh || std::hypot(m.p.x - this->p.x, m.p.y - this->p.y) > 300) {
-		this->set = true; this->kind = s.kind; this->id = s.id; this->p = m.p; this->v = {m.dir.x * m.speed, m.dir.y * m.speed, m.dir.z * m.speed}; this->heading = std::atan2(m.dir.y, m.dir.x); this->far = s.far; this->lift = -1;
+		this->set = true; this->kind = s.kind; this->id = s.id; this->p = m.p; this->v = {m.dir.x * m.speed, m.dir.y * m.speed, m.dir.z * m.speed}; this->heading = std::atan2(m.dir.y, m.dir.x); this->far = s.far; this->lift = -1; this->swing = 0;
 	}
 	/* It knows how fast the vehicle goes, so it does not hang behind. */
 	/* A spring that never swings: also its speed never jumps. */
@@ -103,7 +103,10 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 	const auto spring = [&](double &p, double &v, double to, double speed) { Spring(p, v, to, speed, pull, seconds); };
 	spring(this->p.x, this->v.x, m.p.x, m.dir.x * m.speed); spring(this->p.y, this->v.y, m.p.y, m.dir.y * m.speed); spring(this->p.z, this->v.z, m.p.z, m.dir.z * m.speed);
 	/* Straight ahead while it stands. */
-	if (!s.kind || m.speed > 0.3 || ride) this->heading += Wrap(std::atan2(m.dir.y, m.dir.x) - this->heading) * Near(ride ? 5 : 0.9, seconds);
+	const double off = !s.kind || m.speed > 0.3 || ride ? Wrap(std::atan2(m.dir.y, m.dir.x) - this->heading) : 0;
+	if (ride) this->heading += off * Near(5, seconds);
+	/* A train that turns round at a station: the camera goes round it gently, and slower from further away. */
+	else { const double most = std::clamp(36 / std::max(1.0, this->far), 0.12, 0.45); Spring(this->heading, this->swing, this->heading + std::clamp(off, -most, most), 0, 1.8, seconds); }
 	this->far += (s.far - this->far) * Near(2.5, seconds);
 
 	Shot out;
@@ -242,7 +245,10 @@ Tour::Now Tour::Step(double seconds, const World &w, double part)
 	const double under = std::max({LandAt(w, f.eye.XY()), LandAt(w, f.eye.XY() + go * 0.5), LandAt(w, f.eye.XY() + go)});
 	if (t < 0.02) { this->floor = LandAt(w, f.eye.XY()); this->rising = 0; }
 	Spring(this->floor, this->rising, under, 0, 2.5, seconds);
-	f.eye.z = std::max({f.eye.z, this->floor + 6 * std::min(1.0, 4 * t * (1 - t)), LandAt(w, f.eye.XY()) + 1.6});
+	/* The land that comes counts no more where the flight ends: there the new scene knows its own height. */
+	const double over = this->floor + 6 * std::min(1.0, 4 * t * (1 - t)) - f.eye.z;
+	const double lift = (over + std::sqrt(over * over + 16)) / 2 * SmoothStep(0, 0.15, t) * (1 - SmoothStep(0.7, 1, t)); // Begins gently.
+	f.eye.z = std::max(f.eye.z + lift, LandAt(w, f.eye.XY()) + 1.6);
 	f.at = {f.eye.x + std::cos(turn) * std::cos(tilt) * reach, f.eye.y + std::sin(turn) * std::cos(tilt) * reach, f.eye.z + std::sin(tilt) * reach};
 	f.lens = Lerp(a.lens, live.lens, e);
 	this->now = out.shot = f;

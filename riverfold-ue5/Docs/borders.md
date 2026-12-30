@@ -101,7 +101,7 @@ Tunnel mouths: `MouthsIn(net, low, high)` gives each end of a tunnel in the open
 
 ## Tracks beside each other, slips and redo
 
-- `Draft::beside = Parallel` follows the tracks from the place nearest to a to the place nearest to b, through all bends and switches, at the distance `apart` (millimetres to the left, less than 0 to the right). When it begins where an earlier parallel track ended, it goes on from there. For a third track, draw beside the second one.
+- `Draft::beside = Parallel` follows the tracks from the place nearest to a to the place nearest to b, through all bends and switches, at the distance `apart` (millimetres to the right, less than 0 to the left). When it begins where an earlier parallel track ended, it goes on from there. For a third track, draw beside the second one.
 - `Beside::Loop` also leaves the track at a and joins it again at b: a passing loop. It needs about 160 m.
 - From one track to the other: an ordinary draft from a point on the first to a point on the second, about 60 m further on.
 - `SlipsAt(net, place, both)` gives the drafts for a single or a double slip where two tracks cross. Build them with one command.

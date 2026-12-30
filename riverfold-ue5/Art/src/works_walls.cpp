@@ -361,12 +361,29 @@ void Thatch(Shape &s, V3 a, V3 b, V3 d, Random &r)
 	const double wide = Len(b - a), high = Len(d - a);
 	const Placed placed(s, Frame{s.at.At(f.o), s.at.Way(f.x), s.at.Way(f.y), s.at.Way(f.z)});
 	const Paint straw = Made(Surface::Leaf, 0xC9A25C, .95), old = Made(Surface::Leaf, 0x9A7A48, .95), fresh = Made(Surface::Leaf, 0xDDBB72, .95);
-	s.Quad({.02, 0, 0}, {.02, 0, high}, {.02, wide, high}, {.02, wide, 0}, Pine.Times(.7));
 	const int rows = std::max(2, static_cast<int>(std::lround(high / .75)));
+	/* A closed body below the loose straw, without a gap at any place. From far away the straw is left out, and then this is the roof.
+	 * It is not of Surface::Leaf: leaves share no points in the game, so far away they would come apart. */
+	const Paint body = Made(Surface::Cloth, 0xBF9956, .95), below = Made(Surface::Cloth, 0x93744A, .95);
+	constexpr double OUT = .27, BACK = .02;
+	auto low = [&](int row) { return high * row / rows - (row == 0 ? .10 : .06); };
+	auto under = [&](int row) { return row == 0 ? .05 : .205; };
+	for (int row = 0; row < rows; row++) {
+		const double z0 = low(row), z1 = row + 1 < rows ? low(row + 1) : high + .06, at = row + 1 < rows ? under(row + 1) : .19;
+		const Paint p = Vary(body, r, .05);
+		s.Quad({OUT, 0, z0}, {OUT, wide, z0}, {at, wide, z1}, {at, 0, z1}, p);
+		s.Quad({under(row), 0, z0}, {under(row), wide, z0}, {OUT, wide, z0}, {OUT, 0, z0}, below);
+		if (row == 0) s.Quad({BACK, 0, z0}, {BACK, wide, z0}, {under(0), wide, z0}, {under(0), 0, z0}, below);
+		s.Quad({BACK, 0, z0}, {BACK, 0, z1}, {BACK, wide, z1}, {BACK, wide, z0}, Pine.Times(.7));
+		for (double y : {0.0, wide}) {
+			const V3 k{BACK, y, z0}, u{under(row), y, z0}, o{OUT, y, z0}, t{at, y, z1}, e{BACK, y, z1};
+			for (const auto &[i, j, l] : {std::array{k, u, t}, std::array{u, o, t}, std::array{k, t, e}}) if (y == 0) s.Tri(i, j, l, below); else s.Tri(i, l, j, below);
+		}
+		if (row + 1 == rows) s.Quad({at, 0, z1}, {at, wide, z1}, {BACK, wide, z1}, {BACK, 0, z1}, below);
+	}
 	for (int row = 0; row < rows; row++) {
 		/* Each layer lies over the one below it, and its edge hangs down. */
-		const double z0 = high * row / rows - (row == 0 ? .10 : .06), z1 = high * (row + 1) / rows, out = .27;
-		for (int i = 0; i < 8; i++) { const double y0 = wide * i / 8, y1 = wide * (i + 1) / 8; const Paint p = Vary(straw, r, .06); s.Quad({out, y0, z0}, {out, y1, z0}, {.19, y1, z1 + .1}, {.19, y0, z1 + .1}, p); s.Quad({.05, y0, z0 + .02}, {.05, y1, z0 + .02}, {out, y1, z0}, {out, y0, z0}, old); }
+		const double z0 = low(row), z1 = high * (row + 1) / rows, out = OUT;
 		const int count = static_cast<int>(wide * 34);
 		for (int i = 0; i < count; i++) {
 			const double y = r.In(.03, wide - .03), z = r.Chance(.45) ? z0 + r.In(0, .10) : r.In(z0, z1), lean = r.Around(.16);
@@ -407,7 +424,7 @@ void Roof(Shape &s, double span, Cover cover, Skins skin = Skins::Tiles)
 		for (Triangle &t : s.triangles) if (t.paint.surface == Surface::Tile) t.paint.tinted = true; // RoofTint.
 	}
 	else { // A thick roll, held by crossed sticks.
-		s.Bar({0, -HALF, top + .20}, {0, HALF, top + .20}, .26, .26, 12, Made(Surface::Leaf, 0xB8924F, .95), false);
+		s.Bar({0, -HALF, top + .20}, {0, HALF, top + .20}, .26, .26, 12, Made(Surface::Cloth, 0xB8924F, .95), true);
 		for (int i = 0; i < 5; i++) for (double k : {-1.0, 1.0}) { const double y = -HALF + .4 + i * .8; s.Beam({k * -.18, y + k * .05, top + .62}, {k * .62, y + k * .05, top - .05}, {0, 1, 0}, .06, .06, Oak, .01); }
 		for (int i = 0; i < 160; i++) { const double y = r.In(-HALF + .02, HALF - .02), t = r.In(.3, Pi - .3); Leaf(s, {.25 * std::cos(t), y, top + .2 + .25 * std::sin(t)}, Norm({std::cos(t) * 1.2, r.Around(.3), -.9}), {std::cos(t), 0, std::sin(t)}, r.In(.2, .38), .045, Vary(Made(Surface::Leaf, r.Chance(.5) ? 0xC9A25C : 0x9A7A48, .95), r, .12)); }
 	}

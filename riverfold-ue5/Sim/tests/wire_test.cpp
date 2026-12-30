@@ -70,11 +70,14 @@ static void TestLines()
 	const uint16_t port = a.wire.Port();
 	Here c;
 	Check(!c.wire.Listen(port).empty(), "a port can be used once");
+	a.wire.Tell(); b.wire.Tell();
 	a.wire.Deaf();
-	b.lines.clear();
+	b.lines.clear(); b.why = "nothing was told.";
 	const double called = Now();
 	b.wire.Dial(there);
 	const bool told = Until([&] { b.Poll(); return b.gone == 2; }, 20);
+	for (const std::string &step : a.wire.Steps()) std::printf("      closing: %s\n", step.c_str());
+	for (const std::string &step : b.wire.Steps()) std::printf("      calling: %s\n", step.c_str());
 	Check(told && b.lines.empty() && b.why.find("Nobody answers") != std::string::npos, "a closed game: " + b.why + " Times connected: " + std::to_string(b.lines.size()) + ", ms", Now() - called);
 	Check(a.wire.Listen(port).empty(), "the port is free again");
 	/* A slow side that never looks. */

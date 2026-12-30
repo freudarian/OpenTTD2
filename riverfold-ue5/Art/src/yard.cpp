@@ -367,9 +367,9 @@ std::vector<Placement> BuildPavement(const PavementArt &art)
 	};
 	for (int i = 0; i <= count; i++) {
 		const double s = from + i * step;
-		if (i % 4 == 2) { if (art.lamps) put(piece::STREET_LAMP, s, .42, 0, 1); if (r.Chance(.35)) put(piece::LITTER, s + 1.1, .45, 0, 1, bin); continue; }
-		if (i % 4 == 0 && !art.trees) continue;
-		if (i % 4 == 3 && r.Chance(.45)) { if (put(piece::PLANTER, s, .48, 0, .8)) continue; }
+		/* A lamp every 20 to 25 m, and at least one on a short street. */
+		if (i % 3 == std::min(1, count)) { if (art.lamps) put(piece::STREET_LAMP, s, .42, 0, 1); if (r.Chance(.35)) put(piece::LITTER, s + 1.1, .45, 0, 1, bin); continue; }
+		if (i % 3 == 2 && r.Chance(.35)) { if (put(piece::PLANTER, s, .48, 0, .8)) continue; }
 		if (!art.trees) continue;
 		if (put(piece::TREE_GRATE, s, .50, 0, .62)) {
 			put(tree, s, .50, r.In(0, 2 * Pi), grown * r.In(.9, 1.1));
