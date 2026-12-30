@@ -261,6 +261,49 @@ void Skimmer(Shape &s)
 	ShipFlag(s, {-18.6, 0, 2.3}, 2.2, 1.8);
 	for (int i = 0; i < 4; i++) Vent(s, {-4.0 + i * 2.6, (i % 2 ? 1 : -1) * 2.6, 5.45}, .22, .25, 0);
 	(void)r;
+	/* On the roof: two broad stripes, windows for light, rafts in barrels and a rail. On its sides: the bird that skims over the water. */
+	for (double e : {1.0, -1.0}) {
+		s.Box({-12.6, e * 2.15 - .28, 5.50}, {7.8, e * 2.15 + .28, 5.575}, Livery, .01); s.Box({-12.6, e * 1.66 - .07, 5.50}, {7.8, e * 1.66 + .07, 5.572}, Buff, .01);
+		std::vector<V3> edge; for (int i = 0; i <= 14; i++) edge.push_back({-12.4 + i * 1.42, e * 3.7, 5.50}); Railing(s, edge, .85, White, 2);
+		for (double x : {-10.2, -3.4, 4.6}) {
+			const Placed lie(s, FaceForward(s.at.Moved({x, e * 3.05, 5.98}))); s.Lathe({0, 0, -.75}, {{0, 0}, {.26, .02}, {.34, .10}, {.34, 1.40}, {.26, 1.48}, {0, 1.50}}, 20, White);
+			for (double z : {-.42, .42}) s.Lathe({0, 0, z}, {{.338, -.05}, {.352, -.05}, {.352, .05}, {.338, .05}}, 20, Made(Surface::Metal, 0xC23B2C, .5));
+		}
+		for (double x : {-10.2, -3.4, 4.6}) for (double q : {-.45, .45}) s.Box({x + q - .06, e * 3.05 - .30, 5.52}, {x + q + .06, e * 3.05 + .30, 5.74}, Grey, .01);
+		Bitts(s, {15.8, e * 5.0, 2.34}, 0, .7); Bitts(s, {-17.2, e * 4.2, 2.34}, 0, .7);
+	}
+	for (int i = 0; i < 7; i++) { const double x = -11.2 + i * 2.6; s.Box({x - .85, -.85, 5.50}, {x + .85, .85, 5.70}, White, .04); s.Box({x - .70, -.70, 5.68}, {x + .70, .70, 5.735}, colour::Glass, .02); s.Box({x - .03, -.72, 5.69}, {x + .03, .72, 5.76}, White, .008); }
+	{
+		Painting side = PaintingOn(b, .4); side.lift = .02;
+		side.Swift(s, {12.75, 4.25, 0}, 2.2, .12, Livery);
+		b.Band(s, 4.86, 4.95, .014, Livery);
+		for (double k : {1.0, -1.0}) for (int i = 0; i < 12; i++) b.Side(s, k, -10.4 + i * 2.05, -10.36 + i * 2.05, 2.5, 3.2, 0, .012, Livery.Times(.72));
+	}
+	for (int i = 0; i < 22; i++) for (double k : {1.0, -1.0}) { const double x = -15.6 + i * 1.46; s.Box({x - .05, k * 7.0 - .115, .42}, {x + .05, k * 7.0 + .115, 1.86}, vehicle::Rubber.Times(2.2), .02); } // Straps of the skirt.
+}
+
+/** Paint on the hull of a ship. */
+Painting OnHull(const Keel &k, double step)
+{
+	Painting p; p.step = step; p.lift = .03;
+	p.on = [&k](double x, double z, double side, V3 *out) { *out = k.Out(x, z, side); return k.On(x, z, side); };
+	return p;
+}
+/** Marks that say how deep the ship lies in the water. */
+void DepthMarks(Shape &s, const Painting &side, double x, double z0, double z1)
+{
+	for (double z = z0; z < z1; z += .5) { const V3 mark[] = {{x - .28, z, .07}, {x + (int(z / .5) % 2 ? .10 : .28), z, .07}}; side.Line(s, mark, White); }
+	const V3 post[] = {{x - .36, z0 - .1, .035}, {x - .36, z1 - .1, .035}}; side.Line(s, post, White);
+}
+/** Door in the hull with a ladder of rope for the pilot. */
+void PilotDoor(Shape &s, const Painting &side, double x, double z)
+{
+	const V3 door[] = {{x, z, .62}, {x, z + 1.9, .62}}; side.Line(s, door, Livery.Times(.62));
+	Painting over = side; over.lift += .02;
+	for (double e : {-.62, .62}) { const V3 post[] = {{x + e, z - .06, .06}, {x + e, z + 1.96, .06}}; over.Line(s, post, White); }
+	for (double q : {z - .03, z + 1.93}) { const V3 bar[] = {{x - .66, q, .06}, {x + .66, q, .06}}; over.Line(s, bar, White); }
+	for (double e : {-.22, .22}) { const V3 rope[] = {{x + e, .75, .025}, {x + e, z, .025}}; over.Line(s, rope, Teak); }
+	for (double q = .85; q < z; q += .32) { const V3 step[] = {{x - .24, q, .035}, {x + .24, q, .035}}; over.Line(s, step, Teak); }
 }
 
 /** Mast with booms, for ships that load with their own ropes. */
@@ -347,6 +390,20 @@ void BlueWhale(Shape &s)
 	SternHouse(s, -82, -62, 10.8, 6.45, 6, 2.8, 1.6, DeckBlue, false);
 	Funnels(s, p); RadarFoot(s, p.radars[0], 26.9); Mast(s, {-67, 0, 26.8}, 4.3, .32, White, false); s.Bar({-67, 0, 31.2}, {-67, 0, 34.2}, .10, .05, 10, White); s.Box({-67.3, -2.6, 29.4}, {-66.7, 2.6, 29.6}, White, .04); RadarFoot(s, p.radars[1], 30.9);
 	for (double e : {1.0, -1.0}) { LifeRing(s, {-70, e * 11.2, 10.2}, e * Pi / 2, .45); LifeBoat(s, {-74, e * 11.6, 13.4}, 8.4, true, e); Bitts(s, {-87, e * 8, 6.6}, 0, 1.7); Bitts(s, {82.5, e * 6, 11}, 0, 1.7); }
+	{
+		/* A whale on its hull: folds below its mouth, an eye, a wave along the side and the tail behind. */
+		const Painting side = OnHull(k, 2.2);
+		for (int i = 0; i < 5; i++) { const double z = 1.55 + i * .52; const V3 fold[] = {{84.0 - i * .4, z + .25, .02}, {78, z + .06, .13}, {66, z, .15}, {54 - i * 2.0, z, .12}, {44 - i * 3.0, z + .10, .02}}; side.Line(s, fold, White); }
+		const V3 mouth[] = {{85.6, 4.75, .05}, {80, 4.35, .13}, {72, 4.25, .15}, {66, 4.45, .14}, {62.5, 5.05, .04}}; side.Line(s, mouth, White);
+		side.Spot(s, {66.5, 5.75, 0}, .95, .62, White, 0, 24);
+		Painting over = side; over.lift = .06; over.Spot(s, {66.8, 5.75, 0}, .46, .46, Black, 0, 20); over.lift = .09; over.Spot(s, {66.98, 5.92, 0}, .14, .14, White, 0, 12);
+		std::vector<V3> wave; for (int i = 0; i <= 60; i++) { const double x = -58 + i * 1.62; wave.push_back({x, 3.55 + .55 * std::sin(i * .42), .16 * std::sin(Pi * std::clamp(i / 60.0, .02, .98)) + .03}); } side.Line(s, wave, White);
+		for (double e : {1.0, -1.0}) { const V3 fluke[] = {{-66.5 - (e > 0 ? 0 : 2.6), 3.9, .30}, {-69.0, 4.2 + e * .25, .55}, {-71.4, 4.3 + e * .95, .52}, {-73.6, 4.35 + e * 1.55, .30}, {-75.4, 4.4 + e * 1.75, .02}}; side.Line(s, fluke, White); }
+		{ const V3 stem[] = {{-59.5, 3.55, .06}, {-63, 3.7, .24}, {-67.5, 4.0, .48}}; side.Line(s, stem, White); }
+		DepthMarks(s, side, -82.5, 1.3, 5.8); DepthMarks(s, side, 0, 1.3, 2.7); PilotDoor(s, side, -46, 5.0);
+		for (double x = -81; x < -61; x += 2.4) k.Porthole(s, x, 6.6, .26);
+		for (double x : {-40.0, 20.0, 50.0}) { const V3 tug[] = {{x - .5, 6.5, .05}, {x, 5.7, .42}}; side.Line(s, tug, White); } // Where tugs may push.
+	}
 	Winch(s, {85.0, 2.4, 11.05}, 0, 1.8); Winch(s, {85.0, -2.4, 11.05}, 0, 1.8); Anchor(s, k, 80, 6.6, 2.2);
 	Mast(s, {87.5, 0, 11.3}, 10, .26, White);
 	ShipFlag(s, {-91.0, 0, 7.8}, 5.5, 5.2);
@@ -411,6 +468,19 @@ void Sturgeon(Shape &s)
 	SternHouse(s, -56.5, -38, 7.3, 7.3, 3, 2.75, 1.5, Sea, false);
 	Funnels(s, p); RadarFoot(s, p.radars[0], 18.8); Mast(s, {-43.5, 0, 18.6}, 3.9, .28, White, false); s.Bar({-43.5, 0, 22.5}, {-43.5, 0, 26.6}, .10, .05, 10, White); s.Box({-43.8, -2, 20.6}, {-43.2, 2, 20.8}, White, .04);
 	for (double e : {1.0, -1.0}) { LifeBoat(s, {-50.5, e * 7.5, 14.6}, 7.4, true, e); LifeRing(s, {-42, e * 7.8, 10.8}, e * Pi / 2, .4); Bitts(s, {52.8, e * 4.5, 7.75}, 0, 1.4); Bitts(s, {-58.5, e * 4.4, 7.7}, 0, 1.4); Vent(s, {-46.6, e * 3.4, 15.9}, .4, 1.6, 0); }
+	{
+		/* The row of plates that a sturgeon has along its side, with its eye and its barbels in front. */
+		const Painting side = OnHull(k, 1.6);
+		Painting over = side; over.lift = .05;
+		for (int i = 0; i < 24; i++) {
+			const double x = -37 + i * 3.55, q = .55 + .45 * std::sin(Pi * (i + 2) / 27.0);
+			const V3 plate[] = {{x + 1.45 * q, 2.75, 0}, {x, 2.75 + .72 * q, 0}, {x - 1.45 * q, 2.75, 0}, {x, 2.75 - .72 * q, 0}}, heart[] = {{x + .80 * q, 2.75, 0}, {x, 2.75 + .38 * q, 0}, {x - .80 * q, 2.75, 0}, {x, 2.75 - .38 * q, 0}};
+			side.Patch(s, {x, 2.75, 0}, plate, White); over.Patch(s, {x, 2.75, 0}, heart, Livery.Times(.78));
+		}
+		side.Spot(s, {51.2, 3.55, 0}, .52, .40, White, 0, 20); over.Spot(s, {51.35, 3.55, 0}, .26, .26, Black, 0, 16);
+		for (int i = 0; i < 3; i++) { const V3 barbel[] = {{56.5 - i * 1.3, 2.4, .09}, {56.2 - i * 1.3, 1.9, .06}, {55.5 - i * 1.3, 1.25, .01}}; side.Line(s, barbel, White); }
+		DepthMarks(s, side, -54.6, 1.0, 4.0); DepthMarks(s, side, 4, 1.0, 1.9); PilotDoor(s, side, -45.5, 2.6);
+	}
 	Winch(s, {55, 0, 7.95}, 0, 1.6); Anchor(s, k, 54, 4.6, 1.7); Mast(s, {57.4, 0, 8.1}, 8, .2, White);
 	for (double x = -54; x < -37; x += 2.4) k.Porthole(s, x, 3.2, .26);
 	ShipFlag(s, {-61, 0, 7.6}, 4.4, 4.0);

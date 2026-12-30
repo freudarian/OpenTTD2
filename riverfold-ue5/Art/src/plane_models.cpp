@@ -143,13 +143,28 @@ void Curlew(Shape &s)
 	TipLamps(s, p, .08);
 }
 
+/** Paint on the body of an aircraft. */
+Painting OnBody(const Fuselage &f, double step)
+{
+	Painting p; p.step = step; p.lift = .013;
+	p.on = [&f](double x, double z, double k, V3 *out) { double a = f.AngleAt(x, z); if (k < 0) a = Pi - a; *out = f.Out(x, a); return f.P(x, a); };
+	return p;
+}
+/** Seam between two plates of the skin, from one angle to another. */
+void Seam(Shape &s, const Fuselage &f, double x, double a0, double a1, double half, const Paint &paint, double lift = .008)
+{
+	const int n = std::max(1, static_cast<int>((a1 - a0) / .6));
+	for (int i = 0; i < n; i++) { const double p = a0 + (a1 - a0) * i / n, q = a0 + (a1 - a0) * (i + 1) / n; f.Patch(s, x + half, p, x - half, p, x - half, q, x + half, q, lift, paint); }
+}
+
 void Stork(Shape &s)
 {
 	const PlanePlan &p = PlanOf(Plane::Stork);
 	Fuselage f; f.length = 32; f.wide = 1.98; f.tall = 2.06; f.z = 3.68; f.nose = 3.5; f.tail = 10.6; f.droop = .34; f.lift = .80; f.blunt = .44; f.end = .10;
 	const double edge = -Pi / 2 + .66;
 	f.hole = [](int part, double x) { return part == 0 && x < -5.4 && x > -12.83; };
-	f.Skin(s, {edge, -.30, -.10, .55}, [](int part, double) { return part <= 1 ? Belly : part == 2 ? Livery : White; });
+	const Paint bill = Made(Surface::Metal, 0xE8963A, .4);
+	f.Skin(s, {edge, -.30, -.10, .55}, [&](int part, double x) { return x > 15.05 ? bill : part <= 1 ? Belly : part == 2 ? Livery : White; }); // A nose like its bill.
 	/* The hold. Its walls go down to the edges of the gap. */
 	const double y = f.P(0, edge).y - .02, floor = f.P(0, edge).z + .02, top = 4.6;
 	Room(s, {-5.4, -y, floor}, {8.0, y, top}, false, -5.4);
@@ -160,6 +175,16 @@ void Stork(Shape &s)
 	f.Windows(s, 2.5, 8.0, 1.7, .22, .30, .30, White); f.Door(s, 9.4, 2.35, .95, 1.75, White, 1);
 	f.Cockpit(s, 14.65, 1.3, White); f.Window(s, 13.6, -.35, .45, .22, White);
 	Marks(s, f, -2.5, .26, .62);
+	{
+		/* A stork with a parcel, seams, a red line beside the propellers, and small doors. */
+		const Painting side = OnBody(f, .35);
+		side.Stork(s, {-8.2, 4.35, 0}, 2.5, Livery, bill, Black);
+		for (double x : {12.3, 10.4, 3.6, .6, -2.0}) Seam(s, f, x, -.95, 1.2, .012, White.Times(.72));
+		for (double x : {-6.0, -10.4, -12.4}) Seam(s, f, x, -.25, 1.2, .012, White.Times(.72));
+		Seam(s, f, 6.55, -.95, .9, .055, Made(Surface::Metal, 0xC23B2C, .5), .011);
+		const V3 thin[] = {{13.2, 3.05, .01}, {10, 3.00, .035}, {0, 3.00, .035}, {-5.0, 3.05, .035}, {-9.0, 3.75, .02}, {-12, 4.45, .004}}; side.Line(s, thin, Livery);
+		for (double x : {11.4, 8.2}) { const V3 lid[] = {{x - .32, 2.62, .16}, {x + .32, 2.62, .16}}; side.Line(s, lid, Belly.Times(.82)); side.Spot(s, {x + .2, 2.62, 0}, .035, .035, Dark, 0, 8); }
+	}
 	/* The wing lies on its back, with a fairing. */
 	s.Blob({1.2, 0, 5.55}, {5.6, 1.35, .62}, 28, White);
 	BothWings(s, {{{4.6, .05, 5.86}, 5.2, .74}, {{4.4, 6.0, 5.88}, 4.9, .68}, {{3.0, 18.6, 5.9}, 2.5, .30}, {{2.7, 19.5, 5.9}, 1.7, .18}, {{2.2, 19.9, 5.9}, .9, .08}}, White, Belly, Silver, Livery);
@@ -318,6 +343,19 @@ void Mastodon(Shape &s)
 	f.Cockpit(s, 21.7, 1.35, White);
 	f.Door(s, 17.5, 4.95, 1.05, 2.0, White, 1); f.Door(s, -20.0, 5.0, 1.0, 1.9, White, 1); f.Door(s, -12.0, 4.3, 3.6, 2.9, White, 1); f.Door(s, 17.5, 4.95, 1.05, 2.0, White, -1); f.Door(s, 9.0, 2.9, 2.4, 1.5, Silver, -1);
 	Marks(s, f, 1.0, .32, 1.3);
+	{
+		/* Two tusks along its cheeks with an eye above them, seams, and red lines beside the engines. */
+		const Painting side = OnBody(f, .5);
+		const Paint gold = Made(Surface::Metal, 0xE8B23A, .4), ivory = Made(Surface::Metal, 0xF3E3BE, .4);
+		std::vector<V3> edge, tusk;
+		for (int i = 0; i <= 20; i++) { const double t = i / 20.0, x = 16.8 + 6.7 * t, z = 3.36 + 4.4 * (t - .56) * (t - .56), half = .30 * std::pow(1 - t, .7); if (t < .97) tusk.push_back({x + .08, z, half + .004}); edge.push_back({x, z, half + .09 * (1 - .8 * t)}); }
+		side.Line(s, edge, gold);
+		Painting over = side; over.lift = .022; over.Line(s, tusk, ivory);
+		for (double x : {16.0, 11.6, 5.2, -3.4, -8.6, -15.4, -23.0}) Seam(s, f, x, -1.0, 1.35, .018, White.Times(.72));
+		for (double x : {7.9, .6}) Seam(s, f, x, -.7, .30, .075, Made(Surface::Metal, 0xC23B2C, .5), .012);
+		const V3 thin[] = {{12.2, 4.30, .05}, {4, 4.30, .055}, {-10, 4.30, .055}, {-14, 4.34, .05}, {-24, 5.35, .02}}; side.Line(s, thin, gold);
+		for (double x : {-5.6, -6.7, -16.8, -17.9}) f.Window(s, x, f.AngleAt(x, 6.0), .18, .24, Silver);
+	}
 	BothWings(s, {{{16.0, .05, 3.55}, 19.5, 2.1}, {{8.8, 9.2, 4.45}, 11.0, 1.25}, {{-10.4, 28.2, 6.95}, 3.8, .42}, {{-11.6, 29.3, 7.08}, 2.6, .24}, {{-12.7, 29.85, 7.14}, 1.4, .10}}, Silver, Belly, Silver, Livery);
 	s.Blob({4.2, 0, 3.15}, {12.5, 3.5, 1.30}, 32, Silver);
 	for (double u : {6.4, 14.6, 17.4, 24.0}) FlapRails(s, {(u < 9 ? -2.3 : -2.7 - (u - 9) * .56), u, 3.60 + u * .11}, 3.6, White);

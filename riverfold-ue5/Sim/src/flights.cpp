@@ -41,11 +41,11 @@ double Planes::TimeLeft(const Plane &s, const Path &way, double along) const
 	}
 	return time;
 }
-double Planes::RollTime(const Plane &s) { const double v = Slow(s); return (v - 9) / LAND_BRAKE + 16; }
+double Planes::RunFor(const Plane &s) { const double v = Slow(s); return TOUCH_DOWN + (v * v - 81) / (2 * LAND_BRAKE) + 20; }
 double Planes::StartTime(const Plane &s, const FieldPlan &plan)
 {
 	const double v = Slow(s), far = std::min(LIFT_PART * s.Model().runway, plan.field.length - 90.0);
-	return 14 + 2 * far / v + std::max(0.0, plan.field.length - far) / (v * 1.2);
+	return 14 + 2 * far / v; // Until it is in the air: then the next one may come behind it.
 }
 
 /* ---------------------------------------------------------------- Where to */
@@ -185,6 +185,12 @@ int Planes::LayerFor(const Plane &s, int least) const
 
 void Planes::StepDown(Scene &)
 {
+	/* Two that would have to pass through each other's height take each other's place. Each would wait for the other for ever, side by side. */
+	for (Plane *a : this->aloft) if (a->layer >= 0 && a->queued >= 0) for (Plane *b : this->aloft) {
+		if (b->layer <= a->layer || b->queued < 0 || a->goal != b->goal || a->z < b->z || a->z > b->z + AIR_STEP || b->lowest > a->layer || (a->round - b->round).Length() > 1) continue;
+		const int layer = a->layer;
+		a->layer = b->layer; b->layer = layer;
+	}
 	std::vector<Plane *> all;
 	for (Plane *s : this->aloft) if (s->layer >= 0) {
 		if (s->layer_from >= 0 && std::abs(s->z - s->layer * AIR_STEP) < 4) s->layer_from = -1;
@@ -417,6 +423,8 @@ void Planes::Fly(Plane &s, Scene &scene)
 		if (rises) { to = b.z + HOVER + (left > 250 ? 75 + (left - 250) * 0.15 : left * 0.3); steep = 0.5; if ((s.p - s.round).Length() < Bend(s) + 170) to = s.level; } // First out of the circles below it.
 		else to = b.z + (left < FLARE ? left * left * GLIDE / (2 * FLARE) : (left - FLARE / 2) * GLIDE);
 		if (left > FREE_FAR) to = std::max(to, scene.place.Height(s.p + s.dir * (s.speed * 3)) + 45);
+		/* Not down through those who still wait, before it has left their circles. */
+		if (!rises) for (const Plane *o : this->aloft) if (o->phase == Phase::Circling && o->goal == s.field && o->z < s.z && (s.p - o->round).Length() < Bend(*o) + AIR_NEAR) to = std::max(to, std::min(s.z, o->z + AIR_GAP));
 		if (!rises && s.z - to < 0.5 + s.speed * TICK * steep && s.z > to - 3) { s.sink = std::clamp((to - s.z) / TICK, -s.speed * steep, 2.0); s.z += s.sink * TICK; }
 		else {
 			to = std::min(to, tick < s.dodge_until && left > FAR_OUT - 300 ? s.dodge_z : s.level);
@@ -486,25 +494,49 @@ void Planes::Grant(Scene &scene)
 			for (strip = plan.field.runways - 1; strip >= 0 && wreck(strip);) strip--;
 			if (strip < 0) continue;
 			const Vec2 touch = plan.At(TOUCH_DOWN, strip ? -plan.height : 0);
-			for (double f = FINAL;; f += 300) {
-				way = this->Curve(*s, touch - plan.along * f, plan.along, &b);
-				Append(way, Path::Straight(touch - plan.along * f, touch));
-				if ((s->z - b.z) / STEEP_DOWN < way.length || f >= FINAL_MOST) break;
-			}
+			auto down = [&](const Plane &from) {
+				Path out;
+				for (double f = FINAL;; f += 300) {
+					out = this->Curve(from, touch - plan.along * f, plan.along, &b);
+					Append(out, Path::Straight(touch - plan.along * f, touch));
+					if ((s->z - b.z) / STEEP_DOWN < out.length || f >= FINAL_MOST) return out;
+				}
+			};
+			way = down(*s);
 			const double mine = this->TimeLeft(*s, way, 0);
 			double gap = 0;
 			for (auto &[id, o] : this->planes) if (strip == 0 && o.asked >= 0 && tick - o.asked > START_WAIT * 20 && o.field == b.slab && o.phase == Phase::Rolling && o.taken < int(o.route.size()) && plan.links[size_t(o.route[size_t(o.taken)])].way == FieldPlan::Way::LineUp) gap = std::max(gap, StartTime(o, plan) + 10);
-			/* When somebody still waits at the nearest way out, the one before it needs a longer one. */
-			double longer = 0;
-			for (size_t k = 1; k < plan.exits.size(); k++) if (!this->Free(*s, plan, {strip ? plan.before[k] : plan.wait[k]})) longer = std::max(longer, (plan.exits[0] - plan.exits[k]) / ROLL_LONG);
+			/* How long the one before it keeps the runway. When somebody still waits at the nearest way out, it needs a longer one. */
+			auto keeps = [&](const Plane &o) {
+				double run = plan.links[size_t(plan.run[size_t(strip)][0])].Length();
+				for (size_t k = plan.exits.size(); k-- > 1;) {
+					const double part = plan.links[size_t(plan.run[size_t(strip)][k])].Length();
+					if (part >= RunFor(o) && this->Free(*s, plan, {strip ? plan.before[k] : plan.wait[k]})) { run = part; break; }
+				}
+				return run / ROLL_LONG + LAND_GAP;
+			};
 			bool clear = mine > gap;
-			for (const Plane *o : this->aloft) if (o != s && o->phase == Phase::Landing && o->field == b.slab && o->strip == strip && !o->Model().Rises()) clear &= mine > this->TimeLeft(*o, o->way, o->along) + RollTime(*o) + longer + gap;
+			double least = gap; // When the runway is ready for it.
+			for (const Plane *o : this->aloft) if (o != s && o->phase == Phase::Landing && o->field == b.slab && o->strip == strip && !o->Model().Rises()) least = std::max(least, this->TimeLeft(*o, o->way, o->along) + keeps(*o) + gap);
+			clear &= mine > least;
 			if (clear) {
 				/* There must be a way out behind the runway, where nobody waits. */
-				const double v = Slow(*s), brake = TOUCH_DOWN + (v * v - 81) / (2 * LAND_BRAKE) + 20;
+				const double brake = RunFor(*s);
 				bool way_out = false;
 				for (size_t k = 0; k < plan.exits.size(); k++) if (!k || plan.links[size_t(plan.run[size_t(strip)][k])].Length() >= brake) way_out |= this->Free(*s, plan, {strip ? plan.before[k] : plan.wait[k]});
 				clear = way_out;
+			}
+			/* A little later on its circle the way down can be so much shorter that it is there sooner. */
+			if (clear && s->phase == Phase::Circling && mine > least + LAND_LATE) {
+				Plane then = *s;
+				for (int k = 1; k <= 8 && clear; k++) {
+					const double wait = k * 5.0;
+					double at = s->along + wait * std::max(s->speed, 1.0);
+					while (at > s->way.length) at -= s->way.length;
+					then.p = s->way.At(at); then.dir = s->way.Direction(at).Unit();
+					const double all = wait + this->TimeLeft(then, down(then), 0);
+					clear = !(all > least && all < mine - 4);
+				}
 			}
 			if (!clear) { shut.insert(b.slab); continue; }
 		}
@@ -519,7 +551,7 @@ void Planes::Grant(Scene &scene)
 bool Planes::Commit(Plane &s, const Base &b)
 {
 	const FieldPlan &plan = *b.plan;
-	const double v = Slow(s), brake = TOUCH_DOWN + (v * v - 81) / (2 * LAND_BRAKE) + 20;
+	const double brake = RunFor(s);
 	int exit = -1;
 	for (int pass = 0; pass < 2 && exit < 0; pass++) for (int k = pass ? 0 : int(plan.exits.size()) - 1; pass ? k < int(plan.exits.size()) : k >= 0; k += pass ? 1 : -1) {
 		if (!pass && plan.links[size_t(plan.run[size_t(s.strip)][size_t(k)])].Length() < brake) continue;
@@ -527,7 +559,11 @@ bool Planes::Commit(Plane &s, const Base &b)
 		std::vector<int> need;
 		const std::vector<int> way = plan.FromRunway(s.strip, k, s.place);
 		for (int i = 0; i < 3; i++) for (int n : plan.links[size_t(way[size_t(i)])].needs) need.push_back(n);
-		if (!this->Free(s, plan, need)) continue;
+		/* Behind one that has just left the ground there is room enough. */
+		const int runway = plan.Runway(s.strip);
+		bool free = true;
+		for (int n : need) for (uint32_t id : this->HoldsOf(b.slab, plan, n)) free &= id == s.id || (n == runway && rv::ItemOf(this->planes, id).phase == Phase::Flying);
+		if (!free) continue;
 		exit = k; s.route = way;
 		for (int n : need) this->HoldsOf(b.slab, plan, n).push_back(s.id);
 		break;

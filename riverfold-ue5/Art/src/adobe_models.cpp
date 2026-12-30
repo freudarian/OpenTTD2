@@ -334,7 +334,7 @@ void HutDeck(Shape &s, bool open)
 template <class F> void Hipped(Shape &s, double high, double ridge, F side)
 {
 	for (int i = 0; i < 4; i++) {
-		const bool end = i % 2; // The short sides are triangles.
+		const bool end = i % 2 != 0; // The short sides are triangles.
 		const double in = end ? 4 - ridge : 4, up = std::hypot(in, high);
 		const Placed turned(s, s.at.Turned(i * Pi / 2));
 		const V3 z = Norm(V3{-in, 0, high}), y{0, 1, 0};

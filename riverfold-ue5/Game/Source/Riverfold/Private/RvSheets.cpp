@@ -1,6 +1,7 @@
 /* The windows that the library Ui describes: which are open, what their clicks do, and the marks of a tool on the land. RvPaper.cpp draws them. See Docs/windows.md and Docs/page.md. */
 #include "RvPaper.h"
 #include "RvWorld.h"
+#include "RvOwn.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "rvart/icon.h"
@@ -293,7 +294,7 @@ void ARvPlayer::KeepUi(const rvui::Act& Act)
 		const rv::Parallel Many = [](int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }); };
 		World->WithWorld([&](const rv::World& W) { Png = rvui::LandPicture(W, Many); });
 		if (Png.empty()) return;
-		const FString Folder(RvFilesFolder().c_str()), Name = Words(rvui::FileNameOf(Keep.name));
+		const FString Folder = RvPathText(RvFilesFolder()), Name = Words(rvui::FileNameOf(Keep.name));
 		FString File = Folder / Name + TEXT(".png");
 		for (int32 i = 2; IFileManager::Get().FileExists(*File) && i < 1000; i++) File = Folder / Name + FString::Printf(TEXT(" %d.png"), i); // Never over an older one.
 		TArray<uint8> Bytes;
@@ -455,7 +456,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	}
 	rvui::Carry(RvJukebox(), Act);
 	if (Act.shoot) TakePicture(*Act.shoot);
-	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
+	if (Act.open_music) FPlatformProcess::ExploreFolder(*RvPathText(RvOwnMusic()->Folder()));
 	if (!Act.copy.empty()) { FPlatformApplicationMisc::ClipboardCopy(*Words(Act.copy)); Tell(TEXT("Copied"), true); }
 	if (Act.map) RvShelf().map = *Act.map;
 	if (Act.reports != rvui::Act::Reports::No) { if (const FString Why = RvDoReports(Act); !Why.IsEmpty()) Tell(Why, false); }
@@ -541,7 +542,7 @@ void ARvPlayer::GiveUi(int32 Value)
 	if (In.need == rvui::Need::File && Value == -2)
 	{
 		/* The question stays open, and what is put there appears after a second. */
-		FPlatformProcess::ExploreFolder(RvFilesFolder().c_str());
+		FPlatformProcess::ExploreFolder(*RvPathText(RvFilesFolder()));
 		FilesWait = 1;
 		return;
 	}

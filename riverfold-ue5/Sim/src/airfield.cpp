@@ -32,6 +32,7 @@ const FieldSpec &FieldOf(int size)
 	};
 	return all[std::clamp(size, 1, FIELDS) - 1];
 }
+bool Grows(int size, int into) { return into > size && into <= FIELDS && (FieldOf(into).length > 0) == (FieldOf(size).length > 0); }
 bool Fits(const FieldSpec &f, double span, double body) { return span <= f.span + 1e-6 && body <= f.body + 1e-6; }
 
 /* ---------------------------------------------------------------- Lanes */
@@ -321,15 +322,17 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 	FieldGround g;
 	auto fail = [&](Vec2 p, const std::string &why) { g.problem = why; g.where = p; return g; };
 	Airport field = wish.field;
-	if (old) { field.size = old->field.size; field.mirror = old->field.mirror; } else field.mirror = wish.mirror;
+	field.mirror = old ? old->field.mirror : wish.mirror;
+	const bool other = !old || Grows(old->field.size, field.size); // Another kind than before.
+	if (!other) field.size = old->field.size;
 	if (field.size < 1 || field.size > FIELDS) return fail(wish.p, "Choose how large the airport will be.");
 	const FieldSpec &f = FieldOf(field.size);
 	const int32_t year = around ? around->year : f.from;
-	if (!old && year < f.from) return fail(wish.p, Text("This kind of airport is built from %d on.", f.from));
-	if (!old && year > f.until) return fail(wish.p, Text("This kind of airport was built until %d. Choose a larger one.", f.until));
-	auto usual = [&](uint8_t &n, int now, int usual) { if (!n) n = uint8_t(old ? now : usual); };
+	if (other && year < f.from) return fail(wish.p, Text("This kind of airport is built from %d on.", f.from));
+	if (other && year > f.until) return fail(wish.p, Text("This kind of airport was built until %d. Choose a larger one.", f.until));
+	auto usual = [&](uint8_t &n, int now, int usual) { if (!n) n = uint8_t(other ? std::max(now, usual) : now); };
 	usual(field.stands, old ? old->field.stands : 0, f.stands); usual(field.hangars, old ? old->field.hangars : 0, f.hangars); usual(field.runways, old ? old->field.runways : 0, f.length > 0 ? 1 : 0);
-	if (!field.length) field.length = old ? old->field.length : int32_t(f.length);
+	if (!field.length) field.length = std::max(old ? old->field.length : 0, int32_t(f.length));
 	if (field.stands > f.most_stands) return fail(wish.p, Text("This airport has room for %d stands at most.", f.most_stands));
 	if (field.hangars > f.most_hangars) return fail(wish.p, f.most_hangars ? Text("This airport has room for %d hangars at most.", f.most_hangars) : std::string("This field has no hangars. Choose the one with a hangar."));
 	if (field.runways > f.most_runways) return fail(wish.p, Text("This airport can have %d runways at most.", f.most_runways));

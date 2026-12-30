@@ -42,6 +42,39 @@ double MapPlan::Land(double x, double y) const
 	return z;
 }
 
+/** As in a mirror at the edge. */
+Vec2 MapPlan::Mirror(Vec2 p) const
+{
+	auto fold = [](double v, double most) {
+		if (std::abs(v) <= most) return v;
+		const double round = 4 * most, at = v + most - std::floor((v + most) / round) * round;
+		return at < 2 * most ? at - most : 3 * most - at;
+	};
+	return {fold(p.x, this->half.x + EDGE), fold(p.y, this->half.y + EDGE)};
+}
+
+Vec2 MapPlan::Inland(Vec2 p) const
+{
+	const double out = std::max(std::abs(p.x) - this->half.x, std::abs(p.y) - this->half.y) - EDGE;
+	if (out <= 0) return p;
+	const double bend = std::min(out * 0.6, 1800.0); // Else everybody sees the mirror in the woods.
+	const uint32_t s = this->choices.seed;
+	return this->Mirror({p.x + bend * Noise(p.x / 1700, p.y / 1700, s + 135), p.y + bend * Noise(p.x / 1700, p.y / 1700, s + 136)});
+}
+
+double MapPlan::Outland(double x, double y) const
+{
+	const double out = std::max(std::abs(x) - this->half.x, std::abs(y) - this->half.y) - EDGE;
+	if (out <= 0) return this->Height(x, y);
+	/* First as in a mirror, so that there is no seam. Then hills of its own, because a small map would be seen again and again. */
+	const Vec2 q = this->Mirror({x, y});
+	const uint32_t s = this->choices.seed;
+	const double broad = Noise(x / 7100, y / 7100, s + 131) + 0.5 * Noise(x / 2900, y / 2900, s + 132) + 0.6 - 1.2 * this->choices.sea / 100.0;
+	const double land = broad * this->highest * 0.5 + Clamp01(broad + 0.2) * this->highest * (0.22 * Noise(x / 1300, y / 1300, s + 133) + 0.09 * Noise(x / 480, y / 480, s + 134));
+	const double seam = Lerp(this->Height(q.x, q.y), this->Land(q.x, q.y), SmoothStep(0, 60, out)); // Rivers have no water out here, so their beds end.
+	return Lerp(seam, std::max(land, -40.0), SmoothStep(0, 2500, out));
+}
+
 double MapPlan::Height(double x, double y) const { return this->Shaped(x, y, this->Land(x, y)); }
 
 void MapPlan::Heights(int x0, int y0, int size, float *out) const

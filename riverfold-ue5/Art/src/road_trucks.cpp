@@ -153,6 +153,28 @@ void Wagtail(Shape &s)
 	for (double x : {-.07, -6.42}) { s.Bar({x, -.85, .52}, {x, .85, .52}, .042, .042, 12, Chrome); for (double y : {-.4, .4}) s.Box({x > -1 ? -.40 : -6.42, y - .03, .48}, {x > -1 ? -.07 : -6.30, y + .03, .56}, Black, .008); }
 	s.Box({-1.8, -.45, .46}, {-.38, .45, .60}, Black, .02);
 	PlateNumber(s, {-.022, 0, .54}, false); PlateNumber(s, {-6.40, 0, .74}, true);
+	{
+		/* The bird of its name, a bright line below, and parcels on the roof. */
+		const Painting side = PaintingOn(b, .2);
+		side.Wagtail(s, {-3.66, 1.50, 0}, .66, Ivory, Livery);
+		const V3 spear[] = {{-1.95, .92, .006}, {-2.3, .92, .022}, {-3.9, .92, .016}, {-4.24, .92, .002}}; side.Line(s, spear, Chrome);
+		side.Spot(s, {-5.62, 1.32, 0}, .065, .065, Chrome); side.Spot(s, {-5.62, 1.32, 0}, .02, .02, Black, 0, 8);
+		for (double k : {-1.0, 1.0}) {
+			for (double x : {-3.13, -4.30}) b.Side(s, k, x - .008, x + .008, .50, 2.0, 0, .009, Livery.Times(.70));
+			for (double z : {.70, 1.78}) b.Side(s, k, -3.17, -3.09, z - .05, z + .05, .015, .024, Chrome);
+			const V3 rail[] = {{-3.20, k * .55, 2.36}, {-3.22, k * .55, 2.56}, {-5.10, k * .55, 2.53}, {-5.12, k * .55, 2.30}}; s.Tube(rail, .014, .014, 7, Chrome);
+			for (double x : {-3.85, -4.5}) s.Bar({x, k * .55, 2.32}, {x, k * .55, 2.55}, .010, .010, 6, Chrome);
+			s.Blob({-2.12, k * .62, 2.32}, {.06, .035, .035}, 10, Amber);
+		}
+		for (double x : {-3.22, -5.10}) s.Bar({x, -.55, 2.54}, {x, .55, 2.54}, .012, .012, 6, Chrome);
+		const struct { double x, y, lx, ly, high; uint32_t rgb; } parcels[] = {{-3.52, .20, .22, .26, .26, 0xC79A62}, {-3.50, -.26, .20, .17, .18, 0xD8B57C}, {-4.08, -.10, .26, .36, .20, 0xB9824E}, {-4.70, .14, .24, .32, .30, 0xC79A62}, {-4.12, -.08, .17, .20, .38, 0xDCC394}};
+		for (const auto &p : parcels) {
+			const double z = 2.40, low = p.high > .35 ? z + .20 : z;
+			s.Box({p.x - p.lx, p.y - p.ly, low}, {p.x + p.lx, p.y + p.ly, z + p.high}, Made(Surface::Plain, p.rgb, .9), .02);
+			const Paint cord = Made(Surface::Cloth, 0x8E3B2E, .8);
+			s.Box({p.x - .012, p.y - p.ly - .006, low + .01}, {p.x + .012, p.y + p.ly + .006, z + p.high + .006}, cord, .003); s.Box({p.x - p.lx - .006, p.y - .012, low + .01}, {p.x + p.lx + .006, p.y + .012, z + p.high + .008}, cord, .003);
+		}
+	}
 	{ const V3 tail[] = {{-2.3, 0, 2.38}, {-2.5, 0, 2.52}, {-2.75, 0, 2.60}, {-3.0, 0, 2.58}}; s.Tube(tail, .03, .008, 8, Chrome); s.Blob({-2.22, 0, 2.42}, {.10, .05, .05}, 12, Chrome); s.Bar({-2.12, 0, 2.43}, {-2.04, 0, 2.43}, .014, .002, 6, Brass); } // A small bird on the roof.
 }
 
@@ -182,6 +204,22 @@ void Swift(Shape &s)
 	PlateNumber(s, {-.03, 0, .46}, false); PlateNumber(s, {-7.85, 0, .46}, true);
 	for (double y : {-.78, .78}) { s.Bar({-2.4, y, 2.92}, {-7.3, y, 2.92}, .02, .02, 8, Silver); for (double x = -2.5; x > -7.3; x -= 1.18) s.Bar({x, y, 2.70}, {x, y, 2.92}, .014, .014, 6, Silver); }
 	for (int i = 0; i < 5; i++) s.Bar({-2.5 - i * 1.18, -.78, 2.90}, {-2.5 - i * 1.18, .78, 2.90}, .016, .016, 6, Silver);
+	{
+		/* Three swifts that climb along the stripes, pressed panels, lamps and guards along its sides. */
+		const Painting side = PaintingOn(b, .2);
+		side.Swift(s, {-4.62, 1.72, 0}, .62, .25, Ivory); side.Swift(s, {-3.98, 2.20, 0}, .40, .35, Ivory); side.Swift(s, {-6.78, 2.26, 0}, .36, .30, Ivory);
+		for (double k : {-1.0, 1.0}) {
+			for (double x : {-2.55, -3.95, -5.05, -6.45, -7.35}) b.Side(s, k, x - .010, x + .010, .56, 2.5, 0, .009, Livery.Times(.70));
+			for (double x : {-4.95, -4.40, -3.62, -3.05}) b.Side(s, k, x, x + .40, .66, .94, .05, .013, Livery.Times(.88));
+			b.Side(s, k, -5.08, -1.98, .47, .58, .03, .030, Black); b.Side(s, k, -7.62, -6.42, .47, .58, .03, .030, Black);
+			for (double x : {-2.2, -4.25, -6.7}) b.Side(s, k, x - .06, x + .06, .60, .645, .015, .026, Amber);
+			b.Side(s, k, -6.90, -6.68, 1.02, 1.24, .05, .018, Livery.Times(.80)); b.Side(s, k, -6.75, -6.71, 1.10, 1.16, .01, .028, Black);
+		}
+		const struct { double x, y, lx, ly, high; uint32_t rgb; } load[] = {{-3.2, .28, .42, .40, .34, 0xC79A62}, {-3.3, -.42, .34, .26, .26, 0x5F93A6}, {-4.5, -.05, .50, .62, .30, 0xD8B57C}, {-6.3, .10, .55, .55, .22, 0xB9824E}};
+		for (const auto &p : load) { s.Box({p.x - p.lx, p.y - p.ly, 2.92}, {p.x + p.lx, p.y + p.ly, 2.92 + p.high}, Made(Surface::Plain, p.rgb, .9), .025); for (double e : {-.5, .5}) s.Box({p.x + e * p.lx - .02, p.y - p.ly - .006, 2.93}, {p.x + e * p.lx + .02, p.y + p.ly + .006, 2.926 + p.high}, Black, .003); }
+		for (double y : {.50, .84}) s.Bar({-7.90, y, .72}, {-7.84, y, 2.90}, .014, .014, 6, Silver);
+		for (int i = 0; i < 8; i++) s.Bar({-7.895 + i * .007, .50, .85 + i * .27}, {-7.895 + i * .007, .84, .85 + i * .27}, .011, .011, 6, Silver);
+	}
 }
 
 /* ---------------------------------------------------------------- Trucks: everything but the body */

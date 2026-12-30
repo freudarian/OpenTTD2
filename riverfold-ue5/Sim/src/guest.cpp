@@ -107,7 +107,7 @@ void Guest::Take(ToGuest &message)
 		if (this->state != State::Entering) return;
 		if (this->question.rounds && !secret::Same(m->reply, this->expected)) { this->Finish(End::Nonsense, "This host does not know the password, so it is not the game that you were looking for."); return; }
 		this->me = m->player;
-		this->ticket = {m->player, m->ticket};
+		if (!m->known || this->ticket.player != m->player) this->ticket = {m->player, m->ticket}; // Who is known keeps the ticket.
 		this->state = State::Waiting;
 	} else if (this->me == 0) {
 		this->Finish(End::Nonsense, "The host says something at the wrong moment.");

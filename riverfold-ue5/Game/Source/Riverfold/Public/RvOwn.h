@@ -12,6 +12,15 @@ int32 RvOwnPiece(rv::Good What, int32 Number);
 /** Such a piece at its place. x forwards. */
 rv::art::Placement RvOwnAt(int32 Piece, const rv::art::Frame& Frame, const rv::art::V3& Company);
 
+/** The path as text. On Windows its letters are those of Unreal already, elsewhere they are UTF-8. */
+inline FString RvPathText(const std::filesystem::path& Path)
+{
+#if PLATFORM_WINDOWS
+	return FString(Path.c_str());
+#else
+	return FString(UTF8_TO_TCHAR(Path.c_str()));
+#endif
+}
 /** The folders with add-ons on this computer, the one for files from a host among them. */
 std::vector<std::filesystem::path> RvAddOnRoots();
 

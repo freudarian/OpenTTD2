@@ -25,6 +25,7 @@ struct PlatformSite {
 	uint64_t station = 0;             ///< A number for the station: all its platforms get the same roofs.
 	Clime clime = Clime::Mild;
 	bool dry = true;                  ///< In Clime::Hot: whether it is a desert, and not a jungle.
+	SafeFunction<double(V3 place)> land; ///< Height of the land. With it both ends have a wall and steps down to the grass. Empty: they stay open, as until version 35.
 };
 constexpr double STAIRS_LENGTH = 12.2, BRIDGE_HEIGHT = 5.61;
 
@@ -55,6 +56,22 @@ std::vector<Placement> BuildPlatform(const PlatformSite &site);
 std::vector<Placement> BuildFootbridge(const Frame &a, const Frame &b, V3 accent);
 /** The part that bends: paving, walls and ramps. Not a piece, so make it for each platform. */
 Shape PlatformBody(const PlatformSite &site);
+/** What grows against the walls of a platform, on sides without a track. `free` says where there is room. Needs `land`. */
+std::vector<Placement> PlantPlatform(const PlatformSite &site, const SafeFunction<bool(V3 place)> &free);
+
+/** The square before the building of a station, with trees, seats and lamps. */
+struct CourtArt {
+	Frame frame;                ///< As in StationArt.
+	double x0 = 4.4, x1 = 12.6, half = 10.5; ///< From the building to the street, and half its width.
+	uint64_t seed = 0;
+	V3 accent = Rgb(0x2F6B5E);
+	Clime clime = Clime::Mild;
+	bool dry = true;
+	std::vector<V3> path;       ///< The middle of the path from its edge to the road, seen from `frame`. May be empty.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`.
+};
+Shape PaveCourt(const CourtArt &court);
+TownLook BuildCourt(const CourtArt &court);
 
 /** A station of three tracks in a bend with a radius of 300 m, to look at and to measure. `body` gets everything that is not a piece. */
 std::vector<Placement> SampleStation(Shape &body, StationLook look = StationLook::Village, bool varied = false, uint64_t seed = 3, Clime clime = Clime::Mild, bool dry = true);

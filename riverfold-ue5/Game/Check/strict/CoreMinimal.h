@@ -269,7 +269,7 @@ struct FString
 inline FString operator+(const FString& a, const FString&) { return a; } inline FString operator+(const TCHAR*, const FString& a) { return a; } inline FString operator+(const FString& a, const TCHAR*) { return a; } inline FString operator+(const FString& a, TCHAR) { return a; } inline FString operator/(const FString& a, const FString&) { return a; } inline FString operator/(const FString& a, const TCHAR*) { return a; }
 inline uint32 GetTypeHash(const FString&) { return 0; }
 #define UTF8_TO_TCHAR(x) ((void)std::strlen(x), (const TCHAR*)L"")
-#define TCHAR_TO_UTF8(x) ((void)std::wcslen(x), (const char*)"")
+#define TCHAR_TO_UTF8(x) ((void)std::char_traits<TCHAR>::length(x), (const char*)"")
 #define ANSI_TO_TCHAR(x) UTF8_TO_TCHAR(x)
 struct FTCHARToUTF8 { explicit FTCHARToUTF8(const TCHAR*) {} const ANSICHAR* Get() const { return ""; } int32 Length() const { return 0; } };
 struct FName { FName() = default; FName(const TCHAR*) {} FName(const ANSICHAR*) {} bool operator==(const FName&) const { return true; } FString ToString() const { return {}; } bool IsNone() const { return true; } }; inline uint32 GetTypeHash(const FName&) { return 0; }

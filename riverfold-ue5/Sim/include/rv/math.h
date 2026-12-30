@@ -37,6 +37,7 @@ constexpr double EAST = -1; ///< Times x: metres to the east.
 
 struct Vec2 {
 	double x = 0, y = 0;
+	bool operator==(const Vec2 &) const = default;
 	Vec2 operator+(Vec2 o) const { return {x + o.x, y + o.y}; }
 	Vec2 operator-(Vec2 o) const { return {x - o.x, y - o.y}; }
 	Vec2 operator*(double s) const { return {x * s, y * s}; }
@@ -49,6 +50,7 @@ struct Vec2 {
 
 struct Vec3 {
 	double x = 0, y = 0, z = 0;
+	bool operator==(const Vec3 &) const = default;
 	Vec2 XY() const { return {x, y}; }
 };
 

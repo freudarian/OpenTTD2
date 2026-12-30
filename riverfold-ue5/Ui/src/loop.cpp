@@ -30,14 +30,11 @@ static bool CopyAs(const fs::path &path, const fs::path &to, const std::string &
 	const fs::path fresh = With(to, ".new");
 	std::vector<uint8_t> bytes;
 	std::error_code error;
-	const auto when = fs::last_write_time(path, error);
-	if (error || !ReadSave(path, bytes, problem) || !NameSave(bytes, name, problem)) { problem = "This saved game can't get another name."; return false; }
-	{
-		std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-		out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
-		out.close();
-		if (!out) { fs::remove(fresh, error); problem = "The new file can't be written. Is the disk full?"; return false; }
-	}
+	/* A newest one that is damaged can't be opened: then the one before it is the game. */
+	const fs::path from = !WholeSave(path) && WholeSave(OlderSave(path)) ? OlderSave(path) : path;
+	const auto when = fs::last_write_time(from, error);
+	if (error || !ReadSave(from, bytes, problem) || !NameSave(bytes, name, problem)) { problem = "This saved game can't get another name."; return false; }
+	if (!WriteWhole(fresh, bytes, problem)) return false;
 	fs::last_write_time(fresh, when, error); // It is as old as it was: "Continue" takes the newest.
 	fs::rename(fresh, to, error);
 	if (error) { fs::remove(fresh, error); problem = "The new file can't be written."; return false; }

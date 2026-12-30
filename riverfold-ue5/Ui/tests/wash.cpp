@@ -2,6 +2,9 @@
 #include "look.h"
 #include "rvui/camera.h"
 #include "rvui/wash.h"
+#include "rv/airfield.h"
+#include "rv/ships.h"
+#include "rv/tuning.h"
 
 namespace rvui {
 
@@ -12,11 +15,17 @@ static void TestWash(const World &w, uint8_t company, Vec2 middle)
 	double slowest = 0;
 	size_t most = 0;
 	int bad = 0;
+	Vec2 sea = middle;
+	double near = 1e9;
+	const ChartPtr chart = w.Fleet()->Water();
+	for (int i = 0; i < int(chart->depth.size()); i++) if (chart->depth[size_t(i)] > 40) if (const double d = (chart->PointOf(i) - middle).Length(); d < near) { near = d; sea = chart->PointOf(i); }
+	const Vec2 town = middle;
 	for (int i = 1; i < int(Wash::COUNT); i++) for (double half : {500.0, 1000.0, 4000.0}) {
+		const Vec2 middle = Wash(i) == Wash::Ships ? sea : town;
 		const auto then = std::chrono::steady_clock::now();
 		const Washed is = WashLand(w, Wash(i), middle, half, company, Paint);
 		const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - then).count();
-		if (Wash(i) != Wash::Slopes) slowest = std::max(slowest, ms); // Slopes are made beside the frame.
+		if (!OnlyLand(Wash(i))) slowest = std::max(slowest, ms); // These are made beside the frame.
 		most = std::max(most, is.Points());
 		size_t seen = is.stripes.size();
 		for (uint32_t c : is.field.cells) seen += c != 0;
@@ -40,6 +49,60 @@ static void TestWash(const World &w, uint8_t company, Vec2 middle)
 	double before = 0;
 	for (double d = 50; d < 20000; d *= 1.1) { Check(WashHalf(d) >= before && WashHalf(d) <= WASH_WIDEST, "wider from farther away", WashHalf(d)); before = WashHalf(d); if (failures) break; }
 	Check(WashLand(w, Wash::None, middle, 500, company, Paint).Points() == 0, "nothing for nothing", 0);
+}
+
+/** Lines of height lie where the land is that high, and where vehicles came from their depot is joined. */
+static void TestLines(const World &w, Vec2 middle)
+{
+	const Washed high = WashGround(w.land, Wash::Heights, middle, 500);
+	double off = 0;
+	int uneven = 0;
+	for (const Stripe &s : high.stripes) for (const rv::Vec3 &p : s.line) { off = std::max(off, std::abs(w.land.Height(p.x, p.y) - p.z)); uneven += std::abs(std::remainder(p.z, LineStep(500))) > 1e-6; }
+	Check(uneven == 0, "a line keeps its height", uneven);
+	Check(off < 3, "and lies on the land, metres off", off); // Between two points 8 m apart the land may bend, or somebody dug.
+	size_t good = 0, all = 0;
+	auto look = [&](uint32_t edge, uint8_t mine) {
+		const Edge *e = w.Net()->GetEdge(edge);
+		if (!e) return;
+		const rv::Vec3 p = e->At(e->Length() / 2);
+		if (e->InTunnel(e->Length() / 2)) return;
+		all++;
+		for (const Stripe &s : WashLand(w, Wash::Access, p.XY(), 500, mine, Paint).stripes) if (s.rgb == 0x3c9a4a && std::any_of(s.line.begin(), s.line.end(), [&](const rv::Vec3 &q) { return (q.XY() - p.XY()).Length() < 2.5 && std::abs(q.z - p.z) < 1; })) { good++; break; }
+	};
+	for (auto &[id, t] : w.Rail()->trains) if (t.company && !t.way.empty()) look(t.way.back().edge, t.company);
+	for (auto &[id, v] : w.Roads()->vehicles) if (v.company && !v.way.empty() && v.way.front().type == rv::Strip::Type::Lane) look(v.way.front().lane.edge, v.company);
+	std::printf("     %zu lines of height, %zu of %zu vehicles on ways from their depot\n", high.stripes.size(), good, all);
+	Check(all > 0 && good == all, "where vehicles drive, their depots are joined", double(all - good));
+}
+
+/** The colours say the same as the rules. */
+static void TestRoom(const World &w)
+{
+	const rv::Place place = w.Here();
+	int same = 0, near = 0, all = 0, sizes[5] = {};
+	const LayoutPtr plan = w.Stops()->Plan();
+	for (const rv::TownSpot &t : place.towns) for (int k = 0; k < 12; k++) {
+		const double turn = k * 2.4, far = 450.0 * k;
+		const Vec2 p = t.centre + Vec2{rv::Cos(turn), rv::Sin(turn)} * far;
+		const int is = Quiet(w, p, 0).Largest(p);
+		int rules = 0;
+		for (int size = 1; size <= 4; size++) {
+			rv::FieldWish wish;
+			wish.p = p; wish.dir = {rv::Cos(k * 1.7), rv::Sin(k * 1.7)}; wish.field.size = uint8_t(size);
+			const rv::FieldGround g = rv::GroundFor(place, nullptr, wish);
+			if (g.slab.line.empty() || !rv::TooLoud(place, *plan, g.slab, 0).empty()) break;
+			rules = size;
+		}
+		all++; same += is == rules; near += std::abs(is - rules) <= 1; sizes[is]++;
+	}
+	std::printf("     airports: %d places, %d the same as the rules, %d at most one size away; sizes %d %d %d %d %d\n", all, same, near, sizes[0], sizes[1], sizes[2], sizes[3], sizes[4]);
+	Check(same * 10 >= all * 8 && near == all, "how large an airport may be", double(same) / all);
+	int bad = 0;
+	for (const rv::ShipModel &m : rv::ShipModels()) for (int depth = 0; depth < 256; depth++) for (int head = 0; head < 256; head++) {
+		const bool fits = depth >= m.size.draught + rv::tune::KEEL_ROOM && head >= (m.size.height + rv::tune::MAST_ROOM + 4) / 5;
+		if (ShipsAt(uint8_t(depth), uint8_t(head)) >= ShipClass(m.size) && !fits) bad++;
+	}
+	Check(bad == 0, "a ship fits where its colour says so", bad);
 }
 
 static void TestWindow(const World &w, uint8_t company)
@@ -74,6 +137,8 @@ int main()
 	for (auto &[cell, list] : w->Cities()->buildings.Cells()) for (const BuildingPtr &b : *list) if (const size_t n = ++crowd[{int(b->p.x / 500), int(b->p.y / 500)}]; n > most) { most = n; middle = b->p.XY(); }
 	const uint64_t before = w->Digest();
 	TestWash(*w, 1, middle);
+	TestLines(*w, middle);
+	TestRoom(*w);
 	TestWindow(*w, 1);
 	Check(w->Digest() == before, "the world is the same");
 	std::printf("%d failed\n", failures);

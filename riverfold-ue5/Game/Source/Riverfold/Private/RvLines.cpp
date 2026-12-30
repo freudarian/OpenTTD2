@@ -1,5 +1,6 @@
 #include "RvLines.h"
 #include "RvHomes.h"
+#include "RvNear.h"
 #include "rvui/wash.h"
 
 using namespace rv;
@@ -451,6 +452,73 @@ static void AddVerge(const Terrain& Land, const Edge& E, FStrip& Out, double Bes
 	}
 }
 
+/**
+ * A road that ends has a round end, with the pavement around it. Until version 35 it stopped as if it were cut off.
+ * It stays within half the width of the road from its last point, where nobody may build, and follows the land there.
+ */
+static void AddEnd(RoadSurface& Out, FStrip& Earth, const Terrain& Land, const Network& Net, uint32 Id)
+{
+	const Node* N = Net.GetNode(Id);
+	if (!N || N->edges.size() != 1) return;
+	const Edge& E = *Net.GetEdge(N->edges[0]);
+	const bool bAtB = E.b == Id && E.a != Id;
+	if (E.kind != Kind::Road || (bAtB ? E.cut_b : E.cut_a) > 0.01 || E.bridge[bAtB ? E.bridge.size() - 1 : 0] != uint8(Bed::Ground)) return;
+	const RoadSpec& Spec = SpecOf(E.road);
+	const double S = bAtB ? E.Length() : 0, Z = E.Z(S), Half = Spec.half, Deep = Half * 0.8, Wide = Spec.side;
+	const Vec2 P = E.path.At(S), F = E.path.Direction(S) * (bAtB ? 1.0 : -1.0), L = F.Left();
+	/* Nothing else may lie there. */
+	const Vec2 Before = P + F * (Deep + Wide + 0.5);
+	for (const Vec2& Q : {Before, P + F * Deep + L * Half, P + F * Deep - L * Half})
+	{
+		if (Land.Water(Q.x, Q.y) != Terrain::NO_WATER || FMath::Abs(Land.Height(Q.x, Q.y) - Z) > 1.2) return;
+		for (const Kind Other : {Kind::Road, Kind::Track, Kind::Canal}) if (const Hit H = Net.Nearest(Q, 14, Other); const Edge* O = H.edge == E.id ? nullptr : Net.GetEdge(H.edge)) if (H.distance < RulesOf(*O).side + 0.5) return;
+	}
+	constexpr int32 STEPS = 16;
+	Surface& Beside = Spec.Paved() ? Out.pavement : Out.verge;
+	auto Quad = [](Surface& M, uint32 A, uint32 B, uint32 C, uint32 D) { M.indices.insert(M.indices.end(), {A, B, C, A, C, D}); };
+	const uint32 Base = uint32(Beside.vertices.size()), Middle = uint32(Out.asphalt.vertices.size());
+	uint32 Last = 0;
+	double Along = 0;
+	Vec2 Then = P + L * Half;
+	std::vector<Vec3> Rim;
+	/* From its left side around the end to the right side: the pavement lies at the left then. */
+	for (int32 i = 0; i <= STEPS; i++)
+	{
+		const double A = UE_DOUBLE_PI * i / STEPS, C = FMath::Cos(A), D = FMath::Sin(A);
+		const Vec2 Q = P + L * (Half * C) + F * (Deep * D), Away = i == 0 ? L : i == STEPS ? L * -1.0 : (L * (Deep * C) + F * (Half * D)).Unit(), O = Q + Away * Wide;
+		const double Up = Lerp(Z, FMath::Clamp(Land.Height(Q.x, Q.y) + 0.06, Z - 0.4, Z + 0.4), SmoothStep(0, 1, D)), Top = Up + Spec.kerb;
+		Along += (Q - Then).Length(); Then = Q;
+		Rim.push_back({Q.x, Q.y, Up});
+		Beside.vertices.push_back({{Q.x, Q.y, Up - 0.05}, -0.2, Along});
+		Beside.vertices.push_back({{Q.x, Q.y, Top}, 0, Along});
+		Beside.vertices.push_back({{O.x, O.y, Top}, Wide, Along});
+		Beside.vertices.push_back({{O.x, O.y, Up - 0.6}, Wide + 0.7, Along});
+		const uint32 N1 = Base + uint32(i) * 4;
+		if (i > 0) for (uint32 k = 0; k < 3; k++) Quad(Beside, N1 - 4 + k, N1 + k, N1 + k + 1, N1 - 3 + k);
+		/* Earth against the kerb, as along the road. */
+		constexpr int32 ROWS = 4;
+		uint32 First = 0;
+		for (int32 k = 0; k < ROWS; k++)
+		{
+			const double Part = double(k) / (ROWS - 1);
+			const Vec2 G = Q + Away * (Wide - 0.04 + 1.9 * Part);
+			const double Ground = Land.Height(G.x, G.y) + 0.05;
+			const uint32 Made = Earth.Add(FVector(G.x, G.y, k == 0 ? FMath::Max(Ground, Up - 0.03) : k == 1 ? Ground + 0.04 : Ground) * 100, FVector3f(0, 0, 1), Part, S + Along, FColor(0, 0, 0, 255));
+			if (k == 0) First = Made;
+		}
+		if (i > 0) for (int32 k = 0; k + 1 < ROWS; k++) Earth.Quad(Last + k, First + k, First + k + 1, Last + k + 1);
+		Last = First;
+	}
+	/* The asphalt in rows across, without lines: 100 says so. */
+	for (int32 i = 0; i <= STEPS / 2; i++)
+	{
+		Out.asphalt.vertices.push_back({Rim[STEPS - i], 100, 0});
+		Out.asphalt.vertices.push_back({Rim[i], 100, 0});
+		const uint32 N1 = Middle + uint32(i) * 2;
+		if (i > 0) Quad(Out.asphalt, N1 - 2, N1, N1 + 1, N1 - 1);
+	}
+}
+
 /** Whether a pillar can stand below a line: never on a road or a track that runs under it. */
 bool IsFreeBelow(const Network& Net, const Edge& E, double S)
 {
@@ -576,6 +644,8 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 		if (E.kind != Kind::Road) AddTrack(E, Net.GetNode(E.a)->edges.size() == 1, Net.GetNode(E.b)->edges.size() == 1, Bed, Rails, Out.Sleepers);
 	}
 	for (uint32 Id : Nodes) AddCrossing(Roads, Net, Id);
+	static const bool bEnds = RvHas(TEXT("RoadEnds"));
+	if (bEnds) for (uint32 Id : Nodes) AddEnd(Roads, Verge, Land, Net, Id);
 	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin, &Paint);
 	Out.Parts[RvShoulder] = FromSurface(Roads.verge, Origin);
 	Out.Parts[RvPavement] = FromSurface(Roads.pavement, Origin);

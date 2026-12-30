@@ -44,11 +44,31 @@ static void Show(const World &w)
 	}
 }
 
+/** The search for a railway takes several steps. Whoever joins in the middle of one goes on in the same way. */
+static void TestSearch()
+{
+	World w = NewWorld(5, 16, 3, 4, 2);
+	const_cast<Economy &>(*w.Money()).settings[Setting::Unlimited] = 1;
+	int found = 0, differ = 0;
+	for (int i = 0; i < World::MONTH * 24 && found < 3; i++) {
+		Run(w, 1);
+		if (std::none_of(w.Others().all.begin(), w.Others().all.end(), [](const auto &r) { return r.second.stage == Rival::Stage::Rests && r.second.part > 0; })) continue;
+		found++;
+		std::string why;
+		auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
+		if (!copy) { differ++; continue; }
+		Run(w, 400); Run(*copy, 400);
+		differ += w.Digest() != copy->Digest();
+	}
+	Check(found > 0, "a search for a railway takes several steps", found);
+	Check(differ == 0, "a copy from the middle of it goes on in the same way", differ);
+}
+
 /** One company of each character, for some years. */
 static void TestNature(int nature)
 {
 	const char *other = std::getenv("RV_SEED");
-	World w = NewWorld(other ? uint32_t(std::atoi(other)) : 11, 8, 1, nature);
+	World w = NewWorld(other ? uint32_t(std::atoi(other)) : nature == 3 ? 7 : 11, 8, 1, nature); // In 7 a line of trucks has a works that gives little.
 	Timing all;
 	for (int year = 0; year < 4; year++) { const Timing t = Run(w, World::MONTH * 12); all.most = std::max(all.most, t.most); all.sum += t.sum; all.count += t.count; Show(w); }
 	std::printf("  slowest step %.1f ms, mean %.2f ms\n", all.most, all.sum / all.count);
@@ -61,6 +81,31 @@ static void TestNature(int nature)
 	std::string why;
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 	Check(copy && copy->Digest() == w.Digest(), "saved " + why);
+	if (nature == 3) {
+		/* Far too many trucks on one line. Those that stand behind their own truck that loads are in the way of everybody, so some of them go. */
+		Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
+		RivalLine *l = nullptr;
+		for (RivalLine &x : r.lines) if (x.kind == RivalLine::Kind::Truck && !x.closing && !x.vehicles.empty()) { l = &x; break; }
+		Check(l, "a line with trucks");
+		if (!l) return;
+		const uint32_t line = l->id;
+		for (int i = 0; i < 12; i++) { Command c; c.company = r.company; c.what = TrafficCommand{CopyRoad{l->vehicles[0], l->yard, true}}; const Result now = w.Do(c, Threads); if (now.ok) { l->vehicles.push_back(now.id); c.what = TrafficCommand{RunTrain{now.id, true}}; w.Do(c, Threads); } }
+		const size_t many = l->vehicles.size();
+		Run(w, World::MONTH * 18);
+		size_t left = 0;
+		for (const RivalLine &x : r.lines) if (x.id == line) left = x.vehicles.size();
+		Check(many > 8 && left * 4 <= many * 3, "of " + std::to_string(many) + " trucks some go, and there remain", double(left));
+	}
+	if (nature == 6) {
+		/* Its aircraft are worn out, and nothing that is sold now can land there. */
+		Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
+		for (RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Air) { l.size = 1; for (uint32_t id : l.vehicles) const_cast<Planes *>(w.Air())->planes.at(id).built -= 60 * 365; }
+		const_cast<Economy &>(*w.Money()).clock.calendar += 80 * 365;
+		Run(w, World::MONTH * 6);
+		int left = 0;
+		for (const RivalLine &l : r.lines) left += l.kind == RivalLine::Kind::Air && l.size == 1 && !l.closing;
+		Check(left == 0, "a line with worn aircraft and no new ones for its airports is closed", left);
+	}
 	if (nature != 4) return;
 	/* When its railways close, no piece of track may stay behind. */
 	Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
@@ -301,7 +346,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x8a45534c57c8e653;
+	static constexpr uint64_t EXPECTED = 0x0fe16011a9287323;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -309,7 +354,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

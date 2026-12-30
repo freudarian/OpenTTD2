@@ -2,6 +2,7 @@
 // rail_test PART runs one part. The parts are in main().
 #include "common.h"
 #include "rv/addon.h"
+#include "rv/lost.h"
 #include "rv/sound.h"
 #include "rv/save.h"
 #include "rv/tuning.h"
@@ -341,7 +342,10 @@ static void TestBeside()
 		Result back = w.Do({1, Undo{}}, Threads);
 		if (at_once && back.ok && Undone(w) == was) same++;
 		undone += back.ok;
-		if (!back.ok) for (auto &[n, s] : std::map<uint32_t, Slab>(w.Stops()->Plan()->slabs)) if (!w.Stops()->Plan()->slabs.contains(n) || s.station != out.id) continue; else for (int k = 0; k < 4000 && !w.Do({1, Remove{Mm(s.At(s.Length() / 2).x), Mm(s.At(s.Length() / 2).y)}}, Threads).ok; k++) Run(w, 1);
+		if (!back.ok) for (auto &[n, s] : std::map<uint32_t, Slab>(w.Stops()->Plan()->slabs)) {
+			if (!w.Stops()->Plan()->slabs.contains(n) || s.station != out.id) continue;
+			for (int k = 0; k < 4000 && !w.Do({1, Remove{Mm(s.At(s.Length() / 2).x), Mm(s.At(s.Length() / 2).y)}}, Threads).ok; k++) Run(w, 1);
+		}
 		sound &= Healthy(w, why);
 	}
 	std::printf("  %d built, %d with other heights or pieces, %d joined pieces, %d below a train, %d undone (%d at once and the same), %d refused; %s\n", built, moved, joined, below, undone, same, held, why.c_str());
@@ -593,7 +597,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xd9ca8b49e47250fa;
+	constexpr uint64_t EXPECTED = 0x26a5983640e282ab;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -851,9 +855,54 @@ static void TestKinds()
 	Check(BestBridge(1905, 1800, 30) == rope && Unfit(rope, 1899, 100, 10) != "", "the usual kind finds a new bridge when nothing else is long enough");
 }
 
+/** What a train says when it finds no way: each time the real cause, and its place. */
+static void TestLost()
+{
+	World w = NewWorld(29, 8);
+	const Between b = Connect(w);
+	Check(b.ok, "two towns get a railway " + b.why);
+	if (!b.ok) return;
+	const uint32_t id = Buy(w, b, 2);
+	if (!id) return;
+	auto why = [&] { return WhyLost(w, w.Rail()->trains.at(id)); };
+	Check(why().text.empty(), "nothing is wrong " + why().text);
+	const Hit h = w.Net()->Nearest(b.middle, 200, Kind::Track);
+	const Edge &e = *w.Net()->GetEdge(h.edge);
+	const Vec2 p = e.path.At(e.Length() * 0.4), q = e.path.At(e.Length() * 0.5), way = e.path.Direction(e.Length() * 0.4);
+	/* A signal for one direction: one of the two journeys has no way. */
+	bool to_there = false;
+	for (int side : {1, -1}) {
+		RailDraft d;
+		d.kind = SignalKind::Path; d.one_way = true;
+		d.ax = Mm(p.x + way.Left().x * 3 * side); d.ay = Mm(p.y + way.Left().y * 3 * side);
+		const Result r = w.Do({1, BuildRails{d}}, Threads);
+		Check(r.ok, "a one-way signal " + r.message);
+		const LostWhy now = why();
+		w.Do({1, Undo{}}, Threads);
+		if (now.text.empty()) continue;
+		to_there = true;
+		Check(now.at && (now.place - p).Length() < 15 && now.text.find("signal") != std::string::npos, now.text, (now.place - p).Length());
+	}
+	Check(to_there, "one of the two is in the way");
+	w.Do(RailWork(RailTool::Close, p, 1, q), Threads);
+	const LostWhy shut = why();
+	Check(shut.text.find("closed") != std::string::npos && shut.at, shut.text);
+	w.Do({1, Undo{}}, Threads);
+	/* A piece of the line is gone. */
+	Remove gone{Mm(p.x), Mm(p.y)};
+	const Result r = w.Do({1, gone}, Threads);
+	Check(r.ok, "the track in between goes " + r.message);
+	Check(why().at && why().text.find("track") != std::string::npos, why().text);
+	/* A stop that has no platform for trains any more. */
+	Order nowhere;
+	nowhere.target = 9999;
+	w.Do({1, TrainCommand{SetOrders{id, {nowhere}}}}, Threads);
+	Check(!why().text.empty() && !why().at, why().text);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

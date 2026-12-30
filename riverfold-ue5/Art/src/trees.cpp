@@ -327,19 +327,6 @@ Shape LightTree(int index, int fewer)
 	return s;
 }
 
-int SeasonalOf(int index)
-{
-	switch (index) {
-		case piece::OAK: return 1;
-		case piece::BEECH: return 2;
-		case piece::BIRCH: case piece::BIRCH_SNOW: case piece::POPLAR: return 3;
-		case piece::WILLOW: case piece::WILLOW_SNOW: return 4;
-		case piece::APPLE: return 5;
-		case piece::HAZEL: case piece::HAZEL_SNOW: return 6;
-		default: return 0;
-	}
-}
-
 Shape WinterTree(int index)
 {
 	const Shape full = MakePiece(index);

@@ -46,7 +46,7 @@ constexpr int BODIES = static_cast<int>(Body::End), FINISHES = static_cast<int>(
 constexpr int HOUSES = 5; ///< The bodies before the station.
 /** Finishes that each body can have, as bits. Only these walls are made. */
 constexpr uint8_t FINISHES_OF[BODIES] = {0b01111, 0b11111, 0b01111, 0b01111, 0b11111, 0b01111, 0b11111, 0b11011, 0b10111, 0b11011, 0b10011, 0b10011, 0b10011, 0b01011, 0b01110, 0b0100000, 0b0101000, 0b0101000, 0b10000000, 0b11000000, 0b11000000};
-constexpr bool Allows(Body body, Finish finish) { return FINISHES_OF[static_cast<int>(body)] >> static_cast<int>(finish) & 1; }
+constexpr bool Allows(Body body, Finish finish) { return (FINISHES_OF[static_cast<int>(body)] >> static_cast<int>(finish) & 1) != 0; }
 /** Number of the piece for the walls of a body. */
 constexpr int WallPiece(int body, int finish)
 {
@@ -161,6 +161,7 @@ namespace piece {
 		HUT_BLANK, HUT_WINDOW, HUT_DOOR, HUT_SHOP, HUT_POST, HUT_DECK, HUT_DECK_OPEN, HUT_STEPS, HUT_THATCH, HUT_TIN, ///< Houses of the rainforest. See adobe.h.
 		DEPOT_WOOD, DEPOT_LOG, DEPOT_CLAY, DEPOT_STEEL, DEPOT_TOY, SHED_WALL, SHED_DOOR, SHED_CORNER, SHED_ROOF, SHED_BACK, SHED_LEAF, ///< Depots of other times and worlds. See DepotLook.
 		ROAD_HALL_WOOD, ROAD_HALL_LOG, ROAD_HALL_CLAY, ROAD_HALL_STEEL, ROAD_HALL_TOY, ROAD_ROOF_SHINGLE, ROAD_ROOF_THATCH, ROAD_ROOF_ARCH, ROAD_FRONT_WOOD, ROAD_FRONT_LOG, ROAD_FRONT_CLAY, ROAD_FRONT_STEEL, ROAD_FRONT_TOY,
+		MURAL_TRAIN, MURAL_HERON, MURAL_BALLOONS, MURAL_FLOWERS, ///< Paintings of 6 x 8 m on bare side walls. See TownArt::left_high.
 		COUNT
 	};
 }

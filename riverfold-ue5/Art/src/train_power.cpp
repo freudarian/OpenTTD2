@@ -284,6 +284,22 @@ void Comet(Shape &s)
 		b.End(s, back, -.26, .26, 1.38, 1.58, .03, .024, Brass);
 		b.End(s, back, -1.0, 1.0, 1.78, 1.84, .02, .012, Ivory); b.End(s, back, -1.0, 1.0, 1.92, 1.98, .02, .012, Ivory);
 	}
+	{
+		/* Small stars around the tail, seams, lids for the fuel, and steps below the doors. */
+		const Painting side = PaintingOn(b);
+		const V3 stars[] = {{-5.9, 2.36, .05}, {-4.55, 2.33, .035}, {-3.5, 2.40, .06}, {-2.1, 2.34, .04}, {-1.0, 2.41, .05}, {.35, 2.34, .035}, {1.5, 2.40, .055}, {2.7, 2.35, .04}, {-6.0, 1.42, .05}, {-4.7, 1.50, .035}, {-3.3, 1.40, .05}, {-1.9, 1.52, .04}, {2.55, 1.46, .05}, {3.35, 1.38, .035}, {4.5, 2.28, .06}, {4.35, 1.62, .04}, {4.7, 1.40, .05}};
+		for (const V3 &a : stars) {
+			std::vector<V3> star;
+			for (int i = 0; i < 8; i++) { const double t = Pi * i / 4, r = a.z * (i % 2 ? .75 : 2.0); star.push_back({a.x + r * std::cos(t), a.y + r * std::sin(t), 0}); }
+			side.Patch(s, a, star, a.z > .045 ? Ivory : Brass);
+		}
+		for (double k : {-1.0, 1.0}) {
+			for (double x : {-4.62, -2.30, 0.0, 2.30, 4.62}) b.Side(s, k, x - .011, x + .011, 1.24, 3.20, 0, .009, Livery.Times(.68));
+			for (double x : {-.62, 1.0}) { b.Side(s, k, x - .32, x + .32, 1.28, 1.56, .05, .013, Livery.Times(.82)); b.Side(s, k, x + .16, x + .25, 1.38, 1.46, .02, .026, Chrome); }
+			for (int i = 0; i < 40; i++) { const double x = -7.0 + i * .359; s.Blob(b.P(b.OnSide(x, 1.09), 1.09, k), {.018, .012, .018}, 6, Grey.Times(1.3)); }
+			for (double x : {-5.55, 5.55}) { s.Box({x - .30, k * 1.36 - .14, .60}, {x + .30, k * 1.36 + .10, .64}, Grey, .01); for (double e : {-.26, .26}) s.Bar({x + e, k * 1.34, .62}, {x + e, k * 1.34, 1.02}, .018, .018, 6, Grey); }
+		}
+	}
 	Plough(s, 8.42, Grey);
 	for (double x : {-3.6, 3.6}) Fan(s, x, 0, 3.70, .48);
 	Exhaust(s, -.9, 3.72, .34); Exhaust(s, .9, 3.72, .34);

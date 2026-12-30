@@ -72,12 +72,21 @@ static bool GoesOn(const Edge &e, const Edge &o, const Foul &f)
 
 Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::move(now)), rails(std::move(on_it))
 {
+	/* A change of roads only: nothing of the tracks is different. */
+	if (before && before->rails == this->rails) {
+		bool other = false;
+		this->net->edges.Differences(before->net->edges, [&](size_t id) { other |= this->Get(uint32_t(id)) || before->Get(uint32_t(id)); });
+		if (!other) { this->found = before->found; return; }
+	}
 	const size_t count = this->net->edges.size();
+	const auto made = std::make_shared<Follows>();
+	this->found = made;
+	auto on = [&](uint32_t id) -> OnEdge & { return made->on[made->PlaceOf(id)]; };
 	auto same = [&](uint32_t id) { return before && id < before->net->edges.size() && before->net->edges[id] == this->net->edges[id]; };
 	/* Most of a large world is roads, and most tracks are as they were. */
-	this->place.resize(count);
-	for (uint32_t id = 1; id < count; id++) if (same(id) ? before->place[id] != 0 : this->Get(id) != nullptr) { this->ids.push_back(id); this->place[id] = uint32_t(this->ids.size()); }
-	this->on.resize(this->ids.size() + 1);
+	made->place.resize(count);
+	for (uint32_t id = 1; id < count; id++) if (same(id) ? before->found->PlaceOf(id) != 0 : this->Get(id) != nullptr) { made->ids.push_back(id); made->place[id] = uint32_t(made->ids.size()); }
+	made->on.resize(made->ids.size() + 1);
 	/* Places where tracks touch. Only pairs with a new track take work. */
 	std::vector<std::shared_ptr<std::vector<Foul>>> fresh(count);
 	auto mine = [&](uint32_t id) -> std::vector<Foul> & {
@@ -109,16 +118,16 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 			}
 		}
 	}
-	for (uint32_t id : this->ids) {
+	for (uint32_t id : made->ids) {
 		if (fresh[id]) {
 			std::sort(fresh[id]->begin(), fresh[id]->end(), [](const Foul &a, const Foul &b) { return a.other != b.other ? a.other < b.other : a.from != b.from ? a.from < b.from : a.other_from < b.other_from; });
-			this->On(id).fouls = fresh[id];
-		} else if (same(id)) this->On(id).fouls = before->On(id).fouls;
+			on(id).fouls = fresh[id];
+		} else if (same(id)) on(id).fouls = before->On(id).fouls;
 	}
 
-	for (uint32_t id : this->ids) if (const Edge *e = this->Get(id); e->rail > Rail::Electric) if (const int32_t kmh = SpecOf(e->rail).kmh) this->On(id).slow.push_back({0, e->Length(), kmh / 3.6});
-	for (uint32_t id : this->ids) if (const Edge *e = this->Get(id); e->bridge_kind != BridgeKind::Auto) {
-		std::vector<Slow> &slow = this->On(id).slow;
+	for (uint32_t id : made->ids) if (const Edge *e = this->Get(id); e->rail > Rail::Electric) if (const int32_t kmh = SpecOf(e->rail).kmh) on(id).slow.push_back({0, e->Length(), kmh / 3.6});
+	for (uint32_t id : made->ids) if (const Edge *e = this->Get(id); e->bridge_kind != BridgeKind::Auto) {
+		std::vector<Slow> &slow = on(id).slow;
 		const size_t first = slow.size(); // That of the track itself stays apart.
 		const double step = e->Spacing();
 		for (size_t i = 0; i < e->bridge.size(); i++) {
@@ -129,22 +138,22 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 	}
 
 	/* Signals divide the track into pieces, and switches join them. */
-	for (auto &[id, s] : this->rails->signals) if (this->Get(s.edge)) this->On(s.edge).signals.push_back(&s);
-	for (auto &[id, x] : this->rails->shuts) if (this->Get(x.edge)) this->On(x.edge).shuts.push_back(&x);
-	for (auto &[id, d] : this->rails->depots) this->depot_at[d.node] = id;
+	for (auto &[id, s] : this->rails->signals) if (this->Get(s.edge)) on(s.edge).signals.push_back(&s);
+	for (auto &[id, x] : this->rails->shuts) if (this->Get(x.edge)) on(x.edge).shuts.push_back(&x);
+	for (auto &[id, d] : this->rails->depots) made->depot_at[d.node] = id;
 	std::vector<int> parent;
 	SafeFunction<int(int)> root = [&](int p) { while (parent[p] != p) p = parent[p] = parent[parent[p]]; return p; };
-	for (uint32_t id : this->ids) {
-		OnEdge &o = this->On(id);
+	for (uint32_t id : made->ids) {
+		OnEdge &o = on(id);
 		std::sort(o.signals.begin(), o.signals.end(), [](const Signal *a, const Signal *b) { return a->s != b->s ? a->s < b->s : a->id < b->id; });
 		for (const Signal *s : o.signals) if (o.cuts.empty() || s->s > o.cuts.back()) o.cuts.push_back(s->s);
 		for (size_t i = 0; i <= o.cuts.size(); i++) { o.pieces.push_back(int(parent.size())); parent.push_back(int(parent.size())); }
 	}
 	std::vector<int> first(this->net->nodes.size(), -1); // Of the pieces that end at each node.
-	for (uint32_t id : this->ids) {
+	for (uint32_t id : made->ids) {
 		const Edge &e = *this->Get(id);
 		for (int end = 0; end < 2; end++) {
-			const int p = end ? this->On(id).pieces.back() : this->On(id).pieces.front();
+			const int p = end ? on(id).pieces.back() : on(id).pieces.front();
 			int &f = first[end ? e.b : e.a];
 			if (f < 0) f = p; else { const int x = root(p), y = root(f); parent[std::max(x, y)] = std::min(x, y); }
 		}
@@ -152,13 +161,13 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 
 	std::vector<int> number(parent.size(), -1);
 	int pieces = 0;
-	for (OnEdge &o : this->on) for (int &p : o.pieces) { int r = root(p); if (number[r] < 0) number[r] = pieces++; p = number[r]; }
-	this->by_path.assign(pieces, 0);
+	for (OnEdge &o : made->on) for (int &p : o.pieces) { int r = root(p); if (number[r] < 0) number[r] = pieces++; p = number[r]; }
+	made->by_path.assign(pieces, 0);
 	for (auto &[id, s] : this->rails->signals) {
 		if (s.kind != SignalKind::Path || !this->Get(s.edge)) continue;
-		const OnEdge &o = this->On(s.edge);
+		const OnEdge &o = on(s.edge);
 		size_t i = std::lower_bound(o.cuts.begin(), o.cuts.end(), s.s) - o.cuts.begin();
-		this->by_path[o.pieces[s.forward ? i + 1 : i]] = 1;
+		made->by_path[o.pieces[s.forward ? i + 1 : i]] = 1;
 	}
 }
 
