@@ -109,6 +109,7 @@ std::string RvUnpacked(const FString& Text)
 void RvKeepLikes(bool bWrite)
 {
 	RvKeepShelf(bWrite, Testing());
+	if (!bWrite) RvReadKept();
 	if (Testing()) return;
 	if (bWrite)
 	{
@@ -125,6 +126,7 @@ void RvKeepLikes(bool bWrite)
 	}
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
+	RvReadScreen();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
 	{
 		const std::string See = TCHAR_TO_UTF8(*Text);
@@ -262,7 +264,7 @@ void ARvPlayer::DoDeed(Deed D)
 		}
 
 		case Deed::Names: bNames = !bNames; return;
-		case Deed::Light: World->SetLumen(!World->IsLumenOn()); return;
+		case Deed::Light: GRvTaste.display.light = !World->IsLumenOn(); RvShowScreen(); World->SetLumen(GRvTaste.display.light); RvKeepLoud(true); return;
 		case Deed::HideAll: bHidden = !bHidden; return;
 		case Deed::Credits: bCredits = !bCredits; return;
 		case Deed::Map: if (bLand) ShowMap(!bChart); return;
@@ -502,7 +504,7 @@ void ARvPlayer::HoldLoad(APlayerController* PC, const FVector2D& At, bool bCover
 	{
 		UiAsked = *Landing.ask;
 		UiAskedSlot = On; bUiAsked = true;
-		UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number;
+		UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiFigures.clear();
 		UiArea.clear();
 		return;
 	}

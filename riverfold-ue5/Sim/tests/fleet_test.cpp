@@ -390,7 +390,6 @@ static void TestWalls()
 	for (size_t n = 0; n < places.size(); n++) {
 		const auto [a, on] = places[n];
 		Design d = OwnDesigns()[n % 2 ? 4 : 3];
-		std::swap(d.left, d.right);
 		auto part = [&](double from, double to) {
 			Draft line;
 			const Vec2 p = a + on * from, q = a + on * to;

@@ -1,6 +1,7 @@
 #include "RvPlayer.h"
 #include "RvPaper.h"
 #include "RvWorld.h"
+#include "rvui/field.h"
 #include "rvui/start.h"
 #include "rvui/vehicles.h"
 #include "rvart/icon.h"
@@ -64,7 +65,8 @@ void ARvPlayer::BeginPlay()
 	bOneShot = Shot > 0;
 	int32 Lumen = 1;
 	FParse::Value(Line, TEXT("RvLumen="), Lumen);
-	World->SetLumen(Lumen != 0);
+	RvShowScreen();
+	if (!Lumen) World->SetLumen(false);
 	bHelp = !bTest;
 	bShowPanels = bKeys;
 	bLoading = !bShots;
@@ -163,7 +165,7 @@ void ARvPlayer::Play(float Delta)
 	const bool bMouse = PC->GetMousePosition(X, Y);
 	const FVector2D Now(X, Y), Screen(FVector2D(GEngine->GameViewport->Viewport->GetSizeXY()));
 	bOverBar = false;
-	if (!bHidden) for (int32 i = 1; i < RvTools; i++)
+	if (!bHidden && UiOver < 0) for (int32 i = 1; i < RvTools; i++) // Not through a window that lies over them.
 	{
 		if (!bMouse || !BarButton(i, Screen).IsInside(Now)) continue;
 		bOverBar = true;
@@ -188,6 +190,7 @@ void ARvPlayer::Play(float Delta)
 	}
 	bHasPoint = !bOverBar && bMouse && PC->DeprojectScreenPositionToWorld(X, Y, Start, Sight) && World->Pick(Start / 100, Sight, Point);
 	HoldLoad(PC, Now, bOnMap || !bMouse, Delta);
+	if (bUiAsked && !OnMap() && !bOverBar && bMouse && Hit(EKeys::LeftMouseButton) && !rvui::Field::Types(UiAsked.input)) GiveUi(-1); // A click on the land: never mind the choice that was open.
 	/* A short click on the right button ends the line, and then puts the tool away. */
 	if (HoldMouse(PC, bMouse, Now) && !bKeys)
 	{
@@ -1753,8 +1756,11 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	double Sum = 0, Worst = 0;
 	for (float Ms : P->Recent) { Sum += Ms; Worst = FMath::Max(Worst, double(Ms)); }
-	PaperBox(14 * S, 14 * S, 270 * S, 30 * S);
-	WriteText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
+	if (GRvTaste.display.meter || P->bTest)
+	{
+		PaperBox(14 * S, 14 * S, 270 * S, 30 * S);
+		WriteText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
+	}
 	if (P->bCredits)
 	{
 		/* Their licences ask that they are named in the game. */

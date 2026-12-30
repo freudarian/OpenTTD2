@@ -6534,6 +6534,16 @@ en The face you have now
 # to
 en This is you from now on
 # to
+en A name for this face
+# to
+en For other games
+# to
+en Keep this face, so that you can take it in another game too
+# to
+en Kept faces
+# to
+en Throw this face away
+# to
 
 # Ui compare
 en Show this line
@@ -7571,6 +7581,18 @@ en It is being built.
 en Look for a place somewhere on the map, for {1}
 # to
 
+# Ui kept
+en This cannot be kept.
+# to
+en This name cannot be used.
+# to
+en There are too many already. Throw one away first.
+# to
+en It cannot be written on this computer.
+# to
+en It cannot be thrown away on this computer.
+# to
+
 # Ui keys
 en Forward
 # to
@@ -8416,6 +8438,8 @@ en Money, sizes and dates
 # to
 en Places of the windows
 # to
+en Screen and speed
+# to
 en At the edge
 # to
 en Move over the land when the mouse is at the edge of the screen
@@ -8527,6 +8551,58 @@ en Help with the first line
 en One sentence says what comes next, until your first line earns money
 # to
 en Forget the places and sizes of all windows
+# to
+en As many as possible
+# to
+en Shown on
+# to
+en The whole screen, or a window that you can pull
+# to
+en Where must the game be shown?
+# to
+en The whole screen
+# to
+en A window
+# to
+en Quality
+# to
+en Sharpness
+# to
+en How much of each picture is really drawn. Less is faster, more is sharper
+# to
+en How sharp must the picture be?
+# to
+en Detail
+# to
+en Of shadows, light, mirrors in the water and smoke. Less is faster
+# to
+en How much detail must there be?
+# to
+en The least
+# to
+en Less
+# to
+en Usual
+# to
+en The most
+# to
+en Soft light
+# to
+en Land and houses throw light back. Without it the game is a good deal faster
+# to
+en Pictures per second
+# to
+en A limit keeps the computer cooler and quieter
+# to
+en At most how many pictures per second?
+# to
+en Wait for the screen
+# to
+en No picture is torn in two while you move, but the mouse answers a little later
+# to
+en Show the speed
+# to
+en The pictures per second, small in the corner
 # to
 
 # Ui loop
@@ -12520,11 +12596,11 @@ en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, htt
 # to
 
 # Game RvSheets
-en That is not possible
+en Scenario {1}
 # to
 en The list is kept
 # to
-en Keeping this in a file comes in a later version
+en That is not possible
 # to
 en Click on a station
 # to

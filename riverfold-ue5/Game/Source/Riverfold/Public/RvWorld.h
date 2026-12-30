@@ -234,7 +234,7 @@ public:
 	void Hurry(int32 Steps);                 ///< For tests: the rules go on without a picture.
 	bool Pick(const FVector& Start, const FVector& Direction, FVector& Hit) const; ///< Metres.
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
-	void SetLumen(bool bOn);
+	static void SetLumen(bool bOn);
 	static bool IsLumenOn();
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }

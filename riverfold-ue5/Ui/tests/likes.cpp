@@ -1,5 +1,6 @@
 // What the player likes: new orders, the mouse, the style of texts, and the places of windows.
 #include "look.h"
+#include "rvui/field.h"
 #include "rvui/drag.h"
 #include "rvui/frames.h"
 #include "rvui/game.h"
@@ -150,7 +151,7 @@ static void TestSettings()
 		const Sheet s = Make(shelf, a);
 		if (const std::string bad = Wrong(s, a); !bad.empty()) { good = false; std::printf("     %s\n", bad.c_str()); break; }
 		std::vector<const Button *> all;
-		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.id >= 60 && b.id < 80 && b.enabled) all.push_back(&b);
+		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.id >= 60 && b.id < 90 && b.enabled) all.push_back(&b);
 		const Button &b = *all[random(all.size())];
 		Given g;
 		if (b.input.need == Need::Pick) g.number = b.input.options[random(b.input.options.size())].value;
@@ -163,7 +164,7 @@ static void TestSettings()
 		ReadLikes(back, TextOfLikes(*taste));
 		if (!(back == *taste)) { same = false; std::printf("     %s\n", TextOfLikes(*taste).c_str()); }
 	}
-	Check(good && used.size() == 19, "every button of the page, by chance", double(used.size()));
+	Check(good && used.size() == 26, "every button of the page, by chance", double(used.size()));
 	Check(same, "kept as text and read again");
 	/* Every choice in all pages of the settings stays, except those that the game keeps in its own way: volumes, whose music, and keys. */
 	bool all_stay = true;
@@ -294,11 +295,47 @@ static void TestFrames()
 	Check(f.Empty() && f.Text().empty(), "all as usual again");
 }
 
+/** What the keyboard does in a field. */
+static void TestField()
+{
+	Input name;
+	name.need = Need::Text; name.text = "Jo";
+	Field f;
+	auto type = [&](const Input &in, std::u32string_view all) { for (char32_t c : all) f.Put(in, c); };
+	f.Begin(name); type(name, U"ë ł😀\t\x7f");
+	Check(f.text == "Joë ł😀", "letters of every keyboard: " + f.text);
+	type(name, U"\b\b\b");
+	Check(f.text == "Joë", "and one is taken back at a time: " + f.text);
+	for (int i = 0; i < 10; i++) f.Put(name, 8);
+	Check(f.text.empty(), "down to nothing");
+	for (int i = 0; i < 1000; i++) f.Put(name, U'€');
+	Check(f.text.size() <= Field::LONGEST && f.text.size() % 3 == 0, "never half a letter at the end");
+	Input world;
+	world.need = Need::Number; world.number = 17; world.least = 1; world.most = 999999999;
+	f.Begin(world); type(world, U"4711");
+	Check(f.Answer(world) == 4711, "a number takes the place of the old one", double(f.number));
+	type(world, U"\b"); Check(f.Answer(world) == 471, "one figure back");
+	type(world, U"x 9"); Check(f.Answer(world) == 4719, "only figures count");
+	type(world, U"999999999999"); Check(f.Answer(world) == 999999999, "not more than there may be");
+	f.Begin(world); type(world, U"\b"); Check(f.Answer(world) == 1, "taking away from what stood there");
+	f.Begin(world); type(world, U"\b\b\b\b0"); Check(f.Answer(world) == 1, "not less than there may be");
+	f.Begin(world); f.Step(world, 1); Check(f.number == 18, "the buttons beside it still work");
+	Input money;
+	money.need = Need::Number; money.measure = Measure::Money; money.number = 1000000; money.most = 1000000000; money.step = 100000;
+	f.Begin(money); type(money, U"25000");
+	Check(f.Answer(money) == 2500000 && rvui::TextOf(money, f.number) == "$ 25,000", "money is typed in whole dollars: " + rvui::TextOf(money, f.number));
+	Input high;
+	high.need = Need::Number; high.least = -20; high.most = 60;
+	f.Begin(high); type(high, U"-15"); Check(f.Answer(high) == -15, "below nothing");
+	type(high, U"\b\b\b"); Check(f.Answer(high) == 0, "and back");
+}
+
 } // namespace rvui
 
 int main(int count, char **words)
 {
 	const std::string part = count > 1 ? words[1] : "";
+	if (part.empty() || part == "field") rvui::TestField();
 	if (part.empty() || part == "texts") rvui::TestTexts();
 	if (part.empty() || part == "windows") rvui::TestWindows();
 	if (part.empty() || part == "orders") rvui::TestOrders();

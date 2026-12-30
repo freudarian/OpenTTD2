@@ -127,6 +127,20 @@ inline bool IsText(const std::string &v)
 	}
 	return true;
 }
+/** At most so many bytes of a name, without half a letter at the end and without signs that nobody can read. What comes out always is IsText, or empty: a saved game with anything else would not open. */
+inline std::string ShortText(const std::string &v, size_t most)
+{
+	std::string out;
+	for (size_t i = 0; i < v.size();) {
+		size_t end = i + 1;
+		while (end < v.size() && (uint8_t(v[end]) & 0xC0) == 0x80) end++;
+		const std::string one = v.substr(i, end - i);
+		if (out.size() + one.size() > most) break;
+		if (IsText(one)) out += one;
+		i = end;
+	}
+	return out;
+}
 
 /** Reads the same bytes. After damage Good() is false, and what was read must be thrown away. */
 class Loader : public Archive<Loader> {
