@@ -62,6 +62,13 @@ struct FRvThing
 };
 using FRvThingPtr = TSharedPtr<FRvThing, ESPMode::ThreadSafe>;
 
+/** What the worker keeps from one look to the next: where the water is. Only one look at a time may use it. */
+struct FRvNearMemory
+{
+	struct FWater { rv::TilePtr Tiles[9]; int32 Wet = 0; uint32 State = 0; double Z = 0; }; ///< Good for as long as these tiles are the same.
+	std::shared_ptr<const rv::MapPlan> Map;
+	TMap<uint64, FWater> Water;
+};
 /** What one turn of the worker needs, and what it gives. */
 struct FRvNearAsk
 {
@@ -70,11 +77,14 @@ struct FRvNearAsk
 	bool bPeople = true;                               ///< Anglers: by day and in good weather.
 	double Reach = 1;                                  ///< Makes all distances longer, for tests.
 	TMap<uint64, TPair<uint32, uint8>> Have;           ///< The state and level of what is there.
+	TSharedPtr<FRvNearMemory, ESPMode::ThreadSafe> Memory; ///< May be left out.
+	double Most = 0;                                   ///< Seconds after which nothing new is begun. 0: make everything at once.
 };
 struct FRvNearFound
 {
 	TArray<FRvThingPtr> Fresh;                         ///< Take the place of older ones with the same key.
 	TArray<uint64> Gone;
+	bool bMore = false;                                ///< The time was over: look again at once. What was there stays until then.
 };
 /** Runs on any thread. */
 TSharedPtr<FRvNearFound> FindNear(const rv::Terrain& Land, const FRvNearAsk& Ask);

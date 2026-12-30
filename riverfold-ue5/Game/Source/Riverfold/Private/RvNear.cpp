@@ -141,9 +141,16 @@ struct FFinder
 	const FRvMore& More;
 	FRvNearFound Out;
 	TSet<uint64> Seen;
+	const double Began = FPlatformTime::Seconds();
+	struct FSlabAt { const Slab* S; Vec2 M; double Length; };
+	TArray<FSlabAt> Slabs;                             ///< Platforms and docks, with their middle.
+	bool bLines = true;                                ///< Whether roads, tracks or canals are near the bank that is being made.
 	const Vec2 Low, High;                              ///< The square with the farthest distance around the camera.
 
-	FFinder(const Terrain& InLand, const FRvNearAsk& InAsk) : Land(InLand), Ask(InAsk), Now(*InAsk.Now), More(*InAsk.Now->More) {}
+	FFinder(const Terrain& InLand, const FRvNearAsk& InAsk) : Land(InLand), Ask(InAsk), Now(*InAsk.Now), More(*InAsk.Now->More)
+	{
+		if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) { const double L = S.Length(); const Vec3 M = S.At(L / 2); Slabs.Add({&S, {M.x, M.y}, L}); }
+	}
 	double Away(double X, double Y) const { return FVector::Dist(FVector(X, Y, Land.Height(X, Y)), Ask.Eye); }
 	/** A thing to fill in, or nothing when it is too far away or still the same. */
 	FRvThingPtr Want(ERvNear What, uint64 Id, const FVector& P, uint32 State, double Size = 0)
@@ -154,10 +161,13 @@ struct FFinder
 		const double Far = FMath::Max(0.0, FVector::Dist(P, Ask.Eye) - Size) / Ask.Reach;
 		/* A little further than where it came, so that it does not come and go at the border. */
 		if (Far > FarOf(What) * (Have ? 1.12 : 1)) return nullptr;
-		uint8 Level = 1;
-		for (const double Reach : {1300.0, 330.0}) if (Far < Reach * (Have && Have->Value > Level ? 1.15 : 1)) Level++; else break;
+		/* What is only seen from close by has all its pieces at once. Else it would be made again a moment later. */
+		uint8 Level = FarOf(What) < 450 ? 3 : 1;
+		if (Level < 3) for (const double Reach : {1300.0, 330.0}) if (Far < Reach * (Have && Have->Value > Level ? 1.15 : 1)) Level++; else break;
 		Seen.Add(Key);
 		if (Have && Have->Key == State && Have->Value == Level) return nullptr;
+		/* At least one in each look, so there is always progress. */
+		if (Ask.Most > 0 && Out.Fresh.Num() && FPlatformTime::Seconds() - Began > Ask.Most) { Out.bMore = true; return nullptr; }
 		FRvThingPtr T = MakeShared<FRvThing, ESPMode::ThreadSafe>();
 		T->Key = Key; T->State = State; T->What = What; T->Level = Level; T->Middle = P; T->Seed = Id;
 		Out.Fresh.Add(T);
@@ -621,40 +631,59 @@ struct FFinder
 	{
 		if (!Now.Map || !RvHas(ERvNear::Bank)) return;
 		const double R = FarOf(ERvNear::Bank) * 1.12 * Ask.Reach;
+		struct FSquare { int32 x, y; double Far; };
+		TArray<FSquare> Squares;
 		for (int32 Cy = FMath::FloorToInt32((Ask.Eye.Y - R) / SQUARE); Cy <= FMath::FloorToInt32((Ask.Eye.Y + R) / SQUARE); Cy++)
 			for (int32 Cx = FMath::FloorToInt32((Ask.Eye.X - R) / SQUARE); Cx <= FMath::FloorToInt32((Ask.Eye.X + R) / SQUARE); Cx++)
 			{
-				const Vec2 At{Cx * SQUARE, Cy * SQUARE};
-				const Vec2 Mid = At + Vec2(SQUARE / 2, SQUARE / 2);
-				if (!Now.Map->Inside(Mid.x, Mid.y, SQUARE)) continue;
-				/* A quick look: where is water, and did the land change? */
-				int32 Water = 0;
-				uint32 State = uint32(Ask.bPeople);
-				double Z = 0;
-				for (int32 y = 0; y <= 16; y++) for (int32 x = 0; x <= 16; x++)
-				{
-					const double H = Land.Water(At.x + x * 8, At.y + y * 8);
-					if (H != Terrain::NO_WATER) { Water++; Z = H; State = Join(State, uint32(y * 17 + x)); }
-				}
-				if (!Water) continue;
-				/* What the player builds there counts too. */
-				for (const uint32 Id : Now.Net->Near(At.x, At.y, At.x + SQUARE, At.y + SQUARE)) State = Join(State, Id);
-				if (FRvThingPtr T = Want(ERvNear::Bank, uint64(uint32(Cy + 4096)) << 16 | uint32(Cx + 4096), FVector(Mid.x, Mid.y, Z), State, SQUARE * 0.7)) Bank(*T, At, uint32(Cy + 4096) * 8192 + Cx + 4096);
+				const Vec2 Mid{(Cx + 0.5) * SQUARE, (Cy + 0.5) * SQUARE};
+				const double Far = (Mid - Vec2(Ask.Eye.X, Ask.Eye.Y)).Length();
+				if (Far < R + SQUARE * 0.7 && Now.Map->Inside(Mid.x, Mid.y, SQUARE)) Squares.Add({Cx, Cy, Far});
 			}
+		/* The nearest first, for the time may be over before all are made. */
+		Squares.Sort([](const FSquare& A, const FSquare& B) { return A.Far < B.Far; });
+		for (const FSquare& Q : Squares)
+		{
+			const Vec2 At{Q.x * SQUARE, Q.y * SQUARE};
+			const uint64 Id = uint64(uint32(Q.y + 4096)) << 16 | uint32(Q.x + 4096);
+			const FRvNearMemory::FWater Water = WaterIn(Id, At);
+			if (!Water.Wet) continue;
+			uint32 State = Join(Water.State, uint32(Ask.bPeople));
+			/* What the player builds there counts too. */
+			for (const uint32 Edge : Now.Net->Near(At.x, At.y, At.x + SQUARE, At.y + SQUARE)) State = Join(State, Edge);
+			if (FRvThingPtr T = Want(ERvNear::Bank, Id, FVector(At.x + SQUARE / 2, At.y + SQUARE / 2, Water.Z), State, SQUARE * 0.7)) Bank(*T, At, uint32(Q.y + 4096) * 8192 + Q.x + 4096);
+		}
+	}
+	/** A quick look: where is water in this square? Remembered until the land there changes. */
+	FRvNearMemory::FWater WaterIn(uint64 Id, Vec2 At) const
+	{
+		FRvNearMemory::FWater W;
+		const int32 Tx = (FMath::FloorToInt32(At.x) + REGION_HALF) / TILE, Ty = (FMath::FloorToInt32(At.y) + REGION_HALF) / TILE;
+		for (int32 i = 0; i < 9; i++) { const int32 x = Tx + i % 3, y = Ty + i / 3; if (x >= 0 && y >= 0 && x < TILE_COUNT && y < TILE_COUNT) W.Tiles[i] = Land.At(y * TILE_COUNT + x); }
+		FRvNearMemory* Memory = Ask.Memory.Get();
+		if (Memory && (Memory->Map != Now.Map || Memory->Water.Num() > 2000)) { Memory->Water.Empty(); Memory->Map = Now.Map; }
+		if (Memory) if (const FRvNearMemory::FWater* Known = Memory->Water.Find(Id)) if (std::equal(W.Tiles, W.Tiles + 9, Known->Tiles)) return *Known;
+		for (int32 y = 0; y <= 16; y++) for (int32 x = 0; x <= 16; x++)
+		{
+			const double H = Land.Water(At.x + x * 8, At.y + y * 8);
+			if (H != Terrain::NO_WATER) { W.Wet++; W.Z = H; W.State = Join(W.State, uint32(y * 17 + x)); }
+		}
+		if (Memory) Memory->Water.Add(Id, W);
+		return W;
 	}
 
 	/** Whether something of the game is there. */
 	bool Taken(double X, double Y, double Room) const
 	{
-		for (const Kind K : {Kind::Road, Kind::Track, Kind::Canal})
+		if (bLines) for (const Kind K : {Kind::Road, Kind::Track, Kind::Canal})
 		{
 			const Hit H = Now.Net->Nearest({X, Y}, 26 + Room, K);
 			if (const Edge* E = Now.Net->GetEdge(H.edge); E && H.distance < RulesOf(*E).side + Room) return true;
 		}
-		if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs)
+		for (const auto& [Of, M, Length] : Slabs)
 		{
-			const Vec3 M = S.At(S.Length() / 2);
-			if (FMath::Abs(M.x - X) + FMath::Abs(M.y - Y) > S.Length() + 140) continue;
+			const Slab& S = *Of;
+			if (FMath::Abs(M.x - X) + FMath::Abs(M.y - Y) > Length + 140) continue;
 			for (const Vec2& P : S.line) if ((P - Vec2(X, Y)).Length() < S.width / 2 + Room + (S.dock ? 30 : 4)) return true;
 		}
 		if (Now.Harbours) for (const auto& [Id, Y2] : Now.Harbours->yards) if ((Y2.p - Vec2(X, Y)).Length() < 60) return true;
@@ -667,13 +696,12 @@ struct FFinder
 	/** Whether the water ends at something that was built: a canal, a lock, a dock or a shipyard. */
 	bool Walled(double X, double Y) const
 	{
-		const Hit H = Now.Net->Nearest({X, Y}, 26, Kind::Canal);
+		const Hit H = bLines ? Now.Net->Nearest({X, Y}, 26, Kind::Canal) : Hit{};
 		if (const Edge* E = Now.Net->GetEdge(H.edge); E && H.distance < RulesOf(*E).side + 2) return true;
-		if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs)
+		for (const auto& [Of, M, Length] : Slabs)
 		{
-			if (!S.dock) continue;
-			const Vec3 M = S.At(S.Length() / 2);
-			if (FMath::Abs(M.x - X) + FMath::Abs(M.y - Y) > S.Length() + 80) continue;
+			const Slab& S = *Of;
+			if (!S.dock || FMath::Abs(M.x - X) + FMath::Abs(M.y - Y) > Length + 80) continue;
 			for (const Vec2& P : S.line) if ((P - Vec2(X, Y)).Length() < S.width / 2 + 6) return true;
 		}
 		if (Now.Harbours) for (const auto& [Id, Y2] : Now.Harbours->yards) if ((Y2.p - Vec2(X, Y)).Length() < 30) return true;
@@ -682,6 +710,21 @@ struct FFinder
 
 	void Bank(FRvThing& T, Vec2 At, uint32 Number)
 	{
+		bLines = Now.Net->Near(At.x - 80, At.y - 80, At.x + SQUARE + 80, At.y + SQUARE + 80).size() > 0;
+		/* Heights at whole metres are asked many times in the same place. */
+		constexpr int32 EDGE = 40, WIDE = int32(SQUARE) + EDGE * 2;
+		std::vector<float> Kept(WIDE * WIDE, NAN);
+		auto Sample = [&](int32 X, int32 Y) {
+			const int32 x = X - int32(At.x) + EDGE, y = Y - int32(At.y) + EDGE;
+			if (x < 0 || y < 0 || x >= WIDE || y >= WIDE) return Land.Sample(X, Y);
+			float& H = Kept[y * WIDE + x];
+			if (std::isnan(H)) H = Land.Sample(X, Y);
+			return H;
+		};
+		auto GroundAt = [&](double X, double Y) {
+			const int32 x = FMath::FloorToInt32(X), y = FMath::FloorToInt32(Y);
+			return FMath::Lerp(FMath::Lerp(double(Sample(x, y)), double(Sample(x + 1, y)), X - x), FMath::Lerp(double(Sample(x, y + 1)), double(Sample(x + 1, y + 1)), X - x), Y - y);
+		};
 		/* Where the water begins, on a net of 4 m. One more square on each side, because of its bends. */
 		constexpr int32 N = CELLS + 3;
 		bool Is[N][N];
@@ -746,7 +789,7 @@ struct FFinder
 				/* x to the water, on the right of the line. */
 				return FrameAt({P.x, P.y, FMath::Lerp(Levels[i], Levels[i + 1], FMath::Clamp((On - S[i]) / FMath::Max(S[i + 1] - S[i], 0.01), 0.0, 1.0))}, Way.Left() * -1);
 			};
-			const auto Sandy = [this](double X, double Y) { return double(Land.CoverAt(X, Y, Land.Height(X, Y)).sand); };
+			const auto Sandy = [this, &GroundAt](double X, double Y) { return double(Land.CoverAt(X, Y, GroundAt(X, Y)).sand); };
 			/* Water on the other side within 60 m: a river. */
 			auto WaterOf = [&](const art::Frame& F) {
 				bool bLand = false;
@@ -759,7 +802,7 @@ struct FFinder
 				art::BankArt Whole;
 				Whole.length = S.back();
 				Whole.along = OnLine;
-				Whole.height = [this, OnLine](double D, double X) { const art::Frame F = OnLine(D); const art::V3 P = F.At({X, 0, 0}); return Land.Height(P.x, P.y) - F.o.z; };
+				Whole.height = [&GroundAt, OnLine](double D, double X) { const art::Frame F = OnLine(D); const art::V3 P = F.At({X, 0, 0}); return GroundAt(P.x, P.y) - F.o.z; };
 				Whole.sandy = Sandy;
 				Whole.water = WaterOf(OnLine(S.back() / 2));
 				const art::ShoreStrip Strip = art::BuildShoreStrip(Whole, [&](double X, double Y) {
@@ -782,7 +825,7 @@ struct FFinder
 				art::BankArt Art;
 				Art.length = FMath::Min(100.0, S.back() - From);
 				Art.along = [OnLine, From](double D) { return OnLine(From + D); };
-				Art.height = [this, Along = Art.along](double D, double X) { const art::Frame F = Along(D); const art::V3 P = F.At({X, 0, 0}); return Land.Height(P.x, P.y) - F.o.z; };
+				Art.height = [&GroundAt, Along = Art.along](double D, double X) { const art::Frame F = Along(D); const art::V3 P = F.At({X, 0, 0}); return GroundAt(P.x, P.y) - F.o.z; };
 				Art.sandy = Sandy;
 				Art.taken = [this, At](double X, double Y) { return X < At.x || Y < At.y || X >= At.x + SQUARE || Y >= At.y + SQUARE || Taken(X, Y, 3); };
 				Art.water = WaterOf(Art.along(Art.length / 2));
