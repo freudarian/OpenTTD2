@@ -154,6 +154,14 @@ struct Catchment {
 };
 /** @param layout Stations::Plan(), or StationPlan::layout for a preview. @param only The one industry that it is for, as in Station::only. */
 Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place, const Economy &economy, uint32_t only = 0);
+/** What WhoIsServed() must know of the companies and the calendar, so that a preview can ask it on another thread. */
+struct Neighbours {
+	SitesPtr sites;
+	std::vector<std::pair<uint32_t, Vec2>> heads; ///< Companies with a headquarters, and where it stands.
+	int walking = 0;                       ///< Setting::Walking.
+	int32_t day = 0;
+};
+Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place, const Neighbours &near, uint32_t only = 0);
 uint64_t WhatTownTakes(int64_t pull, int64_t neighbours, int64_t shops); ///< What people around a station buy, eat and visit.
 
 constexpr double HALL_WIDTH = 23, HALL_DEPTH = 8, HALL_BEHIND = 6.1; ///< From the back of a platform to the middle of the building.
