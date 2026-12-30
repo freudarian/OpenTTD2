@@ -83,7 +83,7 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 }
 
 /** The quickest way, with what vehicles have lost in jams lately. @param from The last lane that it already uses, and the place on it where it could still stop. */
-Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std::vector<Goal> &goals) const
+Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std::vector<Goal> &goals, bool around) const
 {
 	Found out;
 	if (goals.empty() || !this->lanes->Of(from.edge)) return out;
@@ -125,7 +125,7 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 			if (const Edge &e = l.Get(way.edge); e.toll && e.owner != v.company) more += TOLL_HASTE[e.toll] * e.Length();
 			if (auto p = this->pace.find(way); p != this->pace.end()) more += p->second / 20.0;
 			const double sum = cost + more;
-			if (next == state(from)) { arrive(way, l.Begin(way), sum - (to.to - to.from) / std::min(top, to.speed), id, s); return; }
+			if (next == state(from)) { if (around) arrive(way, l.Begin(way), sum - (to.to - to.from) / std::min(top, to.speed), id, s); return; }
 			Seen &there = seen[next];
 			if (there.search == search && there.cost <= sum) return;
 			there = {sum, id, search};
@@ -174,7 +174,7 @@ bool Traffic::Seek(RoadVehicle &v, Scene &scene)
 	const std::vector<Goal> goals = this->GoalsOf(v, scene);
 	Found f = this->Find(v, s.lane, place, goals);
 	/* Where it has just been, and all its other stops are gone: around first, or it would stand there for ever in front of the others. */
-	if (f.found && f.route.empty() && f.goal.aim == Aim::Berth && f.goal.s - place < 1 && tick - v.left < 2 * ROAD_SEARCH) if (const Order *o = this->OrderOf(v); o && o->kind == OrderKind::Station && o->target == v.caller.last_station) if (Found on = this->Find(v, s.lane, f.goal.s + 1, goals); on.found) f = std::move(on);
+	if (f.found && f.route.empty() && f.goal.aim == Aim::Berth && f.goal.s - place < 1 && tick - v.left < 2 * ROAD_SEARCH) if (const Order *o = this->OrderOf(v); o && o->kind == OrderKind::Station && o->target == v.caller.last_station) if (Found on = this->Find(v, s.lane, f.goal.s + 1, goals, true); on.found) f = std::move(on);
 	if (!f.found) {
 		if (v.to_depot && !v.stay && !this->PlansDepot(v)) { v.to_depot = false; return false; } // A service must wait then.
 		this->Vex(v, Unit::Trouble::NoWay, scene);
