@@ -644,7 +644,7 @@ bool Economy::Accepts(const Drop &drop, const Packet &p, std::string *why) const
 {
 	auto say = [&](std::string text) { if (why) *why = std::move(text); return false; };
 	const bool free = p.to.type == Party::Type::None;
-	if (drop.town && TownTakes(p.kind) && (free || p.to == Party{Party::Type::Town, drop.town})) return true;
+	if (drop.town && (free || p.to == Party{Party::Type::Town, drop.town})) return true;
 	if (p.kind == Cargo::People || p.kind == Cargo::Mail) for (uint8_t h : drop.heads) if (free ? p.from != Party{Party::Type::Head, h} : p.to == Party{Party::Type::Head, h}) return true;
 	std::string full;
 	for (uint32_t id : drop.industries) {
@@ -697,7 +697,7 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 		if (to.type == Party::Type::None) {
 			room = packet.amount;
 			if (packet.to.type != Party::Type::None) to = packet.to;
-			else if (drop.town && TownTakes(packet.kind)) to = {Party::Type::Town, drop.town};
+			else if (drop.town) to = {Party::Type::Town, drop.town};
 			else for (uint8_t h : drop.heads) if (packet.from != Party{Party::Type::Head, h}) { to = {Party::Type::Head, h}; break; }
 		}
 		Packet part = Split(packet, room);

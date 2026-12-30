@@ -44,7 +44,7 @@ Sheet MakeBuilding(const World &w, const Ask &ask)
 	if (b->Jobs()) facts.rows.push_back(Fact("Work", Number(b->Jobs(), Measure::Count)));
 	std::string kept_by;
 	if (b->kept) if (auto c = e.companies.find(b->kept); c != e.companies.end()) {
-		Row r = Fact("Protected by", Say(c->second.name, Tone::Company));
+		Row r = Fact(b->great == GreatStep::None ? "Protected by" : "Sponsor", Say(c->second.name, Tone::Company));
 		r.cells[1].company = c->first; r.cells[1].colour = c->second.colours[0];
 		facts.rows.push_back(r);
 		if (b->kept != ask.company && !Creative(w)) kept_by = c->second.name + " protects this building.";

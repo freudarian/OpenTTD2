@@ -24,7 +24,7 @@ const char *NoRoom(const Network &net, const std::vector<House> &houses, const E
 		for (const House &h : houses) if ((h.p.XY() - p).Length() < side + (h.kind == 3 ? 7.5 : 6) && e.z[i] < h.p.z + 16) return "A house stands too close to this road for that.";
 		if (buildings) for (const BuildingPtr &b : buildings->Near(p - Vec2{LONGEST + close, LONGEST + close}, p + Vec2{LONGEST + close, LONGEST + close})) {
 			if (b->Distance(p) >= close || e.z[i] >= b->p.z + 4 + 3.3 * b->floors) continue;
-			if (SpecOf(b->kind).once) return "An important building of the town stands too close to this road for that.";
+			if (SpecOf(b->kind).once || b->great != GreatStep::None) return "An important building of the town stands too close to this road for that.";
 			if (std::none_of(pull->begin(), pull->end(), [&](const BuildingPtr &o) { return o->id == b->id; })) pull->push_back(b);
 		}
 		if (around) {

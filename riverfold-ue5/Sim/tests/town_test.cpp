@@ -328,6 +328,59 @@ static void TestCouncil()
 	Check(w.Do({1, TownCommand{RemoveTown{made.id}}}, Threads).ok && !w.Cities()->list.contains(made.id), "and a town can go");
 }
 
+/** A town asks for a great work, a company pays for it, the goods come, it opens. A copy half way goes the same way. */
+static void TestGreat()
+{
+	World w(Game(21, 8), Threads);
+	const TownData *t = nullptr;
+	for (auto &[id, o] : w.Cities()->list) if (!t || o.people > t->people) t = &o;
+	if (!t || t->people < GREAT[0].people) { Check(false, "there is a town that is large enough"); return; }
+	const uint32_t id = t->id;
+	const GreatWork &g = t->great;
+	w.Service()->Judge(id, 1, 500);
+	Check(!w.Do({1, TownCommand{BuildGreat{id}}}, Threads).ok, "a town that plans nothing needs no sponsor");
+	int years = 0;
+	for (; years < 6 && g.state != GreatWork::State::Wished; years++) Years(w, 1, {id});
+	Check(g.state == GreatWork::State::Wished, "a town with good service plans a great work", years);
+	if (g.state != GreatWork::State::Wished) return;
+	const GreatSpec &spec = GREAT[g.which];
+	const uint32_t building = g.building;
+	const Vec2 middle = g.Middle();
+	auto now = [&] { return w.Cities()->buildings.Find(building, middle); };
+	std::printf("  %s, %d people: a %s for %lld in five parts, %d of cargo %d and %d of cargo %d\n", t->name.c_str(), t->people, SpecOf(spec.kind).name, (long long)g.part / 100, g.need[0], int(g.kind[0]), g.need[1], int(g.kind[1]));
+	Check(now() && now()->great == GreatStep::Wished && LifeOf(*now(), w.Money()->clock.day).visits == 0, "its plot is marked, and nobody comes yet");
+	Check(!w.Do({1, Remove{int32_t(g.x), int32_t(g.y)}}, Threads).ok, "nobody takes the plot away");
+	Sound(w, "with the plot");
+
+	Check(w.Do({1, TownCommand{BuildGreat{id}}}, Threads).ok && g.patron == 1 && g.paid == 1 && now()->great == GreatStep::Fence, "the company is the sponsor");
+	Check(!w.Do({1, TownCommand{BuildGreat{id}}}, Threads).ok, "but only once");
+	Check((t->takes >> int(g.kind[0]) & 1), "the town takes the goods");
+	Sound(w, "with the fence");
+	Years(w, 1, {id});
+	Check(g.paid <= 2 && now()->great <= GreatStep::Ground, "without goods it hardly gets further", g.paid);
+	for (size_t k = 0; k < 2; k++) w.Service()->Got(id, 1, g.kind[k], g.need[k] / 2, w.Money()->clock.day);
+	Years(w, 1, {id});
+	Check(g.state == GreatWork::State::Building && g.paid >= 3 && g.paid < 5, "with half of the goods it is half way", g.paid);
+
+	std::string why;
+	const std::unique_ptr<World> copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+	Check(copy && copy->Digest() == w.Digest(), "it can be saved " + why);
+	if (!copy) return;
+	const int32_t speed = t->speed;
+	for (World *x : {&w, copy.get()}) {
+		for (size_t k = 0; k < 2; k++) x->Service()->Got(id, 1, x->Cities()->list.at(id).great.kind[k], 1000000, x->Money()->clock.day);
+		Years(*x, 1, {id});
+	}
+	Check(copy->Digest() == w.Digest(), "and the copy opens it on the same day");
+	Check(g.state == GreatWork::State::None && now() && now()->great == GreatStep::Finished, "it opens");
+	Check(LifeOf(*now(), w.Money()->clock.day).visits == spec.visits, "and people come to see it", spec.visits);
+	Check(t->speed > speed * 3 / 2, "the town grows faster", double(t->speed) / std::max(1, speed));
+	w.Service()->Judge(id, 1, -2000);
+	Check(t->OpinionOf(1) == 120, "the name of the sponsor stays good", t->OpinionOf(1));
+	Check(!w.Do({1, Remove{Mm(middle.x), Mm(middle.y)}}, Threads).ok, "and it stays");
+	Sound(w, "at the end");
+}
+
 /** Wild building in and around a town that grows fast. */
 static void TestWild(uint32_t seed)
 {
@@ -459,7 +512,7 @@ static void TestTunnels()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
