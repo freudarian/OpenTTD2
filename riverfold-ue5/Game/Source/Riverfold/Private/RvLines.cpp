@@ -1,4 +1,5 @@
 #include "RvLines.h"
+#include "RvHomes.h"
 
 using namespace rv;
 
@@ -18,14 +19,14 @@ struct FStrip
 	TSharedPtr<FRvGpuMesh> Make() const { return M.Indices.Num() ? FRvGpuMesh::Make(M, nullptr) : nullptr; }
 };
 
-static TSharedPtr<FRvGpuMesh> FromSurface(const Surface& S, const FVector& Origin)
+static TSharedPtr<FRvGpuMesh> FromSurface(const Surface& S, const FVector& Origin, const TArray<FColor>* Colours = nullptr)
 {
 	if (S.indices.empty()) return nullptr;
 	FRvMesh M;
 	for (const Vertex& V : S.vertices)
 	{
 		const FVector3f Q(Cm(V.p) - Origin);
-		M.Positions.Add(Q); M.Normals.Add(FVector3f::ZeroVector); M.UVs.Add(FVector2f(V.u, V.v)); M.Colours.Add(FColor::White); M.Box += Q;
+		M.Positions.Add(Q); M.Normals.Add(FVector3f::ZeroVector); M.UVs.Add(FVector2f(V.u, V.v)); M.Colours.Add(Colours && Colours->IsValidIndex(M.Colours.Num()) ? (*Colours)[M.Colours.Num()] : FColor::White); M.Box += Q;
 	}
 	for (size_t i = 0; i < S.indices.size(); i += 3)
 	{
@@ -40,8 +41,305 @@ static TSharedPtr<FRvGpuMesh> FromSurface(const Surface& S, const FVector& Origi
 
 static FRotator Along(Vec2 D) { return FRotator(0, FMath::RadiansToDegrees(FMath::Atan2(D.y, D.x)), 0); }
 
+art::Way RvWayOf(const Edge& E)
+{
+	if (E.kind != Kind::Track) return art::Way::Rails;
+	const Rail Like = LikeOf(E.rail);
+	return Like == Rail::Monorail ? art::Way::Beam : Like == Rail::Maglev ? art::Way::Glide : art::Way::Rails;
+}
+
+art::Frame RvFrom(const Network& Net, uint32 From, uint32 Id, double S)
+{
+	const Edge* E = Net.GetEdge(Id);
+	for (int32 Hop = 0; ; Hop++)
+	{
+		const bool bFromA = E->a == From;
+		const double Long = E->Length();
+		const Node* Far = Net.GetNode(bFromA ? E->b : E->a);
+		const Edge* Next = S > Long && Hop < 8 && Far && Far->edges.size() == 2 ? Net.GetEdge(Far->edges[0] == E->id ? Far->edges[1] : Far->edges[0]) : nullptr;
+		if (!Next || Next == E || Next->kind != Kind::Track || Next->a == Next->b)
+		{
+			const double At = FMath::Clamp(bFromA ? S : Long - S, 0.0, Long);
+			const Vec2 P = E->path.At(At);
+			return FrameAt({P.x, P.y, E->Z(At)}, E->path.Direction(At) * (bFromA ? 1.0 : -1.0));
+		}
+		S -= Long;
+		From = Far->id;
+		E = Next;
+	}
+}
+
+art::SwitchArt RvSwitchOf(const Network& Net, const FRvJoint& J)
+{
+	art::SwitchArt Art;
+	Art.way = J.Way;
+	for (uint32 Leg : J.Legs) Art.legs.push_back([&Net, Node = J.Node, Leg](double S) { return RvFrom(Net, Node, Leg, S); });
+	return Art;
+}
+
+art::CrossArt RvCrossOf(const Network& Net, const FRvJoint& J)
+{
+	auto Line = [&Net, Node = J.Node](uint32 On, uint32 Back) {
+		return [&Net, Node, On, Back](double S) {
+			if (S >= 0) return RvFrom(Net, Node, On, S);
+			art::Frame F = RvFrom(Net, Node, Back, -S);
+			F.x = F.x * -1.0; F.y = F.y * -1.0;
+			return F;
+		};
+	};
+	auto Free = [&Net](uint32 Id, double At) {
+		return [&Net, Id, At](double S) {
+			const Edge* E = Net.GetEdge(Id);
+			const double On = FMath::Clamp(At + S, 0.0, E->Length());
+			const Vec2 P = E->path.At(On);
+			return FrameAt({P.x, P.y, E->Z(On)}, E->path.Direction(On));
+		};
+	};
+	art::CrossArt Art;
+	Art.way = J.Way;
+	Art.first = J.Node ? std::function<art::Frame(double)>(Line(J.Legs[0], J.Legs[1])) : std::function<art::Frame(double)>(Free(J.Legs[0], J.At[0]));
+	Art.second = J.Node ? std::function<art::Frame(double)>(Line(J.Other[0], J.Other[1])) : std::function<art::Frame(double)>(Free(J.Other[0], J.At[1]));
+	return Art;
+}
+
+void RvJointsAt(const Network& Net, const Node& N, TArray<FRvJoint>& Out)
+{
+	if (N.edges.size() < 3) return;
+	struct FLeg { uint32 Id; Vec2 Out; int32 Group; };
+	TArray<FLeg, TInlineAllocator<8>> Legs;
+	art::Way Way = art::Way::Rails;
+	for (uint32 Id : N.edges)
+	{
+		const Edge* E = Net.GetEdge(Id);
+		if (!E || E->kind != Kind::Track || E->a == E->b) continue;
+		const art::Way Is = RvWayOf(*E);
+		if (Is == art::Way::Rails || (Way != art::Way::Rails && Is != Way)) continue;
+		Way = Is;
+		Legs.Add({Id, E->a == N.id ? E->path.Direction(0) : E->path.Direction(E->Length()) * -1.0, -1});
+	}
+	if (Legs.Num() < 3) return;
+	/* Legs that leave on the same side share their direction at the node. */
+	int32 Groups = 0;
+	for (int32 i = 0; i < Legs.Num(); i++)
+	{
+		if (Legs[i].Group < 0) Legs[i].Group = Groups++;
+		for (int32 k = i + 1; k < Legs.Num(); k++) if (Legs[k].Group < 0 && Legs[i].Out.x * Legs[k].Out.x + Legs[i].Out.y * Legs[k].Out.y > 0.95) Legs[k].Group = Legs[i].Group;
+	}
+	const FVector Place(N.p.x, N.p.y, N.p.z);
+	bool bSwitch = false;
+	for (int32 g = 0; g < Groups; g++)
+	{
+		FRvJoint J;
+		J.Node = N.id; J.Way = Way; J.Place = Place;
+		for (const FLeg& L : Legs) (L.Group == g ? J.Legs : J.Other).Add(L.Id);
+		if (J.Legs.Num() < 2) continue;
+		if (J.Legs.Num() > 3) J.Legs.SetNum(3);
+		J.Reach = art::SwitchReach(RvSwitchOf(Net, J));
+		Out.Add(MoveTemp(J));
+		bSwitch = true;
+	}
+	if (bSwitch || Legs.Num() != 4) return;
+	/* Two tracks that go straight on through each other. */
+	int32 Across = 1;
+	auto Dot = [&](int32 i, int32 k) { return Legs[i].Out.x * Legs[k].Out.x + Legs[i].Out.y * Legs[k].Out.y; };
+	for (int32 k = 2; k < 4; k++) if (Dot(0, k) < Dot(0, Across)) Across = k;
+	if (Dot(0, Across) > -0.9) return;
+	FRvJoint J;
+	J.Node = N.id; J.Way = Way; J.Place = Place; J.bCross = true;
+	J.Legs = {Legs[0].Id, Legs[Across].Id};
+	for (int32 k = 1; k < 4; k++) if (k != Across) J.Other.Add(Legs[k].Id);
+	J.Reach = art::CrossReach(RvCrossOf(Net, J));
+	Out.Add(MoveTemp(J));
+}
+
+void RvOversOn(const Network& Net, const Edge& E, TArray<FRvOver>& Out)
+{
+	if (E.line.size() < 2) return;
+	const art::Way Way = RvWayOf(E);
+	Vec2 Low = E.line[0], High = E.line[0];
+	for (const Vec2& P : E.line) { Low.x = FMath::Min(Low.x, P.x); Low.y = FMath::Min(Low.y, P.y); High.x = FMath::Max(High.x, P.x); High.y = FMath::Max(High.y, P.y); }
+	const double Step = E.Spacing(), Long = E.Length();
+	for (uint32 Id : Net.Near(Low.x - 1, Low.y - 1, High.x + 1, High.y + 1))
+	{
+		const Edge* O = Net.GetEdge(Id);
+		if (!O || O == &E || O->line.size() < 2) continue;
+		const bool bRoad = O->kind == Kind::Road;
+		if (bRoad ? O->crossings.empty() : O->kind != Kind::Track || RvWayOf(*O) != Way) continue;
+		const double Other = O->Spacing(), Far = FMath::Square(Step + Other);
+		for (size_t j = 0; j + 1 < O->line.size(); j++)
+		{
+			const Vec2 C = O->line[j], D = O->line[j + 1];
+			if (FMath::Max(C.x, D.x) < Low.x || FMath::Min(C.x, D.x) > High.x || FMath::Max(C.y, D.y) < Low.y || FMath::Min(C.y, D.y) > High.y) continue;
+			for (size_t i = 0; i + 1 < E.line.size(); i++)
+			{
+				const Vec2 A = E.line[i], B = E.line[i + 1];
+				if (FMath::Square(A.x - C.x) + FMath::Square(A.y - C.y) > Far) continue;
+				const double Rx = B.x - A.x, Ry = B.y - A.y, Sx = D.x - C.x, Sy = D.y - C.y, Det = Rx * Sy - Ry * Sx;
+				if (FMath::Abs(Det) < 1e-9) continue;
+				const double T = ((C.x - A.x) * Sy - (C.y - A.y) * Sx) / Det, U = ((C.x - A.x) * Ry - (C.y - A.y) * Rx) / Det;
+				if (T < 0 || T >= 1 || U < 0 || U >= 1) continue;
+				FRvOver Over;
+				Over.S = FMath::Min(Long, (i + T) * Step); Over.Other = Id; Over.OtherS = FMath::Min(O->Length(), (j + U) * Other); Over.bRoad = bRoad;
+				/* Not where they share a node, and not where one goes over or under the other. */
+				if (!bRoad && (Over.S < 1 || Over.S > Long - 1 || Over.OtherS < 1 || Over.OtherS > O->Length() - 1)) continue;
+				if (FMath::Abs(E.Z(Over.S) - O->Z(Over.OtherS)) > 1 || E.bridge[i] == uint8(Bed::Tunnel) || O->bridge[j] == uint8(Bed::Tunnel)) continue;
+				if (bRoad) { bool bGate = false; for (double Gate : O->crossings) bGate |= FMath::Abs(Gate - Over.OtherS) < 4; if (!bGate) continue; }
+				const Vec2 From = O->path.Direction(Over.OtherS), To = E.path.Direction(Over.S);
+				Over.Angle = FMath::Clamp(FMath::Abs(FMath::Atan2(From.x * To.y - From.y * To.x, From.x * To.x + From.y * To.y)), 0.3, UE_DOUBLE_PI - 0.3);
+				bool bTwice = false;
+				for (const FRvOver& Was : Out) bTwice |= Was.Other == Id && FMath::Abs(Was.S - Over.S) < 2;
+				if (!bTwice) Out.Add(Over);
+			}
+		}
+	}
+}
+
+FRvJoint RvCrossAt(const Network& Net, const Edge& E, const FRvOver& Over)
+{
+	FRvJoint J;
+	const bool bFirst = E.id < Over.Other;
+	J.Way = RvWayOf(E); J.bCross = true;
+	J.Legs = {bFirst ? E.id : Over.Other}; J.Other = {bFirst ? Over.Other : E.id};
+	J.At[0] = bFirst ? Over.S : Over.OtherS; J.At[1] = bFirst ? Over.OtherS : Over.S;
+	const Vec3 P = E.At(Over.S);
+	J.Place = FVector(P.x, P.y, P.z);
+	J.Reach = art::CrossReach(RvCrossOf(Net, J));
+	return J;
+}
+
+/** The places along an edge where its beam must be level: roads and other tracks across it. Kept for the networks that are in use, because the track and every train on it ask for them. */
+static TArray<double> FlatOn(const Network& Net, const Edge& E)
+{
+	struct FKept { const Network* Net; const Edge* Is; TArray<double> At; };
+	static FCriticalSection Lock;
+	static TMap<uint64, FKept> Kept;
+	const uint64 Key = (uint64(reinterpret_cast<UPTRINT>(&Net)) << 20) ^ E.id;
+	{
+		FScopeLock Hold(&Lock);
+		if (const FKept* Was = Kept.Find(Key); Was && Was->Net == &Net && Was->Is == &E) return Was->At;
+	}
+	TArray<FRvOver> Over;
+	RvOversOn(Net, E, Over);
+	TArray<double> At;
+	for (const FRvOver& O : Over) At.Add(O.S);
+	FScopeLock Hold(&Lock);
+	if (Kept.Num() > 20000) Kept.Reset();
+	Kept.Add(Key, {&Net, &E, At});
+	return At;
+}
+
+double RvClearAt(const Network& Net, const Edge& E, bool bAtB)
+{
+	const Node* N = Net.GetNode(bAtB ? E.b : E.a);
+	if (!N || N->edges.size() < 3) return 0;
+	TArray<FRvJoint> Joints;
+	RvJointsAt(Net, *N, Joints);
+	for (const FRvJoint& J : Joints) if (J.Legs.Contains(E.id) || (J.bCross && J.Other.Contains(E.id))) return J.Reach;
+	return 0;
+}
+
+double RvLeanAt(const Network& Net, const Edge& E, double S)
+{
+	const art::Way Way = RvWayOf(E);
+	if (Way == art::Way::Rails) return 0;
+	const double Long = E.Length();
+	/* The track goes on through a node with two tracks of the same kind. */
+	struct FNext { const Edge* Is = nullptr; bool bSame = true; };
+	auto Beyond = [&](const Edge& From, bool bAtB) {
+		FNext Out;
+		const Node* N = Net.GetNode(bAtB ? From.b : From.a);
+		if (!N || N->edges.size() != 2) return Out;
+		const Edge* Other = Net.GetEdge(N->edges[0] == From.id ? N->edges[1] : N->edges[0]);
+		if (!Other || Other->id == From.id || RvWayOf(*Other) != Way) return Out;
+		Out.Is = Other;
+		/* It goes on in the same direction when it begins where this one ends. */
+		Out.bSame = bAtB ? Other->a == From.b : Other->b == From.a;
+		return Out;
+	};
+	auto Bend = [&](double At) {
+		if (At >= 0 && At <= Long) return E.path.Curve(At);
+		const bool bAtB = At > Long;
+		const FNext Next = Beyond(E, bAtB);
+		if (!Next.Is) return 0.0;
+		const double Past = bAtB ? At - Long : -At, Far = Next.Is->Length();
+		if (Past > Far) return 0.0;
+		const double There = bAtB ? (Next.bSame ? Past : Far - Past) : (Next.bSame ? Far - Past : Past);
+		return Next.Is->path.Curve(There) * (Next.bSame ? 1 : -1);
+	};
+	/* Metres to the nearest place that must be level: an end, a switch, or a road. */
+	auto Level = [&](double At) {
+		double Near = 1e9;
+		for (double Road : FlatOn(Net, E)) Near = FMath::Min(Near, FMath::Abs(At - Road));
+		for (const bool bAtB : {false, true})
+		{
+			double Gone = bAtB ? Long - At : At;
+			const Edge* Now = &E;
+			bool bEnd = bAtB;
+			for (int32 Hops = 0; Hops < 8 && Gone < art::LEAN_ROOM + 5; Hops++)
+			{
+				const FNext Next = Beyond(*Now, bEnd);
+				if (!Next.Is) { Near = FMath::Min(Near, FMath::Max(0.0, Gone - RvClearAt(Net, *Now, bEnd))); break; }
+				/* We leave the next one at its other end. */
+				const bool bCameAtA = bEnd ? Next.bSame : !Next.bSame;
+				for (double Road : FlatOn(Net, *Next.Is)) Near = FMath::Min(Near, Gone + (bCameAtA ? Road : Next.Is->Length() - Road));
+				Gone += Next.Is->Length();
+				bEnd = bCameAtA;
+				Now = Next.Is;
+			}
+		}
+		return Near;
+	};
+	return art::LeanAt(Way, Bend, Level, FMath::Clamp(S, 0.0, Long));
+}
+
+bool RvInLeaf(const Edge& E, double S, double Room)
+{
+	for (const Leaf& L : E.leaves) if (FMath::Abs(S - L.s) < L.half + Room) return true;
+	return false;
+}
+
+art::LeafArt RvLeafOf(const Edge& E, const Leaf& Leaf, const Lanes* Lanes)
+{
+	art::LeafArt Art;
+	Art.road = E.kind == Kind::Road;
+	Art.style = art::BridgeArt::Style(E.bridge_kind);
+	Art.along = [&E](double S) {
+		const double T = FMath::Clamp(S, 0.0, E.Length());
+		const Vec2 D = E.path.Direction(T);
+		const double Climb = E.Slope(T);
+		const Vec3 P = E.At(T);
+		art::Frame F;
+		F.o = {P.x, P.y, P.z};
+		F.x = art::Norm({D.x, D.y, Climb});
+		F.y = {-D.y, D.x, 0};
+		F.z = art::Norm({-D.x * Climb, -D.y * Climb, 1});
+		return F;
+	};
+	Art.s = Leaf.s; Art.half = Leaf.half;
+	if (Art.road)
+	{
+		const RoadSpec& Spec = SpecOf(E.road);
+		Art.asphalt = Spec.half; Art.side = Spec.side; Art.kerb = Spec.kerb;
+		const int32 Count = !Spec.cars ? 0 : E.road == RoadKind::Highway ? Spec.lanes : Spec.lanes * 2;
+		Art.dashes.clear();
+		if (Count == 2) Art.dashes = {0};
+		else if (Count > 2 && E.one_way) for (int32 i = 1; i < Count; i++) Art.dashes.push_back((i - Count / 2.0) * Spec.lane);
+		else if (Count > 2) { Art.lines = {-0.12, 0.12}; for (int32 i = 1; i < Count / 2; i++) { Art.dashes.push_back(i * Spec.lane); Art.dashes.push_back(-i * Spec.lane); } }
+		const Street* S = E.tram && Lanes ? Lanes->Of(E.id) : nullptr;
+		if (S) for (const bool bForward : {false, true}) if (S->lanes[bForward])
+		{
+			const double Off = Lanes->OffsetOf(Lane(Way{E.id, bForward}, 0));
+			Art.rails.push_back(bForward ? Off : -Off);
+		}
+	}
+	else Art.way = RvWayOf(E);
+	return Art;
+}
+
 static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStrip& Rails, TArray<FTransform>& Sleepers)
 {
+	/* A beam or a guideway comes with the buildings, and has no rails and sleepers. */
+	const bool bRails = RvWayOf(E) == art::Way::Rails;
 	const int32 Count = int32(E.line.size());
 	const FVector3f Up(0, 0, 1);
 	for (int32 i = 0; i < Count; i++)
@@ -51,30 +349,41 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 		const Vec2 D = E.path.Direction(S);
 		const FVector Left(-D.y, D.x, 0);
 		const FVector3f L(Left);
-		/* The bed: slope, top, slope. On a bridge the sides are walls. */
-		const bool bHigh = E.bridge[i] != 0;
-		const double Foot = bHigh ? 215 : 330, Deep = bHigh ? 150 : 75;
-		const FVector3f SideR = bHigh ? -L : (Up - L).GetUnsafeNormal(), SideL = bHigh ? L : (Up + L).GetUnsafeNormal();
-		const uint32 B = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), SideR, -3.3, S);
-		Bed.Add(P - Left * 210 - FVector(0, 0, 12), SideR, -2.1, S);
-		Bed.Add(P - Left * 210 - FVector(0, 0, 12), Up, -2.1, S);
-		Bed.Add(P + Left * 210 - FVector(0, 0, 12), Up, 2.1, S);
-		Bed.Add(P + Left * 210 - FVector(0, 0, 12), SideL, 2.1, S);
-		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), SideL, 3.3, S);
-		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), -Up, 3.3, S);
-		Bed.Add(P - Left * Foot - FVector(0, 0, Deep), -Up, -3.3, S);
-		if (i > 0) for (uint32 k : {0u, 2u, 4u, 6u}) Bed.Quad(B + k - 8, B + k, B + k + 1, B + k - 7);
+		/* The bed: a bank with a round shoulder. On a bridge the sides are walls. The first number of a point is the distance from the middle, for the stones and the grass at the foot. */
+		const bool bHigh = E.bridge[i] == uint8(Bed::Bridge);
+		const double Foot = bHigh ? 215 : 340, Deep = bHigh ? 150 : 80, Edge = bHigh ? 210 : 205, Low = bHigh ? 12 : 24, Top = bHigh ? 210 : 155;
+		const float FootU = bHigh ? 2.1f : 3.4f, EdgeU = bHigh ? 2.1f : 2.05f, TopU = bHigh ? 2.1f : 1.55f;
+		const FVector3f BankR = bHigh ? -L : (Up * 1.35f - L * 0.56f).GetUnsafeNormal(), BankL = bHigh ? L : (Up * 1.35f + L * 0.56f).GetUnsafeNormal();
+		const FVector3f RoundR = bHigh ? BankR : (BankR + Up).GetUnsafeNormal(), RoundL = bHigh ? BankL : (BankL + Up).GetUnsafeNormal();
+		const FVector3f CrownR = bHigh ? Up : (Up * 4 - L).GetUnsafeNormal(), CrownL = bHigh ? Up : (Up * 4 + L).GetUnsafeNormal();
+		/* The foot takes the light as the land does. With the slope of the bank its side stood out from far away as a dark line, as if the track floated. */
+		const uint32 B = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), bHigh ? BankR : Up, -FootU, S);
+		Bed.Add(P - Left * Edge - FVector(0, 0, Low), RoundR, -EdgeU, S);
+		Bed.Add(P - Left * Edge - FVector(0, 0, Low), RoundR, -EdgeU, S);
+		Bed.Add(P - Left * Top - FVector(0, 0, 12), CrownR, -TopU, S);
+		Bed.Add(P - Left * Top - FVector(0, 0, 12), bHigh ? Up : CrownR, -TopU, S);
+		Bed.Add(P + Left * Top - FVector(0, 0, 12), bHigh ? Up : CrownL, TopU, S);
+		Bed.Add(P + Left * Top - FVector(0, 0, 12), CrownL, TopU, S);
+		Bed.Add(P + Left * Edge - FVector(0, 0, Low), RoundL, EdgeU, S);
+		Bed.Add(P + Left * Edge - FVector(0, 0, Low), RoundL, EdgeU, S);
+		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), bHigh ? BankL : Up, FootU, S);
+		Bed.Add(P + Left * Foot - FVector(0, 0, Deep), -Up, FootU, S);
+		Bed.Add(P - Left * Foot - FVector(0, 0, Deep), -Up, -FootU, S);
+		/* The model of the bridge has its own sides. */
+		/* The part of a bridge that opens brings its own track. */
+		const bool bGap = i > 0 && RvInLeaf(E, S - E.Spacing() / 2, E.Spacing() / 2 - 0.3);
+		if (i > 0 && !bGap) for (uint32 k : {0u, 2u, 4u, 6u, 8u, 10u}) if (k == 4 || !bHigh || E.bridge[i - 1] != uint8(Bed::Bridge)) Bed.Quad(B + k - 12, B + k, B + k + 1, B + k - 11);
 		const bool bFirst = i == 0 && bOpenA, bLast = i == Count - 1 && bOpenB;
 		if (bFirst || bLast)
 		{
-			const FVector3f N = FVector3f(D.x, D.y, 0) * (bLast ? 1.f : -1.f);
-			const uint32 C = Bed.Add(P - Left * Foot - FVector(0, 0, Deep), N, -3.3, S);
-			Bed.Add(P + Left * Foot - FVector(0, 0, Deep), N, 3.3, S);
-			Bed.Add(P + Left * 210 - FVector(0, 0, 12), N, 2.1, S);
-			Bed.Add(P - Left * 210 - FVector(0, 0, 12), N, -2.1, S);
+			const FVector3f N = (FVector3f(D.x, D.y, 0) * (bLast ? 1.f : -1.f) + Up * 0.8f).GetUnsafeNormal();
+			const uint32 C = Bed.Add(P - Left * Foot - FVector(0, 0, Deep) + FVector(D.x, D.y, 0) * (bLast ? 110 : -110), N, -FootU, S);
+			Bed.Add(P + Left * Foot - FVector(0, 0, Deep) + FVector(D.x, D.y, 0) * (bLast ? 110 : -110), N, FootU, S);
+			Bed.Add(P + Left * Top - FVector(0, 0, 12), N, TopU, S);
+			Bed.Add(P - Left * Top - FVector(0, 0, 12), N, -TopU, S);
 			if (bLast) Bed.Quad(C, C + 1, C + 2, C + 3); else Bed.Quad(C + 3, C + 2, C + 1, C);
 		}
-		for (int32 Side = -1; Side <= 1; Side += 2)
+		if (bRails) for (int32 Side = -1; Side <= 1; Side += 2)
 		{
 			const FVector C = P + Left * (Side * 75.0);
 			const double Top = RAIL_TOP * 100;
@@ -84,70 +393,196 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 			Rails.Add(C + Left * 4 + FVector(0, 0, Top), Up, 1, S);
 			Rails.Add(C + Left * 4 + FVector(0, 0, Top), L, 0, S);
 			Rails.Add(C + Left * 4 - FVector(0, 0, 2), L, 0, S);
-			if (i > 0) for (uint32 k : {0u, 2u, 4u}) Rails.Quad(Q + k - 12, Q + k, Q + k + 1, Q + k - 11);
+			if (i > 0 && !bGap) for (uint32 k : {0u, 2u, 4u}) Rails.Quad(Q + k - 12, Q + k, Q + k + 1, Q + k - 11);
 		}
 	}
-	const int32 Rows = FMath::Max(1, FMath::RoundToInt(E.Length() / 0.65));
+	const int32 Rows = bRails ? FMath::Max(1, FMath::RoundToInt(E.Length() / 0.65)) : 0;
 	for (int32 i = 0; i < Rows; i++)
 	{
 		const double S = (i + 0.5) * E.Length() / Rows;
+		if (RvInLeaf(E, S)) continue;
 		Sleepers.Add(FTransform(Along(E.path.Direction(S)), Cm(E.At(S))));
 	}
 }
 
-/** Pillars below a bridge, but never on a road or a track that runs under it. */
-static void AddPiers(const Terrain& Land, const Network& Net, const Edge& E, TArray<FTransform>& Piers)
+/**
+ * The worn strip beside a line, lying on the land. Its material makes it thinner outwards, with an uneven edge.
+ * @param Beside Metres from the middle where it begins. @param Wide Its width. @param Raise How far the first row lies below the line, metres.
+ */
+static void AddVerge(const Terrain& Land, const Edge& E, FStrip& Out, double Beside, double Wide, double Raise, bool bTrack)
 {
-	const bool bRoad = E.kind == Kind::Road;
-	const int32 Count = FMath::Max(1, FMath::RoundToInt(E.Length() / 24));
-	for (int32 i = 0; i < Count; i++)
+	constexpr int32 ROWS = 4;
+	const FVector3f Up(0, 0, 1);
+	const FColor Mark(bTrack ? 255 : 0, 0, 0, 255);
+	const int32 Count = int32(E.line.size());
+	for (int32 Side = -1; Side <= 1; Side += 2)
 	{
-		for (double Shift : {0.0, 5.0, -5.0, 9.0, -9.0})
+		bool bBefore = false;
+		for (int32 i = 0; i < Count; i++)
 		{
-			const double S = (i + 0.5) * E.Length() / Count + Shift;
-			if (S < 1 || S > E.Length() - 1 || !E.OnBridge(S)) continue;
-			const Vec3 P = E.At(S);
-			const double Ground = Land.Height(P.x, P.y), High = P.z - 1.4 - Ground;
-			if (High < 1) break;
-			bool bFree = true;
-			for (uint32_t Id : Net.Near(P.x - 12, P.y - 12, P.x + 12, P.y + 12))
+			const double S = i * E.Spacing();
+			if (E.bridge[i] != uint8(Bed::Ground)) { bBefore = false; continue; }
+			/* Not inside a crossing of roads, and not over a track: there the strip lay just under the other road, and showed through it as thin brown lines from the corners of the pavement. */
+			bool bOver = !bTrack && (S < E.cut_a - 0.5 || S > E.Length() - E.cut_b + 0.5);
+			if (!bTrack) for (double Rails : E.crossings) bOver |= FMath::Abs(S - Rails) < Beside + Wide + 4;
+			if (bOver) { bBefore = false; continue; }
+			const Vec2 D = E.path.Direction(S), Out2 = D.Left() * double(Side);
+			uint32 First = 0;
+			for (int32 k = 0; k < ROWS; k++)
 			{
-				const Edge& Other = *Net.GetEdge(Id);
-				if (Id == E.id) continue;
-				const double Room = RulesOf(Other.kind).side + (bRoad ? 5.5 : 2.5);
-				for (size_t k = 0; k < Other.line.size() && bFree; k++) bFree = Other.z[k] > P.z - 1 || (Other.line[k] - P.XY()).Length() > Room;
+				const double Part = double(k) / (ROWS - 1);
+				const Vec2 Q = E.line[i] + Out2 * (Beside + Wide * Part);
+				const double Ground = Land.Height(Q.x, Q.y) + 0.05;
+				const double Z = k == 0 ? FMath::Max(Ground, E.z[i] - Raise) : k == 1 ? Ground + 0.04 : Ground;
+				const uint32 Id = Out.Add(FVector(Q.x, Q.y, Z) * 100, Up, Part, S, Mark);
+				if (k == 0) First = Id;
 			}
-			if (!bFree) continue;
-			Piers.Add(FTransform(Along(E.path.Direction(S)), FVector(P.x, P.y, Ground - 3) * 100, FVector(1, bRoad ? 2.2 : 1, High + 3)));
-			break;
+			if (bBefore) for (int32 k = 0; k + 1 < ROWS; k++)
+			{
+				const uint32 A = First - ROWS + k, B = First + k;
+				if (Side > 0) Out.Quad(A, B, B + 1, A + 1); else Out.Quad(A, A + 1, B + 1, B);
+			}
+			bBefore = true;
 		}
 	}
 }
 
-FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin)
+/** Whether a pillar can stand below a line: never on a road or a track that runs under it. */
+bool IsFreeBelow(const Network& Net, const Edge& E, double S)
+{
+	const Vec3 P = E.At(FMath::Clamp(S, 0.0, E.Length()));
+	for (uint32_t Id : Net.Near(P.x - 12, P.y - 12, P.x + 12, P.y + 12))
+	{
+		const Edge& Other = *Net.GetEdge(Id);
+		if (Id == E.id) continue;
+		const double Room = RulesOf(Other.kind).side + (E.kind == Kind::Road ? 5.5 : 2.5);
+		for (size_t k = 0; k < Other.line.size(); k++) if (Other.bridge[k] != uint8(Bed::Tunnel) && Other.z[k] < P.z - 1 && (Other.line[k] - P.XY()).Length() < Room) return false;
+	}
+	return true;
+}
+
+TArray<FRvPortal> PortalsIn(const Network& Net, Vec2 Low, Vec2 High)
+{
+	TArray<FRvPortal> Out;
+	const std::vector<Mouth> All = MouthsIn(Net, Low, High);
+	for (size_t i = 0; i < All.size(); i++)
+	{
+		const Mouth& M = All[i];
+		FRvPortal P;
+		P.A = M;
+		P.P = M.p;
+		P.In = M.in;
+		const bool bRoad = Net.GetEdge(M.edge)->kind == Kind::Road;
+		P.Kind = bRoad ? art::TunnelArt::Kind::Road : art::TunnelArt::Kind::Track;
+		if (!bRoad && i + 1 < All.size() && All[i + 1].group == M.group && Net.GetEdge(All[i + 1].edge)->kind == Kind::Track)
+		{
+			P.B = All[++i];
+			P.Kind = art::TunnelArt::Kind::Double;
+			P.P = Mix(M.p, P.B.p, 0.5);
+			P.Between = FMath::Clamp(FMath::Abs((M.p.XY() - P.B.p.XY()).Dot(M.in.Left())), 4.5, 7.5);
+		}
+		Out.Add(P);
+	}
+	return Out;
+}
+
+FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin, const TArray<FRvLay>& Lays)
 {
 	FRvLines Out;
 	Out.Origin = Origin;
 	RoadSurface Roads;
-	FStrip Bed, Rails;
-	Bed.Origin = Rails.Origin = Origin;
+	TArray<FColor> Paint; // For the asphalt: what kind of road it is, see M_Road.
+	FStrip Bed, Rails, Verge;
+	Bed.Origin = Rails.Origin = Verge.Origin = Origin;
 	for (uint32 Id : Edges)
 	{
 		const Edge& E = *Net.GetEdge(Id);
-		if (E.kind == Kind::Road) AddRoad(Roads, E);
-		else AddTrack(E, Net.GetNode(E.a)->edges.size() == 1, Net.GetNode(E.b)->edges.size() == 1, Bed, Rails, Out.Sleepers);
-		AddPiers(Land, Net, E, Out.Piers);
+		if (E.kind == Kind::Canal) continue; // Its banks are models, and its water comes with the land.
+		if (E.kind == Kind::Road)
+		{
+			/* Without the plain sides of a bridge. */
+			const size_t Points = Roads.deck.vertices.size(), Corners = Roads.deck.indices.size();
+			const size_t Before[3] = {Roads.asphalt.indices.size(), Roads.pavement.indices.size(), Roads.verge.indices.size()};
+			AddRoad(Roads, E);
+			/* A bay beside the lane brings its own kerb and pavement on its side. */
+			for (const FRvLay& Lay : Lays)
+			{
+				if (Lay.Edge != Id) continue;
+				const Vec3 Mid = E.At(FMath::Clamp(Lay.Middle, 0.0, E.Length()));
+				const Vec2 Dir = E.path.Direction(FMath::Clamp(Lay.Middle, 0.0, E.Length())), Left = Dir.Left();
+				const double Half = SpecOf(E.road).half;
+				int32 Which = 1;
+				for (Surface* Part : {&Roads.pavement, &Roads.verge})
+				{
+					std::vector<uint32_t>& Ix = Part->indices;
+					size_t To = Before[Which++];
+					for (size_t t = To; t + 2 < Ix.size(); t += 3)
+					{
+						double On = 0, Off = 0;
+						for (int32 c = 0; c < 3; c++)
+						{
+							const auto& Q = Part->vertices[Ix[t + c]].p;
+							On += ((Q.x - Mid.x) * Dir.x + (Q.y - Mid.y) * Dir.y) / 3;
+							Off += ((Q.x - Mid.x) * Left.x + (Q.y - Mid.y) * Left.y) / 3;
+						}
+						if (FMath::Abs(On) < art::LAY_LONG / 2 && Off * Lay.Side > Half - 0.05) continue;
+						Ix[To] = Ix[t]; Ix[To + 1] = Ix[t + 1]; Ix[To + 2] = Ix[t + 2];
+						To += 3;
+					}
+					Ix.resize(To);
+				}
+			}
+			/* The part of a bridge that opens brings its own road: take out what lies there. */
+			for (const Leaf& L : E.leaves)
+			{
+				const Vec3 Mid = E.At(L.s);
+				const Vec2 Dir = E.path.Direction(L.s);
+				int32 Which = 0;
+				for (Surface* Part : {&Roads.asphalt, &Roads.pavement, &Roads.verge})
+				{
+					std::vector<uint32_t>& Ix = Part->indices;
+					size_t To = Before[Which++];
+					for (size_t t = To; t + 2 < Ix.size() + 0 && t + 2 < Ix.size() + 1; t += 3)
+					{
+						if (t + 2 >= Ix.size()) break;
+						double Sum = 0, Most = 0;
+						for (int32 c = 0; c < 3; c++)
+						{
+							const auto& Q = Part->vertices[Ix[t + c]].p;
+							const double On = (Q.x - Mid.x) * Dir.x + (Q.y - Mid.y) * Dir.y;
+							Sum += On / 3; Most = FMath::Max(Most, FMath::Abs(On));
+						}
+						if (FMath::Abs(Sum) < L.half && Most < L.half + 0.6) continue;
+						Ix[To] = Ix[t]; Ix[To + 1] = Ix[t + 1]; Ix[To + 2] = Ix[t + 2];
+						To += 3;
+					}
+					Ix.resize(To);
+				}
+			}
+			const RoadSpec& Spec = SpecOf(E.road);
+			const int32 Lanes = !Spec.cars ? 0 : E.road == RoadKind::Highway ? Spec.lanes : Spec.lanes * 2;
+			const FColor Kind(uint8(FMath::Clamp(FMath::RoundToInt(Spec.half * 10), 0, 127) + (E.one_way ? 0 : 128)), uint8(Lanes * 20 + (E.tram || !Spec.cars ? 128 : 0)), uint8(FMath::Clamp(Spec.lane * 50, 0.0, 255.0)), 255);
+			while (Paint.Num() < int32(Roads.asphalt.vertices.size())) Paint.Add(Kind);
+			Roads.deck.vertices.resize(Points);
+			Roads.deck.indices.resize(Corners);
+			/* Earth against the kerb, so that the pavement does not stand on the grass like a box. */
+			AddVerge(Land, E, Verge, RulesOf(E).side - 0.04, 1.9, 0.03, false);
+		}
+		else AddVerge(Land, E, Verge, 2.85, 2.5, 0.52, true);
+		if (E.kind != Kind::Road) AddTrack(E, Net.GetNode(E.a)->edges.size() == 1, Net.GetNode(E.b)->edges.size() == 1, Bed, Rails, Out.Sleepers);
 	}
 	for (uint32 Id : Nodes) AddCrossing(Roads, Net, Id);
-	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin);
+	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin, &Paint);
+	Out.Parts[RvShoulder] = FromSurface(Roads.verge, Origin);
 	Out.Parts[RvPavement] = FromSurface(Roads.pavement, Origin);
 	Out.Parts[RvDeck] = FromSurface(Roads.deck, Origin);
 	Out.Parts[RvBed] = Bed.Make();
 	Out.Parts[RvRail] = Rails.Make();
+	Out.Parts[RvVerge] = Verge.Make();
 	return Out;
 }
 
-static const FColor GOOD(255, 176, 70, 200), HIGH(90, 190, 255, 200), WRONG(255, 28, 14, 230);
+static const FColor GOOD(255, 176, 70, 200), HIGH(90, 190, 255, 200), DEEP(190, 120, 255, 200), WRONG(255, 28, 14, 230);
 
 /** A ribbon just above a line, and a curtain down to the ground where it is a bridge. */
 static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<FColor(int32)> Colour, const std::vector<double>* Ground, double Half)
@@ -181,15 +616,54 @@ static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<F
 	}
 }
 
-TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft)
+TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft, const Surroundings* Around, const std::vector<rv::Draft>& More)
 {
 	auto Out = MakeShared<FRvPreview>();
-	Out->Plan = MakePlan(Land, Net, Houses, Draft);
-	const Plan& P = Out->Plan;
-	if (P.line.size() < 2) return Out;
+	Out->More = More;
+	std::vector<rv::Draft> All{Draft};
+	All.insert(All.end(), More.begin(), More.end());
+	std::vector<Plan> Plans = MakePlans(Land, Net, Houses, All, Around);
+	if (Plans.empty()) return Out;
 	FStrip Strip;
-	Strip.Origin = Out->Origin = Cm(P.line[0]);
-	AddRibbon(Strip, P.line, [&](int32 i) { return P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
+	bool bAny = false;
+	for (const Plan& P : Plans)
+	{
+		if (P.line.size() < 2) continue;
+		if (!bAny) Strip.Origin = Out->Origin = Cm(P.line[0]);
+		bAny = true;
+		AddRibbon(Strip, P.line, [&](int32 i) { return P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : P.state[i] == 3 ? DEEP : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
+	}
+	/* One plan for the panel: the parts in a row. */
+	Plan& P = Out->Plan = MoveTemp(Plans[0]);
+	for (size_t i = 1; i < Plans.size(); i++)
+	{
+		const Plan& Q = Plans[i];
+		if (Q.line.size() > 1 && Q.ground.size() == Q.line.size() && Q.state.size() == Q.line.size())
+		{
+			P.line.insert(P.line.end(), Q.line.begin() + 1, Q.line.end());
+			P.ground.insert(P.ground.end(), Q.ground.begin() + 1, Q.ground.end());
+			P.state.insert(P.state.end(), Q.state.begin() + 1, Q.state.end());
+		}
+		P.joints.insert(P.joints.end(), Q.joints.begin(), Q.joints.end());
+		P.locks.insert(P.locks.end(), Q.locks.begin(), Q.locks.end());
+		P.length += Q.length; P.cost += Q.cost; P.trees += Q.trees; P.tunnel_length += Q.tunnel_length;
+		P.radius = std::min(P.radius, Q.radius); P.grade = std::max(P.grade, Q.grade);
+		if (Q.speed > 0) P.speed = P.speed > 0 ? std::min(P.speed, Q.speed) : Q.speed;
+		if (Q.bridge_length > P.bridge_length) { P.bridge = Q.bridge; P.bridge_length = Q.bridge_length; P.bridge_height = Q.bridge_height; }
+		if (!Q.ok) { P.ok = false; P.problem = Q.problem; P.where = Q.where; }
+		P.after = Q.after;
+	}
+	if (bAny) Out->Mesh = Strip.Make();
+	return Out;
+}
+
+TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<Vec3>>& Lines, double Half, bool bOk)
+{
+	auto Out = MakeShared<FRvPreview>();
+	if (Lines.empty() || Lines[0].size() < 2) return Out;
+	FStrip Strip;
+	Strip.Origin = Out->Origin = Cm(Lines[0][0]);
+	for (const std::vector<Vec3>& L : Lines) if (L.size() > 1) AddRibbon(Strip, L, [&](int32) { return bOk ? GOOD : WRONG; }, nullptr, Half);
 	Out->Mesh = Strip.Make();
 	return Out;
 }
@@ -201,7 +675,7 @@ TSharedPtr<FRvPreview> MakeMark(const Edge& E)
 	for (size_t i = 0; i < E.line.size(); i++) Line.push_back({E.line[i].x, E.line[i].y, E.z[i]});
 	FStrip Strip;
 	Strip.Origin = Out->Origin = Cm(Line[0]);
-	AddRibbon(Strip, Line, [](int32) { return WRONG; }, nullptr, RulesOf(E.kind).side);
+	AddRibbon(Strip, Line, [](int32) { return WRONG; }, nullptr, RulesOf(E).side);
 	Out->Mesh = Strip.Make();
 	return Out;
 }

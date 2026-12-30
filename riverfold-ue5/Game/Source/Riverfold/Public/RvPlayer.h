@@ -5,13 +5,24 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
 #include "RvSim.h"
+#include "rvui/sheet.h"
+#include "rvui/vehicles.h"
 #include "RvPlayer.generated.h"
 
 class ARvWorld;
 class UCameraComponent;
 
 /** The numbers of the tools on the bar. The brushes come first, in the order of rv::Brush. */
-enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvTrain, RvRemove, RvUndo, RvTools };
+enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
+
+/** What the buttons of the windows do. */
+enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music, StationSet };
+/** The windows for the company and the world. */
+enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame, RvNew };
+extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
+extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
+void RvKeepLoud(bool bWrite);
+struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
 struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; };
 
@@ -28,6 +39,7 @@ public:
 	UPROPERTY() TObjectPtr<ARvWorld> World;
 	int32 Tool = RvLook;
 	double Radius = 45, Strength = 1;
+	bool bCredits = false; ///< The list of recordings by others.
 	bool bHelp = true, bFollow = false, bHasPoint = false, bTest = false, bLoading = false;
 	float Loaded = 0;                  ///< From 0 to 1.
 	FVector Point = FVector::ZeroVector;
@@ -37,9 +49,74 @@ public:
 	bool bChain = false;               ///< The first point is chosen.
 	FVector2D From = FVector2D::ZeroVector, Way = FVector2D::ZeroVector; ///< Metres. Way is a place in the direction to leave.
 	double FromUp = 0, Up = 0;         ///< Metres above the ground.
-	bool bHasWay = false, bPulling = false, bStraight = false, bOverBar = false;
+	rv::BridgeKind Bridge = rv::BridgeKind::Auto;
+	bool bHasWay = false, bPulling = false, bStraight = false, bSteady = false, bOverBar = false;
+	/* The end is chosen and the button is still down: pulling away from it gives the direction in which the line arrives. */
+	bool bPinned = false, bHasTurn = false, bBackwards = false;
+	FVector2D Pin = FVector2D::ZeroVector, Turn = FVector2D::ZeroVector;
+	std::vector<rv::Draft> More;       ///< Built together with Draft.
+	void Shape(const FVector2D& End);
 	rv::Draft Draft;
 	rv::Target Target;                 ///< What the remove tool would take.
+	/* Stations, depots and signals. */
+	int32 Tracks = 2, SignalType = 0, Every = 250;
+	int32 StationLong = 200;           ///< Metres of a station that one click builds.
+	double StationTurn = 0, StationShown = 0; ///< Degrees in which a new station lies, and the metres that the preview shows.
+	rv::RoadKind RoadSort = rv::RoadKind::Street; ///< What the road tool draws.
+	rv::Rail RailSort = rv::Rail::Plain; ///< And the track tool: plain, with wires, a monorail or a maglev.
+	bool bRoadOneWay = false, bRoadRails = false;
+	bool bYardRails = false; ///< A yard with bays is for trams.
+	int32 Beside = 0; ///< What lies beside a new road or track: 0 nothing, or one more than a design of rv::OwnDesigns().
+	bool bOpens = false; ///< Bridges that are drawn open for ships, so they may be low.
+	bool bCanal = false;               ///< The road tool draws a canal.
+	rv::Kind DrawKind() const { return Tool == RvDrawTrack ? rv::Kind::Track : bCanal ? rv::Kind::Canal : rv::Kind::Road; }
+	int32 DepotKind = 0;               ///< 0 for trains, 1 for buses and trucks, 2 for trams.
+	double AirTurn = 0;                ///< Degrees: the direction in which aircraft fly at a new airport.
+	bool bAirMirror = false;           ///< Its terminal lies on the other side.
+	int32 StopSort = 0, Bays = 4;      ///< 0 a railway station, 1 a bus stop, 2 a truck stop, 3 a yard for buses, 4 a yard for trucks.
+	bool bHangar = false;              ///< The depot of the window is an airport with a hangar: its number is that of the airport.
+	bool bShipyard = false;            ///< The depot of the window is a shipyard.
+	bool bYard = false;                ///< The depot of the window stands beside a road.
+	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false, bRow = false;
+	/* The window for trains. The screen fills in where its buttons are. */
+	uint32 Chosen = 0, Depot = 0, Station = 0; ///< A train, or a depot to buy in, or a station.
+	TArray<uint16> Basket;             ///< Models of the new train.
+	int32 ShopPage = 0;
+	int32 Taking = 0;                  ///< 1: the orders of another vehicle are copied, 2: shared. The window asks which one.
+	bool bOrdering = false;            ///< Clicks on stations become orders.
+	TArray<FRvButton> Buttons;
+	/* The windows that the library Ui describes. See RvSheets.cpp. */
+	rvui::Ask Ui;
+	bool bUi = false, bUiAsked = false;
+	rvui::Button UiAsked;                    ///< The button that waits for a text, a number or a choice.
+	FString UiTyped;
+	int64 UiNumber = 0;
+	std::vector<rvui::Act> UiActs;           ///< What each thing that was drawn does: the value of its button is the place here.
+	std::vector<rvui::Button> UiNeeds;       ///< Buttons that ask something first: value -1 is the first one.
+	void OpenUi(const rvui::Ask& Ask);
+	void CloseUi();
+	void DoUi(const rvui::Act& Act);
+	void PressUi(int32 Value);
+	void GiveUi(int32 Value);
+	bool TypeUi(APlayerController* PC);
+	int32 Sheet = RvNoSheet, Scroll = 0;
+	FRvNewGame Fresh;   ///< What is chosen in the window for a new game.
+	bool bMusic = false; ///< The small music player is open.
+	bool bUntouched = true; ///< The main menu has been open since this world came: nothing has changed in it.
+	FString SongShown; double SongUntil = 0; ///< The song that has just begun, for a small line in the corner.
+	bool bMenu = false; ///< The main menu lies over the world.
+	uint32 Subject = 0;                ///< The town or industry of the window.
+	void OpenSheet(int32 New, uint32 About = 0);
+	bool bChart = false;               ///< The map window, key M.
+	FBox2D ChartBox = FBox2D(ForceInit); ///< Where its picture is on the screen.
+	bool bNames = true;                ///< Of towns and stations, in the world.
+	std::optional<rv::Page> Paper;     ///< The page that lies open.
+	double PaperUntil = 0;
+	FBox2D Window = FBox2D(ForceInit);
+	const FRvTrainInfo* Info(uint32 Id) const;
+	void OpenDepot(uint32 Id, bool bRoad = false, bool bShip = false, bool bAir = false);
+	bool Sent(const rv::Result& R, const TCHAR* Done);
+	bool CommandRoad(const rv::TrafficCommand& What, const TCHAR* Done);
 	FString Message;                   ///< Shown for a few seconds.
 	double MessageTime = 0;
 	bool bGoodNews = false, bShowPanels = false;
@@ -52,12 +129,41 @@ private:
 	void RunTest(float Delta);
 	void FinishTest();
 	void PlaceCamera(float Delta);
+	void FindPlaces();
+	const TCHAR* QuickName() const { return bTest ? TEXT("test") : TEXT("quick"); }
 	void UseTool(float Delta, const FVector& Start, const FVector& Direction);
 	void ChooseTool(int32 NewTool);
+	void UseRails(const FVector2D& At);
+	void Select(const FVector2D& At);
+	void Press(const FRvButton& Button);
+	void PressSheet(const FRvButton& Button);
+	void GoTo(const FVector2D& Place, double Far);
+	bool Command(const rv::TrainCommand& What, const TCHAR* Done);
 	void EndChain();
 	bool BuildDraft();
 	void Tell(const FString& Text, bool bGood);
 	void Undo();
+	/* The railway of the tests. */
+	void MakeFlat(const FVector2D& A, const FVector2D& B, double Height);
+	bool StageLines();
+	FString StageTrains();
+	FVector2D OnStage(double X, double Y) const;
+	bool HurryUntil(TFunctionRef<bool()> Good, int32 Most);
+	void ShootTrains(float Delta);
+	bool StageCrash();
+	void ShootSpans(float Delta);
+	void ShootSheets(float Delta);
+	void ShootGround(float Delta);
+	void ShootRoads(float Delta);
+	void ShootCanals(float Delta);
+	void ShootShips(float Delta);
+	void ShootAir(float Delta);
+	void ShootWays(float Delta);
+	void Film(float Delta);
+	FVector2D Stage = FVector2D::ZeroVector;
+	double StageTurn = 0;
+	TArray<uint32> StageIds;           ///< Stations.
+	uint32 StageTrain[2] = {0, 0};
 	rv::Draft MakeDraft(const FVector2D& To) const;
 	FVector2D Aim(const FVector& Start, const FVector& Direction) const;
 
@@ -65,6 +171,7 @@ private:
 	FVector Focus = FVector::ZeroVector, WantedFocus = FVector::ZeroVector;
 	double Distance = 700, WantedDistance = 700, Yaw = -60, WantedYaw = -60, Pitch = -35, WantedPitch = -35;
 	double Level = 0, FocusHeight = 0;
+	double Aloft = 0;                  ///< How high above the land the camera looks: at an aircraft that it follows.
 	FVector2D Mouse = FVector2D::ZeroVector;
 	bool bDragging = false;
 	double Dragged = 0;
@@ -83,6 +190,9 @@ private:
 	double KeyTime = 0, OldYaw = 0, OldDistance = 0, OldHeight = 0;
 	FVector OldFocus = FVector::ZeroVector, Spot = FVector::ZeroVector;
 	FString KeyReport;
+	FVector2D Building = FVector2D::ZeroVector, Shaping = FVector2D::ZeroVector; ///< Free land for the tests.
+	double SinceSave = 0;
+	int32 Saves = 0, OldTrains = 0;
 	int32 OldCount = 0, LastTurn = -1, TestBuilt = 0;
 	TArray<FRvFrame> Frames;
 };
@@ -96,6 +206,39 @@ public:
 private:
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);
+	void DrawCompany(const ARvPlayer& P, float S);
+	void DrawTrains(ARvPlayer& P, float S);
+	void DrawRails(ARvPlayer& P, float S);
+	void DrawNames(ARvPlayer& P, float S);
+	void DrawSheet(ARvPlayer& P, float S);
+	void DrawChart(ARvPlayer& P, float S);        ///< The map window.
+	UPROPERTY() TObjectPtr<class UTexture2D> ChartTexture;
+	const void* ChartShown = nullptr;
+	void DrawMenu(ARvPlayer& P, float S);
+	void DrawUi(ARvPlayer& P, float S);
+	void DrawMusic(ARvPlayer& P, float S);
+	void DrawPaper(ARvPlayer& P, float S);
+	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
+	std::optional<rv::Line> Small;     ///< The newest line of news.
+	void Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
+	double NewsTime = 0;
+	/* Icons: all of them in one texture, in a large and a small size. See Art/ICONS.md. */
+	UPROPERTY() TObjectPtr<class UTexture2D> IconTexture[4];
+	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1, bool bPaper = false); ///< Paper: with a dark rim, for a light ground.
+	/* The buttons of the bars: each group of tools stands in its own small landscape. See Art/PANELS.md. */
+	struct FBarLook { class UTexture2D* Picture = nullptr; float X = 0, Y = 0, Wide = 0, High = 0, IconX = 0, IconY = 0, IconSide = 0, KeyX = 0, KeyY = 0; };
+	TMap<uint32, FBarLook> BarLooks;
+	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> BarPictures;
+	float BarUnit = 0;
+	const FBarLook& BarLook(int32 Scene, int32 Press, bool bSmall, float Unit);
+	/** @param P Null: the click is counted elsewhere. @param Unit Pixels for one unit of the bar. @return Its box. */
+	FBox2D SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString& Tip, float X, float Y, float Unit, bool bSmall, bool bOn, bool bCan, ERvAct Act, int32 Value, const FString& Key = FString());
+	void Ledge(float X, float Y, float Long, float Unit, float Size); ///< On which the buttons stand, from the left of the first to the right of the last.
+	void TopButton(ARvPlayer& P, int32 Scene, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
+	void IconButton(ARvPlayer& P, int32 Which, const FString& Tip, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan, float Side = 34);
+	void TipFor(const FString& Tip) { TipNow = Tip; }
+	FString TipNow, TipWas; ///< The words for what the mouse rests on, this frame and the last one.
+	double TipSince = 0;
 	void Ring(const ARvPlayer& P, const FVector& Middle, double Radius, FLinearColor Colour, float Thick, bool bOnLand);
 };
 

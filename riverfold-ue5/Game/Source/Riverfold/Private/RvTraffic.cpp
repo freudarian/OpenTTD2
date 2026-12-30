@@ -1,0 +1,1169 @@
+// Everything that moves: trains, signals, doors, wheels of the industries, and smoke.
+#include "Components/SpotLightComponent.h"
+#include "RvWorld.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+
+using namespace rv;
+
+static FVector ToV(const art::V3& P) { return FVector(P.x, P.y, P.z); }
+static art::V3 ToA(const FVector& P) { return {P.X, P.Y, P.Z}; }
+/** A number from 0 to 1 that is always the same for the same A and B. */
+static double Dice(uint32 A, uint32 B) { return HashCombineFast(::GetTypeHash(A * 2654435761u + 7), ::GetTypeHash(B * 40503u + 3)) % 10007 / 10006.0; }
+
+void FRvLoose::Add(const art::Placement& P)
+{
+	if (P.piece < 0 || P.piece >= art::piece::COUNT) return;
+	Where[P.piece].Add(PlaceOf(P));
+	Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});
+}
+
+/**
+ * Changes only what is different, so that things that stand still cost nothing.
+ * The number of instances only grows: the engine loses the speed of all of them when some are taken away, and then what moves gets smeared.
+ */
+void ARvWorld::ShowLoose()
+{
+	static const FTransform Hidden(FQuat::Identity, FVector(0, 0, -30000), FVector(0.001));
+	for (int32 k = 0; k < art::piece::COUNT; k++)
+	{
+		TArray<FTransform>& Where = Loose.Where[k];
+		TArray<float>& Tint = Loose.Tint[k];
+		TArray<FTransform>& Last = Loose.Last[k];
+		if (Where.IsEmpty() && Last.IsEmpty()) continue;
+		UInstancedStaticMeshComponent*& Part = Loose.Parts[k];
+		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); if (k == art::piece::LIGHT_BEAM) Part->SetCastShadow(false); }
+		const int32 Before = Last.Num();
+		if (Where.Num() > Before)
+		{
+			const int32 Room = FMath::Max(Where.Num(), Before * 3 / 2);
+			TArray<FTransform> More;
+			for (int32 i = Before; i < Room; i++) More.Add(Where.IsValidIndex(i) ? Where[i] : Hidden);
+			Part->AddInstances(More, false, true, false);
+			Last.Append(More);
+		}
+		while (Where.Num() < Last.Num()) { Where.Add(Hidden); Tint.Append({1, 1, 1}); }
+		bool bMoved = false;
+		for (int32 i = 0; i < Where.Num() && !bMoved; i++) bMoved = !Where[i].Equals(Last[i], 0.001);
+		/* With the places of the frame before. Once more after it has stopped. */
+		if (bMoved || Loose.bMoved[k])
+		{
+			for (int32 i = 0; i < Where.Num(); i++) if (FVector::DistSquared(Where[i].GetLocation(), Last[i].GetLocation()) > 1e6) Last[i] = Where[i];
+			Part->BatchUpdateInstancesTransforms(0, Where, Last, true, false, false);
+		}
+		Loose.bMoved[k] = bMoved;
+		if (Tint != Loose.Shown[k]) Part->SetCustomData(0, Where.Num() - 1, Tint, false);
+		::Swap(Where, Last);
+		::Swap(Tint, Loose.Shown[k]);
+		Where.Reset();
+		Tint.Reset();
+	}
+}
+
+/** Wheels, belts and animals of the industries near the camera, and their smoke. */
+void ARvWorld::UpdateMovers(float Delta)
+{
+	if (Moment->Life) for (auto& [Key, C] : HomeCells)
+	{
+		if (C.Level < 2 || (C.Content.Movers.IsEmpty() && C.Content.Smoke.IsEmpty())) continue;
+		const double Far = FVector::Dist2D(C.Content.Origin / 100, ViewPoint);
+		if (Far > 1800) continue;
+		uint32 Last = 0;
+		int32 Busy = 0;
+		double Run = 0;
+		if (Far < 900) for (const FRvMover& M : C.Content.Movers)
+		{
+			if (!M.Site)
+			{
+				/* Flags, lifts and fountains of a town. */
+				if (Far > 600) continue;
+				art::Placement P = M.Mover.part;
+				P.frame = art::MovedAt(M.Mover, Seconds);
+				Loose.Add(P);
+				continue;
+			}
+			if (M.Site != Last)
+			{
+				Last = M.Site;
+				const auto L = Moment->Life->find(Last);
+				Busy = L == Moment->Life->end() ? 0 : L->second;
+				Run = Runs.FindOrAdd(Last) += Delta * Busy / 100.0;
+			}
+			if (Busy < M.Mover.least) continue;
+			art::Placement P = M.Mover.part;
+			P.frame = art::MovedAt(M.Mover, Run);
+			Loose.Add(P);
+		}
+		for (int32 i = 0; i < C.Content.Smoke.Num(); i++)
+		{
+			const FRvSmoke& M = C.Content.Smoke[i];
+			const auto L = Moment->Life->find(M.Site);
+			const int32 Life = L == Moment->Life->end() ? 0 : L->second;
+			if (Life < 5) continue;
+			using Kind = art::Mark::Kind;
+			const Kind K = M.Mark.kind;
+			const double Every = K == Kind::Flame ? 0.12 : K == Kind::Dust ? 1.6 : 0.55, Shift = Dice(M.Site, i) * Every;
+			if (FMath::FloorToDouble((Seconds + Shift) / Every) == FMath::FloorToDouble((Seconds - Delta + Shift) / Every)) continue;
+			const FVector At = ToV(M.Mark.at);
+			const float Size = FMath::Clamp(float(M.Mark.size), 0.25f, 3.f), Part = 0.35f + 0.65f * Life / 100;
+			if (K == Kind::Flame) Puff(At, FVector(0.2, 0, 1.6), Size * 0.6f, -Size * 0.3f, 0.6f, FLinearColor(1, 0.36f, 0.05f, 0.8f));
+			else if (K == Kind::Dust) Puff(At, FVector(0.5, 0.2, 0.25), Size * 0.6f, 0.35f, 3.5f, FLinearColor(0.45f, 0.38f, 0.28f, 0.16f * Part));
+			else if (K == Kind::Steam) Puff(At, FVector(0.8, 0.3, 2.2), Size, 0.7f, 5, FLinearColor(0.92f, 0.94f, 0.95f, 0.3f * Part));
+			else Puff(At, FVector(1.1, 0.4, 1.9), Size, 0.75f, 9, FLinearColor(0.17f, 0.16f, 0.155f, 0.34f * Part));
+		}
+	}
+}
+
+static art::V3 GoodsColour(Cargo Kind)
+{
+	switch (Kind)
+	{
+		case Cargo::Coal: return {0.022, 0.022, 0.026};
+		case Cargo::IronOre: return {0.26, 0.08, 0.035};
+		case Cargo::CopperOre: return {0.10, 0.22, 0.16};
+		case Cargo::Stone: return {0.36, 0.34, 0.31};
+		case Cargo::Grain: return {0.60, 0.40, 0.11};
+		case Cargo::Wood: case Cargo::Planks: return {0.33, 0.19, 0.09};
+		case Cargo::Fruit: case Cargo::Food: return {0.55, 0.20, 0.05};
+		default: return {0.30, 0.25, 0.19};
+	}
+}
+
+static art::Frame OnTrack(const FVector& Place, const FVector& Way)
+{
+	const FVector X = Way.GetSafeNormal(), Y = FVector(-X.Y, X.X, 0).GetSafeNormal(), Z = X ^ Y;
+	return {ToA(Place), ToA(X), ToA(Y), ToA(Z)};
+}
+
+bool ARvWorld::TrainAt(uint32 Id, FVector& Place, FVector& Forward) const
+{
+	if (RvFleetOf(Id) == 3)
+	{
+		const FRvPlaneView* V = Moment->Planes.FindByPredicate([Id](const FRvPlaneView& S) { return S.Id == Id; });
+		if (!V) return false;
+		Place = FVector(V->P, V->Z);
+		Forward = FVector(V->Dir, 0);
+		return true;
+	}
+	if (RvFleetOf(Id) == 2)
+	{
+		const FRvShipView* V = Moment->Ships.FindByPredicate([Id](const FRvShipView& S) { return S.Id == Id; });
+		if (!V) return false;
+		Place = FVector(V->P, V->Z);
+		Forward = FVector(V->Dir, 0);
+		return true;
+	}
+	if (RvFleetOf(Id) == 1)
+	{
+		/* A bus, a truck or a tram. */
+		const FRvRoadView* V = Moment->Wheels.FindByPredicate([Id](const FRvRoadView& R) { return R.Id == Id; });
+		if (!V || V->Holds.Num() < 2) return false;
+		Place = V->Holds[0];
+		Forward = (V->Holds[0] - V->Holds.Last()).GetSafeNormal();
+		return true;
+	}
+	const FRvTrainView* T = Train(Id);
+	if (!T) return false;
+	if (T->State == TrainState::InDepot || T->Cars.IsEmpty() || !T->Cars[0].bShown)
+	{
+		Place = T->Head;
+		if (const auto D = Moment->Rails->depots.find(T->Depot); D != Moment->Rails->depots.end()) { Place = FVector(D->second.p.x, D->second.p.y, D->second.p.z); Forward = FVector(-D->second.in.x, -D->second.in.y, 0); }
+		return true;
+	}
+	FVector F = T->Cars[0].Front, B = T->Cars[0].Back;
+	if (Earlier) if (const FRvTrainView* O = Earlier->Fleet.FindByPredicate([Id](const FRvTrainView& V) { return V.Id == Id; }))
+		if (O->Cars.Num() == T->Cars.Num() && O->bFlipped == T->bFlipped && O->Cars[0].bShown && FVector::Dist(O->Cars[0].Front, F) < 8)
+		{
+			const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
+			F = FMath::Lerp(O->Cars[0].Front, F, Part);
+			B = FMath::Lerp(O->Cars[0].Back, B, Part);
+		}
+	Place = (F + B) / 2;
+	Forward = (F - B).GetSafeNormal();
+	return true;
+}
+
+/** Trains, signals and the doors of depots. */
+void ARvWorld::UpdateTraffic(float Delta)
+{
+	Seconds += Delta;
+	if (!Moment->Rails) return;
+	const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
+	std::vector<art::Placement> Out;
+	TMap<uint32, const FRvTrainView*> Old;
+	if (Earlier) for (const FRvTrainView& T : Earlier->Fleet) Old.Add(T.Id, &T);
+	const std::vector<TrainModel>& Models = TrainModels();
+
+	for (const FRvTrainView& T : Moment->Fleet)
+	{
+		if (T.State == TrainState::InDepot || T.Cars.IsEmpty() || FVector::Dist(T.Head, ViewPoint) > 5000) continue;
+		const FRvTrainView* const* Found = Old.Find(T.Id);
+		const FRvTrainView* O = Found && (*Found)->Cars.Num() == T.Cars.Num() && (*Found)->bFlipped == T.bFlipped ? *Found : nullptr;
+		const Wreck* Hit = nullptr;
+		for (const Wreck& W : Moment->Wrecks) if (T.State == TrainState::Crashed && (W.first == T.Id || W.second == T.Id)) Hit = &W;
+		/* Where the wheels stand now. */
+		struct FStand { FVector F, B; bool bShown; };
+		TArray<FStand, TInlineAllocator<32>> Stand;
+		for (int32 c = 0; c < T.Cars.Num(); c++)
+		{
+			const FRvCarView& C = T.Cars[c];
+			FStand S{C.Front, C.Back, C.bShown};
+			if (O && O->Cars[c].bShown && C.bShown && FVector::Dist(O->Cars[c].Front, C.Front) < 8) { S.F = FMath::Lerp(O->Cars[c].Front, C.Front, Part); S.B = FMath::Lerp(O->Cars[c].Back, C.Back, Part); }
+			Stand.Add(S);
+		}
+		const double Travelled = O && FMath::Abs(O->Travelled - T.Travelled) < 8 ? FMath::Lerp(O->Travelled, T.Travelled, Part) : T.Travelled;
+		for (int32 c = 0; c < Stand.Num(); c++)
+		{
+			if (!Stand[c].bShown) continue;
+			const FRvCarView& C = T.Cars[c];
+			const TrainModel& M = Models[FMath::Min<size_t>(C.Model, Models.size() - 1)];
+			art::CarArt Car;
+			Car.car = art::Car(FMath::Min<int32>(C.Model, int32(art::Car::End) - 1)); // In the same order.
+			if (Cargo(C.Cargo) != NOTHING) Car.look = art::Goods(SpecOf(Cargo(C.Cargo)).look);
+			else if (M.load != NOTHING) Car.look = art::Goods(SpecOf(M.load).look);
+			Car.company = RvPaint(T.Company);
+			Car.goods = GoodsColour(Cargo(C.Cargo));
+			Car.fill = C.Fill;
+			Car.turned = C.bTurned;
+			/* The second one of a pair looks back. */
+			if (M.partner == int32(C.Model)) { int32 Same = 0; for (int32 b = c - 1; b >= 0 && T.Cars[b].Model == C.Model; b--) Same++; if (Same % 2) Car.turned = !Car.turned; }
+			Car.wire = T.State != TrainState::InDepot;
+			FVector F = Stand[c].F, B = Stand[c].B, Way = (F - B).GetSafeNormal();
+			if (Way.IsNearlyZero()) continue;
+			/* In a bend each set of wheels follows the track. */
+			const double Long = FVector::Dist(F, B);
+			auto Bend = [&](const FVector& P, const FVector& Q) {
+				const FVector Gap = (P - Q).GetSafeNormal();
+				if (Gap.IsNearlyZero() || (Gap | Way) < 0.7) return Way;
+				return FMath::Lerp(Way, Gap, Long / (Long + FVector::Dist(P, Q))).GetSafeNormal();
+			};
+			FVector FrontWay = Way, BackWay = Way;
+			if (c > 0 && Stand[c - 1].bShown) FrontWay = Bend(Stand[c - 1].B, F);
+			if (c + 1 < Stand.Num() && Stand[c + 1].bShown) BackWay = Bend(B, Stand[c + 1].F);
+			const double Pivot = art::SizeOf(Car.car).pivot;
+			const FVector Middle = (F + B) / 2;
+			art::Frame Front = OnTrack(Middle + Way * Pivot, FrontWay), Back = OnTrack(Middle - Way * Pivot, BackWay);
+			/* On a beam or a guideway it leans with the track. */
+			if (const Rail Needs = LikeOf(M.needs); (Needs == Rail::Monorail || Needs == Rail::Maglev) && Moment->Net) for (art::Frame* Wheels : {&Front, &Back})
+			{
+				const rv::Hit Under = Moment->Net->Nearest({Wheels->o.x, Wheels->o.y}, 4, Kind::Track, true);
+				const Edge* Rides = Under.edge ? Moment->Net->GetEdge(Under.edge) : nullptr;
+				if (!Rides || RvWayOf(*Rides) == art::Way::Rails) continue;
+				const Vec2 Dir = Rides->path.Direction(Under.s);
+				const double Lean = RvLeanAt(*Moment->Net, *Rides, Under.s) * (Dir.x * Wheels->x.x + Dir.y * Wheels->x.y < 0 ? -1 : 1);
+				art::Frame Line = *Wheels;
+				Line.o.z = Rides->Z(Under.s);
+				*Wheels = art::OnWay(RvWayOf(*Rides), Line, Lean);
+			}
+			if (Hit)
+			{
+				/* Thrown off the rails, most of all where they met. */
+				const double Age = FMath::Max(0.0, double(int64(Moment->Tick) - Hit->tick) * World::STEP + SimTime - World::STEP);
+				const double Move = 1 - FMath::Pow(1 - FMath::Clamp(Age / 1.1, 0.0, 1.0), 3);
+				const FVector Met(Hit->p.x, Hit->p.y, Hit->p.z);
+				const double Force = Move * FMath::Clamp(Hit->speed / 18, 0.4, 1.0) * FMath::Exp(-FVector::Dist(Met, Middle) / 45);
+				const double Side = (c + T.Id) % 2 ? 1 : -1, A = Dice(T.Id, c), D = Dice(T.Id + 77, c);
+				const double Turn = Side * (0.15 + 0.6 * A) * Force, Roll = Side * (0.25 + 1.05 * D) * Force;
+				const FVector X = Way.RotateAngleAxis(FMath::RadiansToDegrees(Turn), FVector::UpVector);
+				const FVector Y(-Way.Y, Way.X, 0);
+				/* A body that lies on its side rests on its edge, not in the ground. */
+				const FVector Now = Middle + Y * Side * (0.8 + 2.6 * D) * Force + FVector(0, 0, FMath::Sin(FMath::Abs(Roll)) * 1.35 - 0.25 * Force + FMath::Sin(Move * UE_PI) * 0.9 * Force * A);
+				Front = OnTrack(Now + X * Pivot, X).Rolled(-Roll);
+				Back = OnTrack(Now - X * Pivot, X).Rolled(-Roll);
+			}
+			Out.clear();
+			art::PoseCar(Car, Front, Back, Travelled, Out);
+			for (const art::Placement& P : Out) Loose.Add(P);
+
+			if (!M.engine || Hit || FVector::Dist(Middle, ViewPoint) > 1600) continue;
+			const bool bWorks = T.State == TrainState::Driving && T.Speed > 0.3;
+			if (Shared->World->land.Height(Middle.X, Middle.Y) > Middle.Z + 6) continue; // In a tunnel.
+			const double Before = O ? O->Speed : T.Speed;
+			const bool bPulls = T.Speed > Before + 1e-4, bCoal = Car.car <= art::Car::Marigold;
+			const double Every = !bWorks ? 0.8 : FMath::Clamp(0.75 / T.Speed, 0.05, bPulls ? 0.09 : 0.16);
+			if (FMath::FloorToDouble(Seconds / Every) == FMath::FloorToDouble((Seconds - Delta) / Every)) continue;
+			const art::Frame Body = art::BodyOf(Car, Front, Back);
+			for (const art::CarMark& K : art::MarksOf(Car.car))
+			{
+				if (K.kind == art::CarMark::Kind::Smoke) Puff(ToV(Body.At(K.at)), Way * T.Speed * 0.35 + FVector(0.4, 0.2, bWorks ? 3.2 : 1.1), bCoal ? 0.42f : 0.2f, (bWorks ? 0.8f : 0.4f) * (bCoal ? 1.f : 0.6f), (bWorks ? 4.5f : 3.f) * (bCoal ? 1.f : 0.5f), !bCoal ? FLinearColor(0.22f, 0.22f, 0.23f, bPulls ? 0.3f : 0.12f) : bPulls ? FLinearColor(0.30f, 0.29f, 0.28f, 0.5f) : FLinearColor(0.80f, 0.80f, 0.79f, bWorks ? 0.42f : 0.22f));
+				if (K.kind == art::CarMark::Kind::Steam && bPulls && T.Speed < 5) Puff(ToV(Body.At(K.at)), ToV(Body.Way(K.way)) * 1.6, 0.18f, 0.9f, 1.4f, FLinearColor(0.93f, 0.94f, 0.95f, 0.3f));
+			}
+		}
+	}
+
+	/* Buses, trucks, trams and cars. Both moments have them in the same order. */
+	{
+		const TArray<FRvRoadView>* Was = Earlier ? &Earlier->Wheels : nullptr;
+		auto Before = [](const FRvRoadView& A, const FRvRoadView& B) { return A.bCar != B.bCar ? B.bCar : A.Id < B.Id; };
+		int32 o = 0;
+		const int32 Year = Moment->Date.year;
+		TArray<art::V3, TInlineAllocator<6>> Holds;
+		for (const FRvRoadView& V : Moment->Wheels)
+		{
+			const FRvRoadView* O = nullptr;
+			if (Was)
+			{
+				while (o < Was->Num() && Before((*Was)[o], V)) o++;
+				if (o < Was->Num() && (*Was)[o].Id == V.Id && (*Was)[o].bCar == V.bCar && (*Was)[o].Holds.Num() == V.Holds.Num() && (*Was)[o].bTurned == V.bTurned && FVector::DistSquared((*Was)[o].Holds[0], V.Holds[0]) < 64) O = &(*Was)[o];
+			}
+			const double Far = FVector::Dist(V.Holds[0], ViewPoint);
+			if (Far > (V.bCar ? 1500 : 5000)) continue;
+			Holds.Reset();
+			for (int32 h = 0; h < V.Holds.Num(); h++) Holds.Add(ToA(O ? FMath::Lerp(O->Holds[h], V.Holds[h], Part) : V.Holds[h]));
+			const double Travelled = O && FMath::Abs(O->Travelled - V.Travelled) < 8 ? FMath::Lerp(O->Travelled, V.Travelled, Part) : V.Travelled;
+			Out.clear();
+			if (V.bCar) art::PoseCar(V.Look, Year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
+			else
+			{
+				art::RoadArt Art;
+				Art.road = art::Road(V.Model);
+				Art.company = RvPaint(V.Company);
+				if (Cargo(V.Cargo) != NOTHING) Art.goods = art::Goods(SpecOf(Cargo(V.Cargo)).look);
+				Art.colour = GoodsColour(Cargo(V.Cargo));
+				Art.fill = V.Fill;
+				float& Doors = DoorsOpen.FindOrAdd(V.Id);
+				Doors = FMath::FInterpConstantTo(Doors, V.bDoors ? 1.f : 0.f, Delta, 1.2f);
+				Art.doors = Doors;
+				Art.turned = V.bTurned;
+				art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
+				if (V.bBroken && Far < 900 && FMath::FloorToDouble(Seconds / 0.3) != FMath::FloorToDouble((Seconds - Delta) / 0.3)) Puff(ToV(Holds[0]) + FVector(0, 0, 1.2), FVector(0.4, 0.2, 1.6), 0.5f, 0.7f, 4, FLinearColor(0.2f, 0.2f, 0.2f, 0.4f));
+			}
+			/* From far away the wheels are not seen. */
+			const size_t Most = V.bCar && Far > 500 ? 1 : Out.size();
+			for (size_t i = 0; i < Most; i++) Loose.Add(Out[i]);
+		}
+	}
+
+	/* What a train has hit stands there for a minute, and smokes. */
+	for (const RoadWreck& W : Moment->RoadWrecks)
+	{
+		const FVector At(W.p.x, W.p.y, W.p.z), Way = FVector(W.along.x, W.along.y, 0).RotateAngleAxis(35 + 40 * Dice(W.id, 3), FVector::UpVector);
+		if (FVector::Dist(At, ViewPoint) > 2500) continue;
+		{
+			TArray<art::V3, TInlineAllocator<6>> Holds;
+			Out.clear();
+			if (W.vehicle && W.model < int32(art::Road::End))
+			{
+				art::RoadArt Art;
+				Art.road = art::Road(W.model);
+				Art.company = CompanyColour;
+				for (double B : art::HoldsOf(Art.road)) Holds.Add(ToA(At - Way * B));
+				art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
+			}
+			else
+			{
+				for (double B : art::CAR_HOLDS) Holds.Add(ToA(At - Way * B));
+				art::PoseCar(W.look, Moment->Date.year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
+			}
+			for (const art::Placement& P : Out) Loose.Add(P);
+		}
+		if (FMath::FloorToDouble(Seconds / 0.35) != FMath::FloorToDouble((Seconds - Delta) / 0.35)) Puff(At + FVector(0, 0, 1.3), FVector(0.8, 0.3, 2.4), 0.7f, 1.0f, 7, FLinearColor(0.06f, 0.06f, 0.06f, 0.4f));
+	}
+
+	/* Level crossings: the arms take 3 s. */
+	/* Aircraft, and what moves at an airport: the doors of hangars, and the people and trucks at a stand. */
+	{
+		using EPhase = Plane::Phase;
+		const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
+		struct FLook { double Turns = 0, Gear = 1, Ground = 1, Open = 0; int32 Seen = 0; };
+		static TMap<uint32, FLook> Looks;
+		static int32 Frame = 0;
+		Frame++;
+		std::vector<art::Placement> Out;
+		TMap<uint32, art::PlaneArt> Arts;
+		auto Towards = [Delta](double& Value, double To, double Seconds) { Value = To > Value ? FMath::Min(To, Value + Delta / Seconds) : FMath::Max(To, Value - Delta / Seconds); };
+		for (const FRvPlaneView& V : Moment->Planes)
+		{
+			if (FVector2D::DistSquared(V.P, FVector2D(ViewPoint)) > FMath::Square(9000.0)) continue;
+			FVector2D P = V.P, Dir = V.Dir;
+			double Z = V.Z, Bank = V.Bank, Pitch = V.Pitch;
+			if (Earlier) if (const FRvPlaneView* O = Earlier->Planes.FindByPredicate([&](const FRvPlaneView& S) { return S.Id == V.Id; }); O && FVector2D::DistSquared(O->P, V.P) < 2500)
+			{
+				P = FMath::Lerp(O->P, V.P, Part); Dir = FMath::Lerp(O->Dir, V.Dir, Part).GetSafeNormal(); Z = FMath::Lerp(O->Z, V.Z, Part);
+				Bank = FMath::Lerp(double(O->Bank), Bank, Part); Pitch = FMath::Lerp(double(O->Pitch), Pitch, Part);
+			}
+			const EPhase Phase = EPhase(V.Phase);
+			const bool bAloft = Phase >= EPhase::Flying && Phase <= EPhase::Sinking, bRises = PlaneModels()[V.Model].Rises();
+			FLook& L = Looks.FindOrAdd(V.Id);
+			if (L.Seen != Frame - 1) { L.Gear = bAloft && Phase != EPhase::Landing ? 0 : 1; L.Ground = bAloft ? 0 : 1; L.Open = 0; }
+			L.Seen = Frame;
+			/* Propellers and rotors: fast in the air, slower on the ground, and still at a stand. A helicopter keeps turning while it rolls. */
+			const double Spin = bAloft ? 25 : Phase == EPhase::Parked || Phase == EPhase::Wreck ? 0 : bRises ? 22 : 9 + FMath::Min(16.0, double(V.Speed) * 0.4);
+			L.Turns = FMath::Fmod(L.Turns + Spin * Delta, 2000 * UE_DOUBLE_PI);
+			Towards(L.Gear, Phase == EPhase::Flying || Phase == EPhase::Circling ? 0 : 1, 4);
+			Towards(L.Ground, bAloft ? 0 : 1, 2.5);
+			Towards(L.Open, Phase == EPhase::Parked ? 1 : 0, 6);
+			art::PlaneArt& Art = Arts.Add(V.Id);
+			Art.plane = art::Plane(V.Model);
+			Art.company = RvPaint(V.Company);
+			Art.turns = L.Turns; Art.gear = L.Gear; Art.ground = L.Ground; Art.open = L.Open;
+			art::Frame F;
+			const double C = FMath::Cos(Pitch), S2 = FMath::Sin(Pitch);
+			F.o = {P.X, P.Y, Z};
+			F.x = {Dir.X * C, Dir.Y * C, S2};
+			F.y = {-Dir.Y, Dir.X, 0};
+			F.z = {-Dir.X * S2, -Dir.Y * S2, C};
+			/* The rules lean to the left above 0, and the frame turns the other way. */
+			F = F.Rolled(-Bank);
+			Out.clear();
+			art::PosePlane(Art, F, Out);
+			if (Phase == EPhase::Pushing) art::PosePush(Art.plane, F, Out);
+			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
+		}
+		for (const FRvAirWreck& K : Moment->AirWrecks)
+		{
+			if (FVector::DistSquared(K.P, ViewPoint) > FMath::Square(4000.0) || K.Model >= PlaneModels().size()) continue;
+			art::PlaneArt Art;
+			Art.plane = art::Plane(K.Model);
+			Art.company = CompanyColour;
+			Art.gear = 0;
+			art::Frame F = FrameAt({K.P.X, K.P.Y, K.P.Z + 0.6}, {K.Dir.X, K.Dir.Y});
+			F = F.Rolled(0.16);
+			Out.clear();
+			art::PosePlane(Art, F, Out);
+			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
+			if (FMath::FloorToDouble(Seconds / 0.3) != FMath::FloorToDouble((Seconds - Delta) / 0.3)) Puff(K.P + FVector(0, 0, 3), FVector(1.5, 0.6, 3.5), 2.2f, 3.0f, 9, FLinearColor(0.05f, 0.05f, 0.05f, 0.5f));
+		}
+		/* The airports of this layout, as the models want them. */
+		struct FField { uint32 Slab = 0; int32 Hangars = 0; bool bPads = false; FVector2D Middle; art::AirportArt Art; };
+		static LayoutPtr SeenStops;
+		static TArray<FField> Fields;
+		static TMap<uint64, double> Doors, Served;
+		if (Moment->Layout != SeenStops)
+		{
+			SeenStops = Moment->Layout;
+			Fields.Reset();
+			if (SeenStops) for (const auto& [Id, S] : SeenStops->slabs) if (S.field.size && !S.rig && !S.line.empty())
+			{
+				FField& A = Fields.AddDefaulted_GetRef();
+				if (!AirportArtOf(S, *SeenStops, A.Art)) { Fields.Pop(); continue; }
+				const Vec3 Middle = S.At(S.Length() / 2);
+				A.Slab = Id; A.Hangars = S.field.hangars; A.bPads = A.Art.stands.empty(); A.Middle = FVector2D(Middle.x, Middle.y);
+			}
+		}
+		for (const FField& A : Fields)
+		{
+			if (FVector2D::DistSquared(A.Middle, FVector2D(ViewPoint)) > FMath::Square(3500.0)) continue;
+			for (int32 H = 0; H < int32(A.Art.hangars.size()); H++)
+			{
+				/* The doors open for whoever is near them. */
+				const art::Spot& Spot = A.Art.hangars[H];
+				bool bNear = false;
+				for (const FRvPlaneView& V : Moment->Planes) bNear |= V.Field == A.Slab && V.Z < Spot.at.z + 5 && FVector2D::DistSquared(V.P, FVector2D(Spot.at.x, Spot.at.y)) < FMath::Square(75.0);
+				double& Open = Doors.FindOrAdd(uint64(A.Slab) << 8 | H);
+				Towards(Open, bNear ? 1 : 0, 5);
+				Out.clear();
+				art::PoseHangar(Spot, Open, A.Art.company, Out);
+				for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
+			}
+			for (int32 K = 0; K < int32(A.Art.stands.size()); K++)
+			{
+				art::StandArt Stand;
+				Stand.stand = A.Art.stands[K];
+				Stand.bridge = Moment->Date.year >= 1965 && Stand.stand.size >= 1;
+				Stand.company = A.Art.company;
+				Stand.seed = uint64(A.Slab) * 64 + K;
+				const FRvPlaneView* Here = Moment->Planes.FindByPredicate([&](const FRvPlaneView& V) { return V.Field == A.Slab && V.Place == A.Hangars + K && EPhase(V.Phase) == EPhase::Parked; });
+				/* The rules say how far the stairs and trucks are. Between two steps it moves on smoothly. */
+				double& Busy = Served.FindOrAdd(uint64(A.Slab) << 8 | K);
+				Towards(Busy, Here ? double(Here->Served) : 0, 3);
+				if (Here) if (const art::PlaneArt* Art = Arts.Find(Here->Id)) Stand.plane = Art;
+				Stand.served = Busy;
+				Out.clear();
+				art::PoseStand(Stand, Out);
+				for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
+			}
+		}
+	}
+
+	/* Ships, and the buoys that show them the way. */
+	{
+		const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
+		std::vector<art::Placement> Out;
+		for (const FRvShipView& V : Moment->Ships)
+		{
+			if (FVector2D::DistSquared(V.P, FVector2D(ViewPoint)) > FMath::Square(6000.0)) continue;
+			FVector2D P = V.P, Dir = V.Dir;
+			double Travelled = V.Travelled, Z = V.Z;
+			if (Earlier) if (const FRvShipView* O = Earlier->Ships.FindByPredicate([&](const FRvShipView& S) { return S.Id == V.Id; }); O && FVector2D::DistSquared(O->P, V.P) < 400)
+			{
+				P = FMath::Lerp(O->P, V.P, Part); Dir = FMath::Lerp(O->Dir, V.Dir, Part).GetSafeNormal(); Travelled = FMath::Lerp(O->Travelled, V.Travelled, Part); Z = FMath::Lerp(O->Z, V.Z, Part);
+			}
+			art::BoatArt Art;
+			Art.boat = art::Boat(V.Model);
+			Art.company = RvPaint(V.Company);
+			if (Cargo(V.Cargo) != NOTHING) Art.look = art::Goods(SpecOf(Cargo(V.Cargo)).look);
+			Art.goods = GoodsColour(Cargo(V.Cargo));
+			Art.fill = V.Fill; Art.travelled = Travelled; Art.time = Seconds; Art.running = !V.bMoored;
+			art::Frame F;
+			F.o = {P.X, P.Y, Z};
+			F.x = {Dir.X, Dir.Y, 0};
+			F.y = {-Dir.Y, Dir.X, 0};
+			/* A slow roll, so that it lies in the water and not on it. */
+			F = F.Rolled(FMath::Sin(Seconds * 0.7 + V.Id) * 0.014);
+			Out.clear();
+			art::PoseBoat(Art, F, Out);
+			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
+		/* The gates of all locks. A lock without ships rests with closed gates. */
+		static NetworkPtr SeenNet;
+		static TArray<TPair<uint32, art::LockArt>> SeenLocks;
+		if (Moment->Net != SeenNet)
+		{
+			SeenNet = Moment->Net;
+			SeenLocks.Reset();
+			if (SeenNet) for (const EdgePtr& E : SeenNet->edges) if (E && E->kind == Kind::Canal) for (const Lock& L : E->locks)
+			{
+				art::LockArt Art;
+				const Vec2 Middle = E->path.At(L.s);
+				Art.middle = FrameAt({Middle.x, Middle.y, E->Z(L.s)}, E->path.Direction(L.s));
+				Art.before = L.a; Art.after = L.b; Art.seed = L.id;
+				SeenLocks.Emplace(L.id, Art);
+			}
+		}
+		for (const auto& [Id, Art] : SeenLocks)
+		{
+			if (FVector2D::DistSquared(FVector2D(Art.middle.o.x, Art.middle.o.y), FVector2D(ViewPoint)) > FMath::Square(5000.0)) continue;
+			auto Of = [Id = Id](const FRvMoment& M) { return M.Sluices.FindByPredicate([&](const FRvSluice& S) { return S.Id == Id; }); };
+			double Lower = 0, Upper = 0;
+			if (const FRvSluice* S = Of(*Moment))
+			{
+				Lower = S->Lower; Upper = S->Upper;
+				if (const FRvSluice* O = Earlier ? Of(*Earlier) : nullptr) { Lower = FMath::Lerp(double(O->Lower), Lower, Part); Upper = FMath::Lerp(double(O->Upper), Upper, Part); }
+			}
+			Out.clear();
+			art::PoseLock(Art, Lower, Upper, Out);
+			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
+		if (Moment->Harbours) for (const auto& [Id, B] : Moment->Harbours->buoys)
+		{
+			if (FVector2D::DistSquared(FVector2D(B.p.x, B.p.y), FVector2D(ViewPoint)) > FMath::Square(3000.0)) continue;
+			art::Frame F;
+			F.o = {B.p.x, B.p.y, Surface(B.p.x, B.p.y)};
+			Out.clear();
+			art::PoseBuoy(F, Seconds + Id, Out);
+			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
+	}
+	/* Traffic lights: amber for a moment after each change. */
+	if (Moment->Arms && Moment->Lanes) for (int32 i = 0; i < Moment->Lamps.Num() && i < Moment->Arms->Num(); i++)
+	{
+		const uint8 Lamp = Moment->Lamps[i];
+		const FRvLampArm& A = (*Moment->Arms)[i];
+		if (!Lamp || FVector::DistSquared(A.Place, ViewPoint) > FMath::Square(700.0)) continue;
+		static TMap<uint64, TPair<uint8, double>> Seen;
+		const double Clock = FPlatformTime::Seconds();
+		TPair<uint8, double>& Was = Seen.FindOrAdd(uint64(A.Edge) << 1 | uint64(A.bForward));
+		if (Was.Key != Lamp) { Was.Value = Was.Key ? Clock : Clock - 100; Was.Key = Lamp; }
+		art::RoadLightArt Art;
+		Art.show = art::ShowOf(Lamp == 2, Clock - Was.Value);
+		Art.wide = A.bWide; Art.left_hand = Moment->Lanes->streets->left_hand; Art.kerb = A.Kerb;
+		art::Frame F;
+		F.o = {A.Place.X, A.Place.Y, A.Place.Z};
+		F.x = {A.Back.X, A.Back.Y, 0};
+		F.y = {-A.Back.Y, A.Back.X, 0};
+		std::vector<art::Placement> Out;
+		art::PoseRoadLight(Art, F, Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+	/* The doors of depots beside a road, and who waits at the stops. */
+	if (Moment->Lanes) for (const auto& [Id, Y] : Moment->Lanes->streets->yards)
+	{
+		float& Open = DoorsOpen.FindOrAdd(Id | 1u << 30);
+		Open = FMath::Clamp(Open + (Moment->DoorsWanted.Contains(Id) ? Delta : -Delta) / 1.5f, 0.f, 1.f);
+		if (FVector2D::DistSquared(FVector2D(Y.p.x, Y.p.y), FVector2D(ViewPoint)) > FMath::Square(1200.0)) continue;
+		art::RoadDepotArt Art;
+		Art.tram = Y.tram; Art.company = RvPaint(Y.company); Art.seed = Y.id;
+		std::vector<art::Placement> Out;
+		art::PoseRoadDepotDoor(Art, GateOf(Y), FMath::SmoothStep(0.f, 1.f, Open), Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+	if (Moment->Lanes && Moment->Layout && Moment->Infos && Moment->Net == Moment->Lanes->net) for (const auto& [Id, B] : Moment->Layout->berths)
+	{
+		if (B.yard || B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
+		if (FVector2D::DistSquared(FVector2D(B.line[0].x, B.line[0].y), FVector2D(ViewPoint)) > FMath::Square(350.0)) continue;
+		const FRvStationInfo* I = Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; });
+		art::StopArt Art;
+		if (!I || !I->Waiting || !StopArtOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
+		std::vector<art::Placement> Out;
+		art::PoseWaiting(Art, FMath::Clamp((I->Waiting + 7) / 8, 0, art::STOP_WAITING), Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+	if (Moment->Gates && Moment->Net) for (int32 i = 0; i < Moment->Gates->Num(); i++)
+	{
+		const FRvGate& G = (*Moment->Gates)[i];
+		if (FVector::Dist(G.Place, ViewPoint) > 1300) continue;
+		const Edge* E = Moment->Net->GetEdge(G.Edge);
+		if (!E) continue;
+		const bool bShut = Moment->Shut.IsValidIndex(i) && Moment->Shut[i];
+		float& Now = Barriers.FindOrAdd(uint64(G.Edge) << 8 | G.Index, bShut ? 1.f : 0.f);
+		Now = FMath::FInterpConstantTo(Now, bShut ? 1.f : 0.f, Delta, 1 / 3.f);
+		art::CrossingArt Art;
+		Art.road = [E, Middle = G.Middle](double S) {
+			const double At = FMath::Clamp(Middle + S, 0.0, E->Length());
+			const Vec2 P = E->path.At(At);
+			return FrameAt({P.x, P.y, E->Z(At)}, E->path.Direction(At));
+		};
+		Art.angle = G.Angle;
+		Art.tracks = G.Tracks;
+		Art.way = art::Way(G.Way);
+		for (const art::Placement& Q : art::BuildCrossing(Art)) Loose.Add(Q);
+		Out.clear();
+		art::PoseCrossing(Art, Now, Seconds, Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+
+	/* The beam of a monorail's switch bends to the leg that a train has claimed, and where two cross, the one that it needs comes up. */
+	if (Moment->Net)
+	{
+		const Network& Net = *Moment->Net;
+		if (JointsOf != &Net)
+		{
+			JointsOf = &Net;
+			Joints.Reset();
+			TSet<uint32> Seen;
+			for (const EdgePtr& E : Net.edges) if (E && E->kind == Kind::Track && RvWayOf(*E) != art::Way::Rails) for (const uint32 End : {E->a, E->b})
+			{
+				bool bWas = false;
+				Seen.Add(End, &bWas);
+				if (const Node* N = bWas ? nullptr : Net.GetNode(End)) RvJointsAt(Net, *N, Joints);
+			}
+			/* Tracks that cross without a node, once for each pair. */
+			for (const EdgePtr& E : Net.edges) if (E && E->kind == Kind::Track && RvWayOf(*E) != art::Way::Rails)
+			{
+				TArray<FRvOver> Over;
+				RvOversOn(Net, *E, Over);
+				for (const FRvOver& O : Over) if (!O.bRoad && E->id < O.Other) Joints.Add(RvCrossAt(Net, *E, O));
+			}
+		}
+		for (int32 j = 0; j < Joints.Num(); j++)
+		{
+			const FRvJoint& J = Joints[j];
+			if (FVector::Dist(J.Place, ViewPoint) > 2500) continue;
+			auto Holds = [&](const TArray<uint32>& Of, uint32 Train) { for (uint32 Id : Of) if (const uint32* By = Moment->Held.Find(Id); By && (!Train || *By == Train)) return true; return false; };
+			FRvTurn& Is = Turned.FindOrAdd(J.Node ? uint64(J.Node) << 20 | uint64(J.First() & 0xFFFFF) : uint64(1) << 62 | uint64(J.Legs[0]) << 31 | uint64(J.Other[0]));
+			Out.clear();
+			if (J.bCross)
+			{
+				const bool bFirst = Holds(J.Legs, 0), bSecond = Holds(J.Other, 0);
+				if (bFirst != bSecond) Is.To = bSecond;
+				Is.T = FMath::FInterpConstantTo(Is.T == 1 && Is.From == 0 && Is.To == 0 ? 0.f : Is.T, float(Is.To), Delta, 1 / 1.5f);
+				Is.From = 1; // From here on T is how far the second one is up.
+				art::PoseCross(RvCrossOf(Net, J), Is.T, Out);
+			}
+			else
+			{
+				/* The leg of the train that also holds the track before the switch, or else any leg that is held. */
+				int32 Wanted = -1;
+				for (int32 l = 0; l < J.Legs.Num() && Wanted < 0; l++) if (const uint32* By = Moment->Held.Find(J.Legs[l]); By && (J.Other.IsEmpty() || Holds(J.Other, *By))) Wanted = l;
+				for (int32 l = 0; l < J.Legs.Num() && Wanted < 0; l++) if (Moment->Held.Contains(J.Legs[l])) Wanted = l;
+				if (Is.T >= 1 && Wanted >= 0 && Wanted != Is.To) { Is.From = Is.To; Is.To = Wanted; Is.T = 0; }
+				Is.T = FMath::Min(1.f, Is.T + Delta / 2);
+				Is.From = FMath::Min(Is.From, J.Legs.Num() - 1); Is.To = FMath::Min(Is.To, J.Legs.Num() - 1);
+				art::PoseSwitch(RvSwitchOf(Net, J), J.Reach, Is.From, Is.To, Is.T, Out);
+			}
+			for (const art::Placement& Q : Out) Loose.Add(Q);
+		}
+	}
+
+	AddLife(Moment->Tick * World::STEP + SimTime);
+
+	/* Lighthouses turn their lens, and transmitters blink, in the dark. The nearest lighthouse throws two real beams. */
+	if (Moment->Map && !Moment->Map->Landmarks().empty())
+	{
+		const double Clock = Moment->Tick * World::STEP + SimTime;
+		const bool bDark = Darkness(Light, Sky) > 0.35;
+		const Landmark* Nearest = nullptr;
+		double Least = 5000;
+		std::vector<art::Placement> Parts;
+		for (const Landmark& Mark : Moment->Map->Landmarks())
+		{
+			const double Far = FVector2D::Distance(FVector2D(Mark.p.x, Mark.p.y), FVector2D(ViewPoint));
+			if (Far > 9000) continue;
+			const art::LandmarkArt Art = RvLandmarkOf(*Moment->Map, Mark, Land());
+			Parts.clear();
+			const double Bright = !bDark ? 0 : Mark.kind == LandmarkKind::Lighthouse ? 1 : Mark.Light({ViewPoint.X - Mark.p.x, ViewPoint.Y - Mark.p.y}, Clock);
+			art::PoseLandmark(Art, Mark.Beam(Clock), Bright, Parts);
+			for (const art::Placement& Q : Parts) Loose.Add(Q);
+			if (bDark && Mark.kind == LandmarkKind::Lighthouse && Far < Least) { Least = Far; Nearest = &Mark; }
+		}
+		for (int32 i = 0; i < 2; i++)
+		{
+			if (!Nearest) { if (BeamLights.IsValidIndex(i)) BeamLights[i]->SetVisibility(false); continue; }
+			if (!BeamLights.IsValidIndex(i))
+			{
+				USpotLightComponent* Made = NewObject<USpotLightComponent>(this);
+				Made->SetMobility(EComponentMobility::Movable);
+				Made->SetupAttachment(RootComponent);
+				Made->SetIntensityUnits(ELightUnits::Candelas);
+				Made->SetIntensity(40000000);
+				Made->SetLightColor(FLinearColor(1, 0.93f, 0.78f));
+				Made->SetAttenuationRadius(160000);
+				Made->SetInnerConeAngle(3);
+				Made->SetOuterConeAngle(7);
+				Made->SetCastShadows(false);
+				Made->SetVolumetricScatteringIntensity(6);
+				Made->RegisterComponent();
+				BeamLights.Add(Made);
+			}
+			const art::LandmarkArt Art = RvLandmarkOf(*Moment->Map, *Nearest, Land());
+			const std::vector<art::V3> From = art::LightsOf(Art);
+			if (From.empty()) continue;
+			const double Way = Nearest->Beam(Clock) + i * UE_DOUBLE_PI;
+			BeamLights[i]->SetWorldLocationAndRotation(FVector(From[0].x, From[0].y, From[0].z) * 100, FRotator(-5, FMath::RadiansToDegrees(Way), 0));
+			BeamLights[i]->SetVisibility(true);
+		}
+	}
+
+	/* Bridges that open for ships: the part that moves, its barriers and lamps. */
+	for (const FRvLeafView& V : Moment->Leaves)
+	{
+		float& Shut = LeafShut.FindOrAdd(V.Id);
+		Shut = FMath::FInterpConstantTo(Shut, V.bShut ? 1.f : 0.f, Delta, 0.5f);
+		if (FVector::Dist(V.Place, ViewPoint) > 3000) continue;
+		const Edge* E = Moment->Net->GetEdge(V.Edge);
+		if (!E) continue;
+		for (const Leaf& L : E->leaves)
+		{
+			if (L.id != V.Id) continue;
+			const art::LeafArt Art = RvLeafOf(*E, L, Moment->Lanes && Moment->Lanes->net == Moment->Net ? Moment->Lanes.get() : nullptr);
+			std::vector<art::Placement> Parts;
+			/* For pictures: -RvLeafUp=0.5 holds every one half open. */
+			static const float Forced = [] { float F = -1; FParse::Value(FCommandLine::Get(), TEXT("RvLeafUp="), F); return F; }();
+			art::PoseLeaf(Art, Forced >= 0 ? Forced : V.Up, Forced >= 0 ? 1.f : Shut, Seconds, Parts);
+			for (const art::Placement& Q : Parts) Loose.Add(Q);
+		}
+	}
+
+	/* Wrecks burn, and the smoke gets less. */
+	for (const Wreck& W : Moment->Wrecks)
+	{
+		const FVector At(W.p.x, W.p.y, W.p.z);
+		if (FVector::Dist(At, ViewPoint) > 4000) continue;
+		const double Age = double(int64(Moment->Tick) - W.tick) * World::STEP + SimTime, Strong = FMath::Clamp(1.15 - Age / 60, 0.15, 1.0);
+		auto Now = [&](double Every, int32 Shift) { return FMath::FloorToDouble((Seconds + Shift * 0.037) / Every) != FMath::FloorToDouble((Seconds - Delta + Shift * 0.037) / Every); };
+		auto Random = [] { return FVector(FMath::FRandRange(-1., 1.), FMath::FRandRange(-1., 1.), 0); };
+		if (Age < 0.5) for (int32 i = 0; i < 3; i++) Puff(At + Random() * 2 + FVector(0, 0, 1.5), Random() * 6 + FVector(0, 0, FMath::FRandRange(1., 5.)), 0.8f, i ? 2.0f : 1.1f, i ? 3.2f : 0.9f, i ? FLinearColor(0.34f, 0.31f, 0.28f, 0.3f) : FLinearColor(1, 0.34f, 0.05f, 0.5f));
+		for (int32 i = 0; i < 3; i++)
+		{
+			const FVector Fire = At + FVector(Dice(W.id, i) - 0.5, Dice(W.id + 9, i) - 0.5, 0) * 9 + FVector(0, 0, 1);
+			if (Now(0.32, i * 3)) Puff(Fire + Random() * 0.7, Random() * 0.4 + FVector(1.1, 0.4, 3.0), 0.8f, 1.15f, 10, FLinearColor(0.035f, 0.033f, 0.033f, float(0.34 * Strong)));
+			if (Age < 42 && Now(0.09, i * 5)) Puff(Fire + Random() * 0.8, FVector(0.2, 0.1, 2.4), 0.75f, -0.55f, 0.8f, FLinearColor(1, 0.30f + 0.2f * FMath::FRand(), 0.03f, float(0.75 * Strong)));
+		}
+	}
+
+	/* Signals: the arm takes .6 s. */
+	if (Moment->Net) for (const auto& [Id, S] : Moment->Rails->signals)
+	{
+		const Edge* E = Moment->Net->GetEdge(S.edge);
+		if (!E) continue;
+		const Vec2 P = E->path.At(S.s);
+		const double Z = E->Z(S.s);
+		if (FVector::Dist(FVector(P.x, P.y, Z), ViewPoint) > 1500) continue;
+		const auto G = Moment->Green ? Moment->Green->find(Id) : std::map<uint32_t, bool>::const_iterator();
+		const float Goal = Moment->Green && G != Moment->Green->end() && G->second ? 1.f : 0.f;
+		float& Now = Clear.FindOrAdd(Id, Goal);
+		Now = FMath::FInterpConstantTo(Now, Goal, Delta, 1 / 0.6f);
+		const Vec2 Way = E->path.Direction(S.s) * (S.forward ? 1.0 : -1.0);
+		const Vec2 Post = P + Way.Left() * -art::SIGNAL_BESIDE;
+		art::SignalArt Art;
+		using Kind = art::SignalArt::Kind;
+		Art.kind = S.kind == SignalKind::Path ? (S.one_way ? Kind::OneWay : Kind::Path) : S.kind == SignalKind::Block ? Kind::Block : S.kind == SignalKind::Entrance ? Kind::Entrance : S.kind == SignalKind::Exit ? Kind::Exit : Kind::Combined;
+		Art.look = S.look == SignalLook::Lamps || (S.look == SignalLook::ByYear && Moment->Date.year >= 1965) ? art::SignalArt::Look::Lights : art::SignalArt::Look::Arms;
+		Art.clear = Now;
+		Out.clear();
+		art::PoseSignal(Art, FrameAt({Post.x, Post.y, Z}, Way * -1.0), Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+
+	/* Doors open for a train that comes or goes, in 2 s. */
+	for (const auto& [Id, D] : Moment->Rails->depots)
+	{
+		const FVector P(D.p.x, D.p.y, D.p.z);
+		if (FVector::Dist(P, ViewPoint) > 2500) continue;
+		bool bOpen = false;
+		for (const FRvTrainView& T : Moment->Fleet)
+		{
+			if (T.State == TrainState::InDepot || T.State == TrainState::Crashed || FVector::Dist2D(T.Head, P) > 900) continue;
+			for (const FRvCarView& C : T.Cars) if (C.bShown && FVector::Dist2D(C.Front, P) < 38) { bOpen = true; break; }
+		}
+		float& Now = Open.FindOrAdd(Id);
+		Now = FMath::FInterpConstantTo(Now, bOpen ? 1.f : 0.f, Delta, 0.5f);
+		art::DepotArt Art;
+		Art.company = CompanyColour;
+		Art.seed = Id;
+		Out.clear();
+		art::PoseDoors(Art, FrameAt(D.p, D.in * -1.0), 0, Now, Out);
+		for (const art::Placement& Q : Out) Loose.Add(Q);
+	}
+}
+
+void ARvWorld::Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour)
+{
+	if (Puffs.Num() < 2000) Puffs.Add({Place, Speed, 0, Life * FMath::FRandRange(0.8f, 1.2f), Size, Grow, Colour});
+}
+
+void ARvWorld::UpdateSmoke(float Delta)
+{
+	if (!PuffMesh) return;
+	if (!PuffPart)
+	{
+		PuffPart = AddInstances(PuffMesh, {});
+		PuffPart->SetNumCustomDataFloats(4);
+		PuffPart->SetCastShadow(false);
+	}
+	TArray<FTransform> Where;
+	TArray<float> Data;
+	for (int32 i = Puffs.Num() - 1; i >= 0; i--)
+	{
+		FRvPuff& P = Puffs[i];
+		P.Age += Delta;
+		if (P.Age >= P.Life) { Puffs.RemoveAtSwap(i, EAllowShrinking::No); continue; }
+		P.Speed.Z *= FMath::Exp(-0.25f * Delta);
+		P.Place += P.Speed * Delta;
+		P.Size = FMath::Max(0.05f, P.Size + P.Grow * Delta);
+	}
+	/* Those far away first, because they are drawn over each other. */
+	Puffs.Sort([this](const FRvPuff& A, const FRvPuff& B) { return FVector::DistSquared(A.Place, ViewPoint) > FVector::DistSquared(B.Place, ViewPoint); });
+	for (const FRvPuff& P : Puffs)
+	{
+		const float Part = P.Age / P.Life, Fade = FMath::Min(1.f, P.Age / 0.12f) * FMath::Square(1 - Part);
+		Where.Add(FTransform(FRotator(0, P.Life * 900, 0), P.Place * 100, FVector(P.Size)));
+		Data.Append({P.Colour.R, P.Colour.G, P.Colour.B, P.Colour.A * Fade});
+	}
+	if (Where.Num() == PuffPart->GetInstanceCount()) { if (Where.Num()) PuffPart->BatchUpdateInstancesTransforms(0, Where, true, false, true); }
+	else { PuffPart->ClearInstances(); if (Where.Num()) PuffPart->AddInstances(Where, false, true, false); }
+	if (Where.Num()) PuffPart->SetCustomData(0, Where.Num() - 1, Data, true);
+}
+
+bool FRvWish::Same(const FRvWish& O) const
+{
+	if (bStation != O.bStation || bRoad != O.bRoad || bHarbour != O.bHarbour) return false;
+	if (bHarbour) return Harbour == O.Harbour;
+	if (bRoad) return Road == O.Road;
+	if (!bStation) return Rail == O.Rail;
+	if (bAt != O.bAt || (bAt && (Mouse != O.Mouse || Way != O.Way || Long != O.Long))) return false;
+	const StationDraft &A = Station, &B = O.Station;
+	return A.kind == B.kind && A.ax == B.ax && A.ay == B.ay && A.bx == B.bx && A.by == B.by && A.has_dir == B.has_dir && A.dx == B.dx && A.dy == B.dy && A.along == B.along && A.bays == B.bays && A.tracks == B.tracks && A.other_side == B.other_side && A.both_sides == B.both_sides && A.join == B.join && A.style == B.style;
+}
+
+static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now, const FRvWish& Wish)
+{
+	auto A = MakeShared<FRvAnswer>();
+	A->Wish = Wish;
+	if (!Now.Map || !Now.Towns) { A->Problem = TEXT("Only on a map."); return A; }
+	const Place Here{&Shared.World->land, *Now.Net, *Now.Houses, *Now.Towns, Now.Map.get(), Now.Homes.get(), Now.Layout.get(), Now.Rails.get(), Now.Lanes ? Now.Lanes->streets.get() : nullptr, nullptr, Now.Chart.get()};
+	std::vector<std::vector<Vec3>> Lines;
+	double Half = 2;
+	if (Wish.bHarbour)
+	{
+		if (!Now.Harbours || !Now.Chart) { A->Problem = TEXT("There is no water for ships here."); return A; }
+		const HarbourPlan P = PlanHarbours(Here, Now.Harbours, 1, Wish.Harbour, Now.Around.get());
+		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
+		A->About = Wish.Harbour.tool == HarbourTool::Buoy ? FString(TEXT("a point on the water for orders")) : FString::Printf(TEXT("water of %.1f m at its gate"), P.depth / 10.0);
+		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
+	}
+	else if (Wish.bRoad)
+	{
+		if (!Now.Lanes) { A->Problem = TEXT("There are no roads here."); return A; }
+		const RoadPlan P = PlanStreets(Here, Now.Lanes, Now.Layout, 1, Wish.Road, Now.Around.get());
+		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
+		A->About = TEXT("its gate opens on this road");
+		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
+	}
+	else if (Wish.bStation)
+	{
+		const Vec2 H = Now.Map->Half();
+		const Area All{-H.x, -H.y, H.x, H.y};
+		A->Draft = Wish.Station;
+		if (Wish.bAt) A->Draft = StationAt(Here, Now.Layout, 1, {Wish.Mouse.X, Wish.Mouse.Y}, Wish.Long, {Wish.Way.X, Wish.Way.Y}, Wish.Station, Now.Around.get());
+		StationPlan P = PlanStation(Here, Now.Layout, 1, A->Draft, All, Now.Around.get());
+		if (!P.ok && A->Draft.kind == StopKind::Rail)
+		{
+			/* It does not fit here: the nearest place along the track where it does. */
+			StationSpot Spot = NearestStation(Here, Now.Layout, 1, A->Draft, All, Now.Around.get());
+			if (Spot.found) { A->First = UTF8_TO_TCHAR(P.problem.c_str()); A->bMoved = true; A->Moved = FMath::Abs(Spot.moved); A->Draft = Spot.draft; P = std::move(Spot.plan); }
+		}
+		A->bAlong = P.along; A->Long = P.length;
+		A->bOk = P.ok; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
+		A->About = FString::Printf(TEXT("%.0f m, room for %d wagons%s"), P.length, P.wagons, P.fresh_station ? TEXT(", a new station") : TEXT(", joins a station"));
+		if (Wish.Station.kind == StopKind::Dock) A->About = FString::Printf(TEXT("water of %.1f m at the quay%s"), P.depth / 10.0, P.fresh_station ? TEXT(", a new station") : TEXT(", joins the station near it"));
+		else if (Wish.Station.kind != StopKind::Rail) A->About = P.fresh_station ? TEXT("a new station") : TEXT("joins the station near it");
+		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = FMath::Max(2.0, C.half_width - 0.5); }
+		if (P.after) for (uint32 Id : P.fresh) if (const Edge* E = P.after->GetEdge(Id))
+		{
+			std::vector<Vec3> L;
+			for (size_t i = 0; i < E->line.size(); i++) L.push_back({E->line[i].x, E->line[i].y, E->z[i]});
+			Lines.push_back(L);
+		}
+	}
+	else
+	{
+		const RailPlan P = PlanRails(Here, Now.Tracks, Now.Layout, 1, Wish.Rail, Now.Longest, Now.Around.get());
+		A->bOk = P.ok; A->bTight = P.tight; A->Problem = UTF8_TO_TCHAR(P.problem.c_str()); A->Cost = P.cost; A->Where = FVector(P.where.x, P.where.y, P.where.z);
+		for (const Corridor& C : P.pads) { Lines.push_back(C.line); Half = C.half_width; }
+		if (P.room < 1e8) A->About = FString::Printf(TEXT("%.0f m to the next switch%s"), P.room, P.tight ? TEXT(": too short for your longest train") : TEXT(""));
+		if (P.rails) for (uint32 Id : P.fresh) if (const auto S = P.rails->signals.find(Id); S != P.rails->signals.end())
+			if (const Edge* E = Now.Net->GetEdge(S->second.edge))
+			{
+				const Vec2 At = E->path.At(S->second.s) + E->path.Direction(S->second.s).Left() * (S->second.forward ? -art::SIGNAL_BESIDE : art::SIGNAL_BESIDE);
+				A->Marks.Add(FVector(At.x, At.y, E->Z(S->second.s)));
+			}
+	}
+	if (Lines.empty() && Wish.bStation)
+	{
+		/* It can't be there: show the place anyway. */
+		std::vector<Vec3> L;
+		const Vec2 P{A->Draft.ax / 1000.0, A->Draft.ay / 1000.0}, Q{A->Draft.bx / 1000.0, A->Draft.by / 1000.0};
+		for (int32 i = 0; i <= 40; i++) { const Vec2 At = P + (Q - P) * (i / 40.0); L.push_back({At.x, At.y, FMath::Max(0.0, Shared.World->land.Height(At.x, At.y))}); }
+		Lines.push_back(L);
+	}
+	A->Look = MakeSite(Lines, Half, A->bOk);
+	return A;
+}
+
+void ARvWorld::WantSite(const FRvWish* Wish)
+{
+	TSharedPtr<FRvAnswer> Done;
+	while (Answers->Dequeue(Done)) { bAnswering = false; Answered = Done; }
+	if (!Wish) { Wished.Reset(); Answered.Reset(); return; }
+	Wished = *Wish;
+	if (bAnswering || (Answered && Answered->Wish.Same(*Wish) && AnsweredChanges == Changes)) return;
+	bAnswering = true;
+	AnsweredChanges = Changes;
+	UE::Tasks::Launch(TEXT("RvSite"), [Shared = Shared, Answers = Answers, Now = Moment, Wish = *Wish] {
+		if (!Shared->bStop) Answers->Enqueue(Think(*Shared, *Now, Wish));
+	}, UE::Tasks::ETaskPriority::High);
+}
+
+
+/** What lives near the camera. Found again when the camera has moved, or when something was built. */
+namespace
+{
+struct FRvLifeCell { std::vector<art::Herd> Herds; std::shared_ptr<std::vector<uint8>> Blocked; };
+struct FRvLifeFound { NetworkPtr Roads; std::vector<art::Pavement> Walks, Rides; std::vector<FVector2D> WalkAt, RideAt; std::vector<art::Gathering> Squares; };
+struct FRvLife
+{
+	UE::Tasks::TTask<TSharedPtr<FRvLifeFound>> Finding;
+	NetworkPtr Held; ///< The network of the edges that the pavements point to.
+	const void* Net = nullptr;
+	FVector2D At = FVector2D(1e9, 1e9);
+	bool bNight = false;
+	std::vector<art::Pavement> Walks, Rides;
+	std::vector<FVector2D> WalkAt, RideAt;
+	std::vector<art::Gathering> Squares;
+	TMap<FIntPoint, FRvLifeCell> Cells;
+};
+FRvLife GLife;
+int32 GLifePeople = -1, GLifeAnimals = -1;
+}
+
+void ARvWorld::AddLife(double Seconds)
+{
+	if (GLifePeople < 0)
+	{
+		GLifePeople = 100; GLifeAnimals = 40;
+		FParse::Value(FCommandLine::Get(), TEXT("RvPeople="), GLifePeople);
+		FParse::Value(FCommandLine::Get(), TEXT("RvAnimals="), GLifeAnimals);
+	}
+	if (!Moment || !Moment->Net || !Moment->Map || (GLifePeople <= 0 && GLifeAnimals <= 0)) return;
+	const Terrain& Ground = Land();
+	const double High = ViewPoint.Z - Ground.Height(ViewPoint.X, ViewPoint.Y);
+	if (High > 420) return;
+	const Network& Net = *Moment->Net;
+	const FVector2D Eye(ViewPoint.X, ViewPoint.Y);
+	const bool bNight = Darkness(Light, Sky) > 0.6;
+	const art::LifeLand Climate = art::LifeLand(FMath::Min(int32(Moment->Map->Choices().climate), 3));
+
+	if (GLife.Net != &Net || bNight != GLife.bNight) GLife.Cells.Empty();
+	/* The search runs beside the frames, and its answer is taken when it is ready. */
+	if (GLife.Finding.IsValid() && GLife.Finding.IsCompleted())
+	{
+		const TSharedPtr<FRvLifeFound> Found = GLife.Finding.GetResult();
+		GLife.Finding = {};
+		if (Found && Found->Roads.get() == &Net) { GLife.Walks = MoveTemp(Found->Walks); GLife.Rides = MoveTemp(Found->Rides); GLife.WalkAt = MoveTemp(Found->WalkAt); GLife.RideAt = MoveTemp(Found->RideAt); GLife.Squares = MoveTemp(Found->Squares); GLife.Held = Found->Roads; }
+	}
+	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != &Net || FVector2D::Distance(GLife.At, Eye) > 30))
+	{
+		GLife.Net = &Net; GLife.At = Eye;
+		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Layout = Moment->Layout, Eye] {
+		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
+		Out->Roads = Roads;
+		TSet<uint32> WithStop;
+		if (Layout) for (const auto& [Id, B] : Layout->berths) WithStop.Add(B.edge);
+		constexpr double REACH = 190, ENDS = 12;
+		for (const uint32 Id : Roads->Near(Eye.X - REACH, Eye.Y - REACH, Eye.X + REACH, Eye.Y + REACH))
+		{
+			const Edge* E = Roads->GetEdge(Id);
+			if (!E || E->kind != Kind::Road || E->Length() < 2 * ENDS + 15 || !E->leaves.empty() || WithStop.Contains(Id)) continue;
+			const RoadSpec& Spec = SpecOf(E->road);
+			const bool bPath = E->road == RoadKind::Footpath, bCycle = E->road == RoadKind::Cyclepath;
+			if (!bPath && !bCycle && (!Spec.Paved() || Spec.side < 1.3)) continue;
+			if (!Roads->MeetsOf(Id).empty()) continue;
+			const double Long = E->Length() - 2 * ENDS;
+			const Vec2 Mid = E->path.At(E->Length() / 2);
+			if (FVector2D::Distance(FVector2D(Mid.x, Mid.y), Eye) > REACH + Long / 2) continue;
+			/* More people where more houses stand. */
+			int32 Houses = 0;
+			if (Homes) Houses = int32(Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size());
+			const double Each = Houses >= 14 ? 9 : Houses >= 6 ? 6 : Houses >= 1 ? 3 : 0.7;
+			for (const double Side : {-1.0, 1.0})
+			{
+				if ((bPath || bCycle) && Side > 0) continue;
+				art::Pavement P;
+				P.length = Long;
+				P.seed = uint64(Id) * 2 + (Side > 0 ? 1 : 0);
+				const double Off = bPath || bCycle ? 0 : Spec.half, Up = bPath || bCycle ? 0.02 : Spec.kerb;
+				P.along = [E, Side, Off, Up, ENDS](double S) {
+					/* y of the frame is against the edge on its left side, so there the distance counts back. Or people walk backwards. */
+					const double Where = FMath::Clamp(Side > 0 ? E->Length() - ENDS - S : ENDS + S, 0.0, E->Length());
+					const Vec2 D = E->path.Direction(Where), Away = D.Left() * Side, Q = E->path.At(Where) + Away * Off;
+					art::Frame F;
+					F.o = {Q.x, Q.y, E->Z(Where) + Up};
+					F.x = {Away.x, Away.y, 0};
+					F.y = {-Away.y, Away.x, 0};
+					return F;
+				};
+				if (bCycle) { P.from = -1; P.to = 1; P.people = FMath::CeilToInt(Long / 100 * 2.5); Out->Rides.push_back(P); Out->RideAt.push_back(FVector2D(Mid.x, Mid.y)); continue; }
+				if (bPath) { P.from = -0.8; P.to = 0.8; }
+				else { P.from = FMath::Min(0.9, Spec.side * 0.4); P.to = FMath::Max(P.from + 0.4, Spec.side - 0.4); }
+				P.people = FMath::CeilToInt(Long / 100 * Each);
+				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
+			}
+		}
+		/* Squares and parks of the towns. */
+		if (Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - REACH, Eye.Y - REACH}, {Eye.X + REACH, Eye.Y + REACH}))
+		{
+			if (H->kind != BuildingKind::Square && H->kind != BuildingKind::Park) continue;
+			art::Gathering Sq;
+			Sq.middle = {H->p.x, H->p.y, H->p.z};
+			Sq.radius = FMath::Clamp(FMath::Min(H->width, H->depth) / 2 - 1.5, 3.0, 14.0);
+			Sq.people = H->kind == BuildingKind::Square ? 9 : 6;
+			Sq.seed = H->id;
+			/* The middle has a fountain, a statue or a bandstand. */
+			Sq.free = [M = Sq.middle](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 9; };
+			Out->Squares.push_back(Sq);
+		}
+		return Out;
+		});
+	}
+	if (GLife.Held.get() != &Net) { GLife.Walks.clear(); GLife.Rides.clear(); GLife.WalkAt.clear(); GLife.RideAt.clear(); GLife.Squares.clear(); GLife.Held = nullptr; }
+
+	art::LifeView View;
+	View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z};
+	View.seconds = Seconds;
+	View.rain = Sky.rain;
+	View.year = Moment->Date.year;
+	const double Hour = Light.hour;
+	const double Out = (Hour >= 8 && Hour < 19 ? 1.0 : Hour >= 6 && Hour < 23 ? 0.4 : 0.06) * (Sky.rain > 0.6 ? 0.5 : 1.0);
+	View.busy = [Out](double) { return Out; };
+	std::vector<art::Placement> Parts;
+
+	if (GLifePeople > 0 && High < 150)
+	{
+		View.far = 140;
+		/* The nearest first, until there are enough. A person is about ten pieces. */
+		const size_t Most = size_t(GLifePeople) * 10;
+		TArray<TPair<double, int32>> Order;
+		for (size_t i = 0; i < GLife.Walks.size(); i++) Order.Add({FVector2D::Distance(GLife.WalkAt[i], Eye), int32(i)});
+		Order.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		/* With -RvLifeCheck: do the pieces of the walkers look where they go? Once, for each stretch nearby. */
+		static bool bCheck = FParse::Param(FCommandLine::Get(), TEXT("RvLifeCheck"));
+		if (bCheck && !Order.IsEmpty())
+		{
+			bCheck = false;
+			for (const auto& [Far, i] : Order)
+			{
+				std::vector<art::Placement> A, B;
+				art::LifeView Later = View;
+				Later.seconds += 0.2;
+				art::PoseWalkers(GLife.Walks[i], View, A);
+				art::PoseWalkers(GLife.Walks[i], Later, B);
+				int32 Right = 0, Wrong = 0;
+				if (A.size() == B.size()) for (size_t k = 0; k < A.size(); k++)
+				{
+					const art::V3 D{B[k].frame.o.x - A[k].frame.o.x, B[k].frame.o.y - A[k].frame.o.y, 0};
+					const double Long = FMath::Sqrt(D.x * D.x + D.y * D.y);
+					if (A[k].piece != B[k].piece || Long < 0.15 || Long > 0.5) continue;
+					(D.x * A[k].frame.x.x + D.y * A[k].frame.x.y > 0 ? Right : Wrong)++;
+				}
+				UE_LOG(LogTemp, Display, TEXT("Riverfold life: stretch %llu (side %d), %d pieces: %d look where they go, %d look back"), GLife.Walks[i].seed / 2, int32(GLife.Walks[i].seed % 2), int32(A.size()), Right, Wrong);
+			}
+		}
+		for (const art::Gathering& Sq : GLife.Squares) if (Parts.size() < Most) art::PoseGathering(Sq, View, Parts);
+		for (const auto& [Far, i] : Order) { if (Parts.size() >= Most) break; art::PoseWalkers(GLife.Walks[i], View, Parts); }
+		for (size_t i = 0; i < GLife.Rides.size() && Parts.size() < Most; i++) art::PoseCyclists(GLife.Rides[i], View, Parts);
+		for (const art::Placement& Q : Parts) if (Q.piece >= 0) Loose.Add(Q);
+	}
+
+	if (GLifeAnimals > 0)
+	{
+		Parts.clear();
+		if (GLife.Cells.Num() > 600) GLife.Cells.Empty();
+		GLife.bNight = bNight;
+		const double CELL = art::LIFE_CELL;
+		const int32 Cx = FMath::FloorToInt(Eye.X / CELL), Cy = FMath::FloorToInt(Eye.Y / CELL);
+		int32 Animals = 0;
+		bool bMadeCell = false; ///< One new square in a frame, so that a fast flight stays smooth.
+		for (int32 Ring = 0; Ring <= 5 && Animals < GLifeAnimals; Ring++) for (int32 Dy = -Ring; Dy <= Ring; Dy++) for (int32 Dx = -Ring; Dx <= Ring; Dx++)
+		{
+			if (FMath::Max(FMath::Abs(Dx), FMath::Abs(Dy)) != Ring || Animals >= GLifeAnimals) continue;
+			const FIntPoint Key(Cx + Dx, Cy + Dy);
+			FRvLifeCell* Cell = GLife.Cells.Find(Key);
+			if (!Cell)
+			{
+				if (bMadeCell) continue;
+				bMadeCell = true;
+				Cell = &GLife.Cells.Add(Key);
+				const Vec2 Low{Key.X * CELL, Key.Y * CELL}, Top{Low.x + CELL, Low.y + CELL};
+				if (!Moment->Map->Inside(Low.x + CELL / 2, Low.y + CELL / 2, CELL)) continue;
+				/* What may not be walked on, in squares of 4 m: water, roads, tracks and houses. */
+				constexpr int32 N = 32;
+				auto Blocked = std::make_shared<std::vector<uint8>>(N * N, 0);
+				int32 Wet = 0;
+				for (int32 y = 0; y < N; y++) for (int32 x = 0; x < N; x++) if (Ground.Water(Low.x + (x + 0.5) * 4, Low.y + (y + 0.5) * 4) != Terrain::NO_WATER) { (*Blocked)[y * N + x] = 2; Wet++; }
+				auto Mark = [&](Vec2 P, double R) {
+					for (int32 y = FMath::Max(0, FMath::FloorToInt((P.y - R - Low.y) / 4)); y <= FMath::Min(N - 1, FMath::FloorToInt((P.y + R - Low.y) / 4)); y++)
+						for (int32 x = FMath::Max(0, FMath::FloorToInt((P.x - R - Low.x) / 4)); x <= FMath::Min(N - 1, FMath::FloorToInt((P.x + R - Low.x) / 4)); x++) if (!(*Blocked)[y * N + x]) (*Blocked)[y * N + x] = 1;
+				};
+				for (const uint32 Id : Net.Near(Low.x, Low.y, Top.x, Top.y)) if (const Edge* E = Net.GetEdge(Id))
+					for (double s = 0; s <= E->Length(); s += 4) Mark(E->path.At(s), 7);
+				int32 Houses = 0;
+				if (Moment->Homes) for (const BuildingPtr& H : Moment->Homes->Near(Low, Top)) { Mark(H->p.XY(), FMath::Max(H->width, H->depth) * 0.6); Houses++; }
+				art::LifeSpot Spot;
+				Spot.water = double(Wet) / (N * N);
+				Spot.houses = FMath::Min(1.0, Houses / 25.0);
+				Spot.trees = Moment->Trees ? FMath::Min(1.0, Moment->Trees->In(Low, Top).size() / 160.0) : 0;
+				Spot.dry = Climate == art::LifeLand::South && Spot.trees < 0.1 ? 0.6 : 0;
+				Spot.land = Climate;
+				Spot.night = bNight;
+				Cell->Blocked = Blocked;
+				for (art::Herd H : art::AnimalsIn(Key.X, Key.Y, Spot))
+				{
+					const bool bSwims = H.kind == art::Animal::Ducks || H.kind == art::Animal::Swans;
+					auto Is = [Blocked, Low](double x, double y) { const int32 X = FMath::FloorToInt((x - Low.x) / 4), Y = FMath::FloorToInt((y - Low.y) / 4); return X < 0 || Y < 0 || X >= 32 || Y >= 32 ? uint8(1) : (*Blocked)[Y * 32 + X]; };
+					if (bSwims) H.free = [Is](double x, double y) { return Is(x, y) == 2 && Is(x + 3, y) == 2 && Is(x - 3, y) == 2 && Is(x, y + 3) == 2 && Is(x, y - 3) == 2; };
+					else H.free = [Is](double x, double y) { return Is(x, y) == 0; };
+					if (!H.free(H.middle.x, H.middle.y)) continue;
+					const double Water = Ground.Water(H.middle.x, H.middle.y);
+					H.middle.z = bSwims && Water != Terrain::NO_WATER ? Water : Ground.Height(H.middle.x, H.middle.y);
+					H.ground = [this](double x, double y) { return Land().Height(x, y); };
+					H.land = Climate;
+					Cell->Herds.push_back(H);
+				}
+			}
+			for (const art::Herd& H : Cell->Herds)
+			{
+				if (H.kind == art::Animal::Butterflies && Sky.rain > 0.25) continue;
+				const bool bFlies = H.kind == art::Animal::Gulls || H.kind == art::Animal::Swallows || H.kind == art::Animal::Crows || H.kind == art::Animal::Parrots;
+				View.far = H.kind == art::Animal::Geese ? 600 : bFlies ? 300 : 140;
+				if (!bFlies && H.kind != art::Animal::Geese && High > 150) continue;
+				if (FVector2D::Distance(FVector2D(H.middle.x, H.middle.y), Eye) > View.far + H.radius) continue;
+				const size_t Before = Parts.size();
+				art::PoseAnimals(H, View, Parts);
+				if (Parts.size() > Before) Animals += H.count;
+			}
+		}
+		for (const art::Placement& Q : Parts) if (Q.piece >= 0) Loose.Add(Q);
+	}
+}

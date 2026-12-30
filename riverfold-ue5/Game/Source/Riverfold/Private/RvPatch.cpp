@@ -35,14 +35,16 @@ TSharedPtr<FRvGpuMesh> FRvGpuMesh::Make(const FRvMesh& M, TSharedPtr<FRvTriangle
 	});
 	const int32 Count = M.Positions.Num();
 	G->Positions.Init(M.Positions, false);
-	G->Tangents.SetUseFullPrecisionUVs(true);
-	G->Tangents.Init(Count, 1, false);
+	const bool bMore = M.More.Num() > 0;
+	G->Tangents.SetUseFullPrecisionUVs(!bMore);
+	G->Tangents.Init(Count, bMore ? 3 : 1, false);
 	for (int32 i = 0; i < Count; i++)
 	{
 		const FVector3f N = M.Normals[i];
 		const FVector3f X = (FVector3f(1, 0, 0) - N * N.X).GetSafeNormal(1e-6f, FVector3f(0, 1, 0));
 		G->Tangents.SetVertexTangents(i, X, FVector3f::CrossProduct(N, X), N);
 		G->Tangents.SetVertexUV(i, 0, M.UVs[i]);
+		if (bMore) { G->Tangents.SetVertexUV(i, 1, FVector2f(M.More[i].X, M.More[i].Y)); G->Tangents.SetVertexUV(i, 2, FVector2f(M.More[i].Z, M.More[i].W)); }
 	}
 	G->Colours.InitFromColorArray(M.Colours.GetData(), Count, sizeof(FColor), false);
 	G->Box = M.Box;
