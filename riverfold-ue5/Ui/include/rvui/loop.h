@@ -143,7 +143,15 @@ private:
 		uint8_t company = 1;
 		bool tell = false;
 	};
-	struct Writing { std::thread thread; std::atomic<bool> over = false; Write what; std::string problem; };
+	struct Writing {
+		std::thread thread;
+		std::atomic<bool> over = false;
+		Write what;
+		std::string problem;
+		std::vector<SavedGame> found;      ///< All saved games after it, read by the same thread: with many of them, or a virus scanner, that takes longer than a picture may.
+		bool listed = false;               ///< It got that far.
+		bool stale = false;                ///< Something in the folder changed meanwhile. Only for the thread of the game.
+	};
 
 	Setup setup;
 	std::vector<SavedGame> saves;

@@ -103,7 +103,7 @@ static const std::vector<int32>& KeptNews(const std::vector<int32>* New = nullpt
 		FString Text;
 		for (const int32 Is : Kept) Text += FString::Printf(TEXT("%d "), Is);
 		GConfig->SetString(TEXT("Riverfold"), TEXT("NewsWish"), *Text, GGameUserSettingsIni);
-		GConfig->Flush(false, GGameUserSettingsIni);
+		RvKeepSoon();
 	}
 	if (!bRead)
 	{

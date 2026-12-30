@@ -1365,6 +1365,7 @@ void ARvPlayer::Tick(float Delta)
 	Super::Tick(Delta);
 	const FRvSlow Slow(TEXT("player"));
 	const FRvSpend Spend(rvui::Cost::Player);
+	RvKeepWhenQuiet();
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = false;

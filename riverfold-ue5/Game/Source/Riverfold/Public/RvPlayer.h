@@ -49,6 +49,8 @@ enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCa
 extern rvui::Taste GRvTaste; extern rvui::Frames GRvFrames; /* Where the player left the windows: kept with the settings. */ rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
+void RvKeepSoon();                       ///< The settings that GConfig holds go to the disk a moment after the last change.
+void RvKeepWhenQuiet();                  ///< In every frame: writes them when that moment has come.
 void RvBestIsDue();                              ///< The game has just ended: its result goes into the list of the best ones.
 void RvReadScreen(); void RvShowScreen();       ///< What the player chose for the screen: RvScreen.cpp.
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.

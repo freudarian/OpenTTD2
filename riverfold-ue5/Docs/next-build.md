@@ -236,9 +236,9 @@ What still reads or writes a file on the thread of the game, looked up on 2026-1
 
 | What | When | |
 | --- | --- | --- |
-| The settings (`RvKeepLoud`, `KeepNews`: `GConfig->Flush`) | when a setting, a key or the place of a window changes | for 35: another thread |
-| The list of saved games (`GameLoop`, reads the folder) | after a save, also the one of every ten minutes | for 35: another thread |
-| A song of the game (`LoadObject`) | when it begins; `slow.txt` names it "beginning of a song" | for 35: ask for it early |
+| The settings (`RvKeepLoud`, `KeepNews`: `GConfig->Flush`) | from 35 on 1.5 seconds after the last change (`RvKeepSoon`), and when the game closes. `slow.txt` names it "writing of the settings" | one file instead of many; if it still shows up, another thread |
+| The list of saved games (`GameLoop`, reads the folder) | before 35 after each save, also the one of every ten minutes. Now the thread that saves reads the list as well; only deleting and renaming in the window with saved games still wait for it | done |
+| A song of the game (`LoadObject`) | when it begins; `slow.txt` names it "beginning of a song" | first look whether it ever shows up: the test flights run with `-nosound` |
 | The report file (`BlackBox`) | each click that builds, and once in a minute. The file stays open, so a line costs little. On purpose at once: the last line must be there after a crash | stays |
 | Best results of the games with faces, a player's name, `Console.txt` | rarely, or only with the tools for makers | stays |
 
