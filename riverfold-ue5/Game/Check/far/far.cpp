@@ -22,6 +22,7 @@ using namespace rv;
 /* Without a player and without add-ons. */
 std::atomic<uint8> GRvCompany{0}, GRvSeat{0};
 int32 RvOwnPiece(rv::Good, int32) { return 0; }
+FRvOwnSize RvOwnSize(int32) { return {}; }
 rv::art::Placement RvOwnAt(int32, const rv::art::Frame&, const rv::art::V3&) { return {}; }
 static void Threads(int count, const std::function<void(int)>& work) { std::atomic<int> next{0}; std::vector<std::thread> all; for (int t = 0; t < 4; t++) all.emplace_back([&] { for (int i; (i = next++) < count;) work(i); }); for (auto& t : all) t.join(); }
 static std::map<const FRvGpuMesh*, FRvMesh> Meshes; static std::mutex KeptLock;

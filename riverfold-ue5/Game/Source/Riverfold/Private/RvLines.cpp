@@ -1,6 +1,7 @@
 #include "RvLines.h"
 #include "RvHomes.h"
 #include "RvNear.h"
+#include "RvOwn.h"
 #include "rvui/wash.h"
 
 using namespace rv;
@@ -399,7 +400,7 @@ static void AddTrack(const Edge& E, bool bOpenA, bool bOpenB, FStrip& Bed, FStri
 			if (i > 0 && !bGap) for (uint32 k : {0u, 2u, 4u}) Rails.Quad(Q + k - 12, Q + k, Q + k + 1, Q + k - 11);
 		}
 	}
-	const int32 Rows = bRails ? FMath::Max(1, FMath::RoundToInt(E.Length() / 0.65)) : 0;
+	const int32 Rows = bRails && !RvOwnPiece(Good::Track, int32(E.rail)) ? FMath::Max(1, FMath::RoundToInt(E.Length() / 0.65)) : 0;
 	for (int32 i = 0; i < Rows; i++)
 	{
 		const double S = (i + 0.5) * E.Length() / Rows;

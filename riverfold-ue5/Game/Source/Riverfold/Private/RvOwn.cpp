@@ -34,11 +34,19 @@ namespace
 {
 	constexpr int32 KINDS = int32(Good::COUNT), NUMBERS = 4096;
 	std::atomic<int16> GOwn[KINDS][NUMBERS];
+	std::atomic<float> GSizes[rvui::MOST_MODELS][4]; ///< In the order of FRvOwnSize. They stand here before GOwn names the piece.
 	static_assert(RV_PIECES < 32767);
 
 	void ForgetPieces() { for (auto& Kind : GOwn) for (std::atomic<int16>& Is : Kind) Is.store(0, std::memory_order_relaxed); }
 }
 int32 RvOwnPiece(Good What, int32 Number) { return int32(What) < KINDS && Number >= 0 && Number < NUMBERS ? GOwn[int32(What)][Number].load(std::memory_order_acquire) : 0; }
+FRvOwnSize RvOwnSize(int32 Piece)
+{
+	const int32 i = Piece - art::piece::COUNT;
+	if (i < 0 || i >= rvui::MOST_MODELS) return {};
+	const auto Of = [i](int32 k) { return double(GSizes[i][k].load(std::memory_order_relaxed)); };
+	return {Of(0), Of(1), Of(2), Of(3)};
+}
 art::Placement RvOwnAt(int32 Piece, const art::Frame& Frame, const art::V3& Company)
 {
 	art::Placement P;
@@ -266,11 +274,15 @@ void ARvWorld::UpdateOwn()
 		if (PieceMeshes.Num() >= RV_PIECES) return;
 		UStaticMesh* Mesh = MeshOf(this, S, ArtMaterial, OwnMaterial ? OwnMaterial.Get() : ArtMaterial.Get());
 		const int32 Piece = PieceMeshes.Add(Mesh);
+		const FVector3f Size = (S.Box.Max - S.Box.Min) / 100;
+		const float Sizes[] = {Size.X, Size.Y, S.Box.Min.Z / 100, S.Box.Max.Z / 100};
+		if (const int32 i = Piece - art::piece::COUNT; i >= 0 && i < rvui::MOST_MODELS) for (int32 k = 0; k < 4; k++) GSizes[i][k].store(Sizes[k], std::memory_order_relaxed);
 		for (const TPair<Good, int32>& Is : S.Shows)
 		{
 			if (int32(Is.Key) >= KINDS || Is.Value < 0 || Is.Value >= NUMBERS) continue;
 			GOwn[int32(Is.Key)][Is.Value].store(int16(Piece), std::memory_order_release);
-			bOwnStands |= Is.Key == Good::House || Is.Key == Good::Industry || Is.Key == Good::Object;
+			bOwnStands |= Is.Key == Good::House || Is.Key == Good::Industry || Is.Key == Good::Object || Is.Key == Good::Station || Is.Key == Good::Bridge || Is.Key == Good::Track;
+			bOwnLaid |= Is.Key == Good::Track;
 		}
 		return;
 	}
@@ -278,7 +290,8 @@ void ARvWorld::UpdateOwn()
 	UE_LOG(LogTemp, Display, TEXT("Riverfold add-ons: %d models, %d sounds, %d files not used"), OwnRead->Shapes.Num(), OwnRead->Tones.Num(), OwnRead->Left.Num());
 	/* What stands there already is put together again. */
 	if (bOwnStands) for (auto& [Key, C] : HomeCells) C.Wanted++;
-	bOwnStands = false;
+	if (bOwnLaid) for (auto& [Key, C] : LineCells) C.Wanted++; // Without the sleepers of the game.
+	bOwnStands = bOwnLaid = false;
 	OwnRead.Reset(); OwnReading = {}; OwnShown = 0;
 }
 void ARvWorld::EndOwn()

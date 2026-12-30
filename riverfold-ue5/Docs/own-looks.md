@@ -1,6 +1,6 @@
 # Own models and sounds for add-ons
 
-An add-on can bring models and sounds in files. [add-ons.md](add-ons.md) explains the text around them. The example is [AddOns/toy-box](../AddOns/toy-box/addon.txt): a bus, a cottage, a tower for the landscape, a station, a bridge, a track and two sounds, made by `Scripts/toy_box.py`. The reader (`Ui/src/own.cpp`) is tested without Unreal. The part that shows and plays them is `RvOwn.cpp`. **Stations, bridges and tracks are checked and laid along the line, but the game does not show them yet**: see the end.
+An add-on can bring models and sounds in files. [add-ons.md](add-ons.md) explains the text around them. The example is [AddOns/toy-box](../AddOns/toy-box/addon.txt): a bus, a cottage, a tower for the landscape, a station, a bridge, a track and two sounds, made by `Scripts/toy_box.py`. The reader (`Ui/src/own.cpp`) is tested without Unreal. The part that shows and plays them is `RvOwn.cpp`. **Its part for stations, bridges and tracks was never built in Unreal**: see the end.
 
 ```
 file sound whistle sounds/whistle.ogg        plays instead of the sound `whistle`
@@ -80,11 +80,14 @@ A guest gets the files from the host, but only after a click on "Get them", whic
 - Unreal unpacks the `.ogg` (`FVorbisAudioInfo`). Without the two lines about Vorbis in `Riverfold.Build.cs` only `.wav` plays.
 - `-RvNoOwnLooks` and `-RvNoOwnSounds` turn them off.
 
-### Still to connect: stations, bridges and tracks
+### Stations, bridges and tracks in the game
 
-`LoadOwn` already gives their models, and `RvOwnPiece` their numbers. Nothing asks for them yet. Everything below is only for a piece above 0, and turns to the left as all models do.
+Written for version 37, **never built in Unreal**.
 
-- **Station**, where the game calls `BuildStation`: put `RvOwnAt(piece, frame, company)` instead, with `StationArt::floor` added to the height of the frame.
-- **Bridge**, `AddBridges`: fill `BridgeArt::own` with the piece, its length (across the line: y of the model), its lowest point and the colour of the company, and `apart` with `SpecOf(kind).span`. `BuildBridge` does the rest.
-- **Track**, where the sleepers are made: call `art::BuildTies` with the line, the piece and its length (x of the model), leave out the sleepers of the game, and let them vanish at the same distance.
-- The size of a model must be known where these are built, on a worker, so it has to be kept beside `GOwn`. When a model arrives, stations, bridges and tracks of its kind must be made again, as with houses.
+- `FBuilder::AddPlatform` puts the own building instead of `BuildStation`, `AddBridges` fills `BridgeArt::own`, and `AddWay` lays the sleepers with `BuildTies`, while `AddTrack` leaves out those of the game. `RvOwnSize` gives the length that is repeated.
+- When all models of a game are there, homes are put together again as before, and tracks too when one of the models is a track.
+- A part of a bridge that opens for ships keeps the look of the game.
+- Own things lower than 0.7 m end between 1.3 and 1.6 km, as the sleepers of the game do.
+- `OWN=1` in the scene checker (`Game/Check/build.sh`) shows it with pieces of the game as stand-ins.
+
+To check in Unreal: `AddOns/toy-box` in a new game. Build a station with the style "Station of blocks", its door to the street; a bridge of the kind "Bridge of blocks", straight and in a sharp bend (there it is an iron bridge); and the track "Painted track", with a switch and a level crossing. Then fly low along a long line of that track and compare the frame time with plain track: `-RvNoOwnLooks` shows the same world without them.

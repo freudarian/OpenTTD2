@@ -9,7 +9,11 @@
 #include <fstream>
 #include <thread>
 using namespace rv;
-std::atomic<uint8> GRvCompany{0}, GRvSeat{0}; int32 RvOwnPiece(rv::Good, int32) { return 0; } rv::art::Placement RvOwnAt(int32, const rv::art::Frame&, const rv::art::V3&) { return {}; } // Without a player and add-ons.
+std::atomic<uint8> GRvCompany{0}, GRvSeat{0}; // Without a player.
+/* Without add-ons. With OWN=1 pieces of the game stand in for theirs: planks as sleepers, a railing as the side of a bridge, and a silo as station. */
+int32 RvOwnPiece(rv::Good What, int32) { static const bool bOwn = std::getenv("OWN"); return !bOwn ? 0 : What == Good::Track ? art::piece::CROSS_PLANKS : What == Good::Bridge ? art::piece::RAIL_TIMBER : What == Good::Station ? art::piece::SILO : 0; }
+FRvOwnSize RvOwnSize(int32 Piece) { return Piece == art::piece::RAIL_TIMBER ? FRvOwnSize{0.2, 2, -0.5, 1.2} : FRvOwnSize{2, 2, -0.2, 0}; }
+rv::art::Placement RvOwnAt(int32 Piece, const rv::art::Frame& Frame, const rv::art::V3& Company) { rv::art::Placement P; P.piece = Piece; P.frame = Frame; P.tint = Company; return P; }
 static void Threads(int count, const std::function<void(int)>& work) { std::atomic<int> next{0}; std::vector<std::thread> all; for (int t = 0; t < 8; t++) all.emplace_back([&] { for (int i; (i = next++) < count;) work(i); }); for (auto& t : all) t.join(); }
 static std::map<const FRvGpuMesh*, FRvMesh> Meshes; static std::mutex KeptLock;
 TSharedPtr<FRvGpuMesh> FRvGpuMesh::Make(const FRvMesh& M, TSharedPtr<FRvTriangles>) { TSharedPtr<FRvGpuMesh> G(new FRvGpuMesh); std::lock_guard L(KeptLock); Meshes[G.Get()] = M; return G; }
@@ -155,7 +159,7 @@ int main(int argc, char** argv)
 		double w = Terrain::NO_WATER; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) w = std::max(w, W->land.Water(X + (i + .5 + a) * S, Y + (j + .5 + b) * S)); if (w != Terrain::NO_WATER) { art::Paint q; q.rgb = art::Rgb(0x3F7F8C); q.rough = .15; if (std::getenv("SNOW")) q.surface = art::Surface::Glass; auto c = [&](int a, int b) { double sum = 0, n = 0; for (int k = -2; k <= 2; k++) for (int l = -2; l <= 2; l++) if (const double h = W->land.Water(X + (a + k) * S, Y + (b + l) * S); h != Terrain::NO_WATER) sum += h, n++; return art::V3{a * S, b * S, (n ? sum / n : w) - Z0}; }; Body.Quad(c(i, j), c(i + 1, j), c(i + 1, j + 1), c(i, j + 1), q); } }
 	const FVector Zero(X * 100, Y * 100, 0); TArray<uint32> Edges, Nodes;
 	FRvHomesWanted Q; Q.Now = M; Q.Square = FBox2D(FVector2D(X - R, Y - R), FVector2D(X + R, Y + R)); auto Inside = [&](Vec2 p) { return std::abs(p.x - X) < R && std::abs(p.y - Y) < R; };
-	for (uint32 Id : M->Net->Near(X - R, Y - R, X + R, Y + R)) { const Edge* E = M->Net->GetEdge(Id); Edges.Add(Id); Nodes.AddUnique(E->a); Nodes.AddUnique(E->b); if (std::any_of(E->bridge.begin(), E->bridge.end(), [](uint8 b) { return b != 0; })) Q.Spans.Add(Id); if (E->kind == Kind::Road && (E->tram || !SpecOf(E->road).cars)) Q.Trams.Add(Id); if (E->kind == Kind::Track && E->rail != Rail::Plain) Q.Ways.Add(Id); if (E->kind == Kind::Canal) Q.Canals.Add(Id); }
+	for (uint32 Id : M->Net->Near(X - R, Y - R, X + R, Y + R)) { const Edge* E = M->Net->GetEdge(Id); Edges.Add(Id); Nodes.AddUnique(E->a); Nodes.AddUnique(E->b); if (std::any_of(E->bridge.begin(), E->bridge.end(), [](uint8 b) { return b != 0; })) Q.Spans.Add(Id); if (E->kind == Kind::Road && (E->tram || !SpecOf(E->road).cars)) Q.Trams.Add(Id); if (E->kind == Kind::Track && (E->rail != Rail::Plain || std::getenv("OWN"))) Q.Ways.Add(Id); if (E->kind == Kind::Canal) Q.Canals.Add(Id); }
 	for (auto& [Id, S2] : M->Layout->slabs) if (Inside(S2.At(S2.Length() / 2).XY())) Q.Slabs.Add(Id); for (auto& [Id, D] : M->Rails->depots) if (Inside(D.p.XY())) Q.Depots.Add(Id); for (auto& [Id, D] : M->Lanes->streets->yards) if (Inside(D.p.XY())) Q.Yards.Add(Id); for (auto& [Id, D] : M->Harbours->yards) if (Inside(D.p)) Q.Shipyards.Add(Id);
 	for (auto& [Id, B] : M->Layout->berths) if (!B.yard && !B.line.empty() && (B.kind == StopKind::Bus || B.kind == StopKind::Truck) && Inside(B.line[B.line.size() / 2])) Q.Stops.Add(Id); for (auto& S2 : *M->Sites) if (Inside(S2->Middle())) Q.Sites.Add(S2);
 	const FRvLines L = MakeLines(W->land, *M->Net, Edges, Nodes, Zero); for (int i = 0; i < RvParts; i++) if (i != RvVerge && i != RvShoulder) Mesh(L.Parts[i], Zero, i);

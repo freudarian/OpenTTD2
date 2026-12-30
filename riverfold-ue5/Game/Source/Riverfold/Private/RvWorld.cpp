@@ -1,5 +1,6 @@
 #include "RvWorld.h"
 #include "RvNear.h"
+#include "RvOwn.h"
 #include "RvPlayer.h"
 #include "RvEvening.h"
 #include "rvui/places.h"
@@ -1225,6 +1226,7 @@ void ARvWorld::FollowNetwork()
 		static const Network Nothing;
 		const Network& Old = ShownNet ? *ShownNet : Nothing;
 		bool bCanals = false;
+		const bool bOwnPlain = !rv::Goods().from[size_t(Good::Track)][0].picture.empty(); // An add-on may bring other sleepers for plain track too.
 		auto Cell = [&](Vec2 P) -> FRvLineCell& { FRvLineCell& C = LineCells.FindOrAdd(LineCell(P)); C.Wanted++; return C; };
 		auto Middle = [](const Edge& E) { return E.line[E.line.size() / 2]; };
 		for (uint32 i = 1; i < FMath::Max(Old.nodes.size(), Now->nodes.size()); i++)
@@ -1251,7 +1253,7 @@ void ARvWorld::FollowNetwork()
 			auto Rails = [](const Edge* Of) { return Of && Of->kind == Kind::Road && (Of->tram || !SpecOf(Of->road).cars); };
 			if (Rails(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Trams.Remove(i); C.Wanted++; }
 			if (Rails(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Trams.Add(i); C.Wanted++; }
-			auto Fine = [](const Edge* Of) { return Of && Of->kind == Kind::Track && Of->rail != Rail::Plain; };
+			auto Fine = [bOwnPlain](const Edge* Of) { return Of && Of->kind == Kind::Track && (Of->rail != Rail::Plain || bOwnPlain); };
 			if (Fine(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Ways.Remove(i); C.Wanted++; }
 			if (Fine(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Ways.Add(i); C.Wanted++; }
 			/* A new leg makes a switch, which takes away a part of the tracks that were there. */
@@ -1528,7 +1530,12 @@ void ARvWorld::UpdateHomes()
 			{
 				TArray<UInstancedStaticMeshComponent*>& Spares = SparePieces.FindOrAdd(k);
 				UInstancedStaticMeshComponent* New = Spares.Num() ? Spares.Pop(EAllowShrinking::No) : nullptr;
-				if (!New) { New = AddInstances(HomeMesh(C, k), {}); New->SetNumCustomDataFloats(4); }
+				if (!New)
+				{
+					New = AddInstances(HomeMesh(C, k), {});
+					New->SetNumCustomDataFloats(4);
+					if (k >= art::piece::COUNT && RvOwnSize(k).High < 0.7) New->SetCullDistances(130000, 160000); // A track of an add-on ends where the sleepers of the game do.
+				}
 				else if (BareMeshes.Contains(k) && New->GetStaticMesh() != HomeMesh(C, k)) New->SetStaticMesh(HomeMesh(C, k));
 				Part = &C.Parts.Add(k, {New, 0});
 			}

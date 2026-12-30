@@ -1154,6 +1154,14 @@ void FBuilder::AddWay(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
 	const art::Way Way = RvWayOf(*E);
 	if (Way == art::Way::Rails)
 	{
+		/* The sleepers of an add-on. AddTrack leaves out those of the game. */
+		if (const int32 Own = RvOwnPiece(Good::Track, int32(E->rail)))
+		{
+			const uint8 Before = Is;
+			Is = NOTHING_SEEN; // Who looks through wires still sees the track.
+			for (const art::Placement& P : art::BuildTies(Along, 0, Long, Own, RvOwnSize(Own).Along, RvPaint(E->owner), [E](double S) { return !RvInLeaf(*E, S); })) Add(P);
+			Is = Before;
+		}
 		if (LikeOf(E->rail) != Rail::Electric) return;
 		art::WireArt Wires;
 		Wires.along = Along;
@@ -1360,8 +1368,12 @@ void FBuilder::AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, u
 	Art.ground = House.ground;
 	Art.accent = Paint;
 	Art.varied = RvVaried(); Art.clime = Site.clime; Art.dry = Site.dry;
-	const art::TownLook Look = art::BuildStation(Art);
-	AddLook(Look);
+	if (const int32 Own = RvOwnPiece(Good::Station, Style))
+	{
+		Art.frame.o = Art.frame.At({0, 0, Art.floor});
+		Add(RvOwnAt(Own, Art.frame, Paint));
+	}
+	else AddLook(art::BuildStation(Art));
 	if (art::CourtArt Court = CourtOf(S, Now); Court.half > 0)
 	{
 		Court.accent = Paint;
@@ -1439,6 +1451,12 @@ void FBuilder::AddBridges(const Edge& E, const FRvMoment& Now)
 		if (Art.road) Art.half = SpecOf(E.road).half + SpecOf(E.road).side + 0.38;
 		static_assert(int(art::BridgeArt::Style::End) == int(BridgeKind::COUNT));
 		Art.style = art::BridgeArt::Style(LikeOf(E.bridge_kind));
+		if (const int32 Own = RvOwnPiece(Good::Bridge, int32(E.bridge_kind)))
+		{
+			const FRvOwnSize Size = RvOwnSize(Own);
+			Art.own = {Own, Size.Across, Size.Low, RvPaint(E.owner)};
+			Art.apart = SpecOf(E.bridge_kind).span;
+		}
 		Art.along = [&E](double S) {
 			const double T = FMath::Clamp(S, 0.0, E.Length());
 			const Vec2 D = E.path.Direction(T);

@@ -509,7 +509,7 @@ private:
 	TFuture<void> OwnReading;
 	int32 OwnShown = 0;                      ///< Models of it that are shown.
 	uint32 OwnFiles = 0;                     ///< URvEvening::Files when it was read.
-	bool bOwnBegun = false, bOwnStands = false; ///< Stands: some of them belong to houses or industries.
+	bool bOwnBegun = false, bOwnStands = false, bOwnLaid = false; ///< Stands: some of them belong to something that does not move. Laid: to a track.
 	FRvSpeaker* Begin(rv::Sound Sound, const rv::Timbre& Timbre, uint64 Key, bool bOnce, bool bEverywhere, const rv::Vec3& Place);
 	struct FRvTurn { int32 From = 0, To = 0; float T = 1; };
 	TMap<uint32, float> LeafShut;            ///< How far the barriers of each bridge that opens are down.
