@@ -1,5 +1,8 @@
 // Riverfold: whole evenings: the menu, continue, saving, loading, open to others, a guest who leaves, and back to the menu.
 #include "look.h"
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include "rvui/likes.h"
 #include "rvui/loop.h"
 
@@ -723,6 +726,45 @@ static void TestWays()
 
 } // namespace rvui
 
+/** Megabytes that this program has asked for and not given back. 0: this system doesn't tell. The size of the program itself says less: free pieces between others stay with it. */
+static double Holds()
+{
+#ifdef __GLIBC__
+	const struct mallinfo2 m = mallinfo2();
+	return double(m.uordblks + m.hblkhd) / 1e6;
+#else
+	return 0;
+#endif
+}
+/** The same large game again and again, once with a stop halfway and twice with a new world in between: nothing of the old worlds stays. */
+static void TestMany()
+{
+	using namespace rvui;
+	const fs::path folder = Empty("many");
+	fs::create_directories(folder);
+	fs::copy_file(fs::path(DATA) / "version8_rich.save", folder / "rich.riverfold");
+	Seat s(folder);
+	s.g.Start(); Idle(s); s.g.Load("rich"); Idle(s);
+	Check(s.g.From() == "rich", "it opens" + s.All());
+	s.g.QuickSave(); Idle(s);
+	std::vector<double> held;
+	const int times = std::getenv("RV_TIMES") ? std::atoi(std::getenv("RV_TIMES")) : 12;
+	for (int k = 1; k <= times; k++) {
+		Play(s, 60);
+		const uint32_t number = s.g.Number();
+		if (k % 4 == 0 && k < times) { NewWorld n; n.map.seed = 100 + k; n.map.width = n.map.depth = 4; s.g.New(std::move(n)); Check(Idle(s) && s.g.Number() != number, "a new world in between"); continue; }
+		if (k % 4 == 2) s.g.ToMenu();
+		s.g.QuickLoad();
+		if (k % 4 == 3) { for (int i = 0; i < 5; i++) s.Frame(0); s.g.Cancel(); s.g.QuickLoad(); }
+		Check(Idle(s) && s.g.Number() != number && s.g.From() == "quick" && !s.g.InMenu(), "loaded, time " + std::to_string(k));
+		Play(s, 20);
+		held.push_back(Holds());
+	}
+	std::string all;
+	for (const double h : held) all += " " + std::to_string(int(h));
+	Check(held.back() < held[0] * 1.05 + 5, "no old world stays, MB:" + all, held.back() - held[0]);
+}
+
 /** Saved games of older versions: each opens, by "Continue" and from the list, can be played and saved, and its own file is never touched. More of them: RV_OLDER names a folder. */
 static void TestOlder()
 {
@@ -792,7 +834,7 @@ int main(int argc, char **argv)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"ways", TestWays}, {"older", TestOlder}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"ways", TestWays}, {"older", TestOlder}, {"many", TestMany}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

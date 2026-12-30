@@ -292,6 +292,17 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 | Hedges, walls, rows of trees and rails beside roads between towns, wooden houses in the rainforest, street lamps of five eras, harbour cranes and gangways (from the models thread) | [gaps.md](gaps.md); `-RvNoVerges`, `-RvNoHuts`, `-RvNoCranes` | **needs `dev.sh assets`**: 22 new models; what to look at stands in gaps.md |
 | Every window has a button, and so have the things that only a letter key did | see below | the test `ui_reach` presses all buttons of the windows; look at the camera button and at Game |
 | Quicker start and loading | see below | the lines "start:" and "loading" in `Saved/slow.txt` |
+| Ten worlds one after the other, without the mouse: `-RvTest=worlds -RvWorlds=10` | `RvWorldsTest.cpp` | part of `dev.sh version` |
+
+**All checks by themselves: `Scripts/dev.sh version build`.** It makes everything (build, all models, both packages) and then runs the first start of both packages, the flight over the usual world and over a late one, ten worlds in a row, the pictures, the rules and the server. Nobody needs to watch, it takes no mouse, it goes on after a failure, and what needs a step that failed is "not run". Then `Packaged/version/summary.txt` has one page: what failed and the first line that says why, the speeds with those of the run before in brackets, long frames, start and loading, and the memory that each world keeps. While it runs, that page tells how far it is.
+
+- Without the word `build` it takes the packages that are there. A package that was started before has no first start any more, and the summary says so. With `long` also `costs` and `film`, about half an hour more.
+- It does not begin while Riverfold is open, and it never closes that game. When the computer is busy with something else it waits five minutes at most, and then says that the speed is not fair.
+- Not in it, because they take the mouse: `checks`, `newcomer`, `together`, `server` with the game, `first`, `programs`.
+- The script was tried on Linux with made-up programs that build, fail, break and hang. Not yet on Windows.
+- The late world is `Sim/tests/data/version8_rich.save`, copied to the saved games of the tests.
+
+**Read once more for crashes** (30 December 2026): models that are kept or read early, what outlives a world, work on other threads, and the end of the program. No crash was found. Repaired: the landing gear, doors, cranes and traffic lights of one world went on in the next under the same numbers; the clouds could go on with the material of the world before; the list of level beams is emptied for each world; "loading is done in" began to count again while the first view waited for the graphics card. The rules alone keep nothing: 30 worlds in a row end with 0.04 MB more (`ui_evening_many`). What the engine keeps, only `worlds` on the PC can tell.
 
 **Buttons for what only a key did.** Joris could not find the depots behind the letter B, so nothing may have only a key.
 
@@ -310,7 +321,7 @@ Left without a button, on purpose: "Only show the price" (every tool shows its p
 
 | Before | Now | Switch |
 | --- | --- | --- |
-| The world read about 500 models one after the other on the thread of the game, and again for each new or loaded world, because the old level let go of them | `URvEvening` asks for all of them at once when the program starts, they are read beside the saved game, and they are kept | `-RvNoEarly` |
+| The world read about 1,300 models one after the other on the thread of the game, and again for each new or loaded world, because the old level let go of them | `URvEvening` asks for all of them at once when the program starts, they are read beside the saved game, and they are kept | `-RvNoEarly` |
 | Behind the loading picture houses had 1 ms and plants 1.2 ms of a frame, as in play | 12 ms each, and more jobs at once | `-RvNoHurry` |
 | Each world flew past 17 views, because the graphics card must have seen all once | only the first world of the program does; the next show 3 | `-RvAllViews` |
 | Good places for the tests were looked for in every start | only in tests | - |

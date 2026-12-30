@@ -490,6 +490,7 @@ private:
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
 	TSharedPtr<struct FRvTrails> TrailsShown;
+	TSharedPtr<struct FRvMoving> Moving;      ///< Doors, landing gear, cranes, lamps: RvTraffic.cpp.
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People and animals near the camera: RvTraffic.cpp.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.

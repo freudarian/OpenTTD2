@@ -203,9 +203,29 @@ bool ARvWorld::TrainAt(uint32 Id, FVector& Place, FVector& Forward) const
 }
 
 /** Trains, signals and the doors of depots. */
+/** What moves between two steps of the rules, by the numbers of the rules. It goes with its world: in the next one the same numbers are other things. */
+struct FRvMoving
+{
+	struct FLook { double Turns = 0, Gear = 1, Ground = 1, Open = 0; int32 Seen = 0; }; ///< Of a plane.
+	struct FField { uint32 Slab = 0; int32 Hangars = 0; bool bPads = false; FVector2D Middle; art::AirportArt Art; };
+	struct FCranes { double Time = 0, Share = 0; };
+	TMap<uint32, FLook> Looks;
+	int32 Frame = 0;
+	LayoutPtr SeenStops;                   ///< The airports of this layout, as the models want them.
+	TArray<FField> Fields;
+	TMap<uint64, double> Doors, Served;
+	TMap<uint32, FCranes> Working;         ///< For each dock.
+	TMap<uint32, double> CraneTime;        ///< For each ship with cranes of its own.
+	NetworkPtr SeenNet;
+	TArray<TPair<uint32, art::LockArt>> SeenLocks;
+	TMap<uint64, TPair<uint8, double>> Lamps; ///< Of traffic lights: what they showed, and since when.
+};
+
 void ARvWorld::UpdateTraffic(float Delta)
 {
 	Seconds += Delta;
+	if (!Moving) Moving = MakeShared<FRvMoving>();
+	FRvMoving& Kept = *Moving;
 	if (!Moment->Rails) return;
 	const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
 	std::vector<art::Placement> Out;
@@ -409,10 +429,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 	{
 		using EPhase = Plane::Phase;
 		const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
-		struct FLook { double Turns = 0, Gear = 1, Ground = 1, Open = 0; int32 Seen = 0; };
-		static TMap<uint32, FLook> Looks;
-		static int32 Frame = 0;
-		Frame++;
+		using FLook = FRvMoving::FLook;
+		TMap<uint32, FLook>& Looks = Kept.Looks;
+		const int32 Now = ++Kept.Frame;
 		std::vector<art::Placement> Out;
 		TMap<uint32, art::PlaneArt> Arts;
 		auto Towards = [Delta](double& Value, double To, double Seconds) { Value = To > Value ? FMath::Min(To, Value + Delta / Seconds) : FMath::Max(To, Value - Delta / Seconds); };
@@ -429,8 +448,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			const EPhase Phase = EPhase(V.Phase);
 			const bool bAloft = Phase >= EPhase::Flying && Phase <= EPhase::Sinking, bRises = PlaneModels()[V.Model].Rises();
 			FLook& L = Looks.FindOrAdd(V.Id);
-			if (L.Seen != Frame - 1) { L.Gear = bAloft && Phase != EPhase::Landing ? 0 : 1; L.Ground = bAloft ? 0 : 1; L.Open = 0; }
-			L.Seen = Frame;
+			if (L.Seen != Now - 1) { L.Gear = bAloft && Phase != EPhase::Landing ? 0 : 1; L.Ground = bAloft ? 0 : 1; L.Open = 0; }
+			L.Seen = Now;
 			/* Propellers and rotors: fast in the air, slower on the ground, and still at a stand. A helicopter keeps turning while it rolls. */
 			const double Spin = bAloft ? 25 : Phase == EPhase::Parked || Phase == EPhase::Wreck ? 0 : bRises ? 22 : 9 + FMath::Min(16.0, double(V.Speed) * 0.4);
 			L.Turns = FMath::Fmod(L.Turns + Spin * Delta, 2000 * UE_DOUBLE_PI);
@@ -482,11 +501,10 @@ void ARvWorld::UpdateTraffic(float Delta)
 			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
 			if (FMath::FloorToDouble(Seconds / 0.3) != FMath::FloorToDouble((Seconds - Delta) / 0.3)) Puff(K.P + FVector(0, 0, 3), FVector(1.5, 0.6, 3.5), 2.2f, 3.0f, 9, FLinearColor(0.05f, 0.05f, 0.05f, 0.5f));
 		}
-		/* The airports of this layout, as the models want them. */
-		struct FField { uint32 Slab = 0; int32 Hangars = 0; bool bPads = false; FVector2D Middle; art::AirportArt Art; };
-		static LayoutPtr SeenStops;
-		static TArray<FField> Fields;
-		static TMap<uint64, double> Doors, Served;
+		using FField = FRvMoving::FField;
+		LayoutPtr& SeenStops = Kept.SeenStops;
+		TArray<FField>& Fields = Kept.Fields;
+		TMap<uint64, double>&Doors = Kept.Doors, &Served = Kept.Served;
 		if (Moment->Layout != SeenStops)
 		{
 			SeenStops = Moment->Layout;
@@ -541,9 +559,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 		/* Cranes turn above a cargo ship at a quay, and people get a gangway: -RvNoCranes. */
 		static const bool bCranes = RvHas(TEXT("Cranes"));
 		struct FMoored { int32 Side = 1; bool bCranes = false; };
-		struct FCranes { double Time = 0, Share = 0; };
-		static TMap<uint32, FCranes> Working; // For each dock.
-		static TMap<uint32, double> CraneTime; // For each ship with cranes of its own.
+		using FCranes = FRvMoving::FCranes;
+		TMap<uint32, FCranes>& Working = Kept.Working;
+		TMap<uint32, double>& CraneTime = Kept.CraneTime;
 		TMap<uint32, FMoored> AtDock;
 		if (bCranes && Moment->Layout) for (const auto& [Id, S] : Moment->Layout->slabs)
 		{
@@ -619,8 +637,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			for (const art::Placement& Q : Out) Loose.Add(Q);
 		}
 		/* The gates of all locks. A lock without ships rests with closed gates. */
-		static NetworkPtr SeenNet;
-		static TArray<TPair<uint32, art::LockArt>> SeenLocks;
+		NetworkPtr& SeenNet = Kept.SeenNet;
+		TArray<TPair<uint32, art::LockArt>>& SeenLocks = Kept.SeenLocks;
 		if (Moment->Net != SeenNet)
 		{
 			SeenNet = Moment->Net;
@@ -664,9 +682,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 		const uint8 Lamp = Moment->Lamps[i];
 		const FRvLampArm& A = (*Moment->Arms)[i];
 		if (!Lamp || FVector::DistSquared(A.Place, ViewPoint) > FMath::Square(700.0)) continue;
-		static TMap<uint64, TPair<uint8, double>> Seen;
 		const double Clock = FPlatformTime::Seconds();
-		TPair<uint8, double>& Was = Seen.FindOrAdd(uint64(A.Edge) << 1 | uint64(A.bForward));
+		TPair<uint8, double>& Was = Kept.Lamps.FindOrAdd(uint64(A.Edge) << 1 | uint64(A.bForward));
 		if (Was.Key != Lamp) { Was.Value = Was.Key ? Clock : Clock - 100; Was.Key = Lamp; }
 		art::RoadLightArt Art;
 		Art.show = art::ShowOf(Lamp == 2, Clock - Was.Value);

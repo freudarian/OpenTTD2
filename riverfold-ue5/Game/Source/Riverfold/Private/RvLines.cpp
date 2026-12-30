@@ -210,23 +210,25 @@ FRvJoint RvCrossAt(const Network& Net, const Edge& E, const FRvOver& Over)
 }
 
 /** The places along an edge where its beam must be level: roads and other tracks across it. Kept for the networks that are in use, because the track and every train on it ask for them. */
+static FCriticalSection GFlatLock;
+struct FRvFlat { const Network* Net; const Edge* Is; size_t Edges; const Edge* Last; TArray<double> At; }; // A new network can lie where an older one was: what is built has a higher number.
+static TMap<uint64, FRvFlat> GFlat;
+/** Another world: its network can lie at the same place in the memory, with the same numbers. */
+void RvForgetLines() { FScopeLock Hold(&GFlatLock); GFlat.Reset(); }
 static TArray<double> FlatOn(const Network& Net, const Edge& E)
 {
-	struct FKept { const Network* Net; const Edge* Is; size_t Edges; const Edge* Last; TArray<double> At; }; // A new network can lie where an older one was: what is built has a higher number.
-	static FCriticalSection Lock;
-	static TMap<uint64, FKept> Kept;
 	const uint64 Key = (uint64(reinterpret_cast<UPTRINT>(&Net)) << 20) ^ E.id;
 	{
-		FScopeLock Hold(&Lock);
-		if (const FKept* Was = Kept.Find(Key); Was && Was->Net == &Net && Was->Is == &E && Was->Edges == Net.edges.size() && Was->Last == Net.edges.back().get()) return Was->At;
+		FScopeLock Hold(&GFlatLock);
+		if (const FRvFlat* Was = GFlat.Find(Key); Was && Was->Net == &Net && Was->Is == &E && Was->Edges == Net.edges.size() && Was->Last == Net.edges.back().get()) return Was->At;
 	}
 	TArray<FRvOver> Over;
 	RvOversOn(Net, E, Over);
 	TArray<double> At;
 	for (const FRvOver& O : Over) At.Add(O.S);
-	FScopeLock Hold(&Lock);
-	if (Kept.Num() > 20000) Kept.Reset();
-	Kept.Add(Key, {&Net, &E, Net.edges.size(), Net.edges.back().get(), At});
+	FScopeLock Hold(&GFlatLock);
+	if (GFlat.Num() > 20000) GFlat.Reset();
+	GFlat.Add(Key, {&Net, &E, Net.edges.size(), Net.edges.back().get(), At});
 	return At;
 }
 

@@ -724,6 +724,7 @@ void ARvWorld::MakeWorld()
 	while (!Game.Now()) { Game.Update(0); FPlatformProcess::Sleep(0.002f); }
 	WaitedForWorld = FPlatformTime::Seconds() - Start;
 	Shared->World = Game.Now();
+	RvForgetLines();
 	Evening->Leaving = [Shared = Shared] { Shared->LetGo(); };
 	Evening->TakeTiles(); Evening->TakeDone();
 	for (int32 Slot = 0; Slot < RV_PANES; Slot++) GUiOpen[Slot] = false; // The windows of the last world.
@@ -1020,7 +1021,8 @@ void ARvWorld::UpdateSky(float Delta)
 	if (Cloud)
 	{
 		static TWeakObjectPtr<UMaterialInstanceDynamic> Changed;
-		if (!Changed.IsValid() && Cloud->GetMaterial()) { Changed = UMaterialInstanceDynamic::Create(Cloud->GetMaterial(), this); Cloud->SetMaterial(Changed.Get()); }
+		/* Not only when there is none: those of the world before may not have gone yet. */
+		if (UMaterialInterface* Is = Cloud->GetMaterial(); Is && Is != Changed.Get()) { Changed = UMaterialInstanceDynamic::Create(Is, this); Cloud->SetMaterial(Changed.Get()); }
 		if (Changed.IsValid())
 		{
 			Changed->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), FMath::Lerp(-0.42f, 0.22f, float(Sky.clouds)));

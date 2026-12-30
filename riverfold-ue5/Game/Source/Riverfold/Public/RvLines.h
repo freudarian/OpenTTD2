@@ -27,6 +27,8 @@ struct FRvLines
 struct FRvLay { uint32 Edge = 0; double Middle = 0; int32 Side = 1; bool operator==(const FRvLay&) const = default; };
 FRvLines MakeLines(const rv::Terrain& Land, const rv::Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin, const TArray<FRvLay>& Lays = {});
 
+void RvForgetLines(); ///< When another world begins.
+
 /** An opening of a tunnel, for one line or for two tracks together. */
 struct FRvPortal
 {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | checks [NAME] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME
+# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | checks [NAME] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Game/Content/Choices/ 2>/dev/null
@@ -71,7 +71,7 @@ firststart) b=${2:-Development}; shift; shift; p="Packaged/$b/Windows/Riverfold"
 	new=$(ls -t "$p"/Content/Paks/* 2>/dev/null | head -n 1); [ -n "$new" ] || { echo "FAILED firststart: there is no package in $p"; exit 1; }
 	old=$(find "$s" -type f -newer "$new" 2>/dev/null | head -n 1); [ -n "$old" ] && { echo "FAILED firststart: this package was started before, see $old. Package again, and run this first."; exit 1; }
 	one() { rm -f "$s/Tests/$1.txt" "$s/slow.txt"; run 600 "$e" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvTest=$1 "${@:2}"
-		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; }
+		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "start: \|loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; }
 	one first-new "$@"; one first-again "$@" ;;
 # Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 40 minutes, with the real mouse.
 programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/Saved/Cooked/Windows/Riverfold/Metadata/PipelineCaches; o=Game/Build/Windows/PipelineCaches
@@ -91,6 +91,8 @@ first) f=Packaged/Development/Windows/Riverfold/Saved
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 -dpcvars=r.PSOPrecache.Validation=2 "${@:2}"
 	grep -n -A 8 "PSO PRECACHING MISS" "$f/Logs/Riverfold.log" | grep -E "Material|VertexFactoryType|MeshPassName" | sed 's/^[0-9]*[-:]//; s/^\[[^]]*\]\[[^]]*\]//' | sort | uniq -c | sort -rn | head -40
 	grep -n "loading is done\|Waited for PSO\|long frame" "$f/Logs/Riverfold.log" | head -40 ;;
+# All checks of a version by themselves, without the mouse, with one short summary at the end: Packaged/version/summary.txt.
+version) shift; bash Scripts/version.sh "$@" ;;
 # Films camera flights and zooms and looks for squares that flash. The frames take 4 GB for a moment.
 film) n=$2; f=Packaged/Development/Windows/Riverfold/Saved/Film; timeout 400 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=1720 -ResY=720 -ForceRes -nosound -unattended -RvTest=$n -RvFilm -RenderOffscreen > /dev/null 2>&1; python Scripts/flash.py $f $n; rm -f $f/${n}_*.bmp ;;
 esac

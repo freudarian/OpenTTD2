@@ -386,6 +386,8 @@ private:
 	void RunTest(float Delta);
 	void FinishTest();
 	void TryCheaper();                ///< -RvTry=WORD+WORD: plays with something cheaper, RvCosts.cpp.
+	bool TryWorlds(float Delta);       ///< One world after the other, -RvWorlds=10: RvWorldsTest.cpp. False: not asked for.
+	void WatchWorlds();                ///< The same, behind the loading picture.
 	bool TryCosts(float Delta);        ///< The low flight again and again, each time without something, -RvCosts: RvCosts.cpp. False: not asked for.
 	void PlaceCamera(float Delta);
 	void FindPlaces();

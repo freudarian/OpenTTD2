@@ -1103,7 +1103,7 @@ void ARvPlayer::Load(float Delta)
 	/* The first world of the program shows all of it, because the graphics card must see everything once. After that only what the player will see: from far, from nearer, and where the game begins. */
 	static bool bSeenAll = false;
 	static const bool bAllViews = FParse::Param(FCommandLine::Get(), TEXT("RvAllViews"));
-	if (LoadStep == 0 && LoadWait == 0) { bShortLoad = bSeenAll && !bAllViews; LoadBegan = FPlatformTime::Seconds(); }
+	if (LoadBegan == 0) { bShortLoad = bSeenAll && !bAllViews; LoadBegan = FPlatformTime::Seconds(); }
 	static const int32 Few[] = {2, 4, UE_ARRAY_COUNT(Views) - 1};
 	const int32 Count = bShortLoad ? int32(UE_ARRAY_COUNT(Few)) : int32(UE_ARRAY_COUNT(Views));
 	const int32 Step = FMath::Min(LoadStep, Count - 1);
@@ -1144,6 +1144,7 @@ void ARvPlayer::Load(float Delta)
 
 void ARvPlayer::RunTest(float Delta)
 {
+	if (TryWorlds(Delta)) return;
 	const Terrain& Land = World->Land();
 	Vec2 T = World->Home();
 	/* With -RvStreets=N the test looks at the added houses. */
@@ -1393,6 +1394,7 @@ void ARvPlayer::Tick(float Delta)
 	{
 		/* The loading screen. The world behind it is still there, and Escape goes back to it. */
 		if (const auto* PC = Cast<APlayerController>(GetController()); PC && PC->WasInputKeyJustPressed(EKeys::Escape)) World->Loop().Cancel();
+		WatchWorlds();
 		TakeEvening();
 		return;
 	}
