@@ -151,10 +151,19 @@ void Hopper(Shape &s)
 	Hull b;
 	b.levels = {Both(1.16, 5.9, 1.12, .3), Both(1.70, 7.3, 1.40, .34), Both(1.80, 7.4, 1.44, .34), Both(2.74, 7.4, 1.44, .34)};
 	b.Top(.86, 1.25, 12, .55);
-	b.Skin(s, [](double z) { return z > 2.78 ? Silver : z < 1.75 ? Livery.Times(.75) : Livery; });
+	b.Skin(s, [](double z) { return z > 2.78 ? Silver : z < 1.75 ? Ivory : Livery; });
+	/* Feet that carry it over the sled. */
+	for (double x : {-6.7, -6.0, 6.0, 6.7}) for (double k : {-1.0, 1.0}) s.Beam({x, k * .95, 1.08}, {x - (x > 0 ? .25 : -.25), k * 1.10, 1.74}, {1, 0, 0}, .22, .10, Copper, .02);
 	b.Band(s, 2.70, 2.80, .020, Ivory); b.Band(s, 1.74, 1.82, .014, Ivory);
 	for (int i = 0; i <= 8; i++) { const double x = -6.6 + i * 1.65; std::vector<V3> rib = Arc(1.45, 2.78, .86, 18); for (V3 &p : rib) { p.x = x; } if (std::abs(x) < 6.8) s.Tube(rib, .028, .028, 7, Silver.Times(.75)); for (double k : {-1.0, 1.0}) b.Side(s, k, x - .04, x + .04, 1.84, 2.68, .0, .030, Livery.Times(.75)); }
 	s.Box({-6.3, -.05, 3.58}, {6.3, .05, 3.66}, Coal, .012);
+	/* Hills in copper and ivory between the ribs, and round windows above them. */
+	for (double k : {-1.0, 1.0}) for (int i = 0; i < 8; i++) {
+		const double x = -5.775 + i * 1.65;
+		if (i == 3 || i == 4) continue;
+		for (int n = 0; n < 12; n++) { const double u = (n + .5) / 12, h = .10 + .34 * std::sin(Pi * u) * (i % 2 ? 1 : .7); b.Side(s, k, x - .74 + n * 1.48 / 12, x - .742 + (n + 1) * 1.48 / 12, 1.86, 1.86 + h, .0, .012, i % 2 ? Copper : Ivory); }
+		s.Bar({x, k * 1.43, 2.48}, {x, k * 1.475, 2.48}, .16, .16, 20, Chrome); s.Bar({x, k * 1.46, 2.48}, {x, k * 1.482, 2.48}, .12, .12, 20, Coal);
+	}
 	for (double k : {-1.0, 1.0}) {
 		for (double x : {-4.1, 0.0, 4.1}) { s.Bar({x, k * .28, 3.60}, {x, k * .72, 3.50}, .035, .035, 8, Chrome); b.Side(s, k, x - .55, x + .55, 1.28, 1.62, .06, .014, Coal); for (int i = 0; i < 4; i++) b.Side(s, k, x - .45 + i * .24, x - .30 + i * .24, 1.33, 1.57, .02, .026, Copper); }
 		b.Side(s, k, -1.2, 1.2, 2.04, 2.52, .10, .034, Pale); b.Side(s, k, -1.14, 1.14, 2.09, 2.47, .08, .040, Livery.Times(.9)); for (int i = 0; i < 3; i++) s.Blob({-.55 + i * .55, k * 1.485, 2.27 - (i == 1 ? 0 : .04)}, {.20, .012, .13 + (i == 1 ? .05 : 0)}, 7, Coal);
