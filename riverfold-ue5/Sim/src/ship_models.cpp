@@ -1,7 +1,7 @@
 // Riverfold: ships that can be bought. All names and numbers are chosen for Riverfold.
 //
 // A ship carries as much as several trains and needs no track, so it costs less for each tonne and kilometre than anything
-// else. It pays with time: the first ones do 30 km/h, less than half as fast as a train. Prices lie between one train and four.
+// else. It pays with time: the first ones do 30 km/h, less than half as fast as a train. With SHIP_PRICES one ship costs as much as one train or up to eight.
 // There are only five sizes, so that players learn quickly which water is wide enough, and the game keeps few charts.
 #include "own.h"
 #include "rv/tuning.h"
@@ -14,28 +14,28 @@ static constexpr uint32_t Looks(std::initializer_list<CargoLook> all) { uint32_t
 
 const std::vector<ShipModel> &OwnShips()
 {
-	constexpr int64_t K = 100000; // A thousand, in cents.
+	constexpr int64_t K = 100000, P = K * SHIP_PRICES / 100; // A thousand, in cents, and one of the price.
 	constexpr uint32_t DRY = Looks({CargoLook::Heap, CargoLook::Logs, CargoLook::Stack, CargoLook::Sacks, CargoLook::Animals, CargoLook::Crates, CargoLook::Containers, CargoLook::Rolls, CargoLook::Safe});
 	constexpr uint32_t DECK = Looks({CargoLook::Bags, CargoLook::Crates}), TANK = Looks({CargoLook::Tank});
 	/* Draught, beam and height in decimetres. */
 	constexpr ShipSize RIVER{12, 60, 60}, COAST{30, 110, 160}, SEA{60, 180, 280}, OCEAN{85, 260, 350}, AIR{4, 150, 120};
 	/* Name, about, type, years of sale, life, price, a year of running, km/h, per cent on rivers, length, size, reliability, cargo, room, loading, looks. */
 	static const std::vector<ShipModel> all{
-		{"Otter", "Small steam boat for rivers and quiet bays.", "river boat", 1850, 1946, 34, 160 * K, 14 * K, 30, 100, 260, RIVER, 860, Cargo::Coal, 90, 9, DRY},
-		{"Beaver", "Long and flat: carries a whole train along a river.", "river boat", 1938, 9999, 36, 420 * K, 26 * K, 36, 100, 540, RIVER, 900, Cargo::Coal, 320, 24, DRY},
-		{"Duckling", "Little ferry for rivers, with a striped roof.", "ferry", 1862, 9999, 32, 150 * K, 13 * K, 34, 100, 240, RIVER, 870, Cargo::People, 80, 8, DECK},
+		{"Otter", "Small steam boat for rivers and quiet bays.", "river boat", 1850, 1946, 34, 160 * P, 14 * K, 30, 100, 260, RIVER, 860, Cargo::Coal, 90, 9, DRY},
+		{"Beaver", "Long and flat: carries a whole train along a river.", "river boat", 1938, 9999, 36, 420 * P, 26 * K, 36, 100, 540, RIVER, 900, Cargo::Coal, 320, 24, DRY},
+		{"Duckling", "Little ferry for rivers, with a striped roof.", "ferry", 1862, 9999, 32, 150 * P, 13 * K, 34, 100, 240, RIVER, 870, Cargo::People, 80, 8, DECK},
 
-		{"Puffin", "Paddle steamer for people, mail and their parcels.", "ferry", 1868, 1938, 32, 360 * K, 30 * K, 38, 70, 460, COAST, 850, Cargo::People, 220, 14, DECK},
-		{"Gannet", "Motor ferry with a sun deck.", "ferry", 1928, 1988, 32, 580 * K, 42 * K, 52, 70, 580, COAST, 890, Cargo::People, 380, 26, DECK},
-		{"Albatross", "Large ferry with a restaurant and a view.", "ferry", 1966, 9999, 34, 1450 * K, 88 * K, 62, 50, 1080, SEA, 920, Cargo::People, 1100, 70, DECK},
-		{"Skimmer", "Flies on a cushion of air, just above the waves.", "fast ferry", 1970, 9999, 22, 1250 * K, 110 * K, 110, 60, 400, AIR, 800, Cargo::People, 190, 26, DECK},
+		{"Puffin", "Paddle steamer for people, mail and their parcels.", "ferry", 1868, 1938, 32, 360 * P, 30 * K, 38, 70, 460, COAST, 850, Cargo::People, 220, 14, DECK},
+		{"Gannet", "Motor ferry with a sun deck.", "ferry", 1928, 1988, 32, 580 * P, 42 * K, 52, 70, 580, COAST, 890, Cargo::People, 380, 26, DECK},
+		{"Albatross", "Large ferry with a restaurant and a view.", "ferry", 1966, 9999, 34, 1450 * P, 88 * K, 62, 50, 1080, SEA, 920, Cargo::People, 1100, 70, DECK},
+		{"Skimmer", "Flies on a cushion of air, just above the waves.", "fast ferry", 1970, 9999, 22, 1250 * P, 110 * K, 110, 60, 400, AIR, 800, Cargo::People, 190, 26, DECK},
 
-		{"Walrus", "Steam coaster that loads everything dry.", "cargo ship", 1872, 1952, 34, 520 * K, 38 * K, 32, 70, 560, COAST, 870, Cargo::Coal, 480, 22, DRY},
-		{"Narwhal", "Motor ship with its own cranes.", "cargo ship", 1944, 2004, 34, 1100 * K, 64 * K, 42, 50, 980, SEA, 900, Cargo::Coal, 1350, 48, DRY},
-		{"Blue whale", "Very large. Needs a deep harbour with cranes.", "cargo ship", 1974, 9999, 34, 2300 * K, 105 * K, 46, 40, 1850, OCEAN, 930, Cargo::Coal, 3800, 90, DRY},
+		{"Walrus", "Steam coaster that loads everything dry.", "cargo ship", 1872, 1952, 34, 520 * P, 38 * K, 32, 70, 560, COAST, 870, Cargo::Coal, 480, 22, DRY},
+		{"Narwhal", "Motor ship with its own cranes.", "cargo ship", 1944, 2004, 34, 1100 * P, 64 * K, 42, 50, 980, SEA, 900, Cargo::Coal, 1350, 48, DRY},
+		{"Blue whale", "Very large. Needs a deep harbour with cranes.", "cargo ship", 1974, 9999, 34, 2300 * P, 105 * K, 46, 40, 1850, OCEAN, 930, Cargo::Coal, 3800, 90, DRY},
 
-		{"Herring", "Small tanker for oil and fuel.", "tanker", 1888, 1958, 32, 560 * K, 40 * K, 32, 70, 540, COAST, 860, Cargo::Oil, 460, 24, TANK},
-		{"Sturgeon", "Tanker with pumps that make short work of it.", "tanker", 1952, 9999, 34, 1350 * K, 72 * K, 44, 50, 1240, SEA, 910, Cargo::Oil, 1700, 70, TANK},
+		{"Herring", "Small tanker for oil and fuel.", "tanker", 1888, 1958, 32, 560 * P, 40 * K, 32, 70, 540, COAST, 860, Cargo::Oil, 460, 24, TANK},
+		{"Sturgeon", "Tanker with pumps that make short work of it.", "tanker", 1952, 9999, 34, 1350 * P, 72 * K, 44, 50, 1240, SEA, 910, Cargo::Oil, 1700, 70, TANK},
 	};
 	return all;
 }

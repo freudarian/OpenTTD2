@@ -15,7 +15,7 @@ static Vec2 Way(double turn) { return {Cos(turn), Sin(turn)}; }
 static double GapOf(const TownData &t, Vec2 p)
 {
 	double base = t.pattern == Pattern::LargeBlocks ? 76 : t.pattern == Pattern::SmallBlocks ? 50 : 46;
-	return base + (ZoneAt(t, p) == Zone::Edge ? 8 : 0);
+	return base + (ZoneAt(t, p) >= Zone::Edge ? 8 : 0);
 }
 
 /** Small bridges and gentle slopes only. */
@@ -27,6 +27,16 @@ static bool Fine(const TownLand &w, const Plan &plan)
 	if (bridge * plan.length / double(plan.state.size()) > 36) return false;
 	if (plan.radius < 24) return false;
 	for (uint32_t id : plan.fresh) if (!plan.after->GetEdge(id)->crossings.empty() && !w.rules.crossings) return false;
+	/* Its bank must not bury the house next to it. */
+	for (uint32_t id : plan.fresh) {
+		const Edge &e = *plan.after->GetEdge(id);
+		for (size_t k = 0; k < e.line.size(); k += 2) {
+			if (e.On(double(k) * e.Length() / double(e.line.size() - 1)) != Bed::Ground) continue;
+			const Vec2 q = e.line[k], wide{LONGEST, LONGEST};
+			const double z = e.z[k] - RulesOf(e).drop;
+			for (const BuildingPtr &b : w.buildings.Near(q - wide, q + wide)) if (z > b->p.z + 0.3 + std::max(0.0, b->Distance(q) - RulesOf(e).flat) * 0.5) return false;
+		}
+	}
 	/* No sharp corners between streets: houses need room there. */
 	for (uint32_t id : plan.touched) {
 		const Node &n = *plan.after->GetNode(id);
@@ -158,6 +168,73 @@ bool PlanStreet(const TownLand &w, TownData &town, double reach, Plan &out)
 	for (size_t i = 0; i < ideas.size() && i < 5; i++) {
 		out = MakePlan(w.land, w.net, {}, ideas[i].draft, w.around);
 		if (Fine(w, out)) return true;
+	}
+	return false;
+}
+
+bool PlanTunnel(const TownLand &w, TownData &town, double reach, Plan &out)
+{
+	Random &r = town.random;
+	const Vec2 c = town.Centre();
+	/* A few in a large town, one in a small one. */
+	int have = 0;
+	for (uint32_t id : w.net.Near(c.x - reach * 1.6, c.y - reach * 1.6, c.x + reach * 1.6, c.y + reach * 1.6)) {
+		const Edge &e = *w.net.GetEdge(id);
+		if (e.kind != Kind::Road || e.road == RoadKind::Highway) continue;
+		for (double s = 10; s < e.Length(); s += 20) if (e.InTunnel(s)) { have++; break; }
+	}
+	if (have > town.people / 5000) return false;
+	struct Idea { double score; int number; Draft draft; };
+	std::vector<Idea> ideas;
+	for (int n = 0; n < 30; n++) {
+		const double u = Share(r);
+		const double v = Share(r);
+		const Vec2 q = c + Way(v * 2 * PI) * (reach * std::sqrt(0.1 + 0.9 * u));
+		const Hit h = w.net.Nearest(q, 120, Kind::Road);
+		if (h.edge == 0) continue;
+		const Edge &e = *w.net.GetEdge(h.edge);
+		if (!HasDoors(e.road) || e.On(h.s) != Bed::Ground) continue;
+		const uint32_t node = h.s < 27 ? e.a : h.s > e.Length() - 27 ? e.b : 0;
+		const Vec2 a = node ? w.net.GetNode(node)->p.XY() : e.path.At(h.s);
+		Vec2 way = node ? e.Away(node) * -1 : e.path.Direction(h.s).Left() * ((q - a).Dot(e.path.Direction(h.s).Left()) < 0 ? -1 : 1);
+		if (node) {
+			const Node &corner = *w.net.GetNode(node);
+			if (corner.edges.size() >= 4) continue;
+			bool sharp = false;
+			for (uint32_t id : corner.edges) sharp |= w.net.GetEdge(id)->Away(node).Dot(way) > 0.35;
+			if (sharp) continue;
+		}
+		/* Up against a hill, and down again behind it. */
+		const double za = w.land.Height(a.x, a.y);
+		double top = za;
+		for (double far = 20; far <= 500; far += 10) {
+			const Vec2 b = a + way * far;
+			if (std::abs(b.x) > w.land.Reach().x - 70 || std::abs(b.y) > w.land.Reach().y - 70) break;
+			const double z = w.land.Height(b.x, b.y);
+			if (w.land.Water(b.x, b.y, z) != Terrain::NO_WATER || z < 1.2) break;
+			top = std::max(top, z);
+			if (far < 90 || top < std::max(za, z) + 9 || std::abs(z - za) > far * 0.09) continue;
+			/* There must be room for houses, and no street yet. */
+			const Vec2 on = b + way * 45, left = b + way.Left() * 45, right = b - way.Left() * 45;
+			double rough = 0;
+			for (Vec2 p : {on, left, right}) rough = std::max(rough, std::abs(w.land.Height(p.x, p.y) - z));
+			if (rough > 5) continue;
+			if (Frozen(w, b) || (b - c).Length() > reach * 1.6 || w.net.Nearest(b, 60, Kind::Road).edge) break;
+			Idea idea;
+			idea.number = n;
+			idea.score = far / 100 + rough / 5 + (b - c).Length() / reach;
+			Draft &d = idea.draft;
+			d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(b.x); d.by = Mm(b.y);
+			d.straight = d.steady = true;
+			d.wish = Draft::Wish::Structures;
+			ideas.push_back(idea);
+			break;
+		}
+	}
+	std::sort(ideas.begin(), ideas.end(), [](const Idea &x, const Idea &y) { return x.score != y.score ? x.score < y.score : x.number < y.number; });
+	for (size_t i = 0; i < ideas.size() && i < 3; i++) {
+		out = MakePlan(w.land, w.net, {}, ideas[i].draft, w.around);
+		if (Fine(w, out) && out.tunnel_length > 20) return true;
 	}
 	return false;
 }

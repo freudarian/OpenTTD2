@@ -13,9 +13,9 @@ using namespace tune;
 const DockSpec &DockOf(int size)
 {
 	static const DockSpec all[DOCKS] = {
-		{"Landing", 60, 14, 40, 9000000, 220, 0, false},
-		{"Quay", 130, 22, 70, 22000000, 320, 0, false},
-		{"Harbour with cranes", 240, 34, 95, 52000000, 450, 1905, true},
+		{"Landing", 60, 14, 40, 9000000 * tune::SHIP_PRICES / 100, 220, 0, false},
+		{"Quay", 130, 22, 70, 22000000 * tune::SHIP_PRICES / 100, 320, 0, false},
+		{"Harbour with cranes", 240, 34, 95, 52000000 * tune::SHIP_PRICES / 100, 450, 1905, true},
 	};
 	return all[std::clamp(size, 1, DOCKS) - 1];
 }

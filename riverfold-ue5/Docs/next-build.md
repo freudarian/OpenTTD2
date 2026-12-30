@@ -189,10 +189,12 @@ Joined: version 31 (9ycqxj 82e43ae0c), 0hgo8s ab13175c9 (objects in add-ons, sav
 
 # Version 33, so far
 
-Never built in Unreal. Joined: version 32 (9ycqxj 3109e2b7a), 69k0le 4ce46eb01 (rows 27 to 32 of [connect.md](connect.md): choosing vehicles on the land, the wash of colour, how long everything takes, settings for the screen and typing; roads no longer hang in the air; a save with the shipyard of a rival opens) and 0hgo8s e4d516e20 (rivals see that a works needs two things, [balance.md](balance.md)).
+Never built in Unreal. Joined: version 32 (9ycqxj 3109e2b7a), 69k0le 4ce46eb01 (rows 27 to 32 of [connect.md](connect.md): choosing vehicles on the land, the wash of colour, how long everything takes, settings for the screen and typing; roads no longer hang in the air; a save with the shipyard of a rival opens) and 0hgo8s c1e1a5ce7 (rivals see that a works needs two things, [balance.md](balance.md)).
 
 - **`Scripts/dev.sh assets` must run again**: `M_Wash` is new.
 - Saved games stay version 9.
+- **The second part of the balance** (0hgo8s c1e1a5ce7): payments a third higher, ships and docks twice as dear, farms and sheds where a town ends, and towns that dig a tunnel for a street now and then. Read for the picture: a tunnel of a town goes the same way as one of the player (hole in the land, walls, inside, no lamps and trees along that street), and the farms and sheds are kinds of buildings that were there. One line changed: `RvTownArt` allows a garden of 15 m before a house, because out there it can be 14 m, and its gate would have stood two metres short of the pavement. Look at both: a town of more than 800 people at a hill, a few years on, and the last houses along a street.
+- **The server without a picture** (69k0le 0ee4a9ed8, [server.md](server.md)) came with it. For the build it means one thing: `Riverfold.Build.cs` now writes `Private/RvRulesName.gen.h` (row 33 of [connect.md](connect.md)). If that fails, put a file there with the line `#define RV_RULES_NAME "test"`, and take the call of `NameRules()` out.
 - New files: `RvSelect`, `RvWash`, and the wrappers `UiSelect`, `UiWash`, `UiPace`.
 
 Two answers to findings of version 31:

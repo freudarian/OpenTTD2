@@ -142,7 +142,7 @@ object statue
 	room 5
 	price 1000
 	build yes
-	remove yes
+	remove no
 	years 1900 1960
 )";
 	std::vector<AddOnProblem> wrong;

@@ -34,12 +34,12 @@ Sheet MakeBuilding(const World &w, const Ask &ask)
 	why.rows.push_back(Sentence(w.Cities()->WhyOf(*b, e.clock.day)));
 	s.parts.push_back(why);
 
-	static const char *const ZONES[] = {"The heart of the town", "Centre", "Between centre and edge", "Edge"};
+	static const char *const ZONES[] = {"The heart of the town", "Centre", "Between centre and edge", "Edge", "Where the town ends"};
 	Part facts;
 	facts.kind = Part::Kind::Facts;
 	Cell in = Say(t.name);
 	in.act = Go(OpenAt(ask, Window::Town, t.id));
-	facts.rows = {Fact("Town", in), Fact("Where", Say(ZONES[std::min(int(b->zone), 3)])), Fact("Built in", Say(std::to_string(b->year))), Fact("Floors", Number(b->floors, Measure::Count))};
+	facts.rows = {Fact("Town", in), Fact("Where", Say(ZONES[std::min(int(b->zone), 4)])), Fact("Built in", Say(std::to_string(b->year))), Fact("Floors", Number(b->floors, Measure::Count))};
 	if (b->Homes()) facts.rows.push_back(Fact("Room for people", Number(b->Homes(), Measure::Count)));
 	if (b->Jobs()) facts.rows.push_back(Fact("Work", Number(b->Jobs(), Measure::Count)));
 	std::string kept_by;
