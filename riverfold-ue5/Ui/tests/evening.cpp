@@ -651,6 +651,62 @@ static void TestLost()
 	}
 }
 
+/** A world that was only looked at leaves nothing behind, and another way from an older save is a world of its own. */
+static void TestWays()
+{
+	const fs::path folder = Empty("ways");
+	auto aside = [](const Seat &s) { std::vector<const SavedGame *> out; for (const SavedGame &x : s.g.Saves()) if (x.put_aside) out.push_back(&x); return out; };
+	auto quit = [](Seat &s) { s.g.Quit(); Check(Until({&s}, [&] { return s.g.MayClose(); }, 40, 0), "it closes" + s.All()); };
+	auto fill = [](Seat &s) { for (int k = 0; k < 4; k++) { Play(s, 20); s.g.together.Save(); Idle(s); } };
+	auto load = [&](Seat &s, const std::string &name) { std::string file; for (const SavedGame &x : s.g.Saves()) if (x.card.name == name) file = x.file; s.g.Load(file); const bool ok = Until({&s}, [&] { return s.g.From() == file; }, 40, 0); Check(ok, name + " opens"); s.g.Back(); };
+	for (int k = 0; k < 4; k++) {
+		Seat s(folder);
+		s.g.Start(Small(uint32_t(20 + k))); Idle(s);
+		Play(s, 60);
+		quit(s);
+		Check(aside(s).empty(), "a world that nobody played in is not kept", double(aside(s).size()));
+	}
+	{
+		Seat s(folder);
+		s.g.Start(Small(9)); Idle(s);
+		s.g.Do(Rename(s, "Two Ways")); Play(s, 40);
+		s.g.Save("Early"); Idle(s);
+		Play(s, 200);
+		s.g.Save("Late"); Idle(s);
+		load(s, "Early");
+		Play(s, 30);
+		load(s, "Early"); // Tried shortly, and thrown away.
+		fill(s);
+		Check(aside(s).empty(), "a short way is not kept by itself", double(aside(s).size()));
+		load(s, "Early");
+		Play(s, 3700);
+		quit(s);
+	}
+	uint64_t ticks = 0;
+	std::string way;
+	{
+		Seat s(folder);
+		for (const SavedGame &x : s.g.Saves()) if (x.card.name == "Last game") { ticks = x.card.ticks; way = x.world; }
+		for (const SavedGame &x : s.g.Saves()) if (x.card.name == "Late" || x.card.name == "Early") Check(x.world != way, "the other way is another world than " + x.card.name);
+		s.g.Start(Small(12)); Idle(s);
+		s.g.Do(Rename(s, "Somebody Else"));
+		fill(s); Play(s, 20);
+		quit(s);
+		const auto kept = aside(s);
+		Check(kept.size() == 1 && kept[0]->world == way && kept[0]->card.ticks == ticks && kept[0]->began > 0, "a longer way is kept", double(kept.size()));
+	}
+	{
+		/* From the newest save of a way it goes on as the same world. */
+		Seat s(folder);
+		s.g.Start(); Idle(s);
+		std::string late;
+		for (const SavedGame &x : s.g.Saves()) if (x.card.name == "Late") late = x.world;
+		load(s, "Late"); Play(s, 30);
+		s.g.Save("Later"); Idle(s);
+		for (const SavedGame &x : s.g.Saves()) if (x.card.name == "Later") Check(x.world == late && x.began == 0 && !x.idle, "the newest save goes on as the same world");
+	}
+}
+
 } // namespace rvui
 
 /** Saved games of older versions: each opens, by "Continue" and from the list, can be played and saved, and its own file is never touched. More of them: RV_OLDER names a folder. */
@@ -722,7 +778,7 @@ int main(int argc, char **argv)
 {
 	std::setvbuf(stdout, nullptr, _IOLBF, 0);
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"older", TestOlder}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"ways", TestWays}, {"older", TestOlder}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

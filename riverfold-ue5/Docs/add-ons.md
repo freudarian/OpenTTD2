@@ -92,6 +92,31 @@ It can also have rules:
 
 A kind with rules can only be chosen for a new station, not afterwards. The reason is in `StationPlan::problem`. The reach of a stop never changes. **For the picture:** go through all styles below `Beyond<StationStyle>()` that are `Known()`, show those with `SpecOf(style).from` in the past, and use `LikeOf(style)` when there is no picture.
 
+### Objects in the landscape
+
+```
+object old-oak
+	like transmitter         lighthouse or transmitter: only for the picture and the light
+	name Old oak
+	height 18                metres: airports look at it
+	room 8                   metres of level ground around it, 3 to 25
+	many 12                  in 100 square kilometres of a new map
+	place woods              anywhere, shore, hills, flat, woods
+	climates mild north
+	build yes                companies may place it
+	price 900
+	years 1850               in which they may
+	remove no                nobody can take it away
+	picture models/oak.glb
+```
+
+- What is not written is as in the object it is like. The built-in ones say `many 0`, `build no`, `remove no`: the map maker has rules of its own for them. `change object lighthouse` works too.
+- Everything else goes around them: roads, tracks, houses, industries, trees. Runways look at their height.
+- In Creative, where scenarios are made, anybody can place and remove all of them, in every year and for nothing. That is how a world gets them by hand.
+- **Commands:** `PutMark` places one, `Remove` and `Clear` take it away for a tenth of its price. `PlanMark` is the preview. All of it can be undone.
+- **For the picture:** `MarksIn(map, *world.Bought(), low, high)` instead of `Map()->Landmarks()`, again when `world.Bought()` is another pointer. For each one `LikeOf(kind)` when it has no picture of its own, `Round()` for its ground and `Light()` as before. The window is `Objects` 337, on the bar for land.
+- Objects do nothing: they bring no money and no cargo.
+
 ### Languages
 
 The rules speak English, and only the window translates. So everybody in one game can have a language of their own, a translation can never make two computers different, and a language can be used in any game, also one without the add-on.

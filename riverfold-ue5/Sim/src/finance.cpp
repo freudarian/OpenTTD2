@@ -180,7 +180,7 @@ HeadPlan Economy::PlanHead(uint8_t company, int32_t x, int32_t y, const Outside 
 	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { double h = place.Height({p.x + i * Headquarters::HALF, p.y + j * Headquarters::HALF}); low = std::min(low, h); high = std::max(high, h); sum += h; }
 	plan.z = sum / 9;
 	for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (const uint8_t owner = OwnerOf(place.lands, {p.x + i * Headquarters::HALF, p.y + j * Headquarters::HALF}); owner && owner != company) return plan.problem = "This land belongs to another company.", plan;
-	if (place.map && place.map->LandmarkAt(p, ROUND)) return plan.problem = "A lighthouse or a transmitter is in the way.", plan;
+	if (const Landmark *l = MarkAt(place.map, place.lands, p, ROUND)) return plan.problem = std::string(WhatIs(l->kind)) + " is in the way.", plan;
 	if (low < 1.2 || place.Wet(p)) return plan.problem = "The headquarters needs dry ground.", plan;
 	if (high - low > 4) return plan.problem = "The land is too steep for the headquarters.", plan;
 	for (const House &h : place.houses) if ((h.p.XY() - p).Length() < ROUND + 9) return plan.problem = "A house is in the way.", plan;

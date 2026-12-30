@@ -25,6 +25,8 @@ struct SavedGame {
 	std::string problem;                   ///< Why it can't be loaded. Empty: it can.
 	std::string world;                     ///< The same for all saves of one world. Empty: from before this was kept.
 	bool put_aside = false;                ///< The game kept it by itself, because another world needed its place.
+	bool idle = false;                     ///< Nobody has built or changed anything in it yet.
+	uint64_t began = 0;                    ///< The step at which somebody loaded an older save and went another way: from there it is a world of its own. 0: it began as a new world.
 };
 
 class GameLoop {
@@ -133,7 +135,9 @@ private:
 	struct Write {
 		std::shared_ptr<const rv::Frozen> game;
 		std::vector<uint8_t> book, picture;
-		std::string file, name, world;
+		bool idle = false;
+		uint64_t began = 0, aside_began = 0;
+		std::string file, name, world, aside_world;
 		std::string aside, aside_name;     ///< What is in the file now belongs to another world and goes here first.
 		std::vector<std::string> older;    ///< Those that were put aside before, of that same world.
 		uint8_t company = 1;
@@ -151,6 +155,9 @@ private:
 	std::deque<Ask> windows;
 	std::string from;
 	std::string world;                     ///< Which world this is. See SavedGame::world.
+	bool played = false;                   ///< Somebody gave a command in it, now or before it was saved.
+	uint64_t branched = 0;                 ///< See SavedGame::began.
+	static constexpr uint64_t SHORT = 3600; ///< Steps, three minutes: another way that is shorter is not kept by itself, or trying the same thing ten times leaves ten files.
 	std::string file_next, name_next;      ///< For the next call of `keep`. Empty: it saves by itself.
 	bool tell_next = false, kept = false;
 	int slots = 3;                         ///< Of saves by itself.

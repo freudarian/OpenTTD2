@@ -83,7 +83,7 @@ Preset PresetOf(const Shelf &shelf, const Ask &ask, std::string name)
 
 static std::string Brings(const AddOn &a)
 {
-	static const char *const ONE[] = {"train", "road vehicle", "ship", "aircraft", "house", "industry", "cargo", "set of names", "bridge", "kind of track", "look for stations"}, *const MANY[] = {"trains", "road vehicles", "ships", "aircraft", "houses", "industries", "kinds of cargo", "sets of names", "bridges", "kinds of track", "looks for stations"};
+	static const char *const ONE[] = {"train", "road vehicle", "ship", "aircraft", "house", "industry", "cargo", "set of names", "bridge", "kind of track", "look for stations", "object"}, *const MANY[] = {"trains", "road vehicles", "ships", "aircraft", "houses", "industries", "kinds of cargo", "sets of names", "bridges", "kinds of track", "looks for stations", "objects"};
 	static_assert(std::size(ONE) == size_t(Good::COUNT));
 	std::array<int, size_t(Good::COUNT)> many{};
 	int changed = 0, languages = 0;

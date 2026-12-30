@@ -17,7 +17,7 @@
 namespace rv {
 
 /** What an add-on can bring or change. */
-enum class Good : uint8_t { Train, Road, Ship, Aircraft, House, Industry, Cargo, Names, Bridge, Track, Station, COUNT };
+enum class Good : uint8_t { Train, Road, Ship, Aircraft, House, Industry, Cargo, Names, Bridge, Track, Station, Object, COUNT };
 const char *WordOf(Good kind); ///< "train", as in the text of an add-on.
 
 /* ---------------------------------------------------------------- The text of one add-on */
@@ -81,6 +81,7 @@ struct Catalog {
 	std::vector<BridgeSpec> bridges;       ///< In the place of COUNT stands nothing real here too.
 	std::vector<RailSpec> rails;
 	std::vector<StyleSpec> styles;         ///< Of stations.
+	std::vector<MarkSpec> marks;           ///< Objects in the landscape.
 	std::vector<NameParts> names;          ///< Only those of add-ons. The first one is NameStyle(COUNT + 1).
 	std::array<std::vector<Origin>, size_t(Good::COUNT)> from;
 	std::deque<std::string> texts;         ///< Keeps what the names above point to.
@@ -99,12 +100,15 @@ bool UseAddOns(const std::vector<UsedAddOn> &used, std::vector<AddOnProblem> &pr
 /** Counts the worlds, so that nobody takes away the models from under them. */
 struct WorldHere { WorldHere(); ~WorldHere(); WorldHere(const WorldHere &) : WorldHere() {} WorldHere &operator=(const WorldHere &) { return *this; } };
 
+const char *WhatIs(LandmarkKind kind);     ///< "A lighthouse", to begin a sentence with.
+
 /** The built-in one whose picture fits. */
 inline BuildingKind LikeOf(BuildingKind kind) { const auto &all = Goods().from[size_t(Good::House)]; return size_t(kind) < all.size() ? BuildingKind(all[size_t(kind)].like) : BuildingKind::Cottage; }
 inline Works LikeOf(Works kind) { const auto &all = Goods().from[size_t(Good::Industry)]; return size_t(kind) < all.size() ? Works(all[size_t(kind)].like) : Works::Factory; }
 inline BridgeKind LikeOf(BridgeKind kind) { const auto &all = Goods().from[size_t(Good::Bridge)]; return size_t(kind) < all.size() ? BridgeKind(all[size_t(kind)].like) : BridgeKind::Stone; }
 inline Cargo LikeOf(Cargo kind) { const auto &all = Goods().from[size_t(Good::Cargo)]; return size_t(kind) < all.size() ? Cargo(all[size_t(kind)].like) : Cargo::Goods; }
 inline StationStyle LikeOf(StationStyle style) { const auto &all = Goods().from[size_t(Good::Station)]; return size_t(style) < all.size() ? StationStyle(all[size_t(style)].like) : StationStyle::Village; }
+inline LandmarkKind LikeOf(LandmarkKind kind) { const auto &all = Goods().from[size_t(Good::Object)]; return size_t(kind) < all.size() ? LandmarkKind(all[size_t(kind)].like) : LandmarkKind::Transmitter; }
 inline Rail LikeOf(Rail kind) { return SpecOf(kind).like; }
 
 inline std::pair<int32_t, int32_t> YearsOf(Works kind) { const auto &all = Goods().years; return all[std::min(size_t(kind), all.size() - 1)]; } ///< In which it is built.

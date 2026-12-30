@@ -1,6 +1,9 @@
-// Riverfold: checks of lighthouses and transmitters. mark_test PART runs one part: map, build.
+// Riverfold: checks of lighthouses and transmitters. mark_test PART runs one part: map, build, own.
 #include "common.h"
+#include "rv/addon.h"
+#include "rv/property.h"
 #include "rv/save.h"
+#include "rv/survey.h"
 
 static void TestMap()
 {
@@ -110,11 +113,163 @@ static void TestBuild()
 	Check(copy->Digest() == w->Digest(), "and goes on the same");
 }
 
+/** The objects of add-ons: over a new map, placed by hand, and removed. */
+static void TestOwn()
+{
+	const std::string text = R"(addon things
+name Things
+maker Somebody
+license CC0
+object old-oak
+	like transmitter
+	name Old oak
+	height 18
+	room 8
+	many 30
+	place woods
+object pebble
+	like lighthouse
+	name Pebble
+	height 2
+	room 4
+	many 40
+	place anywhere
+	remove yes
+object statue
+	like lighthouse
+	name Statue
+	height 9
+	room 5
+	price 1000
+	build yes
+	remove yes
+	years 1900 1960
+)";
+	std::vector<AddOnProblem> wrong;
+	MapChoices c;
+	c.seed = 311; c.width = c.depth = 8; c.sea = 35;
+	const auto plain = MapPlan::Make(c, Threads);
+	Check(UseAddOns({{text, {}}}, wrong), "the add-on works " + (wrong.empty() ? "" : wrong[0].text));
+	if (!wrong.empty()) return;
+	const LandmarkKind oak = LandmarkKind(Goods().Find(Good::Object, "things:old-oak")), pebble = LandmarkKind(Goods().Find(Good::Object, "things:pebble")), statue = LandmarkKind(Goods().Find(Good::Object, "things:statue"));
+	Check(Known(oak) && Known(statue) && oak > LandmarkKind::COUNT && !Known(LandmarkKind::COUNT) && LikeOf(oak) == LandmarkKind::Transmitter, "new kinds", double(oak));
+	NewGame game;
+	game.map = MapPlan::Make(c, Threads);
+	game.settings[Setting::FirstYear] = 1930; game.settings[Setting::Rivals] = 0;
+	const MapPlan &map = *game.map;
+	int oaks = 0, pebbles = 0;
+	bool same = true, dry = true, apart = true;
+	for (size_t i = 0; i < map.Landmarks().size(); i++) {
+		const Landmark &l = map.Landmarks()[i];
+		if (i < plain->Landmarks().size()) { const Landmark &o = plain->Landmarks()[i]; same &= o.kind == l.kind && o.p.x == l.p.x && o.p.y == l.p.y && o.name == l.name; continue; }
+		oaks += l.kind == oak; pebbles += l.kind == pebble;
+		dry &= map.Water(l.p.x, l.p.y) == MapPlan::NO_WATER;
+		for (size_t k = 0; k < i; k++) apart &= (map.Landmarks()[k].p - l.p).Length() >= 149;
+		if (l.kind == oak) dry &= map.GroundAt(l.p.x, l.p.y, map.Height(l.p.x, l.p.y)).forest >= 0.5;
+	}
+	std::printf("      %d oaks and %d pebbles, such as %s\n", oaks, pebbles, map.Landmarks().back().name.c_str());
+	Check(same && oaks >= 10 && pebbles >= 20 && oaks <= 20 && pebbles <= 27, "they are spread over the map, and the rest stays as it was", oaks + pebbles);
+	Check(dry && apart, "each in its own place");
+	/* The quick search gives what a slow one does. */
+	Random random{4};
+	int hits = 0;
+	bool right = true;
+	for (int n = 0; n < 20000; n++) {
+		const double x = random.Below(8000), y = random.Below(8000), room = random.Below(60);
+		const Vec2 p{x - 4000, y - 4000};
+		bool any = false;
+		for (const Landmark &l : map.Landmarks()) any |= (l.p - p).Length() < l.Round() + room;
+		const Landmark *found = map.LandmarkAt(p, room);
+		hits += any;
+		right &= any == (found != nullptr) && (!found || (found->p - p).Length() < found->Round() + room);
+	}
+	Check(right && hits > 50, "the search finds all of them", hits);
+
+	auto w = std::make_unique<World>(game, Threads);
+	auto digest = [&] { return w->Digest(); };
+	auto at = [](Vec2 p) { return Remove{Mm(p.x), Mm(p.y)}; };
+	const Landmark *tree = nullptr, *stone = nullptr;
+	for (const Landmark &l : map.Landmarks()) { if (l.kind == oak) tree = &l; if (l.kind == pebble) stone = &l; }
+	Result r = w->Do({1, at(tree->p)}, Threads);
+	Check(!r.ok && r.message.find("has to stay") != std::string::npos, "an oak stays: " + r.message);
+	const size_t many = MarksIn(map, w->Bought().get(), {-1e5, -1e5}, {1e5, 1e5}).size();
+	const double before = w->land.Height(stone->p.x, stone->p.y);
+	r = w->Do({1, at(stone->p)}, Threads);
+	Check(r.ok && !MarkAt(&map, w->Bought().get(), stone->p, 0) && MarksIn(map, w->Bought().get(), {-1e5, -1e5}, {1e5, 1e5}).size() == many - 1, "a pebble can go " + r.message);
+	Check(w->Do({1, Undo{}}, Threads).ok && MarkAt(&map, w->Bought().get(), stone->p, 0) && std::abs(w->land.Height(stone->p.x, stone->p.y) - before) < 0.01, "and come back");
+	Check(w->Do({1, Redo{}}, Threads).ok && !MarkAt(&map, w->Bought().get(), stone->p, 0), "and go again");
+	r = w->Do(Line(Kind::Road, stone->p - Vec2{40, 0}, stone->p + Vec2{40, 0}), Threads);
+	if (r.ok) Check(!w->Do({1, PutMark{statue, Mm(stone->p.x), Mm(stone->p.y), 0}}, Threads).ok, "a road goes there now");
+	std::printf("      a road there: %s\n", r.message.empty() ? "yes" : r.message.c_str());
+
+	/* By hand. */
+	Check(!w->Do({1, PutMark{LandmarkKind::Lighthouse, Mm(tree->p.x + 60), Mm(tree->p.y), 0}}, Threads).ok && !w->Do({1, PutMark{LandmarkKind::COUNT, 0, 0, 0}}, Threads).ok && !w->Do({1, PutMark{LandmarkKind(200), 0, 0, 0}}, Threads).ok, "a company places no lighthouse, and nothing that does not exist");
+	std::map<std::string, int> no;
+	std::vector<Vec2> placed;
+	int64_t paid = 0;
+	for (int n = 0; n < 3000 && placed.size() < 40; n++) {
+		const double x = random.Below(7600), y = random.Below(7600);
+		const Vec2 p{x - 3800, y - 3800};
+		const PutMark c{statue, Mm(p.x), Mm(p.y), 700};
+		const auto around = w->Around(1);
+		const MarkPlan plan = PlanMark(Place{&w->land, *w->Net(), *w->Houses(), {}, &map, w->Homes().get(), w->Stops()->Plan().get(), w->Rail()->Plan().get(), w->Roads()->Plan().get(), w->Bought().get()}, *around, c, false);
+		const int64_t cash = w->Money()->companies.at(1).cash;
+		r = w->Do({1, c}, Threads);
+		if (plan.ok != r.ok && r.message.find("Ships") == std::string::npos) Check(false, "the preview says something else: " + plan.problem + " / " + r.message);
+		if (!r.ok) { no[r.message]++; continue; }
+		if (r.cost != plan.cost || cash - w->Money()->companies.at(1).cash != plan.cost) Check(false, "another price");
+		paid += r.cost;
+		placed.push_back(p);
+		const Landmark *l = MarkAt(&map, w->Bought().get(), p, 0);
+		if (!l || l->id != r.id || l->company != 1 || l->kind != statue) { Check(false, "it is not found"); break; }
+		double off = 0;
+		for (int k = 0; k < 8; k++) off = std::max(off, std::abs(w->land.Height(p.x + Cos(k * PI / 4) * 3, p.y + Sin(k * PI / 4) * 3) - l->z));
+		if (off > 0.3) Check(false, "the ground is not level", off);
+	}
+	for (auto &[m, n] : no) std::printf("      %4d  %s\n", n, m.c_str());
+	Check(placed.size() == 40 && paid > 0, "statues here and there", double(placed.size()));
+	if (placed.empty()) return;
+	Check(!w->Do({1, PutMark{statue, Mm(placed[0].x + 6), Mm(placed[0].y), 0}}, Threads).ok, "not in each other");
+	Check(!w->Do(Line(Kind::Road, placed[0] - Vec2{60, 0}, placed[0] + Vec2{60, 0}), Threads).ok, "no road through it");
+	const std::vector<Fact> facts = WhatIsHere(*w, placed[0], 1);
+	Check(!facts.empty() && facts[0].text.find("Statue") == 0, "the window says what it is: " + (facts.empty() ? "" : facts[0].text));
+	r = w->Do({1, Clear{Mm(placed[1].x - 30), Mm(placed[1].y - 30), Mm(placed[1].x + 30), Mm(placed[1].y + 30)}}, Threads);
+	Check(r.ok && !MarkAt(&map, w->Bought().get(), placed[1], 0), "clearing takes it along " + r.message);
+
+	/* Another company, and a saved game. */
+	Check(w->Do({2, EconomyCommand{StartCompany{}}, 2}, Threads).ok || w->Money()->companies.contains(2), "a second company");
+	if (w->Money()->companies.contains(2)) Check(!w->Do({2, at(placed[2]), 2}, Threads).ok, "it leaves the statues of the first alone");
+	std::string problem;
+	std::vector<uint8_t> bytes = Pack(*w->Freeze(), {}, 1, Threads);
+	auto copy = Unpack(bytes, Threads, problem);
+	Check(copy && copy->Digest() == digest() && copy->Bought()->marks.size() == 39 && copy->Bought()->gone.size() == 1, "a saved game has them again " + problem);
+	if (copy) {
+		const Parallel threads = Threads;
+		for (int i = 0; i < 2 * World::MONTH; i++) { w->Step(&threads); copy->Step(&threads); }
+		Check(copy->Digest() == digest(), "and goes on the same");
+		int trees = 0;
+		for (Vec2 p : placed) if (MarkAt(&map, w->Bought().get(), p, 0)) for (const Tree &t : w->Trees()->In(p - Vec2{5, 5}, p + Vec2{5, 5})) trees += (t.p - p).Length() < 4;
+		Check(trees == 0, "no tree grows into them", trees);
+	}
+	copy = nullptr;
+
+	/* In Creative anything goes. */
+	Check(w->Do({1, EconomyCommand{ChangeSetting{Setting::Creative, 1}}}, Threads).ok, "Creative");
+	r = w->Do({1, at(tree->p)}, Threads);
+	Check(r.ok && r.cost == 0, "there even an oak can go " + r.message);
+	r = w->Do({1, PutMark{LandmarkKind::Lighthouse, Mm(tree->p.x), Mm(tree->p.y), 0}}, Threads);
+	Check(r.ok && MarkAt(&map, w->Bought().get(), tree->p, 0)->company == 0, "and a lighthouse can come " + r.message);
+	w = nullptr;
+	game.map = nullptr;
+	Check(UseAddOns({}, wrong), "away again");
+}
+
 int main(int argc, char **argv)
 {
 	const std::string part = argc > 1 ? argv[1] : "map";
 	if (part == "map") TestMap();
 	if (part == "build") TestBuild();
+	if (part == "own") TestOwn();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

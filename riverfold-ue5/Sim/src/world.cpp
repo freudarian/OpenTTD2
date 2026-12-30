@@ -640,8 +640,8 @@ Result World::Run(uint8_t player, const Remove &c, const Parallel &parallel)
 	}
 	if (target.wall) return this->DropWalls(player, {target.wall}, {-1e9, -1e9}, {1e9, 1e9});
 	if (target.edge == 0 && target.house < 0) {
-		const Landmark *l = this->map ? this->map->LandmarkAt(at, 0) : nullptr;
-		r.message = !l ? "There is nothing to remove here." : std::string(l->kind == LandmarkKind::Lighthouse ? "The lighthouse shows all ships the way" : "The whole region listens to this transmitter") + ". It has to stay.";
+		if (const Landmark *l = MarkAt(this->map.get(), this->lands.get(), at, 0)) return this->DropMark(player, *l);
+		r.message = "There is nothing to remove here.";
 		return r;
 	}
 	if (target.edge) if (r.message = this->NotYours(this->net->GetEdge(target.edge)->owner); !r.message.empty()) return r;
@@ -926,6 +926,16 @@ Result World::TakeBack(uint8_t player)
 		if (platforms && !StopsFit(*platforms, *old)) { r.message = "A stop was built here, so it cannot be undone any more."; return r; }
 		if (RulesOf(*old).side > RulesOf(*now).side && NoRoom(*back, *this->houses, *old, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get(), where)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
 	}
+	if (!p.marks_made.empty() || !p.marks_gone.empty() || !p.marks_map.empty()) {
+		for (const MarkPtr &l : p.marks_made) if (!this->lands->marks.contains(Lands::KeyOf(*l))) { r.message = "This is gone already, so it cannot be undone any more."; return r; }
+		const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
+		auto free = [&](const Landmark &l) { return MarkProblem(this->Here(), *around, l.kind, l.p).empty(); };
+		for (const MarkPtr &l : p.marks_gone) {
+			if (l->company && !this->economy->companies.contains(l->company)) { r.message = "This company no longer exists."; return r; }
+			if (!free(*l)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+		}
+		for (uint32_t i : p.marks_map) if (!free(this->map->Landmarks()[i])) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+	}
 	for (auto [at, owner] : p.squares) if (this->lands->At(Lands::MiddleOf(at)) != p.square_owner || (owner && !this->economy->companies.contains(owner))) { r.message = "This land has another owner now, so it cannot be undone any more."; return r; }
 	std::vector<LandChange> again_land;
 	for (const LandChange &c : p.land) again_land.push_back({c.tile, c.before, this->land.At(c.tile)});
@@ -957,6 +967,13 @@ Result World::TakeBack(uint8_t player)
 		auto now = std::make_shared<Lands>(*this->lands);
 		for (uint32_t id : p.walls_made) now->walls.erase(id);
 		for (const WallPtr &w : p.walls_gone) now->walls[w->id] = w;
+		this->lands = now;
+	}
+	if (!p.marks_made.empty() || !p.marks_gone.empty() || !p.marks_map.empty()) {
+		auto now = std::make_shared<Lands>(*this->lands);
+		for (const MarkPtr &l : p.marks_made) now->marks.erase(Lands::KeyOf(*l));
+		for (const MarkPtr &l : p.marks_gone) now->marks[Lands::KeyOf(*l)] = l;
+		for (uint32_t i : p.marks_map) now->gone.erase(i);
 		this->lands = now;
 	}
 	if (!p.plots.empty()) std::erase_if(this->towns->districts, [&](const District &d) { return std::find(p.plots.begin(), p.plots.end(), d.id) != p.plots.end(); });
@@ -1054,15 +1071,6 @@ static SitePtr SiteOf(const Company &c)
 	return site;
 }
 
-/** The same for a lighthouse or a transmitter. Its ground has the height of the land as it was made. */
-static SitePtr SiteOf(const MapPlan &map, const Landmark &l)
-{
-	auto site = std::make_shared<WorksSite>();
-	site->x = int32_t(std::lround(l.p.x * 1000)); site->y = int32_t(std::lround(l.p.y * 1000)); site->turn = l.turn;
-	site->parts.push_back({PartKind::Tower, {l.p.x, l.p.y, map.Height(l.p.x, l.p.y)}, l.turn, 12, 12, l.height});
-	return site;
-}
-
 void World::SiteChanged(const Party &party)
 {
 	SitePtr site;
@@ -1105,7 +1113,7 @@ std::vector<Corridor> World::PadsNear(Vec2 low, Vec2 high) const
 		for (Corridor &c : PadsOf(*s)) { c.old = true; out.push_back(std::move(c)); }
 	};
 	for (const SitePtr &s : *this->economy->Sites()) add(s);
-	if (this->map) for (const Landmark &l : this->map->Landmarks()) add(SiteOf(*this->map, l));
+	if (this->map) for (const Landmark *l : MarksIn(*this->map, this->lands.get(), low, high)) for (Corridor &c : PadsOf(*this->map, *l)) { c.old = true; out.push_back(std::move(c)); }
 	for (auto &[id, c] : this->economy->companies) if (c.head.built) add(SiteOf(c));
 	for (auto &[id, s] : this->stations->Plan()->slabs) {
 		const Vec2 p = s.line.front(), far{tune::PLATFORM_MOST, tune::PLATFORM_MOST};
@@ -1137,6 +1145,7 @@ std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> tre
 	out->streets = this->traffic->Plan();
 	if (this->ships) out->harbours = this->ships->Harbour();
 	out->lands = this->lands;
+	out->free = this->Creative();
 	out->stops_for_all = this->economy->settings[Setting::StopsForAll] != 0;
 	out->level_crossings = this->economy->settings[Setting::LevelCrossings] != 0;
 	out->year = this->economy->Today().year;
@@ -1161,7 +1170,7 @@ const char *Surroundings::InTheWay(Vec3 at, double room) const
 		Vec2 q = p - s->Middle(), way{Cos(s->turn), Sin(s->turn)};
 		if (std::max(std::abs(q.Dot(way)), std::abs(q.Dot(way.Left()))) < Headquarters::HALF + room) return "The headquarters of a company";
 	}
-	if (this->map) if (const Landmark *l = this->map->LandmarkAt(p, room)) return l->kind == LandmarkKind::Lighthouse ? "A lighthouse" : "A transmitter";
+	if (const Landmark *l = MarkAt(this->map.get(), this->lands.get(), p, room)) return WhatIs(l->kind);
 	if (this->rails) for (auto &[id, d] : this->rails->depots) if (at.z < d.p.z + 9 && InDepot(d, p, room)) return "A depot";
 	if (this->streets) for (auto &[id, y] : this->streets->yards) if (at.z < y.p.z + 9 && InYard(y, p, room)) return "A depot";
 	if (this->layout && at.z + 5 > FreeAbove(*this->layout, p)) return "The free air of an airport";
@@ -1186,7 +1195,7 @@ bool World::FreeForTree(Vec2 p, const Network *net, double beside) const
 	if (z < 0.8 || this->land.Water(p.x, p.y, z) != Terrain::NO_WATER) return false;
 	for (uint32_t id : net->Near(p.x - 15, p.y - 15, p.x + 15, p.y + 15)) if (const Edge &e = *net->GetEdge(id); NearestOf(e, p, false).distance <= (beside ? RulesOf(e).side + beside : TreeRoom(e))) return false;
 	for (const House &h : *this->houses) if (std::abs(h.p.x - p.x) < 11 && std::abs(h.p.y - p.y) < 11) return false;
-	if (this->map->LandmarkAt(p, 2)) return false;
+	if (MarkAt(this->map.get(), this->lands.get(), p, 2)) return false;
 	for (const SitePtr &s : *this->economy->Sites()) if (s->Distance(p) < 3) return false;
 	if (this->towns->buildings.At(p, 2.5) || OnDepot(*this->railway->Plan(), p, 2.5) || OnYard(*this->traffic->Plan(), p, 2.5) || (this->ships && OnHarbour(*this->ships->Harbour(), p, 2.5))) return false;
 	return true;
@@ -1365,8 +1374,8 @@ World::World(const NewGame &game, const Parallel &parallel) : land(game.map), ma
 	this->workers = &parallel;
 	std::vector<LandChange> log;
 	for (const Landmark &l : this->map->Landmarks()) {
-		this->land.Shape(PadsOf(*SiteOf(*this->map, l)), parallel, log);
-		const Vec2 room{Landmark::ROUND + 2, Landmark::ROUND + 2};
+		this->land.Shape(PadsOf(*this->map, l), parallel, log);
+		const Vec2 room{l.Round() + 2, l.Round() + 2};
 		this->woods->Clear(l.p - room, l.p + room, [&](Vec2 p) { return (p - l.p).Length() < room.x; });
 	}
 	this->MakeTowns(game, parallel);

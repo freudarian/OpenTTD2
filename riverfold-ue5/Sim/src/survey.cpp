@@ -77,7 +77,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 
 	const Industry *works = nullptr;
 	for (const SitePtr &s : *e.Sites()) if (s->Distance(p) < 0.5) if (auto i = e.industries.find(s->id); i != e.industries.end()) works = &i->second;
-	const Landmark *mark = world.Map()->LandmarkAt(p, 0);
+	const Landmark *mark = MarkAt(world.Map().get(), around->lands.get(), p, 0);
 	uint32_t station = 0;
 	if (t.platform) {
 		if (auto b = layout.berths.find(t.platform); b != layout.berths.end()) station = b->second.station;
@@ -121,7 +121,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 		} else add(About::Thing, edge.LockNear(s) ? "A lock in a canal" : "A canal");
 		if (edge.kind != Kind::Canal && edge.On(s) == Bed::Bridge) add(About::Bridge, Say("%s, %.0f m above the ground", SpecOf(edge.bridge_kind).name, std::max(0.0, edge.Z(s) - world.land.Height(p.x, p.y))));
 		if (edge.kind != Kind::Canal && edge.On(s) == Bed::Tunnel) add(About::Bridge, Say("In a tunnel, %.0f m deep", std::max(0.0, world.land.Height(p.x, p.y) - edge.Z(s))));
-	} else if (mark) add(About::Thing, mark->name);
+	} else if (mark) { owner = mark->company; add(About::Thing, mark->name); }
 	else thing = false;
 
 	const uint8_t land_owner = world.Bought()->At(p);
@@ -237,7 +237,7 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 		for (size_t i = 0; i < edge->line.size(); i += step) dot(edge->line[i], half, colour);
 		dot(edge->line.back(), half, colour);
 	}
-	if (view == MapView::Network) for (const Landmark &l : world.Map()->Landmarks()) dot(l.p, std::max(Landmark::ROUND, 1.5 / sx), l.kind == LandmarkKind::Lighthouse ? INK_LIGHT : INK_MAST);
+	if (view == MapView::Network) for (const Landmark *l : MarksIn(*world.Map(), world.Bought().get(), {-1e6, -1e6}, {1e6, 1e6})) dot(l->p, std::max(Landmark::ROUND, 1.5 / sx), LikeOf(l->kind) == LandmarkKind::Lighthouse ? INK_LIGHT : INK_MAST);
 	if (view == MapView::Flows) {
 		/* The largest last, so that it lies on top. A line is as wide as its flow, and lies to the right of the way it goes. */
 		struct Line { int32_t much; Stations::Way way; };

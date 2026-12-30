@@ -213,7 +213,7 @@ endforeach()
 # Lighthouses and transmitters: see Docs/maps.md.
 add_executable(mark_test tests/mark_test.cpp)
 target_link_libraries(mark_test PRIVATE rv Threads::Threads)
-foreach(part map build)
+foreach(part map build own)
     add_test(NAME mark_${part} COMMAND mark_test ${part})
 endforeach()
 

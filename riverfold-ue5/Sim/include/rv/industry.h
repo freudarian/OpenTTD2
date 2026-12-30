@@ -138,6 +138,7 @@ struct Layout;
 struct Rails;
 struct Streets;
 struct Lands;
+const Landmark *MarkAt(const MapPlan *map, const Lands *lands, Vec2 p, double room); ///< An object of the map or one that was placed, closer than this. Null: none. Both may be null.
 uint8_t OwnerOf(const Lands *lands, Vec2 p); ///< The company that bought this land. 0: nobody.
 /** A circle of ground below platforms and station buildings. */
 struct Paved { Vec2 p; double radius; };
