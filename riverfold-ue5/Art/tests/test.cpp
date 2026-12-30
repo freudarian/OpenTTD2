@@ -31,6 +31,7 @@
 #include "rvart/nature.h"
 #include "rvart/fence.h"
 #include "rvart/feast.h"
+#include "rvart/great.h"
 #include "rvart/wait.h"
 #include <algorithm>
 #include <array>
@@ -2011,6 +2012,43 @@ static void FarTowns()
 	}
 }
 
+/** The great works of towns: every kind, world, step and size, on level land and on a slope. */
+static void GreatWorks()
+{
+	size_t most = 0;
+	for (int kind = 0; kind < static_cast<int>(Great::End); kind++) for (int world = 0; world < GREAT_WORLDS; world++) for (int size = 0; size < 3; size++) {
+		GreatArt a; a.kind = static_cast<Great>(kind); a.clime = world == 1 ? Clime::Cold : world == 2 || world == 3 ? Clime::Hot : world == 4 ? Clime::Toy : Clime::Mild; a.dry = world == 2; a.seed = kind * 5 + world; a.year = 1880 + 45 * size;
+		const GreatSize usual = SizeOf(a.kind); const double k = size == 0 ? .8 : size == 1 ? 1 : 1.25; a.width = usual.width * k; a.depth = usual.depth * k;
+		a.frame = Frame{{100, -50, 3}}.Turned(size * .8);
+		const double fall = size == 0 ? 0 : kind == 0 ? 3 : 1; ///< Of the land, to each side of the middle.
+		if (fall > 0) a.ground = [=](double x, double y) { return (kind == 0 ? 0 : -fall) - fall * x / (a.depth / 2) * .7 - fall * y / (a.width / 2) * .3; };
+		size_t last = 0; int same = 0;
+		for (int stage = 0; stage < (GREAT_STEPS - 1) * GREAT_PARTS + 1; stage++) {
+			a.step = stage / GREAT_PARTS; a.part = (stage % GREAT_PARTS + .5) / GREAT_PARTS;
+			if (a.step < GREAT_STEPS - 1) CHECK(GreatStage(a.step, a.part) == stage, "stage %d", stage);
+			const SiteLook l = BuildGreat(a);
+			same += l.still.size() == last; last = l.still.size(); most = std::max(most, last);
+			CHECK(last > 40 && l.crew.size() <= 60 && (a.step < GREAT_STEPS - 1 || l.crew.empty()), "great work %d in world %d, stage %d: %zu pieces, %zu people", kind, world, stage, last, l.crew.size());
+			if (stage % 7 == 3) CHECK(BuildGreat(a).still.size() == last, "a great work is always the same");
+			std::vector<Placement> all = l.still; for (const Mover &m : l.moving) all.push_back(m.part);
+			for (const Placement &p : all) {
+				const bool sound = p.piece >= 0 && p.piece < piece::COUNT && Finite(p.frame.o) && std::abs(Dot(p.frame.x, p.frame.y)) < 1e-6 && std::abs(Len(p.frame.z) - 1) < 1e-6 && p.scale > 0 && p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0;
+				CHECK(sound, "a part of great work %d is wrong: %d", kind, p.piece); if (!sound) continue;
+				const V3 d = p.frame.o - a.frame.o; const double x = Dot(d, a.frame.x), y = Dot(d, a.frame.y), z = Dot(d, a.frame.z);
+				CHECK(std::abs(x) < a.depth / 2 + .3 && std::abs(y) < a.width / 2 + .3 && z > -6 && z < 40, "great work %d in world %d, stage %d: %s stands at %.1f %.1f %.1f, outside the plot", kind, world, stage, PieceAt(p.piece).name.c_str(), x, y, z);
+			}
+		}
+		CHECK(same < 9, "great work %d in world %d grows in every stage: %d did not change it", kind, world, same);
+		CHECK(!BuildGreat(a).marks.empty(), "great work %d has lamps", kind);
+		/* Its walls stay on the plot as well, not only their middles. */
+		for (const Placement &p : BuildGreat(a).still) if ((p.piece >= piece::GREAT_BAY && p.piece < piece::GREAT_GROUND) || p.piece == piece::GREAT_LAKE) {
+			double far = 0; Corners(p, [&](V3 v) { const V3 d = v - a.frame.o; far = std::max({far, std::abs(Dot(d, a.frame.x)) - a.depth / 2, std::abs(Dot(d, a.frame.y)) - a.width / 2}); });
+			CHECK(far < 1.0, "great work %d in world %d, size %d: %s goes %.1f m over the edge of the plot", kind, world, size, PieceAt(p.piece).name.c_str(), far);
+		}
+	}
+	std::printf("Great works: at most %zu pieces\n", most);
+}
+
 void Builds()
 {
 	auto fine = [](const Placement &p) { return p.piece >= -1 && p.piece < piece::COUNT && Finite(p.frame.o) && Finite(p.frame.x) && std::abs(Dot(p.frame.x, p.frame.y)) < 1e-6 && std::abs(Len(p.frame.z) - 1) < 1e-6 && p.scale > 0 && p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0; };
@@ -2135,6 +2173,7 @@ int main()
 	Choices();
 	Shores();
 	Builds();
+	GreatWorks();
 	Fences();
 	Verges();
 	Ditches();
