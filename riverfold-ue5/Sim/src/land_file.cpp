@@ -171,16 +171,20 @@ void SaveLand(Saver &s, const MapPlan &map, const std::vector<std::pair<int, Til
 	out.End();
 }
 
-bool LoadLand(Loader &l, const MapPlan &map, std::vector<std::pair<int, TilePtr>> &tiles)
+bool LoadLand(Loader &l, const MapPlan &map, std::vector<std::pair<int, TilePtr>> &tiles, LandRoom &room)
 {
 	std::vector<std::pair<int, std::shared_ptr<const LandTile::Levels>>> all;
 	LandWork work;
 	for (uint64_t tile; (tile = l.Short()) != 0;) {
-		if (tile > uint64_t(TILE_COUNT) * TILE_COUNT) return false;
+		if (tile > uint64_t(TILE_COUNT) * TILE_COUNT || room.taken[size_t(tile - 1)].exchange(1)) return false;
+		const LandRect r = TileRect(int(tile - 1));
+		constexpr double BESIDE = 1024; // Metres outside the map that a change can still reach.
+		if (r.x0 > map.Half().x + BESIDE || r.y0 > map.Half().y + BESIDE || r.x1 < -map.Half().x - BESIDE || r.y1 < -map.Half().y - BESIDE) return false;
 		work.water = nullptr;
-		if (l.version >= 10) { if (!LoadWater(l, work.water)) return false; all.push_back({int(tile - 1), work.water}); continue; }
-		if (!LoadOldTile(l, map, int(tile - 1), work)) return false;
+		if (l.version >= 10) { if (!LoadWater(l, work.water) || (work.water && --room.large < 0)) return false; all.push_back({int(tile - 1), work.water}); continue; }
+		if (!LoadOldTile(l, map, int(tile - 1), work) || (work.water && --room.large < 0)) return false;
 		tiles.push_back({int(tile - 1), std::make_shared<LandTile>(work)});
+		if (tiles.back().second->Wide() && --room.large < 0) return false;
 	}
 	if (all.empty() || !l.Good()) return l.Good() && l.AtEnd();
 	Unsqueezer in(l.Rest(), l.Rest() + l.Left());
@@ -193,7 +197,9 @@ bool LoadLand(Loader &l, const MapPlan &map, std::vector<std::pair<int, TilePtr>
 		work.keep.fill(0);
 		if (in.Plain(1) && !Keeps(work.keep, false, [&](int situation, int32_t) { return learned->keeps.Read(in, situation); })) return false;
 		work.water = std::move(water);
+		if (in.Beyond()) return false;
 		tiles.push_back({tile, std::make_shared<LandTile>(work)});
+		if (tiles.back().second->Wide() && --room.large < 0) return false;
 	}
 	return in.AtEnd();
 }

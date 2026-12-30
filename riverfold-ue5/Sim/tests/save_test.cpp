@@ -137,6 +137,75 @@ static void TestDamage()
 	Missed() = all;
 }
 
+/** A file made on purpose, with right seals, that asks for much more than it holds. */
+static void TestGreedy()
+{
+	World w(SmallGame(5, 2), Threads);
+	const auto map = w.Map();
+	LandWork wet;
+	const int middle = TILE_COUNT / 2 * TILE_COUNT + TILE_COUNT / 2;
+	const LandRect r = TileRect(middle);
+	map->Heights(r.x0, r.y0, TILE, wet.height.data());
+	wet.keep.fill(0);
+	auto level = std::make_shared<LandTile::Levels>();
+	level->fill(50);
+	wet.water = level;
+	const TilePtr tile = std::make_shared<LandTile>(wet);
+	auto loads = [&](const std::vector<int> &numbers, int large, int parts = 1) {
+		std::vector<std::pair<int, TilePtr>> tiles;
+		for (int n : numbers) tiles.push_back({n, tile});
+		LandRoom room;
+		room.large = large;
+		bool good = true;
+		for (int p = 0; p < parts; p++) {
+			Saver s;
+			SaveLand(s, *map, tiles, size_t(p), size_t(parts));
+			Loader l(s.bytes);
+			std::vector<std::pair<int, TilePtr>> out;
+			good &= LoadLand(l, *map, out, room);
+		}
+		return good;
+	};
+	Check(loads({middle, middle + 1, middle + 2}, 3), "three wet tiles load");
+	Check(!loads({middle, middle + 1, middle + 1}, 9), "the same tile twice is refused");
+	Check(!loads({middle, middle + 1, middle, middle + 2}, 9, 2) && !loads({middle, middle}, 9, 2), "also in two parts");
+	Check(!loads({middle, middle + 1, middle + 2}, 2), "and more wet tiles than there may be");
+	Check(!loads({middle, middle + 60}, 9) && !loads({3}, 9), "and land far outside the map");
+	/* Lists whose few bytes ask for much memory. */
+	const std::vector<uint8_t> zeros(5000, 0);
+	Saver s;
+	s.Number(uint32_t(zeros.size()));
+	s.bytes.insert(s.bytes.end(), zeros.begin(), zeros.end());
+	for (int64_t much : {int64_t(5000 * sizeof(std::string)), int64_t(5000 * sizeof(std::string)) - 1}) {
+		std::atomic<int64_t> room = much;
+		Loader l(s.bytes);
+		l.room = &room;
+		std::vector<std::string> list;
+		l(list);
+		Check(l.Good() == (much == int64_t(5000 * sizeof(std::string))) && list.size() == (l.Good() ? 5000 : 0), "a list gets only the memory that is left");
+	}
+	/* Each part but the card, the map and the land says that it is very large. */
+	const std::vector<uint8_t> bytes = SaveNow(w);
+	auto whole = [&](const std::vector<uint8_t> &b, size_t at) { uint64_t n = 0; for (int k = 7; k >= 0; k--) n = n << 8 | b[at + size_t(k)]; return size_t(n); };
+	bool refused = true;
+	int tried = 0;
+	const double then = Now();
+	std::string why;
+	for (size_t at = 12; at < bytes.size(); at += 20 + whole(bytes, at + 4)) {
+		const std::string name(bytes.begin() + long(at), bytes.begin() + long(at) + 4);
+		const size_t size = whole(bytes, at + 4);
+		if (name == "card" || name == "land" || size < 8) continue;
+		std::vector<uint8_t> bad = bytes;
+		for (int k = 0; k < 8; k++) bad[at + 20 + size_t(k)] = uint8_t((200ull << 20) >> (8 * k));
+		const uint64_t seal = SealOf(bad.data() + at + 20, size);
+		for (int k = 0; k < 8; k++) bad[at + 12 + size_t(k)] = uint8_t(seal >> (8 * k));
+		refused &= !Unpack(bad, Serial, why, {}, map) && !why.empty();
+		tried++;
+	}
+	Check(refused && tried > 10, "parts that say they are very large are refused: " + why, tried);
+	Check(Now() - then < 2000, "at once", Now() - then);
+}
+
 static void TestFiles()
 {
 	World w(SmallGame(5, 2), Threads);
@@ -260,7 +329,7 @@ static void TestSettings()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}, {"settings", TestSettings}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"exact", TestExact}, {"damage", TestDamage}, {"greedy", TestGreedy}, {"files", TestFiles}, {"large", TestLarge}, {"older", TestOlder}, {"rich", TestRich}, {"settings", TestSettings}};
 	if (count > 1 && !std::strcmp(words[1], "older2")) TestOlderAddOns();
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
