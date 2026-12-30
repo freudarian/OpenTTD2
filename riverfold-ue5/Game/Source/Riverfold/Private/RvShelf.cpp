@@ -5,6 +5,7 @@
 #include "RvWorld.h"
 #include "Async/ParallelFor.h"
 #include "Engine/Texture2D.h"
+#include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
@@ -20,6 +21,7 @@ namespace
 	rvui::Shelf GShelf;
 	bool GShelfIsRead = false;
 	rvui::Speaker GSpeaker;
+	std::shared_ptr<const rv::Language> GSpoken; // The same one, for parts of the library that translate by themselves.
 	std::string GTongue;   ///< The key of the language, "nl". Empty: English. It stays when the language is gone for a while.
 	std::string GAddOns;   ///< What was chosen the last time, as the text of a list. A list needs a name to be read again.
 	/** At the front of a text that is in the language of the player already. It is never drawn. */
@@ -51,7 +53,8 @@ namespace
 	void Speak()
 	{
 		const uint32 About = rvui::TongueOf(RvShelf(), GTongue);
-		GSpeaker.Use(About ? std::make_shared<const rv::Language>(GShelf.languages[About - 1]) : nullptr);
+		GSpoken = About ? std::make_shared<const rv::Language>(GShelf.languages[About - 1]) : nullptr;
+		GSpeaker.Use(GSpoken);
 	}
 }
 
@@ -59,6 +62,18 @@ namespace
 
 FString RvAddOnFolder() { return OwnFolder(); }
 std::vector<std::filesystem::path> RvAddOnRoots() { return Places().addons; }
+
+/** Where the player puts pictures of heights, pictures for stories and texts: the folder Files beside the program, as MP3 and AddOns. With -RvFiles= a test names another. */
+std::filesystem::path RvFilesFolder()
+{
+	FString Folder = FPaths::RootDir() / TEXT("Files");
+#if WITH_EDITOR
+	Folder = FPaths::ProjectSavedDir() / TEXT("Files");
+#endif
+	FParse::Value(FCommandLine::Get(), TEXT("RvFiles="), Folder);
+	if (!IFileManager::Get().MakeDirectory(*Folder, true)) { Folder = FPaths::ProjectSavedDir() / TEXT("Files"); IFileManager::Get().MakeDirectory(*Folder, true); } // Where Windows lets nobody write.
+	return std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder));
+}
 
 /** Reads the folders again, because the player may have put something there while the game runs. The settings for the next game stay. */
 void RvReadShelf()
@@ -70,6 +85,7 @@ void RvReadShelf()
 	GShelfIsRead = true;
 	for (const std::string& Problem : Problems) UE_LOG(LogTemp, Warning, TEXT("Riverfold shelf: %s"), *Words(Problem));
 	UE_LOG(LogTemp, Display, TEXT("Riverfold shelf: %d add-ons, %d lists, %d languages"), int32(GShelf.addons.size()), int32(GShelf.presets.size()), int32(GShelf.languages.size()));
+	RvFillReports();
 	Speak();
 }
 rvui::Shelf& RvShelf()
@@ -113,6 +129,7 @@ FString RvSay(const FString& Text)
 	if (GSpeaker.English() || Text.IsEmpty() || Text.Contains(SAID)) return Text;
 	return SAID + Words(GSpeaker.Say(TCHAR_TO_UTF8(*Text)));
 }
+std::shared_ptr<const rv::Language> RvLanguage() { return GSpoken; }
 FString RvAsIs(const FString& Text) { return GSpeaker.English() || Text.IsEmpty() ? Text : SAID + Text; }
 /** Money, units and dates as the player likes them. Only for texts of the game itself: those of the windows have it already. */
 FString RvStyled(const FString& Text)

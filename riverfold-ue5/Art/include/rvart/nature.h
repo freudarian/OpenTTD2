@@ -5,9 +5,9 @@
 
 namespace rv::art {
 
-enum class Voices : uint8_t { Gull, Duck, Goose, Frog, Cow, Sheep, Hen, Rooster, End };
+enum class Voices : uint8_t { Gull, Duck, Goose, Frog, Cow, Sheep, Hen, Rooster, Drill, End };
 
-/** An animal, or a few of a kind, that can be heard. */
+/** An animal, or a few of a kind, that can be heard. Or the drill of road works. */
 struct Caller {
 	Voices kind = Voices::Gull;
 	V3 at;
@@ -32,6 +32,8 @@ double NearLoud(double distance, double reach);
 /** Small waves at the water's edge, `distance` metres away, and reeds in a wind of `wind` m/s. */
 double LapLoud(double distance);
 double ReedsLoud(double distance, double wind);
+/** The digger of road works. */
+double DigLoud(double distance);
 /** Who lives at a farm around `middle`. */
 std::vector<Caller> FarmCallers(V3 middle, double radius, uint64_t seed);
 

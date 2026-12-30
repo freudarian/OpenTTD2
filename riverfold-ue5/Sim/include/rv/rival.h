@@ -48,6 +48,13 @@ struct RivalLine {
 	}
 };
 
+/** A place along a road. */
+struct RoadSpot {
+	double far = 0;
+	uint32_t edge = 0;
+	int part = 0;                      ///< Of 30 metres each.
+	bool operator<(const RoadSpot &o) const { return this->far != o.far ? this->far < o.far : this->edge != o.edge ? this->edge < o.edge : this->part < o.part; }
+};
 /** Something that a rival could build. */
 struct RivalIdea { RivalLine line; double cost = 0, profit = 0, metres = 0; }; ///< In cents.
 

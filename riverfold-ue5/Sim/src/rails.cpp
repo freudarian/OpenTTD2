@@ -1,6 +1,7 @@
 // Riverfold: signals, depots and waypoints, and the pieces of track between signals.
 #include "rv/rails.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <cstdio>
 #include <numeric>
 #include <set>
@@ -130,7 +131,7 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 	for (auto &[id, x] : this->rails->shuts) if (this->Get(x.edge)) this->on[x.edge].shuts.push_back(&x);
 	for (auto &[id, d] : this->rails->depots) this->depot_at[d.node] = id;
 	std::vector<int> parent;
-	std::function<int(int)> root = [&](int p) { while (parent[p] != p) p = parent[p] = parent[parent[p]]; return p; };
+	SafeFunction<int(int)> root = [&](int p) { while (parent[p] != p) p = parent[p] = parent[parent[p]]; return p; };
 	for (uint32_t id = 1; id < count; id++) {
 		if (!this->Get(id)) continue;
 		OnEdge &o = this->on[id];
@@ -306,16 +307,16 @@ struct RailBuilder {
 	/** Changes a signal that is there. Going on clicking gives: the other direction, one-way, one-way for the other direction, both directions. */
 	bool Cycle(const std::vector<uint32_t> &ids)
 	{
-		Signal &x = this->now->signals.at(ids[0]);
+		Signal &x = rv::ItemOf(this->now->signals, ids[0]);
 		const Vec3 p = this->tracks.Get(x.edge)->At(x.s);
-		for (uint32_t id : ids) if (this->now->signals.at(id).company != this->company) return this->Fail(p, "This signal belongs to another company.");
+		for (uint32_t id : ids) if (rv::ItemOf(this->now->signals, id).company != this->company) return this->Fail(p, "This signal belongs to another company.");
 		this->plan.cost += SIGNAL_PRICE / 5;
 		if (x.kind != this->draft.kind || x.look != this->draft.look) {
-			for (uint32_t id : ids) { Signal &y = this->now->signals.at(id); y.kind = this->draft.kind; y.look = this->draft.look; this->plan.fresh.push_back(id); }
+			for (uint32_t id : ids) { Signal &y = rv::ItemOf(this->now->signals, id); y.kind = this->draft.kind; y.look = this->draft.look; this->plan.fresh.push_back(id); }
 			return true;
 		}
 		if (ids.size() > 1) { // Back to the first form.
-			for (uint32_t id : ids) if (!this->now->signals.at(id).forward) this->now->signals.erase(id);
+			for (uint32_t id : ids) if (!rv::ItemOf(this->now->signals, id).forward) this->now->signals.erase(id);
 			for (uint32_t id : ids) if (auto y = this->now->signals.find(id); y != this->now->signals.end()) { y->second.one_way = false; this->plan.fresh.push_back(id); }
 			return true;
 		}
@@ -348,7 +349,7 @@ struct RailBuilder {
 			if (o.cost > 20000) return false;
 			if (p.edge == b.edge) {
 				std::vector<Part> way;
-				for (uint32_t s = o.state; s; s = best.at(s).second) way.push_back({s / 2, (s & 1) != 0});
+				for (uint32_t s = o.state; s; s = rv::ItemOf(best, s).second) way.push_back({s / 2, (s & 1) != 0});
 				std::reverse(way.begin(), way.end());
 				for (size_t i = 0; i < way.size(); i++) {
 					const double length = this->tracks.Get(way[i].edge)->Length();
@@ -415,7 +416,7 @@ struct RailBuilder {
 				std::vector<uint32_t> old = this->SignalsNear(t.edge, s, std::min(every * 0.45, 40.0));
 				if (!old.empty()) {
 					for (uint32_t id : old) {
-						Signal &x = this->now->signals.at(id);
+						Signal &x = rv::ItemOf(this->now->signals, id);
 						if (x.company != this->company) continue;
 						if (x.kind != this->draft.kind || x.look != this->draft.look) { x.kind = this->draft.kind; x.look = this->draft.look; this->plan.cost += SIGNAL_PRICE / 5; this->plan.fresh.push_back(id); }
 					}
@@ -602,7 +603,7 @@ struct RailBuilder {
 		Hit h = this->tracks.net->Nearest(this->A(), 8, Kind::Track);
 		if (h.edge) {
 			if (std::vector<uint32_t> ids = this->SignalsNear(h.edge, h.s, 8); !ids.empty()) {
-				for (uint32_t id : ids) if (this->now->signals.at(id).company != this->company) return this->Fail(mouse, "This signal belongs to another company.");
+				for (uint32_t id : ids) if (rv::ItemOf(this->now->signals, id).company != this->company) return this->Fail(mouse, "This signal belongs to another company.");
 				for (uint32_t id : ids) this->now->signals.erase(id);
 				this->plan.cost = int64_t(ids.size()) * SIGNAL_PRICE / 10;
 				return true;
@@ -638,7 +639,7 @@ RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr 
 	if (!ok) return plan;
 	if (draft.tool == RailTool::Signal) for (uint32_t id : plan.fresh) {
 		/* A train that waits at the next signal behind a switch stands on that switch when there is too little room. */
-		const Signal &x = b.now->signals.at(id);
+		const Signal &x = rv::ItemOf(b.now->signals, id);
 		plan.room = std::min(plan.room, tracks->RoomBehind({x.edge, !x.forward}, x.s));
 	}
 	plan.tight = plan.room < longest;
@@ -666,8 +667,8 @@ RailsPtr FollowSplit(const RailsPtr &rails, const Network &after, const std::map
 		}
 		return false;
 	};
-	for (auto &[id, x] : rails->signals) if (split.contains(x.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Signal &y = now->signals.at(id); if (!follow(y.edge, y.s, 3)) return nullptr; }
-	for (auto &[id, w] : rails->waypoints) if (split.contains(w.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Waypoint &y = now->waypoints.at(id); if (!follow(y.edge, y.s, 0.5)) return nullptr; }
+	for (auto &[id, x] : rails->signals) if (split.contains(x.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Signal &y = rv::ItemOf(now->signals, id); if (!follow(y.edge, y.s, 3)) return nullptr; }
+	for (auto &[id, w] : rails->waypoints) if (split.contains(w.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Waypoint &y = rv::ItemOf(now->waypoints, id); if (!follow(y.edge, y.s, 0.5)) return nullptr; }
 	for (auto &[id, x] : rails->shuts) {
 		auto parts = split.find(x.edge);
 		if (parts == split.end()) continue;

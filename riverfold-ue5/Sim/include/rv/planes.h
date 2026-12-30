@@ -8,6 +8,7 @@
 #include "rv/airfield.h"
 #include "rv/dispatch.h"
 #include "rv/path.h"
+#include "rv/safe.h"
 #include <set>
 
 namespace rv {
@@ -256,7 +257,7 @@ private:
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 	bool Healthy(const Layout &layout) const;
 
-	void Each(const std::function<void(Unit &)> &visit) override { for (auto &[id, s] : this->planes) visit(s); }
+	void Each(const SafeFunction<void(Unit &)> &visit) override { for (auto &[id, s] : this->planes) visit(s); }
 	Unit *Get(uint32_t id) override { auto s = this->planes.find(id); return s == this->planes.end() ? nullptr : &s->second; }
 	const char *Word() const override { return "aircraft"; }
 	const char *Shed() const override { return "hangar"; }

@@ -1,5 +1,6 @@
 // Riverfold: rounded bodies of road vehicles, and panes, bands and arches that follow their shape. Not for the game itself.
 #pragma once
+#include "rvart/safe.h"
 #include "kit.h"
 
 namespace rv::art {
@@ -23,7 +24,7 @@ public:
 	double OnSide(double x, double z) const;           ///< `t` for a place on the side.
 	double OnEnd(double u, double z, bool back) const; ///< `t` for a distance along the outline, from the middle of an end.
 
-	void Skin(Shape &s, const std::function<Paint(double z)> &paint) const;
+	void Skin(Shape &s, const SafeFunction<Paint(double z)> &paint) const;
 	/** Raised piece on the side, such as a window. `corner` is the radius of its corners. */
 	void Side(Shape &s, double k, double x0, double x1, double z0, double z1, double corner, double lift, const Paint &paint) const;
 	/** The same on an end. u goes to the left, and may go around the corners. */
@@ -35,7 +36,7 @@ public:
 	void Window(Shape &s, double k, double x0, double x1, double z0, double z1, double corner, const Paint &frame) const;
 	void EndWindow(Shape &s, bool back, double u0, double u1, double z0, double z1, double corner, const Paint &frame) const;
 private:
-	void Pane(Shape &s, const std::function<double(double u, double z)> &t, const std::function<double(double u)> &side, double u0, double u1, double z0, double z1, double corner, double lift, const Paint &paint) const;
+	void Pane(Shape &s, const SafeFunction<double(double u, double z)> &t, const SafeFunction<double(double u)> &side, double u0, double u1, double z0, double z1, double corner, double lift, const Paint &paint) const;
 };
 
 void Facing(Shape &s, V3 a, V3 b, V3 c, V3 d, V3 na, V3 nb, V3 nc, V3 nd, const Paint &paint); ///< Quad whose front is where its normals point.

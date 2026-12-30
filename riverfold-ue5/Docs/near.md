@@ -16,7 +16,7 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoFences` | posts and wires (rails in the north and the toy world) on both sides of a track through fields | `FencesOf`, below 420 m |
 | `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
-| `-RvNoNature` | sounds of animals, small waves and reeds close to the camera | a beach or reeds below 80 m; a farm that works |
+| `-RvNoNature` | sounds of animals, small waves, reeds and road works close to the camera | a beach or reeds below 80 m; a farm that works |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
 | `-RvNoFeasts` | band, flags and confetti for a minute after a first arrival | |
 | `-RvNoWalls` | walls and steps along roads and tracks | |
@@ -59,7 +59,7 @@ Not in the game yet: smoke of vehicles, trails and lamps of aircraft (`rvart/puf
 
 ## Sounds of animals and water
 
-`RvNature.cpp` plays 21 real recordings (all CC0, `Sound/CREDITS.md`): gulls, ducks and geese that are shown there (`AddLife`), cows, sheep, hens and a rooster at farms, frogs in reeds at night, small waves at the nearest edge of the water and reeds in the wind. All of it is quiet, stops at 55 to 190 m, and belongs to the group Places in the settings. An idle farm is silent. Run `RvMakeAssets -RvSounds` first. The code checks out against the stand-in only; it wasn't built in Unreal, and nobody has listened to the result yet.
+`RvNature.cpp` plays 24 real recordings (all CC0, `Sound/CREDITS.md`): gulls, ducks and geese that are shown there (`AddLife`), cows, sheep, hens and a rooster at farms, frogs in reeds at night, small waves at the nearest edge of the water and reeds in the wind. All of it is quiet, stops at 55 to 190 m, and belongs to the group Places in the settings. An idle farm is silent. Run `RvMakeAssets -RvSounds` first. The code checks out against the stand-in only; it wasn't built in Unreal, and nobody has listened to the result yet.
 
 What to check, with `-RvSoundLog` (a line `Riverfold nature:` for each call, `FILE MISSING` when the asset is not there):
 - Low over a beach: small waves from the side of the water, gone at 85 m, no click while flying along the shore.
@@ -111,6 +111,7 @@ Look at this in Unreal: a farm before and after its first truck or train; a coal
 | --- | --- |
 | `-RvNoShipSmoke` | smoke of ships below 2000 m: dark while they leave, light on their way, none when moored |
 | `-RvNoRoadSmoke` | exhaust of buses and trucks below 350 m, and black smoke of a breakdown below 900 m |
+| `-RvNoTrouble` | dark smoke of a train (below 1600 m) or ship (below 2000 m) that has broken down |
 | `-RvNoSparks` | now and then a spark at the wire of a tram, below 250 m |
 | `-RvNoTrails` | white trails behind jets that fly higher than 180 m above the land: the nearest 10, below 7000 m |
 
@@ -153,7 +154,7 @@ No other game or compiler may run, always 3440 x 1440, with the same saved game.
 | 2 | `-RvNoNear` | 1: what all things near the camera cost together |
 | 3 | `-RvNoShores` | 1: the strip along the water, mostly pixels |
 | 4 | `-RvNoFences -RvNoRocks -RvNoVaried` | 1: what version 29 added on land |
-| 5 | `-RvNoShipSmoke -RvNoRoadSmoke -RvNoTrails -RvNoWorksSmoke` | 1: smoke |
+| 5 | `-RvNoShipSmoke -RvNoRoadSmoke -RvNoTrouble -RvNoTrails -RvNoWorksSmoke` | 1: smoke |
 | 6 | `-RvFarTowns -RvFarWorks` | 1 |
 | 7 | `-RvLightFrom=1.5` | 1 |
 | 8 | `-RvShadowFrom=0.75` | 1 |
@@ -169,3 +170,9 @@ Where the time goes, in one extra run without switches: `ProfileGPU` once in the
 After that, a switch that wins at least 0.3 ms and that nobody can see becomes the standard, and gets a `-RvNo...` name instead.
 
 What Epic says about this: [Lumen performance](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-for-unreal-engine), [virtual shadow maps](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine).
+
+## Broken trains and ships, and the sound of road works
+
+- `SmokeTrouble` (`RvTrails.cpp`): dark smoke from the first engine of a train, or the first funnel of a ship, as long as its state is `Broken`. An electric engine smokes from its roof. It comes and goes in about 2.5 seconds. Off: `-RvNoTrouble`. Road vehicles had it already (`SmokeRoad`).
+- Road works: a digger that goes on (`near_digger`, up to 160 m) and now and then a pneumatic drill (`near_drill`, `near_drill2`, up to 170 m), at the nearest machine. Silent in the dark, when the machines stand still, and before 1935, when people dig by hand. How loud: `DigLoud` and the row `drill` in `Art/src/nature_sound.cpp`. Run `RvMakeAssets -RvSounds` for the three new files.
+- To check: wait for a breakdown (or set breakdowns to many) and fly to it; the smoke stands above the engine, not beside it. Dig up a street in a town by day and come closer than 100 m; with `-RvSoundLog` the drill writes a line. Not built in Unreal, and nobody has listened to it there.

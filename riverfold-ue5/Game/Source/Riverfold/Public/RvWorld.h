@@ -38,6 +38,8 @@ struct FRvShared
 	rv::Listener Ear;              ///< Where the camera listens. With the lock.
 	bool bEars = false;            ///< Somebody listens.
 	rv::Ears Ears;                 ///< Only on the thread that steps.
+	rvui::Adviser Adviser;         ///< Finds vehicles that need attention. Only on the thread that reads the news.
+	int32 AdviceTurn = 0;
 	void ReadNews();
 	std::atomic<int32> Readers{0};
 	/** The world will go: no thread begins to look at it any more, and those that do are waited for. */
@@ -201,6 +203,7 @@ public:
 	virtual void Tick(float Delta) override;
 
 	const FRvMoment& Now() const { return *Moment; }     ///< The moment that the picture shows.
+	void Warm(bool bOn, const FVector& Eye = FVector::ZeroVector, const FRotator& Turn = FRotator::ZeroRotator); ///< Draws each kind of thing once, behind the loading picture.
 	rv::Vec2 Home() const { return HomePlace; }          ///< Where the player begins.
 	double Surface(double X, double Y) const;            ///< The land, or the water above it. Metres.
 	double Reach() const { return FMath::Min(Land().Reach().x, Land().Reach().y); } ///< Half the side of the map.
@@ -211,6 +214,7 @@ public:
 	const rv::Terrain& Land() const { return Shared->World->land; }
 	std::optional<rv::Page> NextPage();
 	std::optional<rv::Line> NextLine();
+	std::optional<rv::Advice> NextAdvice();
 	void ClosePage();
 	/** A short look at the world while it stands still. False: it is busy with a step, so ask again in the next frame. @param bWait Wait for the end of the step. */
 	bool Glance(TFunctionRef<void(const rv::World&)> See, bool bWait = false);
@@ -303,7 +307,8 @@ protected:
 	/* See RvTrails.cpp. */
 	struct FRvTrails& Trails();
 	void TrailPlane(uint32 Id, int32 Model, const rv::art::Frame& F, double High);
-	void SmokeShip(uint32 Id, int32 Model, const rv::art::Frame& F, double Speed, bool bMoored, float Delta);
+	void SmokeShip(uint32 Id, int32 Model, const rv::art::Frame& F, double Speed, bool bMoored, bool bBroken, float Delta);
+	void SmokeTrouble(uint32 Id, bool bBroken, const rv::art::V3& At, const rv::art::V3& Back, double Size, float Delta); ///< Dark smoke of a train or ship that has broken down. Call it for the healthy ones too: it goes away softly.
 	void SmokeRoad(uint32 Id, const rv::art::RoadArt& Art, std::span<const rv::art::V3> Holds, double Speed, bool bPulls, bool bBroken, float Delta);
 	void AddTrails(TArray<FRvSoft>& Out);
 	void ShowLoose();
@@ -373,11 +378,14 @@ protected:
 	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: four places for each.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
-	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Two that go on, small waves and reeds, and four for calls.
+	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
 	int32 NatureKind = 0, NatureWhich = 0;   ///< How many of those recordings are read.
 	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddLife shows them.
 	FVector LapAt = FVector::ZeroVector, ReedsAt = FVector::ZeroVector; ///< The nearest edge of the water and reeds, in metres.
 	double LapFar = 1e9, ReedsFar = 1e9;
+	FVector DugAt = FVector::ZeroVector;     ///< The nearest digger or roller of road works,
+	double DugFar = 1e9;                     ///< how far it is, in metres,
+	uint32 DugId = 0;                        ///< and its road.
 	void PlaySounds(float Delta);
 	void PlayNature(float Delta);            ///< Animals, small waves and reeds close to the camera. RvNature.cpp.
 	void PlayMusic(float Real);
@@ -459,6 +467,7 @@ private:
 	TMap<int32, URvPatchComponent*> ExtraWater; ///< For each tile of land with water that the map does not have. They are in Kept as well.
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Spare;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;
+	UPROPERTY() TArray<TObjectPtr<class UMeshComponent>> Warmers; ///< Only while loading, see RvWarm.cpp.
 	UPROPERTY() TObjectPtr<URvPatchComponent> PreviewPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;

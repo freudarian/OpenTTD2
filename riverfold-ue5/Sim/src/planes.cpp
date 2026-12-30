@@ -5,6 +5,7 @@
 // otherwise both would wait for ever.
 #include "rv/planes.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -339,11 +340,11 @@ void Planes::Arrive(Plane &s, Scene &scene)
 	const int hangars = b->plan ? b->plan->field.hangars : 0;
 	if (s.place < hangars && b->plan) { this->Inside(s, scene); return; }
 	const Order *o = this->OrderOf(s);
-	const uint32_t berth = b->berths.at(size_t(s.place - hangars));
+	const uint32_t berth = rv::ItemOf(b->berths, size_t(s.place - hangars));
 	if (!o || o->kind != OrderKind::Station || o->target != b->station || s.to_depot || !scene.stations.Plan()->berths.contains(berth)) return; // Something has changed: it leaves again.
 	Caller &c = s.caller;
 	c.vehicle = s.id; c.company = s.company; c.fleet = Fleet::Aircraft; c.line = s.list;
-	c.stop = this->StopOf(this->lists.at(s.list), s.order);
+	c.stop = this->StopOf(rv::ItemOf(this->lists, s.list), s.order);
 	c.kmh = std::min(s.kmh, 1200);
 	c.age = (scene.economy.clock.day - s.built) / 365;
 	c.load = o->load; c.unload = o->unload; c.refit = o->refit;
@@ -425,7 +426,7 @@ void Planes::Survey(const LayoutPtr &layout)
 	for (auto &[id, slab] : layout->slabs) {
 		if (!slab.field.size && !slab.rig && !slab.roof) continue;
 		Base b;
-		b.slab = id; b.station = slab.station; b.company = layout->owners.at(slab.station); b.z = slab.z;
+		b.slab = id; b.station = slab.station; b.company = rv::ItemOf(layout->owners, slab.station); b.z = slab.z;
 		if (auto g = this->friends.find(b.company); g != this->friends.end()) b.guests = g->second;
 		b.middle = (slab.line.front() + slab.line.back()) * 0.5;
 		if (slab.field.size) {

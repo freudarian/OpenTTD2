@@ -1,6 +1,7 @@
 // Riverfold: the list of vehicles, and the window of one vehicle.
 #include "garage.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -53,7 +54,7 @@ static Part Lines(const World &w, const Ask &ask, const Eyes &eyes, const std::v
 	}
 	auto name = [&](uint64_t key, const Line &l) {
 		const Dispatch &d = AllOf(w, KindOf(key));
-		const OrderList &o = d.lists.at(IdOf(key));
+		const OrderList &o = rv::ItemOf(d.lists, IdOf(key));
 		if (!o.name.empty()) return o.name;
 		std::string out;
 		int stops = 0;

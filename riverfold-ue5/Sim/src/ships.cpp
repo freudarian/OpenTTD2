@@ -1,6 +1,7 @@
 // Riverfold: how ships sail, give way, moor and wait at anchor. What the player does with them is in voyages.cpp.
 #include "rv/ships.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <array>
 
@@ -575,13 +576,13 @@ void Ships::Arrive(Ship &s, Scene &scene)
 {
 	const Order *o = this->OrderOf(s);
 	const Layout &layout = *scene.stations.Plan();
-	const Berth &b = layout.berths.at(s.berth);
+	const Berth &b = rv::ItemOf(layout.berths, s.berth);
 	s.queued = -1;
 	if (!o || o->kind != OrderKind::Station || o->target != b.station || s.to_depot) { s.phase = Phase::Leaving; return; }
 	s.phase = Phase::Moored;
 	Caller &c = s.caller;
 	c.vehicle = s.id; c.company = s.company; c.fleet = Fleet::Ships; c.line = s.list;
-	c.stop = this->StopOf(this->lists.at(s.list), s.order);
+	c.stop = this->StopOf(rv::ItemOf(this->lists, s.list), s.order);
 	c.kmh = s.kmh;
 	c.age = (scene.economy.clock.day - s.built) / 365;
 	c.load = o->load; c.unload = o->unload; c.refit = o->refit;

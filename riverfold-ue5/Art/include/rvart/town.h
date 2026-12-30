@@ -1,5 +1,6 @@
 // Riverfold: every building of a town, put together from pieces by rules.
 #pragma once
+#include "rvart/safe.h"
 #include "industry.h"
 
 namespace rv::art {
@@ -25,7 +26,7 @@ struct TownArt {
 	double front = 0;                 ///< Free depth between the plot and the pavement.
 	bool left = false, right = false; ///< A neighbour touches, on the side of -y or y.
 	int year = 1900;
-	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 	uint64_t town = 0;                ///< As Site::town.
 	bool yard = false, varied = false; ///< As in Site.
 	Clime clime = Clime::Mild;        ///< Hot: homes and shops with flat roofs, see adobe.h.

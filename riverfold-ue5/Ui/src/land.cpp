@@ -3,6 +3,7 @@
 #include "rvui/measure.h"
 #include "firm.h"
 #include "rv/canal.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -53,8 +54,8 @@ static Preview ClearWork(const Ground &g, const Terrain &, const Hand &h)
 	for (const ClearPlan::Piece &x : plan.pieces) { p.marks.push_back(LineOf(*g.net->GetEdge(x.edge), Tone::Bad, x.from, x.to)); metres += x.to - x.from; }
 	const Layout &l = *g.around->layout;
 	for (uint32_t id : plan.platforms) if (auto s = l.slabs.find(id); s != l.slabs.end()) for (const Corridor &pad : PadsOf(s->second)) p.marks.push_back(OfPad(pad, Tone::Bad)); else if (auto b = l.berths.find(id); b != l.berths.end()) p.marks.push_back(Round(b->second.line[b->second.line.size() / 2], 8, Tone::Bad));
-	for (uint32_t id : plan.depots) for (const Corridor &pad : PadsOf(g.around->rails->depots.at(id))) p.marks.push_back(OfPad(pad, Tone::Bad));
-	for (uint32_t id : plan.yards) for (const Corridor &pad : PadsOf(g.around->streets->yards.at(id))) p.marks.push_back(OfPad(pad, Tone::Bad));
+	for (uint32_t id : plan.depots) for (const Corridor &pad : PadsOf(rv::ItemOf(g.around->rails->depots, id))) p.marks.push_back(OfPad(pad, Tone::Bad));
+	for (uint32_t id : plan.yards) for (const Corridor &pad : PadsOf(rv::ItemOf(g.around->streets->yards, id))) p.marks.push_back(OfPad(pad, Tone::Bad));
 	if (!plan.buildings.empty()) for (const BuildingPtr &b : g.around->buildings->Near(low, high)) if (std::binary_search(plan.buildings.begin(), plan.buildings.end(), b->id)) p.marks.push_back(Round(b->p.XY(), 9, Tone::Bad));
 	int64_t cost = plan.cost;
 	const size_t stops = plan.platforms.size(), sheds = plan.depots.size() + plan.yards.size() + plan.harbours.size();
@@ -264,7 +265,7 @@ static Sheet SignPanel(const World &w, const Ask &ask)
 	for (auto &[id, x] : w.Signs()) if (x.company == ask.company && Found(x.text, ask.find)) items.push_back({id, 0, Lower(x.text)});
 	Choose(items, ask, false, table);
 	for (const Item &i : items) {
-		const Sign &x = w.Signs().at(uint32_t(i.key));
+		const Sign &x = rv::ItemOf(w.Signs(), uint32_t(i.key));
 		Row r;
 		r.key = i.key; r.cells = {Say(x.text)}; r.cells[0].icon = x.own ? "Hidden" : "Sign";
 		Act go;

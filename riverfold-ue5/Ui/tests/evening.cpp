@@ -581,6 +581,76 @@ static void TestBeside()
 	Check(a.surprises + b.surprises == 0 && a.read > 100 && b.read > 100, "the picture never looked at a world that was gone", a.surprises + b.surprises);
 }
 
+/** A world that was only ever saved by the game itself stays, also when other worlds come after it. */
+static void TestLost()
+{
+	const fs::path folder = Empty("lost");
+	auto of = [](const Seat &s, const std::string &company) { std::vector<const SavedGame *> out; for (const SavedGame &x : s.g.Saves()) if (x.card.company == company) out.push_back(&x); return out; };
+	auto aside = [](const Seat &s) { int n = 0; for (const SavedGame &x : s.g.Saves()) n += x.put_aside; return n; };
+	auto quit = [](Seat &s) { s.g.Quit(); Check(Until({&s}, [&] { return s.g.MayClose(); }, 40, 0), "it closes" + s.All()); };
+	uint64_t first = 0;
+	{
+		Seat s(folder);
+		s.g.Start(Small(9)); Idle(s);
+		s.g.Do(Rename(s, "First"));
+		Play(s, 60);
+		s.g.together.Save(); Idle(s);
+		s.g.Do(Rename(s, "First Evening")); // The same world, with another name.
+		Play(s, 60);
+		first = s.Print();
+		quit(s);
+		Check(aside(s) == 0, "one world alone puts nothing aside");
+	}
+	for (int evening = 2; evening <= 4; evening++) {
+		Seat s(folder);
+		if (evening == 3) { s.g.Start(); Idle(s); s.g.Continue(); } else s.g.Start(Small(uint32_t(8 + evening)));
+		Idle(s);
+		if (evening != 3) s.g.Do(Rename(s, evening == 2 ? "Other World" : "Third World"));
+		for (int k = 0; k < 4; k++) { Play(s, 20); s.g.together.Save(); Idle(s); } // All its places are written over.
+		Play(s, 20);
+		quit(s);
+		const auto left = of(s, "First Evening");
+		Check(left.size() == 1 && left[0]->put_aside && left[0]->card.name.starts_with("Last game of First Evening, "), "evening " + std::to_string(evening) + ": the first world is still in the list: " + (left.empty() ? "" : left[0]->card.name), double(left.size()));
+		Check(aside(s) == (evening == 4 ? 2 : 1), "and each world only once", aside(s));
+	}
+	{
+		Seat s(folder);
+		s.g.Start(); Idle(s);
+		const auto left = of(s, "First Evening");
+		if (left.empty()) return;
+		const std::string file = left[0]->file;
+		s.g.Load(file);
+		Check(Until({&s}, [&] { return s.g.From() == file; }, 40, 0) && s.Print() == first, "it opens as it was");
+		s.g.Back();
+		Play(s, 40);
+		quit(s);
+		const auto now = of(s, "First Evening");
+		Check(now.size() == 2 && !of(s, "Third World").empty() && !of(s, "Other World").empty(), "played on: all three worlds are there", double(now.size()));
+		Check(now.size() == 2 && (now[0]->world == now[1]->world) && !now[0]->world.empty(), "and it is known as the same world");
+	}
+	{
+		/* Again and again another world: the older one that was put aside goes when a newer one of that world does. */
+		for (const char *who : {"Other World", "First Evening", "Other World", "First Evening"}) {
+			Seat s(folder);
+			s.g.Start(); Idle(s);
+			const auto all = of(s, who);
+			if (all.empty()) { Check(false, std::string(who) + " is gone"); return; }
+			const std::string file = all[0]->file;
+			s.g.Load(file);
+			Until({&s}, [&] { return s.g.From() == file; }, 40, 0);
+			s.g.Back();
+			Play(s, 40);
+			quit(s);
+		}
+		Seat s(folder);
+		Check(aside(s) <= 3, "never more than one put aside for each world", aside(s));
+		const auto one = of(s, "Other World");
+		std::string file;
+		for (const SavedGame *x : one) if (x->put_aside) file = x->file;
+		if (!file.empty()) { s.g.Rename(file, "Mine"); for (const SavedGame &x : s.g.Saves()) if (x.card.name == "Mine") Check(!x.put_aside && !x.world.empty(), "with a name of the player it is the player's"); Check(s.g.Saves().size() > 1, "renamed" + s.All()); }
+	}
+}
+
 } // namespace rvui
 
 /** Saved games of older versions: each opens, by "Continue" and from the list, can be played and saved, and its own file is never touched. More of them: RV_OLDER names a folder. */
@@ -652,7 +722,7 @@ int main(int argc, char **argv)
 {
 	std::setvbuf(stdout, nullptr, _IOLBF, 0);
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"older", TestOlder}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"older", TestOlder}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -1,5 +1,6 @@
 // Riverfold: the part of a bridge that opens for ships, with its piers, the house of the bridge keeper, barriers and lamps. The rules say where, and how far it is open.
 #pragma once
+#include "rvart/safe.h"
 #include "line.h"
 
 namespace rv::art {
@@ -7,7 +8,7 @@ namespace rv::art {
 struct LeafArt {
 	bool road = false;                    ///< Or a track.
 	BridgeArt::Style style = BridgeArt::Style::Auto; ///< Of the bridge beside it: only colours and the house follow it.
-	std::function<Frame(double s)> along; ///< As for the bridge.
+	SafeFunction<Frame(double s)> along; ///< As for the bridge.
 	double s = 0, half = 15;              ///< The middle of the part that opens, and half its length. As in rv::Leaf.
 	/* The road, as in rv::RoadSpec. */
 	double asphalt = 4, side = 2.4, kerb = .14;
@@ -17,7 +18,7 @@ struct LeafArt {
 	Way way = Way::Rails;                 ///< Of a track.
 	bool left = true, right = true;       ///< Whether there are `LEAF_ROOM` metres free beside the bridge. Leave a side out where another bridge lies close to it.
 	double water = NAN;                   ///< Its height, for wood that keeps ships off the piers.
-	std::function<double(double x, double y)> ground;
+	SafeFunction<double(double x, double y)> ground;
 	double Side() const { return this->road ? this->asphalt + this->side + .38 : BridgeHalf(false); } ///< From the middle to the outside. Give it to BridgeArt::half too.
 };
 constexpr double LEAF_BACK = 6, LEAF_FRONT = 2.4; ///< So far each pier reaches from the end of the gap: under the bridge, and into the gap.

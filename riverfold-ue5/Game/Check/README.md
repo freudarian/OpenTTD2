@@ -15,3 +15,18 @@ It also reads `RvMakeAssetsCommandlet.cpp` of the editor module, and `strict/sha
 - `FLAGS="-fsanitize=address,undefined"` finds mistakes with memory.
 
 It can't say how the game looks with its materials, nor how fast it is. It found 3 mistakes in the first code that it saw.
+
+## Nothing may throw
+
+Unreal builds without exceptions, so a throw ends the game and says nothing. `strict/throws.py` finds the calls that can throw, in the game, the rules, the windows and the models; `strict.sh` runs it. Write in place of them:
+
+| Not | But | When it is not there |
+|---|---|---|
+| `std::function` | `SafeFunction` (`rv/safe.h`, for the models `rvart/safe.h`) | gives an empty value; `Parallel` does the work one after the other |
+| `all.at(key)` | `rv::ItemOf(all, key)` | an empty value; what is written into it is forgotten |
+| `text.substr(from, n)` | `rv::Cut(text, from, n)` | an empty text |
+| `std::stoi(text)` | `rv::NumberIn(text, none)` | `none` |
+| `path.u8string()`, `path(text)` | `TextOfPath`, `NameOfPath`, `PathOfText` (`rv/paths.h`) | false, or empty |
+| `std::filesystem` without `std::error_code` | with it | look at the code |
+
+This is a net and no excuse: `rv::Missed()` counts, and every test fails when it is not 0 at the end (`Sim/tests/missed.cpp`). A line that was looked at and is good gets `// throws: no, because ...`.

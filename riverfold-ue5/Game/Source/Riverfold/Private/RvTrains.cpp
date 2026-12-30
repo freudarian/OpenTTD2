@@ -206,7 +206,8 @@ void ARvPlayer::Select(const FVector2D& At)
 	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) if (S.field.size && S.field.hangars && !S.rig)
 		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; }); I && I->Company == RvMe())
 			if (const FieldPtr Plan = PlanOf(S)) for (int32 H = 0; H < int32(S.field.hangars) && H < int32(Plan->slots.size()); H++)
-				if (const Vec2 Q = Plan->links[Plan->slots[H]].line.back(); FVector2D::Distance(At, FVector2D(Q.x, Q.y)) < 40) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Plane)); return; }
+				if (const std::vector<Vec2>& Way = Plan->links[Plan->slots[H]].line; Way.empty()) continue;
+				else if (const Vec2 Q = Way.back(); FVector2D::Distance(At, FVector2D(Q.x, Q.y)) < 40) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Plane)); return; }
 	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == RvMe() && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Ship)); return; }
 	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == RvMe() && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Road)); return; }
 	for (const auto& [Id, D] : Now.Rails->depots) if (D.company == RvMe() && InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Train)); return; }
@@ -242,6 +243,7 @@ void ARvPlayer::Press(const FRvButton& B)
 		case ERvAct::Ui: PressUi(B.Value); break;
 		case ERvAct::Bar: OpenBar(B.Value); break;
 		case ERvAct::NoHelp: StopHelp(); break;
+		case ERvAct::News: PressTicker(); break;
 		case ERvAct::UiGive: GiveUi(B.Value); break;
 		default: PressSheet(B);
 	}
@@ -461,7 +463,7 @@ void ARvPlayer::ShootTrains(float Delta)
 		switch (Shot)
 		{
 			case 0: if (!StageLines()) { RvQuit(TEXT("the test is done")); return; } break;
-			case 3: ShowUi(rvui::Window::Shop, World->Now().Rails->depots.begin()->first, uint8(rvui::Kind::Train)); break;
+			case 3: if (!World->Now().Rails->depots.empty()) ShowUi(rvui::Window::Shop, World->Now().Rails->depots.begin()->first, uint8(rvui::Kind::Train)); break;
 			case 4:
 			{
 				CloseUi();

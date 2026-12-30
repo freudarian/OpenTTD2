@@ -2,9 +2,9 @@
 #pragma once
 #include "rv/archive.h"
 #include "rv/math.h"
+#include "rv/safe.h"
 #include <array>
 #include <atomic>
-#include <functional>
 #include <memory>
 #include <vector>
 
@@ -73,8 +73,11 @@ struct WallBed {
 /** Flat ground below a building. */
 struct Pad { Vec2 p; double turn, half_width, half_depth, z; }; ///< The width lies across the direction of turn.
 
-/** Runs work(0) to work(count - 1), possibly at the same time. */
-using Parallel = std::function<void(int count, const std::function<void(int)> &work)>;
+/** Runs work(0) to work(count - 1), possibly at the same time. An empty one does them one after the other. */
+struct Parallel : SafeFunction<void(int count, const SafeFunction<void(int)> &work)> {
+	using SafeFunction::SafeFunction;
+	void operator()(int count, const SafeFunction<void(int)> &work) const { if (*this) SafeFunction::operator()(count, work); else for (int i = 0; i < count; i++) work(i); }
+};
 
 class Terrain {
 public:

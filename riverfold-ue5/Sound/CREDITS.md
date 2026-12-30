@@ -83,6 +83,8 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | near_rooster | Rooster crow | arelitron | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/582624/ |
 | near_lap | 200906 Water waves lapping, lake, gentle, close, PEC 9am.flac | TRP | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/568819/ |
 | near_reeds | A light breeze, the rustle of reeds. The rustle of dry grass | ReflektWave | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/843069/ |
+| near_digger | Excavator work.wav | Ohrwurm | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/68471/ |
+| near_drill, near_drill2 | Roadworks | Ultra-Edward | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/809899/ |
 
 # Music by others
 

@@ -3,6 +3,7 @@
 #include "rvart/line.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
+#include "rvart/safe.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -700,7 +701,7 @@ BridgeLook BuildBridge(const BridgeArt &b)
 
 namespace {
 
-void DrawTrack(Shape &body, const std::function<Frame(double)> &line, double from, double to, bool bed)
+void DrawTrack(Shape &body, const SafeFunction<Frame(double)> &line, double from, double to, bool bed)
 {
 	const Paint ballast = Made(Surface::Stone, 0x9C9182, .95), sleeper = Made(Surface::Wood, 0x6B5240, .9), steel = Made(Surface::Metal, 0x9A9590, .35);
 	for (double s = from; s < to; s += 1) {
@@ -713,7 +714,7 @@ void DrawTrack(Shape &body, const std::function<Frame(double)> &line, double fro
 	for (double s = from + .3; s < to; s += .65) { const Frame f = line(s); body.Beam(f.At({0, -1.3, -.08}), f.At({0, 1.3, -.08}), f.x, .26, .13, sleeper, .015); }
 }
 
-void DrawRoad(Shape &body, const std::function<Frame(double)> &line, double from, double to)
+void DrawRoad(Shape &body, const SafeFunction<Frame(double)> &line, double from, double to)
 {
 	const Paint road = Made(Surface::Stone, 0x8D867C, .95), pavement = Made(Surface::Stone, 0xCBB896, .92);
 	for (double s = from; s < to; s += 1) {
@@ -748,7 +749,7 @@ std::vector<Placement> SampleBridges(Shape &body)
 	for (int i = 0; i < 2; i++) {
 		BridgeArt b;
 		b.road = i == 1;
-		b.along = i == 0 ? std::function<Frame(double)>(track) : std::function<Frame(double)>(road);
+		b.along = i == 0 ? SafeFunction<Frame(double)>(track) : SafeFunction<Frame(double)>(road);
 		b.from = -4; b.to = 64;
 		b.style = i == 0 ? BridgeArt::Style::Auto : BridgeArt::Style::Iron;
 		b.ground = SampleValley;

@@ -2,7 +2,7 @@
 // the part that opens goes up. See Docs/opening-bridges.md.
 #pragma once
 #include "rv/network.h"
-#include <functional>
+#include "rv/safe.h"
 #include <map>
 
 namespace rv {
@@ -43,7 +43,7 @@ public:
 	const LeafState *Find(uint32_t leaf) const { auto s = this->states.find(leaf); return s == this->states.end() ? nullptr : &s->second; } ///< Null: at rest.
 	double Up(uint32_t leaf) const { const LeafState *s = this->Find(leaf); return s ? double(s->angle) / OPEN : 0; } ///< 0 to 1, for the picture.
 	/** After the ships. @param empty Nobody is on it, and nobody on a track has claimed it. */
-	void Step(const std::function<bool(const LeafSite &)> &empty);
+	void Step(const SafeFunction<bool(const LeafSite &)> &empty);
 	void Follow(const NetworkPtr &net);       ///< Before each step. Only looks when the network is another one.
 	const std::vector<LeafSite> &Sites() const { return this->sites; }
 	bool Healthy() const;

@@ -1,5 +1,6 @@
 // Riverfold: goals, pages and scores of a scenario. What the sandbox and a new start do with the world is in scenario_world.cpp.
 #include "rv/scenario.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -136,7 +137,7 @@ void Story::Count(const Handed &load)
 	if (career == this->careers.end()) return;
 	for (auto &[id, p] : career->second.goals) {
 		if (p.state != Progress::State::Open) continue;
-		const Goal &g = this->goals.at(id);
+		const Goal &g = rv::ItemOf(this->goals, id);
 		if (g.cargo != NOTHING && g.cargo != load.kind) continue;
 		if (g.kind == GoalKind::Carry && (g.from.type == Party::Type::None || g.from == load.from) && (g.to.type == Party::Type::None || g.to == load.to)) p.have += load.amount;
 		if (g.kind == GoalKind::Connect && g.from == load.from && g.to == load.to) p.have += load.amount;
@@ -149,7 +150,7 @@ void Story::Finish(uint8_t company, Career &career, const Goal &goal, Progress &
 	this->ended.push_back({company, goal.id, done});
 	p.state = done ? Progress::State::Done : Progress::State::Failed;
 	p.day = economy.clock.calendar;
-	const std::string who = economy.companies.at(company).name;
+	const std::string who = rv::ItemOf(economy.companies, company).name;
 	if (done && goal.reward) economy.Post(company, Row::Other, goal.reward);
 	economy.Tell(done ? NewsKind::GoalDone : NewsKind::GoalFailed, 1, company, {Party::Type::Head, company}, 0, 0, (done ? "Done: " : "Too late: ") + this->TextOf(goal, economy, towns), who, company);
 	for (auto &[id, page] : this->pages) if (page.goal == goal.id && page.when == (done ? StoryPage::When::Done : StoryPage::When::Failed)) this->Show(career, id);
@@ -177,7 +178,7 @@ void Story::Day(Economy &economy, const std::vector<TownSpot> &towns, const Outs
 		auto ask = [&]() -> const Facts & { if (!known) facts = outside.FactsOf(id); known = true; return facts; };
 		for (auto &[n, p] : career.goals) {
 			if (p.state != Progress::State::Open) continue;
-			const Goal &g = this->goals.at(n);
+			const Goal &g = rv::ItemOf(this->goals, n);
 			const bool late = g.until && today >= g.until;
 			switch (g.kind) {
 				case GoalKind::Value: if (count || late) p.have = ValueOf(company, ask()); break;
@@ -216,7 +217,7 @@ bool Story::End(uint8_t company, bool won, Economy &economy)
 	Career &career = found->second;
 	career.end = won ? Career::End::Won : Career::End::Lost;
 	career.day = economy.clock.calendar;
-	const std::string name = this->title.empty() ? "this scenario" : "\"" + this->title + "\"", who = economy.companies.at(company).name;
+	const std::string name = this->title.empty() ? "this scenario" : "\"" + this->title + "\"", who = rv::ItemOf(economy.companies, company).name;
 	economy.Tell(won ? NewsKind::StoryWon : NewsKind::StoryLost, 2, won ? 0 : company, {Party::Type::Head, company}, 0, 0,
 		!won ? who + " cannot win " + name + " any more. You can go on as long as you like." : who + " has reached every goal of " + name + ", with " + std::to_string(this->PointsOf(company)) + " points." + (this->used ? " The sandbox was used." : ""), who, company);
 	for (auto &[n, page] : this->pages) if (page.when == (won ? StoryPage::When::Won : StoryPage::When::Lost)) this->Show(career, n);
@@ -242,7 +243,7 @@ int64_t Story::PointsOf(uint8_t company) const
 	auto career = this->careers.find(company);
 	if (career == this->careers.end()) return 0;
 	for (auto &[id, p] : career->second.goals) {
-		const Goal &g = this->goals.at(id);
+		const Goal &g = rv::ItemOf(this->goals, id);
 		const int64_t have = g.kind == GoalKind::Connect ? std::min(p.have, p.back) : p.have;
 		if (g.again) sum += std::max<int64_t>(std::min<int64_t>(have / g.amount, 1000000), 0) * g.points;
 		else if (p.state == Progress::State::Done) sum += g.points;
@@ -258,7 +259,7 @@ std::vector<Standing> Story::Table(const Economy &economy) const
 		s.company = id; s.name = c.name; s.points = this->PointsOf(id);
 		if (auto career = this->careers.find(id); career != this->careers.end()) {
 			s.end = career->second.end;
-			for (auto &[n, p] : career->second.goals) s.done += p.state == Progress::State::Done && !this->goals.at(n).again;
+			for (auto &[n, p] : career->second.goals) s.done += p.state == Progress::State::Done && !rv::ItemOf(this->goals, n).again;
 		}
 		for (const Rank &r : this->ranks) if (s.points >= r.points) s.rank = r.name;
 		out.push_back(std::move(s));

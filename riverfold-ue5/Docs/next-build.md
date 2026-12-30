@@ -158,6 +158,27 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 10. **Credits** have a button now, in the main menu beside "Language" and in the window "Game" beside the music. Before, only F8 opened them. Every name must be there as a whole.
 11. **Two pictures shortly after each other** with the camera window, four times as large: both must be in the folder. Before, the second one took the name of the first.
 
+# The build after that (version 31)
+
+This branch joins 9ycqxj b9c62b198 (version 30, which builds on Windows, with only the build bars), 0hgo8s ed26e859a (rivals with trains, no world lost, the running news), 69k0le dbdbb9a68 (a world from a picture of heights, files picked inside the game, a report after a bad end, and rows 18 to 23 of [connect.md](connect.md)) and xop689 23c491d1 (smoke of what has broken down, the sound of road works). Never built in Unreal.
+
+`RvMakeAssets -RvSounds` once: `near_digger`, `near_drill` and `near_drill2` are new. No new pieces and no new materials. New files that must be compiled: `RvTicker`, `RvReports`, `RvPress`, `RvWarm`, `UiNotes`, `UiTicker`, `UiHeights`, `UiFiles`, `UiBlackBox`.
+
+If the Windows compiler refuses something in `rv/safe.h`, `rv/paths.h` or `rvart/safe.h` (functions that may be called when they are empty): those templates are new in 31, and only GCC and Clang have seen them. The message goes to the vehicles thread.
+
+If `RvReports.cpp` does not compile: `GRHIAdapterName` and `GRHIAdapterUserDriverVersion` are the only names of Unreal, new in 31, that the documentation of 5.9 does not show by themselves, with `GErrorHist`. For the first two write `GRHIGlobals.GpuInfo.AdapterName` and `GRHIGlobals.GpuInfo.AdapterUserDriverVersion`.
+
+| Look at | Switch |
+| --- | --- |
+| **Small news** runs by at the lower edge, at the left of the bars, evenly and without jerks. Under the mouse it stands still, with a line below it. A click on an accident flies there, a click on news without a place opens the list of news. F5: "Saving" at its left end. The pause key: "Paused", not in the main menu. Without news there is no line. "Your choices", "Windows and news": without "Running news" each line stands for a moment. Look at 3440 x 1440 and at a small window; and a window laid over it must take the click. [ticker.md](ticker.md) | `-RvNoTicker` |
+| **Rivals build railways**: a new game with two rivals, two years at the highest speed. Their stations, tracks and trains look as those of the player, and `-RvSlow` names no longer steps than before. [rivals.md](rivals.md) | the rivals in the rules of a new game: 0 |
+| **No world is lost**: play without saving, then load another game or begin a new one. The world that was left stands in the list of saved games. [loop.md](loop.md) | - |
+| **A world from a picture of heights**: "New game", choose a PNG from the folder that the game opens. The preview shows it, and the hills stand where they are white, not turned or mirrored: north is up. [windows.md](windows.md) | - |
+| **A report after a bad end**, on the own computer only. [reports.md](reports.md). It says goodbye when the world goes, so a break later, while the program itself ends, makes no report. Start and quit once: the next start must not say that something went wrong. | - |
+| **Rows 18 to 23 of [connect.md](connect.md)**: percentages above vehicles, advice, yearly books, size and place of windows, the face of who refuses, the newspaper in three prints with pictures, the land as a picture. Most risky: 18 (sizes and places) and 19 (the picture in the newspaper, which may cost a jerk). | 19: `-RvNoPress` |
+| **Broken trains and ships** smoke darkly above the engine or the funnel, and stop when they go on. [near.md](near.md) | `-RvNoTrouble` |
+| **Road works** can be heard: ask a council for them, and stand beside the digger by day. | `-RvNoNature` |
+
 ## The checks by themselves
 
 `Scripts/dev.sh checks` does what a person would try after a new build, with the real mouse and keys and with fixed cameras, on 3440 x 1440 (about eight minutes, a guess). `Scripts/dev.sh checks shore` does one of them. The switch is `-RvKeys -RvChecks`, or `-RvChecks=NAME`. Each line of the report begins with `ok` or `FAILED`; the log has the same lines behind "Riverfold check:". It is written after each line, so it also tells how far a run came that broke. The pictures are `Saved/Tests/checks-*.png`.
@@ -206,6 +227,12 @@ The code of the game was read once for work that holds up the picture, and for w
 - "slow click: ... waits" is the step of the rules that was still running; "rules" the building itself; "copies" the copy of the world for the picture (`Take`); "shows" what `FollowNetwork` does.
 - "slow look at a new step" is `Adopt` after a normal step.
 - When none of these is there and "render" or "gpu" is high in "long frame", it is the engine: new shaders, or shadows and Lumen after much land changed.
+
+**The first road** (found in version 30: "Waited for PSO creation" in the log). The engine makes the programs of the graphics card early for components that come from a file. Ours are made with `NewObject` while playing, so it never did, and flat drawing on the screen (lines, pictures) is not made early for anybody. `RvWarm.cpp` now draws each material once in small squares before the camera, and models of each material, behind the loading picture; `DrawAll` draws a thick line and a picture below it. The loading picture waits as before until all programs are ready, so loading can take a little longer the first time after a new driver.
+
+- `bash Scripts/dev.sh first` forgets all programs, builds the six lines of the test and lists what was still missing (material, kind of piece, step of the drawing). Then `dev.sh first -RvNoWarm` shows what it was before. A line that stays: add that material to the list in `RvWarm.cpp`.
+- The log says how many kinds are drawn. No small squares may be seen when the loading picture goes away.
+- A new `AddPatch` with another material belongs in that list as well.
 
 Known, and left as it is, with the reason:
 

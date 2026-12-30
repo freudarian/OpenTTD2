@@ -1,5 +1,6 @@
 // Riverfold: windows that open where the player left them.
 #include "rvui/frames.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 #include <sstream>
@@ -16,7 +17,42 @@ Box Inside(Box b, const Screen &s)
 	return b;
 }
 
-Box Frames::Where(const Ask &ask, Size usual, const Screen &s, const std::vector<Box> &open) const
+Box Cling(Box b, const Screen &s, const std::vector<Box> &open, double near)
+{
+	/* The smallest step that puts one of its edges on another one. */
+	auto best = [&](double from, double size, const std::vector<double> &lines) {
+		double step = near + 1e-9;
+		for (const double line : lines) for (const double off : {line - from, line - from - size}) if (std::abs(off) < std::abs(step)) step = off;
+		return std::abs(step) <= near ? step : 0.0;
+	};
+	std::vector<double> across{0, s.wide}, down{s.top, s.high - s.bottom};
+	for (const Box &o : open) {
+		if (b.y < o.y + o.high + near && o.y < b.y + b.high + near) for (const double x : {o.x, o.x + o.wide, o.x - 8, o.x + o.wide + 8}) across.push_back(x);
+		if (b.x < o.x + o.wide + near && o.x < b.x + b.wide + near) for (const double y : {o.y, o.y + o.high, o.y - 8, o.y + o.high + 8}) down.push_back(y);
+	}
+	b.x += best(b.x, b.wide, across); b.y += best(b.y, b.high, down);
+	return b;
+}
+Size Fitting(Size w, double usual, const Screen &s)
+{
+	const double wide = std::max(1.0, s.wide), high = std::max(1.0, s.high - s.top - s.bottom);
+	return {std::clamp(std::isfinite(w.wide) ? w.wide : usual, std::min(std::max(300.0, usual * .62), wide), std::max(std::min(300.0, wide), std::min(usual * 1.8, wide))), std::clamp(std::isfinite(w.high) ? w.high : high, std::min(200.0, high), high)};
+}
+
+void Frames::Resize(const Ask &ask, Size size)
+{
+	const auto known = this->kept.find(uint32_t(ask.window));
+	if (known != this->kept.end() && size.wide >= 1 && size.high >= 1 && size.wide <= FARTHEST && size.high <= FARTHEST) { known->second.wide = size.wide; known->second.high = size.high; }
+}
+bool Frames::Knows(const Ask &ask) const { return this->kept.contains(uint32_t(ask.window)) && (!ask.taste || ask.taste->frames); }
+std::optional<Size> Frames::SizeOf(const Ask &ask) const
+{
+	if (!this->Knows(ask)) return {};
+	const Spot &k = rv::ItemOf(this->kept, uint32_t(ask.window));
+	return k.wide > 0 ? std::optional<Size>({k.wide, k.high}) : std::nullopt;
+}
+
+Box Frames::Where(const Ask &ask, Size usual, const Screen &s, const std::vector<Box> &open, bool is) const
 {
 	Box b{0, 0, usual.wide, usual.high};
 	const auto known = this->kept.find(uint32_t(ask.window));
@@ -24,7 +60,7 @@ Box Frames::Where(const Ask &ask, Size usual, const Screen &s, const std::vector
 	const double low = s.top, middle = (s.top + s.high - s.bottom) / 2, bottom = s.high - s.bottom;
 	if (own) {
 		const Spot &k = known->second;
-		if (k.wide > 0) { b.wide = k.wide; b.high = k.high; }
+		if (k.wide > 0 && !is) { b.wide = k.wide; b.high = k.high; }
 		b.x = k.across < 0 ? k.x : k.across > 0 ? s.wide - b.wide - k.x : s.wide / 2 - b.wide / 2 + k.x;
 		b.y = k.down < 0 ? low + k.y : k.down > 0 ? bottom - b.high - k.y : middle - b.high / 2 + k.y;
 	} else { b.x = 24; b.y = low + 24; }

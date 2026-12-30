@@ -1,0 +1,134 @@
+# Which types of Unreal are known whole to a file that includes this header, itself or through another one. Read by homes.py, which says how to add something.
+# These lines are not all looked up in the documentation: they passed the Windows build of version 30 (6a17363a6), and that is the proof.
+# The one line that did not pass was FSoundQualityInfo in Decoders/VorbisAudioInfo.h. [Module]: must be in the Build.cs.
+# New for version 31 and found in the documentation of 5.9: FPlatformMemoryConstants (GenericPlatform/GenericPlatformMemory.h, behind HAL/PlatformMemory.h),
+# OnHandleSystemError (Misc/CoreDelegates.h), FRHIGlobals::FGpuInfo (RHIGlobals.h). Not found there: GRHIAdapterName and GErrorHist as names of their own.
+AssetRegistry/AssetRegistryModule.h: FAssetRegistryModule
+Async/Async.h: EAsyncExecution ENamedThreads::Type
+Async/Future.h: TFuture
+Async/ParallelFor.h: EParallelForFlags
+Camera/CameraComponent.h: UCameraComponent
+CanvasItem.h: ESimpleElementBlendMode FCanvasItem FCanvasTileItem FCanvasTriangleItem FCanvasUVTri
+Commandlets/Commandlet.h: UCommandlet
+Components/AudioComponent.h: FSoundAttenuationSettings UAudioComponent
+Components/DirectionalLightComponent.h: UDirectionalLightComponent
+Components/ExponentialHeightFogComponent.h: UExponentialHeightFogComponent
+Components/HierarchicalInstancedStaticMeshComponent.h:
+Components/InstancedStaticMeshComponent.h: UInstancedStaticMeshComponent
+Components/LightComponent.h: ELightUnits ULightComponent ULightComponentBase ULocalLightComponent
+Components/MeshComponent.h: UMeshComponent
+Components/PointLightComponent.h: UPointLightComponent
+Components/PostProcessComponent.h: UPostProcessComponent
+Components/PrimitiveComponent.h: ECollisionEnabled::Type UPrimitiveComponent
+Components/SceneCaptureComponent2D.h: ECameraProjectionMode::Type ESceneCaptureSource USceneCaptureComponent USceneCaptureComponent2D
+Components/SceneComponent.h: EComponentMobility::Type ETickingGroup FTickFunction UActorComponent USceneComponent
+Components/SkyAtmosphereComponent.h: USkyAtmosphereComponent
+Components/SkyLightComponent.h: USkyLightComponent
+Components/SpotLightComponent.h: USpotLightComponent
+Components/StaticMeshComponent.h: UStaticMeshComponent
+Components/TextRenderComponent.h: EHorizTextAligment EVerticalTextAligment UTextRenderComponent
+Components/VolumetricCloudComponent.h: UVolumetricCloudComponent
+CoreGlobals.h:
+CoreMinimal.h: EAllowShrinking EAxis::Type EForceInit ELoadFlags EObjectFlags EQueueMode ESPMode FBitReference FBox FBox2D FBox3f FBoxSphereBounds FCString FCStringAnsi FChar FColor FCommandLine FCriticalSection FDateTime FDefaultAllocator FDefaultAllocator64 FDelegateHandle FGuid FIntVector FLinearColor FMath FMatrix FMatrix44f FMemory FName FParse FPlatformAtomics FPlatformMisc FPlatformTime FQuat FRandomStream FRotationMatrix FRotator FScopeLock FString FTCHARToUTF8 FText FTimespan FTransform FVector4 FVector4f TArray TArray64 TBitArray TEnumAsByte TFunctionRef TInlineAllocator TIntPoint TMap TObjectPtr TOptional TQueue TSet TSharedFromThis TSharedPtr TSharedRef TStrongObjectPtr TSubclassOf TTuple TTuple2 TUniquePtr TWeakObjectPtr TWeakPtr UObject UPackage
+Decoders/VorbisAudioInfo.h [VorbisAudioDecoder]: FVorbisAudioInfo
+DynamicRHI.h [RHI]:
+Engine/Canvas.h: UCanvas
+Engine/Engine.h: UEngine
+Engine/EngineTypes.h: EBlendMode EEndPlayReason::Type EWorldType::Type
+Engine/Font.h: UFont
+Engine/GameInstance.h: UGameInstance
+Engine/GameViewportClient.h: UGameViewportClient
+Engine/Scene.h: EAutoExposureMethod EDynamicGlobalIlluminationMethod::Type EReflectionMethod::Type FPostProcessSettings
+Engine/StaticMesh.h: FStaticMaterial UStaticMesh
+Engine/Texture.h: EPixelFormat ETextureSourceFormat TextureAddress TextureCompressionSettings TextureFilter TextureGroup TextureMipGenSettings UTexture
+Engine/Texture2D.h: FByteBulkData FTexture2DMipMap FTexturePlatformData FUpdateTextureRegion2D UTexture2D
+Engine/TextureRenderTarget2D.h: ETextureRenderTargetFormat FReadSurfaceDataFlags FTextureRenderTargetResource UTextureRenderTarget UTextureRenderTarget2D
+Engine/World.h: UWorld
+EngineUtils.h: TActorIterator
+Factories/Factory.h: UFactory
+Factories/SoundFactory.h: USoundFactory
+Factories/WorldFactory.h: UWorldFactory
+GameFramework/Actor.h: AActor FActorTickFunction
+GameFramework/Controller.h: AController
+GameFramework/GameModeBase.h: AGameModeBase
+GameFramework/GameUserSettings.h: EWindowMode::Type UGameUserSettings
+GameFramework/HUD.h: AHUD
+GameFramework/Pawn.h: APawn
+GameFramework/PlayerController.h: APlayerController EMouseLockMode FInputModeDataBase FInputModeGameAndUI
+HAL/FileManager.h:
+HAL/IConsoleManager.h: EConsoleVariableFlags IConsoleManager IConsoleVariable TAutoConsoleVariable
+HAL/PlatformApplicationMisc.h: FPlatformApplicationMisc
+HAL/PlatformMemory.h: FPlatformMemory FPlatformMemoryConstants FPlatformMemoryStats
+HAL/PlatformMisc.h:
+HAL/PlatformProcess.h: FPlatformProcess
+HAL/PlatformStackWalk.h: FPlatformStackWalk
+HighResScreenshot.h: FHighResScreenshotConfig
+ImageCore.h [ImageCore]: EGammaSpace ERawImageFormat::Type FImage FImageView
+ImageUtils.h: FImageUtils
+InputCoreTypes.h [InputCore]: EInputEvent EKeys FKey
+InputKeyEventArgs.h: FInputKeyEventArgs
+Interfaces/IAudioFormat.h [TargetPlatform]: FSoundQualityInfo
+Kismet/GameplayStatics.h: UGameplayStatics
+Kismet/KismetMaterialLibrary.h: UKismetMaterialLibrary
+LocalVertexFactory.h: ERHIFeatureLevel::Type FLocalVertexFactory
+MaterialDomain.h:
+Materials/Material.h: EMaterialDomain EMaterialShadingModel EMaterialUsage ETranslucencyLightingMode FExpressionInput FMaterialExpressionCollection FMaterialInput UMaterial UMaterialEditorOnlyData
+Materials/MaterialExpression.h: UMaterialExpression
+Materials/MaterialExpressionCameraPositionWS.h: UMaterialExpressionCameraPositionWS
+Materials/MaterialExpressionCameraVectorWS.h: UMaterialExpressionCameraVectorWS
+Materials/MaterialExpressionCollectionParameter.h: UMaterialExpressionCollectionParameter
+Materials/MaterialExpressionCustom.h: ECustomMaterialClipInstruction ECustomMaterialOutputType FCustomInput FCustomOutput UMaterialExpressionCustom
+Materials/MaterialExpressionPerInstanceCustomData.h: UMaterialExpressionPerInstanceCustomData UMaterialExpressionPerInstanceCustomData3Vector
+Materials/MaterialExpressionPerInstanceRandom.h: UMaterialExpressionPerInstanceRandom
+Materials/MaterialExpressionPixelDepth.h: UMaterialExpressionPixelDepth
+Materials/MaterialExpressionSceneDepth.h: UMaterialExpressionSceneDepth
+Materials/MaterialExpressionSceneTexture.h: ESceneTextureId UMaterialExpressionSceneTexture
+Materials/MaterialExpressionTextureBase.h: EMaterialSamplerType UMaterialExpressionTextureBase
+Materials/MaterialExpressionTextureCoordinate.h: UMaterialExpressionTextureCoordinate
+Materials/MaterialExpressionTextureObject.h: UMaterialExpressionTextureObject
+Materials/MaterialExpressionTextureSampleParameter2D.h: UMaterialExpressionTextureSampleParameter2D
+Materials/MaterialExpressionTransform.h: EMaterialVectorCoordTransform EMaterialVectorCoordTransformSource UMaterialExpressionTransform
+Materials/MaterialExpressionTransformPosition.h: EMaterialPositionTransformSource UMaterialExpressionTransformPosition
+Materials/MaterialExpressionVertexColor.h: UMaterialExpressionVertexColor
+Materials/MaterialExpressionVertexNormalWS.h: UMaterialExpressionVertexNormalWS
+Materials/MaterialExpressionWorldPosition.h: EWorldPositionIncludedOffsets UMaterialExpressionWorldPosition
+Materials/MaterialInstanceDynamic.h: UMaterialInstance UMaterialInstanceDynamic
+Materials/MaterialInterface.h: UMaterialInterface
+Materials/MaterialParameterCollection.h: FCollectionParameterBase FCollectionScalarParameter FCollectionVectorParameter UMaterialParameterCollection
+Materials/MaterialRenderProxy.h:
+MeshDescription.h: FMeshDescription
+Misc/App.h: FApp
+Misc/CommandLine.h:
+Misc/ConfigCacheIni.h: FConfigCacheIni
+Misc/CoreDelegates.h: FCoreDelegates
+Misc/FileHelper.h: EFileRead FFileHelper IFileManager TArrayView
+Misc/PackageName.h: FPackageName
+Misc/Paths.h: FPaths
+Misc/ScopeExit.h:
+Misc/SecureHash.h: FMD5Hash
+Modules/ModuleManager.h: FDefaultGameModuleImpl FModuleManager
+PSOPrecache.h:
+PipelineStateCache.h: PipelineStateCache
+PrimitiveDrawingUtils.h:
+PrimitiveSceneProxy.h:
+RHIGlobals.h [RHI]:
+RawIndexBuffer.h: EIndexBufferStride::Type FRawStaticIndexBuffer
+RenderTimer.h [RenderCore]:
+Rendering/ColorVertexBuffer.h: FColorVertexBuffer
+Rendering/PositionVertexBuffer.h: FPositionVertexBuffer
+Rendering/StaticMeshVertexBuffer.h: FStaticMeshVertexBuffer
+RenderingThread.h:
+Scalability.h: Scalability::FQualityLevels
+SceneInterface.h:
+SceneManagement.h:
+ShowFlags.h: FEngineShowFlags
+Sound/SoundWave.h: ESoundGroup EVirtualizationMode USoundBase USoundWave
+Sound/SoundWaveProcedural.h: USoundWaveProcedural
+StaticMeshAttributes.h: FStaticMeshAttributes
+StaticMeshResources.h: FStaticMeshLODResources FStaticMeshRenderData FStaticMeshSection FStaticMeshVertexBuffers
+Tasks/Task.h: UE::Tasks::ETaskPriority UE::Tasks::TTask
+TextureResource.h: FTexture FTextureResource
+UObject/SavePackage.h: FSavePackageArgs
+UnrealClient.h: FScreenshotRequest FViewport
+Windows/AllowWindowsPlatformTypes.h:
+Windows/HideWindowsPlatformTypes.h:

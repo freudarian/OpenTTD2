@@ -1,4 +1,5 @@
 // Riverfold: the books of a company by year, and where each sum came from.
+#include "rv/safe.h"
 #include "firm.h"
 #include "garage.h"
 #include <algorithm>
@@ -118,7 +119,7 @@ static Sheet Detail(const World &w, const Ask &ask, const Company &c, Entry row)
 		r.key = uint64_t(why.type) << 32 | why.id;
 		r.cells.push_back(Because(w, ask, row, why, c.id));
 		r.act = r.cells[0].act; r.cells[0].act.reset();
-		for (size_t y = 0; y < years.size(); y++) r.cells.push_back(Sum(sums.at(why)[y]));
+		for (size_t y = 0; y < years.size(); y++) r.cells.push_back(Sum(rv::ItemOf(sums, why)[y]));
 		list.rows.push_back(std::move(r));
 	}
 	s.parts.push_back(std::move(list));

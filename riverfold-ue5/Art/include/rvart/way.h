@@ -1,5 +1,6 @@
 // Riverfold: the beam of a monorail and the guideway of a maglev, with their switches, crossings and ends. The rules say where they lie.
 #pragma once
+#include "rvart/safe.h"
 #include "line.h"
 
 namespace rv::art {
@@ -17,7 +18,7 @@ double LeanOf(Way way, double bend);
  * @param bend 1 / radius at a place, also a bit before and behind the edge. More than 0 to the left.
  * @param level Metres to the nearest place that must be level: a platform, a switch, a crossing, a road or an end. It leans fully from LEAN_ROOM on.
  */
-double LeanAt(Way way, const std::function<double(double s)> &bend, const std::function<double(double s)> &level, double s);
+double LeanAt(Way way, const SafeFunction<double(double s)> &bend, const SafeFunction<double(double s)> &level, double s);
 constexpr double LEAN_ROOM = 40;
 /** Where a vehicle rides: `along` is the line as in the rules, upright. Give this frame to PoseCar. */
 Frame OnWay(Way way, const Frame &along, double lean);
@@ -27,11 +28,11 @@ Frame OnWay(Way way, const Frame &along, double lean);
 enum class WayBed : uint8_t { Ground, Bridge, Tunnel };
 struct WayArt {
 	Way way = Way::Beam;                  ///< Nothing is made for rails.
-	std::function<Frame(double s)> along; ///< The line, as for a bridge: x forward and y to the left, at the height of the rules.
+	SafeFunction<Frame(double s)> along; ///< The line, as for a bridge: x forward and y to the left, at the height of the rules.
 	double from = 0, to = 100;
-	std::function<double(double s)> lean; ///< From LeanAt. Empty: level.
-	std::function<WayBed(double s)> bed;  ///< Empty: on the ground.
-	std::function<double(double s)> sink; ///< Lies so much lower. Only where guideways lie in each other; see SinkOf.
+	SafeFunction<double(double s)> lean; ///< From LeanAt. Empty: level.
+	SafeFunction<WayBed(double s)> bed;  ///< Empty: on the ground.
+	SafeFunction<double(double s)> sink; ///< Lies so much lower. Only where guideways lie in each other; see SinkOf.
 };
 /** The track itself, as part of a mesh for each edge. The game keeps its bank of stones, and leaves out rails and sleepers. */
 void PaveWay(const WayArt &art, Shape &out);
@@ -44,7 +45,7 @@ void AddWayEnd(Way way, const Frame &end, std::vector<Placement> &out);
 
 struct SwitchArt {
 	Way way = Way::Beam;
-	std::vector<std::function<Frame(double s)>> legs; ///< Two or three tracks that leave the node on the same side. s = 0 is the node, and x points away from it.
+	std::vector<SafeFunction<Frame(double s)>> legs; ///< Two or three tracks that leave the node on the same side. s = 0 is the node, and x points away from it.
 };
 /** So far from the node the tracks are one switch. Their plain track begins here, and they must be level up to here. */
 double SwitchReach(const SwitchArt &art);
@@ -57,7 +58,7 @@ void PoseSwitch(const SwitchArt &art, double reach, int from, int to, double t, 
 
 struct CrossArt {
 	Way way = Way::Beam;
-	std::function<Frame(double s)> first, second; ///< s = 0 is the middle of the crossing for both.
+	SafeFunction<Frame(double s)> first, second; ///< s = 0 is the middle of the crossing for both.
 };
 /** Leave out the plain track so far to both sides of the middle, of both tracks. */
 double CrossReach(const CrossArt &art);

@@ -4,6 +4,7 @@
 #include "rv/addon.h"
 #include "rv/save.h"
 #include "rvui/together.h"
+#include "rv/safe.h"
 
 namespace rvui {
 
@@ -13,7 +14,7 @@ struct NewWorld {
 	rv::Settings settings;                 ///< The climate and the first year follow from the map.
 	rv::TownRules towns;
 	std::vector<rv::UsedAddOn> addons;     ///< From ChosenOf() in game.h.
-	std::function<rv::NewGame(const rv::Parallel &)> make; ///< Instead of all that: rv::TheFirstGame.
+	rv::SafeFunction<rv::NewGame(const rv::Parallel &)> make; ///< Instead of all that: rv::TheFirstGame.
 };
 
 /** A saved game in the list. */
@@ -22,6 +23,8 @@ struct SavedGame {
 	rv::SaveCard card;                     ///< With the name that the player gave.
 	int64_t written = 0;                   ///< A larger number is newer.
 	std::string problem;                   ///< Why it can't be loaded. Empty: it can.
+	std::string world;                     ///< The same for all saves of one world. Empty: from before this was kept.
+	bool put_aside = false;                ///< The game kept it by itself, because another world needed its place.
 };
 
 class GameLoop {
@@ -31,7 +34,7 @@ public:
 		std::filesystem::path saves;       ///< The folder. It is made when it is not there.
 		std::filesystem::path shelf;       ///< With one folder for each add-on, or empty.
 		rv::Parallel parallel;             ///< Used from two threads at the same time while something loads.
-		std::function<std::vector<uint8_t>()> picture; ///< A small PNG of the screen for the list of saved games. May be empty.
+		rv::SafeFunction<std::vector<uint8_t>()> picture; ///< A small PNG of the screen for the list of saved games. May be empty.
 	};
 	explicit GameLoop(Setup setup);
 	~GameLoop();                           ///< Waits until everything is written.
@@ -130,7 +133,9 @@ private:
 	struct Write {
 		std::shared_ptr<const rv::Frozen> game;
 		std::vector<uint8_t> book, picture;
-		std::string file, name;
+		std::string file, name, world;
+		std::string aside, aside_name;     ///< What is in the file now belongs to another world and goes here first.
+		std::vector<std::string> older;    ///< Those that were put aside before, of that same world.
 		uint8_t company = 1;
 		bool tell = false;
 	};
@@ -145,6 +150,7 @@ private:
 	std::deque<Message> messages;
 	std::deque<Ask> windows;
 	std::string from;
+	std::string world;                     ///< Which world this is. See SavedGame::world.
 	std::string file_next, name_next;      ///< For the next call of `keep`. Empty: it saves by itself.
 	bool tell_next = false, kept = false;
 	int slots = 3;                         ///< Of saves by itself.
@@ -177,6 +183,7 @@ private:
 	void Arrived();
 	void Newest();
 	void Clean(const std::string &file);
+	void PutAside(Write &w) const;
 };
 
 } // namespace rvui

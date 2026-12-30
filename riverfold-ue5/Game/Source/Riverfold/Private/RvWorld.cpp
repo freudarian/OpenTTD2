@@ -164,6 +164,7 @@ static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 	const std::map<uint8_t, Career>& Careers = W.Tale().careers;
 	if (const auto Mine = Careers.find(RvMe()); Mine != Careers.end() && !Mine->second.open.empty()) Out->StoryPage = Mine->second.open.front();
 	for (const News& N : W.Money()->news) if ((N.kind == NewsKind::Final || N.kind == NewsKind::GameOver) && (N.company == 0 || N.company == RvMe())) Out->End = N.id;
+	Out->Closed = rvui::BooksOf(W, RvMe());
 	return Out;
 }
 
@@ -176,10 +177,12 @@ void FRvShared::ReadNews()
 	{
 		const TownData* Largest = nullptr;
 		for (const auto& [Id, T] : World->Cities()->list) if (!Largest || T.people > Largest->people) Largest = &T;
-		Desk = std::make_unique<NewsDesk>(1, Largest ? Largest->name : std::string(), Largest ? uint32(Largest->x) : 1);
+		Desk = std::make_unique<NewsDesk>(RvMe(), Largest ? Largest->name : std::string(), Largest ? uint32(Largest->x) : 1);
 		if (bChoice) Desk->choice = Choice;
 	}
+	Desk->company = RvMe(); // A guest is another one than the host.
 	Desk->Read(*World->Money());
+	if (++AdviceTurn % 8 == 1) Adviser.Look(*World, RvMe(), *Desk); // Every four seconds.
 }
 /** Which news opens the newspaper, as the player chose in the window with the news. */
 void ARvWorld::ChooseNews(const rvui::Ask& Wanted)
@@ -191,6 +194,7 @@ void ARvWorld::ChooseNews(const rvui::Ask& Wanted)
 	if (Shared->Desk) Shared->Desk->choice = Shared->Choice;
 }
 std::optional<Page> ARvWorld::NextPage() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextPage(FPlatformTime::Seconds()) : std::optional<Page>(); }
+std::optional<Advice> ARvWorld::NextAdvice() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextAdvice(FPlatformTime::Seconds()) : std::optional<Advice>(); }
 std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextLine(FPlatformTime::Seconds()) : std::optional<Line>(); }
 void ARvWorld::ClosePage() { FScopeLock Lock(&Shared->DeskLock); if (Shared->Desk) Shared->Desk->ClosePage(FPlatformTime::Seconds()); }
 
@@ -457,7 +461,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 			if (!Fleet->Afloat(S)) continue;
 			FRvShipView& V = M->Ships.AddDefaulted_GetRef();
 			V.Id = Id; V.Model = S.model; V.Company = S.company; V.Cargo = uint8(S.kind != NOTHING ? S.kind : S.Model().load);
-			V.bMoored = S.phase == Ship::Phase::Moored;
+			V.bMoored = S.phase == Ship::Phase::Moored; V.bBroken = S.state == TrainState::Broken;
 			V.Fill = Stations::FullOf(S.holds) / 100.f; V.Speed = float(S.speed); V.Travelled = S.travelled;
 			V.P = FVector2D(S.p.x, S.p.y); V.Dir = FVector2D(S.dir.x, S.dir.y);
 			const double Ground = W.land.Height(S.p.x, S.p.y), Water = W.land.Water(S.p.x, S.p.y, Ground);
@@ -1909,9 +1913,11 @@ FRvDone ARvWorld::Do(const decltype(Command::what)& What)
 	Settle(); Slow.Part(TEXT("waits"));
 	rvui::GameLoop& Game = Evening->Loop();
 	const Command Asked{Game.together.Player(), What, Game.together.Company()};
+	RvNoteDeed(Asked);
 	const rvui::Together::Answer Answer = Game.Do(Asked); Slow.Part(TEXT("rules"));
 	FRvDone R;
 	static_cast<Result&>(R) = Answer.result;
+	if (!R.ok && !Answer.sent) RvNoteRefused(R.message);
 	/* A guest only asks. What came of it is in URvEvening::Answers later, with this number. Until then the player goes on as if it went well. */
 	if (Answer.sent) { R.ok = R.bSent = true; R.Number = Answer.number; BrushMs += (FPlatformTime::Seconds() - Start) * 1000; return R; }
 	if (R.ok) if (const Sound Made = SoundOf(Asked); Made != Sound::COUNT && Later.Num() < 8) { Noted Once; Once.sound = Made; Once.everywhere = true; Once.loud = 0.8; Later.Add({Once, SoundClock}); }

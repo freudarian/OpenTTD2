@@ -3,6 +3,7 @@
 #include "garage.h"
 #include "rv/airfield.h"
 #include "rv/survey.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -51,7 +52,7 @@ static const Slab *FieldAt(const Layout &l, uint8_t company, Vec2 p)
 {
 	const uint32_t id = PartAt(l, p, 3);
 	auto s = l.slabs.find(id);
-	return s != l.slabs.end() && s->second.field.size && l.owners.at(s->second.station) == company ? &s->second : nullptr;
+	return s != l.slabs.end() && s->second.field.size && rv::ItemOf(l.owners, s->second.station) == company ? &s->second : nullptr;
 }
 static StationDraft Another(const Ask &ask, const Slab &s)
 {
@@ -80,12 +81,12 @@ static Sheet AirfieldPanel(const World &w, const Ask &ask)
 		table.kind = Part::Kind::Table; table.title = "Your airports"; table.empty = "You have no airports yet.";
 		table.columns = {Title(ask, 0, "Name", "A long name of an airport", false, true), Title(ask, 0, "Kind", "International airport"), Title(ask, 0, "Stands", "99", true)};
 		std::vector<Item> items;
-		for (auto &[id, x] : l.slabs) if (x.field.size && l.owners.at(x.station) == ask.company) items.push_back({id, 0, Lower(w.Stops()->all.at(x.station).name)});
+		for (auto &[id, x] : l.slabs) if (x.field.size && rv::ItemOf(l.owners, x.station) == ask.company) items.push_back({id, 0, Lower(rv::ItemOf(w.Stops()->all, x.station).name)});
 		Choose(items, ask, false, table);
 		for (const Item &i : items) {
-			const Slab &x = l.slabs.at(uint32_t(i.key));
+			const Slab &x = rv::ItemOf(l.slabs, uint32_t(i.key));
 			Row r;
-			r.key = i.key; r.cells = {Say(w.Stops()->all.at(x.station).name), Say(FieldOf(x.field.size).name), Number(x.field.stands, Measure::Count)};
+			r.key = i.key; r.cells = {Say(rv::ItemOf(w.Stops()->all, x.station).name), Say(FieldOf(x.field.size).name), Number(x.field.stands, Measure::Count)};
 			Ask to = ask; to.about = x.id; to.filter.clear(); to.from = 0;
 			r.act = Go(to);
 			table.rows.push_back(std::move(r));
@@ -98,12 +99,12 @@ static Sheet AirfieldPanel(const World &w, const Ask &ask)
 	list.about = 0; list.filter.clear();
 	s.back = list;
 	auto found = l.slabs.find(ask.about);
-	if (found == l.slabs.end() || !found->second.field.size || l.owners.at(found->second.station) != ask.company) { s.gone = true; return s; }
+	if (found == l.slabs.end() || !found->second.field.size || rv::ItemOf(l.owners, found->second.station) != ask.company) { s.gone = true; return s; }
 	const Slab &x = found->second;
 	const int32_t year = w.Money()->Today().year;
 	const Eyes eyes(w);
 	const Planes::Report report = w.Air()->ReportOf(x.id, eyes.scene);
-	s.title = w.Stops()->all.at(x.station).name;
+	s.title = rv::ItemOf(w.Stops()->all, x.station).name;
 	s.parts.clear();
 
 	Part now;

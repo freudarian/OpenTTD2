@@ -4076,9 +4076,11 @@ en These places are too close to each other.
 # to
 en There is no way between these places.
 # to
-en This way turns back too far.
-# to
 en There is no room for the bends.
+# to
+en It is too steep between these places.
+# to
+en This way turns back too far.
 # to
 
 # Sim run
@@ -5443,6 +5445,12 @@ en Shift + X
 en Languages
 # to
 
+# Ui ticker
+en Paused
+# to
+en Saving
+# to
+
 # Ui together
 en Player
 # to
@@ -5987,6 +5995,48 @@ en Throw this design away
 en Paths, trees, tracks, walls and houses that come with each new road or track
 # to
 
+# Ui black_box
+en Riverfold report
+# to
+en Nobody got this file: it only stands on your own computer. You can send it to who makes the game, or throw it away. It tells which program and computer this was, and what was built and clicked last. Names that you gave to companies, stations and vehicles can stand in it. Your own name, messages to others and addresses do not.
+# to
+en The game stopped without saying goodbye.
+# to
+en Started at {1} UTC
+# to
+en Company {1}: {2}
+# to
+en Refused: {1}
+# to
+en The player asked for this report.
+# to
+en The program broke down:
+# to
+en Reports
+# to
+en The last time the game stopped without saying goodbye. That can be a fault in the game, but also a computer that was switched off.
+# to
+en There are no reports.
+# to
+en A report tells what happened before the game stopped. It only stands on this computer: nobody gets it unless you send it.
+# to
+en Your last saved game is behind "Continue", as always.
+# to
+en To read a report, or to send it to somebody
+# to
+en Edit
+# to
+en Write one now
+# to
+en For something strange that did not stop the game
+# to
+en Report
+# to
+en Riverfold report 2026-12-30 14-03-22
+# to
+en Throw this report away
+# to
+
 # Ui books
 en Trains
 # to
@@ -6035,8 +6085,6 @@ en For
 en Your books
 # to
 en Books of {1}
-# to
-en Report
 # to
 en Earlier years
 # to
@@ -6228,6 +6276,14 @@ en Whole map
 # to
 en The whole land from above, {1} points wide. This takes a while
 # to
+en A name for the file
+# to
+en My land
+# to
+en Heights
+# to
+en The land as a picture of heights, light is high. New game can make a world of it again
+# to
 en What to see
 # to
 en Houses
@@ -6313,8 +6369,6 @@ en Money, headquarters and manager
 en How well the company does, part by part
 # to
 en The colours of the company and its vehicles
-# to
-en Edit
 # to
 en The name of your company
 # to
@@ -6807,6 +6861,12 @@ en Click on your track where the loop leaves it, and then where it comes back. T
 en Draw
 # to
 en Roads, tracks and canals
+# to
+
+# Ui files
+en This file is too large.
+# to
+en This file cannot be read.
 # to
 
 # Ui firm
@@ -7407,6 +7467,36 @@ en Give this model a name of your own
 en Show it again when you buy
 # to
 en Hide it when you buy
+# to
+
+# Ui heights
+en This picture is damaged, or not complete.
+# to
+en This is not a PNG picture.
+# to
+en This picture is too large.
+# to
+en This picture is too small. It needs at least 16 points on each side.
+# to
+en This picture is too large. It may have 8,192 points on each side.
+# to
+en This picture is interlaced. Save it again without that.
+# to
+en This picture has only one grey, so there would be no hills.
+# to
+en CON
+# to
+en PRN
+# to
+en AUX
+# to
+en NUL
+# to
+en COM
+# to
+en LPT
+# to
+en Land {1}
 # to
 
 # Ui here
@@ -8436,7 +8526,7 @@ en Mouse and camera
 # to
 en Money, sizes and dates
 # to
-en Places of the windows
+en Windows and news
 # to
 en Screen and speed
 # to
@@ -8550,6 +8640,28 @@ en Help with the first line
 # to
 en One sentence says what comes next, until your first line earns money
 # to
+en Running news
+# to
+en Small news runs by at the lower edge. Without this, each line stands there for a moment
+# to
+en The books at New Year
+# to
+en The income and costs of the year open by themselves when it ends
+# to
+en Tips
+# to
+en How long the mouse must rest on something before a tip comes
+# to
+en When must a tip come?
+# to
+en At once
+# to
+en After a moment
+# to
+en A little later
+# to
+en Much later
+# to
 en Forget the places and sizes of all windows
 # to
 en As many as possible
@@ -8606,6 +8718,14 @@ en The pictures per second, small in the corner
 # to
 
 # Ui loop
+en This saved game can't get another name.
+# to
+en The new file can't be written. Is the disk full?
+# to
+en Continue
+# to
+en The new file can't be written.
+# to
 en Game {1}
 # to
 en The game is saved.
@@ -8630,6 +8750,10 @@ en This saved game is gone.
 # to
 en Autosave {1}
 # to
+en Last game
+# to
+en Last game of {1}
+# to
 en This game belongs to somebody else. Its host saves it.
 # to
 en There is nothing to save.
@@ -8650,19 +8774,9 @@ en This game is just being loaded.
 # to
 en There is a saved game with this name already. Choose another name.
 # to
-en This saved game can't get another name.
-# to
-en The new file can't be written. Is the disk full?
-# to
-en Continue
-# to
-en The new file can't be written.
-# to
 en This file can't be deleted.
 # to
 en Others can come in now.
-# to
-en Last game
 # to
 en Welcome.
 # to
@@ -8766,8 +8880,6 @@ en Your own music
 # to
 en The music is off
 # to
-en Paused
-# to
 en The next song comes soon
 # to
 en Play turns it on
@@ -8865,6 +8977,38 @@ en No news fits this choice.
 en Date
 # to
 en Click to see where it happened
+# to
+
+# Ui notes
+en Lost
+# to
+en Look for a gap in the road, a one-way road in the wrong direction, or a stop that no longer exists.
+# to
+en Look for land in between, a bridge that is too low, or a dock that no longer exists.
+# to
+en Look for an airport that is closed, too small, or too far away.
+# to
+en Open its window
+# to
+en Move the camera there
+# to
+en Where it goes: {1}
+# to
+en Renewal
+# to
+en Old vehicles can be replaced by themselves
+# to
+en All of them
+# to
+en The list of vehicles with the same problem
+# to
+en Less advice
+# to
+en Choose there what you want to hear about
+# to
+en another company
+# to
+en belongs to somebody
 # to
 
 # Ui orders
@@ -9297,6 +9441,8 @@ en Cancel
 en Yes
 # to
 en Press the key, alone or with Ctrl, Shift or Alt
+# to
+en There is no such file in the folder yet
 # to
 en Click on the map, or choose:
 # to
@@ -10316,8 +10462,6 @@ en Goal failed
 # to
 en Won
 # to
-en Lost
-# to
 en By a button
 # to
 en The title of the scenario
@@ -10736,6 +10880,8 @@ en All keys, and to change them
 # to
 en The language of all texts
 # to
+en When something went wrong: what happened, to send it yourself
+# to
 en There is no music.
 # to
 en Song
@@ -11148,13 +11294,21 @@ en Every rule of the next game: loans, prices, trains, disasters
 # to
 en What the next game brings along
 # to
+en Choose a PNG in which light is high and dark is low
+# to
+en From a picture
+# to
+en Make the land from a picture of heights, such as one of a real place
+# to
+en Without the picture
+# to
+en The game makes the land again
+# to
 en Nature
 # to
 en Towns and industries
 # to
 en Game and rivals
-# to
-en Heights
 # to
 en Size, land and climate
 # to
@@ -11259,6 +11413,24 @@ en Nordic
 en Spanish
 # to
 en Invented
+# to
+en Highest place
+# to
+en How high the lightest part of the picture is.
+# to
+en The dark part of the picture that lies under water.
+# to
+en Turned
+# to
+en Which side of the picture is north.
+# to
+en A quarter to the left
+# to
+en Upside down
+# to
+en A quarter to the right
+# to
+en The picture decides this.
 # to
 en From an add-on
 # to
@@ -11746,8 +11918,6 @@ en Forget how late {1} is
 # to
 en It is on time.
 # to
-en All of them
-# to
 en Forget how late everybody with these orders is
 # to
 en All are on time.
@@ -12142,8 +12312,6 @@ en Show them
 # to
 
 # Ui vehicles
-en Renewal
-# to
 en Models
 # to
 
@@ -12409,6 +12577,56 @@ en Points and buoys for orders
 en Remove one thing, with its price
 # to
 
+# Game RvChecks
+en the camera on the bar
+# to
+en a small view of this place
+# to
+en the whole region
+# to
+en a place on the map
+# to
+en no place for the lines
+# to
+en The dragged ones
+# to
+en Game on the bar
+# to
+en the first translation
+# to
+en {1} MB in use
+# to
+en the key of the map
+# to
+en the checks are done
+# to
+
+# Game RvEnd
+en the static objects of the game go
+# to
+en the engine begins to close
+# to
+en the game runs
+# to
+en the engine lets go of its parts
+# to
+en the engine is closed, its objects go
+# to
+en the program itself ends
+# to
+en BROKEN: a thread or an object ended the program
+# to
+en asked to close
+# to
+
+# Game RvEvening
+en the evening ends
+# to
+en the world is gone
+# to
+en the player quits
+# to
+
 # Game RvEyes
 en The picture could not be made
 # to
@@ -12454,6 +12672,8 @@ en No place {1} yet
 # Game RvLineTest
 en an option in the list
 # to
+en the test is done
+# to
 en said last: {1}
 # to
 en not on the screen: {1}
@@ -12485,6 +12705,10 @@ en Close the map (M)
 en a picture on a model cannot be unpacked
 # to
 en Cover
+# to
+
+# Game RvPaper
+en Pull here to change the size of the window
 # to
 
 # Game RvPlayer
@@ -12580,8 +12804,6 @@ en loan $ {1}
 # to
 en no limit
 # to
-en Saving...
-# to
 en {1} new in the chat
 # to
 en {1} fps   longest {2} ms   Lumen {3}
@@ -12595,7 +12817,19 @@ en Music in Riverfold
 en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
 # to
 
+# Game RvReports
+en Program: {1}
+# to
+en Computer: {1}, {2}, driver {3}
+# to
+en Memory: {1} GB. System: {2}
+# to
+en There is no folder for reports
+# to
+
 # Game RvSheets
+en Opens window {1}, about {2}
+# to
 en Scenario {1}
 # to
 en The list is kept
@@ -12758,6 +12992,8 @@ en no depots
 # Game RvWindows
 en What is here? Click on the land
 # to
+en the menu
+# to
 en Normal speed
 # to
 en Fastest
@@ -12829,4 +13065,8 @@ en Copy MP3 files into the folder MP3 beside the game
 
 # Game RvWorld
 en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
+# to
+en a level ends
+# to
+en nobody looks at its world any more
 # to

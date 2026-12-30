@@ -92,25 +92,32 @@ void ARvPlayer::FindPlaces()
 		return;
 	}
 	const FRvMoment& Now = World->Now();
-	int32 Found = 0;
+	int32 Found = 0, Pass = 0;
 	Building = Shaping = FVector2D(T.x, T.y);
-	for (double R = 700; R < 9000 && Found < 2; R += 150) for (int32 k = 0; k < 24 && Found < 2; k++)
+	/* First far from everything. A small world has industries everywhere: then only the land that the lines need (StageLines), and at last hills, because the tests make it flat. */
+	for (; Pass < 3 && Found < 2; Pass++) for (double R = 700; R < 9000 && Found < 2; R += 150) for (int32 k = 0; k < 24 && Found < 2; k++)
 	{
 		const Vec2 P{T.x + R * FMath::Cos(k * UE_DOUBLE_TWO_PI / 24), T.y + R * FMath::Sin(k * UE_DOUBLE_TWO_PI / 24)};
 		if (!Now.Map->Inside(P.x, P.y, 900) || (Found == 1 && FVector2D::Distance(Building, FVector2D(P.x, P.y)) < 1200)) continue;
+		const FBox2D Room = Pass ? FBox2D(FVector2D(-200, -440), FVector2D(860, 440)) : FBox2D(FVector2D(-400, -500), FVector2D(900, 400));
+		const double Edge = Pass ? 0 : 50;
 		double Low = 1e9, High = -1e9;
-		bool bFree = Now.Net->Near(P.x - 450, P.y - 550, P.x + 950, P.y + 450).empty();
-		for (const SitePtr& S : *Now.Sites) bFree &= (S->Middle() - P).Length() > 900;
-		for (double Y = -500; Y <= 400 && bFree; Y += 60) for (double X = -400; X <= 900; X += 60)
+		bool bFree = Now.Net->Near(P.x + Room.Min.X - Edge, P.y + Room.Min.Y - Edge, P.x + Room.Max.X + Edge, P.y + Room.Max.Y + Edge).empty();
+		for (const SitePtr& S : *Now.Sites)
+		{
+			const Vec2 Q = S->Middle() - P;
+			bFree &= Pass ? Room.ComputeSquaredDistanceToPoint(FVector2D(Q.x, Q.y)) > 200.0 * 200 : Q.Length() > 900;
+		}
+		for (double Y = Room.Min.Y; Y <= Room.Max.Y && bFree; Y += 60) for (double X = Room.Min.X; X <= Room.Max.X; X += 60)
 		{
 			const double H = Land.Height(P.x + X, P.y + Y);
 			Low = FMath::Min(Low, H); High = FMath::Max(High, H);
 			bFree &= H > 3 && Land.Water(P.x + X, P.y + Y, H) == Terrain::NO_WATER;
 		}
-		if (!bFree || High - Low > (Found ? 60 : 35)) continue;
+		if (!bFree || High - Low > (Pass == 2 ? 90 : Found ? 60 : 35)) continue;
 		(Found++ ? Shaping : Building) = FVector2D(P.x, P.y);
 	}
-	UE_LOG(LogTemp, Display, TEXT("Riverfold: %d places for the tests, %.0f, %.0f and %.0f, %.0f"), Found, Building.X, Building.Y, Shaping.X, Shaping.Y);
+	UE_LOG(LogTemp, Display, TEXT("Riverfold: %d places for the tests after %d rounds, %.0f, %.0f and %.0f, %.0f"), Found, Pass, Building.X, Building.Y, Shaping.X, Shaping.Y);
 }
 
 void ARvPlayer::PlaceCamera(float Delta)
@@ -151,7 +158,16 @@ void ARvPlayer::Play(float Delta)
 	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); HoldBench(Delta); }
 	TakeEvening();
 	if (!GRvSong.IsEmpty()) { SongShown = RvAsIs(GRvSong); SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
+	if (const double Clock = FPlatformTime::Seconds(); Clock > World->Evening->NextNote)
+	{
+		/* Once in a minute, so that a report also shows a game that grew or became slow. */
+		World->Evening->NextNote = Clock + 60;
+		const rv::Date& Day = World->Now().Date;
+		RvNote(FString::Printf(TEXT("%d-%02d-%02d, pace %.1f, %.1f ms a picture, %.1f GB in use"), int32(Day.year), int32(Day.month), int32(Day.day), World->Pace(), Delta * 1000, double(FPlatformMemory::GetStats().UsedPhysical) / (1024.0 * 1024 * 1024)));
+	}
 	if (!bMenu) WatchWorld();
+	if (bPageNew) OpenPage();
+	else if (World->Evening->bStopped && !World->Evening->Now.bCovers) { World->Evening->bStopped = false; ShowShelf(rvui::Window::Reports); } // The last time did not end well.
 	if (bAway) { PlaceCamera(Delta); return; }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
 	if (Hit(EKeys::Escape) && bMenu && !Panes.Num()) World->Loop().Escape(); // A window over the menu closes first.
@@ -244,6 +260,16 @@ void ARvPlayer::Tell(const FString& Text, bool bGood)
 	Message = Text;
 	bGoodNews = bGood;
 	MessageTime = 5;
+	MessageFace.reset();
+	/* When a rival is in the way, the player sees who. */
+	if (bGood || !World || !World->Now().Map || !(Text.Contains(TEXT("compan")) || Text.Contains(TEXT("belongs")))) return;
+	const std::optional<rv::Vec2> At = bHasPoint ? std::optional<rv::Vec2>(rv::Vec2{Point.X, Point.Y}) : std::nullopt;
+	World->WithWorld([&](const rv::World& W) {
+		const uint8 Who = rvui::RefusedBy(W, RvMe(), TCHAR_TO_UTF8(*Text), At);
+		if (!Who) return;
+		MessageFace = rvui::FaceOf(W, Who);
+		if (const auto C = W.Money()->companies.find(Who); C != W.Money()->companies.end()) MessageFrom = FString(UTF8_TO_TCHAR(C->second.name.c_str()));
+	});
 }
 
 /** What the evening has to say: that a game was saved, or why not. And windows that open by themselves. */
@@ -756,7 +782,7 @@ void ARvPlayer::PressKeys(float Delta)
 			Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Fields() == OldCount + 2, TEXT("a click builds a second field for helicopters")); ChooseTool(RvLook); }});
 			Steps.Add({0.6, [=, this] {
 				/* The hangar is where the way into its place ends. */
-				if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) if (S.field.hangars) if (const FieldPtr Plan = PlanOf(S); Plan && !Plan->slots.empty())
+				if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) if (S.field.hangars) if (const FieldPtr Plan = PlanOf(S); Plan && !Plan->slots.empty() && !Plan->links[Plan->slots[0]].line.empty())
 				{
 					const Vec2 Q = Plan->links[Plan->slots[0]].line.back();
 					FVector2D At;
@@ -1014,10 +1040,10 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({5, [=] { Key(EKeys::F9, true); }, [=, this] { Key(EKeys::F9, false); Check(false, TEXT("F9 loads the game")); }});
 	}
 
-	if (KeyTime == 0) Steps[KeyStep].Begin();
+	if (KeyTime == 0 && Steps[KeyStep].Begin) Steps[KeyStep].Begin();
 	KeyTime += Delta;
 	if (KeyTime <= Steps[KeyStep].Seconds) return;
-	Steps[KeyStep].End();
+	if (Steps[KeyStep].End) Steps[KeyStep].End();
 	KeyTime = 0;
 	if (++KeyStep < Steps.Num()) return;
 	FFileHelper::SaveStringToFile(KeyReport, *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
@@ -1052,6 +1078,7 @@ void ARvPlayer::Load(float Delta)
 	Yaw = WantedYaw = V.Yaw;
 	Pitch = WantedPitch = V.Pitch;
 	PlaceCamera(0);
+	World->Warm(true, GetActorLocation(), GetActorRotation());
 	if (LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
 	World->WantPlan(LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
 	LoadWait += Delta;
@@ -1062,6 +1089,7 @@ void ARvPlayer::Load(float Delta)
 	Loaded = float(LoadStep) / Count;
 	if (LoadStep < Count) return;
 	bLoading = false;
+	World->Warm(false);
 	Recent.Empty();
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: loading is done"));
 }
@@ -1631,6 +1659,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 		const bool bAbove = First.Min.X - Long - 22 * Unit < 6 * Unit;
 		float Bx = bAbove ? First.Min.X : First.Min.X - Long - 22 * Unit;
 		const float By = bAbove ? First.Min.Y - 78 * Unit : First.Min.Y;
+		BarsLeft = FMath::Min(Bx, First.Min.X) - 11 * Unit;
 		Ledge(Bx, By, Long, Unit, 1);
 		for (int32 i = 0; i < Count; i++, Bx += Step)
 			SceneButton(const_cast<ARvPlayer*>(&P), int32(BarScenes[i]), FMath::Max(0, RvIconNumber(All[i].icon)), RvSay(UTF8_TO_TCHAR(All[i].name)) + TEXT(": ") + RvSay(UTF8_TO_TCHAR(All[i].tip)), Bx, By, Unit, false, P.Bench.bar.window == All[i].bar, true, ERvAct::Bar, i);
@@ -1649,11 +1678,24 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	float W = 0, H = 0;
 	GetTextSize(Text, W, H, Font, S * 1.1f);
 	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - 112 * S;
+	if (P.MessageTime > 0 && P.MessageFace)
+	{
+		/* The manager who does not want it, with the name of the company below the words. */
+		const float Wide = 56 * S, High = Wide * 1.25f, From = Y + H + 8 * S - High;
+		float Nw = 0, Nh = 0;
+		GetTextSize(RvAsIs(P.MessageFrom), Nw, Nh, Font, S * 0.95f);
+		const float All = FMath::Max(W, Nw), Left = (Canvas->ClipX - All) / 2 + Wide / 2;
+		PaperBox(Left - Wide - 22 * S, From - 8 * S, All + Wide + 38 * S, High + 16 * S, 0, true);
+		DrawFace(*P.MessageFace, Left - Wide - 12 * S, From, Wide);
+		WriteText(Text, Pale, Left, From + 10 * S, Font, S * 1.1f);
+		WriteText(RvAsIs(P.MessageFrom), Soft, Left, From + 36 * S, Font, S * 0.95f);
+		return;
+	}
 	PaperBox(X - 14 * S, Y - 6 * S, W + 28 * S, H + 12 * S, 0, P.MessageTime > 0 && !P.bGoodNews);
 	WriteText(Text, Pale, X, Y, Font, S * 1.1f);
 }
 
-/** The money, the date and the newest line of news, at the top. */
+/** The money and the date, at the top. */
 void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 {
 	const FRvMoment& Now = P.World->Now();
@@ -1675,14 +1717,6 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 	WriteText(Loan, Soft, X, Y + 12 * S, Font, S);
 	X += W[1] + Gap;
 	WriteText(Date, Pale, X, Y + 10 * S, Font, 1.1f * S);
-	/* News stays for a while. */
-	if (auto New = P.World->NextLine()) { Small = New; NewsTime = GetWorld()->GetTimeSeconds(); }
-	if (!Small || GetWorld()->GetTimeSeconds() - NewsTime > 14) return;
-	const FString Text = RvOwn(UTF8_TO_TCHAR(Small->text.c_str()));
-	float Tw = 0, Th = 0;
-	GetTextSize(Text, Tw, Th, Font, S);
-	PaperBox((Canvas->ClipX - Tw) / 2 - 12 * S, Y + 80 * S, Tw + 24 * S, Th + 12 * S);
-	WriteText(Text, Pale, (Canvas->ClipX - Tw) / 2, Y + 86 * S, Font, S);
 }
 
 void ARvHud::DrawHUD()
@@ -1705,6 +1739,13 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (bGone || P->bLoading)
 	{
 		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.52f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
+		/* Below the picture, so nobody sees it: thick lines and whole pictures. The engine makes nothing early for flat drawing. */
+		if (P->bLoading)
+		{
+			AHUD::DrawLine(10, 10, 60, 40, Gold, 3 * S);
+			AHUD::DrawLine(10, 10, 60, 40, Gold, 0);
+			if (UTexture2D* Any = IconTexture[0]) for (const EBlendMode Mode : {BLEND_Translucent, BLEND_Opaque}) DrawTexture(Any, 10, 10, 40, 40, 0, 0, 1, 1, FLinearColor::White, Mode);
+		}
 		DrawRect(GRvInks.Paper, 0, 0, Canvas->ClipX, Canvas->ClipY);
 		WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S);
 		DrawRect(GRvInks.Line, X, Y, W, 6 * S);
@@ -1737,6 +1778,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	DrawBar(*P, S);
 	DrawFirst(*P, S);
 	if (P->World->Now().Map) DrawCompany(*P, S);
+	DrawTicker(*P, S);
 	if (P->Sheet) DrawSheet(*P, S);
 	DrawMenu(*P, S);
 	DrawUi(*P, S);
@@ -1746,8 +1788,8 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	DrawLoad(*P, S);
-	/* A small sign while something is saved or loaded beside the game. */
-	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : !Evening.Waits.IsEmpty() ? Evening.Waits : Evening.bSaving ? FString(TEXT("Saving...")) : Evening.Unread ? FString::Printf(TEXT("%d new in the chat"), Evening.Unread) : FString(); !Busy.IsEmpty())
+	/* A small sign while something is loaded beside the game. "Saving" stands in the line at the lower edge. */
+	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : !Evening.Waits.IsEmpty() ? Evening.Waits : Evening.Unread ? FString::Printf(TEXT("%d new in the chat"), Evening.Unread) : FString(); !Busy.IsEmpty())
 	{
 		float Tw = 0, Th = 0;
 		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);
@@ -1758,7 +1800,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	/* The words for the picture under the mouse, after a short wait. */
 	if (TipNow != TipWas) { TipWas = TipNow; TipSince = FPlatformTime::Seconds(); }
 	static const bool bTipsAtOnce = FParse::Param(FCommandLine::Get(), TEXT("RvTips"));
-	if (!TipNow.IsEmpty() && (bTipsAtOnce || FPlatformTime::Seconds() - TipSince > 0.35))
+	if (!TipNow.IsEmpty() && (bTipsAtOnce || FPlatformTime::Seconds() - TipSince > GRvTaste.tip_wait / 1000.0))
 	{
 		if (Look) DrawWordsAtMouse(rvui::TipPage(TCHAR_TO_UTF8(*RvBare(TipNow)), PaperLook(), Look->Atlas), 14 * S, 24 * S);
 	}

@@ -1,5 +1,6 @@
 // Riverfold: the feast for a first arrival, statues of companies, and waypoints. Runs in the game.
 #pragma once
+#include "rvart/safe.h"
 #include "build.h"
 
 namespace rv::art {
@@ -7,12 +8,12 @@ namespace rv::art {
 /* ---- The first vehicle at a new station. ---- */
 
 struct FeastArt {
-	std::function<Frame(double s)> along; ///< The edge of a platform, a pavement or a quay, at the height where people stand: x away from the vehicles, y along it, z up.
+	SafeFunction<Frame(double s)> along; ///< The edge of a platform, a pavement or a quay, at the height where people stand: x away from the vehicles, y along it, z up.
 	double from = 0, to = 40;
 	double depth = 4;             ///< Room for people behind the edge.
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
-	std::function<bool(double s, double x)> taken; ///< Where a building, a post or stairs stand. Empty: all is free.
+	SafeFunction<bool(double s, double x)> taken; ///< Where a building, a post or stairs stand. Empty: all is free.
 };
 /** Strings of flags, an arch with flowers, and people with a small band. Use PoseCrew(crew, false, …). Show it for as long as the news about the first arrival is new. */
 SiteLook BuildFeast(const FeastArt &feast);

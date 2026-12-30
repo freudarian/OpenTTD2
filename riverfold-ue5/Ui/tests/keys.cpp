@@ -253,7 +253,7 @@ static void TestDrag()
 	uint32_t seed = 3;
 	auto random = [&](size_t n) { seed = seed * 1664525 + 1013904223; return size_t(seed >> 8) % n; };
 	int lifted = 0, landed = 0, refused = 0, odd = 0;
-	for (int k = 0; k < 600; k++) {
+	for (int k = 0; k < 1500; k++) {
 		const Sheet s = Make(*w, depot);
 		const Part *yard = nullptr;
 		for (const Part &p : s.parts) if (p.kind == Part::Kind::Strip) yard = &p;

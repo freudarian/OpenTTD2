@@ -11,8 +11,8 @@
 #pragma once
 #include "rv/sound.h"
 #include "rv/world.h"
+#include "rv/safe.h"
 #include <array>
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -50,6 +50,8 @@ enum class Window : uint16_t {
 	RailBar = 320, RoadBar = 321, TramBar = 322, WaterBar = 323, AirBar = 324, LandBar = 325,
 	Draw = 326, PlaceDepot = 327, PlaceStation = 328, PlaceStop = 329, PlaceSignals = 330, PlaceDock = 331, PlaceAirport = 332, Mould = 333,
 	NewGame = 334,                         ///< The next world, from the shelf: see start.h.
+	Reports = 335,                         ///< What happened before the game stopped, from the shelf: see black_box.h.
+	Advice = 336,                          ///< A vehicle that needs attention, with a remedy: see notes.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -132,7 +134,11 @@ struct Taste {
 	Style style;
 	bool frames = true;                    ///< Windows open where they were: see frames.h.
 	bool keep_tool = true;                 ///< A tool stays in the hand after something was built. Otherwise it is put away: see Bench in bars.h.
+	bool year_books = true;                ///< At New Year the books of the company open by themselves: see notes.h.
+	int32_t tip_wait = 350;                ///< Thousandths of a second that the mouse rests before a tip comes: one of TIP_WAITS.
+	static constexpr int32_t TIP_WAITS[] = {0, 350, 700, 1500};
 	bool first_line = true;                ///< One sentence above the build bars says what comes next, until the first line earns money: see first.h.
+	bool news_runs = true;                 ///< Small news runs by at the lower edge. Otherwise each line stands there for a moment: see ticker.h.
 	bool operator==(const Taste &) const = default;
 };
 
@@ -188,7 +194,7 @@ struct Shoot {
 
 /** Something for the game to write to a file of the player. */
 struct Keep {
-	enum class What : uint8_t { AddOnList, Scenario, Design, Face, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away. Face: the same for a face, see kept.h.
+	enum class What : uint8_t { AddOnList, Scenario, Design, Face, Land, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away. Face: the same for a face, see kept.h. Land: LandPicture() of heights.h as a file, without a text here.
 	std::string name, text;
 };
 
@@ -198,12 +204,12 @@ struct Act {
 	bool each = false;                     ///< The commands have nothing to do with each other: when one is refused, go on with the next. Tell the first message.
 	std::string done;                      ///< To tell when all went well and the last result had no message of its own. May be empty.
 	std::optional<Ask> go;                 ///< The window looks like this now, or another window opens.
-	std::function<std::vector<rv::Command>(uint32_t)> with_new; ///< When all went well: these commands too, made with the id of the last result. A new point goes into the orders this way.
+	rv::SafeFunction<std::vector<rv::Command>(uint32_t)> with_new; ///< When all went well: these commands too, made with the id of the last result. A new point goes into the orders this way.
 	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
 	bool quiet = false;                    ///< A brush: do not tell when it is refused. The preview shows why.
 	std::optional<Look> look;
 	bool close = false;
-	std::function<std::string()> run;      ///< For playing together, which is not a command. Call it first, on the thread of the game. A text is what went wrong: tell it, and do nothing more.
+	rv::SafeFunction<std::string()> run;      ///< For playing together, which is not a command. Call it first, on the thread of the game. A text is what went wrong: tell it, and do nothing more.
 	std::optional<Keep> keep;              ///< After the commands.
 	std::optional<Shoot> shoot;
 	std::optional<Taste> taste;            ///< The player likes this from now on. At once: a slider can be heard while it moves.
@@ -213,8 +219,10 @@ struct Act {
 	std::optional<rv::MapChoices> map;     ///< The land of the next game: put it in Shelf::map, and draw its picture again. See start.h.
 	bool start = false;                    ///< Begin the next game: GameLoop::New(NextWorld(...)).
 	bool open_music = false;               ///< Show OwnMusic::Folder() in the file window of the computer.
+	enum class Reports : uint8_t { No, Folder, Write, Drop, COUNT } reports = Reports::No; ///< BlackBox: show its folder, Report(), or Drop(report). Afterwards fill the shelf again.
+	std::string report;
 	bool frames_back = false;              ///< Frames::Clear(), and put the open windows where they usually are.
-	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && !this->map && !this->start; }
+	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -229,7 +237,7 @@ enum class Need : uint8_t {
 	Station,     ///< Given::id: a click on a station.
 	Area,        ///< Given::area: 3 to 60 corners, each a click on the map. A double click or a click on the first one ends it.
 	Key,         ///< Given::text is the code of a key, from Keyboard::Catch() of keys.h. `text` is that of now. Escape: nothing happens.
-	File,        ///< Given::text is all that is in a file that the player chooses. `text` says which: "txt" or "png".
+	File,        ///< Given::text is all that is in a file that the player chooses. `text` says which: "txt" or "png". With files.h the player picks one from a folder; READY opens that folder.
 	COUNT
 };
 struct Option { int64_t value = 0; const char *icon = ""; std::string text{}; bool enabled = true; std::string why{}; bool now = false; int32_t colour = -1; }; ///< Now: what it is at this moment. Colour: a number in the palette for companies.
@@ -269,7 +277,7 @@ struct Button {
 	Shape shape = Shape::Normal;
 	Act act;
 	Input input;                           ///< When it needs something, `act` is empty and `then` makes it.
-	std::function<Act(const Given &)> then;
+	rv::SafeFunction<Act(const Given &)> then;
 	const char *picture = "";              ///< Name of a picture (rvart/choice.h), for a choice in a small window. Large, with the text below it. While there is none of that name, show the icon large.
 	std::string key;                       ///< The key that does the same, to be written small in the corner: "Shift + X". May be empty.
 	Act Do(const Given &given = {}) const { return this->then ? this->then(given) : this->act; }
@@ -384,7 +392,7 @@ Cell Number(double number, Measure measure, Tone tone = Tone::Normal); ///< With
 Row Fact(std::string what, Cell much);
 Row Sentence(std::string text, Tone tone = Tone::Normal);
 Button Press(int32_t id, const char *icon, std::string text, std::string tip, Act act);
-Button Press(int32_t id, const char *icon, std::string text, std::string tip, Input input, std::function<Act(const Given &)> then);
+Button Press(int32_t id, const char *icon, std::string text, std::string tip, Input input, rv::SafeFunction<Act(const Given &)> then);
 Button &Grey(Button &button, const std::string &why); ///< Not enabled when there is a reason.
 inline Button Grey(Button &&button, const std::string &why) { Grey(button, why); return std::move(button); }
 Act Send(const Ask &ask, std::vector<rv::Command> commands, std::string done = {});

@@ -5,6 +5,7 @@
 #include "rv/addon_files.h"
 #include "rv/save.h"
 #include "rv/secret.h"
+#include "rv/safe.h"
 #include <atomic>
 #include <deque>
 #include <set>
@@ -145,7 +146,7 @@ private:
 };
 
 /** Runs work that takes long, so that the game goes on. As standard at once. The game must finish what it was given before it ends. */
-using Aside = std::function<void(std::function<void()> work)>;
+using Aside = SafeFunction<void(SafeFunction<void()> work)>;
 
 /* ---------------------------------------------------------------- What host and guests share */
 
@@ -156,10 +157,10 @@ public:
 
 	std::string version;                   ///< Of the game. All must have the same one.
 	/** After each command, on the thread of Update. @param number Of Do() when it was one's own command, or else 0. */
-	std::function<void(const Command &, const Result &, uint32_t number)> on_done;
-	std::function<void(const Chat &)> on_chat;
-	std::function<void()> on_new_world;    ///< Another world: draw everything again.
-	std::function<void()> on_old_world;    ///< The world goes in a moment: let go of everything that looks at it. Also when the host or the guest itself goes.
+	SafeFunction<void(const Command &, const Result &, uint32_t number)> on_done;
+	SafeFunction<void(const Chat &)> on_chat;
+	SafeFunction<void()> on_new_world;    ///< Another world: draw everything again.
+	SafeFunction<void()> on_old_world;    ///< The world goes in a moment: let go of everything that looks at it. Also when the host or the guest itself goes.
 
 	uint8_t Me() const { return this->me; }
 	uint8_t Company() const { const Person *p = this->Find(this->me); return p ? p->company : 0; }
@@ -189,8 +190,8 @@ class Host : public Party {
 public:
 	/** What the game gives. A line is a number that the game chooses for a connection. */
 	struct Wires {
-		std::function<void(uint32_t line, std::vector<uint8_t> bytes)> send; ///< Keeps the order, and may never wait.
-		std::function<void(uint32_t line)> close;                            ///< After what was sent before has arrived, or a few seconds later.
+		SafeFunction<void(uint32_t line, std::vector<uint8_t> bytes)> send; ///< Keeps the order, and may never wait.
+		SafeFunction<void(uint32_t line)> close;                            ///< After what was sent before has arrived, or a few seconds later.
 	};
 	/** @param name Of the player at this computer. Empty: nobody plays here. */
 	Host(std::unique_ptr<World> world, std::string version, std::string name, Wires wires, Parallel parallel, Aside aside = {});
@@ -223,8 +224,8 @@ public:
 	std::set<std::string> Banned() const { return this->book.banned; }
 	size_t Guests() const;                                ///< That have been let in.
 
-	std::function<void(std::shared_ptr<const Frozen>, std::vector<uint8_t> book)> on_keep; ///< Time to save.
-	std::function<std::unique_ptr<World>()> make_again;   ///< For HouseRules::again_in and Manage::BeginAgain. Runs aside.
+	SafeFunction<void(std::shared_ptr<const Frozen>, std::vector<uint8_t> book)> on_keep; ///< Time to save.
+	SafeFunction<std::unique_ptr<World>()> make_again;   ///< For HouseRules::again_in and Manage::BeginAgain. Runs aside.
 
 private:
 	struct Account {
@@ -363,7 +364,7 @@ class Guest : public Party {
 public:
 	enum class State : uint8_t { Connecting, NeedsPassword, Entering, Waiting, Loading, CatchingUp, Playing, Ended };
 	/** @param least Fewer rounds for a password are refused: a false host could ask for few to guess the password from the answer. */
-	Guest(std::string version, std::string name, std::function<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside = {}, Ticket ticket = Ticket(), uint32_t least = secret::ROUNDS);
+	Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside = {}, Ticket ticket = Ticket(), uint32_t least = secret::ROUNDS);
 	~Guest() override { if (this->world && this->on_old_world) this->on_old_world(); }
 
 	void Received(const uint8_t *bytes, size_t count);
@@ -383,7 +384,7 @@ public:
 	/** Asks the host to do it. Until on_done or on_refused comes, it stands in Hoped(): draw it as if it were there already. */
 	uint32_t Do(Command command);
 	const std::deque<Please> &Hoped() const { return this->hoped; }
-	std::function<void(uint32_t number, const std::string &why)> on_refused; ///< Number 0: not a command, but for instance a company that cannot be joined.
+	SafeFunction<void(uint32_t number, const std::string &why)> on_refused; ///< Number 0: not a command, but for instance a company that cannot be joined.
 	void Say(Chat chat);
 	void Join(uint8_t company, const std::string &password = {}); ///< 0: only watch. For a company of one's own: Do(StartCompany).
 	void SetDoor(Entry entry, const std::string &password = {}, uint32_t rounds = secret::ROUNDS);
@@ -393,19 +394,19 @@ public:
 	void Look(const Manage &what);
 	void Leave();
 	/** The world that comes has other add-ons than the one that is here, and two such worlds cannot exist together. The guest gives up its own one, and the game must do that too, now. */
-	std::function<void()> on_room;
+	SafeFunction<void()> on_room;
 	/* Files of add-ons. */
 	const std::vector<FileNote> &Offered() const { return this->offers; }
-	std::function<void()> on_offers;
+	SafeFunction<void()> on_offers;
 	void Fetch(const std::vector<uint32_t> &numbers);     ///< Places in Offered(). Only when the player wants it.
 	double Fetched() const { return this->fetch_size ? double(this->fetch_got) / double(this->fetch_size) : -1; } ///< 0 to 1. Below 0: nothing is coming.
-	std::function<void(const FileNote &, std::vector<uint8_t> bytes)> on_file; ///< Not checked yet: give it to PutFile().
+	SafeFunction<void(const FileNote &, std::vector<uint8_t> bytes)> on_file; ///< Not checked yet: give it to PutFile().
 	std::string Report() const { return this->report; }   ///< For the makers, when worlds differed.
 
 private:
 	struct Job { std::atomic<bool> done = false; std::atomic<double> progress = 0; std::unique_ptr<World> world; std::string problem; ToHost answer; secret::Key reply{}; };
 
-	std::function<void(std::vector<uint8_t>)> send;
+	SafeFunction<void(std::vector<uint8_t>)> send;
 	std::string name, password, second;    ///< Second: of the company or the manager.
 	std::string purpose;                   ///< Of the second one.
 	Ticket ticket;

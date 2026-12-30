@@ -295,7 +295,7 @@ void ARvPlayer::PressChecks(float Delta)
 				const FVector2D Goal(World->Reach() * Way[i][0], World->Reach() * Way[i][1]);
 				Click([this, Goal](FVector2D& At) { return MapPlace(Goal, At); }, TEXT("a place on the map"));
 				Wait(1);
-				Do([this, Check, Goal] { const double Off = FVector2D::Distance(FVector2D(WantedFocus), Goal); Check(Off < World->Reach() * 0.04, FString::Printf(TEXT("a click at %.0f, %.0f brings the camera there, %.0f m beside it"), Goal.X, Goal.Y, Off)); });
+				Do([this, Check, Goal] { FString Thing; const double Off = MapMiss(Goal, Thing); Check(Off < World->Reach() * 0.04, FString::Printf(TEXT("a click at %.0f, %.0f brings the camera there, %.0f m beside %s"), Goal.X, Goal.Y, Off, Thing.IsEmpty() ? TEXT("it") : *Thing)); });
 			}
 			Do([this] { CloseUi(); Yaw = WantedYaw = 90; Pitch = WantedPitch = -60; Distance = WantedDistance = 900; });
 			Wait(1.5);

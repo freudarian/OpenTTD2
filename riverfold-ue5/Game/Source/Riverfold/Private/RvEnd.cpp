@@ -78,7 +78,7 @@ static LONG WINAPI RvFirstFault(EXCEPTION_POINTERS* Info)
 }
 #endif
 
-void RvBeforeEnd(TFunction<void()> Do) { FCoreDelegates::OnEnginePreExit.AddLambda([Do = MoveTemp(Do)] { Do(); }); }
+void RvBeforeEnd(TFunction<void()> Do) { FCoreDelegates::OnEnginePreExit.AddLambda([Do = MoveTemp(Do)] { if (Do) Do(); }); }
 
 void RvWatchEnd(bool bTest)
 {

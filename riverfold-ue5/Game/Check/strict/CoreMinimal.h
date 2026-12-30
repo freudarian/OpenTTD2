@@ -179,7 +179,7 @@ typedef RvVec3<double> FVector; typedef RvVec3<float> FVector3f; typedef RvVec2<
 struct FVector4 { double X = 0, Y = 0, Z = 0, W = 0; FVector4() = default; FVector4(double a, double b, double c, double d) : X(a), Y(b), Z(c), W(d) {} };
 struct FLinearColor; struct FVector4f { float X = 0, Y = 0, Z = 0, W = 0; FVector4f() = default; explicit FVector4f(const FLinearColor&) {} FVector4f(float a, float b, float c, float d) : X(a), Y(b), Z(c), W(d) {} };
 struct FQuat;
-struct FRotator { double Pitch = 0, Yaw = 0, Roll = 0; FRotator() = default; FRotator(double a, double b, double c) : Pitch(a), Yaw(b), Roll(c) {} static const FRotator ZeroRotator; FVector Vector() const { return {}; } FQuat Quaternion() const; bool operator==(const FRotator&) const = default; };
+struct FRotator { double Pitch = 0, Yaw = 0, Roll = 0; FRotator() = default; FRotator(double a, double b, double c) : Pitch(a), Yaw(b), Roll(c) {} static const FRotator ZeroRotator; FVector Vector() const { return {}; } FVector RotateVector(const FVector&) const { return {}; } FQuat Quaternion() const; bool operator==(const FRotator&) const = default; };
 inline const FRotator FRotator::ZeroRotator;
 template <class T> FRotator RvVec3<T>::Rotation() const { return {}; }
 namespace EAxis { enum Type { None, X, Y, Z }; }
@@ -302,7 +302,7 @@ template <class T> struct TOptional { std::optional<T> o; TOptional() = default;
 template <class F> using TFunction = std::function<F>; template <class F> using TUniqueFunction = std::function<F>;
 template <class F> struct TFunctionRef; template <class R, class... A> struct TFunctionRef<R(A...)> { template <class F> requires (std::is_invocable_r_v<R, F&, A...>) TFunctionRef(F&&) {} R operator()(A...) const { if constexpr (!std::is_void_v<R>) return *static_cast<std::remove_reference_t<R>*>(nullptr); } };
 struct FDelegateHandle { bool IsValid() const { return true; } void Reset() {} };
-template <class... A> struct RvEvent { template <class F> FDelegateHandle AddLambda(F f) { static_assert(std::is_invocable_v<F&, A...>); return {}; } template <class U, class F> FDelegateHandle AddUObject(U*, F) { return {}; } template <class U, class F> FDelegateHandle AddWeakLambda(U*, F f) { static_assert(std::is_invocable_v<F&, A...>); return {}; } bool Remove(FDelegateHandle) { return true; } };
+template <class... A> struct RvEvent { FDelegateHandle AddStatic(void (*)(A...)) { return {}; } template <class F> FDelegateHandle AddLambda(F f) { static_assert(std::is_invocable_v<F&, A...>); return {}; } template <class U, class F> FDelegateHandle AddUObject(U*, F) { return {}; } template <class U, class F> FDelegateHandle AddWeakLambda(U*, F f) { static_assert(std::is_invocable_v<F&, A...>); return {}; } bool Remove(FDelegateHandle) { return true; } };
 
 /* ---------------------------------------------------------------- The computer */
 struct FCriticalSection { void Lock() {} void Unlock() {} }; struct FScopeLock { explicit FScopeLock(FCriticalSection*) {} ~FScopeLock() {} FScopeLock(const FScopeLock&) = delete; };
@@ -311,7 +311,7 @@ struct FMemory { static void* Memmove(void* d, const void* s, SIZE_T n) { return
 namespace ETimespan { inline constexpr int64 TicksPerSecond = 10000000, TicksPerMillisecond = 10000; }
 struct FTimespan { FTimespan() = default; explicit FTimespan(int64) {} int64 GetTicks() const { return 0; } double GetTotalSeconds() const { return 0; } double GetTotalDays() const { return 0; } static FTimespan FromSeconds(double) { return {}; } static FTimespan FromMilliseconds(double) { return {}; } static FTimespan MaxValue() { return {}; } };
 struct FDateTime { static FDateTime UtcNow() { return {}; } static FDateTime Now() { return {}; } static FDateTime MinValue() { return {}; } static FDateTime FromUnixTimestamp(int64) { return {}; } int64 ToUnixTimestamp() const { return 0; } int64 GetTicks() const { return 0; } auto operator<=>(const FDateTime&) const = default; FString ToString(const TCHAR* = L"") const { return {}; } FTimespan operator-(const FDateTime&) const { return {}; } FDateTime operator+(const FTimespan&) const { return *this; } FDateTime operator-(const FTimespan&) const { return *this; } explicit FDateTime(int64) {} FDateTime() = default;  };
-struct FPlatformMisc { static void RequestExit(bool, const TCHAR* = nullptr) {} static int32 NumberOfCoresIncludingHyperthreads() { return 0; } }; typedef FPlatformMisc FGenericPlatformMisc;
+struct FPlatformMisc { static FString GetCPUBrand() { return FString(); } static FString GetOSVersion() { return FString(); } static void RequestExit(bool, const TCHAR* = nullptr) {} static int32 NumberOfCoresIncludingHyperthreads() { return 0; } }; typedef FPlatformMisc FGenericPlatformMisc;
 struct FPlatformAtomics {};
 enum EObjectFlags { RF_NoFlags = 0, RF_Transient = 1, RF_ClassDefaultObject = 2, RF_Public = 4, RF_Standalone = 8 }; constexpr EObjectFlags operator|(EObjectFlags a, EObjectFlags b) { return EObjectFlags(int(a) | int(b)); }
 enum ELoadFlags { LOAD_None = 0, LOAD_NoWarn = 1, LOAD_Quiet = 2 };

@@ -2,6 +2,7 @@
 #include "places.h"
 #include "rvui/map.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 
@@ -94,7 +95,7 @@ Sheet MakeTowns(const World &w, const Ask &ask)
 	Choose(items, ask, down, list);
 	s.from = list.from;
 	for (const Item &i : items) {
-		const TownData &t = all.list.at(uint32_t(i.key));
+		const TownData &t = rv::ItemOf(all.list, uint32_t(i.key));
 		const int32_t o = t.OpinionOf(ask.company);
 		Row r;
 		r.key = t.id;

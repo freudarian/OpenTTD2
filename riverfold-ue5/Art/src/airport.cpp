@@ -1,5 +1,6 @@
 // Riverfold: rules for airports, and their ground.
 #include "rvart/airport.h"
+#include "rvart/safe.h"
 #include "plane_plan.h"
 #include <algorithm>
 
@@ -48,7 +49,7 @@ void Digit(Shape &s, const Frame &f, V3 at, int digit, double high, double z, co
 }
 
 /** Paint along a line, only where `free` allows it. */
-void Line(Shape &s, const std::vector<V3> &line, double side, double wide, double z, const Paint &p, const std::function<bool(V3)> &free)
+void Line(Shape &s, const std::vector<V3> &line, double side, double wide, double z, const Paint &p, const SafeFunction<bool(V3)> &free)
 {
 	for (size_t i = 0; i + 1 < line.size(); i++) {
 		auto off = [&](size_t k) { V3 d{}; if (k > 0) d = d + Norm(line[k] - line[k - 1]); if (k + 1 < line.size()) d = d + Norm(line[k + 1] - line[k]); d = Norm(d); const V3 one = Norm(line[i + 1] - line[i]); return Norm(Cross(V3{0, 0, 1}, d)) * (1 / std::max(.5, Dot(d, one))); };

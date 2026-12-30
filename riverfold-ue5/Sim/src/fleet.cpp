@@ -1,6 +1,7 @@
 // Riverfold: what the player does with vehicles of every kind: orders, groups, rules. And their age and service.
 #include "rv/dispatch.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <set>
 
@@ -167,7 +168,7 @@ Answer Dispatch::Shared(uint8_t company, const SkipTo &c, Scene &)
 	Answer a;
 	Unit *t = this->Mine(company, c.train, a);
 	if (!t) return a;
-	const int n = int(this->lists.at(t->list).orders.size());
+	const int n = int(rv::ItemOf(this->lists, t->list).orders.size());
 	if (!n) return No(std::string("This ") + this->Word() + " has no orders.");
 	if (c.order >= n) return No("This order no longer exists.");
 	/* While it still loads, the current one ends now. */
@@ -201,7 +202,7 @@ Answer Dispatch::Shared(uint8_t company, const SetOrders &c, Scene &scene)
 	std::string never;
 	this->Each([&](Unit &x) { if (x.list == t->list && never.empty()) never = this->Refuses(x, c.orders, scene); });
 	if (!never.empty()) return No(never);
-	OrderList &l = this->lists.at(t->list);
+	OrderList &l = rv::ItemOf(this->lists, t->list);
 	const std::vector<Order> old = l.orders;
 	l.orders = c.orders;
 	const int n = int(l.orders.size());
@@ -236,14 +237,14 @@ Answer Dispatch::Shared(uint8_t company, const UseOrders &c, Scene &scene)
 	if (!t) return a;
 	const uint32_t old = t->list;
 	if (c.from == 0) {
-		t->list = this->NewList(company, this->lists.at(old).orders);
+		t->list = this->NewList(company, rv::ItemOf(this->lists, old).orders);
 	} else {
 		const Unit *f = this->Get(c.from);
 		if (!f) return No(std::string("That ") + this->Word() + " no longer exists.");
 		if (f->company != company) return No(std::string("That ") + this->Word() + " belongs to another company.");
 		if (f->list == old) return No("They share their orders already.");
-		if (std::string why = this->Refuses(*t, this->lists.at(f->list).orders, scene); !why.empty()) return No(why);
-		t->list = c.share ? f->list : this->NewList(company, this->lists.at(f->list).orders);
+		if (std::string why = this->Refuses(*t, rv::ItemOf(this->lists, f->list).orders, scene); !why.empty()) return No(why);
+		t->list = c.share ? f->list : this->NewList(company, rv::ItemOf(this->lists, f->list).orders);
 		if (t->state == TrainState::AtStation) t->caller.phase = Caller::Phase::Done;
 		t->order = 0; t->fill = false; t->fill_from = -1; t->round_from = -1;
 		this->Forget(*t);
@@ -272,7 +273,7 @@ Answer Dispatch::Shared(uint8_t company, const NameOrders &c, Scene &)
 	Answer a;
 	Unit *t = this->Mine(company, c.train, a);
 	if (!t) return a;
-	this->lists.at(t->list).name = Tidy(c.name);
+	rv::ItemOf(this->lists, t->list).name = Tidy(c.name);
 	return {true, "", 0, t->id};
 }
 Answer Dispatch::Shared(uint8_t company, const FillTimes &c, Scene &)
@@ -282,7 +283,7 @@ Answer Dispatch::Shared(uint8_t company, const FillTimes &c, Scene &)
 	if (!t) return a;
 	this->Each([&](Unit &x) { if (x.list == t->list) { x.fill = false; x.fill_from = -1; } });
 	t->fill = c.fill;
-	this->lists.at(t->list).only_rides = c.fill && c.rides;
+	rv::ItemOf(this->lists, t->list).only_rides = c.fill && c.rides;
 	return {true, "", 0, t->id};
 }
 
@@ -292,7 +293,7 @@ Answer Dispatch::Shared(uint8_t company, const Spacing &c, Scene &scene)
 	Unit *t = this->Mine(company, c.train, a);
 	if (!t) return a;
 	if (c.every < 0 || c.every > 2000000 || std::abs(c.start) > 2000000) return No("This distance is not possible.");
-	OrderList &l = this->lists.at(t->list);
+	OrderList &l = rv::ItemOf(this->lists, t->list);
 	l.every = c.every; l.start = scene.economy.clock.tick + c.start; l.last_left = -1;
 	return {true, "", 0, t->id};
 }

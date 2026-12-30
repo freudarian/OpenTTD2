@@ -10,6 +10,7 @@ const VoiceSpec &SpecOf(Voices kind)
 	static constexpr VoiceSpec ALL[] = {
 		{"gull", 3, 13, 190, .30}, {"duck", 3, 17, 90, .26}, {"goose", 2, 24, 170, .24}, {"frog", 3, 7, 60, .20},
 		{"cow", 2, 26, 130, .32}, {"sheep", 3, 21, 110, .24}, {"hen", 2, 15, 70, .20}, {"rooster", 1, 75, 170, .28},
+		{"drill", 2, 14, 170, .20},
 	};
 	return ALL[std::min(static_cast<int>(kind), static_cast<int>(Voices::End) - 1)];
 }
@@ -17,6 +18,7 @@ const VoiceSpec &SpecOf(Voices kind)
 double NearLoud(double distance, double reach) { const double t = std::clamp(1 - distance / std::max(1.0, reach), 0.0, 1.0); return t * t * (3 - 2 * t); }
 double LapLoud(double distance) { return .34 * NearLoud(distance, 85); }
 double ReedsLoud(double distance, double wind) { return .22 * NearLoud(distance, 55) * std::clamp((wind - 1) / 7, .15, 1.0); }
+double DigLoud(double distance) { return .30 * NearLoud(distance, 160); }
 
 std::vector<Call> CallsIn(const std::vector<Caller> &callers, V3 ear, double from, double to, double night, double rain)
 {
@@ -35,7 +37,7 @@ std::vector<Call> CallsIn(const std::vector<Caller> &callers, V3 ear, double fro
 			const double luck = r.Unit(), turn = r.In(0, 2 * Pi), away = c.radius * std::sqrt(r.Unit()), pitch = r.In(.95, 1.06);
 			const int which = r.Below(spec.kinds);
 			if (when <= from || when > to) continue;
-			const double awake = c.kind == Voices::Frog ? .12 + .88 * night : (1 - .92 * night) * (1 - .6 * rain);
+			const double awake = c.kind == Voices::Drill ? 1 - night : c.kind == Voices::Frog ? .12 + .88 * night : (1 - .92 * night) * (1 - .6 * rain);
 			if (luck > awake) continue;
 			const V3 at = c.at + V3{away * std::cos(turn), away * std::sin(turn), 0};
 			const double loud = spec.loud * NearLoud(Len(at - ear), spec.reach);

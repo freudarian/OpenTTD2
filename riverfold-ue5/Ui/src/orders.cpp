@@ -3,6 +3,7 @@
 #include "toolkit.h"
 #include "rvui/likes.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 
@@ -19,7 +20,7 @@ static constexpr size_t MOST_OPTIONS = 300; ///< In one menu.
 
 /* ---------------------------------------------------------------- Lists. Questions keep pointing at the same order. */
 
-static void Repoint(std::vector<Order> &list, const std::function<int(int)> &to) { for (Order &o : list) if (o.kind == OrderKind::If) o.jump = std::max(0, to(o.jump)); }
+static void Repoint(std::vector<Order> &list, const rv::SafeFunction<int(int)> &to) { for (Order &o : list) if (o.kind == OrderKind::If) o.jump = std::max(0, to(o.jump)); }
 static std::vector<Order> With(std::vector<Order> list, int at, const Order &o)
 {
 	Repoint(list, [at](int j) { return j >= at ? j + 1 : j; });
@@ -224,23 +225,23 @@ struct Desk {
 		return a;
 	}
 	/** A click that changes the chosen order. */
-	Act Change(const std::function<void(Order &)> &how) const { std::vector<Order> now = this->orders; how(now[size_t(this->chosen)]); return this->Set(std::move(now), this->chosen); }
-	Button Switch(int32_t id, const char *icon, std::string text, std::string tip, bool now, const std::function<void(Order &)> &how) const { Button b = Press(id, icon, std::move(text), std::move(tip), this->Change(how)); b.pressed = now; return Grey(b, this->wreck); }
+	Act Change(const rv::SafeFunction<void(Order &)> &how) const { std::vector<Order> now = this->orders; how(now[size_t(this->chosen)]); return this->Set(std::move(now), this->chosen); }
+	Button Switch(int32_t id, const char *icon, std::string text, std::string tip, bool now, const rv::SafeFunction<void(Order &)> &how) const { Button b = Press(id, icon, std::move(text), std::move(tip), this->Change(how)); b.pressed = now; return Grey(b, this->wreck); }
 	/** A menu. The act of each option is made at once, so that nothing of this desk is needed later. */
-	Button Menu(int32_t id, const char *icon, std::string text, std::string tip, std::string question, std::vector<Option> options, const std::function<void(Order &, int64_t)> &how) const
+	Button Menu(int32_t id, const char *icon, std::string text, std::string tip, std::string question, std::vector<Option> options, const rv::SafeFunction<void(Order &, int64_t)> &how) const
 	{
 		Input in;
 		in.need = Need::Pick; in.question = std::move(question); in.options = std::move(options);
 		return Grey(Press(id, icon, std::move(text), std::move(tip), in, [ask = this->ask, kind = this->kind, unit = this->u.id, orders = this->orders, at = this->chosen, how](const Given &g) { std::vector<Order> now = orders; how(now[size_t(at)], g.number); return Send(ask, {Tell(ask, kind, SetOrders{unit, now})}); }), this->wreck);
 	}
-	Button Number(int32_t id, const char *icon, std::string text, std::string tip, std::string question, int64_t value, int64_t least, int64_t most, int64_t step, Measure measure, const std::function<void(Order &, int64_t)> &how) const
+	Button Number(int32_t id, const char *icon, std::string text, std::string tip, std::string question, int64_t value, int64_t least, int64_t most, int64_t step, Measure measure, const rv::SafeFunction<void(Order &, int64_t)> &how) const
 	{
 		Input in;
 		in.need = Need::Number; in.question = std::move(question); in.number = std::clamp(value, least, most); in.least = least; in.most = most; in.step = step; in.measure = measure;
 		return Grey(Press(id, icon, std::move(text), std::move(tip), in, [ask = this->ask, kind = this->kind, unit = this->u.id, orders = this->orders, at = this->chosen, how, least, most](const Given &g) { std::vector<Order> now = orders; how(now[size_t(at)], std::clamp(g.number, least, most)); return Send(ask, {Tell(ask, kind, SetOrders{unit, now})}); }), this->wreck);
 	}
 	/** A menu that puts a new order into the list. */
-	Button Add(int32_t id, const char *icon, std::string text, std::string tip, std::string question, std::vector<Option> options, const std::function<Order(int64_t)> &make, const std::string &none) const
+	Button Add(int32_t id, const char *icon, std::string text, std::string tip, std::string question, std::vector<Option> options, const rv::SafeFunction<Order(int64_t)> &make, const std::string &none) const
 	{
 		Input in;
 		in.need = Need::Pick; in.question = std::move(question);
@@ -328,7 +329,7 @@ static Button Take(const Desk &d, bool share)
 	if (items.size() > MOST_OPTIONS) items.resize(MOST_OPTIONS);
 	for (Item &i : items) {
 		Option o{int64_t(i.key), share ? "Shared" : "Copy", i.text};
-		if (d.kind == Kind::Plane) if (const Unit *f = Find(d.w, d.kind, uint32_t(i.key))) if (std::string why = d.all.WhyNot(d.u.id, d.all.lists.at(f->list).orders, d.eyes.scene); !why.empty()) { o.enabled = false; o.why = why; }
+		if (d.kind == Kind::Plane) if (const Unit *f = Find(d.w, d.kind, uint32_t(i.key))) if (std::string why = d.all.WhyNot(d.u.id, rv::ItemOf(d.all.lists, f->list).orders, d.eyes.scene); !why.empty()) { o.enabled = false; o.why = why; }
 		in.options.push_back(std::move(o));
 	}
 	const bool none = in.options.empty();
@@ -375,7 +376,7 @@ static Part Choices(const Desk &d)
 		const std::vector<uint32_t> berths = BerthsOf(d.w, d.kind, d.u, o.target);
 		std::vector<Option> places{{0, "Station", std::string("Any ") + BerthWord(d.kind), true, "", !o.berth}};
 		for (size_t i = 0; i < berths.size(); i++) {
-			const Berth &b = d.w.Stops()->Plan()->berths.at(berths[i]);
+			const Berth &b = rv::ItemOf(d.w.Stops()->Plan()->berths, berths[i]);
 			places.push_back({berths[i], "Place", Capital(BerthName(d.kind, berths, berths[i])) + (train ? ", " + Long(b.Length()) : ""), true, "", berths[i] == o.berth});
 		}
 		/* Aircraft choose their stand themselves. */
@@ -618,7 +619,7 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 		if (b.line.empty() || (b.line.front() - h.at).Length() > large + 1500 || !all.StopsAt(*u, b.kind)) continue;
 		const double before = least;
 		/* Its building, its platforms, its bays and the whole airfield are the station too. */
-		const double away = part && plan->slabs.contains(part) && plan->slabs.at(part).station == b.station ? std::min(b.Distance(h.at), 5.0) : b.Distance(h.at);
+		const double away = part && plan->slabs.contains(part) && rv::ItemOf(plan->slabs, part).station == b.station ? std::min(b.Distance(h.at), 5.0) : b.Distance(h.at);
 		look(OrderKind::Station, b.station, away, large);
 		if (least < before) berth = id;
 	}
@@ -670,7 +671,7 @@ static Sheet AddPanel(const World &w, const Ask &ask)
 	under.window = Window::Orders; under.other = 0;
 	Sheet full = MakeOrders(w, under), s;
 	if (full.gone) return full;
-	const int n = int(AllOf(w, kind).lists.at(Find(w, kind, ask.about)->list).orders.size());
+	const int n = int(rv::ItemOf(AllOf(w, kind).lists, Find(w, kind, ask.about)->list).orders.size());
 	const int at = ask.other >= 1 ? std::min(int(ask.other) - 1, n) : n;
 	s.title = full.title; s.icon = "Orders"; s.company = ask.company;
 	if (at > 0) under.other = uint32_t(at);

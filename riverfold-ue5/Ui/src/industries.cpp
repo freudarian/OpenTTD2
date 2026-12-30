@@ -2,6 +2,7 @@
 #include "places.h"
 #include "rv/addon.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 
@@ -64,7 +65,7 @@ Sheet MakeIndustries(const World &w, const Ask &ask)
 	Choose(items, ask, down, list);
 	s.from = list.from;
 	for (const Item &it : items) {
-		const Industry &i = e.industries.at(uint32_t(it.key));
+		const Industry &i = rv::ItemOf(e.industries, uint32_t(it.key));
 		const Slots &slots = SlotsOf(i.kind);
 		Row r;
 		r.key = i.id;

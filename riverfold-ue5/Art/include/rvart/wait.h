@@ -1,5 +1,6 @@
 // Riverfold: people and goods that wait on a platform, a quay or before a terminal. Runs in the game.
 #pragma once
+#include "rvart/safe.h"
 #include "goods.h"
 #include "station.h"
 #include <span>
@@ -16,7 +17,7 @@ struct Waiting {
 int UnitsOf(int64_t amount);
 
 struct WaitArt {
-	std::function<Frame(double s)> along; ///< y along the edge, z up, as PlatformSite::along.
+	SafeFunction<Frame(double s)> along; ///< y along the edge, z up, as PlatformSite::along.
 	double from = 8, to = 92;
 	double goods = -1.3;          ///< x of the middle of the lane for goods, which is 1.25 m wide.
 	double goods2 = NAN;          ///< A second lane, when the first is full.
@@ -24,7 +25,7 @@ struct WaitArt {
 	bool both = false;            ///< ...and the same at -x.
 	bool start = true;            ///< Goods begin at `from`. Otherwise at `to`.
 	uint64_t seed = 0;
-	std::function<bool(double s, double x, double room)> taken; ///< Whether something else stands within `room` metres. Empty: all is free.
+	SafeFunction<bool(double s, double x, double room)> taken; ///< Whether something else stands within `room` metres. Empty: all is free.
 };
 /** The free places of a platform. It builds the platform to find them, so keep the result. */
 WaitArt WaitOn(const PlatformSite &site);

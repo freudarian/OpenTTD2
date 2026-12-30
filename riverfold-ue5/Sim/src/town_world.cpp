@@ -2,6 +2,7 @@
 #include "rv/addon.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include "rv/safe.h"
 #include <set>
 
 namespace rv {
@@ -15,7 +16,7 @@ static Pad PadOf(const Building &b) { return {b.p.XY(), b.turn, b.width / 2 + 0.
 
 const Parallel &World::Workers() const
 {
-	static const Parallel serial = [](int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
+	static const Parallel serial = [](int count, const SafeFunction<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
 	return this->workers ? *this->workers : serial;
 }
 
@@ -40,7 +41,7 @@ void World::MakeTowns(const NewGame &game, const Parallel &parallel)
 	const int32_t day = this->economy->clock.day, year = this->economy->Today().year;
 	std::vector<NewTown> made(places.size());
 	const uint32_t seed = this->map->Choices().seed;
-	auto each = [&](const std::function<void(NewTown &, const TownPlace &)> &work) {
+	auto each = [&](const SafeFunction<void(NewTown &, const TownPlace &)> &work) {
 		/* The largest take most of the time, so they come first. The order changes nothing in the result. */
 		std::vector<int> order;
 		for (size_t i = 0; i < places.size(); i++) order.push_back(int(i));
@@ -153,7 +154,7 @@ void World::Raise(Building b)
 /** A building on ground that is ready for it. */
 void World::Stand(const Building &b)
 {
-	TownData &t = this->towns->list.at(b.town);
+	TownData &t = rv::ItemOf(this->towns->list, b.town);
 	t.begun += b.Homes(); t.buildings++; t.have[size_t(LikeOf(b.kind))] += Counted(b.kind);
 	this->towns->buildings.Add(std::make_shared<Building>(b));
 	this->Touch(b.p.XY());
@@ -361,7 +362,7 @@ Result World::Run(uint8_t, const AskTown &c)
 	if (c.favour == Favour::RoadWorks && t.works_until > day) return No("There are road works already.");
 	const int64_t cost = this->economy->Cost(spec.price);
 	if (std::string no = this->CannotPay(cost); !no.empty()) return No(no);
-	const std::string name = this->economy->companies.at(me).name;
+	const std::string name = rv::ItemOf(this->economy->companies, me).name;
 	Result r = Yes();
 	Past unused;
 	switch (c.favour) {
@@ -486,7 +487,7 @@ Result World::Run(uint8_t, const Protect &c)
 	BuildingPtr b = this->towns->buildings.Find(c.building, {c.x / 1000.0, c.y / 1000.0});
 	if (!b) return No("There is no building here.");
 	if (!this->Creative()) {
-		if (b->kept && b->kept != this->payer && this->economy->companies.contains(b->kept)) return No(this->economy->companies.at(b->kept).name + " protects this building.");
+		if (b->kept && b->kept != this->payer && this->economy->companies.contains(b->kept)) return No(rv::ItemOf(this->economy->companies, b->kept).name + " protects this building.");
 		if (auto t = this->towns->list.find(b->town); t != this->towns->list.end() && this->economy->settings[Setting::Councils] > 0 && t->second.OpinionOf(this->payer) < 0) return No("The council of " + t->second.name + " doesn't listen to you, because your name is " + OpinionWord(t->second.OpinionOf(this->payer)) + ".");
 	}
 	auto now = std::make_shared<Building>(*b);
@@ -500,11 +501,11 @@ Result World::Run(uint8_t, const ChangePlot &c)
 {
 	const BuildingPtr old = this->towns->buildings.Find(c.building, {c.x / 1000.0, c.y / 1000.0});
 	if (!old) return No("There is no building here.");
-	const TownData &t = this->towns->list.at(old->town);
+	const TownData &t = rv::ItemOf(this->towns->list, old->town);
 	const BuildingKind kind = c.kind == BuildingKind::COUNT ? old->kind : c.kind;
 	if (!Known(kind) || c.back < -1 || c.back > 40000 || c.turn < -45000 || c.turn > 45000 || c.floors < 0 || c.floors > 100) return No("This is not possible.");
 	if (!this->Creative()) {
-		if (old->kept && old->kept != this->payer && this->economy->companies.contains(old->kept)) return No(this->economy->companies.at(old->kept).name + " protects this building.");
+		if (old->kept && old->kept != this->payer && this->economy->companies.contains(old->kept)) return No(rv::ItemOf(this->economy->companies, old->kept).name + " protects this building.");
 		if (kind != old->kind) return No("Only in Creative you choose what stands here. In this game the town decides it.");
 		if (this->economy->settings[Setting::Councils] > 0 && t.OpinionOf(this->payer) < 200) return No("The council of " + t.name + " only listens to companies with a good name. Yours is " + OpinionWord(t.OpinionOf(this->payer)) + ".");
 	}

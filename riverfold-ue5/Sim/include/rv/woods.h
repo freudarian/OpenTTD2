@@ -4,6 +4,7 @@
 // Only squares where somebody planted or felled trees are kept, and only there trees sow new ones.
 #pragma once
 #include "rv/map.h"
+#include "rv/safe.h"
 #include <map>
 
 namespace rv {
@@ -26,7 +27,7 @@ public:
 	static constexpr double PATCH = SPOT * SIDE;
 	static constexpr int GROWN = 15 * 12;       ///< Months until a tree sows and counts as wood.
 	/** Whether a tree may stand here: no road, track, house or water. */
-	using Free = std::function<bool(Vec2)>;
+	using Free = SafeFunction<bool(Vec2)>;
 
 	explicit Woods(std::shared_ptr<const MapPlan> map) : map(std::move(map)) {}
 
@@ -44,7 +45,7 @@ public:
 	/** Fells trees in a circle, at most @p most, the nearest first. Gives the number. */
 	int Fell(Vec2 middle, double radius, int most = 1 << 30, bool only_grown = false);
 	/** Fells all trees for which gone(place) is true, in a rectangle. Gives the number. */
-	int Clear(Vec2 low, Vec2 high, const std::function<bool(Vec2)> &gone);
+	int Clear(Vec2 low, Vec2 high, const SafeFunction<bool(Vec2)> &gone);
 
 	/** The same for a road or track: trees closer than @p reach to one of these points. The points lie at most 3 m apart. */
 	int CountAlong(const std::vector<Vec2> &line, double reach) const;
@@ -107,7 +108,7 @@ class Scars {
 public:
 	static constexpr int CELL = 8, MONTHS = 10;
 	/** Every place in the rectangle for which dug(place) is true becomes bare. */
-	void Mark(Vec2 low, Vec2 high, int32_t month, const std::function<bool(Vec2)> &dug);
+	void Mark(Vec2 low, Vec2 high, int32_t month, const SafeFunction<bool(Vec2)> &dug);
 	/** Along a road or track, up to @p reach from these points. */
 	void MarkAlong(const std::vector<Vec2> &line, double reach, int32_t month);
 	double At(double x, double y, double month) const; ///< From 1 (bare) to 0 (grass). The month may lie between two whole ones.
