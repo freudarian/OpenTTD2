@@ -3,6 +3,7 @@
 #include "RvNear.h"
 #include "RvLines.h"
 #include "RvHomes.h"
+#include "RvOwn.h"
 #include "rvart/far.h"
 #pragma push_macro("PI")
 #undef PI
@@ -18,6 +19,10 @@
 #include <sstream>
 #include <thread>
 using namespace rv;
+/* Without a player and without add-ons. */
+std::atomic<uint8> GRvCompany{0}, GRvSeat{0};
+int32 RvOwnPiece(rv::Good, int32) { return 0; }
+rv::art::Placement RvOwnAt(int32, const rv::art::Frame&, const rv::art::V3&) { return {}; }
 static void Threads(int count, const std::function<void(int)>& work) { std::atomic<int> next{0}; std::vector<std::thread> all; for (int t = 0; t < 4; t++) all.emplace_back([&] { for (int i; (i = next++) < count;) work(i); }); for (auto& t : all) t.join(); }
 static std::map<const FRvGpuMesh*, FRvMesh> Meshes; static std::mutex KeptLock;
 TSharedPtr<FRvGpuMesh> FRvGpuMesh::Make(const FRvMesh& M, TSharedPtr<FRvTriangles>) { TSharedPtr<FRvGpuMesh> G(new FRvGpuMesh); std::lock_guard L(KeptLock); Meshes[G.Get()] = M; return G; }
