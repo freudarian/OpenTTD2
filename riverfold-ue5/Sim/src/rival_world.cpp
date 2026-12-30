@@ -13,6 +13,7 @@ namespace {
 
 constexpr int64_t K = 100000;              // A thousand, in cents.
 constexpr int TURN = 10;                   // Steps between two actions of any rival.
+constexpr int CARE = 5;                    // And between two looks at a line that is there.
 constexpr int64_t PACE[3] = {120, 60, 30}; // Steps between two actions of one rival, for each skill.
 constexpr int64_t IDLE = 3000, IDLE_LARGE = 12000; // Steps. Two months of waiting for a load, or behind others who do, is more than a line needs. Trains, ships and aircraft need more, and block nobody.
 constexpr int64_t PATIENCE = 6000;         // Steps, four months, for a full ship or train.
@@ -149,6 +150,8 @@ double WiseFor(Cargo cargo, double units, double metres, double room, double kmh
 /** What is left of the price of a journey when costs rise faster than payments. Rivals reckon in the prices of the first year, as the models have them. */
 double PayOf(const Economy &e) { return double(e.pay_index) / double(e.costs_index); }
 int64_t AtFirst(const Economy &e, int64_t cents) { return MulDiv(cents, 1000000, e.costs_index); }
+/** Money in the bank brings nothing. So who has much of it, and no loan, also builds what earns its price back slowly. */
+bool RichOf(const Economy &e, const Company &c) { return !c.loan && AtFirst(e, c.cash) > 20000 * K; }
 
 } // namespace
 
@@ -284,7 +287,7 @@ double World::CatchAt(const Rival &r, Vec2 p) const
 	double sum = 0;
 	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{170, 170}, p + Vec2{170, 170})) if (b->Distance(p) < 170) sum += b->Homes() + b->Jobs();
 	const Layout &all = *this->stations->Plan();
-	for (auto &[id, b] : all.berths) if (b.kind == StopKind::Bus) if (const double far = b.Distance(p); far < 260) sum *= rv::ItemOf(all.owners, b.station) == r.company ? 0.15 : 0.55;
+	for (auto &[id, b] : all.berths) if (b.kind == StopKind::Bus && !b.line.empty() && (b.line.front() - p).Length() < 262 + b.Length()) if (const double far = b.Distance(p); far < 260) sum *= rv::ItemOf(all.owners, b.station) == r.company ? 0.15 : 0.55;
 	return sum;
 }
 
@@ -397,6 +400,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	const Company &me = rv::ItemOf(e.companies, r.company);
 	const bool careful = !e.settings[Setting::Unlimited] && !this->Creative() && r.lines.size() > 1 && me.loan > e.MostLoan() / 2 && earns < double(AtFirst(e, me.loan)) * 0.06;
 	for (size_t k = 0; k < learned.size(); k++) learned[k] = hoped[k] > 0 ? std::clamp(learned[k] / hoped[k], 0.2, 1.0) : 1;
+	const double least = RichOf(e, me) ? 0.045 : 0.09;
 	int railways = 0;
 	for (const RivalLine &l : r.lines) railways += l.kind == RivalLine::Kind::Train && !l.closing;
 	auto Middle = [&](const Party &p) { return p.type == Party::Type::Town ? rv::ItemOf(this->towns->list, p.id).Centre() : rv::ItemOf(e.industries, p.id).site->Middle(); };
@@ -439,7 +443,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			if (profit <= 0 || cost > double(funds - 600 * K) || scored() * 1.9 < most) return;
 			cost += this->HardWay(Middle(line.from), Middle(line.to)) * HARD_METRE;
 		}
-		const bool wise = rail && !all && cost <= WiseFor(line.cargo, units, metres, room, kmh, running, pay * learned[size_t(line.kind)], price, nature == r.nature);
+		const bool wise = rail && !all && cost <= WiseFor(line.cargo, units, metres, room, kmh, running, pay * learned[size_t(line.kind)], price, nature == r.nature) * (least < 0.09 ? 2 : 1);
 		if (all) {
 			if (cost > double(funds) || profit <= 0) return;
 			const double dearer = double(e.costs_index) / 1000000.0;
@@ -448,7 +452,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			return;
 		}
 		if (careful && (profit < cost * 0.14 || cost > double(funds) * 0.7)) return;
-		if (cost > double(funds - 600 * K) || (!wise && profit < cost * (worth > 10 ? 0.03 : nature == r.nature && r.nature > Nature::Railwayman ? 0.065 : 0.09))) return;
+		if (cost > double(funds - 600 * K) || (!wise && profit < cost * (worth > 10 ? 0.03 : nature == r.nature && r.nature > Nature::Railwayman ? std::min(least, 0.065) : least))) return;
 		double score = scored();
 		if ((ship || air) && (nature != r.nature || r.lines.size() < 3)) score /= 1 + 2 * failed[size_t(line.kind)];
 		else if (ship || air) score /= 1 + 1.5 * failed[size_t(line.kind)]; // Who loves them goes on looking, but between that it builds something else.
@@ -567,13 +571,22 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 std::vector<Vec2> World::StopsIn(const Rival &r, const TownData &t, Vec2 other, double least, double farthest) const
 {
 	std::vector<std::pair<double, uint32_t>> good;
-	for (const EdgePtr &e : this->net->edges) {
-		if (!e || e->kind != Kind::Road || e->owner || e->one_way || !HasDoors(e->road) || e->Length() < 44 || !OnGround(*e, 0, e->Length())) continue;
-		const Vec2 p = e->path.At(e->Length() / 2);
-		if ((p - t.Centre()).Length() > t.Radius() * 1.1) continue;
+	const double wide = t.Radius() * 1.1;
+	struct Spot { Vec2 p; uint32_t id; double catches; };
+	std::vector<Spot> spots;
+	for (uint32_t id : this->net->Near(t.Centre().x - wide - 5, t.Centre().y - wide - 5, t.Centre().x + wide + 5, t.Centre().y + wide + 5)) {
+		const Edge &e = *this->net->GetEdge(id);
+		if (e.kind != Kind::Road || e.owner || e.one_way || !HasDoors(e.road) || e.Length() < 44) continue;
+		const Vec2 p = e.path.At(e.Length() / 2);
+		if ((p - t.Centre()).Length() > wide) continue;
 		if (const double far = (p - other).Length(); far < least || far > farthest) continue;
-		if (const double c = this->CatchAt(r, p); c > 20) good.push_back({-c * (least > 0 ? std::min((p - other).Length(), 1000.0) : 1.0), e->id}); // Inside a town a longer ride brings more.
+		if (OnGround(e, 0, e.Length())) spots.push_back({p, id, 0});
 	}
+	/* A large city has hundreds of streets, and who lives near each of them takes the most time. */
+	const int parts = int(spots.size() + 15) / 16;
+	const SafeFunction<void(int)> look = [&](int part) { for (size_t i = size_t(part) * 16; i < std::min(spots.size(), size_t(part + 1) * 16); i++) spots[i].catches = this->CatchAt(r, spots[i].p); };
+	if (this->workers && parts > 1) (*this->workers)(parts, look); else for (int part = 0; part < parts; part++) look(part);
+	for (const Spot &s : spots) if (s.catches > 20) good.push_back({-s.catches * (least > 0 ? std::min((s.p - other).Length(), 1000.0) : 1.0), s.id}); // Inside a town a longer ride brings more.
 	std::sort(good.begin(), good.end());
 	if (good.size() > 12) good.resize(12);
 	/* Of the best ones it looks who can really walk there, around the water. */
@@ -650,6 +663,14 @@ bool World::GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) co
 	return true;
 }
 
+/** Whether a depot can stand at the end of a planned track: not on a slope. */
+static bool HoldsDepot(const Plan &spur)
+{
+	if (!spur.ok || spur.line.size() < 3) return false;
+	const Vec3 &a = spur.line[spur.line.size() - 3], &b = spur.line.back();
+	return std::abs(b.z - a.z) < 0.017 * (b.XY() - a.XY()).Length() && spur.state.back() == 0;
+}
+
 /** A place for the platforms at one end. */
 bool World::PlatformAt(const Rival &r, const Party &party, Vec2 &way, uint32_t turn, bool first, Vec2 &out, double &z, double &slope) const
 {
@@ -714,7 +735,7 @@ bool World::PlatformAt(const Rival &r, const Party &party, Vec2 &way, uint32_t t
 		const Hit h = plan.after ? plan.after->Nearest(gate, 6, Kind::Track) : Hit{};
 		if (!h.edge) continue;
 		/* The track to the depot has to fit as well. */
-		if (first && !MakePlan(this->land, *plan.after, *this->houses, this->SpurDraft(a, turned), around.get()).ok) continue;
+		if (first && !HoldsDepot(MakePlan(this->land, *plan.after, *this->houses, this->SpurDraft(*plan.after, a, turned), around.get()))) continue;
 		const Edge &track = *plan.after->GetEdge(h.edge);
 		z = track.Z(h.s);
 		slope = (track.Z(track.Length()) - track.Z(0)) / track.Length() * (track.path.Direction(h.s).Dot(turned) > 0 ? 1 : -1);
@@ -761,14 +782,19 @@ double World::RailUnits(const Rival &r, const RivalLine &l) const
 int64_t World::RailWorth(const Rival &r, const RivalLine &l) const
 {
 	const Trainful t(l.cargo, YearOf(*this->economy));
-	return std::max<int64_t>(0, std::llround(WiseFor(l.cargo, this->RailUnits(r, l), (l.at[0] - l.at[1]).Length(), t.room, t.kmh, t.running, PayOf(*this->economy), t.price, r.nature == Nature::Railwayman)));
+	return std::max<int64_t>(0, std::llround(WiseFor(l.cargo, this->RailUnits(r, l), (l.at[0] - l.at[1]).Length(), t.room, t.kmh, t.running, PayOf(*this->economy), t.price, r.nature == Nature::Railwayman) * (RichOf(*this->economy, rv::ItemOf(this->economy->companies, r.company)) ? 2 : 1)));
 }
 
 /** The track behind the first platform. @param a Where the platform begins. */
-Draft World::SpurDraft(Vec2 a, Vec2 way) const
+Draft World::SpurDraft(const Network &net, Vec2 a, Vec2 way) const
 {
 	Draft d;
 	const Vec2 end = a - way * SPUR;
+	/* As level as the platform where some earth is enough for that, because a depot needs level track. */
+	if (const Hit h = net.Nearest(a, 12, Kind::Track); h.edge) {
+		const double up = net.GetEdge(h.edge)->Z(h.s) - RulesOf(Kind::Track).drop - this->land.Height(end.x, end.y);
+		if (std::abs(up) < 4) d.b_up = Mm(up);
+	}
 	d.kind = Kind::Track; d.ax = Mm(a.x); d.ay = Mm(a.y); d.bx = Mm(end.x); d.by = Mm(end.y);
 	return d;
 }
@@ -1351,12 +1377,23 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	std::erase_if(l.vehicles, [&](uint32_t id) { return !unit(id); });
 	if (l.closing) {
 		if (l.vehicles.empty()) return;
-		const Unit &u = *unit(l.vehicles[0]);
-		if (u.state == TrainState::InDepot && u.stopped) {
-			if (rail) this->Act(r, TrainCommand{SellCars{u.id, 0, 0}});
-			else if (ship) this->Act(r, ShipCommand{SellShip{u.id}});
-			else if (air) this->Act(r, PlaneCommand{SellPlane{u.id}});
-			else this->Act(r, TrafficCommand{SellRoad{u.id}});
+		uint32_t home = 0;
+		bool lost = true; // All that are left can't come home any more, because somebody took a road away.
+		for (uint32_t id : l.vehicles) { const Unit &u = *unit(id); if (!home && u.state == TrainState::InDepot && u.stopped) home = id; lost &= u.state != TrainState::InDepot && u.trouble == Unit::Trouble::NoWay && int64_t(this->tick) - u.trouble_since > World::MONTH * 2; }
+		if (home) {
+			if (rail) this->Act(r, TrainCommand{SellCars{home, 0, 0}});
+			else if (ship) this->Act(r, ShipCommand{SellShip{home}});
+			else if (air) this->Act(r, PlaneCommand{SellPlane{home}});
+			else this->Act(r, TrafficCommand{SellRoad{home}});
+			return;
+		}
+		if (lost && !rail && !ship && !air && l.kind != RivalLine::Kind::Tram) { // A depot where the first one drives.
+			const Vec2 p = this->traffic->HeadOf(rv::ItemOf(this->traffic->vehicles, l.vehicles[0])).XY();
+			Vec2 at;
+			if (const Result done = this->NearRoad(r, p, 0, 1000, uint32_t(day / 28) % 5, true, at); done.ok) {
+				if (l.yard && std::none_of(r.lines.begin(), r.lines.end(), [&](const RivalLine &o) { return &o != &l && o.yard == l.yard; })) this->Act(r, Remove{Mm(l.shed.x), Mm(l.shed.y)});
+				l.yard = done.id; l.shed = at;
+			}
 		}
 		for (uint32_t id : l.vehicles) if (const Unit *v = unit(id); v && !(v->to_depot && v->stay) && v->state != TrainState::InDepot) this->Tell(r, l.kind, SendToDepot{id, true});
 		else if (v && v->state == TrainState::InDepot && !v->stopped) this->Tell(r, l.kind, RunTrain{id, false});
@@ -1462,19 +1499,26 @@ void World::KeepHouse(Rival &r)
 			if (this->Act(r, EconomyCommand{PlaceHead{Mm(near.x + Cos(turn) * far), Mm(near.y + Sin(turn) * far), int32_t(r.random.Below(360000))}}).ok) break;
 		}
 	}
-	/* A better model takes the place of an old one when that has to go. */
+	/* The best model on sale takes the place of an old vehicle, one by one as they grow old. What is not old stays, also when there is something better. */
 	const int32_t year = DateOf(this->economy->clock.calendar).year;
+	const auto better = [](uint16_t old, int now) { return now >= 0 && now != old; };
+	const auto change = [](uint16_t old, int now) { return ReplaceModel{0, old, uint16_t(now), false, true, true}; };
 	std::set<std::pair<uint16_t, Cargo>> have;
 	for (auto &[id, v] : this->traffic->vehicles) if (v.company == r.company) have.insert({v.model, v.kind});
-	for (auto [model, cargo] : have) if (!OnSale(RoadModels()[model], year)) if (const int now = BestRoad(cargo == NOTHING ? RoadModels()[model].load : cargo, year, RoadModels()[model].tram); now >= 0 && now != model) this->Act(r, TrafficCommand{ReplaceModel{0, model, uint16_t(now), false, true}});
+	for (auto [model, cargo] : have) if (const int now = BestRoad(cargo == NOTHING ? RoadModels()[model].load : cargo, year, RoadModels()[model].tram); better(model, now)) this->Act(r, TrafficCommand{change(model, now)});
+	std::set<uint16_t> done;
 	for (const RivalLine &l : r.lines) {
 		const Unit *u = l.vehicles.empty() || l.closing ? nullptr : this->UnitOf(r, l.kind, l.vehicles[0]);
 		if (u && l.kind == RivalLine::Kind::Ship) {
 			const uint16_t old = static_cast<const Ship *>(u)->model;
-			if (!OnSale(ShipModels()[old], year)) if (const int now = this->ShipFor(l.cargo, l.size, l.at[0], l.at[1]); now >= 0 && now != old) this->Act(r, ShipCommand{ReplaceModel{0, old, uint16_t(now), false, true}});
+			if (const int now = this->ShipFor(l.cargo, l.size, l.at[0], l.at[1]); better(old, now)) this->Act(r, ShipCommand{change(old, now)});
 		} else if (u && l.kind == RivalLine::Kind::Air) {
 			const uint16_t old = static_cast<const Plane *>(u)->model;
-			if (!OnSale(PlaneModels()[old], year)) if (const int now = BestPlane(year, l.size, (l.at[0] - l.at[1]).Length()); now >= 0 && now != old) this->Act(r, PlaneCommand{ReplaceModel{0, old, uint16_t(now), false, true}});
+			if (const int now = BestPlane(year, l.size, (l.at[0] - l.at[1]).Length()); better(old, now)) this->Act(r, PlaneCommand{change(old, now)});
+		} else if (u && l.kind == RivalLine::Kind::Train) {
+			const std::vector<uint16_t> best = BestTrain(l.cargo, year, l.cargo == Cargo::People ? 180 : 160);
+			if (best.empty()) continue;
+			for (const RailCar &c : static_cast<const RealTrain *>(u)->cars) if (const int now = TrainModels()[c.model].engine ? best.front() : best.back(); better(c.model, now) && done.insert(c.model).second) this->Act(r, TrainCommand{change(c.model, now)});
 		}
 	}
 	this->TakeOver(r);
@@ -1500,6 +1544,22 @@ void World::TakeOver(Rival &r)
 	}
 }
 
+/** The middle of each track of a company that leads to no platform of it. */
+std::vector<Vec2> World::LooseTrack(uint8_t company) const
+{
+	std::vector<uint8_t> seen(this->net->edges.size(), 0);
+	std::vector<uint32_t> mine, look;
+	for (const EdgePtr &e : this->net->edges) if (e && e->kind == Kind::Track && e->owner == company) { mine.push_back(e->id); if (HoldsStop(*this->stations->Plan(), e->id)) { seen[e->id] = 1; look.push_back(e->id); } }
+	while (!look.empty()) {
+		const Edge &e = *this->net->GetEdge(look.back());
+		look.pop_back();
+		for (uint32_t node : {e.a, e.b}) for (uint32_t id : this->net->GetNode(node)->edges) if (const Edge &o = *this->net->GetEdge(id); !seen[id] && o.kind == Kind::Track && o.owner == company) { seen[id] = 1; look.push_back(id); }
+	}
+	std::vector<Vec2> out;
+	for (uint32_t id : mine) if (!seen[id]) { const Edge &e = *this->net->GetEdge(id); out.push_back(e.path.At(e.Length() / 2)); }
+	return out;
+}
+
 void World::Think(Rival &r)
 {
 	using Stage = Rival::Stage;
@@ -1518,7 +1578,10 @@ void World::Think(Rival &r)
 				r.turn++;
 				return;
 			}
-			if (day - r.looked >= 28) { r.looked = day; r.turn = 0; this->KeepHouse(r); return; }
+			/* After its lines always a look for a new one, also when the month is over by then. Else a company with many lines would never build again. */
+			const bool first = r.turn == r.lines.size();
+			if (first) r.turn++;
+			else if (day - r.looked >= 28) { r.looked = day; r.turn = 0; this->KeepHouse(r); return; }
 			if (Script *s = this->scripts.Of(r.company); s && !s->off && s->Hears(Event::Think)) {
 				std::vector<RivalIdea> ideas;
 				if (r.lines.size() < 100) this->LetHear(*s, &r, Event::Think, {}, ideas);
@@ -1558,7 +1621,7 @@ void World::Think(Rival &r)
 					if (!there.ok || !there.after) { r.stage = Stage::Looks; r.part = 0; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
 					base = there.after;
 					/* The track to the depot as well. */
-					if (n == 0) if (const Plan spur = MakePlan(this->land, *base, *this->houses, this->SpurDraft(l.at[0], r.ways[0]), around.get()); !spur.ok) { r.stage = Stage::Looks; r.part = 0; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
+					if (n == 0) if (!HoldsDepot(MakePlan(this->land, *base, *this->houses, this->SpurDraft(*base, l.at[0], r.ways[0]), around.get()))) { r.stage = Stage::Looks; r.part = 0; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
 				}
 				if (r.part > 0) {
 					last = MakePlan(this->land, *base, *this->houses, r.drafts[r.part - 1], around.get());
@@ -1593,7 +1656,7 @@ void World::Think(Rival &r)
 			/* Not when it would hardly ever earn that back. A little more for a works that is full, where another line of its own brings something in vain. */
 			bool rescue = false;
 			if (auto i = this->economy->industries.find(l.from.id); l.from.type == Party::Type::Industry && i != this->economy->industries.end() && i->second.state == WorkState::Full) for (const RivalLine &o : r.lines) rescue |= o.to == l.from && !o.closing;
-			if (r.price > AtFirst(*this->economy, this->FundsOf(r)) * 9 / 10 || r.price > std::max(rail ? this->RailWorth(r, l) : 0, l.income * (rescue ? 30 : whole && r.nature >= Nature::Railwayman ? 16 : 12))) {
+			if (r.price > AtFirst(*this->economy, this->FundsOf(r)) * 9 / 10 || r.price > std::max(rail ? this->RailWorth(r, l) : 0, l.income * (rescue ? 30 : whole && r.nature >= Nature::Railwayman ? 16 : 12) * (RichOf(*this->economy, rv::ItemOf(this->economy->companies, r.company)) ? 2 : 1))) {
 				/* Other places for the platforms can make the way much cheaper. */
 				if (rail && ++r.tries < 5) { r.stage = Stage::Looks; r.part = 0; return; }
 				this->GiveUp(r, 2 * YEAR);
@@ -1665,7 +1728,7 @@ void World::Think(Rival &r)
 			if (rail) {
 				const Vec2 a = l.at[0] - r.ways[0] * (PLATFORM / 2), end = a - r.ways[0] * SPUR;
 				if (r.part == 0) {
-					done = this->Act(r, Build{this->SpurDraft(a, r.ways[0])});
+					done = this->Act(r, Build{this->SpurDraft(*this->net, a, r.ways[0])});
 					if (done.ok) { l.track.push_back((a + end) * 0.5); r.end = done.end.XY(); r.part = 1; return; }
 				} else {
 					RailDraft d;
@@ -1747,6 +1810,8 @@ void World::Think(Rival &r)
 				return;
 			}
 			if (!l.track.empty()) { if (mine(l.track.back()) && !away(l.track.back()) && later()) return; l.track.pop_back(); r.tries = 0; return; }
+			/* What lay below its platforms, and pieces that others were joined to: every track of its own from where no platform can be reached. */
+			if (rail) if (const std::vector<Vec2> left = this->LooseTrack(r.company); !left.empty() && (away(left[r.tries % left.size()]) || later())) return;
 			l = {};
 			r.stage = Stage::Rests;
 			r.tries = r.part = 0;
@@ -1853,11 +1918,19 @@ void World::StepRivals()
 	Rivals &all = this->rivals;
 	/* Who is in the middle of a search goes on in steps of its own. So the others need not wait for it, and there are never two long looks in one step. */
 	auto searches = [](const Rival &r) { return r.stage == Rival::Stage::Looks && r.part > 0 && (r.plan.kind == RivalLine::Kind::Train || r.plan.kind == RivalLine::Kind::Ship); };
+	/* To look after a line is little work, so that has steps of its own too. With many rivals, or many lines, there would be no time left to build. */
+	auto cares = [](const Rival &r) { return r.stage == Rival::Stage::Rests && r.turn < r.lines.size(); };
 	auto next = [&](bool search) {
 		Rival *one = nullptr;
-		for (auto &[id, r] : all.all) if (searches(r) == search && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
+		for (auto &[id, r] : all.all) if (searches(r) == search && !cares(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
 		return one;
 	};
+	if (this->tick % CARE == 4) {
+		Rival *one = nullptr;
+		for (auto &[id, r] : all.all) if (cares(r) && r.next <= int64_t(this->tick) && (!one || r.next < one->next)) one = &r;
+		if (one) if (auto c = this->economy->companies.find(one->company); c != this->economy->companies.end() && c->second.computer) this->Think(*one);
+		return;
+	}
 	if (this->tick % TURN == 2) {
 		if (Rival *one = next(true)) if (auto c = this->economy->companies.find(one->company); c != this->economy->companies.end() && c->second.computer) this->Think(*one); // Below it is noticed that somebody bought it.
 		return;

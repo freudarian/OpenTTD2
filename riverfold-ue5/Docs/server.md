@@ -89,7 +89,8 @@ Off by itself. With `Commands in the game = yes` in `server.txt` and a password 
 
 - The owner sees at the server, and in `log.txt`, who typed what: `Anna (3) > remove bert`. Also who became a manager, and who gave a wrong password, with the address.
 - After two wrong passwords an address waits, each time longer, up to a minute. This is the same count as for the password of the game.
-- `password`, `control`, `log`, `stop` and `move` only work at the server itself, or with control from outside (not `password`). They would shut the owner out, or let somebody into the company of others. `players` leaves out the addresses.
+- `password`, `control`, `log`, `stop` and `move` only work at the server itself, or with control from outside (not `password`). They would shut the owner out, or let somebody into the company of others. `players`, `ban` and `bans` leave out the addresses: `bans` gives numbers, and `allow 1` lets the first one in again.
+- After `save`, `new` and `open` a manager in the game waits a minute, and together they can make 20 saved games while the server runs. So nobody fills the disk from inside.
 - Another password for managers ends the rights of everybody who had the old one.
 - The line of a player is not hidden (`connection.md`). The password itself never travels, but who listens can read the commands and their answers.
 - A game that somebody hosts from the picture takes no such lines: that player has the windows.

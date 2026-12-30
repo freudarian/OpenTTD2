@@ -4,6 +4,8 @@
 #include "rvserver/control.h"
 #include "rvserver/plan.h"
 #include "rvui/console.h"
+#include <map>
+#include <chrono>
 #include <condition_variable>
 #include <filesystem>
 #include <list>
@@ -102,6 +104,10 @@ private:
 	double looked = 0;
 	std::deque<std::pair<uint8_t, std::string>> orders; ///< Typed by managers in the game, for after the update.
 	bool asked = false;                    ///< One of those is being carried out.
+	std::map<std::string, std::string> banned; ///< Names by address, of who was banned since the start.
+	std::set<std::string> files;           ///< Saved games that managers in the game made,
+	int worlds = 0;                        ///< and how often they changed the world, which saves the old one.
+	std::optional<std::chrono::steady_clock::time_point> wrote; ///< When they did that last.
 	int deep = 0;                          ///< Lines of files that call files.
 
 	void Tell(rvui::Voice voice, const std::string &text);
@@ -120,6 +126,7 @@ private:
 	void Stock();
 	rv::online::Aside Aside();
 	void RunFile(const char *name, const rv::online::Person *who);
+	bool MayWrite(const std::string &file);
 	bool Look(const rv::online::Manage &what, const std::string &done);
 	const rv::online::Person *PlayerOf(const std::string &word);
 	uint8_t CompanyOf(const std::string &word);
