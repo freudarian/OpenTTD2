@@ -54,3 +54,19 @@ What to look for: snow above about 200 and equally much red, green and blue, wit
 What to look for: nothing of a lawn may stand on a road, in a garden, in water or in a station; build a road over a lawn and it makes room; the yard of a farm must not flicker against the land from far away (it lies 8 cm above it).
 
 Seen without Unreal in a saved game: `Game/Check/build.sh`, then `TOWNS=1 scene SAVE 20` lists the towns and farms, and `scene SAVE 20 X Y 60 out.bin 150` writes one for `Art/tools/preview.py`. `rvart_export out.bin -30400` has all kinds of lawns in rows.
+
+## The seasons of trees
+
+Until now every tree was green all year, while the rules had `SeasonOf` ready (Docs/atmosphere.md). Picture: project files `riverfold-art/unreal-seasons/seasons.png`. **Needs all assets**: `M_Art` and `M_Land` have new sums, `MPC_Sky` three new numbers (`Autumn`, `Bloom`, `Bare`), and there are ten new meshes `SM_..._Winter`.
+
+- **Colours.** Oaks, beeches, birches, poplars, willows, apple trees and hazels turn, each kind in its own colour and each tree on its own days; firs, palms and hedges stay. Apple trees blossom in spring, and one of eight oaks of a wood is a wild apple. The marks for this lie in the second coordinate of leaves (`SeasonalOf`); the same sum in C++ is `SeasonLeaf`.
+- **Bare trees.** From November to March a tree is its model without leaves, with fine twigs. In woods each tree changes at its own moment, in four steps for each square of land (`FRvCell::Leaves`); in gardens and streets a square changes at once.
+- **The land from high up** turns with them, and fallen leaves lie under the trees.
+- The north has fewer such trees and a longer winter; the south and the toy world stay as they are.
+
+| Switch | |
+| --- | --- |
+| `-RvNoSeasons` | always summer, as before |
+| `-RvDay=300` | holds a day of the year (0 to 364): 118 blossom, 200 summer, 285 autumn, 20 winter. Also in shots and tests, which else have summer so that they can be compared |
+
+What to look for: with `-RvDay=285` and `-RvDay=20` a wood at 3000 to 4000 m, where the trees end and the land takes over, has no line; when the game runs at its fastest through October and November there is no stutter (the squares are made again four times; `rv` log of slow frames, "plants"); bare trees at 500 m are a brown haze and not black. A game that begins on 1 January begins with bare trees, and leaves come after about four minutes.

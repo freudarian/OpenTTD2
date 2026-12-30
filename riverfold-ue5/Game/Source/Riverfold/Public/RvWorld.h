@@ -84,6 +84,7 @@ struct FRvCell
 	int32 Next = MAX_int32;
 	bool bShadeless = false;         ///< Far away: its trees throw no shadow, see ShadeTrees.
 	bool bLight = false;             ///< Far away: its trees have fewer and larger leaves.
+	uint8 Leaves = 4;                ///< How many of its trees had leaves when it was asked for, in quarters.
 	bool bLowless = false;           ///< Half far away: its bushes throw no shadow.
 	int32 Month = 0;                 ///< Trees grow, so the picture is made again after some months.
 };
@@ -118,6 +119,7 @@ struct FRvHomeCell
 	URvPatchComponent* Bodies = nullptr;
 	URvPatchComponent* Far = nullptr; ///< See FRvHomes::Far.
 	bool bFar = false;               ///< It can be seen now.
+	bool bBare = false;              ///< Winter: the trees of its gardens and streets have no leaves.
 };
 
 /** Pieces that move. They are collected again in each frame, and the instances only change where needed. */
@@ -395,6 +397,10 @@ protected:
 	UE::Tasks::TTask<FRvStepped> Stepping;
 	rv::Vec2 HomePlace;
 	int32 PlantSlot[rv::art::piece::COUNT];
+	int32 BareSlot[rv::art::piece::COUNT]; ///< The same tree without leaves, or -1.
+	rv::Season Year;                 ///< What the trees show now, see UpdateYear.
+	void UpdateYear();
+	UStaticMesh* HomeMesh(const FRvHomeCell& C, int32 Piece) const;
 
 	TSharedPtr<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Laid;
 	TMap<int32, FRvLineCell> LineCells;
@@ -530,6 +536,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> LitLeaves;
 	bool bThinTrees = false, bLitTrees = false;
 	void LightTree(UInstancedStaticMeshComponent* Part, int32 Kind);
+	UPROPERTY() TMap<int32, TObjectPtr<UStaticMesh>> BareMeshes; ///< For each piece that loses its leaves, SM_..._Winter.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> LightMeshes; ///< The same with fewer and larger leaves, for far away: only loaded when asked for.
 	UStaticMesh* PlantMesh(int32 Kind, bool bLight = false);
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;

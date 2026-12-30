@@ -486,7 +486,7 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 		case Wild::Palm: return piece::PALM;
 		case Wild::Acacia: return piece::ACACIA;
 		case Wild::Jungle: return piece::JUNGLE;
-		default: return piece::OAK;
+		default: return !snow && pick % 8 == 3 ? piece::APPLE : piece::OAK; // One of eight is a wild apple, for its blossom.
 	}
 }
 

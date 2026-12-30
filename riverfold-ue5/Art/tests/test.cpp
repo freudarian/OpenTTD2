@@ -1714,6 +1714,28 @@ static void LightTrees()
 	}
 }
 
+static void Seasons()
+{
+	int changing = 0;
+	for (int i = 0; i < piece::COUNT; i++) {
+		const int kind = SeasonalOf(i);
+		if (kind == 0) continue;
+		changing++;
+		const Shape full = MakePiece(i), bare = WinterTree(i);
+		double covers[2]{}, high[2]{};
+		for (int k = 0; k < 2; k++) for (const Triangle &t : (k == 0 ? full : bare).triangles) {
+			if (t.paint.surface == Surface::Leaf) covers[k] += Len(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])) / 2;
+			for (const V3 &p : t.p) { high[k] = std::max(high[k], p.z); CHECK(Finite(p), "%s in winter", PieceAt(i).name.c_str()); }
+		}
+		CHECK(PieceAt(i).leaves && covers[1] > 0 && covers[1] < covers[0] * .45, "%s has %.0f of %.0f in winter", PieceAt(i).name.c_str(), covers[1], covers[0]);
+		CHECK(std::abs(high[0] - high[1]) < .8, "%s is %.1f high in winter and %.1f in summer", PieceAt(i).name.c_str(), high[1], high[0]);
+		CHECK(bare.triangles.size() < full.triangles.size() * .7, "%s is heavy in winter", PieceAt(i).name.c_str());
+		const V3 green{.11, .29, .035}, red = SeasonLeaf(kind, green, 1, 0), same = SeasonLeaf(kind, green, 0, 0);
+		CHECK(red.x > red.y && Len(same - green) < 1e-9, "%s in autumn", PieceAt(i).name.c_str());
+	}
+	CHECK(changing == 10, "%d pieces change with the year", changing);
+}
+
 static void Fences()
 {
 	auto ground = [](double x, double y) { return 3 * std::sin(x * .05) + 2 * std::sin(y * .07); };
@@ -1922,6 +1944,7 @@ int main()
 	Platforms();
 	Trees();
 	LightTrees();
+	Seasons();
 	Industries();
 	Trains();
 	Ways();
