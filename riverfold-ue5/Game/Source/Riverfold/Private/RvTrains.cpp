@@ -2,6 +2,7 @@
 #include "RvPlayer.h"
 #include "RvWorld.h"
 #include "rvui/places.h"
+#include "rvui/vehicles.h"
 #include "rvart/icon.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -147,78 +148,29 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	if (Wish.bHarbour && DepotKind == 4) Tell(TEXT("The buoy lies there"), true);
 	else if (Wish.bHarbour)
 	{
-		ChooseTool(RvTrain);
-		OpenDepot(R.id, false, true);
-		Tell(TEXT("The shipyard is ready. Choose a ship."), true);
+		Tell(TEXT("The shipyard is ready. Click on it without a tool to buy a ship."), true);
 	}
 	else if (Wish.bRoad)
 	{
-		ChooseTool(RvTrain);
-		OpenDepot(R.id, true);
-		Tell(DepotKind == 2 ? TEXT("The depot is ready. Choose a tram.") : TEXT("The depot is ready. Choose a bus or a truck."), true);
+		Tell(TEXT("The depot is ready. Click on it without a tool to buy vehicles."), true);
 	}
 	else if (Tool == RvStation && StopSort >= 8) Tell(TEXT("The airport is ready"), true);
 	else if (Tool == RvStation && StopSort >= 5) Tell(TEXT("The dock is ready"), true);
 	else if (Tool == RvStation && StopSort) Tell(StopSort >= 3 ? TEXT("The yard is ready") : TEXT("The stop is ready"), true);
 	else if (Tool == RvDepot)
 	{
-		/* The next thing to do is to buy a train there. */
-		uint32 Id = 0;
-		for (const auto& [Other, D] : World->Now().Rails->depots) if (D.company == 1) Id = Other;
-		ChooseTool(RvTrain);
-		OpenDepot(Id);
-		Tell(TEXT("The depot is ready. Choose the vehicles of a train."), true);
+		Tell(TEXT("The depot is ready. Click on it without a tool to buy a train."), true);
 	}
 	else Tell(TEXT("The station is ready"), true);
 }
 
-void ARvPlayer::OpenDepot(uint32 Id, bool bRoad, bool bShip, bool bAir) { bHangar = bAir; bShipyard = bShip; bYard = bRoad; Depot = Id; Chosen = 0; Basket.Empty(); bOrdering = false; ShopPage = 0; }
+static rvui::Kind KindOfId(uint32 Id) { static const rvui::Kind Kinds[] = {rvui::Kind::Train, rvui::Kind::Road, rvui::Kind::Ship, rvui::Kind::Plane}; return Kinds[RvFleetOf(Id)]; }
 
-/** A click on the land without a building tool: a train, a depot or a station. */
+/** A click on the land without a building tool: it opens the window of what is there. */
 void ARvPlayer::Select(const FVector2D& At)
 {
 	const FRvMoment& Now = World->Now();
 	if (!Now.Rails || !Now.Infos) return;
-	if (bOrdering && Chosen)
-	{
-		const FRvStationInfo* Best = nullptr;
-		double Near = 400;
-		if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs)
-		{
-			const double Long = S.Length();
-			double Far = 1e9;
-			for (double s = 0; s <= Long; s += 10) { const Vec3 P = S.At(s); Far = FMath::Min(Far, FVector2D::Distance(At, FVector2D(P.x, P.y))); }
-			if (Far < Near) if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; })) { Near = Far; Best = I; }
-		}
-		/* Stops at the kerb have no platform. */
-		if (Now.Layout) for (const auto& [Id, B] : Now.Layout->berths) if (B.kind == StopKind::Bus || B.kind == StopKind::Truck || B.kind == StopKind::Dock)
-			if (const double Far = B.Distance({At.X, At.Y}); Far < FMath::Min(Near, B.kind == StopKind::Dock ? 90.0 : 60.0)) if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; })) { Near = Far; Best = I; }
-		const FRvTrainInfo* T = Info(Chosen);
-		/* An aircraft can also fly over a point: Ctrl and a click anywhere. */
-		if (auto* PC = Cast<APlayerController>(GetController()); T && RvFleetOf(Chosen) == 3 && PC && (PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl)))
-		{
-			const Result Put = World->Do(PlaneCommand{PutPoint{Mm(At.X), Mm(At.Y)}});
-			if (!Put.ok) { Sent(Put, TEXT("")); return; }
-			std::vector<Order> List = T->Orders;
-			Order O;
-			O.kind = OrderKind::Waypoint;
-			O.target = Put.id;
-			List.push_back(O);
-			Sent(World->Do(PlaneCommand{SetOrders{Chosen, List}}), TEXT("It flies over this point"));
-			return;
-		}
-		if (!Best) { Tell(RvFleetOf(Chosen) == 3 ? TEXT("Click on an airport, or hold Ctrl for a point to fly over") : TEXT("Click on a station"), false); return; }
-		if (!T) return;
-		std::vector<Order> List = T->Orders;
-		Order O;
-		O.target = Best->Id;
-		List.push_back(O);
-		if (RvFleetOf(Chosen) == 3) Sent(World->Do(PlaneCommand{SetOrders{Chosen, List}}), *(TEXT("Next stop: ") + Best->Name));
-		else if (RvFleetOf(Chosen) == 2) Sent(World->Do(ShipCommand{SetOrders{Chosen, List}}), *(TEXT("Next stop: ") + Best->Name));
-		else if (RvFleetOf(Chosen) == 1) CommandRoad(SetOrders{Chosen, List}, *(TEXT("Next stop: ") + Best->Name));
-		else Command(SetOrders{Chosen, List}, *(TEXT("Next stop: ") + Best->Name));
-		return;
-	}
 	double Near = FMath::Max(14.0, Distance * 0.02);
 	uint32 Found = 0;
 	for (const FRvTrainView& T : Now.Fleet) if (T.State != TrainState::InDepot) for (const FRvCarView& C : T.Cars)
@@ -230,7 +182,7 @@ void ARvPlayer::Select(const FVector2D& At)
 	for (const FRvPlaneView& V : Now.Planes) if (V.Company == 1)
 		if (const double Far = FVector2D::Distance(At, V.P) - PlaneModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
 	/* A click on the train or ship that is already chosen: it answers with its whistle or horn. */
-	if (Found && Found == Chosen && Tool == RvTrain)
+	if (Found && Found == Chosen && Shows(rvui::Window::Vehicle))
 	{
 		Noted N;
 		N.sound = Sound::COUNT;
@@ -245,15 +197,15 @@ void ARvPlayer::Select(const FVector2D& At)
 		for (const FRvShipView& V : Now.Ships) if (V.Id == Found) { N.sound = Sound::ShipHorn; N.timbre = CallOf(ShipModels()[V.Model], Found); N.p = {V.P.X, V.P.Y, 0}; }
 		if (N.sound != Sound::COUNT) World->SoundOnce(N);
 	}
-	if (Found) { ChooseTool(RvTrain); Chosen = Found; Depot = 0; return; }
+	if (Found) { Chosen = Found; ShowUi(rvui::Window::Vehicle, Found, uint8(KindOfId(Found))); return; }
 	/* A hangar of an airport: its window sells aircraft. */
 	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) if (S.field.size && S.field.hangars && !S.rig)
 		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; }); I && I->Company == 1)
 			if (const FieldPtr Plan = PlanOf(S)) for (int32 H = 0; H < int32(S.field.hangars) && H < int32(Plan->slots.size()); H++)
-				if (const Vec2 Q = Plan->links[Plan->slots[H]].line.back(); FVector2D::Distance(At, FVector2D(Q.x, Q.y)) < 40) { ChooseTool(RvTrain); OpenDepot(Id, false, false, true); return; }
-	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == 1 && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ChooseTool(RvTrain); OpenDepot(Id, false, true); return; }
-	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == 1 && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id, true); return; }
-	for (const auto& [Id, D] : Now.Rails->depots) if (D.company == 1 && InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ChooseTool(RvTrain); OpenDepot(Id); return; }
+				if (const Vec2 Q = Plan->links[Plan->slots[H]].line.back(); FVector2D::Distance(At, FVector2D(Q.x, Q.y)) < 40) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Plane)); return; }
+	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == 1 && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Ship)); return; }
+	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == 1 && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Road)); return; }
+	for (const auto& [Id, D] : Now.Rails->depots) if (D.company == 1 && InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Train)); return; }
 	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) for (double s = 0; s <= S.Length(); s += 8)
 	{
 		const Vec3 P = S.At(s);
@@ -277,127 +229,12 @@ const FRvTrainInfo* ARvPlayer::Info(uint32 Id) const
 	return Infos ? Infos->Trains.FindByPredicate([Id](const FRvTrainInfo& T) { return T.Id == Id; }) : nullptr;
 }
 
-bool ARvPlayer::Sent(const Result& R, const TCHAR* Done)
-{
-	if (!R.ok || Done) Tell(R.ok ? FString(Done) : Text(R.message), R.ok);
-	return R.ok;
-}
-
-bool ARvPlayer::CommandRoad(const TrafficCommand& What, const TCHAR* Done)
-{
-	const Result R = World->Do(What);
-	if (!R.ok || Done) Tell(R.ok ? FString(Done) : Text(R.message), R.ok);
-	return R.ok;
-}
-
-bool ARvPlayer::Command(const TrainCommand& What, const TCHAR* Done)
-{
-	const Result R = World->Do(What);
-	if (!R.ok || Done) Tell(R.ok ? FString(Done) : Text(R.message), R.ok);
-	return R.ok;
-}
-
 /** What a button in the window does. */
 void ARvPlayer::Press(const FRvButton& B)
 {
-	const FRvTrainInfo* T = Info(Chosen);
-	/* Orders and starting are the same for everything; the rest has its own commands. */
-	const bool bRoad = RvFleetOf(Chosen) == 1, bShip = RvFleetOf(Chosen) == 2, bPlane = RvFleetOf(Chosen) == 3;
-	auto Send = [&](const auto& What, const TCHAR* Done) { return bPlane ? Sent(World->Do(PlaneCommand{What}), Done) : bShip ? Sent(World->Do(ShipCommand{What}), Done) : bRoad ? CommandRoad(TrafficCommand{What}, Done) : Command(TrainCommand{What}, Done); };
 	switch (B.Act)
 	{
-		case ERvAct::OpenYard: OpenDepot(B.Value, true); break;
-		case ERvAct::OpenShipyard: OpenDepot(B.Value, false, true); break;
-		case ERvAct::OpenHangar: OpenDepot(B.Value, false, false, true); break;
-		case ERvAct::BuyPlane:
-		{
-			const Result R = World->Do(PlaneCommand{BuyPlane{Depot, uint16(B.Value), NOTHING}});
-			if (!R.ok) { Tell(Text(R.message), false); break; }
-			Chosen = R.id;
-			Depot = 0;
-			bOrdering = true;
-			Tell(TEXT("Now click on the airports where it must call, one after another"), true);
-			break;
-		}
-		case ERvAct::BuyShip:
-		{
-			const Result R = World->Do(ShipCommand{BuyShip{Depot, uint16(B.Value), NOTHING}});
-			if (!R.ok) { Tell(Text(R.message), false); break; }
-			Chosen = R.id;
-			Depot = 0;
-			bOrdering = true;
-			Tell(TEXT("Now click on the docks where it must call, one after another"), true);
-			break;
-		}
-		case ERvAct::BuyRoad:
-		{
-			const Result R = World->Do(TrafficCommand{BuyRoad{Depot, uint16(B.Value), NOTHING}});
-			if (!R.ok) { Tell(Text(R.message), false); break; }
-			Chosen = R.id;
-			Depot = 0;
-			bOrdering = true;
-			Tell(TEXT("Now click on the stops where it must call, one after another"), true);
-			break;
-		}
-		case ERvAct::OpenTrain: Chosen = B.Value; Depot = 0; bOrdering = false; Taking = 0; break;
-		case ERvAct::OpenDepot: OpenDepot(B.Value); break;
-		case ERvAct::Back: Chosen = Depot = 0; Basket.Empty(); bOrdering = false; break;
 		case ERvAct::Close: ChooseTool(RvLook); Sheet = RvNoSheet; break;
-		case ERvAct::Page: ShopPage = B.Value; break;
-		case ERvAct::Add: if (Basket.Num() < 40) Basket.Add(uint16(B.Value)); break;
-		case ERvAct::Less: if (Basket.Num()) Basket.Pop(); break;
-		case ERvAct::Buy:
-		{
-			const Result R = World->Do(TrainCommand{BuyTrain{Depot, std::vector<uint16_t>(Basket.GetData(), Basket.GetData() + Basket.Num()), 0}});
-			if (!R.ok) { Tell(Text(R.message), false); break; }
-			Basket.Empty();
-			Chosen = R.id;
-			Depot = 0;
-			bOrdering = true;
-			Tell(TEXT("Now click on the stations where the train must stop, one after another"), true);
-			break;
-		}
-		case ERvAct::Run: if (T) { bOrdering = false; Send(RunTrain{Chosen, T->bStopped}, T->bStopped ? TEXT("It leaves") : TEXT("It stops")); } break;
-		case ERvAct::Turn: if (bShip || bPlane) break; else if (bRoad) CommandRoad(TurnRoad{Chosen}, TEXT("It turns around where there is room")); else Command(TurnTrain{Chosen}, TEXT("The train turns around")); break;
-		case ERvAct::Pass: Command(PassRed{Chosen}, TEXT("It goes on past the red signal. Take care!")); break;
-		case ERvAct::ToDepot: if (T) Send(SendToDepot{Chosen, T->bToDepot}, T->bToDepot ? TEXT("It goes on with its orders") : bPlane ? TEXT("It flies to the nearest hangar") : TEXT("It goes to the nearest depot")); break;
-		case ERvAct::Sell: if (bPlane ? Sent(World->Do(PlaneCommand{SellPlane{Chosen}}), TEXT("The aircraft is sold")) : bShip ? Sent(World->Do(ShipCommand{SellShip{Chosen}}), TEXT("The ship is sold")) : bRoad ? CommandRoad(SellRoad{Chosen}, TEXT("It is sold")) : Command(SellCars{Chosen, 0, 0}, TEXT("The train is sold"))) Chosen = 0; break;
-		case ERvAct::Copy: if (T) { const Result R = bPlane ? World->Do(PlaneCommand{CopyPlane{Chosen, T->Depot, true}}) : bShip ? World->Do(ShipCommand{CopyShip{Chosen, T->Depot, true}}) : bRoad ? World->Do(TrafficCommand{CopyRoad{Chosen, T->Depot, true}}) : World->Do(TrainCommand{CopyTrain{Chosen, T->Depot, true}}); Tell(R.ok ? TEXT("The same train again, with the same orders") : Text(R.message), R.ok); if (R.ok) Chosen = R.id; } break;
-		case ERvAct::Watch: bFollow = !bFollow; if (bFollow) WantedDistance = FMath::Min(WantedDistance, 160.0); break;
-		case ERvAct::Orders: bOrdering = !bOrdering; break;
-		case ERvAct::Skip: Send(SkipTo{Chosen, B.Value}, nullptr); break;
-		case ERvAct::Taking: Taking = Taking == B.Value ? 0 : B.Value; break;
-		case ERvAct::TakeFrom: Send(UseOrders{Chosen, uint32(B.Value), Taking == 2}, Taking == 2 ? TEXT("They share one list of orders now") : TEXT("The orders are copied")); Taking = 0; break;
-		case ERvAct::OrderDo: if (T)
-		{
-			std::vector<Order> List = T->Orders;
-			const int32 i = B.Value & 255, What = B.Value >> 8;
-			if (What == 4) { Order Service; Service.kind = OrderKind::NearestDepot; Service.only_due = true; List.push_back(Service); }
-			else if (What == 10) { Order Ask; Ask.kind = OrderKind::If; Ask.ask = rv::Ask::Full; Ask.less = true; Ask.value = 50; Ask.jump = 0; List.push_back(Ask); }
-			else if (i >= int32(List.size())) break;
-			else if (What == 5) List[i].ask = rv::Ask((int32(List[i].ask) + 1) % int32(rv::Ask::COUNT));
-			else if (What == 6) List[i].less = !List[i].less;
-			else if (What == 7) List[i].value = FMath::Max(0, List[i].value - 10);
-			else if (What == 8) List[i].value += 10;
-			else if (What == 9) List[i].jump = (List[i].jump + 1) % int32(List.size());
-			else if (i >= int32(List.size())) break;
-			else if (What == 0) List[i].load = List[i].load == Loading::Available ? Loading::FullAny : List[i].load == Loading::FullAny ? Loading::FullAll : List[i].load == Loading::FullAll ? Loading::Nothing : Loading::Available;
-			else if (What == 1) List[i].unload = Unloading((int32(List[i].unload) + 1) % int32(Unloading::COUNT));
-			else if (What == 2 && i > 0) std::swap(List[i], List[i - 1]);
-			else if (What == 3 && i + 1 < int32(List.size())) std::swap(List[i], List[i + 1]);
-			Send(SetOrders{Chosen, List}, nullptr);
-			break;
-		}
-		break;
-		case ERvAct::Forget: case ERvAct::Wait: if (T && B.Value < int32(T->Orders.size()))
-		{
-			std::vector<Order> List = T->Orders;
-			if (B.Act == ERvAct::Forget) List.erase(List.begin() + B.Value); else List[B.Value].load = List[B.Value].load == Loading::FullAny ? Loading::Available : Loading::FullAny;
-			Send(SetOrders{Chosen, List}, nullptr);
-			break;
-		}
-		break;
-		case ERvAct::Goto: { FVector P, F; if (World->TrainAt(Chosen, P, F)) { WantedFocus = FVector(P.X, P.Y, 0); WantedDistance = FMath::Min(WantedDistance, 400.0); } break; }
 		case ERvAct::Ui: PressUi(B.Value); break;
 		case ERvAct::UiGive: GiveUi(B.Value); break;
 		default: PressSheet(B);
@@ -422,322 +259,6 @@ void ARvHud::Button(ARvPlayer& P, const FString& Label, float& X, float Y, float
 }
 
 /** The window for trains: a list, a depot or one train. Each frame also notes where its buttons are. */
-void ARvHud::DrawTrains(ARvPlayer& P, float S)
-{
-	const FRvMoment& Now = P.World->Now();
-	if (!Now.Infos || !Now.Rails) return;
-	if (P.Sheet) { DrawSheet(P, S); return; }
-	UFont* Font = GEngine->GetMediumFont();
-	const float W = 520 * S, Left = 14 * S, X = Left + 12 * S, Top = 52 * S;
-	auto Open = [&](float High) { P.Window = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High * S)); DrawRect(Panel, Left, Top, W, High * S); float A = Left + W - 32 * S; Button(P, TEXT("x"), A, Top + 7 * S, S, ERvAct::Close, 0, false, true); };
-	auto Line = [&](const FString& T, float Y, const FLinearColor& Ink, float Size = 1, float Dx = 0) { DrawText(T, Ink, X + Dx * S, Y, Font, Size * S); };
-	const FLinearColor Dim = Pale.CopyWithNewOpacity(0.65f);
-
-	if (P.Tool != RvTrain) return;
-	float Y = Top + 9 * S;
-	const std::vector<TrainModel>& Models = TrainModels();
-	if (P.Depot && P.bHangar)
-	{
-		const Slab* D = nullptr;
-		if (Now.Layout) if (const auto F = Now.Layout->slabs.find(P.Depot); F != Now.Layout->slabs.end() && F->second.field.hangars) D = &F->second;
-		if (!D) { P.Depot = 0; return; }
-		const FieldSpec& Spec = FieldOf(D->field.size);
-		const std::vector<PlaneModel>& All = PlaneModels();
-		/* What is sold now and fits here: helicopters at a field for helicopters, and aircraft that are not too large for the stands. */
-		TArray<int32> Shop;
-		for (int32 i = 0; i < int32(All.size()); i++) if (OnSale(All[i], Now.Date.year) && (Spec.length > 0 || All[i].Rises()) && Fits(Spec, All[i].span / 10.0, All[i].length / 10.0)) Shop.Add(i);
-		TArray<const FRvTrainInfo*> Inside;
-		for (const FRvTrainInfo& T : Now.Infos->Trains) if (T.bPlane && T.bInDepot && T.Depot == P.Depot) Inside.Add(&T);
-		const int32 Seen = FMath::Min(6, Inside.Num());
-		Open(150 + FMath::Max(1, Shop.Num()) * 44 + Seen * 29);
-		const FRvStationInfo* Name = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == D->station; });
-		Line((Name ? Name->Name : FString(TEXT("Airport"))) + TEXT(": hangar"), Y, Warm, 1.25f);
-		Y += 34 * S;
-		for (int32 i = 0; i < Seen; i++) { float Bx = X; Button(P, Inside[i]->Name + TEXT(":  ") + Inside[i]->Status.Left(44), Bx, Y, S, ERvAct::OpenTrain, Inside[i]->Id, false, true); Y += 29 * S; }
-		Line(TEXT("A new aircraft"), Y, Pale, 1.1f);
-		Y += 30 * S;
-		if (Shop.IsEmpty()) { Line(TEXT("Nothing that fits here is sold in this year."), Y, Dim); Y += 44 * S; }
-		for (int32 i : Shop)
-		{
-			const PlaneModel& M = All[i];
-			float Bx = X;
-			Button(P, TEXT("Buy"), Bx, Y + 4 * S, S, ERvAct::BuyPlane, i, false, true);
-			Line(Text(M.name), Y, Pale, 1.05f, 62);
-			Line(Dollars(M.price), Y, Warm, 1, 400);
-			const bool bShort = M.runway > D->field.length;
-			Line(FString::Printf(TEXT("%s, %d km/h, %d %s%s%s, %d km far%s"), UTF8_TO_TCHAR(M.type), WorldSpeed(M.kmh, 3), M.room, UTF8_TO_TCHAR(SpecOf(M.load).unit), SpecOf(M.load).unit[0] ? TEXT(" ") : TEXT(""), UTF8_TO_TCHAR(SpecOf(M.load).name), M.range / 1000,
-				M.Rises() ? TEXT(", needs no runway") : *FString::Printf(TEXT(", runway of %d m%s"), M.runway, bShort ? TEXT(": too short here") : TEXT(""))), Y + 19 * S, bShort ? Red : Dim, 0.9f, 62);
-			Y += 44 * S;
-		}
-		Y += 8 * S;
-		float Bx = X;
-		Button(P, TEXT("All vehicles"), Bx, Y, S * 1.05f, ERvAct::Back, 0, false, true);
-		return;
-	}
-	if (P.Depot && P.bShipyard)
-	{
-		const Shipyard* D = nullptr;
-		if (Now.Harbours) if (const auto F = Now.Harbours->yards.find(P.Depot); F != Now.Harbours->yards.end()) D = &F->second;
-		if (!D) { P.Depot = 0; return; }
-		const std::vector<ShipModel>& Boats = ShipModels();
-		TArray<int32> Shop;
-		for (int32 i = 0; i < int32(Boats.size()); i++) if (OnSale(Boats[i], Now.Date.year)) Shop.Add(i);
-		TArray<const FRvTrainInfo*> Inside;
-		for (const FRvTrainInfo& T : Now.Infos->Trains) if (T.bShip && T.bInDepot && T.Depot == P.Depot) Inside.Add(&T);
-		const int32 Seen = FMath::Min(6, Inside.Num());
-		Open(150 + FMath::Max(1, Shop.Num()) * 44 + Seen * 29);
-		Line(Text(D->name), Y, Warm, 1.25f);
-		Y += 34 * S;
-		for (int32 i = 0; i < Seen; i++) { float Bx = X; Button(P, Inside[i]->Name + TEXT(":  ") + Inside[i]->Status.Left(44), Bx, Y, S, ERvAct::OpenTrain, Inside[i]->Id, false, true); Y += 29 * S; }
-		Line(TEXT("A new ship"), Y, Pale, 1.1f);
-		Y += 30 * S;
-		if (Shop.IsEmpty()) { Line(TEXT("No ships are sold in this year yet."), Y, Dim); Y += 44 * S; }
-		for (int32 i : Shop)
-		{
-			const ShipModel& M = Boats[i];
-			float Bx = X;
-			Button(P, TEXT("Buy"), Bx, Y + 4 * S, S, ERvAct::BuyShip, i, false, true);
-			Line(Text(M.name), Y, Pale, 1.05f, 62);
-			Line(Dollars(M.price), Y, Warm, 1, 400);
-			/* Only narrow and low boats fit in a canal. */
-			const bool bCanal = M.size.beam <= 60 && M.size.height <= 75;
-			Line(FString::Printf(TEXT("%s, %d km/h, %d %s%s%s, %d m long%s"), UTF8_TO_TCHAR(M.type), M.kmh, M.room, UTF8_TO_TCHAR(SpecOf(M.load).unit), SpecOf(M.load).unit[0] ? TEXT(" ") : TEXT(""), UTF8_TO_TCHAR(SpecOf(M.load).name), M.length / 10, bCanal ? TEXT(", fits in canals") : TEXT("")), Y + 19 * S, Dim, 0.9f, 62);
-			Y += 44 * S;
-		}
-		Y += 8 * S;
-		float Bx = X;
-		Button(P, TEXT("All vehicles"), Bx, Y, S * 1.05f, ERvAct::Back, 0, false, true);
-		return;
-	}
-	if (P.Depot && P.bYard)
-	{
-		/* A depot beside a road: each vehicle is bought on its own. */
-		const Yard* D = nullptr;
-		if (Now.Lanes) if (const auto F = Now.Lanes->streets->yards.find(P.Depot); F != Now.Lanes->streets->yards.end()) D = &F->second;
-		if (!D) { P.Depot = 0; return; }
-		const std::vector<RoadModel>& Wheels = RoadModels();
-		TArray<int32> Shop;
-		for (int32 i = 0; i < int32(Wheels.size()); i++) if (Wheels[i].tram == D->tram && OnSale(Wheels[i], Now.Date.year)) Shop.Add(i);
-		TArray<const FRvTrainInfo*> Inside;
-		for (const FRvTrainInfo& T : Now.Infos->Trains) if (T.bRoad && T.bInDepot && T.Depot == P.Depot) Inside.Add(&T);
-		const int32 Seen = FMath::Min(6, Inside.Num());
-		Open(150 + FMath::Max(1, Shop.Num()) * 44 + Seen * 29);
-		Line(Text(D->name), Y, Warm, 1.25f);
-		Y += 34 * S;
-		for (int32 i = 0; i < Seen; i++) { float Bx = X; Button(P, Inside[i]->Name + TEXT(":  ") + Inside[i]->Status.Left(44), Bx, Y, S, ERvAct::OpenTrain, Inside[i]->Id, false, true); Y += 29 * S; }
-		Line(D->tram ? TEXT("A new tram") : TEXT("A new bus or truck"), Y, Pale, 1.1f);
-		Y += 30 * S;
-		if (Shop.IsEmpty()) { Line(D->tram ? TEXT("No trams are sold in this year yet.") : TEXT("Nothing is sold in this year yet."), Y, Dim); Y += 44 * S; }
-		for (int32 i : Shop)
-		{
-			const RoadModel& M = Wheels[i];
-			float Bx = X;
-			Button(P, TEXT("Buy"), Bx, Y + 4 * S, S, ERvAct::BuyRoad, i, false, true);
-			Line(Text(M.name), Y, Pale, 1.05f, 62);
-			Line(Dollars(M.price), Y, Warm, 1, 400);
-			Line(FString::Printf(TEXT("%d km/h, %d %s%s%s"), M.kmh, M.room, UTF8_TO_TCHAR(SpecOf(M.load).unit), SpecOf(M.load).unit[0] ? TEXT(" ") : TEXT(""), UTF8_TO_TCHAR(SpecOf(M.load).name)), Y + 19 * S, Dim, 0.9f, 62);
-			Y += 44 * S;
-		}
-		Y += 8 * S;
-		float Bx = X;
-		Button(P, TEXT("All vehicles"), Bx, Y, S * 1.05f, ERvAct::Back, 0, false, true);
-		return;
-	}
-	if (P.Depot)
-	{
-		const auto D = Now.Rails->depots.find(P.Depot);
-		if (D == Now.Rails->depots.end()) { P.Depot = 0; return; }
-		TArray<int32> Shop;
-		for (int32 i = 0; i < int32(Models.size()); i++) if (Models[i].engine == (P.ShopPage == 0) && OnSale(Models[i], Now.Date.year)) Shop.Add(i);
-		TArray<const FRvTrainInfo*> Inside;
-		for (const FRvTrainInfo& T : Now.Infos->Trains) if (T.bInDepot && T.Depot == P.Depot) Inside.Add(&T);
-		const int32 Seen = FMath::Min(6, Inside.Num());
-		Open(236 + Shop.Num() * 44 + Seen * 29);
-		Line(Text(D->second.name), Y, Warm, 1.25f);
-		Y += 34 * S;
-		for (int32 i = 0; i < Seen; i++) { float Bx = X; Button(P, Inside[i]->Name + TEXT(":  ") + Inside[i]->Status.Left(44), Bx, Y, S, ERvAct::OpenTrain, Inside[i]->Id, false, true); Y += 29 * S; }
-		Line(TEXT("A new train"), Y, Pale, 1.1f);
-		Y += 26 * S;
-		float Bx = X;
-		Button(P, TEXT("Locomotives"), Bx, Y, S, ERvAct::Page, 0, P.ShopPage == 0, true);
-		Button(P, TEXT("Wagons"), Bx, Y, S, ERvAct::Page, 1, P.ShopPage == 1, true);
-		Y += 34 * S;
-		for (int32 i : Shop)
-		{
-			const TrainModel& M = Models[i];
-			Bx = X;
-			Button(P, TEXT("+"), Bx, Y + 4 * S, S, ERvAct::Add, i, false, true);
-			Line(Text(M.name), Y, Pale, 1.05f, 42);
-			Line(Dollars(M.price), Y, Warm, 1, 380);
-			FString About = M.engine ? FString::Printf(TEXT("%d km/h, %d kW, %d t"), M.kmh, M.power, M.tonnes) : M.load == NOTHING ? Text(M.about) : FString::Printf(TEXT("%d %s%s%s"), M.room, UTF8_TO_TCHAR(SpecOf(M.load).unit), SpecOf(M.load).unit[0] ? TEXT(" ") : TEXT(""), UTF8_TO_TCHAR(SpecOf(M.load).name));
-			Line(About, Y + 19 * S, Dim, 0.9f, 42);
-			Y += 44 * S;
-		}
-		int64 Price = 0;
-		int32 Long = 0;
-		TMap<uint16, int32> Count;
-		TArray<uint16> Order;
-		for (uint16 M : P.Basket) { Price += Models[M].price + (Models[M].partner >= 0 ? Models[Models[M].partner].price : 0); Long += Models[M].length; if (!Count.FindOrAdd(M)++) Order.Add(M); }
-		FString List;
-		for (uint16 M : Order) List += FString::Printf(TEXT("%s%d x %s"), List.IsEmpty() ? TEXT("") : TEXT(",  "), Count[M], UTF8_TO_TCHAR(Models[M].name));
-		Y += 6 * S;
-		Line(List.IsEmpty() ? FString(TEXT("Press + to add a locomotive, and then wagons")) : List.Left(62), Y, List.IsEmpty() ? Dim : Pale);
-		Y += 24 * S;
-		if (Long) Line(FString::Printf(TEXT("%.0f m long"), Long / 10.0), Y, Dim);
-		Y += 26 * S;
-		Bx = X;
-		Button(P, TEXT("Buy for ") + Dollars(Price), Bx, Y, S * 1.05f, ERvAct::Buy, 0, P.Basket.Num() > 0, P.Basket.Num() > 0);
-		Button(P, TEXT("Take one off"), Bx, Y, S * 1.05f, ERvAct::Less, 0, false, P.Basket.Num() > 0);
-		Button(P, TEXT("All trains"), Bx, Y, S * 1.05f, ERvAct::Back, 0, false, true);
-		return;
-	}
-	if (const FRvTrainInfo* T = P.Info(P.Chosen))
-	{
-		const int32 Stops = int32(T->Orders.size());
-		int32 Others = 0;
-		if (P.Taking) for (const FRvTrainInfo& Other : Now.Infos->Trains) Others += Other.Id != T->Id && !Other.Orders.empty() && Other.bRoad == T->bRoad && Other.bShip == T->bShip && Other.bPlane == T->bPlane;
-		int32 Asked = 0;
-		for (const Order& O : T->Orders) Asked += O.kind == OrderKind::If;
-		Open(292 + FMath::Max(1, Stops) * 30 + Asked * 22 + T->Odd.Num() * 21 + (P.Taking ? FMath::Clamp(Others, 1, 6) * 28 : 0));
-		Line(T->Name, Y, Warm, 1.25f);
-		Y += 30 * S;
-		Line(T->Status.Left(66), Y, Pale);
-		Y += 23 * S;
-		Line(FString::Printf(TEXT("%d km/h,  %d%% full,  earned %s this year,  cost %s"), T->Kmh, T->Full, *Dollars(T->Earned), *Dollars(T->Cost)), Y, Dim, 0.95f);
-		Y += 28 * S;
-		float Bx = X;
-		IconButton(P, int32(T->bStopped ? art::Icon::Start : art::Icon::Halt), T->bStopped ? TEXT("Start") : TEXT("Stop"), Bx, Y, S, ERvAct::Run, 0, T->bStopped && T->WhyNot.IsEmpty() && Stops > 0, true);
-		IconButton(P, int32(art::Icon::Camera), TEXT("Follow (T)"), Bx, Y, S, ERvAct::Watch, 0, P.bFollow, true);
-		IconButton(P, int32(art::Icon::Place), TEXT("Show where it is"), Bx, Y, S, ERvAct::Goto, 0, false, true);
-		if (!T->bShip && !T->bPlane) IconButton(P, int32(art::Icon::TurnRound), TEXT("Turn round"), Bx, Y, S, ERvAct::Turn, 0, false, !T->bInDepot);
-		if (!T->bRoad && !T->bShip && !T->bPlane) IconButton(P, int32(art::Icon::PassSignal), TEXT("Pass a red signal"), Bx, Y, S, ERvAct::Pass, 0, false, !T->bInDepot);
-		IconButton(P, int32(art::Icon::ToDepot), T->bPlane ? TEXT("To a hangar") : TEXT("To a depot"), Bx, Y, S, ERvAct::ToDepot, 0, T->bToDepot, !T->bInDepot);
-		IconButton(P, int32(art::Icon::Copy), TEXT("Copy: buy the same one, in a depot"), Bx, Y, S, ERvAct::Copy, 0, false, T->bInDepot);
-		IconButton(P, int32(art::Icon::Back), TEXT("All trains"), Bx, Y, S, ERvAct::Back, 0, false, true);
-		Y += 40 * S;
-		Bx = X;
-		Button(P, TEXT("Sell for ") + Dollars(T->Value), Bx, Y, S, ERvAct::Sell, 0, false, T->bInDepot);
-		Y += 29 * S;
-		Line(TEXT("Orders"), Y, Pale, 1.1f);
-		Bx = X + 90 * S;
-		Button(P, P.bOrdering ? TEXT("Ready") : TEXT("Add stations"), Bx, Y - 3 * S, S, ERvAct::Orders, 0, P.bOrdering, true);
-		if (P.bOrdering) DrawText(T->bPlane ? TEXT("click on airports; Ctrl + click: a point to fly over") : TEXT("click on stations in the world"), Dim, Bx + 4 * S, Y, Font, S);
-		Y += 32 * S;
-		if (!Stops) { Line(T->bPlane ? TEXT("None yet. It needs at least two airports.") : T->bShip ? TEXT("None yet. It needs at least two docks.") : T->bRoad ? TEXT("None yet. It needs at least two stops.") : TEXT("None yet. A train needs at least two stations."), Y, Dim); Y += 30 * S; }
-		for (int32 i = 0; i < Stops; i++)
-		{
-			Bx = X;
-			Button(P, FString::FromInt(i + 1), Bx, Y, S, ERvAct::Skip, i, T->Order == i, true);
-			const bool bAsk = T->Orders[i].kind == OrderKind::If;
-			if (bAsk) DrawText(T->OrderNames[i].Left(64), Pale, Bx + 2 * S, Y + 30 * S, Font, 0.9f * S); // A question needs the whole line below its buttons.
-			else DrawText(T->OrderNames[i].Left(30), Pale, Bx + 2 * S, Y + 4 * S, Font, S);
-			Bx = X + 290 * S;
-			const Order& O = T->Orders[i];
-			if (O.kind == OrderKind::Station)
-			{
-				static const TCHAR* Loads[] = {TEXT("Loads what is there. Click: wait until one cargo is full"), TEXT("Waits until all cargo is full. Click: load nothing"), TEXT("Waits until one cargo is full. Click: until all is full"), TEXT("Loads nothing. Click: load what is there")};
-				static const TCHAR* Unloads[] = {TEXT("Unloads what the station takes. Click: unload everything"), TEXT("Unloads everything. Click: transfer to another vehicle"), TEXT("Leaves the cargo here for another vehicle. Click: keep it on board"), TEXT("Keeps its cargo on board. Click: unload what the station takes")};
-				IconButton(P, int32(O.load == Loading::Nothing ? art::Icon::Closed : O.load == Loading::Available ? art::Icon::Wait : art::Icon::FullLoad), Loads[int32(O.load)], Bx, Y - 1 * S, S, ERvAct::OrderDo, i, O.load != Loading::Available, true, 27);
-				IconButton(P, int32(O.unload == Unloading::Transfer ? art::Icon::Transfer : O.unload == Unloading::Keep ? art::Icon::Locked : art::Icon::Unload), Unloads[int32(O.unload)], Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 1 << 8, O.unload != Unloading::Accepted, true, 27);
-			}
-			if (O.kind == OrderKind::If)
-			{
-				/* A question: what is asked, less or more, the number, and the order to go on with. */
-				Bx = X + 40 * S;
-				static const TCHAR* Asks[] = {TEXT("Asks how full it is, in percent"), TEXT("Asks how reliable it is, in percent"), TEXT("Asks its top speed, in km/h"), TEXT("Asks its age, in years"), TEXT("Asks how many years it has left"), TEXT("Asks whether service is due"), TEXT("Always goes on with that order")};
-				IconButton(P, int32(art::Icon::Condition), FString(Asks[FMath::Min(int32(O.ask), 6)]) + TEXT(". Click: another question"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 5 << 8, false, true, 27);
-				IconButton(P, int32(O.less ? art::Icon::Down : art::Icon::Up), O.less ? TEXT("If it is less than the number. Click: if it is at least the number") : TEXT("If it is at least the number. Click: if it is less"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 6 << 8, false, true, 27);
-				IconButton(P, int32(art::Icon::Minus), TEXT("Number 10 lower"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 7 << 8, false, true, 27);
-				IconButton(P, int32(art::Icon::Plus), TEXT("Number 10 higher"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 8 << 8, false, true, 27);
-				IconButton(P, int32(art::Icon::Next), TEXT("Goes on with another order"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 9 << 8, false, true, 27);
-			}
-			Bx = X + 356 * S;
-			IconButton(P, int32(art::Icon::Up), TEXT("Earlier in the list"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 2 << 8, false, i > 0, 27);
-			IconButton(P, int32(art::Icon::Down), TEXT("Later in the list"), Bx, Y - 1 * S, S, ERvAct::OrderDo, i | 3 << 8, false, i + 1 < Stops, 27);
-			IconButton(P, int32(art::Icon::Bin), TEXT("Take this order away"), Bx, Y - 1 * S, S, ERvAct::Forget, i, false, true, 27);
-			Y += (bAsk ? 52 : 30) * S;
-		}
-		Bx = X;
-		Y += 4 * S;
-		IconButton(P, int32(art::Icon::Service), T->bPlane ? TEXT("Add: service in a hangar when it is due") : TEXT("Add: service in the nearest depot when it is due"), Bx, Y, S, ERvAct::OrderDo, 4 << 8, false, Stops > 0);
-		IconButton(P, int32(art::Icon::Condition), TEXT("Add a question: if it is less than half full, go on with order 1"), Bx, Y, S, ERvAct::OrderDo, 10 << 8, false, Stops > 1);
-		IconButton(P, int32(art::Icon::Copy), TEXT("Copy the orders of another vehicle"), Bx, Y, S, ERvAct::Taking, 1, P.Taking == 1, true);
-		IconButton(P, int32(art::Icon::Shared), TEXT("Share the orders of another vehicle: a change counts for both"), Bx, Y, S, ERvAct::Taking, 2, P.Taking == 2, true);
-		Y += 40 * S;
-		if (P.Taking)
-		{
-			/* Which one? Those of the same kind that have orders. */
-			int32 Shown = 0;
-			for (const FRvTrainInfo& Other : Now.Infos->Trains)
-			{
-				if (Other.Id == T->Id || Other.Orders.empty() || Other.bRoad != T->bRoad || Other.bShip != T->bShip || Other.bPlane != T->bPlane || Shown >= 6) continue;
-				Bx = X;
-				Button(P, Other.Name + TEXT(":  ") + (Other.OrderNames.Num() ? Other.OrderNames[0].Left(24) : FString()) + FString::Printf(TEXT(" ... (%d)"), int32(Other.Orders.size())), Bx, Y, S, ERvAct::TakeFrom, Other.Id, false, true);
-				Y += 28 * S;
-				Shown++;
-			}
-			if (!Shown) { Line(TEXT("No other vehicle of this kind has orders yet."), Y, Dim); Y += 28 * S; }
-		}
-		for (const FString& O : T->Odd) { Line(O.Left(70), Y, Red, 0.9f); Y += 21 * S; }
-		return;
-	}
-	P.Chosen = 0;
-	/* All trains and depots. */
-	int32 Yards = 0;
-	if (Now.Lanes) for (const auto& [Id, D] : Now.Lanes->streets->yards) Yards += D.company == 1;
-	if (Now.Harbours) for (const auto& [Id, D] : Now.Harbours->yards) Yards += D.company == 1;
-	TArray<TPair<uint32, FString>> Hangars;
-	if (Now.Layout) for (const auto& [Id, D] : Now.Layout->slabs) if (D.field.size && D.field.hangars && !D.rig)
-		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == D.station; }); I && I->Company == 1) Hangars.Emplace(Id, I->Name + TEXT(": hangar"));
-	Yards = FMath::Min(8, Yards + Hangars.Num());
-	const int32 Trains = FMath::Min(16, Now.Infos->Trains.Num()), Depots = FMath::Min<int32>(8, int32(std::count_if(Now.Rails->depots.begin(), Now.Rails->depots.end(), [](const auto& D) { return D.second.company == 1; })));
-	Open(104 + FMath::Max(1, Trains) * 29 + FMath::Max(1, Depots + Yards) * 29);
-	Line(FString::Printf(TEXT("Trains and road vehicles (%d)"), Now.Infos->Trains.Num()), Y, Warm, 1.25f);
-	Y += 34 * S;
-	if (!Trains) Line(TEXT("None yet. They are bought in a depot."), Y, Dim), Y += 29 * S;
-	for (int32 i = 0; i < Trains; i++)
-	{
-		const FRvTrainInfo& T = Now.Infos->Trains[i];
-		float Bx = X;
-		Button(P, T.Name, Bx, Y, S, ERvAct::OpenTrain, T.Id, false, true);
-		DrawText(T.Status.Left(int32((Left + W - Bx) / (8.2f * S))), Dim, Bx + 4 * S, Y + 4 * S, Font, 0.95f * S);
-		Y += 29 * S;
-	}
-	Y += 6 * S;
-	Line(TEXT("Depots"), Y, Pale, 1.1f);
-	Y += 28 * S;
-	if (!Depots && !Yards) Line(TEXT("None yet. Press 8: the end of a track, or with B beside a road."), Y, Dim);
-	int32 Shown = 0;
-	for (const auto& [Id, D] : Now.Rails->depots)
-	{
-		if (D.company != 1 || Shown++ >= Depots) continue;
-		float Bx = X;
-		Button(P, Text(D.name), Bx, Y, S, ERvAct::OpenDepot, Id, false, true);
-		Y += 29 * S;
-	}
-	Shown = 0;
-	if (Now.Lanes) for (const auto& [Id, D] : Now.Lanes->streets->yards)
-	{
-		if (D.company != 1 || Shown++ >= Yards) continue;
-		float Bx = X;
-		Button(P, Text(D.name), Bx, Y, S, ERvAct::OpenYard, Id, false, true);
-		Y += 29 * S;
-	}
-	if (Now.Harbours) for (const auto& [Id, D] : Now.Harbours->yards)
-	{
-		if (D.company != 1 || Shown++ >= Yards) continue;
-		float Bx = X;
-		Button(P, Text(D.name), Bx, Y, S, ERvAct::OpenShipyard, Id, false, true);
-		Y += 29 * S;
-	}
-	for (const TPair<uint32, FString>& H : Hangars)
-	{
-		if (Shown++ >= Yards) continue;
-		float Bx = X;
-		Button(P, H.Value, Bx, Y, S, ERvAct::OpenHangar, H.Key, false, true);
-		Y += 29 * S;
-	}
-}
 
 /** The panel at the right for a station, a depot or signals. */
 void ARvHud::DrawRails(ARvPlayer& P, float S)
@@ -933,10 +454,10 @@ void ARvPlayer::ShootTrains(float Delta)
 		switch (Shot)
 		{
 			case 0: if (!StageLines()) { FGenericPlatformMisc::RequestExit(false); return; } break;
-			case 3: ChooseTool(RvTrain); OpenDepot(World->Now().Rails->depots.begin()->first); Basket = {0, 1, 1}; break;
+			case 3: ShowUi(rvui::Window::Shop, World->Now().Rails->depots.begin()->first, uint8(rvui::Kind::Train)); break;
 			case 4:
 			{
-				ChooseTool(RvLook);
+				CloseUi();
 				const FString Why = StageTrains();
 				Log(*(TEXT("two trains ") + Why), Why.IsEmpty());
 				Log(TEXT("the long train is on the crossing"), HurryUntil([&] { return Head(1).Y > -45; }, 6000));
@@ -947,7 +468,8 @@ void ARvPlayer::ShootTrains(float Delta)
 			}
 			case 5: Log(TEXT("the train drives"), HurryUntil([&] { return Head(0).X > 170; }, 6000)); break;
 			case 6:
-				ChooseTool(RvTrain); Chosen = StageTrain[0]; Depot = 0;
+				Chosen = StageTrain[0];
+				ShowUi(rvui::Window::Vehicle, Chosen, uint8(rvui::Kind::Train));
 				/* With -RvAsk: the window shows a question and a service order, and the second train shares the list. */
 				if (FParse::Param(FCommandLine::Get(), TEXT("RvAsk"))) if (const FRvTrainInfo* T = Info(Chosen))
 				{
@@ -958,11 +480,11 @@ void ARvPlayer::ShootTrains(float Delta)
 					const Result Set = World->Do(TrainCommand{SetOrders{Chosen, List}});
 					const Result Share = World->Do(TrainCommand{UseOrders{StageTrain[1], Chosen, true}});
 					UE_LOG(LogTemp, Display, TEXT("Riverfold orders: question and service %s %s, sharing %s %s"), Set.ok ? TEXT("accepted") : TEXT("REFUSED"), UTF8_TO_TCHAR(Set.message.c_str()), Share.ok ? TEXT("accepted") : TEXT("REFUSED"), UTF8_TO_TCHAR(Share.message.c_str()));
-					Taking = 2;
+					ShowUi(rvui::Window::Orders, Chosen, uint8(rvui::Kind::Train));
 				}
 				break;
 			case 7:
-				ChooseTool(RvLook);
+				CloseUi();
 				Log(TEXT("the first one waits at the signal"), HurryUntil([&] { const FRvTrainView* T = World->Train(StageTrain[0]); return T && T->Speed == 0 && Head(0).X > 200 && T->State == TrainState::Driving; }, 6000));
 				break;
 			case 9:
@@ -1638,7 +1160,7 @@ void ARvPlayer::ShootWays(float Delta)
 	if (V.Spot == 2 && Riding[V.Kind] && World->TrainAt(Riding[V.Kind], Place, Forward))
 	{
 		At = FVector2D(Place); Turn = FMath::RadiansToDegrees(FMath::Atan2(Forward.Y, Forward.X));
-		if (TestWait >= 1000 && TestWait - Delta < 1000) if (const FRvTrainInfo* I = Info(Riding[V.Kind])) UE_LOG(LogTemp, Display, TEXT("Riverfold ways: %s: %s, %d km/h"), V.Name, *I->Status, I->Kmh);
+		if (TestWait >= 1000 && TestWait - Delta < 1000) if (const FRvTrainInfo* I = Info(Riding[V.Kind])) UE_LOG(LogTemp, Display, TEXT("Riverfold ways: %s: %s"), V.Name, *I->Status);
 	}
 	Focus = WantedFocus = FVector(At, 0);
 	Distance = WantedDistance = V.Distance;

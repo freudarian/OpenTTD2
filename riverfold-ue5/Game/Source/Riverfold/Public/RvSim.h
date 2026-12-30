@@ -94,22 +94,17 @@ struct FRvLampArm
 	double Kerb = 0;
 	FVector Place = FVector::ZeroVector, Back = FVector::ZeroVector; ///< Where the first one waits at the edge of the asphalt, and the direction to who waits.
 };
-/** For the windows. Made a few times in a second. */
+/** A vehicle of the player, only for the tests: see TakeInfos. */
 struct FRvTrainInfo
 {
 	uint32 Id = 0, Depot = 0;
-	FString Name, Status, WhyNot;
-	bool bStopped = true, bInDepot = true, bToDepot = false;
-	int32 Kmh = 0, Most = 0, Full = 0, Order = 0;
-	int64 Earned = 0, Cost = 0, Value = 0;
+	FString Name, Status;
+	bool bStopped = true, bInDepot = true;
+	bool bRoad = false, bShip = false, bPlane = false;
 	std::vector<rv::Order> Orders;
-	TArray<FString> OrderNames, Odd;
-	TArray<uint16> Models;
-	bool bShip = false, bPlane = false;
-	bool bRoad = false, bTram = false;    ///< A bus, a truck or a tram: Models has its one model.
 };
 struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0, Style = 1; ///< Style: rv::StationStyle.
-	 int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
+	 int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; };
 struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
 
 struct FRvTownInfo { uint32 Id = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; int32 People = 0; };

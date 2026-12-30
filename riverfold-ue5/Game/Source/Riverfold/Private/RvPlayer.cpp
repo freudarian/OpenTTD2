@@ -1,5 +1,6 @@
 #include "RvPlayer.h"
 #include "RvWorld.h"
+#include "rvui/vehicles.h"
 #include "rvart/icon.h"
 #include "rvart/bar.h"
 #include "Async/Async.h"
@@ -156,7 +157,7 @@ void ARvPlayer::Play(float Delta)
 	else if (Hit(EKeys::Escape) && bHidden) bHidden = false;
 	else if (Hit(EKeys::Escape) && DropLoad()) {}
 	else if (Hit(EKeys::Escape) && (bUiAsked || bHand) && EscapeUi()) {}
-	else if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (bChart) ShowMap(false); else if (!bTest) bMenu = true; }
+	else if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (Panes.Num()) EscapeUi(); else if (bChart) ShowMap(false); else if (!bTest) bMenu = true; }
 
 	FVector Start, Sight;
 	double X = 0, Y = 0;
@@ -238,15 +239,15 @@ void ARvPlayer::EndChain() { bRow = bChain = bHasWay = bPulling = bPinned = bHas
 
 void ARvPlayer::ChooseTool(int32 NewTool)
 {
+	/* The button with the trains opens the list of all vehicles. Only the test region has a tool that puts trains on a track. */
+	if (NewTool == RvTrain && World->Now().Map) { ShowUi(rvui::Window::Fleet, 0, 0, true); return; }
 	EndChain();
 	Up = 0;
 	if (NewTool != RvLook && bHand) DropHand(); // A tool of the game takes the place of one of the windows.
 	Tool = NewTool;
-	if (Tool == RvTrain) Sheet = RvNoSheet;
 	World->WantPlan(nullptr);
 	World->WantSite(nullptr);
 	World->WantMark(0);
-	bOrdering = false;
 }
 
 void ARvPlayer::Undo()
@@ -426,7 +427,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 		if (bHasPoint) UseRails(Aim(Start, Direction)); else World->WantSite(nullptr);
 		return;
 	}
-	if ((Tool == RvLook || Tool == RvTrain) && World->Now().Map)
+	if (Tool == RvLook && World->Now().Map)
 	{
 		if (OnMap()) { if (bHasPoint && bPressed) AnswerOnMap(Aim(Start, Direction)); return; } // A window waits for a click on the map.
 		if (bHand) return;                                                                     // A tool of the windows has the mouse.
@@ -602,6 +603,15 @@ void ARvPlayer::PressKeys(float Delta)
 			Steps.Add(Tap(EKeys::LeftMouseButton));
 			Steps.Add({0.3, [] {}, [] {}});
 		};
+		auto Follows = [](const rvui::Act& Act) { return Act.look && Act.look->follow; };
+		auto Runs = [](const rvui::Act& Act) {
+			for (const rv::Command& C : Act.commands)
+			{
+				if (const TrainCommand* T = std::get_if<TrainCommand>(&C.what); T && std::holds_alternative<RunTrain>(*T)) return true;
+				if (const PlaneCommand* A = std::get_if<PlaneCommand>(&C.what); A && std::holds_alternative<RunTrain>(*A)) return true;
+			}
+			return false;
+		};
 		auto Goes = [](rvui::Window Which) { return [Which](const rvui::Act& Act) { return Act.go && Act.go->window == Which && Act.go->about; }; };
 		auto Model = [](const char* Name) { const auto& M = TrainModels(); for (size_t i = 0; i < M.size(); i++) if (!strcmp(M[i].name, Name)) return int32(i); return 0; };
 		auto Slabs = [this] { return World->Now().Layout ? int32(World->Now().Layout->slabs.size()) : 0; };
@@ -629,22 +639,31 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(World->Now().Rails->signals.size() == 1, TEXT("a click builds a signal")); }});
 		Steps.Add(Tap(EKeys::Eight));
 		ClickLand(-90, -250);
-		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(World->Now().Rails->depots.size() == 1 && Tool == RvTrain && Depot, TEXT("a click builds a depot and opens it")); }});
-		ClickButton(ERvAct::Add, Model("Kestrel"));
-		ClickButton(ERvAct::Page, 1);
-		ClickButton(ERvAct::Add, Model("Coach"));
-		ClickButton(ERvAct::Add, Model("Coach"));
-		ClickButton(ERvAct::Buy, -1);
-		Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Fleet.Num() == 1 && Chosen, TEXT("buttons buy a train")); }});
+		Steps.Add({0.1, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(World->Now().Rails->depots.size() == 1, TEXT("a click builds a depot")); ChooseTool(RvLook); }});
+		ClickLand(-90, -250);
+		Steps.Add({0.2, [] {}, [=, this] { Check(Shows(rvui::Window::Shed) && FrontUi()->about, TEXT("a click on the depot opens its window")); }});
+		ClickUi(Goes(rvui::Window::Shop), TEXT("Buy"));
+		Steps.Add({0.2, [=, this] {
+			Check(Shows(rvui::Window::Shop), TEXT("its window opens the shop"));
+			/* The shop itself is tested in the library Ui. */
+			if (World->Now().Rails->depots.empty()) return;
+			const Result R = World->Do(TrainCommand{BuyTrain{World->Now().Rails->depots.begin()->first, {uint16_t(Model("Kestrel")), uint16_t(Model("Coach")), uint16_t(Model("Coach"))}, 0}});
+			CloseUi();
+			if (R.ok) ShowUi(rvui::Window::Orders, R.id, uint8(rvui::Kind::Train));
+			Chosen = R.id;
+			WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0);
+		}, [] {}});
+		ClickUi([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::AddOrders; }, TEXT("Add stops"));
+		Steps.Add({0.1, [] {}, [=, this] { Check(World->Now().Fleet.Num() == 1 && bHand, TEXT("a train is bought, and the tool for its stops is in the hand")); }});
 		ClickLand(65, -250);
 		ClickLand(465, -250);
-		Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); Check(T && T->Orders.size() == 2, TEXT("clicks on stations give orders")); }});
-		ClickButton(ERvAct::Run, -1);
+		Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); Check(T && T->Orders.size() == 2, TEXT("clicks on stations give orders")); CloseUi(); ShowUi(rvui::Window::Vehicle, Chosen, uint8(rvui::Kind::Train)); }});
+		Steps.Add({0.2, [] {}, [] {}});
+		ClickUi(Runs, TEXT("Start"));
 		Steps.Add({9, [] {}, [=, this] { const FRvTrainView* T = World->Train(Chosen); const FRvTrainInfo* I = Info(Chosen); KeyReport += TEXT("       ") + (I ? I->Name + TEXT(": ") + I->Status : FString()) + TEXT("\n"); Check(T && T->State != TrainState::InDepot && T->Travelled > 5, TEXT("the train leaves the depot")); }});
-		ClickButton(ERvAct::Watch, -1);
+		ClickUi(Follows, TEXT("Follow"));
 		Steps.Add({0.8, [] {}, [=, this] { FVector P, F; Check(bFollow && World->TrainAt(Chosen, P, F) && FVector::Dist2D(P, WantedFocus) < 5, TEXT("the camera follows the train")); }});
-		ClickButton(ERvAct::Close, -1);
-		Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes")); bFollow = false; }});
+		Steps.Add({0.1, [] {}, [=, this] { CloseUi(); bFollow = false; }});
 		/* Over a track that is there, the station tool lays a platform along it with one click. */
 		Steps.Add({0.6, [=, this] { ChooseTool(RvStation); StopSort = 0; StationLong = 100; OldCount = Slabs(); WantedFocus = FVector(Building.X + 160, Building.Y - 250, 0); WantedDistance = 760; }, [] {}});
 		ClickLand(330, -251);
@@ -693,13 +712,25 @@ void ARvPlayer::PressKeys(float Delta)
 				}
 			}, [] {}});
 			Steps.Add(Tap(EKeys::LeftMouseButton));
-			Steps.Add({0.4, [] {}, [=, this] { Check(Depot && bHangar && Tool == RvTrain, TEXT("a click on a hangar opens its window")); }});
-			ClickButton(ERvAct::BuyPlane, -1);
-			Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Chosen && RvFleetOf(Chosen) == 3 && bOrdering, TEXT("Buy gives a helicopter and asks for its airports")); }});
+			Steps.Add({0.4, [] {}, [=, this] { Check(Shows(rvui::Window::Shed) && FrontUi()->kind == uint8(rvui::Kind::Plane), TEXT("a click on a hangar opens its window")); }});
+			Steps.Add({0.3, [=, this] {
+				const uint32 Hangar = FrontUi() ? FrontUi()->about : 0;
+				/* The first helicopter that is sold now. */
+				uint16_t What = 0;
+				for (size_t i = 0; i < PlaneModels().size(); i++) if (PlaneModels()[i].Rises() && OnSale(PlaneModels()[i], World->Now().Date.year)) { What = uint16_t(i); break; }
+				const Result R = World->Do(PlaneCommand{BuyPlane{Hangar, What, NOTHING}});
+				KeyReport += TEXT("       ") + FString(UTF8_TO_TCHAR(R.message.c_str())) + TEXT("\n");
+				Check(R.ok && RvFleetOf(R.id) == 3, TEXT("the hangar sells a helicopter"));
+				Chosen = R.id;
+				CloseUi();
+				ShowUi(rvui::Window::Orders, R.id, uint8(rvui::Kind::Plane));
+			}, [] {}});
+			ClickUi([](const rvui::Act& Act) { return Act.go && Act.go->window == rvui::Window::AddOrders; }, TEXT("Add stops"));
 			ClickLand(0, 800);
 			ClickLand(0, 500);
-			Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(T && T->bPlane && T->Orders.size() == 2, TEXT("clicks on two airports give it orders")); }});
-			ClickButton(ERvAct::Run, -1);
+			Steps.Add({0.6, [] {}, [=, this] { const FRvTrainInfo* T = Info(Chosen); KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(T && T->bPlane && T->Orders.size() == 2, TEXT("clicks on two airports give it orders")); CloseUi(); ShowUi(rvui::Window::Vehicle, Chosen, uint8(rvui::Kind::Plane)); }});
+			Steps.Add({0.2, [] {}, [] {}});
+			ClickUi(Runs, TEXT("Start"));
 			Steps.Add({1, [] {}, [=, this] {
 				bool bFlew = false;
 				for (int32 Round = 0; Round < 150 && !bFlew; Round++)
@@ -711,10 +742,9 @@ void ARvPlayer::PressKeys(float Delta)
 				KeyReport += TEXT("       ") + (I ? I->Name + TEXT(": ") + I->Status : FString()) + TEXT("\n");
 				Check(bFlew, TEXT("the helicopter comes out of the hangar and flies"));
 			}});
-			ClickButton(ERvAct::Watch, -1);
+			ClickUi(Follows, TEXT("Follow"));
 			Steps.Add({1.2, [] {}, [=, this] { FVector P, F; Check(bFollow && World->TrainAt(Chosen, P, F) && FVector::Dist2D(P, WantedFocus) < 5 && (P.Z < World->Surface(P.X, P.Y) + 5 || Aloft > 3), TEXT("the camera follows the helicopter into the air")); }});
-			ClickButton(ERvAct::Close, -1);
-			Steps.Add({0.1, [] {}, [=, this] { Check(Tool == RvLook, TEXT("the window closes again")); bFollow = false; }});
+			Steps.Add({0.1, [] {}, [=, this] { CloseUi(); bFollow = false; }});
 		}
 		/* The windows of the company and the world. */
 		ClickButton(ERvAct::Show, int32(rvui::Window::Company));
@@ -1390,7 +1420,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	{
 		const FBox2D B = ARvPlayer::BarButton(i, Screen);
 		const FString Key = RvKeyText(Deeds[i - 1]);
-		SceneButton(nullptr, int32(Scenes[i - 1]), int32(Pictures[i - 1]), RvWithKey(Names[i - 1], Deeds[i - 1]), B.Min.X, B.Min.Y, Unit, false, P.Tool == i, true, ERvAct::Close, 0, Key.Len() < 3 ? Key : FString());
+		SceneButton(nullptr, int32(Scenes[i - 1]), int32(Pictures[i - 1]), RvWithKey(Names[i - 1], Deeds[i - 1]), B.Min.X, B.Min.Y, Unit, false, P.Tool == i || (i == RvTrain && P.Shows(rvui::Window::Fleet)), true, ERvAct::Close, 0, Key.Len() < 3 ? Key : FString());
 	}
 	const TCHAR* Hints[] = {TEXT(""), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"), TEXT("Hold the left mouse button. Ctrl + wheel: size"),
 		TEXT("Click where the road starts, then click on. Right click: ready"), TEXT("Click where the track starts, then click on. Right click: ready"), TEXT("Point at your track, or at open land, and click"), TEXT("Click on the end of a track"), TEXT("Click beside a track, or pull along it for a row"), P.World->Now().Map ? TEXT("Click on a train or a depot, or choose one in the list") : TEXT("Click on a track to put your train there"), TEXT("Click on a road, a track, a platform, a depot or a house")};
@@ -1470,7 +1500,7 @@ void ARvHud::DrawHUD()
 		if (const BuildingPtr H = P->World->Now().Homes->Find(P->Target.building, {P->Point.X, P->Point.Y})) Ring(*P, FVector(H->p.x, H->p.y, H->p.z), FMath::Max(H->width, H->depth) * 0.6, Red, 3 * S, true);
 	DrawBar(*P, S);
 	if (P->World->Now().Map) DrawCompany(*P, S);
-	DrawTrains(*P, S);
+	if (P->Sheet) DrawSheet(*P, S);
 	DrawMenu(*P, S);
 	DrawUi(*P, S);
 	DrawMusic(*P, S);

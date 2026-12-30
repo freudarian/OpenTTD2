@@ -116,78 +116,31 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 {
 	auto Out = MakeShared<FRvInfos, ESPMode::ThreadSafe>();
 	auto Text = [](const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); };
-	const Railway& Rail = *W.Rail();
-	const rv::Place Here = W.Here();
-	/* The texts only look at the world. */
-	const Dispatch::Scene Scene{const_cast<Economy&>(*W.Money()), const_cast<Stations&>(*W.Stops()), Here};
-	for (const auto& [Id, T] : Rail.trains)
+	/* The windows of the library Ui look at the world themselves. The vehicles are only here for the tests, which tell what they do. */
+	static const bool bTests = FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr || FParse::Param(FCommandLine::Get(), TEXT("RvShots"));
+	if (bTests)
 	{
-		if (T.company != 1) continue;
-		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
-		I.Id = Id; I.Depot = T.depot; I.Name = Text(T.name); I.Status = Text(Rail.StatusOf(T, Scene)); I.WhyNot = Text(T.WhyNot());
-		I.bStopped = T.stopped; I.bInDepot = T.state == TrainState::InDepot; I.bToDepot = T.to_depot;
-		I.Kmh = FMath::RoundToInt32(T.speed * 3.6); I.Most = T.made.kmh; I.Full = Stations::FullOf(T.holds); I.Order = T.order;
-		I.Earned = T.earned; I.Cost = T.cost; I.Value = Rail.ValueOf(T);
-		for (const RailCar& C : T.cars) I.Models.Add(C.model);
-		const auto L = Rail.lists.find(T.list);
-		if (L == Rail.lists.end()) continue;
-		I.Orders = L->second.orders;
-		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Rail.NameOf(O, Scene)));
-		for (const std::string& O : Rail.OddOf(L->second, Scene)) I.Odd.Add(Text(O));
-	}
-	if (const Traffic* Road = W.Roads()) for (const auto& [Id, R] : Road->vehicles)
-	{
-		if (R.company != 1 || R.model >= RoadModels().size()) continue;
-		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
-		I.bRoad = true; I.bTram = R.Model().tram; I.Models.Add(R.model);
-		I.Id = Id; I.Depot = R.depot; I.Name = Text(R.name); I.Status = Text(Road->StatusOf(R, Scene));
-		I.bStopped = R.stopped; I.bInDepot = R.state == TrainState::InDepot; I.bToDepot = R.to_depot;
-		I.Kmh = FMath::RoundToInt32(R.speed * 3.6); I.Most = R.Model().kmh; I.Full = Stations::FullOf(R.holds); I.Order = R.order;
-		I.Earned = R.earned; I.Cost = R.cost; I.Value = Road->ValueOf(R);
-		const auto L = Road->lists.find(R.list);
-		if (L == Road->lists.end()) continue;
-		I.Orders = L->second.orders;
-		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Road->NameOf(O, Scene)));
-		for (const std::string& O : Road->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
-	}
-	if (const Ships* Fleet = W.Fleet()) for (const auto& [Id, S] : Fleet->ships)
-	{
-		if (S.company != 1 || S.model >= ShipModels().size()) continue;
-		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
-		I.bShip = true; I.Models.Add(S.model);
-		I.Id = Id; I.Depot = S.depot; I.Name = Text(S.name); I.Status = Text(Fleet->StatusOf(S, Scene));
-		I.bStopped = S.stopped; I.bInDepot = !Fleet->Afloat(S); I.bToDepot = S.to_depot;
-		I.Kmh = FMath::RoundToInt32(S.speed * 3.6); I.Most = S.Model().kmh; I.Full = Stations::FullOf(S.holds); I.Order = S.order;
-		I.Earned = S.earned; I.Cost = S.cost; I.Value = Fleet->ValueOf(S);
-		const auto L = Fleet->lists.find(S.list);
-		if (L == Fleet->lists.end()) continue;
-		I.Orders = L->second.orders;
-		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Fleet->NameOf(O, Scene)));
-		for (const std::string& O : Fleet->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
-	}
-	if (const Planes* Air = W.Air()) for (const auto& [Id, S] : Air->planes)
-	{
-		if (S.company != 1 || S.model >= PlaneModels().size()) continue;
-		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
-		I.bPlane = true; I.Models.Add(S.model);
-		I.Id = Id; I.Depot = S.depot; I.Name = Text(S.name); I.Status = Text(Air->StatusOf(S, Scene));
-		I.bStopped = S.stopped; I.bInDepot = !Air->Out(S); I.bToDepot = S.to_depot;
-		I.Kmh = FMath::RoundToInt32(S.speed * 3.6); I.Most = WorldSpeed(S.Model().kmh, 3); I.Full = Stations::FullOf(S.holds); I.Order = S.order;
-		I.Earned = S.earned; I.Cost = S.cost; I.Value = Air->ValueOf(S);
-		const auto L = Air->lists.find(S.list);
-		if (L == Air->lists.end()) continue;
-		I.Orders = L->second.orders;
-		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Air->NameOf(O, Scene)));
-		for (const std::string& O : Air->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
+		const rv::Place Here = W.Here();
+		/* The texts only look at the world. */
+		const Dispatch::Scene Scene{const_cast<Economy&>(*W.Money()), const_cast<Stations&>(*W.Stops()), Here};
+		auto Add = [&](uint32 Id, const auto& Fleet, const auto& V, bool bInDepot, int32 Sort) {
+			if (V.company != 1) return;
+			FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
+			I.Id = Id; I.Depot = V.depot; I.Name = Text(V.name); I.Status = Text(Fleet.StatusOf(V, Scene));
+			I.bStopped = V.stopped; I.bInDepot = bInDepot;
+			I.bRoad = Sort == 1; I.bShip = Sort == 2; I.bPlane = Sort == 3;
+			if (const auto L = Fleet.lists.find(V.list); L != Fleet.lists.end()) I.Orders = L->second.orders;
+		};
+		for (const auto& [Id, T] : W.Rail()->trains) Add(Id, *W.Rail(), T, T.state == TrainState::InDepot, 0);
+		if (const Traffic* Road = W.Roads()) for (const auto& [Id, R] : Road->vehicles) Add(Id, *Road, R, R.state == TrainState::InDepot, 1);
+		if (const Ships* Fleet = W.Fleet()) for (const auto& [Id, S] : Fleet->ships) Add(Id, *Fleet, S, !Fleet->Afloat(S), 2);
+		if (const Planes* Air = W.Air()) for (const auto& [Id, S] : Air->planes) Add(Id, *Air, S, !Air->Out(S), 3);
 	}
 	for (const auto& [Id, S] : W.Stops()->all)
 	{
 		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
 		I.Waiting = S.waiting.Amount();
 		I.Id = Id; I.Company = S.company; I.Style = uint8(S.style); I.Name = Text(S.name); I.Place = FVector2D(S.label_x, S.label_y) / 1000;
-		for (const auto& [Kind, R] : S.rated)
-			I.Lines.Add(FString::Printf(TEXT("%s: %lld %s wait, rating %d%%"), UTF8_TO_TCHAR(SpecOf(Kind).name), int64(S.waiting.Amount(Kind)), UTF8_TO_TCHAR(SpecOf(Kind).unit), R.rating / 10));
-		if (S.rated.empty()) I.Lines.Add(TEXT("No train has stopped here yet"));
 	}
 	return Out;
 }

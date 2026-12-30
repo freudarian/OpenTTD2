@@ -28,7 +28,6 @@ void ARvPlayer::OpenSheet(int32 New)
 {
 	if (New == 1001) { ShowMap(!bChart); return; }
 	if (New != RvNoSheet && bUi) CloseUi();
-	if (New && Tool == RvTrain) ChooseTool(RvLook);
 	Sheet = New;
 }
 

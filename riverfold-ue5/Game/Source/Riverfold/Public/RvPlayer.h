@@ -21,7 +21,7 @@ struct FRvKeys;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Station, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music, StationSet, Show };
+enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
 enum ERvSheet { RvNoSheet, RvGame, RvNew };
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
@@ -82,16 +82,8 @@ public:
 	double AirTurn = 0;                ///< Degrees: the direction in which aircraft fly at a new airport.
 	bool bAirMirror = false;           ///< Its terminal lies on the other side.
 	int32 StopSort = 0, Bays = 4;      ///< 0 a railway station, 1 a bus stop, 2 a truck stop, 3 a yard for buses, 4 a yard for trucks.
-	bool bHangar = false;              ///< The depot of the window is an airport with a hangar: its number is that of the airport.
-	bool bShipyard = false;            ///< The depot of the window is a shipyard.
-	bool bYard = false;                ///< The depot of the window stands beside a road.
 	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false, bRow = false;
-	/* The window for trains. The screen fills in where its buttons are. */
-	uint32 Chosen = 0, Depot = 0;      ///< A train, or a depot to buy in.
-	TArray<uint16> Basket;             ///< Models of the new train.
-	int32 ShopPage = 0;
-	int32 Taking = 0;                  ///< 1: the orders of another vehicle are copied, 2: shared. The window asks which one.
-	bool bOrdering = false;            ///< Clicks on stations become orders.
+	uint32 Chosen = 0;                 ///< The vehicle that was looked at last: the camera follows this one.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
 	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false; };
@@ -174,9 +166,6 @@ public:
 	double PaperUntil = 0;
 	FBox2D Window = FBox2D(ForceInit);
 	const FRvTrainInfo* Info(uint32 Id) const;
-	void OpenDepot(uint32 Id, bool bRoad = false, bool bShip = false, bool bAir = false);
-	bool Sent(const rv::Result& R, const TCHAR* Done);
-	bool CommandRoad(const rv::TrafficCommand& What, const TCHAR* Done);
 	FString Message;                   ///< Shown for a few seconds.
 	double MessageTime = 0;
 	bool bGoodNews = false, bShowPanels = false;
@@ -198,7 +187,6 @@ private:
 	void Press(const FRvButton& Button);
 	void PressSheet(const FRvButton& Button);
 	void GoTo(const FVector2D& Place, double Far);
-	bool Command(const rv::TrainCommand& What, const TCHAR* Done);
 	void EndChain();
 	bool BuildDraft();
 	void Tell(const FString& Text, bool bGood);
@@ -268,7 +256,6 @@ private:
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);
 	void DrawCompany(const ARvPlayer& P, float S);
-	void DrawTrains(ARvPlayer& P, float S);
 	void DrawRails(ARvPlayer& P, float S);
 	void DrawNames(ARvPlayer& P, float S);
 	void DrawSheet(ARvPlayer& P, float S);
