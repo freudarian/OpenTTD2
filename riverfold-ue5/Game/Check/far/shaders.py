@@ -5,6 +5,7 @@ S = S.replace(')") TEXT(R"(', '') # A long text in two parts, for the compiler o
 def raw(start):
     i = S.index(start); a = S.index('TEXT(R"(', i) + 8; return S[a:S.index(')")', a)]
 def cpp(t):
+    t = t.replace('[branch] ', '') # The processor does that anyway.
     t = re.sub(r'(?<![\w.])(\d+\.\d*(?:e-?\d+)?|\d+e-?\d+)(?![\w.])', r'\1f', t)
     return t
 out = ['/* Made by shaders.py. */', cpp(raw('* Helpers =')).replace('float3 RvD(FWSVector3 v) { return WSDemote(v); }', '')]
@@ -20,4 +21,4 @@ i = S.index('Ground(TEXT("M_Rail")'); a = S.index('TEXT("float', i) + 6; add('Ra
 add('Field', raw('K(TEXT("M_Field"))'), 'float2 UV = UV0; float3 RGB = VC.xyz;')
 add('Verge', raw('K(TEXT("M_Verge"))').replace('Mask', 'Op'), 'float2 UV = UV0; float3 RGB = VC.xyz;')
 add('Ditch', raw('K(TEXT("M_Ditch"))').replace('Mask', 'Op'), 'float2 UV = UV0;')
-open(sys.argv[2], 'w').write('\n'.join(out) + '\n')
+open(sys.argv[2], 'w').write('\n'.join(out).replace('float RvHash(float2 p) {', 'float RvHash(float2 p) { Hashes++;') + '\n')
