@@ -16,12 +16,12 @@ int main(int count, char **args)
 		for (auto &[id, t] : w.Cities()->list) if (t.people >= 800) {
 			towns++;
 			double quarry = 1e9; for (auto &[n, i] : w.Money()->industries) if (SlotsOf(i.kind).Out(Cargo::Stone) >= 0) quarry = std::min(quarry, (i.site->Middle() - t.Centre()).Length());
-			near6 += quarry < 6000; near8 += quarry < 8000;
+			near6 += quarry < 3000; near8 += quarry < 4000;
 			for (int k = 0; k < 2; k++) { double best = 12000; Cargo what = NOTHING; for (Cargo x : (k ? fine : raw)[climate]) for (auto &[n, i] : w.Money()->industries) if (SlotsOf(i.kind).Out(x) >= 0) if (const double d = (i.site->Middle() - t.Centre()).Length(); d < best) { best = d; what = x; } if (what != NOTHING) { have[k]++; far[k].push_back(best); names[SpecOf(what).name]++; } }
 		}
 		std::printf("climate %d size %d seed %d towns of 800 %d, raw %d, made %d; middle distance", climate, size, seed, towns, have[0], have[1]);
 		for (auto &f : far) { std::sort(f.begin(), f.end()); std::printf(" %.1f km", f.empty() ? 0 : f[f.size() / 2] / 1000); }
 		for (auto &[n, k] : names) std::printf(", %s %d", n.c_str(), k);
-		std::printf("; a quarry within 6 km %d, 8 km %d\n", near6, near8);
+		std::printf("; a quarry within 3 km %d, 4 km %d\n", near6, near8);
 	}
 }

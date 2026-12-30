@@ -33,7 +33,7 @@ void World::GreatMonth(TownData &t)
 			static const Cargo raw[] = {Cargo::Stone, Cargo::Wood, Cargo::Buttons}, fine[] = {Cargo::Planks, Cargo::Steel, Cargo::Copper, Cargo::Kites};
 			auto nearest = [&](const Cargo *from, size_t n) { Cargo best = NOTHING; double far = 12000; for (size_t k = 0; k < n; k++) for (auto &[id, i] : e.industries) if (SlotsOf(i.kind).Out(from[k]) >= 0) if (const double d = (i.site->Middle() - t.Centre()).Length(); d < far) { far = d; best = from[k]; } return best; };
 			g.kind = kind; g.state = 1; g.since = day; g.patron = 0; g.steps = 0; g.carts = 0;
-			g.want[0] = nearest(raw, 3); for (auto &[id, i] : e.industries) if (SlotsOf(i.kind).Out(Cargo::Stone) >= 0 && (i.site->Middle() - t.Centre()).Length() < 6000) g.want[0] = Cargo::Stone; // Stone suits a building best.
+			g.want[0] = nearest(raw, 3); for (auto &[id, i] : e.industries) if (SlotsOf(i.kind).Out(Cargo::Stone) >= 0 && (i.site->Middle() - t.Centre()).Length() < Knob("G_QUARRY", 4) * 1000) g.want[0] = Cargo::Stone; // Stone suits a building best.
 			g.want[1] = nearest(fine, 4);
 			if (g.want[0] == NOTHING) std::swap(g.want[0], g.want[1]);
 			const double size = std::clamp(0.8 + 0.15 * (double(t.people) / GreatOf(kind).people - 1), 0.8, 1.25);
