@@ -147,8 +147,6 @@ struct Trainful {
 	double room = 0, kmh = 1000, running = 0, price = 0;
 	Trainful(Cargo cargo, int32_t year) { for (uint16_t m : BestTrain(cargo, year, cargo == Cargo::People ? 180 : 160)) { const TrainModel &t = TrainModels()[m]; this->room += RoomFor(t, cargo); this->kmh = std::min(this->kmh, double(t.kmh)); this->running += double(t.running); this->price += double(t.price); } }
 };
-/** What was built. Where a new track crosses an older one, that one is divided and its halves get new numbers too: they were there before, and must stay when the plan is given up. */
-bool IsNew(const Network &before, const Edge &e) { return !before.GetEdge(e.id) && !before.Nearest(e.path.At(e.Length() / 2), 0.5, e.kind).edge; }
 /** A railway begins with one train, and passing loops let more follow when many wait. */
 constexpr double MORE_TRAINS = 3, LOOP_PRICE = 120 * K;
 /** The highest price that is wise for a railway, in the prices of the first year. @param train The price of one. @param loves Somebody who loves trains waits longer for the money to come back. */
@@ -164,6 +162,8 @@ int64_t AtFirst(const Economy &e, int64_t cents) { return MulDiv(cents, 1000000,
 bool RichOf(const Economy &e, const Company &c) { return !c.loan && AtFirst(e, c.cash) > 20000 * K; }
 
 } // namespace
+
+bool IsNew(const Network &before, const Edge &e) { return !before.GetEdge(e.id) && !before.Nearest(e.path.At(e.Length() / 2), 0.5, e.kind).edge; }
 
 const char *NameOf(Nature n)
 {
@@ -468,7 +468,8 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		/* A railway is judged as it will be when more trains follow, because its track is most of the price. */
 		const Outlook full = rail && !all ? OutlookOf(line.kind, line.cargo, units, metres, room, kmh, running, pay, MORE_TRAINS) : Outlook{};
 		auto gain = [&] { return std::max(profit / (cost + 600.0 * K), full.profit * learned[size_t(line.kind)] / (cost + (full.count - 1) * (price + LOOP_PRICE) + 600.0 * K)); };
-		auto scored = [&] { return gain() * (nature != r.nature ? 1 : nature >= Nature::Skipper ? 10 : !rail ? 4 : railways ? 8 : 16) * worth; };
+		const double wish = std::any_of(e.subsidies.begin(), e.subsidies.end(), [&](const auto &s) { return !s.second.winner && s.second.kind == line.cargo && ((s.second.from == line.from && s.second.to == line.to) || (line.cargo == Cargo::People && s.second.from == line.to && s.second.to == line.from)); }) ? 1.5 : 1; // Somebody asks for it, and pays more. People ride both ways.
+		auto scored = [&] { return gain() * (nature != r.nature ? 1 : nature >= Nature::Skipper ? 10 : !rail ? 4 : railways ? 8 : 16) * worth * wish; };
 		if (rail && !all) {
 			if (profit <= 0 || cost > double(funds - 600 * K) || scored() * 1.9 < most) return;
 			if (stop = ++asked > (r.part + 1) * WAYS_EACH; stop) return;
