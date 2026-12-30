@@ -215,6 +215,11 @@ Not built in Unreal yet.
 | The loading picture waits for the graphics card at every view | `ARvPlayer::WaitForPrograms`; `-RvNoWait`: as before | `Scripts/dev.sh firststart`, see below |
 | Ten cheaper settings for the low flight, all off (from the models thread) | `RvCosts.cpp`, `ARvWorld::ShadeTrees` | `Scripts/dev.sh cheap NAME`, see [near.md](near.md) |
 | The owner of a server types its commands in the console of the game (from the vehicles thread) | `RvMakers.cpp`, [server.md](server.md), "From inside the game" | row 34 of [connect.md](connect.md) |
+| The land changes its pieces within 3 ms of a frame | `ARvWorld::UpdateLand`, `LandMs`; `-RvNoLandLimit`: as before | the rows "fast flight" and "jump to the far corner"; see below |
+| Light, snow and colours nearer to the chosen pictures, by day (from the models thread) | [look.md](look.md); `-RvOldLook`: the tones of 33 (the materials stay new) | **needs a full `dev.sh assets`**; pictures with `-RvHour`, `-RvSky`, `-RvClouds` |
+| The sun turns in steps smaller than a pixel (from the models thread) | `ARvWorld::SunStepFor`; `-RvSunStep=0`: in every frame, as before | the rows "sun" and "steps" of `dev.sh costs` |
+| A bus or truck whose other stop is gone lets the others in (from the vehicles thread) | rules, `trips.cpp` | the test `traffic` |
+| Eleven tests and tools ran only outside Windows: a line buffer of size 0 | `setvbuf` in the tests | `havoc_wild1` to `8` pass on Windows |
 | A recorded list of programs for the graphics card, if it is still needed | `Game/Config/Windows/WindowsEngine.ini`, `Scripts/dev.sh programs` | see below |
 
 ### The long frame of a first start

@@ -720,7 +720,7 @@ void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
 }
 
 /* The look of the pictures that were chosen ("Warm miniature"): shadows that keep their colours, red that stays red, and walls that are not burnt out. Fitted to them with the sums of Unreal's own tones: Docs/look.md.
- * The nights stay as they were. -RvOldLook: as in version 34. */
+ * The nights stay as they were. -RvOldLook: as in version 33. */
 static bool NewLook() { static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("RvOldLook")); return !bOld; }
 static void SetTones(FPostProcessSettings& S, float Night)
 {
