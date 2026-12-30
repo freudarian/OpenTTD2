@@ -115,10 +115,12 @@ void ARvWorld::UpdateNight(double Lamps)
 				while (A->Where.Num() < Before * 3 / 2) { A->Where.Add(Hidden()); A->Tint.Append({0, 0, 0}); }
 				TArray<FTransform> More;
 				for (int32 i = Before; i < A->Where.Num(); i++) More.Add(A->Where[i]);
+				RvCheckPlaces(PoolPart, More);
 				PoolPart->AddInstances(More, false, true, false);
 			}
 			bool bMoved = Before != A->Where.Num();
 			for (int32 i = 0; i < Before && !bMoved; i++) bMoved = !A->Where[i].Equals(N.Where[i], 0.001);
+			if (bMoved) RvCheckPlaces(PoolPart, A->Where);
 			if (bMoved) PoolPart->BatchUpdateInstancesTransforms(0, A->Where, true, false, true);
 			if (A->Where.Num() && (bMoved || A->Tint != N.Tint)) PoolPart->SetCustomData(0, A->Where.Num() - 1, A->Tint, true);
 			N.Where = MoveTemp(A->Where);

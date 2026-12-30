@@ -180,6 +180,11 @@ struct FRvLater { rv::Noted What; double At = 0; };
 /** What became of a command. In somebody else's game it was only sent: then ok is true, there is no number of a new thing yet, and the end of a line is not known. */
 struct FRvDone : rv::Result { bool bSent = false; uint32 Number = 0; };
 
+/** A place that is broken or far outside of every world: the log names the model and which one of its places it is. Not in Shipping. Call it before places go to the engine. */
+void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const FTransform* Where, int32 Count, int32 First = 0);
+inline void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const TArray<FTransform>& Where) { RvCheckPlaces(Part, Where.GetData(), Where.Num()); }
+/** With -RvSlow: a line for the log and for Saved/slow.txt, which Shipping writes as well. Any thread. */
+void RvSlowSay(const FString& Text);
 /** With -RvSlow the log names what held up the thread of the game for more than 4 ms, and how long each part of it took. */
 struct FRvSlow
 {
@@ -475,6 +480,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Spare;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;
 	UPROPERTY() TArray<TObjectPtr<class UMeshComponent>> Warmers; ///< Only while loading, see RvWarm.cpp.
+	TArray<FTransform> WarmOwn, WarmLast;    ///< For each of them: in its own square, and where it was in the last frame.
 	UPROPERTY() TObjectPtr<URvPatchComponent> PreviewPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;

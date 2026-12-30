@@ -189,6 +189,7 @@ void ARvWorld::UpdateNear(float Delta)
 		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); }
 		Part->ClearInstances();
 		if (Where.IsEmpty()) continue;
+		RvCheckPlaces(Part, Where);
 		Part->AddInstances(Where, false, true, false);
 		Part->SetCustomData(0, Where.Num() - 1, Tint, true);
 	}
@@ -224,12 +225,14 @@ void ARvWorld::UpdateNear(float Delta)
 				const int32 Place = S.Free.Pop(EAllowShrinking::No);
 				Places.Add(Place);
 				for (int32 c = 0; c < 3; c++) Part->SetCustomDataValue(Place, c, Tint[i * 3 + c], false);
+				RvCheckPlaces(Part, &Where[i], 1, Place);
 				Part->UpdateInstanceTransform(Place, Where[i], false, i == Again - 1, true);
 			}
 			if (Again == Where.Num()) continue;
 			TArray<FTransform> More;
 			TArray<float> MoreTint;
 			for (int32 i = Again; i < Where.Num(); i++) { More.Add(Where[i]); MoreTint.Append({Tint[i * 3], Tint[i * 3 + 1], Tint[i * 3 + 2]}); Places.Add(S.Count++); }
+			RvCheckPlaces(Part, More);
 			Part->AddInstances(More, false, true, false);
 			Part->SetCustomData(S.Count - More.Num(), S.Count - 1, MoreTint, true);
 		}
