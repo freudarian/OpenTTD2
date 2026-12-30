@@ -123,3 +123,72 @@ Compare with version 28 on the same map, with no other game or compiler running:
 - Playing together. The company and the player are 1.
 - The journey in the game by itself when nobody touches anything (behind the main menu it does begin), models and sounds of add-ons, and translations: 6,000 sentences are ready in `Languages/english.txt`.
 - `SAVE_VERSION` is still 8. Raise it before the next new field once version 28 is packaged.
+
+# The build after it (version 30)
+
+This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 are small commits of their own that can be taken alone. Joined for 30: playing together (0hgo8s 55714f9cb), the newest models (xop689 a9f79020b) and the whole lines with the real mouse, `-RvLines`, see [bars.md](bars.md) (69k0le 28fce174a). Never built in Unreal.
+
+`Scripts/dev.sh assets` for everything again: `M_ArtBare` is new (no snow on people, animals and goods), `M_Art` is made anew and `M_Shore` changed. There are no new pieces.
+
+## The checks
+
+1. **Alone, everything is as in 29.** Every click now goes through `ARvPlayer::GoOnUi`: buy a vehicle, give it orders, start all trains, change a setting in the menu for the next game, and build a line with a bar.
+2. **Two programs on one computer.** Both write in the same `Saved` folder, so start the second one from a copy of the package. In the first: the menu, "Play together", open the game. In the second: "Play together", join 127.0.0.1. Then in the second:
+   - Start a company: all open windows show it, and the top bar shows its money.
+   - Build a road of three pieces, a stop, a depot, and buy a bus and give it orders, all with the bar. Each click waits for the host, so watch for a step that is lost or done twice.
+   - Shape land with the brush.
+   - Enter opens the chat. Alone it does nothing.
+   - The picture of the whole map: the world goes on, because others are playing.
+   - "Leave this game" brings back the own world, and the host goes on.
+   - Close the first program: the second says so in words, and does not hang.
+3. **Two computers**, later: nobody has tried this yet. The firewall of Windows asks once.
+4. **Far shapes**: `-RvFarTowns` and `-RvFarWorks` are both off. Measure them each alone, and together, above a large town and above a large industry. If they win and look the same from 1,300 m, turn them on.
+5. **Snow**: people, cows and goods have no white backs. Calm banks have ice while snow lies.
+6. **Saved games of version 28** stand in the new list and open. The folder is the same, `Saved/SaveGames/*.riverfold`.
+7. **Own models and sounds of add-ons** ([own-looks.md](own-looks.md)). First `Scripts/dev.sh assets`: `M_ArtOwn` is new, and `M_Art`, `M_ArtBare` and `M_ArtGlass` are made from the same text. Then start with `-RvFresh -RvUse=toy-box`, or choose "Toy box" at "Add-ons" before a new game:
+   - The log says `Riverfold add-ons: 2 models, 2 sounds, 0 files not used`.
+   - Cottages look like a box of blocks with a red roof, and stand with the door to the street. Buses of the model Ladybird look like a toy, in the colour of the company, and drive with their windscreen in front. Both throw a shadow, and their windows are lit in the evening.
+   - A click on a button sounds like wood. That one is a `.wav`. The whistle of a train is the `.ogg`.
+   - Without a picture, but with sound: `-RvNoOwnLooks`. The other way around: `-RvNoOwnSounds`.
+   - Compiler: the risky files are `RvOwn.cpp` (buffers of a mesh, `VorbisAudioInfo.h`) and the lines about Vorbis in `Riverfold.Build.cs`. If only those lines fail, take them away: the game then plays `.wav` only.
+   - Two programs: the host with the toy box, the guest without it (take it out of the folder of the second copy). The guest first sees the usual cottages. At "Play together" it can get the files, and then the cottages change.
+
+8. **From high up** ([high.md](high.md), joined from the models thread at eea31ef7): zoom out slowly over a wood from 300 m to 5 km, and measure the speed at 1, 3 and 10 km. `RvMakeAssets` for all materials. `-RvTreeSquares` is the old way.
+9. **The screen and typing** (joined from the vehicles thread at 53b639829): rows 13 to 15 of [connect.md](connect.md). When nothing can be typed, look first at `GameViewportClientClassName` in `DefaultEngine.ini`.
+10. **Credits** have a button now, in the main menu beside "Language" and in the window "Game" beside the music. Before, only F8 opened them. Every name must be there as a whole.
+11. **Two pictures shortly after each other** with the camera window, four times as large: both must be in the folder. Before, the second one took the name of the first.
+
+## Hitches and memory
+
+The code of the game was read once for work that holds up the picture, and for what only grows. Repaired, each in a commit that can be taken alone:
+
+| Commit | What | How to see it with `-RvSlow` |
+| --- | --- | --- |
+| 045997958 | The look ahead of the bar tools (ten times in a second) runs on a worker | "slow hand" while drawing a road from the bar |
+| 6f9d13198 | The log also names clicks, the player, the windows and new steps | see below |
+| c5c37ac7c | Pictures of the tool windows and buttons of the bars are made on workers | "slow drawing of the windows" when a bar opens for the first time |
+| 295168a92 | Animals and people are looked for on a worker, also when a town builds a street | "traffic" in "slow parts", low flight over towns |
+| 893652aba | Houses more than 12 km away let go of their lists | memory after a flight over the whole region |
+| 24fc2376f | All sounds are read behind the loading screen | no "slow reading of a sound" after the first seconds |
+
+**The frame of about 170 ms while drawing a road** is not explained by one thing that can be measured without Unreal. The rules themselves need 25 ms at most for a click, measured in the container in a world of 8 km, and the look ahead 5 ms. So fly to a town, draw ten pieces of road with `-RvSlow`, and read the lines around each "long frame":
+
+- "slow click: ... waits" is the step of the rules that was still running; "rules" the building itself; "copies" the copy of the world for the picture (`Take`); "shows" what `FollowNetwork` does.
+- "slow look at a new step" is `Adopt` after a normal step.
+- When none of these is there and "render" or "gpu" is high in "long frame", it is the engine: new shaders, or shadows and Lumen after much land changed.
+
+Known, and left as it is, with the reason:
+
+- `ARvWorld::Do` copies the whole moment again after each click (`Take` with `bNew`), on the thread of the game. The answer must be there at once, because the tools go on with it. If "copies" is high, split `Take`: the gates and lamps of all roads (`TakeRoads`) are only needed when `Lanes` changed, and can come with the next step.
+- `ShowLoose` never takes instances away, because the engine then forgets how fast the others move and they get smeared. After a night in a large town the hidden ones stay. If "loose" shows up in "slow parts", take them away in a frame in which the camera jumps.
+- The joints of all monorails are found again when any road is built (`JointsOf` in RvTraffic.cpp). Cheap without many monorails.
+- A window of the library is made by the worker of the rules, but a click makes it at once on the thread of the game. "slow player" tells.
+- A song is read when it begins: "slow beginning of a song". If that is more than some milliseconds, ask for it with `LoadPackageAsync` a few seconds earlier.
+
+**Possible errors of the compiler**, because Epic's pages for them could not be read from here: `FImageUtils::DecompressImage(const void*, int64, FImage&)`, `FImage::ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB)` and `FModuleManager::Get().LoadModule` in RvPlayer.cpp (pictures of the tools, c5c37ac7c).
+
+**Tests without Unreal:** `ui_trial_beside_bus` and so on look ahead on another thread while the world goes on. With ThreadSanitizer (GCC) six lines in world 7 gave no warning. Six lines one after the other in world 5 (`./trial all 5`) still fail for the ship, which finds no way by water: known, with the vehicles thread. Each line alone in world 5 passes.
+
+**The help for a new player** (`-RvNoFirstLine` turns it off, see [first-minutes.md](first-minutes.md)): start a new game with `-RvFresh` or "New game". A strip of paper stands above the build bars, and a gold frame around the button Roads. Follow the sentences with a bus until it earns. Then the last one goes away after a minute, and a new game shows nothing more until "Help with the first line" in "Your choices" is on again. Look whether the strip lies under the windows, and not over the hint of a tool.
+
+**Joined from the models thread** (775aad6ed): `RvMakeAssets` for all pieces, and with `-RvSounds`. New: `RvNature.cpp`, see "Sounds of animals and water" in [near.md](near.md).

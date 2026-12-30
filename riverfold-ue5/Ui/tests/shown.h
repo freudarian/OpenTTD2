@@ -71,6 +71,7 @@ struct Canvas {
 		int w = 0, h = 0;
 		if (p.kind == Element::Kind::Face) { rv::art::FaceArt f; f.parts = p.face->parts; f.colours[0] = rv::art::PaintOf(p.face->colours[0] % 16); f.colours[1] = rv::art::PaintOf(p.face->colours[1] % 16); f.width = w = int(s.w); f.height = h = int(s.h); pixels = rv::art::DrawFace(f); }
 		else if (p.kind == Element::Kind::Graph && sheet) { SizeOf(p, atlas.Scale(), w, h); pixels = atlas.Graph(GraphOf(sheet->parts[size_t(p.part)], look), p.w, p.h)->pixels; }
+		else if (p.kind == Element::Kind::View && sheet && sheet->parts[size_t(p.part)].image) { const Image &m = *sheet->parts[size_t(p.part)].image; w = m.wide; h = m.high; for (uint32_t c : m.pixels) for (int k : {16, 8, 0, 24}) pixels.push_back(uint8_t(c >> k)); }
 		else if (p.kind == Element::Kind::Picture) { const char *folder = std::getenv("RV_PICTURES"); if (folder) if (std::ifstream in(std::string(folder) + "/" + p.name + ".raw", std::ios::binary); in) { pixels.assign((std::istreambuf_iterator<char>(in)), {}); w = 360; h = 270; if (pixels.size() != 360 * 270 * 4) pixels.clear(); } }
 		if (pixels.empty()) { pixels.assign(64, 0); w = h = 4; for (int i = 0; i < 16; i++) { pixels[size_t(i) * 4] = 120; pixels[size_t(i) * 4 + 1] = 150; pixels[size_t(i) * 4 + 2] = 110; pixels[size_t(i) * 4 + 3] = 255; } }
 		canvas.Put(pixels.data(), w, h, s.x + float(x), s.y + float(y), s.w, s.h, s.u * float(w), s.v * float(h), s.uw * float(w), s.vh * float(h), p.alpha);

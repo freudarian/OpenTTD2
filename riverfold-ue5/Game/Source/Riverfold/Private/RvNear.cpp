@@ -1,4 +1,5 @@
 #include "RvNear.h"
+#include "RvEvening.h"
 #include "rvart/head.h"
 #include "rvart/panel.h"
 #include "rvart/roadside.h"
@@ -81,7 +82,7 @@ TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const World& W, const FR
 		for (const auto& [Id, S] : W.Stops()->all) if (S.x == N->x && S.y == N->y) { M->Feasts.Add({N->id, Id, S.company, W.tick}); break; }
 	}
 	M->News = Newest;
-	for (const auto& [Id, S] : W.Signs()) if (!S.own || S.company == 1) M->Signs.Add(S);
+	for (const auto& [Id, S] : W.Signs()) if (!S.own || S.company == RvMe()) M->Signs.Add(S);
 	if (W.Stops()) for (const auto& [Id, S] : W.Stops()->all)
 	{
 		if (S.waiting.packets.empty()) continue;

@@ -12,9 +12,19 @@ New orders, the mouse, money, sizes, dates, and the places of windows. All of it
 6. **The edge.** One `EdgeScroll`. In each picture `Step(...)` gives a direction: x to the right, y ahead. Use it like the arrow keys, times `SpeedsOf().move`. Give `busy` while a button is held, a window is dragged or a menu is open.
 7. **Places of windows** (`frames.h`). One `Frames`. When a window opens: `Where(ask, usual size, screen, boxes of the open windows)`. When the player lets it go: `Put(ask, box, screen, sized)`. When the screen changes: `Inside(box, screen)` for each open one. `Text()` and `Read()` keep it. `Act::frames_back`: `Clear()`, and put the open windows where `Where` says. Sizes are after the scale of the interface.
 
-New `.cpp` files that need a wrapper: `style`, `mouse`, `frames`, `likes`.
+New `.cpp` files that need a wrapper: `style`, `mouse`, `frames`, `likes`, `kept`.
 
 8. **The size of windows** (`Taste::size`, per cent, one of `SIZES`): `RvPaper.cpp` uses it, see [page.md](page.md).
+
+## The screen
+
+`Taste::display`, on the page "Your choices" under "Screen and speed": the whole screen or a window, sharpness (50 to 100 per cent of the points along each side are drawn), detail, soft light, a limit for the pictures per second, waiting for the screen, and the small line with the speed. `RvScreen.cpp` applies what differs from what is set, so with usual choices the numbers of `Config/DefaultEngine.ini` count, and a test always runs with those. Usual is what the game had: the whole screen, 67 per cent, the third level of Unreal, soft light on, no limit, the line with the speed shown. Whether the game stands in a window is kept by Unreal itself (`GameUserSettings.ini`), because Alt and Enter change it too. The key for the light now changes this choice, so it stays after a restart.
+
+**To look at in the real game:** each choice once, and what it gains, at 3440 x 1440. From the whole screen to a window and back. Not known: whether changing the detail makes the game stand still for a moment.
+
+## Kept for other games
+
+Designs for beside a road and faces are small files in `Saved/Kept`, one line each, read at the start (`ReadKept`, `kept.h`) and given to the windows as `Taste::kept`. A click gives `Act::keep`, and `KeepThing` writes or removes the file. The player may copy them to another computer. A scenario is an ordinary saved game named "Scenario ..." after the title of its story: who opens it begins the scenario.
 
 ## For who makes a window
 

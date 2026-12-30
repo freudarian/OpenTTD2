@@ -1,6 +1,6 @@
 # Add-ons
 
-An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, bridges, kinds of track, looks for stations, cargo, names of towns and languages. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt).
+An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, bridges, kinds of track, looks for stations, cargo, names of towns and languages. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt). Models and sounds in files: [own-looks.md](own-looks.md), with [AddOns/toy-box](../AddOns/toy-box/addon.txt) as an example.
 
 ## Writing one
 
@@ -150,6 +150,7 @@ Every town that is large enough builds it, and new maps begin with it. The build
 - Add-ons are chosen before a game and never change while it runs. `UseAddOns(list, problems)` comes before `MapPlan::Make`, and it refuses while a `World` with others exists. `Goods()` is everything that exists now.
 - Numbers stay the same: built-in things first, then the add-ons in their order. When a later version of the game brings more vehicles of its own, a game that was saved before gets them behind those of its add-ons. `Catalog::own` counts the built-in ones that stand in front, and a saved game keeps it. `TrainModels()` and the others hold all of them.
 - A saved game holds the texts and the choices, not the pictures. So it always opens, and a player who joins gets everything with the copy of the game. `Unpack()` calls `UseAddOns` itself. Close the old world before, or it refuses when the add-ons are others.
+- A look of its own without a mesh editor is a proposal: [looks.md](looks.md).
 - For the picture: `Catalog::from[kind][number]` says of each thing which file draws it (`picture`), and which built-in one it is `like`, for when that file is missing. `LikeOf(kind)` does that for houses, industries, bridges and tracks. Say in the window which pictures are missing.
 - `rv/addon_files.h` finds the folders (`AddOnsIn`), and says which files are missing for a game (`Lacking`, with a sentence). A guest can get them from the host: see multiplayer.md.
 - `Preset` is a list with a name. `Gather` finds its texts among those on this computer and says exactly what is missing or older. `PutInOrder` puts what is needed first.

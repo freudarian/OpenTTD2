@@ -43,7 +43,7 @@ void ARvPlayer::ShowUi(rvui::Window Which, uint32 About, uint8 Kind, bool bToggl
 		if (const int32 Is = Panes.IndexOfByPredicate([&](const FPane& P) { return !P.bTool && P.Ask.window == Which && P.Ask.about == About && P.Ask.kind == Kind; }); Is >= 0) { ClosePane(Is); return; }
 	rvui::Ask Next;
 	Next.window = Which; Next.about = About; Next.kind = Kind;
-	Next.company = 1; Next.player = 1;
+	Next.company = RvMe(); Next.player = RvSeat();
 	OpenUi(Next);
 }
 
@@ -57,16 +57,16 @@ void ARvPlayer::AskHere()
 	rvui::Button Where;
 	Where.input.need = rvui::Need::Place;
 	Where.input.question = "What is here? Click on the land";
-	Where.then = [](const rvui::Given& Given) { rvui::Ask From; From.company = 1; From.player = 1; return rvui::Go(rvui::HereAt(From, Given.place)); };
+	Where.then = [](const rvui::Given& Given) { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); return rvui::Go(rvui::HereAt(From, Given.place)); };
 	UiAsked = Where; UiAskedSlot = -1; bUiAsked = true;
-	UiTyped.Empty(); UiNumber = 0; UiArea.clear();
+	UiTyped.Empty(); UiNumber = 0; UiFigures.clear(); UiArea.clear();
 }
 
 void ARvPlayer::WatchWorld()
 {
 	const auto Books = World->Now().Books;
 	if (!Books || bTest) return;
-	auto Come = [this](rvui::Window Which) { rvui::Ask Next; Next.window = Which; Next.company = 1; Next.player = 1; OpenUi(Next, -2); }; // -2: the tool stays in the hand.
+	auto Come = [this](rvui::Window Which) { rvui::Ask Next; Next.window = Which; Next.company = RvMe(); Next.player = RvSeat(); OpenUi(Next, -2); }; // -2: the tool stays in the hand.
 	/* A page of the story that waits. When the player closes it without an answer, it stays in the window with the goals. */
 	if (Books->StoryPage && int64(Books->StoryPage) != SeenStory) Come(rvui::Window::Page);
 	SeenStory = Books->StoryPage;
@@ -133,57 +133,23 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			switch (B.Value)
 			{
 				case 0: World->Loop().Continue(); break; // Straight in when that game lies behind the menu already.
-				case 1: OpenSheet(RvNew); break;
+				case 1: OpenSheet(RvNoSheet); ShowShelf(rvui::Window::NewGame); break;
 				case 2: OpenSheet(RvGame); break;
 				case 3: World->Loop().Quit(); break; // The program closes when the file is written: URvEvening::Look.
 				case 4: World->Loop().Back(); break;
 				case 5: FGenericPlatformMisc::RequestExit(false); break;
 				/* From a game, a picture first: the player may save in that window. */
 				case 6: OpenSheet(RvNoSheet); if (World->Evening->Now.bMenu) ShowUi(rvui::Window::Saves); else World->Evening->Pose([Me = TWeakObjectPtr<ARvPlayer>(this)] { if (Me.IsValid() && !Me->World->IsGone()) Me->ShowUi(rvui::Window::Saves); }); break;
+				case 7: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Play); break;
+				case 8: World->Loop().Leave(); break; // Back to the own newest game, in the menu.
 				case 9: OpenSheet(RvNoSheet); CloseUi(); PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); break;
 				case 10: ShowShelf(rvui::Window::Languages); break;
 				case 11: ShowShelf(rvui::Window::AddOns); break;      // This one and the next are for the next game.
 				case 12: ShowShelf(rvui::Window::Settings); break;
+				case 13: bCredits = !bCredits; break;
 				default: break;
 			}
 			break;
-		case ERvAct::NewSet:
-		{
-			const int32 Is = B.Value & 0xFFFFF;
-			switch (B.Value >> 20)
-			{
-				case 0: Fresh.Size = Is; break;
-				case 1: Fresh.Relief = Is; break;
-				case 2: Fresh.Climate = Is; break;
-				case 3: Fresh.Year = FMath::Clamp(Is, 1850, 2050); break;
-				case 4: Fresh.Rivals = FMath::Clamp(Is, 0, 7); break;
-				case 5: Fresh.Skill = Is; break;
-				case 6: Fresh.bCreative = Is != 0; break;
-				default: Fresh.Seed = FMath::RandRange(1, 99999);
-			}
-			/* The window with all rules may be open beside it. */
-			ShelfRules(true);
-			for (int32 i = 0; i < Panes.Num(); i++) if (Panes[i].bShelf) SendUi(i);
-			break;
-		}
-		case ERvAct::NewStart:
-		{
-			rvui::NewWorld Next;
-			Next.map.seed = uint32(Fresh.Seed);
-			Next.map.width = Next.map.depth = Fresh.Size;
-			Next.map.climate = rv::Climate(FMath::Clamp(Fresh.Climate, 0, 3));
-			Next.map.relief = rv::Relief(FMath::Clamp(Fresh.Relief, 0, 3));
-			Next.map.first_year = Fresh.Year;
-			/* The rules and add-ons that were chosen beside this window. */
-			ShelfRules(true);
-			Next.settings = RvShelf().settings; Next.towns = RvShelf().towns; Next.addons = RvChosenAddOns();
-			Next.settings[Setting::Rivals] = Fresh.Rivals;
-			Next.settings[Setting::RivalSkill] = Fresh.Skill;
-			Next.settings[Setting::Creative] = Fresh.bCreative;
-			OpenSheet(RvNoSheet);
-			World->Loop().New(std::move(Next));
-			break;
-		}
 		case ERvAct::Loud:
 			if ((B.Value & 15) == 6) { GRvTaste.music_loud = FMath::Clamp(B.Value >> 4, 0, 10); GRvTaste.mute = false; }
 			else if ((B.Value & 15) == 7) GRvTaste.music = !GRvTaste.music;
@@ -250,7 +216,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	if (P.bMenu)
 	{
 		/* The main menu, over the world that goes on behind it. */
-		const float Mw = 360 * S, Mh = 428 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
+		const float Mw = 360 * S, Mh = 466 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
 		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 		PaperBox(Mx, My, Mw, Mh);
 		WriteText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
@@ -262,16 +228,18 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 			{TEXT("Back to the game"), 4, Can.can_go_back},
 			{TEXT("New game"), 1, true},
 			{TEXT("Saved games"), 6, true},
+			{TEXT("Play together"), 7, true},
 			{TEXT("Sound, music and choices"), 2, true},
-			{TEXT("Save and quit"), 3, true},
-			{TEXT("Quit without saving"), 5, true},
+			{Can.guest ? TEXT("Leave this game") : TEXT("Save and quit"), Can.guest ? 8 : 3, true},
+			{Can.guest ? TEXT("Quit") : TEXT("Quit without saving"), Can.guest ? 3 : 5, true},
 			{TEXT("Language"), 10, true}};
 		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Lines)); i++)
 		{
 			float Bx = Mx + 28 * S;
-			const float By = My + (88 + i * 38 + (i >= 5 ? 12 : 0) + (i >= 7 ? 8 : 0)) * S;
+			const float By = My + (88 + i * 38 + (i >= 6 ? 12 : 0) + (i >= 8 ? 8 : 0)) * S;
 			if (Lines[i].Value == 10) { Icon(int32(art::Icon::Language), Bx, By + 2 * S, 26 * S); Bx += 32 * S; } // Also for who cannot read the word.
 			Button(P, Lines[i].Text, Bx, By, S * 1.25f, ERvAct::Menu, Lines[i].Value, Lines[i].Value == 10 && P.Shows(rvui::Window::Languages), Lines[i].bCan);
+			if (Lines[i].Value == 10) Button(P, TEXT("Credits"), Bx, By, S * 1.25f, ERvAct::Menu, 13, P.bCredits, true);
 		}
 		return;
 	}
@@ -320,7 +288,7 @@ void ARvHud::DrawNames(ARvPlayer& P, float S)
 	if (GRvTaste.tags[size_t(rvui::Tag::Towns)]) for (const FRvTownInfo& T : Now.Books->Towns)
 		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); Far > 350 && Far < 5000 + T.People * 14.0) Name(RvAsIs(T.Name + TEXT("  ") + RvStyled(Count(T.People))), T.Place, 45, S, GRvInks.OnTip, ERvAct::Town, T.Id);
 	if (GRvTaste.tags[size_t(rvui::Tag::Stations)]) for (const FRvStationInfo& T : Now.Infos->Stations)
-		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); T.Company == 1 && Far > 120 && Far < 4500) Name(T.Name, T.Place, 22, 0.95f * S, GoldTip, ERvAct::Station, T.Id);
+		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); T.Company == RvMe() && Far > 120 && Far < 4500) Name(T.Name, T.Place, 22, 0.95f * S, GoldTip, ERvAct::Station, T.Id);
 }
 
 void ARvHud::DrawSheet(ARvPlayer& P, float S)
@@ -342,48 +310,6 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 
 	switch (P.Sheet)
 	{
-		case RvNew:
-		{
-			Open(TEXT("New game"), 360);
-			auto Row = [&](const TCHAR* Title, int32 Field, int32 Now, std::initializer_list<TPair<const TCHAR*, int32>> Picks) {
-				Say(Title, Ink);
-				float Bx = X + 110 * S;
-				for (const auto& [Name, Is] : Picks) Button(P, Name, Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | Is, Now == Is, true);
-				Y += 30 * S;
-			};
-			auto Count = [&](const TCHAR* Title, int32 Field, int32 Now, int32 Step, const FString& Shown) {
-				Say(Title, Ink);
-				float Bx = X + 110 * S;
-				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | FMath::Max(0, Now - Step), false, true);
-				WriteText(Shown, Gold, Bx + 6 * S, Y, Font, S);
-				Bx += 60 * S;
-				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | (Now + Step), false, true);
-				Y += 30 * S;
-			};
-			Row(TEXT("Size"), 0, P.Fresh.Size, {{TEXT("4 km"), 4}, {TEXT("8 km"), 8}, {TEXT("16 km"), 16}, {TEXT("32 km"), 32}});
-			Row(TEXT("Land"), 1, P.Fresh.Relief, {{TEXT("Flat"), 0}, {TEXT("Hills"), 1}, {TEXT("Mountains"), 2}, {TEXT("High mountains"), 3}});
-			Row(TEXT("Climate"), 2, P.Fresh.Climate, {{TEXT("Mild"), 0}, {TEXT("North, with snow"), 1}, {TEXT("South, with desert"), 2}, {TEXT("Toy land"), 3}});
-			Count(TEXT("Start year"), 3, P.Fresh.Year, 10, FString::FromInt(P.Fresh.Year));
-			Count(TEXT("Rivals"), 4, P.Fresh.Rivals, 1, FString::FromInt(P.Fresh.Rivals));
-			Row(TEXT("Rivals are"), 5, P.Fresh.Skill, {{TEXT("Easy"), 0}, {TEXT("Normal"), 1}, {TEXT("Hard"), 2}});
-			Row(TEXT("Money"), 6, P.Fresh.bCreative ? 1 : 0, {{TEXT("Counts"), 0}, {TEXT("Free building"), 1}});
-			{
-				Say(TEXT("More"), Ink);
-				float Mx = X + 110 * S;
-				const int32 Count = RvAddOnCount();
-				Button(P, Count ? FString::Printf(TEXT("Add-ons: %d"), Count) : FString(TEXT("Add-ons")), Mx, Y - 3 * S, S, ERvAct::Menu, 11, P.Shows(rvui::Window::AddOns), true);
-				Button(P, TEXT("All rules"), Mx, Y - 3 * S, S, ERvAct::Menu, 12, P.Shows(rvui::Window::Settings), true);
-				Y += 30 * S;
-			}
-			Say(FString::Printf(TEXT("World number %d"), P.Fresh.Seed), Ink);
-			float Bx = X + 170 * S;
-			Button(P, TEXT("Another"), Bx, Y - 3 * S, S, ERvAct::NewSet, 7 << 20, false, true);
-			Y += 40 * S;
-			float Sx = X;
-			Button(P, TEXT("Start"), Sx, Y, S * 1.25f, ERvAct::NewStart, 0, true, true);
-			WriteText(P.Fresh.Size >= 32 ? TEXT("A large world takes a while to make.") : TEXT(""), Dim, Sx + 10 * S, Y + 6 * S, Font, 0.9f * S);
-			break;
-		}
 		case RvGame:
 		{
 			Open(TEXT("Game"), 492);
@@ -414,6 +340,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvTaste.music_loud + 1) << 4, false, GRvTaste.music_loud < 10);
 				Button(P, GRvTaste.music ? TEXT("On") : TEXT("Off"), Bx, Y - 3 * S, S, ERvAct::Loud, 7, GRvTaste.music, true);
 				Button(P, TEXT("Next song"), Bx, Y - 3 * S, S, ERvAct::Loud, 8, false, GRvTaste.music);
+				Button(P, TEXT("Credits"), Bx, Y - 3 * S, S, ERvAct::Menu, 13, P.bCredits, true);
 				Y += 30 * S;
 			}
 			Y += 10 * S;
@@ -440,7 +367,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Say(TEXT("Saved games"), Gold, 0, 1.05f);
 			float Sx = X + 170 * S;
 			Button(P, TEXT("Save now"), Sx, Y - 3 * S, S, ERvAct::SaveNew, 0, false, true);
-			Button(P, TEXT("New game"), Sx, Y - 3 * S, S, ERvAct::Sheet, RvNew, false, true);
+			Button(P, TEXT("New game"), Sx, Y - 3 * S, S, ERvAct::Menu, 1, false, true);
 			Button(P, TEXT("Main menu"), Sx, Y - 3 * S, S, ERvAct::Menu, 9, false, true);
 			Button(P, TEXT("All saved games"), Sx, Y - 3 * S, S, ERvAct::Menu, 6, false, true);
 			Y += 30 * S;
@@ -512,7 +439,7 @@ void ARvPlayer::ShootSheets(float Delta)
 				ShowUi(rvui::Window::Company);
 				break;
 			}
-			case 1: if (FParse::Param(FCommandLine::Get(), TEXT("RvFresh"))) OpenSheet(RvNew); else ShowUi(rvui::Window::Towns); break;
+			case 1: if (FParse::Param(FCommandLine::Get(), TEXT("RvFresh"))) ShowShelf(rvui::Window::NewGame); else ShowUi(rvui::Window::Towns); break;
 			case 2: if (Books && Books->Towns.Num()) ShowUi(rvui::Window::Town, Books->Towns[0].Id); break;
 			case 3: ShowUi(rvui::Window::Industries); break;
 			case 4:
@@ -574,7 +501,7 @@ void ARvPlayer::ShootSheets(float Delta)
 			rvui::Ask Orders;
 			Orders.window = rvui::Window::Orders;
 			if (World->Now().Fleet.Num()) { Orders.kind = uint8(rvui::Kind::Train); Orders.about = World->Now().Fleet[0].Id; }
-			else for (const FRvRoadView& V : World->Now().Wheels) if (!V.bCar && V.Company == 1) { Orders.kind = uint8(rvui::Kind::Road); Orders.about = V.Id; break; }
+			else for (const FRvRoadView& V : World->Now().Wheels) if (!V.bCar && V.Company == RvMe()) { Orders.kind = uint8(rvui::Kind::Road); Orders.about = V.Id; break; }
 			OpenUi(Orders, -2);
 			if (Shot >= 6) { rvui::Ask Add = Orders; Add.window = rvui::Window::AddOrders; Add.other = 1; OpenUi(Add, -2); }
 		}
@@ -611,9 +538,9 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	const rvui::Taste& T = GRvTaste;
 	const rvui::OwnSong* Own = rvui::OwnOf(T, T.song);
 	const bool bPlays = T.music && T.song >= 0 && (Own || T.song < int32(All.size()));
-	/* Names from a file of the player are a stranger's words: drawn as plain text, as everything here. */
-	const FString Name = !bPlays ? FString() : Own ? FString(UTF8_TO_TCHAR(Own->title.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Name().c_str()));
-	const FString Artist = !bPlays ? FString() : Own ? FString(UTF8_TO_TCHAR(Own->artist.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Artist().c_str()));
+	/* Names from a file of the player are a stranger's words: drawn as plain text, as everything here. No name of a song is translated. */
+	const FString Name = !bPlays ? FString() : RvAsIs(Own ? FString(UTF8_TO_TCHAR(Own->title.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Name().c_str())));
+	const FString Artist = !bPlays ? FString() : RvAsIs(Own ? FString(UTF8_TO_TCHAR(Own->artist.c_str())) : FString(UTF8_TO_TCHAR(All[T.song].Artist().c_str())));
 	const int32 Mine = T.mine ? T.mine->Count() : 0;
 	const float Edge = 12 * S;
 	if (!P.bMusic)
@@ -628,7 +555,7 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 			PaperBox(X - Tw - 22 * S, Y - 4 * S, Tw + 18 * S, 42 * S);
 			WriteText(P.SongShown, Ink, X - Tw - 13 * S, Y + 8 * S, Font, 0.95f * S);
 		}
-		IconButton(P, int32(T.mute || !T.music ? art::Icon::Mute : art::Icon::Music), bPlays ? TEXT("Music: ") + Name : FString(TEXT("Music")), X, Y, S, ERvAct::Music, 7, false, true);
+		IconButton(P, int32(T.mute || !T.music ? art::Icon::Mute : art::Icon::Music), bPlays ? RvSay(TEXT("Music")) + TEXT(": ") + Name : FString(TEXT("Music")), X, Y, S, ERvAct::Music, 7, false, true);
 		return;
 	}
 	/* Beside the bar with tools where the screen is wide, above it where it is not. */

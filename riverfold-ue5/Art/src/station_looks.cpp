@@ -229,7 +229,11 @@ void GlassHall(Shape &s)
 			if (door(y0 + .01, y1 - .01, (t0 + t1) / 2)) continue;
 			/* Sheets of the roof change: glass, and warm wood that gives shade above. */
 			const bool shade = k >= 6 && (k + i) % 3 != 0;
-			const Paint p = shade ? Vary(Larch, r, .06) : Vary((i * 7 + half * 3 + k * 5) % 9 < 2 ? Sky : Clear, r, .13);
+			/* A wave of coloured glass runs through the front, in the colour of the station and in amber. */
+			const double wave = 2.4 + 1.5 * std::sin((i * 2 + half) * .66);
+			const int over = k - static_cast<int>(std::floor(wave));
+			const Paint stained = Made(Surface::Glass, 0xFFFFFF, .12, true), amber = Made(Surface::Glass, 0xE9B45C, .12), rose = Made(Surface::Glass, 0xDDA58E, .12);
+			const Paint p = shade ? Vary(Larch, r, .06) : over == 0 ? stained.Times(1 + r.Around(.12)) : over == 1 ? Vary(amber, r, .10) : over == 2 && (i + half) % 2 ? Vary(rose, r, .10) : Vary((i * 7 + half * 3 + k * 5) % 9 < 2 ? Sky : Clear, r, .13);
 			for (int f = 0; f < FINE; f++) strip(t0 + (t1 - t0) * f / FINE, t0 + (t1 - t0) * (f + 1) / FINE, y0, y1, shade ? .02 : 0, p);
 			if (shade) for (int b = 0; b < 4; b++) { const double w = (y1 - y0 - .1) / 4, a = y0 + .05 + b * w; for (int f = 0; f < FINE; f++) strip(t0 + (t1 - t0) * (f + .05) / FINE, t0 + (t1 - t0) * (f + 1) / FINE, a + .015, a + w - .015, .05, Vary(Larch, r, .08)); }
 		}

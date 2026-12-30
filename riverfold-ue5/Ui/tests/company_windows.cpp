@@ -1,5 +1,6 @@
 // Riverfold: tests of the windows for companies.
 #include "look.h"
+#include "rvui/kept.h"
 #include "rvui/company.h"
 #ifdef FACES
 #include "rvart/face.h"
@@ -17,6 +18,17 @@ static std::string Click(World &w, Ask &ask, const Act &a)
 	return "";
 }
 
+/** Somebody who has kept two faces. */
+static Ask WithFaces(Ask ask)
+{
+	auto kept = std::make_shared<Album>();
+	kept->faces = {{"Ida of the north", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}}, {"Old Tom", {90, 81, 72, 63, 54, 45, 36, 27, 18, 9}}};
+	Taste taste;
+	taste.kept = kept;
+	ask.taste = std::make_shared<const Taste>(taste);
+	return ask;
+}
+
 static void TestLook()
 {
 	/* RV_YEARS: longer, for pictures. */
@@ -28,7 +40,7 @@ static void TestLook()
 	struct Case { const char *name; Ask ask; };
 	std::vector<Case> all = {
 		{"company", For(Window::Company, me)}, {"company-rating", For(Window::Company, me, 0, 1)}, {"company-colours", For(Window::Company, me, 0, 2)}, {"company-other", For(Window::Company, me, other)}, {"company-other-rating", For(Window::Company, me, other, 2)},
-		{"face", For(Window::FaceMaker, me)}, {"books", For(Window::Books, me)}, {"books-other", For(Window::Books, me, other)}, {"subsidies", For(Window::Subsidies, me)}, {"league", For(Window::League, me)}, {"final", For(Window::Final, me)}, {"final-gone", For(Window::Final, 99)},
+		{"face", For(Window::FaceMaker, me)}, {"face-kept", WithFaces(For(Window::FaceMaker, me))}, {"books", For(Window::Books, me)}, {"books-other", For(Window::Books, me, other)}, {"subsidies", For(Window::Subsidies, me)}, {"league", For(Window::League, me)}, {"final", For(Window::Final, me)}, {"final-gone", For(Window::Final, 99)},
 	};
 	for (int i = 0; i < int(GraphTab::COUNT); i++) all.push_back({"graphs", For(Window::Graphs, me, 0, i)});
 	for (int i = 1; i <= ROWS; i++) { Ask a = For(Window::Books, me); a.other = uint32_t(i); a.count = 6; all.push_back({"books-row", a}); }

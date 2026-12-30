@@ -123,7 +123,7 @@ void ARvHud::EndPaper()
 rvui::PageLook ARvHud::PaperLook() const
 {
 	rvui::PageLook Like;
-	Like.own = 1;
+	Like.own = RvMe();
 	Like.paint = [](uint8_t Company) { return Company <= 1 ? 0 : (Company - 1) % 16; };
 	if (!RvIsEnglish()) Like.say = [](const std::string& Text) { return RvSpoken(Text); };
 	return Like;
@@ -240,7 +240,7 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 			case rvui::Element::Kind::Face: if (Piece.face) Show(FacePicture(*Piece.face, Each.w < 60)); break;
 			case rvui::Element::Kind::Picture:
 				/* Without a file of that name: the icon of the button, large. */
-				if (!Show(Choice(Piece.name))) if (const int32 Which = RvIconNumber(Piece.text.c_str()); Which >= 0 && Each.vh > 0.99f) { const float Side = FMath::Min(Each.h * 0.8f, 64 * float(Look->Unit)); Icon(Which, X + (Each.w - Side) / 2, Y + (Each.h - Side) / 2, Side, Piece.alpha); }
+				if (bool bComes = false; !Show(Choice(Piece.name, bComes)) && !bComes) if (const int32 Which = RvIconNumber(Piece.text.c_str()); Which >= 0 && Each.vh > 0.99f) { const float Side = FMath::Min(Each.h * 0.8f, 64 * float(Look->Unit)); Icon(Which, X + (Each.w - Side) / 2, Y + (Each.h - Side) / 2, Side, Piece.alpha); }
 				break;
 			case rvui::Element::Kind::Story:
 			{
@@ -308,7 +308,9 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	FVector2D ToolPlace(Canvas->ClipX - W - 14 * S, 110 * S);
 	for (const ARvPlayer::FPane& Each : P.Panes) if (Each.bBar && Each.At.X >= 0) ToolPlace = FVector2D(FMath::Max(6.0 * S, Each.At.X - W - 8 * S), Each.At.Y);
 	const bool bNew = Pane.At.X < 0 && Pane.At.Y < 0;
-	if (bNew) Pane.At = Pane.bShelf && P.Sheet == RvNew ? FVector2D(668 * S, Roof) /* Beside the window for a new game. */ : Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, Roof + (Slot % 5) * 36 * S);
+	/* The rules and the add-ons of the next game stand beside the window that begins it. */
+	const ARvPlayer::FPane* Start = P.Panes.FindByPredicate([&](const ARvPlayer::FPane& Each) { return Each.bShelf && Each.Ask.window == rvui::Window::NewGame && Each.Slot != Slot && Each.At.X >= 0; });
+	if (bNew) Pane.At = Pane.bShelf && Start ? FVector2D(FMath::Max(6.0 * S, FMath::Min(Start->At.X + W + 10 * S, Canvas->ClipX - W - 6 * S)), Start->At.Y) : Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, Roof + (Slot % 5) * 36 * S);
 
 	APlayerController* PC = GetOwningPlayerController();
 	float Mx = -1, My = -1;
@@ -399,7 +401,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	if (bPulls)
 	{
 		const rvui::Hit* Hit = P.UiSlideHit >= 0 && P.UiSlideHit < int32(Page.hits.size()) ? &Page.hits[P.UiSlideHit] : nullptr;
-		if (!Hit || (Hit->what != rvui::Hit::What::Slide && Hit->what != rvui::Hit::What::Pan)) P.UiSlides = -1;
+		if (!Hit || (Hit->what != rvui::Hit::What::Slide && Hit->what != rvui::Hit::What::Pan) || Hit->id != P.UiSlideId || Hit->row != P.UiSlideRow) P.UiSlides = -1; // The window changed: another bar lies there now.
 		else if (Hit->what == rvui::Hit::What::Pan) { Pane.Scroll = Page.PanTo(*Hit, Here.Y); if (!bDown) P.UiSlides = -1; }
 		else if (Hit->button)
 		{
@@ -412,7 +414,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	else if (bFree && !bCovered && bDown && !P.bUiHeld && Key.Hover >= 0 && Page.hits[Key.Hover].enabled)
 	{
 		const rvui::Hit& Hit = Page.hits[Key.Hover];
-		if (Hit.what == rvui::Hit::What::Slide || Hit.what == rvui::Hit::What::Pan) { P.UiSlides = Slot; P.UiSlideHit = Key.Hover; P.UiSlideNumber = Hit.what == rvui::Hit::What::Slide ? Page.SlideTo(Hit, Here.X) - 1 : 0; } // Another number than now: the next frame does it.
+		if (Hit.what == rvui::Hit::What::Slide || Hit.what == rvui::Hit::What::Pan) { P.UiSlides = Slot; P.UiSlideHit = Key.Hover; P.UiSlideId = Hit.id; P.UiSlideRow = Hit.row; P.UiSlideNumber = Hit.what == rvui::Hit::What::Slide ? Page.SlideTo(Hit, Here.X) - 1 : 0; } // Another number than now: the next frame does it.
 	}
 
 	/* Where the mouse finds what. The last one that fits counts, as in the page. */

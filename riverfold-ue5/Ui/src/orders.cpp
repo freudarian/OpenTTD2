@@ -613,10 +613,13 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 	auto look = [&](OrderKind what_kind, uint32_t id, double away, double reach) { if (away / reach >= least) return; least = away / reach; best = NewStop(ask, kind, id); if (what_kind != OrderKind::Station) { best = {}; best.kind = what_kind; best.target = id; } any = true; };
 	const LayoutPtr plan = w.Stops()->Plan();
 	uint32_t berth = 0;
+	const uint32_t part = PartAt(*plan, h.at, 4);
 	for (auto &[id, b] : plan->berths) {
 		if (b.line.empty() || (b.line.front() - h.at).Length() > large + 1500 || !all.StopsAt(*u, b.kind)) continue;
 		const double before = least;
-		look(OrderKind::Station, b.station, b.Distance(h.at), large);
+		/* Its building, its platforms, its bays and the whole airfield are the station too. */
+		const double away = part && plan->slabs.contains(part) && plan->slabs.at(part).station == b.station ? std::min(b.Distance(h.at), 5.0) : b.Distance(h.at);
+		look(OrderKind::Station, b.station, away, large);
 		if (least < before) berth = id;
 	}
 	const double stop = least;

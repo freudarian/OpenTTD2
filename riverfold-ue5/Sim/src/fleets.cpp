@@ -241,8 +241,7 @@ template <> Answer Planes::Run(uint8_t company, const DropPoint &c, Scene &)
 }
 template <> Answer Planes::Run(uint8_t company, const NameMark &c, Scene &)
 {
-	std::string name = c.name.substr(0, 40);
-	std::erase_if(name, [](char x) { return uint8_t(x) < 32; });
+	const std::string name = ShortText(c.name, 40);
 	if (name.empty()) return No("Give it a name.");
 	auto p = this->points.find(c.id);
 	if (p == this->points.end() || p->second.company != company) return No("This is not yours.");

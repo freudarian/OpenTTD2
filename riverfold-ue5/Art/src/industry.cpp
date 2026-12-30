@@ -60,7 +60,12 @@ void Repaint(Colours &c, const WorksArt &works, Random &r)
 	const V3 iron = pick({0x3F7466, 0xA8483A, 0x46708A, 0xD9A33A, 0x55685C, 0x7A4A3A, 0x3F6F4A, 0x8C979F, 0xC2622E, 0x5A5F78});
 	if (IsToy(style)) return;
 	if (style != Style::Port && style != Style::Site) c.steel = iron;
-	if (style == Style::Bank) return;
+	if (style == Style::Bank) {
+		/* Stone of the land: pale, warm in the dry south, lime in the jungle and sugar in the toy world. */
+		c.wall = works.clime == Clime::Toy ? pick({0xF6BBD0, 0xC4ECE4, 0xFBE3A0, 0xD9CAF6}) : works.clime == Clime::Hot ? (works.dry ? pick({0xE9C99A, 0xE2B98A, 0xF0DDB4}) : pick({0xF1EADA, 0xBFE0D4, 0xF3CFA8})) : pick({0xEADFC8, 0xE3D3B4, 0xDCD6C8, 0xE6C9B4, 0xCFD6CC});
+		c.second = c.wall;
+		return;
+	}
 	const bool dark = style == Style::Power || style == Style::Steel || style == Style::Ore || style == Style::Mine;
 	if (c.hall == Walls::Brick) c.wall = dark ? pick({0xC4694A, 0xB5654A, 0xA9583F, 0x9E5A48, 0xD08A5C, 0xC9A27A, 0x8E6A5C, 0xBFA58C}) : pick({0xC4694A, 0xD8A06A, 0xC87B4E, 0xF0DDB4, 0xB0563E, 0xDDB07C, 0xA85A44, 0xC98A62, 0xC9CDBE, 0xB9684C});
 	const V3 board = pick({0xB4452F, 0x8F5A38, 0x5D7A5A, 0xCDB894, 0x6E8FA6, 0xE8D7B0, 0xD9A441, 0x7E8A78, 0xF1EADA, 0xA9BF9A, 0x9A7352});
@@ -417,6 +422,258 @@ public:
 		}
 	}
 
+	/* ---- Surroundings of industries that would be bare otherwise. Only when every industry is different. ---- */
+
+	double steep = 1.5; ///< Most that the land may lie above or below the part.
+	/** Places a small thing where it has room, on the land. `f` lies on the ground of part `p`, and with `own` it may touch that part. */
+	bool Put(const WorksPart &p, int piece, Frame f, double room, V3 tint = {1, 1, 1}, double scale = 1, V3 stretch = {1, 1, 1}, bool own = false)
+	{
+		if (!this->Free(f.o, room, own ? &p : nullptr)) return false;
+		if (std::any_of(this->busy.begin(), this->busy.end(), [&](const auto &q) { return Len(V3{q.first.x - f.o.x, q.first.y - f.o.y, 0}) < q.second + room; })) return false;
+		const double up = f.o.z - p.at.z;
+		if (this->works.ground) { const double g = this->works.ground(f.o.x, f.o.y); if (std::abs(g - p.at.z) > this->steep) return false; f.o.z = g + up; }
+		this->busy.push_back({f.o, room});
+		this->Add(piece, f, tint, stretch, scale);
+		return true;
+	}
+
+	/** What stands around a site: a hedge, pickets or a wall of clay. It leaves room for paths. */
+	void Border(const WorksPart &p, const Frame &f, V3 a, V3 b)
+	{
+		const bool toy = this->works.clime == Clime::Toy, wall = this->Dry();
+		const double unit = wall ? 3.0 : 1.5, length = Len(b - a);
+		const int count = std::max(1, static_cast<int>(std::lround(length / unit)));
+		const V3 way = Norm(b - a);
+		Frame along = f;
+		along.y = f.Way(way); along.x = Cross(along.y, f.z);
+		const std::vector<std::pair<V3, double>> before = this->busy; // Its own parts stand close together.
+		std::vector<std::pair<V3, double>> after = before;
+		for (int i = 0; i < count; i++) {
+			along.o = f.At(a + way * ((i + .5) * length / count));
+			this->busy = before;
+			if (this->Put(p, wall ? piece::MUD_WALL : toy ? piece::PICKETS : piece::HEDGE, along, wall ? .5 : .35, wall ? this->clay : toy ? this->c.second : V3{1, 1, 1}, 1, {1, length / count / unit, wall ? .75 : 1})) after.push_back(this->busy.back());
+		}
+		this->busy = after;
+	}
+
+	void Flag(const WorksPart &p, const Frame &f)
+	{
+		constexpr uint32_t ALL[] = {0xD9483B, 0x2F6FA8, 0x3E8E6A, 0xE0A030};
+		const V3 tint = Rgb(ALL[this->r.Below(4)]);
+		const double yaw = this->r.In(-.6, .6), phase = this->r.In(0, 9);
+		if (!this->Put(p, piece::FLAG_POLE, f, .3)) return;
+		const Frame top = this->out.still.back().frame;
+		this->out.moving.push_back({Mover::Way::Swing, {piece::FLAG, top.Moved({0, 0, 5.85}).Turned(yaw), 1, tint, {1, 1, 1}}, .22, .25, phase, 0});
+	}
+
+	/** A square before a bank, a garden beside it, and money at its back door. */
+	void BankSquare(const WorksPart &p)
+	{
+		const Frame f = FrameOf(p);
+		const bool toy = this->works.clime == Clime::Toy;
+		const double w = p.width / 2 + 2.6, front = -p.depth / 2, back = p.depth / 2 + 2.6;
+		/* The strong boxes stand beside a side door. */
+		for (const Placement &q : this->out.still) if (q.piece == piece::PAVING && Dot(q.frame.o - f.o, f.y) > front) {
+			const Frame door = q.frame;
+			this->busy.push_back({door.o, 1.5});
+			this->Add(piece::HAND_TRUCK, door.Moved({.35, .55, .05}).Turned(.4)); this->Add(piece::STRONG_BOX, door.Moved({-.4, -.45, .05}).Turned(.2)); this->Add(piece::STRONG_BOX, door.Moved({-.35, -.42, .52}).Turned(-.15));
+			break;
+		}
+		for (double k : {-1.0, 1.0}) this->Border(p, f, {k * w, front + .4, 0}, {k * w, back, 0});
+		this->Border(p, f, {-w, back, 0}, {w, back, 0});
+		/* Stones up to the steps. */
+		const int across = std::max(3, static_cast<int>(w));
+		for (int i = 0; i < across; i++) for (int n = 0; n < 2; n++) {
+			Frame at = f.Moved({(i - (across - 1) / 2.0) * 2.0, front - 1.0 - 2.0 * n, .02});
+			if (this->works.ground) { const double g = this->works.ground(at.o.x, at.o.y); if (std::abs(g - p.at.z) > 1.5) continue; at.o.z = g + .02; }
+			this->Add(piece::PAVING, at);
+		}
+		const double line = front - 2.4;
+		this->busy.push_back({f.At({0, line, 0}), 2.6}); // The way in stays free.
+		const int pick = this->r.Below(4);
+		for (double k : {-1.0, 1.0}) {
+			const Frame corner = f.Moved({k * (w - 2.4), line + .4, .06});
+			if (pick == 0) this->Put(p, piece::ROUND_BENCH, corner, 1.3);
+			else if (pick == 1 && k > 0) this->Put(p, piece::STATUE, corner.Turned(-Pi / 2), 1.6, {1, 1, 1}, .85);
+			else if (pick == 2 && k > 0) this->Put(p, piece::AD_COLUMN, corner, .9);
+			else if (pick == 3) this->Put(p, piece::FLOWER_RING, corner, .9, {1, 1, 1}, 1.35);
+			else this->Put(p, this->Dry() ? piece::SHADE_SEAT : piece::ROUND_BENCH, corner, 1.5, this->Dry() ? this->cloth : V3{1, 1, 1}, this->Dry() ? .9 : 1);
+			this->Flag(p, f.Moved({k * (w - 4.9), line - .2, .05}));
+			this->Put(p, toy ? piece::LOLLY : this->Dry() ? piece::PALM : piece::BENCH, f.Moved({k * (w - 6.4), line - .6, .05}).Turned(Pi / 2), .8, {1, 1, 1}, toy ? .45 : this->Dry() ? .5 : 1);
+			/* Flowers along the walls at the sides. */
+			for (double y = front + 4; y < back - 2; y += 3.4) this->Put(p, this->Dry() ? piece::CLAY_JARS : piece::BORDER, f.Moved({k * (w - 1.0), y, 0}).Turned(k > 0 ? 0 : Pi), .75);
+		}
+		for (double k : {-1.0, -.5, 0.0, .5, 1.0}) { this->busy.push_back({f.At({k * w, front - 6, 0}), 3.2}); this->busy.push_back({f.At({k * w, line, 0}), 3.0}); } // No trees or rocks before its front.
+	}
+
+	/** A garden around the tower with water for everybody. */
+	void WaterGarden(const WorksPart &p)
+	{
+		const Frame f = FrameOf(p);
+		const double w = p.width / 2 + 5.4;
+		for (double k : {-1.0, 1.0}) { this->Border(p, f, {k * w, -w, 0}, {k * w, w, 0}); this->Border(p, f, {k * 2.2, -w, 0}, {k * w, -w, 0}); }
+		this->Border(p, f, {-w, w, 0}, {w, w, 0});
+		for (double y = -w + .8; y < -p.depth / 2 + 1.5; y += 1.9) this->Put(p, piece::PAVING, f.Moved({0, y, .03}), .9);
+		const double k = this->r.Chance(.5) ? 1 : -1, in = w - 2.8;
+		/* A fountain, and a trough beside it. */
+		if (this->Put(p, piece::FOUNTAIN, f.Moved({k * in, -in, .02}), 2.0, {1, 1, 1}, .58)) for (int i = 0; i < 2; i++) this->Put(p, piece::BENCH, f.Moved({k * (in - (i == 0 ? 3.0 : 0)), -in + (i == 0 ? 0 : 3.0), 0}).Turned(i == 0 ? (k > 0 ? 0 : Pi) : -Pi / 2), .5);
+		this->Put(p, piece::SHADE_SEAT, f.Moved({-k * (in + .4), -in - .4, 0}).Turned(k > 0 ? 0 : Pi), 1.6, this->cloth);
+		this->Put(p, piece::CLAY_JARS, f.Moved({-k * (in - 2.6), -in - 1.6, 0}), .7);
+		this->Put(p, piece::TROUGH, f.Moved({-k * (w - .9), -2.4, 0}), .8);
+		/* Vegetables that get its water, and palms. */
+		for (int i = 0; i < 4; i++) for (int n = 0; n < 2; n++) this->Put(p, i % 2 == 0 ? piece::VEGETABLES : piece::BEANS, f.Moved({k * (w - 1.4 - i * 1.5), w - 2.3 - n * 3.2, 0}), .7);
+		this->Put(p, piece::PALM, f.Moved({-k * (w - 1.6), w - 1.6, 0}).Turned(this->r.In(0, 2 * Pi)), .9, {1, 1, 1}, this->r.In(.85, 1.05));
+		this->Put(p, piece::PALM, f.Moved({-k * (w - 3.8), w - 1.4, 0}).Turned(this->r.In(0, 2 * Pi)), .9, {1, 1, 1}, this->r.In(.55, .75));
+		this->Put(p, piece::PALM, f.Moved({k * (w - 1.4), 1.0, 0}).Turned(this->r.In(0, 2 * Pi)), .9, {1, 1, 1}, this->r.In(.7, .9));
+	}
+
+	/** A pipe over the ground from one part to the nearest one of another kind. */
+	void Pipe(const WorksPart &from, Part to, V3 paint)
+	{
+		const WorksPart *best = nullptr;
+		for (const WorksPart &q : this->works.parts) if (q.kind == to && (best == nullptr || Len(q.at - from.at) < Len(best->at - from.at))) best = &q;
+		if (best == nullptr) return;
+		const V3 a = from.at + V3{0, 0, .45}, b = best->at + V3{0, 0, .45}, d = b - a;
+		if (Len(d) > 34 || std::abs(d.z) > 1.2) return;
+		const V3 way = Norm(d);
+		const double begin = from.kind == Part::Pond ? from.depth / 2 - .3 : .5, end = Len(d) - best->width / 2 + .3;
+		if (end - begin < 2) return;
+		for (double s = begin; s < end; s += 1) for (const WorksPart &q : this->works.parts) {
+			if (&q == &from || &q == best) continue;
+			const Frame g = FrameOf(q);
+			const V3 e = a + way * s - q.at;
+			if (std::abs(Dot(e, g.x)) < q.width / 2 + .5 && std::abs(Dot(e, g.y)) < q.depth / 2 + .5) return;
+		}
+		Frame f;
+		f.o = a + way * ((begin + end) / 2); f.x = way; f.y = Norm(Cross(V3{0, 0, 1}, way)); f.z = Cross(f.x, f.y);
+		this->Add(piece::RIG_TUBE, f, paint, {(end - begin) / 10, .36, .36});
+		for (double s = begin; s < end; s += 1.5) this->busy.push_back({from.at + way * s, .8});
+	}
+
+	/** Water that comes up at a well, with green around it and animals that drink. */
+	void Oasis()
+	{
+		int sheep = 0;
+		for (const WorksPart &p : this->works.parts) if (p.kind == Part::Pump) {
+			this->Pipe(p, Part::Tank, Rgb(0x4F86A6));
+			const Frame f = FrameOf(p);
+			const double turn = std::atan2(Dot(p.at - this->middle, f.y), Dot(p.at - this->middle, f.x));
+			for (int n = 0; n < 7; n++) {
+				/* The pool lies on the outer side, where it has room. */
+				const Frame way = f.Turned(turn + (n % 2 == 0 ? 1 : -1) * (n + 1) / 2 * .6);
+				if (!this->Put(p, piece::POND, way.Moved({5.6, 0, 0}), 3.0, Rgb(0x4FA6B8), .52, {1, 1, 1}, true)) continue;
+				const Frame pool = this->out.still.back().frame;
+				this->Add(piece::LILIES, pool.Moved({1.0, .6, .16}).Turned(1), {1, 1, 1}, {1, 1, 1}, .8);
+				for (int i = 0; i < 9; i++) {
+					const double at = i * 2 * Pi / 9 + this->r.Around(.2), size = this->r.In(.8, 1.15);
+					const Frame edge = pool.Turned(at).Moved({4.1 - .7 * std::abs(std::sin(at)), 0, 0});
+					const int what = i % 3 == 0 ? piece::CATTAILS : i % 3 == 1 ? piece::PALM : piece::REEDS;
+					this->Put(p, what, edge.Turned(this->r.In(0, 2 * Pi)), .15, {1, 1, 1}, what == piece::PALM ? size * .8 : size, {1, 1, 1}, true);
+				}
+				break;
+			}
+			/* A trough beside the pump. The sheep come when the industry works. */
+			for (int n = 0; n < 4 && sheep < 5; n++) {
+				const Frame side = f.Turned(turn + Pi / 2 + n * Pi / 2).Moved({3.4, 0, 0});
+				if (!this->Put(p, piece::TROUGH, side, 1.3, {1, 1, 1}, 1, {1, 1, 1}, true)) continue;
+				const Frame trough = this->out.still.back().frame;
+				constexpr uint32_t WOOL[] = {0xF3EAD8, 0xE6D8BE, 0x6B5546};
+				for (int i = 0; i < 3; i++, sheep++) {
+					const double phase = this->r.In(0, 50);
+					const V3 coat = Rgb(WOOL[this->r.Below(3)]);
+					const Frame at = trough.Moved({i == 1 ? -1.3 : 1.3, (i - 1) * .8, 0}).Turned(i == 1 ? this->r.Around(.2) : Pi + this->r.Around(.2));
+					if (!this->Free(at.o, .4)) continue;
+					this->out.moving.push_back({Mover::Way::Swing, {piece::SHEEP, at, 1, coat, {1, 1, 1}}, .05, .05, phase, 1 + sheep * 12});
+					this->out.moving.push_back({Mover::Way::Sway, {piece::SHEEP_HEAD, at.Moved({.50, 0, .76}).Tipped(.35), 1, coat, {1, 1, 1}}, .10, .12, phase, 1 + sheep * 12});
+				}
+				break;
+			}
+		}
+	}
+
+	/** Splashes, stepping stones and barrels in the colours of the ponds. */
+	void PaintGarden()
+	{
+		int number = 0;
+		std::vector<const WorksPart *> pools;
+		for (const WorksPart &p : this->works.parts) if (p.kind == Part::Pond) pools.push_back(&p);
+		for (const WorksPart *q : pools) {
+			const WorksPart &p = *q;
+			const V3 colour = Bright(number * 3 + static_cast<int>(this->works.seed % 8));
+			const Frame f = FrameOf(p);
+			this->Pipe(p, Part::Tank, colour);
+			for (int i = 0; i < 6; i++) {
+				const double turn = i * Pi / 3 + this->r.Around(.4);
+				const Frame at = f.Turned(turn).Moved({7.0 - std::abs(std::sin(turn)) + this->r.In(.4, 2.2), 0, .05 + i * .012});
+				if (this->Free(at.o, 1.2)) this->Add(piece::WORN, at.Turned(this->r.In(0, 6)), Mix(colour, {1, 1, 1}, .12), {1, 1, 1}, this->r.In(.36, .55));
+			}
+			/* Somebody paints here: a chair below a parasol, and barrels to fill. */
+			bool seat = false;
+			for (int n = 0; n < 8 && !seat; n++) {
+				const Frame at = f.Turned(this->r.In(0, 2 * Pi)).Moved({8.4, 0, 0});
+				if (!this->Put(p, piece::PARASOL, at, 1.5, Bright(number * 3 + 4))) continue;
+				seat = true;
+				this->Add(piece::DECK_CHAIR, this->out.still.back().frame.Moved({-.3, .8, 0}).Turned(Pi), Bright(number + 2));
+			}
+			for (int n = 0, done = 0; n < 12 && done < 2; n++) {
+				const Frame at = f.Turned(this->r.In(0, 2 * Pi)).Moved({7.9, 0, 0});
+				if (!this->Put(p, piece::BARREL, at, .8, colour)) continue;
+				done++;
+				const Frame g = this->out.still.back().frame;
+				this->Add(piece::BARREL, g.Moved({.72, .1, 0}), colour); this->Add(piece::BARREL, g.Moved({.3, .68, 0}), Bright(number * 3 + 1 + n));
+			}
+			number++;
+		}
+		/* Stones from pond to pond. */
+		for (size_t i = 0; i + 1 < pools.size(); i++) {
+			const V3 a = pools[i]->at, d = pools[i + 1]->at - a;
+			if (Len(d) > 34) continue;
+			Frame f = FrameOf(*pools[i]);
+			f.x = Norm(V3{d.x, d.y, 0}); f.y = Cross(f.z, f.x);
+			for (double s = 6; s < Len(d) - 5; s += 1.0) { f.o = a + f.x * s + f.y * (.35 * std::sin(s * 1.7)); this->Put(*pools[i], piece::STONE_PATH, f.Turned(Pi / 2), .3, Bright(static_cast<int>(s) + 1)); }
+		}
+	}
+
+	/** The wood around a camp: stumps close by, young trees behind them, and then the old ones. */
+	void Woods()
+	{
+		Frame f = FrameOf(this->works.parts.front());
+		f.o = this->middle;
+		this->steep = 14; // A wood grows on a slope.
+		const bool cold = this->works.clime == Clime::Cold;
+		const int road = this->r.Below(6);
+		const double start = this->r.In(0, 2 * Pi);
+		constexpr double GOLDEN = 2.39996;
+		for (int i = 0; i < 150; i++) {
+			/* Even over the ground, a bit out of place, and thicker further away. */
+			const double turn = i * GOLDEN + start, far = 15 + 31 * std::sqrt((i + .5) / 150), x = far * std::cos(turn) * 1.12 + this->r.Around(1.4), y = far * std::sin(turn) + this->r.Around(1.4), pick = this->r.Unit(), more = this->r.Unit(), own = this->r.In(0, 2 * Pi);
+			const double off = std::remainder(std::atan2(y, x) - road * Pi / 3, 2 * Pi);
+			if (std::abs(off) * far < 5) continue; // The way in.
+			Frame at = f.Moved({x, y, 0}).Turned(own);
+			const WorksPart *close = &this->works.parts.front();
+			for (const WorksPart &p : this->works.parts) if (Len(p.at - at.o) < Len(close->at - at.o)) close = &p;
+			at.o.z = close->at.z;
+			const double edge = far + 5 * std::sin(3 * turn + start);
+			if (edge < 27) { if (pick < .34) this->Put(*close, piece::STUMP, at, .7, {1, 1, 1}, .8 + more * .5); else if (pick < .44) this->Put(*close, piece::LOG, at, 1.6); else if (pick < .56) this->Put(*close, piece::FERN, at, .7); continue; }
+			const int kind = cold ? (pick < .55 ? piece::SPRUCE : pick < .85 ? piece::PINE : piece::BIRCH) : pick < .30 ? piece::OAK : pick < .60 ? piece::BEECH : pick < .80 ? piece::BIRCH : piece::SPRUCE;
+			if (edge < 34) this->Put(*close, kind, at, 1.3, {1, 1, 1}, .36 + more * .22);
+			else this->Put(*close, kind, at, 2.0, {1, 1, 1}, .8 + more * .3);
+		}
+		this->steep = 1.5;
+	}
+
+	void Surroundings()
+	{
+		for (const Placement &p : this->out.still) if (p.piece == piece::RAILS || p.piece == piece::ROLLERS || p.piece == piece::STREET_LAMP || p.piece == piece::WIND_PUMP || p.piece == piece::BEAR || p.piece == piece::PIPES || p.piece == piece::BENCH || p.piece == piece::BARREL || p.piece == piece::CRATES || p.piece == piece::LOGS || p.piece == piece::PAVING || p.piece == piece::SACKS) this->busy.push_back({p.frame.o, 1.3});
+		for (const Mover &m : this->out.moving) if (m.least > 0) this->busy.push_back({m.part.frame.o, 1});
+		const WorksPart &p = this->works.parts.front();
+		if (this->works.style == Style::Bank) this->BankSquare(p);
+		else if (this->works.style == Style::Paint) this->PaintGarden();
+		else if (this->works.style == Style::Forest) this->Woods();
+		else if (this->works.style == Style::Spring && p.kind == Part::Tower) this->WaterGarden(p);
+		else if (this->works.style == Style::Spring) this->Oasis();
+	}
+
 	/** Trees, plants and small things between and beside the parts. */
 	void Around()
 	{
@@ -433,8 +690,6 @@ public:
 		std::rotate(trees.begin(), trees.begin() + this->r.Below(static_cast<int>(trees.size())), trees.end());
 		std::rotate(small.begin(), small.begin() + this->r.Below(static_cast<int>(small.size())), small.end());
 		trees.resize(2); small.resize(4);
-		for (const Placement &p : this->out.still) if (p.piece == piece::RAILS || p.piece == piece::ROLLERS || p.piece == piece::STREET_LAMP || p.piece == piece::WIND_PUMP || p.piece == piece::BEAR || p.piece == piece::PIPES || p.piece == piece::BENCH || p.piece == piece::BARREL || p.piece == piece::CRATES || p.piece == piece::LOGS || p.piece == piece::PAVING || p.piece == piece::SACKS) this->busy.push_back({p.frame.o, 1.3});
-		for (const Mover &m : this->out.moving) if (m.least > 0) this->busy.push_back({m.part.frame.o, 1});
 		const int parts = static_cast<int>(this->works.parts.size()), many = 5 + parts * 2;
 		int left = many, wood = 2 + parts / 2;
 		bool pump = false; // One is enough.
@@ -620,7 +875,8 @@ public:
 		const bool large = p.width > 10.5;
 		if (this->works.style == Style::Jam) { this->Add(piece::JAM_JAR, f.Turned(this->FacesY(f) ? Pi / 2 : -Pi / 2), this->jars++ % 2 == 0 ? Rgb(0x7A3FA8) : Rgb(0xC9304F), {p.width / 9, p.width / 9, p.height / 12}); this->Lamp(f, {0, 0, p.height * .5}, 6); return; }
 		const double wide = large ? 12 : 8;
-		this->Add(large ? piece::TANK : piece::TANK_SMALL, f.Turned(side * Pi / 2), this->works.style == Style::Oil ? Rgb(0xF1EADA) : this->works.style == Style::Paint ? Bright(this->tanks++ * 3 + static_cast<int>(this->works.seed % 8)) : this->c.second, {p.width / wide, p.width / wide, p.height / 9});
+		const V3 pale = Mix(Rgb(0x8FC4D6), Rgb(0xF4F6F0), static_cast<double>(this->works.seed % 5) / 5); // Water, not oil.
+		this->Add(large ? piece::TANK : piece::TANK_SMALL, f.Turned(side * Pi / 2), this->works.style == Style::Oil ? Rgb(0xF1EADA) : this->works.style == Style::Paint ? Bright(this->tanks++ * 3 + static_cast<int>(this->works.seed % 8)) : this->works.style == Style::Spring && this->Varied() ? pale : this->c.second, {p.width / wide, p.width / wide, p.height / 9});
 	}
 
 	void Pump(const WorksPart &p)
@@ -1111,7 +1367,7 @@ public:
 			}
 		}
 		if (this->works.style == Style::Farm || this->works.style == Style::Fruit) this->Hens();
-		if (this->Varied()) this->Around();
+		if (this->Varied()) { this->Surroundings(); this->Around(); }
 	}
 
 	void Hens()
@@ -1330,13 +1586,29 @@ std::vector<Placement> BuildHedges(const FieldArt &field)
 		const double length = Len(d);
 		const V3 way = Norm(d), out_way{way.y, -way.x, 0};
 		const int count = std::max(1, static_cast<int>(length / 1.5));
+		int covered = 0; // So many more places have their hedge already.
 		for (int i = 0; i < count; i++) {
 			const double off = r.Around(.10), size = r.In(.95, 1.3);
 			const bool open = k == gap && std::abs(i - count / 2) < 3, tree = r.Chance(.035);
 			const V3 p = V3{a.x, a.y, 0} + way * ((i + .5) * length / count) + out_way * off;
 			if (open) continue;
 			const Frame f = OnLand(field, p, out_way, .7);
-			out.push_back({piece::HEDGE, f, size, {1, 1, 1}, {1, 1, 1}});
+			/* Four in one where the land is straight: a quarter of the pieces for the same hedge. */
+			if (covered > 0) covered--;
+			else {
+				const double step = length / count;
+				bool straight = i + 4 <= count && !(k == gap && i < count / 2 + 3 && i + 3 > count / 2 - 3);
+				auto high = [&](double n) { return GroundOf(field, V3{a.x, a.y, 0} + way * ((i + n) * step) + out_way * off); };
+				for (int n = 1; n < 4 && straight; n++) straight = std::abs(high(n) - high(0) - (high(4) - high(0)) * n / 4) < .10;
+				if (straight) {
+					const V3 q = V3{a.x, a.y, 0} + way * ((i + 2) * step) + out_way * off;
+					Frame g = OnLand(field, q, out_way, .7);
+					g.o.z = (high(0) + high(4)) / 2;
+					g.y = Norm(V3{way.x * 4 * step, way.y * 4 * step, high(4) - high(0)}); g.z = Norm(Cross(out_way, g.y)); g.x = Cross(g.y, g.z);
+					out.push_back({piece::HEDGE_LONG, g, 1, {1, 1, 1}, {size, step / 1.5, size}});
+					covered = 3;
+				} else out.push_back({piece::HEDGE, f, size, {1, 1, 1}, {1, 1, 1}});
+			}
 			if (tree) { Frame up; up.o = f.o; const double turn = r.In(0, 2 * Pi); out.push_back({r.Chance(.6) ? piece::OAK : piece::BIRCH, up.Turned(turn), r.In(.8, 1.05), {1, 1, 1}, {1, 1, 1}}); }
 		}
 	}

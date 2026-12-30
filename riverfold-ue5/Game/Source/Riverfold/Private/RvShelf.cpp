@@ -1,12 +1,18 @@
 /* Languages and add-ons: what is on this computer, what the player chose, and how every text gets its language. See Docs/shelf.md.
    Reading the disk and finding the sentences is plain C++ in Ui/src/shelf.cpp, with tests. */
 #include "RvPlayer.h"
+#include "RvOwn.h"
 #include "RvWorld.h"
+#include "Async/ParallelFor.h"
+#include "Engine/Texture2D.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
+#include "Tasks/Task.h"
 #include "rv/addon.h"
 #include "rvui/shelf.h"
+#include "rvui/kept.h"
+#include "rvui/start.h"
 #include "rvui/style.h"
 
 namespace
@@ -52,13 +58,14 @@ namespace
 /* ---------------------------------------------------------------- The shelf */
 
 FString RvAddOnFolder() { return OwnFolder(); }
+std::vector<std::filesystem::path> RvAddOnRoots() { return Places().addons; }
 
 /** Reads the folders again, because the player may have put something there while the game runs. The settings for the next game stay. */
 void RvReadShelf()
 {
 	std::vector<std::string> Problems;
 	rvui::Shelf Now = rvui::ReadShelf(Places(), Problems);
-	if (GShelfIsRead) { Now.settings = GShelf.settings; Now.towns = GShelf.towns; }
+	if (GShelfIsRead) { Now.settings = GShelf.settings; Now.towns = GShelf.towns; Now.map = GShelf.map; Now.sketch = GShelf.sketch; }
 	GShelf = std::move(Now);
 	GShelfIsRead = true;
 	for (const std::string& Problem : Problems) UE_LOG(LogTemp, Warning, TEXT("Riverfold shelf: %s"), *Words(Problem));
@@ -151,15 +158,13 @@ int32 RvDrawn(rv::Good What, int32 Number) { return rvui::DrawnAs(rv::Goods(), W
 
 /* ---------------------------------------------------------------- Their windows */
 
-/** Languages, and in the menu the add-ons and the rules of the next game. These windows come from the shelf and not from a world. The same button again closes it. */
-void ARvPlayer::ShowShelf(rvui::Window Which)
+/** Languages, and in the menu a new game with its add-ons and rules. These windows come from the shelf and not from a world. The same button again closes it. */
+void ARvPlayer::ShowShelf(rvui::Window Which, bool bToggle)
 {
-	if (const int32 Is = Panes.IndexOfByPredicate([&](const FPane& P) { return P.bShelf && P.Ask.window == Which; }); Is >= 0) { ClosePane(Is); return; }
+	if (const int32 Is = Panes.IndexOfByPredicate([&](const FPane& P) { return P.bShelf && P.Ask.window == Which; }); Is >= 0) { if (bToggle) ClosePane(Is); else FrontPane(Is); return; }
 	RvReadShelf();
 	rvui::Ask Next;
-	Next.window = Which; Next.company = 1; Next.player = 1;
-	if (Which == rvui::Window::AddOns) Next = AddOnAsk(Next);
-	if (Which == rvui::Window::Settings) ShelfRules(true);
+	Next.window = Which; Next.company = RvMe(); Next.player = RvSeat();
 	OpenUi(Next, -2, false, true); // -2: the window for a new game stays open beside it.
 }
 
@@ -167,19 +172,7 @@ void ARvPlayer::ShowShelf(rvui::Window Which)
 void ARvPlayer::ShelfChoice(rvui::Ask& Ask, bool bSameWindow)
 {
 	if (Ask.window == rvui::Window::Languages) { if (bSameWindow) { if (Ask.about != RvTongue()) RvSpeak(Ask.about); } else Ask.about = RvTongue(); }
-	if (Ask.window == rvui::Window::AddOns && bSameWindow) KeepAddOns(Ask);
-}
-
-/** Some rules stand in the window for a new game and in the window with all rules. Both show the same. */
-void ARvPlayer::ShelfRules(bool bToShelf)
-{
-	rv::Settings& All = RvShelf().settings;
-	if (bToShelf)
-	{
-		All[rv::Setting::FirstYear] = Fresh.Year; All[rv::Setting::Rivals] = Fresh.Rivals; All[rv::Setting::RivalSkill] = Fresh.Skill; All[rv::Setting::Creative] = Fresh.bCreative;
-		return;
-	}
-	Fresh.Year = All[rv::Setting::FirstYear]; Fresh.Rivals = All[rv::Setting::Rivals]; Fresh.Skill = All[rv::Setting::RivalSkill]; Fresh.bCreative = All[rv::Setting::Creative] != 0;
+	if (Ask.window == rvui::Window::AddOns) { if (bSameWindow) KeepAddOns(Ask); else Ask = AddOnAsk(Ask); } // From the window for a new game it opens with the add-ons that were chosen the last time.
 }
 
 /** A command of such a window. */
@@ -187,7 +180,7 @@ rv::Result ARvPlayer::ShelfDo(const rv::Command& Command)
 {
 	rv::Result Out;
 	Out.ok = rvui::Do(RvShelf(), Command);
-	if (Out.ok) ShelfRules(false); else Out.message = "This belongs to a game that runs.";
+	if (!Out.ok) Out.message = "This belongs to a game that runs.";
 	return Out;
 }
 
@@ -195,3 +188,87 @@ TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask&
 
 /** Act::keep with a list of add-ons. Empty: it is kept. */
 FString RvKeepList(const rvui::Keep& Keep) { return Words(rvui::KeepList(RvShelf(), Places().lists, Keep)); }
+
+/** Designs and faces. A test has a folder of its own. */
+static std::filesystem::path KeptFolder()
+{
+	const bool bTests = FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr;
+	return std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / (bTests ? TEXT("Tests/Kept") : TEXT("Kept"))));
+}
+void RvReadKept() { GRvTaste.kept = rvui::ReadKept(KeptFolder()); }
+FString RvKeepThing(const rvui::Keep& Keep) { return Words(rvui::KeepThing(GRvTaste.kept, KeptFolder(), Keep)); }
+
+/* ---------------------------------------------------------------- A new game */
+
+void ARvPlayer::SendShelf() { for (int32 i = 0; i < Panes.Num(); i++) if (Panes[i].bShelf) SendUi(i); }
+
+void ARvPlayer::StartNew()
+{
+	rvui::NewWorld Next = rvui::NextWorld(RvShelf(), RvChosenAddOns());
+	for (int32 i = Panes.Num() - 1; i >= 0; i--) if (Panes[i].bShelf) ClosePane(i);
+	OpenSheet(RvNoSheet);
+	World->Loop().New(std::move(Next));
+}
+
+namespace
+{
+	/** The small map that is being drawn now. */
+	struct FRvSketching
+	{
+		UE::Tasks::TTask<std::shared_ptr<const rvui::Sketch>> Task;
+		std::shared_ptr<std::atomic<bool>> Stop;
+		uint64 Of = 0, Failed = 0;
+	};
+	FRvSketching GSketching;
+}
+
+/** In each frame. The old picture stays until the new one is ready. */
+void ARvPlayer::WatchSketch()
+{
+	FRvSketching& G = GSketching;
+	const bool bOpen = Panes.ContainsByPredicate([](const FPane& P) { return P.bShelf && P.Ask.window == rvui::Window::NewGame; });
+	if (!bOpen && !G.Task.IsValid()) return;
+	rvui::Shelf& Shelf = RvShelf();
+	const uint64 Want = rvui::KeyOf(Shelf.map);
+	if (G.Task.IsValid())
+	{
+		if (!bOpen || G.Of != Want) G.Stop->store(true);
+		if (!G.Task.IsCompleted()) return;
+		const std::shared_ptr<const rvui::Sketch> Made = G.Task.GetResult();
+		G.Task = {};
+		if (Made) { Shelf.sketch = Made; SendShelf(); } else if (!G.Stop->load()) G.Failed = G.Of;
+	}
+	if (!bOpen || Want == G.Failed || (Shelf.sketch && Shelf.sketch->key == Want) || !Shelf.map.Problem().empty()) return;
+	G.Of = Want;
+	G.Stop = std::make_shared<std::atomic<bool>>(false);
+	G.Task = UE::Tasks::Launch(TEXT("RvSketch"), [Map = Shelf.map, Stop = G.Stop]() {
+		const rv::Parallel Many = [](int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }, EParallelForFlags::BackgroundPriority); };
+		return rvui::DrawSketch(Map, Many, [Stop](const char*, double) { return !Stop->load(); });
+	}, UE::Tasks::ETaskPriority::BackgroundNormal);
+}
+
+/** A picture that came with a window. */
+void ARvHud::DrawImage(const rvui::Image& Image, const FBox2D& Box, const FBox2D& Uv)
+{
+	if (Image.wide <= 0 || Image.high <= 0 || Image.pixels.size() != size_t(Image.wide) * size_t(Image.high)) return;
+	if (!ImageTexture || ImageTexture->GetSizeX() != Image.wide || ImageTexture->GetSizeY() != Image.high)
+	{
+		ImageTexture = UTexture2D::CreateTransient(Image.wide, Image.high, PF_B8G8R8A8);
+		if (!ImageTexture) return;
+		ImageTexture->SRGB = true;
+		ImageTexture->Filter = TF_Bilinear;
+		ImageTexture->AddressX = ImageTexture->AddressY = TA_Clamp;
+		ImageShown = 0;
+	}
+	if (ImageShown != Image.key && ImageTexture->GetPlatformData())
+	{
+		/* 0xAARRGGBB lies in memory as blue, green, red, alpha: the same as the texture. */
+		FTexture2DMipMap& Mip = ImageTexture->GetPlatformData()->Mips[0];
+		if (void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE)) FMemory::Memcpy(Data, Image.pixels.data(), Image.pixels.size() * sizeof(uint32));
+		Mip.BulkData.Unlock();
+		ImageTexture->UpdateResource();
+		ImageShown = Image.key;
+	}
+	const FVector2D Size = Box.GetSize(), Part = Uv.GetSize();
+	DrawTexture(ImageTexture, Box.Min.X, Box.Min.Y, Size.X, Size.Y, Uv.Min.X, Uv.Min.Y, Part.X, Part.Y, FLinearColor::White, BLEND_Opaque);
+}

@@ -49,6 +49,7 @@ enum class Window : uint16_t {
 	/* The build bars, and the tools on them. See bars.h. */
 	RailBar = 320, RoadBar = 321, TramBar = 322, WaterBar = 323, AirBar = 324, LandBar = 325,
 	Draw = 326, PlaceDepot = 327, PlaceStation = 328, PlaceStop = 329, PlaceSignals = 330, PlaceDock = 331, PlaceAirport = 332, Mould = 333,
+	NewGame = 334,                         ///< The next world, from the shelf: see start.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -79,6 +80,19 @@ struct Steering {
 	bool wheel_back = false, tilt_back = false; ///< The other way round.
 	static constexpr int32_t SLOWEST = 25, FASTEST = 300;
 	bool operator==(const Steering &) const = default;
+};
+/** What the graphics card does: see "The screen" in likes.md. */
+struct Display {
+	bool window = false;                   ///< In a window that can be pulled. Usual: the whole screen.
+	int32_t sharp = 67;                    ///< How much of each picture is really drawn, per cent along each side: one of SHARP. The rest is guessed from the pictures before.
+	static constexpr int32_t SHARP[] = {50, 58, 67, 77, 100};
+	enum class Detail : uint8_t { Least, Less, Usual, Most, COUNT } detail = Detail::Usual; ///< Of shadows, light, mirrors and smoke.
+	int32_t most = 0;                      ///< Pictures per second, one of MOST. 0: as many as there can be.
+	static constexpr int32_t MOST[] = {0, 30, 60, 90, 120, 144};
+	bool wait = false;                     ///< Each picture waits for the screen, so that none is torn.
+	bool light = true;                     ///< Light that is thrown back by land and houses. It costs the most.
+	bool meter = true;                     ///< Pictures per second in the corner.
+	bool operator==(const Display &) const = default;
 };
 /** How texts are written: see style.h. */
 struct Style {
@@ -111,11 +125,14 @@ struct Taste {
 	MusicFrom from = MusicFrom::Riverfold;  ///< Whose songs play.
 	std::map<std::string, std::array<std::string, 2>> keys; ///< Only other keys than usual: see TextOfKeys() of keys.h to keep them.
 	std::shared_ptr<const OwnState> mine;  ///< The player's own songs, from OwnMusic::State() in own_music.h. Not kept.
+	std::shared_ptr<const struct Album> kept; ///< Designs and faces for other games, from ReadKept() of kept.h. Not a choice, so not in the text of likes.h.
 	NewOrders orders;
 	Steering steering;
+	Display display;
 	Style style;
 	bool frames = true;                    ///< Windows open where they were: see frames.h.
 	bool keep_tool = true;                 ///< A tool stays in the hand after something was built. Otherwise it is put away: see Bench in bars.h.
+	bool first_line = true;                ///< One sentence above the build bars says what comes next, until the first line earns money: see first.h.
 	bool operator==(const Taste &) const = default;
 };
 
@@ -171,7 +188,7 @@ struct Shoot {
 
 /** Something for the game to write to a file of the player. */
 struct Keep {
-	enum class What : uint8_t { AddOnList, Scenario, Design, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away.
+	enum class What : uint8_t { AddOnList, Scenario, Design, Face, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away. Face: the same for a face, see kept.h.
 	std::string name, text;
 };
 
@@ -193,9 +210,11 @@ struct Act {
 	bool next_song = false;                ///< Jukebox::Skip(). These three: Carry() of music.h does them.
 	bool last_song = false;                ///< Jukebox::Back().
 	std::optional<bool> pause_song;        ///< Jukebox::Pause().
+	std::optional<rv::MapChoices> map;     ///< The land of the next game: put it in Shelf::map, and draw its picture again. See start.h.
+	bool start = false;                    ///< Begin the next game: GameLoop::New(NextWorld(...)).
 	bool open_music = false;               ///< Show OwnMusic::Folder() in the file window of the computer.
 	bool frames_back = false;              ///< Frames::Clear(), and put the open windows where they usually are.
-	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music; }
+	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && !this->map && !this->start; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -296,6 +315,9 @@ struct Column {
 };
 struct Line { std::string name; Tone tone = Tone::Normal; uint8_t company = 0; std::vector<double> values; bool picked = false; int32_t colour = -1; }; ///< A value that is not a number (NaN) leaves a hole. Picked: the line that the player looks at, thicker and on top. Colour: one of the palette for companies, for lines that belong to no company.
 
+/** A picture that comes with the window. The first pixel is the one at the top on the left; 0xAARRGGBB. */
+struct Image { int32_t wide = 0, high = 0; std::vector<uint32_t> pixels; uint64_t key = 0; }; ///< Another picture has another key.
+
 /** A piece of a window. They stand below each other. */
 struct Part {
 	enum class Kind : uint8_t {
@@ -305,7 +327,7 @@ struct Part {
 		Table,     ///< `columns` and `rows`. A part of a long list: rows `from` to `from` + rows.size() of `total`.
 		Strip,     ///< `rows` of things beside each other, such as the wagons of trains. The first cell of each row is its title.
 		Graph,     ///< `lines`: all have as many values, one for each of `along`.
-		View,      ///< The land through a camera of its own: `subject` and `way`. A Chaser of camera.h moves it.
+		View,      ///< The land through a camera of its own: `subject` and `way`. A Chaser of camera.h moves it. With an `image`: that picture and no camera, as high as its shape asks for.
 		COUNT
 	} kind = Kind::Text;
 	std::string title;                     ///< May be empty.
@@ -320,6 +342,7 @@ struct Part {
 	bool bars = false;                     ///< Bars instead of lines.
 	Subject subject;
 	Way way = Way::Round;
+	std::shared_ptr<const Image> image;
 };
 
 struct Sheet {

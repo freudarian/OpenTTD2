@@ -219,7 +219,14 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 
 	Part now;
 	now.rows.push_back(Sentence(StatusOf(eyes, kind, u), wreck ? Tone::Bad : Tone::Normal));
-	if (u.trouble != Unit::Trouble::None && u.trouble < Unit::Trouble::COUNT) now.rows.push_back(Sentence(TROUBLE[size_t(u.trouble)], Tone::Bad));
+	if (u.trouble != Unit::Trouble::None && u.trouble < Unit::Trouble::COUNT) {
+		const char *text = TROUBLE[size_t(u.trouble)];
+		if (u.trouble == Unit::Trouble::NoWay && kind == Kind::Ship) text = "It finds no way to its goal. Look for land in between, for a bridge that is too low, or for a canal without a lock.";
+		if (u.trouble == Unit::Trouble::NoWay && kind == Kind::Road) text = "It finds no way to its goal. Look for a gap in the road, or for a one-way road in the wrong direction.";
+		if (u.trouble == Unit::Trouble::NoWay && kind == Kind::Plane) text = "It finds no way to its goal. Look for an airport that is closed, too small, or too far away.";
+		now.rows.push_back(Sentence(text, Tone::Bad));
+		if (u.trouble == Unit::Trouble::NoWay) for (uint16_t m : ModelsIn(kind, u)) if (!ModelOf(kind, m).cab) { now.rows.push_back(Sentence("This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.", Tone::Warning)); break; }
+	}
 	if (!u.caller.why.empty()) now.rows.push_back(Sentence(u.caller.why, Tone::Warning));
 	const Jam *jam = nullptr;
 	if (kind == Kind::Train) for (const Jam &j : w.Rail()->jams) if (std::find(j.trains.begin(), j.trains.end(), u.id) != j.trains.end()) jam = &j;

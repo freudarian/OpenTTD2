@@ -109,6 +109,7 @@ std::string RvUnpacked(const FString& Text)
 void RvKeepLikes(bool bWrite)
 {
 	RvKeepShelf(bWrite, Testing());
+	if (!bWrite) RvReadKept();
 	if (Testing()) return;
 	if (bWrite)
 	{
@@ -125,6 +126,7 @@ void RvKeepLikes(bool bWrite)
 	}
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
+	RvReadScreen();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
 	{
 		const std::string See = TCHAR_TO_UTF8(*Text);
@@ -205,7 +207,7 @@ void ARvPlayer::TakeKeys(APlayerController* PC, bool bTyping)
 /** While a build bar is open, its tools have the first right to a key. */
 bool ARvPlayer::BenchKey(Deed D)
 {
-	if (!Bench.hand && Bench.bar.window == rvui::Window::None) return false;
+	if (!Bench.hand && Bench.bar.window == rvui::Window::None && RvOldTools()) return false; // Without the old tools their keys open the bar that has them.
 	const rvui::DeedSpec& Spec = rvui::SpecOf(D);
 	if (Spec.held) return Bench.hand && Spec.scope != rvui::Scope::Always; // HoldBench does those.
 	bool bTaken = false;
@@ -233,7 +235,7 @@ void ARvPlayer::DoDeed(Deed D)
 	const int32 Year = World->Now().Date.year;
 
 	static const TPair<Deed, int32> Tools[] = {{Deed::Raise, RvRaise}, {Deed::Lower, RvLower}, {Deed::Smooth, RvSmooth}, {Deed::Flatten, RvFlatten}, {Deed::Road, RvDrawRoad}, {Deed::Track, RvDrawTrack}, {Deed::Station, RvStation}, {Deed::Depot, RvDepot}, {Deed::Signal, RvSignal}, {Deed::Train, RvTrain}, {Deed::Remove, RvRemove}};
-	for (const auto& [Which, What] : Tools) if (D == Which) { ChooseTool(Tool == What ? int32(RvLook) : What); return; }
+	for (const auto& [Which, What] : Tools) if (D == Which && (RvOldTools() || What == RvTrain)) { ChooseTool(Tool == What ? int32(RvLook) : What); return; }
 
 	auto LookNow = [this] { FLook L; L.Focus = WantedFocus; L.Distance = WantedDistance; L.Yaw = WantedYaw; L.Pitch = WantedPitch; return L; };
 	auto LookLike = [this](const FLook& L) { WantedFocus = L.Focus; WantedDistance = L.Distance; WantedYaw = Yaw + FMath::Fmod(FMath::Fmod(L.Yaw - Yaw, 360.0) + 540, 360.0) - 180; WantedPitch = L.Pitch; bFollow = false; }; // The short way round.
@@ -262,7 +264,7 @@ void ARvPlayer::DoDeed(Deed D)
 		}
 
 		case Deed::Names: bNames = !bNames; return;
-		case Deed::Light: World->SetLumen(!World->IsLumenOn()); return;
+		case Deed::Light: GRvTaste.display.light = !World->IsLumenOn(); RvShowScreen(); World->SetLumen(GRvTaste.display.light); RvKeepLoud(true); return;
 		case Deed::HideAll: bHidden = !bHidden; return;
 		case Deed::Credits: bCredits = !bCredits; return;
 		case Deed::Map: if (bLand) ShowMap(!bChart); return;
@@ -274,7 +276,7 @@ void ARvPlayer::DoDeed(Deed D)
 			bCredits = false;
 			if (Paper) { Paper.reset(); World->ClosePage(); }
 			return;
-		case Deed::Here: if (bLand && bHasPoint) { rvui::Ask From; From.company = 1; From.player = 1; OpenUi(rvui::HereAt(From, {Point.X, Point.Y}), -2); } return; // -2: the tool stays in the hand.
+		case Deed::Here: if (bLand && bHasPoint) { rvui::Ask From; From.company = RvMe(); From.player = RvSeat(); OpenUi(rvui::HereAt(From, {Point.X, Point.Y}), -2); } return; // -2: the tool stays in the hand.
 
 		case Deed::Undo: Undo(); return;
 		case Deed::Straight: bStraight = !bStraight; return;
@@ -311,13 +313,13 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Save: PoseThen([](rvui::GameLoop& Game) { Game.QuickSave(); }); return;
 		case Deed::Load: World->Loop().QuickLoad(); return;
 
-		case Deed::Chat: return; // Not in the game yet: talking with others (group 6).
+		case Deed::Chat: if (!World->Evening->Now.bOthers) return; break; // Alone there is nobody to talk with.
 		case Deed::Help: bHelp = false; break; // Whoever knows this window does not need the short list any more.
 		default: break;
 	}
 	/* All others are windows, or the same as a button in one. */
 	rvui::Ask From;
-	From.company = 1; From.player = 1;
+	From.company = RvMe(); From.player = RvSeat();
 	From.eye = {Focus.X, Focus.Y};
 	From.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 	if (const std::optional<rvui::Ask> Next = rvui::WindowOf(D, From))
@@ -502,7 +504,7 @@ void ARvPlayer::HoldLoad(APlayerController* PC, const FVector2D& At, bool bCover
 	{
 		UiAsked = *Landing.ask;
 		UiAskedSlot = On; bUiAsked = true;
-		UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number;
+		UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiFigures.clear();
 		UiArea.clear();
 		return;
 	}

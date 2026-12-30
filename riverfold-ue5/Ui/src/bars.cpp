@@ -69,7 +69,7 @@ static const std::vector<Bar> &AllBars()
 			{I::TramStop, W::PlaceStop, 2, "TramStop", "Tram stop", "On the road, or a yard with bays", Deed::Station},
 			{I::Bridge, W::Draw, 2, "Bridge", "Bridge", "A bridge of the kind that you choose"},
 			{I::Tunnel, W::Draw, 2, "Tunnel", "Tunnel", "Through a hill"},
-			{I::Change, W::ChangeRoad, 0, "ConvertRoad", "Change roads", "Put rails in a road that is there"},
+			{I::Change, W::ChangeRoad, 2, "ConvertRoad", "Change roads", "Put rails in a road that is there"},
 			CLEAR,
 		}},
 		{W::WaterBar, {

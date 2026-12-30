@@ -17,7 +17,11 @@
 #include "rvart/train.h"
 #include "rvart/landmark.h"
 #include "rvart/life.h"
+#include "rvart/nature.h"
 #include "rvart/night.h"
+
+/** All pieces of the models, and room behind them for those of add-ons: RvOwn.h. */
+constexpr int32 RV_PIECES = rv::art::piece::COUNT + 256;
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
 struct FRvSmoke { uint32 Site; /* 0: not of an industry. */ rv::art::Mark Mark; };
@@ -26,15 +30,15 @@ struct FRvSmoke { uint32 Site; /* 0: not of an industry. */ rv::art::Mark Mark; 
 struct FRvHomes
 {
 	int32 Cell = 0;
-	TArray<FTransform> Where[rv::art::piece::COUNT];
-	TArray<float> Tint[rv::art::piece::COUNT]; ///< Four for each instance: the colour, and which rvui::Thing it belongs to, for seeing through it. 7: none.
-	uint8 Things[rv::art::piece::COUNT] = {};  ///< All of those together, a bit for each.
+	TArray<FTransform> Where[RV_PIECES];
+	TArray<float> Tint[RV_PIECES]; ///< Four for each instance: the colour, and which rvui::Thing it belongs to, for seeing through it. 7: none.
+	uint8 Things[RV_PIECES] = {};  ///< All of those together, a bit for each.
 	TArray<FRvMover> Movers;                   ///< Wheels, belts and animals.
 	TArray<FRvSmoke> Smoke;                    ///< Chimneys, steam and dust.
 	std::vector<rv::art::NightLight> Lights;   ///< Every lamp, and light out of shops, in metres. For ARvWorld::UpdateNight.
 	TSharedPtr<FRvGpuMesh> Fields;             ///< The colour of the crops, for far away.
 	TSharedPtr<FRvGpuMesh> Bodies;             ///< Platforms, which bend with the tracks.
-	TSharedPtr<FRvGpuMesh> Far;                ///< All buildings of the square as one simple shape, for level 1. Only with -RvFarTowns.
+	TSharedPtr<FRvGpuMesh> Far;                ///< All buildings of the square as one simple shape, for level 1. Only with -RvFarTowns or -RvFarWorks.
 	FVector Origin = FVector::ZeroVector;
 	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
@@ -80,7 +84,7 @@ const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** The colour of a company: the first one keeps the green of the game, the others get their own. */
 rv::art::V3 RvPaint(uint8 Company);
 FLinearColor RvPaintColour(uint8 Company);
-/** Whether towns far away are one simple shape for each square. Off, until somebody measured it: -RvFarTowns. */
-bool RvFarTowns();
+/** Whether this piece is part of the simple shape of its square, far away. Off, until somebody measured it: -RvFarTowns, and -RvFarWorks for industries, stations, airports, docks and depots. */
+bool RvFar(int32 Piece);
 /** How near a piece must be: 0 and 1 always, 2 within about a kilometre, 3 close by. */
 int32 LevelOf(int32 Piece);

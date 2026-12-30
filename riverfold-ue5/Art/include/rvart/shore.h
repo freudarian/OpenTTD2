@@ -36,8 +36,8 @@ struct ShoreStrip { std::vector<ShorePoint> points; std::vector<uint32_t> triang
 /** Uses along, length, height, water and sandy. `there(x, y)`: false at walls, docks and locks, and beyond the square that it is made for. */
 ShoreStrip BuildShoreStrip(const BankArt &bank, const std::function<bool(double x, double y)> &there);
 struct ShoreLook { V3 colour; double opacity = 0, rough = .5; };
-/** What M_Shore gives at a place: the same sum as in the material, to draw pictures without the engine. */
-ShoreLook ShoreAt(const ShorePoint &p, double seconds);
+/** What M_Shore gives at a place: the same sum as in the material, to draw pictures without the engine. White: how much snow lies there, 0 to 1. */
+ShoreLook ShoreAt(const ShorePoint &p, double seconds, double white = 0);
 
 /* ---- On the water. ---- */
 

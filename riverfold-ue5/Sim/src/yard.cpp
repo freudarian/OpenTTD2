@@ -8,7 +8,7 @@ namespace rv {
 using namespace tune;
 
 static int32_t LengthOf(const std::vector<RailCar> &cars) { int32_t n = 0; for (const RailCar &c : cars) n += TrainModels()[c.model].length; return n; }
-static std::string Tidy(const std::string &name) { std::string s = name.substr(0, 40); std::erase_if(s, [](char c) { return uint8_t(c) < 32; }); return s; }
+static std::string Tidy(const std::string &name) { return ShortText(name, 40); }
 static Answer No(const std::string &why) { return {false, why, 0, 0}; }
 
 /** What a vehicle is worth now: it loses its value evenly until a bit after its expected life. */

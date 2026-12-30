@@ -90,3 +90,7 @@ rv::art::PoseSignal({Kind::Path, Look::Arms, clear, hanging}, frame, out);
 ## Look at it
 
 `rvart_export bridge.bin -8 7` gives two bridges, `-9` a depot, all signals and a level crossing, `-11` and `-12` the other kinds of bridges, and `-20` two tunnels with an overhead wire.
+
+## Improved on 2026-12-30
+
+Bridges of concrete have a band of tiles, struts at tall pillars (at most 5.6 m below the deck and 4.6 m from the pillar) and flowers along a road. Bridges with cables have ropes from orange to gold, beams of another colour, and lamps along a road.

@@ -4,10 +4,19 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "rvart/icon.h"
+#include "rvui/start.h"
+#include "HAL/PlatformApplicationMisc.h"
+#include "RvViewport.h"
+#include "rvui/field.h"
 #include "rvui/music.h"
 #include "rvui/own_music.h"
 #include "rvui/style.h"
 #include "ImageUtils.h"
+#include "ImageCore.h"
+#include "Async/Async.h"
+#include "Misc/FileHelper.h"
+#include "Modules/ModuleManager.h"
+#include <map>
 #include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformProcess.h"
@@ -37,7 +46,7 @@ int32 RvIconNumber(const char* Name) { return IconNumber(Name); }
 rvui::Ask ARvPlayer::Who() const
 {
 	rvui::Ask Me;
-	Me.company = 1; Me.player = 1;
+	Me.company = RvMe(); Me.player = RvSeat();
 	Me.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 	return Me;
 }
@@ -74,7 +83,7 @@ void ARvPlayer::SyncBench()
 		SendUi(Index);
 	}
 	else if (Index >= 0 && !bHand) ClosePane(Index);
-	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr); }
+	if (!HasHand()) { Seen = rvui::Preview(); SeenKey = 0; SeenTurn++; World->WantFresh(nullptr); }
 	bUi = Panes.Num() > 0;
 }
 
@@ -83,7 +92,7 @@ void ARvPlayer::SendUi(int32 Index)
 {
 	if (!Panes.IsValidIndex(Index)) return;
 	rvui::Ask& Ask = Panes[Index].Ask;
-	Ask.company = 1; Ask.player = 1;
+	Ask.company = RvMe(); Ask.player = RvSeat();
 	Ask.eye = {Focus.X, Focus.Y};
 	Ask.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 	if (Panes[Index].bShelf) { World->WantSheet(nullptr, Panes[Index].Slot); Panes[Index].Own = RvShelfSheet(Ask); return; } // It changes only by a click.
@@ -106,7 +115,7 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	rvui::Ask Ask = Wanted;
 	/* The languages always come from the shelf, and a window of the shelf stays one. */
 	const bool bSame = Panes.IsValidIndex(From) && Panes[From].bShelf && Panes[From].Ask.window == Ask.window;
-	bShelf |= bSame || Ask.window == rvui::Window::Languages;
+	bShelf |= Ask.window == rvui::Window::Languages || (Panes.IsValidIndex(From) && Panes[From].bShelf);
 	if (bShelf) ShelfChoice(Ask, bSame);
 	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
 	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
@@ -114,7 +123,7 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	if (rvui::IsTool(Ask.window))
 	{
 		/* A tool in the hand: its window holds the options. Other options keep what was begun. */
-		rvui::Ask Mine = Ask; Mine.company = 1; Mine.player = 1; Mine.taste = std::make_shared<const rvui::Taste>(GRvTaste);
+		rvui::Ask Mine = Ask; Mine.company = RvMe(); Mine.player = RvSeat(); Mine.taste = std::make_shared<const rvui::Taste>(GRvTaste);
 		if (!bHand) ChooseTool(RvLook);
 		if (Bench.hand) { while (Bench.hand && Bench.Cancel()) {} SyncBench(); }
 		if (bHand && Hand.ask.window == Mine.window) Hand.ask = Mine; else Hand = World->TakeHand(Mine);
@@ -155,7 +164,7 @@ void ARvPlayer::CloseUi()
 {
 	while (Bench.Cancel()) {}
 	while (Panes.Num()) ClosePane(Panes.Num() - 1);
-	Seen = rvui::Preview(); SeenKey = 0; World->WantFresh(nullptr);
+	Seen = rvui::Preview(); SeenKey = 0; SeenTurn++; World->WantFresh(nullptr);
 	bUi = false; bUiAsked = false; bHand = false;
 }
 
@@ -193,23 +202,45 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 		if (!R.act.Nothing())
 		{
 			/* What a tool of a bar builds: the bench hears how it went, and other windows open beside the bar. */
+			bBenchActs = bOfBar;
 			const bool bOk = DoUi(R.act, bOfBar ? -1 : Slot);
+			bBenchActs = false;
 			if (bOfBar && !R.act.commands.empty()) { BenchDone += bOk; World->WithWorld([&](const rv::World& W) { Bench.Built(W, bOk); }); SyncBench(); }
 		}
-		if (R.ask && HasHand()) { UiAsked = *R.ask; UiAskedSlot = Slot; bUiAsked = true; UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiArea.clear(); }
+		if (R.ask && HasHand()) { UiAsked = *R.ask; UiAskedSlot = Slot; bUiAsked = true; UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiFigures.clear(); UiArea.clear(); }
 		/* What a click would do now, when that may have changed. */
 		if (HasHand()) World->WithWorld([&](const rv::World& W) {
 			const rvui::Thought T = rvui::Think(W, Bench.hand ? *Bench.hand : Hand);
 			if (T.key == SeenKey) return;
 			SeenKey = T.key;
-			Seen = T ? T.work(W.land) : rvui::Preview();
-			World->WantFresh(&Seen);
+			if (T) World->Ponder(SeenTurn, T.work); else { Seen = rvui::Preview(); SeenTurn++; World->WantFresh(nullptr); }
 		});
 	};
+	World->Pondered(SeenTurn, Seen);
+	const FRvSlow Slow(TEXT("hand"));
 	/* A short click can go down and up within one frame: the tool sees both. */
 	if (bHit && bOver && !bHandDown) { bHandDown = true; Look(true); }
 	if (HasHand() && bHandDown && !bDown) { bHandDown = false; Look(false); }
-	else if (HasHand() && HandWait >= 0.1) Look(bHandDown);
+	else if (HasHand() && HandWait >= 0.1 && (World->IsStill() || HandWait >= 0.25)) Look(bHandDown); // Rather a frame later than waiting for the rules.
+}
+
+/** What a click puts in a file of the player. */
+void ARvPlayer::KeepUi(const rvui::Act& Act)
+{
+	const rvui::Keep& Keep = *Act.keep;
+	if (Keep.what == rvui::Keep::What::Scenario)
+	{
+		/* An ordinary saved game with a name of its own: who opens it begins the scenario. The commands that make it one have run already. */
+		PoseThen([Name = Keep.name](rvui::GameLoop& Game) { Game.Save("Scenario " + Name); });
+		return;
+	}
+	const bool bList = Keep.what == rvui::Keep::What::AddOnList;
+	const FString Why = bList ? RvKeepList(Keep) : RvKeepThing(Keep);
+	Tell(!Why.IsEmpty() ? Why : bList ? FString(TEXT("The list is kept")) : Words(Act.done), Why.IsEmpty());
+	if (bList) return;
+	/* The windows that show them. */
+	Bench.Remember(GRvTaste);
+	for (int32 i = 0; i < Panes.Num(); i++) if (Panes[i].Ask.window == rvui::Window::Beside || Panes[i].Ask.window == rvui::Window::FaceMaker) SendUi(i);
 }
 
 /** Everything that a click does, in the order of Docs/windows.md. */
@@ -226,63 +257,111 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 			SyncBench();
 			return true;
 		}
+		if (Act.keep) KeepUi(Act);
 		bool bTaken = false;
 		World->WithWorld([&](const rv::World& W) { bTaken = Bench.Click(W, Act, bInBar); });
 		if (bTaken) { SyncBench(); return true; }
+		if (Act.keep) return true; // A design was thrown away: that was all.
 		const bool bOk = DoUi(Act, -1); // Undo, or another window: as everywhere, and it opens beside the bar.
 		SyncBench();
 		return bOk;
 	}
 	if (Act.run) World->Loop(); // Waits for the step: what runs here can be about the GameLoop itself.
 	if (Act.run) if (const std::string Wrong = Act.run(); !Wrong.empty()) { Tell(Words(Wrong), false); return false; }
-	bool bOk = true;
-	FString Told;
-	uint32 Made = 0;
-	const bool bShelf = Panes.IsValidIndex(PaneOf(Slot)) && Panes[PaneOf(Slot)].bShelf; // Rules of the next game: no world hears of them.
-	for (const rv::Command& C : Act.commands)
+	if (World->IsGone()) return true; // It was the way out of this world.
+	FUiWork Work;
+	Work.bBench = bBenchActs;
+	if (bBenchActs && Seen.ok) Work.Marks = Seen.marks;
+	Work.bShelf = Panes.IsValidIndex(PaneOf(Slot)) && Panes[PaneOf(Slot)].bShelf; // Rules of the next game: no world hears of them.
+	Work.Act = Act; Work.Slot = Slot; Work.bInPlace = bInPlace; Work.List = Act.commands;
+	return GoOnUi(MoveTemp(Work));
+}
+
+/** What became of one command of a click. */
+void ARvPlayer::HearUi(FUiWork& Work, const rv::Result& R)
+{
+	if (R.ok) { if (!Work.bMore) Work.Made = R.id; if (!R.message.empty()) Work.Told = Words(R.message); return; }
+	if (Work.bOk || Work.bMore) Work.Told = Words(R.message);
+	Work.bOk = false;
+	if (!Work.Act.each || Work.bMore) Work.Next = Work.List.size();
+}
+
+/** False: something of it was not possible. What waits for the host counts as good until the answer comes. */
+bool ARvPlayer::GoOnUi(FUiWork Work)
+{
+	for (;;)
 	{
-		const rv::Result R = bShelf ? ShelfDo(C) : World->Do(C.what);
-		if (R.ok) { Made = R.id; if (!R.message.empty()) Told = Words(R.message); continue; }
-		if (bOk) Told = Words(R.message);
-		bOk = false;
-		if (!Act.each) break;
+		while (Work.Next < Work.List.size())
+		{
+			const rv::Command& C = Work.List[Work.Next++];
+			if (Work.bShelf) { HearUi(Work, ShelfDo(C)); continue; }
+			const FRvDone R = World->Do(C.what);
+			if (R.bSent && Work.Act.each && !Work.Act.with_new) continue; // Many at once, such as starting all trains: they don't need each other.
+			if (R.bSent) { UiWaits.emplace(R.Number, MoveTemp(Work)); return true; } // HearHost goes on.
+			HearUi(Work, R);
+		}
+		/* More commands for what was just made: a new point goes into the orders this way. */
+		if (Work.bMore || !Work.bOk || !Work.Act.with_new) break;
+		Work.bMore = true;
+		Work.List = Work.Act.with_new(Work.Made);
+		Work.Next = 0;
 	}
-	/* More commands for what was just made: a new point goes into the orders this way. */
-	if (bOk && Act.with_new) for (const rv::Command& C : Act.with_new(Made))
-	{
-		const rv::Result R = World->Do(C.what);
-		if (R.ok) { if (!R.message.empty()) Told = Words(R.message); continue; }
-		Told = Words(R.message); bOk = false;
-		break;
-	}
+	EndUi(Work);
+	return Work.bOk;
+}
+
+/** The host has answered. */
+void ARvPlayer::HearHost(uint32 Number, const rv::Result& R)
+{
+	const auto Found = UiWaits.find(Number);
+	/* Of a tool of the game: only what went wrong is news. */
+	if (Found == UiWaits.end()) { if (!R.ok && !R.message.empty()) Tell(Words(R.message), false); return; }
+	FUiWork Work = MoveTemp(Found->second);
+	UiWaits.erase(Found);
+	HearUi(Work, R);
+	const bool bBench = Work.bBench;
+	/* What the tool of a bar thought to have built is not there: its line does not go on from there. */
+	if (!GoOnUi(MoveTemp(Work)) && bBench && Bench.hand) { World->WithWorld([&](const rv::World& W) { Bench.Built(W, false); }); SyncBench(); }
+}
+
+void ARvPlayer::EndUi(const FUiWork& Work)
+{
+	const rvui::Act& Act = Work.Act;
+	const int32 Slot = Work.Slot;
+	const bool bOk = Work.bOk, bInPlace = Work.bInPlace;
+	const FString& Told = Work.Told;
+	const uint32 Made = Work.Made;
 	/* Another look for a station: only the picture shows it, so it has to be made again. */
 	if (bOk) for (const rv::Command& C : Act.commands) if (const auto* What = std::get_if<rv::StationCommand>(&C.what)) if (const auto* Look = std::get_if<rv::SetStyle>(What))
 		if (const auto& Infos = World->Now().Infos) if (const FRvStationInfo* I = Infos->Stations.FindByPredicate([&](const FRvStationInfo& S) { return S.Id == Look->station; })) World->Redraw(I->Place, 400);
 	if (!bOk) { if (!Act.quiet) Tell(Told.IsEmpty() ? TEXT("That is not possible") : Told, false); }
 	else if (!Told.IsEmpty()) Tell(Told, true);
 	else if (!Act.done.empty()) Tell(Words(Act.done), true);
-	if (Act.keep && Act.keep->what == rvui::Keep::What::AddOnList) { const FString Why = RvKeepList(*Act.keep); Tell(Why.IsEmpty() ? TEXT("The list is kept") : Why, Why.IsEmpty()); }
-	else if (Act.keep) Tell(TEXT("Keeping this in a file comes in a later version"), false);
+	if (bOk && Act.keep) KeepUi(Act);
 	if (Act.taste)
 	{
 		/* What the player likes, at once, and kept in the settings file. The songs in the folder are not a choice. */
 		const auto Mine = GRvTaste.mine;
-		GRvTaste = *Act.taste; GRvTaste.mine = Mine;
+		const auto Kept = GRvTaste.kept;
+		GRvTaste = *Act.taste; GRvTaste.mine = Mine; GRvTaste.kept = Kept;
 		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);
+		RvShowScreen();
 		World->Loop().Likes(GRvTaste);
 		Bench.Remember(GRvTaste);
 	}
 	rvui::Carry(RvJukebox(), Act);
 	if (Act.shoot) TakePicture(*Act.shoot);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
+	if (Act.map) RvShelf().map = *Act.map;
+	if (Act.start) { StartNew(); return; }
 	if (bOk || Act.each)
 	{
 		if (Act.go)
 		{
 			rvui::Ask Next = *Act.go;
 			if (Act.about_new) Next.about = Made;
-			if (Next.window == rvui::Window::Map) { ShowMap(true, &Next); return bOk; } // Beside this window, which stays.
+			if (Next.window == rvui::Window::Map) { ShowMap(true, &Next); return; } // Beside this window, which stays.
 			const int32 From = PaneOf(Slot);
 			OpenUi(Next, From < 0 ? -2 : From, bInPlace); // -2: from a window that is gone, so the tools of the game stay as they are.
 		}
@@ -291,14 +370,16 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 			GoTo(FVector2D(Act.look->p.x, Act.look->p.y), Act.look->far);
 			if (Act.look->follow) { Chosen = Act.look->follow; bFollow = true; }
 		}
-		if (Act.close) { ClosePane(PaneOf(Slot)); return bOk; }
+		if (Act.close) { ClosePane(PaneOf(Slot)); return; }
 	}
-	SendUi(PaneOf(Slot));
-	return bOk;
+	if (Work.bShelf) SendShelf(); // The choices of the next game stand in several windows.
+	else SendUi(PaneOf(Slot));
 }
 
 void ARvPlayer::PressUi(int32 Value)
 {
+	/* A click in another window: never mind the choice that was open. What was typed stays. */
+	if (bUiAsked && !OnMap() && !rvui::Field::Types(UiAsked.input) && Value <= -1000000 && UiAskedSlot != (Value <= -2000000 ? -2000000 - Value : -1000000 - Value)) GiveUi(-1);
 	/* A click on a window brings it to the front, and a press on its head pulls it along. */
 	if (Value <= -2000000) { if (const int32 Index = PaneOf(-2000000 - Value); Index >= 0) { UiDrag = Panes[Index].Slot; UiGrip = Mouse - Panes[Index].At; FrontPane(Index); } return; }
 	if (Value <= -1000000) { FrontPane(PaneOf(-1000000 - Value)); return; }
@@ -317,7 +398,7 @@ void ARvPlayer::PressUi(int32 Value)
 	FrontPane(PaneOf(UiAskedSlot));
 	bUiAsked = true;
 	UiTyped = Words(UiAsked.input.text);
-	UiNumber = UiAsked.input.number;
+	UiNumber = UiAsked.input.number; UiFigures.clear();
 	UiArea.clear();
 	if (OnMap() && !HasHand()) ChooseTool(RvLook);
 }
@@ -327,13 +408,12 @@ void ARvPlayer::GiveUi(int32 Value)
 {
 	if (!bUiAsked) return;
 	const rvui::Input& In = UiAsked.input;
-	if (Value == -3) { UiNumber = FMath::Max<int64>(In.least, UiNumber - FMath::Max<int64>(1, In.step)); return; }
-	if (Value == -4) { UiNumber = FMath::Min<int64>(In.most, UiNumber + FMath::Max<int64>(1, In.step)); return; }
+	if (Value == -3 || Value == -4) { rvui::Field Field; Field.number = UiNumber; Field.Step(In, Value == -3 ? -1 : 1); UiNumber = Field.number; UiFigures.clear(); return; }
 	bUiAsked = false;
 	if (Value == -1) return;
 	rvui::Given Given;
 	Given.text = TCHAR_TO_UTF8(*UiTyped);
-	Given.number = UiNumber;
+	Given.number = In.need == rvui::Need::Number ? FMath::Clamp<int64>(UiNumber, In.least, In.most) : UiNumber;
 	if (Value >= 0 && Value < int32(In.options.size())) { Given.number = In.options[Value].value; if (In.need == rvui::Need::Vehicle || In.need == rvui::Need::Station) Given.id = uint32(In.options[Value].value); }
 	DoUi(UiAsked.Do(Given), UiAskedSlot);
 }
@@ -364,11 +444,11 @@ uint32 ARvPlayer::VehicleNear(const FVector2D& At, int32 Sort) const
 	uint32 Found = 0;
 	if (Sort == 0 || Sort == int32(rvui::Kind::Train)) for (const FRvTrainView& T : Now.Fleet) if (T.State != rv::TrainState::InDepot) for (const FRvCarView& C : T.Cars)
 		if (const double Far = FVector2D::Distance(At, FVector2D((C.Front + C.Back) / 2)); C.bShown && Far < Near) { Near = Far; Found = T.Id; }
-	if (Sort == 0 || Sort == int32(rvui::Kind::Road)) for (const FRvRoadView& V : Now.Wheels) if (!V.bCar && V.Company == 1 && V.Holds.Num())
+	if (Sort == 0 || Sort == int32(rvui::Kind::Road)) for (const FRvRoadView& V : Now.Wheels) if (!V.bCar && V.Company == RvMe() && V.Holds.Num())
 		if (const double Far = FVector2D::Distance(At, FVector2D(V.Holds[0] + V.Holds.Last()) / 2); Far < Near) { Near = Far; Found = V.Id; }
-	if (Sort == 0 || Sort == int32(rvui::Kind::Ship)) for (const FRvShipView& V : Now.Ships) if (V.Company == 1)
+	if (Sort == 0 || Sort == int32(rvui::Kind::Ship)) for (const FRvShipView& V : Now.Ships) if (V.Company == RvMe())
 		if (const double Far = FVector2D::Distance(At, V.P) - rv::ShipModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
-	if (Sort == 0 || Sort == int32(rvui::Kind::Plane)) for (const FRvPlaneView& V : Now.Planes) if (V.Company == 1)
+	if (Sort == 0 || Sort == int32(rvui::Kind::Plane)) for (const FRvPlaneView& V : Now.Planes) if (V.Company == RvMe())
 		if (const double Far = FVector2D::Distance(At, V.P) - rv::PlaneModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
 	return Found;
 }
@@ -398,28 +478,81 @@ void ARvPlayer::AnswerOnMap(const FVector2D& At)
 /** Letters for a field. True while a field is open: then no key does anything else. */
 bool ARvPlayer::TypeUi(APlayerController* PC)
 {
-	if (!bUi || !bUiAsked || UiAsked.input.need != rvui::Need::Text) return false;
-	static const FKey Digits[] = {EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
-	const bool bShift = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
-	if (UiTyped.Len() < 40)
+	const TArray<TCHAR> Letters = MoveTemp(URvViewport::Typed);
+	URvViewport::Typed.Reset(); // Also when nobody asks: what was typed before does not count.
+	if (!bUiAsked || !rvui::Field::Types(UiAsked.input)) return false;
+	rvui::Field Field;
+	Field.text = TCHAR_TO_UTF8(*UiTyped); Field.number = UiNumber; Field.typed = UiFigures;
+	auto Put = [&](char32_t c) { Field.Put(UiAsked.input, c); };
+	if (bTest)
 	{
-		for (TCHAR c = TEXT('A'); c <= TEXT('Z'); c++) if (PC->WasInputKeyJustPressed(FKey(FName(*FString::Chr(c))))) UiTyped.AppendChar(bShift ? c : FChar::ToLower(c));
-		for (int32 i = 0; i < 10; i++) if (PC->WasInputKeyJustPressed(Digits[i])) UiTyped.AppendChar(TCHAR('0' + i));
-		if (PC->WasInputKeyJustPressed(EKeys::SpaceBar)) UiTyped.AppendChar(TEXT(' '));
-		if (PC->WasInputKeyJustPressed(EKeys::Hyphen)) UiTyped.AppendChar(TEXT('-'));
+		/* The keys of a test never were letters. */
+		static const FKey Digits[] = {EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine};
+		const bool bShift = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+		for (TCHAR c = TEXT('A'); c <= TEXT('Z'); c++) if (PC->WasInputKeyJustPressed(FKey(FName(*FString::Chr(c))))) Put(char32_t(bShift ? c : FChar::ToLower(c)));
+		for (int32 i = 0; i < 10; i++) if (PC->WasInputKeyJustPressed(Digits[i])) Put(U'0' + char32_t(i));
+		if (PC->WasInputKeyJustPressed(EKeys::SpaceBar)) Put(U' ');
+		if (PC->WasInputKeyJustPressed(EKeys::BackSpace)) Put(8);
 	}
-	if (PC->WasInputKeyJustPressed(EKeys::BackSpace) && UiTyped.Len()) UiTyped.LeftChopInline(1);
+	else for (int32 i = 0; i < Letters.Num(); i++)
+	{
+		/* Windows gives letters outside the first 65,536 in two halves. */
+		const char32_t c = char32_t(uint16(Letters[i]));
+		if (c >= 0xD800 && c < 0xDC00 && i + 1 < Letters.Num()) { i++; Put(0x10000 + ((c - 0xD800) << 10) + (char32_t(uint16(Letters[i])) - 0xDC00)); }
+		else Put(c);
+	}
+	/* What was copied elsewhere, such as an address to join a game. */
+	if (!bTest && PC->WasInputKeyJustPressed(EKeys::V) && (PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl)))
+	{
+		FString Copied;
+		FPlatformApplicationMisc::ClipboardPaste(Copied);
+		for (int32 i = 0; i < Copied.Len(); i++) if (Copied[i] >= 32) Put(char32_t(uint16(Copied[i])));
+	}
+	UiTyped = Words(Field.text); UiNumber = Field.number; UiFigures = Field.typed;
 	if (PC->WasInputKeyJustPressed(EKeys::Enter)) GiveUi(-2);
 	else if (PC->WasInputKeyJustPressed(EKeys::Escape)) GiveUi(-1);
 	return true;
 }
 
-UTexture2D* ARvHud::Choice(const char* Name)
+/** Reading a file and unpacking it takes some milliseconds, and a window of a tool shows more than ten. So that is done on other threads, and the picture comes a few frames later. */
+UTexture2D* ARvHud::Choice(const char* Name, bool& bComes)
 {
+	bComes = false;
 	const FName Key(UTF8_TO_TCHAR(Name));
 	if (const TObjectPtr<UTexture2D>* Found = Choices.Find(Key)) return Found->Get();
-	const FString File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png");
-	UTexture2D* Made = FPaths::FileExists(File) ? FImageUtils::ImportFileAsTexture2D(File) : nullptr;
+	struct FMade { int32 Wide = 0, High = 0; TArray64<uint8> Pixels; };
+	static std::map<std::string, TFuture<TSharedPtr<FMade>>> Making;
+	const auto Is = Making.find(Name);
+	bComes = true;
+	if (Is == Making.end())
+	{
+		FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
+		Making.emplace(Name, Async(EAsyncExecution::ThreadPool, [File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png")]() -> TSharedPtr<FMade> {
+			TArray<uint8> Bytes;
+			FImage Image;
+			auto Made = MakeShared<FMade>();
+			if (!FPaths::FileExists(File) || !FFileHelper::LoadFileToArray(Bytes, *File) || !FImageUtils::DecompressImage(Bytes.GetData(), Bytes.Num(), Image)) return Made;
+			Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+			Made->Wide = Image.SizeX; Made->High = Image.SizeY; Made->Pixels = MoveTemp(Image.RawData);
+			return Made;
+		}));
+		return nullptr;
+	}
+	if (!Is->second.IsReady()) return nullptr;
+	const TSharedPtr<FMade> Done = Is->second.Get();
+	Making.erase(Is);
+	bComes = false;
+	UTexture2D* Made = Done->Wide > 0 && Done->High > 0 && Done->Pixels.Num() >= int64(Done->Wide) * Done->High * 4 ? UTexture2D::CreateTransient(Done->Wide, Done->High, PF_B8G8R8A8) : nullptr;
+	if (Made)
+	{
+		Made->SRGB = true;
+		Made->Filter = TF_Bilinear;
+		Made->AddressX = Made->AddressY = TA_Clamp;
+		FTexture2DMipMap& Mip = Made->GetPlatformData()->Mips[0];
+		FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Done->Pixels.GetData(), SIZE_T(Done->Wide) * Done->High * 4);
+		Mip.BulkData.Unlock();
+		Made->UpdateResource();
+	}
 	Choices.Add(Key, Made);
 	return Made;
 }

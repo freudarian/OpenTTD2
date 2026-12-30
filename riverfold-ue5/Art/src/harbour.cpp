@@ -81,6 +81,21 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 		for (int j = 0; j < ny; j++) for (double x : {CRANE_X - 5, CRANE_X + 5}) Add(s, piece::CRANE_RAIL, f.Moved({x, -half + (j + .5) * wy, 0}), PLAIN, {1, wy / 10, 1});
 		taken.push_back({CRANE_X - 7, 0, -half, half});
 	} else taken.push_back({-3.2, 0, -half, half});
+	/* A quay of stone has a street with trees in tubs, seats under parasols, and stalls. */
+	if (!wood) {
+		int n = 0;
+		for (double x = -d.deep + 13; x < (CranesOf(d) > 0 ? CRANE_X - 8.5 : -6); x += 4.6, n++) for (double k : {1.0, -1.0}) if (free(x, k * 5.8, 1.0)) {
+			Add(s, n % 2 ? piece::PLANTER : piece::TUB, f.Moved({x, k * 5.8, 0}).Turned(n % 2 ? 0 : 1)); taken.push_back({x - 1.3, x + 1.3, k * 5.8 - 1, k * 5.8 + 1});
+		}
+		constexpr uint32_t CLOTH[] = {0xE0A030, 0xC8412F, 0x2F7F8A, 0xF3EAD6};
+		int made = 0;
+		for (double x : {-d.deep + 14.0, -d.deep + 18.5}) for (double y : {11.0, 15.5, 20.0, -11.0, -15.5}) if (made < 4 * (d.size - 1) && free(x, end * y, 1.7) && std::abs(y) < half - 3) {
+			const Frame at = f.Moved({x, end * y, 0});
+			Add(s, piece::TABLE, at.Turned(x + y)); Add(s, piece::PARASOL, at, made % 2 ? d.company : Rgb(CLOTH[made % 4])); made++;
+			taken.push_back({x - 1.9, x + 1.9, end * y - 1.9, end * y + 1.9});
+		}
+		for (double y : {28.0, 33.0, -24.0}) if (free(-d.deep + 15, end * y, 2.2) && std::abs(y) < half - 4) { Add(s, piece::STALL, f.Moved({-d.deep + 15, end * y, 0}), y > 30 ? Rgb(0x2F7F8A) : d.company); taken.push_back({-d.deep + 12.6, -d.deep + 17.4, end * y - 2.4, end * y + 2.4}); }
+	}
 	/* Lamps in rows. */
 	const double step = d.size == 1 ? 15 : 20;
 	const int lamps = std::max(2, static_cast<int>(d.length / step));

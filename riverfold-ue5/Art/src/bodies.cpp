@@ -532,6 +532,8 @@ void MakeFoot(Shape &s, Body body)
 	constexpr double DEEP = -3.0, HIGH = .46;
 	const Plan &plan = PlanOf(body);
 	Random r(3000 + static_cast<int>(body));
+	Paint stone = colour::Rubble;
+	stone.tinted = body == Body::Station; // Another colour in the toy world.
 	for (int i = 0; i < static_cast<int>(plan.volumes.size()); i++) {
 		const Volume &v = plan.volumes[i];
 		if (v.z0 > 0) continue;
@@ -548,7 +550,7 @@ void MakeFoot(Shape &s, Body body)
 					while (from < end - .02) {
 						double to = from + r.In(.32, .78) * (z < -1 ? 1.5 : 1);
 						if (to > end - .25) to = end;
-						s.Box({-.08, from + .008, low + .008}, {.075 + r.Around(.014), to - .008, z - .008}, Vary(colour::Rubble, r, .12), .038);
+						s.Box({-.08, from + .008, low + .008}, {.075 + r.Around(.014), to - .008, z - .008}, Vary(stone, r, .12), .038);
 						from = to;
 					}
 				}

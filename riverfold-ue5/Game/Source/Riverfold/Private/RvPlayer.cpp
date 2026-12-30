@@ -1,5 +1,8 @@
+#include "RvPlayer.h"
 #include "RvPaper.h"
 #include "RvWorld.h"
+#include "rvui/field.h"
+#include "rvui/start.h"
 #include "rvui/vehicles.h"
 #include "rvart/icon.h"
 #include "rvart/bar.h"
@@ -57,12 +60,13 @@ void ARvPlayer::BeginPlay()
 	bKeys = FParse::Param(Line, TEXT("RvKeys"));
 	bTest |= bShots;
 	bMusic = FParse::Param(Line, TEXT("RvMusicOpen")); // For pictures of the small music player.
-	Fresh.Seed = FMath::RandRange(1, 99999);
+	RvShelf().map.seed = uint32(FMath::RandRange(1, 99999));
 	FParse::Value(Line, TEXT("RvShot="), Shot);
 	bOneShot = Shot > 0;
 	int32 Lumen = 1;
 	FParse::Value(Line, TEXT("RvLumen="), Lumen);
-	World->SetLumen(Lumen != 0);
+	RvShowScreen();
+	if (!Lumen) World->SetLumen(false);
 	bHelp = !bTest;
 	bShowPanels = bKeys;
 	bLoading = !bShots;
@@ -146,7 +150,7 @@ void ARvPlayer::Play(float Delta)
 	auto Hit = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->WasInputKeyJustPressed(K); };
 	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); HoldBench(Delta); }
 	TakeEvening();
-	if (!GRvSong.IsEmpty()) { SongShown = GRvSong; SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
+	if (!GRvSong.IsEmpty()) { SongShown = RvAsIs(GRvSong); SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
 	if (!bMenu) WatchWorld();
 	if (bAway) { PlaceCamera(Delta); return; }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
@@ -161,7 +165,7 @@ void ARvPlayer::Play(float Delta)
 	const bool bMouse = PC->GetMousePosition(X, Y);
 	const FVector2D Now(X, Y), Screen(FVector2D(GEngine->GameViewport->Viewport->GetSizeXY()));
 	bOverBar = false;
-	if (!bHidden) for (int32 i = 1; i < RvTools; i++)
+	if (!bHidden && UiOver < 0) for (int32 i = 1; i < RvTools; i++) // Not through a window that lies over them.
 	{
 		if (!bMouse || !BarButton(i, Screen).IsInside(Now)) continue;
 		bOverBar = true;
@@ -186,6 +190,7 @@ void ARvPlayer::Play(float Delta)
 	}
 	bHasPoint = !bOverBar && bMouse && PC->DeprojectScreenPositionToWorld(X, Y, Start, Sight) && World->Pick(Start / 100, Sight, Point);
 	HoldLoad(PC, Now, bOnMap || !bMouse, Delta);
+	if (bUiAsked && !OnMap() && !bOverBar && bMouse && Hit(EKeys::LeftMouseButton) && !rvui::Field::Types(UiAsked.input)) GiveUi(-1); // A click on the land: never mind the choice that was open.
 	/* A short click on the right button ends the line, and then puts the tool away. */
 	if (HoldMouse(PC, bMouse, Now) && !bKeys)
 	{
@@ -250,6 +255,11 @@ void ARvPlayer::TakeEvening()
 	std::vector<rvui::Ask> Windows;
 	Windows.swap(Evening.Windows);
 	for (const rvui::Ask& Ask : Windows) OpenUi(Ask, -2);
+	std::vector<URvEvening::FAnswer> Answers;
+	Answers.swap(Evening.Answers);
+	for (const URvEvening::FAnswer& A : Answers) if (!World->IsGone()) HearHost(A.Number, A.Result);
+	/* Another company, such as a new one of a guest: every window must know it. */
+	if (WasMe != RvMe()) { WasMe = RvMe(); for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); if (bChart) ShowMap(true); }
 }
 
 /** Takes a small picture for the list of saved games first. That needs one frame without windows. */
@@ -277,8 +287,8 @@ void ARvPlayer::ChooseTool(int32 NewTool)
 void ARvPlayer::Undo()
 {
 	EndChain();
-	const Result R = World->Do(rv::Undo{});
-	Tell(R.ok ? TEXT("Undone") : UTF8_TO_TCHAR(R.message.c_str()), R.ok);
+	const FRvDone R = World->Do(rv::Undo{});
+	if (!R.bSent) Tell(R.ok ? TEXT("Undone") : UTF8_TO_TCHAR(R.message.c_str()), R.ok);
 }
 
 Draft ARvPlayer::MakeDraft(const FVector2D& To) const
@@ -382,9 +392,11 @@ bool ARvPlayer::BuildDraft()
 		All.more.insert(All.more.end(), Extra.more.begin(), Extra.more.end());
 		All.rows = Extra.rows; All.walls = Extra.walls; All.plots = Extra.plots;
 	}
-	const Result R = World->Do(All);
+	const FRvDone R = World->Do(All);
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
-	From = bBackwards ? FVector2D(Draft.ax / 1000.0, Draft.ay / 1000.0) : FVector2D(R.end.x, R.end.y);
+	/* The host has not built it yet: go on from the end that the preview shows. */
+	const FVector2D Shown = More.empty() ? FVector2D(Draft.bx / 1000.0, Draft.by / 1000.0) : FVector2D(More.back().bx / 1000.0, More.back().by / 1000.0);
+	From = bBackwards ? FVector2D(Draft.ax / 1000.0, Draft.ay / 1000.0) : R.bSent ? Shown : FVector2D(R.end.x, R.end.y);
 	More.clear();
 	bBackwards = false;
 	FromUp = Up;
@@ -403,9 +415,14 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
 		if (!bHasPoint || !bDown) return;
-		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; }
+		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
-		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Delta, Level, Stroke));
+		/* A guest sends the work of the brush ten times in a second, not in each frame. */
+		BrushOwed += Delta;
+		if (World->Evening->Now.bGuest && BrushOwed < 0.1) return;
+		const double Worked = BrushOwed;
+		BrushOwed = 0;
+		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
 		if (!R.ok && !R.message.empty()) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
 		return;
 	}
@@ -495,6 +512,7 @@ static int32 LoadEdges = 0, LoadTrains = 0, LoadDay = 0;
 /** Tests the controls: presses keys and mouse buttons as a player would, and checks what the game does. */
 void ARvPlayer::PressKeys(float Delta)
 {
+	if (TestsLines()) { PressLines(Delta); return; }
 	auto* PC = Cast<APlayerController>(GetController());
 	auto Key = [&](const FKey& K, bool bDown) { PC->InputKey(FInputKeyEventArgs::CreateSimulated(K, bDown ? IE_Pressed : IE_Released, bDown ? 1 : 0)); };
 	auto Check = [&](bool bOk, const TCHAR* Name) { KeyReport += FString::Printf(TEXT("%s  %s\n"), bOk ? TEXT("ok   ") : TEXT("FAILED"), Name); };
@@ -980,6 +998,9 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.2, [this] { PressSheet({FBox2D(), ERvAct::Menu, 11}); }, [=, this] { Check(Shows(rvui::Window::AddOns) && RvAddOnCount() == 0, TEXT("a button opens the add-ons")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked = {0}; OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 1, TEXT("one add-on is chosen for the next game")); }});
 		Steps.Add({0.2, [this] { rvui::Ask Next = Panes.Last().Ask; Next.picked.clear(); OpenUi(Next, Panes.Num() - 1); }, [=, this] { Check(RvAddOnCount() == 0, TEXT("and taken away again")); CloseUi(); }});
+		/* A new game: the small map comes by itself, and another land has another one. */
+		Steps.Add({6, [this] { PressSheet({FBox2D(), ERvAct::Menu, 1}); }, [=, this] { Check(Shows(rvui::Window::NewGame) && RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("the window for a new game shows its land")); }});
+		Steps.Add({6, [this] { rvui::Act Act; Act.map = RvShelf().map; Act.map->seed++; DoUi(Act, Panes.Last().Slot); }, [=, this] { Check(RvShelf().sketch && RvShelf().sketch->key == rvui::KeyOf(RvShelf().map), TEXT("and another world has another land")); CloseUi(); }});
 		Steps.Add(Tap(EKeys::N));
 		Steps.Add({0.3, [] {}, [=, this] { Check(!bNames, TEXT("N hides the names")); bNames = true; OpenSheet(RvNoSheet); }});
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".png"), true, false); }, [] {}});
@@ -1270,10 +1291,12 @@ void ARvPlayer::FinishTest()
 void ARvPlayer::Tick(float Delta)
 {
 	Super::Tick(Delta);
+	const FRvSlow Slow(TEXT("player"));
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = false;
 	bMenu = Evening.bMenu && !Sheet && !Panes.ContainsByPredicate([](const FPane& P) { return !P.bShelf; }); // Languages open over the menu.
+	WatchSketch();
 	Recent.Add(Delta * 1000);
 	if (Recent.Num() > 240) Recent.RemoveAt(0, Recent.Num() - 240);
 	if (Evening.bCovers)
@@ -1293,8 +1316,29 @@ void ARvPlayer::Tick(float Delta)
 static const FLinearColor Warm(1, 0.68f, 0.25f), Blue(0.35f, 0.75f, 1), Red(1, 0.25f, 0.16f);
 static const FLinearColor &Pale = GRvInks.Ink, &Soft = GRvInks.Soft, &Gold = GRvInks.Gold;
 
+bool RvOldTools()
+{
+	constexpr bool bOldTools = true; // <- false: only the build bars, the list of vehicles and Undo.
+	/* The older test of the controls presses the keys of these tools, so it keeps them. */
+	static const bool bNow = [] {
+		const TCHAR* Line = FCommandLine::Get();
+		if (FParse::Param(Line, TEXT("RvOnlyBars"))) return false;
+		return bOldTools || (FParse::Param(Line, TEXT("RvKeys")) && !ARvPlayer::TestsLines());
+	}();
+	return bNow;
+}
+
 FBox2D ARvPlayer::BarButton(int32 Tool, const FVector2D& Screen)
 {
+	if (!RvOldTools())
+	{
+		/* Behind the six build bars: vehicles and Undo. All others have no place, so nobody can click on them. */
+		const int32 Place = Tool == RvTrain ? 0 : Tool == RvUndo ? 1 : -1;
+		if (Place < 0) return FBox2D(ForceInit);
+		const double Unit = FMath::Min(Screen.Y / 1080, Screen.X / 1420), Step = 66 * Unit, All = 8 * Step - 4 * Unit + 22 * Unit;
+		const double X = (Screen.X - All) / 2 + (6 + Place) * Step + 22 * Unit, Y = Screen.Y - 88 * Unit;
+		return FBox2D(FVector2D(X, Y), FVector2D(X + 62 * Unit, Y + 64 * Unit));
+	}
 	const double S = FMath::Min(Screen.Y / 1080, Screen.X / 1420), W = 62 * S, H = 64 * S, Gap = 4 * S, Group = 14 * S;
 	/* Five groups, each with its own small landscape: land, ways, buildings, rails, and taking away. */
 	const double All = 12 * W + 11 * Gap + 4 * Group, Left = (Screen.X - All) / 2 + (Tool - 1) * (W + Gap) + ((FMath::Clamp(Tool, 1, 12) - 1) / 2 - (Tool > 2 ? 1 : 0)) * Group, Top = Screen.Y - H - 24 * S;
@@ -1472,31 +1516,52 @@ static UTexture2D* PictureOf(const std::vector<uint8_t>& Pixels, int32 Wide, int
 	return Made;
 }
 
-/** The picture of a button of the bars, made when it is first needed and kept. */
+/** The picture of a button of the bars, made when it is first needed and kept. Without a picture: it comes in a moment. */
 const ARvHud::FBarLook& ARvHud::BarLook(int32 Scene, int32 Press, bool bSmall, float Unit)
 {
-	/* Another size of the window: all pictures are made again. */
-	if (FMath::Abs(Unit - BarUnit) > 0.004f || bBarDark != GRvTaste.dark) { BarLooks.Reset(); BarPictures.Reset(); BarUnit = Unit; bBarDark = GRvTaste.dark; }
-	const uint32 Key = uint32(Scene) | uint32(Press) << 8 | (bSmall ? 1u << 16 : 0u);
+	/* Each size of the window has its own pictures. Somebody who drags the edge of the window makes many: then they all go. */
+	if (BarLooks.Num() > 400) { BarLooks.Reset(); BarPictures.Reset(); BarMaking.clear(); }
+	auto KeyOf = [&](int32 Pressed) { return uint64(Scene) | uint64(Pressed) << 16 | uint64(bSmall) << 24 | uint64(GRvTaste.dark) << 25 | uint64(FMath::RoundToInt(Unit * 250)) << 32; };
+	const uint64 Key = KeyOf(Press);
 	if (const FBarLook* Known = BarLooks.Find(Key)) return *Known;
-	FBarLook Look;
-	if (Scene >= 1000)
+	/* One button takes 2 to 18 ms, so they are painted on other threads. Until it is ready the button looks as if it is not touched. */
+	const auto Is = BarMaking.find(Key);
+	if (Is == BarMaking.end())
 	{
-		/* The ledge: Scene - 1000 units long. */
-		const art::LedgePicture Made = art::DrawBarLedge(Scene - 1000, Unit, GRvTaste.dark ? art::Mood::Evening : art::Mood::Day);
-		Look.Picture = PictureOf(Made.pixels, Made.width, Made.height);
-		Look.X = Look.Y = Made.out; Look.Wide = Made.width; Look.High = Made.height;
+		/* While the edge of the window is pulled each frame has another size. Pictures that are ready and that nobody took are of a size that is gone. */
+		if (BarMaking.size() >= 120) for (auto Old = BarMaking.begin(); Old != BarMaking.end();) if (Old->second.IsReady()) Old = BarMaking.erase(Old); else ++Old;
+		if (BarMaking.size() >= 120) { static const FBarLook Later; return Later; }
+		BarMaking.emplace(Key, Async(EAsyncExecution::ThreadPool, [Scene, Press, bSmall, Unit, Mood = GRvTaste.dark ? art::Mood::Evening : art::Mood::Day]() -> TSharedPtr<FBarMade> {
+			auto Out = MakeShared<FBarMade>();
+			FBarLook& Look = Out->Look;
+			if (Scene >= 1000)
+			{
+				/* The ledge: Scene - 1000 units long. */
+				art::LedgePicture Made = art::DrawBarLedge(Scene - 1000, Unit, Mood);
+				Look.X = Look.Y = Made.out; Look.Wide = Made.width; Look.High = Made.height;
+				Out->Wide = Made.width; Out->High = Made.height; Out->Pixels = std::move(Made.pixels);
+				return Out;
+			}
+			art::BarArt Art;
+			Art.scene = art::Scene(FMath::Clamp(Scene, 0, int32(art::Scene::End) - 1)); Art.press = art::Press(FMath::Clamp(Press, 0, int32(art::Press::End) - 1));
+			Art.scale = Unit; Art.size = bSmall ? 0.62 : 1; Art.mood = Mood;
+			art::BarPicture Made = art::DrawBarButton(Art);
+			Look.X = Made.x; Look.Y = Made.y; Look.Wide = Made.width; Look.High = Made.height;
+			Look.IconX = Made.icon_x; Look.IconY = Made.icon_y; Look.IconSide = Made.icon; Look.KeyX = Made.key_x; Look.KeyY = Made.key_y;
+			Out->Wide = Made.width; Out->High = Made.height; Out->Pixels = std::move(Made.pixels);
+			return Out;
+		}));
 	}
-	else
+	if (Is == BarMaking.end() || !Is->second.IsReady())
 	{
-		art::BarArt Art;
-		Art.scene = art::Scene(FMath::Clamp(Scene, 0, int32(art::Scene::End) - 1)); Art.press = art::Press(FMath::Clamp(Press, 0, int32(art::Press::End) - 1));
-		Art.scale = Unit; Art.size = bSmall ? 0.62 : 1; Art.mood = GRvTaste.dark ? art::Mood::Evening : art::Mood::Day;
-		const art::BarPicture Made = art::DrawBarButton(Art);
-		Look.Picture = PictureOf(Made.pixels, Made.width, Made.height);
-		Look.X = Made.x; Look.Y = Made.y; Look.Wide = Made.width; Look.High = Made.height;
-		Look.IconX = Made.icon_x; Look.IconY = Made.icon_y; Look.IconSide = Made.icon; Look.KeyX = Made.key_x; Look.KeyY = Made.key_y;
+		static const FBarLook None;
+		const FBarLook* Rest = Scene < 1000 ? BarLooks.Find(KeyOf(int32(art::Press::Normal))) : nullptr;
+		return Rest ? *Rest : None;
 	}
+	const TSharedPtr<FBarMade> Done = Is->second.Get();
+	BarMaking.erase(Is);
+	FBarLook Look = Done->Look;
+	Look.Picture = PictureOf(Done->Pixels, Done->Wide, Done->High);
 	if (Look.Picture) BarPictures.Add(Look.Picture);
 	return BarLooks.Add(Key, Look);
 }
@@ -1547,7 +1612,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	const FVector2D Screen(Canvas->ClipX, Canvas->ClipY);
 	const float Unit = FMath::Min(Screen.Y / 1080, Screen.X / 1420);
-	const FBox2D First = ARvPlayer::BarButton(1, Screen), Last = ARvPlayer::BarButton(RvTools - 1, Screen);
+	const FBox2D First = ARvPlayer::BarButton(RvOldTools() ? int32(RvRaise) : int32(RvTrain), Screen), Last = ARvPlayer::BarButton(RvTools - 1, Screen);
 	Ledge(First.Min.X, First.Min.Y, Last.Max.X - First.Min.X, Unit, 1);
 	{
 		/* One bar for each kind of transport, as a small window that stays open while the player builds. */
@@ -1565,6 +1630,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	for (int32 i = 1; i < RvTools; i++)
 	{
 		const FBox2D B = ARvPlayer::BarButton(i, Screen);
+		if (!B.bIsValid) continue;
 		const FString Key = RvKeyText(Deeds[i - 1]);
 		SceneButton(nullptr, int32(Scenes[i - 1]), int32(Pictures[i - 1]), RvWithKey(Names[i - 1], Deeds[i - 1]), B.Min.X, B.Min.Y, Unit, false, P.Tool == i || (i == RvTrain && P.Shows(rvui::Window::Fleet)), true, ERvAct::Close, 0, Key.Len() < 3 ? Key : FString());
 	}
@@ -1617,9 +1683,10 @@ void ARvHud::DrawHUD()
 	auto* P = Cast<ARvPlayer>(GetOwningPawn());
 	if (!P || !P->World || !Canvas) return;
 	const float S = Canvas->ClipY / 1080;
-	BeginPaper(S);
-	DrawAll(*P, S);
-	EndPaper();
+	FRvSlow Slow(TEXT("drawing of the windows"));
+	BeginPaper(S); Slow.Part(TEXT("begins"));
+	DrawAll(*P, S); Slow.Part(TEXT("windows"));
+	EndPaper(); Slow.Part(TEXT("ends"));
 }
 
 void ARvHud::DrawAll(ARvPlayer& Player, float S)
@@ -1660,17 +1727,19 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (P->Tool == RvRemove && P->Target.building && P->World->Now().Homes)
 		if (const BuildingPtr H = P->World->Now().Homes->Find(P->Target.building, {P->Point.X, P->Point.Y})) Ring(*P, FVector(H->p.x, H->p.y, H->p.z), FMath::Max(H->width, H->depth) * 0.6, Red, 3 * S, true);
 	DrawBar(*P, S);
+	DrawFirst(*P, S);
 	if (P->World->Now().Map) DrawCompany(*P, S);
 	if (P->Sheet) DrawSheet(*P, S);
 	DrawMenu(*P, S);
 	DrawUi(*P, S);
+	DrawFirstLight(*P, S);
 	DrawMusic(*P, S);
 	DrawCameras(*P, S);
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	DrawLoad(*P, S);
 	/* A small sign while something is saved or loaded beside the game. */
-	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : Evening.bSaving ? FString(TEXT("Saving...")) : FString(); !Busy.IsEmpty())
+	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : !Evening.Waits.IsEmpty() ? Evening.Waits : Evening.bSaving ? FString(TEXT("Saving...")) : Evening.Unread ? FString::Printf(TEXT("%d new in the chat"), Evening.Unread) : FString(); !Busy.IsEmpty())
 	{
 		float Tw = 0, Th = 0;
 		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);
@@ -1690,8 +1759,11 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	double Sum = 0, Worst = 0;
 	for (float Ms : P->Recent) { Sum += Ms; Worst = FMath::Max(Worst, double(Ms)); }
-	PaperBox(14 * S, 14 * S, 270 * S, 30 * S);
-	WriteText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
+	if (GRvTaste.display.meter || P->bTest)
+	{
+		PaperBox(14 * S, 14 * S, 270 * S, 30 * S);
+		WriteText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
+	}
 	if (P->bCredits)
 	{
 		/* Their licences ask that they are named in the game. */
@@ -1699,8 +1771,13 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 #include "RvCredits.inl"
 		};
 		const int32 Tunes = int32(Songs().size());
-		const float Wide = 1010 * S, High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 28) * S, X = (Canvas->ClipX - Wide) / 2, Y = (Canvas->ClipY - High) / 2;
+		float Longest = 0, Tall = 0; // As wide as the longest line, so that every name is there as a whole.
+		for (const TCHAR* Name : Names) { float W = 0; GetTextSize(Name, W, Tall, Font, S); Longest = FMath::Max(Longest, W); }
+		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 28) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
 		PaperBox(X, Y, Wide, High);
+		P->Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Wide, Y + High)), ERvAct::Ui, -1000000 - RV_PANES}); // A click here is not for what lies below.
+		float Shut = X + Wide - 32 * S;
+		Button(*P, TEXT("x"), Shut, Y + 8 * S, S, ERvAct::Menu, 13, false, true);
 		WriteText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
 		WriteText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) WriteText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);

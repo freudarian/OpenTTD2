@@ -1,0 +1,17 @@
+# An example with models and sounds of its own. Docs/own-looks.md explains how to make them.
+addon toy-box
+name Toy box
+maker Riverfold
+version 1
+license CC0
+about A bus and a cottage out of a toy box, a wooden click, and another whistle.
+
+# Another sound for something that the game has: the name of the sound, and the file.
+file sound click sounds/wood.wav
+file sound whistle sounds/whistle.ogg
+
+change road ladybird
+	picture models/bus.glb
+
+change house cottage
+	picture models/house.glb

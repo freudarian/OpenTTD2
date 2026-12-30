@@ -2,6 +2,7 @@
 """Cuts real recordings into the sounds of the game, and writes who made them.
 
     python3 recordings.py SOURCES OUT            OUT/pack/<name>.wav and OUT/CREDITS.md
+    python3 recordings.py SOURCES OUT --near     only the animals and the water close to the camera
     python3 recordings.py SOURCES OUT --listen   also OUT/listen/<scene>.wav: how the game plays them
 
 SOURCES holds <number>.mp3, the preview of that sound on Freesound. Only CC0 and CC BY: files that may be passed on. Needs numpy and ffmpeg."""
@@ -84,6 +85,21 @@ SOURCES = {
     588259: ('hammering on metal.wav', 'Fenodyrie', CC0),
     442773: ('Big Water Splash', 'qubodup', CC0),
     515313: ('timber tree falling 1', 'matt_beer', CC0),
+    # Animals and water close to the camera, looked up on 2026-12-30
+    744592: ('Herring Gull passing over roof', 'genghisattenborough', CC0),
+    538015: ('Herring Gull 2.wav', 'Canardo55', CC0),
+    188376: ('Duck_quack_1_Sweden.wav', 'calodas', CC0),
+    188375: ('Duck_quack_2_Sweden.wav', 'calodas', CC0),
+    470035: ('Geese honking', 'iamkaylagreen', CC0),
+    573584: ('Croaking Frogs', 'Breviceps', CC0),
+    513565: ('Cow moo #8', 'spurioustransients', CC0),
+    210511: ('sheep bleat outdoors', 'Yuval', CC0),
+    362283: ('Sheep bleating', 'zachrau', CC0),
+    830091: ('Clucking Chickens', 'flumpytripod', CC0),
+    456803: ('Chicken clucking', 'Breviceps', CC0),
+    582624: ('Rooster crow', 'arelitron', CC0),
+    568819: ('200906 Water waves lapping, lake, gentle, close, PEC 9am.flac', 'TRP', CC0),
+    843069: ('A light breeze, the rustle of reeds. The rustle of dry grass', 'ReflektWave', CC0),
 }
 # Name: number, first second, seconds. An engine becomes a loop.
 ENGINES = {'motor': (54909, 0.8, 9.0), 'motor2': (637514, 7.5, 9.0), 'motor3': (327925, 119.5, 8.0), 'tram': (99637, 72.5, 14.0), 'tram2': (709740, 0.4, 5.2)}
@@ -105,6 +121,7 @@ LOOPS = {
     'animals': ([(233271, 60.0, 45.0, 1), (441801, 100.0, 45.0, 0.5)], 120, True), 'harbour': ([(237364, 95.0, 48.0, 1)], 150, False), 'market': ([(264500, 60.0, 40.0, 1)], 90, True),
     'river': ([(325182, 1.0, 29.0, 1)], 120, True), 'waves': ([(376795, 30.0, 60.0, 1)], 80, False), 'crickets': ([(175020, 5.0, 50.0, 1)], 900, True), 'jungle': ([(871475, 3.0, 54.0, 1)], 150, True),
     'storm': ([(716433, 14.0, 40.0, 1)], 60, False), 'fire': ([(483318, 12.0, 24.0, 1)], 50, False),
+    'near_lap': ([(568819, 13.5, 32.0, 1)], 140, False), 'near_reeds': ([(843069, 0.5, 18.0, 1)], 260, True),
 }
 SHORT = {'electric': 700034, 'monorail': 647663}  # Even hums of two seconds. They become longer out of many pieces.
 # Name: number, first second, seconds, how loud, and when it begins.
@@ -118,6 +135,14 @@ ONCE = {
     'laytrack': [(207758, 0.05, 1.25, 1, 0), (207758, 1.33, 1.1, 0.8, 0.5)], 'hammer': [(588259, 1.05, 1.2, 1, 0)],
     'dig': [(503672, 1.4, 1.4, 1, 0)], 'plant': [(503672, 3.95, 1.25, 1, 0)], 'layroad': [(144161, 12, 1.7, 0.45, 0), (503672, 2.75, 1.25, 1, 0.1)],
     'splash': [(442773, 0, 2.1, 1, 0)], 'fell': [(515313, 1.2, 4.2, 1, 0)],
+    # What the game calls near_... plays only close to the camera: rvart/nature.h.
+    'near_gull': [(744592, 2.6, 1.3, 1, 0)], 'near_gull2': [(744592, 4.6, 3.15, 1, 0)], 'near_gull3': [(538015, 2.55, 1.25, 1, 0)],
+    'near_duck': [(188376, 1.05, 2.9, 1, 0)], 'near_duck2': [(188376, 14.3, 3.0, 1, 0)], 'near_duck3': [(188375, 5.0, 2.9, 1, 0)],
+    'near_goose': [(470035, 0.27, 1.73, 1, 0)], 'near_goose2': [(470035, 31.4, 1.5, 1, 0)],
+    'near_frog': [(573584, 6.6, 1.2, 1, 0)], 'near_frog2': [(573584, 9.0, 1.2, 1, 0)], 'near_frog3': [(573584, 11.5, 1.6, 1, 0)],
+    'near_cow': [(513565, 3.0, 2.0, 1, 0)], 'near_cow2': [(513565, 6.9, 2.5, 1, 0)],
+    'near_sheep': [(210511, 1.2, 1.2, 1, 0)], 'near_sheep2': [(210511, 5.9, 1.2, 1, 0)], 'near_sheep3': [(362283, 11.6, 1.45, 1, 0)],
+    'near_hen': [(830091, 9.9, 3.4, 1, 0)], 'near_hen2': [(456803, 5.6, 2.1, 1, 0)], 'near_rooster': [(582624, 0.42, 1.85, 1, 0)],
 }
 PASSES = [(343424, 9.0, 13.0), (176215, 1.0, 11.5), (244407, 0.1, 7.0)]  # The seconds in which a car comes and goes.
 
@@ -203,7 +228,7 @@ def once(folder, name, parts):
         i = np.arange(len(x)) / RATE
         x = x * np.minimum(1, i / 0.004) * np.minimum(1, (len(x) / RATE - i) / min(0.5, long * 0.3)) ** 2 / np.max(np.abs(x)) * loud
         k = int(at * RATE); out[k:k + len(x)] += x[:len(out) - k]
-    low = 110 if name in ('till', 'sell', 'buy', 'demolish') else 40  # Bumps against the microphone.
+    low = 420 if name.startswith('near_frog') else 330 if name.startswith(('near_gull', 'near_duck', 'near_sheep', 'near_hen', 'near_rooster', 'near_goose')) else 110 if name in ('till', 'sell', 'buy', 'demolish', 'near_cow', 'near_cow2') else 40  # Bumps against the microphone.
     return shaped(out, (low / 2, -40), (low, 0), (12000, 0), (18000, -12))
 
 
@@ -217,12 +242,18 @@ def credits(path, used):
 
 if __name__ == '__main__':
     folder, out = sys.argv[1], Path(sys.argv[2])
+    if '--near' in sys.argv:  # Only those close to the camera, which need fewer sources.
+        for name, what in LOOPS.items():
+            if name.startswith('near_'): save(out / 'pack' / f'{name}.wav', finished('river', goes_on(folder, *what)))
+        for name, what in ONCE.items():
+            if name.startswith('near_'): save(out / 'pack' / f'{name}.wav', finished(name, once(folder, name, what)))
+        sys.exit()
     pack = {name: engine(folder, *what) for name, what in ENGINES.items()}
     pack['traffic'], pack['tyres'] = traffic(folder), tyres(folder)
     for name, what in LOOPS.items(): pack[name] = goes_on(folder, *what)
     for name, number in SHORT.items(): pack[name] = texture(shaped(load(folder, number), (30, -30), (60, 0)))
     for name, what in ONCE.items(): pack[name] = once(folder, name, what)
-    pack = {name: finished('motor' if name == 'tyres' else name, x) for name, x in pack.items()}
+    pack = {name: finished('motor' if name == 'tyres' else 'river' if name in ('near_lap', 'near_reeds') else name, x) for name, x in pack.items()}
     for name, x in pack.items(): save(out / 'pack' / f'{name}.wav', x)
     used = {number: [] for number in SOURCES}
     for name, what in ENGINES.items(): used[what[0]].append(name)
