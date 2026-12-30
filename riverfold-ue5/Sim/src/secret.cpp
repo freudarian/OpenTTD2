@@ -123,7 +123,7 @@ Key RandomKey()
 #ifdef _WIN32
 	if (BCryptGenRandom(nullptr, k.data(), static_cast<unsigned long>(k.size()), 2 /* BCRYPT_USE_SYSTEM_PREFERRED_RNG */) == 0) return k;
 #elif defined(RV_ASK_SYSTEM) && defined(__linux__)
-	if (getrandom(k.data(), k.size(), 0) == ssize_t(k.size())) return k;
+	if (getrandom(k.data(), k.size(), 0) == long(k.size())) return k;
 #elif defined(RV_ASK_SYSTEM) && defined(__APPLE__)
 	if (getentropy(k.data(), k.size()) == 0) return k;
 #endif

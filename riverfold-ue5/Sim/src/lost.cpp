@@ -61,7 +61,7 @@ LostWhy GapBetween(const Network &net, const std::set<uint32_t> &here, const std
 	double best = 1e18;
 	bool joint = false;
 	/* From each loose end to the other piece, both ways. Farther than this it is no gap any more. */
-	constexpr double NEAR = 300;
+	constexpr double AROUND = 300;
 	auto look = [&](const std::set<uint32_t> &from, const std::set<uint32_t> &to) {
 		for (uint32_t id : from) {
 			const Edge *e = net.GetEdge(id);
@@ -72,14 +72,14 @@ LostWhy GapBetween(const Network &net, const std::set<uint32_t> &here, const std
 				const Vec2 p = n->p.XY();
 				for (uint32_t o : n->edges) if (to.contains(o)) { if (best > 0) { best = 0; out.place = p; joint = true; } }
 				if (n->edges.size() > 1) continue;
-				const double r = std::min(NEAR, best);
+				const double r = std::min(AROUND, best);
 				for (uint32_t o : net.Near(p.x - r, p.y - r, p.x + r, p.y + r)) if (to.contains(o)) if (const double d = NearestOf(*net.GetEdge(o), p).distance; d < best) { best = d; out.place = p; joint = false; }
 			}
 		}
 	};
 	look(here, there);
 	look(there, here);
-	if (best < NEAR) {
+	if (best < AROUND) {
 		out.at = true;
 		if (joint) out.text = track ? "Two tracks meet here at a corner that is too sharp for a train. Join them with a bend." : "These roads meet, but nobody can turn from one into the other here.";
 		else if (best < 1) out.text = "The " + what + " ends beside another one, but they are not joined.";
