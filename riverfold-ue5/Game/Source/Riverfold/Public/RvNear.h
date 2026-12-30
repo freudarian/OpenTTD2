@@ -1,0 +1,91 @@
+// Things near the camera that come and go more often than houses: building sites, dug-up streets, headquarters, statues, waypoints,
+// banks of the water, goods on platforms, feasts, walls, tolls, roundabouts, signs and bought land.
+// Each one is made by itself on a worker thread, so a change never makes a whole square of a town again.
+#pragma once
+#include "CoreMinimal.h"
+#include "RvHomes.h"
+#include "rvart/feast.h"
+#include "rvart/place.h"
+#include "rvart/shore.h"
+
+/** Kinds of things. Each can be switched off, to measure it: -RvNoSites, -RvNoWorks and so on, see RvNearName. */
+enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, COUNT };
+const TCHAR* RvNearName(ERvNear What);
+/** False when the command line has -RvNo and this name. */
+bool RvHas(const TCHAR* Name);
+bool RvHas(ERvNear What);
+
+/** What the picture needs from the rules, beside FRvMoment. It never changes once made. */
+struct FRvHeadView { uint8 Company = 0, Size = 0, Second = 0; bool bLanding = false; int32 Year = 1900; FVector P = FVector::ZeroVector; double Turn = 0; };
+struct FRvFeastView { uint32 Id = 0, Station = 0; uint8 Company = 0; uint64 Tick = 0; };
+struct FRvMore
+{
+	TArray<FRvHeadView> Heads;
+	std::shared_ptr<const rv::Lands> Lands;            ///< Bought land, and walls.
+	TMap<uint32, TArray<uint8>> Statues;               ///< For each town: companies.
+	TArray<FRvFeastView> Feasts;                       ///< First arrivals of the last minute.
+	uint32 News = 0;                                   ///< The newest line of the news that was looked at.
+	TArray<rv::Sign> Signs;                            ///< Those that company 1 may see.
+	TMap<uint32, TArray<TPair<uint8, int32>>> Goods;   ///< For each station: what waits there, and how much.
+	std::vector<rv::Disaster> Troubles;
+};
+/** On the thread of the rules, between two steps. */
+TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const rv::World& W, const FRvMore* Before);
+
+/** Words on a board. */
+struct FRvWords { FString Text; FVector At = FVector::ZeroVector; FVector Out = FVector(1, 0, 0); double Wide = 1.9, High = 0.4; }; ///< Metres. Out: where they can be read from.
+
+struct FRvThing
+{
+	uint64 Key = 0;
+	uint32 State = 0;                                  ///< Of what it shows. Another number: make it again.
+	ERvNear What = ERvNear::Site;
+	uint8 Level = 3;                                   ///< Up to which LevelOf pieces are shown.
+	FVector Middle = FVector::ZeroVector;              ///< Metres.
+	TMap<int32, TArray<FTransform>> Where;
+	TMap<int32, TArray<float>> Tint;
+	std::vector<rv::art::NightLight> Lights;
+	TArray<FRvWords> Words;
+	TSharedPtr<FRvGpuMesh> Body;                       ///< Centimetres from Middle.
+	TArray<rv::art::Mover> Moving;
+	std::vector<rv::art::Crew> Crew;
+	rv::art::RoadWorksLook Machines;                   ///< Only its machines are filled in.
+	std::vector<rv::art::Course> Boats;
+	rv::art::FeastArt Feast;
+	uint64 FeastTick = 0;
+	TArray<rv::art::TollArt> Tolls;
+	uint64 Seed = 0;
+	void Add(const rv::art::Placement& P);
+	template <class T> void Add(const T& All) { for (const rv::art::Placement& P : All) Add(P); }
+};
+using FRvThingPtr = TSharedPtr<FRvThing, ESPMode::ThreadSafe>;
+
+/** What one turn of the worker needs, and what it gives. */
+struct FRvNearAsk
+{
+	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now;
+	FVector Eye = FVector::ZeroVector;                 ///< Metres.
+	bool bPeople = true;                               ///< Anglers: by day and in good weather.
+	double Reach = 1;                                  ///< Makes all distances longer, for tests.
+	TMap<uint64, TPair<uint32, uint8>> Have;           ///< The state and level of what is there.
+};
+struct FRvNearFound
+{
+	TArray<FRvThingPtr> Fresh;                         ///< Take the place of older ones with the same key.
+	TArray<uint64> Gone;
+};
+/** Runs on any thread. */
+TSharedPtr<FRvNearFound> FindNear(const rv::Terrain& Land, const FRvNearAsk& Ask);
+
+/** What moves of one thing, in this frame. */
+struct FRvNearPose
+{
+	rv::art::LifeView View;                            ///< Its `seconds` are those of the game.
+	double Seconds = 0;                                ///< Those of the picture.
+	bool bNight = false, bStorm = false;
+	double Wind = 0;                                   ///< Radians.
+	uint64 Tick = 0;
+};
+void PoseNear(const FRvThing& Thing, const FRvMoment& Now, const FRvNearPose& Pose, std::vector<rv::art::Placement>& Out);
+/** Disasters: their pieces, and marks for smoke and flames. Shake: 0 to 1, for a camera close to it. */
+void PoseTroubles(const FRvMoment& Now, const rv::Terrain& Land, const FVector& Eye, double Part, std::vector<rv::art::Placement>& Out, std::vector<rv::art::Mark>& Marks, double& Shake);

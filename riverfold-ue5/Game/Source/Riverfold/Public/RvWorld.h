@@ -85,6 +85,7 @@ struct FRvHomeCell
 	TArray<rv::SitePtr> Sites;
 	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals, Shipyards, Ways;
 	FRvHomes Content;
+	std::shared_ptr<const std::vector<rv::art::NightLight>> Lights; ///< Of the content. A worker reads them too.
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
 	int32 Next = rv::art::piece::COUNT;
@@ -92,6 +93,8 @@ struct FRvHomeCell
 	TMap<int32, FPart> Parts;        ///< KeptPlants holds the components.
 	URvPatchComponent* Fields = nullptr;
 	URvPatchComponent* Bodies = nullptr;
+	URvPatchComponent* Far = nullptr; ///< See FRvHomes::Far.
+	bool bFar = false;               ///< It can be seen now.
 };
 
 /** Pieces that move. They are collected again in each frame, and the instances only change where needed. */
@@ -217,7 +220,9 @@ public:
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
 	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses and transmitters have their squares.
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> LampLights; ///< For the lamps nearest to the camera.
-	double LampsAsked = -1e9;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> PoolPart; ///< Light on the ground below all other lamps.
+	TSharedPtr<struct FRvNightShown> Night;
+	rv::art::NightNow NightIs{0, 0};         ///< How many lamps and windows are lit, from 0 to 1.
 	float LitWindows = 0;                    ///< The part of the windows with light.
 	double LitAsked = -1e9;
 	bool bBuilding = false;                  ///< A tool is in the hand: then the night is as clear as the day.
@@ -240,6 +245,11 @@ protected:
 	void TouchTiles(const std::vector<int>& Tiles);
 	void UpdateMovers(float Delta);
 	void UpdateTraffic(float Delta);
+	void UpdateNear(float Delta);            ///< Building sites, headquarters, banks and so on: see RvNear.h.
+	void NearLamps(std::vector<rv::art::NightLight>& All) const; ///< Their lamps. Metres.
+	void UpdateNight(double Lamps);          ///< Light of lamps on the ground, see RvNight.cpp. Lamps: the part that is lit.
+	bool HasNight(const FVector& Place, double Far) const; ///< Whether a vehicle there shows its lamps now.
+	void ShowNight(const rv::art::NightPose& Pose);
 	void UpdateSmoke(float Delta);
 	void ShowLoose();
 	void Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour);
@@ -317,6 +327,7 @@ public:
 	rvui::Reply UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse);
 	std::optional<rvui::Load> LiftUi(const rvui::Ask& Ask, const rvui::Spot& Spot); ///< Dragging in windows: see Docs/keys.md.
 	rvui::Landing OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot);
+	double Shaking = 0;  ///< The ground trembles below the camera, 0 to 1. For the player's camera: a few centimetres at most.
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:
@@ -391,6 +402,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PreviewMaterial;
+	TSharedPtr<struct FRvNearShown> NearShown;
+	UPROPERTY() TArray<TObjectPtr<class UTextRenderComponent>> KeptWords; ///< Names on boards.
 	/* Last, because it is large: the engine keeps the places of the members above in 16 bits. */
 	FRvLoose Loose;
 };

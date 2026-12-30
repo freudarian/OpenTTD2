@@ -127,7 +127,9 @@ void ARvPlayer::PlaceCamera(float Delta)
 	FVector P = FVector(Focus.X, Focus.Y, FocusHeight + 1.5) - Turn.Vector() * Distance;
 	P.Z = FMath::Max(P.Z, Ground(P.X, P.Y) + 2.0);
 	DriveCamera(P, Turn);
-	SetActorLocationAndRotation(P * 100, Turn);
+	/* The ground trembles near an accident: a few centimetres, and only what one sees. */
+	const double Shake = World->Shaking * 0.06, Clock = FPlatformTime::Seconds();
+	SetActorLocationAndRotation((P + FVector(FMath::Sin(Clock * 71), FMath::Sin(Clock * 83 + 1), FMath::Sin(Clock * 97 + 2)) * Shake) * 100, Turn);
 	World->ViewSpeed = Delta > 0 ? (P - Last) / Delta : FVector::ZeroVector;
 	if (World->ViewSpeed.Size() > 6000) World->ViewSpeed = FVector::ZeroVector;
 	World->ViewPoint = P;

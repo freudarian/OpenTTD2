@@ -17,6 +17,7 @@
 #include "rvart/train.h"
 #include "rvart/landmark.h"
 #include "rvart/life.h"
+#include "rvart/night.h"
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
 struct FRvSmoke { uint32 Site; rv::art::Mark Mark; };
@@ -30,9 +31,10 @@ struct FRvHomes
 	uint8 Things[rv::art::piece::COUNT] = {};  ///< All of those together, a bit for each.
 	TArray<FRvMover> Movers;                   ///< Wheels, belts and animals.
 	TArray<FRvSmoke> Smoke;                    ///< Chimneys, steam and dust.
-	TArray<FVector> Lamps;                     ///< Where lamps shine from, in metres.
+	std::vector<rv::art::NightLight> Lights;   ///< Every lamp, and light out of shops, in metres. For ARvWorld::UpdateNight.
 	TSharedPtr<FRvGpuMesh> Fields;             ///< The colour of the crops, for far away.
 	TSharedPtr<FRvGpuMesh> Bodies;             ///< Platforms, which bend with the tracks.
+	TSharedPtr<FRvGpuMesh> Far;                ///< All buildings of the square as one simple shape, for level 1. Only with -RvFarTowns.
 	FVector Origin = FVector::ZeroVector;
 	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
@@ -54,6 +56,12 @@ struct FRvHomesWanted
 /** Runs on any thread. */
 FRvHomes MakeHomes(const rv::Terrain& Land, const FRvHomesWanted& Wanted);
 FTransform PlaceOf(const rv::art::Placement& P);
+/** Puts a shape of Art into a mesh, with places relative to Origin (centimetres) and the same bytes as in the pieces. */
+void AddShape(FRvMesh& M, const rv::art::Shape& S, const FVector& Origin);
+/** A platform as the models want it. Everything that stands on it must ask for the same one. */
+rv::art::PlatformSite RvPlatformOf(const rv::Slab& S, rv::art::V3 Paint);
+/** A building of a town as the models want it, without what depends on its neighbours. */
+rv::art::TownArt RvTownArt(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& B);
 /** An airport as the models want it, with stands and hangars in the order of the rules. False: it is no airport. */
 bool AirportArtOf(const rv::Slab& S, const rv::Layout& Stops, rv::art::AirportArt& Art);
 /** x along a direction, z up. */
@@ -67,5 +75,7 @@ const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** The colour of a company: the first one keeps the green of the game, the others get their own. */
 rv::art::V3 RvPaint(uint8 Company);
 FLinearColor RvPaintColour(uint8 Company);
+/** Whether towns far away are one simple shape for each square. Off, until somebody measured it: -RvFarTowns. */
+bool RvFarTowns();
 /** How near a piece must be: 0 and 1 always, 2 within about a kilometre, 3 close by. */
 int32 LevelOf(int32 Piece);

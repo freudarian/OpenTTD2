@@ -120,6 +120,8 @@ struct FRvBooks
 	uint32 End = 0;                                        ///< The news that the game is over or that the last year has ended. 0: not yet.
 };
 
+struct FRvMore;                       ///< See RvNear.h.
+
 /** What the picture and the windows need from one moment of the world. It never changes, so any thread can read it while the rules go on. */
 struct FRvMoment
 {
@@ -148,6 +150,7 @@ struct FRvMoment
 	TSharedPtr<const TArray<FRvGate>, ESPMode::ThreadSafe> Gates;
 	TSharedPtr<const TArray<FRvLampArm>, ESPMode::ThreadSafe> Arms;
 	TArray<uint8> Lamps;                  ///< For each arm: 0 no lights or far away, 1 red, 2 green.
+	TSharedPtr<const FRvMore, ESPMode::ThreadSafe> More; ///< Headquarters, walls, statues, signs, disasters and what waits at the stations.
 	rv::HarboursPtr Harbours;             ///< Shipyards and buoys. Null in the test region.
 	rv::ChartPtr Chart;                   ///< Where ships can go.
 	TArray<FRvShipView> Ships;

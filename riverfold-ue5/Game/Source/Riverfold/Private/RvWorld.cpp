@@ -1,8 +1,10 @@
 #include "RvWorld.h"
+#include "RvNear.h"
 #include "RvPlayer.h"
 #include "rvui/places.h"
 #include "rvui/shelf.h"
 #include "rvui/style.h"
+#include "rvart/far.h"
 #include "Async/ParallelFor.h"
 #include "Tasks/Task.h"
 #include "Components/DirectionalLightComponent.h"
@@ -14,7 +16,6 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Kismet/KismetMaterialLibrary.h"
-#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
@@ -515,6 +516,8 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 		else M->Ui[Slot] = Before->Ui[Slot];
 		M->UiVersion[Slot] = Version;
 	}
+	/* Twice in a second, and for disasters each step. */
+	M->More = bNew || !Before || !Before->More || W.tick % 10 == 0 || !W.Trouble().now.empty() ? TakeMore(W, Before ? Before->More.Get() : nullptr) : Before->More;
 	M->Day = E->clock.day;
 	M->Date = E->Today();
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
@@ -913,44 +916,7 @@ void ARvWorld::UpdateSky(float Delta)
 			}
 			else LitWindows = float(Lit) / Asked;
 		}
-		/* Light on the ground under the lamps nearest to the camera. More than these would cost too much. */
-		if (FMath::Abs(Seconds - LampsAsked) > 0.4 || On == 0)
-		{
-			LampsAsked = Seconds;
-			static const float Candela = [] { float V = 9000; FParse::Value(FCommandLine::Get(), TEXT("RvLampLight="), V); return V; }();
-			const int32 Most = 24;
-			TArray<TPair<double, FVector>> Near;
-			if (On > 0) for (const auto& [Key, C] : HomeCells)
-			{
-				if (C.Content.Lamps.IsEmpty() || FVector::Dist2D(C.Content.Origin / 100, ViewPoint) > 900) continue;
-				for (const FVector& L : C.Content.Lamps)
-				{
-					const double Far = FVector::Dist(L, ViewPoint) - 60 * FVector::DotProduct((L - ViewPoint).GetSafeNormal(), ViewWay);
-					if (Far < 420 && LampOn(GetTypeHash(FIntVector(FMath::RoundToInt32(L.X * 10), FMath::RoundToInt32(L.Y * 10), 7)), Dark)) Near.Add({Far, L});
-				}
-			}
-			Near.Sort([](const TPair<double, FVector>& A, const TPair<double, FVector>& B) { return A.Key < B.Key; });
-			for (int32 i = 0; i < Most; i++)
-			{
-				if (i >= Near.Num()) { if (LampLights.IsValidIndex(i)) LampLights[i]->SetVisibility(false); continue; }
-				if (!LampLights.IsValidIndex(i))
-				{
-					UPointLightComponent* Made = NewObject<UPointLightComponent>(this);
-					Made->SetMobility(EComponentMobility::Movable);
-					Made->SetupAttachment(RootComponent);
-					Made->SetIntensityUnits(ELightUnits::Candelas);
-					Made->SetIntensity(Candela);
-					Made->SetLightColor(FLinearColor(1, 0.78f, 0.5f));
-					Made->SetAttenuationRadius(2200);
-					Made->SetSourceRadius(12);
-					Made->SetCastShadows(false);
-					Made->RegisterComponent();
-					LampLights.Add(Made);
-				}
-				LampLights[i]->SetWorldLocation(Near[i].Value * 100);
-				LampLights[i]->SetVisibility(true);
-			}
-		}
+		UpdateNight(On / 64.0);
 		auto Put = [this](const TCHAR* Name, float Value) { UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, Name, Value); };
 		static const float LampGlow = [] { float V = 900; FParse::Value(FCommandLine::Get(), TEXT("RvLampGlow="), V); return V; }();
 		static const float WindowGlow = [] { float V = 260; FParse::Value(FCommandLine::Get(), TEXT("RvWindowGlow="), V); return V; }();
@@ -1135,6 +1101,8 @@ void ARvWorld::FollowNetwork()
 				for (uint32 Beside : Now->Near(Low.x - 1, Low.y - 1, High.x + 1, High.y + 1)) if (const Edge* Of = Now->GetEdge(Beside); Of && Of != B && Fine(Of) && Of->rail != Rail::Electric) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
 			}
 			if (Fine(A) || Fine(B)) for (const uint32 End : {E.a, E.b}) if (const Node* N = Now->GetNode(End)) for (uint32 Beside : N->edges) if (const Edge* Of = Now->GetEdge(Beside); Of && Of != B && Fine(Of)) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
+			/* Lamps and trees along the streets of towns: see FBuilder::AddKerbsides. */
+			for (const Edge* Of : {A, B}) if (Of && Of->kind == Kind::Road && Of->owner == 0) HomeCells.FindOrAdd(LineCell(Middle(*Of))).Wanted++;
 			if (Special(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Spans.Remove(i); C.Wanted++; }
 			if (Special(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Spans.Add(i); C.Wanted++; }
 			LandRect Rect{INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN};
@@ -1231,10 +1199,9 @@ void ARvWorld::FollowNetwork()
 		ShownRails = Moment->Rails;
 		Changes++;
 	}
-	/* The fields of a farm change when it wakes up. */
+	/* The fields of a farm change when it wakes up, and every industry then has more lamps on. */
 	if (Moment->Life) for (const SitePtr& S : *Moment->Sites)
 	{
-		if (!SpecOf(S->kind).fields) continue;
 		const auto L = Moment->Life->find(S->id);
 		const bool bAwake = L != Moment->Life->end() && L->second > 0;
 		bool& bWas = Awake[S->id];
@@ -1252,6 +1219,7 @@ void ARvWorld::UpdateHomes()
 		FRvHomeCell& C = HomeCells[Done.Cell];
 		C.bBusy = false;
 		C.Content = MoveTemp(Done);
+		C.Lights = std::make_shared<const std::vector<art::NightLight>>(std::move(C.Content.Lights));
 		C.Version++;
 		C.Next = 0;
 		if (C.Content.Fields) C.Content.Fields->Upload();
@@ -1260,6 +1228,9 @@ void ARvWorld::UpdateHomes()
 		if (C.Content.Bodies) C.Content.Bodies->Upload();
 		if (C.Content.Bodies && !C.Bodies) C.Bodies = AddPatch(ArtMaterial, true);
 		if (C.Bodies) C.Bodies->Show(C.Content.Bodies, C.Content.Origin);
+		if (C.Content.Far) C.Content.Far->Upload();
+		C.bFar = false;
+		if (C.Far) C.Far->Show(nullptr, FVector::ZeroVector);
 	}
 	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < art::piece::COUNT; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
 	/* Metres up to which each level is shown. */
@@ -1288,12 +1259,19 @@ void ARvWorld::UpdateHomes()
 		}
 		if (Level > 0 && C.Asked != C.Wanted) bComplete = false;
 		if (C.Next >= art::piece::COUNT && Level != C.Level) { C.Level = Level; C.Next = 0; }
+		/* The simple shape comes before the pieces go, and stays until they are back. */
+		if (const bool bWant = C.Content.Far && (C.Level == 1 || (C.bFar && C.Next < art::piece::COUNT)); bWant != C.bFar)
+		{
+			C.bFar = bWant;
+			if (!C.Far) C.Far = AddPatch(ArtMaterial, true);
+			C.Far->Show(bWant ? C.Content.Far : nullptr, bWant ? C.Content.Origin : FVector::ZeroVector);
+		}
 		for (; C.Next < art::piece::COUNT && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
 		{
 			const int32 k = C.Next;
 			FRvHomeCell::FPart* Part = C.Parts.Find(k);
 			const TArray<FTransform>& Where = C.Content.Where[k];
-			if (Levels[k] > C.Level || Where.IsEmpty())
+			if (Levels[k] > C.Level || Where.IsEmpty() || (C.Level == 1 && C.Content.Far && art::HasFar(k)))
 			{
 				if (!Part) continue;
 				Part->Component->ClearInstances();
@@ -2288,6 +2266,7 @@ void ARvWorld::Tick(float Delta)
 	UpdateLand(); Lap(TEXT("land"));
 	UpdateLines(); Lap(TEXT("lines"));
 	UpdateHomes(); Lap(TEXT("homes"));
+	UpdateNear(Delta); Lap(TEXT("near"));
 	UpdateMovers(Delta); Lap(TEXT("movers"));
 	UpdateTraffic(Delta); Lap(TEXT("traffic"));
 	UpdateSmoke(Delta); Lap(TEXT("smoke"));
