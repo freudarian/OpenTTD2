@@ -342,13 +342,14 @@ private:
 	/* Rivals: see rival_world.cpp. */
 	template <class T> Result Act(const Rival &r, T &&what);
 	int64_t FundsOf(const Rival &r) const;
+	int64_t BearsLoan(const Rival &r) const;
 	void GiveUp(Rival &r, int32_t days);
 	double CatchAt(const Rival &r, Vec2 p) const;
 	bool FindIdea(Rival &r, std::vector<RivalIdea> *all = nullptr); ///< All: puts down everything that it could build, and chooses nothing.
 	std::vector<Vec2> StopsIn(const Rival &r, const TownData &t, Vec2 other, double least, double farthest) const;
 	bool BesideWorks(const Rival &r, const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const;
 	bool GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) const;
-	double PeopleNear(Vec2 p) const;
+	double PeopleNear(Vec2 p, bool dry = false) const;
 	bool MiddleOfParty(const Party &p, Vec2 &out) const;
 	bool FirstEnd(Rival &r, double &z, double &slope);
 	double HardWay(Vec2 a, Vec2 b) const;
