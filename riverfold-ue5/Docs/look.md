@@ -5,14 +5,19 @@ On 2026-12-30 eleven pictures of version 33 were laid beside the pictures that w
 | What differed | Cause | Repair |
 | --- | --- | --- |
 | Shade nearly black, red roofs orange, walls and paving burnt out | Unreal's film tones are steeper than those of the pictures, and `ExpandGamut` turns red to orange | `SetTones`, `SkyShare`, `DayWarmth`, `DayBias` in `RvWorld.cpp`, by day only |
-| Snow grey-brown at noon (139, 133, 121) | Under a grey sky the exposure pulls white down to grey, and the light passes warm air | Exposure rises with the snow and the grey; the sun's light turns white |
+| Snow grey-brown at noon (139, 133, 121), only while the whole sky is grey | Under such a sky the exposure pulls white down to grey, and the light passes warm air | Exposure rises with the snow and the grey; the sun's light turns white |
 | River nearly black in winter (15, 28, 26) | It mirrors a dark sky and has a dark colour of its own | `M_Water` is greyer and lighter where snow lies (assets) |
 | Forest floor brown | Colour of `floor3` | Greener, with patches of leaves (assets) |
 | Rapeseed glares | Colour of two crops | Calmer (assets) |
 | Windows at night lit in cut-off rectangles, all the same | The light was chosen per square of the wall | Chosen per window, each with its own brightness (assets) |
 | Harbour stones burnt out | Limestone too light | Darker slabs (assets) |
 
-How the tones were fitted: a street was drawn in Blender as plain light, and Unreal's own sums for film tones were applied to it. That gives the orange roofs and the black shade of the real game. The mean difference to the chosen picture goes from 0.085 to 0.037. It is a calculation, not a picture of the game. The estimate for snow is about 220 and neutral.
+How the tones were fitted: a street was drawn in Blender as plain light, and Unreal's own sums for film tones were applied to it. That gives the orange roofs and the black shade of the real game. The mean difference to the chosen picture goes from 0.085 to 0.037. It is a calculation, not a picture of the game. 
+### Snow, looked at again
+
+`09-snow-noon` was made with `-RvSnow=1`, and that makes the whole sky grey. A photo from the game itself (`09b`) had snow under a sky that was nearly open: there it was fine already, (206, 203, 198). Both have the brightness that the settings of version 33 give once the eye is used to the light, so 09 was not taken too early; it shows what a heavy snowfall looks like in version 33. Calculated for the new values: 09b becomes (213, 212, 211), a little brighter, neutral and not burnt out, and a land of snow under a grey sky becomes about 208. (The first values gave 222 there, and up to 235 above a town: too flat.) `-RvClouds=0.3` beside `-RvSnow=1` shows snow in the sun.
+
+Pictures with `-RvHour=` or `-RvSky` now wait at least 8 seconds, so that nobody has to wonder. The others were made without weather, in a fixed fine light, as on a fine day in the game.
 
 ## The red warning about exposure
 

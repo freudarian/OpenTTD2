@@ -77,6 +77,13 @@ struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 struct FRvPng { uint64 Key = 0; uint32 Sum = 0; double At = -1; }; ///< Which PNG a texture was made from.
 struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; };
 
+/** Seconds that a picture of a test waits at least. The eye gets used to a dark sky by one stop in a second, so with an hour or weather of its own it takes longer. */
+inline double RvEyeWait(double Least)
+{
+	static const bool bSky = FCString::Strifind(FCommandLine::Get(), TEXT("RvHour=")) != nullptr || FParse::Param(FCommandLine::Get(), TEXT("RvSky"));
+	return bSky ? FMath::Max(Least, 8.0) : Least;
+}
+
 UCLASS()
 class ARvPlayer : public APawn
 {
