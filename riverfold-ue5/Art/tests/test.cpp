@@ -28,6 +28,7 @@
 #include "rvart/leaf.h"
 #include "rvart/life.h"
 #include "rvart/shore.h"
+#include "rvart/fence.h"
 #include "rvart/feast.h"
 #include "rvart/wait.h"
 #include <algorithm>
@@ -1674,6 +1675,23 @@ static void Shores()
 	}
 }
 
+static void Fences()
+{
+	auto ground = [](double x, double y) { return 3 * std::sin(x * .05) + 2 * std::sin(y * .07); };
+	for (uint64_t seed = 1; seed <= 40; seed++) {
+		std::vector<V3> line;
+		for (int i = 0; i <= 20; i++) { const double x = i * 3.9, y = 9 * std::sin(i * .2 + seed); line.push_back({x, y, ground(x, y)}); }
+		const std::vector<Placement> all = BuildTrackFence(line, seed, static_cast<Clime>(seed % 4)), same = BuildTrackFence(line, seed, static_cast<Clime>(seed % 4));
+		CHECK(all.size() == line.size() * 2 - 1 && same.size() == all.size(), "%zu parts of a fence", all.size());
+		for (const Placement &p : all) CHECK(std::abs(p.frame.o.z - ground(p.frame.o.x, p.frame.o.y)) < .3 && p.frame.z.z > .7, "A fence off the ground at %.1f", p.frame.o.x);
+		RockArt a; a.kind = static_cast<RockArt::Kind>(seed % 3); a.at = {seed * 7.0, seed * 3.0, 0}; a.size = .6 + seed * .09; a.turn = seed; a.seed = seed; a.clime = static_cast<Clime>(seed / 3 % 4); a.ground = ground;
+		std::vector<Placement> rock; PutRock(a, rock);
+		CHECK(!rock.empty() && rock.size() < 9, "%zu parts of a rock", rock.size());
+		for (const Placement &p : rock) CHECK(std::abs(p.frame.o.z - ground(p.frame.o.x, p.frame.o.y)) < .15 * a.size + .05 && p.scale > .05 && std::isfinite(p.frame.x.x), "A rock in the air");
+	}
+	CHECK(BuildTrackFence({}, 1, Clime::Mild).empty(), "A fence of nothing");
+}
+
 static void FarTowns()
 {
 	auto bounds = [](const std::vector<Triangle> &all, V3 &low, V3 &high) { low = {1e9, 1e9, 1e9}; high = -low; for (const Triangle &t : all) for (V3 p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; } };
@@ -1801,6 +1819,7 @@ int main()
 	Choices();
 	Shores();
 	Builds();
+	Fences();
 	FarTowns();
 	South();
 	Yards();

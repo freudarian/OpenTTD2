@@ -509,6 +509,92 @@ std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 	return out;
 }
 
+std::vector<std::vector<Vec3>> FencesOf(const Edge &track, const std::vector<Field> &fields, const Place &place)
+{
+	constexpr double STEP = 4, NEAR = 40;
+	std::vector<std::vector<Vec3>> out;
+	if (track.kind != Kind::Track || fields.empty()) return out;
+	const double length = track.Length(), off = RulesOf(track).flat + 2;
+	Vec2 lo{1e9, 1e9}, hi{-1e9, -1e9};
+	for (const Vec2 &p : track.line) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y)}; }
+	std::vector<const Field *> close;
+	for (const Field &f : fields) {
+		Vec2 a = f.corner[0], b = a;
+		for (Vec2 c : f.corner) { a = {std::min(a.x, c.x), std::min(a.y, c.y)}; b = {std::max(b.x, c.x), std::max(b.y, c.y)}; }
+		if (a.x < hi.x + NEAR && b.x > lo.x - NEAR && a.y < hi.y + NEAR && b.y > lo.y - NEAR) close.push_back(&f);
+	}
+	if (close.empty()) return out;
+	auto rural = [&](Vec2 p) {
+		for (const Field *f : close) {
+			bool inside = true;
+			for (int k = 0; k < 4; k++) inside &= (f->corner[(k + 1) % 4] - f->corner[k]).Unit().Cross(p - f->corner[k]) > -NEAR;
+			if (inside) return true;
+		}
+		return false;
+	};
+	const int parts = std::max(1, int(std::ceil(length / STEP)));
+	for (const double side : {1.0, -1.0}) {
+		std::vector<Vec3> line;
+		auto end = [&] { if (line.size() > 2) out.push_back(line); line.clear(); };
+		for (int i = 0; i <= parts; i++) {
+			const double s = length * i / parts;
+			const Vec2 p = track.path.At(s), q = p + track.path.Direction(s).Left() * (side * off);
+			bool free = rural(p) && OnGround(track, std::max(0.0, s - STEP), std::min(length, s + STEP)) && !place.Wet(q);
+			for (double c : track.crossings) free &= std::abs(c - s) > 10;
+			if (free) for (uint32_t id : place.net.Near(q.x - 14, q.y - 14, q.x + 14, q.y + 14)) if (id != track.id) {
+				const Edge &e = *place.net.GetEdge(id);
+				/* The track itself goes on in another piece, exactly as far away as this one. */
+				if (NearestOf(e, q).distance < (e.kind == Kind::Track ? off - 0.7 : RulesOf(e).side + 2)) { free = false; break; }
+			}
+			if (free) for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, q - Vec2{4, 4}, q + Vec2{4, 4})) if ((c.p - q).Length() < c.radius + 1) { free = false; break; }
+			if (free) line.push_back({q.x, q.y, place.Height(q)}); else end();
+		}
+		end();
+	}
+	return out;
+}
+
+std::vector<Stone> StonesIn(const Place &place, const std::vector<SitePtr> &sites, const Area &area)
+{
+	constexpr double CELL = 16;
+	constexpr uint32_t SALT = 77151;
+	std::vector<Stone> out;
+	if (!place.map) return out;
+	const uint32_t seed = place.map->Choices().seed + SALT;
+	const auto cell = [](double v) { return int32_t(std::floor(v / CELL)); };
+	for (int32_t j = cell(area.y0) - 1; j <= cell(area.y1); j++) for (int32_t i = cell(area.x0) - 1; i <= cell(area.x1); i++) {
+		const double dice = Hash01(i, j, seed);
+		if (dice > 0.5) continue; // Nowhere is it more likely than that.
+		const Vec2 q{(i + Hash01(i, j, seed + 1)) * CELL, (j + Hash01(i, j, seed + 2)) * CELL};
+		if (q.x < area.x0 || q.x >= area.x1 || q.y < area.y0 || q.y >= area.y1 || !place.map->Inside(q.x, q.y, 10)) continue;
+		const double first = place.map->Height(q.x, q.y), z = place.Height(q);
+		if (first < 1.5 || std::abs(first - z) > 1) continue;
+		const Ground g = place.map->GroundAt(q.x, q.y, first);
+		const double slope = place.map->Slope(q.x, q.y);
+		double chance = 0.5 * g.rock + 0.07 * SmoothStep(0.06, 0.25, slope) + (dice < 0.02 && place.map->RiverDistance(q.x, q.y) < 25 ? 0.02 : 0) + 0.001;
+		chance *= (1 - g.farm) * (1 - g.town) * (1 - 0.9 * g.sand) * (1 - g.marsh);
+		if (dice >= chance || place.Wet(q)) continue;
+		Stone s;
+		const double kind = Hash01(i, j, seed + 3), large = Hash01(i, j, seed + 4);
+		s.kind = slope > 0.2 && kind < 0.4 ? Stone::Kind::Ledge : kind < 0.75 ? Stone::Kind::Boulder : Stone::Kind::Group;
+		s.size = 0.6 + 2.6 * large * large * large + (s.kind == Stone::Kind::Boulder ? 0 : 1.2); // Many small ones, a few large ones.
+		/* A ledge lies across the slope. */
+		const Vec2 down{place.map->Height(q.x + 3, q.y) - place.map->Height(q.x - 3, q.y), place.map->Height(q.x, q.y + 3) - place.map->Height(q.x, q.y - 3)};
+		s.turn = s.kind == Stone::Kind::Ledge ? Atan2(down.x, -down.y) : Hash01(i, j, seed + 5) * 2 * PI;
+		s.p = {q.x, q.y, z};
+		/* Not where somebody has built. */
+		const double room = s.size / 2 + 2;
+		bool free = OwnerOf(place.lands, q) == 0 && !place.map->LandmarkAt(q, 15);
+		for (uint32_t id : place.net.Near(q.x - 20, q.y - 20, q.x + 20, q.y + 20)) { if (!free) break; const Edge &e = *place.net.GetEdge(id); if (const Hit h = NearestOf(e, q, false); h.distance < RulesOf(e).side + room && std::abs(e.Z(h.s) - z) < 8) free = false; }
+		for (const SitePtr &site : sites) { if (!free) break; if ((site->Middle() - q).Length() < 400 && site->Distance(q) < room + 3) free = false; }
+		if (free && place.buildings) for (const BuildingPtr &b : place.buildings->Near(q - Vec2{20, 20}, q + Vec2{20, 20})) if (b->Distance(q) < room + 2) { free = false; break; }
+		if (free) for (const House &h : place.houses) if ((h.p.XY() - q).Length() < 12) { free = false; break; }
+		if (free) for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, q - Vec2{10, 10}, q + Vec2{10, 10})) if ((c.p - q).Length() < c.radius + room) { free = false; break; }
+		if (free) out.push_back(s);
+	}
+	return out;
+}
+
 FieldLook LookOf(const Field &field, int day, int year)
 {
 	/* Each field has its own crop in each year, and rests now and then. */

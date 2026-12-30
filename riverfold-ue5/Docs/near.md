@@ -13,6 +13,8 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoStatues` | statues on the square | ask a council for a statue |
 | `-RvNoPoints` | boards of waypoints, with their name | |
 | `-RvNoBanks` | jetties, beach huts, reeds, stones, plants, anglers, small boats | any water, below 380 m |
+| `-RvNoFences` | posts and wires (rails in the north and the toy world) on both sides of a track through fields | `FencesOf`, below 420 m |
+| `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
 | `-RvNoFeasts` | band, flags and confetti for a minute after a first arrival | |
