@@ -56,7 +56,7 @@ And for a guest: `line = wire.Dial(address)`, `guest.Received`, `guest.Gone`. Wh
 
 ## Nobody listens in
 
-Since version 36 everything on a line of `Wire` is encrypted. It is not a method of our own: the [Noise protocol](https://noiseprotocol.org), pattern NX, as `Noise_NX_25519_ChaChaPoly_SHA256`, with the parts of [Monocypher](https://monocypher.org) 4.0.3 (`Sim/third`, BSD or CC0). `wire_test` compares it byte by byte with published test vectors (cacophony 0.10.1). Nobody outside has checked how we put it into `Wire`.
+Since version 35 everything on a line of `Wire` is encrypted. It is not a method of our own: the [Noise protocol](https://noiseprotocol.org), pattern NX, as `Noise_NX_25519_ChaChaPoly_SHA256`, with the parts of [Monocypher](https://monocypher.org) 4.0.3 (`Sim/third`, BSD or CC0). `wire_test` compares it byte by byte with published test vectors (cacophony 0.10.1). Nobody outside has checked how we put it into `Wire`.
 
 | What | How |
 |---|---|

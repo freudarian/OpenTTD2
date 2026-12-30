@@ -64,7 +64,7 @@ enum class Window : uint16_t {
 
 /** What can be made see-through, and which names float above the land. */
 enum class Thing : uint8_t { Trees, Houses, Industries, Stations, Bridges, Wires, COUNT };
-enum class Wash : uint8_t { None, Speed, Slopes, Owners, Traffic, Served, COUNT }; ///< Colours on the land: see wash.h.
+enum class Wash : uint8_t { None, Speed, Slopes, Owners, Traffic, Served, Noise, Ships, COUNT }; ///< Colours on the land: see wash.h.
 enum class See : uint8_t { Solid, Glass, Hidden, COUNT };
 enum class Tag : uint8_t { Towns, Stations, Waypoints, Signs, Money, Loading, COUNT }; ///< Money: costs and income that rise. Loading: how full a vehicle is.
 

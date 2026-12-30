@@ -3,6 +3,16 @@
 #include <bit>
 #include <cstring>
 #include <random>
+#ifdef _WIN32
+/* Declared here, because the headers of Windows bring many short words along. See "BCryptGenRandom function" at Microsoft Learn. */
+extern "C" __declspec(dllimport) long __stdcall BCryptGenRandom(void *algorithm, unsigned char *out, unsigned long size, unsigned long flags);
+#	ifdef _MSC_VER
+#		pragma comment(lib, "bcrypt.lib")
+#	endif
+#elif __has_include(<sys/random.h>)
+#	include <sys/random.h>
+#	define RV_ASK_SYSTEM
+#endif
 
 namespace rv::secret {
 
@@ -108,8 +118,16 @@ Key Stretch(std::string_view password, const Key &salt, uint32_t rounds)
 
 Key RandomKey()
 {
-	std::random_device chance;
 	Key k;
+	/* The system itself knows best. The library of the language only stands in when it has no answer. */
+#ifdef _WIN32
+	if (BCryptGenRandom(nullptr, k.data(), static_cast<unsigned long>(k.size()), 2 /* BCRYPT_USE_SYSTEM_PREFERRED_RNG */) == 0) return k;
+#elif defined(RV_ASK_SYSTEM) && defined(__linux__)
+	if (getrandom(k.data(), k.size(), 0) == ssize_t(k.size())) return k;
+#elif defined(RV_ASK_SYSTEM) && defined(__APPLE__)
+	if (getentropy(k.data(), k.size()) == 0) return k;
+#endif
+	std::random_device chance;
 	for (size_t i = 0; i < k.size(); i += 4) { const uint32_t v = chance(); for (size_t b = 0; b < 4; b++) k[i + b] = uint8_t(v >> (8 * b)); }
 	return k;
 }

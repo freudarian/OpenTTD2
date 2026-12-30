@@ -123,6 +123,18 @@ static void TestBrushes()
 		}
 	}
 	std::printf("brush: average %.2f ms, longest %.2f ms\n", total / strokes, worst_ms);
+	/* A second of raising is a second of raising, however it is cut into pieces. */
+	double least = 1e9, most = 0;
+	for (int piece : {1000, 2500, 4000, 10000, 25000}) {
+		World one(SEED, Threads);
+		auto high = [&] { double sum = 0; int n = 0; for (int y = -9030; y <= -8970; y += 3) for (int x = 2970; x <= 3030; x += 3) { sum += one.land.Sample(x, y); n++; } return sum / n; };
+		const double before = high();
+		for (int i = 0; i < 1000000 / piece; i++) { one.Do({1, Sculpt{Brush::Raise, Mm(3000), Mm(-9000), Mm(60), 1000, piece, 30000, uint32_t(i / 100)}}, Threads); if (i % 5 == 4) one.Step(); }
+		const double rise = high() - before;
+		std::printf("     pieces of %.1f ms: %.3f m\n", piece / 1000.0, rise);
+		least = std::min(least, rise); most = std::max(most, rise);
+	}
+	Check(least > 0.3 && most < least * 1.03, "short pieces raise as much as long ones", most / least);
 	std::string why;
 	Check(Healthy(w, why), ("brushes leave roads and tracks alone " + why).c_str());
 	World fresh(SEED, Threads);

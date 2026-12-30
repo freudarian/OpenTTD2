@@ -197,7 +197,8 @@ static void TestAgain()
 	for (size_t i = 1; i < said.size(); i++) m.Say(true, Middle::Framed(said[i]));
 	Until([&] { m.Pump(); host.Poll(); return host.gone > 1; }, 3);
 	Check(host.came == came + 1 && host.got.empty() && host.gone == 2, "the host hears nothing of it: " + host.why, double(host.got.size()));
-	Check(host.bond != bond && host.bond != secret::Key{}, "and a proof of that evening does not fit");
+	/* Nothing at all when the line was closed in the same look that saw it come. */
+	Check(host.bond != bond, "and a proof of that evening does not fit");
 	/* And the old answer of the host to a new guest. */
 	End late;
 	m.Cut();

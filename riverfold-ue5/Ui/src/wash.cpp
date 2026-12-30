@@ -1,6 +1,11 @@
 // Riverfold: colours on the land itself. See Docs/windows.md, "Colours on the land".
 #include "rvui/wash.h"
 #include "rv/property.h"
+#include "rv/airfield.h"
+#include "rv/bays.h"
+#include "rv/ships.h"
+#include "rv/world.h"
+#include "rv/tuning.h"
 #include "rv/station.h"
 #include "rv/traffic.h"
 #include "rv/forecast.h"
@@ -10,6 +15,7 @@
 namespace rvui {
 
 using namespace rv;
+using namespace rv::tune;
 
 static constexpr uint32_t GOOD = 0x3c9a4a, QUICK = 0x9cc24a, FAIR = 0xe0b83a, SLOW = 0xe08a3a, BAD = 0xc8402e, QUIET = 0x9a9a9a;
 static constexpr uint32_t THIN = 0x58000000, THICK = 0xb0000000; ///< How much of the land they cover.
@@ -24,6 +30,8 @@ const WashSpec &SpecOf(Wash wash)
 		{"Owners", "Owners", "Whose land, roads and tracks these are"},
 		{"Traffic", "Jams", "Roads where cars must wait"},
 		{"House", "Served houses", "What your stops reach, and which houses nobody serves"},
+		{"Noise", "Room for airports", "How large an airport the towns accept, by its noise"},
+		{"Ship", "Room for ships", "How deep the water is, and how much room bridges leave"},
 	};
 	static_assert(std::size(all) == size_t(Wash::COUNT));
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
@@ -51,6 +59,8 @@ const std::vector<MapKey> &KeysOf(Wash wash)
 		{},
 		{{"Flows", GOOD}, {"Slow", FAIR}, {"Stands still", BAD}},
 		{{"Served by you", GOOD}, {"Only by others", SLOW}, {"By nobody", QUIET}},
+		{{"Every airport", GOOD}, {"Up to a city airport", QUICK}, {"Up to a town airport", FAIR}, {"Only an airstrip", SLOW}, {"No airport", BAD}},
+		{{"Every ship", GOOD}, {"All but the largest ships", QUICK}, {"Coasters and small ferries", FAIR}, {"Only river boats", SLOW}, {"Too shallow or too low", BAD}},
 	};
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
 }
@@ -96,6 +106,65 @@ Washed WashSlopes(const Terrain &land, Vec2 middle, double half)
 	return out;
 }
 
+/* ---------------------------------------------------------------- Airports and ships */
+
+static constexpr uint32_t LADDER[] = {BAD, SLOW, FAIR, QUICK, GOOD};
+/** Half of an airport, halfway between its long and its short side. */
+static double HalfOf(int size) { const Vec2 all = FieldSize(size); return (all.x + all.y) / 4; }
+
+Quiet::Quiet(const World &world, Vec2 middle, double half)
+{
+	const LayoutPtr plan = world.Stops() ? world.Stops()->Plan() : nullptr;
+	if (!plan || plan->airport_rule == 0) return;
+	this->counts = plan->airport_rule == 2;
+	const Place place = world.Here();
+	const double far = NOISE_TOWN + HalfOf(4);
+	for (const TownSpot &t : place.towns) {
+		if (std::abs(t.centre.x - middle.x) > half + far || std::abs(t.centre.y - middle.y) > half + far) continue;
+		int32_t room = this->counts ? plan->airports_most : NoiseLimit(t);
+		if (!this->counts) for (auto &[id, s] : plan->slabs) if (s.field.size && FromBays(s, t.centre) < NOISE_TOWN) room -= HeardAt(s, t.centre);
+		this->ears.push_back({t.centre, room});
+	}
+	/* Each airport belongs to the town nearest to it. */
+	if (this->counts) for (auto &[id, s] : plan->slabs) if (s.field.size) {
+		Ear *best = nullptr;
+		double least = NOISE_TOWN;
+		for (Ear &e : this->ears) if (const double d = FromBays(s, e.p); d < least) { least = d; best = &e; }
+		if (best) best->room--;
+	}
+}
+
+int Quiet::Largest(Vec2 p) const
+{
+	static const std::array<double, 5> HALF{0, HalfOf(1), HalfOf(2), HalfOf(3), HalfOf(4)};
+	if (this->counts) {
+		const Ear *best = nullptr;
+		double least = NOISE_TOWN + HALF[1];
+		for (const Ear &e : this->ears) if (const double d = (e.p - p).Length(); d < least) { least = d; best = &e; }
+		return !best || best->room > 0 ? 4 : 0;
+	}
+	int size = 4;
+	for (const Ear &e : this->ears) {
+		const double d = (e.p - p).Length();
+		for (; size; size--) {
+			const double away = d - HALF[size_t(size)], far = std::max(0.0, away) / NOISE_FAR;
+			if (away > NOISE_TOWN || std::lround(FieldOf(size).noise / (1 + far * far)) <= std::max(1, e.room)) break;
+		}
+		if (!size) break;
+	}
+	return size;
+}
+
+/** Decimetres of water and of room under a bridge that each class needs. */
+struct Fits { int32_t deep, high; };
+static constexpr Fits FITS[] = {{0, 0}, {12, 60}, {30, 160}, {60, 280}, {85, 350}};
+int ShipClass(const ShipSize &size) { for (int i = 1; i < 4; i++) if (size.draught <= FITS[i].deep && size.height <= FITS[i].high) return i; return 4; }
+int ShipsAt(uint8_t depth, uint8_t head)
+{
+	for (int i = 4; i; i--) if (depth >= FITS[i].deep + KEEL_ROOM && head >= (FITS[i].high + MAST_ROOM + 4) / 5) return i;
+	return 0;
+}
+
 Washed WashLand(const World &world, Wash wash, Vec2 middle, double half, uint8_t company, const SafeFunction<uint32_t(const Company &)> &paint)
 {
 	Washed out;
@@ -121,7 +190,34 @@ Washed WashLand(const World &world, Wash wash, Vec2 middle, double half, uint8_t
 		}
 		done();
 	};
-	const Layout *layout = world.Stops() ? world.Stops()->Plan().get() : nullptr;
+	const LayoutPtr plan = world.Stops() ? world.Stops()->Plan() : nullptr;
+	const Layout *layout = plan.get();
+	const ChartPtr chart = world.Fleet() ? world.Fleet()->Water() : nullptr;
+
+	if (wash == Wash::Noise || wash == Wash::Ships) {
+		out.field = FieldAround(middle, half);
+		WashField &f = out.field;
+		const Vec2 reach = world.land.Reach();
+		const Quiet quiet(world, middle, wash == Wash::Noise ? half : 0);
+		for (int y = 0; y < f.across; y++) for (int x = 0; x < f.across; x++) {
+			const Vec2 p{f.low.x + (x + 0.5) * f.side, f.low.y + (y + 0.5) * f.side};
+			if (std::abs(p.x) > reach.x || std::abs(p.y) > reach.y) continue;
+			uint32_t &c = f.cells[size_t(y * f.across + x)];
+			if (wash == Wash::Noise) { if (!chart || chart->Depth(p) == 0) c = LADDER[quiet.Largest(p)] | THIN; continue; }
+			if (!chart) break;
+			/* A bridge is narrower than a square seen from far away, and must still be seen. */
+			int open = -1, below = 9;
+			const int n = std::max(1, int(std::ceil(f.side / Chart::CELL)));
+			for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
+				const int at = chart->IndexOf({f.low.x + (x + (i + 0.5) / n) * f.side, f.low.y + (y + (j + 0.5) / n) * f.side});
+				if (at < 0 || !chart->depth[size_t(at)]) continue;
+				const int fits = ShipsAt(chart->depth[size_t(at)], chart->head[size_t(at)]);
+				if (chart->head[size_t(at)] == Chart::OPEN) open = std::max(open, fits); else below = std::min(below, fits);
+			}
+			if (below < 9) c = LADDER[below] | THICK; else if (open >= 0) c = LADDER[open] | THIN;
+		}
+		return out;
+	}
 
 	if (wash == Wash::Served) {
 		out.field = FieldAround(middle, half);
