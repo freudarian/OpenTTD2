@@ -2061,6 +2061,7 @@ void ARvWorld::UpdateGlass()
 			const double Away = FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(Eye));
 			if ((Away < 800) != bNear) continue;
 			for (auto& [Piece, Part] : C.Parts) See(Part.Component, How(C.Content.Things[Piece], Square, Away));
+			if (C.Far) C.Far->SetHiddenInGame(Glass.shown[size_t(rvui::Thing::Houses)] <= 0.001);
 			if (Late()) return;
 		}
 		for (auto& [Key, C] : Cells)
