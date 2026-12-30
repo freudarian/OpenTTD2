@@ -221,22 +221,29 @@ void Network::Link(uint32_t node, uint32_t edge, bool add)
 
 std::vector<uint32_t> Network::Near(double x0, double y0, double x1, double y1) const
 {
-	std::set<uint32_t> found;
+	std::vector<uint32_t> found;
 	for (int y = CellOf(y0 - 2); y <= CellOf(y1 + 2); y++) {
 		for (int x = CellOf(x0 - 2); x <= CellOf(x1 + 2); x++) {
-			if (auto it = this->cells.find(y * CELLS + x); it != this->cells.end()) found.insert(it->second.begin(), it->second.end());
+			if (auto it = this->cells.find(y * CELLS + x); it != this->cells.end()) found.insert(found.end(), it->second.begin(), it->second.end());
 		}
 	}
-	return {found.begin(), found.end()};
+	std::sort(found.begin(), found.end());
+	found.erase(std::unique(found.begin(), found.end()), found.end());
+	return found;
 }
 
 /** The nearest place on a row of points. */
 static Hit NearestOn(const std::vector<Vec2> &line, double spacing, Vec2 p)
 {
 	Hit best;
-	double square = 1e30;
+	/* No further away than the nearest of a few points. */
+	double square = 1e30, near = 1e30;
+	for (size_t i = 0; i < line.size(); i += 16) near = std::min(near, (p - line[i]).Dot(p - line[i]));
+	near = std::sqrt(near);
 	for (size_t i = 0; i + 1 < line.size(); i++) {
 		Vec2 d = line[i + 1] - line[i], to = p - line[i];
+		/* From far away the next pieces cannot be as near as that: their points are only so far apart. */
+		if (const double more = to.Length() - near; more > spacing * 4) { i += size_t(std::min(more / spacing - 3, 1e9)); continue; }
 		double t = Clamp01(to.Dot(d) / d.Dot(d));
 		Vec2 off = to - d * t;
 		if (off.Dot(off) < square) { square = off.Dot(off); best.s = (i + t) * spacing; }
