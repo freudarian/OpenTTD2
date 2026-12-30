@@ -511,5 +511,5 @@ void ARvPlayer::ShootMap(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + TEXT("map-") + Names[Shot] + TEXT(".png")), true, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Names)) || bOneShot) { Shot = FMath::Min(Shot, int32(UE_ARRAY_COUNT(Names)) - 1); FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Names)) || bOneShot) { Shot = FMath::Min(Shot, int32(UE_ARRAY_COUNT(Names)) - 1); RvQuit(TEXT("the test is done")); } }
 }

@@ -97,6 +97,7 @@ void URvEvening::Init()
 	if (TArray<uint8> Bytes; FFileHelper::LoadFileToArray(Bytes, *PlayerFile, FILEREAD_Silent))
 		if (!Game->together.Recall(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) UE_LOG(LogTemp, Warning, TEXT("Riverfold: player.dat is damaged, so the names and addresses for playing together are gone"));
 	KeptPlayer = Game->together.Remember();
+	RvWatchEnd(bTest);
 	RvKeepLoud(false);
 	Game->Likes(GRvTaste);
 	if (bTest) Game->together.save_every = 0;
@@ -116,10 +117,12 @@ void URvEvening::Init()
 
 void URvEvening::Shutdown()
 {
+	RvEndMark("the evening ends");
 	if (Shot.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
 	KeepPlayer(true);
 	Leaving = nullptr;
 	Game.reset(); // Waits until the last file is written.
+	RvEndMark("the world is gone");
 	Super::Shutdown();
 }
 
@@ -157,7 +160,7 @@ void URvEvening::Look()
 	if (Now.bMenu) Now.Offers = Game->Offers();
 	for (rvui::GameLoop::Message M; Game->Take(M);) Said.Add({FString(UTF8_TO_TCHAR(M.text.c_str())), M.good});
 	for (rvui::Ask Ask; Game->Take(Ask);) Windows.push_back(Ask);
-	if (Game->MayClose()) FGenericPlatformMisc::RequestExit(false);
+	if (Game->MayClose()) RvQuit(TEXT("the player quits"));
 }
 
 void URvEvening::KeepPlayer(bool bNow)

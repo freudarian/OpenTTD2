@@ -79,7 +79,7 @@ Turns off the journey, the small view, riding along, photos and also seeing thro
 ### 7. Night: [night.md](night.md)
 
 - `-RvLamps=0` (no real lights), `-RvNoPools`, `-RvNoHeadlights`, `-RvNoPlaneLamps`, `-RvNoKerbsides`, `-RvNoStreetTrees`.
-- `-RvHour=23` over a large town, with `stat gpu`. Too slow: `-RvPools=800 -RvPoolFar=1000`, or `-RvLamps=12`.
+- `-RvHour=23` (since version 30 also in a test without `-RvSky`) over a large town, with `stat gpu`. Too slow: `-RvPools=800 -RvPoolFar=1000`, or `-RvLamps=12`.
 
 ### 8. Smoke, trails and industries that wake up: [near.md](near.md)
 
@@ -157,6 +157,14 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 9. **The screen and typing** (joined from the vehicles thread at 53b639829): rows 13 to 15 of [connect.md](connect.md). When nothing can be typed, look first at `GameViewportClientClassName` in `DefaultEngine.ini`.
 10. **Credits** have a button now, in the main menu beside "Language" and in the window "Game" beside the music. Before, only F8 opened them. Every name must be there as a whole.
 11. **Two pictures shortly after each other** with the camera window, four times as large: both must be in the folder. Before, the second one took the name of the first.
+
+## When the game closes
+
+All test runs of version 29 ended with "exit code 43", although their reports were whole. Git Bash shows only the lowest byte of the number. 43 is what is left of 777003, which Epic calls `CrashReporterCrashed` ([ECrashExitCodes](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Core/ECrashExitCodes)): the crash reporter broke while it handled a crash. So the game most likely breaks while it closes, after the report was written. `Scripts/dev.sh test` now asks Windows for the whole number.
+
+- `Saved/Tests/end.txt` holds one line for each part of the end, written at once. The last line tells after what it broke. A good end has "asked to close", "the engine begins to close", "a level ends", "nobody looks at its world any more", "the evening ends", "the world is gone", "the engine lets go of its parts", "the engine is closed, its objects go", "the program itself ends" and "the static objects of the game go". The order of the parts of the engine is Epic's.
+- The first suspect is repaired, but not proven: pieces of land were given back to the graphics card when the last objects were deleted, perhaps after the card was let go. Now they stay (`RvPatch.cpp`). `-RvFreeAtEnd` does it as before. If only that breaks, it was this.
+- When it still breaks: the last line of `end.txt`, the last 15 lines of the log and the folder `Saved/Crashes` say where to look.
 
 ## Hitches and memory
 

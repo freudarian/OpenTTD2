@@ -8,10 +8,14 @@
 #include "SceneInterface.h"
 #include "SceneManagement.h"
 #include "PrimitiveDrawingUtils.h"
+#include <atomic>
+
+extern std::atomic<bool> GRvEngineGoes; // See RvEnd.cpp.
 
 /** Buffers must be given back on the render thread, after the last frame that uses them. */
 template<class T> static void ReleaseLater(T* Object, TFunction<void(T*)> Release)
 {
+	if (GRvEngineGoes) return; // The last pieces go when the objects of the level are deleted, and then there may be no graphics card any more. Windows takes back the memory.
 	ENQUEUE_RENDER_COMMAND(RvRelease)([Object, Release](FRHICommandListImmediate&) { Release(Object); delete Object; });
 }
 

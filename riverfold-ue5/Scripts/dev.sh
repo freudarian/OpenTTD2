@@ -4,6 +4,15 @@ cd "$(dirname "$0")/.."
 # The pictures of what a player can choose: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Game/Content/Choices/ 2>/dev/null
 UE=${UE:-/f/Engines/Unreal/UE_5.9/Engine}; P="$(cygpath -m "$PWD")/Game/Riverfold.uproject"
+# run SECONDS PROGRAM OPTIONS: starts a packaged game, waits, and tells how it ended. Git Bash shows only the lowest byte of the exit code (43 is 777003), so Windows itself is asked for the whole number.
+run() {
+	local s=$1 e c d="Packaged/Development/Windows/Riverfold/Saved"; e=$(cygpath -wa "$2"); shift 2
+	c=$(powershell.exe -NoProfile -Command "\$p = Start-Process -FilePath '$e' -ArgumentList '$*' -PassThru; \$null = \$p.Handle; if (\$p.WaitForExit($s * 1000)) { \$p.ExitCode } else { \$p.Kill(); 'none: stopped after $s seconds' }" | tr -d '\r')
+	[ "$c" = 0 ] && return
+	echo "It ended with exit code $c. The last part of the end that began: $(tail -n 1 "$d/Tests/end.txt" 2>/dev/null)"
+	[ "$c" = 777003 ] && echo "777003: the game broke, and then the crash reporter of the engine broke too (ECrashExitCodes)."
+	echo "The end of the log:"; tail -n 15 "$d/Logs/Riverfold.log" 2>/dev/null | cut -c1-240
+}
 case $1 in
 build) "$UE/Build/BatchFiles/Build.bat" RiverfoldEditor Win64 Development -Project="$P" -WaitMutex 2>&1 | grep -E "error|warning C|Result|executor:" ;;
 assets) shift; "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -run=RvMakeAssets "$@" -unattended -nopause -nosplash 2>&1 | grep -E "SAVE|Error:|Fatal|Assert|Success" | cut -c1-300 ;;
@@ -19,7 +28,7 @@ package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/W
 	if [ -d "$b" ] && [ ! -e "$a" ] && [ -d "Packaged/$2/Windows" ]; then mv "$b" "$a"; fi
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; for x in alpine-valley toy-box; do [ -e "$a/$x" ] || cp -r "AddOns/$x" "$a/"; done; fi
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; [ -e "$m/Read me.txt" ] || cp Scripts/mp3-readme.txt "$m/Read me.txt"; fi ;;
-test) n=$2; shift 2; timeout 240 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@" > /dev/null 2>&1; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
+test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@"; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
 # Films camera flights and zooms and looks for squares that flash. The frames take 4 GB for a moment.
 film) n=$2; f=Packaged/Development/Windows/Riverfold/Saved/Film; timeout 400 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=1720 -ResY=720 -ForceRes -nosound -unattended -RvTest=$n -RvFilm -RenderOffscreen > /dev/null 2>&1; python Scripts/flash.py $f $n; rm -f $f/${n}_*.bmp ;;
 esac

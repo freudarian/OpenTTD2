@@ -460,7 +460,7 @@ void ARvPlayer::ShootTrains(float Delta)
 		auto Head = [&](int32 i) { const FRvTrainView* T = World->Train(StageTrain[i]); const FVector2D H = T ? FVector2D(T->Head) - Stage : FVector2D::ZeroVector; return H.GetRotated(-Turned); };
 		switch (Shot)
 		{
-			case 0: if (!StageLines()) { FGenericPlatformMisc::RequestExit(false); return; } break;
+			case 0: if (!StageLines()) { RvQuit(TEXT("the test is done")); return; } break;
 			case 3: ShowUi(rvui::Window::Shop, World->Now().Rails->depots.begin()->first, uint8(rvui::Kind::Train)); break;
 			case 4:
 			{
@@ -524,7 +524,7 @@ void ARvPlayer::ShootTrains(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), V.bPanels, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= Count) { Shot = Count - 1; FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= Count) { Shot = Count - 1; RvQuit(TEXT("the test is done")); } }
 }
 
 /** Pictures of all bridges and of tunnels, with -RvShots -RvSpans -RvYear=2010. */
@@ -584,7 +584,7 @@ void ARvPlayer::ShootSpans(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), V.bPanels, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= UE_ARRAY_COUNT(Views)) { Shot = 0; FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= UE_ARRAY_COUNT(Views)) { Shot = 0; RvQuit(TEXT("the test is done")); } }
 }
 
 /** Pictures of grass, track and road from fixed places, with -RvShots -RvGround. */
@@ -594,7 +594,7 @@ void ARvPlayer::ShootGround(float Delta)
 	static const FView Views[] = {{TEXT("1-track"), 150, 0, 20, 25, -13, false}, {TEXT("2-track-above"), 150, 0, 55, 60, -45, false}, {TEXT("3-grass"), 150, 60, 11, 40, -14, false}, {TEXT("4-station"), 65, 0, 60, 30, -22, false},
 		{TEXT("5-middle"), 150, 0, 230, 50, -30, false}, {TEXT("6-road"), 0, 0, 45, -60, -22, true}, {TEXT("7-road-edge"), 0, 0, 16, 120, -14, true}, {TEXT("8-low"), 150, 6, 7, 15, -9, false}, {TEXT("9-track-far"), 300, 0, 420, 60, -38, false}, {TEXT("10-crossroads"), 0, 0, 42, 25, -38, true}, {TEXT("11-crossroads-low"), 0, 0, 20, 115, -22, true}};
 	const FView& V = Views[Shot];
-	if (TestWait == 0 && Shot == 0 && !StageLines()) { FGenericPlatformMisc::RequestExit(false); return; }
+	if (TestWait == 0 && Shot == 0 && !StageLines()) { RvQuit(TEXT("the test is done")); return; }
 	bShowPanels = false;
 	FVector2D At = OnStage(V.X, V.Y);
 	if (V.bHome)
@@ -632,7 +632,7 @@ void ARvPlayer::ShootGround(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; RvQuit(TEXT("the test is done")); } }
 }
 
 /** Pictures of the traffic on the roads, with -RvShots -RvRoads -RvYear=1975. */
@@ -825,7 +825,7 @@ void ARvPlayer::ShootRoads(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; RvQuit(TEXT("the test is done")); } }
 }
 
 /** Pictures of docks, a shipyard and a ship that sails between two docks, with -RvShots -RvShips. */
@@ -937,7 +937,7 @@ void ARvPlayer::ShootShips(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; RvQuit(TEXT("the test is done")); } }
 }
 
 /** Pictures of an airport of each size, with -RvShots -RvAir. */
@@ -1064,7 +1064,7 @@ void ARvPlayer::ShootAir(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; RvQuit(TEXT("the test is done")); } }
 }
 
 /** Pictures of a track with wires, a monorail and a maglev, each with a train, with -RvShots -RvWays -RvYear=2015. */
@@ -1182,7 +1182,7 @@ void ARvPlayer::ShootWays(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; RvQuit(TEXT("the test is done")); } }
 }
 
 /** Pictures of canals and locks, with -RvShots -RvCanals. */
@@ -1306,7 +1306,7 @@ void ARvPlayer::ShootCanals(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + V.Name + TEXT(".png")), false, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0.001; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Views))) { Shot = UE_ARRAY_COUNT(Views) - 1; RvQuit(TEXT("the test is done")); } }
 }
 
 /**
@@ -1345,7 +1345,7 @@ void ARvPlayer::Film(float Delta)
 	else
 	{
 		FFileHelper::SaveStringToFile(Times, *(FPaths::ProjectSavedDir() / TEXT("Film") / (TestName + TEXT(".txt"))));
-		FGenericPlatformMisc::RequestExit(false);
+		RvQuit(TEXT("the test is done"));
 		return;
 	}
 	Times += FString::Printf(TEXT("%d %.3f %d\n"), Count, T, Part);

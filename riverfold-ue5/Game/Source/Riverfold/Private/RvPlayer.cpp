@@ -535,7 +535,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Check(FMath::Abs(World->Now().Day - LoadDay) < 5, TEXT("a loaded game goes on at the same day"));
 		FFileHelper::SaveStringToFile(KeyReport, *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
 		bKeys = false;
-		FGenericPlatformMisc::RequestExit(false);
+		RvQuit(TEXT("the test is done"));
 		return;
 	}
 	Steps.Add({0.5, [=] { PC->SetMouseLocation(Size.X / 2, Size.Y * 2 / 3); }, [] {}});
@@ -1020,7 +1020,7 @@ void ARvPlayer::PressKeys(float Delta)
 	if (++KeyStep < Steps.Num()) return;
 	FFileHelper::SaveStringToFile(KeyReport, *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
 	bKeys = false;
-	FGenericPlatformMisc::RequestExit(false);
+	RvQuit(TEXT("the test is done"));
 }
 
 /** Parts of the test, with the seconds that each takes. */
@@ -1120,7 +1120,7 @@ void ARvPlayer::RunTest(float Delta)
 			}
 		}
 		for (int32 i = 0; i < Names.Num(); i++) UE_LOG(LogTemp, Display, TEXT("Riverfold bends: %c = %s"), TCHAR(TEXT('A') + i), *Names[i]);
-		FGenericPlatformMisc::RequestExit(false);
+		RvQuit(TEXT("the test is done"));
 		return;
 	}
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvCanals"))) { ShootCanals(Delta); return; }
@@ -1191,7 +1191,7 @@ void ARvPlayer::RunTest(float Delta)
 		if (TestWait > 1000.6)
 		{
 			TestWait = 0; Settled = 0;
-			if (++Shot >= Shots.Num() || bOneShot) FGenericPlatformMisc::RequestExit(false);
+			if (++Shot >= Shots.Num() || bOneShot) RvQuit(TEXT("the test is done"));
 		}
 		return;
 	}
@@ -1288,7 +1288,7 @@ void ARvPlayer::FinishTest()
 	FFileHelper::SaveStringToFile(Csv, *(Base + TEXT(".csv")));
 	FFileHelper::SaveStringToFile(Text, *(Base + TEXT(".txt")));
 	Frames.Empty();
-	FGenericPlatformMisc::RequestExit(false);
+	RvQuit(TEXT("the test is done"));
 }
 
 void ARvPlayer::Tick(float Delta)

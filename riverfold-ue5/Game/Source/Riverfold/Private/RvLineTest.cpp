@@ -123,7 +123,7 @@ void ARvPlayer::PressLines(float Delta)
 			T.Report += FString::Printf(TEXT("%d of %d lines work\n"), T.Passed, T.Passed + T.Failed);
 			FFileHelper::SaveStringToFile(T.Report, *(Base + TEXT(".txt")));
 			bKeys = false;
-			FGenericPlatformMisc::RequestExit(false);
+			RvQuit(TEXT("the test is done"));
 			return;
 		}
 		T.Trial = std::make_unique<FTrial>(T.Lines[0]);
