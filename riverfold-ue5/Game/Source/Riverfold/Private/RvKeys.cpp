@@ -14,6 +14,7 @@
 #include "rvui/game.h"
 #include "rvui/keys.h"
 #include "rvui/likes.h"
+#include "rvui/makers.h"
 #include "rvui/mouse.h"
 #include <algorithm>
 #include <cstring>
@@ -273,6 +274,8 @@ void ARvPlayer::DoDeed(Deed D)
 			return;
 		}
 
+		case Deed::Console: ShowConsole(); return;
+		case Deed::Inspect: if (bLand && GRvTaste.makers) { rvui::Ask From = Who(); OpenUi(bHasPoint ? rvui::InspectAt(From, {Point.X, Point.Y}) : rvui::InspectOf(From, rvui::Sort::Nothing, 0), -2); } return;
 		case Deed::Names: bNames = !bNames; return;
 		case Deed::Light: GRvTaste.display.light = !World->IsLumenOn(); RvShowScreen(); World->SetLumen(GRvTaste.display.light); RvKeepLoud(true); return;
 		case Deed::HideAll: bHidden = !bHidden; return;

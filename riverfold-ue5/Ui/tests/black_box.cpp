@@ -48,6 +48,26 @@ static void TestLines()
 	Check(gone("12 km/h, 3 / 4, and/or, https://example.org/a, C: and 10:5", "12 km/h, 3 / 4, and/or, https://example.org/a, C: and 10:5"), "other texts stay as they are");
 }
 
+static void TestMissed()
+{
+	const fs::path dir = fs::temp_directory_path() / "rv-box-missed";
+	fs::remove_all(dir);
+	const std::map<int, int> none;
+	BlackBox box(dir, {"Riverfold 32"});
+	box.Note("one");
+	Check(!Has(Read(box.File()), "was not there"), "nothing is missed");
+	ItemOf(none, 5);
+	box.Note("two");
+	box.Note("three");
+	const std::string text = Read(box.File());
+	Check(Has(text, "not there: 1 time, first in black_box.cpp, line ") && text.find("not there") == text.rfind("not there"), "what was missed is told once, with its place");
+	ItemOf(none, 5);
+	Check(Has(Read(dir / box.Report()), "not there: 2 times, first in black_box.cpp"), "and in a report");
+	box.Goodbye();
+	Missed() = 0;
+	fs::remove_all(dir);
+}
+
 static void TestBox()
 {
 	const fs::path dir = fs::temp_directory_path() / "rv-box";
@@ -135,7 +155,7 @@ int main()
 {
 	using namespace rvui;
 	TestLines();
-	TestBox();
+	TestMissed(); TestBox();
 	TestWindow();
 	std::printf("%d failed\n", bad);
 	return bad ? 1 : 0;

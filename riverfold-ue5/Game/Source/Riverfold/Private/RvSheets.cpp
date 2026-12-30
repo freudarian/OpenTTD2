@@ -210,7 +210,7 @@ bool ARvPlayer::EscapeUi()
 /** A tool of the library Ui in the hand. It looks at the mouse ten times in a second, and at once when the button goes down or up. */
 void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, bool bDown, bool bOther)
 {
-	if (!HasHand()) return;
+	if (!HasHand()) { HandLater.Reset(); return; }
 	HandWait += Delta;
 	FVector Here = At;
 	bool bHere = bOver;
@@ -446,6 +446,7 @@ void ARvPlayer::EndUi(const FUiWork& Work)
 	rvui::Carry(RvJukebox(), Act);
 	if (Act.shoot) TakePicture(*Act.shoot);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
+	if (!Act.copy.empty()) { FPlatformApplicationMisc::ClipboardCopy(*Words(Act.copy)); Tell(TEXT("Copied"), true); }
 	if (Act.map) RvShelf().map = *Act.map;
 	if (Act.reports != rvui::Act::Reports::No) { if (const FString Why = RvDoReports(Act); !Why.IsEmpty()) Tell(Why, false); }
 	if (Act.start) { StartNew(); return; }
@@ -595,6 +596,7 @@ bool ARvPlayer::TypeUi(APlayerController* PC)
 {
 	const TArray<TCHAR> Letters = MoveTemp(URvViewport::Typed);
 	URvViewport::Typed.Reset(); // Also when nobody asks: what was typed before does not count.
+	if (TypeConsole(PC, Letters)) return true;
 	if (bUiAsked && FilesWait > 0 && UiAsked.input.need == rvui::Need::File && (FilesWait -= FApp::GetDeltaTime()) <= 0) { LookForFiles(); FilesWait = 1; }
 	if (!bUiAsked || !rvui::Field::Types(UiAsked.input)) return false;
 	rvui::Field Field;

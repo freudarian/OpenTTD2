@@ -293,7 +293,7 @@ bool Vehicle(Making &m)
 	if (kind == Kind::Train) {
 		const RealTrain &t = static_cast<const RealTrain &>(*u);
 		const Railway::Front f = w.Rail()->Where(t);
-		m.what.Text("Length", Tenth(t.made.length) + " m"); m.what.Text("Mass", Tenth(t.made.mass) + " t"); m.what.Text("Power and pull", Count(t.made.power) + " kW, " + Count(t.made.pull) + " kN");
+		m.what.Text("Length", Tenth(t.made.length) + " m"); m.what.Text("Mass", Tenth(t.made.mass / 1000) + " t"); m.what.Text("Power and pull", Count(t.made.power) + " kW, " + Count(t.made.pull) + " kN");
 		if (f.edge) { way.Whole("On line", f.edge); way.Text("Along it", Tenth(f.s) + " m"); }
 		way.Text("Its track ends at", WordOf(RAIL_AIMS, t.aim));
 		way.Text("Track that it holds", Tenth(std::max(0.0, t.claim - t.head)) + " m ahead");

@@ -157,13 +157,14 @@ void ARvPlayer::Play(float Delta)
 	auto Hit = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->WasInputKeyJustPressed(K); };
 	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); HoldBench(Delta); }
 	TakeEvening();
+	SeeMakers();
 	if (!GRvSong.IsEmpty()) { SongShown = RvAsIs(GRvSong); SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
 	if (const double Clock = FPlatformTime::Seconds(); Clock > World->Evening->NextNote)
 	{
 		/* Once in a minute, so that a report also shows a game that grew or became slow. */
 		World->Evening->NextNote = Clock + 60;
 		const rv::Date& Day = World->Now().Date;
-		RvNote(FString::Printf(TEXT("%d-%02d-%02d, pace %.1f, %.1f ms a picture, %.1f GB in use"), int32(Day.year), int32(Day.month), int32(Day.day), World->Pace(), Delta * 1000, double(FPlatformMemory::GetStats().UsedPhysical) / (1024.0 * 1024 * 1024)));
+		RvNote(FString::Printf(TEXT("%d-%02d-%02d, pace %.1f, %.1f ms a picture, %.1f GB in use%s"), int32(Day.year), int32(Day.month), int32(Day.day), World->Pace(), Delta * 1000, double(FPlatformMemory::GetStats().UsedPhysical) / (1024.0 * 1024 * 1024), GRvTaste.makers ? TEXT(", tools for makers on") : TEXT("")));
 	}
 	if (!bMenu) WatchWorld();
 	if (bPageNew) OpenPage();
@@ -192,7 +193,7 @@ void ARvPlayer::Play(float Delta)
 	bOverBar |= bInWindow;
 	/* The map window lies above the names and the other windows. */
 	const int32 Turned = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
-	const bool bOnMap = MapMouse(bMouse, Now, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Turned);
+	const bool bOnMap = (bMouse && OverConsole(Now, Turned)) || MapMouse(bMouse, Now, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Turned);
 	bOverBar |= bOnMap;
 	/* A bar in a window that is pulled along with the mouse. What costs something waits until it is let go. */
 	DoLater();
@@ -255,13 +256,14 @@ void ARvPlayer::Play(float Delta)
 	PlaceCamera(Delta);
 }
 
-void ARvPlayer::Tell(const FString& Text, bool bGood)
+void ARvPlayer::Tell(const FString& Text, bool bGood, bool bConsole)
 {
 	if (bTest) UE_LOG(LogTemp, Display, TEXT("Riverfold says: %s"), *Text);
 	Message = Text;
 	bGoodNews = bGood;
 	MessageTime = 5;
 	MessageFace.reset();
+	if (bConsole) ConsoleHears(bGood ? rvui::Voice::Good : rvui::Voice::Warning, Text);
 	/* When a rival is in the way, the player sees who. */
 	if (bGood || !World || !World->Now().Map || !(Text.Contains(TEXT("compan")) || Text.Contains(TEXT("belongs")))) return;
 	const std::optional<rv::Vec2> At = bHasPoint ? std::optional<rv::Vec2>(rv::Vec2{Point.X, Point.Y}) : std::nullopt;
@@ -277,7 +279,7 @@ void ARvPlayer::Tell(const FString& Text, bool bGood)
 void ARvPlayer::TakeEvening()
 {
 	URvEvening& Evening = *World->Evening;
-	for (const FRvSaid& S : Evening.Said) Tell(RvOwn(S.Text), S.bGood);
+	for (const FRvSaid& S : Evening.Said) Tell(RvOwn(S.Text), S.bGood, !S.bChat); // The console hears the chat by itself.
 	Evening.Said.Reset();
 	std::vector<rvui::Ask> Windows;
 	Windows.swap(Evening.Windows);
@@ -1789,6 +1791,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	DrawLoad(*P, S);
+	DrawConsole(*P, S);
 	/* A small sign while something is loaded beside the game. "Saving" stands in the line at the lower edge. */
 	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : !Evening.Waits.IsEmpty() ? Evening.Waits : Evening.Unread ? FString::Printf(TEXT("%d new in the chat"), Evening.Unread) : FString(); !Busy.IsEmpty())
 	{

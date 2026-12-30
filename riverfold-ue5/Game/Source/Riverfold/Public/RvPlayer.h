@@ -10,6 +10,7 @@
 #include "rvui/tools.h"
 #include "rvui/drag.h"
 #include "rvui/later.h"
+#include "rvui/console.h"
 #include "rvui/keys.h"
 #include "rvui/bars.h"
 #include "rvui/first.h"
@@ -235,6 +236,15 @@ public:
 	void PressUi(int32 Value);
 	void GiveUi(int32 Value);
 	bool TypeUi(APlayerController* PC);
+	/* The console for makers: RvMakers.cpp. */
+	TSharedPtr<struct FRvMakers> Makers;     ///< Only while the switch "Tools for makers" is on.
+	bool ConsoleOpen() const;
+	void ShowConsole();                      ///< Opens or closes it.
+	void ConsoleHears(rvui::Voice Voice, const FString& Text);
+	void SeeMakers();
+	bool TypeConsole(APlayerController* PC, const TArray<TCHAR>& Letters);
+	void EnterConsole(const std::string& Line);
+	bool OverConsole(const FVector2D& At, int32 Turned);
 	int32 Sheet = RvNoSheet;
 	bool bMusic = false; ///< The small music player is open.
 	FString SongShown; double SongUntil = 0; ///< The song that has just begun, for a small line in the corner.
@@ -345,7 +355,7 @@ private:
 	void GoTo(const FVector2D& Place, double Far);
 	void EndChain();
 	bool BuildDraft();
-	void Tell(const FString& Text, bool bGood);
+	void Tell(const FString& Text, bool bGood, bool bConsole = true);
 	void Undo();
 	/* The railway of the tests. */
 	void MakeFlat(const FVector2D& A, const FVector2D& B, double Height);
@@ -462,6 +472,7 @@ private:
 	void DrawCameras(ARvPlayer& P, float S);      ///< The small window of the camera.
 	void DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, const FBox2D& Uv, bool bCovered); ///< The land through a camera of its own, inside a window. Uv: which part of the picture is seen when the window is scrolled.
 	void DrawPaper(ARvPlayer& P, float S);
+	void DrawConsole(ARvPlayer& P, float S);
 	/* Every text of the game itself: in the language of the player, in the letters of the windows, and measured in both. Not named DrawText, because Windows has a macro of that name. */
 	void WriteText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font = nullptr, float Scale = 1);
 	void GetTextSize(const FString& Text, float& Wide, float& High, UFont* Font = nullptr, float Scale = 1) const;

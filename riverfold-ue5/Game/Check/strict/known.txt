@@ -101,7 +101,7 @@ Misc/App.h: FApp
 Misc/CommandLine.h:
 Misc/ConfigCacheIni.h: FConfigCacheIni
 Misc/CoreDelegates.h: FCoreDelegates
-Misc/FileHelper.h: EFileRead FFileHelper IFileManager TArrayView
+Misc/FileHelper.h: EFileRead EFileWrite FFileHelper IFileManager TArrayView
 Misc/PackageName.h: FPackageName
 Misc/Paths.h: FPaths
 Misc/ScopeExit.h:

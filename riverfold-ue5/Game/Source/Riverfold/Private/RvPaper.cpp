@@ -328,6 +328,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	if (Held->gone) { if (Held->back && !P.Panes[Index].bTool) P.OpenUi(*Held->back, Index, true); else P.ClosePane(Index); return false; }
 	ARvPlayer::FPane& Pane = P.Panes[Index];
 	if (bFresh) Pane.Ask.from = Held->from;
+	if (bFresh && Held->is) { const rvui::Ask Is = *Held->is; Pane.Ask = Is; P.SendUi(Index); } // It was asked for what lies at a place. From now on it is about that thing, wherever it goes.
 	const double U = Look->Unit;
 	const float Roof = 56 * S, Floor = Canvas->ClipY - 108 * S; // Between the bars at the top and at the bottom.
 	const rvui::Screen Screen{Canvas->ClipX / U, Canvas->ClipY / U, Roof / U, (Canvas->ClipY - Floor) / U};
