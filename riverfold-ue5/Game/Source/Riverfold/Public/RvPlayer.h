@@ -112,7 +112,7 @@ public:
 	void SendUi(int32 Index);
 	int32 FrontPane(int32 Index);
 	void DropHand();
-	void UseHand(float Delta, bool bOver, const FVector& At, bool bDown, bool bOther);
+	void UseHand(float Delta, bool bOver, const FVector& At, bool bHit, bool bDown, bool bOther);
 	bool EscapeUi();
 	void AnswerOnMap(const FVector2D& At);
 	uint32 StationNear(const FVector2D& At) const;
