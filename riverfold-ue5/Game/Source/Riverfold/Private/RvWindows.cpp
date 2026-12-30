@@ -1,5 +1,5 @@
 // The buttons for all windows, the main menu, the newspaper, and the names on the map. The windows themselves come from the library Ui: see RvSheets.cpp.
-#include "RvPlayer.h"
+#include "RvPaper.h"
 #include "RvWorld.h"
 #include "rvart/icon.h"
 #include "rvart/bar.h"
@@ -7,6 +7,9 @@
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "UnrealClient.h"
 #include "rv/tuning.h"
 #include "rvui/music.h"
@@ -18,7 +21,8 @@ using namespace rv;
 
 namespace
 {
-	const FLinearColor Back(0.02f, 0.03f, 0.03f, 0.86f), Ink(0.93f, 0.9f, 0.82f), Dim(0.93f, 0.9f, 0.82f, 0.65f), Gold(1, 0.68f, 0.25f), Bad(1, 0.3f, 0.2f), Well(0.45f, 0.85f, 0.4f);
+	const FLinearColor &Ink = GRvInks.Ink, &Dim = GRvInks.Soft, &Gold = GRvInks.Gold, &Empty = GRvInks.Line; // On paper: see RvPaper.h.
+	const FLinearColor GoldTip(1, 0.68f, 0.25f); // Names of stations over the land.
 	FString Str(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
 	FString Cash(int64 Cents) { return Cents < 0 ? TEXT("- $ ") + Str(MoneyText(-Cents)) : TEXT("$ ") + Str(MoneyText(Cents)); }
 	FString Count(int32 N) { return FString::FormatAsNumber(N); }
@@ -27,6 +31,7 @@ namespace
 void ARvPlayer::OpenSheet(int32 New)
 {
 	if (New == 1001) { ShowMap(!bChart); return; }
+	if (New >= RvCamera && New < RvCameraEnd) { CameraButton(New); return; }
 	if (New != RvNoSheet && bUi) CloseUi();
 	Sheet = New;
 }
@@ -138,6 +143,9 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 7: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Play); break;
 				case 8: World->Loop().Leave(); break; // Back to the own newest game, in the menu.
 				case 9: OpenSheet(RvNoSheet); CloseUi(); PoseThen([](rvui::GameLoop& Game) { Game.ToMenu(); }); break;
+				case 10: ShowShelf(rvui::Window::Languages); break;
+				case 11: ShowShelf(rvui::Window::AddOns); break;      // This one and the next are for the next game.
+				case 12: ShowShelf(rvui::Window::Settings); break;
 				default: break;
 			}
 			break;
@@ -155,6 +163,9 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 6: Fresh.bCreative = Is != 0; break;
 				default: Fresh.Seed = FMath::RandRange(1, 99999);
 			}
+			/* The window with all rules may be open beside it. */
+			ShelfRules(true);
+			for (int32 i = 0; i < Panes.Num(); i++) if (Panes[i].bShelf) SendUi(i);
 			break;
 		}
 		case ERvAct::NewStart:
@@ -165,6 +176,9 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 			Next.map.climate = rv::Climate(FMath::Clamp(Fresh.Climate, 0, 3));
 			Next.map.relief = rv::Relief(FMath::Clamp(Fresh.Relief, 0, 3));
 			Next.map.first_year = Fresh.Year;
+			/* The rules and add-ons that were chosen beside this window. */
+			ShelfRules(true);
+			Next.settings = RvShelf().settings; Next.towns = RvShelf().towns; Next.addons = RvChosenAddOns();
 			Next.settings[Setting::Rivals] = Fresh.Rivals;
 			Next.settings[Setting::RivalSkill] = Fresh.Skill;
 			Next.settings[Setting::Creative] = Fresh.bCreative;
@@ -208,16 +222,16 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 TArray<FString> ARvHud::Wrap(const FString& Text, float Wide, UFont* Font, float Scale)
 {
 	TArray<FString> Words, Lines;
-	Text.ParseIntoArray(Words, TEXT(" "));
+	RvSay(Text).ParseIntoArray(Words, TEXT(" ")); // The whole sentence in the language of the player, and after that its pieces as they are.
 	FString Line;
 	for (const FString& Word : Words)
 	{
 		const FString Longer = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
 		float W = 0, H = 0;
-		GetTextSize(Longer, W, H, Font, Scale);
-		if (W > Wide && !Line.IsEmpty()) { Lines.Add(Line); Line = Word; } else Line = Longer;
+		GetTextSize(RvAsIs(Longer), W, H, Font, Scale);
+		if (W > Wide && !Line.IsEmpty()) { Lines.Add(RvAsIs(Line)); Line = Word; } else Line = Longer;
 	}
-	if (!Line.IsEmpty()) Lines.Add(Line);
+	if (!Line.IsEmpty()) Lines.Add(RvAsIs(Line));
 	return Lines;
 }
 
@@ -227,34 +241,40 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 	if (!P.World->Now().Map) return;
 	/* Pause and the speed of the game, beside the date. */
 	{
-		float Px = Canvas->ClipX / 2 + 300 * S;
+		float Px = Canvas->ClipX / 2 + FMath::Max(MoneyHalf + 22 * S, 300 * S);
 		Ledge(Px, 14 * S, 161 * S, S, 0.62f);
 		const TTuple<art::Icon, FString, int32> Paces[] = {{art::Icon::Pause, RvWithKey(TEXT("Pause"), rvui::Deed::Pause), 0}, {art::Icon::Play, FString(TEXT("Normal speed")), 1}, {art::Icon::Fast, RvWithKey(TEXT("Fast"), rvui::Deed::Faster), 2}, {art::Icon::Fastest, RvWithKey(TEXT("Fastest"), rvui::Deed::Faster), 4}};
 		for (const auto& [Sign, Tip, Pace] : Paces) TopButton(P, int32(art::Scene::Time), int32(Sign), Tip, Px, 14 * S, S, ERvAct::Pace, Pace, FMath::RoundToInt(P.World->Pace()) == Pace, true);
+		Px += 10 * S;
+		Ledge(Px, 14 * S, 38 * S, S, 0.62f);
+		TopButton(P, int32(art::Scene::Land), int32(art::Icon::Camera), TEXT("Camera: pictures, small views, what to see"), Px, 14 * S, S, ERvAct::Sheet, RvCamera, P.EyesReady(0), true);
 	}
 	if (P.bMenu)
 	{
 		/* The main menu, over the world that goes on behind it. */
-		const float Mw = 360 * S, Mh = 418 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
+		const float Mw = 360 * S, Mh = 466 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
 		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
-		DrawRect(Back, Mx, My, Mw, Mh);
-		DrawText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
+		PaperBox(Mx, My, Mw, Mh);
+		WriteText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
 		const rvui::GameLoop::Menu& Can = P.World->Evening->Now.Offers;
 		struct FLine { FString Text; int32 Value; bool bCan; };
 		FString Last = Str(Can.newest).Left(26);
 		const FLine Lines[] = {
-			{Last.IsEmpty() ? FString(TEXT("Play")) : TEXT("Continue: ") + Last, 0, Can.can_continue},
+			{Last.IsEmpty() ? FString(TEXT("Play")) : RvSay(TEXT("Continue")) + TEXT(": ") + RvAsIs(Last), 0, Can.can_continue},
 			{TEXT("Back to the game"), 4, Can.can_go_back},
 			{TEXT("New game"), 1, true},
 			{TEXT("Saved games"), 6, true},
 			{TEXT("Play together"), 7, true},
 			{TEXT("Sound, music and choices"), 2, true},
 			{Can.guest ? TEXT("Leave this game") : TEXT("Save and quit"), Can.guest ? 8 : 3, true},
-			{Can.guest ? TEXT("Quit") : TEXT("Quit without saving"), Can.guest ? 3 : 5, true}};
+			{Can.guest ? TEXT("Quit") : TEXT("Quit without saving"), Can.guest ? 3 : 5, true},
+			{TEXT("Language"), 10, true}};
 		for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Lines)); i++)
 		{
 			float Bx = Mx + 28 * S;
-			Button(P, Lines[i].Text, Bx, My + (88 + i * 38 + (i >= 6 ? 12 : 0)) * S, S * 1.25f, ERvAct::Menu, Lines[i].Value, false, Lines[i].bCan);
+			const float By = My + (88 + i * 38 + (i >= 6 ? 12 : 0) + (i >= 8 ? 8 : 0)) * S;
+			if (Lines[i].Value == 10) { Icon(int32(art::Icon::Language), Bx, By + 2 * S, 26 * S); Bx += 32 * S; } // Also for who cannot read the word.
+			Button(P, Lines[i].Text, Bx, By, S * 1.25f, ERvAct::Menu, Lines[i].Value, Lines[i].Value == 10 && P.Shows(rvui::Window::Languages), Lines[i].bCan);
 		}
 		return;
 	}
@@ -272,7 +292,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		{art::Scene::Town, art::Icon::Companies, TEXT("All companies"), rvui::Deed::League, League},
 		{art::Scene::Land, art::Icon::Info, TEXT("What is here?"), rvui::Deed::Here, Here}};
 	const int32 Count = 2 + UE_ARRAY_COUNT(Tops);
-	float X = Canvas->ClipX / 2 - (573 + (Count - 9) * 41) * S; // Its right end stays beside the money.
+	float X = Canvas->ClipX / 2 - FMath::Max(MoneyHalf + 22 * S, 204 * S) - (Count * 41 - 3) * S; // Its right end stays beside the money.
 	Ledge(X, 14 * S, (Count * 41 - 3) * S, S, 0.62f);
 	TopButton(P, int32(art::Scene::Land), int32(art::Icon::Map), RvWithKey(TEXT("Map"), rvui::Deed::Map), X, 14 * S, S, ERvAct::Sheet, 1001, P.bChart, true);
 	for (const FTop& T : Tops) TopButton(P, int32(T.Land), int32(T.Sign), RvWithKey(T.Name, T.Deed), X, 14 * S, S, ERvAct::Show, int32(T.Which), T.Which == Here ? P.bUiAsked && P.UiAskedSlot < 0 : P.Shows(T.Which), true);
@@ -283,7 +303,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 void ARvHud::DrawNames(ARvPlayer& P, float S)
 {
 	const FRvMoment& Now = P.World->Now();
-	if (!P.bNames || !Now.Books || !Now.Infos) return;
+	if (!P.bNames || !Now.Books || !Now.Infos || P.IsTravelling()) return;
 	UFont* Font = GEngine->GetMediumFont();
 	const FVector Eye = P.World->ViewPoint;
 	TArray<FBox2D> Taken;
@@ -295,15 +315,15 @@ void ARvHud::DrawNames(ARvPlayer& P, float S)
 		const FBox2D Box(FVector2D(Q.X - W / 2 - 7 * S, Q.Y - H / 2 - 3 * S), FVector2D(Q.X + W / 2 + 7 * S, Q.Y + H / 2 + 3 * S));
 		for (const FBox2D& B : Taken) if (B.Intersect(Box)) return;
 		Taken.Add(Box);
-		DrawRect(FLinearColor(0.02f, 0.03f, 0.03f, 0.5f), Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y);
-		DrawText(Text, Colour, Q.X - W / 2, Q.Y - H / 2, Font, Size);
+		PaperBox(Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y, int32(rv::art::Skin::Tip));
+		WriteText(Text, Colour, Q.X - W / 2, Q.Y - H / 2, Font, Size);
 		if (P.Tool == RvLook) P.Buttons.Add({Box, Act, int32(Id)});
 	};
 	/* The largest towns first: a smaller one gives way. */
-	for (const FRvTownInfo& T : Now.Books->Towns)
-		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); Far > 350 && Far < 5000 + T.People * 14.0) Name(FString::Printf(TEXT("%s  %s"), *T.Name, *Count(T.People)), T.Place, 45, S, Ink, ERvAct::Town, T.Id);
-	for (const FRvStationInfo& T : Now.Infos->Stations)
-		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); T.Company == 1 && Far > 120 && Far < 4500) Name(T.Name, T.Place, 22, 0.95f * S, Gold, ERvAct::Station, T.Id);
+	if (GRvTaste.tags[size_t(rvui::Tag::Towns)]) for (const FRvTownInfo& T : Now.Books->Towns)
+		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); Far > 350 && Far < 5000 + T.People * 14.0) Name(RvAsIs(T.Name + TEXT("  ") + RvStyled(Count(T.People))), T.Place, 45, S, GRvInks.OnTip, ERvAct::Town, T.Id);
+	if (GRvTaste.tags[size_t(rvui::Tag::Stations)]) for (const FRvStationInfo& T : Now.Infos->Stations)
+		if (const double Far = FVector::Dist(Eye, FVector(T.Place, 0)); T.Company == RvMe() && Far > 120 && Far < 4500) Name(T.Name, T.Place, 22, 0.95f * S, GoldTip, ERvAct::Station, T.Id);
 }
 
 void ARvHud::DrawSheet(ARvPlayer& P, float S)
@@ -313,10 +333,10 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	const float W = 640 * S, Left = 14 * S, X = Left + 14 * S, Top = 52 * S;
 	float Y = Top + 9 * S;
-	auto Say = [&](const FString& T, const FLinearColor& C, float Dx = 0, float Size = 1) { DrawText(T, C, X + Dx * S, Y, Font, Size * S); };
+	auto Say = [&](const FString& T, const FLinearColor& C, float Dx = 0, float Size = 1) { WriteText(T, C, X + Dx * S, Y, Font, Size * S); };
 	auto Open = [&](const FString& Title, float High) {
 		P.Window = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High * S));
-		DrawRect(Back, Left, Top, W, High * S);
+		PaperBox(Left, Top, W, High * S);
 		float A = Left + W - 32 * S;
 		Button(P, TEXT("x"), A, Top + 7 * S, S, ERvAct::Close, 0, false, true);
 		Say(Title, Gold, 0, 1.25f);
@@ -327,7 +347,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 	{
 		case RvNew:
 		{
-			Open(TEXT("New game"), 330);
+			Open(TEXT("New game"), 360);
 			auto Row = [&](const TCHAR* Title, int32 Field, int32 Now, std::initializer_list<TPair<const TCHAR*, int32>> Picks) {
 				Say(Title, Ink);
 				float Bx = X + 110 * S;
@@ -338,7 +358,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Say(Title, Ink);
 				float Bx = X + 110 * S;
 				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | FMath::Max(0, Now - Step), false, true);
-				DrawText(Shown, Gold, Bx + 6 * S, Y, Font, S);
+				WriteText(Shown, Gold, Bx + 6 * S, Y, Font, S);
 				Bx += 60 * S;
 				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | (Now + Step), false, true);
 				Y += 30 * S;
@@ -350,18 +370,26 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Count(TEXT("Rivals"), 4, P.Fresh.Rivals, 1, FString::FromInt(P.Fresh.Rivals));
 			Row(TEXT("Rivals are"), 5, P.Fresh.Skill, {{TEXT("Easy"), 0}, {TEXT("Normal"), 1}, {TEXT("Hard"), 2}});
 			Row(TEXT("Money"), 6, P.Fresh.bCreative ? 1 : 0, {{TEXT("Counts"), 0}, {TEXT("Free building"), 1}});
+			{
+				Say(TEXT("More"), Ink);
+				float Mx = X + 110 * S;
+				const int32 Count = RvAddOnCount();
+				Button(P, Count ? FString::Printf(TEXT("Add-ons: %d"), Count) : FString(TEXT("Add-ons")), Mx, Y - 3 * S, S, ERvAct::Menu, 11, P.Shows(rvui::Window::AddOns), true);
+				Button(P, TEXT("All rules"), Mx, Y - 3 * S, S, ERvAct::Menu, 12, P.Shows(rvui::Window::Settings), true);
+				Y += 30 * S;
+			}
 			Say(FString::Printf(TEXT("World number %d"), P.Fresh.Seed), Ink);
 			float Bx = X + 170 * S;
 			Button(P, TEXT("Another"), Bx, Y - 3 * S, S, ERvAct::NewSet, 7 << 20, false, true);
 			Y += 40 * S;
 			float Sx = X;
 			Button(P, TEXT("Start"), Sx, Y, S * 1.25f, ERvAct::NewStart, 0, true, true);
-			DrawText(P.Fresh.Size >= 32 ? TEXT("A large world takes a while to make.") : TEXT(""), Dim, Sx + 10 * S, Y + 6 * S, Font, 0.9f * S);
+			WriteText(P.Fresh.Size >= 32 ? TEXT("A large world takes a while to make.") : TEXT(""), Dim, Sx + 10 * S, Y + 6 * S, Font, 0.9f * S);
 			break;
 		}
 		case RvGame:
 		{
-			Open(TEXT("Game"), 462);
+			Open(TEXT("Game"), 492);
 			Say(TEXT("Sound and music"), Gold, 0, 1.05f);
 			Say(TEXT("Works at once and is remembered."), Dim, 170, 0.9f);
 			Y += 26 * S;
@@ -373,7 +401,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Say(Groups[g], Ink, 28);
 				float Bx = X + 170 * S;
 				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::Loud, g | (GRvLoud[g] - 1) << 4, false, GRvLoud[g] > 0);
-				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvLoud[g] ? Gold : Dim * 0.5f, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
+				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvLoud[g] ? Gold : Empty, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
 				Bx += 136 * S;
 				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, g | (GRvLoud[g] + 1) << 4, false, GRvLoud[g] < 10);
 				Y += (g ? 26 : 32) * S;
@@ -384,7 +412,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Say(TEXT("Music"), Ink, 28);
 				float Bx = X + 170 * S;
 				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvTaste.music_loud - 1) << 4, false, GRvTaste.music_loud > 0);
-				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvTaste.music_loud && GRvTaste.music ? Gold : Dim * 0.5f, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
+				for (int32 i = 0; i < 10; i++) DrawRect(i < GRvTaste.music_loud && GRvTaste.music ? Gold : Empty, Bx + i * 13 * S, Y + (9 - i) * 0.9f * S, 10 * S, (7 + i * 0.9f) * S);
 				Bx += 136 * S;
 				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::Loud, 6 | (GRvTaste.music_loud + 1) << 4, false, GRvTaste.music_loud < 10);
 				Button(P, GRvTaste.music ? TEXT("On") : TEXT("Off"), Bx, Y - 3 * S, S, ERvAct::Loud, 7, GRvTaste.music, true);
@@ -397,6 +425,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				float Bx = X + 170 * S;
 				Button(P, RvWithKey(TEXT("Keys"), rvui::Deed::Help), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Keys), false, true);
 				Button(P, RvWithKey(TEXT("Mouse, money, units and rules"), rvui::Deed::Settings), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Settings), false, true);
+				Button(P, TEXT("Language"), Bx, Y - 3 * S, S, ERvAct::Menu, 10, false, true);
 			}
 			Y += 34 * S;
 			Say(TEXT("This game"), Gold, 0, 1.05f);
@@ -406,7 +435,9 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Button(P, TEXT("Rivals"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Rivals), false, true);
 				Button(P, TEXT("Creative"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Creative), false, true);
 				Button(P, TEXT("Scenario editor"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Scenario), false, true);
+				Bx = X + 170 * S; Y += 30 * S;
 				Button(P, TEXT("Scripts"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::Scripts), false, true);
+				Button(P, TEXT("Add-ons"), Bx, Y - 3 * S, S, ERvAct::Show, int32(rvui::Window::AddOns), false, true); // Those of this game: they are chosen before it begins.
 			}
 			Y += 40 * S;
 			Say(TEXT("Saved games"), Gold, 0, 1.05f);
@@ -436,10 +467,10 @@ void ARvHud::DrawPaper(ARvPlayer& P, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	const FLinearColor Print(0.05f, 0.04f, 0.03f);
 	const float W = 460 * S, X = Canvas->ClipX - W - 14 * S;
-	const TArray<FString> Head = Wrap(Str(P.Paper->headline), W - 40 * S, Font, 1.6f * S), Lines = Wrap(Str(P.Paper->text), W - 40 * S, Font, 1.05f * S);
+	const TArray<FString> Head = Wrap(RvOwn(Str(P.Paper->headline)), W - 40 * S, Font, 1.6f * S), Lines = Wrap(RvOwn(Str(P.Paper->text)), W - 40 * S, Font, 1.05f * S);
 	const float High = (128 + Head.Num() * 31 + Lines.Num() * 22) * S;
 	float Y = Canvas->ClipY - 130 * S - High;
-	auto Middle = [&](const FString& T, float Size) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); DrawText(T, Print, X + (W - Tw) / 2, Y, Font, Size * S); };
+	auto Middle = [&](const FString& T, float Size) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); WriteText(T, Print, X + (W - Tw) / 2, Y, Font, Size * S); };
 	const FBox2D Page(FVector2D(X, Y), FVector2D(X + W, Y + High));
 	DrawRect(FLinearColor(0, 0, 0, 0.4f), X + 5 * S, Y + 5 * S, W, High);
 	DrawRect(FLinearColor(0.80f, 0.75f, 0.62f), X, Y, W, High);
@@ -448,12 +479,12 @@ void ARvHud::DrawPaper(ARvPlayer& P, float S)
 	Y += 32 * S;
 	DrawRect(Print, X + 16 * S, Y, W - 32 * S, 2 * S);
 	Y += 4 * S;
-	Middle(Str(P.Paper->date), 0.9f);
+	Middle(RvOwn(Str(P.Paper->date)), 0.9f);
 	Y += 20 * S;
 	DrawRect(Print, X + 16 * S, Y, W - 32 * S, 1 * S);
 	Y += 10 * S;
 	for (const FString& L : Head) { Middle(L, 1.6f); Y += 31 * S; }
-	for (const FString& L : Lines) { DrawText(L, Print, X + 20 * S, Y, Font, 1.05f * S); Y += 22 * S; }
+	for (const FString& L : Lines) { WriteText(L, Print, X + 20 * S, Y, Font, 1.05f * S); Y += 22 * S; }
 	Y += 9 * S;
 	float Bx = X + 20 * S;
 	if (P.Paper->has_place) Button(P, TEXT("Show"), Bx, Y, S, ERvAct::PagePlace, 0, true, true);
@@ -494,7 +525,12 @@ void ARvPlayer::ShootSheets(float Delta)
 			}
 			case 5: ShowUi(rvui::Window::Stations); break;
 			case 6: ShowUi(rvui::Window::News); break;
-			case 7: ShowUi(rvui::Window::League); bChart = true; World->WantChart(true); break;
+			case 7:
+				bChart = true; World->WantChart(true);
+				/* -RvMapLook: from high above, looking north, to compare the map with the land. */
+				if (FParse::Param(FCommandLine::Get(), TEXT("RvMapLook"))) { Sheet = RvNoSheet; Focus = WantedFocus = FVector(WantedFocus.X, WantedFocus.Y, 0); Distance = WantedDistance = 9000; Yaw = WantedYaw = 90; Pitch = WantedPitch = -80; }
+				else ShowUi(rvui::Window::League);
+				break;
 			case 8:
 			{
 				Page Sheet;
@@ -592,35 +628,34 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 		{
 			float Tw = 0, Th = 0;
 			GetTextSize(P.SongShown, Tw, Th, Font, 0.95f * S);
-			DrawRect(Back, X - Tw - 22 * S, Y - 4 * S, Tw + 18 * S, 42 * S);
-			DrawText(P.SongShown, Ink, X - Tw - 13 * S, Y + 8 * S, Font, 0.95f * S);
+			PaperBox(X - Tw - 22 * S, Y - 4 * S, Tw + 18 * S, 42 * S);
+			WriteText(P.SongShown, Ink, X - Tw - 13 * S, Y + 8 * S, Font, 0.95f * S);
 		}
-		DrawRect(Back, X - 4 * S, Y - 4 * S, 42 * S, 42 * S);
 		IconButton(P, int32(T.mute || !T.music ? art::Icon::Mute : art::Icon::Music), bPlays ? TEXT("Music: ") + Name : FString(TEXT("Music")), X, Y, S, ERvAct::Music, 7, false, true);
 		return;
 	}
 	/* Beside the bar with tools where the screen is wide, above it where it is not. */
 	const float W = 348 * S, H = 176 * S, X0 = Canvas->ClipX - Edge - W;
 	const float Y0 = Canvas->ClipY - H - (X0 < (Canvas->ClipX + 870 * FMath::Min(Canvas->ClipY / 1080, Canvas->ClipX / 1420)) / 2 ? 84 * S : Edge);
-	DrawRect(Back, X0, Y0, W, H);
+	PaperBox(X0, Y0, W, H);
 	P.Buttons.Add({FBox2D(FVector2D(X0, Y0), FVector2D(X0 + W, Y0 + H)), ERvAct::Music, 0});
 	Icon(int32(art::Icon::Music), X0 + 10 * S, Y0 + 9 * S, 24 * S);
 	auto Clock = [](int32 Seconds) { return FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60); };
 	FString Title = bPlays ? Name : !T.music ? FString(TEXT("The music is off")) : T.paused ? FString(TEXT("Paused")) : FString(TEXT("The next song comes soon"));
 	{ float Tw = 0, Th = 0; GetTextSize(Title, Tw, Th, Font, 1.15f * S); while (Title.Len() > 6 && Tw > W - 86 * S) { Title = Title.LeftChop(4) + TEXT("..."); GetTextSize(Title, Tw, Th, Font, 1.15f * S); } }
-	DrawText(Title, Gold, X0 + 42 * S, Y0 + 9 * S, Font, 1.15f * S);
+	WriteText(Title, Gold, X0 + 42 * S, Y0 + 9 * S, Font, 1.15f * S);
 	if (bPlays)
 	{
 		const double Whole = FMath::Max(1.0, Own ? Own->seconds : All[T.song].seconds);
 		const FString Time = Clock(T.second) + TEXT(" / ") + Clock(FMath::RoundToInt(Whole));
 		float Tw = 0, Th = 0;
 		GetTextSize(Time, Tw, Th, Font, 0.9f * S);
-		DrawText(Artist.Left(34), Ink, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
-		DrawText(Time, Dim, X0 + W - 12 * S - Tw, Y0 + 35 * S, Font, 0.9f * S);
-		DrawRect(Dim * 0.45f, X0 + 12 * S, Y0 + 62 * S, W - 24 * S, 3 * S);
+		WriteText(Artist.Left(34), Ink, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
+		WriteText(Time, Dim, X0 + W - 12 * S - Tw, Y0 + 35 * S, Font, 0.9f * S);
+		DrawRect(Empty, X0 + 12 * S, Y0 + 62 * S, W - 24 * S, 3 * S);
 		DrawRect(Gold, X0 + 12 * S, Y0 + 62 * S, (W - 24 * S) * FMath::Clamp(float(T.second / Whole), 0.f, 1.f), 3 * S);
 	}
-	else DrawText(!T.music ? TEXT("Play turns it on") : TEXT("The land is heard for a moment"), Dim, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
+	else WriteText(!T.music ? TEXT("Play turns it on") : TEXT("The land is heard for a moment"), Dim, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
 	float X = X0 + W - 36 * S;
 	IconButton(P, int32(art::Icon::Close), TEXT("Close the player. The music goes on"), X, Y0 + 6 * S, S, ERvAct::Music, 7, false, true, 27);
 	X = X0 + 12 * S;
@@ -632,7 +667,7 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	IconButton(P, int32(art::Icon::Mute), T.mute ? TEXT("Hear the music again, as loud as before") : TEXT("Mute: no music for a moment"), X, Y, S, ERvAct::Music, 4, T.mute, T.music);
 	X += 10 * S;
 	IconButton(P, int32(art::Icon::Minus), TEXT("Softer"), X, Y + 4 * S, S, ERvAct::Music, 5, false, T.music_loud > 0, 27);
-	for (int32 i = 0; i < 10; i++) DrawRect(i < T.music_loud && T.music && !T.mute ? Gold : Dim * 0.5f, X + i * 9 * S, Y + (20 - i * 1.6f) * S, 7 * S, (8 + i * 1.6f) * S);
+	for (int32 i = 0; i < 10; i++) DrawRect(i < T.music_loud && T.music && !T.mute ? Gold : Empty, X + i * 9 * S, Y + (20 - i * 1.6f) * S, 7 * S, (8 + i * 1.6f) * S);
 	X += 94 * S;
 	IconButton(P, int32(art::Icon::Plus), TEXT("Louder"), X, Y + 4 * S, S, ERvAct::Music, 6, false, T.music_loud < 10, 27);
 	/* Whose songs play: Riverfold's, the player's own from the folder MP3, or both. */
@@ -644,5 +679,5 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	Button(P, TEXT("Folder"), X, Y2, S, ERvAct::Music, 9, false, true);
 	const FString Help = Mine ? (T.mine && T.mine->bad ? FString::Printf(TEXT("%d of your files cannot be played"), T.mine->bad) : FString(TEXT("Your own songs come from the folder MP3")))
 		: T.mine && !T.mine->looked ? FString(TEXT("Looking in the folder MP3...")) : FString(TEXT("Copy MP3 files into the folder MP3 beside the game"));
-	DrawText(Help, Dim, X0 + 12 * S, Y0 + 149 * S, Font, 0.85f * S);
+	WriteText(Help, Dim, X0 + 12 * S, Y0 + 149 * S, Font, 0.85f * S);
 }

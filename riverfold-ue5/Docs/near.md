@@ -1,0 +1,106 @@
+# Things near the camera (RvNear)
+
+Building sites, headquarters, signs and so on change more often than houses, so they are not a part of the squares of a town. `FindNear` looks around the camera a few times in a second on a worker, and makes only what is new or has changed. `ARvWorld::UpdateNear` shows it. `TakeMore` copies what it needs from the rules, twice in a second.
+
+**Written without Unreal.** It compiles with a stand-in and ran in a saved game (Game/Check), but nobody has built it in Unreal yet, and nobody has measured it.
+
+| Switch | What it leaves out | Where to look |
+|---|---|---|
+| `-RvNoNear` | all of the below | |
+| `-RvNoSites` | houses in nine steps, with cranes and builders (then the old way comes back) | a growing town |
+| `-RvNoWorks` | dug-up streets, with a digger | ask a council for road works |
+| `-RvNoHeads` | headquarters in five sizes | rivals have them |
+| `-RvNoStatues` | statues on the square | ask a council for a statue |
+| `-RvNoPoints` | boards of waypoints, with their name | |
+| `-RvNoBanks` | jetties, beach huts, reeds, stones, plants, anglers, small boats | any water, below 380 m |
+| `-RvNoFences` | posts and wires (rails in the north and the toy world) on both sides of a track through fields | `FencesOf`, below 420 m |
+| `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
+| `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
+| `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
+| `-RvNoFeasts` | band, flags and confetti for a minute after a first arrival | |
+| `-RvNoWalls` | walls and steps along roads and tracks | |
+| `-RvNoTolls` | toll houses with an arm that opens for each vehicle | |
+| `-RvNoRings` | the island of a roundabout | any roundabout |
+| `-RvNoRoadSigns` | signs, and white lines where vehicles wait, also at traffic lights | |
+| `-RvNoWordSigns` | signs of players, with their text | |
+| `-RvNoLandPosts` | posts around bought land | |
+| `-RvNoClosed` | boards at closed tracks | |
+| `-RvNoTroubles` | disasters; the camera trembles a little near them | |
+| `-RvNoHalls` | the hall over a yard with bays | |
+| `-RvNoDoors` | the tower and bridge of a second entrance | |
+
+`-RvNearLog` writes every 300 frames how many things there are and the longest time in one frame. `-RvFarTowns` is the other way around: it is off until somebody measured it. Beyond 1,300 m it shows one simple mesh for each square of a town instead of its pieces. A very dense town centre has about 1.2 million triangles in one square kilometre that way, so look at the memory too.
+
+`-RvFarWorks` does the same for industries, stations, airports, docks, depots and bridges, and works with or without `-RvFarTowns`. It is also off until it is measured. Pieces made of open bars (headframes, trusses, cranes) stay as they are, because a simple shape would close them. Counted in the rich test save beyond 1,300 m (instances are what costs time, for Nanite keeps the triangles low):
+
+| | pieces before | pieces left | triangles of the simple shapes |
+| --- | --- | --- | --- |
+| neither switch | 62,350 | 62,350 | 0 |
+| `-RvFarWorks` | 62,350 | 51,148 | 0.3 million |
+| `-RvFarTowns` | 62,350 | 13,350 | 0.8 million |
+| both | 62,350 | 2,148 | 1.1 million |
+
+Making all squares takes 1.0 s on a worker without, and 1.5 s with both. To measure: a flight 200 to 400 m above industries and stations, with and without each switch. To look at: colours and roofs must not jump when a square changes at 1,300 m.
+
+Left and right: Unreal counts y to the right and the models count it to the left. So what a model calls traffic on the left is traffic on the right in the game. The traffic lights had this wrong and stood in the road.
+
+Not in the game yet: smoke of vehicles, trails and lamps of aircraft (`rvart/puff.h`), lamps in windows of these things at night.
+
+## The strip along the water
+
+`M_Shore` is a mesh decal: a net of about 16 m wide along each line of water, one mesh for each square of 128 m, made on a worker by `art::BuildShoreStrip`. It has no shadow and no movement on the processor; the waves follow `View.GameTime`. Run `RvMakeAssets` again: the material and eight models are new. Look at this in Unreal:
+
+- Does the strip show on land and on water? If it does not (decals on our own meshes were not tried), set the material to a translucent surface: domain Surface, the same inputs, lighting mode "Surface ForwardShading".
+- Does it flicker or sink into the ground? The offset towards the camera is 15 cm and 0.4% of the distance, and on rivers also that of `M_River`.
+- Do the waves run towards the land, and does wet sand end softly?
+- Its cost: compare with `-RvNoShores` on a beach at 20 m height. Most of it is the number of pixels, so a camera low over the beach is the worst place.
+- Nothing may show at canals, locks, docks and shipyards.
+
+## Snow
+
+All pieces of `Art` get snow from their material, by the height and place of each point: reeds and leaves for a part, stones, fences, flower boxes and trees on what looks up. New since 2026-12-30:
+
+- `M_Shore` has ice while snow lies: a shelf of 1 to 6 m along calm banks, with loose pieces before it, old snow on top, and open water in the middle. It grows and melts with the snow. By the sea there is hardly any. The wet ground becomes less. It is part of the sum of `ShoreAt`, so it can be drawn without the engine (`SNOW=1 scene`, `SNOW=1 preview.py`).
+- `M_ArtBare` is `M_Art` without snow, for people, animals, sails and goods that were just put down (`art::KeepsBare`). They got white hair and backs before.
+
+To look at in Unreal: a river in the north with `-RvSnow=1`; the ice must lie flat on the water, without a hard end between two squares.
+
+## How long a look takes
+
+Things near the camera are found on a worker, about three times in a second. Since 2026-12-30 a look begins nothing new after 8 ms: it shows what is ready, the nearest squares first, and goes on at once. The worker remembers where water is until the land there changes (`FRvNearMemory`), and things that are only seen from close by no longer come in two steps. The things themselves are the same as before, compared over the whole test save.
+
+| Flight over the rich test save, 60 m high, 150 m/s | before | now |
+| --- | --- | --- |
+| first look at a bend of the river | 163 ms | 16 ms, and the rest in the next looks |
+| middle look | 7.5 ms | 0.9 ms |
+| one look in 20 takes longer than | 30 ms | 7 ms |
+| slowest look | 67 ms | 16 ms |
+
+Measured on Linux with `FLY=150 scene` (see `Game/Check`; `MOST=0` makes everything in one look), not in Unreal. Banks came in at 329 m or further away. `-RvNearAll` does the same in the game, to compare.
+
+## Industries that wake up
+
+An industry without transport stands still. When something is taken there (`LifeOf` above 0), wheels, belts and cranes turn, cows, sheep and hens come out one after the other, chimneys smoke, fields get crops, and more lamps burn.
+
+| Switch | What |
+| --- | --- |
+| `-RvNoMovers` | wheels, belts, cranes, animals of industries, and flags of towns: below 900 m (towns 600 m) |
+| `-RvNoWorksSmoke` | smoke, steam, dust and flames of industries below 1800 m, and the small stoves of docks, depots, locks and airfields below 600 m |
+| `-RvNoVaried` | own shapes, colours, trees and small things for each industry, station and platform, that fit the climate |
+
+New here: smoke is also seen where the square is drawn with few details (beyond 1300 m); stoves of docks, depots and locks smoke at all; oil rigs stand in the sea as `BuildRig` makes them (they were drawn as an ordinary industry, without deck and legs); `varied` is on.
+
+Look at this in Unreal: a farm before and after its first truck or train; a coal mine at work from 200 m and from 1500 m; an oil rig with its landings for ships and the pad for helicopters; no tree of an industry on a road or a track. `Game/Check` lists all industries of a save with `WORKS=1`, and `AWAKE=0` or `AWAKE=100` in front of `scene` makes them sleep or work.
+
+## Smoke and trails
+
+`Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.
+
+| Switch | What |
+| --- | --- |
+| `-RvNoShipSmoke` | smoke of ships below 2000 m: dark while they leave, light on their way, none when moored |
+| `-RvNoRoadSmoke` | exhaust of buses and trucks below 350 m, and black smoke of a breakdown below 900 m |
+| `-RvNoSparks` | now and then a spark at the wire of a tram, below 250 m |
+| `-RvNoTrails` | white trails behind jets that fly higher than 180 m above the land: the nearest 10, below 7000 m |
+
+Look at this in Unreal: trails must begin and end softly, follow a turn, and not jump when the game goes faster; `-RvSlow` names the part "smoke" when it takes long. A frame has at most about 6000 balls of trails; a jet has about 100.

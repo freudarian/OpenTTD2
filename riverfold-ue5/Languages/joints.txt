@@ -103,6 +103,8 @@ en Near {1}
 en There are no {1} here.
 en Service for {1}?
 en In which depot? It costs {1}
+en In which hangar? It costs {1}
+en In which shipyard? It costs {1}
 en Strength {1}%
 en Dense {1}%
 en {1} Depot

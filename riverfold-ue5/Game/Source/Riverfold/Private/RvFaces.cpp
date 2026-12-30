@@ -2,6 +2,7 @@
 #include "RvPlayer.h"
 #include "RvWorld.h"
 #include "rvart/face.h"
+#include "rvart/icon.h"
 #include "rvart/panel.h"
 #include "rvui/company.h"
 #include "Async/Async.h"
@@ -10,6 +11,8 @@
 #include "ImageUtils.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include <cstring>
+#include <iterator>
 #include <map>
 
 /* ---------------------------------------------------------------- Faces */

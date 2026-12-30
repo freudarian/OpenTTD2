@@ -1,7 +1,7 @@
 /* The map window: the pictures, the marks and the names of rvui::MapWindow, with the buttons and the legend of Window::Map beside them. See Docs/map-window.md.
    MapWindow looks at the world itself, so ARvWorld calls MapStill() at a moment when the rules stand still. All that is seen each frame, and all that the
    mouse does, needs only where the map is: so drawing, pulling and zooming never wait for the rules. */
-#include "RvPlayer.h"
+#include "RvPaper.h"
 #include "RvWorld.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -14,8 +14,10 @@
 
 namespace
 {
-	const FLinearColor MapBack(0.02f, 0.03f, 0.03f, 0.9f), MapInk(0.93f, 0.9f, 0.82f), MapDim(0.93f, 0.9f, 0.82f, 0.6f), MapGold(1, 0.68f, 0.25f), MapBad(1, 0.2f, 0.12f), MapSea(0.05f, 0.07f, 0.08f);
+	const FLinearColor &MapInk = GRvInks.Ink, &MapDim = GRvInks.Soft, &MapGold = GRvInks.Gold; // On paper: see RvPaper.h.
+	const FLinearColor MapPale(0.93f, 0.9f, 0.82f), MapWarm(1, 0.68f, 0.25f), MapBad(1, 0.2f, 0.12f), MapSea(0.05f, 0.07f, 0.08f); // On the map itself.
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
+	FString Said(const std::string& Text) { return RvSay(Words(Text)); } // Before it is cut or put together.
 	/** The colours of the canvas are those of the screen, as in RvPaintColour. */
 	FLinearColor Shade(uint32 Rgb) { return FLinearColor((Rgb >> 16 & 255) / 255.f, (Rgb >> 8 & 255) / 255.f, (Rgb & 255) / 255.f); }
 	uint32 PaintOnMap(const rv::Company& C)
@@ -134,7 +136,7 @@ void ARvPlayer::MapStill(const rv::World& W, double Seconds, const rv::Parallel&
 	{
 		M.NamesAge = 0; M.NamesMetres = M.Map.Metres();
 		M.Names.Reset();
-		for (const rvui::MapName& N : M.Map.Names(W, M.Letter)) M.Names.Add({M.Map.PlaceOf(N.x, N.y), Words(N.text), N.kind});
+		for (const rvui::MapName& N : M.Map.Names(W, M.Letter)) M.Names.Add({M.Map.PlaceOf(N.x, N.y), N.kind == rvui::MapName::Kind::Station ? Words(N.text) : RvAsIs(Words(N.text)), N.kind});
 	}
 	auto At = [&](const FVector2D& P) { return M.Map.At(W, P.X, P.Y); };
 	if (M.Click) { M.Clicked = At(*M.Click); M.Click.Reset(); }
@@ -163,7 +165,7 @@ bool ARvPlayer::MapMouse(bool bMouse, const FVector2D& At, bool bPressed, bool b
 		M.Clicked.Reset();
 		const bool bThing = Hit.what > rvui::MapHit::What::Land;
 		if (Hit.what != rvui::MapHit::What::Nothing) GoTo(FVector2D(Hit.place.x, Hit.place.y), bThing ? 700.0 : FMath::Max(300.0, WantedDistance));
-		if (const rvui::Ask Next = rvui::AboutHit(M.Ask, Hit); bThing && Next.window != rvui::Window::None && !bHand && (Tool == RvLook || Tool == RvTrain))
+		if (const rvui::Ask Next = rvui::AboutHit(M.Ask, Hit); bThing && Next.window != rvui::Window::None && !HasHand() && (Tool == RvLook || Tool == RvTrain))
 			OpenUi(Next, -2); // -2: from a window that is not one of the panes, so the map stays open beside it.
 	}
 	if (M.Hold != FRvMap::EHold::Nothing)
@@ -267,7 +269,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	if (PicW < 64 || PicH < 64) { M.Frame = FBox2D(ForceInit); return; }
 	const float W = PicW + Side + 3 * Pad, H = PicH + Head + Pad;
 	/* A tool of the windows has its options at the right side: then the map stands beside them. */
-	const float Taken = P.bHand && Canvas->ClipX - 568 * S > W ? 554 * S : 0;
+	const float Wanted = ((P.HasHand() ? 568 : 0) + (P.Bench.bar.window != rvui::Window::None ? 634 : 0)) * S, Taken = Canvas->ClipX - 14 * S - Wanted > W ? Wanted : 0;
 	const FVector2D Usual(Canvas->ClipX - W - 14 * S - Taken, Top), Most(FMath::Max(0.f, Canvas->ClipX - W), FMath::Max(Top, Canvas->ClipY - H));
 	FVector2D Corner = Usual;
 	if (!M.bLarge)
@@ -289,7 +291,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	PC->GetMousePosition(Mx, My);
 	const FVector2D Mouse(Mx, My);
 	if (M.Frame.IsInside(Mouse)) TipNow.Reset(); // What lies below the map says nothing.
-	DrawRect(MapBack, Corner.X, Corner.Y, W, H);
+	PaperBox(Corner.X, Corner.Y, W, H);
 	DrawRect(MapSea, M.Picture.Min.X, M.Picture.Min.Y, PicW, PicH);
 
 	/* The pictures lie where their corners are now, so an old one moves along until the new one is ready. Only the part inside the window. */
@@ -333,9 +335,9 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		GetTextSize(N.Text, Tw, Th, Font, Size * S);
 		const FVector2D Q = M.Screen(N.Place) - FVector2D(Tw, Th) / 2;
 		if (Q.X < M.Picture.Min.X || Q.Y < M.Picture.Min.Y || Q.X + Tw > M.Picture.Max.X || Q.Y + Th > M.Picture.Max.Y) continue;
-		DrawText(N.Text, FLinearColor(0, 0, 0, 0.85f), Q.X + 1 * S, Q.Y + 1 * S, Font, Size * S);
-		if (bCity) DrawText(N.Text, MapInk, Q.X + 0.6f * S, Q.Y, Font, Size * S); // Bold: twice, beside each other.
-		DrawText(N.Text, N.Kind == rvui::MapName::Kind::Station ? MapGold : MapInk, Q.X, Q.Y, Font, Size * S);
+		WriteText(N.Text, FLinearColor(0, 0, 0, 0.85f), Q.X + 1 * S, Q.Y + 1 * S, Font, Size * S);
+		if (bCity) WriteText(N.Text, MapPale, Q.X + 0.6f * S, Q.Y, Font, Size * S); // Bold: twice, beside each other.
+		WriteText(N.Text, N.Kind == rvui::MapName::Kind::Station ? MapWarm : MapPale, Q.X, Q.Y, Font, Size * S);
 	}
 	/* The scale. */
 	{
@@ -343,12 +345,12 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		const FString Long = Words(M.Map.Ruler(130 * S / M.Grain, Points, &GRvTaste));
 		const float Rw = Points * M.Grain, Rx = M.Picture.Min.X + 10 * S, Ry = M.Picture.Max.Y - 12 * S;
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), Rx - 5 * S, Ry - 22 * S, FMath::Max(Rw, Width(Long, 0.85f)) + 10 * S, 29 * S);
-		DrawRect(MapInk, Rx, Ry, Rw, 2 * S);
-		DrawRect(MapInk, Rx, Ry - 5 * S, 2 * S, 7 * S);
-		DrawRect(MapInk, Rx + Rw - 2 * S, Ry - 5 * S, 2 * S, 7 * S);
-		DrawText(Long, MapInk, Rx + 5 * S, Ry - 20 * S, Font, 0.85f * S);
+		DrawRect(MapPale, Rx, Ry, Rw, 2 * S);
+		DrawRect(MapPale, Rx, Ry - 5 * S, 2 * S, 7 * S);
+		DrawRect(MapPale, Rx + Rw - 2 * S, Ry - 5 * S, 2 * S, 7 * S);
+		WriteText(Long, MapPale, Rx + 5 * S, Ry - 20 * S, Font, 0.85f * S);
 	}
-	if (M.bOver && M.Hold == FRvMap::EHold::Nothing && !M.Hover.name.empty()) TipFor(Words(M.Hover.name) + (M.Hover.more.empty() ? FString() : TEXT("   ") + Words(M.Hover.more)));
+	if (M.bOver && M.Hold == FRvMap::EHold::Nothing && !M.Hover.name.empty()) TipFor(RvSay(RvStyled(Words(M.Hover.name))) + (M.Hover.more.empty() ? FString() : TEXT("   ") + RvOwn(Words(M.Hover.more))));
 
 	/* A button of this window: its click goes to MapMouse, not to the buttons of the game. */
 	auto Press = [&](int32 Picture, const FString& Tip, float& X, float Y, bool bOn, bool bCan, FRvMap::EOwn Own, const rvui::Act* Act = nullptr) {
@@ -359,7 +361,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	};
 	/* The head: pull it to move the window. */
 	Icon(int32(rv::art::Icon::Map), Corner.X + Pad, Corner.Y + 6 * S, 24 * S);
-	DrawText(TEXT("Map"), MapGold, Corner.X + Pad + 30 * S, Corner.Y + 7 * S, Font, 1.2f * S);
+	WriteText(TEXT("Map"), MapGold, Corner.X + Pad + 30 * S, Corner.Y + 7 * S, Font, 1.2f * S);
 	{
 		float X = Corner.X + W - Pad - 4 * 31 * S + 4 * S;
 		const float Y = Corner.Y + 5 * S;
@@ -387,7 +389,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		float X = Left;
 		Row(Parts[0].buttons, X, Y);
 		Y += 34 * S;
-		for (const rvui::Button& B : Parts[0].buttons) if (B.pressed) { DrawText(Words(B.text), MapGold, Left, Y, Font, 1.1f * S); Y += 24 * S; }
+		for (const rvui::Button& B : Parts[0].buttons) if (B.pressed) { WriteText(Words(B.text), MapGold, Left, Y, Font, 1.1f * S); Y += 24 * S; }
 	}
 	/* The switches stand at the bottom. */
 	float Limit = M.Picture.Max.Y;
@@ -396,7 +398,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		if (Parts[i].kind != rvui::Part::Kind::Buttons) continue;
 		const int32 Lines = (int32(Parts[i].buttons.size()) + 7) / 8;
 		Limit -= Lines * 31 * S + 22 * S;
-		DrawText(Words(Parts[i].title), MapGold, Left, Limit, Font, S);
+		WriteText(Words(Parts[i].title), MapGold, Left, Limit, Font, S);
 		float X = Left, At = Limit + 22 * S;
 		Row(Parts[i].buttons, X, At);
 	}
@@ -414,7 +416,7 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 	if (ForShips(P))
 	{
 		float At = 0;
-		for (const rv::MapKey& K : rv::KeysOfWater()) if (Next(At)) { DrawRect(Shade(K.rgb), Left, At + 4 * S, 12 * S, 12 * S); DrawText(Short(UTF8_TO_TCHAR(K.name), Right - Left - 18 * S, 0.9f), MapInk, Left + 18 * S, At + 1 * S, Font, 0.9f * S); }
+		for (const rv::MapKey& K : rv::KeysOfWater()) if (Next(At)) { DrawRect(Shade(K.rgb), Left, At + 4 * S, 12 * S, 12 * S); WriteText(Short(Said(K.name), Right - Left - 18 * S, 0.9f), MapInk, Left + 18 * S, At + 1 * S, Font, 0.9f * S); }
 	}
 	for (size_t i = 1; i < Parts.size(); i++)
 	{
@@ -423,26 +425,26 @@ void ARvHud::DrawChart(ARvPlayer& P, float S)
 		float At = 0;
 		if (!Part.title.empty() && Next(At))
 		{
-			DrawText(Words(Part.title), MapGold, Left, At + 2 * S, Font, S);
+			WriteText(Words(Part.title), MapGold, Left, At + 2 * S, Font, S);
 			float X = Right - Part.buttons.size() * 31 * S + 4 * S, By = At - 4 * S;
 			Row(Part.buttons, X, By);
 		}
 		if (!Part.title.empty() && Part.buttons.size()) Number++; // Its buttons are higher than a line.
-		if (Part.rows.empty() && !Part.empty.empty() && Next(At)) DrawText(Words(Part.empty), MapDim, Left, At + 1 * S, Font, 0.9f * S);
+		if (Part.rows.empty() && !Part.empty.empty() && Next(At)) WriteText(Words(Part.empty), MapDim, Left, At + 1 * S, Font, 0.9f * S);
 		for (const rvui::Row& R : Part.rows)
 		{
 			if (R.cells.empty()) continue;
 			const rvui::Cell& C = R.cells[0];
 			const bool bPlain = !R.act && C.rgb < 0 && !C.company && R.cells.size() == 1;
-			if (bPlain) { for (const FString& T : Wrap(Words(C.text), Right - Left, Font, 0.9f * S)) if (Next(At)) DrawText(T, MapDim, Left, At + 1 * S, Font, 0.9f * S); continue; }
+			if (bPlain) { for (const FString& T : Wrap(Words(C.text), Right - Left, Font, 0.9f * S)) if (Next(At)) WriteText(T, MapDim, Left, At + 1 * S, Font, 0.9f * S); continue; }
 			if (!Next(At)) continue;
 			const FBox2D Box(FVector2D(Left - 3 * S, At), FVector2D(Right, At + Line - 1 * S));
 			const bool bOver = R.act && Box.IsInside(Mouse) && M.Hold == FRvMap::EHold::Nothing;
-			if (bOver) { DrawRect(FLinearColor(1, 1, 1, 0.12f), Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y); if (!C.tip.empty()) TipFor(Words(C.tip)); }
+			if (bOver) { DrawRect(GRvInks.Over, Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y); if (!C.tip.empty()) TipFor(Words(C.tip)); }
 			float X = Left, End = Right;
-			if (R.cells.size() > 1) { const FString Much = Words(R.cells[1].text); End -= Width(Much, 0.9f); DrawText(Much, R.cells[1].tone == rvui::Tone::Dim ? MapDim : MapInk, End, At + 1 * S, Font, 0.9f * S); }
+			if (R.cells.size() > 1) { const FString Much = Words(R.cells[1].text); End -= Width(Much, 0.9f); WriteText(Much, R.cells[1].tone == rvui::Tone::Dim ? MapDim : MapInk, End, At + 1 * S, Font, 0.9f * S); }
 			Mark(C, X, At);
-			DrawText(Short(Words(C.text), End - X - 6 * S, 0.9f), C.tone == rvui::Tone::Dim ? MapDim : C.tone == rvui::Tone::Title ? MapGold : MapInk, X, At + 1 * S, Font, 0.9f * S);
+			WriteText(Short(Said(C.text), End - X - 6 * S, 0.9f), C.tone == rvui::Tone::Dim ? MapDim : C.tone == rvui::Tone::Title ? MapGold : MapInk, X, At + 1 * S, Font, 0.9f * S);
 			if (R.act) M.Spots.Add({Box, FRvMap::EOwn::Act, *R.act});
 		}
 	}

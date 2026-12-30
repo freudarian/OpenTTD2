@@ -83,6 +83,7 @@ static void AddServed(const Ground &g, const Terrain &land, const StationPlan &p
 	};
 	p.facts.push_back(Fact("Brings", list(c.brings)));
 	p.facts.push_back(Fact("Takes", list(c.takes)));
+	if (c.brings >> int(Cargo::People) & 1) p.facts.push_back(Fact("People close by", Number(c.people, Measure::Count)));
 	if (!area) return;
 	Vec2 last{1e18, 1e18};
 	for (const Vec3 &q : plan.area) if ((q.XY() - last).Length() > plan.reach / 3) { p.marks.push_back(Round(q.XY(), plan.reach, Tone::Normal)); last = q.XY(); }
@@ -250,10 +251,14 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 	}
 	/* A short road comes with it: from the road that is near, or on its own. */
 	Draft lead;
-	const Edge *e = near.edge ? g.net->GetEdge(near.edge) : nullptr;
-	const bool joins = e && turn < 0 && !SpecOf(e->road).path && e->road != RoadKind::Highway && g.NotYours(e->owner).empty() && (!tram || e->tram || e->road == RoadKind::Tramway) && (tram || SpecOf(e->road).cars);
+	auto fits = [&](const Edge &e) { return !SpecOf(e.road).path && e.road != RoadKind::Highway && g.NotYours(e.owner).empty() && (!tram || e.tram || e.road == RoadKind::Tramway) && (tram || SpecOf(e.road).cars); };
+	/* The nearest one that its vehicles can use: a street without rails is no way for a tram. */
+	Hit from;
+	if (turn < 0) for (uint32_t id : g.net->Near(h.at.x - 200, h.at.y - 200, h.at.x + 200, h.at.y + 200)) if (const Edge &e = *g.net->GetEdge(id); e.kind == rv::Kind::Road && fits(e)) if (const Hit x = NearestOf(e, h.at, false); x.distance <= 200 && x.distance < from.distance) from = x;
+	const Edge *e = from.edge ? g.net->GetEdge(from.edge) : nullptr;
+	const bool joins = e != nullptr;
 	const Vec2 way = turn >= 0 ? WayOf(turn) : WayNear(*g.net, h.at, 200).value_or(WayOf(int(h.ask.other % 24)));
-	if (joins) { const Vec2 on = e->path.At(near.s), out = (h.at - on).Unit(); lead = LineFrom(rv::Kind::Road, on, h.at + out * 20); }
+	if (joins) { const Vec2 on = e->path.At(from.s), out = (h.at - on).Unit(); lead = LineFrom(rv::Kind::Road, on, h.at + out * 20); }
 	else lead = LineFrom(rv::Kind::Road, h.at - way * 30, h.at + way * 30);
 	lead.road = tram ? RoadKind::Tramway : RoadKind(std::clamp(Or(h.ask, D_ROAD, int(RoadKind::Country)), 0, int(RoadKind::Avenue)));
 	lead.straight = true; lead.exact = true;
@@ -267,6 +272,7 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 		Preview p = done(plan, a.plan.cost, {By(h.ask, Build{lead}), By(h.ask, BuildRoads{d})});
 		p.marks.insert(p.marks.begin(), OfPlan(a.plan));
 		p.facts.push_back(Fact("With", Say(Long(a.plan.length) + (tram ? " of tram track" : " of road"))));
+		if (!joins) p.facts.push_back(Fact("Look out", Say(tram ? "not joined to other rails yet: draw a track to it" : "not joined to another road yet: draw a road to it", Tone::Warning)));
 		p.after = a.plan.after; p.edges = a.plan.fresh;
 		return p;
 	}

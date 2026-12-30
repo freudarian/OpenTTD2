@@ -1,0 +1,1013 @@
+#include "RvNear.h"
+#include "RvEvening.h"
+#include "rvart/head.h"
+#include "rvart/panel.h"
+#include "rvart/roadside.h"
+#include "rvart/trouble.h"
+#include "rvart/wait.h"
+#include "rvart/wall.h"
+#pragma push_macro("PI")
+#undef PI
+#include "rv/bays.h"
+#include "rv/ring.h"
+#include "rv/walls.h"
+#pragma pop_macro("PI")
+
+using namespace rv;
+
+const TCHAR* RvNearName(ERvNear What)
+{
+	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks")};
+	static_assert(UE_ARRAY_COUNT(Names) == int32(ERvNear::COUNT));
+	return Names[int32(What)];
+}
+bool RvHas(const TCHAR* Name) { return !FParse::Param(FCommandLine::Get(), *(FString(TEXT("RvNo")) + Name)); }
+bool RvHas(ERvNear What)
+{
+	static const TArray<bool> All = [] { TArray<bool> A; for (int32 i = 0; i < int32(ERvNear::COUNT); i++) A.Add(RvHas(RvNearName(ERvNear(i)))); return A; }();
+	return All[int32(What)];
+}
+
+/** Metres from which each kind is there. */
+static double FarOf(ERvNear What)
+{
+	switch (What)
+	{
+		case ERvNear::Head: return 6000;
+		case ERvNear::Wall: return 2500;
+		case ERvNear::Ring: return 1800;
+		case ERvNear::Site: case ERvNear::Works: case ERvNear::Land: return 1000;
+		case ERvNear::Goods: case ERvNear::Feast: return 600;
+		case ERvNear::Bank: return 380;
+		case ERvNear::RoadSign: case ERvNear::Fence: case ERvNear::Rock: return 420;
+		default: return 900;
+	}
+}
+
+static uint32 Join(uint32 A, uint32 B) { return HashCombineFast(A, B * 2654435761u + 77); }
+static uint32 Join(uint32 A, double Metres) { return Join(A, uint32(FMath::RoundToInt32(Metres * 20))); }
+static FVector ToV(const Vec3& P) { return FVector(P.x, P.y, P.z); }
+static art::V3 ToA(const Vec3& P) { return {P.x, P.y, P.z}; }
+
+TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const World& W, const FRvMore* Before)
+{
+	const Economy* E = W.Money();
+	if (!E) return nullptr;
+	TSharedRef<FRvMore, ESPMode::ThreadSafe> M = MakeShared<FRvMore, ESPMode::ThreadSafe>();
+	M->Lands = W.Bought();
+	for (const auto& [Id, D] : W.Trouble().now) M->Troubles.push_back(D);
+	const LayoutPtr Layout = W.Stops() ? W.Stops()->Plan() : nullptr;
+	const int32 Year = E->Today().year;
+	for (const auto& [Id, C] : E->companies)
+	{
+		if (!C.head.built) continue;
+		FRvHeadView H;
+		H.Company = uint8(Id); H.Size = C.head.size; H.Second = C.colours[1];
+		H.P = FVector(C.head.x / 1000.0, C.head.y / 1000.0, C.head.z); H.Turn = C.head.turn;
+		if (Layout) for (const auto& [Sid, S] : Layout->slabs) if (S.roof == H.Company) { H.bLanding = true; break; }
+		/* A tower keeps the style of the year when it grew. Of a loaded game nobody knows that year any more. */
+		const FRvHeadView* Old = Before ? Before->Heads.FindByPredicate([&](const FRvHeadView& O) { return O.Company == H.Company; }) : nullptr;
+		H.Year = Old && Old->Size == H.Size ? Old->Year : Before ? Year : FMath::Min(Year, 1945);
+		M->Heads.Add(H);
+	}
+	if (const Towns* All = W.Cities()) for (const auto& [Id, T] : All->list) if (!T.statues.empty()) { TArray<uint8>& List = M->Statues.Add(Id); for (uint8 C : T.statues) List.Add(C); }
+	/* First arrivals. What was in the news before the picture began is over. */
+	const uint64 Minute = uint64(60 / World::STEP);
+	if (Before) { M->News = Before->News; for (const FRvFeastView& F : Before->Feasts) if (W.tick - F.Tick < Minute) M->Feasts.Add(F); }
+	uint32 Newest = M->News;
+	for (auto N = E->news.rbegin(); N != E->news.rend() && N->id > M->News; ++N)
+	{
+		Newest = FMath::Max(Newest, uint32(N->id));
+		if (!Before || N->kind != NewsKind::FirstArrival || !W.Stops()) continue;
+		for (const auto& [Id, S] : W.Stops()->all) if (S.x == N->x && S.y == N->y) { M->Feasts.Add({N->id, Id, S.company, W.tick}); break; }
+	}
+	M->News = Newest;
+	for (const auto& [Id, S] : W.Signs()) if (!S.own || S.company == RvMe()) M->Signs.Add(S);
+	if (W.Stops()) for (const auto& [Id, S] : W.Stops()->all)
+	{
+		if (S.waiting.packets.empty()) continue;
+		TMap<uint8, int32> Sum;
+		for (const Packet& P : S.waiting.packets) Sum.FindOrAdd(uint8(P.kind)) += P.amount;
+		TArray<TPair<uint8, int32>>& List = M->Goods.FindOrAdd(Stations::PlaceOf(Id));
+		for (const auto& [Kind, Amount] : Sum)
+		{
+			if (Amount <= 0) continue;
+			TPair<uint8, int32>* Known = List.FindByPredicate([Kind](const TPair<uint8, int32>& P) { return P.Key == Kind; });
+			if (Known) Known->Value += Amount; else List.Emplace(Kind, Amount);
+		}
+		/* Always in the same order, so that what waits keeps its place. */
+		List.Sort([](const TPair<uint8, int32>& A, const TPair<uint8, int32>& B) { return A.Key < B.Key; });
+	}
+	return M;
+}
+
+void FRvThing::Add(const art::Placement& P)
+{
+	if (P.piece < 0 || P.piece >= art::piece::COUNT || LevelOf(P.piece) > Level) return;
+	Where.FindOrAdd(P.piece).Add(PlaceOf(P));
+	Tint.FindOrAdd(P.piece).Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});
+}
+
+namespace {
+
+art::V3 CargoColour(Cargo Kind)
+{
+	/* Our own colours. */
+	switch (Kind)
+	{
+		case Cargo::Coal: return {0.03, 0.03, 0.035};
+		case Cargo::IronOre: return {0.30, 0.10, 0.05};
+		case Cargo::CopperOre: return {0.10, 0.26, 0.19};
+		case Cargo::Stone: return {0.42, 0.40, 0.36};
+		case Cargo::Grain: return {0.72, 0.48, 0.13};
+		case Cargo::Fruit: return {0.75, 0.24, 0.05};
+		case Cargo::Food: case Cargo::Jam: return {0.55, 0.12, 0.08};
+		case Cargo::Goods: return {0.55, 0.36, 0.16};
+		case Cargo::Paper: return {0.85, 0.82, 0.72};
+		case Cargo::Steel: return {0.34, 0.37, 0.40};
+		case Cargo::Copper: return {0.62, 0.25, 0.10};
+		case Cargo::Chemicals: return {0.10, 0.33, 0.30};
+		case Cargo::Oil: return {0.08, 0.08, 0.09};
+		case Cargo::Moonberries: return {0.20, 0.12, 0.50};
+		default: return {0.62, 0.42, 0.22};
+	}
+}
+
+/** Works out what is near, and makes what is new or has changed. */
+struct FFinder
+{
+	const Terrain& Land;
+	const FRvNearAsk& Ask;
+	const FRvMoment& Now;
+	const FRvMore& More;
+	FRvNearFound Out;
+	TSet<uint64> Seen;
+	const double Began = FPlatformTime::Seconds();
+	struct FSlabAt { const Slab* S; Vec2 M; double Length; };
+	TArray<FSlabAt> Slabs;                             ///< Platforms and docks, with their middle.
+	bool bLines = true;                                ///< Whether roads, tracks or canals are near the bank that is being made.
+	const Vec2 Low, High;                              ///< The square with the farthest distance around the camera.
+
+	FFinder(const Terrain& InLand, const FRvNearAsk& InAsk) : Land(InLand), Ask(InAsk), Now(*InAsk.Now), More(*InAsk.Now->More)
+	{
+		if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) { const double L = S.Length(); const Vec3 M = S.At(L / 2); Slabs.Add({&S, {M.x, M.y}, L}); }
+	}
+	double Away(double X, double Y) const { return FVector::Dist(FVector(X, Y, Land.Height(X, Y)), Ask.Eye); }
+	/** A thing to fill in, or nothing when it is too far away or still the same. */
+	FRvThingPtr Want(ERvNear What, uint64 Id, const FVector& P, uint32 State, double Size = 0)
+	{
+		if (!RvHas(What)) return nullptr;
+		const uint64 Key = uint64(What) << 56 | Id;
+		const TPair<uint32, uint8>* Have = Ask.Have.Find(Key);
+		const double Far = FMath::Max(0.0, FVector::Dist(P, Ask.Eye) - Size) / Ask.Reach;
+		/* A little further than where it came, so that it does not come and go at the border. */
+		if (Far > FarOf(What) * (Have ? 1.12 : 1)) return nullptr;
+		/* What is only seen from close by has all its pieces at once. Else it would be made again a moment later. */
+		uint8 Level = FarOf(What) < 450 ? 3 : 1;
+		if (Level < 3) for (const double Reach : {1300.0, 330.0}) if (Far < Reach * (Have && Have->Value > Level ? 1.15 : 1)) Level++; else break;
+		Seen.Add(Key);
+		if (Have && Have->Key == State && Have->Value == Level) return nullptr;
+		/* At least one in each look, so there is always progress. */
+		if (Ask.Most > 0 && Out.Fresh.Num() && FPlatformTime::Seconds() - Began > Ask.Most) { Out.bMore = true; return nullptr; }
+		FRvThingPtr T = MakeShared<FRvThing, ESPMode::ThreadSafe>();
+		T->Key = Key; T->State = State; T->What = What; T->Level = Level; T->Middle = P; T->Seed = Id;
+		Out.Fresh.Add(T);
+		return T;
+	}
+	void Body(FRvThing& T, const art::Shape& S) const
+	{
+		if (S.triangles.empty()) return;
+		FRvMesh Mesh;
+		AddShape(Mesh, S, T.Middle * 100);
+		T.Body = FRvGpuMesh::Make(Mesh, nullptr);
+	}
+	template <class L> void Look(FRvThing& T, const L& Look) const
+	{
+		T.Add(Look.still);
+		for (const art::Mover& M : Look.moving) T.Moving.Add(M);
+		art::LampsOf(Look.still, Look.marks, T.Lights);
+	}
+	std::function<double(double, double)> Seen_(const art::Frame& F) const { return [this, F](double X, double Y) { const art::V3 Q = F.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - F.o.z; }; }
+
+	std::vector<uint32_t> Edges(double Far) const { const double R = Far * Ask.Reach; return Now.Net->Near(Ask.Eye.X - R, Ask.Eye.Y - R, Ask.Eye.X + R, Ask.Eye.Y + R); }
+
+	/* ---- Buildings that are not finished yet. ---- */
+	void Sites()
+	{
+		if (!Now.Homes) return;
+		const double R = FarOf(ERvNear::Site) * Ask.Reach;
+		for (const BuildingPtr& H : Now.Homes->Near({Ask.Eye.X - R, Ask.Eye.Y - R}, {Ask.Eye.X + R, Ask.Eye.Y + R}))
+		{
+			const Building& B = *H;
+			const BuildStep Step = StepOf(B, Now.Day);
+			if (Step == BuildStep::Finished) continue;
+			if (B.kind == BuildingKind::Square || B.kind == BuildingKind::Park || B.kind == BuildingKind::Stadium) continue;
+			/* How far this step is: the rules say only which one it is. */
+			int32 First = Now.Day, Last = Now.Day + 1;
+			while (First > B.started && StepOf(B, First - 1) == Step) First--;
+			while (Last < Now.Day + rv::BUILD_DAYS && StepOf(B, Last) == Step) Last++;
+			const double Part = double(Now.Day - First) / FMath::Max(1, Last - First);
+			const int32 Stage = int32(Step) * 3 + art::StageOf(Part);
+			FRvThingPtr T = Want(ERvNear::Site, B.id, ToV(B.p), Join(Stage, uint32(B.floors)), FMath::Max(B.width, B.depth) / 2);
+			if (!T) continue;
+			art::BuildSiteArt Art = art::SiteOf(RvTownArt(Land, *Now.Net, B));
+			Art.step = art::BuildSiteArt::Step(Step);
+			Art.part = Part;
+			Art.back = 3;
+			const art::SiteLook Site = art::BuildSite(Art);
+			Look(*T, Site);
+			T->Crew = Site.crew;
+		}
+	}
+
+	/* ---- Streets that are dug up. ---- */
+	void Works()
+	{
+		if (!Now.Lanes || Now.Lanes->net != Now.Net) return;
+		for (const auto& [Id, Until] : Now.Lanes->streets->works)
+		{
+			const Edge* E = Now.Net->GetEdge(Id);
+			const Street* S = Now.Lanes->Of(Id);
+			if (!E || !S || uint64(Until) <= Now.Tick) continue;
+			FRvThingPtr T = Want(ERvNear::Works, Id, ToV(E->At(E->Length() / 2)), 1, E->Length() / 2);
+			if (!T) continue;
+			const RoadSpec& Spec = SpecOf(E->road);
+			art::RoadWorksArt Art;
+			Art.along = [E](double At) { const double On = FMath::Clamp(At, 0.0, E->Length()); return FrameAt(E->At(On), E->path.Direction(On)); };
+			Art.from = S->from + 1; Art.to = S->to - 1;
+			Art.half = Spec.half; Art.kerb = Spec.kerb;
+			Art.year = Now.Date.year; Art.seed = Id;
+			const art::RoadWorksLook Dug = art::BuildRoadWorks(Art);
+			Look(*T, Dug);
+			Body(*T, Dug.surface);
+			T->Crew = Dug.crew;
+			T->Machines.machines = Dug.machines;
+		}
+	}
+
+	void Heads()
+	{
+		for (const FRvHeadView& H : More.Heads)
+		{
+			FRvThingPtr T = Want(ERvNear::Head, H.Company, H.P, Join(H.Size * 2 + H.bLanding, uint32(H.Year < 1955)), Headquarters::HALF);
+			if (!T) continue;
+			art::HeadArt Art;
+			Art.size = H.Size; Art.seed = H.Company; Art.landing = H.bLanding; Art.year = H.Year;
+			Art.frame.o = {H.P.X, H.P.Y, H.P.Z};
+			Art.frame = Art.frame.Turned(H.Turn);
+			Art.colours[0] = RvPaint(H.Company);
+			Art.ground = Seen_(Art.frame);
+			double Lowest = 0;
+			for (double X : {-13.0, 0.0, 13.0}) for (double Y : {-13.0, 0.0, 13.0}) Lowest = FMath::Min(Lowest, Art.ground(X, Y));
+			Art.base = 0.5 - Lowest;
+			Look(*T, art::BuildHead(Art));
+		}
+	}
+
+	/** Statues stand on the square nearest to the middle of the town. */
+	void Statues()
+	{
+		if (!Now.Homes || !Now.Towns) return;
+		for (const auto& [Town, All] : More.Statues)
+		{
+			const TownSpot* Spot = nullptr;
+			for (const TownSpot& S : *Now.Towns) if (S.id == Town) Spot = &S;
+			if (!Spot || Away(Spot->centre.x, Spot->centre.y) > (FarOf(ERvNear::Statue) * 1.12 + 260) * Ask.Reach) continue;
+			BuildingPtr Best;
+			double Least = 1e9;
+			for (const BuildingPtr& B : Now.Homes->Near(Spot->centre - Vec2(250, 250), Spot->centre + Vec2(250, 250)))
+				if (const double D = (B->p.XY() - Spot->centre).Length(); B->town == Town && B->kind == BuildingKind::Square && D < Least) { Least = D; Best = B; }
+			if (!Best) continue;
+			uint32 State = Best->id;
+			for (uint8 C : All) State = Join(State, uint32(C));
+			FRvThingPtr T = Want(ERvNear::Statue, Town, ToV(Best->p), State, 10);
+			if (!T) continue;
+			const double Room = FMath::Min(Best->width, Best->depth) / 2;
+			int32 i = 0;
+			for (art::Frame F : art::StatuePlaces(FrameAt(Best->p, Best->Front()), Room >= 10 ? 7.5 : FMath::Max(3.6, Room - 2.5), All.Num()))
+			{
+				F.o.z = Land.Height(F.o.x, F.o.y);
+				T->Add(art::BuildStatue(F, RvPaint(All[i]), Town * 31 + All[i]));
+				i++;
+			}
+		}
+	}
+
+	void Waypoint(uint32 Id, uint8 Company, const std::string& Name, uint32 EdgeId, double S)
+	{
+		const Edge* E = Now.Net->GetEdge(EdgeId);
+		if (!E) return;
+		const bool bRails = E->kind == Kind::Track;
+		const double At = FMath::Clamp(S, 0.0, E->Length());
+		Vec3 P = E->At(At);
+		const FString Text = UTF8_TO_TCHAR(Name.c_str());
+		FRvThingPtr T = Want(ERvNear::Point, uint64(bRails) << 40 | Id, ToV(P), Join(GetTypeHash(Text), P.x + P.y * 3 + P.z * 7));
+		if (!T) return;
+		const Vec2 Way = E->path.Direction(At);
+		art::Frame F;
+		if (bRails) { P.z += RAIL_TOP; F = FrameAt(P, Way); }
+		else
+		{
+			/* Its y leads away from the road, on the side of the kerb. The board can be read from both sides. */
+			const double Kerb = Now.Lanes ? Now.Lanes->Kerb() : 1;
+			const Vec2 Side = Way.Left() * (Kerb * SpecOf(E->road).half);
+			F = FrameAt({P.x + Side.x, P.y + Side.y, P.z}, Way * Kerb);
+		}
+		const std::vector<art::Placement> All = art::BuildWaypoint(F, bRails, RvPaint(Company));
+		T->Add(All);
+		if (All.empty()) return;
+		const art::Frame& Board = All[0].frame;
+		for (const double Front : {1.0, -1.0})
+		{
+			const art::V3 Q = Board.At(art::WAY_BOARD_AT + art::V3{0.045 * Front, 0, 0});
+			T->Words.Add({Text, FVector(Q.x, Q.y, Q.z), FVector(Board.x.x, Board.x.y, 0) * Front, 1.8, 0.34});
+		}
+	}
+	void Points()
+	{
+		if (Now.Rails) for (const auto& [Id, W] : Now.Rails->waypoints) Waypoint(Id, W.company, W.name, W.edge, W.s);
+		if (Now.Lanes) for (const auto& [Id, W] : Now.Lanes->streets->points) Waypoint(Id, W.company, W.name, W.edge, W.s);
+	}
+
+	/* ---- What waits on the platforms, and feasts. ---- */
+	/** Platforms of a station where goods can stand. */
+	TArray<const Slab*> PlatformsOf(uint32 Station) const
+	{
+		TArray<const Slab*> List;
+		for (const auto& [Id, S] : Now.Layout->slabs) if (S.station == Station && !S.bays && !S.dock && !S.rig && !S.field.size && !S.roof && S.Length() > 24) List.Add(&S);
+		return List;
+	}
+	void Goods()
+	{
+		if (!Now.Layout) return;
+		for (const auto& [Station, List] : More.Goods)
+		{
+			const TArray<const Slab*> Platforms = PlatformsOf(Station);
+			for (const Slab* S : Platforms)
+			{
+				std::vector<art::Waiting> All;
+				uint32 State = Join(uint32(S->line.size()), S->z);
+				for (const TPair<uint8, int32>& P : List)
+				{
+					const Cargo Kind = Cargo(P.Key);
+					const int32 Units = art::UnitsOf(FMath::DivideAndRoundUp(P.Value, Platforms.Num()));
+					All.push_back({art::Goods(SpecOf(Kind).look), CargoColour(Kind), Units});
+					State = Join(State, uint32(P.Key) * 100 + Units);
+				}
+				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV(S->At(S->Length() / 2)), State, S->Length() / 2);
+				if (T) T->Add(art::BuildWaiting(art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All));
+			}
+		}
+	}
+	void Feasts()
+	{
+		if (!Now.Layout) return;
+		for (const FRvFeastView& F : More.Feasts)
+		{
+			art::FeastArt Art;
+			Art.company = RvPaint(F.Company); Art.seed = F.Id;
+			const TArray<const Slab*> Platforms = PlatformsOf(F.Station);
+			FVector Middle;
+			if (Platforms.Num())
+			{
+				const Slab& S = *Platforms[0];
+				const art::PlatformSite Site = RvPlatformOf(Land, S, Art.company, Now.Map.get());
+				const art::WaitArt Free = art::WaitOn(Site);
+				const double Long = Site.length, Half = S.width / 2;
+				/* The feast looks at the track: to the right of the platform, or else to the left. */
+				const bool bRight = Site.right;
+				Art.along = [Site, Long, Half, bRight](double At) { return bRight ? Site.along(Long - At).Moved({Half, 0, 0}).Turned(UE_DOUBLE_PI) : Site.along(At).Moved({-Half, 0, 0}); };
+				Art.from = FMath::Max(4.0, Long / 2 - 25); Art.to = FMath::Min(Long - 4, Long / 2 + 25); Art.depth = S.width;
+				Art.taken = [Free, Long, Half, bRight](double At, double X) { return Free.taken && Free.taken(bRight ? Long - At : At, bRight ? Half - X : X - Half, 0.35); };
+				Middle = ToV(S.At(Long / 2));
+			}
+			else
+			{
+				const Berth* Stop = nullptr;
+				for (const auto& [Id, B] : Now.Layout->berths) if (B.station == F.Station && !B.yard && (B.kind == StopKind::Bus || B.kind == StopKind::Truck)) { Stop = &B; break; }
+				art::StopArt At;
+				if (!Stop || !Now.Lanes || Now.Lanes->net != Now.Net || !StopArtOf(*Now.Net, *Now.Lanes, *Stop, Now.Date.year, At)) continue;
+				/* On the pavement behind the stop, so that its shelter stays free. */
+				Art.along = [Way = At.along, Kerb = At.kerb](double S) { return Way(S).Moved({0, 0, Kerb}); };
+				Art.from = At.length / 2 + 2; Art.to = Art.from + 16; Art.depth = At.pavement;
+				const art::V3 P = Art.along(Art.from + 8).o;
+				Middle = FVector(P.x, P.y, P.z);
+			}
+			FRvThingPtr T = Want(ERvNear::Feast, F.Id, Middle, 1);
+			if (!T) continue;
+			const art::SiteLook Party = art::BuildFeast(Art);
+			Look(*T, Party);
+			T->Crew = Party.crew; T->Feast = Art; T->FeastTick = F.Tick;
+		}
+	}
+
+	/* ---- Walls and steps. ---- */
+	void Walls()
+	{
+		if (!More.Lands) return;
+		constexpr int32 PART = 20;                     ///< Points: about 60 m.
+		for (const auto& [Id, W] : More.Lands->walls)
+		{
+			if (!W || W->line.size() < 2) continue;
+			const Vec2 Mid = W->line[W->line.size() / 2];
+			if (Away(Mid.x, Mid.y) > (FarOf(ERvNear::Wall) * 1.12 + W->line.size() * 1.5) * Ask.Reach) continue;
+			const std::vector<WallFace> Faces = FacesOf(Land, *W);
+			for (int32 First = 0; First + 1 < int32(Faces.size()); First += PART)
+			{
+				const int32 Last = FMath::Min(First + PART, int32(Faces.size()) - 1), Half = (First + Last) / 2;
+				uint32 State = Join(W->steps, uint32(Last));
+				for (int32 i = First; i <= Last; i++) { State = Join(State, Faces[i].top); State = Join(State, Faces[i].foot); }
+				FRvThingPtr T = Want(ERvNear::Wall, uint64(Id) << 16 | uint32(First / PART), FVector(Faces[Half].p.x, Faces[Half].p.y, Faces[Half].top), State, 30);
+				if (!T) continue;
+				art::WallArt Art;
+				for (int32 i = First; i <= Last; i++) { const WallFace& F = Faces[i]; Art.points.push_back({F.p.x, F.p.y, F.out.x, F.out.y, F.top, F.foot, F.run, F.seen}); }
+				Art.steps = W->steps;
+				Art.seed = uint64(Id) * 64 + First / PART;
+				Art.busy = NearTown(Faces[Half].p);
+				Art.accent = RvPaint(W->company);
+				const Hit Track = Now.Net->Nearest(Faces[Half].p, 9, Kind::Track);
+				Art.rail = !Now.Net->GetEdge(Track.edge);
+				Art.water = [this](double X, double Y) { const double Z = Land.Water(X, Y); return Z == Terrain::NO_WATER ? -1e9 : Z; };
+				Body(*T, art::WallBody(Art));
+				Look(*T, art::BuildWall(Art));
+			}
+		}
+	}
+	/** 1 in a town, 0 from 600 m outside it. */
+	double NearTown(Vec2 P) const
+	{
+		double Best = 0;
+		if (Now.Towns) for (const TownSpot& S : *Now.Towns) Best = FMath::Max(Best, 1 - ((P - S.centre).Length() - FMath::Max(150.0, S.radius)) / 600);
+		return FMath::Clamp(Best, 0.0, 1.0);
+	}
+
+	/* ---- Tolls, roundabouts and road signs. ---- */
+	/** The edge of the asphalt where who drives this way keeps, x back to who comes. S in the direction of travel. */
+	art::Frame Beside(Way To, double S) const
+	{
+		const Edge& E = Now.Lanes->Get(To.edge);
+		const double At = FMath::Clamp(Now.Lanes->OnEdge(To, S), 0.0, E.Length());
+		const Vec2 D = E.path.Direction(At) * (To.forward ? 1.0 : -1.0), P = E.path.At(At) + D.Left() * (Now.Lanes->Kerb() * SpecOf(E.road).half);
+		return FrameAt({P.x, P.y, E.Z(At)}, D * -1);
+	}
+	void Roads()
+	{
+		if (!Now.Lanes || Now.Lanes->net != Now.Net) return;
+		const Lanes& L = *Now.Lanes;
+		/* Unreal counts y to the right and the models count it to the left. So here their left is the right of the game. */
+		const bool bLeft = !L.streets->left_hand;
+		TSet<uint64> Lights;                           ///< Ways that end at traffic lights.
+		if (Now.Arms) for (int32 i = 0; i < FMath::Min(Now.Arms->Num(), Now.Lamps.Num()); i++) if (Now.Lamps[i]) Lights.Add(uint64((*Now.Arms)[i].Edge) << 1 | uint64((*Now.Arms)[i].bForward));
+		TSet<uint32> Done;
+		for (const uint32 Id : Edges(FarOf(ERvNear::Ring)))
+		{
+			const Edge* E = Now.Net->GetEdge(Id);
+			const Street* S = L.Of(Id);
+			if (!E || !S || E->kind != Kind::Road || E->Length() < 1) continue;
+			const double Long = E->Length();
+			const Vec3 Mid = E->At(Long / 2);
+			if (OnRing(*E)) { if (!Done.Contains(Id)) Ring(*E, Done); continue; }
+			const RoadSpec& Spec = SpecOf(E->road);
+			if (E->toll && Long > 40 && !E->OnBridge(Long / 2) && !E->InTunnel(Long / 2))
+			{
+				if (FRvThingPtr T = Want(ERvNear::Toll, Id, ToV(Mid), Join(E->owner, Mid.z)))
+					for (const bool bForward : {false, true}) if (S->lanes[bForward])
+					{
+						art::TollArt Art;
+						/* Not opposite each other, so that the two arms and houses have room. */
+						Art.edge = Beside({Id, bForward}, Long / 2 + 3);
+						Art.kerb = Spec.kerb; Art.width = S->lanes[0] && S->lanes[1] ? Spec.half : 2 * Spec.half;
+						Art.left_hand = bLeft; Art.company = RvPaint(E->owner);
+						Look(*T, art::BuildToll(Art));
+						T->Tolls.Add(Art);
+					}
+			}
+			/* Signs at both ends. Most streets have none. */
+			TArray<TPair<art::RoadSign, art::Frame>, TInlineAllocator<6>> Signs;
+			TArray<art::Frame, TInlineAllocator<2>> Lines; ///< Where who comes has to wait: a white line.
+			for (const bool bForward : {false, true})
+			{
+				const Way To{Id, bForward};
+				if (!S->lanes[bForward]) continue;
+				const double End = L.End(To), Begin = L.Begin(To);
+				if (End - Begin < 24) continue;
+				if (!S->lanes[!bForward])
+				{
+					Signs.Emplace(art::RoadSign::OneWay, Beside(To, Begin + 1.5));
+					Signs.Emplace(art::RoadSign::NoEntry, Beside({Id, !bForward}, Long - End + 1.5));
+				}
+				const Crossing* C = L.At(L.EndOf(To));
+				if (!C || C->open || (C->arms < 3 && !C->ring)) continue;
+				if (C->ring || Lights.Contains(uint64(Id) << 1 | uint64(bForward))) Lines.Add(Beside(To, End));
+				if (C->ring) { Signs.Emplace(art::RoadSign::GiveWay, Beside(To, End - 0.8)); Signs.Emplace(art::RoadSign::Ring, Beside(To, End - 15)); continue; }
+				const auto Rule = L.streets->rules.find(C->node);
+				if (Rule == L.streets->rules.end() || Rule->second != rv::Rule::Priority) continue;
+				int32 Highest = 0;
+				if (const Node* N = Now.Net->GetNode(C->node)) for (uint32 Other : N->edges) if (const Street* O = L.Of(Other)) Highest = FMath::Max(Highest, O->rank);
+				if (S->rank < Highest) Lines.Add(Beside(To, End));
+				Signs.Emplace(S->rank < Highest ? art::RoadSign::GiveWay : art::RoadSign::First, Beside(To, End - 0.8));
+			}
+			if (Signs.IsEmpty() && Lines.IsEmpty()) continue;
+			uint32 State = 0;
+			for (const auto& [Sign, F] : Signs) { State = Join(State, uint32(Sign)); State = Join(State, F.o.x + F.o.y * 3 + F.o.z * 5); }
+			for (const art::Frame& F : Lines) State = Join(State, F.o.x + F.o.y * 3 + F.o.z * 5 + 1);
+			FRvThingPtr T = Want(ERvNear::RoadSign, Id, ToV(Mid), State, Long / 2);
+			if (!T) continue;
+			for (const auto& [Sign, F] : Signs) T->Add(art::PutRoadSign(Sign, F, Spec.kerb, bLeft));
+			art::Shape White;
+			art::RoadLightArt Side;
+			Side.left_hand = bLeft;
+			for (const art::Frame& F : Lines) art::PaintWait(Side, F.Moved({0, 0, 0.01}), S->lanes[0] && S->lanes[1] ? Spec.half : 2 * Spec.half, White);
+			Body(*T, White);
+		}
+	}
+	/** All pieces of one roundabout lie around the same middle. */
+	void Ring(const Edge& First, TSet<uint32>& Done)
+	{
+		const Arc& A = First.path.arcs[0];
+		const double Radius = 1 / FMath::Abs(A.curve);
+		const Vec2 Middle = A.start + A.dir.Left() * (1 / A.curve);
+		art::RingArt Art;
+		Art.inner = Radius - SpecOf(First.road).half;
+		Art.left_hand = !Now.Lanes->streets->left_hand; ///< As for the signs.
+		double Z = 0;
+		int32 Count = 0;
+		uint32 Least = First.id, State = Join(0, Radius);
+		TSet<uint32> Nodes;
+		for (const uint32 Id : Now.Net->Near(Middle.x - Radius - 2, Middle.y - Radius - 2, Middle.x + Radius + 2, Middle.y + Radius + 2))
+		{
+			const Edge* E = Now.Net->GetEdge(Id);
+			if (!E || !OnRing(*E)) continue;
+			const Arc& B = E->path.arcs[0];
+			if ((B.start + B.dir.Left() * (1 / B.curve) - Middle).Length() > 1) continue;
+			Done.Add(Id); Nodes.Add(E->a); Nodes.Add(E->b);
+			Least = FMath::Min(Least, Id);
+			Z += E->Z(0); Count++;
+		}
+		if (Count < 2) return;
+		Z /= Count;
+		for (const uint32 Id : Nodes) if (const Node* N = Now.Net->GetNode(Id)) for (uint32 Other : N->edges)
+		{
+			const Edge* E = Now.Net->GetEdge(Other);
+			if (!E || Done.Contains(Other)) continue;
+			Art.arms.push_back(FMath::Atan2(N->p.y - Middle.y, N->p.x - Middle.x));
+			State = Join(State, Art.arms.back());
+		}
+		/* A bridge or a hill in the middle: leave it as it is. */
+		if (Land.Height(Middle.x, Middle.y) > Z + 1.5) return;
+		FRvThingPtr T = Want(ERvNear::Ring, Least, FVector(Middle.x, Middle.y, Z), State, Radius);
+		if (!T) return;
+		Art.frame.o = {Middle.x, Middle.y, Z};
+		/* From the place, so that it is the same after loading. */
+		Art.seed = uint64(uint32(FMath::RoundToInt32(Middle.x))) * 7919 + uint32(FMath::RoundToInt32(Middle.y));
+		Art.accent = RvPaint(First.owner);
+		Body(*T, art::PaveRingIsland(Art));
+		Look(*T, art::BuildRingIsland(Art));
+	}
+
+	/* ---- Signs of players, bought land and closed tracks. ---- */
+	void Property()
+	{
+		for (const Sign& S : More.Signs)
+		{
+			const double X = S.x / 1000.0, Y = S.y / 1000.0, Z = Land.Height(X, Y);
+			const FString Text = UTF8_TO_TCHAR(S.text.c_str());
+			FRvThingPtr T = Want(ERvNear::WordSign, S.id, FVector(X, Y, Z), Join(GetTypeHash(Text), Z + S.colour * 1000.0));
+			if (!T) continue;
+			const double Yaw = (S.id * 0.7548777 - FMath::Floor(S.id * 0.7548777) - 0.5) * 0.8 - UE_DOUBLE_HALF_PI;
+			const art::Placement Board = art::PutWordSign({X, Y, Z}, Yaw, S.colour ? art::PaintOf(S.colour - 1) : RvPaint(S.company));
+			T->Add(Board);
+			for (const double Front : {1.0, -1.0})
+			{
+				const art::V3 Q = Board.frame.At({0.07 * Front, 0, 1.6});
+				T->Words.Add({Text, FVector(Q.x, Q.y, Q.z), FVector(Board.frame.x.x, Board.frame.x.y, 0) * Front, 2.2, Text.Len() > 22 ? 0.26 : 0.36});
+			}
+		}
+		if (More.Lands && !More.Lands->owner.empty() && RvHas(ERvNear::Land))
+		{
+			constexpr int32 SIDE = 8;                  ///< Squares in a part: 128 m.
+			const double Part = SIDE * Lands::SQUARE, R = FarOf(ERvNear::Land) * 1.12 * Ask.Reach;
+			const Vec2 Corner = Lands::MiddleOf(0) - Vec2(Lands::SQUARE / 2.0, Lands::SQUARE / 2.0);
+			const auto OwnerAt = [&](int32 X, int32 Y) { if (X < 0 || Y < 0 || X >= Lands::COUNT || Y >= Lands::COUNT) return uint8(0); const auto O = More.Lands->owner.find(Y * Lands::COUNT + X); return O == More.Lands->owner.end() ? uint8(0) : O->second; };
+			for (int32 Py = FMath::FloorToInt32((Ask.Eye.Y - R - Corner.y) / Part); Py <= FMath::FloorToInt32((Ask.Eye.Y + R - Corner.y) / Part); Py++)
+				for (int32 Px = FMath::FloorToInt32((Ask.Eye.X - R - Corner.x) / Part); Px <= FMath::FloorToInt32((Ask.Eye.X + R - Corner.x) / Part); Px++)
+				{
+					/* One square more on each side, so that the border is right there. */
+					TMap<uint8, std::vector<std::pair<int, int>>> Of;
+					uint32 State = 0;
+					for (int32 y = -1; y <= SIDE; y++) for (int32 x = -1; x <= SIDE; x++) if (const uint8 O = OwnerAt(Px * SIDE + x, Py * SIDE + y)) { Of.FindOrAdd(O).push_back({x, y}); State = Join(State, uint32((y + 1) * 100 + x + 1) * 16 + O); }
+					if (Of.IsEmpty()) continue;
+					const Vec2 At = Corner + Vec2(Px * Part, Py * Part), Mid = At + Vec2(Part / 2, Part / 2);
+					FRvThingPtr T = Want(ERvNear::Land, uint64(uint32(Py)) << 16 | uint32(Px), FVector(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)), State, Part / 2);
+					if (!T) continue;
+					for (const auto& [Company, Squares] : Of)
+						for (const art::Placement& P : art::BuildLandPosts(Squares, Lands::SQUARE, {At.x, At.y, 0}, RvPaint(Company), [this](double X, double Y) { return Land.Height(X, Y); }))
+							/* Those on the edge belong to the part to the right of it. */
+							if (P.frame.o.x > At.x - 0.01 && P.frame.o.y > At.y - 0.01 && P.frame.o.x < At.x + Part - 0.01 && P.frame.o.y < At.y + Part - 0.01) T->Add(P);
+				}
+		}
+		if (Now.Rails) for (const auto& [Id, S] : Now.Rails->shuts)
+		{
+			const Edge* E = Now.Net->GetEdge(S.edge);
+			if (!E) continue;
+			for (const bool bEnd : {false, true})
+			{
+				/* Not where another closed piece goes on. */
+				bool bGoesOn = false;
+				for (const auto& [Other, O] : Now.Rails->shuts) bGoesOn |= Other != Id && O.edge == S.edge && FMath::Abs((bEnd ? O.from - S.to : O.to - S.from)) < 0.5;
+				if (bGoesOn) continue;
+				const double At = FMath::Clamp(bEnd ? S.to - 1 : S.from + 1, 0.0, E->Length());
+				Vec3 P = E->At(At);
+				P.z += RAIL_TOP;
+				if (FRvThingPtr T = Want(ERvNear::Shut, uint64(Id) * 2 + bEnd, ToV(P), Join(uint32(E->id), At))) T->Add(art::PutClosedBoard(FrameAt(P, E->path.Direction(At) * (bEnd ? 1.0 : -1.0))));
+			}
+		}
+	}
+
+	/* ---- Banks of rivers, lakes and the sea, and small boats. ---- */
+	static constexpr double SQUARE = 128, GRID = 4;
+	static constexpr int32 CELLS = 32;
+	bool Wet(double X, double Y) const { return Land.Water(X, Y) != Terrain::NO_WATER; }
+	void Banks()
+	{
+		if (!Now.Map || !RvHas(ERvNear::Bank)) return;
+		const double R = FarOf(ERvNear::Bank) * 1.12 * Ask.Reach;
+		struct FSquare { int32 x, y; double Far; };
+		TArray<FSquare> Squares;
+		for (int32 Cy = FMath::FloorToInt32((Ask.Eye.Y - R) / SQUARE); Cy <= FMath::FloorToInt32((Ask.Eye.Y + R) / SQUARE); Cy++)
+			for (int32 Cx = FMath::FloorToInt32((Ask.Eye.X - R) / SQUARE); Cx <= FMath::FloorToInt32((Ask.Eye.X + R) / SQUARE); Cx++)
+			{
+				const Vec2 Mid{(Cx + 0.5) * SQUARE, (Cy + 0.5) * SQUARE};
+				const double Far = (Mid - Vec2(Ask.Eye.X, Ask.Eye.Y)).Length();
+				if (Far < R + SQUARE * 0.7 && Now.Map->Inside(Mid.x, Mid.y, SQUARE)) Squares.Add({Cx, Cy, Far});
+			}
+		/* The nearest first, for the time may be over before all are made. */
+		Squares.Sort([](const FSquare& A, const FSquare& B) { return A.Far < B.Far; });
+		for (const FSquare& Q : Squares)
+		{
+			const Vec2 At{Q.x * SQUARE, Q.y * SQUARE};
+			const uint64 Id = uint64(uint32(Q.y + 4096)) << 16 | uint32(Q.x + 4096);
+			const FRvNearMemory::FWater Water = WaterIn(Id, At);
+			if (!Water.Wet) continue;
+			uint32 State = Join(Water.State, uint32(Ask.bPeople));
+			/* What the player builds there counts too. */
+			for (const uint32 Edge : Now.Net->Near(At.x, At.y, At.x + SQUARE, At.y + SQUARE)) State = Join(State, Edge);
+			if (FRvThingPtr T = Want(ERvNear::Bank, Id, FVector(At.x + SQUARE / 2, At.y + SQUARE / 2, Water.Z), State, SQUARE * 0.7)) Bank(*T, At, uint32(Q.y + 4096) * 8192 + Q.x + 4096);
+		}
+	}
+	/** A quick look: where is water in this square? Remembered until the land there changes. */
+	FRvNearMemory::FWater WaterIn(uint64 Id, Vec2 At) const
+	{
+		FRvNearMemory::FWater W;
+		const int32 Tx = (FMath::FloorToInt32(At.x) + REGION_HALF) / TILE, Ty = (FMath::FloorToInt32(At.y) + REGION_HALF) / TILE;
+		for (int32 i = 0; i < 9; i++) { const int32 x = Tx + i % 3, y = Ty + i / 3; if (x >= 0 && y >= 0 && x < TILE_COUNT && y < TILE_COUNT) W.Tiles[i] = Land.At(y * TILE_COUNT + x); }
+		FRvNearMemory* Memory = Ask.Memory.Get();
+		if (Memory && (Memory->Map != Now.Map || Memory->Water.Num() > 2000)) { Memory->Water.Empty(); Memory->Map = Now.Map; }
+		if (Memory) if (const FRvNearMemory::FWater* Known = Memory->Water.Find(Id)) if (std::equal(W.Tiles, W.Tiles + 9, Known->Tiles)) return *Known;
+		for (int32 y = 0; y <= 16; y++) for (int32 x = 0; x <= 16; x++)
+		{
+			const double H = Land.Water(At.x + x * 8, At.y + y * 8);
+			if (H != Terrain::NO_WATER) { W.Wet++; W.Z = H; W.State = Join(W.State, uint32(y * 17 + x)); }
+		}
+		if (Memory) Memory->Water.Add(Id, W);
+		return W;
+	}
+
+	/** Whether something of the game is there. */
+	bool Taken(double X, double Y, double Room) const
+	{
+		if (bLines) for (const Kind K : {Kind::Road, Kind::Track, Kind::Canal})
+		{
+			const Hit H = Now.Net->Nearest({X, Y}, 26 + Room, K);
+			if (const Edge* E = Now.Net->GetEdge(H.edge); E && H.distance < RulesOf(*E).side + Room) return true;
+		}
+		for (const auto& [Of, M, Length] : Slabs)
+		{
+			const Slab& S = *Of;
+			if (FMath::Abs(M.x - X) + FMath::Abs(M.y - Y) > Length + 140) continue;
+			for (const Vec2& P : S.line) if ((P - Vec2(X, Y)).Length() < S.width / 2 + Room + (S.dock ? 30 : 4)) return true;
+		}
+		if (Now.Harbours) for (const auto& [Id, Y2] : Now.Harbours->yards) if ((Y2.p - Vec2(X, Y)).Length() < 60) return true;
+		if (Now.Harbours) for (const auto& [Id, B] : Now.Harbours->buoys) if ((Vec2(B.p.x, B.p.y) - Vec2(X, Y)).Length() < 25) return true;
+		if (Now.Homes && Now.Homes->At({X, Y}, 2 + Room)) return true;
+		if (Now.Sites) for (const SitePtr& S : *Now.Sites) if ((S->Middle() - Vec2(X, Y)).Length() < 90) return true;
+		return false;
+	}
+
+	/** Whether the water ends at something that was built: a canal, a lock, a dock or a shipyard. */
+	bool Walled(double X, double Y) const
+	{
+		const Hit H = bLines ? Now.Net->Nearest({X, Y}, 26, Kind::Canal) : Hit{};
+		if (const Edge* E = Now.Net->GetEdge(H.edge); E && H.distance < RulesOf(*E).side + 2) return true;
+		for (const auto& [Of, M, Length] : Slabs)
+		{
+			const Slab& S = *Of;
+			if (!S.dock || FMath::Abs(M.x - X) + FMath::Abs(M.y - Y) > Length + 80) continue;
+			for (const Vec2& P : S.line) if ((P - Vec2(X, Y)).Length() < S.width / 2 + 6) return true;
+		}
+		if (Now.Harbours) for (const auto& [Id, Y2] : Now.Harbours->yards) if ((Y2.p - Vec2(X, Y)).Length() < 30) return true;
+		return false;
+	}
+
+	void Bank(FRvThing& T, Vec2 At, uint32 Number)
+	{
+		bLines = Now.Net->Near(At.x - 80, At.y - 80, At.x + SQUARE + 80, At.y + SQUARE + 80).size() > 0;
+		/* Heights at whole metres are asked many times in the same place. */
+		constexpr int32 EDGE = 40, WIDE = int32(SQUARE) + EDGE * 2;
+		std::vector<float> Kept(WIDE * WIDE, NAN);
+		auto Sample = [&](int32 X, int32 Y) {
+			const int32 x = X - int32(At.x) + EDGE, y = Y - int32(At.y) + EDGE;
+			if (x < 0 || y < 0 || x >= WIDE || y >= WIDE) return Land.Sample(X, Y);
+			float& H = Kept[y * WIDE + x];
+			if (std::isnan(H)) H = Land.Sample(X, Y);
+			return H;
+		};
+		auto GroundAt = [&](double X, double Y) {
+			const int32 x = FMath::FloorToInt32(X), y = FMath::FloorToInt32(Y);
+			return FMath::Lerp(FMath::Lerp(double(Sample(x, y)), double(Sample(x + 1, y)), X - x), FMath::Lerp(double(Sample(x, y + 1)), double(Sample(x + 1, y + 1)), X - x), Y - y);
+		};
+		/* Where the water begins, on a net of 4 m. One more square on each side, because of its bends. */
+		constexpr int32 N = CELLS + 3;
+		bool Is[N][N];
+		for (int32 y = 0; y < N; y++) for (int32 x = 0; x < N; x++) Is[y][x] = Wet(At.x + (x - 1) * GRID, At.y + (y - 1) * GRID);
+		auto Point = [&](int32 x, int32 y) { return Vec2(At.x + (x - 1) * GRID, At.y + (y - 1) * GRID); };
+		/** The place between a dry and a wet corner. Numbered, so that lines find each other. */
+		auto Between = [&](Vec2 Dry, Vec2 InWater) { for (int32 i = 0; i < 5; i++) { const Vec2 M = (Dry + InWater) * 0.5; (Wet(M.x, M.y) ? InWater : Dry) = M; } return (Dry + InWater) * 0.5; };
+		TMap<int32, Vec2> Places;
+		TMap<int32, int32> Next, Before;               ///< With the water on the right.
+		auto Side = [&](int32 x, int32 y, int32 Of) { // 0: below, 1: right, 2: above, 3: left.
+			const int32 X0 = Of == 1 ? x + 1 : x, Y0 = Of == 2 ? y + 1 : y;
+			const bool bFlat = Of == 0 || Of == 2;
+			const int32 Name = (Y0 * N + X0) * 2 + bFlat;
+			if (!Places.Contains(Name)) { const Vec2 A = Point(X0, Y0), B = bFlat ? Point(X0 + 1, Y0) : Point(X0, Y0 + 1); Places.Add(Name, Is[Y0][X0] ? Between(B, A) : Between(A, B)); }
+			return Name;
+		};
+		for (int32 y = 0; y + 1 < N; y++) for (int32 x = 0; x + 1 < N; x++)
+		{
+			const bool C[4] = {Is[y][x], Is[y][x + 1], Is[y + 1][x + 1], Is[y + 1][x]};
+			/* Around the square: a line goes in where dry becomes wet, and out where wet becomes dry. */
+			int32 In = -1, Way = -1, Changes = 0;
+			for (int32 k = 0; k < 4; k++) if (C[k] != C[(k + 1) % 4]) { Changes++; (C[k] ? Way : In) = k; }
+			if (Changes != 2) continue;
+			const int32 A = Side(x, y, Way), B = Side(x, y, In);
+			Next.Add(B, A); Before.Add(A, B);
+		}
+		/* Lines through these places, cut into stretches of at most 100 m. */
+		std::vector<std::vector<Vec2>> Lines;
+		TSet<int32> Used;
+		for (const auto& [Start, Ignored] : Next)
+		{
+			if (Used.Contains(Start)) continue;
+			int32 First = Start;
+			for (int32 Steps = 0; Steps < N * N; Steps++) { const int32* B = Before.Find(First); if (!B || *B == Start || Used.Contains(*B)) break; First = *B; }
+			std::vector<Vec2> Line;
+			for (const int32* P = &First; P && !Used.Contains(*P); P = Next.Find(*P)) { Used.Add(*P); Line.push_back(Places[*P]); }
+			if (Line.size() >= 3) Lines.push_back(Line);
+		}
+		const art::LifeLand Climate = art::LifeLand(FMath::Min(int32(Now.Map->Choices().climate), 3));
+		const double Houses = NearTown(At + Vec2(SQUARE / 2, SQUARE / 2)), Level = T.Middle.Z;
+		FRvMesh Shore;
+		TMap<int32, bool> Closed;                     ///< Walled, for squares of 4 m.
+		TArray<FVector2D> Posts;                       ///< Jetties and huts: no boats there.
+		int32 Part = 0;
+		for (std::vector<Vec2>& Line : Lines)
+		{
+			for (int32 Round = 0; Round < 3; Round++) { std::vector<Vec2> Soft = Line; for (size_t i = 1; i + 1 < Line.size(); i++) Soft[i] = (Line[i - 1] + Line[i] * 2 + Line[i + 1]) * 0.25; Line = Soft; }
+			std::vector<double> S{0};
+			for (size_t i = 1; i < Line.size(); i++) S.push_back(S.back() + (Line[i] - Line[i - 1]).Length());
+			/* The height of the water, which goes down along a river. */
+			std::vector<double> Levels;
+			for (size_t i = 0; i < Line.size(); i++)
+			{
+				const Vec2 Way = (Line[FMath::Min(i + 1, Line.size() - 1)] - Line[i > 0 ? i - 1 : 0]).Unit(), P = Line[i] - Way.Left() * 1.5;
+				const double Here = Land.Water(P.x, P.y);
+				Levels.push_back(Here != Terrain::NO_WATER ? Here : i > 0 ? Levels.back() : Level);
+			}
+			const auto OnLine = [Line, S, Levels](double On) {
+				On = FMath::Clamp(On, 0.0, S.back());
+				const size_t i = FMath::Clamp<int32>(int32(std::upper_bound(S.begin(), S.end(), On) - S.begin()) - 1, 0, int32(S.size()) - 2);
+				const Vec2 Way = (Line[i + 1] - Line[i]).Unit(), P = Line[i] + Way * (On - S[i]);
+				/* x to the water, on the right of the line. */
+				return FrameAt({P.x, P.y, FMath::Lerp(Levels[i], Levels[i + 1], FMath::Clamp((On - S[i]) / FMath::Max(S[i + 1] - S[i], 0.01), 0.0, 1.0))}, Way.Left() * -1);
+			};
+			const auto Sandy = [this, &GroundAt](double X, double Y) { return double(Land.CoverAt(X, Y, GroundAt(X, Y)).sand); };
+			/* Water on the other side within 60 m: a river. */
+			auto WaterOf = [&](const art::Frame& F) {
+				bool bLand = false;
+				for (double X = 12; X <= 60; X += 6) { const art::V3 P = F.At({X, 0, 0}); bLand |= !Wet(P.x, P.y); }
+				return bLand ? art::Water::River : FMath::Abs(Level) < 0.05 ? art::Water::Sea : art::Water::Lake;
+			};
+			static const bool bStrips = RvHas(TEXT("Shores"));
+			if (bStrips)
+			{
+				art::BankArt Whole;
+				Whole.length = S.back();
+				Whole.along = OnLine;
+				Whole.height = [&GroundAt, OnLine](double D, double X) { const art::Frame F = OnLine(D); const art::V3 P = F.At({X, 0, 0}); return GroundAt(P.x, P.y) - F.o.z; };
+				Whole.sandy = Sandy;
+				Whole.water = WaterOf(OnLine(S.back() / 2));
+				const art::ShoreStrip Strip = art::BuildShoreStrip(Whole, [&](double X, double Y) {
+					if (X < At.x || Y < At.y || X >= At.x + SQUARE || Y >= At.y + SQUARE) return false;
+					const int32 Cell = FMath::FloorToInt32((Y - At.y) / 4) * 64 + FMath::FloorToInt32((X - At.x) / 4);
+					const bool* Known = Closed.Find(Cell);
+					return !(Known ? *Known : Closed.Add(Cell, Walled(X, Y)));
+				});
+				const uint32 First = Shore.Positions.Num();
+				for (const art::ShorePoint& P : Strip.points)
+				{
+					const FVector3f Q((FVector(P.at.x, P.at.y, P.at.z) - T.Middle) * 100);
+					Shore.Positions.Add(Q); Shore.Normals.Add(FVector3f(0, 0, 1)); Shore.UVs.Add(FVector2f(P.across, P.high)); Shore.Box += Q;
+					Shore.Colours.Add(FColor(uint8(FMath::Clamp(P.sand, 0.f, 1.f) * 255), uint8(P.waves * 255), Whole.water == art::Water::River ? 255 : 0, uint8(P.there * 255)));
+				}
+				for (size_t i = 0; i < Strip.triangles.size(); i += 3) Shore.Indices.Append({First + Strip.triangles[i], First + Strip.triangles[i + 2], First + Strip.triangles[i + 1]});
+			}
+			for (double From = 0; S.back() - From > 20; From += 100, Part++)
+			{
+				art::BankArt Art;
+				Art.length = FMath::Min(100.0, S.back() - From);
+				Art.along = [OnLine, From](double D) { return OnLine(From + D); };
+				Art.height = [&GroundAt, Along = Art.along](double D, double X) { const art::Frame F = Along(D); const art::V3 P = F.At({X, 0, 0}); return GroundAt(P.x, P.y) - F.o.z; };
+				Art.sandy = Sandy;
+				Art.taken = [this, At](double X, double Y) { return X < At.x || Y < At.y || X >= At.x + SQUARE || Y >= At.y + SQUARE || Taken(X, Y, 3); };
+				Art.water = WaterOf(Art.along(Art.length / 2));
+				Art.land = Climate; Art.houses = Houses; Art.people = Ask.bPeople; Art.year = Now.Date.year;
+				Art.seed = uint64(Number) * 8 + Part;
+				const std::vector<art::Placement> All = art::BuildBank(Art);
+				T.Add(All);
+				for (const art::Placement& P : All) if (P.piece == art::piece::JETTY || P.piece == art::piece::JETTY_HEAD || P.piece == art::piece::BOAT_HUT) Posts.Add(FVector2D(P.frame.o.x, P.frame.o.y));
+			}
+		}
+		if (Shore.Indices.Num()) T.Shore = FRvGpuMesh::Make(Shore, nullptr);
+		/* Boats keep near the shore, for ships of the game sail further out. In every fourth square. */
+		if (Hash(int32(Number), 5, 77) % 4 && Houses < 0.6) return;
+		art::Pond Pond;
+		Pond.middle = {At.x + SQUARE / 2, At.y + SQUARE / 2, Level};
+		Pond.radius = SQUARE / 2;
+		Pond.free = [this, &Posts](double X, double Y) {
+			if (!Wet(X, Y)) return false;
+			int32 Dry = 0;
+			for (int32 i = 0; i < 8; i++) { const double A = i * UE_DOUBLE_PI / 4, C = FMath::Cos(A), Q = FMath::Sin(A); if (!Wet(X + C * 5, Y + Q * 5)) return false; Dry += !Wet(X + C * 38, Y + Q * 38); }
+			if (!Dry) return false;
+			for (const FVector2D& P : Posts) if (FVector2D::Distance(P, FVector2D(X, Y)) < 6) return false;
+			return !Taken(X, Y, 8);
+		};
+		Pond.land = Climate; Pond.most = 2; Pond.year = Now.Date.year; Pond.seed = Number;
+		T.Boats = art::PlanBoats(Pond);
+	}
+
+	/* ---- Fences where a track goes through fields. ---- */
+	void Fences()
+	{
+		if (!RvHas(ERvNear::Fence) || !Now.Map || !Now.Sites) return;
+		const double R = FarOf(ERvNear::Fence);
+		/* Farms with fields that may reach so far. */
+		std::vector<SitePtr> Farms;
+		for (const SitePtr& S : *Now.Sites) if (SpecOf(S->kind).fields && (S->Middle() - Vec2(Ask.Eye.X, Ask.Eye.Y)).Length() < R * Ask.Reach + 2500) Farms.push_back(S);
+		if (Farms.empty()) return;
+		const Place Here = Around();
+		std::vector<Field> All;
+		bool bKnown = false;
+		for (const uint32 Id : Edges(R))
+		{
+			const Edge* E = Now.Net->GetEdge(Id);
+			if (!E || E->kind != Kind::Track) continue;
+			const Vec3 Mid = E->At(E->Length() / 2);
+			/* What lies around it: another road there makes another gap. */
+			uint32 State = Join(uint32(E->crossings.size()), E->Length());
+			const double Half = E->Length() / 2 + 20;
+			for (const uint32 Other : Now.Net->Near(Mid.x - Half, Mid.y - Half, Mid.x + Half, Mid.y + Half)) State = Join(State, Other);
+			FRvThingPtr T = Want(ERvNear::Fence, Id, ToV(Mid), State, E->Length() / 2);
+			if (!T) continue;
+			if (!bKnown) { bKnown = true; for (const SitePtr& S : Farms) for (const Field& F : FieldsOf(*S, Here)) All.push_back(F); }
+			uint32 Part = 0;
+			for (const std::vector<Vec3>& Line : FencesOf(*E, All, Here))
+			{
+				std::vector<art::V3> Points;
+				for (const Vec3& P : Line) Points.push_back(ToA(P));
+				T->Add(art::BuildTrackFence(Points, uint64(Id) * 16 + Part++, RvClimeOf(Now.Map.get())));
+			}
+		}
+	}
+
+	/* ---- Loose rocks. ---- */
+	void Rocks()
+	{
+		if (!RvHas(ERvNear::Rock) || !Now.Map || !Now.Sites) return;
+		const double R = FarOf(ERvNear::Rock) * 1.12 * Ask.Reach;
+		const Place Here = Around();
+		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		for (int32 Cy = FMath::FloorToInt32((Ask.Eye.Y - R) / SQUARE); Cy <= FMath::FloorToInt32((Ask.Eye.Y + R) / SQUARE); Cy++)
+			for (int32 Cx = FMath::FloorToInt32((Ask.Eye.X - R) / SQUARE); Cx <= FMath::FloorToInt32((Ask.Eye.X + R) / SQUARE); Cx++)
+			{
+				const Vec2 At{Cx * SQUARE, Cy * SQUARE}, Mid = At + Vec2(SQUARE / 2, SQUARE / 2);
+				if (!Now.Map->Inside(Mid.x, Mid.y, 0)) continue;
+				uint32 State = 1;
+				for (const uint32 Id : Now.Net->Near(At.x, At.y, At.x + SQUARE, At.y + SQUARE)) State = Join(State, Id);
+				if (Now.Homes) State = Join(State, uint32(Now.Homes->Near(At, At + Vec2(SQUARE, SQUARE)).size()));
+				/* The land may be moved, and land may be bought. */
+				for (int32 i = 0; i < 9; i++) { const Vec2 P = At + Vec2((i % 3 + 0.5) * SQUARE / 3, (i / 3 + 0.5) * SQUARE / 3); State = Join(State, Land.Height(P.x, P.y)); State = Join(State, uint32(OwnerOf(More.Lands.get(), P))); }
+				FRvThingPtr T = Want(ERvNear::Rock, uint64(uint32(Cy + 4096)) << 16 | uint32(Cx + 4096), FVector(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)), State, SQUARE * 0.7);
+				if (!T) continue;
+				for (const Stone& S : StonesIn(Here, *Now.Sites, {At.x, At.y, At.x + SQUARE, At.y + SQUARE}))
+				{
+					art::RockArt Art;
+					Art.kind = art::RockArt::Kind(S.kind); Art.at = ToA(S.p); Art.size = S.size; Art.turn = S.turn;
+					Art.seed = uint64(FMath::RoundToInt32(S.p.x * 100)) * 7919 + uint64(FMath::RoundToInt32(S.p.y * 100));
+					Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, S.p.XY());
+					Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+					std::vector<art::Placement> Out2;
+					art::PutRock(Art, Out2);
+					T->Add(Out2);
+				}
+			}
+	}
+	/** The world for rules that only follow from what is there. */
+	Place Around() const
+	{
+		static const std::vector<House> NoHouses;
+		static const std::vector<TownSpot> NoTowns;
+		return {&Land, *Now.Net, Now.Houses ? *Now.Houses : NoHouses, Now.Towns ? *Now.Towns : NoTowns, Now.Map.get(), Now.Homes.get(), Now.Layout.get(), Now.Rails.get(), Now.Lanes ? Now.Lanes->streets.get() : nullptr, More.Lands.get()};
+	}
+
+	void All()
+	{
+		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks();
+		for (const auto& [Key, State] : Ask.Have) if (!Seen.Contains(Key)) Out.Gone.Add(Key);
+	}
+};
+
+} // namespace
+
+TSharedPtr<FRvNearFound> FindNear(const Terrain& Land, const FRvNearAsk& Ask)
+{
+	TSharedPtr<FRvNearFound> Found = MakeShared<FRvNearFound>();
+	if (!Ask.Now || !Ask.Now->More || !Ask.Now->Net) return Found;
+	FFinder F(Land, Ask);
+	F.All();
+	*Found = MoveTemp(F.Out);
+	return Found;
+}
+
+void PoseNear(const FRvThing& T, const FRvMoment& Now, const FRvNearPose& Pose, std::vector<art::Placement>& Out)
+{
+	const double Far = FVector::Dist(T.Middle, FVector(Pose.View.eye.x, Pose.View.eye.y, Pose.View.eye.z));
+	if (Far < 700) for (const art::Mover& M : T.Moving) { art::Placement P = M.part; P.frame = art::MovedAt(M, Pose.Seconds); Out.push_back(P); }
+	if (Far < 500 && !T.Machines.machines.empty() && !Pose.bNight) art::PoseMachines(T.Machines, Pose.View.seconds, T.Seed, Out);
+	/* By night nobody works, but a feast goes on. */
+	if (!T.Crew.empty() && Far < Pose.View.far + 80 && (T.What == ERvNear::Feast || !Pose.bNight)) art::PoseCrew(T.Crew, T.What != ERvNear::Feast, T.Seed, Pose.View, Out);
+	if (T.What == ERvNear::Feast && Far < 300) art::PoseConfetti(T.Feast, double(Pose.Tick - T.FeastTick) * World::STEP, Out);
+	if (!T.Boats.empty() && !Pose.bNight && !Pose.bStorm)
+	{
+		/* Out of the way of ships. */
+		std::vector<art::Course> Free;
+		for (const art::Course& C : T.Boats)
+		{
+			bool bShip = false;
+			for (const FRvShipView& S : Now.Ships) bShip |= FVector2D::Distance(S.P, FVector2D(C.middle.x, C.middle.y)) < FMath::Max(C.long_, C.wide) + 45;
+			if (!bShip) Free.push_back(C);
+		}
+		art::LifeView View = Pose.View;
+		View.far = 380;
+		art::PoseBoats(Free, View, Pose.Wind, Out);
+	}
+	for (const art::TollArt& A : T.Tolls)
+	{
+		if (Far > 600) break;
+		/* The arm goes up while a vehicle comes near, so it needs no memory: 15 m before it until 5 m behind. */
+		double Open = 0;
+		const FVector Gate(A.edge.o.x, A.edge.o.y, A.edge.o.z), Back(A.edge.x.x, A.edge.x.y, 0);
+		for (const FRvRoadView& V : Now.Wheels)
+		{
+			if (V.Holds.IsEmpty() || FVector::DistSquared(V.Holds[0], Gate) > 900) continue;
+			const double Before = FVector::DotProduct(V.Holds[0] - Gate, Back), Behind = FVector::DotProduct(V.Holds.Last() - Gate, Back);
+			const double Aside = FMath::Abs(FVector::DotProduct(V.Holds[0] - Gate, FVector(-Back.Y, Back.X, 0)));
+			if (Aside > A.width + 1) continue;
+			Open = FMath::Max(Open, Before > 0 ? FMath::Clamp((22 - Before) / 9, 0.0, 1.0) : FMath::Clamp((Behind + 8) / 5, 0.0, 1.0));
+		}
+		art::PoseTollArm(A, FMath::SmoothStep(0.0, 1.0, Open), Out);
+	}
+}
+
+void PoseTroubles(const FRvMoment& Now, const Terrain& Land, const FVector& Eye, double Part, std::vector<art::Placement>& Out, std::vector<art::Mark>& Marks, double& Shake)
+{
+	static const bool bShow = RvHas(TEXT("Troubles"));
+	if (!bShow || !Now.More) return;
+	static_assert(int(art::TroubleArt::Kind::End) == int(DisasterKind::COUNT) && int(art::TroubleArt::Phase::End) == int(Disaster::Phase::COUNT));
+	for (const Disaster& D : Now.More->Troubles)
+	{
+		art::TroubleArt Art;
+		Art.kind = art::TroubleArt::Kind(D.kind); Art.phase = art::TroubleArt::Phase(D.phase);
+		Art.part = D.Part(int64(Now.Tick), Part);
+		Art.seconds = Art.part * D.length * World::STEP;
+		Art.seed = D.seed;
+		Art.at = ToA(D.Where(int64(Now.Tick), Part)); Art.from = ToA(D.from); Art.to = ToA(D.to);
+		const double Far = FVector::Dist(FVector(Art.at.x, Art.at.y, Art.at.z), Eye);
+		if (Far > 5000) continue;
+		Art.ground = [&Land](double X, double Y) { return Land.Height(X, Y); };
+		art::TroubleLook Look;
+		art::PoseTrouble(Art, Look);
+		Out.insert(Out.end(), Look.parts.begin(), Look.parts.end());
+		Marks.insert(Marks.end(), Look.marks.begin(), Look.marks.end());
+		Shake = FMath::Max(Shake, Look.shake * FMath::Clamp(1.5 - Far / 400, 0.0, 1.0));
+	}
+}

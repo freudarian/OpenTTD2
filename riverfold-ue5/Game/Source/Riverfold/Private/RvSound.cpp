@@ -5,6 +5,11 @@
 #include "Sound/SoundWaveProcedural.h"
 #include "Async/Async.h"
 #include "Misc/CoreDelegates.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/Paths.h"
 #include "rvui/own_music.h"
 #include "rvui/music.h"
 
@@ -41,7 +46,7 @@ std::shared_ptr<rvui::OwnMusic> RvOwnMusic()
 	FParse::Value(FCommandLine::Get(), TEXT("RvMp3="), Folder);
 	GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)));
 	if (const auto State = GMine->State(); State && !State->folder) GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("MP3")))); // Where Windows lets nobody write.
-	UE_LOG(LogTemp, Display, TEXT("Riverfold music: the folder for own songs is %s"), GMine->Folder().c_str());
+	UE_LOG(LogTemp, Display, TEXT("Riverfold music: the folder for own songs is %s"), *FString(GMine->Folder().c_str()));
 	FCoreDelegates::OnPreExit.AddLambda([] { GMine->Stop(); if (GIsLooking) GLooking.Wait(); });
 	return GMine;
 }

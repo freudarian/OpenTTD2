@@ -153,6 +153,8 @@ namespace piece {
 		SHINGLE_SMALL, SHINGLE_LARGE, THATCH_SMALL, THATCH_LARGE, ADOBE_GATE, VAULT, VAULT_END, HEAD_CLAD, SHEEP, SHEEP_HEAD, PIG, ///< Roofs of the north and the jungle, parts for the dry south, and more for industries.
 		CANOPY_TILE, CANOPY_GLASS, CANOPY_SHINGLE, CANOPY_THATCH, CANOPY_CLOTH, CANOPY_SLIM_TILE, CANOPY_SLIM_GLASS, CANOPY_SLIM_SHINGLE, CANOPY_SLIM_THATCH, CANOPY_SLIM_CLOTH, ///< Other roofs over platforms, in the order of CanopyLook.
 		SITE_GROUND, SITE_FOOT, SITE_STRING, BRICK_RUN, POST_WOOD, POST_STEEL, JOIST_WOOD, JOIST_STEEL, KNEE_WOOD, SITE_BOARDS, SITE_SLAB, RAFTERS, SCAFFOLD, SCAFFOLD_END, SCAFFOLD_LADDER, SCAFFOLD_NET, HOIST_ARM, HOIST_BUCKET, BRICK_PALLET, SITE_HUT, SITE_FENCE, SITE_BOARD, BARROW, PRIVY, CEMENT_BAGS, DIGGER_TRACKS, DIGGER_BODY, DIGGER_BOOM, DIGGER_STICK, DIGGER_SCOOP, ROLLER_BODY, ROLLER_DRUM, ROAD_CONE, WORKS_SIGN, WORKS_TENT, CLAY_TUBES, EARTH_HEAP, TAR_POT, HAMMER, SHOVEL, BROOM, TRUMPET, DRUM, DRUM_STICK, HAND_FLAG, BUNTING, FEAST_POLE, FLOWER_ARCH, CONFETTO, OWNER_STATUE, STATUE_BED, WAY_BOARD, WAY_HUT, LOAD_BOX, LOAD_PEN, STRONG_BOX, ///< Building sites, road works, feasts, statues, waypoints and goods that wait. See build.h, feast.h and wait.h.
+		PEBBLES, BANK_STONES, BANK_BOULDERS, CATTAILS, SEDGE, WATER_IRIS, DUNE_GRASS, SEA_WRACK, ///< Nature along the water. See shore.h.
+		FIELD_POST, FIELD_END, FIELD_WIRES, FIELD_RAILS, ///< Fences beside a track through fields. See fence.h.
 		COUNT
 	};
 }
@@ -162,6 +164,8 @@ struct Piece {
 	bool leaves = false; ///< Many small loose parts: keep their area from far away.
 };
 Piece PieceAt(int index);
+/** People, animals and goods that were just put down: no snow stays on them. */
+bool KeepsBare(int piece);
 /** How soon a piece may be left out far away: 0 never (walls, roof, foot), 1 seen in the outline (chimneys, dormers, trees), 2 on the walls, 3 small things in the garden. */
 int DetailOf(int index);
 /** Kinds of trees on the maps, in the order of rv::TreeKind. */

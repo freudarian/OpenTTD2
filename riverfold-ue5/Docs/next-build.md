@@ -1,0 +1,148 @@
+# The next build in Unreal (version 29)
+
+Branch `claude/project-thread-ofuxlb`. Joined in it: 9ycqxj d49d7387d (the build bars, all of version 28, the buildings of the worlds), 0hgo8s 255eb5f54 (the whole evening, and which side is east) with fdeb9532d (connections on Windows), 69k0le a7a734e30 (paper windows, the ribbon of a new line) and xop689 1012030b8 (near things, fences, smoke, closed straw roofs). Playing together (f2221e22d) waits for version 30. **Nothing that was added after b1b79bc77 was ever built in Unreal**, except d49d7387d. `Game/Check/strict.sh` reads all of it without a fault, but that is our own stand-in and not Unreal.
+
+## The order
+
+1. **Copy the saved games of Joris first**, the whole folder `Saved/SaveGames`: of the project (`Game/Saved`), of the packages (`Packaged/*/Windows/Riverfold/Saved`), and for a Shipping package also `%LOCALAPPDATA%/Riverfold/Saved`. The code that saves, loads, renames and deletes is new.
+2. Merge this branch. It already contains 9ycqxj, so without newer commits there it is a fast forward.
+3. `Scripts/dev.sh build`. The assets need the new editor module, so the build comes first.
+4. `Scripts/dev.sh assets`: everything, not only a part. New are about 1,200 pieces, `M_Shore`, `M_ArtGlass`, `MPC_Glass`, and other models for `Thatch_*`, `Canopy_*Thatch` and `Flower_Arch`. The pictures for the choices are copied too. Look in the output for a material that failed.
+5. `Scripts/dev.sh shots all -RvFresh`: does it start, and is the log clean?
+6. `Scripts/dev.sh package Development`, then the checks below from top to bottom, then speed, then Shipping.
+
+When the build finds a fault in one file, look for the same fault in the others at once: these files were written by the same hands. New files: `RvEvening`, `RvMap`, `RvKeys`, `RvEyes`, `RvShelf`, `RvTips`, `RvFaces`, `RvTrails`, `RvNight`, `RvNear`, `RvNearShow`, `RvPaper`.
+
+## If it goes wrong: everything off, then half of it on
+
+Start with all that has a switch off. If that works, take half of the switches away, and so on. So a fault is found in about five starts, without a build.
+
+```
+-RvNoNear -RvNoPools -RvLamps=0 -RvNoHeadlights -RvNoPlaneLamps -RvNoKerbsides -RvNoMovers -RvNoWorksSmoke -RvNoVaried -RvNoShipSmoke -RvNoRoadSmoke -RvNoSparks -RvNoTrails -RvNoHalls -RvNoDoors -RvNoTroubles -RvNoEyes -RvNoGlass -RvNoTips -RvNoPaper
+```
+
+A part that does not work and cannot be repaired quickly: turn it off in the code and give the version out without it. For a switch that is `RvHas(TEXT("Pools"))`: write `false` in that place, and tell the coordinator.
+
+`-RvSlow` names the part of a frame that took long: trains, sounds, land, lines, homes, near, movers, traffic, smoke, loose, preview, plants, glass, grass.
+
+## The checks, most risky first
+
+### 1. The evening: menu, saving and loading (`RvEvening`, `RvWorld`)
+
+It has no switch, because it holds the world. `-RvNoMenu` goes straight into a new game, past the menu. If the evening cannot be repaired, do not give this version out: tell the coordinator. Tests keep their games in `Saved/Tests/SaveGames`, never beside those of the player.
+
+- Older saved games: `Ui/tests/evening.cpp older` opens games of versions 3, 5, 6, 7 and 8 through the same code, by "Continue" and from the list, plays on, saves in every way, and finds their files unchanged. Only the game's own files (`autosave-1` to `-3`, `quick`, `last game`) are replaced in turn, as before, with one older copy kept beside each. In Unreal, open one of Joris's own games once.
+- "Continue" does not load twice, and is quick when the game already lies behind the menu.
+- Speed alone is as before.
+- Save, rename, load and delete in the window "Saved games". Each game has a picture, and saving makes no hitch.
+- F5 and F9. Saving by itself.
+- Escape stops loading.
+- The program closes only after saving is done.
+- Load three games after each other, then new game, then the menu. Memory does not keep growing (`stat memory`), nothing of the old world stays, and there is no crash: the level opens again for each world.
+- `-RvShots`, `-RvKeys` and `-RvTest=` still run. `Scripts/dev.sh test evening -RvKeys -RvYear=1950` is the click test. Its last part is F9, after which the test goes on in the new level and writes its report.
+
+### 2. The paper windows: `-RvNoPaper`, [page.md](page.md)
+
+`-RvNoPaper` draws the same windows plainly: flat panels and the engine's own letters, at the same places, so every click still works. The game does this by itself, with one line in the log, when the texture cannot be made. The fonts are compiled into the program and no material is used, so nothing else can fail to load. Every text in the game goes through this, so look at both in the first minute. The switch is there to find faults and to be able to play on, not to give out. The list with what can go wrong, and where, is at the top of [connect.md](connect.md). In short:
+
+- Letters and icons are sharp in the first second after loading, light and dark, at 80 and 150 per cent.
+- A click does what the button says, also in a window that is scrolled.
+- Pulling the volume does not turn the land.
+- Five windows open at once, `stat unit`.
+- New in the join: a small view of a camera inside a window, the pictures in "Saved games", and "Languages" over the main menu are drawn on paper too.
+
+### 3. The strip along the water (`M_Shore`): `-RvNoShores`
+
+A mesh decal on our own patch component. Nobody has tried that before.
+
+- Does it show on land and water? If not: [near.md](near.md), "The strip along the water", has the way out (a translucent surface). That needs `dev.sh assets` again.
+- Measure it 20 m above a beach, with and without `-RvNoShores`. That is the dearest place.
+
+### 4. Things near the camera: `-RvNoNear`
+
+- A single kind has its own switch: the table in [near.md](near.md). New in this build are `-RvNoFences` and `-RvNoRocks`.
+- The search goes in steps of 8 ms on a worker (`-RvNearAll`: the old way, all at once, up to 155 ms). Fly fast and low over a large town and along a river with `-RvNearLog`: things may come a little late, but without gaps, and the picture must not wait.
+- Fences: none across a road, a station or a crossing.
+
+### 5. Seeing through things: `-RvNoGlass`
+
+- Hold C (see through all) in a town: houses and trees fade and come back. Without `M_ArtGlass` they only hide.
+- When nothing fades it costs nothing: compare a town with and without the switch.
+
+### 6. Cameras and photos: `-RvNoEyes`
+
+Turns off the journey, the small view, riding along, photos and also seeing through.
+
+- F12 makes a picture in `Saved/Pictures`. The large ones, and the picture of the whole map: the world stands still for it and goes on afterwards.
+- The small view: speed with it open and after it is closed.
+
+### 7. Night: [night.md](night.md)
+
+- `-RvLamps=0` (no real lights), `-RvNoPools`, `-RvNoHeadlights`, `-RvNoPlaneLamps`, `-RvNoKerbsides`, `-RvNoStreetTrees`.
+- `-RvHour=23` over a large town, with `stat gpu`. Too slow: `-RvPools=800 -RvPoolFar=1000`, or `-RvLamps=12`.
+
+### 8. Smoke, trails and industries that wake up: [near.md](near.md)
+
+- `-RvNoShipSmoke`, `-RvNoRoadSmoke`, `-RvNoSparks`, `-RvNoTrails`, `-RvNoMovers`, `-RvNoWorksSmoke`, `-RvNoVaried`.
+- `-RvNoVaried` is the only switch for varied looks. `-RvNoWorlds` is gone. The jungle has its own buildings again, because the straw roofs are closed now.
+- A farm before and after its first truck. An oil rig stands on its legs in the sea.
+- Trails begin and end softly, and do not jump at four times the speed.
+
+### 9. The map window (`RvMap`)
+
+It has no switch, but does nothing while it is closed. Key M, or its button.
+
+- `-RvMapLook` shows the land from above, to compare. **The map must be turned over once.** The land has +x, the west, at the left when +y is up, and so has the map: put the camera above a coast and compare it with the window. A click on the map brings the camera to that very place. The same for the picture of the whole map. The map drawn by 9ycqxj was taken out, so nothing turns it a second time.
+- All views on 32 km while the game runs four times as fast.
+
+### 10. Keys, mouse and the build bars (`RvKeys`, `RvSheets`)
+
+- No switch. Kept from 9ycqxj: the drawing of the marks, `Panel()` beside the mouse and the click test of a bus line.
+- The new road or track itself lies on the land before the click, with its bridges.
+- At the buttons: the key small in the corner, badges, and the year on what cannot be built yet. The letters belong to the bar that is open, such as T for a track.
+- Give "Map" another key: the old one does nothing. Close the game: the choice is still there.
+- Pull a vehicle into a group, and a wagon to another train.
+- Escape: first the question, then the tool, then the window, then the menu. One step each time.
+
+### 11. Words beside the mouse, prices and money that floats up: `-RvNoTips`
+
+- The price beside the mouse is the price that is paid. There is never a second panel over the first.
+
+### 12. Languages and add-ons (`RvShelf`): [shelf.md](shelf.md)
+
+- No switch, but in English nothing is translated. If a text is wrong, compare with `-RvLanguage=en`.
+- `-RvLanguage=nl` starts, although there is no translation yet. `-RvFresh -RvUse=alpine-valley` begins with an add-on, and its buses are drawn.
+- "Languages" opens over the main menu and closes again.
+
+## Speed, before it goes to Joris
+
+Compare with version 28 on the same map, with no other game or compiler running: `Scripts/dev.sh test speed`. Then once with the whole line of switches above. The difference is what the new things cost together. If it is too much, begin with the pools at night, the shores and the near things.
+
+## Not in this version
+
+- Playing together. The company and the player are 1.
+- The journey in the game by itself when nobody touches anything (behind the main menu it does begin), models and sounds of add-ons, and translations: 6,000 sentences are ready in `Languages/english.txt`.
+- `SAVE_VERSION` is still 8. Raise it before the next new field once version 28 is packaged.
+
+# The build after it (version 30)
+
+This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 are small commits of their own that can be taken alone. Joined for 30: playing together (0hgo8s 55714f9cb), the newest models (xop689 a9f79020b) and the click test of whole lines (69k0le 358b1368b). Never built in Unreal.
+
+`Scripts/dev.sh assets` for everything again: `M_ArtBare` is new (no snow on people, animals and goods), `M_Art` is made anew and `M_Shore` changed. There are no new pieces.
+
+## The checks
+
+1. **Alone, everything is as in 29.** Every click now goes through `ARvPlayer::GoOnUi`: buy a vehicle, give it orders, start all trains, change a setting in the menu for the next game, and build a line with a bar.
+2. **Two programs on one computer.** Both write in the same `Saved` folder, so start the second one from a copy of the package. In the first: the menu, "Play together", open the game. In the second: "Play together", join 127.0.0.1. Then in the second:
+   - Start a company: all open windows show it, and the top bar shows its money.
+   - Build a road of three pieces, a stop, a depot, and buy a bus and give it orders, all with the bar. Each click waits for the host, so watch for a step that is lost or done twice.
+   - Shape land with the brush.
+   - Enter opens the chat. Alone it does nothing.
+   - The picture of the whole map: the world goes on, because others are playing.
+   - "Leave this game" brings back the own world, and the host goes on.
+   - Close the first program: the second says so in words, and does not hang.
+3. **Two computers**, later: nobody has tried this yet. The firewall of Windows asks once.
+4. **Far shapes**: `-RvFarTowns` and `-RvFarWorks` are both off. Measure them each alone, and together, above a large town and above a large industry. If they win and look the same from 1,300 m, turn them on.
+5. **Snow**: people, cows and goods have no white backs. Calm banks have ice while snow lies.
+
+Not there yet: what a guest asked for is only drawn when the host has done it, and models and sounds of add-ons that come from a host.

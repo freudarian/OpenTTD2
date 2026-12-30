@@ -54,7 +54,8 @@ Off by default. Set these in `WorksArt` and make the meshes of the new pieces:
 - The north has logs and painted boards under slate or dark wooden shingles, the toy world candy colours, the desert pale walls with flat roofs, domes and round roofs, and the jungle light boards and thatch. A mine has an open or a boarded headframe.
 - A farm has cows, sheep or pigs. As before they have `least` above 0, so they only come with transport.
 - Yards have other goods in other places, on stones or on worn ground. Trees and small things stand around, never inside a part, up to about 8 m outside it. Leave them out where a road or a track lies: they are the last pieces of `still`, with `DetailOf` 1 (trees) or 3.
-- The number of pieces is about the same: 2% more over all kinds.
+- Five that looked bare have surroundings of their own. A bank has a square with flags, a hedge or a clay wall, and strong boxes beside a side door. A water tower has a garden with a fountain, vegetables and palms. Wells have pools with palms and reeds, blue pipes to a white tank, and sheep that come with transport. Paint ponds have splashes, pipes, stepping stones, barrels and parasols in their own colours. A forest camp lies in a clearing: stumps, young trees and then old ones, with a way in, up to about 55 m from its middle, on slopes too. All of this is made of existing pieces.
+- The number of pieces is about the same: 5% more over all kinds.
 
 `rvart_export works.bin -(10000 + C * 1000 + S * 100 + W)` writes one: `C` 0 the old look, 1 mild, 2 north, 3 desert, 4 jungle, 5 toy world; `S` a seed from 0 to 9; `W` the number of `SampleWorks`.
 

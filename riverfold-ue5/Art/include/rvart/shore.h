@@ -17,12 +17,27 @@ struct BankArt {
 	LifeLand land = LifeLand::Mild;
 	double houses = 0;                                ///< 0 to 1: how close a town is. It brings jetties, huts and people.
 	double wild = 1;                                  ///< 0 to 1: how much grows and lies there.
+	std::function<double(double x, double y)> sandy;  ///< On the map, 0 to 1: how much of the ground is sand. Without it: a beach at the sea, and earth elsewhere.
 	bool people = true;                               ///< Anglers. Leave them out at night and in heavy rain, or in winter.
 	int year = 1950;
 	uint64_t seed = 0;
 };
 constexpr double JETTY_ABOVE = .7;
 std::vector<Placement> BuildBank(const BankArt &bank);
+
+/** Wet ground, shallow water, foam and small waves: a thin strip over both sides of the line, for M_Shore. See SHORE.md. */
+struct ShorePoint {
+	V3 at;                   ///< On the map, a little above the land or the water.
+	float across = 0;        ///< Metres from the line: above 0 on the water.
+	float high = 0;          ///< Of the ground above the water, in metres.
+	float sand = 0, waves = 0, there = 1; ///< 0 to 1: sand or earth, how strong the waves are, and 0 where the strip ends.
+};
+struct ShoreStrip { std::vector<ShorePoint> points; std::vector<uint32_t> triangles; }; ///< Seen from above they go around to the left.
+/** Uses along, length, height, water and sandy. `there(x, y)`: false at walls, docks and locks, and beyond the square that it is made for. */
+ShoreStrip BuildShoreStrip(const BankArt &bank, const std::function<bool(double x, double y)> &there);
+struct ShoreLook { V3 colour; double opacity = 0, rough = .5; };
+/** What M_Shore gives at a place: the same sum as in the material, to draw pictures without the engine. White: how much snow lies there, 0 to 1. */
+ShoreLook ShoreAt(const ShorePoint &p, double seconds, double white = 0);
 
 /* ---- On the water. ---- */
 

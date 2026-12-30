@@ -1,4 +1,4 @@
-// Riverfold: towns seen from far away. Many pieces become one simple shape.
+// Riverfold: towns and industries seen from far away. Many pieces become one simple shape.
 #pragma once
 #include "street.h"
 #include <span>
@@ -7,6 +7,8 @@ namespace rv::art {
 
 /** Whether this piece has a simple shape for far away. */
 bool HasFar(int piece);
+/** False for pieces that only industries, stations, airports, docks and depots have. */
+bool InTown(int piece);
 
 struct FarArt {
 	V3 origin;               ///< Taken off all places, so that they stay precise. Usually the middle of the square.

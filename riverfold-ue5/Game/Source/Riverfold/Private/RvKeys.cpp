@@ -1,6 +1,6 @@
 /* The keys, the camera under the keys and the mouse, and dragging in windows. All that a key does stands in the table of rvui::Keyboard, and the
    player can change it in the window Keys: see Docs/keys.md and Docs/likes.md. Only the left button, the wheel, Escape and Ctrl are asked for elsewhere. */
-#include "RvPlayer.h"
+#include "RvPaper.h"
 #include "RvWorld.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -22,7 +22,7 @@ using rvui::Deed;
 
 namespace
 {
-	const FLinearColor KeyBack(0.02f, 0.03f, 0.03f, 0.94f), KeyInk(0.93f, 0.9f, 0.82f), KeyGold(1, 0.68f, 0.25f), KeyGood(0.45f, 0.85f, 0.4f), KeyBad(1, 0.35f, 0.25f);
+	const FLinearColor &KeyInk = GRvInks.Ink, &KeyGold = GRvInks.Gold, &KeyGood = GRvInks.Good, &KeyBad = GRvInks.Bad; // On paper: see RvPaper.h.
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 
 	/** Keys by name, and the same ones for the engine. Made again only when the names change. */
@@ -80,7 +80,7 @@ static bool Testing()
 	return bIs;
 }
 /** Any text on one line of the settings file, without signs that mean something there. */
-static FString Packed(const std::string& Text)
+FString RvPacked(const std::string& Text)
 {
 	std::string Out;
 	for (const char Letter : Text)
@@ -91,7 +91,7 @@ static FString Packed(const std::string& Text)
 	}
 	return Words(Out);
 }
-static std::string Unpacked(const FString& Text)
+std::string RvUnpacked(const FString& Text)
 {
 	const std::string In = TCHAR_TO_UTF8(*Text);
 	auto Digit = [](char C) { return C >= '0' && C <= '9' ? C - '0' : C >= 'a' && C <= 'f' ? C - 'a' + 10 : -1; };
@@ -108,15 +108,33 @@ static std::string Unpacked(const FString& Text)
 /** The keys, and what the player likes about orders, the mouse, texts and windows. RvKeepLoud calls it, so it goes with the volumes. */
 void RvKeepLikes(bool bWrite)
 {
+	RvKeepShelf(bWrite, Testing());
 	if (Testing()) return;
 	if (bWrite)
 	{
-		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *Packed(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
-		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *Packed(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *RvPacked(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		/* What can be seen through, near the mouse, which names, and dark windows: one digit for each. */
+		std::string See;
+		for (const auto S : GRvTaste.see) See += char('0' + int(S));
+		See += GRvTaste.near_mouse ? '1' : '0';
+		for (const bool b : GRvTaste.tags) See += b ? '1' : '0';
+		See += GRvTaste.dark ? '1' : '0';
+		GConfig->SetString(TEXT("Riverfold"), TEXT("See"), *Words(See), GGameUserSettingsIni);
 		return;
 	}
-	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, Unpacked(Text));
-	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, Unpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
+	{
+		const std::string See = TCHAR_TO_UTF8(*Text);
+		size_t i = 0;
+		if (See.size() != GRvTaste.see.size() + GRvTaste.tags.size() + 2) return; // Of another version, or damaged.
+		for (auto& S : GRvTaste.see) S = std::remove_reference_t<decltype(S)>(FMath::Clamp(int32(See[i++] - '0'), 0, 2)); // Solid, glass or hidden.
+		GRvTaste.near_mouse = See[i++] == '1';
+		for (bool& b : GRvTaste.tags) b = See[i++] == '1';
+		GRvTaste.dark = See[i] == '1';
+	}
 }
 
 /** "K", or what the player chose. Empty: this has no key. */
@@ -132,8 +150,9 @@ FString RvKeyText(Deed D)
 /** "Map (M)" */
 FString RvWithKey(const FString& Text, Deed D)
 {
-	const FString Key = RvKeyText(D);
-	return Key.IsEmpty() ? Text : Text + TEXT(" (") + Key + TEXT(")");
+	/* First the words, then the key: nobody translates "Map (M)". Spaces at the end stay where they are. */
+	const FString Key = RvKeyText(D), Bare = Text.TrimEnd();
+	return Key.IsEmpty() ? Text : RvOwn(Bare) + Text.Mid(Bare.Len()) + TEXT(" (") + Key + TEXT(")");
 }
 
 /* ---------------------------------------------------------------- Keys */
@@ -145,6 +164,12 @@ FRvKeys& ARvPlayer::Hands()
 }
 bool ARvPlayer::Held(Deed D) const { return Keys && Keys->Now.Held(D); }
 bool ARvPlayer::Dragging() const { return Keys && Keys->Load && Keys->bMoves; }
+
+bool ARvPlayer::AnyKey(const APlayerController* PC)
+{
+	for (const FKey& K : {EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::MiddleMouseButton, EKeys::MouseScrollUp, EKeys::MouseScrollDown, EKeys::Escape}) if (PC->IsInputKeyDown(K) || PC->WasInputKeyJustPressed(K)) return true;
+	return !Hands().All.Down(PC, rvui::AllKeys()).empty();
+}
 
 /** What is in the hand decides what some of the keys do. */
 static uint32 ScopesOf(int32 Tool)
@@ -172,9 +197,32 @@ void ARvPlayer::TakeKeys(APlayerController* PC, bool bTyping)
 	std::vector<std::string> Down;
 	if (bHere || Testing()) Down = K.Watched.Down(PC, K.Board.Watch(GRvTaste));
 	if (HasLetters(Tool) && !HasCommand(PC)) std::erase_if(Down, [](const std::string& Name) { return Name.size() == 1 && std::strchr("BCFRVXY", Name[0]); });
-	K.Now = K.Board.Step(GRvTaste, Down, ScopesOf(Tool), bTyping);
+	K.Now = K.Board.Step(GRvTaste, Down, Bench.hand ? Bench.Scopes() : ScopesOf(Tool), bTyping);
 	const std::vector<Deed> New = K.Now.hit;
-	for (const Deed D : New) DoDeed(D);
+	for (const Deed D : New) if (!BenchKey(D)) DoDeed(D);
+}
+
+/** While a build bar is open, its tools have the first right to a key. */
+bool ARvPlayer::BenchKey(Deed D)
+{
+	if (!Bench.hand && Bench.bar.window == rvui::Window::None && RvOldTools()) return false; // Without the old tools their keys open the bar that has them.
+	const rvui::DeedSpec& Spec = rvui::SpecOf(D);
+	if (Spec.held) return Bench.hand && Spec.scope != rvui::Scope::Always; // HoldBench does those.
+	bool bTaken = false;
+	World->WithWorld([&](const rv::World& W) { bTaken = Bench.Key(W, Who(), D); });
+	if (bTaken) { SeenKey = 0; SyncBench(); }
+	return bTaken;
+}
+void ARvPlayer::HoldBench(float Delta)
+{
+	Deed Now = Deed::COUNT;
+	if (Bench.hand) for (const Deed D : {Deed::Higher, Deed::Deeper, Deed::Larger, Deed::Smaller}) if (Held(D)) Now = D;
+	if (Now == Deed::COUNT) { BenchWait = 1; return; }
+	if ((BenchWait += Delta) < 0.12) return;
+	BenchWait = 0;
+	bool bTaken = false;
+	World->WithWorld([&](const rv::World& W) { bTaken = Bench.Key(W, Who(), Now); });
+	if (bTaken) { SeenKey = 0; SyncBench(); }
 }
 
 /** What a key does once. */
@@ -185,7 +233,7 @@ void ARvPlayer::DoDeed(Deed D)
 	const int32 Year = World->Now().Date.year;
 
 	static const TPair<Deed, int32> Tools[] = {{Deed::Raise, RvRaise}, {Deed::Lower, RvLower}, {Deed::Smooth, RvSmooth}, {Deed::Flatten, RvFlatten}, {Deed::Road, RvDrawRoad}, {Deed::Track, RvDrawTrack}, {Deed::Station, RvStation}, {Deed::Depot, RvDepot}, {Deed::Signal, RvSignal}, {Deed::Train, RvTrain}, {Deed::Remove, RvRemove}};
-	for (const auto& [Which, What] : Tools) if (D == Which) { ChooseTool(Tool == What ? int32(RvLook) : What); return; }
+	for (const auto& [Which, What] : Tools) if (D == Which && (RvOldTools() || What == RvTrain)) { ChooseTool(Tool == What ? int32(RvLook) : What); return; }
 
 	auto LookNow = [this] { FLook L; L.Focus = WantedFocus; L.Distance = WantedDistance; L.Yaw = WantedYaw; L.Pitch = WantedPitch; return L; };
 	auto LookLike = [this](const FLook& L) { WantedFocus = L.Focus; WantedDistance = L.Distance; WantedYaw = Yaw + FMath::Fmod(FMath::Fmod(L.Yaw - Yaw, 360.0) + 540, 360.0) - 180; WantedPitch = L.Pitch; bFollow = false; }; // The short way round.
@@ -236,7 +284,7 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Rails: bRoadRails = !bRoadRails; return;
 		case Deed::Bridge:
 			/* The next kind of bridge that exists in this year. */
-			do Bridge = rv::BridgeKind((int32(Bridge) + 1) % int32(rv::BridgeKind::COUNT)); while (Bridge != rv::BridgeKind::Auto && rv::SpecOf(Bridge).from > Year);
+			do Bridge = rv::BridgeKind((int32(Bridge) + 1) % int32(rv::Beyond<rv::BridgeKind>())); while (Bridge != rv::BridgeKind::Auto && rv::SpecOf(Bridge).from > Year);
 			return;
 		case Deed::Beside:
 		{
@@ -248,7 +296,7 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::NextKind:
 			/* The next kind of track or road that exists in this year. After the last road comes a canal. */
 			EndChain();
-			if (Tool == RvDrawTrack) do RailSort = rv::Rail((int32(RailSort) + 1) % int32(rv::Rail::COUNT)); while (RailSort != rv::Rail::Plain && (!rv::SpecOf(RailSort).from || rv::SpecOf(RailSort).from > Year));
+			if (Tool == RvDrawTrack) do RailSort = rv::Rail((int32(RailSort) + 1) % int32(rv::Beyond<rv::Rail>())); while (RailSort != rv::Rail::Plain && (!rv::SpecOf(RailSort).from || rv::SpecOf(RailSort).from > Year));
 			else if (bCanal) { bCanal = false; RoadSort = rv::RoadKind::Street; }
 			else
 			{
@@ -263,8 +311,6 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Save: PoseThen([](rvui::GameLoop& Game) { Game.QuickSave(); }); return;
 		case Deed::Load: World->Loop().QuickLoad(); return;
 
-		/* Not in the game yet: photos (group 7). */
-		case Deed::Picture: return;
 		case Deed::Chat: if (!World->Evening->Now.bOthers) return; break; // Alone there is nobody to talk with.
 		case Deed::Help: bHelp = false; break; // Whoever knows this window does not need the short list any more.
 		default: break;
@@ -389,7 +435,7 @@ static int32 SpotAt(const ARvPlayer& P, const FVector2D& At, rvui::Spot& Out)
 bool ARvPlayer::LiftAt(const FVector2D& At, const FRvButton& Pressed)
 {
 	/* Only rows and cells. A button that asks something, or the head of a window, works at once. */
-	if (Pressed.Act != ERvAct::Ui || bUiAsked || bHand || (Pressed.Value < 0 && Pressed.Value > -1000000) || Pressed.Value <= -2000000 || Pressed.Value >= int32(UiActs.size())) return false;
+	if (Pressed.Act != ERvAct::Ui || bUiAsked || HasHand() || (Pressed.Value < 0 && Pressed.Value > -1000000) || Pressed.Value <= -2000000 || Pressed.Value >= int32(UiActs.size())) return false;
 	rvui::Spot Spot;
 	const int32 i = SpotAt(*this, At, Spot);
 	if (i < 0 || UiSpots[i].bButton || Spot.row == rvui::NO_ROW) return false;
@@ -513,10 +559,10 @@ void ARvHud::DrawLoad(ARvPlayer& P, float S)
 	GetTextSize(Tip, Tw, H, Font, S);
 	const float W = FMath::Max(Ww + 34 * S, Tw) + 18 * S, High = (Tip.IsEmpty() ? 34 : 56) * S;
 	const float X = FMath::Clamp(Mx + 16 * S, 0.f, Canvas->ClipX - W), Y = FMath::Clamp(My + 18 * S, 0.f, Canvas->ClipY - High);
-	DrawRect(KeyBack, X, Y, W, High);
+	PaperBox(X, Y, W, High);
 	for (int32 i = 0; i < rv::art::ICONS; i++) if (K.Load->icon && *K.Load->icon && !FCStringAnsi::Strcmp(rv::art::NameOf(rv::art::Icon(i)), K.Load->icon)) { Icon(i, X + 7 * S, Y + 5 * S, 24 * S); break; }
-	DrawText(What, KeyInk, X + 36 * S, Y + 8 * S, Font, 1.05f * S);
-	if (!Tip.IsEmpty()) DrawText(Tip, Colour, X + 9 * S, Y + 33 * S, Font, S);
+	WriteText(What, KeyInk, X + 36 * S, Y + 8 * S, Font, 1.05f * S);
+	if (!Tip.IsEmpty()) WriteText(Tip, Colour, X + 9 * S, Y + 33 * S, Font, S);
 }
 
 /** The short list of keys in the corner: what helps now. */
@@ -532,13 +578,13 @@ void ARvHud::DrawHelp(const ARvPlayer& P, float S)
 		GetTextSize(Words(R.cells[0].text), W, H, Font, S); Left = FMath::Max(Left, W);
 		GetTextSize(Words(R.cells[1].text), W, H, Font, S); Right = FMath::Max(Right, W);
 	}
-	DrawRect(KeyBack.CopyWithNewOpacity(0.78f), 14 * S, 52 * S, FMath::Max(270 * S, Left + Right + 34 * S), (10 + int32(List.rows.size()) * 20) * S);
+	PaperBox(14 * S, 52 * S, FMath::Max(270 * S, Left + Right + 34 * S), (10 + int32(List.rows.size()) * 20) * S);
 	float Y = 57 * S;
 	for (const rvui::Row& R : List.rows)
 	{
 		if (R.cells.size() < 2) continue;
-		DrawText(Words(R.cells[0].text), KeyGold, 22 * S, Y, Font, S);
-		DrawText(Words(R.cells[1].text), KeyInk, 36 * S + Left, Y, Font, S);
+		WriteText(Words(R.cells[0].text), KeyGold, 22 * S, Y, Font, S);
+		WriteText(Words(R.cells[1].text), KeyInk, 36 * S + Left, Y, Font, S);
 		Y += 20 * S;
 	}
 }

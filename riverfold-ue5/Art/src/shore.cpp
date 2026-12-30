@@ -123,17 +123,60 @@ private:
 		const bool sea = this->art.water == Water::Sea, river = this->art.water == Water::River;
 		const double next = this->r.In(2.5, 6.5) / std::max(.15, this->art.wild);
 		if (!this->Free(s, .8, -.8, .8)) return next;
+		this->Stony(s);
 		if (sea) {
 			if (this->r.Chance(.22)) Add(this->out, piece::DRIFTWOOD, this->OnLand(s, -1.6 + this->r.Around(.5)).Turned(this->r.Around(.4)), this->toy ? Pick(CANDY, this->r) : PLAIN);
 			else if (this->r.Chance(.12)) Add(this->out, piece::BOULDER, this->At(s, this->r.In(-.5, 1.5), std::min(0.0, this->Height(s, .5))).Turned(this->r.In(0, 6)), PLAIN, this->r.In(.4, .8));
 			return next * 1.5;
 		}
 		if (this->Height(s, .6) < -1.6) return next; // Too deep for reeds.
-		const int many = 2 + this->r.Below(river ? 2 : 4);
+		const int many = 1 + this->r.Below(river ? 3 : 5);
 		for (int i = 0; i < many; i++) { const double x = this->r.In(-.1, 1.3); Add(this->out, piece::REEDS, this->At(s + (i - many / 2.0) * .7 + this->r.Around(.2), x, std::max(-.8, this->Height(s, x)) - .02).Turned(this->r.In(0, 2 * Pi)), PLAIN, this->r.In(.85, 1.3)); }
 		if (!river && this->r.Chance(.4) && this->Free(s, 1.2, 1.5, 3.4)) Add(this->out, piece::LILIES, this->At(s, 2.7, .015).Turned(this->r.In(0, 2 * Pi)));
 		if (this->r.Chance(.10)) Add(this->out, piece::GREY_HERON, this->At(s + many * .5 + .5, .5, std::clamp(this->Height(s, .5), -.25, 0.0)).Turned(this->r.Around(1.2)), this->toy ? Pick(CANDY, this->r) : PLAIN);
+		/* Other plants between the reeds: bulrushes in the water, irises at the line and sedge on the bank. */
+		if (this->art.land != LifeLand::Toy) {
+			const double pick = this->r.Unit(), at = s + many * .4 + .6;
+			if (pick < .34 && this->Height(at, .4) > -1) for (int i = 0; i < 2; i++) { const double x = this->r.In(-.05, .8), q = at + i * .9; this->Plant(piece::CATTAILS, q, x, std::max(-.6, this->Height(q, x)), .8, 1.2); }
+			else if (pick < .52 && this->art.land != LifeLand::South) this->Plant(piece::WATER_IRIS, at, this->r.In(-.35, .15), std::max(-.15, this->Height(at, 0)), .8, 1.15);
+			for (int i = 0, n = 1 + this->r.Below(3); i < n; i++) { const double q = at + this->r.Around(1.6), x = -this->r.In(.35, 1.7); this->Plant(piece::SEDGE, q, x, this->Height(q, x), .7, 1.25); }
+		}
 		return next + many * .5;
+	}
+	void Plant(int kind, double s, double x, double z, double small, double large)
+	{
+		const Frame f = this->At(s, x, z - .02).Turned(this->r.In(0, 2 * Pi));
+		const double size = this->r.In(small, large);
+		if (s < 0 || s > this->art.length || (this->art.taken && this->art.taken(f.o.x, f.o.y))) return;
+		Add(this->out, kind, f, PLAIN, size);
+	}
+	/** Stones and what the waves bring. They come in groups, with empty places between them. */
+	void Stony(double s)
+	{
+		const bool sea = this->art.water == Water::Sea;
+		const double group = .5 + .5 * std::sin(s * .11 + static_cast<double>(this->art.seed % 97)); // 0 to 1, slowly along the bank.
+		if (sea) {
+			/* The line of the last high water, and pale grass where the dunes begin. */
+			if (this->r.Chance(.55)) { const double x = -3.3 - .5 * std::sin(s * .4) + this->r.Around(.2); if (this->Height(s, x) < .9) this->Flat(piece::SEA_WRACK, s, x, .9, 1.15, 0); }
+			if (group > .6 && this->r.Chance(.5)) this->Flat(piece::PEBBLES, s, this->r.In(-2.4, .3), .9, 1.6, Pi);
+			if (group > .85 && this->r.Chance(.45)) this->Flat(piece::BANK_STONES, s, this->r.In(-.8, 1.0), .8, 1.3, Pi);
+			for (int i = 0, n = this->r.Below(4); i < n; i++) { const double q = s + this->r.Around(2.5), x = -this->r.In(9, 17); this->Plant(piece::DUNE_GRASS, q, x, this->Height(q, x), .8, 1.4); }
+			return;
+		}
+		if (this->r.Chance(.32 + .55 * group)) this->Flat(piece::BANK_STONES, s + this->r.Around(1), this->r.In(-.5, .5), .75, 1.35, Pi);
+		if (this->r.Chance(.30 + .45 * group)) this->Flat(piece::PEBBLES, s + this->r.Around(1.5), this->r.In(-1.1, .1), .8, 1.3, Pi);
+		if (group > .7 && this->r.Chance(.28)) this->Flat(piece::BANK_BOULDERS, s + this->r.Around(1), this->r.In(-.4, .7), .6, 1.15, Pi);
+	}
+	/** Lies on the ground, and leans with it. */
+	void Flat(int kind, double s, double x, double small, double large, double turn)
+	{
+		const double yaw = this->r.Around(turn), size = this->r.In(small, large);
+		if (s < 1 || s > this->art.length - 1) return;
+		const double z = std::max(-.10, this->Height(s, x)), slope = std::atan2(std::max(-.12, this->Height(s, x - .6)) - std::max(-.12, this->Height(s, x + .6)), 1.2), side = std::atan2(std::max(-.12, this->Height(s + .6, x)) - std::max(-.12, this->Height(s - .6, x)), 1.2);
+		if (slope > .75) return;
+		const Frame f = this->At(s, x, z).Tipped(slope).Rolled(side).Turned(yaw);
+		if (this->art.taken && this->art.taken(f.o.x, f.o.y)) return;
+		Add(this->out, kind, f, PLAIN, size);
 	}
 };
 
@@ -151,6 +194,89 @@ Frame OnCourse(const Course &c, double seconds)
 } // namespace
 
 std::vector<Placement> BuildBank(const BankArt &bank) { return Bank(bank).Run(); }
+
+/* ---- The strip where land and water meet. ---- */
+
+ShoreStrip BuildShoreStrip(const BankArt &bank, const std::function<bool(double x, double y)> &there)
+{
+	ShoreStrip out;
+	if (!bank.along || bank.length < 4) return out;
+	/* Finer at the line. On a beach the waves reach further. */
+	constexpr double XS[] = {-5.5, -4, -2.8, -1.9, -1.2, -.7, -.3, 0, .35, .8, 1.5, 2.5, 4, 6, 8.5, 11};
+	constexpr int N = static_cast<int>(std::size(XS));
+	const int rows = std::max(2, static_cast<int>(std::lround(bank.length / 1.25)));
+	const float waves = bank.water == Water::Sea ? 1.f : bank.water == Water::Lake ? .5f : .22f;
+	for (int j = 0; j <= rows; j++) {
+		const double s = bank.length * j / rows, near = std::max(0.0, s - 2.5), far = std::min(bank.length, s + 2.5);
+		/* The way across from a longer piece of the line, so that rows don't cross in a bend. */
+		Frame f = bank.along(s);
+		const V3 way = bank.along(far).o - bank.along(near).o;
+		f.x = Norm(V3{-way.y, way.x, 0}) * (Dot(V3{-way.y, way.x, 0}, f.x) < 0 ? -1 : 1);
+		for (double x : XS) {
+			ShorePoint p;
+			p.at = f.o + f.x * x;
+			const V3 own = bank.along(s).o;
+			p.there = !there || there(p.at.x, p.at.y) ? 1.f : 0.f;
+			p.high = static_cast<float>(bank.height && p.there > 0 ? bank.height(s, x) : x < 0 ? -x * .12 : -x * .22);
+			p.across = static_cast<float>(x);
+			p.at.z = own.z + std::max(0.0, static_cast<double>(p.high)) + .03;
+			p.sand = static_cast<float>(bank.sandy && x <= 0 && p.there > 0 ? std::clamp(bank.sandy(p.at.x, p.at.y), 0.0, 1.0) : bank.water == Water::Sea ? 1 : 0);
+			p.waves = waves;
+			out.points.push_back(p);
+		}
+		/* The ground below the water counts as the bank beside it. */
+		ShorePoint *row = &out.points[out.points.size() - N];
+		for (int i = 8; i < N; i++) row[i].sand = row[6].sand;
+	}
+	for (int j = 0; j < rows; j++) for (int i = 0; i + 1 < N; i++) {
+		const uint32_t a = static_cast<uint32_t>(j * N + i), b = a + 1, c = b + N, d = a + N;
+		if (out.points[a].there + out.points[b].there + out.points[c].there + out.points[d].there <= 0) continue;
+		const V3 u = out.points[b].at - out.points[a].at, v = out.points[d].at - out.points[a].at;
+		if (u.x * v.y - u.y * v.x > 0) out.triangles.insert(out.triangles.end(), {a, b, c, a, c, d}); else out.triangles.insert(out.triangles.end(), {a, c, b, a, d, c});
+	}
+	return out;
+}
+
+ShoreLook ShoreAt(const ShorePoint &p, double t, double white)
+{
+	/* Keep this the same as M_Shore in SHORE.md and RvMakeAssets. */
+	auto hash = [](double x, double y) { uint32_t h = static_cast<uint32_t>(static_cast<int32_t>(std::floor(x))) * 0x9E3779B1u + static_cast<uint32_t>(static_cast<int32_t>(std::floor(y))) * 0x85EBCA77u; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 13; h *= 0x297A2D39u; h ^= h >> 15; return (h >> 8) / 16777216.0; };
+	auto noise = [&](double x, double y) { const double i = std::floor(x), j = std::floor(y); double u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return std::lerp(std::lerp(hash(i, j), hash(i + 1, j), u), std::lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
+	auto step = [](double a, double b, double x) { const double q = std::clamp((x - a) / (b - a), 0.0, 1.0); return q * q * (3 - 2 * q); };
+	auto sat = [](double x) { return std::clamp(x, 0.0, 1.0); };
+	const double x = p.at.x, y = p.at.y, u = p.across, S = p.sand, W = p.waves;
+	const double n1 = noise(x * .35, y * .35), n2 = noise(x * 1.7, y * 1.7), n3 = noise(x * 7, y * 7), wide = noise(x / 14, y / 14);
+	/* The last wave runs up the ground and back. */
+	const double run = .5 + .5 * std::sin(6.2832 * (t / 6.5 + wide * 2)), edge = -std::lerp(.10, 1.5, W) * run * (.5 + n1);
+	const double reach = std::lerp(.8, 3.2, W) * (.6 + .8 * n1);
+	/* Ice grows out from the bank while snow lies, where the water is calm. Open water stays in the middle, for boats and ships. */
+	const double cold = step(.45, 1, white) * (1 - .85 * step(.25, .7, W)), shelf = cold * (1.2 + 3.4 * n1 + 1.1 * n2), far = u - shelf;
+	const double ice = u >= -.3 && cold > .01 ? step(.12, -.12, far) : 0;
+	const double floe = u >= 0 && far > 0 ? step(.58, .68, n2 * .55 + n3 * .45) * step(1.5, .2, far) * cold : 0; // Loose pieces before it.
+	const double wet = step(reach, reach * .3, -u) * step(std::lerp(.30, .55, W), .10, p.high) * (u < 0 ? 1 : 0) * (1 - .7 * white);
+	const double film = u < 0 ? step(-.10, .06, u - edge) * step(.12 + .3 * W, .02, p.high) : 0;
+	/* Water that is not deep yet shows its ground. */
+	const double shallow = u >= 0 ? .80 * sat(1 - u / (std::lerp(1.3, 6.5, S * W) * (.7 + .6 * n1))) : 0;
+	/* Rows of small waves that come in, broken along their length. */
+	const double row = u / 3.1 + t / 4.2 + wide * 2.4 + n1 * .25, crest = row - std::floor(row);
+	const double lace = step(.30, .62, n3 * .55 + n2 * .45);
+	const double wave = u >= 0 ? step(.80, .93, crest) * step(1, .955, crest) * step(.38, .60, noise(x / 3.5 + std::floor(row) * 7.3, y / 3.5)) * step(9.5 * W + .5, 2.5 * W, u) * step(.1, .7, u) * W * std::lerp(.45, 1.0, lace) : 0;
+	const double rim = step(std::lerp(.10, .28, W), .02, std::abs(u - edge)) * std::lerp(.08, .95, W) * lace * step(.4, .1, p.high);
+	const double behind = u > edge ? .40 * W * step(1.8 * W + .01, .4 * W, u - 1.2 * W * (n2 - .5)) * step(.50, .72, n3 * .6 + n2 * .4) : 0; // Foam that is left behind a wave.
+	ShoreLook out;
+	const V3 ground = Mix(V3{.058, .046, .028}, V3{.205, .150, .090}, S) * (.85 + .3 * n2), low = Mix(V3{.036, .056, .034}, V3{.105, .200, .170}, S * std::min(1.0, W * 2));
+	out.colour = ground; out.opacity = wet * .82; out.rough = std::lerp(.42, .22, S);
+	auto over = [&](V3 colour, double a, double rough) { a = sat(a); const double both = a + out.opacity * (1 - a); if (both < 1e-4) return; const double k = a / both; out.colour = Mix(out.colour, colour, k); out.rough = std::lerp(out.rough, rough, k); out.opacity = both; };
+	over(ground * .8, film * .55, .06);
+	over(low, shallow, .08);
+	over({.72, .76, .76}, std::max({wave, rim, behind}), .65);
+	/* Grey-green ice with old snow blown over it, and a bright broken edge. */
+	const double drift = step(.42, .66, n1 * .5 + n2 * .5 + .12 * n3) * .85, brim = step(.5, .0, std::abs(far + .12));
+	const V3 frozen = Mix(Mix(V3{.30, .40, .42}, V3{.72, .76, .82}, drift), V3{.66, .74, .78}, brim * .6);
+	over(frozen, std::max(ice * .93, floe * .85), std::lerp(.22, .62, drift));
+	out.opacity *= p.there;
+	return out;
+}
 
 std::vector<Course> PlanBoats(const Pond &pond)
 {
@@ -258,6 +384,11 @@ std::vector<Placement> SampleShore(int which, double seconds, Shape &body)
 		PoseBoats(all, v, -2.4, out);
 		constexpr int THINGS[] = {piece::BEACH_HUT, piece::DECK_CHAIR, piece::CRAB_POTS, piece::GREY_HERON, piece::DRIFTWOOD, piece::FLOAT_MARK, piece::FISH, piece::ANGLER};
 		for (int i = 0; i < 8; i++) { Frame f; f.o = {13, i * 2.6 - 10, i == 6 ? .5 : 0}; Add(out, THINGS[i], f, Rgb(STRIPES[i % 5])); }
+		return out;
+	}
+	if (which == 5) { // Everything that nature puts there.
+		body.Quad({-60, -60, 0}, {60, -60, 0}, {60, 60, 0}, {-60, 60, 0}, Made(Surface::Plain, 0xD8C49A, .95));
+		for (int i = piece::PEBBLES; i <= piece::SEA_WRACK; i++) { Frame f; const int k = i - piece::PEBBLES; f.o = {k / 4 * -3.2, (k % 4) * 3.2 - 4.8, 0}; Add(out, i, f); }
 		return out;
 	}
 	const bool sea = which == 2, river = which == 1;

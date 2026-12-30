@@ -4,12 +4,15 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
+#include "InputCoreTypes.h"
 #include "RvSim.h"
 #include "rvui/tools.h"
 #include "rvui/drag.h"
 #include "rvui/keys.h"
+#include "rvui/bars.h"
 #include "rvui/sheet.h"
 #include "rvui/vehicles.h"
+#include "rvui/page.h"
 #include "RvPlayer.generated.h"
 
 class ARvWorld;
@@ -17,14 +20,21 @@ namespace rvui { class GameLoop; }
 class UCameraComponent;
 struct FRvMap;
 struct FRvKeys;
+struct FRvEyes;
+class USceneCaptureComponent2D;
+class UTextureRenderTarget2D;
 
 /** The numbers of the tools on the bar. The brushes come first, in the order of rv::Brush. */
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
+/** Whether the tools of before the build bars still have their buttons and keys. The one line to change is in RvPlayer.cpp; -RvOnlyBars tries it. */
+bool RvOldTools();
+
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show };
+enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show, Bar };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
 enum ERvSheet { RvNoSheet, RvGame, RvNew };
+enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraWays, RvCameraEnd = RvCameraWays + 9 }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way.
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
@@ -32,6 +42,21 @@ void RvBestIsDue();                              ///< The game has just ended: i
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.
 FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"
+/* Languages and add-ons: RvShelf.cpp and Docs/shelf.md. All text that is drawn goes through ARvHud::WriteText, and that says it in the language of the player. */
+std::string RvSpoken(const std::string& Text); ///< For the pages of the library: Look.say.
+bool RvIsEnglish();                            ///< Then nothing is translated.
+FString RvBare(const FString& Text);           ///< Said, and without the sign that says so: just before it is drawn.
+FString RvSay(const FString& Text);             ///< Now already: for a text that is cut, or becomes a part of another one. It is never translated twice.
+FString RvAsIs(const FString& Text);            ///< Never translated: names of towns, and what the player typed.
+FString RvStyled(const FString& Text);          ///< With the money, units and dates that the player likes. Not for texts of the library Ui, which have that already.
+FString RvOwn(const FString& Text);             ///< Both, for sentences of the rules that the game shows by itself.
+FString RvPacked(const std::string& Text); std::string RvUnpacked(const FString& Text); ///< Any text on one line of the settings file.
+namespace rvui { struct Shelf; }
+rvui::Shelf& RvShelf(); void RvReadShelf(); FString RvAddOnFolder(); void RvKeepShelf(bool bWrite, bool bTesting);
+TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask);
+FString RvKeepList(const rvui::Keep& Keep);     ///< A list of add-ons for other games. Gives why not.
+uint32 RvTongue(); void RvSpeak(uint32 About);  ///< The language, as a place in the window: 0 is English.
+int32 RvAddOnCount();                           ///< That the next new game gets.
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
 struct FRvPng { uint64 Key = 0; uint32 Sum = 0; double At = -1; }; ///< Which PNG a texture was made from.
@@ -99,7 +124,7 @@ public:
 	uint32 Chosen = 0;                 ///< The vehicle that was looked at last: the camera follows this one.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
-	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false; };
+	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false, bBar = false, bShelf = false; float Scroll = 0, Most = 0, TableTop = 0, TableEnd = 0; TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Own; }; ///< bShelf: from the shelf and not from a world, and then what it shows is in Own. Scroll and most: units, when it is higher than the screen. Table: where the long list is, on the screen.
 	struct FUiAct { rvui::Act Act; int32 Slot = -1; bool bInPlace = false; };
 	TArray<FPane> Panes;                     ///< The open windows. The last one lies on top.
 	bool bUi = false, bUiAsked = false;      ///< A window is open. A button waits for an answer.
@@ -114,13 +139,30 @@ public:
 	TArray<FUiSpot> UiSpots;                 ///< Rows, cells and buttons of the windows as they were drawn, for dragging. The last one lies on top.
 	int32 UiDrag = -1, UiOver = -1;          ///< The window that is pulled by its head, and the one under the mouse.
 	FVector2D UiGrip = FVector2D::ZeroVector;
+	bool bUiHeld = false;                    ///< The left button was down in the last frame.
+	int32 UiSlides = -1, UiSlideHit = -1;    ///< The window with the bar that is being pulled, and which place of its page. A scroll bar too.
+	int64 UiSlideNumber = 0;
+	TOptional<FUiAct> UiSlid;                ///< The bar has a new value. The next step of the player does it.
+	bool bUiSlidLast = false;                ///< Let go: now also what costs money.
+	rvui::Bench Bench;                       ///< The build bars: one for each kind of transport, and the tool that one of them gave. See Docs/bars.md.
+	rvui::Preview Seen;                      ///< What a click with the tool in the hand would do: marks on the land and words beside the mouse.
+	uint64 SeenKey = 0;
+	int32 BenchDone = 0;                     ///< How often a tool of a bar built something.
+	void OpenBar(int32 Which);               ///< A place in rvui::Bars(). The bar that is open closes.
+	void SyncBench();                        ///< The windows of the bar and of its tool follow the bench.
+	rvui::Ask Who() const;
+	bool HasHand() const { return bHand || Bench.hand.has_value(); }
+	rvui::Window InHand() const { return Bench.hand ? Bench.hand->ask.window : bHand ? Hand.ask.window : rvui::Window::None; }
+	bool BenchKey(rvui::Deed D);             ///< True: the open bar or its tool used the key.
+	void HoldBench(float Delta);             ///< Keys that go on while they are down: the end of a line higher and lower.
+	double BenchWait = 0;
 	rvui::Hand Hand;                         ///< A tool of the library Ui, such as "Add stops" of the orders.
 	bool bHand = false, bHandDown = false, bHandWas = false;
 	double HandWait = 0;
 	bool OnMap() const { const rvui::Need N = UiAsked.input.need; return bUiAsked && (N == rvui::Need::Place || N == rvui::Need::Vehicle || N == rvui::Need::Station || N == rvui::Need::Area); }
 	int32 PaneOf(int32 Slot) const { return Panes.IndexOfByPredicate([Slot](const FPane& P) { return P.Slot == Slot; }); }
 	const rvui::Ask* FrontUi() const { return Panes.Num() ? &Panes.Last().Ask : nullptr; }
-	void OpenUi(const rvui::Ask& Ask, int32 From = -1, bool bInPlace = false);
+	void OpenUi(const rvui::Ask& Ask, int32 From = -1, bool bInPlace = false, bool bShelf = false);
 	void CloseUi();
 	void ClosePane(int32 Index);
 	void SendUi(int32 Index);
@@ -131,11 +173,11 @@ public:
 	void AnswerOnMap(const FVector2D& At);
 	uint32 StationNear(const FVector2D& At) const;
 	uint32 VehicleNear(const FVector2D& At, int32 Sort) const;
-	void DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false);
+	bool DoUi(const rvui::Act& Act, int32 Slot = -1, bool bInPlace = false); ///< True: all its commands were done.
 	/** A click of a window that is being carried out. As a guest it waits for the host after each command, because the next one may need what the last one made. */
-	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false; std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
+	struct FUiWork { rvui::Act Act; int32 Slot = -1; bool bInPlace = false, bOk = true, bMore = false, bShelf = false; std::vector<rv::Command> List; size_t Next = 0; FString Told; uint32 Made = 0; };
 	std::map<uint32, FUiWork> UiWaits;       ///< By the number of the command that is under way.
-	void GoOnUi(FUiWork Work);
+	bool GoOnUi(FUiWork Work);
 	void HearUi(FUiWork& Work, const rv::Result& R);
 	void EndUi(const FUiWork& Work);
 	void HearHost(uint32 Number, const rv::Result& R);
@@ -154,6 +196,10 @@ public:
 	void OpenSheet(int32 New);
 	/** Opens a window of the library Ui from a bar or from a click in the picture. Toggle: when it is open already, it closes. */
 	void ShowUi(rvui::Window Which, uint32 About = 0, uint8 Kind = 0, bool bToggle = false);
+	void ShowShelf(rvui::Window Which);           ///< Languages, or the add-ons and all rules of the next game.
+	void ShelfChoice(rvui::Ask& Ask, bool bSameWindow);
+	void ShelfRules(bool bToShelf);
+	rv::Result ShelfDo(const rv::Command& Command);
 	bool Shows(rvui::Window Which) const { return Panes.ContainsByPredicate([Which](const FPane& P) { return !P.bTool && P.Ask.window == Which; }); }
 	void AskHere();                    ///< The next click on the land tells what is there.
 	void KeepNews(rvui::Ask* Ask, bool bOpens);
@@ -184,6 +230,26 @@ public:
 	void HoldLoad(APlayerController* PC, const FVector2D& At, bool bCovered, float Delta);
 	bool DropLoad();
 	bool Dragging() const;             ///< Something from a window hangs on the mouse.
+	bool AnyKey(const APlayerController* PC); ///< Any key, any button of the mouse, or the wheel.
+	/* Cameras that move by themselves, small views, seeing through things, and pictures. See RvEyes.cpp. */
+	TSharedPtr<FRvEyes> Eyes;
+	UPROPERTY() TArray<TObjectPtr<USceneCaptureComponent2D>> Lenses; ///< One for each place of a window, and the last one for the picture of the whole map.
+	UPROPERTY() TArray<TObjectPtr<UTextureRenderTarget2D>> Films;
+	FRvEyes& Cameras();
+	bool MoveEyes(APlayerController* PC, float Delta); ///< First in each frame. True: the player has no hands now.
+	void DriveCamera(FVector& Place, FRotator& Turn);  ///< Something else than the player may move the camera.
+	void Travel(bool bOn);             ///< The camera goes around by itself.
+	void RideAlong(const rvui::Way* Way); ///< With the vehicle that it follows. Null: the player turns the camera.
+	bool IsTravelling() const;
+	bool EyesReady(int32 What) const;  ///< For the test of the controls. 0: the window of the camera is open. 1: a small view shows a picture. 2: the camera travels. 3: a picture was written.
+	bool CanSee(rvui::Thing What, const FVector2D& Place) const; ///< False: it is glass now, so a click does not mean it.
+	void CameraButton(int32 Which);
+	void TakePicture(const rvui::Shoot& What);
+	void Develop();
+	void TakeStep(float Delta);
+	void MapStep(APlayerController* PC, float Delta);
+	void ShowViews(const rv::World* W, double Part, float Delta);
+	USceneCaptureComponent2D* LensFor(int32 Number, int32 Wide, int32 High);
 	bool bNames = true;                ///< Of towns and stations, in the world.
 	std::optional<rv::Page> Paper;     ///< The page that lies open.
 	double PaperUntil = 0;
@@ -192,12 +258,17 @@ public:
 	FString Message;                   ///< Shown for a few seconds.
 	double MessageTime = 0;
 	bool bGoodNews = false, bShowPanels = false;
+	static bool TestsLines();          ///< -RvLines: whole lines with the real mouse, RvLineTest.cpp.
 	static FBox2D BarButton(int32 Tool, const FVector2D& Screen); ///< Where a tool lies on the screen.
 
 private:
 	void Load(float Delta);
 	void Play(float Delta);
 	void PressKeys(float Delta);
+	/* Whole lines with the real mouse, -RvLines: RvLineTest.cpp. */
+	void PressLines(float Delta);
+	int32 ButtonAt(const FVector2D& At) const;
+	TSharedPtr<struct FRvLineTest> LineTest;
 	void RunTest(float Delta);
 	void FinishTest();
 	void PlaceCamera(float Delta);
@@ -274,9 +345,9 @@ class ARvHud : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
-	void DrawMark(const ARvPlayer& P, const rvui::Mark& Mark, float S);
+	void DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLies = false);
 	void DrawFloats(const ARvPlayer& P, float S);
-	void DrawTip(const rvui::Preview& Tip, float S);
+	void DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S);
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);
 	void DrawCompany(const ARvPlayer& P, float S);
@@ -299,21 +370,47 @@ private:
 	FRvPng StoryPng, SavePng;
 	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
 	class UTexture2D* SavePicture(ARvWorld& World, uint64 Key);
+	/* The look of windows, bars and texts. See RvPaper.cpp. */
+	TSharedPtr<struct FRvLook> Look;                     ///< The atlas, and each window as it was drawn last.
+	UPROPERTY() TObjectPtr<UTexture2D> AtlasTexture;
+	UPROPERTY() TMap<uint64, TObjectPtr<UTexture2D>> GraphTextures;
+	void BeginPaper(float S);
+	void EndPaper();
+	void DrawAll(ARvPlayer& P, float S);
+	rvui::PageLook PaperLook() const;                    ///< For small pages: colours of companies, and translations.
+	void DrawMesh(ARvPlayer& P, struct FRvDrawn& Drawn, const FVector2D& At); ///< Draws a page with its corner there.
+	void DrawPlain(const rvui::Page& Page, const FVector2D& At, const FLinearColor& Tint, int32 From, int32 To); ///< Without the texture of the paper look.
+	void DrawSmall(const rvui::Page& Page, float X, float Y, const FLinearColor& Tint = FLinearColor::White); ///< A page of one frame, without pictures of its own.
+	/** A panel. Pixels. Skin: a number of rv::art::Skin. */
+	void PaperBox(float X, float Y, float W, float H, int32 Skin = 0, bool bBad = false);
+	void ClayButton(const FBox2D& Box, bool bOn, bool bCan, bool bOver, FLinearColor& Ink);
+	void DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy); ///< Beside the mouse, and always on the screen.
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
+	void DrawSeen(const ARvPlayer& P, float S);          ///< The preview of a tool of the library Ui.
+	UTexture2D* Choice(const char* Name);                ///< A picture of something to choose, from Content/Choices. Null: there is none.
+	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Choices;
 	void DrawMusic(ARvPlayer& P, float S);
+	bool DrawEyes(ARvPlayer& P, float S);         ///< Darkness, the edges of a photo, and the name of what the camera shows. True: nothing else belongs on the screen.
+	void DrawCameras(ARvPlayer& P, float S);      ///< The small window of the camera.
+	void DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, const FBox2D& Uv, bool bCovered); ///< The land through a camera of its own, inside a window. Uv: which part of the picture is seen when the window is scrolled.
 	void DrawPaper(ARvPlayer& P, float S);
+	/* Every text of the game itself: in the language of the player, in the letters of the windows, and measured in both. Not named DrawText, because Windows has a macro of that name. */
+	void WriteText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font = nullptr, float Scale = 1);
+	void GetTextSize(const FString& Text, float& Wide, float& High, UFont* Font = nullptr, float Scale = 1) const;
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
 	std::optional<rv::Line> Small;     ///< The newest line of news.
 	void Button(ARvPlayer& P, const FString& Label, float& X, float Y, float S, ERvAct Act, int32 Value, bool bOn, bool bCan);
 	double NewsTime = 0;
+	float MoneyHalf = 0;               ///< Half the width of the panel with the money and the date.
 	/* Icons: all of them in one texture, in a large and a small size. See Art/ICONS.md. */
 	UPROPERTY() TObjectPtr<class UTexture2D> IconTexture[4];
-	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1, bool bPaper = false); ///< Paper: with a dark rim, for a light ground.
+	void Icon(int32 Which, float X, float Y, float Size, float Alpha = 1, bool bPaper = false); ///< Paper: with a dark rim, for a light ground. On paper by itself.
 	/* The buttons of the bars: each group of tools stands in its own small landscape. See Art/PANELS.md. */
 	struct FBarLook { class UTexture2D* Picture = nullptr; float X = 0, Y = 0, Wide = 0, High = 0, IconX = 0, IconY = 0, IconSide = 0, KeyX = 0, KeyY = 0; };
 	TMap<uint32, FBarLook> BarLooks;
 	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> BarPictures;
 	float BarUnit = 0;
+	bool bBarDark = false;
 	const FBarLook& BarLook(int32 Scene, int32 Press, bool bSmall, float Unit);
 	/** @param P Null: the click is counted elsewhere. @param Unit Pixels for one unit of the bar. @return Its box. */
 	FBox2D SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString& Tip, float X, float Y, float Unit, bool bSmall, bool bOn, bool bCan, ERvAct Act, int32 Value, const FString& Key = FString());

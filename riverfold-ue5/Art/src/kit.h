@@ -92,6 +92,8 @@ void MakeTrouble(Shape &s, int index); ///< Rare events.
 void MakeBuild(Shape &s, int index); ///< Building sites, road works, feasts and waypoints.
 void MakeAdobe(Shape &s, int index); ///< Houses of the south.
 void MakeShore(Shape &s, int index); ///< Small boats, jetties and beaches.
+void MakeFence(Shape &s, int index); ///< Fences beside tracks: fence_models.cpp.
+void MakeBank(Shape &s, int index); ///< Nature along the water: bank_models.cpp.
 void ShopWindow(Shape &s, int goods);  ///< 0 loaves, 1 flowers, 2 hats, 3 books and 4 toys.
 void MakeYard(Shape &s, int index);  ///< Gardens, pavements and awnings.
 void MakeNight(Shape &s, int index); ///< Light on the ground and in the air.

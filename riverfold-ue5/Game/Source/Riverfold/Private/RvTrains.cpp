@@ -1,5 +1,5 @@
 // The tools for stations, depots and signals, and the window for trains.
-#include "RvPlayer.h"
+#include "RvPaper.h"
 #include "RvWorld.h"
 #include "rvui/places.h"
 #include "rvui/vehicles.h"
@@ -8,11 +8,15 @@
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+#include "Misc/CommandLine.h"
 #include "UnrealClient.h"
 
 using namespace rv;
 
-static const FLinearColor Panel(0.02f, 0.03f, 0.03f, 0.78f), Pale(0.93f, 0.9f, 0.82f), Warm(1, 0.68f, 0.25f), Blue(0.35f, 0.75f, 1), Red(1, 0.25f, 0.16f), Good(0.45f, 0.85f, 0.4f);
+/* Over the land. And the inks for texts on paper: see RvPaper.h. */
+static const FLinearColor Warm(1, 0.68f, 0.25f), Red(1, 0.25f, 0.16f), Good(0.45f, 0.85f, 0.4f);
+static const FLinearColor &Pale = GRvInks.Ink, &Soft = GRvInks.Soft, &Gold = GRvInks.Gold;
 static int32 Mm(double Metres) { return int32(FMath::RoundToInt(Metres * 1000)); }
 static FString Text(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
 static FString Dollars(int64 Cents) { return TEXT("$ ") + Text(MoneyText(Cents)); }
@@ -236,6 +240,7 @@ void ARvPlayer::Press(const FRvButton& B)
 	{
 		case ERvAct::Close: ChooseTool(RvLook); Sheet = RvNoSheet; break;
 		case ERvAct::Ui: PressUi(B.Value); break;
+		case ERvAct::Bar: OpenBar(B.Value); break;
 		case ERvAct::UiGive: GiveUi(B.Value); break;
 		default: PressSheet(B);
 	}
@@ -252,8 +257,9 @@ void ARvHud::Button(ARvPlayer& P, const FString& Label, float& X, float Y, float
 	const FBox2D Box(FVector2D(X, Y), FVector2D(X + W, Y + 25 * S));
 	float Mx = 0, My = 0;
 	const bool bOver = bCan && GetOwningPlayerController()->GetMousePosition(Mx, My) && Box.IsInside(FVector2D(Mx, My));
-	DrawRect(bOn ? Warm.CopyWithNewOpacity(0.9f) : FLinearColor(1, 1, 1, bOver ? 0.24f : bCan ? 0.11f : 0.04f), X, Y, W, 25 * S);
-	DrawText(Label, bOn ? FLinearColor::Black : Pale.CopyWithNewOpacity(bCan ? 1.f : 0.35f), X + 9 * S, Y + 4 * S, Font, S);
+	FLinearColor Text;
+	ClayButton(Box, bOn, bCan, bOver, Text);
+	WriteText(Label, Text, X + 9 * S, Y + 3 * S, Font, S);
 	if (bCan) P.Buttons.Add({Box, Act, Value});
 	X += W + 6 * S;
 }
@@ -268,15 +274,15 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	float Y = 14 * S;
 	const FRvAnswer* A = P.World->Answer();
 	/* Why it cannot be built, in full: over as many lines as it needs. */
-	const TArray<FString> Why = A && !A->bOk ? Wrap(A->Problem, W - 28 * S, Font, S) : TArray<FString>();
+	const TArray<FString> Why = A && !A->bOk ? Wrap(RvOwn(A->Problem), W - 28 * S, Font, S) : TArray<FString>();
 	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 6 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1) + FMath::Max(0, Why.Num() - 1);
-	DrawRect(Panel, X, Y, W, (48 + Rows * 21) * S);
+	PaperBox(X, Y, W, (48 + Rows * 21) * S);
 	Y += 9 * S;
-	DrawText(P.Tool == RvStation ? TEXT("Station") : P.Tool == RvDepot ? TEXT("Depot") : TEXT("Signals"), Warm, X + 12 * S, Y, Font, 1.25f * S);
+	WriteText(P.Tool == RvStation ? TEXT("Station") : P.Tool == RvDepot ? TEXT("Depot") : TEXT("Signals"), Gold, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
 	auto Row = [&](const TCHAR* Name, const FString& Value, const FLinearColor& Ink) {
-		DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
-		DrawText(Value, Ink, X + 130 * S, Y, Font, S);
+		WriteText(Name, Soft, X + 12 * S, Y, Font, S);
+		WriteText(RvOwn(Value), Ink, X + 130 * S, Y, Font, S);
 		Y += 21 * S;
 	};
 	if (P.Tool == RvDepot) Row(TEXT("For"), P.DepotKind == 0 ? TEXT("trains   (B)") : P.DepotKind == 1 ? TEXT("buses and trucks   (B)") : P.DepotKind == 2 ? TEXT("trams   (B)") : P.DepotKind == 3 ? TEXT("ships: a shipyard   (B)") : TEXT("ships: a buoy   (B)"), Pale);
@@ -285,20 +291,20 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 		const TCHAR* Sorts[] = {TEXT("railway station   (B)"), TEXT("bus stop   (B)"), TEXT("truck stop   (B)"), TEXT("yard for buses   (B)"), TEXT("yard for trucks   (B)"), TEXT("landing for ships   (B)"), TEXT("quay for ships   (B)"), TEXT("harbour with cranes   (B)"), TEXT("grass airstrip   (B)"), TEXT("town airport   (B)"), TEXT("city airport   (B)"), TEXT("international airport   (B)"), TEXT("field for helicopters   (B)"), TEXT("helicopters with a hangar   (B)")};
 		Row(TEXT("Kind"), Sorts[P.StopSort], Pale);
 		if (P.StopSort == 3 || P.StopSort == 4) Row(TEXT("Bays"), P.Bays == 1 ? FString(TEXT("1, beside the lane   (R, F)")) : FString::Printf(TEXT("%d   (R, F)"), P.Bays), Pale);
-		if ((P.StopSort == 3 || P.StopSort == 4) && P.Bays > 1) Row(TEXT("For"), P.bYardRails ? TEXT("trams, at a road with rails   (Y)") : TEXT("vehicles with wheels   (Y)"), P.bYardRails ? Blue : Pale);
+		if ((P.StopSort == 3 || P.StopSort == 4) && P.Bays > 1) Row(TEXT("For"), P.bYardRails ? TEXT("trams, at a road with rails   (Y)") : TEXT("vehicles with wheels   (Y)"), P.bYardRails ? Gold : Pale);
 		if (P.StopSort >= 8) { Row(TEXT("Flying towards"), FString::Printf(TEXT("%.0f degrees   (R, F)"), P.AirTurn), Pale); Row(TEXT("Terminal"), P.bAirMirror ? TEXT("on the right   (C)") : TEXT("on the left   (C)"), Pale); }
 	}
 	if (P.Tool == RvStation && P.StopSort == 0)
 	{
 		/* Buttons that are easy to see: how long, how many tracks, which side and which way. */
 		auto Choice = [&](const TCHAR* Name, TFunctionRef<void(float&)> Draw) {
-			DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y + 3 * S, Font, S);
+			WriteText(Name, Soft, X + 12 * S, Y + 3 * S, Font, S);
 			float Bx = X + 96 * S;
 			Draw(Bx);
 			Y += 28 * S;
 		};
 		Choice(TEXT("Length"), [&](float& Bx) { for (const int32 Long : {100, 150, 200, 300, 400}) Button(P, FString::Printf(TEXT("%d m"), Long), Bx, Y, S, ERvAct::StationSet, Long, P.StationLong == Long, true); });
-		Choice(TEXT("Tracks"), [&](float& Bx) { for (const int32 Count : {1, 2, 3, 4, 6, 8}) Button(P, FString::FromInt(Count), Bx, Y, S, ERvAct::StationSet, Count, !P.bAlong && P.Tracks == Count, !P.bAlong); if (P.bAlong) DrawText(TEXT("along this track"), Pale, Bx + 6 * S, Y + 3 * S, Font, S); });
+		Choice(TEXT("Tracks"), [&](float& Bx) { for (const int32 Count : {1, 2, 3, 4, 6, 8}) Button(P, FString::FromInt(Count), Bx, Y, S, ERvAct::StationSet, Count, !P.bAlong && P.Tracks == Count, !P.bAlong); if (P.bAlong) WriteText(TEXT("along this track"), Pale, Bx + 6 * S, Y + 3 * S, Font, S); });
 		Choice(TEXT("Place"), [&](float& Bx) { Button(P, P.bOther ? TEXT("Right side (C)") : TEXT("Left side (C)"), Bx, Y, S, ERvAct::StationSet, 20, false, true); Button(P, TEXT("Turn (X)"), Bx, Y, S, ERvAct::StationSet, 21, false, !P.bAlong); });
 	}
 	if (P.Tool == RvSignal)
@@ -310,8 +316,8 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	}
 	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? (P.StopSort >= 8 ? TEXT("point at flat, open land") : P.StopSort >= 5 ? TEXT("point at a shore") : P.StopSort ? TEXT("point at a road") : TEXT("choose one end")) : P.Tool == RvDepot ? (P.DepotKind == 4 ? TEXT("point at open water") : P.DepotKind == 3 ? TEXT("point at a shore") : P.DepotKind ? TEXT("point beside a road") : TEXT("the end of a track")) : TEXT("point beside a track"), Pale); return; }
 	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Pale);
-	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); if (A->bMoved) for (const FString& Line : Wrap(TEXT("At the mouse: ") + A->First, W - 28 * S, Font, S)) { DrawText(Line, Warm, X + 12 * S, Y, Font, S); Y += 21 * S; } }
-	else for (const FString& Line : Why) { DrawText(Line, Red, X + 12 * S, Y, Font, S); Y += 21 * S; }
+	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? GRvInks.Bad : Pale); if (A->bMoved) for (const FString& Line : Wrap(RvSay(TEXT("At the mouse:")) + TEXT(" ") + RvOwn(A->First), W - 28 * S, Font, S)) { WriteText(Line, Gold, X + 12 * S, Y, Font, S); Y += 21 * S; } }
+	else for (const FString& Line : Why) { WriteText(Line, GRvInks.Bad, X + 12 * S, Y, Font, S); Y += 21 * S; }
 	const double Dot = FMath::Max(2.0, P.World->ViewPoint.Z * 0.008);
 	for (const FVector& M : A->Marks) Ring(P, M, Dot, A->bTight ? Warm : ::Good, 3 * S, false);
 	if (A->bOk)
@@ -323,20 +329,20 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 			: A->bAlong ? FString::Printf(TEXT("Click: a platform of %.0f m beside this track"), A->Long)
 			: FString::Printf(TEXT("Click: a station of %.0f m with %d %s. Hold and pull for another length"), A->Long, P.Tracks, P.Tracks == 1 ? TEXT("track") : TEXT("tracks"));
 		float Hw = 0, Hh = 0;
-		GetTextSize(Help, Hw, Hh, Font, S);
+		GetTextSize(RvOwn(Help), Hw, Hh, Font, S);
 		const float Tx = FMath::Clamp(Hx + 22 * S, 0.f, Canvas->ClipX - Hw - 24 * S), Ty = Hy + 22 * S;
-		DrawRect(Panel, Tx, Ty, Hw + 20 * S, Hh + 12 * S);
-		DrawText(Help, Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+		PaperBox(Tx, Ty, Hw + 20 * S, Hh + 12 * S);
+		WriteText(RvOwn(Help), Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
 		return;
 	}
 	if (!A->Where.IsZero()) Ring(P, A->Where, Dot * 1.6, Red, 3 * S, false);
 	float Mx = 0, My = 0;
 	if (P.bTest || A->Problem.IsEmpty() || !GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
 	float Tw = 0, Th = 0;
-	GetTextSize(A->Problem, Tw, Th, Font, S);
+	GetTextSize(RvOwn(A->Problem), Tw, Th, Font, S);
 	const float Tx = FMath::Clamp(Mx + 22 * S, 0.f, Canvas->ClipX - Tw - 24 * S), Ty = My + 22 * S;
-	DrawRect(FLinearColor(0.16f, 0.02f, 0.012f, 0.86f), Tx, Ty, Tw + 20 * S, Th + 12 * S);
-	DrawText(A->Problem, Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+	PaperBox(Tx, Ty, Tw + 20 * S, Th + 12 * S, 0, true);
+	WriteText(RvOwn(A->Problem), GRvInks.Bad, Tx + 10 * S, Ty + 6 * S, Font, S);
 }
 
 /* -------------------------------------------------------- Pictures and the test */

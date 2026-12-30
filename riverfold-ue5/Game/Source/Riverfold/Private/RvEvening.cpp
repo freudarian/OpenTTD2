@@ -1,6 +1,8 @@
 /* The game instance: it holds the GameLoop of the library Ui, with the world, from the start of the program to its end. */
 #include "RvEvening.h"
 #include "RvPlayer.h"
+#include "RvWorld.h"
+#include "rvui/shelf.h"
 #include "Async/ParallelFor.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -12,6 +14,8 @@
 #include "Misc/Paths.h"
 #include "Misc/SecureHash.h"
 #include "Modules/ModuleManager.h"
+#include "HAL/PlatformProcess.h"
+#include "GameFramework/Actor.h"
 #include "UnrealClient.h"
 
 using namespace rv;
@@ -42,8 +46,9 @@ static std::function<NewGame(const Parallel&)> WorldOfLine()
 	int32 Seed = 0;
 	const bool bMap = FParse::Value(Line, TEXT("RvMap="), Seed), bFresh = FParse::Param(Line, TEXT("RvFresh"));
 	if (!bTest && !bMap && !bFresh && !FParse::Param(Line, TEXT("RvNoMenu"))) return nullptr;
-	return [Line, bTest, bMap, bFresh, Seed](const Parallel& Threads) {
+	return [Line, bTest, bMap, bFresh, Seed, Rules = RvShelf().settings, Towns = RvShelf().towns](const Parallel& Threads) {
 		NewGame Game;
+		if (bFresh) { Game.settings = Rules; Game.towns = Towns; }
 		MapChoices Choices;
 		int32 Climate = 0, Relief = 1, Size = bFresh && !bMap ? 8 : 32;
 		FParse::Value(Line, TEXT("RvClimate="), Climate);
@@ -75,7 +80,7 @@ void URvEvening::Init()
 	Setup.version = ProgramName();
 	/* The same folder and the same files as before there was a GameLoop. A test never touches the games of the player. */
 	Setup.saves = PathOf(FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/SaveGames") : TEXT("SaveGames")));
-	Setup.shelf = PathOf(FPaths::ProjectDir() / TEXT("AddOns"));
+	Setup.shelf = PathOf(RvAddOnFolder());
 	Setup.parallel = ManyThreads;
 	Setup.picture = [this] { FScopeLock Hold(&PictureLock); return Picture; };
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
@@ -100,7 +105,7 @@ void URvEvening::Init()
 		Game->together.Begin(std::make_unique<rv::World>(20261226, ManyThreads));
 		Game->Back();
 	}
-	else if (auto Make = WorldOfLine()) { rvui::NewWorld World; World.make = MoveTemp(Make); Game->Start(std::move(World)); }
+	else if (auto Make = WorldOfLine()) { rvui::NewWorld World; World.make = MoveTemp(Make); if (FParse::Param(Line, TEXT("RvFresh"))) World.addons = RvChosenAddOns(); Game->Start(std::move(World)); }
 	else Game->Start();
 	Look();
 }

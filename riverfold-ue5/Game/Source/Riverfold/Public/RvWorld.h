@@ -1,10 +1,12 @@
 // Shows the region: land in many levels of detail, roads, the railway, plants and houses.
 #pragma once
 #include "CoreMinimal.h"
+#include "HAL/PlatformProcess.h"
 #include "GameFramework/Actor.h"
 #include "RvHomes.h"
 #include "RvLines.h"
 #include "RvEvening.h"
+#include "rv/addon.h"
 #include "rvui/drag.h"
 #include "Tasks/Task.h"
 #include "RvWorld.generated.h"
@@ -15,6 +17,10 @@ class UStaticMesh;
 
 /** What a window of the library gets from the game itself: see RvFaces.cpp. */
 void RvAddToSheet(const rv::World& World, const rvui::Ask& Ask, rvui::Sheet& Sheet);
+
+/* Add-ons, in RvShelf.cpp. */
+std::vector<rv::UsedAddOn> RvChosenAddOns();     ///< For rvui::NewWorld: those that the player chose for the next game.
+int32 RvDrawn(rv::Good What, int32 Number);      ///< The built-in model that is drawn for this one. Always use it to go from a number of the rules to one of the models.
 
 /** What a worker thread needs to go on when the level is already gone. */
 struct FRvShared
@@ -95,6 +101,7 @@ struct FRvHomeCell
 	TArray<rv::SitePtr> Sites;
 	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals, Shipyards, Ways;
 	FRvHomes Content;
+	std::shared_ptr<const std::vector<rv::art::NightLight>> Lights; ///< Of the content. A worker reads them too.
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
 	int32 Next = rv::art::piece::COUNT;
@@ -102,6 +109,8 @@ struct FRvHomeCell
 	TMap<int32, FPart> Parts;        ///< KeptPlants holds the components.
 	URvPatchComponent* Fields = nullptr;
 	URvPatchComponent* Bodies = nullptr;
+	URvPatchComponent* Far = nullptr; ///< See FRvHomes::Far.
+	bool bFar = false;               ///< It can be seen now.
 };
 
 /** Pieces that move. They are collected again in each frame, and the instances only change where needed. */
@@ -115,6 +124,8 @@ struct FRvLoose
 	void Add(const rv::art::Placement& P);
 };
 /** A cloud of smoke. Metres and seconds. */
+/** A soft ball as it is drawn: smoke, steam, sparks and trails. */
+struct FRvSoft { FTransform Where; FLinearColor Colour; double Far = 0; };
 struct FRvPuff { FVector Place, Speed; float Age = 0, Life = 1, Size = 1, Grow = 1; FLinearColor Colour; };
 
 /** What the player wants to build at a station or on the tracks, and what the rules say about it. */
@@ -195,6 +206,8 @@ public:
 	void WantPlan(const rv::Draft* Draft, const std::vector<rv::Draft>* More = nullptr);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
+	void WantFresh(const rvui::Preview* Seen); ///< The new road or track of a tool of the bars, on the land. Null: nothing. Call it when the answer of the tool is another one.
+	bool HasFresh() const { return Fresh && Fresh->Mesh; }
 	void WantSite(const FRvWish* Wish);      ///< The same for stations, depots and signals.
 	const FRvAnswer* Answer() const { return Wished.IsSet() && Answered.IsValid() ? Answered.Get() : nullptr; }
 	const FRvTrainView* Train(uint32 Id) const { return Moment->Fleet.FindByPredicate([Id](const FRvTrainView& T) { return T.Id == Id; }); }
@@ -207,6 +220,11 @@ public:
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }
 
+	const rv::World* Peek(float Delta, double& Part) const; ///< For cameras: the world as it is, at almost any moment. Null while a step runs. Part: how far the picture of this frame is ahead of it, in steps; less than 0 is behind. Use it at once and don't keep it.
+	TArray<FVector> MoreEyes;                ///< Metres. Extra cameras: land, houses, trees and vehicles are shown around these too.
+	double EyesTo(const FVector& P) const { double D = FVector::Dist(P, ViewPoint); for (const FVector& E : MoreEyes) D = FMath::Min(D, FVector::Dist(P, E)); return D; } ///< Metres from the nearest camera.
+	TOptional<rvui::Photo> Pose;             ///< The hour and the weather for a picture. Only this screen, and nothing in the rules.
+	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.
 	double Pace() const { return Evening->Now.Pace; } ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
@@ -223,7 +241,9 @@ public:
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
 	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses and transmitters have their squares.
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> LampLights; ///< For the lamps nearest to the camera.
-	double LampsAsked = -1e9;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> PoolPart; ///< Light on the ground below all other lamps.
+	TSharedPtr<struct FRvNightShown> Night;
+	rv::art::NightNow NightIs{0, 0};         ///< How many lamps and windows are lit, from 0 to 1.
 	float LitWindows = 0;                    ///< The part of the windows with light.
 	double LitAsked = -1e9;
 	bool bBuilding = false;                  ///< A tool is in the hand: then the night is as clear as the day.
@@ -250,7 +270,18 @@ protected:
 	void TouchTiles(const std::vector<int>& Tiles);
 	void UpdateMovers(float Delta);
 	void UpdateTraffic(float Delta);
+	void UpdateNear(float Delta);            ///< Building sites, headquarters, banks and so on: see RvNear.h.
+	void NearLamps(std::vector<rv::art::NightLight>& All) const; ///< Their lamps. Metres.
+	void UpdateNight(double Lamps);          ///< Light of lamps on the ground, see RvNight.cpp. Lamps: the part that is lit.
+	bool HasNight(const FVector& Place, double Far) const; ///< Whether a vehicle there shows its lamps now.
+	void ShowNight(const rv::art::NightPose& Pose);
 	void UpdateSmoke(float Delta);
+	/* See RvTrails.cpp. */
+	struct FRvTrails& Trails();
+	void TrailPlane(uint32 Id, int32 Model, const rv::art::Frame& F, double High);
+	void SmokeShip(uint32 Id, int32 Model, const rv::art::Frame& F, double Speed, bool bMoored, float Delta);
+	void SmokeRoad(uint32 Id, const rv::art::RoadArt& Art, std::span<const rv::art::V3> Holds, double Speed, bool bPulls, bool bBroken, float Delta);
+	void AddTrails(TArray<FRvSoft>& Out);
 	void ShowLoose();
 	void Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour);
 	void UpdateLines();
@@ -264,6 +295,10 @@ protected:
 	void Ask(int32 Index);
 	void Touch(int32 Index, const rv::LandRect& Rect);
 	void UpdatePlants();
+	void UpdateGlass();
+	void See(UInstancedStaticMeshComponent* Part, uint8 How); ///< 0 as it is, 1 with the material that can be looked through, 2 not at all.
+	rvui::Glass Glass;
+	TMap<UInstancedStaticMeshComponent*, uint8> Seen; ///< Only those that are not as usual.
 	void UpdateGrass();
 	void MoveTrains(float Delta);
 	URvPatchComponent* AddPatch(UMaterialInterface* Material, bool bShadow);
@@ -323,6 +358,9 @@ public:
 	rvui::Reply UseHand(const rvui::Hand& Hand, const rvui::Mouse& Mouse);
 	std::optional<rvui::Load> LiftUi(const rvui::Ask& Ask, const rvui::Spot& Spot); ///< Dragging in windows: see Docs/keys.md.
 	rvui::Landing OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot);
+	double Shaking = 0;  ///< The ground trembles below the camera, 0 to 1. For the player's camera: a few centimetres at most.
+	bool bHold = false;  ///< The picture of the whole map is being made: the world stands still. The player sets it in each frame.
+	bool WithWorld(TFunctionRef<void(const rv::World&)> Work);           ///< Between two steps, on the thread of the game. False: there is no world yet.
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:
@@ -336,6 +374,7 @@ private:
 	const void* JointsOf = nullptr;          ///< The network that they belong to.
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
+	TSharedPtr<struct FRvTrails> TrailsShown;
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.
 	double Seconds = 0;
@@ -352,7 +391,7 @@ private:
 
 	struct FPlanned { TSharedPtr<FRvPreview> Preview; };
 	TSharedPtr<TQueue<FPlanned, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Thought;
-	TSharedPtr<FRvPreview> Preview, Mark;
+	TSharedPtr<FRvPreview> Preview, Mark, Fresh;
 	std::vector<rv::Draft> DrawingMore, PlannedMore; ///< The drafts after the first, built with it.
 	TOptional<rv::Draft> Drawing, Planned;  ///< What the player draws now, and what was worked out last.
 	uint32 Changes = 1, PlannedChanges = 0; ///< Counts the changes of the world.
@@ -383,6 +422,8 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> PlaneMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> PuffMesh;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ArtMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> GlassMaterial;
+	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> GlassValues;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LandMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WaterMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RiverMaterial;
@@ -391,10 +432,13 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> PavementMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> BallastMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> VergeMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> ShoreMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ShoulderMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PreviewMaterial;
+	TSharedPtr<struct FRvNearShown> NearShown;
+	UPROPERTY() TArray<TObjectPtr<class UTextRenderComponent>> KeptWords; ///< Names on boards.
 	/* Last, because it is large: the engine keeps the places of the members above in 16 bits. */
 	FRvLoose Loose;
 };
