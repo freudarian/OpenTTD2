@@ -14,6 +14,7 @@ enum class Scene : uint8_t {
 	Air,      ///< High above the clouds: airports, aircraft.
 	Desk,     ///< Calm paper, for windows with words and numbers, and for settings.
 	Time,     ///< Evening sky: pause, play, speed.
+	Streets,  ///< Tall houses, a street and a wire: trams.
 	End
 };
 enum class Press : uint8_t { Normal, Over, Down, On, Off, End }; ///< On: chosen. Off: not possible now.

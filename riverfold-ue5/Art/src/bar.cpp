@@ -37,7 +37,7 @@ private:
 };
 
 struct Look { uint32_t top, low; };
-constexpr Look SKIES[] = {{0xBFE0EC, 0xEFF6EC}, {0xCFE3EE, 0xF7F1E0}, {0xF6D9B4, 0xFCF0DC}, {0xD5E6D8, 0xF7F3E2}, {0xEBDCC4, 0xF8F0E0}, {0xC4E4EA, 0xF2F6EA}, {0xA9D0EA, 0xE4F1F6}, {0xF3E4C6, 0xFBF4E2}, {0xC9C6E2, 0xF8DDC4}};
+constexpr Look SKIES[] = {{0xBFE0EC, 0xEFF6EC}, {0xCFE3EE, 0xF7F1E0}, {0xF6D9B4, 0xFCF0DC}, {0xD5E6D8, 0xF7F3E2}, {0xEBDCC4, 0xF8F0E0}, {0xC4E4EA, 0xF2F6EA}, {0xA9D0EA, 0xE4F1F6}, {0xF3E4C6, 0xFBF4E2}, {0xC9C6E2, 0xF8DDC4}, {0xD9DDEC, 0xFBEBDD}};
 static_assert(std::size(SKIES) == static_cast<size_t>(Scene::End));
 
 } // namespace
@@ -122,6 +122,15 @@ BarPicture DrawBarButton(const BarArt &a)
 			for (double y : {15.0, 24.0, 33.0, 42.0, 51.0}) small([y](double, double v) { return std::abs(v - y) - .35; }, Rgb(on ? 0xD9973B : 0xD9C79F), .8);
 			small([](double x, double) { return std::abs(x - 11) - .4; }, Rgb(on ? 0xC4601A : 0xE0A08A), .8);
 			break;
+		case Scene::Streets: {
+			const V3 wall[] = {Rgb(on ? 0xD9925A : 0xE8B79A), Rgb(on ? 0xE3B45E : 0xEAD29C), Rgb(on ? 0xC98A6A : 0xB9CDBE)};
+			for (int k = 0; k < 3; k++) layer([k](double x) { const int i = static_cast<int>(std::floor((x + 105) / 15)); const double u = x + 105 - i * 15; return i % 3 == k ? 27 + i * 5 % 4 * 3.0 + (u < 2.5 || u > 12.5 ? 3 : 0) : 99.0; }, wall[k], wall[k] * .85);
+			for (double x : {7.5, 22.5, 37.5, 52.5}) for (double y : {38.0, 45.0}) for (double k : {-2.6, 2.6}) small([=](double u, double v) { return Box(u, v, x + k, y, 1.3, 2, .4); }, Rgb(on ? 0xFFF3CC : 0x8FA9B8), .8);
+			layer([](double) { return 51.5; }, Rgb(on ? 0xC9A77C : 0xCDBFA8), Rgb(on ? 0xB08D66 : 0xB3A48E));
+			for (double y : {54.6, 58.4}) small([y](double, double v) { return std::abs(v - y) - .6; }, Rgb(0x857E7A));
+			small([](double x, double y) { return std::abs(y - 14 - .0035 * (x - 31) * (x - 31)) - .45; }, Rgb(0x6B625E), .8);
+			break;
+		}
 		default:
 			layer([](double x) { return 45 + 4 * std::sin(x * .07 + 2); }, Rgb(on ? 0xD9B45C : 0xB9BFA8), Rgb(on ? 0xC9A24E : 0xA6AF98));
 			layer([](double x) { return 53 - 2 * std::sin(x * .06); }, Rgb(on ? 0xA9B357 : 0x97AD86), Rgb(on ? 0x7E9B45 : 0x7C966F));
