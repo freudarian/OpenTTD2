@@ -46,6 +46,26 @@ void RoundLamp(Shape &s, V3 at, double r, double deep, const Paint &shell, const
 void PlateNumber(Shape &s, V3 at, bool back);
 Frame FaceForward(const Frame &f); ///< Axes for round things that lie along x: z of the new frame is x of the old one.
 
+/** Paint on the sides of a body: lines, spots and animals that follow its shape, the same on the left and on the right. Places are {x, height, 0}. */
+class Painting {
+public:
+	SafeFunction<V3(double x, double z, double k, V3 *out)> on; ///< Place on the body and the way that it looks there. `k` is 1 on the left and -1 on the right.
+	double step = .3;                                           ///< Longest side of a triangle. Smaller where the body is round.
+	double lift = .014;
+	void Spot(Shape &s, V3 at, double rx, double rz, const Paint &paint, double lean = 0, int sides = 18) const;
+	/** Shape around its middle. Every corner must be seen from there. */
+	void Patch(Shape &s, V3 middle, std::span<const V3> corners, const Paint &paint) const;
+	void Line(Shape &s, std::span<const V3> path, const Paint &paint) const; ///< {x, height, half of its width}.
+	/* Animals that look forward. `at` is the middle and `size` about the length. */
+	void Bison(Shape &s, V3 at, double size, const Paint &paint) const;
+	void Swift(Shape &s, V3 at, double size, double lean, const Paint &paint) const;    ///< Flies.
+	void Wagtail(Shape &s, V3 at, double size, const Paint &paint, const Paint &breast) const; ///< Stands.
+	void Stork(Shape &s, V3 at, double size, const Paint &paint, const Paint &bill, const Paint &cloth) const; ///< Flies, with a bundle.
+private:
+	void Tri(Shape &s, double k, V3 a, V3 b, V3 c, const Paint &paint, int deep = 0) const;
+};
+Painting PaintingOn(const Hull &h, double step = .3);
+
 /* Colours and parts that many vehicles share. */
 namespace vehicle {
 	inline const Paint Livery = Made(Surface::Metal, 0xFFFFFF, .34, true), Ivory = Made(Surface::Metal, 0xF7EDD6, .36), Black = Made(Surface::Metal, 0x26272B, .5), Rubber = Made(Surface::Plain, 0x232122, .9), Chrome = Made(Surface::Metal, 0xDDE0E0, .16), Night = Made(Surface::Plain, 0x241E1A, .95), Red = Made(Surface::Lamp, 0xE8402E, .3), Amber = Made(Surface::Lamp, 0xF6A02C, .3), Seat = Made(Surface::Cloth, 0x9A5B3A, .85), Floor = Made(Surface::Wood, 0xA8784C, .8), Silver = Made(Surface::Metal, 0xB9BEC2, .35);
