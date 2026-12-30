@@ -476,7 +476,7 @@ void Planes::Watch(Scene &scene)
 		s.field = 0; s.place = s.from = -1; s.route.clear(); s.leg = s.taken = 0; s.behind = -1; s.asked = -1; s.last_way = false; s.over = 0;
 		s.phase = Phase::Flying; s.level = s.z + 200; s.goal = 0; s.way = {}; s.searched = -100000;
 	}
-	for (auto &[id, l] : this->lists) { this->SyncLine(id, scene); this->TellOrders(l, scene); }
+	this->SyncAll(scene);
 }
 
 void Planes::Step(Scene &scene)

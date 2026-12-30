@@ -354,6 +354,9 @@ private:
 	bool MiddleOfParty(const Party &p, Vec2 &out) const;
 	bool FirstEnd(Rival &r, double &z, double &slope);
 	double HardWay(Vec2 a, Vec2 b) const;
+	struct KnownWay { double metres = 0; uint32_t change = 0; std::vector<int32_t> tiles; };
+	mutable std::shared_ptr<const Footprints> footprints;    ///< For LookAround. Not saved.
+	mutable std::map<std::array<double, 4>, KnownWay> hard_ways; ///< What HardWay found out, until the land there changes. Not saved: the answer is always the same.
 	double RailUnits(const Rival &r, const RivalLine &l) const;
 	int64_t RailWorth(const Rival &r, const RivalLine &l) const; ///< The highest price that is wise for it.
 	bool PlatformAt(const Rival &r, const Party &party, Vec2 &way, uint32_t turn, bool first, Vec2 &out, double &z, double &slope) const;
@@ -366,7 +369,7 @@ private:
 	bool PassingLoop(const Rival &r, RivalLine &line);
 	uint32_t RigStop(const Party &party) const;
 	std::pair<const RivalLine *, int> OwnDock(const Rival &r, const Party &party) const; ///< A line of its own with room at its dock there, and which end that is.
-	bool DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, Vec2 &out, int32_t &depth) const;
+	bool DockAt(const Rival &r, const Party &party, uint32_t turn, uint32_t &place, Vec2 &at, Vec2 &out, int32_t &depth) const;
 	bool FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t size, Vec2 &at, Vec2 &way) const;
 	int ShipFor(Cargo cargo, int32_t depth, Vec2 a, Vec2 b) const;
 	bool SuitShip(RivalLine &line) const; ///< The best ship, its income and how many, for docks that have their places. False: none that earns its price.

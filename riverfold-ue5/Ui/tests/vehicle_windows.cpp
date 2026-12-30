@@ -397,6 +397,7 @@ static void TestMore(Kind kind)
 			if (b.enabled) { const Result r = Do(*w, b.Do()); Check(r.ok, word + ": renewed " + r.message); Check(w->Money()->companies.at(fleet.company).cash < before, word + ": that costs money", double(before - w->Money()->companies.at(fleet.company).cash) / 100); }
 			Check(!Of(Make(*w, depot), 17)->enabled || kind == Kind::Train, word + ": now it is new");
 			(void)unit;
+			mine.clear(); all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) mine.push_back(&u); }); // Its company may have bought or sold some meanwhile.
 			const size_t had = mine.size();
 			Given g;
 			g.id = unit;

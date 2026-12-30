@@ -71,9 +71,7 @@ BuildStep StepOf(const Building &b, int32_t day)
 
 /* ---------------------------------------------------------------- The list */
 
-static constexpr int COLUMNS = 2 * REGION_HALF / Buildings::CELL;
-static int CellOf(double metre) { return std::clamp(int(std::floor((metre + REGION_HALF) / Buildings::CELL)), 0, COLUMNS - 1); }
-static int CellAt(Vec2 p) { return CellOf(p.y) * COLUMNS + CellOf(p.x); }
+static int CellAt(Vec2 p) { return Buildings::CellOf(p.y) * Buildings::COLUMNS + Buildings::CellOf(p.x); }
 
 LandRect Buildings::RectOf(int cell)
 {

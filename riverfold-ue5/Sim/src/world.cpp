@@ -4,6 +4,7 @@
 #include "rv/world.h"
 #include "rv/airfield.h"
 #include "rv/safe.h"
+#include "rv/footprints.h"
 #include <bit>
 #include <set>
 
@@ -1175,6 +1176,8 @@ std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> tre
 	out->rails = this->railway->Plan();
 	out->streets = this->traffic->Plan();
 	if (this->ships) out->harbours = this->ships->Harbour();
+	if (const Footprints *s = this->footprints.get(); !s || s->of_sites != out->sites || s->of_rails != out->rails || s->of_streets != out->streets || s->of_layout != out->layout) this->footprints = std::make_shared<const Footprints>(out->sites, out->rails, out->streets, out->layout);
+	out->footprints = this->footprints;
 	out->lands = this->lands;
 	out->free = this->Creative();
 	out->stops_for_all = this->economy->settings[Setting::StopsForAll] != 0;
@@ -1195,16 +1198,23 @@ std::shared_ptr<const Surroundings> World::Around(uint8_t company) const
 const char *Surroundings::InTheWay(Vec3 at, double room) const
 {
 	const Vec2 p = at.XY();
-	if (this->buildings) for (const BuildingPtr &b : this->buildings->Near(p - Vec2{LONGEST + room, LONGEST + room}, p + Vec2{LONGEST + room, LONGEST + room})) if (b->Distance(p) < room && at.z < b->p.z + 4 + 3.3 * b->floors) return "A house";
-	for (const SitePtr &s : *this->sites) if (std::abs(s->x / 1000.0 - p.x) < 150 && std::abs(s->y / 1000.0 - p.y) < 150 && s->Distance(p) < room) return "An industry";
+	if (this->buildings && this->buildings->Any(p - Vec2{LONGEST + room, LONGEST + room}, p + Vec2{LONGEST + room, LONGEST + room}, [&](const Building &b) { return b.Distance(p) < room && at.z < b.p.z + 4 + 3.3 * b.floors; })) return "A house";
+	const Footprints *quick = room <= Footprints::ROOM ? this->footprints.get() : nullptr;
+	auto works = [&](const WorksSite &s) { return std::abs(s.x / 1000.0 - p.x) < 150 && std::abs(s.y / 1000.0 - p.y) < 150 && s.Distance(p) < room; };
+	if (quick && quick->of_sites == this->sites) { if (quick->sites.Any(p, works)) return "An industry"; }
+	else for (const SitePtr &s : *this->sites) if (works(*s)) return "An industry";
 	for (const SitePtr &s : this->heads) {
 		Vec2 q = p - s->Middle(), way{Cos(s->turn), Sin(s->turn)};
 		if (std::max(std::abs(q.Dot(way)), std::abs(q.Dot(way.Left()))) < Headquarters::HALF + room) return "The headquarters of a company";
 	}
 	if (const Landmark *l = MarkAt(this->map.get(), this->lands.get(), p, room)) return WhatIs(l->kind);
-	if (this->rails) for (auto &[id, d] : this->rails->depots) if (at.z < d.p.z + 9 && InDepot(d, p, room)) return "A depot";
-	if (this->streets) for (auto &[id, y] : this->streets->yards) if (at.z < y.p.z + 9 && InYard(y, p, room)) return "A depot";
-	if (this->layout && at.z + 5 > FreeAbove(*this->layout, p)) return "The free air of an airport";
+	auto shed = [&](const Depot &d) { return at.z < d.p.z + 9 && InDepot(d, p, room); };
+	if (quick && quick->of_rails == this->rails) { if (quick->depots.Any(p, shed)) return "A depot"; }
+	else if (this->rails) for (auto &[id, d] : this->rails->depots) if (shed(d)) return "A depot";
+	auto yard = [&](const Yard &y) { return at.z < y.p.z + 9 && InYard(y, p, room); };
+	if (quick && quick->of_streets == this->streets) { if (quick->yards.Any(p, yard)) return "A depot"; }
+	else if (this->streets) for (auto &[id, y] : this->streets->yards) if (yard(y)) return "A depot";
+	if (this->layout && at.z + 5 > FreeAbove(quick && quick->of_layout == this->layout ? *quick->air : *this->layout, p)) return "The free air of an airport";
 	if (this->harbours && !this->harbours->yards.empty()) for (auto &[id, y] : this->harbours->yards) if (at.z < y.z + 25 && (p - y.p).Length() < 200 + room) { Harbours one; one.yards[id] = y; if (OnHarbour(one, p, room)) return "A shipyard"; }
 	return nullptr;
 }

@@ -14,6 +14,7 @@ struct Lands;
 using RailsPtr = std::shared_ptr<const Rails>;
 struct Streets;
 using StreetsPtr = std::shared_ptr<const Streets>;
+struct Footprints;
 
 struct Surroundings {
 	std::shared_ptr<const MapPlan> map;
@@ -34,6 +35,7 @@ struct Surroundings {
 	std::set<uint8_t> hosts;                ///< Companies that let the trains of this one in. It may join its tracks to theirs.
 	int32_t year = 1930;                    ///< Of the calendar.
 	int64_t rate = 1000000;                 ///< What building costs now, in millionths of the normal price.
+	std::shared_ptr<const Footprints> footprints; ///< The industries, depots and platforms above in squares, to find them quickly. The answers are the same without.
 	const Parallel *workers = nullptr;      ///< For large plans, while a command or a step runs. The result is the same without.
 
 	/** What stands here, or closer than @p room metres. Empty when it is free. */

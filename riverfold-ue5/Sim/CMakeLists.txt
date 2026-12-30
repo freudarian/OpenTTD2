@@ -242,3 +242,10 @@ target_link_libraries(havoc_test PRIVATE rv Threads::Threads)
 foreach(part wild1 wild2 wild3 wild4 wild5 wild6 wild7 wild8)
     add_test(NAME havoc_${part} COMMAND havoc_test ${part})
 endforeach()
+
+# A game can be saved at every moment of a rival's plan.
+add_executable(rivalsave_test tests/rivalsave_test.cpp)
+target_link_libraries(rivalsave_test PRIVATE rv Threads::Threads)
+foreach(part land water mixed)
+    add_test(NAME rivalsave_${part} COMMAND rivalsave_test ${part})
+endforeach()
