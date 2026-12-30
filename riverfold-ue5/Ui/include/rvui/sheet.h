@@ -49,6 +49,7 @@ enum class Window : uint16_t {
 	/* The build bars, and the tools on them. See bars.h. */
 	RailBar = 320, RoadBar = 321, TramBar = 322, WaterBar = 323, AirBar = 324, LandBar = 325,
 	Draw = 326, PlaceDepot = 327, PlaceStation = 328, PlaceStop = 329, PlaceSignals = 330, PlaceDock = 331, PlaceAirport = 332, Mould = 333,
+	Objects = 334,                         ///< Things in the landscape: those of add-ons, and in Creative also lighthouses and transmitters.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */

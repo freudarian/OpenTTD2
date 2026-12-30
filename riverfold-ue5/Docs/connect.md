@@ -168,6 +168,18 @@ One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop
 
 [ticker.md](ticker.md). `Ticker` takes the place of the box with the newest line. It needs nothing else, so it can go along with any other group.
 
+## 10. Objects of add-ons
+
+[add-ons.md](add-ons.md), "Objects in the landscape". A lighthouse, a transmitter or an object of an add-on can now be placed and removed, so the picture reads `MarksIn(*map, bought.get(), low, high)` (rv/property.h) wherever it read `Map->Landmarks()`, with `bought = world.Bought()` kept in `FRvMoment` beside the map:
+
+1. `RvHomes.cpp`, `MakeHomes`: which ones stand in the square. `RvLandmarkOf` takes `LikeOf(Mark.kind)`, never `Mark.kind`: numbers above 1 have no model.
+2. `RvWorld.cpp`, `FollowNetwork`: also when `Bought()` is another pointer than the last time, and then only the squares where a mark came or went.
+3. `RvTraffic.cpp`: the lamps, also with `LikeOf(Mark.kind)`.
+4. An object without a picture looks like the built-in one: make that as high as `Mark.height` (divided by `SpecOf(LikeOf(Mark.kind)).height`), so that a cross of 6 m is no mast of 95 m.
+5. `Objects` 334 on the bar for land comes by itself from `Bars()`.
+
+**Check:** in Creative, place a lighthouse and take it away again, undo and redo; its light in the dark; a new game with the example add-on has summit crosses.
+
 ## In every group
 
 - Commands for the company and player of the `Ask`: now both are fixed at 1. That is right until group 6.

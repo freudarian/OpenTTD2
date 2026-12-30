@@ -42,15 +42,16 @@ static Preview ClearWork(const Ground &g, const Terrain &, const Hand &h)
 		plan.skipped += int(plan.buildings.size() + std::erase_if(plan.pieces, of_town));
 		plan.buildings.clear();
 		if (stays.empty()) stays = g.council;
-		if (plan.pieces.empty() && plan.platforms.empty() && plan.depots.empty() && plan.yards.empty() && plan.harbours.empty() && plan.walls.empty() && !c.trees) return Fail("Clear", g.council);
+		if (plan.pieces.empty() && plan.platforms.empty() && plan.depots.empty() && plan.yards.empty() && plan.harbours.empty() && plan.walls.empty() && plan.marks.empty() && !c.trees) return Fail("Clear", g.council);
 	}
 	const size_t woods = c.trees ? g.around->woods->In({std::min(h.from.x, h.at.x), std::min(h.from.y, h.at.y)}, {std::max(h.from.x, h.at.x), std::max(h.from.y, h.at.y)}).size() : 0;
-	if (plan.ok && !woods && plan.pieces.empty() && plan.platforms.empty() && plan.depots.empty() && plan.yards.empty() && plan.harbours.empty() && plan.walls.empty() && plan.buildings.empty()) return Fail("Clear", stays.empty() ? "There is nothing to clear here." : stays);
+	if (plan.ok && !woods && plan.pieces.empty() && plan.platforms.empty() && plan.depots.empty() && plan.yards.empty() && plan.harbours.empty() && plan.walls.empty() && plan.marks.empty() && plan.buildings.empty()) return Fail("Clear", stays.empty() ? "There is nothing to clear here." : stays);
 	const Vec2 low{std::min(h.from.x, h.at.x), std::min(h.from.y, h.at.y)}, high{std::max(h.from.x, h.at.x), std::max(h.from.y, h.at.y)};
 	if (!plan.ok) { p = Fail("Clear", plan.problem); if (!c.along) p.marks.push_back(Rect(low, high, Tone::Normal)); return p; }
 	if (!c.along) p.marks.push_back(Rect(low, high, Tone::Bad));
 	double metres = 0;
 	for (const ClearPlan::Piece &x : plan.pieces) { p.marks.push_back(LineOf(*g.net->GetEdge(x.edge), Tone::Bad, x.from, x.to)); metres += x.to - x.from; }
+	for (Vec2 m : plan.marks) p.marks.push_back(Round(m, 6, Tone::Bad));
 	const Layout &l = *g.around->layout;
 	for (uint32_t id : plan.platforms) if (auto s = l.slabs.find(id); s != l.slabs.end()) for (const Corridor &pad : PadsOf(s->second)) p.marks.push_back(OfPad(pad, Tone::Bad)); else if (auto b = l.berths.find(id); b != l.berths.end()) p.marks.push_back(Round(b->second.line[b->second.line.size() / 2], 8, Tone::Bad));
 	for (uint32_t id : plan.depots) for (const Corridor &pad : PadsOf(g.around->rails->depots.at(id))) p.marks.push_back(OfPad(pad, Tone::Bad));
@@ -215,7 +216,7 @@ static Preview LandWork(const Ground &g, const Terrain &land, const Hand &h)
 		if (Lands::PlaceOf(m) < 0 || !g.map->Inside(x, y, 8)) continue;
 		const uint8_t owner = lands.At(m);
 		if (sell) { if (owner == g.company) { good.push_back(m); cost -= LAND_PRICE / 2; } continue; }
-		if (g.map->LandmarkAt(m, 8)) { full++; continue; }
+		if (MarkAt(g.map.get(), &lands, m, 8)) { full++; continue; }
 		if (owner == g.company) continue;
 		int64_t price = LAND_PRICE;
 		for (const TownSpot &t : g.towns) if ((t.centre - m).Length() < t.radius + 30) { price *= 5; break; }
@@ -329,6 +330,48 @@ static Preview RiverWork(const Ground &g, const Terrain &land, const Hand &h)
 	return p;
 }
 
+/* ---------------------------------------------------------------- Objects */
+
+/** What can be placed here: by companies, or in Creative by anybody. */
+static std::vector<int> Placeable(bool creative)
+{
+	std::vector<int> out;
+	for (int i = 0; i < int(rv::Beyond<LandmarkKind>()); i++) if (rv::Known(LandmarkKind(i)) && (creative || SpecOf(LandmarkKind(i)).build)) out.push_back(i);
+	return out;
+}
+static int ObjectOf(const Ask &ask, const std::vector<int> &all) { const int now = Or(ask, 0, all[0]); return std::find(all.begin(), all.end(), now) == all.end() ? all[0] : now; }
+static Sheet ObjectPanel(const World &w, const Ask &ask)
+{
+	const bool creative = w.Money()->settings[Setting::Creative] != 0;
+	const std::vector<int> all = Placeable(creative);
+	if (all.empty()) return Panel(ask, {}, {}, {"There is nothing to place in this game. Add-ons can bring objects. In Creative there are also lighthouses and transmitters."});
+	const int32_t year = w.Money()->Today().year;
+	std::vector<Option> kinds;
+	for (int i : all) {
+		const MarkSpec &spec = SpecOf(LandmarkKind(i));
+		const bool can = creative || (year >= spec.from && year <= spec.until);
+		kinds.push_back({i, "Statue", creative ? spec.name : std::string(spec.name) + ", " + Cash(w.Money()->Cost(spec.price)), can, can ? "" : year < spec.from ? "From " + std::to_string(spec.from) : "Until " + std::to_string(spec.until), false, -1});
+	}
+	return Panel(ask, {}, {Menu(10, ask, 0, ObjectOf(ask, all), "What to place", std::move(kinds))}, {"Click where it must stand, on dry and fairly level land.", "The tool \"Remove\" takes it away again, if it can be removed."});
+}
+static Preview ObjectWork(const Ground &g, const Terrain &land, const Hand &h)
+{
+	const std::vector<int> all = Placeable(g.creative);
+	if (all.empty()) return Fail("An object", "There is nothing to place in this game.");
+	const int kind = ObjectOf(h.ask, all), turn = h.ask.Filter(1);
+	const PutMark c{LandmarkKind(kind), Mm(h.at.x), Mm(h.at.y), turn > 0 ? int32_t(std::lround((turn - 1) * STEP * 1000)) : 0};
+	const MarkPlan plan = PlanMark(g.At(land), *g.around, c, g.creative);
+	Preview p;
+	p.shown = true;
+	p.what = SpecOf(c.kind).name;
+	p.marks = {Round(h.at, SpecOf(c.kind).room, plan.ok ? Tone::Good : Tone::Warning)};
+	if (!plan.ok) { p.problem = plan.problem; return p; }
+	p.facts.push_back(Fact("Height", Number(SpecOf(c.kind).height, Measure::Metres)));
+	Finish(g, p, plan.cost, false);
+	p.commands = {By(h.ask, c)};
+	return p;
+}
+
 const std::vector<Kit> &LandKits()
 {
 	using G = Kit::Grip;
@@ -338,6 +381,7 @@ const std::vector<Kit> &LandKits()
 		{Window::Trees, "Trees", "Plant", "Plant or fell trees", G::Brush, nullptr, TreePanel, TreeWork, 1, 5, 200, 30},
 		{Window::Land, "Land", "BuyLand", "Buy land, so that nobody else builds there", G::Pull, nullptr, LandPanel, LandWork},
 		{Window::Signs, "Signs", "Sign", "Put names and notes on the map", G::Pull, nullptr, SignPanel, SignWork},
+		{Window::Objects, "Objects", "Statue", "Put things in the landscape", G::Click, nullptr, ObjectPanel, ObjectWork, -1, 0, 0, 0, 1, 24},
 		{Window::River, "Deepen a river", "River", "Make room for larger ships", G::Pull, "digging", RiverPanel, RiverWork},
 	};
 	return LIST;

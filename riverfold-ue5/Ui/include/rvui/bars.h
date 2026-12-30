@@ -25,7 +25,7 @@ enum class BarItem : uint32_t {
 	Signals = 20, Waypoint = 21, Buoy = 22, AirPoint = 23,
 	Entrance = 30, YardHall = 31, RoofLanding = 32, Airfield = 33, Crossing = 34, Roundabout = 35, CloseTrack = 36, River = 37, Paths = 38,
 	Change = 40, ChangeBridge = 41, Demolish = 42, Clear = 43,
-	Raise = 50, Lower = 51, Smooth = 52, Flatten = 53, Shape = 54, Trees = 55, BuyLand = 56, Sign = 57, Head = 58, Beside = 59,
+	Raise = 50, Lower = 51, Smooth = 52, Flatten = 53, Shape = 54, Trees = 55, BuyLand = 56, Sign = 57, Head = 58, Beside = 59, Object = 60,
 	/* On every bar. */
 	Kind = 90, TakeAway = 91, Undo = 92, Redo = 93,
 };

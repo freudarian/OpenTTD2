@@ -465,6 +465,12 @@ Preview DemolishWork(const Ground &g, const Terrain &land, const Hand &h)
 		Finish(g, p, g.Cost(std::llround(metres) * (WALL_PRICE / 4)), false);
 		return p;
 	}
+	if (const Landmark *l = MarkAt(g.map.get(), g.around->lands.get(), h.at, 0)) {
+		p.what = "Remove: " + l->name; p.marks = {Round(l->p, l->Round(), Tone::Bad)};
+		if (std::string no = KeepsMark(*l, g.company, g.creative); !no.empty()) return none(no);
+		Finish(g, p, g.creative ? 0 : g.Cost(MarkGone(*l)), false);
+		return p;
+	}
 	return Preview{};
 }
 Preview Removal(const World &w, const Ask &ask, Vec2 at)

@@ -99,6 +99,7 @@ static const std::vector<Bar> &AllBars()
 			{I::BuyLand, W::Land, 0, "BuyLand", "Buy land", "So that nobody else builds there"},
 			{I::Trees, W::Trees, 0, "Plant", "Trees", "Plant or fell trees"},
 			{I::Sign, W::Signs, 0, "Sign", "Sign", "A name or a note on the map"},
+			{I::Object, W::Objects, 0, "Statue", "Objects", "Things in the landscape, such as those of add-ons"},
 			{I::Head, W::Company, 0, "Headquarters", "Headquarters", "Build or move your headquarters, in the window of your company"},
 			CLEAR,
 		}},

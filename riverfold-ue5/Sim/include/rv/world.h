@@ -89,7 +89,7 @@ struct BuildHarbour { HarbourDraft draft; template <class S, class A> static voi
 struct Settle { template <class S, class A> static void Fields(S &, A &) {} };
 
 /** One action, as it is also sent to others. The company pays: several players can work for the same one. */
-struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand, ScriptCommand, KeepDrafts> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
+struct Command { uint8_t player = 0; std::variant<Sculpt, Build, Remove, PlaceTrain, Undo, PlantTrees, FellTrees, EconomyCommand, TownCommand, BuildStation, StationCommand, Settle, NewBridge, ChangeRail, Redo, BuildRails, TrainCommand, Clear, BuyLand, PutSign, ChangeRoad, BuildRoads, BuildRing, DriveSide, TrafficCommand, DeepenRiver, BuildHarbour, ShipCommand, StoryCommand, PlaneCommand, ScriptCommand, KeepDrafts, PutMark> what; uint8_t company = 1; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.what, s.company); } };
 /** Changes the rules of the game, or concerns everybody. In multiplayer only the host may do it. */
 bool ForHost(const Command &command);
 
@@ -208,6 +208,8 @@ private:
 		uint8_t square_owner = 0;                        ///< And after it.
 		std::vector<uint32_t> walls_made;
 		std::vector<WallPtr> walls_gone;
+		std::vector<MarkPtr> marks_made, marks_gone;
+		std::vector<uint32_t> marks_map;                 ///< Objects of the map that were removed.
 		std::vector<uint32_t> plots;                     ///< Districts that were made.
 		int32_t opinion = 0;                             ///< Of this town, and how it changed.
 	};
@@ -270,6 +272,8 @@ private:
 	Result Run(uint8_t player, const Clear &c, const Parallel &parallel);
 	Result Run(uint8_t player, const BuyLand &c, const Parallel &parallel);
 	Result Run(uint8_t player, const PutSign &c, const Parallel &parallel);
+	Result Run(uint8_t player, const PutMark &c, const Parallel &parallel);
+	Result DropMark(uint8_t player, const Landmark &mark);
 	Result Run(uint8_t player, const KeepDrafts &c, const Parallel &parallel);
 	Result DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, int &kept, const Parallel &parallel);
 	void FollowTrains(const std::map<uint32_t, std::vector<uint32_t>> &split);

@@ -28,6 +28,7 @@ struct Surroundings {
 	std::shared_ptr<const Lands> lands;     ///< That companies have bought.
 	std::shared_ptr<const std::vector<WallBed>> strips; ///< Land behind walls that are planned but not there yet.
 	bool level_crossings = true;            ///< Whether roads and tracks may cross at the same height.
+	bool free = false;                      ///< Setting::Creative: objects cost nothing, and everybody may place and remove them.
 	bool stops_for_all = false;             ///< Whether stops may stand on roads of other companies.
 	uint8_t company = 0;                    ///< Who builds. 0: a town.
 	std::set<uint8_t> hosts;                ///< Companies that let the trains of this one in. It may join its tracks to theirs.
