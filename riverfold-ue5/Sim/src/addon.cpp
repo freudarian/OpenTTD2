@@ -412,7 +412,7 @@ struct Form {
 	{
 		this->Text("name", s.name, 40);
 		this->Number("from", s.from, 1, 0, FOREVER);
-		this->Number("price", s.extra, 100, -40000, 10000000);
+		this->Number("price", s.extra, 100, -8000, 10000000);
 		this->Number("keep", s.keep, 10, 100, 20000);
 		this->Number("speed", s.kmh, 1, 0, 600);
 		this->Choice("own-trains", s.own, YES_NO);

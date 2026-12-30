@@ -20,7 +20,7 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Loan at the start", "In thousands.", 0, 100000, false, {12000, 9000, 8000}},
 		{"Highest loan", "In thousands. It rises with the costs.", 0, 1000000, true, {30000, 20000, 14000}},
 		{"Interest", "In hundredths of a per cent for each year.", 0, 2000, true, {200, 350, 550}},
-		{"Building costs", "Per cent of the normal price.", 10, 500, true, {80, 100, 130}},
+		{"Building costs", "Everything that you build or buy. 100: quick, 165: normal, 300: slow.", 10, 500, true, {100, 100, 100}},
 		{"Running costs", "Per cent of the normal costs.", 10, 500, true, {80, 100, 130}},
 		{"Unlimited money", "You can always pay, also without money.", 0, 1, true, {0, 0, 0}},
 		{"Creative", "Everything is free.", 0, 1, true, {0, 0, 0}},

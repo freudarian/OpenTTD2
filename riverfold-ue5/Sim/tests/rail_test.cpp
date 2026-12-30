@@ -796,7 +796,7 @@ static void TestSound()
 /** An add-on brings a narrow gauge with its own trains, a monorail, and a bridge. */
 static void TestKinds()
 {
-	const std::string text = "addon small\nname A\nmaker B\nlicense CC0\ntrack narrow\n\tlike plain\n\tname Narrow gauge\n\tfrom 1890\n\tprice -250\n\tkeep 70\n\tspeed 40\n\town-trains yes\n"
+	const std::string text = "addon small\nname A\nmaker B\nlicense CC0\ntrack narrow\n\tlike plain\n\tname Narrow gauge\n\tfrom 1890\n\tprice -50\n\tkeep 70\n\tspeed 40\n\town-trains yes\n"
 		"track heavy\n\tlike electric\n\tname Heavy track\n\tfrom 1900\n\tprice 700\nchange track monorail\n\tfrom 1910\ntrain mouse\n\tlike kestrel\n\tname Mouse\n\ttrack narrow\ntrain cart\n\tlike coach\n\tname Cart\n\ttrack narrow\n"
 		"train beam\n\tlike kestrel\n\ttrack monorail\nbridge rope\n\tlike hanging-bridge\n\tname Rope bridge\n\tfrom 1900\n\tspeed 50\n";
 	std::vector<AddOnProblem> wrong;

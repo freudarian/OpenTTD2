@@ -140,8 +140,8 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 			if ((only && !(t.from == *only)) || (tram ? !to.tram || t.back : !to.cars || t.rails) || (l.streets->works.contains(t.to.edge) && t.to.edge != w.edge)) continue;
 			go(t.to, CROSSING_COST * (c->open ? 0 : 1) + std::abs(t.bend) * 1.5 + (t.back ? BACK_COST : 0));
 		}
-		/* Where the rails end, the driver of a tram goes to the other cab. */
-		if (const Way back{w.edge, !w.forward}; tram && v.Model().cab && !rails && l.LanesOf(back) && (id == 0 && enters ? l.End(w) - s : street.to - street.from) > v.body + STOP_LINE + 0.5) go(back, BACK_COST);
+		/* Where the rails end, the driver of a tram goes to the other cab. Before that only when there is no other way: behind the last stop the rails can be shorter than the tram. */
+		if (const Way back{w.edge, !w.forward}; tram && v.Model().cab && l.LanesOf(back) && (id == 0 && enters ? l.End(w) - s : street.to - street.from) > v.body + STOP_LINE + 0.5) go(back, rails ? 40 * BACK_COST : BACK_COST);
 	};
 	arrive(from, s, 0, 0);
 	/* Too close to its end to change to another lane. */
@@ -484,6 +484,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 		case TrainState::AtStation: v.speed = 0; this->AtStop(v, scene); break;
 		case TrainState::Turning: {
 			if (v.stopped || --v.timer > 0) break; // Below 0: so long it has waited for the other side.
+			this->Trim(v, tick);
 			const Strip s = v.way.back();
 			const Way back{s.lane.edge, !s.lane.forward};
 			const double length = this->lanes->Of(s.lane.edge)->length, tail = this->PlaceIn(v, s.queue) - v.body, at = length - tail;

@@ -107,7 +107,7 @@ endforeach()
 # Buses, depots and roundabouts in a whole game.
 add_executable(street_test tests/street_test.cpp)
 target_link_libraries(street_test PRIVATE rv Threads::Threads)
-foreach(part toll line share ring wild1 wild2 wild3 more1 more2 more3 same)
+foreach(part toll line share ring houses wild1 wild2 wild3 more1 more2 more3 same)
     add_test(NAME street_${part} COMMAND street_test ${part})
 endforeach()
 # Trains in a whole game.
