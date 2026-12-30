@@ -176,9 +176,10 @@ void FRvShared::ReadNews()
 	{
 		const TownData* Largest = nullptr;
 		for (const auto& [Id, T] : World->Cities()->list) if (!Largest || T.people > Largest->people) Largest = &T;
-		Desk = std::make_unique<NewsDesk>(1, Largest ? Largest->name : std::string(), Largest ? uint32(Largest->x) : 1);
+		Desk = std::make_unique<NewsDesk>(RvMe(), Largest ? Largest->name : std::string(), Largest ? uint32(Largest->x) : 1);
 		if (bChoice) Desk->choice = Choice;
 	}
+	Desk->company = RvMe(); // A guest is another one than the host.
 	Desk->Read(*World->Money());
 }
 /** Which news opens the newspaper, as the player chose in the window with the news. */
