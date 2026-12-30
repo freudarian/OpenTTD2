@@ -499,11 +499,26 @@ int LampOf(int year, Clime clime)
 	return year < 1885 ? piece::LAMP_OIL : year < 1935 ? piece::STREET_LAMP : year < 1972 ? piece::LAMP_SWAN : year < 2008 ? piece::LAMP_SLIM : piece::LAMP_FLAT;
 }
 
+bool SmallFromAfar(int i)
+{
+	using namespace piece;
+	if (i >= CHIMNEY && i < VANE) return true;
+	for (int k : {DORMER, GARDEN_SHED, GLASS_HOUSE, RAIL_PLAIN, RAIL_TIMBER, RAILING, RAILING_POST, PARAPET_POST, PARAPET_LAMP, CITY_CORNICE_CORNER, CROSS, COPING, BALUSTRADE_POST}) if (i == k) return true;
+	return false;
+}
+
+bool LiesFlat(int i)
+{
+	using namespace piece;
+	for (int k : {PAVING, WORN, FURROWS, PARK_LINE, LAWN, PATIO, STONE_PATH, LIGHT_PATH, LEAF_LINE, TRAM_LINE, HOPSCOTCH, CIRCLE, PEBBLES, EDGE, ROAD_DEPOT_GROUND, TRAM_DEPOT_GROUND, WILD_VERGE}) if (i == k) return true;
+	return false;
+}
+
 int DetailOf(int i)
 {
 	if (i < piece::WINDOW) return 0;
 	if (i >= piece::DEPOT_WOOD) return i == piece::SHED_LEAF ? 1 : 0;
-	if (i >= piece::HUT_BLANK) return i == piece::HUT_POST || i == piece::HUT_DECK || i == piece::HUT_DECK_OPEN ? 1 : i == piece::HUT_STEPS ? 2 : 0;
+	if (i >= piece::HUT_BLANK) return i == piece::HUT_POST ? 2 : i == piece::HUT_DECK || i == piece::HUT_DECK_OPEN ? 1 : i == piece::HUT_STEPS ? 2 : 0;
 	if (i >= piece::LAMP_OIL) return 2;
 	if (i >= piece::FIELD_POST) return i == piece::FIELD_HEDGE || i == piece::DRY_WALL || i == piece::CRASH_RAIL || i == piece::TALL_LAMP ? 2 : 3;
 	if (i >= piece::PEBBLES) return i == piece::BANK_BOULDERS ? 2 : 3;
@@ -514,7 +529,7 @@ int DetailOf(int i)
 	if (i >= piece::CANOPY_TILE) return 0;
 	if (i >= piece::LOG_BLANK) return i >= piece::SHEEP ? 3 : 0;
 	if (i >= piece::ROW_BOAT) return i == piece::JETTY || i == piece::JETTY_HEAD || i == piece::BOAT_HUT || i == piece::BEACH_HUT ? 2 : 3;
-	if (i >= piece::ADOBE_BLANK) return i <= piece::ADOBE_DOME ? 0 : i == piece::SHADE_CLOTH ? 2 : 1;
+	if (i >= piece::ADOBE_BLANK) return i <= piece::ADOBE_DOME ? 0 : i == piece::SHADE_CLOTH || i == piece::ADOBE_POST ? 2 : 1;
 	if (i >= piece::HEDGE_LONG) return i == piece::PICKETS_LONG || i == piece::BORDER || i == piece::PADDLING_POOL || i == piece::SLED || i == piece::GRILL || (i >= piece::FLOWER_STAND && i <= piece::MENU_BOARD) || i == piece::CLAY_JARS ? 3 : 2;
 	if (i >= piece::GARDEN_SHED) return i <= piece::GLASS_HOUSE ? 1 : i <= piece::GARDEN_WALL || i == piece::PATIO || i >= piece::AWNING_PLAIN || i == piece::WALL_FRUIT || i == piece::WALL_ROSES ? 2 : 3;
 	if (i >= piece::LIGHT_POOL) return 0;

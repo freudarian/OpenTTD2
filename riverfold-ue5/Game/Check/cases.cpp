@@ -43,3 +43,16 @@ void Stations_(World& w, const Parallel& par)
 	for (auto& e : N->edges) if (e && e->kind == Kind::Road && e->Length() > 110 && halls < 2) for (double k : {-1.0, 1.0}) { const double m = 20; const Vec3 p = e->At(m); const Vec2 n = e->path.Direction(m).Left() * k; StationDraft d; d.kind = halls ? StopKind::Truck : StopKind::Bus; d.bays = 5; d.cover = true; d.ax = d.bx = Mm(p.x + n.x * 14); d.ay = d.by = Mm(p.y + n.y * 14); const Result r = w.Do({1, BuildStation{d}, 1}, par); if (r.ok) { halls++; printf("hall at %.0f %.0f\n", p.x + n.x * 25, p.y + n.y * 25); break; } last = r.message; if (last.find("no platform") == std::string::npos) {}; }
 	printf("%d halls %s\n", halls, last.c_str());
 }
+
+/** SIGNALS=1: four tracks beside each other with signals, some of them at the same place. */
+void SignalRow(World& w, const Parallel& par)
+{
+	auto& e = const_cast<Economy&>(*w.Money()); e.settings[Setting::Creative] = 1; e.companies[1].cash = 100000000000; const Vec2 Half = w.land.Reach();
+	for (int i = 0; i < 4000; i++) {
+		const double x = -Half.x * .8 + (i * 137) % int(Half.x * 1.6), y = -Half.y * .8 + (i * 311) % int(Half.y * 1.6), z = w.land.Height(x, y); bool flat = w.land.Water(x, y) == Terrain::NO_WATER; for (double d = 0; d <= 400; d += 40) flat &= std::abs(w.land.Height(x + d, y) - z) < 2 && w.land.Water(x + d, y) == Terrain::NO_WATER; if (!flat) continue;
+		Build b; b.draft.kind = Kind::Track; b.draft.ax = Mm(x); b.draft.ay = Mm(y); b.draft.bx = Mm(x + 400); b.draft.by = Mm(y); if (!w.Do({1, b, 1}, par).ok) continue; int tracks = 1;
+		for (int k = 1; k < 4; k++) { Build c = b; c.draft.ay = c.draft.by = Mm(y + (k - 1) * 4.5); c.draft.beside = Draft::Beside::Parallel; const Result r = w.Do({1, c, 1}, par); if (r.ok) tracks++; else printf("%s\n", r.message.c_str()); }
+		int signals = 0; const auto Net = std::make_shared<Network>(*w.Net()); for (uint32_t id : Net->Near(x, y - 30, x + 400, y + 30)) { const Edge* E = Net->GetEdge(id); if (!E || E->kind != Kind::Track) continue; for (double s : {120., 280.}) { const Vec2 p = E->path.At(std::min(s, E->Length())), n = E->path.Direction(s).Left() * (id % 2 ? 1. : -1.); RailDraft d; d.ax = d.bx = Mm(p.x + n.x); d.ay = d.by = Mm(p.y + n.y); const Result r = w.Do({1, BuildRails{d}, 1}, par); if (r.ok) signals++; else printf("%s\n", r.message.c_str()); } }
+		printf("%d tracks with %d signals at %.0f %.0f\n", tracks, signals, x + 200, y); return;
+	}
+}

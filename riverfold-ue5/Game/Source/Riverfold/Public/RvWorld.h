@@ -112,6 +112,7 @@ struct FRvHomeCell
 	std::shared_ptr<const std::vector<rv::art::NightLight>> Lights; ///< Of the content. A worker reads them too.
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
+	bool bPlain = false;             ///< So far away that also small things on houses are left out: art::SmallFromAfar.
 	int32 Next = RV_PIECES;
 	struct FPart { UInstancedStaticMeshComponent* Component; uint32 Version; };
 	TMap<int32, FPart> Parts;        ///< KeptPlants holds the components.
@@ -272,6 +273,17 @@ public:
 	double TreeLight = 0;            ///< Metres. Trees in squares farther than this are the light ones, SM_..._Light. 0: never.
 	double BushShade = 0;            ///< Metres. Bushes farther than this throw no shadow. 0: they all do.
 	bool Shades(const FRvCell& C, int32 Kind) const;
+	/** Small things on houses are there up to 9 km, as in version 34, and slabs, paths and furrows throw a shadow. To compare: -RvFarSmall, -RvFlatShades, and -RvTry=before in RvCosts.cpp. */
+	bool bAllFar = FParse::Param(FCommandLine::Get(), TEXT("RvFarSmall")), bFlatShades = FParse::Param(FCommandLine::Get(), TEXT("RvFlatShades"));
+	/** Signals beside each other hang on one bridge over their tracks. Only the picture; -RvNoSignalBridges: each on its own post, as before. */
+	struct FSignalBridge { rv::art::SignalBridge Is; std::vector<rv::art::Placement> Parts; bool bChecked = false, bFits = false; };
+	std::vector<FSignalBridge> SignalBridges;
+	TMap<uint32, int32> BridgeOf;            ///< For each signal on a bridge: which one.
+	rv::RailsPtr BridgesFor;              ///< The signals that were looked at,
+	rv::NetworkPtr BridgesOn;                ///< and the tracks.
+	void FindSignalBridges();
+	bool IsFlat(const UInstancedStaticMeshComponent* Part) const; ///< Lies on the ground, see art::LiesFlat.
+	void ShadeFlat(bool bShade);
 	TArray<bool> LowPlants;          ///< For each of the PlantMeshes: a bush.
 	void ShadeTrees();
 	/** Trees whose leaves have one triangle for both sides, instead of two back to back. Off, see -RvTry=single in RvCosts.cpp. */
@@ -540,6 +552,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> LightMeshes; ///< The same with fewer and larger leaves, for far away: only loaded when asked for.
 	UStaticMesh* PlantMesh(int32 Kind, bool bLight = false);
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
+	TSet<const UStaticMesh*> FlatMeshes;     ///< Some of the PieceMeshes, which keep them.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> LocoMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> WagonMesh;

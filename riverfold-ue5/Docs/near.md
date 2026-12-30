@@ -118,6 +118,43 @@ Look at this in Unreal: a farm before and after its first truck or train; a coal
 
 Look at this in Unreal: trails must begin and end softly, follow a turn, and not jump when the game goes faster; `-RvSlow` names the part "smoke" when it takes long. A frame has at most about 6000 balls of trails; a jet has about 100.
 
+## Version 35 beside version 33
+
+Counted without Unreal, with `COUNT=` of `Game/Check` (see `count.cpp`), in two worlds of 16 km that computer companies played for 30 years. A piece is one instance; a part is one component, all instances of one piece in one square. "All around" is everything that is shown up to 9 km, also behind the camera: that is what the shadows, the light and the processor see. Pieces of the woods, vehicles and people are not in it; the woods did not change.
+
+| All around the camera at 500 m | parts 33 | 35 before | 35 now | pieces 33 | 35 before | 35 now |
+| --- | --- | --- | --- | --- | --- | --- |
+| mild, city of 16,000 | 13,153 | 13,789 | 12,828 | 269,000 | 287,000 | 270,000 |
+| mild, village | 11,524 | 12,017 | 10,964 | 227,000 | 241,000 | 222,000 |
+| mild, farms | 14,569 | 15,204 | 14,007 | 286,000 | 305,000 | 282,000 |
+| mild, harbour | 7,036 | 7,337 | 6,641 | 116,000 | 124,000 | 112,000 |
+| south, city | 5,584 | 5,794 | 5,420 | 291,000 | 348,000 | 295,000 |
+| south, village | 6,011 | 5,952 | 5,517 | 307,000 | 364,000 | 290,000 |
+| south, farms | 6,973 | 6,611 | 6,056 | 341,000 | 395,000 | 319,000 |
+| south, harbour | 4,778 | 4,550 | 4,174 | 232,000 | 268,000 | 219,000 |
+
+In the picture itself (60 degrees, 3440 x 1440) a mild city has 3% more pieces at 30 and 100 m, and 3 to 7% more triangles that are large enough to be drawn. In the south a village has 40 to 60% more pieces up to 500 m, because its houses stand on posts and have galleries, but never more than 2,200. The north and the toy world were not counted. All of it is an estimate of work, not of milliseconds.
+
+What grew: trees and paths on lawns, hedges beside roads, and the posts of wooden houses. What was made cheaper:
+
+| Change | What it takes away | To get it back |
+| --- | --- | --- |
+| Chimneys, dormers, sheds, railings and corners of cornices end at 3,500 m, where they are smaller than three pixels (`art::SmallFromAfar`) | 700 to 1,200 parts and 12,000 to 23,000 pieces in the mild worlds, 250 parts and 3,000 pieces or more in the south | `-RvFarSmall` |
+| Slabs, paths, terraces, painted lines, furrows and wild verges throw no shadow (`art::LiesFlat`) | half of all shadow casters at 30 m in a mild town, a third at 500 m over farms | `-RvFlatShades` |
+| Posts below wooden houses and on roofs of clay end at 1,300 m | 45,000 to 75,000 pieces in the south | |
+
+`-RvTry=before` plays with the first two as before, and `before` is a row of `dev.sh cheap`. To look at: roofs at 3,500 to 4,000 m must not flicker while the camera goes to and fro, and paths in gardens must not seem to float at 10 m.
+
+Materials: nearly everything has `M_Art`; 35 has no new material for pieces. Memory: the 1,250 pieces have 13.96 million triangles, against 13.68 million of the 1,204 of version 33, and at most 0.36 million more for trees without leaves. With the 14.4 bytes for each triangle that Epic gives for Nanite ([Nanite technical details](https://dev.epicgames.com/documentation/unreal-engine/nanite-technical-details)) that is about 206 MB on disk instead of 197. On the graphics card Nanite streams them through a pool of a fixed size. Distance fields and fallback meshes are not in these numbers: `stat Nanite`, `stat DistanceField` and `memreport` in the game tell more.
+
+### Worth measuring first
+
+1. `Scripts/dev.sh cheap first -RvOnly=before+light+bushes+trees`: what the cheaper things above win, and the lighter trees (trees are the dearest part, 5 ms).
+2. The low flight with and without `-RvNoVerges`.
+3. The same with and without `-RvNoGreens`: most of the new trees stand on lawns.
+4. The same with and without `-RvNearSlots`: away from water there are now 900 to 3,500 pieces near the camera, where there were often about 100, and without this switch all instances of a piece are sent again when one thing comes or goes. Look at frames longer than 20 ms, not at the mean.
+5. A flight over a town of the rainforest with and without `-RvFarTowns`. It won nothing in the mild world of version 30, but the south has the most pieces, and nobody has flown there yet. If it wins less than 0.5 ms there too, the far shapes can go.
+
 ## Speed of a low flight
 
 Version 30 has 80 fps on average and 67 in the low flight, version 28 had 81 and 66. Written without Unreal, so nothing here is known to be faster yet: these are the savings that are worth a measurement, each with its own switch and off by default.

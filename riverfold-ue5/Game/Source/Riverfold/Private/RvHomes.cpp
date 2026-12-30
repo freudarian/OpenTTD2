@@ -1510,3 +1510,60 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	}
 	return MoveTemp(B.Out);
 }
+
+/* ---- Signals beside each other hang on one bridge. ---- */
+
+std::vector<art::SignalPlace> RvSignalPlaces(const Network& Net, const Rails& All)
+{
+	std::vector<art::SignalPlace> Places;
+	for (const auto& [Id, S] : All.signals)
+	{
+		const Edge* E = Net.GetEdge(S.edge);
+		if (!E || E->rail != Rail::Plain || S.s < 0 || S.s > E->Length()) continue; // Wires, beams and guideways are in the way.
+		const Vec2 P = E->path.At(S.s), Way = E->path.Direction(S.s) * (S.forward ? 1.0 : -1.0);
+		Places.push_back({Id, {P.x, P.y, E->Z(S.s)}, {Way.x, Way.y, 0}});
+	}
+	return Places;
+}
+
+bool RvFitBridge(const Terrain& Land, const FRvMoment& Now, art::SignalBridge& Is, std::vector<art::Placement>& Parts)
+{
+	const Network& Net = *Now.Net;
+	const Vec2 A{Is.a.x, Is.a.y}, Z{Is.b.x, Is.b.y}, Way = (Z - A).Unit();
+	const double Level = Is.a.z;
+	const std::vector<uint32_t> Near = Net.Near(FMath::Min(A.x, Z.x) - 26, FMath::Min(A.y, Z.y) - 26, FMath::Max(A.x, Z.x) + 26, FMath::Max(A.y, Z.y) + 26);
+	/* Nothing may cross over the tracks there: another line, a road, a hall. */
+	const double Long = (Z - A).Length();
+	for (double s = 0; s <= Long; s += 2) for (const uint32 Id : Near) if (const Edge* E = Net.GetEdge(Id))
+	{
+		const Hit H = NearestOf(*E, A + Way * s);
+		if (!H.edge) continue;
+		const double High = E->Z(H.s) - Level;
+		if ((E->path.At(H.s) - (A + Way * s)).Length() < 8 && High > 1.5 && High < 14) return false;
+	}
+	auto IsFree = [&](Vec2 P) {
+		if (FMath::Abs(Land.Height(P.x, P.y) - Level) > 3) return false;
+		for (const uint32 Id : Near) if (const Edge* E = Net.GetEdge(Id))
+		{
+			const Hit H = NearestOf(*E, P);
+			const double Room = E->kind == Kind::Track ? art::BRIDGE_LEG - 0.1 : E->kind == Kind::Canal ? CANAL_HALF + 1 : SpecOf(E->road).half + 1.2;
+			if (H.edge && (E->path.At(H.s) - P).Length() < Room) return false;
+		}
+		if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) if (!S.line.empty() && (S.line[S.line.size() / 2] - P).Length() < S.Length() / 2 + 20)
+			for (const Vec2& Q : S.line) if ((Q - P).Length() < S.width / 2 + 1.5) return false;
+		const double Water = Land.Water(P.x, P.y);
+		return Water == Terrain::NO_WATER || Water < Land.Height(P.x, P.y);
+	};
+	/* Further out when a track without a signal lies beside the last one. */
+	auto Foot = [&](Vec2 From, Vec2 Out, art::V3& To) {
+		for (double s = 0; s <= 10; s += 0.8) if (const Vec2 P = From + Out * s; IsFree(P)) { To = {P.x, P.y, Land.Height(P.x, P.y)}; return true; }
+		return false;
+	};
+	if (!Foot(A, Way * -1.0, Is.a) || !Foot(Z, Way, Is.b)) return false;
+	const double Deck = Level + art::GANTRY_HIGH;
+	Parts = art::BuildGantry(Is.a, Is.b, Deck);
+	Is.a.z = Is.b.z = Level; // The signals stand at the height of the tracks and the bridge.
+	return true;
+}
+
+/** Trains, signals and the doors of depots. */

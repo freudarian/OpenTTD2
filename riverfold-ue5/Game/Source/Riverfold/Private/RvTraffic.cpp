@@ -202,7 +202,38 @@ bool ARvWorld::TrainAt(uint32 Id, FVector& Place, FVector& Forward) const
 	return true;
 }
 
-/** Trains, signals and the doors of depots. */
+/** Looks at all signals again after a change of the tracks. A bridge that was there before stays until its room is checked again, so nothing flickers. */
+void ARvWorld::FindSignalBridges()
+{
+	static const bool bOn = RvHas(TEXT("SignalBridges"));
+	if (!bOn || !Moment->Net || !Moment->Rails) return;
+	if (BridgesFor != Moment->Rails || BridgesOn != Moment->Net)
+	{
+		BridgesFor = Moment->Rails; BridgesOn = Moment->Net;
+		const std::vector<art::SignalPlace> Places = RvSignalPlaces(*Moment->Net, *Moment->Rails);
+		std::vector<FSignalBridge> Fresh;
+		TMap<uint32, int32> Of;
+		for (art::SignalBridge& B : art::BridgesOver(Places))
+		{
+			FSignalBridge N;
+			if (const int32* Old = BridgeOf.Find(B.ids[0]); Old && SignalBridges[*Old].Is.ids == B.ids) { N.bFits = SignalBridges[*Old].bFits; N.Parts = SignalBridges[*Old].Parts; }
+			for (const uint32 Id : B.ids) Of.Add(Id, int32(Fresh.size()));
+			N.Is = std::move(B);
+			Fresh.push_back(std::move(N));
+		}
+		SignalBridges = std::move(Fresh);
+		BridgeOf = MoveTemp(Of);
+	}
+	int32 Done = 0;
+	for (FSignalBridge& B : SignalBridges)
+	{
+		if (B.bChecked || FVector::Dist(FVector(B.Is.a.x, B.Is.a.y, B.Is.a.z), ViewPoint) > 1700) continue;
+		B.bChecked = true;
+		B.bFits = RvFitBridge(Land(), *Moment, B.Is, B.Parts);
+		if (++Done >= 4) break;
+	}
+}
+
 void ARvWorld::UpdateTraffic(float Delta)
 {
 	Seconds += Delta;
@@ -873,6 +904,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 	}
 
 	/* Signals: the arm takes .6 s. */
+	FindSignalBridges();
+	for (const FSignalBridge& B : SignalBridges)
+	{
+		if (!B.bFits || FVector::Dist(FVector(B.Is.a.x, B.Is.a.y, B.Is.a.z), ViewPoint) > 1500) continue;
+		for (const art::Placement& Q : B.Parts) Loose.Add(Q);
+	}
 	if (Moment->Net) for (const auto& [Id, S] : Moment->Rails->signals)
 	{
 		const Edge* E = Moment->Net->GetEdge(S.edge);
@@ -892,7 +929,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 		Art.look = S.look == SignalLook::Lamps || (S.look == SignalLook::ByYear && Moment->Date.year >= 1965) ? art::SignalArt::Look::Lights : art::SignalArt::Look::Arms;
 		Art.clear = Now;
 		Out.clear();
-		art::PoseSignal(Art, FrameAt({Post.x, Post.y, Z}, Way * -1.0), Out);
+		if (const int32* B = BridgeOf.Find(Id); B && SignalBridges[*B].bFits)
+		{
+			Art.hanging = true;
+			art::PoseSignal(Art, art::OnBridge(SignalBridges[*B].Is, {Id, {P.x, P.y, Z}, {Way.x, Way.y, 0}}, 0.55), Out);
+		}
+		else art::PoseSignal(Art, FrameAt({Post.x, Post.y, Z}, Way * -1.0), Out);
 		for (const art::Placement& Q : Out) Loose.Add(Q);
 	}
 

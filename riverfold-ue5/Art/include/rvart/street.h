@@ -174,6 +174,10 @@ Piece PieceAt(int index);
 bool KeepsBare(int piece);
 /** How soon a piece may be left out far away: 0 never (walls, roof, foot), 1 seen in the outline (chimneys, dormers, trees), 2 on the walls, 3 small things in the garden. */
 int DetailOf(int index);
+/** Of those with DetailOf 1: small ones on something larger, less than about 3 pixels from 3.5 km away. They can go there, and nothing is left hanging in the air. */
+bool SmallFromAfar(int index);
+/** Lies on the ground, so its shadow would be hidden under it: slabs, paths, painted lines, furrows. */
+bool LiesFlat(int index);
 /** Kinds of trees on the maps, in the order of rv::TreeKind. */
 enum class Wild : uint8_t { Round, Tall, Pine, Bush, Willow, Spruce, Birch, Palm, Acacia, Cactus, Jungle, Lolly, Cone, End };
 /** The lamp that a town puts along its streets in a year. x points away from the road. */
