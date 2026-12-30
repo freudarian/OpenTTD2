@@ -13309,134 +13309,6 @@ en Inspect
 en All that the game knows about this, for makers
 # to
 
-# Game RvChecks
-en the camera on the bar
-# to
-en a small view of this place
-# to
-en the whole region
-# to
-en a place on the map
-# to
-en no place for the lines
-# to
-en The dragged ones
-# to
-en Game on the bar
-# to
-en the first translation
-# to
-en {1} MB in use
-# to
-en the key of the map
-# to
-en the other program gives turn {1}
-# to
-en the host has a world of its own
-# to
-en the password of the game
-# to
-en the button opens the game for others
-# to
-en hello host
-# to
-en the field of the chat
-# to
-en hello guest
-# to
-en a place on the land
-# to
-en the tab Players
-# to
-en the tab Play together
-# to
-en the guest begins in a world of its own
-# to
-en the address
-# to
-en the window asks for the password of the host {1}
-# to
-en a wrong password does not open the door, and the own world is still there
-# to
-en not right
-# to
-en the address again
-# to
-en it asks for the password again {1}
-# to
-en the right password brings the world of the host: {1}
-# to
-en the guest is in the world of the host {1}
-# to
-en Get them
-# to
-en the button starts a company for the guest
-# to
-en the place that the host showed
-# to
-en Land on the bar
-# to
-en after that long picture the guest is still in the game {1}
-# to
-en the host closed, and the window with the ways on opens by itself {1}
-# to
-en the guest goes on alone
-# to
-en the checks are done
-# to
-
-# Game RvCosts
-en no trees
-# to
-en trees without shadow
-# to
-en no grass
-# to
-en no things near the camera
-# to
-en no houses, industries, stations
-# to
-en the same, only the far squares
-# to
-en the same, without shadow
-# to
-en no roads and tracks
-# to
-en no clouds
-# to
-en clouds without shadow
-# to
-en no sun at all
-# to
-en no Lumen
-# to
-en the sun moves
-# to
-en the sun moves, 0.1 degree at a time
-# to
-en the sun moves, 0.25 degree at a time
-# to
-en sharpness 50
-# to
-en light one step lower
-# to
-en reflections one step lower
-# to
-en smooth edges one step lower
-# to
-en clouds and air one step lower
-# to
-en finish of the picture one step lower
-# to
-en shadows half as sharp
-# to
-en What costs what, test {1}. Milliseconds of the graphics card. A saving below {2} means nothing: so much differ the usual pictures.
-# to
-en as usual
-# to
-en the test is done
-# to
-
 # Game RvEnd
 en the static objects of the game go
 # to
@@ -13509,24 +13381,6 @@ en Place {1} is remembered
 en No place {1} yet
 # to
 
-# Game RvLineTest
-en an option in the list
-# to
-en FAILED: this step says to press a button, but not which: "{1}" (step {2})
-# to
-en said last: {1}
-# to
-en not on the screen: {1}
-# to
-en a window lies over it: {1}
-# to
-en no such button: {1}
-# to
-en covered by another window: {1}
-# to
-en not there: {1}
-# to
-
 # Game RvMakers
 en Riverfold, {1}
 # to
@@ -13555,48 +13409,6 @@ en Close the map (M)
 en a picture on a model cannot be unpacked
 # to
 en Cover
-# to
-
-# Game RvPairTest
-en the test took too long, it was at step {1}
-# to
-en the test took too long
-# to
-en the host opens its game for others {1}
-# to
-en the host is still playing when the guest has left and come back
-# to
-en the guest asks to join {1} {2}
-# to
-en the guest is in the world of the host after {1} s, as player {2}
-# to
-en the guest is in the world of the host: role {1}, "{2}"
-# to
-en the guest has a company of its own: number {1}
-# to
-en the guest has a company of its own
-# to
-en the guest stays in the game while it builds: "{1}"
-# to
-en leaving shows the menu, with the own game behind it
-# to
-en leaving brings the own world back, with company {1}
-# to
-en the guest asks to come back {1}
-# to
-en leaving brings the own world back: role {1}
-# to
-en the guest is back after {1} s, with company {2}
-# to
-en the guest is back: role {1}, "{2}"
-# to
-en the host closes, and the guest hears it after {1} s: "{2}"
-# to
-en the host closes, and the guest hears it
-# to
-en and the guest plays on in its own world
-# to
-en and the guest plays on in its own world: role {1}
 # to
 
 # Game RvPaper
@@ -13879,6 +13691,8 @@ en Click: a platform of {1} m beside this track
 en Click: a station of {1} m with {2} {3}. Hold and pull for another length
 # to
 en no depots
+# to
+en the test is done
 # to
 
 # Game RvWindows
