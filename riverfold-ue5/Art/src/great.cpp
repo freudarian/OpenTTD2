@@ -1,5 +1,7 @@
 // Riverfold: rules that put the great works of towns together, also while they are being built. This runs in the game, and is safe on any thread. See great.h.
 #include "rvart/great.h"
+#include "rvart/place.h"
+#include "rvart/wait.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -11,10 +13,11 @@ const V3 YELLOW = Rgb(0xF0AE2C);
 
 class Work {
 public:
-	explicit Work(const GreatArt &art) : a(art), world(WorldOf(art.clime, art.dry)), step(std::clamp(art.step, 0, GREAT_STEPS - 1)), done((GreatStage(art.step, art.part) % GREAT_PARTS + 1) / (GREAT_PARTS + 1.0)), r(art.seed * 7 + 311), W(art.width), D(art.depth) {}
+	explicit Work(const GreatArt &art) : a(art), world(WorldOf(art.clime, art.dry)), step(std::clamp(art.step, 0, GREAT_STEPS - 1)), done((GreatStage(std::max(0, art.step), art.part) % GREAT_PARTS + 1) / (GREAT_PARTS + 1.0)), r(art.seed * 7 + 311), W(art.width), D(art.depth) {}
 
 	SiteLook Run()
 	{
+		if (this->a.step < 0) { this->Wish(); return std::move(this->out); }
 		if (this->a.kind != Great::Park) this->Plot();
 		switch (this->a.kind) {
 			case Great::MarketHall: this->Market(); break;
@@ -22,7 +25,7 @@ public:
 			case Great::Stadium: this->Stadium(); break;
 			default: this->Park(); break;
 		}
-		if (this->step < Done) this->Yard();
+		if (this->step < Done) this->Yard(); else this->Add(piece::WORD_SIGN, GreatBoard(this->a), this->a.company);
 		return std::move(this->out);
 	}
 
@@ -51,7 +54,10 @@ private:
 	void Post(double x, double y) { this->Set(piece::STREET_LAMP, x, y); this->Lamp({x, y, 3.4 + (this->a.kind == Great::Park ? this->Land(x, y) : 0)}, 11); }
 	void Flag(const Frame &f, double scale, V3 tint)
 	{
-		if (this->step < Done) return;
+		if (this->step == Done) this->Colours(f, scale, tint);
+	}
+	void Colours(const Frame &f, double scale, V3 tint)
+	{
 		this->Add(piece::FLAG_POLE, f, PLAIN, PLAIN, scale);
 		this->out.moving.push_back({Mover::Way::Swing, {piece::FLAG, f.Moved({0, 0, 5.85 * scale}).Turned(this->r.In(-.6, .6)), scale, tint, PLAIN}, .22, .25, this->r.In(0, 9), 0});
 	}
@@ -211,6 +217,33 @@ private:
 		if (run > 0) this->Put(Walls, .5, piece::GRAND_STEPS, this->At(x1 - run + .1, 0, .04), {drop / 1.5, 2 * gate / 9.5, drop / 1.5});
 	}
 
+	/** Where a town would like to have it. */
+	void Wish()
+	{
+		const double x1 = this->D / 2 - .4, y1 = this->W / 2 - .4;
+		for (int side = 0; side < 4; side++) {
+			const double half = side % 2 ? x1 : y1, away = side % 2 ? y1 : x1, yaw = side * Pi / 2, c = std::cos(yaw), s = std::sin(yaw); const int n = static_cast<int>(std::lround(half / 1.5));
+			for (int i = 0; i < n; i++) {
+				const double u = (i + .5) * 2 * half / n - half, x = away * c - u * s, y = away * s + u * c;
+				const double low = this->Land(x + s * .75, y - c * .75), high = this->Land(x - s * .75, y + c * .75);
+				this->Add(piece::PARK_LINE, this->At(x, y, (low + high) / 2 + .05, yaw + Pi / 2).Tipped(-std::atan2(high - low, 1.5)), PLAIN, {.34, 5, 1});
+			}
+		}
+		this->Colours(this->OnLand(x1 - 1.5, 4), 1, this->Cloth(static_cast<int>(this->a.kind)));
+	}
+
+	/** What the player brought of the goods that the town asked for: a block at each side of the way in, that grows from the gate. */
+	void Brought()
+	{
+		for (int k = 0; k < 2; k++) {
+			const GreatGoods &g = this->a.goods[k]; if (!g.asked) continue;
+			WaitArt lane; lane.along = [&, k](double s) { return this->OnLand(this->D / 2 - 3.2 - s, 1.5 + (k ? 5.4 : -5.4), Pi / 2); };
+			lane.from = 0; lane.to = GREAT_HEAPS / 2 * 1.36; lane.goods = -.8; lane.goods2 = .8; lane.seed = this->a.seed + k;
+			const Waiting pile{g.look, g.colour, HeapsOf(g.share)};
+			for (const Placement &p : BuildWaiting(lane, std::span(&pile, 1))) this->out.still.push_back(p);
+		}
+	}
+
 	/** Everything that lies and stands around while it is being built. */
 	void Yard()
 	{
@@ -232,7 +265,9 @@ private:
 		/* What the player brings: heaps along the front, that grow in step 0 and are used up later. */
 		const int goods[] = {piece::STEEL_STACK, piece::PLANKS, piece::BRICK_PALLET, piece::STONES, piece::BRICK_PALLET, piece::PLANKS, piece::STEEL_STACK, piece::CEMENT_BAGS, piece::STONES, piece::BRICK_PALLET};
 		const double full = this->step == Goods ? this->done : this->step >= Roofs ? .35 : 1;
-		int i = 0; const double from = -y1 + 15, to = y1 - 3; const int n = std::max(4, static_cast<int>((to - from) / 5));
+		const bool asked = this->step == Goods && (this->a.goods[0].asked || this->a.goods[1].asked);
+		if (asked) this->Brought();
+		int i = 0; const double from = -y1 + 15, to = y1 - 3; const int n = asked ? 0 : std::max(4, static_cast<int>((to - from) / 5));
 		for (int k = 0; k < n; k++) {
 			const double y = from + (k + .5) * (to - from) / n; const int what = goods[i++ % 10]; const double turn = this->r.Around(.12);
 			if (std::abs(y - 1.5) < 7.5 || (k * 7 % n) >= full * n) continue;
@@ -244,12 +279,12 @@ private:
 		auto digger = [&](double x, double y, double yaw) { std::vector<Placement> all; PoseDigger(on(x, y, yaw), 3 + this->r.In(0, 5), 0, all); for (const Placement &p : all) this->out.still.push_back(p); };
 		auto work = [&](double x, double y, Doing doing) { this->out.crew.push_back({on(x, y, this->r.In(0, 6)), doing}); };
 		if (this->step <= Found) for (int k = 0; k < 4; k++) {
-			const double x = (k % 2 - .5) * this->D * .42, y = (k / 2 - .5) * this->W * .45;
+			const double x = (k % 2 - .5) * this->D * .42, y = (k / 2 - .5) * this->W * .45; if (asked && x > 0) continue;
 			this->Add(piece::EARTH_HEAP, on(x, y, k), PLAIN, PLAIN, this->step == Found ? 2.2 : 1.2);
 			if (this->step == Found && machines && k % 3 != 1) digger(x + 5, y + 1, this->r.In(0, 6)); else work(x + 3.4, y, Doing::Shovel);
 			work(x - 3, y + 2, k % 2 ? Doing::Point : Doing::Look);
 		}
-		for (int k = 0; k < 6; k++) work(x1 - 6 - this->r.Unit(), -y1 + 14 + k * (2 * y1 - 18) / 6, k % 3 == 0 ? Doing::Point : k % 3 == 1 ? Doing::Hammer : Doing::Look);
+		for (int k = 0; k < 6; k++) if (const double y = -y1 + 14 + k * (2 * y1 - 18) / 6; !asked || std::abs(std::abs(y - 1.5) - 5.4) > 2) work(x1 - 6 - this->r.Unit(), y, k % 3 == 0 ? Doing::Point : k % 3 == 1 ? Doing::Hammer : Doing::Look);
 		this->Add(piece::MIXER, on(x1 - 6.4, 9.5, Pi / 2), YELLOW);
 		/* A crane at the side, above everything. */
 		if (!park && this->step >= Bones && this->a.year >= 1905) {
@@ -282,7 +317,7 @@ private:
 		/* Stalls before it, below their own cloth, and goods from the country. */
 		const int n = static_cast<int>((y1 - 13) / 3.6);
 		for (double k : {-1.0, 1.0}) for (int i = 0; i < n; i++) { const double y = k * (13.4 + i * 3.6); this->Set(piece::STALL, x1 + 2.5, y, this->r.Around(.05), 1, this->Cloth(i + (k > 0 ? 1 : 0))); if (i % 2) this->Set(i % 4 == 1 ? piece::FRUIT_BOXES : piece::CRATES, x1 + 3.4, y + 1.8, this->r.In(0, 6)); }
-		for (double k : {-1.0, 1.0}) { this->Post(x1 + 4.2, k * 9.6); this->Set(piece::FLOWER_STAND, x1 + 3.6, k * 11.3); this->Set(piece::BENCH, x1 + 4.4, k * (y1 - 2)); this->Flag(this->At(x1 + 4.3, k * 7.6), 1.2, this->Cloth(k > 0 ? 0 : 2)); }
+		for (double k : {-1.0, 1.0}) { this->Post(x1 + 4.2, k * 9.6); this->Set(piece::FLOWER_STAND, x1 + 3.6, k * 11.3); this->Set(piece::BENCH, x1 + 4.4, k * (y1 - 2)); this->Flag(this->At(x1 + 4.3, k > 0 ? 7.6 : -12.4), 1.2, this->Cloth(k > 0 ? 0 : 2)); }
 	}
 	/** The floor of a building, that is poured in step 1 and seen until the roof is on. */
 	void Slabs(double x0, double x1, double y0, double y1)
@@ -396,6 +431,7 @@ private:
 		/* The gate, the pavilion, and the bridge over the narrow end of the lake. */
 		const double gx = this->D / 2 - 1.6;
 		if (this->There(Walls, .2)) this->Add(piece::GREAT_GATE + this->world, this->OnLand(gx, 0), this->Paint()); else this->Put(Bones, .3, piece::RAFTERS, this->At(gx, 0, this->Land(gx, 0), Pi / 2), {3, 1.5, 4.5});
+		taken.push_back({gx - 3, -5.2, 2}); // The board.
 		taken.push_back({gx, -4, 3}); taken.push_back({gx, 4, 3}); taken.push_back({px, py, 9.5});
 		double pz = -1e9; for (int i = 0; i < 8; i++) pz = std::max(pz, this->Land(px + 7 * std::cos(i * Pi / 4), py + 7 * std::sin(i * Pi / 4)));
 		const Frame pavilion = this->At(px, py, pz + .02, Pi / 4 + .02);
@@ -441,8 +477,14 @@ private:
 
 } // namespace
 
-int GreatStage(int step, double part) { return std::clamp(step, 0, GREAT_STEPS - 1) * GREAT_PARTS + (step >= GREAT_STEPS - 1 ? GREAT_PARTS - 1 : std::clamp(static_cast<int>(std::clamp(part, 0.0, 1.0) * GREAT_PARTS), 0, GREAT_PARTS - 1)); }
+int HeapsOf(double share) { return share > 0 ? std::clamp(static_cast<int>(std::lround(share * GREAT_HEAPS)), 1, GREAT_HEAPS) : 0; }
+int GreatStage(int step, double part) { return step < 0 ? -1 : std::clamp(step, 0, GREAT_STEPS - 1) * GREAT_PARTS + (step >= GREAT_STEPS - 1 ? GREAT_PARTS - 1 : std::clamp(static_cast<int>(std::clamp(part, 0.0, 1.0) * GREAT_PARTS), 0, GREAT_PARTS - 1)); }
 SiteLook BuildGreat(const GreatArt &art) { return Work(art).Run(); }
+Frame GreatBoard(const GreatArt &a)
+{
+	const bool park = a.kind == Great::Park; const double x = a.depth / 2 - (park ? 4.6 : 1.2), y = park ? -5.2 : -7.9; // Beside the steps to the street.
+	return a.frame.Moved({x, y, park && a.ground ? a.ground(x, y) : .03});
+}
 
 std::vector<Placement> SampleGreat(int which, Shape &body)
 {
@@ -462,7 +504,7 @@ std::vector<Placement> SampleGreat(int which, Shape &body)
 		a.ground = [=](double u, double v) { return up - (which == 200 ? 2.0 : .7) * u / x - .3 * v / y; };
 		body = Shape(); auto at = [&](double u, double v) { return V3{u, v, a.ground(u, v) - .06}; }; body.Quad(at(-150, -150), at(150, -150), at(150, 150), at(-150, 150), Made(Surface::Plain, 0x8FB55A, .95)); show(a);
 	} else if (which >= 100) { GreatArt a; a.kind = static_cast<Great>(std::clamp((which - 100) / 10, 0, 3)); fill(a, std::min(world, 4)); show(a); }
-	else if (one) { GreatArt a; a.kind = static_cast<Great>(std::clamp(which / 10 - 1, 0, 3)); fill(a, 0); a.step = std::min(world, 5); a.part = .6; show(a); }
+	else if (one) { GreatArt a; a.kind = static_cast<Great>(std::clamp(which / 10 - 1, 0, 3)); fill(a, 0); a.step = world == 9 ? GREAT_WISH : std::min(world, 5); a.part = .6; if (world == 8) { a.step = 0; a.goods = {GreatGoods{Goods::Stack, Rgb(0xC98A5A), 1, true}, GreatGoods{Goods::Logs, {1, 1, 1}, .5, true}}; } a.company = Rgb(0x2F6FA8); show(a); }
 	else {
 		constexpr double X[] = {0, 0, 0, -115}, Y[] = {0, 85, 145, 40};
 		for (int k = 0; k < 4; k++) { GreatArt a; a.kind = static_cast<Great>(k); fill(a, std::min(world, 4)); a.frame.o = {X[k] - a.depth / 2, Y[k], 0}; show(a); }

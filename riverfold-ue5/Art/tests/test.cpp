@@ -2098,6 +2098,18 @@ static void GreatWorks()
 		}
 		CHECK(same < 9, "great work %d in world %d grows in every stage: %d did not change it", kind, world, same);
 		CHECK(!BuildGreat(a).marks.empty(), "great work %d has lamps", kind);
+		/* The board stands free. */
+		const Frame board = GreatBoard(a);
+		for (const Placement &p : ready.still) if (const V3 d = p.frame.o - board.o; p.piece != piece::WORD_SIGN && p.piece < piece::GREAT_BAY && d.z > -.5 && d.z < 2) CHECK(std::abs(Dot(d, board.x)) > .6 || std::abs(Dot(d, board.y)) > 1.5, "great work %d in world %d, size %d: %s stands at the board", kind, world, size, PieceAt(p.piece).name.c_str());
+		/* A wish, and the goods that were asked for: they grow, one kind doesn't move the other, and nobody stands in them. */
+		GreatArt w = a; w.step = GREAT_WISH; const SiteLook wish = BuildGreat(w);
+		CHECK(GreatStage(GREAT_WISH, .5) == -1 && wish.still.size() > 40 && wish.moving.size() == 1 && wish.crew.empty(), "the wish for %d", kind);
+		for (int look = 1; look <= static_cast<int>(Goods::Safe); look++) {
+			w.step = 0; w.goods = {GreatGoods{static_cast<Goods>(look), {1, 1, 1}, 0, true}, GreatGoods{Goods::Crates, {1, 1, 1}, 0, true}};
+			const size_t none = BuildGreat(w).still.size(); w.goods[0].share = .4; const size_t some = BuildGreat(w).still.size(); w.goods[0].share = 1; const SiteLook full = BuildGreat(w);
+			CHECK(none < some && some < full.still.size(), "goods %d grow: %zu, %zu, %zu", look, none, some, full.still.size());
+			w.goods[1].share = 7; for (const Placement &p : BuildGreat(w).still) { const V3 d = p.frame.o - w.frame.o; CHECK(std::abs(Dot(d, w.frame.x)) < w.depth / 2 && std::abs(Dot(d, w.frame.y)) < w.width / 2, "goods %d lie outside the plot", look); }
+		}
 		/* Its walls stay on the plot as well, not only their middles. */
 		for (const Placement &p : BuildGreat(a).still) if ((p.piece >= piece::GREAT_BAY && p.piece < piece::GREAT_GROUND) || p.piece == piece::GREAT_LAKE) {
 			double far = 0; Corners(p, [&](V3 v) { const V3 d = v - a.frame.o; far = std::max({far, std::abs(Dot(d, a.frame.x)) - a.depth / 2, std::abs(Dot(d, a.frame.y)) - a.width / 2}); });
