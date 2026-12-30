@@ -1217,6 +1217,42 @@ void ARvWorld::BuildWater()
 	}
 }
 
+/** What differs between two layouts of the stations: their numbers, and the places of the platforms and yards that came, went or changed. */
+struct FRvStationsChanged { TSet<uint32> Stations; TArray<FBox2D> Places; };
+static FRvStationsChanged StationsChanged(const Layout* Old, const Layout* New)
+{
+	static const Layout Nothing;
+	const Layout &A = Old ? *Old : Nothing, &B = New ? *New : Nothing;
+	FRvStationsChanged Out;
+	auto SameLine = [](const std::vector<Vec2>& P, const std::vector<Vec2>& Q) { return std::equal(P.begin(), P.end(), Q.begin(), Q.end(), [](const Vec2& S, const Vec2& T) { return S.x == T.x && S.y == T.y; }); };
+	/* All that is kept of a slab and of a berth: see their Fields. */
+	auto SameSlab = [&](const Slab& P, const Slab& Q) {
+		return P.station == Q.station && P.left == Q.left && P.right == Q.right && P.width == Q.width && P.z == Q.z && P.hall == Q.hall && P.stairs == Q.stairs && P.bays == Q.bays && P.dock == Q.dock && P.shore == Q.shore
+			&& P.rig == Q.rig && P.field == Q.field && P.door == Q.door && P.door_way == Q.door_way && P.roof == Q.roof && P.cover == Q.cover && P.rails == Q.rails && SameLine(P.line, Q.line);
+	};
+	auto SameBerth = [&](const Berth& P, const Berth& Q) {
+		return P.station == Q.station && P.kind == Q.kind && P.edge == Q.edge && P.from == Q.from && P.to == Q.to && P.side == Q.side && P.yard == Q.yard && P.bay == Q.bay && P.rails == Q.rails && SameLine(P.line, Q.line);
+	};
+	auto Differ = [](const auto& P, const auto& Q, auto&& Same, auto&& Say) {
+		auto I = P.begin(); auto K = Q.begin();
+		while (I != P.end() || K != Q.end())
+		{
+			if (K == Q.end() || (I != P.end() && I->first < K->first)) { Say(I->first, I->second); ++I; }
+			else if (I == P.end() || K->first < I->first) { Say(K->first, K->second); ++K; }
+			else { if (!Same(I->second, K->second)) { Say(I->first, I->second); Say(K->first, K->second); } ++I; ++K; }
+		}
+	};
+	Differ(A.slabs, B.slabs, SameSlab, [&](uint32, const Slab& S) {
+		Out.Stations.Add(S.station);
+		FBox2D Box(ForceInit);
+		for (const Vec2& P : S.line) Box += FVector2D(P.x, P.y);
+		if (!S.line.empty()) Out.Places.Add(Box.ExpandBy(S.width));
+	});
+	Differ(A.berths, B.berths, SameBerth, [&](uint32, const Berth& S) { Out.Stations.Add(S.station); });
+	Differ(A.owners, B.owners, [](uint8 P, uint8 Q) { return P == Q; }, [&](uint32 Station, uint8) { Out.Stations.Add(Station); }); // Their colours.
+	return Out;
+}
+
 /** Finds what changed in the roads, tracks, houses and industries since the last time. */
 void ARvWorld::FollowNetwork()
 {
@@ -1389,11 +1425,39 @@ void ARvWorld::FollowNetwork()
 		if (Moment->Layout) for (const auto& [Id, S] : Moment->Layout->slabs) Slabs.FindOrAdd(LineCell(S.At(S.Length() / 2).XY())).Add(Id);
 		if (Moment->Rails) for (const auto& [Id, D] : Moment->Rails->depots) Depots.FindOrAdd(LineCell(D.p.XY())).Add(Id);
 		for (auto& [Key, C] : HomeCells) { if (C.Slabs.Num()) Slabs.FindOrAdd(Key); if (C.Depots.Num()) Depots.FindOrAdd(Key); }
-		if (Moment->Layout != ShownLayout) for (auto& [Key, List] : Slabs) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); C.Slabs = MoveTemp(List); C.Wanted++; }
+		if (Moment->Layout != ShownLayout)
+		{
+			const FRvStationsChanged Other = StationsChanged(ShownLayout.get(), Moment->Layout.get());
+			for (auto& [Key, List] : Slabs)
+			{
+				FRvHomeCell& C = HomeCells.FindOrAdd(Key);
+				bool bWant = bSendAll || C.Slabs != List;
+				/* Its own stations, for a footbridge or stands that belong together, and what was built right beside them. */
+				for (int32 i = 0; i < List.Num() && !bWant; i++) if (const auto S = Moment->Layout->slabs.find(List[i]); S != Moment->Layout->slabs.end()) bWant = Other.Stations.Contains(S->second.station);
+				const FVector2D Low = FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF;
+				const FBox2D Around(Low - FVector2D(60, 60), Low + FVector2D(LINES + 60, LINES + 60));
+				for (int32 i = 0; i < Other.Places.Num() && !bWant; i++) bWant = Around.Intersect(Other.Places[i]);
+				C.Slabs = MoveTemp(List);
+				if (bWant) C.Wanted++;
+			}
+		}
 		for (auto& [Key, List] : Depots) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Depots != List) { C.Depots = MoveTemp(List); C.Wanted++; } }
 		ShownLayout = Moment->Layout;
 		ShownRails = Moment->Rails;
 		Changes++;
+	}
+	/* The style and the colour of a station come a moment later than its platforms when another company builds it, and both can change. */
+	if (Moment->Infos != ShownInfos && Moment->Infos && Moment->Layout)
+	{
+		TSet<uint32> Other;
+		for (const FRvStationInfo& I : Moment->Infos->Stations)
+		{
+			const int32 Look = I.Company * 256 + I.Style;
+			int32& Was = StationLooks.FindOrAdd(I.Id, -1);
+			if (Was != Look) { Was = Look; Other.Add(I.Id); }
+		}
+		if (Other.Num()) for (auto& [Key, C] : HomeCells) for (const uint32 Id : C.Slabs) if (const auto S = Moment->Layout->slabs.find(Id); S != Moment->Layout->slabs.end() && Other.Contains(S->second.station)) { C.Wanted++; break; }
+		ShownInfos = Moment->Infos;
 	}
 	/* The fields of a farm change when it wakes up, and every industry then has more lamps on. */
 	if (Moment->Life) for (const SitePtr& S : *Moment->Sites)
