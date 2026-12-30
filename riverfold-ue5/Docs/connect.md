@@ -95,6 +95,8 @@ Guides: [keys.md](keys.md), [likes.md](likes.md) points 1, 5 and 6.
 
 ## 6. The whole evening: saved games and playing together
 
+**The part for one player was written on 2026-12-30 on claude/project-thread-0hgo8s, but never built in Unreal**: `RvEvening.h` (the game instance, set in `DefaultEngine.ini`), the menu, "Continue", new games, `Window::Saves` with pictures, F5, F9, saving by itself, the loading screen, and quitting. How it works: "In Unreal" in [loop.md](loop.md). New in the build: the wrapper `UiTongue.cpp` and the module `ImageCore`. Playing together still has to come: the company and the player are 1 until then.
+
 One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop.md](loop.md), with an example, a table of buttons and four small steps. After it: [together.md](together.md), [connection.md](connection.md). `World::Do` becomes `loop.Do`, `World::Step` becomes `loop.Update`, and `Make(world, ask)` becomes `loop.Make(ask)`, which also gives the windows about playing together and `Saves`. The own code for "Continue the last save", F5, F9, saving by itself and the list of ten saves goes away; the files and folders stay the same.
 
 1. `loop.Likes(taste)` at the start and after each `Act::taste`: how often it saves by itself, and how many it keeps.

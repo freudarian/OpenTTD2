@@ -932,7 +932,8 @@ void ARvWorld::WantSite(const FRvWish* Wish)
 	bAnswering = true;
 	AnsweredChanges = Changes;
 	UE::Tasks::Launch(TEXT("RvSite"), [Shared = Shared, Answers = Answers, Now = Moment, Wish = *Wish] {
-		if (!Shared->bStop) Answers->Enqueue(Think(*Shared, *Now, Wish));
+		const FRvReading May(*Shared);
+			if (May) Answers->Enqueue(Think(*Shared, *Now, Wish));
 	}, UE::Tasks::ETaskPriority::High);
 }
 

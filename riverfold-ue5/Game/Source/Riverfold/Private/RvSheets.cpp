@@ -136,6 +136,7 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 /** Everything that a click does, in the order of Docs/windows.md. */
 void ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 {
+	if (Act.run) World->Loop(); // Waits for the step: what runs here can be about the GameLoop itself.
 	if (Act.run) if (const std::string Wrong = Act.run(); !Wrong.empty()) { Tell(Words(Wrong), false); return; }
 	bool bOk = true;
 	FString Told;
@@ -170,6 +171,7 @@ void ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		GRvTaste = *Act.taste; GRvTaste.mine = Mine;
 		for (int32 i = 0; i < 5; i++) GRvLoud[i + 1] = GRvTaste.loud[i];
 		RvKeepLoud(true);
+		World->Loop().Likes(GRvTaste);
 	}
 	rvui::Carry(RvJukebox(), Act);
 	if (Act.open_music) FPlatformProcess::ExploreFolder(RvOwnMusic()->Folder().c_str());
@@ -472,8 +474,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 					if (C.picture)
 					{
 						/* The picture of a page of the story: as wide as the window, but never higher than a part of the screen. */
-						/* The window of saved games has pictures of its own: those come from the GameLoop, group 6. */
-						if (UTexture2D* Picture = Pane.Ask.window == rvui::Window::Saves ? nullptr : StoryPicture(*P.World, uint32(C.key)))
+						if (UTexture2D* Picture = Pane.Ask.window == rvui::Window::Saves ? SavePicture(*P.World, C.key) : StoryPicture(*P.World, uint32(C.key)))
 						{
 							const float Pw = FMath::Max(1.f, Picture->GetSurfaceWidth()), Ph = FMath::Max(1.f, Picture->GetSurfaceHeight());
 							const float Scale = FMath::Min((Right - X) / Pw, 420 * S / Ph);

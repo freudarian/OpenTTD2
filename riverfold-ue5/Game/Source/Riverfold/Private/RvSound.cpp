@@ -186,8 +186,8 @@ void ARvWorld::PlayMusic(float Real)
 	auto Say = [&](const TCHAR* What) { UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s"), Seconds, What); };
 	if (Try == 1)
 	{
-		if (At(200)) { Pace = 0; Say(TEXT("the game is paused")); }
-		if (At(260)) { Pace = 4; Say(TEXT("the game runs at its top speed")); }
+		if (At(200)) { SetPace(0); Say(TEXT("the game is paused")); }
+		if (At(260)) { SetPace(4); Say(TEXT("the game runs at its top speed")); }
 		if (At(450) || At(480)) { Box.Skip(); Say(TEXT("the next song is asked for")); }
 	}
 	if (Try == 2)

@@ -13,6 +13,7 @@
 #include "RvPlayer.generated.h"
 
 class ARvWorld;
+namespace rvui { class GameLoop; }
 class UCameraComponent;
 struct FRvMap;
 struct FRvKeys;
@@ -21,7 +22,7 @@ struct FRvKeys;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show };
+enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show };
 /** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
 enum ERvSheet { RvNoSheet, RvGame, RvNew };
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
@@ -33,6 +34,7 @@ FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the pl
 FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
+struct FRvPng { uint64 Key = 0; uint32 Sum = 0; double At = -1; }; ///< Which PNG a texture was made from.
 struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; };
 
 UCLASS()
@@ -126,9 +128,10 @@ public:
 	int32 Sheet = RvNoSheet;
 	FRvNewGame Fresh;   ///< What is chosen in the window for a new game.
 	bool bMusic = false; ///< The small music player is open.
-	bool bUntouched = true; ///< The main menu has been open since this world came: nothing has changed in it.
 	FString SongShown; double SongUntil = 0; ///< The song that has just begun, for a small line in the corner.
-	bool bMenu = false; ///< The main menu lies over the world.
+	bool bMenu = false; ///< The main menu lies over the world, and no window lies over the menu. Made new in each frame.
+	void TakeEvening();
+	void PoseThen(TFunction<void(rvui::GameLoop&)> Then);
 	void OpenSheet(int32 New);
 	/** Opens a window of the library Ui from a bar or from a click in the picture. Toggle: when it is open already, it closes. */
 	void ShowUi(rvui::Window Which, uint32 About = 0, uint8 Kind = 0, bool bToggle = false);
@@ -180,7 +183,6 @@ private:
 	void FinishTest();
 	void PlaceCamera(float Delta);
 	void FindPlaces();
-	const TCHAR* QuickName() const { return bTest ? TEXT("test") : TEXT("quick"); }
 	void UseTool(float Delta, const FVector& Start, const FVector& Direction);
 	void ChooseTool(int32 NewTool);
 	void UseRails(const FVector2D& At);
@@ -241,8 +243,7 @@ private:
 	FVector OldFocus = FVector::ZeroVector, Spot = FVector::ZeroVector;
 	FString KeyReport;
 	FVector2D Building = FVector2D::ZeroVector, Shaping = FVector2D::ZeroVector; ///< Free land for the tests.
-	double SinceSave = 0;
-	int32 Saves = 0, OldTrains = 0;
+	int32 OldTrains = 0;
 	int32 OldCount = 0, LastTurn = -1, TestBuilt = 0;
 	TArray<FRvFrame> Frames;
 };
@@ -272,9 +273,10 @@ private:
 	class UTexture2D* FacePicture(const rvui::Face& Face, bool bSmall);
 	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
 	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
-	uint32 StoryPage = 0, StorySum = 0;
-	double StoryAt = -1;
+	UPROPERTY() TObjectPtr<class UTexture2D> SaveTexture;
+	FRvPng StoryPng, SavePng;
 	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
+	class UTexture2D* SavePicture(ARvWorld& World, uint64 Key);
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawMusic(ARvPlayer& P, float S);
 	void DrawPaper(ARvPlayer& P, float S);

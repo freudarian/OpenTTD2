@@ -257,11 +257,11 @@ void ARvPlayer::DoDeed(Deed D)
 			}
 			return;
 
-		case Deed::Pause: World->Pace = World->Pace > 0 ? 0 : 1; return;
-		case Deed::Faster: World->Pace = World->Pace >= 2 ? 4 : World->Pace >= 1 ? 2 : 1; return;
-		case Deed::Slower: World->Pace = World->Pace > 2 ? 2 : 1; return;
-		case Deed::Save: if (World->Save(QuickName())) Tell(TEXT("Saving..."), true); else Tell(TEXT("The test region cannot be saved"), false); return;
-		case Deed::Load: if (!ARvWorld::Load(this, QuickName())) Tell(TEXT("There is no saved game yet. ") + RvWithKey(TEXT("Save one first"), Deed::Save), false); return;
+		case Deed::Pause: World->SetPace(World->Pace() > 0 ? 0 : 1); return;
+		case Deed::Faster: World->SetPace(World->Pace() >= 2 ? 4 : World->Pace() >= 1 ? 2 : 1); return;
+		case Deed::Slower: World->SetPace(World->Pace() > 2 ? 2 : 1); return;
+		case Deed::Save: PoseThen([](rvui::GameLoop& Game) { Game.QuickSave(); }); return;
+		case Deed::Load: World->Loop().QuickLoad(); return;
 
 		/* Not in the game yet: photos (group 7) and talking with others (group 6). */
 		case Deed::Picture: case Deed::Chat: return;

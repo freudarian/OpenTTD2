@@ -485,7 +485,7 @@ void ARvPlayer::ShootMap(float Delta)
 			if (Why.IsEmpty()) World->Do(rv::TrainCommand{rv::RunTrain{StageTrain[0], true}});
 			World->Hurry(4000);
 		}
-		World->Pace = 4;
+		World->SetPace(4);
 		ShowMap(true);
 		M.Ask.tab = Shot < 8 ? Shot : 0;
 		M.bNewSheet = true;

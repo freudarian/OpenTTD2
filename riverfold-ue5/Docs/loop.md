@@ -54,6 +54,18 @@ if (loop.MayClose()) CloseTheProgram();
 
 All calls are on one thread at a time. That may be a worker: where the game now makes `World::Step` beside a frame, call `Update` there, and give commands and buttons before it starts or after it is done. `Setup::parallel` is also used by the thread that loads, so it must allow two callers. Keep no pointer to `Now()` from one frame to the next.
 
+A picture that reads the land on threads of its own must know in time that the world goes:
+
+- `loop.Steady()`: the next `Update` cannot bring another world. Only then, and when it is not `Still()`, may `Update` run beside the picture. Otherwise call it on the thread of the picture.
+- `loop.together.leaving`: called just before the world goes, while it still exists. Stop or wait for everybody who reads it, and forget it. After it `Number()` changes.
+- `loop.together.answered(number, result)`: for a guest, what became of the command with the number that `Do` gave.
+
+`TestBeside` in `Ui/tests/evening.cpp` does all this with three threads.
+
+## In Unreal
+
+Written on 2026-12-30, never built. `URvEvening` (`RvEvening.h`), the game instance, holds the `GameLoop` as long as the program runs. `ARvWorld` belongs to one level and only looks at its world. When the world goes, `ARvWorld` lets go of it, and when the next one is there it opens the level again. Everybody else reaches the loop through `ARvWorld::Loop()`, which first waits for the step that is under way, or reads `URvEvening::Now`, a copy that never waits.
+
 ## Taking it over in small steps
 
 The order for a game that has its own loop:
@@ -67,4 +79,4 @@ The files stay where they are: the same folder, the end `.riverfold`, and the na
 
 ## Tested
 
-`Ui/tests/evening.cpp` clicks through whole evenings without pictures: three evenings alone, with a damaged file and a full disk; two players over a real line inside one computer, with a password, a guest who leaves and comes back, and a host who quits; games with other add-ons one after the other; the window for saved games; and somebody who clicks on everything in any order. Not tried: inside Unreal.
+`Ui/tests/evening.cpp` clicks through whole evenings without pictures: three evenings alone, with a damaged file and a full disk; two players over a real line inside one computer, with a password, a guest who leaves and comes back, and a host who quits; games with other add-ons one after the other; the window for saved games; steps beside a picture that reads the land all the time; and somebody who clicks on everything in any order. Not tried: inside Unreal.

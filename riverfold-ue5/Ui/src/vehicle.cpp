@@ -159,7 +159,7 @@ static void Aboard(const World &w, const Ask &ask, Kind kind, const Unit &u, She
 		const auto &[x, amount] = list[size_t(i)];
 		Row r;
 		r.key = uint64_t(i) + 1;
-		Cell what = Say(Count(amount) + " " + SpecOf(x.cargo).name);
+		Cell what = Say(CargoText(amount, x.cargo));
 		what.icon = IconOf(x.cargo);
 		auto cell = [&](const Party &party, uint32_t stop, const char *none) {
 			const std::string who = party.type == Party::Type::None ? "" : e.NameOf(party, here), at = station(stop);

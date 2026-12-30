@@ -91,7 +91,7 @@ endforeach()
 add_executable(evening tests/evening.cpp)
 target_link_libraries(evening PRIVATE rvui Threads::Threads)
 target_compile_definitions(evening PRIVATE ICONS="${RVUI_ICONS}" EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/..")
-foreach(part alone together addons saves wild1 wild2 wild3)
+foreach(part alone together addons saves beside wild1 wild2 wild3)
     add_test(NAME ui_evening_${part} COMMAND evening ${part})
 endforeach()
 # What the player likes: orders, mouse, style of texts, places of windows.
