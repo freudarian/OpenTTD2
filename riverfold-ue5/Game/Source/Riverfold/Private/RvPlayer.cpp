@@ -150,7 +150,7 @@ void ARvPlayer::Play(float Delta)
 	auto Hit = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->WasInputKeyJustPressed(K); };
 	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); HoldBench(Delta); }
 	TakeEvening();
-	if (!GRvSong.IsEmpty()) { SongShown = GRvSong; SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
+	if (!GRvSong.IsEmpty()) { SongShown = RvAsIs(GRvSong); SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
 	if (!bMenu) WatchWorld();
 	if (bAway) { PlaceCamera(Delta); return; }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
@@ -1528,6 +1528,9 @@ const ARvHud::FBarLook& ARvHud::BarLook(int32 Scene, int32 Press, bool bSmall, f
 	const auto Is = BarMaking.find(Key);
 	if (Is == BarMaking.end())
 	{
+		/* While the edge of the window is pulled each frame has another size. Pictures that are ready and that nobody took are of a size that is gone. */
+		if (BarMaking.size() >= 120) for (auto Old = BarMaking.begin(); Old != BarMaking.end();) if (Old->second.IsReady()) Old = BarMaking.erase(Old); else ++Old;
+		if (BarMaking.size() >= 120) { static const FBarLook Later; return Later; }
 		BarMaking.emplace(Key, Async(EAsyncExecution::ThreadPool, [Scene, Press, bSmall, Unit, Mood = GRvTaste.dark ? art::Mood::Evening : art::Mood::Day]() -> TSharedPtr<FBarMade> {
 			auto Out = MakeShared<FBarMade>();
 			FBarLook& Look = Out->Look;
@@ -1768,8 +1771,13 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 #include "RvCredits.inl"
 		};
 		const int32 Tunes = int32(Songs().size());
-		const float Wide = 1010 * S, High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 28) * S, X = (Canvas->ClipX - Wide) / 2, Y = (Canvas->ClipY - High) / 2;
+		float Longest = 0, Tall = 0; // As wide as the longest line, so that every name is there as a whole.
+		for (const TCHAR* Name : Names) { float W = 0; GetTextSize(Name, W, Tall, Font, S); Longest = FMath::Max(Longest, W); }
+		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 28) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
 		PaperBox(X, Y, Wide, High);
+		P->Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Wide, Y + High)), ERvAct::Ui, -1000000 - RV_PANES}); // A click here is not for what lies below.
+		float Shut = X + Wide - 32 * S;
+		Button(*P, TEXT("x"), Shut, Y + 8 * S, S, ERvAct::Menu, 13, false, true);
 		WriteText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
 		WriteText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) WriteText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);

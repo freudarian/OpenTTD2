@@ -401,7 +401,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	if (bPulls)
 	{
 		const rvui::Hit* Hit = P.UiSlideHit >= 0 && P.UiSlideHit < int32(Page.hits.size()) ? &Page.hits[P.UiSlideHit] : nullptr;
-		if (!Hit || (Hit->what != rvui::Hit::What::Slide && Hit->what != rvui::Hit::What::Pan)) P.UiSlides = -1;
+		if (!Hit || (Hit->what != rvui::Hit::What::Slide && Hit->what != rvui::Hit::What::Pan) || Hit->id != P.UiSlideId || Hit->row != P.UiSlideRow) P.UiSlides = -1; // The window changed: another bar lies there now.
 		else if (Hit->what == rvui::Hit::What::Pan) { Pane.Scroll = Page.PanTo(*Hit, Here.Y); if (!bDown) P.UiSlides = -1; }
 		else if (Hit->button)
 		{
@@ -414,7 +414,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	else if (bFree && !bCovered && bDown && !P.bUiHeld && Key.Hover >= 0 && Page.hits[Key.Hover].enabled)
 	{
 		const rvui::Hit& Hit = Page.hits[Key.Hover];
-		if (Hit.what == rvui::Hit::What::Slide || Hit.what == rvui::Hit::What::Pan) { P.UiSlides = Slot; P.UiSlideHit = Key.Hover; P.UiSlideNumber = Hit.what == rvui::Hit::What::Slide ? Page.SlideTo(Hit, Here.X) - 1 : 0; } // Another number than now: the next frame does it.
+		if (Hit.what == rvui::Hit::What::Slide || Hit.what == rvui::Hit::What::Pan) { P.UiSlides = Slot; P.UiSlideHit = Key.Hover; P.UiSlideId = Hit.id; P.UiSlideRow = Hit.row; P.UiSlideNumber = Hit.what == rvui::Hit::What::Slide ? Page.SlideTo(Hit, Here.X) - 1 : 0; } // Another number than now: the next frame does it.
 	}
 
 	/* Where the mouse finds what. The last one that fits counts, as in the page. */

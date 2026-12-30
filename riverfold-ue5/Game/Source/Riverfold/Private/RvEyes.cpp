@@ -87,6 +87,7 @@ struct FRvEyes
 	/* Pictures. */
 	bool bPhoto = false;                     ///< The window for photos is open.
 	rvui::Photo Photo;
+	TSet<FString> Names;                     ///< Of all pictures since the start.
 	struct FPicture { rvui::Shoot What; int32 Frames = 0; bool bTaken = false; double Waited = 0, Shape = 0; FString File; };
 	TOptional<FPicture> Picture;
 	FDelegateHandle Taken;
@@ -385,9 +386,10 @@ void ARvHud::DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FB
 static FString PictureFolder() { return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Pictures")); }
 
 /** A name that is not there yet, with the town that is nearest. */
-static FString FreeName(const std::string& What, int32 Day)
+static FString FreeName(FRvEyes& E, const std::string& What, int32 Day)
 {
-	for (int32 i = 1; i < 10000; i++) if (const FString File = PictureFolder() / Words(rvui::PictureName(What, Day, i)); !IFileManager::Get().FileExists(*File)) return File;
+	/* A picture of a moment ago can still be on its way to the disk. */
+	for (int32 i = 1; i < 10000; i++) if (const FString File = PictureFolder() / Words(rvui::PictureName(What, Day, i)); !E.Names.Contains(File) && !IFileManager::Get().FileExists(*File)) { E.Names.Add(File); return File; }
 	return PictureFolder() / TEXT("Riverfold.png");
 }
 
@@ -445,7 +447,7 @@ void ARvPlayer::TakePicture(const rvui::Shoot& What)
 		Whole.Tiles = rvui::TilesOf(Half, Whole.Metres, TILE);
 		for (const rvui::Tile& T : Whole.Tiles) { Whole.Wide = FMath::Max(Whole.Wide, T.x + T.wide); Whole.High = FMath::Max(Whole.High, T.y + T.tall); }
 		Whole.Points.SetNumUninitialized(int64(Whole.Wide) * Whole.High);
-		Whole.File = FreeName("map", Now.Day);
+		Whole.File = FreeName(E, "map", Now.Day);
 		Travel(false);
 		E.Along.Reset();
 		E.bLetGo = true;
@@ -458,7 +460,7 @@ void ARvPlayer::TakePicture(const rvui::Shoot& What)
 	FRvEyes::FPicture New;
 	New.What = What;
 	New.Shape = What.what == rvui::Shoot::What::Clean && E.bPhoto ? E.Photo.Shape() : 0;
-	New.File = FreeName(Near, Now.Day);
+	New.File = FreeName(E, Near, Now.Day);
 	E.Picture = MoveTemp(New);
 }
 

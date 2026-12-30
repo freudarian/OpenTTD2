@@ -155,6 +155,8 @@ public:
 	FVector2D UiGrip = FVector2D::ZeroVector;
 	bool bUiHeld = false;                    ///< The left button was down in the last frame.
 	int32 UiSlides = -1, UiSlideHit = -1;    ///< The window with the bar that is being pulled, and which place of its page. A scroll bar too.
+	int32 UiSlideId = 0;                     ///< Which bar that was.
+	uint64 UiSlideRow = 0;
 	int64 UiSlideNumber = 0;
 	TOptional<FUiAct> UiSlid;                ///< The bar has a new value. The next step of the player does it.
 	bool bUiSlidLast = false;                ///< Let go: now also what costs money.

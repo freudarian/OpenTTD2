@@ -12806,8 +12806,6 @@ en All saved games
 # to
 en {1} saves quickly and {2} brings that one back.
 # to
-en Music: {1}
-# to
 en Close the player. The music goes on
 # to
 en Mute: no music for a moment

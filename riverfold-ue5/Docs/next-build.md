@@ -153,6 +153,11 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
    - Compiler: the risky files are `RvOwn.cpp` (buffers of a mesh, `VorbisAudioInfo.h`) and the lines about Vorbis in `Riverfold.Build.cs`. If only those lines fail, take them away: the game then plays `.wav` only.
    - Two programs: the host with the toy box, the guest without it (take it out of the folder of the second copy). The guest first sees the usual cottages. At "Play together" it can get the files, and then the cottages change.
 
+8. **From high up** ([high.md](high.md), joined from the models thread at eea31ef7): zoom out slowly over a wood from 300 m to 5 km, and measure the speed at 1, 3 and 10 km. `RvMakeAssets` for all materials. `-RvTreeSquares` is the old way.
+9. **The screen and typing** (joined from the vehicles thread at 53b639829): rows 13 to 15 of [connect.md](connect.md). When nothing can be typed, look first at `GameViewportClientClassName` in `DefaultEngine.ini`.
+10. **Credits** have a button now, in the main menu beside "Language" and in the window "Game" beside the music. Before, only F8 opened them. Every name must be there as a whole.
+11. **Two pictures shortly after each other** with the camera window, four times as large: both must be in the folder. Before, the second one took the name of the first.
+
 ## Hitches and memory
 
 The code of the game was read once for work that holds up the picture, and for what only grows. Repaired, each in a commit that can be taken alone:
