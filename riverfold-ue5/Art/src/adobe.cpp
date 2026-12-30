@@ -16,6 +16,16 @@ bool HasAdobe(Town kind)
 
 namespace {
 
+/** Two closed parts of a wooden wall beside each other are one piece: its boards run along the wall. Only when the last piece is such a part. */
+bool Wider(std::vector<Placement> &all, double w)
+{
+	if (all.empty() || all.back().piece != piece::HUT_BLANK || all.back().stretch.y + w / HUT_BAY > 2.95) return false;
+	Placement &last = all.back();
+	last.frame.o = last.frame.o + last.frame.y * (w / 2);
+	last.stretch.y += w / HUT_BAY;
+	return true;
+}
+
 constexpr V3 WHITE{1, 1, 1};
 template <size_t N> V3 Pick(const uint32_t (&all)[N], Random &r) { return Rgb(all[r.Below(static_cast<int>(N))]); }
 constexpr uint32_t WALLS[] = {0xF6EBD4, 0xEAD2A6, 0xE2BC90, 0xF7F2E6, 0xE8C2A6, 0xDDB183}, WOODS[] = {0x2F7F9A, 0x2F6B5E, 0x7A4F32, 0x4F7FA8, 0x8A5A3A}, CLOTHS[] = {0xC9583C, 0x2F7F8A, 0xE0A63A, 0x7A4A8A, 0x4E7F5A};
@@ -171,6 +181,7 @@ TownLook BuildHut(const TownArt &a)
 				int what = !shut && r.Chance(side == 0 ? .85 : side == 2 ? .55 : .5) ? piece::HUT_WINDOW : piece::HUT_BLANK;
 				if (side == 0 && floor == 0) what = i == door ? piece::HUT_DOOR : shop ? piece::HUT_SHOP : what;
 				else if (side == 0 && i == door && deck > 0) what = piece::HUT_DOOR;
+				if (what == piece::HUT_BLANK && i > 0 && Wider(out.still, w)) continue;
 				add(what, at + along * ((i + .5) * w - whole / 2), yaw, wall, {1, w / HUT_BAY, 1});
 			}
 		}
@@ -276,6 +287,7 @@ void Hall::Box(double x0, double x1, double y0, double y1, double z, int floors,
 			const Frame f = this->At(at + along * ((i + .5) * w - length / 2) + V3{0, 0, floor * this->storey}, yaw);
 			if (this->wood && what == Gate) { this->Add(piece::WOOD_GATE, f, this->wall, {1, w / BAY_WIDE, HUT_FLOOR / STOREY}); continue; }
 			constexpr int HUT[] = {piece::HUT_BLANK, piece::HUT_WINDOW, piece::HUT_DOOR, piece::HUT_SHOP, piece::HUT_DOOR, piece::HUT_WINDOW}, MUD[] = {piece::ADOBE_BLANK, piece::ADOBE_WINDOW, piece::ADOBE_DOOR, piece::ADOBE_SHOP, piece::ADOBE_GATE, piece::ADOBE_SCREEN};
+			if (this->wood && what == Blank && i > 0 && Wider(this->out.still, w)) continue;
 			this->Add(this->wood ? HUT[what] : MUD[what], f, this->wall, {1, k, 1});
 		}
 		const V3 corner = at + along * (whole / 2);
