@@ -377,6 +377,13 @@ std::vector<Plan> MakePlans()
 
 } // namespace
 
+bool KeepsBare(int i)
+{
+	using namespace piece;
+	return (i >= COW && i <= HEN) || i == LUGGAGE || i == DUCK || i == GULL || (i >= WAITER_A && i <= WAITER_D) || (i >= BODY_GENT && i <= BUTTERFLY) || (i >= SHEEP && i <= PIG) || (i >= SAIL_LEFT && i <= SAIL_RIGHT) || i == ROWER || i == OAR || i == SWAN_BOAT || i == ANGLER || i == GREY_HERON || i == FISH ||
+		(i >= HAMMER && i <= HAND_FLAG) || i == CONFETTO || (i >= LOAD_BOX && i <= STRONG_BOX) || i == LOAD_PIG;
+}
+
 Piece PieceAt(int i)
 {
 	static const char *const BODY[] = {"Gable", "Cottage", "Merchant", "Shop", "Corner", "Station", "Farm", "Row", "Inn", "Chapel", "Church", "School", "Villa", "Twin", "Workshop", "Cabin", "Loft", "Lodge", "ToyCake", "ToyBlocks", "ToyTower"}, *const FINISH[] = {"Plaster", "Brick", "Timber", "Boards", "Stone", "Log", "Block", "Cake"}, *const COVER[] = {"Pantile", "Slate"};

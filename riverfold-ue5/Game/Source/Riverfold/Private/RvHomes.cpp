@@ -159,10 +159,10 @@ void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin)
 	}
 }
 
-bool RvFarTowns()
+bool RvFar(int32 Piece)
 {
-	static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("RvFarTowns"));
-	return bOn;
+	static const bool bTowns = FParse::Param(FCommandLine::Get(), TEXT("RvFarTowns")), bWorks = FParse::Param(FCommandLine::Get(), TEXT("RvFarWorks"));
+	return (bTowns || bWorks) && art::HasFar(Piece) && (art::InTown(Piece) ? bTowns : bWorks);
 }
 
 bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
@@ -223,11 +223,11 @@ struct FBuilder
 	static constexpr uint8 NOTHING_SEEN = 7;
 	static bool IsTree(int32 Piece) { return (Piece >= art::piece::OAK && Piece <= art::piece::GORSE) || (Piece >= art::piece::BEECH && Piece <= art::piece::BARE_SPRUCE); }
 
-	std::vector<art::Placement> Town; ///< What has a simple shape for far away, with -RvFarTowns.
+	std::vector<art::Placement> Town; ///< What has a simple shape for far away, with -RvFarTowns or -RvFarWorks.
 
 	void Add(const art::Placement& P)
 	{
-		if (RvFarTowns() && art::HasFar(P.piece)) Town.push_back(P);
+		if (RvFar(P.piece)) Town.push_back(P);
 		const uint8 Thing = Is == uint8(rvui::Thing::Houses) && IsTree(P.piece) ? uint8(rvui::Thing::Trees) : Is; // Trees in gardens are trees.
 		Out.Things[P.piece] |= 1 << Thing;
 		Out.Where[P.piece].Add(PlaceOf(P));

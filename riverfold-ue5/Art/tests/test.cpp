@@ -1668,7 +1668,7 @@ static void Shores()
 		for (size_t i = 0; i + 2 < strip.triangles.size(); i += 3) {
 			const ShorePoint &p = strip.points[strip.triangles[i]], &q = strip.points[strip.triangles[i + 1]], &w = strip.points[strip.triangles[i + 2]];
 			const V3 u = q.at - p.at, v = w.at - p.at; CHECK(u.x * v.y - u.y * v.x >= 0, "A strip lies upside down");
-			for (double t : {0.0, 3.3, 900.0}) { const ShoreLook l = ShoreAt(p, t); CHECK(l.opacity >= 0 && l.opacity <= 1 && l.rough >= 0 && l.rough <= 1 && std::isfinite(l.colour.x) && (p.there > 0 || l.opacity == 0), "A strange look of the shore"); }
+			for (double t : {0.0, 3.3, 900.0}) for (double white : {0.0, .6, 1.0}) { const ShoreLook l = ShoreAt(p, t, white); CHECK(l.opacity >= 0 && l.opacity <= 1 && l.rough >= 0 && l.rough <= 1 && std::isfinite(l.colour.x) && (p.there > 0 || l.opacity == 0), "A strange look of the shore"); }
 		}
 		b.taken = [](double, double) { return true; };
 		CHECK(BuildBank(b).empty(), "Something stands where the game has built");

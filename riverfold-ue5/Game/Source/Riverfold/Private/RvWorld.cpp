@@ -1176,7 +1176,7 @@ void ARvWorld::UpdateHomes()
 			const int32 k = C.Next;
 			FRvHomeCell::FPart* Part = C.Parts.Find(k);
 			const TArray<FTransform>& Where = C.Content.Where[k];
-			if (Levels[k] > C.Level || Where.IsEmpty() || (C.Level == 1 && C.Content.Far && art::HasFar(k)))
+			if (Levels[k] > C.Level || Where.IsEmpty() || (C.Level == 1 && C.Content.Far && RvFar(k)))
 			{
 				if (!Part) continue;
 				Part->Component->ClearInstances();
