@@ -723,7 +723,7 @@ void Ships::Watch(Scene &scene)
 		else if (s.aim == Aim::Dock && !this->seen->berths.contains(s.goal)) this->Forget(s);
 		else if (s.aim == Aim::None && s.phase == Phase::Anchored) s.searched = -100000;
 	}
-	for (auto &[id, l] : this->lists) { this->SyncLine(id, scene); this->TellOrders(l, scene); }
+	this->SyncAll(scene);
 }
 
 void Ships::Step(Scene &scene)

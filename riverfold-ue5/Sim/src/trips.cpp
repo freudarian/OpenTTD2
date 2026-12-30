@@ -42,6 +42,21 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 	if (o->kind != OrderKind::Station) return out;
 	const StopKind kind = StopFor(v);
 	std::set<uint32_t> yards;
+	/* How many others are on their way to each stop of this station: counted once, and only when it matters. */
+	std::vector<std::pair<uint32_t, int>> going; // In order of number.
+	bool counted = false;
+	auto comes = [&](uint32_t berth) -> int & {
+		static thread_local int none;
+		auto g = std::lower_bound(going.begin(), going.end(), berth, [](const auto &a, uint32_t id) { return a.first < id; });
+		none = 0;
+		return g != going.end() && g->first == berth ? g->second : none;
+	};
+	auto count = [&] {
+		if (counted) return;
+		counted = true;
+		for (auto &[id, b] : scene.stations.Plan()->berths) if (b.station == o->target || b.yard) going.push_back({id, 0});
+		for (auto &[other, x] : this->vehicles) if (x.aim == Aim::Berth && other != v.id) comes(x.goal)++;
+	};
 	for (auto &[id, b] : scene.stations.Plan()->berths) {
 		if (b.station != o->target || b.kind != kind || (o->berth && id != o->berth) || !this->lanes->Of(b.edge)) continue;
 		if (b.yard) {
@@ -49,7 +64,8 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 			const Way way = BaySide(*this->lanes, b);
 			if (tram != b.rails || !this->lanes->LanesOf(way) || !yards.insert(b.yard).second) continue;
 			int busy = 1 - (o->berth ? 1 : int(rv::ItemOf(scene.stations.Plan()->slabs, b.yard).bays));
-			for (auto &[other, x] : this->vehicles) if (other != v.id && x.aim == Aim::Berth) if (auto g = scene.stations.Plan()->berths.find(x.goal); g != scene.stations.Plan()->berths.end() && g->second.yard == b.yard) busy++;
+			count();
+			for (auto &[other, n] : going) if (n && rv::ItemOf(scene.stations.Plan()->berths, other).yard == b.yard) busy += n;
 			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, BayEntry(*this->lanes, b), std::max(0, busy) * QUEUE_COST});
 			if (const Way far{way.edge, !way.forward}; !o->pass && BayFar(*this->lanes, b)) out.push_back({Aim::Berth, id, far, BayGate(*this->lanes, b, far, false), std::max(0, busy) * QUEUE_COST + CROSS_COST});
 			continue;
@@ -58,8 +74,8 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 			const Way way{b.edge, f};
 			if (!this->lanes->LanesOf(way) || !this->lanes->Serves(way, b)) continue;
 			/* Others who are on their way to the same one. */
-			int busy = 0;
-			for (auto &[other, x] : this->vehicles) busy += other != v.id && x.aim == Aim::Berth && x.goal == id;
+			count();
+			const int busy = comes(id);
 			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, std::min((f ? b.to : this->lanes->Of(b.edge)->length - b.from) - 0.5, this->lanes->End(way) - STOP_LINE), busy * QUEUE_COST});
 		}
 	}
@@ -439,7 +455,7 @@ void Traffic::Watch(Scene &scene)
 	this->seen = scene.stations.Plan();
 	if (loaded) return;
 	for (auto &[id, v] : this->vehicles) if (v.aim != Aim::None && v.aim != Aim::Yard && v.state != TrainState::AtStation) { const Order *o = this->OrderOf(v); if (!o || o->kind == OrderKind::Station) if (!this->seen->berths.contains(v.goal)) this->Forget(v); }
-	for (auto &[id, l] : this->lists) { this->SyncLine(id, scene); this->TellOrders(l, scene); }
+	this->SyncAll(scene);
 }
 
 void Traffic::Step(Scene &scene, const Trains &trains)

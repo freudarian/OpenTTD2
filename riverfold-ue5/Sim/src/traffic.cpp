@@ -927,10 +927,12 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 	auto move = [&](Mover &m) {
 		if (m.way.empty()) return;
 		std::vector<Way> list;
-		std::deque<Way> route;
 		bool whole = true;
-		for (const Way &w : m.route) { parts(w, list); whole &= !list.empty(); route.insert(route.end(), list.begin(), list.end()); }
-		m.route = whole ? route : std::deque<Way>{};
+		if (!std::all_of(m.route.begin(), m.route.end(), [&](const Way &w) { return next_lanes->Of(w.edge); })) { // Nearly always every road is still there.
+			std::deque<Way> route;
+			for (const Way &w : m.route) { parts(w, list); whole &= !list.empty(); route.insert(route.end(), list.begin(), list.end()); }
+			m.route = whole ? route : std::deque<Way>{};
+		}
 		if (!(m.key & CAR)) if (RoadVehicle &v = static_cast<RoadVehicle &>(m); !whole || (v.goal_way.edge && !next_lanes->Of(v.goal_way.edge))) this->Forget(v);
 		/* Everything on its way that is still as it was needs no work. */
 		bool same = true;
@@ -1125,8 +1127,14 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 /** After roads have changed: private cars that would stand in others, or on a crossing that has become larger, disappear. */
 void Traffic::Thin()
 {
-	std::map<std::pair<int, int>, std::vector<Vec3>> dots;
-	auto each = [&](Mover &m, const SafeFunction<bool(Vec3, int, int)> &use) {
+	/* Points of everybody in squares of 4 metres. With thousands of vehicles this must be quick: it happens at every change of a road. */
+	struct Dot { Vec3 p; int x, y; int next; };
+	static thread_local std::vector<Dot> dots; // Kept, because a new large piece of memory each time costs more than the work.
+	static thread_local std::vector<int> first;
+	dots.clear();
+	first.assign(size_t(1) << 14, -1);
+	auto slot = [&](int x, int y) -> int & { return first[size_t((uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u) >> 7 & uint32_t(first.size() - 1))]; };
+	auto each = [&](Mover &m, const auto &use) {
 		const double shift = m.shift;
 		m.shift = 0; // Where it will be soon.
 		bool good = true;
@@ -1134,8 +1142,21 @@ void Traffic::Thin()
 		m.shift = shift;
 		return good;
 	};
-	auto put = [&](Mover &m) { each(m, [&](Vec3 p, int x, int y) { dots[{x, y}].push_back(p); return true; }); };
-	for (auto &[id, v] : this->vehicles) put(v);
+	auto put = [&](Mover &m) { each(m, [&](Vec3 p, int x, int y) { int &f = slot(x, y); dots.push_back({p, x, y, f}); f = int(dots.size()) - 1; return true; }); };
+	/* Only those of a company with a car within 64 metres of their front matter here. */
+	constexpr int WIDE = 64;
+	std::vector<bool> busy(size_t(1) << 14);
+	auto field = [&](int x, int y) { return size_t((uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u) >> 5 & uint32_t(busy.size() - 1)); };
+	auto front = [&](Mover &m, int &x, int &y) { const double shift = m.shift; m.shift = 0; Vec3 p; const bool good = this->Point(m, 0.4, p); m.shift = shift; x = good ? int(std::floor(p.x / WIDE)) : 0; y = good ? int(std::floor(p.y / WIDE)) : 0; return good; };
+	bool all = false;
+	for (auto &[id, c] : this->cars) if (int x, y; front(c, x, y)) busy[field(x, y)] = true; else all = true;
+	for (auto &[id, v] : this->vehicles) {
+		if (v.way.empty()) continue;
+		int x, y;
+		bool near = all || v.body > 45 || !front(v, x, y);
+		for (int dx = -1; dx <= 1 && !near; dx++) for (int dy = -1; dy <= 1; dy++) near |= busy[field(x + dx, y + dy)];
+		if (near) put(v);
+	}
 	/* Two on a crossing whose ways did not meet before the change. */
 	std::map<uint32_t, std::vector<std::pair<uint16_t, double>>> crossing;
 	auto turns = [&](const Mover &m, const SafeFunction<void(uint32_t, uint16_t, double)> &use) {
@@ -1164,7 +1185,7 @@ void Traffic::Thin()
 			for (const Lane *l : {&s.lane, &s.to}) if (const Edge *e = l->edge ? this->lanes->net->GetEdge(l->edge) : nullptr) path |= SpecOf(e->road).path;
 		}
 		const bool free = !path && c.head < length + 0.5 && !clash(c) && each(c, [&](Vec3 p, int x, int y) {
-			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (auto l = dots.find({x + dx, y + dy}); l != dots.end()) for (Vec3 o : l->second) if (std::abs(o.z - p.z) < 3 && (o.XY() - p.XY()).Length() < 1.9) return false;
+			for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int i = slot(x + dx, y + dy); i >= 0; i = dots[size_t(i)].next) if (const Dot &o = dots[size_t(i)]; o.x == x + dx && o.y == y + dy && std::abs(o.p.z - p.z) < 3 && (o.p.XY() - p.XY()).Length() < 1.9) return false;
 			return true;
 		});
 		if (free) { put(c); cross(c); } else gone.push_back(id);
