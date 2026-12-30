@@ -907,19 +907,30 @@ std::array<ChangeRoad, 2> World::RailsFor(const RivalLine &l) const
 	return out;
 }
 
+/** The middle of a town or an industry. */
+bool World::MiddleOfParty(const Party &p, Vec2 &out) const
+{
+	if (p.type == Party::Type::Town) { auto t = this->towns->list.find(p.id); if (t == this->towns->list.end()) return false; out = t->second.Centre(); return true; }
+	auto i = this->economy->industries.find(p.id);
+	if (i == this->economy->industries.end() || i->second.gone) return false;
+	out = i->second.site->Middle();
+	return true;
+}
+/** The first platform of a railway, at another place each time. */
+bool World::FirstEnd(Rival &r, double &z, double &slope)
+{
+	Vec2 a, b;
+	if (!this->MiddleOfParty(r.plan.from, a) || !this->MiddleOfParty(r.plan.to, b)) return false;
+	r.ways[0] = (b - a).Unit();
+	return this->PlatformAt(r, r.plan.from, r.ways[0], 3 * r.tries, true, r.plan.at[0], z, slope);
+}
+
 bool World::Prepare(Rival &r)
 {
 	RivalLine &l = r.plan;
 	const uint32_t turn = r.tries;
-	auto middle = [&](const Party &p, Vec2 &out) {
-		if (p.type == Party::Type::Town) { auto t = this->towns->list.find(p.id); if (t == this->towns->list.end()) return false; out = t->second.Centre(); return true; }
-		auto i = this->economy->industries.find(p.id);
-		if (i == this->economy->industries.end() || i->second.gone) return false;
-		out = i->second.site->Middle();
-		return true;
-	};
 	Vec2 a, b;
-	if (!middle(l.from, a) || !middle(l.to, b)) return false;
+	if (!this->MiddleOfParty(l.from, a) || !this->MiddleOfParty(l.to, b)) return false;
 	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company);
 	RouteWish wish;
 	r.drafts.clear();
@@ -997,11 +1008,9 @@ bool World::Prepare(Rival &r)
 		const Hit h = this->net->Nearest(wish.a, 5, Kind::Road), k = this->net->Nearest(wish.b, 5, Kind::Road);
 		if (h.edge && k.edge && !WayAlong(*this->net, h, k, Kind::Road, (wish.a - wish.b).Length() * 1.8 + 400, false).empty()) return true;
 	} else {
-		const Vec2 way = (b - a).Unit();
-		if (turn >= 5) return false;
-		r.ways[0] = r.ways[1] = way;
-		const uint32_t other = turn == 0 ? 0 : 3 * turn; // Another place for the platforms.
-		if (!this->PlatformAt(r, l.from, r.ways[0], other, true, l.at[0], wish.a_z, wish.a_slope) || !this->PlatformAt(r, l.to, r.ways[1], other, false, l.at[1], wish.b_z, wish.b_slope)) {
+		wish.a_z = r.end.x; wish.a_slope = r.end.y; // From FirstEnd().
+		r.ways[1] = (b - a).Unit();
+		if (!this->PlatformAt(r, l.to, r.ways[1], 3 * turn, false, l.at[1], wish.b_z, wish.b_slope)) {
 			if (turn == 0) r.tries = 100; // There is no place at all.
 			return false;
 		}
@@ -1354,10 +1363,19 @@ void World::Think(Rival &r)
 			}
 			if (r.lines.size() >= LINES[r.skill] || AtFirst(*this->economy, this->FundsOf(r)) < 1200 * K || !this->FindIdea(r)) { r.next += 400; return; }
 			r.stage = Stage::Looks;
+			r.joined = false;
 			return;
 		}
 		case Stage::Looks:
-			if (this->Prepare(r)) { r.stage = Stage::Checks; r.part = 0; return; }
+			if (rail && !r.joined) {
+				/* One end first, and the other end with the way between them the next time: together that is too long a step. */
+				double z = 0, slope = 0;
+				if (this->FirstEnd(r, z, slope)) { r.joined = true; r.end = {z, slope}; return; }
+				if (r.tries == 0) r.tries = 100; // There is no place at all.
+			} else {
+				if (this->Prepare(r)) { r.stage = Stage::Checks; r.part = 0; r.joined = false; return; }
+				r.joined = false;
+			}
 			if (++r.tries < (!air ? 5u : 3 * FieldTries(r))) return;
 			this->GiveUp(r, air && r.lines.empty() ? YEAR / 3 : 2 * YEAR); // It looks again, and better, when it has something to live from.
 			return;
@@ -1599,7 +1617,7 @@ bool World::AskedByRival(Rival &r, std::vector<RivalIdea> &ideas, Word word, con
 		r.drafts.clear();
 		r.part = r.tries = 0;
 		r.price = 0;
-		r.stage = Rival::Stage::Looks;
+		r.stage = Rival::Stage::Looks; r.joined = false;
 		return true;
 	}
 	if (word >= Word::LineKind && word <= Word::CloseLine) {

@@ -345,6 +345,8 @@ private:
 	bool BesideWorks(const Rival &r, const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const;
 	bool GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) const;
 	double PeopleNear(Vec2 p) const;
+	bool MiddleOfParty(const Party &p, Vec2 &out) const;
+	bool FirstEnd(Rival &r, double &z, double &slope);
 	double HardWay(Vec2 a, Vec2 b) const;
 	double RailUnits(const Rival &r, const RivalLine &l) const;
 	int64_t RailWorth(const Rival &r, const RivalLine &l) const; ///< The highest price that is wise for it.
