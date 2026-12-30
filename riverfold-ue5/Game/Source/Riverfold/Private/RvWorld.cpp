@@ -587,6 +587,7 @@ void ARvWorld::MakeWorld()
 
 void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
+	RvEndMark("a level ends");
 	if (Stepping.IsValid()) Stepping.Wait();
 	Stepping = {};
 	EndOwn();
@@ -594,6 +595,7 @@ void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
 	if (Shared) Shared->LetGo();
 	if (Evening) Evening->Leaving = nullptr;
 	Nodes.Empty();
+	RvEndMark("nobody looks at its world any more");
 	Super::EndPlay(Reason);
 }
 
@@ -650,7 +652,7 @@ void ARvWorld::BuildSky()
 	Grade = Post;
 }
 
-/** Sun, moon and weather follow the rules. In tests the sun stands still, so that pictures and speeds can be compared; -RvSky lets it go, -RvHour=H holds an hour and -RvFine keeps the weather fine. */
+/** Sun, moon and weather follow the rules. In tests the sun stands still, so that pictures and speeds can be compared; -RvSky lets it go, -RvHour=H holds an hour, also in a test, and -RvFine keeps the weather fine. */
 /** For a test: when the next snowfall lies at this place, in seconds from now. False when none comes within an hour of play. */
 bool ARvWorld::NextSnowfall(const Vec2& At, double& From, double& Until) const
 {
@@ -673,7 +675,7 @@ bool ARvWorld::NextSnowfall(const Vec2& At, double& From, double& Until) const
 
 void ARvWorld::UpdateSky(float Delta)
 {
-	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky"));
+	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky")) && !FCString::Strifind(FCommandLine::Get(), TEXT("RvHour="));
 	if (bFixed || !Moment || !SunLight || !Grade) return;
 	static const SkyChoices Usual = [] {
 		SkyChoices C;

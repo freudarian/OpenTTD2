@@ -243,6 +243,11 @@ public:
 	TArray<FVector> MoreEyes;                ///< Metres. Extra cameras: land, houses, trees and vehicles are shown around these too.
 	double EyesTo(const FVector& P) const { double D = FVector::Dist(P, ViewPoint); for (const FVector& E : MoreEyes) D = FMath::Min(D, FVector::Dist(P, E)); return D; } ///< Metres from the nearest camera.
 	TOptional<rvui::Photo> Pose;             ///< The hour and the weather for a picture. Only this screen, and nothing in the rules.
+	/* For the checks, see RvChecks.cpp. */
+	const rvui::Glass& GlassNow() const { return Glass; }
+	int32 GlassParts() const { return Seen.Num(); } ///< Parts that are not drawn as usual now.
+	int32 ShoresNear(const FVector2D& Place, double Around) const; ///< Strips along the water that are shown there.
+	void HideShores(bool bHide);
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.

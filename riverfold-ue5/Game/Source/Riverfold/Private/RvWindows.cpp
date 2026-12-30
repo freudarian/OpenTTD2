@@ -137,7 +137,7 @@ void ARvPlayer::PressSheet(const FRvButton& B)
 				case 2: OpenSheet(RvGame); break;
 				case 3: World->Loop().Quit(); break; // The program closes when the file is written: URvEvening::Look.
 				case 4: World->Loop().Back(); break;
-				case 5: FGenericPlatformMisc::RequestExit(false); break;
+				case 5: RvQuit(TEXT("the menu")); break;
 				/* From a game, a picture first: the player may save in that window. */
 				case 6: OpenSheet(RvNoSheet); if (World->Evening->Now.bMenu) ShowUi(rvui::Window::Saves); else World->Evening->Pose([Me = TWeakObjectPtr<ARvPlayer>(this)] { if (Me.IsValid() && !Me->World->IsGone()) Me->ShowUi(rvui::Window::Saves); }); break;
 				case 7: OpenSheet(RvNoSheet); ShowUi(rvui::Window::Play); break;
@@ -430,7 +430,7 @@ void ARvPlayer::ShootSheets(float Delta)
 			case 0:
 			{
 				if (FParse::Param(FCommandLine::Get(), TEXT("RvFresh"))) { ShowUi(rvui::Window::Company); break; } // A fresh world has no place that is known to fit the test lines.
-				if (!StageLines()) { FGenericPlatformMisc::RequestExit(false); return; }
+				if (!StageLines()) { RvQuit(TEXT("the test is done")); return; }
 				const FString Why = StageTrains();
 				Log(*(TEXT("two trains ") + Why), Why.IsEmpty());
 				World->Do(TrainCommand{RunTrain{StageTrain[0], true}});
@@ -527,7 +527,7 @@ void ARvPlayer::ShootSheets(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + Names[Shot] + TEXT(".png")), true, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= Count) { Shot = Count - 1; FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= Count) { Shot = Count - 1; RvQuit(TEXT("the test is done")); } }
 }
 
 /** The small music player in the lower right corner: what plays, back, pause, next, mute and the volume. Closed, it is one button. */

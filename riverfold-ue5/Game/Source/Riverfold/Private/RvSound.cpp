@@ -48,7 +48,7 @@ std::shared_ptr<rvui::OwnMusic> RvOwnMusic()
 	GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)));
 	if (const auto State = GMine->State(); State && !State->folder) GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("MP3")))); // Where Windows lets nobody write.
 	UE_LOG(LogTemp, Display, TEXT("Riverfold music: the folder for own songs is %s"), *FString(GMine->Folder().c_str()));
-	FCoreDelegates::OnPreExit.AddLambda([] { GMine->Stop(); if (GIsLooking) GLooking.Wait(); });
+	RvBeforeEnd([] { GMine->Stop(); if (GIsLooking) GLooking.Wait(); GLooking = {}; GIsLooking = false; });
 	return GMine;
 }
 /** One own song that plays: a worker reads the file, and the sound takes from it without waiting. */
@@ -251,6 +251,8 @@ void ARvWorld::PlayMusic(float Real)
 			if (GOwn) GOwn->bStop = true;
 			MusicPlayer->Stop();
 			GOwn = MakeShared<FRvOwnPlay, ESPMode::ThreadSafe>();
+			static const bool bOnce = [] { RvBeforeEnd([] { if (GOwn) GOwn->bStop = true; }); return true; }(); // Its worker reads until somebody says so.
+			(void)bOnce;
 			Async(EAsyncExecution::Thread, [Play = GOwn, File = Own->file] {
 				Play->Feed = rvui::Feed::Open(File);
 				if (!Play->Feed) { Play->bFailed = true; return; }

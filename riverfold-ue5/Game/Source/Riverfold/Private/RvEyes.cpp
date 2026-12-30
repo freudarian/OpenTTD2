@@ -120,7 +120,7 @@ bool ARvPlayer::EyesReady(int32 What) const
 {
 	if (!Eyes) return false;
 	bool bPicture = false;
-	for (const FRvEyes::FView& V : Eyes->Views) bPicture |= V.bPicture;
+	for (const FRvEyes::FView& V : Eyes->Views) bPicture |= V.bPicture && GFrameCounter - V.Seen < 5; // Closed: its window is no longer drawn.
 	return What == 0 ? Eyes->bWindow : What == 1 ? bPicture : What == 2 ? Eyes->Tour.IsValid() : !Eyes->Told.IsEmpty() && Eyes->Writing == 0;
 }
 bool ARvPlayer::CanSee(Thing What, const FVector2D& Place) const { return !Eyes || Eyes->Glass.Catches(What, {Place.X, Place.Y}); }

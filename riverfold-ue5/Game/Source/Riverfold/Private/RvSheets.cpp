@@ -527,6 +527,8 @@ UTexture2D* ARvHud::Choice(const char* Name, bool& bComes)
 	if (Is == Making.end())
 	{
 		FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
+		static const bool bOnce = [] { RvBeforeEnd([] { for (auto& [Which, Each] : Making) Each.Wait(); Making.clear(); }); return true; }();
+		(void)bOnce;
 		Making.emplace(Name, Async(EAsyncExecution::ThreadPool, [File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png")]() -> TSharedPtr<FMade> {
 			TArray<uint8> Bytes;
 			FImage Image;

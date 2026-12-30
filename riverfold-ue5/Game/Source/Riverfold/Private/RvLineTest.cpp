@@ -15,6 +15,9 @@
 #include "rvui/trial.h"
 #include <memory>
 
+bool RvPairGuest();
+bool RvPairLinesDone(const FString& Report, int32 Passed, int32 Failed);
+
 namespace
 {
 	using FTrial = rvui::Trial;
@@ -49,6 +52,37 @@ int32 ARvPlayer::ButtonAt(const FVector2D& At) const
 	return -1;
 }
 
+/** A place on the screen without a window or a button, as near as possible to the middle. */
+bool ARvPlayer::FreeSpot(FVector2D& Out) const
+{
+	if (!GEngine || !GEngine->GameViewport || !GEngine->GameViewport->Viewport) return false;
+	const FVector2D Size(GEngine->GameViewport->Viewport->GetSizeXY());
+	double Best = 1e18;
+	for (int32 i = 2; i <= 18; i++) for (int32 j = 3; j <= 15; j++)
+	{
+		const FVector2D At(Size.X * i / 20, Size.Y * j / 20);
+		const FBox2D Room(At - FVector2D(24, 24), At + FVector2D(24, 24));
+		bool bFree = !(Window.bIsValid && Window.Intersect(Room));
+		for (const FPane& P : Panes) bFree &= !(P.Box.bIsValid && P.Box.Intersect(Room));
+		for (const FRvButton& B : Buttons) bFree &= !(B.Box.bIsValid && B.Box.Intersect(Room));
+		const double Far = FVector2D::DistSquared(At, Size * 0.5);
+		if (bFree && Far < Best) { Best = Far; Out = At; }
+	}
+	return Best < 1e18;
+}
+
+/** Moves the camera so that this place of the land lies beside all windows. Call it a few times, with half a second between them, because the camera follows softly. True: it lies there. */
+bool ARvPlayer::BringFree(const FVector2D& P)
+{
+	const auto* PC = Cast<APlayerController>(GetController());
+	FVector2D At, Wish;
+	FVector Start, Sight, Hit;
+	if (!PC || !FreeSpot(Wish) || !PC->ProjectWorldLocationToScreen(FVector(P.X, P.Y, World->Surface(P.X, P.Y)) * 100, At)) return false;
+	if (FVector2D::Distance(At, Wish) <= 12) return true;
+	if (PC->DeprojectScreenPositionToWorld(Wish.X, Wish.Y, Start, Sight) && World->Pick(Start / 100, Sight, Hit)) WantedFocus += FVector(P.X - Hit.X, P.Y - Hit.Y, 0);
+	return false;
+}
+
 void ARvPlayer::PressLines(float Delta)
 {
 	auto* PC = Cast<APlayerController>(GetController());
@@ -63,7 +97,7 @@ void ARvPlayer::PressLines(float Delta)
 		FString Only;
 		FParse::Value(FCommandLine::Get(), TEXT("RvLines="), Only);
 		for (int32 i = 0; i < int32(FTrial::Line::COUNT); i++) if (Only.IsEmpty() || Only == UTF8_TO_TCHAR(FTrial::NameOf(FTrial::Line(i)))) LineTest->Lines.Add(FTrial::Line(i));
-		World->Hurry(rv::World::MONTH); // The first month, so that the industries are at work.
+		if (!RvPairGuest()) World->Hurry(rv::World::MONTH); // The first month, so that the industries are at work.
 	}
 	FRvLineTest& T = *LineTest;
 	T.Time += Delta;
@@ -77,21 +111,7 @@ void ARvPlayer::PressLines(float Delta)
 		return -1;
 	};
 	auto Place = [&](const FVector2D& At) { PC->SetMouseLocation(int32(At.X), int32(At.Y)); };
-	/* A place on the screen without a window or a button, as near as possible to the middle. */
-	auto Free = [&](FVector2D& Out) {
-		double Best = 1e18;
-		for (int32 i = 2; i <= 18; i++) for (int32 j = 3; j <= 15; j++)
-		{
-			const FVector2D At(Size.X * i / 20, Size.Y * j / 20);
-			const FBox2D Room(At - FVector2D(24, 24), At + FVector2D(24, 24));
-			bool bFree = !(Window.bIsValid && Window.Intersect(Room));
-			for (const FPane& P : Panes) bFree &= !(P.Box.bIsValid && P.Box.Intersect(Room));
-			for (const FRvButton& B : Buttons) bFree &= !(B.Box.bIsValid && B.Box.Intersect(Room));
-			const double Far = FVector2D::DistSquared(At, Size * 0.5);
-			if (bFree && Far < Best) { Best = Far; Out = At; }
-		}
-		return Best < 1e18;
-	};
+	auto Free = [&](FVector2D& Out) { return FreeSpot(Out); };
 	auto OnScreen = [&](const rv::Vec2& P, FVector2D& At) { return PC->ProjectWorldLocationToScreen(FVector(P.x, P.y, World->Surface(P.x, P.y)) * 100, At); };
 	auto OnLand = [&](const FVector2D& At, FVector& Hit) { FVector Start, Sight; return PC->DeprojectScreenPositionToWorld(At.X, At.Y, Start, Sight) && World->Pick(Start / 100, Sight, Hit); };
 	const bool bOnLand = M.what == FTrial::What::Land || M.what == FTrial::What::Open;
@@ -104,9 +124,10 @@ void ARvPlayer::PressLines(float Delta)
 		if (T.Lines.IsEmpty())
 		{
 			T.Report += FString::Printf(TEXT("%d of %d lines work\n"), T.Passed, T.Passed + T.Failed);
+			if (RvPairLinesDone(T.Report, T.Passed, T.Failed)) { CloseUi(); LineTest.Reset(); return; }
 			FFileHelper::SaveStringToFile(T.Report, *(Base + TEXT(".txt")));
 			bKeys = false;
-			FGenericPlatformMisc::RequestExit(false);
+			RvQuit(TEXT("the test is done"));
 			return;
 		}
 		T.Trial = std::make_unique<FTrial>(T.Lines[0]);
@@ -128,9 +149,11 @@ void ARvPlayer::PressLines(float Delta)
 			T.Step = T.Trial->Next(View);
 		});
 		T.Tries = 0; T.Option = -1; T.Steps++;
+		/* A step that names no button would end the program: std::function throws when it is empty. */
+		if (M.what == FTrial::What::Press && !M.press) { Note(FString::Printf(TEXT("FAILED: this step says to press a button, but not which: \"%s\" (step %d)"), UTF8_TO_TCHAR(M.name.c_str()), T.Steps)); T.Step.what = FTrial::What::Failed; }
 		if (M.what == FTrial::What::Wait)
 		{
-			if (M.days) World->Hurry(FMath::Max(1, M.days * rv::World::MONTH / 30));
+			if (M.days && !RvPairGuest()) World->Hurry(FMath::Max(1, M.days * rv::World::MONTH / 30));
 			T.Go(EPart::Ask, 0.15);
 		}
 		else if (M.what == FTrial::What::Done || M.what == FTrial::What::Failed || T.Steps > 20000)
@@ -147,7 +170,7 @@ void ARvPlayer::PressLines(float Delta)
 		else if (M.what == FTrial::What::Show) { ShowUi(M.open.window, M.open.about, M.open.kind); T.Go(EPart::Rest, 0.3); }
 		else if (M.what == FTrial::What::Escape) { Key(EKeys::Escape, true); T.Go(EPart::Up, 0.1); }
 		else if (M.what == FTrial::What::Turn) { Key(EKeys::LeftControl, true); T.Go(EPart::Aim, 0.1); }
-		else if (bOnLand)
+		else if (M.what == FTrial::What::Land || M.what == FTrial::What::Open) // Not bOnLand: that was worked out before this step was asked for.
 		{
 			bFollow = false;
 			const bool bFar = FVector2D::Distance(FVector2D(WantedFocus), FVector2D(M.at.x, M.at.y)) > 2000;

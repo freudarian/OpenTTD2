@@ -512,7 +512,9 @@ static int32 LoadEdges = 0, LoadTrains = 0, LoadDay = 0;
 /** Tests the controls: presses keys and mouse buttons as a player would, and checks what the game does. */
 void ARvPlayer::PressKeys(float Delta)
 {
+	if (PressPair(Delta)) return;
 	if (TestsLines()) { PressLines(Delta); return; }
+	if (TestsChecks()) { PressChecks(Delta); return; }
 	auto* PC = Cast<APlayerController>(GetController());
 	auto Key = [&](const FKey& K, bool bDown) { PC->InputKey(FInputKeyEventArgs::CreateSimulated(K, bDown ? IE_Pressed : IE_Released, bDown ? 1 : 0)); };
 	auto Check = [&](bool bOk, const TCHAR* Name) { KeyReport += FString::Printf(TEXT("%s  %s\n"), bOk ? TEXT("ok   ") : TEXT("FAILED"), Name); };
@@ -535,7 +537,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Check(FMath::Abs(World->Now().Day - LoadDay) < 5, TEXT("a loaded game goes on at the same day"));
 		FFileHelper::SaveStringToFile(KeyReport, *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
 		bKeys = false;
-		FGenericPlatformMisc::RequestExit(false);
+		RvQuit(TEXT("the test is done"));
 		return;
 	}
 	Steps.Add({0.5, [=] { PC->SetMouseLocation(Size.X / 2, Size.Y * 2 / 3); }, [] {}});
@@ -821,7 +823,10 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.3, [=, this] { for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size()) && UiActs[Buttons[i].Value].Act.go && UiActs[Buttons[i].Value].Act.go->window == rvui::Window::AddOrders) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("the order window has a button to add stops")); }, [] {}});
 		Steps.Add(Tap(EKeys::LeftMouseButton));
 		Steps.Add({0.4, [] {}, [=, this] { Check(HasHand() && Panes.Num() == 3, TEXT("Add stops puts a tool in the hand, with its own window")); }});
-		Steps.Add({0.2, [this] { int32 N = 0; for (FPane& Each : Panes) if (!Each.bTool) Each.At = FVector2D(10 + 560 * N++, 400); }, [] {}}); // Out of the way of the stations.
+		/* The windows are larger on a larger screen, so nobody knows here where they end: move the camera until the station lies beside all of them. */
+		Steps.Add({0.2, [this] { double X = 10; for (FPane& Each : Panes) if (!Each.bTool) { Each.At = FVector2D(X, 400); X += (Each.Box.bIsValid ? Each.Box.GetSize().X : 560) + 10; } }, [] {}});
+		for (int32 i = 0; i < 4; i++) Steps.Add({0.6, [this] { BringFree(Building + FVector2D(65, -250)); }, [] {}});
+		Steps.Add({0.1, [] {}, [=, this] { FVector2D At; Check(PC->ProjectWorldLocationToScreen(FVector(Building.X + 65, Building.Y - 250, World->Surface(Building.X + 65, Building.Y - 250)) * 100, At) && ButtonAt(At) < 0, TEXT("the station lies beside the windows")); }});
 		ClickLand(65, -250);
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT("-orders.png"), true, false); }, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; Check(T && int32(T->Orders.size()) == OldCount + 1, TEXT("a click on a station with that tool adds a stop to the orders")); }});
 		Steps.Add(Tap(EKeys::Escape));
@@ -1017,7 +1022,7 @@ void ARvPlayer::PressKeys(float Delta)
 	if (++KeyStep < Steps.Num()) return;
 	FFileHelper::SaveStringToFile(KeyReport, *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
 	bKeys = false;
-	FGenericPlatformMisc::RequestExit(false);
+	RvQuit(TEXT("the test is done"));
 }
 
 /** Parts of the test, with the seconds that each takes. */
@@ -1117,7 +1122,7 @@ void ARvPlayer::RunTest(float Delta)
 			}
 		}
 		for (int32 i = 0; i < Names.Num(); i++) UE_LOG(LogTemp, Display, TEXT("Riverfold bends: %c = %s"), TCHAR(TEXT('A') + i), *Names[i]);
-		FGenericPlatformMisc::RequestExit(false);
+		RvQuit(TEXT("the test is done"));
 		return;
 	}
 	if (bShots && FParse::Param(FCommandLine::Get(), TEXT("RvCanals"))) { ShootCanals(Delta); return; }
@@ -1188,7 +1193,7 @@ void ARvPlayer::RunTest(float Delta)
 		if (TestWait > 1000.6)
 		{
 			TestWait = 0; Settled = 0;
-			if (++Shot >= Shots.Num() || bOneShot) FGenericPlatformMisc::RequestExit(false);
+			if (++Shot >= Shots.Num() || bOneShot) RvQuit(TEXT("the test is done"));
 		}
 		return;
 	}
@@ -1285,7 +1290,7 @@ void ARvPlayer::FinishTest()
 	FFileHelper::SaveStringToFile(Csv, *(Base + TEXT(".csv")));
 	FFileHelper::SaveStringToFile(Text, *(Base + TEXT(".txt")));
 	Frames.Empty();
-	FGenericPlatformMisc::RequestExit(false);
+	RvQuit(TEXT("the test is done"));
 }
 
 void ARvPlayer::Tick(float Delta)
@@ -1307,7 +1312,7 @@ void ARvPlayer::Tick(float Delta)
 		return;
 	}
 	if (bLoading) Load(Delta);
-	else if (bKeys) { PressKeys(Delta); Play(Delta); }
+	else if (bKeys) { PressKeys(Delta); if (!World->IsGone()) Play(Delta); } // A test may have left the world.
 	else if (bTest) RunTest(Delta);
 	else Play(Delta);
 }
@@ -1318,7 +1323,7 @@ static const FLinearColor &Pale = GRvInks.Ink, &Soft = GRvInks.Soft, &Gold = GRv
 
 bool RvOldTools()
 {
-	constexpr bool bOldTools = true; // <- false: only the build bars, the list of vehicles and Undo.
+	constexpr bool bOldTools = false; // <- false: only the build bars, the list of vehicles and Undo.
 	/* The older test of the controls presses the keys of these tools, so it keeps them. */
 	static const bool bNow = [] {
 		const TCHAR* Line = FCommandLine::Get();
@@ -1451,6 +1456,8 @@ void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha, bool b
 	const int32 k = (Size > 44 ? 0 : 1) + (bPaper || !GRvInks.bDark ? 2 : 0);
 	if (!GIconSheet[k])
 	{
+		static const bool bOnce = [] { RvBeforeEnd([] { for (auto& Making : GIconMaking) { if (Making.IsValid()) Making.Wait(); Making = {}; } }); return true; }();
+		(void)bOnce;
 		if (!GIconMaking[k].IsValid()) GIconMaking[k] = Async(EAsyncExecution::ThreadPool, [k]() -> TSharedPtr<FRvIconSheet> {
 			auto Sheet = MakeShared<FRvIconSheet>();
 			if (k < 2) { Sheet->Pixels = art::DrawIcons(IconSizes[k], 16, Sheet->Wide, Sheet->High); return Sheet; }
@@ -1468,6 +1475,7 @@ void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha, bool b
 		});
 		if (!GIconMaking[k].IsReady()) return;
 		GIconSheet[k] = GIconMaking[k].Get();
+		GIconMaking[k] = {}; // It holds an event of the engine, and this list lives longer than the engine.
 	}
 	const FRvIconSheet& Sheet = *GIconSheet[k];
 	if (!IconTexture[k] && Sheet.Wide > 0)
