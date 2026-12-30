@@ -693,7 +693,7 @@ void ARvWorld::MakeWorld()
 		if (!Map->Choices().town_wishes.empty()) HomePlace = {double(Map->Choices().town_wishes[0].x), double(Map->Choices().town_wishes[0].y)};
 		/* Every tree of the map has a model of its own. */
 		for (int32& Slot : PlantSlot) Slot = -1;
-		PlantMeshes.Empty();
+		PlantMeshes.Empty(); ThinMeshes.Empty();
 		for (int32 Kind = 0; Kind < int32(TreeKind::COUNT); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++)
 		{
 			const int32 Piece = art::TreePiece(art::Wild(Kind), State & 1, State & 2, Pick);
@@ -791,6 +791,18 @@ bool ARvWorld::NextSnowfall(const Vec2& At, double& From, double& Until) const
 	for (double t = 0; t < 3600; t += 2) if (const double Is = FreshSnow(*Moment->Map, At, Start + t, Time).from; Is < Low) { Low = Is; When = t; }
 	UE_LOG(LogTemp, Display, TEXT("Riverfold snowfall: none at %.0f, %.0f (height %.0f m) within an hour; the lowest edge is %.0f m after %.0f s, winter %.2f, day %d"), At.x, At.y, High, Low, When, Time.winter, Moment->Date.day_of_year);
 	return false;
+}
+
+double ARvWorld::SunStepFor(const FVector& Way) const
+{
+	static const double Fixed = [] { float D = -1; FParse::Value(FCommandLine::Get(), TEXT("RvSunStep="), D); return D < 0 ? -1.0 : FMath::DegreesToRadians(FMath::Min(double(D), 5.0)); }();
+	if (Fixed >= 0) return Fixed;
+	/* The nearest things are about one and a half times as far away as the camera is high. A pixel there is so many metres: 3440 beside each other, over 60 degrees. */
+	const double High = ViewPoint.Z - Surface(ViewPoint.X, ViewPoint.Y), Pixel = FMath::Max(High * 1.5, 8.0) * 0.000336;
+	/* The shadow of the top of a tree of 10 m goes farthest when the sun is low: by 10 m / sin2 of its height for each radian. */
+	const double Sin = FMath::Max(Way.Z, 0.05);
+	/* Never smaller than what passes in a twentieth of a second (half a circle takes 17 minutes): when the sun is so low, shadows run, and twenty steps a second look smooth. */
+	return FMath::Clamp(0.8 * Pixel * Sin * Sin / 10, FMath::DegreesToRadians(0.009), FMath::DegreesToRadians(0.1));
 }
 
 void ARvWorld::UpdateSky(float Delta)
@@ -900,9 +912,8 @@ void ARvWorld::UpdateSky(float Delta)
 	FVector Dir(To.x, To.y, FMath::Max(To.z, bMoon ? 0.3 : 0.11));
 	if (bMoon && To.z < 0.3 && FVector2D(Dir).IsNearlyZero()) Dir.X = 1;
 	Dir.Normalize();
-	/* Each turn of the light makes all shadows of the whole picture new (Epic: virtual shadow maps, moving lights). With small steps only some frames pay for that. Off until it is measured: Docs/near.md, "What costs what". */
-	static const double SunStep = [] { float D = 0; FParse::Value(FCommandLine::Get(), TEXT("RvSunStep="), D); return FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(double(D), 0.0, 5.0))); }();
-	if (SunStep >= 1 || (Dir | SunShown) < SunStep) { SunShown = Dir; SunLight->SetWorldRotation((-Dir).Rotation()); }
+	/* Each turn of the light makes all shadows of the whole picture new (Epic: virtual shadow maps, moving lights): about 2 ms of the graphics card in version 33. With small steps only some frames pay for that. */
+	if (FVector::Dist(Dir, SunShown) >= SunStepFor(Dir)) { SunShown = Dir; SunLight->SetWorldRotation((-Dir).Rotation()); }
 	const float Dim = float(1 - Sky.Dark()), Glow = float(Light.glow);
 	const float Lux = bMoon ? 900 * float(1 - FMath::SmoothStep(-0.14, -0.02, Light.sun.z)) : 75000 * float(FMath::SmoothStep(-0.02, 0.12, Light.sun.z));
 	/* Under a grey sky there is little sun left, and the light comes from everywhere. */
@@ -2109,6 +2120,28 @@ double ARvWorld::Surface(double X, double Y) const
 	return Water == Terrain::NO_WATER ? High : FMath::Max(High, Water);
 }
 
+UStaticMesh* ARvWorld::PlantMesh(int32 Kind)
+{
+	if (!bThinTrees || !PlantMeshes[Kind]) return PlantMeshes[Kind];
+	ThinMeshes.SetNum(PlantMeshes.Num());
+	if (!ThinMeshes[Kind])
+	{
+		const FString Name = PlantMeshes[Kind]->GetName() + TEXT("_One");
+		ThinMeshes[Kind] = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name));
+		if (!ThinMeshes[Kind]) ThinMeshes[Kind] = PlantMeshes[Kind]; // A kind without leaves.
+	}
+	return ThinMeshes[Kind];
+}
+
+void ARvWorld::ThinTrees(bool bThin)
+{
+	if (bThin == bThinTrees) return;
+	bThinTrees = bThin;
+	auto Set = [this](UInstancedStaticMeshComponent* Part, int32 k) { if (Part && Part->GetStaticMesh() != PlantMesh(k)) Part->SetStaticMesh(PlantMesh(k)); };
+	for (auto& [Key, C] : Cells) for (int32 k = 0; k < C.Parts.Num(); k++) Set(C.Parts[k], k);
+	for (int32 k = 0; k < SparePlants.Num(); k++) for (UInstancedStaticMeshComponent* Part : SparePlants[k]) Set(Part, k);
+}
+
 /** A few squares in each frame, the others later. Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either. */
 void ARvWorld::ShadeTrees()
 {
@@ -2172,7 +2205,7 @@ void ARvWorld::UpdatePlants()
 			if (SparePlants[k].Num()) Part = SparePlants[k].Pop(EAllowShrinking::No);
 			else
 			{
-				Part = AddInstances(PlantMeshes[k], {});
+				Part = AddInstances(PlantMesh(k), {});
 				/* Each kind ends at a distance of its own, measured from the camera to the tree: so woods get thinner instead of ending in a straight line, and there are fewer trees to draw. */
 				static const bool bSquares = FParse::Param(FCommandLine::Get(), TEXT("RvTreeSquares"));
 				const double End = Far * 100 * (0.78 + 0.22 * FMath::Frac(k * 0.618));
