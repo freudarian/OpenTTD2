@@ -1072,7 +1072,7 @@ en This cargo wants to go somewhere else.
 # to
 en Nobody here takes {1}.
 # to
-en {1} wins the subsidy for {2}, and gets {3}% of the normal payment until {4}.
+en {1} is awarded the subsidy for {2}, and is paid {3}% of the normal rate until {4}.
 # to
 en A rich new layer was found
 # to
@@ -1140,13 +1140,15 @@ en Many people of {1} want to reach the harbour of {2}.
 # to
 en Many people of {1} want to reach the airport of {2}.
 # to
-en The subsidy is over:
+en The subsidy has ended:
 # to
-en Nobody won the subsidy:
+en No company claimed the subsidy:
 # to
 en {1} from {2} to {3}.
 # to
-en {1} Who brings {2} from {3} to {4}? The first company gets {5}% of the normal payment.
+en Subsidy offered:
+# to
+en {1} from {2} to {3}. {4} The first company to deliver is paid {5}% of the normal rate.
 # to
 en Prices do not rise any more.
 # to
@@ -3442,19 +3444,19 @@ en The grand final reckoning
 # to
 en And now, the results
 # to
-en Wanted: somebody with wheels
+en New subsidy on offer
 # to
-en Money for whoever is first
+en Subsidy for a new connection
 # to
-en {1} gets there first
+en {1} wins the subsidy
 # to
-en {1} takes the prize
+en Subsidy awarded to {1}
 # to
 en A cheque, a handshake, and {1}
 # to
-en The subsidy is over
+en The subsidy has ended
 # to
-en No more extra money
+en Back to the normal rate
 # to
 en Hard times ahead
 # to
@@ -12986,15 +12988,17 @@ en Empty shops
 # to
 en Many visitors
 # to
-en {1}Who brings it first from {2} gets {3} the usual payment.
+en {1} from {2} to {3}, at {4} the normal rate.{5}
 # to
-en Open: the first who brings it wins
+en Awarded
+# to
+en On offer: the first company to deliver wins
 # to
 en This game has no subsidies.
 # to
-en Nobody has won one now.
+en No subsidy is running now.
 # to
-en No offers now. One comes when a town or an industry lacks something.
+en No subsidies on offer now. One comes when a town or an industry lacks something.
 # to
 en Distance
 # to
@@ -13002,7 +13006,7 @@ en Pays
 # to
 en Why
 # to
-en So many times the usual payment
+en So many times the normal rate
 # to
 
 # Ui times
