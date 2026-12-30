@@ -1240,6 +1240,7 @@ void ARvPlayer::RunTest(float Delta)
 		LastCycles = FPlatformTime::Cycles64();
 		return;
 	}
+	if (TryCosts(Delta)) return;
 	const uint64 Cycles = FPlatformTime::Cycles64();
 	const float Ms = FPlatformTime::ToMilliseconds64(Cycles - LastCycles);
 	LastCycles = Cycles;
