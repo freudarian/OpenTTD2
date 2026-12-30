@@ -23,6 +23,7 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/ScopeExit.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -211,22 +212,35 @@ std::optional<Advice> ARvWorld::NextAdvice() { FScopeLock Lock(&Shared->DeskLock
 std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextLine(FPlatformTime::Seconds()) : std::optional<Line>(); }
 void ARvWorld::ClosePage() { FScopeLock Lock(&Shared->DeskLock); if (Shared->Desk) Shared->Desk->ClosePage(FPlatformTime::Seconds()); }
 
-int32 GRvLinesMade = 0, GRvLandMade = 0, GRvTiles = 0; // Counted for -RvSlow.
+int32 GRvLinesMade = 0, GRvLandMade = 0, GRvLandShown = 0, GRvTiles = 0; // Counted for -RvSlow.
 
 static bool RvTellsSlow() { static const bool bSlow = FParse::Param(FCommandLine::Get(), TEXT("RvSlow")); return bSlow; }
-/** The log of Shipping is empty, so the lines also go to a file: at most once in two seconds, because writing takes time too. Never deleted: see RvBeforeEnd. */
-struct FRvSlowFile { FCriticalSection Lock; FString Lines; double Written = 0; bool bBegun = false; };
+/** The log of Shipping is empty, so the lines also go to a file: at most once in two seconds, and on another thread, because a busy disk or virus scanner once held the picture up for
+	0.7 s here. Never deleted: see RvBeforeEnd. Who writes holds Writing; nobody waits for a file while holding Lock. */
+struct FRvSlowFile { FCriticalSection Lock, Writing; FString Lines; double Written = 0; bool bBegun = false; };
 static FRvSlowFile& SlowFile() { static FRvSlowFile* const Is = new FRvSlowFile; return *Is; }
 static void WriteSlow(bool bNow)
 {
 	if (!RvTellsSlow()) return;
 	FRvSlowFile& Is = SlowFile();
 	const double Now = FPlatformTime::Seconds();
-	FScopeLock Hold(&Is.Lock);
-	if (Is.Lines.IsEmpty() || (!bNow && Now - Is.Written < 2)) return;
-	const FString Name = FPaths::ProjectSavedDir() / TEXT("slow.txt");
-	FFileHelper::SaveStringToFile(Is.Lines, *Name, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), Is.bBegun ? FILEWRITE_Append : FILEWRITE_None);
-	Is.bBegun = true; Is.Written = Now; Is.Lines.Reset();
+	{
+		FScopeLock Hold(&Is.Lock);
+		if (!bNow && (Is.Lines.IsEmpty() || Now - Is.Written < 2)) return;
+		Is.Written = Now;
+	}
+	auto Write = [] {
+		FRvSlowFile& File = SlowFile();
+		FScopeLock One(&File.Writing);
+		FString Lines;
+		{ FScopeLock Hold(&File.Lock); Lines = MoveTemp(File.Lines); File.Lines.Reset(); }
+		if (Lines.IsEmpty()) return;
+		const FString Name = FPaths::ProjectSavedDir() / TEXT("slow.txt");
+		FFileHelper::SaveStringToFile(Lines, *Name, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), File.bBegun ? FILEWRITE_Append : FILEWRITE_None);
+		File.bBegun = true;
+	};
+	if (bNow) Write(); // At the end. Waits for the other thread, when that is still writing.
+	else UE::Tasks::Launch(TEXT("RvSlowFile"), MoveTemp(Write), UE::Tasks::ETaskPriority::BackgroundNormal);
 }
 void RvSlowSay(const FString& Text)
 {
@@ -1659,7 +1673,20 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 		}
 	}
 	/* A piece stays until everything that takes its place is ready, so there is never a hole. */
-	const bool bDeeper = bShow && bChildren && (bDetail || !Nodes[Index].Mesh);
+	bool bDeeper = bShow && bChildren && (bDetail || !Nodes[Index].Mesh);
+	/* After a jump hundreds of pieces want to change at once. What does not fit in the time of this frame stays as it was, and is changed in the next ones. Large pieces come back
+	   one step at a time, so that no single change takes hundreds of small ones away. What was not on the screen before is always drawn, or there would be a hole. */
+	if (bShow && Nodes[Index].Mesh)
+	{
+		if (bDeeper && !Nodes[Index].bDeep && FPlatformTime::Seconds() > LandUntil) { bDeeper = false; bComplete = false; }
+		else if (!bDeeper && bChildren && Nodes[Index].bDeep && LandUntil < 1e300)
+		{
+			bool bSteps = false;
+			for (int32 Child : Nodes[Index].Child) bSteps |= Nodes[Child].bDeep;
+			if (bSteps || FPlatformTime::Seconds() > LandUntil) { bDeeper = true; bComplete = false; }
+		}
+	}
+	Nodes[Index].bDeep = bDeeper;
 	if (bDetail && !bChildren) bComplete = false;
 	const int32 Children[4] = {Nodes[Index].Child[0], Nodes[Index].Child[1], Nodes[Index].Child[2], Nodes[Index].Child[3]};
 	if (Children[0] >= 0) for (int32 Child : Children)
@@ -1681,6 +1708,7 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 				Node.Component->SetMaterial(0, LandMaterial);
 				Node.Component->RegisterComponent();
 				Kept.Add(Node.Component);
+				GRvLandShown++;
 			}
 		}
 		if (Node.Component->Mesh != Node.Mesh) Node.Component->Show(Node.Mesh, FVector(Node.X + Node.Size / 2, Node.Y + Node.Size / 2, 0) * 100);
@@ -1690,6 +1718,7 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 		Kept.RemoveSingleSwap(Node.Component);
 		Node.Component->DestroyComponent();
 		Node.Component = nullptr;
+		GRvLandShown++;
 	}
 	/* Forget pieces that nobody needed for a while. */
 	if (!bShow && Frame - Node.Seen > 600 && Node.Size < 2048 && Node.Mesh && Node.Made == Node.Asked) { Node.Mesh = nullptr; Node.Asked = Node.Made = 0; }
@@ -1698,9 +1727,13 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 void ARvWorld::UpdateLand()
 {
 	const double Now = FPlatformTime::Seconds();
+	FRvSlow Slow(TEXT("land"));
 	FRvMade Done;
 	int32 Uploads = 0;
-	while (Uploads < 24 && Made->Dequeue(Done))
+	/* -RvNoLandLimit: as before version 34, everything at once. */
+	static const bool bLimit = !FParse::Param(FCommandLine::Get(), TEXT("RvNoLandLimit"));
+	const double Most = LandMs / 1000;
+	while (Uploads < 24 && (!bLimit || !Uploads || FPlatformTime::Seconds() - Now < Most * 0.4) && Made->Dequeue(Done))
 	{
 		Busy--;
 		FRvNode& Node = Nodes[Done.Node];
@@ -1712,7 +1745,10 @@ void ARvWorld::UpdateLand()
 	}
 	bComplete = true;
 	Asking.Reset();
+	Slow.Part(TEXT("new pieces"));
+	LandUntil = bLimit ? FMath::Max(Now + Most, FPlatformTime::Seconds() + Most * 0.5) : 1e301;
 	Visit(0, true, Now);
+	Slow.Part(TEXT("changes"));
 	/* Edited land first, then the largest pieces, then the nearest. */
 	auto Order = [&](const FRvNode& N) { return double(N.Made > 0 ? -1e9 : 0) - N.Size * 1000.0 + (FVector2D(N.X + N.Size / 2, N.Y + N.Size / 2) - FVector2D(ViewPoint)).Size(); };
 	const int32 Room = 48 - Busy;
@@ -1977,7 +2013,7 @@ bool ARvWorld::Settle()
 	if (!Stepping.IsValid()) return false;
 	const double Waited = FPlatformTime::Seconds();
 	Stepping.Wait();
-	if (FPlatformTime::Seconds() - Waited > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold waited %.0f ms for a step"), (FPlatformTime::Seconds() - Waited) * 1000);
+	if (const double Took = FPlatformTime::Seconds() - Waited; Took > 0.03) { if (RvTellsSlow()) RvSlowSay(FString::Printf(TEXT("waited %.0f ms for a step"), Took * 1000)); else UE_LOG(LogTemp, Display, TEXT("Riverfold waited %.0f ms for a step"), Took * 1000); }
 	const uint64 Old = Moment->Tick;
 	if (Stepping.GetResult().Now) { const FRvSlow Slow(TEXT("look at a new step")); Adopt(Stepping.GetResult()); }
 	Stepping = {};
@@ -1992,7 +2028,7 @@ bool ARvWorld::Settle()
 bool ARvWorld::Breathe(float Delta)
 {
 	Settle();
-	Evening->Loop().Update(Delta);
+	{ const FRvSlow Slow(TEXT("turn without a step")); Evening->Loop().Update(Delta); }
 	Owed = 0;
 	if (!IsGone())
 	{
@@ -2446,10 +2482,12 @@ void ARvWorld::Tick(float Delta)
 {
 	Super::Tick(Delta);
 	if (!Shared) return;
+	double Real = 0; // Seconds since the last frame.
 	{
 		static double Before = 0;
 		const double Clock = FPlatformTime::Seconds();
-		MeasureFrame(Clock - Before); // By the clock: Delta is not longer than the engine allows.
+		Real = Clock - Before;
+		MeasureFrame(Real); // By the clock: Delta is not longer than the engine allows.
 		Before = Clock;
 	}
 	Evening->Tick(Delta);
@@ -2461,8 +2499,16 @@ void ARvWorld::Tick(float Delta)
 	FString Parts;
 	using rvui::Cost;
 	auto Lap = [&](const TCHAR* Name, Cost What) { const double Now = FPlatformTime::Seconds(); RvSpent(What, Now - Mark); if (bSlow && Now - Mark > 0.004) Parts += FString::Printf(TEXT(" %s %.0f"), Name, (Now - Mark) * 1000); Mark = Now; };
-	if (bSlow && Delta > 0.06) { RvSlowSay(FString::Printf(TEXT("long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f, thrown away %.0f, pipelines under way %d, at %.0f, %.0f, %.0f m"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), GRvGarbage, int32(FShaderPipelineCache::NumPrecompilesRemaining()), ViewPoint.X, ViewPoint.Y, ViewPoint.Z)); }
-	if (bSlow) { WatchSlow(); GRvGarbage = 0; WriteSlow(false); }
+	/* Everything here is of the frame before this one: what was made in it, and how long our own part (Tick) took. The camera stands where it was drawn from. */
+	static double WorldMs = 0;
+	static int32 Was[4] = {0, 0, 0, 0};
+	const int32 Is[4] = {GRvLinesMade, GRvLandMade, GRvLandShown, GRvTiles};
+	if (bSlow && Real > 0.06 && Frame > 1)
+		RvSlowSay(FString::Printf(TEXT("long frame %d: %.0f ms, game %.0f, of that the world %.0f, render %.0f, gpu %.0f, thrown away %.0f. In it: %d lines, %d pieces of land made, %d shown or taken away, %d tiles. Pipelines under way %d, at %.0f, %.0f, %.0f m"), Frame - 1, Real * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), WorldMs, FPlatformTime::ToMilliseconds(GRenderThreadTime),
+			FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), GRvGarbage, Is[0] - Was[0], Is[1] - Was[1], Is[2] - Was[2], Is[3] - Was[3], int32(FShaderPipelineCache::NumPrecompilesRemaining()), ViewPoint.X, ViewPoint.Y, ViewPoint.Z));
+	FMemory::Memcpy(Was, Is, sizeof(Was));
+	ON_SCOPE_EXIT { WorldMs = (FPlatformTime::Seconds() - Mark) * 1000; };
+	if (bSlow) { WatchSlow(); GRvGarbage = 0; WriteSlow(false); Lap(TEXT("these lines"), Cost::Trains); }
 	MoveTrains(Delta); Lap(TEXT("trains"), Cost::Trains);
 	if (IsGone()) return;
 	PlaySounds(Delta); PlayNature(Delta); PlayMusic(Delta); Lap(TEXT("sounds"), Cost::Sounds);

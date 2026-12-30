@@ -219,7 +219,25 @@ Not built in Unreal yet.
 
 ### The long frame of a first start
 
-Versions 31 and 32 had one frame of about 400 ms in "fast flight over 32 km", only in the first run of Shipping after a new package. **Likely, not proven:** programs of the graphics card (pipeline states, PSOs) that its driver did not know yet. A file that is read from the disk for the first time would look the same.
+Versions 31 and 32 had one frame of about 400 ms in "fast flight over 32 km", only in the first run of Shipping after a new package. What that was is **not proven**. Version 33 was measured with `-RvSlow`:
+
+- **It is not the programs of the graphics card** (pipeline states, PSOs): none were under way in any long frame.
+- **The longest one, 712 ms, was very likely the measuring itself.** The game's own thread wrote `slow.txt`, inside the part called "trains", two seconds after the last time to a hundredth of a second. From 34 on another thread writes it. Such a frame does not exist without `-RvSlow`, so it does not explain 31 and 32. It does tell that adding a few hundred bytes to a file can take 0.7 s on that computer during a first run: a busy disk, or a virus scanner that looks at the new package.
+- **The land took 28, 54 and 79 ms** where the camera came down from 1100 m: a frame could change any number of pieces. From 34 on it has 3 ms for that (`ARvWorld::LandMs`, 30 behind the loading picture), and pieces that don't fit wait for the next frames, without a hole. `-RvNoLandLimit`: as before.
+
+In 34 the line "long frame" is by the clock (the engine stops counting at 400 ms) and tells what was made **in that frame**; the numbers of 33 were totals since the start. "of that the world" is our own `ARvWorld::Tick`: when game is long and the world is short, look in `ARvPlayer::Tick` or in the engine. New lines: "waited N ms for a step", "slow land" with its two halves, "slow turn without a step", and "these lines" for the writing.
+
+What still reads or writes a file on the thread of the game, looked up on 2026-12-30:
+
+| What | When | |
+| --- | --- | --- |
+| The settings (`RvKeepLoud`, `KeepNews`: `GConfig->Flush`) | when a setting, a key or the place of a window changes | for 35: another thread |
+| The list of saved games (`GameLoop`, reads the folder) | after a save, also the one of every ten minutes | for 35: another thread |
+| A song of the game (`LoadObject`) | when it begins; `slow.txt` names it "beginning of a song" | for 35: ask for it early |
+| The report file (`BlackBox`) | each click that builds, and once in a minute. The file stays open, so a line costs little. On purpose at once: the last line must be there after a crash | stays |
+| Best results of the games with faces, a player's name, `Console.txt` | rarely, or only with the tools for makers | stays |
+
+All sounds, models and materials are read behind the loading picture. The game itself (saves), photos, own songs and add-ons are written and read on other threads.
 
 What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/documentation/unreal-engine/avoiding-runtime-shader-compilation-in-unreal-engine), [precaching](https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine), [recorded list](https://dev.epicgames.com/documentation/unreal-engine/manually-creating-bundled-pso-caches-in-unreal-engine)):
 
@@ -227,7 +245,7 @@ What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/document
 2. Keep the loading picture until `FShaderPipelineCache::NumPrecompilesRemaining()` is zero. With an empty driver this should take less than a minute.
 3. Only when there are still long frames: add a recorded list. It can hold only what the engine missed. Some steps that finish the picture are missed in 5.6 and 5.7, at 100 to 300 ms each ([forum, with an answer of Epic](https://forums.unrealengine.com/t/pso-precaching-misses/2686523)). Whether 5.9 still misses them was not found.
 
-**What was wrong here:** each view behind the loading picture stayed for at most 4 seconds, and only the last one waited for the programs, at most 20 seconds. Things without their programs are not drawn, so on a first start a view could go by without them, and what the engine misses was then made in the middle of the game. Now every view waits, and is drawn after that. The number need not come to zero ([Epic](https://forums.unrealengine.com/t/pso-precache-loading-screen/2658405)), so waiting ends when it stands still for 6 seconds, and after 2 minutes in all. After 2 seconds a sentence below the bar tells the player why. This draws nothing new: it is not the warm-up of `RvWarm.cpp`, which stays off.
+**What was wrong with the loading here:** each view behind the loading picture stayed for at most 4 seconds, and only the last one waited for the programs, at most 20 seconds. Things without their programs are not drawn, so on a first start a view could go by without them, and what the engine misses was then made in the middle of the game. Now every view waits, and is drawn after that. The number need not come to zero ([Epic](https://forums.unrealengine.com/t/pso-precache-loading-screen/2658405)), so waiting ends when it stands still for 6 seconds, and after 2 minutes in all. After 2 seconds a sentence below the bar tells the player why. This draws nothing new: it is not the warm-up of `RvWarm.cpp`, which stays off.
 
 **Steps for the build:**
 

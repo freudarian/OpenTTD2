@@ -1374,6 +1374,7 @@ void ARvPlayer::Tick(float Delta)
 		TakeEvening();
 		return;
 	}
+	World->LandMs = bLoading ? 30 : 3;
 	if (bLoading) Load(Delta);
 	else if (bKeys) { PressKeys(Delta); if (!World->IsGone()) Play(Delta); } // A test may have left the world.
 	else if (bTest) RunTest(Delta);

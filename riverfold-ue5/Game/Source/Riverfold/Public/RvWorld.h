@@ -64,6 +64,7 @@ struct FRvNode
 	uint32 Wanted = 1, Asked = 0, Made = 0; ///< Numbers of the state of the land.
 	int32 Seen = 0;
 	double AskedAt = 0;
+	bool bDeep = false;              ///< Its four parts were drawn in the last frame, and not the piece itself.
 	TSharedPtr<FRvGpuMesh> Mesh;
 	TObjectPtr<URvPatchComponent> Component;
 };
@@ -270,6 +271,7 @@ public:
 	static bool IsLumenOn();
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }
+	double LandMs = 3;                                  ///< The land may take this long in a frame to change its pieces. More behind the loading picture.
 
 	const rv::World* Peek(float Delta, double& Part) const; ///< For cameras: the world as it is, at almost any moment. Null while a step runs. Part: how far the picture of this frame is ahead of it, in steps; less than 0 is behind. Use it at once and don't keep it.
 	TArray<FVector> MoreEyes;                ///< Metres. Extra cameras: land, houses, trees and vehicles are shown around these too.
@@ -351,6 +353,7 @@ protected:
 	void UpdatePreview();
 	void UpdateWash(float Delta);
 	void UpdateLand();
+	double LandUntil = 0;            ///< After this moment the land changes no more pieces in this frame.
 	void Visit(int32 Index, bool bShow, double Now);
 	bool WantsDetail(const FRvNode& Node) const;
 	void Split(int32 Index);
