@@ -19,8 +19,8 @@ The first start makes a world with the usual choices and writes `server.txt`. Ch
 | `addons/` | Add-ons, as in the game. Only those named in `server.txt` count, and only for a new world. |
 | `passwords` | Locks made from the passwords. Nobody can read the words back. Only the owner of the file can open it. |
 | `start.txt` | Lines that are typed by themselves after each start. Not there by itself. |
-| `joins.txt` | The same when somebody comes in. `{player}` is the number of that player, `{name}` the name: `tell {player} Welcome, {name}` |
-| `log.txt` | Everything the server tells, when `Log = yes`. Off, because the chat of the players is in it. |
+| `joins.txt` | The same when somebody comes in. `{player}` is the number of that player, `{name}` the name: `tell {player} Welcome, {name}`. Always use `{player}` for who is meant: somebody can come in with the name "2", and would be taken for player 2. |
+| `log.txt` | Everything the server tells, when `Log = yes`. Off, because the chat of the players is in it. Only the owner of the file can open it. |
 
 `rv_server settings my-server` shows every setting of land, towns and rules, as lines for `server.txt`. They are those of the window for a new game, by the same names. They count for a **new** world. A world that runs changes with `set`.
 
@@ -67,13 +67,17 @@ rv_server control 192.168.1.20:28471   # needs "Control from everywhere = yes"
 It shows what the server tells and types what you type. `leave` goes away, the server goes on. Passwords cannot be changed this way.
 
 - It has its own port, and that is only open for the computer itself (127.0.0.1) unless the owner says otherwise.
-- The password never travels. Both sides prove that they know it, like SCRAM, the way that players come in (`Docs/connection.md`). So a false server learns nothing either.
+- The password never travels. Both sides prove that they know it, like SCRAM, the way that players come in (`Docs/connection.md`). A false server does not learn the password, but it does get a proof with which it can try passwords at home.
 - After that every line is sealed with keys that count for this one connection: HMAC-SHA-256 in counter mode to hide it, and another HMAC-SHA-256 over it so that nothing can be changed, repeated or left out.
-- After three wrong passwords an address waits, each time longer. At most eight programs, and who says nothing useful within a minute is gone.
+- The keys of a line come from the lock in the file `passwords`. Who can read that file and has recorded a line can read what went over it. So keep that file as closed as the server makes it, also in a copy.
+- After three wrong passwords an address waits, each time longer, up to an hour. For 127.0.0.1 that stays 10 seconds: through SSH the owner has that address too.
+- At most eight programs. Who says nothing useful within a minute is gone, and earlier when somebody else calls and all places are taken.
 
 **Advice for another computer:** leave `Control from everywhere = no` and go through SSH: `ssh -L 28471:127.0.0.1:28471 name@server`, then `rv_server control`. Or use a VPN. The sealing is made of well known parts, but nobody else has checked how we put them together, and who records a connection can try passwords at home as long as they like. A password of at least 10 letters is asked for; four or five random words are better.
 
 The line of the players themselves is not hidden (`Docs/connection.md`).
+
+**On the internet:** set `password game` first. Without it everybody who finds the port can come in, and sixteen strangers take all places. Everybody needs the same version of the game as the server. A server on Linux with players on Windows was not tried yet: both sides compare their worlds while they play, so a difference would end the game with a message, not spoil it in silence.
 
 ## From inside the game
 
