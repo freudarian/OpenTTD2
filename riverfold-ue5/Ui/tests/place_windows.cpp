@@ -211,6 +211,21 @@ static void TestPlaces()
 		if (r.ok) { built = true; Ask then = *a.go; then.about = r.id; Look(w, then, "new-works", false); }
 	}
 	Check(built, "founding an industry");
+	/* A great work: the town looks for a sponsor, and one click is enough. */
+	w.Service()->Judge(id, me, 1500);
+	for (int i = 0; i < 6 * 12 * World::MONTH && town->great.state != GreatWork::State::Wished; i++) {
+		if (i % 400 == 0) for (int k = 0; k < 3; k++) w.Service()->Visit(id, 9000 + uint32_t(k), me, town->x + 200000 * (k - 1), town->y, w.Money()->clock.day);
+		w.Step();
+		w.changed.clear();
+	}
+	ask = For(Window::Town, id);
+	const int32_t from = w.Money()->clock.day;
+	if (Press(w, ButtonOf(Look(w, ask, "town-great-asks"), 60), ask, "becoming the sponsor of a great work")) {
+		Check(town->great.patron == me && !ButtonOf(Make(w, ask), 60), "the company is the sponsor");
+		w.Service()->Got(id, me, town->great.kind[0], town->great.need[0] / 2, from);
+		Look(w, ask, "town-great");
+		Look(w, AboutBuilding(ask, *w.Cities()->buildings.Find(town->great.building, town->great.Middle())), "building-great");
+	}
 	/* In Creative more is possible. */
 	w.Do({0, EconomyCommand{ChangeSetting{Setting::Creative, 1}}, 0}, Threads);
 	if (Creative(w)) {

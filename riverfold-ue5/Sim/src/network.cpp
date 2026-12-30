@@ -1581,8 +1581,7 @@ struct Planner {
 			/* The flat part, and a bank of 1 : 1.5 on both sides. */
 			earth += this->spacing * (2 * this->rules.flat * EarthPrice(h) + 3 * EARTH_PRICE * (h * h / 2 + h * h * h * h / (12 * EARTH_TWICE * EARTH_TWICE)));
 		}
-		/* An add-on from before version 37 may take off more than track costs now. The half is always paid. */
-		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge / 1000 * SpecOf(p.bridge).price + std::llround(deep) * this->rules.bridge / 100 * 170 + std::llround(p.length) * (std::max(SpecOf(p.draft.rail).extra, -this->rules.price / 2) + (this->Road() && p.draft.tram && p.draft.road != RoadKind::Tramway ? TRAM_PRICE : 0)) + std::llround(earth);
+		p.cost = std::llround(metres) * this->rules.price + std::llround(high) * this->rules.bridge / 1000 * SpecOf(p.bridge).price + std::llround(deep) * this->rules.bridge / 100 * 170 + std::llround(p.length) * (SpecOf(p.draft.rail).extra + (this->Road() && p.draft.tram && p.draft.road != RoadKind::Tramway ? TRAM_PRICE : 0)) + std::llround(earth);
 		for (const Lock &l : p.locks) p.cost += LOCK_PRICE + std::llround((l.High() - l.Low()) * double(LOCK_METRE));
 		for (const Leaf &l : p.leaves) p.cost += tune::LEAF_PRICE + std::llround(l.half * 2) * tune::LEAF_METRE;
 		if (!this->around) return;

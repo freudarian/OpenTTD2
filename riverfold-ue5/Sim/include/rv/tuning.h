@@ -18,7 +18,7 @@ constexpr int LEAVE_TICKS = 200;          ///< The time of leaving is kept to 10
 constexpr int LATE_SLOW = 600;            ///< Of the price is lost for each time the fair duration, in thousandths, while less than half of it too late...
 constexpr int LATE_FAST = 1200;           ///< ...and after that. So the first delay hurts little, and a long one much.
 constexpr int LATE_LEAST = 120;           ///< It never becomes less than this, in thousandths.
-constexpr int SHORT_RIDE = 800;           ///< Metres. People who ride within a town pay at least as much as for a ride of this length, or no line there would ever earn its price. 0: they pay only for the metres.
+constexpr int SHORT_RIDE = 800;           ///< Metres. People who ride within a town pay for twice the metres, up to this, or no line there would ever earn its price. 0: they pay only for the metres.
 
 /* Industries. */
 constexpr int LAND_FOR_ONE = 4;           ///< Square kilometres for each industry at the normal number. 256 on the largest map, about 2 km apart.

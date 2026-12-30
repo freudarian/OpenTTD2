@@ -1581,6 +1581,24 @@ en A hill on this line is too steep for a full vehicle.
 en One place holds up everybody: only {1} km/h, where {2} would be possible.
 # to
 
+# Sim great
+en {1} plans a great {2} and looks for a sponsor. The project costs {3}, in {4} payments.
+# to
+en {1} is the sponsor.
+# to
+en The great {1} of {2} opens.{3}
+# to
+en This town does not exist.
+# to
+en {1} plans no great work now.
+# to
+en You are the sponsor already.
+# to
+en Another company is the sponsor.
+# to
+en a great work
+# to
+
 # Sim guest
 en The connection is broken. You can come back, and your company waits for you.
 # to
@@ -3026,6 +3044,8 @@ en draws a district
 # to
 en changes a plot
 # to
+en pays for a great work
+# to
 en changes something about a town
 # to
 en starts a company
@@ -3523,6 +3543,14 @@ en {1} keeps growing
 en Full houses in {1}
 # to
 en {1} needs a larger map
+# to
+en {1} looks for a sponsor
+# to
+en A great project in {1}
+# to
+en All of {1} celebrates
+# to
+en The ribbon is cut in {1}
 # to
 en Something to be proud of in {1}
 # to
@@ -5132,6 +5160,12 @@ en {1} There is hardly any room for new streets and houses.
 # to
 en {1} Many people look for work.
 # to
+en The town keeps this place for a great {1}, and looks for a sponsor.
+# to
+en The great {1} of the town. Many people come to see it, so stations near by get more passengers.
+# to
+en A great {1} is being built here.
+# to
 en It is being built, and is ready in {1} days.
 # to
 en Nobody lives here now. Better service would bring people back.
@@ -5184,8 +5218,6 @@ en There is no room for a street here. Try a flatter place.
 # to
 en A new town is founded: {1}.
 # to
-en This town does not exist.
-# to
 en The council of {1} has not forgotten your bribe.
 # to
 en The council of {1} doesn't agree to {2}, because your name is only {3}. Give the town good service, or plant trees near it.
@@ -5219,6 +5251,8 @@ en There is no town near this area.
 en The council of {1} only listens to companies with a good name. Yours is {2}.
 # to
 en There is no building here.
+# to
+en Nobody can change a great work.
 # to
 en {1} protects this building.
 # to
@@ -5441,6 +5475,10 @@ en Water runs in here.
 en There can be one wall on each side.
 # to
 en There are no woods to work in here.
+# to
+en The town keeps this place free for its great work.
+# to
+en Nobody can take down a great work.
 # to
 en There is no bridge here.
 # to
@@ -11340,6 +11378,8 @@ en Room for people
 # to
 en Work
 # to
+en Sponsor
+# to
 en Change the plot
 # to
 en The house stands differently now.
@@ -13272,6 +13312,10 @@ en Your passengers
 # to
 en People that left with you last month
 # to
+en It looks for a sponsor for a great work
+# to
+en It builds a great work
+# to
 en Ask the council
 # to
 en Small adverts
@@ -13319,6 +13363,32 @@ en Your name is nearly good enough for this.
 en For this your name must be at least {1}. It is {2}.
 # to
 en {1} Good service and trees near the town help.
+# to
+en The town plans a {1} and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.
+# to
+en The sponsor is gone. Another company can take over the project.
+# to
+en Each payment is {1}. The next one is due when the work is far enough
+# to
+en Payments of {1}
+# to
+en Every company can bring it to a station in the town, and is paid as usual
+# to
+en Show {1}, the nearest that makes it
+# to
+en Shortest time to build
+# to
+en It needs its goods and its time. {1} days at least
+# to
+en Become the sponsor
+# to
+en Pay the first of the payments, {1}. The town starts to build
+# to
+en You are the sponsor. The town starts to build.
+# to
+en Show the plot
+# to
+en Go to the place that the town keeps for it
 # to
 en Council
 # to
