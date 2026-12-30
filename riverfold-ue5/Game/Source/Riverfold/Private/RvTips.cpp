@@ -127,7 +127,25 @@ void ARvHud::DrawFirst(ARvPlayer& P, float S)
 	float Mx = -1, My = -1;
 	GetOwningPlayerController()->GetMousePosition(Mx, My);
 	rvui::Page Page = rvui::StripPage(P.Step, Like, Look->Atlas);
-	const FVector2D At(FMath::RoundToDouble((Canvas->ClipX - Page.wide * U) / 2), FMath::RoundToDouble(Canvas->ClipY - 130 * S - Page.high * U)); // The hint of a tool stands between it and the bars.
+	const FVector2D Size(Page.wide * U, Page.high * U);
+	const double Middle = (Canvas->ClipX - Size.X) / 2, Y = FMath::RoundToDouble(Canvas->ClipY - 130 * S - Size.Y), Gap = 8 * S; // The hint of a tool stands between it and the bars.
+	const auto Clear = [&](double X)
+	{
+		if (X < 0 || X + Size.X > Canvas->ClipX) return false;
+		for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid && Pane.Box.Intersect(FBox2D(FVector2D(X, Y), FVector2D(X, Y) + Size))) return false;
+		return true;
+	};
+	double X = Middle;
+	if (!Clear(X)) // Beside the windows, as near to the middle as it can. Without any room it stays below them.
+	{
+		double Best = 1e9;
+		for (const ARvPlayer::FPane& Pane : P.Panes)
+		{
+			if (!Pane.Box.bIsValid) continue;
+			for (const double Try : {double(Pane.Box.Min.X) - Gap - Size.X, double(Pane.Box.Max.X) + Gap}) if (FMath::Abs(Try - Middle) < Best && Clear(Try)) { Best = FMath::Abs(Try - Middle); X = Try; }
+		}
+	}
+	const FVector2D At(FMath::RoundToDouble(X), Y);
 	bool bFree = true;
 	for (const ARvPlayer::FPane& Pane : P.Panes) bFree &= !(Pane.Box.bIsValid && Pane.Box.IsInside(FVector2D(Mx, My)));
 	Like.hover = bFree ? Page.At((Mx - At.X) / U, (My - At.Y) / U) : -1;
