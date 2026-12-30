@@ -65,6 +65,17 @@ struct LandWork {
 };
 
 struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
+/** A place in the map that one thread changes while others read it. */
+#ifdef __cpp_lib_atomic_shared_ptr
+using TileSlot = std::atomic<TilePtr>;
+#else
+struct TileSlot { ///< The standard library of a Mac has only the older way.
+	TilePtr load(std::memory_order o) const { return std::atomic_load_explicit(&this->tile, o); }
+	TilePtr exchange(TilePtr now, std::memory_order o) { return std::atomic_exchange_explicit(&this->tile, std::move(now), o); }
+private:
+	TilePtr tile;
+};
+#endif
 /** Every so many tiles in few bytes: only what differs from the map. */
 void SaveLand(Saver &s, const MapPlan &map, const std::vector<std::pair<int, TilePtr>> &tiles, size_t first, size_t step);
 constexpr int MOST_HEAVY = 60000;          ///< So many tiles may have water of their own or very high cliffs: 1 GB. Every second tile of a map of 16 km.

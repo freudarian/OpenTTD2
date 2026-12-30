@@ -309,6 +309,23 @@ bool Traffic::Grant(Mover &m, bool force, bool &conflict, uint16_t &turn)
 	return true;
 }
 
+/** Turns from adjacent lanes on the same road share a phase. */
+static std::vector<Way> LightArms(const Crossing &c)
+{
+	std::vector<Way> arms;
+	arms.reserve(c.arms);
+	for (const Turn &t : c.turns) if (arms.empty() || arms.back() != static_cast<const Way &>(t.from)) arms.push_back(t.from);
+	return arms;
+}
+
+static Traffic::Lamp PhaseLamp(const Crossing &c, Way now, Way from)
+{
+	if (c.open) return Traffic::Lamp::None;
+	if (now == from) return Traffic::Lamp::Green;
+	for (const Turn &t : c.turns) if (static_cast<const Way &>(t.from) == now && t.to.edge == from.edge && t.to.forward != from.forward && std::abs(t.bend) < 0.6) return Traffic::Lamp::Green;
+	return Traffic::Lamp::Red;
+}
+
 /** Whether those in front of somebody wait for each other in a circle. Not when the first of them loads, is broken down, or drives on: that ends by itself. */
 bool Traffic::Circle(const Mover &m)
 {
@@ -339,14 +356,9 @@ Traffic::Lamp Traffic::LampOf(uint32_t node, Way from) const
 	const Crossing *c = this->lanes->At(node);
 	auto j = this->junctions.find(node);
 	if (!c || c->open || c->arms < 3 || j == this->junctions.end() || !j->second.lights) return Lamp::None;
-	/* The arms in order, and who may go together: those opposite each other. */
-	std::vector<Way> arms;
-	for (const Turn &t : c->turns) if (arms.empty() || !(arms.back() == static_cast<const Way &>(t.from))) arms.push_back(t.from);
+	const auto arms = LightArms(*c);
 	if (arms.empty()) return Lamp::None;
-	const Way now = arms[j->second.phase % arms.size()];
-	if (now == from) return Lamp::Green;
-	for (const Turn &t : c->turns) if (static_cast<const Way &>(t.from) == now && t.to.edge == from.edge && t.to.forward != from.forward && std::abs(t.bend) < 0.6) return Lamp::Green;
-	return Lamp::Red;
+	return PhaseLamp(*c, arms[j->second.phase % arms.size()], from);
 }
 
 void Traffic::Lights(int64_t tick)
@@ -365,18 +377,22 @@ void Traffic::Lights(int64_t tick)
 		if (!j.lights) { if (j.busy < 12 && r != Rule::Lights) calm.push_back(node); continue; }
 		if (tick - j.since < GREEN_TICKS || tick % 10) continue;
 		/* The next arm where somebody waits. While nobody does, or more keep coming, it stays green. */
-		std::vector<Way> arms;
-		for (const Turn &t : c->turns) if (arms.empty() || !(arms.back() == static_cast<const Way &>(t.from))) arms.push_back(t.from);
+		const auto arms = LightArms(*c);
+		if (arms.empty()) continue;
+		const Way now = arms[j.phase % arms.size()];
 		auto comes = [&](Way w, double reach) {
-			for (int i = 0; i < this->lanes->LanesOf(w); i++) for (const Mover *m : this->queues[size_t(this->QueueOf(Lane(w, i)))]) if (m->way.back().queue == this->QueueOf(Lane(w, i)) && this->lanes->End(w) - this->PlaceIn(*m, this->QueueOf(Lane(w, i))) < reach) return true;
+			for (int i = 0; i < this->lanes->LanesOf(w); i++) {
+				const int q = this->QueueOf(Lane(w, i));
+				for (const Mover *m : this->queues[size_t(q)]) if (m->way.back().queue == q && this->lanes->End(w) - this->PlaceIn(*m, q) < reach) return true;
+			}
 			return false;
 		};
-		bool more = false;
-		for (const Way &w : arms) more |= this->LampOf(node, w) == Lamp::Green && comes(w, 25);
-		if (more && tick - j.since < GREEN_MOST) continue;
+		if (tick - j.since < GREEN_MOST && std::any_of(arms.begin(), arms.end(), [&](Way w) {
+			return PhaseLamp(*c, now, w) == Lamp::Green && comes(w, 25);
+		})) continue;
 		for (size_t k = 1; k < arms.size(); k++) {
 			const size_t i = (j.phase + k) % arms.size();
-			if (this->LampOf(node, arms[i]) == Lamp::Green || !comes(arms[i], 40)) continue;
+			if (PhaseLamp(*c, now, arms[i]) == Lamp::Green || !comes(arms[i], 40)) continue;
 			j.phase = uint8_t(i); j.since = tick;
 			break;
 		}

@@ -227,9 +227,11 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	}
 	for (auto &[id, b] : this->layout->berths) {
 		if (b.station == place_of || !Carries(b.kind, Cargo::People)) continue;
-		auto s = this->all.find(b.station);
-		double r = ReachOf(b);
-		if (s != this->all.end() && b.line[0].x > x0 - r - PLATFORM_MOST && b.line[0].x < x1 + r + PLATFORM_MOST && b.line[0].y > y0 - r - PLATFORM_MOST && b.line[0].y < y1 + r + PLATFORM_MOST) others.push_back({&s->second, &b});
+		const double r = ReachOf(b);
+		if (b.line[0].x > x0 - r - PLATFORM_MOST && b.line[0].x < x1 + r + PLATFORM_MOST &&
+		    b.line[0].y > y0 - r - PLATFORM_MOST && b.line[0].y < y1 + r + PLATFORM_MOST) {
+			if (auto s = this->all.find(b.station); s != this->all.end()) others.push_back({&s->second, &b});
+		}
 	}
 
 	station.industries.clear();
@@ -536,17 +538,22 @@ void Stations::Step(Economy &economy, const Place &place)
 		for (auto &[way, f] : this->flows) { f.month = int32_t((f.month * int64_t(3) + std::min(f.now, 1000000) * int64_t(100)) / 4); f.now = 0; }
 		std::erase_if(this->flows, [&](auto &f) { return f.second.month < 25 || !this->all.contains(f.first.from) || !this->all.contains(f.first.to); });
 	}
-	std::vector<uint32_t> wanted;
-	for (int c = 0; c < CargosEnd(); c++) {
-		if (!(this->real >> c & 1)) continue;
-		uint64_t carried = 0;
-		for (auto &[id, l] : this->lines) carried |= l.carries;
-		if (!(carried >> c & 1)) continue;
-		/* Two goals of each kind. */
+	/* Every kind of cargo uses the same two destinations this tick. */
+	uint64_t carried = 0;
+	if (this->real && !this->all.empty()) for (const auto &[id, line] : this->lines) carried |= line.carries;
+	if (const uint64_t active = carried & this->real) {
 		auto s = this->all.lower_bound(this->next_way);
-		for (int n = 0; n < 2 && !this->all.empty(); n++) { if (s == this->all.end() || s->second.part_of) s = this->all.begin(); wanted.push_back(s->first * 64 + c); ++s; }
+		uint32_t goals[2];
+		for (uint32_t &goal : goals) {
+			if (s == this->all.end() || s->second.part_of) s = this->all.begin();
+			goal = s->first;
+			++s;
+		}
+		for (int c = 0, end = CargosEnd(); c < end; c++) if (active >> c & 1) {
+			for (uint32_t goal : goals) this->FindWays(goal * 64 + c);
+			this->next_way = goals[1] + 1;
+		}
 	}
-	for (uint32_t key : wanted) { this->FindWays(key); this->next_way = key / 64 + 1; }
 
 	for (auto &[id, s] : this->all) {
 		if ((tick + id * 37) % WORK_TICKS == 0) {

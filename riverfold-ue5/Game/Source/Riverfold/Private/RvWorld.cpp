@@ -2463,9 +2463,7 @@ void ARvWorld::UpdateYear()
 	const double Wanted[4] = {Now.autumn, Now.bloom, 1 - Now.leaves, bGrass ? Now.bloom * 0.9 - FMath::Max(Now.autumn * 0.55, 1 - Now.leaves) : 0};
 	/* The pale sea at the horizon. -RvNoFarSea: dark blue there, as until version 35. */
 	static const bool bNoSea = FParse::Param(FCommandLine::Get(), TEXT("RvNoFarSea"));
-	/* Another level has numbers of its own, that begin again. */
-	static TWeakObjectPtr<UWorld> In;
-	if (SkyValues && In.Get() != GetWorld()) { In = GetWorld(); for (double& V : ShownYear) V = -2; if (bNoSea) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("FarSea"), 0.f); }
+	if (bNoSea && SkyValues && ShownYear[0] < -1) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("FarSea"), 0.f); // Once in each world.
 	const TCHAR* Names[4] = {TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass")};
 	for (int32 k = 0; k < 4; k++) if (FMath::Abs(ShownYear[k] - Wanted[k]) > 0.004 && SkyValues)
 	{

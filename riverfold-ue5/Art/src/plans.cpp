@@ -493,6 +493,19 @@ int TreePiece(Wild kind, bool snow, bool dying, uint32_t pick)
 	}
 }
 
+int SeasonalOf(int index)
+{
+	switch (index) {
+		case piece::OAK: return 1;
+		case piece::BEECH: return 2;
+		case piece::BIRCH: case piece::BIRCH_SNOW: case piece::POPLAR: return 3;
+		case piece::WILLOW: case piece::WILLOW_SNOW: return 4;
+		case piece::APPLE: return 5;
+		case piece::HAZEL: case piece::HAZEL_SNOW: return 6;
+		default: return 0;
+	}
+}
+
 int LampOf(int year, Clime clime)
 {
 	if (clime == Clime::Toy) return piece::STREET_LAMP;

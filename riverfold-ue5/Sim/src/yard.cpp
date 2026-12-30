@@ -454,7 +454,7 @@ std::string Railway::Replace(RealTrain &t, Scene &scene, bool now)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
-	const Habits habit = this->habits.contains(t.company) ? rv::ItemOf(this->habits, t.company) : Habits{};
+	const Habits &habit = this->HabitsOf(t.company);
 	const int32_t before = LengthOf(t.cars);
 	bool shorten = false, changed = false;
 	std::string why;

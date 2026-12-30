@@ -56,6 +56,12 @@ const Swap *Dispatch::RuleOf(uint8_t company, uint32_t group, uint16_t model) co
 	}
 	return nullptr;
 }
+const Habits &Dispatch::HabitsOf(uint8_t company) const
+{
+	const auto h = this->habits.find(company);
+	return h == this->habits.end() ? rv::Nothing<Habits>() : h->second;
+}
+
 Swap *Dispatch::RuleFor(const Unit &t, uint16_t model, bool old)
 {
 	Swap *rule = const_cast<Swap *>(this->RuleOf(t.company, t.group, model));
