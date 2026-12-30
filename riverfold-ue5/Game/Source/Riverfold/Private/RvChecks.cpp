@@ -1,6 +1,6 @@
 /* What a person would try after a new build, done with the real mouse and keys and with fixed cameras. Each check ends with one line that says ok or FAILED, and most with a picture.
  *     Scripts/dev.sh checks            starts the game twice: the second start looks whether the changed key is still there
- *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group select wash plan favourite windows language loads keys restart, and tunnel in a land of its own
+ *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group select wash plan favourite windows language loads keys restart, and tunnel and scenes in lands of their own
  *     Scripts/dev.sh together          two programs beside each other: "host" and "guest" play together
  *     Scripts/dev.sh server            the game joins the server without a picture: "server"
  *     Scripts/dev.sh newcomer          a bus line, only with what the line of help says: RvLineTest.cpp with -RvByHelp
@@ -19,6 +19,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "rv/scene.h"
 #include "rvui/bars.h"
 #include "rvui/select.h"
 #include "rvui/together.h"
@@ -822,6 +823,40 @@ void ARvPlayer::PressChecks(float Delta)
 			Tap(EKeys::M);
 			Wait(0.3);
 			Do([this, Check] { Check(!bChart, TEXT("its old key does nothing any more")); });
+		}
+		else if (Part == TEXT("scenes"))
+		{
+			/* Saved games of what seldom happens, each some seconds before it does: Sim/tools/scenes.cpp makes them and scenes.txt beside them, and dev.sh starts it. No mouse, no keys. */
+			TArray<FString> Lines, Games;
+			FString Text;
+			if (const FString List = FPaths::ProjectSavedDir() / TEXT("Tests/SaveGames/scenes.txt"); FPaths::FileExists(List)) FFileHelper::LoadFileToString(Text, *List);
+			Text.ParseIntoArray(Lines, TEXT("\n"));
+			TArray<TArray<FString>> Scenes;
+			for (const FString& Line : Lines) if (TArray<FString> Words; Line.ParseIntoArray(Words, TEXT(" ")) >= 8) { Games.AddUnique(Words[0]); Scenes.Add(Words); }
+			const int32 Here = R.bLoads ? R.Loads : -1; // The first time it is still the usual world.
+			R.bLoads = false;
+			if (Games.IsEmpty()) Do([Check] { Check(false, TEXT("there are no scenes: Scripts/dev.sh checks scenes makes them")); });
+			else if (Here >= 0) Do([this] { World->SetPace(1); });
+			int32 Number = 0;
+			for (const TArray<FString>& Scene : Scenes) if (Games.IsValidIndex(Here) && Scene[0] == Games[Here])
+			{
+				const double X = FCString::Atod(*Scene[2]), Y = FCString::Atod(*Scene[3]), Most = FCString::Atod(*Scene[7]);
+				const FString Name = FString::Printf(TEXT("%s-%d"), *Scene[0], ++Number);
+				auto Happens = [this, X, Y, What = std::string(TCHAR_TO_UTF8(*Scene[1]))] { bool bIs = false; World->WithWorld([&](const rv::World& W) { bIs = Happened(W, What, {X, Y}); }); return bIs; };
+				Look(X, Y, FCString::Atod(*Scene[5]), FCString::Atod(*Scene[4]), FCString::Atod(*Scene[6]));
+				Do([this, Check, Name] { Check(World->IsComplete(), Name + TEXT(": everything is drawn")); });
+				if (Most > 10) Snap(*(Name + TEXT("-before")));
+				Until(Most, [Happens] { FRun& Is = Run(); if (Is.Time - Is.Turned < 0.25) return false; Is.Turned = Is.Time; return Happens(); });
+				Do([Check, Happens, Name, What = Scene[1]] { Check(Happens(), Name + TEXT(": ") + What); });
+				Wait(2);
+				Snap(*Name);
+			}
+			if (Games.IsValidIndex(Here + 1))
+			{
+				Do([this, Next = Here + 1, Game = Games[Here + 1]] { FRun& Is = Run(); Is.bLoads = true; Is.Loads = Next; World->Loop().Load(TCHAR_TO_UTF8(*Game)); });
+				Until(90, [] { return false; }); // The level goes, and with it these steps.
+				Do([Check, Game = Games[Here + 1]] { Run().bLoads = false; Check(false, Game + TEXT(": it opens")); });
+			}
 		}
 		else if (Part == TEXT("restart"))
 		{

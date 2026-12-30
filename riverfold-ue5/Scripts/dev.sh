@@ -40,9 +40,15 @@ cheap) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-3600} bash Scripts/dev.sh tes
 checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; w="-windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960"
 	[ "$n" = tunnel ] && w="${w/-RvMap=5/-RvMap=7} -RvRelief=2" # A land where a town soon digs one.
 	one() { rm -f "$f/$1.txt"; run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe $w -RvTest=$1 "${@:2}"; cat "$f/$1.txt"; }
+	if [ "$n" = scenes ]; then
+		rm -f "$f"/SaveGames/scene*; mkdir -p "$f/SaveGames"
+		cmake -S Sim -B Sim/build > /dev/null && cmake --build Sim/build --config Release --parallel --target rv_scenes 2>&1 | grep -E "error|FAILED"
+		s=$(ls Sim/build/Release/rv_scenes.exe Sim/build/rv_scenes.exe Sim/build/rv_scenes 2>/dev/null | head -n 1); [ -n "$s" ] && "$s" "$f/SaveGames" | grep "FAIL" && echo "FAILED scenes: not all of them could be made"
+		one scenes -RvChecks=scenes "$@"; exit
+	fi
 	if [ "$n" = all ]; then one checks -RvChecks "$@"; else one checks -RvChecks=$n "$@"; fi
 	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac
-	[ "$n" = all ] && bash Scripts/dev.sh checks tunnel "$@" ;;
+	[ "$n" = all ] && { bash Scripts/dev.sh checks tunnel "$@"; bash Scripts/dev.sh checks scenes "$@"; } ;;
 # A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
 newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"

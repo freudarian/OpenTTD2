@@ -277,7 +277,7 @@ When neither loading waited, the driver knew this package already, because no ma
 
 ## Version 37, so far
 
-Not built in Unreal yet. Version 36 is 62b74a73e. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves stay version 10.
+Not built in Unreal yet. Version 36 is 7b462a773. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves stay version 10.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -286,6 +286,7 @@ Not built in Unreal yet. Version 36 is 62b74a73e. **All assets again** (`dev.sh 
 | Windows with blinds, curtains and plants, banks with flowers and stones beside roads and tracks, streets with patches and drains (from the models thread) | [look.md](look.md), "Seen from close by" | `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`; switches -RvNoWindowDress, -RvNoSlopes, -RvNoStreetWear |
 | Stations, bridges and tracks of add-ons (from the models thread) | [own-looks.md](own-looks.md) | the add-on Toy box |
 | Shorter steps when somebody looks for a way or lays a road (from the maps thread) | rules only | -RvSlow while a road is drawn over 10 km |
+| A check of what nobody has seen in the real game: other climates, a flood, an air crash, a change of buses, the lumber works | part `scenes` in `RvChecks.cpp`, `Sim/tools/scenes.cpp` | `Scripts/dev.sh checks scenes`: no mouse, about five minutes (a guess) |
 
 ## Version 36, closed for new features
 
@@ -400,6 +401,7 @@ It needs the names: `Riverfold-Win64-Shipping.pdb` must be in `Game/Binaries/Win
 | `favourite` | Keeps the settings of the road tool under a name, changes them, takes the favourite, and throws it away | `favourite` |
 | `windows` | Two clicks on a title roll a window up and down. A pinned window stays with Escape | `windows-rolled`, `windows-pinned` |
 | `tunnel` | A land of its own (`-RvMap=7 -RvSize=8 -RvRelief=2`), a second start: towns grow until one has dug a tunnel. The road lies free before both ends, and the hill lies over them | whether the walls stand well in the hill: `tunnel-one`, `tunnel-other`, `tunnel-above` |
+| `scenes` | A start of its own, without the mouse, also in `dev.sh version`. Opens seven small saved games that `Sim/tools/scenes.cpp` makes in half a minute: the climates north, south and toy with their own industries, a flood behind a beach, a jet that crashes at a small airport, people who change from one bus to another, and a lumber works that fells trees. Each is saved up to 40 seconds before it happens. About five minutes, a guess | whether it looks right: `scenes-scene-*`, and `-before` where something happens |
 | `language` | Game, Language, the first translation, English | `language` |
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
 | `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
