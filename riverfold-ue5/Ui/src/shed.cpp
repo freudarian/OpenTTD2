@@ -618,6 +618,7 @@ Sheet MakeShop(const World &w, const Ask &given)
 		facts.rows.push_back(Fact("Length", Say(std::to_string(m.length / 10) + "." + std::to_string(m.length % 10) + " m")));
 		if (m.runway) facts.rows.push_back(Fact("Needs a runway of", Number(m.runway, Measure::Metres)));
 		if (m.range) facts.rows.push_back(Fact("Flies as far as", Number(m.range, Measure::Metres)));
+		if (m.tram) facts.rows.push_back(Fact("Cabs", m.cab ? Say("at both ends: it goes back where the rails end") : Say("one: it needs a loop or a yard with bays at the end", Tone::Warning)));
 		if (m.leads) facts.rows.push_back(Fact("Reliable", Number(m.reliability / 1000.0, Measure::Percent)));
 		facts.rows.push_back(Fact("Lasts about", Number(m.life, Measure::Years)));
 		facts.rows.push_back(Fact("Sold", Say("from " + std::to_string(m.from) + (m.until < 3000 ? " until " + std::to_string(m.until) : ""))));
@@ -668,6 +669,11 @@ Sheet MakeShop(const World &w, const Ask &given)
 		buy.buttons.push_back(add);
 		Act a = Send(ask, {By(ask, TrainCommand{BuyTrain{d->id, basket, into ? into->id : 0}})}, "Bought");
 		a.go = About(ask, Window::Shed, kind, d->id);
+		/* With a cargo in the filter its wagons are changed for that at once, as with the other vehicles. */
+		if (bool other = false; cargo != NOTHING && !into) {
+			for (uint16_t n : basket) if (const Model m = ModelOf(kind, n); !m.leads && m.load != cargo && m.Takes(cargo)) other = true;
+			if (other) a.with_new = [ask, kind, cargo](uint32_t id) { return std::vector<Command>{RefitFor(ask, kind, id, cargo)}; };
+		}
 		Button b = Press(11, "Money", "Buy", basket.empty() ? "Buy the train" : "Buy it for " + Cash(cost), a);
 		b.shape = Shape::Main;
 		if (basket.empty()) Grey(b, "Add an engine and wagons first.");

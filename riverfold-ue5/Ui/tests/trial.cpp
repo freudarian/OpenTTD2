@@ -32,6 +32,7 @@ struct Screen {
 		uint32_t made = 0;
 		const Parallel threads = Threads;
 		for (const Command &c : act.commands) { const Result r = this->w.Do(c, threads); if (!r.ok) { this->said = r.message; return false; } made = r.id; }
+		if (act.with_new) for (const Command &c : act.with_new(made)) if (const Result r = this->w.Do(c, threads); !r.ok) { this->said = r.message; return false; }
 		if (act.close) return true;
 		if (act.go) { Ask to = *act.go; if (act.about_new) to.about = made; this->Show(to); }
 		return true;
@@ -40,7 +41,10 @@ struct Screen {
 	static std::vector<Act> All(const Sheet &s)
 	{
 		std::vector<Act> out;
-		auto button = [&](const Button &b) { if (b.enabled && b.input.need == Need::Nothing) out.push_back(b.act); };
+		auto button = [&](const Button &b) {
+			if (b.enabled && b.input.need == Need::Nothing) out.push_back(b.act);
+			if (b.enabled && b.input.need == Need::Pick) for (const Option &o : b.input.options) if (o.enabled) { Given g; g.number = o.value; out.push_back(b.Do(g)); }
+		};
 		for (const Part &p : s.parts) {
 			for (const Button &b : p.buttons) button(b);
 			for (const Row &r : p.rows) { for (const Button &b : r.buttons) button(b); for (const Cell &c : r.cells) if (c.act) out.push_back(*c.act); if (r.act) out.push_back(*r.act); }
@@ -93,6 +97,13 @@ static void Play(World &w, Trial::Line line)
 		if (m.what == Trial::What::Done || m.what == Trial::What::Failed) {
 			std::printf("%s     said last: %s. Slowest: %.0f ms, before \"%s\". %d days\n", trial.report.c_str(), screen.said.c_str(), slowest, slow.c_str(), days);
 			if (m.what == Trial::What::Failed && trial.Vehicle()) for (int k = 1; k < 5; k++) { Ask a = screen.me; a.window = Window::Vehicle; a.kind = uint8_t(k); a.about = trial.Vehicle(); const Sheet s = Make(w, a); if (!s.gone) Show(s); }
+			if (m.what == Trial::What::Failed && std::getenv("WHY")) {
+				for (const EdgePtr &e : w.Net()->edges) if (e && e->tram) std::printf("     rails %u: %u to %u, %.0f m, kind %d\n", e->id, e->a, e->b, e->Length(), int(e->road));
+				for (auto &[id, v] : w.Roads()->vehicles) for (const Strip &x : v.way) std::printf("     way of %u, head %.1f, timer %d: type %d, edge %u %s, %.1f to %.1f\n", id, v.head, int(v.timer), int(x.type), x.lane.edge, x.lane.forward ? "on" : "back", x.from, x.end);
+				for (auto &[id, b] : w.Stops()->Plan()->berths) if (w.Stops()->Plan()->owners.at(b.station) == 1) std::printf("     stop %u of %u: edge %u, %.0f to %.0f, side %d\n", id, b.station, b.edge, b.from, b.to, int(b.side));
+				for (auto &[id, y] : w.Roads()->Plan()->yards) if (y.company == 1) std::printf("     depot %u: edge %u at %.0f, side %d\n", id, y.edge, y.s, int(y.side));
+			}
+			if (m.what == Trial::What::Failed) for (auto &[id, owner] : w.Stops()->Plan()->owners) if (owner == 1) { Ask b = screen.me; b.window = Window::Station; b.about = id; Show(Make(w, b)); }
 			Check(m.what == Trial::What::Done, std::string("a whole line, only with clicks: ") + Trial::NameOf(line));
 			return;
 		}

@@ -17,7 +17,7 @@ public:
 	enum class What : uint8_t {
 		Show,     ///< Open this window (`open`), as a button of the main screen does.
 		Bar,      ///< The button of the main bar for `open.window`.
-		Press,    ///< The button, row or cell in any open window whose act is `press`. Not one that is grey, or that asks something first.
+		Press,    ///< The button, row or cell in any open window whose act is `press`. Not one that is grey, or that asks something first; but it may be a choice in the list of a button, and then that takes two clicks.
 		Land,     ///< A click on the land at `at`.
 		Turn,     ///< Ctrl and the wheel, `steps` times.
 		Escape,
@@ -67,6 +67,7 @@ private:
 	uint32_t depot = 0, vehicle = 0;
 	uint16_t model = 0;
 	size_t before = 0;
+	bool lonely = false;                   ///< Nobody lives near both ends: it can only show that it goes there.
 	int order = -1, changes = 0;           ///< How often the vehicle went on to the next order.
 
 	void Add(std::string name, std::function<std::optional<Move>(const View &)> move, std::function<bool(const View &)> done, bool slow = false);

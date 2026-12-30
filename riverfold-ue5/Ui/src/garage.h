@@ -27,7 +27,7 @@ struct Model {
 	bool leads = true;                     ///< Not a wagon.
 	int32_t partner = -1;
 	rv::Rail needs = rv::Rail::Plain;
-	bool tram = false;
+	bool tram = false, cab = true;         ///< Cab: at both ends. Without it a tram needs a loop or a yard with bays where its rails end.
 	int32_t runway = 0, range = 0;
 	bool Takes(rv::Cargo kind) const { return this->room > 0 && rv::Known(kind) && (kind == this->load || (this->looks >> int(rv::SpecOf(kind).look) & 1)); }
 };

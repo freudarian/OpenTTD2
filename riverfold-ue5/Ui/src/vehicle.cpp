@@ -219,7 +219,10 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 
 	Part now;
 	now.rows.push_back(Sentence(StatusOf(eyes, kind, u), wreck ? Tone::Bad : Tone::Normal));
-	if (u.trouble != Unit::Trouble::None && u.trouble < Unit::Trouble::COUNT) now.rows.push_back(Sentence(TROUBLE[size_t(u.trouble)], Tone::Bad));
+	if (u.trouble != Unit::Trouble::None && u.trouble < Unit::Trouble::COUNT) {
+		now.rows.push_back(Sentence(TROUBLE[size_t(u.trouble)], Tone::Bad));
+		if (u.trouble == Unit::Trouble::NoWay) for (uint16_t m : ModelsIn(kind, u)) if (!ModelOf(kind, m).cab) { now.rows.push_back(Sentence("This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.", Tone::Warning)); break; }
+	}
 	if (!u.caller.why.empty()) now.rows.push_back(Sentence(u.caller.why, Tone::Warning));
 	const Jam *jam = nullptr;
 	if (kind == Kind::Train) for (const Jam &j : w.Rail()->jams) if (std::find(j.trains.begin(), j.trains.end(), u.id) != j.trains.end()) jam = &j;

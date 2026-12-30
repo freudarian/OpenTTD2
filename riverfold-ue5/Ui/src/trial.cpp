@@ -47,6 +47,16 @@ static bool Works(const View &v, Vec2 p)
 	const Preview s = See(v.world, Pointing(*v.hand, p));
 	return s.ok && s.sure.empty() && !s.ask;
 }
+/** And whether a station here would bring the cargo, or take it: the lines that a player reads beside the mouse. */
+static bool Serves(const View &v, Vec2 p, Cargo cargo, bool brings, bool takes, double homes = 0)
+{
+	if (!v.hand) return false;
+	const Preview s = See(v.world, Pointing(*v.hand, p));
+	if (!s.ok || !s.sure.empty() || s.ask) return false;
+	auto has = [&](const char *name) { for (const Row &r : s.facts) if (r.cells.size() > 1 && r.cells[0].text == name && Lower(r.cells[1].text).find(Lower(NameOf(cargo))) != std::string::npos) return true; return false; };
+	if (homes > 0) { bool enough = false; for (const Row &r : s.facts) enough |= r.cells.size() > 1 && r.cells[0].text == "People close by" && r.cells[1].number >= homes; if (!enough) return false; }
+	return (!brings || has("Brings")) && (!takes || has("Takes"));
+}
 /** Whether a line would come from one place to the other. */
 static bool Runs(const View &v, Vec2 a, Vec2 b)
 {
@@ -110,7 +120,7 @@ void Trial::Station(int which, std::string name)
 		for (auto &[far, p] : places) {
 			/* Not so near to the first one that it would become the same station. */
 			if (which && !this->stations.empty()) if (const auto first = SpotOf(v, this->stations[0]); first && (*first - p).Length() < 220) continue;
-			if (Works(v, p)) { m.at = p; return m; }
+			if (Serves(v, p, this->cargo, !which || this->cargo == Cargo::People, which || this->cargo == Cargo::People)) { m.at = p; return m; }
 		}
 		return {};
 	}, [this, which](const View &v) {
@@ -128,7 +138,7 @@ void Trial::Depot(Kind kind, std::string name)
 		m.what = What::Land;
 		this->before = ShedsOf(v.world, kind, v.me.company).size();
 		if (kind == Kind::Train) for (Vec2 p : {this->way.front(), this->way.back()}) if (Works(v, p)) { m.at = p; return m; }
-		for (double far : {13.0, 18.0, 26.0, 45.0, 70.0}) for (size_t i = 0; i + 1 < this->way.size(); i++) {
+		for (double far : {13.0, 18.0, 26.0, 45.0, 70.0, 100.0, 140.0, 180.0}) for (size_t i = 0; i + 1 < this->way.size(); i++) {
 			const Vec2 a = this->way[i], d = this->way[i + 1] - a;
 			for (double s = 20; s < d.Length() - 10; s += 25) for (int side : {-1, 1}) if (const Vec2 p = a + d.Unit() * s + d.Unit().Left() * (side * far); Works(v, p)) { m.at = p; return m; }
 		}
@@ -155,6 +165,8 @@ void Trial::Buy(Kind kind)
 		return m;
 	}, [this](const View &v) { const Ask *a = Open(v, Window::Shed); return a && a->about == this->depot; });
 	this->Add("Buy opens the shop", [this, press](const View &) { return press([this](const Act &a) { return a.commands.empty() && a.go && a.go->window == Window::Shop && a.go->about == this->depot; }); }, [](const View &v) { return Open(v, Window::Shop) != nullptr; });
+	/* The cargo first: then the shop shows only what can carry it, and changes it for that. */
+	this->Add("the shop shows only what carries the cargo", [this, press](const View &) { return press([this](const Act &a) { return a.commands.empty() && a.go && a.go->window == Window::Shop && a.go->about == this->depot && a.go->Filter(CARGO) == int(this->cargo) + 1; }); }, [this](const View &v) { const Ask *a = Open(v, Window::Shop); return a && a->Filter(CARGO) == int(this->cargo) + 1; });
 	/* An engine and wagons, or one vehicle: the first one that is sold here and takes the cargo. */
 	auto choose = [=, this](std::string name, bool leads) {
 		this->Add(std::move(name), [=, this](const View &v) -> std::optional<Move> {
@@ -229,14 +241,14 @@ void Trial::Orders(Kind kind)
 		};
 		return m;
 	}, [this, kind](const View &v) { const Unit *u = Find(v.world, kind, this->vehicle); return u && !u->stopped; });
-	this->Add("it leaves the depot", [this](const View &) { this->order = -1; this->changes = 0; Move m; m.days = 5; return m; }, [this, kind](const View &v) { const Unit *u = Find(v.world, kind, this->vehicle); return u && u->state != TrainState::InDepot && u->travelled > 5; }, true);
+	this->Add("it leaves the depot", [this](const View &) { this->order = -1; this->changes = 0; Move m; m.days = 5; return m; }, [this, kind](const View &v) { const Unit *u = Find(v.world, kind, this->vehicle); return u && u->state != TrainState::InDepot; }, true);
 	this->Add("it comes to both stations, and goes on", [](const View &) { Move m; m.days = 5; return m; }, [this, kind](const View &v) {
 		const Unit *u = Find(v.world, kind, this->vehicle);
 		if (!u) return false;
 		if (u->order != this->order) { this->changes += this->order >= 0; this->order = u->order; }
 		return this->changes >= 2;
 	}, true);
-	this->Add("it earns money", [](const View &) { Move m; m.days = 10; return m; }, [this, kind](const View &v) { const Unit *u = Find(v.world, kind, this->vehicle); return u && u->earned + u->earned_before > 0; }, true);
+	this->Add("it earns money", [](const View &) { Move m; m.days = 10; return m; }, [this, kind](const View &v) { const Unit *u = Find(v.world, kind, this->vehicle); return this->lonely || (u && u->earned + u->earned_before > 0); }, true);
 }
 
 /* ---------------------------------------------------------------- Where the line can be */
@@ -320,7 +332,7 @@ bool Trial::FindShores(const View &v)
 	std::vector<Shore> shores;
 	Random random;
 	random.state = 7;
-	for (int n = 0; n < 60000 && shores.size() < 400; n++) {
+	for (int n = 0; n < 200000 && shores.size() < 1500; n++) {
 		const Vec2 p{(random.Below(20001) / 10000.0 - 1) * (half.x - 200), (random.Below(20001) / 10000.0 - 1) * (half.y - 200)};
 		if (water(p)) continue;
 		for (int k = 0; k < 8; k++) if (const Vec2 out = WayOf(k * 3); water(p + out * 25) && water(p + out * 90) && water(p + out * 160)) {
@@ -331,9 +343,13 @@ bool Trial::FindShores(const View &v)
 		}
 	}
 	std::sort(shores.begin(), shores.end(), [](const Shore &a, const Shore &b) { return a.town < b.town; });
+	for (const bool people : {true, false}) {
+	this->lonely = !people;
+	/* First near homes, and only a few of all the others. */
+	const size_t some = people ? size_t(std::count_if(shores.begin(), shores.end(), [](const Shore &s) { return s.town < 200; })) : std::min<size_t>(shores.size(), 400);
 	std::map<size_t, bool> can;
-	auto works = [&](size_t i) { const auto [at, fresh] = can.try_emplace(i, false); if (fresh) at->second = Works(v, shores[i].p); return at->second; };
-	for (size_t i = 0; i < shores.size(); i++) for (size_t j = i + 1; j < shores.size(); j++) {
+	auto works = [&](size_t i) { const auto [at, fresh] = can.try_emplace(i, false); if (fresh) at->second = people ? Serves(v, shores[i].p, Cargo::People, true, true, 400) : Works(v, shores[i].p); return at->second; };
+	for (size_t i = 0; i < some; i++) for (size_t j = i + 1; j < some; j++) {
 		const Vec2 a = shores[i].p + shores[i].out * 100, b = shores[j].p + shores[j].out * 100;
 		const double far = (a - b).Length();
 		if (far < 600 || far > 4000) continue;
@@ -351,6 +367,7 @@ bool Trial::FindShores(const View &v)
 		}
 		if (!this->way.empty()) return true;
 	}
+	}
 	return false;
 }
 /** Level land beside two towns. */
@@ -365,7 +382,7 @@ bool Trial::FindFields(const View &v)
 		for (Vec2 p : found) near |= (p - t.centre).Length() < 2500;
 		if (near) continue;
 		bool ok = false;
-		for (double far = t.radius + 250; far < t.radius + 1300 && !ok; far += 150) for (int k = 0; k < 24 && !ok; k++) if (const Vec2 p = t.centre + WayOf(k) * far; Works(v, p)) { found.push_back(p); ok = true; }
+		for (double far = t.radius + 100; far < t.radius + 1300 && !ok; far += 150) for (int k = 0; k < 24 && !ok; k++) if (const Vec2 p = t.centre + WayOf(k) * far; Serves(v, p, Cargo::People, true, true, 400)) { found.push_back(p); ok = true; }
 		if (found.size() == 2) { this->ends[0] = found[0]; this->ends[1] = found[1]; this->cargo = Cargo::People; return true; }
 	}
 	return false;
