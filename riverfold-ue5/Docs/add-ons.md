@@ -1,6 +1,6 @@
 # Add-ons
 
-An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, bridges, kinds of track, looks for stations, cargo, names of towns and languages. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt).
+An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, bridges, kinds of track, looks for stations, cargo, names of towns and languages. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt). Models and sounds in files: [own-looks.md](own-looks.md), with [AddOns/toy-box](../AddOns/toy-box/addon.txt) as an example.
 
 ## Writing one
 
@@ -114,7 +114,7 @@ object old-oak
 - Everything else goes around them: roads, tracks, houses, industries, trees. Runways look at their height.
 - In Creative, where scenarios are made, anybody can place and remove all of them, in every year and for nothing. That is how a world gets them by hand.
 - **Commands:** `PutMark` places one, `Remove` and `Clear` take it away for a tenth of its price. `PlanMark` is the preview. All of it can be undone.
-- **For the picture:** `MarksIn(map, *world.Bought(), low, high)` instead of `Map()->Landmarks()`, again when `world.Bought()` is another pointer. For each one `LikeOf(kind)` when it has no picture of its own, `Round()` for its ground and `Light()` as before. The window is `Objects` 334, on the bar for land.
+- **For the picture:** `MarksIn(map, *world.Bought(), low, high)` instead of `Map()->Landmarks()`, again when `world.Bought()` is another pointer. For each one `LikeOf(kind)` when it has no picture of its own, `Round()` for its ground and `Light()` as before. The window is `Objects` 337, on the bar for land.
 - Objects do nothing: they bring no money and no cargo.
 
 ### Languages

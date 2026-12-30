@@ -79,7 +79,7 @@ Turns off the journey, the small view, riding along, photos and also seeing thro
 ### 7. Night: [night.md](night.md)
 
 - `-RvLamps=0` (no real lights), `-RvNoPools`, `-RvNoHeadlights`, `-RvNoPlaneLamps`, `-RvNoKerbsides`, `-RvNoStreetTrees`.
-- `-RvHour=23` over a large town, with `stat gpu`. Too slow: `-RvPools=800 -RvPoolFar=1000`, or `-RvLamps=12`.
+- `-RvHour=23` (since version 30 also in a test without `-RvSky`) over a large town, with `stat gpu`. Too slow: `-RvPools=800 -RvPoolFar=1000`, or `-RvLamps=12`.
 
 ### 8. Smoke, trails and industries that wake up: [near.md](near.md)
 
@@ -126,7 +126,7 @@ Compare with version 28 on the same map, with no other game or compiler running:
 
 # The build after it (version 30)
 
-This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 are small commits of their own that can be taken alone. Joined for 30: playing together (0hgo8s 55714f9cb), the newest models (xop689 a9f79020b) and the click test of whole lines (69k0le 358b1368b). Never built in Unreal.
+This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 are small commits of their own that can be taken alone. Joined for 30: playing together (0hgo8s 55714f9cb), the newest models (xop689 a9f79020b) and the whole lines with the real mouse, `-RvLines`, see [bars.md](bars.md) (69k0le 28fce174a). Never built in Unreal.
 
 `Scripts/dev.sh assets` for everything again: `M_ArtBare` is new (no snow on people, animals and goods), `M_Art` is made anew and `M_Shore` changed. There are no new pieces.
 
@@ -144,5 +144,100 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 3. **Two computers**, later: nobody has tried this yet. The firewall of Windows asks once.
 4. **Far shapes**: `-RvFarTowns` and `-RvFarWorks` are both off. Measure them each alone, and together, above a large town and above a large industry. If they win and look the same from 1,300 m, turn them on.
 5. **Snow**: people, cows and goods have no white backs. Calm banks have ice while snow lies.
+6. **Saved games of version 28** stand in the new list and open. The folder is the same, `Saved/SaveGames/*.riverfold`.
+7. **Own models and sounds of add-ons** ([own-looks.md](own-looks.md)). First `Scripts/dev.sh assets`: `M_ArtOwn` is new, and `M_Art`, `M_ArtBare` and `M_ArtGlass` are made from the same text. Then start with `-RvFresh -RvUse=toy-box`, or choose "Toy box" at "Add-ons" before a new game:
+   - The log says `Riverfold add-ons: 2 models, 2 sounds, 0 files not used`.
+   - Cottages look like a box of blocks with a red roof, and stand with the door to the street. Buses of the model Ladybird look like a toy, in the colour of the company, and drive with their windscreen in front. Both throw a shadow, and their windows are lit in the evening.
+   - A click on a button sounds like wood. That one is a `.wav`. The whistle of a train is the `.ogg`.
+   - Without a picture, but with sound: `-RvNoOwnLooks`. The other way around: `-RvNoOwnSounds`.
+   - Compiler: the risky files are `RvOwn.cpp` (buffers of a mesh, `VorbisAudioInfo.h`) and the lines about Vorbis in `Riverfold.Build.cs`. If only those lines fail, take them away: the game then plays `.wav` only.
+   - Two programs: the host with the toy box, the guest without it (take it out of the folder of the second copy). The guest first sees the usual cottages. At "Play together" it can get the files, and then the cottages change.
 
-Not there yet: what a guest asked for is only drawn when the host has done it, and models and sounds of add-ons that come from a host.
+8. **From high up** ([high.md](high.md), joined from the models thread at eea31ef7): zoom out slowly over a wood from 300 m to 5 km, and measure the speed at 1, 3 and 10 km. `RvMakeAssets` for all materials. `-RvTreeSquares` is the old way.
+9. **The screen and typing** (joined from the vehicles thread at 53b639829): rows 13 to 15 of [connect.md](connect.md). When nothing can be typed, look first at `GameViewportClientClassName` in `DefaultEngine.ini`.
+10. **Credits** have a button now, in the main menu beside "Language" and in the window "Game" beside the music. Before, only F8 opened them. Every name must be there as a whole.
+11. **Two pictures shortly after each other** with the camera window, four times as large: both must be in the folder. Before, the second one took the name of the first.
+
+# The build after that (version 31)
+
+This branch joins 9ycqxj 6a17363a6 (version 30, which builds on Windows), 0hgo8s ed26e859a (rivals with trains, no world lost, the running news), 69k0le b8ed251ed (a world from a picture of heights, files picked inside the game, a report after a bad end, and rows 18 to 23 of [connect.md](connect.md)) and xop689 23c491d1 (smoke of what has broken down, the sound of road works). Never built in Unreal.
+
+`RvMakeAssets -RvSounds` once: `near_digger`, `near_drill` and `near_drill2` are new. No new pieces and no new materials. New files that must be compiled: `RvTicker`, `RvReports`, `RvPress`, `UiNotes`, `UiTicker`, `UiHeights`, `UiFiles`, `UiBlackBox`.
+
+If `RvReports.cpp` does not compile: `GRHIAdapterName` and `GRHIAdapterUserDriverVersion` are the only names of Unreal, new in 31, that the documentation of 5.9 does not show by themselves, with `GErrorHist`. For the first two write `GRHIGlobals.GpuInfo.AdapterName` and `GRHIGlobals.GpuInfo.AdapterUserDriverVersion`.
+
+| Look at | Switch |
+| --- | --- |
+| **Small news** runs by at the lower edge, at the left of the bars, evenly and without jerks. Under the mouse it stands still, with a line below it. A click on an accident flies there, a click on news without a place opens the list of news. F5: "Saving" at its left end. The pause key: "Paused", not in the main menu. Without news there is no line. "Your choices", "Windows and news": without "Running news" each line stands for a moment. Look at 3440 x 1440 and at a small window; and a window laid over it must take the click. [ticker.md](ticker.md) | `-RvNoTicker` |
+| **Rivals build railways**: a new game with two rivals, two years at the highest speed. Their stations, tracks and trains look as those of the player, and `-RvSlow` names no longer steps than before. [rivals.md](rivals.md) | the rivals in the rules of a new game: 0 |
+| **No world is lost**: play without saving, then load another game or begin a new one. The world that was left stands in the list of saved games. [loop.md](loop.md) | - |
+| **A world from a picture of heights**: "New game", choose a PNG from the folder that the game opens. The preview shows it, and the hills stand where they are white, not turned or mirrored: north is up. [windows.md](windows.md) | - |
+| **A report after a bad end**, on the own computer only. [reports.md](reports.md). It says goodbye when the world goes, so a break later, while the program itself ends, makes no report. Start and quit once: the next start must not say that something went wrong. | - |
+| **Rows 18 to 23 of [connect.md](connect.md)**: percentages above vehicles, advice, yearly books, size and place of windows, the face of who refuses, the newspaper in three prints with pictures, the land as a picture. Most risky: 18 (sizes and places) and 19 (the picture in the newspaper, which may cost a jerk). | 19: `-RvNoPress` |
+| **Broken trains and ships** smoke darkly above the engine or the funnel, and stop when they go on. [near.md](near.md) | `-RvNoTrouble` |
+| **Road works** can be heard: ask a council for them, and stand beside the digger by day. | `-RvNoNature` |
+
+## The checks by themselves
+
+`Scripts/dev.sh checks` does what a person would try after a new build, with the real mouse and keys and with fixed cameras, on 3440 x 1440 (about eight minutes, a guess). `Scripts/dev.sh checks shore` does one of them. The switch is `-RvKeys -RvChecks`, or `-RvChecks=NAME`. Each line of the report begins with `ok` or `FAILED`; the log has the same lines behind "Riverfold check:". It is written after each line, so it also tells how far a run came that broke. The pictures are `Saved/Tests/checks-*.png`.
+
+| Name | What it does | What it can't tell: look at the picture |
+| --- | --- | --- |
+| `shore` | Looks for a bank, from 20 m high: the strip is there, and what it costs in a frame | whether the waves look good: `shore`, `shore-without` |
+| `glass` | Holds C over a town and lets go | `glass-before`, `glass-held`, `glass-after` |
+| `photo` | F12, "Take it", and reads the file. It moves the picture out of the player's folder | `photo` |
+| `view` | The camera button, a small view, and closed again | `view` |
+| `map` | M, three clicks far apart, and whether left, right and up are the same as on the land | whether rivers and woods look alike: `map` |
+| `group` | Pulls a train from the list of vehicles onto a group | `group`, with the train on the mouse |
+| `language` | Game, Language, the first translation, English | `language` |
+| `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
+| `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
+| `restart` | The second start: the map still opens with Ctrl + K. Then M is back | `restart` |
+
+- Changed keys are kept only with `-RvChecks`, in a part of the settings file of its own (`RiverfoldChecks`), so a test never touches the keys of the player.
+- `not there to click on: ...` means that no button was drawn within five seconds. Look at the picture of that check first.
+- The limits are guesses until they were measured: 1.5 ms for the strip, and 150 MB or 4% for two more loads.
+
+## When the game closes
+
+All test runs of version 29 ended with "exit code 43", although their reports were whole. Git Bash shows only the lowest byte of the number. 43 is what is left of 777003, which Epic calls `CrashReporterCrashed` ([ECrashExitCodes](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Core/ECrashExitCodes)): the crash reporter broke while it handled a crash. So the game most likely breaks while it closes, after the report was written. `Scripts/dev.sh test` now asks Windows for the whole number.
+
+- `Saved/Tests/end.txt` holds one line for each part of the end, written at once. The last line tells after what it broke. A good end has "asked to close", "the engine begins to close", "a level ends", "nobody looks at its world any more", "the evening ends", "the world is gone", "the engine lets go of its parts", "the engine is closed, its objects go", "the program itself ends" and "the static objects of the game go". The order of the parts of the engine is Epic's.
+- In the log of a test of 29 stand "LogExit: Exiting." and "Log file closed", and `Saved/Crashes` has nothing new. So when it breaks, then after that: while the program deletes its static objects.
+- Two suspects are repaired, neither is proven. First, `TFuture`s that live as long as the program: each holds an event of the engine and gives it back when it is deleted, and those of the icons were still there after every run. They go now while the engine is still whole: `RvBeforeEnd`, use it for each new one. Second, pieces of land were given back to the graphics card when the last objects were deleted. Now they stay (`RvPatch.cpp`); `-RvFreeAtEnd` does it as before.
+- When it still breaks: the last line of `end.txt`, the last 15 lines of the log and the folder `Saved/Crashes` say where to look.
+
+## Hitches and memory
+
+The code of the game was read once for work that holds up the picture, and for what only grows. Repaired, each in a commit that can be taken alone:
+
+| Commit | What | How to see it with `-RvSlow` |
+| --- | --- | --- |
+| 045997958 | The look ahead of the bar tools (ten times in a second) runs on a worker | "slow hand" while drawing a road from the bar |
+| 6f9d13198 | The log also names clicks, the player, the windows and new steps | see below |
+| c5c37ac7c | Pictures of the tool windows and buttons of the bars are made on workers | "slow drawing of the windows" when a bar opens for the first time |
+| 295168a92 | Animals and people are looked for on a worker, also when a town builds a street | "traffic" in "slow parts", low flight over towns |
+| 893652aba | Houses more than 12 km away let go of their lists | memory after a flight over the whole region |
+| 24fc2376f | All sounds are read behind the loading screen | no "slow reading of a sound" after the first seconds |
+
+**The frame of about 170 ms while drawing a road** is not explained by one thing that can be measured without Unreal. The rules themselves need 25 ms at most for a click, measured in the container in a world of 8 km, and the look ahead 5 ms. So fly to a town, draw ten pieces of road with `-RvSlow`, and read the lines around each "long frame":
+
+- "slow click: ... waits" is the step of the rules that was still running; "rules" the building itself; "copies" the copy of the world for the picture (`Take`); "shows" what `FollowNetwork` does.
+- "slow look at a new step" is `Adopt` after a normal step.
+- When none of these is there and "render" or "gpu" is high in "long frame", it is the engine: new shaders, or shadows and Lumen after much land changed.
+
+Known, and left as it is, with the reason:
+
+- `ARvWorld::Do` copies the whole moment again after each click (`Take` with `bNew`), on the thread of the game. The answer must be there at once, because the tools go on with it. If "copies" is high, split `Take`: the gates and lamps of all roads (`TakeRoads`) are only needed when `Lanes` changed, and can come with the next step.
+- `ShowLoose` never takes instances away, because the engine then forgets how fast the others move and they get smeared. After a night in a large town the hidden ones stay. If "loose" shows up in "slow parts", take them away in a frame in which the camera jumps.
+- The joints of all monorails are found again when any road is built (`JointsOf` in RvTraffic.cpp). Cheap without many monorails.
+- A window of the library is made by the worker of the rules, but a click makes it at once on the thread of the game. "slow player" tells.
+- A song is read when it begins: "slow beginning of a song". If that is more than some milliseconds, ask for it with `LoadPackageAsync` a few seconds earlier.
+
+**Possible errors of the compiler**, because Epic's pages for them could not be read from here: `FImageUtils::DecompressImage(const void*, int64, FImage&)`, `FImage::ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB)` and `FModuleManager::Get().LoadModule` in RvPlayer.cpp (pictures of the tools, c5c37ac7c).
+
+**Tests without Unreal:** `ui_trial_beside_bus` and so on look ahead on another thread while the world goes on. With ThreadSanitizer (GCC) six lines in world 7 gave no warning. Six lines one after the other in world 5 (`./trial all 5`) still fail for the ship, which finds no way by water: known, with the vehicles thread. Each line alone in world 5 passes.
+
+**The help for a new player** (`-RvNoFirstLine` turns it off, see [first-minutes.md](first-minutes.md)): start a new game with `-RvFresh` or "New game". A strip of paper stands above the build bars, and a gold frame around the button Roads. Follow the sentences with a bus until it earns. Then the last one goes away after a minute, and a new game shows nothing more until "Help with the first line" in "Your choices" is on again. Look whether the strip lies under the windows, and not over the hint of a tool.
+
+**Joined from the models thread** (775aad6ed): `RvMakeAssets` for all pieces, and with `-RvSounds`. New: `RvNature.cpp`, see "Sounds of animals and water" in [near.md](near.md).

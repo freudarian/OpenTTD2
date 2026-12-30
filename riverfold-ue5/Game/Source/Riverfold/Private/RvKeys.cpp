@@ -105,15 +105,25 @@ std::string RvUnpacked(const FString& Text)
 	}
 	return Out;
 }
+rvui::Frames GRvFrames;
 /** The keys, and what the player likes about orders, the mouse, texts and windows. RvKeepLoud calls it, so it goes with the volumes. */
 void RvKeepLikes(bool bWrite)
 {
 	RvKeepShelf(bWrite, Testing());
-	if (Testing()) return;
+	if (!bWrite) RvReadKept();
+	if (Testing())
+	{
+		/* Only -RvChecks keeps the keys, under a name of its own: its second start looks whether they are still there. */
+		if (!ARvPlayer::TestsChecks()) return;
+		if (bWrite) GConfig->SetString(TEXT("RiverfoldChecks"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
+		else if (FString Text; GConfig->GetString(TEXT("RiverfoldChecks"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
+		return;
+	}
 	if (bWrite)
 	{
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *RvPacked(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetString(TEXT("Riverfold"), TEXT("Frames"), *RvPacked(GRvFrames.Text()), GGameUserSettingsIni);
 		/* What can be seen through, near the mouse, which names, and dark windows: one digit for each. */
 		std::string See;
 		for (const auto S : GRvTaste.see) See += char('0' + int(S));
@@ -125,6 +135,8 @@ void RvKeepLikes(bool bWrite)
 	}
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Frames"), Text, GGameUserSettingsIni)) GRvFrames.Read(RvUnpacked(Text));
+	RvReadScreen();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
 	{
 		const std::string See = TCHAR_TO_UTF8(*Text);
@@ -262,7 +274,7 @@ void ARvPlayer::DoDeed(Deed D)
 		}
 
 		case Deed::Names: bNames = !bNames; return;
-		case Deed::Light: World->SetLumen(!World->IsLumenOn()); return;
+		case Deed::Light: GRvTaste.display.light = !World->IsLumenOn(); RvShowScreen(); World->SetLumen(GRvTaste.display.light); RvKeepLoud(true); return;
 		case Deed::HideAll: bHidden = !bHidden; return;
 		case Deed::Credits: bCredits = !bCredits; return;
 		case Deed::Map: if (bLand) ShowMap(!bChart); return;
@@ -502,7 +514,7 @@ void ARvPlayer::HoldLoad(APlayerController* PC, const FVector2D& At, bool bCover
 	{
 		UiAsked = *Landing.ask;
 		UiAskedSlot = On; bUiAsked = true;
-		UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number;
+		UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiFigures.clear();
 		UiArea.clear();
 		return;
 	}

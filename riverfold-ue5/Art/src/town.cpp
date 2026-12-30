@@ -1301,6 +1301,9 @@ private:
 			this->Stand(piece::STREET_LAMP, 4.4, k * 2.75);
 			this->Lamp({4.4, k * 2.75, 3.4}, 10);
 		}
+		/* Seats under parasols, an advertising column and flags, so that the square is used. */
+		if (this->art.clime != Clime::Cold) for (double y : {6.0, 8.8}) { this->Stand(piece::TABLE, 6.1, y, .3 * y); this->Stand(piece::PARASOL, 6.1, y, 0, 1, this->accent * 1.4); }
+		this->Stand(piece::AD_COLUMN, 6.2, -6.4);
 		for (int i = 0; i < 4; i++) this->Stand(piece::BICYCLE, 4.3, -10.8 + i * .0 + (i - 1.5) * .7, .15, 1, this->Pick({0xD9483B, 0x3E8E6A, 0x2F6FA8, 0xE0A030}));
 	}
 

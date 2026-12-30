@@ -53,6 +53,7 @@ struct Advice {
 	std::vector<std::string> names;
 	std::string text, remedy;
 };
+void PutIntoWords(Advice &advice); ///< Fills in the text and the remedy, from the rest.
 
 class NewsDesk {
 public:

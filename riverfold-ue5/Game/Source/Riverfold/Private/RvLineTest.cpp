@@ -49,6 +49,37 @@ int32 ARvPlayer::ButtonAt(const FVector2D& At) const
 	return -1;
 }
 
+/** A place on the screen without a window or a button, as near as possible to the middle. */
+bool ARvPlayer::FreeSpot(FVector2D& Out) const
+{
+	if (!GEngine || !GEngine->GameViewport || !GEngine->GameViewport->Viewport) return false;
+	const FVector2D Size(GEngine->GameViewport->Viewport->GetSizeXY());
+	double Best = 1e18;
+	for (int32 i = 2; i <= 18; i++) for (int32 j = 3; j <= 15; j++)
+	{
+		const FVector2D At(Size.X * i / 20, Size.Y * j / 20);
+		const FBox2D Room(At - FVector2D(24, 24), At + FVector2D(24, 24));
+		bool bFree = !(Window.bIsValid && Window.Intersect(Room));
+		for (const FPane& P : Panes) bFree &= !(P.Box.bIsValid && P.Box.Intersect(Room));
+		for (const FRvButton& B : Buttons) bFree &= !(B.Box.bIsValid && B.Box.Intersect(Room));
+		const double Far = FVector2D::DistSquared(At, Size * 0.5);
+		if (bFree && Far < Best) { Best = Far; Out = At; }
+	}
+	return Best < 1e18;
+}
+
+/** Moves the camera so that this place of the land lies beside all windows. Call it a few times, with half a second between them, because the camera follows softly. True: it lies there. */
+bool ARvPlayer::BringFree(const FVector2D& P)
+{
+	const auto* PC = Cast<APlayerController>(GetController());
+	FVector2D At, Wish;
+	FVector Start, Sight, Hit;
+	if (!PC || !FreeSpot(Wish) || !PC->ProjectWorldLocationToScreen(FVector(P.X, P.Y, World->Surface(P.X, P.Y)) * 100, At)) return false;
+	if (FVector2D::Distance(At, Wish) <= 12) return true;
+	if (PC->DeprojectScreenPositionToWorld(Wish.X, Wish.Y, Start, Sight) && World->Pick(Start / 100, Sight, Hit)) WantedFocus += FVector(P.X - Hit.X, P.Y - Hit.Y, 0);
+	return false;
+}
+
 void ARvPlayer::PressLines(float Delta)
 {
 	auto* PC = Cast<APlayerController>(GetController());
@@ -72,41 +103,12 @@ void ARvPlayer::PressLines(float Delta)
 	/* A button that does this. bList: a choice in the list that it opens, and then Option says which. */
 	auto Find = [&](int32& Option) {
 		Option = -1;
-		for (int32 i = Buttons.Num() - 1; i >= 0; i--)
-		{
-			const FRvButton& B = Buttons[i];
-			if (M.what == FTrial::What::Bar) { if (B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(rvui::Bars().size()) && rvui::Bars()[B.Value].bar == M.open.window) return i; continue; }
-			if (B.Act != ERvAct::Ui) continue;
-			if (B.Value >= 0 && B.Value < int32(UiActs.size()) && M.press(UiActs[B.Value].Act)) return i;
-			const int32 Need = -B.Value - 1;
-			if (B.Value >= 0 || Need >= int32(UiNeeds.size())) continue;
-			const rvui::Button& Asks = UiNeeds[Need].first;
-			if (Asks.input.need != rvui::Need::Pick) continue;
-			for (size_t o = 0; o < Asks.input.options.size(); o++) if (Asks.input.options[o].enabled)
-			{
-				rvui::Given Given;
-				Given.number = Asks.input.options[o].value;
-				if (M.press(Asks.Do(Given))) { Option = int32(o); return i; }
-			}
-		}
+		if (M.what != FTrial::What::Bar) return ButtonFor(M.press, Option);
+		for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (const FRvButton& B = Buttons[i]; B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(rvui::Bars().size()) && rvui::Bars()[B.Value].bar == M.open.window) return i;
 		return -1;
 	};
 	auto Place = [&](const FVector2D& At) { PC->SetMouseLocation(int32(At.X), int32(At.Y)); };
-	/* A place on the screen without a window or a button, as near as possible to the middle. */
-	auto Free = [&](FVector2D& Out) {
-		double Best = 1e18;
-		for (int32 i = 2; i <= 18; i++) for (int32 j = 3; j <= 15; j++)
-		{
-			const FVector2D At(Size.X * i / 20, Size.Y * j / 20);
-			const FBox2D Room(At - FVector2D(24, 24), At + FVector2D(24, 24));
-			bool bFree = !(Window.bIsValid && Window.Intersect(Room));
-			for (const FPane& P : Panes) bFree &= !(P.Box.bIsValid && P.Box.Intersect(Room));
-			for (const FRvButton& B : Buttons) bFree &= !(B.Box.bIsValid && B.Box.Intersect(Room));
-			const double Far = FVector2D::DistSquared(At, Size * 0.5);
-			if (bFree && Far < Best) { Best = Far; Out = At; }
-		}
-		return Best < 1e18;
-	};
+	auto Free = [&](FVector2D& Out) { return FreeSpot(Out); };
 	auto OnScreen = [&](const rv::Vec2& P, FVector2D& At) { return PC->ProjectWorldLocationToScreen(FVector(P.x, P.y, World->Surface(P.x, P.y)) * 100, At); };
 	auto OnLand = [&](const FVector2D& At, FVector& Hit) { FVector Start, Sight; return PC->DeprojectScreenPositionToWorld(At.X, At.Y, Start, Sight) && World->Pick(Start / 100, Sight, Hit); };
 	const bool bOnLand = M.what == FTrial::What::Land || M.what == FTrial::What::Open;
@@ -121,7 +123,7 @@ void ARvPlayer::PressLines(float Delta)
 			T.Report += FString::Printf(TEXT("%d of %d lines work\n"), T.Passed, T.Passed + T.Failed);
 			FFileHelper::SaveStringToFile(T.Report, *(Base + TEXT(".txt")));
 			bKeys = false;
-			FGenericPlatformMisc::RequestExit(false);
+			RvQuit(TEXT("the test is done"));
 			return;
 		}
 		T.Trial = std::make_unique<FTrial>(T.Lines[0]);

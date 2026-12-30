@@ -552,12 +552,6 @@ en It is larger than {1} MB.
 # to
 en It is not a model with everything inside.
 # to
-en OggS
-# to
-en RIFF
-# to
-en WAVE
-# to
 en What is inside does not fit its name.
 # to
 en It cannot be read, or is too large.
@@ -5429,6 +5423,10 @@ en Kestrel 12
 en Riverfold Bramweir 1962-03-04 2.png
 # to
 
+# Ui first
+en Info
+# to
+
 # Ui keys
 en Ctrl + Shift + K
 # to
@@ -5652,8 +5650,6 @@ en Second track
 # to
 en Beside a track that is there
 # to
-en TurnRound
-# to
 en Passing loop
 # to
 en A second track that leaves yours and comes back, so that trains can pass
@@ -5702,25 +5698,15 @@ en Road
 # to
 en Draw a road: a click for each point
 # to
-en DepotRoad
-# to
 en Here you buy buses and trucks
-# to
-en WaypointRoad
-# to
-en BusStop
 # to
 en Bus stop
 # to
 en On the road, or a yard with bays
 # to
-en TruckStop
-# to
 en Truck stop
 # to
 en Where trucks load and unload
-# to
-en TrafficLight
 # to
 en Crossings
 # to
@@ -5729,8 +5715,6 @@ en Traffic lights, and who goes first
 en Roundabout
 # to
 en In the place of a crossing
-# to
-en ConvertRoad
 # to
 en Change roads
 # to
@@ -5742,15 +5726,9 @@ en Hall
 # to
 en Over the bays of a yard
 # to
-en TramRails
-# to
 en Draw a track for trams, or a street with rails
 # to
-en DepotTram
-# to
 en Here you buy trams
-# to
-en TramStop
 # to
 en Tram stop
 # to
@@ -5786,8 +5764,6 @@ en Roof landing
 # to
 en For helicopters, on your headquarters
 # to
-en WaypointAir
-# to
 en Point in the air
 # to
 en Aircraft can fly over it, for orders
@@ -5817,8 +5793,6 @@ en Terrace
 en Shapes
 # to
 en Slopes, terraces, cliffs and beaches
-# to
-en BuyLand
 # to
 en Buy land
 # to
@@ -5994,8 +5968,6 @@ en Tight
 # to
 en How close the houses stand together
 # to
-en OneWay
-# to
 en Along the line
 # to
 en Against the line
@@ -6043,6 +6015,48 @@ en Footpath, Trees, Trees, Footpath
 en Throw this design away
 # to
 en Paths, trees, tracks, walls and houses that come with each new road or track
+# to
+
+# Ui black_box
+en Riverfold report
+# to
+en Nobody got this file: it only stands on your own computer. You can send it to who makes the game, or throw it away. It tells which program and computer this was, and what was built and clicked last. Names that you gave to companies, stations and vehicles can stand in it. Your own name, messages to others and addresses do not.
+# to
+en The game stopped without saying goodbye.
+# to
+en Started at {1} UTC
+# to
+en Company {1}: {2}
+# to
+en Refused: {1}
+# to
+en The player asked for this report.
+# to
+en The program broke down:
+# to
+en Reports
+# to
+en The last time the game stopped without saying goodbye. That can be a fault in the game, but also a computer that was switched off.
+# to
+en There are no reports.
+# to
+en A report tells what happened before the game stopped. It only stands on this computer: nobody gets it unless you send it.
+# to
+en Your last saved game is behind "Continue", as always.
+# to
+en To read a report, or to send it to somebody
+# to
+en Edit
+# to
+en Write one now
+# to
+en For something strange that did not stop the game
+# to
+en Report
+# to
+en Riverfold report 2026-12-30 14-03-22
+# to
+en Throw this report away
 # to
 
 # Ui books
@@ -6093,8 +6107,6 @@ en For
 en Your books
 # to
 en Books of {1}
-# to
-en Report
 # to
 en Earlier years
 # to
@@ -6167,8 +6179,6 @@ en Further away
 en Follow it with the large camera
 # to
 en Go there with the large camera
-# to
-en Info
 # to
 en Open the window of this vehicle
 # to
@@ -6288,6 +6298,14 @@ en Whole map
 # to
 en The whole land from above, {1} points wide. This takes a while
 # to
+en A name for the file
+# to
+en My land
+# to
+en Heights
+# to
+en The land as a picture of heights, light is high. New game can make a world of it again
+# to
 en What to see
 # to
 en Houses
@@ -6317,8 +6335,6 @@ en Waypoints
 en Signs
 # to
 en Loading
-# to
-en FullLoad
 # to
 en Names of towns
 # to
@@ -6375,8 +6391,6 @@ en Money, headquarters and manager
 en How well the company does, part by part
 # to
 en The colours of the company and its vehicles
-# to
-en Edit
 # to
 en The name of your company
 # to
@@ -6596,6 +6610,16 @@ en The face you have now
 # to
 en This is you from now on
 # to
+en A name for this face
+# to
+en For other games
+# to
+en Keep this face, so that you can take it in another game too
+# to
+en Kept faces
+# to
+en Throw this face away
+# to
 
 # Ui compare
 en Show this line
@@ -6722,6 +6746,14 @@ en The hill is not high enough here for a tunnel.
 # to
 en The hill is too wide here: no other side within 3 km.
 # to
+en Look out
+# to
+en no ship fits below this bridge: draw it {1} higher, or let it open for ships
+# to
+en Ships below it
+# to
+en up to {1} high
+# to
 en A tunnel
 # to
 en A bridge
@@ -6744,24 +6776,6 @@ en Beside it
 # to
 en your design
 # to
-en BridgeTimber
-# to
-en BridgeStone
-# to
-en BridgeIron
-# to
-en BridgeSteel
-# to
-en BridgeConcrete
-# to
-en BridgeSteelArch
-# to
-en BridgeHanging
-# to
-en BridgeCables
-# to
-en BridgeTube
-# to
 en What fits best
 # to
 en {1} km/h, up to {2} long and {3} high. {4} of the usual price
@@ -6772,31 +6786,9 @@ en The kind for all bridges of this line
 # to
 en Star
 # to
-en TrackPlain
-# to
-en TrackElectric
-# to
-en TrackMonorail
-# to
-en TrackMaglev
-# to
 en Up to {1} km/h
 # to
 en Only bends and slopes hold trains up
-# to
-en RoadStreet
-# to
-en RoadCountry
-# to
-en RoadAvenue
-# to
-en RoadHighway
-# to
-en RoadTramway
-# to
-en RoadFootpath
-# to
-en RoadCyclepath
 # to
 en No vehicles come here
 # to
@@ -6812,13 +6804,9 @@ en Straight
 # to
 en Straight pieces. Otherwise smooth bends
 # to
-en KeepSlope
-# to
 en Steady slope
 # to
 en One even slope, through hills and over valleys. Otherwise it follows the land
-# to
-en OpenBridge
 # to
 en Opens for ships
 # to
@@ -6897,6 +6885,12 @@ en Draw
 en Roads, tracks and canals
 # to
 
+# Ui files
+en This file is too large.
+# to
+en This file cannot be read.
+# to
+
 # Ui firm
 en The loan is as high as possible.
 # to
@@ -6919,6 +6913,138 @@ en Pay all
 en Pay back as much as possible: {1}
 # to
 en The result
+# to
+
+# Ui first
+en A railway begins with a track, best from an industry to one that needs its goods. Click on Track.
+# to
+en Click where the track begins, and then where it ends.
+# to
+en The track needs a station at both ends. Click on Station.
+# to
+en Click on the track, near its beginning.
+# to
+en Click on the streets that get rails, one after the other. After that the line needs stops: Tram stop.
+# to
+en Click where the rails begin, and then where they end. After that the line needs stops: Tram stop.
+# to
+en Trams need rails in the street, and stops beside them. First Change roads, or Tram track, and then Tram stop.
+# to
+en Click on the rails, where many people live.
+# to
+en Ships go from dock to dock. Click on Dock.
+# to
+en Click on the shore, near a town or an industry.
+# to
+en Aircraft fly from airport to airport. Click on Airport.
+# to
+en Click on level land beside a town.
+# to
+en Click where the road begins, and then where it ends. After that the line needs stops: Bus stop, or Truck stop beside an industry.
+# to
+en Click on a road beside an industry. The words beside the mouse say what it brings.
+# to
+en Click on Bus stop. People come to a stop on foot, so it must be near their houses.
+# to
+en Click on a street where many people live. The words beside the mouse say how many.
+# to
+en Bring people from one place to another, and earn money with it. A bus line is the easiest beginning: click on Roads.
+# to
+en The line needs a second stop. Click on Truck stop.
+# to
+en Now a second stop, at an industry that needs what the first one brings.
+# to
+en The line needs a second stop. Click on Tram stop.
+# to
+en Now a second stop on the same rails, some streets away.
+# to
+en The line needs a second station. Click on Station.
+# to
+en Now a second station, at the other end of the track.
+# to
+en The line needs a second dock. Click on Dock.
+# to
+en Now a second dock, on another shore of the same water.
+# to
+en The line needs a second airport. Click on Airport.
+# to
+en Now a second airport, beside a town far away.
+# to
+en The line needs a second stop. Click on Bus stop.
+# to
+en Now a second stop, some streets away in the same town.
+# to
+en Trams are bought in a depot. Click on Depot.
+# to
+en Click beside the rails. The depot turns to them by itself.
+# to
+en Trains are bought in a depot. Click on Depot.
+# to
+en Click at the end of the track, or beside it.
+# to
+en Ships are bought in a shipyard. Click on Shipyard.
+# to
+en Click on the shore of the same water.
+# to
+en Hangar
+# to
+en Aircraft are bought in a hangar, and your airports have none. Build a larger one.
+# to
+en Choose an airport with a hangar, and click on level land beside a town.
+# to
+en Buses and trucks are bought in a depot. Click on Depot.
+# to
+en Click beside a road. The depot turns to it by itself.
+# to
+en Not every model carries people. Click on All cargo, and choose Passengers.
+# to
+en People
+# to
+en A train begins with an engine. Click on one, and then on Add.
+# to
+en Now wagons for the goods: click on one, and then on Add, some times. After that click on Buy.
+# to
+en Click on the model that you like, and then on Buy.
+# to
+en Choose above the list what it must carry, then a model, and then click on Buy.
+# to
+en Click on Buy.
+# to
+en Click on your shipyard. There you buy ships.
+# to
+en Click on the hangar of your airport. There you buy aircraft.
+# to
+en Click on your depot. There you buy vehicles.
+# to
+en Well done, this line earns money. Longer ways pay more, and more vehicles carry more.
+# to
+en Put the tool away: a short press of the right mouse button, or Escape.
+# to
+en Now click on the other stop.
+# to
+en Click on the first stop of the line, and then on the second one.
+# to
+en One stop is not enough. Click on Add stops.
+# to
+en Here you say where it goes. Click on Add stops.
+# to
+en It does not know yet where to go. Click on Orders.
+# to
+en Everything is ready. Click on Start.
+# to
+en Start
+# to
+en It finds no way from one stop to the other. Look for a gap between them.
+# to
+en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes.
+# to
+en Everything is ready. Click on Start all.
+# to
+en Click on your new vehicle in the list.
+# to
+en Everything is ready. Click on your depot, and then on Start all.
+# to
+en Your vehicle does not know yet where to go. Click on your depot, and then on the vehicle.
 # to
 
 # Ui fleet
@@ -7062,8 +7188,6 @@ en There is no vehicle here.
 # to
 en Choose vehicles first: click before their names.
 # to
-en Start
-# to
 en Start {1}
 # to
 en They drive already.
@@ -7075,8 +7199,6 @@ en They stand still already.
 en Send {1} to a depot for service, and then go on
 # to
 en They are in a depot, or on their way to one.
-# to
-en ToDepot
 # to
 en To a depot
 # to
@@ -7118,10 +7240,6 @@ en They are chosen already.
 # to
 
 # Ui garage
-en MonorailTrain
-# to
-en MaglevTrain
-# to
 en Helicopter
 # to
 
@@ -7373,6 +7491,36 @@ en Show it again when you buy
 en Hide it when you buy
 # to
 
+# Ui heights
+en This picture is damaged, or not complete.
+# to
+en This is not a PNG picture.
+# to
+en This picture is too large.
+# to
+en This picture is too small. It needs at least 16 points on each side.
+# to
+en This picture is too large. It may have 8,192 points on each side.
+# to
+en This picture is interlaced. Save it again without that.
+# to
+en This picture has only one grey, so there would be no hills.
+# to
+en CON
+# to
+en PRN
+# to
+en AUX
+# to
+en NUL
+# to
+en COM
+# to
+en LPT
+# to
+en Land {1}
+# to
+
 # Ui here
 en Owners
 # to
@@ -7545,6 +7693,18 @@ en It is being built.
 en Look for a place somewhere on the map, for {1}
 # to
 
+# Ui kept
+en This cannot be kept.
+# to
+en This name cannot be used.
+# to
+en There are too many already. Throw one away first.
+# to
+en It cannot be written on this computer.
+# to
+en It cannot be thrown away on this computer.
+# to
+
 # Ui keys
 en Forward
 # to
@@ -7571,10 +7731,6 @@ en Fast
 en Move faster
 # to
 en Hold it while the camera moves
-# to
-en LeftShift
-# to
-en RightShift
 # to
 en The wheel does this too
 # to
@@ -7738,8 +7894,6 @@ en Only show the price
 # to
 en Hold it: a click tells the price and builds nothing
 # to
-en LeftAlt
-# to
 en Next kind
 # to
 en Another kind of road or track
@@ -7766,23 +7920,15 @@ en End higher
 # to
 en Lift the end of the line
 # to
-en PageUp
-# to
 en End lower
 # to
 en Let the end of the line down
-# to
-en PageDown
 # to
 en Larger brush
 # to
 en Ctrl and the wheel do this too
 # to
-en RightBracket
-# to
 en Smaller brush
-# to
-en LeftBracket
 # to
 en Turn it
 # to
@@ -7884,8 +8030,6 @@ en Close all windows
 # to
 en Close everything that is open
 # to
-en BackSpace
-# to
 en Pause
 # to
 en The world stands still, or goes on
@@ -7920,15 +8064,11 @@ en The small window for the music
 # to
 en Shift+M
 # to
-en NextSong
-# to
 en Next song
 # to
 en Play another song
 # to
 en Ctrl+Right
-# to
-en PreviousSong
 # to
 en Song before
 # to
@@ -7950,8 +8090,6 @@ en Ctrl+M
 # to
 en Backspace
 # to
-en SpaceBar
-# to
 en Space
 # to
 en Page up
@@ -7968,43 +8106,23 @@ en Down arrow
 # to
 en Insert
 # to
-en NumPadZero
-# to
 en Number pad 0
-# to
-en NumPadOne
 # to
 en Number pad 1
 # to
-en NumPadTwo
-# to
 en Number pad 2
-# to
-en NumPadThree
 # to
 en Number pad 3
 # to
-en NumPadFour
-# to
 en Number pad 4
-# to
-en NumPadFive
 # to
 en Number pad 5
 # to
-en NumPadSix
-# to
 en Number pad 6
-# to
-en NumPadSeven
 # to
 en Number pad 7
 # to
-en NumPadEight
-# to
 en Number pad 8
-# to
-en NumPadNine
 # to
 en Number pad 9
 # to
@@ -8030,15 +8148,9 @@ en Shift
 # to
 en Right Shift
 # to
-en LeftControl
-# to
 en Ctrl
 # to
-en RightControl
-# to
 en Right Ctrl
-# to
-en RightAlt
 # to
 en Right Alt
 # to
@@ -8056,15 +8168,9 @@ en Backslash
 # to
 en Apostrophe
 # to
-en MiddleMouseButton
-# to
 en Middle button
 # to
-en ThumbMouseButton
-# to
 en Side button 1
-# to
-en ThumbMouseButton2
 # to
 en Side button 2
 # to
@@ -8464,6 +8570,8 @@ en Money, sizes and dates
 # to
 en Windows and news
 # to
+en Screen and speed
+# to
 en At the edge
 # to
 en Move over the land when the mouse is at the edge of the screen
@@ -8570,11 +8678,85 @@ en Keep the tool
 # to
 en After building, the tool stays in your hand for the next one
 # to
+en Help with the first line
+# to
+en One sentence says what comes next, until your first line earns money
+# to
 en Running news
 # to
 en Small news runs by at the lower edge. Without this, each line stands there for a moment
 # to
+en The books at New Year
+# to
+en The income and costs of the year open by themselves when it ends
+# to
+en Tips
+# to
+en How long the mouse must rest on something before a tip comes
+# to
+en When must a tip come?
+# to
+en At once
+# to
+en After a moment
+# to
+en A little later
+# to
+en Much later
+# to
 en Forget the places and sizes of all windows
+# to
+en As many as possible
+# to
+en Shown on
+# to
+en The whole screen, or a window that you can pull
+# to
+en Where must the game be shown?
+# to
+en The whole screen
+# to
+en A window
+# to
+en Quality
+# to
+en Sharpness
+# to
+en How much of each picture is really drawn. Less is faster, more is sharper
+# to
+en How sharp must the picture be?
+# to
+en Detail
+# to
+en Of shadows, light, mirrors in the water and smoke. Less is faster
+# to
+en How much detail must there be?
+# to
+en The least
+# to
+en Less
+# to
+en Usual
+# to
+en The most
+# to
+en Soft light
+# to
+en Land and houses throw light back. Without it the game is a good deal faster
+# to
+en Pictures per second
+# to
+en A limit keeps the computer cooler and quieter
+# to
+en At most how many pictures per second?
+# to
+en Wait for the screen
+# to
+en No picture is torn in two while you move, but the mouse answers a little later
+# to
+en Show the speed
+# to
+en The pictures per second, small in the corner
 # to
 
 # Ui loop
@@ -8837,6 +9019,38 @@ en Date
 en Click to see where it happened
 # to
 
+# Ui notes
+en Lost
+# to
+en Look for a gap in the road, a one-way road in the wrong direction, or a stop that no longer exists.
+# to
+en Look for land in between, a bridge that is too low, or a dock that no longer exists.
+# to
+en Look for an airport that is closed, too small, or too far away.
+# to
+en Open its window
+# to
+en Move the camera there
+# to
+en Where it goes: {1}
+# to
+en Renewal
+# to
+en Old vehicles can be replaced by themselves
+# to
+en All of them
+# to
+en The list of vehicles with the same problem
+# to
+en Less advice
+# to
+en Choose there what you want to hear about
+# to
+en another company
+# to
+en belongs to somebody
+# to
+
 # Ui orders
 en Load what waits
 # to
@@ -8941,8 +9155,6 @@ en There is no station for it yet.
 en The nearest {1}, when a service is due
 # to
 en The nearest {1}, always
-# to
-en Hangar
 # to
 en For a service, for another cargo, or to stay there
 # to
@@ -9098,8 +9310,6 @@ en What else it does there
 # to
 en {1} is busy with this one
 # to
-en SkipOrder
-# to
 en Go on with this order now
 # to
 en One place up
@@ -9187,12 +9397,68 @@ en Trains with a new stop also stop at each own station on the way there
 en Click on stops, and they come into the orders
 # to
 
+# Ui own
+en Its numbers point outside the file.
+# to
+en Its points are written in a way that the game cannot read.
+# to
+en It has too many triangles, or none.
+# to
+en Its parts hang together in a way that the game cannot read.
+# to
+en Some of its points are nowhere.
+# to
+en Its triangles have corners that do not exist.
+# to
+en A picture on it cannot be read.
+# to
+en A picture on it has more than 2048 points on a side.
+# to
+en It has more than four pictures.
+# to
+en It must be made of triangles only.
+# to
+en It changes its shape, which the game cannot show.
+# to
+en Its lists of points do not have the same length.
+# to
+en It has more than 40,000 triangles.
+# to
+en It has bones, which the game cannot show.
+# to
+en It is larger than 16 MB.
+# to
+en Its description cannot be read.
+# to
+en It was saved with something extra that the game does not know. Save it without compression.
+# to
+en There is nothing to see in it.
+# to
+en It is larger than a kilometre. One unit in the model is one metre.
+# to
+en Its sound must have one or two channels, from 8,000 to 96,000 points in a second, and last at most a minute.
+# to
+en Its sound is written in a way that the game cannot read.
+# to
+en A house may have at most 8,000 triangles, because a town has hundreds of them.
+# to
+en A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.
+# to
+en The game shows only vehicles, houses and industries with a model of their own.
+# to
+en There is no such thing in this game.
+# to
+en It is larger than its numbers say, or not in the middle. It would stick into what stands beside it.
+# to
+en It is so small that nobody would see it. One unit in the model is one metre.
+# to
+en Only a .glb can be the look of a thing.
+# to
+en All add-ons together need too much memory.
+# to
+
 # Ui own_music
-en TIT2
-# to
 en TT2
-# to
-en TPE1
 # to
 en TP1
 # to
@@ -9216,7 +9482,11 @@ en Yes
 # to
 en Press the key, alone or with Ctrl, Shift or Alt
 # to
+en There is no such file in the folder yet
+# to
 en Click on the map, or choose:
+# to
+en Without this help. Your choices has a switch that brings it back
 # to
 
 # Ui paint
@@ -9253,14 +9523,6 @@ en Otherwise it becomes a part of your station when that is near
 en Show the area
 # to
 en The place from where people and cargo come
-# to
-en DepotTrain
-# to
-en DepotElectric
-# to
-en DepotMonorail
-# to
-en DepotMaglev
 # to
 en At the end of a track, or beside one: the switch comes with it
 # to
@@ -9300,8 +9562,6 @@ en A depot for trams
 # to
 en A depot for buses and trucks
 # to
-en Look out
-# to
 en on the other side of the road, because there is no room on this one
 # to
 en of tram track
@@ -9311,14 +9571,6 @@ en of road
 en not joined to other rails yet: draw a track to it
 # to
 en not joined to another road yet: draw a road to it
-# to
-en StationHalt
-# to
-en StationVillage
-# to
-en StationTown
-# to
-en StationGlass
 # to
 en Only the look
 # to
@@ -9337,22 +9589,6 @@ en Number of tracks
 en Moved
 # to
 en {1} along the track, where it fits
-# to
-en BusBay
-# to
-en BusYard
-# to
-en BusHall
-# to
-en TruckBay
-# to
-en TruckYard
-# to
-en TruckHall
-# to
-en TramYard
-# to
-en TramHall
 # to
 en Yard
 # to
@@ -9444,32 +9680,6 @@ en Combined
 # to
 en An exit, and the entrance to what follows
 # to
-en ArmsPath
-# to
-en ArmsOneWay
-# to
-en ArmsBlock
-# to
-en ArmsEntrance
-# to
-en ArmsExit
-# to
-en ArmsCombined
-# to
-en LampsPath
-# to
-en LampsOneWay
-# to
-en LampsBlock
-# to
-en LampsEntrance
-# to
-en LampsExit
-# to
-en LampsCombined
-# to
-en PathSignal
-# to
 en By year
 # to
 en As they are made this year
@@ -9504,27 +9714,11 @@ en Room behind it
 # to
 en your longest train stands on the switch when it waits here
 # to
-en DockLanding
-# to
-en DockQuay
-# to
-en DockHarbour
-# to
 en {1} for ships, in water of {2} m{3}
 # to
 en Click at the shore. The dock turns to the water by itself.
 # to
-en AirportGrass
-# to
-en AirportTown
-# to
-en AirportCity
-# to
-en AirportLarge
-# to
 en Heliport
-# to
-en HeliportHangar
 # to
 en Runway of {1},
 # to
@@ -10298,8 +10492,6 @@ en Connect two places
 # to
 en Own money
 # to
-en People
-# to
 en At the start
 # to
 en On a day
@@ -10309,8 +10501,6 @@ en Goal reached
 en Goal failed
 # to
 en Won
-# to
-en Lost
 # to
 en By a button
 # to
@@ -10730,6 +10920,8 @@ en All keys, and to change them
 # to
 en The language of all texts
 # to
+en When something went wrong: what happened, to send it yourself
+# to
 en There is no music.
 # to
 en Song
@@ -11068,8 +11260,6 @@ en Mail
 # to
 en Coal
 # to
-en IronOre
-# to
 en Stone
 # to
 en Wood
@@ -11098,15 +11288,11 @@ en Paper
 # to
 en Fruit
 # to
-en CopperOre
-# to
 en Rubber
 # to
 en Gems
 # to
 en Yarn
-# to
-en PaintCans
 # to
 en Moonberries
 # to
@@ -11119,6 +11305,176 @@ en Jam
 en Show only names with these letters
 # to
 en Search for {1}
+# to
+
+# Ui start
+en New game
+# to
+en Drawing the land.
+# to
+en {1} with {2}, {3}. {4} is water. The highest point lies at {5} m.
+# to
+en Begin this game. A large world takes a while to make
+# to
+en Begin this game
+# to
+en Another world
+# to
+en The same choices with other land
+# to
+en The number of the world. The same number and the same choices give the same land
+# to
+en World {1}
+# to
+en Type the number of a world that you know
+# to
+en All rules
+# to
+en Every rule of the next game: loans, prices, trains, disasters
+# to
+en What the next game brings along
+# to
+en Choose a PNG in which light is high and dark is low
+# to
+en From a picture
+# to
+en Make the land from a picture of heights, such as one of a real place
+# to
+en Without the picture
+# to
+en The game makes the land again
+# to
+en Nature
+# to
+en Towns and industries
+# to
+en Game and rivals
+# to
+en Size, land and climate
+# to
+en Sea, rivers, lakes and woods
+# to
+en How many there are, and how towns grow
+# to
+en Years, money, and companies of the computer
+# to
+en From west to east
+# to
+en How large the map is.
+# to
+en From south to north
+# to
+en It need not be a square.
+# to
+en How high the hills are.
+# to
+en Flat
+# to
+en Hills
+# to
+en Mountains
+# to
+en High mountains
+# to
+en It decides the weather, the industries and the houses.
+# to
+en North, with snow
+# to
+en South, with desert
+# to
+en Toy land
+# to
+en Roughness
+# to
+en Smooth slopes, or many small bumps.
+# to
+en Variety
+# to
+en How different one region is from another.
+# to
+en How much of the land lies in the snow.
+# to
+en Only in the north.
+# to
+en How much of the land is desert.
+# to
+en Only in the south.
+# to
+en Sea
+# to
+en About how much of the map is sea.
+# to
+en The sea lies
+# to
+en At which sides of the map.
+# to
+en At no side
+# to
+en All around
+# to
+en North and south
+# to
+en East and west
+# to
+en Rivers
+# to
+en Ships can use the wide ones.
+# to
+en Lakes
+# to
+en Water between the hills.
+# to
+en Wetlands
+# to
+en Soft ground. Building there costs more.
+# to
+en Woods, and trees between the fields.
+# to
+en How many there are in the beginning.
+# to
+en Large towns
+# to
+en How many of them are cities.
+# to
+en What fits the map
+# to
+en Names of places
+# to
+en In which language towns have their names.
+# to
+en Dutch
+# to
+en German
+# to
+en French
+# to
+en Nordic
+# to
+en Spanish
+# to
+en Invented
+# to
+en Highest place
+# to
+en How high the lightest part of the picture is.
+# to
+en The dark part of the picture that lies under water.
+# to
+en Turned
+# to
+en Which side of the picture is north.
+# to
+en A quarter to the left
+# to
+en Upside down
+# to
+en A quarter to the right
+# to
+en The picture decides this.
+# to
+en From an add-on
+# to
+en Choice
 # to
 
 # Ui stations
@@ -11602,8 +11958,6 @@ en Forget how late {1} is
 # to
 en It is on time.
 # to
-en All of them
-# to
 en Forget how late everybody with these orders is
 # to
 en All are on time.
@@ -11910,8 +12264,6 @@ en It can turn round on the track.
 # to
 en It is partly in the depot.
 # to
-en PassSignal
-# to
 en Pass the signal
 # to
 en Pass the next red signal, slowly and on sight. This can end in an accident
@@ -11998,8 +12350,6 @@ en Show them
 # to
 
 # Ui vehicles
-en Renewal
-# to
 en Models
 # to
 
@@ -12267,6 +12617,56 @@ en Points and buoys for orders
 en Remove one thing, with its price
 # to
 
+# Game RvChecks
+en the camera on the bar
+# to
+en a small view of this place
+# to
+en the whole region
+# to
+en a place on the map
+# to
+en no place for the lines
+# to
+en The dragged ones
+# to
+en Game on the bar
+# to
+en the first translation
+# to
+en {1} MB in use
+# to
+en the key of the map
+# to
+en the checks are done
+# to
+
+# Game RvEnd
+en the static objects of the game go
+# to
+en the engine begins to close
+# to
+en the game runs
+# to
+en the engine lets go of its parts
+# to
+en the engine is closed, its objects go
+# to
+en the program itself ends
+# to
+en BROKEN: a thread or an object ended the program
+# to
+en asked to close
+# to
+
+# Game RvEvening
+en the evening ends
+# to
+en the world is gone
+# to
+en the player quits
+# to
+
 # Game RvEyes
 en The picture could not be made
 # to
@@ -12312,6 +12712,8 @@ en No place {1} yet
 # Game RvLineTest
 en an option in the list
 # to
+en the test is done
+# to
 en said last: {1}
 # to
 en not on the screen: {1}
@@ -12337,6 +12739,16 @@ en A small map
 en A large map
 # to
 en Close the map (M)
+# to
+
+# Game RvOwn
+en a picture on a model cannot be unpacked
+# to
+en Cover
+# to
+
+# Game RvPaper
+en Pull here to change the size of the window
 # to
 
 # Game RvPlayer
@@ -12432,8 +12844,6 @@ en loan $ {1}
 # to
 en no limit
 # to
-en Saving...
-# to
 en {1} new in the chat
 # to
 en {1} fps   longest {2} ms   Lumen {3}
@@ -12447,12 +12857,24 @@ en Music in Riverfold
 en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
 # to
 
+# Game RvReports
+en Program: {1}
+# to
+en Computer: {1}, {2}, driver {3}
+# to
+en Memory: {1} GB. System: {2}
+# to
+en There is no folder for reports
+# to
+
 # Game RvSheets
-en That is not possible
+en Opens window {1}, about {2}
+# to
+en Scenario {1}
 # to
 en The list is kept
 # to
-en Keeping this in a file comes in a later version
+en That is not possible
 # to
 en Click on a station
 # to
@@ -12610,6 +13032,8 @@ en no depots
 # Game RvWindows
 en What is here? Click on the land
 # to
+en the menu
+# to
 en Normal speed
 # to
 en Fastest
@@ -12617,8 +13041,6 @@ en Fastest
 en Camera: pictures, small views, what to see
 # to
 en Back to the game
-# to
-en New game
 # to
 en Sound, music and choices
 # to
@@ -12631,36 +13053,6 @@ en Your company: loan, colours, headquarters
 en All companies
 # to
 en Game: sound, music, settings and saved games
-# to
-en Flat
-# to
-en Hills
-# to
-en Mountains
-# to
-en High mountains
-# to
-en North, with snow
-# to
-en South, with desert
-# to
-en Toy land
-# to
-en Start year
-# to
-en Rivals are
-# to
-en Counts
-# to
-en Free building
-# to
-en Add-ons: {1}
-# to
-en All rules
-# to
-en World number {1}
-# to
-en A large world takes a while to make.
 # to
 en Sound and music
 # to
@@ -12690,8 +13082,6 @@ en All saved games
 # to
 en {1} saves quickly and {2} brings that one back.
 # to
-en Music: {1}
-# to
 en Close the player. The music goes on
 # to
 en Mute: no music for a moment
@@ -12715,4 +13105,8 @@ en Copy MP3 files into the folder MP3 beside the game
 
 # Game RvWorld
 en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
+# to
+en a level ends
+# to
+en nobody looks at its world any more
 # to

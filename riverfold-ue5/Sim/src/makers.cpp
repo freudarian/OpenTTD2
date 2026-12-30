@@ -84,8 +84,7 @@ Answer Dispatch::Shared(uint8_t company, const AnswerOffer &c, Scene &scene)
 Answer Dispatch::Shared(uint8_t company, const NameModel &c, Scene &)
 {
 	if (c.model >= this->Wares()) return No("This model does not exist.");
-	std::string name = c.name.substr(0, 40);
-	std::erase_if(name, [](char x) { return uint8_t(x) < 32; });
+	const std::string name = ShortText(c.name, 40);
 	std::map<uint16_t, std::string> &names = this->habits[company].names;
 	if (name.empty() || name == this->WareOf(c.model).name) { names.erase(c.model); return {true, "", 0, c.model}; }
 	for (size_t i = 0; i < this->Wares(); i++) if (i != c.model && this->ModelName(company, uint16_t(i)) == name) return No("Another model has this name.");

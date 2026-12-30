@@ -335,7 +335,9 @@ bool Trial::FindShores(const View &v)
 {
 	const Place here = v.world.Here();
 	const Vec2 half = v.world.land.Reach();
-	auto water = [&](Vec2 p) { return v.world.land.Water(p.x, p.y) != Terrain::NO_WATER; };
+	/* Deep enough, and no low bridge above it. */
+	const ChartPtr chart = v.world.Fleet()->Water();
+	auto water = [&](Vec2 p) { const int c = chart ? chart->IndexOf(p) : -1; return v.world.land.Water(p.x, p.y) != Terrain::NO_WATER && (c < 0 || chart->head[size_t(c)] >= 14); };
 	struct Shore { Vec2 p, out; double town; };
 	std::vector<Shore> shores;
 	Random random;

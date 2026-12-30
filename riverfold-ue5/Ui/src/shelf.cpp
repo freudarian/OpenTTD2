@@ -1,5 +1,6 @@
 // Riverfold: the shelf on the disk. See shelf.h.
 #include "rvui/shelf.h"
+#include "rvui/kept.h"
 #include "rv/addon_files.h"
 #include <algorithm>
 #include <fstream>
@@ -79,36 +80,12 @@ Shelf ReadShelf(const ShelfPlaces &places, std::vector<std::string> &problems)
 	return shelf;
 }
 
-/** Letters and digits for people, and a number of the whole name, because "A/B" and "A:B" are two lists. */
-static std::string FileOfList(const std::string &name)
-{
-	std::string out;
-	uint32_t sum = 2166136261u;
-	for (const char c : name) sum = (sum ^ uint8_t(c)) * 16777619u;
-	for (const char c : name) {
-		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) out += c; else if (!out.empty() && out.back() != '-') out += '-';
-		if (out.size() >= 40) break;
-	}
-	return "list-" + out + (out.empty() || out.back() == '-' ? "" : "-") + std::to_string(sum) + ".txt";
-}
-
 std::string KeepList(Shelf &shelf, const fs::path &lists, const struct Keep &keep)
 {
 	Preset p;
 	if (keep.name.find_first_not_of(' ') == std::string::npos) return "The list needs a name.";
 	if (keep.what != rvui::Keep::What::AddOnList || !ReadPreset(keep.text, p)) return "This name cannot be used for a list."; // Too long, for example.
-	std::error_code no;
-	fs::create_directories(lists, no);
-	const fs::path file = lists / FileOfList(p.name), beside = lists / (FileOfList(p.name) + ".new");
-	/* First beside it, so that a full disk never takes the old list away. */
-	{
-		std::ofstream out(beside, std::ios::binary | std::ios::trunc);
-		out.write(keep.text.data(), std::streamsize(keep.text.size()));
-		out.close();
-		if (!out) { fs::remove(beside, no); return "The list cannot be written on this computer."; }
-	}
-	fs::rename(beside, file, no);
-	if (no) { std::error_code more; fs::remove(beside, more); return "The list cannot be written on this computer."; }
+	if (!WriteBeside(lists / FileFor("list", p.name), keep.text)) return "The list cannot be written on this computer.";
 	for (Preset &old : shelf.presets) if (old.name == p.name) { old = std::move(p); return ""; }
 	shelf.presets.push_back(std::move(p));
 	return "";

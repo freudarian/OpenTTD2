@@ -36,6 +36,13 @@ extern std::atomic<uint8> GRvCompany, GRvSeat;
 inline uint8 RvMe() { return GRvCompany; }
 inline uint8 RvSeat() { return GRvSeat; }
 
+/* The end of the program: RvEnd.cpp. */
+extern std::atomic<bool> GRvEngineGoes;    ///< The engine closes: nothing may be given back to the graphics card now.
+void RvQuit(const TCHAR* Who);             ///< The only way to close the program. Who: for the log.
+void RvWatchEnd(bool bTest);               ///< Call once at the start. In a test the parts of the end are written down.
+void RvBeforeEnd(TFunction<void()> Do);    ///< Does it while all parts of the engine are still there: for what lives as long as the program and holds something of the engine, such as a TFuture.
+void RvEndMark(const char* Text);          ///< One line in Saved/Tests/end.txt. Outside tests it does nothing.
+
 struct FRvSaid { FString Text; bool bGood = true; };
 
 /**
@@ -71,6 +78,9 @@ public:
 	void Pose(TFunction<void()> Then);
 	bool IsPosing() const { return bPosing; } ///< This frame is without windows.
 	void Tick(double Seconds);             ///< In each frame, by ARvWorld.
+	bool bStopped = false;                 ///< The last time did not end well, and the player does not know yet.
+	rvui::GameLoop::Busy Noted = rvui::GameLoop::Busy::No; ///< For the report: see RvReports.cpp.
+	double NextNote = 0;
 	bool bTest = false;                    ///< Tests save in a folder of their own.
 
 	/** The picture of a saved game, for a window that was made. The PNG, or nothing. */
@@ -84,7 +94,10 @@ private:
 	double SincePlayer = 0;                ///< When it was looked at.
 	std::unique_ptr<rvui::GameLoop> Game;
 	std::vector<int> Tiles;
-	bool bDone = false, bPosing = false;
+	bool bDone = false, bFiles = false, bPosing = false;
+public:
+	uint32 Files = 0;                        ///< So often a host has given files of an add-on: ARvWorld::UpdateOwn reads them.
+private:
 	double PosedAt = 0;
 	TFunction<void()> AfterPose;
 	FDelegateHandle Shot;

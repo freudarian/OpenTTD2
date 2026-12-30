@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""uht.py OUT [SOURCE]: does for the stand-in what Unreal's header tool does, for the classes in Public: Super, ThisClass and StaticClass.
+"""uht.py OUT [SOURCE [HEADERS]]: does for the stand-in what Unreal's header tool does, for the classes in Public: Super, ThisClass and StaticClass.
 And it looks for what that tool refuses, and for objects that nothing keeps from the garbage collector."""
 import glob, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__)); out = sys.argv[1]; bad = []
 source = os.path.join(here, '../../Source/Riverfold')
 if len(sys.argv) > 2: source = sys.argv[2]
 OBJECT = r'(?:class\s+)?([UA][A-Z]\w+)'
-for path in sorted(glob.glob(source + '/Public/*.h')):
+for path in sorted(glob.glob((sys.argv[3] if len(sys.argv) > 3 else source + '/Public') + '/*.h')):
 	name = os.path.basename(path)[:-2]; lines = open(path).read().split('\n')
 	if not any('GENERATED_BODY' in l for l in lines): continue
 	id_ = 'FID_' + name; text = ['#undef CURRENT_FILE_ID', '#define CURRENT_FILE_ID ' + id_]

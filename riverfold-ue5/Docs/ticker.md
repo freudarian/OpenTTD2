@@ -15,7 +15,7 @@
 
 ## Connecting it
 
-It takes the place of the box that shows the newest line for 14 seconds (`Small` and `NewsTime` in `RvPlayer.cpp`).
+Done in `RvTicker.cpp`, at the left of the bars; `-RvNoTicker` turns it off. Never built in Unreal yet. How it works:
 
     ticker.runs = taste.news_runs;
     while (ticker.Wants()) { auto line = desk.NextLine(now); if (!line) break; ticker.Add(*line, taste, language); }

@@ -12,6 +12,8 @@
 
 namespace rvui {
 
+struct NextStep;
+
 /** The colours of texts. paint.h makes real ones of them, for light and for dark windows. */
 enum class Ink : uint8_t {
 	Ink, Soft, Good, Bad, Gold, Line,
@@ -132,6 +134,8 @@ Page TipPage(const std::string &text, const PageLook &look, Kit &kit);
 Page NotePage(const Preview &preview, const PageLook &look, Kit &kit);
 /** A question that is answered on the map: a line for the top of the screen, with the choices that there are beside it. `corners`: for an area. */
 Page AskPage(const Button &asked, int corners, const PageLook &look, Kit &kit);
+/** The help for a new player (first.h): a strip of paper with one sentence, and a cross (Hit::What::Close). */
+Page StripPage(const NextStep &step, const PageLook &look, Kit &kit);
 /** What a graph looks like. */
 rv::art::GraphArt GraphOf(const Part &part, const PageLook &look);
 

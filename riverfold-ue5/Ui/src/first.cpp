@@ -1,0 +1,231 @@
+// Riverfold: what a new player does next, in one sentence. See rvui/first.h.
+#include "garage.h"
+#include "toolkit.h"
+#include "rvui/first.h"
+#include "rv/harbour.h"
+#include <algorithm>
+
+namespace rvui {
+
+using namespace rv;
+using At = NextStep::At;
+
+namespace {
+
+/** The sort of line. It only changes the words. */
+enum class Sort : uint8_t { Bus, Truck, Tram, Train, Ship, Plane };
+Kind KindFor(Sort s) { return s == Sort::Train ? Kind::Train : s == Sort::Ship ? Kind::Ship : s == Sort::Plane ? Kind::Plane : Kind::Road; }
+Window BarFor(Sort s) { return s == Sort::Train ? Window::RailBar : s == Sort::Tram ? Window::TramBar : s == Sort::Ship ? Window::WaterBar : s == Sort::Plane ? Window::AirBar : Window::RoadBar; }
+const Ask *Open(const std::vector<Ask> &open, Window window) { for (size_t i = open.size(); i-- > 0;) if (open[i].window == window) return &open[i]; return nullptr; }
+/** A button of a bar that puts its tool in the hand. */
+std::function<bool(const Act &)> Tool(BarItem item) { return [item](const Act &a) { return a.commands.empty() && a.go && a.go->about == uint32_t(item) && IsTool(a.go->window) && a.go->kind == 0; }; }
+std::function<bool(const Act &)> Goes(Window window, uint32_t about) { return [window, about](const Act &a) { return a.commands.empty() && a.go && a.go->window == window && a.go->about == about; }; }
+bool Buys(const Act &a)
+{
+	for (const Command &c : a.commands) {
+		if (const auto *t = std::get_if<TrainCommand>(&c.what); t && std::holds_alternative<BuyTrain>(*t)) return true;
+		if (const auto *t = std::get_if<TrafficCommand>(&c.what); t && std::holds_alternative<BuyRoad>(*t)) return true;
+		if (const auto *t = std::get_if<ShipCommand>(&c.what); t && std::holds_alternative<BuyShip>(*t)) return true;
+		if (const auto *t = std::get_if<PlaneCommand>(&c.what); t && std::holds_alternative<BuyPlane>(*t)) return true;
+	}
+	return false;
+}
+/** Start, or Start all. */
+bool Runs(const Act &a)
+{
+	auto run = [](const auto *all) { const RunTrain *r = all ? std::get_if<RunTrain>(all) : nullptr; return r && r->run; };
+	for (const Command &c : a.commands) if (run(std::get_if<TrainCommand>(&c.what)) || run(std::get_if<TrafficCommand>(&c.what)) || run(std::get_if<ShipCommand>(&c.what)) || run(std::get_if<PlaneCommand>(&c.what))) return true;
+	return false;
+}
+
+/** The stops of a company: how many stations, and what the newest one is for. */
+struct Halts { size_t stations = 0; uint32_t newest = 0; StopKind kind = StopKind::Bus; std::vector<std::pair<uint32_t, Vec2>> places; };
+Halts HaltsOf(const World &w, uint8_t company)
+{
+	Halts out;
+	const LayoutPtr plan = w.Stops()->Plan();
+	std::map<uint32_t, Vec2> seen;
+	auto add = [&](uint32_t id, uint32_t station, StopKind kind, Vec2 p) {
+		const auto o = plan->owners.find(station);
+		if (o == plan->owners.end() || o->second != company) return;
+		seen.try_emplace(station, p);
+		if (id >= out.newest) { out.newest = id; out.kind = kind; }
+	};
+	for (auto &[id, s] : plan->slabs) add(id, s.station, s.field.size ? StopKind::Air : StopKind::Rail, s.At(s.Length() / 2).XY());
+	for (auto &[id, b] : plan->berths) {
+		if (b.kind == StopKind::Air) continue; // Its slab says it.
+		const Edge *e = b.edge ? w.Net()->GetEdge(b.edge) : nullptr;
+		add(id, b.station, b.kind, e ? e->path.At((b.from + b.to) / 2) : b.line.empty() ? Vec2{} : b.line[b.line.size() / 2]);
+	}
+	out.stations = seen.size();
+	out.places.assign(seen.begin(), seen.end());
+	return out;
+}
+
+NextStep Told(At step, std::string text, const char *icon) { NextStep s; s.step = step; s.text = std::move(text); s.icon = icon; return s; }
+
+/** A tool of a bar: the button for the bar, then the one for the tool, and then what to do with it. */
+NextStep ToTool(At step, const std::vector<Ask> &open, const Hand *hand, Window bar, BarItem item, const char *icon, const char *before, const char *there)
+{
+	if (hand && hand->ask.about == uint32_t(item) && IsTool(hand->ask.window)) return Told(step, there, icon);
+	NextStep s = Told(step, before, icon);
+	if (Open(open, bar)) s.press = Tool(item); else s.bar = bar;
+	return s;
+}
+
+/** No stop yet. The bar that is open says what the player has in mind. */
+NextStep Begin(const World &w, const Ask &me, const Hand *hand, const std::vector<Ask> &open)
+{
+	if (Open(open, Window::RailBar)) {
+		bool track = false;
+		for (const EdgePtr &e : w.Net()->edges) if (e && e->owner == me.company && e->kind == rv::Kind::Track) { track = true; break; }
+		if (!track) return ToTool(At::Begin, open, hand, Window::RailBar, BarItem::Track, "Track", "A railway begins with a track, best from an industry to one that needs its goods. Click on Track.", "Click where the track begins, and then where it ends.");
+		return ToTool(At::Begin, open, hand, Window::RailBar, BarItem::Station, "Station", "The track needs a station at both ends. Click on Station.", "Click on the track, near its beginning.");
+	}
+	const uint32_t tool = hand ? hand->ask.about : 0;
+	if (Open(open, Window::TramBar)) {
+		if (tool == uint32_t(BarItem::Change) || tool == uint32_t(BarItem::TramTrack)) return Told(At::Begin, tool == uint32_t(BarItem::Change) ? "Click on the streets that get rails, one after the other. After that the line needs stops: Tram stop." : "Click where the rails begin, and then where they end. After that the line needs stops: Tram stop.", "TramRails");
+		return ToTool(At::Begin, open, hand, Window::TramBar, BarItem::TramStop, "TramStop", "Trams need rails in the street, and stops beside them. First Change roads, or Tram track, and then Tram stop.", "Click on the rails, where many people live.");
+	}
+	if (Open(open, Window::WaterBar)) return ToTool(At::Begin, open, hand, Window::WaterBar, BarItem::Dock, "Dock", "Ships go from dock to dock. Click on Dock.", "Click on the shore, near a town or an industry.");
+	if (Open(open, Window::AirBar)) return ToTool(At::Begin, open, hand, Window::AirBar, BarItem::Airport, "Airport", "Aircraft fly from airport to airport. Click on Airport.", "Click on level land beside a town.");
+	if (Open(open, Window::RoadBar) && tool == uint32_t(BarItem::Road)) return Told(At::Begin, "Click where the road begins, and then where it ends. After that the line needs stops: Bus stop, or Truck stop beside an industry.", "Street");
+	if (Open(open, Window::RoadBar) && tool == uint32_t(BarItem::TruckStop)) return Told(At::Begin, "Click on a road beside an industry. The words beside the mouse say what it brings.", "TruckStop");
+	if (Open(open, Window::RoadBar)) return ToTool(At::Begin, open, hand, Window::RoadBar, BarItem::BusStop, "BusStop", "Click on Bus stop. People come to a stop on foot, so it must be near their houses.", "Click on a street where many people live. The words beside the mouse say how many.");
+	return ToTool(At::Begin, open, hand, Window::RoadBar, BarItem::BusStop, "Bus", "Bring people from one place to another, and earn money with it. A bus line is the easiest beginning: click on Roads.", "");
+}
+
+NextStep Second(Sort sort, const Hand *hand, const std::vector<Ask> &open)
+{
+	const Window bar = BarFor(sort);
+	switch (sort) {
+		case Sort::Truck: return ToTool(At::Second, open, hand, bar, BarItem::TruckStop, "TruckStop", "The line needs a second stop. Click on Truck stop.", "Now a second stop, at an industry that needs what the first one brings.");
+		case Sort::Tram: return ToTool(At::Second, open, hand, bar, BarItem::TramStop, "TramStop", "The line needs a second stop. Click on Tram stop.", "Now a second stop on the same rails, some streets away.");
+		case Sort::Train: return ToTool(At::Second, open, hand, bar, BarItem::Station, "Station", "The line needs a second station. Click on Station.", "Now a second station, at the other end of the track.");
+		case Sort::Ship: return ToTool(At::Second, open, hand, bar, BarItem::Dock, "Dock", "The line needs a second dock. Click on Dock.", "Now a second dock, on another shore of the same water.");
+		case Sort::Plane: return ToTool(At::Second, open, hand, bar, BarItem::Airport, "Airport", "The line needs a second airport. Click on Airport.", "Now a second airport, beside a town far away.");
+		default: return ToTool(At::Second, open, hand, bar, BarItem::BusStop, "BusStop", "The line needs a second stop. Click on Bus stop.", "Now a second stop, some streets away in the same town.");
+	}
+}
+
+NextStep NoShed(Sort sort, const Hand *hand, const std::vector<Ask> &open)
+{
+	const Window bar = BarFor(sort);
+	switch (sort) {
+		case Sort::Tram: return ToTool(At::Shed, open, hand, bar, BarItem::Depot, "DepotTram", "Trams are bought in a depot. Click on Depot.", "Click beside the rails. The depot turns to them by itself.");
+		case Sort::Train: return ToTool(At::Shed, open, hand, bar, BarItem::Depot, "Depot", "Trains are bought in a depot. Click on Depot.", "Click at the end of the track, or beside it.");
+		case Sort::Ship: return ToTool(At::Shed, open, hand, bar, BarItem::Shipyard, "Shipyard", "Ships are bought in a shipyard. Click on Shipyard.", "Click on the shore of the same water.");
+		case Sort::Plane: return ToTool(At::Shed, open, hand, bar, BarItem::Airport, "Hangar", "Aircraft are bought in a hangar, and your airports have none. Build a larger one.", "Choose an airport with a hangar, and click on level land beside a town.");
+		default: return ToTool(At::Shed, open, hand, bar, BarItem::Depot, "DepotRoad", "Buses and trucks are bought in a depot. Click on Depot.", "Click beside a road. The depot turns to it by itself.");
+	}
+}
+
+NextStep Buy(Sort sort, const std::vector<Shed> &sheds, const std::vector<Ask> &open)
+{
+	const Ask *shop = Open(open, Window::Shop), *yard = Open(open, Window::Shed);
+	if (shop) {
+		const bool people = sort == Sort::Bus || sort == Sort::Tram;
+		if (people && shop->Filter(CARGO) != int(Cargo::People) + 1) {
+			NextStep s = Told(At::Buy, "Not every model carries people. Click on All cargo, and choose Passengers.", "People");
+			s.press = [about = shop->about](const Act &a) { return a.commands.empty() && a.go && a.go->window == Window::Shop && a.go->about == about && a.go->Filter(CARGO) == int(Cargo::People) + 1; };
+			return s;
+		}
+		if (sort == Sort::Train && shop->filter.size() <= BASKET) {
+			NextStep s = Told(At::Buy, "A train begins with an engine. Click on one, and then on Add.", "Train");
+			s.press = [about = shop->about](const Act &a) { return a.commands.empty() && a.go && a.go->window == Window::Shop && a.go->about == about && a.go->filter.size() == BASKET + 1; };
+			return s;
+		}
+		NextStep s = Told(At::Buy, sort == Sort::Train ? "Now wagons for the goods: click on one, and then on Add, some times. After that click on Buy." : people ? "Click on the model that you like, and then on Buy." : "Choose above the list what it must carry, then a model, and then click on Buy.", "Money");
+		s.press = Buys;
+		return s;
+	}
+	for (const Shed &shed : sheds) if (yard && yard->about == shed.id && yard->kind == uint8_t(shed.kind)) {
+		NextStep s = Told(At::Buy, "Click on Buy.", "Money");
+		s.press = Goes(Window::Shop, shed.id);
+		return s;
+	}
+	NextStep s = Told(At::Buy, sort == Sort::Ship ? "Click on your shipyard. There you buy ships." : sort == Sort::Plane ? "Click on the hangar of your airport. There you buy aircraft." : "Click on your depot. There you buy vehicles.", sort == Sort::Ship ? "Shipyard" : sort == Sort::Plane ? "Hangar" : "Depot");
+	s.at = sheds.back().p;
+	return s;
+}
+
+} // namespace
+
+NextStep StepOf(const World &w, const Ask &me, const Hand *hand, const std::vector<Ask> &open)
+{
+	const uint8_t company = me.company;
+	if (!company || !w.Stops() || !w.Net()) return {};
+	/* The vehicle that has come furthest counts: whoever has one bus on its way needs no help with the second. */
+	const Unit *best = nullptr;
+	Kind kind = Kind::Road;
+	int far = -1;
+	size_t orders = 0;
+	Each(w, Kind::All, company, [&](Kind k, const Unit &u) {
+		const Dispatch &all = AllOf(w, k);
+		const auto l = all.lists.find(u.list);
+		const size_t n = l == all.lists.end() ? 0 : l->second.orders.size();
+		const int come = u.earned + u.earned_before > 0 ? 5 : n >= 2 && !u.stopped ? 4 : n >= 2 ? 3 : n == 1 ? 2 : 1;
+		if (come < far || (come == far && best && u.id < best->id)) return;
+		best = &u; kind = k; far = come; orders = n;
+	});
+	if (far == 5) { NextStep s = Told(At::Done, "Well done, this line earns money. Longer ways pay more, and more vehicles carry more.", "Money"); s.done = true; return s; }
+
+	const Halts halts = HaltsOf(w, company);
+	Sort sort = Sort::Bus;
+	if (best) sort = kind == Kind::Train ? Sort::Train : kind == Kind::Ship ? Sort::Ship : kind == Kind::Plane ? Sort::Plane : halts.kind == StopKind::Truck ? Sort::Truck : Sort::Bus;
+	else if (halts.stations) switch (halts.kind) {
+		case StopKind::Rail: sort = Sort::Train; break;
+		case StopKind::Truck: sort = Sort::Truck; break;
+		case StopKind::Dock: sort = Sort::Ship; break;
+		case StopKind::Air: sort = Sort::Plane; break;
+		default: sort = Open(open, Window::TramBar) ? Sort::Tram : Sort::Bus;
+	}
+	const std::vector<Shed> sheds = ShedsOf(w, KindFor(sort), company);
+	if (sort == Sort::Bus && !sheds.empty() && sheds.back().tram) sort = Sort::Tram;
+
+	if (!best) {
+		if (!halts.stations) return Begin(w, me, hand, open);
+		if (halts.stations == 1) return Second(sort, hand, open);
+		if (sheds.empty()) return NoShed(sort, hand, open);
+	}
+	/* With a tool in the hand a click on the depot would only build something. Clicking on stops is a tool too. */
+	if (hand && !(best && far < 3 && hand->ask.window == Window::AddOrders)) return Told(At::Free, "Put the tool away: a short press of the right mouse button, or Escape.", "Edit");
+	if (!best) return Buy(sort, sheds, open);
+
+	auto shed = [&]() -> std::optional<Vec2> { for (const Shed &s : ShedsOf(w, kind, company)) if (s.id == best->depot) return s.p; return {}; };
+	const Ask *own = Open(open, Window::Vehicle), *yard = Open(open, Window::Shed);
+	const bool seen = own && own->about == best->id && own->kind == uint8_t(kind);
+	if (far < 3) {
+		if (hand) {
+			NextStep s = Told(At::Orders, orders ? "Now click on the other stop." : "Click on the first stop of the line, and then on the second one.", "Orders");
+			for (auto &[id, p] : halts.places) if (const auto l = AllOf(w, kind).lists.find(best->list); l == AllOf(w, kind).lists.end() || std::none_of(l->second.orders.begin(), l->second.orders.end(), [&, at = id](const Order &o) { return o.kind == OrderKind::Station && o.target == at; })) { s.at = p; break; }
+			return s;
+		}
+		if (const Ask *list = Open(open, Window::Orders); list && list->about == best->id) { NextStep s = Told(At::Orders, orders ? "One stop is not enough. Click on Add stops." : "Here you say where it goes. Click on Add stops.", "Orders"); s.press = Goes(Window::AddOrders, best->id); return s; }
+		if (seen) { NextStep s = Told(At::Orders, "It does not know yet where to go. Click on Orders.", "Orders"); s.press = Goes(Window::Orders, best->id); return s; }
+	} else if (far == 3) {
+		if (seen) { NextStep s = Told(At::Start, "Everything is ready. Click on Start.", "Start"); s.press = Runs; return s; }
+	} else {
+		/* It takes some minutes, and only the costs grow. So say that this is as it should be. */
+		if (best->trouble == Unit::Trouble::NoWay && best->told) return Told(At::Lost, "It finds no way from one stop to the other. Look for a gap between them.", "Warning");
+		return Told(At::Rides, "It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes.", IconOf(kind, *best));
+	}
+	/* Its window was closed. */
+	NextStep s;
+	if (yard && yard->kind == uint8_t(kind) && yard->about == best->depot) { s = Told(far == 3 ? At::Start : At::Orders, far == 3 ? "Everything is ready. Click on Start all." : "Click on your new vehicle in the list.", far == 3 ? "Start" : "Bus"); if (far == 3) s.press = Runs; else s.press = Goes(Window::Vehicle, best->id); return s; }
+	s = Told(far == 3 ? At::Start : At::Orders, far == 3 ? "Everything is ready. Click on your depot, and then on Start all." : "Your vehicle does not know yet where to go. Click on your depot, and then on the vehicle.", "Depot");
+	s.at = shed();
+	return s;
+}
+
+NextStep FirstLine::Look(const World &w, const Ask &me, const Hand *hand, const std::vector<Ask> &open)
+{
+	if (w.tick < this->tick || me.company != this->company) this->began = false; // Another game.
+	this->tick = w.tick; this->company = me.company;
+	NextStep s = StepOf(w, me, hand, open);
+	if (s.done && !this->began) return {};
+	this->began |= !s.text.empty();
+	return s;
+}
+
+} // namespace rvui

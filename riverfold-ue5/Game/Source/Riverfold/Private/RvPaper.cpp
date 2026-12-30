@@ -201,6 +201,34 @@ void ARvHud::DrawSmall(const rvui::Page& Page, float X, float Y, const FLinearCo
 	}
 }
 
+void ARvHud::DrawBetween(const rvui::Page& Page, double X, double Y, double From, double To, float Alpha)
+{
+	if (!Look || !Canvas || Page.items.empty() || From >= To) return;
+	const FVector2D At(X, FMath::RoundToDouble(Y));
+	const FLinearColor Tint(1, 1, 1, Alpha);
+	const FTexture* Texture = PaperOf(AtlasTexture);
+	if (!Texture) { if (X >= From && X < To) DrawPlain(Page, At, Tint, 0, int32(Page.items.size())); return; }
+	rvui::Mesh Mesh = Look->Atlas.Weave(Page);
+	for (rvui::Quad& Q : Mesh.quads)
+	{
+		/* What sticks out goes, and as much of the picture with it. */
+		const double A = FMath::Clamp(At.X + Q.x, From, To), B = FMath::Clamp(At.X + Q.x + Q.w, From, To);
+		if (Q.w <= 0) continue;
+		const double Part = Q.uw / Q.w, Cut = A - (At.X + Q.x);
+		Q.u = float(Q.u + Cut * Part); Q.uw = float((B - A) * Part);
+		Q.x = float(A - At.X); Q.w = float(B - A);
+	}
+	for (const rvui::Stroke& Each : Mesh.strokes)
+	{
+		if (Each.piece >= 0) continue;
+		TArray<FCanvasUVTri> Triangles;
+		AddQuads(Triangles, Mesh, Each, At, Look->Atlas.Side(), Tint);
+		FCanvasTriangleItem Item(Triangles, Texture);
+		Item.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Item);
+	}
+}
+
 /** A whole window. Its triangles stay from frame to frame: only the call to draw them comes again. */
 void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 {
@@ -240,7 +268,7 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 			case rvui::Element::Kind::Face: if (Piece.face) Show(FacePicture(*Piece.face, Each.w < 60)); break;
 			case rvui::Element::Kind::Picture:
 				/* Without a file of that name: the icon of the button, large. */
-				if (!Show(Choice(Piece.name))) if (const int32 Which = RvIconNumber(Piece.text.c_str()); Which >= 0 && Each.vh > 0.99f) { const float Side = FMath::Min(Each.h * 0.8f, 64 * float(Look->Unit)); Icon(Which, X + (Each.w - Side) / 2, Y + (Each.h - Side) / 2, Side, Piece.alpha); }
+				if (bool bComes = false; !Show(Choice(Piece.name, bComes)) && !bComes) if (const int32 Which = RvIconNumber(Piece.text.c_str()); Which >= 0 && Each.vh > 0.99f) { const float Side = FMath::Min(Each.h * 0.8f, 64 * float(Look->Unit)); Icon(Which, X + (Each.w - Side) / 2, Y + (Each.h - Side) / 2, Side, Piece.alpha); }
 				break;
 			case rvui::Element::Kind::Story:
 			{
@@ -302,13 +330,26 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	if (bFresh) Pane.Ask.from = Held->from;
 	const double U = Look->Unit;
 	const float Roof = 56 * S, Floor = Canvas->ClipY - 108 * S; // Between the bars at the top and at the bottom.
-	const double Wide = FMath::Min(rvui::WideOf(Pane.Ask.window), (Canvas->ClipX - 20 * S) / U), W = Wide * U;
+	const rvui::Screen Screen{Canvas->ClipX / U, Canvas->ClipY / U, Roof / U, (Canvas->ClipY - Floor) / U};
+	const double Usual = FMath::Min(rvui::WideOf(Pane.Ask.window), (Canvas->ClipX - 20 * S) / U);
+	const bool bNew = Pane.At.X < 0 && Pane.At.Y < 0, bFixed = Pane.bBar || Pane.bTool; // The bars and their tools keep their size.
+	/* What the player made of it before. */
+	const bool bKnown = !Pane.bShelf && GRvFrames.Knows(Pane.Ask) && GRvTaste.frames;
+	if (Pane.SizeOf != Pane.Ask.window)
+	{
+		Pane.SizeOf = Pane.Ask.window;
+		Pane.Size = rvui::Size();
+		if (const auto Kept = GRvFrames.SizeOf(Pane.Ask); Kept && bKnown && !bFixed) Pane.Size = *Kept;
+	}
+	if (Pane.Size.wide > 0) Pane.Size = rvui::Fitting(Pane.Size, Usual, Screen);
+	const double Wide = Pane.Size.wide > 0 ? Pane.Size.wide : Usual, W = Wide * U;
 
 	/* Each new window opens a little to the right of and below the one before. The bar and its tool stand at the right side, the tool at the left of its bar. */
 	FVector2D ToolPlace(Canvas->ClipX - W - 14 * S, 110 * S);
 	for (const ARvPlayer::FPane& Each : P.Panes) if (Each.bBar && Each.At.X >= 0) ToolPlace = FVector2D(FMath::Max(6.0 * S, Each.At.X - W - 8 * S), Each.At.Y);
-	const bool bNew = Pane.At.X < 0 && Pane.At.Y < 0;
-	if (bNew) Pane.At = Pane.bShelf && P.Sheet == RvNew ? FVector2D(668 * S, Roof) /* Beside the window for a new game. */ : Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, Roof + (Slot % 5) * 36 * S);
+	/* The rules and the add-ons of the next game stand beside the window that begins it. */
+	const ARvPlayer::FPane* Start = P.Panes.FindByPredicate([&](const ARvPlayer::FPane& Each) { return Each.bShelf && Each.Ask.window == rvui::Window::NewGame && Each.Slot != Slot && Each.At.X >= 0; });
+	if (bNew) Pane.At = Pane.bShelf && Start ? FVector2D(FMath::Max(6.0 * S, FMath::Min(Start->At.X + W + 10 * S, Canvas->ClipX - W - 6 * S)), Start->At.Y) : Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, Roof + (Slot % 5) * 36 * S);
 
 	APlayerController* PC = GetOwningPlayerController();
 	float Mx = -1, My = -1;
@@ -331,7 +372,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	const rvui::Sheet& Sheet = *Used;
 	const bool bBefore = Drawn.Sheet.Get() == Used.Get();
 	FRvDrawn::FKey Key;
-	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.Tongue = RvTongue();
+	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = Pane.Size.wide > 0 ? FMath::Min(Pane.Size.high, (Floor - Roof) / U) : (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.Tongue = RvTongue();
 	Key.bPulls = P.Dragging(); Key.bAsked = bMine;
 	if (bMine)
 	{
@@ -383,6 +424,26 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 
 	/* A new window that would end below the bar at the bottom moves up, and so does one that grew. */
 	const float High = Page.high * U;
+	if (bNew && !Pane.bShelf)
+	{
+		/* Where the player left it. Otherwise beside the others, as long as there is room. A bar and its tool have places of their own. */
+		std::vector<rvui::Box> Open;
+		for (int32 i = 0; i < P.Panes.Num(); i++) if (i != Index && P.Panes[i].Box.bIsValid && P.Panes[i].At.X >= 0) Open.push_back({P.Panes[i].Box.Min.X / U, P.Panes[i].Box.Min.Y / U, P.Panes[i].Box.GetSize().X / U, P.Panes[i].Box.GetSize().Y / U});
+		if (bKnown || !bFixed)
+		{
+			rvui::Ask Which = Pane.Ask;
+			Which.taste = std::make_shared<const rvui::Taste>(GRvTaste);
+			const rvui::Box Is = GRvFrames.Where(Which, {Page.wide, Page.high}, Screen, Open, true);
+			Pane.At = FVector2D(Is.x, Is.y) * U;
+		}
+	}
+	else if (Pane.Screen.wide > 0 && Pane.Box.bIsValid && P.UiDrag != Slot && (FMath::Abs(Pane.Screen.wide - Screen.wide) > 0.5 || FMath::Abs(Pane.Screen.high - Screen.high) > 0.5))
+	{
+		/* The screen or the size of the windows changed. */
+		const rvui::Box Is = rvui::Inside({Pane.At.X / U, Pane.At.Y / U, Page.wide, Page.high}, Screen);
+		Pane.At = FVector2D(Is.x, Is.y) * U;
+	}
+	Pane.Screen = Screen;
 	if (bNew || (High != Pane.High && P.UiDrag != Slot)) Pane.At.Y = FMath::Max(FMath::Min(Pane.At.Y, double(Roof)), FMath::Min(Pane.At.Y, double(Floor - High)));
 	Pane.High = High;
 	const FVector2D At(FMath::RoundToDouble(Pane.At.X), FMath::RoundToDouble(Pane.At.Y));
@@ -399,7 +460,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	if (bPulls)
 	{
 		const rvui::Hit* Hit = P.UiSlideHit >= 0 && P.UiSlideHit < int32(Page.hits.size()) ? &Page.hits[P.UiSlideHit] : nullptr;
-		if (!Hit || (Hit->what != rvui::Hit::What::Slide && Hit->what != rvui::Hit::What::Pan)) P.UiSlides = -1;
+		if (!Hit || (Hit->what != rvui::Hit::What::Slide && Hit->what != rvui::Hit::What::Pan) || Hit->id != P.UiSlideId || Hit->row != P.UiSlideRow) P.UiSlides = -1; // The window changed: another bar lies there now.
 		else if (Hit->what == rvui::Hit::What::Pan) { Pane.Scroll = Page.PanTo(*Hit, Here.Y); if (!bDown) P.UiSlides = -1; }
 		else if (Hit->button)
 		{
@@ -412,7 +473,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	else if (bFree && !bCovered && bDown && !P.bUiHeld && Key.Hover >= 0 && Page.hits[Key.Hover].enabled)
 	{
 		const rvui::Hit& Hit = Page.hits[Key.Hover];
-		if (Hit.what == rvui::Hit::What::Slide || Hit.what == rvui::Hit::What::Pan) { P.UiSlides = Slot; P.UiSlideHit = Key.Hover; P.UiSlideNumber = Hit.what == rvui::Hit::What::Slide ? Page.SlideTo(Hit, Here.X) - 1 : 0; } // Another number than now: the next frame does it.
+		if (Hit.what == rvui::Hit::What::Slide || Hit.what == rvui::Hit::What::Pan) { P.UiSlides = Slot; P.UiSlideHit = Key.Hover; P.UiSlideId = Hit.id; P.UiSlideRow = Hit.row; P.UiSlideNumber = Hit.what == rvui::Hit::What::Slide ? Page.SlideTo(Hit, Here.X) - 1 : 0; } // Another number than now: the next frame does it.
 	}
 
 	/* Where the mouse finds what. The last one that fits counts, as in the page. */
@@ -437,6 +498,26 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		if (Hit.spot) Lies(Box, Hit.row, Hit.cell, Hit.id, Hit.what == rvui::Hit::What::Button || Hit.what == rvui::Hit::What::Slide);
 	}
 	if (Key.Hover >= 0 && Key.Hover < int32(Page.hits.size()) && !Page.hits[Key.Hover].tip.empty()) TipFor(RvAsIs(Words(Page.hits[Key.Hover].tip))); // The page said it in the language of the player already.
+
+	/* The corner at the right below: pull it, and the window becomes wider, narrower or lower. */
+	if (!bFixed)
+	{
+		const FBox2D Corner(Pane.Box.Max - FVector2D(18, 18) * U, Pane.Box.Max);
+		const bool bOver = bFree && !bCovered && Corner.IsInside(Mouse) && P.UiDrag < 0 && P.UiSlides < 0;
+		if (bOver && bDown && !P.bUiHeld) { P.UiSizes = Slot; P.UiGrip = Pane.Box.Max - Mouse; P.UiWas = Pane.Box.Max; }
+		if (P.UiSizes == Slot)
+		{
+			const FVector2D Size = (Mouse + P.UiGrip - At) / U;
+			const bool bMoved = FVector2D::Distance(Mouse + P.UiGrip, P.UiWas) > 3;
+			if (bMoved || Pane.Size.wide > 0) Pane.Size = rvui::Fitting({Size.X, Size.Y}, Usual, Screen);
+			if (!bDown) { P.UiSizes = -1; if (bMoved) P.KeepFrame(Index, Screen, U); }
+		}
+		/* Three short lines, as if one could take hold of it. */
+		const FLinearColor Is = bOver || P.UiSizes == Slot ? GRvInks.Gold : GRvInks.Line;
+		for (int32 k = 0; k < 3; k++) for (int32 i = 0; i <= k; i++) DrawRect(Is, Pane.Box.Max.X - (6 + 4 * i) * U, Pane.Box.Max.Y - (6 + 4 * (2 - k)) * U, 2 * U, 2 * U);
+		P.Buttons.Add({Corner, ERvAct::Ui, -1000000 - Slot});
+		if (bOver) TipFor(TEXT("Pull here to change the size of the window"));
+	}
 	return true;
 }
 

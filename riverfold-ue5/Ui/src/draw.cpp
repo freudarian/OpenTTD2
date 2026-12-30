@@ -2,7 +2,9 @@
 #include "toolkit.h"
 #include "rvui/bars.h"
 #include "rvui/measure.h"
+#include "rv/ships.h"
 #include <algorithm>
+#include <set>
 
 namespace rvui {
 
@@ -122,6 +124,33 @@ static std::optional<std::pair<Vec2, Vec2>> Through(const Ground &g, const Terra
 	return {};
 }
 
+/** Whether ships still fit below new bridges, where they could go until now. A low bridge closes a bay without a word otherwise. */
+static void Below(const Ground &g, const Terrain &land, const std::vector<Plan> &plans, Preview &p)
+{
+	if (!g.chart) return;
+	int32_t least = 1 << 30, most = 0;
+	for (const ShipModel &m : ShipModels()) { least = std::min(least, m.size.height); most = std::max(most, m.size.height); }
+	double free = 1e9;
+	std::set<int> cells;
+	for (const Plan &plan : plans) for (uint32_t id : plan.fresh) {
+		const Edge *e = plan.after ? plan.after->GetEdge(id) : nullptr;
+		if (!e || !e->leaves.empty()) continue;
+		for (size_t i = 0; i < e->line.size(); i++) {
+			const Vec2 at = e->line[i];
+			const int c = g.chart->IndexOf(at);
+			if (e->bridge[i] != uint8_t(Bed::Bridge) || c < 0 || g.chart->depth[size_t(c)] < 12) continue;
+			const double air = e->z[i] - (e->kind == Kind::Canal ? TROUGH : tune::DECK_THICK) - land.Water(at.x, at.y);
+			/* Where a bridge as low as this one stands already, nothing changes. */
+			if (g.chart->head[size_t(c)] != Chart::OPEN && g.chart->head[size_t(c)] / 2.0 <= air + 0.5) continue;
+			cells.insert(c);
+			free = std::min(free, air);
+		}
+	}
+	if (cells.size() < 2 || free * 10 >= most) return; // A ditch, or high enough for all.
+	if (free * 10 < least) p.facts.push_back(Fact("Look out", Say("no ship fits below this bridge: draw it " + Long(std::ceil(least / 10.0 - free)) + " higher, or let it open for ships", Tone::Warning)));
+	else p.facts.push_back(Fact("Ships below it", Say("up to " + Long(std::floor(free)) + " high")));
+}
+
 static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 {
 	static const std::vector<House> NONE;
@@ -168,6 +197,7 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 	}
 	if (last.bridge != BridgeKind::Auto) p.facts.push_back(Fact("Kind of bridge", Say(std::string(SpecOf(last.bridge).name) + ", " + std::to_string(SpecOf(last.bridge).speed) + " km/h")));
 	if (bad) return p;
+	if (tab != 3) Below(g, land, plans, p);
 	Build build{pieces[0], {pieces.begin() + 1, pieces.end()}};
 	if (mode == Mode::Free && tab != 3 && !h.ask.picked.empty()) {
 		const Design design = DesignOf(h.ask);

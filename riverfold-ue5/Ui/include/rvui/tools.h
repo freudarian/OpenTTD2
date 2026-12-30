@@ -114,7 +114,7 @@ std::string Beside(const rv::World &world, const rv::Plan &line, const rv::Desig
 /** One line of text for a file of the player, and back. Nothing when it makes no sense. */
 std::string TextOf(const rv::Design &design);
 std::optional<rv::Design> DesignFrom(const std::string &text);
-/** To be put at the end of the panel Beside: the designs that this player has kept. A click takes one. */
+/** The designs that this player has kept: Taste::kept, at the end of the panel Beside. A click takes one. */
 Part KeptDesigns(const Ask &ask, const std::vector<rv::Design> &kept);
 
 /* ---------------------------------------------------------------- Help for the tools that the game has */

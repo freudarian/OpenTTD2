@@ -710,8 +710,7 @@ template <> Answer Traffic::Run(uint8_t company, const SendToDepot &c, Scene &sc
 }
 template <> Answer Traffic::Run(uint8_t company, const NameMark &c, Scene &)
 {
-	std::string name = c.name.substr(0, 40);
-	std::erase_if(name, [](char x) { return uint8_t(x) < 32; });
+	const std::string name = ShortText(c.name, 40);
 	if (name.empty()) return No("Give it a name.");
 	auto now = std::make_shared<Streets>(*this->lanes->streets);
 	for (auto &[id, y] : now->yards) if (y.name == name) return No("This name is used already.");

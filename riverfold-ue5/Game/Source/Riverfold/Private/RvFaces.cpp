@@ -21,9 +21,10 @@
 static std::map<std::string, TFuture<std::vector<uint8_t>>> GFaceMaking;
 
 /** The picture of a face, or null as long as it is being made. Small: for a row in a list. */
-UTexture2D* ARvHud::FacePicture(const rvui::Face& Face, bool bSmall)
+UTexture2D* ARvHud::FacePicture(const rvui::Face& Face, bool bSmall, int32 Print)
 {
 	std::string Name(1, bSmall ? 's' : 'l');
+	Name += char('0' + Print);
 	for (const uint8_t Part : Face.parts) Name += "," + std::to_string(int(Part));
 	for (const uint8_t Colour : Face.colours) Name += ";" + std::to_string(int(Colour));
 	const FString Key(UTF8_TO_TCHAR(Name.c_str()));
@@ -33,12 +34,23 @@ UTexture2D* ARvHud::FacePicture(const rvui::Face& Face, bool bSmall)
 	if (Making == GFaceMaking.end())
 	{
 		if (GFaceMaking.size() >= 8) return nullptr; // The others first.
+		static const bool bOnce = [] { RvBeforeEnd([] { for (auto& [Which, Making] : GFaceMaking) Making.Wait(); GFaceMaking.clear(); }); return true; }();
+		(void)bOnce;
 		rv::art::FaceArt Art;
 		static_assert(sizeof(Art.parts) == sizeof(Face.parts));
 		for (size_t i = 0; i < Art.parts.size(); i++) Art.parts[i] = Face.parts[i];
 		for (int32 i = 0; i < 2; i++) Art.colours[i] = rv::art::PaintOf(Face.colours[i]);
 		Art.width = Wide; Art.height = High;
-		GFaceMaking.emplace(Name, Async(EAsyncExecution::ThreadPool, [Art]() -> std::vector<uint8_t> { return rv::art::DrawFace(Art); }));
+		GFaceMaking.emplace(Name, Async(EAsyncExecution::ThreadPool, [Art, Print]() -> std::vector<uint8_t> {
+			std::vector<uint8_t> Pixels = rv::art::DrawFace(Art);
+			if (Print < 2) for (size_t i = 0; i + 3 < Pixels.size(); i += 4)
+			{
+				/* Grey, and in the oldest papers brown ink on brown paper. */
+				const int32 Grey = (Pixels[i] * 77 + Pixels[i + 1] * 150 + Pixels[i + 2] * 29) >> 8;
+				Pixels[i] = uint8_t(Print ? Grey : 40 + Grey * 190 / 255); Pixels[i + 1] = uint8_t(Print ? Grey : 30 + Grey * 178 / 255); Pixels[i + 2] = uint8_t(Print ? Grey : 20 + Grey * 146 / 255);
+			}
+			return Pixels;
+		}));
 		return nullptr;
 	}
 	if (!Making->second.IsReady()) return nullptr;

@@ -12,6 +12,7 @@
 
 namespace {
 	const FLinearColor TipGood(0.45f, 0.85f, 0.4f); // Over the land.
+	constexpr double FULL_SEEN = 900; // Metres.
 	constexpr double FLOATS_FOR = 2.6; // Seconds that an amount is seen.
 	FString TipWords(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 }
@@ -21,7 +22,8 @@ void ARvPlayer::UpdateTips(float Delta)
 {
 	static const bool bOn = RvHas(TEXT("Tips"));
 	if (!bOn) return;
-	TipWait += Delta; ClaimWait += Delta; TillWait += Delta;
+	TipWait += Delta; ClaimWait += Delta; TillWait += Delta; FillWait += Delta;
+	UpdateFirst(Delta);
 
 	/* Beside the mouse. */
 	const bool bLine = (Tool == RvDrawRoad || Tool == RvDrawTrack) && bChain, bBrush = Tool >= RvRaise && Tool <= RvFlatten, bTake = Tool == RvRemove;
@@ -71,13 +73,152 @@ void ARvPlayer::UpdateTips(float Delta)
 			for (rvui::Amount& Each : Till.Ring(W, RvMe())) if (Floats.Num() < 60) { Each.text = rvui::Written(GRvTaste.style, Each.text); Floats.Add({Each, 0}); }
 		}, TillWait > 1)) TillWait = 0;
 	}
+
+	/* How full a vehicle is while it stands at a stop. From far away nobody could read it. */
+	if (!GRvTaste.tags[size_t(rvui::Tag::Loading)] || Distance > FULL_SEEN * 1.5) Filled.clear();
+	else if (FillWait >= 0.3)
+	{
+		if (World->Glance([this](const rv::World& W) { Filled = rvui::Filling(W, RvMe(), {Focus.X - FULL_SEEN, Focus.Y - FULL_SEEN}, {Focus.X + FULL_SEEN, Focus.Y + FULL_SEEN}); }, FillWait > 1)) FillWait = 0;
+	}
+}
+
+/** What a new player does next. It asks the rules four times in a second, and only until the first line of the player earns money. */
+void ARvPlayer::UpdateFirst(float Delta)
+{
+	static const bool bOn = RvHas(TEXT("FirstLine"));
+	if (!bOn || !GRvTaste.first_line || (bTest && !TestsLines()) || !World->Now().Map || World->IsGone() || World->Evening->Now.bMenu) { Step = {}; StepWait = 1; StepShown = 0; return; }
+	if (Step.done && (StepShown += Delta) > rvui::FirstLine::STAYS) { StopHelp(); return; }
+	if ((StepWait += Delta) < 0.25) return;
+	if (World->Glance([this](const rv::World& W) {
+		std::vector<rvui::Ask> Open;
+		for (const FPane& P : Panes) if (!P.bTool) Open.push_back(P.Ask);
+		Step = First.Look(W, Who(), Bench.hand ? &*Bench.hand : bHand ? &Hand : nullptr, Open);
+	}, StepWait > 1)) StepWait = 0;
+}
+
+/** The player closed the strip, or needs it no more. "Your choices" has a switch that brings it back. */
+void ARvPlayer::StopHelp()
+{
+	GRvTaste.first_line = false;
+	Step = {}; StepShown = 0;
+	RvKeepLoud(true);
+}
+
+int32 ARvPlayer::ButtonFor(const std::function<bool(const rvui::Act&)>& Press, int32& Option) const
+{
+	Option = -1;
+	for (int32 i = Buttons.Num() - 1; i >= 0; i--)
+	{
+		const FRvButton& B = Buttons[i];
+		if (B.Act != ERvAct::Ui) continue;
+		if (B.Value >= 0 && B.Value < int32(UiActs.size()) && Press(UiActs[B.Value].Act)) return i;
+		const int32 Need = -B.Value - 1;
+		if (B.Value >= 0 || Need >= int32(UiNeeds.size())) continue;
+		const rvui::Button& Asks = UiNeeds[Need].first;
+		if (Asks.input.need != rvui::Need::Pick) continue;
+		for (size_t o = 0; o < Asks.input.options.size(); o++) if (Asks.input.options[o].enabled)
+		{
+			rvui::Given Given;
+			Given.number = Asks.input.options[o].value;
+			if (Press(Asks.Do(Given))) { Option = int32(o); return i; }
+		}
+	}
+	return -1;
+}
+
+/** Above the build bars, and below all windows. */
+void ARvHud::DrawFirst(ARvPlayer& P, float S)
+{
+	if (P.Step.text.empty() || !Look) return;
+	rvui::PageLook Like = PaperLook();
+	const double U = Look->Unit;
+	float Mx = -1, My = -1;
+	GetOwningPlayerController()->GetMousePosition(Mx, My);
+	rvui::Page Page = rvui::StripPage(P.Step, Like, Look->Atlas);
+	const FVector2D Size(Page.wide * U, Page.high * U);
+	const double Middle = (Canvas->ClipX - Size.X) / 2, Y = FMath::RoundToDouble(Canvas->ClipY - 130 * S - Size.Y), Gap = 8 * S; // The hint of a tool stands between it and the bars.
+	const auto Clear = [&](double X)
+	{
+		if (X < 0 || X + Size.X > Canvas->ClipX) return false;
+		for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid && Pane.Box.Intersect(FBox2D(FVector2D(X, Y), FVector2D(X, Y) + Size))) return false;
+		return true;
+	};
+	double X = Middle;
+	if (!Clear(X)) // Beside the windows, as near to the middle as it can. Without any room it stays below them.
+	{
+		double Best = 1e9;
+		for (const ARvPlayer::FPane& Pane : P.Panes)
+		{
+			if (!Pane.Box.bIsValid) continue;
+			for (const double Try : {double(Pane.Box.Min.X) - Gap - Size.X, double(Pane.Box.Max.X) + Gap}) if (FMath::Abs(Try - Middle) < Best && Clear(Try)) { Best = FMath::Abs(Try - Middle); X = Try; }
+		}
+	}
+	const FVector2D At(FMath::RoundToDouble(X), Y);
+	bool bFree = true;
+	for (const ARvPlayer::FPane& Pane : P.Panes) bFree &= !(Pane.Box.bIsValid && Pane.Box.IsInside(FVector2D(Mx, My)));
+	Like.hover = bFree ? Page.At((Mx - At.X) / U, (My - At.Y) / U) : -1;
+	if (Like.hover >= 0) Page = rvui::StripPage(P.Step, Like, Look->Atlas);
+	DrawSmall(Page, At.X, At.Y);
+	for (const rvui::Hit& Hit : Page.hits)
+	{
+		const bool bCross = Hit.what == rvui::Hit::What::Close;
+		P.Buttons.Add({FBox2D(At + FVector2D(Hit.x, Hit.y) * U, At + FVector2D(Hit.x + Hit.w, Hit.y + Hit.h) * U), bCross ? ERvAct::NoHelp : ERvAct::Ui, bCross ? 0 : -1000000 - RV_PANES});
+	}
+	if (Like.hover >= 0 && !Page.hits[Like.hover].tip.empty()) TipFor(RvAsIs(TipWords(Page.hits[Like.hover].tip)));
+}
+
+void ARvHud::DrawFirstLight(const ARvPlayer& P, float S)
+{
+	if (P.Step.text.empty()) return;
+	const float Breath = 0.55f + 0.35f * FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(), 1000.0)) * 3.2f);
+	const FLinearColor Light = GRvInks.Gold.CopyWithNewOpacity(Breath);
+	if (P.Step.at) Ring(P, FVector(P.Step.at->x, P.Step.at->y, 0), 16, Light, 4 * S, true);
+	int32 Which = -1, Option = -1;
+	if (P.Step.bar != rvui::Window::None)
+	{
+		const std::vector<rvui::BarLook>& All = rvui::Bars();
+		for (int32 i = 0; i < P.Buttons.Num() && Which < 0; i++) if (const FRvButton& B = P.Buttons[i]; B.Act == ERvAct::Bar && B.Value >= 0 && B.Value < int32(All.size()) && All[B.Value].bar == P.Step.bar) Which = i;
+	}
+	else if (P.Step.press) Which = P.ButtonFor(P.Step.press, Option);
+	if (Which < 0 || P.ButtonAt(P.Buttons[Which].Box.GetCenter()) != Which) return; // Another window lies over it.
+	const FBox2D Box = P.Buttons[Which].Box.ExpandBy(3 * S);
+	const float X = Box.Min.X, Y = Box.Min.Y, W = Box.GetSize().X, H = Box.GetSize().Y, T = FMath::Max(2.f, 3 * S);
+	DrawRect(Light, X, Y, W, T); DrawRect(Light, X, Y + H - T, W, T);
+	DrawRect(Light, X, Y + T, T, H - 2 * T); DrawRect(Light, X + W - T, Y + T, T, H - 2 * T);
 }
 
 /** What lies over the land, and so below all windows. */
 void ARvHud::DrawFloats(const ARvPlayer& P, float S)
 {
 	for (const rvui::Mark& Mark : P.Claims) DrawMark(P, Mark, S);
+	/* What a guest has asked for, until the host has built it. */
+	for (const auto& [Number, Work] : P.UiWaits) for (const rvui::Mark& Mark : Work.Marks) DrawMark(P, Mark, S);
 	UFont* Font = GEngine->GetMediumFont();
+	/* The nearest first: when two of them would lie over each other, the one behind stays away. */
+	TArray<TPair<double, int32>> Order;
+	if (P.bNames && !P.IsTravelling()) for (int32 i = 0; i < int32(P.Filled.size()); i++) Order.Add({FVector::Dist(FVector(P.Filled[i].p.x, P.Filled[i].p.y, P.Filled[i].p.z), P.World->ViewPoint), i});
+	Order.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+	TArray<FBox2D> Taken;
+	for (const auto& [Far, i] : Order)
+	{
+		if (Far > FULL_SEEN) break;
+		const rvui::Full& Is = P.Filled[i];
+		const FVector Q = Project(FVector(Is.p.x, Is.p.y, Is.p.z + 6) * 100);
+		if (Q.Z <= 0 || Q.X < 0 || Q.Y < 0 || Q.X > Canvas->ClipX || Q.Y > Canvas->ClipY) continue;
+		const FString Text = TipWords(Is.text);
+		float Tw = 0, Th = 0;
+		GetTextSize(Text, Tw, Th, Font, 0.95f * S);
+		const float Wide = FMath::Max(Tw, 34 * S) + 12 * S, High = Th + 11 * S;
+		const FBox2D Box(FVector2D(Q.X - Wide / 2, Q.Y - High), FVector2D(Q.X + Wide / 2, Q.Y));
+		if (Taken.ContainsByPredicate([&](const FBox2D& B) { return B.Intersect(Box); })) continue;
+		Taken.Add(Box);
+		PaperBox(Box.Min.X, Box.Min.Y, Wide, High, int32(rv::art::Skin::Tip));
+		WriteText(Text, GRvInks.OnTip, Q.X - Tw / 2, Box.Min.Y + 2 * S, Font, 0.95f * S);
+		/* A small bar below it, so that it can be seen without reading. */
+		const float Long = Wide - 12 * S, Top = Box.Max.Y - 6 * S;
+		DrawRect(FLinearColor(1, 1, 1, 0.22f), Box.Min.X + 6 * S, Top, Long, 3 * S);
+		DrawRect(Is.unloads ? FLinearColor(1, 0.68f, 0.25f) : TipGood, Box.Min.X + 6 * S, Top, Long * Is.percent / 100, 3 * S);
+	}
 	for (const ARvPlayer::FFloat& Each : P.Floats)
 	{
 		const FVector At(Each.Amount.p.x, Each.Amount.p.y, Each.Amount.p.z + 6);

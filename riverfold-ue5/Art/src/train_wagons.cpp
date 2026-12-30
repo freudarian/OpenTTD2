@@ -226,6 +226,9 @@ void Hopper(Shape &s)
 		box(-1.9, .5, 2.34, 2.92, 0, .012, Pale, .004); box(-1.84, .44, 2.40, 2.86, 0, .018, Livery, .004); // The game writes here.
 		for (int i = 0; i < 3; i++) { const double x = -1.5 + i * .55; s.Blob({x, k * (HY + .02), 2.62 - (i == 1 ? .0 : .05)}, {.20, .012, .15 + (i == 1 ? .05 : 0)}, 7, Night.Times(2)); }
 		box(3.55, 4.25, 1.46, 1.70, .10, -.10, Pale, .005);
+		/* A cream band with a gold line below it, and stripes at the ends. */
+		for (int i = 0; i < 10; i++) { const double a = -HX + .06 + i * (2 * HX - .12) / 10 + .06, b = a + (2 * HX - .12) / 10 - .12; box(a, b, 3.02, 3.20, 0, .012, Pale, .004); box(a, b, 2.96, 2.985, 0, .012, Straw, .003); }
+		for (double e : {-1.0, 1.0}) for (int i = 0; i < 4; i++) { const double x = e * (5.24 + i * .24), y = k * (HY + .013); const V3 q[4] = {{x - .12, y, 2.10}, {x + .12, y, 2.10}, {x + .12 + .16 * e, y, 2.86}, {x - .12 + .16 * e, y, 2.86}}; const Paint p = i % 2 == 0 ? Straw : Night.Times(2); if (k > 0) s.Quad(q[1], q[0], q[3], q[2], p); else s.Quad(q[0], q[1], q[2], q[3], p); }
 		/* Mouths, with arms that open them all at once. */
 		for (double x : {-2.2, 0.0, 2.2}) { s.Quad(k > 0 ? V3{x + .95, k * 1.18, 1.20} : V3{x - .95, k * 1.18, 1.20}, k > 0 ? V3{x - .95, k * 1.18, 1.20} : V3{x + .95, k * 1.18, 1.20}, k > 0 ? V3{x - .70, k * .60, .46} : V3{x + .70, k * .60, .46}, k > 0 ? V3{x + .70, k * .60, .46} : V3{x - .70, k * .60, .46}, Livery.Times(.7)); s.Box({x - .74, k * .60 - .05, .36}, {x + .74, k * .60 + .05, .50}, Black.Times(1.4), .014); s.Bar({x, k * .66, .44}, {x, k * 1.12, .84}, .028, .028, 8, Steel); }
 		s.Bar({-2.8, k * 1.12, .84}, {2.8, k * 1.12, .84}, .032, .032, 8, Signal);
@@ -257,13 +260,14 @@ void GrainHopper(Shape &s)
 	Hull b;
 	b.levels = {{1.66, HX - .60, -HX + .60, 1.22, .10}, {1.90, HX - .28, -HX + .28, 1.38, .12}, {2.20, HX - .06, -HX + .06, 1.43, .13}, {2.70, HX, -HX, 1.44, .13}, {3.00, HX, -HX, 1.42, .13}};
 	b.Top(.72, 1.05, 11, .06);
-	b.Skin(s, [](double) { return Livery; });
-	b.Band(s, 2.98, 3.03, .020, Livery.Times(.8)); b.Band(s, 1.93, 1.99, .020, Livery.Times(.8));
+	/* A cream roof, and a field of ripe grain along the side. */
+	b.Skin(s, [](double z) { return z > 2.99 ? Pale : Livery; });
+	b.Band(s, 2.98, 3.03, .020, Straw); b.Band(s, 1.93, 1.99, .020, Livery.Times(.8));
 	for (double k : {-1.0, 1.0}) {
 		for (int i = 0; i <= 8; i++) { const double x = -HX + .45 + i * (2 * HX - .9) / 8; b.Side(s, k, x - .04, x + .04, 2.02, 2.96, .0, .035, Livery.Times(.85)); }
 		b.Side(s, k, -2.4, .7, 2.22, 2.80, .05, .042, Pale); b.Side(s, k, -2.34, .64, 2.27, 2.75, .04, .047, Livery.Times(.9));
 		Ears(s, {-1.0, k * 1.480, 2.32}, k, .40, Straw);
-		b.Side(s, k, 4.1, 4.9, 2.10, 2.32, .02, .042, Pale);
+		for (int i = 0; i < 26; i++) { const double x = -6.35 + i * .50; if (x > -2.7 && x < 1.0) continue; Ears(s, {x, k * 1.462, 2.04}, k, .36 + .10 * std::sin(i * 1.7) + .05 * std::sin(i * 3.1), i % 3 == 0 ? Straw.Times(.82) : Straw); }
 		s.Box({-6.7, k * 1.16 - .15, 1.24}, {6.7, k * 1.16 + .15, 1.28}, Grey, .008);
 	}
 	for (double x : {-3.0, 0.0, 3.0}) {

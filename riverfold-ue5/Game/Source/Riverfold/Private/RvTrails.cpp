@@ -31,6 +31,7 @@ struct FRvTrails
 {
 	TMap<uint32, FRvTrail> Planes;
 	TMap<uint32, float> Work;              ///< How hard the engine of each ship and road vehicle works. It changes slowly, so that no smoke jumps.
+	TMap<uint32, float> Sick;              ///< Trains and ships that have broken down: how thick their dark smoke is now, from 0 to 1.
 	std::vector<art::Puff> Soft;           ///< Of this frame.
 	double Swept = 0;
 };
@@ -71,13 +72,36 @@ void ARvWorld::TrailPlane(uint32 Id, int32 Model, const art::Frame& F, double Hi
 	else if (!bLeaves && T->Began >= 0 && T->Ended < 0) T->Ended = Seconds;
 }
 
-void ARvWorld::SmokeShip(uint32 Id, int32 Model, const art::Frame& F, double Speed, bool bMoored, float Delta)
+void ARvWorld::SmokeTrouble(uint32 Id, bool bBroken, const art::V3& At, const art::V3& Back, double Size, float Delta)
+{
+	static const bool bOn = RvHas(TEXT("Trouble"));
+	FRvTrails& All = Trails();
+	float* Sick = All.Sick.Find(Id);
+	if (!bOn || (!bBroken && !Sick)) return;
+	if (!Sick) Sick = &All.Sick.Add(Id, 0.f);
+	*Sick = FMath::FInterpConstantTo(*Sick, bBroken ? 1.f : 0.f, Delta, 0.4f);
+	const float Thick = *Sick;
+	if (!bBroken && Thick <= 0) { All.Sick.Remove(Id); return; }
+	const size_t First = All.Soft.size();
+	art::PoseSmoke(art::SmokeKind::Trouble, [&At, &Back](double Ago) { return At + Back * Ago; }, Size, 1, GTrailWind, Seconds, uint64(Id) * 8 + 7, All.Soft);
+	for (size_t i = First; i < All.Soft.size(); i++) All.Soft[i].thick *= Thick;
+}
+
+void ARvWorld::SmokeShip(uint32 Id, int32 Model, const art::Frame& F, double Speed, bool bMoored, bool bBroken, float Delta)
 {
 	static const bool bOn = RvHas(TEXT("ShipSmoke"));
-	if (!bOn || Model < 0 || Model >= int32(art::Boat::End) || FVector::DistSquared(FVector(F.o.x, F.o.y, F.o.z), ViewPoint) > FMath::Square(2000.0)) return;
+	if (Model < 0 || Model >= int32(art::Boat::End) || FVector::DistSquared(FVector(F.o.x, F.o.y, F.o.z), ViewPoint) > FMath::Square(2000.0)) return;
+	{
+		/* From its first funnel, or from the middle of the deck when it has none. */
+		art::V3 From{0, 0, art::SizeOf(art::Boat(Model)).high * 0.4};
+		double Size = 0.3;
+		for (const art::BoatMark& M : art::MarksOf(art::Boat(Model))) if (M.kind == art::BoatMark::Kind::Smoke) { From = M.at; Size = M.size; break; }
+		SmokeTrouble(Id, bBroken, F.At(From), F.x * -Speed, FMath::Clamp(Size * 1.6, 0.4, 1.4), Delta);
+	}
+	if (!bOn) return;
 	float& Work = Trails().Work.FindOrAdd(Id);
 	/* Hard at work until it is on its way. */
-	Work = FMath::FInterpConstantTo(Work, bMoored ? 0.f : Speed < 1.5 ? 0.9f : 0.45f, Delta, 0.25f);
+	Work = FMath::FInterpConstantTo(Work, bMoored || bBroken ? 0.f : Speed < 1.5 ? 0.9f : 0.45f, Delta, 0.25f);
 	const art::Boat Kind = art::Boat(Model);
 	const bool bCoal = Kind == art::Boat::Otter || Kind == art::Boat::Puffin;
 	int32 i = 0;
@@ -162,5 +186,5 @@ void ARvWorld::AddTrails(TArray<FRvSoft>& Out)
 	}
 	All.Soft.clear();
 	/* Forget engines that are gone, now and then. All that still work come back by themselves. */
-	if (FMath::Abs(Seconds - All.Swept) > 600) { All.Swept = Seconds; if (All.Work.Num() > 2000) All.Work.Empty(); }
+	if (FMath::Abs(Seconds - All.Swept) > 600) { All.Swept = Seconds; if (All.Work.Num() > 2000) All.Work.Empty(); All.Sick.Empty(); }
 }

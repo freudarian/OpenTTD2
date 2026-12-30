@@ -38,6 +38,10 @@ struct Shelf {
 	std::vector<std::string> addons;       ///< The text of each addon.txt that was found.
 	std::vector<rv::Preset> presets;
 	std::vector<rv::Language> languages;   ///< Without English.
+	rv::MapChoices map;                    ///< The land of the next game: the window NewGame.
+	std::shared_ptr<const struct Sketch> sketch; ///< Its picture, when that is ready: see start.h.
+	std::vector<std::string> reports;      ///< BlackBox::Reports().
+	bool stopped = false;                  ///< The last time did not end well: open Window::Reports over the menu once.
 };
 /** Settings, AddOns and Languages. In a game too for Languages. */
 Sheet Make(const Shelf &shelf, const Ask &ask);
@@ -49,5 +53,6 @@ Ask Chosen(const Shelf &shelf, Ask ask, const rv::Preset &preset); ///< To begin
 rv::Preset PresetOf(const Shelf &shelf, const Ask &ask, std::string name);
 /** Ask::about of the window of languages: 0 English, or one more than the place in Shelf::languages. */
 Sheet MakeLanguages(const Shelf &shelf, const Ask &ask);
+Sheet MakeReports(const Shelf &shelf, const Ask &ask); ///< In black_box.cpp.
 
 } // namespace rvui

@@ -13,6 +13,11 @@ struct FRvNearShown
 	TMap<uint64, FRvThingPtr> Things;
 	TMap<int32, UInstancedStaticMeshComponent*> Parts;  ///< For each piece. KeptPlants holds them.
 	TSet<int32> Changed;                                ///< Pieces whose instances must be put again.
+	/* With -RvNearSlots: each instance keeps its place in the list, so only what changed is sent to the graphics card. */
+	struct FSlots { TArray<int32> Free; int32 Count = 0; };
+	TMap<int32, FSlots> Slots;
+	TMap<uint64, TMap<int32, TArray<int32>>> Held;      ///< For each thing and piece, its places.
+	TArray<TPair<uint64, FRvThingPtr>> Waiting;         ///< Things to take away (no thing) or to put, in this order.
 	TMap<uint64, URvPatchComponent*> Bodies;
 	TArray<URvPatchComponent*> SpareBodies;
 	TMap<uint64, URvPatchComponent*> Shores;
@@ -28,6 +33,14 @@ struct FRvNearShown
 /** Which pieces of a thing must be shown again. */
 static void Renew(TSet<int32>& Changed, const FRvThing& T) { for (const auto& [Piece, Where] : T.Where) Changed.Add(Piece); }
 
+int32 ARvWorld::ShoresNear(const FVector2D& Place, double Around) const
+{
+	int32 N = 0;
+	if (NearShown) for (const auto& [Key, Strip] : NearShown->Shores) N += Strip && Strip->IsShowing() && FVector2D::Distance(FVector2D(Strip->GetComponentLocation()) / 100, Place) < Around;
+	return N;
+}
+void ARvWorld::HideShores(bool bHide) { if (NearShown) for (const auto& [Key, Strip] : NearShown->Shores) if (Strip) Strip->SetVisibility(!bHide); }
+
 void ARvWorld::UpdateNear(float Delta)
 {
 	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("RvNoNear"));
@@ -36,6 +49,7 @@ void ARvWorld::UpdateNear(float Delta)
 	if (!NearShown) NearShown = MakeShared<FRvNearShown>();
 	FRvNearShown& N = *NearShown;
 	const bool bNight = Darkness(Light, Sky) > 0.6;
+	static const bool bSlots = FParse::Param(FCommandLine::Get(), TEXT("RvNearSlots"));
 
 	/* Take what is ready. */
 	if (N.Finding.IsValid() && N.Finding.IsCompleted())
@@ -46,7 +60,7 @@ void ARvWorld::UpdateNear(float Delta)
 		auto Drop = [&](uint64 Key) {
 			FRvThingPtr Old;
 			if (!N.Things.RemoveAndCopyValue(Key, Old)) return;
-			Renew(N.Changed, *Old);
+			if (bSlots) N.Waiting.Emplace(Key, nullptr); else Renew(N.Changed, *Old);
 			URvPatchComponent* Body = nullptr;
 			if (N.Bodies.RemoveAndCopyValue(Key, Body)) { Body->Show(nullptr, FVector::ZeroVector); N.SpareBodies.Add(Body); }
 			if (N.Shores.RemoveAndCopyValue(Key, Body)) { Body->Show(nullptr, FVector::ZeroVector); N.SpareShores.Add(Body); }
@@ -58,7 +72,7 @@ void ARvWorld::UpdateNear(float Delta)
 		{
 			Drop(T->Key);
 			N.Things.Add(T->Key, T);
-			Renew(N.Changed, *T);
+			if (bSlots) N.Waiting.Emplace(T->Key, T); else Renew(N.Changed, *T);
 			if (T->Body)
 			{
 				T->Body->Upload();
@@ -107,12 +121,38 @@ void ARvWorld::UpdateNear(float Delta)
 		}
 	}
 
+	/* Where the nearest edge of the water, the nearest reeds and the nearest machine of road works are, for the ear: twice in a second. */
+	if (Frame % 30 == 0)
+	{
+		double Lap = 1e18, Reeds = 1e18, Dug = 1e18;
+		for (const auto& [Key, T] : N.Things)
+		{
+			if (T->What == ERvNear::Works) for (const art::RoadWorksLook::Machine& M : T->Machines.machines)
+			{
+				const FVector At(M.at.o.x, M.at.o.y, M.at.o.z + 1);
+				const double Far = FVector::DistSquared(At, ViewPoint);
+				if (Far < Dug) { Dug = Far; DugAt = At; DugId = T->Seed; }
+			}
+			if (T->What != ERvNear::Bank || FVector::Dist(T->Middle, ViewPoint) > 220) continue;
+			for (const auto& [Piece, Where] : T->Where) for (const FTransform& P : Where)
+			{
+				const FVector At = P.GetLocation() / 100;
+				const double Far = FVector::DistSquared(At, ViewPoint);
+				if (Far < Lap) { Lap = Far; LapAt = At; }
+				if (Piece == art::piece::REEDS && Far < Reeds) { Reeds = Far; ReedsAt = At; }
+			}
+		}
+		LapFar = FMath::Sqrt(Lap); ReedsFar = FMath::Sqrt(Reeds); DugFar = FMath::Sqrt(Dug);
+	}
+
 	/* Look around again, a few times in a second. */
 	if (!N.Finding.IsValid() && Seconds - N.Asked > 0.3)
 	{
 		N.Asked = Seconds;
 		FRvNearAsk Ask;
 		Ask.Now = Moment;
+		static const double Detail = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }();
+		Ask.Reach = Detail;
 		Ask.Eye = ViewPoint;
 		Ask.bPeople = !bNight && Sky.rain < 0.5 && SkyWhite < 0.5;
 		static const bool bAll = FParse::Param(FCommandLine::Get(), TEXT("RvNearAll"));
@@ -142,7 +182,50 @@ void ARvWorld::UpdateNear(float Delta)
 		Part->AddInstances(Where, false, true, false);
 		Part->SetCustomData(0, Where.Num() - 1, Tint, true);
 	}
-	if (N.Changed.Num()) bComplete = false;
+	int32 Done = 0;
+	for (; Done < N.Waiting.Num() && FPlatformTime::Seconds() - Start < 0.001; Done++)
+	{
+		const auto& [Key, T] = N.Waiting[Done];
+		if (!T)
+		{
+			/* A place that is free waits far below the ground. */
+			static const FTransform Hidden(FQuat::Identity, FVector(0, 0, -30000), FVector(0.001));
+			TMap<int32, TArray<int32>> Old;
+			if (!N.Held.RemoveAndCopyValue(Key, Old)) continue;
+			for (const auto& [k, Places] : Old)
+			{
+				UInstancedStaticMeshComponent* Part = N.Parts.FindRef(k);
+				for (int32 i = 0; i < Places.Num(); i++) Part->UpdateInstanceTransform(Places[i], Hidden, false, i == Places.Num() - 1, true);
+				N.Slots.FindOrAdd(k).Free.Append(Places);
+			}
+			continue;
+		}
+		TMap<int32, TArray<int32>>& Mine = N.Held.FindOrAdd(Key);
+		for (const auto& [k, Where] : T->Where)
+		{
+			UInstancedStaticMeshComponent*& Part = N.Parts.FindOrAdd(k);
+			if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); }
+			FRvNearShown::FSlots& S = N.Slots.FindOrAdd(k);
+			TArray<int32>& Places = Mine.FindOrAdd(k);
+			const TArray<float>& Tint = T->Tint[k];
+			const int32 Again = FMath::Min(S.Free.Num(), Where.Num());
+			for (int32 i = 0; i < Again; i++)
+			{
+				const int32 Place = S.Free.Pop(EAllowShrinking::No);
+				Places.Add(Place);
+				for (int32 c = 0; c < 3; c++) Part->SetCustomDataValue(Place, c, Tint[i * 3 + c], false);
+				Part->UpdateInstanceTransform(Place, Where[i], false, i == Again - 1, true);
+			}
+			if (Again == Where.Num()) continue;
+			TArray<FTransform> More;
+			TArray<float> MoreTint;
+			for (int32 i = Again; i < Where.Num(); i++) { More.Add(Where[i]); MoreTint.Append({Tint[i * 3], Tint[i * 3 + 1], Tint[i * 3 + 2]}); Places.Add(S.Count++); }
+			Part->AddInstances(More, false, true, false);
+			Part->SetCustomData(S.Count - More.Num(), S.Count - 1, MoreTint, true);
+		}
+	}
+	N.Waiting.RemoveAt(0, Done);
+	if (N.Changed.Num() || N.Waiting.Num()) bComplete = false;
 
 	/* What moves. */
 	FRvNearPose Pose;

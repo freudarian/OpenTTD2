@@ -1,5 +1,6 @@
 // What the player hears: the rules say which sounds go on around the camera, and this plays them.
 #include "RvWorld.h"
+#include "RvOwn.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -47,7 +48,7 @@ std::shared_ptr<rvui::OwnMusic> RvOwnMusic()
 	GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)));
 	if (const auto State = GMine->State(); State && !State->folder) GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("MP3")))); // Where Windows lets nobody write.
 	UE_LOG(LogTemp, Display, TEXT("Riverfold music: the folder for own songs is %s"), *FString(GMine->Folder().c_str()));
-	FCoreDelegates::OnPreExit.AddLambda([] { GMine->Stop(); if (GIsLooking) GLooking.Wait(); });
+	RvBeforeEnd([] { GMine->Stop(); if (GIsLooking) GLooking.Wait(); GLooking = {}; GIsLooking = false; });
 	return GMine;
 }
 /** One own song that plays: a worker reads the file, and the sound takes from it without waiting. */
@@ -83,6 +84,8 @@ void RvKeepLoud(bool bWrite)
 	GLoudRead = true;
 }
 static float Chosen(int32 Group) { if (!GLoudRead) RvKeepLoud(false); return GRvLoud[0] * GRvLoud[FMath::Clamp(Group, 0, 4) + 1] * 0.01f; }
+/** All volumes together that a sound of this group gets. For RvNature.cpp. */
+float RvLoudOf(SoundGroup Group) { return GROUPS[int32(Group)] * ALL * Chosen(int32(Group)); }
 static const uint64 BACKDROP = uint64(1) << 63;
 
 USoundWave* ARvWorld::WaveOf(Sound What, const Timbre& Tone)
@@ -92,6 +95,7 @@ USoundWave* ARvWorld::WaveOf(Sound What, const Timbre& Tone)
 	{
 		const FString File = UTF8_TO_TCHAR(Name.c_str());
 		if (const TObjectPtr<USoundWave>* Known = Waves.Find(File)) { if (*Known) return *Known; continue; }
+		const FRvSlow Slow(TEXT("reading of a sound"));
 		USoundWave* Wave = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Generated/Sound/S_%s.S_%s"), *File, *File), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		Waves.Add(File, Wave);
 		if (!Wave) continue;
@@ -105,8 +109,9 @@ USoundWave* ARvWorld::WaveOf(Sound What, const Timbre& Tone)
 
 FRvSpeaker* ARvWorld::Begin(Sound What, const Timbre& Tone, uint64 Key, bool bOnce, bool bEverywhere, const Vec3& Place)
 {
-	USoundWave* Wave = WaveOf(What, Tone);
-	if (!Wave || Speakers.Num() >= 48) return nullptr;
+	const TSharedPtr<const FRvOwnTone, ESPMode::ThreadSafe> Own = OwnTone(What, Tone);
+	USoundWave* Wave = Own ? nullptr : WaveOf(What, Tone);
+	if ((!Wave && !Own) || Speakers.Num() >= 48) return nullptr;
 	if (What == Sound::Fanfare || What == Sound::Press) GHush = 4;
 	UAudioComponent* Player = nullptr;
 	for (UAudioComponent* Free : Players) if (Free && !Speakers.ContainsByPredicate([Free](const FRvSpeaker& S) { return S.Player == Free; })) { Player = Free; break; }
@@ -125,13 +130,15 @@ FRvSpeaker* ARvWorld::Begin(Sound What, const Timbre& Tone, uint64 Key, bool bOn
 	Player->AttenuationOverrides.bSpatialize = true;
 	Player->bIsUISound = bEverywhere;
 	Player->SetWorldLocation(FVector(Place.x, Place.y, Place.z) * 100);
+	if (Own) Wave = OwnWave(Own, SpecOf(What).goes_on, Tone.start);
 	Player->SetSound(Wave);
 	FRvSpeaker& S = Speakers.AddDefaulted_GetRef();
 	S.Key = Key; S.Sound = What; S.Player = Player; S.bOnce = bOnce; S.bSeen = true;
 	S.Rate = S.WantedRate = float(Tone.pitch);
 	Player->SetPitchMultiplier(S.Rate);
 	Player->SetVolumeMultiplier(0.001f);
-	Player->Play(bOnce ? 0.f : float(Tone.start) * Wave->Duration);
+	if (Own && bOnce) S.Seconds = Own->Seconds() + 0.3; // A sound of ours never says that it is over.
+	Player->Play(bOnce || Own ? 0.f : float(Tone.start) * Wave->Duration);
 	return &S;
 }
 
@@ -244,6 +251,8 @@ void ARvWorld::PlayMusic(float Real)
 			if (GOwn) GOwn->bStop = true;
 			MusicPlayer->Stop();
 			GOwn = MakeShared<FRvOwnPlay, ESPMode::ThreadSafe>();
+			static const bool bOnce = [] { RvBeforeEnd([] { if (GOwn) GOwn->bStop = true; }); return true; }(); // Its worker reads until somebody says so.
+			(void)bOnce;
 			Async(EAsyncExecution::Thread, [Play = GOwn, File = Own->file] {
 				Play->Feed = rvui::Feed::Open(File);
 				if (!Play->Feed) { Play->bFailed = true; return; }
@@ -294,6 +303,7 @@ void ARvWorld::PlayMusic(float Real)
 	if (Now.begins || (!bSilent && !Now.paused && !MusicPlayer->IsPlaying() && Now.at < Is.seconds - 1))
 	{
 		const FString File = FString(UTF8_TO_TCHAR(Is.file)).ToLower().Replace(TEXT("-"), TEXT("_"));
+		const FRvSlow Slow(TEXT("beginning of a song"));
 		USoundWave* Wave = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Generated/Sound/M_%s.M_%s"), *File, *File), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (Now.begins) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s begins, %s"), Seconds, *File, Wave ? TEXT("file found") : TEXT("FILE MISSING"));
 		if (!Wave) return;
@@ -313,6 +323,16 @@ void ARvWorld::PlayMusic(float Real)
 void ARvWorld::PlaySounds(float Delta)
 {
 	if (!Shared) return;
+	/* The files are read behind the loading screen, one in a frame. Else the first train, the first hammer and the first rain each hold up the picture. */
+	for (bool bOne = false; !bOne && WavesRead < SOUNDS * 4; WavesRead++)
+	{
+		const Sound What = Sound(WavesRead / 4);
+		Timbre Tone;
+		Tone.kind = uint8(WavesRead % 4);
+		if (Tone.kind && Tone.kind >= SpecOf(What).kinds) continue;
+		WaveOf(What, Tone);
+		bOne = true;
+	}
 	/* With -RvSoundLog the log tells every three seconds what plays. */
 	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("RvSoundLog"));
 	if (bLog && FMath::FloorToInt(SoundClock / 3) != FMath::FloorToInt((SoundClock + Delta) / 3))
@@ -350,6 +370,7 @@ void ARvWorld::PlaySounds(float Delta)
 		if (S.bOnce)
 		{
 			S.Loud += Delta; // Here: how long it has played.
+			if (S.Seconds > 0 && S.Loud * S.Rate > S.Seconds) S.Player->Stop();
 			if (!S.Player->IsPlaying() && S.Loud > 0.2f) Speakers.RemoveAtSwap(i);
 			continue;
 		}

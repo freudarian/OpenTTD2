@@ -10,11 +10,21 @@ New orders, the mouse, money, sizes, dates, and the places of windows. All of it
 4. **Fields** (`Need::Number`): write the number with `TextOf(input, number)`. `number`, `least`, `most` and `step` can be in miles or feet. Give the number back as it stands there; `then` makes metres of it.
 5. **Mouse** (`mouse.h`). `PullOf(steering, button)` says what holding the right or the middle button does: turn the camera, or pull the land along. A short click with the right button stays the end of a line. `SpeedsOf(steering)` gives factors on the usual speeds. `tilt` and `wheel` are less than 0 when the player wants the other way round.
 6. **The edge.** One `EdgeScroll`. In each picture `Step(...)` gives a direction: x to the right, y ahead. Use it like the arrow keys, times `SpeedsOf().move`. Give `busy` while a button is held, a window is dragged or a menu is open.
-7. **Places of windows** (`frames.h`). One `Frames`. When a window opens: `Where(ask, usual size, screen, boxes of the open windows)`. When the player lets it go: `Put(ask, box, screen, sized)`. When the screen changes: `Inside(box, screen)` for each open one. `Text()` and `Read()` keep it. `Act::frames_back`: `Clear()`, and put the open windows where `Where` says. Sizes are after the scale of the interface.
+7. **Places of windows** (`frames.h`). One `Frames`. When a window opens: `Where(ask, usual size, screen, boxes of the open windows)`. When the player lets it go: `Put(ask, box, screen, sized)`. When the screen changes: `Inside(box, screen)` for each open one. `Text()` and `Read()` keep it. `Act::frames_back`: `Clear()`, and put the open windows where `Where` says. Sizes are after the scale of the interface. In the game since 2026-12-30: `DrawPane` in `RvPaper.cpp` and `KeepFrame` in `RvSheets.cpp`. A page finds its own height, so `Where(..., true)` asks only for the place, `Fitting` keeps a chosen size within the screen, `Cling` pulls a window to an edge or another window that is near, and `Resize` keeps what the corner was pulled to. Bars and their tools keep their size; only their place is remembered. The windows of the main menu stay in the middle.
 
-New `.cpp` files that need a wrapper: `style`, `mouse`, `frames`, `likes`.
+New `.cpp` files that need a wrapper: `style`, `mouse`, `frames`, `likes`, `kept`.
 
 8. **The size of windows** (`Taste::size`, per cent, one of `SIZES`): `RvPaper.cpp` uses it, see [page.md](page.md).
+
+## The screen
+
+`Taste::display`, on the page "Your choices" under "Screen and speed": the whole screen or a window, sharpness (50 to 100 per cent of the points along each side are drawn), detail, soft light, a limit for the pictures per second, waiting for the screen, and the small line with the speed. `RvScreen.cpp` applies what differs from what is set, so with usual choices the numbers of `Config/DefaultEngine.ini` count, and a test always runs with those. Usual is what the game had: the whole screen, 67 per cent, the third level of Unreal, soft light on, no limit, the line with the speed shown. Whether the game stands in a window is kept by Unreal itself (`GameUserSettings.ini`), because Alt and Enter change it too. The key for the light now changes this choice, so it stays after a restart.
+
+**To look at in the real game:** each choice once, and what it gains, at 3440 x 1440. From the whole screen to a window and back. Not known: whether changing the detail makes the game stand still for a moment.
+
+## Kept for other games
+
+Designs for beside a road and faces are small files in `Saved/Kept`, one line each, read at the start (`ReadKept`, `kept.h`) and given to the windows as `Taste::kept`. A click gives `Act::keep`, and `KeepThing` writes or removes the file. The player may copy them to another computer. A scenario is an ordinary saved game named "Scenario ..." after the title of its story: who opens it begins the scenario.
 
 ## For who makes a window
 
@@ -28,6 +38,7 @@ Go on writing `$ 1,250`, `120 km/h`, `340 m`, `80 t` and `3 Mar 1925`, best with
 - A new stop from the list or from a click takes the standard. Orders that exist, waypoints, depots and the orders of computer companies don't change. Where the train stands, and stopping on the way, are for trains only. The same choice stands beside the tool that adds stops.
 - Edge: a quarter of a second passes before it moves at full speed, so a mouse on its way to a button moves nothing.
 - A window keeps its place from the nearest side of the screen, or from the middle, so it is right on another screen too. A second window of the same sort lies a little lower. All windows of one sort share one place: the one that was moved last.
+- **The books at New Year** open by themselves, with a fanfare after a good year (button 87, `year_books`). **Tips** beside the mouse come after 0.35 seconds, as before; at once, 0.7 and 1.5 seconds can be chosen (button 88, `tip_wait`).
 - A name that a player gave, such as "Depot 5 m", is changed on the screen too. In the field where it is written it stays.
 
 ## Tests

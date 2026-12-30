@@ -1,5 +1,7 @@
 // Riverfold: tests of the shelf on the disk, and of texts in another language.
 #include "look.h"
+#include "rvui/kept.h"
+#include "rvui/tools.h"
 #include "rvui/shelf.h"
 #include "rvui/style.h"
 
@@ -25,7 +27,7 @@ static void Read()
 	/* Nothing there at all, except the example. */
 	Shelf shelf = ReadShelf(at.All(), wrong);
 	Must(wrong.empty(), "no problems: " + (wrong.empty() ? "" : wrong[0]));
-	Must(shelf.addons.size() == 1 && shelf.languages.size() == 1 && shelf.presets.empty(), "the example is found");
+	Must(shelf.addons.size() == 2 && shelf.languages.size() == 1 && shelf.presets.empty(), "the two examples are found");
 	Must(TongueOf(shelf, "nl") == 1 && TongueOf(shelf, "") == 0 && TongueOf(shelf, "xx") == 0 && KeyOfTongue(shelf, 1) == "nl" && KeyOfTongue(shelf, 0).empty() && KeyOfTongue(shelf, 9).empty(), "a language is found by its key");
 	/* The same add-on twice, one with a fault, a language of the game, one that adds to it, and things that are no languages. */
 	fs::create_directories(at.root / "mine");
@@ -40,7 +42,7 @@ static void Read()
 	Put(at.root / "languages" / "how.md", "Hello.\n");
 	wrong.clear();
 	shelf = ReadShelf(at.All(), wrong);
-	Must(shelf.addons.size() == 3, "three add-ons, and the same one only once: " + std::to_string(shelf.addons.size()));
+	Must(shelf.addons.size() == 4, "four add-ons, and the same one only once: " + std::to_string(shelf.addons.size()));
 	for (const std::string &w : wrong) std::printf("  %s\n", w.c_str());
 	for (const std::string &text : shelf.addons) { rv::AddOn a; std::vector<rv::AddOnProblem> bad; if (!ReadAddOn(text, a, bad)) std::printf("  %s: %s\n", a.key.c_str(), bad.empty() ? "" : bad[0].text.c_str()); }
 	if (shelf.languages.size() != 3) { Must(false, "three languages: " + std::to_string(shelf.languages.size())); return; }
@@ -86,7 +88,7 @@ static void Choice()
 	const std::string kept = WritePreset(PresetOf(shelf, ask, "last"));
 	Put(at.root / "mine" / "a" / "addon.txt", "addon other\nname Other\nmaker Me\nlicense CC0\nversion 1\n");
 	shelf = ReadShelf(at.All(), wrong);
-	Must(shelf.addons.size() == 2, "a new one stands before it");
+	Must(shelf.addons.size() == 3, "a new one stands before them");
 	rv::Preset p;
 	Must(ReadPreset(kept, p), "it can be read again");
 	Must(!ReadPreset(WritePreset(PresetOf(shelf, ask, "")), p), "a list without a name cannot: so it needs one in the settings file");
@@ -142,12 +144,37 @@ static void Speak()
 	Must(speaker.Say("Map") == "Map" && speaker.Size() == 0, "back to English");
 }
 
+static void Things()
+{
+	using namespace rvui;
+	Corner at("things");
+	const auto folder = at.root / "kept";
+	std::shared_ptr<const Album> all = ReadKept(folder);
+	Must(all && all->faces.empty() && all->designs.empty(), "nothing at first");
+	Album::Portrait p;
+	for (size_t i = 0; i < p.parts.size(); i++) p.parts[i] = uint8_t(i * 25);
+	auto face = [&](const std::string &name) { p.name = name; return KeepThing(all, folder, {rvui::Keep::What::Face, name, TextOf(p)}); };
+	Must(face("Zoë").empty() && face("A/B").empty() && face("A:B").empty() && face("Anna").empty() && all->faces.size() == 4 && all->faces[0].name == "A/B", "faces with many names, in order");
+	Must(!face("").empty() && !face("  ").empty() && !face("two\nlines").empty() && all->faces.size() == 4, "but no name that cannot be drawn");
+	rv::Design d = rv::OwnDesigns().at(0);
+	d.name = "My lane";
+	Must(KeepThing(all, folder, {rvui::Keep::What::Design, d.name, TextOf(d)}).empty() && all->designs.size() == 1 && all->designs[0] == d, "a design");
+	{ std::ofstream out(folder / "strange.txt"); out << "face 1 2 x"; }
+	p.name = "Zoë";
+	{ std::ofstream out(folder / "copy.txt"); out << TextOf(p); }
+	const auto again = ReadKept(folder);
+	Must(again->faces.size() == 4 && again->designs.size() == 1 && again->designs[0] == d && again->faces[3].name == "Zoë" && again->faces[3].parts == p.parts, "read again after a restart, and strange files do no harm");
+	Must(KeepThing(all, folder, {rvui::Keep::What::Face, "Anna", ""}).empty() && all->faces.size() == 3 && ReadKept(folder)->faces.size() == 3, "thrown away");
+	Must(!KeepThing(all, folder / "copy.txt", {rvui::Keep::What::Face, "Zoë", TextOf(p)}).empty(), "a folder that cannot be made is told");
+}
+
 int main(int argc, char **argv)
 {
 	const std::string part = argc > 1 ? argv[1] : "";
 	if (part == "read" || part.empty()) Read();
 	if (part == "lists" || part.empty()) Lists();
 	if (part == "choice" || part.empty()) Choice();
+	if (part == "things" || part.empty()) Things();
 	if (part == "speak" || part.empty()) Speak();
 	std::printf(faults ? "%d faults\n" : "good\n", faults);
 	return faults != 0;

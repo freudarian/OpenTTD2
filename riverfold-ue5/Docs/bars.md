@@ -59,6 +59,8 @@ A preview usually takes 0.1 to 2 ms, and at most 18 ms for a station that looks 
 
 ## Whole lines, only with clicks
 
+**Low bridges.** A road or track over water where ships could go until now says "Look out: no ship fits below this bridge" with how much higher it must be, or "Ships below it: up to 9 m high". The choice "Opens for ships" takes the warning away. Found by the ship line of world 5: the road of an earlier line had closed its bay.
+
 `rvui/trial.h` is a script that builds a whole line as a player would: it opens a bar, takes a tool, looks for a place where it works, clicks, buys a vehicle, gives it two stops, starts it, and waits until it earns money. There is one for a bus, a truck, a train (track, two stations, a signal, a depot), a tram, a ship and an aircraft. Two players carry it out:
 
 - **Without Unreal:** `Ui/tests/trial.cpp`, tests `ui_trial_bus` and so on. `./trial all 7` plays all six in one world, `./trial train 11` one of them in another world.

@@ -1,6 +1,6 @@
 # Sounds of Riverfold
 
-Two kinds of sounds. **Real recordings** by others, 64 files: `recorded/<name>.ogg`, cut by `recordings.py`; who made them is in `CREDITS.md`. **Calculated** by `make_sounds.py`, for the 13 that have no recording: steam, wheels, whistle, travellers, churchbell, birds, wind, rain, click (Joris likes these), toys, defect, fanfare and warning.
+Two kinds of sounds. **Real recordings** by others, 88 files: `recorded/<name>.ogg`, cut by `recordings.py`; who made them is in `CREDITS.md`. **Calculated** by `make_sounds.py`, for the 13 that have no recording: steam, wheels, whistle, travellers, churchbell, birds, wind, rain, click (Joris likes these), toys, defect, fanfare and warning.
 
     python3 make_sounds.py OUT                    # OUT/pack/<name>.wav, all calculated ones: 48 kHz, mono, 16 bits
     python3 recordings.py SOURCES OUT             # the recordings go over them, and OUT/CREDITS.md
@@ -17,3 +17,5 @@ The names are those of `SpecOf(sound).name` in `Sim/include/rv/sound.h`. Loops h
 ## Music
 
 `music/*.ogg`: twelve songs by others, all at -18 LUFS. `make_music.py` made the last seven from the originals, which it names; the first five were made in the same way before it existed. `Songs()` in `Sim/include/rv/sound.h` is the list with title, maker, license and length. To add one: only CC0 or CC BY, read on the page of the song itself; a line in `make_music.py`, in `Songs()` and in `CREDITS.md`.
+
+The 24 files that begin with `near_` are animals, small waves, reeds and road works that are heard only close to the camera (`python3 recordings.py SOURCES OUT --near` cuts only these). They are not in the list of sounds of the rules: `Art/include/rvart/nature.h` says who calls and when, `Game/Source/Riverfold/Private/RvNature.cpp` plays them. How loud: SpecOf, LapLoud, ReedsLoud and DigLoud in `Art/src/nature_sound.cpp`.

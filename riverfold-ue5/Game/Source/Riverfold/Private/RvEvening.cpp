@@ -83,6 +83,7 @@ void URvEvening::Init()
 	Setup.shelf = PathOf(RvAddOnFolder());
 	Setup.parallel = ManyThreads;
 	Setup.picture = [this] { FScopeLock Hold(&PictureLock); return Picture; };
+	bStopped = RvBeginBox(Setup.version, bTest) && !bTest;
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
 	Game->together.leaving = [this] { if (Leaving) Leaving(); };
 	Game->together.done = [this](const Command&, const Result& R, bool) { bDone = true; Tiles.insert(Tiles.end(), R.tiles.begin(), R.tiles.end()); };
@@ -92,14 +93,19 @@ void URvEvening::Init()
 		if (C.to != online::Chat::To::Notice && C.from == Game->together.Player()) return;
 		Said.Add({FString(UTF8_TO_TCHAR((C.name.empty() ? C.text : C.name + ": " + C.text).c_str())), true});
 	};
+	Game->together.files = [this](const std::string&) { bFiles = true; };
 	PlayerFile = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/player.dat") : TEXT("player.dat"));
 	if (TArray<uint8> Bytes; FFileHelper::LoadFileToArray(Bytes, *PlayerFile, FILEREAD_Silent))
 		if (!Game->together.Recall(std::vector<uint8_t>(Bytes.GetData(), Bytes.GetData() + Bytes.Num()))) UE_LOG(LogTemp, Warning, TEXT("Riverfold: player.dat is damaged, so the names and addresses for playing together are gone"));
 	KeptPlayer = Game->together.Remember();
+	RvWatchEnd(bTest);
 	RvKeepLoud(false);
 	Game->Likes(GRvTaste);
 	if (bTest) Game->together.save_every = 0;
-	if (FParse::Param(Line, TEXT("RvRegion")))
+	FString Open;
+	/* For tests: -RvOpen=NAME opens that saved game of the test folder at once. */
+	if (FParse::Value(Line, TEXT("RvOpen="), Open)) { Game->Start(); Game->Load(TCHAR_TO_UTF8(*Open)); }
+	else if (FParse::Param(Line, TEXT("RvRegion")))
 	{
 		/* The test region has no towns and no money, and can't be saved. */
 		Game->together.Begin(std::make_unique<rv::World>(20261226, ManyThreads));
@@ -112,10 +118,13 @@ void URvEvening::Init()
 
 void URvEvening::Shutdown()
 {
+	RvEndMark("the evening ends");
 	if (Shot.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
 	KeepPlayer(true);
 	Leaving = nullptr;
 	Game.reset(); // Waits until the last file is written.
+	RvEndMark("the world is gone");
+	RvEndBox();
 	Super::Shutdown();
 }
 
@@ -124,11 +133,21 @@ bool URvEvening::Runs() const { return Game && Game->Now() && Game->Steady() && 
 void URvEvening::Look()
 {
 	if (!Game) return;
+	/* The log tells which saved game each world came from, and which games the list holds. */
+	static uint32 Told = 0;
+	if (Game->Now() && Game->Number() != Told)
+	{
+		Told = Game->Number();
+		FString List;
+		for (const rvui::SavedGame& Each : Game->Saves()) List += FString(UTF8_TO_TCHAR(Each.file.c_str())) + TEXT("; ");
+		UE_LOG(LogTemp, Display, TEXT("Riverfold world %u from \"%s\", day %d of %d. Saved games: %s"), Told, UTF8_TO_TCHAR(Game->From().c_str()), Game->Now()->Money() ? int32(Game->Now()->Money()->Today().day) : 0, Game->Now()->Money() ? int32(Game->Now()->Money()->Today().year) : 0, *List);
+	}
 	const rvui::GameLoop::State Is = Game->Is();
 	Now.bMenu = Game->InMenu();
 	Now.bCovers = Is.covers || !Game->Now();
 	Now.bSaving = Is.saving;
 	Now.Done = Is.done;
+	if (Is.busy != Noted) { Noted = Is.busy; RvNote(Noted == rvui::GameLoop::Busy::No ? FString(TEXT("Ready")) : FString(UTF8_TO_TCHAR(Is.text.c_str()))); }
 	if (Is.busy == rvui::GameLoop::Busy::No) Now.Text.Reset(); else Now.Text = UTF8_TO_TCHAR(Is.text.c_str());
 	Now.Pace = Game->together.Paused() ? 0 : Game->together.Speed() / 100.0;
 	const rvui::Together& With = Game->together;
@@ -140,10 +159,11 @@ void URvEvening::Look()
 	GRvCompany = Game->Now() ? With.Company() : 1;
 	GRvSeat = Game->Now() ? With.Player() : 1;
 	KeepPlayer(false);
+	if (bFiles) { bFiles = false; Files++; RvReadShelf(); } // A host gave files of an add-on: its languages can be chosen now.
 	if (Now.bMenu) Now.Offers = Game->Offers();
 	for (rvui::GameLoop::Message M; Game->Take(M);) Said.Add({FString(UTF8_TO_TCHAR(M.text.c_str())), M.good});
 	for (rvui::Ask Ask; Game->Take(Ask);) Windows.push_back(Ask);
-	if (Game->MayClose()) FGenericPlatformMisc::RequestExit(false);
+	if (Game->MayClose()) RvQuit(TEXT("the player quits"));
 }
 
 void URvEvening::KeepPlayer(bool bNow)

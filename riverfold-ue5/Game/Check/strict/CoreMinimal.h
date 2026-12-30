@@ -114,7 +114,7 @@ struct FMath
 	template <class A, class B> static auto Fmod(A a, B) -> typename RvMix<A, B>::T { return a; }
 	static float Floor(float a) { return a; } static double Floor(double a) { return a; }
 	static int32 CeilToInt(float) { return 0; } static int64 CeilToInt(double) { return 0; } static int32 FloorToInt(float) { return 0; } static int64 FloorToInt(double) { return 0; } static int32 RoundToInt(float) { return 0; } static int64 RoundToInt(double) { return 0; }
-	static int32 CeilToInt32(float) { return 0; } static int32 CeilToInt32(double) { return 0; } static int32 FloorToInt32(float) { return 0; } static int32 FloorToInt32(double) { return 0; } static int32 RoundToInt32(float) { return 0; } static int32 RoundToInt32(double) { return 0; }
+	static int64 FloorToInt64(double) { return 0; } static int64 CeilToInt64(double) { return 0; } static int32 CeilToInt32(float) { return 0; } static int32 CeilToInt32(double) { return 0; } static int32 FloorToInt32(float) { return 0; } static int32 FloorToInt32(double) { return 0; } static int32 RoundToInt32(float) { return 0; } static int32 RoundToInt32(double) { return 0; }
 	static float RoundToFloat(float a) { return a; } static double RoundToFloat(double a) { return a; } static float FloorToFloat(float a) { return a; } static double FloorToFloat(double a) { return a; } static float CeilToFloat(float a) { return a; } static double CeilToFloat(double a) { return a; }
 	static double RoundToDouble(double a) { return a; } static double FloorToDouble(double a) { return a; } static double CeilToDouble(double a) { return a; }
 	template <class T, class U> static T Lerp(const T& a, const T&, const U&) { return a; }
@@ -160,7 +160,7 @@ struct FRotator;
 template <class T> struct RvVec3
 {
 	T X = 0, Y = 0, Z = 0;
-	RvVec3() = default; explicit RvVec3(T a) : X(a), Y(a), Z(a) {} RvVec3(T a, T b, T c) : X(a), Y(b), Z(c) {} explicit RvVec3(EForceInit) {}
+	RvVec3() = default; explicit RvVec3(const struct FVector4f&); explicit RvVec3(T a) : X(a), Y(a), Z(a) {} RvVec3(T a, T b, T c) : X(a), Y(b), Z(c) {} explicit RvVec3(EForceInit) {}
 	explicit RvVec3(const RvVec2<T>& v, T z) : X(v.X), Y(v.Y), Z(z) {} template <class U> requires (!std::is_same_v<U, T>) explicit RvVec3(const RvVec3<U>& v) : X(T(v.X)), Y(T(v.Y)), Z(T(v.Z)) {}
 	static const RvVec3 ZeroVector, UpVector, OneVector, ForwardVector, RightVector;
 	RvVec3 operator+(const RvVec3&) const { return *this; } RvVec3 operator-(const RvVec3&) const { return *this; } RvVec3 operator*(const RvVec3&) const { return *this; } RvVec3 operator/(const RvVec3&) const { return *this; }
@@ -170,14 +170,14 @@ template <class T> struct RvVec3
 	T Size() const { return X; } T Length() const { return X; } T Size2D() const { return X; } T SizeSquared() const { return X; } T SizeSquared2D() const { return X; } bool IsZero() const { return true; } bool IsNearlyZero(T = 0) const { return true; } bool Normalize(T = 0) { return true; } bool Equals(const RvVec3&, T = 0) const { return true; }
 	RvVec3 GetSafeNormal(T = 0, const RvVec3& = RvVec3()) const { return *this; } RvVec3 GetSafeNormal2D(T = 0) const { return *this; } RvVec3 GetUnsafeNormal() const { return *this; } RvVec3 RotateAngleAxis(T, const RvVec3&) const { return *this; } FRotator Rotation() const;
 	static T Dist(const RvVec3&, const RvVec3&) { return 0; } static T Distance(const RvVec3&, const RvVec3&) { return 0; } static T Dist2D(const RvVec3&, const RvVec3&) { return 0; } static T DistSquared(const RvVec3&, const RvVec3&) { return 0; } static T DistSquared2D(const RvVec3&, const RvVec3&) { return 0; }
-	static T DotProduct(const RvVec3&, const RvVec3&) { return 0; } static RvVec3 CrossProduct(const RvVec3& a, const RvVec3&) { return a; }
+	static T DotProduct(const RvVec3&, const RvVec3&) { return 0; } static RvVec3 CrossProduct(const RvVec3& a, const RvVec3&) { return a; } RvVec3 Cross(const RvVec3&) const { return *this; } T Dot(const RvVec3&) const { return X; }
 };
 template <class T> const RvVec3<T> RvVec3<T>::ZeroVector{}; template <class T> const RvVec3<T> RvVec3<T>::UpVector{}; template <class T> const RvVec3<T> RvVec3<T>::OneVector{}; template <class T> const RvVec3<T> RvVec3<T>::ForwardVector{}; template <class T> const RvVec3<T> RvVec3<T>::RightVector{};
 template <class T> RvVec3<T> operator*(T, const RvVec3<T>& v) { return v; }
 template <class T> RvVec2<T>::RvVec2(const RvVec3<T>& v) : X(v.X), Y(v.Y) {}
 typedef RvVec3<double> FVector; typedef RvVec3<float> FVector3f; typedef RvVec2<double> FVector2D; typedef RvVec2<float> FVector2f;
 struct FVector4 { double X = 0, Y = 0, Z = 0, W = 0; FVector4() = default; FVector4(double a, double b, double c, double d) : X(a), Y(b), Z(c), W(d) {} };
-struct FVector4f { float X = 0, Y = 0, Z = 0, W = 0; FVector4f() = default; FVector4f(float a, float b, float c, float d) : X(a), Y(b), Z(c), W(d) {} };
+struct FLinearColor; struct FVector4f { float X = 0, Y = 0, Z = 0, W = 0; FVector4f() = default; explicit FVector4f(const FLinearColor&) {} FVector4f(float a, float b, float c, float d) : X(a), Y(b), Z(c), W(d) {} };
 struct FQuat;
 struct FRotator { double Pitch = 0, Yaw = 0, Roll = 0; FRotator() = default; FRotator(double a, double b, double c) : Pitch(a), Yaw(b), Roll(c) {} static const FRotator ZeroRotator; FVector Vector() const { return {}; } FQuat Quaternion() const; bool operator==(const FRotator&) const = default; };
 inline const FRotator FRotator::ZeroRotator;
@@ -189,14 +189,19 @@ inline const FQuat FQuat::Identity; inline FQuat FMatrix::ToQuat() const { retur
 struct FRotationMatrix : FMatrix { explicit FRotationMatrix(const FRotator&) {} static FMatrix MakeFromX(const FVector&) { return {}; } static FMatrix MakeFromXZ(const FVector&, const FVector&) { return {}; } static FMatrix MakeFromZX(const FVector&, const FVector&) { return {}; } };
 struct FTransform { FTransform() = default; explicit FTransform(const FVector&) {} explicit FTransform(const FQuat&) {} explicit FTransform(const FRotator&) {} FTransform(const FQuat&, const FVector&, const FVector& = FVector::OneVector) {} FTransform(const FRotator&, const FVector&, const FVector& = FVector::OneVector) {} static const FTransform Identity; FVector GetLocation() const { return {}; } FVector GetTranslation() const { return {}; } void SetLocation(const FVector&) {} bool Equals(const FTransform&, double = 1e-4) const { return true; } FVector TransformPosition(const FVector& v) const { return v; } };
 inline const FTransform FTransform::Identity;
+template <class T> RvVec3<T>::RvVec3(const FVector4f& v) : X(T(v.X)), Y(T(v.Y)), Z(T(v.Z)) {}
+struct FMatrix44f { static const FMatrix44f Identity; FVector4f TransformPosition(const FVector3f&) const { return {}; } FVector4f TransformVector(const FVector3f&) const { return {}; } }; inline const FMatrix44f FMatrix44f::Identity;
+struct FRandomStream { explicit FRandomStream(int32) {} FVector GetUnitVector() const { return {}; } float FRand() const { return 0; } float FRandRange(float a, float) const { return a; } int32 RandRange(int32 a, int32) const { return a; } };
+template <class E> struct TEnumAsByte { E v; TEnumAsByte() = default; TEnumAsByte(E e) : v(e) {} operator E() const { return v; } };
+struct FGuid { FGuid() = default; FGuid(uint32, uint32, uint32, uint32) {} bool IsValid() const { return true; } bool operator==(const FGuid&) const = default; };
 struct FBox3f { FVector3f Min, Max; FBox3f() = default; explicit FBox3f(EForceInit) {} FBox3f(const FVector3f&, const FVector3f&) {} FBox3f& operator+=(const FVector3f&) { return *this; } FBox3f& operator+=(const FBox3f&) { return *this; } };
 struct FBox { FVector Min, Max; FBox() = default; explicit FBox(EForceInit) {} FBox(const FVector&, const FVector&) {} explicit FBox(const FBox3f&) {} FBox& operator+=(const FVector&) { return *this; } FBox ShiftBy(const FVector&) const { return *this; } FBox ExpandBy(double) const { return *this; } FVector GetCenter() const { return {}; } };
 struct FBox2D { FVector2D Min, Max; bool bIsValid = false; FBox2D() = default; explicit FBox2D(EForceInit) {} FBox2D(const FVector2D&, const FVector2D&) {} bool IsInside(const FVector2D&) const { return true; } FVector2D GetSize() const { return {}; } FVector2D GetCenter() const { return {}; } FBox2D ExpandBy(double) const { return *this; } bool Intersect(const FBox2D&) const { return true; } double ComputeSquaredDistanceToPoint(const FVector2D&) const { return 0; } FBox2D operator+(const FBox2D&) const { return *this; } FBox2D& operator+=(const FBox2D&) { return *this; } FBox2D& operator+=(const FVector2D&) { return *this; } };
-struct FBoxSphereBounds { FBoxSphereBounds() = default; explicit FBoxSphereBounds(const FBox&) {} FBoxSphereBounds TransformBy(const FTransform&) const { return *this; } };
+struct FBoxSphereBounds { FVector Origin, BoxExtent; double SphereRadius = 0; FBoxSphereBounds() = default; explicit FBoxSphereBounds(const FBox&) {} FBoxSphereBounds TransformBy(const FTransform&) const { return *this; } };
 struct FColor { uint8 B = 0, G = 0, R = 0, A = 0; FColor() = default; FColor(uint8, uint8, uint8, uint8 = 255) {} bool operator==(const FColor&) const { return true; } static const FColor White, Black; };
 inline const FColor FColor::White, FColor::Black;
-struct FLinearColor { float R = 0, G = 0, B = 0, A = 1; FLinearColor() = default; constexpr FLinearColor(float r, float g, float b, float a = 1) : R(r), G(g), B(b), A(a) {} FLinearColor(const FColor&) {} FLinearColor operator*(float) const { return *this; } FLinearColor operator*(const FLinearColor&) const { return *this; } FLinearColor operator+(const FLinearColor&) const { return *this; } FLinearColor CopyWithNewOpacity(float) const { return *this; } static FLinearColor FromSRGBColor(const FColor&) { return {}; } FColor ToFColor(bool) const { return {}; } FColor ToFColorSRGB() const { return {}; } bool operator==(const FLinearColor&) const { return true; } static const FLinearColor White, Black; };
-inline const FLinearColor FLinearColor::White, FLinearColor::Black;
+struct FLinearColor { float R = 0, G = 0, B = 0, A = 1; FLinearColor() = default; constexpr FLinearColor(float r, float g, float b, float a = 1) : R(r), G(g), B(b), A(a) {} FLinearColor(const FColor&) {} FLinearColor operator*(float) const { return *this; } FLinearColor operator*(const FLinearColor&) const { return *this; } FLinearColor operator+(const FLinearColor&) const { return *this; } FLinearColor CopyWithNewOpacity(float) const { return *this; } static FLinearColor FromSRGBColor(const FColor&) { return {}; } FColor ToFColor(bool) const { return {}; } FColor ToFColorSRGB() const { return {}; } bool operator==(const FLinearColor&) const { return true; } static const FLinearColor White, Black, Gray; };
+inline const FLinearColor FLinearColor::White, FLinearColor::Black, FLinearColor::Gray;
 
 /* ---------------------------------------------------------------- Lists and maps */
 template <int N> struct TInlineAllocator {}; struct FDefaultAllocator {}; struct FDefaultAllocator64 {};
@@ -297,7 +302,7 @@ template <class T> struct TOptional { std::optional<T> o; TOptional() = default;
 template <class F> using TFunction = std::function<F>; template <class F> using TUniqueFunction = std::function<F>;
 template <class F> struct TFunctionRef; template <class R, class... A> struct TFunctionRef<R(A...)> { template <class F> requires (std::is_invocable_r_v<R, F&, A...>) TFunctionRef(F&&) {} R operator()(A...) const { if constexpr (!std::is_void_v<R>) return *static_cast<std::remove_reference_t<R>*>(nullptr); } };
 struct FDelegateHandle { bool IsValid() const { return true; } void Reset() {} };
-template <class... A> struct RvEvent { template <class F> FDelegateHandle AddLambda(F f) { static_assert(std::is_invocable_v<F&, A...>); return {}; } template <class U, class F> FDelegateHandle AddUObject(U*, F) { return {}; } template <class U, class F> FDelegateHandle AddWeakLambda(U*, F f) { static_assert(std::is_invocable_v<F&, A...>); return {}; } bool Remove(FDelegateHandle) { return true; } };
+template <class... A> struct RvEvent { FDelegateHandle AddStatic(void (*)(A...)) { return {}; } template <class F> FDelegateHandle AddLambda(F f) { static_assert(std::is_invocable_v<F&, A...>); return {}; } template <class U, class F> FDelegateHandle AddUObject(U*, F) { return {}; } template <class U, class F> FDelegateHandle AddWeakLambda(U*, F f) { static_assert(std::is_invocable_v<F&, A...>); return {}; } bool Remove(FDelegateHandle) { return true; } };
 
 /* ---------------------------------------------------------------- The computer */
 struct FCriticalSection { void Lock() {} void Unlock() {} }; struct FScopeLock { explicit FScopeLock(FCriticalSection*) {} ~FScopeLock() {} FScopeLock(const FScopeLock&) = delete; };
@@ -306,9 +311,9 @@ struct FMemory { static void* Memmove(void* d, const void* s, SIZE_T n) { return
 namespace ETimespan { inline constexpr int64 TicksPerSecond = 10000000, TicksPerMillisecond = 10000; }
 struct FTimespan { FTimespan() = default; explicit FTimespan(int64) {} int64 GetTicks() const { return 0; } double GetTotalSeconds() const { return 0; } double GetTotalDays() const { return 0; } static FTimespan FromSeconds(double) { return {}; } static FTimespan FromMilliseconds(double) { return {}; } static FTimespan MaxValue() { return {}; } };
 struct FDateTime { static FDateTime UtcNow() { return {}; } static FDateTime Now() { return {}; } static FDateTime MinValue() { return {}; } static FDateTime FromUnixTimestamp(int64) { return {}; } int64 ToUnixTimestamp() const { return 0; } int64 GetTicks() const { return 0; } auto operator<=>(const FDateTime&) const = default; FString ToString(const TCHAR* = L"") const { return {}; } FTimespan operator-(const FDateTime&) const { return {}; } FDateTime operator+(const FTimespan&) const { return *this; } FDateTime operator-(const FTimespan&) const { return *this; } explicit FDateTime(int64) {} FDateTime() = default;  };
-struct FPlatformMisc { static void RequestExit(bool, const TCHAR* = nullptr) {} static int32 NumberOfCoresIncludingHyperthreads() { return 0; } }; typedef FPlatformMisc FGenericPlatformMisc;
+struct FPlatformMisc { static FString GetCPUBrand() { return FString(); } static FString GetOSVersion() { return FString(); } static void RequestExit(bool, const TCHAR* = nullptr) {} static int32 NumberOfCoresIncludingHyperthreads() { return 0; } }; typedef FPlatformMisc FGenericPlatformMisc;
 struct FPlatformAtomics {};
-enum EObjectFlags { RF_NoFlags = 0, RF_Transient = 1, RF_ClassDefaultObject = 2, RF_Public = 4, RF_Standalone = 8 };
+enum EObjectFlags { RF_NoFlags = 0, RF_Transient = 1, RF_ClassDefaultObject = 2, RF_Public = 4, RF_Standalone = 8 }; constexpr EObjectFlags operator|(EObjectFlags a, EObjectFlags b) { return EObjectFlags(int(a) | int(b)); }
 enum ELoadFlags { LOAD_None = 0, LOAD_NoWarn = 1, LOAD_Quiet = 2 };
 
 /* ---------------------------------------------------------------- Objects */
@@ -317,7 +322,13 @@ template <class T> struct TObjectPtr { T* p = nullptr; TObjectPtr() = default; T
 template <class T> uint32 GetTypeHash(const TObjectPtr<T>&) { return 0; }
 template <class T> struct TWeakObjectPtr { TWeakObjectPtr() = default; TWeakObjectPtr(T*) {} T* Get() const { return nullptr; } bool IsValid() const { return true; } T* operator->() const { return nullptr; } void Reset() {} };
 template <class T> struct TStrongObjectPtr { TStrongObjectPtr() = default; explicit TStrongObjectPtr(T*) {} T* Get() const { return nullptr; } T* operator->() const { return nullptr; } void Reset(T* = nullptr) {} bool IsValid() const { return true; } };
-class UObject { public: virtual ~UObject() {} bool HasAnyFlags(int) const { return true; } FString GetName() const { return {}; } bool Rename(const TCHAR* = nullptr, UObject* = nullptr) { return true; } void AddToRoot() {} void RemoveFromRoot() {} class UWorld* GetWorld() const { return nullptr; } bool IsTemplate() const { return true; } static UClass* StaticClass() { return nullptr; } };
+class UObject { public: virtual ~UObject() {} bool HasAnyFlags(int) const { return true; } FString GetName() const { return {}; } bool Rename(const TCHAR* = nullptr, UObject* = nullptr) { return true; } void AddToRoot() {} void RemoveFromRoot() {} class UWorld* GetWorld() const { return nullptr; } bool IsTemplate() const { return true; } static UClass* StaticClass() { return nullptr; } class UPackage* GetPackage() const { return nullptr; } template <class T> bool IsA() const { return true; }
+#ifdef RV_EDITOR
+	virtual void PreEditChange(struct FProperty*) {} virtual void PostEditChange() {} bool MarkPackageDirty() const { return true; }
+#endif
+};
+struct FSavePackageArgs; class UPackage : public UObject { public: void FullyLoad() {} static bool SavePackage(UPackage*, UObject*, const TCHAR*, const FSavePackageArgs&) { return true; } }; inline UPackage* CreatePackage(const TCHAR*) { return nullptr; }
+class FFeedbackContext; inline FFeedbackContext* GWarn = nullptr;
 inline bool IsValid(const UObject*) { return true; }
 template <class T, class U> T* Cast(U* u) { return dynamic_cast<T*>(u); } template <class T, class U> T* Cast(const TObjectPtr<U>& u) { return dynamic_cast<T*>(u.p); }
 UObject* GetTransientPackage_(); inline UObject* GetTransientPackage() { return nullptr; }

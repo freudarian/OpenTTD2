@@ -472,6 +472,13 @@ bool ARvPlayer::MapFind(int32 What, FVector2D& At) const
 	return false;
 }
 
+bool ARvPlayer::MapPlace(const FVector2D& Land, FVector2D& At) const
+{
+	if (!MapReady()) return false;
+	At = Chart->Screen({Land.X, Land.Y});
+	return Chart->Picture.ExpandBy(-4 * Chart->Unit).IsInside(At);
+}
+
 /** Pictures of the map window, with -RvShots -RvMapWindow: each view, a town from near, and the large map. The rules go on four times as fast. With -RvFresh nothing is built first. */
 void ARvPlayer::ShootMap(float Delta)
 {
@@ -511,5 +518,5 @@ void ARvPlayer::ShootMap(float Delta)
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (TestName + TEXT("map-") + Names[Shot] + TEXT(".png")), true, false);
 		TestWait = 1000;
 	}
-	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Names)) || bOneShot) { Shot = FMath::Min(Shot, int32(UE_ARRAY_COUNT(Names)) - 1); FGenericPlatformMisc::RequestExit(false); } }
+	if (TestWait > 1000.5) { TestWait = 0; Settled = 0; if (++Shot >= int32(UE_ARRAY_COUNT(Names)) || bOneShot) { Shot = FMath::Min(Shot, int32(UE_ARRAY_COUNT(Names)) - 1); RvQuit(TEXT("the test is done")); } }
 }

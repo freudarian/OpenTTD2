@@ -17,6 +17,7 @@
 #include "rvui/sheet.h"
 #include "rvui/tools.h"
 #include "rvui/camera.h"
+#include "rvui/notes.h"
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")
@@ -73,7 +74,7 @@ struct FRvShipView
 	uint32 Id = 0;
 	uint16 Model = 0;
 	uint8 Company = 0, Cargo = 0;
-	bool bMoored = false;
+	bool bMoored = false, bBroken = false;
 	float Fill = 0, Speed = 0;
 	double Travelled = 0, Z = 0;          ///< Z: the water where it lies.
 	FVector2D P = FVector2D::ZeroVector, Dir = FVector2D(1, 0);
@@ -109,14 +110,13 @@ struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0, Style = 1; ///< Style:
 struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
 
 struct FRvTownInfo { uint32 Id = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; int32 People = 0; };
-/** What the player chooses for a new game. */
-struct FRvNewGame { int32 Seed = 1, Size = 16, Climate = 0, Relief = 1, Year = 1930, Rivals = 2, Skill = 1; bool bCreative = false; };
 
 /** The towns for their names on the map, and what opens a window by itself. Made every two seconds. */
 struct FRvBooks
 {
 	TArray<FRvTownInfo> Towns;                             ///< The largest first.
 	uint32 StoryPage = 0;                                  ///< A page of the story that waits for this player. 0: none.
+	rvui::Closed Closed;                                   ///< The year that ended last, for the own company.
 	uint32 End = 0;                                        ///< The news that the game is over or that the last year has ended. 0: not yet.
 };
 
