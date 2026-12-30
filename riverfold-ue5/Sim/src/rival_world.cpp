@@ -16,6 +16,7 @@ constexpr int TURN = 10;                   // Steps between two actions of any r
 constexpr int CARE = 5;                    // And between two looks at a line that is there.
 constexpr int64_t PACE[3] = {120, 60, 30}; // Steps between two actions of one rival, for each skill.
 constexpr int64_t IDLE = 3000, IDLE_LARGE = 12000; // Steps. Two months of waiting for a load, or behind others who do, is more than a line needs. Trains, ships and aircraft need more, and block nobody.
+constexpr uint32_t WAYS_EACH = 40;         // Ways for a railway that it looks at in one step: about 5 ms.
 constexpr int64_t QUEUED = 200;            // Behind others in a street. Whenever one is full, they move up.
 constexpr int64_t PATIENCE = 6000;         // Steps, four months, for a full ship or train.
 constexpr double WET_METRE = 5 * K;  ///< What a metre over water adds to a road or a track: a bridge, or a way around.
@@ -366,6 +367,10 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	const double pay = PayOf(e);
 	RivalLine best;
 	double most = 0;
+	/* The land on the way of hundreds of railways is too much for one step. So it stops after some of them, and the next time it begins again and knows those. It counts what it asks, not what is new, because a guest who joins now knows none of them. */
+	const Random before = r.random;
+	uint32_t asked = 0;
+	bool stop = false;
 	std::array<std::vector<uint16_t>, size_t(MOST_CARGOS)> trains;
 	for (int c = 0; c < CargosEnd(); c++) trains[size_t(c)] = BestTrain(Cargo(c), year, c == int(Cargo::People) ? 180 : 160);
 	/* Looking for the shore everywhere takes time, so the others think of ships less often. */
@@ -425,7 +430,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	std::map<std::array<uint64_t, 3>, int> theirs;
 	for (auto &[id, o] : this->rivals.all) if (id != r.company) for (const RivalLine &l : o.lines) if (!l.closing) theirs[Between(l)]++;
 	auto offer = [&](const RivalLine &line, Nature nature, double units, double metres, int64_t build, double worth = 1) {
-		if (!all && !MayBuild(e.settings, line.kind)) return;
+		if (stop || (!all && !MayBuild(e.settings, line.kind))) return;
 		if (auto a = r.avoid.find(KeyOf(line)); a != r.avoid.end() && a->second > e.clock.day) return;
 		for (const RivalLine &l : r.lines) if (l.kind == line.kind && l.cargo == line.cargo && l.from == line.from && l.to == line.to) return;
 		/* Who comes second gets less, and the third hardly anything. */
@@ -458,6 +463,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		auto scored = [&] { return gain() * (nature != r.nature ? 1 : nature >= Nature::Skipper ? 10 : !rail ? 4 : railways ? 8 : 16) * worth; };
 		if (rail && !all) {
 			if (profit <= 0 || cost > double(funds - 600 * K) || scored() * 1.9 < most) return;
+			if (stop = ++asked > (r.part + 1) * WAYS_EACH; stop) return;
 			cost += this->HardWay(Middle(line.from), Middle(line.to)) * HARD_METRE;
 		}
 		const bool wise = rail && !all && cost <= WiseFor(line.cargo, units, metres, room, kmh, running, pay * learned[size_t(line.kind)], price, nature == r.nature) * (least < 0.09 ? 2 : 1);
@@ -574,10 +580,12 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			}
 		}
 	}
+	if (stop) { r.random = before; r.part++; return false; }
+	if (!all) r.part = 0;
 	if (most <= 0) return false;
 	r.plan = best;
 	r.drafts.clear();
-	r.part = r.tries = 0;
+	r.tries = 0;
 	r.price = 0;
 	return true;
 }
@@ -1619,8 +1627,9 @@ void World::Think(Rival &r)
 				if (r.stage == Stage::Rests) r.next += 400;
 				return;
 			}
-			if (r.lines.size() >= LINES[r.skill] || AtFirst(*this->economy, this->FundsOf(r)) < 1200 * K || !this->FindIdea(r)) { r.next += 400; return; }
-			r.stage = Stage::Looks; r.part = 0;
+			if (r.lines.size() >= LINES[r.skill] || AtFirst(*this->economy, this->FundsOf(r)) < 1200 * K) { r.part = 0; r.next += 400; return; }
+			if (!this->FindIdea(r)) { r.next = int64_t(this->tick) + (r.part ? 1 : PACE[r.skill] + 400); return; }
+			r.stage = Stage::Looks;
 			r.joined = false;
 			return;
 		}

@@ -87,6 +87,7 @@ static void TestAdvice(World &w, uint8_t me)
 	auto list = lists.find(cars.at(lost).list);
 	Check(list != lists.end() && !list->second.orders.empty(), "it has orders");
 	if (list != lists.end()) {
+		cars.at(lost).to_depot = false; // Its rival may have sent it there.
 		const auto kept = list->second.orders;
 		for (Order &o : list->second.orders) { o.kind = OrderKind::Station; o.target = 99999; }
 		auto says = [&](const Sheet &sheet) { for (const Part &p : sheet.parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) if (c.text.find("is not there any more") != std::string::npos) return true; return false; };
