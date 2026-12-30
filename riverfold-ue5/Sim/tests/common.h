@@ -14,7 +14,7 @@ static int failures = 0;
 static void Check(bool ok, const std::string &what, double value = 0) { std::printf("%s  %s (%.4g)\n", ok ? "ok  " : "FAIL", what.c_str(), value); failures += !ok; }
 static void Threads(int count, const std::function<void(int)> &work)
 {
-	if (count < 8) { for (int i = 0; i < count; i++) work(i); return; }
+	if (count < 12) { for (int i = 0; i < count; i++) work(i); return; } // Making threads takes longer than a small piece of work. The game has threads that stay.
 	std::atomic<int> next = 0;
 	std::vector<std::thread> pool;
 	for (int t = 0; t < 8; t++) pool.emplace_back([&] { for (int i; (i = next++) < count;) work(i); });

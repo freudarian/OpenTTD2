@@ -37,7 +37,7 @@ void ARvPlayer::UpdateTips(float Delta)
 		if (bLine)
 		{
 			const rv::Plan* Plan = World->Plan();
-			Tip = Plan && Plan->line.size() > 1 ? rvui::TipOf(*Plan, &GRvTaste, &Ride) : rvui::Preview{};
+			Tip = Plan && Plan->line.size() > 1 ? rvui::TipOf(*Plan, &GRvTaste, &Ride, &World->Now().Purse) : rvui::Preview{};
 			TipWait = 0;
 		}
 		else if (bBrush)

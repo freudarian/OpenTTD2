@@ -1117,6 +1117,7 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 				A->Marks.Add(FVector(At.x, At.y, E->Z(S->second.s)));
 			}
 	}
+	A->bShort = A->bOk && Now.Purse.Lacks(A->Cost) > 0;
 	if (Lines.empty() && Wish.bStation)
 	{
 		/* It can't be there: show the place anyway. */
@@ -1125,7 +1126,7 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 		for (int32 i = 0; i <= 40; i++) { const Vec2 At = P + (Q - P) * (i / 40.0); L.push_back({At.x, At.y, FMath::Max(0.0, Shared.World->land.Height(At.x, At.y))}); }
 		Lines.push_back(L);
 	}
-	A->Look = MakeSite(Lines, Half, A->bOk);
+	A->Look = MakeSite(Lines, Half, A->bOk, A->bShort);
 	return A;
 }
 
@@ -1135,7 +1136,7 @@ void ARvWorld::WantSite(const FRvWish* Wish)
 	while (Answers->Dequeue(Done)) { bAnswering = false; Answered = Done; }
 	if (!Wish) { Wished.Reset(); Answered.Reset(); return; }
 	Wished = *Wish;
-	if (bAnswering || (Answered && Answered->Wish.Same(*Wish) && AnsweredChanges == Changes)) return;
+	if (bAnswering || (Answered && Answered->Wish.Same(*Wish) && AnsweredChanges == Changes && Answered->bShort == (Answered->bOk && Moment->Purse.Lacks(Answered->Cost) > 0))) return;
 	bAnswering = true;
 	AnsweredChanges = Changes;
 	UE::Tasks::Launch(TEXT("RvSite"), [Shared = Shared, Answers = Answers, Now = Moment, Wish = *Wish] {

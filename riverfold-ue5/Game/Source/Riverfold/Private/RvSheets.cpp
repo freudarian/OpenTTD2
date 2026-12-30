@@ -789,7 +789,7 @@ void ARvHud::DrawSeen(const ARvPlayer& P, float S)
 	if (!Seen.shown) return;
 	const bool bFresh = P.World->HasFresh();
 	/* The new road or track itself lies on the land already, with its bridges. */
-	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S, bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && M.tone == rvui::Tone::Good);
+	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S, bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && (M.tone == rvui::Tone::Good || M.tone == rvui::Tone::Warning));
 	if (Seen.where) if (const FVector Q = Project(FVector(Seen.where->x, Seen.where->y, Seen.where->z + 0.5) * 100); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
 	DrawTip(P, Seen, S);
 }

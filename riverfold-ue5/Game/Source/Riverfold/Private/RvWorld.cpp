@@ -713,6 +713,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
 	const auto C = E->companies.find(RvMe()); // Nothing for somebody who only watches.
 	if (C != E->companies.end()) { M->Cash = C->second.cash; M->Loan = C->second.loan; M->Company = C->second.name; }
+	M->Purse = rvui::PurseOf(W, RvMe());
 	for (auto N = E->news.rbegin(); N != E->news.rend(); ++N) if (N->weight > 0 && (N->company == 0 || N->company == RvMe())) { M->News = *N; break; }
 	return M;
 }
@@ -1691,7 +1692,7 @@ void ARvWorld::WantMark(uint32 Edge)
 	Mark = E ? MakeMark(*E) : nullptr;
 }
 
-static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok) : nullptr; }
+static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok, Seen.lacks > 0, Seen.beyond) : nullptr; }
 void ARvWorld::WantFresh(const rvui::Preview* Seen) { Fresh = Seen ? FreshOf(*Seen, Shared->World->land) : nullptr; }
 
 void ARvWorld::Ponder(uint32 Turn, std::function<rvui::Preview(const Terrain&)> Work)
@@ -1733,13 +1734,13 @@ void ARvWorld::UpdatePreview()
 		Planned = Preview->Plan.draft;
 		PlannedMore = Preview->More;
 	}
-	if (Drawing && !bPlanning && (!Planned || !(*Planned == *Drawing) || !(PlannedMore == DrawingMore) || PlannedChanges != Changes))
+	if (Drawing && !bPlanning && (!Planned || !(*Planned == *Drawing) || !(PlannedMore == DrawingMore) || PlannedChanges != Changes || Preview->bShort != (Preview->Plan.ok && Moment->Purse.Lacks(Preview->Plan.cost) > 0)))
 	{
 		bPlanning = true;
 		PlannedChanges = Changes;
 		UE::Tasks::Launch(TEXT("RvPlan"), [Shared = Shared, Thought = Thought, Now = Moment, Draft = *Drawing, More = DrawingMore] {
 			const FRvReading May(*Shared);
-			if (May) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get(), More)});
+			if (May) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get(), More, Now->Purse)});
 		}, UE::Tasks::ETaskPriority::High);
 	}
 	const TSharedPtr<FRvPreview> Now = Drawing ? Preview : HasFresh() ? Fresh : Wished ? (Answered ? Answered->Look : nullptr) : Mark;

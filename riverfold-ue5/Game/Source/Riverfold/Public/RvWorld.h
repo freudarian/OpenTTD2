@@ -174,7 +174,7 @@ struct FRvAnswer
 	bool bAlong = false, bMoved = false;  ///< Beside a track that was there. Moved: it does not fit at the mouse, this is the nearest place where it does.
 	double Long = 0, Moved = 0;           ///< Metres.
 	FString First;                        ///< Why it does not fit at the mouse.
-	bool bOk = false, bTight = false;
+	bool bOk = false, bTight = false, bShort = false; ///< Short: only the money is missing.
 	FString Problem, About;
 	int64 Cost = 0;
 	FVector Where = FVector::ZeroVector;

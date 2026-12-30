@@ -62,6 +62,12 @@ en {1} Nov {2}
 # to
 en {1} Dec {2}
 # to
+en {1} animals
+# to
+en {1} kites
+# to
+en {1} plush friends
+# to
 en {1} bags of {2}
 # to
 en {1} bags
@@ -199,6 +205,8 @@ en Strength {1}%
 en Dense {1}%
 # to
 en {1} Depot
+# to
+en {1} Depot {2}
 # to
 en {1} Road Depot
 # to
@@ -13150,6 +13158,10 @@ en There is no world to go on with.
 # to
 
 # Ui tools
+en You are {1} short. A loan can cover that.
+# to
+en You are {1} short.
+# to
 en All tools to build with
 # to
 en Own favourites
@@ -13175,6 +13187,8 @@ en The right button puts the tool away.
 en Land and water
 # to
 en Nothing would happen here.
+# to
+en {1}It costs {2}. {3}
 # to
 en {1}It costs nothing.
 # to

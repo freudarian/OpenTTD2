@@ -341,6 +341,68 @@ static void TestSteps()
 	Check(grey, "only the host chooses the side of the road");
 }
 
+/** What costs more than there is says so before the click, for the tools of the bars and for those of the game. */
+static void TestMoney()
+{
+	auto w = Rails(3);
+	const uint8_t who = Largest(*w);
+	Economy &e = const_cast<Economy &>(*w->Money());
+	Company &c = e.companies.at(who);
+	c.cash = 1000000000000ll; e.settings[Setting::Unlimited] = e.settings[Setting::Creative] = 0;
+	Hand h;
+	Preview p;
+	Vec2 a, b;
+	auto put = [&](Vec2 q, bool down) { const Reply r = Use(*w, h, {q, true, down, 200, 0.05}); h = r.hand; return r; };
+	for (int i = 0; i < 900 && !(p.ok && !p.edges.empty()); i++) {
+		a = {double(i % 30) * 200 - 3000, double(i / 30) * 200 - 3000}; b = a + Vec2{400, 0};
+		h = Take(*w, With(who, Window::Draw, 1));
+		put(a, true); put(a, false); put(b, false);
+		p = See(*w, h);
+	}
+	Check(p.ok && p.cost && *p.cost > 100 && !p.lacks && p.beyond.empty(), "a road that can be paid warns of nothing " + p.problem);
+	if (!p.ok) return;
+	const int64_t cost = *p.cost, most = e.MostLoan();
+	auto price = [](const Preview &x) { for (const Row &r : x.Panel().rows) if (r.cells[0].text == "Price") return r.cells[1].tone; return Tone::Dim; };
+	Check(price(p) == Tone::Normal, "its price is an ordinary one");
+	c.cash = cost; Check(See(*w, h).ok, "exactly enough is enough");
+	c.cash = cost / 2; c.loan = most;
+	p = See(*w, h);
+	Check(!p.ok && p.lacks == cost - cost / 2 && p.problem == "You are " + Cash(p.lacks) + " short." && price(p) == Tone::Bad, "too dear: " + p.problem);
+	Check(p.after && !p.beyond.empty() && std::none_of(p.marks.begin(), p.marks.end(), [](const Mark &m) { return m.tone == Tone::Good; }), "the road still shows, with the part that is too dear", double(p.beyond.size()));
+	double least = 1e9;
+	for (Vec3 q : p.beyond) least = std::min(least, (q.XY() - a).Length());
+	Check(least > 40 && least < 360, "that part begins on the way, not at the start", least);
+	Check(PriceWords(p).find("It costs " + Cash(cost) + ". You are ") != std::string::npos, PriceWords(p));
+	c.loan = 0;
+	p = See(*w, h);
+	Check(p.lacks <= most && p.problem == "You are " + Cash(p.lacks) + " short. A loan can cover that.", p.problem);
+	const Reply r = put(b, true);
+	const Reply up = put(b, false);
+	Check(r.act.commands.empty() && up.act.commands.empty() && (r.say + up.say).find("short") != std::string::npos, "a click builds nothing and tells why: " + r.say + up.say);
+	e.settings[Setting::Unlimited] = 1; h.over = true;
+	Check(!See(*w, h).lacks && !PurseOf(*w, who).Lacks(cost), "endless money never warns");
+	e.settings[Setting::Unlimited] = 0; e.settings[Setting::Creative] = 1;
+	Check(!See(*w, h).lacks && !PurseOf(*w, who).Lacks(cost), "nor does the creative mode");
+	e.settings[Setting::Creative] = 0;
+
+	/* The tools of the game. */
+	Draft d;
+	d.ax = Mm(a.x); d.ay = d.by = Mm(a.y); d.bx = Mm(b.x);
+	const Plan plan = MakePlan(w->land, *w->Net(), {}, d);
+	Purse poor;
+	poor.cash = plan.cost / 4;
+	const Preview tip = TipOf(plan, nullptr, nullptr, &poor);
+	Check(plan.ok && !tip.ok && tip.lacks == plan.cost - plan.cost / 4 && !tip.facts.empty() && price(tip) == Tone::Bad && TipOf(plan).ok, "the game's own line: " + tip.problem);
+	Check(TipOf("Depot", false, "There is water.", {}, 500, nullptr, &poor).problem == "There is water." && TipOf("Depot", true, "", {}, plan.cost, nullptr, &poor).lacks > 0 && TipOf("Depot", true, "", {}, -5, nullptr, &poor).ok, "what cannot be built says that first, and money that comes back is no price");
+	/* Two lanes of a highway, which run against each other: both are red at the same end. */
+	Plan back = plan;
+	std::reverse(back.line.begin(), back.line.end()); std::reverse(back.ground.begin(), back.ground.end()); std::reverse(back.state.begin(), back.state.end());
+	const auto far = BeyondMoney({plan, back}, plan.cost / 2);
+	const size_t n = plan.line.size();
+	Check(far.size() == 2 && far[0].second == n && far[1].first == 0 && far[0].first > 0 && far[0].first < n && std::abs(double(n - far[0].first) - double(far[1].second)) <= 1, "both lanes at the same end", double(far[0].first));
+	Check(BeyondMoney({plan}, -500)[0].first <= 1 && BeyondMoney({plan}, plan.cost)[0].first == n, "with a debt all of it, with enough nothing");
+}
+
 /** Lines that are only planned, own favourites, the price in words, and the time that a new line takes. */
 static void TestPlans()
 {
@@ -492,6 +554,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "help") rvui::TestHelp();
 	if (part.empty() || part == "steps") rvui::TestSteps();
 	if (part.empty() || part == "plans") rvui::TestPlans();
+	if (part.empty() || part == "money") rvui::TestMoney();
 	if (part.empty() || part == "designs") rvui::TestDesigns();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -287,6 +287,7 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 		return p;
 	}
 	Finish(g, p, cost, false);
+	if (p.lacks) { const auto far = BeyondMoney(plans, g.purse.cash); for (size_t i = 0; i < plans.size(); i++) p.beyond.insert(p.beyond.end(), plans[i].line.begin() + far[i].first, plans[i].line.begin() + far[i].second); }
 	p.commands = {By(h.ask, std::move(build))};
 	p.after = last.after; p.edges = last.fresh;
 	if (last.line.size() > 1 && mode == Mode::Free) p.end = last.line.back();

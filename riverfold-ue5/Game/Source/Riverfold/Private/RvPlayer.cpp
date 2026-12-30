@@ -429,7 +429,7 @@ bool ARvPlayer::BuildDraft()
 		All.more.insert(All.more.end(), Extra.more.begin(), Extra.more.end());
 		All.rows = Extra.rows; All.walls = Extra.walls; All.plots = Extra.plots;
 	}
-	if (const rv::Plan* Shown = World->Plan(); OnlyPrice(Shown && Shown->line.size() > 1 ? rvui::TipOf(*Shown, &GRvTaste) : rvui::Preview())) return false;
+	if (const rv::Plan* Shown = World->Plan(); OnlyPrice(Shown && Shown->line.size() > 1 ? rvui::TipOf(*Shown, &GRvTaste, nullptr, &World->Now().Purse) : rvui::Preview())) return false;
 	const FRvDone R = World->Do(All);
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
 	/* The host has not built it yet: go on from the end that the preview shows. */

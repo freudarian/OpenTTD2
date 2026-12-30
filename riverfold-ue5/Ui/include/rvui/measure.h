@@ -31,9 +31,13 @@ struct Riding {
 Riding RidingOn(const rv::World &world, uint8_t company, rv::Kind kind);
 /** How long it takes over these pieces, one after the other, and what holds it up: two facts and a mark. */
 void AddRide(Preview &preview, const std::vector<const rv::Plan *> &plans, const Riding &riding);
-Preview TipOf(const rv::Plan &plan, const Taste *taste = nullptr, const Riding *riding = nullptr);
-Preview TipOf(const rv::StationPlan &plan, const Taste *taste = nullptr);
+/* @param purse The money of the player. When it is not enough, the words say how much is short. Null: nobody asks. */
+Preview TipOf(const rv::Plan &plan, const Taste *taste = nullptr, const Riding *riding = nullptr, const Purse *purse = nullptr);
+Preview TipOf(const rv::StationPlan &plan, const Taste *taste = nullptr, const Purse *purse = nullptr);
 /** For depots, signals and all else with an answer of its own. @param cost Cents. */
-Preview TipOf(std::string what, bool ok, std::string problem, Vec3 where, int64_t cost, const Taste *taste = nullptr);
+Preview TipOf(std::string what, bool ok, std::string problem, Vec3 where, int64_t cost, const Taste *taste = nullptr, const Purse *purse = nullptr);
+/** Which points of each line the money does not reach: from the first one up to, not with, the second. It is worked out from the ground, bridges and tunnels, so about right.
+ * @param plans They are built together. The first one says where the line begins, also for one that runs the other way. */
+std::vector<std::pair<size_t, size_t>> BeyondMoney(const std::vector<rv::Plan> &plans, int64_t cash);
 
 } // namespace rvui
