@@ -99,6 +99,8 @@ SOURCES = {
     456803: ('Chicken clucking', 'Breviceps', CC0),
     582624: ('Rooster crow', 'arelitron', CC0),
     568819: ('200906 Water waves lapping, lake, gentle, close, PEC 9am.flac', 'TRP', CC0),
+    68471: ('Excavator work.wav', 'Ohrwurm', CC0),
+    809899: ('Roadworks', 'Ultra-Edward', CC0),
     843069: ('A light breeze, the rustle of reeds. The rustle of dry grass', 'ReflektWave', CC0),
 }
 # Name: number, first second, seconds. An engine becomes a loop.
@@ -122,6 +124,7 @@ LOOPS = {
     'river': ([(325182, 1.0, 29.0, 1)], 120, True), 'waves': ([(376795, 30.0, 60.0, 1)], 80, False), 'crickets': ([(175020, 5.0, 50.0, 1)], 900, True), 'jungle': ([(871475, 3.0, 54.0, 1)], 150, True),
     'storm': ([(716433, 14.0, 40.0, 1)], 60, False), 'fire': ([(483318, 12.0, 24.0, 1)], 50, False),
     'near_lap': ([(568819, 13.5, 32.0, 1)], 140, False), 'near_reeds': ([(843069, 0.5, 18.0, 1)], 260, True),
+    'near_digger': ([(68471, 15.0, 34.0, 1)], 70, False),
 }
 SHORT = {'electric': 700034, 'monorail': 647663}  # Even hums of two seconds. They become longer out of many pieces.
 # Name: number, first second, seconds, how loud, and when it begins.
@@ -143,6 +146,7 @@ ONCE = {
     'near_cow': [(513565, 3.0, 2.0, 1, 0)], 'near_cow2': [(513565, 6.9, 2.5, 1, 0)],
     'near_sheep': [(210511, 1.2, 1.2, 1, 0)], 'near_sheep2': [(210511, 5.9, 1.2, 1, 0)], 'near_sheep3': [(362283, 11.6, 1.45, 1, 0)],
     'near_hen': [(830091, 9.9, 3.4, 1, 0)], 'near_hen2': [(456803, 5.6, 2.1, 1, 0)], 'near_rooster': [(582624, 0.42, 1.85, 1, 0)],
+    'near_drill': [(809899, 11.4, 3.4, 1, 0)], 'near_drill2': [(809899, 37.45, 4.6, 1, 0)],  # A pneumatic drill in the road.
 }
 PASSES = [(343424, 9.0, 13.0), (176215, 1.0, 11.5), (244407, 0.1, 7.0)]  # The seconds in which a car comes and goes.
 
@@ -228,7 +232,7 @@ def once(folder, name, parts):
         i = np.arange(len(x)) / RATE
         x = x * np.minimum(1, i / 0.004) * np.minimum(1, (len(x) / RATE - i) / min(0.5, long * 0.3)) ** 2 / np.max(np.abs(x)) * loud
         k = int(at * RATE); out[k:k + len(x)] += x[:len(out) - k]
-    low = 420 if name.startswith('near_frog') else 330 if name.startswith(('near_gull', 'near_duck', 'near_sheep', 'near_hen', 'near_rooster', 'near_goose')) else 110 if name in ('till', 'sell', 'buy', 'demolish', 'near_cow', 'near_cow2') else 40  # Bumps against the microphone.
+    low = 420 if name.startswith('near_frog') else 330 if name.startswith(('near_gull', 'near_duck', 'near_sheep', 'near_hen', 'near_rooster', 'near_goose')) else 110 if name in ('till', 'sell', 'buy', 'demolish', 'near_cow', 'near_cow2', 'near_drill', 'near_drill2') else 40  # Bumps against the microphone.
     return shaped(out, (low / 2, -40), (low, 0), (12000, 0), (18000, -12))
 
 
@@ -253,7 +257,7 @@ if __name__ == '__main__':
     for name, what in LOOPS.items(): pack[name] = goes_on(folder, *what)
     for name, number in SHORT.items(): pack[name] = texture(shaped(load(folder, number), (30, -30), (60, 0)))
     for name, what in ONCE.items(): pack[name] = once(folder, name, what)
-    pack = {name: finished('motor' if name == 'tyres' else 'river' if name in ('near_lap', 'near_reeds') else name, x) for name, x in pack.items()}
+    pack = {name: finished('motor' if name == 'tyres' else 'river' if name in ('near_lap', 'near_reeds', 'near_digger') else name, x) for name, x in pack.items()}
     for name, x in pack.items(): save(out / 'pack' / f'{name}.wav', x)
     used = {number: [] for number in SOURCES}
     for name, what in ENGINES.items(): used[what[0]].append(name)

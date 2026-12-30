@@ -1856,7 +1856,7 @@ static void Callers()
 		for (int i = 0; i < 600; i++) whole += static_cast<int>(CallsIn(all, {20, 0, 5}, i, i + 1, night, 0).size());
 		for (int n : heard) kinds += n > 0;
 		CHECK(steps == whole, "%d calls in frames, %d in seconds", steps, whole);
-		CHECK(night > 0 ? frogs > steps / 2 && steps < 160 : kinds == static_cast<int>(Voices::End) && steps > 150 && steps < 330, "%d calls in ten minutes, %d kinds, %d frogs, night %.0f", steps, kinds, frogs, night);
+		CHECK(night > 0 ? frogs > steps / 2 && steps < 160 : kinds == static_cast<int>(Voices::End) && steps > 180 && steps < 370, "%d calls in ten minutes, %d kinds, %d frogs, night %.0f", steps, kinds, frogs, night);
 	}
 	CHECK(CallsIn(all, {20, 0, 400}, 0, 100, 0, 0).empty() && CallsIn(all, {0, 0, 0}, 5, 5, 0, 0).empty(), "animals are heard from too far, or while time stands still");
 	CHECK(NearLoud(0, 50) == 1 && NearLoud(50, 50) == 0 && LapLoud(200) == 0 && ReedsLoud(5, 8) > ReedsLoud(5, 1), "small waves or reeds are not soft");

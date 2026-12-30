@@ -1,4 +1,4 @@
-// Animals, small waves and reeds close to the camera, quiet. Recordings: Sound/recorded/near_*.ogg. When who calls: rvart/nature.h.
+// Animals, small waves, reeds and road works close to the camera, quiet. Recordings: Sound/recorded/near_*.ogg. When who calls: rvart/nature.h.
 #include "RvWorld.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
@@ -23,6 +23,8 @@ void ARvWorld::PlayNature(float Delta)
 		if (W) { W->bLooping = bGoesOn; if (bGoesOn) W->VirtualizationMode = EVirtualizationMode::PlayWhenSilent; }
 		return W;
 	};
+	constexpr int32 ON = 3, CALLS = 4;
+	static const TCHAR* Names[ON] = {TEXT("near_lap"), TEXT("near_reeds"), TEXT("near_digger")};
 	/* As all other sounds (PlaySounds): read behind the loading screen, one in a frame, and not when the first cow calls. */
 	int32 &Kind = NatureKind, &Which = NatureWhich;
 	if (Kind < int32(art::Voices::End))
@@ -31,9 +33,8 @@ void ARvWorld::PlayNature(float Delta)
 		Wave(FString::Printf(TEXT("near_%s"), UTF8_TO_TCHAR(Spec.file)) + (Which > 0 ? FString::FromInt(Which + 1) : FString()), false);
 		if (++Which >= Spec.kinds) { Which = 0; Kind++; }
 	}
-	else if (Kind < int32(art::Voices::End) + 2) Wave(Kind++ == int32(art::Voices::End) ? TEXT("near_lap") : TEXT("near_reeds"), true);
+	else if (Kind < int32(art::Voices::End) + ON) Wave(Names[Kind++ - int32(art::Voices::End)], true);
 
-	constexpr int32 ON = 2, CALLS = 4;
 	while (NaturePlayers.Num() < ON + CALLS)
 	{
 		UAudioComponent* P = NewObject<UAudioComponent>(this);
@@ -49,11 +50,13 @@ void ARvWorld::PlayNature(float Delta)
 	}
 	const float All = RvLoudOf(SoundGroup::Places);
 
-	/* What goes on: small waves and reeds. It glides, so that nothing clicks when the nearest place changes. */
+	/* The machines of road works stand still in the dark (RvNearShow.cpp), so nobody hears them then. */
+	const double Dark = Darkness(Light, Sky);
+	const bool bDigs = Dark <= 0.6;
+	/* What goes on: small waves, reeds and the digger. It glides, so that nothing clicks when the nearest place changes. */
 	static float Is[ON] = {};
-	const double Wanted[ON] = {art::LapLoud(LapFar), art::ReedsLoud(ReedsFar, Sky.wind.Length())};
-	const FVector Places[ON] = {LapAt, ReedsAt};
-	static const TCHAR* Names[ON] = {TEXT("near_lap"), TEXT("near_reeds")};
+	const double Wanted[ON] = {art::LapLoud(LapFar), art::ReedsLoud(ReedsFar, Sky.wind.Length()), bDigs ? art::DigLoud(DugFar) : 0};
+	const FVector Places[ON] = {LapAt, ReedsAt, DugAt};
 	for (int32 i = 0; i < ON; i++)
 	{
 		UAudioComponent* P = NaturePlayers[i];
@@ -83,8 +86,9 @@ void ARvWorld::PlayNature(float Delta)
 		Here.insert(Here.end(), Farm.begin(), Farm.end());
 	}
 	if (ReedsFar < 80) Here.push_back({art::Voices::Frog, {ReedsAt.X, ReedsAt.Y, ReedsAt.Z}, 5, uint64(FMath::FloorToInt64(ReedsAt.X / 40) * 7919 + FMath::FloorToInt64(ReedsAt.Y / 40))});
+	if (bDigs && DugFar < 1000) Here.push_back({art::Voices::Drill, {DugAt.X, DugAt.Y, DugAt.Z}, 6, DugId});
 	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("RvSoundLog"));
-	for (const art::Call& C : art::CallsIn(Here, {ViewPoint.X, ViewPoint.Y, ViewPoint.Z}, Before, Clock, Darkness(Light, Sky), Sky.rain))
+	for (const art::Call& C : art::CallsIn(Here, {ViewPoint.X, ViewPoint.Y, ViewPoint.Z}, Before, Clock, Dark, Sky.rain))
 	{
 		UAudioComponent* Free = nullptr;
 		for (int32 i = ON; i < ON + CALLS && !Free; i++) if (!NaturePlayers[i]->IsPlaying()) Free = NaturePlayers[i];
