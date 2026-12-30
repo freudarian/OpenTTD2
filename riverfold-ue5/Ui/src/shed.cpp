@@ -449,11 +449,8 @@ Sheet MakeShed(const World &w, const Ask &ask)
 
 /* ---------------------------------------------------------------- The shop */
 
-/** Ask::filter of the shop. From BASKET on: models of the new train, each one more than its number. */
-enum ShopFilter : size_t { WHAT, CARGO, HIDDEN, SHOWN, BASKET };
 
-/** Why this company can't buy it here, apart from the money. Empty: it can. */
-static std::string NotHere(const World &w, uint8_t company, const Shed &d, uint16_t n)
+std::string NotHere(const World &w, uint8_t company, const Shed &d, uint16_t n)
 {
 	const Model m = ModelOf(d.kind, n);
 	const Dispatch &all = AllOf(w, d.kind);
