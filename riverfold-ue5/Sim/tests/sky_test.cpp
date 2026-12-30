@@ -124,11 +124,17 @@ static void TestField()
 	/* It grows, is saved, and goes. */
 	StationDraft more;
 	more.kind = StopKind::Air; more.bays = 2; more.ax = Mm(p.x); more.ay = Mm(p.y); more.along = true; more.field.stands = uint8_t(slab.field.stands + 1);
+	/* One is stopped in the hangar while it waited for the door. */
+	uint16_t model = 0;
+	Result parked;
+	for (; model < PlaneModels().size() && !parked.ok; model++) parked = w.Do({1, PlaneCommand{BuyPlane{slab.id, model}}}, Threads);
+	if (parked.ok) { Plane &x = const_cast<Planes &>(*w.Air()).planes.at(parked.id); x.stopped = true; x.asked = w.tick; x.field = slab.id; x.place = 0; }
 	const Result grown = w.Do({1, BuildStation{more}}, Threads);
-	Check(grown.ok || !grown.message.empty(), "one more stand " + grown.message);
+	Check(parked.ok && grown.ok, "one more stand, with an aircraft in the hangar " + parked.message + grown.message);
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 	Check(copy && copy->Digest() == w.Digest(), "saved " + why);
 	if (copy) { Run(w, 2000); Run(*copy, 2000); Check(copy->Digest() == w.Digest(), "a copy goes on the same"); }
+	w.Do({1, PlaneCommand{SellPlane{parked.id}}}, Threads);
 	Check(w.Do({1, Remove{Mm(p.x), Mm(p.y)}}, Threads).ok && !First(w), "removed");
 	Check(w.Do({1, Undo{}}, Threads).ok && First(w), "and back");
 	w.Do({1, Remove{Mm(p.x), Mm(p.y)}}, Threads);
@@ -252,7 +258,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 	if (check) Check(!w.Do({1, PlaneCommand{BuyPlane{from, 60000}}}, Threads).ok && !w.Do({1, PlaneCommand{BuyPlane{from, model, Cargo(77)}}}, Threads).ok && !w.Do({2, PlaneCommand{SellPlane{mine[0]}}, 2}, Threads).ok, "wrong wishes are refused");
 	std::unique_ptr<World> copy;
 	const Parallel p = Threads;
-	bool refused = false, equal = true;
+	bool refused = false, equal = true, rolls = false;
 	for (int i = 0; i < steps; i++) {
 		w.Step(&p); w.changed.clear();
 		if (copy) { copy->Step(&p); copy->changed.clear(); }
@@ -262,6 +268,16 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 			if (i == 997 * 7 + 500) w.Do({1, EconomyCommand{ChangeSetting{Setting::AirPace, 1}}}, Threads); // Saved right after it, and later with it.
 			copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 			if (!copy || copy->Digest() != w.Digest()) { Check(false, "saved with aircraft at step " + std::to_string(i) + " " + why); return 0; }
+		}
+		/* It cannot grow under somebody who rolls there. */
+		if (!rolls) for (uint32_t id : mine) if (const Plane &x = w.Air()->planes.at(id); x.field == from && x.phase == Plane::Phase::Rolling && !rolls) {
+			const Slab s = w.Stops()->Plan()->slabs.at(from);
+			StationDraft more;
+			const Vec2 on = PlanOf(s)->At(s.field.length / 2.0, 0);
+			more.kind = StopKind::Air; more.bays = s.field.size; more.ax = Mm(on.x); more.ay = Mm(on.y); more.along = true; more.field.stands = uint8_t(s.field.stands + 1);
+			const Result grown = w.Do({1, BuildStation{more}}, Threads);
+			Check(!grown.ok && grown.message.find("uses this airport now") != std::string::npos, "no larger airport under an aircraft that rolls: " + grown.message);
+			rolls = true;
 		}
 		/* Building something in the way of those that land. */
 		if (i == 3000) {
@@ -274,6 +290,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 		}
 	}
 	if (check) {
+		Check(rolls, "an aircraft rolled on it");
 		int64_t earned = 0;
 		for (auto &[id, s] : w.Air()->planes) { earned += s.earned + s.earned_before; std::printf("  %s: %s\n", s.name.c_str(), w.Air()->StatusOf(s, Planes::Scene{*const_cast<Economy *>(w.Money()), *const_cast<Stations *>(w.Stops()), w.Here()}).c_str()); }
 		Check(earned > 0, "they earn money", double(earned / 100));
