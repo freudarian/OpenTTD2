@@ -110,11 +110,11 @@ static UMaterialParameterCollection* SkyValues()
 	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Sky"), RF_Public | RF_Standalone);
 	uint32 Number = 1;
 	/* Always the same ids, so that a material made earlier still finds them. */
-	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass")})
+	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea")})
 	{
 		FCollectionScalarParameter P;
 		P.ParameterName = Name;
-		P.DefaultValue = 0;
+		P.DefaultValue = FCString::Strcmp(Name, TEXT("FarSea")) == 0 ? 1 : 0;
 		P.Id = FGuid(0x52760001, Number++, 0, 0);
 		Made->ScalarParameters.Add(P);
 	}
@@ -378,8 +378,11 @@ Rough = lerp(0.06, 0.5, saturate(dist / 7000));
 Spec = lerp(0.5, 0.06, saturate(dist / 9000));
 Bump = normalize(float3(s * saturate(1 - dist / 2500), 1));
 float3 water = lerp(float3(0.011, 0.049, 0.057), float3(0.019, 0.073, 0.076), RvFbm(P / 90));
+/* Far water mirrors the pale sky above the horizon. Its mirror image is left out there (it would glitter), so its own colour takes that part over, or the sea ends in a dark blue band. From high above it stays deep. */
+float lowly = pow(1 - saturate(abs(RvD(Cam).z - RvD(WP).z) * 0.01 / max(dist, 1)), 12) * saturate((dist - 1500) / 9000) * FarSea;
+water = lerp(water, float3(0.150, 0.215, 0.240), lowly);
 return lerp(water, lerp(float3(0.060, 0.098, 0.115), float3(0.100, 0.140, 0.155), RvFbm(P / 45)), 0.8 * saturate(White)); /* Between banks of snow it is grey and lighter: cold water with thin ice. */
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"White", K.Weather(false)}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}, {"Spec", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"White", K.Weather(false)}, {"FarSea", K.Sky(TEXT("FarSea"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}, {"Spec", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
 		Connect(E->Normal, C, 1);
