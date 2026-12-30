@@ -1763,6 +1763,22 @@ void South()
 		}
 		CHECK((doors >= 1 || a.kind == Town::MarketHall) && look.still.size() < 900, "public building %d has %d doors and %zu pieces", kind, doors, look.still.size());
 	}
+	/* The fuller the shops, the more stalls, and none stands in another or outside the plot. */
+	for (Town kind : {Town::Square, Town::MarketHall}) for (Clime clime : {Clime::Mild, Clime::Hot}) for (int seed = 0; seed < 8; seed++) {
+		TownArt a; a.kind = kind; a.clime = clime; a.halls = true; a.seed = seed; a.width = 18 + seed * 3; a.depth = 16 + seed * 2;
+		size_t before = 0;
+		for (double full : {0.0, .3, .6, 1.0}) {
+			a.trade = full;
+			std::vector<V3> at;
+			for (const Placement &p : BuildTown(a).still) if (p.piece == piece::STALL) {
+				if (kind == Town::Square) CHECK(std::abs(p.frame.o.x) < a.depth / 2 && std::abs(p.frame.o.y) < a.width / 2, "a stall stands beside its square");
+				for (const V3 &q : at) CHECK(Len(q - p.frame.o) > 2.4, "two stalls stand in each other on a square of %.0f by %.0f", a.width, a.depth);
+				at.push_back(p.frame.o);
+			}
+			CHECK(at.size() >= std::max<size_t>(1, before), "fuller shops, and fewer stalls: %zu after %zu", at.size(), before);
+			before = at.size();
+		}
+	}
 	for (int i = 0; i < 400; i++) {
 		PatchArt p; p.radius = i % 60 * .1; p.seed = i; p.clime = static_cast<Clime>(i % 4); p.year = i % 2 ? 1900 : 1990;
 		const auto out = BuildPatch(p);

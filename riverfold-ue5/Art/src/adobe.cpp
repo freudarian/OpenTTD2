@@ -481,7 +481,7 @@ TownLook Hall::Run()
 				const int n = std::max(1, static_cast<int>(std::lround(w / 5)));
 				for (int i = 0; i < n; i++) this->Dome((x0 + x1) / 2, y0 + (i + .5) * w / n, S, std::min({w / n * .8, (x1 - x0) * .7, 4.4}));
 			}
-			for (int k = 0; k < ny; k++) this->Stand(piece::STALL, x1 + .9, y0 + (k + .5) * w / ny, this->r.Around(.05), .95, cloth[(k + this->r.Below(2)) % 4]);
+			for (int k = 0; k < ny; k++) if (StallOpen(a.trade, k, ny)) this->Stand(piece::STALL, x1 + .9, y0 + (k + .5) * w / ny, this->r.Around(.05), .95, cloth[(k + this->r.Below(2)) % 4]);
 			if (this->wood) for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) if (this->r.Chance(.8)) this->Stand(this->r.Chance(.5) ? piece::FRUIT_BOXES : this->r.Chance(.5) ? piece::CRATES : piece::CLAY_JARS, x0 + (i + .5) * (x1 - x0) / nx, y0 + (k + .5) * w / ny, this->r.In(0, 6));
 			this->Lamp({x1, 0, 3}, 14);
 			break;
