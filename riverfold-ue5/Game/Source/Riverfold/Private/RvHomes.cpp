@@ -165,9 +165,14 @@ bool RvFarTowns()
 	return bOn;
 }
 
-art::PlatformSite RvPlatformOf(const Slab& S, art::V3 Paint)
+bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
+art::Clime RvClimeOf(const MapPlan* Map) { return Map ? art::Clime(FMath::Clamp(int32(Map->Choices().climate), 0, 3)) : art::Clime::Mild; }
+bool RvDryAt(const Terrain& Land, Vec2 P) { const Cover C = Land.CoverAt(P.x, P.y, Land.Height(P.x, P.y)); return C.jungle <= C.desert; }
+
+art::PlatformSite RvPlatformOf(const Terrain& Land, const Slab& S, art::V3 Paint, const MapPlan* Map)
 {
 	art::PlatformSite Site;
+	Site.varied = RvVaried(); Site.station = S.station; Site.clime = RvClimeOf(Map); Site.dry = RvDryAt(Land, S.At(S.Length() / 2).XY());
 	Site.length = S.Length();
 	Site.width = S.width;
 	Site.left = S.left != 0;
@@ -231,8 +236,9 @@ struct FBuilder
 	}
 	bool bLooked = false;            ///< The lamps of these pieces are in Out.Lights already.
 	/** Pieces, and light from every lamp in them and from marks where no piece has a lamp. Share: how many of the lamps are on, for an industry that sleeps. */
-	template <class L> void AddStill(const L& Look, double Share = 1)
+	template <class L> void AddStill(const L& Look, double Share = 1, uint32 Site = 0)
 	{
+		for (const art::Mark& M : Look.marks) if (M.kind != art::Mark::Kind::Lamp) Out.Smoke.Add({Site, M});
 		art::LampsOf(Look.still, Look.marks, Out.Lights, Share);
 		bLooked = true;
 		for (const art::Placement& Q : Look.still) Add(Q);
@@ -263,6 +269,7 @@ struct FBuilder
 
 	/* Gardens behind houses and courts behind shops and flats: see Art/BUILDINGS.md. */
 	const rv::Buildings* Homes = nullptr;
+	const MapPlan* Chart = nullptr;
 	int32 Year = 1900;
 	art::Clime Clime = art::Clime::Mild;
 	bool bRich = true;               ///< Roofs in many colours, shop windows, gardens and courts. Off with -RvNoYards, to compare.
@@ -489,10 +496,45 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
 	Works.goods = art::GoodsOf(Trade);
 	for (const WorksSite::Part& P : Site.parts)
 		Works.parts.push_back({art::Part(P.kind), {P.p.x, P.p.y, P.p.z}, P.turn, P.width, P.depth, P.height});
-	const art::WorksLook Look = art::BuildWorks(Works);
-	AddStill(Look, bAwake ? 1 : 0.3);
+	art::WorksLook Look;
+	if (Trade == art::Trade::OilRig)
+	{
+		/* It stands on legs in the sea. Its frame is the middle of the deck. */
+		if (Site.parts.empty()) return;
+		art::RigArt Rig;
+		Rig.parts = Works.parts;
+		Rig.seed = Site.seed;
+		const Vec2 P = Site.Middle();
+		Rig.deep = FMath::Max(1.0, -Land.Height(P.x, P.y));
+		Look = art::BuildRig(Rig, FrameAt({P.x, P.y, Site.parts.front().p.z}, {FMath::Cos(Site.turn), FMath::Sin(Site.turn)}));
+	}
+	else
+	{
+		if (RvVaried())
+		{
+			Works.varied = true; Works.clime = Clime; Works.dry = RvDryAt(Land, Site.Middle());
+			Works.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+		}
+		Look = art::BuildWorks(Works);
+		/* The trees and small things around it may not stand on a road or a track. */
+		if (Works.varied) std::erase_if(Look.still, [&](const art::Placement& Q) {
+			const Vec2 P{Q.frame.o.x, Q.frame.o.y};
+			for (const WorksSite::Part& Part : Site.parts)
+			{
+				const Vec2 D = P - Part.p.XY();
+				const double C = FMath::Cos(Part.turn), S = FMath::Sin(Part.turn);
+				if (FMath::Abs(D.x * C + D.y * S) < Part.width / 2 + 1 && FMath::Abs(D.y * C - D.x * S) < Part.depth / 2 + 1) return false;
+			}
+			for (const Kind K : {Kind::Road, Kind::Track})
+			{
+				const Hit H = Net.Nearest(P, 14, K);
+				if (const Edge* E = Net.GetEdge(H.edge); E && H.distance < RulesOf(*E).side + 1.5) return true;
+			}
+			return false;
+		});
+	}
+	AddStill(Look, bAwake ? 1 : 0.3, Site.id);
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({Site.id, M});
-	for (const art::Mark& M : Look.marks) if (M.kind != art::Mark::Kind::Lamp) Out.Smoke.Add({Site.id, M});
 }
 
 /** Lamps, trees and flower boxes along the streets of towns: art::BuildPavement. A street belongs to the square that has its middle. */
@@ -947,7 +989,7 @@ void FBuilder::AddDepot(const Depot& D)
 
 void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint8 Style)
 {
-	const art::PlatformSite Site = RvPlatformOf(S, Paint);
+	const art::PlatformSite Site = RvPlatformOf(Land, S, Paint, Chart);
 	for (const art::Placement& P : art::BuildPlatform(Site)) Add(P);
 	AddShape(Mesh, art::PlatformBody(Site), Out.Origin);
 	if (S.stairs >= 0)
@@ -987,6 +1029,7 @@ void FBuilder::AddPlatform(const Slab& S, const Layout& All, FRvMesh& Mesh, uint
 	Art.floor = House.floor;
 	Art.ground = House.ground;
 	Art.accent = Paint;
+	Art.varied = RvVaried(); Art.clime = Site.clime; Art.dry = Site.dry;
 	const art::TownLook Look = art::BuildStation(Art);
 	AddLook(Look);
 }
@@ -1174,7 +1217,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	}
 	static const bool bPlain = FParse::Param(FCommandLine::Get(), TEXT("RvNoYards"));
 	B.Homes = Now.Homes.get(); B.Year = Now.Date.year; B.bRich = !bPlain;
-	if (Now.Map) B.Clime = art::Clime(FMath::Clamp(int32(Now.Map->Choices().climate), 0, 3));
+	B.Chart = Now.Map.get(); B.Clime = RvClimeOf(Now.Map.get());
 	Mark(rvui::Thing::Houses);
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) B.AddBuilding(*H, Now.Day);
 	B.AddKerbsides(Now, Wanted.Square);

@@ -236,6 +236,7 @@ void ARvPlayer::Press(const FRvButton& B)
 	{
 		case ERvAct::Close: ChooseTool(RvLook); Sheet = RvNoSheet; break;
 		case ERvAct::Ui: PressUi(B.Value); break;
+		case ERvAct::Bar: OpenBar(B.Value); break;
 		case ERvAct::UiGive: GiveUi(B.Value); break;
 		default: PressSheet(B);
 	}

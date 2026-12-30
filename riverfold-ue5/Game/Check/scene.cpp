@@ -19,7 +19,7 @@ TSharedPtr<FRvMoment> Moment(World& W, const FRvMoment* Before)
 	M->Lanes = W.Roads()->Map(); M->Harbours = W.Fleet()->Harbour(); M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns); M->Day = E->clock.day; M->Date = E->Today();
 	for (const auto& [Id, S] : W.Fleet()->ships) { FRvShipView& V = M->Ships.AddDefaulted_GetRef(); V.Id = Id; V.P = FVector2D(S.p.x, S.p.y); }
 	auto Infos = MakeShared<FRvInfos>(); for (const auto& [Id, S] : W.Stops()->all) { FRvStationInfo I; I.Id = Id; I.Company = S.company; I.Style = uint8(S.style); Infos->Stations.Add(I); } M->Infos = Infos;
-	auto Life = std::make_shared<std::map<uint32_t, int>>(); for (const auto& [Id, I] : E->industries) (*Life)[Id] = E->LifeOf(I); M->Life = Life;
+	auto Life = std::make_shared<std::map<uint32_t, int>>(); for (const auto& [Id, I] : E->industries) (*Life)[Id] = std::getenv("AWAKE") ? atoi(std::getenv("AWAKE")) : E->LifeOf(I); M->Life = Life;
 	{ auto Arms = MakeShared<TArray<FRvLampArm>, ESPMode::ThreadSafe>(); for (uint32 i = 1; i < M->Net->edges.size(); i++) { const Edge* E2 = M->Net->GetEdge(i); const Street* S = M->Lanes->Of(i); if (!E2 || !S || E2->kind != Kind::Road) continue; for (bool f : {false, true}) if (S->lanes[f]) if (int l = int(W.Roads()->LampOf(M->Lanes->EndOf(Way{i, f}), Way{i, f}))) { FRvLampArm A; A.Edge = i; A.bForward = f; const Vec3 q = E2->At(M->Lanes->OnEdge(Way{i, f}, M->Lanes->End(Way{i, f}))); A.Place = FVector(q.x, q.y, q.z); Arms->Add(A); M->Lamps.Add(uint8(l)); if (!Before && Arms->Num() < 4) printf("lights at %.0f %.0f\n", q.x, q.y); } } M->Arms = Arms; }
 	M->More = TakeMore(W, Before ? Before->More.Get() : nullptr);
 	return M;
@@ -37,6 +37,17 @@ int main(int argc, char** argv)
 	TSharedPtr<FRvMoment> Last = Moment(*W, nullptr); extern void Feast(World&); Feast(*W); extern void Stations_(World&, const Parallel&); Stations_(*W, par);
 	for (int i = 0; i < atoi(argv[2]); i++) { W->Step(&par); if (i % 10 == 0) Last = Moment(*W, Last.Get()); }
 	const TSharedPtr<FRvMoment> M = Moment(*W, Last.Get());
+	/* WORKS=1: every industry with what moves and smokes there, asleep and awake. */
+	if (std::getenv("WORKS"))
+	{
+		for (const SitePtr& S : *M->Sites) {
+			const Vec2 P = S->Middle(); FRvHomesWanted Q; Q.Now = M; Q.Square = FBox2D(FVector2D(P.x - 1, P.y - 1), FVector2D(P.x + 1, P.y + 1)); Q.Sites.Add(S);
+			const FRvHomes H = MakeHomes(W->land, Q); int Pieces = 0, Asleep = 0, Awake = 0, Smoke = 0, Crops = 0; for (auto& w : H.Where) Pieces += w.Num();
+			for (auto& V : H.Movers) if (V.Site) (V.Mover.least ? Awake : Asleep)++; for (auto& K : H.Smoke) Smoke += K.Site != 0; Crops = H.Fields ? Meshes[H.Fields.Get()].Indices.Num() / 3 : 0;
+			printf("%-18s %6.0f %6.0f life %3d: %5d pieces, %3d move, %3d more when awake, %2d smoke, fields %d, lamps %d\n", SpecOf(S->kind).name, P.x, P.y, M->Life->count(S->id) ? M->Life->at(S->id) : -1, Pieces, Asleep, Awake, Smoke, Crops, int(H.Lights.size()));
+		}
+		return 0;
+	}
 	if (argc < 6)
 	{
 		/* Everything on the map, a square of 1.5 km each time. */
@@ -90,6 +101,8 @@ int main(int argc, char** argv)
 	const FRvLines L = MakeLines(W->land, *M->Net, Edges, Nodes, Zero); for (int i = 0; i < RvParts; i++) if (i != RvVerge && i != RvShoulder) Mesh(L.Parts[i], Zero, i);
 	const FRvHomes H = MakeHomes(W->land, Q); for (int32 k = 0; k < art::piece::COUNT; k++) for (int32 i = 0; i < H.Where[k].Num(); i++) Back(k, H.Where[k][i], &H.Tint[k][i * 3]);
 	if (std::getenv("FAR")) { Out.clear(); Mesh(H.Far, H.Origin, -1); } Mesh(H.Bodies, H.Origin, -1); Mesh(H.Fields, H.Origin, -1);
+	/* Wheels, cows and flags, as UpdateMovers shows them. */
+	for (const FRvMover& V : H.Movers) { const auto L2 = M->Life->find(V.Site); const int Busy = !V.Site ? 100 : L2 == M->Life->end() ? 0 : L2->second; if (Busy < V.Mover.least) continue; art::Placement P = V.Mover.part; P.frame = art::MovedAt(V.Mover, Busy ? 7.3 : 0); P.frame.o = P.frame.o - art::V3{X, Y, Z0}; if (P.piece >= 0) Out.push_back(P); }
 	FRvNearAsk A; A.Now = M; A.Eye = FVector(X, Y, Z0 + High); const auto F = FindNear(W->land, A); FRvNearPose P; P.View.eye = {X, Y, Z0 + High}; P.View.far = 1e9; P.View.seconds = M->Tick * World::STEP; P.View.year = M->Date.year; P.Tick = M->Tick; P.Wind = 1; std::vector<art::Placement> Moving;
 	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); PoseNear(*T, *M, P, Moving); }
 	std::vector<art::Mark> Marks; double Shake = 0; PoseTroubles(*M, W->land, A.Eye, 0, Moving, Marks, Shake);

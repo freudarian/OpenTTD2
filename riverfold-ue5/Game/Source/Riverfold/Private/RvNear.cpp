@@ -344,7 +344,7 @@ struct FFinder
 					State = Join(State, uint32(P.Key) * 100 + Units);
 				}
 				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV(S->At(S->Length() / 2)), State, S->Length() / 2);
-				if (T) T->Add(art::BuildWaiting(art::WaitOn(RvPlatformOf(*S, RvPaint(1))), All));
+				if (T) T->Add(art::BuildWaiting(art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All));
 			}
 		}
 	}
@@ -360,7 +360,7 @@ struct FFinder
 			if (Platforms.Num())
 			{
 				const Slab& S = *Platforms[0];
-				const art::PlatformSite Site = RvPlatformOf(S, Art.company);
+				const art::PlatformSite Site = RvPlatformOf(Land, S, Art.company, Now.Map.get());
 				const art::WaitArt Free = art::WaitOn(Site);
 				const double Long = Site.length, Half = S.width / 2;
 				/* The feast looks at the track: to the right of the platform, or else to the left. */

@@ -20,7 +20,7 @@
 #include "rvart/night.h"
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
-struct FRvSmoke { uint32 Site; rv::art::Mark Mark; };
+struct FRvSmoke { uint32 Site; /* 0: not of an industry. */ rv::art::Mark Mark; };
 
 /** Everything that stands in one square of the map. */
 struct FRvHomes
@@ -59,7 +59,12 @@ FTransform PlaceOf(const rv::art::Placement& P);
 /** Puts a shape of Art into a mesh, with places relative to Origin (centimetres) and the same bytes as in the pieces. */
 void AddShape(FRvMesh& M, const rv::art::Shape& S, const FVector& Origin);
 /** A platform as the models want it. Everything that stands on it must ask for the same one. */
-rv::art::PlatformSite RvPlatformOf(const rv::Slab& S, rv::art::V3 Paint);
+rv::art::PlatformSite RvPlatformOf(const rv::Terrain& Land, const rv::Slab& S, rv::art::V3 Paint, const rv::MapPlan* Map);
+/** Whether each industry and station gets its own shapes, colours and small things. Off with -RvNoVaried, to compare. */
+bool RvVaried();
+/** The climate for the models, and whether a place in the south is a desert and not a jungle. */
+rv::art::Clime RvClimeOf(const rv::MapPlan* Map);
+bool RvDryAt(const rv::Terrain& Land, rv::Vec2 P);
 /** A building of a town as the models want it, without what depends on its neighbours. */
 rv::art::TownArt RvTownArt(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& B);
 /** An airport as the models want it, with stands and hangars in the order of the rules. False: it is no airport. */

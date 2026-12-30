@@ -67,13 +67,14 @@ void ARvWorld::UpdateMovers(float Delta)
 {
 	if (Moment->Life) for (auto& [Key, C] : HomeCells)
 	{
-		if (C.Level < 2 || (C.Content.Movers.IsEmpty() && C.Content.Smoke.IsEmpty())) continue;
+		if (C.Level < 1 || (C.Content.Movers.IsEmpty() && C.Content.Smoke.IsEmpty())) continue;
 		const double Far = FVector::Dist2D(C.Content.Origin / 100, ViewPoint);
 		if (Far > 1800) continue;
 		uint32 Last = 0;
 		int32 Busy = 0;
 		double Run = 0;
-		if (Far < 900) for (const FRvMover& M : C.Content.Movers)
+		static const bool bMoves = RvHas(TEXT("Movers")), bSmokes = RvHas(TEXT("WorksSmoke"));
+		if (bMoves && C.Level >= 2 && Far < 900) for (const FRvMover& M : C.Content.Movers)
 		{
 			if (!M.Site)
 			{
@@ -96,11 +97,13 @@ void ARvWorld::UpdateMovers(float Delta)
 			P.frame = art::MovedAt(M.Mover, Run);
 			Loose.Add(P);
 		}
-		for (int32 i = 0; i < C.Content.Smoke.Num(); i++)
+		if (bSmokes) for (int32 i = 0; i < C.Content.Smoke.Num(); i++)
 		{
 			const FRvSmoke& M = C.Content.Smoke[i];
+			/* A stove in the office of a dock or in a depot: a little, near by. */
+			if (!M.Site && Far > 600) continue;
 			const auto L = Moment->Life->find(M.Site);
-			const int32 Life = L == Moment->Life->end() ? 0 : L->second;
+			const int32 Life = !M.Site ? 25 : L == Moment->Life->end() ? 0 : L->second;
 			if (Life < 5) continue;
 			using Kind = art::Mark::Kind;
 			const Kind K = M.Mark.kind;
@@ -338,7 +341,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Art.turned = V.bTurned;
 				art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
 				if (bNight) art::LightRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.bTurned, Pose);
-				if (V.bBroken && Far < 900 && FMath::FloorToDouble(Seconds / 0.3) != FMath::FloorToDouble((Seconds - Delta) / 0.3)) Puff(ToV(Holds[0]) + FVector(0, 0, 1.2), FVector(0.4, 0.2, 1.6), 0.5f, 0.7f, 4, FLinearColor(0.2f, 0.2f, 0.2f, 0.4f));
+				if (Far < 900 && Shared->World->land.Height(V.Holds[0].X, V.Holds[0].Y) < V.Holds[0].Z + 5) SmokeRoad(V.Id, Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, O && V.Speed > O->Speed + 1e-3, V.bBroken, Delta); // Not in a tunnel.
 			}
 			if (bNight) ShowNight(Pose);
 			/* From far away the wheels are not seen. */
@@ -420,6 +423,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			F = F.Rolled(-Bank);
 			Out.clear();
 			art::PosePlane(Art, F, Out);
+			if (bAloft) TrailPlane(V.Id, V.Model, F, Z - Shared->World->land.Height(P.X, P.Y));
 			if (Phase == EPhase::Pushing) art::PosePush(Art.plane, F, Out);
 			/* Its lamps, also by day. The strong ones while it lands or takes off. */
 			const FVector Here(P.X, P.Y, Z);
@@ -527,6 +531,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			F = F.Rolled(FMath::Sin(Seconds * 0.7 + V.Id) * 0.014);
 			Out.clear();
 			art::PoseBoat(Art, F, Out);
+			SmokeShip(V.Id, V.Model, F, V.Speed, V.bMoored, Delta);
 			if (HasNight(FVector(P.X, P.Y, Z), 2500))
 			{
 				art::NightPose Pose;
@@ -843,8 +848,8 @@ void ARvWorld::UpdateSmoke(float Delta)
 		PuffPart->SetNumCustomDataFloats(4);
 		PuffPart->SetCastShadow(false);
 	}
-	TArray<FTransform> Where;
-	TArray<float> Data;
+	TArray<FRvSoft> All;
+	AddTrails(All);
 	for (int32 i = Puffs.Num() - 1; i >= 0; i--)
 	{
 		FRvPuff& P = Puffs[i];
@@ -854,14 +859,17 @@ void ARvWorld::UpdateSmoke(float Delta)
 		P.Place += P.Speed * Delta;
 		P.Size = FMath::Max(0.05f, P.Size + P.Grow * Delta);
 	}
-	/* Those far away first, because they are drawn over each other. */
-	Puffs.Sort([this](const FRvPuff& A, const FRvPuff& B) { return FVector::DistSquared(A.Place, ViewPoint) > FVector::DistSquared(B.Place, ViewPoint); });
 	for (const FRvPuff& P : Puffs)
 	{
 		const float Part = P.Age / P.Life, Fade = FMath::Min(1.f, P.Age / 0.12f) * FMath::Square(1 - Part);
-		Where.Add(FTransform(FRotator(0, P.Life * 900, 0), P.Place * 100, FVector(P.Size)));
-		Data.Append({P.Colour.R, P.Colour.G, P.Colour.B, P.Colour.A * Fade});
+		All.Add({FTransform(FRotator(0, P.Life * 900, 0), P.Place * 100, FVector(P.Size)), FLinearColor(P.Colour.R, P.Colour.G, P.Colour.B, P.Colour.A * Fade), FVector::DistSquared(P.Place, ViewPoint)});
 	}
+	/* Those far away first, because they are drawn over each other. */
+	All.Sort([](const FRvSoft& A, const FRvSoft& B) { return A.Far > B.Far; });
+	TArray<FTransform> Where;
+	TArray<float> Data;
+	Where.Reserve(All.Num()); Data.Reserve(All.Num() * 4);
+	for (const FRvSoft& S : All) { Where.Add(S.Where); Data.Append({S.Colour.R, S.Colour.G, S.Colour.B, S.Colour.A}); }
 	if (Where.Num() == PuffPart->GetInstanceCount()) { if (Where.Num()) PuffPart->BatchUpdateInstancesTransforms(0, Where, true, false, true); }
 	else { PuffPart->ClearInstances(); if (Where.Num()) PuffPart->AddInstances(Where, false, true, false); }
 	if (Where.Num()) PuffPart->SetCustomData(0, Where.Num() - 1, Data, true);

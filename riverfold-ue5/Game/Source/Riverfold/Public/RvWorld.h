@@ -123,6 +123,8 @@ struct FRvLoose
 	void Add(const rv::art::Placement& P);
 };
 /** A cloud of smoke. Metres and seconds. */
+/** A soft ball as it is drawn: smoke, steam, sparks and trails. */
+struct FRvSoft { FTransform Where; FLinearColor Colour; double Far = 0; };
 struct FRvPuff { FVector Place, Speed; float Age = 0, Life = 1, Size = 1, Grow = 1; FLinearColor Colour; };
 
 /** What the player wants to build at a station or on the tracks, and what the rules say about it. */
@@ -268,6 +270,12 @@ protected:
 	bool HasNight(const FVector& Place, double Far) const; ///< Whether a vehicle there shows its lamps now.
 	void ShowNight(const rv::art::NightPose& Pose);
 	void UpdateSmoke(float Delta);
+	/* See RvTrails.cpp. */
+	struct FRvTrails& Trails();
+	void TrailPlane(uint32 Id, int32 Model, const rv::art::Frame& F, double High);
+	void SmokeShip(uint32 Id, int32 Model, const rv::art::Frame& F, double Speed, bool bMoored, float Delta);
+	void SmokeRoad(uint32 Id, const rv::art::RoadArt& Art, std::span<const rv::art::V3> Holds, double Speed, bool bPulls, bool bBroken, float Delta);
+	void AddTrails(TArray<FRvSoft>& Out);
 	void ShowLoose();
 	void Puff(const FVector& Place, const FVector& Speed, float Size, float Grow, float Life, const FLinearColor& Colour);
 	void UpdateLines();
@@ -345,6 +353,7 @@ public:
 	rvui::Landing OverUi(const rvui::Load& Load, const rvui::Ask& On, const rvui::Spot& Spot);
 	double Shaking = 0;  ///< The ground trembles below the camera, 0 to 1. For the player's camera: a few centimetres at most.
 	bool bHold = false;  ///< The picture of the whole map is being made: the world stands still. The player sets it in each frame.
+	bool WithWorld(TFunctionRef<void(const rv::World&)> Work);           ///< Between two steps, on the thread of the game. False: there is no world yet.
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:
@@ -358,6 +367,7 @@ private:
 	const void* JointsOf = nullptr;          ///< The network that they belong to.
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
+	TSharedPtr<struct FRvTrails> TrailsShown;
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.
 	double Seconds = 0;
