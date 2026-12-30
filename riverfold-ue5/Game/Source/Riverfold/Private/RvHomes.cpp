@@ -188,6 +188,7 @@ bool RvFar(int32 Piece)
 }
 
 bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
+bool RvDepotLooks() { static const bool bOn = RvVaried() && RvHas(TEXT("DepotLooks")); return bOn; }
 art::Clime RvClimeOf(const MapPlan* Map) { return Map ? art::Clime(FMath::Clamp(int32(Map->Choices().climate), 0, 3)) : art::Clime::Mild; }
 bool RvDryAt(const Terrain& Land, Vec2 P) { const Cover C = Land.CoverAt(P.x, P.y, Land.Height(P.x, P.y)); return C.jungle <= C.desert; }
 
@@ -311,11 +312,11 @@ struct FBuilder
 	art::Clime Clime = art::Clime::Mild;
 	bool bRich = true;               ///< Roofs in many colours, shop windows, gardens and courts. Off with -RvNoYards, to compare.
 	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
-	inline static const bool bHuts = RvHas(TEXT("Huts"));
+	inline static const bool bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls"));
 	art::TownArt ArtOf(const Building& B) const
 	{
 		art::TownArt Art = RvTownArt(Land, Net, B);
-		if (bRich) { Art.varied = true; Art.town = B.town; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
+		if (bRich) { Art.varied = true; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
 		return Art;
 	}
 	const art::Lot& LotFor(const Building& B)
@@ -822,6 +823,7 @@ void FBuilder::AddYard(const Yard& Y)
 	Art.tram = Y.tram;
 	Art.company = CompanyColour;
 	Art.seed = Y.id;
+	Art.varied = RvDepotLooks(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Y.p.XY());
 	AddStill(art::BuildRoadDepot(Art, GateOf(Y)));
 }
 
@@ -1193,6 +1195,7 @@ void FBuilder::AddDepot(const Depot& D)
 	if (const Node* N = Net.GetNode(D.node); N && !N->edges.empty()) if (const Edge* E = Net.GetEdge(N->edges[0])) Art.way = RvWayOf(*E);
 	Art.company = CompanyColour;
 	Art.seed = D.id;
+	Art.varied = RvDepotLooks(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, D.p.XY());
 	AddStill(art::BuildDepot(Art, FrameAt(D.p, D.in * -1.0)));
 }
 

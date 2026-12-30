@@ -319,6 +319,7 @@ public:
 	UE::Tasks::TTask<TSharedPtr<TArray<FColor>>> WeatherTask;
 	double WeatherAge = 1e9;
 	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> SkyValues; ///< Wet, white and lit, for all materials.
+	double ShownYear[4] = {-2, -2, -2, -2}; ///< What the materials know of the season. Each world of the engine starts with the numbers of the file, so this lives as long as one world.
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
 	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses, transmitters and other objects are shown,
 	std::shared_ptr<const rv::Lands> MarksWith; ///< and what players placed and removed since.

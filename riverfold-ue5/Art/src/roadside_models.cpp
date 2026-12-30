@@ -1,5 +1,6 @@
 // Riverfold: models of depots, stops and yards beside roads.
 #include "ship_kit.h"
+#include "side.h"
 #include "rvart/roadside.h"
 
 namespace rv::art {
@@ -35,6 +36,16 @@ void Tyre(Shape &s, V3 at, double r, double w)
 
 /* ---- Depots. x points out of the door, and x = 0 is the wall with the door. ---- */
 
+void HallInside(Shape &s, Random &r)
+{
+	(void)r;
+	for (int i = 0; i < 4; i++) { const double x = -2.0 - i * 3.3; s.Box({x - .11, -HALF + .39, WALL - .42}, {x + .11, HALF - .39, WALL - .16}, Made(Surface::Metal, 0x4E7D74, .5), .02); if (i < 3) for (double y : {-2.9, 2.9}) { const double q = x - 1.65; s.Bar({q, y, 5.85}, {q, y, 7.6}, .015, .015, 6, Black); s.Lathe({q, y, 5.62}, {{.32, 0}, {.30, .05}, {.07, .22}, {.05, .30}, {0, .30}}, 16, Made(Surface::Metal, 0x3E6B5C, .5)); s.Blob({q, y, 5.63}, {.13, .13, .10}, 12, Light); } }
+	for (double k : {1.0, -1.0}) { s.Box({-10.8, k * 7.65 - .42, .86}, {-6.8, k * 7.65 + .42, .95}, Pine, .015); for (double x : {-10.6, -7.0}) s.Box({x - .06, k * 7.65 - .36, .03}, {x + .06, k * 7.65 + .36, .86}, Pine.Times(.7), .01); s.Box({-10.6, k * 8.12 - .05, 1.5}, {-7.0, k * 8.12 + .05, 2.6}, Made(Surface::Wood, 0xD8B47C, .8), .01); for (int i = 0; i < 9; i++) { const double x = -10.35 + i * .38; s.Beam({x, k * 8.05, 2.4}, {x, k * 8.05, 1.75 + .08 * (i % 4)}, {1, 0, 0}, .05 + .03 * (i % 3), .03, i % 3 ? Steel : Red, .005); } }
+	s.Box({-8.9, 7.35, .95}, {-8.5, 7.75, 1.2}, Red, .03); s.Box({-9.9, -7.9, .95}, {-9.3, -7.4, 1.25}, Made(Surface::Metal, 0x3E6E93, .5), .02);
+	for (int i = 0; i < 4; i++) for (int k = 0; k < 2; k++) Tyre(s, {-12.4, 7.4 - k * 1.05, .03 + i * .27}, .48, .26);
+	for (int i = 0; i < 3; i++) s.Lathe({-12.6 + (i % 2) * .15, -5.4 - i * .72, .03}, {{.28, 0}, {.30, .02}, {.30, .30}, {.315, .32}, {.30, .34}, {.30, .58}, {.315, .60}, {.30, .62}, {.30, .86}, {.27, .88}, {0, .86}}, 20, i == 1 ? Red : Made(Surface::Metal, 0x3E6E93, .5));
+}
+
 void Hall(Shape &s)
 {
 	Random r(9960);
@@ -67,12 +78,7 @@ void Hall(Shape &s)
 	RidgeTiles(s, {-DEEP - .35, 0, RIDGE + .08}, {-.2, 0, RIDGE + .08}, Cover::Slate, r);
 	for (double x : {-4.6, -9.4}) { s.Lathe({x, 0, RIDGE}, {{.30, 0}, {.30, .55}, {.46, .62}, {.46, .72}, {.12, .95}, {0, .97}}, 18, Grey); }
 	s.Box({-DEEP + 1.0, 5.6, 7.4}, {-DEEP + 1.9, 6.5, 10.7}, TintBrick.Times(.95), .02); s.Box({-DEEP + .9, 5.5, 10.6}, {-DEEP + 2.0, 6.6, 10.85}, Limestone, .03); for (double y : {5.85, 6.25}) s.Lathe({-DEEP + 1.45, y, 10.84}, {{.15, 0}, {.12, .45}, {.09, .45}, {.09, .3}, {0, .3}}, 12, colour::Clay);
-	/* Inside. */
-	for (int i = 0; i < 4; i++) { const double x = -2.0 - i * 3.3; s.Box({x - .11, -HALF + .39, WALL - .42}, {x + .11, HALF - .39, WALL - .16}, Made(Surface::Metal, 0x4E7D74, .5), .02); if (i < 3) for (double y : {-2.9, 2.9}) { const double q = x - 1.65; s.Bar({q, y, 5.85}, {q, y, 7.6}, .015, .015, 6, Black); s.Lathe({q, y, 5.62}, {{.32, 0}, {.30, .05}, {.07, .22}, {.05, .30}, {0, .30}}, 16, Made(Surface::Metal, 0x3E6B5C, .5)); s.Blob({q, y, 5.63}, {.13, .13, .10}, 12, Light); } }
-	for (double k : {1.0, -1.0}) { s.Box({-10.8, k * 7.65 - .42, .86}, {-6.8, k * 7.65 + .42, .95}, Pine, .015); for (double x : {-10.6, -7.0}) s.Box({x - .06, k * 7.65 - .36, .03}, {x + .06, k * 7.65 + .36, .86}, Pine.Times(.7), .01); s.Box({-10.6, k * 8.12 - .05, 1.5}, {-7.0, k * 8.12 + .05, 2.6}, Made(Surface::Wood, 0xD8B47C, .8), .01); for (int i = 0; i < 9; i++) { const double x = -10.35 + i * .38; s.Beam({x, k * 8.05, 2.4}, {x, k * 8.05, 1.75 + .08 * (i % 4)}, {1, 0, 0}, .05 + .03 * (i % 3), .03, i % 3 ? Steel : Red, .005); } }
-	s.Box({-8.9, 7.35, .95}, {-8.5, 7.75, 1.2}, Red, .03); s.Box({-9.9, -7.9, .95}, {-9.3, -7.4, 1.25}, Made(Surface::Metal, 0x3E6E93, .5), .02);
-	for (int i = 0; i < 4; i++) for (int k = 0; k < 2; k++) Tyre(s, {-12.4, 7.4 - k * 1.05, .03 + i * .27}, .48, .26);
-	for (int i = 0; i < 3; i++) s.Lathe({-12.6 + (i % 2) * .15, -5.4 - i * .72, .03}, {{.28, 0}, {.30, .02}, {.30, .30}, {.315, .32}, {.30, .34}, {.30, .58}, {.315, .60}, {.30, .62}, {.30, .86}, {.27, .88}, {0, .86}}, 20, i == 1 ? Red : Made(Surface::Metal, 0x3E6E93, .5));
+	HallInside(s, r);
 }
 
 /** Both sides of the front, with the beam over the door. `glazed`: windows in the left part, and a small door in the right one. */
@@ -129,6 +135,215 @@ void TramFront(Shape &s)
 	for (int i = 0; i < 27; i++) s.Box({-.02, -7.95 + i * .59, 6.28}, {.045, -7.40 + i * .59, 6.56}, Vary(Made(Surface::Tile, 0x3F8A73, .35), r, .12), .012);
 	for (double k : {1.0, -1.0}) { const Placed q(s, FaceForward(s.at.Moved({.0, k * 5.6, 7.35}))); s.Lathe({0, 0, 0}, {{.62, 0}, {.62, .10}, {.46, .10}, {.46, .05}}, 26, Limestone); s.Lathe({0, 0, .02}, {{.47, 0}, {.47, .03}, {0, .03}}, 26, Glass); s.Box({-.46, -.025, .045}, {.46, .025, .08}, White, .005); s.Box({-.025, -.46, .046}, {.025, .46, .081}, White, .005); }
 	Clock(s, {.02, 0, 9.85}, .62);
+}
+/* ---- Halls of other times and worlds. The walls get a coat, and the roof is a piece of its own. ---- */
+
+enum class Coating : uint8_t { Wood, Log, Clay, Steel, Toy };
+const Paint Boards = Made(Surface::Wood, 0xFFFFFF, .75, true), Mud = Made(Surface::Plaster, 0xFFFFFF, .95, true), Beams = Made(Surface::Wood, 0x7A5236, .8), Plinth = Made(Surface::Stone, 0xBCAF9B, .92), Concrete = Made(Surface::Stone, 0xC9C2B4, .9);
+constexpr double ARCH_RISE = 2.7;
+double ArchTop(double y) { const double u = std::min(1.0, std::abs(y) / HALF); return WALL + ARCH_RISE * (1 - u * u); }
+double PitchTop(double y) { return WALL + (RIDGE - WALL) * (1 - std::abs(y) / HALF); }
+double Out(Coating c) { return c == Coating::Log ? .10 : c == Coating::Toy ? .04 : c == Coating::Clay ? .0 : .035; }
+const Paint &Stuff(Coating c) { return c == Coating::Wood || c == Coating::Log ? Boards : c == Coating::Clay ? Mud : Tint; }
+
+/** What covers a wall that looks along x, from z0 up to `top`. */
+void Coated(Shape &s, Coating c, double y0, double y1, double z0, const SafeFunction<double(double)> &top, Random &r)
+{
+	if (c == Coating::Clay) return;
+	if (c == Coating::Steel) { Ribs(s, y0, y1, z0, top, Tint); return; }
+	if (c == Coating::Wood) {
+		const int n = std::max(1, static_cast<int>(std::lround((y1 - y0) / .27)));
+		const double w = (y1 - y0) / n;
+		for (int i = 0; i < n; i++) {
+			const double a = y0 + i * w + .006, b = y0 + (i + 1) * w - .006, za = top(a) - .02, zb = top(b) - .02;
+			if (std::min(za, zb) - z0 < .05) continue;
+			const V3 o[] = {{0, a, z0}, {0, b, z0}, {0, b, zb}, {0, a, za}};
+			s.Plate(o, -.02, .035 + r.Around(.006), Vary(Boards, r, .10));
+			if (i > 0) s.Box({.02, a - .03, z0}, {.065, a + .02, za}, Vary(Boards.Times(.9), r, .06), .005);
+		}
+		return;
+	}
+	const double high = c == Coating::Log ? .30 : .92;
+	double most = 0; for (int i = 0; i <= 40; i++) most = std::max(most, top(y0 + (y1 - y0) * i / 40));
+	const int rows = static_cast<int>((most - z0) / high + .5);
+	const double tall = (most - z0) / std::max(1, rows);
+	for (int row = 0; row < rows; row++) {
+		const double z = z0 + row * tall, need = z + tall * (c == Coating::Toy ? .97 : .55);
+		/* The part of the row that lies below the edge. */
+		double a = y0, b = y1;
+		while (a < b && top(a) < need) a += .05;
+		while (b > a && top(b) < need) b -= .05;
+		if (b - a < .25) continue;
+		if (c == Coating::Log) { s.Bar({.0, a, z + tall / 2}, {.0, b, z + tall / 2}, tall * .52, tall * .52, 10, Vary(Boards, r, .12), true); continue; }
+		const int n = std::max(1, static_cast<int>(std::lround((b - a) / 1.05)));
+		for (int i = 0; i < n; i++) s.Box({-.02, a + (b - a) * i / n + .012, z + .012}, {.055, a + (b - a) * (i + 1) / n - .012, z + tall - .012}, Vary(Tint.Times((row + i) % 2 ? 1.0 : .84), r, .03), .03);
+	}
+}
+/** The window that goes with it. */
+void PaneOf(Shape &s, Coating c, V3 at, double wide, double high)
+{
+	at.x += Out(c);
+	if (c == Coating::Wood || c == Coating::Log) {
+		Pane(s, at, wide, high, 3, 3);
+		for (double k : {-1.0, 1.0}) { s.Box(at + V3{.0, k > 0 ? wide / 2 + .10 : -wide / 2 - .55, -.05}, at + V3{.10, k > 0 ? wide / 2 + .55 : -wide / 2 - .10, high + .05}, Beams.Times(1.3), .012); for (double z : {.25, high - .25}) s.Box(at + V3{.09, k > 0 ? wide / 2 + .13 : -wide / 2 - .52, z - .06}, at + V3{.125, k > 0 ? wide / 2 + .52 : -wide / 2 - .13, z + .06}, Beams.Times(1.6), .008); }
+		return;
+	}
+	if (c == Coating::Clay) {
+		/* Narrow ones with a round top and a lattice. */
+		for (double k : {-1.0, 1.0}) {
+			const V3 q = at + V3{0, k * wide * .27, 0}; const double h = wide * .19;
+			s.Box(q + V3{-.05, -h, 0}, q + V3{.02, h, high - h}, Glass, .004); s.Bar(q + V3{-.05, 0, high - h}, q + V3{.02, 0, high - h}, h, h, 24, Glass);
+			const Paint wood = Made(Surface::Wood, 0x3E8FA6, .65);
+			for (int i = 1; i < 4; i++) { const double y = -h + 2 * h * i / 4; s.Box(q + V3{.015, y - .02, 0}, q + V3{.05, y + .02, high - h * .7}, wood, .004); }
+			for (int i = 1; i < 5; i++) { const double z = (high - h) * i / 5; s.Box(q + V3{.014, -h, z - .02}, q + V3{.048, h, z + .02}, wood, .004); }
+			s.Box(q + V3{-.05, -h - .12, -.16}, q + V3{.16, h + .12, -.02}, Mud.Times(1.05), .03);
+		}
+		return;
+	}
+	if (c == Coating::Toy) {
+		const double q = std::min(wide, high) / 2; at.z += high / 2;
+		s.Bar(at + V3{-.02, 0, 0}, at + V3{.09, 0, 0}, q + .16, q + .13, 30, Made(Surface::Plain, 0xF7F3E8, .4)); s.Bar(at + V3{.08, 0, 0}, at + V3{.105, 0, 0}, q, q, 28, Glass);
+		s.Box(at + V3{.09, -.05, -q}, at + V3{.13, .05, q}, White, .01); s.Box(at + V3{.09, -q, -.05}, at + V3{.13, q, .05}, White, .01);
+		return;
+	}
+	Pane(s, at, wide + .8, high, 4, 2);
+}
+
+/** The long walls and the back. */
+void HallOf(Shape &s, Coating c)
+{
+	Random r(9970 + static_cast<int>(c));
+	const Paint stuff = Stuff(c), foot = c == Coating::Steel ? Concrete : c == Coating::Clay ? Mud.Times(.82) : Plinth;
+	const double out = Out(c);
+	auto level = [](double) { return WALL; };
+	const SafeFunction<double(double)> end = c == Coating::Clay ? SafeFunction<double(double)>([](double) { return WALL + .7; }) : c == Coating::Steel || c == Coating::Toy ? SafeFunction<double(double)>(ArchTop) : SafeFunction<double(double)>(PitchTop);
+	for (double k : {1.0, -1.0}) {
+		const Placed p(s, s.at.Moved({-DEEP / 2 - .2, k * HALF, 0}).Turned(k * Pi / 2));
+		constexpr double L = DEEP / 2 - .2;
+		s.Box({-.38, -L, 0}, {0, L, c == Coating::Clay ? WALL + .7 : WALL}, stuff.Times(c == Coating::Clay ? 1.0 : .7), c == Coating::Clay ? .06 : .01);
+		s.Box({-.2, -L, 0}, {out + .08, L, .6}, foot, .03);
+		Coated(s, c, -L, L, .6, level, r);
+		for (double y : {-L * .64, 0.0, L * .64}) PaneOf(s, c, {0, y, 1.9}, 2.0, 2.4);
+		if (c == Coating::Wood || c == Coating::Toy) for (double y : {-L + .12, -L * .32, L * .32, L - .12}) s.Box({-.2, y - .13, .55}, {out + .09, y + .13, WALL}, c == Coating::Wood ? Beams : White, .02);
+		if (c == Coating::Log) for (double y : {-L + .15, L - .15}) for (int i = 0; i < 20; i++) s.Bar({-.1, y, .75 + i * .30}, {.42, y, .75 + i * .30}, .15, .15, 10, Vary(Boards, r, .1));
+		if (c == Coating::Clay) { for (int i = 0; i < 14; i++) { const double y = -L + .45 + i * (2 * L - .9) / 13; s.Bar({-.1, y, WALL - .25}, {.32 + r.Around(.05), y, WALL - .25}, .08, .07, 10, Vary(Beams, r, .1)); } for (double y : {-L * .32, L * .32}) s.Beam({.22, y, 0}, {.02, y, 5.2}, {0, 1, 0}, .7, .55, Mud.Times(.97), .06); }
+		if (c == Coating::Steel) { s.Box({-.05, -L, WALL - .2}, {.24, L, WALL}, White, .02); for (double y : {-L + .4, L - .4}) s.Bar({.16, y, .1}, {.16, y, WALL - .15}, .06, .06, 10, White); }
+	}
+	{
+		const Placed p(s, s.at.Moved({-DEEP, 0, 0}).Turned(Pi));
+		for (int i = -12; i < 12; i++) { const double a = HALF * i / 12, b = HALF * (i + 1) / 12; const V3 o[] = {{0, a, 0}, {0, b, 0}, {0, b, end(b)}, {0, a, end(a)}}; s.Plate(o, -.40, 0, stuff.Times(c == Coating::Clay ? 1.0 : .7)); }
+		s.Box({-.2, -HALF, 0}, {out + .08, HALF, .6}, foot, .03);
+		Coated(s, c, -HALF, HALF, .6, end, r);
+		for (double y : {-5.6, 0.0, 5.6}) PaneOf(s, c, {0, y, 2.6}, 1.9, 1.9);
+	}
+	if (c == Coating::Clay) {
+		/* Flat, with a dome that lets light in, jars and a tank. */
+		s.Box({-DEEP + .2, -HALF + .2, WALL}, {-.2, HALF - .2, WALL + .22}, Mud.Times(.9), .01);
+		s.Lathe({-DEEP * .55, 0, WALL + .2}, {{2.3, 0}, {2.3, .5}, {2.15, .58}, {2.05, 1.1}, {1.7, 1.75}, {1.1, 2.2}, {.5, 2.42}, {0, 2.48}}, 36, Made(Surface::Plaster, 0xF4EBD6, .85));
+		s.Lathe({-DEEP * .55, 0, WALL + 2.6}, {{.12, 0}, {.06, .1}, {.11, .22}, {.03, .34}, {0, .6}}, 12, Brass);
+		for (int i = 0; i < 10; i++) { const Placed p(s, s.at.Moved({-DEEP * .55, 0, 0}).Turned(i * Pi / 5)); s.Box({2.28, -.14, WALL + .28}, {2.32, .14, WALL + .62}, Glass, .02); }
+		for (int i = 0; i < 3; i++) s.Lathe({-3.0 - i * .8, 6.6 + r.Around(.3), WALL + .2}, {{.16, 0}, {.30, .25}, {.32, .45}, {.18, .72}, {.21, .80}, {.14, .8}}, 16, Vary(Made(Surface::Tile, 0xB9683F, .8), r, .1));
+	}
+	HallInside(s, r);
+}
+
+/** The front around the door. */
+void FrontOf(Shape &s, Coating c)
+{
+	Random r(9980 + static_cast<int>(c));
+	const Paint stuff = Stuff(c), foot = c == Coating::Steel ? Concrete : c == Coating::Clay ? Mud.Times(.82) : Plinth, core = stuff.Times(c == Coating::Clay ? 1.0 : .7);
+	const double out = Out(c);
+	SafeFunction<double(double)> top;
+	if (c == Coating::Clay) top = [](double y) { const double u = std::abs(y); return u < 4.2 ? WALL + 1.0 + 1.75 * std::pow(std::cos(u / 4.2 * Pi / 2), .6) : WALL + 1.0; };
+	else if (c == Coating::Steel || c == Coating::Toy) top = [](double y) { return ArchTop(y) + .18; };
+	else top = [](double y) { return PitchTop(y) + .02; };
+	auto plate = [&](double a, double b, double z) { const V3 o[] = {{0, a, z}, {0, b, z}, {0, b, top(b)}, {0, a, top(a)}}; s.Plate(o, -.40, 0, core); };
+	constexpr int N = 14;
+	for (int i = -N; i < N; i++) { const double a = (DOOR + .001) * i / N, b = (DOOR + .001) * (i + 1) / N; plate(a, b, DOOR_HIGH); }
+	for (double k : {1.0, -1.0}) for (int i = 0; i < N; i++) { const double a = DOOR + (HALF - DOOR) * i / N, b = DOOR + (HALF - DOOR) * (i + 1) / N; if (k > 0) plate(a, b, 0); else plate(-b, -a, 0); }
+	for (double k : {1.0, -1.0}) {
+		const double y0 = std::min(k * DOOR, k * HALF), y1 = std::max(k * DOOR, k * HALF);
+		s.Box({-.2, k > 0 ? y0 : y0, 0}, {out + .08, y1, .6}, foot, .03);
+		Coated(s, c, y0, y1, .6, [&](double y) { return c == Coating::Log ? DOOR_HIGH + .5 : std::min(top(y), DOOR_HIGH + .5); }, r);
+		/* Posts beside the door, and iron that keeps wheels away. */
+		const Paint post = c == Coating::Wood || c == Coating::Log ? Beams : c == Coating::Clay ? Mud.Times(1.05) : White;
+		s.Box({-.42, k > 0 ? DOOR : -DOOR - .42, 0}, {out + .13, k > 0 ? DOOR + .42 : -DOOR, DOOR_HIGH + .1}, post, c == Coating::Clay ? .07 : .02);
+		if (c == Coating::Toy) for (int i = 0; i < 6; i++) s.Box({out + .10, k > 0 ? DOOR + .02 : -DOOR - .40, .1 + i * .92}, {out + .16, k > 0 ? DOOR + .40 : -DOOR - .02, .56 + i * .92}, Made(Surface::Plain, 0xF25C54, .4), .02);
+		if (c == Coating::Clay) for (int i = 0; i < 18; i++) s.Box({out + .10, k > 0 ? DOOR + .06 : -DOOR - .36, .72 + i * .27}, {out + .155, k > 0 ? DOOR + .36 : -DOOR - .06, .97 + i * .27}, Vary(Made(Surface::Tile, i % 3 == 0 ? 0xF1E3C2 : i % 3 == 1 ? 0x2F7F92 : 0x3FA08C, .4), r, .08), .008);
+		s.Lathe({.42, k * (DOOR + .12), 0}, {{.17, 0}, {.16, .7}, {.12, .85}, {0, .92}}, 16, Black); s.Lathe({.42, k * (DOOR + .12), .35}, {{.17, 0}, {.175, .01}, {.172, .15}, {.165, .16}}, 16, Yellow);
+	}
+	Coated(s, c, -HALF, HALF, DOOR_HIGH + .5, top, r);
+	/* The beam above the door. */
+	const Paint beam = c == Coating::Wood || c == Coating::Log ? Beams : c == Coating::Clay ? Made(Surface::Wood, 0x7A5236, .85) : c == Coating::Toy ? Made(Surface::Plain, 0xFFD166, .4) : White;
+	s.Box({-.42, -DOOR - .65, DOOR_HIGH}, {out + .16, DOOR + .65, DOOR_HIGH + .5}, beam, .03);
+	PaneOf(s, c, {0, 6.25, 1.5}, 1.8, 2.1);
+	PaneOf(s, c, {0, -7.35, 1.6}, 1.0, 1.9);
+	/* A door for people, with a small roof. */
+	{ const double x = out; s.Box({-.05, -5.80, .10}, {x + .09, -4.60, 2.55}, White, .02); s.Box({x + .05, -5.70, .12}, {x + .13, -4.70, 2.42}, Teal, .012); s.Box({x + .12, -5.50, 1.35}, {x + .14, -4.90, 2.15}, Glass, .006); s.Beam({.02, -5.2, 2.98}, {.95, -5.2, 2.78}, {0, 1, 0}, 1.6, .06, c == Coating::Clay || c == Coating::Log || c == Coating::Wood ? Beams : Teal, .01); }
+	if (c == Coating::Wood || c == Coating::Log) {
+		for (double k : {1.0, -1.0}) {
+			const V3 a{.52, k * (HALF + .55), PitchTop(HALF + .55) - .06}, b{.52, 0, RIDGE + .12};
+			s.Beam(a, b, {1, 0, 0}, .09, .36, Made(Surface::Wood, 0xF2EAD8, .7), .015);
+			for (int i = 0; i < 4; i++) { const double y = k * (1.0 + i * 2.1); s.Beam({-.1, y, PitchTop(y) - .22}, {.50, y, PitchTop(y) - .22}, {0, 1, 0}, .14, .18, Beams, .012); }
+			s.Beam({out + .08, k * 6.6, WALL + .35}, {out + .08, k * 1.9, WALL + 2.35}, {1, 0, 0}, .08, .16, Beams, .012);
+		}
+		s.Beam({.52, 0, RIDGE - .7}, {.52, 0, RIDGE + .95}, {1, 0, 0}, .09, .12, Made(Surface::Wood, 0xF2EAD8, .7), .015);
+	}
+	if (c == Coating::Clay) {
+		for (int i = 0; i < 25; i++) { const double y = -8.2 + i * 16.4 / 24; if (std::abs(y) > DOOR + .7) s.Bar({-.1, y, WALL - .25}, {.32 + r.Around(.05), y, WALL - .25}, .08, .07, 10, Vary(Beams, r, .1)); }
+		for (double k : {1.0, -1.0}) { s.Lathe({-.2, k * (HALF - .32), WALL + .98}, {{.32, 0}, {.32, .10}, {.17, .20}, {.27, .48}, {.13, .74}, {0, .82}}, 18, Mud.Times(1.04)); }
+		for (int i = 0; i < 30; i++) s.Box({-.02, -4.2 + i * .28 + .01, WALL + .02 - .30}, {.05, -4.2 + (i + 1) * .28 - .01, WALL - .02}, Vary(Made(Surface::Tile, i % 2 ? 0x2F7F92 : 0xF1E3C2, .4), r, .08), .008);
+	}
+	if (c == Coating::Steel || c == Coating::Toy) {
+		/* The edge of the round roof. */
+		constexpr int M = 20;
+		for (int i = -M; i < M; i++) {
+			const double a = HALF * i / M, b = HALF * (i + 1) / M;
+			const Paint p = c == Coating::Toy ? Made(Surface::Plain, (i & 3) < 2 ? 0xF25C54 : 0xF7F3E8, .4) : White;
+			s.Beam({-.10, a, ArchTop(a) + .16}, {-.10, b, ArchTop(b) + .16}, {1, 0, 0}, c == Coating::Toy ? .62 : .50, c == Coating::Toy ? .36 : .24, p, .015);
+		}
+		if (c == Coating::Toy) for (double k : {1.0, -1.0, 0.0}) s.Blob({-.1, k * (HALF - .05), ArchTop(k * HALF) + (k == 0 ? .75 : .55)}, k == 0 ? V3{.55, .55, .55} : V3{.42, .42, .42}, 22, Made(Surface::Plain, k == 0 ? 0xF25C54 : k > 0 ? 0xFFD166 : 0x4CC9C0, .35));
+		else { for (int i = 0; i < 8; i++) { const double y = -6.6 + i * 1.65; if (std::abs(y + .82) < 1.2) continue; const double z = 6.45; s.Box({.0, y + .06, z}, {.09, y + 1.59, z + std::min(.95, ArchTop(std::max(std::abs(y), std::abs(y + 1.65))) - z - .15)}, Glass, .006); } s.Box({.05, -1.6, DOOR_HIGH + .06}, {.5, 1.6, DOOR_HIGH + .44}, Grey, .03); }
+	}
+}
+
+/** Roofs over them: shingles or thatch on both sides of a ridge, or a round one of steel. */
+void HallRoof(Shape &s, int which)
+{
+	Random r(9990 + which);
+	if (which < 2) {
+		const double slope = (RIDGE - WALL) / HALF, over = which == 1 ? .48 : .55, x0 = .45, x1 = -DEEP - .55, low = WALL - over * slope + .10;
+		for (double k : {1.0, -1.0}) {
+			const V3 a{k > 0 ? x0 : x1, k * (HALF + over), low}, b{k > 0 ? x1 : x0, a.y, low}, c{b.x, 0, RIDGE + .10}, d{a.x, 0, RIDGE + .10};
+			s.Beam({(x0 + x1) / 2, k * (HALF + over - .08), low - .02}, {(x0 + x1) / 2, k * .02, RIDGE - .0}, {1, 0, 0}, x0 - x1 - .1, .08, Pine, .01);
+			if (which == 1) Thatch(s, a, b, d, r); else ClimePlane(s, a, b, c, d, false, Cover::Slate, r);
+			for (int i = 0; i < 9; i++) { const double x = -.6 - i * 1.6; s.Beam({x, k * (HALF - .1), WALL - .12}, {x, k * (HALF + over - .1), low - .14}, {0, 1, 0}, .10, .14, Beams, .012); }
+		}
+		if (which == 0) { ClimeRidge(s, {x1, 0, RIDGE + .10}, {x0, 0, RIDGE + .10}, false, Cover::Slate, r); for (double x : {-4.6, -9.4}) { s.Box({x - .55, -.55, RIDGE - .3}, {x + .55, .55, RIDGE + .75}, Beams.Times(1.2), .02); for (double k : {1.0, -1.0}) { for (int i = 0; i < 3; i++) s.Beam({x, k * .57, RIDGE + .2 + i * .18}, {x, k * .64, RIDGE + .14 + i * .18}, {1, 0, 0}, .9, .03, Pine, .005); s.Beam({x, k * .78, RIDGE + .70}, {x, 0, RIDGE + 1.15}, {1, 0, 0}, 1.4, .08, Boards.Times(.6), .01); } } }
+		else {
+			s.Bar({x1, 0, RIDGE + .26}, {x0, 0, RIDGE + .26}, .32, .32, 14, Made(Surface::Cloth, 0xB8924F, .95), true);
+			for (int i = 0; i < 12; i++) for (double k : {1.0, -1.0}) { const double x = -.2 - i * 1.2; s.Beam({x + k * .06, k * -.26, RIDGE + .80}, {x + k * .06, k * .85, RIDGE - .02}, {1, 0, 0}, .07, .07, Beams, .01); }
+			for (int i = 0; i < 420; i++) { const double x = r.In(x1 + .03, x0 - .03), t = r.In(.3, Pi - .3); Leaf(s, {x, .31 * std::cos(t), RIDGE + .26 + .31 * std::sin(t)}, Norm({r.Around(.3), std::cos(t) * 1.2, -.9}), {0, std::cos(t), std::sin(t)}, r.In(.24, .42), .05, Vary(Made(Surface::Leaf, 0xC9A25C, .95), r, .12)); }
+		}
+		return;
+	}
+	/* Round sheets with ribs, and strips that let light in. */
+	constexpr int N = 24;
+	constexpr double OVER = .28, X0 = -.30, X1 = -DEEP - .30;
+	const Paint clear = Made(Surface::Glass, 0xC9DAD8, .3);
+	const int sheets = 45;
+	const double w = (X0 - X1) / sheets;
+	auto at = [&](double x, int i, double up) { const double y = (HALF + OVER) * i / N, u = y / HALF; return V3{x, y, WALL + .06 + ARCH_RISE * (1 - u * u) + up}; };
+	for (int k = 0; k < sheets; k++) {
+		const double x = X1 + k * w, xs[] = {x, x + w * .55, x + w * .65, x + w * .9, x + w}, up[] = {0, 0, .055, .055, 0};
+		for (int q = 0; q < 4; q++) for (int i = -N; i < N; i++) {
+			const bool light = k % 15 >= 6 && k % 15 < 9 && std::abs(i + .5) > 4 && std::abs(i + .5) < 13;
+			const V3 a = at(xs[q], i, up[q]), b = at(xs[q + 1], i, up[q + 1]), c = at(xs[q + 1], i + 1, up[q + 1]), d = at(xs[q], i + 1, up[q]);
+			s.Quad(a, b, c, d, light ? clear : Tint);
+		}
+	}
+	for (int i = -N; i < N; i++) { const V3 a = at(X0, i, -.02), b = at(X0, i + 1, -.02), y{X1 - X0, 0, 0}; s.Quad(a, a + y, b + y, b, White.Times(.8)); s.Beam(at(X1 - .02, i, .0), at(X1 - .02, i + 1, .0), {1, 0, 0}, .30, .20, White, .012); }
+	for (double x : {-3.6, -7.0, -10.4}) s.Lathe({x, 0, WALL + ARCH_RISE}, {{.34, 0}, {.34, .42}, {.52, .50}, {.55, .72}, {.40, .92}, {.12, 1.0}, {0, 1.0}}, 20, Grey);
 }
 void DepotLeaf(Shape &s)
 {
@@ -415,6 +630,9 @@ void MakeRoadside(Shape &s, int index)
 		case piece::ROAD_DEPOT_HALL: Hall(s); break;
 		case piece::ROAD_DEPOT_FRONT: BusFront(s); break;
 		case piece::TRAM_DEPOT_FRONT: TramFront(s); break;
+		case piece::ROAD_HALL_WOOD: case piece::ROAD_HALL_LOG: case piece::ROAD_HALL_CLAY: case piece::ROAD_HALL_STEEL: case piece::ROAD_HALL_TOY: HallOf(s, static_cast<Coating>(index - piece::ROAD_HALL_WOOD)); break;
+		case piece::ROAD_ROOF_SHINGLE: case piece::ROAD_ROOF_THATCH: case piece::ROAD_ROOF_ARCH: HallRoof(s, index - piece::ROAD_ROOF_SHINGLE); break;
+		case piece::ROAD_FRONT_WOOD: case piece::ROAD_FRONT_LOG: case piece::ROAD_FRONT_CLAY: case piece::ROAD_FRONT_STEEL: case piece::ROAD_FRONT_TOY: FrontOf(s, static_cast<Coating>(index - piece::ROAD_FRONT_WOOD)); break;
 		case piece::ROAD_DEPOT_LEAF: DepotLeaf(s); break;
 		case piece::ROAD_DEPOT_GROUND: DepotGround(s, false); break;
 		case piece::TRAM_DEPOT_GROUND: DepotGround(s, true); break;

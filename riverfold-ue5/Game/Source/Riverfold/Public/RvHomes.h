@@ -69,6 +69,7 @@ rv::art::PlatformSite RvPlatformOf(const rv::Terrain& Land, const rv::Slab& S, r
 bool RvVaried();
 /** The climate for the models, and whether a place in the south is a desert and not a jungle. */
 rv::art::Clime RvClimeOf(const rv::MapPlan* Map);
+bool RvDepotLooks(); ///< -RvNoDepotLooks: all depots of bricks.
 bool RvDryAt(const rv::Terrain& Land, rv::Vec2 P);
 /** A building of a town as the models want it, without what depends on its neighbours. */
 rv::art::TownArt RvTownArt(const rv::Terrain& Land, const rv::Network& Net, const rv::Building& B);

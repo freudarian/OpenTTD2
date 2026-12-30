@@ -11,10 +11,16 @@ struct RoadDepotArt {
 	bool tram = false;
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
+	int year = 1950;
+	Clime clime = Clime::Mild;
+	bool dry = true;           ///< Only for Hot: false where jungle grows.
+	bool varied = false;       ///< Follow the year and the world. Otherwise it is of bricks.
 };
 constexpr double ROAD_DEPOT_WALL = 2.2; ///< From the gate to the wall with the door.
 constexpr double ROAD_DEPOT_DOOR = 7.0; ///< Width of the door: the longest tram swings out this far in the bend. It is 5.5 m high.
 /** 18 m wide and 16 m deep. The frame is that of the gate: its place rv::Yard::p, x is rv::Yard::in, y to the left of that. z = 0 is level ground. */
+/** Depots for trains and for buses in every look: in rows along x, those of buses in front. `which` 0 to 6 is a DepotLook, -1 all. */
+std::vector<Placement> SampleDepots(int which, Shape &body);
 WorksLook BuildRoadDepot(const RoadDepotArt &depot, const Frame &gate);
 /** Two leaves that slide to the sides, inside. `open` goes from 0 to 1. */
 void PoseRoadDepotDoor(const RoadDepotArt &depot, const Frame &gate, double open, std::vector<Placement> &out);

@@ -2316,12 +2316,13 @@ void ARvWorld::UpdateYear()
 	Season Now;
 	if (!bSummer && Moment && Moment->Map && Moment->Map->Choices().climate != Climate::Toy) Now = SeasonOf(Held >= 0 ? Held : Moment->Date.day_of_year, Moment->Map->Choices().climate);
 	Year = Now;
-	static double Shown[3] = {-1, -1, -1};
-	const double Wanted[3] = {Now.autumn, Now.bloom, 1 - Now.leaves};
-	const TCHAR* Names[3] = {TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare")};
-	for (int32 k = 0; k < 3; k++) if (FMath::Abs(Shown[k] - Wanted[k]) > 0.004 && SkyValues)
+	/* The last one is for grass and fields: fresh in spring and dull from autumn to spring. -RvNoGrassYear leaves them as in summer. */
+	static const bool bGrass = !FParse::Param(FCommandLine::Get(), TEXT("RvNoGrassYear"));
+	const double Wanted[4] = {Now.autumn, Now.bloom, 1 - Now.leaves, bGrass ? Now.bloom * 0.9 - FMath::Max(Now.autumn * 0.55, 1 - Now.leaves) : 0};
+	const TCHAR* Names[4] = {TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass")};
+	for (int32 k = 0; k < 4; k++) if (FMath::Abs(ShownYear[k] - Wanted[k]) > 0.004 && SkyValues)
 	{
-		Shown[k] = Wanted[k];
+		ShownYear[k] = Wanted[k];
 		UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, Names[k], float(Wanted[k]));
 	}
 }

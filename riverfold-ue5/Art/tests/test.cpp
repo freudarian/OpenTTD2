@@ -498,15 +498,20 @@ static void Line()
 	for (const Placement &p : BuildGantry({0, -2.6, 0}, {0, 9.4, -.8})) Corners(p, [&](V3 q) { CHECK(q.z > 5.5 || q.y < -1.9 || q.y > 8.7, "a gantry stands in the way"); });
 
 	/* A depot leaves room for trains and for its open doors. */
-	for (int tracks : {1, 2, 5}) {
+	std::set<DepotLook> looks;
+	for (int k = 0; k < 43; k++) {
 		DepotArt depot;
+		const int tracks = k < 3 ? std::array{1, 2, 5}[k] : 1 + k % 2;
+		if (k >= 3) { depot.varied = true; depot.seed = k; depot.year = 1890 + k % 5 * 32; depot.clime = static_cast<Clime>(k / 5 % 4); depot.dry = k % 3 != 0; looks.insert(DepotLookOf(depot.year, depot.clime, depot.dry, depot.seed)); }
 		depot.tracks = tracks;
 		std::vector<Placement> all = BuildDepot(depot, {}).still;
 		for (int t = 0; t < tracks; t++) PoseDoors(depot, {}, t, 1, all);
 		int hit = 0;
 		for (const Placement &p : all) Corners(p, [&](V3 q) { for (int t = 0; t < tracks; t++) if (std::abs(q.y - t * DEPOT_TRACK) < 1.75 && q.z > .05 && q.z < 4.2 && q.x > -depot.length + .6) hit++; });
-		CHECK(hit == 0, "%d corners of a depot with %d tracks are in the way", hit, tracks);
+		CHECK(hit == 0, "%d corners of a depot with %d tracks are in the way (case %d)", hit, tracks, k);
 	}
+	CHECK(looks.size() == static_cast<size_t>(DepotLook::End), "%zu looks of depots", looks.size());
+	for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) for (int seed = 0; seed < 9; seed++) { int changes = 0; for (int year = 1850; year < 2100; year++) changes += DepotLookOf(year, clime, true, seed) != DepotLookOf(year + 1, clime, true, seed); CHECK(changes <= 2, "a depot changes %d times", changes); }
 
 	/* Level crossings at every angle that the rules allow, for one to three tracks. */
 	for (int angle = 35; angle <= 145; angle += 5) for (int tracks = 1; tracks <= 3; tracks++) {
@@ -706,8 +711,8 @@ static void Roadside()
 {
 	const Frame gate = Frame{{40, 30, 5}}.Turned(.7);
 	auto inside = [](const Frame &f, V3 q) { const V3 d = q - f.o; return V3{Dot(d, f.x), Dot(d, f.y), Dot(d, f.z)}; };
-	for (int k = 0; k < 8; k++) {
-		RoadDepotArt d; d.tram = k % 2; d.seed = k;
+	for (int k = 0; k < 40; k++) {
+		RoadDepotArt d; d.tram = k % 2; d.seed = k; if (k >= 8) { d.varied = true; d.year = 1890 + k % 5 * 32; d.clime = static_cast<Clime>(k / 5 % 4); d.dry = k % 3 != 0; }
 		std::vector<Placement> all = BuildRoadDepot(d, gate).still;
 		PoseRoadDepotDoor(d, gate, 1, all);
 		for (const Placement &p : all) Corners(p, [&](V3 at) {
@@ -1618,6 +1623,19 @@ void South()
 			if (p.piece == piece::HUT_THATCH || p.piece == piece::HUT_TIN) { const double half = 4 * (std::abs(p.frame.x.y) > .5 ? p.stretch.x : p.stretch.y); CHECK((!a.right || p.frame.o.y + half < a.width / 2 + .01) && (!a.left || p.frame.o.y - half > -a.width / 2 - .01), "A roof hangs over the neighbour"); }
 		}
 		CHECK(below == 1 && roofs == 1 && hut.still.size() < 420, "a house of the rainforest has %d doors, %d roofs and %zu pieces", below, roofs, hut.still.size());
+	}
+	for (int kind = 0; kind < static_cast<int>(Town::End); kind++) for (int seed = 0; seed < 16; seed++) {
+		/* Public buildings: on their plot at every size, with a way in, and not too many parts. */
+		TownArt a; a.kind = static_cast<Town>(kind); if (!HasSouthHall(a.kind)) continue;
+		a.clime = Clime::Hot; a.halls = true; a.dry = seed % 2; a.seed = seed; a.width = 7 + seed * 1.8; a.depth = 8 + seed % 6 * 3; a.floors = 1 + seed % 3; a.front = seed % 3 ? 3 : 0; a.year = 1870 + seed * 9;
+		const TownLook look = BuildTown(a);
+		int doors = 0;
+		for (const Placement &p : look.still) {
+			doors += (p.piece == piece::HUT_DOOR || p.piece == piece::ADOBE_DOOR || p.piece == piece::ADOBE_GATE || p.piece == piece::WOOD_GATE) && p.frame.o.z < 1;
+			if ((p.piece >= piece::HUT_BLANK && p.piece <= piece::HUT_DECK_OPEN) || (p.piece >= piece::ADOBE_BLANK && p.piece <= piece::ADOBE_DOME)) CHECK(std::abs(p.frame.o.x) < a.depth / 2 + .01 && std::abs(p.frame.o.y) < a.width / 2 + .01, "%s of public building %d leaves its plot of %.0f x %.0f", PieceAt(p.piece).name.c_str(), kind, a.width, a.depth);
+			CHECK(p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0 && p.scale > 0, "%s has no size", PieceAt(p.piece).name.c_str());
+		}
+		CHECK((doors >= 1 || a.kind == Town::MarketHall) && look.still.size() < 900, "public building %d has %d doors and %zu pieces", kind, doors, look.still.size());
 	}
 	for (int i = 0; i < 400; i++) {
 		PatchArt p; p.radius = i % 60 * .1; p.seed = i; p.clime = static_cast<Clime>(i % 4); p.year = i % 2 ? 1900 : 1990;

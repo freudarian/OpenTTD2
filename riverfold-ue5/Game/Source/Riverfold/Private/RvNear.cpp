@@ -210,7 +210,9 @@ struct FFinder
 			const int32 Stage = int32(Step) * 3 + art::StageOf(Part);
 			FRvThingPtr T = Want(ERvNear::Site, B.id, ToV(B.p), Join(Stage, uint32(B.floors)), FMath::Max(B.width, B.depth) / 2);
 			if (!T) continue;
-			art::BuildSiteArt Art = art::SiteOf(RvTownArt(Land, *Now.Net, B));
+			art::TownArt House = RvTownArt(Land, *Now.Net, B);
+			House.clime = RvClimeOf(Now.Map.get()); House.halls = true; // So that the walls grow where those of the finished building will stand.
+			art::BuildSiteArt Art = art::SiteOf(House);
 			Art.step = art::BuildSiteArt::Step(Step);
 			Art.part = Part;
 			Art.back = 3;

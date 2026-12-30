@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <type_traits>
 float WeatherPicture[128][128][4]; float ShaderTime = 3, WhichWorld = 0;
-static const float Autumn = std::getenv("AUTUMN") ? float(std::atof(std::getenv("AUTUMN"))) : 0, Bare = std::getenv("BARE") ? float(std::atof(std::getenv("BARE"))) : 0; // The year.
+static const float Autumn = std::getenv("AUTUMN") ? float(std::atof(std::getenv("AUTUMN"))) : 0, Bare = std::getenv("BARE") ? float(std::atof(std::getenv("BARE"))) : 0, GrassNow = std::getenv("GRASS") ? float(std::atof(std::getenv("GRASS"))) : -std::max(Autumn * .55f, Bare); // The year.
 namespace {
 typedef float float2 __attribute__((ext_vector_type(2))); typedef float float3 __attribute__((ext_vector_type(3))); typedef float float4 __attribute__((ext_vector_type(4)));
 typedef int int2 __attribute__((ext_vector_type(2))); typedef uint32_t uint2 __attribute__((ext_vector_type(2))); using uint = uint32_t;
@@ -52,7 +52,7 @@ Shaded Shade(Look look, const Point p[3], const float cam[3])
 		const float2 a = mk2(q.uv0[0], q.uv0[1]), b = mk2(q.uv1[0], q.uv1[1]), c = mk2(q.uv2[0], q.uv2[1]);
 		float3 Bump = N, col = VC.xyz; float Rough = .8f, Metal = 0, Spec = .5f, Op = 1; const float White = SnowHere(WP), Wet = 0;
 		switch (look) {
-#define ONE(k, f) case k: col = f(WP, Cam, VC, N, a, b, c, Wet, White, WhichWorld, Bump, Rough, Metal, Spec, Op); break;
+#define ONE(k, f) case k: col = f(WP, Cam, VC, N, a, b, c, Wet, White, WhichWorld, GrassNow, Bump, Rough, Metal, Spec, Op); break;
 			ONE(LAND, Land) ONE(WATER, River) ONE(RIVER, River) ONE(SHORE, Shore) ONE(ROAD, Road) ONE(SHOULDER, Shoulder) ONE(PAVING, Pavement) ONE(BALLAST, Ballast) ONE(RAIL, Rail) ONE(FIELD, Field) ONE(VERGE, Verge)
 			case PLAIN: { const float lying = White * smoothstep(.45f, .8f, N.z); col = lerp(col, mk3(.72f, .76f, .82f), lying); break; }
 			case LEAF: { const float lying = White * Sat(.4f + .9f * N.z) * .85f; col = lerp(col, mk3(.72f, .76f, .82f), lying); break; }
