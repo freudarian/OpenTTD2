@@ -149,7 +149,7 @@ For the game (`FBuilder::AddWorks`): fill in `later`, `built` and `year` when `W
 
 ### Proposal for the parts of growing industries
 
-Three steps, one part in each, given as width x depth x height in metres. No new pieces. Pictures: `growing-mild`, `growing-north-and-desert` and `growing-toy-world` (.png) in the folder above. Measured in 12 worlds of 8 km (three for each climate, rules as at 14:00 UTC on 2026-12-30), with 3 m between all parts: every part fitted inside the present site, only one of three printing works was too full, so its hall became smaller afterwards. The slope of the land and water near the site were not part of that. The bank, the water tower and the oil rig don't grow.
+Three steps, one part in each, given as width x depth x height in metres. No new pieces. Pictures: `growing-mild`, `growing-north-and-desert` and `growing-toy-world` (.png) in the folder above. Measured in 16 worlds of 8 km (three to five for each climate, rules as at 14:00 UTC on 2026-12-30), with 3 m between all parts: every part of every industry fitted inside the present site. The slope of the land and water near the site were not part of that. The bank, the water tower and the oil rig don't grow.
 
 | Industry | First | Second | Third |
 | --- | --- | --- | --- |
