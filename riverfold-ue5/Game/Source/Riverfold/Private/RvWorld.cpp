@@ -841,6 +841,7 @@ void ARvWorld::UpdateSky(float Delta)
 		static const float WindowGlow = [] { float V = 260; FParse::Value(FCommandLine::Get(), TEXT("RvWindowGlow="), V); return V; }();
 		Put(TEXT("Wet"), float(Sky.wet));
 		Put(TEXT("White"), float(Sky.white));
+		Put(TEXT("World"), Moment->Map ? float(Moment->Map->Choices().climate) : 0.f);
 		Put(TEXT("Lamps"), On / 64.f);
 		Put(TEXT("LampGlow"), LampGlow);
 		Put(TEXT("Windows"), LitWindows);
@@ -1385,7 +1386,7 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 		M.Normals[K] = FVector3f(P[-1] - P[1], P[-W] - P[W], 2.f * Step).GetUnsafeNormal();
 		const Cover C = Land.CoverAt(X + i * Step, Y + j * Step, *P);
 		M.Colours[K] = Pack(C);
-		M.UVs[K] = FVector2f(C.jungle, 0);
+		M.UVs[K] = FVector2f(C.jungle, float(1 - FMath::SmoothStep(8.0, 70.0, Land.RiverDistance(X + i * Step, Y + j * Step))));
 		M.More[K] = FVector4f(C.rock, C.marsh, C.snow, C.desert);
 		M.Box += M.Positions[K];
 	}
@@ -1982,7 +1983,14 @@ void ARvWorld::UpdatePlants()
 		if (!Part)
 		{
 			if (SparePlants[k].Num()) Part = SparePlants[k].Pop(EAllowShrinking::No);
-			else Part = AddInstances(PlantMeshes[k], {});
+			else
+			{
+				Part = AddInstances(PlantMeshes[k], {});
+				/* Each kind ends at a distance of its own, measured from the camera to the tree: so woods get thinner instead of ending in a straight line, and there are fewer trees to draw. */
+				static const bool bSquares = FParse::Param(FCommandLine::Get(), TEXT("RvTreeSquares"));
+				const double End = Far * 100 * (0.78 + 0.22 * FMath::Frac(k * 0.618));
+				if (!bSquares) Part->SetCullDistances(int32(End), int32(End));
+			}
 		}
 		if (Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0) Part->BatchUpdateInstancesTransforms(0, C.Waiting[k], true, true, true);
 		else { Part->ClearInstances(); Part->AddInstances(C.Waiting[k], false, true, false); }
