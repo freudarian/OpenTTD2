@@ -49,6 +49,37 @@ int32 ARvPlayer::ButtonAt(const FVector2D& At) const
 	return -1;
 }
 
+/** A place on the screen without a window or a button, as near as possible to the middle. */
+bool ARvPlayer::FreeSpot(FVector2D& Out) const
+{
+	if (!GEngine || !GEngine->GameViewport || !GEngine->GameViewport->Viewport) return false;
+	const FVector2D Size(GEngine->GameViewport->Viewport->GetSizeXY());
+	double Best = 1e18;
+	for (int32 i = 2; i <= 18; i++) for (int32 j = 3; j <= 15; j++)
+	{
+		const FVector2D At(Size.X * i / 20, Size.Y * j / 20);
+		const FBox2D Room(At - FVector2D(24, 24), At + FVector2D(24, 24));
+		bool bFree = !(Window.bIsValid && Window.Intersect(Room));
+		for (const FPane& P : Panes) bFree &= !(P.Box.bIsValid && P.Box.Intersect(Room));
+		for (const FRvButton& B : Buttons) bFree &= !(B.Box.bIsValid && B.Box.Intersect(Room));
+		const double Far = FVector2D::DistSquared(At, Size * 0.5);
+		if (bFree && Far < Best) { Best = Far; Out = At; }
+	}
+	return Best < 1e18;
+}
+
+/** Moves the camera so that this place of the land lies beside all windows. Call it a few times, with half a second between them, because the camera follows softly. True: it lies there. */
+bool ARvPlayer::BringFree(const FVector2D& P)
+{
+	const auto* PC = Cast<APlayerController>(GetController());
+	FVector2D At, Wish;
+	FVector Start, Sight, Hit;
+	if (!PC || !FreeSpot(Wish) || !PC->ProjectWorldLocationToScreen(FVector(P.X, P.Y, World->Surface(P.X, P.Y)) * 100, At)) return false;
+	if (FVector2D::Distance(At, Wish) <= 12) return true;
+	if (PC->DeprojectScreenPositionToWorld(Wish.X, Wish.Y, Start, Sight) && World->Pick(Start / 100, Sight, Hit)) WantedFocus += FVector(P.X - Hit.X, P.Y - Hit.Y, 0);
+	return false;
+}
+
 void ARvPlayer::PressLines(float Delta)
 {
 	auto* PC = Cast<APlayerController>(GetController());
@@ -77,21 +108,7 @@ void ARvPlayer::PressLines(float Delta)
 		return -1;
 	};
 	auto Place = [&](const FVector2D& At) { PC->SetMouseLocation(int32(At.X), int32(At.Y)); };
-	/* A place on the screen without a window or a button, as near as possible to the middle. */
-	auto Free = [&](FVector2D& Out) {
-		double Best = 1e18;
-		for (int32 i = 2; i <= 18; i++) for (int32 j = 3; j <= 15; j++)
-		{
-			const FVector2D At(Size.X * i / 20, Size.Y * j / 20);
-			const FBox2D Room(At - FVector2D(24, 24), At + FVector2D(24, 24));
-			bool bFree = !(Window.bIsValid && Window.Intersect(Room));
-			for (const FPane& P : Panes) bFree &= !(P.Box.bIsValid && P.Box.Intersect(Room));
-			for (const FRvButton& B : Buttons) bFree &= !(B.Box.bIsValid && B.Box.Intersect(Room));
-			const double Far = FVector2D::DistSquared(At, Size * 0.5);
-			if (bFree && Far < Best) { Best = Far; Out = At; }
-		}
-		return Best < 1e18;
-	};
+	auto Free = [&](FVector2D& Out) { return FreeSpot(Out); };
 	auto OnScreen = [&](const rv::Vec2& P, FVector2D& At) { return PC->ProjectWorldLocationToScreen(FVector(P.x, P.y, World->Surface(P.x, P.y)) * 100, At); };
 	auto OnLand = [&](const FVector2D& At, FVector& Hit) { FVector Start, Sight; return PC->DeprojectScreenPositionToWorld(At.X, At.Y, Start, Sight) && World->Pick(Start / 100, Sight, Hit); };
 	const bool bOnLand = M.what == FTrial::What::Land || M.what == FTrial::What::Open;

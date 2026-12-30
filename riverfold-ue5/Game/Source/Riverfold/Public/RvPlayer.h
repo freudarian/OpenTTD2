@@ -116,6 +116,8 @@ public:
 	void UpdateFirst(float Delta);
 	void StopHelp();
 	int32 ButtonAt(const FVector2D& At) const; ///< The button that a click there would press.
+	bool FreeSpot(FVector2D& Out) const;       ///< For the tests: a place on the screen without a window or a button.
+	bool BringFree(const FVector2D& P);        ///< For the tests: moves the camera until this place of the land lies there.
 	int32 ButtonFor(const std::function<bool(const rvui::Act&)>& Press, int32& Option) const; ///< The button in the open windows that does this, or -1. Option: the choice in the list that it opens, or -1.
 	/* Stations, depots and signals. */
 	int32 Tracks = 2, SignalType = 0, Every = 250;

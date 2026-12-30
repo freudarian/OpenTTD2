@@ -821,7 +821,10 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.3, [=, this] { for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size()) && UiActs[Buttons[i].Value].Act.go && UiActs[Buttons[i].Value].Act.go->window == rvui::Window::AddOrders) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("the order window has a button to add stops")); }, [] {}});
 		Steps.Add(Tap(EKeys::LeftMouseButton));
 		Steps.Add({0.4, [] {}, [=, this] { Check(HasHand() && Panes.Num() == 3, TEXT("Add stops puts a tool in the hand, with its own window")); }});
-		Steps.Add({0.2, [this] { int32 N = 0; for (FPane& Each : Panes) if (!Each.bTool) Each.At = FVector2D(10 + 560 * N++, 400); }, [] {}}); // Out of the way of the stations.
+		/* The windows are larger on a larger screen, so nobody knows here where they end: move the camera until the station lies beside all of them. */
+		Steps.Add({0.2, [this] { double X = 10; for (FPane& Each : Panes) if (!Each.bTool) { Each.At = FVector2D(X, 400); X += (Each.Box.bIsValid ? Each.Box.GetSize().X : 560) + 10; } }, [] {}});
+		for (int32 i = 0; i < 4; i++) Steps.Add({0.6, [this] { BringFree(Building + FVector2D(65, -250)); }, [] {}});
+		Steps.Add({0.1, [] {}, [=, this] { FVector2D At; Check(PC->ProjectWorldLocationToScreen(FVector(Building.X + 65, Building.Y - 250, World->Surface(Building.X + 65, Building.Y - 250)) * 100, At) && ButtonAt(At) < 0, TEXT("the station lies beside the windows")); }});
 		ClickLand(65, -250);
 		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT("-orders.png"), true, false); }, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; Check(T && int32(T->Orders.size()) == OldCount + 1, TEXT("a click on a station with that tool adds a stop to the orders")); }});
 		Steps.Add(Tap(EKeys::Escape));
