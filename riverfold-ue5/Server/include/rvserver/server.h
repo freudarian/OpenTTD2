@@ -99,12 +99,15 @@ private:
 	std::string save_file, save_name;      ///< For the next call of on_keep. Empty: by itself.
 	std::set<uint8_t> inside;              ///< Who plays.
 	double looked = 0;
+	std::deque<std::pair<uint8_t, std::string>> orders; ///< Typed by managers in the game, for after the update.
+	bool asked = false;                    ///< One of those is being carried out.
 	int deep = 0;                          ///< Lines of files that call files.
 
 	void Tell(rvui::Voice voice, const std::string &text);
 	void Say(const std::string &text) { this->Tell(rvui::Voice::Answer, text); }
 	void Wrong(const std::string &text) { this->Tell(rvui::Voice::Warning, text); }
-	void Flush();
+	std::string Flush();                   ///< Gives what went out.
+	void Obey(uint8_t player, const std::string &line);
 	std::filesystem::path PathOf(const std::string &file) const;
 	std::unique_ptr<rv::World> Load(const std::string &file, std::vector<uint8_t> &book, std::string &problem);
 	std::unique_ptr<rv::World> Make(std::string &problem);

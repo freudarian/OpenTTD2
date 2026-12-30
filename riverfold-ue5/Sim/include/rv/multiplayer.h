@@ -98,7 +98,8 @@ struct Refused { uint32_t number = 0; std::string text; template <class S, class
 struct Deeds { std::vector<Deed> list; template <class S, class A> static void Fields(S &s, A &a) { a(s.list); } };
 struct Offers { std::vector<FileNote> files; template <class S, class A> static void Fields(S &s, A &a) { a(s.files); } }; ///< Pictures, sounds and languages of the add-ons, for who wants them. The rules of the add-ons come with the world.
 struct FilePart { uint32_t number = 0; std::vector<uint8_t> bytes; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.bytes); } }; ///< Number: the place in Offers.
-using ToGuest = std::variant<Greet, Goodbye, Welcome, Copying, Copy, Part, Go, Table, Ping, AskAgain, Refused, Deeds, Chat, Offers, FilePart>;
+struct OwnerSays { std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.text); } }; ///< The answer to an OwnerLine, for this guest only.
+using ToGuest = std::variant<Greet, Goodbye, Welcome, Copying, Copy, Part, Go, Table, Ping, AskAgain, Refused, Deeds, Chat, Offers, FilePart, OwnerSays>;
 
 /* From a guest. */
 struct Enter { std::string version, name; secret::Proof proof; uint8_t back = 0; secret::Proof ticket; template <class S, class A> static void Fields(S &s, A &a) { a(s.version, s.name, s.proof, s.back, s.ticket); } }; ///< Back: the player that it was before.
@@ -115,7 +116,8 @@ struct Invite { uint8_t player = 0; bool on = true; template <class S, class A> 
 struct Rename { std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.name); } };
 struct Fetch { std::vector<uint32_t> files; template <class S, class A> static void Fields(S &s, A &a) { a(s.files); } }; ///< Places in Offers. Each one only once in a visit.
 struct GotFiles { uint32_t count = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.count); } }; ///< Parts of files, all together.
-using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage, Fetch, GotFiles>;
+struct OwnerLine { std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.text); } }; ///< Typed by who looks after the game, for a server that takes such lines.
+using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage, Fetch, GotFiles, OwnerLine>;
 
 constexpr uint32_t MAGIC = 0x52564631;     ///< Another program that answers is noticed at once.
 constexpr uint32_t PART = 32 * 1024;       ///< Bytes of the world in one message.
@@ -225,7 +227,11 @@ public:
 	size_t Guests() const;                                ///< That have been let in.
 	std::string AddressOf(uint8_t player) const;          ///< Where a guest calls from. Empty: this player is not here.
 	/** The passwords of the game and of its managers, as they lie in a file. Not Closed(): none. */
-	void Locks(const secret::Lock &game, const secret::Lock &managers) { this->lock = game; this->manager_lock = managers; }
+	void Locks(const secret::Lock &game, const secret::Lock &managers); ///< Another one for managers: nobody is a manager any more.
+	/** Lines of guests with the password of the manager. Without it they are refused. It comes in the middle of Received(): keep the line, and do it after Update(). */
+	SafeFunction<void(uint8_t player, const std::string &line)> on_line;
+	void Answer(uint8_t player, const std::string &text); ///< To such a line. In lines.
+	SafeFunction<void(const std::string &)> on_note;      ///< Only for who runs the host: who became a manager, and who tried.
 
 	SafeFunction<void(std::shared_ptr<const Frozen>, std::vector<uint8_t> book)> on_keep; ///< Time to save.
 	SafeFunction<std::unique_ptr<World>()> make_again;   ///< For HouseRules::again_in and Manage::BeginAgain. Runs aside.
@@ -292,7 +298,7 @@ private:
 		uint64_t tick = 0;                 ///< So far it is.
 		int32_t behind = 0;                ///< Steps, when it answered last.
 		std::deque<double> differed;
-		Tap messages{400, 100}, bytes{2e6, 3e5}, chats{6, 0.7}, time{0.5, 0.25}; ///< Time: seconds of work that its commands may cost.
+		Tap messages{400, 100}, bytes{2e6, 3e5}, chats{6, 0.7}, lines{10, 2}, time{0.5, 0.25}; ///< Time: seconds of work that its commands may cost.
 	};
 	struct Tries { int count = 0; double until = 0; };
 	static constexpr uint8_t MANAGER = 255;
@@ -337,6 +343,7 @@ private:
 	void On(Visitor &g, Manage &m);
 	void On(Visitor &g, Fetch &m);
 	void On(Visitor &g, GotFiles &m);
+	void On(Visitor &g, OwnerLine &m);
 	void ServeFiles();
 	Offers Offered() const;
 	std::string WhyNot(const Command &command, uint8_t player, bool host) const;
@@ -395,6 +402,8 @@ public:
 	void Rename(const std::string &name);
 	void Manager(const std::string &password);            ///< Asks for the rights to look after the game.
 	void Look(const Manage &what);
+	void Order(const std::string &line);                  ///< For a server that takes typed lines, and only after Manager().
+	SafeFunction<void(const std::string &)> on_answer;    ///< What it says to that.
 	void Leave();
 	/** The world that comes has other add-ons than the one that is here, and two such worlds cannot exist together. The guest gives up its own one, and the game must do that too, now. */
 	SafeFunction<void()> on_room;
