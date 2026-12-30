@@ -55,7 +55,7 @@ A mesh decal on our own patch component. Nobody has tried that before.
 
 ### 4. Seeing through things: `-RvNoGlass`
 
-- Keep the key for seeing through down in a town: houses and trees fade and come back. Without `M_ArtGlass` they only hide.
+- Hold C (see through all) in a town: houses and trees fade and come back. Without `M_ArtGlass` they only hide.
 - When nothing fades it costs nothing: compare a town with and without the switch.
 
 ### 5. Cameras and photos: `-RvNoEyes`
