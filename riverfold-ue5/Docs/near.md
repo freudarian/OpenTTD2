@@ -173,6 +173,13 @@ The first `costs` run (version 33): trees cost about 5 ms in the flight, of whic
 | `places` | light from around is measured every 24 pixels, not 16 | dark corners, under eaves |
 | `beside` | the same picture, but the card does the light beside other work | nowhere |
 | `soft` | shadows a little less sharp (a bias of -0.5; the table says what it was) | edges of shadows close by |
+| `keep` | the engine keeps the shadows of what moves too, and doesn't draw only what is seen ([Epic](https://forums.unrealengine.com/t/constant-invalidation-of-vsm-dynamic-shadows-in-5-7-0/2686534): since 5.7 it draws them again in every frame, which is cheaper in most games) | nowhere |
+| `fine` | the finest map of shadows begins 2.5 m from the camera, not 0.6 m | only on the street, right before the camera |
+| `reach` | shadows end 10 km from the camera, not 40 km | hills on the horizon under a low sun |
+| `budget` | shadows get softer by itself when there is much to draw ([Epic](https://forums.unrealengine.com/t/vsm-cached-page-mode-in-5-8/2843727): made for a demo, and not finished) | edges of shadows that go sharp and soft in turns |
+| `glide` | the sun moves as in play; while it does, shadows are less sharp. Compare with `steps`, not with the usual picture | edges of shadows that go sharp and soft in turns |
+| `one` | the sun moves as in play; the engine keeps one store of shadows and not two ([forum](https://forums.unrealengine.com/t/virtual-shadows-and-dynamic-time-of-day/2509500): it saves memory when the sun always moves). Compare with `steps` | nowhere |
+| `sky` | the light of the sky is not measured again in each frame. Only for the table: in play the sky changes | the whole picture may get dark: then the row says nothing |
 | `single` | each leaf of a tree is one triangle with two sides, not two triangles back to back: an oak goes from 98,000 to 57,000 triangles | nowhere; when crowns get darker or lighter, tell the models thread |
 | `sun`, `steps` | the sun turns in every frame, or in the steps of the game. Only for the table | see below |
 | `shade` | trees beyond 1200 m throw no shadow | woods far away get lighter: look at this one with care |
@@ -181,6 +188,8 @@ The first `costs` run (version 33): trees cost about 5 ms in the flight, of whic
 `single` needs new assets once: `Scripts/dev.sh assets -RvThin` (the material `M_ArtLeaf` and the trees `SM_..._One`; a run without options makes them too). When it wins and looks the same, it becomes the standard: then the old trees go, `M_ArtGlass` gets a form with two sides for seeing through trees, and gardens and parks get the same leaves.
 
 **The steps of the sun are on in play.** `ARvWorld::SunStepFor`: the light waits until the shadow of the top of a tree of 10 m would move by most of a pixel, seen from as near as the camera is to the ground. That is 0.1 degree at most (twice in a second), and at least what passes in a twentieth of a second. `-RvSunStep=0` turns it in every frame, `-RvSunStep=0.1` always by so much. To check: stand low beside a tree at noon and in the evening and look at the edge of its shadow; it must glide. Epic also lowers the sharpness of shadows of a light that moves and brings it back when it rests (`r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving`): when shadows go sharp and soft in turns, set that variable to the value of `ResolutionLodBiasDirectional`.
+
+**What the 5 ms of the sun are.** The full run has two new rows for that: "the land without shadow" and "all that drives and moves, without shadow", beside those for trees and houses. What is left of "no sun at all" after these four is the work on each pixel: `rays` is the row for that. The land is not made of Nanite, so its shadows may cost more than its size suggests. When it saves more than 0.5 ms, only its large pieces (or those within some kilometres) should throw one.
 
 The full run has one more new row, "the land in one colour": what the colours of the land (`M_Land`) cost at most. Above 0.5 ms it is worth to make that material cheaper; that can be done without changing a pixel.
 

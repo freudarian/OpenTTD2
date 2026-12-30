@@ -41,6 +41,14 @@ void ARvWorld::Leave(ELeave What)
 		Show(C.Far, bHide);
 	}
 	LeaveNear(What == ELeave::Near);
+	static bool bLandShadeless = false;
+	if (What == ELeave::LandShadows || bLandShadeless)
+	{
+		bLandShadeless = What == ELeave::LandShadows;
+		for (FRvNode& N : Nodes) Shade(N.Component, bLandShadeless); // Also the pieces that came since the last frame.
+	}
+	/* Lamps and pools of light never throw one, so only those that do may change. */
+	for (UInstancedStaticMeshComponent* Part : Loose.Parts) if (Part && (Shadeless.Contains(Part) || (What == ELeave::LooseShadows && Part->CastShadow))) Shade(Part, What == ELeave::LooseShadows);
 	/* The land in one colour without any work: what is left out is what the colours of M_Land cost. */
 	static bool bPlain = false;
 	if (What == ELeave::LandColours || bPlain)
@@ -91,7 +99,7 @@ namespace
 	const FTry Tries[] = {
 		{TEXT("no trees"), ELeave::Trees}, {TEXT("trees without shadow"), ELeave::TreeShadows}, {TEXT("no grass"), ELeave::Grass}, {TEXT("no things near the camera"), ELeave::Near},
 		{TEXT("no houses, industries, stations"), ELeave::Houses}, {TEXT("the same, only the far squares"), ELeave::FarHouses}, {TEXT("the same, without shadow"), ELeave::HouseShadows}, {TEXT("no roads and tracks"), ELeave::Lines},
-		{TEXT("no clouds"), ELeave::Clouds}, {TEXT("clouds without shadow"), ELeave::CloudShadows}, {TEXT("no sun at all"), ELeave::Sun}, {TEXT("the land in one colour"), ELeave::LandColours}, {TEXT("no Lumen"), ELeave::Nothing, nullptr, 0, 0, true},
+		{TEXT("no clouds"), ELeave::Clouds}, {TEXT("clouds without shadow"), ELeave::CloudShadows}, {TEXT("no sun at all"), ELeave::Sun}, {TEXT("the land without shadow"), ELeave::LandShadows}, {TEXT("all that drives and moves, without shadow"), ELeave::LooseShadows}, {TEXT("the land in one colour"), ELeave::LandColours}, {TEXT("no Lumen"), ELeave::Nothing, nullptr, 0, 0, true},
 		/* As in play, where half a circle takes 17 minutes. In all other tests the sun stands still. */
 		{TEXT("the sun moves"), ELeave::Nothing, nullptr, 0.18, 0, false, 0, false, TEXT("sun")}, {TEXT("the sun moves in steps nobody sees, as in play"), ELeave::Nothing, nullptr, 0.18, -1, false, 0, false, TEXT("steps")}, {TEXT("the sun moves, 0.1 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.1}, {TEXT("the sun moves, 0.25 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.25},
 		{TEXT("sharpness 50"), ELeave::Nothing, TEXT("r.ScreenPercentage=50")},
@@ -108,6 +116,13 @@ namespace
 		{TEXT("light measured in fewer places"), ELeave::Nothing, TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor=24"), 0, 0, false, 0, false, TEXT("places")},
 		{TEXT("light at the same time as the rest"), ELeave::Nothing, TEXT("r.LumenScene.Lighting.AsyncCompute=1;r.Lumen.DiffuseIndirect.AsyncCompute=1;r.Lumen.Reflections.AsyncCompute=1"), 0, 0, false, 0, false, TEXT("beside")},
 		{TEXT("shadows a little less sharp"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-0.5"), 0, 0, false, 0, false, TEXT("soft")},
+		{TEXT("shadows of all things kept, not only of what is seen"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, false, TEXT("keep")},
+		{TEXT("no finer shadows than from 2.5 m away"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.FirstLevel=8"), 0, 0, false, 0, false, TEXT("fine")},
+		{TEXT("no shadows beyond 10 km"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.LastLevel=20"), 0, 0, false, 0, false, TEXT("reach")},
+		{TEXT("softer shadows when there is too much to draw"), ELeave::Nothing, TEXT("r.Shadow.Virtual.DynamicRes.MaxResolutionLodBias=0.7;r.Shadow.Virtual.DynamicRes.LoadBudget=1.5"), 0, 0, false, 0, false, TEXT("budget")},
+		{TEXT("the sun moves as in play, with softer shadows while it does"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=0"), 0.18, -1, false, 0, false, TEXT("glide")},
+		{TEXT("the sun moves as in play, and one store of shadows instead of two"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Cache.StaticSeparate=0"), 0.18, -1, false, 0, false, TEXT("one")},
+		{TEXT("the light of the sky stays as it is"), ELeave::Nothing, TEXT("r.SkyLight.RealTimeReflectionCapture=0"), 0, 0, false, 0, false, TEXT("sky")},
 		{TEXT("leaves with one triangle for both sides"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("single")},
 		{TEXT("the same, and light shines through the leaves"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("lit"), true},
 		{TEXT("trees beyond 1200 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 1200, false, TEXT("shade")},
