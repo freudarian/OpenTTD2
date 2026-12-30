@@ -275,6 +275,18 @@ When neither loading waited, the driver knew this package already, because no ma
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
+## Version 37, so far
+
+Not built in Unreal yet. Version 36 is 62b74a73e. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves stay version 10.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Building is much cheaper, and New game has three prices: Quick, Normal and Slow (from the vehicles thread) | `Ui/src/start.cpp`, [economy.md](economy.md); no new code in Unreal | New game: the part "Prices" under the buttons. Slow, then a road: it costs three times as much |
+| Rivals choose their lines for the new prices (from the vehicles thread) | rules only, [rivals.md](rivals.md) | the window of a rival a few years after it came: more lines, and none that lies on bridges all the way |
+| Windows with blinds, curtains and plants, banks with flowers and stones beside roads and tracks, streets with patches and drains (from the models thread) | [look.md](look.md), "Seen from close by" | `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`; switches -RvNoWindowDress, -RvNoSlopes, -RvNoStreetWear |
+| Stations, bridges and tracks of add-ons (from the models thread) | [own-looks.md](own-looks.md) | the add-on Toy box |
+| Shorter steps when somebody looks for a way or lays a road (from the maps thread) | rules only | -RvSlow while a road is drawn over 10 km |
+
 ## Version 36, closed for new features
 
 Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build on Windows. **All assets again** (`dev.sh assets`): new materials M_Ditch and M_GrassWind, more numbers in MPC_Sky.
