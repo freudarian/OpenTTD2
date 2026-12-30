@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdio>
 #include <sstream>
+#include <string_view>
 
 namespace rvui {
 
@@ -90,11 +91,22 @@ std::optional<Command> CommandOf(const std::string &line)
 
 std::string WithoutUser(std::string text)
 {
-	for (const std::string &from : {std::string("\\Users\\"), std::string("/Users/"), std::string("/home/")}) for (size_t at = 0; (at = text.find(from, at)) != std::string::npos;) {
-		at += from.size();
-		const size_t end = std::min(text.find_first_of(from.back() == '\\' ? "\\\n\"" : "/\n\"", at), text.size());
-		text.replace(at, end - at, "...");
-		at += 3;
+	auto slash = [&](size_t i) { return i < text.size() && (text[i] == '\\' || text[i] == '/'); };
+	/* Windows does not care about capitals or the kind of slash, so a path can come in any form. */
+	auto is = [&](size_t at, std::string_view word) {
+		if (text.size() - at < word.size()) return false;
+		for (size_t i = 0; i < word.size(); i++) if ((text[at + i] >= 'A' && text[at + i] <= 'Z' ? char(text[at + i] + 32) : text[at + i]) != word[i]) return false;
+		return true;
+	};
+	for (size_t at = 0; at < text.size(); at++) {
+		if (!slash(at)) continue;
+		while (slash(at + 1)) at++;
+		size_t from = at + 1;
+		if (is(from, "users") && slash(from + 5)) from += 5; else if (is(from, "home") && slash(from + 4)) from += 4; else if (is(from, "onedrive - ")) from += 11; else continue; // Behind "OneDrive - " stands the name of an employer or a school.
+		while (slash(from)) from++;
+		const size_t end = std::min(text.find_first_of("\\/\n\"", from), text.size());
+		text.replace(from, end - from, "...");
+		at = from + 2;
 	}
 	return text;
 }
