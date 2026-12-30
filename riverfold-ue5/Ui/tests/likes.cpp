@@ -163,7 +163,7 @@ static void TestSettings()
 		ReadLikes(back, TextOfLikes(*taste));
 		if (!(back == *taste)) { same = false; std::printf("     %s\n", TextOfLikes(*taste).c_str()); }
 	}
-	Check(good && used.size() == 18, "every button of the page, by chance", double(used.size()));
+	Check(good && used.size() == 19, "every button of the page, by chance", double(used.size()));
 	Check(same, "kept as text and read again");
 	Taste odd;
 	ReadLikes(odd, "edge = 9\nunits = -1\nsign = 5\nmove = 100000\nmove = x\n= \nsign\nturn = 99999999999999999\nfuture = 3\r\nwheel = 50\r\n");

@@ -10,6 +10,12 @@ Files in `Ui/src` that have none yet: `drag`, `frames`, `keys`, `likes`, `loop`,
 
 **Check:** the game builds, F10 works as before, and a saved game of the last version loads.
 
+## First of all: the build bars
+
+Depots, stops and signals had only letter keys, and players did not find them. [bars.md](bars.md) has one bar for each kind of transport with a small window for the choices. New wrappers: `bars`, `draw`, `place`. New names in the rules: `Neighbours` in station.h.
+
+**Check:** a player who knows no keys builds a bus depot, a stop and a railway station, and finds everything on a button.
+
 ## 1. One shell for every window
 
 After this every window can open, so do all of it at once. Guides: [windows.md](windows.md) "For the game", [likes.md](likes.md).
