@@ -17,6 +17,7 @@
 #include "rvui/sheet.h"
 #include "rvui/tools.h"
 #include "rvui/camera.h"
+#include "rvui/notes.h"
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")
@@ -115,6 +116,7 @@ struct FRvBooks
 {
 	TArray<FRvTownInfo> Towns;                             ///< The largest first.
 	uint32 StoryPage = 0;                                  ///< A page of the story that waits for this player. 0: none.
+	rvui::Closed Closed;                                   ///< The year that ended last, for the own company.
 	uint32 End = 0;                                        ///< The news that the game is over or that the last year has ended. 0: not yet.
 };
 

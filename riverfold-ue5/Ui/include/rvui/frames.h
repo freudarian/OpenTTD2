@@ -18,12 +18,19 @@ struct Screen {
 	double top = 0, bottom = 0;            ///< Of the bars there: windows begin and end between them.
 };
 Box Inside(Box box, const Screen &screen); ///< Moves and shrinks it until the title and all the rest can be reached.
+/** While a window is pulled along: it clings to the edges of the screen and of the other windows when it is this near. */
+Box Cling(Box box, const Screen &screen, const std::vector<Box> &open, double near = 9);
+/** How far a window can be made wider or narrower, and lower. @param usual Its own width. */
+Size Fitting(Size wanted, double usual, const Screen &screen);
 
 class Frames {
 public:
-	/** @param usual How large this window is by itself. */
-	Box Where(const Ask &ask, Size usual, const Screen &screen, const std::vector<Box> &open) const;
+	/** @param usual How large this window is by itself. @param is That is how large it is now, with SizeOf() in it already: only its place is asked. */
+	Box Where(const Ask &ask, Size usual, const Screen &screen, const std::vector<Box> &open, bool is = false) const;
 	void Put(const Ask &ask, const Box &box, const Screen &screen, bool sized);
+	void Resize(const Ask &ask, Size size); ///< Only for a window that has a place already.
+	bool Knows(const Ask &ask) const;      ///< The player gave it a place, and wants that kept.
+	std::optional<Size> SizeOf(const Ask &ask) const; ///< And made it another size: then nothing in it may be wider or higher.
 	void Clear() { this->kept.clear(); }   ///< For Act::frames_back.
 	bool Empty() const { return this->kept.empty(); }
 	/** To keep with the settings. */

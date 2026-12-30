@@ -478,6 +478,9 @@ Sheet MakePhoto(const World &w, const Ask &ask)
 	/* At most 16,384 points wide, which every graphics card can still show. */
 	const double metres = std::max(0.5, std::max(half.x, half.y) * 2 / 16384);
 	take.buttons.push_back(Press(23, "Map", "Whole map", "The whole land from above, " + Count(std::lround(half.x * 2 / metres)) + " points wide. This takes a while", shoot({Shoot::What::Map, 1, metres})));
+	Input name;
+	name.need = Need::Text; name.question = "A name for the file"; name.text = "My land"; name.filled = true;
+	take.buttons.push_back(Press(24, "Heights", "Heights", "The land as a picture of heights, light is high. New game can make a world of it again", name, [](const Given &g) { Act a; a.keep = Keep{Keep::What::Land, g.text, ""}; return a; }));
 	s.parts.push_back(std::move(take));
 	return s;
 }

@@ -302,12 +302,23 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	if (bFresh) Pane.Ask.from = Held->from;
 	const double U = Look->Unit;
 	const float Roof = 56 * S, Floor = Canvas->ClipY - 108 * S; // Between the bars at the top and at the bottom.
-	const double Wide = FMath::Min(rvui::WideOf(Pane.Ask.window), (Canvas->ClipX - 20 * S) / U), W = Wide * U;
+	const rvui::Screen Screen{Canvas->ClipX / U, Canvas->ClipY / U, Roof / U, (Canvas->ClipY - Floor) / U};
+	const double Usual = FMath::Min(rvui::WideOf(Pane.Ask.window), (Canvas->ClipX - 20 * S) / U);
+	const bool bNew = Pane.At.X < 0 && Pane.At.Y < 0, bFixed = Pane.bBar || Pane.bTool; // The bars and their tools keep their size.
+	/* What the player made of it before. */
+	const bool bKnown = !Pane.bShelf && GRvFrames.Knows(Pane.Ask) && GRvTaste.frames;
+	if (Pane.SizeOf != Pane.Ask.window)
+	{
+		Pane.SizeOf = Pane.Ask.window;
+		Pane.Size = rvui::Size();
+		if (const auto Kept = GRvFrames.SizeOf(Pane.Ask); Kept && bKnown && !bFixed) Pane.Size = *Kept;
+	}
+	if (Pane.Size.wide > 0) Pane.Size = rvui::Fitting(Pane.Size, Usual, Screen);
+	const double Wide = Pane.Size.wide > 0 ? Pane.Size.wide : Usual, W = Wide * U;
 
 	/* Each new window opens a little to the right of and below the one before. The bar and its tool stand at the right side, the tool at the left of its bar. */
 	FVector2D ToolPlace(Canvas->ClipX - W - 14 * S, 110 * S);
 	for (const ARvPlayer::FPane& Each : P.Panes) if (Each.bBar && Each.At.X >= 0) ToolPlace = FVector2D(FMath::Max(6.0 * S, Each.At.X - W - 8 * S), Each.At.Y);
-	const bool bNew = Pane.At.X < 0 && Pane.At.Y < 0;
 	/* The rules and the add-ons of the next game stand beside the window that begins it. */
 	const ARvPlayer::FPane* Start = P.Panes.FindByPredicate([&](const ARvPlayer::FPane& Each) { return Each.bShelf && Each.Ask.window == rvui::Window::NewGame && Each.Slot != Slot && Each.At.X >= 0; });
 	if (bNew) Pane.At = Pane.bShelf && Start ? FVector2D(FMath::Max(6.0 * S, FMath::Min(Start->At.X + W + 10 * S, Canvas->ClipX - W - 6 * S)), Start->At.Y) : Pane.bBar ? FVector2D(Canvas->ClipX - W - 14 * S, 70 * S) : Pane.bTool ? ToolPlace : FVector2D((14 + (Slot % 5) * 44) * S, Roof + (Slot % 5) * 36 * S);
@@ -333,7 +344,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	const rvui::Sheet& Sheet = *Used;
 	const bool bBefore = Drawn.Sheet.Get() == Used.Get();
 	FRvDrawn::FKey Key;
-	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.Tongue = RvTongue();
+	Key.Sheet = Used.Get(); Key.Wide = Wide; Key.Tall = Pane.Size.wide > 0 ? FMath::Min(Pane.Size.high, (Floor - Roof) / U) : (Floor - Roof) / U; Key.Scroll = Pane.Scroll; Key.Scale = U; Key.bDark = GRvTaste.dark; Key.Tongue = RvTongue();
 	Key.bPulls = P.Dragging(); Key.bAsked = bMine;
 	if (bMine)
 	{
@@ -385,6 +396,26 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 
 	/* A new window that would end below the bar at the bottom moves up, and so does one that grew. */
 	const float High = Page.high * U;
+	if (bNew && !Pane.bShelf)
+	{
+		/* Where the player left it. Otherwise beside the others, as long as there is room. A bar and its tool have places of their own. */
+		std::vector<rvui::Box> Open;
+		for (int32 i = 0; i < P.Panes.Num(); i++) if (i != Index && P.Panes[i].Box.bIsValid && P.Panes[i].At.X >= 0) Open.push_back({P.Panes[i].Box.Min.X / U, P.Panes[i].Box.Min.Y / U, P.Panes[i].Box.GetSize().X / U, P.Panes[i].Box.GetSize().Y / U});
+		if (bKnown || !bFixed)
+		{
+			rvui::Ask Which = Pane.Ask;
+			Which.taste = std::make_shared<const rvui::Taste>(GRvTaste);
+			const rvui::Box Is = GRvFrames.Where(Which, {Page.wide, Page.high}, Screen, Open, true);
+			Pane.At = FVector2D(Is.x, Is.y) * U;
+		}
+	}
+	else if (Pane.Screen.wide > 0 && Pane.Box.bIsValid && P.UiDrag != Slot && (FMath::Abs(Pane.Screen.wide - Screen.wide) > 0.5 || FMath::Abs(Pane.Screen.high - Screen.high) > 0.5))
+	{
+		/* The screen or the size of the windows changed. */
+		const rvui::Box Is = rvui::Inside({Pane.At.X / U, Pane.At.Y / U, Page.wide, Page.high}, Screen);
+		Pane.At = FVector2D(Is.x, Is.y) * U;
+	}
+	Pane.Screen = Screen;
 	if (bNew || (High != Pane.High && P.UiDrag != Slot)) Pane.At.Y = FMath::Max(FMath::Min(Pane.At.Y, double(Roof)), FMath::Min(Pane.At.Y, double(Floor - High)));
 	Pane.High = High;
 	const FVector2D At(FMath::RoundToDouble(Pane.At.X), FMath::RoundToDouble(Pane.At.Y));
@@ -439,6 +470,26 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		if (Hit.spot) Lies(Box, Hit.row, Hit.cell, Hit.id, Hit.what == rvui::Hit::What::Button || Hit.what == rvui::Hit::What::Slide);
 	}
 	if (Key.Hover >= 0 && Key.Hover < int32(Page.hits.size()) && !Page.hits[Key.Hover].tip.empty()) TipFor(RvAsIs(Words(Page.hits[Key.Hover].tip))); // The page said it in the language of the player already.
+
+	/* The corner at the right below: pull it, and the window becomes wider, narrower or lower. */
+	if (!bFixed)
+	{
+		const FBox2D Corner(Pane.Box.Max - FVector2D(18, 18) * U, Pane.Box.Max);
+		const bool bOver = bFree && !bCovered && Corner.IsInside(Mouse) && P.UiDrag < 0 && P.UiSlides < 0;
+		if (bOver && bDown && !P.bUiHeld) { P.UiSizes = Slot; P.UiGrip = Pane.Box.Max - Mouse; P.UiWas = Pane.Box.Max; }
+		if (P.UiSizes == Slot)
+		{
+			const FVector2D Size = (Mouse + P.UiGrip - At) / U;
+			const bool bMoved = FVector2D::Distance(Mouse + P.UiGrip, P.UiWas) > 3;
+			if (bMoved || Pane.Size.wide > 0) Pane.Size = rvui::Fitting({Size.X, Size.Y}, Usual, Screen);
+			if (!bDown) { P.UiSizes = -1; if (bMoved) P.KeepFrame(Index, Screen, U); }
+		}
+		/* Three short lines, as if one could take hold of it. */
+		const FLinearColor Is = bOver || P.UiSizes == Slot ? GRvInks.Gold : GRvInks.Line;
+		for (int32 k = 0; k < 3; k++) for (int32 i = 0; i <= k; i++) DrawRect(Is, Pane.Box.Max.X - (6 + 4 * i) * U, Pane.Box.Max.Y - (6 + 4 * (2 - k)) * U, 2 * U, 2 * U);
+		P.Buttons.Add({Corner, ERvAct::Ui, -1000000 - Slot});
+		if (bOver) TipFor(TEXT("Pull here to change the size of the window"));
+	}
 	return true;
 }
 

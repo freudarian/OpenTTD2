@@ -16,6 +16,9 @@
 #include "ImageUtils.h"
 #include "ImageCore.h"
 #include "Async/Async.h"
+#include "Async/ParallelFor.h"
+#include "HAL/FileManager.h"
+#include "rvui/heights.h"
 #include "Misc/FileHelper.h"
 #include "Modules/ModuleManager.h"
 #include <map>
@@ -152,12 +155,29 @@ void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace, bool 
 	SendUi(Panes.Num() - 1);
 }
 
+void ARvPlayer::KeepFrame(int32 Index, const rvui::Screen& Screen, double Unit)
+{
+	if (!Panes.IsValidIndex(Index) || !Panes[Index].Box.bIsValid || Unit <= 0) return;
+	const FPane& Pane = Panes[Index];
+	const FVector2D Size = Pane.Box.GetSize() / Unit;
+	GRvFrames.Put(Pane.Ask, {Pane.At.X / Unit, Pane.At.Y / Unit, Size.X, Size.Y}, Screen, false);
+	if (Pane.Size.wide > 0) GRvFrames.Resize(Pane.Ask, Pane.Size); // The height that was chosen: the page can be shorter today.
+	RvKeepLoud(true);
+}
+void ARvPlayer::FramesBack()
+{
+	GRvFrames.Clear();
+	for (FPane& Pane : Panes) { Pane.Size = rvui::Size(); Pane.At = FVector2D(-1, -1); }
+	RvKeepLoud(true);
+}
+
 void ARvPlayer::ClosePane(int32 Index)
 {
 	if (!Panes.IsValidIndex(Index)) return;
 	if (bUiAsked && UiAskedSlot == Panes[Index].Slot) bUiAsked = false;
 	if (Panes[Index].bTool) bHand = false;
 	if (UiDrag == Panes[Index].Slot) UiDrag = -1;
+	if (UiSizes == Panes[Index].Slot) UiSizes = -1;
 	World->WantSheet(nullptr, Panes[Index].Slot);
 	Panes.RemoveAt(Index);
 	bUi = Panes.Num() > 0;
@@ -237,6 +257,22 @@ void ARvPlayer::KeepUi(const rvui::Act& Act)
 		PoseThen([Name = Keep.name](rvui::GameLoop& Game) { Game.Save("Scenario " + Name); });
 		return;
 	}
+	if (Keep.what == rvui::Keep::What::Land)
+	{
+		/* Into the folder where New game looks for pictures of heights. Reading the land takes a moment, writing it goes on by itself. */
+		std::string Png;
+		const rv::Parallel Many = [](int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }); };
+		World->WithWorld([&](const rv::World& W) { Png = rvui::LandPicture(W, Many); });
+		if (Png.empty()) return;
+		const FString Folder(RvFilesFolder().c_str()), Name = Words(rvui::FileNameOf(Keep.name));
+		FString File = Folder / Name + TEXT(".png");
+		for (int32 i = 2; IFileManager::Get().FileExists(*File) && i < 1000; i++) File = Folder / Name + FString::Printf(TEXT(" %d.png"), i); // Never over an older one.
+		TArray<uint8> Bytes;
+		Bytes.Append(reinterpret_cast<const uint8*>(Png.data()), int32(Png.size()));
+		const bool bOk = FFileHelper::SaveArrayToFile(Bytes, *File);
+		Tell(bOk ? RvSay(TEXT("The land is a picture now, in the folder Files")) + TEXT(": ") + FPaths::GetCleanFilename(File) : FString(TEXT("The picture could not be written on the disk")), bOk);
+		return;
+	}
 	const bool bList = Keep.what == rvui::Keep::What::AddOnList;
 	const FString Why = bList ? RvKeepList(Keep) : RvKeepThing(Keep);
 	Tell(!Why.IsEmpty() ? Why : bList ? FString(TEXT("The list is kept")) : Words(Act.done), Why.IsEmpty());
@@ -269,6 +305,7 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		SyncBench();
 		return bOk;
 	}
+	if (Act.frames_back) FramesBack();
 	if (Act.run) World->Loop(); // Waits for the step: what runs here can be about the GameLoop itself.
 	if (Act.run) if (const std::string Wrong = Act.run(); !Wrong.empty()) { Tell(Words(Wrong), false); return false; }
 	if (World->IsGone()) return true; // It was the way out of this world.
@@ -385,7 +422,7 @@ void ARvPlayer::PressUi(int32 Value)
 	/* A click in another window: never mind the choice that was open. What was typed stays. */
 	if (bUiAsked && !OnMap() && !rvui::Field::Types(UiAsked.input) && Value <= -1000000 && UiAskedSlot != (Value <= -2000000 ? -2000000 - Value : -1000000 - Value)) GiveUi(-1);
 	/* A click on a window brings it to the front, and a press on its head pulls it along. */
-	if (Value <= -2000000) { if (const int32 Index = PaneOf(-2000000 - Value); Index >= 0) { UiDrag = Panes[Index].Slot; UiGrip = Mouse - Panes[Index].At; FrontPane(Index); } return; }
+	if (Value <= -2000000) { if (const int32 Index = PaneOf(-2000000 - Value); Index >= 0) { UiDrag = Panes[Index].Slot; UiWas = Panes[Index].At; UiGrip = Mouse - Panes[Index].At; FrontPane(Index); } return; }
 	if (Value <= -1000000) { FrontPane(PaneOf(-1000000 - Value)); return; }
 	if (Value >= 0)
 	{
@@ -687,8 +724,26 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 	if (P.UiDrag >= 0)
 	{
 		const int32 Index = P.PaneOf(P.UiDrag);
-		if (Index < 0 || !GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton)) P.UiDrag = -1;
-		else P.Panes[Index].At = FVector2D(FMath::Clamp(Mx - float(P.UiGrip.X), -500 * S, Canvas->ClipX - 120 * S), FMath::Clamp(My - float(P.UiGrip.Y), 0.f, Canvas->ClipY - 60 * S));
+		if (Index < 0) P.UiDrag = -1;
+		else if (!GetOwningPlayerController()->IsInputKeyDown(EKeys::LeftMouseButton))
+		{
+			P.UiDrag = -1;
+			if (Look && FVector2D::Distance(P.UiWas, P.Panes[Index].At) > 3) P.KeepFrame(Index, P.Panes[Index].Screen, Look->Unit); // A click on the head is no new place.
+		}
+		else
+		{
+			FVector2D To(FMath::Clamp(Mx - float(P.UiGrip.X), -500 * S, Canvas->ClipX - 120 * S), FMath::Clamp(My - float(P.UiGrip.Y), 0.f, Canvas->ClipY - 60 * S));
+			if (Look && P.Panes[Index].Box.bIsValid)
+			{
+				/* It clings to edges that are near. */
+				const double U = Look->Unit;
+				std::vector<rvui::Box> Others;
+				for (int32 i = 0; i < P.Panes.Num(); i++) if (i != Index && P.Panes[i].Box.bIsValid) Others.push_back({P.Panes[i].Box.Min.X / U, P.Panes[i].Box.Min.Y / U, P.Panes[i].Box.GetSize().X / U, P.Panes[i].Box.GetSize().Y / U});
+				const rvui::Box Is = rvui::Cling({To.X / U, To.Y / U, P.Panes[Index].Box.GetSize().X / U, P.Panes[Index].Box.GetSize().Y / U}, P.Panes[Index].Screen, Others);
+				To = FVector2D(Is.x, FMath::Max(0.0, Is.y)) * U;
+			}
+			P.Panes[Index].At = To;
+		}
 	}
 	if (P.HasHand()) DrawSeen(P, S);
 	for (int32 Index = 0; Index < P.Panes.Num(); Index++) if (!DrawPane(P, S, Index)) return;

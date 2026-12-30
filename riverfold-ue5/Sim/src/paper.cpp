@@ -221,7 +221,7 @@ static std::string Vehicles(const Advice &a)
 	return std::to_string(a.vehicles.size()) + " " + (a.fleet == Fleet::Road && a.truck ? "trucks" : many[int(a.fleet)]);
 }
 
-static void Write(Advice &a)
+void PutIntoWords(Advice &a)
 {
 	const bool one = a.vehicles.size() == 1;
 	auto say = [&](const char *is, const char *are, const char *remedy) { a.text = Vehicles(a) + " " + (one ? is : are); a.remedy = remedy; };
@@ -267,7 +267,7 @@ std::optional<Advice> NewsDesk::NextAdvice(double now)
 	}
 	Advice a = std::move(*best);
 	this->advice.erase(best);
-	Write(a);
+	PutIntoWords(a);
 	this->advice_until = now + ADVICE_REST;
 	return a;
 }

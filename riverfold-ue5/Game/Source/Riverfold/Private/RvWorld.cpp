@@ -164,6 +164,7 @@ static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 	const std::map<uint8_t, Career>& Careers = W.Tale().careers;
 	if (const auto Mine = Careers.find(RvMe()); Mine != Careers.end() && !Mine->second.open.empty()) Out->StoryPage = Mine->second.open.front();
 	for (const News& N : W.Money()->news) if ((N.kind == NewsKind::Final || N.kind == NewsKind::GameOver) && (N.company == 0 || N.company == RvMe())) Out->End = N.id;
+	Out->Closed = rvui::BooksOf(W, RvMe());
 	return Out;
 }
 
@@ -181,6 +182,7 @@ void FRvShared::ReadNews()
 	}
 	Desk->company = RvMe(); // A guest is another one than the host.
 	Desk->Read(*World->Money());
+	if (++AdviceTurn % 8 == 1) Adviser.Look(*World, RvMe(), *Desk); // Every four seconds.
 }
 /** Which news opens the newspaper, as the player chose in the window with the news. */
 void ARvWorld::ChooseNews(const rvui::Ask& Wanted)
@@ -192,6 +194,7 @@ void ARvWorld::ChooseNews(const rvui::Ask& Wanted)
 	if (Shared->Desk) Shared->Desk->choice = Shared->Choice;
 }
 std::optional<Page> ARvWorld::NextPage() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextPage(FPlatformTime::Seconds()) : std::optional<Page>(); }
+std::optional<Advice> ARvWorld::NextAdvice() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextAdvice(FPlatformTime::Seconds()) : std::optional<Advice>(); }
 std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextLine(FPlatformTime::Seconds()) : std::optional<Line>(); }
 void ARvWorld::ClosePage() { FScopeLock Lock(&Shared->DeskLock); if (Shared->Desk) Shared->Desk->ClosePage(FPlatformTime::Seconds()); }
 

@@ -31,6 +31,7 @@
 - For the focus the game may put the true distance into `Given::number`. Without it the distance on the map from `ask.eye` counts.
 - `Act::shoot`: `Clean` hides windows, names, marks and grids for one picture, at `times` the size of the screen. `Screen` takes everything. `Map` is the whole land from above without perspective, in the pieces of `TilesOf(half, metres)`; put them together on a worker.
 - `PictureName(what, day, number)` for the file, in the folder of pictures of the player. Tell the name afterwards, with a button that opens the folder.
+- **Heights** (button 24) keeps the land as a grey picture, `LandPicture` in `rvui/heights.h`: 16 bits, at most 1,024 points, the sea black, and how high the highest place is. It goes into the folder `Files`, never over an older one, so "From a picture" in the window for a new game finds it at once. Any other program that shows pictures can open it too.
 - `Settings`, `Photo`, `SeeThrough` and `View` belong in the menu of the camera in the bar at the top.
 
 Tests: `ui_cameras_tour` travels for 24 minutes past a living world and checks that the camera never jerks, turns too fast, or stands in the ground or in a house.

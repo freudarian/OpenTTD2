@@ -12,6 +12,7 @@
 
 namespace {
 	const FLinearColor TipGood(0.45f, 0.85f, 0.4f); // Over the land.
+	constexpr double FULL_SEEN = 900; // Metres.
 	constexpr double FLOATS_FOR = 2.6; // Seconds that an amount is seen.
 	FString TipWords(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 }
@@ -21,7 +22,7 @@ void ARvPlayer::UpdateTips(float Delta)
 {
 	static const bool bOn = RvHas(TEXT("Tips"));
 	if (!bOn) return;
-	TipWait += Delta; ClaimWait += Delta; TillWait += Delta;
+	TipWait += Delta; ClaimWait += Delta; TillWait += Delta; FillWait += Delta;
 	UpdateFirst(Delta);
 
 	/* Beside the mouse. */
@@ -71,6 +72,13 @@ void ARvPlayer::UpdateTips(float Delta)
 			TillTick = W.tick;
 			for (rvui::Amount& Each : Till.Ring(W, RvMe())) if (Floats.Num() < 60) { Each.text = rvui::Written(GRvTaste.style, Each.text); Floats.Add({Each, 0}); }
 		}, TillWait > 1)) TillWait = 0;
+	}
+
+	/* How full a vehicle is while it stands at a stop. From far away nobody could read it. */
+	if (!GRvTaste.tags[size_t(rvui::Tag::Loading)] || Distance > FULL_SEEN * 1.5) Filled.clear();
+	else if (FillWait >= 0.3)
+	{
+		if (World->Glance([this](const rv::World& W) { Filled = rvui::Filling(W, RvMe(), {Focus.X - FULL_SEEN, Focus.Y - FULL_SEEN}, {Focus.X + FULL_SEEN, Focus.Y + FULL_SEEN}); }, FillWait > 1)) FillWait = 0;
 	}
 }
 
@@ -186,6 +194,31 @@ void ARvHud::DrawFloats(const ARvPlayer& P, float S)
 	/* What a guest has asked for, until the host has built it. */
 	for (const auto& [Number, Work] : P.UiWaits) for (const rvui::Mark& Mark : Work.Marks) DrawMark(P, Mark, S);
 	UFont* Font = GEngine->GetMediumFont();
+	/* The nearest first: when two of them would lie over each other, the one behind stays away. */
+	TArray<TPair<double, int32>> Order;
+	if (P.bNames && !P.IsTravelling()) for (int32 i = 0; i < int32(P.Filled.size()); i++) Order.Add({FVector::Dist(FVector(P.Filled[i].p.x, P.Filled[i].p.y, P.Filled[i].p.z), P.World->ViewPoint), i});
+	Order.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+	TArray<FBox2D> Taken;
+	for (const auto& [Far, i] : Order)
+	{
+		if (Far > FULL_SEEN) break;
+		const rvui::Full& Is = P.Filled[i];
+		const FVector Q = Project(FVector(Is.p.x, Is.p.y, Is.p.z + 6) * 100);
+		if (Q.Z <= 0 || Q.X < 0 || Q.Y < 0 || Q.X > Canvas->ClipX || Q.Y > Canvas->ClipY) continue;
+		const FString Text = TipWords(Is.text);
+		float Tw = 0, Th = 0;
+		GetTextSize(Text, Tw, Th, Font, 0.95f * S);
+		const float Wide = FMath::Max(Tw, 34 * S) + 12 * S, High = Th + 11 * S;
+		const FBox2D Box(FVector2D(Q.X - Wide / 2, Q.Y - High), FVector2D(Q.X + Wide / 2, Q.Y));
+		if (Taken.ContainsByPredicate([&](const FBox2D& B) { return B.Intersect(Box); })) continue;
+		Taken.Add(Box);
+		PaperBox(Box.Min.X, Box.Min.Y, Wide, High, int32(rv::art::Skin::Tip));
+		WriteText(Text, GRvInks.OnTip, Q.X - Tw / 2, Box.Min.Y + 2 * S, Font, 0.95f * S);
+		/* A small bar below it, so that it can be seen without reading. */
+		const float Long = Wide - 12 * S, Top = Box.Max.Y - 6 * S;
+		DrawRect(FLinearColor(1, 1, 1, 0.22f), Box.Min.X + 6 * S, Top, Long, 3 * S);
+		DrawRect(Is.unloads ? FLinearColor(1, 0.68f, 0.25f) : TipGood, Box.Min.X + 6 * S, Top, Long * Is.percent / 100, 3 * S);
+	}
 	for (const ARvPlayer::FFloat& Each : P.Floats)
 	{
 		const FVector At(Each.Amount.p.x, Each.Amount.p.y, Each.Amount.p.z + 6);

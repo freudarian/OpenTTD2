@@ -1,8 +1,10 @@
 // Riverfold: a PNG becomes heights. See rvui/heights.h. Written from the PNG specification (W3C) and RFC 1950 and 1951.
 #include "rvui/heights.h"
+#include "rv/archive.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <memory>
 
@@ -162,6 +164,8 @@ void Smooth(std::vector<float> &at, int w, int h, float step)
 	}
 }
 
+const std::string HIGHEST = "RiverfoldHighest";
+constexpr uint16_t SHORE = 656; // One percent of the greys is sea.
 const char *const DAMAGED = "This picture is damaged, or not complete.";
 
 } // namespace
@@ -174,7 +178,7 @@ std::string ReadHeights(const std::string &png, HeightPicture &out)
 	if (png.size() > PICTURE_BYTES) return "This picture is too large.";
 	int wide = 0, high = 0, depth = 0, colour = 0;
 	std::array<uint8_t, 256> palette{};
-	int colours = 0;
+	int colours = 0, top_is = 0;
 	Bits in;
 	bool end = false;
 	for (size_t at = 8; !end;) {
@@ -197,6 +201,9 @@ std::string ReadHeights(const std::string &png, HeightPicture &out)
 			if (colours || !in.pieces.empty() || n % 3 || n > 768 || !n) return DAMAGED;
 			colours = int(n / 3);
 			for (int i = 0; i < colours; i++) palette[size_t(i)] = uint8_t((data[i * 3] * 299 + data[i * 3 + 1] * 587 + data[i * 3 + 2] * 114 + 500) / 1000);
+		} else if (is("tEXt") && n > HIGHEST.size() + 1 && n < HIGHEST.size() + 8 && std::equal(HIGHEST.begin(), HIGHEST.end(), data) && !data[HIGHEST.size()]) {
+			/* Of LandPicture: how high it is. */
+			for (uint32_t i = uint32_t(HIGHEST.size()) + 1; i < n; i++) top_is = data[i] >= '0' && data[i] <= '9' && top_is >= 0 ? top_is * 10 + (data[i] - '0') : -1;
 		} else if (is("IDAT")) in.pieces.push_back({data, data + n});
 		else if (is("IEND")) end = true;
 		else if (!(name[0] & 32)) return DAMAGED; // Something that must be understood, and is not.
@@ -269,10 +276,84 @@ std::string ReadHeights(const std::string &png, HeightPicture &out)
 	made.width = w; made.height = h;
 	made.grey.resize(grey.size());
 	for (size_t i = 0; i < grey.size(); i++) made.grey[i] = uint16_t(std::clamp(std::lround(std::max(0.f, grey[i]) / now * 65535), 0l, 65535l));
-	made.sea_level = sea ? 656 : 0; // One percent.
+	made.sea_level = sea ? SHORE : 0;
 	made.turns = 0;
+	if (top_is >= 1 && top_is <= 9000) made.highest = top_is;
 	out = std::move(made);
 	return "";
+}
+
+std::string LandPicture(const World &w, const Parallel &parallel, int widest)
+{
+	const Vec2 half = w.land.Reach();
+	const double longest = std::max(half.x, half.y);
+	const int wide = std::max(16, int(std::lround(widest * half.x / longest))), high = std::max(16, int(std::lround(widest * half.y / longest)));
+	std::vector<float> z(size_t(wide) * size_t(high));
+	std::vector<float> tops(static_cast<size_t>(high), 1.f);
+	/* The first row is the north, and the first point of it the west: see HeightPicture. */
+	parallel(high, [&](int row) {
+		const double y = half.y - (row + .5) * 2 * half.y / high;
+		for (int col = 0; col < wide; col++) {
+			const double x = half.x - (col + .5) * 2 * half.x / wide;
+			const float at = float(w.land.Height(x, y));
+			z[size_t(row) * size_t(wide) + size_t(col)] = at;
+			tops[size_t(row)] = std::max(tops[size_t(row)], at);
+		}
+	});
+	const float top = std::ceil(*std::max_element(tops.begin(), tops.end()));
+
+	std::string out("\x89PNG\r\n\x1a\n", 8);
+	auto four = [](std::string &s, uint32_t v) { for (int k = 24; k >= 0; k -= 8) s.push_back(char(v >> k)); };
+	auto chunk = [&](const char *kind, const std::string &data) {
+		four(out, uint32_t(data.size()));
+		const std::string all = kind + data;
+		out += all;
+		four(out, SumOf(reinterpret_cast<const uint8_t *>(all.data()), all.size()));
+	};
+	std::string head;
+	four(head, uint32_t(wide)); four(head, uint32_t(high));
+	head += std::string("\x10\0\0\0\0", 5); // 16 bits, grey.
+	chunk("IHDR", head);
+	chunk("tEXt", HIGHEST + std::string(1, '\0') + std::to_string(int(top)));
+	/* Not packed: two megabytes for a whole map. */
+	std::string raw;
+	raw.reserve(size_t(high) * (size_t(wide) * 2 + 1));
+	for (int row = 0; row < high; row++) {
+		raw.push_back('\0');
+		for (int col = 0; col < wide; col++) {
+			const float at = z[size_t(row) * size_t(wide) + size_t(col)];
+			const uint32_t grey = at < 0 ? 0 : SHORE + uint32_t(std::lround(double(at) / top * (65535 - SHORE)));
+			raw.push_back(char(grey >> 8)); raw.push_back(char(grey));
+		}
+	}
+	std::string packed("\x78\x01", 2);
+	uint32_t a = 1, b = 0;
+	for (const char c : raw) { a = (a + uint8_t(c)) % 65521; b = (b + a) % 65521; }
+	for (size_t at = 0; at < raw.size(); at += 65535) {
+		const size_t n = std::min<size_t>(65535, raw.size() - at);
+		packed.push_back(at + n == raw.size() ? 1 : 0);
+		for (const uint32_t v : {uint32_t(n), ~uint32_t(n)}) { packed.push_back(char(v)); packed.push_back(char(v >> 8)); }
+		packed.append(raw, at, n);
+	}
+	four(packed, b << 16 | a);
+	chunk("IDAT", packed);
+	chunk("IEND", "");
+	return out;
+}
+
+std::string FileNameOf(const std::string &name)
+{
+	std::string out;
+	for (const char c : name) if (uint8_t(c) >= 32 && uint8_t(c) != 127 && !std::strchr("<>:\"/\\|?*", c)) out.push_back(c);
+	out = rv::ShortText(out, 60);
+	while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
+	while (!out.empty() && (out.front() == ' ' || out.front() == '.')) out.erase(0, 1);
+	/* Names that Windows keeps for itself. */
+	std::string big;
+	for (const char c : out.substr(0, out.find('.'))) big.push_back(char(c >= 'a' && c <= 'z' ? c - 32 : c));
+	while (!big.empty() && big.back() == ' ') big.pop_back();
+	const bool taken = big == "CON" || big == "PRN" || big == "AUX" || big == "NUL" || (big.size() == 4 && (big.starts_with("COM") || big.starts_with("LPT")) && big[3] >= '0' && big[3] <= '9');
+	return out.empty() ? "Land" : taken ? "Land " + out : out;
 }
 
 void UseHeights(MapChoices &map, HeightPicture picture)

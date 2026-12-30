@@ -105,6 +105,7 @@ std::string RvUnpacked(const FString& Text)
 	}
 	return Out;
 }
+rvui::Frames GRvFrames;
 /** The keys, and what the player likes about orders, the mouse, texts and windows. RvKeepLoud calls it, so it goes with the volumes. */
 void RvKeepLikes(bool bWrite)
 {
@@ -115,6 +116,7 @@ void RvKeepLikes(bool bWrite)
 	{
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Keys"), *RvPacked(rvui::TextOfKeys(GRvTaste)), GGameUserSettingsIni);
 		GConfig->SetString(TEXT("Riverfold"), TEXT("Likes"), *RvPacked(rvui::TextOfLikes(GRvTaste)), GGameUserSettingsIni);
+		GConfig->SetString(TEXT("Riverfold"), TEXT("Frames"), *RvPacked(GRvFrames.Text()), GGameUserSettingsIni);
 		/* What can be seen through, near the mouse, which names, and dark windows: one digit for each. */
 		std::string See;
 		for (const auto S : GRvTaste.see) See += char('0' + int(S));
@@ -126,6 +128,7 @@ void RvKeepLikes(bool bWrite)
 	}
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Keys"), Text, GGameUserSettingsIni)) rvui::ReadKeys(GRvTaste, RvUnpacked(Text));
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Likes"), Text, GGameUserSettingsIni)) rvui::ReadLikes(GRvTaste, RvUnpacked(Text));
+	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("Frames"), Text, GGameUserSettingsIni)) GRvFrames.Read(RvUnpacked(Text));
 	RvReadScreen();
 	if (FString Text; GConfig->GetString(TEXT("Riverfold"), TEXT("See"), Text, GGameUserSettingsIni))
 	{

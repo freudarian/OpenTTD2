@@ -51,6 +51,7 @@ enum class Window : uint16_t {
 	Draw = 326, PlaceDepot = 327, PlaceStation = 328, PlaceStop = 329, PlaceSignals = 330, PlaceDock = 331, PlaceAirport = 332, Mould = 333,
 	NewGame = 334,                         ///< The next world, from the shelf: see start.h.
 	Reports = 335,                         ///< What happened before the game stopped, from the shelf: see black_box.h.
+	Advice = 336,                          ///< A vehicle that needs attention, with a remedy: see notes.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -133,6 +134,9 @@ struct Taste {
 	Style style;
 	bool frames = true;                    ///< Windows open where they were: see frames.h.
 	bool keep_tool = true;                 ///< A tool stays in the hand after something was built. Otherwise it is put away: see Bench in bars.h.
+	bool year_books = true;                ///< At New Year the books of the company open by themselves: see notes.h.
+	int32_t tip_wait = 350;                ///< Thousandths of a second that the mouse rests before a tip comes: one of TIP_WAITS.
+	static constexpr int32_t TIP_WAITS[] = {0, 350, 700, 1500};
 	bool first_line = true;                ///< One sentence above the build bars says what comes next, until the first line earns money: see first.h.
 	bool operator==(const Taste &) const = default;
 };
@@ -189,7 +193,7 @@ struct Shoot {
 
 /** Something for the game to write to a file of the player. */
 struct Keep {
-	enum class What : uint8_t { AddOnList, Scenario, Design, Face, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away. Face: the same for a face, see kept.h.
+	enum class What : uint8_t { AddOnList, Scenario, Design, Face, Land, COUNT } what = What::AddOnList; ///< Scenario: save this game (Pack) among the scenarios. There is no text then. Design: what lies beside a line, see tools.h; without text it is thrown away. Face: the same for a face, see kept.h. Land: LandPicture() of heights.h as a file, without a text here.
 	std::string name, text;
 };
 

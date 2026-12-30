@@ -272,6 +272,7 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 	ShowViews(W, Part, Delta);
 	World->MoreEyes.Reset();
 	for (const FRvEyes::FView& V : E.Views) if (V.bPicture && GFrameCounter - V.Seen < 3) World->MoreEyes.Add(V.Eye);
+	MovePress(Delta);
 	/* The land of the next scene is made while this one goes on. */
 	if (E.Tour && E.Shot && FVector::Dist2D(E.Next, At(E.Shot->eye)) > 1800) World->MoreEyes.Add(E.Next);
 	return (E.Tour && E.bAsked) || E.bHeldBack;

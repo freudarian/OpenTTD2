@@ -6268,6 +6268,14 @@ en Whole map
 # to
 en The whole land from above, {1} points wide. This takes a while
 # to
+en A name for the file
+# to
+en My land
+# to
+en Heights
+# to
+en The land as a picture of heights, light is high. New game can make a world of it again
+# to
 en What to see
 # to
 en Houses
@@ -7468,6 +7476,20 @@ en This picture is interlaced. Save it again without that.
 # to
 en This picture has only one grey, so there would be no hills.
 # to
+en CON
+# to
+en PRN
+# to
+en AUX
+# to
+en NUL
+# to
+en COM
+# to
+en LPT
+# to
+en Land {1}
+# to
 
 # Ui here
 en Owners
@@ -8610,6 +8632,24 @@ en Help with the first line
 # to
 en One sentence says what comes next, until your first line earns money
 # to
+en The books at New Year
+# to
+en The income and costs of the year open by themselves when it ends
+# to
+en Tips
+# to
+en How long the mouse must rest on something before a tip comes
+# to
+en When must a tip come?
+# to
+en At once
+# to
+en After a moment
+# to
+en A little later
+# to
+en Much later
+# to
 en Forget the places and sizes of all windows
 # to
 en As many as possible
@@ -8925,6 +8965,38 @@ en No news fits this choice.
 en Date
 # to
 en Click to see where it happened
+# to
+
+# Ui notes
+en Lost
+# to
+en Look for a gap in the road, a one-way road in the wrong direction, or a stop that no longer exists.
+# to
+en Look for land in between, a bridge that is too low, or a dock that no longer exists.
+# to
+en Look for an airport that is closed, too small, or too far away.
+# to
+en Open its window
+# to
+en Move the camera there
+# to
+en Where it goes: {1}
+# to
+en Renewal
+# to
+en Old vehicles can be replaced by themselves
+# to
+en All of them
+# to
+en The list of vehicles with the same problem
+# to
+en Less advice
+# to
+en Choose there what you want to hear about
+# to
+en another company
+# to
+en belongs to somebody
 # to
 
 # Ui orders
@@ -10378,8 +10450,6 @@ en Goal failed
 # to
 en Won
 # to
-en Lost
-# to
 en By a button
 # to
 en The title of the scenario
@@ -11214,8 +11284,6 @@ en What the next game brings along
 # to
 en Choose a PNG in which light is high and dark is low
 # to
-en Heights
-# to
 en From a picture
 # to
 en Make the land from a picture of heights, such as one of a real place
@@ -11838,8 +11906,6 @@ en Forget how late {1} is
 # to
 en It is on time.
 # to
-en All of them
-# to
 en Forget how late everybody with these orders is
 # to
 en All are on time.
@@ -12234,8 +12300,6 @@ en Show them
 # to
 
 # Ui vehicles
-en Renewal
-# to
 en Models
 # to
 
@@ -12577,6 +12641,10 @@ en Close the map (M)
 en a picture on a model cannot be unpacked
 # to
 en Cover
+# to
+
+# Game RvPaper
+en Pull here to change the size of the window
 # to
 
 # Game RvPlayer
