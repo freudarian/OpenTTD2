@@ -182,13 +182,12 @@ One `rvui::GameLoop` in the game instance, which holds the one `Together`: [loop
 
 ## 10. Objects of add-ons
 
-[add-ons.md](add-ons.md), "Objects in the landscape". A lighthouse, a transmitter or an object of an add-on can now be placed and removed, so the picture reads `MarksIn(*map, bought.get(), low, high)` (rv/property.h) wherever it read `Map->Landmarks()`, with `bought = world.Bought()` kept in `FRvMoment` beside the map:
+Written for version 32, **never built in Unreal**. [add-ons.md](add-ons.md), "Objects in the landscape". `FRvMoment::Lands` is `world.Bought()`, and the picture reads `MarksIn(*Map, Lands.get(), low, high)` everywhere:
 
-1. `RvHomes.cpp`, `MakeHomes`: which ones stand in the square. `RvLandmarkOf` already takes `LikeOf(Mark.kind)`, because numbers above 1 have no model.
-2. `RvWorld.cpp`, `FollowNetwork`: also when `Bought()` is another pointer than the last time, and then only the squares where a mark came or went.
-3. `RvTraffic.cpp`: the lamps.
-4. An object without a picture looks like the built-in one: make that as high as `Mark.height` (divided by `SpecOf(LikeOf(Mark.kind)).height`), so that a cross of 6 m is no mast of 95 m.
-5. `Objects` 337 on the bar for land comes by itself from `Bars()`.
+1. `RvHomes.cpp`, `MakeHomes`: which ones stand in the square. A model of an add-on (`RvOwnPiece(Good::Object, kind)`) comes first. Without one, `RvLandmarkSize` makes the built-in one as high as `Mark.height`. A tall one on little ground loses its fence and garden.
+2. `RvWorld.cpp`, `FollowNetwork`: only the squares where an object came or went.
+3. `RvTraffic.cpp`: the lamps, in the same size. An own model has only its own lamps.
+4. `Objects` 337 on the bar for land comes by itself from `Bars()`, and its tool goes through `UseHand` as all others.
 
 **Check:** in Creative, place a lighthouse and take it away again, undo and redo; its light in the dark; a new game with the example add-on has summit crosses.
 

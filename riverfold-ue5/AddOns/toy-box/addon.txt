@@ -4,7 +4,7 @@ name Toy box
 maker Riverfold
 version 1
 license CC0
-about A bus and a cottage out of a toy box, a wooden click, and another whistle.
+about A bus, a cottage and a tower out of a toy box, a wooden click, and another whistle.
 
 # Another sound for something that the game has: the name of the sound, and the file.
 file sound click sounds/wood.wav
@@ -15,3 +15,15 @@ change road ladybird
 
 change house cottage
 	picture models/house.glb
+
+# Something for the landscape, on the bar for land under "Objects".
+object block-tower
+	like lighthouse
+	name Tower of blocks
+	height 10
+	room 4
+	many 0
+	build yes
+	remove yes
+	price 1200
+	picture models/tower.glb

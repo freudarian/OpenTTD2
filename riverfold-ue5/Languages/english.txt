@@ -6022,6 +6022,10 @@ en Riverfold report
 # to
 en Nobody got this file: it only stands on your own computer. You can send it to who makes the game, or throw it away. It tells which program and computer this was, and what was built and clicked last. Names that you gave to companies, stations and vehicles can stand in it. Your own name, messages to others and addresses do not.
 # to
+en onedrive -
+# to
+en OneDrive -
+# to
 en The game stopped without saying goodbye.
 # to
 en Started at {1} UTC
@@ -9440,11 +9444,11 @@ en Its sound must have one or two channels, from 8,000 to 96,000 points in a sec
 # to
 en Its sound is written in a way that the game cannot read.
 # to
-en A house may have at most 8,000 triangles, because a town has hundreds of them.
+en A house or an object may have at most 8,000 triangles, because there can be hundreds of them.
 # to
 en A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.
 # to
-en The game shows only vehicles, houses and industries with a model of their own.
+en The game shows only vehicles, houses, industries and objects with a model of their own.
 # to
 en There is no such thing in this game.
 # to
@@ -12644,6 +12648,10 @@ en the checks are done
 # Game RvEnd
 en the static objects of the game go
 # to
+en BROKEN: error %08lx at
+# to
+en it says: {1}
+# to
 en the engine begins to close
 # to
 en the game runs
@@ -12713,6 +12721,8 @@ en No place {1} yet
 en an option in the list
 # to
 en the test is done
+# to
+en FAILED: this step says to press a button, but not which: "{1}" (step {2})
 # to
 en said last: {1}
 # to

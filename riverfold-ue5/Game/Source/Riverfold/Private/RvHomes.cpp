@@ -44,6 +44,23 @@ art::LandmarkArt RvLandmarkOf(const MapPlan& Map, const Landmark& Mark, const Te
 	return Art;
 }
 
+double RvLandmarkSize(const Landmark& Mark)
+{
+	/* The models of the game are 24 and 95 m high. */
+	const double High = LikeOf(Mark.kind) == LandmarkKind::Lighthouse ? art::LIGHT_HIGH + 3 : art::MAST_HIGH;
+	return Mark.height <= 0 ? 1 : FMath::Clamp(Mark.height / High, 0.02, 10.0);
+}
+void RvResize(std::span<art::Placement> Parts, const art::V3& About, double Size)
+{
+	if (Size == 1) return;
+	for (art::Placement& Q : Parts)
+	{
+		const art::V3 P = Q.frame.o;
+		Q.frame.o = {About.x + (P.x - About.x) * Size, About.y + (P.y - About.y) * Size, About.z + (P.z - About.z) * Size};
+		Q.scale *= Size;
+	}
+}
+
 bool StopArtOf(const Network& Net, const Lanes& Lanes, const Berth& B, int32 Year, art::StopArt& Out)
 {
 	const Edge* E = Net.GetEdge(B.edge);
@@ -1226,11 +1243,25 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	Mark(rvui::Thing::Houses);
 	for (const House& H : Wanted.Houses) B.AddHouse(H, Wanted.bTrees);
 	B.Is = FBuilder::NOTHING_SEEN;
-	/* Lighthouses and transmitters of the map. Their lamps move, so those come with the vehicles. */
-	if (Now.Map) for (const Landmark& Mark : Now.Map->Landmarks())
+	/* Lighthouses, transmitters and objects of add-ons. Their lamps move, so those come with the vehicles. */
+	if (Now.Map) for (const Landmark* Mark : MarksIn(*Now.Map, Now.Lands.get(), {Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X, Wanted.Square.Max.Y}))
 	{
-		if (!Wanted.Square.IsInside(FVector2D(Mark.p.x, Mark.p.y))) continue;
-		const art::WorksLook Look = art::BuildLandmark(RvLandmarkOf(*Now.Map, Mark, B.Land));
+		if (!Wanted.Square.IsInside(FVector2D(Mark->p.x, Mark->p.y))) continue; // On the edge it belongs to one of the two squares.
+		const art::LandmarkArt Art = RvLandmarkOf(*Now.Map, *Mark, B.Land);
+		if (const int32 Own = RvOwnPiece(Good::Object, int32(Mark->kind))) { B.Add(RvOwnAt(Own, Art.frame, {1, 1, 1})); continue; }
+		art::WorksLook Look = art::BuildLandmark(Art);
+		const art::V3 O = Art.frame.o;
+		if (const double Size = RvLandmarkSize(*Mark); Size != 1)
+		{
+			RvResize(Look.still, O, Size);
+			for (art::Mover& M : Look.moving) RvResize(std::span<art::Placement>(&M.part, 1), O, Size);
+			for (art::Mark& M : Look.marks) { M.at = {O.x + (M.at.x - O.x) * Size, O.y + (M.at.y - O.y) * Size, O.z + (M.at.z - O.z) * Size}; M.size *= Size; }
+			/* A tall one on little ground stands there without its fence and garden, because a road may lie beside it. */
+			auto Wide = [&](const art::V3& At) { const double Far = FMath::Sqrt(FMath::Square(At.x - O.x) + FMath::Square(At.y - O.y)); return Far > 4.5 * Size && Far > Mark->Round() + 0.1; };
+			std::erase_if(Look.still, [&](const art::Placement& Q) { return Wide(Q.frame.o); });
+			std::erase_if(Look.moving, [&](const art::Mover& M) { return Wide(M.part.frame.o); });
+			std::erase_if(Look.marks, [&](const art::Mark& M) { return Wide(M.at); });
+		}
 		B.AddLook(Look);
 	}
 	static const bool bPlain = FParse::Param(FCommandLine::Get(), TEXT("RvNoYards"));

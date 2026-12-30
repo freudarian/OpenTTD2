@@ -734,23 +734,27 @@ void ARvWorld::UpdateTraffic(float Delta)
 	AddLife(Moment->Tick * World::STEP + SimTime);
 
 	/* Lighthouses turn their lens, and transmitters blink, in the dark. The nearest lighthouse throws two real beams. */
-	if (Moment->Map && !Moment->Map->Landmarks().empty())
+	if (Moment->Map)
 	{
 		const double Clock = Moment->Tick * World::STEP + SimTime;
 		const bool bDark = Darkness(Light, Sky) > 0.35;
 		const Landmark* Nearest = nullptr;
 		double Least = 5000;
 		std::vector<art::Placement> Parts;
-		for (const Landmark& Mark : Moment->Map->Landmarks())
+		constexpr double SEEN = 9000;
+		for (const Landmark* Is : MarksIn(*Moment->Map, Moment->Lands.get(), {ViewPoint.X - SEEN, ViewPoint.Y - SEEN}, {ViewPoint.X + SEEN, ViewPoint.Y + SEEN}))
 		{
+			const Landmark& Mark = *Is;
+			const double Size = RvLandmarkSize(Mark);
 			const double Far = FVector2D::Distance(FVector2D(Mark.p.x, Mark.p.y), FVector2D(ViewPoint));
-			if (Far > 9000) continue;
+			if (Far > SEEN * FMath::Min(1.0, Size) || RvOwnPiece(Good::Object, int32(Mark.kind))) continue; // A model of an add-on has its own lamps.
 			const art::LandmarkArt Art = RvLandmarkOf(*Moment->Map, Mark, Land());
 			Parts.clear();
 			const double Bright = !bDark ? 0 : LikeOf(Mark.kind) == LandmarkKind::Lighthouse ? 1 : Mark.Light({ViewPoint.X - Mark.p.x, ViewPoint.Y - Mark.p.y}, Clock);
 			art::PoseLandmark(Art, Mark.Beam(Clock), Bright, Parts);
+			RvResize(Parts, Art.frame.o, Size);
 			for (const art::Placement& Q : Parts) Loose.Add(Q);
-			if (bDark && LikeOf(Mark.kind) == LandmarkKind::Lighthouse && Far < Least) { Least = Far; Nearest = &Mark; }
+			if (bDark && LikeOf(Mark.kind) == LandmarkKind::Lighthouse && Size > 0.4 && Far < Least) { Least = Far; Nearest = &Mark; }
 		}
 		for (int32 i = 0; i < 2; i++)
 		{
@@ -775,7 +779,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			const std::vector<art::V3> From = art::LightsOf(Art);
 			if (From.empty()) continue;
 			const double Way = Nearest->Beam(Clock) + i * UE_DOUBLE_PI;
-			BeamLights[i]->SetWorldLocationAndRotation(FVector(From[0].x, From[0].y, From[0].z) * 100, FRotator(-5, FMath::RadiansToDegrees(Way), 0));
+			const FVector Foot(Art.frame.o.x, Art.frame.o.y, Art.frame.o.z);
+			BeamLights[i]->SetWorldLocationAndRotation((Foot + (FVector(From[0].x, From[0].y, From[0].z) - Foot) * RvLandmarkSize(*Nearest)) * 100, FRotator(-5, FMath::RadiansToDegrees(Way), 0));
 			BeamLights[i]->SetVisibility(true);
 		}
 	}

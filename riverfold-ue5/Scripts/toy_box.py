@@ -92,6 +92,17 @@ def house():
     m.box('chimney', 1.8, 4.5, -1.4, 2.5, 7, -.7)
     m.write(os.path.join(HERE, 'models', 'house.glb'), {'blocks': (0xFFFFFF, .7, 0, 1), 'company roof': (0xB5533C, .7, 0, 0), 'roof below': (0x8A6B48, .8, 0, 0), 'gable': (0xE2C494, .7, 0, 0), 'door': (0x3E76A0, .5, 0, 0), 'window': (0x2A3640, .1, 0, 0), 'chimney': (0xC4483A, .8, 0, 0)}, png(256, 128, dot))
 
+def tower():
+    """Blocks on top of each other, for an object in the landscape."""
+    m = Model(); y = 0; dice = random.Random(11)
+    for i, (half, paint) in enumerate(((1.5, 'red'), (1.3, 'blue'), (1.1, 'yellow'), (.9, 'green'))):
+        x, z = [dice.uniform(-.2, .2) if i else 0 for _ in '12']
+        m.box(paint, x - half, y - (.8 if not i else 0), z - half, x + half, y + half * 2, z + half)
+        m.box('wood', x - half * .55, y + half * .45, z - half - .03, x + half * .55, y + half * 1.55, z + half + .03)
+        y += half * 2
+    m.box('lamp', x - .3, y, z - .3, x + .3, y + .3, z + .3)
+    m.write(os.path.join(HERE, 'models', 'tower.glb'), {'red': (0xC4483A, .7, 0, 0), 'blue': (0x3E76A0, .7, 0, 0), 'yellow': (0xDEAC3E, .7, 0, 0), 'green': (0x5C8C4E, .7, 0, 0), 'wood': (0xE2C494, .7, 0, 0), 'lamp': (0xFFF0C0, .3, 0, 0)})
+
 def click():
     """Two blocks of wood."""
     rate, dice = 22050, random.Random(3)
@@ -100,4 +111,4 @@ def click():
     os.makedirs(os.path.join(HERE, 'sounds'), exist_ok=True)
     with open(os.path.join(HERE, 'sounds', 'wood.wav'), 'wb') as f: f.write(b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate * 2, 2, 16) + b'data' + struct.pack('<I', len(data)) + data)
 
-bus(); house(); click()
+bus(); house(); tower(); click()

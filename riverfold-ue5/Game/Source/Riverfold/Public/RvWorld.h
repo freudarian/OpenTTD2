@@ -266,7 +266,8 @@ public:
 	double WeatherAge = 1e9;
 	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> SkyValues; ///< Wet, white and lit, for all materials.
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
-	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses and transmitters have their squares.
+	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses, transmitters and other objects are shown,
+	std::shared_ptr<const rv::Lands> MarksWith; ///< and what players placed and removed since.
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> LampLights; ///< For the lamps nearest to the camera.
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> PoolPart; ///< Light on the ground below all other lamps.
 	TSharedPtr<struct FRvNightShown> Night;

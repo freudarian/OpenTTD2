@@ -177,6 +177,14 @@ If `RvReports.cpp` does not compile: `GRHIAdapterName` and `GRHIAdapterUserDrive
 | **Broken trains and ships** smoke darkly above the engine or the funnel, and stop when they go on. [near.md](near.md) | `-RvNoTrouble` |
 | **Road works** can be heard: ask a council for them, and stand beside the digger by day. | `-RvNoNature` |
 
+# Version 32, so far
+
+Joined: 0hgo8s bd101bb0e (objects in add-ons, saves of version 9). **Before version 9 is packaged nothing of it may go into 31.** New file that must be compiled: `SimMarks`. Never built in Unreal.
+
+| Look at | Switch |
+| --- | --- |
+| **Objects in the landscape**: in Creative, "Objects" on the bar for land. Place a lighthouse, take it away, undo and redo: it comes and goes at once. After dark its beams turn, and no beam stays where it stood. A new game with the add-on Toy box: "Tower of blocks", 10 m high, with a lamp on top. One with Alpine valley: small masts of 6 m on the summits. [connect.md](connect.md), 10 | the add-ons not chosen |
+
 ## The checks by themselves
 
 `Scripts/dev.sh checks` does what a person would try after a new build, with the real mouse and keys and with fixed cameras, on 3440 x 1440 (about eight minutes, a guess). `Scripts/dev.sh checks shore` does one of them. The switch is `-RvKeys -RvChecks`, or `-RvChecks=NAME`. Each line of the report begins with `ok` or `FAILED`; the log has the same lines behind "Riverfold check:". It is written after each line, so it also tells how far a run came that broke. The pictures are `Saved/Tests/checks-*.png`.
