@@ -190,6 +190,7 @@ namespace
 		int32 A = Row, B = Row;
 		while (A > 1 && Rows[A].Try >= 0) A--;
 		while (B + 1 < Rows.Num() && Rows[B].Try >= 0) B++;
+		if (Rows[B].Try >= 0) B = A; // Not flown yet.
 		return (Of(Rows[A]) + Of(Rows[B])) / 2 - Of(Rows[Row]);
 	}
 
@@ -247,11 +248,15 @@ bool ARvPlayer::TryCosts(float Delta)
 	static const TArray<int32> Order = [] {
 		TArray<int32> O;
 		O.Add(-1);
+		/* -RvOnly=light+fine: only these. */
+		FString Asked;
+		TArray<FString> Only;
+		if (bCheap && FParse::Value(FCommandLine::Get(), TEXT("RvOnly="), Asked)) Asked.ParseIntoArray(Only, TEXT("+"));
 		/* The cheaper ones twice, the second time backwards. */
 		for (int32 Round = 0; Round < (bCheap ? 2 : 1); Round++) for (int32 j = 0, n = 0; j < TRIES; j++)
 		{
 			const int32 i = Round ? TRIES - 1 - j : j;
-			if (bCheap && !Tries[i].Word) continue;
+			if (bCheap && (!Tries[i].Word || (Only.Num() && !Only.Contains(FString(Tries[i].Word))))) continue;
 			if (n++ % (bCheap ? 1 : BLOCK) == 0) O.Add(-1);
 			O.Add(i);
 		}
@@ -305,9 +310,10 @@ bool ARvPlayer::TryCosts(float Delta)
 		In = 0;
 		bLooked = false;
 		Switch(false);
+		/* After each row, so that a run that is stopped half way tells something too. The first seconds of the next row don't count. */
+		FFileHelper::SaveStringToFile(Table(Rows, TestName, First), *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
 		if (Rows.Num() == Order.Num())
 		{
-			FFileHelper::SaveStringToFile(Table(Rows, TestName, First), *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
 			World->Leave(ELeave::Nothing);
 			RvQuit(TEXT("the test is done"));
 			return true;

@@ -213,7 +213,7 @@ Not built in Unreal yet.
 | Checks for what is new in 33 | `RvChecks.cpp`, `Scripts/dev.sh` | `Scripts/dev.sh checks`, and `server` and `newcomer` |
 | A first bus line takes 15 clicks and not 19 | see `Docs/first-minutes.md`, "Fewer clicks" | `Scripts/dev.sh newcomer` |
 | The loading picture waits for the graphics card at every view | `ARvPlayer::WaitForPrograms`; `-RvNoWait`: as before | `Scripts/dev.sh firststart`, see below |
-| Ten cheaper settings for the low flight, all off (from the models thread) | `RvCosts.cpp`, `ARvWorld::ShadeTrees` | `Scripts/dev.sh cheap NAME`, see [near.md](near.md) |
+| About thirty cheaper settings for the low flight, all off | `RvCosts.cpp`, `ARvWorld::ShadeTrees` | `Scripts/dev.sh cheap NAME`, see [near.md](near.md) |
 | The owner of a server types its commands in the console of the game (from the vehicles thread) | `RvMakers.cpp`, [server.md](server.md), "From inside the game" | row 34 of [connect.md](connect.md) |
 | The land changes its pieces within 3 ms of a frame | `ARvWorld::UpdateLand`, `LandMs`; `-RvNoLandLimit`: as before | the rows "fast flight" and "jump to the far corner"; see below |
 | Light, snow and colours nearer to the chosen pictures, by day (from the models thread) | [look.md](look.md); `-RvOldLook`: the tones of 33 (the materials stay new) | **needs a full `dev.sh assets`**; pictures with `-RvHour`, `-RvSky`, `-RvClouds` |
@@ -286,6 +286,8 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 | **With `-RvSlow`, a pause tells what the game was doing** | `RvPause.cpp`; `-RvNoPause` leaves it out | lines "pause in frame N, after 100 ms, game: ... < ... < ..." in `Saved/slow.txt`, see below |
 | A frame never waits for the thread that reads the news | `ARvWorld::NextPage`, `NextAdvice`, `NextLine` | nothing to see |
 | Late worlds are smoother: a new road renews only what lies beside it (from the vehicles thread) | rules, `pages.h` | `slow step` with `-RvSlow` in a late world |
+| Sixteen more ways to save on the sun, its shadows and the woods, all off in play | `RvCosts.cpp` | `dev.sh cheap trees -RvOnly=...` and `dev.sh cheap sun -RvOnly=...`, about ten minutes each, see [near.md](near.md); `light`, `lighter` and `trees` need the new assets |
+| Woods far away don't shine (from the models thread) | `M_Art`, `MakeMesh` | **needs `dev.sh assets`**; look at woods 1 to 3 km away under a low sun |
 
 **The pause lines.** A thread of its own looks at the clock. When a frame lasts longer than 60 ms after the loading, it asks the engine where three threads are at that moment: the game, the one that draws, and the one that talks to the graphics card. It asks again after 80, 100, 130 ms and so on, ten times at most. The innermost function comes first. This works the same way as the engine's own detector of pauses, which Shipping leaves out. Read them like this:
 
