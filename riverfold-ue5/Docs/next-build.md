@@ -294,6 +294,8 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 | Quicker start and loading | see below | the lines "start:" and "loading" in `Saved/slow.txt` |
 | Ten worlds one after the other, without the mouse: `-RvTest=worlds -RvWorlds=10` | `RvWorldsTest.cpp` | part of `dev.sh version` |
 
+**Not in 35:** 69k0le 30b339f81 (rivals that keep growing, and the settings that forbid them trains, ships and so on). These four settings are written from save version 10 on, and `SAVE_VERSION` is still 9: so they are lost when a game is saved, and a guest would get another world than the host. It can come when the version goes up.
+
 **All checks by themselves: `Scripts/dev.sh version build`.** It makes everything (build, all models, both packages) and then runs the first start of both packages, the flight over the usual world and over a late one, ten worlds in a row, the pictures, the rules and the server. Nobody needs to watch, it takes no mouse, it goes on after a failure, and what needs a step that failed is "not run". Then `Packaged/version/summary.txt` has one page: what failed and the first line that says why, the speeds with those of the run before in brackets, long frames, start and loading, and the memory that each world keeps. While it runs, that page tells how far it is.
 
 - Without the word `build` it takes the packages that are there. A package that was started before has no first start any more, and the summary says so. With `long` also `costs` and `film`, about half an hour more.
