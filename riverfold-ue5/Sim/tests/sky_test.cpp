@@ -124,11 +124,17 @@ static void TestField()
 	/* It grows, is saved, and goes. */
 	StationDraft more;
 	more.kind = StopKind::Air; more.bays = 2; more.ax = Mm(p.x); more.ay = Mm(p.y); more.along = true; more.field.stands = uint8_t(slab.field.stands + 1);
+	/* One is stopped in the hangar while it waited for the door. */
+	uint16_t model = 0;
+	Result parked;
+	for (; model < PlaneModels().size() && !parked.ok; model++) parked = w.Do({1, PlaneCommand{BuyPlane{slab.id, model}}}, Threads);
+	if (parked.ok) { Plane &x = const_cast<Planes &>(*w.Air()).planes.at(parked.id); x.stopped = true; x.asked = w.tick; x.field = slab.id; x.place = 0; }
 	const Result grown = w.Do({1, BuildStation{more}}, Threads);
-	Check(grown.ok || !grown.message.empty(), "one more stand " + grown.message);
+	Check(parked.ok && grown.ok, "one more stand, with an aircraft in the hangar " + parked.message + grown.message);
 	auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, w.Map());
 	Check(copy && copy->Digest() == w.Digest(), "saved " + why);
 	if (copy) { Run(w, 2000); Run(*copy, 2000); Check(copy->Digest() == w.Digest(), "a copy goes on the same"); }
+	w.Do({1, PlaneCommand{SellPlane{parked.id}}}, Threads);
 	Check(w.Do({1, Remove{Mm(p.x), Mm(p.y)}}, Threads).ok && !First(w), "removed");
 	Check(w.Do({1, Undo{}}, Threads).ok && First(w), "and back");
 	w.Do({1, Remove{Mm(p.x), Mm(p.y)}}, Threads);
@@ -216,9 +222,7 @@ static uint32_t Beside(World &w, int size, Vec2 town, Random &r)
 		const double turn = r.Below(6283) / 1000.0;
 		const double way = r.Below(6283) / 1000.0;
 		const double far = 500.0 + r.Below(1200 + 2 * uint32_t(k));
-		const Vec2 at = town + Vec2{Cos(way), Sin(way)} * far;
-		if (w.Homes()->Near(at - Vec2{400, 400}, at + Vec2{400, 400}).size() < 20) continue; // Nobody would come.
-		const Result a = w.Do(Airfield(size, at, {Cos(turn), Sin(turn)}), Threads);
+		const Result a = w.Do(Airfield(size, town + Vec2{Cos(way), Sin(way)} * far, {Cos(turn), Sin(turn)}), Threads);
 		if (a.ok) for (auto &[id, s] : w.Stops()->Plan()->slabs) if (s.field.size && a.id == s.station) return id;
 		if (a.ok) return w.Stops()->Plan()->slabs.rbegin()->first;
 	}
