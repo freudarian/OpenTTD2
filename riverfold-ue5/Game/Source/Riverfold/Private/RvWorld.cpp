@@ -32,7 +32,11 @@
 #pragma push_macro("PI")
 #undef PI
 #include "rv/save.h"
+#include "rvui/pace.h"
 #pragma pop_macro("PI")
+
+#include <algorithm>
+#include <iterator>
 
 using namespace rv;
 
@@ -60,7 +64,7 @@ ARvWorld::ARvWorld()
 	PuffMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Generated/SM_Puff.SM_Puff"));
 	Answers = MakeShared<TQueue<TSharedPtr<FRvAnswer>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>(); RoadMaterial = Material(TEXT("M_Road"));
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
-	PreviewMaterial = Material(TEXT("M_Preview")); ShoreMaterial = Material(TEXT("M_Shore"));
+	PreviewMaterial = Material(TEXT("M_Preview")); WashMaterial = Material(TEXT("M_Wash")); ShoreMaterial = Material(TEXT("M_Shore"));
 	SkyValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Sky.MPC_Sky"));
 	GlassMaterial = Material(TEXT("M_ArtGlass")); OwnMaterial = Material(TEXT("M_ArtOwn")); GlassValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Glass.MPC_Glass"));
 	WeatherMap = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Generated/T_Weather.T_Weather"));
@@ -115,6 +119,10 @@ void ARvWorld::Setup()
 	BuildWater();
 	PreviewPart = AddPatch(PreviewMaterial, false);
 	PreviewPart->TranslucencySortPriority = 100;
+	WashPart = AddPatch(WashMaterial ? WashMaterial : PreviewMaterial, false);
+	WashPart->TranslucencySortPriority = 50;
+	WashPart->bAlwaysDraw = true;
+	Washings = MakeShared<TQueue<TSharedPtr<FRvPreview>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	MoveTrains(0);
 	FRvNode Root{-ROOT / 2, -ROOT / 2, ROOT};
 	Nodes.Add(Root);
@@ -213,6 +221,30 @@ FRvSlow::~FRvSlow()
 	if (RvTellsSlow() && Took > 0.004) UE_LOG(LogTemp, Display, TEXT("Riverfold slow %s: %.0f ms%s%s"), Name, Took * 1000, Parts.IsEmpty() ? TEXT("") : TEXT(":"), *Parts);
 }
 
+/* How long each part takes. Only while the tools for makers are on. */
+static FCriticalSection GPaceLock;
+static rvui::Pace GPace;
+static std::atomic<bool> GMeasures = false;
+void RvSpent(rvui::Cost Cost, double Seconds, bool bOnce)
+{
+	if (!GMeasures) return;
+	FScopeLock Lock(&GPaceLock);
+	if (bOnce) GPace.Once(Cost, Seconds * 1000); else GPace.Spent(Cost, Seconds * 1000);
+}
+static void MeasureFrame(double Seconds)
+{
+	if (GRvTaste.makers != GMeasures)
+	{
+		GMeasures = GRvTaste.makers;
+		FScopeLock Lock(&GPaceLock);
+		GPace.Clear();
+		return; // Half a picture says nothing.
+	}
+	if (!GMeasures) return;
+	FScopeLock Lock(&GPaceLock);
+	GPace.Frame(Seconds * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+}
+
 /* The open window of the library Ui. A step makes it again some times in a second; a click makes it at once, also while the game is paused. */
 static FCriticalSection GUiLock;
 static rvui::Ask GUiAsk[RV_PANES];
@@ -221,6 +253,13 @@ static std::atomic<bool> GUiOpen[RV_PANES];
 /** Every window of the library Ui comes from here. */
 static TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> MakeSheet(URvEvening& Evening, const World& W, const rvui::Ask& Ask)
 {
+	if (Ask.window == rvui::Window::Speeds && GMeasures)
+	{
+		rvui::PaceNow Speeds;
+		{ FScopeLock Lock(&GPaceLock); Speeds = GPace.Now(); }
+		return MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(rvui::Finish(rvui::MakeSpeeds(Speeds, Ask), Ask));
+	}
+	const FRvSpend Spend(rvui::Cost::Sheets, true);
 	auto Made = MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(Evening.Loop().Make(Ask));
 	if (Ask.window == rvui::Window::Saves) Evening.KeepPictures(*Made);
 	RvAddToSheet(W, Ask, *Made);
@@ -427,6 +466,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 	M->Trains = W.trains;
 	M->Tick = W.tick;
 	M->Map = W.Map();
+	M->Lands = W.Bought();
 	const Economy* E = W.Money();
 	if (!E) return M;
 	M->Homes = W.Homes();
@@ -784,7 +824,9 @@ void ARvWorld::UpdateSky(float Delta)
 	FVector Dir(To.x, To.y, FMath::Max(To.z, bMoon ? 0.3 : 0.11));
 	if (bMoon && To.z < 0.3 && FVector2D(Dir).IsNearlyZero()) Dir.X = 1;
 	Dir.Normalize();
-	SunLight->SetWorldRotation((-Dir).Rotation());
+	/* Each turn of the light makes all shadows of the whole picture new (Epic: virtual shadow maps, moving lights). With small steps only some frames pay for that. Off until it is measured: Docs/near.md, "What costs what". */
+	static const double SunStep = [] { float D = 0; FParse::Value(FCommandLine::Get(), TEXT("RvSunStep="), D); return FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(double(D), 0.0, 5.0))); }();
+	if (SunStep >= 1 || (Dir | SunShown) < SunStep) { SunShown = Dir; SunLight->SetWorldRotation((-Dir).Rotation()); }
 	const float Dim = float(1 - Sky.Dark()), Glow = float(Light.glow);
 	const float Lux = bMoon ? 900 * float(1 - FMath::SmoothStep(-0.14, -0.02, Light.sun.z)) : 75000 * float(FMath::SmoothStep(-0.02, 0.12, Light.sun.z));
 	/* Under a grey sky there is little sun left, and the light comes from everywhere. */
@@ -985,11 +1027,23 @@ void ARvWorld::BuildWater()
 void ARvWorld::FollowNetwork()
 {
 	const NetworkPtr Now = Moment->Net;
-	/* The squares with a lighthouse or a transmitter of the map. */
-	if (Moment->Map != MarksOf)
+	/* The squares where an object came or went. Bought land and walls change these lands too: then nothing differs here. */
+	if (Moment->Map != MarksOf || Moment->Lands != MarksWith)
 	{
+		auto All = [](const MapPlan* Map, const Lands* With) {
+			std::vector<const Landmark*> List;
+			if (Map) List = MarksIn(*Map, With, {-1e6, -1e6}, {1e6, 1e6});
+			std::sort(List.begin(), List.end(), std::less<const Landmark*>());
+			return List;
+		};
+		/* An object that stays keeps its address, and the old ones live as long as we hold their map and lands. */
+		const std::vector<const Landmark*> Old = All(MarksOf.get(), MarksWith.get()), New = All(Moment->Map.get(), Moment->Lands.get());
+		std::vector<const Landmark*> Other;
+		std::set_symmetric_difference(Old.begin(), Old.end(), New.begin(), New.end(), std::back_inserter(Other), std::less<const Landmark*>());
+		for (const Landmark* Mark : Other) HomeCells.FindOrAdd(LineCell(Mark->p)).Wanted++;
+		if (!Other.empty()) Changes++;
 		MarksOf = Moment->Map;
-		if (MarksOf) for (const Landmark& Mark : MarksOf->Landmarks()) HomeCells.FindOrAdd(LineCell(Mark.p)).Wanted++;
+		MarksWith = Moment->Lands;
 	}
 	if (Now != ShownNet)
 	{
@@ -1831,7 +1885,10 @@ void ARvWorld::StartStep()
 	Stepping = UE::Tasks::Launch(TEXT("RvStep"), [Shared = Shared, Game = Evening.Get(), Before = Moment, Real] {
 		const double T0 = FPlatformTime::Seconds();
 		Game->Loop().Update(Real); // Never brings another world: see URvEvening::Runs.
-		if (const double Took = FPlatformTime::Seconds() - T0; Took > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold slow step: tick %lld, %.0f ms"), int64(Shared->World->tick), Took * 1000);
+		const double Took = FPlatformTime::Seconds() - T0;
+		RvSpent(rvui::Cost::Rules, Took, true);
+		const FRvSpend Spend(rvui::Cost::Copy, true);
+		if (Took > 0.03) UE_LOG(LogTemp, Display, TEXT("Riverfold slow step: tick %lld, %.0f ms"), int64(Shared->World->tick), Took * 1000);
 		return TakeStep(*Shared, *Game, *Before);
 	}, UE::Tasks::ETaskPriority::High);
 }
@@ -2300,6 +2357,12 @@ void ARvWorld::Tick(float Delta)
 {
 	Super::Tick(Delta);
 	if (!Shared) return;
+	{
+		static double Before = 0;
+		const double Clock = FPlatformTime::Seconds();
+		MeasureFrame(Clock - Before); // By the clock: Delta is not longer than the engine allows.
+		Before = Clock;
+	}
 	Evening->Tick(Delta);
 	if (IsGone()) { Breathe(Delta); return; }
 	Frame++;
@@ -2307,28 +2370,30 @@ void ARvWorld::Tick(float Delta)
 	static const bool bSlow = FParse::Param(FCommandLine::Get(), TEXT("RvSlow"));
 	double Mark = FPlatformTime::Seconds();
 	FString Parts;
-	auto Lap = [&](const TCHAR* Name) { const double Now = FPlatformTime::Seconds(); if (bSlow && Now - Mark > 0.004) Parts += FString::Printf(TEXT(" %s %.0f"), Name, (Now - Mark) * 1000); Mark = Now; };
+	using rvui::Cost;
+	auto Lap = [&](const TCHAR* Name, Cost What) { const double Now = FPlatformTime::Seconds(); RvSpent(What, Now - Mark); if (bSlow && Now - Mark > 0.004) Parts += FString::Printf(TEXT(" %s %.0f"), Name, (Now - Mark) * 1000); Mark = Now; };
 	if (bSlow && Delta > 0.06) UE_LOG(LogTemp, Display, TEXT("Riverfold long frame %d: lines %d, land %d, tiles %d, %.0f ms, game %.0f, render %.0f, gpu %.0f"), Frame, GRvLinesMade, GRvLandMade, GRvTiles, Delta * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
-	MoveTrains(Delta); Lap(TEXT("trains"));
+	MoveTrains(Delta); Lap(TEXT("trains"), Cost::Trains);
 	if (IsGone()) return;
-	PlaySounds(Delta); PlayNature(Delta); PlayMusic(Delta); Lap(TEXT("sounds"));
+	PlaySounds(Delta); PlayNature(Delta); PlayMusic(Delta); Lap(TEXT("sounds"), Cost::Sounds);
 	UpdateSky(Delta);
 	/* Clouds must not hide the map. */
 	if (Cloud) Cloud->SetVisibility(ViewPoint.Z < 2600);
+	Lap(TEXT("sky"), Cost::Sky);
 	const double Start = FPlatformTime::Seconds();
-	UpdateOwn(); Lap(TEXT("add-ons"));
-	UpdateLand(); Lap(TEXT("land"));
-	UpdateLines(); Lap(TEXT("lines"));
-	UpdateHomes(); Lap(TEXT("homes"));
-	UpdateNear(Delta); Lap(TEXT("near"));
-	UpdateMovers(Delta); Lap(TEXT("movers"));
-	UpdateTraffic(Delta); Lap(TEXT("traffic"));
-	UpdateSmoke(Delta); Lap(TEXT("smoke"));
-	ShowLoose(); Lap(TEXT("loose"));
-	UpdatePreview(); Lap(TEXT("preview"));
-	UpdatePlants(); Lap(TEXT("plants"));
-	UpdateGlass(); Lap(TEXT("glass"));
-	UpdateGrass(); Lap(TEXT("grass"));
+	UpdateOwn(); Lap(TEXT("add-ons"), Cost::AddOns);
+	UpdateLand(); Lap(TEXT("land"), Cost::Land);
+	UpdateLines(); Lap(TEXT("lines"), Cost::Lines);
+	UpdateHomes(); Lap(TEXT("homes"), Cost::Homes);
+	UpdateNear(Delta); Lap(TEXT("near"), Cost::Near);
+	UpdateMovers(Delta); Lap(TEXT("movers"), Cost::Movers);
+	UpdateTraffic(Delta); Lap(TEXT("traffic"), Cost::Traffic);
+	UpdateSmoke(Delta); Lap(TEXT("smoke"), Cost::Smoke);
+	ShowLoose(); Lap(TEXT("loose"), Cost::Models);
+	UpdatePreview(); UpdateWash(Delta); Lap(TEXT("preview"), Cost::Preview);
+	UpdatePlants(); Lap(TEXT("plants"), Cost::Plants);
+	UpdateGlass(); Lap(TEXT("glass"), Cost::Glass);
+	UpdateGrass(); Lap(TEXT("grass"), Cost::Grass);
 	if (Parts.Len()) UE_LOG(LogTemp, Display, TEXT("Riverfold slow parts in frame %d:%s"), Frame, *Parts);
 	StreamMs = (FPlatformTime::Seconds() - Start) * 1000;
 }

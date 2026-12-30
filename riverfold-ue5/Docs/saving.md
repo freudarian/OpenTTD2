@@ -16,6 +16,7 @@ WriteSave(file, bytes, problem);
 On the largest map, after two years: 26 MB, 0.7 s on another thread, and 3.2 s to load, most of it for making the map again.
 
 - `WriteSave` first writes a new file, and then gives it the right name. The save that was there becomes `<name>.old`. So a crash or a power cut never costs more than the last save. A damaged file never takes the place of a good one.
+- `Unpack` also refuses a file in which the rules ask for something that is not there (`rv::MissedHere()`), and one with lines that do not end at their points or have a gap (`Network::Sound()`, with wide limits: only what never was right in any version). The sentence is the same as for a damaged file.
 - For saving at regular times: use a few names in turn, for instance `autosave-1` to `autosave-3`.
 - After a crash: `Freeze` can fail when the world itself is broken. Then the last autosave remains.
 

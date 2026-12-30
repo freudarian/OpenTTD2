@@ -373,6 +373,48 @@ static Preview ObjectWork(const Ground &g, const Terrain &land, const Hand &h)
 	return p;
 }
 
+/* ---------------------------------------------------------------- Houses */
+
+/** What people come for, in the order of a town. */
+static const char *HouseSort(BuildingKind kind) { const BuildingSpec &s = SpecOf(kind); return s.homes ? "House" : s.jobs ? "Companies" : "Trees"; }
+static BuildingKind HouseOf(const Ask &ask) { return BuildingKind(std::clamp(Or(ask, 0, 0), 0, BuildingsEnd() - 1)); }
+PutBuilding PutOf(const Hand &h) { return {HouseOf(h.ask), Mm(h.at.x), Mm(h.at.y)}; }
+static Sheet HousePanel(const World &w, const Ask &ask)
+{
+	if (!w.Money()->settings[Setting::Creative]) return Panel(ask, {}, {}, {"Towns build their houses themselves. Only in Creative you can place one of a chosen kind. Creative is a rule of a new game."});
+	std::vector<Option> kinds;
+	for (int i = 0; i < BuildingsEnd(); i++) {
+		const BuildingSpec &s = SpecOf(BuildingKind(i));
+		if (i == BUILDINGS || !s.name || !*s.name) continue; // That number stands for none.
+		kinds.push_back({i, HouseSort(BuildingKind(i)), s.name, true, "", false, -1});
+	}
+	std::sort(kinds.begin(), kinds.end(), [](const Option &a, const Option &b) { return a.text < b.text; });
+	return Panel(ask, {}, {Menu(10, ask, 0, int(HouseOf(ask)), "Which building", std::move(kinds))}, {"Click beside a street of a town. What stands there makes room.", "The town leaves it alone, as if you protect it."});
+}
+static Preview HouseWork(const Ground &g, const Terrain &land, const Hand &h)
+{
+	const BuildingKind kind = HouseOf(h.ask);
+	const BuildingSpec &spec = SpecOf(kind);
+	if (!g.creative) return Fail(spec.name, "This is only possible in Creative.");
+	if (!g.house) return Fail(spec.name, g.no_house);
+	const rv::Building &b = *g.house;
+	const TownSpot *town = nullptr;
+	for (const TownSpot &t : g.towns) if (t.id == b.town) town = &t;
+	Preview p;
+	p.shown = p.ok = true;
+	p.what = std::string(spec.name) + (town ? " in " + town->name : "");
+	Mark m;
+	m.shape = Mark::Shape::Area; m.tone = Tone::Good;
+	const Vec2 front = b.Front() * (b.depth / 2), side = b.Front().Left() * (b.width / 2);
+	for (const Vec2 q : {b.p.XY() + front - side, b.p.XY() + front + side, b.p.XY() - front + side, b.p.XY() - front - side}) m.points.push_back({q.x, q.y, land.Height(q.x, q.y)});
+	p.marks.push_back(std::move(m));
+	p.facts.push_back(Fact("Floors", Number(b.floors, Measure::Count)));
+	if (spec.homes) p.facts.push_back(Fact("Homes on each floor", Number(spec.homes, Measure::Count)));
+	if (spec.jobs) p.facts.push_back(Fact("Jobs on each floor", Number(spec.jobs, Measure::Count)));
+	p.commands = {By(h.ask, TownCommand{PutOf(h)})};
+	return p;
+}
+
 const std::vector<Kit> &LandKits()
 {
 	using G = Kit::Grip;
@@ -383,6 +425,7 @@ const std::vector<Kit> &LandKits()
 		{Window::Land, "Land", "BuyLand", "Buy land, so that nobody else builds there", G::Pull, nullptr, LandPanel, LandWork},
 		{Window::Signs, "Signs", "Sign", "Put names and notes on the map", G::Pull, nullptr, SignPanel, SignWork},
 		{Window::Objects, "Objects", "Statue", "Put things in the landscape", G::Click, nullptr, ObjectPanel, ObjectWork, -1, 0, 0, 0, 1, 24},
+		{Window::Houses, "Houses", "House", "Place a building of a chosen kind, in Creative", G::Click, nullptr, HousePanel, HouseWork},
 		{Window::River, "Deepen a river", "River", "Make room for larger ships", G::Pull, "digging", RiverPanel, RiverWork},
 	};
 	return LIST;

@@ -41,6 +41,8 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `Replace` 6 | `kind`, `filter` 0 a group | Renewal of old vehicles, some months earlier or later, only old ones, money to keep, service interval, and which model comes in the place of which. |
 | `Times` 7 | `kind`, `about` a vehicle | Timetable of its orders, measuring, distances between the vehicles of a line, and who is late. |
 | `Models` 8 | `kind` | Offers of makers, own names for models, and hiding them. |
+| `Houses` 339 | tool | Only in Creative: a building of a chosen kind beside a street. See tools.md. |
+| `Speeds` 340 | | For makers: how long each part of the game takes. See makers.md. |
 | `Orders` 9 | `kind`, `about` a vehicle, `other` | Its orders. `other`: one more than the place of the chosen order, or 0. See "Orders" below. |
 | `Map` | `tab`, `filter` | Buttons and legend beside the map: see map-window.md. |
 | `Towns` | | All towns. Sort, search, filter. Found a town: size, pattern of the streets, then a click on the map. |
@@ -137,16 +139,47 @@ An `Act` can have `with_new`: when all commands went well, call it with the id o
 - `Need::File`: let the player choose a file, `txt` or `png`, and give all its bytes in `Given::text`.
 - `Act::keep`: write a file for the player after the commands. `AddOnList`: `text` is the file, and it goes into `Shelf::presets` as well. `Scenario`: save the world with `Pack` among the scenarios, under `name`.
 - A cell with `picture` is the picture of a page: `Tale().pages.at(cell.key).picture`, a PNG. Draw it above the text, as wide as the window.
+- **Clicks of a guest** (`later.h`). Between a click of a guest and the answer of the host the windows show the world of before. A second click in that moment must not be carried out as it stands: `SetOrders` holds the whole list, so a stop would take the place of the one before it, and wagons are named by their place. So while a command is under way the game keeps `WhereIs(sheet, button, act)`, and when the answer has come it carries out `Again(Make(world, ask), on, given)`. When the answer is no, it forgets what waited. The tool Add stops keeps the places on the land instead. Drawing lines, stations and depots does not wait: those commands only hold places. `Act::calm`: don't tell the message of a result that went well, because the player goes on with the next one (Add stops: "There is only one stop.").
 - Look at `Tale().careers` of the own company some times in a second: when `open` is not empty, open `Page` with `about` 0. A multiplayer guest gets the same.
 - A click with the "What is here" tool opens `Make(world, HereAt(ask, p))`.
 - After "Begin" with "Empty land" there are no companies: ask the player to found one, as in a new game.
 - **A new game** (334, `rvui/start.h`): a small map of the land, "Another world", a world by its number, and four pages of choices. It needs a `Shelf` and no world.
 - **From a picture of heights** (button 6 of that window, `rvui/heights.h`): a PNG in which light is high. Any PNG of 16 to 8,192 points on a side works, except an interlaced one; real places can be found as such pictures. `ReadHeights` trusts nothing in the file, keeps at most 1,024 points (the picture goes into each saved game), stretches it from the darkest to the lightest, makes slopes again of a picture with only 256 greys, and takes a large black part as the sea. The map gets the shape of the picture. The player then chooses the highest place, the water, and which side is north. The rules had this land already: `MapChoices::picture`.
 - **A file** (`Need::File`, `rvui/files.h`): the player puts it in the folder `Files` beside the game and picks it by its name, the newest first. READY means "Open the folder".
+- **The inspector for makers** (338, `rvui/makers.h`) and the console: [makers.md](makers.md). `Act::copy` is text for the clipboard. `Sheet::is`: the window found what it is about, so put this in the place of your `Ask`.
 - **Reports** (335): [reports.md](reports.md).
 - **Small things that come by themselves** (`rvui/notes.h`, each function only reads the world): `Filling` for the percentages above vehicles at a stop, `Adviser` and the window `Advice` (336), `BooksOf` for the books of the last whole year, `RefusedBy` for the company behind a refusal (its face stands beside the message), and `PressOf` for the picture on a page of the newspaper.
 - **In the main menu** there is no world: keep a `Shelf` and use `Make(shelf, ask)` for `Settings`, `AddOns` and `Languages`, and `Do(shelf, command)` in the place of `World::Do`. A new game begins with `shelf.settings`, `shelf.towns` and `ChosenOf(shelf, ask)` for `UseAddOns`. Keep `PresetOf(shelf, ask, "")` as the choice of the last time.
 - `Languages` needs the shelf in a game too. The game keeps the choice, `ask.about`, with the taste.
+
+## Choosing in the world
+
+With nothing in the hand, the mouse chooses in the world itself. `Ui/include/rvui/select.h` answers what lies under a place, what it is called and which window it opens; `RvSelect.cpp` finds vehicles on the screen, because the picture runs a little behind the rules.
+
+- What a click would open gets a soft line around it: warm for your own, cool for those of others. When the mouse rests, its name and one or two facts stand beside it. "Outline below the mouse" in Your choices turns this off.
+- A click opens its window. It works when the button comes up, so that pulling can mean a box.
+- Two clicks quickly after each other: the camera follows a vehicle, or flies to the station, the industry or the house.
+- Pull a box: the vehicles in it stand chosen in the list of vehicles, ready for all that several can do at once. Only your own, and none that wait in a depot. With one in the box, its own window opens.
+- Ctrl and a click add one vehicle to that list or take it out. Ctrl and a box add all in it.
+- What is glass now cannot be chosen.
+
+## Colours on the land
+
+The window "See through" (`SeeThrough` 221) also has colours that lie on the land itself, under roads and houses: `Taste::wash`, one at a time or none. The legend in the window tells what each colour means. `Ui/include/rvui/wash.h` works out the colours for one square, on any thread; `RvWash.cpp` lays them on the land near the camera with the material `M_Wash`. They change while the player builds, and cost nothing when none is chosen.
+
+## Windows that stay
+
+- Two clicks on a title roll a window up until only its title is left. Two more open it again. While it is rolled up nothing in it is worked out for the screen, and its corner does not change its size.
+- The pin in the title stands there while the mouse is on the title, and all the time when it is used. "Close all windows", Escape and a full screen of windows leave a pinned one alone. Its cross still closes it.
+- `PageLook::rolled`, `pins` and `pinned` in `page.h`; `Hit::What::Pin` is the click. Windows over the menu and the panels of tools have no pin.
+
+## How a line does
+
+In the orders of a train or road vehicle, "How this line does" tells how long a round takes and how long it would take with a free way, what the line can carry in a month, and what it earned this year and last. The tip has each leg. With advice, when the rules know something better.
+
+## The same news many times
+
+`rv::OneFor(kind, count)` gives one sentence for many messages of one kind, such as "12 vehicles are getting old". The line at the lower edge uses it for what waits there. In the window of the news three or more of one kind in one month are one line, and a click shows each of them. Who searches always sees each one. Accidents, disasters and all about companies always stand alone.
 
 ## Pictures without the game
 

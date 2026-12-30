@@ -128,6 +128,7 @@ struct FRvMoment
 	rv::NetworkPtr Net;
 	rv::HousesPtr Houses;                                    ///< Only in the test region. The others below only on a map.
 	std::shared_ptr<const rv::MapPlan> Map;
+	std::shared_ptr<const rv::Lands> Lands;                  ///< Bought land, and which objects stand in the landscape now: MarksIn().
 	std::shared_ptr<const rv::Buildings> Homes;
 	std::shared_ptr<const rv::Woods> Trees;
 	std::shared_ptr<const rv::Surroundings> Around;

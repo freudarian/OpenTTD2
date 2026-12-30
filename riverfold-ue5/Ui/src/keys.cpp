@@ -104,6 +104,8 @@ static constexpr DeedSpec DEEDS[] = {
 	D(Chat, "chat", Windows, Always, false, "Chat", "Chat", "Talk with the other players", "Enter", "")
 	D(Credits, "credits", Windows, Always, false, "Credits", "Credits", "Who made the sounds and the music", "F8", "")
 	D(CloseAll, "close-all", Windows, Always, false, "Close", "Close all windows", "Close everything that is open", "BackSpace", "")
+	D(Inspect, "inspect", Windows, Always, false, "Search", "Inspector", "All about one thing. Only when Tools for makers is on", "Ctrl+I", "")
+	D(Console, "console", Windows, Always, false, "Edit", "Console", "Type commands. Only when Tools for makers is on", "Tilde", "")
 
 	D(Pause, "pause", Game, Always, false, "Pause", "Pause", "The world stands still, or goes on", "P", "Pause")
 	D(Faster, "faster", Game, Always, false, "Fast", "Faster", "Time goes faster", "Equals", "Add")
@@ -326,6 +328,7 @@ std::optional<Ask> WindowOf(Deed deed, const Ask &from)
 		case Deed::Settings: return open(Window::Settings);
 		case Deed::Chat: return open(Window::Chat);
 		case Deed::Player: return open(Window::Music);
+		case Deed::Inspect: if (from.taste && from.taste->makers) return open(Window::Inspect); return {};
 		default: return {};
 	}
 }

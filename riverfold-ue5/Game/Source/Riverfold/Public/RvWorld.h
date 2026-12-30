@@ -180,6 +180,19 @@ struct FRvLater { rv::Noted What; double At = 0; };
 /** What became of a command. In somebody else's game it was only sent: then ok is true, there is no number of a new thing yet, and the end of a line is not known. */
 struct FRvDone : rv::Result { bool bSent = false; uint32 Number = 0; };
 
+namespace rvui { enum class Cost : uint8_t; }
+/** For the window "How long everything takes" of the tools for makers. Costs nothing while they are off. From any thread. */
+void RvSpent(rvui::Cost Cost, double Seconds, bool bOnce = false);
+struct FRvSpend
+{
+	explicit FRvSpend(rvui::Cost InCost, bool bInOnce = false) : Cost(InCost), bOnce(bInOnce), Start(FPlatformTime::Seconds()) {}
+	~FRvSpend() { RvSpent(Cost, FPlatformTime::Seconds() - Start, bOnce); }
+private:
+	rvui::Cost Cost;
+	bool bOnce;
+	double Start;
+};
+
 /** With -RvSlow the log names what held up the thread of the game for more than 4 ms, and how long each part of it took. */
 struct FRvSlow
 {
@@ -239,6 +252,11 @@ public:
 	bool Pick(const FVector& Start, const FVector& Direction, FVector& Hit) const; ///< Metres.
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
+	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun };
+	void Leave(ELeave What);
+	void LeaveNear(bool bHide);
+	void TurnSun(double Degrees);            ///< So far away from where it stood.
 	static bool IsLumenOn();
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }
@@ -260,6 +278,8 @@ public:
 	void WantChart(bool bOn) { bChart = bOn; } ///< The map window is open or not.
 	TFunction<void(const rv::World& W, double Seconds, const rv::Parallel& Threads)> WhenStill; ///< The map window looks at the world here: at most once in a frame, on the thread of the game, while the rules stand still. Seconds: real ones since the last time.
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
+	FVector2D WashWish = FVector2D::ZeroVector; ///< Metres: what the camera looks at, for the colours on the land.
+	double WashFar = 700;                    ///< And from how far.
 	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.
 	FVector ViewWay = FVector(1, 0, 0);      ///< Where the camera looks.
 	UPROPERTY() TObjectPtr<class UTexture2D> WeatherMap; ///< Snow and wet ground for each place, 128 x 128 over the whole map.
@@ -267,7 +287,8 @@ public:
 	double WeatherAge = 1e9;
 	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> SkyValues; ///< Wet, white and lit, for all materials.
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
-	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses and transmitters have their squares.
+	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses, transmitters and other objects are shown,
+	std::shared_ptr<const rv::Lands> MarksWith; ///< and what players placed and removed since.
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> LampLights; ///< For the lamps nearest to the camera.
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> PoolPart; ///< Light on the ground below all other lamps.
 	TSharedPtr<struct FRvNightShown> Night;
@@ -317,6 +338,7 @@ protected:
 	void UpdateHomes();
 	void FollowNetwork();
 	void UpdatePreview();
+	void UpdateWash(float Delta);
 	void UpdateLand();
 	void Visit(int32 Index, bool bShow, double Now);
 	bool WantsDetail(const FRvNode& Node) const;
@@ -444,6 +466,14 @@ private:
 	struct FPlanned { TSharedPtr<FRvPreview> Preview; };
 	struct FPondered { uint32 Turn = 0; rvui::Preview Seen; TSharedPtr<FRvPreview> Look; };
 	TSharedPtr<TQueue<TSharedPtr<FPondered>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Ponderings;
+	/* Colours on the land: RvWash.cpp. */
+	TSharedPtr<TQueue<TSharedPtr<FRvPreview>, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Washings;
+	TSharedPtr<FRvPreview> WashShown;
+	rvui::Wash WashIs = rvui::Wash::None;
+	FVector2D WashAt = FVector2D::ZeroVector;
+	double WashHalf = 0, WashAge = 0;
+	uint32 WashChanges = 0;
+	bool bWashing = false;
 	bool bPondering = false;
 	uint32 NextTurn = 0;
 	std::function<rvui::Preview(const rv::Terrain&)> NextPonder;
@@ -457,6 +487,7 @@ private:
 
 	UPROPERTY() TObjectPtr<class UVolumetricCloudComponent> Cloud;
 	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> SunLight;
+	FVector SunShown = FVector::ZeroVector;  ///< Where the light comes from in the picture. With -RvSunStep=DEGREES it follows the rules in steps.
 	UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLight;
 	UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Mist;
 	UPROPERTY() TObjectPtr<class UPostProcessComponent> Grade;
@@ -469,6 +500,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;
 	UPROPERTY() TArray<TObjectPtr<class UMeshComponent>> Warmers; ///< Only while loading, see RvWarm.cpp.
 	UPROPERTY() TObjectPtr<URvPatchComponent> PreviewPart;
+	UPROPERTY() TObjectPtr<URvPatchComponent> WashPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
@@ -496,6 +528,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> RailMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> CloudMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PreviewMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> WashMaterial;
 	TSharedPtr<struct FRvNearShown> NearShown;
 	UPROPERTY() TArray<TObjectPtr<class UTextRenderComponent>> KeptWords; ///< Names on boards.
 	/* Last, because it is large: the engine keeps the places of the members above in 16 bits. */

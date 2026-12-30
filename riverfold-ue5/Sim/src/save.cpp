@@ -223,6 +223,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 
 	std::unique_ptr<World> w(new World(map));
 	std::atomic<bool> good = true;
+	const uint32_t missed = MissedHere();
 	std::vector<std::vector<std::pair<int, TilePtr>>> tiles(land.size());
 	uint8_t waits = 0;
 	std::vector<SafeFunction<bool()>> jobs{
@@ -258,8 +259,9 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		}
 		return l.Good() && l.AtEnd();
 	});
-	parallel(int(jobs.size()), [&](int i) { if (!jobs[size_t(i)]()) good = false; });
-	if (!good) return nullptr;
+	/* A file that asks for something that is not there is no good file, also when the game could go on with an empty value. */
+	parallel(int(jobs.size()), [&](int i) { const uint32_t before = MissedHere(); if (!jobs[size_t(i)]() || MissedHere() != before) good = false; });
+	if (!good || !w->net->Sound()) return nullptr;
 	for (auto &list : tiles) for (auto &[tile, now] : list) w->land.Load(tile, std::move(now));
 
 	/* What the parts say about each other. */
@@ -285,6 +287,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	for (auto &[id, s] : w->planes->planes) if (!w->economy->companies.contains(s.company)) return nullptr;
 	for (auto &[id, y] : w->ships->Harbour()->yards) if (!w->economy->companies.contains(y.company)) return nullptr;
 	for (const Train &t : w->trains) for (const Train::Part &p : t.path) if (!w->net->GetEdge(p.edge)) return nullptr;
+	if (MissedHere() != missed) return nullptr;
 	problem.clear();
 	/* For windows that look before the first step. */
 	if (w->economy) for (Dispatch *d : {static_cast<Dispatch *>(w->railway.get()), static_cast<Dispatch *>(w->traffic.get()), static_cast<Dispatch *>(w->ships.get()), static_cast<Dispatch *>(w->planes.get())}) if (d) d->keeps = w->economy->settings[Setting::OldModels];

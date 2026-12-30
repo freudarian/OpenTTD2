@@ -27,6 +27,14 @@ const TCHAR* SignalName(int32 Kind)
 	return Names[FMath::Clamp(Kind, 0, 4)];
 }
 
+/** With the key for it: what the station, the depot or the signals would cost. */
+bool ARvPlayer::RailPrice()
+{
+	if (!Held(rvui::Deed::Price)) return false;
+	const FRvAnswer* Shown = World->Answer();
+	return OnlyPrice(Shown ? rvui::TipOf(std::string(TCHAR_TO_UTF8(*Shown->About)), Shown->bOk, std::string(TCHAR_TO_UTF8(*Shown->Problem)), {}, Shown->Cost) : rvui::Preview());
+}
+
 /** Stations, depots and signals. The preview shows exactly what a click builds. */
 void ARvPlayer::UseRails(const FVector2D& At)
 {
@@ -135,6 +143,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 				if (FVector2D::Distance(From, At) > 25) { D.drag = true; D.ax = Mm(From.X); D.ay = Mm(From.Y); D.bx = Mm(At.X); D.by = Mm(At.Y); }
 				if (bDown) { World->WantSite(&Wish); return; }
 				bRow = false;
+				if (RailPrice()) return;
 				const Result R = World->Do(BuildRails{D});
 				if (!R.ok) Tell(Text(R.message), false); else MessageTime = 0;
 				return;
@@ -145,6 +154,7 @@ void ARvPlayer::UseRails(const FVector2D& At)
 	if (Tool == RvStation && !StopSort ? !bStationGo : !bPressed) return;
 	/* A station is built as the preview showed it. Before the first preview is there, as the game placed it itself. */
 	if (const FRvAnswer* Shown = World->Answer(); Wish.bStation && Shown && Shown->Wish.Same(Wish)) Wish.Station = Shown->Draft;
+	if (RailPrice()) return;
 	const Result R = Wish.bHarbour ? World->Do(BuildHarbour{Wish.Harbour}) : Wish.bRoad ? World->Do(BuildRoads{Wish.Road}) : Wish.bStation ? World->Do(BuildStation{Wish.Station}) : World->Do(BuildRails{Wish.Rail});
 	if (!R.ok) { Tell(Text(R.message), false); return; }
 	EndChain();
@@ -171,61 +181,23 @@ void ARvPlayer::UseRails(const FVector2D& At)
 static rvui::Kind KindOfId(uint32 Id) { static const rvui::Kind Kinds[] = {rvui::Kind::Train, rvui::Kind::Road, rvui::Kind::Ship, rvui::Kind::Plane}; return Kinds[RvFleetOf(Id)]; }
 
 /** A click on the land without a building tool: it opens the window of what is there. */
-void ARvPlayer::Select(const FVector2D& At)
+void ARvPlayer::Greet(uint32 Found)
 {
-	const FRvMoment& Now = World->Now();
-	if (!Now.Rails || !Now.Infos) return;
-	double Near = FMath::Max(14.0, Distance * 0.02);
-	uint32 Found = 0;
-	for (const FRvTrainView& T : Now.Fleet) if (T.State != TrainState::InDepot) for (const FRvCarView& C : T.Cars)
-		if (const double Far = FVector2D::Distance(At, FVector2D((C.Front + C.Back) / 2)); C.bShown && Far < Near) { Near = Far; Found = T.Id; }
-	for (const FRvRoadView& V : Now.Wheels) if (!V.bCar && V.Company == RvMe() && V.Holds.Num())
-		if (const double Far = FVector2D::Distance(At, FVector2D(V.Holds[0] + V.Holds.Last()) / 2); Far < Near) { Near = Far; Found = V.Id; }
-	for (const FRvShipView& V : Now.Ships) if (V.Company == RvMe())
-		if (const double Far = FVector2D::Distance(At, V.P) - ShipModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
-	for (const FRvPlaneView& V : Now.Planes) if (V.Company == RvMe())
-		if (const double Far = FVector2D::Distance(At, V.P) - PlaneModels()[V.Model].length / 25.0; Far < Near) { Near = Far; Found = V.Id; }
 	/* A click on the train or ship that is already chosen: it answers with its whistle or horn. */
-	if (Found && Found == Chosen && Shows(rvui::Window::Vehicle))
+	if (!Found || Found != Chosen || !Shows(rvui::Window::Vehicle)) return;
+	const FRvMoment& Now = World->Now();
+	Noted N;
+	N.sound = Sound::COUNT;
+	N.loud = 1;
+	for (const FRvTrainView& T : Now.Fleet) if (T.Id == Found && T.Cars.Num())
 	{
-		Noted N;
-		N.sound = Sound::COUNT;
-		N.loud = 1;
-		for (const FRvTrainView& T : Now.Fleet) if (T.Id == Found && T.Cars.Num())
-		{
-			const TrainModel& M = TrainModels()[T.Cars[0].Model];
-			N.sound = VoiceOf(M) == Sound::Steam ? Sound::Whistle : Sound::Horn;
-			N.timbre = CallOf(M, Found);
-			N.p = {T.Cars[0].Front.X, T.Cars[0].Front.Y, T.Cars[0].Front.Z};
-		}
-		for (const FRvShipView& V : Now.Ships) if (V.Id == Found) { N.sound = Sound::ShipHorn; N.timbre = CallOf(ShipModels()[V.Model], Found); N.p = {V.P.X, V.P.Y, 0}; }
-		if (N.sound != Sound::COUNT) World->SoundOnce(N);
+		const TrainModel& M = TrainModels()[T.Cars[0].Model];
+		N.sound = VoiceOf(M) == Sound::Steam ? Sound::Whistle : Sound::Horn;
+		N.timbre = CallOf(M, Found);
+		N.p = {T.Cars[0].Front.X, T.Cars[0].Front.Y, T.Cars[0].Front.Z};
 	}
-	if (Found) { Chosen = Found; ShowUi(rvui::Window::Vehicle, Found, uint8(KindOfId(Found))); return; }
-	/* A hangar of an airport: its window sells aircraft. */
-	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) if (S.field.size && S.field.hangars && !S.rig)
-		if (const FRvStationInfo* I = Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == S.station; }); I && I->Company == RvMe())
-			if (const FieldPtr Plan = PlanOf(S)) for (int32 H = 0; H < int32(S.field.hangars) && H < int32(Plan->slots.size()); H++)
-				if (const std::vector<Vec2>& Way = Plan->links[Plan->slots[H]].line; Way.empty()) continue;
-				else if (const Vec2 Q = Way.back(); FVector2D::Distance(At, FVector2D(Q.x, Q.y)) < 40) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Plane)); return; }
-	if (Now.Harbours) for (const auto& [Id, Y] : Now.Harbours->yards) if (Y.company == RvMe() && FVector2D::Distance(At, FVector2D(Y.p.x, Y.p.y)) < 30) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Ship)); return; }
-	if (Now.Lanes) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.company == RvMe() && InYard(Y, {At.X, At.Y}, FMath::Max(2.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Road)); return; }
-	for (const auto& [Id, D] : Now.Rails->depots) if (D.company == RvMe() && InDepot(D, {At.X, At.Y}, FMath::Max(4.0, Distance * 0.008))) { ShowUi(rvui::Window::Shed, Id, uint8(rvui::Kind::Train)); return; }
-	if (Now.Layout) for (const auto& [Id, S] : Now.Layout->slabs) for (double s = 0; s <= S.Length(); s += 8)
-	{
-		const Vec3 P = S.At(s);
-		if (FVector2D::Distance(At, FVector2D(P.x, P.y)) < FMath::Max(9.0, Distance * 0.012)) { ShowUi(rvui::Window::Station, S.station); return; }
-	}
-	if (Now.Layout) for (const auto& [Id, B] : Now.Layout->berths) if (B.kind != StopKind::Rail && B.Distance({At.X, At.Y}) < FMath::Max(7.0, Distance * 0.012)) { ShowUi(rvui::Window::Station, B.station); return; }
-	/* An industry, or a building and why it stands there. */
-	if (Now.Sites) for (const SitePtr& S : *Now.Sites) if (S->Distance({At.X, At.Y}) < 2) { ShowUi(rvui::Window::Industry, S->id); return; }
-	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({At.X - 40, At.Y - 40}, {At.X + 40, At.Y + 40})) if (H->Distance({At.X, At.Y}) < 2)
-	{
-		rvui::Ask From;
-		From.company = RvMe(); From.player = RvSeat();
-		OpenUi(rvui::AboutBuilding(From, *H));
-		return;
-	}
+	for (const FRvShipView& V : Now.Ships) if (V.Id == Found) { N.sound = Sound::ShipHorn; N.timbre = CallOf(ShipModels()[V.Model], Found); N.p = {V.P.X, V.P.Y, 0}; }
+	if (N.sound != Sound::COUNT) World->SoundOnce(N);
 }
 
 const FRvTrainInfo* ARvPlayer::Info(uint32 Id) const
@@ -1283,10 +1255,10 @@ void ARvPlayer::ShootCanals(float Delta)
 		if (FParse::Param(FCommandLine::Get(), TEXT("RvMark")) && World->Now().Map)
 		{
 			int32 Seen[2] = {0, 0};
-			for (const Landmark& Mark : World->Now().Map->Landmarks())
+			for (const Landmark* Mark : MarksIn(*World->Now().Map, World->Now().Lands.get(), {-1e6, -1e6}, {1e6, 1e6}))
 			{
-				const int32 Which = Mark.kind == LandmarkKind::Lighthouse ? 0 : 1;
-				if (!Seen[Which]++) { if (Which) Spots[1] = Spots[2] = Spots[3] = FVector2D(Mark.p.x, Mark.p.y); else Spots[0] = FVector2D(Mark.p.x, Mark.p.y); }
+				const int32 Which = LikeOf(Mark->kind) == LandmarkKind::Lighthouse ? 0 : 1;
+				if (!Seen[Which]++) { if (Which) Spots[1] = Spots[2] = Spots[3] = FVector2D(Mark->p.x, Mark->p.y); else Spots[0] = FVector2D(Mark->p.x, Mark->p.y); }
 			}
 			UE_LOG(LogTemp, Display, TEXT("Riverfold marks: %d lighthouses and %d transmitters"), Seen[0], Seen[1]);
 		}

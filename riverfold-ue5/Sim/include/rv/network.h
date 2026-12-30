@@ -211,7 +211,8 @@ public:
 	void Replace(std::shared_ptr<const Edge> edge) { this->edges[edge->id] = std::move(edge); }
 
 	void Save(Saver &s) const;
-	bool Load(Loader &l);          ///< Into an empty network. False when it makes no sense.
+	bool Load(Loader &l);
+	bool Sound() const;                      ///< Lines end at their points and have no gaps, after loading. Wide limits: only what never was right in any version.          ///< Into an empty network. False when it makes no sense.
 
 	/** Adds a network that lies somewhere else. Its ids become higher by the size of this one. */
 	void Append(const Network &other);

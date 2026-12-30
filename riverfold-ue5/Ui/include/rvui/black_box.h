@@ -41,6 +41,7 @@ public:
 private:
 	void Open();
 	void Line(const std::string &text);
+	void Missing();                                    ///< Whether the rules asked for something that was not there: such a game goes on, but it can be wrong in silence.
 	std::string Collect(const std::filesystem::path &from, const char *why);
 	std::filesystem::path folder;
 	std::vector<std::string> about;
@@ -49,6 +50,7 @@ private:
 	std::ofstream out;
 	uintmax_t written = 0;
 	int64_t began = 0;
+	uint32_t missed_shown = 0;                         ///< rv::Missed(), as last written.
 };
 
 /** "BuildStation 00a3...": the kind, and the bytes as they go to other computers. Long ones are cut off. */

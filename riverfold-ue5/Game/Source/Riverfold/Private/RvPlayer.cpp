@@ -4,6 +4,7 @@
 #include "rvui/field.h"
 #include "rvui/start.h"
 #include "rvui/vehicles.h"
+#include "rvui/pace.h"
 #include "rvart/icon.h"
 #include "rvart/bar.h"
 #include "Async/Async.h"
@@ -142,6 +143,7 @@ void ARvPlayer::PlaceCamera(float Delta)
 	World->ViewSpeed = Delta > 0 ? (P - Last) / Delta : FVector::ZeroVector;
 	if (World->ViewSpeed.Size() > 6000) World->ViewSpeed = FVector::ZeroVector;
 	World->ViewPoint = P;
+	World->WashWish = FVector2D(Focus); World->WashFar = Distance;
 	World->bBuilding = Tool != RvLook;
 	World->ViewWay = Camera ? Camera->GetForwardVector() : FVector(1, 0, 0);
 	Last = P;
@@ -157,13 +159,14 @@ void ARvPlayer::Play(float Delta)
 	auto Hit = [&](const FKey& K) { return (!bTyping || K.IsMouseButton()) && PC->WasInputKeyJustPressed(K); };
 	if (!bAway) { TakeKeys(PC, bTyping); MoveByKeys(PC, Delta); HoldBench(Delta); }
 	TakeEvening();
+	SeeMakers();
 	if (!GRvSong.IsEmpty()) { SongShown = RvAsIs(GRvSong); SongUntil = FPlatformTime::Seconds() + 8; GRvSong.Empty(); }
 	if (const double Clock = FPlatformTime::Seconds(); Clock > World->Evening->NextNote)
 	{
 		/* Once in a minute, so that a report also shows a game that grew or became slow. */
 		World->Evening->NextNote = Clock + 60;
 		const rv::Date& Day = World->Now().Date;
-		RvNote(FString::Printf(TEXT("%d-%02d-%02d, pace %.1f, %.1f ms a picture, %.1f GB in use"), int32(Day.year), int32(Day.month), int32(Day.day), World->Pace(), Delta * 1000, double(FPlatformMemory::GetStats().UsedPhysical) / (1024.0 * 1024 * 1024)));
+		RvNote(FString::Printf(TEXT("%d-%02d-%02d, pace %.1f, %.1f ms a picture, %.1f GB in use%s"), int32(Day.year), int32(Day.month), int32(Day.day), World->Pace(), Delta * 1000, double(FPlatformMemory::GetStats().UsedPhysical) / (1024.0 * 1024 * 1024), GRvTaste.makers ? TEXT(", tools for makers on") : TEXT("")));
 	}
 	if (!bMenu) WatchWorld();
 	if (bPageNew) OpenPage();
@@ -192,10 +195,11 @@ void ARvPlayer::Play(float Delta)
 	bOverBar |= bInWindow;
 	/* The map window lies above the names and the other windows. */
 	const int32 Turned = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
-	const bool bOnMap = MapMouse(bMouse, Now, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Turned);
+	const bool bOnMap = (bMouse && OverConsole(Now, Turned)) || MapMouse(bMouse, Now, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Turned);
 	bOverBar |= bOnMap;
 	/* A bar in a window that is pulled along with the mouse. What costs something waits until it is let go. */
-	if (UiSlid && (bUiSlidLast || UiSlid->Act.commands.empty())) { const FUiAct Copy = *UiSlid; UiSlid.Reset(); DoUi(Copy.Act, Copy.Slot, Copy.bInPlace); }
+	DoLater();
+	if (UiSlid && (bUiSlidLast || UiSlid->Act.commands.empty())) { const FUiAct Copy = *UiSlid; UiSlid.Reset(); rvui::Given Given; Given.number = UiSlideNumber; DoClick(Copy, Given); }
 	/* What was drawn last lies on top. */
 	if (bMouse && !bOnMap) for (int32 i = Buttons.Num() - 1; i >= 0; i--)
 	{
@@ -243,6 +247,7 @@ void ARvPlayer::Play(float Delta)
 	}
 	UseTool(Delta, Start / 100, Sight);
 	UpdateTips(Delta);
+	SeePointed(Delta, bMouse);
 	FVector P, F;
 	Aloft = 0;
 	if (bFollow && World->TrainAt(Chosen, P, F)) { WantedFocus = Focus = FVector(P.X, P.Y, 0); if (RvFleetOf(Chosen) == 3) Aloft = FMath::Max(0.0, P.Z - World->Surface(P.X, P.Y)); }
@@ -254,13 +259,14 @@ void ARvPlayer::Play(float Delta)
 	PlaceCamera(Delta);
 }
 
-void ARvPlayer::Tell(const FString& Text, bool bGood)
+void ARvPlayer::Tell(const FString& Text, bool bGood, bool bConsole)
 {
 	if (bTest) UE_LOG(LogTemp, Display, TEXT("Riverfold says: %s"), *Text);
 	Message = Text;
 	bGoodNews = bGood;
 	MessageTime = 5;
 	MessageFace.reset();
+	if (bConsole) ConsoleHears(bGood ? rvui::Voice::Good : rvui::Voice::Warning, Text);
 	/* When a rival is in the way, the player sees who. */
 	if (bGood || !World || !World->Now().Map || !(Text.Contains(TEXT("compan")) || Text.Contains(TEXT("belongs")))) return;
 	const std::optional<rv::Vec2> At = bHasPoint ? std::optional<rv::Vec2>(rv::Vec2{Point.X, Point.Y}) : std::nullopt;
@@ -276,7 +282,7 @@ void ARvPlayer::Tell(const FString& Text, bool bGood)
 void ARvPlayer::TakeEvening()
 {
 	URvEvening& Evening = *World->Evening;
-	for (const FRvSaid& S : Evening.Said) Tell(RvOwn(S.Text), S.bGood);
+	for (const FRvSaid& S : Evening.Said) Tell(RvOwn(S.Text), S.bGood, !S.bChat); // The console hears the chat by itself.
 	Evening.Said.Reset();
 	std::vector<rvui::Ask> Windows;
 	Windows.swap(Evening.Windows);
@@ -418,6 +424,7 @@ bool ARvPlayer::BuildDraft()
 		All.more.insert(All.more.end(), Extra.more.begin(), Extra.more.end());
 		All.rows = Extra.rows; All.walls = Extra.walls; All.plots = Extra.plots;
 	}
+	if (const rv::Plan* Shown = World->Plan(); OnlyPrice(Shown && Shown->line.size() > 1 ? rvui::TipOf(*Shown, &GRvTaste) : rvui::Preview())) return false;
 	const FRvDone R = World->Do(All);
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
 	/* The host has not built it yet: go on from the end that the preview shows. */
@@ -440,7 +447,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
-		if (!bHasPoint || !bDown) return;
+		if (!bHasPoint || !bDown || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
 		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
 		/* A guest sends the work of the brush ten times in a second, not in each frame. */
@@ -496,9 +503,9 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	}
 	if (Tool == RvLook && World->Now().Map)
 	{
-		if (OnMap()) { if (bHasPoint && bPressed) AnswerOnMap(Aim(Start, Direction)); return; } // A window waits for a click on the map.
-		if (HasHand()) return;                                                                 // A tool of the windows has the mouse.
-		if (bHasPoint && bPressed) Select(Aim(Start, Direction));
+		if (OnMap()) { bPointerDown = bBoxing = false; if (bHasPoint && bPressed) AnswerOnMap(Aim(Start, Direction)); return; } // A window waits for a click on the map.
+		if (HasHand()) { bPointerDown = bBoxing = false; return; }                             // A tool of the windows has the mouse.
+		UsePointer(bPressed, bDown, PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl), bHasPoint ? Aim(Start, Direction) : FVector2D(Point));
 		return;
 	}
 	if (Tool == RvTrain || Tool == RvRemove)
@@ -520,7 +527,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 			return;
 		}
 		TipAt = At;
-		if (bPressed)
+		if (bPressed && !OnlyPrice(Tip))
 		{
 			const Result R = World->Do(Remove{Mm(At.X), Mm(At.Y)});
 			if (!R.ok) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
@@ -538,6 +545,7 @@ static int32 LoadEdges = 0, LoadTrains = 0, LoadDay = 0;
 /** Tests the controls: presses keys and mouse buttons as a player would, and checks what the game does. */
 void ARvPlayer::PressKeys(float Delta)
 {
+	if (PressPair(Delta)) return;
 	if (TestsLines()) { PressLines(Delta); return; }
 	if (TestsChecks()) { PressChecks(Delta); return; }
 	auto* PC = Cast<APlayerController>(GetController());
@@ -1239,6 +1247,7 @@ void ARvPlayer::RunTest(float Delta)
 		LastCycles = FPlatformTime::Cycles64();
 		return;
 	}
+	if (TryCosts(Delta)) return;
 	const uint64 Cycles = FPlatformTime::Cycles64();
 	const float Ms = FPlatformTime::ToMilliseconds64(Cycles - LastCycles);
 	LastCycles = Cycles;
@@ -1324,6 +1333,7 @@ void ARvPlayer::Tick(float Delta)
 {
 	Super::Tick(Delta);
 	const FRvSlow Slow(TEXT("player"));
+	const FRvSpend Spend(rvui::Cost::Player);
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = false;
@@ -1339,7 +1349,7 @@ void ARvPlayer::Tick(float Delta)
 		return;
 	}
 	if (bLoading) Load(Delta);
-	else if (bKeys) { PressKeys(Delta); Play(Delta); }
+	else if (bKeys) { PressKeys(Delta); if (!World->IsGone()) Play(Delta); } // A test may have left the world.
 	else if (bTest) RunTest(Delta);
 	else Play(Delta);
 }
@@ -1725,6 +1735,7 @@ void ARvHud::DrawHUD()
 	if (!P || !P->World || !Canvas) return;
 	const float S = Canvas->ClipY / 1080;
 	FRvSlow Slow(TEXT("drawing of the windows"));
+	const FRvSpend Spend(rvui::Cost::Windows);
 	BeginPaper(S); Slow.Part(TEXT("begins"));
 	DrawAll(*P, S); Slow.Part(TEXT("windows"));
 	EndPaper(); Slow.Part(TEXT("ends"));
@@ -1757,9 +1768,11 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;
 	const bool bAlone = DrawEyes(*P, S);
-	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
+	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
 	DrawFloats(*P, S);
+	if (!P->HasHand() && (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack)) for (const rvui::Mark& M : P->Tip.marks) DrawMark(*P, M, S);
+	DrawPointed(*P, S);
 	if (P->Tool >= RvRaise && P->Tool <= RvFlatten && P->bHasPoint) Ring(*P, P->Point, P->Radius, Warm, 2 * S, true);
 	if (P->Tool == RvDrawRoad || P->Tool == RvDrawTrack) DrawLine(*P, S);
 	if (P->Tool == RvStation || P->Tool == RvDepot || P->Tool == RvSignal) DrawRails(*P, S);
@@ -1787,6 +1800,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	DrawChart(*P, S);
 	DrawPaper(*P, S);
 	DrawLoad(*P, S);
+	DrawConsole(*P, S);
 	/* A small sign while something is loaded beside the game. "Saving" stands in the line at the lower edge. */
 	if (const FString Busy = !Evening.Text.IsEmpty() ? Evening.Text : !Evening.Waits.IsEmpty() ? Evening.Waits : Evening.Unread ? FString::Printf(TEXT("%d new in the chat"), Evening.Unread) : FString(); !Busy.IsEmpty())
 	{

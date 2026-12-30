@@ -205,6 +205,14 @@ static void Loading()
 	/* Near the camera there may be more of an aircraft than of a house, because a town has hundreds of houses. */
 	OwnModel many; many.triangles = 9000; many.high[0] = 2; many.high[2] = 2;
 	Check(WhyNotFits(*none, rv::Good::House, 0, many).find("8,000") != std::string::npos && WhyNotFits(*none, rv::Good::Train, 0, many).empty(), "9,000 triangles are too many for a house");
+	const int32_t light = none->Find(rv::Good::Object, "lighthouse");
+	Check(light >= 0 && WhyNotFits(*none, rv::Good::Object, light, many).find("8,000") != std::string::npos, "and for an object");
+	OwnModel stone; stone.triangles = 12; stone.high[0] = 8.5; stone.high[1] = 2; stone.high[2] = 20;
+	Check(light >= 0 && WhyNotFits(*none, rv::Good::Object, light, stone).empty(), "an object on its level ground");
+	stone.high[0] = 12;
+	Check(light >= 0 && !WhyNotFits(*none, rv::Good::Object, light, stone).empty(), "an object that is too wide");
+	stone.high[0] = 2; stone.high[2] = 60;
+	Check(light >= 0 && !WhyNotFits(*none, rv::Good::Object, light, stone).empty(), "an object higher than its number, which airports look at");
 	many.triangles = 13000;
 	Check(WhyNotFits(*none, rv::Good::Road, 0, many).find("12,000") != std::string::npos && WhyNotFits(*none, rv::Good::Aircraft, 0, many).empty(), "13,000 triangles are too many for a road vehicle");
 
@@ -216,7 +224,7 @@ static void Loading()
 	Check(box && problems.empty(), problems.empty() ? "the example can be used" : problems[0].text);
 	if (!box) return;
 	const OwnThings toy = LoadOwn({examples}, *box);
-	Check(toy.looks.size() == 2 && toy.tones.size() == 2 && toy.left.empty(), toy.left.empty() ? "the example brings two looks and two sounds" : toy.left[0], double(toy.looks.size()));
+	Check(toy.looks.size() == 3 && toy.tones.size() == 2 && toy.left.empty(), toy.left.empty() ? "the example brings three looks and two sounds" : toy.left[0], double(toy.looks.size()));
 	for (const auto &l : toy.looks) Check(Whole(*l.model) && (l.kind != rv::Good::House || l.model->pictures.size() == 1), "the models of the example");
 }
 

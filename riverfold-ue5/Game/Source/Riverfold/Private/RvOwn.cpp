@@ -32,7 +32,7 @@ static_assert(RV_PIECES - art::piece::COUNT == rvui::MOST_MODELS);
 
 namespace
 {
-	constexpr int32 KINDS = int32(Good::Industry) + 1, NUMBERS = 4096;
+	constexpr int32 KINDS = int32(Good::COUNT), NUMBERS = 4096;
 	std::atomic<int16> GOwn[KINDS][NUMBERS];
 	static_assert(RV_PIECES < 32767);
 
@@ -270,7 +270,7 @@ void ARvWorld::UpdateOwn()
 		{
 			if (int32(Is.Key) >= KINDS || Is.Value < 0 || Is.Value >= NUMBERS) continue;
 			GOwn[int32(Is.Key)][Is.Value].store(int16(Piece), std::memory_order_release);
-			bOwnStands |= Is.Key == Good::House || Is.Key == Good::Industry;
+			bOwnStands |= Is.Key == Good::House || Is.Key == Good::Industry || Is.Key == Good::Object;
 		}
 		return;
 	}

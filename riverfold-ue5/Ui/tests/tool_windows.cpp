@@ -1,13 +1,14 @@
 // The tools to build with: every panel, and a hand that uses all of them in a world with companies.
 #include "look.h"
 #include "rvui/tools.h"
+#include "rvui/likes.h"
 #include "rvui/measure.h"
 #include "rvui/vehicles.h"
 #include "rv/airfield.h"
 
 namespace rvui {
 
-static const Window ALL[] = {Window::ChangeTrack, Window::ChangeRoad, Window::ChangeBridge, Window::ClearArea, Window::Crossing, Window::CloseTrack, Window::ShapeLand, Window::Trees, Window::Land, Window::Signs, Window::River, Window::Objects, Window::Improve, Window::Airfield, Window::Points, Window::Demolish};
+static const Window ALL[] = {Window::ChangeTrack, Window::ChangeRoad, Window::ChangeBridge, Window::ClearArea, Window::Crossing, Window::CloseTrack, Window::ShapeLand, Window::Trees, Window::Land, Window::Signs, Window::River, Window::Objects, Window::Houses, Window::Improve, Window::Airfield, Window::Points, Window::Demolish};
 static Ask With(uint8_t company, Window window, int tab = 0) { Ask a; a.window = window; a.company = company; a.player = 3; a.tab = tab; return a; }
 
 /** The computer company with the most track. */
@@ -95,7 +96,7 @@ static void TestUse(int nature)
 	for (int n = 0; n < 4000 && Now() - start < 70000; n++) {
 		const Window x = ALL[random.Below(uint32_t(std::size(ALL)))];
 		/* Without add-ons there are objects only in Creative. */
-		if (const int free = x == Window::Objects; w->Money()->settings[Setting::Creative] != free) w->Do({1, EconomyCommand{ChangeSetting{Setting::Creative, free}}}, threads);
+		if (const int free = x == Window::Objects || x == Window::Houses; w->Money()->settings[Setting::Creative] != free) w->Do({1, EconomyCommand{ChangeSetting{Setting::Creative, free}}}, threads);
 		Hand h = Take(*w, With(who, x, int(random.Below(4))));
 		const std::string tool = std::to_string(int(x)) + "/" + std::to_string(h.ask.tab);
 		if (x == Window::Airfield) { std::vector<uint32_t> own; for (auto &[id, s] : w->Stops()->Plan()->slabs) if (s.field.size && w->Stops()->Plan()->owners.at(s.station) == who) own.push_back(id); if (!own.empty() && random.Below(4)) h.ask.about = own[random.Below(uint32_t(own.size()))]; }
@@ -340,6 +341,117 @@ static void TestSteps()
 	Check(grey, "only the host chooses the side of the road");
 }
 
+/** Lines that are only planned, own favourites, the price in words, and the time that a new line takes. */
+static void TestPlans()
+{
+	auto w = Rails(3);
+	const uint8_t who = Largest(*w);
+	auto button = [&](const Ask &a, int32_t id) -> std::optional<Button> { for (const Part &p : Make(*w, a).parts) for (const Button &b : p.buttons) if (b.id == id) return b; return {}; };
+	auto send = [&](const Act &a) { Result last; last.ok = !a.commands.empty(); for (const Command &c : a.commands) { last = w->Do(c, Threads); if (!last.ok) { std::printf("     %s\n", last.message.c_str()); break; } } return last.ok; };
+	auto click = [&](Hand &h, Vec2 p) { Reply r = Use(*w, h, {p, true, true, 200, 0.05}); h = r.hand; const Reply up = Use(*w, h, {p, true, false, 200, 0.05}); h = up.hand; return r.act.commands.empty() && !r.ask ? up : r; };
+	auto over = [&](Hand &h, Vec2 p) { h = Use(*w, h, {p, true, false, 200, 0.05}).hand; return See(*w, h); };
+	auto drawings = [&] { std::vector<rv::Kept> out; for (auto &[id, k] : w->Drafts()) if (k.company == who) out.push_back(k); return out; };
+	const size_t had = drawings().size();
+	auto roads = [&] { size_t n = 0; for (const EdgePtr &e : w->Net()->edges) n += e != nullptr; return n; };
+	const size_t edges = roads();
+
+	Ask draw = Take(*w, With(who, Window::Draw, 1)).ask;
+	const std::optional<Button> only = button(draw, 700);
+	Check(only && only->enabled && !only->pressed, "there is a switch to only plan lines");
+	if (!only) return;
+	const Act on = only->Do({});
+	if (on.go) draw = *on.go;
+	Check(button(draw, 700)->pressed, "it is on");
+	/* Two pieces, one behind the other, where there is room. */
+	Vec2 a{0, 0};
+	bool found = false;
+	std::string why;
+	for (int i = 0; i < 900 && !found; i++) {
+		a = {double(i % 30) * 200 - 3000, double(i / 30) * 200 - 3000};
+		found = true;
+		for (int k = 0; k < 2 && found; k++) { Hand h = Take(*w, draw); click(h, a + Vec2{k * 150.0, 0}); const Preview p = over(h, a + Vec2{k * 150.0 + 150, 0}); found = p.ok; if (!p.ok) why = p.problem; }
+	}
+	Check(found, "there is room for two pieces of road " + (found ? "" : why));
+	Hand h = Take(*w, draw);
+	click(h, a);
+	Preview p = over(h, a + Vec2{150, 0});
+	Check(p.ok && !p.cost && p.what.starts_with("Only planned") && p.commands.size() == 1, "a piece that is only planned has no price to pay: " + p.what);
+	Check(send(click(h, a + Vec2{150, 0}).act), "it is kept");
+	std::vector<rv::Kept> now = drawings();
+	Check(now.size() == had + 1 && now.back().drafts.size() == 1, "as a drawing with one piece", double(now.size()));
+	if (now.size() != had + 1) return;
+	p = over(h, a + Vec2{300, 0});
+	Check(p.ok, "the next piece begins at the end of the first, which is not built: " + p.problem);
+	Check(send(click(h, a + Vec2{300, 0}).act), "it is kept too");
+	now = drawings();
+	Check(now.size() == had + 1 && now.back().drafts.size() == 2, "in the same drawing", double(now.back().drafts.size()));
+	Check(roads() == edges, "nothing is built");
+	const Sheet sheet = Make(*w, h.ask);
+	const std::string bad = Wrong(sheet, h.ask);
+	Check(bad.empty(), "its panel is well-formed " + bad);
+	Keep(sheet, "tool-drawings");
+	const uint32_t id = now.back().id;
+	auto row = [&]() -> std::optional<Row> { for (const Part &x : Make(*w, h.ask).parts) if (x.title == "Draw now, build later") for (const Row &r : x.rows) if (r.key == id) return r; return {}; };
+	auto press = [&](int32_t b, const Given &g = {}) { const auto r = row(); if (r) for (const Button &x : r->buttons) if (x.id == b) return send(x.Do(g)); return false; };
+	Check(row() && row()->picked, "it is the one that goes on");
+	Given g;
+	g.text = "Road to the mill";
+	Check(press(3, g) && drawings().back().name == g.text && drawings().back().drafts.size() == 2, "another name");
+	Check(press(4) && drawings().back().drafts.size() == 1, "its last piece goes away");
+	h = Take(*w, h.ask);
+	click(h, a + Vec2{150, 0});
+	over(h, a + Vec2{300, 0});
+	Check(send(click(h, a + Vec2{300, 0}).act) && drawings().back().drafts.size() == 2, "and comes back");
+	Check(press(1) && drawings().size() == had && roads() > edges, "all of it is built at once, and the drawing is gone", double(roads()) - double(edges));
+
+	/* The ride. */
+	const Riding ride = RidingOn(*w, who, rv::Kind::Track);
+	Draft d;
+	d.kind = rv::Kind::Track;
+	Plan plan;
+	for (int i = 0; i < 900 && !plan.ok; i++) { const Vec2 q{double(i % 30) * 200 - 3000, double(i / 30) * 200 - 3000}; d.ax = Mm(q.x); d.ay = d.by = Mm(q.y); d.bx = Mm(q.x + 800); plan = MakePlan(w->land, *w->Net(), {}, d); }
+	const Preview tip = TipOf(plan, nullptr, &ride);
+	std::string facts;
+	for (const Row &r : tip.facts) facts += r.cells[0].text + ": " + r.cells[1].text + "; ";
+	std::printf("     %s\n", facts.c_str());
+	Check(plan.ok && tip.facts.size() > TipOf(plan).facts.size(), "a new track tells how long the ride takes");
+
+	/* The price in words. */
+	Preview price;
+	Check(!PriceWords(price).empty(), "nothing to do is said too");
+	price.shown = price.ok = true; price.what = "A road"; price.cost = 1234500;
+	Check(PriceWords(price) == "A road. It costs $ 12,345. Nothing was built.", PriceWords(price));
+	price.cost = -100000; Check(PriceWords(price).find("brings in $ 1,000") != std::string::npos, PriceWords(price));
+	price.ok = false; price.problem = "There is water."; Check(PriceWords(price) == "A road. There is water.", PriceWords(price));
+
+	/* Favourites. */
+	auto taste = std::make_shared<Taste>();
+	Ask stop = With(who, Window::PlaceStation);
+	stop.taste = taste;
+	stop = Take(*w, stop).ask;
+	for (int i = 0; i < int(FAVOURITES); i++) {
+		stop = stop.With(1, i + 1);
+		const auto keep = button(stop, 991);
+		if (!keep || !keep->enabled) { Check(false, "keeping a favourite", i); break; }
+		Given name;
+		name.text = "  Long\nplatform " + std::to_string(i) + "  ";
+		const Act act = keep->Do(name);
+		if (!act.taste) { Check(false, "a favourite changes the choices of the player", i); break; }
+		taste = std::make_shared<Taste>(*act.taste);
+		stop.taste = taste;
+	}
+	Check(taste->favourites.size() == FAVOURITES && taste->favourites[0].name == "Longplatform 0", "twelve favourites", double(taste->favourites.size()));
+	Check(button(stop.With(1, 99), 991) && !button(stop.With(1, 99), 991)->enabled, "a thirteenth is refused");
+	const auto first = button(stop, 900);
+	const Act take = first ? first->Do({}) : Act{};
+	Check(take.go && take.go->Filter(1) == 1 && button(*take.go, 900)->pressed && button(*take.go, 990), "a click sets the tool as it was kept");
+	if (take.go) if (const auto bin = button(*take.go, 990)) { const Act act = bin->Do({}); Check(act.taste && act.taste->favourites.size() == FAVOURITES - 1, "and it can be thrown away"); }
+	Taste back;
+	ReadLikes(back, TextOfLikes(*taste));
+	Check(back.favourites == taste->favourites, "favourites are kept in the file of the choices", double(back.favourites.size()));
+	Check(FavouriteName(std::string(39, 'x') + "\u00E9") == std::string(39, 'x') && FavouriteName(" \n ").empty(), "names stay whole and short");
+}
+
 /** All designs beside a new road. */
 static void TestDesigns()
 {
@@ -379,6 +491,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "measure") rvui::TestMeasure();
 	if (part.empty() || part == "help") rvui::TestHelp();
 	if (part.empty() || part == "steps") rvui::TestSteps();
+	if (part.empty() || part == "plans") rvui::TestPlans();
 	if (part.empty() || part == "designs") rvui::TestDesigns();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -444,6 +444,27 @@ bool Network::Load(Loader &l)
 	return l.Good();
 }
 
+bool Network::Sound() const
+{
+	for (const EdgePtr &e : this->edges) {
+		if (!e) continue;
+		const Node *a = this->GetNode(e->a), *b = this->GetNode(e->b);
+		if (!a || !b || e->line.size() != e->z.size()) return false;
+		if ((a->p.XY() - e->path.At(0)).Length() > 0.05 || (b->p.XY() - e->path.At(e->Length())).Length() > 0.05) return false;
+		if (std::abs(a->p.z - e->z.front()) > 0.05 || std::abs(b->p.z - e->z.back()) > 0.05) return false;
+		double sum = 0;
+		for (size_t i = 0; i < e->path.arcs.size(); i++) {
+			const Arc &arc = e->path.arcs[i];
+			sum += arc.length;
+			if (!(arc.length > 0) || std::abs(arc.dir.Length() - 1) > 1e-3 || std::abs(arc.curve) > 1) return false;
+			if (i) if (const Arc &last = e->path.arcs[i - 1]; (last.At(last.length) - arc.start).Length() > 0.05) return false;
+		}
+		if (std::abs(sum - e->path.length) > 0.05) return false;
+		if (e->kind != Kind::Canal) for (size_t i = 0; i + 1 < e->z.size(); i++) if (std::abs(e->z[i + 1] - e->z[i]) > e->Spacing()) return false; // One in one. A lock is a step.
+	}
+	return true;
+}
+
 static int PointsFor(double length) { return std::max(3, int(std::ceil(length / 2)) + 1); }
 
 void Network::Split(uint32_t id, const std::vector<double> &at, std::vector<uint32_t> &made, std::vector<uint32_t> &parts)
@@ -584,6 +605,7 @@ std::vector<std::pair<uint32_t, bool>> WayAlong(const Network &net, const Hit &f
 	std::vector<Reached> all;
 	std::set<std::tuple<double, uint32_t, bool, int>> open;
 	std::set<std::pair<uint32_t, bool>> seen;
+	if (!net.GetEdge(from.edge) || !net.GetEdge(to.edge)) return {}; // Nothing was near enough, such as after a road was taken away.
 	for (bool forward : {true, false}) open.insert({0.0, from.edge, forward, -1});
 	int last = -1;
 	while (!open.empty() && last < 0) {
