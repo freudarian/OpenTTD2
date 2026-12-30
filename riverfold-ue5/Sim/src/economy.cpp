@@ -888,7 +888,7 @@ void Economy::MonthOfSubsidies(Outside &outside)
 	for (auto &[id, s] : this->subsidies) open += s.winner == 0;
 	if (!this->settings[Setting::Subsidies] || open >= tune::OFFERS || (!this->subsidies.empty() && !this->Chance(tune::OFFER_MONTHS))) return;
 
-	/* Somebody lacks something: ask for it from the nearest place that has it. */
+	/* Somebody lacks something: ask for it from the nearest place that has it, but sooner where a railway fits. */
 	std::vector<const Industry *> all;
 	for (auto &[id, i] : this->industries) if (i.state != WorkState::Building) all.push_back(&i);
 	const bool people = this->random.Below(4) == 0;
@@ -925,7 +925,10 @@ void Economy::MonthOfSubsidies(Outside &outside)
 		};
 		if (travel) { for (const TownSpot &t : place.towns) if (t.people >= tune::OFFER_PEOPLE) offer({Party::Type::Town, t.id}, t.centre, t.people); }
 		/* A factory only when it has something to give. */
-		else for (const Industry *i : all) if (SlotsOf(i->kind).Out(s.kind) >= 0 && (SpecOf(i->kind).type != WorksClass::Factory || i->state == WorkState::Working)) offer({Party::Type::Industry, i->id}, i->site->Middle(), 1);
+		else for (const Industry *i : all) if (SlotsOf(i->kind).Out(s.kind) >= 0 && (SpecOf(i->kind).type != WorksClass::Factory || i->state == WorkState::Working)) {
+			const double far = (i->site->Middle() - b).Length();
+			offer({Party::Type::Industry, i->id}, i->site->Middle(), far > tune::OFFER_RAIL && far < tune::OFFER_RAIL_FAR ? 4 : 1);
+		}
 		bool twice = best <= 0 || !this->TakesNow(s.to, s.kind);
 		for (auto &[id, o] : this->subsidies) twice |= o.kind == s.kind && o.to == s.to && (!travel || o.from == s.from);
 		if (twice) continue;

@@ -13,6 +13,20 @@
 
 `Sim/tests/economy.cpp` shows how to use all of it, with simple stations and trains (`struct Town`).
 
+
+## Wishes with a reason
+
+A subsidy (`Economy::subsidies`) is a wish: a place asks for what it lacks, from one place that has it. `Subsidy::want` says why, and `WhyOf` gives the sentence.
+
+| `Want` | Who asks | When |
+|---|---|---|
+| `Works` | An industry | It stands still, and this cargo did not come for 90 days |
+| `Grow` | A town in snow or desert | It cannot grow without it (`Towns::Lacks`) |
+| `Shops` | A town with 1,500 people or more | Nothing of this kind came for 90 days |
+| `Travel`, `Jobs`, `Harbour`, `Airport` | People of another town | Large towns nearby first. A dock or airport that somebody built there draws people |
+
+One of four is about people. The first comes in the first month, then about two a year, at most six open at once. For cargo a place 2 to 5 km away goes first, because a railway fits there. The player accepts nothing: whoever brings it first gets the extra payment, for as long as the settings say. The numbers are `OFFER_...` in `tuning.h`.
+
 ## In the world
 
 A `World` on a new map holds an `Economy` (`World::Money()`, only to read) and is its `Outside`. The test region has none.

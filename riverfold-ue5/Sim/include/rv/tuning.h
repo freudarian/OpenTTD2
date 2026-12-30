@@ -171,6 +171,7 @@ constexpr double ROOF_TOP = 11;           ///< Metres from the floor of a headqu
 constexpr double ROOF_HALF = 9;           ///< Half the side of that landing. The house itself is 26 m wide.
 constexpr int GUEST_FEE = 60;             ///< Per cent of its running costs that a train pays each day on the track of another company. Clearly cheaper than own track, and worth it for the owner of a quiet line.
 constexpr int STOP_GUESS = 15;            ///< Seconds at a platform, for telling when a way will be free.
+constexpr int OFFER_RAIL = 2000, OFFER_RAIL_FAR = 5000; ///< Metres. Works at such a distance go first: a railway is worth its price there.
 constexpr int OFFER_CHANCE = 50;          ///< Per cent of the new models that a maker offers to one company first.
 constexpr int OFFER_STANDS = 60;          ///< Days to answer: two and a half minutes.
 constexpr int SHARE_TICKS = 20;           ///< Vehicles that share what comes in take turns of a second.
