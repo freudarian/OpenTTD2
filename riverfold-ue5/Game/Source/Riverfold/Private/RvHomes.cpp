@@ -1,4 +1,5 @@
 #include "RvHomes.h"
+#include "RvOwn.h"
 #include "rvart/far.h"
 #include "rvart/place.h"
 #include "rvart/yard.h"
@@ -76,6 +77,7 @@ int32 LevelOf(int32 Piece)
 	static const bool bCropsNear = FParse::Param(FCommandLine::Get(), TEXT("RvCropsNear")), bNoFarRails = FParse::Param(FCommandLine::Get(), TEXT("RvNoFarRails"));
 	if (Piece >= art::piece::CROP_GREEN && Piece <= art::piece::SCARECROW) return bCropsNear ? 3 : 2;
 	if (bNoFarRails && (Piece == art::piece::RAIL_PLAIN || Piece == art::piece::RAIL_TIMBER || Piece == art::piece::RAILING || Piece == art::piece::RAILING_POST || Piece == art::piece::COPING)) return 2;
+	if (Piece >= art::piece::COUNT) return 1; // Of an add-on: a whole vehicle or house.
 	return FMath::Clamp(art::DetailOf(Piece), 0, 3);
 }
 
@@ -165,7 +167,7 @@ void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin)
 bool RvFar(int32 Piece)
 {
 	static const bool bTowns = FParse::Param(FCommandLine::Get(), TEXT("RvFarTowns")), bWorks = FParse::Param(FCommandLine::Get(), TEXT("RvFarWorks"));
-	return (bTowns || bWorks) && art::HasFar(Piece) && (art::InTown(Piece) ? bTowns : bWorks);
+	return (bTowns || bWorks) && Piece < art::piece::COUNT && art::HasFar(Piece) && (art::InTown(Piece) ? bTowns : bWorks);
 }
 
 bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
@@ -234,7 +236,7 @@ struct FBuilder
 		const uint8 Thing = Is == uint8(rvui::Thing::Houses) && IsTree(P.piece) ? uint8(rvui::Thing::Trees) : Is; // Trees in gardens are trees.
 		Out.Things[P.piece] |= 1 << Thing;
 		Out.Where[P.piece].Add(PlaceOf(P));
-		if (!bLooked) art::LampsOf({&P, 1}, {}, Out.Lights);
+		if (!bLooked && P.piece < art::piece::COUNT) art::LampsOf({&P, 1}, {}, Out.Lights);
 		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z), float(Thing)});
 	}
 	bool bLooked = false;            ///< The lamps of these pieces are in Out.Lights already.
@@ -458,6 +460,12 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 			}
 		}
 		Art.yard = Yard.use != art::YardUse::None;
+		if (const int32 Own = RvOwnPiece(Good::House, int32(B.kind)))
+		{
+			if (Art.yard) for (const art::Placement& Q : art::BuildYard(Yard)) Add(Q);
+			Add(RvOwnAt(Own, Art.frame, {1, 1, 1}));
+			return;
+		}
 		const art::TownLook Look = art::BuildTown(Art);
 		if (Art.yard) for (const art::Placement& Q : art::BuildYard(Yard)) Add(Q);
 		for (const art::Placement& Q : Look.still)
@@ -491,6 +499,13 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 
 void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
 {
+	if (const int32 Own = RvOwnPiece(Good::Industry, int32(Site.kind)); Own && !Site.parts.empty())
+	{
+		/* One model for the whole site, at the height of its most important part. */
+		const Vec2 P = Site.Middle();
+		Add(RvOwnAt(Own, FrameAt({P.x, P.y, Site.parts.front().p.z}, {FMath::Cos(Site.turn), FMath::Sin(Site.turn)}), {1, 1, 1}));
+		return;
+	}
 	art::WorksArt Works;
 	const art::Trade Trade = art::Trade(LikeOf(Site.kind));
 	static_assert(int32(art::Trade::End) == rv::WORKS && int32(art::Part::End) == int32(PartKind::COUNT));

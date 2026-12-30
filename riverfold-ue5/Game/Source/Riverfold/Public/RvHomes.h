@@ -20,6 +20,9 @@
 #include "rvart/nature.h"
 #include "rvart/night.h"
 
+/** All pieces of the models, and room behind them for those of add-ons: RvOwn.h. */
+constexpr int32 RV_PIECES = rv::art::piece::COUNT + 256;
+
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
 struct FRvSmoke { uint32 Site; /* 0: not of an industry. */ rv::art::Mark Mark; };
 
@@ -27,9 +30,9 @@ struct FRvSmoke { uint32 Site; /* 0: not of an industry. */ rv::art::Mark Mark; 
 struct FRvHomes
 {
 	int32 Cell = 0;
-	TArray<FTransform> Where[rv::art::piece::COUNT];
-	TArray<float> Tint[rv::art::piece::COUNT]; ///< Four for each instance: the colour, and which rvui::Thing it belongs to, for seeing through it. 7: none.
-	uint8 Things[rv::art::piece::COUNT] = {};  ///< All of those together, a bit for each.
+	TArray<FTransform> Where[RV_PIECES];
+	TArray<float> Tint[RV_PIECES]; ///< Four for each instance: the colour, and which rvui::Thing it belongs to, for seeing through it. 7: none.
+	uint8 Things[RV_PIECES] = {};  ///< All of those together, a bit for each.
 	TArray<FRvMover> Movers;                   ///< Wheels, belts and animals.
 	TArray<FRvSmoke> Smoke;                    ///< Chimneys, steam and dust.
 	std::vector<rv::art::NightLight> Lights;   ///< Every lamp, and light out of shops, in metres. For ARvWorld::UpdateNight.

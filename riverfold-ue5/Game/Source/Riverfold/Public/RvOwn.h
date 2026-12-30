@@ -1,0 +1,24 @@
+// Models and sounds that the add-ons of a game bring. The files are read and checked in rvui/own.h, on a worker. See Docs/own-looks.md.
+#pragma once
+#include "CoreMinimal.h"
+#include "RvSim.h"
+#include "rv/addon.h"
+#include "rvart/street.h"
+#include <filesystem>
+#include <vector>
+
+/** The number of the piece that shows this thing, for ARvWorld::PieceMeshes. 0: it has no model of its own, or not yet. Works on any thread. */
+int32 RvOwnPiece(rv::Good What, int32 Number);
+/** Such a piece at its place. x forwards. */
+rv::art::Placement RvOwnAt(int32 Piece, const rv::art::Frame& Frame, const rv::art::V3& Company);
+
+/** The folders with add-ons on this computer, the one for files from a host among them. */
+std::vector<std::filesystem::path> RvAddOnRoots();
+
+/** A sound of an add-on, unpacked. It never changes, and many can play it at once. */
+struct FRvOwnTone
+{
+	int32 Rate = 44100, Channels = 1;
+	TArray<int16> Samples;
+	double Seconds() const { return double(Samples.Num()) / FMath::Max(1, Channels) / FMath::Max(1, Rate); }
+};

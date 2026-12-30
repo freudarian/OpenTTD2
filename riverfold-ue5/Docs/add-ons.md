@@ -1,6 +1,6 @@
 # Add-ons
 
-An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, bridges, kinds of track, looks for stations, cargo, names of towns and languages. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt).
+An add-on is a folder with a text, `addon.txt`, and perhaps pictures and sounds. The text brings or changes trains, road vehicles, ships, aircraft, houses, industries, bridges, kinds of track, looks for stations, cargo, names of towns and languages. No programming is needed. An example is in [AddOns/alpine-valley](../AddOns/alpine-valley/addon.txt). Models and sounds in files: [own-looks.md](own-looks.md), with [AddOns/toy-box](../AddOns/toy-box/addon.txt) as an example.
 
 ## Writing one
 

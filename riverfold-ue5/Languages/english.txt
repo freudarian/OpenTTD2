@@ -542,12 +542,6 @@ en It is larger than {1} MB.
 # to
 en It is not a model with everything inside.
 # to
-en OggS
-# to
-en RIFF
-# to
-en WAVE
-# to
 en What is inside does not fit its name.
 # to
 en It cannot be read, or is too large.
@@ -5630,8 +5624,6 @@ en Second track
 # to
 en Beside a track that is there
 # to
-en TurnRound
-# to
 en Passing loop
 # to
 en A second track that leaves yours and comes back, so that trains can pass
@@ -5680,25 +5672,15 @@ en Road
 # to
 en Draw a road: a click for each point
 # to
-en DepotRoad
-# to
 en Here you buy buses and trucks
-# to
-en WaypointRoad
-# to
-en BusStop
 # to
 en Bus stop
 # to
 en On the road, or a yard with bays
 # to
-en TruckStop
-# to
 en Truck stop
 # to
 en Where trucks load and unload
-# to
-en TrafficLight
 # to
 en Crossings
 # to
@@ -5707,8 +5689,6 @@ en Traffic lights, and who goes first
 en Roundabout
 # to
 en In the place of a crossing
-# to
-en ConvertRoad
 # to
 en Change roads
 # to
@@ -5720,15 +5700,9 @@ en Hall
 # to
 en Over the bays of a yard
 # to
-en TramRails
-# to
 en Draw a track for trams, or a street with rails
 # to
-en DepotTram
-# to
 en Here you buy trams
-# to
-en TramStop
 # to
 en Tram stop
 # to
@@ -5764,8 +5738,6 @@ en Roof landing
 # to
 en For helicopters, on your headquarters
 # to
-en WaypointAir
-# to
 en Point in the air
 # to
 en Aircraft can fly over it, for orders
@@ -5795,8 +5767,6 @@ en Terrace
 en Shapes
 # to
 en Slopes, terraces, cliffs and beaches
-# to
-en BuyLand
 # to
 en Buy land
 # to
@@ -5967,8 +5937,6 @@ en As usual
 en Tight
 # to
 en How close the houses stand together
-# to
-en OneWay
 # to
 en Along the line
 # to
@@ -6289,8 +6257,6 @@ en Waypoints
 en Signs
 # to
 en Loading
-# to
-en FullLoad
 # to
 en Names of towns
 # to
@@ -6724,24 +6690,6 @@ en Beside it
 # to
 en your design
 # to
-en BridgeTimber
-# to
-en BridgeStone
-# to
-en BridgeIron
-# to
-en BridgeSteel
-# to
-en BridgeConcrete
-# to
-en BridgeSteelArch
-# to
-en BridgeHanging
-# to
-en BridgeCables
-# to
-en BridgeTube
-# to
 en What fits best
 # to
 en {1} km/h, up to {2} long and {3} high. {4} of the usual price
@@ -6752,31 +6700,9 @@ en The kind for all bridges of this line
 # to
 en Star
 # to
-en TrackPlain
-# to
-en TrackElectric
-# to
-en TrackMonorail
-# to
-en TrackMaglev
-# to
 en Up to {1} km/h
 # to
 en Only bends and slopes hold trains up
-# to
-en RoadStreet
-# to
-en RoadCountry
-# to
-en RoadAvenue
-# to
-en RoadHighway
-# to
-en RoadTramway
-# to
-en RoadFootpath
-# to
-en RoadCyclepath
 # to
 en No vehicles come here
 # to
@@ -6792,13 +6718,9 @@ en Straight
 # to
 en Straight pieces. Otherwise smooth bends
 # to
-en KeepSlope
-# to
 en Steady slope
 # to
 en One even slope, through hills and over valleys. Otherwise it follows the land
-# to
-en OpenBridge
 # to
 en Opens for ships
 # to
@@ -7186,8 +7108,6 @@ en Send {1} to a depot for service, and then go on
 # to
 en They are in a depot, or on their way to one.
 # to
-en ToDepot
-# to
 en To a depot
 # to
 en Send {1} to a depot, and stay there
@@ -7228,10 +7148,6 @@ en They are chosen already.
 # to
 
 # Ui garage
-en MonorailTrain
-# to
-en MaglevTrain
-# to
 en Helicopter
 # to
 
@@ -7682,10 +7598,6 @@ en Move faster
 # to
 en Hold it while the camera moves
 # to
-en LeftShift
-# to
-en RightShift
-# to
 en The wheel does this too
 # to
 en Home
@@ -7848,8 +7760,6 @@ en Only show the price
 # to
 en Hold it: a click tells the price and builds nothing
 # to
-en LeftAlt
-# to
 en Next kind
 # to
 en Another kind of road or track
@@ -7876,23 +7786,15 @@ en End higher
 # to
 en Lift the end of the line
 # to
-en PageUp
-# to
 en End lower
 # to
 en Let the end of the line down
-# to
-en PageDown
 # to
 en Larger brush
 # to
 en Ctrl and the wheel do this too
 # to
-en RightBracket
-# to
 en Smaller brush
-# to
-en LeftBracket
 # to
 en Turn it
 # to
@@ -7994,8 +7896,6 @@ en Close all windows
 # to
 en Close everything that is open
 # to
-en BackSpace
-# to
 en Pause
 # to
 en The world stands still, or goes on
@@ -8030,15 +7930,11 @@ en The small window for the music
 # to
 en Shift+M
 # to
-en NextSong
-# to
 en Next song
 # to
 en Play another song
 # to
 en Ctrl+Right
-# to
-en PreviousSong
 # to
 en Song before
 # to
@@ -8060,8 +7956,6 @@ en Ctrl+M
 # to
 en Backspace
 # to
-en SpaceBar
-# to
 en Space
 # to
 en Page up
@@ -8078,43 +7972,23 @@ en Down arrow
 # to
 en Insert
 # to
-en NumPadZero
-# to
 en Number pad 0
-# to
-en NumPadOne
 # to
 en Number pad 1
 # to
-en NumPadTwo
-# to
 en Number pad 2
-# to
-en NumPadThree
 # to
 en Number pad 3
 # to
-en NumPadFour
-# to
 en Number pad 4
-# to
-en NumPadFive
 # to
 en Number pad 5
 # to
-en NumPadSix
-# to
 en Number pad 6
-# to
-en NumPadSeven
 # to
 en Number pad 7
 # to
-en NumPadEight
-# to
 en Number pad 8
-# to
-en NumPadNine
 # to
 en Number pad 9
 # to
@@ -8140,15 +8014,9 @@ en Shift
 # to
 en Right Shift
 # to
-en LeftControl
-# to
 en Ctrl
 # to
-en RightControl
-# to
 en Right Ctrl
-# to
-en RightAlt
 # to
 en Right Alt
 # to
@@ -8166,15 +8034,9 @@ en Backslash
 # to
 en Apostrophe
 # to
-en MiddleMouseButton
-# to
 en Middle button
 # to
-en ThumbMouseButton
-# to
 en Side button 1
-# to
-en ThumbMouseButton2
 # to
 en Side button 2
 # to
@@ -9188,8 +9050,6 @@ en What else it does there
 # to
 en {1} is busy with this one
 # to
-en SkipOrder
-# to
 en Go on with this order now
 # to
 en One place up
@@ -9277,12 +9137,68 @@ en Trains with a new stop also stop at each own station on the way there
 en Click on stops, and they come into the orders
 # to
 
+# Ui own
+en Its numbers point outside the file.
+# to
+en Its points are written in a way that the game cannot read.
+# to
+en It has too many triangles, or none.
+# to
+en Its parts hang together in a way that the game cannot read.
+# to
+en Some of its points are nowhere.
+# to
+en Its triangles have corners that do not exist.
+# to
+en A picture on it cannot be read.
+# to
+en A picture on it has more than 2048 points on a side.
+# to
+en It has more than four pictures.
+# to
+en It must be made of triangles only.
+# to
+en It changes its shape, which the game cannot show.
+# to
+en Its lists of points do not have the same length.
+# to
+en It has more than 40,000 triangles.
+# to
+en It has bones, which the game cannot show.
+# to
+en It is larger than 16 MB.
+# to
+en Its description cannot be read.
+# to
+en It was saved with something extra that the game does not know. Save it without compression.
+# to
+en There is nothing to see in it.
+# to
+en It is larger than a kilometre. One unit in the model is one metre.
+# to
+en Its sound must have one or two channels, from 8,000 to 96,000 points in a second, and last at most a minute.
+# to
+en Its sound is written in a way that the game cannot read.
+# to
+en A house may have at most 8,000 triangles, because a town has hundreds of them.
+# to
+en A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.
+# to
+en The game shows only vehicles, houses and industries with a model of their own.
+# to
+en There is no such thing in this game.
+# to
+en It is larger than its numbers say, or not in the middle. It would stick into what stands beside it.
+# to
+en It is so small that nobody would see it. One unit in the model is one metre.
+# to
+en Only a .glb can be the look of a thing.
+# to
+en All add-ons together need too much memory.
+# to
+
 # Ui own_music
-en TIT2
-# to
 en TT2
-# to
-en TPE1
 # to
 en TP1
 # to
@@ -9346,14 +9262,6 @@ en Show the area
 # to
 en The place from where people and cargo come
 # to
-en DepotTrain
-# to
-en DepotElectric
-# to
-en DepotMonorail
-# to
-en DepotMaglev
-# to
 en At the end of a track, or beside one: the switch comes with it
 # to
 en Buses and trucks
@@ -9402,14 +9310,6 @@ en not joined to other rails yet: draw a track to it
 # to
 en not joined to another road yet: draw a road to it
 # to
-en StationHalt
-# to
-en StationVillage
-# to
-en StationTown
-# to
-en StationGlass
-# to
 en Only the look
 # to
 en One track
@@ -9427,22 +9327,6 @@ en Number of tracks
 en Moved
 # to
 en {1} along the track, where it fits
-# to
-en BusBay
-# to
-en BusYard
-# to
-en BusHall
-# to
-en TruckBay
-# to
-en TruckYard
-# to
-en TruckHall
-# to
-en TramYard
-# to
-en TramHall
 # to
 en Yard
 # to
@@ -9534,32 +9418,6 @@ en Combined
 # to
 en An exit, and the entrance to what follows
 # to
-en ArmsPath
-# to
-en ArmsOneWay
-# to
-en ArmsBlock
-# to
-en ArmsEntrance
-# to
-en ArmsExit
-# to
-en ArmsCombined
-# to
-en LampsPath
-# to
-en LampsOneWay
-# to
-en LampsBlock
-# to
-en LampsEntrance
-# to
-en LampsExit
-# to
-en LampsCombined
-# to
-en PathSignal
-# to
 en By year
 # to
 en As they are made this year
@@ -9594,27 +9452,11 @@ en Room behind it
 # to
 en your longest train stands on the switch when it waits here
 # to
-en DockLanding
-# to
-en DockQuay
-# to
-en DockHarbour
-# to
 en {1} for ships, in water of {2} m{3}
 # to
 en Click at the shore. The dock turns to the water by itself.
 # to
-en AirportGrass
-# to
-en AirportTown
-# to
-en AirportCity
-# to
-en AirportLarge
-# to
 en Heliport
-# to
-en HeliportHangar
 # to
 en Runway of {1},
 # to
@@ -11156,8 +10998,6 @@ en Mail
 # to
 en Coal
 # to
-en IronOre
-# to
 en Stone
 # to
 en Wood
@@ -11186,15 +11026,11 @@ en Paper
 # to
 en Fruit
 # to
-en CopperOre
-# to
 en Rubber
 # to
 en Gems
 # to
 en Yarn
-# to
-en PaintCans
 # to
 en Moonberries
 # to
@@ -12144,8 +11980,6 @@ en It can turn round on the track.
 # to
 en It is partly in the depot.
 # to
-en PassSignal
-# to
 en Pass the signal
 # to
 en Pass the next red signal, slowly and on sight. This can end in an accident
@@ -12571,6 +12405,12 @@ en A large map
 en Close the map (M)
 # to
 
+# Game RvOwn
+en a picture on a model cannot be unpacked
+# to
+en Cover
+# to
+
 # Game RvPlayer
 en Undone
 # to
@@ -12689,8 +12529,6 @@ en Keeping this in a file comes in a later version
 en Click on a station
 # to
 en Click on one of your vehicles, or choose one in the list
-# to
-en ImageWrapper
 # to
 en Ctrl + scroll: turn, or the other side. Right button: ready
 # to

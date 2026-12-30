@@ -85,6 +85,9 @@ private:
 	std::unique_ptr<rvui::GameLoop> Game;
 	std::vector<int> Tiles;
 	bool bDone = false, bFiles = false, bPosing = false;
+public:
+	uint32 Files = 0;                        ///< So often a host has given files of an add-on: ARvWorld::UpdateOwn reads them.
+private:
 	double PosedAt = 0;
 	TFunction<void()> AfterPose;
 	FDelegateHandle Shot;

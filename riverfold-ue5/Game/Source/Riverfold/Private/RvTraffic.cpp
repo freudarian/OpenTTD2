@@ -2,6 +2,7 @@
 #include "Components/SpotLightComponent.h"
 #include "RvWorld.h"
 #include "RvNear.h"
+#include "RvOwn.h"
 #include "rvart/puff.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -13,9 +14,12 @@ static art::V3 ToA(const FVector& P) { return {P.X, P.Y, P.Z}; }
 /** A number from 0 to 1 that is always the same for the same A and B. */
 static double Dice(uint32 A, uint32 B) { return HashCombineFast(::GetTypeHash(A * 2654435761u + 7), ::GetTypeHash(B * 40503u + 3)) % 10007 / 10006.0; }
 
+/** Metres up to which trains and road vehicles show the model of an add-on. Behind that comes the built-in one that they are like, which gets simpler far away. */
+constexpr double OWN_FAR = 2000;
+
 void FRvLoose::Add(const art::Placement& P)
 {
-	if (P.piece < 0 || P.piece >= art::piece::COUNT) return;
+	if (P.piece < 0 || P.piece >= RV_PIECES) return;
 	Where[P.piece].Add(PlaceOf(P));
 	Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z)});
 }
@@ -27,7 +31,7 @@ void FRvLoose::Add(const art::Placement& P)
 void ARvWorld::ShowLoose()
 {
 	static const FTransform Hidden(FQuat::Identity, FVector(0, 0, -30000), FVector(0.001));
-	for (int32 k = 0; k < art::piece::COUNT; k++)
+	for (int32 k = 0; k < RV_PIECES; k++)
 	{
 		TArray<FTransform>& Where = Loose.Where[k];
 		TArray<float>& Tint = Loose.Tint[k];
@@ -138,6 +142,14 @@ static art::Frame OnTrack(const FVector& Place, const FVector& Way)
 {
 	const FVector X = Way.GetSafeNormal(), Y = FVector(-X.Y, X.X, 0).GetSafeNormal(), Z = X ^ Y;
 	return {ToA(Place), ToA(X), ToA(Y), ToA(Z)};
+}
+
+/** The middle of a road vehicle that is one stiff piece: from its front, and its last wheels. */
+static art::Frame OnRoad(const art::V3& First, const art::V3& Last, int32 Model, bool bTurned)
+{
+	const FVector A = ToV(First), Way = (A - ToV(Last)).GetSafeNormal(1e-6, FVector::ForwardVector);
+	const double Long = size_t(Model) < RoadModels().size() ? RoadModels()[Model].length / 10.0 : 0;
+	return OnTrack(A - Way * (Long / 2), bTurned ? -Way : Way);
 }
 
 bool ARvWorld::TrainAt(uint32 Id, FVector& Place, FVector& Forward) const
@@ -277,7 +289,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Back = OnTrack(Now - X * Pivot, X).Rolled(-Roll);
 			}
 			Out.clear();
-			art::PoseCar(Car, Front, Back, Travelled, Out);
+			if (const int32 Own = EyesTo(Middle) < OWN_FAR ? RvOwnPiece(Good::Train, C.Model) : 0) Out.push_back(RvOwnAt(Own, art::BodyOf(Car, Front, Back), Car.company));
+			else art::PoseCar(Car, Front, Back, Travelled, Out);
 			for (const art::Placement& P : Out) Loose.Add(P);
 			if (!Hit && HasNight(Middle, 900) && (c == 0 || c + 1 == Stand.Num()) && Shared->World->land.Height(Middle.X, Middle.Y) < Middle.Z + 6)
 			{
@@ -339,7 +352,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Doors = FMath::FInterpConstantTo(Doors, V.bDoors ? 1.f : 0.f, Delta, 1.2f);
 				Art.doors = Doors;
 				Art.turned = V.bTurned;
-				art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
+				if (const int32 Own = Far < OWN_FAR ? RvOwnPiece(Good::Road, V.Model) : 0) Out.push_back(RvOwnAt(Own, OnRoad(Holds[0], Holds.Last(), V.Model, Art.turned), Art.company));
+				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
 				if (bNight) art::LightRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.bTurned, Pose);
 				if (Far < 900 && Shared->World->land.Height(V.Holds[0].X, V.Holds[0].Y) < V.Holds[0].Z + 5) SmokeRoad(V.Id, Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), V.Speed, O && V.Speed > O->Speed + 1e-3, V.bBroken, Delta); // Not in a tunnel.
 			}
@@ -364,7 +378,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 				Art.road = art::Road(RvDrawn(Good::Road, W.model));
 				Art.company = CompanyColour;
 				for (double B : art::HoldsOf(Art.road)) Holds.Add(ToA(At - Way * B));
-				art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
+				if (const int32 Own = RvOwnPiece(Good::Road, W.model)) Out.push_back(RvOwnAt(Own, OnRoad(Holds[0], Holds.Last(), W.model, false), Art.company));
+				else art::PoseRoad(Art, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
 			}
 			else
 			{
@@ -422,7 +437,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			/* The rules lean to the left above 0, and the frame turns the other way. */
 			F = F.Rolled(-Bank);
 			Out.clear();
-			art::PosePlane(Art, F, Out);
+			if (const int32 Own = RvOwnPiece(Good::Aircraft, V.Model)) Out.push_back(RvOwnAt(Own, F, Art.company));
+			else art::PosePlane(Art, F, Out);
 			if (bAloft) TrailPlane(V.Id, V.Model, F, Z - Shared->World->land.Height(P.X, P.Y));
 			if (Phase == EPhase::Pushing) art::PosePush(Art.plane, F, Out);
 			/* Its lamps, also by day. The strong ones while it lands or takes off. */
@@ -448,7 +464,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			art::Frame F = FrameAt({K.P.X, K.P.Y, K.P.Z + 0.6}, {K.Dir.X, K.Dir.Y});
 			F = F.Rolled(0.16);
 			Out.clear();
-			art::PosePlane(Art, F, Out);
+			if (const int32 Own = RvOwnPiece(Good::Aircraft, K.Model)) Out.push_back(RvOwnAt(Own, F, Art.company));
+			else art::PosePlane(Art, F, Out);
 			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
 			if (FMath::FloorToDouble(Seconds / 0.3) != FMath::FloorToDouble((Seconds - Delta) / 0.3)) Puff(K.P + FVector(0, 0, 3), FVector(1.5, 0.6, 3.5), 2.2f, 3.0f, 9, FLinearColor(0.05f, 0.05f, 0.05f, 0.5f));
 		}
@@ -530,7 +547,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			/* A slow roll, so that it lies in the water and not on it. */
 			F = F.Rolled(FMath::Sin(Seconds * 0.7 + V.Id) * 0.014);
 			Out.clear();
-			art::PoseBoat(Art, F, Out);
+			if (const int32 Own = RvOwnPiece(Good::Ship, V.Model)) Out.push_back(RvOwnAt(Own, F, Art.company));
+			else art::PoseBoat(Art, F, Out);
 			SmokeShip(V.Id, V.Model, F, V.Speed, V.bMoored, Delta);
 			if (HasNight(FVector(P.X, P.Y, Z), 2500))
 			{

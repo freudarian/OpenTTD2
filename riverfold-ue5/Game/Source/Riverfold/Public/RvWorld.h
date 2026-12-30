@@ -1,6 +1,7 @@
 // Shows the region: land in many levels of detail, roads, the railway, plants and houses.
 #pragma once
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "HAL/PlatformProcess.h"
 #include "GameFramework/Actor.h"
 #include "RvHomes.h"
@@ -105,7 +106,7 @@ struct FRvHomeCell
 	std::shared_ptr<const std::vector<rv::art::NightLight>> Lights; ///< Of the content. A worker reads them too.
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
-	int32 Next = rv::art::piece::COUNT;
+	int32 Next = RV_PIECES;
 	struct FPart { UInstancedStaticMeshComponent* Component; uint32 Version; };
 	TMap<int32, FPart> Parts;        ///< KeptPlants holds the components.
 	URvPatchComponent* Fields = nullptr;
@@ -117,11 +118,11 @@ struct FRvHomeCell
 /** Pieces that move. They are collected again in each frame, and the instances only change where needed. */
 struct FRvLoose
 {
-	TArray<FTransform> Where[rv::art::piece::COUNT];
-	TArray<FTransform> Last[rv::art::piece::COUNT];
-	bool bMoved[rv::art::piece::COUNT] = {};
-	TArray<float> Tint[rv::art::piece::COUNT], Shown[rv::art::piece::COUNT];
-	UInstancedStaticMeshComponent* Parts[rv::art::piece::COUNT] = {};
+	TArray<FTransform> Where[RV_PIECES];
+	TArray<FTransform> Last[RV_PIECES];
+	bool bMoved[RV_PIECES] = {};
+	TArray<float> Tint[RV_PIECES], Shown[RV_PIECES];
+	UInstancedStaticMeshComponent* Parts[RV_PIECES] = {};
 	void Add(const rv::art::Placement& P);
 };
 /** A cloud of smoke. Metres and seconds. */
@@ -170,6 +171,7 @@ struct FRvSpeaker
 	class UAudioComponent* Player = nullptr;
 	float Loud = 0, Wanted = 0, Rate = 1, WantedRate = 1;
 	bool bOnce = false, bSeen = false;
+	double Seconds = 0;               ///< How long a sound of an add-on lasts that happens once. 0: the engine knows it.
 };
 struct FRvLater { rv::Noted What; double At = 0; };
 
@@ -390,6 +392,18 @@ public:
 private:
 	void Hear(const FRvHeard& Heard);
 	class USoundWave* WaveOf(rv::Sound Sound, const rv::Timbre& Timbre);
+
+	/* Models and sounds of add-ons, in RvOwn.cpp. */
+	void UpdateOwn();
+	void EndOwn();
+	TSharedPtr<const struct FRvOwnTone, ESPMode::ThreadSafe> OwnTone(rv::Sound Sound, const rv::Timbre& Timbre) const;
+	class USoundWave* OwnWave(const TSharedPtr<const struct FRvOwnTone, ESPMode::ThreadSafe>& Tone, bool bGoesOn, double Start);
+	TMap<FString, TSharedPtr<const struct FRvOwnTone, ESPMode::ThreadSafe>> OwnTones; ///< By the name of the file that they replace.
+	TSharedPtr<struct FRvOwnRead, ESPMode::ThreadSafe> OwnRead; ///< What a worker reads, or what waits to be shown.
+	TFuture<void> OwnReading;
+	int32 OwnShown = 0;                      ///< Models of it that are shown.
+	uint32 OwnFiles = 0;                     ///< URvEvening::Files when it was read.
+	bool bOwnBegun = false, bOwnStands = false; ///< Stands: some of them belong to houses or industries.
 	FRvSpeaker* Begin(rv::Sound Sound, const rv::Timbre& Timbre, uint64 Key, bool bOnce, bool bEverywhere, const rv::Vec3& Place);
 	struct FRvTurn { int32 From = 0, To = 0; float T = 1; };
 	TMap<uint32, float> LeafShut;            ///< How far the barriers of each bridge that opens are down.
@@ -453,6 +467,7 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> PuffMesh;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ArtMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> GlassMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> OwnMaterial; ///< For models of add-ons with a picture on them.
 	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> GlassValues;
 	UPROPERTY() TObjectPtr<UMaterialInterface> LandMaterial;
 	UPROPERTY() TObjectPtr<UMaterialInterface> WaterMaterial;

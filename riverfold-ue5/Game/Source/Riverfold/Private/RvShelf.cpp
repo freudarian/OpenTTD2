@@ -1,6 +1,7 @@
 /* Languages and add-ons: what is on this computer, what the player chose, and how every text gets its language. See Docs/shelf.md.
    Reading the disk and finding the sentences is plain C++ in Ui/src/shelf.cpp, with tests. */
 #include "RvPlayer.h"
+#include "RvOwn.h"
 #include "RvWorld.h"
 #include "Async/ParallelFor.h"
 #include "Engine/Texture2D.h"
@@ -56,6 +57,7 @@ namespace
 /* ---------------------------------------------------------------- The shelf */
 
 FString RvAddOnFolder() { return OwnFolder(); }
+std::vector<std::filesystem::path> RvAddOnRoots() { return Places().addons; }
 
 /** Reads the folders again, because the player may have put something there while the game runs. The settings for the next game stay. */
 void RvReadShelf()

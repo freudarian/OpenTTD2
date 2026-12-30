@@ -8,6 +8,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Materials/MaterialExpressionTextureObject.h"
+#include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
@@ -641,17 +642,30 @@ return col;
 		Connect(E->Roughness, C, 1);
 		K.Finish(true, true);
 	}
-	/* Three times: solid, one that can be looked through, and one without snow for people, animals and goods. The game uses the second one only where something fades now. */
-	for (const int32 Sort : {0, 1, 2})
+	/* Four times: solid, one that can be looked through, one without snow for people, animals and goods, and one with a picture on it for models of add-ons. The game uses the second one only where something fades now. */
+	for (const int32 Sort : {0, 1, 2, 3})
 	{
-		const bool bGlass = Sort == 1, bBare = Sort == 2;
+		const bool bGlass = Sort == 1, bBare = Sort == 2, bOwn = Sort == 3;
 		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
-		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bBare ? TEXT("M_ArtBare") : TEXT("M_Art"));
+		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bBare ? TEXT("M_ArtBare") : bOwn ? TEXT("M_ArtOwn") : TEXT("M_Art"));
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
 		Paint->ConstDefaultValue = FLinearColor::White;
+		UMaterialExpression* Cover;
+		if (bOwn)
+		{
+			auto* T = K.Add<UMaterialExpressionTextureSampleParameter2D>();
+			T->ParameterName = TEXT("Cover");
+			T->Texture = LoadObject<UTexture>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
+			T->AutoSetSampleType();
+			auto* Where = K.Add<UMaterialExpressionTextureCoordinate>();
+			Where->CoordinateIndex = 1;
+			Connect(T->Coordinates, Where);
+			Cover = T;
+		}
+		else Cover = K.Code(TEXT("return float3(1, 1, 1);"), CMOT_Float3, {});
 		auto* C = K.Code(TEXT(R"(
-float3 col = pow(max(RGB, 0), 2.2); /* Bytes hold sRGB. */
+float3 col = pow(max(RGB, 0), 2.2) * Cover; /* Bytes hold sRGB. */
 col *= lerp(1, Tint, saturate(UV.x));
 col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random), saturate(-UV.y));
 col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
@@ -674,7 +688,7 @@ Glow = lamp * LampGlow * lerp(step(Random * 0.98 + 0.01, Lamps) * float3(1, 0.80
 Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* Signals: also by day. A lens that is off has a dark tint. */
 Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(floor(Q.xy / 1.9) + Random * 13));
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"White", bBare ? K.Code(TEXT("return 0.0;"), CMOT_Float1, {}) : K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"White", bBare ? K.Code(TEXT("return 0.0;"), CMOT_Float1, {}) : K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();

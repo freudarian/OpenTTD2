@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Makes the models and the sound of AddOns/toy-box, an example of an add-on with looks of its own. python3 -I Scripts/toy_box.py
+Any program that writes .glb does the same, such as Blender: see Docs/own-looks.md. Metres, y is up, and the front looks along z."""
+import json, math, os, random, struct, zlib
+
+HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'AddOns', 'toy-box')
+
+def png(wide, high, colour):
+    rows = b''.join(b'\0' + b''.join(bytes(colour(x, y)) for x in range(wide)) for y in range(high))
+    part = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', wide, high, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows, 9)) + part(b'IEND', b'')
+
+class Model:
+    def __init__(self): self.parts = {}
+    def quad(self, paint, a, b, c, d, uv=((0, 1), (1, 1), (1, 0), (0, 0))):
+        """The corners turn left, seen from outside."""
+        u, v = [b[i] - a[i] for i in range(3)], [d[i] - a[i] for i in range(3)]
+        n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        l = math.sqrt(sum(x * x for x in n)); n = [x / l for x in n]
+        p = self.parts.setdefault(paint, ([], [], [], [])); k = len(p[0])
+        p[0].extend((a, b, c, d)); p[1].extend([n] * 4); p[2].extend(uv); p[3].extend((k, k + 1, k + 2, k, k + 2, k + 3))
+    def box(self, paint, x0, y0, z0, x1, y1, z1):
+        P = lambda x, y, z: (x1 if x else x0, y1 if y else y0, z1 if z else z0)
+        for f in (((0,0,1),(1,0,1),(1,1,1),(0,1,1)), ((1,0,0),(0,0,0),(0,1,0),(1,1,0)), ((1,0,1),(1,0,0),(1,1,0),(1,1,1)), ((0,0,0),(0,0,1),(0,1,1),(0,1,0)), ((0,1,1),(1,1,1),(1,1,0),(0,1,0)), ((0,0,0),(1,0,0),(1,0,1),(0,0,1))): self.quad(paint, *[P(*c) for c in f])
+    def wheel(self, paint, x0, x1, y, z, r, sides=16):
+        at = lambda x, i: (x, y + r * math.sin(i * 2 * math.pi / sides), z + r * math.cos(i * 2 * math.pi / sides))
+        for i in range(sides):
+            self.quad(paint, at(x0, i), at(x1, i), at(x1, i + 1), at(x0, i + 1))
+            if i % 2 == 0:
+                self.quad(paint, (x1, y, z), at(x1, i + 2), at(x1, i + 1), at(x1, i)); self.quad(paint, (x0, y, z), at(x0, i), at(x0, i + 1), at(x0, i + 2))
+    def write(self, path, paints, picture=None):
+        data, views, accessors, primitives, materials = b'', [], [], [], []
+        def view(b):
+            nonlocal data
+            data += b'\0' * (-len(data) % 4); views.append({'buffer': 0, 'byteOffset': len(data), 'byteLength': len(b)}); data += b; return len(views) - 1
+        def floats(rows, kind):
+            a = {'bufferView': view(b''.join(struct.pack('<%df' % len(r), *r) for r in rows)), 'componentType': 5126, 'count': len(rows), 'type': kind}
+            if kind == 'VEC3': a['min'], a['max'] = [min(r[i] for r in rows) for i in range(3)], [max(r[i] for r in rows) for i in range(3)]
+            accessors.append(a); return len(accessors) - 1
+        for name, (p, n, uv, corners) in self.parts.items():
+            colour, rough, metal, covered = paints[name]
+            m = {'name': name, 'pbrMetallicRoughness': {'baseColorFactor': [*(((colour >> s & 255) / 255) ** 2.2 for s in (16, 8, 0)), 1], 'metallicFactor': metal, 'roughnessFactor': rough}}
+            if covered: m['pbrMetallicRoughness']['baseColorTexture'] = {'index': 0}
+            materials.append(m)
+            has = {'POSITION': floats(p, 'VEC3'), 'NORMAL': floats(n, 'VEC3'), 'TEXCOORD_0': floats(uv, 'VEC2')}
+            accessors.append({'bufferView': view(struct.pack('<%dH' % len(corners), *corners)), 'componentType': 5123, 'count': len(corners), 'type': 'SCALAR'})
+            primitives.append({'attributes': has, 'indices': len(accessors) - 1, 'material': len(materials) - 1})
+        doc = {'asset': {'version': '2.0', 'generator': 'Riverfold toy_box.py'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'mesh': 0}], 'meshes': [{'primitives': primitives}], 'materials': materials, 'accessors': accessors}
+        if picture: doc['images'] = [{'bufferView': view(picture), 'mimeType': 'image/png'}]; doc['textures'] = [{'source': 0}]
+        data += b'\0' * (-len(data) % 4)
+        doc['bufferViews'] = views; doc['buffers'] = [{'byteLength': len(data)}]
+        words = json.dumps(doc, separators=(',', ':')).encode(); words += b' ' * (-len(words) % 4)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as f: f.write(struct.pack('<4sIIII', b'glTF', 2, 28 + len(words) + len(data), len(words), 0x4E4F534A) + words + struct.pack('<II', len(data), 0x004E4942) + data)
+        print(os.path.relpath(path, HERE), sum(len(c) for _, _, _, c in self.parts.values()) // 3, 'triangles')
+
+def bus():
+    m = Model()
+    m.box('company body', -1.2, .45, -3.2, 1.2, 1.5, 3.2)
+    m.box('company top', -1.2, 2.45, -3.2, 1.2, 2.6, 3.2)
+    m.box('window all round', -1.15, 1.5, -3.15, 1.15, 2.45, 3.15)
+    for z in (-3.2, -1.62, -.06, 1.5, 3.08):
+        for x in (-1.2, 1.08): m.box('company post', x, 1.5, z, x + .12, 2.45, z + .12)
+    m.box('roof', -1.05, 2.6, -3, 1.05, 2.72, 3)
+    m.box('company nose', -.75, .45, 3.2, .75, 1.3, 3.3)
+    for x in (-.95, .7): m.box('lamp', x, .7, 3.2, x + .25, .95, 3.29)
+    for z in (-2, 2):
+        for x0, x1 in ((-1.25, -.95), (.95, 1.25)): m.wheel('tyre', x0, x1, .45, z, .45)
+    m.write(os.path.join(HERE, 'models', 'bus.glb'), {'company body': (0xFFFFFF, .35, 0, 0), 'company top': (0xFFFFFF, .35, 0, 0), 'company post': (0xFFFFFF, .35, 0, 0), 'company nose': (0xD8D8D8, .4, 0, 0), 'window all round': (0x2A3640, .1, 0, 0), 'roof': (0xF2E6C8, .5, 0, 0), 'lamp': (0xFFF0C0, .3, 0, 0), 'tyre': (0x22201E, .9, 0, 0)})
+
+def house():
+    """Blocks of wood with letters, to try a picture: each side shows a row of four painted blocks."""
+    colours = [(196, 72, 58), (62, 118, 160), (222, 172, 62), (92, 140, 78)]
+    grain = random.Random(7)
+    lines = [grain.randint(-9, 9) for _ in range(128)]
+    def dot(x, y):
+        block, u, v = x // 64, x % 64, y % 64
+        if min(u, v, 63 - u, 63 - v) < 3: return (120, 86, 52)
+        if min(u, v, 63 - u, 63 - v) < 8: return tuple(max(0, min(255, c + lines[y])) for c in colours[(block + y // 64) % 4])
+        letter = 18 < u < 26 or 38 < u < 46 or (28 < v < 36 and 18 < u < 46)
+        return tuple(max(0, min(255, c + lines[y])) for c in (colours[(block + y // 64) % 4] if letter else (226, 196, 148)))
+    m = Model()
+    for a, b in (((-4, 3), (4, 3)), ((4, 3), (4, -3)), ((4, -3), (-4, -3)), ((-4, -3), (-4, 3))):
+        m.quad('blocks', (a[0], -1.5, a[1]), (b[0], -1.5, b[1]), (b[0], 4, b[1]), (a[0], 4, a[1]))
+    for s in (1, -1):
+        m.quad('company roof', *(((-4.4, 3.8, 3.4), (4.4, 3.8, 3.4), (4.4, 6.2, 0), (-4.4, 6.2, 0)) if s > 0 else ((4.4, 3.8, -3.4), (-4.4, 3.8, -3.4), (-4.4, 6.2, 0), (4.4, 6.2, 0))))
+        m.quad('roof below', *(((4.4, 3.7, 3.4), (-4.4, 3.7, 3.4), (-4.4, 6.1, 0), (4.4, 6.1, 0)) if s > 0 else ((-4.4, 3.7, -3.4), (4.4, 3.7, -3.4), (4.4, 6.1, 0), (-4.4, 6.1, 0))))
+        x = 4 * s
+        m.quad('gable', *(((x, 4, 3), (x, 4, -3), (x, 6.1, 0), (x, 6.1, 0)) if s > 0 else ((x, 4, -3), (x, 4, 3), (x, 6.1, 0), (x, 6.1, 0))))
+    m.box('door', -.6, 0, 3, .6, 2.1, 3.08)
+    for x in (-2.9, 1.7): m.box('window', x, 1.1, 3, x + 1.2, 2.3, 3.06)
+    m.box('chimney', 1.8, 4.5, -1.4, 2.5, 7, -.7)
+    m.write(os.path.join(HERE, 'models', 'house.glb'), {'blocks': (0xFFFFFF, .7, 0, 1), 'company roof': (0xB5533C, .7, 0, 0), 'roof below': (0x8A6B48, .8, 0, 0), 'gable': (0xE2C494, .7, 0, 0), 'door': (0x3E76A0, .5, 0, 0), 'window': (0x2A3640, .1, 0, 0), 'chimney': (0xC4483A, .8, 0, 0)}, png(256, 128, dot))
+
+def click():
+    """Two blocks of wood."""
+    rate, dice = 22050, random.Random(3)
+    s = [math.exp(-t / rate * 60) * (.6 * math.sin(2 * math.pi * 900 * t / rate) + .3 * math.sin(2 * math.pi * 2130 * t / rate) + .1 * dice.uniform(-1, 1)) for t in range(rate // 7)]
+    data = b''.join(struct.pack('<h', int(26000 * x)) for x in s)
+    os.makedirs(os.path.join(HERE, 'sounds'), exist_ok=True)
+    with open(os.path.join(HERE, 'sounds', 'wood.wav'), 'wb') as f: f.write(b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate * 2, 2, 16) + b'data' + struct.pack('<I', len(data)) + data)
+
+bus(); house(); click()

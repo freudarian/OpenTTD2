@@ -1,6 +1,6 @@
 # Own models for add-ons: a proposal
 
-Nothing here is built yet. [add-ons.md](add-ons.md) lets a player bring a train, a house or a station with its own numbers. Its picture is that of the built-in thing it is `like`. This proposal gives it a look of its own, without a mesh editor, in the same kind of text.
+Nothing here is built yet. Models from a mesh editor (`.glb`) do work: [own-looks.md](own-looks.md). [add-ons.md](add-ons.md) lets a player bring a train, a house or a station with its own numbers. Its picture is that of the built-in thing it is `like`. This proposal gives it a look of its own, without a mesh editor, in the same kind of text.
 
 ## What a player gets, in three steps
 
@@ -10,7 +10,7 @@ Nothing here is built yet. [add-ons.md](add-ons.md) lets a player bring a train,
 | 2. Pieces | build houses, stations and industries from the 1,200 pieces of the game, and put extra pieces on vehicles | middle | none: only places of our own pieces |
 | 3. Shapes | make new bodies from simple solids, such as boxes, tubes and roofs, also for vehicles | large | low: numbers with limits, and our own code makes the mesh |
 
-I recommend steps 1 and 2 together, and step 3 when they work. Files made in a mesh editor (`.glb`) stay possible: the word `picture` exists already. They come last, because reading strangers' binary files needs more care, and because they need reading code that the game doesn't have.
+I recommend steps 1 and 2 together, and step 3 when they work. Files made in a mesh editor (`.glb`) were built first after all, see [own-looks.md](own-looks.md).
 
 ## The text
 

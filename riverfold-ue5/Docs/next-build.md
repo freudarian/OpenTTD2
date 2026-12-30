@@ -145,8 +145,13 @@ This branch goes on after 5d3044780, the commit of version 29. Repairs for 29 ar
 4. **Far shapes**: `-RvFarTowns` and `-RvFarWorks` are both off. Measure them each alone, and together, above a large town and above a large industry. If they win and look the same from 1,300 m, turn them on.
 5. **Snow**: people, cows and goods have no white backs. Calm banks have ice while snow lies.
 6. **Saved games of version 28** stand in the new list and open. The folder is the same, `Saved/SaveGames/*.riverfold`.
-
-Not there yet: own models and sounds of add-ons, also those that come from a host. Languages of a host do work.
+7. **Own models and sounds of add-ons** ([own-looks.md](own-looks.md)). First `Scripts/dev.sh assets`: `M_ArtOwn` is new, and `M_Art`, `M_ArtBare` and `M_ArtGlass` are made from the same text. Then start with `-RvFresh -RvUse=toy-box`, or choose "Toy box" at "Add-ons" before a new game:
+   - The log says `Riverfold add-ons: 2 models, 2 sounds, 0 files not used`.
+   - Cottages look like a box of blocks with a red roof, and stand with the door to the street. Buses of the model Ladybird look like a toy, in the colour of the company, and drive with their windscreen in front. Both throw a shadow, and their windows are lit in the evening.
+   - A click on a button sounds like wood. That one is a `.wav`. The whistle of a train is the `.ogg`.
+   - Without a picture, but with sound: `-RvNoOwnLooks`. The other way around: `-RvNoOwnSounds`.
+   - Compiler: the risky files are `RvOwn.cpp` (buffers of a mesh, `VorbisAudioInfo.h`) and the lines about Vorbis in `Riverfold.Build.cs`. If only those lines fail, take them away: the game then plays `.wav` only.
+   - Two programs: the host with the toy box, the guest without it (take it out of the folder of the second copy). The guest first sees the usual cottages. At "Play together" it can get the files, and then the cottages change.
 
 ## Hitches and memory
 

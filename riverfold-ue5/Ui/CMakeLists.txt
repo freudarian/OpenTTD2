@@ -127,6 +127,13 @@ target_compile_definitions(shelf PRIVATE ICONS="${RVUI_ICONS}" EXAMPLES="${CMAKE
 foreach(part read lists choice speak)
     add_test(NAME ui_shelf_${part} COMMAND shelf ${part})
 endforeach()
+# Models and sounds of add-ons, also damaged ones.
+add_executable(own_looks tests/own_looks.cpp)
+target_link_libraries(own_looks PRIVATE rvui Threads::Threads)
+target_compile_definitions(own_looks PRIVATE SOUNDS="${CMAKE_CURRENT_SOURCE_DIR}/../Sound")
+foreach(part model sound load wild)
+    add_test(NAME ui_own_looks_${part} COMMAND own_looks ${part})
+endforeach()
 
 # With the pictures of the models: every window of the tests is laid out, and its layout is checked.
 if(EXISTS "${RVUI_ART}/src/panel.cpp")

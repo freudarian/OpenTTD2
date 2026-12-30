@@ -62,7 +62,7 @@ ARvWorld::ARvWorld()
 	PavementMaterial = Material(TEXT("M_Pavement")); BallastMaterial = Material(TEXT("M_Ballast")); VergeMaterial = Material(TEXT("M_Verge")); ShoulderMaterial = Material(TEXT("M_Shoulder")); RailMaterial = Material(TEXT("M_Rail"));
 	PreviewMaterial = Material(TEXT("M_Preview")); ShoreMaterial = Material(TEXT("M_Shore"));
 	SkyValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Sky.MPC_Sky"));
-	GlassMaterial = Material(TEXT("M_ArtGlass")); GlassValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Glass.MPC_Glass"));
+	GlassMaterial = Material(TEXT("M_ArtGlass")); OwnMaterial = Material(TEXT("M_ArtOwn")); GlassValues = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Generated/MPC_Glass.MPC_Glass"));
 	WeatherMap = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Generated/T_Weather.T_Weather"));
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"));
 	for (const TCHAR* Name : {TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush")}) PlantMeshes.Add(Mesh(Name));
@@ -589,6 +589,7 @@ void ARvWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (Stepping.IsValid()) Stepping.Wait();
 	Stepping = {};
+	EndOwn();
 	/* The world belongs to the GameLoop, which goes on without this level: so wait for all who still look at it. */
 	if (Shared) Shared->LetGo();
 	if (Evening) Evening->Leaving = nullptr;
@@ -1158,7 +1159,7 @@ void ARvWorld::UpdateHomes()
 		C.bFar = false;
 		if (C.Far) C.Far->Show(nullptr, FVector::ZeroVector);
 	}
-	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < art::piece::COUNT; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
+	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
 	/* Metres up to which each level is shown. */
 	static const double Detail = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }(); // To measure.
 	static const double Far[] = {1e9, 9000, 1300 * Detail, 330 * Detail};
@@ -1172,8 +1173,8 @@ void ARvWorld::UpdateHomes()
 		while (Level < 3 && Away < Far[Level + 1] * (C.Level > Level ? 1.15 : 1)) Level++;
 		if (Level > 0 && C.In().Until <= Moment->Day) { C.Content->Until = MAX_int32; C.Wanted++; }
 		/* Far behind the last level nothing of it is shown, and the lists of its pieces go: a long flight over the region would keep them all. They are made again when somebody comes back. */
-		if (C.Content && Away > 12000 && Level == 0 && C.Level == 0 && !C.bBusy && C.Next >= art::piece::COUNT) { C.Content.Reset(); C.Lights.reset(); C.Wanted++; }
-		if (Level > 0 && !C.bBusy && C.Asked != C.Wanted && C.Next >= art::piece::COUNT && BusyHomes < 8)
+		if (C.Content && Away > 12000 && Level == 0 && C.Level == 0 && !C.bBusy && C.Next >= RV_PIECES) { C.Content.Reset(); C.Lights.reset(); C.Wanted++; }
+		if (Level > 0 && !C.bBusy && C.Asked != C.Wanted && C.Next >= RV_PIECES && BusyHomes < 8)
 		{
 			C.Asked = C.Wanted;
 			C.bBusy = true;
@@ -1188,15 +1189,15 @@ void ARvWorld::UpdateHomes()
 			}, UE::Tasks::ETaskPriority::BackgroundHigh);
 		}
 		if (Level > 0 && C.Asked != C.Wanted) bComplete = false;
-		if (C.Next >= art::piece::COUNT && Level != C.Level) { C.Level = Level; C.Next = 0; }
+		if (C.Next >= RV_PIECES && Level != C.Level) { C.Level = Level; C.Next = 0; }
 		/* The simple shape comes before the pieces go, and stays until they are back. */
-		if (const bool bWant = C.In().Far && (C.Level == 1 || (C.bFar && C.Next < art::piece::COUNT)); bWant != C.bFar)
+		if (const bool bWant = C.In().Far && (C.Level == 1 || (C.bFar && C.Next < RV_PIECES)); bWant != C.bFar)
 		{
 			C.bFar = bWant;
 			if (!C.Far) C.Far = AddPatch(ArtMaterial, true);
 			C.Far->Show(bWant ? C.In().Far : nullptr, bWant ? C.In().Origin : FVector::ZeroVector);
 		}
-		for (; C.Next < art::piece::COUNT && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
+		for (; C.Next < RV_PIECES && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
 		{
 			const int32 k = C.Next;
 			FRvHomeCell::FPart* Part = C.Parts.Find(k);
@@ -1223,7 +1224,7 @@ void ARvWorld::UpdateHomes()
 			Part->Component->AddInstances(Where, false, true, false);
 			Part->Component->SetCustomData(0, Where.Num() - 1, C.In().Tint[k], true);
 		}
-		if (C.Next < art::piece::COUNT) bComplete = false;
+		if (C.Next < RV_PIECES) bComplete = false;
 	}
 	if (BusyHomes > 0) bComplete = false;
 }
@@ -2044,7 +2045,7 @@ void ARvWorld::See(UInstancedStaticMeshComponent* Part, uint8 How)
 	const uint8* Was = Seen.Find(Part);
 	if ((Was ? *Was : 0) == How) return;
 	if (How) Seen.Add(Part, How); else Seen.Remove(Part);
-	Part->SetMaterial(0, How == 1 ? GlassMaterial.Get() : nullptr); // Null: the one of the model.
+	for (int32 i = 0; i < FMath::Max(1, Part->GetNumMaterials()); i++) Part->SetMaterial(i, How == 1 ? GlassMaterial.Get() : nullptr); // Null: the one of the model. Models of add-ons can have several.
 	Part->SetVisibility(How != 2);
 }
 
@@ -2299,6 +2300,7 @@ void ARvWorld::Tick(float Delta)
 	/* Clouds must not hide the map. */
 	if (Cloud) Cloud->SetVisibility(ViewPoint.Z < 2600);
 	const double Start = FPlatformTime::Seconds();
+	UpdateOwn(); Lap(TEXT("add-ons"));
 	UpdateLand(); Lap(TEXT("land"));
 	UpdateLines(); Lap(TEXT("lines"));
 	UpdateHomes(); Lap(TEXT("homes"));

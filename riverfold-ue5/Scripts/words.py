@@ -94,6 +94,8 @@ def wanted(s):
         return False
     if re.search(r"\{\d\}\{\d\}", s):
         return False  # Two gaps that touch: nobody could tell what stands in which.
+    if re.fullmatch(r"\S*[a-z][A-Z]\S*|[A-Z0-9]{4,}", s):
+        return False  # The name of an icon, such as DepotRoad, or a word in a file, such as RIFF.
     return words[0].isupper() or (" " in words and re.match(r"[a-z]", words) is not None)
 
 

@@ -7,7 +7,7 @@ python3 -I "$R/Game/Check/strict/engine.py" "$OUT" && python3 -I "$R/Game/Check/
 [ $# = 0 ] && set -- $(cd "$G/Private" && ls Rv*.cpp Riverfold.cpp | grep -v RvPatch.cpp) # RvPatch: see look.sh.
 one() {
 	log="$OUT/$(basename "$1").log"
-	clang++ -std=c++20 -fsyntax-only -fms-extensions -ferror-limit=0 -Wno-everything -Wreturn-type -Wunused-variable -Wuninitialized -I"$OUT" -I"$G/Public" -I"$G/Private" \
+	clang++ -std=c++20 -DWITH_OGGVORBIS=1 -fsyntax-only -fms-extensions -ferror-limit=0 -Wno-everything -Wreturn-type -Wunused-variable -Wuninitialized -I"$OUT" -I"$G/Public" -I"$G/Private" \
 		-isystem "$R/Sim/include" -isystem "$R/Art/include" -isystem "$R/Ui/include" "$G/Private/$(basename "$1")" 2>&1 | grep -E "error:|warning:" | cut -c1-300 > "$log"
 	echo "$(basename "$1"): $(grep -c error: "$log") errors, $(grep -c warning: "$log") warnings"; cat "$log"
 }
