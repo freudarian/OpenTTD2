@@ -59,6 +59,10 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Hills for trains", "How much a slope pulls, in per cent. 100: as in the real world.", 0, 300, true, {70, 100, 130}},
 		{"Old models stay for sale", "Whether models can still be bought after their last year. Nobody makes parts for them any more, so they break down more often.", 0, 1, true, {0, 0, 0}},
 		{"Share of the first vehicle", "When cargo changes to another vehicle on its way: how much of what the way so far is worth the vehicle gets that brought it, in per cent. The last one gets the rest.", 25, 100, true, {100, 100, 100}},
+		{"Rivals with road vehicles", "Whether companies of the computer may begin new lines with buses, trucks and trams. What they have stays.", 0, 1, true, {1, 1, 1}},
+		{"Rivals with trains", "Whether companies of the computer may begin new railways. What they have stays.", 0, 1, true, {1, 1, 1}},
+		{"Rivals with ships", "Whether companies of the computer may begin new lines with ships. What they have stays.", 0, 1, true, {1, 1, 1}},
+		{"Rivals with aircraft", "Whether companies of the computer may begin new lines with aircraft. What they have stays.", 0, 1, true, {1, 1, 1}},
 	};
 	return specs[std::min(int(setting), SETTINGS - 1)];
 }

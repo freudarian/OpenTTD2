@@ -986,6 +986,22 @@ en Share of the first vehicle
 # to
 en When cargo changes to another vehicle on its way: how much of what the way so far is worth the vehicle gets that brought it, in per cent. The last one gets the rest.
 # to
+en Rivals with road vehicles
+# to
+en Whether companies of the computer may begin new lines with buses, trucks and trams. What they have stays.
+# to
+en Rivals with trains
+# to
+en Whether companies of the computer may begin new railways. What they have stays.
+# to
+en Rivals with ships
+# to
+en Whether companies of the computer may begin new lines with ships. What they have stays.
+# to
+en Rivals with aircraft
+# to
+en Whether companies of the computer may begin new lines with aircraft. What they have stays.
+# to
 en January
 # to
 en February

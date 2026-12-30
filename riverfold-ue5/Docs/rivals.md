@@ -38,7 +38,7 @@ A player can write the thoughts of a rival: which line it builds, what it buys a
 
 - `World::StepRivals` runs in every step on every computer, so nothing about them goes over the line. One rival does one small thing every 10 steps at most.
 - They cannot undo, and nobody can undo for them.
-- Settings: `Rivals` (the largest number), `RivalMonths` (before the first one, and between two of them), `RivalSkill` (0 to 2: how quick they are, how many lines they want, and how much luck decides), `RivalNature` (0: all kinds, or 1 to 6). Scenarios can choose them too.
+- Settings: `Rivals` (the largest number), `RivalMonths` (before the first one, and between two of them), `RivalSkill` (0 to 2: how quick they are, how many lines they want, and how much luck decides), `RivalNature` (0: all kinds, or 1 to 6). `RivalRoads`, `RivalTrains`, `RivalShips`, `RivalAircraft`: 0 forbids them new lines of that kind, what they have stays. How many vehicles of a kind one company may have is the same for everybody (`MostTrains` and so on). Scenarios can choose them too.
 - `StartCompany{true}` starts one at once. Only for the host.
 - Saved in the part `comp`. Every number in it matters: a copy goes on in the same way.
 

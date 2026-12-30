@@ -342,6 +342,21 @@ double World::HardWay(Vec2 a, Vec2 b) const
 	return best;
 }
 
+/** What the settings allow companies of the computer. */
+static bool MayBuild(const Settings &s, RivalLine::Kind kind)
+{
+	switch (kind) {
+		case RivalLine::Kind::Train: return s[Setting::RivalTrains] != 0;
+		case RivalLine::Kind::Ship: return s[Setting::RivalShips] != 0;
+		case RivalLine::Kind::Air: return s[Setting::RivalAircraft] != 0;
+		default: return s[Setting::RivalRoads] != 0;
+	}
+}
+static bool MayBuild(const Settings &s, Nature nature)
+{
+	return MayBuild(s, nature == Nature::Railwayman ? RivalLine::Kind::Train : nature == Nature::Skipper ? RivalLine::Kind::Ship : nature > Nature::Skipper ? RivalLine::Kind::Air : RivalLine::Kind::Coach);
+}
+
 bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 {
 	const Economy &e = *this->economy;
@@ -353,7 +368,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	std::array<std::vector<uint16_t>, size_t(MOST_CARGOS)> trains;
 	for (int c = 0; c < CargosEnd(); c++) trains[size_t(c)] = BestTrain(Cargo(c), year, c == int(Cargo::People) ? 180 : 160);
 	/* Looking for the shore everywhere takes time, so the others think of ships less often. */
-	const bool sails = this->ships && (all || r.nature == Nature::Skipper || r.random.Below(2) == 0);
+	const bool sails = this->ships && (all || e.settings[Setting::RivalShips]) && (all || r.nature == Nature::Skipper || r.random.Below(2) == 0);
 	std::array<int, size_t(MOST_CARGOS)> boats{};
 	if (sails) for (int c = 0; c < CargosEnd(); c++) { const std::vector<int> all = BestShips(Cargo(c), year, DockOf(DOCK).depth); boats[size_t(c)] = all.empty() ? -1 : all[0]; }
 	/* Industries beside water where a coaster can sail, and which water that is. */
@@ -409,6 +424,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	std::map<std::array<uint64_t, 3>, int> theirs;
 	for (auto &[id, o] : this->rivals.all) if (id != r.company) for (const RivalLine &l : o.lines) if (!l.closing) theirs[Between(l)]++;
 	auto offer = [&](const RivalLine &line, Nature nature, double units, double metres, int64_t build, double worth = 1) {
+		if (!all && !MayBuild(e.settings, line.kind)) return;
 		if (auto a = r.avoid.find(KeyOf(line)); a != r.avoid.end() && a->second > e.clock.day) return;
 		for (const RivalLine &l : r.lines) if (l.kind == line.kind && l.cargo == line.cargo && l.from == line.from && l.to == line.to) return;
 		/* Who comes second gets less, and the third hardly anything. */
@@ -1959,6 +1975,7 @@ void World::StepRivals()
 			/* The one that the fewest have. */
 			std::array<int, size_t(Nature::COUNT)> have{};
 			for (auto &[n, o] : all.all) have[size_t(o.nature)]++;
+			for (size_t n = 0; n < have.size(); n++) if (!MayBuild(settings, Nature(n))) have[n] += 1000;
 			const uint32_t first = all.random.Below(uint32_t(Nature::COUNT));
 			r.nature = Nature(first);
 			for (uint32_t k = 0; k < uint32_t(Nature::COUNT); k++) if (const Nature n = Nature((first + k) % uint32_t(Nature::COUNT)); have[size_t(n)] < have[size_t(r.nature)]) r.nature = n;

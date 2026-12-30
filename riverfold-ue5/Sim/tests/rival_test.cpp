@@ -188,6 +188,29 @@ static void TestTakeover()
 }
 
 /** Who has many lines still thinks of new ones, and old vehicles become the best model on sale, one by one. */
+/** Kinds of transport that the settings forbid. */
+static void TestKinds()
+{
+	World w = NewWorld(7, 8, 3, 0, 2);
+	for (Setting no : {Setting::RivalTrains, Setting::RivalShips, Setting::RivalAircraft}) Check(w.Do({0, EconomyCommand{ChangeSetting{no, 0}}}, Threads).ok, "the host forbids it");
+	Run(w, World::MONTH * 14);
+	size_t lines = 0, others = 0;
+	auto count = [&] {
+		lines = others = 0;
+		for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) { lines++; others += l.kind == RivalLine::Kind::Train || l.kind == RivalLine::Kind::Ship || l.kind == RivalLine::Kind::Air; }
+	};
+	count();
+	Check(w.Others().all.size() == 3 && lines > 2 && !others, "only lines with road vehicles", double(lines));
+	for (auto &[id, r] : w.Others().all) Check(r.nature < Nature::Railwayman, "and nobody who loves what is forbidden");
+	const size_t before = lines;
+	Check(w.Do({0, EconomyCommand{ChangeSetting{Setting::RivalRoads, 0}}}, Threads).ok, "roads too");
+	Run(w, World::MONTH * 6);
+	size_t new_ones = 0;
+	for (auto &[id, r] : w.Others().all) new_ones += r.stage == Rival::Stage::Looks || r.stage == Rival::Stage::Checks;
+	count();
+	Check(lines <= before + 3 && !new_ones, "then only what was begun is finished", double(lines) - double(before));
+}
+
 static void TestLate()
 {
 	World w = NewWorld(7, 8, 1, 1, 2);
@@ -284,7 +307,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
