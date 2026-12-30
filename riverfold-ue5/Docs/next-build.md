@@ -229,18 +229,22 @@ What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/document
 
 **Steps for the build:**
 
-1. `package Development`, then `bash Scripts/dev.sh firststart`. Three flights: `first-new` (the driver forgets the game), `first-again` right after it, and `first-old` (forgets, and waits as before 34). Of each it shows the row "fast flight", how long the loading waited, and the long frames after it.
+1. `package Shipping`, and then before anything else starts that package: `bash Scripts/dev.sh firststart Shipping`. Two flights: `first-new`, and `first-again` right after it. Of each it shows the row "fast flight", how long the loading waited, and the long frames after it. The script stops when the package was started before. Whether a flight of Development before it already counts for the driver is not known, so do this before those tests if that is possible.
 
-| `first-new` | `first-old` | Then |
+Compare with the first run of Shipping of version 33 (its `slow.txt`), which still waited in the old way:
+
+| `first-new` | `first-again` | Then |
 | --- | --- | --- |
-| no long frame | a long frame | It was the programs, and waiting is enough. Leave out step 2 |
-| a long frame | a long frame, and none in `first-again` | The engine misses some. Do step 2 |
-| no long frame | no long frame | Not the programs, or not in Development. Try `firststart Shipping`. If that has none either, look at the first run after a restart of the computer: the disk |
-| a long frame | also in `first-again` | Not the programs. The lines around it in `slow.txt` tell more |
+| no long frame, and the loading waited longer | no long frame | Waiting is very likely enough. Leave out step 2 |
+| a long frame | no long frame, and the loading waited shorter | The engine likely misses some programs. Do step 2 |
+| a long frame | no long frame, and the loading waited as short | Not the programs: they were all known. Likely the disk, which reads the package for the first time |
+| a long frame | a long frame | Not a matter of the first start. The lines around it in `slow.txt` tell more |
 
-2. `bash Scripts/dev.sh programs`, right after `package Development` and before any other package. It records a flight, the six lines and all checks, about 40 minutes with the real mouse, and makes `Game/Build/Windows/PipelineCaches/Riverfold_PCD3D_SM6.spc`. Commit that file (`.gitignore` lets it through), package again, and `Game/Saved/Cooked/Windows/Riverfold/Content/PipelineCaches/Windows` must have a `.stable.upipelinecache`. Then `firststart` again. `ALL=1` records everything and not only what the engine missed.
-3. `firststart Shipping`, for the version that goes out. It is not known whether Shipping listens to `-clearPSODriverCache`: when the loading waited as short in `first-new` as in `first-again`, it does not, and only the first run after a new package counts.
+When neither loading waited, the driver knew this package already, because no material changed since the last one. Then the test says nothing, and the next version that changes materials counts. To see the old way on a new package: `firststart Shipping -RvNoWait`.
 
+2. `package Development`, then `bash Scripts/dev.sh programs`, before any other package. It records a flight, the six lines and all checks, about 40 minutes with the real mouse, and makes `Game/Build/Windows/PipelineCaches/Riverfold_PCD3D_SM6.spc`. Commit that file (`.gitignore` lets it through), package again, and `Game/Saved/Cooked/Windows/Riverfold/Content/PipelineCaches/Windows` must have a `.stable.upipelinecache`. Then step 1 again. `ALL=1` records everything and not only what the engine missed.
+
+- Epic tests a first start with `-clearPSODriverCache`. Not here: see "The first road" below.
 - The list gets old when materials change much. An old one does no harm, it only helps less. Record it again for a version that goes out, when `first-new` has a long frame.
 - If the package stops at `PipelineFileCache.cpp` (`checkNoEntry`): a fault of 5.8 with some lists, whose repair Epic [announced for 5.8.2](https://forums.unrealengine.com/t/ue-5-7-3-d3d12-sm6-pso-cache-pipeline-compute-pso-bundling-and-late-pso-hitches-on-pc/2745197). Take the `.spc` away and make it again.
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
@@ -309,7 +313,8 @@ The code of the game was read once for work that holds up the picture, and for w
 **The first road** (found in version 30: "Waited for PSO creation" in the log). Version 31 drew each material once behind the loading picture (`RvWarm.cpp`) and also a thick line and a picture below it (`DrawAll`). Measured on Aurora with an empty memory of the graphics card (`-clearPSODriverCache`), six lines of the test: with it, five materials were still missed and two frames waited 100 and 200 ms behind the loading picture. With `-RvNoWarm` nothing waited, and only the engine's own `DefaultLightFunctionMaterial` was missed. So the engine makes the programs of our materials early by itself, and the squares themselves asked for some that the game never needs (they move, so they have a speed). What had waited in version 30 was most likely the flat drawing, which `-RvNoWarm` does not turn off.
 
 - Since version 33 the squares are off. The thick line and the picture stay. `-RvWarm` turns the squares on, to compare.
-- `bash Scripts/dev.sh first` forgets all programs, builds the six lines and lists what was missed (material, kind of piece, step of the drawing) and which frames waited. Only `DefaultLightFunctionMaterial` may be there. If that holds in version 33 too, also for the new material `M_Wash`, `RvWarm.cpp` can go.
+- **Never use `-clearPSODriverCache` on a computer of a player.** `dev.sh first` did until 30 December 2026. The engine then empties a folder of the graphics driver. Epic does not say that it takes only the files of this game, and very likely it takes those of all games. They come back by themselves, but each game starts slower once.
+- `bash Scripts/dev.sh first` builds the six lines and lists what was missed (material, kind of piece, step of the drawing) and which frames waited. Only `DefaultLightFunctionMaterial` may be there. If that holds in version 33 too, also for the new material `M_Wash`, `RvWarm.cpp` can go.
 
 Known, and left as it is, with the reason:
 
