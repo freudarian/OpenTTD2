@@ -13,6 +13,10 @@ namespace rv {
 static constexpr char LETTERS[] = "RIVERFLD";
 static constexpr size_t FIRST = 12, HEAD = 20;
 static constexpr int LAND_PARTS = 16;
+/* A guest opens what a host sends, so a file made on purpose must not take all memory or minutes of work. A full world of 32 km in 2020 has 17 MB outside the land, and its lists take 43 MB. */
+static constexpr uint64_t MOST_PLAIN = 128ull << 20;      ///< Bytes of all parts together, once they are unpacked, without the land and the map.
+static constexpr uint64_t MOST_PLAIN_MAP = 64ull << 20;   ///< The map can hold a picture of heights.
+static constexpr int64_t MOST_LISTS = 512ll << 20;        ///< Memory for everything that is in lists.
 static const char *const DAMAGED = "This saved game is damaged. Try the save before it.";
 
 std::shared_ptr<const Frozen> World::Freeze() const
@@ -187,11 +191,20 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	}
 	for (const char *name : {"map ", "main", "net ", "wood", "econ", "town", "stop", "rail", "own "}) if (!parts.contains(name)) return nullptr;
 	if (land.size() != LAND_PARTS || (card.version >= 2 && !parts.contains("road"))) return nullptr;
+	uint64_t plain_size = 0;
+	for (auto &[name, part] : parts) {
+		const uint64_t size = card.version < 10 || name == "card" ? part.size() : part.size() < 8 ? 0 : WholeAt(part, 0, 8);
+		if (size > (name == "map " ? MOST_PLAIN_MAP : MOST_PLAIN)) return nullptr;
+		if (name != "map ") plain_size += size;
+	}
+	if (plain_size > MOST_PLAIN) return nullptr;
+	std::atomic<int64_t> room = MOST_LISTS;
 	auto read = [&](const char *name, const SafeFunction<bool(Loader &)> &fill) {
 		std::vector<uint8_t> plain;
 		if (card.version >= 10 && !UnsqueezeBytes(rv::ItemOf(parts, name), plain)) return false;
 		Loader l(card.version >= 10 ? plain : rv::ItemOf(parts, name));
 		l.version = card.version;
+		l.room = &room;
 		return fill(l) && l.Good() && l.AtEnd();
 	};
 
@@ -229,6 +242,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	const uint32_t missed = MissedHere();
 	std::vector<std::vector<std::pair<int, TilePtr>>> tiles(land.size());
 	uint8_t waits = 0;
+	LandRoom land_room;
 	std::vector<SafeFunction<bool()>> jobs{
 		[&] {
 			std::map<uint8_t, uint32_t> train_of;
@@ -254,7 +268,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	for (size_t part = 0; part < land.size(); part++) jobs.push_back([&, part] {
 		Loader l(land[part]);
 		l.version = card.version;
-		return LoadLand(l, *map, tiles[part]);
+		return LoadLand(l, *map, tiles[part], land_room);
 	});
 	/* A file that asks for something that is not there is no good file, also when the game could go on with an empty value. */
 	parallel(int(jobs.size()), [&](int i) { const uint32_t before = MissedHere(); if (!jobs[size_t(i)]() || MissedHere() != before) good = false; });

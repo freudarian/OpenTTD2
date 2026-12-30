@@ -278,6 +278,7 @@ bool Towns::Load(Loader &l)
 	l(this->rules, this->list, this->districts, this->next_town, this->next_building, this->next_district);
 	const uint64_t count = l.Short();
 	for (uint64_t i = 0; i < count && l.Good(); i++) {
+		if (!l.Take(1, sizeof(Building) + 80)) return false;
 		auto b = std::make_shared<Building>();
 		l(*b);
 		if (b->id == 0 || b->id >= this->next_building || !std::isfinite(b->p.x + b->p.y + b->p.z + b->turn + b->width + b->depth)) return false;

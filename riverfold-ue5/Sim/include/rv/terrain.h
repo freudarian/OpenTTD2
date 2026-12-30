@@ -41,6 +41,7 @@ public:
 	float Height(int i) const { return float(this->Step(i)) * (1.0f / STEPS); }
 	uint8_t Keep(int i) const { return this->keep ? (*this->keep)[size_t(i)] : uint8_t(0); } ///< 255 below a road or track, where brushes do nothing.
 	bool Free() const { return !this->keep; } ///< Brushes work everywhere.
+	bool Wide() const { return bool(this->wide); } ///< It takes three times as much memory.
 	bool Goes(float below) const { return float(this->low) * (1.0f / STEPS) < below; } ///< Whether some of it lies lower than that.
 	bool SameHeights(const LandTile &o) const;
 	bool SameKeep(const LandTile &o) const { return this->keep == o.keep || (this->keep && o.keep && *this->keep == *o.keep); }
@@ -64,8 +65,13 @@ struct LandWork {
 struct LandRect { int x0, y0, x1, y1; }; ///< Metres. The end is included.
 /** Every so many tiles in few bytes: only what differs from the map. */
 void SaveLand(Saver &s, const MapPlan &map, const std::vector<std::pair<int, TilePtr>> &tiles, size_t first, size_t step);
+/** What all parts of the land in one file may ask for together, so that a file made on purpose can't take all memory. No tile comes twice, or lies far outside the map. */
+struct LandRoom {
+	std::vector<std::atomic<uint8_t>> taken = std::vector<std::atomic<uint8_t>>(size_t(TILE_COUNT) * TILE_COUNT);
+	std::atomic<int> large = 60000;        ///< How many may have water of their own or very high cliffs: 1 GB. Every second tile of a map of 16 km.
+};
 /** Reads them, also those of older versions. False when something is damaged. */
-bool LoadLand(Loader &l, const MapPlan &map, std::vector<std::pair<int, TilePtr>> &tiles);
+bool LoadLand(Loader &l, const MapPlan &map, std::vector<std::pair<int, TilePtr>> &tiles, LandRoom &room);
 struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the land is as it was generated.
 LandRect TileRect(int tile);
 struct Triangle { Vec3 a, b, c; };
