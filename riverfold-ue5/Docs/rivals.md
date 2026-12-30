@@ -15,7 +15,8 @@ Companies that the computer runs (gameplay file 17). Files: `rival.h`, `rival_wo
 - A works that needs two things (steelworks, kite works, plush works) stands still with one of them. Bringing the first one counts for a fifth, the second one for half as much again (`NeedsWith`).
 - People on the other side of a river don't count for a platform when nothing leads over the water (`PeopleNear` with `dry`).
 - When a plan fails halfway, they take away what they built. A line that loses money for three years is closed, with its stops, depot and track. Roads stay: they are of use to everybody. A line also closes when its industry is gone, or when it brought in nothing at all in two years.
-- When half of the vehicles of a line wait for months for a load, the one that waits longest is sold. So a line shrinks to what there is to carry.
+- When half of the vehicles of a line wait for months for a load, the one that waits longest is sold. So a line shrinks to what there is to carry. On a road one goes as soon as two stand behind the one that loads, because they are in the way of everybody else.
+- When all aircraft or ships of a line are worn out, and nothing on sale can use its airports or docks, the line is closed. The company may begin again with larger ones.
 - They buy another company of the computer when it is for sale, with all its lines (`World::TakeOver`). Never the company of a player.
 - They pay back their loan and build a headquarters. Vehicles that grow old are replaced one by one with the best model on sale, trains too. What is not old stays, also when there is something better.
 - After looking after its lines a rival always looks once for a new one, however many it has. Looking after lines has steps of its own (`CARE`), so it takes no time from building. Before version 35 a company with 11 lines or more never built again.

@@ -313,6 +313,31 @@ bool Traffic::Grant(Mover &m, bool force, bool &conflict, uint16_t &turn)
 	return true;
 }
 
+/** Whether those in front of somebody wait for each other in a circle. Not when the first of them loads, is broken down, or drives on: that ends by itself. */
+bool Traffic::Circle(const Mover &m)
+{
+	std::vector<uint32_t> seen{m.key};
+	for (const Mover *x = &m; seen.size() < 200;) {
+		const Mover *next = nullptr;
+		for (const Strip &s : x->way) {
+			if (s.queue < 0) continue;
+			const double at = this->PlaceIn(*x, s.queue);
+			const Mover *u = this->Before(s.queue, at, x);
+			if (!u) continue;
+			if (this->PlaceIn(*u, s.queue) - u->body - at < 12) next = u;
+			break;
+		}
+		if (!next && x->blocker) next = this->Get(x->blocker, true);
+		if (!next) return true; // Nobody knows, so it may try.
+		if (next->speed > 0.5) return false;
+		if (const RoadVehicle *v = this->Company(*next); v && v->state != TrainState::Driving) return false;
+		if (std::find(seen.begin(), seen.end(), next->key) != seen.end()) return true;
+		seen.push_back(next->key);
+		x = next;
+	}
+	return true;
+}
+
 Traffic::Lamp Traffic::LampOf(uint32_t node, Way from) const
 {
 	const Crossing *c = this->lanes->At(node);
@@ -412,7 +437,7 @@ void Traffic::Ask(int64_t tick)
 		if (c.arms > 2 && !c.ring) this->junctions[node].busy++;
 		if (tick - m.waiting < ROAD_LOST || (tick + a.key) % 20) continue;
 		/* When all wait for each other in a circle, each drives as far as there is room, and stands on the crossing. That gives the one behind it some room, and so on. */
-		if (this->Choose(m, turn) && this->Grant(m, true, conflict, turn)) continue;
+		if (this->Circle(m) && this->Choose(m, turn) && this->Grant(m, true, conflict, turn)) continue;
 		/* Any way out, and then it looks again. */
 		std::vector<uint16_t> can;
 		const RoadVehicle *v = this->Company(m);

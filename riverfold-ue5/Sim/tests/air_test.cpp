@@ -314,6 +314,30 @@ static void TestFly()
 }
 
 /** Twenty aircraft and three gates. */
+/** One runway of a large airport, with more aircraft than it can take: it hardly ever stands empty. */
+static void TestBusy()
+{
+	Sky t(1, true, 1990, 16);
+	const uint32_t a = t.Airport({-3000, -900}, {0.8, 0.6}, 4, 8, 1, 0, 1), b = t.Airport({3000, 1200}, {-0.3, 1}, 4, 8, 1, 0, 1);
+	Check(a && b, "two airports");
+	if (!a || !b) return;
+	const char *kinds[] = {"Oriole", "Wren", "Mastodon"};
+	for (int i = 0; i < 36; i++) t.Buy(i % 2 ? a : b, kinds[i % 3], {Sky::To(i % 3 ? b : a), Sky::To(i % 3 ? a : b)});
+	std::map<uint32_t, Plane::Phase> was;
+	int down = 0, up = 0;
+	for (int i = 0; i < 60000; i++) {
+		t.Step();
+		for (auto &[id, s] : t.pl.planes) {
+			if (i >= 15000) { down += was[id] == Plane::Phase::Landing && s.phase == Plane::Phase::Rolling; up += was[id] == Plane::Phase::Rolling && s.phase == Plane::Phase::Flying; }
+			was[id] = s.phase;
+		}
+	}
+	const double each = 2250.0 * 2 / std::max(down + up, 1);
+	std::printf("      %d landings and %d starts, one each %.0f s for a runway\n", down, up, each);
+	Check(each < 48, "a landing or a start each 48 seconds", each);
+	t.Good("a busy runway", 60);
+}
+
 static void TestCrowd()
 {
 	struct Try { int size, stands, count, runways; };
@@ -666,7 +690,7 @@ static void TestSame()
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	t.Good("all kinds");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0xf309fb1c52fbe5f2;
+	constexpr uint64_t EXPECTED = 0x3d5661b761f8dea4;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 
@@ -756,6 +780,7 @@ int main(int count, char **args)
 	run("places", TestPlaces);
 	run("fly", TestFly);
 	run("crowd", TestCrowd);
+	run("busy", TestBusy);
 	run("door", TestDoor);
 	run("earn", TestEarn);
 	run("rules", TestRules);
