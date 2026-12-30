@@ -36,7 +36,7 @@ Measured without Unreal, on one core of the cloud machine: 0.43 ms to lay out a 
 
 ## Letters
 
-Nunito in two weights, inside the program (`Ui/third/fonts`, made by `Ui/tools/fonts.py`). It has Latin, with all signs of European languages in it, but no Greek, Chinese, Japanese or Korean. `Atlas::AddFont` takes another TrueType file for what is missing: needed when such a language comes. `Atlas::Has(letter)` tells.
+Nunito in two weights, inside the program (`Ui/third/fonts`, made by `Ui/tools/fonts.py`). It has Latin with all its signs, also those of Vietnamese, and Cyrillic, but no Greek and no Chinese, Japanese or Korean. `Atlas::AddFont` takes another TrueType file for what is missing: needed when such a language comes. `Atlas::Has(letter)` tells.
 
 Licenses: Nunito is under the SIL Open Font License 1.1 (`Art/fonts/OFL.txt` goes along with the game, and it stands in the credits window). `stb_truetype.h` by Sean Barrett is in the public domain, or MIT: no thanks are required.
 

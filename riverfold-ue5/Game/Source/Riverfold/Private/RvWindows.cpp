@@ -513,7 +513,12 @@ void ARvPlayer::ShootSheets(float Delta)
 			}
 			case 5: ShowUi(rvui::Window::Stations); break;
 			case 6: ShowUi(rvui::Window::News); break;
-			case 7: ShowUi(rvui::Window::League); bChart = true; World->WantChart(true); break;
+			case 7:
+				bChart = true; World->WantChart(true);
+				/* -RvMapLook: from high above, looking north, to compare the map with the land. */
+				if (FParse::Param(FCommandLine::Get(), TEXT("RvMapLook"))) { Sheet = RvNoSheet; Focus = WantedFocus = FVector(WantedFocus.X, WantedFocus.Y, 0); Distance = WantedDistance = 9000; Yaw = WantedYaw = 90; Pitch = WantedPitch = -80; }
+				else ShowUi(rvui::Window::League);
+				break;
 			case 8:
 			{
 				Page Sheet;

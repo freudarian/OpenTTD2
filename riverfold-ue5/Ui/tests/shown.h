@@ -104,14 +104,13 @@ struct Canvas {
 [[maybe_unused]] static void Shown(const Sheet &sheet, const std::string &name)
 {
 	static Atlas atlas;
-	static int cuts = 0;
 	if (sheet.gone) return;
 	PageLook look;
 	for (const double narrow : {1.0, .62}) for (const bool pulls : {false, true}) {
 		look.wide = 720 * narrow; look.pulls = pulls; look.tall = 900;
 		const Page page = Lay(sheet, look, atlas);
 		if (const std::string bad = Crooked(page, &sheet); !bad.empty()) { std::printf("LAYOUT of %s (%.0f wide): %s\n", name.c_str(), look.wide, bad.c_str()); std::fflush(stdout); if (!std::getenv("RV_GO_ON")) std::exit(1); }
-		if (narrow == 1 && !pulls && std::getenv("RV_CUTS")) for (const Element &i : page.items) if (i.kind == Element::Kind::Text && i.text.size() > 3 && i.text.ends_with("...")) { std::printf("cut in %s: %s\n", name.c_str(), i.text.c_str()); cuts++; }
+		if (narrow == 1 && !pulls && std::getenv("RV_CUTS")) for (const Element &i : page.items) if (i.kind == Element::Kind::Text && i.text.size() > 3 && i.text.ends_with("...")) { std::printf("cut in %s: %s\n", name.c_str(), i.text.c_str()); }
 	}
 	const char *folder = std::getenv("RV_PNG"), *only = std::getenv("RV_ONLY");
 	if (!folder || (only && ("," + std::string(only) + ",").find("," + name + ",") == std::string::npos)) return;

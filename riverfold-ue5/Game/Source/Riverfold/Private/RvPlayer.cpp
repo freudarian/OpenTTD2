@@ -815,6 +815,16 @@ void ARvPlayer::PressKeys(float Delta)
 		ClickBar(rvui::Window::PlaceDepot, 1, TEXT("the bar for roads has a button for a depot"));
 		Point(265, -395);
 		Shot(TEXT("-bar-depot.png"));
+		/* Ctrl + the wheel turns what is in the hand, and does not move the camera. */
+		{
+			TSharedRef<rvui::Ask> Before = MakeShared<rvui::Ask>();
+			Steps.Add({0.2, [=, this] { if (Bench.hand) *Before = Bench.hand->ask; OldDistance = WantedDistance; Key(EKeys::LeftControl, true); }, [] {}});
+			Steps.Add(Tap(EKeys::MouseScrollUp));
+			Steps.Add({0.5, [] {}, [=, this] { Check(Bench.hand && Bench.hand->ask.filter != Before->filter && WantedDistance == OldDistance, TEXT("Ctrl + scroll turns the depot in the hand, and the camera stays")); }});
+			Shot(TEXT("-bar-turned.png"));
+			Steps.Add(Tap(EKeys::MouseScrollDown));
+			Steps.Add({0.3, [] {}, [=, this] { Key(EKeys::LeftControl, false); }}); // The side is the player's choice now, and no longer follows the mouse.
+		}
 		ClickLand(265, -395);
 		Steps.Add({0.5, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(BenchDone == OldCount + 1, TEXT("a click beside the road builds a depot for buses")); }});
 		Steps.Add(Tap(EKeys::Escape));

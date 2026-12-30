@@ -1,8 +1,32 @@
 # Connecting the windows to the game
 
-For the thread that builds `Game/Source/Riverfold`. State: the game at c91500633 (9ycqxj), `Ui` at the commit of this file (69k0le). Read by looking at the code; nothing here was tried in Unreal. Each group is one version for a player, and what shares work stands together. Details are in the guides that are linked.
+For the thread that builds `Game/Source/Riverfold`. State: the game at c91500633 (9ycqxj), `Ui` at the commit of this file (69k0le). Read by looking at the code; nothing here was tried in Unreal. **Begin with the list below**: most of groups 1 to 5 is written now. Each group is one version for a player, and what shares work stands together. Details are in the guides that are linked.
 
 **What the game has now.** `RvSheets.cpp` draws one window of `Ui` at a time, opened as `Fleet` with F10, and `World->WantSheet` makes it. It draws `Text`, `Facts`, `Buttons`, `Table`, `Strip` and `Graph`, and asks for a text, a number, a choice, or yes and no. All else goes through the game's own windows (`RvMoney` to `RvNew`) and its own order panel for trains.
+
+## What needs a look in the real game
+
+Everything below is on claude/project-thread-69k0le after 0585ce2e1 and b1b79bc77 were joined, and **was never built in Unreal**. It was read by Clang with stand-in headers, so names of our own code are right; names and rules of Unreal are only as sure as Epic's documentation. Most risky first. Take it as one batch: the pieces use each other.
+
+| | What | Where | How it can go wrong | Look at |
+|---|---|---|---|---|
+| 1 | **The texture of the paper** ([page.md](page.md)). One texture of 2048, or 3072 from about 1570 pixels high or with large texts. New icons and letters go in with `UpdateTextureRegions`, windows are `FCanvasTriangleItem`s that stay from frame to frame. | `RvPaper.cpp` BeginPaper, EndPaper, DrawMesh | Empty or black windows: the texture is not there yet, or the update comes after the drawing. Letters too thin or too thick: gamma of the vertex colours. Fuzzy: not on whole pixels. | Any window in the first second after loading. The same window at 80 and 150 per cent. Press Dark and Light. |
+| 2 | **Clicks in the windows.** Every click now comes from the page: `Page.hits` becomes `Buttons`, `UiActs`, `UiNeeds` and `UiSpots`, and the last one that fits counts. | `RvPaper.cpp` DrawPane | A button does the thing of its neighbour, or nothing. | Your click test of the bus line. Then a menu, a field for a name, yes and no, the arrows of a number, a row of a table and the button in that row. |
+| 3 | **Bars that are pulled** (volume) and windows that scroll. Pulling sends the value while it goes; what costs money waits until the button is let go. The wheel moves the long list when the mouse is over it, and the window elsewhere. | DrawPane, `UiSlides`; `Play` in `RvPlayer.cpp` | The land turns or a tool builds while a bar is pulled. | Volume in Settings; Settings at 150 per cent; the wheel over the list and over its buttons. |
+| 4 | **The time of a frame** with five windows open. A big window is about 2,200 rectangles, so 4,400 triangles through the canvas. When that is too slow: the same triangles in a mesh of Slate, or one render target for each window that is only drawn when it changed. | `stat unit`, 3440 x 1440 | Below 60 fps. | Fleet, orders, graphs, station and the railway bar at once, mouse still and mouse moving. |
+| 5 | **The own windows are gone**: company, money, towns, industries, stations, news, vehicles and depots all open in the windows of the library, also from a click on the land. | commits 24c8162b4, 7f5004404 | A click opens nothing, or the wrong thing. | Each button at the top; a click on a town name, station, house, industry, depot, train, bus, ship and aircraft. |
+| 6 | **Keys, mouse and dragging** (group 4): one list of keys, own keys, scrolling at the edge, pulling rows. | `RvKeys.cpp`, 709931a80 | Two things on one key, or a key that is dead while a window asks something. | `-RvKeys`. Another key for "Map". Pull a vehicle into a group. Right button: turn; middle button: pull the land. |
+| 7 | **The map window** (group 5) with its views. It is made on a worker. It replaced your `DrawChart`; your repair of the mirror image is in it in its own way (e97ff0e57). | `RvMap.cpp`, d26a6a10c | Mirrored again, or its click goes to the land behind it. | `-RvMapLook`; click on a town at the edge; zoom while the game runs four times as fast. |
+| 8 | **All other panels of the game on paper**: money, menu, music, keys, new game, saved games, road and station panel, messages, credits. Their texts now use Nunito, through `DrawText` and `GetTextSize` of `ARvHud`, which hide those of `AHUD`. | `GRvInks`; `PaperBox`, `ClayButton` | A text wider than its panel, because Nunito is not as wide as Roboto everywhere. Light text on light paper where I missed a colour. | Each of them once, light and dark. |
+| 9 | **Words beside the mouse and marks** (group 3, points 4 and 5): the price before removing, measurements, claimed track, money that floats up. Both `DrawTip` and `DrawSeen` now use the same note. | `RvTips.cpp`, a55077932 | The rules are asked while a step runs: `Glance` waits after one second. | Remove a road; raise land; a signal in the hand; a train that arrives with cargo. |
+| 10 | **Faces and pictures of stories**; the best results of all games in `Saved/best.txt`. | `RvFaces.cpp`, 5a2eb0e75 | A face stays empty: it is made on a worker. | Company, Face; a scenario with a picture. |
+| 11 | **Choices that stay after a restart**: size, dark, songs, names over the land. | `TextOfLikes` in `RvKeys.cpp` | Not kept, because a test runs: tests never change the settings of the player. | Dark and 125 per cent, then start again. |
+
+New wrappers: `UiPage.cpp` and `UiPaint.cpp`. New headers of Unreal: `CanvasItem.h`, `TextureResource.h`, `Misc/ScopeExit.h`. No new module.
+
+**Left out on purpose.** `DrawView` in `RvPaper.cpp` is the place for the picture of a camera in a window (group 7): now a dark rectangle. Pictures of saved games come with group 6. Translations: set `say` in `PaperLook`, and all windows follow. The test `ClickBar` looks for its button where it was drawn: a button that a scrolled window hides is not found.
+
+**When something is wrong with the look:** if a picture made by the tests shows it too, it is in `Ui`: send me the window and I repair it. If not, it is in `RvPaper.cpp`.
 
 ## Before the first group: wrappers
 
