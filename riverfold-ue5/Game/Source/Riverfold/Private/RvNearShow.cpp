@@ -15,6 +15,8 @@ struct FRvNearShown
 	TSet<int32> Changed;                                ///< Pieces whose instances must be put again.
 	TMap<uint64, URvPatchComponent*> Bodies;
 	TArray<URvPatchComponent*> SpareBodies;
+	TMap<uint64, URvPatchComponent*> Shores;
+	TArray<URvPatchComponent*> SpareShores;
 	TMap<uint64, TArray<UTextRenderComponent*>> Words;
 	TArray<UTextRenderComponent*> SpareWords;
 	UE::Tasks::TTask<TSharedPtr<FRvNearFound>> Finding;
@@ -45,6 +47,7 @@ void ARvWorld::UpdateNear(float Delta)
 			Renew(N.Changed, *Old);
 			URvPatchComponent* Body = nullptr;
 			if (N.Bodies.RemoveAndCopyValue(Key, Body)) { Body->Show(nullptr, FVector::ZeroVector); N.SpareBodies.Add(Body); }
+			if (N.Shores.RemoveAndCopyValue(Key, Body)) { Body->Show(nullptr, FVector::ZeroVector); N.SpareShores.Add(Body); }
 			TArray<UTextRenderComponent*> Words;
 			if (N.Words.RemoveAndCopyValue(Key, Words)) for (UTextRenderComponent* W : Words) { W->SetVisibility(false); N.SpareWords.Add(W); }
 		};
@@ -60,6 +63,13 @@ void ARvWorld::UpdateNear(float Delta)
 				URvPatchComponent* Body = N.SpareBodies.Num() ? N.SpareBodies.Pop(EAllowShrinking::No) : AddPatch(ArtMaterial, true);
 				Body->Show(T->Body, T->Middle * 100);
 				N.Bodies.Add(T->Key, Body);
+			}
+			if (T->Shore && ShoreMaterial)
+			{
+				T->Shore->Upload();
+				URvPatchComponent* Strip = N.SpareShores.Num() ? N.SpareShores.Pop(EAllowShrinking::No) : AddPatch(ShoreMaterial, false);
+				Strip->Show(T->Shore, T->Middle * 100);
+				N.Shores.Add(T->Key, Strip);
 			}
 			for (const FRvWords& W : T->Words)
 			{

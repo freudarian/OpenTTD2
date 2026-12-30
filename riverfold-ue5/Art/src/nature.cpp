@@ -80,7 +80,7 @@ void Reeds(Shape &s)
 		const double a = i * 2.4, q = .42 * std::sqrt((i + .5) / 11), x = r.Around(.10), y = r.Around(.10), high = r.In(1.3, 1.75);
 		const V3 foot{q * std::cos(a), q * std::sin(a), -.1}, top = foot + V3{x, y, high};
 		s.Bar(foot, top, .010, .007, 5, Made(Surface::Leaf, 0x8B9A55, .8), false);
-		s.Lathe(top - V3{0, 0, .22}, {{0, 0}, {.030, .015}, {.032, .17}, {0, .19}}, 8, Vary(Made(Surface::Wood, 0x7A4A2A, .95), r, .15));
+		s.Lathe(top - V3{0, 0, .22}, {{0, 0}, {.030, .015}, {.032, .17}, {0, .19}}, 8, Vary(Made(Surface::Wood, 0x5C3B25, .95), r, .15));
 	}
 }
 

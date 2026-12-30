@@ -47,6 +47,7 @@ struct FRvThing
 	std::vector<rv::art::NightLight> Lights;
 	TArray<FRvWords> Words;
 	TSharedPtr<FRvGpuMesh> Body;                       ///< Centimetres from Middle.
+	TSharedPtr<FRvGpuMesh> Shore;                      ///< Wet ground, shallow water and small waves along a bank, for M_Shore. The same way.
 	TArray<rv::art::Mover> Moving;
 	std::vector<rv::art::Crew> Crew;
 	rv::art::RoadWorksLook Machines;                   ///< Only its machines are filled in.

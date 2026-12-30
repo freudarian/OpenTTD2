@@ -330,6 +330,51 @@ return lerp(float3(0.010, 0.050, 0.055), float3(0.018, 0.075, 0.072), RvFbm(P / 
 		K.Finish(false, false);
 	}
 	{
+		/* Wet ground, shallow water, small waves and foam along rivers and beaches, laid over land and water as a mesh decal.
+		 * The sum is that of rv::art::ShoreAt (Art/src/shore.cpp): change both together. UV: metres towards the water, and metres above it.
+		 * Colour: sand, size of the waves, 1 on a river, 1 where it may show. */
+		FMaterialMaker K(TEXT("M_Shore"));
+		K.M->MaterialDomain = MD_DeferredDecal;
+		K.M->BlendMode = BLEND_Translucent;
+		auto* V = K.Add<UMaterialExpressionVertexColor>();
+		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
+		Connect(Join->Inputs[0].Input, V, 0);
+		Connect(Join->Inputs[1].Input, V, 4);
+		auto* C = K.Code(TEXT(R"(
+float dist = length(RvD(Cam) - RvD(WP)) * 0.01, shown = VC.a * saturate((380 - dist) / 80);
+float2 P = RvD(WP).xy * 0.01; float t = View.GameTime, u = UV.x, high = UV.y, S = VC.r, W = VC.g;
+float n1 = RvNoise(P * 0.35), n2 = RvNoise(P * 1.7), n3 = lerp(0.5, RvNoise(P * 7), saturate(2 - dist / 90)), wide = RvNoise(P / 14);
+/* The last wave runs up the ground and back. */
+float run = 0.5 + 0.5 * sin(6.2832 * (t / 6.5 + wide * 2)), edge = -lerp(0.10, 1.5, W) * run * (0.5 + n1);
+float reach = lerp(0.8, 3.2, W) * (0.6 + 0.8 * n1);
+float wet = (1 - smoothstep(reach * 0.3, reach, -u)) * (1 - smoothstep(0.10, lerp(0.30, 0.55, W), high)) * step(u, 0) * (1 - 0.7 * White);
+float film = u < 0 ? smoothstep(-0.10, 0.06, u - edge) * (1 - smoothstep(0.02, 0.12 + 0.3 * W, high)) : 0;
+/* Water that is not deep yet shows its ground. */
+float shallow = u >= 0 ? 0.80 * saturate(1 - u / (lerp(1.3, 6.5, S * W) * (0.7 + 0.6 * n1))) : 0;
+/* Rows of small waves that come in, broken along their length. */
+float row = u / 3.1 + t / 4.2 + wide * 2.4 + n1 * 0.25, crest = frac(row), lace = smoothstep(0.30, 0.62, n3 * 0.55 + n2 * 0.45);
+float wave = u >= 0 ? smoothstep(0.80, 0.93, crest) * (1 - smoothstep(0.955, 1, crest)) * smoothstep(0.38, 0.60, RvNoise(P / 3.5 + float2(floor(row) * 7.3, 0))) * (1 - smoothstep(2.5 * W, 9.5 * W + 0.5, u)) * smoothstep(0.1, 0.7, u) * W * lerp(0.45, 1, lace) : 0;
+float rim = (1 - smoothstep(0.02, lerp(0.10, 0.28, W), abs(u - edge))) * lerp(0.08, 0.95, W) * lace * (1 - smoothstep(0.1, 0.4, high));
+float behind = u > edge ? 0.40 * W * (1 - smoothstep(0.4 * W, 1.8 * W + 0.01, u - 1.2 * W * (n2 - 0.5))) * smoothstep(0.50, 0.72, n3 * 0.6 + n2 * 0.4) : 0;
+float3 ground = lerp(float3(0.058, 0.046, 0.028), float3(0.205, 0.150, 0.090), S) * (0.85 + 0.3 * n2), low = lerp(float3(0.036, 0.056, 0.034), float3(0.105, 0.200, 0.170), S * min(1, W * 2));
+float3 col = ground; Op = wet * 0.82; Rough = lerp(0.42, 0.22, S);
+float3 cols[3] = {ground * 0.8, low, float3(0.72, 0.76, 0.76)};
+float3 thick = saturate(float3(film * 0.55, shallow, max(max(wave, rim), behind))), dull = float3(0.06, 0.08, 0.65);
+for (int i = 0; i < 3; i++) { float both = thick[i] + Op * (1 - thick[i]), k = thick[i] / max(both, 1e-4); col = lerp(col, cols[i], k); Rough = lerp(Rough, dull[i], k); Op = both; }
+Op *= shown;
+return col;
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"VC", Join}, {"White", K.Weather(false)}}, {{"Rough", CMOT_Float1}, {"Op", CMOT_Float1}});
+		auto* E = K.M->GetEditorOnlyData();
+		Connect(E->BaseColor, C, 0);
+		Connect(E->Roughness, C, 1);
+		Connect(E->Opacity, C, 2);
+		/* A little towards the camera, because the land near by is a net of 1 m. On a river as far as the water itself, see PullForward. */
+		auto* P = K.Add<UMaterialExpressionWorldPosition>();
+		P->WorldPositionShaderOffset = WPT_CameraRelativeNoOffsets;
+		E->WorldPositionOffset.Expression = K.Code(TEXT("float3 d = -RvD(P); float l = length(d); return d / max(l, 1) * (min(15 + 0.004 * l, 0.3 * l) + River.b * clamp((l - 8000) * 0.006, 0, 9000));"), CMOT_Float3, {{"P", P}, {"River", V}});
+		K.Finish(false, false);
+	}
+	{
 		/* What the player is drawing: always visible, also behind hills. */
 		FMaterialMaker K(TEXT("M_Preview"));
 		K.M->BlendMode = BLEND_Translucent;

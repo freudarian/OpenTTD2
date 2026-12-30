@@ -12,7 +12,8 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoHeads` | headquarters in five sizes | rivals have them |
 | `-RvNoStatues` | statues on the square | ask a council for a statue |
 | `-RvNoPoints` | boards of waypoints, with their name | |
-| `-RvNoBanks` | jetties, beach huts, reeds, anglers, small boats | any water, below 380 m |
+| `-RvNoBanks` | jetties, beach huts, reeds, stones, plants, anglers, small boats | any water, below 380 m |
+| `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
 | `-RvNoFeasts` | band, flags and confetti for a minute after a first arrival | |
 | `-RvNoWalls` | walls and steps along roads and tracks | |
@@ -31,3 +32,13 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 Left and right: Unreal counts y to the right and the models count it to the left. So what a model calls traffic on the left is traffic on the right in the game. The traffic lights had this wrong and stood in the road.
 
 Not in the game yet: smoke of vehicles, trails and lamps of aircraft (`rvart/puff.h`), lamps in windows of these things at night.
+
+## The strip along the water
+
+`M_Shore` is a mesh decal: a net of about 16 m wide along each line of water, one mesh for each square of 128 m, made on a worker by `art::BuildShoreStrip`. It has no shadow and no movement on the processor; the waves follow `View.GameTime`. Run `RvMakeAssets` again: the material and eight models are new. Look at this in Unreal:
+
+- Does the strip show on land and on water? If it does not (decals on our own meshes were not tried), set the material to a translucent surface: domain Surface, the same inputs, lighting mode "Surface ForwardShading".
+- Does it flicker or sink into the ground? The offset towards the camera is 15 cm and 0.4% of the distance, and on rivers also that of `M_River`.
+- Do the waves run towards the land, and does wet sand end softly?
+- Its cost: compare with `-RvNoShores` on a beach at 20 m height. Most of it is the number of pixels, so a camera low over the beach is the worst place.
+- Nothing may show at canals, locks, docks and shipyards.

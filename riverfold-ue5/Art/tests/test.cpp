@@ -1652,13 +1652,22 @@ static void Shores()
 		BankArt b; b.length = 100; b.seed = seed; b.houses = seed % 5 / 4.0; b.water = static_cast<Water>(seed % 3);
 		b.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; };
 		const std::vector<Placement> all = BuildBank(b), same = BuildBank(b);
-		CHECK(!all.empty() && all.size() < 130 && all.size() == same.size(), "%zu things on a bank of 100 m", all.size());
+		CHECK(!all.empty() && all.size() < 260 && all.size() == same.size(), "%zu things on a bank of 100 m", all.size());
 		for (const Placement &p : all) {
 			const double x = p.frame.o.x;
 			CHECK(p.frame.o.y > -5 && p.frame.o.y < 105, "Beyond the bank");
 			if (p.piece == piece::JETTY_HEAD) CHECK(x > 0, "A jetty on land");
 			if (p.piece == piece::DINGHY) CHECK(x > 1, "A boat on land");
 			if (p.piece == piece::BEACH_HUT) CHECK(x < -5 && b.water == Water::Sea, "A hut in the water");
+		}
+		/* The strip with wet ground and waves: in order, near the line, seen from above, and only where it may be. */
+		b.along = [seed](double s) { const double a = s / 60 * (seed % 2 ? 1 : -1), k = seed % 2 ? 1 : -1; Frame f; f.o = {k * 60 * (1 - std::cos(a)), k * 60 * std::sin(a), 3 - s * .01}; f.x = {std::cos(a), -std::sin(a), 0}; f.y = {std::sin(a), std::cos(a), 0}; return f; };
+		const ShoreStrip strip = BuildShoreStrip(b, [](double x, double) { return x < 40; });
+		CHECK(!strip.points.empty() && !strip.triangles.empty() && strip.triangles.size() % 3 == 0 && strip.triangles.size() / 3 < 3000, "A strip of %zu triangles", strip.triangles.size() / 3);
+		for (size_t i = 0; i + 2 < strip.triangles.size(); i += 3) {
+			const ShorePoint &p = strip.points[strip.triangles[i]], &q = strip.points[strip.triangles[i + 1]], &w = strip.points[strip.triangles[i + 2]];
+			const V3 u = q.at - p.at, v = w.at - p.at; CHECK(u.x * v.y - u.y * v.x >= 0, "A strip lies upside down");
+			for (double t : {0.0, 3.3, 900.0}) { const ShoreLook l = ShoreAt(p, t); CHECK(l.opacity >= 0 && l.opacity <= 1 && l.rough >= 0 && l.rough <= 1 && std::isfinite(l.colour.x) && (p.there > 0 || l.opacity == 0), "A strange look of the shore"); }
 		}
 		b.taken = [](double, double) { return true; };
 		CHECK(BuildBank(b).empty(), "Something stands where the game has built");
