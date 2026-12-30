@@ -182,6 +182,7 @@ void ARvPlayer::Play(float Delta)
 	if (Hit(EKeys::M) && World->Now().Map) { bChart = !bChart; World->WantChart(bChart); }
 	/* Escape closes what is open. With nothing open and no tool in hand, it brings the main menu. */
 	if (Hit(EKeys::Escape) && bMenu) bMenu = false;
+	else if (Hit(EKeys::Escape) && (bUiAsked || bHand) && EscapeUi()) {}
 	else if (Hit(EKeys::Escape)) { if (Sheet && !bChain) OpenSheet(RvNoSheet); else if (bChain) EndChain(); else if (Tool != RvLook) ChooseTool(RvLook); else if (!bTest) bMenu = true; }
 	if (Hit(EKeys::Z) && (Down(EKeys::LeftControl) || Down(EKeys::RightControl))) Undo();
 	if (Hit(EKeys::X) && Tool == RvDrawRoad) bStraight = !bStraight;
@@ -261,13 +262,13 @@ void ARvPlayer::Play(float Delta)
 	else
 	{
 		/* A short click on the right button ends the line, and then puts the tool away. */
-		if (bDragging && Dragged < 6 && !bKeys) { if (bChain) EndChain(); else ChooseTool(RvLook); }
+		if (bDragging && Dragged < 6 && !bKeys) { if (bUiAsked && OnMap()) GiveUi(-1); else if (bHand) EscapeUi(); else if (bChain) EndChain(); else ChooseTool(RvLook); }
 		bDragging = false;
 	}
 	Mouse = Now;
 
 	const int32 Wheel = int32(Hit(EKeys::MouseScrollUp)) - int32(Hit(EKeys::MouseScrollDown));
-	if (Wheel != 0 && bInWindow && bUi) { Ui.from = FMath::Max(0, Ui.from - Wheel * 3); World->WantSheet(&Ui); }
+	if (const int32 Under = PaneOf(UiOver); Wheel != 0 && bInWindow && Under >= 0) { Panes[Under].Ask.from = FMath::Max(0, Panes[Under].Ask.from - Wheel * 3); SendUi(Under); }
 	else if (Wheel != 0 && bInWindow) Scroll = FMath::Max(0, Scroll - Wheel * 3);
 	else if (Wheel != 0)
 	{
@@ -284,6 +285,10 @@ void ARvPlayer::Play(float Delta)
 	if (Down(EKeys::RightBracket)) Radius = FMath::Min(200.0, Radius * (1 + Delta));
 	if (Down(EKeys::LeftBracket)) Radius = FMath::Max(8.0, Radius / (1 + Delta));
 
+	if (bHand)
+	{
+		UseHand(Delta, bHasPoint, Point, Hit(EKeys::LeftMouseButton), Down(EKeys::LeftMouseButton), Down(EKeys::LeftControl) || Down(EKeys::RightControl));
+	}
 	UseTool(Delta, Start / 100, Sight);
 	FVector P, F;
 	Aloft = 0;
@@ -310,6 +315,7 @@ void ARvPlayer::ChooseTool(int32 NewTool)
 {
 	EndChain();
 	Up = 0;
+	if (NewTool != RvLook && bHand) DropHand(); // A tool of the game takes the place of one of the windows.
 	Tool = NewTool;
 	if (Tool == RvTrain) Sheet = RvNoSheet;
 	World->WantPlan(nullptr);
@@ -497,6 +503,8 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	}
 	if ((Tool == RvLook || Tool == RvTrain) && World->Now().Map)
 	{
+		if (OnMap()) { if (bHasPoint && bPressed) AnswerOnMap(Aim(Start, Direction)); return; } // A window waits for a click on the map.
+		if (bHand) return;                                                                     // A tool of the windows has the mouse.
 		if (bHasPoint && bPressed) Select(Aim(Start, Direction));
 		return;
 	}
@@ -781,12 +789,27 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(int32(World->Now().Loan / 100000) != OldCount, TEXT("a button changes the loan")); }});
 		/* The list of vehicles, which the library Ui describes. */
 		Steps.Add(Tap(EKeys::F10));
-		Steps.Add({0.3, [] {}, [=, this] { bool bFresh = false; const auto Made = World->UiSheet(bFresh); Check(bUi && Made && !Made->parts.empty() && !Made->title.empty(), TEXT("F10 opens the list of vehicles")); OldCount = Ui.sort; }});
-		Steps.Add({0.2, [=, this] { for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size()) && UiActs[Buttons[i].Value].go && UiActs[Buttons[i].Value].go->sort != Ui.sort) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("the list has a column to sort by")); }, [] {}});
+		Steps.Add({0.3, [] {}, [=, this] { bool bFresh = false; const auto Made = World->UiSheet(bFresh); Check(bUi && Made && !Made->parts.empty() && !Made->title.empty(), TEXT("F10 opens the list of vehicles")); OldCount = FrontUi() ? FrontUi()->sort : -1; }});
+		Steps.Add({0.2, [=, this] { for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size()) && UiActs[Buttons[i].Value].Act.go && FrontUi() && UiActs[Buttons[i].Value].Act.go->sort != FrontUi()->sort) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("the list has a column to sort by")); }, [] {}});
 		Steps.Add(Tap(EKeys::LeftMouseButton));
-		Steps.Add({0.3, [] {}, [=, this] { Check(bUi && Ui.sort != OldCount, TEXT("a click on the title of a column sorts the list")); }});
+		Steps.Add({0.3, [] {}, [=, this] { Check(bUi && FrontUi() && FrontUi()->sort != OldCount, TEXT("a click on the title of a column sorts the list")); }});
 		Steps.Add(Tap(EKeys::F10));
 		Steps.Add({0.2, [] {}, [=, this] { Check(!bUi, TEXT("F10 closes the list again")); }});
+		/* Two windows at once, and the order window of the library with its tool "Add stops". */
+		Steps.Add({1.5, [this] {
+			WantedFocus = FVector(Building.X + 265, Building.Y - 250, 0); WantedDistance = 900; WantedYaw = -90; WantedPitch = -55;
+			rvui::Ask Fleet; Fleet.window = rvui::Window::Fleet; OpenUi(Fleet);
+			rvui::Ask Orders; Orders.window = rvui::Window::Orders; Orders.kind = uint8(rvui::Kind::Train); Orders.about = World->Now().Fleet.Num() ? World->Now().Fleet[0].Id : 0;
+			OpenUi(Orders, -2);
+		}, [=, this] { bool bFresh = false; const auto Made = Panes.Num() == 2 ? World->UiSheet(bFresh, Panes[1].Slot) : nullptr; Check(Made && !Made->gone && !Made->parts.empty(), TEXT("two windows are open at once, and one is the order window")); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; OldCount = T ? int32(T->Orders.size()) : -1; }});
+		Steps.Add({0.3, [=, this] { for (int32 i = Buttons.Num() - 1; i >= 0; i--) if (Buttons[i].Act == ERvAct::Ui && Buttons[i].Value >= 0 && Buttons[i].Value < int32(UiActs.size()) && UiActs[Buttons[i].Value].Act.go && UiActs[Buttons[i].Value].Act.go->window == rvui::Window::AddOrders) { const FVector2D C = Buttons[i].Box.GetCenter(); PC->SetMouseLocation(C.X, C.Y); return; } Check(false, TEXT("the order window has a button to add stops")); }, [] {}});
+		Steps.Add(Tap(EKeys::LeftMouseButton));
+		Steps.Add({0.4, [] {}, [=, this] { Check(bHand && Panes.Num() == 3, TEXT("Add stops puts a tool in the hand, with its own window")); }});
+		Steps.Add({0.2, [this] { int32 N = 0; for (FPane& Each : Panes) if (!Each.bTool) Each.At = FVector2D(10 + 560 * N++, 400); }, [] {}}); // Out of the way of the stations.
+		ClickLand(65, -250);
+		Steps.Add({0.5, [this] { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT("-orders.png"), true, false); }, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); const FRvTrainInfo* T = World->Now().Fleet.Num() ? Info(World->Now().Fleet[0].Id) : nullptr; Check(T && int32(T->Orders.size()) == OldCount + 1, TEXT("a click on a station with that tool adds a stop to the orders")); }});
+		Steps.Add(Tap(EKeys::Escape));
+		Steps.Add({0.3, [] {}, [=, this] { Check(!bHand, TEXT("Escape puts the tool away")); CloseUi(); }});
 		/* The small music player in the corner. */
 		ClickButton(ERvAct::Music, 7);
 		Steps.Add({0.2, [] {}, [=, this] { Check(bMusic, TEXT("the button in the corner opens the music player")); OldCount = GRvTaste.music_loud; }});

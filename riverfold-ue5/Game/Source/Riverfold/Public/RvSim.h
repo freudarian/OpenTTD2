@@ -15,6 +15,7 @@
 #include "rv/survey.h"
 #include "rv/sound.h"
 #include "rvui/sheet.h"
+#include "rvui/tools.h"
 #pragma pop_macro("OUT")
 #pragma pop_macro("IN")
 #pragma pop_macro("PI")
@@ -42,6 +43,7 @@ struct FRvRoadView
 	double Travelled = 0;
 	TArray<FVector, TInlineAllocator<6>> Holds; ///< The places that its model asks for.
 };
+enum { RV_PANES = 6 }; ///< So many windows of the library Ui can be open at once.
 /** Whose list a vehicle is in, by its number: 0 a train, 1 on a road, 2 a ship, 3 an aircraft. The rules give each its own range. */
 inline int32 RvFleetOf(uint32 Id) { return Id < (1u << 28) ? 0 : Id < (1u << 29) ? 1 : Id < (3u << 28) ? 2 : 3; }
 /** A lock that is at work: its gates from 0 closed to 1 open, and the water in its chamber. */
@@ -169,8 +171,8 @@ struct FRvMoment
 	rv::TracksPtr Tracks;
 	double Longest = 0;                                      ///< Metres, of the player's own trains.
 	uint64 Tick = 0;
-	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Ui; ///< The open window of the library Ui, made between two steps.
-	uint32 UiVersion = 0;
+	TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> Ui[RV_PANES]; ///< The open windows of the library Ui, made between two steps.
+	uint32 UiVersion[RV_PANES] = {};
 	TArray<FRvTrainView> Fleet;
 	std::shared_ptr<const std::map<uint32_t, bool>> Green;   ///< The signals that show green.
 	std::vector<rv::Wreck> Wrecks;
