@@ -1,6 +1,7 @@
 // Riverfold: vehicles of all four kinds in one way, for the windows. Not for the game.
 #pragma once
 #include "rvui/vehicles.h"
+#include "rv/safe.h"
 
 namespace rvui {
 
@@ -36,7 +37,7 @@ Model ModelOf(Kind kind, uint16_t model);  ///< Its name is that of the maker. S
 
 const rv::Dispatch &AllOf(const rv::World &w, Kind kind);
 const Unit *Find(const rv::World &w, Kind kind, uint32_t id); ///< Null: gone.
-void Each(const rv::World &w, Kind kind, uint8_t company, const std::function<void(Kind, const Unit &)> &visit); ///< Kind::All: every kind.
+void Each(const rv::World &w, Kind kind, uint8_t company, const rv::SafeFunction<void(Kind, const Unit &)> &visit); ///< Kind::All: every kind.
 std::string StatusOf(const Eyes &eyes, Kind kind, const Unit &u);
 int32_t BuiltOf(Kind kind, const Unit &u); ///< Day of its oldest engine.
 int32_t LifeOf(Kind kind, const Unit &u);  ///< Years.
@@ -86,6 +87,6 @@ rv::Command RefitFor(const Ask &ask, Kind kind, uint32_t id, rv::Cargo cargo);
 std::string NotStanding(Kind kind, const Unit &u); ///< Why it cannot be changed now. Empty: it can.
 std::vector<Option> Refits(const rv::World &w, Kind kind, const Unit &u);
 Button RefitButton(const rv::World &w, const Ask &ask, Kind kind, const Unit &u, int32_t id);
-Button Rename(const Ask &ask, int32_t id, const std::string &now, const std::string &tip, std::function<rv::Command(const std::string &)> make);
+Button Rename(const Ask &ask, int32_t id, const std::string &now, const std::string &tip, rv::SafeFunction<rv::Command(const std::string &)> make);
 
 } // namespace rvui

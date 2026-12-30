@@ -1,6 +1,7 @@
 // Riverfold: names for towns. All lists are our own.
 #include "rv/addon.h"
 #include "rv/map.h"
+#include "rv/safe.h"
 #include <cstdlib>
 #include <set>
 
@@ -54,7 +55,7 @@ bool ReadTowns(const std::string &text, std::vector<TownWish> &out, int &wrong_l
 	size_t at = 0;
 	for (wrong_line = 1; at < text.size(); wrong_line++) {
 		size_t end = std::min(text.find('\n', at), text.size());
-		std::string line = text.substr(at, end - at);
+		std::string line = rv::Cut(text, at, end - at);
 		at = end + 1;
 		while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
 		if (line.empty() || line[0] == '#') continue;

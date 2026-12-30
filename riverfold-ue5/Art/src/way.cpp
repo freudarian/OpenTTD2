@@ -2,6 +2,7 @@
 #include "rvart/way.h"
 #include "rvart/train.h"
 #include "rvart/station.h"
+#include "rvart/safe.h"
 #include "kit.h"
 #include <algorithm>
 
@@ -90,7 +91,7 @@ double LeanOf(Way way, double bend)
 	return std::copysign(most * part, bend);
 }
 
-double LeanAt(Way way, const std::function<double(double)> &bend, const std::function<double(double)> &level, double s)
+double LeanAt(Way way, const SafeFunction<double(double)> &bend, const SafeFunction<double(double)> &level, double s)
 {
 	if (way == Way::Rails || !bend) return 0;
 	const double free = level ? Smooth(level(s) / LEAN_ROOM) : 1;

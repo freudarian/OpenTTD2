@@ -1,6 +1,7 @@
 // Riverfold: the window of one vehicle.
 #include "garage.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 
@@ -82,7 +83,7 @@ Button RefitButton(const World &w, const Ask &ask, Kind kind, const Unit &u, int
 	if (i.options.size() < 2) Grey(b, "It can carry only one kind of cargo.");
 	return Grey(b, NotStanding(kind, u));
 }
-Button Rename(const Ask &ask, int32_t id, const std::string &now, const std::string &tip, std::function<Command(const std::string &)> make)
+Button Rename(const Ask &ask, int32_t id, const std::string &now, const std::string &tip, rv::SafeFunction<Command(const std::string &)> make)
 {
 	Input i;
 	i.need = Need::Text; i.question = "New name. Leave it empty for the usual one"; i.text = now;
@@ -377,7 +378,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 				if (auto o = plan->owners.find(b.station); o == plan->owners.end() || o->second != ask.company) continue;
 				int number = 1;
 				for (auto &[other, x] : plan->berths) if (other < id && x.station == b.station && x.kind == StopKind::Rail) number++;
-				Option o{id, "Station", w.Stops()->all.at(b.station).name + ", platform " + Count(number)};
+				Option o{id, "Station", rv::ItemOf(w.Stops()->all, b.station).name + ", platform " + Count(number)};
 				auto k = w.Rail()->kept.find(id);
 				o.now = k != w.Rail()->kept.end() && k->second == u.list;
 				if (k != w.Rail()->kept.end() && !o.now && w.Rail()->lists.contains(k->second)) { o.enabled = false; o.why = "It is kept for another line."; }

@@ -1,6 +1,7 @@
 // Riverfold: reading add-ons, and the catalog of everything that can be bought and built.
 #include "own.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -36,13 +37,13 @@ static std::string Trim(const std::string &s)
 	size_t a = 0, b = s.size();
 	while (a < b && Blank(s[a])) a++;
 	while (b > a && (Blank(s[b - 1]) || s[b - 1] == '\r')) b--;
-	return s.substr(a, b - a);
+	return rv::Cut(s, a, b - a);
 }
 static std::vector<std::string> Split(const std::string &s, char at)
 {
 	std::vector<std::string> out;
 	size_t from = 0;
-	for (size_t i = 0; i <= s.size(); i++) if (i == s.size() || s[i] == at) { out.push_back(Trim(s.substr(from, i - from))); from = i + 1; }
+	for (size_t i = 0; i <= s.size(); i++) if (i == s.size() || s[i] == at) { out.push_back(Trim(rv::Cut(s, from, i - from))); from = i + 1; }
 	return out;
 }
 static std::vector<std::string> WordsOf(const std::string &s)
@@ -52,7 +53,7 @@ static std::vector<std::string> WordsOf(const std::string &s)
 		while (i < s.size() && Blank(s[i])) i++;
 		size_t a = i;
 		while (i < s.size() && !Blank(s[i])) i++;
-		if (i > a) out.push_back(s.substr(a, i - a));
+		if (i > a) out.push_back(rv::Cut(s, a, i - a));
 	}
 	return out;
 }
@@ -127,13 +128,13 @@ bool ReadAddOn(const std::string &text, AddOn &out, std::vector<AddOnProblem> &p
 	bool open = false;
 	for (size_t at = text.compare(0, 3, "\xEF\xBB\xBF") ? 0 : 3; at < text.size();) {
 		const size_t end = std::min(text.find('\n', at), text.size());
-		const std::string raw = text.substr(at, end - at), line = Trim(raw);
+		const std::string raw = rv::Cut(text, at, end - at), line = Trim(raw);
 		at = end + 1;
 		if (++number > int(MOST_LINES)) { wrong("This text has too many lines."); break; }
 		if (line.empty() || line[0] == '#') continue;
 		size_t cut = 0;
 		while (cut < line.size() && !Blank(line[cut])) cut++;
-		const std::string word = Lower(line.substr(0, cut)), rest = Trim(line.substr(cut));
+		const std::string word = Lower(line.substr(0, cut)), rest = Trim(rv::Cut(line, cut));
 		if (Blank(raw[0])) {
 			if (a.blocks.empty() || !open) { wrong("This line begins with a space, but it belongs to nothing."); continue; }
 			a.blocks.back().lines.push_back({number, word, rest});
@@ -178,7 +179,7 @@ bool ReadAddOn(const std::string &text, AddOn &out, std::vector<AddOnProblem> &p
 			for (int i = 0; i < int(Good::COUNT); i++) if (kind == GOODS[i]) which = i;
 			if (which < 0) { wrong("\"" + word + (change ? " " + kind : "") + "\" is not known here."); continue; }
 			b.kind = Good(which);
-			b.key = change ? Trim(rest.substr(std::min(rest.size(), kind.size()))) : rest;
+			b.key = change ? Trim(rv::Cut(rest, std::min(rest.size(), kind.size()))) : rest;
 			open = true;
 			if (b.kind == Good::Names && change) wrong("Names cannot be changed. Make a new list.");
 			else if (change ? !GoodText(b.key, 90) : !GoodKey(b.key)) wrong(change ? "Which one is changed?" : "After \"" + word + "\" comes a key with only small letters, digits and hyphens.");
@@ -437,7 +438,7 @@ struct Form {
 			const size_t cut = list[i].find(' ');
 			int64_t n = 0;
 			if (cut == std::string::npos || !NumberOf(list[i].substr(0, cut), 1, n) || n < 1 || n > 100) return false;
-			const int c = this->CargoOf(Trim(list[i].substr(cut)));
+			const int c = this->CargoOf(Trim(rv::Cut(list[i], cut)));
 			if (c < 0 || Cargo(c) == Cargo::People || Cargo(c) == Cargo::Mail) return false;
 			into[i] = {Cargo(c), int32_t(n)};
 		}
@@ -462,7 +463,7 @@ struct Form {
 			const size_t colon = t.find(':'), arrow = t.find('>');
 			Recipe r;
 			int64_t rounds = 0;
-			if (nth > 4 || colon == std::string::npos || arrow == std::string::npos || arrow < colon || !NumberOf(Trim(t.substr(0, colon)), 1, rounds) || rounds < 1 || rounds > 1000 || !this->Flows(t.substr(colon + 1, arrow - colon - 1), r.in) || !this->Flows(t.substr(arrow + 1), r.out)) this->Wrong("Write how often in a month, what goes in and what comes out, such as: recipe 90: 1 coal + 2 iron ore > 2 steel. At most four recipes, with two kinds on each side, and no people or mail.");
+			if (nth > 4 || colon == std::string::npos || arrow == std::string::npos || arrow < colon || !NumberOf(Trim(t.substr(0, colon)), 1, rounds) || rounds < 1 || rounds > 1000 || !this->Flows(rv::Cut(t, colon + 1, arrow - colon - 1), r.in) || !this->Flows(rv::Cut(t, arrow + 1), r.out)) this->Wrong("Write how often in a month, what goes in and what comes out, such as: recipe 90: 1 coal + 2 iron ore > 2 steel. At most four recipes, with two kinds on each side, and no people or mail.");
 			else { r.rounds = int32_t(rounds); s.recipes[nth - 1] = r; }
 		}
 		if (this->Writes()) for (const PartSpec &p : s.parts) if (p.count) this->Put("part", std::string(PARTS[size_t(p.kind)]) + " " + std::to_string(p.count) + " " + std::to_string(p.width) + " " + std::to_string(p.depth) + " " + std::to_string(p.height));
@@ -633,7 +634,7 @@ std::string Catalog::Describe(Good kind, int number) const
 	Form f(const_cast<Catalog &>(*this)); // It only writes.
 	With(*this, kind, [&](const auto &things) { auto copy = things[size_t(number)]; f.Thing(copy); });
 	std::string key = o.key;
-	if (const size_t cut = key.find(':'); cut != std::string::npos) key = key.substr(cut + 1);
+	if (const size_t cut = key.find(':'); cut != std::string::npos) key = rv::Cut(key, cut + 1);
 	std::string out = std::string(WordOf(kind)) + " " + key + "\n";
 	if (kind != Good::Names) out += "\tlike " + this->from[size_t(kind)][size_t(o.like)].key + "\n";
 	if (kind == Good::Industry && this->years[size_t(number)] != std::pair<int32_t, int32_t>{0, FOREVER}) f.out += "\tyears " + std::to_string(this->years[size_t(number)].first) + (this->years[size_t(number)].second >= FOREVER ? "" : " " + std::to_string(this->years[size_t(number)].second)) + "\n";
@@ -852,8 +853,8 @@ bool ReadPreset(const std::string &text, Preset &out)
 		const std::vector<std::string> w = WordsOf(line);
 		int64_t n = 0;
 		if (p.name.empty()) {
-			if (w[0] != "preset" || !GoodText(Trim(line.substr(6)), 60)) return false;
-			p.name = Trim(line.substr(6));
+			if (w[0] != "preset" || !GoodText(Trim(rv::Cut(line, 6)), 60)) return false;
+			p.name = Trim(rv::Cut(line, 6));
 		} else if (w.size() == 3 && w[0] == "use" && GoodKey(w[1]) && NumberOf(w[2], 1, n) && n > 0 && n <= 1000000) p.items.push_back({w[1], int32_t(n), {}});
 		else if (w.size() == 2 && !p.items.empty() && GoodKey(w[0]) && NumberOf(w[1], 1, n) && std::abs(n) <= 1000000) p.items.back().chosen[w[0]] = int32_t(n);
 		else return false;

@@ -3,6 +3,7 @@
 #include "rv/walk.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <set>
 
@@ -198,7 +199,7 @@ const Unit *World::UnitOf(const Rival &r, RivalLine::Kind kind, uint32_t id) con
 /** What it could spend, with everything that the bank still lends. */
 int64_t World::FundsOf(const Rival &r) const
 {
-	const Company &me = this->economy->companies.at(r.company);
+	const Company &me = rv::ItemOf(this->economy->companies, r.company);
 	if (this->economy->settings[Setting::Unlimited] || this->Creative()) return 1000000 * K;
 	return me.cash + std::max<int64_t>(0, this->economy->MostLoan() - me.loan);
 }
@@ -236,7 +237,7 @@ double World::CatchAt(const Rival &r, Vec2 p) const
 	double sum = 0;
 	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{170, 170}, p + Vec2{170, 170})) if (b->Distance(p) < 170) sum += b->Homes() + b->Jobs();
 	const Layout &all = *this->stations->Plan();
-	for (auto &[id, b] : all.berths) if (b.kind == StopKind::Bus) if (const double far = b.Distance(p); far < 260) sum *= all.owners.at(b.station) == r.company ? 0.15 : 0.55;
+	for (auto &[id, b] : all.berths) if (b.kind == StopKind::Bus) if (const double far = b.Distance(p); far < 260) sum *= rv::ItemOf(all.owners, b.station) == r.company ? 0.15 : 0.55;
 	return sum;
 }
 
@@ -316,12 +317,12 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	/* Whoever has much debt, and lines that hardly pay for it, only takes what is sure to help. */
 	double earns = 0;
 	for (double got : learned) earns += got;
-	const Company &me = e.companies.at(r.company);
+	const Company &me = rv::ItemOf(e.companies, r.company);
 	const bool careful = !e.settings[Setting::Unlimited] && !this->Creative() && r.lines.size() > 1 && me.loan > e.MostLoan() / 2 && earns < double(AtFirst(e, me.loan)) * 0.06;
 	for (size_t k = 0; k < learned.size(); k++) learned[k] = hoped[k] > 0 ? std::clamp(learned[k] / hoped[k], 0.2, 1.0) : 1;
 	int railways = 0;
 	for (const RivalLine &l : r.lines) railways += l.kind == RivalLine::Kind::Train && !l.closing;
-	auto Middle = [&](const Party &p) { return p.type == Party::Type::Town ? this->towns->list.at(p.id).Centre() : e.industries.at(p.id).site->Middle(); };
+	auto Middle = [&](const Party &p) { return p.type == Party::Type::Town ? rv::ItemOf(this->towns->list, p.id).Centre() : rv::ItemOf(e.industries, p.id).site->Middle(); };
 	auto offer = [&](const RivalLine &line, Nature nature, double units, double metres, int64_t build, double worth = 1) {
 		if (auto a = r.avoid.find(KeyOf(line)); a != r.avoid.end() && a->second > e.clock.day) return;
 		for (const RivalLine &l : r.lines) if (l.kind == line.kind && l.cargo == line.cargo && l.from == line.from && l.to == line.to) return;
@@ -450,7 +451,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 				const double sells = SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : 0.35;
 				RivalLine l;
 				l.cargo = cargo; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Industry, other};
-				if (auto s = shore.find(other); boat && s != shore.end() && s->second == shore.at(id) && far > 1500 && far < 14000) { l.kind = RivalLine::Kind::Ship; offer(l, Nature::Skipper, left, far, (rig ? 600 : 1000) * K, worth * sells); }
+				if (auto s = shore.find(other); boat && s != shore.end() && s->second == rv::ItemOf(shore, id) && far > 1500 && far < 14000) { l.kind = RivalLine::Kind::Ship; offer(l, Nature::Skipper, left, far, (rig ? 600 : 1000) * K, worth * sells); }
 				if (rig) continue;
 				l.kind = RivalLine::Kind::Truck;
 				if (road && far > 700 && far < 4000) offer(l, Nature::Haulier, left, far, int64_t(far * 0.75 * K + 80 * K), worth * sells);
@@ -707,12 +708,12 @@ bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, 
 	const DockSpec &spec = DockOf(DOCK);
 	const Industry *works = nullptr;
 	Vec2 base;
-	if (party.type == Party::Type::Town) base = this->towns->list.at(party.id).Centre();
-	else { works = &this->economy->industries.at(party.id); base = works->site->Middle(); }
+	if (party.type == Party::Type::Town) base = rv::ItemOf(this->towns->list, party.id).Centre();
+	else { works = &rv::ItemOf(this->economy->industries, party.id); base = works->site->Middle(); }
 	const Place place = this->Here();
 	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company);
 	const Vec2 most = this->land.Reach();
-	const double last = works ? spec.reach + 100 : this->towns->list.at(party.id).Radius() + spec.reach / 2;
+	const double last = works ? spec.reach + 100 : rv::ItemOf(this->towns->list, party.id).Radius() + spec.reach / 2;
 	/* From the middle outward in all directions, until the water begins. */
 	std::vector<std::tuple<double, int, Vec2>> good;
 	for (int k = 0; k < 32; k++) {
@@ -732,7 +733,7 @@ bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, 
 			break;
 		}
 	}
-	std::sort(good.begin(), good.end(), [](const auto &a, const auto &b) { return std::get<0>(a) != std::get<0>(b) ? std::get<0>(a) < std::get<0>(b) : std::get<1>(a) < std::get<1>(b); });
+	std::sort(good.begin(), good.end(), [](const auto &a, const auto &b) { return std::get<0>(a) != std::get<0>(b) ? std::get<0>(a) < std::get<0>(b) : std::get<1>(a) < std::get<1>(b); }); // throws: no, because it is a tuple.
 	if (good.size() > 12) good.resize(12);
 	/* A works at the shore is in its own way there, or others have built. Then further along the water. */
 	if (works) {
@@ -747,7 +748,7 @@ bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, 
 			if (![&] { for (int n = 0; n < 8; n++) if (!place.Wet(p + Vec2{Cos(n * PI / 4), Sin(n * PI / 4)} * STEP)) return true; return false; }()) continue;
 			along.push_back({from, k, p});
 		}
-		std::sort(along.begin(), along.end(), [](const auto &a, const auto &b) { return std::get<0>(a) != std::get<0>(b) ? std::get<0>(a) < std::get<0>(b) : std::get<1>(a) < std::get<1>(b); });
+		std::sort(along.begin(), along.end(), [](const auto &a, const auto &b) { return std::get<0>(a) != std::get<0>(b) ? std::get<0>(a) < std::get<0>(b) : std::get<1>(a) < std::get<1>(b); }); // throws: no, because it is a tuple.
 		if (along.size() > 24) along.resize(24);
 		good.insert(good.end(), along.begin(), along.end());
 	}
@@ -755,7 +756,7 @@ bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, 
 	RivalLine l;
 	l.kind = RivalLine::Kind::Ship;
 	for (size_t i = 0; i < good.size(); i++) {
-		const Vec2 p = std::get<2>(good[i]);
+		const Vec2 p = std::get<2>(good[i]); // throws: no, because it is a tuple.
 		const Quay q = FindQuay(place, p, {}, spec.length, spec.yard, spec.depth);
 		if (!q.ok || q.depth < 20) continue;
 		if (!PlanStation(place, this->stations->Plan(), r.company, this->EndDraft(l, p, q.out), {-most.x, -most.y, most.x, most.y}, around.get()).ok) continue;
@@ -768,7 +769,7 @@ bool World::DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, 
 /** An airport beside a town: near enough for its people, with the terminal on their side. */
 bool World::FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t size, Vec2 &at, Vec2 &way) const
 {
-	const TownData &t = this->towns->list.at(party.id);
+	const TownData &t = rv::ItemOf(this->towns->list, party.id);
 	const FieldSpec &f = FieldOf(size);
 	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company);
 	const Vec2 most = this->land.Reach();
@@ -887,10 +888,10 @@ Result World::YardFor(const Rival &r, const RivalLine &l, uint32_t turn, Vec2 &a
 		const HarbourDraft d{HarbourTool::Shipyard, Mm(p.x), Mm(p.y)};
 		if (look && ++plans > 3) break;
 		const HarbourPlan plan = PlanHarbours(place, this->ships->Harbour(), r.company, d, around.get());
-		if (!plan.ok || this->ShipFor(l.cargo, std::min(l.size, plan.depth), plan.harbours->yards.at(plan.fresh).Gate(), l.at[0]) < 0) continue;
+		if (!plan.ok || this->ShipFor(l.cargo, std::min(l.size, plan.depth), rv::ItemOf(plan.harbours->yards, plan.fresh).Gate(), l.at[0]) < 0) continue;
 		if (look) { out.ok = true; return out; }
 		out = this->Act(r, BuildHarbour{d});
-		if (out.ok) { at = this->ships->Harbour()->yards.at(out.id).p; return out; }
+		if (out.ok) { at = rv::ItemOf(this->ships->Harbour()->yards, out.id).p; return out; }
 	}
 	return out;
 }
@@ -973,7 +974,7 @@ bool World::Prepare(Rival &r)
 		return true;
 	}
 	if (l.kind == RivalLine::Kind::Town || l.kind == RivalLine::Kind::Coach) {
-		const TownData &s = this->towns->list.at(l.from.id), &t = this->towns->list.at(l.to.id);
+		const TownData &s = rv::ItemOf(this->towns->list, l.from.id), &t = rv::ItemOf(this->towns->list, l.to.id);
 		const std::vector<Vec2> one = this->StopsIn(r, s, {1e7, 0}, 0, 1e9);
 		if (turn >= std::min<size_t>(one.size(), 4)) return false;
 		l.at[0] = one[turn];
@@ -992,16 +993,16 @@ bool World::Prepare(Rival &r)
 		if (!this->GateOf(s, b, turn, wish.a) || !this->GateOf(t, a, turn, wish.b)) return false;
 		if (!linked(l.at[0], wish.a, 4000) || !linked(l.at[1], wish.b, 4000)) return false;
 	} else if (l.kind == RivalLine::Kind::Truck) {
-		if (!this->BesideWorks(r, this->economy->industries.at(l.from.id), b, turn, wish.a)) return false;
+		if (!this->BesideWorks(r, rv::ItemOf(this->economy->industries, l.from.id), b, turn, wish.a)) return false;
 		if (l.to.type == Party::Type::Town) {
 			const Hit h = this->net->Nearest(b, 250, Kind::Road);
 			if (!h.edge) return false;
 			l.at[1] = this->net->GetEdge(h.edge)->path.At(h.s);
 			const Hit k = this->net->Nearest(wish.a, 5, Kind::Road);
 			if (k.edge && !WayAlong(*this->net, k, h, Kind::Road, (wish.a - l.at[1]).Length() * 1.8 + 400, false).empty()) { l.at[0] = wish.a; return true; }
-			if (!this->GateOf(this->towns->list.at(l.to.id), a, turn, wish.b)) return false;
+			if (!this->GateOf(rv::ItemOf(this->towns->list, l.to.id), a, turn, wish.b)) return false;
 		} else {
-			if (!this->BesideWorks(r, this->economy->industries.at(l.to.id), a, turn, wish.b)) return false;
+			if (!this->BesideWorks(r, rv::ItemOf(this->economy->industries, l.to.id), a, turn, wish.b)) return false;
 			l.at[1] = wish.b;
 		}
 		l.at[0] = wish.a;
@@ -1085,7 +1086,7 @@ Result World::NearRoad(const Rival &r, Vec2 p, double least, double most, uint32
 			const Vec2 q = at + e->path.Direction(s).Left() * side;
 			if (const Vec2 middle = at + (q - at) * 3; this->towns->buildings.At(middle, 7)) continue;
 			out = this->Act(r, BuildRoads{{tram ? RoadTool::TramYard : RoadTool::Yard, Mm(q.x), Mm(q.y), Rule::Auto}});
-			if (out.ok) { at = this->traffic->Plan()->yards.at(out.id).p.XY() + this->traffic->Plan()->yards.at(out.id).in * 8; break; }
+			if (out.ok) { at = rv::ItemOf(this->traffic->Plan()->yards, out.id).p.XY() + rv::ItemOf(this->traffic->Plan()->yards, out.id).in * 8; break; }
 		}
 		if (out.ok) return out;
 	}
@@ -1215,7 +1216,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	for (const Party &p : {l.from, l.to}) if (p.type == Party::Type::Industry && !this->economy->industries.contains(p.id)) { close(); return; }
 	if (l.vehicles.empty()) { if (!this->BuyFor(r, l) && day - l.bought > YEAR) close(); return; }
 	int64_t won = 0, room = 0, paid_in = 0; // And what it won in the prices of the first year, as the models have them.
-	const int64_t cash = AtFirst(*this->economy, this->economy->companies.at(r.company).cash);
+	const int64_t cash = AtFirst(*this->economy, rv::ItemOf(this->economy->companies, r.company).cash);
 	int stuck = 0, whole = 0;
 	bool brings = false; // A ship on its way with cargo: its money comes at the end of a long journey, so the line is not judged before.
 	for (uint32_t id : l.vehicles) {
@@ -1286,7 +1287,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 /** Money, new models and the headquarters. */
 void World::KeepHouse(Rival &r)
 {
-	const Company &me = this->economy->companies.at(r.company);
+	const Company &me = rv::ItemOf(this->economy->companies, r.company);
 	auto now = [&](int64_t cents) { return MulDiv(cents, this->economy->costs_index, 1000000); };
 	if (me.loan > 0 && me.cash > me.loan / 3 + now(2500 * K)) this->Act(r, EconomyCommand{Repay{std::min(me.loan, (me.cash - now(2000 * K)) / tune::LOAN_STEP * tune::LOAN_STEP)}});
 	if (me.cash < 0) this->Act(r, EconomyCommand{Borrow{0}});
@@ -1320,7 +1321,7 @@ void World::KeepHouse(Rival &r)
 void World::TakeOver(Rival &r)
 {
 	using Stage = Rival::Stage;
-	const Company &me = this->economy->companies.at(r.company);
+	const Company &me = rv::ItemOf(this->economy->companies, r.company);
 	for (auto &[id, o] : this->rivals.all) {
 		auto c = this->economy->companies.find(id);
 		if (id == r.company || c == this->economy->companies.end() || !c->second.for_sale || !c->second.computer) continue;
@@ -1420,7 +1421,7 @@ void World::Think(Rival &r)
 			/* The best places for its stops are often nearer to each other than it thought. */
 			if (l.kind == RivalLine::Kind::Town) if (const int m = BestRoad(l.cargo, YearOf(*this->economy)); m >= 0) {
 				const RoadModel &bus = RoadModels()[size_t(m)];
-				const double people = this->towns->list.contains(l.from.id) ? this->towns->list.at(l.from.id).people : 0;
+				const double people = this->towns->list.contains(l.from.id) ? rv::ItemOf(this->towns->list, l.from.id).people : 0;
 				const Outlook real = OutlookOf(l.kind, l.cargo, std::min(250.0, people * 0.05), (l.at[0] - l.at[1]).Length(), RoomFor(bus, l.cargo), bus.kmh, double(bus.running), PayOf(*this->economy));
 				l.income = std::min(l.income, int64_t(std::max(real.profit, 0.0)));
 			}
@@ -1439,7 +1440,7 @@ void World::Think(Rival &r)
 			return;
 		}
 		case Stage::Saves: {
-			const Company &me = this->economy->companies.at(r.company);
+			const Company &me = rv::ItemOf(this->economy->companies, r.company);
 			if (me.cash < r.price && !this->economy->settings[Setting::Unlimited] && !this->Creative()) {
 				const int64_t need = (r.price - me.cash + tune::LOAN_STEP - 1) / tune::LOAN_STEP * tune::LOAN_STEP;
 				if (!this->Act(r, EconomyCommand{Borrow{std::min(need, (this->economy->MostLoan() - me.loan) / tune::LOAN_STEP * tune::LOAN_STEP)}}).ok || me.cash < r.price) { if (++r.tries > 30) this->GiveUp(r, YEAR / 2); r.next += 300; return; }
@@ -1470,7 +1471,7 @@ void World::Think(Rival &r)
 			}
 			if (!done.ok) { if (whole || ++r.tries > 3) this->GiveUp(r, YEAR); return; }
 			l.stops[n] = done.id;
-			if (n == 1 && l.cargo != Cargo::People) if (const Station &s = this->stations->all.at(done.id); s.looked && !(s.accepts >> int(l.cargo) & 1)) { this->GiveUp(r, 3 * YEAR); return; }
+			if (n == 1 && l.cargo != Cargo::People) if (const Station &s = rv::ItemOf(this->stations->all, done.id); s.looked && !(s.accepts >> int(l.cargo) & 1)) { this->GiveUp(r, 3 * YEAR); return; }
 			r.tries = 0;
 			if (rail) l.at[n] = l.at[n] + r.ways[n] * (PLATFORM / 2);
 			r.stage = n == 0 ? Stage::Second : rail ? Stage::Lays : Stage::Shed;
@@ -1552,7 +1553,7 @@ void World::Think(Rival &r)
 		case Stage::Tears: {
 			/* Vehicles of a plan that failed halfway. */
 			if (!l.vehicles.empty()) { l.closing = true; this->LookAfter(r, l); if (!l.vehicles.empty()) return; }
-			if (this->economy->companies.at(r.company).cash < 100 * K && this->FundsOf(r) < 1000000 * K) { this->Act(r, EconomyCommand{Borrow{tune::LOAN_STEP}}); if (++r.part < 40) { r.next += 400; return; } }
+			if (rv::ItemOf(this->economy->companies, r.company).cash < 100 * K && this->FundsOf(r) < 1000000 * K) { this->Act(r, EconomyCommand{Borrow{tune::LOAN_STEP}}); if (++r.part < 40) { r.next += 400; return; } }
 			auto away = [&](Vec2 p) { return this->Act(r, Remove{Mm(p.x), Mm(p.y)}).ok; };
 			auto mine = [&](Vec2 p) { const Target t = FindTarget(*this->net, *this->houses, p, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company).get()); return !t.building && t.house < 0 && this->OwnerOf(t) == r.company; };
 			/* After some tries it leaves something that cannot go, and does the rest. */
@@ -1712,7 +1713,7 @@ void World::StepRivals()
 			for (uint32_t k = 0; k < uint32_t(Nature::COUNT); k++) if (const Nature n = Nature((first + k) % uint32_t(Nature::COUNT)); have[size_t(n)] < have[size_t(r.nature)]) r.nature = n;
 		}
 		static const char *names[] = {" City Buses", " Coaches", " Haulage", " Railway", " Shipping", " Airways"};
-		const std::string last = c.manager.substr(c.manager.rfind(' ') + 1);
+		const std::string last = rv::Cut(c.manager, c.manager.rfind(' ') + 1);
 		this->Act(r, EconomyCommand{NameCompany{last + names[size_t(r.nature)], ""}});
 		all.all[id] = r;
 		/* One that a player wrote, and that has no company yet. */

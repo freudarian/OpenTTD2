@@ -2,6 +2,7 @@
 #include "rvui/keys.h"
 #include "rvui/game.h"
 #include "rvui/vehicles.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <sstream>
 
@@ -159,10 +160,10 @@ Chord ChordFrom(const std::string &code)
 	Chord c;
 	size_t at = 0;
 	for (size_t plus; (plus = code.find('+', at)) != std::string::npos; at = plus + 1) {
-		const std::string part = code.substr(at, plus - at);
+		const std::string part = rv::Cut(code, at, plus - at);
 		if (part == "Ctrl") c.ctrl = true; else if (part == "Shift") c.shift = true; else if (part == "Alt") c.alt = true; else return {};
 	}
-	c.key = code.substr(at);
+	c.key = rv::Cut(code, at);
 	if (!IsKey(c.key)) return {};
 	if (Helps(c.key)) c.ctrl = c.shift = c.alt = false;
 	return c;
@@ -234,10 +235,10 @@ void ReadKeys(Taste &taste, const std::string &text)
 		while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
 		const size_t is = line.find(" = ");
 		if (is == std::string::npos) continue;
-		const std::string word = line.substr(0, is), rest = line.substr(is + 3);
+		const std::string word = line.substr(0, is), rest = rv::Cut(line, is + 3);
 		const size_t gap = rest.find(' ');
 		if (std::none_of(std::begin(DEEDS), std::end(DEEDS), [&](const DeedSpec &d) { return word == d.word; })) continue;
-		taste.keys[word] = {CodeOf(ChordFrom(rest.substr(0, gap))), gap == std::string::npos ? "" : CodeOf(ChordFrom(rest.substr(gap + 1)))};
+		taste.keys[word] = {CodeOf(ChordFrom(rest.substr(0, gap))), gap == std::string::npos ? "" : CodeOf(ChordFrom(rv::Cut(rest, gap + 1)))};
 	}
 }
 

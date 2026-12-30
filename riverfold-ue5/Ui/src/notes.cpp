@@ -3,6 +3,7 @@
 #include "firm.h"
 #include "garage.h"
 #include "rv/survey.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -57,7 +58,7 @@ static bool Needs(const World &w, Kind kind, const Unit &u, AdviceKind what)
 		case AdviceKind::ShortPlatform: return kind == Kind::Train && u.state == TrainState::AtStation && u.caller.windows > 1;
 		case AdviceKind::ShortRunway: {
 			if (kind != Kind::Plane) return false;
-			const int32_t runway = PlaneModels().at(static_cast<const Plane &>(u).model).runway;
+			const int32_t runway = rv::ItemOf(PlaneModels(), static_cast<const Plane &>(u).model).runway;
 			const auto list = w.Air()->lists.find(u.list);
 			if (!runway || list == w.Air()->lists.end()) return false;
 			const Layout &layout = *w.Stops()->Plan();

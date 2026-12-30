@@ -1,5 +1,6 @@
 // Riverfold: canals, locks and aqueducts. The rules say where they are and how high the water stands. The game draws the water itself.
 #pragma once
+#include "rvart/safe.h"
 #include "line.h"
 #include <array>
 
@@ -8,9 +9,9 @@ namespace rv::art {
 constexpr double CANAL_HALF = 10, CANAL_DEEP = 4, CANAL_BANK = .6, CANAL_FLAT = 14; ///< Metres: from the middle to the edge of the water, its depth, the ground above the water, and how far that is flat.
 
 struct CanalArt {
-	std::function<Frame(double s)> along; ///< The middle, at the water: x forward and y to the left.
+	SafeFunction<Frame(double s)> along; ///< The middle, at the water: x forward and y to the left.
 	double from = 0, to = 100;            ///< Without the parts in locks, on aqueducts and in natural water.
-	std::function<double(double x, double y)> ground; ///< Trees stand on it, 15 to 19 m from the middle. Empty: no trees.
+	SafeFunction<double(double x, double y)> ground; ///< Trees stand on it, 15 to 19 m from the middle. Empty: no trees.
 	uint64_t seed = 0;                    ///< Take it from the place of its first point, so that it always looks the same.
 	double busy = .5;                     ///< 0: far from everything. 1: in a town, with lamps and benches.
 };
@@ -46,10 +47,10 @@ constexpr double AQUEDUCT_HALF = 11.5, AQUEDUCT_DEEP = 5; ///< From the middle t
 
 struct AqueductArt {
 	enum class Style : uint8_t { Stone, Iron, Steel, Concrete, End } style = Style::Stone;
-	std::function<Frame(double s)> along; ///< As for a canal.
+	SafeFunction<Frame(double s)> along; ///< As for a canal.
 	double from = 0, to = 100;
-	std::function<double(double x, double y)> ground;
-	std::function<bool(double s)> free;   ///< Whether a pillar can stand there. Empty when there is nothing below.
+	SafeFunction<double(double x, double y)> ground;
+	SafeFunction<bool(double s)> free;   ///< Whether a pillar can stand there. Empty when there is nothing below.
 };
 BridgeLook BuildAqueduct(const AqueductArt &aqueduct);
 

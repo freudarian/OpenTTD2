@@ -1,6 +1,7 @@
 // Riverfold: trains, signals, depots and waypoints in the world.
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include "rv/safe.h"
 
 namespace rv {
 
@@ -28,7 +29,7 @@ std::string World::InUse(const Edge &e, bool gone) const
 		return this->traffic->Holds(e.id) ? "A vehicle is on this road. Try again when it has passed." : "";
 	}
 	if (gone && this->railway && HoldsRails(*this->railway->Plan(), *this->net, e.id)) return "There is a depot or a waypoint here. Remove that first.";
-	if (this->railway) if (const uint32_t id = this->railway->Holder(e.id)) return this->railway->trains.at(id).name + " is on this track, or on its way there. Try again when the train has passed.";
+	if (this->railway) if (const uint32_t id = this->railway->Holder(e.id)) return rv::ItemOf(this->railway->trains, id).name + " is on this track, or on its way there. Try again when the train has passed.";
 	return this->TrainOn(e.id) ? "A train is on this track, or on its way there. Try again when it has passed." : "";
 }
 
@@ -36,7 +37,7 @@ std::string World::InUse(const Edge &e, bool gone) const
 void World::FreeGround(const std::vector<Corridor> &gone, std::vector<LandChange> &log)
 {
 	std::vector<int> tiles;
-	Vec2 low = gone.at(0).line.at(0).XY(), high = low;
+	Vec2 low = rv::ItemOf(rv::ItemOf(gone, 0).line, 0).XY(), high = low;
 	for (const Corridor &c : gone) {
 		for (int tile : Terrain::TilesAround(c)) tiles.push_back(tile);
 		for (Vec3 q : c.line) { low = {std::min(low.x, q.x), std::min(low.y, q.y)}; high = {std::max(high.x, q.x), std::max(high.y, q.y)}; }
@@ -59,7 +60,7 @@ void World::Bare(Past &p, const std::vector<Corridor> &pads, bool trees)
 	for (const Corridor &pad : pads) {
 		std::vector<Vec2> line;
 		for (Vec3 q : pad.line) line.push_back(q.XY());
-		if (trees) { this->Displease(p, line.at(0), -this->woods->CountAlong(line, pad.half_width + 3), 150); this->woods->ClearAlong(line, pad.half_width + 3); }
+		if (trees) { this->Displease(p, rv::ItemOf(line, 0), -this->woods->CountAlong(line, pad.half_width + 3), 150); this->woods->ClearAlong(line, pad.half_width + 3); }
 		this->scars.MarkAlong(line, pad.half_width + 4, this->woods->month);
 	}
 	this->woods->Log(nullptr);

@@ -1,6 +1,7 @@
 // Riverfold: the editor of scenarios: the story, its goals and pages, and the moment when it begins.
 #include "firm.h"
 #include "rvui/game.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 
@@ -17,8 +18,8 @@ static_assert(std::size(WHENS) == size_t(StoryPage::When::COUNT));
 
 /* ---------------------------------------------------------------- Pieces */
 
-using Tell = std::function<rv::Command(const Given &)>;
-static std::function<Act(const Given &)> Sending(Tell make) { return [make](const Given &g) { Act a; a.commands = {make(g)}; return a; }; }
+using Tell = rv::SafeFunction<rv::Command(const Given &)>;
+static rv::SafeFunction<Act(const Given &)> Sending(Tell make) { return [make](const Given &g) { Act a; a.commands = {make(g)}; return a; }; }
 
 /** A field that shows what is in it. */
 static Button Write(int32_t id, const char *icon, const std::string &empty, const std::string &now, std::string tip, Tell make)

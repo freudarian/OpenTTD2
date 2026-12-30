@@ -1,10 +1,11 @@
 // Riverfold: what lies in the yards of industries, animals, and crops on the fields.
 #include "kit.h"
 #include "rvart/industry.h"
+#include "rvart/safe.h"
 
 namespace rv::art {
 
-void Loft(Shape &s, const std::vector<LoftCut> &cut, int sides, const std::function<Paint(V3)> &paint)
+void Loft(Shape &s, const std::vector<LoftCut> &cut, int sides, const SafeFunction<Paint(V3)> &paint)
 {
 	constexpr int STEPS = 9;
 	const int n = static_cast<int>(cut.size()), rows = (n - 1) * STEPS;

@@ -1,5 +1,6 @@
 // Riverfold: what stands along the water, and small boats that make their rounds. See shore.h.
 #include "rvart/shore.h"
+#include "rvart/safe.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -201,7 +202,7 @@ std::vector<Placement> BuildBank(const BankArt &bank) { return Bank(bank).Run();
 
 /* ---- The strip where land and water meet. ---- */
 
-ShoreStrip BuildShoreStrip(const BankArt &bank, const std::function<bool(double x, double y)> &there)
+ShoreStrip BuildShoreStrip(const BankArt &bank, const SafeFunction<bool(double x, double y)> &there)
 {
 	ShoreStrip out;
 	if (!bank.along || bank.length < 4) return out;
@@ -365,7 +366,7 @@ void PoseBoats(std::span<const Course> all, const LifeView &v, double wind, List
 	}
 }
 
-void PoseFish(V3 middle, double radius, const std::function<bool(double x, double y)> &free, uint64_t seed, const LifeView &v, List &out)
+void PoseFish(V3 middle, double radius, const SafeFunction<bool(double x, double y)> &free, uint64_t seed, const LifeView &v, List &out)
 {
 	constexpr double EACH = 9, AIR = .95;
 	const double u = v.seconds + static_cast<double>(seed % 89) / 10, n = std::floor(u / EACH), q = u - n * EACH;

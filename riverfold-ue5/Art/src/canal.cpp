@@ -1,5 +1,6 @@
 // Riverfold: rules for canals, locks and aqueducts.
 #include "rvart/canal.h"
+#include "rvart/safe.h"
 #include "kit.h"
 #include <algorithm>
 
@@ -33,7 +34,7 @@ Frame Upright(const Frame &f)
 }
 
 /** Edge of a line at `off` from its middle, `k` 1 on the left and -1 on the right. x points away from the middle. */
-Frame Bank(const std::function<Frame(double)> &along, double s0, double s1, double off, double k)
+Frame Bank(const SafeFunction<Frame(double)> &along, double s0, double s1, double off, double k)
 {
 	const V3 a = along(s0).At({0, k * off, 0}), b = along(s1).At({0, k * off, 0});
 	return k > 0 ? Side(b, a) : Side(a, b);
@@ -331,7 +332,7 @@ namespace {
 const Paint LAND = Made(Surface::Plain, 0x86A552, .95), WATER = Made(Surface::Glass, 0x35737A, .06);
 
 /** Land with holes where `height` is below -900. */
-void DrawLand(Shape &body, const std::function<double(double, double)> &height, double x0, double x1, double y0, double y1, double cell)
+void DrawLand(Shape &body, const SafeFunction<double(double, double)> &height, double x0, double x1, double y0, double y1, double cell)
 {
 	Random r(3);
 	for (double x = x0; x < x1 - .01; x += cell) for (double y = y0; y < y1 - .01; y += cell) {

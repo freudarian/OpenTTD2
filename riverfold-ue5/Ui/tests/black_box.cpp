@@ -37,7 +37,12 @@ static void TestLines()
 	long_one.lines.assign(400, "a long line of a story");
 	c.what = ScriptCommand{long_one};
 	Check(LineOf(c).size() < 1300 && Has(LineOf(c), " bytes") && !CommandOf(LineOf(c)), "a long one is cut off", double(LineOf(c).size()));
-	Check(WithoutUser("C:\\Users\\Ann Lee\\Game\\a.cpp, C:\\Users\\Bo\\b") == "C:\\Users\\...\\Game\\a.cpp, C:\\Users\\...\\b" && WithoutUser("/home/ann/x") == "/home/.../x" && WithoutUser("C:\\Users\\Ann") == "C:\\Users\\...", "without the name of the player");
+	auto gone = [](const std::string &from, const std::string &to) { if (WithoutPaths(from) != to) std::printf("     \"%s\" became \"%s\"\n", from.c_str(), WithoutPaths(from).c_str()); return WithoutPaths(from) == to; };
+	Check(gone("C:\\Users\\Ann Lee\\Game\\a.cpp, D:\\Users\\Bo\\b", "......") && gone("/home/ann/x", "...") && gone("at C:\\Users\\Ann\nnext", "at ...\nnext"), "no path of the computer");
+	Check(gone("c:\\users\\ann\\x", "...") && gone("c:/users/ann/x", "...") && gone("\\\\server\\ann\\x", "...") && gone("\"/Users/ann/x\" is gone", "\"...\" is gone"), "written in another way");
+	Check(gone("C:\\Users\\Ann\\OneDrive - employer\\Riverfold\\Saved\\a.sav", "...\\Riverfold\\Saved\\a.sav") && gone("../../../RIVERFOLD/Content/a", ".../RIVERFOLD/Content/a") && gone("[D:\\build\\UE5\\Engine\\Source\\a.cpp:120]", "[...\\Engine\\Source\\a.cpp:120]"), "the folder of the game and of the engine stays");
+	Check(gone("C:\\Riverfold fan\\x", "...") && gone("D:\\Riverfold\\a, C:\\Users\\Ann\\b", "...\\Riverfold\\a, ..."), "a name that is like it does not");
+	Check(gone("12 km/h, 3 / 4, and/or, https://example.org/a, C: and 10:/5", "12 km/h, 3 / 4, and/or, https://example.org/a, C: and 10:/5"), "other texts stay as they are");
 }
 
 static void TestBox()

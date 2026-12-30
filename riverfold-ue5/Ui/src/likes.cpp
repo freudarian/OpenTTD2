@@ -1,6 +1,7 @@
 // Riverfold: what the player likes about orders, the mouse, texts and windows.
 #include "rvui/likes.h"
 #include "rvui/vehicles.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <sstream>
 
@@ -51,7 +52,7 @@ std::string CleanSign(const std::string &text)
 		for (size_t k = 1; k < many; k++) if ((uint8_t(text[i + k]) & 0xC0) != 0x80) return "";
 		if (c <= ' ' || c == 127 || (c >= '0' && c <= '9') || c == '-' || c == ',') { if (c == ' ') { i++; continue; } return ""; }
 		if (++letters > 4) return "";
-		out += text.substr(i, many); i += many;
+		out += rv::Cut(text, i, many); i += many;
 	}
 	return out;
 }
@@ -170,7 +171,7 @@ void ReadLikes(Taste &t, const std::string &text)
 		while (!line.empty() && line.back() == '\r') line.pop_back();
 		const size_t is = line.find(" = ");
 		if (is == std::string::npos) continue;
-		const std::string word = line.substr(0, is), rest = line.substr(is + 3);
+		const std::string word = line.substr(0, is), rest = rv::Cut(line, is + 3);
 		if (word == "sign") { if (const std::string clean = CleanSign(rest); !clean.empty()) t.style.sign = clean; continue; }
 		std::istringstream in(rest);
 		if (word == "songs") {

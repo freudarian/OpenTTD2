@@ -6,6 +6,7 @@
 #include "rv/airfield.h"
 #include "rv/harbour.h"
 #include "rv/walk.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -227,7 +228,7 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 		Preview p;
 		p.what = what;
 		for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
-		if (plan.fresh) p.marks.push_back(Spot(plan.streets->yards.at(plan.fresh).p, "Depot", Tone::Good));
+		if (plan.fresh) p.marks.push_back(Spot(rv::ItemOf(plan.streets->yards, plan.fresh).p, "Depot", Tone::Good));
 		Finish(g, p, plan.cost + more, false);
 		p.commands = std::move(commands);
 		return p;

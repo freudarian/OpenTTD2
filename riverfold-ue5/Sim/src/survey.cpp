@@ -2,6 +2,7 @@
 #include "rv/survey.h"
 #include "rv/forecast.h"
 #include "rv/roadwork.h"
+#include "rv/safe.h"
 #include <cstdarg>
 #include <cstdio>
 #include <set>
@@ -49,7 +50,7 @@ int64_t RemovalPrice(const World &world, Vec2 p, uint8_t company, std::string &p
 		return e.Cost(std::llround(edge.Length()) * 5000);
 	}
 	if (t.wall) {
-		const Wall &w = *around->lands->walls.at(t.wall);
+		const Wall &w = *rv::ItemOf(around->lands->walls, t.wall);
 		if (w.company && w.company != company) { problem = "This belongs to " + CompanyName(e, w.company) + "."; return 0; }
 		double metres = 0;
 		for (size_t i = 1; i < w.line.size(); i++) metres += (w.line[i] - w.line[i - 1]).Length();
@@ -92,7 +93,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 		if (b.kept) add(About::Rule, "Protected: the town leaves it alone");
 	} else if (station) {
 		auto s = world.Stops()->all.find(station);
-		owner = layout.owners.at(station);
+		owner = rv::ItemOf(layout.owners, station);
 		add(About::Thing, s == world.Stops()->all.end() ? "A station" : s->second.name);
 	} else if (works) {
 		add(About::Thing, works->name);
@@ -101,7 +102,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 		if (t.depot) if (auto d = around->rails->depots.find(t.depot); d != around->rails->depots.end()) { owner = d->second.company; add(About::Thing, d->second.name); }
 		if (t.yard) if (auto y = around->streets->yards.find(t.yard); y != around->streets->yards.end()) { owner = y->second.company; add(About::Thing, y->second.name); }
 	} else if (t.harbour) add(About::Thing, "A shipyard or a buoy");
-	else if (t.wall) { const Wall &w = *around->lands->walls.at(t.wall); owner = w.company; add(About::Thing, w.steps ? "Steps" : "A wall"); }
+	else if (t.wall) { const Wall &w = *rv::ItemOf(around->lands->walls, t.wall); owner = w.company; add(About::Thing, w.steps ? "Steps" : "A wall"); }
 	else if (t.edge) {
 		const Edge &edge = *net->GetEdge(t.edge);
 		const double s = net->Nearest(p, 40, edge.kind, true).edge == edge.id ? net->Nearest(p, 40, edge.kind, true).s : NearestOf(edge, p).s;
@@ -202,7 +203,7 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 	/* Houses that somebody reaches: each stop marks the squares of 32 m around it. */
 	std::map<std::pair<int, int>, uint8_t> reached;
 	if (view == MapView::Service) for (auto &[id, b] : layout.berths) {
-		const uint8_t who = layout.owners.at(b.station) == company ? 2 : 1;
+		const uint8_t who = rv::ItemOf(layout.owners, b.station) == company ? 2 : 1;
 		const double r = ReachOf(b);
 		Vec2 a = b.line[0], c = a;
 		for (Vec2 q : b.line) { a = {std::min(a.x, q.x), std::min(a.y, q.y)}; c = {std::max(c.x, q.x), std::max(c.y, q.y)}; }
@@ -256,7 +257,7 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 		}
 	}
 	for (auto &[id, b] : layout.berths) {
-		const uint32_t colour = owners ? of(layout.owners.at(b.station)) : INK_STOP;
+		const uint32_t colour = owners ? of(rv::ItemOf(layout.owners, b.station)) : INK_STOP;
 		for (Vec2 q : b.line) dot(q, std::max(3.0, metre), colour);
 	}
 	return out;

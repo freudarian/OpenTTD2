@@ -10,6 +10,7 @@
 #include "rv/language.h"
 #include "rv/paper.h"
 #include "rvui/sheet.h"
+#include "rv/safe.h"
 #include <deque>
 #include <optional>
 
@@ -31,7 +32,7 @@ public:
 		bool sign = false;                     ///< "Paused" or "Saving": it stands still, and in front of the news.
 	};
 	/** How wide a text will be. */
-	using Measure = std::function<double(const std::string &text)>;
+	using Measure = rv::SafeFunction<double(const std::string &text)>;
 
 	static constexpr size_t MOST = 12;         ///< So many wait. When there is more, the oldest are only in the list of the past.
 	static constexpr double GAP = 48, SPEED = 95, STANDS = 7; ///< Units between two lines, units in a second, and seconds that a line stands when nothing may run.

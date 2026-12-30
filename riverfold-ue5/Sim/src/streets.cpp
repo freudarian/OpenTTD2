@@ -1,6 +1,7 @@
 // Riverfold: lanes and turns, as they follow from the roads, and what is built beside roads.
 #include "rv/ring.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -369,7 +370,7 @@ struct StreetBuilder {
 		bool own = false, other = false;
 		for (uint32_t id : this->lanes.net->GetNode(node)->edges) { const uint8_t owner = this->lanes.Get(id).owner; own |= owner == this->company; other |= owner && owner != this->company; }
 		if (other && !own) return this->FailHere("This crossing belongs to another company.");
-		const Rule old = this->now->rules.contains(node) ? this->now->rules.at(node) : Rule::Auto;
+		const Rule old = this->now->rules.contains(node) ? rv::ItemOf(this->now->rules, node) : Rule::Auto;
 		if (this->draft.rule >= Rule::COUNT || old == this->draft.rule) return this->FailHere("This crossing has that rule already.");
 		if (this->draft.rule == Rule::Auto) this->now->rules.erase(node); else this->now->rules[node] = this->draft.rule;
 		this->plan.fresh = node;
@@ -430,7 +431,7 @@ StreetsPtr FollowSplit(const StreetsPtr &streets, const Network &after, const st
 	/* @param room Metres that must stay free of crossings. */
 	auto follow = [&](uint32_t &edge, double &s, double room) {
 		double at = 0;
-		for (uint32_t part : split.at(edge)) {
+		for (uint32_t part : rv::ItemOf(split, edge)) {
 			const Edge &e = *after.GetEdge(part);
 			if (s <= at + e.Length() + 0.001) {
 				s = std::clamp(s - at, 0.0, e.Length());
@@ -441,8 +442,8 @@ StreetsPtr FollowSplit(const StreetsPtr &streets, const Network &after, const st
 		}
 		return false;
 	};
-	for (auto &[id, y] : streets->yards) if (split.contains(y.edge)) { Yard &n = change().yards.at(id); if (!follow(n.edge, n.s, YARD_CLEAR - 1)) return nullptr; }
-	for (auto &[id, w] : streets->points) if (split.contains(w.edge)) { RoadPoint &n = change().points.at(id); follow(n.edge, n.s, 0); if (split.contains(n.edge)) return nullptr; }
+	for (auto &[id, y] : streets->yards) if (split.contains(y.edge)) { Yard &n = rv::ItemOf(change().yards, id); if (!follow(n.edge, n.s, YARD_CLEAR - 1)) return nullptr; }
+	for (auto &[id, w] : streets->points) if (split.contains(w.edge)) { RoadPoint &n = rv::ItemOf(change().points, id); follow(n.edge, n.s, 0); if (split.contains(n.edge)) return nullptr; }
 	for (auto &[edge, until] : streets->works) if (auto parts = split.find(edge); parts != split.end()) { Streets &n = change(); n.works.erase(edge); for (uint32_t p : parts->second) n.works[p] = until; }
 	/* A crossing that is widened from the other end of a road. */
 	for (auto &[id, y] : now ? now->yards : streets->yards) if (const Edge *e = after.GetEdge(y.edge); !e || y.s < e->cut_a + YARD_WIDE / 2 || y.s > e->Length() - e->cut_b - YARD_WIDE / 2) return nullptr;

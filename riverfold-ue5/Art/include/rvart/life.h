@@ -1,6 +1,7 @@
 // Riverfold: people and animals near the camera. Only a picture: nothing in the game may depend on it.
 // Everything follows from the time and a seed. So nothing is remembered between two frames, and each place can come and go with the camera.
 #pragma once
+#include "rvart/safe.h"
 #include "industry.h"
 
 namespace rv::art {
@@ -13,13 +14,13 @@ struct LifeView {
 	double rain = 0;      ///< rv::Weather, 0 to 1. Umbrellas go up from .25 on.
 	int year = 1950;
 	/** How many people are outside at a time, 0 to 1. It is asked for the moment when somebody leaves home, so nobody vanishes in the street. Without it always 1. */
-	std::function<double(double seconds)> busy;
+	SafeFunction<double(double seconds)> busy;
 };
 
 /* ---- People who walk. ---- */
 
 struct Pavement {
-	std::function<Frame(double s)> along; ///< As StopArt::along: the edge of the asphalt, at the height of the pavement. x away from the road. y may point to either end: where they look follows from the places. For a path its middle.
+	SafeFunction<Frame(double s)> along; ///< As StopArt::along: the edge of the asphalt, at the height of the pavement. x away from the road. y may point to either end: where they look follows from the places. For a path its middle.
 	double length = 0;
 	double from = .9, to = 2.0;           ///< Where people walk: metres from that edge.
 	struct Door { double s, x; };         ///< x: .3 m behind the door. People come out and go in there.
@@ -34,8 +35,8 @@ void PoseCyclists(const Pavement &path, const LifeView &view, std::vector<Placem
 struct Gathering {
 	V3 middle;
 	double radius = 8;
-	std::function<double(double x, double y)> ground; ///< Height on the map. Without it all is level.
-	std::function<bool(double x, double y)> free;     ///< False where a fountain or a tree stands.
+	SafeFunction<double(double x, double y)> ground; ///< Height on the map. Without it all is level.
+	SafeFunction<bool(double x, double y)> free;     ///< False where a fountain or a tree stands.
 	int people = 8;
 	uint64_t seed = 0;
 };
@@ -55,8 +56,8 @@ struct Herd {
 	int count = 4;
 	uint64_t seed = 0;
 	LifeLand land = LifeLand::Mild;
-	std::function<double(double x, double y)> ground; ///< As above.
-	std::function<bool(double x, double y)> free;     ///< False where they can't stand.
+	SafeFunction<double(double x, double y)> ground; ///< As above.
+	SafeFunction<bool(double x, double y)> free;     ///< False where they can't stand.
 };
 void PoseAnimals(const Herd &herd, const LifeView &view, std::vector<Placement> &out);
 

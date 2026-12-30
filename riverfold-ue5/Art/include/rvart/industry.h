@@ -1,5 +1,6 @@
 // Riverfold: industries put together from pieces. Only how they look: the rules say which part stands where, and how busy it is.
 #pragma once
+#include "rvart/safe.h"
 #include "street.h"
 
 namespace rv::art {
@@ -78,7 +79,7 @@ struct WorksArt {
 	Clime clime = Clime::Mild; ///< Of the map: logs and dark wooden roofs in the north, and pale blocks with flat or round roofs in the dry south.
 	bool dry = true;          ///< Only for Hot: false where jungle grows. Then boards and thatch.
 	bool varied = false;      ///< Every industry gets its own shapes, colours and small things. The game should set it.
-	std::function<double(double x, double y)> ground; ///< Height of the land in the world, for the small things. Empty: as high as the nearest part.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land in the world, for the small things. Empty: as high as the nearest part.
 };
 
 /* ---- What comes out. ---- */
@@ -124,7 +125,7 @@ struct FieldArt {
 	Crop crop = Crop::Green;
 	Grow grow = Grow::Grain; ///< See GrowOf.
 	uint64_t seed = 0;
-	std::function<double(double x, double y)> ground; ///< Height of the land. Empty when it is flat.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land. Empty when it is flat.
 };
 std::vector<Placement> BuildField(const FieldArt &field);
 /** Hedges and trees around a field. They stay when the crop changes. */

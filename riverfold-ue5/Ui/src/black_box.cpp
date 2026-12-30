@@ -1,6 +1,8 @@
 // Riverfold: the file that stays when the game stops. See rvui/black_box.h.
 #include "rvui/black_box.h"
 #include "rvui/game.h"
+#include "rv/paths.h"
+#include "rv/safe.h"
 #include "firm.h"
 #include <algorithm>
 #include <chrono>
@@ -25,7 +27,7 @@ template <class T> std::string KindOf()
 	const std::string from = "T = ";
 	size_t at = all.find(from) + from.size(), end = all.find_first_of(";]", at);
 #endif
-	std::string name = all.substr(at, end - at);
+	std::string name = rv::Cut(all, at, end - at);
 	if (const size_t colon = name.rfind(':'); colon != std::string::npos) name.erase(0, colon + 1);
 	return name;
 }
@@ -46,7 +48,6 @@ std::string Moment(int64_t seconds)
 	std::snprintf(text, sizeof text, "%04d-%02u-%02u %02d-%02d-%02d", int(d.year()), unsigned(d.month()), unsigned(d.day()), int(s / 3600), int(s / 60 % 60), int(s % 60));
 	return text;
 }
-std::string Name(const fs::path &file) { const auto name = file.filename().u8string(); return std::string(name.begin(), name.end()); }
 std::string Whole(const fs::path &file)
 {
 	std::ifstream in(file, std::ios::binary);
@@ -76,7 +77,7 @@ std::string LineOf(const Command &command)
 std::optional<Command> CommandOf(const std::string &line)
 {
 	const size_t space = line.rfind(' ');
-	const std::string text = space == std::string::npos ? "" : line.substr(space + 1);
+	const std::string text = space == std::string::npos ? "" : rv::Cut(line, space + 1);
 	if (text.empty() || text.size() % 2 || text.find_first_not_of("0123456789abcdef") != std::string::npos) return {};
 	std::vector<uint8_t> bytes;
 	auto one = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
@@ -88,15 +89,40 @@ std::optional<Command> CommandOf(const std::string &line)
 	return out;
 }
 
-std::string WithoutUser(std::string text)
+/** Whether a path of the computer begins here: "C:\\", "\\\\server", "/home", "..\\..". A path inside a sentence always stands behind a space or a sign. */
+static bool PathAt(const std::string &t, size_t i)
 {
-	for (const std::string &from : {std::string("\\Users\\"), std::string("/Users/"), std::string("/home/")}) for (size_t at = 0; (at = text.find(from, at)) != std::string::npos;) {
-		at += from.size();
-		const size_t end = std::min(text.find_first_of(from.back() == '\\' ? "\\\n\"" : "/\n\"", at), text.size());
-		text.replace(at, end - at, "...");
-		at += 3;
+	auto letter = [&](size_t k) { return k < t.size() && ((t[k] >= 'a' && t[k] <= 'z') || (t[k] >= 'A' && t[k] <= 'Z')); };
+	auto bar = [&](size_t k) { return k < t.size() && (t[k] == '\\' || t[k] == '/'); };
+	const char before = i ? t[i - 1] : ' ';
+	if (letter(i)) return i + 2 < t.size() && t[i + 1] == ':' && bar(i + 2) && !(uint8_t(before) >= 128 || (before >= '0' && before <= '9') || before == '_' || (i && letter(i - 1)));
+	if (std::string_view(" \t\n\r\"'(=,;<[{:>|").find(before) == std::string_view::npos) return false;
+	if (t[i] == '.') return i + 2 < t.size() && t[i + 1] == '.' && bar(i + 2);
+	return bar(i) && i + 1 < t.size() && t[i + 1] != ' ' && t[i + 1] != '\n' && !(before == ':' && bar(i + 1)); // "https://" is an address and no path.
+}
+
+std::string WithoutPaths(const std::string &text)
+{
+	/* Below these two folders there is nothing but the game and the engine. */
+	static const char *const OWN[] = {"riverfold", "engine"};
+	std::string out;
+	for (size_t at = 0; at < text.size();) {
+		if (!PathAt(text, at)) { out += text[at++]; continue; }
+		/* It has spaces, commas and anything else in it. So it goes on until the line ends, or a sign that no path can have, or the next path. */
+		size_t end = at + 1;
+		if (end + 1 < text.size() && text[end] == ':') end += 2;
+		while (end < text.size() && std::string_view("\n\r\"<>|*").find(text[end]) == std::string_view::npos && !(end > at + 3 && PathAt(text, end))) end++;
+		size_t from = end;
+		for (size_t i = at; i < end; i++) if (text[i] == '\\' || text[i] == '/') for (const char *own : OWN) {
+			size_t k = 0;
+			while (own[k] && i + 1 + k < end && (text[i + 1 + k] | 32) == own[k]) k++;
+			if (!own[k] && i + 1 + k < end && (text[i + 1 + k] == '\\' || text[i + 1 + k] == '/')) from = i;
+		}
+		out += "...";
+		if (from < end) out += rv::Cut(text, from, end - from);
+		at = end;
 	}
-	return text;
+	return out;
 }
 
 BlackBox::BlackBox(fs::path folder, std::vector<std::string> about) : folder(std::move(folder)), about(std::move(about)), began(Seconds())
@@ -136,7 +162,7 @@ void BlackBox::Open()
 void BlackBox::Line(const std::string &text)
 {
 	if (!this->out) return;
-	std::string line = WithoutUser(text);
+	std::string line = WithoutPaths(text);
 	for (char &c : line) if (uint8_t(c) < 32) c = ' ';
 	line += '\n';
 	this->out.write(line.data(), std::streamsize(line.size()));
@@ -180,14 +206,14 @@ std::string BlackBox::Report() { return this->out.is_open() ? this->Collect(this
 std::string BlackBox::Collect(const fs::path &from, const char *why)
 {
 	/* ".left" was the running file a moment ago, and its older half still has the first name. */
-	const std::string base = Name(from), running = base.substr(0, base.find(ENDING) + 4);
+	const std::string base = NameOfPath(from), running = base.substr(0, base.find(ENDING) + 4);
 	const fs::path old = this->folder / (running + ".old");
 	std::error_code no;
 	const std::string before = Whole(old), last = Whole(from);
 	if (from.extension() == ".left") fs::remove(old, no);
 	std::string text = std::string(HEAD) + "\n" + EXPLAIN + "\n" + why + "\n\n";
-	if (!before.empty()) text += before + "\n";
-	text += WithoutUser(last);
+	if (!before.empty()) text += WithoutPaths(before) + "\n";
+	text += WithoutPaths(last);
 	const std::string moment = Moment(Seconds());
 	for (int i = 1; i < 100; i++) {
 		const std::string name = std::string(HEAD) + " " + moment + (i > 1 ? " " + std::to_string(i) : "") + ENDING;
@@ -226,7 +252,7 @@ std::vector<std::string> BlackBox::Reports() const
 {
 	std::vector<std::string> out;
 	std::error_code error;
-	if (!this->folder.empty()) for (fs::directory_iterator i(this->folder, error), end; !error && i != end && out.size() < 1000; i.increment(error)) try { if (std::string name = Name(i->path()); IsReport(name)) out.push_back(std::move(name)); } catch (const std::exception &) {}
+	if (!this->folder.empty()) for (fs::directory_iterator i(this->folder, error), end; !error && i != end && out.size() < 1000; i.increment(error)) if (std::string name = NameOfPath(i->path()); IsReport(name)) out.push_back(std::move(name));
 	std::sort(out.rbegin(), out.rend());
 	return out;
 }

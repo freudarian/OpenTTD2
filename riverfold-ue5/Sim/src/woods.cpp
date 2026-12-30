@@ -1,5 +1,6 @@
 // Riverfold: trees that grow, die and sow new ones.
 #include "rv/woods.h"
+#include "rv/safe.h"
 #include <bit>
 
 namespace rv {
@@ -273,7 +274,7 @@ int Woods::Fell(Vec2 middle, double radius, int most, bool only_grown)
 	return int(found.size());
 }
 
-int Woods::Clear(Vec2 low, Vec2 high, const std::function<bool(Vec2)> &gone)
+int Woods::Clear(Vec2 low, Vec2 high, const SafeFunction<bool(Vec2)> &gone)
 {
 	int felled = 0;
 	std::map<int, std::shared_ptr<Patch>> open;
@@ -359,7 +360,7 @@ uint64_t Woods::Digest() const
 
 static constexpr int ROW = 2 * REGION_HALF / Scars::CELL;
 
-void Scars::Mark(Vec2 low, Vec2 high, int32_t month, const std::function<bool(Vec2)> &dug)
+void Scars::Mark(Vec2 low, Vec2 high, int32_t month, const SafeFunction<bool(Vec2)> &dug)
 {
 	auto cell = [](double metre) { return std::clamp(int(std::floor((metre + REGION_HALF) / CELL)), 0, ROW - 1); };
 	for (int j = cell(low.y); j <= cell(high.y); j++) for (int i = cell(low.x); i <= cell(high.x); i++) {

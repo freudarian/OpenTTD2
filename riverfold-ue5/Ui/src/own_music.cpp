@@ -1,6 +1,7 @@
 // Riverfold: the folder with the player's own music: which files there are, and how they are called.
 #include "rvui/own_music.h"
 #include "rv/archive.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -126,7 +127,7 @@ static std::string WithoutNoise(const std::string &s)
 	std::string out;
 	for (size_t i = 0; i < s.size(); i++) {
 		if (s[i] == '(' || s[i] == '[' || s[i] == '{') if (const size_t end = s.find_first_of(")]}", i); end != std::string::npos) {
-			const std::string inside = Lower(s.substr(i, end - i));
+			const std::string inside = Lower(rv::Cut(s, i, end - i));
 			if (std::any_of(std::begin(NOISE), std::end(NOISE), [&](const char *n) { return inside.find(n) != std::string::npos; })) { i = end; continue; }
 		}
 		out += s[i];
@@ -140,7 +141,7 @@ static std::string WithoutSites(const std::string &s)
 	bool left = false;
 	for (size_t i = 0; i < s.size();) {
 		const size_t end = std::min(s.find(' ', i), s.size());
-		const std::string word = s.substr(i, end - i), low = Lower(word);
+		const std::string word = rv::Cut(s, i, end - i), low = Lower(word);
 		i = end + 1;
 		if (low.empty()) continue;
 		if (low.starts_with("http://") || low.starts_with("https://") || low.starts_with("www.") || (low.size() > 5 && (low.ends_with(".com") || low.ends_with(".net") || low.ends_with(".org")))) { left = true; continue; }
@@ -163,7 +164,7 @@ static std::string WithoutNumber(const std::string &s)
 	while (i < s.size() && (s[i] == ' ' || s[i] == '.' || s[i] == ')' || s[i] == '-')) { sign |= s[i] != ' '; i++; }
 	if (i == s.size() || i == behind || (!sign && !(digits == 2 && s[0] == '0'))) return s;
 	if (Digit(s[i]) && s[i - 1] != ' ') return s; // "9.15" or "24-7".
-	return s.substr(i);
+	return rv::Cut(s, i);
 }
 
 Label CleanName(const std::string &file)
@@ -178,7 +179,7 @@ Label CleanName(const std::string &file)
 	/* "Artist - Title", also with a long line between them. */
 	size_t cut = std::string::npos, wide = 3;
 	for (const char *line : {" - ", " \xE2\x80\x93 ", " \xE2\x80\x94 "}) if (const size_t at = s.find(line); at < cut) { cut = at; wide = std::string(line).size(); }
-	if (cut != std::string::npos && cut > 0 && cut + wide < s.size()) { out.artist = Neat(s.substr(0, cut)); out.title = Neat(s.substr(cut + wide)); }
+	if (cut != std::string::npos && cut > 0 && cut + wide < s.size()) { out.artist = Neat(s.substr(0, cut)); out.title = Neat(rv::Cut(s, cut + wide)); }
 	else out.title = s;
 	if (out.title.empty()) out.title = "Unknown song";
 	return out;

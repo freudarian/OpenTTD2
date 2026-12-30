@@ -1,7 +1,7 @@
 // Riverfold: white trails, smoke, sparks and the lamps of aircraft. Rules for soft balls that the game draws, without any state of their own.
 #pragma once
+#include "rvart/safe.h"
 #include "plane.h"
-#include <functional>
 
 namespace rv::art {
 
@@ -13,7 +13,7 @@ struct Puff {
 	double thick = .3;       ///< 0 to 1.
 };
 /** Where the source was `ago` seconds before now. Without a history: at - speed * ago. */
-using Path = std::function<V3(double ago)>;
+using Path = SafeFunction<V3(double ago)>;
 
 enum class SmokeKind : uint8_t { Coal, Diesel, ShipCoal, ShipDiesel, Steam, Trouble, End }; ///< Trouble: a breakdown.
 /** Smoke of a vehicle or ship. `work` from 0 to 1: how hard its engine works. `wind` in metres for each second. The same moment always gives the same smoke. */

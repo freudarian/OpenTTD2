@@ -4,6 +4,7 @@
 #pragma once
 #include "rv/survey.h"
 #include "rvui/sheet.h"
+#include "rv/safe.h"
 
 namespace rvui {
 
@@ -55,7 +56,7 @@ struct MapLine { double ax = 0, ay = 0, bx = 0, by = 0; };
 class MapWindow {
 public:
 	/** The colour of a company, 0xRRGGBB, such as rv::art::PaintOf(company.colours[0]). */
-	using Paint = std::function<uint32_t(const rv::Company &)>;
+	using Paint = rv::SafeFunction<uint32_t(const rv::Company &)>;
 	explicit MapWindow(Paint paint) : paint(std::move(paint)) {}
 
 	/* The size and the place */

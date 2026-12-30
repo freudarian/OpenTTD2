@@ -1,6 +1,7 @@
 // Riverfold: finished English texts in the units, the money and the dates that the player likes.
 #include "rvui/style.h"
 #include "rvui/tools.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -22,7 +23,7 @@ Figure FigureAt(const std::string &t, size_t at)
 	size_t i = at;
 	while (i < t.size() && Digit(t[i])) f.whole += t[i++];
 	auto three = [&](size_t p) { return p + 3 < t.size() && Digit(t[p + 1]) && Digit(t[p + 2]) && Digit(t[p + 3]) && (p + 4 >= t.size() || !Digit(t[p + 4])); };
-	if (f.whole.size() <= 3) while (i < t.size() && t[i] == ',' && three(i)) { f.whole += t.substr(i + 1, 3); i += 4; f.grouped = true; }
+	if (f.whole.size() <= 3) while (i < t.size() && t[i] == ',' && three(i)) { f.whole += rv::Cut(t, i + 1, 3); i += 4; f.grouped = true; }
 	if (i + 1 < t.size() && t[i] == '.' && Digit(t[i + 1])) {
 		size_t k = i + 1;
 		while (k < t.size() && Digit(t[k])) f.part += t[k++];
@@ -95,7 +96,7 @@ size_t DateAt(const std::string &t, size_t at, const Style &s, std::string &out)
 	int month = 0;
 	for (int m = 0; m < 12; m++) if (Starts(t, i + 1, MONTHS[m])) month = m + 1;
 	if (!month) return 0;
-	const std::string year = t.substr(i + 5, 4);
+	const std::string year = rv::Cut(t, i + 5, 4);
 	for (char c : year) if (!Digit(c)) return 0;
 	if (i + 9 < t.size() && (Digit(t[i + 9]) || Letter(t[i + 9]))) return 0;
 	auto two = [](int n) { return (n < 10 ? "0" : "") + std::to_string(n); };
@@ -103,7 +104,7 @@ size_t DateAt(const std::string &t, size_t at, const Style &s, std::string &out)
 		case Style::Days::MonthDay: out += std::string(MONTHS[month - 1]) + " " + std::to_string(day) + ", " + year; break;
 		case Style::Days::Numbers: out += two(day) + "-" + two(month) + "-" + year; break;
 		case Style::Days::YearFirst: out += year + "-" + two(month) + "-" + two(day); break;
-		default: out += t.substr(at, i + 9 - at);
+		default: out += rv::Cut(t, at, i + 9 - at);
 	}
 	return i + 9;
 }
@@ -145,7 +146,7 @@ void Turn(const Style &s, std::string &text) { if (!text.empty()) text = Written
 void Turn(const Style &s, Act &act) { Turn(s, act.done); }
 
 /** A field: the player gives the number in the own unit, and the game gets it as always. */
-void Turn(const Style &s, Input &in, std::function<Act(const Given &)> &then)
+void Turn(const Style &s, Input &in, rv::SafeFunction<Act(const Given &)> &then)
 {
 	Turn(s, in.question);
 	for (Option &o : in.options) { Turn(s, o.text); Turn(s, o.why); }
@@ -206,7 +207,7 @@ std::string Written(const Style &s, const std::string &t)
 		if (const size_t end = DateAt(t, i, s, out)) { i = end; continue; }
 		if (const size_t end = RowAt(t, i, s, out)) { i = end; continue; }
 		const Figure f = FigureAt(t, i);
-		if (f.plain) out += t.substr(i, f.end - i); else out += Put(f, s, f.end < t.size() && t[f.end] == '%');
+		if (f.plain) out += rv::Cut(t, i, f.end - i); else out += Put(f, s, f.end < t.size() && t[f.end] == '%');
 		i = f.end;
 	}
 	return out;

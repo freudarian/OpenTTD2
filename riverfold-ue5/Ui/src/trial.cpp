@@ -3,6 +3,7 @@
 #include "toolkit.h"
 #include "rvui/trial.h"
 #include "rv/harbour.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <queue>
 
@@ -83,7 +84,7 @@ static double Off(Vec2 p, Vec2 a, Vec2 b)
 
 /* ---------------------------------------------------------------- The parts of every line */
 
-void Trial::Add(std::string name, std::function<std::optional<Move>(const View &)> move, std::function<bool(const View &)> done, bool slow) { this->steps.push_back({std::move(name), std::move(move), std::move(done), slow}); }
+void Trial::Add(std::string name, rv::SafeFunction<std::optional<Move>(const View &)> move, rv::SafeFunction<bool(const View &)> done, bool slow) { this->steps.push_back({std::move(name), std::move(move), std::move(done), slow}); }
 void Trial::Bar(Window bar)
 {
 	this->Add("a button opens the bar", [bar](const View &v) { Move m; m.what = What::Bar; m.open = v.me; m.open.window = bar; return m; }, [bar](const View &v) { return Open(v, bar) != nullptr; });
@@ -164,7 +165,7 @@ void Trial::Buy(Kind kind)
 {
 	const uint8_t sort = uint8_t(kind);
 	auto shed = [this, kind](const View &v) -> std::optional<Shed> { for (const Shed &s : ShedsOf(v.world, kind, v.me.company)) if (s.id == this->depot) return s; return {}; };
-	auto press = [](std::function<bool(const Act &)> is) { Move m; m.what = What::Press; m.press = std::move(is); return m; };
+	auto press = [](rv::SafeFunction<bool(const Act &)> is) { Move m; m.what = What::Press; m.press = std::move(is); return m; };
 	this->Add("a click on the depot opens it", [this, shed, sort](const View &v) -> std::optional<Move> {
 		const auto s = shed(v);
 		if (!s) return {};
@@ -422,7 +423,7 @@ Trial::Trial(Line line) : line(line)
 		});
 	};
 	/* A search is no click: the next step fails when it found nothing. */
-	auto search = [this](std::string name, std::function<bool(const View &)> find) { this->Add(std::move(name), [find](const View &v) { return find(v) ? std::optional(Move{}) : std::nullopt; }, [](const View &) { return true; }); };
+	auto search = [this](std::string name, rv::SafeFunction<bool(const View &)> find) { this->Add(std::move(name), [find](const View &v) { return find(v) ? std::optional(Move{}) : std::nullopt; }, [](const View &) { return true; }); };
 	switch (line) {
 		case Line::Bus:
 			this->Bar(Window::RoadBar);

@@ -1,6 +1,7 @@
 // Riverfold: draws the faces of company managers: founders and tycoons with a character of their own, in bold clothes. The face is a relief with light from one side; hair and clothes are shapes with soft edges. Runs in the game.
 #include "clay.h"
 #include "rvart/face.h"
+#include "rvart/safe.h"
 
 namespace rv::art {
 
@@ -524,7 +525,7 @@ private:
 	/* ---- Hair. ---- */
 
 	/** Strands: `across` counts from one to the next, and a soft band of light lies where `along` is 0. */
-	Colour Strands(std::function<P(double, double)> flow, double shine = 1) const
+	Colour Strands(SafeFunction<P(double, double)> flow, double shine = 1) const
 	{
 		const V3 h = this->hair;
 		return [h, flow, shine](double x, double y) {

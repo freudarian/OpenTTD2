@@ -1,6 +1,7 @@
 // Riverfold: what the player does with trains: buying, putting together. And their age, service and replacement.
 #include "rv/train.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -129,7 +130,7 @@ Answer Railway::BuyInto(uint8_t company, uint32_t depot, uint32_t train, const s
 	if (!this->Fits(all, scene)) return No("This train would be too long. The longest one is " + std::to_string(scene.economy.settings[Setting::TrainLength]) + " m.");
 	if (std::string why = scene.economy.CannotPay(company, cost); !why.empty()) return No(why);
 	const uint32_t id = old ? old->id : this->NewTrain(company, depot, 0, scene);
-	RealTrain &t = this->trains.at(id);
+	RealTrain &t = rv::ItemOf(this->trains, id);
 	for (RailCar &c : cars) { c.id = this->next++; t.cars.push_back(c); }
 	scene.economy.Post(company, Row::NewVehicles, -cost, {Reason::Type::Vehicle, id});
 	if (!old) for (const RailCar &c : t.cars) if (TrainModels()[c.model].engine) { t.reliability = AllowedReliability(TrainModels()[c.model], year, 0); break; }
@@ -183,8 +184,8 @@ template <> Answer Railway::Run(uint8_t company, const MoveCars &c, Scene &scene
 	if (!this->Fits(target, scene)) return No("This train would be too long. The longest one is " + std::to_string(scene.economy.settings[Setting::TrainLength]) + " m.");
 	if (to == t) { t->cars = target; this->Fit(*t, scene); return {true, "", 0, t->id}; }
 	const uint32_t id = to ? to->id : this->NewTrain(company, t->depot, 0, scene);
-	t = &this->trains.at(c.train); // A new one does not move the others, but this keeps it clear.
-	RealTrain &n = this->trains.at(id);
+	t = &rv::ItemOf(this->trains, c.train); // A new one does not move the others, but this keeps it clear.
+	RealTrain &n = rv::ItemOf(this->trains, id);
 	if (!to) n.reliability = t->reliability;
 	/* The load goes with the wagons where they have the same kind. */
 	for (size_t h = 0; h < t->holds.size(); h++) if (int(t->hold_car[h]) >= first && int(t->hold_car[h]) < first + count) { n.holds.push_back(std::move(t->holds[h])); n.hold_car.push_back(0); t->holds[h].load.packets.clear(); }
@@ -206,13 +207,13 @@ template <> Answer Railway::Run(uint8_t company, const CopyTrain &c, Scene &scen
 	uint32_t depot = c.depot ? c.depot : t->second.depot;
 	Answer a = this->BuyInto(company, depot, 0, models, &kinds, scene);
 	if (!a.ok) return a;
-	RealTrain &n = this->trains.at(a.id);
-	const RealTrain &old = this->trains.at(c.train);
+	RealTrain &n = rv::ItemOf(this->trains, a.id);
+	const RealTrain &old = rv::ItemOf(this->trains, c.train);
 	for (size_t i = 0; i < n.cars.size(); i++) { n.cars[i].turned = old.cars[i].turned; n.cars[i].tied = old.cars[i].tied; }
 	n.group = old.group;
 	n.service_days = old.service_days;
 	const uint32_t empty = n.list;
-	if (c.share) n.list = old.list; else this->lists.at(n.list).orders = this->lists.at(old.list).orders;
+	if (c.share) n.list = old.list; else rv::ItemOf(this->lists, n.list).orders = rv::ItemOf(this->lists, old.list).orders;
 	this->Fit(n, scene);
 	if (c.share) { this->Clean(); scene.stations.DropLine(empty); }
 	return a;
@@ -335,7 +336,7 @@ template <> Answer Railway::Run(uint8_t company, const KeepPlatform &c, Scene &s
 	const LayoutPtr plan = scene.stations.Plan();
 	auto b = plan->berths.find(c.berth);
 	if (b == plan->berths.end() || b->second.kind != StopKind::Rail) return No("This platform no longer exists.");
-	if (plan->owners.at(b->second.station) != company) return No("This platform belongs to another company.");
+	if (rv::ItemOf(plan->owners, b->second.station) != company) return No("This platform belongs to another company.");
 	if (!c.train) { this->kept.erase(c.berth); return {true, "", 0, c.berth}; }
 	Answer a;
 	RealTrain *t = this->Mine(company, c.train, a);
@@ -453,7 +454,7 @@ std::string Railway::Replace(RealTrain &t, Scene &scene, bool now)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
-	const Habits habit = this->habits.contains(t.company) ? this->habits.at(t.company) : Habits{};
+	const Habits habit = this->habits.contains(t.company) ? rv::ItemOf(this->habits, t.company) : Habits{};
 	const int32_t before = LengthOf(t.cars);
 	bool shorten = false, changed = false;
 	std::string why;
@@ -475,9 +476,9 @@ std::string Railway::Replace(RealTrain &t, Scene &scene, bool now)
 		};
 		const TrainModel &n = TrainModels()[to];
 		if (!this->Sells(t.company, to, year)) { tell("The " + this->ModelName(t.company, to) + " is not for sale any more, so the old ones go on."); continue; }
-		if (const Node *node = this->tracks->net->GetNode(this->rails->depots.at(t.depot).node); node && !node->edges.empty() && !Carries(this->tracks->net->GetEdge(node->edges[0])->rail, n.needs)) { tell(std::string("The ") + n.name + (n.needs == Rail::Electric ? " needs wires above the track of its depot, so the old ones go on." : " cannot run on the track of its depot, so the old ones go on.")); continue; }
+		if (const Node *node = this->tracks->net->GetNode(rv::ItemOf(this->rails->depots, t.depot).node); node && !node->edges.empty() && !Carries(this->tracks->net->GetEdge(node->edges[0])->rail, n.needs)) { tell(std::string("The ") + n.name + (n.needs == Rail::Electric ? " needs wires above the track of its depot, so the old ones go on." : " cannot run on the track of its depot, so the old ones go on.")); continue; }
 		const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(c, day);
-		const Company &company = e.companies.at(t.company);
+		const Company &company = rv::ItemOf(e.companies, t.company);
 		if (!e.CannotPay(t.company, cost).empty() || (!rule && !now && !e.settings[Setting::Unlimited] && company.cash - cost < habit.keep)) { tell("There is not enough money to replace old vehicles, so they go on."); continue; }
 		e.Post(t.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, t.id});
 		e.Post(t.company, Row::SoldVehicles, price - cost, {Reason::Type::Vehicle, t.id});

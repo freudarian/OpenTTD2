@@ -1,5 +1,6 @@
 // Riverfold: walls and broad steps between a line and the water, or between a line and a hill. The rules say where they are and how high the land is on both sides.
 #pragma once
+#include "rvart/safe.h"
 #include "industry.h"
 
 namespace rv::art {
@@ -18,7 +19,7 @@ struct WallArt {
 	uint64_t seed = 0;
 	double busy = .5;         ///< 0: far from everything, with plants. 1: in a town, with lamps, benches and tubs.
 	bool rail = true;         ///< A railing where people could fall down. Not along a track.
-	std::function<double(double x, double y)> water; ///< Its height, or less than -1000 where there is none. Empty: no water.
+	SafeFunction<double(double x, double y)> water; ///< Its height, or less than -1000 where there is none. Empty: no water.
 	V3 accent = Rgb(0x4F7D70); ///< Of the railing.
 };
 /** The stones. They follow the line, so the game makes a mesh of them on a worker thread, as for platforms. Heights are those of the map. */

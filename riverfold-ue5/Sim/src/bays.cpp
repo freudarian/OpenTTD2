@@ -2,6 +2,7 @@
 #include "rv/bays.h"
 #include "rv/traffic.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -197,7 +198,7 @@ Strip Traffic::BayStrip(const Berth &b, const Layout &layout, BayPart part, Way 
 	(part == BayPart::In ? s.lane : s.to) = used;
 	if (far) s.across = Gap(*this->lanes, near, used);
 	s.court = b.yard; s.bay = part == BayPart::Join ? 0 : b.id;
-	const std::vector<Vec3> line = BayLine(*this->lanes, b, layout.slabs.at(b.yard).z, part, far);
+	const std::vector<Vec3> line = BayLine(*this->lanes, b, rv::ItemOf(layout.slabs, b.yard).z, part, far);
 	for (const Vec3 &p : line) s.line.push_back({p});
 	for (size_t i = 1; i < line.size(); i++) s.end += (line[i].XY() - line[i - 1].XY()).Length();
 	return s;

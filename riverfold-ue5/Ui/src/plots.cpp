@@ -1,6 +1,7 @@
 // Riverfold: one building with its plot, and the districts that players draw.
 #include "places.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 
@@ -57,7 +58,7 @@ Sheet MakeBuilding(const World &w, const Ask &ask)
 	plot.kind = Part::Kind::Buttons; plot.title = "Change the plot";
 	const ChangePlot now{b->id, Millimetres(b->p.x), Millimetres(b->p.y), -1, 0, 0, BuildingKind::COUNT};
 	auto change = [ask](const ChangePlot &c) { return Send(ask, {By(ask, TownCommand{c})}, "The house stands differently now."); };
-	auto number = [&](int32_t id, const char *icon, const char *text, std::string tip, Input q, std::function<ChangePlot(const Given &)> make, int64_t cost, const std::string &never = {}) {
+	auto number = [&](int32_t id, const char *icon, const char *text, std::string tip, Input q, rv::SafeFunction<ChangePlot(const Given &)> make, int64_t cost, const std::string &never = {}) {
 		q.need = Need::Number;
 		if (cost) tip += ". About " + Cash(cost) + ".";
 		Button k = Press(id, icon, text, tip, q, [change, make](const Given &g) { return change(make(g)); });
@@ -194,7 +195,7 @@ Sheet MakeDistrict(const World &w, const Ask &ask)
 
 	Part how;
 	how.kind = Part::Kind::Buttons; how.title = "How it is built";
-	auto pick = [&](int32_t id, const char *icon, const std::string &tip, std::vector<Option> options, std::function<void(District &, int64_t)> set) {
+	auto pick = [&](int32_t id, const char *icon, const std::string &tip, std::vector<Option> options, rv::SafeFunction<void(District &, int64_t)> set) {
 		Input in;
 		in.need = Need::Pick; in.question = tip; in.options = std::move(options);
 		std::string text;

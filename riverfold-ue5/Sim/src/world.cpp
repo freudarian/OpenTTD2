@@ -3,6 +3,7 @@
 #include "rv/tuning.h"
 #include "rv/world.h"
 #include "rv/airfield.h"
+#include "rv/safe.h"
 #include <bit>
 #include <set>
 
@@ -870,12 +871,12 @@ Result World::TakeBack(uint8_t player)
 		if (r.message = this->ships->Danger(*platforms); !r.message.empty()) return r;
 		if (r.message = this->planes->Danger(*platforms); !r.message.empty()) return r;
 		for (auto &[id, s] : platforms->slabs) if (s.field.size && !this->stations->Plan()->slabs.contains(id)) {
-			auto around = this->LookAround(nullptr, platforms->owners.at(s.station));
+			auto around = this->LookAround(nullptr, rv::ItemOf(platforms->owners, s.station));
 			around->year = FieldOf(s.field.size).from;
 			const FieldGround ground = GroundFor(this->Here(), around.get(), {(s.line.front() + s.line.back()) * 0.5, (s.line.back() - s.line.front()).Unit(), s.field, s.field.mirror});
 			if (!ground.problem.empty()) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
 		}
-		for (auto &[id, b] : platforms->berths) if (!this->stations->Plan()->berths.contains(id) && !this->economy->companies.contains(platforms->owners.at(b.station))) { r.message = "This company no longer exists."; return r; }
+		for (auto &[id, b] : platforms->berths) if (!this->stations->Plan()->berths.contains(id) && !this->economy->companies.contains(rv::ItemOf(platforms->owners, b.station))) { r.message = "This company no longer exists."; return r; }
 	}
 	if (back && platforms && !this->Holds(*platforms, back == p.net_before && !p.net_before ? *this->net : *back)) { r.message = "There is a platform or a stop here. Remove that first."; return r; }
 	RailsPtr rails = this->railway ? this->railway->Plan() : nullptr;
@@ -1078,7 +1079,7 @@ void World::SiteChanged(const Party &party)
 	/* What is gone leaves its flat ground behind. */
 	if (!site) return;
 	std::vector<LandChange> log;
-	const Parallel serial = [](int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
+	const Parallel serial = [](int count, const SafeFunction<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
 	this->land.Shape(PadsOf(*site), this->workers ? *this->workers : serial, log);
 	for (const LandChange &c : log) this->changed.push_back(c.tile);
 	bool head = party.type == Party::Type::Head;

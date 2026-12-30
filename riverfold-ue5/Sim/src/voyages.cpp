@@ -1,6 +1,7 @@
 // Riverfold: what the player does with ships, their age and service, and saving. How they sail is in ships.cpp.
 #include "rv/ships.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cstdio>
 
@@ -58,7 +59,7 @@ std::string Ships::Replace(Ship &v, Scene &scene, bool now)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
-	const Habits habit = this->habits.contains(v.company) ? this->habits.at(v.company) : Habits{};
+	const Habits habit = this->habits.contains(v.company) ? rv::ItemOf(this->habits, v.company) : Habits{};
 	const bool old = now || habit.Old(day - v.built, v.Model().life);
 	Swap *rule = this->RuleFor(v, v.model, old);
 	if (!rule && !now && !(habit.renew && old)) return "";
@@ -75,7 +76,7 @@ std::string Ships::Replace(Ship &v, Scene &scene, bool now)
 	};
 	if (!this->Sells(v.company, to, year)) return tell("The " + this->ModelName(v.company, to) + " is not for sale any more, so the old ones go on.");
 	const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(v, day);
-	if (!e.CannotPay(v.company, cost).empty() || (!rule && !now && !e.settings[Setting::Unlimited] && e.companies.at(v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
+	if (!e.CannotPay(v.company, cost).empty() || (!rule && !now && !e.settings[Setting::Unlimited] && rv::ItemOf(e.companies, v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
 	e.Post(v.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, v.id});
 	e.Post(v.company, Row::SoldVehicles, price - cost, {Reason::Type::Vehicle, v.id});
 	v.model = to; v.built = day; v.value = price;
@@ -123,7 +124,7 @@ Answer Ships::Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, Sc
 	const uint32_t id = v.id;
 	this->ships[id] = std::move(v);
 	scene.economy.Post(company, Row::NewVehicles, -cost, {Reason::Type::Vehicle, id});
-	this->Fit(this->ships.at(id), scene);
+	this->Fit(rv::ItemOf(this->ships, id), scene);
 	return {true, "", cost, id};
 }
 
@@ -142,13 +143,13 @@ template <> Answer Ships::Run(uint8_t company, const CopyShip &c, Scene &scene)
 {
 	Answer a;
 	if (!this->Mine(company, c.ship, a)) return a;
-	{ const Ship &old = this->ships.at(c.ship); a = this->Buy(company, c.yard ? c.yard : old.depot, old.model, old.kind, scene); }
+	{ const Ship &old = rv::ItemOf(this->ships, c.ship); a = this->Buy(company, c.yard ? c.yard : old.depot, old.model, old.kind, scene); }
 	if (!a.ok) return a;
-	Ship &n = this->ships.at(a.id);
-	const Ship &old = this->ships.at(c.ship);
+	Ship &n = rv::ItemOf(this->ships, a.id);
+	const Ship &old = rv::ItemOf(this->ships, c.ship);
 	n.group = old.group; n.service_days = old.service_days;
 	const uint32_t empty = n.list;
-	if (c.share) n.list = old.list; else this->lists.at(n.list).orders = this->lists.at(old.list).orders;
+	if (c.share) n.list = old.list; else rv::ItemOf(this->lists, n.list).orders = rv::ItemOf(this->lists, old.list).orders;
 	this->Fit(n, scene);
 	if (c.share) { this->Clean(); scene.stations.DropLine(empty); }
 	return a;
@@ -334,7 +335,7 @@ bool Ships::Healthy() const
 		for (double v : {s.along, s.aside, s.lean, s.limit, s.speed, s.slot, s.follow / 1e3}) if (!std::isfinite(v) || std::abs(v) > 1e7) return false;
 		if ((s.aim != Ship::Aim::None && s.phase == Ship::Phase::Sailing && s.way.empty()) || (s.state == TrainState::InDepot && !this->harbours->yards.contains(s.depot))) return false;
 		if ((s.state == TrainState::AtStation) != (s.phase == Ship::Phase::Moored)) return false;
-		if (const int n = int(this->lists.at(s.list).orders.size()); s.order < 0 || (n ? s.order >= n : s.order != 0)) return false;
+		if (const int n = int(rv::ItemOf(this->lists, s.list).orders.size()); s.order < 0 || (n ? s.order >= n : s.order != 0)) return false;
 	}
 	return true;
 }

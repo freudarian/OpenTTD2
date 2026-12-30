@@ -1,6 +1,7 @@
 // Riverfold: buses, trucks and trams: finding the way, stops and depots, and what the player does with them.
 #include "rv/traffic.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cstdio>
 #include <queue>
@@ -47,7 +48,7 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 			/* All bays of a yard are one goal. Which one it gets is seen at the gate. */
 			const Way way = BaySide(*this->lanes, b);
 			if (tram != b.rails || !this->lanes->LanesOf(way) || !yards.insert(b.yard).second) continue;
-			int busy = 1 - (o->berth ? 1 : int(scene.stations.Plan()->slabs.at(b.yard).bays));
+			int busy = 1 - (o->berth ? 1 : int(rv::ItemOf(scene.stations.Plan()->slabs, b.yard).bays));
 			for (auto &[other, x] : this->vehicles) if (other != v.id && x.aim == Aim::Berth) if (auto g = scene.stations.Plan()->berths.find(x.goal); g != scene.stations.Plan()->berths.end() && g->second.yard == b.yard) busy++;
 			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, BayEntry(*this->lanes, b), std::max(0, busy) * QUEUE_COST});
 			if (const Way far{way.edge, !way.forward}; !o->pass && BayFar(*this->lanes, b)) out.push_back({Aim::Berth, id, far, BayGate(*this->lanes, b, far, false), std::max(0, busy) * QUEUE_COST + CROSS_COST});
@@ -257,7 +258,7 @@ void Traffic::Move(RoadVehicle &v, Scene &scene)
 	if (here && v.aim == Aim::Yard) {
 		stop = v.goal_s;
 		if (v.goal_s - place < v.speed * v.speed / (2 * ROAD_EASE) + 6 && v.old_lane < 0 && !v.passes && s.lane.index == 0 && !this->gate_of.contains(v.goal)) {
-			const Yard &y = this->lanes->streets->yards.at(v.goal);
+			const Yard &y = rv::ItemOf(this->lanes->streets->yards, v.goal);
 			const bool far = (y.side == 1) == (this->lanes->Kerb() == 1) ? !s.lane.forward : s.lane.forward;
 			const Way near{y.edge, far ? !s.lane.forward : s.lane.forward};
 			const double at = this->lanes->OnEdge(near, y.s);
@@ -319,12 +320,12 @@ void Traffic::Arrive(RoadVehicle &v, Scene &scene)
 {
 	const Order *o = this->OrderOf(v);
 	const uint32_t goal = v.goal;
-	const uint32_t station = scene.stations.Plan()->berths.at(goal).station;
+	const uint32_t station = rv::ItemOf(scene.stations.Plan()->berths, goal).station;
 	v.entered = -1;
 	if (!o || o->kind != OrderKind::Station || o->target != station) { this->Forget(v); return; }
 	Caller &c = v.caller;
 	c.vehicle = v.id; c.company = v.company; c.fleet = Fleet::Road; c.line = v.list;
-	c.stop = this->StopOf(this->lists.at(v.list), v.order);
+	c.stop = this->StopOf(rv::ItemOf(this->lists, v.list), v.order);
 	c.kmh = v.kmh;
 	c.age = (scene.economy.clock.day - v.built) / 365;
 	c.load = o->load; c.unload = o->unload; c.refit = o->refit;
@@ -394,7 +395,7 @@ void Traffic::Tow(RoadVehicle &v, Scene &scene)
 	double best = 1e18;
 	for (auto &[id, y] : this->lanes->streets->yards) if (y.company == v.company && y.tram == v.Model().tram) if (double d = (y.p.XY() - p).Length(); d < best) { best = d; yard = id; }
 	if (!yard) return;
-	this->Tell(v, NewsKind::TrainJam, 1, v.name + " was stuck in a jam where everybody waited for each other. It was towed to " + this->lanes->streets->yards.at(yard).name + ". Fewer vehicles, or another road, would help here.", scene);
+	this->Tell(v, NewsKind::TrainJam, 1, v.name + " was stuck in a jam where everybody waited for each other. It was towed to " + rv::ItemOf(this->lanes->streets->yards, yard).name + ". Fewer vehicles, or another road, would help here.", scene);
 	this->Inside(v, yard, scene);
 }
 
@@ -561,7 +562,7 @@ std::string Traffic::Replace(RoadVehicle &v, Scene &scene, bool now)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
-	const Habits habit = this->habits.contains(v.company) ? this->habits.at(v.company) : Habits{};
+	const Habits habit = this->habits.contains(v.company) ? rv::ItemOf(this->habits, v.company) : Habits{};
 	const bool old = now || habit.Old(day - v.built, v.Model().life);
 	Swap *rule = this->RuleFor(v, v.model, old);
 	if (!rule && !now && !(habit.renew && old)) return "";
@@ -578,7 +579,7 @@ std::string Traffic::Replace(RoadVehicle &v, Scene &scene, bool now)
 	};
 	if (!this->Sells(v.company, to, year)) return tell("The " + this->ModelName(v.company, to) + " is not for sale any more, so the old ones go on.");
 	const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(v, day);
-	if (!e.CannotPay(v.company, cost).empty() || (!rule && !now && !e.settings[Setting::Unlimited] && e.companies.at(v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
+	if (!e.CannotPay(v.company, cost).empty() || (!rule && !now && !e.settings[Setting::Unlimited] && rv::ItemOf(e.companies, v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
 	e.Post(v.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, v.id});
 	e.Post(v.company, Row::SoldVehicles, price - cost, {Reason::Type::Vehicle, v.id});
 	v.model = to; v.built = day; v.value = price;
@@ -625,7 +626,7 @@ Answer Traffic::Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, 
 	const uint32_t id = v.id;
 	this->vehicles[id] = std::move(v);
 	scene.economy.Post(company, Row::NewVehicles, -cost, {Reason::Type::Vehicle, id});
-	this->Fit(this->vehicles.at(id), scene);
+	this->Fit(rv::ItemOf(this->vehicles, id), scene);
 	return {true, "", cost, id};
 }
 
@@ -644,13 +645,13 @@ template <> Answer Traffic::Run(uint8_t company, const CopyRoad &c, Scene &scene
 {
 	Answer a;
 	if (!this->Mine(company, c.vehicle, a)) return a;
-	{ const RoadVehicle &old = this->vehicles.at(c.vehicle); a = this->Buy(company, c.yard ? c.yard : old.depot, old.model, old.kind, scene); }
+	{ const RoadVehicle &old = rv::ItemOf(this->vehicles, c.vehicle); a = this->Buy(company, c.yard ? c.yard : old.depot, old.model, old.kind, scene); }
 	if (!a.ok) return a;
-	RoadVehicle &n = this->vehicles.at(a.id);
-	const RoadVehicle &old = this->vehicles.at(c.vehicle);
+	RoadVehicle &n = rv::ItemOf(this->vehicles, a.id);
+	const RoadVehicle &old = rv::ItemOf(this->vehicles, c.vehicle);
 	n.group = old.group; n.service_days = old.service_days;
 	const uint32_t empty = n.list;
-	if (c.share) n.list = old.list; else this->lists.at(n.list).orders = this->lists.at(old.list).orders;
+	if (c.share) n.list = old.list; else rv::ItemOf(this->lists, n.list).orders = rv::ItemOf(this->lists, old.list).orders;
 	this->Fit(n, scene);
 	if (c.share) { this->Clean(); scene.stations.DropLine(empty); }
 	return a;
@@ -870,7 +871,7 @@ std::string Traffic::Danger(const Network &next) const
 			at += s.Length();
 		}
 	}
-	for (auto &[road, list] : roads) for (const On &a : list) for (const On &b : list) if (a.lane < b.lane && a.from < b.to + 2 && b.from < a.to + 2) return this->vehicles.at(b.id).name + " drives beside another vehicle here, and the road would be too narrow. Try again when it has passed.";
+	for (auto &[road, list] : roads) for (const On &a : list) for (const On &b : list) if (a.lane < b.lane && a.from < b.to + 2 && b.from < a.to + 2) return rv::ItemOf(this->vehicles, b.id).name + " drives beside another vehicle here, and the road would be too narrow. Try again when it has passed.";
 	return "";
 }
 
@@ -966,7 +967,7 @@ bool Traffic::Healthy() const
 	for (auto &[id, v] : this->vehicles) {
 		if (v.id != id || v.key != id || (id & CAR) || v.model >= RoadModels().size() || !this->lists.contains(v.list) || !fine(v) || v.way.empty() != (v.state == TrainState::InDepot)) return false;
 		if (v.state != TrainState::AtStation && v.aim != Aim::None && !v.route.empty() && !l.Of(v.goal_way.edge)) return false; // At a stop its road may be divided: it looks for a new way when it leaves.
-		if (const int n = int(this->lists.at(v.list).orders.size()); v.order < 0 || (n ? v.order >= n : v.order != 0)) return false;
+		if (const int n = int(rv::ItemOf(this->lists, v.list).orders.size()); v.order < 0 || (n ? v.order >= n : v.order != 0)) return false;
 		for (uint32_t o : {v.passes, v.passed_by}) if (o && o != NOBODY && !(o & CAR ? this->cars.contains(o & ~CAR) : this->vehicles.contains(o))) return false;
 	}
 	for (auto &[id, c] : this->cars) {

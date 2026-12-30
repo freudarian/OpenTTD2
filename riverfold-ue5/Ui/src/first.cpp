@@ -3,6 +3,7 @@
 #include "toolkit.h"
 #include "rvui/first.h"
 #include "rv/harbour.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -18,8 +19,8 @@ Kind KindFor(Sort s) { return s == Sort::Train ? Kind::Train : s == Sort::Ship ?
 Window BarFor(Sort s) { return s == Sort::Train ? Window::RailBar : s == Sort::Tram ? Window::TramBar : s == Sort::Ship ? Window::WaterBar : s == Sort::Plane ? Window::AirBar : Window::RoadBar; }
 const Ask *Open(const std::vector<Ask> &open, Window window) { for (size_t i = open.size(); i-- > 0;) if (open[i].window == window) return &open[i]; return nullptr; }
 /** A button of a bar that puts its tool in the hand. */
-std::function<bool(const Act &)> Tool(BarItem item) { return [item](const Act &a) { return a.commands.empty() && a.go && a.go->about == uint32_t(item) && IsTool(a.go->window) && a.go->kind == 0; }; }
-std::function<bool(const Act &)> Goes(Window window, uint32_t about) { return [window, about](const Act &a) { return a.commands.empty() && a.go && a.go->window == window && a.go->about == about; }; }
+rv::SafeFunction<bool(const Act &)> Tool(BarItem item) { return [item](const Act &a) { return a.commands.empty() && a.go && a.go->about == uint32_t(item) && IsTool(a.go->window) && a.go->kind == 0; }; }
+rv::SafeFunction<bool(const Act &)> Goes(Window window, uint32_t about) { return [window, about](const Act &a) { return a.commands.empty() && a.go && a.go->window == window && a.go->about == about; }; }
 bool Buys(const Act &a)
 {
 	for (const Command &c : a.commands) {

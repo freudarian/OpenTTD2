@@ -2,8 +2,8 @@
 // This is the only part of the rules library that knows a network. Nothing here reaches the world: it only brings bytes to rv::online.
 // It does NOT encrypt. Use it at home, or inside something that encrypts (a VPN), until the game brings a line that does.
 #pragma once
+#include "rv/safe.h"
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -23,9 +23,9 @@ std::string OwnAddress();
 class Wire {
 public:
 	struct Ears {
-		std::function<void(uint32_t line, std::string address)> connected; ///< The address has no port: it is who, not where.
-		std::function<void(uint32_t line, const uint8_t *bytes, size_t count)> received;
-		std::function<void(uint32_t line, std::string why)> gone; ///< Not after one's own Close().
+		SafeFunction<void(uint32_t line, std::string address)> connected; ///< The address has no port: it is who, not where.
+		SafeFunction<void(uint32_t line, const uint8_t *bytes, size_t count)> received;
+		SafeFunction<void(uint32_t line, std::string why)> gone; ///< Not after one's own Close().
 	};
 	static constexpr size_t MOST_WAITING = 96 * 1024 * 1024; ///< Bytes for one line that the other side does not fetch. More: the line is broken.
 	static constexpr size_t MOST_UNREAD = 4 * 1024 * 1024;   ///< Bytes that the game has not taken yet. Then the other side has to wait.

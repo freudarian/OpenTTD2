@@ -1,5 +1,6 @@
 // Riverfold: the rules for houses of the dry south: blocks with flat roofs, terraces and shade. Runs in the game.
 #include "rvart/adobe.h"
+#include "rvart/safe.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -33,11 +34,11 @@ private:
 	void Add(int piece, const Frame &f, V3 tint = WHITE, V3 stretch = WHITE, double scale = 1) { this->out.still.push_back({piece, f, scale, tint, stretch}); }
 	Frame At(V3 p, double yaw = 0) const { return this->art.frame.Moved(p).Turned(yaw); }
 	void Stand(int piece, double x, double y, double yaw = 0, double scale = 1, V3 tint = WHITE) { this->Add(piece, this->At({x, y, this->art.ground ? this->art.ground(x, y) : 0}, yaw), tint, WHITE, scale); }
-	void Build(const Block &b, const std::function<int(int side, int floor, int i, int count)> &pick, const std::function<bool(V3)> &covered);
+	void Build(const Block &b, const SafeFunction<int(int side, int floor, int i, int count)> &pick, const SafeFunction<bool(V3)> &covered);
 };
 
 /** Walls, corners, the roof and its edge. `covered` says where another block stands on the roof. */
-void Mason::Build(const Block &b, const std::function<int(int side, int floor, int i, int count)> &pick, const std::function<bool(V3)> &covered)
+void Mason::Build(const Block &b, const SafeFunction<int(int side, int floor, int i, int count)> &pick, const SafeFunction<bool(V3)> &covered)
 {
 	const double top = b.z + b.floors * ADOBE_FLOOR, down = this->art.base + .4;
 	for (int side = 0; side < 4; side++) {

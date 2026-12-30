@@ -1,6 +1,7 @@
 // Riverfold: models for airports.
 #include "ship_kit.h"
 #include "rvart/airport.h"
+#include "rvart/safe.h"
 
 namespace rv::art {
 
@@ -30,7 +31,7 @@ void Beacon(Shape &s, V3 at) { s.Lathe(at, {{.10, 0}, {.10, .05}}, 14, Black); s
 /* ---------------------------------------------------------------- Terminals: bays of 12 m along y, from x = -20 to 0 */
 
 /** Both long sides. `make` works in a frame where x = 0 is the outside of the wall. */
-void Sides(Shape &s, const std::function<void(bool air)> &make) { make(true); const Placed p(s, s.at.Moved({-TERMINAL_DEEP, 0, 0}).Turned(Pi)); make(false); }
+void Sides(Shape &s, const SafeFunction<void(bool air)> &make) { make(true); const Placed p(s, s.at.Moved({-TERMINAL_DEEP, 0, 0}).Turned(Pi)); make(false); }
 
 constexpr double TOWN_WALL = 4.9, TOWN_RIDGE = 8.3;
 void TownBay(Shape &s)

@@ -1,5 +1,6 @@
 // Riverfold: what stands along roads and tracks: signals, depots, level crossings and bridges. The rules say where, and what they show.
 #pragma once
+#include "rvart/safe.h"
 #include "industry.h"
 
 namespace rv::art {
@@ -51,7 +52,7 @@ void PoseDoors(const DepotArt &depot, const Frame &frame, int track, double open
 
 struct CrossingArt {
 	/** The road: x along it, y to the left and z up, at a distance from the middle of the crossing. */
-	std::function<Frame(double s)> road;
+	SafeFunction<Frame(double s)> road;
 	double angle = Pi / 2;     ///< From the road to the track, more than 0 and less than Pi.
 	std::vector<double> tracks{0}; ///< Where the tracks lie, in metres across them, further along the road is more. Planks lie between their rails.
 	Way way = Way::Rails;          ///< A beam comes up out of the road when the arms are down, and a guideway lies level in it.
@@ -69,10 +70,10 @@ struct BridgeArt {
 	bool road = false;                    ///< Or a track.
 	/** In the order of rv::BridgeKind. Auto: arches of stone where they fit, or else beams of iron. */
 	enum class Style : uint8_t { Auto, Timber, Stone, Iron, Steel, Concrete, SteelArch, Hanging, Cables, Tube, End } style = Style::Auto;
-	std::function<Frame(double s)> along; ///< The line at a distance along it: x forward and y to the left. Heights as in the rules.
+	SafeFunction<Frame(double s)> along; ///< The line at a distance along it: x forward and y to the left. Heights as in the rules.
 	double from = 0, to = 100;            ///< The part that is a bridge.
-	std::function<double(double x, double y)> ground;
-	std::function<bool(double s)> free;   ///< Whether a pillar can stand there. Empty when there is nothing below.
+	SafeFunction<double(double x, double y)> ground;
+	SafeFunction<bool(double s)> free;   ///< Whether a pillar can stand there. Empty when there is nothing below.
 	double half = 0;                      ///< From the middle to the outside, for roads that are wider or narrower than a street. 0: BridgeHalf(road).
 	struct Gap { double s = 0, half = 0; };
 	std::vector<Gap> gaps;                ///< Parts that open for ships, in their order: middle and half the length. They stay empty, with the room for their piers. See leaf.h.
@@ -92,7 +93,7 @@ constexpr double BridgeHalf(bool road) { return road ? 6.78 : 2.62; }
 
 struct TunnelArt {
 	enum class Kind : uint8_t { Track, Road, Double } kind = Kind::Track; ///< Double: two tracks beside each other in one tunnel.
-	std::function<Frame(double s)> along; ///< As for a bridge. Of two tracks, the line in the middle between them.
+	SafeFunction<Frame(double s)> along; ///< As for a bridge. Of two tracks, the line in the middle between them.
 	double between = 5;                   ///< Metres from track to track, 4.5 to 6.5.
 	double from = 0, to = 100;            ///< The part that is a tunnel, from mouth to mouth.
 	bool first = true, last = true;       ///< Whether there is a mouth at each end.
@@ -106,11 +107,11 @@ WorksLook BuildTunnel(const TunnelArt &tunnel);
 /* ---- Overhead wire. ---- */
 
 struct WireArt {
-	std::function<Frame(double s)> along; ///< Of the track, as for a bridge.
+	SafeFunction<Frame(double s)> along; ///< Of the track, as for a bridge.
 	double from = 0, to = 100;
 	double side = -1;                     ///< Masts on the right, or 1 for the left.
-	std::function<bool(double s)> free;   ///< Whether a mast can stand there. Empty: everywhere.
-	std::function<bool(double s)> roof;   ///< Whether a tunnel or a bridge holds the wire there. Empty: nowhere.
+	SafeFunction<bool(double s)> free;   ///< Whether a mast can stand there. Empty: everywhere.
+	SafeFunction<bool(double s)> roof;   ///< Whether a tunnel or a bridge holds the wire there. Empty: nowhere.
 };
 constexpr double WIRE_HIGH = 5.45; ///< Of the wire above the track. A train touches it here.
 constexpr double MAST_BESIDE = 2.95;

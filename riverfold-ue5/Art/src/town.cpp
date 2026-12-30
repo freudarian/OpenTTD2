@@ -5,6 +5,7 @@
 #include "rvart/head.h"
 #include "rvart/station.h"
 #include "rvart/industry.h"
+#include "rvart/safe.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -32,7 +33,7 @@ struct Block {
 	double round = 0;         ///< Radius of its corners. Only for glass.
 	bool odd = false;         ///< Its front has a middle.
 	bool upper = false;       ///< It stands on another block: its lowest floor is a floor like the others.
-	std::function<int(int side, int floor, int i, int count)> pick = {}; ///< Which piece, or -1 for none.
+	SafeFunction<int(int side, int floor, int i, int count)> pick = {}; ///< Which piece, or -1 for none.
 	double High() const { return this->z + this->Level(this->floors); }
 	double Level(int floor) const { return this->upper ? floor * CITY_FLOOR : floor == 0 ? 0 : CITY_BASE + (floor - 1) * CITY_FLOOR; } ///< Of a floor above the lowest one.
 };
@@ -892,7 +893,7 @@ private:
 	}
 	/** One part of a station from the kit of halls. Its ridge runs along x or y. `shut` has a bit for each side that another part covers; `pick` says what stands in a bay: 0 a blank wall, 1 a window, 2 a door. */
 	struct Room { double x0, x1, y0, y1; int floors; bool across; int shut; double rise; };
-	void Kit(const Room &q, int walls, int roof, V3 paint, V3 tiles, const std::function<int(int side, int floor, int i, int count)> &pick)
+	void Kit(const Room &q, int walls, int roof, V3 paint, V3 tiles, const SafeFunction<int(int side, int floor, int i, int count)> &pick)
 	{
 		const bool brick = walls == piece::BRICK_BLANK;
 		const double z = this->floor + .12, down = this->art.base + z + .4, storey = brick ? 3.35 : 3.15;
