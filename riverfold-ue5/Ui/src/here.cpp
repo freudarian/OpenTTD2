@@ -2,6 +2,7 @@
 #include "firm.h"
 #include "rv/survey.h"
 #include "rvui/game.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -73,7 +74,7 @@ Sheet MakeHere(const World &w, const Ask &ask)
 	look.look = Look{p, 250};
 	tools.buttons.push_back(Press(1, "Camera", "Look", "Move the camera to this place", look));
 	uint8_t owner = 0;
-	if (station) owner = layout.owners.at(station); else if (t.edge) owner = w.Net()->GetEdge(t.edge)->owner; else owner = w.Bought()->At(p);
+	if (station) owner = rv::ItemOf(layout.owners, station); else if (t.edge) owner = w.Net()->GetEdge(t.edge)->owner; else owner = w.Bought()->At(p);
 	if (const Company *c = owner ? Firm(w, owner) : nullptr) tools.buttons.push_back(Press(2, "Companies", c->name, "Open the window of the owner", Go(Open(ask, Window::Company, owner))));
 	/* Windows of the maps thread. */
 	auto open = [&](int32_t id, Window window, uint32_t about, const char *icon, const char *text, const char *tip) { tools.buttons.push_back(Press(id, icon, text, tip, Go(Open(ask, window, about)))); };

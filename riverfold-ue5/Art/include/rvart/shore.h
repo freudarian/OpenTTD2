@@ -1,5 +1,6 @@
 // Riverfold: life on the water near the camera: small boats that move, and what stands along the banks. Only a picture: nothing in the game may depend on it.
 #pragma once
+#include "rvart/safe.h"
 #include "life.h"
 #include <span>
 
@@ -9,15 +10,15 @@ namespace rv::art {
 
 enum class Water : uint8_t { River, Lake, Sea };
 struct BankArt {
-	std::function<Frame(double s)> along;            ///< The line where water and land meet, at the height of the water. x points to the water, and z up.
+	SafeFunction<Frame(double s)> along;            ///< The line where water and land meet, at the height of the water. x points to the water, and z up.
 	double length = 0;
-	std::function<double(double s, double x)> height; ///< Of the land and the bottom above the water, x metres from that line: below 0 in the water. Without it a gentle bank.
-	std::function<bool(double x, double y)> taken;    ///< True on the map where something of the game stands or ships sail. Asked for a few places of each thing.
+	SafeFunction<double(double s, double x)> height; ///< Of the land and the bottom above the water, x metres from that line: below 0 in the water. Without it a gentle bank.
+	SafeFunction<bool(double x, double y)> taken;    ///< True on the map where something of the game stands or ships sail. Asked for a few places of each thing.
 	Water water = Water::Lake;
 	LifeLand land = LifeLand::Mild;
 	double houses = 0;                                ///< 0 to 1: how close a town is. It brings jetties, huts and people.
 	double wild = 1;                                  ///< 0 to 1: how much grows and lies there.
-	std::function<double(double x, double y)> sandy;  ///< On the map, 0 to 1: how much of the ground is sand. Without it: a beach at the sea, and earth elsewhere.
+	SafeFunction<double(double x, double y)> sandy;  ///< On the map, 0 to 1: how much of the ground is sand. Without it: a beach at the sea, and earth elsewhere.
 	bool people = true;                               ///< Anglers. Leave them out at night and in heavy rain, or in winter.
 	int year = 1950;
 	uint64_t seed = 0;
@@ -34,7 +35,7 @@ struct ShorePoint {
 };
 struct ShoreStrip { std::vector<ShorePoint> points; std::vector<uint32_t> triangles; }; ///< Seen from above they go around to the left.
 /** Uses along, length, height, water and sandy. `there(x, y)`: false at walls, docks and locks, and beyond the square that it is made for. */
-ShoreStrip BuildShoreStrip(const BankArt &bank, const std::function<bool(double x, double y)> &there);
+ShoreStrip BuildShoreStrip(const BankArt &bank, const SafeFunction<bool(double x, double y)> &there);
 struct ShoreLook { V3 colour; double opacity = 0, rough = .5; };
 /** What M_Shore gives at a place: the same sum as in the material, to draw pictures without the engine. White: how much snow lies there, 0 to 1. */
 ShoreLook ShoreAt(const ShorePoint &p, double seconds, double white = 0);
@@ -54,7 +55,7 @@ struct Course {
 struct Pond {
 	V3 middle;              ///< On the water.
 	double radius = 100;    ///< Where to look for room.
-	std::function<bool(double x, double y)> free; ///< On the map: true only on water at least 4 m from the shore, and not where ships sail or wait.
+	SafeFunction<bool(double x, double y)> free; ///< On the map: true only on water at least 4 m from the shore, and not where ships sail or wait.
 	Water water = Water::Lake;
 	LifeLand land = LifeLand::Mild;
 	int most = 3;           ///< Boats. Often there are fewer.
@@ -66,7 +67,7 @@ std::vector<Course> PlanBoats(const Pond &pond);
 /** Each frame. `wind`: the way in which it blows, in radians on the map. At night and in a storm leave them all out. */
 void PoseBoats(std::span<const Course> all, const LifeView &view, double wind, std::vector<Placement> &out);
 /** Now and then a fish jumps. For the middle of a square with water. */
-void PoseFish(V3 middle, double radius, const std::function<bool(double x, double y)> &free, uint64_t seed, const LifeView &view, std::vector<Placement> &out);
+void PoseFish(V3 middle, double radius, const SafeFunction<bool(double x, double y)> &free, uint64_t seed, const LifeView &view, std::vector<Placement> &out);
 
 /** 0 a lake near a town, 1 a wild river, 2 a beach, 3 the toy world, 4 all boats and things. `body` gets land and water. */
 std::vector<Placement> SampleShore(int which, double seconds, Shape &body);

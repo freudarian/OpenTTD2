@@ -1,14 +1,13 @@
 // Riverfold: the player's own files. See rvui/files.h.
 #include "rvui/files.h"
-#include "rv/archive.h"
+#include "rv/paths.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <fstream>
 
 namespace rvui {
 
 namespace fs = std::filesystem;
-
-static std::string NameIn(const fs::path &file) { const auto name = file.filename().u8string(); return std::string(name.begin(), name.end()); }
 
 std::vector<fs::path> FilesIn(const fs::path &folder, const std::string &kind)
 {
@@ -20,8 +19,8 @@ std::vector<fs::path> FilesIn(const fs::path &folder, const std::string &kind)
 		std::error_code no;
 		if (!fs::is_regular_file(i->path(), no) || no) continue;
 		Found f{fs::last_write_time(i->path(), no), "", i->path()};
-		try { f.name = NameIn(i->path()); } catch (const std::exception &) { continue; } // Windows allows names that are no text.
-		std::string ending = f.name.size() > kind.size() + 1 ? f.name.substr(f.name.size() - kind.size() - 1) : "";
+		f.name = rv::NameOfPath(i->path());
+		std::string ending = f.name.size() > kind.size() + 1 ? rv::Cut(f.name, f.name.size() - kind.size() - 1) : "";
 		for (char &c : ending) if (c >= 'A' && c <= 'Z') c = char(c + 32);
 		if (ending == "." + kind && rv::IsText(f.name)) found.push_back(std::move(f));
 	}
@@ -38,7 +37,7 @@ Input WithFiles(Input question, const std::vector<fs::path> &files)
 	for (size_t i = 0; i < files.size(); i++) {
 		Option o;
 		o.value = int64_t(i);
-		o.text = rv::ShortText(NameIn(files[i]), 60);
+		o.text = rv::ShortText(rv::NameOfPath(files[i]), 60);
 		std::error_code no;
 		if (fs::file_size(files[i], no) > FILE_BYTES || no) { o.enabled = false; o.why = "This file is too large."; }
 		question.options.push_back(std::move(o));

@@ -4,6 +4,7 @@
 #include "rv/dispatch.h"
 #include "rv/fairway.h"
 #include "rv/harbour.h"
+#include "rv/safe.h"
 
 namespace rv {
 
@@ -207,7 +208,7 @@ private:
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 	bool Healthy() const;
 
-	void Each(const std::function<void(Unit &)> &visit) override { for (auto &[id, s] : this->ships) visit(s); }
+	void Each(const SafeFunction<void(Unit &)> &visit) override { for (auto &[id, s] : this->ships) visit(s); }
 	Unit *Get(uint32_t id) override { auto s = this->ships.find(id); return s == this->ships.end() ? nullptr : &s->second; }
 	const char *Word() const override { return "ship"; }
 	const char *Shed() const override { return "shipyard"; }

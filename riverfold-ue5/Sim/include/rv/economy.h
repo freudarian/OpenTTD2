@@ -221,6 +221,7 @@ public:
 	int64_t Cost(int64_t base, Setting which = Setting::BuildingCosts) const; ///< With difficulty and the rise of costs.
 	std::string CannotPay(uint8_t company, int64_t cents) const; ///< Empty when it can. Otherwise a sentence for the player.
 	void Post(uint8_t company, Row row, int64_t cents, Reason why = {}); ///< Costs are negative.
+	Date MoneyDate() const { return DateOf(this->clock.day + this->book_shift); } ///< The day in the books.
 	int64_t MostLoan() const;
 	/** A scenario starts: the calendar, the books, the news and the prices begin again. Companies keep what they have built, and get the money of a new one. */
 	void Begin(int32_t year);
@@ -284,7 +285,6 @@ private:
 	Answer Run(uint8_t company, const CloseCompany &c, Outside &outside);
 
 	bool Chance(uint32_t one_in) { return this->random.Below(one_in) == 0; }
-	Date MoneyDate() const { return DateOf(this->clock.day + this->book_shift); }
 	void TellServed(const Industry &i, NewsKind kind, const std::string &text);
 	void RebuildSites();
 	int Target() const;

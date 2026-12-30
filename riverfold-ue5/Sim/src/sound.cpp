@@ -2,6 +2,7 @@
 #include "rv/sound.h"
 #include "rv/addon.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 
 namespace rv {
 namespace {
@@ -563,27 +564,27 @@ View NextView(const World &w, uint32_t seed, uint32_t number)
 			case W::Train:
 				for (auto &[id, t] : w.Rail()->trains) if (t.speed > 3 && t.state == TrainState::Driving) list.push_back(id);
 				if (list.empty()) continue;
-				v.id = pick(list); v.p = w.Rail()->HeadOf(w.Rail()->trains.at(v.id)); v.distance = 60 + 120 * chance(6); v.slope = 0.12 + 0.3 * chance(7); v.seconds += 8;
+				v.id = pick(list); v.p = w.Rail()->HeadOf(rv::ItemOf(w.Rail()->trains, v.id)); v.distance = 60 + 120 * chance(6); v.slope = 0.12 + 0.3 * chance(7); v.seconds += 8;
 				return v;
 			case W::Ship:
 				for (auto &[id, s] : w.Fleet()->ships) if (s.speed > 2) list.push_back(id);
 				if (list.empty()) continue;
-				v.id = pick(list); { const Ship &s = w.Fleet()->ships.at(v.id); at(s.p); } v.distance = 120 + 200 * chance(6); v.slope = 0.15 + 0.25 * chance(7);
+				v.id = pick(list); { const Ship &s = rv::ItemOf(w.Fleet()->ships, v.id); at(s.p); } v.distance = 120 + 200 * chance(6); v.slope = 0.15 + 0.25 * chance(7);
 				return v;
 			case W::Town:
 				for (auto &[id, t] : w.Cities()->list) if (t.people > 100) list.push_back(id);
 				if (list.empty()) continue;
-				v.id = pick(list); { const TownData &t = w.Cities()->list.at(v.id); at(t.Centre()); v.distance = std::max(250.0, t.Radius() * 1.4); } v.slope = 0.35 + 0.35 * chance(7);
+				v.id = pick(list); { const TownData &t = rv::ItemOf(w.Cities()->list, v.id); at(t.Centre()); v.distance = std::max(250.0, t.Radius() * 1.4); } v.slope = 0.35 + 0.35 * chance(7);
 				return v;
 			case W::Harbour: case W::Airport:
 				for (auto &[id, b] : w.Stops()->Plan()->berths) if (b.kind == (v.what == W::Harbour ? StopKind::Dock : StopKind::Air)) list.push_back(b.station);
 				if (list.empty()) continue;
-				v.id = pick(list); { const Station &s = w.Stops()->all.at(v.id); at({s.x / 1000.0, s.y / 1000.0}); } v.distance = v.what == W::Harbour ? 260 : 600; v.slope = 0.25 + 0.3 * chance(7);
+				v.id = pick(list); { const Station &s = rv::ItemOf(w.Stops()->all, v.id); at({s.x / 1000.0, s.y / 1000.0}); } v.distance = v.what == W::Harbour ? 260 : 600; v.slope = 0.25 + 0.3 * chance(7);
 				return v;
 			case W::Industry:
 				for (auto &[id, i] : w.Money()->industries) if (i.site && Awake(i, w.Money()->clock.day)) list.push_back(id);
 				if (list.empty()) continue;
-				v.id = pick(list); { const Industry &i = w.Money()->industries.at(v.id); at({i.site->x / 1000.0, i.site->y / 1000.0}); } v.distance = 300; v.slope = 0.3 + 0.3 * chance(7);
+				v.id = pick(list); { const Industry &i = rv::ItemOf(w.Money()->industries, v.id); at({i.site->x / 1000.0, i.site->y / 1000.0}); } v.distance = 300; v.slope = 0.3 + 0.3 * chance(7);
 				return v;
 			default: {
 				const auto &rivers = w.Map()->Rivers();

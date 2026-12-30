@@ -1,5 +1,6 @@
 // Riverfold: shores that move, and floods.
 #include "rv/flood.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <map>
 #include <set>
@@ -177,7 +178,7 @@ std::vector<FloodFront> Terrain::Spread(const std::vector<FloodFront> &fronts, i
 /* ---------------------------------------------------------------- Where it goes */
 
 /** Looks at a few points of each block, which is quick enough for a preview. @param pit Land that counts as low. */
-static FloodPlan Follow(const Terrain &land, const std::vector<FloodFront> &seeds, const std::function<bool(Vec2)> &pit)
+static FloodPlan Follow(const Terrain &land, const std::vector<FloodFront> &seeds, const SafeFunction<bool(Vec2)> &pit)
 {
 	FloodPlan plan;
 	/* One bit for each block, in squares of 16 x 16 blocks. Only asked, never gone through, so its order does not matter. */

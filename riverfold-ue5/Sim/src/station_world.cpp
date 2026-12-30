@@ -1,6 +1,7 @@
 // Riverfold: stations in the world: building and removing them, and what vehicles do for the towns.
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include "rv/safe.h"
 
 namespace rv {
 
@@ -71,7 +72,7 @@ void World::Closed(uint8_t company)
 		this->planes->Closed(company, scene);
 	}
 	auto now = std::make_shared<Layout>(*this->stations->Plan());
-	auto gone = [&](uint32_t station) { return now->owners.at(station) == company; };
+	auto gone = [&](uint32_t station) { return rv::ItemOf(now->owners, station) == company; };
 	std::erase_if(now->berths, [&](const auto &b) { return gone(b.second.station); });
 	std::erase_if(now->slabs, [&](const auto &s) { return gone(s.second.station); });
 	std::erase_if(now->owners, [&](const auto &o) { return o.second == company; });

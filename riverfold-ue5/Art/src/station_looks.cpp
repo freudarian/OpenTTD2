@@ -1,6 +1,7 @@
 // Riverfold: pieces for station buildings: the wooden halt and the glass hall. The other looks come from the kits of houses and of towns.
 #include "kit.h"
 #include "rvart/station.h"
+#include "rvart/safe.h"
 
 namespace rv::art {
 
@@ -16,7 +17,7 @@ constexpr double FLOOR = .15; ///< A bit above the platform, which has .12.
 struct Gap { double from, to, z0, z1; };
 
 /** Wall of upright boards that looks along x, from y0 to y1. Battens cover the joints. Its top follows `top`. */
-void BoardWall(Shape &s, double y0, double y1, const std::function<double(double)> &top, const std::vector<Gap> &gaps, Random &r)
+void BoardWall(Shape &s, double y0, double y1, const SafeFunction<double(double)> &top, const std::vector<Gap> &gaps, Random &r)
 {
 	const int count = std::max(1, static_cast<int>(std::lround((y1 - y0) / .30)));
 	const double w = (y1 - y0) / count;

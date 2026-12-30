@@ -1,5 +1,6 @@
 // Riverfold: kinds of industries, their places on the land, and their stocks.
 #pragma once
+#include "rv/safe.h"
 #include "rv/building.h"
 #include "rv/cargo.h"
 #include "rv/map.h"
@@ -127,6 +128,7 @@ struct Industry {
 		a(s.last_taken, s.last_got, s.warned, s.unused, s.companies, s.now, s.past, s.change, s.change_day);
 	}
 };
+template <> struct EmptyOf<Industry> { static Industry Make() { Industry i; i.site = EmptyOf<SitePtr>::Make(); return i; } }; ///< See rv/safe.h.
 
 struct TownSpot { uint32_t id = 0; std::string name; Vec2 centre; double radius = 0; int32_t people = 0;
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.name, s.centre.x, s.centre.y, s.radius, s.people); }

@@ -3,6 +3,7 @@
 #include "rvart/puff.h"
 #include "rvart/road.h"
 #include "rvart/roadside.h"
+#include "rvart/safe.h"
 #include <algorithm>
 #include <set>
 
@@ -36,7 +37,7 @@ Placement PutRoadSign(RoadSign sign, const Frame &edge, double kerb, bool left_h
 Placement PutWordSign(V3 at, double yaw, V3 company) { Frame f; f.o = at; return {piece::WORD_SIGN, f.Turned(yaw), 1, company}; }
 Placement PutClosedBoard(const Frame &track) { return {piece::TRACK_CLOSED, track, 1, PLAIN}; }
 
-std::vector<Placement> BuildLandPosts(const std::vector<std::pair<int, int>> &squares, double size, V3 origin, V3 company, const std::function<double(double, double)> &ground)
+std::vector<Placement> BuildLandPosts(const std::vector<std::pair<int, int>> &squares, double size, V3 origin, V3 company, const SafeFunction<double(double, double)> &ground)
 {
 	std::vector<Placement> out;
 	const std::set<std::pair<int, int>> mine(squares.begin(), squares.end());
@@ -170,7 +171,7 @@ void AddDoorStairs(PlatformSite &site, double at)
 	if (GoesUpAlong(site, at)) site.stairs.push_back(at - LANDING); else site.stairs_back.push_back(at + LANDING);
 }
 
-WorksLook BuildDoor(const PlatformSite &site, double at, double way, const std::function<double(double, double)> &ground)
+WorksLook BuildDoor(const PlatformSite &site, double at, double way, const SafeFunction<double(double, double)> &ground)
 {
 	WorksLook out;
 	/* The landing at the end of the stairs, on the platform. */

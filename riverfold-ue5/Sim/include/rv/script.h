@@ -5,7 +5,7 @@
 #pragma once
 #include "rv/archive.h"
 #include "rv/math.h"
-#include <functional>
+#include "rv/safe.h"
 #include <map>
 #include <memory>
 #include <string>
@@ -86,7 +86,7 @@ std::vector<std::string> LinesOf(const std::string &text); ///< For PutScript. T
 ProgramPtr ReadScript(const std::vector<std::string> &lines, std::vector<ScriptProblem> &problems);
 
 /** The world behind the words. False: it does not work, and out says why. */
-using Teller = std::function<bool(Word word, const std::vector<Value> &given, Value &out, std::string &why)>;
+using Teller = SafeFunction<bool(Word word, const std::vector<Value> &given, Value &out, std::string &why)>;
 
 struct Script {
 	static constexpr int64_t WORK = 20000;         ///< In one call.

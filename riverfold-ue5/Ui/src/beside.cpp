@@ -2,6 +2,7 @@
 #include "rvui/kept.h"
 #include "toolkit.h"
 #include "rv/town.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -54,7 +55,7 @@ std::optional<Design> DesignFrom(const std::string &text)
 	if (d.name.empty() || d.name.size() > 60 || !IsText(d.name)) return std::nullopt;
 	while (at != std::string::npos) {
 		const size_t end = text.find('\t', at + 1);
-		const std::string one = text.substr(at + 1, end == std::string::npos ? end : end - at - 1);
+		const std::string one = rv::Cut(text, at + 1, end == std::string::npos ? end : end - at - 1);
 		if (one.size() != 16 || one.find_first_not_of("0123456789abcdef") != std::string::npos) return std::nullopt;
 		uint64_t v = 0;
 		for (char c : one) v = v << 4 | uint64_t(c <= '9' ? c - '0' : c - 'a' + 10);

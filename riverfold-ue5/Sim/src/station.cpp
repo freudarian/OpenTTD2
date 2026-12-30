@@ -4,6 +4,7 @@
 #include "rv/station.h"
 #include "rv/walk.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <set>
 
 namespace rv {
@@ -269,7 +270,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 		/* Who lives between two stations chooses the better one more often. */
 		int64_t sum = own + guests;
 		const Station *last = nullptr;
-		for (auto &[s, b] : others) if (s != last && !s->only && b->Distance(p) <= ReachOf(*b)) { sum += theirs.at(s->id); last = s; }
+		for (auto &[s, b] : others) if (s != last && !s->only && b->Distance(p) <= ReachOf(*b)) { sum += rv::ItemOf(theirs, s->id); last = s; }
 		homes += life.people * 100 * own / sum;
 	};
 	if (!station.only) for (const House &h : place.houses) count(h.p.XY(), LifeOf(h));
@@ -403,7 +404,7 @@ uint32_t Stations::PartFor(uint32_t station, uint8_t company) const
 uint32_t Stations::OpenPart(uint32_t station, uint8_t company)
 {
 	if (const uint32_t id = this->PartFor(station, company); id || !this->all.contains(station)) return id;
-	Station s = this->all.at(station);
+	Station s = rv::ItemOf(this->all, station);
 	s.part_of = station; s.company = company; s.looked = false; s.homes = 0;
 	s.rated.clear(); s.waiting = {}; s.here.clear(); s.back.clear(); s.arrived = 0; s.boost = 0; s.boost_until = 0; s.statue = false;
 	/* A number that no station will ever have. */
@@ -428,7 +429,7 @@ void Stations::DropParts()
 }
 
 bool Stations::Busy(uint32_t berth) const { for (auto &[id, s] : this->all) for (auto &[v, h] : s.here) if (h.berth == berth) return true; return false; }
-int Stations::Parts(uint8_t company) const { int n = 0; for (auto &[id, b] : this->layout->berths) n += this->layout->owners.at(b.station) == company; for (auto &[id, s] : this->layout->slabs) if (s.field.size && this->layout->owners.at(s.station) == company) n += FieldUpkeep(s.field); return n; }
+int Stations::Parts(uint8_t company) const { int n = 0; for (auto &[id, b] : this->layout->berths) n += rv::ItemOf(this->layout->owners, b.station) == company; for (auto &[id, s] : this->layout->slabs) if (s.field.size && rv::ItemOf(this->layout->owners, s.station) == company) n += FieldUpkeep(s.field); return n; }
 int Stations::Served(uint8_t company, int64_t tick) const
 {
 	int n = 0;
@@ -608,14 +609,14 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 	if (b == this->layout->berths.end()) { c.why = "This station no longer exists."; return; }
 	uint32_t at = b->second.station;
 	if (!this->MayStop(at, c.company)) { c.why = "This station belongs to another company."; return; }
-	if (this->all.at(at).company != c.company) {
+	if (rv::ItemOf(this->all, at).company != c.company) {
 		/* After companies have merged there can be two parts. Then its line knows which one. */
 		auto l = this->lines.find(c.line);
 		const uint32_t next = l != this->lines.end() && c.stop >= 0 && c.stop < int(l->second.stops.size()) ? l->second.stops[c.stop] : 0;
 		auto known = this->all.find(next);
 		at = known != this->all.end() && known->second.part_of == at && known->second.company == c.company ? next : this->OpenPart(at, c.company);
 	}
-	Station &s = this->all.at(at);
+	Station &s = rv::ItemOf(this->all, at);
 	c.station = s.id; c.berth = berth; c.since = tick; c.window = 0; c.shift = 0; c.idle = 0;
 	int32_t platform = std::max(1, int32_t(std::lround(b->second.Length() * 10)));
 	c.windows = train_length > platform + 5 ? (train_length + platform - 1) / platform : 1;
@@ -675,12 +676,12 @@ Station &Stations::NextFor(Station &s, const Caller &c, const Packet &p)
 		auto look = [&](uint32_t id, const Station &) { if (const int64_t way = this->WayFrom(id, p.goal, p.kind); way >= 0 && (least < 0 || way < least)) { least = way; best = id; } };
 		if (s.part_of) look(s.part_of, s);
 		this->EachPart(PlaceOf(s.id), look);
-	} else if (s.part_of && this->all.at(s.part_of).company) {
+	} else if (s.part_of && rv::ItemOf(this->all, s.part_of).company) {
 		bool own = false;
 		for (auto &[id, l] : this->lines) own |= id != c.line && (l.carries & Bit(p.kind)) && std::find(l.stops.begin(), l.stops.end(), s.id) != l.stops.end();
 		if (!own) best = s.part_of;
 	}
-	return best == s.id ? s : this->all.at(best);
+	return best == s.id ? s : rv::ItemOf(this->all, best);
 }
 
 bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32_t units)
@@ -907,7 +908,7 @@ bool Stations::Healthy() const
 	}
 	if (whole != this->layout->owners.size()) return false;
 	for (auto &[id, company] : this->layout->owners) if (id >= this->layout->next_station || id >= PART_STEP || !this->all.contains(id)) return false;
-	for (auto &[id, b] : this->layout->berths) if (id >= this->layout->next || b.id != id || b.line.size() < 2 || !this->all.contains(b.station) || (b.yard ? !this->layout->slabs.contains(b.yard) || this->layout->slabs.at(b.yard).rails != b.rails : b.rails)) return false;
+	for (auto &[id, b] : this->layout->berths) if (id >= this->layout->next || b.id != id || b.line.size() < 2 || !this->all.contains(b.station) || (b.yard ? !this->layout->slabs.contains(b.yard) || rv::ItemOf(this->layout->slabs, b.yard).rails != b.rails : b.rails)) return false;
 	for (auto &[id, s] : this->layout->slabs) {
 		if (id >= this->layout->next || s.id != id || s.line.size() < 2 || !this->all.contains(s.station)) return false;
 		for (uint32_t b : {s.left, s.right}) if (b && !this->layout->berths.contains(b)) return false;

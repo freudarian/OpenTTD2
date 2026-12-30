@@ -3,6 +3,7 @@
 #include "rvui/vehicles.h"
 #include "rv/addon.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -92,7 +93,7 @@ Sheet MakeStations(const World &w, const Ask &ask)
 	Choose(items, ask, down, list);
 	s.from = list.from;
 	for (const Item &it : items) {
-		const Station &t = all.all.at(uint32_t(it.key));
+		const Station &t = rv::ItemOf(all.all, uint32_t(it.key));
 		const Numbers n = count(Own(all, t, ask.company));
 		Row r;
 		r.key = t.id;

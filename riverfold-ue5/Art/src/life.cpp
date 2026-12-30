@@ -1,6 +1,7 @@
 // Riverfold: how people and animals move. See life.h.
 #include "rvart/life.h"
 #include "rvart/build.h"
+#include "rvart/safe.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -178,7 +179,7 @@ Frame Flying(V3 a, V3 b, V3 c)
 	return f.Rolled(-lean);
 }
 
-double GroundAt(const std::function<double(double, double)> &g, double x, double y, double level) { return g ? g(x, y) : level; }
+double GroundAt(const SafeFunction<double(double, double)> &g, double x, double y, double level) { return g ? g(x, y) : level; }
 
 struct Spot2 { double s, x; };
 /** Place on a line through some corners, which it takes softly. */

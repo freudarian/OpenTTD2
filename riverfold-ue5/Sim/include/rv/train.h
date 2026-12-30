@@ -4,6 +4,7 @@
 #include "rv/dispatch.h"
 #include "rv/rails.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <deque>
 
 namespace rv {
@@ -270,7 +271,7 @@ private:
 	RealTrain *InShed(uint8_t company, uint32_t train, Answer &answer) { return static_cast<RealTrain *>(this->Dispatch::InShed(company, train, answer)); }
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 	/* For Dispatch. */
-	void Each(const std::function<void(Unit &)> &visit) override { for (auto &[id, t] : this->trains) visit(t); }
+	void Each(const SafeFunction<void(Unit &)> &visit) override { for (auto &[id, t] : this->trains) visit(t); }
 	Unit *Get(uint32_t id) override { auto t = this->trains.find(id); return t == this->trains.end() ? nullptr : &t->second; }
 	const char *Word() const override { return "train"; }
 	Mark MarkOf(OrderKind kind, uint32_t id) const override;

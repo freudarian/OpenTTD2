@@ -107,6 +107,7 @@ void ARvPlayer::StopHelp()
 int32 ARvPlayer::ButtonFor(const std::function<bool(const rvui::Act&)>& Press, int32& Option) const
 {
 	Option = -1;
+	if (!Press) return -1; // An empty std::function throws, and that ends the game without a message.
 	for (int32 i = Buttons.Num() - 1; i >= 0; i--)
 	{
 		const FRvButton& B = Buttons[i];

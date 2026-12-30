@@ -9,6 +9,7 @@ find_package(Threads REQUIRED)
 # Only the rules, not their tests.
 file(GLOB RV_SOURCES CONFIGURE_DEPENDS ../Sim/src/*.cpp)
 add_library(rv STATIC ${RV_SOURCES})
+target_sources(rv INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../Sim/tests/missed.cpp) # Every test fails when something was asked that is not there.
 target_include_directories(rv PUBLIC ../Sim/include)
 file(GLOB RVUI_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_library(rvui STATIC ${RVUI_SOURCES})

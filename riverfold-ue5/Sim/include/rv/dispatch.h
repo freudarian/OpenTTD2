@@ -2,7 +2,7 @@
 // and replacement. A part of the world. See Docs/trains.md.
 #pragma once
 #include "rv/station.h"
-#include <functional>
+#include "rv/safe.h"
 #include <variant>
 
 namespace rv {
@@ -214,7 +214,7 @@ public:
 	int32_t Best(const Unit &unit, const Economy &economy) const { return this->BestOf(unit, economy.Today().year, economy.clock.day); } ///< The best reliability that a service still gives, in millionths.
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
 	/** Every vehicle and its place, in order of id. */
-	void LookAll(const std::function<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
+	void LookAll(const SafeFunction<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
 	int32_t ColourOf(const Unit &unit) const; ///< Of its group, or else of a group around that. -1: the colours of the company.
 	const Swap *RuleOf(uint8_t company, uint32_t group, uint16_t model) const; ///< What holds for a model in this group: the innermost rule. Null: none.
 	std::vector<Board> BoardOf(uint32_t station, const Scene &scene, int most) const; ///< The next arrivals and departures.
@@ -223,7 +223,7 @@ protected:
 	uint32_t next = 1;                     ///< For vehicles, their parts, lists and groups.
 
 	/* What each kind of vehicle adds. */
-	virtual void Each(const std::function<void(Unit &)> &visit) = 0; ///< In order of id.
+	virtual void Each(const SafeFunction<void(Unit &)> &visit) = 0; ///< In order of id.
 	virtual Unit *Get(uint32_t id) = 0;    ///< Null: gone.
 	virtual const char *Word() const = 0;  ///< "train"
 	virtual const char *Shed() const { return "depot"; }
@@ -250,7 +250,7 @@ protected:
 	void Makers(int32_t &known, bool quiet, Random &random, Scene &scene); ///< In each tick. New models and offers. Known: the last year that it has seen. Quiet: nobody here needs such vehicles.
 
 	const Unit *Get(uint32_t id) const { return const_cast<Dispatch *>(this)->Get(id); }
-	void Each(const std::function<void(const Unit &)> &visit) const { const_cast<Dispatch *>(this)->Each([&](Unit &u) { visit(u); }); }
+	void Each(const SafeFunction<void(const Unit &)> &visit) const { const_cast<Dispatch *>(this)->Each([&](Unit &u) { visit(u); }); }
 
 	/* orders.cpp */
 	bool Decide(const Unit &unit, int32_t &order, const Scene &scene, Unit::Trouble &trouble) const; ///< Follows questions and skips what is gone. False: nothing to do.

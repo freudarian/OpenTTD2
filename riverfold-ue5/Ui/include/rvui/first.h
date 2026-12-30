@@ -9,6 +9,7 @@
 //     s.done: the line earns. Show it for STAYS seconds, and then taste.first_line = false.
 #pragma once
 #include "rvui/bars.h"
+#include "rv/safe.h"
 
 namespace rvui {
 
@@ -18,7 +19,7 @@ struct NextStep {
 	std::string text;                      ///< Empty: nothing to say.
 	const char *icon = "Info";
 	Window bar = Window::None;             ///< The button of the main bar that opens this one.
-	std::function<bool(const Act &)> press; ///< Whether a button in an open window is the one that is meant. None: no button.
+	rv::SafeFunction<bool(const Act &)> press; ///< Whether a button in an open window is the one that is meant. None: no button.
 	std::optional<Vec2> at;                ///< A click on the land, on what stands here.
 	bool done = false;
 	bool operator==(const NextStep &o) const { return this->step == o.step && this->text == o.text; }

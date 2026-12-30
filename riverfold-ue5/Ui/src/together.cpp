@@ -2,6 +2,7 @@
 #include "rvui/together.h"
 #include "rvui/style.h"
 #include "rv/save.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -19,9 +20,9 @@ Together::~Together()
 
 on::Aside Together::Aside()
 {
-	return [this](std::function<void()> work) {
+	return [this](rv::SafeFunction<void()> work) {
 		auto over = std::make_shared<std::atomic<bool>>(false);
-		this->works.push_back({std::thread([work = std::move(work), over] { work(); *over = true; }), over});
+		this->works.push_back({std::thread([work = std::move(work), over] { work(); *over = true; }), over}); // throws: no, only when the computer has no room for one more thread, as with memory.
 	};
 }
 

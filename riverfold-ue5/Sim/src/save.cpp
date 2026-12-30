@@ -1,6 +1,8 @@
 // Riverfold: saving a whole game, and loading it again. See Docs/saving.md.
 #include "rv/addon.h"
 #include "rv/save.h"
+#include "rv/paths.h"
+#include "rv/safe.h"
 #include <cstring>
 #include <fstream>
 
@@ -66,7 +68,7 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 	card.climate = choices.climate;
 	card.ticks = game.tick;
 
-	std::vector<std::pair<std::string, std::function<void(Saver &)>>> jobs;
+	std::vector<std::pair<std::string, SafeFunction<void(Saver &)>>> jobs;
 	jobs.push_back({"card", [&](Saver &s) { s(card); }});
 	jobs.push_back({"map ", [&](Saver &s) {
 		s(choices);
@@ -184,7 +186,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	}
 	for (const char *name : {"map ", "main", "net ", "wood", "econ", "town", "stop", "rail", "own "}) if (!parts.contains(name)) return nullptr;
 	if (land.size() != LAND_PARTS || (card.version >= 2 && !parts.contains("road"))) return nullptr;
-	auto read = [&](const char *name, const std::function<bool(Loader &)> &fill) {
+	auto read = [&](const char *name, const SafeFunction<bool(Loader &)> &fill) {
 		Loader l(parts[name]);
 		l.version = card.version;
 		return fill(l) && l.Good() && l.AtEnd();
@@ -223,7 +225,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	std::atomic<bool> good = true;
 	std::vector<std::vector<std::pair<int, TilePtr>>> tiles(land.size());
 	uint8_t waits = 0;
-	std::vector<std::function<bool()>> jobs{
+	std::vector<SafeFunction<bool()>> jobs{
 		[&] {
 			std::map<uint8_t, uint32_t> train_of;
 			if (!read("main", [&](Loader &l) { l(w->tick, w->town.x, w->town.y, w->trains, train_of, w->spots); return true; })) return false;
@@ -296,7 +298,7 @@ std::filesystem::path OlderSave(const std::filesystem::path &file) { std::filesy
 bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &bytes, std::string &problem, std::shared_ptr<const MapPlan> proof, const Parallel &parallel)
 {
 	if (proof) {
-		const Parallel one = [](int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
+		const Parallel one = [](int count, const SafeFunction<void(int)> &work) { for (int i = 0; i < count; i++) work(i); };
 		if (!Unpack(bytes, parallel ? parallel : one, problem, {}, proof)) { problem = "The game could not be saved, because something in it is wrong. The save before it is still there."; return false; }
 	}
 	std::filesystem::path fresh = file;
@@ -318,7 +320,7 @@ bool WriteSave(const std::filesystem::path &file, const std::vector<uint8_t> &by
 	std::string why;
 	if (ReadCard(file, card, why)) std::filesystem::rename(file, OlderSave(file), error);
 	std::filesystem::rename(fresh, file, error);
-	if (error) { problem = "The game was saved, but only as " + std::string(reinterpret_cast<const char *>(fresh.filename().u8string().c_str())) + "."; return false; }
+	if (error) { problem = "The game was saved, but only as " + NameOfPath(fresh) + "."; return false; }
 	problem.clear();
 	return true;
 }

@@ -1,6 +1,7 @@
 // Riverfold: draws soft pieces of clay in a flat picture: the distance to its edge gives each shape its light. For faces and icons.
 #pragma once
 #include "rvart/shape.h"
+#include "rvart/safe.h"
 #include <algorithm>
 #include <string>
 
@@ -8,7 +9,7 @@ namespace rv::art::clay {
 
 struct P { double x, y; };
 using Line = std::vector<P>;
-using Colour = std::function<V3(double x, double y)>;
+using Colour = SafeFunction<V3(double x, double y)>;
 
 inline double Smooth(double a, double b, double x) { const double t = std::clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3 - 2 * t); }
 
@@ -59,7 +60,7 @@ public:
 	void All(const Colour &c) { for (int j = 0; j < this->h; j++) for (int i = 0; i < this->w; i++) { this->px[j * this->w + i] = c(this->X(i), this->Y(j)); this->there[j * this->w + i] = 1; } }
 
 	/** `far` is the distance to the edge, negative inside. x0 to y1 hold all of it. */
-	void Put(const std::function<double(double, double)> &far, double x0, double x1, double y0, double y1, const Colour &colour, const Clay &c, double alpha = 1)
+	void Put(const SafeFunction<double(double, double)> &far, double x0, double x1, double y0, double y1, const Colour &colour, const Clay &c, double alpha = 1)
 	{
 		const double room = c.soft + c.drop + 3 * this->scale;
 		const int i0 = std::max(0, this->I(x0 - room)), i1 = std::min(this->w - 1, this->I(x1 + room) + 1), j0 = std::max(0, this->J(y1 + room)), j1 = std::min(this->h - 1, this->J(y0 - room) + 1);

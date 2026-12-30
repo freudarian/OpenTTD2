@@ -5,6 +5,7 @@
 // has its own height. The lowest one lands first, then the others step down.
 #include "rv/planes.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -586,7 +587,7 @@ void Planes::Crash(Plane &s, const Base &b, Scene &scene)
 	for (auto &[id, k] : scene.stations.Plan()->berths) if (!k.line.empty() && (k.line.front() - s.p).Length() < GRIEF_FAR) near.insert(k.station);
 	for (auto &[id, k] : scene.stations.all) if (k.company == s.company && near.contains(id)) { k.boost = GRIEF; k.boost_until = tick + GRIEF_TICKS; }
 	this->wrecks.push_back(w);
-	const std::string name = scene.stations.all.contains(b.station) ? scene.stations.all.at(b.station).name : std::string("an airport");
+	const std::string name = scene.stations.all.contains(b.station) ? rv::ItemOf(scene.stations.all, b.station).name : std::string("an airport");
 	scene.economy.Tell(NewsKind::Accident, 2, 0, {}, int32_t(std::lround(s.p.x * 1000)), int32_t(std::lround(s.p.y * 1000)), s.name + " crashed while landing at " + name + (b.plan->field.length < s.Model().runway ? ". The runway is too short for it." : "."), s.name, s.company, w.dead);
 }
 

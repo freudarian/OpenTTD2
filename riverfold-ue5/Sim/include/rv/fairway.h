@@ -3,6 +3,7 @@
 #pragma once
 #include "rv/network.h"
 #include "rv/water.h"
+#include "rv/safe.h"
 
 namespace rv {
 
@@ -60,7 +61,7 @@ struct Voyage {
 bool FitsCanals(const ShipSize &size);     ///< So small that two can pass, and go below each bridge.
 /** Where a ship starts. In a canal it can only go on, unless there is no other way. */
 struct Start { Vec2 p, dir; };
-using SeaSearch = std::function<const SeaWay &(Vec2 a, Vec2 b)>;
+using SeaSearch = SafeFunction<const SeaWay &(Vec2 a, Vec2 b)>;
 /** The best way, over open water and through canals. */
 Voyage FindVoyage(const Sea &sea, const Fairways *canals, const Start &from, Vec2 to, const SeaSearch &search);
 /** Whether a ship can come from one part of the water to another one, see Sea::part. */

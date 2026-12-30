@@ -2,8 +2,8 @@
 #include "rvart/train.h"
 #include "cargo.h"
 #include "rvart/way.h"
+#include "rvart/safe.h"
 #include <algorithm>
-#include <functional>
 
 namespace rv::art {
 
@@ -447,7 +447,7 @@ std::vector<CarMark> MarksOf(Car car) { return Of(car).marks; }
 
 namespace {
 
-using Line = std::function<Frame(double)>;
+using Line = SafeFunction<Frame(double)>;
 
 /** Rails with ballast and sleepers, for pictures. */
 void Rails(Shape &body, const Line &track, double from, double to)

@@ -1,6 +1,7 @@
 // Riverfold: reading a translation, and finding the sentence that fits.
 #include "rv/language.h"
 #include "rv/archive.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -10,7 +11,7 @@ static constexpr size_t LONGEST = 4000000, MOST_ENTRIES = 40000, MOST_GAPS = 9;
 static std::string Trim(const std::string &s)
 {
 	const size_t a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r");
-	return a == std::string::npos ? "" : s.substr(a, b - a + 1);
+	return a == std::string::npos ? "" : rv::Cut(s, a, b - a + 1);
 }
 
 /** Cuts "{1} arrives in {2}." at its gaps. False: a gap is written wrongly, or two of them touch. A translation can ask for a form: {1.of}. */
@@ -45,13 +46,13 @@ bool Language::Read(const std::string &text, std::vector<Problem> &problems)
 	size_t now = SIZE_MAX; // The entry that the next lines belong to.
 	for (size_t at = text.compare(0, 3, "\xEF\xBB\xBF") ? 0 : 3; at < text.size();) {
 		const size_t end = std::min(text.find('\n', at), text.size());
-		const std::string line = Trim(text.substr(at, end - at));
+		const std::string line = Trim(rv::Cut(text, at, end - at));
 		at = end + 1;
 		number++;
 		if (line.empty() || line[0] == '#') continue;
 		if (!IsText(line)) { wrong("This is not a text in UTF-8."); continue; }
 		const size_t cut = line.find_first_of(" \t");
-		const std::string word = line.substr(0, cut), rest = cut == std::string::npos ? "" : Trim(line.substr(cut));
+		const std::string word = line.substr(0, cut), rest = cut == std::string::npos ? "" : Trim(rv::Cut(line, cut));
 		if (line.size() > 2000) { wrong("This line is too long."); continue; }
 		if (rest.empty()) { wrong("Something must come after \"" + word + "\"."); continue; }
 		if (word == "base") { if (this->base.empty()) this->base = rest; continue; }
@@ -81,7 +82,7 @@ bool Language::Read(const std::string &text, std::vector<Problem> &problems)
 			for (int n = word == "in" || word == "form" ? 1 : word == "when" ? 2 : 0; n > 0; n--) {
 				const size_t space = text.find_first_of(" \t");
 				title += text.substr(0, space);
-				text = space == std::string::npos ? "" : Trim(text.substr(space));
+				text = space == std::string::npos ? "" : Trim(rv::Cut(text, space));
 			}
 			if (text.empty() || title.size() > 20) { wrong("After \"" + word + "\" comes " + (word == "when" ? "the number of a gap, a kind and the sentence." : "one short word and the translation.")); continue; }
 			std::vector<std::string> pieces;
@@ -180,7 +181,7 @@ bool Language::Fits(const Entry &e, const std::string &text, std::vector<std::st
 			if (next == std::string::npos || next + piece.size() > end) return false;
 		}
 		if (next <= at) return false;
-		found[size_t(e.gaps[i])] = text.substr(at, next - at);
+		found[size_t(e.gaps[i])] = rv::Cut(text, at, next - at);
 		at = next + e.pieces[i + 1].size();
 	}
 	return true;
@@ -250,7 +251,7 @@ std::string Language::Say(const std::string &english, const char *place, int dep
 	if (to == &e->to) for (const Way &w : e->whens) {
 		const int g = w.name[0] - '0';
 		if (g < 1 || g > 9) continue;
-		if (const Entry *word = this->Word(found[size_t(g)], capital); word && word->kind == w.name.substr(1)) { to = &w.to; break; }
+		if (const Entry *word = this->Word(found[size_t(g)], capital); word && word->kind == rv::Cut(w.name, 1)) { to = &w.to; break; }
 	}
 	std::string out;
 	for (size_t k = 0; k < to->size(); k++) {

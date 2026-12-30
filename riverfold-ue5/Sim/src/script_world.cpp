@@ -2,6 +2,7 @@
 #include "rv/addon.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -123,13 +124,13 @@ bool World::Asked(Script &script, Word word, const std::vector<Value> &given, Va
 	auto words = [&](size_t i) -> const std::string & { return given[i].one.words; };
 	auto no = [&](std::string text) { why = std::move(text); return false; };
 	auto company = [&](size_t i) -> Company * { auto c = number(i) > 0 && number(i) < 256 ? e.companies.find(uint8_t(number(i))) : e.companies.end(); if (c == e.companies.end()) { why = "There is no company " + std::to_string(number(i)) + "."; return nullptr; } return &c->second; };
-	auto town = [&](size_t i) -> const TownData * { const Party p = this->PlaceOf(number(i)); if (p.type != Party::Type::Town) { why = "This is not a town."; return nullptr; } return &this->towns->list.at(p.id); };
-	auto industry = [&](size_t i) -> Industry * { const Party p = this->PlaceOf(number(i)); if (p.type != Party::Type::Industry) { why = "This is not an industry, or it has closed."; return nullptr; } return &e.industries.at(p.id); };
+	auto town = [&](size_t i) -> const TownData * { const Party p = this->PlaceOf(number(i)); if (p.type != Party::Type::Town) { why = "This is not a town."; return nullptr; } return &rv::ItemOf(this->towns->list, p.id); };
+	auto industry = [&](size_t i) -> Industry * { const Party p = this->PlaceOf(number(i)); if (p.type != Party::Type::Industry) { why = "This is not an industry, or it has closed."; return nullptr; } return &rv::ItemOf(e.industries, p.id); };
 	auto cargo = [&](size_t i, Cargo &c) { const int found = Goods().Find(Good::Cargo, words(i)); if (found < 0) { why = "There is no cargo \"" + words(i) + "\"."; return false; } c = Cargo(found); return true; };
 	auto middle = [&](size_t i, Vec2 &at) {
 		const Party p = this->PlaceOf(number(i));
-		if (p.type == Party::Type::Town) at = this->towns->list.at(p.id).Centre();
-		else if (p.type == Party::Type::Industry) at = e.industries.at(p.id).site->Middle();
+		if (p.type == Party::Type::Town) at = rv::ItemOf(this->towns->list, p.id).Centre();
+		else if (p.type == Party::Type::Industry) at = rv::ItemOf(e.industries, p.id).site->Middle();
 		else { why = "This place does not exist."; return false; }
 		return true;
 	};
@@ -166,8 +167,8 @@ bool World::Asked(Script &script, Word word, const std::vector<Value> &given, Va
 		}
 		case Word::Name: {
 			const Party p = this->PlaceOf(number(0));
-			if (p.type == Party::Type::Town) out = Value(this->towns->list.at(p.id).name);
-			else if (p.type == Party::Type::Industry) out = Value(e.industries.at(p.id).name);
+			if (p.type == Party::Type::Town) out = Value(rv::ItemOf(this->towns->list, p.id).name);
+			else if (p.type == Party::Type::Industry) out = Value(rv::ItemOf(e.industries, p.id).name);
 			else if (const Company *c = company(0)) out = Value(c->name);
 			else return no("This place or company does not exist.");
 			return true;
@@ -202,7 +203,7 @@ bool World::Asked(Script &script, Word word, const std::vector<Value> &given, Va
 			if (!cargo(1, c)) return false;
 			const Party p = this->PlaceOf(number(0));
 			if (p.type == Party::Type::None || p.type == Party::Type::Head) return no("This place does not exist.");
-			out = Value(int64_t(p.type == Party::Type::Town ? TownTakes(c) || c == Cargo::People || c == Cargo::Mail : SlotsOf(e.industries.at(p.id).kind).In(c) >= 0));
+			out = Value(int64_t(p.type == Party::Type::Town ? TownTakes(c) || c == Cargo::People || c == Cargo::Mail : SlotsOf(rv::ItemOf(e.industries, p.id).kind).In(c) >= 0));
 			return true;
 		}
 		case Word::Opinion: { const TownData *t = town(0); const Company *c = t ? company(1) : nullptr; if (c) out = Value(int64_t(t->OpinionOf(c->id))); return c != nullptr; }
@@ -252,7 +253,7 @@ bool World::Asked(Script &script, Word word, const std::vector<Value> &given, Va
 			if (!c) return false;
 			const Progress *p = number(0) > 0 && number(0) <= UINT32_MAX ? this->story.Of(c->id, uint32_t(number(0))) : nullptr;
 			if (!p) return no("This company does not have this goal.");
-			const Goal &g = this->story.goals.at(uint32_t(number(0)));
+			const Goal &g = rv::ItemOf(this->story.goals, uint32_t(number(0)));
 			const int64_t have = g.kind == GoalKind::Connect ? std::min(p->have, p->back) : p->have;
 			out = Value(g.kind == GoalKind::Value || g.kind == GoalKind::Cash ? have / 100 : std::min(have, Script::MOST));
 			return true;

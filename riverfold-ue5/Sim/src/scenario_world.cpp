@@ -1,6 +1,7 @@
 // Riverfold: scenarios and the sandbox in the world.
 #include "rv/world.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -20,7 +21,7 @@ Result World::Run(uint8_t, const StoryCommand &c, const Parallel &parallel)
 		if (a.ok) for (auto &[id, s] : this->scripts.all) if (std::find(s.pages.begin(), s.pages.end(), b->page) != s.pages.end()) s.Happens(Event::Button, {this->payer, b->page, buttons ? b->button + 1 : 0});
 	}
 	else if (auto *n = std::get_if<BeginStory>(&c)) a = this->Begin(*n, parallel);
-	else a = this->Play(std::get<Sandbox>(c));
+	else if (auto *s = std::get_if<Sandbox>(&c)) a = this->Play(*s);
 	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
 	return r;
 }
@@ -63,7 +64,7 @@ Answer World::Play(const Sandbox &c)
 		case Sandbox::What::Money:
 			if (!this->economy->companies.contains(this->payer)) return no("This company does not exist.");
 			if (c.value < -100000000000 || c.value > 100000000000 || c.value == 0) return no("Choose an amount.");
-			if (const int64_t then = this->economy->companies.at(this->payer).cash + c.value; c.value > 0 ? then > tune::MOST_CASH : then < -tune::MOST_CASH) return no("That is more than enough.");
+			if (const int64_t then = rv::ItemOf(this->economy->companies, this->payer).cash + c.value; c.value > 0 ? then > tune::MOST_CASH : then < -tune::MOST_CASH) return no("That is more than enough.");
 			this->economy->Post(this->payer, Row::Other, c.value);
 			break;
 		case Sandbox::What::Year:
@@ -108,8 +109,8 @@ uint8_t World::OwnerOf(const Target &t) const
 {
 	if (t.platform) {
 		const Layout &all = *this->stations->Plan();
-		if (auto b = all.berths.find(t.platform); b != all.berths.end()) return all.owners.at(b->second.station);
-		if (auto s = all.slabs.find(t.platform); s != all.slabs.end()) return all.owners.at(s->second.station);
+		if (auto b = all.berths.find(t.platform); b != all.berths.end()) return rv::ItemOf(all.owners, b->second.station);
+		if (auto s = all.slabs.find(t.platform); s != all.slabs.end()) return rv::ItemOf(all.owners, s->second.station);
 	}
 	if (t.depot) if (auto d = this->railway->Plan()->depots.find(t.depot); d != this->railway->Plan()->depots.end()) return d->second.company;
 	if (t.yard) if (auto y = this->traffic->Plan()->yards.find(t.yard); y != this->traffic->Plan()->yards.end()) return y->second.company;

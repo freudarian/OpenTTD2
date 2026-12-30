@@ -1,5 +1,6 @@
 // Riverfold: the headquarters of a company, from a small office to a tower.
 #pragma once
+#include "rvart/safe.h"
 #include "town.h"
 
 namespace rv::art {
@@ -14,7 +15,7 @@ struct HeadArt {
 	bool landing = false;       ///< Helicopters land on it: rv::Slab::roof. The pad is part of the model.
 	int year = 1950;            ///< When it reached this size. Towers are of stone before 1955, and of glass later.
 	double base = 1;            ///< How far the walls must go down below the floor.
-	std::function<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 };
 /** Works like BuildTown. Safe on any thread. */
 TownLook BuildHead(const HeadArt &art);

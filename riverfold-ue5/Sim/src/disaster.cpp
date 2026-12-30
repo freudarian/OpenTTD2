@@ -4,6 +4,7 @@
 #include "rv/airfield.h"
 #include "rv/bays.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -118,7 +119,7 @@ bool World::Strike(DisasterKind kind)
 			if (chase) {
 				d.target = trucks[pick % trucks.size()];
 				Vec3 a;
-				if (!this->traffic->Point(this->traffic->vehicles.at(d.target), 0, a)) return false;
+				if (!this->traffic->Point(rv::ItemOf(this->traffic->vehicles, d.target), 0, a)) return false;
 				d.phase = Phase::Follows;
 				d.from = d.to = {a.x, a.y, a.z + 28};
 				d.length = 25 * SECOND;
@@ -137,7 +138,7 @@ bool World::Strike(DisasterKind kind)
 			for (auto &[id, i] : this->economy->industries) if (i.state != WorkState::Building && (kind == DisasterKind::Raid ? SpecOf(i.kind).type == WorksClass::Factory && SpecOf(i.kind).siting != Siting::InTown : IsMine(i.kind))) places.push_back(id);
 			if (places.empty()) return false;
 			d.target = places[random.Below(uint32_t(places.size()))];
-			const Vec2 p = this->economy->industries.at(d.target).site->Middle();
+			const Vec2 p = rv::ItemOf(this->economy->industries, d.target).site->Middle();
 			if (kind == DisasterKind::Raid) flies(ground(p, 160), 95, 0);
 			else { d.from = d.to = ground(p, 0); d.length = 8 * SECOND; }
 			this->disasters.now[d.id] = d; this->disasters.next++;
@@ -174,7 +175,7 @@ bool World::NextPhase(Disaster &d)
 			if (d.phase == Phase::Stays) return false;
 			if (!d.target) {
 				std::string name = "an airport";
-				for (auto &[id, s] : this->stations->Plan()->slabs) if (s.field.size && OnBays(s, at, 0)) name = this->stations->all.at(s.station).name;
+				for (auto &[id, s] : this->stations->Plan()->slabs) if (s.field.size && OnBays(s, at, 0)) name = rv::ItemOf(this->stations->all, s.station).name;
 				this->Tell(d, name, "An airship came down on the runway of " + name + ", a little harder than the captain had promised. Everybody walked away, and the fire brigade got to use its new hose.");
 				return go(Phase::Stays, {at.x, at.y, z}, 60 * SECOND);
 			}

@@ -12,6 +12,7 @@
 #pragma once
 #include "rvui/sheet.h"
 #include "rv/layers.h"
+#include "rv/safe.h"
 #include <map>
 
 namespace rvui {
@@ -85,7 +86,7 @@ struct Preview {
 };
 struct Thought {
 	uint64_t key = 0;                      ///< Changes when the answer may be another one. 0: nothing to show.
-	std::function<Preview(const rv::Terrain &)> work; ///< Safe on any thread, as MakePlan() is. Holds all that it needs, except the land.
+	rv::SafeFunction<Preview(const rv::Terrain &)> work; ///< Safe on any thread, as MakePlan() is. Holds all that it needs, except the land.
 	explicit operator bool() const { return bool(this->work); }
 };
 struct Reply {

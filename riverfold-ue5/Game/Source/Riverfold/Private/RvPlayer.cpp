@@ -92,25 +92,32 @@ void ARvPlayer::FindPlaces()
 		return;
 	}
 	const FRvMoment& Now = World->Now();
-	int32 Found = 0;
+	int32 Found = 0, Pass = 0;
 	Building = Shaping = FVector2D(T.x, T.y);
-	for (double R = 700; R < 9000 && Found < 2; R += 150) for (int32 k = 0; k < 24 && Found < 2; k++)
+	/* First far from everything. A small world has industries everywhere: then only the land that the lines need (StageLines), and at last hills, because the tests make it flat. */
+	for (; Pass < 3 && Found < 2; Pass++) for (double R = 700; R < 9000 && Found < 2; R += 150) for (int32 k = 0; k < 24 && Found < 2; k++)
 	{
 		const Vec2 P{T.x + R * FMath::Cos(k * UE_DOUBLE_TWO_PI / 24), T.y + R * FMath::Sin(k * UE_DOUBLE_TWO_PI / 24)};
 		if (!Now.Map->Inside(P.x, P.y, 900) || (Found == 1 && FVector2D::Distance(Building, FVector2D(P.x, P.y)) < 1200)) continue;
+		const FBox2D Room = Pass ? FBox2D(FVector2D(-200, -440), FVector2D(860, 440)) : FBox2D(FVector2D(-400, -500), FVector2D(900, 400));
+		const double Edge = Pass ? 0 : 50;
 		double Low = 1e9, High = -1e9;
-		bool bFree = Now.Net->Near(P.x - 450, P.y - 550, P.x + 950, P.y + 450).empty();
-		for (const SitePtr& S : *Now.Sites) bFree &= (S->Middle() - P).Length() > 900;
-		for (double Y = -500; Y <= 400 && bFree; Y += 60) for (double X = -400; X <= 900; X += 60)
+		bool bFree = Now.Net->Near(P.x + Room.Min.X - Edge, P.y + Room.Min.Y - Edge, P.x + Room.Max.X + Edge, P.y + Room.Max.Y + Edge).empty();
+		for (const SitePtr& S : *Now.Sites)
+		{
+			const Vec2 Q = S->Middle() - P;
+			bFree &= Pass ? Room.ComputeSquaredDistanceToPoint(FVector2D(Q.x, Q.y)) > 200.0 * 200 : Q.Length() > 900;
+		}
+		for (double Y = Room.Min.Y; Y <= Room.Max.Y && bFree; Y += 60) for (double X = Room.Min.X; X <= Room.Max.X; X += 60)
 		{
 			const double H = Land.Height(P.x + X, P.y + Y);
 			Low = FMath::Min(Low, H); High = FMath::Max(High, H);
 			bFree &= H > 3 && Land.Water(P.x + X, P.y + Y, H) == Terrain::NO_WATER;
 		}
-		if (!bFree || High - Low > (Found ? 60 : 35)) continue;
+		if (!bFree || High - Low > (Pass == 2 ? 90 : Found ? 60 : 35)) continue;
 		(Found++ ? Shaping : Building) = FVector2D(P.x, P.y);
 	}
-	UE_LOG(LogTemp, Display, TEXT("Riverfold: %d places for the tests, %.0f, %.0f and %.0f, %.0f"), Found, Building.X, Building.Y, Shaping.X, Shaping.Y);
+	UE_LOG(LogTemp, Display, TEXT("Riverfold: %d places for the tests after %d rounds, %.0f, %.0f and %.0f, %.0f"), Found, Pass, Building.X, Building.Y, Shaping.X, Shaping.Y);
 }
 
 void ARvPlayer::PlaceCamera(float Delta)
@@ -774,7 +781,7 @@ void ARvPlayer::PressKeys(float Delta)
 			Steps.Add({0.3, [] {}, [=, this] { KeyReport += TEXT("       ") + Message + TEXT("\n"); Check(Fields() == OldCount + 2, TEXT("a click builds a second field for helicopters")); ChooseTool(RvLook); }});
 			Steps.Add({0.6, [=, this] {
 				/* The hangar is where the way into its place ends. */
-				if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) if (S.field.hangars) if (const FieldPtr Plan = PlanOf(S); Plan && !Plan->slots.empty())
+				if (World->Now().Layout) for (const auto& [Id, S] : World->Now().Layout->slabs) if (S.field.hangars) if (const FieldPtr Plan = PlanOf(S); Plan && !Plan->slots.empty() && !Plan->links[Plan->slots[0]].line.empty())
 				{
 					const Vec2 Q = Plan->links[Plan->slots[0]].line.back();
 					FVector2D At;
@@ -1032,10 +1039,10 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({5, [=] { Key(EKeys::F9, true); }, [=, this] { Key(EKeys::F9, false); Check(false, TEXT("F9 loads the game")); }});
 	}
 
-	if (KeyTime == 0) Steps[KeyStep].Begin();
+	if (KeyTime == 0 && Steps[KeyStep].Begin) Steps[KeyStep].Begin();
 	KeyTime += Delta;
 	if (KeyTime <= Steps[KeyStep].Seconds) return;
-	Steps[KeyStep].End();
+	if (Steps[KeyStep].End) Steps[KeyStep].End();
 	KeyTime = 0;
 	if (++KeyStep < Steps.Num()) return;
 	FFileHelper::SaveStringToFile(KeyReport, *(FPaths::ProjectSavedDir() / TEXT("Tests") / TestName + TEXT(".txt")));
@@ -1070,6 +1077,7 @@ void ARvPlayer::Load(float Delta)
 	Yaw = WantedYaw = V.Yaw;
 	Pitch = WantedPitch = V.Pitch;
 	PlaceCamera(0);
+	World->Warm(true, GetActorLocation(), GetActorRotation());
 	if (LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
 	World->WantPlan(LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
 	LoadWait += Delta;
@@ -1080,6 +1088,7 @@ void ARvPlayer::Load(float Delta)
 	Loaded = float(LoadStep) / Count;
 	if (LoadStep < Count) return;
 	bLoading = false;
+	World->Warm(false);
 	Recent.Empty();
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: loading is done"));
 }
@@ -1341,7 +1350,7 @@ static const FLinearColor &Pale = GRvInks.Ink, &Soft = GRvInks.Soft, &Gold = GRv
 
 bool RvOldTools()
 {
-	constexpr bool bOldTools = true; // <- false: only the build bars, the list of vehicles and Undo.
+	constexpr bool bOldTools = false; // <- false: only the build bars, the list of vehicles and Undo.
 	/* The older test of the controls presses the keys of these tools, so it keeps them. */
 	static const bool bNow = [] {
 		const TCHAR* Line = FCommandLine::Get();
@@ -1729,6 +1738,13 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (bGone || P->bLoading)
 	{
 		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.52f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
+		/* Below the picture, so nobody sees it: thick lines and whole pictures. The engine makes nothing early for flat drawing. */
+		if (P->bLoading)
+		{
+			AHUD::DrawLine(10, 10, 60, 40, Gold, 3 * S);
+			AHUD::DrawLine(10, 10, 60, 40, Gold, 0);
+			if (UTexture2D* Any = IconTexture[0]) for (const EBlendMode Mode : {BLEND_Translucent, BLEND_Opaque}) DrawTexture(Any, 10, 10, 40, 40, 0, 0, 1, 1, FLinearColor::White, Mode);
+		}
 		DrawRect(GRvInks.Paper, 0, 0, Canvas->ClipX, Canvas->ClipY);
 		WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S);
 		DrawRect(GRvInks.Line, X, Y, W, 6 * S);

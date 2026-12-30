@@ -2,6 +2,7 @@
 #include "garage.h"
 #include "places.h"
 #include "rvui/tools.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -119,7 +120,7 @@ Sheet MakeWaypoint(const World &w, const Ask &given)
 		Choose(items, ask, false, list);
 		s.from = list.from;
 		for (const Item &it : items) {
-			const Beacon &b = *of.at(uint32_t(it.key));
+			const Beacon &b = *rv::ItemOf(of, uint32_t(it.key));
 			Row r;
 			r.key = b.id;
 			auto n = count.find(b.id);
@@ -168,7 +169,7 @@ Sheet MakeWaypoint(const World &w, const Ask &given)
 	Choose(items, ask, false, list);
 	s.from = list.from;
 	for (const Item &it : items) {
-		const Unit &u = *of.at(uint32_t(it.key));
+		const Unit &u = *rv::ItemOf(of, uint32_t(it.key));
 		Row r;
 		r.key = u.id;
 		Cell name = Say(u.name);

@@ -2,6 +2,7 @@
 #include "firm.h"
 #include "rvui/camera.h"
 #include "rvui/vehicles.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -196,7 +197,7 @@ Tour::Scene Tour::Choose(const World &w, uint32_t number) const
 		/* Towns that the player serves. */
 		std::vector<uint32_t> mine;
 		if (this->company) for (auto &[id, t] : w.Cities()->list) if (t.people > 100 && t.served.contains(this->company)) mine.push_back(id);
-		const TownData &t = w.Cities()->list.at(mine.empty() ? v.id : mine[size_t(chance(1) * double(mine.size()))]);
+		const TownData &t = rv::ItemOf(w.Cities()->list, mine.empty() ? v.id : mine[size_t(chance(1) * double(mine.size()))]);
 		s.subject.p = t.Centre(); s.name = t.name; s.subject.far = std::clamp(t.Radius() * (0.5 + 0.7 * chance(2)), 140.0, 700.0); s.slope = 0.3 + 0.25 * chance(3);
 		s.p = {s.subject.p.x, s.subject.p.y, LandAt(w, s.subject.p)};
 	} else if (v.what == View::What::Industry) { auto i = w.Money()->industries.find(v.id); if (i != w.Money()->industries.end()) s.name = i->second.name; }

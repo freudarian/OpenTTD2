@@ -8,6 +8,7 @@
 //     t.report: one line for each step.
 #pragma once
 #include "rvui/bars.h"
+#include "rv/safe.h"
 
 namespace rvui {
 
@@ -32,7 +33,7 @@ public:
 		double far = 400;                  ///< Metres that should be in the picture around it.
 		int steps = 0, days = 0;
 		Ask open;
-		std::function<bool(const Act &)> press;
+		rv::SafeFunction<bool(const Act &)> press;
 	};
 	/** What the player sees. */
 	struct View {
@@ -51,8 +52,8 @@ public:
 private:
 	struct Step {
 		std::string name;
-		std::function<std::optional<Move>(const View &)> move; ///< Nothing: there is no place for it.
-		std::function<bool(const View &)> done;                ///< Whether it did what it should.
+		rv::SafeFunction<std::optional<Move>(const View &)> move; ///< Nothing: there is no place for it.
+		rv::SafeFunction<bool(const View &)> done;                ///< Whether it did what it should.
 		bool slow = false;                                     ///< It takes time in the world.
 	};
 	std::vector<Step> steps;
@@ -71,7 +72,7 @@ private:
 	bool lonely = false;                   ///< Nobody lives near both ends: it can only show that it goes there.
 	int order = -1, changes = 0;           ///< How often the vehicle went on to the next order.
 
-	void Add(std::string name, std::function<std::optional<Move>(const View &)> move, std::function<bool(const View &)> done, bool slow = false);
+	void Add(std::string name, rv::SafeFunction<std::optional<Move>(const View &)> move, rv::SafeFunction<bool(const View &)> done, bool slow = false);
 	void Bar(Window bar);
 	void Tool(BarItem item);
 	void Station(int which, std::string name);

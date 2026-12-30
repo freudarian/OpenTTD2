@@ -5,6 +5,7 @@
 #include "rv/dispatch.h"
 #include "rv/ring.h"
 #include "rv/streets.h"
+#include "rv/safe.h"
 #include <optional>
 #include <set>
 
@@ -156,7 +157,7 @@ public:
 	int32_t cars_percent = 100;
 	int32_t most_vehicles = 5000;          ///< For each company.
 	/** Whether a train is on a place of a track, or will be within so many seconds: Railway::Coming. Empty: no trains. */
-	using Trains = std::function<bool(uint32_t edge, double s, double seconds)>;
+	using Trains = SafeFunction<bool(uint32_t edge, double s, double seconds)>;
 
 	explicit Traffic(uint64_t seed);
 	Traffic(Traffic &&) = default;
@@ -312,7 +313,7 @@ private:
 	Answer Buy(uint8_t company, uint32_t yard, uint16_t model, Cargo kind, Scene &scene);
 	template <class T> Answer Run(uint8_t company, const T &command, Scene &scene);
 	/* For Dispatch. */
-	void Each(const std::function<void(Unit &)> &visit) override { for (auto &[id, v] : this->vehicles) visit(v); }
+	void Each(const SafeFunction<void(Unit &)> &visit) override { for (auto &[id, v] : this->vehicles) visit(v); }
 	Unit *Get(uint32_t id) override { auto v = this->vehicles.find(id); return v == this->vehicles.end() ? nullptr : &v->second; }
 	const char *Word() const override { return "vehicle"; }
 	Mark MarkOf(OrderKind kind, uint32_t id) const override;

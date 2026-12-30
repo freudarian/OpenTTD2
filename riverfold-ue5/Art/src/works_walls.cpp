@@ -1,6 +1,7 @@
 // Riverfold: walls, gables and roofs of industries. They come in bays of 4 m, so that halls of any size can be put together.
 #include "side.h"
 #include "rvart/industry.h"
+#include "rvart/safe.h"
 
 namespace rv::art {
 
@@ -199,7 +200,7 @@ void BrickCorner(Shape &s)
 }
 
 /** Boards that stand upright, each a bit different, with laths over the joints. */
-void Planks(Shape &s, double y0, double y1, double z0, const std::function<double(double)> &top, const Bow *bow, Random &r)
+void Planks(Shape &s, double y0, double y1, double z0, const SafeFunction<double(double)> &top, const Bow *bow, Random &r)
 {
 	const int count = static_cast<int>(std::lround((y1 - y0) / .235));
 	for (int i = 0; i < count; i++) {

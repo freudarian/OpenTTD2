@@ -2,6 +2,7 @@
 #include "rv/leaf.h"
 #include "rv/addon.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rv {
@@ -56,7 +57,7 @@ bool Leaves::ShutOn(uint32_t edge, double from, double to) const
 	return false;
 }
 
-void Leaves::Step(const std::function<bool(const LeafSite &)> &empty)
+void Leaves::Step(const SafeFunction<bool(const LeafSite &)> &empty)
 {
 	if (this->states.empty()) return;
 	for (const LeafSite &x : this->sites) {

@@ -1,5 +1,6 @@
 // Riverfold: the computer that puts everything in order. See multiplayer.h.
 #include "rv/multiplayer.h"
+#include "rv/safe.h"
 #include <chrono>
 
 namespace rv::online {
@@ -17,7 +18,7 @@ static std::string Trimmed(const std::string &text, size_t most)
 {
 	const size_t a = text.find_first_not_of(' '), b = text.find_last_not_of(' ');
 	if (a == std::string::npos || !IsText(text)) return "";
-	std::string t = text.substr(a, b - a + 1);
+	std::string t = rv::Cut(text, a, b - a + 1);
 	while (t.size() > most) { do t.pop_back(); while (!t.empty() && !IsText(t)); }
 	return t;
 }
@@ -109,7 +110,7 @@ std::string Host::PauseText() const
 	for (auto &[line, g] : this->guests) {
 		if (g.over) continue;
 		people += g.stage == Stage::Playing;
-		if (rules.pause_joining && (g.stage == Stage::Copying || g.stage == Stage::Loading) && this->now - g.since < PAUSE_FOR_JOINING) return this->book.accounts.at(g.player).name + " is joining. The game goes on in a moment.";
+		if (rules.pause_joining && (g.stage == Stage::Copying || g.stage == Stage::Loading) && this->now - g.since < PAUSE_FOR_JOINING) return rv::ItemOf(this->book.accounts, g.player).name + " is joining. The game goes on in a moment.";
 	}
 	if (people < rules.pause_below) return "The game waits for more players.";
 	return "";
@@ -120,7 +121,7 @@ void Host::Refresh()
 {
 	Table t;
 	auto person = [&](uint8_t id) {
-		const Account &a = this->book.accounts.at(id);
+		const Account &a = rv::ItemOf(this->book.accounts, id);
 		Person p;
 		p.id = id; p.name = a.name; p.company = a.company;
 		return p;
@@ -284,7 +285,7 @@ void Host::On(Visitor &g, Differs &)
 /** The company of a player changes. */
 void Host::Seat(uint8_t player, uint8_t company)
 {
-	Account &a = this->book.accounts.at(player);
+	Account &a = rv::ItemOf(this->book.accounts, player);
 	/* Who was in it may come back. */
 	if (a.company && a.company != company) if (auto g = this->book.gates.find(a.company); g != this->book.gates.end()) g->second.invited.insert(player);
 	a.company = company;
@@ -354,7 +355,7 @@ void Host::On(Visitor &g, online::Join &m)
 	auto gate = this->book.gates.find(m.company);
 	if (gate == this->book.gates.end()) { this->Refuse(g, 0, "This company does not exist."); return; }
 	const Gate &door = gate->second;
-	const std::string name = this->world->Money()->companies.at(m.company).name, who = this->book.accounts[g.player].name;
+	const std::string name = rv::ItemOf(this->world->Money()->companies, m.company).name, who = this->book.accounts[g.player].name;
 	if (door.entry == Entry::Open || door.invited.contains(g.player)) { this->Seat(g.player, m.company); this->Tell(who + " now works for " + name + "."); return; }
 	if (door.entry == Entry::Password) {
 		if (int wait = this->TriedToo(g.address)) { this->Refuse(g, 0, "Too many wrong passwords. Try again in " + std::to_string(wait) + " seconds."); return; }
@@ -391,7 +392,7 @@ void Host::On(Visitor &g, Answered &m)
 	this->tries.erase(g.address);
 	if (g.asked == MANAGER) { g.manager = true; this->Refresh(); return; }
 	this->Seat(g.player, g.asked);
-	this->Tell(this->book.accounts[g.player].name + " now works for " + this->world->Money()->companies.at(g.asked).name + ".");
+	this->Tell(this->book.accounts[g.player].name + " now works for " + rv::ItemOf(this->world->Money()->companies, g.asked).name + ".");
 }
 
 void Host::On(Visitor &g, online::SetDoor &m)
@@ -416,7 +417,7 @@ void Host::On(Visitor &g, online::Invite &m)
 	gate->second.invited.insert(m.player);
 	Chat c;
 	c.to = Chat::To::Player; c.from = g.player; c.target = m.player; c.name = this->book.accounts[g.player].name;
-	c.text = "You can join " + this->world->Money()->companies.at(company).name + ".";
+	c.text = "You can join " + rv::ItemOf(this->world->Money()->companies, company).name + ".";
 	this->Deliver(c);
 }
 
@@ -460,7 +461,7 @@ std::string Host::WhyNot(const Command &c, uint8_t player, bool host) const
 	if (const EconomyCommand *e = std::get_if<EconomyCommand>(&c.what); e && std::holds_alternative<StartCompany>(*e)) {
 		if (company) return "You already have a company.";
 		/* Otherwise one player could take all the places, by leaving each company again. */
-		if (auto a = this->book.accounts.find(player); a != this->book.accounts.end() && a->second.founded) return "You started " + this->world->Money()->companies.at(a->second.founded).name + " before, and it is still there. Join it again, or ask the host to close it.";
+		if (auto a = this->book.accounts.find(player); a != this->book.accounts.end() && a->second.founded) return "You started " + rv::ItemOf(this->world->Money()->companies, a->second.founded).name + " before, and it is still there. Join it again, or ask the host to close it.";
 		int people = 0;
 		for (auto &[id, o] : this->world->Money()->companies) people += !o.computer;
 		if (people >= this->book.rules.most_companies) return "There are as many companies as this game allows. Join one of them, or watch.";
@@ -476,7 +477,7 @@ Result Host::Carry(const Command &command)
 	this->events.push_back(command);
 	const EconomyCommand *e = std::get_if<EconomyCommand>(&command.what);
 	const StartCompany *start = e ? std::get_if<StartCompany>(e) : nullptr;
-	if (r.ok && start && !start->computer && command.player) { this->Seat(command.player, uint8_t(r.id)); this->book.accounts.at(command.player).founded = uint8_t(r.id); }
+	if (r.ok && start && !start->computer && command.player) { this->Seat(command.player, uint8_t(r.id)); rv::ItemOf(this->book.accounts, command.player).founded = uint8_t(r.id); }
 	Command told = command;
 	if (r.ok && start) told.company = uint8_t(r.id);
 	this->Note(*this->world, told, r);

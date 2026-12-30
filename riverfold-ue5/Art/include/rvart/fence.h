@@ -1,8 +1,8 @@
 // Riverfold: fences beside a track through fields, and loose rocks on the land. Only how they look: the rules say where.
 #pragma once
+#include "rvart/safe.h"
 #include "street.h"
 #include "yard.h"
-#include <functional>
 
 namespace rv::art {
 
@@ -16,7 +16,7 @@ struct RockArt {
 	uint64_t seed = 0;
 	Clime clime = Clime::Mild;
 	bool dry = true;             ///< Only for Hot, as in WorksArt.
-	std::function<double(double x, double y)> ground; ///< Height of the land. Empty: flat.
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land. Empty: flat.
 };
 /** A rock that lies in the ground and leans with it, with small stones and a few plants around it. */
 void PutRock(const RockArt &rock, std::vector<Placement> &out);

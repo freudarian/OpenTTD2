@@ -1,6 +1,7 @@
 // Riverfold: colours and helpers that the makers of pieces share. Not for the game itself.
 #pragma once
 #include "rvart/street.h"
+#include "rvart/safe.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -111,7 +112,7 @@ void MakeLine(Shape &s, int index); ///< Signals, crossings and bridges.
 
 struct LoftCut { double x, z, wide, up, down; }; ///< Middle, half width, and how far it goes up and down.
 /** Body made of rounded slices along x. */
-void Loft(Shape &s, const std::vector<LoftCut> &cut, int sides, const std::function<Paint(V3)> &paint);
+void Loft(Shape &s, const std::vector<LoftCut> &cut, int sides, const SafeFunction<Paint(V3)> &paint);
 void MakeLife(Shape &s, int index); ///< People and animals that move.
 
 struct Lobe { V3 c, r; }; ///< Round part of a crown.

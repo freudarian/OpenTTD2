@@ -1,5 +1,6 @@
 // Riverfold: files of add-ons on this computer. See addon_files.h.
 #include "rv/addon_files.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <fstream>
 
@@ -39,7 +40,7 @@ static bool SafePath(const std::string &path)
 			if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '/')) return false;
 			if (c != '/') continue;
 		}
-		if (!SafeName(path.substr(from, i - from))) return false;
+		if (!SafeName(rv::Cut(path, from, i - from))) return false;
 		from = i + 1;
 	}
 	return Small(path) != "addon.txt";
@@ -61,7 +62,7 @@ std::string WhyNotFile(const std::string &path, const std::vector<uint8_t> &b)
 	if (b.empty()) return "It is empty.";
 	if (b.size() > MOST_FILE) return "It is larger than " + std::to_string(MOST_FILE >> 20) + " MB.";
 	const size_t dot = path.rfind('.');
-	const std::string kind = dot == std::string::npos ? "" : Small(path.substr(dot));
+	const std::string kind = dot == std::string::npos ? "" : Small(rv::Cut(path, dot));
 	auto begins = [&](std::string_view with, size_t at = 0) { return b.size() >= at + with.size() && std::equal(with.begin(), with.end(), b.begin() + std::ptrdiff_t(at), [](char a, uint8_t c) { return uint8_t(a) == c; }); };
 	bool right = false;
 	if (kind == ".glb") {
@@ -96,7 +97,7 @@ static bool Below(const fs::path &folder, const std::string &path, fs::path &out
 	size_t from = 0;
 	while (from <= path.size()) {
 		const size_t end = std::min(path.find('/', from), path.size());
-		out /= path.substr(from, end - from);
+		out /= rv::Cut(path, from, end - from);
 		std::error_code error;
 		if (fs::symlink_status(out, error).type() == fs::file_type::symlink) return false;
 		from = end + 1;

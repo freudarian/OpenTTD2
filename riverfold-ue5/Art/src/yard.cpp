@@ -1,5 +1,6 @@
 // Riverfold: the rules for gardens, courts and pavements. Runs in the game.
 #include "rvart/yard.h"
+#include "rvart/safe.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -13,7 +14,7 @@ YardUse YardUseOf(Town kind)
 	}
 }
 
-void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int which, V3 tint, const std::function<double(double x, double y)> &ground, const std::function<bool(double x, double y)> &taken)
+void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int which, V3 tint, const SafeFunction<double(double x, double y)> &ground, const SafeFunction<bool(double x, double y)> &taken)
 {
 	const double length = std::hypot(b.x - a.x, b.y - a.y), unit = which == piece::MUD_WALL ? 3 : 1.5;
 	const int longer = which == piece::HEDGE ? piece::HEDGE_LONG : which == piece::PICKETS ? piece::PICKETS_LONG : which == piece::PLANK_FENCE ? piece::PLANK_LONG : which == piece::GARDEN_WALL ? piece::WALL_LONG : -1;
@@ -71,7 +72,7 @@ bool Neighbours(const Lot &a, const Lot &b)
 
 } // namespace
 
-YardArt YardOf(const Lot &mine, std::span<const Lot> near, const std::function<bool(double x, double y)> &taken, double most)
+YardArt YardOf(const Lot &mine, std::span<const Lot> near, const SafeFunction<bool(double x, double y)> &taken, double most)
 {
 	YardArt yard;
 	yard.frame = mine.frame;
@@ -379,7 +380,7 @@ std::vector<Placement> BuildPavement(const PavementArt &art)
 	return out;
 }
 
-double PatchRoom(const V3 &at, const std::function<bool(double x, double y)> &taken, double most)
+double PatchRoom(const V3 &at, const SafeFunction<bool(double x, double y)> &taken, double most)
 {
 	if (!taken) return most;
 	if (taken(at.x, at.y)) return 0;

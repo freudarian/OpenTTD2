@@ -1,6 +1,7 @@
 // Riverfold: one list of fields for each struct, used for the fingerprint, for saving and for loading.
 // A struct writes: template <class S, class A> static void Fields(S &s, A &a) { a(s.one, s.two); }
 #pragma once
+#include "rv/safe.h"
 #include <array>
 #include <bit>
 #include <cstdint>
@@ -134,7 +135,7 @@ inline std::string ShortText(const std::string &v, size_t most)
 	for (size_t i = 0; i < v.size();) {
 		size_t end = i + 1;
 		while (end < v.size() && (uint8_t(v[end]) & 0xC0) == 0x80) end++;
-		const std::string one = v.substr(i, end - i);
+		const std::string one = rv::Cut(v, i, end - i);
 		if (out.size() + one.size() > most) break;
 		if (IsText(one)) out += one;
 		i = end;

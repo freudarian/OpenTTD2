@@ -1,6 +1,7 @@
 // Riverfold: what the player does with aircraft, their age and service, and saving. How they move: planes.cpp and flights.cpp.
 #include "rv/planes.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <cstdio>
 
@@ -68,7 +69,7 @@ std::string Planes::Replace(Plane &v, Scene &scene, bool now)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
-	const Habits habit = this->habits.contains(v.company) ? this->habits.at(v.company) : Habits{};
+	const Habits habit = this->habits.contains(v.company) ? rv::ItemOf(this->habits, v.company) : Habits{};
 	const bool old = now || habit.Old(day - v.built, v.Model().life);
 	Swap *rule = this->RuleFor(v, v.model, old);
 	if (!rule && !now && !(habit.renew && old)) return "";
@@ -87,7 +88,7 @@ std::string Planes::Replace(Plane &v, Scene &scene, bool now)
 	/* Never one that could not land where its orders go. */
 	if (auto list = this->lists.find(v.list); to != v.model && list != this->lists.end()) for (const Warning &w : this->WarningsOf(n, list->second.orders, scene)) if (w.refuse) return tell(w.text + " The old ones go on.");
 	const int64_t price = e.Cost(n.price, Setting::BuildingCosts), cost = price - WorthOf(v, day);
-	if (!e.CannotPay(v.company, cost).empty() || (!rule && !now && !e.settings[Setting::Unlimited] && e.companies.at(v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
+	if (!e.CannotPay(v.company, cost).empty() || (!rule && !now && !e.settings[Setting::Unlimited] && rv::ItemOf(e.companies, v.company).cash - cost < habit.keep)) return tell("There is not enough money to replace old vehicles, so they go on.");
 	e.Post(v.company, Row::NewVehicles, -price, {Reason::Type::Vehicle, v.id});
 	e.Post(v.company, Row::SoldVehicles, price - cost, {Reason::Type::Vehicle, v.id});
 	v.model = to; v.built = day; v.value = price;
@@ -135,7 +136,7 @@ Answer Planes::Buy(uint8_t company, uint32_t field, uint16_t model, Cargo kind, 
 	const uint32_t id = v.id;
 	this->planes[id] = std::move(v);
 	scene.economy.Post(company, Row::NewVehicles, -cost, {Reason::Type::Vehicle, id});
-	this->Fit(this->planes.at(id), scene);
+	this->Fit(rv::ItemOf(this->planes, id), scene);
 	return {true, "", cost, id};
 }
 
@@ -154,13 +155,13 @@ template <> Answer Planes::Run(uint8_t company, const CopyPlane &c, Scene &scene
 {
 	Answer a;
 	if (!this->Mine(company, c.plane, a)) return a;
-	{ const Plane &old = this->planes.at(c.plane); a = this->Buy(company, c.field ? c.field : this->BaseOf(old.depot) ? old.depot : this->HangarFor(old), old.model, old.kind, scene); }
+	{ const Plane &old = rv::ItemOf(this->planes, c.plane); a = this->Buy(company, c.field ? c.field : this->BaseOf(old.depot) ? old.depot : this->HangarFor(old), old.model, old.kind, scene); }
 	if (!a.ok) return a;
-	Plane &n = this->planes.at(a.id);
-	const Plane &old = this->planes.at(c.plane);
+	Plane &n = rv::ItemOf(this->planes, a.id);
+	const Plane &old = rv::ItemOf(this->planes, c.plane);
 	n.group = old.group; n.service_days = old.service_days;
 	const uint32_t empty = n.list;
-	if (c.share) n.list = old.list; else this->lists.at(n.list).orders = this->lists.at(old.list).orders;
+	if (c.share) n.list = old.list; else rv::ItemOf(this->lists, n.list).orders = rv::ItemOf(this->lists, old.list).orders;
 	this->Fit(n, scene);
 	if (c.share) { this->Clean(); scene.stations.DropLine(empty); }
 	return a;
@@ -336,7 +337,7 @@ void Planes::MoreOdd(const OrderList &list, std::vector<std::string> &out, const
 {
 	std::set<uint16_t> models;
 	for (auto &[id, s] : this->planes) if (s.list == list.id && models.insert(s.model).second) for (const Warning &w : this->WarningsOf(s.Model(), list.orders, scene)) out.push_back(w.text);
-	for (const Order &o : list.orders) if (o.kind == OrderKind::Station) for (auto &[id, b] : this->bases) if (b.station == o.target && this->closed.contains(id)) { out.push_back(scene.stations.all.at(o.target).name + " is closed for landings."); break; }
+	for (const Order &o : list.orders) if (o.kind == OrderKind::Station) for (auto &[id, b] : this->bases) if (b.station == o.target && this->closed.contains(id)) { out.push_back(rv::ItemOf(scene.stations.all, o.target).name + " is closed for landings."); break; }
 }
 
 void Planes::Closed(uint8_t company, Scene &scene)
@@ -460,7 +461,7 @@ bool Planes::Healthy(const Layout &) const
 		double sum = 0;
 		for (const Arc &a : s.way.arcs) { if (!fine(a.start) || !fine(a.dir) || !good(a.curve, 1) || !good(a.length, 1e7) || a.length < 0) return false; sum += a.length; }
 		if (std::abs(sum - s.way.length) > 1) return false;
-		if (const int n = int(this->lists.at(s.list).orders.size()); s.order < 0 || (n ? s.order >= n : s.order != 0)) return false;
+		if (const int n = int(rv::ItemOf(this->lists, s.list).orders.size()); s.order < 0 || (n ? s.order >= n : s.order != 0)) return false;
 		if (s.state == TrainState::InDepot) continue;
 		if ((s.state == TrainState::AtStation && s.phase != Phase::Parked) || (s.phase == Phase::Circling && (s.way.arcs.empty() || s.way.length < 1))) return false;
 		if (s.goal && !this->BaseOf(s.goal)) return false;

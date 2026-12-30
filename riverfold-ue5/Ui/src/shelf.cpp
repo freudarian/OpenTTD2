@@ -2,6 +2,8 @@
 #include "rvui/shelf.h"
 #include "rvui/kept.h"
 #include "rv/addon_files.h"
+#include "rv/paths.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <fstream>
 
@@ -22,7 +24,7 @@ static bool ReadText(const fs::path &file, std::string &out)
 	out.resize(size_t(size));
 	return bool(in) && (size == 0 || bool(in.read(out.data(), std::streamsize(size))));
 }
-static std::string NameOf(const fs::path &file) { const auto name = file.filename().u8string(); return std::string(name.begin(), name.end()); }
+static std::string NameOf(const fs::path &file) { const std::string name = NameOfPath(file); return name.empty() ? "A file whose name is no text" : name; }
 
 /** The .txt files of a folder, in the order of their names, so that every start gives the same. */
 static std::vector<fs::path> TextsIn(const fs::path &folder)
@@ -65,7 +67,7 @@ Shelf ReadShelf(const ShelfPlaces &places, std::vector<std::string> &problems)
 		std::vector<AddOnProblem> wrong;
 		if (ReadAddOn(held.text, addon, wrong)) for (const AddOn::File &f : addon.files) if (f.kind == "language") {
 			const std::string from = addon.key + "/" + f.path;
-			if (!ReadText(held.folder / fs::path(f.path), text)) { problems.push_back(from + ": it cannot be read, or is too large."); continue; }
+			if (!ReadText(held.folder / PathOfText(f.path), text)) { problems.push_back(from + ": it cannot be read, or is too large."); continue; }
 			if (const std::string why = WhyNotFile(f.path, std::vector<uint8_t>(text.begin(), text.end())); !why.empty()) { problems.push_back(from + ": " + why); continue; }
 			AddLanguage(shelf, text, f.key, from, problems);
 		}

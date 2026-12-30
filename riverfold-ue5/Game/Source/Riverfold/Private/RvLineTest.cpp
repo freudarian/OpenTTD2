@@ -145,6 +145,8 @@ void ARvPlayer::PressLines(float Delta)
 			T.Step = T.Trial->Next(View);
 		});
 		T.Tries = 0; T.Option = -1; T.Steps++;
+		/* A step that names no button would end the program: std::function throws when it is empty. */
+		if (M.what == FTrial::What::Press && !M.press) { Note(FString::Printf(TEXT("FAILED: this step says to press a button, but not which: \"%s\" (step %d)"), UTF8_TO_TCHAR(M.name.c_str()), T.Steps)); T.Step.what = FTrial::What::Failed; }
 		if (M.what == FTrial::What::Wait)
 		{
 			if (M.days) World->Hurry(FMath::Max(1, M.days * rv::World::MONTH / 30));
@@ -164,7 +166,7 @@ void ARvPlayer::PressLines(float Delta)
 		else if (M.what == FTrial::What::Show) { ShowUi(M.open.window, M.open.about, M.open.kind); T.Go(EPart::Rest, 0.3); }
 		else if (M.what == FTrial::What::Escape) { Key(EKeys::Escape, true); T.Go(EPart::Up, 0.1); }
 		else if (M.what == FTrial::What::Turn) { Key(EKeys::LeftControl, true); T.Go(EPart::Aim, 0.1); }
-		else if (bOnLand)
+		else if (M.what == FTrial::What::Land || M.what == FTrial::What::Open) // Not bOnLand: that was worked out before this step was asked for.
 		{
 			bFollow = false;
 			const bool bFar = FVector2D::Distance(FVector2D(WantedFocus), FVector2D(M.at.x, M.at.y)) > 2000;

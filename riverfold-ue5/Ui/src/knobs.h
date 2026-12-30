@@ -2,6 +2,7 @@
 #pragma once
 #include "firm.h"
 #include "rvui/game.h"
+#include "rv/safe.h"
 
 namespace rvui {
 
@@ -14,8 +15,8 @@ struct Knob {
 	enum class Shown : uint8_t { Switch, Words, Count, Percent, Hundredths, Thousands, Metres, Year, Pace } shown = Shown::Switch;
 	std::vector<const char *> words;       ///< From least on.
 	std::string why;                       ///< Why it cannot change now.
-	std::function<rv::Command(int32_t)> set;
-	std::function<Act(int32_t)> put;       ///< In the place of `set`, for what is no command.
+	rv::SafeFunction<rv::Command(int32_t)> set;
+	rv::SafeFunction<Act(int32_t)> put;       ///< In the place of `set`, for what is no command.
 	Act To(int32_t v) const { if (this->put) return this->put(v); Act a; a.commands = {this->set(v)}; return a; }
 };
 /** @param world Null: for a new game. */

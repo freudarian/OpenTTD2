@@ -2,6 +2,7 @@
 #include "toolkit.h"
 #include "rv/ring.h"
 #include "rv/survey.h"
+#include "rv/safe.h"
 #include <algorithm>
 
 namespace rvui {
@@ -426,13 +427,13 @@ Preview DemolishWork(const Ground &g, const Terrain &land, const Hand &h)
 			RailDraft d; d.tool = RailTool::Remove; d.ax = x; d.ay = y;
 			const RailPlan plan = PlanRails(place, g.tracks, g.around->layout, g.company, d, g.longest, g.around.get());
 			if (!plan.ok) return none(plan.problem);
-			for (const Corridor &pad : PadsOf(g.around->rails->depots.at(t.depot))) p.marks.push_back(OfPad(pad, Tone::Bad));
+			for (const Corridor &pad : PadsOf(rv::ItemOf(g.around->rails->depots, t.depot))) p.marks.push_back(OfPad(pad, Tone::Bad));
 			cost = plan.cost;
 		} else if (t.yard) {
 			RoadDraft d; d.tool = RoadTool::Remove; d.x = x; d.y = y;
 			const RoadPlan plan = PlanStreets(place, g.lanes, g.around->layout, g.company, d, g.around.get());
 			if (!plan.ok) return none(plan.problem);
-			for (const Corridor &pad : PadsOf(g.around->streets->yards.at(t.yard))) p.marks.push_back(OfPad(pad, Tone::Bad));
+			for (const Corridor &pad : PadsOf(rv::ItemOf(g.around->streets->yards, t.yard))) p.marks.push_back(OfPad(pad, Tone::Bad));
 			cost = plan.cost;
 		} else {
 			const HarbourPlan plan = PlanHarbours(place, g.harbours, g.company, {HarbourTool::Remove, x, y}, g.around.get());
@@ -455,7 +456,7 @@ Preview DemolishWork(const Ground &g, const Terrain &land, const Hand &h)
 		return p;
 	}
 	if (t.wall) {
-		const Wall &wall = *g.around->lands->walls.at(t.wall);
+		const Wall &wall = *rv::ItemOf(g.around->lands->walls, t.wall);
 		double metres = 0;
 		Mark m;
 		m.tone = Tone::Bad; m.wide = 2;

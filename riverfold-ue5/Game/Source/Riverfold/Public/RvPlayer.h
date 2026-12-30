@@ -256,6 +256,7 @@ public:
 	bool MapReady() const;
 	int32 MapTab() const;
 	bool MapFind(int32 What, FVector2D& At) const;
+	double MapMiss(const FVector2D& Land, FString& Thing) const; ///< For the tests: metres between the camera and what was clicked.
 	bool MapPlace(const FVector2D& Land, FVector2D& At) const; ///< Where this place lies on the map that is open. False: not in view.
 	/* Keys, the mouse and dragging. See RvKeys.cpp. */
 	TSharedPtr<FRvKeys> Keys;

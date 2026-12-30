@@ -1,5 +1,6 @@
 // Riverfold: what stands beside roads for buses, trucks and trams: depots, stops and yards with bays. The rules say where.
 #pragma once
+#include "rvart/safe.h"
 #include "industry.h"
 
 namespace rv::art {
@@ -24,7 +25,7 @@ enum class StopFor : uint8_t { Bus, Truck, Tram };
 struct StopArt {
 	StopFor what = StopFor::Bus;
 	/** The edge of the asphalt, `s` metres from the middle of the stop: at the height of the road there, x away from the road, y along it, z up. */
-	std::function<Frame(double s)> along;
+	SafeFunction<Frame(double s)> along;
 	double length = 14;
 	double pavement = 2.4, kerb = .14;    ///< RoadSpec::side and RoadSpec::kerb.
 	double room = 0;                      ///< Metres behind the pavement where nothing stands. A shelter needs 2.2 m with the pavement.
@@ -49,7 +50,7 @@ struct BayYardArt {
 	bool hall = false;                    ///< rv::Slab::cover: a hall stands over the bays (BuildHall in place.h), so the small roofs are left out.
 	/** The edge of the pavement where vehicles drive in, at the height of rv::Slab::z. x points into the yard, away from the road, and y along the road to the way out. With traffic on the left these axes turn the other way around, and that is fine. */
 	Frame corner;
-	std::function<double(double y)> road; ///< Height of the edge of the pavement, above the yard. Empty when it is level.
+	SafeFunction<double(double y)> road; ///< Height of the edge of the pavement, above the yard. Empty when it is level.
 	int year = 1950;
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
@@ -65,7 +66,7 @@ Shape PaveBayYard(const BayYardArt &yard); ///< The ground, its lines and a lawn
 struct LayArt {
 	bool truck = false;
 	/** The edge of the asphalt, `s` metres from the middle between Berth::from and Berth::to: at the height of the road, x away from the road, y along it, z up. As in StopArt. */
-	std::function<Frame(double s)> along;
+	SafeFunction<Frame(double s)> along;
 	double half = 4, side = 2.4, kerb = .14; ///< RoadSpec::half, RoadSpec::side and RoadSpec::kerb.
 	double lane = 2;                         ///< From the middle of the road to the middle of the lane beside it: the size of rv::Lanes::OffsetOf.
 	bool forward = true;                     ///< Vehicles drive the way y points. False with traffic on the left.
@@ -104,11 +105,11 @@ void PaveTramRails(std::span<const V3> line, TramBed bed, Shape &out);
 /** The wire above the same line, at TRAM_WIRE. */
 void HangTramWire(std::span<const V3> line, std::vector<Placement> &out);
 struct TramPostArt {
-	std::function<Frame(double s)> along; ///< The middle of the road: x along it, y to the left and z up.
+	SafeFunction<Frame(double s)> along; ///< The middle of the road: x along it, y to the left and z up.
 	double from = 0, to = 100;            ///< Without the crossings at its ends.
 	double half = 4, kerb = .14;          ///< RoadSpec::half and RoadSpec::kerb.
 	std::vector<double> tracks{-2, 2};    ///< Where the tracks lie, in metres to the left.
-	std::function<bool(double s)> free;   ///< Whether posts can stand there: not before a gate or at a stop. Empty: everywhere.
+	SafeFunction<bool(double s)> free;   ///< Whether posts can stand there: not before a gate or at a stop. Empty: everywhere.
 	V3 colour = Rgb(0x35594C);
 };
 /** Posts on both sides, at most 28 m apart, with a wire between them that carries the others. */

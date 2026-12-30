@@ -10,7 +10,7 @@
 - The window is also behind "Reports" in "Your choices". "Write one now" is for something strange that did not stop the game.
 - At most ten reports, each at most 400 kB. The older half of a long evening is dropped.
 
-**Private.** The name of who uses the computer is taken out of all paths. Messages to others and addresses are never written. Names of companies, stations and vehicles can be in it, because they are in the commands. The report says so at its top.
+**Private.** Folders of the computer are taken out, because a name can stand in them: only what lies below the folder of the game or of the engine stays (`WithoutPaths`). Messages to others and addresses are never written. Names of companies, stations and vehicles can be in it, because they are in the commands. The report says so at its top.
 
 **For who gets a report.** A line such as `Company 3: NameCompany 0207...` holds the whole command, as it goes to other computers. `CommandOf()` gives it back, so the last commands can be done again in the last saved game. Longer than 600 bytes, and it is cut off.
 

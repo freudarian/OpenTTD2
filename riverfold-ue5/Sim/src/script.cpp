@@ -1,5 +1,6 @@
 // Riverfold: the language of scripts: reading a text, and doing what it says with a limit on the work.
 #include "rv/script.h"
+#include "rv/safe.h"
 #include <algorithm>
 #include <set>
 
@@ -111,10 +112,10 @@ const std::vector<Wants> &WantsOf(Word word)
 			out.emplace_back();
 			std::string text = std::string(SpecOf(Word(w)).parameters) + " ";
 			for (size_t at = 0, end; (end = text.find(' ', at)) != std::string::npos; at = end + 1) {
-				std::string p = text.substr(at, end - at);
+				std::string p = rv::Cut(text, at, end - at);
 				if (p.empty()) continue;
 				Wants one;
-				if (const size_t is = p.find('='); is != std::string::npos) { one.needed = false; if (p[is + 1] == '"') one.normal = Value(std::string()); else if (p[is + 1] != '[') one.normal = Value(int64_t(std::stoi(p.substr(is + 1)))); p.resize(is); }
+				if (const size_t is = p.find('='); is != std::string::npos) { one.needed = false; if (p[is + 1] == '"') one.normal = Value(std::string()); else if (p[is + 1] != '[') one.normal = Value(NumberIn(rv::Cut(p, is + 1))); p.resize(is); }
 				if (p.back() == ']') { one.type = '['; p.resize(p.size() - 2); if (!one.needed) one.normal = Value(std::vector<Atom>{}); }
 				else if (p.back() == '$' || p.back() == '*') { one.type = p.back(); p.pop_back(); }
 				one.name = p;
@@ -177,9 +178,9 @@ private:
 			size_t a = l.find_first_not_of(' ');
 			if (a == std::string::npos || l[a] == '#') continue;
 			size_t b = std::min(l.find(' ', a), l.size());
-			const std::string word = l.substr(a, b - a);
+			const std::string word = rv::Cut(l, a, b - a);
 			size_t c = l.find_first_not_of(' ', b);
-			std::string rest = c == std::string::npos ? "" : l.substr(c, l.find_last_not_of(' ') + 1 - c);
+			std::string rest = c == std::string::npos ? "" : rv::Cut(l, c, l.find_last_not_of(' ') + 1 - c);
 			if (!begun) {
 				if (word != "story" && word != "rival") return void(this->Fail(line, "The first line must be \"story\" or \"rival\", and a short key."));
 				this->out.kind = word == "story" ? ScriptKind::Story : ScriptKind::Rival;
@@ -191,7 +192,7 @@ private:
 				(word == "name" ? this->out.name : word == "maker" ? this->out.maker : this->out.about) = rest;
 			} else if (word == "version") {
 				if (rest.empty() || rest.size() > 6 || rest.find_first_not_of("0123456789") != std::string::npos) return void(this->Fail(line, "A version is a whole number."));
-				this->out.version = int32_t(std::stoi(rest));
+				this->out.version = int32_t(NumberIn(rest));
 			} else return;
 		}
 		if (!begun) return void(this->Fail(1, "The first line must be \"story\" or \"rival\", and a short key."));
@@ -316,7 +317,7 @@ private:
 			if (this->out.functions[size_t(f)].parameters > most) return void(this->Fail(line, most ? "\"on " + name.text + "\" gives only: " + gives + "." : "\"on " + name.text + "\" gives nothing between brackets."));
 		} else if (this->Take("function")) {
 			const Token name = this->Name();
-			if (!this->bad) this->Body(this->functions.at(name.text));
+			if (!this->bad) this->Body(rv::ItemOf(this->functions, name.text));
 		} else return void(this->Fail(line, "Here a part should begin, with \"on\", \"function\" or \"keep\"" + this->Seen()));
 	}
 	void Body(int f)

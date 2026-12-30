@@ -1,8 +1,8 @@
 // Riverfold: shapes of models, made by code. Units are metres. Nothing here knows about a game engine.
 #pragma once
+#include "rvart/safe.h"
 #include <cmath>
 #include <cstdint>
-#include <functional>
 #include <initializer_list>
 #include <span>
 #include <vector>
@@ -81,7 +81,7 @@ class Shape {
 public:
 	std::vector<Triangle> triangles;
 	Frame at;
-	std::function<V3(V3)> warp; ///< Moves each corner at the end, for things that sag or lean.
+	SafeFunction<V3(V3)> warp; ///< Moves each corner at the end, for things that sag or lean.
 
 	void Tri(V3 a, V3 b, V3 c, const Paint &paint);
 	void Tri(V3 a, V3 b, V3 c, V3 na, V3 nb, V3 nc, const Paint &paint);

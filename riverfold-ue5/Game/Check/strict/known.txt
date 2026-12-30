@@ -61,6 +61,7 @@ HAL/PlatformApplicationMisc.h: FPlatformApplicationMisc
 HAL/PlatformMemory.h: FPlatformMemory FPlatformMemoryConstants FPlatformMemoryStats
 HAL/PlatformMisc.h:
 HAL/PlatformProcess.h: FPlatformProcess
+HAL/PlatformStackWalk.h: FPlatformStackWalk
 HighResScreenshot.h: FHighResScreenshotConfig
 ImageCore.h [ImageCore]: EGammaSpace ERawImageFormat::Type FImage FImageView
 ImageUtils.h: FImageUtils

@@ -2,6 +2,7 @@
 #include "rv/addon.h"
 #include "rv/town.h"
 #include "rv/tuning.h"
+#include "rv/safe.h"
 #include <set>
 
 namespace rv {
@@ -129,7 +130,7 @@ const TownData *Towns::At(Vec2 p, double beyond) const
 
 void Towns::Count(uint32_t id, int32_t day)
 {
-	TownData &t = this->list.at(id);
+	TownData &t = rv::ItemOf(this->list, id);
 	const double reach = t.Radius() * 1.6 + 200;
 	t.homes = t.jobs = t.buildings = t.empty = t.begun = 0;
 	t.have.fill(0);
@@ -216,7 +217,7 @@ std::string Towns::WhyOf(const Building &b, int32_t day) const
 
 void Towns::Month(uint32_t id, int32_t day)
 {
-	TownData &t = this->list.at(id);
+	TownData &t = rv::ItemOf(this->list, id);
 	std::map<uint8_t, int32_t> good, bad;
 	TownData::Month m;
 	for (auto &[station, s] : t.stops) {
