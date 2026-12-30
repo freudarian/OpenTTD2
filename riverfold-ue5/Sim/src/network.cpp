@@ -418,12 +418,13 @@ void Network::Save(Saver &s) const
 bool Network::Load(Loader &l)
 {
 	const uint64_t node_count = l.Short(), edge_count = l.Short();
-	if (!l.Good() || node_count == 0 || edge_count == 0 || node_count > 50000000 || edge_count > 50000000) return false;
+	if (!l.Good() || node_count == 0 || edge_count == 0 || node_count > 50000000 || edge_count > 50000000 || !l.Take(node_count + edge_count, sizeof(NodePtr))) return false;
 	this->nodes.assign(node_count, nullptr);
 	this->edges.assign(edge_count, nullptr);
 	uint64_t id = 0;
 	for (uint64_t step; (step = l.Short()) != 0;) {
 		if ((id += step) >= node_count || step >= node_count) return false;
+		if (!l.Take(1, sizeof(Node) + 32)) return false;
 		auto n = std::make_shared<Node>();
 		l(*n);
 		n->id = uint32_t(id);
@@ -434,6 +435,7 @@ bool Network::Load(Loader &l)
 	id = 0;
 	for (uint64_t step; (step = l.Short()) != 0;) {
 		if ((id += step) >= edge_count || step >= edge_count) return false;
+		if (!l.Take(1, sizeof(Edge) + 32)) return false;
 		auto e = std::make_shared<Edge>();
 		l(*e);
 		e->id = uint32_t(id);
@@ -443,6 +445,7 @@ bool Network::Load(Loader &l)
 		if (e->kind >= Kind::COUNT || (e->kind != Kind::Canal && !e->locks.empty())) return false;
 		for (const Leaf &k : e->leaves) if (e->kind == Kind::Canal || !std::isfinite(k.s + k.half + k.room) || k.half < 1 || k.half > 1000 || k.s < 0 || k.s > e->Length()) return false;
 		for (size_t i = 0; i < e->locks.size(); i++) if (const Lock &k = e->locks[i]; !std::isfinite(k.s + k.a + k.b) || k.s < LOCK_LONG / 2 || k.s > e->Length() - LOCK_LONG / 2 || (i > 0 && (k.s < e->locks[i - 1].s + LOCK_LONG || k.a != e->locks[i - 1].b))) return false;
+		if (!l.Take(e->z.size(), sizeof(Vec2))) return false;
 		e->line = e->path.Points(int(e->z.size()));
 		this->edges[id] = e;
 		this->Index(*e, true);

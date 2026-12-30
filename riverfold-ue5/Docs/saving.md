@@ -15,8 +15,9 @@ WriteSave(file, bytes, problem);
 
 On the largest map, after two years: about 8 MB, 1 s on another thread, and 3 to 5 s to load, most of it for making the map again.
 
-- `WriteSave` first writes a new file, and then gives it the right name. The save that was there becomes `<name>.old`. So a crash or a power cut never costs more than the last save. A damaged file never takes the place of a good one.
+- `WriteSave` first writes a new file, brings it onto the disk (`fsync`, `_commit`), reads it again and compares each byte. Only then the save that was there becomes `<name>.old`, and the new file gets the right name. So a crash or a power cut never costs more than the last save. A save becomes `.old` only when all of it is good: `WholeSave` looks at the seals of all parts and whether each part is there, without making a world of it. A damaged one is replaced, and the older one stays. When the good save can't step aside nothing is replaced, and the new one stays beside it as `<name>.new`.
 - `Unpack` also refuses a file in which the rules ask for something that is not there (`rv::MissedHere()`), and one with lines that do not end at their points or have a gap (`Network::Sound()`, with wide limits: only what never was right in any version). The sentence is the same as for a damaged file.
+- A file made on purpose can hold right seals and still ask for much more than it is worth, and a guest opens what a host sends. So no tile of the land may come twice or lie more than 1 km outside the map, at most 60,000 tiles may have water of their own or very high cliffs, the unpacked parts together may have 128 MB (the largest world measured has 17), and all lists together 512 MB of memory (43): `Loader::room` counts it, and `LandRoom` counts the land. A new list that is not read through `Archive` must call `Loader::Take` before it asks for memory.
 - For saving at regular times: use a few names in turn, for instance `autosave-1` to `autosave-3`.
 - After a crash: `Freeze` can fail when the world itself is broken. Then the last autosave remains.
 
