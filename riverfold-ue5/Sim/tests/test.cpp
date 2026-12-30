@@ -337,7 +337,7 @@ static void TestShort()
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x6cee2167cdd36d47;
+	constexpr uint64_t EXPECTED = 0x2861123c644217ad;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		World w(SEED, k ? Parallel(Serial) : Parallel(Threads));

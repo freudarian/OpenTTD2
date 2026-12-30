@@ -36,13 +36,13 @@ template <class Next> Trail Walk(const std::vector<Step> &from, const std::set<u
 	while (!open.empty()) {
 		const auto [cost, state] = open.top();
 		open.pop();
-		Seen &here = seen.at(state);
+		Seen &here = rv::ItemOf(seen, state);
 		if (here.done || cost > here.cost) continue;
 		here.done = true;
 		out.edges.insert(state / 2);
 		if (goals.contains(state / 2)) {
 			out.found = true;
-			for (uint32_t k = state; k;) { const Seen &s = seen.at(k); if (s.step.bar != Bar::None) { out.bar = s.step.bar; out.place = s.step.place; out.owner = s.step.owner; out.bars++; } k = s.before; }
+			for (uint32_t k = state; k;) { const Seen &s = rv::ItemOf(seen, k); if (s.step.bar != Bar::None) { out.bar = s.step.bar; out.place = s.step.place; out.owner = s.step.owner; out.bars++; } k = s.before; }
 			return out;
 		}
 		next(state, [&](const Step &s) { reach(s, cost + s.cost, state); });
