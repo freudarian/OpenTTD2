@@ -1,6 +1,7 @@
 /* What the tools of the game itself tell beside the mouse, the track that trains have claimed, and money that floats up. The words come from the library Ui: see Docs/tools.md, "Help for the tools that the game has" and "Measurements".
  * All of it goes through DrawMark and DrawTip in RvSheets.cpp, which also draw what a tool of the library in the hand would do. */
 #include "RvPlayer.h"
+#include "RvNear.h"
 #include "RvWorld.h"
 #include "rvui/measure.h"
 #include "rvui/style.h"
@@ -18,6 +19,8 @@ namespace {
 /** Asks the rules a few times in a second. Nothing here changes the world. */
 void ARvPlayer::UpdateTips(float Delta)
 {
+	static const bool bOn = RvHas(TEXT("Tips"));
+	if (!bOn) return;
 	TipWait += Delta; ClaimWait += Delta; TillWait += Delta;
 
 	/* Beside the mouse. */

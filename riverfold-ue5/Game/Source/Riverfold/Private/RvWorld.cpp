@@ -1986,6 +1986,8 @@ void ARvWorld::See(UInstancedStaticMeshComponent* Part, uint8 How)
 
 void ARvWorld::UseGlass(const rvui::Glass& Now)
 {
+	static const bool bOn = RvHas(TEXT("Glass"));
+	if (!bOn) return;
 	Glass = Now;
 	if (!GlassValues) return;
 	auto Put = [this](const TCHAR* Name, double X, double Y, double Z, double W) { UKismetMaterialLibrary::SetVectorParameterValue(this, GlassValues, Name, FLinearColor(float(X), float(Y), float(Z), float(W))); };

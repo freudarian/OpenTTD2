@@ -5417,6 +5417,10 @@ en the nearest first
 en Shift + X
 # to
 
+# Ui shelf
+en Languages
+# to
+
 # Ui together
 en Player
 # to
@@ -12137,4 +12141,448 @@ en Traffic lights, who goes first, and roundabouts
 en Points and buoys for orders
 # to
 en Remove one thing, with its price
+# to
+
+# Game RvEyes
+en The picture could not be made
+# to
+en The picture could not be written on the disk
+# to
+en The picture could not be taken
+# to
+en The picture of the map was stopped
+# to
+en The picture of the map could not be made
+# to
+en Writing the picture of the map...
+# to
+en Taking a picture of the whole map
+# to
+en Escape: stop
+# to
+en Writing the picture...
+# to
+en Saved: {1}
+# to
+en What to see, and what to see through
+# to
+en A small view of this vehicle
+# to
+en A small view of this place
+# to
+en Travel around by itself, until a key is pressed
+# to
+en Follow a vehicle, and here you can ride along with it.
+# to
+en Go along
+# to
+en My own way
+# to
+
+# Game RvKeys
+en Place {1} is remembered
+# to
+en No place {1} yet
+# to
+
+# Game RvMap
+en Names of towns and stations
+# to
+en Show the whole region
+# to
+en Show where the camera is
+# to
+en A small map
+# to
+en A large map
+# to
+en Close the map (M)
+# to
+
+# Game RvPlayer
+en Undone
+# to
+en Wait a moment for the preview
+# to
+en The train is on the track. Follow it
+# to
+en Houses are see-through now, so none is taken away
+# to
+en region from above
+# to
+en down to the town
+# to
+en street level
+# to
+en beside the train
+# to
+en fast flight over 32 km
+# to
+en low flight
+# to
+en jump to the far corner
+# to
+en raising and lowering land
+# to
+en drawing roads and tracks
+# to
+en back over the region
+# to
+en Canal   (K: back to roads)
+# to
+en Height of the end
+# to
+en {1} m   ({2}, {3})
+# to
+en Shape
+# to
+en choose the end
+# to
+en choose the start
+# to
+en one way, always
+# to
+en yes, always
+# to
+en Aim the end
+# to
+en pull, then let go
+# to
+en hold the button and pull
+# to
+en even, through hills
+# to
+en follows the land
+# to
+en best kind
+# to
+en Over water
+# to
+en low, opens for ships
+# to
+en high enough for ships
+# to
+en Trains can go
+# to
+en as fast as they can
+# to
+en New crossings
+# to
+en {1} m high
+# to
+en Hold the left mouse button. Ctrl + wheel: size
+# to
+en Click where the road starts, then click on. Right click: ready
+# to
+en Click where the track starts, then click on. Right click: ready
+# to
+en Point at your track, or at open land, and click
+# to
+en Click on the end of a track
+# to
+en Click beside a track, or pull along it for a row
+# to
+en Click on a train or a depot, or choose one in the list
+# to
+en Click on a track to put your train there
+# to
+en Click on a road, a track, a platform, a depot or a house
+# to
+en loan $ {1}
+# to
+en no limit
+# to
+en Saving...
+# to
+en {1} fps   longest {2} ms   Lumen {3}
+# to
+en Sounds in Riverfold
+# to
+en These recordings by others were cut, made even in loudness, turned into loops and mixed for the game.
+# to
+en Music in Riverfold
+# to
+
+# Game RvSheets
+en That is not possible
+# to
+en The list is kept
+# to
+en Keeping this in a file comes in a later version
+# to
+en Click on a station
+# to
+en Click on one of your vehicles, or choose one in the list
+# to
+en Ctrl + scroll: turn, or the other side.  Right button: ready
+# to
+en Cancel
+# to
+en Click on the map, or choose:
+# to
+en Search...
+# to
+en {1} to {2} of {3}   (turn the wheel for more)
+# to
+en Ready (Enter)
+# to
+en Cancel (Esc)
+# to
+en Press the key, alone or with Ctrl, Shift or Alt
+# to
+en Clicking on the map for this comes in a later version.
+# to
+
+# Game RvShelf
+en This belongs to a game that runs.
+# to
+
+# Game RvTraffic
+en Only on a map.
+# to
+en There is no water for ships here.
+# to
+en a point on the water for orders
+# to
+en water of {1} m at its gate
+# to
+en There are no roads here.
+# to
+en its gate opens on this road
+# to
+en {1} m, room for {2} wagons{3}
+# to
+en water of {1} m at the quay{2}
+# to
+en joins the station near it
+# to
+en {1} m to the next switch{2}
+# to
+
+# Game RvTrains
+en The buoy lies there
+# to
+en The shipyard is ready. Click on it without a tool to buy a ship.
+# to
+en The depot is ready. Click on it without a tool to buy vehicles.
+# to
+en The airport is ready
+# to
+en The dock is ready
+# to
+en The yard is ready
+# to
+en The stop is ready
+# to
+en The depot is ready. Click on it without a tool to buy a train.
+# to
+en The station is ready
+# to
+en trains   (B)
+# to
+en buses and trucks   (B)
+# to
+en trams   (B)
+# to
+en ships: a shipyard   (B)
+# to
+en ships: a buoy   (B)
+# to
+en railway station   (B)
+# to
+en bus stop   (B)
+# to
+en truck stop   (B)
+# to
+en yard for buses   (B)
+# to
+en yard for trucks   (B)
+# to
+en landing for ships   (B)
+# to
+en quay for ships   (B)
+# to
+en harbour with cranes   (B)
+# to
+en grass airstrip   (B)
+# to
+en town airport   (B)
+# to
+en city airport   (B)
+# to
+en international airport   (B)
+# to
+en field for helicopters   (B)
+# to
+en helicopters with a hangar   (B)
+# to
+en Bays
+# to
+en trams, at a road with rails   (Y)
+# to
+en vehicles with wheels   (Y)
+# to
+en Flying towards
+# to
+en {1} degrees   (R, F)
+# to
+en Terminal
+# to
+en on the right   (C)
+# to
+en on the left   (C)
+# to
+en along this track
+# to
+en Right side (C)
+# to
+en Left side (C)
+# to
+en Turn (X)
+# to
+en one for each direction   (X)
+# to
+en one direction   (X)
+# to
+en yes, nothing comes back   (C)
+# to
+en no   (C)
+# to
+en In a row
+# to
+en every {1} m   (R, F)
+# to
+en point at flat, open land
+# to
+en point at a shore
+# to
+en point at a road
+# to
+en choose one end
+# to
+en point at open water
+# to
+en point beside a road
+# to
+en the end of a track
+# to
+en point beside a track
+# to
+en At the mouse:
+# to
+en It does not fit here. Click: a platform of {1} m at the nearest place that fits, {2} m away
+# to
+en Click: a platform of {1} m beside this track
+# to
+en Click: a station of {1} m with {2} {3}. Hold and pull for another length
+# to
+en no depots
+# to
+
+# Game RvWindows
+en What is here? Click on the land
+# to
+en Normal speed
+# to
+en Fastest
+# to
+en Camera: pictures, small views, what to see
+# to
+en Back to the game
+# to
+en New game
+# to
+en Sound, music and choices
+# to
+en Quit without saving
+# to
+en Your company: loan, colours, headquarters
+# to
+en All companies
+# to
+en Game: sound, music, settings and saved games
+# to
+en Flat
+# to
+en Hills
+# to
+en Mountains
+# to
+en High mountains
+# to
+en North, with snow
+# to
+en South, with desert
+# to
+en Toy land
+# to
+en Start year
+# to
+en Rivals are
+# to
+en Counts
+# to
+en Free building
+# to
+en Add-ons: {1}
+# to
+en All rules
+# to
+en World number {1}
+# to
+en A large world takes a while to make.
+# to
+en Sound and music
+# to
+en Works at once and is remembered.
+# to
+en Stations and towns
+# to
+en Weather and nature
+# to
+en News and warnings
+# to
+en As you like it
+# to
+en Mouse, money, units and rules
+# to
+en This game
+# to
+en Scenario editor
+# to
+en Scripts
+# to
+en Save now
+# to
+en Main menu
+# to
+en All saved games
+# to
+en {1} saves quickly and {2} brings that one back.
+# to
+en Music: {1}
+# to
+en Close the player. The music goes on
+# to
+en Mute: no music for a moment
+# to
+en Softer
+# to
+en Louder
+# to
+en My MP3s ({1})
+# to
+en Folder
+# to
+en {1} of your files cannot be played
+# to
+en Your own songs come from the folder MP3
+# to
+en Looking in the folder MP3...
+# to
+en Copy MP3 files into the folder MP3 beside the game
+# to
+
+# Game RvWorld
+en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
 # to

@@ -3,6 +3,7 @@
    MoveEyes() comes first in each frame. Everything that needs the world asks ARvWorld::Peek(), and when a step of the rules runs just then the camera goes
    on as fast as it went: so the rules never wait for a camera, and no camera waits for them. */
 #include "RvPlayer.h"
+#include "RvNear.h"
 #include "RvWorld.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -183,8 +184,12 @@ void ARvPlayer::RideAlong(const rvui::Way* Way)
 }
 
 /** Comes first in each frame. @return The player has no hands now: no key and no button does anything else. */
+/** -RvNoEyes: no journey, small view, riding along, photos or seeing through. */
+static bool HasEyes() { static const bool bOn = RvHas(TEXT("Eyes")); return bOn; }
+
 bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 {
+	if (!HasEyes()) return false;
 	FRvEyes& E = Cameras();
 	Develop();
 	const bool bLand = World->Now().Map != nullptr;
@@ -274,7 +279,7 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 /** After the camera of the player has its place: something else may move it, and it gets its lens. */
 void ARvPlayer::DriveCamera(FVector& Place, FRotator& Turn)
 {
-	if (!Eyes) return;
+	if (!Eyes || !HasEyes()) return;
 	FRvEyes& E = *Eyes;
 	E.Own = Place;
 	if (E.Whole) World->bHold = true; // The world stands still for the picture.
@@ -543,7 +548,7 @@ void ARvPlayer::MapStep(APlayerController* PC, float Delta)
 /** Before everything else. @return Nothing else belongs on the screen now. */
 bool ARvHud::DrawEyes(ARvPlayer& P, float S)
 {
-	if (!P.Eyes) return false;
+	if (!P.Eyes || !HasEyes()) return false;
 	const FRvEyes& E = *P.Eyes;
 	UFont* Font = GEngine->GetMediumFont();
 	const float Wide = Canvas->ClipX, High = Canvas->ClipY;
@@ -612,7 +617,7 @@ void ARvPlayer::CameraButton(int32 Which)
 /** The small window of the camera, and what has become of a picture. */
 void ARvHud::DrawCameras(ARvPlayer& P, float S)
 {
-	if (!P.Eyes) return;
+	if (!P.Eyes || !HasEyes()) return;
 	FRvEyes& E = *P.Eyes;
 	UFont* Font = GEngine->GetMediumFont();
 	if (E.Writing > 0 || FPlatformTime::Seconds() < E.TellUntil)

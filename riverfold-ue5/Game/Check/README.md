@@ -1,8 +1,10 @@
 # Looking at code for Unreal without Unreal
 
+**Run `strict.sh` before every hand-over of code that was not built.** It reads all files of the game in about a minute, as strictly as we can: each class of Unreal is only known after its own header, two kinds of numbers don't go into one `FMath::Max`, a text needs its star in `Printf` and `UE_LOG`, and each `UPROPERTY` and `UFUNCTION` is looked at. It also says whether each file of `Sim`, `Art` and `Ui` is in exactly one module. It must find nothing. What is new of Unreal goes into `strict/engine.py`, as Epic's documentation gives it. It does not read `RvPatch.cpp` and the editor module.
+
 `unreal/` is a small stand-in for the names of Unreal that our own code uses: arrays, maps, vectors, tasks, components. We wrote it ourselves. It is not a part of the game, and no build of Unreal sees this folder.
 
-- `look.sh ../Source/Riverfold/Private/RvNear.cpp` says whether a file compiles. RvNear, RvNearShow, RvHomes, RvLines and RvPatch are clean. For RvWorld and RvTraffic only look at your own lines: it doesn't know everything they use.
+- `look.sh ../Source/Riverfold/Private/RvNear.cpp` says whether a file compiles. RvNear, RvNearShow, RvHomes and RvLines are clean. For RvWorld and RvTraffic only look at your own lines: it doesn't know everything they use.
 - `build.sh librv.a librvart.a` makes a program that takes a real saved game and runs the code that puts the scene together.
   - `scene SAVE 20` lists what there is on the whole map, looks twice at each place (nothing may change the second time), and gives the longest time. `KIND=0` lists places of a kind of `ERvNear`.
   - `scene SAVE 20 X Y HIGH out.bin 80` writes what stands within 80 m of a place. `Art/tools/preview.py out.bin out.png` with a camera makes a picture of it.

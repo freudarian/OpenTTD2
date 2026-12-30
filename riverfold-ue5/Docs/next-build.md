@@ -1,0 +1,114 @@
+# The next build in Unreal (version 29)
+
+Branch `claude/project-thread-ofuxlb`. Joined in it: 9ycqxj b1b79bc77 (the build bars, all of version 28), 0hgo8s 5f011cd9b (the whole evening), 69k0le a55077932 and xop689 2c5d72fd. **Nothing that was added after b1b79bc77 was ever built in Unreal.** `Game/Check/strict.sh` reads all of it without a fault, but that is our own stand-in and not Unreal.
+
+## The order
+
+1. **Copy the saved games of Joris first**, the whole folder `Saved/SaveGames`: of the project (`Game/Saved`), of the packages (`Packaged/*/Windows/Riverfold/Saved`), and for a Shipping package also `%LOCALAPPDATA%/Riverfold/Saved`. The code that saves, loads, renames and deletes is new.
+2. Merge this branch. It already contains 9ycqxj, so without newer commits there it is a fast forward.
+3. `Scripts/dev.sh build`. The assets need the new editor module, so the build comes first.
+4. `Scripts/dev.sh assets`: everything, not only a part. New are about 1,200 pieces, `M_Shore`, `M_ArtGlass`, `MPC_Glass`, and the pictures for the choices are copied too. Look in the output for a material that failed.
+5. `Scripts/dev.sh shots all -RvFresh`: does it start, and is the log clean?
+6. `Scripts/dev.sh package Development`, then the checks below from top to bottom, then speed, then Shipping.
+
+When the build finds a fault in one file, look for the same fault in the others at once: these files were written by the same hands. New files: `RvEvening`, `RvMap`, `RvKeys`, `RvEyes`, `RvShelf`, `RvTips`, `RvFaces`, `RvTrails`, `RvNight`, `RvNear`, `RvNearShow`.
+
+## If it goes wrong: everything off, then half of it on
+
+Start with all that has a switch off. If that works, take half of the switches away, and so on. So a fault is found in about five starts, without a build.
+
+```
+-RvNoNear -RvNoPools -RvLamps=0 -RvNoHeadlights -RvNoPlaneLamps -RvNoKerbsides -RvNoMovers -RvNoWorksSmoke -RvNoVaried -RvNoShipSmoke -RvNoRoadSmoke -RvNoSparks -RvNoTrails -RvNoHalls -RvNoDoors -RvNoTroubles -RvNoEyes -RvNoGlass -RvNoTips
+```
+
+A part that does not work and cannot be repaired quickly: turn it off in the code and give the version out without it. For a switch that is `RvHas(TEXT("Pools"))`: write `false` in that place, and tell the coordinator.
+
+`-RvSlow` names the part of a frame that took long: trains, sounds, land, lines, homes, near, movers, traffic, smoke, loose, preview, plants, glass, grass.
+
+## The checks, most risky first
+
+### 1. The evening: menu, saving and loading (`RvEvening`, `RvWorld`)
+
+It has no switch, because it holds the world. `-RvNoMenu` goes straight into a new game, past the menu. If the evening cannot be repaired, do not give this version out: tell the coordinator. Tests keep their games in `Saved/Tests/SaveGames`, never beside those of the player.
+
+- "Continue" does not load twice, and is quick when the game already lies behind the menu.
+- Speed alone is as before.
+- Save, rename, load and delete in the window "Saved games". Each game has a picture, and saving makes no hitch.
+- F5 and F9. Saving by itself.
+- Escape stops loading.
+- The program closes only after saving is done.
+- Load three games after each other, then new game, then the menu. Memory does not keep growing (`stat memory`), nothing of the old world stays, and there is no crash: the level opens again for each world.
+- `-RvShots`, `-RvKeys` and `-RvTest=` still run. `Scripts/dev.sh test evening -RvKeys -RvYear=1950` is the click test. Its last part is F9, after which the test goes on in the new level and writes its report.
+
+### 2. The strip along the water (`M_Shore`): `-RvNoShores`
+
+A mesh decal on our own patch component. Nobody has tried that before.
+
+- Does it show on land and water? If not: [near.md](near.md), "The strip along the water", has the way out (a translucent surface). That needs `dev.sh assets` again.
+- Measure it 20 m above a beach, with and without `-RvNoShores`. That is the dearest place.
+
+### 3. Things near the camera: `-RvNoNear`
+
+- A single kind has its own switch: the table in [near.md](near.md). New in this build are `-RvNoFences` and `-RvNoRocks`.
+- The search takes up to 155 ms on a worker in the container. Fly fast and low over a large town with `-RvNearLog`: things may come a little late, but the picture must not wait.
+- Fences: none across a road, a station or a crossing.
+
+### 4. Seeing through things: `-RvNoGlass`
+
+- Keep the key for seeing through down in a town: houses and trees fade and come back. Without `M_ArtGlass` they only hide.
+- When nothing fades it costs nothing: compare a town with and without the switch.
+
+### 5. Cameras and photos: `-RvNoEyes`
+
+Turns off the journey, the small view, riding along, photos and also seeing through.
+
+- F12 makes a picture in `Saved/Pictures`. The large ones, and the picture of the whole map: the world stands still for it and goes on afterwards.
+- The small view: speed with it open and after it is closed.
+
+### 6. Night: [night.md](night.md)
+
+- `-RvLamps=0` (no real lights), `-RvNoPools`, `-RvNoHeadlights`, `-RvNoPlaneLamps`, `-RvNoKerbsides`, `-RvNoStreetTrees`.
+- `-RvHour=23` over a large town, with `stat gpu`. Too slow: `-RvPools=800 -RvPoolFar=1000`, or `-RvLamps=12`.
+
+### 7. Smoke, trails and industries that wake up: [near.md](near.md)
+
+- `-RvNoShipSmoke`, `-RvNoRoadSmoke`, `-RvNoSparks`, `-RvNoTrails`, `-RvNoMovers`, `-RvNoWorksSmoke`, `-RvNoVaried`.
+- A farm before and after its first truck. An oil rig stands on its legs in the sea.
+- Trails begin and end softly, and do not jump at four times the speed.
+
+### 8. The map window (`RvMap`)
+
+It has no switch, but does nothing while it is closed. Key M, or its button.
+
+- `-RvMapLook` shows the land from above, to compare. **The map must be turned over once.** The land has +x at the left when +y is up, and so has the map: put the camera above a coast and compare it with the window. A click on the map brings the camera to that very place. The same for the picture of the whole map. The map drawn by 9ycqxj was taken out, so nothing turns it a second time.
+- All views on 32 km while the game runs four times as fast.
+
+### 9. Keys, mouse and the build bars (`RvKeys`, `RvSheets`)
+
+- No switch. Kept from 9ycqxj: the drawing of the marks, `Panel()` beside the mouse and the click test of a bus line.
+- New at the buttons: the key small in the corner, badges on the pictures, and the year on what cannot be built yet. The letters belong to the bar that is open, such as T for a track.
+- Give "Map" another key: the old one does nothing. Close the game: the choice is still there.
+- Pull a vehicle into a group, and a wagon to another train.
+- Escape: first the question, then the tool, then the window, then the menu. One step each time.
+
+### 10. Words beside the mouse, prices and money that floats up: `-RvNoTips`
+
+- The price beside the mouse is the price that is paid. There is never a second panel over the first.
+
+### 11. Languages and add-ons (`RvShelf`): [shelf.md](shelf.md)
+
+- No switch, but in English nothing is translated. If a text is wrong, compare with `-RvLanguage=en`.
+- `-RvLanguage=nl` starts, although there is no translation yet. `-RvFresh -RvUse=alpine-valley` begins with an add-on, and its buses are drawn.
+- "Languages" opens over the main menu and closes again.
+
+## Speed, before it goes to Joris
+
+Compare with version 28 on the same map, with no other game or compiler running: `Scripts/dev.sh test speed`. Then once with the whole line of switches above. The difference is what the new things cost together. If it is too much, begin with the pools at night, the shores and the near things.
+
+## Not in this version
+
+- Playing together. The company and the player are 1.
+- The line of a tool as a ribbon in the land (`Preview::after` and `edges`). The marks show it already. `MakeSite` in `RvLines.cpp` could draw it later.
+- The journey in the game by itself when nobody touches anything (behind the main menu it does begin), models and sounds of add-ons, and translations: 6,000 sentences are ready in `Languages/english.txt`.
+- The words east and west in some texts: the maps thread repairs them.
+- `SAVE_VERSION` is still 8. Raise it before the next new field once version 28 is packaged.
