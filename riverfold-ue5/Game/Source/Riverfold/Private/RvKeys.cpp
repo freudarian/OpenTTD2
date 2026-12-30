@@ -14,6 +14,7 @@
 #include "rvui/game.h"
 #include "rvui/keys.h"
 #include "rvui/likes.h"
+#include "rvui/makers.h"
 #include "rvui/mouse.h"
 #include <algorithm>
 #include <cstring>
@@ -273,6 +274,8 @@ void ARvPlayer::DoDeed(Deed D)
 			return;
 		}
 
+		case Deed::Console: ShowConsole(); return;
+		case Deed::Inspect: if (bLand && GRvTaste.makers) { rvui::Ask From = Who(); OpenUi(bHasPoint ? rvui::InspectAt(From, {Point.X, Point.Y}) : rvui::InspectOf(From, rvui::Sort::Nothing, 0), -2); } return;
 		case Deed::Names: bNames = !bNames; return;
 		case Deed::Light: GRvTaste.display.light = !World->IsLumenOn(); RvShowScreen(); World->SetLumen(GRvTaste.display.light); RvKeepLoud(true); return;
 		case Deed::HideAll: bHidden = !bHidden; return;
@@ -481,7 +484,7 @@ void ARvPlayer::HoldLoad(APlayerController* PC, const FVector2D& At, bool bCover
 		/* It was a click after all. */
 		const TOptional<FUiAct> Click = K.Click;
 		DropLoad();
-		if (Click) DoUi(Click->Act, Click->Slot, Click->bInPlace);
+		if (Click) DoClick(*Click, {});
 		return;
 	}
 	rvui::Spot Spot;
@@ -512,7 +515,7 @@ void ARvPlayer::HoldLoad(APlayerController* PC, const FVector2D& At, bool bCover
 	if (!Landing.ok) { if (!Landing.tip.empty()) Tell(Words(Landing.tip), false); return; }
 	if (Landing.ask)
 	{
-		UiAsked = *Landing.ask;
+		UiAsked = *Landing.ask; UiAskedOn = rvui::Clicked();
 		UiAskedSlot = On; bUiAsked = true;
 		UiTyped = Words(UiAsked.input.text); UiNumber = UiAsked.input.number; UiFigures.clear();
 		UiArea.clear();

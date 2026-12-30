@@ -53,6 +53,7 @@ enum class Window : uint16_t {
 	Reports = 335,                         ///< What happened before the game stopped, from the shelf: see black_box.h.
 	Advice = 336,                          ///< A vehicle that needs attention, with a remedy: see notes.h.
 	Objects = 337,                         ///< Things in the landscape: those of add-ons, and in Creative also lighthouses and transmitters.
+	Inspect = 338,                         ///< All that the game knows about one thing, for makers: see makers.h.
 	/* And the game itself. See game.h. */
 	Settings = 207, Here = 208, Story = 209, Page = 210, Scripts = 211, Rivals = 212, Scenario = 213, GoalMaker = 214, PageMaker = 215, AddOns = 216, Languages = 217, Creative = 218,
 	/* Looking. See camera.h. */
@@ -140,6 +141,7 @@ struct Taste {
 	static constexpr int32_t TIP_WAITS[] = {0, 350, 700, 1500};
 	bool first_line = true;                ///< One sentence above the build bars says what comes next, until the first line earns money: see first.h.
 	bool news_runs = true;                 ///< Small news runs by at the lower edge. Otherwise each line stands there for a moment: see ticker.h.
+	bool makers = false;                   ///< Tools for makers: the console and the inspector. See makers.h.
 	bool operator==(const Taste &) const = default;
 };
 
@@ -206,6 +208,7 @@ struct Act {
 	std::string done;                      ///< To tell when all went well and the last result had no message of its own. May be empty.
 	std::optional<Ask> go;                 ///< The window looks like this now, or another window opens.
 	rv::SafeFunction<std::vector<rv::Command>(uint32_t)> with_new; ///< When all went well: these commands too, made with the id of the last result. A new point goes into the orders this way.
+	bool calm = false;                     ///< When all goes well, don't tell what the results say: the player is still busy with more of the same. What went wrong is always told.
 	bool about_new = false;                ///< Put the id of the last result in go->about: for what was just made.
 	bool quiet = false;                    ///< A brush: do not tell when it is refused. The preview shows why.
 	std::optional<Look> look;
@@ -222,8 +225,9 @@ struct Act {
 	bool open_music = false;               ///< Show OwnMusic::Folder() in the file window of the computer.
 	enum class Reports : uint8_t { No, Folder, Write, Drop, COUNT } reports = Reports::No; ///< BlackBox: show its folder, Report(), or Drop(report). Afterwards fill the shelf again.
 	std::string report;
+	std::string copy;                      ///< Put this on the clipboard of the computer.
 	bool frames_back = false;              ///< Frames::Clear(), and put the open windows where they usually are.
-	bool Nothing() const { return !this->frames_back && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
+	bool Nothing() const { return !this->frames_back && this->copy.empty() && this->commands.empty() && !this->go && !this->look && !this->close && !this->run && !this->keep && !this->taste && !this->shoot && !this->next_song && !this->last_song && !this->pause_song && !this->open_music && this->reports == Reports::No && !this->map && !this->start; }
 };
 
 /** What must be asked before a button can do its work. */
@@ -362,6 +366,7 @@ struct Sheet {
 	std::optional<Ask> back;               ///< The window before it. None: only close.
 	std::vector<Part> parts;
 	int32_t from = 0;                      ///< Ask::from as it really is, when the list became shorter. Put it in your Ask.
+	std::optional<Ask> is;                 ///< The window has found what it is about: put this in the place of your Ask, so that it stays with it.
 	uint64_t stamp = 0;                    ///< Changes when something that can be seen changes. Draw again only then.
 };
 

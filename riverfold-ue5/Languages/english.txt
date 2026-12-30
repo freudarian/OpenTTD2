@@ -5423,6 +5423,10 @@ en Kestrel 12
 en Riverfold Bramweir 1962-03-04 2.png
 # to
 
+# Ui console
+en Use it like this:
+# to
+
 # Ui first
 en Info
 # to
@@ -6029,6 +6033,8 @@ en OneDrive -
 en The game stopped without saying goodbye.
 # to
 en Started at {1} UTC
+# to
+en {1} s  Something was asked for that was not there: {2}, first in {4}, line {5}
 # to
 en Company {1}: {2}
 # to
@@ -6697,6 +6703,114 @@ en Best of all games
 en This is the first game that ends.
 # to
 en Year
+# to
+
+# Ui console
+en help, or help with the name of a command
+# to
+en All commands, or how to use one
+# to
+en The version of the game
+# to
+en addons, or addons log
+# to
+en The add-ons of this game with their versions. With log: what each one brought and changed
+# to
+en describe train kestrel
+# to
+en A thing in the words of an add-on, to copy and to change. Without its key: all keys of that kind
+# to
+en The day, and how long this game has been going on
+# to
+en The number for chance and the size of the map, to make the same one again
+# to
+en settings, or settings with a word
+# to
+en The settings of this game, or only those with that word
+# to
+en All companies: money, loan, worth and vehicles
+# to
+en Who plays along
+# to
+en find "a name"
+# to
+en Everything that is called so, with its number
+# to
+en go "a name", or go 1200 -350
+# to
+en Moves the camera to a town, station, industry or vehicle, or to a place in metres
+# to
+en inspect "a name", or inspect 1200 -350
+# to
+en Opens the inspector for a thing with that name, or for what lies at a place
+# to
+en picture screen, picture clean, picture map or picture heights
+# to
+en Takes a picture: with windows, without them, the whole land from above, or its heights
+# to
+en What the stories and rivals that players wrote have noted
+# to
+en log on or log off
+# to
+en Writes everything here to a file too
+# to
+en Wipes this panel
+# to
+en Closes this panel
+# to
+en train depot
+# to
+en road depot
+# to
+en There is no command "{1}".{2} Type help to see them all.
+# to
+en There is no command "{1}". Type help to see them all.
+# to
+en Put a name with spaces between " and ". The arrows bring back what you typed, Page Up and Page Down show older lines.
+# to
+en Nothing goes to the file any more.
+# to
+en From now on everything here goes to a file too, on this computer only.
+# to
+en No add-on noted anything.
+# to
+en There are: {1}
+# to
+en There are none.
+# to
+en There is no {1} with the key "{2}".
+# to
+en It is on the clipboard too.
+# to
+en There is no game yet.
+# to
+en You play alone.
+# to
+en {1} on the calendar. The books are at {2}.
+# to
+en The game has gone on for {1} minutes at normal speed, that is {2} steps.
+# to
+en Number for chance: {1}
+# to
+en Size: {1} by {2} km, climate: {3}, first year: {4}
+# to
+en {1} towns, {2} industries, {3} stations.
+# to
+en No setting has "{1}" in its name.
+# to
+en That lies beyond the map: it goes from {1} to {2} and from {3} to {4}.
+# to
+en Nothing is called "{1}".
+# to
+en And {1} more.
+# to
+en Script {1}, {4}
+# to
+en This game has no scripts.
+# to
+en Type help, or press the key again to close this
+# to
+en Older lines. Page Down goes back
 # to
 
 # Ui drag
@@ -7697,6 +7811,650 @@ en It is being built.
 en Look for a place somewhere on the map, for {1}
 # to
 
+# Ui inspect
+en Nothing
+# to
+en Road vehicle
+# to
+en Part of a station
+# to
+en Line
+# to
+en Train depot
+# to
+en Road depot
+# to
+en Road waypoint
+# to
+en Point for aircraft
+# to
+en Object
+# to
+en Unknown
+# to
+en Yes
+# to
+en Never
+# to
+en State
+# to
+en Height
+# to
+en Kind of thing
+# to
+en Its key
+# to
+en Comes from
+# to
+en Riverfold itself
+# to
+en The town that it belongs to
+# to
+en The station that it belongs to
+# to
+en On line
+# to
+en Along it
+# to
+en Its line
+# to
+en The piece of road, track or canal that it is on
+# to
+en Vehicles inside
+# to
+en Inside
+# to
+en Driving
+# to
+en Turning
+# to
+en Broken down
+# to
+en Crashed
+# to
+en Away
+# to
+en Unloading
+# to
+en Done
+# to
+en Changing its wagons
+# to
+en No way to its goal
+# to
+en No orders
+# to
+en Orders without an end
+# to
+en No depot
+# to
+en Too heavy
+# to
+en A signal
+# to
+en A platform
+# to
+en The end of the track
+# to
+en A stop
+# to
+en A waypoint
+# to
+en Sailing
+# to
+en Going to the quay
+# to
+en At the quay
+# to
+en Leaving the quay
+# to
+en At anchor
+# to
+en A dock
+# to
+en A buoy
+# to
+en An anchorage
+# to
+en Parked
+# to
+en Pushed back
+# to
+en Rolling
+# to
+en Flying
+# to
+en Circling
+# to
+en Rising
+# to
+en Sinking
+# to
+en Wreck
+# to
+en Wagons and engines
+# to
+en In words
+# to
+en Stopped by its owner
+# to
+en Trouble
+# to
+en Time left for this
+# to
+en At the station
+# to
+en What holds it up
+# to
+en Number of its list
+# to
+en Order
+# to
+en Now
+# to
+en Also stops at station
+# to
+en Too late by
+# to
+en Too early by
+# to
+en Sent to a depot
+# to
+en Care and money
+# to
+en Built
+# to
+en {1} of {2} years
+# to
+en Reliability
+# to
+en Since its last service
+# to
+en Breakdowns since then
+# to
+en On its way
+# to
+en Mass
+# to
+en Power and pull
+# to
+en {1} kW, {2} kN
+# to
+en Its track ends at
+# to
+en Track that it holds
+# to
+en {1} m ahead
+# to
+en Its last wagon goes first
+# to
+en Waits for track since
+# to
+en Waits for
+# to
+en An open bridge
+# to
+en A train that is gone
+# to
+en What it waits for
+# to
+en The train that holds the track ahead
+# to
+en Drives to
+# to
+en Number of that
+# to
+en Roads still to go
+# to
+en Waits at a crossing since
+# to
+en Who was in its way
+# to
+en Somebody's car
+# to
+en Vehicle {1}
+# to
+en The vehicle that held it up the last time
+# to
+en Length and width
+# to
+en {1} and {2} m
+# to
+en Phase
+# to
+en Sails to
+# to
+en Bow
+# to
+en Quay that is kept for it
+# to
+en Waits for a dock since
+# to
+en Others in its way since
+# to
+en Locks and gates ahead
+# to
+en Length and span
+# to
+en Flies to airport
+# to
+en Its airport
+# to
+en Its stand there
+# to
+en Place in the circles
+# to
+en Wants to land since
+# to
+en Waits on the ground since
+# to
+en Wagon {1} of {2}
+# to
+en Empty mass
+# to
+en In the train
+# to
+en Turned around
+# to
+en Fixed to the next one
+# to
+en Paid for it
+# to
+en Its train
+# to
+en The train that this wagon is in
+# to
+en The wagon before this one
+# to
+en The wagon behind this one
+# to
+en This is the first one.
+# to
+en This is the last one.
+# to
+en Previous
+# to
+en Platform for trains
+# to
+en Airport {1}
+# to
+en Dock {1}
+# to
+en Yard {1}, {2}
+# to
+en Platform {1}, {2} m
+# to
+en Part of station
+# to
+en Only for industry
+# to
+en Vehicles here
+# to
+en People within reach
+# to
+en Waiting
+# to
+en Has a statue
+# to
+en Advertising goes on for
+# to
+en Last vehicle {1} ago. This month {2} came, usually {3}. Lost: {4}, usually {5}.
+# to
+en Came this month, and usually
+# to
+en Since the last vehicle
+# to
+en Its parts
+# to
+en Industries within reach
+# to
+en Kind of stop
+# to
+en A vehicle stands here
+# to
+en From and to
+# to
+en {1} to {2} m
+# to
+en Side of the road
+# to
+en Left of its direction
+# to
+en Right of its direction
+# to
+en Bay
+# to
+en Beside the lane
+# to
+en Its yard
+# to
+en The yard that this bay is in
+# to
+en For trams
+# to
+en Size of the airport
+# to
+en Stands
+# to
+en Hangars
+# to
+en Runways
+# to
+en Length of a runway
+# to
+en Bays
+# to
+en Size of the dock
+# to
+en Of its width on land
+# to
+en On oil rig
+# to
+en Its industry
+# to
+en The industry at sea that it lies on
+# to
+en Direction
+# to
+en Building stands at
+# to
+en Stairs begin at
+# to
+en Second entrance at
+# to
+en Under a roof
+# to
+en Where vehicles stop
+# to
+en The ground
+# to
+en Path signal
+# to
+en Block signal
+# to
+en Entrance signal
+# to
+en Exit signal
+# to
+en Combined signal
+# to
+en As its year
+# to
+en Arms
+# to
+en Lamps
+# to
+en Low
+# to
+en High
+# to
+en Between points
+# to
+en Lies on
+# to
+en Slope
+# to
+en Bend
+# to
+en Radius {1} m
+# to
+en Speed limit
+# to
+en Speed limit here
+# to
+en Its bridges
+# to
+en Key of the bridge
+# to
+en Parts that open
+# to
+en Only from the first point
+# to
+en Only from the second point
+# to
+en Both
+# to
+en Rails for trams
+# to
+en Toll
+# to
+en Time that vehicles lose here
+# to
+en {1} and {2} seconds
+# to
+en Held by
+# to
+en Who holds it
+# to
+en The train that has claimed this track
+# to
+en Locks
+# to
+en On this line
+# to
+en Looks like
+# to
+en Shows
+# to
+en Green for
+# to
+en Red because of
+# to
+en That train
+# to
+en The train that this light is about
+# to
+en For trains that go
+# to
+en To the second point
+# to
+en To the first point
+# to
+en Trains drive in towards
+# to
+en At point
+# to
+en Vehicles drive in towards
+# to
+en Towards the water
+# to
+en Length of its slipway
+# to
+en Being built
+# to
+en Working
+# to
+en Waiting for supplies
+# to
+en Resting
+# to
+en The heart of the town
+# to
+en Centre
+# to
+en Between centre and edge
+# to
+en Edge
+# to
+en Joined
+# to
+en Small blocks
+# to
+en Large blocks
+# to
+en Hamlet
+# to
+en Village
+# to
+en City
+# to
+en Round
+# to
+en Tall
+# to
+en Bush
+# to
+en Willow
+# to
+en Spruce
+# to
+en Birch
+# to
+en Palm
+# to
+en Acacia
+# to
+en Cactus
+# to
+en Jungle tree
+# to
+en Lolly
+# to
+en Cone
+# to
+en Built by
+# to
+en Turned
+# to
+en Production
+# to
+en {1}% of normal
+# to
+en Taken away in a year
+# to
+en Months since the warning that it closes
+# to
+en Months without supplies
+# to
+en Number for chance
+# to
+en Last change
+# to
+en In stock {1} of {2}, came {3} and used {4} this month
+# to
+en Ready {1} of {2}, made {3} and taken {4} this month
+# to
+en Width, depth and floors
+# to
+en {1} m, {2} m, {3}
+# to
+en The frame
+# to
+en Scaffolding
+# to
+en Finished
+# to
+en How far it is
+# to
+en Part of the town
+# to
+en Why it stands here
+# to
+en Stands empty
+# to
+en Protected by
+# to
+en Streets
+# to
+en Founded by
+# to
+en Reaches
+# to
+en Main street
+# to
+en Homes that are being built
+# to
+en Jobs in industries near by
+# to
+en Empty ones
+# to
+en Most people so far
+# to
+en New buildings in 100 years, as it goes now
+# to
+en Good stops
+# to
+en Times without a place to build
+# to
+en May not change
+# to
+en Road works until
+# to
+en All rights for
+# to
+en What the council thinks
+# to
+en Came this month
+# to
+en Level ground around it
+# to
+en Placed by
+# to
+en A player
+# to
+en The map
+# to
+en Played by the computer
+# to
+en Founded
+# to
+en Months in debt
+# to
+en For sale
+# to
+en Of them earn money
+# to
+en Served lately
+# to
+en Delivered in all
+# to
+en As the map was made
+# to
+en {1} m deep, its surface at {2} m
+# to
+en What grows here
+# to
+en Tree
+# to
+en Its age
+# to
+en Its size
+# to
+en It dies
+# to
+en Trees within 30 m
+# to
+en Click on a vehicle, a station, a signal, a house or anything else
+# to
+en Look at something else: click on it
+# to
+en Inspector
+# to
+en Click on something in the world to see all that the game knows about it. It only looks: nothing changes.
+# to
+en Choose a thing
+# to
+en What
+# to
+en Owner
+# to
+en Nobody
+# to
+en The company that owns it
+# to
+en Move the camera there
+# to
+en Its window
+# to
+en What every player can see of it
+# to
+en Copied. You can paste it anywhere.
+# to
+en Copy as text
+# to
+en Put all these names and values on the clipboard
+# to
+
 # Ui kept
 en This cannot be kept.
 # to
@@ -7904,8 +8662,6 @@ en Another kind of road or track
 # to
 en Straight pieces, or smooth bends
 # to
-en Slope
-# to
 en One slope over the whole piece
 # to
 en Next bridge
@@ -8033,6 +8789,16 @@ en Who made the sounds and the music
 en Close all windows
 # to
 en Close everything that is open
+# to
+en All about one thing. Only when Tools for makers is on
+# to
+en Ctrl+I
+# to
+en Console
+# to
+en Type commands. Only when Tools for makers is on
+# to
+en Tilde
 # to
 en Pause
 # to
@@ -8166,8 +8932,6 @@ en Period
 # to
 en Slash
 # to
-en Tilde
-# to
 en Backslash
 # to
 en Apostrophe
@@ -8231,8 +8995,6 @@ en Forget all your own keys
 en All keys are as usual.
 # to
 en Nothing with these letters.
-# to
-en What
 # to
 en About
 # to
@@ -8406,8 +9168,6 @@ en Lollipop trees
 # to
 en Cone trees
 # to
-en What grows here
-# to
 en Which trees
 # to
 en Dense
@@ -8538,8 +9298,6 @@ en An object
 # to
 en There is nothing to place in this game.
 # to
-en Height
-# to
 en Shape land
 # to
 en Buy land, so that nobody else builds there
@@ -8582,8 +9340,6 @@ en Move over the land when the mouse is at the edge of the screen
 # to
 en When must the edge of the screen move the view?
 # to
-en Never
-# to
 en Only on the whole screen
 # to
 en Also in a window
@@ -8601,8 +9357,6 @@ en The middle button
 en Moving
 # to
 en How fast keys and the edge move over the land
-# to
-en Turning
 # to
 en How fast the camera turns
 # to
@@ -8689,6 +9443,10 @@ en One sentence says what comes next, until your first line earns money
 en Running news
 # to
 en Small news runs by at the lower edge. Without this, each line stands there for a moment
+# to
+en Tools for makers
+# to
+en A console and an inspector, for who makes add-ons and stories or looks for a fault. They only look
 # to
 en The books at New Year
 # to
@@ -8908,8 +9666,6 @@ en Steepest
 # to
 en Tightest bend
 # to
-en Locks
-# to
 en New station
 # to
 en A part of this station
@@ -8949,8 +9705,6 @@ en Choose which songs may play
 en Songs
 # to
 en My music
-# to
-en Both
 # to
 en The songs of the game
 # to
@@ -9033,8 +9787,6 @@ en Look for land in between, a bridge that is too low, or a dock that no longer 
 en Look for an airport that is closed, too small, or too far away.
 # to
 en Open its window
-# to
-en Move the camera there
 # to
 en Where it goes: {1}
 # to
@@ -9124,13 +9876,9 @@ en Its best reliability
 # to
 en Its top speed
 # to
-en Its age
-# to
 en How many years it has left
 # to
 en Whether a service is due
-# to
-en Reliability
 # to
 en Best reliability
 # to
@@ -9303,8 +10051,6 @@ en Orders of {1}
 en {1} and {2} more
 # to
 en It has no orders yet. Click on Add stops, and then on two stations.
-# to
-en Order
 # to
 en What it loads there, when that is not as usual
 # to
@@ -9482,8 +10228,6 @@ en Back to the window before
 # to
 en Cancel
 # to
-en Yes
-# to
 en Press the key, alone or with Ctrl, Shift or Alt
 # to
 en There is no such file in the folder yet
@@ -9618,8 +10362,6 @@ en For all other cargo
 # to
 en On rails in the road
 # to
-en Kind of stop
-# to
 en So many can stand there at once
 # to
 en Number of bays
@@ -9688,11 +10430,7 @@ en By year
 # to
 en As they are made this year
 # to
-en Arms
-# to
 en With an arm that goes up and down
-# to
-en Lamps
 # to
 en With coloured lamps
 # to
@@ -9729,10 +10467,6 @@ en Runway of {1},
 en Not built any more since {1}.
 # to
 en Runway
-# to
-en Stands
-# to
-en Hangars
 # to
 en none: buy helicopters elsewhere
 # to
@@ -9814,8 +10548,6 @@ en Rules
 # to
 en How this game is played together
 # to
-en There is no game yet.
-# to
 en Not on this computer
 # to
 en Comes from the host
@@ -9837,8 +10569,6 @@ en You are no longer in this game
 en You are in this game
 # to
 en Address
-# to
-en State
 # to
 en Password
 # to
@@ -10152,16 +10882,6 @@ en This address may come in again
 # to
 
 # Ui plots
-en Why it stands here
-# to
-en The heart of the town
-# to
-en Centre
-# to
-en Between centre and edge
-# to
-en Edge
-# to
 en Where
 # to
 en Built in
@@ -10171,8 +10891,6 @@ en Floors
 en Room for people
 # to
 en Work
-# to
-en Protected by
 # to
 en Change the plot
 # to
@@ -10211,8 +10929,6 @@ en The town leaves this building alone
 en The town may change it again.
 # to
 en It is protected.
-# to
-en Nothing
 # to
 en As the town likes
 # to
@@ -10310,8 +11026,6 @@ en There are no companies of the computer.
 # to
 en Character
 # to
-en Now
-# to
 en Company 100 Lines
 # to
 en loves ships
@@ -10377,8 +11091,6 @@ en A submarine
 en Disaster
 # to
 en Let a disaster happen now
-# to
-en Production
 # to
 en Click a mine, a farm or a forest
 # to
@@ -10830,12 +11542,6 @@ en Streets of towns
 # to
 en The pattern in which new streets are laid.
 # to
-en Joined
-# to
-en Small blocks
-# to
-en Large blocks
-# to
 en Towns build streets
 # to
 en Otherwise only players do.
@@ -11069,8 +11775,6 @@ en a depot
 en You have none yet. Build one with the depot tool.
 # to
 en Little Alderstead depot 2
-# to
-en Inside
 # to
 en How many vehicles are inside now
 # to
@@ -11464,8 +12168,6 @@ en How high the lightest part of the picture is.
 # to
 en The dark part of the picture that lies under water.
 # to
-en Turned
-# to
 en Which side of the picture is north.
 # to
 en A quarter to the left
@@ -11505,8 +12207,6 @@ en You have no stations yet.
 en No station fits this choice.
 # to
 en Upper Longbridge North
-# to
-en Waiting
 # to
 en What waits for a vehicle
 # to
@@ -11684,8 +12384,6 @@ en Places where aircraft load
 # to
 en Where aircraft are bought and serviced
 # to
-en Runways
-# to
 en With two of them more aircraft can come
 # to
 en Fast aircraft need a long one
@@ -11733,8 +12431,6 @@ en So far
 en Time left
 # to
 en Not needed to win
-# to
-en Done
 # to
 en Too late
 # to
@@ -11791,8 +12487,6 @@ en {1} lines, version {2}
 en Notes and faults
 # to
 en It has written nothing yet.
-# to
-en Line
 # to
 en Note
 # to
@@ -12206,13 +12900,9 @@ en There is nothing in this train yet.
 # to
 en On board
 # to
-en Built
-# to
 en Nothing is on board now.
 # to
 en Little Alderstead
-# to
-en Unknown
 # to
 en What it does, and its facts
 # to
@@ -12426,13 +13116,9 @@ en tracks of others
 # to
 en Make a wider, faster or smaller road of it
 # to
-en Direction
-# to
 en One way, or both ways
 # to
 en Rails and wires for trams in the road
-# to
-en Toll
 # to
 en What others pay on your roads
 # to
@@ -12582,11 +13268,7 @@ en A waypoint for trains
 # to
 en A waypoint for road vehicles
 # to
-en A waypoint
-# to
 en Point at a track, a road or water.
-# to
-en A buoy
 # to
 en Click on what must go. The price stands beside the mouse.
 # to
@@ -12619,6 +13301,12 @@ en Traffic lights, who goes first, and roundabouts
 en Points and buoys for orders
 # to
 en Remove one thing, with its price
+# to
+
+# Ui windows
+en Inspect
+# to
+en All that the game knows about this, for makers
 # to
 
 # Game RvChecks
@@ -12737,6 +13425,16 @@ en covered by another window: {1}
 en not there: {1}
 # to
 
+# Game RvMakers
+en Riverfold, {1}
+# to
+en The file cannot be written on this computer.
+# to
+en The file Console.txt is full. Take it away to begin a new one.
+# to
+en It goes to the file Console.txt, in the folder Saved of the game.
+# to
+
 # Game RvMap
 en Names of towns and stations
 # to
@@ -12755,6 +13453,48 @@ en Close the map (M)
 en a picture on a model cannot be unpacked
 # to
 en Cover
+# to
+
+# Game RvPairTest
+en the test took too long, it was at step {1}
+# to
+en the test took too long
+# to
+en the host opens its game for others {1}
+# to
+en the host is still playing when the guest has left and come back
+# to
+en the guest asks to join {1} {2}
+# to
+en the guest is in the world of the host after {1} s, as player {2}
+# to
+en the guest is in the world of the host: role {1}, "{2}"
+# to
+en the guest has a company of its own: number {1}
+# to
+en the guest has a company of its own
+# to
+en the guest stays in the game while it builds: "{1}"
+# to
+en leaving shows the menu, with the own game behind it
+# to
+en leaving brings the own world back, with company {1}
+# to
+en the guest asks to come back {1}
+# to
+en leaving brings the own world back: role {1}
+# to
+en the guest is back after {1} s, with company {2}
+# to
+en the guest is back: role {1}, "{2}"
+# to
+en the host closes, and the guest hears it after {1} s: "{2}"
+# to
+en the host closes, and the guest hears it
+# to
+en and the guest plays on in its own world
+# to
+en and the guest plays on in its own world: role {1}
 # to
 
 # Game RvPaper
@@ -12886,6 +13626,8 @@ en The list is kept
 # to
 en That is not possible
 # to
+en Copied
+# to
 en Click on a station
 # to
 en Click on one of your vehicles, or choose one in the list
@@ -12975,8 +13717,6 @@ en international airport   (B)
 en field for helicopters   (B)
 # to
 en helicopters with a hangar   (B)
-# to
-en Bays
 # to
 en trams, at a road with rails   (Y)
 # to

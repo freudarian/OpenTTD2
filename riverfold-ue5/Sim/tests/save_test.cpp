@@ -102,7 +102,7 @@ static void TestDamage()
 	newer[8]++;
 	Check(!Unpack(newer, Threads, why, {}, map) && why.find("newer") != std::string::npos, "a save of a newer version is refused: " + why);
 	/* With right seals but strange numbers nothing may crash. */
-	int opened = 0;
+	int opened = 0, ill = 0;
 	for (int i = 0; i < 400; i++) {
 		std::vector<uint8_t> bad = bytes;
 		std::vector<size_t> starts;
@@ -113,9 +113,28 @@ static void TestDamage()
 		bad[at + 20 + r.Below(uint32_t(size))] ^= uint8_t(1 << r.Below(8));
 		uint64_t seal = SealOf(bad.data() + at + 20, size);
 		for (int k = 0; k < 8; k++) bad[at + 12 + size_t(k)] = uint8_t(seal >> (8 * k));
-		opened += Unpack(bad, Serial, why, {}, map) != nullptr;
+		const auto got = Unpack(bad, Serial, why, {}, map);
+		opened += got != nullptr;
+		ill += got && !Healthy(*got, why);
 	}
-	std::printf("  %d of 400 with one strange number opened\n", opened);
+	std::printf("  %d of 400 with one strange number opened, %d of them with something wrong in the land or the lines\n", opened, ill);
+	/* Lines that do not fit together. */
+	auto spoil = [&](const char *what, const std::function<void(Edge &)> &change) {
+		Network net = *w.Net();
+		for (EdgePtr &e : net.edges) if (e) { auto now = std::make_shared<Edge>(*e); change(*now); e = now; break; }
+		Check(!net.Sound(), std::string("not sound: ") + what);
+	};
+	Check(w.Net()->Sound(), "the lines are sound");
+	spoil("a line that ends beside its point", [](Edge &e) { for (Arc &a : e.path.arcs) a.start.x += 3; });
+	spoil("a line above its point", [](Edge &e) { for (double &z : e.z) z += 2; });
+	spoil("another length", [](Edge &e) { e.path.length += 1; });
+	spoil("a wall in the middle", [](Edge &e) { if (e.z.size() > 2) e.z[1] += 90; else e.z[0] += 90; });
+	const uint32_t before = MissedHere(), all = Missed();
+	const std::map<int, int> none;
+	ItemOf(none, 3);
+	std::thread([&none] { ItemOf(none, 3); }).join();
+	Check(MissedHere() == before + 1 && Missed() == all + 2, "what is missed counts for its own thread");
+	Missed() = all;
 }
 
 static void TestFiles()

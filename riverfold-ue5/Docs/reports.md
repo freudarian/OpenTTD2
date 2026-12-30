@@ -6,6 +6,7 @@
 
 - While the game runs, `Saved/Reports/running-1.txt` gets one line for each thing: the program and the computer, windows that open, each command before it runs, why one was refused, loading and saving, and once in a minute the day, the time of a picture and the memory. Each line is given to the system at once, so it is there also when the program is killed.
 - A game that ends well removes the file. When one is still there at the next start, it becomes `Riverfold report 2026-12-30 14-03-22.txt` (UTC), and the window "Reports" opens once over the menu. That can also be a computer that was switched off, and the window says so.
+- When the rules asked for something that was not there (`rv::Missed()`, `rv/safe.h`), a line says how often and where first. Such a game goes on with an empty value, so it can be wrong without anybody seeing it. A saved game or a world of a host that does so while loading is refused as damaged.
 - The handler of a crash (`FCoreDelegates::OnHandleSystemError`) adds the text of the engine (`GErrorHist`). It asks for no memory: the name of the file is ready since the start.
 - The window is also behind "Reports" in "Your choices". "Write one now" is for something strange that did not stop the game.
 - At most ten reports, each at most 400 kB. The older half of a long evening is dropped.

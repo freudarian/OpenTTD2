@@ -83,15 +83,17 @@ void URvEvening::Init()
 	Setup.shelf = PathOf(RvAddOnFolder());
 	Setup.parallel = ManyThreads;
 	Setup.picture = [this] { FScopeLock Hold(&PictureLock); return Picture; };
+	Program = Setup.version;
 	bStopped = RvBeginBox(Setup.version, bTest) && !bTest;
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));
 	Game->together.leaving = [this] { if (Leaving) Leaving(); };
 	Game->together.done = [this](const Command&, const Result& R, bool) { bDone = true; Tiles.insert(Tiles.end(), R.tiles.begin(), R.tiles.end()); };
 	Game->together.answered = [this](uint32_t Number, const Result& R) { Answers.push_back({Number, R}); };
 	Game->together.said = [this](const online::Chat& C) {
+		if (Heard.size() < 300) Heard.push_back(C);
 		/* One's own words stand in the window already. */
 		if (C.to != online::Chat::To::Notice && C.from == Game->together.Player()) return;
-		Said.Add({FString(UTF8_TO_TCHAR((C.name.empty() ? C.text : C.name + ": " + C.text).c_str())), true});
+		Said.Add({FString(UTF8_TO_TCHAR((C.name.empty() ? C.text : C.name + ": " + C.text).c_str())), true, true});
 	};
 	Game->together.files = [this](const std::string&) { bFiles = true; };
 	PlayerFile = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/player.dat") : TEXT("player.dat"));

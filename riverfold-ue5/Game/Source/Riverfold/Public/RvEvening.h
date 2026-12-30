@@ -43,7 +43,7 @@ void RvWatchEnd(bool bTest);               ///< Call once at the start. In a tes
 void RvBeforeEnd(TFunction<void()> Do);    ///< Does it while all parts of the engine are still there: for what lives as long as the program and holds something of the engine, such as a TFuture.
 void RvEndMark(const char* Text);          ///< One line in Saved/Tests/end.txt. Outside tests it does nothing.
 
-struct FRvSaid { FString Text; bool bGood = true; };
+struct FRvSaid { FString Text; bool bGood = true; bool bChat = false; };
 
 /**
  * One thread at a time may use the loop. Beside a frame that is the thread of the rules: ARvWorld::StartStep.
@@ -66,6 +66,8 @@ public:
 	/** What became of a command that went to the host. The player empties it. */
 	struct FAnswer { uint32 Number = 0; rv::Result Result; };
 	std::vector<FAnswer> Answers;
+	std::vector<rv::online::Chat> Heard;   ///< Lines of the chat for the console of makers, which empties it.
+	std::string Program;                   ///< What this program calls itself when it looks for others.
 	TArray<FRvSaid> Said;                  ///< Sentences for the screen. The player empties it.
 	std::vector<rvui::Ask> Windows;        ///< Windows that open by themselves. The player empties it.
 

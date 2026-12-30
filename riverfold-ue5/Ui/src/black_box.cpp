@@ -207,7 +207,18 @@ void BlackBox::Note(const std::string &what)
 		fs::rename(this->file, old, no);
 		this->Open();
 	}
+	this->Missing();
 	this->Line(std::to_string(Seconds() - this->began) + " s  " + what);
+}
+void BlackBox::Missing()
+{
+	const uint32_t now = Missed();
+	if (now == this->missed_shown) return;
+	this->missed_shown = now;
+	const char *file = MissedFirst().file;
+	std::string where = file ? file : "?";
+	if (const size_t bar = where.find_last_of("\\/"); bar != std::string::npos) where = Cut(where, bar + 1);
+	this->Line(std::to_string(Seconds() - this->began) + " s  Something was asked for that was not there: " + std::to_string(now) + (now == 1 ? " time" : " times") + ", first in " + where + ", line " + std::to_string(MissedFirst().line));
 }
 void BlackBox::Before(const Command &command) { this->Note("Company " + std::to_string(command.company) + ": " + LineOf(command)); }
 void BlackBox::Refused(const std::string &why) { this->Note("Refused: " + why); }
@@ -223,7 +234,7 @@ void BlackBox::Goodbye()
 	fs::remove(this->file, no);
 }
 
-std::string BlackBox::Report() { return this->out.is_open() ? this->Collect(this->file, "The player asked for this report.") : std::string(); }
+std::string BlackBox::Report() { if (this->out.is_open()) this->Missing(); return this->out.is_open() ? this->Collect(this->file, "The player asked for this report.") : std::string(); }
 
 /** Makes one readable file of the pieces, and removes the oldest reports. */
 std::string BlackBox::Collect(const fs::path &from, const char *why)

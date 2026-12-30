@@ -328,6 +328,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	if (Held->gone) { if (Held->back && !P.Panes[Index].bTool) P.OpenUi(*Held->back, Index, true); else P.ClosePane(Index); return false; }
 	ARvPlayer::FPane& Pane = P.Panes[Index];
 	if (bFresh) Pane.Ask.from = Held->from;
+	if (bFresh && Held->is) { const rvui::Ask Is = *Held->is; Pane.Ask = Is; P.SendUi(Index); } // It was asked for what lies at a place. From now on it is about that thing, wherever it goes.
 	const double U = Look->Unit;
 	const float Roof = 56 * S, Floor = Canvas->ClipY - 108 * S; // Between the bars at the top and at the bottom.
 	const rvui::Screen Screen{Canvas->ClipX / U, Canvas->ClipY / U, Roof / U, (Canvas->ClipY - Floor) / U};
@@ -411,6 +412,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 					break;
 				default: break;
 			}
+			if (Does && !Does->Act.commands.empty()) Does->On = rvui::WhereIs(Sheet, Hit.button, Hit.act);
 			Drawn.Acts.push_back(std::move(Does));
 		}
 		/* What lies under the mouse now can be another place than before: then once more. */
@@ -465,7 +467,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		else if (Hit->button)
 		{
 			const int64 Number = Page.SlideTo(*Hit, Here.X);
-			if (Number != P.UiSlideNumber) { P.UiSlideNumber = Number; rvui::Given Given; Given.number = Number; P.UiSlid = ARvPlayer::FUiAct{Hit->button->Do(Given), Slot, false}; }
+			if (Number != P.UiSlideNumber) { P.UiSlideNumber = Number; rvui::Given Given; Given.number = Number; P.UiSlid = ARvPlayer::FUiAct{Hit->button->Do(Given), Slot, false}; P.UiSlid->On = rvui::WhereIs(Sheet, Hit->button, nullptr); }
 			P.bUiSlidLast = !bDown;
 			if (!bDown) P.UiSlides = -1;
 		}
@@ -493,7 +495,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		else if (!bFree || !Hit.enabled) {}
 		else if (Hit.what == rvui::Hit::What::Give) { Does = ERvAct::UiGive; Value = Hit.give; }
 		else if (Drawn.Acts[i]) { P.UiActs.push_back(*Drawn.Acts[i]); Value = int32(P.UiActs.size()) - 1; }
-		else if (Hit.what == rvui::Hit::What::Button && Hit.button) { P.UiNeeds.push_back({*Hit.button, Slot}); Value = -int32(P.UiNeeds.size()); }
+		else if (Hit.what == rvui::Hit::What::Button && Hit.button) { P.UiNeeds.push_back({*Hit.button, Slot}); P.UiNeedsOn.push_back(rvui::WhereIs(Sheet, Hit.button, nullptr)); Value = -int32(P.UiNeeds.size()); }
 		P.Buttons.Add({Box, Does, Value});
 		if (Hit.spot) Lies(Box, Hit.row, Hit.cell, Hit.id, Hit.what == rvui::Hit::What::Button || Hit.what == rvui::Hit::What::Slide);
 	}

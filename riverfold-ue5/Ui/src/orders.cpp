@@ -640,7 +640,7 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 		p.ok = true;
 		Act a = Send(ask, {By(ask, PlaneCommand{PutPoint{Mm(h.at.x), Mm(h.at.y)}})});
 		a.with_new = [ask, orders, at, unit = u->id](uint32_t id) { Order o; o.kind = OrderKind::Waypoint; o.target = id; return std::vector<Command>{Tell(ask, Kind::Plane, SetOrders{unit, With(orders, at, o)})}; };
-		a.go = ask; a.go->other = uint32_t(at + 2);
+		a.go = ask; a.go->other = uint32_t(at + 2); a.calm = true;
 		p.act = a;
 		return;
 	}
@@ -660,7 +660,7 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 	if (!p.problem.empty()) return;
 	p.ok = true;
 	Act a = Send(ask, {Tell(ask, kind, SetOrders{u->id, With(orders, at, best)})});
-	a.go = ask; a.go->other = uint32_t(at + 2);
+	a.go = ask; a.go->other = uint32_t(at + 2); a.calm = true;
 	p.act = a;
 }
 
