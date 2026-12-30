@@ -39,6 +39,8 @@ namespace
 			Out.Add(T);
 		}
 	}
+	/** The texture with all letters and panels, or none: then everything is drawn plainly (DrawPlain), so that the game can still be played. */
+	const FTexture* PaperOf(const UTexture2D* Atlas) { return Atlas ? Atlas->GetResource() : nullptr; }
 	UTexture2D* Picture(int32 Wide, int32 High, const uint8_t* Pixels)
 	{
 		UTexture2D* Made = UTexture2D::CreateTransient(Wide, High, PF_R8G8B8A8);
@@ -63,7 +65,14 @@ void ARvHud::BeginPaper(float S)
 	/* A larger screen or larger texts need more room for letters and icons. */
 	const int32 Side = Unit > 1.45 ? 3072 : 2048;
 	if (!Look || Look->Atlas.Side() != Side) { Look = MakeShared<FRvLook>(Side); AtlasTexture = nullptr; }
-	if (!AtlasTexture) { AtlasTexture = Picture(Side, Side, nullptr); Look->bZeroed = true; }
+	static const bool bPlain = FParse::Param(FCommandLine::Get(), TEXT("RvNoPaper"));
+	if (!AtlasTexture && !bPlain)
+	{
+		AtlasTexture = Picture(Side, Side, nullptr);
+		Look->bZeroed = true;
+		static bool bSaid = false;
+		if (!AtlasTexture && !bSaid) { bSaid = true; UE_LOG(LogTemp, Warning, TEXT("Riverfold: no texture for the paper windows, so they are drawn plainly.")); }
+	}
 	Look->Unit = Unit;
 	const rv::art::Mood Mood = GRvTaste.dark ? rv::art::Mood::Evening : rv::art::Mood::Day;
 	Look->Atlas.Set(Unit, Mood);
@@ -120,18 +129,73 @@ rvui::PageLook ARvHud::PaperLook() const
 	return Like;
 }
 
+/** The items of a page from From to To without the atlas: flat panels in the colours of the paper, and the engine's own letters. All places are the same, so every click still works. Pictures are left to the caller. */
+void ARvHud::DrawPlain(const rvui::Page& Page, const FVector2D& At, const FLinearColor& Tint, int32 From, int32 To)
+{
+	using Kind = rvui::Element::Kind;
+	using rv::art::Skin;
+	const double U = Look->Unit;
+	for (int32 i = From; i < To; i++)
+	{
+		const rvui::Element& Item = Page.items[i];
+		const double Up = Item.body ? Page.scroll : 0, X = At.X + Item.x * U;
+		double Top = Item.y - Up, End = Top + Item.h;
+		if (Item.kind == Kind::Text)
+		{
+			if (Item.text.empty() || (Item.body && (Top - Item.h / 2 < Page.top || Top + Item.h / 2 > Page.bottom))) continue; // Here y is the middle of the line. Half a line is not shown.
+			const FString Shown = Words(Item.text);
+			float Wide = 0, High = 0;
+			AHUD::GetTextSize(Shown, Wide, High);
+			if (Wide <= 0 || High <= 0) continue;
+			/* The engine's letters are wider: they become smaller until they fit. */
+			const double Fits = Item.w > 0 ? Item.w * U : Look->Atlas.Wide(Item.text, Item.h, Item.head) * U;
+			const float Scale = FMath::Min(Item.h * U * 1.2 / High, FMath::Max(Fits, 1.0) / Wide);
+			FLinearColor Colour = Linear(Look->Atlas.ColourOf(Item.ink, Item.paint, Item.rgb), Item.alpha) * Tint;
+			AHUD::DrawText(Shown, Colour, X, At.Y + Top * U - High * Scale / 2, nullptr, Scale);
+			continue;
+		}
+		if (Item.body) { Top = FMath::Max(Top, Page.top); End = FMath::Min(End, Page.bottom); }
+		if (End <= Top || Item.w <= 0) continue;
+		const double Y = At.Y + Top * U, W = Item.w * U, H = (End - Top) * U;
+		if (Item.kind == Kind::Skin)
+		{
+			const uint32 Is = Look->Atlas.Ground(Item.skin, Item.paint);
+			const FLinearColor Colour = Linear(Is, (Is >> 24) / 255.f * Item.alpha) * Tint;
+			/* Paper on paper needs an edge. */
+			const bool bEdge = Item.skin != Skin::RowOver && Item.skin != Skin::RowOn && Item.skin != Skin::Title && W > 4 && H > 4;
+			if (bEdge) { DrawRect(Linear(Look->Atlas.ColourOf(rvui::Ink::Line), Item.alpha) * Tint, X, Y, W, H); DrawRect(Colour, X + 1, Y + 1, W - 2, H - 2); }
+			else DrawRect(Colour, X, Y, W, H);
+		}
+		else if (Item.kind == Kind::Rule || Item.kind == Kind::Sign) DrawRect(Linear(Look->Atlas.ColourOf(Item.ink, Item.paint, Item.rgb), Item.alpha) * Tint, X, Y, FMath::Max(1.0, W), FMath::Max(1.0, H));
+		else if (Item.kind == Kind::Icon) { if (const int32 Which = RvIconNumber(Item.name); Which >= 0 && End - Top > Item.h * 0.9) Icon(Which, X, Y, W, Item.alpha * Tint.A, true); }
+		else if (Item.kind == Kind::Glyph)
+		{
+			static const TCHAR* Signs[] = {TEXT("<"), TEXT(">"), TEXT("^"), TEXT("v"), TEXT("||"), TEXT("...")};
+			const int32 Which = int32(Item.glyph);
+			if (Which >= int32(UE_ARRAY_COUNT(Signs)) || End - Top < Item.h * 0.9) continue;
+			float Wide = 0, High = 0;
+			AHUD::GetTextSize(Signs[Which], Wide, High);
+			if (Wide <= 0 || High <= 0) continue;
+			const float Scale = FMath::Min(H / High, W / Wide);
+			AHUD::DrawText(Signs[Which], Linear(Look->Atlas.ColourOf(Item.ink, Item.paint, Item.rgb), Item.alpha) * Tint, X + (W - Wide * Scale) / 2, Y + (H - High * Scale) / 2, nullptr, Scale);
+		}
+	}
+}
+
 /** A page of which the triangles are made in every frame: a few letters, a button, a small note. */
 void ARvHud::DrawSmall(const rvui::Page& Page, float X, float Y, const FLinearColor& Tint)
 {
-	if (!Look || !AtlasTexture || !Canvas || Page.items.empty()) return;
-	const rvui::Mesh Mesh = Look->Atlas.Weave(Page);
+	if (!Look || !Canvas || Page.items.empty()) return;
 	const FVector2D At(FMath::RoundToDouble(X), FMath::RoundToDouble(Y));
+	const FTexture* Texture = PaperOf(AtlasTexture);
+	if (!Texture) { DrawPlain(Page, At, Tint, 0, int32(Page.items.size())); return; }
+	const rvui::Mesh Mesh = Look->Atlas.Weave(Page);
 	for (const rvui::Stroke& Each : Mesh.strokes)
 	{
 		if (Each.piece >= 0) continue;
 		TArray<FCanvasUVTri> Triangles;
 		AddQuads(Triangles, Mesh, Each, At, Look->Atlas.Side(), Tint);
-		FCanvasTriangleItem Item(Triangles, AtlasTexture->GetResource());
+		FCanvasTriangleItem Item(Triangles, Texture);
 		Item.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Item);
 	}
@@ -140,8 +204,7 @@ void ARvHud::DrawSmall(const rvui::Page& Page, float X, float Y, const FLinearCo
 /** A whole window. Its triangles stay from frame to frame: only the call to draw them comes again. */
 void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 {
-	const FTexture* Texture = AtlasTexture ? AtlasTexture->GetResource() : nullptr;
-	if (!Texture) return;
+	const FTexture* Texture = PaperOf(AtlasTexture);
 	const FVector2D At(FMath::RoundToDouble(Place.X), FMath::RoundToDouble(Place.Y));
 	const bool bOld = !Drawn.Mesh.whole || Drawn.Mesh.turn != Look->Atlas.Turn();
 	if (bOld) Drawn.Mesh = Look->Atlas.Weave(Drawn.Page);
@@ -152,7 +215,7 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 		for (const rvui::Stroke& Each : Drawn.Mesh.strokes)
 		{
 			TSharedPtr<FCanvasTriangleItem> Item;
-			if (Each.piece < 0)
+			if (Each.piece < 0 && Texture)
 			{
 				TArray<FCanvasUVTri> Triangles;
 				AddQuads(Triangles, Drawn.Mesh, Each, At, Look->Atlas.Side(), FLinearColor::White);
@@ -162,10 +225,13 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 			Drawn.Items.Add(Item);
 		}
 	}
+	int32 Plain = 0; // Without a texture: so many items are drawn.
 	for (int32 i = 0; i < Drawn.Items.Num(); i++)
 	{
 		if (Drawn.Items[i]) { Canvas->DrawItem(*Drawn.Items[i]); continue; }
 		const rvui::Stroke& Each = Drawn.Mesh.strokes[i];
+		if (Each.piece < 0) continue;
+		if (!Texture) { DrawPlain(Drawn.Page, At, FLinearColor::White, Plain, Each.piece); Plain = Each.piece + 1; }
 		const rvui::Element& Piece = Drawn.Page.items[Each.piece];
 		const float X = At.X + Each.x, Y = At.Y + Each.y;
 		auto Show = [&](UTexture2D* Shown) { if (Shown) DrawTexture(Shown, X, Y, Each.w, Each.h, Each.u, Each.v, Each.uw, Each.vh, FLinearColor(1, 1, 1, Piece.alpha), BLEND_Translucent); return Shown != nullptr; };
@@ -220,6 +286,7 @@ void ARvHud::DrawMesh(ARvPlayer& P, FRvDrawn& Drawn, const FVector2D& Place)
 			default: break;
 		}
 	}
+	if (!Texture) DrawPlain(Drawn.Page, At, FLinearColor::White, Plain, int32(Drawn.Page.items.size()));
 }
 
 /** One window: its layout when something changed, its pixels, and what a click on each place does. False: the list of windows changed. */

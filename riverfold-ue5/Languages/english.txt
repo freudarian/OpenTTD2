@@ -190,6 +190,10 @@ en Service for {1}?
 # to
 en In which depot? It costs {1}
 # to
+en In which hangar? It costs {1}
+# to
+en In which shipyard? It costs {1}
+# to
 en Strength {1}%
 # to
 en Dense {1}%

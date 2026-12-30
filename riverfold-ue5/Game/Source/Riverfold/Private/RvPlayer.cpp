@@ -1429,6 +1429,7 @@ void ARvHud::Icon(int32 Which, float X, float Y, float Size, float Alpha, bool b
 	if (!IconTexture[k] && Sheet.Wide > 0)
 	{
 		IconTexture[k] = UTexture2D::CreateTransient(Sheet.Wide, Sheet.High, PF_R8G8B8A8);
+		if (!IconTexture[k]) return;
 		IconTexture[k]->SRGB = true;
 		IconTexture[k]->Filter = TF_Bilinear;
 		IconTexture[k]->AddressX = IconTexture[k]->AddressY = TA_Clamp;
