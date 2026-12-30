@@ -212,7 +212,7 @@ int64_t World::FundsOf(const Rival &r) const
 int64_t World::BearsLoan(const Rival &r) const
 {
 	const Economy &e = *this->economy;
-	const Company &me = e.companies.at(r.company);
+	const Company &me = rv::ItemOf(e.companies, r.company);
 	const int64_t most = e.MostLoan();
 	if (r.lines.empty()) return most * (r.nature == Nature::Railwayman ? 65 : 50) / 100;
 	/* What this year and the last one brought, without building and without the bank. */

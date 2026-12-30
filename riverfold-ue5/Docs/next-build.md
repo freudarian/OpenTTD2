@@ -181,7 +181,7 @@ If `RvReports.cpp` does not compile: `GRHIAdapterName` and `GRHIAdapterUserDrive
 
 # Version 32, so far
 
-Joined: 0hgo8s bd101bb0e (objects in add-ons, saves of version 9). **Before version 9 is packaged nothing of it may go into 31.** New file that must be compiled: `SimMarks`. Never built in Unreal.
+Joined: version 31 (9ycqxj 82e43ae0c), 0hgo8s ab13175c9 (objects in add-ons, saves of version 9, rivals that borrow only what their lines can bear) and xop689 85b21f82 (`Scripts/dev.sh costs NAME`: what each part of the picture costs, see [near.md](near.md)). Saves of version 9 may not go into 31. New files that must be compiled: `SimMarks`, `RvCosts`. Never built in Unreal.
 
 | Look at | Switch |
 | --- | --- |
