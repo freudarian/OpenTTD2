@@ -25,7 +25,7 @@ static void TestWash(const World &w, uint8_t company, Vec2 middle)
 		const auto then = std::chrono::steady_clock::now();
 		const Washed is = WashLand(w, Wash(i), middle, half, company, Paint);
 		const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - then).count();
-		if (Wash(i) != Wash::Slopes) slowest = std::max(slowest, ms); // Slopes are made beside the frame.
+		if (!OnlyLand(Wash(i))) slowest = std::max(slowest, ms); // These are made beside the frame.
 		most = std::max(most, is.Points());
 		size_t seen = is.stripes.size();
 		for (uint32_t c : is.field.cells) seen += c != 0;
@@ -49,6 +49,30 @@ static void TestWash(const World &w, uint8_t company, Vec2 middle)
 	double before = 0;
 	for (double d = 50; d < 20000; d *= 1.1) { Check(WashHalf(d) >= before && WashHalf(d) <= WASH_WIDEST, "wider from farther away", WashHalf(d)); before = WashHalf(d); if (failures) break; }
 	Check(WashLand(w, Wash::None, middle, 500, company, Paint).Points() == 0, "nothing for nothing", 0);
+}
+
+/** Lines of height lie where the land is that high, and where vehicles came from their depot is joined. */
+static void TestLines(const World &w, Vec2 middle)
+{
+	const Washed high = WashGround(w.land, Wash::Heights, middle, 500);
+	double off = 0;
+	int uneven = 0;
+	for (const Stripe &s : high.stripes) for (const rv::Vec3 &p : s.line) { off = std::max(off, std::abs(w.land.Height(p.x, p.y) - p.z)); uneven += std::abs(std::remainder(p.z, LineStep(500))) > 1e-6; }
+	Check(uneven == 0, "a line keeps its height", uneven);
+	Check(off < 3, "and lies on the land, metres off", off); // Between two points 8 m apart the land may bend, or somebody dug.
+	size_t good = 0, all = 0;
+	auto look = [&](uint32_t edge, uint8_t mine) {
+		const Edge *e = w.Net()->GetEdge(edge);
+		if (!e) return;
+		const rv::Vec3 p = e->At(e->Length() / 2);
+		if (e->InTunnel(e->Length() / 2)) return;
+		all++;
+		for (const Stripe &s : WashLand(w, Wash::Access, p.XY(), 500, mine, Paint).stripes) if (s.rgb == 0x3c9a4a && std::any_of(s.line.begin(), s.line.end(), [&](const rv::Vec3 &q) { return (q.XY() - p.XY()).Length() < 2.5 && std::abs(q.z - p.z) < 1; })) { good++; break; }
+	};
+	for (auto &[id, t] : w.Rail()->trains) if (t.company && !t.way.empty()) look(t.way.back().edge, t.company);
+	for (auto &[id, v] : w.Roads()->vehicles) if (v.company && !v.way.empty() && v.way.front().type == rv::Strip::Type::Lane) look(v.way.front().lane.edge, v.company);
+	std::printf("     %zu lines of height, %zu of %zu vehicles on ways from their depot\n", high.stripes.size(), good, all);
+	Check(all > 0 && good == all, "where vehicles drive, their depots are joined", double(all - good));
 }
 
 /** The colours say the same as the rules. */
@@ -113,6 +137,7 @@ int main()
 	for (auto &[cell, list] : w->Cities()->buildings.Cells()) for (const BuildingPtr &b : *list) if (const size_t n = ++crowd[{int(b->p.x / 500), int(b->p.y / 500)}]; n > most) { most = n; middle = b->p.XY(); }
 	const uint64_t before = w->Digest();
 	TestWash(*w, 1, middle);
+	TestLines(*w, middle);
 	TestRoom(*w);
 	TestWindow(*w, 1);
 	Check(w->Digest() == before, "the world is the same");

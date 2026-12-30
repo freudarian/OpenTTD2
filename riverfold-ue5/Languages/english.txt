@@ -9762,8 +9762,6 @@ en The pictures per second, small in the corner
 # Ui loop
 en This saved game can't get another name.
 # to
-en The new file can't be written. Is the disk full?
-# to
 en Continue
 # to
 en The new file can't be written.
@@ -13558,6 +13556,14 @@ en Room for ships
 # to
 en How deep the water is, and how much room bridges leave
 # to
+en Lines of height
+# to
+en Lines along places that are equally high
+# to
+en Where you may drive
+# to
+en What your depots are joined to, and which tracks are closed to you
+# to
 en Up to 3%: a station fits
 # to
 en Up to 6%: easy to build on
@@ -13585,6 +13591,18 @@ en Coasters and small ferries
 en Only river boats
 # to
 en Too shallow or too low
+# to
+en Each 5 m, from far away up to 40 m
+# to
+en Each fifth line
+# to
+en The level of the sea
+# to
+en Joined to a depot of yours
+# to
+en Open to you, but not joined to one
+# to
+en Closed to you
 # to
 en Towns, or nobody
 # to
