@@ -1130,10 +1130,12 @@ struct FFinder
 				{
 					if (Q.p.x < At.x || Q.p.y < At.y || Q.p.x >= At.x + SQUARE || Q.p.y >= At.y + SQUARE || Q.size < 0.5f || Q.kind == TreeKind::Bush || Q.kind == TreeKind::Cactus) continue;
 					int32 Others = 0;
-					for (const Tree& O : Near) Others += (O.p - Q.p).Length() < 14;
-					if (Others > 4 || Lone.size() >= 24 || Land.CoverAt(Q.p.x, Q.p.y, Land.Height(Q.p.x, Q.p.y)).town >= 0.3) continue; // In a town many have a seat around them.
+					for (size_t i = 0; i < Near.size() && Others <= 4; i++) Others += (Near[i].p - Q.p).Length() < 14;
+					if (Others > 4 || Lone.size() >= 24) continue;
+					const double High = Land.Height(Q.p.x, Q.p.y);
+					if (Land.CoverAt(Q.p.x, Q.p.y, High).town >= 0.3) continue; // In a town many have a seat around them.
 					Lone.push_back(Q);
-					State = Join(Join(State, Q.p.x), Q.p.y);
+					State = Join(Join(Join(State, Q.p.x), Q.p.y), High); // The land may be moved.
 				}
 				if (Lone.empty()) continue;
 				FRvThingPtr T = Want(ERvNear::Foot, uint64(uint32(Cy + 4096)) << 16 | uint32(Cx + 4096), FVector(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)), State, SQUARE * 0.7);

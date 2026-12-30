@@ -475,6 +475,7 @@ void FBuilder::AddPark(const Building& B)
 	Put(art::piece::STREET_LAMP, B.p.x, B.p.y, B.turn, 1);
 }
 
+/** From a place to a rectangle, 0 inside it. */
 static double FromRect(Vec2 D, Vec2 Ahead, double Back, double Front, double Low, double High)
 {
 	const double X = D.Dot(Ahead), Y = D.Dot(Ahead.Left());
@@ -644,8 +645,6 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
 	AddStill(Look, bAwake ? 1 : 0.3, Site.id);
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({Site.id, M});
 }
-
-/** From a place to a rectangle, 0 inside it. */
 
 /** Lawns between the buildings of a town that belong to nobody: art::BuildGreen. Each square of 32 m fills its own ground with three at most, the largest first. */
 void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
@@ -1272,6 +1271,7 @@ const art::CourtArt& FBuilder::CourtOf(const Slab& S, const FRvMoment& Now)
 		const Vec3 G{Q.x, Q.y, Land.Height(Q.x, Q.y)};
 		return !Now.Around->InTheWay(G, Room) && !Now.Around->OnStation(G, 0.2);
 	};
+	Out.bCourt = true; // Also when there is no room now.
 	double Half = 0;
 	for (const auto& [Deep, Wide] : {std::pair{12.6, 10.5}, std::pair{12.6, 7.4}, std::pair{9.6, 7.4}})
 	{
