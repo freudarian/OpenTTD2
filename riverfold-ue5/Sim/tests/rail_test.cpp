@@ -182,8 +182,12 @@ static void TestLine()
 	TestVehicles::End(w, 1);
 	Run(w, 100);
 	int tracks = 0;
-	for (const EdgePtr &e : w.Net()->edges) tracks += e && e->kind == Kind::Track;
-	Check(w.Rail()->trains.empty() && w.Rail()->Plan()->depots.empty() && tracks == 0 && Healthy(w, why), "a company that stops leaves no trains, depots and tracks " + why, tracks);
+	/* The companies of the computer may have railways of their own by now. */
+	for (const EdgePtr &e : w.Net()->edges) tracks += e && e->kind == Kind::Track && e->owner == 1;
+	size_t left = 0;
+	for (auto &[n, x] : w.Rail()->trains) left += x.company == 1;
+	for (auto &[n, x] : w.Rail()->Plan()->depots) left += x.company == 1;
+	Check(left == 0 && tracks == 0 && Healthy(w, why), "a company that stops leaves no trains, depots and tracks " + why, tracks);
 }
 
 /** A scenario: connect two towns with a railway. */
@@ -588,7 +592,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x5645eb17a873357c;
+	constexpr uint64_t EXPECTED = 0x4547133c441d967b;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

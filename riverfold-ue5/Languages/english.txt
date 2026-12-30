@@ -4082,9 +4082,11 @@ en These places are too close to each other.
 # to
 en There is no way between these places.
 # to
-en This way turns back too far.
-# to
 en There is no room for the bends.
+# to
+en It is too steep between these places.
+# to
+en This way turns back too far.
 # to
 
 # Sim run
@@ -8524,6 +8526,14 @@ en Forget the places and sizes of all windows
 # to
 
 # Ui loop
+en This saved game can't get another name.
+# to
+en The new file can't be written. Is the disk full?
+# to
+en Continue
+# to
+en The new file can't be written.
+# to
 en Game {1}
 # to
 en The game is saved.
@@ -8548,6 +8558,10 @@ en This saved game is gone.
 # to
 en Autosave {1}
 # to
+en Last game
+# to
+en Last game of {1}
+# to
 en This game belongs to somebody else. Its host saves it.
 # to
 en There is nothing to save.
@@ -8568,19 +8582,9 @@ en This game is just being loaded.
 # to
 en There is a saved game with this name already. Choose another name.
 # to
-en This saved game can't get another name.
-# to
-en The new file can't be written. Is the disk full?
-# to
-en Continue
-# to
-en The new file can't be written.
-# to
 en This file can't be deleted.
 # to
 en Others can come in now.
-# to
-en Last game
 # to
 en Welcome.
 # to
@@ -11812,6 +11816,12 @@ en Each wagon with its model, age and value
 # to
 en Where everything on board comes from, and where it goes
 # to
+en It finds no way to its goal. Look for land in between, for a bridge that is too low, or for a canal without a lock.
+# to
+en It finds no way to its goal. Look for a gap in the road, or for a one-way road in the wrong direction.
+# to
+en It finds no way to its goal. Look for an airport that is closed, too small, or too far away.
+# to
 en This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.
 # to
 en Let it stop
@@ -12249,6 +12259,22 @@ en My own way
 en Place {1} is remembered
 # to
 en No place {1} yet
+# to
+
+# Game RvLineTest
+en an option in the list
+# to
+en said last: {1}
+# to
+en not on the screen: {1}
+# to
+en a window lies over it: {1}
+# to
+en no such button: {1}
+# to
+en covered by another window: {1}
+# to
+en not there: {1}
 # to
 
 # Game RvMap
