@@ -212,6 +212,7 @@ Not built in Unreal yet. All of it is on its own commits, after version 33.
 | Checks for what is new in 33 | `RvChecks.cpp`, `Scripts/dev.sh` | `Scripts/dev.sh checks`, and `server` and `newcomer` |
 | A first bus line takes 15 clicks and not 19 | see `Docs/first-minutes.md`, "Fewer clicks" | `Scripts/dev.sh newcomer` |
 | The loading picture waits for the graphics card at every view | `ARvPlayer::WaitForPrograms`; `-RvNoWait`: as before | `Scripts/dev.sh firststart`, see below |
+| Ten cheaper settings for the low flight, all off (from the models thread) | `RvCosts.cpp`, `ARvWorld::ShadeTrees` | `Scripts/dev.sh cheap NAME`, see [near.md](near.md) |
 | A recorded list of programs for the graphics card, if it is still needed | `Game/Config/Windows/WindowsEngine.ini`, `Scripts/dev.sh programs` | see below |
 
 ### The long frame of a first start
