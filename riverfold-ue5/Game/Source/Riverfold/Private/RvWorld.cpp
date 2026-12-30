@@ -24,6 +24,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Paths.h"
 #include "Materials/MaterialInterface.h"
+#include "Engine/Texture2D.h"
+#include "HAL/FileManager.h"
+#include "DynamicRHI.h"
+#include "RenderTimer.h"
 
 #pragma push_macro("PI")
 #undef PI
@@ -672,7 +676,7 @@ void ARvWorld::UpdateSky(float Delta)
 		/* The weather of the place that the camera looks at, not of where it hangs: or zooming out, which moves the camera far back, changes the snow and the rain. */
 		const double Ground = Land().Height(ViewPoint.X, ViewPoint.Y);
 		const double Along = ViewWay.Z < -0.05 ? FMath::Clamp((ViewPoint.Z - Ground) / -ViewWay.Z, 0.0, 30000.0) : 0;
-		const Vec2 Look{FMath::Clamp(ViewPoint.X + ViewWay.X * Along, -REGION_HALF, REGION_HALF), FMath::Clamp(ViewPoint.Y + ViewWay.Y * Along, -REGION_HALF, REGION_HALF)};
+		const Vec2 Look{FMath::Clamp(ViewPoint.X + ViewWay.X * Along, -double(REGION_HALF), double(REGION_HALF)), FMath::Clamp(ViewPoint.Y + ViewWay.Y * Along, -double(REGION_HALF), double(REGION_HALF))};
 		const Season Time = SeasonOf(Moment->Date.day_of_year, Moment->Map->Choices().climate, Choices);
 		Sky = WeatherAt(*Moment->Map, Look, Seconds, Time, Choices);
 		/* Snow and wet ground are one number for the whole picture. The middle of nine places, and slowly, so that it does not flicker when the camera moves. */

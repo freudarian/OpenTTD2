@@ -15,6 +15,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Engine/Texture2D.h"
+#include "Engine/GameViewportClient.h"
 #include "RenderTimer.h"
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
@@ -1330,14 +1332,14 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 	const float W = 330 * S, X = Canvas->ClipX - W - 14 * S;
 	float Y = 14 * S;
 	auto Row = [&](const TCHAR* Name, const FString& Value, FLinearColor Ink) {
-		DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
-		DrawText(RvOwn(Value), Ink, X + 165 * S, Y, Font, S);
+		WriteText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
+		WriteText(RvOwn(Value), Ink, X + 165 * S, Y, Font, S);
 		Y += 21 * S;
 	};
 	const bool bRoad = Kind == Kind::Road;
 	DrawRect(Panel, X, Y, W, ((Plan && Plan->line.size() > 1 ? 280 + (Kind == Kind::Canal ? 0 : 21) : 161) + (bRoad ? 63 : Kind == Kind::Track ? 21 : 0)) * S);
 	Y += 9 * S;
-	DrawText(bRoad ? TEXT("Road") : Kind == Kind::Canal ? TEXT("Canal   (K: back to roads)") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
+	WriteText(bRoad ? TEXT("Road") : Kind == Kind::Canal ? TEXT("Canal   (K: back to roads)") : TEXT("Track"), Warm, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
 	Row(TEXT("Height of the end"), FString::Printf(TEXT("%+.0f m   (%s, %s)"), P.Up, *RvKeyText(rvui::Deed::Higher), *RvKeyText(rvui::Deed::Deeper)), Pale);
 	if (bRoad) Row(TEXT("Shape"), RvWithKey(P.bStraight ? TEXT("straight  ") : TEXT("smooth  "), rvui::Deed::Straight), Pale); else Row(TEXT("Next"), P.bChain ? TEXT("choose the end") : TEXT("choose the start"), Pale);
@@ -1377,7 +1379,7 @@ void ARvHud::DrawLine(const ARvPlayer& P, float S)
 		const uint8 State = FMath::Max(Plan->state[i], Plan->state[j]);
 		AHUD::DrawLine(A, At(Plan->line[i].z), B, At(Plan->line[j].z), State == 2 ? Red : State == 1 ? Blue : Warm, 3 * S);
 	}
-	DrawText(RvOwn(FString::Printf(TEXT("%.0f m high"), High)), Pale.CopyWithNewOpacity(0.7f), Gx + 5 * S, Y + 3 * S, Font, 0.8f * S);
+	WriteText(RvOwn(FString::Printf(TEXT("%.0f m high"), High)), Pale.CopyWithNewOpacity(0.7f), Gx + 5 * S, Y + 3 * S, Font, 0.8f * S);
 
 	for (const Vec3& J : Plan->joints) Ring(P, FVector(J.x, J.y, J.z), Dot * 1.6, Blue, 3 * S, false);
 	if (Plan->ok) return;
@@ -1503,7 +1505,7 @@ FBox2D ARvHud::SceneButton(ARvPlayer* P, int32 Scene, int32 Which, const FString
 		const float Px = X - FMath::RoundToFloat(Look.X), Py = Y - FMath::RoundToFloat(Look.Y);
 		DrawTexture(Look.Picture, Px, Py, Look.Wide, Look.High, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
 		Icon(Which, Px + Look.IconX, Py + Look.IconY, Look.IconSide, bCan ? 1 : 0.42f, true);
-		if (!Key.IsEmpty()) DrawText(Key, FLinearColor(0.09f, 0.06f, 0.045f), Px + Look.KeyX, Py + Look.KeyY - 2 * Unit, GEngine->GetMediumFont(), Unit * 0.8f);
+		if (!Key.IsEmpty()) WriteText(Key, FLinearColor(0.09f, 0.06f, 0.045f), Px + Look.KeyX, Py + Look.KeyY - 2 * Unit, GEngine->GetMediumFont(), Unit * 0.8f);
 	}
 	if (bOver) TipFor(Tip);
 	if (bCan && P) P->Buttons.Add({Box, Act, Value});
@@ -1563,7 +1565,7 @@ void ARvHud::DrawBar(const ARvPlayer& P, float S)
 	GetTextSize(Text, W, H, Font, S * 1.1f);
 	const float X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY - 112 * S;
 	DrawRect(P.MessageTime > 0 && !P.bGoodNews ? FLinearColor(0.16f, 0.02f, 0.012f, 0.86f) : Panel, X - 12 * S, Y - 6 * S, W + 24 * S, H + 12 * S);
-	DrawText(Text, Pale, X, Y, Font, S * 1.1f);
+	WriteText(Text, Pale, X, Y, Font, S * 1.1f);
 }
 
 /** The money, the date and the newest line of news, at the top. */
@@ -1582,11 +1584,11 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 	float X = (Canvas->ClipX - All) / 2;
 	const float Y = 14 * S;
 	DrawRect(Panel, X, Y, All, 38 * S);
-	DrawText(Money, Now.Cash < 0 ? Red : Warm, X + Gap, Y + 8 * S, Font, 1.35f * S);
+	WriteText(Money, Now.Cash < 0 ? Red : Warm, X + Gap, Y + 8 * S, Font, 1.35f * S);
 	X += W[0] + 2 * Gap;
-	DrawText(Loan, Pale.CopyWithNewOpacity(0.7f), X, Y + 12 * S, Font, S);
+	WriteText(Loan, Pale.CopyWithNewOpacity(0.7f), X, Y + 12 * S, Font, S);
 	X += W[1] + Gap;
-	DrawText(Date, Pale, X, Y + 10 * S, Font, 1.1f * S);
+	WriteText(Date, Pale, X, Y + 10 * S, Font, 1.1f * S);
 	/* News stays for a while. */
 	if (auto New = P.World->NextLine()) { Small = New; NewsTime = GetWorld()->GetTimeSeconds(); }
 	if (!Small || GetWorld()->GetTimeSeconds() - NewsTime > 14) return;
@@ -1594,7 +1596,7 @@ void ARvHud::DrawCompany(const ARvPlayer& P, float S)
 	float Tw = 0, Th = 0;
 	GetTextSize(Text, Tw, Th, Font, S);
 	DrawRect(Panel, (Canvas->ClipX - Tw) / 2 - 12 * S, Y + 80 * S, Tw + 24 * S, Th + 12 * S);
-	DrawText(Text, Pale, (Canvas->ClipX - Tw) / 2, Y + 86 * S, Font, S);
+	WriteText(Text, Pale, (Canvas->ClipX - Tw) / 2, Y + 86 * S, Font, S);
 }
 
 void ARvHud::DrawHUD()
@@ -1609,10 +1611,10 @@ void ARvHud::DrawHUD()
 	{
 		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.52f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
 		DrawRect(FLinearColor(0.012f, 0.03f, 0.028f), 0, 0, Canvas->ClipX, Canvas->ClipY);
-		DrawText(TEXT("Riverfold"), FLinearColor(0.93f, 0.9f, 0.82f), X, Y - 74 * S, GEngine->GetLargeFont(), 2.4f * S);
+		WriteText(TEXT("Riverfold"), FLinearColor(0.93f, 0.9f, 0.82f), X, Y - 74 * S, GEngine->GetLargeFont(), 2.4f * S);
 		DrawRect(FLinearColor(0.93f, 0.9f, 0.82f, 0.15f), X, Y, W, 6 * S);
 		DrawRect(FLinearColor(1, 0.68f, 0.25f), X, Y, W * Done, 6 * S);
-		if (bGone) DrawText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), FLinearColor(0.93f, 0.9f, 0.82f, 0.7f), X, Y + 16 * S, GEngine->GetMediumFont(), S);
+		if (bGone) WriteText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), FLinearColor(0.93f, 0.9f, 0.82f, 0.7f), X, Y + 16 * S, GEngine->GetMediumFont(), S);
 		return;
 	}
 	if (P->World->Evening->IsPosing()) return; // This frame is a picture for the list of saved games.
@@ -1653,7 +1655,7 @@ void ARvHud::DrawHUD()
 		float Tw = 0, Th = 0;
 		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);
 		DrawRect(Panel, Canvas->ClipX - Tw - 40 * S, 60 * S, Tw + 26 * S, Th + 12 * S);
-		DrawText(Busy, Pale, Canvas->ClipX - Tw - 27 * S, 66 * S, GEngine->GetMediumFont(), S);
+		WriteText(Busy, Pale, Canvas->ClipX - Tw - 27 * S, 66 * S, GEngine->GetMediumFont(), S);
 	}
 	if (!P->bTest && !P->HasHand()) DrawTip(*P, P->Tip, S);
 	/* The words for the picture under the mouse, after a short wait. */
@@ -1666,7 +1668,7 @@ void ARvHud::DrawHUD()
 		GetTextSize(TipNow, Tw, Th, GEngine->GetMediumFont(), S);
 		const float Tx = FMath::Clamp(Mx + 14 * S, 4 * S, Canvas->ClipX - Tw - 20 * S), Ty = My > Canvas->ClipY * 0.8f ? My - Th - 26 * S : My + 24 * S;
 		DrawRect(FLinearColor(0.02f, 0.03f, 0.03f, 0.94f), Tx, Ty, Tw + 16 * S, Th + 10 * S);
-		DrawText(TipNow, Pale, Tx + 8 * S, Ty + 5 * S, GEngine->GetMediumFont(), S);
+		WriteText(TipNow, Pale, Tx + 8 * S, Ty + 5 * S, GEngine->GetMediumFont(), S);
 	}
 	TipNow.Reset();
 
@@ -1674,7 +1676,7 @@ void ARvHud::DrawHUD()
 	double Sum = 0, Worst = 0;
 	for (float Ms : P->Recent) { Sum += Ms; Worst = FMath::Max(Worst, double(Ms)); }
 	DrawRect(Panel, 14 * S, 14 * S, 270 * S, 30 * S);
-	DrawText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
+	WriteText(FString::Printf(TEXT("%.0f fps   longest %.0f ms   Lumen %s"), P->Recent.Num() * 1000 / FMath::Max(1.0, Sum), Worst, P->World->IsLumenOn() ? TEXT("on") : TEXT("off")), Pale, 22 * S, 20 * S, Font, S);
 	if (P->bCredits)
 	{
 		/* Their licences ask that they are named in the game. */
@@ -1684,15 +1686,15 @@ void ARvHud::DrawHUD()
 		const int32 Tunes = int32(Songs().size());
 		const float Wide = 1010 * S, High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20) * S, X = (Canvas->ClipX - Wide) / 2, Y = (Canvas->ClipY - High) / 2;
 		DrawRect(Panel, X, Y, Wide, High);
-		DrawText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
-		DrawText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
-		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) DrawText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);
+		WriteText(TEXT("Sounds in Riverfold"), Pale, X + 14 * S, Y + 10 * S, Font, S * 1.2f);
+		WriteText(TEXT("These recordings by others were cut, made even in loudness, turned into loops and mixed for the game."), Pale, X + 14 * S, Y + 38 * S, Font, S);
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Names); i++) WriteText(Names[i], Pale, X + 14 * S, Y + (62 + i * 20) * S, Font, S);
 		const float My = Y + (74 + UE_ARRAY_COUNT(Names) * 20) * S;
-		DrawText(TEXT("Music in Riverfold"), Pale, X + 14 * S, My, Font, S * 1.2f);
+		WriteText(TEXT("Music in Riverfold"), Pale, X + 14 * S, My, Font, S * 1.2f);
 		for (int32 i = 0; i < Tunes; i++)
 		{
 			const Song& T = Songs()[i];
-			DrawText(FString::Printf(TEXT("\"%s\" by %s, %s, %s"), UTF8_TO_TCHAR(T.title), UTF8_TO_TCHAR(T.maker), UTF8_TO_TCHAR(T.license), UTF8_TO_TCHAR(T.link)), Pale, X + 14 * S, My + (30 + i * 20) * S, Font, S);
+			WriteText(FString::Printf(TEXT("\"%s\" by %s, %s, %s"), UTF8_TO_TCHAR(T.title), UTF8_TO_TCHAR(T.maker), UTF8_TO_TCHAR(T.license), UTF8_TO_TCHAR(T.link)), Pale, X + 14 * S, My + (30 + i * 20) * S, Font, S);
 		}
 		return;
 	}

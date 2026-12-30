@@ -561,8 +561,8 @@ void ARvHud::DrawLoad(ARvPlayer& P, float S)
 	const float X = FMath::Clamp(Mx + 16 * S, 0.f, Canvas->ClipX - W), Y = FMath::Clamp(My + 18 * S, 0.f, Canvas->ClipY - High);
 	DrawRect(KeyBack, X, Y, W, High);
 	for (int32 i = 0; i < rv::art::ICONS; i++) if (K.Load->icon && *K.Load->icon && !FCStringAnsi::Strcmp(rv::art::NameOf(rv::art::Icon(i)), K.Load->icon)) { Icon(i, X + 7 * S, Y + 5 * S, 24 * S); break; }
-	DrawText(What, KeyInk, X + 36 * S, Y + 8 * S, Font, 1.05f * S);
-	if (!Tip.IsEmpty()) DrawText(Tip, Colour, X + 9 * S, Y + 33 * S, Font, S);
+	WriteText(What, KeyInk, X + 36 * S, Y + 8 * S, Font, 1.05f * S);
+	if (!Tip.IsEmpty()) WriteText(Tip, Colour, X + 9 * S, Y + 33 * S, Font, S);
 }
 
 /** The short list of keys in the corner: what helps now. */
@@ -583,8 +583,8 @@ void ARvHud::DrawHelp(const ARvPlayer& P, float S)
 	for (const rvui::Row& R : List.rows)
 	{
 		if (R.cells.size() < 2) continue;
-		DrawText(Words(R.cells[0].text), KeyGold, 22 * S, Y, Font, S);
-		DrawText(Words(R.cells[1].text), KeyInk, 36 * S + Left, Y, Font, S);
+		WriteText(Words(R.cells[0].text), KeyGold, 22 * S, Y, Font, S);
+		WriteText(Words(R.cells[1].text), KeyInk, 36 * S + Left, Y, Font, S);
 		Y += 20 * S;
 	}
 }

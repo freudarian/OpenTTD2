@@ -25,7 +25,7 @@ A list without a name cannot be read again. So the choice of the last time is ke
 
 **Written on 2026-12-30 on claude/project-thread-ofuxlb, but never built in Unreal.**
 
-- **Every text on the screen goes through `ARvHud::DrawText` and `GetTextSize`.** They stand before those of the engine and say the text in the language of the player. New windows need nothing for it.
+- **Every text on the screen goes through `ARvHud::WriteText` and `GetTextSize`.** They stand before those of the engine and say the text in the language of the player. New windows need nothing for it.
 - A text that is cut or put together needs `RvSay` before that, or the pieces are looked for and not the sentence. `RvSay` puts a sign in front that nobody sees, and a text with that sign is never translated again.
 - `RvAsIs` is for names of towns and for what the player typed.
 - `RvOwn` is for sentences of the rules that the game shows by itself: money, units and dates as the player likes them, and then the language. Sheets of the library Ui have the first already.

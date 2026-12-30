@@ -18,6 +18,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Tasks/Task.h"
+#include "HAL/PlatformProcess.h"
 #include "UnrealClient.h"
 #include "rvart/icon.h"
 
@@ -550,10 +551,10 @@ bool ARvHud::DrawEyes(ARvPlayer& P, float S)
 	{
 		const float W = 420 * S, X = (Wide - W) / 2, Y = High * 0.52f;
 		DrawRect(FLinearColor(0.012f, 0.03f, 0.028f), 0, 0, Wide, High);
-		DrawText(TEXT("Taking a picture of the whole map"), EyeInk, X, Y - 40 * S, Font, 1.3f * S);
+		WriteText(TEXT("Taking a picture of the whole map"), EyeInk, X, Y - 40 * S, Font, 1.3f * S);
 		DrawRect(EyeInk.CopyWithNewOpacity(0.15f), X, Y, W, 6 * S);
 		DrawRect(EyeGold, X, Y, W * float(E.Whole->Next) / FMath::Max(1.f, float(E.Whole->Tiles.size())), 6 * S);
-		DrawText(TEXT("Escape: stop"), EyeDim, X, Y + 18 * S, Font, S);
+		WriteText(TEXT("Escape: stop"), EyeDim, X, Y + 18 * S, Font, S);
 		return true;
 	}
 	if (E.Picture && E.Picture->What.what == rvui::Shoot::What::Clean) return true;
@@ -574,7 +575,7 @@ bool ARvHud::DrawEyes(ARvPlayer& P, float S)
 	if (Shown > 0.01f && !E.Name.IsEmpty())
 	{
 		DrawRect(FLinearColor(0.02f, 0.03f, 0.03f, 0.45f * Shown), (Wide - W) / 2 - 16 * S, High - 78 * S, W + 32 * S, H + 14 * S);
-		DrawText(E.Name, EyeInk.CopyWithNewOpacity(Shown), (Wide - W) / 2, High - 71 * S, Font, 1.5f * S);
+		WriteText(E.Name, EyeInk.CopyWithNewOpacity(Shown), (Wide - W) / 2, High - 71 * S, Font, 1.5f * S);
 	}
 	return E.bAsked;
 }
@@ -622,7 +623,7 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 		const float Bw = W + (E.Writing > 0 ? 28 : 190) * S, X = (Canvas->ClipX - Bw) / 2, Y = 72 * S;
 		DrawRect(EyeBack, X, Y, Bw, 38 * S);
 		P.Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Bw, Y + 38 * S)), ERvAct::Ui, -1000000 - RV_PANES});
-		DrawText(Text, EyeInk, X + 14 * S, Y + 10 * S, Font, S);
+		WriteText(Text, EyeInk, X + 14 * S, Y + 10 * S, Font, S);
 		float Bx = X + W + 28 * S;
 		if (E.Writing <= 0) Button(P, TEXT("Open the folder"), Bx, Y + 7 * S, S, ERvAct::Sheet, RvCameraFolder, false, true);
 	}
@@ -632,7 +633,7 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 	DrawRect(EyeBack, X, Y, W, H);
 	DrawRect(EyeGold.CopyWithNewOpacity(0.5f), X, Y, W, 2 * S);
 	P.Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)), ERvAct::Ui, -1000000 - RV_PANES});
-	DrawText(TEXT("Camera"), EyeGold, X + 14 * S, Y + 10 * S, Font, 1.25f * S);
+	WriteText(TEXT("Camera"), EyeGold, X + 14 * S, Y + 10 * S, Font, 1.25f * S);
 	float Bx = X + W - 32 * S;
 	Button(P, TEXT("x"), Bx, Y + 8 * S, S, ERvAct::Sheet, RvCamera, false, true);
 	struct FLine { rv::art::Icon Icon; FString Text; int32 Does; };
@@ -647,11 +648,11 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 		Ly += 32 * S;
 	}
 	Ly += 6 * S;
-	if (!bRides) { DrawText(TEXT("Follow a vehicle, and here you can ride along with it."), EyeDim, X + 14 * S, Ly + 4 * S, Font, 0.95f * S); return; }
+	if (!bRides) { WriteText(TEXT("Follow a vehicle, and here you can ride along with it."), EyeDim, X + 14 * S, Ly + 4 * S, Font, 0.95f * S); return; }
 	static const rv::art::Icon Pictures[] = {rv::art::Icon::Renew, rv::art::Icon::Locked, rv::art::Icon::Look, rv::art::Icon::Next, rv::art::Icon::Down, rv::art::Icon::Seen};
 	const TCHAR* Tips[] = {TEXT("Go round it slowly"), TEXT("Look from one side"), TEXT("Travel beside it"), TEXT("Travel behind it"), TEXT("Look from above"), TEXT("Ride along, and look ahead")};
 	static_assert(UE_ARRAY_COUNT(Pictures) == int32(rvui::Way::COUNT));
-	DrawText(TEXT("Go along"), EyeInk, X + 14 * S, Ly + 4 * S, Font, S);
+	WriteText(TEXT("Go along"), EyeInk, X + 14 * S, Ly + 4 * S, Font, S);
 	Bx = X + 96 * S;
 	Button(P, TEXT("My own way"), Bx, Ly, S, ERvAct::Sheet, RvCameraOwn, !E.Along, true);
 	for (int32 i = 0; i < int32(rvui::Way::COUNT); i++) IconButton(P, int32(Pictures[i]), Tips[i], Bx, Ly - 3 * S, S, ERvAct::Sheet, RvCameraWays + i, E.Along && *E.Along == rvui::Way(i), true, 30);

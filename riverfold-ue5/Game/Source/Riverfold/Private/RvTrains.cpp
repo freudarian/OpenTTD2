@@ -8,6 +8,8 @@
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+#include "Misc/CommandLine.h"
 #include "UnrealClient.h"
 
 using namespace rv;
@@ -254,7 +256,7 @@ void ARvHud::Button(ARvPlayer& P, const FString& Label, float& X, float Y, float
 	float Mx = 0, My = 0;
 	const bool bOver = bCan && GetOwningPlayerController()->GetMousePosition(Mx, My) && Box.IsInside(FVector2D(Mx, My));
 	DrawRect(bOn ? Warm.CopyWithNewOpacity(0.9f) : FLinearColor(1, 1, 1, bOver ? 0.24f : bCan ? 0.11f : 0.04f), X, Y, W, 25 * S);
-	DrawText(Label, bOn ? FLinearColor::Black : Pale.CopyWithNewOpacity(bCan ? 1.f : 0.35f), X + 9 * S, Y + 4 * S, Font, S);
+	WriteText(Label, bOn ? FLinearColor::Black : Pale.CopyWithNewOpacity(bCan ? 1.f : 0.35f), X + 9 * S, Y + 4 * S, Font, S);
 	if (bCan) P.Buttons.Add({Box, Act, Value});
 	X += W + 6 * S;
 }
@@ -273,11 +275,11 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 6 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1) + FMath::Max(0, Why.Num() - 1);
 	DrawRect(Panel, X, Y, W, (48 + Rows * 21) * S);
 	Y += 9 * S;
-	DrawText(P.Tool == RvStation ? TEXT("Station") : P.Tool == RvDepot ? TEXT("Depot") : TEXT("Signals"), Warm, X + 12 * S, Y, Font, 1.25f * S);
+	WriteText(P.Tool == RvStation ? TEXT("Station") : P.Tool == RvDepot ? TEXT("Depot") : TEXT("Signals"), Warm, X + 12 * S, Y, Font, 1.25f * S);
 	Y += 28 * S;
 	auto Row = [&](const TCHAR* Name, const FString& Value, const FLinearColor& Ink) {
-		DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
-		DrawText(RvOwn(Value), Ink, X + 130 * S, Y, Font, S);
+		WriteText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y, Font, S);
+		WriteText(RvOwn(Value), Ink, X + 130 * S, Y, Font, S);
 		Y += 21 * S;
 	};
 	if (P.Tool == RvDepot) Row(TEXT("For"), P.DepotKind == 0 ? TEXT("trains   (B)") : P.DepotKind == 1 ? TEXT("buses and trucks   (B)") : P.DepotKind == 2 ? TEXT("trams   (B)") : P.DepotKind == 3 ? TEXT("ships: a shipyard   (B)") : TEXT("ships: a buoy   (B)"), Pale);
@@ -293,13 +295,13 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	{
 		/* Buttons that are easy to see: how long, how many tracks, which side and which way. */
 		auto Choice = [&](const TCHAR* Name, TFunctionRef<void(float&)> Draw) {
-			DrawText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y + 3 * S, Font, S);
+			WriteText(Name, Pale.CopyWithNewOpacity(0.7f), X + 12 * S, Y + 3 * S, Font, S);
 			float Bx = X + 96 * S;
 			Draw(Bx);
 			Y += 28 * S;
 		};
 		Choice(TEXT("Length"), [&](float& Bx) { for (const int32 Long : {100, 150, 200, 300, 400}) Button(P, FString::Printf(TEXT("%d m"), Long), Bx, Y, S, ERvAct::StationSet, Long, P.StationLong == Long, true); });
-		Choice(TEXT("Tracks"), [&](float& Bx) { for (const int32 Count : {1, 2, 3, 4, 6, 8}) Button(P, FString::FromInt(Count), Bx, Y, S, ERvAct::StationSet, Count, !P.bAlong && P.Tracks == Count, !P.bAlong); if (P.bAlong) DrawText(TEXT("along this track"), Pale, Bx + 6 * S, Y + 3 * S, Font, S); });
+		Choice(TEXT("Tracks"), [&](float& Bx) { for (const int32 Count : {1, 2, 3, 4, 6, 8}) Button(P, FString::FromInt(Count), Bx, Y, S, ERvAct::StationSet, Count, !P.bAlong && P.Tracks == Count, !P.bAlong); if (P.bAlong) WriteText(TEXT("along this track"), Pale, Bx + 6 * S, Y + 3 * S, Font, S); });
 		Choice(TEXT("Place"), [&](float& Bx) { Button(P, P.bOther ? TEXT("Right side (C)") : TEXT("Left side (C)"), Bx, Y, S, ERvAct::StationSet, 20, false, true); Button(P, TEXT("Turn (X)"), Bx, Y, S, ERvAct::StationSet, 21, false, !P.bAlong); });
 	}
 	if (P.Tool == RvSignal)
@@ -311,8 +313,8 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	}
 	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? (P.StopSort >= 8 ? TEXT("point at flat, open land") : P.StopSort >= 5 ? TEXT("point at a shore") : P.StopSort ? TEXT("point at a road") : TEXT("choose one end")) : P.Tool == RvDepot ? (P.DepotKind == 4 ? TEXT("point at open water") : P.DepotKind == 3 ? TEXT("point at a shore") : P.DepotKind ? TEXT("point beside a road") : TEXT("the end of a track")) : TEXT("point beside a track"), Pale); return; }
 	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Pale);
-	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); if (A->bMoved) for (const FString& Line : Wrap(RvSay(TEXT("At the mouse:")) + TEXT(" ") + RvOwn(A->First), W - 28 * S, Font, S)) { DrawText(Line, Warm, X + 12 * S, Y, Font, S); Y += 21 * S; } }
-	else for (const FString& Line : Why) { DrawText(Line, Red, X + 12 * S, Y, Font, S); Y += 21 * S; }
+	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? Red : Pale); if (A->bMoved) for (const FString& Line : Wrap(RvSay(TEXT("At the mouse:")) + TEXT(" ") + RvOwn(A->First), W - 28 * S, Font, S)) { WriteText(Line, Warm, X + 12 * S, Y, Font, S); Y += 21 * S; } }
+	else for (const FString& Line : Why) { WriteText(Line, Red, X + 12 * S, Y, Font, S); Y += 21 * S; }
 	const double Dot = FMath::Max(2.0, P.World->ViewPoint.Z * 0.008);
 	for (const FVector& M : A->Marks) Ring(P, M, Dot, A->bTight ? Warm : ::Good, 3 * S, false);
 	if (A->bOk)
@@ -327,7 +329,7 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 		GetTextSize(RvOwn(Help), Hw, Hh, Font, S);
 		const float Tx = FMath::Clamp(Hx + 22 * S, 0.f, Canvas->ClipX - Hw - 24 * S), Ty = Hy + 22 * S;
 		DrawRect(Panel, Tx, Ty, Hw + 20 * S, Hh + 12 * S);
-		DrawText(RvOwn(Help), Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+		WriteText(RvOwn(Help), Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
 		return;
 	}
 	if (!A->Where.IsZero()) Ring(P, A->Where, Dot * 1.6, Red, 3 * S, false);
@@ -337,7 +339,7 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	GetTextSize(RvOwn(A->Problem), Tw, Th, Font, S);
 	const float Tx = FMath::Clamp(Mx + 22 * S, 0.f, Canvas->ClipX - Tw - 24 * S), Ty = My + 22 * S;
 	DrawRect(FLinearColor(0.16f, 0.02f, 0.012f, 0.86f), Tx, Ty, Tw + 20 * S, Th + 12 * S);
-	DrawText(RvOwn(A->Problem), Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
+	WriteText(RvOwn(A->Problem), Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
 }
 
 /* -------------------------------------------------------- Pictures and the test */

@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
+#include "InputCoreTypes.h"
 #include "RvSim.h"
 #include "rvui/tools.h"
 #include "rvui/drag.h"
@@ -37,14 +38,14 @@ void RvBestIsDue();                              ///< The game has just ended: i
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.
 FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"
-/* Languages and add-ons: RvShelf.cpp and Docs/shelf.md. All text that is drawn goes through ARvHud::DrawText, and that says it in the language of the player. */
+/* Languages and add-ons: RvShelf.cpp and Docs/shelf.md. All text that is drawn goes through ARvHud::WriteText, and that says it in the language of the player. */
 FString RvSay(const FString& Text);             ///< Now already: for a text that is cut, or becomes a part of another one. It is never translated twice.
 FString RvAsIs(const FString& Text);            ///< Never translated: names of towns, and what the player typed.
 FString RvStyled(const FString& Text);          ///< With the money, units and dates that the player likes. Not for texts of the library Ui, which have that already.
 FString RvOwn(const FString& Text);             ///< Both, for sentences of the rules that the game shows by itself.
 FString RvPacked(const std::string& Text); std::string RvUnpacked(const FString& Text); ///< Any text on one line of the settings file.
 namespace rvui { struct Shelf; }
-rvui::Shelf& RvShelf(); void RvReadShelf(); void RvKeepShelf(bool bWrite, bool bTesting);
+rvui::Shelf& RvShelf(); void RvReadShelf(); FString RvAddOnFolder(); void RvKeepShelf(bool bWrite, bool bTesting);
 TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> RvShelfSheet(const rvui::Ask& Ask);
 FString RvKeepList(const rvui::Keep& Keep);     ///< A list of add-ons for other games. Gives why not.
 uint32 RvTongue(); void RvSpeak(uint32 About);  ///< The language, as a place in the window: 0 is English.
@@ -355,7 +356,7 @@ private:
 	void DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, bool bCovered);
 	void DrawPaper(ARvPlayer& P, float S);
 	/* These two stand before those of AHUD, so that every text on the screen is in the language of the player, and measured in it. */
-	void DrawText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font = nullptr, float Scale = 1);
+	void WriteText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font = nullptr, float Scale = 1);
 	void GetTextSize(const FString& Text, float& Wide, float& High, UFont* Font = nullptr, float Scale = 1) const;
 	TArray<FString> Wrap(const FString& Text, float Wide, UFont* Font, float Scale);
 	std::optional<rv::Line> Small;     ///< The newest line of news.

@@ -13,6 +13,8 @@
 #include "Misc/Paths.h"
 #include "Misc/SecureHash.h"
 #include "Modules/ModuleManager.h"
+#include "HAL/PlatformProcess.h"
+#include "GameFramework/Actor.h"
 #include "UnrealClient.h"
 
 using namespace rv;
@@ -75,7 +77,7 @@ void URvEvening::Init()
 	Setup.version = ProgramName();
 	/* The same folder and the same files as before there was a GameLoop. A test never touches the games of the player. */
 	Setup.saves = PathOf(FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/SaveGames") : TEXT("SaveGames")));
-	Setup.shelf = PathOf(FPaths::ProjectDir() / TEXT("AddOns"));
+	Setup.shelf = PathOf(RvAddOnFolder());
 	Setup.parallel = ManyThreads;
 	Setup.picture = [this] { FScopeLock Hold(&PictureLock); return Picture; };
 	Game = std::make_unique<rvui::GameLoop>(std::move(Setup));

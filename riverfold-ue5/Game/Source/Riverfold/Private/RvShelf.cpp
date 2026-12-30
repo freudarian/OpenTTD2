@@ -21,17 +21,22 @@ namespace
 
 	FString Words(const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); }
 
-	rvui::ShelfPlaces Places()
+	/** The folder where the player puts add-ons. */
+	FString OwnFolder()
 	{
-		auto Path = [](const FString& Folder) { return std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)); };
 		/* The folder AddOns stands beside the program, as MP3 does. In the editor it is the one of the project. With -RvAddOns= a test names another. */
 		FString Own = FPaths::RootDir() / TEXT("AddOns");
 #if WITH_EDITOR
 		Own = FPaths::ProjectDir() / TEXT("..") / TEXT("AddOns");
 #endif
 		FParse::Value(FCommandLine::Get(), TEXT("RvAddOns="), Own);
+		return Own;
+	}
+	rvui::ShelfPlaces Places()
+	{
+		auto Path = [](const FString& Folder) { return std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)); };
 		rvui::ShelfPlaces Out;
-		Out.addons = {Path(Own), Path(FPaths::ProjectSavedDir() / TEXT("AddOns"))}; // The second one is for where Windows lets nobody write beside the program.
+		Out.addons = {Path(OwnFolder()), Path(FPaths::ProjectSavedDir() / TEXT("AddOns"))}; // The second one is for where Windows lets nobody write beside the program.
 		Out.languages = Path(FPaths::ProjectContentDir() / TEXT("Languages"));
 		Out.lists = Path(FPaths::ProjectSavedDir() / TEXT("AddOnLists"));
 		return Out;
@@ -45,6 +50,8 @@ namespace
 }
 
 /* ---------------------------------------------------------------- The shelf */
+
+FString RvAddOnFolder() { return OwnFolder(); }
 
 /** Reads the folders again, because the player may have put something there while the game runs. The settings for the next game stay. */
 void RvReadShelf()
@@ -115,7 +122,7 @@ static FString Bare(const FString& Text)
 	Out.ReplaceInline(SAID, TEXT(""));
 	return Out;
 }
-void ARvHud::DrawText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font, float Scale) { AHUD::DrawText(Bare(Text), Colour, X, Y, Font, Scale); }
+void ARvHud::WriteText(const FString& Text, const FLinearColor& Colour, float X, float Y, UFont* Font, float Scale) { AHUD::DrawText(Bare(Text), Colour, X, Y, Font, Scale); }
 void ARvHud::GetTextSize(const FString& Text, float& Wide, float& High, UFont* Font, float Scale) const { AHUD::GetTextSize(Bare(Text), Wide, High, Font, Scale); }
 
 /* ---------------------------------------------------------------- Add-ons */

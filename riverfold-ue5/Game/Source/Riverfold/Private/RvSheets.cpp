@@ -9,6 +9,9 @@
 #include "rvui/style.h"
 #include "ImageUtils.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/Paths.h"
 
 /* The colours of these windows, all here, so that they are easy to change. */
 namespace
@@ -289,7 +292,7 @@ bool ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		{
 			rvui::Ask Next = *Act.go;
 			if (Act.about_new) Next.about = Made;
-			if (Next.window == rvui::Window::Map) { ShowMap(true, &Next); return; } // Beside this window, which stays.
+			if (Next.window == rvui::Window::Map) { ShowMap(true, &Next); return bOk; } // Beside this window, which stays.
 			const int32 From = PaneOf(Slot);
 			OpenUi(Next, From < 0 ? -2 : From, bInPlace); // -2: from a window that is gone, so the tools of the game stay as they are.
 		}
@@ -489,7 +492,7 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S)
 		float Tx = Q.X + 4 * S;
 		if (const int32 Picture = IconNumber(M.icon); Picture >= 0) { Icon(Picture, Q.X - 13 * S, Q.Y - 30 * S, 26 * S); Tx = Q.X + 16 * S; }
 		else if (M.shape == rvui::Mark::Shape::Spot) DrawRect(Is, Q.X - 4 * S, Q.Y - 4 * S, 8 * S, 8 * S);
-		if (!M.text.empty()) { const FString Text = Said(M.text); float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, 0.9f * S); DrawRect(UiBack, Tx - 3 * S, Q.Y - 28 * S, Tw + 6 * S, Th + 4 * S); DrawText(Text, Is, Tx, Q.Y - 26 * S, Font, 0.9f * S); }
+		if (!M.text.empty()) { const FString Text = Said(M.text); float Tw = 0, Th = 0; GetTextSize(Text, Tw, Th, Font, 0.9f * S); DrawRect(UiBack, Tx - 3 * S, Q.Y - 28 * S, Tw + 6 * S, Th + 4 * S); WriteText(Text, Is, Tx, Q.Y - 26 * S, Font, 0.9f * S); }
 	}
 }
 
@@ -530,7 +533,7 @@ void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
 	const float Bw = Wide + 20 * S, Bh = Lines.Num() * 21 * S + 12 * S;
 	const float Bx = FMath::Min(Mx + 26 * S, Canvas->ClipX - Bw - 6 * S), By = FMath::Min(My + 26 * S, Canvas->ClipY - Bh - 110 * S);
 	DrawRect(UiBack, Bx, By, Bw, Bh);
-	for (int32 i = 0; i < Lines.Num(); i++) DrawText(Lines[i].Key, Lines[i].Value, Bx + 10 * S, By + 7 * S + i * 21 * S, Font, 0.95f * S);
+	for (int32 i = 0; i < Lines.Num(); i++) WriteText(Lines[i].Key, Lines[i].Value, Bx + 10 * S, By + 7 * S + i * 21 * S, Font, 0.95f * S);
 }
 
 /** All open windows, the oldest first, and the question that waits for a click on the map. */
@@ -568,10 +571,10 @@ void ARvHud::DrawUi(ARvPlayer& P, float S)
 	DrawRect(UiBack.CopyWithNewOpacity(0.95f), Bx0, By0, Bw, Bh);
 	DrawRect(UiGold, Bx0, By0, Bw, 2 * S);
 	P.Buttons.Add({FBox2D(FVector2D(Bx0, By0), FVector2D(Bx0 + Bw, By0 + Bh)), ERvAct::Ui, -1000000 - RV_PANES});
-	DrawText(Question, UiGold, Bx0 + 14 * S, By0 + 12 * S, Font, 1.05f * S);
+	WriteText(Question, UiGold, Bx0 + 14 * S, By0 + 12 * S, Font, 1.05f * S);
 	float Cx = Bx0 + Bw - 110 * S;
 	Button(P, TEXT("Cancel"), Cx, By0 + 9 * S, S, ERvAct::UiGive, -1, false, true);
-	if (Count) DrawText(TEXT("Click on the map, or choose:"), UiDim, Bx0 + 14 * S, By0 + 42 * S, Font, 0.9f * S);
+	if (Count) WriteText(TEXT("Click on the map, or choose:"), UiDim, Bx0 + 14 * S, By0 + 42 * S, Font, 0.9f * S);
 	for (int32 i = 0; i < Count; i++)
 	{
 		const rvui::Option& O = In.options[i];
@@ -638,7 +641,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		if (B.key.empty() || B.key.size() > 3) return;
 		const FString Key = RvAsIs(Words(B.key));
 		DrawRect(UiBack.CopyWithNewOpacity(0.75f), Kx, Ky, Wide(Key, 0.7f) + 5 * S, 13 * S);
-		DrawText(Key, UiInk, Kx + 2.5f * S, Ky, Font, 0.7f * S);
+		WriteText(Key, UiInk, Kx + 2.5f * S, Ky, Font, 0.7f * S);
 	};
 	/* One button, of any shape. */
 	auto Press = [&](const rvui::Button& B, float& Bx, float By, bool bInRow = false) {
@@ -665,10 +668,10 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			else if (Picture >= 0) Icon(Picture, Bx + 4 * S + (Pw - 64 * S) / 2, By + 16 * S, 64 * S, B.enabled ? 1 : 0.35f);
 			FString Name = Label;
 			while (Name.Len() > 3 && Wide(Name, 0.85f) > Pw) Name = Name.LeftChop(4) + TEXT("...");
-			DrawText(Name, B.enabled ? UiInk : UiDim, Bx + 4 * S + (Pw - Wide(Name, 0.85f)) / 2, By + Ph + 7 * S, Font, 0.85f * S);
+			WriteText(Name, B.enabled ? UiInk : UiDim, Bx + 4 * S + (Pw - Wide(Name, 0.85f)) / 2, By + Ph + 7 * S, Font, 0.85f * S);
 			if (*B.badge) if (UTexture2D* Sign = BadgePicture(IconNumber(B.icon), B.badge)) DrawTexture(Sign, Bx + Pw - 30 * S, By + 6 * S, 32 * S, 32 * S, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
 			/* What cannot be built yet, or no more, shows its year. The words are in the tip. */
-			if (const FString Year = B.enabled ? FString() : YearIn(B.why); !Year.IsEmpty()) { DrawRect(UiBack.CopyWithNewOpacity(0.8f), Bx + 4 * S + (Pw - 60 * S) / 2, By + 38 * S, 60 * S, 26 * S); DrawText(Year, UiGold, Bx + 4 * S + (Pw - Wide(Year)) / 2, By + 42 * S, Font, S); }
+			if (const FString Year = B.enabled ? FString() : YearIn(B.why); !Year.IsEmpty()) { DrawRect(UiBack.CopyWithNewOpacity(0.8f), Bx + 4 * S + (Pw - 60 * S) / 2, By + 38 * S, 60 * S, 26 * S); WriteText(Year, UiGold, Bx + 4 * S + (Pw - Wide(Year)) / 2, By + 42 * S, Font, S); }
 			KeyFor(B, Bx + 6 * S, By + 6 * S);
 			if (bOver && !Tip.IsEmpty()) TipFor(Tip);
 			if (bFree && B.enabled) P.Buttons.Add({Box, ERvAct::Ui, Value});
@@ -693,7 +696,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	};
 	auto Head = [&](const rvui::Part& Part) {
 		if (Part.title.empty() && (Part.kind == rvui::Part::Kind::Buttons || Part.buttons.empty())) return;
-		DrawText(Words(Part.title), UiGold, X, Y, Font, 1.05f * S);
+		WriteText(Words(Part.title), UiGold, X, Y, Font, 1.05f * S);
 		if (Part.kind != rvui::Part::Kind::Buttons && !Part.buttons.empty()) { float Bx = X + Wide(Words(Part.title), 1.05f) + 16 * S; for (const rvui::Button& B : Part.buttons) Press(B, Bx, Y - 4 * S); }
 		Y += 26 * S;
 	};
@@ -707,7 +710,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		FString Text = Said(C.text);
 		while (Text.Len() > 3 && Wide(Text, Size) > Room - (Tx - Cx) - 6 * S) Text = Text.LeftChop(4) + TEXT("...");
 		const float At = bRight ? Cx + Room - 10 * S - Wide(Text, Size) : Tx;
-		DrawText(Text, Colour(C.tone, C.company), At, Cy + 3 * S, Font, Size * S);
+		WriteText(Text, Colour(C.tone, C.company), At, Cy + 3 * S, Font, Size * S);
 		if (!C.tip.empty() && FBox2D(FVector2D(Cx, Cy), FVector2D(Cx + Room, Cy + Line)).IsInside(Seen)) TipFor(Words(C.tip));
 	};
 
@@ -715,7 +718,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	{
 		float Tx = X;
 		if (const int32 Picture = IconNumber(Sheet.icon); Picture >= 0) { Icon(Picture, Tx, Y - 3 * S, 24 * S); Tx += 30 * S; }
-		DrawText(Words(Sheet.title), UiGold, Tx, Y, Font, 1.25f * S);
+		WriteText(Words(Sheet.title), UiGold, Tx, Y, Font, 1.25f * S);
 		float A = Left + W - 32 * S;
 		const int32 Before = P.Buttons.Num();
 		Button(P, TEXT("x"), A, Top + 7 * S, S, ERvAct::Ui, Keep([] { rvui::Act Shut; Shut.close = true; return Shut; }()), false, true);
@@ -749,7 +752,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 					const bool bPlain = C.icon[0] == 0 && C.colour < 0 && C.share < 0 && !C.face;
 					const TArray<FString> Lines = bPlain ? Wrap(Words(C.text), Right - X, Font, S) : TArray<FString>();
 					if (Lines.Num() < 2) { Put(C, X, Y, Right - X, false); Y += 21 * S; continue; }
-					for (const FString& Text : Lines) { DrawText(Text, Colour(C.tone, C.company), X, Y + 3 * S, Font, S); Y += 21 * S; }
+					for (const FString& Text : Lines) { WriteText(Text, Colour(C.tone, C.company), X, Y + 3 * S, Font, S); Y += 21 * S; }
 				}
 				break;
 			case rvui::Part::Kind::Facts:
@@ -814,7 +817,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 					const FBox2D Box(FVector2D(Cx, Y), FVector2D(Cx + Widths[c], Y + Line));
 					const bool bOver = bFree && C.act && Box.IsInside(Seen);
 					if (bOver) DrawRect(UiOver, Cx, Y, Widths[c] - 2 * S, Line);
-					DrawText(Title, C.sorted ? UiGold : UiDim, C.right ? Cx + Widths[c] - 10 * S - Wide(Title) : Cx + 2 * S, Y + 3 * S, Font, S);
+					WriteText(Title, C.sorted ? UiGold : UiDim, C.right ? Cx + Widths[c] - 10 * S - Wide(Title) : Cx + 2 * S, Y + 3 * S, Font, S);
 					if (bOver && !C.tip.empty()) TipFor(Words(C.tip));
 					if (bFree && C.act) P.Buttons.Add({Box, ERvAct::Ui, Keep(*C.act)});
 					Cx += Widths[c];
@@ -823,7 +826,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 				/* As many rows as fit: the library gets that number with the next question. */
 				const int32 Fits = FMath::Clamp(FMath::FloorToInt((Floor - Y - 30 * S) / Line), 4, 40);
 				if (Fits != Pane.Ask.count) { Pane.Ask.count = Fits; P.SendUi(Index); }
-				if (Part.rows.empty()) { DrawText(Words(Part.empty), UiDim, X, Y + 3 * S, Font, S); Y += Line; }
+				if (Part.rows.empty()) { WriteText(Words(Part.empty), UiDim, X, Y + 3 * S, Font, S); Y += Line; }
 				int32 Shown = 0;
 				for (const rvui::Row& R : Part.rows)
 				{
@@ -848,7 +851,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 				}
 				if (Part.total > int32(Part.rows.size()) || Part.from > 0)
 				{
-					DrawText(FString::Printf(TEXT("%d to %d of %d   (turn the wheel for more)"), Part.from + 1, Part.from + FMath::Min(Fits, int32(Part.rows.size())), Part.total), UiDim, X, Y + 4 * S, Font, 0.9f * S);
+					WriteText(FString::Printf(TEXT("%d to %d of %d   (turn the wheel for more)"), Part.from + 1, Part.from + FMath::Min(Fits, int32(Part.rows.size())), Part.total), UiDim, X, Y + 4 * S, Font, 0.9f * S);
 					Y += 22 * S;
 				}
 				Y += 8 * S;
@@ -901,7 +904,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 						else if (i > 0 && L.values[i - 1] == L.values[i - 1]) Canvas->K2_DrawLine(FVector2D(X + Gw * (i - 0.5f) / N, Y + Gh - Gh * float((L.values[i - 1] - Low) / (Top2 - Low))), FVector2D(Px, Py), 2 * S, Is);
 					}
 					DrawRect(Is, X + Gw + 12 * S, Y + (4 + Number * 20) * S, 10 * S, 10 * S);
-					DrawText(Words(L.name), UiInk, X + Gw + 28 * S, Y + Number * 20 * S, Font, 0.9f * S);
+					WriteText(Words(L.name), UiInk, X + Gw + 28 * S, Y + Number * 20 * S, Font, 0.9f * S);
 					Number++;
 				}
 				Y += Gh + 10 * S;
@@ -934,7 +937,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 	DrawRect(UiBack.CopyWithNewOpacity(0.97f), Ax, Ay, Aw, Ah);
 	DrawRect(UiGold, Ax, Ay, Aw, 2 * S);
 	const FString Question = In.question.empty() ? Words(P.UiAsked.tip) : Words(In.question);
-	DrawText(Question, UiGold, Ax + 14 * S, Ay + 12 * S, Font, 1.05f * S);
+	WriteText(Question, UiGold, Ax + 14 * S, Ay + 12 * S, Font, 1.05f * S);
 	float Bx = Ax + 14 * S;
 	const float By = Ay + Ah - 36 * S;
 	switch (In.need)
@@ -955,7 +958,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			break;
 		case rvui::Need::Text:
 			DrawRect(UiRow, Ax + 14 * S, Ay + 44 * S, Aw - 28 * S, 28 * S);
-			DrawText(RvAsIs(P.UiTyped + (FMath::Fmod(FPlatformTime::Seconds(), 1.0) < 0.5 ? TEXT("|") : TEXT(" "))), UiInk, Ax + 22 * S, Ay + 49 * S, Font, S);
+			WriteText(RvAsIs(P.UiTyped + (FMath::Fmod(FPlatformTime::Seconds(), 1.0) < 0.5 ? TEXT("|") : TEXT(" "))), UiInk, Ax + 22 * S, Ay + 49 * S, Font, S);
 			Button(P, TEXT("Ready (Enter)"), Bx, By, S, ERvAct::UiGive, -2, false, true);
 			Button(P, TEXT("Cancel (Esc)"), Bx, By, S, ERvAct::UiGive, -1, false, true);
 			break;
@@ -964,7 +967,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			float Nx = Ax + 14 * S;
 			Button(P, TEXT("-"), Nx, Ay + 46 * S, S, ERvAct::UiGive, -3, false, P.UiNumber > In.least);
 			const FString Shown = Words(rvui::TextOf(In, P.UiNumber));
-			DrawText(Shown, UiInk, Nx + 6 * S, Ay + 50 * S, Font, 1.1f * S);
+			WriteText(Shown, UiInk, Nx + 6 * S, Ay + 50 * S, Font, 1.1f * S);
 			Nx += Wide(Shown, 1.1f) + 20 * S;
 			Button(P, TEXT("+"), Nx, Ay + 46 * S, S, ERvAct::UiGive, -4, false, P.UiNumber < In.most);
 			Button(P, TEXT("Ready"), Bx, By, S, ERvAct::UiGive, -2, false, true);
@@ -972,7 +975,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			break;
 		}
 		case rvui::Need::Key:
-			DrawText(TEXT("Press the key, alone or with Ctrl, Shift or Alt"), UiDim, Ax + 14 * S, Ay + 46 * S, Font, S);
+			WriteText(TEXT("Press the key, alone or with Ctrl, Shift or Alt"), UiDim, Ax + 14 * S, Ay + 46 * S, Font, S);
 			Button(P, TEXT("Cancel (Esc)"), Bx, By, S, ERvAct::UiGive, -1, false, true);
 			break;
 		case rvui::Need::Sure:
@@ -980,7 +983,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 			Button(P, TEXT("No"), Bx, By, S, ERvAct::UiGive, -1, false, true);
 			break;
 		default:
-			DrawText(TEXT("Clicking on the map for this comes in a later version."), UiDim, Ax + 14 * S, Ay + 46 * S, Font, S);
+			WriteText(TEXT("Clicking on the map for this comes in a later version."), UiDim, Ax + 14 * S, Ay + 46 * S, Font, S);
 			Button(P, TEXT("Cancel"), Bx, By, S, ERvAct::UiGive, -1, false, true);
 			break;
 	}

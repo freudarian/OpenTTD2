@@ -85,7 +85,7 @@ void ARvHud::DrawFloats(const ARvPlayer& P, float S)
 		const FString Text = TipWords(Each.Amount.text);
 		float Tw = 0, Th = 0;
 		GetTextSize(Text, Tw, Th, Font, 1.1f * S);
-		DrawText(Text, FLinearColor(0, 0, 0, 0.7f * Alpha), Q.X - Tw / 2 + 1.5f * S, Y + 1.5f * S, Font, 1.1f * S);
-		DrawText(Text, TipGood.CopyWithNewOpacity(Alpha), Q.X - Tw / 2, Y, Font, 1.1f * S);
+		WriteText(Text, FLinearColor(0, 0, 0, 0.7f * Alpha), Q.X - Tw / 2 + 1.5f * S, Y + 1.5f * S, Font, 1.1f * S);
+		WriteText(Text, TipGood.CopyWithNewOpacity(Alpha), Q.X - Tw / 2, Y, Font, 1.1f * S);
 	}
 }

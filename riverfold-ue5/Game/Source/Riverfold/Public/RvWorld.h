@@ -1,6 +1,7 @@
 // Shows the region: land in many levels of detail, roads, the railway, plants and houses.
 #pragma once
 #include "CoreMinimal.h"
+#include "HAL/PlatformProcess.h"
 #include "GameFramework/Actor.h"
 #include "RvHomes.h"
 #include "RvLines.h"

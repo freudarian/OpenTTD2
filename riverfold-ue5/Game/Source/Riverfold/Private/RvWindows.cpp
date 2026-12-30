@@ -7,6 +7,9 @@
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "UnrealClient.h"
 #include "rv/tuning.h"
 #include "rvui/music.h"
@@ -18,7 +21,7 @@ using namespace rv;
 
 namespace
 {
-	const FLinearColor Back(0.02f, 0.03f, 0.03f, 0.86f), Ink(0.93f, 0.9f, 0.82f), Dim(0.93f, 0.9f, 0.82f, 0.65f), Gold(1, 0.68f, 0.25f), Bad(1, 0.3f, 0.2f), Well(0.45f, 0.85f, 0.4f);
+	const FLinearColor Back(0.02f, 0.03f, 0.03f, 0.86f), Ink(0.93f, 0.9f, 0.82f), Dim(0.93f, 0.9f, 0.82f, 0.65f), Gold(1, 0.68f, 0.25f);
 	FString Str(const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); }
 	FString Cash(int64 Cents) { return Cents < 0 ? TEXT("- $ ") + Str(MoneyText(-Cents)) : TEXT("$ ") + Str(MoneyText(Cents)); }
 	FString Count(int32 N) { return FString::FormatAsNumber(N); }
@@ -249,7 +252,7 @@ void ARvHud::DrawMenu(ARvPlayer& P, float S)
 		const float Mw = 360 * S, Mh = 428 * S, Mx = (Canvas->ClipX - Mw) / 2, My = (Canvas->ClipY - Mh) / 2;
 		DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 		DrawRect(Back, Mx, My, Mw, Mh);
-		DrawText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
+		WriteText(TEXT("Riverfold"), Gold, Mx + 28 * S, My + 22 * S, GEngine->GetMediumFont(), 2.6f * S);
 		const rvui::GameLoop::Menu& Can = P.World->Evening->Now.Offers;
 		struct FLine { FString Text; int32 Value; bool bCan; };
 		FString Last = Str(Can.newest).Left(26);
@@ -309,7 +312,7 @@ void ARvHud::DrawNames(ARvPlayer& P, float S)
 		for (const FBox2D& B : Taken) if (B.Intersect(Box)) return;
 		Taken.Add(Box);
 		DrawRect(FLinearColor(0.02f, 0.03f, 0.03f, 0.5f), Box.Min.X, Box.Min.Y, Box.GetSize().X, Box.GetSize().Y);
-		DrawText(Text, Colour, Q.X - W / 2, Q.Y - H / 2, Font, Size);
+		WriteText(Text, Colour, Q.X - W / 2, Q.Y - H / 2, Font, Size);
 		if (P.Tool == RvLook) P.Buttons.Add({Box, Act, int32(Id)});
 	};
 	/* The largest towns first: a smaller one gives way. */
@@ -326,7 +329,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 	UFont* Font = GEngine->GetMediumFont();
 	const float W = 640 * S, Left = 14 * S, X = Left + 14 * S, Top = 52 * S;
 	float Y = Top + 9 * S;
-	auto Say = [&](const FString& T, const FLinearColor& C, float Dx = 0, float Size = 1) { DrawText(T, C, X + Dx * S, Y, Font, Size * S); };
+	auto Say = [&](const FString& T, const FLinearColor& C, float Dx = 0, float Size = 1) { WriteText(T, C, X + Dx * S, Y, Font, Size * S); };
 	auto Open = [&](const FString& Title, float High) {
 		P.Window = FBox2D(FVector2D(Left, Top), FVector2D(Left + W, Top + High * S));
 		DrawRect(Back, Left, Top, W, High * S);
@@ -351,7 +354,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 				Say(Title, Ink);
 				float Bx = X + 110 * S;
 				Button(P, TEXT("-"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | FMath::Max(0, Now - Step), false, true);
-				DrawText(Shown, Gold, Bx + 6 * S, Y, Font, S);
+				WriteText(Shown, Gold, Bx + 6 * S, Y, Font, S);
 				Bx += 60 * S;
 				Button(P, TEXT("+"), Bx, Y - 3 * S, S, ERvAct::NewSet, Field << 20 | (Now + Step), false, true);
 				Y += 30 * S;
@@ -377,7 +380,7 @@ void ARvHud::DrawSheet(ARvPlayer& P, float S)
 			Y += 40 * S;
 			float Sx = X;
 			Button(P, TEXT("Start"), Sx, Y, S * 1.25f, ERvAct::NewStart, 0, true, true);
-			DrawText(P.Fresh.Size >= 32 ? TEXT("A large world takes a while to make.") : TEXT(""), Dim, Sx + 10 * S, Y + 6 * S, Font, 0.9f * S);
+			WriteText(P.Fresh.Size >= 32 ? TEXT("A large world takes a while to make.") : TEXT(""), Dim, Sx + 10 * S, Y + 6 * S, Font, 0.9f * S);
 			break;
 		}
 		case RvGame:
@@ -463,7 +466,7 @@ void ARvHud::DrawPaper(ARvPlayer& P, float S)
 	const TArray<FString> Head = Wrap(RvOwn(Str(P.Paper->headline)), W - 40 * S, Font, 1.6f * S), Lines = Wrap(RvOwn(Str(P.Paper->text)), W - 40 * S, Font, 1.05f * S);
 	const float High = (128 + Head.Num() * 31 + Lines.Num() * 22) * S;
 	float Y = Canvas->ClipY - 130 * S - High;
-	auto Middle = [&](const FString& T, float Size) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); DrawText(T, Print, X + (W - Tw) / 2, Y, Font, Size * S); };
+	auto Middle = [&](const FString& T, float Size) { float Tw = 0, Th = 0; GetTextSize(T, Tw, Th, Font, Size * S); WriteText(T, Print, X + (W - Tw) / 2, Y, Font, Size * S); };
 	const FBox2D Page(FVector2D(X, Y), FVector2D(X + W, Y + High));
 	DrawRect(FLinearColor(0, 0, 0, 0.4f), X + 5 * S, Y + 5 * S, W, High);
 	DrawRect(FLinearColor(0.80f, 0.75f, 0.62f), X, Y, W, High);
@@ -477,7 +480,7 @@ void ARvHud::DrawPaper(ARvPlayer& P, float S)
 	DrawRect(Print, X + 16 * S, Y, W - 32 * S, 1 * S);
 	Y += 10 * S;
 	for (const FString& L : Head) { Middle(L, 1.6f); Y += 31 * S; }
-	for (const FString& L : Lines) { DrawText(L, Print, X + 20 * S, Y, Font, 1.05f * S); Y += 22 * S; }
+	for (const FString& L : Lines) { WriteText(L, Print, X + 20 * S, Y, Font, 1.05f * S); Y += 22 * S; }
 	Y += 9 * S;
 	float Bx = X + 20 * S;
 	if (P.Paper->has_place) Button(P, TEXT("Show"), Bx, Y, S, ERvAct::PagePlace, 0, true, true);
@@ -622,7 +625,7 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 			float Tw = 0, Th = 0;
 			GetTextSize(P.SongShown, Tw, Th, Font, 0.95f * S);
 			DrawRect(Back, X - Tw - 22 * S, Y - 4 * S, Tw + 18 * S, 42 * S);
-			DrawText(P.SongShown, Ink, X - Tw - 13 * S, Y + 8 * S, Font, 0.95f * S);
+			WriteText(P.SongShown, Ink, X - Tw - 13 * S, Y + 8 * S, Font, 0.95f * S);
 		}
 		DrawRect(Back, X - 4 * S, Y - 4 * S, 42 * S, 42 * S);
 		IconButton(P, int32(T.mute || !T.music ? art::Icon::Mute : art::Icon::Music), bPlays ? TEXT("Music: ") + Name : FString(TEXT("Music")), X, Y, S, ERvAct::Music, 7, false, true);
@@ -637,19 +640,19 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	auto Clock = [](int32 Seconds) { return FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60); };
 	FString Title = bPlays ? Name : !T.music ? FString(TEXT("The music is off")) : T.paused ? FString(TEXT("Paused")) : FString(TEXT("The next song comes soon"));
 	{ float Tw = 0, Th = 0; GetTextSize(Title, Tw, Th, Font, 1.15f * S); while (Title.Len() > 6 && Tw > W - 86 * S) { Title = Title.LeftChop(4) + TEXT("..."); GetTextSize(Title, Tw, Th, Font, 1.15f * S); } }
-	DrawText(Title, Gold, X0 + 42 * S, Y0 + 9 * S, Font, 1.15f * S);
+	WriteText(Title, Gold, X0 + 42 * S, Y0 + 9 * S, Font, 1.15f * S);
 	if (bPlays)
 	{
 		const double Whole = FMath::Max(1.0, Own ? Own->seconds : All[T.song].seconds);
 		const FString Time = Clock(T.second) + TEXT(" / ") + Clock(FMath::RoundToInt(Whole));
 		float Tw = 0, Th = 0;
 		GetTextSize(Time, Tw, Th, Font, 0.9f * S);
-		DrawText(Artist.Left(34), Ink, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
-		DrawText(Time, Dim, X0 + W - 12 * S - Tw, Y0 + 35 * S, Font, 0.9f * S);
+		WriteText(Artist.Left(34), Ink, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
+		WriteText(Time, Dim, X0 + W - 12 * S - Tw, Y0 + 35 * S, Font, 0.9f * S);
 		DrawRect(Dim * 0.45f, X0 + 12 * S, Y0 + 62 * S, W - 24 * S, 3 * S);
 		DrawRect(Gold, X0 + 12 * S, Y0 + 62 * S, (W - 24 * S) * FMath::Clamp(float(T.second / Whole), 0.f, 1.f), 3 * S);
 	}
-	else DrawText(!T.music ? TEXT("Play turns it on") : TEXT("The land is heard for a moment"), Dim, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
+	else WriteText(!T.music ? TEXT("Play turns it on") : TEXT("The land is heard for a moment"), Dim, X0 + 42 * S, Y0 + 35 * S, Font, 0.9f * S);
 	float X = X0 + W - 36 * S;
 	IconButton(P, int32(art::Icon::Close), TEXT("Close the player. The music goes on"), X, Y0 + 6 * S, S, ERvAct::Music, 7, false, true, 27);
 	X = X0 + 12 * S;
@@ -673,5 +676,5 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	Button(P, TEXT("Folder"), X, Y2, S, ERvAct::Music, 9, false, true);
 	const FString Help = Mine ? (T.mine && T.mine->bad ? FString::Printf(TEXT("%d of your files cannot be played"), T.mine->bad) : FString(TEXT("Your own songs come from the folder MP3")))
 		: T.mine && !T.mine->looked ? FString(TEXT("Looking in the folder MP3...")) : FString(TEXT("Copy MP3 files into the folder MP3 beside the game"));
-	DrawText(Help, Dim, X0 + 12 * S, Y0 + 149 * S, Font, 0.85f * S);
+	WriteText(Help, Dim, X0 + 12 * S, Y0 + 149 * S, Font, 0.85f * S);
 }
