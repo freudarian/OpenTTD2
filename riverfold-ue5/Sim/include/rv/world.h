@@ -342,9 +342,13 @@ private:
 	double CatchAt(const Rival &r, Vec2 p) const;
 	bool FindIdea(Rival &r, std::vector<RivalIdea> *all = nullptr); ///< All: puts down everything that it could build, and chooses nothing.
 	std::vector<Vec2> StopsIn(const Rival &r, const TownData &t, Vec2 other, double least, double farthest) const;
-	bool BesideWorks(const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const;
+	bool BesideWorks(const Rival &r, const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const;
 	bool GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) const;
-	bool PlatformAt(const Rival &r, const Party &party, Vec2 way, uint32_t turn, bool first, Vec2 &out, double &z, double &slope) const;
+	double PeopleNear(Vec2 p) const;
+	double HardWay(Vec2 a, Vec2 b) const;
+	double RailUnits(const Rival &r, const RivalLine &l) const;
+	int64_t RailWorth(const Rival &r, const RivalLine &l) const; ///< The highest price that is wise for it.
+	bool PlatformAt(const Rival &r, const Party &party, Vec2 &way, uint32_t turn, bool first, Vec2 &out, double &z, double &slope) const;
 	StationDraft PlatformDraft(Vec2 a, Vec2 way) const;
 	template <class T> Result Tell(const Rival &r, RivalLine::Kind kind, T &&what);
 	const Unit *UnitOf(const Rival &r, RivalLine::Kind kind, uint32_t id) const;
@@ -360,6 +364,7 @@ private:
 	Result YardFor(const Rival &r, const RivalLine &line, uint32_t turn, Vec2 &at, bool look = false);
 	Draft SpurDraft(Vec2 a, Vec2 way) const;
 	bool Prepare(Rival &r);
+	std::vector<RoadSpot> SpotsOnRoad(const Rival &r, Vec2 p, double least, double most, bool shed, const Industry *works) const;
 	Result NearRoad(const Rival &r, Vec2 p, double least, double most, uint32_t turn, bool shed, Vec2 &at);
 	uint32_t BuyFor(const Rival &r, RivalLine &l);
 	void LookAfter(Rival &r, RivalLine &l);

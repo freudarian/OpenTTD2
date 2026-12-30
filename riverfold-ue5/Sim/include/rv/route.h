@@ -19,6 +19,8 @@ struct RouteWish {
 struct Route {
 	std::vector<Draft> drafts;       ///< From a to b. Give each one the end of the one before it as its a, see Result::end.
 	double length = 0;
+	double hard = 0;                 ///< Of that, so many metres seem to need a bridge or a tunnel. MakePlan() decides.
+	int64_t cost = 0;                ///< About, in cents and in the prices of the first year.
 	std::string problem;             ///< Why there is no way, for the player.
 };
 /** Around buildings, industries and stations, along the valleys, and over water where it is narrow. It looks at the land only: MakePlan() decides whether each part can be built. The same on every computer. Safe on any thread. */

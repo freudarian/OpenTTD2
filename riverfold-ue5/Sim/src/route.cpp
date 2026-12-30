@@ -19,16 +19,36 @@ public:
 		const double far = (this->wish.b - this->wish.a).Length();
 		if (far < this->rules.shortest * 2) { out.problem = "These places are too close to each other."; return out; }
 		/* The ends keep their direction for some metres. */
-		const double lead = std::min(track ? 150.0 : 40.0, far / 5);
+		const Vec2 across = (this->wish.b - this->wish.a).Unit();
+		/* More of them where the way must turn far. */
+		auto lead = [&](Vec2 way) {
+			const double cosine = std::clamp(way.Dot(across), -0.5, 1.0), turn = std::sqrt((1 - cosine) / (1 + cosine));
+			return std::min(track ? std::max(150.0, this->rules.radius * 1.3 * turn + 20) : 40.0, far / 5);
+		};
 		const bool leaves = this->wish.leave.Length() > 0.5, arrives = this->wish.arrive.Length() > 0.5;
-		const Vec2 a = leaves ? this->wish.a + this->wish.leave * lead : this->wish.a;
-		const Vec2 b = arrives ? this->wish.b - this->wish.arrive * lead : this->wish.b;
+		const Vec2 a = leaves ? this->wish.a + this->wish.leave * lead(this->wish.leave) : this->wish.a;
+		const Vec2 b = arrives ? this->wish.b - this->wish.arrive * lead(this->wish.arrive) : this->wish.b;
 		std::vector<Vec2> chain = this->Search(a, b);
 		if (chain.empty()) { out.problem = "There is no way between these places."; return out; }
 		chain = this->Pull(chain);
 		if (leaves) chain.insert(chain.begin(), this->wish.a);
 		if (arrives) chain.push_back(this->wish.b);
-		this->Lines(chain, out);
+		/* Where a bend has no room, a corner less often helps. The ends keep theirs. */
+		const size_t first = leaves ? 2 : 1, last = arrives ? 2 : 1;
+		for (int tries = 0; tries < 12; tries++) {
+			out = {};
+			const size_t tight = this->Lines(chain, out, 1);
+			if (!tight) {
+				/* A wide bend can meet a house that the corner went round. */
+				if (track && this->Meets(out)) { Route close; if (!this->Lines(chain, close, 0.6) && !this->Meets(close)) out = close; else { out = {}; out.problem = "There is no room for the bends."; } }
+				break;
+			}
+			double least = 1e17;
+			size_t away = 0;
+			for (size_t i = std::max(first, tight - 1); i <= tight + 1 && i + last < chain.size(); i++) if (const double price = this->Price(chain[i - 1], chain[i + 1]); price < least) { least = price; away = i; }
+			if (!away) break;
+			chain.erase(chain.begin() + long(away));
+		}
 		this->Heights(out);
 		return out;
 	}
@@ -46,7 +66,8 @@ private:
 	std::vector<Spot> spots;
 
 	Vec2 At(int x, int y) const { return {this->x0 + x * this->cell, this->y0 + y * this->cell}; }
-	Spot Look(Vec2 p) const
+	/** @param reach Metres from tracks of others, which cannot be crossed. */
+	Spot Look(Vec2 p, double reach = 22) const
 	{
 		Spot s;
 		s.z = this->land.Height(p.x, p.y);
@@ -57,21 +78,30 @@ private:
 		const bool ends = std::min((p - this->wish.a).Length(), (p - this->wish.b).Length()) < 60;
 		const double room = this->rules.flat + 4;
 		if (!ends && (this->around.InTheWay({p.x, p.y, s.z + 1}, room) || this->around.OnStation({p.x, p.y, s.z}, room) || this->around.ForeignLand(p, room))) { s.extra = 1000; return s; }
-		if (s.wet) s.extra += 5;
+		if (s.wet) s.extra += this->wish.kind == Kind::Track ? 10 : 5;
+		if (this->wish.kind == Kind::Track) for (uint32_t id : this->net.Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) {
+			const Edge &e = *this->net.GetEdge(id);
+			if (e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && NearestOf(e, p, false).distance < reach) { s.extra = 1000; return s; } // No crossing at the same height with those.
+		}
 		/* Beside something that is there already is not enough room, and it looks untidy. To cross it is no problem. */
-		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (NearestOf(*this->net.GetEdge(id), p, false).distance < 22) { s.extra += 2.5f; break; }
+		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (NearestOf(*this->net.GetEdge(id), p, false).distance < 22) {
+			s.extra += 2.5f;
+			break;
+		}
 		return s;
 	}
 	const Spot &Get(int x, int y)
 	{
 		Spot &s = this->spots[size_t(y * this->wide + x)];
-		if (s.extra < 0) s = this->Look(this->At(x, y));
+		if (s.extra < 0) s = this->Look(this->At(x, y), std::max(22.0, this->cell * 1.15)); // Its longest step must not jump over a track.
 		return s;
 	}
 	/** What a slope adds, for each metre. */
 	double Climb(double grade) const
 	{
 		const double part = std::abs(grade) / this->rules.grade;
+		/* For a track that is a deep cutting, a tunnel or a bridge, and those cost ten times as much. */
+		if (this->wish.kind == Kind::Track) return part <= 1 ? part * 0.8 : std::min(0.8 + (part - 1) * 6, 24.0);
 		return part <= 1 ? part * 0.8 : std::min(0.8 + (part - 1) * 3, 9.0);
 	}
 
@@ -143,6 +173,7 @@ private:
 		for (int i = 1; i <= parts; i++) {
 			const Spot now = this->Look(a + (b - a) * (double(i) / parts));
 			if (now.extra >= 1000 && i < parts) return 1e18;
+			if (this->wish.kind == Kind::Track && this->Look(a + (b - a) * ((i - 0.5) / parts)).extra >= 1000) return 1e18; // A house can stand between two of these places.
 			const double step = length / parts;
 			sum += step * (1 + this->Climb((now.z - last.z) / step) + 0.5 * (double(last.extra >= 1000 ? 0 : last.extra) + double(now.extra >= 1000 ? 0 : now.extra)));
 			last = now;
@@ -200,6 +231,9 @@ private:
 			out.drafts.back().b_up = int32_t(std::llround((this->wish.b_z - wish.ground.back()) * 1000));
 		}
 		const std::vector<double> z = Profile(wish);
+		for (size_t i = 0; i < z.size(); i++) out.hard += z[i] > wish.ground[i] + 9 || z[i] < wish.ground[i] - TUNNEL_DEPTH - 1 ? SPACING : 0;
+		if (this->wish.kind == Kind::Track) for (size_t i = 1; i < z.size(); i++) if (std::abs(z[i] - z[i - 1]) > this->rules.grade * SPACING * 1.05) { out = {}; out.problem = "It is too steep between these places."; return; }
+		out.cost = int64_t(out.length) * this->rules.price + int64_t(out.hard) * this->rules.bridge;
 		for (size_t i = 1; i < out.drafts.size(); i++) {
 			const size_t k = size_t(joints[i]);
 			const double up = std::clamp(z[k] - wish.ground[k], -30.0, 40.0);
@@ -224,10 +258,21 @@ private:
 		return d;
 	}
 
-	void Lines(std::vector<Vec2> chain, Route &out) const
+	/** Whether something stands on its line. */
+	bool Meets(const Route &out) const
+	{
+		for (const Draft &d : out.drafts) {
+			const Vec2 a{d.ax / 1000.0, d.ay / 1000.0}, b{d.bx / 1000.0, d.by / 1000.0};
+			const Path path = Path::Bend(a, Vec2{d.dx / 1000.0 - a.x, d.dy / 1000.0 - a.y}.Unit(), b);
+			for (double s = 10; s < path.length; s += 20) if (this->Look(path.At(s)).extra >= 1000) return true;
+		}
+		return false;
+	}
+	/** Gives the corner of the chain that has no room, or 0. It also takes corners out that are hardly there. @param wider Of the usual bends. */
+	size_t Lines(std::vector<Vec2> &chain, Route &out, double wider) const
 	{
 		const bool track = this->wish.kind == Kind::Track;
-		const double least = this->rules.radius * 1.15, usual = this->wish.radius > 0 ? this->wish.radius : track ? 420 : 130;
+		const double least = this->rules.radius * 1.15, usual = std::max(this->rules.radius * 1.15, wider * (this->wish.radius > 0 ? this->wish.radius : track ? 420 : 130));
 		const double keep = track ? 60 : this->rules.shortest + 6;
 		/* Corners that are hardly there, or too close together, only make it restless. */
 		for (size_t i = 1; i + 1 < chain.size();) {
@@ -242,14 +287,14 @@ private:
 			if (i + 1 < chain.size()) {
 				next = (chain[i + 1] - chain[i]).Unit();
 				const double cosine = std::clamp(way.Dot(next), -1.0, 1.0);
-				if (cosine < -0.75) { out.drafts.clear(); out.problem = "This way turns back too far."; return; }
+				if (cosine < -0.75) { out.drafts.clear(); out.problem = "This way turns back too far."; return i; }
 				/* The tangent of half the angle. */
 				const double tangent = std::sqrt((1 - cosine) / (1 + cosine));
 				if (tangent > 0.004) {
 					const double room = std::min((chain[i] - at).Length() - (i == 1 ? 0 : keep), (chain[i + 1] - chain[i]).Length() * (i + 2 == chain.size() ? 1.0 : 0.5) - keep);
 					/* Never very short: slopes need some length to change. */
 					cut = std::min(std::max(usual * tangent, track ? 55.0 : 15.0), room);
-					if (cut < least * tangent) { out.drafts.clear(); out.problem = "There is no room for the bends."; return; }
+					if (cut < least * tangent) { out.drafts.clear(); out.problem = "There is no room for the bends."; return i; }
 					/* A very short bend is no part of its own: the next line takes the small angle. */
 					if (2 * cut < keep) cut = std::min(keep * 0.55, room);
 				}
@@ -270,6 +315,7 @@ private:
 				at = end;
 			}
 		}
+		return 0;
 	}
 };
 

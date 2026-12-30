@@ -5,10 +5,11 @@ Companies that the computer runs (gameplay file 17). Files: `rival.h`, `rival_wo
 ## What they do
 
 - They give the same commands as a player, pay the same prices, and get the same refusals. They know nothing that a player cannot see.
-- Six characters (`Nature`): buses in towns, buses between towns, trucks, trains, ships, aircraft. Each one likes its own kind four times as much (ships and aircraft ten times, because few places allow them), but takes another good chance as well.
+- Six characters (`Nature`): buses in towns, buses between towns, trucks, trains, ships, aircraft. Each one likes its own kind four times as much (ships and aircraft ten times, trains sixteen times until it has a railway and then eight times, because few places allow them), but takes another good chance as well. Each plan of its own kind that found no place makes it a little less eager, so nobody looks for an airport in the hills for years with a full bank account.
 - When eight buses of one town line are not enough, the company lays rails in the same streets, builds a tram depot and buys trams with two cabs. They take over the stops, and the buses are sold (`RivalLine::Kind::Tram`).
+- Before it chooses a railway it looks how hilly the land between the places is (`HardWay`). In a town it takes the place for the platform where most people live and work within reach, and what it expects follows from the people beside the poorer of the two platforms. A railway may be dearer than another line, because more trains follow on the same track (`WiseFor`).
 - A railway line begins with one train. After a year that earned money, and when more wait than fit in the train, the company builds a passing loop of 400 m halfway and buys a second train. Two more loops follow at a quarter and three quarters of the way when the trains earn their price, so four trains are the most. Each track of a loop has a path signal for one direction only (`one_way`). So with one train more than there are loops (`RivalLine::loops`) they can never lock each other in.
-- An idea is judged by what it earns in a year, compared with what it costs. Under about 9 per cent they leave it. Somebody else on the same line makes it worth less. A line that takes products away from a factory that they supply is worth more, because a full factory stands still. When it already stands still, a line that takes its products away comes before nearly everything else, and may be dearer.
+- An idea is judged by what it earns in a year, compared with what it costs. Under about 9 per cent they leave it. A company with much debt, whose lines hardly pay for it, only takes what is cheap and sure (14 per cent). Somebody else on the same line makes it worth less. A line that takes products away from a factory that they supply is worth more, because a full factory stands still. When it already stands still, a line that takes its products away comes before nearly everything else, and may be dearer.
 - Then: find the places, find a way (`FindRoute`), plan every part, save or borrow, build one part each second or so, buy vehicles, and look after it. More vehicles where many wait and the present ones earn their price back.
 - When a plan fails halfway, they take away what they built. A line that loses money for three years is closed, with its stops, depot and track. Roads stay: they are of use to everybody. A line also closes when its industry is gone, or when it brought in nothing at all in two years.
 - When half of the vehicles of a line wait for months for a load, the one that waits longest is sold. So a line shrinks to what there is to carry.
@@ -23,7 +24,7 @@ A player can write the thoughts of a rival: which line it builds, what it buys a
 
 ## In the game
 
-- `World::StepRivals` runs in every step on every computer, so nothing about them goes over the line. One rival does one small thing every 20 steps at most.
+- `World::StepRivals` runs in every step on every computer, so nothing about them goes over the line. One rival does one small thing every 10 steps at most.
 - They cannot undo, and nobody can undo for them.
 - Settings: `Rivals` (the largest number), `RivalMonths` (before the first one, and between two of them), `RivalSkill` (0 to 2: how quick they are, how many lines they want, and how much luck decides), `RivalNature` (0: all kinds, or 1 to 6). Scenarios can choose them too.
 - `StartCompany{true}` starts one at once. Only for the host.
