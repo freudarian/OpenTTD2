@@ -95,60 +95,29 @@ struct FRvLampArm
 	double Kerb = 0;
 	FVector Place = FVector::ZeroVector, Back = FVector::ZeroVector; ///< Where the first one waits at the edge of the asphalt, and the direction to who waits.
 };
-/** For the windows. Made a few times in a second. */
+/** A vehicle of the player, only for the tests: see TakeInfos. */
 struct FRvTrainInfo
 {
 	uint32 Id = 0, Depot = 0;
-	FString Name, Status, WhyNot;
-	bool bStopped = true, bInDepot = true, bToDepot = false;
-	int32 Kmh = 0, Most = 0, Full = 0, Order = 0;
-	int64 Earned = 0, Cost = 0, Value = 0;
+	FString Name, Status;
+	bool bStopped = true, bInDepot = true;
+	bool bRoad = false, bShip = false, bPlane = false;
 	std::vector<rv::Order> Orders;
-	TArray<FString> OrderNames, Odd;
-	TArray<uint16> Models;
-	bool bShip = false, bPlane = false;
-	bool bRoad = false, bTram = false;    ///< A bus, a truck or a tram: Models has its one model.
 };
 struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0, Style = 1; ///< Style: rv::StationStyle.
-	 int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; TArray<FString> Lines; };
+	 int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; };
 struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
 
-struct FRvTownInfo
-{
-	uint32 Id = 0;
-	FString Name, State;
-	FVector2D Place = FVector2D::ZeroVector;
-	int32 People = 0, Homes = 0, Jobs = 0, Buildings = 0, Opinion = 0;
-	int32 Left = 0, LeftMail = 0, Mine = 0, MineMail = 0;  ///< Travellers and mail in the last month, and with this company.
-	TArray<int32> Past;                                    ///< People at the end of each month.
-};
-struct FRvWorksInfo
-{
-	uint32 Id = 0;
-	FString Name, Status, Change;
-	FVector2D Place = FVector2D::ZeroVector;
-	int32 Carried = 0;                                     ///< Per cent of its products in the last months.
-	TArray<FString> Takes, Makes;
-};
-struct FRvNewsLine { FString Date, Text; FVector2D Place = FVector2D::ZeroVector; bool bPlace = false; };
-
-/** Another company, for the window with all of them. */
+struct FRvTownInfo { uint32 Id = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; int32 People = 0; };
 /** What the player chooses for a new game. */
 struct FRvNewGame { int32 Seed = 1, Size = 16, Climate = 0, Relief = 1, Year = 1930, Rivals = 2, Skill = 1; bool bCreative = false; };
 
-struct FRvFirm { uint8 Id = 0; FString Name, Manager; int64 Value = 0; int32 Rating = 0; bool bComputer = false, bForSale = false, bLetIn = false, bShares = false; };
-
-/** Books, towns and industries, for their windows. Made every two seconds. */
+/** The towns for their names on the map, and what opens a window by itself. Made every two seconds. */
 struct FRvBooks
 {
 	TArray<FRvTownInfo> Towns;                             ///< The largest first.
-	TArray<FRvWorksInfo> Works;
-	TArray<FRvNewsLine> News;                              ///< The newest first.
-	TArray<TPair<int32, std::array<int64_t, rv::ROWS>>> Years; ///< This year first.
-	TArray<rv::Quarter> Quarters;
-	int64 MostLoan = 0;
-	TArray<FRvFirm> Firms;                                 ///< All other companies.
-	bool bBuyAny = false;                                  ///< Also companies that are not for sale can be bought.
+	uint32 StoryPage = 0;                                  ///< A page of the story that waits for this player. 0: none.
+	uint32 End = 0;                                        ///< The news that the game is over or that the last year has ended. 0: not yet.
 };
 
 /** What the picture and the windows need from one moment of the world. It never changes, so any thread can read it while the rules go on. */

@@ -1,4 +1,5 @@
 #include "RvWorld.h"
+#include "rvui/places.h"
 #include "Async/ParallelFor.h"
 #include "Tasks/Task.h"
 #include "Components/DirectionalLightComponent.h"
@@ -116,78 +117,31 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 {
 	auto Out = MakeShared<FRvInfos, ESPMode::ThreadSafe>();
 	auto Text = [](const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); };
-	const Railway& Rail = *W.Rail();
-	const rv::Place Here = W.Here();
-	/* The texts only look at the world. */
-	const Dispatch::Scene Scene{const_cast<Economy&>(*W.Money()), const_cast<Stations&>(*W.Stops()), Here};
-	for (const auto& [Id, T] : Rail.trains)
+	/* The windows of the library Ui look at the world themselves. The vehicles are only here for the tests, which tell what they do. */
+	static const bool bTests = FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr || FParse::Param(FCommandLine::Get(), TEXT("RvShots"));
+	if (bTests)
 	{
-		if (T.company != 1) continue;
-		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
-		I.Id = Id; I.Depot = T.depot; I.Name = Text(T.name); I.Status = Text(Rail.StatusOf(T, Scene)); I.WhyNot = Text(T.WhyNot());
-		I.bStopped = T.stopped; I.bInDepot = T.state == TrainState::InDepot; I.bToDepot = T.to_depot;
-		I.Kmh = FMath::RoundToInt32(T.speed * 3.6); I.Most = T.made.kmh; I.Full = Stations::FullOf(T.holds); I.Order = T.order;
-		I.Earned = T.earned; I.Cost = T.cost; I.Value = Rail.ValueOf(T);
-		for (const RailCar& C : T.cars) I.Models.Add(C.model);
-		const auto L = Rail.lists.find(T.list);
-		if (L == Rail.lists.end()) continue;
-		I.Orders = L->second.orders;
-		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Rail.NameOf(O, Scene)));
-		for (const std::string& O : Rail.OddOf(L->second, Scene)) I.Odd.Add(Text(O));
-	}
-	if (const Traffic* Road = W.Roads()) for (const auto& [Id, R] : Road->vehicles)
-	{
-		if (R.company != 1 || R.model >= RoadModels().size()) continue;
-		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
-		I.bRoad = true; I.bTram = R.Model().tram; I.Models.Add(R.model);
-		I.Id = Id; I.Depot = R.depot; I.Name = Text(R.name); I.Status = Text(Road->StatusOf(R, Scene));
-		I.bStopped = R.stopped; I.bInDepot = R.state == TrainState::InDepot; I.bToDepot = R.to_depot;
-		I.Kmh = FMath::RoundToInt32(R.speed * 3.6); I.Most = R.Model().kmh; I.Full = Stations::FullOf(R.holds); I.Order = R.order;
-		I.Earned = R.earned; I.Cost = R.cost; I.Value = Road->ValueOf(R);
-		const auto L = Road->lists.find(R.list);
-		if (L == Road->lists.end()) continue;
-		I.Orders = L->second.orders;
-		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Road->NameOf(O, Scene)));
-		for (const std::string& O : Road->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
-	}
-	if (const Ships* Fleet = W.Fleet()) for (const auto& [Id, S] : Fleet->ships)
-	{
-		if (S.company != 1 || S.model >= ShipModels().size()) continue;
-		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
-		I.bShip = true; I.Models.Add(S.model);
-		I.Id = Id; I.Depot = S.depot; I.Name = Text(S.name); I.Status = Text(Fleet->StatusOf(S, Scene));
-		I.bStopped = S.stopped; I.bInDepot = !Fleet->Afloat(S); I.bToDepot = S.to_depot;
-		I.Kmh = FMath::RoundToInt32(S.speed * 3.6); I.Most = S.Model().kmh; I.Full = Stations::FullOf(S.holds); I.Order = S.order;
-		I.Earned = S.earned; I.Cost = S.cost; I.Value = Fleet->ValueOf(S);
-		const auto L = Fleet->lists.find(S.list);
-		if (L == Fleet->lists.end()) continue;
-		I.Orders = L->second.orders;
-		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Fleet->NameOf(O, Scene)));
-		for (const std::string& O : Fleet->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
-	}
-	if (const Planes* Air = W.Air()) for (const auto& [Id, S] : Air->planes)
-	{
-		if (S.company != 1 || S.model >= PlaneModels().size()) continue;
-		FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
-		I.bPlane = true; I.Models.Add(S.model);
-		I.Id = Id; I.Depot = S.depot; I.Name = Text(S.name); I.Status = Text(Air->StatusOf(S, Scene));
-		I.bStopped = S.stopped; I.bInDepot = !Air->Out(S); I.bToDepot = S.to_depot;
-		I.Kmh = FMath::RoundToInt32(S.speed * 3.6); I.Most = WorldSpeed(S.Model().kmh, 3); I.Full = Stations::FullOf(S.holds); I.Order = S.order;
-		I.Earned = S.earned; I.Cost = S.cost; I.Value = Air->ValueOf(S);
-		const auto L = Air->lists.find(S.list);
-		if (L == Air->lists.end()) continue;
-		I.Orders = L->second.orders;
-		for (const Order& O : I.Orders) I.OrderNames.Add(Text(Air->NameOf(O, Scene)));
-		for (const std::string& O : Air->OddOf(L->second, Scene)) I.Odd.Add(Text(O));
+		const rv::Place Here = W.Here();
+		/* The texts only look at the world. */
+		const Dispatch::Scene Scene{const_cast<Economy&>(*W.Money()), const_cast<Stations&>(*W.Stops()), Here};
+		auto Add = [&](uint32 Id, const auto& Fleet, const auto& V, bool bInDepot, int32 Sort) {
+			if (V.company != 1) return;
+			FRvTrainInfo& I = Out->Trains.AddDefaulted_GetRef();
+			I.Id = Id; I.Depot = V.depot; I.Name = Text(V.name); I.Status = Text(Fleet.StatusOf(V, Scene));
+			I.bStopped = V.stopped; I.bInDepot = bInDepot;
+			I.bRoad = Sort == 1; I.bShip = Sort == 2; I.bPlane = Sort == 3;
+			if (const auto L = Fleet.lists.find(V.list); L != Fleet.lists.end()) I.Orders = L->second.orders;
+		};
+		for (const auto& [Id, T] : W.Rail()->trains) Add(Id, *W.Rail(), T, T.state == TrainState::InDepot, 0);
+		if (const Traffic* Road = W.Roads()) for (const auto& [Id, R] : Road->vehicles) Add(Id, *Road, R, R.state == TrainState::InDepot, 1);
+		if (const Ships* Fleet = W.Fleet()) for (const auto& [Id, S] : Fleet->ships) Add(Id, *Fleet, S, !Fleet->Afloat(S), 2);
+		if (const Planes* Air = W.Air()) for (const auto& [Id, S] : Air->planes) Add(Id, *Air, S, !Air->Out(S), 3);
 	}
 	for (const auto& [Id, S] : W.Stops()->all)
 	{
 		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
 		I.Waiting = S.waiting.Amount();
 		I.Id = Id; I.Company = S.company; I.Style = uint8(S.style); I.Name = Text(S.name); I.Place = FVector2D(S.label_x, S.label_y) / 1000;
-		for (const auto& [Kind, R] : S.rated)
-			I.Lines.Add(FString::Printf(TEXT("%s: %lld %s wait, rating %d%%"), UTF8_TO_TCHAR(SpecOf(Kind).name), int64(S.waiting.Amount(Kind)), UTF8_TO_TCHAR(SpecOf(Kind).unit), R.rating / 10));
-		if (S.rated.empty()) I.Lines.Add(TEXT("No train has stopped here yet"));
 	}
 	return Out;
 }
@@ -196,53 +150,11 @@ static TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> TakeBooks(const World& W)
 {
 	auto Out = MakeShared<FRvBooks, ESPMode::ThreadSafe>();
 	auto Text = [](const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); };
-	const Economy& E = *W.Money();
-	for (const auto& [Id, T] : W.Cities()->list)
-	{
-		FRvTownInfo& I = Out->Towns.AddDefaulted_GetRef();
-		I.Id = Id; I.Name = Text(T.name); I.Place = FVector2D(T.x, T.y) / 1000;
-		I.State = Text(W.Cities()->StateOf(T, *W.Map(), E.clock.day));
-		I.People = T.people; I.Homes = T.homes; I.Jobs = T.jobs; I.Buildings = T.buildings; I.Opinion = T.OpinionOf(1);
-		if (T.past.size()) { I.Left = T.past.back().left_people; I.LeftMail = T.past.back().left_mail; }
-		if (const auto S = T.served.find(1); S != T.served.end()) { I.Mine = S->second.people_month; I.MineMail = S->second.mail_month; }
-		for (const TownData::Month& M : T.past) I.Past.Add(M.people);
-	}
+	for (const auto& [Id, T] : W.Cities()->list) Out->Towns.Add({Id, Text(T.name), FVector2D(T.x, T.y) / 1000, T.people});
 	Out->Towns.Sort([](const FRvTownInfo& A, const FRvTownInfo& B) { return A.People != B.People ? A.People > B.People : A.Id < B.Id; });
-	for (const auto& [Id, T] : E.industries)
-	{
-		if (T.gone || !T.site) continue;
-		FRvWorksInfo& I = Out->Works.AddDefaulted_GetRef();
-		I.Id = Id; I.Name = Text(T.name); I.Status = Text(E.StatusOf(T)); I.Change = Text(T.change); I.Carried = T.Carried(3);
-		I.Place = FVector2D(T.site->x, T.site->y) / 1000;
-		const Slots& S = SlotsOf(T.kind);
-		const Industry::Month Month = T.past.empty() ? T.now : T.past.back();
-		auto Goods = [&](Cargo K) { const CargoSpec& C = SpecOf(K); FString Name = Text(C.name); if (Name.Len()) Name[0] = FChar::ToUpper(Name[0]); return Name; };
-		for (size_t i = 0; i < S.in.size() && i < T.in.size(); i++) I.Takes.Add(FString::Printf(TEXT("%s: %d in store, %d came last month"), *Goods(S.in[i]), T.in[i], Month.got[i]));
-		for (size_t i = 0; i < S.out.size() && i < T.out.size(); i++) I.Makes.Add(FString::Printf(TEXT("%s: made %d last month, %d taken away"), *Goods(S.out[i]), Month.made[i], Month.taken[i]));
-	}
-	for (auto N = E.news.rbegin(); N != E.news.rend() && Out->News.Num() < 80; ++N)
-	{
-		if (N->company > 1) continue;
-		Out->News.Add({Text(TextOf(DateOf(N->day))), Text(N->text), FVector2D(N->x, N->y) / 1000, N->x != 0 || N->y != 0});
-	}
-	if (const auto C = E.companies.find(1); C != E.companies.end())
-	{
-		for (auto Y = C->second.years.rbegin(); Y != C->second.years.rend() && Out->Years.Num() < 3; ++Y) Out->Years.Emplace(Y->year, Y->rows);
-		for (const Quarter& Q : C->second.quarters) Out->Quarters.Add(Q);
-	}
-	Out->MostLoan = E.MostLoan();
-	Out->bBuyAny = E.settings[Setting::BuyHealthy] != 0;
-	for (const auto& [Id, C] : E.companies)
-	{
-		if (Id == 1) continue;
-		FRvFirm F;
-		F.Id = Id; F.Name = Text(C.name); F.Manager = Text(C.manager); F.bComputer = C.computer; F.bForSale = C.for_sale;
-		if (!C.quarters.empty()) F.Rating = C.quarters.back().rating;
-		F.Value = W.PriceOf(Id);
-		F.bLetIn = W.Rail() && W.Rail()->Welcome(1, Id);
-		if (W.Stops()) if (const auto G = W.Stops()->guests.find(1); G != W.Stops()->guests.end()) F.bShares = std::find(G->second.begin(), G->second.end(), Id) != G->second.end();
-		Out->Firms.Add(F);
-	}
+	const std::map<uint8_t, Career>& Careers = W.Tale().careers;
+	if (const auto Mine = Careers.find(1); Mine != Careers.end() && !Mine->second.open.empty()) Out->StoryPage = Mine->second.open.front();
+	for (const News& N : W.Money()->news) if ((N.kind == NewsKind::Final || N.kind == NewsKind::GameOver) && N.company <= 1) Out->End = N.id;
 	return Out;
 }
 
@@ -256,8 +168,18 @@ void FRvShared::ReadNews()
 		const TownData* Largest = nullptr;
 		for (const auto& [Id, T] : World->Cities()->list) if (!Largest || T.people > Largest->people) Largest = &T;
 		Desk = std::make_unique<NewsDesk>(1, Largest ? Largest->name : std::string(), Largest ? uint32(Largest->x) : 1);
+		if (bChoice) Desk->choice = Choice;
 	}
 	Desk->Read(*World->Money());
+}
+/** Which news opens the newspaper, as the player chose in the window with the news. */
+void ARvWorld::ChooseNews(const rvui::Ask& Wanted)
+{
+	if (!Shared) return;
+	FScopeLock Lock(&Shared->DeskLock);
+	for (size_t g = 0; g < Shared->Choice.size(); g++) { const rvui::NewsWish Wish = rvui::WishOf(Wanted, g); Shared->Choice[g] = {rv::Show(Wish.mine), rv::Show(Wish.others)}; }
+	Shared->bChoice = true;
+	if (Shared->Desk) Shared->Desk->choice = Shared->Choice;
 }
 std::optional<Page> ARvWorld::NextPage() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextPage(FPlatformTime::Seconds()) : std::optional<Page>(); }
 std::optional<Line> ARvWorld::NextLine() { FScopeLock Lock(&Shared->DeskLock); return Shared->Desk ? Shared->Desk->NextLine(FPlatformTime::Seconds()) : std::optional<Line>(); }
@@ -270,6 +192,21 @@ static FCriticalSection GUiLock;
 static rvui::Ask GUiAsk[RV_PANES];
 static std::atomic<uint32> GUiVersion[RV_PANES];
 static std::atomic<bool> GUiOpen[RV_PANES];
+/** Every window of the library Ui comes from here. */
+static TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> MakeSheet(const World& W, const rvui::Ask& Ask)
+{
+	auto Made = MakeShared<rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(W, Ask));
+	RvAddToSheet(W, Ask, *Made);
+	return Made;
+}
+std::vector<uint8_t> ARvWorld::StoryPicture(uint32 Page)
+{
+	if (!Shared || !Shared->World) return {};
+	Settle();
+	const auto& Pages = Shared->World->Tale().pages;
+	const auto Found = Pages.find(Page);
+	return Found == Pages.end() ? std::vector<uint8_t>() : Found->second.picture;
+}
 void ARvWorld::WantSheet(const rvui::Ask* Ask, int32 Slot)
 {
 	if (Slot < 0 || Slot >= RV_PANES) return;
@@ -277,7 +214,7 @@ void ARvWorld::WantSheet(const rvui::Ask* Ask, int32 Slot)
 	if (!Ask || !Shared || !Shared->World) { UiNow[Slot].Reset(); return; }
 	Settle();
 	if (!Shared->World->Money()) { UiNow[Slot].Reset(); return; }
-	UiNow[Slot] = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(*Shared->World, *Ask));
+	UiNow[Slot] = MakeSheet(*Shared->World, *Ask);
 	UiNowVersion[Slot] = GUiVersion[Slot]; UiNowTick[Slot] = Shared->World->tick;
 }
 TSharedPtr<const rvui::Sheet, ESPMode::ThreadSafe> ARvWorld::UiSheet(bool& bFresh, int32 Slot) const
@@ -556,7 +493,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(World& W, const FRv
 		{
 			rvui::Ask Asked;
 			{ FScopeLock Lock(&GUiLock); Asked = GUiAsk[Slot]; }
-			M->Ui[Slot] = MakeShared<const rvui::Sheet, ESPMode::ThreadSafe>(rvui::Make(W, Asked));
+			M->Ui[Slot] = MakeSheet(W, Asked);
 		}
 		else M->Ui[Slot] = Before->Ui[Slot];
 		M->UiVersion[Slot] = Version;

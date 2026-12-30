@@ -59,7 +59,7 @@ Sheet GameLoop::MakeSaves(const Ask &ask)
 		Input in;
 		in.need = Need::Text; in.question = "Under which name must it be saved?"; in.text = this->Called(); in.filled = true;
 		Button b = Press(1, "Save", "Save this game", "Under a name of your own", in, [this, does](const Given &g) {
-			for (const SavedGame &s : this->saves) if (s.card.name == g.text) { Act a; a.run = [] { return std::string("There is a saved game with this name. Choose it in the list, and save over it."); }; return a; }
+			if (this->Known(g.text)) { Act a; a.run = [] { return std::string("There is a saved game with this name. Choose it in the list, and save over it."); }; return a; }
 			return does([this, name = g.text] { this->Save(name); });
 		});
 		b.shape = Shape::Main;

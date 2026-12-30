@@ -4,7 +4,7 @@ from PIL import Image
 from windows import Board
 
 program, back, out = sys.argv[1:4]
-SCENES = ['Land', 'Ways', 'Town', 'Rails', 'Earth', 'Water', 'Air', 'Desk', 'Time']
+SCENES = ['Land', 'Ways', 'Town', 'Rails', 'Earth', 'Water', 'Air', 'Desk', 'Time', 'Streets']
 TOOLS = [('Raise', 0), ('Lower', 0), ('Smooth', 0), ('Flatten', 0), None, ('Street', 1), ('Track', 1), None, ('Station', 2), ('Depot', 2), None, ('Signal', 3), ('Train', 3), None, ('Remove', 4), ('Undo', 4)]
 TOP = [('Money', 7), ('Towns', 2), ('Industries', 2), ('Station', 2), ('News', 7), ('Companies', 2), ('Settings', 7), None, ('Pause', 8), ('Play', 8), ('Fast', 8), ('Fastest', 8)]
 photo = Image.open(back).convert('RGB')

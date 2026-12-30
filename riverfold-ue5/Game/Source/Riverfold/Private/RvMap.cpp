@@ -77,7 +77,7 @@ struct FRvMap
 /** Something for ships is in the hand: then the map shows where they can go, in the place of the view. */
 static bool ForShips(const ARvPlayer& P)
 {
-	return (P.Tool == RvDrawRoad && P.bCanal) || (P.Tool == RvStation && P.StopSort >= 5 && P.StopSort < 8) || (P.Tool == RvDepot && P.DepotKind >= 3) || (P.Tool == RvTrain && P.Depot && P.bShipyard);
+	return (P.Tool == RvDrawRoad && P.bCanal) || (P.Tool == RvStation && P.StopSort >= 5 && P.StopSort < 8) || (P.Tool == RvDepot && P.DepotKind >= 3) || P.Panes.ContainsByPredicate([](const ARvPlayer::FPane& Pane) { return (Pane.Ask.window == rvui::Window::Shed || Pane.Ask.window == rvui::Window::Shop) && Pane.Ask.kind == uint8(rvui::Kind::Ship) && Pane.Ask.about; });
 }
 
 /** The map window, made when it is first needed. */

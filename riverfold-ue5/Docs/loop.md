@@ -48,6 +48,7 @@ if (loop.MayClose()) CloseTheProgram();
 - After somebody else's game the own newest one lies behind the menu. When the host has gone, the window `Play` opens once: come back, or go on alone.
 - Another name: the file goes along and keeps its age, so "Continue" still takes the newest game. A save by itself that gets a name is not overwritten any more.
 - File names: signs that Windows does not allow become spaces, and games with different names never get the same file. Beside a save, `.players` holds the company of the player and who plays which company.
+- Nothing of the player is ever written over without a question. `Save(name)` and `Rename` refuse a name that is there already, also in other letters (use `Over(file)` after asking, as the window does). A player who calls a game `quick`, `last game` or `autosave-1` gets another file, `Game quick`. Whether a file is there is asked of the disk, so "Zürich" and "ZÜRICH" are two files on Windows too.
 
 ## Threads
 

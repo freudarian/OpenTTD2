@@ -75,6 +75,9 @@ draw p at (button.x - p.x, button.y - p.y);  draw the icon, p.icon pixels, at (p
 | `Air` | airports, helipads, aircraft |
 | `Desk` | money, news, graphs, settings and other windows |
 | `Time` | pause, play, faster |
+| `Streets` | trams: all tools of the tram bar |
+
+**The five bars to build with** (railways, roads, trams, waterways, airports): `tools/build_bars.py` draws an example of each with its scenes and icons. The first button, always `On`, says which bar it is: `Train`, `Bus`, `Tram`, `Ship`, `Aircraft`. The pictures for the choice windows are in [CHOICES.md](CHOICES.md).
 
 `tools/bar_sheet.py` draws both bars over a picture of the game, and is an example of the placement.
 

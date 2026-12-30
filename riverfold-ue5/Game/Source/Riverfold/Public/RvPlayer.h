@@ -24,13 +24,14 @@ class UTextureRenderTarget2D;
 enum ERvTool { RvLook, RvRaise, RvLower, RvSmooth, RvFlatten, RvDrawRoad, RvDrawTrack, RvStation, RvDepot, RvSignal, RvTrain, RvRemove, RvUndo, RvTools };
 
 /** What the buttons of the windows do. */
-enum class ERvAct : uint8 { OpenTrain, OpenDepot, Back, Close, Page, Add, Less, Buy, Run, Turn, Pass, ToDepot, Sell, Copy, Watch, Orders, Skip, Forget, Wait, Goto, Sheet, Town, Works, Station, Place, Borrow, Repay, Ask, ClosePage, PagePlace, OpenYard, BuyRoad, OpenShipyard, BuyShip, OpenHangar, BuyPlane, LetIn, Share, BuyFirm, Style, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, OrderDo, Taking, TakeFrom, Ui, UiGive, Music, StationSet };
-/** The windows for the company and the world. */
+enum class ERvAct : uint8 { Close, Sheet, Town, Station, ClosePage, PagePlace, Pace, Loud, SaveNew, LoadSave, Menu, NewSet, NewStart, Ui, UiGive, Music, StationSet, Show };
+/** The last windows of the game itself. All others come from the library Ui: see ShowUi. */
+enum ERvSheet { RvNoSheet, RvGame, RvNew };
 enum ERvCamera { RvCamera = 1004, RvCameraPhoto, RvCameraSee, RvCameraView, RvCameraTravel, RvCameraFolder, RvCameraOwn, RvCameraWays, RvCameraEnd = RvCameraWays + 9 }; ///< Buttons of the camera, for ERvAct::Sheet as well. From RvCameraWays: one for each rvui::Way.
-enum ERvSheet { RvNoSheet, RvMoney, RvTowns, RvWorksList, RvStations, RvNews, RvOneTown, RvOneWorks, RvFirms, RvGame, RvNew };
 extern rvui::Taste GRvTaste; rv::Jukebox& RvJukebox(); extern FString GRvSong; namespace rvui { class OwnMusic; } std::shared_ptr<rvui::OwnMusic> RvOwnMusic(); ///< Music: volume from 0 to 10, the switch, a wish for the next song, and the song that has just begun.
 extern int32 GRvLoud[6]; ///< Volume from 0 to 10: all sounds, then vehicles, places, weather, events and building.
 void RvKeepLoud(bool bWrite);
+void RvBestIsDue();                              ///< The game has just ended: its result goes into the list of the best ones.
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.
 FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"
@@ -86,16 +87,8 @@ public:
 	double AirTurn = 0;                ///< Degrees: the direction in which aircraft fly at a new airport.
 	bool bAirMirror = false;           ///< Its terminal lies on the other side.
 	int32 StopSort = 0, Bays = 4;      ///< 0 a railway station, 1 a bus stop, 2 a truck stop, 3 a yard for buses, 4 a yard for trucks.
-	bool bHangar = false;              ///< The depot of the window is an airport with a hangar: its number is that of the airport.
-	bool bShipyard = false;            ///< The depot of the window is a shipyard.
-	bool bYard = false;                ///< The depot of the window stands beside a road.
 	bool bAlong = false, bOther = false, bOneWay = false, bBoth = false, bRow = false;
-	/* The window for trains. The screen fills in where its buttons are. */
-	uint32 Chosen = 0, Depot = 0, Station = 0; ///< A train, or a depot to buy in, or a station.
-	TArray<uint16> Basket;             ///< Models of the new train.
-	int32 ShopPage = 0;
-	int32 Taking = 0;                  ///< 1: the orders of another vehicle are copied, 2: shared. The window asks which one.
-	bool bOrdering = false;            ///< Clicks on stations become orders.
+	uint32 Chosen = 0;                 ///< The vehicle that was looked at last: the camera follows this one.
 	TArray<FRvButton> Buttons;
 	/* The windows that the library Ui describes. See RvSheets.cpp. */
 	struct FPane { rvui::Ask Ask; int32 Slot = 0; FVector2D At = FVector2D::ZeroVector; float High = 300; FBox2D Box = FBox2D(ForceInit); bool bTool = false; };
@@ -134,14 +127,20 @@ public:
 	void PressUi(int32 Value);
 	void GiveUi(int32 Value);
 	bool TypeUi(APlayerController* PC);
-	int32 Sheet = RvNoSheet, Scroll = 0;
+	int32 Sheet = RvNoSheet;
 	FRvNewGame Fresh;   ///< What is chosen in the window for a new game.
 	bool bMusic = false; ///< The small music player is open.
 	bool bUntouched = true; ///< The main menu has been open since this world came: nothing has changed in it.
 	FString SongShown; double SongUntil = 0; ///< The song that has just begun, for a small line in the corner.
 	bool bMenu = false; ///< The main menu lies over the world.
-	uint32 Subject = 0;                ///< The town or industry of the window.
-	void OpenSheet(int32 New, uint32 About = 0);
+	void OpenSheet(int32 New);
+	/** Opens a window of the library Ui from a bar or from a click in the picture. Toggle: when it is open already, it closes. */
+	void ShowUi(rvui::Window Which, uint32 About = 0, uint8 Kind = 0, bool bToggle = false);
+	bool Shows(rvui::Window Which) const { return Panes.ContainsByPredicate([Which](const FPane& P) { return !P.bTool && P.Ask.window == Which; }); }
+	void AskHere();                    ///< The next click on the land tells what is there.
+	void KeepNews(rvui::Ask* Ask, bool bOpens);
+	void WatchWorld();                 ///< Opens the windows that come by themselves: a page of the story, and the result at the end.
+	int64 SeenStory = -1, SeenEnd = -1; ///< The page and the news that opened them last. -1: nothing was looked at yet.
 	/* The map window, key M. See RvMap.cpp. */
 	bool bChart = false;
 	TSharedPtr<FRvMap> Chart;
@@ -192,9 +191,6 @@ public:
 	double PaperUntil = 0;
 	FBox2D Window = FBox2D(ForceInit);
 	const FRvTrainInfo* Info(uint32 Id) const;
-	void OpenDepot(uint32 Id, bool bRoad = false, bool bShip = false, bool bAir = false);
-	bool Sent(const rv::Result& R, const TCHAR* Done);
-	bool CommandRoad(const rv::TrafficCommand& What, const TCHAR* Done);
 	FString Message;                   ///< Shown for a few seconds.
 	double MessageTime = 0;
 	bool bGoodNews = false, bShowPanels = false;
@@ -216,7 +212,6 @@ private:
 	void Press(const FRvButton& Button);
 	void PressSheet(const FRvButton& Button);
 	void GoTo(const FVector2D& Place, double Far);
-	bool Command(const rv::TrainCommand& What, const TCHAR* Done);
 	void EndChain();
 	bool BuildDraft();
 	void Tell(const FString& Text, bool bGood);
@@ -286,7 +281,6 @@ private:
 	void DrawLine(const ARvPlayer& P, float S);   ///< The panel, the side view and the marks for a road or track.
 	void DrawBar(const ARvPlayer& P, float S);
 	void DrawCompany(const ARvPlayer& P, float S);
-	void DrawTrains(ARvPlayer& P, float S);
 	void DrawRails(ARvPlayer& P, float S);
 	void DrawNames(ARvPlayer& P, float S);
 	void DrawSheet(ARvPlayer& P, float S);
@@ -297,6 +291,14 @@ private:
 	void DrawLoad(ARvPlayer& P, float S);         ///< What is dragged from a window.
 	void DrawHelp(const ARvPlayer& P, float S);   ///< The short list of keys.
 	void DrawUi(ARvPlayer& P, float S);
+	/* Faces and pictures in those windows. See RvFaces.cpp. */
+	UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> FacePictures;
+	class UTexture2D* FacePicture(const rvui::Face& Face, bool bSmall);
+	void DrawFace(const rvui::Face& Face, float X, float Y, float Wide);
+	UPROPERTY() TObjectPtr<class UTexture2D> StoryTexture;
+	uint32 StoryPage = 0, StorySum = 0;
+	double StoryAt = -1;
+	class UTexture2D* StoryPicture(ARvWorld& World, uint32 Page);
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawMusic(ARvPlayer& P, float S);
 	bool DrawEyes(ARvPlayer& P, float S);         ///< Darkness, the edges of a photo, and the name of what the camera shows. True: nothing else belongs on the screen.

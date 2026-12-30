@@ -1,5 +1,7 @@
 # Tools to build with
 
+The bars from which a player takes all tools, and the tools for depots, stations, stops, signals, docks, airports and drawing: [bars.md](bars.md).
+
 These are the tools that the game did not have yet. Everything is in `Ui`, without Unreal: the options, what the mouse does, what to show, the price or the reason why not, and the command. The header is `Ui/include/rvui/tools.h`. Read [windows.md](windows.md) first.
 
 **What the game has stays as it is.** Drawing roads and tracks, pulling the end of a piece, stations, depots, signals, and the brushes to raise, lower, smooth and flatten are not touched. Use a tool from here only when it is in the hand. When the player takes a tool of the game, forget the `Hand`.

@@ -628,7 +628,7 @@ void ARvHud::DrawCameras(ARvPlayer& P, float S)
 	}
 	if (!E.bWindow || P.bMenu) return;
 	const bool bRides = P.bFollow && P.Chosen;
-	const float X = Canvas->ClipX / 2 - 614 * S, Y = 72 * S, W = 430 * S, H = 236 * S;
+	const float X = FMath::Min(Canvas->ClipX / 2 + 300 * S, Canvas->ClipX - 444 * S), Y = 72 * S, W = 430 * S, H = 236 * S;
 	DrawRect(EyeBack, X, Y, W, H);
 	DrawRect(EyeGold.CopyWithNewOpacity(0.5f), X, Y, W, 2 * S);
 	P.Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + H)), ERvAct::Ui, -1000000 - RV_PANES});

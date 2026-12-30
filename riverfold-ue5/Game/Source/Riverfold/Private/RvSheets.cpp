@@ -44,9 +44,12 @@ int32 ARvPlayer::FrontPane(int32 Index)
 }
 
 /** Opens a window, or changes the one that the click came from. A window that is open already comes to the front. */
-void ARvPlayer::OpenUi(const rvui::Ask& Ask, int32 From, bool bInPlace)
+void ARvPlayer::OpenUi(const rvui::Ask& Wanted, int32 From, bool bInPlace)
 {
+	rvui::Ask Ask = Wanted;
+	if (Ask.window == rvui::Window::News) KeepNews(&Ask, !Panes.IsValidIndex(From) || Panes[From].Ask.window != Ask.window);
 	if (From == -1) { ChooseTool(RvLook); Sheet = RvNoSheet; } // The map stays open beside it.
+	if (Ask.window == rvui::Window::Vehicle && Ask.about && Ask.about != Chosen) { Chosen = Ask.about; bFollow = false; } // The camera follows the one that was looked at last.
 	if (rvui::IsTool(Ask.window))
 	{
 		/* A tool in the hand: its window holds the options. Other options keep what was begun. */
@@ -153,6 +156,9 @@ void ARvPlayer::DoUi(const rvui::Act& Act, int32 Slot, bool bInPlace)
 		Told = Words(R.message); bOk = false;
 		break;
 	}
+	/* Another look for a station: only the picture shows it, so it has to be made again. */
+	if (bOk) for (const rv::Command& C : Act.commands) if (const auto* What = std::get_if<rv::StationCommand>(&C.what)) if (const auto* Look = std::get_if<rv::SetStyle>(What))
+		if (const auto& Infos = World->Now().Infos) if (const FRvStationInfo* I = Infos->Stations.FindByPredicate([&](const FRvStationInfo& S) { return S.Id == Look->station; })) World->Redraw(I->Place, 400);
 	if (!bOk) { if (!Act.quiet) Tell(Told.IsEmpty() ? TEXT("That is not possible") : Told, false); }
 	else if (!Told.IsEmpty()) Tell(Told, true);
 	else if (!Act.done.empty()) Tell(Words(Act.done), true);
@@ -433,6 +439,7 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		if (C.share >= 0) DrawRect(UiBar, Cx, Cy + 2 * S, FMath::Clamp(float(C.share), 0.f, 1.f) * (Room - 8 * S), Line - 6 * S);
 		float Tx = Cx;
 		if (C.colour >= 0) { DrawRect(RvPaintColour(uint8(C.colour + 1)), Tx, Cy + 5 * S, 10 * S, 10 * S); Tx += 14 * S; }
+		if (C.face) { DrawFace(*C.face, Tx, Cy, 18 * S); Tx += 23 * S; }
 		const int32 Picture = IconNumber(C.icon);
 		if (Picture >= 0) { Icon(Picture, Tx, Cy, 20 * S); Tx += 23 * S; }
 		FString Text = Words(C.text);
@@ -461,16 +468,50 @@ bool ARvHud::DrawPane(ARvPlayer& P, float S, int32 Index)
 		switch (Part.kind)
 		{
 			case rvui::Part::Kind::Text:
-				for (const rvui::Row& R : Part.rows) if (!R.cells.empty()) { Put(R.cells[0], X, Y, Right - X, false); Y += 21 * S; }
-				break;
-			case rvui::Part::Kind::Facts:
-				for (const rvui::Row& R : Part.rows)
+				for (const rvui::Row& R : Part.rows) if (!R.cells.empty())
 				{
-					if (R.cells.size() > 0) Put(R.cells[0], X, Y, 250 * S, false);
-					if (R.cells.size() > 1) Put(R.cells[1], X + 250 * S, Y, Right - X - 250 * S, false);
-					Y += 21 * S;
+					const rvui::Cell& C = R.cells[0];
+					if (C.picture)
+					{
+						/* The picture of a page of the story: as wide as the window, but never higher than a part of the screen. */
+						/* The window of saved games has pictures of its own: those come from the GameLoop, group 6. */
+						if (UTexture2D* Picture = Pane.Ask.window == rvui::Window::Saves ? nullptr : StoryPicture(*P.World, uint32(C.key)))
+						{
+							const float Pw = FMath::Max(1.f, Picture->GetSurfaceWidth()), Ph = FMath::Max(1.f, Picture->GetSurfaceHeight());
+							const float Scale = FMath::Min((Right - X) / Pw, 420 * S / Ph);
+							DrawTexture(Picture, X + (Right - X - Pw * Scale) / 2, Y, Pw * Scale, Ph * Scale, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+							Y += Ph * Scale + 10 * S;
+						}
+						continue;
+					}
+					/* A long text goes on in the next line. */
+					const bool bPlain = C.icon[0] == 0 && C.colour < 0 && C.share < 0 && !C.face;
+					const TArray<FString> Lines = bPlain ? Wrap(Words(C.text), Right - X, Font, S) : TArray<FString>();
+					if (Lines.Num() < 2) { Put(C, X, Y, Right - X, false); Y += 21 * S; continue; }
+					for (const FString& Text : Lines) { DrawText(Text, Colour(C.tone, C.company), X, Y + 3 * S, Font, S); Y += 21 * S; }
 				}
 				break;
+			case rvui::Part::Kind::Facts:
+			{
+				/* A face stands large at the left, with all facts beside it. */
+				const rvui::Face* Face = nullptr;
+				for (const rvui::Row& R : Part.rows) for (const rvui::Cell& C : R.cells) if (C.face && !Face) Face = &*C.face;
+				const float Begin = Y, From = X + (Face ? 118 * S : 0), Names = (Face ? 190 : 250) * S;
+				if (Face) DrawFace(*Face, X, Y + 2 * S, 104 * S);
+				for (const rvui::Row& R : Part.rows)
+				{
+					if (R.cells.size() > 0) Put(R.cells[0], From, Y, Names, false);
+					if (R.cells.size() > 1)
+					{
+						if (Face && R.cells[1].face) { rvui::Cell Plain = R.cells[1]; Plain.face.reset(); Put(Plain, From + Names, Y, Right - From - Names, false); }
+						else Put(R.cells[1], From + Names, Y, Right - From - Names, false);
+						if (bFree && R.cells[1].act) P.Buttons.Add({FBox2D(FVector2D(From + Names, Y), FVector2D(Right, Y + 21 * S)), ERvAct::Ui, Keep(*R.cells[1].act)});
+					}
+					Y += 21 * S;
+				}
+				if (Face) Y = FMath::Max(Y, Begin + 138 * S);
+				break;
+			}
 			case rvui::Part::Kind::Buttons:
 			{
 				float Bx = X;

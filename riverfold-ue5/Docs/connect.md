@@ -6,9 +6,15 @@ For the thread that builds `Game/Source/Riverfold`. State: the game at c91500633
 
 ## Before the first group: wrappers
 
-Files in `Ui/src` that have none yet: `drag`, `frames`, `keys`, `likes`, `loop`, `measure`, `mouse`, `own_music`, `saves`, `song_file`, `style`. Each like `UiFleet.cpp`. `song_file.cpp` includes `../third/dr_mp3.h`, which needs no wrapper. Saves become version 8 with this join; older ones still load.
+`ArtFace.cpp` is there since group 2. Files in `Ui/src` that had none: `drag`, `frames`, `keys`, `likes`, `loop`, `measure`, `mouse`, `own_music`, `saves`, `song_file`, `style`. Each like `UiFleet.cpp`. `song_file.cpp` includes `../third/dr_mp3.h`, which needs no wrapper. Saves become version 8 with this join; older ones still load.
 
 **Check:** the game builds, F10 works as before, and a saved game of the last version loads.
+
+## First of all: the build bars
+
+Depots, stops and signals had only letter keys, and players did not find them. [bars.md](bars.md) has one bar for each kind of transport with a small window for the choices. New wrappers: `bars`, `draw`, `place`. New names in the rules: `Neighbours` in station.h.
+
+**Check:** a player who knows no keys builds a bus depot, a stop and a railway station, and finds everything on a button.
 
 ## 1. One shell for every window
 
@@ -31,6 +37,13 @@ After this every window can open, so do all of it at once. Guides: [windows.md](
 **Own MP3s** can go into any version, because they touch only `RvSound.cpp`. Joris asked for them, so I advise to take them along here: [atmosphere.md](atmosphere.md), "The player's own music". One `OwnMusic`, `Look()` on a worker, `taste.mine`, `Take(taste)`, `OwnOf`, `Feed`. The buttons are in `Window::Music`. **Check:** copy a song into `MP3` while the game runs, choose "My music", hear it, delete the file, hear the next one.
 
 ## 2. The windows in the place of the own ones
+
+**Written on 2026-12-30 on claude/project-thread-69k0le, but never built in Unreal.** Only what the table says about `RvGame` is still partly to do: its list of saved games waits for group 6, and `RvNew` stays until then too. What is different from the table, and why:
+
+- After building a depot nothing opens. A message says to click on it.
+- The button for trains opens the list of vehicles. Only the test region still has the old train tool.
+- Escape closes the window on top before it opens the main menu.
+- Faces, pictures of stories and the list of best results are in `RvFaces.cpp`. A face is made on another thread and shows an empty frame until then. A story's picture must be a PNG of at most 4096 by 4096. The best results are in `Saved/best.txt`, at most 200 of them are read.
 
 Almost only opening them. For each: the button on the bar, the key, and the click in the picture.
 

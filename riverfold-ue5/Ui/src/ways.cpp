@@ -395,14 +395,14 @@ static Preview PointWork(const Ground &g, const Terrain &land, const Hand &h)
 /* ---------------------------------------------------------------- Removing */
 
 static Sheet DemolishPanel(const World &, const Ask &ask) { return Panel(ask, {}, {}, {"Click on what must go. The price stands beside the mouse.", "For many things at once, take the tool \"Clear an area\"."}); }
-static Preview DemolishWork(const Ground &g, const Terrain &land, const Hand &h)
+Preview DemolishWork(const Ground &g, const Terrain &land, const Hand &h)
 {
 	const Target t = FindTarget(*g.net, *g.houses, h.at, g.around.get());
 	Preview p;
 	p.shown = true;
 	const int32_t x = Mm(h.at.x), y = Mm(h.at.y);
 	auto none = [&](const std::string &no) { p.problem = no; p.ok = false; return p; };
-	p.commands = {By(h.ask, Remove{x, y})};
+	p.commands = {By(h.ask, rv::Remove{x, y})};
 	if (t.building) {
 		const BuildingPtr b = g.around->buildings->Find(t.building, h.at);
 		p.what = "Pull down a building"; p.marks = {Round(b->p.XY(), 12, Tone::Bad)};

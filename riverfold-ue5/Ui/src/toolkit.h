@@ -1,6 +1,8 @@
 // Riverfold: what all tools share. Not for the game.
 #pragma once
+#include "rvui/keys.h"
 #include "rvui/tools.h"
+#include "rv/math.h"
 #include <cmath>
 #include <set>
 
@@ -20,6 +22,10 @@ struct Ground {
 	std::map<uint32_t, rv::Sign> signs;    ///< Only near the mouse, and those that this company may see.
 	std::map<uint32_t, rv::AirPoint> air;  ///< Own points for aircraft.
 	Preview ready;                         ///< For a tool that knows its answer at once, without the land.
+	std::map<uint8_t, Vec2> heads;         ///< Where headquarters stand.
+	std::map<uint32_t, uint32_t> only;     ///< Stations of this company that are for one industry.
+	int walking = 0;                       ///< The setting.
+	int32_t day = 0;
 	std::set<uint32_t> busy;               ///< Tracks with a train on them, or on its way there.
 	std::string council;                   ///< Why the town here does not allow it.
 	uint8_t company = 0;
@@ -44,10 +50,23 @@ struct Kit {
 	Preview (*work)(const Ground &, const rv::Terrain &, const Hand &);
 	int size = -1;                         ///< The number in Ask::filter that the wheel changes, with these limits.
 	int least = 0, most = 0, usual = 0;
+	int turn = -1, turns = 0;              ///< The number in Ask::filter that turns it, and how many ways there are: 24 of 15 degrees, or 2 sides. 0 in the filter: by itself.
 };
 const std::vector<const std::vector<Kit> *> &Kits();
 const Kit *KitOf(Window window);
-const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits();
+const std::vector<Kit> &WayKits(), &LandKits(), &StopKits(), &BesideKits(), &OrderKits(), &PlaceKits(), &DrawKits();
+Reply UseLine(const rv::World &world, const Hand &hand, const Mouse &mouse); ///< Use(), for the tool Draw.
+Preview DemolishWork(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< What the tool Demolish does.
+Preview TakeAway(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< The same, but only for what this tool builds: when the switch "Take away" of its bar is on (Ask::kind is 1).
+/** The way of the nearest road or track, or nothing: what is placed lies along it by itself. */
+std::optional<Vec2> WayNear(const rv::Network &net, Vec2 p, double reach = 120);
+constexpr double STEP = rv::PI / 12;       ///< What is placed turns by 15 degrees.
+inline Vec2 WayOf(int turn) { return {rv::Cos(turn * STEP), rv::Sin(turn * STEP)}; }
+int TurnOf(Vec2 way);                      ///< The nearest of the 24.
+Button Pictured(int32_t id, const Ask &ask, size_t filter, int value, bool now, const char *picture, const char *icon, std::string text, std::string tip); ///< One choice of a small window.
+void KeyOn(Button &button, const Ask &ask, Deed deed); ///< Writes its key on it. Bench::Key() finds the button by that.
+/** For choices beside each other: the key goes on to the next possible one, and after the last to the first. With @p back also one to the one before; then both stop at the ends. */
+void KeyNext(std::vector<Button> &choices, const Ask &ask, Deed next, std::optional<Deed> back = {});
 void ClickOrder(const rv::World &world, const Hand &hand, Preview &p); ///< For the tool AddOrders.
 
 inline int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
