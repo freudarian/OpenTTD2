@@ -73,7 +73,7 @@ struct FRvShipView
 	uint32 Id = 0;
 	uint16 Model = 0;
 	uint8 Company = 0, Cargo = 0;
-	bool bMoored = false;
+	bool bMoored = false, bBroken = false;
 	float Fill = 0, Speed = 0;
 	double Travelled = 0, Z = 0;          ///< Z: the water where it lies.
 	FVector2D P = FVector2D::ZeroVector, Dir = FVector2D(1, 0);
