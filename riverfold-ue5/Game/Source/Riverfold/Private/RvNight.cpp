@@ -141,7 +141,7 @@ void ARvWorld::UpdateNight(double Lamps)
 	/* Lists of squares that are near enough. The largest lamps are seen from 2.5 times as far as a street lamp. */
 	TArray<FRvLights> Lists;
 	const double Reach = Budget.far * 2.5 + 200;
-	for (const auto& [Key, C] : HomeCells) if (C.Lights && !C.Lights->empty() && FVector::Dist2D(C.Content.Origin / 100, ViewPoint) < Reach) Lists.Add(C.Lights);
+	for (const auto& [Key, C] : HomeCells) if (C.Lights && !C.Lights->empty() && FVector::Dist2D(C.In().Origin / 100, ViewPoint) < Reach) Lists.Add(C.Lights);
 	std::vector<art::NightLight> Close;
 	NearLamps(Close);
 	N.bBusy = true;

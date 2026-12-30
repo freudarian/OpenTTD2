@@ -1138,17 +1138,18 @@ void ARvWorld::UpdateHomes()
 		BusyHomes--;
 		FRvHomeCell& C = HomeCells[Done.Cell];
 		C.bBusy = false;
-		C.Content = MoveTemp(Done);
-		C.Lights = std::make_shared<const std::vector<art::NightLight>>(std::move(C.Content.Lights));
+		C.Content = MakeShared<FRvHomes>(MoveTemp(Done));
+		FRvHomes& Is = *C.Content;
+		C.Lights = std::make_shared<const std::vector<art::NightLight>>(std::move(Is.Lights));
 		C.Version++;
 		C.Next = 0;
-		if (C.Content.Fields) C.Content.Fields->Upload();
-		if (C.Content.Fields && !C.Fields) C.Fields = AddPatch(FieldMaterial, false);
-		if (C.Fields) C.Fields->Show(C.Content.Fields, C.Content.Origin);
-		if (C.Content.Bodies) C.Content.Bodies->Upload();
-		if (C.Content.Bodies && !C.Bodies) C.Bodies = AddPatch(ArtMaterial, true);
-		if (C.Bodies) C.Bodies->Show(C.Content.Bodies, C.Content.Origin);
-		if (C.Content.Far) C.Content.Far->Upload();
+		if (Is.Fields) Is.Fields->Upload();
+		if (Is.Fields && !C.Fields) C.Fields = AddPatch(FieldMaterial, false);
+		if (C.Fields) C.Fields->Show(Is.Fields, Is.Origin);
+		if (Is.Bodies) Is.Bodies->Upload();
+		if (Is.Bodies && !C.Bodies) C.Bodies = AddPatch(ArtMaterial, true);
+		if (C.Bodies) C.Bodies->Show(Is.Bodies, Is.Origin);
+		if (Is.Far) Is.Far->Upload();
 		C.bFar = false;
 		if (C.Far) C.Far->Show(nullptr, FVector::ZeroVector);
 	}
@@ -1163,7 +1164,9 @@ void ARvWorld::UpdateHomes()
 		for (const FVector& E : MoreEyes) Away = FMath::Min(Away, FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(FVector2D(E))) + 60); // They hang low, and their picture is small.
 		int32 Level = 0;
 		while (Level < 3 && Away < Far[Level + 1] * (C.Level > Level ? 1.15 : 1)) Level++;
-		if (Level > 0 && C.Content.Until <= Moment->Day) { C.Content.Until = MAX_int32; C.Wanted++; }
+		if (Level > 0 && C.In().Until <= Moment->Day) { C.Content->Until = MAX_int32; C.Wanted++; }
+		/* Far behind the last level nothing of it is shown, and the lists of its pieces go: a long flight over the region would keep them all. They are made again when somebody comes back. */
+		if (C.Content && Away > 12000 && Level == 0 && C.Level == 0 && !C.bBusy && C.Next >= art::piece::COUNT) { C.Content.Reset(); C.Lights.reset(); C.Wanted++; }
 		if (Level > 0 && !C.bBusy && C.Asked != C.Wanted && C.Next >= art::piece::COUNT && BusyHomes < 8)
 		{
 			C.Asked = C.Wanted;
@@ -1181,18 +1184,18 @@ void ARvWorld::UpdateHomes()
 		if (Level > 0 && C.Asked != C.Wanted) bComplete = false;
 		if (C.Next >= art::piece::COUNT && Level != C.Level) { C.Level = Level; C.Next = 0; }
 		/* The simple shape comes before the pieces go, and stays until they are back. */
-		if (const bool bWant = C.Content.Far && (C.Level == 1 || (C.bFar && C.Next < art::piece::COUNT)); bWant != C.bFar)
+		if (const bool bWant = C.In().Far && (C.Level == 1 || (C.bFar && C.Next < art::piece::COUNT)); bWant != C.bFar)
 		{
 			C.bFar = bWant;
 			if (!C.Far) C.Far = AddPatch(ArtMaterial, true);
-			C.Far->Show(bWant ? C.Content.Far : nullptr, bWant ? C.Content.Origin : FVector::ZeroVector);
+			C.Far->Show(bWant ? C.In().Far : nullptr, bWant ? C.In().Origin : FVector::ZeroVector);
 		}
 		for (; C.Next < art::piece::COUNT && FPlatformTime::Seconds() - Start < 0.001; C.Next++)
 		{
 			const int32 k = C.Next;
 			FRvHomeCell::FPart* Part = C.Parts.Find(k);
-			const TArray<FTransform>& Where = C.Content.Where[k];
-			if (Levels[k] > C.Level || Where.IsEmpty() || (C.Level == 1 && C.Content.Far && RvFar(k)))
+			const TArray<FTransform>& Where = C.In().Where[k];
+			if (Levels[k] > C.Level || Where.IsEmpty() || (C.Level == 1 && C.In().Far && RvFar(k)))
 			{
 				if (!Part) continue;
 				Part->Component->ClearInstances();
@@ -1212,7 +1215,7 @@ void ARvWorld::UpdateHomes()
 			else Part->Component->ClearInstances();
 			Part->Version = C.Version;
 			Part->Component->AddInstances(Where, false, true, false);
-			Part->Component->SetCustomData(0, Where.Num() - 1, C.Content.Tint[k], true);
+			Part->Component->SetCustomData(0, Where.Num() - 1, C.In().Tint[k], true);
 		}
 		if (C.Next < art::piece::COUNT) bComplete = false;
 	}
@@ -1626,7 +1629,7 @@ void ARvWorld::TouchTiles(const std::vector<int>& Tiles)
 		}
 		/* Fields lie on the land, and houses stand on it. */
 		for (int32 y = -1; y <= 1; y++) for (int32 x = -1; x <= 1; x++)
-			if (FRvHomeCell* C = HomeCells.Find(LineCell({Rect.x0 + 32.0 + x * LINES, Rect.y0 + 32.0 + y * LINES}))) if ((x == 0 && y == 0 && C->Houses.IsEmpty()) || C->Content.Fields) C->Wanted++;
+			if (FRvHomeCell* C = HomeCells.Find(LineCell({Rect.x0 + 32.0 + x * LINES, Rect.y0 + 32.0 + y * LINES}))) if ((x == 0 && y == 0 && C->Houses.IsEmpty()) || C->In().Fields) C->Wanted++;
 	}
 }
 
@@ -2078,7 +2081,7 @@ void ARvWorld::UpdateGlass()
 			const FBox2D Square(FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF, FVector2D(Key % 125 + 1, Key / 125 + 1) * LINES - REGION_HALF);
 			const double Away = FMath::Sqrt(Square.ComputeSquaredDistanceToPoint(Eye));
 			if ((Away < 800) != bNear) continue;
-			for (auto& [Piece, Part] : C.Parts) See(Part.Component, How(C.Content.Things[Piece], Square, Away));
+			for (auto& [Piece, Part] : C.Parts) See(Part.Component, How(C.In().Things[Piece], Square, Away));
 			if (C.Far) C.Far->SetHiddenInGame(Glass.shown[size_t(rvui::Thing::Houses)] <= 0.001);
 			if (Late()) return;
 		}

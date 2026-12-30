@@ -100,7 +100,8 @@ struct FRvHomeCell
 	TArray<rv::House> Houses;
 	TArray<rv::SitePtr> Sites;
 	TArray<uint32> Slabs, Depots, Spans, Yards, Stops, Trams, Canals, Shipyards, Ways;
-	FRvHomes Content;
+	TSharedPtr<FRvHomes> Content;    ///< 40 kilobytes also without any piece, so it does not lie in the list itself: that list moves when it grows. Null: nothing yet, or far away.
+	const FRvHomes& In() const { static const FRvHomes Nothing; return Content ? *Content : Nothing; }
 	std::shared_ptr<const std::vector<rv::art::NightLight>> Lights; ///< Of the content. A worker reads them too.
 	uint32 Version = 0;              ///< Of the content.
 	int32 Level = 0;                 ///< How much of it is shown: 0 nothing, 3 everything.
