@@ -306,14 +306,18 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 39` makes the pictures with 39 in their name, `look 38` and `look 37` those of the versions before, `look` all 59, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 39` makes the pictures with 39 in their name, `look 38` and `look 37` those of the versions before, `look` all 63, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.
-- The game does the rest in the part `scenes` of `RvChecks.cpp`. It can open a window, switch colours on, draw a line up to its end without building it, set a quality level, follow a vehicle, or go to a bank, a lookout or steps nearby. A line "FAILED" means that the thing was not there; whether it looks right only the picture tells.
+- The game does the rest in the part `scenes` of `RvChecks.cpp`. It can open a window, switch colours on, draw a line up to its end without building it, set a quality level, follow a vehicle, or go to a bank, a lookout or steps nearby. A line is drawn as after the key of its tool: the bar opens, a click, and the mouse waits at the other end. Right before each picture the game asks whether the window, line, strip or colours are there. When not, or when there is no picture, its line in `list.txt` says "DO NOT JUDGE THIS ONE" and why. Whether it looks right only the picture tells.
 - A new picture is one line with `Shot` in `looks.cpp`, and its name in the table in `main`.
-- Not in it: the strip for the first railway, the windows of prices and subsidies, and the great works of towns (`dev.sh checks scenes` has one). The song line shows only while the folder MP3 has no songs.
+- Not in it: the great works of towns (`dev.sh checks scenes` has one). The song line shows only while the folder MP3 has no songs.
 - Without Unreal only the places of the cameras were looked at, for 24 of them.
+
+### What stops a package, found before
+
+The ensure that stopped the package of 38 is now found by `Game/Check/strict/cooks.py`: a name in `DefaultScalability.ini` that Unreal did not make for quality levels. `strict.sh` runs it with our own list of names. `dev.sh package` runs it first, in a second, and compares with Epic's own `BaseScalability.ini`; `COOKS=no` before the command packages all the same. It also finds a map, class or model in the settings or the code that is not there, and what only the editor has. Unreal tells only the first wrong name of a run, this check tells all.
 
 ### To measure first in 39
 
