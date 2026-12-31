@@ -17,7 +17,6 @@ enum class Sound : uint8_t {
 	ChurchBell, Applause, Till, Press, Crash, Thunder, Whistle, Horn, ShipHorn, Defect, Rumble, Fanfare, Warning,
 	LayTrack, LayRoad, Hammer, Dig, Splash, Demolish, Plant, Fell, Buy, Sell, Click,
 	Tyres, ///< Goes on: rubber on the road, beside the engine.
-	Windup, ///< Goes on: the engines of the toy world.
 	COUNT
 };
 constexpr int SOUNDS = int(Sound::COUNT);
@@ -92,7 +91,7 @@ Sound SoundOf(const Command &command);
 double EffortOf(const Railway &railway, const RealTrain &train);
 struct Smoke { double steam = 0, dark = 0, sparks = 0; bool broken = false; }; ///< From 0 to 1. Broken: black smoke, and it stands still.
 Smoke SmokeOf(const Railway &railway, const RealTrain &train);
-Sound VoiceOf(const TrainModel &model); ///< Steam, Diesel, Electric, Monorail or Windup.
+Sound VoiceOf(const TrainModel &model); ///< Steam, Diesel, Electric or Monorail.
 Sound VoiceOf(const RoadModel &model);
 Sound VoiceOf(const ShipModel &model);
 Sound VoiceOf(const PlaneModel &model);

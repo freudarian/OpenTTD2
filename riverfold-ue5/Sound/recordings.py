@@ -119,11 +119,6 @@ SOURCES = {
     437734: ('G02-10-Rotary Biplane Engine Revs and Idles.wav', 'craigsmith', CC0),
     437834: ('G06-15a_C-47 2 Engine Prop Rev and Stop.wav', 'craigsmith', CC0),
     348991: ('Powerful helicopter sound Bell 407 OK-ALB', 'bzamecnik', CC0),
-    118816: ('Wind Up Toy.wav', 'lmbubec', CC0),
-    128440: ('Clockwork_Stegasaurus_Toy.wav', 'StevenBrown', BY3),
-    72271: ('Motor .wav', 'Benboncan', BY4),
-    611822: ('votvoti boat.wav', 'bratendu', CC0),
-    188241: ('Toy Engine Flying Around', 'qubodup', CC0),
     843069: ('A light breeze, the rustle of reeds. The rustle of dry grass', 'ReflektWave', CC0),
 }
 # Name: number, first second, seconds. An engine becomes a loop.
@@ -144,7 +139,6 @@ LOOPS = {
     'electric3': ([(44411, 354.0, 14.0, 1)], 90, True),
     'steamship2': ([(587171, 0.1, 9.2, 0.6), (201180, 3.0, 9.6, 0.8)], 40, False), 'steamship3': ([(360684, 3.0, 15.0, 1)], 35, False), 'motorship3': ([(74915, 20.0, 14.0, 1)], 30, True),
     'propeller3': ([(437734, 26.5, 10.0, 1)], 45, True), 'propeller4': ([(437834, 18.0, 14.0, 1)], 45, True), 'helicopter2': ([(348991, 23.0, 12.0, 1)], 120, True),
-    'windup': ([(118816, 6.0, 4.1, 1)], 150, False), 'windup2': ([(128440, 11.0, 13.0, 1)], 150, True), 'windup3': ([(72271, 0.6, 7.5, 1)], 120, True), 'windup4': ([(611822, 14.0, 12.0, 1)], 60, True), 'windup5': ([(188241, 14.4, 9.0, 1)], 90, True),
     'mine': ([(144161, 2.0, 21.0, 0.6), (278987, 0.5, 21.0, 0.8)], 90, True), 'quarry': ([(156362, 86.0, 22.0, 1)], 60, True),
     'saw': ([(538821, 24.0, 28.0, 1)], 60, False), 'mill': ([(385943, 22.0, 28.0, 1)], 45, True),
     'furnace': ([(390562, 1.0, 22.0, 1)], 40, True), 'power': ([(453444, 1.5, 24.0, 1)], 60, True),
@@ -244,23 +238,10 @@ def texture(x, seconds=8, piece=0.7):
     return out
 
 
-def without_hiss(x, n=1024):
-    """Takes away what is always there in each tone, and keeps what ticks."""
-    w, x = np.sin(np.pi * (np.arange(n) + 0.5) / n), np.pad(x, n)
-    at = range(0, len(x) - n, n // 2)
-    f = np.array([np.fft.rfft(x[i:i + n] * w) for i in at])
-    size = np.abs(f)
-    keep = np.clip(1 - 2.6 * np.median(size, 0) / np.maximum(size, 1e-9), 0.05, 1)
-    out = np.zeros(len(x))
-    for i, y in zip(at, np.fft.irfft(f * keep, n)): out[i:i + n] += y * w
-    return out[n:-n]
-
-
 def goes_on(folder, parts, low, even):
     layers = []
     for number, at, long, loud in parts:
         x = load(folder, number)[int(at * RATE):int((at + long) * RATE)]
-        if number == 128440: x = without_hiss(x)
         x = shaped(x, (low * 0.4, -40), (low * 0.75, -8), (low, 0), (11000, 0), (17000, -15))
         x = looped(calm(x) if even else x)
         layers.append(x / np.sqrt(np.mean(x * x)) * loud)
@@ -290,7 +271,7 @@ def credits(path, used):
 def base(name):
     """The calculated sound that says how loud this one is, and whether it goes on."""
     if name == 'tyres': return 'motor'
-    if name.startswith('windup') or name in ('near_lap', 'near_reeds', 'near_digger'): return 'river'
+    if name in ('near_lap', 'near_reeds', 'near_digger'): return 'river'
     return name if name in KNOWN_LOOPS or name in KNOWN_ONCE else name.rstrip('0123456789')
 
 

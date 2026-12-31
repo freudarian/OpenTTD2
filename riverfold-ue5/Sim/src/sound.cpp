@@ -54,7 +54,7 @@ const SoundSpec &SpecOf(Sound sound)
 		{"fanfare", G::Events, false, 1}, {"warning", G::Events, false, 1},
 		{"laytrack", G::Building, false, 1}, {"layroad", G::Building, false, 1}, {"hammer", G::Building, false, 1}, {"dig", G::Building, false, 1}, {"splash", G::Building, false, 1}, {"demolish", G::Building, false, 1},
 		{"plant", G::Building, false, 1}, {"fell", G::Building, false, 1}, {"buy", G::Building, false, 1}, {"sell", G::Building, false, 1}, {"click", G::Building, false, 1},
-		{"tyres", G::Vehicles, true, 240}, {"windup", G::Vehicles, true, 600, 5},
+		{"tyres", G::Vehicles, true, 240},
 	};
 	return all[int(sound)];
 }
@@ -62,18 +62,16 @@ const SoundSpec &SpecOf(Sound sound)
 /* ---------------------------------------------------------------- Engines */
 
 /* A steam engine has one cab, and is not built after 1960. So a model that somebody adds needs no field for its voice. */
-/* In the toy world only the oldest engine and the oldest boats have steam, and trams, jets and the large aircraft sound as elsewhere. The rest has a spring or a small motor. */
-template <class M> static bool Toy(const M &m) { return m.climates == 1 << int(Climate::Toy); }
 Sound VoiceOf(const TrainModel &m)
 {
 	const Rail like = SpecOf(m.needs).like;
 	if (like >= Rail::Electric) return like == Rail::Electric ? Sound::Electric : Sound::Monorail;
-	if (Toy(m) && m.from >= 1900) return Sound::Windup;
+	if (m.climates == 1 << int(Climate::Toy) && m.from >= 1900 && !m.cab) return Sound::Electric; // Wound up with a key: the hum of a small motor, and no steam.
 	return !m.cab && m.from < 1960 ? Sound::Steam : Sound::Diesel;
 }
-Sound VoiceOf(const RoadModel &m) { return m.tram ? Sound::Tram : Toy(m) ? Sound::Windup : Sound::Motor; }
-Sound VoiceOf(const ShipModel &m) { return m.kmh > 90 ? Sound::Hovercraft : m.from < 1920 ? Sound::SteamShip : Toy(m) ? Sound::Windup : Sound::MotorShip; }
-Sound VoiceOf(const PlaneModel &m) { return Toy(m) && (m.Rises() || m.from < 1950) ? Sound::Windup : m.Rises() ? Sound::Helicopter : m.kmh > 600 ? Sound::Jet : Sound::Propeller; }
+Sound VoiceOf(const RoadModel &m) { return m.tram ? Sound::Tram : Sound::Motor; }
+Sound VoiceOf(const ShipModel &m) { return m.kmh > 90 ? Sound::Hovercraft : m.from < 1920 ? Sound::SteamShip : Sound::MotorShip; }
+Sound VoiceOf(const PlaneModel &m) { return m.Rises() ? Sound::Helicopter : m.kmh > 600 ? Sound::Jet : Sound::Propeller; }
 
 /** From 0 to 1, always the same for a number. */
 static double Luck(uint64_t n) { n = (n ^ n >> 31) * 0x9e3779b97f4a7c15u; n = (n ^ n >> 29) * 0xd6e8feb86659fd93u; return double((n ^ n >> 32) & 0xffff) / 65536; }
@@ -88,13 +86,12 @@ static uint8_t KindOf(const TrainModel &m)
 		case Sound::Diesel: return m.kmh >= 180 ? 3 : m.tonnes < 60 ? 2 : m.from >= 1985;
 		case Sound::Electric: return m.from >= 1970 ? 1 : m.from < 1940 ? 2 : 0;
 		case Sound::Monorail: return 0;
-		default: return m.from < 1945 ? 0 : 2;
+		default: return 0;
 	}
 }
 static uint8_t KindOf(const RoadModel &m)
 {
 	if (m.tram) return m.from >= 1960 ? 1 : m.from >= 1945 ? 2 : 0;
-	if (Toy(m)) return m.from < 1945 ? 1 : 2;
 	if (m.from < 1945) return m.from < 1920 ? 2 : 5;
 	if (m.load == Cargo::People) return m.from >= 1990 ? 4 : m.from < 1970 ? 3 : 0;
 	return m.kilograms < 6000 ? 7 : m.from >= 1970 ? 6 : 1;
@@ -104,7 +101,6 @@ static uint8_t KindOf(const ShipModel &m)
 	switch (VoiceOf(m)) {
 		case Sound::SteamShip: return m.load == Cargo::People ? 1 : m.from >= 1870 ? 2 : 0;
 		case Sound::MotorShip: return m.length < 600 ? 1 : m.from >= 1960 ? 2 : 0;
-		case Sound::Windup: return 3;
 		default: return 0;
 	}
 }
@@ -114,7 +110,7 @@ static uint8_t KindOf(const PlaneModel &m)
 		case Sound::Propeller: return m.from >= 1950 ? 1 : m.from < 1930 ? 2 : m.from >= 1945 ? 3 : 0;
 		case Sound::Jet: return m.from >= 1980;
 		case Sound::Helicopter: return m.from >= 1970;
-		default: return 4; // A spring with a propeller.
+		default: return 0;
 	}
 }
 
@@ -126,7 +122,7 @@ Timbre TimbreOf(const PlaneModel &m, uint32_t id) { return Tuned(KindOf(m), m.le
 Timbre CallOf(const TrainModel &m, uint32_t id)
 {
 	const Sound v = VoiceOf(m);
-	return Tuned(v == Sound::Steam ? m.tonnes < 50 ? 1 : m.tonnes > 90 ? 2 : 0 : v == Sound::Monorail || v == Sound::Windup ? 2 : v == Sound::Electric, m.tonnes / 120.0, Signature(m) + 1, id);
+	return Tuned(v == Sound::Steam ? m.tonnes < 50 ? 1 : m.tonnes > 90 ? 2 : 0 : v == Sound::Monorail ? 2 : v == Sound::Electric, m.tonnes / 120.0, Signature(m) + 1, id);
 }
 Timbre CallOf(const ShipModel &m, uint32_t id) { return Tuned(m.length < 600, m.length / 1500.0, Signature(m) + 1, id); }
 
@@ -143,7 +139,6 @@ double RateOf(const Voice &v)
 				while (gear < 3 && s >= UP[gear + 1]) gear++;
 				return Lerp(LOW[gear], 1.42, Clamp01((s - UP[gear]) / (UP[gear + 1] - UP[gear])));
 			}
-			case Sound::Windup: return 0.85 + 0.6 * s;                // A spring ticks faster.
 			case Sound::Tram: return 0.92 + 0.3 * Clamp01(s * 2);
 			case Sound::Tyres: return 0.9 + 0.25 * s;
 			case Sound::Steam: return 0.85 + 0.45 * s;                 // Faster beats.
@@ -175,7 +170,7 @@ Smoke SmokeOf(const Railway &railway, const RealTrain &t)
 	s.broken = t.state == TrainState::Broken;
 	const double effort = EffortOf(railway, t);
 	bool steam = false, diesel = false, electric = false;
-	for (const RailCar &c : t.cars) if (const TrainModel &m = TrainModels()[c.model]; m.engine) { const Sound v = VoiceOf(m); steam |= v == Sound::Steam; diesel |= v == Sound::Diesel; electric |= v == Sound::Electric; }
+	for (const RailCar &c : t.cars) if (const TrainModel &m = TrainModels()[c.model]; m.engine) { const Sound v = VoiceOf(m); steam |= v == Sound::Steam; diesel |= v == Sound::Diesel; electric |= v == Sound::Electric && SpecOf(m.needs).like == Rail::Electric; } // Sparks only under a wire.
 	if (steam) { s.steam = 0.12 + 0.88 * effort; s.dark = 0.35 * effort * SmoothStep(8, 1, t.speed); }
 	if (diesel) s.dark = std::max(s.dark, effort * SmoothStep(9, 1, t.speed)); // Dark puffs when it starts.
 	if (electric) s.sparks = 0.15 * effort * SmoothStep(3, 12, t.speed);

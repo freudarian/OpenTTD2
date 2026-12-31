@@ -17,8 +17,6 @@
 	TEXT("\"RFX_Truck Engine.wav\" by willybilly1984, CC BY 4.0, https://freesound.org/s/345336/"),
 	TEXT("\"Whitchurch Silk Mill waterwheel 1.wav\" by phonoflora, CC BY 4.0, https://freesound.org/s/201180/"),
 	TEXT("\"VIC 32 engine room\" by BBELR, CC BY 3.0, https://freesound.org/s/360684/"),
-	TEXT("\"Clockwork_Stegasaurus_Toy.wav\" by StevenBrown, CC BY 3.0, https://freesound.org/s/128440/"),
-	TEXT("\"Motor .wav\" by Benboncan, CC BY 4.0, https://freesound.org/s/72271/"),
 	TEXT("\"Travel Light\" by Jason Shaw (audionautix.com), CC BY 3.0 US, [Audionautix: Acoustic](https://archive.org/details/Audionautix_Acoustic-9870)"),
 	TEXT("\"River Meditation\" by Jason Shaw (audionautix.com), CC BY 3.0 US, [Audionautix: Acoustic](https://archive.org/details/Audionautix_Acoustic-9870)"),
 	TEXT("\"Solo Acoustic Guitar\" by Jason Shaw (audionautix.com), CC BY 3.0 US, [Audionautix: Acoustic](https://archive.org/details/Audionautix_Acoustic-9870)"),

@@ -239,7 +239,7 @@ static void TestMusic()
 	Check(sisters && low > 0.85 && high < 1.15, "two of the same model differ a little", high - low);
 	std::string all_files;
 	size_t want = 0;
-	for (Sound x : {Sound::Steam, Sound::Diesel, Sound::Electric, Sound::Monorail, Sound::Motor, Sound::Tram, Sound::SteamShip, Sound::MotorShip, Sound::Hovercraft, Sound::Propeller, Sound::Jet, Sound::Helicopter, Sound::Windup, Sound::Whistle, Sound::Horn, Sound::ShipHorn}) want += size_t(SpecOf(x).kinds);
+	for (Sound x : {Sound::Steam, Sound::Diesel, Sound::Electric, Sound::Monorail, Sound::Motor, Sound::Tram, Sound::SteamShip, Sound::MotorShip, Sound::Hovercraft, Sound::Propeller, Sound::Jet, Sound::Helicopter, Sound::Whistle, Sound::Horn, Sound::ShipHorn}) want += size_t(SpecOf(x).kinds);
 	for (const std::string &f : files) all_files += f + " ";
 	std::printf("  %s\n", all_files.c_str());
 	Check(files.size() == want, "each kind of engine and horn has a model that uses it, of " + std::to_string(want), double(files.size()));
@@ -249,9 +249,9 @@ static void TestMusic()
 	int shifts = 0;
 	for (int x = 0; x < SOUNDS; x++) for (int i = 0; i <= 200; i++) { Voice v; v.sound = Sound(x); v.speed = i / 200.0; v.effort = 1; slowest = std::min(slowest, RateOf(v)); fastest = std::max(fastest, RateOf(v)); if (v.sound == Sound::Motor) { if (!i) idle = RateOf(v); shifts += RateOf(v) < before - 0.05; before = RateOf(v); } }
 	Check(slowest >= 0.84 && fastest < 1.5 && idle == 1 && shifts == 3, "sounds stay near the speed of their recording, and a bus has four gears", fastest);
-	bool toys = true; // Wound up with a key, so no steam. Outside the toy world nothing is.
-	for (const TrainModel &m : TrainModels()) if (m.engine) toys &= (VoiceOf(m) == Sound::Windup) == (m.climates == 1 << int(Climate::Toy) && m.from >= 1900 && m.needs == Rail::Plain);
-	Check(toys, "engines of the toy world have a spring or a small motor");
+	bool toys = true; // Wound up with a key, so no steam.
+	for (const TrainModel &m : TrainModels()) if (m.engine && m.climates == 1 << int(Climate::Toy) && m.from >= 1900) toys &= VoiceOf(m) != Sound::Steam;
+	Check(toys, "engines of the toy world with a key have no steam");
 	std::string kinds;
 	for (const TrainModel &m : TrainModels()) if (m.engine) kinds += std::string(m.name) + "=" + SpecOf(VoiceOf(m)).name + " ";
 	for (const ShipModel &m : ShipModels()) kinds += std::string(m.name) + "=" + SpecOf(VoiceOf(m)).name + " ";

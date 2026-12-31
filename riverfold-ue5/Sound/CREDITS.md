@@ -101,11 +101,6 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | propeller3 | G02-10-Rotary Biplane Engine Revs and Idles.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/437734/ |
 | propeller4 | G06-15a_C-47 2 Engine Prop Rev and Stop.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/437834/ |
 | helicopter2 | Powerful helicopter sound Bell 407 OK-ALB | bzamecnik | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/348991/ |
-| windup | Wind Up Toy.wav | lmbubec | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/118816/ |
-| windup2 | Clockwork_Stegasaurus_Toy.wav | StevenBrown | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/128440/ |
-| windup3 | Motor .wav | Benboncan | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/72271/ |
-| windup4 | votvoti boat.wav | bratendu | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/611822/ |
-| windup5 | Toy Engine Flying Around | qubodup | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/188241/ |
 | near_reeds | A light breeze, the rustle of reeds. The rustle of dry grass | ReflektWave | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/843069/ |
 
 # Music by others
