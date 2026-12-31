@@ -39,6 +39,7 @@ constexpr int MOST_LEVEL = 4000;
 constexpr int WARN_LEVEL = 250, CLOSE_LEVEL = 150; ///< Little left: first a warning, then the end.
 constexpr int WARN_MONTHS = 12;           ///< Time between the warning and the end: enough to build a line.
 constexpr int UNUSED_MONTHS = 96;         ///< A factory without supplies gets a warning after this time.
+constexpr int TOWER_PEOPLE = 200;         ///< A town in the desert with so many people gets a water tower. From 300 it needs one to grow.
 constexpr int UNUSED_CLOSE = 48;          ///< After the warning time, one in so many closes each month.
 constexpr int OPEN_MONTHS = 4;            ///< When there are too few, a new one comes after about this time...
 constexpr int OPEN_MORE = 6;              ///< ...and one more at the same time for each so many that are missing.

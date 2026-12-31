@@ -5446,9 +5446,7 @@ en Towns don't grow in this game.
 # to
 en Somebody has asked it to stop growing.
 # to
-en It needs
-# to
-en {1} before it can grow in this climate.
+en {1} Water goes to its water tower.
 # to
 en A company pays for new buildings.
 # to
@@ -5801,6 +5799,8 @@ en The water would run away over the land from here. Keep the bank as it is.
 en Water runs in here.
 # to
 en There can be one wall on each side.
+# to
+en {1} A part is built already and stays: {2}
 # to
 en There are no woods to work in here.
 # to
@@ -8495,6 +8495,8 @@ en It builds more when much is brought here
 en Times it has grown
 # to
 en {1} of {2} in store
+# to
+en It needs
 # to
 en Iron ore
 # to

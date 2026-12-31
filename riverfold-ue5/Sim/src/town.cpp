@@ -201,7 +201,10 @@ int32_t Towns::SpeedOf(const TownData &t, const MapPlan &map, int32_t day, std::
 	if (this->rules.growth == 0) { say("Towns don't grow in this game."); return 0; }
 	if (t.frozen) { say("Somebody has asked it to stop growing."); return 0; }
 	if (const std::vector<Cargo> lacks = this->Lacks(t, map, day); !lacks.empty()) {
-		say(std::string("It needs ") + SpecOf(lacks[0]).name + " before it can grow in this climate.");
+		if (why) {
+			*why = std::string("It needs ") + SpecOf(lacks[0]).name + (lacks.size() > 1 ? std::string(" and ") + SpecOf(lacks[1]).name : "") + " before it can grow in this climate, and again at least every three months.";
+			if (lacks.back() == Cargo::Water) *why += " Water goes to its water tower.";
+		}
 		return 0;
 	}
 	const int stops = t.GoodStops(day);
