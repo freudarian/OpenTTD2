@@ -7590,6 +7590,12 @@ en Click on a street where many people live. The words beside the mouse say how 
 # to
 en Bring people from one place to another, and earn money with it. A bus line is the easiest beginning: click on Roads.
 # to
+en Well done, this line earns money. Now a railway: a train can bring {1} from the {2} to the {3}. Click on Railway.
+# to
+en And now where it ends: beside the {1}.
+# to
+en Click where the track begins: beside the {1}.
+# to
 en The line needs a second stop. Click on Truck stop.
 # to
 en Now a second stop, at an industry that needs what the first one brings.
@@ -7655,6 +7661,8 @@ en Click on your shipyard. There you buy ships.
 en Click on the hangar of your airport. There you buy aircraft.
 # to
 en Click on your depot. There you buy vehicles.
+# to
+en Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass.
 # to
 en Well done, this line earns money. Longer ways pay more, and more vehicles carry more.
 # to

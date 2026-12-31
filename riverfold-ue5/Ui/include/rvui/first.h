@@ -1,4 +1,4 @@
-// Riverfold: one sentence for a new player: what comes next, until the first line earns money. See Docs/first-minutes.md.
+// Riverfold: one sentence for a new player: what comes next, until the first line and the first railway earn money. See Docs/first-minutes.md.
 //
 // It looks at the world and at what is open, never at what was clicked. So it is right also when somebody does things in another order, and a saved game needs nothing for it.
 //
@@ -31,7 +31,7 @@ NextStep StepOf(const rv::World &world, const Ask &me, const Hand *hand, const s
 class FirstLine {
 public:
 	static constexpr double STAYS = 60;    ///< Seconds that the last sentence is seen.
-	/** Says nothing in a world where a line earned already when it was opened: whoever has that knows how. */
+	/** Says nothing in a world where a railway earned already when it was opened, or where many vehicles are: whoever has that knows how. */
 	NextStep Look(const rv::World &world, const Ask &me, const Hand *hand, const std::vector<Ask> &open);
 private:
 	bool began = false;                    ///< Something was said in this world.

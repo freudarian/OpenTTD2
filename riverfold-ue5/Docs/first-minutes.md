@@ -91,4 +91,12 @@ Number 1 and 4 help also those who know the game.
 ## To decide
 
 - **Is it good that a first bus line brings so little so late?** The strip explains it, but does not change it. A small change of the rules would help more, for example that some people already wait when a stop is built in a town. That is for the maps and vehicles threads, and changes what a game is like, so Joris should say yes first.
-- **The lessons** in The River Bend (rule file 16, "short lessons in the real game") are more than this: grain from the farm to the mill, by train. The strip does not stand in their way, and the same function can say their sentences later.
+
+## The second lesson: a railway
+
+Since the version after 37 the strip goes on when the first line earns and it was no railway: "Now a railway: a train can bring grain from the farm to the mill." It names the industries of the player's own map: near the first stops, 0.9 to 5 km apart, grain first. In The River Bend that is always the farm and the mill (`ui_trial_lesson` builds both lines there with clicks). A light on the land shows both ends while the track is drawn.
+
+- It ends when a train earns, or when the company has six vehicles: whoever has those knows how. The cross ends it at once, as before.
+- A world without such industries ends after the first line, as before.
+- It needs nothing in a saved game. In a game that is opened later, it goes on while there are fewer than six vehicles and no train that earns.
+- Unreal needs no new code: `FirstLine::Look` says it.
