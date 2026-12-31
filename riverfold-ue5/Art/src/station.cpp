@@ -71,7 +71,7 @@ void Canopy(Shape &s, const RoofShape &q, bool slim, CanopyLook look = CanopyLoo
 				constexpr int PARTS = 6;
 				for (int k = 0; k < (cloth ? PARTS : 1); k++) {
 					const double v0 = cloth ? static_cast<double>(k) / PARTS : 0, v1 = cloth ? static_cast<double>(k + 1) / PARTS : 1;
-					auto sag = [&](double v) { return cloth ? .06 - .16 * std::sin(Pi * v) : .05; };
+					auto sag = [&](double v) { return cloth ? .09 - .08 * std::sin(Pi * v) : .05; };
 					s.Quad(on(u0, v0, sag(v0)), on(u1, v0, sag(v0)), on(u1, v1, sag(v1)), on(u0, v1, sag(v1)), p);
 					s.Quad(on(u1, v0, sag(v0) - .015), on(u0, v0, sag(v0) - .015), on(u0, v1, sag(v1) - .015), on(u1, v1, sag(v1) - .015), p.Times(.85));
 				}
