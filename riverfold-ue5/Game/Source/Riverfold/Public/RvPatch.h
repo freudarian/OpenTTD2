@@ -63,6 +63,6 @@ public:
 	TSharedPtr<FRvGpuMesh> Mesh;
 	/** For materials that move a surface towards the camera: such a piece would seem to be hidden behind itself. */
 	bool bAlwaysDraw = false;
-	/** Drawn as soon as the card has its programs, and not before: then the whole picture would stand still until they are made. Only after MakeReady. */
+	/** Drawn as soon as the card has its programs, and not before: then the whole picture would stand still until they are made. Set it just before MakeReady. */
 	bool bWaits = false;
 };

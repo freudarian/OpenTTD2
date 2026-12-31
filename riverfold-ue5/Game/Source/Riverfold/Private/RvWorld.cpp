@@ -1158,7 +1158,7 @@ URvPatchComponent* ARvWorld::AddPatch(UMaterialInterface* Material, bool bShadow
 	C->RegisterComponent();
 	Kept.Add(C);
 	static const bool bNoWait = FParse::Param(FCommandLine::Get(), TEXT("RvNoPatchWait"));
-	if (!bNoWait) { C->MakeReady(); C->bWaits = true; }
+	if (!bNoWait) { C->bWaits = true; C->MakeReady(); } // In this order: older engines only call back for a piece that says so while it asks. Not seen in the pages of 5.9.
 	return C;
 }
 
