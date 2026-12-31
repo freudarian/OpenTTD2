@@ -190,6 +190,37 @@ bool RvFar(int32 Piece)
 bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
 bool RvDepotLooks() { static const bool bOn = RvVaried() && RvHas(TEXT("DepotLooks")); return bOn; }
 art::Clime RvClimeOf(const MapPlan* Map) { return Map ? art::Clime(FMath::Clamp(int32(Map->Choices().climate), 0, 3)) : art::Clime::Mild; }
+void RvDiffer(const TArray<FTransform>& Old, const float* OldTint, const TArray<FTransform>& New, const float* NewTint, TArray<int32>& Gone, TArray<int32>& Came)
+{
+	/* Sorted by place, so that only things at the same centimetre are compared. What lies just over the edge of its centimetre goes and comes again: that is only less quick. */
+	using FAt = std::pair<uint64, int32>;
+	auto Sorted = [](const TArray<FTransform>& Of) {
+		std::vector<FAt> All;
+		All.reserve(size_t(Of.Num()));
+		for (int32 i = 0; i < Of.Num(); i++)
+		{
+			const FVector P = Of[i].GetLocation();
+			All.push_back({uint64(int64(std::floor(P.X + 0.5)) & 0x3FFFFF) << 42 | uint64(int64(std::floor(P.Y + 0.5)) & 0x3FFFFF) << 20 | uint64(int64(std::floor(P.Z + 0.5)) & 0xFFFFF), i});
+		}
+		std::sort(All.begin(), All.end());
+		return All;
+	};
+	const std::vector<FAt> A = Sorted(Old), B = Sorted(New);
+	std::vector<bool> Stays(A.size());
+	size_t From = 0;
+	for (const FAt& N : B)
+	{
+		while (From < A.size() && A[From].first < N.first) From++;
+		size_t i = From;
+		for (; i < A.size() && A[i].first == N.first; i++)
+			if (const int32 O = A[i].second; !Stays[i] && Old[O].Equals(New[N.second], 0.01) && (!NewTint || std::equal(NewTint + N.second * 4, NewTint + N.second * 4 + 4, OldTint + O * 4))) break;
+		if (i < A.size() && A[i].first == N.first) Stays[i] = true; else Came.Add(N.second);
+	}
+	for (size_t i = 0; i < A.size(); i++) if (!Stays[i]) Gone.Add(A[i].second);
+	std::sort(Gone.begin(), Gone.end(), std::greater<int32>());
+	std::sort(Came.begin(), Came.end());
+}
+
 bool RvDryAt(const Terrain& Land, Vec2 P) { const Cover C = Land.CoverAt(P.x, P.y, Land.Height(P.x, P.y)); return C.jungle <= C.desert; }
 
 art::PlatformSite RvPlatformOf(const Terrain& Land, const Slab& S, art::V3 Paint, const MapPlan* Map)

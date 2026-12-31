@@ -100,7 +100,7 @@ void SmallDome(Shape &s, V3 at, double q, const Paint &p)
 void House(Shape &s, Look look, double hx, double hy, double z0, double eaves, double ridge, const Paint &wall, const Paint &accent, Random &r, double over = .55)
 {
 	const bool flat = look == Clay;
-	for (int side = 0; side < 4; side++) { const Placed p(s, s.at.Turned(side * Pi / 2)); Skin(s, look, side % 2 ? hy : hx, side % 2 ? hx : hy, z0, eaves, side % 2 || flat ? 0 : ridge, wall, side % 2, r); }
+	for (int side = 0; side < 4; side++) { const Placed p(s, s.at.Turned(side * Pi / 2)); Skin(s, look, side % 2 ? hy : hx, side % 2 ? hx : hy, z0, eaves, side % 2 || flat ? 0 : ridge, wall, side % 2 != 0, r); }
 	if (look == Hut || look == Toy) for (double x : {-1.0, 1.0}) for (double y : {-1.0, 1.0}) s.Box({x * hx - .10, y * hy - .10, z0}, {x * hx + .10, y * hy + .10, eaves}, look == Toy ? Made(Surface::Plain, 0xF25C54, .4) : accent, .02);
 	if (flat) { FlatRoof(s, hx, hy, eaves, wall, r); return; }
 	RoofOver(s, look, hx + .5, -hx - .5, hy, eaves, ridge, r, over);

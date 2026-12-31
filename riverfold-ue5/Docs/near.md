@@ -269,6 +269,17 @@ The same picture with less work: no fewer trees, no lower sharpness, no weaker l
 | `deck`, `-RvDeckAnew` | the material of bridges and high pavements moves a little towards the camera, so the engine drew their shadow anew in each frame | the shadow stands still and is kept ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine): "Rigid") |
 | `unseen` | all four together | |
 
+**After version 37: one tree or one house** (not built or measured in Unreal). In 36 a square kept the *kinds* of pieces that stayed the same, but a kind in which one thing came or went was cleared and put again as a whole: with one felled tree all spruces of 512 by 512 m, and their shadows. `ARvWorld::OnlyChanges` now takes away and adds only what differs (`RvDiffer`), for houses, trees and sleepers. The finished squares of houses are also taken over for at most 1.5 ms in one frame; before, up to eight came at once. `-RvNoOnlyChanges` puts whole kinds again.
+
+| Counted without Unreal, `CHANGE=300` of Game/Check | things sent as whole kinds | only what differs |
+| --- | --- | --- |
+| the towns of a full world, 15 seconds of play | 15,210 | 1,507 |
+| trees, ten roads through woods in that world | 26,758 | 5,278 |
+
+This is the likeliest cause we know of the freeze while drawing a road, but nobody has seen it in a measurement. The rules are not it: with the rules of 37 a road takes at most 7 ms, looking ahead at most 4 ms, and a step that a click may have to wait for is 1 to 3 ms, at most 44 ms in 400 steps of a world of 2020. The squares of all stations are already made again only where a station changed (d347b341, in 36).
+
+To check: fell trees with a road, let a town grow, build a station beside houses, lay a track beside a track. Nothing may stay behind, stand twice or have the colour of another house. In `slow.txt`: "homes" and "plants" in "slow parts", with and without the switch.
+
 Three trials, off in play:
 
 | Word | What changes | What to look at |

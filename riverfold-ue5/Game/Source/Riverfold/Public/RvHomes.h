@@ -49,6 +49,12 @@ struct FRvHomes
 	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
 
+/**
+ * What must go and what must come so that a part with the places Old shows New, in any order: numbers in Old and in New. With Tint also the four numbers of each
+ * must be the same. The rest stays as it is, and keeps its shadow. Gone is from high to low, as the engine wants it.
+ */
+void RvDiffer(const TArray<FTransform>& Old, const float* OldTint, const TArray<FTransform>& New, const float* NewTint, TArray<int32>& Gone, TArray<int32>& Came);
+
 struct FRvHomesWanted
 {
 	TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Now;

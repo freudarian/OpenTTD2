@@ -14,6 +14,7 @@ It also reads `RvMakeAssetsCommandlet.cpp` of the editor module, and `strict/sha
   - `scene SAVE 20 X Y HIGH out.bin 80` writes what stands within 80 m of a place. `Art/tools/preview.py out.bin out.png` with a camera makes a picture of it.
   - `STORM=1` first builds what the save lacks: a statue, roundabouts, a toll, a wall, a hall, an entrance and disasters. `FEAST=6` adds a first arrival at station 6. `LINE="-RvFarTowns"` is the command line of the game. `FAR=1` shows the simple shapes only.
   - `COUNT="city 2944 3392;farm -404 3012"` counts what a camera sees at those places from 30, 100, 500 and 3,000 m: parts, pieces, triangles, shadows. `WHO=6` and `AROUND=1` name the pieces. For an older version, copy `count.cpp`, `build.sh` and `unreal/` into its folder, call `CountScene` in its `scene.cpp`, and build with `FLAGS=-DRV_OLD`.
+  - `CHANGE=300` counts what is sent to the graphics card again after so many steps and after ten roads through woods, as whole kinds and as differences.
   - `BRIDGES=1` lists the signal bridges, and `SIGNALS=1` first builds four tracks with signals. `DOCKS=1` lists the docks.
 - In the pictures left and right are swapped, because Unreal counts y to the right.
 - `FLAGS="-fsanitize=address,undefined"` finds mistakes with memory.
