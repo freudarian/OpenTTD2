@@ -187,3 +187,16 @@ Three steps, one part in each, given as width x depth x height in metres. No new
 | Plush works | Shed 12 x 8 x 7 | Chimney 5 x 5 x 22 | Hall 24 x 15 x 13 |
 | Jam kitchen | Tank 9 x 9 x 12 | Shed 12 x 8 x 7 | Hall 20 x 13 x 11 |
 | Breeze tower | Shed 9 x 7 x 6 | Windmill 9 x 9 x 22 | Tower 7 x 7 x 18 |
+
+## Vehicles of the toy world
+
+For after version 37, looked at in pictures and tested without Unreal. Not built in Unreal. All shapes and names are our own. 38 new pieces, 1375 in all: run RvMakeAssets for them.
+
+- The numbers are fixed by the order of `Car`, `Road`, `Boat` and `Plane`: trains 50 to 63, road vehicles 17 to 25, ships 12 to 16, aircraft 12 to 16. The rules must have the same order before both are joined.
+- Trains: Teapot, Tick-Tock (`TOY_KEY` on its roof turns while it drives), Nutcracker, Zipper; Biscuit coach, Button tub, Toy chest, Tray, Paint pots; Cream coach, Big button tub, Treasure chest, Long tray, Paint barrels.
+- Road: Boot, Quack, Roller skate, Envelope, Parcel, Blocks, Crayon, Centipede, Cotton reel. The two trams have no back, so they may be `turned`.
+- Ships: Paper boat, Teacup, Bathtub, Toy crate, Bottle. People step on board of the first two (`BoardAt`).
+- Aircraft: Paper dart, Rubber band, Pencil jet, Piggy bank, Whirligig.
+- `BodyPiece(boat)` and `BodyPiece(plane)` give the piece of a body, because the new ones do not follow the old ones in the list of pieces.
+- Not done: people who look out of the windows, icons of their own, far shapes. To check in the game: lamps and smoke at the right places, and the key.
+- Pictures: riverfold-art/unreal-toy-vehicles/.

@@ -473,7 +473,7 @@ Piece PieceAt(int i)
 		"Great_Pavilion_Mild", "Great_Pavilion_North", "Great_Pavilion_Desert", "Great_Pavilion_Jungle", "Great_Pavilion_Toy",
 		"Great_Ground_Mild", "Great_Ground_North", "Great_Ground_Desert", "Great_Ground_Jungle", "Great_Ground_Toy",
 		"Great_Lake", "Great_Bridge", "View_Deck", "View_Rail", "View_Scope", "View_Board", "Easel", "Picnic",
-		"Toy_Axle", "Toy_Bogie", "Toy_Wheel", "Teapot", "Biscuit_Coach", "Button_Tub", "Boot_Bus", "Block_Truck", "Centipede", "Paper_Boat", "Paper_Dart",
+		"Toy_Axle", "Toy_Bogie", "Toy_Wheel", "Toy_Key", "Teapot", "Tick_Tock", "Nutcracker", "Zipper", "Biscuit_Coach", "Button_Tub", "Toy_Chest", "Peg_Tray", "Paint_Pots", "Cream_Coach", "Big_Button_Tub", "Treasure_Chest", "Long_Tray", "Paint_Barrels", "Boot_Bus", "Duck_Bus", "Skate_Bus", "Envelope_Van", "Parcel_Van", "Block_Truck", "Crayon_Truck", "Crayon_Trailer", "Centipede", "Reel_Tram", "Paper_Boat", "Teacup_Ferry", "Bathtub", "Toy_Crate", "Bottle_Tanker", "Paper_Dart", "Rubber_Plane", "Pencil_Jet", "Piggy_Bank", "Whirligig",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};

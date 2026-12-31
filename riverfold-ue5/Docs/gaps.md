@@ -23,4 +23,4 @@ Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. 
 
 | Gap | Why it waits |
 |---|---|
-| The toy world has only eight vehicles of its own: Teapot, Biscuit coach, Button tub, Boot, Blocks, Centipede, Paper boat and Paper dart (`Art/src/toy_vehicles.cpp`) | the other 25 of the list agreed with the rules come after Joris has seen the style. Their numbers in `Car`, `Road`, `Boat` and `Plane` still change to the order of the rules: do not join this before |
+| The toy world had no vehicles of its own | 33 of them, `Art/src/toy_vehicles.cpp`, in the order of the rules: Docs/look.md, "Vehicles of the toy world" |

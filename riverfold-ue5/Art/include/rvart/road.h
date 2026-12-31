@@ -7,7 +7,7 @@
 namespace rv::art {
 
 /** In the order of rv::RoadModels(). */
-enum class Road : uint8_t { Cricket, Ladybird, Dragonfly, Swallowtail, Firefly, Magpie, Wagtail, Swift, Donkey, Ox, Bison, Mammoth, Hazel, Linden, Maple, SilverBirch, Oak, Boot, Blocks, Centipede, End };
+enum class Road : uint8_t { Cricket, Ladybird, Dragonfly, Swallowtail, Firefly, Magpie, Wagtail, Swift, Donkey, Ox, Bison, Mammoth, Hazel, Linden, Maple, SilverBirch, Oak, Boot, Quack, RollerSkate, Envelope, Parcel, Blocks, Crayon, Centipede, CottonReel, End };
 constexpr double TRAM_WIRE = 5.2; ///< Height of the wire above the road for trams.
 
 struct RoadArt {

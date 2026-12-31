@@ -375,7 +375,7 @@ static void Trains()
 			const Rods *rods = nullptr;
 			double half = 0, below = 0, reach = 0, low = 1e9;
 			for (const Placement &p : all) {
-				if (p.piece < 0) { CHECK(car.fill == 0 || (car.car != Car::Coal && car.car != Car::Grain && car.car != Car::Hopper && car.car != Car::ButtonTub), "a load is missing"); continue; }
+				if (p.piece < 0) { CHECK(car.fill == 0 || (car.car != Car::Coal && car.car != Car::Grain && car.car != Car::Hopper && car.car != Car::ButtonTub && car.car != Car::BigButtonTub), "a load is missing"); continue; }
 				CHECK(car.fill > 0 || (p.piece != piece::LOAD_LUMPS && p.piece != piece::LOAD_GRAIN), "an empty wagon has a load");
 				static const std::map<int, double> AXLES{{piece::KESTREL_AXLE, .80}, {piece::KESTREL_AXLE_SMALL, .48}, {piece::BOGIE_AXLE, .46}, {piece::MOLEHILL_AXLE, .56}, {piece::BADGER_AXLE, .62}, {piece::MARIGOLD_AXLE, .98}, {piece::DISC_AXLE, .50}, {piece::TOY_AXLE, .50}};
 				if (AXLES.count(p.piece)) {
@@ -405,7 +405,7 @@ static void Trains()
 		int smoke = 0;
 		const std::vector<CarMark> marks = MarksOf(static_cast<Car>(kind));
 		for (const CarMark &m : marks) smoke += m.kind == CarMark::Kind::Smoke;
-		CHECK(marks.size() >= 8 && smoke == (kind <= static_cast<int>(Car::Tundra) || kind == static_cast<int>(Car::Teapot)), "vehicle %d misses lamps or smoke", kind);
+		CHECK(marks.size() >= 8 && smoke == (kind <= static_cast<int>(Car::Tundra) || kind == static_cast<int>(Car::Teapot) || kind == static_cast<int>(Car::Nutcracker) || kind == static_cast<int>(Car::Zipper)), "vehicle %d misses lamps or smoke", kind);
 	}
 }
 
@@ -759,7 +759,7 @@ static void Towns()
 /** Buses, trucks, trams and cars on a straight road and in a bend. */
 static void Roads()
 {
-	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 7.8, 19.6};
+	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 11, 12, 6.4, 7.8, 7.8, 16, 19.6, 13};
 	static_assert(std::size(lengths) == static_cast<size_t>(Road::End));
 	size_t most = 0;
 	for (int kind = 0; kind < static_cast<int>(Road::End); kind++) for (int goods = 0; goods <= static_cast<int>(Goods::Safe); goods++) {
@@ -770,7 +770,7 @@ static void Roads()
 			art.goods = static_cast<Goods>(goods);
 			art.fill = k * .2;
 			art.doors = k * .2;
-			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && art.road != Road::Boot && art.road != Road::Blocks && k % 2 == 1;
+			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && (kind <= static_cast<int>(Road::Oak) || art.road >= Road::Centipede) && k % 2 == 1;
 			const std::span<const double> at = HoldsOf(art.road);
 			CHECK(at[0] == 0 && std::is_sorted(at.begin(), at.end()) && at.back() <= lengths[kind], "road vehicle %d has wrong holds", kind);
 			const bool bend = k >= 3;
@@ -1066,7 +1066,7 @@ static void Planes()
 		const PlaneSize z = SizeOf(a.plane);
 		const std::string text = PieceAt(BodyPiece(static_cast<Plane>(i))).name;
 		const char *name = text.c_str();
-		const bool heli = a.plane == Plane::Bumblebee || a.plane == Plane::Hoverfly; // Its blades may point anywhere.
+		const bool heli = a.plane == Plane::Bumblebee || a.plane == Plane::Hoverfly || a.plane == Plane::Whirligig; // Its blades may point anywhere.
 		size_t count = 0;
 		for (int pose = 0; pose < 3; pose++) {
 			a.gear = pose == 2 ? 0 : 1; a.open = pose == 1; a.turns = pose * .4; a.ground = pose == 2 ? 0 : 1;
@@ -1973,7 +1973,7 @@ static void Boarding()
 		}
 		CHECK(best < .3, "The gangway of %s ends %.2f m from its deck", PieceAt(BodyPiece(art.boat)).name.c_str(), best);
 	}
-	CHECK(with == 6, "%d ships with a gangway", with);
+	CHECK(with == 7, "%d ships with a gangway", with);
 	/* Cranes stop where they are at rest, without a jump. */
 	DockArt d; d.size = 3; d.length = 150;
 	std::vector<Placement> rest, end, slow;

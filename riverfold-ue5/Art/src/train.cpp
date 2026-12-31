@@ -40,6 +40,7 @@ struct Layout {
 	struct { double length = 0, high = 0, half = 1.2; bool animals = false; int floors = 1; double rise = 0; } deck; ///< For goods in rows.
 	std::vector<double> bows;   ///< Places of the pieces that reach for the wire...
 	double roof = 0;            ///< ...and how high they stand.
+	V3 key{};                   ///< Foot of the key that turns while it drives. Height 0: none.
 	std::vector<CarMark> marks;
 };
 
@@ -337,6 +338,22 @@ Layout LayoutOf(Car car)
 			Toy(p, piece::TEAPOT);
 			Smoke(p, 5.55, 4.05, .16); Lamps(p, .95, 1.62); Inside(p, {-2.7}, 2.8, 1.2);
 			break;
+		case Car::TickTock:
+			p.size = {14.0, 4.4};
+			Toy(p, piece::TICK_TOCK);
+			p.key = {-1.1, 0, 3.66};
+			Lamps(p, .62, 1.70, .4); Inside(p, {-4.0, 0, 4.0}, 2.8, 1.8);
+			break;
+		case Car::Nutcracker:
+			p.size = {16.0, 5.0};
+			Toy(p, piece::NUTCRACKER);
+			Smoke(p, 0, 3.6, .2); Lamps(p, .86, 1.36, .5); Inside(p, {-6.5, 6.2}, 2.7, 1.2);
+			break;
+		case Car::Zipper:
+			p.size = {18.0, 5.8};
+			Toy(p, piece::ZIPPER);
+			Smoke(p, -2.0, 3.8, .12); Lamps(p, .74, 1.42, .45); Inside(p, {-7.2, 7.2}, 2.8, 1.3);
+			break;
 		case Car::BiscuitCoach:
 			p.size = {16.0, 5.3};
 			Toy(p, piece::BISCUIT_COACH);
@@ -347,6 +364,49 @@ Layout LayoutOf(Car car)
 			Toy(p, piece::BUTTON_TUB);
 			p.load = {piece::LOAD_LUMPS, 1.62, 2.66, .92, 1};
 			Lamps(p, 1.05, 1.36);
+			break;
+		case Car::ToyChest:
+			p.size = {11.0, 3.2};
+			Toy(p, piece::TOY_CHEST);
+			Lamps(p, 1.05, 1.36);
+			break;
+		case Car::Tray:
+			p.size = {12.0, 3.8};
+			Toy(p, piece::PEG_TRAY);
+			p.deck = {11.0, 1.34, 1.28};
+			Lamps(p, 1.05, 1.10);
+			break;
+		case Car::PaintPots:
+			p.size = {10.4, 2.9};
+			Toy(p, piece::PAINT_POTS);
+			Lamps(p, 1.05, 1.10);
+			break;
+		case Car::CreamCoach:
+			p.size = {19.8, 6.6};
+			Toy(p, piece::CREAM_COACH);
+			Lamps(p, 1.05, 1.60); Inside(p, {-7.5, -4.5, -1.5, 1.5, 4.5, 7.5}, 2.8);
+			break;
+		case Car::BigButtonTub:
+			p.size = {15.0, 5.0};
+			Toy(p, piece::BIG_BUTTON_TUB);
+			p.load = {piece::LOAD_LUMPS, 1.62, 2.66, 1.42, 1};
+			Lamps(p, 1.05, 1.36);
+			break;
+		case Car::TreasureChest:
+			p.size = {16.0, 5.3};
+			Toy(p, piece::TREASURE_CHEST);
+			Lamps(p, 1.05, 1.36);
+			break;
+		case Car::LongTray:
+			p.size = {18.0, 6.0};
+			Toy(p, piece::LONG_TRAY);
+			p.deck = {17.0, 1.30, 1.30};
+			Lamps(p, 1.05, 1.10);
+			break;
+		case Car::PaintBarrels:
+			p.size = {15.0, 5.0};
+			Toy(p, piece::PAINT_BARRELS);
+			Lamps(p, 1.05, 1.10);
 			break;
 		default:
 			p.size = {18.7, 6.1};
@@ -430,6 +490,7 @@ void PoseCar(const CarArt &car, const Frame &front, const Frame &back, double tr
 		const double made = t.axle == piece::KESTREL_AXLE_SMALL ? .48 : t.axle == piece::BOGIE_AXLE ? .46 : t.axle == piece::BEAM_TYRE ? .40 : .50, size = t.radius / made;
 		for (double x : t.axles) add(t.axle, f.Moved({x, 0, t.lift + t.radius}).Tipped(std::fmod((t.back ? -gone : gone) / t.radius, 2 * Pi)), car.company, {size, 1, size});
 	}
+	if (p.key.z > 0) add(piece::TOY_KEY, body.Moved(p.key).Turned(std::fmod(gone * .35, 2 * Pi)), car.company);
 	const double fill = std::clamp(car.fill, 0.0, 1.0);
 	/* A heap grows on top as the wagon fills. */
 	if (p.load.piece >= 0) add(fill > .01 ? p.load.piece : -1, body.Moved({0, 0, p.load.low + (p.load.high - p.load.low) * fill}), car.goods, {p.load.x, p.load.y, .35 + .65 * fill});

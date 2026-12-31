@@ -24,12 +24,16 @@ const ShipPlan &PlanOf(Boat boat)
 		{ ShipPlan &p = at(Boat::Herring); p.size = {54, 11, 3, 16}; p.funnels = {{{-19.6, 0, 6.95}, .95, 5.6, .04, 1, false}}; p.lamp = {6, 0, 12.4}; p.bridge = {-14.5, 0, 8.3}; p.wing = 4.5; p.back = -23; }
 		{ ShipPlan &p = at(Boat::Sturgeon); p.size = {124, 18, 6, 28}; p.funnels = {{{-53, 0, 13.1}, 2.6, 7.2, .12, .7, true}}; p.radars = {{-41.4, 0, 19.7}, {-43.5, 0, 22.6}}; p.lamp = {-43.5, 0, 24.5}; p.bridge = {-41, 0, 17.4}; p.wing = 8.4; p.back = -57; }
 		{ ShipPlan &p = at(Boat::PaperBoat); p.size = {24, 6, 1.2, 6}; p.lamp = {2.6, 0, 5.62}; p.bridge = {1.0, 0, 3.4}; p.wing = 1.3; p.back = -7; }
+		{ ShipPlan &p = at(Boat::Teacup); p.size = {58, 11, 3, 16}; p.funnels = {{{-9.6, 1.4, 8.2}, .42, 5.6, .12, 1, false}}; p.lamp = {9.2, 0, 14.4}; p.bridge = {3.6, 0, 9.2}; p.wing = 2.5; p.back = -13; }
+		{ ShipPlan &p = at(Boat::Bathtub); p.size = {54, 6, 1.2, 6}; p.holds = {{-13.6, 19.8, 2.15, 1.25}}; p.funnels = {{{-22.4, 0, 3.1}, .26, 1.9, .04, 1, false}}; p.lamp = {-16.6, 0, 5.5}; p.bridge = {-17, 0, 4.2}; p.wing = 1.4; p.back = -23; }
+		{ ShipPlan &p = at(Boat::ToyCrate); p.size = {98, 18, 6, 28}; p.holds = {{23.4, 34.6, 5.0, 4.4}, {8.4, 19.6, 5.0, 4.4}, {-6.6, 4.6, 5.0, 4.4}, {-21.6, -10.4, 5.0, 4.4}}; p.goods = 1.8; p.cranes = {{21.5, 0, 9.6}, {6.5, 0, 9.6}, {-8.5, 0, 9.6}}; p.funnels = {{{-39.2, 0, 10.3}, 1.9, 9.6, .02, 1, false}}; p.radars = {{-31.4, 0, 20.2}}; p.lamp = {-37.5, 0, 25}; p.bridge = {-30, 0, 15.6}; p.wing = 7.8; p.back = -43; }
+		{ ShipPlan &p = at(Boat::Bottle); p.size = {54, 11, 3, 16}; p.funnels = {{{-19.6, 0, 8.2}, .85, 3.8, 0, 1, false}}; p.lamp = {-15.2, 0, 15.2}; p.bridge = {-15, 0, 9.4}; p.wing = 4.2; p.back = -22; }
 		return v;
 	}();
 	return all[std::min(static_cast<size_t>(boat), all.size() - 1)];
 }
 
-int BodyPiece(Boat boat) { return boat > Boat::Sturgeon ? piece::PAPER_BOAT : piece::OTTER + static_cast<int>(boat); }
+int BodyPiece(Boat boat) { return boat > Boat::Sturgeon ? piece::PAPER_BOAT + static_cast<int>(boat) - static_cast<int>(Boat::PaperBoat) : piece::OTTER + static_cast<int>(boat); }
 BoatSize SizeOf(Boat boat) { return PlanOf(boat).size; }
 
 bool BoardAt(Boat boat, V3 &at)
@@ -37,6 +41,7 @@ bool BoardAt(Boat boat, V3 &at)
 	const BoatSize s = SizeOf(boat);
 	switch (boat) {
 		case Boat::Duckling: at = {-.35 * s.length, s.beam / 2 - .5, 1.12}; return true;
+		case Boat::Teacup: at = {-.35 * s.length, s.beam / 2 - .7, 2.75}; return true;
 		case Boat::PaperBoat: at = {-3.2, 1.35, 1.12}; return true;
 		case Boat::Puffin: at = {-.15 * s.length, s.beam / 2 - 1.3, 2.62}; return true;
 		case Boat::Gannet: at = {-.35 * s.length, s.beam / 2 - .7, 2.75}; return true;
