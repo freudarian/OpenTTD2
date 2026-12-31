@@ -158,6 +158,7 @@ static void TestLimits()
 static NewGame Game(uint32_t seed)
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = 8;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
@@ -262,7 +263,7 @@ static void TestRival()
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x4a3e156a9ce55cfa;
+	static constexpr uint64_t EXPECTED = 0x063f8ecdfefbaf26;
 	World w(Game(21), Threads);
 	w.Do({1, EconomyCommand{ChangeSetting{Setting::Rivals, 1}}}, Threads);
 	w.Do({1, ScriptCommand{PutScript{Example("coal-baron.txt")}}}, Threads);

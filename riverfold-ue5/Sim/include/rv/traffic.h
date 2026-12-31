@@ -224,9 +224,9 @@ private:
 	std::map<uint32_t, Junction> junctions; ///< Only those that are busy.
 	/* These follow from the vehicles. */
 	std::vector<std::vector<Mover *>> queues; ///< Everybody on a lane or turn, the first one in front.
-	std::vector<int> lane_base, turn_base;
+	std::vector<int> used;                 ///< Those that had somebody since they were emptied.
+	bool used_all = false;                 ///< Too many to write down.
 	std::map<std::pair<uint32_t, uint32_t>, bool> closed; ///< Level crossings that are closed now.
-	std::vector<uint32_t> gated;           ///< Roads with level crossings.
 	std::map<Lane, std::vector<std::pair<uint32_t, Borrowed>>, bool (*)(const Lane &, const Lane &)> borrowed{[](const Lane &a, const Lane &b) { return a.edge != b.edge ? a.edge < b.edge : a.forward != b.forward ? a.forward < b.forward : a.index < b.index; }};
 	LayoutPtr seen;
 	mutable int64_t searches = 0;          ///< To see who has looked for a way.
@@ -238,7 +238,7 @@ private:
 
 	/* traffic.cpp: queues and places */
 	void Reset();                          ///< Empty queues for the present lanes.
-	int QueueOf(const Lane &lane) const { return this->lane_base[lane.edge] + (lane.forward ? this->lanes->LanesOf({lane.edge, false}) : 0) + lane.index; }
+	int QueueOf(const Lane &lane) const { return this->lanes->LaneBase(lane.edge) + (lane.forward ? this->lanes->LanesOf({lane.edge, false}) : 0) + lane.index; }
 	void Bind(Strip &strip) const;
 	void Enter(Mover &mover, int queue, double at);
 	void Leave(Mover &mover, int queue);
@@ -257,6 +257,7 @@ private:
 	/* Driving */
 	void Ask(int64_t tick);                ///< Who may cross where.
 	bool Grant(Mover &mover, bool force, bool &conflict, uint16_t &turn);
+	bool Circle(const Mover &m);
 	bool RingFree(Mover &mover, Way from, Way to) const;
 	bool Choose(Mover &mover, uint16_t &turn);
 	void Drive(Mover &mover, double stop_at, bool halt, int64_t tick);
@@ -274,7 +275,7 @@ private:
 	void Lights(int64_t tick);
 	/* trips.cpp */
 	std::vector<Goal> GoalsOf(const RoadVehicle &vehicle, const Scene &scene) const;
-	Found Find(const RoadVehicle &vehicle, Way from, double s, const std::vector<Goal> &goals) const;
+	Found Find(const RoadVehicle &vehicle, Way from, double s, const std::vector<Goal> &goals, bool around = false) const;
 	bool Seek(RoadVehicle &vehicle, Scene &scene); ///< Looks for its goal and the way there.
 	bool DriveOut(RoadVehicle &vehicle, Scene &scene);
 	void Move(RoadVehicle &vehicle, Scene &scene);

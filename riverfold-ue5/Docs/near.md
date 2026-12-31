@@ -17,7 +17,8 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoVerges` | hedges, walls, wild flowers and rows of trees along country roads; trees and lamps along avenues outside towns; rails, posts and lamps along highways | `Verges`, below 900 m; any road between two towns |
 | `-RvNoDitches` | ditches beside tracks, below 420 m, and beside country roads, avenues and highways, together with their verges. Needs the new material `M_Ditch` (`dev.sh assets`) | `Ditches` and `Verges`; a level road between two towns. One mesh for each piece of line |
 | `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
-| `-RvNoViews` | lookouts beside beautiful tracks and country roads: a deck with benches, a telescope, a board, a painter, children who wave at whoever drives past. At most one in a square kilometre, 3 to 9 on a map of 14 km | `ViewFrom` and `BuildView` of rvart/place.h, below 900 m. Its own judgement of beauty, until the mark of the rule for scenic rides can be read |
+| `-RvNoGreats` | great works of towns: the marked plot, the building site with the goods that were brought, the finished park, market hall, theatre or stadium, and the board with the name of the sponsor | `World::Homes()` with `great` set, and `TownData::great` in `FRvMore::Greats`; `BuildGreat` of rvart/great.h |
+| `-RvNoViews` | lookouts beside beautiful tracks and country roads: a deck with benches, a telescope, a board, a painter, children who wave at whoever drives past. At most one in a square kilometre, 3 to 9 on a map of 14 km | `ViewAt` of rv/scenic.h: only where passengers pay more. `ViewFrom` and `BuildView` of rvart/place.h, below 900 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
 | `-RvNoNature` | sounds of animals, small waves, reeds and road works close to the camera | a beach or reeds below 80 m; a farm that works |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
@@ -192,7 +193,7 @@ Shadows of Nanite are always drawn, however far away: a cull distance for shadow
 
 ### What costs what, in one run
 
-`Scripts/dev.sh costs NAME` (a test with `-RvCosts`, about 11 minutes) flies the low flight again and again, each time without one part of the picture (trees, grass, houses, only the far houses, shadows, clouds, the sun, Lumen) or with another setting, and stands still over the town for two seconds. The usual picture comes back after every fourth. The table in `Saved/Tests/NAME.txt` gives what each saves; the first line says below which number a saving means nothing. The code is `RvCosts.cpp`; a part can be added there with one line. The numbers to keep are those of a Development package, compared only with each other.
+`Scripts/dev.sh costs NAME` (a test with `-RvCosts`, about 20 minutes) flies the low flight again and again, each time without one part of the picture (trees, grass, houses, only the far houses, shadows, clouds, the sun, Lumen) or with another setting, and stands still over the town for two seconds. The usual picture comes back after every fourth. The table in `Saved/Tests/NAME.txt` gives what each saves; the first line says below which number a saving means nothing. The code is `RvCosts.cpp`; a part can be added there with one line. The numbers to keep are those of a Development package, compared only with each other.
 
 This run comes before the twelve below, and says which of them are still worth doing.
 
@@ -207,7 +208,7 @@ The low flight went from 14.0 to 14.3 and 14.9 ms of the graphics card in versio
 
 The first `costs` run (version 33): trees cost about 5 ms in the flight, of which about 3 ms are their shadows, and nothing over the town; the sun with its shadows 5 ms; a sun that turns 2 ms more, and nothing more when it turns in steps of 0.1 degree. The usual pictures differed by up to 3.6 ms, so all smaller numbers of that run say little.
 
-`Scripts/dev.sh cheap NAME` (a test with `-RvCosts=cheap`, about 15 minutes) measures only the settings below, each beside a usual picture, and all of it twice; "All rounds together" at the end gives the mean and how far the two rounds differ. The numbers are of the middle half of the frames, so that another program that wakes up counts less. It keeps a picture of each, always from the same place at the end of the flight: `Saved/Tests/NAME-02-....png`, beside the usual ones (`-as-usual`). The whole run, `dev.sh costs`, has the same rows at its end, and pictures too. The table first says what each variable was: when it already had the cheaper value, that row does nothing. In play: `-RvTry=history` or several, `-RvTry=history+rays+leaves`.
+`Scripts/dev.sh cheap NAME` (a test with `-RvCosts=cheap`, about half an hour) measures only the settings below, each beside a usual picture, and all of it twice; "All rounds together" at the end gives the mean and how far the two rounds differ. The numbers are of the middle half of the frames, so that another program that wakes up counts less. It keeps a picture of each, always from the same place at the end of the flight: `Saved/Tests/NAME-02-....png`, beside the usual ones (`-as-usual`). The whole run, `dev.sh costs`, has the same rows at its end, and pictures too. The table first says what each variable was: when it already had the cheaper value, that row does nothing. In play: `-RvTry=history` or several, `-RvTry=history+rays+leaves`.
 
 | Word | What changes | Where it could be seen |
 | --- | --- | --- |
@@ -219,6 +220,13 @@ The first `costs` run (version 33): trees cost about 5 ms in the flight, of whic
 | `places` | light from around is measured every 24 pixels, not 16 | dark corners, under eaves |
 | `beside` | the same picture, but the card does the light beside other work | nowhere |
 | `soft` | shadows a little less sharp (a bias of -0.5; the table says what it was) | edges of shadows close by |
+| `keep` | the engine keeps the shadows of what moves too, and doesn't draw only what is seen ([Epic](https://forums.unrealengine.com/t/constant-invalidation-of-vsm-dynamic-shadows-in-5-7-0/2686534): since 5.7 it draws them again in every frame, which is cheaper in most games) | nowhere |
+| `close` | the finest map of shadows begins 2.5 m from the camera, not 0.6 m | only on the street, right before the camera |
+| `reach` | shadows end 10 km from the camera, not 40 km | hills on the horizon under a low sun |
+| `budget` | shadows get softer by itself when there is much to draw ([Epic](https://forums.unrealengine.com/t/vsm-cached-page-mode-in-5-8/2843727): made for a demo, and not finished) | edges of shadows that go sharp and soft in turns |
+| `glide` | the sun moves as in play; while it does, shadows are less sharp. Compare with `steps`, not with the usual picture | edges of shadows that go sharp and soft in turns |
+| `one` | the sun moves as in play; the engine keeps one store of shadows and not two ([forum](https://forums.unrealengine.com/t/virtual-shadows-and-dynamic-time-of-day/2509500): it saves memory when the sun always moves). Compare with `steps` | nowhere |
+| `sky` | the light of the sky is not measured again in each frame. Only for the table: in play the sky changes | the whole picture may get dark: then the row says nothing |
 | `single` | each leaf of a tree is one triangle with two sides, not two triangles back to back: an oak goes from 98,000 to 57,000 triangles | nowhere; when crowns get darker or lighter, tell the models thread |
 | `sun`, `steps` | the sun turns in every frame, or in the steps of the game. Only for the table | see below |
 | `shade` | trees beyond 1200 m throw no shadow | woods far away get lighter: look at this one with care |
@@ -237,6 +245,13 @@ The first `costs` run (version 33): trees cost about 5 ms in the flight, of whic
 **Two repairs for all assets (Art), always on.** Plants no longer read their roughness from the fourth number of a colour: from far away Nanite makes cubes of them and [keeps the spread of directions there](https://dev.epicgames.com/documentation/unreal-engine/nanite-foliage?lang=en-US), so far woods could shine. And Nanite no longer takes the mean of our texture coordinates (`bLerpUVs`), which are numbers of a kind of paint: a mean of lamp and wall was something else. To check: a wood at 500 m against a low sun has no shine, and windows and lamps of a town at 300 m at night stay whole.
 
 **The steps of the sun are on in play.** `ARvWorld::SunStepFor`: the light waits until the shadow of the top of a tree of 10 m would move by most of a pixel, seen from as near as the camera is to the ground. That is 0.1 degree at most (twice in a second), and at least what passes in a twentieth of a second. `-RvSunStep=0` turns it in every frame, `-RvSunStep=0.1` always by so much. To check: stand low beside a tree at noon and in the evening and look at the edge of its shadow; it must glide. Epic also lowers the sharpness of shadows of a light that moves and brings it back when it rests (`r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving`): when shadows go sharp and soft in turns, set that variable to the value of `ResolutionLodBiasDirectional`.
+
+**Half an hour is long, so measure in two parts.** `-RvOnly=` takes some of the words, about a minute each. The table is written after every row, so a run that is stopped tells something too.
+
+- `Scripts/dev.sh cheap trees -RvOnly=light+lighter+bushes+fine+single+trees` for the woods.
+- `Scripts/dev.sh cheap sun -RvOnly=steps+glide+one+keep+distant+close+reach+rays+coarse` for the sun and its shadows. The sun stands still in the rows without `steps`, `glide` or `one`; whoever wins there is measured once more with a sun that moves, by `dev.sh test NAME -RvTry=WORD`.
+
+**What the 5 ms of the sun are.** The full run has two new rows for that: "the land without shadow" and "all that drives and moves, without shadow", beside those for trees and houses. What is left of "no sun at all" after these four is the work on each pixel: `rays` is the row for that. The land is not made of Nanite, so its shadows may cost more than its size suggests. When it saves more than 0.5 ms, only its large pieces (or those within some kilometres) should throw one.
 
 The full run has one more new row, "the land in one colour": what the colours of the land (`M_Land`) cost at most. Above 0.5 ms it is worth to make that material cheaper; that can be done without changing a pixel.
 
@@ -301,7 +316,7 @@ Counted like the table of version 35 above, with all models up to the great work
 | toy world, farm, 100 m | 0.88 | 0.97 | 290 | 290 | 11,600 | 11,100 | 266,900 | 272,700 | +2% |
 | toy world, farm, 500 m | 0.37 | 0.37 | 840 | 950 | 11,200 | 10,700 | 254,000 | 257,900 | +2% |
 
-What was made cheaper after 37, all without a difference that can be seen:
+What was made cheaper in 37, all without a difference that can be seen:
 
 | Change | What it takes away |
 | --- | --- |
@@ -314,7 +329,7 @@ What is left of the growth is nearly all trees, paths and hedges on lawns and tr
 
 **37 beside 35 alone** (35 is 39659041; 37 with the great works, lookouts, windows, streets, slopes and ways in industries; same twelve places, counted 2026-12-31): in towns at most 1% more triangles and, within a kilometre, 5% more pieces around the camera; in the south 9 to 12% fewer. The farms of the mild world were the exception: 14 to 21% more triangles at 30 and 100 m, where the low flight is, nearly all worn ground of the new ways. After the two changes below that is at most 5%. Not in these numbers: what M_Art costs for the varied windows and M_Land for the streets, people at work, and the lookouts (at most one for each km2). They must be measured: the rows `windows`, `streets` and `slopes` of `dev.sh cheap`.
 
-| Change, after 37 | What it takes away |
+| Change in 37 | What it takes away |
 | --- | --- |
 | Patches on the ways of industries every 4 m instead of 2; the ribbon below them has no gap | up to 14% of the triangles at a farm from 100 m |
 | Walls below the gates of industries on slopes end at 1,300 m | up to 3,600 pieces and 40 parts around the camera |

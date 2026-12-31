@@ -1,6 +1,7 @@
 // Riverfold: the window of one vehicle.
 #include "garage.h"
 #include "rv/tuning.h"
+#include "rv/lost.h"
 #include "rv/safe.h"
 #include <algorithm>
 #include <cmath>
@@ -218,6 +219,8 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	if (tab == 1) { Wagons(w, ask, kind, u, s); return s; }
 	if (tab == 2) { Aboard(w, ask, kind, u, s); return s; }
 
+	Act cause; ///< The camera to what is in the way.
+	bool blocked = false;
 	Part now;
 	now.rows.push_back(Sentence(StatusOf(eyes, kind, u), wreck ? Tone::Bad : Tone::Normal));
 	if (u.trouble != Unit::Trouble::None && u.trouble < Unit::Trouble::COUNT) {
@@ -225,7 +228,11 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 		if (u.trouble == Unit::Trouble::NoWay && kind == Kind::Ship) text = "It finds no way to its goal. Look for land in between, for a bridge that is too low, or for a canal without a lock.";
 		if (u.trouble == Unit::Trouble::NoWay && kind == Kind::Road) text = "It finds no way to its goal. Look for a gap in the road, or for a one-way road in the wrong direction.";
 		if (u.trouble == Unit::Trouble::NoWay && kind == Kind::Plane) text = "It finds no way to its goal. Look for an airport that is closed, too small, or too far away.";
-		now.rows.push_back(Sentence(text, Tone::Bad));
+		LostWhy why;
+		if (u.trouble == Unit::Trouble::NoWay && mine) why = kind == Kind::Train ? WhyLost(w, static_cast<const RealTrain &>(u)) : kind == Kind::Road ? WhyLost(w, static_cast<const RoadVehicle &>(u)) : LostWhy{};
+		if (!why.text.empty()) now.rows.push_back(Sentence("It finds no way to its goal.", Tone::Bad));
+		now.rows.push_back(Sentence(why.text.empty() ? text : why.text, Tone::Bad));
+		if (why.at) { cause.look = Look{why.place, 150, 0, 0}; blocked = true; }
 		if (u.trouble == Unit::Trouble::NoWay) for (uint16_t m : ModelsIn(kind, u)) if (!ModelOf(kind, m).cab) { now.rows.push_back(Sentence("This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.", Tone::Warning)); break; }
 	}
 	if (!u.caller.why.empty()) now.rows.push_back(Sentence(u.caller.why, Tone::Warning));
@@ -237,6 +244,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 
 	Part work;
 	work.kind = Part::Kind::Buttons;
+	if (blocked) work.buttons.push_back(Press(14, "Lost", "Where", "Move the camera to what is in the way", cause));
 	Act show;
 	show.look = Look{PlaceOf(w, kind, u), 250, u.id, uint8_t(kind)};
 	const std::string no = wreck ? "It is wrecked." : "";
@@ -246,7 +254,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 		Button run = u.stopped ? Press(1, "Start", "Start", "Let it drive", Send(ask, {Tell(ask, kind, RunTrain{u.id, true})})) : Press(1, "Halt", "Stop", "Let it stop", Send(ask, {Tell(ask, kind, RunTrain{u.id, false})}));
 		run.shape = Shape::Main;
 		Grey(run, no);
-		if (u.stopped) Grey(run, ready);
+		if (u.stopped) Grey(Grey(run, ready), NoGoal(w, kind, u));
 		work.buttons.push_back(run);
 	}
 	work.buttons.push_back(Press(2, "Camera", "Follow", "The camera goes with it", show));
@@ -421,6 +429,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	for (uint16_t m : models) if (int n = of[m]) { made += (made.empty() ? "" : ", ") + (n > 1 ? Count(n) + " x " : "") + all.ModelName(u.company, m); of[m] = 0; }
 	facts.rows.push_back(Fact(kind == Kind::Train ? "Put together from" : "Model", Say(made.empty() ? "Nothing yet" : made)));
 	facts.rows.push_back(Fact("This year", Number(double(u.earned - u.cost), Measure::Money, Profit(u.earned - u.cost))));
+	if (u.caller.view > 0) { Cell c = Say(Percent(u.caller.view / 1000.0), Tone::Good); c.icon = "Scenic"; c.tip = "What the last passengers paid more for the view"; facts.rows.push_back(Fact("Extra for the view", c)); }
 	facts.rows.push_back(Fact("Last year", Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before))));
 	facts.rows.push_back(Fact("Costs in a year", Number(double(e.Cost(running, Setting::RunningCosts)), Measure::Money)));
 	facts.rows.push_back(Fact("Age", Say(Count(age) + " of about " + Count(life) + " years", age >= life ? Tone::Bad : age >= life - 1 ? Tone::Warning : Tone::Normal)));

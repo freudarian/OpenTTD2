@@ -252,8 +252,17 @@ Sheet MakeFinal(const World &w, const Ask &ask)
 	more.kind = Part::Kind::Buttons;
 	Act close;
 	close.close = true;
-	Button go = Press(1, "Play", "Go on", "Play as long as you like", close);
-	go.shape = Shape::Main;
+	Button go = Press(1, "Play", c ? "Go on" : "Watch", c ? "Play as long as you like" : "See how the world goes on without you", close);
+	if (c) go.shape = Shape::Main;
+	if (!c) {
+		Act again;
+		again.commands = {By(ask, EconomyCommand{StartCompany{}}), By(ask, EconomyCommand{ChangeSetting{Setting::Creative, 1}})};
+		again.done = "A new company in the same world. Everything is free now.";
+		again.close = true;
+		Button free = Press(4, "Design", "Go on in Creative", "A new company in this world, where everything is free", again);
+		free.shape = Shape::Main;
+		more.buttons.push_back(Grey(free, ask.host ? "" : "Only the host can do this."));
+	}
 	more.buttons.push_back(go);
 	more.buttons.push_back(Press(2, "Graph", "Graphs", "All companies through the years", Go(Open(ask, Window::Graphs))));
 	if (c) more.buttons.push_back(Press(3, "Report", "Books", "Income and costs by year", Go(Open(ask, Window::Books))));

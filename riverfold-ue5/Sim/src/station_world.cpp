@@ -12,6 +12,27 @@ void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edg
 void World::Claims(const Party &party, Cargo kind, std::vector<Claim> &out) const { if (this->stations) this->stations->Claims(party, kind, out); }
 void World::Arrive(uint32_t station, Packet packet) { this->stations->Arrive(station, std::move(packet), *this->economy); }
 
+std::vector<Cargo> World::Lacks(uint32_t town) const
+{
+	auto t = this->towns->list.find(town);
+	return t == this->towns->list.end() ? std::vector<Cargo>{} : this->towns->Lacks(t->second, *this->map, this->economy->clock.day);
+}
+
+Want World::Draws(uint32_t town) const
+{
+	auto t = this->towns->list.find(town);
+	if (t == this->towns->list.end()) return Want::Travel;
+	Want why = t->second.jobs > t->second.people ? Want::Jobs : Want::Travel;
+	/* What companies built there gives people a reason to come. */
+	if (this->stations) for (auto &[id, slab] : this->stations->Plan()->slabs) if (slab.dock || slab.field.size) {
+		auto s = this->stations->all.find(slab.station);
+		if (s == this->stations->all.end() || s->second.town != town) continue;
+		if (slab.dock) return Want::Harbour;
+		why = Want::Airport;
+	}
+	return why;
+}
+
 Facts World::FactsOf(uint8_t company) const
 {
 	Facts facts;
@@ -47,7 +68,7 @@ void World::Merged(uint8_t from, uint8_t to)
 	this->planes->Merged(from, to);
 	this->PassProperty(from, to);
 	this->stations->Merged(from, to);
-	this->towns->Merged(from, to);
+	this->towns->Merged(from, to); this->homes_copy = nullptr;
 	auto now = std::make_shared<Network>(*this->net);
 	for (const EdgePtr &e : this->net->edges) if (e && e->owner == from) { auto copy = std::make_shared<Edge>(*e); copy->owner = to; now->Replace(copy); }
 	this->SetNet(now);
@@ -77,7 +98,7 @@ void World::Closed(uint8_t company)
 	std::erase_if(now->slabs, [&](const auto &s) { return gone(s.second.station); });
 	std::erase_if(now->owners, [&](const auto &o) { return o.second == company; });
 	this->Platforms(now);
-	this->towns->Merged(company, 0);
+	this->towns->Merged(company, 0); this->homes_copy = nullptr;
 	/* Its tracks go, and its roads and canals are for everybody from now on. */
 	auto net = std::make_shared<Network>(*this->net);
 	std::vector<EdgePtr> tracks;
@@ -145,6 +166,7 @@ Result World::Run(uint8_t player, const BuildStation &c, const Parallel &paralle
 	auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
 	StationPlan plan = PlanStation(this->Here(), this->stations->Plan(), this->payer, d, {-half.x, -half.y, half.x, half.y}, around.get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
+	if (r.message = this->planes->Danger(*plan.layout); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
 	Past p;
 	if (plan.after) {

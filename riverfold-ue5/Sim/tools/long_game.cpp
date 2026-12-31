@@ -1,15 +1,20 @@
 // Riverfold: a long game with many vehicles. Measures how long the steps take, and looks for vehicles that stand still or lose money.
 // rv_long seed=1 size=16 years=20 crowd=1 from=1950 rivals=14 nature=0
-// RV_SAVE=file keeps the game as it is at the end.
+// RV_SAVE=file keeps the game as it is at the end, and with keep=10 every ten years, as file-1960 and so on. RV_LOAD=file begins with such a game: then only years, crowd, keep and player count.
+// player=1: every three years company 1 buys the largest other one, so that a player owns hundreds of vehicles.
 // full=1: all rules on: own money, inflation, recessions, disasters, network costs, many breakdowns, strict councils, accidents in the air, old wagons.
 // Each year: whether the world is sound and the same after loading, memory, the saved game and its largest parts, money, towns and cars.
 // Crowd: each line of a company of the computer gets so many times the vehicles that it would buy itself.
 #include "../tests/common.h"
+#include "pool.h"
 #include "rv/gauge.h"
 #include "rv/rival.h"
 #include "rv/save.h"
 #include <cstring>
 #include <fstream>
+
+static rv::Pool pool; ///< As a game has it. New threads for each step would be measured too.
+static void Work(int count, const std::function<void(int)> &work) { pool.Do(count, work); }
 
 static int Arg(int count, char **args, const char *name, int otherwise)
 {
@@ -36,7 +41,7 @@ static int Crowd(World &w, int crowd, std::map<std::pair<uint8_t, uint32_t>, Cop
 {
 	using Kind = RivalLine::Kind;
 	int bought = 0;
-	auto tell = [&](uint8_t id, Kind kind, auto c) { return kind == Kind::Ship ? w.Do({id, ShipCommand{c}, id}, Threads) : kind == Kind::Air ? w.Do({id, PlaneCommand{c}, id}, Threads) : w.Do({id, TrafficCommand{c}, id}, Threads); };
+	auto tell = [&](uint8_t id, Kind kind, auto c) { return kind == Kind::Ship ? w.Do({id, ShipCommand{c}, id}, Work) : kind == Kind::Air ? w.Do({id, PlaneCommand{c}, id}, Work) : w.Do({id, TrafficCommand{c}, id}, Work); };
 	auto unit = [&](Kind kind, uint32_t v) -> const Unit * {
 		auto get = [&](const auto &all) -> const Unit * { auto i = all.find(v); return i == all.end() ? nullptr : &i->second; };
 		return kind == Kind::Ship ? get(w.Fleet()->ships) : kind == Kind::Air ? get(w.Air()->planes) : get(w.Roads()->vehicles);
@@ -49,7 +54,7 @@ static int Crowd(World &w, int crowd, std::map<std::pair<uint8_t, uint32_t>, Cop
 		if (have.vehicles.size() >= l.vehicles.size() * size_t(crowd - 1)) continue;
 		if (const auto c = w.Money()->companies.find(key.first); !w.Money()->settings[Setting::Unlimited] && (c == w.Money()->companies.end() || c->second.cash < 100000000)) continue; // Only who has a million left.
 		const uint32_t like = l.vehicles[0];
-		const Result done = l.kind == Kind::Ship ? w.Do({key.first, ShipCommand{CopyShip{like, l.yard, true}}, key.first}, Threads) : l.kind == Kind::Air ? w.Do({key.first, PlaneCommand{CopyPlane{like, l.yard, true}}, key.first}, Threads) : w.Do({key.first, TrafficCommand{CopyRoad{like, l.yard, true}}, key.first}, Threads);
+		const Result done = l.kind == Kind::Ship ? w.Do({key.first, ShipCommand{CopyShip{like, l.yard, true}}, key.first}, Work) : l.kind == Kind::Air ? w.Do({key.first, PlaneCommand{CopyPlane{like, l.yard, true}}, key.first}, Work) : w.Do({key.first, TrafficCommand{CopyRoad{like, l.yard, true}}, key.first}, Work);
 		if (!done.ok) { refused[done.message.starts_with("This costs") ? "no money" : done.message]++; continue; }
 		tell(key.first, l.kind, RunTrain{done.id, true});
 		have.vehicles.push_back(done.id); bought++;
@@ -61,13 +66,27 @@ static int Crowd(World &w, int crowd, std::map<std::pair<uint8_t, uint32_t>, Cop
 			const Unit &u = *unit(have.kind, v);
 			if (u.state != TrainState::InDepot) { if (!(u.to_depot && u.stay)) tell(key.first, have.kind, SendToDepot{v, true}); }
 			else if (!u.stopped) tell(key.first, have.kind, RunTrain{v, false});
-			else if (have.kind == Kind::Ship) w.Do({key.first, ShipCommand{SellShip{v}}, key.first}, Threads);
-			else if (have.kind == Kind::Air) w.Do({key.first, PlaneCommand{SellPlane{v}}, key.first}, Threads);
-			else w.Do({key.first, TrafficCommand{SellRoad{v}}, key.first}, Threads);
+			else if (have.kind == Kind::Ship) w.Do({key.first, ShipCommand{SellShip{v}}, key.first}, Work);
+			else if (have.kind == Kind::Air) w.Do({key.first, PlaneCommand{SellPlane{v}}, key.first}, Work);
+			else w.Do({key.first, TrafficCommand{SellRoad{v}}, key.first}, Work);
 		}
 	}
 	return bought;
 }
+
+/** Company 1 takes over the one with the most vehicles. */
+static void TakeOver(World &w)
+{
+	std::map<uint8_t, int> many;
+	Everybody(w, [&](int, const Unit &v, Vec2) { many[v.company]++; });
+	uint8_t best = 0;
+	for (auto &[id, n] : many) if (id != 1 && w.Money()->companies.contains(id) && (!best || n > many[best])) best = id;
+	if (!best) return;
+	const int before = many[1], count = many[best];
+	const Result r = w.Do({1, EconomyCommand{BuyCompany{best}}}, Work);
+	std::printf("  company 1 with %d vehicles buys company %d with %d: %s\n", before, best, count, r.ok ? "done" : r.message.c_str());
+}
+static void Save(const World &w, const std::string &file) { const std::vector<uint8_t> bytes = Pack(*w.Freeze(), {}, 1, Work); std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size())); }
 
 /** Memory of this program, in megabytes. 0: not known here. */
 static double Memory()
@@ -85,10 +104,10 @@ static void Report(World &w, std::map<uint32_t, Vec2> &cars)
 	const auto frozen = w.Freeze();
 	const double freeze = Now() - t;
 	t = Now();
-	const std::vector<uint8_t> bytes = Pack(*frozen, {}, 1, Threads);
+	const std::vector<uint8_t> bytes = Pack(*frozen, {}, 1, Work);
 	const double pack = Now() - t;
 	t = Now();
-	const auto copy = Unpack(bytes, Threads, why, {}, w.Map());
+	const auto copy = Unpack(bytes, Work, why, {}, w.Map());
 	const double load = Now() - t;
 	if (!copy) std::printf("  FAULT: can't be loaded: %s\n", why.c_str());
 	else if (copy->Digest() != w.Digest()) std::printf("  FAULT: another world after loading\n");
@@ -117,23 +136,39 @@ static void Report(World &w, std::map<uint32_t, Vec2> &cars)
 
 int main(int count, char **args)
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	const int seed = Arg(count, args, "seed", 1), size = Arg(count, args, "size", 16), years = Arg(count, args, "years", 20), crowd = Arg(count, args, "crowd", 1), from = Arg(count, args, "from", 1950);
 	const bool names = Arg(count, args, "names", 0);
-	MapChoices c;
-	c.seed = uint32_t(seed); c.width = c.depth = size; c.first_year = from;
-	NewGame g;
-	g.map = MapPlan::Make(c, Threads);
-	g.settings[Setting::FirstYear] = from;
-	g.settings[Setting::Rivals] = Arg(count, args, "rivals", 14); g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::RivalNature] = Arg(count, args, "nature", 0);
-	g.settings[Setting::Unlimited] = Arg(count, args, "rich", 1);
-	if (Arg(count, args, "full", 0)) {
-		for (Setting x : {Setting::Inflation, Setting::Recessions, Setting::NetworkCosts, Setting::Disasters, Setting::SlowWagons, Setting::AirRange, Setting::Flooding, Setting::Subsidies}) g.settings[x] = 1;
-		for (Setting x : {Setting::Breakdowns, Setting::Councils, Setting::AirAccidents, Setting::Walking}) g.settings[x] = 2;
-		g.settings[Setting::Unlimited] = 0;
-	}
-	World w(g, Threads);
-	const Parallel threads = Threads;
+	auto fresh = [&] {
+		MapChoices c;
+		c.seed = uint32_t(seed); c.width = c.depth = size; c.first_year = from;
+		NewGame g;
+		g.map = MapPlan::Make(c, Work);
+		g.settings[Setting::FirstYear] = from;
+		g.settings[Setting::Rivals] = Arg(count, args, "rivals", 14); g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::RivalNature] = Arg(count, args, "nature", 0);
+		g.settings[Setting::Unlimited] = Arg(count, args, "rich", 1);
+		if (Arg(count, args, "player", 0)) g.settings[Setting::BuyHealthy] = 1;
+		if (Arg(count, args, "full", 0)) {
+			for (Setting x : {Setting::Inflation, Setting::Recessions, Setting::NetworkCosts, Setting::Disasters, Setting::SlowWagons, Setting::AirRange, Setting::Flooding, Setting::Subsidies}) g.settings[x] = 1;
+			for (Setting x : {Setting::Breakdowns, Setting::Councils, Setting::AirAccidents, Setting::Walking}) g.settings[x] = 2;
+			g.settings[Setting::Unlimited] = 0;
+		}
+		return std::make_unique<World>(g, Work);
+	};
+	std::unique_ptr<World> world;
+	if (const char *file = std::getenv("RV_LOAD")) {
+		std::ifstream in(file, std::ios::binary);
+		const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+		std::string why;
+		world = Unpack(bytes, Work, why);
+		if (!world) { std::printf("cannot be loaded: %s\n", why.c_str()); return 1; }
+	} else world = fresh();
+	World &w = *world;
+	const int begin = w.Money()->Today().year, keep = Arg(count, args, "keep", 0);
+	const int months = Arg(count, args, "months", 12); ///< Less than a year: only to see where the time goes.
+	const bool player = Arg(count, args, "player", 0);
+	const char *const target = std::getenv("RV_SAVE");
+	const Parallel threads = Work;
 	std::map<std::pair<uint8_t, uint32_t>, Copies> extra;
 	struct Seen { Vec2 p; int still = 0; int longest = 0; };
 	std::map<std::pair<int, uint32_t>, Seen> seen;
@@ -149,7 +184,7 @@ int main(int count, char **args)
 		std::map<std::pair<int, int>, std::pair<int, double>> busy;
 		int bought = 0;
 		size_t jams = 0;
-		for (int i = 0; i < World::MONTH * 12; i++) {
+		for (int i = 0; i < World::MONTH * months; i++) {
 			/* What the companies of the computer are doing, for the slow steps. */
 			std::map<uint8_t, std::pair<int, int>> doing;
 			if (w.tick % 5 == 1) for (auto &[id, r] : w.Others().all) if (r.next <= int64_t(w.tick) + 1) doing[id] = {int(r.stage), int(r.plan.kind)};
@@ -172,7 +207,7 @@ int main(int count, char **args)
 		refused.clear();
 		std::sort(all.begin(), all.end());
 		size_t cars = w.Roads()->cars.size();
-		std::printf("%d: %zu trains, %zu on roads, %zu ships, %zu aircraft, %zu cars, bought %d, jams %zu; step mean %.2f, 99%% %.2f, most %.1f ms; over 15 ms: %zu\n", from + year, w.Rail()->trains.size(), w.Roads()->vehicles.size(), w.Fleet()->ships.size(), w.Air()->planes.size(), cars, bought, jams, gauge.whole.sum / double(gauge.steps), all[all.size() * 99 / 100], all.back(), slow.size());
+		std::printf("%d: %zu trains, %zu on roads, %zu ships, %zu aircraft, %zu cars, bought %d, jams %zu; step mean %.2f, 99%% %.2f, most %.1f ms; over 15 ms: %zu\n", begin + year, w.Rail()->trains.size(), w.Roads()->vehicles.size(), w.Fleet()->ships.size(), w.Air()->planes.size(), cars, bought, jams, gauge.whole.sum / double(gauge.steps), all[all.size() * 99 / 100], all.back(), slow.size());
 		for (size_t p = 0; p < gauge.parts.size(); p++) std::printf("  %s %.2f/%.1f", NameOf(Gauge::Part(p)), gauge.parts[p].sum / double(gauge.steps), gauge.parts[p].most);
 		std::printf("\n");
 		std::sort(slow.rbegin(), slow.rend());
@@ -192,6 +227,9 @@ int main(int count, char **args)
 		});
 		std::printf("  stand still for 3200 steps: %d trains, %d on roads, %d ships, %d aircraft; in trouble %d %d %d %d; in depots %d %d %d %d\n", stuck[0], stuck[1], stuck[2], stuck[3], trouble[0], trouble[1], trouble[2], trouble[3], in[0], in[1], in[2], in[3]);
 		Report(w, seen_cars);
+		std::printf("  index of costs %lld, of payments %lld; the world is %016llx\n", (long long)w.Money()->costs_index, (long long)w.Money()->pay_index, (unsigned long long)w.Digest());
+		if (player && (begin + year) % 3 == 0) TakeOver(w);
+		if (target && keep && (begin + year + 1) % keep == 0) Save(w, std::string(target) + "-" + std::to_string(begin + year + 1));
 	}
 	/* What each kind earned in the last year, against its price. */
 	std::map<std::string, Model> models;
@@ -201,6 +239,6 @@ int main(int count, char **args)
 	for (auto &[id, v] : w.Fleet()->ships) add(std::string("ship ") + v.Model().name, v, v.Model().price);
 	for (auto &[id, v] : w.Air()->planes) add(std::string("air ") + v.Model().name, v, v.Model().price);
 	for (auto &[name, m] : models) std::printf("  %-28s %4d, %6lldK a year, costs %6lldK, back in %.1f years\n", name.c_str(), m.count, (long long)(m.won / m.count / 100000), (long long)(m.price / m.count / 100000), m.won > 0 ? double(m.price) / double(m.won) : 999.0);
-	if (const char *file = std::getenv("RV_SAVE")) { const std::vector<uint8_t> bytes = Pack(*w.Freeze(), {}, 1, Threads); if (FILE *f = std::fopen(file, "wb")) { std::fwrite(bytes.data(), 1, bytes.size(), f); std::fclose(f); } }
+	if (target) Save(w, target);
 	return 0;
 }

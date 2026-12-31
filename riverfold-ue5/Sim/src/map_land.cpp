@@ -63,6 +63,8 @@ void MapMaker::Begin()
 	/* A small map has no room for the highest mountains. */
 	this->peak = std::min(PEAK[int(c.relief)], 30 + this->side * (c.relief == Relief::HighMountains ? 0.075 : 0.05));
 	this->warp = this->random.Next();
+	/* Smooth bays, ordinary coasts, or ragged ones with many inlets. */
+	if (c.rules >= 7) { static const double RAGGED[] = {0.55, 1, 1, 1.7, 2.4}; this->ragged = RAGGED[Hash(int(c.seed & 0xffff), int(c.seed >> 16), this->seed + 30) % 5]; }
 }
 
 /** Metres from the coast, below 0 in the sea. */
@@ -73,8 +75,8 @@ double MapMaker::Coast(double x, double y) const
 	Vec2 half = this->plan.half;
 	double reach = this->sea_reach;
 	double bend = std::min(this->side * 0.22, 3600.0);
-	double wave = bend * Noise(x / (bend * 2.3), y / (bend * 2.3), this->seed + 31) + bend * 0.42 * Noise(x / (bend * 0.8), y / (bend * 0.8), this->seed + 32)
-		+ bend * 0.15 * Noise(x / (bend * 0.3), y / (bend * 0.3), this->seed + 33) + 70 * Noise(x / 330, y / 330, this->seed + 34);
+	double wave = bend * Noise(x / (bend * 2.3), y / (bend * 2.3), this->seed + 31) + this->ragged * bend * 0.42 * Noise(x / (bend * 0.8), y / (bend * 0.8), this->seed + 32)
+		+ this->ragged * bend * 0.15 * Noise(x / (bend * 0.3), y / (bend * 0.3), this->seed + 33) + 70 * Noise(x / 330, y / 330, this->seed + 34);
 	double d = 1e6;
 	/* Two sides meet in a round corner. */
 	auto add = [&](double v) { double k = this->side * 0.12, t = Clamp01(0.5 + (d - v) / (2 * k)); d = Lerp(d, v, t) - k * t * (1 - t); };
@@ -120,6 +122,7 @@ double MapMaker::Rise(double x, double y, double coast) const
 	/* Plains stay nearly level. Also in the mountains there are some. */
 	double plain = c.relief == Relief::Flat ? 0.25 : c.relief == Relief::Hilly ? 0.10 : 0.055;
 	double even = c.relief == Relief::Flat ? 0.6 : 0.52;
+	if (c.rules >= 7 && c.relief == Relief::Flat) { plain = 0.12; even = 0.5; high = std::min(1.35, 1.35 * high); } // Low ridges between real plains, not one even slope.
 	double rise = Lerp(even, Lerp(plain, 1.12, high), 0.25 + 0.75 * variety);
 	rise *= 1 + 0.45 * Noise(x / 1300, y / 1300, this->warp + 5) + 0.25 * Noise(x / 520, y / 520, this->warp + 6);
 	/* Some coasts have cliffs, others beaches and marshes. */
@@ -372,11 +375,14 @@ void MapMaker::DigLakes()
 	this->Gather(l);
 	double area = this->plan.half.x * this->plan.half.y * 4 / 1e6, km = std::sqrt(area);
 	double many = c.lakes == Amount::Few ? 0.4 : c.lakes == Amount::Normal ? 1 : 2.4;
+	const bool flat = c.rules >= 7 && c.relief == Relief::Flat; // Its land is low everywhere, and has little else to look at.
+	if (flat) many *= 1.8;
+	const double least = flat ? 3.5 : 7;
 	int want = int(many * (0.8 + 0.35 * km + 0.018 * area) + this->random.Below(1000) / 1000.0);
 	std::vector<Vec2> done;
 	for (int tries = 0; tries < want * 60 && int(done.size()) < want; tries++) {
 		int at = l.order[this->random.Below(uint32_t(l.order.size()))];
-		if (l.kind[at] != LAND || l.water[at] < 0.25 || l.water[at] > 60 || l.z[at] < 7) continue;
+		if (l.kind[at] != LAND || l.water[at] < 0.25 || l.water[at] > 60 || l.z[at] < least) continue;
 		Vec2 p = this->At(l, at);
 		/* Lake districts have many of them. */
 		double here = Noise(p.x / 4200, p.y / 4200, this->seed + 50);
@@ -394,7 +400,7 @@ void MapMaker::DigLakes()
 		Vec2 end = this->At(l, way.back());
 		if (!this->plan.Inside(p.x, p.y, radius + 100) || !this->plan.Inside(end.x, end.y, radius + 100) || l.kind[way.back()] != LAND) continue;
 		double level = l.z[way.back()];
-		if (level < 6) continue;
+		if (level < least - (flat ? 0.5 : 1)) continue;
 		double deep = 5 + 14 * size;
 		int r = int(radius * 1.5 / l.cell) + 1;
 		std::vector<std::pair<int, float>> cut;

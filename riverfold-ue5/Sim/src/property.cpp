@@ -108,6 +108,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		for (auto &[id, b] : around.harbours->buoys) if (box.Has(b.p)) { plan.harbours.push_back(id); plan.cost += tune::BUOY_PRICE / 4 / 1000 * around.rate / 1000; }
 	}
 	if (around.buildings && c.buildings) for (const BuildingPtr &b : around.buildings->Near(box.low, box.high)) if (box.Has(b->p.XY())) {
+		if (b->great != GreatStep::None) { keep("A great work of a town stays."); continue; }
 		plan.buildings.push_back(b->id);
 		plan.cost += (400000 + 60000 * int64_t(b->Homes() + b->Jobs())) / 1000 * around.rate / 1000;
 	}
@@ -427,7 +428,7 @@ Result World::Run(uint8_t player, const BuyLand &c, const Parallel &)
 	const Box box(c.ax, c.ay, c.bx, c.by);
 	if (box.Large()) { r.message = "This area is too large. Choose at most 2 km at once."; return r; }
 	const Place place = this->Here();
-	const Vec2 far{40, 40};
+	const Vec2 far{LONGEST + Lands::SQUARE, LONGEST + Lands::SQUARE};
 	const std::vector<Paved> paved = PavedIn(place.layout, place.rails, place.streets, box.low - far, box.high + far);
 	const int64_t money = this->economy->settings[Setting::Unlimited] || this->Creative() ? INT64_MAX : rv::ItemOf(this->economy->companies, this->payer).cash;
 	int64_t cost = 0;

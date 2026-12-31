@@ -273,6 +273,18 @@ struct Desk {
 };
 }
 
+/** It stands still, and has somewhere to go: then it can start from here too, so that nobody looks for that button in another window. */
+static std::optional<Button> Starts(const Ask &ask, Kind kind, const Unit &u, size_t orders)
+{
+	if (!u.stopped || orders < 2) return {};
+	Act a = Send(ask, {Tell(ask, kind, RunTrain{u.id, true})});
+	a.put_away = Window::AddOrders;
+	Button b = Press(20, "Start", "Start", "Let it drive", std::move(a));
+	b.shape = Shape::Main;
+	Grey(b, u.state == TrainState::Crashed ? "It is wrecked." : "");
+	if (kind == Kind::Train) Grey(b, static_cast<const RealTrain &>(u).WhyNot());
+	return b;
+}
 static Part Adding(const Desk &d)
 {
 	const std::string shed = ShedWord(d.kind), point = PointWord(d.kind);
@@ -306,6 +318,7 @@ static Part Adding(const Desk &d)
 	for (const Query &q : QUERIES) what.push_back({int64_t(q.ask), q.icon, q.text});
 	Button ask = d.Add(5, "Condition", "Question", "Go on with another order, depending on the answer", "What must it look at?", std::move(what), [](int64_t v) { Order o; o.kind = OrderKind::If; o.ask = Asks(v); const Query &q = QueryOf(o.ask); o.less = o.ask != Asks::ServiceDue; o.value = q.usual; return o; }, "");
 	ask.badge = "Plus"; p.buttons.push_back(Grey(ask, d.orders.empty() ? "First add a stop. A question points at another order." : ""));
+	if (auto start = Starts(d.ask, d.kind, d.u, d.orders.size())) p.buttons.push_back(std::move(*start));
 	return p;
 }
 
@@ -708,6 +721,7 @@ static Sheet AddPanel(const World &w, const Ask &ask)
 	Button b = Press(1, "Check", "Ready", "Back to the orders", Go(under));
 	b.shape = Shape::Main;
 	done.buttons.push_back(b);
+	if (auto start = Starts(under, kind, *Find(w, kind, ask.about), size_t(n))) done.buttons.push_back(std::move(*start));
 	s.parts.push_back(std::move(done));
 	for (Part &p : full.parts) if (p.kind == Part::Kind::Table) { for (Row &r : p.rows) { r.buttons.clear(); r.act.reset(); r.picked = int(r.key) == at; } s.from = p.from; s.parts.push_back(std::move(p)); }
 	Part help;

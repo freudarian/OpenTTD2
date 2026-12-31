@@ -79,6 +79,7 @@ world.Do({me, BuildStation{d}});
 - People choose by time: half the time between two vehicles, the ride, 30 seconds for each change, and up to 30% more for a full vehicle. They take the vehicle that stands there when it is at most 20% slower than the best way.
 - Large and near places attract more. A place that takes five minutes attracts half as much. Everybody who went somewhere goes home again.
 - Not everybody travels: more and better destinations bring more travellers.
+- Where ships come, people wait eight times as long before they go home (`DOCK_PATIENCE`).
 - When a line closes, people on the platform look for another way. Without one they go home. Those aboard leave at the next stop and pay nothing.
 - Mail also has a destination. All other cargo goes to anybody who takes it. The setting can be changed for each kind.
 - The setting "Share cargo": vehicles that wait for the same thing take turns of a second, so all fill up together. Normally the first is filled first.

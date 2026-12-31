@@ -24,7 +24,7 @@ NewsGroup GroupOf(NewsKind kind)
 		case NewsKind::StationAccepts: case NewsKind::StationGone: return NewsGroup::Stations;
 		case NewsKind::VehicleNew: case NewsKind::VehicleOffer: case NewsKind::TrainLost: case NewsKind::TrainLoss: case NewsKind::TrainOld: case NewsKind::TrainWaits: case NewsKind::TrainOrders: case NewsKind::TrainJam: case NewsKind::TrainReplace: return NewsGroup::Vehicles;
 		case NewsKind::Accident: case NewsKind::Disaster: return NewsGroup::Accidents;
-		case NewsKind::TownNew: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::TownWorks: case NewsKind::TownBribe: return NewsGroup::Towns;
+		case NewsKind::TownNew: case NewsKind::TownGrows: case NewsKind::TownBuilding: case NewsKind::TownWorks: case NewsKind::TownBribe: case NewsKind::GreatWished: case NewsKind::GreatOpens: case NewsKind::ScenicLine: return NewsGroup::Towns;
 		default: return NewsGroup::Money;
 	}
 }
@@ -49,9 +49,9 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::GameOver, {"The end of the line", "Thank you for travelling with @"}},
 		{NewsKind::YearEnds, {"The books of @ are closed", "Another year, another ledger"}},
 		{NewsKind::Final, {"The grand final reckoning", "And now, the results"}},
-		{NewsKind::SubsidyOffered, {"Wanted: somebody with wheels", "Money for whoever is first"}},
-		{NewsKind::SubsidyWon, {"@ gets there first", "@ takes the prize", "A cheque, a handshake, and @"}},
-		{NewsKind::SubsidyOver, {"The subsidy is over", "No more extra money"}},
+		{NewsKind::SubsidyOffered, {"New subsidy on offer", "Subsidy for a new connection"}},
+		{NewsKind::SubsidyWon, {"@ wins the subsidy", "Subsidy awarded to @", "A cheque, a handshake, and @"}},
+		{NewsKind::SubsidyOver, {"The subsidy has ended", "Back to the normal rate"}},
 		{NewsKind::RecessionStarts, {"Hard times ahead", "Belts are tightened", "Shops half empty, pubs half full"}},
 		{NewsKind::RecessionEnds, {"The good times are back", "Smoke from the chimneys again", "Purses open once more"}},
 		{NewsKind::PricesStop, {"Bread costs the same as last year", "Prices stand still"}},
@@ -64,6 +64,9 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::Disaster, {"Disaster strikes @", "@ will not forget this day", "What happened last night?"}},
 		{NewsKind::RightsGiven, {"@ has the town to itself", "Town hall chooses @"}},
 		{NewsKind::TownGrows, {"@ keeps growing", "Full houses in @", "@ needs a larger map"}},
+		{NewsKind::GreatWished, {"@ looks for a sponsor", "A great project in @"}},
+		{NewsKind::GreatOpens, {"All of @ celebrates", "The ribbon is cut in @"}},
+		{NewsKind::ScenicLine, {"The most beautiful ride of the land", "Window seats sold out"}},
 		{NewsKind::TownBuilding, {"Something to be proud of in @", "Scaffolding down in @", "@ builds"}},
 		{NewsKind::TownWorks, {"Mind the hole in @", "Shovels out in @", "Detours in @"}},
 		{NewsKind::TownBribe, {"An envelope too many in @", "Red faces at the town hall of @", "Council of @ counts its change"}},

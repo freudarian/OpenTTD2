@@ -3,6 +3,7 @@
 #pragma once
 #include "rv/archive.h"
 #include "rv/path.h"
+#include "rv/paged.h"
 #include "rv/terrain.h"
 #include <memory>
 #include <string>
@@ -188,8 +189,8 @@ struct Meet { double s = 0; uint32_t edge = 0; double other = 0; };
 
 class Network {
 public:
-	std::vector<EdgePtr> edges{nullptr}; ///< The place in the list is the id. Ids are never used again.
-	std::vector<NodePtr> nodes{nullptr};
+	Paged<EdgePtr> edges{nullptr};       ///< The place in the list is the id. Ids are never used again.
+	Paged<NodePtr> nodes{nullptr};
 
 	const Edge *GetEdge(uint32_t id) const { return id < this->edges.size() ? this->edges[id].get() : nullptr; }
 	const Node *GetNode(uint32_t id) const { return id < this->nodes.size() ? this->nodes[id].get() : nullptr; }
@@ -208,7 +209,7 @@ public:
 	/** Makes one track of pieces that follow each other. @param turned Which of them go the other way. @return Its number, or 0 when they differ too much for that. */
 	uint32_t Join(const std::vector<uint32_t> &pieces, const std::vector<bool> &turned, std::map<uint32_t, MovedTo> &joined);
 	void RemoveEdge(uint32_t id);  ///< Also removes nodes that nothing uses any more.
-	void Replace(std::shared_ptr<const Edge> edge) { this->edges[edge->id] = std::move(edge); }
+	void Replace(std::shared_ptr<const Edge> edge) { const uint32_t id = edge->id; this->edges.Change(id) = std::move(edge); }
 
 	void Save(Saver &s) const;
 	bool Load(Loader &l);
@@ -220,7 +221,7 @@ public:
 	std::shared_ptr<Network> Without(const Network &before, const Network &after) const;
 
 private:
-	std::map<int, std::vector<uint32_t>> cells; ///< Squares of 256 m.
+	Paged<std::shared_ptr<const std::vector<uint32_t>>, 64> cells; ///< Squares of 256 m. Null: nothing there.
 	void Index(const Edge &edge, bool add);
 	void Link(uint32_t node, uint32_t edge, bool add);
 };
@@ -230,10 +231,11 @@ struct House { Vec3 p; float turn, size; uint8_t kind; };
 using HousesPtr = std::shared_ptr<const std::vector<House>>;
 
 Hit NearestOf(const Edge &edge, Vec2 p, bool tunnels = true); ///< The place on this edge.
+bool CloserThan(const Edge &edge, Vec2 p, double reach); ///< Exactly NearestOf(edge, p, false).distance < reach, and quick for those that lie far away.
 
 constexpr int32_t TRACK_APART = 5500;  ///< Millimetres between two tracks beside each other: room for signals and for two bridges.
 constexpr int32_t HIGHWAY_APART = 15000; ///< And between the two halves of a highway.
-constexpr int64_t TRAM_PRICE = 45000;  ///< Cents for each metre of tram rails and wires in a road.
+constexpr int64_t TRAM_PRICE = 13500;  ///< Cents for each metre of tram rails and wires in a road.
 
 constexpr int32_t OWN_RADIUS_MOST = 3000, OWN_GRADE_LEAST = 2; ///< Metres, and thousandths.
 /** What the player draws. Whole numbers, so that every computer builds the same. */
@@ -332,7 +334,7 @@ Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, 
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
 constexpr int64_t TREE_PRICE = 4000;  ///< Cents to fell one tree.
-constexpr double EARTH_PRICE = 50;     ///< Cents for one cubic metre near the old surface. The same for lines, stations and brushes, so that shaping the land first makes no line cheaper.
+constexpr double EARTH_PRICE = 30;     ///< Cents for one cubic metre near the old surface. The same for lines, stations and brushes, so that shaping the land first makes no line cheaper.
 constexpr double EARTH_TWICE = 15;     ///< At this height or depth in metres it costs twice as much, at twice that five times. So a bank is cheap, and a mountain is not.
 /** Cents for each square metre that goes so many metres up or down from the old surface. */
 inline double EarthPrice(double metres) { return EARTH_PRICE * (metres + metres * metres * metres / (3 * EARTH_TWICE * EARTH_TWICE)); }

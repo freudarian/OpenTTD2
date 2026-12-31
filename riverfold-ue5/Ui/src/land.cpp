@@ -203,10 +203,11 @@ static Preview LandWork(const Ground &g, const Terrain &land, const Hand &h)
 	std::map<uint8_t, std::vector<Vec2>> owned;
 	for (auto &[at, who] : lands.owner) if (const Vec2 m = Lands::MiddleOf(at); std::abs(m.x - h.at.x) < 800 && std::abs(m.y - h.at.y) < 800) owned[who].push_back(m);
 	for (auto &[who, squares] : owned) Runs(p.marks, squares, Tone::Company, who);
-	const Vec2 a = h.down ? h.from : h.at, low{std::min(a.x, h.at.x), std::min(a.y, h.at.y)}, high{std::max(a.x, h.at.x), std::max(a.y, h.at.y)};
+	/* In whole millimetres, as the command has them: at the edge of a square that decides whether it belongs to it. */
+	const Vec2 a = h.down ? h.from : h.at, one{Mm(a.x) / 1000.0, Mm(a.y) / 1000.0}, two{Mm(h.at.x) / 1000.0, Mm(h.at.y) / 1000.0}, low{std::min(one.x, two.x), std::min(one.y, two.y)}, high{std::max(one.x, two.x), std::max(one.y, two.y)};
 	if (high.x - low.x > CLEAR_MOST || high.y - low.y > CLEAR_MOST) { p.problem = "This area is too large. Choose at most 2 km at once."; return p; }
 	const Place place = g.At(land);
-	const Vec2 far{40, 40}, square{Lands::SQUARE, Lands::SQUARE};
+	const Vec2 far{LONGEST + Lands::SQUARE, LONGEST + Lands::SQUARE}, square{Lands::SQUARE, Lands::SQUARE};
 	const std::vector<Paved> paved = PavedIn(place.layout, place.rails, place.streets, low - far, high + far);
 	std::vector<Vec2> good;
 	int64_t cost = 0;
@@ -232,7 +233,7 @@ static Preview LandWork(const Ground &g, const Terrain &land, const Hand &h)
 		if (free) for (const SitePtr &s : *g.around->sites) free &= s->Distance(m) > Lands::SQUARE * 0.71;
 		if (free) for (const Paved &q : paved) free &= (q.p - m).Length() > q.radius + Lands::SQUARE * 0.71;
 		if (!free) { full++; continue; }
-		if (!g.unlimited && !g.creative && g.Cost(cost + price) > g.cash) { poor++; continue; }
+		if (g.purse.Lacks(g.Cost(cost + price))) { poor++; continue; }
 		good.push_back(m);
 		cost += price;
 	}

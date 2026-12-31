@@ -1,5 +1,8 @@
 // Riverfold: whole evenings: the menu, continue, saving, loading, open to others, a guest who leaves, and back to the menu.
 #include "look.h"
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include "rvui/likes.h"
 #include "rvui/loop.h"
 
@@ -128,6 +131,20 @@ static void TestAlone()
 		for (const SavedGame &x : s.g.Saves()) autosaves += x.card.name.starts_with("Autosave");
 		Check(autosaves >= 2, "it saves by itself", autosaves);
 
+		/* One file goes while another one is written: the list must not bring it back. */
+		const auto file_of = [&](const char *name) { std::string out; for (const SavedGame &x : s.g.Saves()) if (x.card.name == name) out = x.file; return out; };
+		const size_t many = s.g.Saves().size();
+		s.g.Save("Goes away");
+		Idle(s);
+		s.g.Save("One more");
+		Check(!file_of("Goes away").empty(), "it was there");
+		s.g.Remove(file_of("Goes away"));
+		Idle(s);
+		Check(s.g.Saves().size() == many + 1 && file_of("Goes away").empty() && s.g.Saves()[0].card.name == "One more", "a game that goes while another is saved stays away", double(s.g.Saves().size()));
+		s.g.Remove(file_of("One more"));
+		Play(s, 20);
+		Check(s.g.Saves().size() == many, "and that one can go too", double(s.g.Saves().size()));
+
 		s.g.Quit();
 		print = s.Print();
 		Check(Until({&s}, [&] { return s.g.MayClose(); }) && s.Print() == print, "saves, and then the program can close");
@@ -240,7 +257,7 @@ static void TestTogether()
 
 	b.g.ToMenu();
 	b.g.Join("nonsense::");
-	Check(Until({&a, &b}, [&] { return b.Heard("not an address"); }, 5) && b.g.Now(), "a wrong address" + b.All());
+	Check(Until({&a, &b}, [&] { return b.Heard("no address either"); }, 5) && b.g.Now(), "a wrong address" + b.All());
 	b.g.Join("127.0.0.1:28481");
 	Check(b.g.Is().busy == GameLoop::Busy::Joining, "joining: " + b.g.Is().text);
 	Check(Until({&a, &b}, [&] { return !b.opened.empty(); }) && b.opened[0] == Window::Play && b.opened.size() == 1, "the window for the password opens");
@@ -709,6 +726,45 @@ static void TestWays()
 
 } // namespace rvui
 
+/** Megabytes that this program has asked for and not given back. 0: this system doesn't tell. The size of the program itself says less: free pieces between others stay with it. */
+static double Holds()
+{
+#ifdef __GLIBC__
+	const struct mallinfo2 m = mallinfo2();
+	return double(m.uordblks + m.hblkhd) / 1e6;
+#else
+	return 0;
+#endif
+}
+/** The same large game again and again, once with a stop halfway and twice with a new world in between: nothing of the old worlds stays. */
+static void TestMany()
+{
+	using namespace rvui;
+	const fs::path folder = Empty("many");
+	fs::create_directories(folder);
+	fs::copy_file(fs::path(DATA) / "version8_rich.save", folder / "rich.riverfold");
+	Seat s(folder);
+	s.g.Start(); Idle(s); s.g.Load("rich"); Idle(s);
+	Check(s.g.From() == "rich", "it opens" + s.All());
+	s.g.QuickSave(); Idle(s);
+	std::vector<double> held;
+	const int times = std::getenv("RV_TIMES") ? std::atoi(std::getenv("RV_TIMES")) : 12;
+	for (int k = 1; k <= times; k++) {
+		Play(s, 60);
+		const uint32_t number = s.g.Number();
+		if (k % 4 == 0 && k < times) { NewWorld n; n.map.seed = 100 + k; n.map.width = n.map.depth = 4; s.g.New(std::move(n)); Check(Idle(s) && s.g.Number() != number, "a new world in between"); continue; }
+		if (k % 4 == 2) s.g.ToMenu();
+		s.g.QuickLoad();
+		if (k % 4 == 3) { for (int i = 0; i < 5; i++) s.Frame(0); s.g.Cancel(); s.g.QuickLoad(); }
+		Check(Idle(s) && s.g.Number() != number && s.g.From() == "quick" && !s.g.InMenu(), "loaded, time " + std::to_string(k));
+		Play(s, 20);
+		held.push_back(Holds());
+	}
+	std::string all;
+	for (const double h : held) all += " " + std::to_string(int(h));
+	Check(held.back() < held[0] * 1.05 + 5, "no old world stays, MB:" + all, held.back() - held[0]);
+}
+
 /** Saved games of older versions: each opens, by "Continue" and from the list, can be played and saved, and its own file is never touched. More of them: RV_OLDER names a folder. */
 static void TestOlder()
 {
@@ -776,9 +832,9 @@ static void TestOlder()
 
 int main(int argc, char **argv)
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	using namespace rvui;
-	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"ways", TestWays}, {"older", TestOlder}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
+	const std::pair<const char *, std::function<void()>> parts[] = {{"alone", TestAlone}, {"together", TestTogether}, {"addons", TestAddOns}, {"saves", TestSaves}, {"beside", TestBeside}, {"lost", TestLost}, {"ways", TestWays}, {"older", TestOlder}, {"many", TestMany}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}};
 	for (const auto &[name, run] : parts) if (argc < 2 || !std::strcmp(argv[1], name)) run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

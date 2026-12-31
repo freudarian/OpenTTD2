@@ -1,9 +1,11 @@
 // Riverfold: what the tests share.
 #pragma once
+#include "rv/map.h"
 #include "rv/surface.h"
 #include "rv/world.h"
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <thread>
 
@@ -12,7 +14,7 @@ static int failures = 0;
 static void Check(bool ok, const std::string &what, double value = 0) { std::printf("%s  %s (%.4g)\n", ok ? "ok  " : "FAIL", what.c_str(), value); failures += !ok; }
 static void Threads(int count, const std::function<void(int)> &work)
 {
-	if (count < 8) { for (int i = 0; i < count; i++) work(i); return; }
+	if (count < 12) { for (int i = 0; i < count; i++) work(i); return; } // Making threads takes longer than a small piece of work. The game has threads that stay.
 	std::atomic<int> next = 0;
 	std::vector<std::thread> pool;
 	for (int t = 0; t < 8; t++) pool.emplace_back([&] { for (int i; (i = next++) < count;) work(i); });
@@ -20,6 +22,8 @@ static void Threads(int count, const std::function<void(int)> &work)
 }
 [[maybe_unused]] static void Serial(int count, const std::function<void(int)> &work) { for (int i = 0; i < count; i++) work(i); }
 [[maybe_unused]] static double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+/** How new maps are made. Tests that need a certain place, such as a river of the right width, stay on the land where it was found: see the end of CMakeLists.txt. */
+[[maybe_unused]] static uint8_t LandRules() { const char *land = std::getenv("RV_LAND"); return land ? uint8_t(std::atoi(land)) : MapChoices::RULES; }
 static constexpr uint32_t SEED = 20261226;
 static int32_t Mm(double metres) { return int32_t(std::lround(metres * 1000)); }
 
@@ -105,6 +109,8 @@ static bool SoundCanal(const World &w, const Edge &e, std::string &why)
 			if (e->kind == Kind::Road && (i * e->Spacing() < e->cut_a || i * e->Spacing() > e->Length() - e->cut_b)) continue;
 			double under = e->z[i] - w.land.Height(e->line[i].x, e->line[i].y);
 			const bool mouth = i + 1 < e->bridge.size() && (e->bridge[i + 1] == uint8_t(Bed::Tunnel) || (i > 0 && e->bridge[i - 1] == uint8_t(Bed::Tunnel))); // The hill begins there.
+			/* The same as above, seen from the other side: after a town has put a crossing in this road, its points lie up to a metre further on. */
+			if (mouth) for (double out : {-1.5, 1.5}) if (const double s = double(i) * e->Spacing() + out; s > 0 && s < e->Length() && e->On(s) == Bed::Ground) { const Vec2 q = e->path.At(s); under = std::max(under, e->Z(s) - w.land.Height(q.x, q.y)); }
 			if (under < (mouth ? -0.3 : e->kind == Kind::Road ? 0.05 : 0.15)) return bad("land above the line", e->At(i * e->Spacing()), under);
 			bool end = false; // The land ends beside a bridge.
 			for (size_t k = i < 2 ? 0 : i - 2; k < std::min(e->bridge.size(), i + 3); k++) end |= e->bridge[k] != 0;

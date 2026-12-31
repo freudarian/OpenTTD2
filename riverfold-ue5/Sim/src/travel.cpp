@@ -105,10 +105,13 @@ void Stations::FindWays(uint32_t key)
 			int64_t on = NO_WAY; // For somebody who sits in the vehicle when it leaves stop i.
 			for (int k = 2 * n - 1; k >= 0; k--) {
 				int i = k % n, next = (i + 1) % n;
-				uint32_t there = l.stops[next];
-				int64_t off = PlaceOf(there) == goal ? 0 : std::min(place(there) + CHANGE_TICKS, on + STAY_TICKS);
-				if (PlaceOf(there) == goal || place(there) + CHANGE_TICKS <= on + STAY_TICKS) out = there;
-				on = std::min(NO_WAY, off + RideOf(l, i));
+				const uint32_t there = l.stops[next];
+				const bool arrived = PlaceOf(there) == goal;
+				const int64_t change = arrived ? 0 : place(there) + CHANGE_TICKS;
+				const int64_t stay = on + STAY_TICKS;
+				const bool leave = arrived || change <= stay;
+				if (leave) out = there;
+				on = std::min(NO_WAY, (leave ? change : stay) + RideOf(l, i));
 				if (int64_t all = on + WaitOf(l, i); all < at(l.stops[i])) { best[l.stops[i]] = all; better = true; if (!shared.empty()) next_of[l.stops[i]] = out; }
 			}
 		}
@@ -231,10 +234,11 @@ std::vector<Stations::Wish> Stations::WishesOf(uint32_t town, const Place &place
 	if (!home) return out;
 	int64_t sum = TRIP_WISH * 1000ll;
 	std::vector<std::pair<uint32_t, int64_t>> wants;
+	std::set<uint32_t> there;                                                      // Towns that somebody can reach from here.
+	for (auto &[a, from] : this->all) if (from.town == town) for (auto &[b, to] : this->all) if (!there.contains(to.town) && this->WayFrom(a, b) >= 0) there.insert(to.town);
 	for (const TownSpot &t : place.towns) {
 		if (t.id == town) continue;
-		bool reached = false;
-		for (auto &[a, from] : this->all) if (from.town == town) for (auto &[b, to] : this->all) reached |= to.town == t.id && this->WayFrom(a, b) >= 0;
+		const bool reached = there.contains(t.id);
 		int32_t metres = int32_t((t.centre - home->centre).Length());
 		int64_t want = int64_t(t.people) * Charm(int64_t(metres) * 72 / 60, metres); // As if a train of 60 km/h went there.
 		sum += want;

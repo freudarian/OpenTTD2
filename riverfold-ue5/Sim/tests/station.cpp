@@ -756,6 +756,26 @@ static void TestShare()
 
 static void TestTravel()
 {
+	/* A tick with no service must not advance the pair of destinations. */
+	{
+		Test routes;
+		const uint32_t a = routes.Add(0, 0), b = routes.Add(2000, 0), c = routes.Add(4000, 0);
+		routes.st.SetLine(1, 1, {a, b, c}, 1, 80);
+		auto step = [&] { routes.e.Step(routes); routes.st.Step(routes.e, routes.Here()); };
+		step();
+		auto &line = routes.st.lines.at(1);
+		line.carries = (1ull << int(Cargo::People)) | (1ull << int(Cargo::Mail));
+		step();
+		for (Cargo kind : {Cargo::People, Cargo::Mail}) {
+			Check(routes.st.WayFrom(c, a, kind) > 0 && routes.st.WayFrom(a, b, kind) > 0 &&
+			      routes.st.WayFrom(b, c, kind) < 0, "passengers and mail start with the same two destinations");
+		}
+		const int64_t before = routes.st.WayFrom(c, a);
+		line.ride[2]++;
+		step();
+		Check(routes.st.WayFrom(b, c) > 0 && routes.st.WayFrom(c, a) == before + 1 &&
+		      routes.st.WayFrom(c, a, Cargo::Mail) == before + 1, "both kinds wrap to the first destination");
+	}
 	Three t(false);
 	auto wishes = t.st.WishesOf(1, t.Here());
 	Check(wishes.size() == 2, "without trains the town wishes to go to both others", double(wishes.size()));
@@ -967,7 +987,7 @@ static void TestSame()
 		if (p.ok) h(std::as_const(*p.layout));
 	}
 	std::printf("      digest 0x%016llx\n", (unsigned long long)h.hash);
-	constexpr uint64_t EXPECTED = 0xf4d5ea13f6cbafc2;
+	constexpr uint64_t EXPECTED = 0xdc000d23731d67ca;
 	Check(h.hash == EXPECTED, "the same as on every other computer");
 }
 

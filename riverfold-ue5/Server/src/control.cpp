@@ -109,7 +109,9 @@ void Desk::Hear(uint32_t line, const uint8_t *bytes, size_t count)
 			if (t.until > this->now) { this->Drop(line, "Too many wrong passwords. Try again in " + std::to_string(int(t.until - this->now) + 1) + " seconds."); return; }
 			secret::Key reply;
 			if (!secret::Opens(this->lock, c.question, *p, WHAT, &reply)) {
-				if (++t.count >= 3) t.until = this->now + std::min(5.0 * double(1 << std::min(t.count - 3, 10)), 3600.0);
+				/* Through SSH everybody comes from this computer itself, the owner as well: so there it never gets longer than some seconds. */
+				const bool here = c.address == "127.0.0.1" || c.address == "::1";
+				if (++t.count >= 3) t.until = this->now + std::min(5.0 * double(1 << std::min(t.count - 3, 10)), here ? 10.0 : 3600.0);
 				if (this->note) this->note("Somebody at " + c.address + " tried a wrong password to control this server.");
 				this->Drop(line, "This password is not right.");
 				return;
@@ -150,7 +152,13 @@ void Desk::Update(double seconds)
 			Caller c;
 			c.address = std::move(address); c.since = this->now;
 			c.inbox.most = on::MOST_FROM_STRANGER;
-			const bool full = this->callers.size() >= MOST_CALLERS;
+			/* Who came first and still has not given a password makes room, so that silent strangers never keep the owner out. */
+			if (size_t(std::count_if(this->callers.begin(), this->callers.end(), [](const auto &x) { return !x.second.over; })) >= MOST_CALLERS) {
+				auto oldest = this->callers.end();
+				for (auto x = this->callers.begin(); x != this->callers.end(); ++x) if (!x->second.in && !x->second.over && (oldest == this->callers.end() || x->second.since < oldest->second.since)) oldest = x;
+				if (oldest != this->callers.end()) this->Drop(oldest->first, "Too many programs call at the same time. Call again.");
+			}
+			const bool full = size_t(std::count_if(this->callers.begin(), this->callers.end(), [](const auto &x) { return !x.second.over; })) >= MOST_CALLERS;
 			c.question = secret::Ask(this->lock);
 			const secret::Question q = c.question;
 			this->callers[line] = std::move(c);

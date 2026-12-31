@@ -20,7 +20,7 @@ void Terrain::Shore(const Parallel &parallel, std::vector<FloodFront> &fronts, s
 	std::vector<LandChange> here;
 	for (const LandChange &c : log) {
 		const LandRect r = TileRect(c.tile);
-		bool near = std::any_of(c.after->height.begin(), c.after->height.end(), [](float z) { return z < 0; }) || (this->map && this->map->MayBeWet(r.x0 - 1, r.y0 - 1, TILE + 2));
+		bool near = c.after->Goes(0) || (this->map && this->map->MayBeWet(r.x0 - 1, r.y0 - 1, TILE + 2));
 		for (int dy = -1; dy <= 1 && !near; dy++) for (int dx = -1; dx <= 1 && !near; dx++) if (const TilePtr t = this->Find(c.tile % TILE_COUNT + dx, c.tile / TILE_COUNT + dy)) near = t->water != nullptr;
 		if (near) here.push_back(c);
 	}
@@ -32,19 +32,19 @@ void Terrain::Shore(const Parallel &parallel, std::vector<FloodFront> &fronts, s
 		const LandRect r = TileRect(c.tile);
 		std::shared_ptr<LandTile::Levels> water;
 		for (int i = 0; i < TILE * TILE; i++) {
-			const float now = c.after->height[size_t(i)];
+			const float now = c.after->Height(i);
 			const float level = c.after->water ? (*c.after->water)[size_t(i)] : LandTile::BY_MAP;
 			/* Land that comes up out of a flood is dry from then on, also when it is dug again. */
-			if (level != LandTile::BY_MAP && level != LandTile::DRY && c.before && c.before->height[size_t(i)] < level && now >= level) {
+			if (level != LandTile::BY_MAP && level != LandTile::DRY && c.before && c.before->Height(i) < level && now >= level) {
 				if (!water) water = std::make_shared<LandTile::Levels>(*c.after->water);
 				(*water)[size_t(i)] = LandTile::DRY;
 				continue;
 			}
-			if (level != LandTile::BY_MAP || (c.before && c.before->height[size_t(i)] <= now)) continue;
+			if (level != LandTile::BY_MAP || (c.before && c.before->Height(i) <= now)) continue;
 			const double x = r.x0 + i % TILE, y = r.y0 + i / TILE;
 			const auto natural = [&](double ground) { return this->map ? this->map->Water(x, y, ground) != NO_WATER : ground < 0; };
 			if (!natural(now)) continue;
-			const double old = c.before ? c.before->height[size_t(i)] : this->Generated(x, y);
+			const double old = c.before ? c.before->Height(i) : LandTile::Kept(this->Generated(x, y));
 			if (old <= now || natural(old)) continue;
 			if (!water) { water = std::make_shared<LandTile::Levels>(); if (c.after->water) *water = *c.after->water; else water->fill(LandTile::BY_MAP); }
 			(*water)[size_t(i)] = LandTile::DRY;
@@ -61,8 +61,8 @@ void Terrain::Shore(const Parallel &parallel, std::vector<FloodFront> &fronts, s
 		const LandChange &c = here[size_t(n)];
 		const LandRect r = TileRect(c.tile);
 		for (int i = 0; i < TILE * TILE; i++) {
-			const float now = c.after->height[size_t(i)];
-			if (c.before && c.before->height[size_t(i)] <= now) continue;
+			const float now = c.after->Height(i);
+			if (c.before && c.before->Height(i) <= now) continue;
 			const int x = r.x0 + i % TILE, y = r.y0 + i / TILE;
 			if (this->Water(x, y, now) != NO_WATER) continue;
 			double level = NO_WATER;
@@ -83,7 +83,7 @@ void Terrain::Refill(const std::vector<int> &tiles, std::vector<FloodFront> &fro
 		if (std::abs(x) >= this->half.x || std::abs(y) >= this->half.y) return NO_WATER;
 		const TilePtr t = this->Find(TileAt(x), TileAt(y));
 		const float level = t && t->water ? (*t->water)[CellAt(x, y)] : LandTile::DRY;
-		return level == LandTile::BY_MAP || level == LandTile::DRY || level <= t->height[CellAt(x, y)] ? NO_WATER : double(level);
+		return level == LandTile::BY_MAP || level == LandTile::DRY || level <= t->Height(int(CellAt(x, y))) ? NO_WATER : double(level);
 	};
 	for (int number : tiles) {
 		const LandRect r = TileRect(number);
@@ -113,7 +113,7 @@ float Terrain::Falls(int32_t block, float level) const
 
 std::vector<FloodFront> Terrain::Spread(const std::vector<FloodFront> &fronts, int32_t &left, std::vector<LandChange> &log)
 {
-	struct Open { TilePtr old; std::shared_ptr<LandTile> now; std::shared_ptr<LandTile::Levels> water; };
+	struct Open { TilePtr old; std::shared_ptr<LandTile::Levels> water; };
 	std::map<int, Open> open;
 	auto tile = [&](int x, int y) -> Open & {
 		const int number = TileAt(y) * TILE_COUNT + TileAt(x);
@@ -122,7 +122,7 @@ std::vector<FloodFront> Terrain::Spread(const std::vector<FloodFront> &fronts, i
 		return at->second;
 	};
 	auto inside = [&](int x, int y) { return std::abs(x) < this->half.x - 2 && std::abs(y) < this->half.y - 2; };
-	auto ground = [&](int x, int y) { const Open &o = tile(x, y); return o.old ? double(o.old->height[CellAt(x, y)]) : this->Generated(x, y); };
+	auto ground = [&](int x, int y) { const Open &o = tile(x, y); return o.old ? double(o.old->Height(int(CellAt(x, y)))) : this->Generated(x, y); };
 	auto water = [&](int x, int y, double z) {
 		const Open &o = tile(x, y);
 		if (const LandTile::Levels *w = o.water ? o.water.get() : o.old ? o.old->water.get() : nullptr) if (const float level = (*w)[CellAt(x, y)]; level != LandTile::BY_MAP) return level > z ? double(level) : NO_WATER;
@@ -170,7 +170,7 @@ std::vector<FloodFront> Terrain::Spread(const std::vector<FloodFront> &fronts, i
 	for (auto &[number, o] : open) if (o.water) {
 		auto now = this->CopyOrGenerate(number % TILE_COUNT, number / TILE_COUNT);
 		now->water = o.water;
-		this->Put(number, now, log);
+		this->Put(number, *now, log);
 	}
 	return {next.begin(), next.end()};
 }
@@ -256,7 +256,7 @@ WaterShape WaterMesh(const Terrain &land, int number)
 		/* One metre beyond the shore too, so that the land cuts the water in a smooth line. */
 		const float w = level(i, j);
 		if (w == LandTile::DRY) return false;
-		for (int y = std::max(0, j - 1); y <= std::min(TILE - 1, j + 1); y++) for (int x = std::max(0, i - 1); x <= std::min(TILE - 1, i + 1); x++) if (tile->height[size_t(y * TILE + x)] < w) return true;
+		for (int y = std::max(0, j - 1); y <= std::min(TILE - 1, j + 1); y++) for (int x = std::max(0, i - 1); x <= std::min(TILE - 1, i + 1); x++) if (tile->Height(y * TILE + x) < w) return true;
 		return false;
 	};
 	for (int j = 0; j < TILE; j++) for (int i = 0; i < TILE;) {

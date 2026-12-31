@@ -24,7 +24,7 @@ public:
 	static std::shared_ptr<const Chart> Make(const Place &place, Vec2 reach, const Parallel &parallel);
 	/** After something changed between these corners: land, a road or a track. Gives the same as making it again. Null: nothing changed for ships. */
 	struct Area { Vec2 low, high; };
-	std::shared_ptr<const Chart> Changed(const Place &place, const std::vector<Area> &areas) const;
+	std::shared_ptr<const Chart> Changed(const Place &place, const std::vector<Area> &areas, const Parallel *parallel = nullptr) const;
 
 	int Side() const { return this->side; } ///< Points along each side, from the low corner on.
 	int IndexOf(Vec2 p) const;             ///< The nearest point, or -1 outside the map.
@@ -38,9 +38,17 @@ public:
 private:
 	Vec2 low;
 	int side = 0;
-	void Fill(const Place &place, int x0, int y0, int x1, int y1);
-	void Rapids(const Place &place, int x0, int y0, int x1, int y1);
-	void Bridges(const Place &place, int x0, int y0, int x1, int y1);
+	/** A piece of it that is worked out apart. */
+	struct Piece {
+		int x0, y0, x1, y1;
+		std::vector<uint8_t> depth{}, head{};
+		size_t At(int x, int y) const { return size_t(y - this->y0) * size_t(this->x1 - this->x0) + size_t(x - this->x0); }
+	};
+	void Fill(const Place &place, Piece &out) const;
+	void Rapids(const Place &place, Piece &out) const;
+	void Bridges(const Place &place, Piece &out) const;
+	bool Same(const Piece &piece) const;
+	void Put(const Piece &piece);
 };
 using ChartPtr = std::shared_ptr<const Chart>;
 

@@ -70,6 +70,10 @@ The map maker puts them down. Companies cannot place or remove them; in Creative
 
 `GroundCost(ground)` says how much more building costs on rock, marsh, fields and so on, compared with grass. `SnowAt(x, y, height, winter)` moves the snow line with the seasons, for the picture; the rules use the mean of the year: `InSnow(p)` for towns that need food, and the snow in `GroundAt`. `rv::Scars` in `woods.h` keeps bare earth where somebody built: call `Mark` after building, and grass comes back within ten months.
 
+## Beyond the edge
+
+The heights go on for 1,024 m beyond the map. Further out the last ones would repeat as long stripes. For the picture, `Outland(x, y)` gives the height there: first as in a mirror, so that there is no seam, and after 2.5 km hills of its own, as high and with as much sea as the player chose. `Inland(p)` gives a place in the map whose ground can lie there, for `GroundAt`. In the map both change nothing. The rules never use them: nobody can build there. Lakes and rivers out there have no water of their own.
+
 ## Rules to keep
 
 - The same choices must give the same map on every computer: see [borders.md](borders.md). `map_test same` compares four maps with known numbers. Change those numbers only when all four computers of the test on GitHub agree.
@@ -84,6 +88,7 @@ The map maker puts them down. Companies cannot place or remove them; in Creative
 - Sizes: 2 to 32 km for each side. On small maps the highest mountains are lower, because they would not fit.
 - Large cities have 4,000 people or more at the start, hamlets fewer than 200. An 8 km map has about 13 towns and a 32 km map about 90.
 - Snow and desert are shares of the land. The snow line follows from them. Some of the towns with 300 people or more stand there on purpose (half the share of such land), because only they need food and water. Maps with `rules` below 4 have hardly any.
+- Flat worlds have low ridges, larger woods, more small lakes, and mines where the land is highest. The snow on level land has a soft edge. Coasts are smooth, ordinary or ragged, by chance. Towns look for level ground, and villages for land where nobody lives yet. All this since `rules` 7: older saved games keep their land. Measured on 40 worlds of 8 km: 3 of 525 towns with most of their ground steeper than 8% (before: 10 of 538), and flat ones have about 27 industries (before: 23).
 
 ## North, east, south and west
 

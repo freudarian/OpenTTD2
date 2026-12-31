@@ -1040,7 +1040,7 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0x0d928412b55bb82d;
+	constexpr uint64_t EXPECTED = 0x93115d388c0f409a;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 
@@ -1208,7 +1208,7 @@ static void TestMore()
 		const uint32_t p1 = w.Track({0, 0}, {200, 0}), m = w.Track({200, 0}, {2200, 0}), p2 = w.Track({2200, 0}, {2400, 0});
 		auto e = std::make_shared<Edge>(*w.net->GetEdge(m));
 		e->owner = 2;
-		w.net->edges[m] = e;
+		w.net->edges.Change(m) = e;
 		w.Ready();
 		const uint32_t a = w.Platform(p1), b = w.Platform(p2), d = w.Shed(-150, 0);
 		const uint32_t x = w.Buy(d, "Kestrel", "Coach", 2);

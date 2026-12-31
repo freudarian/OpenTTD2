@@ -13,10 +13,11 @@ std::string problem;
 WriteSave(file, bytes, problem);
 ```
 
-On the largest map, after two years: 26 MB, 0.7 s on another thread, and 3.2 s to load, most of it for making the map again.
+On the largest map, after two years: about 8 MB, 1 s on another thread, and 3 to 5 s to load, most of it for making the map again.
 
-- `WriteSave` first writes a new file, and then gives it the right name. The save that was there becomes `<name>.old`. So a crash or a power cut never costs more than the last save. A damaged file never takes the place of a good one.
+- `WriteSave` first writes a new file, brings it onto the disk (`fsync`, `_commit`), reads it again and compares each byte. Only then the save that was there becomes `<name>.old`, and the new file gets the right name. So a crash or a power cut never costs more than the last save. A save becomes `.old` only when all of it is good: `WholeSave` looks at the seals of all parts and whether each part is there, without making a world of it. A damaged one is replaced, and the older one stays. When the good save can't step aside nothing is replaced, and the new one stays beside it as `<name>.new`.
 - `Unpack` also refuses a file in which the rules ask for something that is not there (`rv::MissedHere()`), and one with lines that do not end at their points or have a gap (`Network::Sound()`, with wide limits: only what never was right in any version). The sentence is the same as for a damaged file.
+- A file made on purpose can hold right seals and still ask for much more than it is worth, and a guest opens what a host sends. So no tile of the land may come twice or lie more than 1 km outside the map, at most 60,000 tiles may have water of their own or very high cliffs, the unpacked parts together may have 128 MB (the largest world measured has 17), and all lists together 512 MB of memory (43): `Loader::room` counts it, and `LandRoom` counts the land. A new list that is not read through `Archive` must call `Loader::Take` before it asks for memory.
 - For saving at regular times: use a few names in turn, for instance `autosave-1` to `autosave-3`.
 - After a crash: `Freeze` can fail when the world itself is broken. Then the last autosave remains.
 
@@ -42,7 +43,7 @@ In multiplayer the host first gives the command `Settle`. It ends undo for every
 
 A struct that is saved has one list `Fields`. It is used for the fingerprint, saving and loading.
 
-Version 8 has measuring of only the rides in a timetable. Version 7 has renewal some months earlier or later, rules only for old vehicles, and groups that stay apart. Version 2 has the kinds of roads and road vehicles. As long as nobody plays with saves that must stay, just change `Fields`. After the first version for players:
+Version 10 stores land in steps and packs everything, see below. Version 8 has measuring of only the rides in a timetable. Version 7 has renewal some months earlier or later, rules only for old vehicles, and groups that stay apart. Version 2 has the kinds of roads and road vehicles. As long as nobody plays with saves that must stay, just change `Fields`. After the first version for players:
 
 1. Add 1 to `SAVE_VERSION` in `archive.h`.
 2. Put a new field at the end: `a.Since(2, s.field)`. An older save gives it the value of a new struct.
@@ -56,6 +57,24 @@ A new part of the world, such as vehicles, needs one line in `Freeze`, `Pack` an
 
 ## The file
 
-8 letters `RIVERFLD`, the version (4 bytes), and then sections: 4 letters, size (8 bytes), seal (8 bytes), bytes. The first is the card. Whole numbers are short: 7 bits in each byte, the lowest first. The bytes can be made about half as large with a general way of packing, which Unreal has; put that around the whole file, but leave the card readable.
+8 letters `RIVERFLD`, the version (4 bytes), and then sections: 4 letters, size (8 bytes), seal (8 bytes), bytes. The first is the card. Whole numbers are short: 7 bits in each byte, the lowest first. Since version 10 the file is packed already (`Sim/src/squeeze.h`), so packing it once more gains nothing.
 
 Give `WriteSave` the map of the game (`World::Map()`) and the threads as well. Then it first loads the new bytes again, and when that fails it keeps the file that is there and says so.
+
+### Changed land
+
+Nearly all of a large, old world is land that towns have changed. Since version 10:
+
+- Heights that were changed lie on steps of 1/256 m (4 mm), in memory and in the file. A tile of 64 m takes 8 KB in memory, and 4 KB more where a road, track or building keeps the ground. It was 20 KB. Read a tile with `LandTile::Height(i)` and `Keep(i)`; changes are made in a `LandWork`.
+- A brush that moves the ground by less than one step moves it a whole step now and then. That comes from the place and the tick (`when` of `Terrain::Apply`), so it is the same on every computer.
+- In the file each height is guessed from the ones beside it, once with the map and once without. Only what the better guess is wrong by is written, in as few bits as its chance allows.
+- An older save opens as before. Its changed land then goes to the nearest step, at most 2 mm away. All players of a game get that same land from the host.
+- Every other part is packed byte by byte, each after what the byte before it makes likely. Only the card stays as it is, so a list of games is quick.
+
+The 32 km world of the year 2020 with 14 rivals (35,600 changed tiles):
+
+| | Version 9 | Version 10 |
+|---|---|---|
+| File | 197 MB | 49 MB |
+| Memory after loading | 1,300 MB | 590 MB |
+| Writing, on other threads | 4 to 9 s | 4 s |

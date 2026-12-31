@@ -4,6 +4,7 @@
 #include "rv/world.h"
 #include "rv/airfield.h"
 #include "rv/safe.h"
+#include "rv/footprints.h"
 #include <bit>
 #include <set>
 
@@ -195,6 +196,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 	if (r.message = this->Council({c.x / 1000.0, c.y / 1000.0}, "digging"); !r.message.empty()) return r;
 	if (c.brush >= Brush::COUNT || c.radius < 1000 || c.radius > 400000 || c.strength < 0 || c.strength > 10000 || c.microseconds < 0) return r;
 	if ((c.brush == Brush::Terrace || c.brush == Brush::Cliff) && (c.level < 1000 || c.level > 40000)) { r.message = "Choose steps of 1 to 40 m."; return r; }
+	if (this->land.Full()) { r.message = "So much land has been dug away in this world that no more can be shaped."; return r; }
 	/* Others may not shape land that was bought. */
 	if (!this->lands->owner.empty()) for (double dy = -c.radius / 1000.0; dy < c.radius / 1000.0 + Lands::SQUARE; dy += Lands::SQUARE) for (double dx = -c.radius / 1000.0; dx < c.radius / 1000.0 + Lands::SQUARE; dx += Lands::SQUARE) {
 		const Vec2 q{std::min(dx, c.radius / 1000.0), std::min(dy, c.radius / 1000.0)};
@@ -204,7 +206,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 	const Ramp ramp{{c.from_x / 1000.0, c.from_y / 1000.0, c.level / 1000.0}, {c.to_x / 1000.0, c.to_y / 1000.0, c.to_level / 1000.0}};
 	const std::vector<std::pair<Vec2, double>> quays = c.brush == Brush::Lower ? std::vector<std::pair<Vec2, double>>{} : this->QuaysNear({c.x / 1000.0, c.y / 1000.0}, c.radius / 1000.0 + 3);
 	std::vector<LandChange> log;
-	this->land.Apply(c.brush, c.x / 1000.0, c.y / 1000.0, c.radius / 1000.0, c.strength / 1000.0, c.microseconds / 1e6, c.level / 1000.0, parallel, log, ramp);
+	this->land.Apply(c.brush, c.x / 1000.0, c.y / 1000.0, c.radius / 1000.0, c.strength / 1000.0, c.microseconds / 1e6, c.level / 1000.0, parallel, log, ramp, uint32_t(this->tick));
 	/* Brushes work below bridges, but the ground may not come up through them. */
 	double x = c.x / 1000.0, y = c.y / 1000.0, reach = c.radius / 1000.0 + 3;
 	std::set<uint32_t> bridges;
@@ -293,7 +295,7 @@ Result World::Run(uint8_t player, const Sculpt &c, const Parallel &parallel)
 		for (LandChange &change : log) {
 			auto &all = before.land;
 			auto old = std::find_if(all.begin(), all.end(), [&](const LandChange &o) { return o.tile == change.tile; });
-			if (old != all.end() && (old->after == change.before || (old->after && change.before && old->after->height == change.before->height && old->after->keep == change.before->keep))) old->after = change.after; else all.push_back(change);
+			if (old != all.end() && (old->after == change.before || (old->after && change.before && old->after->SameHeights(*change.before) && old->after->SameKeep(*change.before)))) old->after = change.after; else all.push_back(change);
 		}
 	} else {
 		p.stroke = c.stroke;
@@ -313,15 +315,15 @@ int64_t World::EarthPrice(const std::vector<LandChange> &log) const
 		for (int j = 0; j < TILE; j += SQUARE) for (int i = 0; i < TILE; i += SQUARE) {
 			int64_t moved = 0;
 			for (int b = j; b < j + SQUARE; b++) for (int a = i; a < i + SQUARE; a++) {
-				const float now = c.after->height[b * TILE + a];
-				const float old = c.before ? c.before->height[b * TILE + a] : float(this->land.Generated(rect.x0 + a, rect.y0 + b));
+				const float now = c.after->Height(b * TILE + a);
+				const float old = c.before ? c.before->Height(b * TILE + a) : LandTile::Kept(this->land.Generated(rect.x0 + a, rect.y0 + b));
 				if (now != old) moved += std::llround(std::abs(double(now) - double(old)) * 1000);
 			}
 			if (moved == 0) continue;
-			const double x = rect.x0 + i + SQUARE / 2, y = rect.y0 + j + SQUARE / 2, z = c.after->height[(j + SQUARE / 2) * TILE + i + SQUARE / 2];
+			const double x = rect.x0 + i + SQUARE / 2, y = rect.y0 + j + SQUARE / 2, z = c.after->Height((j + SQUARE / 2) * TILE + i + SQUARE / 2);
 			/* How far it is from the land as the map was made says what it costs. For a small square its middle is good enough. */
 			const int at = (j + SQUARE / 2) * TILE + i + SQUARE / 2;
-			const double made = this->land.Generated(rect.x0 + i + SQUARE / 2, rect.y0 + j + SQUARE / 2), a = z - made, b = c.before ? c.before->height[at] - made : 0;
+			const double made = this->land.Generated(rect.x0 + i + SQUARE / 2, rect.y0 + j + SQUARE / 2), a = z - made, b = c.before ? c.before->Height(at) - made : 0;
 			const double rate = EARTH_PRICE * (1 + (a * a + a * b + b * b) / (3 * EARTH_TWICE * EARTH_TWICE));
 			cents += std::llround(double(moved) / 1000 * rate) * (z < 1 || this->land.Water(x, y, z) != Terrain::NO_WATER ? 3 : 1);
 		}
@@ -632,6 +634,7 @@ Result World::PullDown(uint8_t player, BuildingPtr b)
 	Result r;
 	const Vec2 at = b->p.XY();
 	const int64_t cost = this->economy->Cost(PullPrice(*b));
+	if (b->great != GreatStep::None) { r.message = b->great == GreatStep::Wished ? "The town keeps this place free for its great work." : "Nobody can take down a great work."; return r; }
 	if (r.message = this->CannotPay(cost); !r.message.empty()) return r;
 	Past p;
 	p.building = b;
@@ -887,7 +890,7 @@ Result World::TakeBack(uint8_t player)
 	/* Towns and other players go on building. That does not matter, as long as nothing depends on what goes. */
 	NetworkPtr back = p.net_before;
 	if (p.net_after && p.net_after != this->net && this->map) back = p.net_after == p.net_before ? this->net : this->net->Without(*p.net_before, *p.net_after);
-	if (p.building) for (const BuildingPtr &o : this->towns->buildings.Near(p.building->p.XY() - Vec2{100, 100}, p.building->p.XY() + Vec2{100, 100})) if (Overlap(*o, *p.building, -0.1)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+	if (p.building) for (const BuildingPtr &o : this->towns->buildings.Near(p.building->p.XY() - Vec2{LONGEST * 2, LONGEST * 2}, p.building->p.XY() + Vec2{LONGEST * 2, LONGEST * 2})) if (Overlap(*o, *p.building, -0.1)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
 	if (p.building) for (uint32_t id : this->net->Near(p.building->p.x - LONGEST, p.building->p.y - LONGEST, p.building->p.x + LONGEST, p.building->p.y + LONGEST)) {
 		const Edge &e = *this->net->GetEdge(id);
 		for (size_t i = 0; i < e.line.size(); i++) if (!e.bridge[i] && p.building->Distance(e.line[i]) < RulesOf(e).side) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
@@ -1175,6 +1178,8 @@ std::shared_ptr<Surroundings> World::LookAround(std::shared_ptr<const Woods> tre
 	out->rails = this->railway->Plan();
 	out->streets = this->traffic->Plan();
 	if (this->ships) out->harbours = this->ships->Harbour();
+	if (const Footprints *s = this->footprints.get(); !s || s->of_sites != out->sites || s->of_rails != out->rails || s->of_streets != out->streets || s->of_layout != out->layout) this->footprints = std::make_shared<const Footprints>(out->sites, out->rails, out->streets, out->layout);
+	out->footprints = this->footprints;
 	out->lands = this->lands;
 	out->free = this->Creative();
 	out->stops_for_all = this->economy->settings[Setting::StopsForAll] != 0;
@@ -1195,16 +1200,23 @@ std::shared_ptr<const Surroundings> World::Around(uint8_t company) const
 const char *Surroundings::InTheWay(Vec3 at, double room) const
 {
 	const Vec2 p = at.XY();
-	if (this->buildings) for (const BuildingPtr &b : this->buildings->Near(p - Vec2{LONGEST + room, LONGEST + room}, p + Vec2{LONGEST + room, LONGEST + room})) if (b->Distance(p) < room && at.z < b->p.z + 4 + 3.3 * b->floors) return "A house";
-	for (const SitePtr &s : *this->sites) if (std::abs(s->x / 1000.0 - p.x) < 150 && std::abs(s->y / 1000.0 - p.y) < 150 && s->Distance(p) < room) return "An industry";
+	if (this->buildings && this->buildings->Any(p - Vec2{LONGEST + room, LONGEST + room}, p + Vec2{LONGEST + room, LONGEST + room}, [&](const Building &b) { return b.Distance(p) < room && at.z < b.p.z + 4 + 3.3 * b.floors; })) return "A house";
+	const Footprints *quick = room <= Footprints::ROOM ? this->footprints.get() : nullptr;
+	auto works = [&](const WorksSite &s) { return std::abs(s.x / 1000.0 - p.x) < 150 && std::abs(s.y / 1000.0 - p.y) < 150 && s.Distance(p) < room; };
+	if (quick && quick->of_sites == this->sites) { if (quick->sites.Any(p, works)) return "An industry"; }
+	else for (const SitePtr &s : *this->sites) if (works(*s)) return "An industry";
 	for (const SitePtr &s : this->heads) {
 		Vec2 q = p - s->Middle(), way{Cos(s->turn), Sin(s->turn)};
 		if (std::max(std::abs(q.Dot(way)), std::abs(q.Dot(way.Left()))) < Headquarters::HALF + room) return "The headquarters of a company";
 	}
 	if (const Landmark *l = MarkAt(this->map.get(), this->lands.get(), p, room)) return WhatIs(l->kind);
-	if (this->rails) for (auto &[id, d] : this->rails->depots) if (at.z < d.p.z + 9 && InDepot(d, p, room)) return "A depot";
-	if (this->streets) for (auto &[id, y] : this->streets->yards) if (at.z < y.p.z + 9 && InYard(y, p, room)) return "A depot";
-	if (this->layout && at.z + 5 > FreeAbove(*this->layout, p)) return "The free air of an airport";
+	auto shed = [&](const Depot &d) { return at.z < d.p.z + 9 && InDepot(d, p, room); };
+	if (quick && quick->of_rails == this->rails) { if (quick->depots.Any(p, shed)) return "A depot"; }
+	else if (this->rails) for (auto &[id, d] : this->rails->depots) if (shed(d)) return "A depot";
+	auto yard = [&](const Yard &y) { return at.z < y.p.z + 9 && InYard(y, p, room); };
+	if (quick && quick->of_streets == this->streets) { if (quick->yards.Any(p, yard)) return "A depot"; }
+	else if (this->streets) for (auto &[id, y] : this->streets->yards) if (yard(y)) return "A depot";
+	if (this->layout && at.z + 5 > FreeAbove(quick && quick->of_layout == this->layout ? *quick->air : *this->layout, p)) return "The free air of an airport";
 	if (this->harbours && !this->harbours->yards.empty()) for (auto &[id, y] : this->harbours->yards) if (at.z < y.z + 25 && (p - y.p).Length() < 200 + room) { Harbours one; one.yards[id] = y; if (OnHarbour(one, p, room)) return "A shipyard"; }
 	return nullptr;
 }

@@ -9,11 +9,11 @@ One computer is the host. It puts all commands in order and sends them, together
 For a game at home `rv/wire.h` gives the line and finds games. See connection.md, with the exact list, a program to try it on two computers, and what is needed for the internet.
 
 - **For each guest a line** that brings all bytes, in order, both ways. How they are cut on the way does not matter. `send` may never wait.
-- **Encryption** of that line. The rules never send a readable password, but they do not hide chat or the ticket that lets somebody come back. Use what Unreal has for this (DTLS or TLS), not something of our own.
+- **Encryption** of that line. `Wire` does it (see `connection.md`, "Nobody listens in"). With another line, use what that has for it, not something of our own.
 - **Connected** with the address of the other side, and **Gone** when the line breaks. The address slows down who tries passwords, and is used for bans.
 - **`Update`** each frame with the seconds since the last time, on the thread of the game.
 - **`Aside`**: a way to run long work on another thread (making the copy, loading it, passwords). The game may not end before that work is done.
-- Room for the copy of the world when somebody joins: 9 MB for 16 km, up to about 30 MB.
+- Room for the copy of the world when somebody joins: a few MB for 16 km, about 50 MB for a full world of 32 km after 70 years.
 - Finding a game: an invitation code, and passing through home routers. That is outside the rules.
 
 ## The host
@@ -49,7 +49,7 @@ uint32_t number = guest.Do(command);    // Asks the host.
 
 - `Stands()`, `Text()` and `Progress()` say what happens while joining, and why it ended.
 - **What I do feels immediate:** `Do` only asks. Until `on_done` comes with the same number, the command stands in `Hoped()`. Draw its draft as if it were built. When the host says no, `on_refused` comes with the reason. When the world says no, `on_done` has a `Result` that is not ok.
-- Save `Pass()` for each game. With that ticket somebody comes back as the same player, with the same company.
+- Save `Pass()` for each game. With that ticket somebody comes back as the same player, with the same company. It stays the same for as long as the host knows the player, also when the line breaks while joining or the host goes on from an older save.
 - A guest first watches. `Do(StartCompany)` starts a company, `Join(company, password)` joins one, `Join(0)` watches again. Whoever started a company that still exists cannot start another one: they join it again, or the host closes it.
 - The list of players (`People()`, `Room()`) can be a moment earlier than the world: look up a company before you use it.
 - `on_new_world` can come again later: when the worlds became different, or when the host began another one. Never keep pointers into the old world.

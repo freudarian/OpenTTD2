@@ -32,17 +32,19 @@ struct Player {
 	on::Wire wire;
 	uint32_t line = 0;
 	std::unique_ptr<on::Guest> guest;
-	std::string heard;
+	std::string heard, answers;
 	Player(uint16_t port, const std::string &name, const std::string &password = {}, on::Ticket ticket = {})
 	{
 		this->line = this->wire.Dial("127.0.0.1:" + std::to_string(port));
 		this->guest = std::make_unique<on::Guest>(VERSION, name, [this](std::vector<uint8_t> b) { this->wire.Send(this->line, std::move(b)); }, Threads, on::Aside(), ticket);
 		if (!password.empty()) this->guest->Password(password);
+		this->guest->on_answer = [this](const std::string &t) { this->answers += t + "\n"; };
+		this->guest->on_refused = [this](uint32_t, const std::string &t) { this->answers += t + "\n"; };
 		this->guest->on_chat = [this](const on::Chat &c) { this->heard += c.name + ": " + c.text + "\n"; };
 	}
 	void Update(double seconds)
 	{
-		this->wire.Poll({[](uint32_t, std::string) {}, [this](uint32_t, const uint8_t *b, size_t n) { this->guest->Received(b, n); }, [this](uint32_t, std::string) { this->guest->Gone(); }});
+		this->wire.Poll({[this](uint32_t l, std::string) { this->guest->Bond(this->wire.Bond(l)); }, [this](uint32_t, const uint8_t *b, size_t n) { this->guest->Received(b, n); }, [this](uint32_t, std::string) { this->guest->Gone(); }});
 		this->guest->Update(seconds);
 	}
 	bool In() const { return this->guest->Stands() == on::Guest::State::Playing; }
@@ -93,7 +95,7 @@ static void PlanFile()
 	}
 	Check(!wrong, "each setting takes the text that it shows", many);
 	/* None is called like a choice of the server. */
-	for (const char *own : {"Name", "Port", "Players", "Companies", "Found at home", "Pause when empty", "Save every", "Keep", "Again in", "Open", "World", "Add-ons", "Control", "Control port", "Control from everywhere", "Log"})
+	for (const char *own : {"Name", "Port", "Players", "Companies", "Found at home", "Pause when empty", "Save every", "Keep", "Again in", "Open", "World", "Add-ons", "Control", "Control port", "Control from everywhere", "Commands in the game", "Log"})
 		for (const rvui::Typed &t : rvui::TypedOf(shelf)) if (rvui::Lower(t.name) == rvui::Lower(own)) Check(false, std::string("two things are called ") + own);
 	for (const auto &[text, part] : std::vector<std::pair<std::string, std::string>>{
 		{"Name = A\nPort = 70000\n", "2"}, {"Name = A\n\nnonsense\n", "3"}, {"Nose = 5\n", "1"}, {"Climate = Hot\n", "1"}, {"Players = many\n", "1"}, {"Control = perhaps\n", "1"}, {"Save every = -5\n", "1"}}) {
@@ -178,6 +180,16 @@ static void Sealing()
 	for (int i = 0; i < 40; i++) r.Type("status");
 	e.For(100);
 	Check(r.Stands() == Remote::State::In || r.Stands() == Remote::State::Ended, "a flood of lines does no harm: " + r.Why());
+	{
+		/* Silent strangers take all places. */
+		on::Wire quiet;
+		for (int i = 0; i < 12; i++) quiet.Dial("127.0.0.1:" + std::to_string(port));
+		e.For(40);
+		Remote &owner = e.Call(port);
+		e.Until([&] { return owner.Stands() == Remote::State::NeedsPassword; });
+		owner.Password("a long password");
+		Check(e.Until([&] { return owner.Stands() == Remote::State::In; }), "twelve silent strangers do not keep the owner out: " + owner.Why());
+	}
 	Remote &last = e.Call(port);
 	e.Until([&] { return last.Stands() == Remote::State::NeedsPassword; });
 	last.Password("a long password");
@@ -315,6 +327,75 @@ static void Owner()
 	Check(Has(log, "> speed 400") && Has(log, "Goodbye"), "everything stands in the file", double(log.size()));
 }
 
+/** The owner plays too, and types in the console of the game. */
+static void Managers()
+{
+	const fs::path folder = Folder("managers");
+	Plan plan = Small();
+	plan.log = true;
+	auto asks = [](Evening &e, Player &p, const std::string &line, const std::string &what) { e.For(35); p.answers.clear(); p.guest->Order(line); return e.Until([&] { return Has(p.answers, what); }, 4); };
+	{
+		Evening e(folder, plan);
+		e.Begin();
+		e.Type("password managers"); e.Type("looks after it");
+		Player &p = e.Add("Anna");
+		e.Until([&] { return p.In(); });
+		p.guest->Manager("looks after it");
+		e.For(400);
+		Check(asks(e, p, "status", "takes no typed commands"), "off, unless the owner wants it: " + p.answers);
+		e.Stop();
+	}
+	plan.managers_type = true;
+	Evening e(folder, plan);
+	Check(e.Begin().empty(), "begins with it");
+	Player &anna = e.Add("Anna"), &bert = e.Add("Bert");
+	Check(e.Until([&] { return anna.In() && bert.In(); }), "two players");
+	Check(asks(e, anna, "pause", "password of the managers") && !e.server->Game()->Room().paused, "nothing without the password: " + anna.answers);
+	bert.answers.clear();
+	bert.guest->Manager("a wrong one");
+	Check(e.Until([&] { return Has(e.told, "Bert (127.0.0.1) gave a wrong password"); }), "the owner sees who tried");
+	for (int i = 0; i < 4; i++) { bert.answers.clear(); bert.guest->Manager("a wrong one"); e.Until([&] { return !bert.answers.empty(); }); }
+	Check(Has(bert.answers, "Too many"), "who goes on trying has to wait: " + bert.answers);
+	e.For(1); // The same address: wait until it may again.
+	Check(e.Until([&] { if (!Has(anna.answers, "look after this game now")) { if (anna.answers.empty() || Has(anna.answers, "Too many") || Has(anna.answers, "First")) { anna.answers.clear(); anna.guest->Manager("looks after it"); e.Until([&] { return !anna.answers.empty(); }, 5); } return false; } return true; }, 40), "the right one opens it: " + anna.answers);
+	Check(Has(e.told, "Anna (127.0.0.1) can look after the game now"), "and the owner sees that too");
+	e.told.clear();
+	Check(asks(e, anna, "pause", "Time stands still") && e.server->Game()->Room().paused, "a command");
+	Check(Has(e.told, "Anna (" + std::to_string(anna.guest->Me()) + ") > pause"), "the owner sees whose: " + e.told);
+	Check(!Has(bert.answers, "stands still"), "the answer is only for who asked");
+	Check(asks(e, anna, "help", "say:") && asks(e, anna, "settings Interest", "Interest") && asks(e, anna, "nose", "no command"), "help, settings, and what is not there");
+	Check(asks(e, anna, "players", "Bert") && !Has(anna.answers, "127.0.0.1"), "without the addresses of the others");
+	Check(asks(e, anna, "save A name", "being saved") && asks(e, anna, "save Another", "again in"), "a pause between the saves of a manager: " + anna.answers);
+	Check(asks(e, anna, "new", "again in"), "also for a new world");
+	e.told.clear();
+	e.Type("save Another");
+	Check(!Has(e.told, "again in"), "not for the owner");
+	for (const char *never : {"password game", "control", "log off", "stop", "move bert 1", "PASSWORD managers none"}) Check(asks(e, anna, never, "at the server itself") && !e.server->Over() && !e.server->AsksPassword(), std::string("not from here: ") + never);
+	e.told.clear();
+	Check(asks(e, anna, "password game verysecret", "at the server itself") && !Has(e.told, "verysecret"), "a password behind the word is not shown");
+	e.Type("password game verysecret");
+	Check(!Has(e.told, "verysecret"), "also not at the server");
+	anna.answers.clear();
+	for (int i = 0; i < 30; i++) anna.guest->Order("status");
+	Check(e.Until([&] { return Has(anna.answers, "Not so fast"); }), "not too many at once");
+	e.For(300);
+	bert.answers.clear(); bert.guest->Order("resume");
+	Check(e.Until([&] { return Has(bert.answers, "password of the managers"); }), "still nothing for the other one");
+	Check(asks(e, anna, "ban bert", "") && e.Until([&] { return bert.Out(); }), "one player sends another away");
+	Check(e.server->Game()->Banned().size() == 1 && e.Until([&] { return Has(anna.answers, "allow with the number"); }, 2) && !Has(anna.answers, "127.0.0.1"), "without the address: " + anna.answers);
+	Check(asks(e, anna, "bans", "1. Bert") && !Has(anna.answers, "127.0.0.1"), "also in the list: " + anna.answers);
+	e.told.clear(); e.Type("bans");
+	Check(Has(e.told, "1. Bert, from 127.0.0.1"), "the owner sees it: " + e.told);
+	Check(asks(e, anna, "allow 7", "no number") && asks(e, anna, "allow 1", "Bert may come in") && e.server->Game()->Banned().empty(), "and by its number again: " + anna.answers);
+	e.Type("password managers"); e.Type("quite another one");
+	e.For(600);
+	Check(asks(e, anna, "status", "password of the managers"), "another password ends the rights of now");
+	e.Type("password managers none");
+	e.Stop();
+	const std::string log = Read(folder / "log.txt");
+	Check(Has(log, "> pause") && !Has(log, "looks after it") && !Has(log, "verysecret") && !Has(log, "a wrong one") && !Has(log, "quite another"), "no password in the file");
+}
+
 static void Worlds()
 {
 	const fs::path folder = Folder("worlds");
@@ -375,11 +456,12 @@ int main(int count, char **args)
 {
 	using namespace rvserver;
 	const std::string part = count > 1 ? args[1] : "";
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	if (part.empty() || part == "plan") PlanFile();
 	if (part.empty() || part == "control") Sealing();
 	if (part.empty() || part == "play") Play();
 	if (part.empty() || part == "owner") Owner();
+	if (part.empty() || part == "managers") Managers();
 	if (part.empty() || part == "worlds") Worlds();
 	std::printf("%d failures\n", failures);
 	return failures ? 1 : 0;

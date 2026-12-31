@@ -12,6 +12,7 @@ using namespace rv;
 static std::shared_ptr<const MapPlan> MapOf(uint32_t seed, bool flat, int size = 8)
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = size; c.empty = flat;
 	return MapPlan::Make(c, Threads);
 }
@@ -126,6 +127,13 @@ static void TestPlaces()
 	if (q.ok) Check((PlanOf(q.layout->slabs.begin()->second)->start - PlanOf(one->slabs.begin()->second)->start).Length() < 0.01, "from the same place");
 	d.field = {}; d.field.stands = 2;
 	Check(!PlanStation(here, one, 1, d, all).ok, "it cannot shrink");
+	d.field = {}; d.bays = 3;
+	q = PlanStation(here, one, 1, d, all);
+	const Slab *city = q.ok ? &q.layout->slabs.begin()->second : nullptr;
+	Check(city && city->field.size == 3 && PlanOf(*city) && city->field.stands == FieldOf(3).stands && city->field.length == int(FieldOf(3).length), "it becomes a city airport " + q.problem, double(q.cost) / 100);
+	Check(city && city->id == one->slabs.begin()->first && q.station == p.station && (PlanOf(*city)->start - PlanOf(one->slabs.begin()->second)->start).Length() < 0.01, "the same one, from the same place");
+	d.bays = 6;
+	Check(!PlanStation(here, one, 1, d, all).ok, "but no field for helicopters");
 	const StationPlan gone = PlanRemoval(one, 1, {0, 0});
 	Check(gone.ok && gone.layout->berths.empty() && gone.layout->slabs.empty(), "it can be removed", double(gone.cost) / 100);
 
@@ -310,6 +318,30 @@ static void TestFly()
 		Check(t.pl.planes.at(id).state == TrainState::InDepot && t.pl.planes.at(id).stopped, t.Status(id));
 		Check(t.Do(SellPlane{id}).ok && t.pl.planes.empty(), "and sold");
 	}
+}
+
+/** One runway of a large airport, with more aircraft than it can take: it hardly ever stands empty. */
+static void TestBusy()
+{
+	Sky t(1, true, 1990, 16);
+	const uint32_t a = t.Airport({-3000, -900}, {0.8, 0.6}, 4, 8, 1, 0, 1), b = t.Airport({3000, 1200}, {-0.3, 1}, 4, 8, 1, 0, 1);
+	Check(a && b, "two airports");
+	if (!a || !b) return;
+	const char *kinds[] = {"Oriole", "Wren", "Mastodon"};
+	for (int i = 0; i < 36; i++) t.Buy(i % 2 ? a : b, kinds[i % 3], {Sky::To(i % 3 ? b : a), Sky::To(i % 3 ? a : b)});
+	std::map<uint32_t, Plane::Phase> was;
+	int down = 0, up = 0;
+	for (int i = 0; i < 60000; i++) {
+		t.Step();
+		for (auto &[id, s] : t.pl.planes) {
+			if (i >= 15000) { down += was[id] == Plane::Phase::Landing && s.phase == Plane::Phase::Rolling; up += was[id] == Plane::Phase::Rolling && s.phase == Plane::Phase::Flying; }
+			was[id] = s.phase;
+		}
+	}
+	const double each = 2250.0 * 2 / std::max(down + up, 1);
+	std::printf("      %d landings and %d starts, one each %.0f s for a runway\n", down, up, each);
+	Check(each < 48, "a landing or a start each 48 seconds", each);
+	t.Good("a busy runway", 60);
 }
 
 /** Twenty aircraft and three gates. */
@@ -665,7 +697,7 @@ static void TestSame()
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	t.Good("all kinds");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0xf309fb1c52fbe5f2;
+	constexpr uint64_t EXPECTED = 0x7ff559b8517d4a0c;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 
@@ -755,6 +787,7 @@ int main(int count, char **args)
 	run("places", TestPlaces);
 	run("fly", TestFly);
 	run("crowd", TestCrowd);
+	run("busy", TestBusy);
 	run("door", TestDoor);
 	run("earn", TestEarn);
 	run("rules", TestRules);

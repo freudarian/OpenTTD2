@@ -74,11 +74,11 @@ void Guest::Enter()
 	this->state = State::Entering;
 	auto job = std::make_shared<Job>();
 	this->jobs.push_back(job);
-	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, ticket = this->ticket] {
+	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, ticket = this->ticket, bond = this->bond] {
 		online::Enter e;
 		e.version = version; e.name = name; e.back = ticket.player;
-		if (question.rounds) e.proof = secret::Prove(password, question, "game", &job->reply);
-		if (ticket.player) e.ticket = secret::Prove(secret::TextOf(ticket.key), secret::AskKey(question.once), "ticket");
+		if (question.rounds) e.proof = secret::Prove(password, question, Bound("game", bond), &job->reply);
+		if (ticket.player) e.ticket = secret::Prove(secret::TextOf(ticket.key), secret::AskKey(question.once), Bound("ticket", bond));
 		job->answer = std::move(e);
 		job->done = true;
 	});
@@ -107,7 +107,7 @@ void Guest::Take(ToGuest &message)
 		if (this->state != State::Entering) return;
 		if (this->question.rounds && !secret::Same(m->reply, this->expected)) { this->Finish(End::Nonsense, "This host does not know the password, so it is not the game that you were looking for."); return; }
 		this->me = m->player;
-		this->ticket = {m->player, m->ticket};
+		if (!m->known || this->ticket.player != m->player) this->ticket = {m->player, m->ticket}; // Who is known keeps the ticket.
 		this->state = State::Waiting;
 	} else if (this->me == 0) {
 		this->Finish(End::Nonsense, "The host says something at the wrong moment.");
@@ -149,7 +149,7 @@ void Guest::Take(ToGuest &message)
 		if (m->question.rounds < this->least || m->question.rounds > secret::MOST_ROUNDS) return;
 		auto job = std::make_shared<Job>();
 		this->jobs.push_back(job);
-		this->aside([job, question = m->question, password = this->second, purpose = this->purpose] {
+		this->aside([job, question = m->question, password = this->second, purpose = Bound(this->purpose, this->bond)] {
 			job->answer = Answered{secret::Prove(password, question, purpose)};
 			job->done = true;
 		});
@@ -157,6 +157,8 @@ void Guest::Take(ToGuest &message)
 	} else if (Refused *m = std::get_if<Refused>(&message)) {
 		if (m->number) std::erase_if(this->hoped, [&](const Please &p) { return p.number == m->number; });
 		if (this->on_refused) this->on_refused(m->number, m->text);
+	} else if (OwnerSays *m = std::get_if<OwnerSays>(&message)) {
+		if (this->on_answer) this->on_answer(m->text);
 	} else if (Deeds *m = std::get_if<Deeds>(&message)) {
 		this->deeds.assign(m->list.begin(), m->list.end());
 	} else if (Offers *m = std::get_if<Offers>(&message)) {
@@ -359,6 +361,7 @@ void Guest::SetDoor(Entry entry, const std::string &given, uint32_t rounds)
 
 void Guest::Invite(uint8_t player, bool on) { if (this->me && this->state != State::Ended) this->Send(online::Invite{player, on}); }
 void Guest::Rename(const std::string &now) { if (this->me && this->state != State::Ended && IsText(now)) this->Send(online::Rename{now}); }
+void Guest::Order(const std::string &line) { if (this->me && this->state != State::Ended && !line.empty() && line.size() <= LONGEST_LIST && IsText(line)) this->Send(OwnerLine{line}); }
 void Guest::Look(const Manage &what) { if (this->me && this->state != State::Ended) this->Send(what); }
 
 } // namespace rv::online

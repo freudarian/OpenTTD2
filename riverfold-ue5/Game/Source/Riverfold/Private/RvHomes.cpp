@@ -322,11 +322,10 @@ struct FBuilder
 	art::Clime Clime = art::Clime::Mild;
 	bool bRich = true;               ///< Roofs in many colours, shop windows, gardens and courts. Off with -RvNoYards, to compare.
 	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
-	inline static const bool bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls"));
 	art::TownArt ArtOf(const Building& B) const
 	{
 		art::TownArt Art = RvTownArt(Land, Net, B);
-		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress"));
+		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
 		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
 		return Art;
 	}
@@ -506,7 +505,7 @@ const art::YardArt& FBuilder::YardFor(const Building& B)
 {
 	if (const art::YardArt* Known = Grounds.Find(B.id)) return *Known;
 	art::YardArt Yard;
-	if (const art::Lot Mine = LotFor(B); Homes && !B.empty && Mine.use != art::YardUse::None)
+	if (const art::Lot Mine = LotFor(B); Homes && !B.empty && B.great == GreatStep::None && Mine.use != art::YardUse::None)
 	{
 		std::vector<art::Lot> Near;
 		for (const BuildingPtr& H : Homes->Near({B.p.x - 45, B.p.y - 45}, {B.p.x + 45, B.p.y + 45})) if (H->id != B.id) Near.push_back(LotFor(*H));
@@ -517,6 +516,7 @@ const art::YardArt& FBuilder::YardFor(const Building& B)
 
 void FBuilder::AddBuilding(const Building& B, int32 Day)
 {
+	if (B.great != GreatStep::None) return; // A thing of RvNear.
 	const BuildStep Step = StepOf(B, Day);
 	/* What rises and the scaffold around it are things of RvNear. Here comes only the building itself, as soon as its walls are up. */
 	const bool bSite = Step != BuildStep::Finished && RvHas(ERvNear::Site) && B.kind != BuildingKind::Square && B.kind != BuildingKind::Park && B.kind != BuildingKind::Stadium;
@@ -676,8 +676,11 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 	{
 		const Vec2 Corner{I * CELL, J * CELL}, Mid = Corner + Vec2{CELL / 2, CELL / 2};
 		if (Land.CoverAt(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)).town < 0.3) continue;
-		const std::vector<BuildingPtr> Near = Homes->Near({Mid.x - 60, Mid.y - 60}, {Mid.x + 60, Mid.y + 60});
+		std::vector<BuildingPtr> Near = Homes->Near({Mid.x - 60, Mid.y - 60}, {Mid.x + 60, Mid.y + 60});
 		if (Near.size() < 3) continue;
+		/* A great work can lie here with its middle farther away. */
+		const Vec2 Wide{LONGEST + CELL, LONGEST + CELL};
+		Homes->Any(Mid - Wide, Mid + Wide, [&](const Building& H) { if (H.great != GreatStep::None && (FMath::Abs(H.p.x - Mid.x) > 60 || FMath::Abs(H.p.y - Mid.y) > 60)) Near.push_back(std::make_shared<Building>(H)); return false; });
 		/* The plots around it, with the gardens in front and behind. */
 		struct FPlot { Vec2 At, Ahead; double Back, Front, Low, High; };
 		std::vector<FPlot> Plots;
@@ -1808,5 +1811,3 @@ bool RvFitBridge(const Terrain& Land, const FRvMoment& Now, art::SignalBridge& I
 	Is.a.z = Is.b.z = Level; // The signals stand at the height of the tracks and the bridge.
 	return true;
 }
-
-/** Trains, signals and the doors of depots. */

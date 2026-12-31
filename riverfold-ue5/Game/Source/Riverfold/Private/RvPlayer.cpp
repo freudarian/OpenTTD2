@@ -25,6 +25,7 @@
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
 #include "PipelineStateCache.h"
+#include "ShaderPipelineCache.h"
 
 using namespace rv;
 
@@ -53,13 +54,14 @@ void ARvPlayer::BeginPlay()
 	for (TActorIterator<ARvWorld> It(GetWorld()); It; ++It) World = *It;
 	const Vec2 Town = World->Home();
 	KeepNews(nullptr, true);
-	FindPlaces();
 	Focus = WantedFocus = FVector(Town.x, Town.y, 0);
 	const TCHAR* Line = FCommandLine::Get();
 	bTest = FParse::Value(Line, TEXT("RvTest="), TestName);
 	bShots = FParse::Param(Line, TEXT("RvShots"));
 	bKeys = FParse::Param(Line, TEXT("RvKeys"));
 	bTest |= bShots;
+	Building = Shaping = FVector2D(Town.x, Town.y);
+	if (bTest || bKeys) FindPlaces(); // In a large world this takes long, and only tests build there.
 	bMusic = FParse::Param(Line, TEXT("RvMusicOpen")); // For pictures of the small music player.
 	RvShelf().map.seed = uint32(FMath::RandRange(1, 99999));
 	FParse::Value(Line, TEXT("RvShot="), Shot);
@@ -427,7 +429,7 @@ bool ARvPlayer::BuildDraft()
 		All.more.insert(All.more.end(), Extra.more.begin(), Extra.more.end());
 		All.rows = Extra.rows; All.walls = Extra.walls; All.plots = Extra.plots;
 	}
-	if (const rv::Plan* Shown = World->Plan(); OnlyPrice(Shown && Shown->line.size() > 1 ? rvui::TipOf(*Shown, &GRvTaste) : rvui::Preview())) return false;
+	if (const rv::Plan* Shown = World->Plan(); OnlyPrice(Shown && Shown->line.size() > 1 ? rvui::TipOf(*Shown, &GRvTaste, nullptr, &World->Now().Purse) : rvui::Preview())) return false;
 	const FRvDone R = World->Do(All);
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
 	/* The host has not built it yet: go on from the end that the preview shows. */
@@ -446,7 +448,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	auto* PC = Cast<APlayerController>(GetController());
 	const bool bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton), bPressed = PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	MessageTime -= Delta;
-	if (!bDown) bPulling = false;
+	if (!bDown) { bPulling = false; StrokeCost = 0; }
 
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
@@ -459,6 +461,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 		const double Worked = BrushOwed;
 		BrushOwed = 0;
 		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
+		if (R.ok) StrokeCost += R.cost;
 		if (!R.ok && !R.message.empty()) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
 		return;
 	}
@@ -1068,6 +1071,24 @@ static constexpr int32 PARTS = 10;
 struct FShot { double X, Y, Distance, Yaw, Pitch; const TCHAR* Name; };
 
 /**
+ * On a computer where this version never ran, or after a new driver, the card makes hundreds of programs (pipeline states). Things whose programs are not ready
+ * are not drawn, so a view that goes by too early shows nothing, and what the engine did not foresee is then made while somebody plays: one long frame.
+ * The number is that of the engine for a loading picture: the recorded list (Docs/next-build.md, "The long frame of a first start") and what it makes early by itself.
+ * It need not come to zero (Epic says so), so waiting ends when it stands still for six seconds, and after two minutes in all.
+ */
+bool ARvPlayer::WaitForPrograms(float Delta)
+{
+	constexpr double STILL = 6, LONGEST = 120;
+	const int32 Left = int32(FShaderPipelineCache::NumPrecompilesRemaining());
+	ProgramsStill = Left != ProgramsLeft ? 0 : ProgramsStill + Delta;
+	ProgramsLeft = Left;
+	ProgramsMost = FMath::Max(ProgramsMost, Left);
+	if (!Left || ProgramsStill > STILL || ProgramsWait > LONGEST) return false;
+	ProgramsWait += Delta;
+	return true;
+}
+
+/**
  * The graphics card builds its programs when something is drawn for the first time, which can take a third of a second.
  * So look at every kind of view behind the loading picture, before the player gets the controls.
  */
@@ -1080,31 +1101,51 @@ void ARvPlayer::Load(float Delta)
 	const FShot Views[] = {{0, 0, 21000, -90, -50}, {0, 0, 9000, -60, -40}, {T.x, T.y, 4200, -70, -28}, {T.x, T.y, 2000, -65, -32}, {T.x, T.y, 1100, -60, -36}, {T.x, T.y, 620, -55, -36},
 		{T.x, T.y, 300, -60, -40}, {T.x, T.y, 95, 35, -48}, {T.x, T.y, 28, -70, -9}, {T.x, T.y, 28, 110, -9}, {P.X, P.Y, 32, TrainYaw + 140, -13}, {P.X, P.Y, 12, TrainYaw + 90, -3},
 		{T.x, River, 160, 12, -14}, {T.x, River, 14, 100, -5}, {8200, -6400, 900, 45, -20}, {-15500, 15500, 500, -40, -25}, {T.x, T.y, 700, -60, -35}};
-	const int32 Count = UE_ARRAY_COUNT(Views);
-	const FShot& V = Views[FMath::Min(LoadStep, Count - 1)];
+	/* The first world of the program shows all of it, because the graphics card must see everything once. After that only what the player will see: from far, from nearer, and where the game begins. */
+	static bool bSeenAll = false;
+	static const bool bAllViews = FParse::Param(FCommandLine::Get(), TEXT("RvAllViews"));
+	if (LoadBegan == 0) { bShortLoad = bSeenAll && !bAllViews; LoadBegan = FPlatformTime::Seconds(); }
+	static const int32 Few[] = {2, 4, UE_ARRAY_COUNT(Views) - 1};
+	const int32 Count = bShortLoad ? int32(UE_ARRAY_COUNT(Few)) : int32(UE_ARRAY_COUNT(Views));
+	const int32 Step = FMath::Min(LoadStep, Count - 1);
+	const FShot& V = Views[bShortLoad ? Few[Step] : Step];
 	Focus = WantedFocus = FVector(V.X, V.Y, 0);
 	Distance = WantedDistance = V.Distance;
 	Yaw = WantedYaw = V.Yaw;
 	Pitch = WantedPitch = V.Pitch;
 	PlaceCamera(0);
 	World->Warm(true, GetActorLocation(), GetActorRotation());
-	if (LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
-	World->WantPlan(LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
+	if (!bShortLoad && LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
+	World->WantPlan(!bShortLoad && LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
 	LoadWait += Delta;
 	Settled = World->IsComplete() ? Settled + 1 : 0;
+	for (int32 i = 0; i < 4; i++) if (World->WaitsFor() >> i & 1) LoadLacks[i] += Delta;
+	LoadLong += Delta;
 	const bool bLast = LoadStep >= Count - 1;
-	const bool bBuilt = !bLast || PipelineStateCache::NumActivePrecacheRequests() == 0;
-	if ((Settled > (bLast ? 20 : 6) && bBuilt) || LoadWait > (bLast ? 20 : 4)) { LoadStep++; LoadWait = 0; Settled = 0; }
+	/* -RvNoWait: as before version 34, only at the last view and at most 20 seconds. To compare. */
+	static const bool bOldWait = FParse::Param(FCommandLine::Get(), TEXT("RvNoWait"));
+	if (!bOldWait && WaitForPrograms(Delta)) { LoadWait = 0; Settled = 0; } // The view stays: with its programs ready it must be drawn as well.
+	const bool bBuilt = !bOldWait || !bLast || PipelineStateCache::NumActivePrecacheRequests() == 0;
+	if ((Settled > (bLast ? 20 : 6) && bBuilt) || LoadWait > (bLast ? 20 : 4))
+	{
+		RvSlowSay(FString::Printf(TEXT("loading, view %d of %d: %.1f s, waited for land %.1f, roads and tracks %.1f, houses %.1f, trees %.1f"), LoadStep + 1, Count, LoadLong, LoadLacks[0], LoadLacks[1], LoadLacks[2], LoadLacks[3]));
+		LoadStep++; LoadWait = 0; Settled = 0; LoadLong = 0;
+		for (double& Each : LoadLacks) Each = 0;
+	}
 	Loaded = float(LoadStep) / Count;
 	if (LoadStep < Count) return;
 	bLoading = false;
+	bSeenAll = true;
 	World->Warm(false);
 	Recent.Empty();
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: loading is done"));
+	RvSlowSay(FString::Printf(TEXT("loading is done in %.1f s: waited %.1f s for programs of the graphics card, at most %d at once, %d left"), FPlatformTime::Seconds() - LoadBegan, ProgramsWait, ProgramsMost, int32(FShaderPipelineCache::NumPrecompilesRemaining())));
+	ProgramsLeft = ProgramsMost = 0; ProgramsStill = ProgramsWait = 0;
 }
 
 void ARvPlayer::RunTest(float Delta)
 {
+	if (TryWorlds(Delta)) return;
 	const Terrain& Land = World->Land();
 	Vec2 T = World->Home();
 	/* With -RvStreets=N the test looks at the added houses. */
@@ -1341,6 +1382,8 @@ void ARvPlayer::Tick(float Delta)
 	Super::Tick(Delta);
 	const FRvSlow Slow(TEXT("player"));
 	const FRvSpend Spend(rvui::Cost::Player);
+	RvKeepWhenQuiet();
+	RvBeat(World && !World->IsGone() && !bLoading && !World->Evening->Now.bCovers);
 	if (!World || World->IsGone()) return; // Another world comes, and with it another player.
 	const FRvEveningNow& Evening = World->Evening->Now;
 	World->bHold = false;
@@ -1352,9 +1395,13 @@ void ARvPlayer::Tick(float Delta)
 	{
 		/* The loading screen. The world behind it is still there, and Escape goes back to it. */
 		if (const auto* PC = Cast<APlayerController>(GetController()); PC && PC->WasInputKeyJustPressed(EKeys::Escape)) World->Loop().Cancel();
+		WatchWorlds();
 		TakeEvening();
 		return;
 	}
+	World->LandMs = bLoading ? 30 : 3;
+	static const bool bNoHurry = FParse::Param(FCommandLine::Get(), TEXT("RvNoHurry"));
+	World->bHurry = bLoading && !bNoHurry;
 	if (bLoading) Load(Delta);
 	else if (bKeys) { PressKeys(Delta); if (!World->IsGone()) Play(Delta); } // A test may have left the world.
 	else if (bTest) RunTest(Delta);
@@ -1755,7 +1802,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	const bool bGone = P->World->IsGone() || Evening.bCovers;
 	if (bGone || P->bLoading)
 	{
-		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.52f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
+		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.74f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
 		/* Below the picture, so nobody sees it: thick lines and whole pictures. The engine makes nothing early for flat drawing. */
 		if (P->bLoading)
 		{
@@ -1764,9 +1811,17 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 			if (UTexture2D* Any = IconTexture[0]) for (const EBlendMode Mode : {BLEND_Translucent, BLEND_Opaque}) DrawTexture(Any, 10, 10, 40, 40, 0, 0, 1, 1, FLinearColor::White, Mode);
 		}
 		DrawRect(GRvInks.Paper, 0, 0, Canvas->ClipX, Canvas->ClipY);
-		WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S);
+		bool bComes = false;
+		const float LogoWide = FMath::Min(900 * S, Canvas->ClipX * 0.7f);
+		if (UTexture2D* Logo = Choice("riverfold-logo", bComes, int32(LogoWide)))
+		{
+			const float High = LogoWide * Logo->GetSizeY() / Logo->GetSizeX();
+			DrawTexture(Logo, (Canvas->ClipX - LogoWide) / 2, Y - 50 * S - High, LogoWide, High, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+		}
+		else if (!bComes) WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S); // Without the file.
 		DrawRect(GRvInks.Line, X, Y, W, 6 * S);
 		DrawRect(Gold, X, Y, W * Done, 6 * S);
+		if (!bGone && P->ProgramsWait > 2 && P->ProgramsLeft) WriteText(RvSay(TEXT("Your graphics card gets ready. This takes longer the first time, and after an update.")) + FString::Printf(TEXT("   %d"), P->ProgramsLeft), Soft, X, Y + 16 * S, nullptr, S);
 		if (bGone) WriteText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), Soft, X, Y + 16 * S, nullptr, S);
 		return;
 	}
@@ -1775,6 +1830,15 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	P->Window = FBox2D(ForceInit);
 	if (P->bTest && !P->bShowPanels) return;
 	const bool bAlone = DrawEyes(*P, S);
+	if (P->bHidden != bWasHidden) { bWasHidden = P->bHidden; HiddenSince = FPlatformTime::Seconds(); }
+	if (P->bHidden && !bAlone && FPlatformTime::Seconds() - HiddenSince < 5)
+	{
+		const FString Way = TEXT("Escape: the windows come back");
+		float Tw = 0, Th = 0;
+		GetTextSize(Way, Tw, Th, GEngine->GetMediumFont(), S);
+		PaperBox((Canvas->ClipX - Tw) / 2 - 14 * S, 14 * S, Tw + 28 * S, Th + 14 * S);
+		WriteText(Way, Pale, (Canvas->ClipX - Tw) / 2, 21 * S, GEngine->GetMediumFont(), S);
+	}
 	if (P->bHidden || bAlone) { P->UiActs.clear(); P->UiNeeds.clear(); P->UiNeedsOn.clear(); P->UiSpots.Reset(); P->UiOver = -1; return; } // Only the land.
 	DrawNames(*P, S);
 	DrawFloats(*P, S);
@@ -1814,6 +1878,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		float Tw = 0, Th = 0;
 		GetTextSize(Busy, Tw, Th, GEngine->GetMediumFont(), S);
 		PaperBox(Canvas->ClipX - Tw - 40 * S, 60 * S, Tw + 26 * S, Th + 12 * S);
+		if (Evening.Text.IsEmpty() && Evening.Waits.IsEmpty()) P->Buttons.Add({FBox2D(FVector2D(Canvas->ClipX - Tw - 40 * S, 60 * S), FVector2D(Canvas->ClipX - 14 * S, 72 * S + Th)), ERvAct::Show, int32(rvui::Window::Chat)});
 		WriteText(Busy, Pale, Canvas->ClipX - Tw - 27 * S, 66 * S, GEngine->GetMediumFont(), S);
 	}
 	if (!P->bTest && !P->HasHand()) DrawTip(*P, P->Tip, S);
@@ -1843,7 +1908,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		const int32 Tunes = int32(Songs().size());
 		float Longest = 0, Tall = 0; // As wide as the longest line, so that every name is there as a whole.
 		for (const TCHAR* Name : Names) { float W = 0; GetTextSize(Name, W, Tall, Font, S); Longest = FMath::Max(Longest, W); }
-		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 28) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
+		const float Wide = FMath::Max(1010 * S, Longest + 28 * S), High = (74 + UE_ARRAY_COUNT(Names) * 20 + 42 + Tunes * 20 + 48) * S, X = FMath::Max(0.f, (Canvas->ClipX - Wide) / 2), Y = (Canvas->ClipY - High) / 2;
 		PaperBox(X, Y, Wide, High);
 		P->Buttons.Add({FBox2D(FVector2D(X, Y), FVector2D(X + Wide, Y + High)), ERvAct::Ui, -1000000 - RV_PANES}); // A click here is not for what lies below.
 		float Shut = X + Wide - 32 * S;
@@ -1859,6 +1924,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 			WriteText(FString::Printf(TEXT("\"%s\" by %s, %s, %s"), UTF8_TO_TCHAR(T.title), UTF8_TO_TCHAR(T.maker), UTF8_TO_TCHAR(T.license), UTF8_TO_TCHAR(T.link)), Pale, X + 14 * S, My + (30 + i * 20) * S, Font, S);
 		}
 		WriteText(TEXT("Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito"), Pale, X + 14 * S, My + (36 + Tunes * 20) * S, Font, S);
+		WriteText(TEXT("Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org"), Pale, X + 14 * S, My + (56 + Tunes * 20) * S, Font, S);
 		return;
 	}
 	if (!P->bHelp || P->Window.bIsValid) return;

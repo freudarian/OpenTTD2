@@ -2,6 +2,10 @@
 #include "rvserver/server.h"
 #include <chrono>
 #include <fstream>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace rvserver {
 
@@ -10,13 +14,24 @@ namespace fs = std::filesystem;
 
 static fs::path With(fs::path p, const char *end) { p += end; return p; }
 
+void OwnFile(const fs::path &file)
+{
+#ifndef _WIN32
+	if (const int f = ::open(file.c_str(), O_CREAT | O_WRONLY | O_CLOEXEC, S_IRUSR | S_IWUSR); f >= 0) ::close(f);
+	std::error_code error;
+	fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write, error); // It may be there already.
+#else
+	(void)file; // Windows gives a file the rights of its folder.
+#endif
+}
+
 static bool WriteWhole(const fs::path &file, const std::vector<uint8_t> &bytes, bool secret)
 {
 	const fs::path fresh = With(file, ".new");
 	std::error_code error;
 	{
+		if (secret) { fs::remove(fresh, error); OwnFile(fresh); } // Never open for others, not even for a moment.
 		std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-		if (secret) fs::permissions(fresh, fs::perms::owner_read | fs::perms::owner_write, error); // Windows gives a file the rights of its folder.
 		out.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
 		out.close();
 		if (!out) return false;
@@ -54,6 +69,22 @@ std::string WriteKeys(const fs::path &folder, const Keys &keys)
 	Saver s;
 	s(keys);
 	return WriteWhole(folder / "passwords", Sealed(std::move(s)), true) ? "" : "The passwords could not be written to the disk.";
+}
+
+bool OwnKey(const fs::path &folder, secret::Key &out)
+{
+	std::error_code error;
+	const fs::path file = folder / "computer key";
+	if (fs::exists(file, error)) {
+		std::ifstream in(file, std::ios::binary);
+		const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+		if (!in || bytes.size() != out.size()) return false;
+		std::copy(bytes.begin(), bytes.end(), out.begin());
+		return true;
+	}
+	if (error) return false;
+	out = secret::RandomKey();
+	return WriteWhole(file, {out.begin(), out.end()}, true);
 }
 
 /* ---------------------------------------------------------------- Saved games */

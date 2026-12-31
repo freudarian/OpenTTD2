@@ -198,6 +198,38 @@ static void TestCommands(const World &w)
 	Check(file.find("on the calendar") != std::string::npos && c.Fresh().empty() && file.find("Nothing goes") != std::string::npos, "what goes to a file");
 	c.open = true; c.Run(w, ask, "close"); c.Run(w, ask, "clear");
 	Check(!c.open && c.Lines().empty(), "wiped and closed");
+	/* Looking after a server: the password is never told, kept or written. */
+	{
+		std::string sent;
+		bool password = false;
+		c.server = [&](const std::string &line, bool secret) { sent = line; password = secret; return std::string(); };
+		c.logs = true; (void)c.Fresh();
+		auto enter = [&](const std::string &line) { for (const char l : line) c.Put(char32_t(l)); const std::string got = c.Enter(); Act b = c.Run(w, ask, got); sent.clear(); return b.run ? b.run() : std::string("nothing"); };
+		Check(enter("server set \"Growth of towns\" Fast").empty() && sent == "set \"Growth of towns\" Fast" && !password, "a line for the server goes there as it is: " + sent);
+		enter("server password");
+		for (const char l : std::string("very secret")) c.Put(char32_t(l));
+		c.Press(Console::Key::Earlier); c.Press(Console::Key::Finish);
+		Check(c.Secret() && c.Typed() == "very secret", "the next line is a password, and the arrows leave it alone");
+#ifdef PAGES
+		static Atlas atlas;
+		PageLook look; look.wide = 900; look.tall = 300;
+		bool seen = false;
+		for (const Element &e : ConsolePage(c, look, atlas).items) seen |= e.text.find("secret") != std::string::npos;
+		Check(!seen, "it is not shown");
+#endif
+		enter("");
+		Check(sent == "very secret" && password && !c.Secret(), "and goes to the server");
+		enter("server password very secret");
+		Check(c.Secret() && sent.empty(), "behind the word it does not count");
+		enter("");
+		bool told = c.Fresh().find("secret") != std::string::npos;
+		for (const auto &l : c.Lines()) told |= l.text.find("secret") != std::string::npos;
+		for (int i = 0; i < 10; i++) { c.Press(Console::Key::Earlier); told |= c.Typed().find("secret") != std::string::npos; }
+		while (!c.Typed().empty()) c.Put(8);
+		Check(!told, "neither the panel, nor the file, nor the arrows have it");
+		c.server = nullptr; c.logs = false;
+		c.Run(w, ask, "clear");
+	}
 	uint32_t seed = 4;
 	auto random = [&](size_t n) { seed = seed * 1664525 + 1013904223; return size_t(seed >> 8) % n; };
 	static const char *const BITS[] = {"go", "help", "find", "settings", "describe", "train", "house", "\"", " ", " ", " ", "-", "99999999999999999999", "12", "a", "é", "\xff", "picture", "map", "inspect", "log", "notes", "players", "addons", "%s%n", "station"};
@@ -281,7 +313,7 @@ static void TestSpeeds()
 int main()
 {
 	using namespace rvui;
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	std::set<int> kinds;
 	TestTyping(); TestSpeeds();
 	{ const auto w = Busy(3); TestThings(*w, "all", kinds); TestWindows(*w); TestCommands(*w);

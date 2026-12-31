@@ -86,21 +86,22 @@ static bool Within(const District &d, const Building &b)
 	return true;
 }
 
-bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage &at, uint32_t seed, Building &b, uint32_t instead, const ByHand *hand)
+bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage &at, uint32_t seed, Building &b, uint32_t instead, const ByHand *hand, Vec2 size)
 {
 	const Edge &e = *w.net.GetEdge(at.edge);
 	if (!HasDoors(e.road)) return false; // No doors there.
 	const BuildingSpec &spec = SpecOf(kind);
-	const double half = spec.width / 2.0;
+	if (size.x <= 0) size = {double(spec.width), double(spec.depth)};
+	const double half = size.x / 2.0;
 	/* A little away from the corner, where the pavement is round. */
 	if (at.s < e.cut_a + half * 0.6 || at.s > e.Length() - e.cut_b - half * 0.6 || at.s < 0 || at.s > e.Length()) return false;
 	for (double s : {at.s, std::max(0.0, at.s - half), std::min(e.Length(), at.s + half)}) if (e.On(s) != Bed::Ground) return false;
 	const Vec2 out = e.path.Direction(at.s).Left() * at.side, road = e.path.At(at.s);
 	b = {};
-	b.town = t.id; b.kind = kind; b.seed = seed; b.width = spec.width; b.depth = spec.depth; b.started = w.day; b.year = w.year;
+	b.town = t.id; b.kind = kind; b.seed = seed; b.width = size.x; b.depth = size.y; b.started = w.day; b.year = w.year;
 	b.zone = ZoneAt(t, road + out * 15);
 	double garden = hand ? hand->garden : FrontGarden(b.zone, seed), side = hand ? 0 : SideRoom(b.zone, kind, seed);
-	Vec2 p = road + out * (RulesOf(e).side + garden + spec.depth / 2.0);
+	Vec2 p = road + out * (RulesOf(e).side + garden + size.y / 2.0);
 	b.turn = Atan2(-out.y, -out.x) + (hand ? hand->turn : 0);
 	b.p = {p.x, p.y, 0};
 	const District *d = nullptr;
@@ -264,6 +265,27 @@ bool PlanSpecial(const TownLand &w, TownData &t, BuildingKind own, Building &out
 	return false;
 }
 
+bool PlanGreat(const TownLand &w, TownData &t, const GreatSpec &spec, Building &out)
+{
+	/* The middle of a town is full, so most stand near the edge. */
+	const std::vector<uint32_t> streets = StreetsAt(w, t, t.Radius() * 0.8);
+	/* Fit looks at nine places, which is enough for a house. A stream could run between them here. */
+	auto dry = [&] {
+		const Vec2 f = out.Front(), l = f.Left();
+		const int across = int(std::ceil(out.width / 8)), deep = int(std::ceil(out.depth / 8));
+		for (int j = 0; j <= deep; j++) for (int i = 0; i <= across; i++) {
+			const Vec2 q = out.p.XY() + l * (out.width * (double(i) / across - 0.5)) + f * (out.depth * (double(j) / deep - 0.5));
+			if (const double z = w.land.Height(q.x, q.y); z < 1.0 || w.land.Water(q.x, q.y, z) != Terrain::NO_WATER) return false;
+		}
+		return true;
+	};
+	for (const double size : {1.0, 0.8}) for (size_t k = 0; k < std::min<size_t>(streets.size(), 60); k++) {
+		const double length = w.net.GetEdge(streets[k])->Length();
+		for (double s = spec.width * size / 2; s < length; s += 12) for (int side = -1; side <= 1; side += 2) if (Fit(w, t, spec.kind, {streets[k], side, s}, t.random.Next(), out, 0, nullptr, Vec2{double(spec.width), double(spec.depth)} * size) && dry()) return true;
+	}
+	return false;
+}
+
 /** Slides a house along the street until it stands against its neighbour, if that is close. */
 static void Slide(const TownLand &w, const TownData &t, Frontage at, uint32_t seed, Building &b, uint32_t instead)
 {
@@ -361,7 +383,7 @@ bool PlanLarger(const TownLand &w, TownData &t, Building &out, std::vector<Build
 		uint32_t seed = r.Next();
 		Vec2 q = c + Way(v * 2 * PI) * (reach * 0.85 * u);
 		BuildingPtr b = w.buildings.At(q, 8);
-		if (!b || b->town != t.id || b->kept || SpecOf(b->kind).once || LikeOf(b->kind) == BuildingKind::Park) continue;
+		if (!b || b->town != t.id || b->kept || b->great != GreatStep::None || SpecOf(b->kind).once || LikeOf(b->kind) == BuildingKind::Park) continue;
 		const int32_t age = w.day - b->started;
 		if (age < 365 * (b->floors > 3 ? 45 : 14)) continue;
 		Hit h = w.net.Nearest(b->p.XY() + b->Front() * (b->depth / 2 + 4), 24, Kind::Road);
@@ -392,8 +414,8 @@ bool PlanLarger(const TownLand &w, TownData &t, Building &out, std::vector<Build
 			Building want;
 			want.p = {p.x, p.y, 0}; want.turn = b->turn; want.width = spec.width; want.depth = spec.depth;
 			BuildingPtr next;
-			for (const BuildingPtr &o : left.Near(p - Vec2{50, 50}, p + Vec2{50, 50})) if (!next && Overlap(want, *o, 2.0)) next = o;
-			if (!next || next->kept || SpecOf(next->kind).once || next->floors > 3 || w.day - next->started < 365 * 14) { allowed = false; break; }
+			for (const BuildingPtr &o : left.Near(p - Vec2{LONGEST * 2, LONGEST * 2}, p + Vec2{LONGEST * 2, LONGEST * 2})) if (!next && Overlap(want, *o, 2.0)) next = o;
+			if (!next || next->kept || next->great != GreatStep::None || SpecOf(next->kind).once || next->floors > 3 || w.day - next->started < 365 * 14) { allowed = false; break; }
 			gone.push_back(next);
 			value += (next->Homes() + next->Jobs()) * 13 / 10;
 			left.Remove(*next);

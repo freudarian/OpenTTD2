@@ -4,6 +4,7 @@
 #include "rv/harbour.h"
 #include "rv/rails.h"
 #include "rv/run.h"
+#include "rv/footprints.h"
 #include "rv/streets.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
@@ -123,7 +124,9 @@ bool OnPlatform(const Layout &layout, Vec2 p, double room) { for (auto &[id, s] 
 
 bool Surroundings::OnStation(Vec3 p, double room) const
 {
-	if (this->layout) for (auto &[id, s] : this->layout->slabs) if (p.z < s.z + 9 && OnSlab(s, p.XY(), room)) return true;
+	auto on = [&](const Slab &s) { return p.z < s.z + 9 && OnSlab(s, p.XY(), room); };
+	if (this->footprints && this->footprints->of_layout == this->layout && room <= Footprints::ROOM) return this->footprints->slabs.Any(p.XY(), on);
+	if (this->layout) for (auto &[id, s] : this->layout->slabs) if (on(s)) return true;
 	return false;
 }
 

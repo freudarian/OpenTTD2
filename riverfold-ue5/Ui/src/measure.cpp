@@ -2,6 +2,9 @@
 #include "rvui/measure.h"
 #include "rvui/style.h"
 #include "toolkit.h"
+#include "rv/scenic.h"
+#include "rv/terrain.h"
+#include "rv/woods.h"
 #include <algorithm>
 
 namespace rvui {
@@ -81,11 +84,41 @@ Measured AtBrush(const Terrain &land, Vec2 p, double radius)
 
 /* ---------------------------------------------------------------- What the game plans itself */
 
-Preview TipOf(std::string what, bool ok, std::string problem, Vec3 where, int64_t cost, const Taste *taste)
+/** Only what is possible can be too dear. */
+static void Afford(Preview &p, const Purse *purse)
+{
+	if (!purse || !p.ok || !p.cost || !purse->Lacks(*p.cost)) return;
+	p.lacks = purse->Lacks(*p.cost); p.problem = purse->Words(*p.cost); p.ok = false;
+}
+std::vector<std::pair<size_t, size_t>> BeyondMoney(const std::vector<Plan> &plans, int64_t cash)
+{
+	std::vector<std::pair<size_t, size_t>> out;
+	double all = 0;
+	for (const Plan &p : plans) all += double(p.cost);
+	const double part = all > 0 ? std::clamp(double(cash) / all, 0.0, 1.0) : 1; // Lines beside each other reach as far as each other.
+	for (const Plan &p : plans) {
+		const size_t n = p.line.size();
+		if (n < 2 || p.state.size() != n || p.ground.size() != n) { out.push_back({0, 0}); continue; }
+		const Rules &r = RulesOf(p.draft.kind, p.draft.road);
+		std::vector<double> until(n);
+		for (size_t i = 1; i < n; i++) {
+			const double high = std::abs(p.line[i].z - r.drop - p.ground[i]), metre = p.state[i] == 3 ? r.bridge * 1.7 : p.state[i] == 1 ? r.bridge / 1000.0 * SpecOf(p.bridge).price * (0.68 + 0.04 * high) : p.state[i] == 4 ? r.price / 4.0 : r.price + 2 * r.flat * EarthPrice(high) + 3 * EARTH_PRICE * (high * high / 2 + high * high * high * high / (12 * EARTH_TWICE * EARTH_TWICE));
+			until[i] = until[i - 1] + metre * (p.line[i].XY() - p.line[i - 1].XY()).Length();
+		}
+		const Vec3 from = plans[0].line.empty() ? p.line[0] : plans[0].line[0];
+		const double paid = until[n - 1] * part;
+		if ((p.line[0].XY() - from.XY()).Length() <= (p.line[n - 1].XY() - from.XY()).Length()) out.push_back({size_t(std::upper_bound(until.begin(), until.end(), paid) - until.begin()), n});
+		else out.push_back({0, size_t(std::lower_bound(until.begin(), until.end(), until[n - 1] - paid) - until.begin())});
+	}
+	return out;
+}
+
+Preview TipOf(std::string what, bool ok, std::string problem, Vec3 where, int64_t cost, const Taste *taste, const Purse *purse)
 {
 	Preview p;
 	p.shown = true; p.ok = ok; p.what = std::move(what);
 	if (ok) p.cost = cost; else { p.problem = problem.empty() ? "This is not possible here." : std::move(problem); if (where.x || where.y) p.where = where; }
+	Afford(p, purse);
 	if (taste) Dress(taste->style, p);
 	return p;
 }
@@ -119,11 +152,34 @@ void AddRide(Preview &p, const std::vector<const Plan *> &plans, const Riding &r
 	p.marks.push_back(std::move(m));
 }
 
-Preview TipOf(const Plan &plan, const Taste *taste, const Riding *riding)
+void AddView(Preview &p, const std::vector<const Plan *> &plans, const Terrain &land, const Woods *woods)
+{
+	int64_t seen = 0;
+	int looks = 0;
+	std::vector<Vec3> fine;
+	auto stretch = [&] { if (!fine.empty()) p.marks.push_back(Spot(fine[fine.size() / 2], "Scenic", Tone::Good)); fine.clear(); };
+	for (const Plan *plan : plans) {
+		double since = SCENIC_STEP / 2;
+		for (size_t i = 1; i < plan->line.size(); i++) {
+			if ((since += (plan->line[i].XY() - plan->line[i - 1].XY()).Length()) < SCENIC_STEP) continue;
+			since = 0;
+			const Vec3 q = plan->line[i];
+			const int32_t view = q.z < land.Height(q.x, q.y) - 6 ? 0 : ViewAt(land, woods, q.XY()); // Deeper than a cutting: a tunnel.
+			seen += view; looks++;
+			if (ScenicPay(view)) fine.push_back(q); else stretch();
+		}
+	}
+	stretch();
+	if (!looks) return;
+	const int32_t view = int32_t(seen / looks), more = ScenicPay(view);
+	p.facts.push_back(Fact("View", Say(Percent(view / 1000.0) + (more ? ", passengers pay " + Percent(more / 1000.0) + " more" : ", nothing extra"), more ? Tone::Good : Tone::Dim)));
+}
+
+Preview TipOf(const Plan &plan, const Taste *taste, const Riding *riding, const Purse *purse)
 {
 	static const char *const NAMES[] = {"Road", "Track", "Canal"};
 	const size_t kind = plan.draft.kind == rv::Kind::Track ? 1 : plan.draft.kind == rv::Kind::Canal ? 2 : 0;
-	Preview p = TipOf(NAMES[kind], plan.ok, plan.problem, plan.where, plan.cost);
+	Preview p = TipOf(NAMES[kind], plan.ok, plan.problem, plan.where, plan.cost, nullptr, purse);
 	if (plan.line.size() > 1) {
 		Measured m;
 		m.length = plan.length; m.rise = plan.line.back().z - plan.line.front().z; m.steepest = plan.grade;
@@ -139,9 +195,9 @@ Preview TipOf(const Plan &plan, const Taste *taste, const Riding *riding)
 	if (taste) Dress(taste->style, p);
 	return p;
 }
-Preview TipOf(const StationPlan &plan, const Taste *taste)
+Preview TipOf(const StationPlan &plan, const Taste *taste, const Purse *purse)
 {
-	Preview p = TipOf(plan.fresh_station || !plan.station ? "New station" : "A part of this station", plan.ok, plan.problem, plan.where, plan.cost);
+	Preview p = TipOf(plan.fresh_station || !plan.station ? "New station" : "A part of this station", plan.ok, plan.problem, plan.where, plan.cost, nullptr, purse);
 	Measured m;
 	m.length = plan.length;
 	/* A platform is as steep everywhere. */

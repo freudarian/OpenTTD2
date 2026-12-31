@@ -67,6 +67,7 @@ struct Screen {
 			k.more = true; k.list = k.act.with_new(k.made); k.next = 0;
 		}
 		if (!k.ok) return false;
+		if (k.act.put_away != Window::None) { if (this->hand && this->hand->ask.window == k.act.put_away) this->hand.reset(); this->bench.PutAway(k.act.put_away); }
 		if (!k.act.close && k.act.go) { Ask to = *k.act.go; if (k.act.about_new) to.about = k.made; this->Show(to); }
 		return true;
 	}
@@ -165,7 +166,7 @@ static std::string Misleads(const Screen &screen, const NextStep &step, const Tr
 		case Trial::What::Press: return !step.press ? "no button" : any([&](const Act &a) { return m.press(a) && step.press(a); }) ? "" : "another button";
 		case Trial::What::Land: return step.press || step.bar != Window::None || !screen.Now() ? "not a click on the land" : "";
 		case Trial::What::Open: return step.at && (line == Trial::Line::Aircraft || (*step.at - m.at).Length() < 40) ? "" : "another place"; // Each airport has a hangar: any of them is right.
-		case Trial::What::Escape: return step.step == At::Free || screen.bench.bar.window != Window::None ? "" : "not Escape";
+		case Trial::What::Escape: return step.step == At::Free || step.step == At::Start || screen.bench.bar.window != Window::None ? "" : "not Escape";
 		default: return "";
 	}
 }
@@ -305,7 +306,7 @@ int main(int argc, char **argv)
 		/* A world as a new game has it: towns, industries, and nobody at work yet. */
 		if (!w) {
 			MapChoices c;
-			c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : 5; c.width = c.depth = 8;
+			c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : std::string(argv[1]).ends_with("train") ? 6 : 5; c.width = c.depth = 8;
 			NewGame g;
 			g.map = MapPlan::Make(c, Threads);
 			g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;

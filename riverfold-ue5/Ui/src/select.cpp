@@ -146,7 +146,7 @@ Pointed PointAt(const World &w, const Ask &ask, Vec2 p, double reach)
 		to.opens = Open(ask, Window::Industry, s->id);
 		return to;
 	}
-	for (const BuildingPtr &b : w.Cities()->buildings.Near(p - Vec2{40, 40}, p + Vec2{40, 40})) if (b->Distance(p) < 1) {
+	for (const BuildingPtr &b : w.Cities()->buildings.Near(p - Vec2{LONGEST, LONGEST}, p + Vec2{LONGEST, LONGEST})) if (b->Distance(p) < 1) {
 		to.name = SpecOf(b->kind).name;
 		if (!to.name.empty() && to.name[0] >= 'a' && to.name[0] <= 'z') to.name[0] = char(to.name[0] - 32);
 		if (const auto t = w.Cities()->list.find(b->town); t != w.Cities()->list.end()) to.more = "In " + t->second.name;

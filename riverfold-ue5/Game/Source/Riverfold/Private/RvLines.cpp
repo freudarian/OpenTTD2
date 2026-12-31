@@ -1,4 +1,5 @@
 #include "RvLines.h"
+#include "rvui/measure.h"
 #include "RvHomes.h"
 #include "RvNear.h"
 #include "RvOwn.h"
@@ -212,23 +213,25 @@ FRvJoint RvCrossAt(const Network& Net, const Edge& E, const FRvOver& Over)
 }
 
 /** The places along an edge where its beam must be level: roads and other tracks across it. Kept for the networks that are in use, because the track and every train on it ask for them. */
+static FCriticalSection GFlatLock;
+struct FRvFlat { const Network* Net; const Edge* Is; size_t Edges; const Edge* Last; TArray<double> At; }; // A new network can lie where an older one was: what is built has a higher number.
+static TMap<uint64, FRvFlat> GFlat;
+/** Another world: its network can lie at the same place in the memory, with the same numbers. */
+void RvForgetLines() { FScopeLock Hold(&GFlatLock); GFlat.Reset(); }
 static TArray<double> FlatOn(const Network& Net, const Edge& E)
 {
-	struct FKept { const Network* Net; const Edge* Is; size_t Edges; const Edge* Last; TArray<double> At; }; // A new network can lie where an older one was: what is built has a higher number.
-	static FCriticalSection Lock;
-	static TMap<uint64, FKept> Kept;
 	const uint64 Key = (uint64(reinterpret_cast<UPTRINT>(&Net)) << 20) ^ E.id;
 	{
-		FScopeLock Hold(&Lock);
-		if (const FKept* Was = Kept.Find(Key); Was && Was->Net == &Net && Was->Is == &E && Was->Edges == Net.edges.size() && Was->Last == Net.edges.back().get()) return Was->At;
+		FScopeLock Hold(&GFlatLock);
+		if (const FRvFlat* Was = GFlat.Find(Key); Was && Was->Net == &Net && Was->Is == &E && Was->Edges == Net.edges.size() && Was->Last == Net.edges.back().get()) return Was->At;
 	}
 	TArray<FRvOver> Over;
 	RvOversOn(Net, E, Over);
 	TArray<double> At;
 	for (const FRvOver& O : Over) At.Add(O.S);
-	FScopeLock Hold(&Lock);
-	if (Kept.Num() > 20000) Kept.Reset();
-	Kept.Add(Key, {&Net, &E, Net.edges.size(), Net.edges.back().get(), At});
+	FScopeLock Hold(&GFlatLock);
+	if (GFlat.Num() > 20000) GFlat.Reset();
+	GFlat.Add(Key, {&Net, &E, Net.edges.size(), Net.edges.back().get(), At});
 	return At;
 }
 
@@ -656,6 +659,8 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 }
 
 static const FColor GOOD(255, 176, 70, 200), HIGH(90, 190, 255, 200), DEEP(190, 120, 255, 200), WRONG(255, 28, 14, 230);
+/** Too dear: stripes in crimson, so that nobody needs the colour to tell it from what cannot be built. */
+static FColor Dear(int32 Point) { return Point / 2 % 2 ? FColor(255, 40, 110, 235) : FColor(255, 40, 110, 70); }
 
 /** A ribbon just above a line, and a curtain down to the ground where it is a bridge. */
 static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<FColor(int32)> Colour, const std::vector<double>* Ground, double Half)
@@ -689,7 +694,7 @@ static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<F
 	}
 }
 
-TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft, const Surroundings* Around, const std::vector<rv::Draft>& More)
+TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft, const Surroundings* Around, const std::vector<rv::Draft>& More, const rvui::Purse& Purse, const Woods* Trees)
 {
 	auto Out = MakeShared<FRvPreview>();
 	Out->More = More;
@@ -697,14 +702,26 @@ TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, cons
 	All.insert(All.end(), More.begin(), More.end());
 	std::vector<Plan> Plans = MakePlans(Land, Net, Houses, All, Around);
 	if (Plans.empty()) return Out;
+	int64 Cost = 0;
+	bool bAll = true;
+	for (const Plan& P : Plans) { Cost += P.cost; bAll &= P.ok; }
+	Out->bShort = bAll && Purse.Lacks(Cost) > 0;
+	const auto Beyond = Out->bShort ? rvui::BeyondMoney(Plans, Purse.cash) : std::vector<std::pair<size_t, size_t>>(Plans.size());
 	FStrip Strip;
 	bool bAny = false;
-	for (const Plan& P : Plans)
+	for (size_t n = 0; n < Plans.size(); n++)
 	{
+		const Plan& P = Plans[n];
 		if (P.line.size() < 2) continue;
 		if (!bAny) Strip.Origin = Out->Origin = Cm(P.line[0]);
 		bAny = true;
-		AddRibbon(Strip, P.line, [&](int32 i) { return P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : P.state[i] == 3 ? DEEP : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
+		AddRibbon(Strip, P.line, [&](int32 i) { return size_t(i) >= Beyond[n].first && size_t(i) < Beyond[n].second ? Dear(i) : P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : P.state[i] == 3 ? DEEP : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
+	}
+	if (Draft.kind == Kind::Track || (Draft.kind == Kind::Road && !SpecOf(Draft.road).path))
+	{
+		std::vector<const Plan*> Rides;
+		for (const Plan& P : Plans) Rides.push_back(&P);
+		rvui::AddView(Out->View, Rides, Land, Trees);
 	}
 	/* One plan for the panel: the parts in a row. */
 	Plan& P = Out->Plan = MoveTemp(Plans[0]);
@@ -730,18 +747,18 @@ TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, cons
 	return Out;
 }
 
-TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<Vec3>>& Lines, double Half, bool bOk)
+TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<Vec3>>& Lines, double Half, bool bOk, bool bShort)
 {
 	auto Out = MakeShared<FRvPreview>();
 	if (Lines.empty() || Lines[0].size() < 2) return Out;
 	FStrip Strip;
 	Strip.Origin = Out->Origin = Cm(Lines[0][0]);
-	for (const std::vector<Vec3>& L : Lines) if (L.size() > 1) AddRibbon(Strip, L, [&](int32) { return bOk ? GOOD : WRONG; }, nullptr, Half);
+	for (const std::vector<Vec3>& L : Lines) if (L.size() > 1) AddRibbon(Strip, L, [&](int32 i) { return bShort ? Dear(i) : bOk ? GOOD : WRONG; }, nullptr, Half);
 	Out->Mesh = Strip.Make();
 	return Out;
 }
 
-TSharedPtr<FRvPreview> MakeFresh(const Network& After, const std::vector<uint32_t>& Edges, const Terrain& Land, bool bOk)
+TSharedPtr<FRvPreview> MakeFresh(const Network& After, const std::vector<uint32_t>& Edges, const Terrain& Land, bool bOk, bool bShort, const std::vector<Vec3>& Beyond)
 {
 	auto Out = MakeShared<FRvPreview>();
 	FStrip Strip;
@@ -756,7 +773,8 @@ TSharedPtr<FRvPreview> MakeFresh(const Network& After, const std::vector<uint32_
 		if (!bAny) Strip.Origin = Out->Origin = Cm(Line[0]);
 		bAny = true;
 		auto On = [&](int32 i) { return i < int32(E->bridge.size()) ? Bed(E->bridge[i]) : Bed::Ground; };
-		AddRibbon(Strip, Line, [&](int32 i) { return !bOk ? WRONG : On(i) == Bed::Bridge ? HIGH : On(i) == Bed::Tunnel ? DEEP : GOOD; }, &Ground, E->kind == Kind::Canal ? CANAL_HALF : RulesOf(*E).side);
+		auto Reached = [&](int32 i) { if (!bShort) return true; for (const Vec3& Q : Beyond) if ((Q.XY() - Line[i].XY()).Length() < 4) return false; return !Beyond.empty(); };
+		AddRibbon(Strip, Line, [&](int32 i) { return !Reached(i) ? Dear(i) : !bOk && !bShort ? WRONG : On(i) == Bed::Bridge ? HIGH : On(i) == Bed::Tunnel ? DEEP : GOOD; }, &Ground, E->kind == Kind::Canal ? CANAL_HALF : RulesOf(*E).side);
 	}
 	if (bAny) Out->Mesh = Strip.Make();
 	return Out;

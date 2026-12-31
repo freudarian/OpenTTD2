@@ -129,6 +129,7 @@ static void Trains(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 		Cell name = Say(t.name, t.stopped ? Tone::Normal : Tone::Good);
 		name.icon = IconOf(Kind::Train, t);
 		name.tip = t.stopped ? (t.WhyNot().empty() ? "Ready to go. " : t.WhyNot() + " ") + Count(std::llround(t.made.length)) + " m, " + Count(std::llround(t.made.mass / 1000)) + " t, " + Count(t.made.power) + " kW" : "It is about to leave";
+		name.key = uint64_t(t.id) << 32 | 3; // A guest's click finds it again: 0 would be the whole row.
 		name.act = Go(About(ask, Window::Vehicle, Kind::Train, t.id));
 		r.cells.push_back(name);
 		auto gap = [&](uint32_t before) {
@@ -163,7 +164,7 @@ static void Trains(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 		gap(0);
 		const std::string ready = t.WhyNot(), standing = NotStanding(Kind::Train, t);
 		Button run = t.stopped ? Press(1, "Start", "", "Let it drive", Send(ask, {Tell(ask, Kind::Train, RunTrain{t.id, true})})) : Press(1, "Halt", "", "Keep it here", Send(ask, {Tell(ask, Kind::Train, RunTrain{t.id, false})}));
-		if (t.stopped) Grey(run, ready);
+		if (t.stopped) Grey(Grey(run, ready), NoGoal(w, Kind::Train, t));
 		r.buttons.push_back(run);
 		Ask shop = About(ask, Window::Shop, Kind::Train, shed.id);
 		shop.other = t.id;
@@ -288,7 +289,7 @@ static void Others(const World &w, const Ask &ask, const Shed &shed, Sheet &s)
 		cargo.icon = IconOf(carries);
 		const int32_t age = (day - BuiltOf(shed.kind, u)) / 365;
 		r.cells = {name, Say(all.ModelName(ask.company, ModelsIn(shed.kind, u)[0])), cargo, Number(age, Measure::Count, age >= LifeOf(shed.kind, u) - 1 ? Tone::Warning : Tone::Normal), Number(double(ValueOf(w, shed.kind, u)), Measure::Money)};
-		r.buttons.push_back(u.stopped ? Press(1, "Start", "", "Let it drive", Send(ask, {Tell(ask, shed.kind, RunTrain{u.id, true})})) : Press(1, "Halt", "", "Keep it here", Send(ask, {Tell(ask, shed.kind, RunTrain{u.id, false})})));
+		r.buttons.push_back(u.stopped ? Grey(Press(1, "Start", "", "Let it drive", Send(ask, {Tell(ask, shed.kind, RunTrain{u.id, true})})), NoGoal(w, shed.kind, u)) : Press(1, "Halt", "", "Keep it here", Send(ask, {Tell(ask, shed.kind, RunTrain{u.id, false})})));
 		Button refit = RefitButton(w, ask, shed.kind, u, 3);
 		refit.text.clear();
 		r.buttons.push_back(refit);
@@ -352,6 +353,29 @@ static Sheet AllSheds(const World &w, const Ask &ask)
 
 static const Shed *ShedOf(const std::vector<Shed> &sheds, uint32_t id) { for (const Shed &d : sheds) if (d.id == id) return &d; return nullptr; }
 
+/** Whether the nearest own stop of a depot for road vehicles is one for passengers. */
+static bool ForPeople(const World &w, uint8_t company, const Shed &shed)
+{
+	if (shed.kind != Kind::Road || !w.Stops()) return false;
+	const LayoutPtr plan = w.Stops()->Plan();
+	double near = 3000;
+	bool people = false;
+	for (auto &[id, b] : plan->berths) {
+		if (b.kind != StopKind::Bus && b.kind != StopKind::Truck) continue;
+		if (const auto o = plan->owners.find(b.station); o == plan->owners.end() || o->second != company) continue;
+		if (const double far = b.Distance(shed.p); far < near) { near = far; people = b.kind != StopKind::Truck; }
+	}
+	return people;
+}
+/** Why a vehicle that stands in a depot cannot leave yet: it would not know where to go. On the way it may always drive on. */
+std::string NoGoal(const World &w, Kind kind, const Unit &u)
+{
+	if (u.state != TrainState::InDepot) return "";
+	const auto &lists = AllOf(w, kind).lists;
+	const auto l = lists.find(u.list);
+	return l != lists.end() && !l->second.orders.empty() ? "" : "First give it orders. It does not know where to go.";
+}
+
 Sheet MakeShed(const World &w, const Ask &ask)
 {
 	Sheet s;
@@ -365,7 +389,9 @@ Sheet MakeShed(const World &w, const Ask &ask)
 	s.title = d->name; s.company = ask.company; s.icon = kind == Kind::Ship ? "Shipyard" : kind == Kind::Plane ? "Airport" : "Depot";
 	Part top;
 	top.kind = Part::Kind::Buttons;
-	Button buy = Press(10, "Money", "Buy", std::string("Buy a new ") + (d->tram ? "tram" : Word(kind)), Go(About(ask, Window::Shop, kind, d->id)));
+	Ask shop = About(ask, Window::Shop, kind, d->id);
+	if (ForPeople(w, ask.company, *d)) shop = shop.With(CARGO, int32_t(Cargo::People) + 1); // Beside a bus stop nobody looks for a coal truck. "All cargo" is one click away.
+	Button buy = Press(10, "Money", "Buy", std::string("Buy a new ") + (d->tram ? "tram" : Word(kind)), Go(shop));
 	buy.shape = Shape::Main;
 	top.buttons.push_back(buy);
 	std::vector<Command> start, stop;
@@ -374,7 +400,7 @@ Sheet MakeShed(const World &w, const Ask &ask)
 		if (u.state != TrainState::InDepot || u.depot != d->id) return;
 		inside++;
 		const bool ready = kind != Kind::Train || static_cast<const RealTrain &>(u).WhyNot().empty();
-		if (u.stopped && ready) start.push_back(Tell(ask, k, RunTrain{u.id, true}));
+		if (u.stopped && ready && NoGoal(w, k, u).empty()) start.push_back(Tell(ask, k, RunTrain{u.id, true}));
 		if (!u.stopped) stop.push_back(Tell(ask, k, RunTrain{u.id, false}));
 	});
 	const bool ready_here = !start.empty(), leaving = !stop.empty();

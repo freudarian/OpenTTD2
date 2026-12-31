@@ -20,7 +20,7 @@ The rules of gameplay file 10, for everything that drives on roads. Code: `Sim/i
 
 ## Commands
 
-- `BuildRoads{RoadDraft}`: a depot, a waypoint, who goes first at a crossing, or removing them. Preview: `PlanStreets(world.Here(), Roads()->Map(), stations, company, draft, around)`. `Result::id` is the new depot. `Remove` on a depot does the same, and `FindTarget` gives `Target::yard`.
+- `BuildRoads{RoadDraft}`: a depot, a waypoint, who goes first at a crossing, or removing them. Houses of a town where the depot would stand: `RoadPlan::houses` holds them, and with `RoadDraft::houses` they are pulled down. Preview: `PlanStreets(world.Here(), Roads()->Map(), stations, company, draft, around)`. `Result::id` is the new depot. `Remove` on a depot does the same, and `FindTarget` gives `Target::yard`.
 - `BuildRing{RingDraft}`: a roundabout, see below.
 - `TrafficCommand`: buying, selling, orders and groups, as `TrainCommand`. `CarsRule` is only for the host.
 - `DriveSide{left}`: only for the host, and only while there are no vehicles. Private cars start again.
@@ -72,11 +72,11 @@ A test looks at each vehicle on its real place, all the time, and fails when two
 - Lights come by themselves at a crossing where vehicles wait long, from 1920 on, and go when it is quiet. The player can choose lights or none.
 - Two vehicles stand behind each other at a stop that is long enough. The next ones wait on the road, or go to another place of the same stop where fewer are on their way.
 - A vehicle without a way drives around, so that it does not block a road.
-- After 30 seconds at a crossing somebody goes before the larger road. After 75 seconds it may stand on the crossing. When all in a circle have waited two and a half minutes for each other, one is towed to the nearest own depot, with a message. In such a circle also count: a tram that wants to turn around at the end of its rails, somebody who overtook and can't come back into its lane, and places kept free for others to cross the road. Private cars that stand too long drive into a driveway.
+- After 30 seconds at a crossing somebody goes before the larger road. After 75 seconds it may stand on the crossing, but only when those in front of it wait for each other in a circle. When the first one loads, or is broken down, the crossing stays free for the others. When all in a circle have waited two and a half minutes for each other, one is towed to the nearest own depot, with a message. In such a circle also count: a tram that wants to turn around at the end of its rails, somebody who overtook and can't come back into its lane, and places kept free for others to cross the road. Private cars that stand too long drive into a driveway.
 - Whoever waits for a full load comes at once when it is called to its depot. This holds for trains, ships and aircraft too.
 - A depot lets out one vehicle at a time. One that is waited for too long before its gate is passed, and tried again after going around.
 - Private cars: one for 30 people, from 1905 to 1965 more and more, at most 2,500 on the map. They come out of driveways and go into them, do not turn on purpose into jams, and stay off highways when they begin.
-- Trams never turn on the road. With two cabs they go back where the rails end, with one they need a loop. They wait there until all lanes beside them are free, and have them for themselves while they go over to the other side.
+- Trams never turn on the road. With two cabs they go back where the rails end, with one they need a loop. Where the rails behind the last stop are shorter than the tram, it goes back before them. They wait there until all lanes beside them are free, and have them for themselves while they go over to the other side.
 - Service, breakdowns and age as for trains, but a depot must be within three minutes.
 
 ## Roundabouts

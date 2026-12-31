@@ -2,6 +2,8 @@
 // possible, and a wide bend in each corner.
 #include "rv/route.h"
 #include <algorithm>
+#include <array>
+#include <map>
 #include <queue>
 
 namespace rv {
@@ -30,25 +32,21 @@ public:
 		const Vec2 b = arrives ? this->wish.b - this->wish.arrive * lead(this->wish.arrive) : this->wish.b;
 		std::vector<Vec2> chain = this->Search(a, b);
 		if (chain.empty()) { out.problem = "There is no way between these places."; return out; }
-		chain = this->Pull(chain);
-		if (leaves) chain.insert(chain.begin(), this->wish.a);
-		if (arrives) chain.push_back(this->wish.b);
-		/* Where a bend has no room, a corner less often helps. The ends keep theirs. */
-		const size_t first = leaves ? 2 : 1, last = arrives ? 2 : 1;
-		for (int tries = 0; tries < 12; tries++) {
-			out = {};
-			const size_t tight = this->Lines(chain, out, 1);
-			if (!tight) {
-				/* A wide bend can meet a house that the corner went round. */
-				if (track && this->Meets(out)) { Route close; if (!this->Lines(chain, close, 0.6) && !this->Meets(close)) out = close; else { out = {}; out.problem = "There is no room for the bends."; } }
-				break;
-			}
-			double least = 1e17;
-			size_t away = 0;
-			for (size_t i = std::max(first, tight - 1); i <= tight + 1 && i + last < chain.size(); i++) if (const double price = this->Price(chain[i - 1], chain[i + 1]); price < least) { least = price; away = i; }
-			if (!away) break;
-			chain.erase(chain.begin() + long(away));
+		/* As few corners as possible first. When a bend then finds no room, a line that follows the search more or less closely may have it. */
+		const std::vector<Vec2> all = chain;
+		const int manner = track ? this->wish.manner : -1;
+		constexpr double LOOSE[] = {1.08, 1.3, 1.02, 1.7};
+		for (int k = manner < 0 ? 0 : manner * 2; k < (manner < 0 ? 4 : manner * 2 + 2) && k < 4; k++) {
+			const double loose = LOOSE[k];
+			chain = this->Pull(all, loose);
+			if (leaves) chain.insert(chain.begin(), this->wish.a);
+			if (arrives) chain.push_back(this->wish.b);
+			out = this->Round(chain, leaves ? 2 : 1, arrives ? 2 : 1);
+			if (!out.drafts.empty() || !track) break;
 		}
+		/* Between houses and in hills those corners are often too sharp for a train. */
+		if (out.drafts.empty() && track && leaves && arrives && (manner < 0 || manner == 2)) if (Route round = this->Swing(); !round.drafts.empty()) out = round;
+		if (out.drafts.empty() && manner >= 0 && manner < 2) out.more = true;
 		this->Heights(out);
 		return out;
 	}
@@ -81,10 +79,10 @@ private:
 		if (s.wet) s.extra += this->wish.kind == Kind::Track ? 10 : 5;
 		if (this->wish.kind == Kind::Track) for (uint32_t id : this->net.Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) {
 			const Edge &e = *this->net.GetEdge(id);
-			if (e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && NearestOf(e, p, false).distance < reach) { s.extra = 1000; return s; } // No crossing at the same height with those.
+			if (e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && CloserThan(e, p, reach)) { s.extra = 1000; return s; } // No crossing at the same height with those.
 		}
 		/* Beside something that is there already is not enough room, and it looks untidy. To cross it is no problem. */
-		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (NearestOf(*this->net.GetEdge(id), p, false).distance < 22) {
+		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (CloserThan(*this->net.GetEdge(id), p, 22)) {
 			s.extra += 2.5f;
 			break;
 		}
@@ -93,7 +91,18 @@ private:
 	const Spot &Get(int x, int y)
 	{
 		Spot &s = this->spots[size_t(y * this->wide + x)];
-		if (s.extra < 0) s = this->Look(this->At(x, y), std::max(22.0, this->cell * 1.15)); // Its longest step must not jump over a track.
+		if (s.extra >= 0) return s;
+		/* The places beside it are asked next, so it looks at all of them at once. */
+		constexpr int SIDE = 12;
+		const int left = x / SIDE * SIDE, low = y / SIDE * SIDE;
+		const auto look = [&](int part) {
+			for (int k = part * 6; k < part * 6 + 6; k++) {
+				const int i = left + k % SIDE, j = low + k / SIDE;
+				if (i >= this->wide || j >= this->deep) continue;
+				if (Spot &one = this->spots[size_t(j * this->wide + i)]; one.extra < 0) one = this->Look(this->At(i, j), std::max(22.0, this->cell * 1.15)); // Its longest step must not jump over a track.
+			}
+		};
+		if (this->around.workers) (*this->around.workers)(SIDE * SIDE / 6, look); else look(((y - low) * SIDE + x - left) / 6);
 		return s;
 	}
 	/** What a slope adds, for each metre. */
@@ -163,36 +172,229 @@ private:
 		return out;
 	}
 
-	/** The same price as in the search, for a straight line. */
-	double Price(Vec2 a, Vec2 b) const
+	/**
+	 * A search that only knows straight pieces and bends that a train can take, so its way always has room for them. It begins and ends in the wished directions.
+	 * It uses the places that the first search has looked at.
+	 */
+	Route Swing()
+	{
+		constexpr int WAYS = 24;             // Directions, 15 degrees apart.
+		constexpr double EAGER = 1.3, TURN = 2 * PI / WAYS;
+		constexpr int MOST = 8000, ROUNDS = 3;
+		Route out;
+		out.problem = "There is no room for the bends.";
+		if (this->spots.empty()) return out;
+		const double straight = std::max(80.0, this->cell * 1.1), radius = std::max(this->rules.radius * 1.15, straight / TURN);
+		const double first = Atan2(this->wish.leave.y, this->wish.leave.x), sine = Sin(TURN), cosine = Cos(TURN);
+		Vec2 ways[WAYS];
+		for (int k = 0; k < WAYS; k++) ways[k] = {Cos(first + k * TURN), Sin(first + k * TURN)};
+		const Vec2 b = this->wish.b, arrive = this->wish.arrive.Unit();
+		struct Node { Vec2 p; double cost; int before, state; uint8_t way; int8_t turn; };
+		auto cell_of = [&](Vec2 p) { const int x = int(std::floor((p.x - this->x0) / this->cell + 0.5)), y = int(std::floor((p.y - this->y0) / this->cell + 0.5)); return x < 0 || y < 0 || x >= this->wide || y >= this->deep ? -1 : y * this->wide + x; };
+		/* The price of a piece, looked at in places a cell apart. Below 0: something is in the way. */
+		auto price_of = [&](auto &&at, double length) {
+			const int parts = std::max(2, int(std::ceil(length / this->cell)));
+			double sum = 0, z = 0, extra = 0;
+			for (int i = 0; i <= parts; i++) {
+				const Vec2 p = at(double(i) / parts);
+				const int cell = cell_of(p);
+				if (cell < 0) return -1.0;
+				const Spot now = this->Get(cell % this->wide, cell / this->wide);
+				const bool ends = std::min((p - this->wish.a).Length(), (p - b).Length()) < 60 + this->cell / 2;
+				if (now.extra >= 1000 && !ends) return -1.0;
+				const double more = now.extra >= 1000 ? 0 : now.extra, step = length / parts;
+				if (i) sum += step * (1 + this->Climb((now.z - z) / std::max(step, this->cell)) + 0.5 * (extra + more));
+				z = now.z; extra = more;
+			}
+			return sum;
+		};
+		for (int round = 0; round < ROUNDS; round++) {
+			std::vector<Node> nodes{{this->wish.a, 0, -1, 0, 0, 0}};
+			std::vector<double> best(this->spots.size() * WAYS, 1e18);
+			using Open = std::pair<double, int>; // The number of the node makes the order complete.
+			std::priority_queue<Open, std::vector<Open>, std::greater<Open>> open;
+			const int start = cell_of(this->wish.a);
+			if (start < 0) return out;
+			nodes[0].state = start * WAYS;
+			best[size_t(nodes[0].state)] = 0;
+			open.push({0, 0});
+			/* The last part goes straight on, takes one bend, and arrives in the wished direction. */
+			int from = -1;
+			Vec2 corner;
+			double least = 1e18;
+			auto finish = [&](int n) {
+				const Vec2 p = nodes[size_t(n)].p, way = ways[nodes[size_t(n)].way], to = b - p;
+				const double across = way.Cross(arrive), along = way.Dot(arrive);
+				if (along < -0.5) return;
+				double on = 0, off = 0;
+				if (std::abs(across) < 0.02) {
+					if (std::abs(way.Cross(to)) > 1.5 || way.Dot(to) < 60) return; // Nearly the same line.
+					on = way.Dot(to) / 2; off = on;
+				} else {
+					on = to.Cross(arrive) / across; off = way.Cross(to) / across;
+					const double need = radius * std::sqrt((1 - along) / (1 + along));
+					if (on < need + 1 || off < std::max(need, 30.0) + 1 || on > 1500 || off > 1500) return;
+				}
+				const Vec2 c = p + way * on;
+				const double one = price_of([&](double t) { return p + (c - p) * t; }, on);
+				if (one < 0 || nodes[size_t(n)].cost + one >= least) return;
+				const double two = price_of([&](double t) { return c + (b - c) * t; }, off);
+				if (two < 0 || nodes[size_t(n)].cost + one + two >= least) return;
+				least = nodes[size_t(n)].cost + one + two; from = n; corner = c;
+			};
+			while (!open.empty() && nodes.size() < size_t(MOST)) {
+				const auto [guess, n] = open.top();
+				open.pop();
+				if (guess >= least) break;
+				const Node here = nodes[size_t(n)];
+				if (here.cost > best[size_t(here.state)]) continue;
+				if ((b - here.p).Length() < 1600) finish(n);
+				for (int turn : {0, 1, -1}) {
+					const Vec2 way = ways[here.way], side = way.Left() * turn;
+					const double length = turn ? radius * TURN : straight;
+					const Vec2 to = turn ? here.p + way * (radius * sine) + side * (radius * (1 - cosine)) : here.p + way * straight;
+					const int cell = cell_of(to);
+					if (cell < 0) continue;
+					const int next = (here.way + turn + WAYS) % WAYS, state = cell * WAYS + next;
+					if (here.cost + length >= best[size_t(state)]) continue;
+					const double price = price_of([&](double t) { return here.p + (to - here.p) * t; }, length);
+					if (price < 0) continue;
+					const double cost = here.cost + price + (turn ? 25 : 0); // A little for each bend: straight lines look calmer.
+					if (cost >= best[size_t(state)]) continue;
+					best[size_t(state)] = cost;
+					nodes.push_back({to, cost, n, state, uint8_t(next), int8_t(turn)});
+					open.push({cost + (to - b).Length() * EAGER, int(nodes.size()) - 1});
+				}
+			}
+			if (from < 0) return out;
+			/* Equal pieces after each other become one. */
+			std::vector<int> row;
+			for (int n = from; n >= 0; n = nodes[size_t(n)].before) row.push_back(n);
+			std::reverse(row.begin(), row.end());
+			Route found;
+			auto line = [&](Vec2 p, Vec2 q, Vec2 way) {
+				const double length = (q - p).Length();
+				const int parts = std::max(1, int(std::ceil(length / 700)));
+				for (int k = 0; k < parts; k++) found.drafts.push_back(this->Part(p + (q - p) * (double(k) / parts), p + (q - p) * (double(k + 1) / parts), way));
+				found.length += length;
+			};
+			Vec2 at = this->wish.a;
+			for (size_t i = 1; i < row.size();) {
+				const Node &one = nodes[size_t(row[i])];
+				const Vec2 way = ways[nodes[size_t(row[i - 1])].way];
+				size_t last = i;
+				while (last + 1 < row.size() && nodes[size_t(row[last + 1])].turn == one.turn && (!one.turn || last + 1 - i < 4)) last++;
+				/* The last straight piece joins the end. */
+				if (last + 1 == row.size() && !one.turn) break;
+				const Vec2 to = nodes[size_t(row[last])].p;
+				if (one.turn) { found.drafts.push_back(this->Part(at, to, way)); found.length += radius * TURN * double(last + 1 - i); } else line(at, to, way);
+				at = to;
+				i = last + 1;
+			}
+			const Vec2 way = ways[nodes[size_t(from)].way];
+			const double along = std::clamp(way.Dot(arrive), -1.0, 1.0), cross = std::abs(way.Cross(arrive));
+			if (cross < 0.02) line(at, b, (b - at).Unit());
+			else {
+				const double tangent = std::sqrt((1 - along) / (1 + along)), room = std::min((corner - at).Length(), (b - corner).Length());
+				/* As wide as there is room, but no very short rest on either side. */
+				double cut = std::min(std::max(std::max(radius, 420.0) * tangent, 55.0), room);
+				if ((corner - at).Length() - cut < 60) cut = std::max(radius * tangent, (corner - at).Length() - 60);
+				if ((b - corner).Length() - cut < 60) cut = std::max(radius * tangent, (b - corner).Length() - 60);
+				cut = std::min(cut, room);
+				const Vec2 p = corner - way * cut, q = corner + arrive * cut;
+				if ((p - at).Length() > 5) line(at, p, way); 
+				found.drafts.push_back(this->Part((p - at).Length() > 5 ? p : at, q, way));
+				found.length += 2 * cut;
+				if ((b - q).Length() > 5) line(q, b, arrive); else { found.drafts.back().bx = int32_t(std::llround(b.x * 1000)); found.drafts.back().by = int32_t(std::llround(b.y * 1000)); }
+			}
+			/* A house can stand between the places that it looked at. Then that place is closed, and it looks again. */
+			Vec2 hit;
+			if (!this->Meets(found, &hit)) return found;
+			const int cell = cell_of(hit);
+			if (cell < 0) return out;
+			this->spots[size_t(cell)].extra = 1000;
+		}
+		return out;
+	}
+
+	/** A wide bend in each corner. Where one has no room, a corner less often helps. The ends keep theirs. */
+	Route Round(std::vector<Vec2> chain, size_t first, size_t last) const
+	{
+		Route out;
+		for (int tries = 0; tries < 12; tries++) {
+			out = {};
+			const size_t tight = this->Lines(chain, out, 1);
+			if (!tight) {
+				/* A wide bend can meet a house that the corner went round. */
+				if (this->wish.kind == Kind::Track && this->Meets(out)) { Route close; if (!this->Lines(chain, close, 0.6) && !this->Meets(close)) out = close; else { out = {}; out.problem = "There is no room for the bends."; } }
+				break;
+			}
+			double least = 1e17;
+			size_t away = 0;
+			for (size_t i = std::max(first, tight - 1); i <= tight + 1 && i + last < chain.size(); i++) if (const double price = this->Price(chain[i - 1], chain[i + 1], least); price < least) { least = price; away = i; }
+			if (!away) break;
+			chain.erase(chain.begin() + long(away));
+		}
+		return out;
+	}
+
+	/** The same price as in the search, for a straight line. @param most More than this it needs not know: then the answer is any price above it. */
+	double Price(Vec2 a, Vec2 b, double most = 1e18) const
+	{
+		/* Each way to pull the line straight asks for many of the same ones. */
+		const auto [known, first] = this->prices.try_emplace({a.x, a.y, b.x, b.y}, Known{});
+		if (first || (!known->second.whole && known->second.price <= most)) known->second = this->PriceOf(a, b, most);
+		return known->second.price;
+	}
+	struct Known { double price = 0; bool whole = false; }; ///< Not whole: at least so much.
+	mutable std::map<std::array<double, 4>, Known> prices;
+	Known PriceOf(Vec2 a, Vec2 b, double most) const
 	{
 		const double length = (b - a).Length();
 		const int parts = std::max(1, int(std::ceil(length / std::min(this->cell, 40.0))));
 		double sum = 0;
-		Spot last = this->Look(a);
+		/* Looking takes nearly all of the time, so it is done for many places at once. The ones between two steps have odd numbers. */
+		constexpr int AT_ONCE = 32;
+		const bool track = this->wish.kind == Kind::Track;
+		std::vector<Spot> seen;
+		auto at = [&](int half) -> const Spot & {
+			while (size_t(half) >= seen.size()) {
+				const int from = int(seen.size());
+				seen.resize(std::min(size_t(parts) * 2 + 1, seen.size() + AT_ONCE));
+				const auto look = [&](int part) { for (int k = from + part * 4; k < std::min(int(seen.size()), from + part * 4 + 4); k++) if (track || k % 2 == 0) seen[size_t(k)] = this->Look(a + (b - a) * (k * 0.5 / parts)); };
+				const int groups = (int(seen.size()) - from + 3) / 4;
+				if (this->around.workers) (*this->around.workers)(groups, look); else for (int part = 0; part < groups; part++) look(part);
+			}
+			return seen[size_t(half)];
+		};
+		Spot last = at(0);
 		for (int i = 1; i <= parts; i++) {
-			const Spot now = this->Look(a + (b - a) * (double(i) / parts));
-			if (now.extra >= 1000 && i < parts) return 1e18;
-			if (this->wish.kind == Kind::Track && this->Look(a + (b - a) * ((i - 0.5) / parts)).extra >= 1000) return 1e18; // A house can stand between two of these places.
+			const Spot now = at(i * 2);
+			if (now.extra >= 1000 && i < parts) return {1e18, true};
+			if (track && at(i * 2 - 1).extra >= 1000) return {1e18, true}; // A house can stand between two of these places.
 			const double step = length / parts;
 			sum += step * (1 + this->Climb((now.z - last.z) / step) + 0.5 * (double(last.extra >= 1000 ? 0 : last.extra) + double(now.extra >= 1000 ? 0 : now.extra)));
+			if (sum > most) return {sum, i == parts};
 			last = now;
 		}
-		return sum;
+		return {sum, true};
 	}
 
-	/** Fewer corners: a straight line where it is hardly worse. */
-	std::vector<Vec2> Pull(const std::vector<Vec2> &chain) const
+	/** Fewer corners: a straight line where it is hardly worse. @param loose By so much it may be. */
+	std::vector<Vec2> Pull(const std::vector<Vec2> &chain, double loose) const
 	{
 		std::vector<double> sum{0};
-		for (size_t i = 1; i < chain.size(); i++) sum.push_back(sum.back() + this->Price(chain[i - 1], chain[i]));
+		for (size_t i = 1; i < chain.size(); i++) {
+			const double one = this->Price(chain[i - 1], chain[i]);
+			sum.push_back(sum.back() + (one < 1e17 ? one : (chain[i] - chain[i - 1]).Length() * 5)); // Something stands between two places of the search. A straight line may go around it.
+		}
 		std::vector<Vec2> out{chain[0]};
 		for (size_t i = 0; i + 1 < chain.size();) {
 			size_t next = i + 1;
 			/* From far to near, in steps that keep the number of tries small. */
 			for (size_t reach = std::min<size_t>(chain.size() - 1 - i, 40); reach > 1; reach = reach * 4 / 5) {
-				const double line = this->Price(chain[i], chain[i + reach]);
-				if (line < 1e17 && line <= (sum[i + reach] - sum[i]) * 1.08 + 30) { next = i + reach; break; }
+				const double most = (sum[i + reach] - sum[i]) * loose + 30;
+				if (const double line = this->Price(chain[i], chain[i + reach], most); line < 1e17 && line <= most) { next = i + reach; break; }
 			}
 			out.push_back(chain[next]);
 			i = next;
@@ -259,12 +461,12 @@ private:
 	}
 
 	/** Whether something stands on its line. */
-	bool Meets(const Route &out) const
+	bool Meets(const Route &out, Vec2 *where = nullptr) const
 	{
 		for (const Draft &d : out.drafts) {
 			const Vec2 a{d.ax / 1000.0, d.ay / 1000.0}, b{d.bx / 1000.0, d.by / 1000.0};
 			const Path path = Path::Bend(a, Vec2{d.dx / 1000.0 - a.x, d.dy / 1000.0 - a.y}.Unit(), b);
-			for (double s = 10; s < path.length; s += 20) if (this->Look(path.At(s)).extra >= 1000) return true;
+			for (double s = 10; s < path.length; s += 20) if (this->Look(path.At(s)).extra >= 1000) { if (where) *where = path.At(s); return true; }
 		}
 		return false;
 	}

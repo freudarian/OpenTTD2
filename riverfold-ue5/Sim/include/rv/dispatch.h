@@ -195,17 +195,25 @@ public:
 		class Locks *locks = nullptr;      ///< Of canals. Only ships need them. Null: they stand open.
 		class Leaves *leaves = nullptr;    ///< Bridges that open for ships. Null: they always stand open for ships, and are never closed for others.
 		bool no_crashes = false;           ///< Only in the sandbox.
+		const class Woods *woods = nullptr; ///< For what travellers see. Null: nobody drives in this scene, or there are no woods.
 	};
 	virtual ~Dispatch() = default;
 
 	std::string NameOf(const Order &order, const Scene &scene) const;
+	void LookOut(Unit &unit, double from, double to, const Scene &scene) const; ///< Travellers look out of the window each 100 m. From and to: how far it had travelled before and after this step. See scenic.h.
 	/* makers.cpp. The number of a model is its place in the list. */
 	std::string ModelName(uint8_t company, uint16_t model) const; ///< As this company calls it.
 	bool Hidden(uint8_t company, uint16_t model) const;
 	bool Sells(uint8_t company, uint16_t model, int32_t year) const; ///< This company can buy it: it is on sale, or was offered to this company first.
 	bool keeps = false;                    ///< Setting::OldModels, as it was when somebody last looked. Not saved.
 	const Offer *OfferFor(uint8_t company) const; ///< One that waits for an answer of this company, or null.
-	std::vector<std::string> OddOf(const OrderList &list, const Scene &scene) const; ///< What makes no sense in the orders.
+	/** What the vehicles of each list are, and what each station has, for a look at all lists at once. */
+	struct Roll {
+		struct List { int vehicles = 0, kmh = 9999; uint64_t carries = 0; const Unit *first = nullptr; };
+		std::map<uint32_t, List> lists;
+		std::map<uint32_t, uint8_t> kinds; ///< Of each station: a bit for each StopKind.
+	};
+	std::vector<std::string> OddOf(const OrderList &list, const Scene &scene, const Roll *roll = nullptr) const; ///< What makes no sense in the orders.
 	/** Why SetOrders with this list would be refused, for all that share it. Empty: it would not. */
 	std::string WhyNot(uint32_t unit, const std::vector<Order> &orders, const Scene &scene) const;
 	bool StopsAt(const Unit &unit, StopKind kind) const; ///< It can load at such a place.
@@ -259,10 +267,12 @@ protected:
 	const Order *OrderOf(const Unit &unit) const; ///< The present one, or null.
 	bool PlansDepot(const Unit &unit) const; ///< Its orders take it to a depot.
 	int StopOf(const OrderList &list, int order) const; ///< Its number in the line of the stations.
-	void SyncLine(uint32_t list, Scene &scene);
+	Roll Call(const Scene &scene) const;
+	void SyncAll(Scene &scene);            ///< After a change of the stations: SyncLine and TellOrders for each list.
+	void SyncLine(uint32_t list, Scene &scene, const Roll *roll = nullptr);
 	void Clean();                          ///< Lists without vehicles.
 	uint32_t NewList(uint8_t company, std::vector<Order> orders);
-	void TellOrders(OrderList &list, Scene &scene);
+	void TellOrders(OrderList &list, Scene &scene, const Roll *roll = nullptr);
 	void CameTo(Unit &unit, Scene &scene); ///< Timetable: it has arrived.
 	bool MayGo(Unit &unit, Scene &scene);  ///< Timetable: it has to leave now.
 	std::string AtStopText(const Unit &unit, const Scene &scene) const;
@@ -271,6 +281,7 @@ protected:
 	/* fleet.cpp */
 	std::string NewName(uint8_t company) const;
 	bool InGroup(uint32_t group, uint32_t in) const;
+	const Habits &HabitsOf(uint8_t company) const;
 	Swap *RuleFor(const Unit &unit, uint16_t model, bool old); ///< Null when the rule waits until it is old.
 	void Tell(const Unit &unit, NewsKind kind, int weight, const std::string &text, Scene &scene) const;
 	static void NoLonger(Unit &unit) { if (unit.to_depot && (unit.caller.load == Loading::FullAll || unit.caller.load == Loading::FullAny)) unit.caller.load = Loading::Available; } ///< Called to a depot, it no longer waits for a full load.

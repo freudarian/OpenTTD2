@@ -5,6 +5,7 @@
 static std::shared_ptr<const MapPlan> SmallMap(uint32_t seed, Climate climate = Climate::Mild, int size = 4)
 {
 	MapChoices c;
+	c.rules = LandRules();
 	c.seed = seed; c.width = c.depth = size; c.climate = climate;
 	return MapPlan::Make(c, Threads);
 }
@@ -146,7 +147,7 @@ static void TestEconomy()
 	int n = 0;
 	for (; n < 400; n++) {
 		uint64_t before = w.Digest();
-		last = w.Do(Line(Kind::Road, o + Vec2{n * 30.0 - 4000, -2500}, o + Vec2{n * 30.0 - 4000, -2400}), Threads);
+		last = w.Do(Line(Kind::Road, o + Vec2{n * 30.0 - 4000, -2500}, o + Vec2{n * 30.0 - 4000, -1700}), Threads);
 		if (last.ok) paid += last.cost; else if (last.message.find("costs") != std::string::npos) { Check(w.Digest() == before, "a refusal for lack of money changes nothing"); break; }
 	}
 	Check(last.message.find("and you have") != std::string::npos && Cash(w) == cash - paid && Cash(w) >= 0, "money runs out: " + last.message, n);
@@ -273,6 +274,7 @@ static void TestWild(uint32_t seed)
 static void TestLines()
 {
 	MapChoices choices;
+	choices.rules = LandRules();
 	choices.seed = 11; choices.width = choices.depth = 8; choices.relief = Relief::Mountains;
 	auto map = MapPlan::Make(choices, Threads);
 	World w(Rich(map), Threads);
@@ -516,7 +518,7 @@ static void TestBeside()
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x2e0ea4fa68da9868;
+	constexpr uint64_t EXPECTED = 0x9d6fe7921928682f;
 	uint64_t digest[2];
 	auto map = SmallMap(3);
 	auto play = [&](int k) {

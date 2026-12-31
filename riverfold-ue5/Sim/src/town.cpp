@@ -80,6 +80,8 @@ void Towns::Got(uint32_t town, uint8_t, Cargo kind, int32_t amount, int32_t day)
 	if (t == this->list.end() || amount <= 0) return;
 	t->second.got[kind] = day;
 	t->second.got_month[kind] += amount;
+	GreatWork &g = t->second.great;
+	if (g.state == GreatWork::State::Building) for (int k = 0; k < 2; k++) if (g.kind[k] == kind) g.got[k] = std::min(g.need[k], g.got[k] + amount);
 }
 
 void Towns::Forget(uint32_t station) { for (auto &[id, t] : this->list) t.stops.erase(station); }
@@ -91,19 +93,26 @@ void Towns::Merged(uint8_t from, uint8_t to)
 		if (!to) std::erase_if(t.stops, [&](const auto &s) { return s.second.company == from; });
 		t.served.erase(from); t.opinion.erase(from); t.refused_until.erase(from);
 		if (std::erase(t.statues, from) && to && std::find(t.statues.begin(), t.statues.end(), to) == t.statues.end()) t.statues.push_back(to);
+		if (std::erase(t.friends, from) && to && std::find(t.friends.begin(), t.friends.end(), to) == t.friends.end()) t.friends.push_back(to);
+		if (t.great.patron == from) t.great.patron = to;
 		if (t.exclusive == from) t.exclusive = to;
 		if (t.founder == from) t.founder = to;
 	}
+	/* The name on the board of a great work. */
+	std::vector<Building> boards;
+	for (const auto &[cell, list] : this->buildings.Cells()) for (const BuildingPtr &b : *list) if (b->great != GreatStep::None && b->kept == from) boards.push_back(*b);
+	for (Building &b : boards) { b.kept = to; this->buildings.Add(std::make_shared<Building>(b)); }
 }
 
 /* ---------------------------------------------------------------- The council */
 
-void Towns::Judge(uint32_t town, uint8_t company, int32_t change)
+void Towns::Judge(uint32_t town, uint8_t company, int32_t change, bool harm)
 {
 	auto t = this->list.find(town);
 	if (t == this->list.end() || company == 0) return;
 	int32_t &o = t->second.opinion[company];
-	o = std::clamp(o + change, -1000, 1000);
+	const bool friendly = std::find(t->second.friends.begin(), t->second.friends.end(), company) != t->second.friends.end();
+	o = std::clamp(o + change, friendly && !harm ? std::min(o, 120) : -1000, 1000);
 }
 
 std::string Towns::Refuses(uint32_t town, uint8_t company, const char *what, int strictness) const
@@ -159,6 +168,13 @@ static std::vector<Cargo> Needs(const TownData &t, const MapPlan &map)
 	return out;
 }
 
+std::vector<Cargo> Towns::Lacks(const TownData &t, const MapPlan &map, int32_t day) const
+{
+	std::vector<Cargo> out = Needs(t, map);
+	std::erase_if(out, [&](Cargo c) { auto g = t.got.find(c); return g != t.got.end() && day - g->second <= 90; });
+	return out;
+}
+
 int32_t Towns::SpeedOf(const TownData &t, const MapPlan &map, int32_t day, std::string *why) const
 {
 	static constexpr int GROWTH[5] = {0, 50, 100, 180, 320};
@@ -166,8 +182,8 @@ int32_t Towns::SpeedOf(const TownData &t, const MapPlan &map, int32_t day, std::
 	auto say = [&](const std::string &text) { if (why) *why = text; };
 	if (this->rules.growth == 0) { say("Towns don't grow in this game."); return 0; }
 	if (t.frozen) { say("Somebody has asked it to stop growing."); return 0; }
-	for (Cargo c : Needs(t, map)) if (auto g = t.got.find(c); g == t.got.end() || day - g->second > 90) {
-		say(std::string("It needs ") + SpecOf(c).name + " before it can grow in this climate.");
+	if (const std::vector<Cargo> lacks = this->Lacks(t, map, day); !lacks.empty()) {
+		say(std::string("It needs ") + SpecOf(lacks[0]).name + " before it can grow in this climate.");
 		return 0;
 	}
 	const int stops = t.GoodStops(day);
@@ -179,6 +195,7 @@ int32_t Towns::SpeedOf(const TownData &t, const MapPlan &map, int32_t day, std::
 	else say(stops == 1 ? "One station with regular service helps it grow. More in other parts would help more." : std::to_string(stops) + (stops >= 5 ? " stations with regular service make it grow as fast as it can." : " stations with regular service make it grow. More in other parts would help more."));
 	int64_t base = 260 + int64_t(t.buildings) * 3;
 	if (t.empty * 12 > t.buildings) base /= 2; // First the empty houses.
+	if (t.good_until > day) base *= 2;
 	return int32_t(base * service / 100 * GROWTH[std::clamp(this->rules.growth, 0, 4)] / 100);
 }
 
@@ -197,6 +214,9 @@ std::string Towns::WhyOf(const Building &b, int32_t day) const
 {
 	const BuildingSpec &s = SpecOf(b.kind);
 	std::string out;
+	if (b.great == GreatStep::Wished) return "The town keeps this place for a great " + std::string(s.name) + ", and looks for a sponsor.";
+	if (b.great == GreatStep::Finished) return "The great " + std::string(s.name) + " of the town. Many people come to see it, so stations near by get more passengers.";
+	if (b.great != GreatStep::None) return "A great " + std::string(s.name) + " is being built here.";
 	if (StepOf(b, day) != BuildStep::Finished) out = "It is being built, and is ready in " + std::to_string(std::max(1, BUILD_DAYS - (day - b.started))) + " days. ";
 	else if (b.empty) out = "Nobody lives here now. Better service would bring people back. ";
 	else if (b.Homes() > 0 && b.Jobs() > 0) out = std::to_string(b.Homes()) + " people live here, and " + std::to_string(b.Jobs()) + " work here. ";
@@ -278,12 +298,19 @@ bool Towns::Load(Loader &l)
 	l(this->rules, this->list, this->districts, this->next_town, this->next_building, this->next_district);
 	const uint64_t count = l.Short();
 	for (uint64_t i = 0; i < count && l.Good(); i++) {
+		if (!l.Take(1, sizeof(Building) + 80)) return false;
 		auto b = std::make_shared<Building>();
 		l(*b);
 		if (b->id == 0 || b->id >= this->next_building || !std::isfinite(b->p.x + b->p.y + b->p.z + b->turn + b->width + b->depth)) return false;
 		this->buildings.Add(std::move(b));
 	}
-	for (auto &[id, t] : this->list) if (id == 0 || id >= this->next_town || t.id != id) return false;
+	for (auto &[id, t] : this->list) {
+		if (id == 0 || id >= this->next_town || t.id != id) return false;
+		const GreatWork &g = t.great;
+		if (g.which >= GREATS || g.paid > GREAT_PARTS || g.below > GREATS || g.part < 0) return false;
+		if (g.state != GreatWork::State::None && !this->buildings.Find(g.building, g.Middle())) return false;
+		for (size_t k = 0; k < 2; k++) if (g.got[k] < 0 || g.got[k] > g.need[k] || g.need[k] > 1000000) return false;
+	}
 	return l.Good() && this->buildings.Count() == count;
 }
 

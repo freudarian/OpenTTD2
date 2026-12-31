@@ -27,6 +27,8 @@ struct FRvLines
 struct FRvLay { uint32 Edge = 0; double Middle = 0; int32 Side = 1; bool operator==(const FRvLay&) const = default; };
 FRvLines MakeLines(const rv::Terrain& Land, const rv::Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin, const TArray<FRvLay>& Lays = {});
 
+void RvForgetLines(); ///< When another world begins.
+
 /** An opening of a tunnel, for one line or for two tracks together. */
 struct FRvPortal
 {
@@ -80,13 +82,15 @@ struct FRvPreview
 	FVector Origin = FVector::ZeroVector;
 	TSharedPtr<FRvGpuMesh> Mesh;
 	bool bUploaded = false;
+	rvui::Preview View;            ///< What travellers would see: only its facts and marks are filled in.
+	bool bShort = false;           ///< Only the money is missing. Then the part that it does not reach has a colour of its own.
 };
-TSharedPtr<FRvPreview> MakePreview(const rv::Terrain& Land, const rv::Network& Net, const std::vector<rv::House>& Houses, const rv::Draft& Draft, const rv::Surroundings* Around, const std::vector<rv::Draft>& More = std::vector<rv::Draft>());
+TSharedPtr<FRvPreview> MakePreview(const rv::Terrain& Land, const rv::Network& Net, const std::vector<rv::House>& Houses, const rv::Draft& Draft, const rv::Surroundings* Around, const std::vector<rv::Draft>& More = std::vector<rv::Draft>(), const rvui::Purse& Purse = {.endless = true}, const rv::Woods* Trees = nullptr);
 /** Ribbons for a station or a depot that is not there yet. */
-TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<rv::Vec3>>& Lines, double Half, bool bOk);
+TSharedPtr<FRvPreview> MakeSite(const std::vector<std::vector<rv::Vec3>>& Lines, double Half, bool bOk, bool bShort = false);
 /** The new roads, tracks and canals of a tool of the bars, each piece as wide as it will be: rvui::Preview::after and edges. */
 /** Colours on the land: ribbons over roads and tracks, and squares on the ground. See rvui/wash.h. */
 TSharedPtr<FRvPreview> MakeWash(const rvui::Washed& Washed, const rv::Terrain& Land);
-TSharedPtr<FRvPreview> MakeFresh(const rv::Network& After, const std::vector<uint32_t>& Edges, const rv::Terrain& Land, bool bOk);
+TSharedPtr<FRvPreview> MakeFresh(const rv::Network& After, const std::vector<uint32_t>& Edges, const rv::Terrain& Land, bool bOk, bool bShort = false, const std::vector<rv::Vec3>& Beyond = std::vector<rv::Vec3>());
 /** A ribbon over an existing road or track. */
 TSharedPtr<FRvPreview> MakeMark(const rv::Edge& Edge);

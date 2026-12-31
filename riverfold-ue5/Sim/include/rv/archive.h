@@ -3,6 +3,7 @@
 #pragma once
 #include "rv/safe.h"
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cstdint>
 #include <deque>
@@ -17,7 +18,7 @@
 namespace rv {
 
 /** Goes up when a saved struct gets another field. New fields come at the end of Fields, with a.Since(SAVE_VERSION, s.field). See Docs/saving.md. */
-constexpr uint32_t SAVE_VERSION = 9;
+constexpr uint32_t SAVE_VERSION = 12;
 
 /** The numbers of an enum lie below this. Add-ons bring more kinds of some things: those come after COUNT, which itself is never one. */
 template <class E> uint64_t Beyond() { return uint64_t(E::COUNT); }
@@ -63,7 +64,11 @@ private:
 	{
 		uint32_t count = this->Self().Count(v.size());
 		v.clear();
-		for (uint32_t n = 0; n < count && this->Self().Good(); n++) { K k{}; V i{}; this->One(k); this->One(i); v.emplace(std::move(k), std::move(i)); }
+		for (uint32_t n = 0; n < count && this->Self().Good(); n++) {
+			if constexpr (requires { this->Self().Take(1, 1); }) if (!this->Self().Take(1, sizeof(K) + sizeof(V) + 48)) return;
+			K k{}; V i{}; this->One(k); this->One(i);
+			v.emplace(std::move(k), std::move(i));
+		}
 	}
 	/* First which one, then its fields. */
 	template <class... T> void One(const std::variant<T...> &v) { const uint8_t which = uint8_t(v.index()); this->One(which); std::visit([this](const auto &i) { this->One(i); }, v); }
@@ -153,6 +158,8 @@ public:
 	bool Good() const { return this->good; }
 	void Bad() { this->good = false; }
 	bool AtEnd() const { return this->at == this->bytes.size(); }
+	const uint8_t *Rest() const { return this->bytes.data() + this->at; } ///< What was not read yet, for who reads it in another way.
+	size_t Left() const { return this->bytes.size() - this->at; }
 	template <class T> void Number(T &v)
 	{
 		if constexpr (std::is_enum_v<T>) {
@@ -188,7 +195,15 @@ public:
 		return 0;
 	}
 	uint32_t Count(size_t) { uint32_t n = 0; this->Number(n); if (n > this->bytes.size() - this->at || n > this->longest) { this->good = false; n = 0; } return n; } ///< Everything takes at least one byte.
-	template <class T> void Size(T &v) { v.clear(); v.resize(this->Count(0)); }
+	template <class T> void Size(T &v) { v.clear(); const uint32_t n = this->Count(0); if (this->Take(n, sizeof(typename T::value_type))) v.resize(n); }
+	std::atomic<int64_t> *room = nullptr; ///< Bytes of memory that lists may still ask for, also for other readers of the same file. Few bytes in a file can ask for very much.
+	bool Take(uint64_t count, size_t each)
+	{
+		if (!this->room || count == 0) return true;
+		if (count <= uint64_t(INT64_MAX) / 2 / each && this->room->fetch_sub(int64_t(count * each)) >= int64_t(count * each)) return true;
+		this->good = false;
+		return false;
+	}
 
 private:
 	const std::vector<uint8_t> &bytes;

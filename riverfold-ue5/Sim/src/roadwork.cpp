@@ -7,7 +7,7 @@ namespace rv {
 
 void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edges, const std::vector<uint32_t> &nodes, const Parallel &parallel, std::vector<LandChange> &log, const std::vector<Corridor> &pads = {}); // world.cpp
 
-static constexpr int64_t DIGGING = 15000, SIGNS = 2000, RAILS_OUT = 5000; ///< Cents for each metre: digging up a road, signs and lines for one direction, taking out rails.
+static constexpr int64_t DIGGING = 4500, SIGNS = 600, RAILS_OUT = 1500; ///< Cents for each metre: digging up a road, signs and lines for one direction, taking out rails.
 
 const char *NoRoom(const Network &net, const std::vector<House> &houses, const Edge &e, const Surroundings *around, Vec3 &where, std::vector<BuildingPtr> *pull)
 {
@@ -24,7 +24,7 @@ const char *NoRoom(const Network &net, const std::vector<House> &houses, const E
 		for (const House &h : houses) if ((h.p.XY() - p).Length() < side + (h.kind == 3 ? 7.5 : 6) && e.z[i] < h.p.z + 16) return "A house stands too close to this road for that.";
 		if (buildings) for (const BuildingPtr &b : buildings->Near(p - Vec2{LONGEST + close, LONGEST + close}, p + Vec2{LONGEST + close, LONGEST + close})) {
 			if (b->Distance(p) >= close || e.z[i] >= b->p.z + 4 + 3.3 * b->floors) continue;
-			if (SpecOf(b->kind).once) return "An important building of the town stands too close to this road for that.";
+			if (SpecOf(b->kind).once || b->great != GreatStep::None) return "An important building of the town stands too close to this road for that.";
 			if (std::none_of(pull->begin(), pull->end(), [&](const BuildingPtr &o) { return o->id == b->id; })) pull->push_back(b);
 		}
 		if (around) {
@@ -186,16 +186,9 @@ Result World::Run(uint8_t player, const ChangeRoad &c, const Parallel &parallel)
 	if (this->traffic) if (r.message = this->traffic->Danger(*plan.after); !r.message.empty()) return r;
 	const Edge &first = *this->net->GetEdge(plan.edges[0]);
 	const Vec3 middle = first.At(first.Length() / 2);
-	if (plan.town || !plan.houses.empty()) if (r.message = this->Council(middle.XY(), plan.houses.empty() ? "road works" : "demolishing"); !r.message.empty()) return r;
+	if (plan.town || !plan.houses.empty()) if (r.message = this->Council({c.bx / 1000.0, c.by / 1000.0}, plan.houses.empty() ? "road works" : "demolishing"); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
-	/* The houses go first, and all of it is one step for undo. */
-	int64_t cost = plan.cost;
-	for (const BuildingPtr &b : plan.houses) {
-		const Result pulled = this->PullDown(player, b);
-		if (b != plan.houses[0]) this->past[player].back().tied = true;
-		cost -= pulled.cost;
-		r.tiles.insert(r.tiles.end(), pulled.tiles.begin(), pulled.tiles.end());
-	}
+	const int64_t cost = plan.cost - this->PullAll(player, plan.houses, r);
 	r.end = middle;
 	Past p;
 	p.net_before = this->net;
@@ -227,6 +220,19 @@ Result World::Run(uint8_t player, const ChangeRoad &c, const Parallel &parallel)
 	if (!plan.houses.empty()) this->past[player].back().tied = true;
 	r.ok = true;
 	return r;
+}
+
+/** The houses go first. All of it is one step for undo, so what is built in their place is tied to them as well. */
+int64_t World::PullAll(uint8_t player, const std::vector<BuildingPtr> &houses, Result &r)
+{
+	int64_t cost = 0;
+	for (const BuildingPtr &b : houses) {
+		const Result pulled = this->PullDown(player, b);
+		if (b != houses[0]) this->past[player].back().tied = true;
+		cost += pulled.cost;
+		r.tiles.insert(r.tiles.end(), pulled.tiles.begin(), pulled.tiles.end());
+	}
+	return cost;
 }
 
 } // namespace rv

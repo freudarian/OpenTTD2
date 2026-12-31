@@ -1,5 +1,6 @@
 // Riverfold: the list of industries, one industry, and founding a new one.
 #include "places.h"
+#include "toolkit.h"
 #include "rv/addon.h"
 #include "rv/tuning.h"
 #include "rv/safe.h"
@@ -10,7 +11,7 @@ namespace rvui {
 
 using namespace rv;
 
-enum Columns : int32_t { NAME = 1, KIND, MADE, TAKEN };
+enum Columns : int32_t { NAME = 1, KIND, MADE, TAKEN, FAR_AWAY };
 
 static int32_t MadeOf(const Industry &i) { int32_t n = 0; if (!i.past.empty()) for (int32_t v : i.past.back().made) n += v; return n; }
 static std::string Kinds(const std::vector<Cargo> &all) { std::string s; for (Cargo c : all) s += (s.empty() ? "" : ", ") + std::string(SpecOf(c).name); return s.empty() ? "nothing" : s; }
@@ -37,11 +38,12 @@ Sheet MakeIndustries(const World &w, const Ask &ask)
 
 	Part list;
 	list.kind = Part::Kind::Table; list.empty = e.industries.empty() ? "There are no industries yet." : "No industry fits this choice.";
-	const int32_t sort = ask.sort < NAME || ask.sort > TAKEN ? int32_t(NAME) : ask.sort;
+	const int32_t sort = ask.sort < NAME || ask.sort > FAR_AWAY ? int32_t(NAME) : ask.sort;
 	const bool down = ask.sort == sort && ask.down;
 	Ask shown = ask;
 	shown.sort = sort; shown.down = down;
-	list.columns = {Title(shown, NAME, "Name", "Upper Longbridge coal mine", false, true), Title(shown, KIND, "Gives", "Chemicals, fuel"), Title(shown, MADE, "Last month", "10,000", true, false, "What it made last month"), Title(shown, TAKEN, "Taken away", "Taken away", true, false, "How much of that somebody collected, in the last year")};
+	list.columns = {Title(shown, NAME, "Name", "Upper Longbridge coal mine", false, true), Title(shown, KIND, "Gives", "Chemicals, fuel"), Title(shown, MADE, "Last month", "10,000", true, false, "What it made last month"), Title(shown, TAKEN, "Taken away", "Taken away", true, false, "How much of that somebody collected, in the last year"), Title(shown, FAR_AWAY, "Far", "100 km", false, false, "How far it is from the place that you look at. Click for the nearest first")};
+	list.columns.back().right = true;      // Said here, so that the first click gives the nearest.
 	std::vector<Item> items;
 	for (auto &[id, i] : e.industries) {
 		if (i.gone || !Found(i.name, ask.find)) continue;
@@ -58,6 +60,7 @@ Sheet MakeIndustries(const World &w, const Ask &ask)
 			case KIND: it.text = Kinds(slots.out); break;
 			case MADE: it.number = MadeOf(i); break;
 			case TAKEN: it.number = slots.out.empty() ? -1 : i.Carried(12); break;
+			case FAR_AWAY: it.number = i.site ? (i.site->Middle() - ask.eye).Length() : 1e9; break;
 			default: it.text = Lower(i.name);
 		}
 		items.push_back(std::move(it));
@@ -74,7 +77,7 @@ Sheet MakeIndustries(const World &w, const Ask &ask)
 		Cell gives = Say(slots.out.empty() ? "needs " + Kinds(slots.in) : Kinds(slots.out), slots.out.empty() ? Tone::Dim : Tone::Normal);
 		gives.icon = !slots.out.empty() ? IconOf(slots.out[0]) : !slots.in.empty() ? IconOf(slots.in[0]) : "";
 		Cell made = slots.out.empty() ? Say("") : Number(MadeOf(i), Measure::Count), taken = slots.out.empty() ? Say("") : Number(i.Carried(12) / 100.0, Measure::Percent, Share(i.Carried(12)));
-		r.cells = {name, gives, made, taken};
+		r.cells = {name, gives, made, taken, Say(i.site ? Long((i.site->Middle() - ask.eye).Length()) : "")};
 		r.act = Go(OpenAt(ask, Window::Industry, i.id));
 		if (i.site) r.buttons.push_back(Press(1, "Place", "", "Show " + i.name, Show(i.site->Middle(), 500)));
 		list.rows.push_back(std::move(r));
@@ -98,6 +101,7 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 	how.rows.push_back(Sentence(e.StatusOf(i), i.state == WorkState::Working ? Tone::Good : i.state == WorkState::Building ? Tone::Normal : Tone::Warning));
 	if (i.warned >= 0) how.rows.push_back(Sentence("It closes soon when nobody comes.", Tone::Bad));
 	if (!i.change.empty()) how.rows.push_back(Sentence(i.change, Tone::Dim));
+	AddWishes(how, w, ask, {Party::Type::Industry, i.id});
 	s.parts.push_back(how);
 
 	const Industry::Month last = i.past.empty() ? Industry::Month() : i.past.back();

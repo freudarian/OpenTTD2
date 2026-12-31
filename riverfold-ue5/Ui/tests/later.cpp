@@ -90,7 +90,7 @@ static void TestTwice(World &w)
 
 int main()
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	const auto w = rvui::Busy(3);
 	rvui::TestFound(*w); rvui::TestTwice(*w);
 	std::printf("%d failed\n", failures);

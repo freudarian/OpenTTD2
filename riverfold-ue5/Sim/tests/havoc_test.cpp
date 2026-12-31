@@ -251,7 +251,7 @@ void Play(Havoc &h, const std::string &game, uint32_t seed, int rounds)
 
 int main(int count, char **args)
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // Not _IOLBF: with size 0 Windows ends the program.
 	if (count > 3 && std::string(args[1]) == "open") { Havoc h(args[2], uint32_t(std::atoi(args[3]))); Play(h, std::string("saved game, ") + args[3], uint32_t(std::atoi(args[3])), count > 4 ? std::atoi(args[4]) : 30); }
 	else if (count > 3) Play(Climate(std::atoi(args[1])), std::atoi(args[2]), uint32_t(std::atoi(args[3])), count > 4 ? std::atoi(args[4]) : 30);
 	else for (int i = 0; i < 8; i++) if (count < 2 || std::string("wild") + std::to_string(i + 1) == args[1]) Play(Climate(i % 4), i < 4 ? 4 : 8, uint32_t(100 + i), 12);

@@ -217,11 +217,12 @@ void Together::Update(double seconds)
 	for (auto w = this->works.begin(); w != this->works.end();) if (*w->over) { w->thread.join(); w = this->works.erase(w); } else ++w;
 
 	this->wire.Poll({
-		[this](uint32_t l, std::string who) { if (l != this->line && this->host && this->open) this->host->Connected(l, std::move(who)); else if (l != this->line) this->wire.Close(l); },
+		[this](uint32_t l, std::string who) { if (l != this->line && this->host && this->open) this->host->Connected(l, std::move(who), this->wire.Bond(l)); else if (l != this->line) this->wire.Close(l);
+			else if (this->guest) { this->guest->Bond(this->wire.Bond(l)); this->mark = this->wire.MarkOf(l); } },
 		[this](uint32_t l, const uint8_t *b, size_t n) { if (l == this->line) { if (this->guest) this->guest->Received(b, n); } else if (this->host) this->host->Received(l, b, n); },
 		[this](uint32_t l, std::string why) {
 			if (l != this->line) { if (this->host) this->host->Gone(l); return; }
-			if (this->guest && this->guest->Stands() == on::Guest::State::Connecting) this->problem = why; // It never began, so the line knows best.
+			if (this->guest && this->guest->Stands() == on::Guest::State::Connecting) this->problem = why != on::Wire::OTHER || this->invited ? why : "Another computer answers there than the last time. If you trust it, forget this game under \"Where you have been\", and join again."; // It never began, so the line knows best.
 			if (this->guest) this->guest->Gone();
 		}});
 
@@ -244,7 +245,11 @@ void Together::Update(double seconds)
 	this->Return();
 	if (this->guest) {
 		this->guest->Update(seconds);
-		if (this->inside || this->guest->Now()) this->Remember(this->address, this->guest->Room().rules.name, this->guest->Pass());
+		if (this->inside || this->guest->Now()) {
+			Known one{this->address, this->guest->Room().rules.name, this->guest->Pass(), {}};
+			if (this->mark.size() == one.seen.size()) std::copy(this->mark.begin(), this->mark.end(), one.seen.begin());
+			this->Remember(one);
+		}
 		if (!this->over && this->guest->Stands() == on::Guest::State::Ended) {
 			this->over = true;
 			this->wire.Close(this->line);
@@ -283,6 +288,7 @@ std::string Together::Open()
 {
 	if (this->guest || !this->host) return "Start or load a game of your own first.";
 	if (this->open) return "";
+	this->wire.Own(this->wishes.own);
 	if (std::string no = this->wire.Listen(uint16_t(std::clamp(this->wishes.port, 1, 65535))); !no.empty()) return no;
 	this->host->Password(this->password);
 	on::HouseRules rules = this->host->Room().rules;
@@ -306,20 +312,36 @@ void Together::Shut()
 	if (this->host) { this->host->Close(); this->host->Give({}); }
 }
 
-std::string Together::Join(const std::string &where)
+std::string Together::Invitation() const
+{
+	if (!this->open) return "";
+	std::string at = this->wishes.outside.empty() ? on::OwnAddress() : this->wishes.outside, host;
+	uint16_t port = 0;
+	if (!on::ReadAddress(at, host, port)) return "";
+	/* An address without a port: the one that is open here. */
+	if (port == on::PORT && this->wire.Port() != on::PORT && !at.ends_with(":" + std::to_string(on::PORT))) at = (host.find(':') != std::string::npos ? "[" + host + "]" : host) + ":" + std::to_string(this->wire.Port());
+	return on::Invitation(at, this->wire.Mark());
+}
+
+std::string Together::Join(const std::string &text)
 {
 	if (this->open) return "Your own game is open to others. Close it for them first.";
 	std::string name;
 	uint16_t port = 0;
-	if (!on::ReadAddress(where, name, port)) return "This is not an address. It looks like 192.168.1.20 or name.example:28470.";
+	std::string where = text, must;
+	this->invited = on::ReadInvitation(text, where, must);
+	if (!this->invited && !on::ReadAddress(where, name, port)) return "This is no invitation, and no address either. An invitation begins with RF. An address looks like 192.168.1.20 or name.example:28470.";
 	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); }
 	if (this->inside) { this->inside = false; this->guest = nullptr; if (this->fresh) this->fresh(); }
 	this->address = this->wishes.address = where;
 	this->problem.clear();
 	this->lost = this->over = false;
 	on::Ticket ticket;
-	for (const Known &k : this->wishes.known) if (k.address == where) ticket = k.ticket;
-	this->line = this->wire.Dial(where);
+	/* At home an address often goes to another computer. Outside, somebody else there is a reason to stop. */
+	for (const Known &k : this->wishes.known) if (k.address == where) { ticket = k.ticket; if (!this->invited && !on::AtHome(where)) must = k.Mark(); }
+	if (this->invited) for (const Known &k : this->wishes.known) if (k.Mark().starts_with(must)) ticket = k.ticket; // The same host, somewhere else.
+	this->mark.clear();
+	this->line = this->wire.Dial(where, must);
 	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this, l = this->line](std::vector<uint8_t> b) { this->wire.Send(l, std::move(b)); }, this->parallel, this->Aside(), ticket);
 	this->guest->on_done = [this](const Command &c, const Result &r, uint32_t number) {
 		if (this->done) this->done(c, r, number != 0);
@@ -331,10 +353,19 @@ std::string Together::Join(const std::string &where)
 	};
 	this->guest->on_old_world = [this] { if (this->leaving) this->leaving(); };
 	this->guest->on_chat = [this](const on::Chat &c) { this->Hear(c); };
+	this->guest->on_answer = [this](const std::string &text) { if (this->server_said) this->server_said(text); };
 	this->guest->on_new_world = [this] { this->Arrive(); };
 	this->guest->on_offers = [this] { if (uint64_t size = 0; !this->Missing(size).empty()) this->Tell("The host offers pictures and sounds of add-ons that you do not have. You can get them in \"Play together\"."); };
 	this->guest->on_room = [this] { this->MakeRoom(); };
 	this->guest->on_file = [this](const FileNote &note, std::vector<uint8_t> b) { this->Took(note, std::move(b)); };
+	return "";
+}
+
+std::string Together::ToServer(const std::string &line, bool password)
+{
+	if (!this->guest || !this->inside) return "This is only for a game on a server of your own, when you play on it.";
+	if (line.size() > on::LONGEST_LIST) return "This line is too long.";
+	if (password) this->guest->Manager(line); else this->guest->Order(line);
 	return "";
 }
 
@@ -362,13 +393,13 @@ std::string Together::Alone()
 	return "";
 }
 
-void Together::Remember(const std::string &where, const std::string &name, const on::Ticket &ticket)
+void Together::Remember(const Known &one)
 {
 	auto &all = this->wishes.known;
-	if (!all.empty() && all[0].address == where && all[0].name == name && all[0].ticket.player == ticket.player && secret::Same(all[0].ticket.key, ticket.key)) return;
-	if (!ticket.player) return;
-	std::erase_if(all, [&](const Known &k) { return k.address == where; });
-	all.insert(all.begin(), {where, name, ticket});
+	if (!all.empty() && all[0].address == one.address && all[0].name == one.name && secret::Same(all[0].seen, one.seen) && all[0].ticket.player == one.ticket.player && secret::Same(all[0].ticket.key, one.ticket.key)) return;
+	if (!one.ticket.player) return;
+	std::erase_if(all, [&](const Known &k) { return k.address == one.address; });
+	all.insert(all.begin(), one);
 	if (all.size() > 20) all.resize(20);
 }
 
@@ -387,7 +418,7 @@ bool Together::Steady() const
 bool Together::NeedsPassword() const { return this->guest && this->guest->Stands() == on::Guest::State::NeedsPassword; }
 double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }
 
-std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(1)); s(this->wishes); return Sealed(std::move(s)); }
+std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(2)); s(this->wishes); return Sealed(std::move(s)); }
 bool Together::Recall(const std::vector<uint8_t> &bytes)
 {
 	std::vector<uint8_t> inside;
@@ -397,7 +428,8 @@ bool Together::Recall(const std::vector<uint8_t> &bytes)
 	uint32_t form = 0;
 	Wishes w;
 	l.Number(form);
-	if (form != 1) return false;
+	if (form < 1 || form > 2) return false;
+	l.version = form;
 	l(w);
 	if (!l.Good() || !l.AtEnd() || w.port < 1 || w.port > 65535 || w.most < 1 || w.most > 250 || w.known.size() > 20) return false;
 	this->wishes = std::move(w);

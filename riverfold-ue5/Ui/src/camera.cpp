@@ -35,7 +35,17 @@ std::optional<Moving> MovingOf(const World &w, uint8_t kind, uint32_t id, double
 			/* The pivots of the first car: where it goes, up and down too. */
 			if (!train.cars.empty() && w.Rail()->Pose(train, 0, 0, a, b)) { const Vec3 d{a.x - b.x, a.y - b.y, a.z - b.z}; const double l = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z); if (l > 0.1) m.dir = {d.x / l, d.y / l, d.z / l}; }
 			m.body = std::min(100.0, 18.0 * double(train.cars.size())); m.middle = m.p;
-			if (!train.cars.empty() && w.Rail()->Pose(train, int(train.cars.size() / 2), 0, a, b)) m.middle = Mix3(a, b, 0.5);
+			const int car = int(train.cars.size() / 2);
+			if (!train.cars.empty() && !w.Rail()->Pose(train, car, 0, a, b)) {
+				/* It is still in the depot. Then the middle waits at the door: from the front it would jump back when that car comes out. */
+				auto half = [&](int i) { return TrainModels()[train.cars[size_t(i)].model].length / 20.0; };
+				const int on = train.flipped ? 1 : -1;
+				double hidden = 0, seen = TrainModels()[train.cars[size_t(car)].model].pivot / 10.0;
+				int c = car;
+				do { seen += half(c); c += on; if (c >= 0 && c < int(train.cars.size())) seen += half(c); else break; } while (!w.Rail()->Pose(train, c, 0, a, b));
+				while (seen - hidden > 0.001) { const double half_way = (seen + hidden) / 2; if (w.Rail()->Pose(train, car, -half_way, a, b)) seen = half_way; else hidden = half_way; }
+				if (w.Rail()->Pose(train, car, -seen, a, b)) m.middle = Mix3(a, b, 0.5);
+			} else if (!train.cars.empty()) m.middle = Mix3(a, b, 0.5);
 			break;
 		}
 		case Kind::Road: {
@@ -82,7 +92,7 @@ static double TopAt(const World &w, Vec2 p, double room)
 {
 	double top = LandAt(w, p);
 	const Place here = w.Here();
-	if (here.buildings) for (const BuildingPtr &b : here.buildings->Near(p - Vec2{60, 60}, p + Vec2{60, 60})) if (b->Distance(p) < room) top = std::max(top, b->p.z + b->floors * 3.6 + (SpecOf(b->kind).once ? 24 : 7));
+	if (here.buildings) for (const BuildingPtr &b : here.buildings->Near(p - Vec2{LONGEST + room, LONGEST + room}, p + Vec2{LONGEST + room, LONGEST + room})) if (b->Distance(p) < room) top = std::max(top, b->p.z + b->floors * 3.6 + (SpecOf(b->kind).once ? 24 : 7));
 	for (const SitePtr &s : *w.Money()->Sites()) if (std::abs(s->x / 1000.0 - p.x) < 400 && std::abs(s->y / 1000.0 - p.y) < 400 && s->Distance(p) < room) top = std::max(top, LandAt(w, {s->x / 1000.0, s->y / 1000.0}) + 42);
 	return top;
 }

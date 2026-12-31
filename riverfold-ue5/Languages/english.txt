@@ -62,6 +62,12 @@ en {1} Nov {2}
 # to
 en {1} Dec {2}
 # to
+en {1} animals
+# to
+en {1} kites
+# to
+en {1} plush friends
+# to
 en {1} bags of {2}
 # to
 en {1} bags
@@ -200,9 +206,15 @@ en Dense {1}%
 # to
 en {1} Depot
 # to
+en {1} Depot {2}
+# to
 en {1} Road Depot
 # to
 en {1} Road Depot {2}
+# to
+en {1} Tram Depot
+# to
+en {1} Tram Depot {2}
 # to
 en needs {1}
 # to
@@ -339,6 +351,10 @@ en A lighthouse
 en tonnes of coal
 # to
 
+# Sim cipher
+en Riverfold
+# to
+
 # Sim economy
 en Has iron ore, waits for coal.
 # to
@@ -354,8 +370,6 @@ en der Kohle
 # to
 
 # Sim multiplayer
-en Riverfold
-# to
 en Anna
 # to
 en removes something
@@ -387,6 +401,10 @@ en mail van
 
 # Sim train
 en Trains cannot stop at {1}: it has no platform.
+# to
+
+# Sim wire
+en Another computer answers there than the one that you were looking for.
 # to
 
 # Sim addon
@@ -846,7 +864,7 @@ en In hundredths of a per cent for each year.
 # to
 en Building costs
 # to
-en Per cent of the normal price.
+en Everything that you build or buy. 100: quick, 165: normal, 300: slow.
 # to
 en Running costs
 # to
@@ -986,6 +1004,22 @@ en Share of the first vehicle
 # to
 en When cargo changes to another vehicle on its way: how much of what the way so far is worth the vehicle gets that brought it, in per cent. The last one gets the rest.
 # to
+en Rivals with road vehicles
+# to
+en Whether companies of the computer may begin new lines with buses, trucks and trams. What they have stays.
+# to
+en Rivals with trains
+# to
+en Whether companies of the computer may begin new railways. What they have stays.
+# to
+en Rivals with ships
+# to
+en Whether companies of the computer may begin new lines with ships. What they have stays.
+# to
+en Rivals with aircraft
+# to
+en Whether companies of the computer may begin new lines with aircraft. What they have stays.
+# to
 en January
 # to
 en February
@@ -1042,7 +1076,9 @@ en This cargo wants to go somewhere else.
 # to
 en Nobody here takes {1}.
 # to
-en {1} wins the subsidy for {2}, and gets {3}% of the normal payment until {4}.
+en {1} is awarded the subsidy for {2}, and is paid {3}% of the normal rate until {4}.
+# to
+en Passengers of {1} enjoy the view, and pay {2}% more for the ride.
 # to
 en A rich new layer was found
 # to
@@ -1096,15 +1132,29 @@ en Nobody has brought supplies for years.
 # to
 en {1} is being built.
 # to
-en The subsidy is over:
+en {1} cannot grow without {2}.
 # to
-en Nobody won the subsidy:
+en The shops of {1} have no {2} to sell.
+# to
+en {1} stands still and waits for {2}.
+# to
+en Many people of {1} want to visit {2}.
+# to
+en Many people of {1} want to work in {2}.
+# to
+en Many people of {1} want to reach the harbour of {2}.
+# to
+en Many people of {1} want to reach the airport of {2}.
+# to
+en The subsidy has ended:
+# to
+en No company claimed the subsidy:
 # to
 en {1} from {2} to {3}.
 # to
-en Who brings
+en Subsidy offered:
 # to
-en {1} from {2} to {3}? The first company gets {4}% of the normal payment.
+en {1} from {2} to {3}. {4} The first company to deliver is paid {5}% of the normal rate.
 # to
 en Prices do not rise any more.
 # to
@@ -1537,6 +1587,24 @@ en A hill on this line is too steep for a full vehicle.
 en One place holds up everybody: only {1} km/h, where {2} would be possible.
 # to
 
+# Sim great
+en {1} plans a great {2} and looks for a sponsor. The project costs {3}, in {4} payments.
+# to
+en {1} is the sponsor.
+# to
+en The great {1} of {2} opens.{3}
+# to
+en This town does not exist.
+# to
+en {1} plans no great work now.
+# to
+en You are the sponsor already.
+# to
+en Another company is the sponsor.
+# to
+en a great work
+# to
+
 # Sim guest
 en The connection is broken. You can come back, and your company waits for you.
 # to
@@ -1674,6 +1742,8 @@ en {1} would like to join your company.
 # to
 en Only the host can look after this game.
 # to
+en You can look after this game now. To see what you can type here: server help
+# to
 en You have no company.
 # to
 en Choose a password.
@@ -1691,6 +1761,12 @@ en {1} is now called {2}.
 en Not so fast. Wait a moment before you say more.
 # to
 en Only the host can do this.
+# to
+en This game takes no typed commands. The owner of a server can allow them.
+# to
+en First the password of the managers. Type: server password
+# to
+en Not so fast. This line was not carried out: {1}
 # to
 en Only the host changes the rules of the game.
 # to
@@ -2075,6 +2151,76 @@ en There is no platform or stop here.
 en This belongs to the oil rig.
 # to
 en This belongs to another company.
+# to
+
+# Sim lost
+en Two tracks meet here at a corner that is too sharp for a train. Join them with a bend.
+# to
+en These roads meet, but nobody can turn from one into the other here.
+# to
+en The {1} ends beside another one, but they are not joined.
+# to
+en The {1} ends here. {2} are missing.
+# to
+en No {1} leads to {2}. It comes no nearer than {3}.
+# to
+en somebody else
+# to
+en the goal
+# to
+en a depot of yours
+# to
+en the depot
+# to
+en There is no depot where it can go.
+# to
+en That depot is not there any more.
+# to
+en That waypoint is not there any more.
+# to
+en The station that it was sent to is not there any more.
+# to
+en {1} has no platform for trains.
+# to
+en All platforms of {1} are kept for other lines.
+# to
+en The platform that it was sent to is not there any more.
+# to
+en A one-way signal faces the wrong way here. Click it to turn it, or let trains pass in both directions.
+# to
+en The track is closed here. Open it again.
+# to
+en The wires end here, and this train needs them. Make it electric track all the way.
+# to
+en Another kind of track begins here, on which this train cannot run.
+# to
+en The track of {1} begins here, and your trains may not go there.
+# to
+en It would have to turn around here. Trains only do that in stations and at the end of a track. Add a bend that leads the right way.
+# to
+en It would have to turn around at the end of this track, but it is too long for that. Make the track longer, or the train shorter.
+# to
+en has no stop for people where this
+# to
+en has no stop for cargo where this
+# to
+en {1} can halt.{2}
+# to
+en The stops there are of another kind.
+# to
+en A one-way road begins here, in the wrong direction.
+# to
+en The street is closed here for road works. It opens again by itself.
+# to
+en The rails for trams end here.
+# to
+en This way is only for trams, or for people on foot.
+# to
+en The tram would have to turn around here. It needs a loop, or a stop with bays, unless it has a cab at both ends.
+# to
+en It would have to turn around here, and there is no room for that.
+# to
+en {1} can turn here from one road into the other.
 # to
 
 # Sim makers
@@ -2904,6 +3050,8 @@ en draws a district
 # to
 en changes a plot
 # to
+en pays for a great work
+# to
 en changes something about a town
 # to
 en starts a company
@@ -3322,19 +3470,19 @@ en The grand final reckoning
 # to
 en And now, the results
 # to
-en Wanted: somebody with wheels
+en New subsidy on offer
 # to
-en Money for whoever is first
+en Subsidy for a new connection
 # to
-en {1} gets there first
+en {1} wins the subsidy
 # to
-en {1} takes the prize
+en Subsidy awarded to {1}
 # to
 en A cheque, a handshake, and {1}
 # to
-en The subsidy is over
+en The subsidy has ended
 # to
-en No more extra money
+en Back to the normal rate
 # to
 en Hard times ahead
 # to
@@ -3401,6 +3549,18 @@ en {1} keeps growing
 en Full houses in {1}
 # to
 en {1} needs a larger map
+# to
+en {1} looks for a sponsor
+# to
+en A great project in {1}
+# to
+en All of {1} celebrates
+# to
+en The ribbon is cut in {1}
+# to
+en The most beautiful ride of the land
+# to
+en Window seats sold out
 # to
 en Something to be proud of in {1}
 # to
@@ -3649,6 +3809,8 @@ en No line goes from the first place to this one, or it is longer than 10 km.
 en This area is too large. Clear at most 2 km at once.
 # to
 en Some of it belongs to another company.
+# to
+en A great work of a town stays.
 # to
 en There is a platform or a stop on it.
 # to
@@ -4786,6 +4948,10 @@ en There is
 # to
 en {1} where the depot would stand.
 # to
+en An important building of the town stands where the depot would be.
+# to
+en {1} houses would have to go for this depot.
+# to
 en Tram Depot
 # to
 en Road Depot
@@ -5006,6 +5172,12 @@ en {1} There is hardly any room for new streets and houses.
 # to
 en {1} Many people look for work.
 # to
+en The town keeps this place for a great {1}, and looks for a sponsor.
+# to
+en The great {1} of the town. Many people come to see it, so stations near by get more passengers.
+# to
+en A great {1} is being built here.
+# to
 en It is being built, and is ready in {1} days.
 # to
 en Nobody lives here now. Better service would bring people back.
@@ -5058,8 +5230,6 @@ en There is no room for a street here. Try a flatter place.
 # to
 en A new town is founded: {1}.
 # to
-en This town does not exist.
-# to
 en The council of {1} has not forgotten your bribe.
 # to
 en The council of {1} doesn't agree to {2}, because your name is only {3}. Give the town good service, or plant trees near it.
@@ -5093,6 +5263,8 @@ en There is no town near this area.
 en The council of {1} only listens to companies with a good name. Yours is {2}.
 # to
 en There is no building here.
+# to
+en Nobody can change a great work.
 # to
 en {1} protects this building.
 # to
@@ -5262,15 +5434,21 @@ en WSAPoll
 # to
 en reached itself
 # to
+en The line was disturbed. Join again.
+# to
 en line {1} ends: {2}
 # to
 en connect to {1} gives {2}
+# to
+en What answers there is no game of Riverfold, or one of another version.
 # to
 en The other side closed the connection.
 # to
 en line {1}: {2}
 # to
 en This computer does not answer.
+# to
+en What answers there says nothing. It may be another program, or another version of the game.
 # to
 en stops listening, the thread had
 # to
@@ -5294,6 +5472,8 @@ en Riverfold! 1
 # Sim world
 en Choose steps of 1 to 40 m.
 # to
+en So much land has been dug away in this world that no more can be shaped.
+# to
 en There is a tunnel just below.
 # to
 en Aircraft come down and go up here, so the land may not be higher.
@@ -5307,6 +5487,10 @@ en Water runs in here.
 en There can be one wall on each side.
 # to
 en There are no woods to work in here.
+# to
+en The town keeps this place free for its great work.
+# to
+en Nobody can take down a great work.
 # to
 en There is no bridge here.
 # to
@@ -6728,7 +6912,17 @@ en Play
 # to
 en Go on
 # to
+en Watch
+# to
 en Play as long as you like
+# to
+en See how the world goes on without you
+# to
+en A new company in the same world. Everything is free now.
+# to
+en Go on in Creative
+# to
+en A new company in this world, where everything is free
 # to
 en Best of all games
 # to
@@ -6738,6 +6932,8 @@ en Year
 # to
 
 # Ui console
+en server password
+# to
 en help, or help with the name of a command
 # to
 en All commands, or how to use one
@@ -6784,6 +6980,10 @@ en What the stories and rivals that players wrote have noted
 # to
 en Opens a window that tells how long each part of the game takes
 # to
+en server password, and then server help
+# to
+en Looks after the server that you play on. With the password of its managers
+# to
 en log on or log off
 # to
 en Writes everything here to a file too
@@ -6801,6 +7001,8 @@ en There is no command "{1}".{2} Type help to see them all.
 en There is no command "{1}". Type help to see them all.
 # to
 en Put a name with spaces between " and ". The arrows bring back what you typed, Page Up and Page Down show older lines.
+# to
+en Type the password of the managers now. It is not shown.
 # to
 en Nothing goes to the file any more.
 # to
@@ -7212,6 +7414,14 @@ en Click on your depot. There you buy vehicles.
 # to
 en Well done, this line earns money. Longer ways pay more, and more vehicles carry more.
 # to
+en Your shipyard is ready. Click on it: there you buy ships.
+# to
+en Your depot is ready. Click on it: there you buy vehicles.
+# to
+en Everything is ready. Click on Start.
+# to
+en Start
+# to
 en Put the tool away: a short press of the right mouse button, or Escape.
 # to
 en Now click on the other stop.
@@ -7224,13 +7434,9 @@ en Here you say where it goes. Click on Add stops.
 # to
 en It does not know yet where to go. Click on Orders.
 # to
-en Everything is ready. Click on Start.
-# to
-en Start
-# to
 en It finds no way from one stop to the other. Look for a gap between them.
 # to
-en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes.
+en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.
 # to
 en Everything is ready. Click on Start all.
 # to
@@ -7299,6 +7505,14 @@ en All freight
 en Carries nothing
 # to
 en Which cargo they carry
+# to
+en Shipyards
+# to
+en Hangars
+# to
+en Depots
+# to
+en All that you have, and the shop for new vehicles in each
 # to
 en All groups
 # to
@@ -7796,6 +8010,8 @@ en Taken away
 # to
 en How much of that somebody collected, in the last year
 # to
+en How far it is from the place that you look at. Click for the nearest first
+# to
 en It closes soon when nobody comes
 # to
 en It closes soon when nobody comes.
@@ -8209,8 +8425,6 @@ en For trams
 en Size of the airport
 # to
 en Stands
-# to
-en Hangars
 # to
 en Runways
 # to
@@ -9176,8 +9390,6 @@ en Roads and tracks
 # to
 en Platforms and stops
 # to
-en Depots
-# to
 en Stays
 # to
 en This takes away {1}. Go on?
@@ -9624,8 +9836,6 @@ en The pictures per second, small in the corner
 # Ui loop
 en This saved game can't get another name.
 # to
-en The new file can't be written. Is the disk full?
-# to
 en Continue
 # to
 en The new file can't be written.
@@ -9770,6 +9980,8 @@ en Slowest place
 # to
 en Too steep: only at walking speed
 # to
+en Scenic
+# to
 en Tightest bend
 # to
 en New station
@@ -9898,6 +10110,10 @@ en Look for an airport that is closed, too small, or too far away.
 # to
 en Open its window
 # to
+en Where
+# to
+en Move the camera to what is in the way
+# to
 en Where it goes: {1}
 # to
 en Renewal
@@ -9997,6 +10213,10 @@ en Always {1}
 en No service due:
 # to
 en Service due:
+# to
+en Let it drive
+# to
+en It is wrecked.
 # to
 en Add stops
 # to
@@ -10153,8 +10373,6 @@ en Double
 en The same order once more, after this one
 # to
 en It no longer exists.
-# to
-en It is wrecked.
 # to
 en How this line does
 # to
@@ -10314,13 +10532,31 @@ en Its sound must have one or two channels, from 8,000 to 96,000 points in a sec
 # to
 en Its sound is written in a way that the game cannot read.
 # to
-en A house or an object may have at most 8,000 triangles, because there can be hundreds of them.
+en There is no such thing in this game.
+# to
+en A beam or a guideway cannot have a model of its own, only a track with rails.
+# to
+en A piece of track must be 0.5 to 6 metres long. The game repeats it.
+# to
+en The side of a bridge must be 2 to 50 metres long. The game repeats it.
+# to
+en Its middle along the line must stand at 0, or the pieces do not meet.
+# to
+en It may have at most 150 triangles for each metre of its length, because the game repeats it.
+# to
+en A track may reach 2.5 metres to each side, 1 metre down and 0.6 metres up.
+# to
+en It stands in the way of the trains: less than 1.7 metres from the middle it may be at most 0.1 metres high.
+# to
+en The side of a bridge may stand out 1 metre more than its number `beside`, reach 7 metres inwards, 8 metres down and 60 metres up.
+# to
+en It stands in the way of the traffic: up to 6.8 metres above the bridge it may reach at most 0.3 metres inwards.
+# to
+en A house, a station or an object may have at most 8,000 triangles, because there can be hundreds of them.
 # to
 en A train or road vehicle may have at most 12,000 triangles, because many of them drive at once.
 # to
-en The game shows only vehicles, houses, industries and objects with a model of their own.
-# to
-en There is no such thing in this game.
+en The game shows no model of its own for this.
 # to
 en It is larger than its numbers say, or not in the middle. It would stick into what stands beside it.
 # to
@@ -10558,7 +10794,15 @@ en A depot for trams
 # to
 en A depot for buses and trucks
 # to
+en Houses to pull down
+# to
 en on the other side of the road, because there is no room on this one
+# to
+en house of the town stands
+# to
+en houses of the town stand
+# to
+en {1} in the way. Pull down?
 # to
 en of tram track
 # to
@@ -10567,6 +10811,18 @@ en of road
 en not joined to other rails yet: draw a track to it
 # to
 en not joined to another road yet: draw a road to it
+# to
+en Your depot for trains
+# to
+en Your depot for trams
+# to
+en Your depot for buses and trucks
+# to
+en Your shipyard
+# to
+en A click
+# to
+en opens it. There you buy vehicles
 # to
 en Only the look
 # to
@@ -10892,7 +11148,23 @@ en At home others find it by itself, or with
 # to
 en no network
 # to
-en This connection is not encrypted yet. Use it at home, or over a private network (VPN).
+en Invite a friend
+# to
+en Copied. Send it to your friend, who can paste it under "Play together".
+# to
+en Copy the invitation
+# to
+en One word that says where your game is and how to know it. {1}
+# to
+en This computer has no network.
+# to
+en Address at home
+# to
+en The address in the invitation. For somebody outside your home: the one that your router has on the internet, or the one of a VPN. Empty: the one at home
+# to
+en The address that your friend can reach
+# to
+en Everything between the players is encrypted. For somebody outside your home, the router has to let port {1} through to this computer. A password keeps strangers out.
 # to
 en Games at home
 # to
@@ -10906,11 +11178,13 @@ en Play in this game
 # to
 en It has version {1}, and you have {2}.
 # to
-en With an address
+en With an invitation or an address
 # to
-en Join a game by its address, such as 192.168.1.20
+en Invitation or address
 # to
-en The address of the game
+en Join a game with an invitation, or with its address, such as 192.168.1.20
+# to
+en The invitation, or the address of the game
 # to
 en Where you have been
 # to
@@ -11130,13 +11404,13 @@ en This address may come in again
 # to
 
 # Ui plots
-en Where
-# to
 en Built in
 # to
 en Room for people
 # to
 en Work
+# to
+en Sponsor
 # to
 en Change the plot
 # to
@@ -11337,6 +11611,12 @@ en A submarine
 en Disaster
 # to
 en Let a disaster happen now
+# to
+en Place a building
+# to
+en A building of a chosen kind, beside a street
+# to
+en First choose All free.
 # to
 en Click a mine, a farm or a forest
 # to
@@ -11962,8 +12242,6 @@ en year old
 # to
 en years old
 # to
-en Let it drive
-# to
 en Keep it here
 # to
 en Buy more wagons for {1}
@@ -12027,6 +12305,8 @@ en How many vehicles are inside now
 en Far away
 # to
 en From where you look now
+# to
+en First give it orders. It does not know where to go.
 # to
 en Buy a new
 # to
@@ -12412,6 +12692,14 @@ en Without the picture
 # to
 en The game makes the land again
 # to
+en Quick
+# to
+en A good railway earns its price back in 2 to 3 years
+# to
+en Everything costs two thirds more. A good railway earns its price back in 3 to 4 years
+# to
+en Everything costs three times as much. Each line has to be planned well
+# to
 en Nature
 # to
 en Towns and industries
@@ -12620,6 +12908,8 @@ en The airport is closed for landings
 # to
 en Rebuild it
 # to
+en It can only become a larger one of the same sort.
+# to
 en Nobody builds this any more.
 # to
 en What kind of airport it becomes
@@ -12632,8 +12922,6 @@ en With two of them more aircraft can come
 # to
 en Fast aircraft need a long one
 # to
-en The buildings on the other side of the runway
-# to
 en The airport is rebuilt
 # to
 en It is like this already.
@@ -12645,8 +12933,6 @@ en Change the airport to this
 en An airport
 # to
 en Click on one of your airports.
-# to
-en A click
 # to
 en opens its window
 # to
@@ -12768,19 +13054,31 @@ en Platform 3, 12 m
 # to
 
 # Ui subsidies
-en Open: the first who brings it wins
+en Cannot grow
+# to
+en Empty shops
+# to
+en Many visitors
+# to
+en {1} from {2} to {3}, at {4} the normal rate.{5}
+# to
+en Awarded
+# to
+en On offer: the first company to deliver wins
 # to
 en This game has no subsidies.
 # to
-en Nobody has won one now.
+en No subsidy is running now.
 # to
-en No offers now. New ones come about twice a year.
+en No subsidies on offer now. One comes when a town or an industry lacks something.
 # to
 en Distance
 # to
 en Pays
 # to
-en So many times the usual payment
+en Why
+# to
+en So many times the normal rate
 # to
 
 # Ui times
@@ -12918,18 +13216,28 @@ en Your own game could not come back. Load it again. {1}
 # to
 en There is nothing to get.
 # to
+en Another computer answers there than the last time. If you trust it, forget this game under "Where you have been", and join again.
+# to
 en Guests do not get a file of an add-on. {1}
 # to
 en Start or load a game of your own first.
 # to
 en Your own game is open to others. Close it for them first.
 # to
+en This is no invitation, and no address either. An invitation begins with RF. An address looks like 192.168.1.20 or name.example:28470.
+# to
 en The host offers pictures and sounds of add-ons that you do not have. You can get them in "Play together".
+# to
+en This is only for a game on a server of your own, when you play on it.
 # to
 en There is no world to go on with.
 # to
 
 # Ui tools
+en You are {1} short. A loan can cover that.
+# to
+en You are {1} short.
+# to
 en All tools to build with
 # to
 en Own favourites
@@ -12950,9 +13258,13 @@ en Kept as a favourite
 # to
 en Twelve for each tool is the most. Take one away first.
 # to
+en The right button puts the tool away.
+# to
 en Land and water
 # to
 en Nothing would happen here.
+# to
+en {1}It costs {2}. {3}
 # to
 en {1}It costs nothing.
 # to
@@ -13038,6 +13350,10 @@ en Your passengers
 # to
 en People that left with you last month
 # to
+en It looks for a sponsor for a great work
+# to
+en It builds a great work
+# to
 en Ask the council
 # to
 en Small adverts
@@ -13086,6 +13402,32 @@ en For this your name must be at least {1}. It is {2}.
 # to
 en {1} Good service and trees near the town help.
 # to
+en The town plans a {1} and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.
+# to
+en The sponsor is gone. Another company can take over the project.
+# to
+en Each payment is {1}. The next one is due when the work is far enough
+# to
+en Payments of {1}
+# to
+en Every company can bring it to a station in the town, and is paid as usual
+# to
+en Show {1}, the nearest that makes it
+# to
+en Shortest time to build
+# to
+en It needs its goods and its time. {1} days at least
+# to
+en Become the sponsor
+# to
+en Pay the first of the payments, {1}. The town starts to build
+# to
+en You are the sponsor. The town starts to build.
+# to
+en Show the plot
+# to
+en Go to the place that the town keeps for it
+# to
 en Council
 # to
 en History
@@ -13111,6 +13453,16 @@ en Your passengers last month
 en Your mail last month
 # to
 en {1} that came this month
+# to
+en Where people want to go, and cannot
+# to
+en Everybody finds a way to where they want to go.
+# to
+en Travellers
+# to
+en So many would go there each month
+# to
+en As the crow flies
 # to
 en What it thinks
 # to
@@ -13199,6 +13551,8 @@ en It finds no way to its goal. Look for land in between, for a bridge that is t
 en It finds no way to its goal. Look for a gap in the road, or for a one-way road in the wrong direction.
 # to
 en It finds no way to its goal. Look for an airport that is closed, too small, or too far away.
+# to
+en It finds no way to its goal.
 # to
 en This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.
 # to
@@ -13310,6 +13664,10 @@ en Put together from
 # to
 en Nothing yet
 # to
+en What the last passengers paid more for the view
+# to
+en Extra for the view
+# to
 en {1} of about {2} years
 # to
 en It goes down until the next service
@@ -13352,6 +13710,28 @@ en Served houses
 # to
 en What your stops reach, and which houses nobody serves
 # to
+en Noise
+# to
+en Room for airports
+# to
+en How large an airport the towns accept, by its noise
+# to
+en Room for ships
+# to
+en How deep the water is, and how much room bridges leave
+# to
+en Lines of height
+# to
+en Lines along places that are equally high
+# to
+en Where you may drive
+# to
+en What your depots are joined to, and which tracks are closed to you
+# to
+en Beautiful land
+# to
+en Where passengers enjoy the view, and pay up to 30% more for the ride
+# to
 en Up to 3%: a station fits
 # to
 en Up to 6%: easy to build on
@@ -13359,6 +13739,44 @@ en Up to 6%: easy to build on
 en Up to 12%: a line must wind
 # to
 en Steeper
+# to
+en Every airport
+# to
+en Up to a city airport
+# to
+en Up to a town airport
+# to
+en Only an airstrip
+# to
+en No airport
+# to
+en Every ship
+# to
+en All but the largest ships
+# to
+en Coasters and small ferries
+# to
+en Only river boats
+# to
+en Too shallow or too low
+# to
+en Each 5 m, from far away up to 40 m
+# to
+en Each fifth line
+# to
+en The level of the sea
+# to
+en Joined to a depot of yours
+# to
+en Open to you, but not joined to one
+# to
+en Closed to you
+# to
+en Beautiful: passengers pay the most
+# to
+en Nice: they pay something more
+# to
+en Plain: nothing extra
 # to
 en Towns, or nobody
 # to
@@ -13482,15 +13900,9 @@ en a normal toll
 # to
 en a high toll
 # to
-en house of the town stands
-# to
-en houses of the town stand
-# to
 en {1} too close. Pull down?
 # to
 en Change to {1}
-# to
-en Houses to pull down
 # to
 en Ask me each time
 # to
@@ -13545,8 +13957,6 @@ en Everybody drives on the left now
 en Only the host of the game can change this.
 # to
 en There are vehicles on the roads already.
-# to
-en {1} in the way. Pull down?
 # to
 en A roundabout
 # to
@@ -13684,6 +14094,14 @@ en A small view of this place
 # to
 en Travel around by itself, until a key is pressed
 # to
+en Straight from above, and back
+# to
+en Only the land, without windows
+# to
+en Remember this place as
+# to
+en Go back to place
+# to
 en Follow a vehicle, and here you can ride along with it.
 # to
 en Go along
@@ -13729,6 +14147,12 @@ en Cover
 
 # Game RvPaper
 en Pull here to change the size of the window
+# to
+
+# Game RvPause
+en long frame
+# to
+en RHIThread
 # to
 
 # Game RvPlayer
@@ -13824,6 +14248,10 @@ en loan $ {1}
 # to
 en no limit
 # to
+en Your graphics card gets ready. This takes longer the first time, and after an update.
+# to
+en Escape: the windows come back
+# to
 en {1} new in the chat
 # to
 en {1} fps   longest {2} ms   Lumen {3}
@@ -13835,6 +14263,8 @@ en These recordings by others were cut, made even in loudness, turned into loops
 en Music in Riverfold
 # to
 en Letters: Nunito by The Nunito Project Authors, SIL Open Font License 1.1, https://github.com/googlefonts/nunito
+# to
+en Encryption between players: Monocypher by Loup Vaillant, Michael Savage and Fabio Scotoni, in the public domain (CC0 1.0), https://monocypher.org
 # to
 
 # Game RvReports
@@ -14028,7 +14458,7 @@ en Normal speed
 # to
 en Fastest
 # to
-en Camera: pictures, small views, what to see
+en Camera: pictures, small views, what to see, places to remember
 # to
 en Back to the game
 # to
@@ -14094,9 +14524,25 @@ en Copy MP3 files into the folder MP3 beside the game
 # to
 
 # Game RvWorld
+en Art/
+# to
 en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
 # to
 en a level ends
 # to
 en nobody looks at its world any more
+# to
+en these lines
+# to
+
+# Game RvWorldsTest
+en worlds: {1}, mean {2} s, longest {3} s
+# to
+en {1} of {2} checks are ok
+# to
+en world {1}, {2}: {3} s
+# to
+en a new one
+# to
+en the saved one
 # to

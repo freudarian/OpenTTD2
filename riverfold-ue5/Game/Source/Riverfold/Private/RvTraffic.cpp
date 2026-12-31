@@ -214,6 +214,24 @@ bool ARvWorld::TrainAt(uint32 Id, FVector& Place, FVector& Forward) const
 	return true;
 }
 
+/** What moves between two steps of the rules, by the numbers of the rules. It goes with its world: in the next one the same numbers are other things. */
+struct FRvMoving
+{
+	struct FLook { double Turns = 0, Gear = 1, Ground = 1, Open = 0; int32 Seen = 0; }; ///< Of a plane.
+	struct FField { uint32 Slab = 0; int32 Hangars = 0; bool bPads = false; FVector2D Middle; art::AirportArt Art; };
+	struct FCranes { double Time = 0, Share = 0; };
+	TMap<uint32, FLook> Looks;
+	int32 Frame = 0;
+	LayoutPtr SeenStops;                   ///< The airports of this layout, as the models want them.
+	TArray<FField> Fields;
+	TMap<uint64, double> Doors, Served;
+	TMap<uint32, FCranes> Working;         ///< For each dock.
+	TMap<uint32, double> CraneTime;        ///< For each ship with cranes of its own.
+	NetworkPtr SeenNet;
+	TArray<TPair<uint32, art::LockArt>> SeenLocks;
+	TMap<uint64, TPair<uint8, double>> Lamps; ///< Of traffic lights: what they showed, and since when.
+};
+
 /** Looks at all signals again after a change of the tracks. A bridge that was there before stays until its room is checked again, so nothing flickers. */
 void ARvWorld::FindSignalBridges()
 {
@@ -236,19 +254,23 @@ void ARvWorld::FindSignalBridges()
 		SignalBridges = std::move(Fresh);
 		BridgeOf = MoveTemp(Of);
 	}
-	int32 Done = 0;
+	/* Each new road anywhere lets all of them be looked at again, so only a little in each frame. */
+	const double Began = FPlatformTime::Seconds();
 	for (FSignalBridge& B : SignalBridges)
 	{
 		if (B.bChecked || FVector::Dist(FVector(B.Is.a.x, B.Is.a.y, B.Is.a.z), ViewPoint) > 1700) continue;
 		B.bChecked = true;
 		B.bFits = RvFitBridge(Land(), *Moment, B.Is, B.Parts);
-		if (++Done >= 4) break;
+		if (FPlatformTime::Seconds() - Began > 0.0007) break;
 	}
 }
 
+/** Trains, signals and the doors of depots. */
 void ARvWorld::UpdateTraffic(float Delta)
 {
 	Seconds += Delta;
+	if (!Moving) Moving = MakeShared<FRvMoving>();
+	FRvMoving& Kept = *Moving;
 	if (!Moment->Rails) return;
 	const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
 	std::vector<art::Placement> Out;
@@ -461,10 +483,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 	{
 		using EPhase = Plane::Phase;
 		const double Part = FMath::Clamp(SimTime / World::STEP, 0.0, 1.0);
-		struct FLook { double Turns = 0, Gear = 1, Ground = 1, Open = 0; int32 Seen = 0; };
-		static TMap<uint32, FLook> Looks;
-		static int32 Frame = 0;
-		Frame++;
+		using FLook = FRvMoving::FLook;
+		TMap<uint32, FLook>& Looks = Kept.Looks;
+		const int32 Now = ++Kept.Frame;
 		std::vector<art::Placement> Out;
 		TMap<uint32, art::PlaneArt> Arts;
 		auto Towards = [Delta](double& Value, double To, double Seconds) { Value = To > Value ? FMath::Min(To, Value + Delta / Seconds) : FMath::Max(To, Value - Delta / Seconds); };
@@ -481,8 +502,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			const EPhase Phase = EPhase(V.Phase);
 			const bool bAloft = Phase >= EPhase::Flying && Phase <= EPhase::Sinking, bRises = PlaneModels()[V.Model].Rises();
 			FLook& L = Looks.FindOrAdd(V.Id);
-			if (L.Seen != Frame - 1) { L.Gear = bAloft && Phase != EPhase::Landing ? 0 : 1; L.Ground = bAloft ? 0 : 1; L.Open = 0; }
-			L.Seen = Frame;
+			if (L.Seen != Now - 1) { L.Gear = bAloft && Phase != EPhase::Landing ? 0 : 1; L.Ground = bAloft ? 0 : 1; L.Open = 0; }
+			L.Seen = Now;
 			/* Propellers and rotors: fast in the air, slower on the ground, and still at a stand. A helicopter keeps turning while it rolls. */
 			const double Spin = bAloft ? 25 : Phase == EPhase::Parked || Phase == EPhase::Wreck ? 0 : bRises ? 22 : 9 + FMath::Min(16.0, double(V.Speed) * 0.4);
 			L.Turns = FMath::Fmod(L.Turns + Spin * Delta, 2000 * UE_DOUBLE_PI);
@@ -534,11 +555,10 @@ void ARvWorld::UpdateTraffic(float Delta)
 			for (const art::Placement& Q : Out) if (Q.piece >= 0) Loose.Add(Q);
 			if (FMath::FloorToDouble(Seconds / 0.3) != FMath::FloorToDouble((Seconds - Delta) / 0.3)) Puff(K.P + FVector(0, 0, 3), FVector(1.5, 0.6, 3.5), 2.2f, 3.0f, 9, FLinearColor(0.05f, 0.05f, 0.05f, 0.5f));
 		}
-		/* The airports of this layout, as the models want them. */
-		struct FField { uint32 Slab = 0; int32 Hangars = 0; bool bPads = false; FVector2D Middle; art::AirportArt Art; };
-		static LayoutPtr SeenStops;
-		static TArray<FField> Fields;
-		static TMap<uint64, double> Doors, Served;
+		using FField = FRvMoving::FField;
+		LayoutPtr& SeenStops = Kept.SeenStops;
+		TArray<FField>& Fields = Kept.Fields;
+		TMap<uint64, double>&Doors = Kept.Doors, &Served = Kept.Served;
 		if (Moment->Layout != SeenStops)
 		{
 			SeenStops = Moment->Layout;
@@ -593,9 +613,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 		/* Cranes turn above a cargo ship at a quay, and people get a gangway: -RvNoCranes. */
 		static const bool bCranes = RvHas(TEXT("Cranes"));
 		struct FMoored { int32 Side = 1; bool bCranes = false; };
-		struct FCranes { double Time = 0, Share = 0; };
-		static TMap<uint32, FCranes> Working; // For each dock.
-		static TMap<uint32, double> CraneTime; // For each ship with cranes of its own.
+		using FCranes = FRvMoving::FCranes;
+		TMap<uint32, FCranes>& Working = Kept.Working;
+		TMap<uint32, double>& CraneTime = Kept.CraneTime;
 		TMap<uint32, FMoored> AtDock;
 		if (bCranes && Moment->Layout) for (const auto& [Id, S] : Moment->Layout->slabs)
 		{
@@ -671,8 +691,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			for (const art::Placement& Q : Out) Loose.Add(Q);
 		}
 		/* The gates of all locks. A lock without ships rests with closed gates. */
-		static NetworkPtr SeenNet;
-		static TArray<TPair<uint32, art::LockArt>> SeenLocks;
+		NetworkPtr& SeenNet = Kept.SeenNet;
+		TArray<TPair<uint32, art::LockArt>>& SeenLocks = Kept.SeenLocks;
 		if (Moment->Net != SeenNet)
 		{
 			SeenNet = Moment->Net;
@@ -716,9 +736,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 		const uint8 Lamp = Moment->Lamps[i];
 		const FRvLampArm& A = (*Moment->Arms)[i];
 		if (!Lamp || FVector::DistSquared(A.Place, ViewPoint) > FMath::Square(700.0)) continue;
-		static TMap<uint64, TPair<uint8, double>> Seen;
 		const double Clock = FPlatformTime::Seconds();
-		TPair<uint8, double>& Was = Seen.FindOrAdd(uint64(A.Edge) << 1 | uint64(A.bForward));
+		TPair<uint8, double>& Was = Kept.Lamps.FindOrAdd(uint64(A.Edge) << 1 | uint64(A.bForward));
 		if (Was.Key != Lamp) { Was.Value = Was.Key ? Clock : Clock - 100; Was.Key = Lamp; }
 		art::RoadLightArt Art;
 		Art.show = art::ShowOf(Lamp == 2, Clock - Was.Value);
@@ -1098,6 +1117,7 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 				A->Marks.Add(FVector(At.x, At.y, E->Z(S->second.s)));
 			}
 	}
+	A->bShort = A->bOk && Now.Purse.Lacks(A->Cost) > 0;
 	if (Lines.empty() && Wish.bStation)
 	{
 		/* It can't be there: show the place anyway. */
@@ -1106,7 +1126,7 @@ static TSharedPtr<FRvAnswer> Think(const FRvShared& Shared, const FRvMoment& Now
 		for (int32 i = 0; i <= 40; i++) { const Vec2 At = P + (Q - P) * (i / 40.0); L.push_back({At.x, At.y, FMath::Max(0.0, Shared.World->land.Height(At.x, At.y))}); }
 		Lines.push_back(L);
 	}
-	A->Look = MakeSite(Lines, Half, A->bOk);
+	A->Look = MakeSite(Lines, Half, A->bOk, A->bShort);
 	return A;
 }
 
@@ -1116,7 +1136,7 @@ void ARvWorld::WantSite(const FRvWish* Wish)
 	while (Answers->Dequeue(Done)) { bAnswering = false; Answered = Done; }
 	if (!Wish) { Wished.Reset(); Answered.Reset(); return; }
 	Wished = *Wish;
-	if (bAnswering || (Answered && Answered->Wish.Same(*Wish) && AnsweredChanges == Changes)) return;
+	if (bAnswering || (Answered && Answered->Wish.Same(*Wish) && AnsweredChanges == Changes && Answered->bShort == (Answered->bOk && Moment->Purse.Lacks(Answered->Cost) > 0))) return;
 	bAnswering = true;
 	AnsweredChanges = Changes;
 	UE::Tasks::Launch(TEXT("RvSite"), [Shared = Shared, Answers = Answers, Now = Moment, Wish = *Wish] {
@@ -1168,7 +1188,7 @@ static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::Thr
 	for (const uint32 Id : Now.Net->Near(Low.x, Low.y, Top.x, Top.y)) if (const Edge* E = Now.Net->GetEdge(Id))
 		for (double s = 0; s <= E->Length(); s += 4) Mark(E->path.At(s), 7);
 	int32 Houses = 0;
-	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near(Low, Top)) { Mark(H->p.XY(), FMath::Max(H->width, H->depth) * 0.6); Houses++; }
+	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near(Low - Vec2(LONGEST, LONGEST), Top + Vec2(LONGEST, LONGEST))) { Mark(H->p.XY(), FMath::Max(H->width, H->depth) * 0.6); Houses += H->p.x >= Low.x && H->p.y >= Low.y && H->p.x <= Top.x && H->p.y <= Top.y; }
 	art::LifeSpot Spot;
 	Spot.water = double(Wet) / (N * N);
 	Spot.houses = FMath::Min(1.0, Houses / 25.0);
@@ -1239,7 +1259,7 @@ void ARvWorld::AddLife(double Seconds)
 	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || FVector2D::Distance(GLife.At, Eye) > 30))
 	{
 		GLife.Net = Moment->Net; GLife.At = Eye;
-		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Layout = Moment->Layout, Shared = Shared, Eye] {
+		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
 		TSet<uint32> WithStop;
@@ -1288,6 +1308,8 @@ void ARvWorld::AddLife(double Seconds)
 		if (Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - REACH, Eye.Y - REACH}, {Eye.X + REACH, Eye.Y + REACH}))
 		{
 			if (H->kind != BuildingKind::Square && H->kind != BuildingKind::Park) continue;
+			const bool bGreat = H->great != GreatStep::None;
+			if (bGreat && H->great != GreatStep::Finished) continue;
 			art::Gathering Sq;
 			Sq.middle = {H->p.x, H->p.y, H->p.z};
 			Sq.radius = FMath::Clamp(FMath::Min(H->width, H->depth) / 2 - 1.5, 3.0, 14.0);
@@ -1295,12 +1317,19 @@ void ARvWorld::AddLife(double Seconds)
 			Sq.seed = H->id;
 			/* The middle has a fountain, a statue or a bandstand. */
 			Sq.free = [M = Sq.middle](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 9; };
+			if (bGreat)
+			{
+				/* Around the fountain, between the gate, the lake and the coffee tables. */
+				const Vec2 M = H->p.XY() + H->Front() * (8 * H->depth / 70);
+				Sq.middle = {M.x, M.y, H->p.z}; Sq.radius = 8; Sq.people = 9;
+				Sq.free = [M, Ahead = H->Front(), Lake = 6 * H->width / 90](double x, double y) { const Vec2 Q = Vec2{x, y} - M; const double X = Q.Dot(Ahead), Y = Q.Dot(Ahead.Left()); return Q.Length() > 3 && Y < Lake && (X < 2 || Y > -2.5); };
+			}
 			Out->Squares.push_back(Sq);
 			/* Somebody sits on some of the benches. */
 			static const bool bSitters = RvHas(TEXT("Sitters"));
 			const FRvReading May(*Shared);
 			if (!bSitters || !May || Out->Seats.size() > 24) continue;
-			for (const art::Placement& P : art::BuildTown(RvTownArt(Shared->World->land, *Roads, *H)).still)
+			for (const art::Placement& P : bGreat ? art::BuildGreat(RvGreatArt(Shared->World->land, *H, Map.get(), Year)).still : art::BuildTown(RvTownArt(Shared->World->land, *Roads, *H)).still)
 				if (P.piece == art::piece::BENCH && art::Random(uint64(H->id) * 64 + Out->Seats.size() * 7 + uint64(FMath::Abs(P.frame.o.x * 10))).Chance(0.55)) Out->Seats.push_back(P.frame.Moved({0.02, P.frame.o.y > H->p.y ? 0.35 : -0.35, 0.45}));
 		}
 		return Out;

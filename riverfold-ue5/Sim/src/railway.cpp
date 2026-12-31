@@ -617,6 +617,7 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 	if (move >= rest) { move = std::max(rest, 0.0); t.speed = 0; }
 	t.head += move;
 	t.travelled += t.flipped ? -move : move;
+	this->LookOut(t, t.travelled - (t.flipped ? -move : move), t.travelled, scene);
 	this->Release(t);
 	if (t.sight) this->CheckCrash(t, scene);
 }
@@ -839,7 +840,7 @@ void Railway::Watch(Scene &scene)
 	if (!loaded) std::erase_if(this->kept, [&](auto &k) { return !this->seen->berths.contains(k.first); });
 	if (loaded) return; // The trains know everything already.
 	for (auto &[id, t] : this->trains) if (t.aim == Aim::Berth && !this->seen->berths.contains(t.goal)) this->Forget(t);
-	for (auto &[id, l] : this->lists) { this->SyncLine(id, scene); this->TellOrders(l, scene); }
+	this->SyncAll(scene);
 }
 
 void Railway::Step(Scene &scene)

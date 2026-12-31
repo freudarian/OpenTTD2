@@ -95,7 +95,7 @@ static void TestDoors()
 	if (!hall) return;
 	/* Long lines on both sides, so that nobody walks around the end. */
 	std::vector<double> rows;
-	for (const EdgePtr &e : std::vector<EdgePtr>(t.net->edges)) if (e) rows.push_back(e->line[0].y);
+	for (const EdgePtr &e : std::vector<EdgePtr>(t.net->edges.begin(), t.net->edges.end())) if (e) rows.push_back(e->line[0].y);
 	for (double y : rows) for (double x : {-800.0, 200.0}) { const Path way = Path::Straight({x, y}, {x + (x < 0 ? 800 : 700), y}); const int n = int(way.length / 2) + 1; const double z = hall->z; t.net->AddEdge(Kind::Track, t.net->AddNode({x, y, z}), t.net->AddNode({x + way.length, y, z}), way, std::vector<double>(size_t(n), z), std::vector<uint8_t>(size_t(n), 0)); }
 	const Vec2 front = hall->HallFront(), here = hall->HallAt().XY() + front * 100, there = hall->HallAt().XY() - front * 150;
 	const Vec2 mouse = hall->HallAt().XY() - front * 60;
@@ -132,7 +132,7 @@ static void TestDoors()
 	auto edge = std::make_shared<Edge>(*t.net->GetEdge(r));
 	for (double y : rows) edge->crossings.push_back(y + 200);
 	std::sort(edge->crossings.begin(), edge->crossings.end());
-	t.net->edges[r] = edge;
+	t.net->edges.Change(r) = edge;
 	const Walk around = t.From(p.station, Barrier::Tracks, before.get());
 	Check(around.Reaches({150, there.y}, Cargo::People), "so does a level crossing", around.Metres({150, there.y}));
 }

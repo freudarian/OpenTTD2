@@ -13,6 +13,20 @@
 
 `Sim/tests/economy.cpp` shows how to use all of it, with simple stations and trains (`struct Town`).
 
+
+## Wishes with a reason
+
+A subsidy (`Economy::subsidies`) is a wish: a place asks for what it lacks, from one place that has it. `Subsidy::want` says why, and `WhyOf` gives the sentence.
+
+| `Want` | Who asks | When |
+|---|---|---|
+| `Works` | An industry | It stands still, and this cargo did not come for 90 days |
+| `Grow` | A town in snow or desert | It cannot grow without it (`Towns::Lacks`) |
+| `Shops` | A town with 1,500 people or more | Nothing of this kind came for 90 days |
+| `Travel`, `Jobs`, `Harbour`, `Airport` | People of another town | Large towns nearby first. A dock or airport that somebody built there draws people |
+
+One of four is about people. The first comes in the first month, then about two a year, at most six open at once. For cargo a place 2 to 5 km away goes first, because a railway fits there. The player accepts nothing: whoever brings it first gets the extra payment, for as long as the settings say. The numbers are `OFFER_...` in `tuning.h`.
+
 ## In the world
 
 A `World` on a new map holds an `Economy` (`World::Money()`, only to read) and is its `Outside`. The test region has none.
@@ -36,6 +50,16 @@ A `World` on a new map holds an `Economy` (`World::Money()`, only to read) and i
 
 Ratings, loading times, routes and the choice of destinations belong to stations and vehicles, not to this part. `Facts` tells the economy each month what a company has: vehicles, stations, value, lengths of track.
 
+## Scenic rides
+
+People pay up to 30% more for a ride with a beautiful view (`scenic.h`, `scenic.cpp`), on trains, trams and buses. A straight line through fields gets nothing, so a curve along the river is worth drawing.
+
+- `ViewAt(place, woods, p)` is 0 to 1000: water within 300 m up to 1000, grown trees within 100 m up to 400 (60 of them), and 15 to 75 m between the lowest and the highest place around up to 400. Together at most 1000.
+- Each vehicle with people looks out each 100 m that it travels (`Dispatch::LookOut`). In a tunnel it sees nothing. `Packet::seen` and `looks` keep the sum, also for who changes. Nothing is kept for the line itself, so trees that somebody plants or fells count for the next ride.
+- `ScenicPay`: nothing below 500, 7% at 600, 15% at 700, 30% from 900. So one of the three alone is never enough, except much water. In five worlds with companies, about a quarter of the places along their lines gets something and one in twenty everything. A ride of less than a kilometre gets nothing. The part that somebody goes by ship or aircraft counts as a way without a view. `Economy::Worth` has it, so shares of transfers have it too.
+- The player sees it while drawing a road or track, as a colour on the land ("Beautiful land"), in the window of a vehicle, and once in the news.
+- Computer companies don't look for it.
+
 ## For the picture and the windows
 
 - `Sites()` is a list that never changes, safe on any thread. `WorksSite::parts` says which building stands where. Moving kinds (wheel, pump, crane, belt, chimney) are parts of their own.
@@ -48,7 +72,10 @@ Ratings, loading times, routes and the choice of destinations belong to stations
 ## Chosen by us
 
 - A year lasts 15 minutes. The money clock always runs at this speed. The calendar can run slower or stand still.
-- The first line: 5 km of track, three trains and two stations cost about 6.5 million of the 9 million that a company starts with. It pays back the loan in about six years. A line of 700 m loses money.
+- Since version 37 building is much cheaper, and payments and vehicles are as they were. For each metre: track 160 (it was 800), country road 168, street 180, avenue 252, highway 315, tram rails 135. Bridges and tunnels for a railway cost a fifth of before, for a road 30 per cent, moving earth 60 per cent, platforms and train depots half. A railway bridge costs 17 times as much as track on the ground, so a line that follows the land is still the cheap one.
+- Since version 37 people in buses and trams pay for twice the metres, up to 800 m (`StreetFare`; `SHORT_RIDE` in tuning.h, 0 switches it off). Stops in a town lie 300 to 600 m apart, and at the price for each metre such a bus needed eight to thirteen years to earn its price back. With four times the metres, stops 200 to 300 m apart earned the most of all, so twice is enough. Trains, ships and aircraft are paid for the metres as before: with this fare a railway of 200 m within a town paid itself back in ten months. Mail and goods pay for their metres as before.
+- Why: with the old prices a good railway needed eight years to earn its price back, and most of the start of a game was waiting. Bridges and tunnels were 38 per cent of that price, more than the track.
+- Three paces for a new game, in the window New game: Quick (100, also when nothing is chosen), Normal (165) and Slow (300). They are only values of the setting `Setting::BuildingCosts`, which raises everything that is bought, vehicles too. Easy and hard games do not change it.
 - What a poor station leaves behind stays in the store of the industry. When the store is full, a mine stops. So a bad rating means less production, not heaps of lost coal.
 - A works with two products, such as a refinery with fuel and chemicals, goes on while there is room for one of them. What no longer fits of the other is lost, and the window says so. Before, one product that nobody collected stopped the works, the ships with oil and the trucks with fuel for ever.
 - A mine without transport shrinks and closes after 20 to 30 years or later, always a year after a warning. With at least half of its cargo carried away it never closes.
@@ -58,8 +85,23 @@ Ratings, loading times, routes and the choice of destinations belong to stations
 - `World::PriceOf(company)` is the price to buy a company now (`BuyCompany`), and 0 when it does not exist. The buyer also needs enough for its debts and gets its cash and loan.
 - Off at the start of a normal game: inflation, recessions, costs of large networks, buying healthy companies. On at "hard", except the last one.
 - Each larger town in the desert has a water tower at the start, and there is a spring for them. What is made always has a taker on the map: when a refinery finds no water, the wells go too.
-- `rv_long seed=1 size=32 years=20 crowd=3 from=1950` lets 14 computer companies play for years, with three times as many vehicles on their lines. For each year it tells how long the steps took and which part was slow, and which vehicles stand still. At the end: what each model earned against its price. `RV_SAVE=file` keeps the last state.
+- `rv_long seed=1 size=32 years=20 crowd=3 from=1950` lets 14 computer companies play for years, with three times as many vehicles on their lines. For each year it tells how long the steps took and which part was slow, and which vehicles stand still. At the end: what each model earned against its price. `RV_SAVE=file` keeps the last state, with `keep=10` one every ten years. `RV_LOAD=file` goes on from there, `months=6` for so long. `player=1` lets company 1 buy the largest other one every three years, so that a player owns hundreds of vehicles.
 - The climates are equally good for a company. Measured with `rv_climates play`: ten years, 16 companies in each on four maps of 8 km. Without building and buying they earn 470,000 a year in the mild climate, 550,000 in the north, 450,000 in the south and 820,000 in the toy world. Of the first industries at most a tenth closed. `rv_climates start` shows what stands on the maps and how far cargo has to go.
+
+## A late game
+
+The outcome is the same with and without all of this. It only makes steps short.
+
+- Not the mean step matters but the longest: each of them is a small stop in the picture. Long steps come from what rivals and towns look for and build, hardly from vehicles.
+- `Footprints` holds the industries, depots and platforms in squares of 256 m. `Surroundings::InTheWay` and `OnStation` ask it when it is about the same lists, else they look at everything.
+- `NearestOf` first takes a bound from a few points of a line and then skips the pieces that are too far away.
+- `FindRoute` looks at 144 places side by side, remembers the price of each straight line, and stops at a price that is too high.
+- `World::HardWay` keeps its answers until the land between two places changes (`Terrain::ChangeOf`).
+- After a change of the stations, `Dispatch::SyncAll` counts all vehicles once for all lists of orders.
+- Vehicles keep their way when a town adds a street, as long as all roads of that way are still there.
+- `Lanes` and `Tracks` renew only what lies beside a change. The rest lies in shared pages (`rv/paged.h`, also the network itself), and `Tracks` is shared whole while only roads change. Vehicles far away only get another number for their queues.
+- The chart of the water is copied only when a piece of it differs, and `Sea::Nearest` skips land.
+- Look for slow steps in a saved world of a late year, not in a new one.
 
 ## Not there yet
 

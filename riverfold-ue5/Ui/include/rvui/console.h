@@ -8,7 +8,7 @@
 //     whatever is told:      console.Tell(Voice::Warning, text);  and now and then console.Watch(world);
 //     to draw:               ConsolePage(console, look, kit)
 //     when `logs` is on:     add Fresh() to the file, a few times in a second at most.
-// No command changes the world.
+// No command changes the world, except what goes to a server: see `server`.
 #pragma once
 #include "rvui/page.h"
 #include <deque>
@@ -27,6 +27,8 @@ public:
 	bool open = false;
 	bool logs = false;                     ///< Everything also goes to a file.
 	std::string version;
+	/** What stands behind "server", or the password of its managers: Together::ToServer. Run() puts it into Act::run. */
+	rv::SafeFunction<std::string(const std::string &line, bool password)> server;
 	rv::SafeFunction<std::vector<std::string>()> players; ///< One line for each. Nothing: a game alone.
 
 	void Tell(Voice voice, const std::string &text);
@@ -39,6 +41,7 @@ public:
 
 	const std::deque<Line> &Lines() const { return this->lines; }
 	const std::string &Typed() const { return this->field.text; }
+	bool Secret() const { return this->secret; } ///< The next line is a password. It is shown as dots, and never told, kept or written.
 	size_t Up() const { return this->up; } ///< So many of the newest lines are below the panel.
 	size_t page = 10;                      ///< Lines in the panel: ConsolePage says it.
 	uint64_t stamp = 0;                    ///< Changes with everything that can be seen.
@@ -54,6 +57,7 @@ private:
 	std::map<uint32_t, std::vector<std::string>> noted;
 	bool watched = false;
 	struct Typing { std::string text; } field;
+	bool secret = false;
 	std::string draft;                     ///< What was typed before the arrows.
 	size_t at = 0, up = 0;                 ///< At: so many lines back in the past. 0: a new one.
 	std::string unsaved;

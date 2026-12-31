@@ -42,6 +42,21 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 	if (o->kind != OrderKind::Station) return out;
 	const StopKind kind = StopFor(v);
 	std::set<uint32_t> yards;
+	/* How many others are on their way to each stop of this station: counted once, and only when it matters. */
+	std::vector<std::pair<uint32_t, int>> going; // In order of number.
+	bool counted = false;
+	auto comes = [&](uint32_t berth) -> int & {
+		static thread_local int none;
+		auto g = std::lower_bound(going.begin(), going.end(), berth, [](const auto &a, uint32_t id) { return a.first < id; });
+		none = 0;
+		return g != going.end() && g->first == berth ? g->second : none;
+	};
+	auto count = [&] {
+		if (counted) return;
+		counted = true;
+		for (auto &[id, b] : scene.stations.Plan()->berths) if (b.station == o->target || b.yard) going.push_back({id, 0});
+		for (auto &[other, x] : this->vehicles) if (x.aim == Aim::Berth && other != v.id) comes(x.goal)++;
+	};
 	for (auto &[id, b] : scene.stations.Plan()->berths) {
 		if (b.station != o->target || b.kind != kind || (o->berth && id != o->berth) || !this->lanes->Of(b.edge)) continue;
 		if (b.yard) {
@@ -49,7 +64,8 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 			const Way way = BaySide(*this->lanes, b);
 			if (tram != b.rails || !this->lanes->LanesOf(way) || !yards.insert(b.yard).second) continue;
 			int busy = 1 - (o->berth ? 1 : int(rv::ItemOf(scene.stations.Plan()->slabs, b.yard).bays));
-			for (auto &[other, x] : this->vehicles) if (other != v.id && x.aim == Aim::Berth) if (auto g = scene.stations.Plan()->berths.find(x.goal); g != scene.stations.Plan()->berths.end() && g->second.yard == b.yard) busy++;
+			count();
+			for (auto &[other, n] : going) if (n && rv::ItemOf(scene.stations.Plan()->berths, other).yard == b.yard) busy += n;
 			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, BayEntry(*this->lanes, b), std::max(0, busy) * QUEUE_COST});
 			if (const Way far{way.edge, !way.forward}; !o->pass && BayFar(*this->lanes, b)) out.push_back({Aim::Berth, id, far, BayGate(*this->lanes, b, far, false), std::max(0, busy) * QUEUE_COST + CROSS_COST});
 			continue;
@@ -58,8 +74,8 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 			const Way way{b.edge, f};
 			if (!this->lanes->LanesOf(way) || !this->lanes->Serves(way, b)) continue;
 			/* Others who are on their way to the same one. */
-			int busy = 0;
-			for (auto &[other, x] : this->vehicles) busy += other != v.id && x.aim == Aim::Berth && x.goal == id;
+			count();
+			const int busy = comes(id);
 			out.push_back({o->pass ? Aim::Point : Aim::Berth, id, way, std::min((f ? b.to : this->lanes->Of(b.edge)->length - b.from) - 0.5, this->lanes->End(way) - STOP_LINE), busy * QUEUE_COST});
 		}
 	}
@@ -67,7 +83,7 @@ std::vector<Traffic::Goal> Traffic::GoalsOf(const RoadVehicle &v, const Scene &s
 }
 
 /** The quickest way, with what vehicles have lost in jams lately. @param from The last lane that it already uses, and the place on it where it could still stop. */
-Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std::vector<Goal> &goals) const
+Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std::vector<Goal> &goals, bool around) const
 {
 	Found out;
 	if (goals.empty() || !this->lanes->Of(from.edge)) return out;
@@ -91,9 +107,10 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 	uint32_t last = 0;
 	const Goal *goal = nullptr;
 	/* Goals on a road, when it comes on to it at a place. */
-	auto arrive = [&](Way w, double at, double cost, uint32_t id) {
+	bool again = false; ///< On its own road, but behind it: it has to come back there.
+	auto arrive = [&](Way w, double at, double cost, uint32_t id, double before = 1e18) {
 		const double fast = std::min(top, l.Of(w.edge)->speed);
-		for (const Goal &g : goals) if (g.way == w && g.s >= at) if (double c = cost + (g.s - at) / fast + g.extra; c < best) { best = c; goal = &g; last = id; }
+		for (const Goal &g : goals) if (g.way == w && g.s >= at && g.s < before) if (double c = cost + (g.s - at) / fast + g.extra; c < best) { best = c; goal = &g; last = id; again = before < 1e18; }
 	};
 	/* It comes on to this road from a depot or a bay: all of it must stand on the rails before the driver can walk to the other end. */
 	const bool enters = v.way.empty() || v.way.back().type != Strip::Type::Lane;
@@ -104,11 +121,11 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 		auto go = [&](Way way, double price) {
 			const Street &to = *l.Of(way.edge);
 			const uint32_t next = state(way);
-			if (next == state(from)) return;
 			double more = price + double(to.gates.size()) * GATE_COST + (to.to - to.from) / std::min(top, to.speed);
 			if (const Edge &e = l.Get(way.edge); e.toll && e.owner != v.company) more += TOLL_HASTE[e.toll] * e.Length();
 			if (auto p = this->pace.find(way); p != this->pace.end()) more += p->second / 20.0;
 			const double sum = cost + more;
+			if (next == state(from)) { if (around) arrive(way, l.Begin(way), sum - (to.to - to.from) / std::min(top, to.speed), id, s); return; }
 			Seen &there = seen[next];
 			if (there.search == search && there.cost <= sum) return;
 			there = {sum, id, search};
@@ -123,8 +140,8 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 			if ((only && !(t.from == *only)) || (tram ? !to.tram || t.back : !to.cars || t.rails) || (l.streets->works.contains(t.to.edge) && t.to.edge != w.edge)) continue;
 			go(t.to, CROSSING_COST * (c->open ? 0 : 1) + std::abs(t.bend) * 1.5 + (t.back ? BACK_COST : 0));
 		}
-		/* Where the rails end, the driver of a tram goes to the other cab. */
-		if (const Way back{w.edge, !w.forward}; tram && v.Model().cab && !rails && l.LanesOf(back) && (id == 0 && enters ? l.End(w) - s : street.to - street.from) > v.body + STOP_LINE + 0.5) go(back, BACK_COST);
+		/* Where the rails end, the driver of a tram goes to the other cab. Before that only when there is no other way: behind the last stop the rails can be shorter than the tram. */
+		if (const Way back{w.edge, !w.forward}; tram && v.Model().cab && l.LanesOf(back) && (id == 0 && enters ? l.End(w) - s : street.to - street.from) > v.body + STOP_LINE + 0.5) go(back, rails ? 40 * BACK_COST : BACK_COST);
 	};
 	arrive(from, s, 0, 0);
 	/* Too close to its end to change to another lane. */
@@ -139,6 +156,7 @@ Traffic::Found Traffic::Find(const RoadVehicle &v, Way from, double s, const std
 	}
 	if (!goal) return out;
 	out.found = true; out.goal = *goal; out.cost = best;
+	if (again) out.route.push_front(from);
 	for (uint32_t id = last; id; id = seen[id].before) out.route.push_front({id / 2, (id & 1) != 0});
 	return out;
 }
@@ -156,7 +174,7 @@ bool Traffic::Seek(RoadVehicle &v, Scene &scene)
 	const std::vector<Goal> goals = this->GoalsOf(v, scene);
 	Found f = this->Find(v, s.lane, place, goals);
 	/* Where it has just been, and all its other stops are gone: around first, or it would stand there for ever in front of the others. */
-	if (f.found && f.route.empty() && f.goal.aim == Aim::Berth && f.goal.s - place < 1 && tick - v.left < 2 * ROAD_SEARCH) if (const Order *o = this->OrderOf(v); o && o->kind == OrderKind::Station && o->target == v.visited) if (Found on = this->Find(v, s.lane, f.goal.s + 1, goals); on.found) f = std::move(on);
+	if (f.found && f.route.empty() && f.goal.aim == Aim::Berth && f.goal.s - place < 1 && tick - v.left < 2 * ROAD_SEARCH) if (const Order *o = this->OrderOf(v); o && o->kind == OrderKind::Station && o->target == v.caller.last_station) if (Found on = this->Find(v, s.lane, f.goal.s + 1, goals, true); on.found) f = std::move(on);
 	if (!f.found) {
 		if (v.to_depot && !v.stay && !this->PlansDepot(v)) { v.to_depot = false; return false; } // A service must wait then.
 		this->Vex(v, Unit::Trouble::NoWay, scene);
@@ -277,7 +295,9 @@ void Traffic::Move(RoadVehicle &v, Scene &scene)
 	}
 	/* A tram with two cabs at the end of the track: the driver walks to the other end. */
 	const bool flips = !inside && v.Model().tram && v.Model().cab && !v.route.empty() && v.route.front().edge == s.lane.edge;
+	const double before = v.Mover::travelled;
 	this->Drive(v, stop, halt, tick);
+	this->LookOut(v, before, v.Mover::travelled, scene);
 	if (v.waiting < 0 && v.speed == 0 && !halt) v.waiting = tick; // Also behind others.
 	if (here && (v.aim == Aim::Yard || yard) && v.way.back().type == Strip::Type::Lane && v.speed == 0 && !halt && v.goal_s - this->PlaceIn(v, v.way.back().queue) < 1) {
 		/* The gate is busy for too long: once around, so that those behind it get on. Otherwise all could wait for each other. */
@@ -439,7 +459,7 @@ void Traffic::Watch(Scene &scene)
 	this->seen = scene.stations.Plan();
 	if (loaded) return;
 	for (auto &[id, v] : this->vehicles) if (v.aim != Aim::None && v.aim != Aim::Yard && v.state != TrainState::AtStation) { const Order *o = this->OrderOf(v); if (!o || o->kind == OrderKind::Station) if (!this->seen->berths.contains(v.goal)) this->Forget(v); }
-	for (auto &[id, l] : this->lists) { this->SyncLine(id, scene); this->TellOrders(l, scene); }
+	this->SyncAll(scene);
 }
 
 void Traffic::Step(Scene &scene, const Trains &trains)
@@ -466,6 +486,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 		case TrainState::AtStation: v.speed = 0; this->AtStop(v, scene); break;
 		case TrainState::Turning: {
 			if (v.stopped || --v.timer > 0) break; // Below 0: so long it has waited for the other side.
+			this->Trim(v, tick);
 			const Strip s = v.way.back();
 			const Way back{s.lane.edge, !s.lane.forward};
 			const double length = this->lanes->Of(s.lane.edge)->length, tail = this->PlaceIn(v, s.queue) - v.body, at = length - tail;
@@ -562,7 +583,7 @@ std::string Traffic::Replace(RoadVehicle &v, Scene &scene, bool now)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
-	const Habits habit = this->habits.contains(v.company) ? rv::ItemOf(this->habits, v.company) : Habits{};
+	const Habits &habit = this->HabitsOf(v.company);
 	const bool old = now || habit.Old(day - v.built, v.Model().life);
 	Swap *rule = this->RuleFor(v, v.model, old);
 	if (!rule && !now && !(habit.renew && old)) return "";

@@ -1,6 +1,7 @@
 // The tools for stations, depots and signals, and the window for trains.
 #include "RvPaper.h"
 #include "RvWorld.h"
+#include "rvui/style.h"
 #include "rvui/places.h"
 #include "rvui/vehicles.h"
 #include "rvart/icon.h"
@@ -32,7 +33,7 @@ bool ARvPlayer::RailPrice()
 {
 	if (!Held(rvui::Deed::Price)) return false;
 	const FRvAnswer* Shown = World->Answer();
-	return OnlyPrice(Shown ? rvui::TipOf(std::string(TCHAR_TO_UTF8(*Shown->About)), Shown->bOk, std::string(TCHAR_TO_UTF8(*Shown->Problem)), {}, Shown->Cost) : rvui::Preview());
+	return OnlyPrice(Shown ? rvui::TipOf(std::string(TCHAR_TO_UTF8(*Shown->About)), Shown->bOk, std::string(TCHAR_TO_UTF8(*Shown->Problem)), {}, Shown->Cost, nullptr, &World->Now().Purse) : rvui::Preview());
 }
 
 /** Stations, depots and signals. The preview shows exactly what a click builds. */
@@ -249,8 +250,9 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 	float Y = 14 * S;
 	const FRvAnswer* A = P.World->Answer();
 	/* Why it cannot be built, in full: over as many lines as it needs. */
-	const TArray<FString> Why = A && !A->bOk ? Wrap(RvOwn(A->Problem), W - 28 * S, Font, S) : TArray<FString>();
-	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 6 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1) + FMath::Max(0, Why.Num() - 1);
+	const FString Short = A && A->bOk ? Text(rvui::Written(GRvTaste.style, P.World->Now().Purse.Words(A->Cost))) : FString(); // Or how much money is missing.
+	const TArray<FString> Why = A && (!A->bOk || !Short.IsEmpty()) ? Wrap(RvOwn(A->bOk ? Short : A->Problem), W - 28 * S, Font, S) : TArray<FString>();
+	const int32 Rows = (P.Tool == RvStation ? (P.StopSort == 0 ? 6 : P.StopSort >= 8 ? 3 : P.StopSort >= 3 ? 2 : 1) : P.Tool == RvSignal ? 4 : 1) + (A ? 3 : 1) + FMath::Max(0, Why.Num() - (Short.IsEmpty() ? 1 : 0));
 	PaperBox(X, Y, W, (48 + Rows * 21) * S);
 	Y += 9 * S;
 	WriteText(P.Tool == RvStation ? TEXT("Station") : P.Tool == RvDepot ? TEXT("Depot") : TEXT("Signals"), Gold, X + 12 * S, Y, Font, 1.25f * S);
@@ -290,12 +292,12 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 		Row(TEXT("In a row"), FString::Printf(TEXT("every %d m   (R, F)"), P.Every), Pale);
 	}
 	if (!A) { Row(TEXT("Next"), P.Tool == RvStation ? (P.StopSort >= 8 ? TEXT("point at flat, open land") : P.StopSort >= 5 ? TEXT("point at a shore") : P.StopSort ? TEXT("point at a road") : TEXT("choose one end")) : P.Tool == RvDepot ? (P.DepotKind == 4 ? TEXT("point at open water") : P.DepotKind == 3 ? TEXT("point at a shore") : P.DepotKind ? TEXT("point beside a road") : TEXT("the end of a track")) : TEXT("point beside a track"), Pale); return; }
-	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Pale);
+	Row(TEXT("Price"), A->bOk ? Dollars(A->Cost) : FString(TEXT("-")), Short.IsEmpty() ? Pale : GRvInks.Bad);
+	for (const FString& Line : Why) { WriteText(Line, GRvInks.Bad, X + 12 * S, Y, Font, S); Y += 21 * S; }
 	if (A->bOk) { Row(TEXT(""), A->About, A->bTight ? GRvInks.Bad : Pale); if (A->bMoved) for (const FString& Line : Wrap(RvSay(TEXT("At the mouse:")) + TEXT(" ") + RvOwn(A->First), W - 28 * S, Font, S)) { WriteText(Line, Gold, X + 12 * S, Y, Font, S); Y += 21 * S; } }
-	else for (const FString& Line : Why) { WriteText(Line, GRvInks.Bad, X + 12 * S, Y, Font, S); Y += 21 * S; }
 	const double Dot = FMath::Max(2.0, P.World->ViewPoint.Z * 0.008);
 	for (const FVector& M : A->Marks) Ring(P, M, Dot, A->bTight ? Warm : ::Good, 3 * S, false);
-	if (A->bOk)
+	if (A->bOk && Short.IsEmpty())
 	{
 		/* A short line beside the mouse says what a click does. */
 		float Hx = 0, Hy = 0;
@@ -310,14 +312,15 @@ void ARvHud::DrawRails(ARvPlayer& P, float S)
 		WriteText(RvOwn(Help), Pale, Tx + 10 * S, Ty + 6 * S, Font, S);
 		return;
 	}
-	if (!A->Where.IsZero()) Ring(P, A->Where, Dot * 1.6, Red, 3 * S, false);
+	if (!A->bOk && !A->Where.IsZero()) Ring(P, A->Where, Dot * 1.6, Red, 3 * S, false);
 	float Mx = 0, My = 0;
-	if (P.bTest || A->Problem.IsEmpty() || !GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
+	const FString No = RvOwn(A->bOk ? Short : A->Problem);
+	if (P.bTest || No.IsEmpty() || !GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
 	float Tw = 0, Th = 0;
-	GetTextSize(RvOwn(A->Problem), Tw, Th, Font, S);
+	GetTextSize(No, Tw, Th, Font, S);
 	const float Tx = FMath::Clamp(Mx + 22 * S, 0.f, Canvas->ClipX - Tw - 24 * S), Ty = My + 22 * S;
 	PaperBox(Tx, Ty, Tw + 20 * S, Th + 12 * S, 0, true);
-	WriteText(RvOwn(A->Problem), GRvInks.Bad, Tx + 10 * S, Ty + 6 * S, Font, S);
+	WriteText(No, GRvInks.Bad, Tx + 10 * S, Ty + 6 * S, Font, S);
 }
 
 /* -------------------------------------------------------- Pictures and the test */

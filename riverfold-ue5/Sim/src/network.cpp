@@ -17,14 +17,14 @@ namespace rv {
 
 const Rules &RulesOf(Kind kind, RoadKind road)
 {
-	static const Rules track{90, 0.028, 3.2, 0.55, 2.2, 20, 5.0, 6.5, 40, 80000, 1400000};
+	static const Rules track{90, 0.028, 3.2, 0.55, 2.2, 20, 5.0, 6.5, 40, 16000, 280000}; // 160 for a metre: a good railway earns its price back in 2 to 3 years. A bridge costs 17 times as much, so a line that follows the land is cheap.
 	static const std::array<Rules, size_t(RoadKind::COUNT)> roads = [] {
 		std::array<Rules, size_t(RoadKind::COUNT)> all{};
 		for (size_t i = 0; i < all.size(); i++) {
 			const RoadSpec &s = SpecOf(RoadKind(i));
 			const double side = s.half + s.side;
 			/* Slopes change more slowly where people drive fast. A bridge costs as much as it is wide. */
-			all[i] = {s.radius, s.grade, side + 1.5, 0.3, side, 16, 3.5, 5.5, s.kmh > 100 ? 40.0 : 12.0, 60000 + s.extra, std::llround(side * 10) * 900000 / 64};
+			all[i] = {s.radius, s.grade, side + 1.5, 0.3, side, 16, 3.5, 5.5, s.kmh > 100 ? 40.0 : 12.0, 18000 + s.extra, std::llround(side * 10) * 270000 / 64};
 		}
 		return all;
 	}();
@@ -56,12 +56,12 @@ const RoadSpec &SpecOf(RoadKind road)
 {
 	static const RoadSpec list[int(RoadKind::COUNT)] = {
 		{"Town street", 1, 1, 4.0, ROAD_HALF, PAVEMENT, 50, 14, 0.09, 0, true, KERB, false},
-		{"Country road", 1, 1, 3.5, 3.6, 1.2, 80, 30, 0.09, -4000, true, 0.02, false}, // Without pavements and lamps.
-		{"Avenue", 1880, 2, 3.5, 7.0, 3.0, 60, 25, 0.08, 24000, true, KERB, false},
-		{"Highway", 1935, 2, 3.75, 4.75, 1.5, 120, 200, 0.06, 45000, true, 0.02, false}, // With a hard shoulder of 1 m on each side.
-		{"Tram track", 1890, 1, 3.4, 3.4, 0.6, 70, 25, 0.08, 9000, false, 0.02, false}, // Two tracks on grass.
-		{"Footpath", 1, 1, 1.0, 1.1, 0.3, 5, 4, 0.16, -46000, false, 0.02, true},
-		{"Cycle path", 1880, 1, 1.5, 1.6, 0.4, 20, 9, 0.08, -36000, false, 0.02, true}, // Since the first bicycles with two equal wheels.
+		{"Country road", 1, 1, 3.5, 3.6, 1.2, 80, 30, 0.09, -1200, true, 0.02, false}, // Without pavements and lamps.
+		{"Avenue", 1880, 2, 3.5, 7.0, 3.0, 60, 25, 0.08, 7200, true, KERB, false},
+		{"Highway", 1935, 2, 3.75, 4.75, 1.5, 120, 200, 0.06, 13500, true, 0.02, false}, // With a hard shoulder of 1 m on each side.
+		{"Tram track", 1890, 1, 3.4, 3.4, 0.6, 70, 25, 0.08, 2700, false, 0.02, false}, // Two tracks on grass.
+		{"Footpath", 1, 1, 1.0, 1.1, 0.3, 5, 4, 0.16, -13800, false, 0.02, true},
+		{"Cycle path", 1880, 1, 1.5, 1.6, 0.4, 20, 9, 0.08, -10800, false, 0.02, true}, // Since the first bicycles with two equal wheels.
 	};
 	return list[road < RoadKind::COUNT ? int(road) : 0];
 }
@@ -69,7 +69,7 @@ const RoadSpec &SpecOf(RoadKind road)
 const RailSpec &OwnRail(Rail rail)
 {
 	/* The first trains for the last two come in the same year, see models.cpp. */
-	static const RailSpec list[int(Rail::COUNT)] = {{"Plain track", 1, 0, 1000, 0, false, Rail::Plain}, {"Electric track", 1895, 45000, 1500, 0, false, Rail::Electric}, {"Monorail", 1984, 260000, 2000, 0, true, Rail::Monorail}, {"Maglev", 2010, 700000, 3000, 0, true, Rail::Maglev}};
+	static const RailSpec list[int(Rail::COUNT)] = {{"Plain track", 1, 0, 1000, 0, false, Rail::Plain}, {"Electric track", 1895, 9000, 1500, 0, false, Rail::Electric}, {"Monorail", 1984, 52000, 2000, 0, true, Rail::Monorail}, {"Maglev", 2010, 140000, 3000, 0, true, Rail::Maglev}};
 	return list[int(rail)];
 }
 
@@ -206,9 +206,11 @@ void Network::Index(const Edge &edge, bool add)
 {
 	std::set<int> where;
 	for (Vec2 p : edge.line) where.insert(CellOf(p.y) * CELLS + CellOf(p.x));
+	if (this->cells.empty()) this->cells.resize(size_t(CELLS) * CELLS);
 	for (int cell : where) {
-		if (add) this->cells[cell].push_back(edge.id);
-		else std::erase(this->cells[cell], edge.id);
+		auto now = this->cells[size_t(cell)] ? std::make_shared<std::vector<uint32_t>>(*this->cells[size_t(cell)]) : std::make_shared<std::vector<uint32_t>>();
+		if (add) now->push_back(edge.id); else std::erase(*now, edge.id);
+		this->cells.Change(size_t(cell)) = now->empty() ? nullptr : std::move(now);
 	}
 }
 
@@ -216,27 +218,35 @@ void Network::Link(uint32_t node, uint32_t edge, bool add)
 {
 	auto now = std::make_shared<Node>(*this->nodes[node]);
 	if (add) now->edges.push_back(edge); else std::erase(now->edges, edge);
-	if (now->edges.empty()) this->nodes[node] = nullptr; else this->nodes[node] = now;
+	if (now->edges.empty()) this->nodes.Change(node) = nullptr; else this->nodes.Change(node) = now;
 }
 
 std::vector<uint32_t> Network::Near(double x0, double y0, double x1, double y1) const
 {
-	std::set<uint32_t> found;
+	std::vector<uint32_t> found;
+	if (this->cells.empty()) return found;
 	for (int y = CellOf(y0 - 2); y <= CellOf(y1 + 2); y++) {
 		for (int x = CellOf(x0 - 2); x <= CellOf(x1 + 2); x++) {
-			if (auto it = this->cells.find(y * CELLS + x); it != this->cells.end()) found.insert(it->second.begin(), it->second.end());
+			if (const auto &cell = this->cells[size_t(y * CELLS + x)]) found.insert(found.end(), cell->begin(), cell->end());
 		}
 	}
-	return {found.begin(), found.end()};
+	std::sort(found.begin(), found.end());
+	found.erase(std::unique(found.begin(), found.end()), found.end());
+	return found;
 }
 
 /** The nearest place on a row of points. */
 static Hit NearestOn(const std::vector<Vec2> &line, double spacing, Vec2 p)
 {
 	Hit best;
-	double square = 1e30;
+	/* No further away than the nearest of a few points. */
+	double square = 1e30, near = 1e30;
+	for (size_t i = 0; i < line.size(); i += 16) near = std::min(near, (p - line[i]).Dot(p - line[i]));
+	near = std::sqrt(near);
 	for (size_t i = 0; i + 1 < line.size(); i++) {
 		Vec2 d = line[i + 1] - line[i], to = p - line[i];
+		/* From far away the next pieces cannot be as near as that: their points are only so far apart. */
+		if (const double more = to.Length() - near; more > spacing * 4) { i += size_t(std::min(more / spacing - 3, 1e9)); continue; }
 		double t = Clamp01(to.Dot(d) / d.Dot(d));
 		Vec2 off = to - d * t;
 		if (off.Dot(off) < square) { square = off.Dot(off); best.s = (i + t) * spacing; }
@@ -282,6 +292,14 @@ Hit NearestOf(const Edge &e, Vec2 p, bool tunnels)
 	if (!tunnels && e.InTunnel(h.s)) h = NearestOpen(e, p);
 	h.edge = e.id;
 	return h;
+}
+
+bool CloserThan(const Edge &e, Vec2 p, double reach)
+{
+	/* No point of the line is more than 16 pieces away from one of these. */
+	const double far = reach + 17 * e.Spacing();
+	for (size_t i = 0; i < e.line.size(); i += 16) if (const Vec2 to = p - e.line[i]; to.Dot(to) < far * far) return NearestOf(e, p, false).distance < reach;
+	return false;
 }
 
 std::vector<Meet> Network::MeetsOf(uint32_t edge) const
@@ -393,7 +411,7 @@ void Network::RemoveEdge(uint32_t id)
 	this->Index(*e, false);
 	this->Link(e->a, id, false);
 	this->Link(e->b, id, false);
-	this->edges[id] = nullptr;
+	this->edges.Change(id) = nullptr;
 }
 
 void Network::Save(Saver &s) const
@@ -411,22 +429,24 @@ void Network::Save(Saver &s) const
 bool Network::Load(Loader &l)
 {
 	const uint64_t node_count = l.Short(), edge_count = l.Short();
-	if (!l.Good() || node_count == 0 || edge_count == 0 || node_count > 50000000 || edge_count > 50000000) return false;
-	this->nodes.assign(node_count, nullptr);
-	this->edges.assign(edge_count, nullptr);
+	if (!l.Good() || node_count == 0 || edge_count == 0 || node_count > 50000000 || edge_count > 50000000 || !l.Take(node_count + edge_count, sizeof(NodePtr))) return false;
+	this->nodes.clear(); this->nodes.resize(node_count);
+	this->edges.clear(); this->edges.resize(edge_count);
 	uint64_t id = 0;
 	for (uint64_t step; (step = l.Short()) != 0;) {
 		if ((id += step) >= node_count || step >= node_count) return false;
+		if (!l.Take(1, sizeof(Node) + 32)) return false;
 		auto n = std::make_shared<Node>();
 		l(*n);
 		n->id = uint32_t(id);
 		if (!l.Good() || n->edges.empty()) return false;
 		for (uint32_t e : n->edges) if (e >= edge_count) return false;
-		this->nodes[id] = n;
+		this->nodes.Change(id) = n;
 	}
 	id = 0;
 	for (uint64_t step; (step = l.Short()) != 0;) {
 		if ((id += step) >= edge_count || step >= edge_count) return false;
+		if (!l.Take(1, sizeof(Edge) + 32)) return false;
 		auto e = std::make_shared<Edge>();
 		l(*e);
 		e->id = uint32_t(id);
@@ -436,8 +456,9 @@ bool Network::Load(Loader &l)
 		if (e->kind >= Kind::COUNT || (e->kind != Kind::Canal && !e->locks.empty())) return false;
 		for (const Leaf &k : e->leaves) if (e->kind == Kind::Canal || !std::isfinite(k.s + k.half + k.room) || k.half < 1 || k.half > 1000 || k.s < 0 || k.s > e->Length()) return false;
 		for (size_t i = 0; i < e->locks.size(); i++) if (const Lock &k = e->locks[i]; !std::isfinite(k.s + k.a + k.b) || k.s < LOCK_LONG / 2 || k.s > e->Length() - LOCK_LONG / 2 || (i > 0 && (k.s < e->locks[i - 1].s + LOCK_LONG || k.a != e->locks[i - 1].b))) return false;
+		if (!l.Take(e->z.size(), sizeof(Vec2))) return false;
 		e->line = e->path.Points(int(e->z.size()));
-		this->edges[id] = e;
+		this->edges.Change(id) = e;
 		this->Index(*e, true);
 	}
 	for (const NodePtr &n : this->nodes) if (n) for (uint32_t e : n->edges) if (!this->edges[e] || (this->edges[e]->a != n->id && this->edges[e]->b != n->id)) return false;
@@ -566,14 +587,14 @@ std::shared_ptr<Network> Network::Without(const Network &before, const Network &
 		NodePtr old = i < before.nodes.size() ? before.nodes[i] : nullptr;
 		if (old == after.nodes[i]) continue;
 		if (this->nodes[i] != after.nodes[i]) return nullptr;
-		out->nodes[i] = old;
+		out->nodes.Change(i) = old;
 	}
 	for (size_t i = 1; i < after.edges.size(); i++) {
 		EdgePtr old = i < before.edges.size() ? before.edges[i] : nullptr;
 		if (old == after.edges[i]) continue;
 		if (this->edges[i] != after.edges[i]) return nullptr;
 		if (after.edges[i]) out->Index(*after.edges[i], false);
-		out->edges[i] = old;
+		out->edges.Change(i) = old;
 		if (old) out->Index(*old, true);
 	}
 	return out;

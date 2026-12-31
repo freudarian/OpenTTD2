@@ -368,7 +368,7 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 		if (std::abs(h.p.x - p.x) > round + houses + 12 || std::abs(h.p.y - p.y) > round + houses + 12) continue;
 		if (site.Distance(h.p.XY()) < houses + 8) return fail(h.p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way.");
 	}
-	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{round + houses + 60, round + houses + 60}, p + Vec2{round + houses + 60, round + houses + 60})) {
+	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near(p - Vec2{round + houses + LONGEST, round + houses + LONGEST}, p + Vec2{round + houses + LONGEST, round + houses + LONGEST})) {
 		if (site.Distance(b->p.XY()) < houses + std::max(b->width, b->depth) / 2 + 1) return fail(b->p.XY(), spec.siting == Siting::AwayFromHouses ? name + " must not stand next to houses." : "A house is in the way.");
 	}
 	for (uint32_t id : place.net.Near(p.x - round - 12, p.y - round - 12, p.x + round + 12, p.y + round + 12)) {
@@ -496,7 +496,7 @@ std::vector<Field> FieldsOf(const WorksSite &site, const Place &place)
 		for (Vec2 c : f.corner) { lo = {std::min(lo.x, c.x), std::min(lo.y, c.y)}; hi = {std::max(hi.x, c.x), std::max(hi.y, c.y)}; }
 		for (uint32_t id : place.net.Near(lo.x - 11, lo.y - 11, hi.x + 11, hi.y + 11)) { const Edge &e = *place.net.GetEdge(id); for (Vec2 q : e.line) if (inside(q, e.kind == Kind::Track ? 5 : RulesOf(e).side + 0.6)) { ok = false; break; } }
 		for (const House &h : place.houses) if (h.p.x > lo.x - 12 && h.p.x < hi.x + 12 && h.p.y > lo.y - 12 && h.p.y < hi.y + 12 && inside(h.p.XY(), 9)) { ok = false; break; }
-		if (ok && place.buildings) for (const BuildingPtr &b : place.buildings->Near(lo - Vec2{16, 16}, hi + Vec2{16, 16})) if (inside(b->p.XY(), std::max(b->width, b->depth) / 2 + 2)) { ok = false; break; }
+		if (ok && place.buildings) for (const BuildingPtr &b : place.buildings->Near(lo - Vec2{LONGEST, LONGEST}, hi + Vec2{LONGEST, LONGEST})) if (inside(b->p.XY(), std::max(b->width, b->depth) / 2 + 2)) { ok = false; break; }
 		for (Vec2 c : f.corner) ok &= OwnerOf(place.lands, c) == 0;
 		if (place.map) for (int k = 0; k < 9; k++) {
 			const double u = (k % 3) / 2.0, v = (k / 3) / 2.0;
@@ -587,7 +587,7 @@ std::vector<Stone> StonesIn(const Place &place, const std::vector<SitePtr> &site
 		bool free = OwnerOf(place.lands, q) == 0 && !MarkAt(place.map, place.lands, q, 15);
 		for (uint32_t id : place.net.Near(q.x - 20, q.y - 20, q.x + 20, q.y + 20)) { if (!free) break; const Edge &e = *place.net.GetEdge(id); if (const Hit h = NearestOf(e, q, false); h.distance < RulesOf(e).side + room && std::abs(e.Z(h.s) - z) < 8) free = false; }
 		for (const SitePtr &site : sites) { if (!free) break; if ((site->Middle() - q).Length() < 400 && site->Distance(q) < room + 3) free = false; }
-		if (free && place.buildings) for (const BuildingPtr &b : place.buildings->Near(q - Vec2{20, 20}, q + Vec2{20, 20})) if (b->Distance(q) < room + 2) { free = false; break; }
+		if (free && place.buildings) for (const BuildingPtr &b : place.buildings->Near(q - Vec2{LONGEST, LONGEST}, q + Vec2{LONGEST, LONGEST})) if (b->Distance(q) < room + 2) { free = false; break; }
 		if (free) for (const House &h : place.houses) if ((h.p.XY() - q).Length() < 12) { free = false; break; }
 		if (free) for (const Paved &c : PavedIn(place.layout, place.rails, place.streets, q - Vec2{10, 10}, q + Vec2{10, 10})) if ((c.p - q).Length() < c.radius + room) { free = false; break; }
 		if (free) out.push_back(s);

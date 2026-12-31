@@ -28,6 +28,19 @@ Stations tell the world what vehicles do (`Stations::heard`), and `World::TellTo
 - Advertising and statues change the ratings of stations directly (`Station::boost`, `statue`). With exclusive rights only one company gets new people and mail (`Stations::rights`).
 - `Refuses(town, company, "a new station", strictness)` is empty when the council agrees, otherwise the text for the player. `At(place, beyond)` tells which town decides.
 
+## Great works
+
+Once in some years a town plans a great work: a large park (from 800 people), a market hall (2,000), a theatre (5,000) or a stadium (10,000). Everything is in `great.cpp`, all numbers in the table `GREAT` there.
+
+1. A town with regular service that likes at least one company picks the largest kind that it has not yet, and keeps a plot beside a street (`PlanGreat`). One town in twelve looks for a sponsor at a time, at least two in the world. Nobody came for three years: the plot goes, and after three more years it plans something smaller.
+2. A company sends `BuildGreat{town}` and pays the first of five equal payments. The others go off by themselves, when the work is far enough. It is as far as its goods or its time, whichever is less.
+3. It asks for something raw and something from a factory, which fit the climate and have a maker within 12 km. Every company can bring them to a station in the town, for the usual payment, and the town goes on taking them afterwards (`TownData::takes`). The town brings a tenth itself each year, so it never stands still for ever.
+4. When it opens, many people come to see it (`VisitsOf`). The sponsor gets 100 points of opinion and free large adverts, and its name there never falls below good again by bad service. Pulling down houses and felling trees still cost it, and a bribe that is found out ends the friendship. The town grows twice as fast for one to three years.
+
+Two years without a payment: another company can take over with the same command. Companies of the computer let players go first for a year.
+
+For the picture: it is a `Building` with `great` set, in `World::Homes()` and found by a click like any other. The step of rvart/great.h is `int(great) - int(GreatStep::Fence)`, so -1 while the town looks for a sponsor and 5 when it is finished. `width`, `depth`, `turn`, `p` and `seed` are as for all buildings. While `great` is not Finished, `TownData::great` of the town `Building::town` has the rest: `Part(day)` within the step, `kind`, `need` and `got` of both cargos, and `patron`. Afterwards the company for the board is `Building::kept`, 0 or one that is gone: no board.
+
 ## For the picture
 
 - `World::Homes()` gives a copy of all buildings. Copies are cheap, and other threads can read them. Equal pointers in `Cells()` of two copies mean that the square of 128 m is the same.

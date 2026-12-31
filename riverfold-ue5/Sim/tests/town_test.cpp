@@ -2,6 +2,8 @@
 // town_test PART runs one part. The parts are in main().
 #include "common.h"
 #include "rv/save.h"
+#include "rv/scenic.h"
+#include "rv/woods.h"
 
 static bool SoundTowns(const World &w, std::string &why, bool dug = false);
 static void Sound(const World &w, const char *what)
@@ -41,16 +43,17 @@ static bool SoundTowns(const World &w, std::string &why, bool dug)
 			for (size_t k = 0; k < e.line.size(); k++) if (double d = b->Distance(e.line[k]); d < (e.kind == Kind::Road ? RulesOf(e).side : 2.2) && e.z[k] < b->p.z + 4) return bad("a house on a road", *b, d);
 		}
 		for (const SitePtr &s : *w.Money()->Sites()) if (s->Distance(p) < 1) return bad("a house in an industry", *b, s->id);
+		const bool shaped = b->great != GreatStep::Wished; // Only a plot so far: its ground is made level and its trees go when the work begins.
 		double door = w.land.Height(p.x + f.x * (b->depth / 2 + 0.6), p.y + f.y * (b->depth / 2 + 0.6)) - b->p.z;
-		if (!dug && door > 0.35) return bad("the door is below the ground", *b, door);
+		if (shaped && !dug && door > 0.35) return bad("the door is below the ground", *b, door);
 		for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
 			Vec2 q = p + l * (b->width / 2 * i) + f * (b->depth / 2 * j), in = p + l * ((b->width / 2 - 1) * i) + f * ((b->depth / 2 - 1) * j);
 			double z = w.land.Height(q.x, q.y), floor = w.land.Height(in.x, in.y); // A shared wall may have the higher ground of the neighbour.
-			if (!dug && z < b->p.z - b->base - 0.05) return bad("a corner floats", *b, z - b->p.z + b->base);
-			if (!dug && floor > b->p.z + 0.4) return bad("the ground comes into the house", *b, floor - b->p.z);
+			if (shaped && !dug && z < b->p.z - b->base - 0.05) return bad("a corner floats", *b, z - b->p.z + b->base);
+			if (shaped && !dug && floor > b->p.z + 0.4) return bad("the ground comes into the house", *b, floor - b->p.z);
 			if (!dug && w.land.Water(q.x, q.y, z) != Terrain::NO_WATER) return bad("a house in the water", *b, z);
 		}
-		if (w.Trees()->Count(p, 3) > 0) return bad("a tree in a house", *b, 0);
+		if (shaped && w.Trees()->Count(p, 3) > 0) return bad("a tree in a house", *b, 0);
 		if (b->touches != TouchesOf(all, *b)) return bad("the neighbours are wrong", *b, b->touches);
 	}
 	if (count != all.Count()) { why = "wrong number of buildings"; return false; }
@@ -328,6 +331,111 @@ static void TestCouncil()
 	Check(w.Do({1, TownCommand{RemoveTown{made.id}}}, Threads).ok && !w.Cities()->list.contains(made.id), "and a town can go");
 }
 
+/** A town asks for a great work, a company pays for it, the goods come, it opens. A copy half way goes the same way. */
+static void TestGreat()
+{
+	World w(Game(21, 8), Threads);
+	const TownData *t = nullptr;
+	for (auto &[id, o] : w.Cities()->list) if (!t || o.people > t->people) t = &o;
+	if (!t || t->people < GREAT[0].people) { Check(false, "there is a town that is large enough"); return; }
+	const uint32_t id = t->id;
+	const GreatWork &g = t->great;
+	w.Service()->Judge(id, 1, 500);
+	Check(!w.Do({1, TownCommand{BuildGreat{id}}}, Threads).ok, "a town that plans nothing needs no sponsor");
+	int years = 0;
+	for (; years < 6 && g.state != GreatWork::State::Wished; years++) Years(w, 1, {id});
+	Check(g.state == GreatWork::State::Wished, "a town with good service plans a great work", years);
+	if (g.state != GreatWork::State::Wished) return;
+	const GreatSpec &spec = GREAT[g.which];
+	const uint32_t building = g.building;
+	const Vec2 middle = g.Middle();
+	auto now = [&] { return w.Cities()->buildings.Find(building, middle); };
+	std::printf("  %s, %d people: a %s for %lld in five parts, %d of cargo %d and %d of cargo %d\n", t->name.c_str(), t->people, SpecOf(spec.kind).name, (long long)g.part / 100, g.need[0], int(g.kind[0]), g.need[1], int(g.kind[1]));
+	Check(now() && now()->great == GreatStep::Wished && LifeOf(*now(), w.Money()->clock.day).visits == 0, "its plot is marked, and nobody comes yet");
+	Check(!w.Do({1, Remove{int32_t(g.x), int32_t(g.y)}}, Threads).ok, "nobody takes the plot away");
+	Sound(w, "with the plot");
+
+	Check(w.Do({1, TownCommand{BuildGreat{id}}}, Threads).ok && g.patron == 1 && g.paid == 1 && now()->great == GreatStep::Fence, "the company is the sponsor");
+	Check(!w.Do({1, TownCommand{BuildGreat{id}}}, Threads).ok, "but only once");
+	Check((t->takes >> int(g.kind[0]) & 1), "the town takes the goods");
+	Sound(w, "with the fence");
+	Years(w, 1, {id});
+	Check(g.paid <= 2 && now()->great <= GreatStep::Ground, "without goods it hardly gets further", g.paid);
+	for (size_t k = 0; k < 2; k++) w.Service()->Got(id, 1, g.kind[k], g.need[k] / 2, w.Money()->clock.day);
+	Years(w, 1, {id});
+	Check(g.state == GreatWork::State::Building && g.paid >= 3 && g.paid < 5, "with half of the goods it is half way", g.paid);
+
+	std::string why;
+	const std::unique_ptr<World> copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+	Check(copy && copy->Digest() == w.Digest(), "it can be saved " + why);
+	if (!copy) return;
+	const int32_t speed = t->speed;
+	for (World *x : {&w, copy.get()}) {
+		for (size_t k = 0; k < 2; k++) x->Service()->Got(id, 1, x->Cities()->list.at(id).great.kind[k], 1000000, x->Money()->clock.day);
+		Years(*x, 1, {id});
+	}
+	Check(copy->Digest() == w.Digest(), "and the copy opens it on the same day");
+	Check(g.state == GreatWork::State::None && now() && now()->great == GreatStep::Finished, "it opens");
+	Check(LifeOf(*now(), w.Money()->clock.day).visits == spec.visits, "and people come to see it", spec.visits);
+	Check(t->speed > speed * 3 / 2, "the town grows faster", double(t->speed) / std::max(1, speed));
+	w.Service()->Judge(id, 1, -2000);
+	Check(t->OpinionOf(1) == 120, "the name of the sponsor stays good", t->OpinionOf(1));
+	Check(!w.Do({1, Remove{Mm(middle.x), Mm(middle.y)}}, Threads).ok, "and it stays");
+	w.Service()->Judge(id, 1, -50, true);
+	w.Service()->Judge(id, 1, -10);
+	Check(t->OpinionOf(1) == 70, "but not when the sponsor pulls down houses", t->OpinionOf(1));
+	Clear all;
+	all.buildings = true;
+	all.ax = Mm(middle.x - 200); all.ay = Mm(middle.y - 200); all.bx = Mm(middle.x + 200); all.by = Mm(middle.y + 200);
+	const ClearPlan clear = PlanClear(*w.Net(), *w.Around(), all);
+	Check(std::find(clear.buildings.begin(), clear.buildings.end(), building) == clear.buildings.end() && clear.skipped > 0, "clearing land leaves it out", clear.skipped);
+	Check(now()->kept == 1, "the board has the name of the sponsor");
+	w.Service()->Merged(1, 0);
+	Check(now()->kept == 0, "until it is gone");
+	Sound(w, "at the end");
+}
+
+/** What travellers see, and what they pay for it. */
+static void TestScenic()
+{
+	World w(Game(21, 8), Threads);
+	int32_t least = 1000, most = 0;
+	Vec2 plain{};
+	for (double y = -3000; y <= 3000; y += 300) for (double x = -3000; x <= 3000; x += 300) {
+		if (w.Here().Wet({x, y})) continue;
+		const int32_t view = ViewAt(w.land, w.Trees().get(), {x, y});
+		if (view < least) { least = view; plain = {x, y}; }
+		most = std::max(most, view);
+	}
+	Check(least >= 0 && least < 300 && most <= 1000 && most >= 700, "some places are plain and some are beautiful", most - least);
+	Woods woods = *w.Trees();
+	woods.Plant(plain, 100, TreeKind::Round, 100, [](Vec2) { return true; });
+	const int32_t young = ViewAt(w.land, &woods, plain);
+	woods.month += Woods::GROWN;
+	const int32_t old = ViewAt(w.land, &woods, plain);
+	Check(young < least + 100 && old >= young + 300, "trees that somebody plants count when they are grown", old - young);
+	const int about = woods.About(plain, 100), count = woods.Count(plain, 100, true);
+	Check(std::abs(about - count) * 5 < count, "and are counted about right", about - count);
+
+	Check(ScenicPay(499) == 0 && ScenicPay(600) == 75 && ScenicPay(700) == 150 && ScenicPay(900) == 300 && ScenicPay(1000) == 300, "the extra payment");
+	Packet p;
+	p.amount = 100; p.left = 0; p.looks = 30; p.seen = 30 * 900;
+	const int32_t to = 3000000;
+	Check(ScenicPay(p, to, 0) == 300, "a beautiful ride of 3 km", ScenicPay(p, to, 0));
+	Packet q = p;
+	q.seen = 0;
+	const int64_t with = w.Money()->Worth(p, Fleet::Trains, to, 0), without = w.Money()->Worth(q, Fleet::Trains, to, 0);
+	Check(without > 0 && with == without + without * 3 / 10, "pays 30% more", double(with) / double(without));
+	Check(ScenicPay(p, to * 3, 0) == 0, "after a long way by ship the view of the last part is not enough", ScenicPay(p, to * 3, 0));
+	Load both;
+	both.Add(p); both.Add(q);
+	Check(both.packets.size() == 1 && both.packets[0].seen == p.seen / 2 && both.packets[0].looks == 30, "who travels together shares the mean");
+	p.looks = 9; p.seen = 9000;
+	Check(ScenicPay(p, 900000, 0) == 0, "nothing for less than a kilometre");
+	p.looks = 30; p.seen = 30000; p.kind = Cargo::Coal;
+	Check(ScenicPay(p, to, 0) == 0, "coal has no eyes");
+}
+
 /** Wild building in and around a town that grows fast. */
 static void TestWild(uint32_t seed)
 {
@@ -360,7 +468,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xd7a84a6e62fbd7ab;
+	constexpr uint64_t EXPECTED = 0xa747cfa0ecd2c756;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);
@@ -459,7 +567,7 @@ static void TestTunnels()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

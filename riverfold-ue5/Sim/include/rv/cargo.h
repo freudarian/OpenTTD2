@@ -76,10 +76,11 @@ struct Packet {
 	int32_t x = 0, y = 0;    ///< ...and its place, in millimetres.
 	int64_t left = -1;       ///< The tick when it left the first station. -1: it still waits there.
 	std::vector<Credit> credits; ///< Shares of vehicles that carried it before. Not paid yet.
+	int32_t seen = 0, looks = 0; ///< Of people: how beautiful the way was, see scenic.h. A look is 100 m, and gives 0 to 1000.
 
 	int64_t Credited() const { int64_t sum = 0; for (const Credit &c : this->credits) sum += c.cents; return sum; }
 	bool SamePast(const Packet &o) const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.amount, s.from, s.to, s.goal, s.home, s.line, s.station, s.x, s.y, s.left, s.credits); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.amount, s.from, s.to, s.goal, s.home, s.line, s.station, s.x, s.y, s.left, s.credits); a.Since(12, s.seen); a.Since(12, s.looks); }
 };
 
 /** Takes a part of a packet. Amounts and credits together stay exactly the same. */
@@ -100,6 +101,8 @@ int64_t MulDiv(int64_t a, int64_t b, int64_t c);              ///< a * b / c, al
 int32_t Metres(int32_t x0, int32_t y0, int32_t x1, int32_t y1); ///< In a straight line, from millimetres.
 int64_t FairTicks(Cargo kind, int32_t metres);                ///< The longest time that still gives the full price.
 int32_t PriceShare(Cargo kind, int32_t metres, int64_t ticks); ///< What is left of the price, in thousandths.
+/** For how many metres is paid on a road: a short ride in a bus or a tram counts as a longer one. Not for trains and ships, or a line of 200 m would be the best one in the game. */
+int32_t StreetFare(Cargo kind, int32_t metres);
 /** What one unit earns, in cents. For the graph of prices too. @param index Rise of prices, in millionths. */
 int64_t UnitPay(Cargo kind, int32_t metres, int64_t ticks, int64_t index = 1000000);
 

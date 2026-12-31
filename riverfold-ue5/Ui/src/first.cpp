@@ -189,7 +189,19 @@ NextStep StepOf(const World &w, const Ask &me, const Hand *hand, const std::vect
 		if (halts.stations == 1) return Second(sort, hand, open);
 		if (sheds.empty()) return NoShed(sort, hand, open);
 	}
-	/* With a tool in the hand a click on the depot would only build something. Clicking on stops is a tool too. */
+	/* The tool for depots opens a depot that stands there, and goes away. */
+	if (!best && hand && hand->ask.window == Window::PlaceDepot && hand->ask.kind != 1) {
+		NextStep s = Told(At::Buy, sort == Sort::Ship ? "Your shipyard is ready. Click on it: there you buy ships." : "Your depot is ready. Click on it: there you buy vehicles.", sort == Sort::Ship ? "Shipyard" : "Depot");
+		s.at = sheds.back().p;
+		return s;
+	}
+	/* Its orders are there: the window of the orders has the button too. */
+	if (best && far == 3) if (const Ask *list = Open(open, Window::Orders); (hand && hand->ask.window == Window::AddOrders && hand->ask.about == best->id) || (!hand && list && list->about == best->id && list->kind == uint8_t(kind))) {
+		NextStep s = Told(At::Start, "Everything is ready. Click on Start.", "Start");
+		s.press = Runs;
+		return s;
+	}
+	/* With another tool in the hand a click on the depot would only build something. Clicking on stops is a tool too. */
 	if (hand && !(best && far < 3 && hand->ask.window == Window::AddOrders)) return Told(At::Free, "Put the tool away: a short press of the right mouse button, or Escape.", "Edit");
 	if (!best) return Buy(sort, sheds, open);
 
@@ -209,7 +221,7 @@ NextStep StepOf(const World &w, const Ask &me, const Hand *hand, const std::vect
 	} else {
 		/* It takes some minutes, and only the costs grow. So say that this is as it should be. */
 		if (best->trouble == Unit::Trouble::NoWay && best->told) return Told(At::Lost, "It finds no way from one stop to the other. Look for a gap between them.", "Warning");
-		return Told(At::Rides, "It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes.", IconOf(kind, *best));
+		return Told(At::Rides, "It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.", IconOf(kind, *best));
 	}
 	/* Its window was closed. */
 	NextStep s;

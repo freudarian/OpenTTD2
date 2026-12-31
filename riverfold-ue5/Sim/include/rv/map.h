@@ -71,8 +71,8 @@ struct MapChoices {
 	std::vector<TownWish> town_wishes;
 	std::vector<Site> site_wishes; ///< Places that must be there, unless they lie in the wrong element.
 	bool empty = false;            ///< Flat land without towns, water and industries, for builders.
-	static constexpr uint8_t RULES = 6;
-	uint8_t rules = RULES;         ///< How the land is made, so that older saved games find the same land. 1: the sea stays shallow far from the coast. 2: there are no landmarks. 3: no towns are put in snow or desert on purpose. 4: those in the snow only stand above the mean snow line.
+	static constexpr uint8_t RULES = 7;
+	uint8_t rules = RULES;         ///< How the land is made, so that older saved games find the same land. 1: the sea stays shallow far from the coast. 2: there are no landmarks. 3: no towns are put in snow or desert on purpose. 4: those in the snow only stand above the mean snow line. 5: west and east are changed. 6: flat worlds have no mines, few woods and spotted snow, and all coasts are equally smooth.
 
 	std::string Problem() const;   ///< Why these choices cannot be used, for the player. Empty if they can.
 	/** The picture is saved apart. */
@@ -163,7 +163,9 @@ public:
 	/** Makes a map. Gives nothing if progress stopped it. The choices must have no Problem(). */
 	static std::shared_ptr<const MapPlan> Make(const MapChoices &choices, const Parallel &parallel, const MapProgress &progress = {});
 
+	void Corners(int x, int y, double *out) const; ///< Exactly Height() at the corners of a square metre: (x, y), (x + 1, y), (x, y + 1) and (x + 1, y + 1). In half the time.
 	double Height(double x, double y) const;  ///< The land, anywhere. Beyond the map it goes on as scenery.
+	void Heights(int x0, int y0, int size, float *out) const; ///< A square of whole metres, row by row: exactly the same as Height, but quicker.
 	/** Height of the river, lake or sea here, or NO_WATER. */
 	double Water(double x, double y) const { return this->Water(x, y, this->Height(x, y)); }
 	double Water(double x, double y, double ground) const; ///< The same, where a player has changed the land.
@@ -189,6 +191,10 @@ public:
 
 	const MapChoices &Choices() const { return this->choices; }
 	Vec2 Half() const { return this->half; }  ///< The map runs from -half to half.
+	static constexpr double EDGE = 1000;      ///< So far beyond the map the heights still go on by themselves, in metres.
+	/** For the picture only: the height beyond the edge too, where the map has no land. In the map the same as Height. */
+	double Outland(double x, double y) const;
+	Vec2 Inland(Vec2 p) const;                ///< And a place in the map whose ground can lie there: for GroundAt. A place in the map stays the same.
 	const std::vector<River> &Rivers() const { return this->rivers; }
 	const std::vector<Lake> &Lakes() const { return this->lakes; }
 	const std::vector<TownPlace> &Towns() const { return this->towns; }
@@ -213,6 +219,7 @@ private:
 	struct Around { Vec2 at; int i, j; double u, v; };
 
 	double Land(double x, double y) const;
+	Vec2 Mirror(Vec2 p) const;
 	double LakeAt(double x, double y) const;
 	double Shaped(double x, double y, double z) const;
 	double Spline(const std::vector<float> &grid, double x, double y) const;

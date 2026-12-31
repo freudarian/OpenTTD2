@@ -1,8 +1,8 @@
 #!/bin/bash
-# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | checks [NAME] [game options] | together [game options] | first [game options] | film NAME
+# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | checks [NAME] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
-# The pictures of what a player can choose: the game reads them from its Content folder.
-mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Game/Content/Choices/ 2>/dev/null
+# The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
+mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
 UE=${UE:-/f/Engines/Unreal/UE_5.9/Engine}; P="$(cygpath -m "$PWD")/Game/Riverfold.uproject"
 # run SECONDS PROGRAM OPTIONS: starts a packaged game, waits, and tells how it ended. Git Bash shows only the lowest byte of the exit code (43 is 777003), so Windows itself is asked for the whole number.
 run() {
@@ -21,23 +21,38 @@ shots) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P"
 listen) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -RvSoundQuiet -RvSoundLog -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
 # The folder MP3 beside Riverfold.exe holds the player's own songs. It is set aside while the package is made, and put back: no song in it is ever removed or replaced. The same for the folder AddOns.
 package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/Windows/AddOns"; b="Packaged/AddOns-kept-$2"
+	# Never while that game runs: its files would go away under it.
+	if powershell.exe -NoProfile -Command "(Get-Process Riverfold* -ErrorAction SilentlyContinue).Path" | tr '\\' / | grep -qiF "/Packaged/$2/"; then echo "error: the game in Packaged/$2 is running. Close it first: nothing was packaged."; exit 1; fi
+	for x in MP3 AddOns; do [ -e "Packaged/$2/Windows/$x" ] && [ -e "Packaged/$x-kept-$2" ] && { echo "error: Packaged/$x-kept-$2 is still there from an earlier time. Put what is in it back into Packaged/$2/Windows/$x first: nothing was packaged."; exit 1; }; done
 	if [ -d "$m" ] && [ ! -e "$k" ]; then mv "$m" "$k"; fi
 	if [ -d "$a" ] && [ ! -e "$b" ]; then mv "$a" "$b"; fi
 	"$UE/Build/BatchFiles/RunUAT.bat" BuildCookRun -project="$P" -platform=Win64 -clientconfig=$2 -build -cook -stage -pak -package -archive -archivedirectory="$(cygpath -m "$PWD")/Packaged/$2" -nop4 -utf8output -unattended -installed -NoCompileUAT -WaitForUATMutex -UbtArgs=-WaitMutex 2>&1 | grep -E "error|Error:|BUILD|AutomationTool exiting|COMMAND time|warning C" | cut -c1-260
-	if [ -d "$k" ] && [ ! -e "$m" ] && [ -d "Packaged/$2/Windows" ]; then mv "$k" "$m"; fi
-	if [ -d "$b" ] && [ ! -e "$a" ] && [ -d "Packaged/$2/Windows" ]; then mv "$b" "$a"; fi
+	if [ -d "$k" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; mv -n "$k"/* "$m"/; rmdir "$k" 2>/dev/null || echo "Some files stay in $k: put them into $m by hand."; fi
+	if [ -d "$b" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; mv -n "$b"/* "$a"/; rmdir "$b" 2>/dev/null || echo "Some files stay in $b: put them into $a by hand."; fi
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; for x in alpine-valley toy-box; do [ -e "$a/$x" ] || cp -r "AddOns/$x" "$a/"; done; fi
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; [ -e "$m/Read me.txt" ] || cp Scripts/mp3-readme.txt "$m/Read me.txt"; fi ;;
 test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@"; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
 # What each part of the picture costs, in one run of about 11 minutes: Docs/near.md, "What costs what".
-costs) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-1200} bash Scripts/dev.sh test "$n" -RvCosts "$@" ;;
-# Only what could become cheaper, with a picture of each, all of it twice: about 15 minutes.
-cheap) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-1500} bash Scripts/dev.sh test "$n" -RvCosts=cheap "$@" ;;
+costs) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-2400} bash Scripts/dev.sh test "$n" -RvCosts "$@" ;;
+# Only what could become cheaper, with a picture of each, all of it twice: about half an hour. With -RvOnly=light+fine only these words, one minute for each.
+cheap) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-3600} bash Scripts/dev.sh test "$n" -RvCosts=cheap "$@" ;;
 # What a person would try after a new build, with the real mouse and keys: see RvChecks.cpp. Without a name all of them, and a second start for the changed key.
 checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; w="-windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960"
+	[ "$n" = tunnel ] && w="${w/-RvMap=5/-RvMap=7} -RvRelief=2" # A land where a town soon digs one.
 	one() { rm -f "$f/$1.txt"; run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe $w -RvTest=$1 "${@:2}"; cat "$f/$1.txt"; }
+	if [ "$n" = scenes ]; then
+		rm -f "$f"/SaveGames/scene*; mkdir -p "$f/SaveGames"
+		cmake -S Sim -B Sim/build > /dev/null && cmake --build Sim/build --config Release --parallel --target rv_scenes 2>&1 | grep -E "error|FAILED"
+		s=$(ls Sim/build/Release/rv_scenes.exe Sim/build/rv_scenes.exe Sim/build/rv_scenes 2>/dev/null | head -n 1); [ -n "$s" ] && "$s" "$f/SaveGames" | grep "FAIL" && echo "FAILED scenes: not all of them could be made"
+		one scenes -RvChecks=scenes "$@"; exit
+	fi
 	if [ "$n" = all ]; then one checks -RvChecks "$@"; else one checks -RvChecks=$n "$@"; fi
-	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac ;;
+	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac
+	[ "$n" = all ] && { bash Scripts/dev.sh checks tunnel "$@"; bash Scripts/dev.sh checks scenes "$@"; } ;;
+# A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
+newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
+	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"
+	cat "$f/newcomer.txt" ;;
 # Two programs beside each other play together, with the one mouse in turns: the parts host and guest of RvChecks.cpp. Only the host has the add-on Toy box. Don't touch the mouse meanwhile.
 together) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; mkdir -p "$f"; r=$(cygpath -m "$PWD")
 	rm -f "$f"/together-turn-*.txt "$f/togetherhost.txt" "$f/togetherguest.txt"; rm -rf "$f/guest-addons"; mkdir -p "$f/guest-addons"
@@ -45,11 +60,48 @@ together) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; mkdir -p 
 	run 1800 $e $w -WinX=0 -RvChecks=host -RvTest=togetherhost -RvFresh -RvUse=toy-box -RvAddOns=$r/AddOns "$@" &
 	run 1800 $e $w -WinX=1720 -RvChecks=guest -RvTest=togetherguest -RvAddOns=$r/$f/guest-addons "$@"
 	wait; cat "$f/togetherhost.txt" "$f/togetherguest.txt" ;;
+# The game joins the server without a picture on this computer: the part server of RvChecks.cpp. The server gets a folder and a password of its own, and stops when "stop" is typed at it: when the game asks for that, or when the game has ended.
+server) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; d="$f/server"; b=${SERVER_BUILD:-Packaged/Server}; mkdir -p "$f"
+	cmake -S Server -B "$b" > /dev/null && cmake --build "$b" --config Release --parallel 2>&1 | grep -E "error|FAILED"
+	s=$(ls "$b/Release/rv_server.exe" "$b/rv_server.exe" "$b/rv_server" 2>/dev/null | head -n 1); [ -n "$s" ] || { echo "FAILED server: rv_server was not built"; exit 1; }
+	rm -rf "$d"; rm -f "$f"/together-turn-*.txt "$f/server-over.txt" "$f/joinserver.txt"; mkdir -p "$d"
+	"$s" settings "$d" > /dev/null; sed -i 's/^World = .*/World = 7/; s/^Log = .*/Log = yes/; s/^From west to east = .*/From west to east = 4 km/; s/^From south to north = .*/From south to north = 4 km/' "$d/server.txt"
+	printf 'sesame\nsesame\n' | "$s" password game "$d" > /dev/null; echo 'tell {player} Welcome, {name}' > "$d/joins.txt"
+	(for i in $(seq 1200); do [ -e "$f/together-turn-6.txt" ] || [ -e "$f/server-over.txt" ] && break; sleep 1; done; echo stop) | "$s" "$d" > "$d/told.txt" 2>&1 &
+	for i in $(seq 120); do grep -q "Type help" "$d/told.txt" && break; sleep 1; done
+	if ! grep -q "Type help" "$d/told.txt"; then echo "FAILED server: it does not start"; elif [ -n "$SERVER_ONLY" ]; then $SERVER_ONLY; else
+		run 1200 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=1720 -ResY=1300 -ForceRes -nosound -unattended -RvKeys -RvMap=7 -RvSize=5 -RvRivals=0 -RvYear=1960 -RvChecks=server -RvTest=joinserver "$@"; fi
+	touch "$f/server-over.txt"; wait; cat "$f/joinserver.txt" 2>/dev/null
+	grep -q "hello server" "$d/log.txt" 2>/dev/null && echo "ok     server: it heard what the player wrote" || echo "FAILED server: it heard nothing from the player"
+	grep -q "The world is saved. Goodbye." "$d/told.txt" && echo "ok     server: it saved its world and stopped" || { echo "FAILED server: it did not stop well"; tail -n 5 "$d/told.txt"; } ;;
+# The long frame of a first start: the test flight as the very first start of a new package, and again right after it. Nothing may have started the package before. Shipping writes its files elsewhere. It deletes nothing of the graphics driver: that folder belongs to all games on the computer.
+firststart) b=${2:-Development}; shift; shift; p="Packaged/$b/Windows/Riverfold"; s="$p/Saved"; e="$p/Binaries/Win64/Riverfold.exe"
+	[ "$b" = Shipping ] && { s="$(cygpath -u "$LOCALAPPDATA")/Riverfold/Saved"; e="$p/Binaries/Win64/Riverfold-Win64-Shipping.exe"; }
+	new=$(ls -t "$p"/Content/Paks/* 2>/dev/null | head -n 1); [ -n "$new" ] || { echo "FAILED firststart: there is no package in $p"; exit 1; }
+	old=$(find "$s" -type f -newer "$new" 2>/dev/null | head -n 1); [ -n "$old" ] && { echo "FAILED firststart: this package was started before, see $old. Package again, and run this first."; exit 1; }
+	one() { rm -f "$s/Tests/$1.txt" "$s/slow.txt"; run 600 "$e" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvTest=$1 "${@:2}"
+		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "start: \|loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; }
+	one first-new "$@"; one first-again "$@" ;;
+# Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 40 minutes, with the real mouse.
+programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/Saved/Cooked/Windows/Riverfold/Metadata/PipelineCaches; o=Game/Build/Windows/PipelineCaches
+	ls "$k"/*.shk > /dev/null 2>&1 || { echo "FAILED programs: no .shk files in $k. Is NeedsShaderStableKeys in Game/Config/Windows/WindowsEngine.ini, and was the game packaged after that?"; exit 1; }
+	rm -rf "$w" "$d/Saved/CollectedPSOs"; rm -f "$d"/Saved/*.upipelinecache; mkdir -p "$w" "$o"; cp "$k"/*.shk "$w/"
+	x="-logPSO -dpcvars=r.PSOPrecache.Validation=2,r.ShaderPipelineCache.ExcludePrecachePSO=1"; [ -n "$ALL" ] && x="-logPSO"
+	SECONDS_MOST=600 bash Scripts/dev.sh test programs-flight $x | grep -i "fail"
+	run 1800 "$d/Binaries/Win64/Riverfold.exe" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=programs-lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 $x
+	bash Scripts/dev.sh checks all $x | grep "FAILED"
+	cp "$d"/Saved/CollectedPSOs/*.upipelinecache "$w/" 2>/dev/null || { echo "FAILED programs: nothing was recorded in $d/Saved/CollectedPSOs"; exit 1; }
+	n=Riverfold_PCD3D_SM6.spc; m=$(cygpath -m "$PWD/$w")
+	"$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -run=ShaderPipelineCacheTools expand "$m/*.upipelinecache" "$m/*.shk" "$m/$n" -unattended -nopause -nosplash > "$w/expand.log" 2>&1
+	[ -s "$w/$n" ] || { echo "FAILED programs: no list was made"; grep -E "Error|Warning" "$w/expand.log" | head -20; exit 1; }
+	cp "$w/$n" "$o/$n"; ls -l "$o/$n"; grep -iE "PSOs?\b" "$w/expand.log" | tail -n 8 | cut -c1-240; echo "Package again: then this list is in the game." ;;
 # Which materials the graphics card still has to make ready while somebody builds. Never add -clearPSODriverCache: the engine then empties a folder of the graphics driver, which very likely holds the files of all games on this computer. Only DefaultLightFunctionMaterial listed: good. Compare with -RvWarm.
 first) f=Packaged/Development/Windows/Riverfold/Saved
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 -dpcvars=r.PSOPrecache.Validation=2 "${@:2}"
 	grep -n -A 8 "PSO PRECACHING MISS" "$f/Logs/Riverfold.log" | grep -E "Material|VertexFactoryType|MeshPassName" | sed 's/^[0-9]*[-:]//; s/^\[[^]]*\]\[[^]]*\]//' | sort | uniq -c | sort -rn | head -40
 	grep -n "loading is done\|Waited for PSO\|long frame" "$f/Logs/Riverfold.log" | head -40 ;;
+# All checks of a version by themselves, without the mouse, with one short summary at the end: Packaged/version/summary.txt.
+version) shift; bash Scripts/version.sh "$@" ;;
 # Films camera flights and zooms and looks for squares that flash. The frames take 4 GB for a moment.
 film) n=$2; f=Packaged/Development/Windows/Riverfold/Saved/Film; timeout 400 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=1720 -ResY=720 -ForceRes -nosound -unattended -RvTest=$n -RvFilm -RenderOffscreen > /dev/null 2>&1; python Scripts/flash.py $f $n; rm -f $f/${n}_*.bmp ;;
 esac

@@ -7,6 +7,7 @@
 #include "Async/ParallelFor.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/StreamableManager.h"
 #include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
@@ -65,6 +66,11 @@ void URvEvening::Init()
 {
 	Super::Init();
 	const TCHAR* Line = FCommandLine::Get();
+	if (!FParse::Param(Line, TEXT("RvNoEarly")))
+	{
+		Reader = MakeShared<FStreamableManager>();
+		Early = Reader->RequestAsyncLoad(RvModelsToRead(), FStreamableDelegate());
+	}
 	bTest = FParse::Param(Line, TEXT("RvKeys")) || FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
 	rvui::GameLoop::Setup Setup;
 	Setup.version = ProgramName();
@@ -85,6 +91,7 @@ void URvEvening::Init()
 		if (C.to != online::Chat::To::Notice && C.from == Game->together.Player()) return;
 		Said.Add({FString(UTF8_TO_TCHAR((C.name.empty() ? C.text : C.name + ": " + C.text).c_str())), true, true});
 	};
+	Game->together.server_said = [this](const std::string& Text) { if (Answered.size() < 300) Answered.push_back(Text); };
 	Game->together.files = [this](const std::string&) { bFiles = true; };
 	PlayerFile = FPaths::ProjectSavedDir() / (bTest ? TEXT("Tests/player.dat") : TEXT("player.dat"));
 	if (TArray<uint8> Bytes; FFileHelper::LoadFileToArray(Bytes, *PlayerFile, FILEREAD_Silent))
@@ -114,6 +121,7 @@ void URvEvening::Shutdown()
 	if (Shot.IsValid()) UGameViewportClient::OnScreenshotCaptured().Remove(Shot);
 	KeepPlayer(true);
 	Leaving = nullptr;
+	Early.Reset(); Reader.Reset();
 	Game.reset(); // Waits until the last file is written.
 	RvEndMark("the world is gone");
 	RvEndBox();

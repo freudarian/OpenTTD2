@@ -64,7 +64,7 @@ enum class Window : uint16_t {
 
 /** What can be made see-through, and which names float above the land. */
 enum class Thing : uint8_t { Trees, Houses, Industries, Stations, Bridges, Wires, COUNT };
-enum class Wash : uint8_t { None, Speed, Slopes, Owners, Traffic, Served, COUNT }; ///< Colours on the land: see wash.h.
+enum class Wash : uint8_t { None, Speed, Slopes, Owners, Traffic, Served, Noise, Ships, Heights, Access, Scenic, COUNT }; ///< Colours on the land: see wash.h.
 enum class See : uint8_t { Solid, Glass, Hidden, COUNT };
 enum class Tag : uint8_t { Towns, Stations, Waypoints, Signs, Money, Loading, COUNT }; ///< Money: costs and income that rise. Loading: how full a vehicle is.
 
@@ -230,6 +230,7 @@ struct Act {
 	bool quiet = false;                    ///< A brush: do not tell when it is refused. The preview shows why.
 	std::optional<Look> look;
 	bool close = false;
+	Window put_away = Window::None;        ///< When all went well and this tool is in the hand, it goes away: its work is done.
 	rv::SafeFunction<std::string()> run;      ///< For playing together, which is not a command. Call it first, on the thread of the game. A text is what went wrong: tell it, and do nothing more.
 	std::optional<Keep> keep;              ///< After the commands.
 	std::optional<Shoot> shoot;

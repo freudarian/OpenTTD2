@@ -84,7 +84,7 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 | | Monorail | Maglev |
 |---|---|---|
 | From | 1984 | 2010 |
-| A metre costs more than plain track (800) | 2,600 | 7,000 |
+| A metre costs more than plain track (160) | 520 | 1,400 |
 | To keep, against plain track | 2 times | 3 times |
 | Expresses | Heron 260 km/h, Peregrine 320 (2003) | Moonbeam 430 km/h, Meteor 500 (2029) |
 | Fixed set of two coaches | Damselfly 220 km/h (1991) | Whisper 360 km/h (2014) |
@@ -118,3 +118,9 @@ An express on electric track, Larkspur with Swift coaches at 200 km/h, takes 442
 ## Changing the kind of a track
 
 `ChangeRail` refuses when trains stand in a depot there and could not come out again, and names them. When trains that cannot use the new track have orders there, it is done, and `Result::message` names them although `ok` is true: show it as a warning. `Plan::speed` and the information about a track use `TrackSpeed(rail, curve)`. At `NO_LIMIT` write nothing, because then only the train counts.
+
+## Why it is lost
+
+`WhyLost(world, train)` and `WhyLost(world, road vehicle)` in `lost.h` answer the question that a player asks when a vehicle finds no way: what is in the way, and where. It looks through the same roads or tracks again, but what the rules forbid (a signal for one direction, a closed track, another owner or kind of track, missing wires, a train that is too long, turning around, road works, a one-way road) is now only expensive. The way with the fewest of such places shows what is in the way, and the first of them is the place that the player sees. When nothing helps, it looks for the smallest gap between what the vehicle reaches and its goal, and tells the metres.
+
+It only reads the world and is not part of the rules of the game. It takes a few milliseconds in a large world, so the window of a vehicle asks it only while the vehicle is lost. "Where" in the window of the vehicle, and in the advice about lost vehicles, moves the camera to the place. That advice names the vehicle it speaks of, when there are several.

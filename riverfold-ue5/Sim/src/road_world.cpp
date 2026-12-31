@@ -34,8 +34,10 @@ Result World::Run(uint8_t player, const BuildRoads &c, const Parallel &parallel)
 	const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
 	const RoadPlan plan = PlanStreets(this->Here(), this->traffic->Map(), this->stations->Plan(), this->payer, d, around.get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
+	if (!plan.houses.empty()) if (r.message = this->Council(at, "demolishing"); !r.message.empty()) return r;
 	if (r.message = this->traffic->Danger(plan.streets); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
+	const int64_t cost = plan.cost - this->PullAll(player, plan.houses, r);
 	Past p;
 	const StreetsPtr before = this->traffic->Plan();
 	p.streets_before = before;
@@ -43,7 +45,8 @@ Result World::Run(uint8_t player, const BuildRoads &c, const Parallel &parallel)
 	this->SetNet(this->net, nullptr, {}, plan.streets);
 	r.end = {at.x, at.y, this->land.Height(at.x, at.y)};
 	r.id = plan.fresh;
-	this->Pay(plan.cost, p, r);
+	this->Pay(cost, p, r);
+	r.cost = plan.cost;
 	if (!plan.pads.empty()) {
 		FitLand(this->land, *this->net, {}, {}, parallel, p.land, plan.pads);
 		this->Bare(p, plan.pads, true);
@@ -54,6 +57,7 @@ Result World::Run(uint8_t player, const BuildRoads &c, const Parallel &parallel)
 	}
 	for (const LandChange &change : p.land) r.tiles.push_back(change.tile);
 	this->Remember(player, std::move(p));
+	if (!plan.houses.empty()) this->past[player].back().tied = true;
 	r.ok = true;
 	return r;
 }
@@ -72,14 +76,7 @@ Result World::Run(uint8_t player, const BuildRing &c, const Parallel &parallel)
 	if (town || !plan.houses.empty()) if (r.message = this->Council(at, plan.houses.empty() ? "road works" : "demolishing"); !r.message.empty()) return r;
 	if (r.message = this->traffic->Danger(plan); !r.message.empty()) return r;
 	if (r.message = this->CannotPay(plan.cost); !r.message.empty()) return r;
-	/* The houses go first, and all of it is one step for undo. */
-	int64_t cost = plan.cost;
-	for (const BuildingPtr &b : plan.houses) {
-		const Result pulled = this->PullDown(player, b);
-		if (b != plan.houses[0]) this->past[player].back().tied = true;
-		cost -= pulled.cost;
-		r.tiles.insert(r.tiles.end(), pulled.tiles.begin(), pulled.tiles.end());
-	}
+	const int64_t cost = plan.cost - this->PullAll(player, plan.houses, r);
 	Past p;
 	p.net_before = this->net;
 	p.net_after = plan.after;

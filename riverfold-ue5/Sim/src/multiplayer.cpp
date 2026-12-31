@@ -143,6 +143,7 @@ std::string TextOf(const Command &command)
 				[](const AskTown &) { return "asks a town for something"; },
 				[](const DrawDistrict &) { return "draws a district"; },
 				[](const ChangePlot &) { return "changes a plot"; },
+				[](const BuildGreat &) { return "pays for a great work"; },
 				[](const auto &) { return "changes something about a town"; },
 			}, c);
 		},

@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 UE=${UE:-/Users/Shared/Epic Games/UE_5.9/Engine}; P="$PWD/Game/Riverfold.uproject"
 [ "$1" = rules ] || [ -d "$UE" ] || { echo "Unreal Engine is not in $UE. Write UE=\"/its/place/Engine\" in front of this command."; exit 1; }
-mkdir -p Game/Content/Choices && cp Art/pictures/choices/*.png Game/Content/Choices/
+mkdir -p Game/Content/Choices && cp Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/
 game() { "$UE/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$P" -game "$@"; }
 case $1 in
 build) "$UE/Build/BatchFiles/Mac/Build.sh" RiverfoldEditor Mac Development -Project="$P" -WaitMutex ;;

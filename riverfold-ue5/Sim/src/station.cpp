@@ -1,4 +1,5 @@
 // Riverfold: stations: names, what is in reach, ratings, waiting cargo, loading and unloading.
+#include "rv/scenic.h"
 #include "rv/addon.h"
 #include "rv/airfield.h"
 #include "rv/station.h"
@@ -32,6 +33,7 @@ HouseLife LifeOf(const Building &b, int32_t day)
 {
 	if (b.empty || StepOf(b, day) != BuildStep::Finished) return {};
 	HouseLife life{b.Homes(), b.Jobs(), 0, 0};
+	if (b.great != GreatStep::None) { life.visits = VisitsOf(b.kind); return life; }
 	switch (LikeOf(b.kind)) {
 		case BuildingKind::Shop: life.shops = 5; break;
 		case BuildingKind::Inn: life.shops = 3; life.visits = 25; break;
@@ -209,6 +211,12 @@ Catchment WhoIsServed(const Layout &layout, uint32_t station, const Place &place
 	if (place.buildings) for (const BuildingPtr &b : place.buildings->Near({x0, y0}, {x1, y1})) if (count(b->p.XY(), LifeOf(*b, around.day))) out.buildings.push_back(b->id);
 	if (people) pull += 40 * int64_t(out.industries.size()) + 60 * int64_t(out.heads.size());
 	out.takes |= WhatTownTakes(pull, neighbours, shops);
+	if (neighbours > 0) {
+		uint64_t great = 0;
+		double nearest = 1e18;
+		for (const TownSpot &t : place.towns) if (const double d = (t.centre - mine[0]->line[0]).Length() - t.radius; d < nearest) { nearest = d; great = t.takes; }
+		out.takes |= great;
+	}
 	if (!out.heads.empty()) out.takes |= Bit(Cargo::People) | Bit(Cargo::Mail);
 	if (people && pull > 0) out.brings |= Bit(Cargo::People) | Bit(Cargo::Mail);
 	return out;
@@ -227,9 +235,11 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	}
 	for (auto &[id, b] : this->layout->berths) {
 		if (b.station == place_of || !Carries(b.kind, Cargo::People)) continue;
-		auto s = this->all.find(b.station);
-		double r = ReachOf(b);
-		if (s != this->all.end() && b.line[0].x > x0 - r - PLATFORM_MOST && b.line[0].x < x1 + r + PLATFORM_MOST && b.line[0].y > y0 - r - PLATFORM_MOST && b.line[0].y < y1 + r + PLATFORM_MOST) others.push_back({&s->second, &b});
+		const double r = ReachOf(b);
+		if (b.line[0].x > x0 - r - PLATFORM_MOST && b.line[0].x < x1 + r + PLATFORM_MOST &&
+		    b.line[0].y > y0 - r - PLATFORM_MOST && b.line[0].y < y1 + r + PLATFORM_MOST) {
+			if (auto s = this->all.find(b.station); s != this->all.end()) others.push_back({&s->second, &b});
+		}
 	}
 
 	station.industries.clear();
@@ -289,6 +299,7 @@ void Stations::Look(Station &station, Economy &economy, const Place &place)
 	station.homes = int32_t(homes / 100);
 	station.pull = int32_t(pull);
 	station.town_takes = WhatTownTakes(pull, neighbours, shops);
+	if (neighbours > 0) for (const TownSpot &t : place.towns) if (t.id == station.town) station.town_takes |= t.takes;
 	uint64_t accepts = station.town_takes;
 	if (!station.heads.empty()) accepts |= Bit(Cargo::People) | Bit(Cargo::Mail);
 	for (uint32_t id : station.industries) if (auto i = economy.industries.find(id); i != economy.industries.end() && i->second.state != WorkState::Building) for (Cargo kind : SlotsOf(i->second.kind).in) accepts |= Bit(kind);
@@ -480,6 +491,7 @@ void Stations::Rate(Station &s, Economy &economy)
 		int32_t waiting = s.waiting.Amount(kind);
 		if (waiting > 0) {
 			int64_t part = int64_t(110 - SpecOf(kind).waits) * (1000 - r.rating) * (waiting > 2 * std::max(r.in_month, 30) ? 3 : 1); // Of 5,000,000.
+			if (kind == Cargo::People && s.arrived >> int(Fleet::Ships) & 1) part /= DOCK_PATIENCE;
 			int32_t gone = std::min(Portion(waiting, part, 5000000, this->random), waiting);
 			for (Packet &p : s.waiting.Take(kind, gone).packets) economy.Lose(p);
 			r.gone += gone;
@@ -535,17 +547,22 @@ void Stations::Step(Economy &economy, const Place &place)
 		for (auto &[way, f] : this->flows) { f.month = int32_t((f.month * int64_t(3) + std::min(f.now, 1000000) * int64_t(100)) / 4); f.now = 0; }
 		std::erase_if(this->flows, [&](auto &f) { return f.second.month < 25 || !this->all.contains(f.first.from) || !this->all.contains(f.first.to); });
 	}
-	std::vector<uint32_t> wanted;
-	for (int c = 0; c < CargosEnd(); c++) {
-		if (!(this->real >> c & 1)) continue;
-		uint64_t carried = 0;
-		for (auto &[id, l] : this->lines) carried |= l.carries;
-		if (!(carried >> c & 1)) continue;
-		/* Two goals of each kind. */
+	/* Every kind of cargo uses the same two destinations this tick. */
+	uint64_t carried = 0;
+	if (this->real && !this->all.empty()) for (const auto &[id, line] : this->lines) carried |= line.carries;
+	if (const uint64_t active = carried & this->real) {
 		auto s = this->all.lower_bound(this->next_way);
-		for (int n = 0; n < 2 && !this->all.empty(); n++) { if (s == this->all.end() || s->second.part_of) s = this->all.begin(); wanted.push_back(s->first * 64 + c); ++s; }
+		uint32_t goals[2];
+		for (uint32_t &goal : goals) {
+			if (s == this->all.end() || s->second.part_of) s = this->all.begin();
+			goal = s->first;
+			++s;
+		}
+		for (int c = 0, end = CargosEnd(); c < end; c++) if (active >> c & 1) {
+			for (uint32_t goal : goals) this->FindWays(goal * 64 + c);
+			this->next_way = goals[1] + 1;
+		}
 	}
-	for (uint32_t key : wanted) { this->FindWays(key); this->next_way = key / 64 + 1; }
 
 	for (auto &[id, s] : this->all) {
 		if ((tick + id * 37) % WORK_TICKS == 0) {
@@ -622,6 +639,8 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 	c.windows = train_length > platform + 5 ? (train_length + platform - 1) / platform : 1;
 	if (c.windows > 1) c.why = "The platform is too short, so the train is handled in " + std::to_string(c.windows) + " parts.";
 	c.phase = Caller::Phase::Unloading;
+	for (Hold &h : holds) for (Packet &p : h.load.packets) if (p.kind == Cargo::People) { p.seen += c.seen; p.looks += c.looks; }
+	c.seen = c.looks = 0;
 	if (std::all_of(holds.begin(), holds.end(), [&](const Hold &h) { return h.kind == c.refit; })) c.refit = NOTHING; // It is right already.
 
 	Station::Here here;
@@ -716,6 +735,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 			const Packet before = part;
 			Paid paid = economy.Deliver(drop, part);
 			c.total += paid.total; c.earned += paid.vehicle;
+			if (before.kind == Cargo::People) c.view = ScenicPay(before, s.x, s.y);
 			if (paid.town > 0) this->heard.push_back({Heard::Type::Got, s.town, s.id, c.company, before.kind, paid.town});
 			if (paid.amount > 0 && before.station != s.id) this->flows[{before.station, s.id, before.kind}].now += paid.amount;
 			if (paid.amount > 0 && before.goal && !before.home && before.kind == Cargo::People) s.back[PlaceOf(before.station)] += paid.amount;
@@ -726,7 +746,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 		} else {
 			/* For the next vehicle, with a share for this one. */
 			if (part.station != s.id) this->flows[{part.station, s.id, part.kind}].now += part.amount;
-			int64_t share = economy.Transfer(c.company, s.x, s.y, part);
+			int64_t share = economy.Transfer(c.company, c.fleet, s.x, s.y, part);
 			c.total += share; c.earned += share;
 			part.line = c.line;
 			Station &to = this->NextFor(s, c, part); // Perhaps at the platform of another company.

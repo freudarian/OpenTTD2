@@ -18,6 +18,7 @@ constexpr int LEAVE_TICKS = 200;          ///< The time of leaving is kept to 10
 constexpr int LATE_SLOW = 600;            ///< Of the price is lost for each time the fair duration, in thousandths, while less than half of it too late...
 constexpr int LATE_FAST = 1200;           ///< ...and after that. So the first delay hurts little, and a long one much.
 constexpr int LATE_LEAST = 120;           ///< It never becomes less than this, in thousandths.
+constexpr int SHORT_RIDE = 800;           ///< Metres. People in buses and trams pay for twice the metres, up to this, or no line in a town would ever earn its price. 0: they pay only for the metres.
 
 /* Industries. */
 constexpr int LAND_FOR_ONE = 4;           ///< Square kilometres for each industry at the normal number. 256 on the largest map, about 2 km apart.
@@ -54,6 +55,7 @@ constexpr int TREES_BACK = 40;            ///< One in so many of the missing tre
 /* Companies. */
 constexpr int64_t PAYMENTS = 133;         ///< Per cent of the prices in the list of cargo: how fast money comes in, for every game. See Docs/balance.md.
 constexpr int64_t SHIP_PRICES = 200;      ///< Per cent of the prices in the lists of ships and docks. Those of add-ons stay as they are.
+constexpr int64_t FERRY_PRICES = 100;     ///< The same for ferries. They carry far less money than a tanker.
 constexpr int64_t LOAN_STEP = 25000000;   ///< 250,000.
 constexpr int DEBT_EXTRA = 400;           ///< Extra interest on debt, in hundredths of a per cent.
 constexpr int WARN_DEBT[3] = {3, 6, 9};   ///< Months in debt until each warning.
@@ -78,10 +80,12 @@ constexpr int RECESSION_LEAST = 6, RECESSION_MORE = 13; ///< 6 to 18 months.
 constexpr int RECESSION_WORK = 500;       ///< Thousandths that are still made.
 
 /* Subsidies. */
-constexpr int OFFER_MONTHS = 5;           ///< A new offer about twice in a year.
+constexpr int OFFER_MONTHS = 5;           ///< A new offer about twice in a year. The first one comes at once.
 constexpr int OFFERS = 6;                 ///< At most so many open at once: a list that can be read.
 constexpr int OFFER_DAYS = 365;
-constexpr int OFFER_NEAR = 2500, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
+constexpr int OFFER_SHOPS = 1500;         ///< People in a town whose shops ask for goods.
+constexpr int OFFER_PEOPLE = 500;         ///< People in a town, before many of them want to go somewhere.
+constexpr int OFFER_NEAR = 1000, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
 
 /* Stations. */
 constexpr double STATION_SLOPE = 0.03;    ///< The land may rise so much. Joris's wish.
@@ -94,7 +98,7 @@ constexpr double JOIN_NEAR = 70;          ///< Metres to a station that takes a 
 constexpr double STATION_NEAR = 120;     ///< So far from its nearest part the place of a station may lie. Trips are paid from there.
 constexpr double STATION_SPREAD = 900;    ///< Largest distance between two parts: two long platforms in a row.
 constexpr double REACH_RAIL = 420, REACH_BUS = 170, REACH_TRUCK = 200; ///< Walking distance: five minutes to a train, two to a bus.
-constexpr int64_t PLATFORM_PRICE = 45000; ///< For each square metre: 100 m of 4 m wide costs 180,000.
+constexpr int64_t PLATFORM_PRICE = 22500; ///< For each square metre: 100 m of 4 m wide costs 90,000.
 constexpr int64_t STOP_PRICE = 4000000;   ///< 40,000 for one side of a street.
 
 /* Ratings, in thousandths. Together 1,000 without a statue. */
@@ -107,6 +111,7 @@ constexpr int RATE_FEW = 150;             ///< Little cargo waits: at most what 
 constexpr int RATE_STATUE = 80;
 constexpr int RATE_STEP = 12;             ///< Change in each 100 ticks: from nothing to good in about nine months, so one missed train is no disaster.
 constexpr int RATE_START = 550;
+constexpr int DOCK_PATIENCE = 8;          ///< People at a dock go home so many times less often: they know when the ferry sails, and that no other one comes.
 constexpr int GONE_TICKS = 365 * DAY_TICKS; ///< Without any vehicle for a year, and without a line that brings one, a kind is not collected any more.
 
 /* People. */
@@ -127,9 +132,9 @@ constexpr double TOUCH = 3.7;             ///< Middles of two tracks closer than
 constexpr double OVER = 4.5;              ///< Metres of height between two tracks that do not touch.
 constexpr double SIGNAL_GAP = 2;          ///< A train stops so far in front of a signal or the end of the track.
 constexpr double SIGNAL_SPACE = 250;      ///< Between signals in a row, when nothing else is asked: a bit longer than a long early train.
-constexpr int64_t SIGNAL_PRICE = 1500000; ///< 15,000: one for each 250 m makes a track 7% more expensive.
-constexpr int64_t DEPOT_PRICE = 18000000; ///< 180,000: a third of the first train.
-constexpr int64_t WAYPOINT_PRICE = 2500000;
+constexpr int64_t SIGNAL_PRICE = 300000; ///< 3,000: one for each 250 m makes a track 7% more expensive.
+constexpr int64_t DEPOT_PRICE = 9000000; ///< 90,000: a sixth of the first train.
+constexpr int64_t WAYPOINT_PRICE = 500000;
 constexpr double SHED = 25, SHED_HALF = 4.2; ///< Length of a depot building, and half its width for one track. Tracks of depots beside each other lie 6.5 m apart, see Art/TRACKSIDE.md.
 
 /* Trains. A day is 2.5 seconds, so trains get going faster than real ones, but hills are as hard as they are. */
@@ -159,14 +164,15 @@ constexpr double DEPOT_DETOUR = 4000;     ///< Metres to a depot that a train go
 constexpr int STATUS_TICKS = 100;         ///< Five seconds without a way, before the window of the train says so.
 constexpr int STUCK_TICKS = 1200;         ///< A minute at a red signal, before a train may turn around by itself.
 constexpr int JAM_TICKS = 200;            ///< Trains that wait for each other are looked for each 10 seconds.
-constexpr int64_t DOOR_PRICE = 2500000;   ///< A second entrance: 25,000, about a fifth of a small platform.
-constexpr int64_t DOOR_METRE = 90000;     ///< And 900 for each metre of the bridge or tunnel to it.
+constexpr int64_t DOOR_PRICE = 1250000;   ///< A second entrance: 12,500, about a fifth of a small platform.
+constexpr int64_t DOOR_METRE = 45000;     ///< And 450 for each metre of the bridge or tunnel to it.
 constexpr double DOOR_FAR = 90;           ///< The longest way under or over the tracks: twelve tracks with their platforms.
 constexpr int64_t ROOF_PRICE = 2500000;   ///< A landing on a roof: 25,000. Less than a small field for helicopters, because there is no ground to level.
 constexpr double ROOF_TOP = 11;           ///< Metres from the floor of a headquarters to the landing. Its part in the world is 10 m high.
 constexpr double ROOF_HALF = 9;           ///< Half the side of that landing. The house itself is 26 m wide.
 constexpr int GUEST_FEE = 60;             ///< Per cent of its running costs that a train pays each day on the track of another company. Clearly cheaper than own track, and worth it for the owner of a quiet line.
 constexpr int STOP_GUESS = 15;            ///< Seconds at a platform, for telling when a way will be free.
+constexpr int OFFER_RAIL = 2000, OFFER_RAIL_FAR = 5000; ///< Metres. Works at such a distance go first: a railway is worth its price there.
 constexpr int OFFER_CHANCE = 50;          ///< Per cent of the new models that a maker offers to one company first.
 constexpr int OFFER_STANDS = 60;          ///< Days to answer: two and a half minutes.
 constexpr int SHARE_TICKS = 20;           ///< Vehicles that share what comes in take turns of a second.
@@ -190,7 +196,7 @@ constexpr double END_ROOM = 7;            ///< Metres at the end of a road where
 constexpr double GATE_ROOM = 5;           ///< Metres from the middle of a track to the line where vehicles wait.
 constexpr double YARD_WIDE = 18, YARD_DEEP = 16; ///< Ground of a road depot, along the road and away from it.
 constexpr double YARD_CLEAR = 13;         ///< Metres of road without a crossing on both sides of its gate, so that a long bus gets in.
-constexpr int64_t YARD_PRICE = 7000000;   ///< 70,000: less than half of a depot for trains, because everything is smaller.
+constexpr int64_t YARD_PRICE = 7000000;   ///< 70,000: less than a depot for trains, because everything is smaller.
 constexpr int64_t POINT_PRICE = 1000000;
 constexpr int64_t LIGHTS_PRICE = 2500000; ///< 25,000 for a crossing.
 constexpr double RING_SMALLEST = 16, RING_LARGEST = 40; ///< Radius of a roundabout, to the middle of the road. A bus of 18 m needs the smallest one.
@@ -263,7 +269,7 @@ constexpr double LEAF_SHALLOW = 1.7;      ///< Metres of water where the smalles
 constexpr double LEAF_BARRIER = 4;        ///< Road vehicles wait behind barriers so far before it.
 constexpr double LEAF_STOP = 10;          ///< A ship that waits lies so far before the bridge.
 constexpr double LEAF_DOCK = 110;         ///< Metres to a dock or shipyard: the longest ship that passes can lie between them and wait.
-constexpr int64_t LEAF_PRICE = 12000000, LEAF_METRE = 400000; ///< 120,000 for the machines, and 4,000 for each metre that opens: about as much as a ramp up to 8 m, but without the room for it.
+constexpr int64_t LEAF_PRICE = 3600000, LEAF_METRE = 120000; ///< 36,000 for the machines, and 1,200 for each metre that opens: about as much as a ramp up to 8 m, but without the room for it.
 constexpr int KEEL_ROOM = 5, MAST_ROOM = 5; ///< Decimetres between a ship and the ground, and between it and a bridge.
 constexpr int32_t SHALLOWEST = 16;         ///< Decimetres: less is no place for a dock, a shipyard or a buoy. The smallest boat needs that.
 constexpr double DOCK_FAR = 110;          ///< Metres that a deck may reach out to deep water. Longer ones exist, but the shore is long enough to find a better place.
@@ -271,13 +277,18 @@ constexpr double DOCK_HILL = 7;           ///< Metres that the land behind it ma
 constexpr double DOCK_TOP = 1.8;          ///< Its deck above the water: waves stay below it.
 constexpr double MOOR_ASIDE = 32;         ///< Metres beside the quay from where a ship moves sideways to it.
 constexpr double MOOR_TURN = 20;          ///< Long ships turn before they come closer: this much more than half their length from the quay, so that they don't touch their neighbours.
-constexpr int64_t SHIPYARD_PRICE = 16000000; ///< 160,000: about as much as a depot for trains with its track.
+constexpr int64_t SHIPYARD_PRICE = 16000000; ///< 160,000: more than a depot for trains, and it needs no track.
 constexpr int64_t BUOY_PRICE = 500000;    ///< 5,000.
 constexpr double SHIP_EASE = 0.3, SHIP_PULL = 0.22; ///< Metres in a second, for each second: braking and speeding up. Real ships need longer, but a year lasts only 15 minutes.
 constexpr double SHIP_TURN = 0.08;        ///< Radians in a second on the spot: half a turn in a harbour takes 40 seconds.
 constexpr double SIDE_SPEED = 2.4;        ///< Metres in a second, sideways to the quay with tugs.
 constexpr double SHIP_LEAN = 0.3;         ///< Of its speed, to the side of its way.
 constexpr double SHIP_RESERVE = 380;      ///< Metres before a dock where it asks for a place: enough to stop.
+constexpr double SHIP_OUTSIDE = 1200, SHIP_APART = 100; ///< Metres before a dock where it anchors when many wait there already, and so much further back for each one that stays outside too.
+constexpr int SHIP_CROWD = 2;             ///< Ships that wait near a dock, besides one for each 80 m of quay.
+constexpr double SHIP_CLOSER = 500;       ///< Metres: from further away it comes closer when its turn is near.
+constexpr double SHIP_NEXT = 130;         ///< Metres from a dock: so far away the next ship may set off for a place that another one is just leaving.
+constexpr double SHIP_BESIDE = 40;        ///< Metres between two pieces of a quay, so that ships come and go there at the same time.
 constexpr double SHIP_GAP = 4, SHIP_PASS = 12; ///< Metres between ships at rest, and between ships that sail.
 constexpr int SHIP_LOOK = 10;             ///< Ticks between two looks around.
 constexpr double SHIP_AHEAD = 48;         ///< Seconds that it looks ahead: the time to stop from full speed.
@@ -367,6 +378,10 @@ constexpr int SERVE_LEAST = 80, SERVE_MOST = 180; ///< Ticks in which they come,
 constexpr int SERVE_LENGTH = 500;         ///< Decimetres: from this length on it takes the most.
 constexpr int SERVE_STAY = 40;            ///< And two seconds between, when there is nothing to load.
 constexpr double START_WAIT = 25;         ///< When somebody waits so long to start, the landings leave a gap.
+constexpr double LAND_GAP = 17;            ///< Seconds between who rolls off the runway and the next one that lands.
+constexpr double LAND_LATE = 10;           ///< Seconds after the runway is ready. Who would land later than that looks for a better moment on its circle.
+constexpr double BEHIND_START = 60;        ///< Metres between the tail of who rolls away and who goes on to the runway behind it.
+constexpr int START_ROW = 4;               ///< So many, and one more for each runway, may be on their way to it. The others wait at their stands.
 constexpr double HOVER = 40;              ///< Height above the ground where a helicopter stops flying and goes straight down,
 constexpr double RIG_PAD_OUT = 43.5;      ///< Metres from the middle of the deck to the landing for helicopters.
 constexpr double RIG_PAD = 6;             ///< The landing for helicopters above the deck of an oil rig, away from the waves and the flame.

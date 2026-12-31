@@ -282,6 +282,7 @@ private:
 	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep = nullptr, const std::vector<WallRow> *rows = nullptr, WallPlan *walls = nullptr);
 	Result TakeBack(uint8_t player);
 	Result PullDown(uint8_t player, BuildingPtr building);
+	int64_t PullAll(uint8_t player, const std::vector<BuildingPtr> &houses, Result &r); ///< @return What it costs.
 	Result Run(uint8_t player, const NewBridge &c, const Parallel &parallel);
 	Result Run(uint8_t player, const ChangeRail &c, const Parallel &parallel);
 	Result Run(uint8_t player, const ChangeRoad &c, const Parallel &parallel); ///< See roadwork.cpp.
@@ -296,6 +297,9 @@ private:
 	std::vector<std::pair<Vec2, double>> QuaysNear(Vec2 p, double reach) const;
 	Result Run(uint8_t player, const PutBuilding &c);
 	Result Run(uint8_t player, const ChangePlot &c);
+	Result Run(uint8_t player, const BuildGreat &c);
+	void MonthOfGreat(TownData &t);
+	void StepOfGreat(TownData &t, GreatStep step);
 	Result Run(uint8_t player, const RenameTown &c);
 	Result Run(uint8_t player, const GrowTown &c);
 	Result Run(uint8_t player, const RemoveTown &c);
@@ -346,7 +350,7 @@ private:
 	int64_t BearsLoan(const Rival &r) const;
 	void GiveUp(Rival &r, int32_t days);
 	double CatchAt(const Rival &r, Vec2 p) const;
-	bool FindIdea(Rival &r, std::vector<RivalIdea> *all = nullptr); ///< All: puts down everything that it could build, and chooses nothing.
+	bool FindIdea(Rival &r, std::vector<RivalIdea> *all = nullptr); ///< False with a part: not ready, go on in the next step. All: puts down everything that it could build, and chooses nothing.
 	std::vector<Vec2> StopsIn(const Rival &r, const TownData &t, Vec2 other, double least, double farthest) const;
 	bool BesideWorks(const Rival &r, const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const;
 	bool GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) const;
@@ -354,6 +358,9 @@ private:
 	bool MiddleOfParty(const Party &p, Vec2 &out) const;
 	bool FirstEnd(Rival &r, double &z, double &slope);
 	double HardWay(Vec2 a, Vec2 b) const;
+	struct KnownWay { double metres = 0; uint32_t change = 0; std::vector<int32_t> tiles; };
+	mutable std::shared_ptr<const Footprints> footprints;    ///< For LookAround. Not saved.
+	mutable std::map<std::array<double, 4>, KnownWay> hard_ways; ///< What HardWay found out, until the land there changes. Not saved: the answer is always the same.
 	double RailUnits(const Rival &r, const RivalLine &l) const;
 	int64_t RailWorth(const Rival &r, const RivalLine &l) const; ///< The highest price that is wise for it.
 	bool PlatformAt(const Rival &r, const Party &party, Vec2 &way, uint32_t turn, bool first, Vec2 &out, double &z, double &slope) const;
@@ -365,12 +372,14 @@ private:
 	std::array<ChangeRoad, 2> RailsFor(const RivalLine &line) const;
 	bool PassingLoop(const Rival &r, RivalLine &line);
 	uint32_t RigStop(const Party &party) const;
-	bool DockAt(const Rival &r, const Party &party, uint32_t turn, Vec2 &at, Vec2 &out, int32_t &depth) const;
+	std::pair<const RivalLine *, int> OwnDock(const Rival &r, const Party &party) const; ///< A line of its own with room at its dock there, and which end that is.
+	bool DockAt(const Rival &r, const Party &party, uint32_t turn, uint32_t &place, Vec2 &at, Vec2 &out, int32_t &depth) const;
 	bool FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t size, Vec2 &at, Vec2 &way) const;
 	int ShipFor(Cargo cargo, int32_t depth, Vec2 a, Vec2 b) const;
 	bool SuitShip(RivalLine &line) const; ///< The best ship, its income and how many, for docks that have their places. False: none that earns its price.
 	Result YardFor(const Rival &r, const RivalLine &line, uint32_t turn, Vec2 &at, bool look = false);
-	Draft SpurDraft(Vec2 a, Vec2 way) const;
+	Draft SpurDraft(const Network &net, Vec2 a, Vec2 way) const;
+	std::vector<Vec2> LooseTrack(uint8_t company) const;
 	bool Prepare(Rival &r);
 	std::vector<RoadSpot> SpotsOnRoad(const Rival &r, Vec2 p, double least, double most, bool shed, const Industry *works) const;
 	Result NearRoad(const Rival &r, Vec2 p, double least, double most, uint32_t turn, bool shed, Vec2 &at);
@@ -420,6 +429,8 @@ private:
 	void SiteChanged(const Party &party) override;
 	void Claims(const Party &party, Cargo kind, std::vector<Claim> &out) const override;
 	void Arrive(uint32_t station, Packet packet) override;
+	std::vector<Cargo> Lacks(uint32_t town) const override;
+	Want Draws(uint32_t town) const override;
 	void Merged(uint8_t from, uint8_t to) override;
 	void Closed(uint8_t company) override;
 	uint8_t payer = 1;                                   ///< The company of the command that is running.

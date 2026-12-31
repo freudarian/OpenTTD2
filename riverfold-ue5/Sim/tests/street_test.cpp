@@ -356,6 +356,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			const int32_t dx = int32_t(r.Below(12000)) - 6000;
 			const int32_t dy = int32_t(r.Below(12000)) - 6000;
 			d.x = Mm(p.x) + dx; d.y = Mm(p.y) + dy;
+			d.houses = r.Below(2);
 			c.what = BuildRoads{d};
 		} else if (what < 28 && w.Roads()->Plan()->yards.contains(b.yard) && w.Roads()->vehicles.size() < 12) { bought += Buy(w, b, parallel) != 0; c.what = Undo{}; if (r.Below(2)) continue; }
 		else if (what < 34 && !w.Roads()->vehicles.empty()) {
@@ -405,7 +406,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x56fec934f8665e19;
+	constexpr uint64_t EXPECTED = 0x091d2d2575a4c348;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -415,9 +416,44 @@ static void TestSame()
 	Check(digest[0] == EXPECTED, "a game with buses is the same as on the other computers");
 }
 
+/** In the middle of a town a depot takes the place of houses, when the player says so. */
+static void TestHouses()
+{
+	World w = NewWorld(5, 8);
+	std::string why;
+	const TownData *town = nullptr;
+	for (auto &[id, t] : w.Cities()->list) if (!town || t.people > town->people) town = &t;
+	const Vec2 middle = town->Centre();
+	int refused = 0, built = 0, important = 0;
+	for (const EdgePtr &e : w.Net()->edges) {
+		if (!e || e->kind != Kind::Road || e->Length() < 40 || built == 5) continue;
+		const Vec2 p = e->path.At(e->Length() / 2) + e->path.Direction(e->Length() / 2).Left() * 6;
+		if ((p - middle).Length() > 300) continue;
+		RoadDraft d{RoadTool::Yard, Mm(p.x), Mm(p.y), Rule::Auto};
+		const RoadPlan no = PlanStreets(w.Here(), w.Roads()->Map(), w.Stops()->Plan(), 1, d, w.Around().get());
+		if (no.ok || no.houses.empty()) continue;
+		refused++;
+		Check(!w.Do({1, BuildRoads{d}}, Threads).ok, "not without asking: " + no.problem);
+		d.houses = true;
+		const RoadPlan yes = PlanStreets(w.Here(), w.Roads()->Map(), w.Stops()->Plan(), 1, d, w.Around().get());
+		if (!yes.ok) { important++; continue; }
+		const size_t yards = w.Roads()->Plan()->yards.size();
+		const int64_t cash = w.Money()->companies.at(1).cash;
+		const Result r = w.Do({1, BuildRoads{d}}, Threads);
+		if (!r.ok) { std::printf("  %s\n", r.message.c_str()); continue; }
+		built++;
+		bool gone = true;
+		for (const BuildingPtr &b : yes.houses) gone &= !w.Homes()->Find(b->id, b->p.XY());
+		Check(gone && w.Roads()->Plan()->yards.size() == yards + 1 && Healthy(w, why), "a depot in the place of houses " + why, double(yes.houses.size()));
+		Check(cash - w.Money()->companies.at(1).cash == yes.cost && r.cost == yes.cost, "for the price that was shown", double(yes.cost) / 100);
+		Check(w.Do({1, Undo{}}, Threads).ok && w.Roads()->Plan()->yards.size() == yards && w.Money()->companies.at(1).cash == cash, "one undo brings all of it back");
+	}
+	Check(built == 5, "tried in the middle of a town: refused, built", refused * 100 + built);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"share", TestShare}, {"toll", TestToll}, {"ring", TestRing}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more1", [] { for (uint32_t seed = 10; seed < 12; seed++) Wilder(seed, 250, Threads, true); }}, {"more2", [] { for (uint32_t seed = 12; seed < 14; seed++) Wilder(seed, 250, Threads, true); }}, {"more3", [] { for (uint32_t seed = 14; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"share", TestShare}, {"toll", TestToll}, {"ring", TestRing}, {"houses", TestHouses}, {"wild1", [] { Wilder(1, 300, Threads, true); }}, {"wild2", [] { Wilder(2, 300, Threads, true); }}, {"wild3", [] { Wilder(3, 300, Threads, true); }}, {"more1", [] { for (uint32_t seed = 10; seed < 12; seed++) Wilder(seed, 250, Threads, true); }}, {"more2", [] { for (uint32_t seed = 12; seed < 14; seed++) Wilder(seed, 250, Threads, true); }}, {"more3", [] { for (uint32_t seed = 14; seed < 16; seed++) Wilder(seed, 250, Threads, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -20,6 +20,7 @@ enum class Setting : uint8_t {
 	SlowWagons, SharedLoading, Walking,
 	TrainLength, TrainWeight, TrainHills,
 	OldModels, FirstShare,
+	RivalRoads, RivalTrains, RivalShips, RivalAircraft,
 	COUNT
 };
 constexpr int SETTINGS = int(Setting::COUNT);
@@ -35,9 +36,9 @@ struct Settings {
 	explicit Settings(int level = 1) { for (int i = 0; i < SETTINGS; i++) this->value[i] = SpecOf(Setting(i)).level[std::clamp(level, 0, 2)]; }
 	int32_t operator[](Setting s) const { return this->value[int(s)]; }
 	int32_t &operator[](Setting s) { return this->value[int(s)]; }
-	template <class S, class A> static void Fields(S &s, A &a) { for (int i = 0; i < SETTINGS; i++) if (i < int(Setting::Flooding)) a(s.value[size_t(i)]); else a.Since(i < int(Setting::TrainLength) ? 2 : i < int(Setting::OldModels) ? 3 : 7, s.value[size_t(i)]); } ///< New settings come at the end, each with its version.
+	template <class S, class A> static void Fields(S &s, A &a) { for (int i = 0; i < SETTINGS; i++) if (i < int(Setting::Flooding)) a(s.value[size_t(i)]); else a.Since(i < int(Setting::TrainLength) ? 2 : i < int(Setting::OldModels) ? 3 : i < int(Setting::RivalRoads) ? 7 : 10, s.value[size_t(i)]); } ///< New settings come at the end, each with its version.
 };
-static_assert(int(Setting::COUNT) == int(Setting::FirstShare) + 1, "Give the new setting its version in Settings::Fields, or older saved games do not open.");
+static_assert(int(Setting::COUNT) == int(Setting::RivalAircraft) + 1, "Give the new setting its version in Settings::Fields, or older saved games do not open.");
 /* Values of some settings. */
 constexpr int PRODUCTION_FROZEN = 0, PRODUCTION_SMOOTH = 1, PRODUCTION_LIVELY = 2;
 constexpr int FOUNDING_OFF = 0, FOUNDING_CHOOSE = 1, FOUNDING_SEARCH = 2, FOUNDING_BOTH = 3; ///< Search: mines and wells only by searching.
@@ -72,6 +73,7 @@ enum class NewsKind : uint8_t {
 	GoalDone, GoalFailed, StoryWon, StoryLost,
 	VehicleOffer,
 	Message,                 ///< Of a story that a player wrote.
+	GreatWished, GreatOpens, ScenicLine,
 	COUNT
 };
 struct News {
@@ -89,6 +91,17 @@ struct News {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.day, s.kind, s.weight, s.company, s.about, s.x, s.y, s.text, s.who, s.actor, s.number); }
 };
 
+/** Why a town or an industry pays extra. New ones only at the end. */
+enum class Want : uint8_t {
+	None,    ///< Of games from before version 11.
+	Grow,    ///< A town in snow or desert stands still without it.
+	Shops,   ///< The shops of a town have nothing to sell.
+	Works,   ///< An industry waits for it.
+	Travel,  ///< Many people want to go to that town.
+	Jobs, Harbour, Airport, ///< The same, and what draws them there.
+	COUNT
+};
+
 struct Subsidy {
 	uint32_t id = 0;
 	Cargo kind = Cargo::Coal;
@@ -96,7 +109,8 @@ struct Subsidy {
 	int32_t until = 0;       ///< Day of the money clock.
 	uint8_t winner = 0;      ///< 0: still open.
 	int32_t factor = 0;      ///< Payment for the winner, in per cent.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.kind, s.from, s.to, s.until, s.winner, s.factor); }
+	Want want = Want::None;
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.id, s.kind, s.from, s.to, s.until, s.winner, s.factor); a.Since(11, s.want); }
 };
 
 /** A connection that was used. */
@@ -129,6 +143,8 @@ public:
 	/** A lumber works fells trees: gives how many there were, at most @p most. -1: the world has no trees of its own yet. */
 	virtual int Fell(Vec2 /*middle*/, double /*radius*/, int /*most*/) { return -1; }
 	virtual Facts FactsOf(uint8_t /*company*/) const { return {}; }
+	virtual std::vector<Cargo> Lacks(uint32_t /*town*/) const { return {}; } ///< What this town cannot grow without, and does not get.
+	virtual Want Draws(uint32_t /*town*/) const { return Want::Travel; } ///< Why people want to go to this town.
 	/** Everything of one company now belongs to another. */
 	virtual void Merged(uint8_t /*from*/, uint8_t /*to*/) {}
 	/** The company is gone: remove its property. */
@@ -236,8 +252,8 @@ public:
 	void PutInto(Load &vehicle, Load cargo) const; ///< Leave, and put it into a vehicle.
 	bool Accepts(const Drop &drop, const Packet &packet, std::string *why = nullptr) const;
 	Paid Deliver(const Drop &drop, Packet &packet);
-	int64_t Transfer(uint8_t company, int32_t x, int32_t y, Packet &packet) const; ///< Gives the share of this vehicle, which is not paid yet.
-	int64_t Worth(const Packet &packet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.
+	int64_t Transfer(uint8_t company, Fleet fleet, int32_t x, int32_t y, Packet &packet) const; ///< Gives the share of this vehicle, which is not paid yet.
+	int64_t Worth(const Packet &packet, Fleet fleet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.
 	void Lose(Packet &packet);               ///< Went home, spoiled, or disappeared with its vehicle.
 
 	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text, std::string who = {}, uint8_t actor = 0, int32_t number = 0);
@@ -248,6 +264,7 @@ public:
 	HeadPlan PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside) const;
 	std::string StatusOf(const Industry &industry) const; ///< "Has iron ore, waits for coal."
 	int LifeOf(const Industry &industry) const; ///< 0 asleep, to 100 very busy: smoke, wheels, people.
+	std::string WhyOf(const Subsidy &, const Place &) const; ///< One sentence about who asks and why. Empty for a subsidy of an older game.
 	std::string NameOf(const Party &party, const Place &place) const;
 	Date Today() const { return DateOf(this->clock.calendar); }
 	std::vector<Score> League(const Outside &outside) const; ///< The best first.

@@ -67,6 +67,7 @@ public:
 	struct FAnswer { uint32 Number = 0; rv::Result Result; };
 	std::vector<FAnswer> Answers;
 	uint32 Visit = 0;                        ///< Another number each time when the player joins, leaves, or loses the line. Commands are counted from the beginning again then, so an old answer must not reach a new click.
+	std::vector<std::string> Answered;       ///< What a server said to what was typed in that console.
 	std::vector<rv::online::Chat> Heard;   ///< Lines of the chat for the console of makers, which empties it.
 	std::string Program;                   ///< What this program calls itself when it looks for others.
 	TArray<FRvSaid> Said;                  ///< Sentences for the screen. The player empties it.
@@ -91,6 +92,10 @@ public:
 	void KeepPictures(const rvui::Sheet& Sheet); ///< Only for the thread that has the loop.
 
 private:
+	/* All models and materials: asked for at once when the program starts, read beside the saved game, and kept while levels come and go.
+	 * Without this each new level threw them away and read them again, one after the other. -RvNoEarly: as before. */
+	TSharedPtr<struct FStreamableManager> Reader;
+	TSharedPtr<struct FStreamableHandle> Early;
 	void KeepPlayer(bool bNow);            ///< The name, choices and tickets of the player, in a file of their own.
 	FString PlayerFile;
 	std::vector<uint8_t> KeptPlayer;

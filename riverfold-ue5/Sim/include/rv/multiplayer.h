@@ -98,7 +98,8 @@ struct Refused { uint32_t number = 0; std::string text; template <class S, class
 struct Deeds { std::vector<Deed> list; template <class S, class A> static void Fields(S &s, A &a) { a(s.list); } };
 struct Offers { std::vector<FileNote> files; template <class S, class A> static void Fields(S &s, A &a) { a(s.files); } }; ///< Pictures, sounds and languages of the add-ons, for who wants them. The rules of the add-ons come with the world.
 struct FilePart { uint32_t number = 0; std::vector<uint8_t> bytes; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.bytes); } }; ///< Number: the place in Offers.
-using ToGuest = std::variant<Greet, Goodbye, Welcome, Copying, Copy, Part, Go, Table, Ping, AskAgain, Refused, Deeds, Chat, Offers, FilePart>;
+struct OwnerSays { std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.text); } }; ///< The answer to an OwnerLine, for this guest only.
+using ToGuest = std::variant<Greet, Goodbye, Welcome, Copying, Copy, Part, Go, Table, Ping, AskAgain, Refused, Deeds, Chat, Offers, FilePart, OwnerSays>;
 
 /* From a guest. */
 struct Enter { std::string version, name; secret::Proof proof; uint8_t back = 0; secret::Proof ticket; template <class S, class A> static void Fields(S &s, A &a) { a(s.version, s.name, s.proof, s.back, s.ticket); } }; ///< Back: the player that it was before.
@@ -115,8 +116,11 @@ struct Invite { uint8_t player = 0; bool on = true; template <class S, class A> 
 struct Rename { std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.name); } };
 struct Fetch { std::vector<uint32_t> files; template <class S, class A> static void Fields(S &s, A &a) { a(s.files); } }; ///< Places in Offers. Each one only once in a visit.
 struct GotFiles { uint32_t count = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.count); } }; ///< Parts of files, all together.
-using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage, Fetch, GotFiles>;
+struct OwnerLine { std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.text); } }; ///< Typed by who looks after the game, for a server that takes such lines.
+using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage, Fetch, GotFiles, OwnerLine>;
 
+/** What a proof is for, with the line that it goes over. Somebody between the two ends has two other lines, so what they overhear opens nothing. */
+inline std::string Bound(std::string what, const secret::Key &bond) { return secret::Same(bond, secret::Key{}) ? what : what + " " + secret::TextOf(bond); }
 constexpr uint32_t MAGIC = 0x52564631;     ///< Another program that answers is noticed at once.
 constexpr uint32_t PART = 32 * 1024;       ///< Bytes of the world in one message.
 constexpr size_t MOST_FROM_STRANGER = 2 * 1024, MOST_FROM_GUEST = 64 * 1024, MOST_FROM_HOST = 4 * 1024 * 1024; ///< Bytes in one message.
@@ -198,7 +202,8 @@ public:
 	~Host() override { if (this->world && this->on_old_world) this->on_old_world(); }
 
 	/* The network tells. All on the thread of the game. */
-	void Connected(uint32_t line, std::string address); ///< The address is used to slow down who tries passwords, and to ban.
+	/** @param bond Wire::Bond() of this line: a password then only opens on the line that it was given for. */
+	void Connected(uint32_t line, std::string address, const secret::Key &bond = {}); ///< The address is used to slow down who tries passwords, and to ban.
 	void Received(uint32_t line, const uint8_t *bytes, size_t count);
 	void Gone(uint32_t line);
 
@@ -225,7 +230,11 @@ public:
 	size_t Guests() const;                                ///< That have been let in.
 	std::string AddressOf(uint8_t player) const;          ///< Where a guest calls from. Empty: this player is not here.
 	/** The passwords of the game and of its managers, as they lie in a file. Not Closed(): none. */
-	void Locks(const secret::Lock &game, const secret::Lock &managers) { this->lock = game; this->manager_lock = managers; }
+	void Locks(const secret::Lock &game, const secret::Lock &managers); ///< Another one for managers: nobody is a manager any more.
+	/** Lines of guests with the password of the manager. Without it they are refused. It comes in the middle of Received(): keep the line, and do it after Update(). */
+	SafeFunction<void(uint8_t player, const std::string &line)> on_line;
+	void Answer(uint8_t player, const std::string &text); ///< To such a line. In lines.
+	SafeFunction<void(const std::string &)> on_note;      ///< Only for who runs the host: who became a manager, and who tried.
 
 	SafeFunction<void(std::shared_ptr<const Frozen>, std::vector<uint8_t> book)> on_keep; ///< Time to save.
 	SafeFunction<std::unique_ptr<World>()> make_again;   ///< For HouseRules::again_in and Manage::BeginAgain. Runs aside.
@@ -266,6 +275,7 @@ private:
 	struct Visitor {
 		uint32_t line = 0;
 		std::string address;
+		secret::Key bond{};
 		Stage stage = Stage::Stranger;
 		uint8_t player = 0;
 		Inbox inbox;
@@ -292,7 +302,7 @@ private:
 		uint64_t tick = 0;                 ///< So far it is.
 		int32_t behind = 0;                ///< Steps, when it answered last.
 		std::deque<double> differed;
-		Tap messages{400, 100}, bytes{2e6, 3e5}, chats{6, 0.7}, time{0.5, 0.25}; ///< Time: seconds of work that its commands may cost.
+		Tap messages{400, 100}, bytes{2e6, 3e5}, chats{6, 0.7}, lines{10, 2}, time{0.5, 0.25}; ///< Time: seconds of work that its commands may cost.
 	};
 	struct Tries { int count = 0; double until = 0; };
 	static constexpr uint8_t MANAGER = 255;
@@ -337,6 +347,7 @@ private:
 	void On(Visitor &g, Manage &m);
 	void On(Visitor &g, Fetch &m);
 	void On(Visitor &g, GotFiles &m);
+	void On(Visitor &g, OwnerLine &m);
 	void ServeFiles();
 	Offers Offered() const;
 	std::string WhyNot(const Command &command, uint8_t player, bool host) const;
@@ -370,6 +381,7 @@ public:
 	Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside = {}, Ticket ticket = Ticket(), uint32_t least = secret::ROUNDS);
 	~Guest() override { if (this->world && this->on_old_world) this->on_old_world(); }
 
+	void Bond(const secret::Key &key) { this->bond = key; } ///< Wire::Bond() of this line, when it is there and before anything is received.
 	void Received(const uint8_t *bytes, size_t count);
 	void Gone();                                          ///< The line broke. Make another Guest with the same ticket to come back.
 	/** Each frame. @param seconds Since the last time. @param work Seconds that steps may take now, for catching up. */
@@ -395,6 +407,8 @@ public:
 	void Rename(const std::string &name);
 	void Manager(const std::string &password);            ///< Asks for the rights to look after the game.
 	void Look(const Manage &what);
+	void Order(const std::string &line);                  ///< For a server that takes typed lines, and only after Manager().
+	SafeFunction<void(const std::string &)> on_answer;    ///< What it says to that.
 	void Leave();
 	/** The world that comes has other add-ons than the one that is here, and two such worlds cannot exist together. The guest gives up its own one, and the game must do that too, now. */
 	SafeFunction<void()> on_room;
@@ -439,6 +453,7 @@ private:
 	std::shared_ptr<Job> loading;
 	std::vector<std::shared_ptr<Job>> jobs; ///< Work on passwords.
 	secret::Question question;
+	secret::Key bond{};
 	secret::Key expected{};                ///< The host must show that it knows the password too.
 	double silent = 0;
 	uint64_t spare = UINT64_MAX;           ///< The fewest steps that waited in this while: so much later than needed everything is.

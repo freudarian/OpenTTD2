@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <vector>
 #include <cfloat>
 #include <cstdint>
 
@@ -36,6 +37,7 @@ constexpr double EAST = -1; ///< Times x: metres to the east.
 
 struct Vec2 {
 	double x = 0, y = 0;
+	bool operator==(const Vec2 &) const = default;
 	Vec2 operator+(Vec2 o) const { return {x + o.x, y + o.y}; }
 	Vec2 operator-(Vec2 o) const { return {x - o.x, y - o.y}; }
 	Vec2 operator*(double s) const { return {x * s, y * s}; }
@@ -48,6 +50,7 @@ struct Vec2 {
 
 struct Vec3 {
 	double x = 0, y = 0, z = 0;
+	bool operator==(const Vec3 &) const = default;
 	Vec2 XY() const { return {x, y}; }
 };
 
@@ -73,5 +76,18 @@ struct Random {
 
 /** Smooth noise from -1 to 1, about one hill for each unit. */
 double Noise(double x, double y, uint32_t seed);
+/** Exactly Noise(x / size, y / size, seed) for the corners of a square metre: (x, y), (x + 1, y), (x, y + 1) and (x + 1, y + 1). */
+void NoiseCorners(int x, int y, double size, uint32_t seed, double *out);
+/** Exactly the same as Noise(x / size, y / size, seed) for a row of whole x, but quicker. */
+class NoiseRow {
+public:
+	NoiseRow(int x0, int count, double size, uint32_t seed);
+	void Fill(double y, double *out) const;
+private:
+	struct At { int32_t i; double u, su; };
+	double size;
+	uint32_t seed;
+	std::vector<At> at;
+};
 
 } // namespace rv

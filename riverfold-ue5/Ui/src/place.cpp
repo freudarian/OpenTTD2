@@ -1,6 +1,7 @@
 // Riverfold: the tools that place something: depots, stations, stops, signals, docks and airports. What they build lies along the road or track by itself, and Ctrl with the wheel turns it.
 // Every tool has a small window with a picture for each choice. See Docs/bars.md.
 #include "toolkit.h"
+#include "garage.h"
 #include "rvui/bars.h"
 #include "rvui/measure.h"
 #include "rv/airfield.h"
@@ -229,7 +230,9 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 		p.what = what;
 		for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
 		if (plan.fresh) p.marks.push_back(Spot(rv::ItemOf(plan.streets->yards, plan.fresh).p, "Depot", Tone::Good));
-		Finish(g, p, plan.cost + more, false);
+		for (const BuildingPtr &b : plan.houses) p.marks.push_back(Round(b->p.XY(), 9, Tone::Bad));
+		if (!plan.houses.empty()) p.facts.push_back(Fact("Houses to pull down", Number(double(plan.houses.size()), Measure::Count, Tone::Warning)));
+		Finish(g, p, plan.cost + more, !plan.houses.empty());
 		p.commands = std::move(commands);
 		return p;
 	};
@@ -245,6 +248,16 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 			if (const RoadPlan second = PlanStreets(g.At(land), g.lanes, g.around->layout, g.company, over, g.around.get()); second.ok) {
 				Preview p = done(second, 0, {By(h.ask, BuildRoads{over})});
 				p.facts.push_back(Fact("Look out", Say("on the other side of the road, because there is no room on this one", Tone::Warning)));
+				return p;
+			}
+		}
+		/* Or in the place of houses, after a question. */
+		if (!plan.houses.empty()) {
+			RoadDraft instead = d;
+			instead.houses = true;
+			if (const RoadPlan third = PlanStreets(g.At(land), g.lanes, g.around->layout, g.company, instead, g.around.get()); third.ok) {
+				Preview p = done(third, 0, {By(h.ask, BuildRoads{instead})});
+				p.sure = Many(int64_t(third.houses.size()), "house of the town stands", "houses of the town stand") + " in the way. Pull down?";
 				return p;
 			}
 		}
@@ -279,9 +292,31 @@ static Preview StreetDepot(const Ground &g, const Terrain &land, const Hand &h, 
 	}
 	return Fail(what, why, where);
 }
+/** The depot of this company here. */
+static std::optional<Shed> OwnShed(const Ground &g, Vec2 p)
+{
+	Shed s;
+	s.p = p;
+	if (g.around->rails) for (auto &[id, d] : g.around->rails->depots) if (d.company == g.company && InDepot(d, p, 0.3)) { s.id = id; s.kind = Kind::Train; s.name = d.name.empty() ? "Your depot for trains" : d.name; return s; }
+	if (g.around->streets) for (auto &[id, y] : g.around->streets->yards) if (y.company == g.company && InYard(y, p, 0.3)) { s.id = id; s.kind = Kind::Road; s.tram = y.tram; s.name = !y.name.empty() ? y.name : y.tram ? "Your depot for trams" : "Your depot for buses and trucks"; return s; }
+	if (g.around->harbours) for (auto &[id, y] : g.around->harbours->yards) if (y.company == g.company) { Harbours one; one.yards[id] = y; if (OnHarbour(one, p, 0.3)) { s.id = id; s.kind = Kind::Ship; s.name = y.name.empty() ? "Your shipyard" : y.name; return s; } }
+	return {};
+}
 static Preview DepotWork(const Ground &g, const Terrain &land, const Hand &h)
 {
 	const int tab = std::clamp(h.ask.tab, 0, 3);
+	/* A click on a depot that stands there opens it: nothing can be built on it, and this is what comes next. */
+	if (const std::optional<Shed> own = OwnShed(g, h.at)) {
+		Preview p;
+		p.shown = p.ok = true; p.what = own->name;
+		p.facts.push_back(Fact("A click", Say("opens it. There you buy vehicles")));
+		p.marks.push_back(Spot({own->p.x, own->p.y, 0}, own->kind == Kind::Ship ? "Shipyard" : "Depot", Tone::Good));
+		Act a = Go(About(h.ask, Window::Shed, own->kind, own->id));
+		a.go->tab = 0; a.go->filter.clear(); a.go->picked.clear();
+		a.put_away = Window::PlaceDepot;
+		p.act = std::move(a);
+		return p;
+	}
 	if (tab == 0) return TrainDepot(g, land, h);
 	if (tab < 3) return StreetDepot(g, land, h, tab == 2);
 	const HarbourDraft d{HarbourTool::Shipyard, Mm(h.at.x), Mm(h.at.y)};

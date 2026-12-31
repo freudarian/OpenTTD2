@@ -1,6 +1,7 @@
 /* Whole lines, built with the real mouse: a bus, a truck, a train, a tram, a ship and an aircraft. The library Ui says what a player would do next (rvui/trial.h), and this does it:
  * it moves the camera and the mouse, presses the buttons, and reads what the windows show. Start it with
  *     -RvKeys -RvLines -RvTest=lines -RvMap=5 -RvSize=8 -RvYear=1960 -RvRivals=0        or with -RvLines=train for one of them.
+ * With -RvByHelp it is a new player who only does what the line of help says: its button, and its place when it shows one. Scripts/dev.sh newcomer.
  * The report and the pictures are in Saved/Tests. The same clicks are tried without Unreal by Ui/tests/trial.cpp. See Docs/bars.md. */
 #include "RvPlayer.h"
 #include "RvWorld.h"
@@ -35,6 +36,10 @@ struct FRvLineTest
 	int32 Tries = 0, Failed = 0, Passed = 0, Steps = 0;
 	int32 Option = -1;                   ///< The choice in the list that a button opens.
 	bool bWheel = false;
+	bool bByHelp = false;                ///< Only what the line of help says.
+	int32 Clicks = 0;
+	double Total = 0;                    ///< Seconds.
+	FString Told;                        ///< The sentence that was read last.
 	FString Report;
 	void Go(EPart To, double Seconds) { Part = To; Time = 0; Wait = Seconds; }
 };
@@ -97,10 +102,11 @@ void ARvPlayer::PressLines(float Delta)
 		FString Only;
 		FParse::Value(FCommandLine::Get(), TEXT("RvLines="), Only);
 		for (int32 i = 0; i < int32(FTrial::Line::COUNT); i++) if (Only.IsEmpty() || Only == UTF8_TO_TCHAR(FTrial::NameOf(FTrial::Line(i)))) LineTest->Lines.Add(FTrial::Line(i));
+		if ((LineTest->bByHelp = FParse::Param(FCommandLine::Get(), TEXT("RvByHelp")))) GRvTaste.first_line = true;
 		if (!RvPairGuest()) World->Hurry(rv::World::MONTH); // The first month, so that the industries are at work.
 	}
 	FRvLineTest& T = *LineTest;
-	T.Time += Delta;
+	T.Time += Delta; T.Total += Delta;
 	const FTrial::Move& M = T.Step;
 	auto Note = [&](const FString& Text) { T.Report += TEXT("       ") + Text + TEXT("\n"); };
 	/* A button that does this. bList: a choice in the list that it opens, and then Option says which. */
@@ -151,6 +157,21 @@ void ARvPlayer::PressLines(float Delta)
 		T.Tries = 0; T.Option = -1; T.Steps++;
 		/* A step that names no button would end the program: std::function throws when it is empty. */
 		if (M.what == FTrial::What::Press && !M.press) { Note(FString::Printf(TEXT("FAILED: this step says to press a button, but not which: \"%s\" (step %d)"), UTF8_TO_TCHAR(M.name.c_str()), T.Steps)); T.Step.what = FTrial::What::Failed; }
+		if (T.bByHelp && M.what != FTrial::What::Wait && M.what != FTrial::What::Done && M.what != FTrial::What::Failed)
+		{
+			/* Step is of the player: what the strip on the screen says at this moment. */
+			const rvui::NextStep& Help = Step;
+			const FString Says = UTF8_TO_TCHAR(Help.text.c_str());
+			const FString Does = UTF8_TO_TCHAR(M.name.c_str());
+			bool bSays = !Says.IsEmpty();
+			if (Says != T.Told) { T.Told = Says; T.Report += FString::Printf(TEXT("%4.0f s  \"%s\"\n"), T.Total, *Says); }
+			if (M.what == FTrial::What::Bar) bSays &= Help.bar == M.open.window;
+			else if (M.what == FTrial::What::Press && Help.step != rvui::NextStep::At::Buy) { bSays &= bool(Help.press); if (Help.press) T.Step.press = Help.press; } // In the shop the player chooses.
+			else if (Help.at && (M.what == FTrial::What::Land || M.what == FTrial::What::Open)) T.Step.at = *Help.at;
+			if (!bSays) { T.Failed++; T.Report += TEXT("FAILED the line of help does not ask for this: ") + Does + TEXT("\n"); }
+			T.Clicks++;
+			UE_LOG(LogTemp, Display, TEXT("Riverfold newcomer: click %d, %s"), T.Clicks, *Does);
+		}
 		if (M.what == FTrial::What::Wait)
 		{
 			if (M.days && !RvPairGuest()) World->Hurry(FMath::Max(1, M.days * rv::World::MONTH / 30));
@@ -161,6 +182,7 @@ void ARvPlayer::PressLines(float Delta)
 			const bool bGood = M.what == FTrial::What::Done;
 			(bGood ? T.Passed : T.Failed)++;
 			T.Report += UTF8_TO_TCHAR(T.Trial->report.c_str());
+			if (T.bByHelp) Note(FString::Printf(TEXT("%d steps, each with one or two clicks"), T.Clicks));
 			if (!bGood && !Message.IsEmpty()) Note(TEXT("said last: ") + Message);
 			FFileHelper::SaveStringToFile(T.Report, *(Base + TEXT(".txt"))); // Also when it stops halfway.
 			/* The vehicle on its way, for the picture. */
@@ -296,7 +318,7 @@ void ARvPlayer::PressLines(float Delta)
 	}
 
 	case EPart::Rest:
-		if (T.Time >= T.Wait) T.Go(EPart::Ask, 0);
+		if (T.Time >= T.Wait) T.Go(EPart::Ask, T.bByHelp ? 0.6 : 0); // The strip looks four times in a second.
 		return;
 
 	case EPart::Show:

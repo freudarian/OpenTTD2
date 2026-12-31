@@ -45,8 +45,8 @@ std::shared_ptr<rvui::OwnMusic> RvOwnMusic()
 	Folder = FPaths::ProjectSavedDir() / TEXT("MP3");
 #endif
 	FParse::Value(FCommandLine::Get(), TEXT("RvMp3="), Folder);
+	if (!IFileManager::Get().MakeDirectory(*Folder, true)) Folder = FPaths::ProjectSavedDir() / TEXT("MP3"); // Where Windows lets nobody write.
 	GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)));
-	if (const auto State = GMine->State(); State && !State->folder) GMine = std::make_shared<rvui::OwnMusic>(std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("MP3")))); // Where Windows lets nobody write.
 	UE_LOG(LogTemp, Display, TEXT("Riverfold music: the folder for own songs is %s"), *RvPathText(GMine->Folder()));
 	RvBeforeEnd([] { GMine->Stop(); if (GIsLooking) GLooking.Wait(); GLooking = {}; GIsLooking = false; });
 	return GMine;
@@ -63,6 +63,24 @@ static TSharedPtr<FRvOwnPlay, ESPMode::ThreadSafe> GOwn;
 static double GHush = 0; ///< Seconds that something important sounds: the music goes softer.
 static bool GLoudRead = false;
 void RvKeepLikes(bool bWrite); // In RvKeys.cpp.
+
+/* The settings go to the disk a moment after the last change, so a volume that is dragged writes one file and not a hundred. A disk can be slow: see "The long frame of a first start" in Docs/next-build.md. */
+static double GKeepAt = 0;
+void RvKeepNow()
+{
+	if (GKeepAt <= 0) return;
+	GKeepAt = 0;
+	const FRvSlow Slow(TEXT("writing of the settings"));
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+void RvKeepSoon()
+{
+	static const bool bOnce = [] { RvBeforeEnd([] { RvKeepNow(); }); return true; }();
+	(void)bOnce;
+	GKeepAt = FPlatformTime::Seconds() + 1.5;
+}
+void RvKeepWhenQuiet() { if (GKeepAt > 0 && FPlatformTime::Seconds() > GKeepAt) RvKeepNow(); }
+
 void RvKeepLoud(bool bWrite)
 {
 	for (int32 i = 0; i < 6; i++)
@@ -80,7 +98,7 @@ void RvKeepLoud(bool bWrite)
 	}
 	RvKeepLikes(bWrite);
 	for (int32 i = 0; i < 5; i++) GRvTaste.loud[i] = GRvLoud[i + 1]; // For the window with all settings.
-	if (bWrite) GConfig->Flush(false, GGameUserSettingsIni);
+	if (bWrite) RvKeepSoon();
 	GLoudRead = true;
 }
 static float Chosen(int32 Group) { if (!GLoudRead) RvKeepLoud(false); return GRvLoud[0] * GRvLoud[FMath::Clamp(Group, 0, 4) + 1] * 0.01f; }

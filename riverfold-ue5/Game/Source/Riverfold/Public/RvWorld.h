@@ -65,6 +65,7 @@ struct FRvNode
 	uint32 Wanted = 1, Asked = 0, Made = 0; ///< Numbers of the state of the land.
 	int32 Seen = 0;
 	double AskedAt = 0;
+	bool bDeep = false;              ///< Its four parts were drawn in the last frame, and not the piece itself.
 	TSharedPtr<FRvGpuMesh> Mesh;
 	TObjectPtr<URvPatchComponent> Component;
 };
@@ -173,7 +174,7 @@ struct FRvAnswer
 	bool bAlong = false, bMoved = false;  ///< Beside a track that was there. Moved: it does not fit at the mouse, this is the nearest place where it does.
 	double Long = 0, Moved = 0;           ///< Metres.
 	FString First;                        ///< Why it does not fit at the mouse.
-	bool bOk = false, bTight = false;
+	bool bOk = false, bTight = false, bShort = false; ///< Short: only the money is missing.
 	FString Problem, About;
 	int64 Cost = 0;
 	FVector Where = FVector::ZeroVector;
@@ -206,6 +207,9 @@ void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const FTransform* 
 inline void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const TArray<FTransform>& Where) { RvCheckPlaces(Part, Where.GetData(), Where.Num()); }
 /** With -RvSlow: a line for the log and for Saved/slow.txt, which Shipping writes as well. Any thread. */
 void RvSlowSay(const FString& Text);
+TArray<struct FSoftObjectPath> RvModelsToRead(); ///< All that the world reads when it begins, so that somebody can ask for it earlier.
+/** At the start of each frame, on the thread of the game: a long one is looked into, see RvPause.cpp. False: nobody minds a pause now. */
+void RvBeat(bool bWatch);
 
 namespace rvui { enum class Cost : uint8_t; }
 /** For the window "How long everything takes" of the tools for makers. Costs nothing while they are off. From any thread. */
@@ -265,6 +269,7 @@ public:
 	FRvDone Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
 	void WantPlan(const rv::Draft* Draft, const std::vector<rv::Draft>* More = nullptr);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.
+	const rvui::Preview* PlanView() const { return Plan() ? &Preview->View : nullptr; }
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
 	void WantFresh(const rvui::Preview* Seen); ///< The new road or track of a tool of the bars, on the land. Null: nothing. Call it when the answer of the tool is another one.
 	bool HasFresh() const { return Fresh && Fresh->Mesh; }
@@ -281,7 +286,7 @@ public:
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
 	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
-	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, WindowDress, Slopes, StreetWear };
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows, WindowDress, Slopes, StreetWear };
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
 	bool bNoSlopes = false, bPlainStreets = false;
@@ -323,6 +328,11 @@ public:
 	static bool IsLumenOn();
 	int32 Waiting() const { return Busy; }   ///< Pieces that are still being made.
 	bool IsComplete() const { return bComplete; }
+	/** What the picture still waits for: a bit for each ERvPart. */
+	enum class ERvPart : uint8 { Land, Lines, Homes, Plants, COUNT };
+	uint32 WaitsFor() const { return Lacks; }
+	bool bHurry = false;                     ///< Behind the loading picture more may be done in a frame. -RvNoHurry: never.
+	double LandMs = 3;                                  ///< The land may take this long in a frame to change its pieces. More behind the loading picture.
 
 	const rv::World* Peek(float Delta, double& Part) const; ///< For cameras: the world as it is, at almost any moment. Null while a step runs. Part: how far the picture of this frame is ahead of it, in steps; less than 0 is behind. Use it at once and don't keep it.
 	TArray<FVector> MoreEyes;                ///< Metres. Extra cameras: land, houses, trees and vehicles are shown around these too.
@@ -330,6 +340,7 @@ public:
 	TOptional<rvui::Photo> Pose;             ///< The hour and the weather for a picture. Only this screen, and nothing in the rules.
 	/* For the checks, see RvChecks.cpp. */
 	const rvui::Glass& GlassNow() const { return Glass; }
+	bool WashReady(rvui::Wash Which) const;                 ///< These colours lie on the land now. None: no colours at all.
 	int32 GlassParts() const { return Seen.Num(); } ///< Parts that are not drawn as usual now.
 	int32 ShoresNear(const FVector2D& Place, double Around) const; ///< Strips along the water that are shown there.
 	void HideShores(bool bHide);
@@ -349,6 +360,7 @@ public:
 	UE::Tasks::TTask<TSharedPtr<TArray<FColor>>> WeatherTask;
 	double WeatherAge = 1e9;
 	UPROPERTY() TObjectPtr<class UMaterialParameterCollection> SkyValues; ///< Wet, white and lit, for all materials.
+	double ShownYear[4] = {-2, -2, -2, -2}; ///< What the materials know of the season. Each world of the engine starts with the numbers of the file, so this lives as long as one world.
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> BeamLights; ///< The two beams of the nearest lighthouse.
 	std::shared_ptr<const rv::MapPlan> MarksOf; ///< The map whose lighthouses, transmitters and other objects are shown,
 	std::shared_ptr<const rv::Lands> MarksWith; ///< and what players placed and removed since.
@@ -403,6 +415,7 @@ protected:
 	void UpdatePreview();
 	void UpdateWash(float Delta);
 	void UpdateLand();
+	double LandUntil = 0;            ///< After this moment the land changes no more pieces in this frame.
 	void Visit(int32 Index, bool bShow, double Now);
 	bool WantsDetail(const FRvNode& Node) const;
 	void Split(int32 Index);
@@ -431,6 +444,9 @@ protected:
 	TArray<TArray<UInstancedStaticMeshComponent*>> SparePlants;
 	int32 Busy = 0, BusyPlants = 0, Frame = 0;
 	bool bComplete = false;
+	uint32 Lacks = 0;
+	void NotYet(ERvPart What) { bComplete = false; Lacks |= 1u << uint32(What); }
+	double WaitedForWorld = 0;
 	double SimTime = 0;
 	double Owed = 0;                         ///< Real seconds that the GameLoop has not got yet.
 	bool bChart = false;
@@ -520,6 +536,7 @@ private:
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
 	TSharedPtr<struct FRvTrails> TrailsShown;
+	TSharedPtr<struct FRvMoving> Moving;      ///< Doors, landing gear, cranes, lamps: RvTraffic.cpp.
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People and animals near the camera: RvTraffic.cpp.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.

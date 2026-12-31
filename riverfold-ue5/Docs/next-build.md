@@ -201,7 +201,222 @@ Two answers to findings of version 31:
 
 - **"Ensure condition failed: OriginX <= OriginMax" (DoubleFloat.cpp), once while loading.** Likely cause, read and not proven: `RvWarm.cpp`, new in 31, moved whole components with instances along with the camera, and the views behind the loading picture are many kilometres apart. No other component with instances ever moves. Now they stay in the middle of the world and only their instance moves. To compare on 31: `-RvNoWarm` should take the fault away. The drawing of `RvWarm.cpp` is off in 33 anyway (see "The first road"), so the fault should not come at all now.
 - **`RvCheckPlaces`** (RvWorld.h, not in Shipping) looks at the places of the instanced models before they go to the engine: near things, traffic, smoke, rain, night, plants, grass, buildings, and those of `RvWarm.cpp`. One that is not a number, more than 60 km away, or enormous gives an error in the log: "Riverfold: a broken place: COMPONENT with MODEL, instance N of M: ...". At most 20 lines. Also when the component itself is not in the middle.
-- **One frame of 398 ms in Shipping.** With `-RvSlow` all its lines also go to `Saved/slow.txt`, with the second and the frame. "long frame" now also says how long the engine threw things away (garbage collection) in the frame before, how many pipelines were under way, and where the camera was.
+- **One frame of 398 ms in Shipping.** With `-RvSlow` all its lines also go to `Saved/slow.txt`, with the second and the frame. "long frame" now also says how long the engine threw things away (garbage collection) in the frame before, how many pipelines were under way (since 34 the number of the loading picture, with the recorded list), and where the camera was.
+
+## Version 34, so far
+
+Not built in Unreal yet.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| `strict.sh` also finds names that Windows has taken, as `SHORT` was in 33 | `Game/Check/strict/windows.py` | nothing to do in the game |
+| Checks for what is new in 33 | `RvChecks.cpp`, `Scripts/dev.sh` | `Scripts/dev.sh checks`, and `server` and `newcomer` |
+| A first bus line takes 15 clicks and not 19 | see `Docs/first-minutes.md`, "Fewer clicks" | `Scripts/dev.sh newcomer` |
+| The loading picture waits for the graphics card at every view | `ARvPlayer::WaitForPrograms`; `-RvNoWait`: as before | `Scripts/dev.sh firststart`, see below |
+| About thirty cheaper settings for the low flight, all off | `RvCosts.cpp`, `ARvWorld::ShadeTrees` | `Scripts/dev.sh cheap NAME`, see [near.md](near.md) |
+| The owner of a server types its commands in the console of the game (from the vehicles thread) | `RvMakers.cpp`, [server.md](server.md), "From inside the game" | row 34 of [connect.md](connect.md) |
+| The land changes its pieces within 3 ms of a frame | `ARvWorld::UpdateLand`, `LandMs`; `-RvNoLandLimit`: as before | the rows "fast flight" and "jump to the far corner"; see below |
+| Light, snow and colours nearer to the chosen pictures, by day (from the models thread) | [look.md](look.md); `-RvOldLook`: the tones of 33 (the materials stay new) | **needs a full `dev.sh assets`**; pictures with `-RvHour`, `-RvSky`, `-RvClouds` |
+| The sun turns in steps smaller than a pixel (from the models thread) | `ARvWorld::SunStepFor`; `-RvSunStep=0`: in every frame, as before | the rows "sun" and "steps" of `dev.sh costs` |
+| A bus or truck whose other stop is gone lets the others in (from the vehicles thread) | rules, `trips.cpp` | the test `traffic` |
+| Eleven tests and tools ran only outside Windows: a line buffer of size 0 | `setvbuf` in the tests | `havoc_wild1` to `8` pass on Windows |
+| A recorded list of programs for the graphics card, if it is still needed | `Game/Config/Windows/WindowsEngine.ini`, `Scripts/dev.sh programs` | see below |
+
+### The long frame of a first start
+
+Versions 31 and 32 had one frame of about 400 ms in "fast flight over 32 km", only in the first run of Shipping after a new package. What that was is **not proven**. Version 33 was measured with `-RvSlow`:
+
+- **It is not the programs of the graphics card** (pipeline states, PSOs): none were under way in any long frame.
+- **The longest one, 712 ms, was very likely the measuring itself.** The game's own thread wrote `slow.txt`, inside the part called "trains", two seconds after the last time to a hundredth of a second. From 34 on another thread writes it. Such a frame does not exist without `-RvSlow`, so it does not explain 31 and 32. It does tell that adding a few hundred bytes to a file can take 0.7 s on that computer during a first run: a busy disk, or a virus scanner that looks at the new package.
+- **The land took 28, 54 and 79 ms** where the camera came down from 1100 m: a frame could change any number of pieces. From 34 on it has 3 ms for that (`ARvWorld::LandMs`, 30 behind the loading picture), and pieces that don't fit wait for the next frames, without a hole. `-RvNoLandLimit`: as before.
+
+In 34 the line "long frame" is by the clock (the engine stops counting at 400 ms) and tells what was made **in that frame**; the numbers of 33 were totals since the start. "of that the world" is our own `ARvWorld::Tick`: when game is long and the world is short, look in `ARvPlayer::Tick` or in the engine. New lines: "waited N ms for a step", "slow land" with its two halves, "slow turn without a step", and "these lines" for the writing.
+
+What still reads or writes a file on the thread of the game, looked up on 2026-12-30:
+
+| What | When | |
+| --- | --- | --- |
+| The settings (`RvKeepLoud`, `KeepNews`: `GConfig->Flush`) | from 35 on 1.5 seconds after the last change (`RvKeepSoon`), and when the game closes. `slow.txt` names it "writing of the settings" | one file instead of many; if it still shows up, another thread |
+| The list of saved games (`GameLoop`, reads the folder) | before 35 after each save, also the one of every ten minutes. Now the thread that saves reads the list as well; only deleting and renaming in the window with saved games still wait for it | done |
+| A song of the game (`LoadObject`) | when it begins; `slow.txt` names it "beginning of a song" | first look whether it ever shows up: the test flights run with `-nosound` |
+| The report file (`BlackBox`) | each click that builds, and once in a minute. The file stays open, so a line costs little. On purpose at once: the last line must be there after a crash | stays |
+| Best results of the games with faces, a player's name, `Console.txt` | rarely, or only with the tools for makers | stays |
+
+All sounds, models and materials are read behind the loading picture. The game itself (saves), photos, own songs and add-ons are written and read on other threads.
+
+What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/documentation/unreal-engine/avoiding-runtime-shader-compilation-in-unreal-engine), [precaching](https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine), [recorded list](https://dev.epicgames.com/documentation/unreal-engine/manually-creating-bundled-pso-caches-in-unreal-engine)):
+
+1. Begin with precaching: the engine makes the programs early by itself. It is on in Riverfold.
+2. Keep the loading picture until `FShaderPipelineCache::NumPrecompilesRemaining()` is zero. With an empty driver this should take less than a minute.
+3. Only when there are still long frames: add a recorded list. It can hold only what the engine missed. Some steps that finish the picture are missed in 5.6 and 5.7, at 100 to 300 ms each ([forum, with an answer of Epic](https://forums.unrealengine.com/t/pso-precaching-misses/2686523)). Whether 5.9 still misses them was not found.
+
+**What was wrong with the loading here:** each view behind the loading picture stayed for at most 4 seconds, and only the last one waited for the programs, at most 20 seconds. Things without their programs are not drawn, so on a first start a view could go by without them, and what the engine misses was then made in the middle of the game. Now every view waits, and is drawn after that. The number need not come to zero ([Epic](https://forums.unrealengine.com/t/pso-precache-loading-screen/2658405)), so waiting ends when it stands still for 6 seconds, and after 2 minutes in all. After 2 seconds a sentence below the bar tells the player why. This draws nothing new: it is not the warm-up of `RvWarm.cpp`, which stays off.
+
+**Steps for the build:**
+
+1. `package Shipping`, and then before anything else starts that package: `bash Scripts/dev.sh firststart Shipping`. Two flights: `first-new`, and `first-again` right after it. Of each it shows the row "fast flight", how long the loading waited, and the long frames after it. The script stops when the package was started before. Whether a flight of Development before it already counts for the driver is not known, so do this before those tests if that is possible.
+
+Compare with the first run of Shipping of version 33 (its `slow.txt`), which still waited in the old way:
+
+| `first-new` | `first-again` | Then |
+| --- | --- | --- |
+| no long frame, and the loading waited longer | no long frame | Waiting is very likely enough. Leave out step 2 |
+| a long frame | no long frame, and the loading waited shorter | The engine likely misses some programs. Do step 2 |
+| a long frame | no long frame, and the loading waited as short | Not the programs: they were all known. Likely the disk, which reads the package for the first time |
+| a long frame | a long frame | Not a matter of the first start. The lines around it in `slow.txt` tell more |
+
+When neither loading waited, the driver knew this package already, because no material changed since the last one. Then the test says nothing, and the next version that changes materials counts. To see the old way on a new package: `firststart Shipping -RvNoWait`.
+
+2. `package Development`, then `bash Scripts/dev.sh programs`, before any other package. It records a flight, the six lines and all checks, about 40 minutes with the real mouse, and makes `Game/Build/Windows/PipelineCaches/Riverfold_PCD3D_SM6.spc`. Commit that file (`.gitignore` lets it through), package again, and `Game/Saved/Cooked/Windows/Riverfold/Content/PipelineCaches/Windows` must have a `.stable.upipelinecache`. Then step 1 again. `ALL=1` records everything and not only what the engine missed.
+
+- Epic tests a first start with `-clearPSODriverCache`. Not here: see "The first road" below.
+- The list gets old when materials change much. An old one does no harm, it only helps less. Record it again for a version that goes out, when `first-new` has a long frame.
+- If the package stops at `PipelineFileCache.cpp` (`checkNoEntry`): a fault of 5.8 with some lists, whose repair Epic [announced for 5.8.2](https://forums.unrealengine.com/t/ue-5-7-3-d3d12-sm6-pso-cache-pipeline-compute-pso-bundling-and-late-pso-hitches-on-pc/2745197). Take the `.spc` away and make it again.
+- Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
+- Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
+
+## Version 37, closed for new features
+
+Not built in Unreal yet. Version 36 is f7a655875. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves have version 12, and games of version 2 can no longer be opened. What never ran in Unreal stands below the table, riskiest first.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Building is much cheaper, and New game has three prices: Quick, Normal and Slow (from the vehicles thread) | `Ui/src/start.cpp`, [economy.md](economy.md); no new code in Unreal | New game: the part "Prices" under the buttons. Slow, then a road: it costs three times as much |
+| Subsidies have a reason: a town or an industry asks for what it lacks, and the windows say why (from the maps thread) | rules and `Ui/src/subsidies.cpp`; no new code in Unreal | the window with subsidies, and that of a town or an industry with a subsidy |
+| Great works of towns: a large park, market hall, theatre or stadium that a company pays for in five parts (rules from the maps thread, models from the models thread) | [towns.md](towns.md), `Greats` in `RvNear.cpp` | the window of a town of more than 800 people; `dev.sh checks scenes` opens one |
+| A brush for the land shows what it has cost since the button went down | `StrokeCost` in `RvPlayer.cpp` | raise a hill: the price grows beside the mouse. A guest in a game of somebody else does not see it |
+| Industries: worn ways between their parts, and people at work there by day (from the models thread) | [look.md](look.md), `AddWorks` in `RvHomes.cpp` | an industry that is awake, by day, from 100 m; off with -RvNoWorksWays |
+| Scenic rides: passengers pay up to 30% more for a beautiful ride (rules from the maps thread). While a road or a track is drawn: the line "View" beside the mouse and a sign on each beautiful stretch. "What to see" has the colours "Beautiful land" | [economy.md](economy.md), `AddView` in `RvLines.cpp`, `Wash::Scenic` in `RvWash.cpp` | draw a track along a coast; `dev.sh checks wash` |
+| Lookouts beside beautiful tracks and country roads (from the models thread) | [near.md](near.md), `Views` in `RvNear.cpp` | build a track along a coast or through hills |
+| Rivals choose their lines for the new prices, and bring what a great work asks for, its sponsor first; the lowest fare is only for buses and trams now (from the vehicles thread) | rules only, [rivals.md](rivals.md) | the window of a rival a few years after it came: more lines, and none that lies on bridges all the way |
+| Windows with blinds, curtains and plants, banks with flowers and stones beside roads and tracks, streets with patches and drains (from the models thread) | [look.md](look.md), "Seen from close by" | `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`; switches -RvNoWindowDress, -RvNoSlopes, -RvNoStreetWear |
+| Stations, bridges and tracks of add-ons (from the models thread) | [own-looks.md](own-looks.md) | the add-on Toy box |
+| Shorter steps when somebody looks for a way or lays a road (from the maps thread) | rules only | -RvSlow while a road is drawn over 10 km |
+| What costs more than you have says so while you draw: the price is red, beside the mouse stands how much is short and whether a loan covers it, and the part of the line beyond your money has crimson stripes. For all tools with a price; not with endless money or in the creative mode | `Purse`, `BeyondMoney` in `Ui`; `Dear` in `RvLines.cpp`, `RvTrains.cpp` | a new game with the price Slow, then a track over 5 km and an international airport. Look whether the stripes can be told from the red of what cannot be built |
+| Less work for the picture: wooden walls and foundations in fewer pieces, fewer shadows, galleries only to 3.5 km (from the models thread) | [near.md](near.md), "Everything of 35, 36 and 37 beside version 33", with the order for switching off when the speed drops | a south city; `Scripts/dev.sh cheap order -RvOnly=trees+five+still+streets+slopes+windows` |
+| The player's own songs come from Saved/MP3 when Windows lets nobody write beside the game | `RvOwnMusic` in `RvSound.cpp` | a game in a protected folder: the log says "the folder for own songs is", with Saved |
+| A check of what nobody has seen in the real game: other climates, a flood, an air crash, a change of buses, the lumber works | part `scenes` in `RvChecks.cpp`, `Sim/tools/scenes.cpp` | `Scripts/dev.sh checks scenes`: no mouse, about five minutes (a guess) |
+
+Later than 37: more stalls on squares and at market halls when the shops of a town are full. The models can do it (`TownArt::trade`, `art::TradeOf`), but no rule says yet how full the shops are.
+
+### Never ran in Unreal, riskiest first
+
+All of this was only read with Clang and `strict.sh`. That finds names, types and headers, but not what the engine does with it. Try it in this order; the switch turns a part off without a build.
+
+| | What | What can go wrong | How to see it soonest | Off |
+| --- | --- | --- | --- | --- |
+| 1 | Materials: M_Road with the input Id, MPC_Sky with PlainStreets | with old assets, or when the input is not connected, all roads are grey or black | `dev.sh assets` without a material that failed, then any street from 50 m | -RvNoStreetWear |
+| 2 | About 100 new pieces (1,337 now) | a piece without a mesh leaves a hole, and the numbers of all pieces after it shift when only a part of the assets was made | `dev.sh assets` for all; `RvCheckPlaces` in the log | |
+| 3 | The part `scenes`: eight games loaded one after another | the level goes away under a step of the check; a second loading that never ends | `dev.sh checks scenes`; if it stops, `Saved/Tests/scenes.txt` has the last line | leave it out |
+| 4 | Stations, bridges and tracks of add-ons | a mesh of an add-on is asked for before it was read | the add-on Toy box | -RvNoOwnLooks |
+| 5 | Banks with plants, walls and steps, made again while a line is built | hitches near long new lines; walls beside the land instead of against it | build a track through a hill and stay there | -RvNoSlopes |
+| 6 | Stripes where the money ends (`Dear`) | the preview is planned again and again when the money moves around the price; stripes too fine to see from high up | a track that costs about what you have, while the game runs, with `-RvSlow` | |
+| 7 | Curtains and plants in windows | flicker behind the bars of the windows | a city from 100 m | -RvNoWindowDress |
+| 8 | Wooden walls and foundations in longer pieces | boards stretched, or a gap at a corner | a rainforest town, a terrace on a slope | |
+| 9 | The folder for own songs | made on the thread of the game: a slow disk could hold up the first song | the line "the folder for own songs is" in the log | |
+| 10 | Great works (`Greats`) | the plot is up to 130 x 100 m: grass, lawns or trees through it, steps to the street that end in the air, a name that stands beside its board | the saved game `scene-great` of the part `scenes` | -RvNoGreats |
+| 11 | Lookouts (`Views`) | one that is not level, or stands too close to a track | a track along a coast | -RvNoViews |
+| 12 | The view while drawing, and the colours of beautiful land | the preview comes later for long lines, because it looks around every 100 m (0.6 ms for each kilometre, beside the frame); the colours take 30 to 50 ms on another thread | a track of 5 km along a coast, with `-RvSlow` | |
+| 13 | Ways and people in industries | people who walk through a wall or over a track, ways that hang above the land | a coal mine with a station, by day | -RvNoWorksWays |
+
+Version 36 compiled on Windows without a repair, and the click tests in the editor passed. Still to do with 37, because 36 had none of it: a package and the Shipping build, speed, pictures, tests with the mouse, and the tests of the rules and the server on Windows.
+
+From before 37, also never tried: playing together between two programs (`dev.sh together`) and between two computers, and `dev.sh version build` as a whole.
+
+## Version 36, closed for new features
+
+Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build on Windows. **All assets again** (`dev.sh assets`): new materials M_Ditch and M_GrassWind, more numbers in MPC_Sky.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Grass near the camera moves in the wind; ditches, harbours the right way round, squares before stations, round ends of streets, town entrances, tunnel mouths, white steam and more (from the models thread) | [look.md](look.md), a switch for each | `Scripts/dev.sh cheap still -RvLow` measures the wind in the grass |
+| The same picture with less work for the graphics card (from the models thread) | [near.md](near.md), "Work that nobody sees" | `Scripts/dev.sh cheap unseen -RvOnly=ground+again+hidden+deck+unseen` |
+| The land goes on beyond the edge of the map (from the maps thread) | `MakeLand` in `RvWorld.cpp`, [maps.md](maps.md) | fly to a corner of the map: no stripes |
+| Room for airports, room for ships, lines of height and where you may drive as colours on the land (from the maps thread) | `Ui/src/wash.cpp` | the button "What to see"; `dev.sh checks` presses all of them |
+| A lost train, bus or truck names the cause, and "Where" goes there (from the maps thread) | `SimLost.cpp` is a new file | take a piece out of a track that a train needs |
+| The logo: the icon of the program, the picture while it starts, and the loading screen | [LOGO.md](../Art/LOGO.md), `ARvHud::DrawAll` | start the packaged game: the logo stands above the bar, with smooth edges, and not in the main menu |
+| Queues at docks, runways and crossings; rivals search in steps; an airport can become a larger kind; the camera waits at the door of a depot (from the vehicles thread) | rules only, no Unreal code | a busy airport and dock at triple speed; the window of an airport offers the larger kinds |
+| Keys for the connection come from Windows itself (from the maps thread) | `bcrypt.lib` in `Riverfold.Build.cs` | playing together as before |
+| What only Windows has is asked for only there (from the models thread) | `RvPathText`, [mac.md](mac.md) | the buttons for the folders MP3, Files and Reports still open them |
+
+The packaged game of 35 ended before a window came, because a member of a class asked the command line before `main()` (`RvHomes.cpp`). `strict.sh` now finds that (`early.py`). The editor never shows it: start the **packaged** game once in each version.
+
+Version 33 broke twice about 15 seconds after its start, and 35 could too: the camera that travels behind the menu puts the tool away (`ARvWorld::WantMark`) before the first step has shown a network. On a busy computer the step comes later than the camera. `ShownNet` is empty until then: nothing that the player calls may count on it. `Moment` is there from the beginning. The folders AddOns and MP3 had nothing to do with it; `package` now refuses while that game runs all the same.
+
+`strict.sh` now also finds a number that becomes a bool (C4800), a name of `[A, B]` made in a lambda inside a lambda with a list (C3493), and a function of the models that only the editor builds. It needs `clang-tidy` and takes about four minutes.
+
+## Version 35, closed for new features
+
+Not built in Unreal yet. Version 34 is e0d0efea2.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Moss on roofs, lawns in towns, farm yards (from the models thread) | [look.md](look.md); `-RvNoGreens`, `-RvNoFarmGround` | **needs `dev.sh assets`** |
+| The list of saved games is read by the thread that saves, and the settings are written once, 1.5 seconds after the last change | `GameLoop::Work`, `RvKeepSoon` | the test `ui_evening_alone`; with `-RvSlow` no line "slow turn without a step" after a save. Change a setting, close the game within a second, and it must still be there |
+| **With `-RvSlow`, a pause tells what the game was doing** | `RvPause.cpp`; `-RvNoPause` leaves it out | lines "pause in frame N, after 100 ms, game: ... < ... < ..." in `Saved/slow.txt`, see below |
+| A frame never waits for the thread that reads the news | `ARvWorld::NextPage`, `NextAdvice`, `NextLine` | nothing to see |
+| Late worlds are smoother: a new road renews only what lies beside it (from the vehicles thread) | rules, `pages.h` | `slow step` with `-RvSlow` in a late world |
+| Sixteen more ways to save on the sun, its shadows and the woods, all off in play | `RvCosts.cpp` | `dev.sh cheap trees -RvOnly=...` and `dev.sh cheap sun -RvOnly=...`, about ten minutes each, see [near.md](near.md); `light`, `lighter` and `trees` need the new assets |
+| Woods far away don't shine (from the models thread) | `M_Art`, `MakeMesh` | **needs `dev.sh assets`**; look at woods 1 to 3 km away under a low sun |
+| The woods follow the seasons (from the models thread) | [look.md](look.md) | **needs `dev.sh assets`** for all models |
+| Hedges, walls, rows of trees and rails beside roads between towns, wooden houses in the rainforest, street lamps of five eras, harbour cranes and gangways (from the models thread) | [gaps.md](gaps.md); `-RvNoVerges`, `-RvNoHuts`, `-RvNoCranes` | **needs `dev.sh assets`**: 22 new models; what to look at stands in gaps.md |
+| Every window has a button, and so have the things that only a letter key did | see below | the test `ui_reach` presses all buttons of the windows; look at the camera button and at Game |
+| Quicker start and loading | see below | the lines "start:" and "loading" in `Saved/slow.txt` |
+| Ten worlds one after the other, without the mouse: `-RvTest=worlds -RvWorlds=10` | `RvWorldsTest.cpp` | part of `dev.sh version` |
+
+**Saves are version 10 now** (69k0le 866892af8 with 0hgo8s 0ea34a46d): much smaller saved games, an encrypted line between players with invitations, rivals that keep growing and four settings that forbid them a kind of transport. Games of versions 1 to 9 still open; a game of 35 does not open in 34. In Unreal: `SimCipher.cpp` and `SimLandFile.cpp` are new files, so make the project files again when the editor asks. The code of others in `Sim/third` is only included by `cipher.cpp`, never built by itself. To look at: Play together, open, "Copy the invitation"; then Ctrl+V in the field below on another computer or in a second program. A pasted text takes the place of what stood in a field, as long as nobody changed that.
+
+**About as light as 33:** `dev.sh cheap` has a row "before" for the small things on far houses and the shadows of what lies on the ground (89f5d8a1 of the models thread). Signals beside each other hang on one bridge; `-RvNoSignalBridges` puts each on its own post again. Finding room for the bridges takes at most about 0.7 ms a frame.
+
+**Safer saved games:** a save that was cut never takes the place of the good older one, and a damaged file cannot ask for all memory (0hgo8s ed3322f1a). The test of the rules on Windows has to include `save_`; `dev.sh version` does.
+
+**After loading another game:** the numbers for the materials (autumn, blossom, bare trees and now grass) were remembered for the whole program, but each world of the engine starts with those of the file. So a game loaded in winter could show green trees until the season changed. They are now remembered per world (`ShownYear`). To see: load a game in January twice.
+
+**All checks by themselves: `Scripts/dev.sh version build`.** It makes everything (build, all models, both packages) and then runs the first start of both packages, the flight over the usual world and over a late one, ten worlds in a row, the pictures, the rules and the server. Nobody needs to watch, it takes no mouse, it goes on after a failure, and what needs a step that failed is "not run". Then `Packaged/version/summary.txt` has one page: what failed and the first line that says why, the speeds with those of the run before in brackets, long frames, start and loading, and the memory that each world keeps. While it runs, that page tells how far it is.
+
+- Without the word `build` it takes the packages that are there. A package that was started before has no first start any more, and the summary says so. With `long` also `costs` and `film`, about half an hour more.
+- It does not begin while Riverfold is open, and it never closes that game. When the computer is busy with something else it waits five minutes at most, and then says that the speed is not fair.
+- Not in it, because they take the mouse: `checks`, `newcomer`, `together`, `server` with the game, `first`, `programs`.
+- The script was tried on Linux with made-up programs that build, fail, break and hang. Not yet on Windows.
+- The late world is `Sim/tests/data/version8_rich.save`, copied to the saved games of the tests.
+
+**Read once more for crashes** (30 December 2026): models that are kept or read early, what outlives a world, work on other threads, and the end of the program. No crash was found. Repaired: the landing gear, doors, cranes and traffic lights of one world went on in the next under the same numbers; the clouds could go on with the material of the world before; the list of level beams is emptied for each world; "loading is done in" began to count again while the first view waited for the graphics card. The rules alone keep nothing: 30 worlds in a row end with 0.04 MB more (`ui_evening_many`). What the engine keeps, only `worlds` on the PC can tell.
+
+**Buttons for what only a key did.** Joris could not find the depots behind the letter B, so nothing may have only a key.
+
+| What | Where it is now |
+| --- | --- |
+| Remembered places 1 to 4 (go there, and remember this one), home, straight from above, only the land | the camera button. When all windows are hidden, "Escape: the windows come back" stands above for 5 seconds |
+| Chat, players | on the top bar while others play along, and in Game; the sign "3 new in the chat" can be clicked |
+| All tools together | Game, "More tools" |
+| All your depots, shipyards and hangars | the list of vehicles, "Depots". From there each opens, with its shop |
+| Place a building (Creative) | the window Creative, "Place a building" |
+| Console and inspector | Game, after "Tools for makers" is on in the settings |
+
+Left without a button, on purpose: "Only show the price" (every tool shows its price beside the mouse already), "Close all windows" (each has its cross), and pressing Ctrl for more things at once.
+
+**Where the time of a start goes.** Read in the code, not measured. What was changed, each with a switch to compare:
+
+| Before | Now | Switch |
+| --- | --- | --- |
+| The world read about 1,300 models one after the other on the thread of the game, and again for each new or loaded world, because the old level let go of them | `URvEvening` asks for all of them at once when the program starts, they are read beside the saved game, and they are kept | `-RvNoEarly` |
+| Behind the loading picture houses had 1 ms and plants 1.2 ms of a frame, as in play | 12 ms each, and more jobs at once | `-RvNoHurry` |
+| Each world flew past 17 views, because the graphics card must have seen all once | only the first world of the program does; the next show 3 | `-RvAllViews` |
+| Good places for the tests were looked for in every start | only in tests | - |
+
+To measure: start with `-RvSlow`, load a saved game with F9, and read `Saved/slow.txt`: "start: ..." has the milliseconds of the models and of the waiting for the world, "loading, view 3 of 17: ..." what each view waited for, and "loading is done in ..." the whole. When a view waits longest for land, the 30 ms of `LandMs` are the limit. If the second world shows a long frame in the first seconds, compare with `-RvAllViews`. The memory grows a little, because the models stay between two worlds: the check `loads` tells.
+
+**The pause lines.** A thread of its own looks at the clock. When a frame lasts longer than 60 ms after the loading, it asks the engine where three threads are at that moment: the game, the one that draws, and the one that talks to the graphics card. It asks again after 80, 100, 130 ms and so on, ten times at most. The innermost function comes first. This works the same way as the engine's own detector of pauses, which Shipping leaves out. Read them like this:
+
+| The line of "game" has | Then |
+| --- | --- |
+| `ReadFile`, `CreateFile`, `FFileHelper`, `LoadPackage` | a file on the game's own thread: the function behind it says which. "reads at once: ..." names a file of the package |
+| `ARvWorld::...`, `ARvPlayer::...`, `ARvHud::...` | our own work: the function with the line |
+| `Wait`, `FFrameEndSync`, `FlushRenderingCommands` | it waits for another thread: look at the lines "draws" and "card" of the same moment. `CreatePipelineState` there is a program of the graphics card |
+| `CollectGarbage` | the engine throws things away |
+| the same as always, and `Sleep` nowhere | the computer gave the time to another program |
+
+It needs the names: `Riverfold-Win64-Shipping.pdb` must be in `Game/Binaries/Win64`, where the build puts it, or beside the program. Without it the lines have numbers (`Riverfold-Win64-Shipping.exe+1a2b3c`), which can still be looked up later with the `.pdb` **of the same build**: so keep that file. Not known: whether the engine's functions show their names, because that needs the `.pdb` files or libraries of the installed engine; our own functions at the end of the line do anyway.
 
 ## The checks by themselves
 
@@ -215,13 +430,23 @@ Two answers to findings of version 31:
 | `view` | The camera button, a small view, and closed again | `view` |
 | `map` | M, three clicks far apart, and whether left, right and up are the same as on the land | whether rivers and woods look alike: `map` |
 | `group` | Pulls a train from the list of vehicles onto a group | `group`, with the train on the mouse |
+| `select` | Two trains stand on the land: the outline, a click, two clicks, Ctrl + click three times, a box around both, and a click on a house | `select-outline`, `select-box`, `select-chosen`, `select-house` |
+| `wash` | The camera button, "What to see", each of the five colours on the land, and none again | whether they can be read: `wash-speed`, `wash-slopes`, `wash-owners`, `wash-jams`, `wash-served` |
+| `plan` | Road, "Only plan it", two clicks: nothing is built. The tool goes away, comes back, and "Build" builds it | `plan`, `plan-built` |
+| `favourite` | Keeps the settings of the road tool under a name, changes them, takes the favourite, and throws it away | `favourite` |
+| `windows` | Two clicks on a title roll a window up and down. A pinned window stays with Escape | `windows-rolled`, `windows-pinned` |
+| `tunnel` | A land of its own (`-RvMap=7 -RvSize=8 -RvRelief=2`), a second start: towns grow until one has dug a tunnel. The road lies free before both ends, and the hill lies over them | whether the walls stand well in the hill: `tunnel-one`, `tunnel-other`, `tunnel-above` |
+| `scenes` | A start of its own, without the mouse, also in `dev.sh version`. Opens eight small saved games that `Sim/tools/scenes.cpp` makes in about a minute: the climates north, south and toy with their own industries, a flood behind a beach, a jet that crashes at a small airport, people who change from one bus to another, a lumber works that fells trees, and a great work of a town that opens. Each is saved up to 40 seconds before it happens. About five minutes, a guess | whether it looks right: `scenes-scene-*`, and `-before` where something happens |
 | `language` | Game, Language, the first translation, English | `language` |
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
 | `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
 | `restart` | The second start: the map still opens with Ctrl + K. Then M is back | `restart` |
 | `host`, `guest` | Only with `Scripts/dev.sh together`: see below | `togetherhost-*`, `togetherguest-*` |
+| `server` | Only with `Scripts/dev.sh server`: see below | `joinserver-*` |
 
 - `Scripts/dev.sh together` starts two programs beside each other, for a screen 3440 wide, and prints both reports. There is only one mouse, so they take turns through the files `Saved/Tests/together-turn-1.txt` to `5`: don't touch the mouse meanwhile. What it does with the real mouse and keys, and `-RvPair` (RvPairTest.cpp) does not: open and close the game with a password in the window Play, join by typing the address, a wrong password and then the right one, get the models of an add-on that only the host has (Toy box), start a company with a password in the window Players, write to each other after Enter, show a place and go there, raise land as a guest and compare its height at the host, make the picture of the whole map as a guest, and go on alone after the host closed. Most of the time goes to that picture (25 pieces of 2048 points). When something fails without which the rest makes no sense, both stop at once. The file of the picture is taken away again. Never run in Unreal so far.
+- `Scripts/dev.sh server` builds the server without a picture (in `Packaged/Server`), gives it a new folder with the password "sesame", starts it, and lets the game join it over "Play together" with the address localhost. The game reads the welcome of the server, writes in the chat, starts a company, raises the land, and sees the time go on. Then the server is told to stop, the game shows the ways on, and goes on alone. Two more lines tell whether the server heard the player and saved its world. Without Unreal the start, the password and the stop were tried on Linux.
+- `Scripts/dev.sh newcomer` is a new player with the money of a new company who only does what the line of help says (`-RvByHelp` in `RvLineTest.cpp`): the button that it names, and the place that it shows. `newcomer.txt` has every sentence with the second at which it came, and a line with FAILED when the help does not ask for what comes next.
 - Changed keys are kept only with `-RvChecks`, in a part of the settings file of its own (`RiverfoldChecks`), so a test never touches the keys of the player.
 - `not there to click on: ...` means that no button was drawn within five seconds. Look at the picture of that check first.
 - The limits are guesses until they were measured: 1.5 ms for the strip, and 150 MB or 4% for two more loads.

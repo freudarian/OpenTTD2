@@ -258,7 +258,7 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 		p.marks.push_back(std::move(m));
 	}
 	if (last.bridge != BridgeKind::Auto) p.facts.push_back(Fact("Kind of bridge", Say(std::string(SpecOf(last.bridge).name) + ", " + std::to_string(SpecOf(last.bridge).speed) + " km/h")));
-	if (tab != 3) { std::vector<const Plan *> rides; for (const Plan &plan : plans) rides.push_back(&plan); AddRide(p, rides, g.ride); }
+	if (tab != 3) { std::vector<const Plan *> rides; for (const Plan &plan : plans) rides.push_back(&plan); AddRide(p, rides, g.ride); if (tab != 1 || !SpecOf(pieces[0].road).path) AddView(p, rides, land, around ? around->woods.get() : nullptr); }
 	if (was) ShowDrawing(*was, p);
 	if (bad) return p;
 	if (tab != 3) Below(g, land, plans, p);
@@ -287,6 +287,7 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 		return p;
 	}
 	Finish(g, p, cost, false);
+	if (p.lacks) { const auto far = BeyondMoney(plans, g.purse.cash); for (size_t i = 0; i < plans.size(); i++) p.beyond.insert(p.beyond.end(), plans[i].line.begin() + far[i].first, plans[i].line.begin() + far[i].second); }
 	p.commands = {By(h.ask, std::move(build))};
 	p.after = last.after; p.edges = last.fresh;
 	if (last.line.size() > 1 && mode == Mode::Free) p.end = last.line.back();

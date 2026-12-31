@@ -182,7 +182,7 @@ static Preview BridgeWork(const Ground &g, const Terrain &land, const Hand &h)
 		if (e.owner == 0 && SpecOf(k).speed < SpecOf(e.bridge_kind).speed) return "The town does not want a worse bridge.";
 		if (std::string no = Unfit(k, g.year, longest, highest, room); !no.empty()) return no;
 		if (!e.leaves.empty() && !CanOpen(k)) return std::string(SpecOf(k).name) + " cannot open for ships.";
-		return g.CannotPay(price(k));
+		return g.purse.Words(price(k));
 	};
 	Preview p;
 	p.shown = true;

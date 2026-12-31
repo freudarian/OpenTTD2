@@ -2,7 +2,7 @@
 
 A game can also run on a server that nobody plays at: `Docs/server.md`.
 
-`multiplayer.md` needs a line for each guest that brings bytes, complete and in order. `Sim/include/rv/wire.h` is such a line for the home network. So for the first game on two computers, Unreal has to provide very little.
+`multiplayer.md` needs a line for each guest that brings bytes, complete and in order. `Sim/include/rv/wire.h` is such a line, encrypted, at home and outside. So for the first game on two computers, Unreal has to provide very little.
 
 ## Try it without Unreal
 
@@ -45,7 +45,7 @@ online::Host host(std::move(world), Version, Name, {[&](uint32_t l, std::vector<
 std::string problem = wire.Listen();          // Empty: it is open.
 beacon.Begin();                               // If this fails, an address still works.
 // Each frame:
-wire.Poll({[&](uint32_t l, std::string a) { host.Connected(l, std::move(a)); },
+wire.Poll({[&](uint32_t l, std::string a) { host.Connected(l, std::move(a), wire.Bond(l)); },
            [&](uint32_t l, const uint8_t *b, size_t n) { host.Received(l, b, n); },
            [&](uint32_t l, std::string) { host.Gone(l); }});
 host.Update(seconds);
@@ -54,20 +54,32 @@ beacon.Update({host.Room().rules.name, Version, "16 km, 1954", int(host.People()
 
 And for a guest: `line = wire.Dial(address)`, `guest.Received`, `guest.Gone`. While the window for joining is open, `finder.Look()` every two seconds and `finder.Update(seconds)` each frame.
 
+## Nobody listens in
+
+Since version 35 everything on a line of `Wire` is encrypted. It is not a method of our own: the [Noise protocol](https://noiseprotocol.org), pattern NX, as `Noise_NX_25519_ChaChaPoly_SHA256`, with the parts of [Monocypher](https://monocypher.org) 4.0.3 (`Sim/third`, BSD or CC0). `wire_test` compares it byte by byte with published test vectors (cacophony 0.10.1). Nobody outside has checked how we put it into `Wire`.
+
+| What | How |
+|---|---|
+| Who listens | Sees that two computers talk, how much and when. Nothing else |
+| Who changes, repeats or leaves out something | The line ends with "The line was disturbed" |
+| Who pretends to be the host | Each computer has a lasting key (`Wire::Own`), and shows its `Mark`. A guest with an **invitation** only talks to the right one. A guest who was there before stops as well when another computer answers, except at home, where addresses change hands |
+| Somebody in between, when a guest only has the address | Possible at the first visit, unless the game has a **password**: a proof of it only opens on the line that it was made for (`Bond`) |
+| A program of another version | Is told apart at its first letters |
+
+**An invitation** is one word, such as `RF-070A-G08M-AQHK-QJBM-2TFD-VWNE-CYHG`: the address, the port when it is an unusual one, the begin of the mark, and a sum against typing errors (`Invitation`, `ReadInvitation`). It is no password. `Together` gives it in the window "Play together" (button "Copy the invitation"), and the field for an address takes it too. For a friend outside the home, the host fills in the address that the router has on the internet.
+
+What the caller of `Wire` must do, and `Together` and the server do already: `host.Connected(l, address, wire.Bond(l))`, and in the ear `connected` of a guest `guest.Bond(wire.Bond(l))`. Whoever forgets it on one side cannot come in with a password.
+
 ## Outside the home
 
-`Wire` does **not encrypt**. Passwords are never sent, but chat and the ticket can be read, and somebody in between could change the game. So over the internet use one of these. The rules stay the same: only who calls `Connected`, `Received` and `Gone` changes.
+The router of the host must let TCP on the port through (28470) to the computer of the host. Where that is not possible:
 
-1. **First: a private network of the players** (a VPN such as WireGuard or Tailscale). Nothing to build: the address of the VPN goes into the same field. Finding a game does not work there, an address does.
+1. **A private network of the players** (a VPN such as WireGuard or Tailscale). Its address goes into the same field. Finding a game does not work there, an invitation does.
 2. **Later, for everybody: Epic Online Services, peer to peer.** It goes through home routers, so nobody has to open a port. Each player has to be signed in, because the account is the address. What this needs from us: a line made of packets. Cut what `send` gives into packets, send them reliable and in order, and put the rest in a row when the service has no room. `Received` joins them again by itself, however they are cut.
-3. **Or TLS over `Wire`**, with the OpenSSL that comes with Unreal. Then a host must open a port in the router, and the guest must know the key of the host (a fingerprint in the invitation). More work for the player than 2, but no account.
-
-Advice: 1 for the first evening, then 2.
 
 ### Checked, and not checked
 
 - Signed-in accounts, no opening of ports, and that a line by address is only for home or a server: [Redpoint, P2P and IP](https://docs.redpoint.games/eos-online-subsystem/docs/networking_p2p_vs_ip). No royalties or hosting fees: [Epic](https://onlineservices.epicgames.com/multiplayer).
-- Unreal can make a TLS context: [FSslContextCreateOptions](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/SSL/FSslContextCreateOptions). That page does not say whether it also works for the side that is called.
 - **Not checked**, because Epic's pages with the details could not be read from here: the largest packet of the service, how much may wait, and whether it encrypts by itself. Look at the [reference](https://dev.epicgames.com/docs/epic-online-services/multiplayer/nat-p2p-interface/p2p-reference) and `eos_p2p_types.h` before building 2.
 
 ## Good to know
@@ -77,3 +89,7 @@ Advice: 1 for the first evening, then 2.
 - `Beacon` only answers private addresses, with 600 bytes at most, so that nobody can use it against others.
 - The address given to `Connected` has no port, and an old address inside a new one is written the old way: a ban holds for both.
 - A guest is about 3 steps (0.15 s) behind on a good line. When more steps wait than the line needs, it runs 6% faster until they are gone.
+
+## Tried with somebody in the middle
+
+`Sim/tests/line_test.cpp` puts a program between a caller and a host that changes one bit, repeats, swaps, leaves out, shortens and cuts messages, says old ones again, or stops passing them on without telling anybody. The line then ends with a sentence for the player, and nothing that was changed ever reaches the game. Whoever comes back with the ticket has the same company. Seven lines together cost about 0.004 ms of work for each step of the game, both ends counted.

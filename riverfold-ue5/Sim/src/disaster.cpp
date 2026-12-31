@@ -47,7 +47,7 @@ bool World::Empty(Vec2 p, double room) const
 		if (h < 6 || this->land.Water(q.x, q.y, h) != Terrain::NO_WATER) return false;
 	}
 	for (uint32_t id : this->net->Near(p.x - room - 20, p.y - room - 20, p.x + room + 20, p.y + room + 20)) for (Vec2 q : this->net->GetEdge(id)->line) if ((q - p).Length() < room + 16) return false;
-	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{room + 40, room + 40}, p + Vec2{room + 40, room + 40})) if (b->Distance(p) < room + 5) return false;
+	for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{room + LONGEST, room + LONGEST}, p + Vec2{room + LONGEST, room + LONGEST})) if (b->Distance(p) < room + 5) return false;
 	for (const SitePtr &s : *this->economy->Sites()) if (s->Distance(p) < room + 8) return false;
 	for (auto &[id, c] : this->economy->companies) if (c.head.built && (Vec2{c.head.x / 1000.0, c.head.y / 1000.0} - p).Length() < room + 30) return false;
 	const Place place = this->Here();
@@ -244,7 +244,7 @@ bool World::NextPhase(Disaster &d)
 				const Vec2 p = site.Middle() + Vec2{Cos(turn), Sin(turn)} * (round + DIP + 12 + 15 * (k % 3));
 				if (!this->Empty(p, DIP + 3)) continue;
 				std::vector<LandChange> log;
-				for (int n = 0; n < 8; n++) this->land.Apply(Brush::Lower, p.x, p.y, DIP, 1, 0.1, 0, this->Workers(), log);
+				for (int n = 0; n < 8; n++) this->land.Apply(Brush::Lower, p.x, p.y, DIP, 1, 0.1, 0, this->Workers(), log, {}, uint32_t(this->tick) + uint32_t(n));
 				for (const LandChange &c : log) this->changed.push_back(c.tile);
 				this->woods_copy = nullptr;
 				this->woods->ClearAlong({p}, DIP * 0.7);

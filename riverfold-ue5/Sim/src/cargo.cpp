@@ -79,6 +79,9 @@ void Load::Add(Packet packet)
 	if (packet.amount <= 0) return;
 	for (Packet &p : this->packets) {
 		if (!p.SamePast(packet)) continue;
+		const int64_t both = int64_t(p.amount) + packet.amount;
+		p.seen = int32_t((int64_t(p.seen) * p.amount + int64_t(packet.seen) * packet.amount) / both);
+		p.looks = int32_t((int64_t(p.looks) * p.amount + int64_t(packet.looks) * packet.amount) / both);
 		p.amount += packet.amount;
 		for (size_t i = 0; i < p.credits.size(); i++) p.credits[i].cents += packet.credits[i].cents;
 		return;
@@ -123,6 +126,11 @@ int32_t PriceShare(Cargo kind, int32_t metres, int64_t ticks)
 	int64_t late = std::clamp<int64_t>((ticks - fair) * 1000 / fair, 0, 10000);
 	int64_t lost = late <= 500 ? late * tune::LATE_SLOW / 1000 : (500 * tune::LATE_SLOW + (late - 500) * tune::LATE_FAST) / 1000;
 	return int32_t(std::max<int64_t>(1000 - lost, tune::LATE_LEAST));
+}
+
+int32_t StreetFare(Cargo kind, int32_t metres)
+{
+	return kind == Cargo::People ? std::max(metres, std::min(tune::SHORT_RIDE, metres * 2)) : metres; // Twice the metres and no more: in played games stops next to each other earned the most with four times.
 }
 
 int64_t UnitPay(Cargo kind, int32_t metres, int64_t ticks, int64_t index)

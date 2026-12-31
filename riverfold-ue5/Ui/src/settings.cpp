@@ -49,6 +49,7 @@ static const std::vector<Form> &Forms()
 		{Setting::Breakdowns, T::Trains, Shown::Words, 1, {"None", "Few", "Many"}}, {Setting::TrainLength, T::Trains, Shown::Metres, 20}, {Setting::TrainWeight, T::Trains, Shown::Percent, 5}, {Setting::TrainHills, T::Trains, Shown::Percent, 10}, {Setting::SlowWagons, T::Trains, Shown::Switch}, {Setting::MostTrains, T::Trains, Shown::Count, 50},
 		{Setting::AirPace, T::Others, Shown::Count}, {Setting::AirAccidents, T::Others, Shown::Words, 1, {"Never", "Rare", "As the risk is"}}, {Setting::AirRange, T::Others, Shown::Switch}, {Setting::MostAircraft, T::Others, Shown::Count, 50}, {Setting::MostShips, T::Others, Shown::Count, 50},
 		{Setting::Rivals, T::Rivals, Shown::Count}, {Setting::RivalMonths, T::Rivals, Shown::Count}, {Setting::RivalSkill, T::Rivals, Shown::Words, 1, {"Careless", "Normal", "Sharp"}}, {Setting::RivalNature, T::Rivals, Shown::Words, 1, {"All kinds", "Buses in towns", "Buses between towns", "Trucks", "Trains", "Ships", "Aircraft"}},
+		{Setting::RivalRoads, T::Rivals, Shown::Switch}, {Setting::RivalTrains, T::Rivals, Shown::Switch}, {Setting::RivalShips, T::Rivals, Shown::Switch}, {Setting::RivalAircraft, T::Rivals, Shown::Switch},
 	};
 	return all;
 }
@@ -298,7 +299,7 @@ static Sheet SheetOf(const World *w, const Settings &settings, const TownRules &
 			const Setting which = Setting(k.id - 1);
 			const int32_t v = SpecOf(which).level[l];
 			/* These are a matter of taste. */
-			if (which == Setting::Climate || which == Setting::FirstYear || which == Setting::LastYear || which == Setting::DayLength || which == Setting::Unlimited || which == Setting::Creative || (w && !SpecOf(which).later) || v == settings[which]) continue;
+			if (which == Setting::Climate || which == Setting::FirstYear || which == Setting::LastYear || which == Setting::DayLength || which == Setting::BuildingCosts || which == Setting::Unlimited || which == Setting::Creative || (w && !SpecOf(which).later) || v == settings[which]) continue;
 			same = false;
 			levels[size_t(l)].push_back(By(ask, EconomyCommand{ChangeSetting{which, v}}));
 		}
