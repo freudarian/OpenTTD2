@@ -269,6 +269,7 @@ public:
 	FRvDone Do(const decltype(rv::Command::what)& What); ///< The only way for a player to change something.
 	void WantPlan(const rv::Draft* Draft, const std::vector<rv::Draft>* More = nullptr);   ///< Call in each frame: what the player is drawing now, or nothing.
 	void WantMark(uint32 Edge);              ///< Shows a road or track in red. 0 is nothing.
+	const rvui::Preview* PlanView() const { return Plan() ? &Preview->View : nullptr; }
 	const rv::Plan* Plan() const { return Preview && Planned.IsSet() ? &Preview->Plan : nullptr; } ///< The last plan that is ready.
 	void WantFresh(const rvui::Preview* Seen); ///< The new road or track of a tool of the bars, on the land. Null: nothing. Call it when the answer of the tool is another one.
 	bool HasFresh() const { return Fresh && Fresh->Mesh; }

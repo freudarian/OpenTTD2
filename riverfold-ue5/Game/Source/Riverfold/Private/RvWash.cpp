@@ -33,11 +33,11 @@ void ARvWorld::UpdateWash(float Delta)
 	}, false)) return;
 	bWashing = true;
 	WashIs = Wants; WashHalf = Half; WashAt = At; WashAge = 0; WashChanges = Changes;
-	UE::Tasks::Launch(TEXT("RvWash"), [Shared = Shared, Out = Washings, Seen, Wants, Middle, Half] {
+	UE::Tasks::Launch(TEXT("RvWash"), [Shared = Shared, Out = Washings, Seen, Wants, Middle, Half, Trees = Moment->Trees] {
 		TSharedPtr<FRvPreview> Look;
 		if (const FRvReading May(*Shared); May)
 		{
-			if (rvui::OnlyLand(Wants)) *Seen = rvui::WashGround(Shared->World->land, Wants, Middle, Half);
+			if (rvui::OnlyLand(Wants)) *Seen = rvui::WashGround(Shared->World->land, Wants, Middle, Half, Trees.get());
 			Look = MakeWash(*Seen, Shared->World->land);
 		}
 		Out->Enqueue(MoveTemp(Look));

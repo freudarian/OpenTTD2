@@ -11,6 +11,7 @@
 #undef PI
 #include "rv/bays.h"
 #include "rv/ring.h"
+#include "rv/scenic.h"
 #include "rv/walls.h"
 #pragma pop_macro("PI")
 
@@ -1190,7 +1191,7 @@ struct FFinder
 	}
 
 	/* ---- Lookouts beside beautiful lines: at most one in each square kilometre. ---- */
-	// shortcut: judges by the picture's own ViewFrom. Take the mark of the rule for scenic rides when it can be read from here.
+	/* Where passengers pay more, as in rv/scenic.h, and nothing stands right before it. */
 	void Views()
 	{
 		if (!RvHas(ERvNear::View) || !Now.Map) return;
@@ -1236,7 +1237,7 @@ struct FFinder
 					View.ground = [this](double X, double Y) { return Land.Height(X, Y); };
 					View.water = [this](double X, double Y) { return Wet(X, Y); };
 					double Turn = 0;
-					if (art::ViewFrom(View, Turn) < art::VIEW_GOOD || !FreeForView(*Q.E, Q.P, Q.Out)) continue;
+					if (!ScenicPay(ViewAt(Land, Now.Trees.get(), Q.P)) || art::ViewFrom(View, Turn) <= 0 || !FreeForView(*Q.E, Q.P, Q.Out)) continue;
 					art::ViewArt Art;
 					/* It stands along the line, so that nothing of it comes near the track. */
 					Art.frame.o = {Q.P.x, Q.P.y, Land.Height(Q.P.x, Q.P.y)}; Art.frame.x = {Q.Out.x, Q.Out.y, 0}; Art.frame.y = {-Q.Out.y, Q.Out.x, 0};

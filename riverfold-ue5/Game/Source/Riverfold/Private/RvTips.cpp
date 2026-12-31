@@ -38,6 +38,7 @@ void ARvPlayer::UpdateTips(float Delta)
 		{
 			const rv::Plan* Plan = World->Plan();
 			Tip = Plan && Plan->line.size() > 1 ? rvui::TipOf(*Plan, &GRvTaste, &Ride, &World->Now().Purse) : rvui::Preview{};
+			if (Tip.shown) if (const rvui::Preview* View = World->PlanView()) { Tip.facts.insert(Tip.facts.end(), View->facts.begin(), View->facts.end()); Tip.marks.insert(Tip.marks.end(), View->marks.begin(), View->marks.end()); }
 			TipWait = 0;
 		}
 		else if (bBrush)
