@@ -299,7 +299,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for 
 
 All of it uses the graphics card, and none of it the mouse, except number 5. No other game or compiler may run. The answers of 1, 3, 4 and 5 are for the thread "Make Riverfold run on every PC".
 
-1. `Scripts/dev.sh levels`: about 25 minutes (a guess). Keep the text and `Saved/Shots`.
+1. `Scripts/dev.sh levels -RvOpen=full-2020`: about 25 minutes (a guess). Keep the text and `Saved/Shots`. It flies over the full world of 2020 (see "The late world" below), the heaviest there is. First copy `riverfold-measure/late-world/full-2020.riverfold` from the project files to `Packaged/Development/Windows/Riverfold/Saved/Tests/SaveGames`. Only version 38 or newer opens it.
 2. The freeze: on the same saved game ten roads near a town and through woods, once as usual and once with `-RvNoOnlyChanges`, both with `-RvSlow`. Copy `slow.txt` away after each, because the next start writes it again.
 3. `Scripts/dev.sh cheap ultra -RvOnly=history+rays+coarse+leaves+beside+trees`: about 12 minutes (a guess).
 4. The line "start: world made or loaded, ..." in the log of any start with `-RvSlow`.
@@ -428,7 +428,7 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 - It does not begin while Riverfold is open, and it never closes that game. When the computer is busy with something else it waits five minutes at most, and then says that the speed is not fair.
 - Not in it, because they take the mouse: `checks`, `newcomer`, `together`, `server` with the game, `first`, `programs`.
 - The script was tried on Linux with made-up programs that build, fail, break and hang. Not yet on Windows.
-- The late world is `Sim/tests/data/version8_rich.save`, copied to the saved games of the tests.
+- The late world is `Sim/tests/data/version8_rich.save`, copied to the saved games of the tests. **It is small**: 8 km, the year 1977, 14 towns with 17,170 people, 67 vehicles. It says how the usual things of a game run, not how a full world does. That one is `full-2020.riverfold` in the project files (49 MB, too large for here): 32 km, the year 2020, 90 towns with 1,040,026 people, 1,022 vehicles and 1,496 cars. The test begins in its first town, with 128,447 people.
 
 **Read once more for crashes** (30 December 2026): models that are kept or read early, what outlives a world, work on other threads, and the end of the program. No crash was found. Repaired: the landing gear, doors, cranes and traffic lights of one world went on in the next under the same numbers; the clouds could go on with the material of the world before; the list of level beams is emptied for each world; "loading is done in" began to count again while the first view waited for the graphics card. The rules alone keep nothing: 30 worlds in a row end with 0.04 MB more (`ui_evening_many`). What the engine keeps, only `worlds` on the PC can tell.
 
