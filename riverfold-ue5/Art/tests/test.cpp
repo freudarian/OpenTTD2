@@ -1404,7 +1404,7 @@ static void Animals()
 	constexpr double DT = 1 / 30.0;
 	/* The fastest piece of this kind, in metres a second. Pieces keep their order as long as all are shown. */
 	auto fastest = [](const std::vector<Placement> &a, const std::vector<Placement> &b, int first, int last) { double most = 0; std::vector<V3> p, q; for (const Placement &x : a) if (x.piece >= first && x.piece <= last) p.push_back(x.frame.o); for (const Placement &x : b) if (x.piece >= first && x.piece <= last) q.push_back(x.frame.o); if (p.size() != q.size()) return 1e9; for (size_t i = 0; i < p.size(); i++) most = std::max(most, Len(q[i] - p[i]) / DT); return most; };
-	int runs = 0, flights = 0, sat = 0;
+	int runs = 0, flights = 0, sat = 0, small = 0;
 	for (uint64_t seed = 1; seed < 9; seed++) {
 		Herd h; h.seed = seed; h.radius = 11; h.count = 5; h.size = 1.35;
 		h.free = [](double x, double y) { return y > -20 && std::hypot(x - 60, y - 20) > 15; }; // A railway in the south, and a pond.
@@ -1430,6 +1430,8 @@ static void Animals()
 				low = std::min(low, hooves[k].z);
 				if (i && hooves[k].z < .001 && stood[k].z < .001) slid = std::max(slid, std::hypot(hooves[k].x - stood[k].x, hooves[k].y - stood[k].y) / DT);
 			}
+			/* At the edge of what is shown they are smaller, but their legs don't turn faster. */
+			if (i % 100 == 0) { LifeView e = v; e.far = 14; std::vector<Deer> edge; PoseAnimals(h, e, none, &n, &edge); for (const Deer &d : edge) { small += d.size < .9; CHECK(std::ranges::any_of(deer, [&](const Deer &o) { return o.seconds == d.seconds && o.walked == d.walked; }), "a deer of size %.2f moves its legs in another way", d.size); } }
 			for (size_t k = 0; k < heads.size(); k++) if (deer[k].graze > .99) { const double z = heads[k]->frame.At(V3{.262, 0, -.04} * heads[k]->scale).z; mouth_low = std::min(mouth_low, z); mouth_high = std::max(mouth_high, z); }
 			stood.swap(hooves);
 			a.swap(b);
@@ -1466,6 +1468,7 @@ static void Animals()
 			a.swap(b);
 		}
 	}
+	CHECK(small > 0, "no deer was at the edge of what is shown");
 	CHECK(runs >= 8 && flights >= 30 && sat > 0, "deer ran %d times, and pigeons flew %d times and sat on roofs %d times", runs, flights, sat);
 	std::printf("Animals: %d runs of deer, %d flights of pigeons\n", runs, flights);
 }
