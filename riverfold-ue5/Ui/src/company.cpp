@@ -143,7 +143,7 @@ static void Overview(const World &w, const Ask &ask, const Company &c, bool own,
 	about.rows.push_back(Info("Companies", "Worth", Number(double(ValueOf(c, facts)), Measure::Money), "All that it owns, without the loan"));
 	about.rows.push_back(Info("Money", "In the bank", Number(double(c.cash), Measure::Money, c.cash < 0 ? Tone::Bad : Tone::Normal)));
 	Cell loan = Number(double(c.loan), Measure::Money);
-	if (const int64_t most = e.MostLoan(); own && most > 0) { loan.share = std::clamp(double(c.loan) / double(most), 0.0, 1.0); loan.tip = "At most " + Cash(most); }
+	if (const int64_t most = e.MostLoan(); own && most > 0) { loan.share = std::clamp(double(c.loan) / double(most), 0.0, 1.0); loan.tip = c.loan > most ? "You may borrow up to " + Cash(most) + " yourself. The loan of a company that you buy comes on top" : "At most " + Cash(most); }
 	about.rows.push_back(Info("Loan", "Loan", loan));
 	if (!c.years.empty()) about.rows.push_back(Info("Report", "Profit this year", Number(double(c.years.back().Profit()), Measure::Money, Gain(c.years.back().Profit()))));
 	about.rows.push_back(Info("Train", "Vehicles", Number(facts.vehicles, Measure::Count), facts.losing ? Count(facts.losing) + " of them lose money" : ""));

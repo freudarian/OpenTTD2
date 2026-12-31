@@ -65,8 +65,9 @@ static void TestTwice(World &w)
 	for (const Part &p : old.parts) { for (const Button &b : p.buttons) if (!drop && drops(b)) drop = &b; for (const Row &r : p.rows) for (const Button &b : r.buttons) if (!drop && drops(b)) drop = &b; }
 	if (!drop) { Ask chosen = ask; chosen.other = 1; static Sheet with; with = Make(w, chosen); for (const Part &p : with.parts) for (const Button &b : p.buttons) if (!drop && drops(b)) drop = &b; if (drop) { ask = chosen; const Clicked on = WhereIs(with, drop, nullptr); const Act stale = drop->act;
 		/* As it was: both clicks are made from the same old list. */
-		w.Do(stale.commands[0], Threads); w.Do(stale.commands[0], Threads);
-		Check(now().size() == 3, "without waiting the second click is lost", double(now().size()));
+		w.Do(stale.commands[0], Threads);
+		const Result late = w.Do(stale.commands[0], Threads);
+		Check(now().size() == 3 && !late.ok && late.message.starts_with("Somebody else changed"), "without waiting the second click is refused, with the reason: " + late.message, double(now().size()));
 		four();
 		w.Do(stale.commands[0], Threads);
 		const auto second = Again(Make(w, ask), on);
@@ -78,8 +79,13 @@ static void TestTwice(World &w)
 	Check(drop != nullptr, "a button that takes an order away");
 	if (!drop) return;
 	const Clicked on = WhereIs(old, drop, nullptr);
-	w.Do(drop->act.commands[0], Threads); w.Do(drop->act.commands[0], Threads);
-	Check(now().size() == 3, "without waiting the second click is lost", double(now().size()));
+	w.Do(drop->act.commands[0], Threads);
+	const Result late = w.Do(drop->act.commands[0], Threads);
+	Check(now().size() == 3 && !late.ok && late.message.starts_with("Somebody else changed"), "without waiting the second click is refused, with the reason: " + late.message, double(now().size()));
+	/* While times are measured the list changes by itself: that is nobody's change. */
+	w.Do(By(ask, TrafficCommand{FillTimes{id, true}}), Threads);
+	Check(w.Do(drop->act.commands[0], Threads).ok, "not while times are measured");
+	w.Do(By(ask, TrafficCommand{FillTimes{id, false}}), Threads);
 	four();
 	w.Do(drop->act.commands[0], Threads);
 	if (const auto second = Again(Make(w, ask), on)) w.Do(second->commands[0], Threads);

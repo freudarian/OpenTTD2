@@ -121,6 +121,11 @@ static void TestPress()
 	Check(no.empty() && (mine().loan == 0 || mine().cash < 25000000), "pay back step by step " + no);
 	Check(press(30).empty() && mine().loan == 25000000, "borrow one step");
 	Check(press(31).empty() && !Of(Make(*w, ask), 30)->enabled && !Of(Make(*w, ask), 31)->enabled, "borrow all");
+	/* Above the most, as after buying a company that has a loan. */
+	Company &rich = const_cast<Company &>(mine());
+	rich.loan += 700000000;
+	Check(Of(Make(*w, ask), 30)->why.find("comes on top") != std::string::npos, "why a loan above the most can't grow: " + Of(Make(*w, ask), 30)->why);
+	rich.loan -= 700000000;
 	Check(mine().cash < mine().loan || press(33).empty(), "pay back all");
 
 	/* The face. */

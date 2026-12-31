@@ -64,6 +64,7 @@ std::string Natural(const std::string &name); ///< For sorting: "Train 9" comes 
 Ask About(const Ask &from, Window window, Kind kind, uint32_t id); ///< Another window, for the same player.
 
 std::optional<Vec3> GoalOf(const rv::World &w, Kind kind, const rv::Order &o); ///< Where an order goes. Nothing for a question and the nearest depot, and for what is gone. The height is not always known.
+int32_t BetterFor(const rv::World &w, Kind kind, uint8_t company, uint16_t model); ///< The newest model for sale that can take its place, and is worse in nothing that a line needs. -1: none.
 int32_t RoomOf(Kind kind, uint16_t model, rv::Cargo cargo); ///< Room of one such model for this cargo.
 int64_t RenewCost(const rv::World &w, Kind kind, const Unit &u); ///< Cents that RenewNow takes, less what the old one brings. 0: nothing to renew.
 inline Tone Profit(int64_t cents) { return cents < 0 ? Tone::Bad : cents > 0 ? Tone::Good : Tone::Dim; }
