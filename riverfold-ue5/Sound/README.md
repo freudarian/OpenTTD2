@@ -17,9 +17,10 @@ So a recording in `recorded/` always goes before a calculated file with the same
 | `town`, `town2` | in the streets, as loud as the town is large; the second at night, from about 8 in the evening until 7. `town` also from high above | silent; from above the market |
 | `travellers2` | a station with more than about 120 people; below that `travellers` | `travellers` |
 | `woods` | among trees, with the wind | silent |
-| `meadow` | open country in warm, dry weather by day | silent |
 
-All of them fade between 250 and 1,300 m above the land, as other single sounds do. Use recordings without trains, near cars, bells, animals and words that one understands: those have sounds of their own.
+All of them fade between 250 and 1,300 m above the land, as other single sounds do. `licensed.py` cuts them from "Free City & Nature Sounds" by Gregor Quendel; the result lies outside git, in the project files, `riverfold-sounds/fab`: copy the four .ogg files to `Sound/licensed`. The other 43 recordings are not used: rain, streams, thunder and applause are there already, and the park has aircraft in it.
+
+Use recordings without trains, near cars, bells, animals and words that one understands: those have sounds of their own.
 
 The names are those of `SpecOf(sound).name` in `Sim/include/rv/sound.h`. Loops have no seam; let the engine repeat them.
 
