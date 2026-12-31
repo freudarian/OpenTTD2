@@ -303,7 +303,10 @@ All `look-40-*`, `real-40-*` and `levels-40-level0-city-street` (project files).
 | Seen in 40 | Cause and repair | Switch for the old way |
 | --- | --- | --- |
 | The dark blue band between sea and sky is still there, in the same colour as in 39 | It is not the end of the sea but the height fog, which is opaque within a degree of the horizon and gets the light of the high blue air. The repair for 40 sat in `UpdateSky` after the line where a test with a fixed sky (`-RvTest`, `-RvShots`) returns, so no picture had it. And it was too weak: the band and the sky above it, both turned back through the tones of the film, differ by 4.6, 3.7 and 2.25 (red, green, blue), not 2.6, 2 and 1.5. Now `SetMist`, also in tests | `-RvDarkMist` |
+| Strong even stripes on the green land around the station (`real-40-03-station`, `03b`) | They are rows of a field, but young corn is as green as grass, and the fields of grass had rows too. No rows in grass now; in other fields about half as dark, stronger in some places than in others, and gone at 160 m instead of 220 (`M_Land`, materials again) | none |
 | `look-40-mist` had no mist | The same line: the test asked for mist, and the fixed sky never looked | none |
+
+Around the station (`dev.sh shots`, the third picture) soft rows that come and go, and none in grass.
 
 What to look for: `dev.sh look 40-sea`, `look 40-mist` and `look 39-edge-large-low`: no dark line at the horizon, and in the mist far land as pale as the sky, not brighter than it. Then one evening and one night in the game itself (`-RvHour=20`, `-RvHour=0`): no glowing stripe. If the band is as pale as snow, the three numbers in `SetMist` are too high; they change nothing else.
 

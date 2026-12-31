@@ -290,13 +290,13 @@ if (pick < 0.56) crop = lerp(lerp(crop, young, spring * (pick < 0.24 ? 0.95 : pi
 else if (pick < 0.66) crop = lerp(lerp(crop, float3(0.38, 0.330, 0.050), spring * 0.5), lerp(float3(0.112, 0.098, 0.052), float3(0.080, 0.105, 0.036), winter), after);
 else if (pick < 0.86) crop = lerp(lerp(crop, float3(0.086, 0.158, 0.032), spring), idle, after * 0.9);
 float rows = sin((pick > 0.5 ? F.x : F.y) * 4.2);
-float pixel1 = max(fwidth(P.x) + fwidth(P.y), 1e-3), nearby = saturate(1 - dist / 220) * saturate(0.55 / pixel1);
-crop *= 1 + 0.11 * rows * saturate(1 - dist / 220) * (1 - nearby) + 0.16 * (mid - 0.5);
-/* Near the camera rows of plants with ragged leaves, and a narrow strip of dark ground between them; ripe grain nearly closes over it. */
+float pixel1 = max(fwidth(P.x) + fwidth(P.y), 1e-3), nearby = saturate(1 - dist / 220) * saturate(0.55 / pixel1), lines = step(pick, 0.86) * saturate(1.25 - dist / 130) * (0.35 + 0.65 * smoothstep(0.3, 0.7, mid)); /* Grass has none. */
+crop *= 1 + 0.05 * rows * lines * (1 - nearby) + 0.16 * (mid - 0.5);
+/* Near the camera rows of plants with ragged leaves, and a narrow strip of darker ground between them, in some places more than in others: young corn is as green as grass, and strong rows look like stripes on a meadow. */
 [branch] if (max(nearby, All) > 0)
 {
 	float2 Q = pick > 0.5 ? F.yx : F;
-	crop *= lerp(1, 1.05 - (pick < 0.24 ? 0.17 : 0.31) * (1 - smoothstep(-1.15, -0.25, rows + (RvNoise(float2(Q.x * 2.6, Q.y * 6)) * 0.6 + RvNoise(float2(Q.x * 7, Q.y * 7)) * 0.4 - 0.5) * 1.3)), nearby);
+	crop *= lerp(1, 1 + 0.03 * lines - (pick < 0.24 ? 0.13 : 0.18) * lines * (1 - smoothstep(-1.15, -0.25, rows + (RvNoise(float2(Q.x * 2.6, Q.y * 6)) * 0.6 + RvNoise(float2(Q.x * 7, Q.y * 7)) * 0.4 - 0.5) * 1.3)), nearby);
 	crop *= lerp(1, 0.65 + 0.7 * RvNoise(float2(P.x * 13 + P.y * 4, P.y * 2.4)), closer * 0.7 * saturate(0.2 / pixel1));
 }
 crop = lerp(crop, float3(0.045, 0.095, 0.018), hedge * 0.85);
