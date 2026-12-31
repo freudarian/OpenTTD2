@@ -667,7 +667,7 @@ std::vector<Vec2> World::StopsIn(const Rival &r, const TownData &t, Vec2 other, 
 bool World::BesideWorks(const Rival &r, const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const
 {
 	const Vec2 middle = i.site->Middle();
-	if (turn == 0) if (const auto places = this->SpotsOnRoad(r, middle, 0, 190, false, &i); !places.empty()) {
+	if (turn == 0) if (const auto places = this->SpotsOnRoad(*this->net, r, middle, 0, 190, false, &i); !places.empty()) {
 		const Edge &e = *this->net->GetEdge(places[0].edge);
 		out = e.path.At(e.Length() * (places[0].part + 0.5) / std::max(1, int(e.Length() / 30)));
 		return true;
@@ -1186,12 +1186,14 @@ bool World::Prepare(Rival &r)
 	}
 	if (l.kind == RivalLine::Kind::Tram) {
 		if (turn > 0) return false;
+		bool shed = false; // Rails without a place for a depot are lost money.
 		for (const ChangeRoad &c : this->RailsFor(l)) {
 			const RoadChange plan = PlanRoadChange(*this->net, *this->houses, c, around.get());
 			if (!plan.ok && !plan.edges.empty()) return false;
 			r.price += plan.cost;
+			shed = shed || !this->SpotsOnRoad(plan.after ? *plan.after : *this->net, r, l.at[0], 40, 1000, true, nullptr).empty();
 		}
-		return true;
+		return shed;
 	}
 	if (l.kind == RivalLine::Kind::Town || l.kind == RivalLine::Kind::Coach) {
 		const TownData &s = rv::ItemOf(this->towns->list, l.from.id), &t = rv::ItemOf(this->towns->list, l.to.id);
@@ -1268,15 +1270,41 @@ bool World::Prepare(Rival &r)
 	return r.drafts.size() < 60;
 }
 
+/** Another way from where its road or track ends now to where it was going: something came in between since it was planned. */
+bool World::GoOnFrom(Rival &r)
+{
+	const bool rail = r.plan.kind == RivalLine::Kind::Train;
+	const Hit h = this->net->Nearest(r.end, 2, rail ? Kind::Track : Kind::Road);
+	if (!h.edge) return false;
+	const Edge &e = *this->net->GetEdge(h.edge);
+	const bool front = h.s > e.Length() / 2;
+	RouteWish wish;
+	wish.kind = rail ? Kind::Track : Kind::Road;
+	wish.a = r.end; wish.b = {r.drafts.back().bx / 1000.0, r.drafts.back().by / 1000.0};
+	wish.leave = e.Away(front ? e.b : e.a) * -1;
+	if (rail) {
+		wish.level = true;
+		wish.arrive = r.ways[1];
+		wish.a_z = e.Z(h.s); wish.a_slope = e.Slope(h.s) * (front ? 1 : -1);
+		wish.b_z = r.plan.shed.x; wish.b_slope = r.plan.shed.y;
+		wish.manner = int(r.tries) - 1; // One each time, because all of them are too long a step.
+	}
+	const Route route = FindRoute(this->land, *this->net, *this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company), wish);
+	if (route.drafts.empty()) return route.more;
+	r.drafts = route.drafts;
+	r.part = 0;
+	return true;
+}
+
 /* ---------------------------------------------------------------- One small thing at a time */
 
 /** Where a stop or a depot could be along the roads near a place, the nearest first. @param works The industry that must be in reach, or null. */
-std::vector<RoadSpot> World::SpotsOnRoad(const Rival &r, Vec2 p, double least, double most, bool shed, const Industry *works) const
+std::vector<RoadSpot> World::SpotsOnRoad(const Network &roads, const Rival &r, Vec2 p, double least, double most, bool shed, const Industry *works) const
 {
 	const bool tram = shed && r.plan.kind == RivalLine::Kind::Tram;
 	std::vector<RoadSpot> places;
-	for (uint32_t id : this->net->Near(p.x - most, p.y - most, p.x + most, p.y + most)) {
-		const Edge &e = *this->net->GetEdge(id);
+	for (uint32_t id : roads.Near(p.x - most, p.y - most, p.x + most, p.y + most)) {
+		const Edge &e = *roads.GetEdge(id);
 		if (e.kind != Kind::Road || e.one_way || !HasDoors(e.road) || (e.owner && e.owner != r.company) || e.Length() < 30) continue;
 		if (tram && !e.tram) continue;
 		const int parts = std::max(1, int(e.Length() / 30));
@@ -1301,7 +1329,7 @@ Result World::NearRoad(const Rival &r, Vec2 p, double least, double most, uint32
 	const Industry *works = nullptr;
 	if (!shed && r.plan.kind == RivalLine::Kind::Truck && (r.stage != Rival::Stage::Second || r.plan.to.type == Party::Type::Industry)) { auto i = this->economy->industries.find(r.stage == Rival::Stage::Second ? r.plan.to.id : r.plan.from.id); if (i != this->economy->industries.end()) works = &i->second; }
 	const bool tram = shed && r.plan.kind == RivalLine::Kind::Tram;
-	const std::vector<RoadSpot> places = this->SpotsOnRoad(r, p, least, most, shed, works);
+	const std::vector<RoadSpot> places = this->SpotsOnRoad(*this->net, r, p, least, most, shed, works);
 	Result out;
 	out.message = "There is no road here.";
 	const size_t each = shed ? 6 : 6;
@@ -1672,6 +1700,14 @@ void World::Think(Rival &r)
 			this->GiveUp(r, air && r.lines.empty() ? YEAR / 3 : 2 * YEAR); // It looks again, and better, when it has something to live from.
 			return;
 		case Stage::Checks: {
+			/* A road without a level place for a stop beside the works is lost money. */
+			auto stops = [&](const Network &roads, int n) {
+				const Party &end = n ? l.to : l.from;
+				if (l.kind != RivalLine::Kind::Truck || end.type != Party::Type::Industry) return true;
+				const auto i = this->economy->industries.find(end.id);
+				return i != this->economy->industries.end() && !this->SpotsOnRoad(roads, r, l.at[n], 0, 190, false, &i->second).empty();
+			};
+			if (r.drafts.empty() && (!stops(*this->net, 0) || !stops(*this->net, 1))) { r.stage = Stage::Looks; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
 			if (r.part < r.drafts.size()) {
 				/* On top of the part before it, as it will be built. */
 				const auto around = this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company);
@@ -1691,7 +1727,7 @@ void World::Think(Rival &r)
 					if (last.ok) { d.ax = Mm(last.line.back().x); d.ay = Mm(last.line.back().y); }
 				}
 				const Plan plan = MakePlan(this->land, last.ok ? *last.after : *base, *this->houses, d, around.get());
-				if (!plan.ok) { r.stage = Stage::Looks; r.part = 0; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
+				if (!plan.ok || (r.part == 0 && !stops(*plan.after, 0)) || (r.part + 1 == r.drafts.size() && !stops(*plan.after, 1))) { r.stage = Stage::Looks; r.part = 0; if (++r.tries >= 5) this->GiveUp(r, 2 * YEAR); return; }
 				r.price += plan.cost;
 				r.part++;
 				return;
@@ -1779,11 +1815,25 @@ void World::Think(Rival &r)
 			if (r.joined) { d.ax = Mm(r.end.x); d.ay = Mm(r.end.y); }
 			const NetworkPtr before = this->net;
 			const Result done = this->Act(r, Build{d});
-			if (!done.ok) { this->GiveUp(r, YEAR); return; }
+			if (!done.ok) {
+				const Plan plan = MakePlan(this->land, *this->net, *this->houses, d, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, r.company).get());
+				if (plan.ok && !this->economy->CannotPay(r.company, plan.cost).empty()) {
+					/* Half a road is worth nothing, so it waits for the money. */
+					const Company &me = rv::ItemOf(this->economy->companies, r.company);
+					const int64_t need = (plan.cost - me.cash + tune::LOAN_STEP - 1) / tune::LOAN_STEP * tune::LOAN_STEP;
+					this->Act(r, EconomyCommand{Borrow{std::min(need, (this->economy->MostLoan() - me.loan) / tune::LOAN_STEP * tune::LOAN_STEP)}});
+					if (++r.tries > 30) this->GiveUp(r, YEAR);
+					r.next += 300;
+					return;
+				}
+				if (!r.joined || ++r.tries > 3 || !this->GoOnFrom(r)) this->GiveUp(r, YEAR);
+				return;
+			}
 			for (const EdgePtr &e : this->net->edges) if (e && e->owner == r.company && IsNew(*before, *e)) l.track.push_back(e->path.At(e->Length() / 2));
 			r.joined = true;
 			r.end = done.end.XY();
 			r.part++;
+			r.tries = 0;
 			return;
 		}
 		case Stage::Shed: {

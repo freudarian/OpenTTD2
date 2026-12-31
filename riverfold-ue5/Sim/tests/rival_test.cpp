@@ -298,6 +298,25 @@ static void TestGreat()
 	Check(months > 0, std::string("it brings ") + SpecOf(kind).name + ", after months", months);
 }
 
+/** Hardly anybody takes down again what is half built: the places for the stops are there, and it waits for money or finds another way. */
+static void TestHalf()
+{
+	World w = NewWorld(3, 8, 7, 0, 1);
+	std::map<uint8_t, Rival::Stage> before;
+	int half = 0;
+	size_t lines = 0;
+	for (int i = 0; i < World::MONTH * 42; i++) {
+		Run(w, 1);
+		for (auto &[id, r] : w.Others().all) {
+			Rival::Stage &was = before[id];
+			half += r.stage == Rival::Stage::Tears && was >= Rival::Stage::First && was <= Rival::Stage::Buys;
+			was = r.stage;
+		}
+	}
+	for (auto &[id, r] : w.Others().all) lines += r.lines.size();
+	Check(lines > 15 && half <= 5, "of " + std::to_string(lines) + " lines so many were given up halfway", half); // 3, and 16 before.
+}
+
 /** Who has many lines still thinks of new ones, and old vehicles become the best model on sale, one by one. */
 /** Kinds of transport that the settings forbid. */
 static void TestKinds()
@@ -416,7 +435,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -381,7 +381,8 @@ private:
 	Draft SpurDraft(const Network &net, Vec2 a, Vec2 way) const;
 	std::vector<Vec2> LooseTrack(uint8_t company) const;
 	bool Prepare(Rival &r);
-	std::vector<RoadSpot> SpotsOnRoad(const Rival &r, Vec2 p, double least, double most, bool shed, const Industry *works) const;
+	bool GoOnFrom(Rival &r);
+	std::vector<RoadSpot> SpotsOnRoad(const Network &roads, const Rival &r, Vec2 p, double least, double most, bool shed, const Industry *works) const;
 	Result NearRoad(const Rival &r, Vec2 p, double least, double most, uint32_t turn, bool shed, Vec2 &at);
 	uint32_t BuyFor(const Rival &r, RivalLine &l);
 	void LookAfter(Rival &r, RivalLine &l);
