@@ -961,6 +961,7 @@ void ARvPlayer::PressChecks(float Delta)
 				Wait(2);
 				Do([Check, Stands, Name] { const bool bOk = Stands(); Check(bOk, Name + (bOk ? TEXT(": ready for the picture") : TEXT(": the window, line, strip or colours did not come"))); });
 				Snap(*Name);
+				Do([Check, Stands, Name] { if (!Stands()) Check(false, Name + TEXT(": the window, line, strip or colours went away before the picture was taken")); });
 			}
 			First({}, FString()); // The next world begins as usual.
 			if (Games.IsValidIndex(Here + 1))
