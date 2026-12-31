@@ -232,6 +232,16 @@ When a village becomes a town, or a town a city, its streets, houses and lawns a
 
 Picture: project file riverfold-art/unreal-life/city-dust.png, drawn in Blender with the same sums.
 
+## Houses that show their decade (version 44)
+
+Until version 43 a shop, a block of flats or an office of 2020 looked like one of 1880. Now `TownArt::periods` lets them follow the year in which they were built (`PeriodOf` in `town.cpp`): until 1920 as before, until 1960 brick with stepped upper edges, and after that light walls with large windows, some offices of glass since 1985. Of the shops 40 and 30 percent are still built in the old way, so that streets keep their steep roofs. Not in the toy world; in the hot world only flats and offices, as its shops are of clay. Switch: `-RvNoPeriods`.
+
+**No new pieces and no new assets**: the fronts are made of walls and edges that were there. In a saved game most shops, flats and offices of a city change their look at once, because most were built after 1960. Not built in Unreal when this was written.
+
+Look at this in Unreal: a street with old and new houses side by side, their yards and doors, a slope, and the frame time in the middle of the largest city with and without `-RvNoPeriods`.
+
+Picture: project file riverfold-art/unreal-life/houses-in-three-periods.png. What stood where before: houses-by-place-and-decade.png.
+
 ## Streets that fit the place (after version 42)
 
 Joris, 2026-12-31: "just to create some diversity for financial districts and small towns". The people came first (above); this is the street itself. The places are the same three, `RvFolkAt`, asked once for each square of 64 m. Not built in Unreal when this was written. Switch: `-RvNoDistricts`; `-RvNoFolk` takes it away too.

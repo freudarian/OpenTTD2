@@ -84,6 +84,15 @@ Body BodyOf(Town kind, Clime clime)
 	return body;
 }
 
+/** 0: built until 1920, with timber, towers and mansards. 1: until 1960, brick and plain lines. 2: after that. A part of the shops is always built in the old way. */
+int PeriodOf(const TownArt &art)
+{
+	if (!art.periods || art.year < 1920 || art.clime == Clime::Toy || (art.kind != Town::Shop && art.kind != Town::TownFlats && art.kind != Town::Offices)) return 0;
+	const int period = art.year < 1960 ? 1 : 2;
+	if (art.kind == Town::Shop && Random(art.seed ^ 0x5E0D).Chance(period == 1 ? .4 : .3)) return 0;
+	return period;
+}
+
 class Builder {
 public:
 	explicit Builder(const TownArt &art) : art(art), r(art.seed) {}
@@ -91,9 +100,11 @@ public:
 	TownLook Run()
 	{
 		const double d = this->art.depth, w = this->art.width;
+		const int period = PeriodOf(this->art);
 		switch (this->art.kind) {
-			case Town::TownFlats: this->Flats(w, d); break;
-			case Town::Offices: this->Offices(w, d); break;
+			case Town::TownFlats: if (period == 0) this->Flats(w, d); else if (period == 1) this->BrickFlats(w, d); else this->PlainFlats(w, d); break;
+			case Town::Offices: if (period == 0) this->Offices(w, d); else if (period == 1) this->SteppedOffices(w, d); else this->BandOffices(w, d); break;
+			case Town::Shop: if (period == 0) this->Houses(); else this->FlatShop(w, d, period); break;
 			case Town::DepartmentStore: this->Store(w, d); break;
 			case Town::TownHall: this->Hall(w, d); break;
 			case Town::Hospital: this->Hospital(w, d); break;
@@ -296,7 +307,7 @@ private:
 			}
 			if (b.turret[side]) { this->Add(piece::TURRET_FOOT, c.Moved({-.55, -.55, CITY_BASE})); this->Add(piece::TURRET_TOP, c.Moved({-.55, -.55, high + .55})); }
 			else if (b.top != Top::None) {
-				this->Add(piece::CITY_CORNICE_CORNER, c.Moved({0, 0, high}));
+				this->Add(b.top == Top::Plain ? piece::MODERN_EDGE_CORNER : piece::CITY_CORNICE_CORNER, c.Moved({0, 0, high}), b.top == Top::Plain ? b.tint : WHITE);
 				if (b.top == Top::Flat) this->Add(piece::BALUSTRADE_POST, c.Moved({0, 0, high}));
 			}
 		}
@@ -363,6 +374,117 @@ private:
 		this->Build(b);
 		this->OnRoof(b, true);
 		for (int i = 0; i < 4; i++) if (i != door && this->r.Chance(.6)) this->Add(piece::AWNING, this->At({d / 2 + .16, (i + .5) * w / 4 - w / 2, 3.02}), this->Pick({0xD9483B, 0x3E8E6A, 0x2F6FA8, 0xE0A030}));
+	}
+
+	/** Between the wars: piers of stone between the bays of the front, and an upper edge that rises in steps to the middle. */
+	void Deco(const Block &b, V3 tint, bool piers)
+	{
+		const int count = std::max(1, static_cast<int>(std::lround((b.y1 - b.y0) / CITY_BAY))) | 1;
+		const double wide = (b.y1 - b.y0) / count, k = wide / CITY_BAY, z = b.High(), mid = (b.y0 + b.y1) / 2, low = b.upper ? b.z : b.z + CITY_BASE;
+		const int parts = static_cast<int>(std::ceil((z + 1.5 - low) / CITY_FLOOR));
+		const double part = (z + 1.5 - low) / parts;
+		for (int i = 1; i < count && piers; i++) for (int n = 0; n < parts; n++) this->Add(piece::COPING, this->At({b.x1, b.y0 + i * wide, low + (n + .5) * part}).Rolled(Pi / 2), WHITE, {1, part / CITY_BAY, 2.4});
+		for (int i = -1; i < 2 && count > 3; i++) this->Add(piece::MODERN_EDGE, this->At({b.x1, mid + i * wide, z}), tint, {1.2, k, 1.35});
+		this->Add(piece::MODERN_EDGE, this->At({b.x1, mid, z}), tint, {1.45, k, count > 3 ? 1.95 : 1.55});
+	}
+
+	/** Between the wars: brick with light bands, balconies above each other, and no towers. */
+	void BrickFlats(double w, double d)
+	{
+		this->wood = this->Wood();
+		const bool plaster = this->r.Chance(.3);
+		Block b = this->Whole(w, d, plaster ? Plaster : Brick, plaster ? this->Warm() : this->Bricks());
+		b.top = this->r.Chance(.5) ? Top::Mansard : Top::Plain;
+		b.odd = true;
+		b.second = plaster ? this->Bricks() : Rgb(0xF0E3CC); b.pattern = 3 + this->r.Below(2);
+		const int style = this->r.Below(2);
+		b.pick = [=](int side, int floor, int i, int count) {
+			const int away = std::min(i, count - 1 - i);
+			if (floor == 0) return side == 0 ? (i == count / 2 ? 2 : style == 0 ? 3 : 1) : i % 2 == 0 ? 1 : 0;
+			if (side % 2 == 1) return i % 2 == 0 ? Window : Blank;
+			return i == count / 2 ? Tall : (away == 0) == (style == 0) ? Balcony : Window;
+		};
+		this->Build(b);
+		if (b.top == Top::Plain) this->Deco(b, b.second, false);
+		this->OnRoof(b, true);
+	}
+
+	/** Light walls, large windows and loggias in a row of houses. */
+	void PlainFlats(double w, double d)
+	{
+		this->wood = this->Pick({0x4E7A6A, 0x3D5A73, 0xB8623E, 0x8A6A3E});
+		Block b = this->Whole(w, d, Modern, this->Pick({0xF7EFDC, 0xF0CFA4, 0xBFD8D2, 0xEDB79C, 0xF1DC9A}));
+		b.top = Top::Plain;
+		this->Tones(b);
+		const int style = this->r.Below(3);
+		b.pick = [=](int side, int floor, int i, int count) {
+			if (floor == 0) return side == 0 ? (i == count - 1 ? 2 : 3) : side == 2 ? (i == 0 ? 4 : 1) : i % 2;
+			if (side % 2 == 1) return i % 2 == 0 ? Window : Blank;
+			return style == 0 ? (i % 2 == 0 ? Balcony : Window) : style == 1 ? ((i + floor) % 2 == 0 ? Balcony : Tall) : i == count - 1 ? Window : Balcony;
+		};
+		this->Build(b);
+		this->Add(piece::ROOF_HUT, this->At({-d * .2, w * .15, b.High() + .12}), b.tint);
+		if (this->art.year >= 2000) this->Garden(0, d / 2 - 1, -w / 2 + 1, w / 2 - 1, b.High() + .12);
+	}
+
+	/** Brick or stone with tall windows, and floors that step back above. */
+	void SteppedOffices(double w, double d)
+	{
+		this->wood = this->Pick({0x5A4630, 0x2E4A6B, 0x2F5D50});
+		const bool brick = this->r.Chance(.6);
+		Block b = this->Whole(w, d, brick ? Brick : Ashlar, brick ? this->Bricks() : this->Stone());
+		b.odd = true; b.top = Top::Plain;
+		const int all = b.floors;
+		b.floors = std::max(2, all - 2);
+		b.pick = [=](int side, int floor, int i, int count) {
+			if (floor == 0) return side == 0 ? (i == count / 2 ? 2 : 1) : side == 2 && i == 0 ? 4 : 1;
+			return side == 2 ? Window : Tall;
+		};
+		this->Build(b);
+		Block top = b;
+		top.x0 += 1.6; top.x1 -= 1.6; top.y0 += b.closed[3] ? 0 : 2.4; top.y1 -= b.closed[1] ? 0 : 2.4;
+		top.floors = all - b.floors; top.z = b.High(); top.upper = true;
+		this->Build(top);
+		const V3 light = brick ? Rgb(0xF0E3CC) : b.tint;
+		this->Deco(b, light, true); this->Deco(top, light, true);
+		this->OnRoof(top, false);
+		this->Flag({top.x1 - .8, 0, top.High() + .2}, 1.1);
+	}
+
+	/** Bands of glass and light walls, and since 1985 often glass only. */
+	void BandOffices(double w, double d)
+	{
+		const bool glass = this->art.year >= 1985 && !this->art.left && !this->art.right && this->r.Chance(.5);
+		this->wood = this->Pick({0x3D5A73, 0x4E7A6A, 0x3C3F45});
+		Block b = this->Whole(w, d, glass ? Curtain : Modern, glass ? this->Pick({0xBFE0E6, 0xD8E8DC, 0xF1DFC0, 0xC6D6EE}) : this->Pick({0xE2A78A, 0xD9C3A5, 0xC9785A, 0xB8C6D3, 0xB9CFC8, 0xE3C98F}));
+		b.odd = true; b.top = Top::Plain;
+		if (glass) b.round = GLASS_ROUND;
+		b.pick = [=](int side, int floor, int i, int count) {
+			if (floor == 0) return side == 0 ? (i == count / 2 ? 2 : glass ? 1 : 3) : side == 2 && i == 0 && !glass ? 4 : 1;
+			return Tall;
+		};
+		this->Build(b);
+		this->Add(piece::ROOF_HUT, this->At({-d * .12, w * .15, b.High() + .12}), Rgb(0xF4EFE4));
+		for (int i = 0; i < 3 && this->art.year >= 2000; i++) this->Add(piece::SUN_PANELS, this->At({-d * .25, -w * .32 + i * 2.3, b.High() + .12}));
+	}
+
+	/** A shop with a flat roof: brick with a light upper edge, or light walls with large windows. */
+	void FlatShop(double w, double d, int period)
+	{
+		this->wood = this->Wood();
+		const bool brick = period == 1 && this->r.Chance(.65);
+		Block b = this->Whole(w, d, period == 2 ? Modern : brick ? Brick : Plaster, brick ? this->Bricks() : this->Warm());
+		b.floors = 2; b.odd = true; b.top = Top::Plain;
+		if (period == 2) this->Tones(b);
+		const int style = this->r.Below(2);
+		b.pick = [=](int side, int floor, int i, int count) {
+			if (floor == 0) return side == 0 ? (i == (style == 0 ? count / 2 : 0) ? 2 : 3) : side == 2 && i == 0 ? 4 : 1;
+			return side == 0 ? (style == 0 ? Tall : Window) : i % 2 == 0 ? Window : Blank;
+		};
+		this->Build(b);
+		if (period == 1) { this->Deco(b, brick ? Rgb(0xF0E3CC) : b.tint, false); this->OnRoof(b, true); }
+		const V3 cloth = this->Pick({0xD9483B, 0x3E8E6A, 0x2F6FA8, 0xE0A030});
+		if (this->r.Chance(.7)) for (int i = 0; i < 3; i++) this->Add(piece::AWNING, this->At({d / 2 + .16, (i - 1) * w / 3, 3.02}), cloth);
 	}
 
 	void Offices(double w, double d)
@@ -1598,7 +1720,7 @@ private:
 Lot LotOf(const TownArt &art)
 {
 	Lot lot{art.frame, art.width, art.depth, YardUseOf(art.kind)};
-	const bool house = art.kind == Town::GableHouse || art.kind == Town::Cottage || art.kind == Town::Merchant || art.kind == Town::Farmhouse || art.kind == Town::WorkersRow || art.kind == Town::Villa || art.kind == Town::GardenHouse || art.kind == Town::WingHouse || art.kind == Town::Workshop || art.kind == Town::Shop || art.kind == Town::Inn;
+	const bool house = art.kind == Town::GableHouse || art.kind == Town::Cottage || art.kind == Town::Merchant || art.kind == Town::Farmhouse || art.kind == Town::WorkersRow || art.kind == Town::Villa || art.kind == Town::GardenHouse || art.kind == Town::WingHouse || art.kind == Town::Workshop || (art.kind == Town::Shop && PeriodOf(art) == 0) || art.kind == Town::Inn;
 	if (!house || (art.clime == Clime::Hot && (HasAdobe(art.kind) || (art.halls && HasSouthHall(art.kind))))) return lot;
 	const Plan &plan = PlanOf(BodyOf(art.kind, art.clime));
 	const V3 low = plan.Low(), high = plan.High();
@@ -1628,16 +1750,17 @@ bool IsFrontDoor(int i)
 	return (i >= piece::DOOR && i < piece::DOOR + DOORS) || i == piece::GREAT_DOOR || i == piece::BASE_DOOR || i == piece::MODERN_BASE + 2 || i == piece::GLASS_DOOR || i == piece::ADOBE_DOOR || i == piece::HUT_DOOR;
 }
 
-double TopOf(Town kind, int floors)
+double TopOf(const TownArt &art)
 {
-	switch (kind) {
+	if (PeriodOf(art) > 0) return CITY_BASE + (std::max(1, art.floors) - 1) * CITY_FLOOR + 1;
+	switch (art.kind) {
 		case Town::Cottage: case Town::GardenHouse: return 7.3;
 		case Town::Workshop: return 7.9;
 		case Town::GableHouse: case Town::WingHouse: case Town::Farmhouse: case Town::Villa: return 10;
 		case Town::WorkersRow: return 10.3;
 		case Town::Shop: case Town::Inn: return 10.9;
 		case Town::Merchant: return 13.8;
-		default: return CITY_BASE + (std::max(1, floors) - 1) * CITY_FLOOR + CITY_ROOF;
+		default: return CITY_BASE + (std::max(1, art.floors) - 1) * CITY_FLOOR + CITY_ROOF;
 	}
 }
 

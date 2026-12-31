@@ -410,8 +410,8 @@ struct FBuilder
 	art::TownArt ArtOf(const Building& B) const
 	{
 		art::TownArt Art = RvTownArt(Land, Net, B);
-		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")), bAerials = RvHas(TEXT("Aerials")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
-		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.now = bAerials ? Year : 0; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
+		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")), bAerials = RvHas(TEXT("Aerials")), bPeriods = RvHas(TEXT("Periods")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
+		if (bRich) { Art.varied = true; Art.tones = bTones; Art.periods = bPeriods; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.now = bAerials ? Year : 0; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
 		if (When && When->Trade) if (const auto T = When->Trade->find(B.town); T != When->Trade->end()) Art.trade = T->second;
 		return Art;
 	}
@@ -641,7 +641,7 @@ void FBuilder::AddBuilding(const Building& Given, int32 Day)
 		{
 			const art::V3 At = Art.frame.At({0, (B.width / 2 + 3) * (bRight ? 1 : -1), 0});
 			const BuildingPtr H = Homes->At({At.x, At.y}, 1);
-			const double Top = H && H->id != B.id ? H->p.z - B.p.z + art::TopOf(art::Town(LikeOf(H->kind)), H->floors) : -1;
+			const double Top = H && H->id != B.id ? H->p.z - B.p.z + art::TopOf(ArtOf(*H)) : -1;
 			(bRight ? Art.right_high : Art.left_high) = Top < 0 ? 1e9 : Top;
 		}
 		/* What lies behind it: each place belongs to the nearest building, so no two yards overlap. */

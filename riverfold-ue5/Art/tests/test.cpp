@@ -749,7 +749,8 @@ static void Towns()
 		art.front = which % 4;
 		art.left = which % 2 == 1;
 		art.right = which % 4 == 1;
-		art.year = 1880 + which * 12;
+		art.year = 1880 + which * 18;
+		art.periods = which != 3;
 		if (slope != 0) art.ground = [slope](double x, double y) { return -.2 + x * slope * .5 + y * slope; };
 		const TownLook look = BuildTown(art), again = BuildTown(art);
 		CHECK(look.still.size() > 5, "town building %d is empty", kind);
@@ -2140,6 +2141,19 @@ static void Greens()
 	const int few = roofs(1960, Clime::Mild, piece::ROOF_AERIAL), peak = roofs(1985, Clime::Mild, piece::ROOF_AERIAL), later = roofs(2020, Clime::Mild, piece::ROOF_AERIAL);
 	CHECK(few > 0 && peak > few && later > 0 && later < peak, "aerials: %d, %d, %d", few, peak, later);
 	CHECK(roofs(1980, Clime::Mild, piece::ROOF_DISH) == 0 && roofs(2010, Clime::Mild, piece::ROOF_DISH) > 0, "dishes in the wrong years");
+	/* Shops, flats and offices show when they were built. What was built until 1920 stays as it was, and so do the toy world and homes. */
+	for (Town kind : {Town::Shop, Town::TownFlats, Town::Offices, Town::Villa}) for (Clime clime : {Clime::Mild, Clime::Toy}) {
+		int changed[3] = {};
+		for (int i = 0; i < 60; i++) for (int k = 0; k < 3; k++) {
+			TownArt a; a.kind = kind; a.seed = i; a.clime = clime; a.width = kind == Town::Shop ? 9 : 16; a.depth = kind == Town::Shop ? 8 : 12; a.floors = kind == Town::Shop ? 2 : 5; a.year = 1900 + k * 45;
+			const auto sum = [&] { double all = 0; for (const Placement &p : BuildTown(a).still) all += p.piece * (p.frame.o.z + 1.7); return all; };
+			const double before = sum();
+			a.periods = true;
+			changed[k] += sum() != before;
+		}
+		const bool shows = clime == Clime::Mild && kind != Town::Villa;
+		CHECK(changed[0] == 0 && (shows ? changed[1] > 25 && changed[2] > 30 : changed[1] + changed[2] == 0), "kind %d built in 1900, 1945 and 1990: %d, %d and %d of 60 differ", static_cast<int>(kind), changed[0], changed[1], changed[2]);
+	}
 	int kinds[static_cast<int>(Green::End)] = {};
 	size_t most = 0;
 	for (int i = 0; i < 6000; i++) {

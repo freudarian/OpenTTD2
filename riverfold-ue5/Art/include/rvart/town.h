@@ -28,7 +28,8 @@ struct TownArt {
 	bool tones = false;           ///< Many colours for tall flats, most with a second tone. False: the five of version 35.
 	bool settled = false;         ///< Places for cars and goods before a building lie on the land. False: level, as until version 35, and on a slope they hang in the air.
 	double left_high = 1e9, right_high = 1e9; ///< The neighbour hides the wall up to here, in metres above `frame`. What is higher gets windows or a painting. 1e9: all of it is hidden, or plain.
-	int year = 1900;
+	int year = 1900;                  ///< In which it was built.
+	bool periods = false;         ///< Shops, flats and offices show when they were built: until 1920, until 1960 and after. False: all alike, as until version 43.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
 	uint64_t town = 0;                ///< As Site::town.
 	bool yard = false, varied = false; ///< As in Site.
@@ -57,7 +58,7 @@ TownLook BuildTown(const TownArt &art);
 bool IsFrontDoor(int piece);
 
 /** Height of the roof above the ground floor, without chimneys. */
-double TopOf(Town kind, int floors);
+double TopOf(const TownArt &art);
 
 /** Kinds to look at: `which` counts from 0 to TOWN_SAMPLES - 1. */
 std::vector<Placement> SampleTown(int which);
