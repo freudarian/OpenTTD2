@@ -106,6 +106,7 @@ struct FRvTrainInfo
 	std::vector<rv::Order> Orders;
 };
 struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0, Style = 1; ///< Style: rv::StationStyle.
+	 rv::Cargo Load = rv::NOTHING;          ///< The freight that comes in most in a month. Its truck stops are made for it.
 	 int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; };
 struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
 

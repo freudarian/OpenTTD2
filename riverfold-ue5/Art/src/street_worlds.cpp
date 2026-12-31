@@ -199,11 +199,126 @@ void LampToy(Shape &s)
 	for (double k : {-1.0, 1.0}) { s.Blob({.02, k * .15, 2.30}, {.045, .14, .085}, 14, ToyPaint(3)); s.Beam({.05, k * .04, 2.26}, {.07, k * .13, 1.98}, {0, 1, 0}, .09, .02, ToyPaint(3), .004); } s.Blob({.05, 0, 2.30}, {.055, .055, .055}, 12, ToyPaint(1));
 }
 
+/* ---- Truck stops. All are open to the road, along x, and as large as LOAD_SHED. ---- */
+
+const Paint Cargo = Made(Surface::Stone, 0xFFFFFF, .95, true), Plank = Made(Surface::Wood, 0xB98A5A, .85), Gravel = Made(Surface::Stone, 0xA9A295, .95), Iron = Made(Surface::Metal, 0x3B3E42, .5), Steel = Made(Surface::Metal, 0x9AA3A6, .4);
+void Slab(Shape &s) { s.Box({-.76, -2.02, -.25}, {.62, 2.02, .08}, Gravel, .02); }
+
+void Bunker(Shape &s)
+{
+	/* Boxes of heavy boards with a heap in each, and a funnel on legs that fills a truck. */
+	Random r(9971);
+	Slab(s);
+	for (double y : {-1.96, -.62, .66}) for (int i = 0; i < 4; i++) s.Box({-.72, y - .05, .08 + i * .27}, {.42 - i * .10, y + .05, .335 + i * .27}, Vary(Plank, r, .10), .012);
+	for (int i = 0; i < 5; i++) s.Box({-.76, -2.0, .08 + i * .27}, {-.68, .70, .335 + i * .27}, Vary(Plank, r, .10), .012);
+	for (double y : {-1.96, -.62, .66}) s.Box({-.80, y - .07, .06}, {-.66, y + .07, 1.52}, Dark, .012);
+	const double high[] = {.95, .62};
+	for (int n = 0; n < 2; n++) {
+		const double mid = -1.29 + n * 1.31; constexpr int N = 9;
+		double more[N + 1][N + 1]; for (auto &row : more) for (double &m : row) m = r.Around(.035);
+		auto at = [&](int i, int k) { const double u = static_cast<double>(i) / N, v = -1 + 2.0 * k / N; return V3{-.68 + u * 1.16, mid + v * .60, .09 + high[n] * std::pow(std::max(0.0, 1 - u * u), .8) * (1 - .22 * v * v) + (i == N ? 0 : more[i][k])}; };
+		for (int i = 0; i < N; i++) for (int k = 0; k < N; k++) { const Paint p = Cargo.Times(r.In(.82, 1.12)); s.Tri(at(i, k), at(i + 1, k), at(i + 1, k + 1), p); s.Tri(at(i, k), at(i + 1, k + 1), at(i, k + 1), p); }
+		for (int i = 0; i < 40; i++) { const double u = r.In(.05, .98), v = r.Around(.9), size = r.In(.03, .075), a = r.In(0, 6); const Placed p(s, s.at.Moved({-.68 + u * 1.16, mid + v * .58, .10 + high[n] * std::pow(1 - u * u, .8) * (1 - .22 * v * v)}).Turned(a).Tipped(a * 2)); s.Box({-size, -size * .8, -size * .7}, {size, size * .8, size * .7}, Cargo.Times(r.In(.8, 1.2)), size * .35); }
+	}
+	/* The funnel. */
+	const V3 c{-.10, 1.36, 0};
+	for (double x : {-.48, .48}) for (double k : {-.55, .55}) s.Beam(c + V3{x * 1.05, k * 1.05, .08}, c + V3{x, k, 2.0}, {1, 0, 0}, .09, .09, Iron, .01);
+	for (double k : {-.57, .57}) { s.Beam(c + V3{-.5, k, .35}, c + V3{.48, k, 1.35}, {0, 1, 0}, .03, .05, Iron, .005); s.Beam(c + V3{.5, k, .35}, c + V3{-.48, k, 1.35}, {0, 1, 0}, .03, .05, Iron, .005); }
+	const V3 low[] = {{-.16, -.16, 1.45}, {.16, -.16, 1.45}, {.16, .16, 1.45}, {-.16, .16, 1.45}}, top[] = {{-.60, -.62, 2.15}, {.60, -.62, 2.15}, {.60, .62, 2.15}, {-.60, .62, 2.15}};
+	const Paint pan = Made(Surface::Metal, 0xE0A63A, .5);
+	for (int i = 0; i < 4; i++) { const int k = (i + 1) % 4; s.Quad(c + low[i], c + low[k], c + top[k], c + top[i], pan); s.Quad(c + top[i], c + top[k], c + top[k] + V3{0, 0, .38}, c + top[i] + V3{0, 0, .38}, pan); s.Quad(c + top[k] * .94 + V3{0, 0, .50}, c + top[i] * .94 + V3{0, 0, .50}, c + top[i] * .94 + V3{0, 0, .10}, c + top[k] * .94 + V3{0, 0, .10}, pan.Times(.7)); s.Beam(c + top[i] + V3{0, 0, .38}, c + top[k] + V3{0, 0, .38}, {0, 0, 1}, .05, .09, Iron, .006); }
+	s.Blob(c + V3{0, 0, 2.34}, {.54, .56, .32}, 16, Cargo);
+	s.Beam(c + V3{.0, 0, 1.46}, c + V3{.62, 0, 1.08}, {0, 1, 0}, .30, .10, Iron, .01); s.Bar(c + V3{.20, .22, 1.50}, c + V3{.30, .62, 1.62}, .018, .018, 7, Iron); s.Blob(c + V3{.30, .64, 1.62}, {.045, .045, .045}, 10, ToyPaint(0));
+	/* A shovel that waits. */
+	s.Bar({.36, -.62, .12}, {.02, -.52, 1.28}, .018, .018, 7, Plank); s.Beam({.42, -.64, .08}, {.33, -.61, .38}, {0, 1, 0}, .24, .02, Steel, .004);
+}
+
+void Rack(Shape &s)
+{
+	/* Logs between posts at the foot, beams and planks above, below a roof on four posts, and a hoist with a hook. */
+	Random r(9972);
+	Slab(s);
+	const Paint bark = Made(Surface::Wood, 0x7A5638, .95), cut = Made(Surface::Wood, 0xE2BE88, .8);
+	for (double x : {-.66, .44}) for (double y : {-1.75, 1.75}) { s.Box({x - .07, y - .07, .08}, {x + .07, y + .07, x < 0 ? 2.78 : 2.52}, Dark, .014); s.Beam({x, y, 2.0}, {x, y * .74, 2.44}, {1, 0, 0}, .07, .08, Dark, .01); }
+	for (double y : {-1.75, 1.75}) { s.Beam({-.80, y, 2.82}, {.66, y, 2.48}, {0, 1, 0}, .10, .12, Dark, .012); for (double z : {.12, 1.18, 1.92}) s.Box({-.66, y - .05, z}, {.44, y + .05, z + .10}, Dark, .01); }
+	for (double z : {.12, 1.18, 1.92}) s.Box({-.66, -.05, z}, {.44, .05, z + .10}, Dark, .01); s.Box({-.72, -.06, .08}, {-.60, .06, 2.75}, Dark, .012);
+	for (int row = 0; row < 3; row++) for (int i = 0; i < 4 - row; i++) { const double x = -.50 + i * .26 + row * .13, z = .35 + row * .225, a = r.Around(.10); s.Bar({x, -1.95 + a, z}, {x, 1.95 + a, z}, .128, .118, 12, Vary(bark, r, .14)); for (double k : {-1.0, 1.0}) s.Bar({x, k * 1.95 + a, z}, {x, k * 1.965 + a, z}, .100, .098, 12, Vary(cut, r, .08)); }
+	for (int row = 0; row < 4; row++) for (int i = 0; i < 4; i++) { const double a = r.Around(.08); s.Box({-.56 + i * .245, -1.90 + a, 1.29 + row * .075}, {-.33 + i * .245, 1.88 + a, 1.355 + row * .075}, Vary(cut, r, .10), .006); }
+	for (int i = 0; i < 3; i++) s.Box({-.54 + i * .30, -1.86, 2.03}, {-.36 + i * .30, 1.86, 2.20}, Vary(Plank, r, .10), .01);
+	for (int i = 0; i < 14; i++) s.Beam({-.86, -1.98 + i * .305, 2.93}, {.76, -1.98 + i * .305, 2.55}, {0, 1, 0}, .295, .05, Vary(Tint, r, .04), .008);
+	s.Bar({.60, 1.2, 2.46}, {.60, 1.2, 1.72}, .012, .012, 6, Iron); s.Box({.52, 1.12, 2.36}, {.68, 1.28, 2.54}, ToyPaint(1), .02); const V3 hook[] = {{.60, 1.2, 1.74}, {.60, 1.25, 1.64}, {.60, 1.19, 1.57}, {.60, 1.12, 1.62}}; s.Tube(hook, .022, .014, 7, Iron);
+	Lantern(s, {.3, -.9, 2.50}, .42);
+}
+
+void TankStop(Shape &s)
+{
+	/* A tank on two saddles, with a pump, a hose on a wheel and a glass that shows how full it is. */
+	Slab(s); s.Box({-.74, -2.0, .08}, {.60, 2.0, .16}, Limestone, .02);
+	for (double y : {-1.05, .75}) { const V3 o[] = {{0, -.46, .16}, {0, .46, .16}, {0, .40, .75}, {0, -.40, .75}}; const Placed p(s, s.at.Moved({-.12, y, 0}).Turned(Pi / 2)); s.Plate(o, -.12, .12, Limestone); }
+	{ const Placed p(s, Frame{s.at.At({-.12, -.15, 1.28}), s.at.Way({0, 0, 1}), s.at.Way({1, 0, 0}), s.at.Way({0, 1, 0})}); s.Lathe({0, 0, 0}, {{0, -1.62}, {.30, -1.58}, {.52, -1.45}, {.60, -1.28}, {.60, 1.28}, {.52, 1.45}, {.30, 1.58}, {0, 1.62}}, 36, White); for (double z : {-1.20, -.42, .42, 1.20}) s.Lathe({0, 0, z}, {{.60, -.05}, {.622, -.05}, {.622, .05}, {.60, .05}}, 36, z * z > 1 ? Tint : Steel); }
+	s.Lathe({-.12, -.15, 1.85}, {{.24, 0}, {.24, .10}, {.28, .12}, {.28, .18}, {.10, .24}, {0, .25}}, 20, Tint);
+	/* A drop on its side. */
+	{ const Placed p(s, s.at.Moved({.485, -.15, 1.28})); std::vector<V3> o; for (int i = 0; i <= 12; i++) { const double a = -Pi * 1.17 + Pi * 1.34 * i / 12; o.push_back({0, .15 * std::cos(a), -.06 + .15 * std::sin(a)}); } o.push_back({0, 0, .24}); s.Plate(o, -.02, .02, Tint); }
+	/* The way up. */
+	for (double k : {-.18, .18}) s.Bar({.62, -.95 + k, .16}, {.40, -.95 + k, 1.95}, .02, .02, 7, Steel); for (int i = 0; i < 6; i++) { const double u = .12 + i * .15; s.Bar({.62 - .22 * u, -1.13, .16 + 1.79 * u}, {.62 - .22 * u, -.77, .16 + 1.79 * u}, .016, .016, 6, Steel); }
+	/* Pump and hose. */
+	s.Box({.05, 1.22, .16}, {.45, 1.72, 1.35}, Tint, .04); s.Box({.44, 1.30, .85}, {.465, 1.64, 1.22}, White, .008); s.Bar({.46, 1.47, 1.04}, {.475, 1.47, 1.04}, .12, .12, 20, Ink); s.Beam({.478, 1.47, 1.04}, {.478, 1.54, 1.12}, {1, 0, 0}, .006, .016, ToyPaint(0), .001);
+	for (int n = 0; n < 4; n++) { std::vector<V3> ring; for (int i = 0; i <= 24; i++) { const double a = 2 * Pi * i / 24; ring.push_back({.10 + n * .075, 1.92 + (.27 - .012 * (n % 2)) * std::cos(a) * .55, .72 + .27 * std::sin(a)}); } s.Tube(ring, .034, .034, 8, Ink); }
+	const V3 hose[] = {{.36, 1.90, .46}, {.46, 1.72, .22}, {.54, 1.40, .20}, {.55, 1.05, .20}}; s.Tube(hose, .034, .034, 8, Ink); s.Bar({.55, 1.06, .20}, {.55, .86, .20}, .045, .03, 10, colour::Brass);
+	const V3 pipe[] = {{-.12, 1.40, .85}, {-.12, 1.40, .50}, {.0, 1.42, .40}, {.10, 1.44, .40}}; s.Tube(pipe, .05, .05, 10, Steel);
+	const V3 mast[] = {{-.62, 1.78, .16}, {-.62, 1.78, 2.30}, {-.50, 1.78, 2.48}, {-.20, 1.78, 2.52}}; s.Tube(mast, .035, .03, 8, Iron); Lantern(s, {-.14, 1.78, 2.50}, .42);
+	/* A bucket of sand. */
+	s.Lathe({.42, -1.72, .16}, {{0, 0}, {.12, 0}, {.16, .28}, {.14, .28}, {.13, .24}, {0, .24}}, 16, ToyPaint(0));
+}
+
+void Corral(Shape &s)
+{
+	/* A pen of white rails with straw, a trough and a ramp up to the truck. */
+	Random r(9973);
+	Slab(s); const Paint rail = Made(Surface::Wood, 0xF4EEE0, .7), straw = Made(Surface::Cloth, 0xE0BE68, .95);
+	for (double x : {-.70, .54}) for (int i = 0; i < 4; i++) { const double y = -1.95 + i * 1.02; s.Box({x - .05, y - .05, .05}, {x + .05, y + .05, 1.22}, rail, .012); s.Lathe({x, y, 1.22}, {{.07, 0}, {.05, .05}, {0, .08}}, 10, Tint); }
+	for (double z : {.36, .68, 1.0}) { for (double x : {-.70, .54}) s.Box({x - .025, -1.95, z}, {x + .025, 1.11, z + .13}, Vary(rail, r, .04), .01); for (double y : {-1.95, 1.11}) s.Box({-.70, y - .025, z}, {.54, y + .025, z + .13}, Vary(rail, r, .04), .01); }
+	for (int i = 0; i < 260; i++) { const double x = r.In(-.62, .46), y = r.In(-1.86, 1.02), a = r.In(0, 6), l = r.In(.07, .16); const V3 d{std::cos(a) * l, std::sin(a) * l, r.Around(.02)}; s.Beam(V3{x, y, .10} - d, V3{x, y, .10} + d, {0, 0, 1}, .012, .02, Vary(straw, r, .15), .0); }
+	s.Box({-.60, -1.80, .10}, {-.22, -.70, .42}, Made(Surface::Wood, 0x9A6B42, .9), .02); s.Box({-.55, -1.75, .36}, {-.27, -.75, .425}, Made(Surface::Glass, 0x7FB0C4, .1), .004);
+	{ const Placed p(s, s.at.Moved({-.30, .55, .08}).Turned(.2)); s.Box({-.28, -.36, 0}, {.28, .36, .46}, Vary(straw, r, .05), .06); for (double y : {-.18, .18}) s.Box({-.285, y - .012, -.004}, {.285, y + .012, .465}, colour::Oak, .002); }
+	/* The ramp, with laths against slipping. */
+	{ const V3 a{-.10, 1.18, .12}, b{-.10, 1.98, .78}; s.Beam(a, b, {1, 0, 0}, 1.05, .06, Plank, .01); for (int i = 0; i < 6; i++) { const V3 q = a + (b - a) * ((i + .5) / 6) + V3{0, 0, .05}; s.Box(q + V3{-.50, -.025, -.01}, q + V3{.50, .025, .03}, Dark, .006); } for (double x : {-.62, .42}) { s.Box({x - .04, 1.92, .08}, {x + .04, 2.0, 1.55}, rail, .01); for (double z : {.42, .72}) s.Beam({x, 1.12, .12 + z}, {x, 1.98, .78 + z}, {1, 0, 0}, .04, .10, rail, .008); } }
+	/* A roof over one end, and a sign with a cow bell. */
+	for (double x : {-.70, .50}) for (double y : {-1.95, -.42}) s.Box({x - .045, y - .045, 1.1}, {x + .045, y + .045, x < 0 ? 2.42 : 2.16}, rail, .01);
+	for (int i = 0; i < 6; i++) s.Beam({-.88, -2.06 + i * .345 + .17, 2.55}, {.76, -2.06 + i * .345 + .17, 2.17}, {0, 1, 0}, .335, .05, Vary(Tint, r, .04), .008);
+	Lantern(s, {.1, -1.1, 2.24}, .40);
+	s.Bar({.56, -.42, 1.98}, {.56, -.42, 2.12}, .012, .012, 6, Iron); s.Lathe({.62, -.42, 1.78}, {{.10, 0}, {.085, .05}, {.06, .16}, {.02, .20}, {0, .20}}, 16, colour::Brass);
+}
+
+void Vault(Shape &s)
+{
+	/* A small house of stone with an iron door, bars and a guard's window. */
+	Random r(9974);
+	Slab(s); const Paint gold = Made(Surface::Metal, 0xE2B24A, .3);
+	for (int row = 0; row < 6; row++) for (int side = 0; side < 4; side++) {
+		const bool front = side == 0 || side == 2; const double half = front ? 1.72 : .62, reach = front ? .62 : 1.72; const int n = front ? 6 : 2; const Placed p(s, s.at.Moved({-.12, 0, 0}).Turned(side * Pi / 2));
+		for (int i = -1; i < n; i++) { const double w = 2 * half / n, a = std::max(-half, -half + (i + (row % 2 ? .5 : 0)) * w), b = std::min(half, -half + (i + 1 + (row % 2 ? .5 : 0)) * w), z = .16 + row * .36; if (b - a < .05) continue; if (side == 0 && row < 5 && std::min(b, .02) > std::max(a, -.98) - .01 && a < .02) { if (a < -.98) s.Box({reach - .30, a + .005, z}, {reach, -.985, z + .352}, Vary(Limestone, r, .05), .02); if (b > .02) s.Box({reach - .30, .025, z}, {reach, b - .005, z + .352}, Vary(Limestone, r, .05), .02); continue; } if (side == 0 && (row == 2 || row == 3) && b > .55 && a < 1.35) { if (a < .55) s.Box({reach - .30, a + .005, z}, {reach, .55, z + .352}, Vary(Limestone, r, .05), .02); if (b > 1.35) s.Box({reach - .30, 1.35, z}, {reach, b - .005, z + .352}, Vary(Limestone, r, .05), .02); continue; } s.Box({reach - .30, a + .005, z}, {reach, b - .005, z + .352}, Vary(Limestone, r, .05), .02); }
+	}
+	s.Box({-.80, -1.80, .08}, {.56, 1.80, .20}, Rubble, .02); s.Box({-.84, -1.84, 2.32}, {.60, 1.84, 2.48}, Limestone, .03); s.Box({-.76, -1.74, 2.48}, {.50, 1.74, 2.56}, Tint, .02); for (double y : {-1.70, 1.70}) for (double x : {-.70, .46}) s.Blob({x, y, 2.66}, {.11, .11, .11}, 14, gold);
+	/* The door: rivets, a wheel and three hinges. */
+	s.Box({.24, -.98, .20}, {.40, .02, 1.96}, Iron, .02); s.Box({.38, -.88, .30}, {.44, -.08, 1.86}, Steel, .02); for (int i = 0; i < 7; i++) for (double y : {-.93, -.03}) s.Blob({.41, y, .32 + i * .25}, {.03, .035, .035}, 8, gold);
+	{ std::vector<V3> ring; for (int i = 0; i <= 24; i++) { const double a = 2 * Pi * i / 24; ring.push_back({.53, -.48 + .19 * std::cos(a), 1.12 + .19 * std::sin(a)}); } s.Tube(ring, .025, .025, 8, gold); for (int i = 0; i < 3; i++) { const double a = i * Pi / 3; s.Bar({.53, -.48 - .24 * std::cos(a), 1.12 - .24 * std::sin(a)}, {.53, -.48 + .24 * std::cos(a), 1.12 + .24 * std::sin(a)}, .018, .018, 7, gold); } s.Bar({.42, -.48, 1.12}, {.57, -.48, 1.12}, .05, .04, 12, gold); }
+	/* The window, with a shelf. */
+	s.Box({.24, .55, .88}, {.28, 1.35, 1.60}, Glass, .004); for (int i = 1; i < 6; i++) s.Bar({.42, .55 + i * .133, .88}, {.42, .55 + i * .133, 1.60}, .018, .018, 8, gold); s.Box({.30, .48, .80}, {.66, 1.42, .88}, colour::Oak, .02);
+	s.Box({.50, -.42, 2.02}, {.56, 1.40, 2.28}, Tint, .015); for (int i = 0; i < 3; i++) { const double y = .10 + i * .39; s.Bar({.55, y, 2.15}, {.575, y, 2.15}, .085, .085, 18, gold); }
+	const V3 arm[] = {{.50, -1.30, 1.75}, {.66, -1.30, 1.92}, {.74, -1.30, 1.82}}; s.Tube(arm, .02, .02, 7, Iron); Lantern(s, {.74, -1.30, 1.84}, .40);
+}
+
 } // namespace
 
 void MakeStreetWorld(Shape &s, int i)
 {
 	switch (i) {
+		case piece::LOAD_BUNKER: Bunker(s); break;
+		case piece::LOAD_RACK: Rack(s); break;
+		case piece::LOAD_TANK: TankStop(s); break;
+		case piece::LOAD_CORRAL: Corral(s); break;
+		case piece::LOAD_VAULT: Vault(s); break;
 		case piece::LAMP_TOY: LampToy(s); break;
 		case piece::SHELTER_LOG: ShelterLog(s); break;
 		case piece::SHELTER_CLAY: ShelterClay(s); break;

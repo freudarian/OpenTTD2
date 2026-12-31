@@ -172,6 +172,9 @@ namespace piece {
 		PORT_STORE_LOG, PORT_STORE_CLAY, PORT_STORE_HUT, PORT_STORE_TOY, PORT_OFFICE_LOG, PORT_OFFICE_CLAY, PORT_OFFICE_HUT, PORT_OFFICE_TOY, AIR_LODGE_LOG, AIR_LODGE_CLAY, AIR_LODGE_HUT, AIR_LODGE_TOY, FIELD_BAY_LOG, FIELD_BAY_CLAY, FIELD_BAY_HUT, FIELD_BAY_TOY, FIELD_END_LOG, FIELD_END_CLAY, FIELD_END_HUT, FIELD_END_TOY, FIELD_GABLE_LOG, FIELD_GABLE_CLAY, FIELD_GABLE_HUT, FIELD_GABLE_TOY, ///< Harbours and small airports of the other worlds, each in the order of PortLook().
 		LAMP_TOY, SHELTER_LOG, SHELTER_CLAY, SHELTER_HUT, SHELTER_TOY, SHELTER_SLIM, GATE_WING, GATE_CANE, ///< Along the streets of the other worlds and of our time. The shelters begin in the order of PortLook().
 		CAR_TALL, CAR_PARCEL, CAR_CITY, CAR_POD, CAR_TIN, CAR_BRICKS, CAR_BUBBLE, ///< More private cars: since 2000, and those of the toy world.
+		LOAD_BUNKER, LOAD_RACK, LOAD_TANK, LOAD_CORRAL, LOAD_VAULT, ///< Truck stops for heaps, long goods, liquids, animals and valuables. LOAD_SHED is for all others.
+		ROAD_LIGHT_POLE_OLD, ROAD_LIGHT_ARM_OLD, ROAD_LIGHT_HEAD_OLD, ROAD_LIGHT_POLE_SLIM, ROAD_LIGHT_ARM_SLIM, ROAD_LIGHT_HEAD_SLIM, ROAD_LIGHT_POLE_TOY, ROAD_LIGHT_ARM_TOY, ROAD_LIGHT_HEAD_TOY, ///< Traffic lights before 1960, since 2005 and in the toy world.
+		STATION_BLOCKS, STATION_GLOBES, ///< Stations of the toy world.
 		COUNT
 	};
 }
