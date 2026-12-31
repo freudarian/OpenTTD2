@@ -220,3 +220,15 @@ For after version 37. Not built in Unreal. Switch: `-RvNoPortWorlds` (all as in 
 - City and large airports are modern everywhere. Cranes, lighthouses, clock towers, hangars, control towers and shipyards are the same everywhere too.
 - To check: the lamps at doors at night; whether a harbour in a rainforest gets thatch (the ground 15 m inland decides).
 - Picture: riverfold-art/unreal-ports/before-after.png.
+
+## Bridges, tunnels and platforms of each world
+
+For after version 37. Not built in Unreal. Switch: `-RvNoStoneWorlds` (bridges and tunnel mouths all as in the mild world). No new pieces and no extra triangles, but the pieces of stone are now painted by the instance: make all assets again.
+
+- `DressStone()` (`Art/src/line.cpp`) gives walls, arches, piers and mouths their colour: grey granite in the north, sandstone in the desert, mossy stone in the rainforest, coloured blocks in the toy world. Rings, copings and posts stay cream. The mild world stays as it was.
+- `PlatformBody()` has its own bricks and slabs in each world, with the other varied looks of stations (`-RvNoVaried`).
+- Looked at and left as they are: station buildings, airports and harbours (they have their own look already), guideways and bridges of steel, concrete and timber.
+- Old assets with the new code show no difference: the stone only takes the colour after the assets are made again.
+- To check: whether a bridge that ends in the rainforest and begins in the desert may take the stone of its beginning; whether the toy world is too busy with long walls.
+- See a sample: `CLIME=3 rvart_export out.bin -20` (1 north, 2 desert or with WET=1 rainforest, 3 toy world; -8 bridges).
+- Picture: riverfold-art/unreal-weakest/before-after.png.

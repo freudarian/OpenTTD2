@@ -14,6 +14,9 @@ namespace colour {
 	inline const Paint Green = Made(Surface::Leaf, 0x5E8F35, .75), DeepGreen = Made(Surface::Leaf, 0x3F6F33, .78), Soil = Made(Surface::Plain, 0x5A4030, .95), Bark = Made(Surface::Wood, 0x80654C, .95);
 }
 
+/** The same colour, but the instance may change it: walls of bridges and tunnels take the stone of their world. */
+inline Paint Dyed(Paint p) { p.tinted = true; return p; }
+
 inline Paint Vary(Paint p, Random &r, double size)
 {
 	const double all = 1 + r.Around(size), warm = r.Around(size * .35);

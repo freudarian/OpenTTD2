@@ -678,6 +678,14 @@ static void Line()
 			Corners(p, [&](V3 q) { const double side = radius > 0 ? radius - std::hypot(q.x, q.y - radius) : radius + std::hypot(q.x, q.y - radius); inside += std::abs(side) < (road ? 4.2 : twin ? t.between / 2 + 1.6 : 1.7) && q.z > .01 && q.z < 5.4; inside += road && std::abs(side) < 6.2 && q.z > .01 && q.z < 3; /* People walk beside the road. */ });
 		}
 		CHECK(mouths == 2 && inside == 0, "%d mouths, and %d corners stand in a tunnel (kind %d, radius %.0f)", mouths, inside, static_cast<int>(kind), radius);
+		/* The stone of a world changes the colour of the two mouths, and nothing else. */
+		for (int world = 0; world < 5; world++) {
+			std::vector<Placement> dressed = look.still;
+			DressStone(dressed, std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[world], world == 2);
+			int other = 0;
+			for (size_t i = 0; i < dressed.size(); i++) other += Len(dressed[i].tint - look.still[i].tint) > .01;
+			CHECK(dressed.size() == look.still.size() && other == (world > 0 ? 2 : 0), "%d pieces of a tunnel have the stone of world %d", other, world);
+		}
 	}
 	/* Wires: always above the middle of the train, masts beside it, and no gaps. */
 	for (double radius : {1e6, 90.0, -90.0, 300.0}) for (double length : {5.0, 60.0, 400.0}) {

@@ -131,6 +131,9 @@ constexpr double TunnelHigh(TunnelArt::Kind kind) { return kind == TunnelArt::Ki
 constexpr double TUNNEL_SEEN = 48; ///< So far from a mouth the inside is there. Trains and cars are hidden beyond it.
 WorksLook BuildTunnel(const TunnelArt &tunnel);
 
+/** Gives the walls of bridges and tunnels the stone of their world: granite in the north, sandstone in the desert, mossy stone in the rainforest and coloured blocks in the toy world. The mild world keeps its own. `dry`: desert, not rainforest. */
+void DressStone(std::vector<Placement> &all, Clime clime, bool dry);
+
 /* ---- Overhead wire. ---- */
 
 struct WireArt {

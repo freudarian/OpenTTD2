@@ -944,6 +944,20 @@ static void AddHeads(const BridgeArt &b, BridgeLook &out)
 	}
 }
 
+void DressStone(std::vector<Placement> &all, Clime clime, bool dry)
+{
+	if (clime == Clime::Mild) return;
+	constexpr uint32_t BLOCKS[] = {0xF28FB0, 0x7FCBE0, 0xF6D35A, 0x9ADB8C, 0xC3A6E8};
+	const V3 stone = Rgb(0xBCAF9B); // Rubble, which the colour multiplies.
+	int block = 0;
+	for (Placement &p : all) {
+		const bool wall = p.piece == piece::ARCH || p.piece == piece::ARCH_VAULT || p.piece == piece::PIER || p.piece == piece::PIER_CAP || p.piece == piece::PARAPET;
+		if (!wall && p.piece != piece::MOUTH_TRACK && p.piece != piece::MOUTH_ROAD && p.piece != piece::MOUTH_DOUBLE) continue;
+		if (clime == Clime::Toy) { const V3 c = Rgb(BLOCKS[block++ % 5]); p.tint = {c.x / stone.x, c.y / stone.y, c.z / stone.z}; }
+		else p.tint = clime == Clime::Cold ? V3{.50, .56, .66} : dry ? V3{1.30, .86, .52} : V3{.52, .60, .44};
+	}
+}
+
 BridgeLook BuildBridge(const BridgeArt &b)
 {
 	using Style = BridgeArt::Style;
