@@ -172,8 +172,7 @@ void ARvWorld::UpdateNear(float Delta)
 		N.Asked = Seconds;
 		FRvNearAsk Ask;
 		Ask.Now = Moment;
-		static const double Detail = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }();
-		Ask.Reach = Detail;
+		Ask.Reach = RvDetail();
 		Ask.Eye = ViewPoint;
 		Ask.bPeople = !bNight && Sky.rain < 0.5 && SkyWhite < 0.5;
 		Ask.bNoSlopes = bNoSlopes;

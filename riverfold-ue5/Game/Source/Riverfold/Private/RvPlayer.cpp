@@ -1,4 +1,5 @@
 #include "RvPlayer.h"
+#include "rvui/quality.h"
 #include "RvPaper.h"
 #include "RvWorld.h"
 #include "rvui/field.h"
@@ -68,6 +69,7 @@ void ARvPlayer::BeginPlay()
 	bOneShot = Shot > 0;
 	int32 Lumen = 1;
 	FParse::Value(Line, TEXT("RvLumen="), Lumen);
+	RvAskScreen();
 	RvShowScreen();
 	TryCheaper();
 	if (!Lumen) World->SetLumen(false);
@@ -1088,6 +1090,17 @@ bool ARvPlayer::WaitForPrograms(float Delta)
 	return true;
 }
 
+void ARvPlayer::ChooseQuality(float Delta)
+{
+	static rvui::Chooser Looks;
+	const double Card = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+	if (!Looks.Frame(GRvTaste.display, Delta, Card > 0 ? Card : Delta * 1000)) return;
+	RvShowScreen();
+	const auto Quality = rvui::QualityOf(GRvTaste.display);
+	UE_LOG(LogTemp, Display, TEXT("Riverfold quality: %d, the one before took %.1f ms of the graphics card, at most %.1f"), Quality ? int32(*Quality) : -1, Looks.Took(), rvui::Chooser::Most(GRvTaste.display));
+	if (!GRvTaste.display.choose) RvKeepLoud(true);
+}
+
 /**
  * The graphics card builds its programs when something is drawn for the first time, which can take a third of a second.
  * So look at every kind of view behind the loading picture, before the player gets the controls.
@@ -1108,7 +1121,8 @@ void ARvPlayer::Load(float Delta)
 	static const int32 Few[] = {2, 4, UE_ARRAY_COUNT(Views) - 1};
 	const int32 Count = bShortLoad ? int32(UE_ARRAY_COUNT(Few)) : int32(UE_ARRAY_COUNT(Views));
 	const int32 Step = FMath::Min(LoadStep, Count - 1);
-	const FShot& V = Views[bShortLoad ? Few[Step] : Step];
+	/* While the quality is chosen: the low view over the river and its trees, the dearest of all. */
+	const FShot& V = Views[LoadStep >= Count ? 12 : bShortLoad ? Few[Step] : Step];
 	Focus = WantedFocus = FVector(V.X, V.Y, 0);
 	Distance = WantedDistance = V.Distance;
 	Yaw = WantedYaw = V.Yaw;
@@ -1124,7 +1138,9 @@ void ARvPlayer::Load(float Delta)
 	const bool bLast = LoadStep >= Count - 1;
 	/* -RvNoWait: as before version 34, only at the last view and at most 20 seconds. To compare. */
 	static const bool bOldWait = FParse::Param(FCommandLine::Get(), TEXT("RvNoWait"));
-	if (!bOldWait && WaitForPrograms(Delta)) { LoadWait = 0; Settled = 0; } // The view stays: with its programs ready it must be drawn as well.
+	const bool bWaits = !bOldWait && WaitForPrograms(Delta);
+	if (LoadStep >= Count && !bWaits) ChooseQuality(Delta);
+	if (bWaits) { LoadWait = 0; Settled = 0; } // The view stays: with its programs ready it must be drawn as well.
 	const bool bBuilt = !bOldWait || !bLast || PipelineStateCache::NumActivePrecacheRequests() == 0;
 	if ((Settled > (bLast ? 20 : 6) && bBuilt) || LoadWait > (bLast ? 20 : 4))
 	{
@@ -1132,8 +1148,8 @@ void ARvPlayer::Load(float Delta)
 		LoadStep++; LoadWait = 0; Settled = 0; LoadLong = 0;
 		for (double& Each : LoadLacks) Each = 0;
 	}
-	Loaded = float(LoadStep) / Count;
-	if (LoadStep < Count) return;
+	Loaded = FMath::Min(1.0f, float(LoadStep) / Count);
+	if (LoadStep < Count || GRvTaste.display.choose) return;
 	bLoading = false;
 	bSeenAll = true;
 	World->Warm(false);
@@ -1351,7 +1367,7 @@ void ARvPlayer::FinishTest()
 	FString Csv = TEXT("time,part,frame_ms,game_ms,render_ms,gpu_ms,brush_ms,stream_ms\n");
 	for (const FRvFrame& F : Frames) Csv += FString::Printf(TEXT("%.3f,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\n"), F.Time, F.Part, F.Ms, F.Game, F.Render, F.Gpu, F.Brush, F.Stream);
 	const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
-	FString Text = FString::Printf(TEXT("test %s, %d x %d, inner size %s%%, Lumen %s, memory %.1f GB\n"), *TestName, Size.X, Size.Y, *Value(TEXT("r.ScreenPercentage")), ARvWorld::IsLumenOn() ? TEXT("on") : TEXT("off"), Memory.PeakUsedPhysical / 1e9);
+	FString Text = FString::Printf(TEXT("test %s, %d x %d, inner size %s%%, quality %d, Lumen %s, memory %.1f GB\n"), *TestName, Size.X, Size.Y, *Value(TEXT("r.ScreenPercentage")), int32(rvui::QualityOf(GRvTaste.display).value_or(rvui::Display::Level::Most)), ARvWorld::IsLumenOn() ? TEXT("on") : TEXT("off"), Memory.PeakUsedPhysical / 1e9);
 	Text += FString::Printf(TEXT("%d roads and tracks were built during the test\n"), TestBuilt);
 	Text += TEXT("part | fps | average ms | 95% | 99% | longest | over 25 ms | over 50 ms | GPU ms | game ms | render ms\n");
 	for (int32 p = -1; p < PARTS; p++)
@@ -1402,6 +1418,7 @@ void ARvPlayer::Tick(float Delta)
 	World->LandMs = bLoading ? 30 : 3;
 	static const bool bNoHurry = FParse::Param(FCommandLine::Get(), TEXT("RvNoHurry"));
 	World->bHurry = bLoading && !bNoHurry;
+	if (!bLoading) ChooseQuality(Delta);
 	if (bLoading) Load(Delta);
 	else if (bKeys) { PressKeys(Delta); if (!World->IsGone()) Play(Delta); } // A test may have left the world.
 	else if (bTest) RunTest(Delta);
@@ -1821,7 +1838,8 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 		else if (!bComes) WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S); // Without the file.
 		DrawRect(GRvInks.Line, X, Y, W, 6 * S);
 		DrawRect(Gold, X, Y, W * Done, 6 * S);
-		if (!bGone && P->ProgramsWait > 2 && P->ProgramsLeft) WriteText(RvSay(TEXT("Your graphics card gets ready. This takes longer the first time, and after an update.")) + FString::Printf(TEXT("   %d"), P->ProgramsLeft), Soft, X, Y + 16 * S, nullptr, S);
+		if (!bGone && P->Loaded >= 1 && GRvTaste.display.choose) WriteText(RvSay(TEXT("Looking which quality your computer can show. You can change it in the settings.")), Soft, X, Y + 16 * S, nullptr, S);
+		else if (!bGone && P->ProgramsWait > 2 && P->ProgramsLeft) WriteText(RvSay(TEXT("Your graphics card gets ready. This takes longer the first time, and after an update.")) + FString::Printf(TEXT("   %d"), P->ProgramsLeft), Soft, X, Y + 16 * S, nullptr, S);
 		if (bGone) WriteText(RvSay(Evening.Text) + TEXT("   ") + (P->World->IsGone() ? FString() : RvSay(TEXT("(Escape: stop)"))), Soft, X, Y + 16 * S, nullptr, S);
 		return;
 	}
