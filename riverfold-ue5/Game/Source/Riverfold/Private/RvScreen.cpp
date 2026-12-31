@@ -50,6 +50,8 @@ void RvShowScreen()
 	static const double Asked = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }();
 	ARvWorld::ChosenRichness = FRvRichness::Of(int32(Want.reach), int32(Want.shadows));
 	ARvWorld::ChosenRichness.Detail *= Asked;
+	/* How exact the shapes are, in pixels. Here and not in DefaultScalability.ini: Unreal 5.9 refuses it there, and a cook ends on that. */
+	if (auto* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.MaxPixelsPerEdge"))) V->Set(int32(Want.reach) == 0 ? 2.0f : int32(Want.reach) == 1 ? 1.5f : 1.0f, ECVF_SetByCode);
 	if (Want.sharp != GShown.sharp || bLevels) Set(TEXT("r.ScreenPercentage"), Want.sharp);
 	if (Want.wait != GShown.wait) Set(TEXT("r.VSync"), Want.wait ? 1 : 0);
 	if (Want.most != GShown.most && GEngine) GEngine->SetMaxFPS(float(Want.most));
