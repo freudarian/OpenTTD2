@@ -174,7 +174,7 @@ Joris, 2026-12-31, after a clip of both: "use the pack it looks much better". So
 
 1. `Scripts/dev.sh animals ["/f/folder of the project with the pack"]` copies the 19 files that the game needs, 4 MB, and tells whether git ignores them. It must be done once for each folder of the game, before `package`; the package stops with a message without it. Nothing must be imported or converted: the files were saved by Unreal 5.0 and open in 5.9. They keep the folder `/Game/Animals`, because they name each other by it.
 2. `build`, then `shots deer- -RvDeer`: 6 pictures from close by while the nearest deer graze and walk, 8 while they run from the camera, one from 90 m. The log must say `Riverfold deer: those of the pack, read in … ms`, and then every 60 frames how many are shown and what they cost. `Riverfold deer: our own, because …` names the file that is missing.
-3. `package` cooks the folder (`DirectoriesToAlwaysCook`). The same line stands in the log of the packaged game.
+3. `package` cooks the folder (`DirectoriesToAlwaysCook`). The same line stands in the log of the packaged game, but it only says that the files opened: make the pictures with the package too (`-RvShots -RvDeer`), and look whether legs move and colours are right.
 
 How: `ReadPack` reads all bones of all frames once. `PoseAnimals` tells what each deer does (`art::Deer`), and `ShowPack` mixes standing, grazing, walking and running, and sets the bones of a `UPoseableMeshComponent` itself. There is no animation blueprint. Where they stand and what frightens them is the same for both. Far away the legs move in every second or fourth frame, and at Low in half as many; at Low they have no shadow. A deer is 1,300 to 1,900 triangles.
 

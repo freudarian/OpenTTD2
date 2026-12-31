@@ -247,7 +247,7 @@ void ARvWorld::ShowPack(const std::vector<art::Deer>& Deer)
 			Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Made->SetGenerateOverlapEvents(false);
 			Made->SetVisibleInRayTracing(false);
-			Made->PrimaryComponentTick.bStartWithTickEnabled = false; // We move its bones ourselves.
+			Made->PrimaryComponentTick.bStartWithTickEnabled = Made->bAutoActivate = false; // We move its bones ourselves. Whoever is activated ticks again.
 			Made->RegisterComponent();
 			PackParts.Add(Made);
 			Mine = Slots.Add({Made, At});
@@ -255,7 +255,7 @@ void ARvWorld::ShowPack(const std::vector<art::Deer>& Deer)
 		FRvPack::FSlot& S = Slots[Mine];
 		S.bUsed = true; S.At = At;
 		/* The pack's fawn is as small as it is. Ours is a small doe. */
-		const double Size = D.size * (k == FRvPack::Fawn ? 0.95 / 0.64 : 0.95), Walked = D.walked / Size;
+		const double Own = k == FRvPack::Fawn ? 0.95 / 0.64 : 0.95, Size = D.size * Own, Walked = D.walked / Own;
 		const FVector2D Way(D.at.x.x, D.at.x.y);
 		const double Half = 0.35 * Size, Front = Land().Height(At.X + Way.X * Half, At.Y + Way.Y * Half), Back = Land().Height(At.X - Way.X * Half, At.Y - Way.Y * Half);
 		/* The pack looks along y. */

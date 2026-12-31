@@ -794,7 +794,7 @@ constexpr double DEER_HIGH = .78; ///< The middle of its body.
 /** `ground`: how much higher the land is at a place seen from below its body. Both in metres of a deer of size 1. */
 template <class F> void PoseDeer(List &out, const Deer &d, const std::array<Foot, 4> &feet, F ground)
 {
-	const Frame &f = d.at; const V3 tint = d.tint; const double size = d.size, step = d.walked / size / STRIDE, leap = d.walked / size / LEAP;
+	const Frame &f = d.at; const V3 tint = d.tint; const double size = d.size, step = d.walked / STRIDE, leap = d.walked / LEAP;
 	const double front = ground(.30, 0), back = ground(-.36, 0), slope = std::atan2(front - back, .66), nose = ground(1.0, 0) - (front + back) / 2 - slope * .5;
 	const double pitch = slope - .075 * d.graze + d.runs * .15 * std::sin(2 * Pi * leap + .1) + d.walks * .010 * std::sin(4 * Pi * step);
 	const V3 mid{0, 0, DEER_HIGH + (front + back) / 2 - .025 * d.graze + d.runs * (.05 - .085 * std::cos(4 * Pi * (leap - .13))) - d.walks * (.012 + .010 * std::cos(4 * Pi * step))};
@@ -944,14 +944,14 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out, const Nerves *n, s
 					const double stops = n->now - n->begun, q = stops - .4 - .35 * Dice(h.seed, i, 63).Unit(), turns = .1 + .3 * way.turn, arrives = turns + way.length / std::min(RUN, way.length / START) + START;
 					const Going g = GoneAt(std::max(.01, way.length), RUN, q - turns);
 					const double done = way.turn * Soft(q / turns) + std::min(g.done, way.length) + std::min(way.back, std::max(0.0, q - arrives) * WALKS), after = q - arrives - way.back / WALKS;
-					place = way.At(done); now.walked = done; now.runs = way.length > 3 ? Soft((done - way.turn) / 1.2) * Soft((way.turn + way.length - done) / 1.5) : 0; now.walks = done > 0 && after < 0 ? 1 - now.runs : 0;
+					place = way.At(done); now.walked = done / real; now.runs = way.length > 3 ? Soft((done - way.turn) / 1.2) * Soft((way.turn + way.length - done) / 1.5) : 0; now.walks = done > 0 && after < 0 ? 1 - now.runs : 0;
 					for (int k = 0; k < 4; k++) {
 						if (q <= 0) { feet[k] = FootOn(a.way, STEPPING, k, real, a.done, a.steps + STRIDE * real * std::min(1.0, stops / .4), 0, a.done, Soft(stops / .07)); feet[k].at = feet[k].at + n->from; continue; }
 						const Foot walk = FootOn(way, STEPPING, k, real, done, done + STRIDE * real * std::clamp(after / .5, 0.0, 1.0), 0, way.Whole()), leap = FootOn(way, LEAPING, k, real, done, done, 0, way.Whole());
 						feet[k] = {Mix(walk.at, leap.at, now.runs), walk.up + (leap.up - walk.up) * now.runs + .8 * now.runs * (1 - now.runs) * Len(walk.at - leap.at)};
 					}
 				} else {
-					place = w.way.At(w.done); place.at = place.at + (n ? n->to : h.middle); now.walked = w.done; now.walks = Soft(w.pace * 4);
+					place = w.way.At(w.done); place.at = place.at + (n ? n->to : h.middle); now.walked = w.done / real; now.walks = Soft(w.pace * 4);
 					/* After a run it goes on from where it stood. */
 					double low = 0; if (n && since < 60) if (const Walk held = roam(n->to, n->held); held.leg == w.leg) low = held.done;
 					for (int k = 0; k < 4; k++) { feet[k] = FootOn(w.way, STEPPING, k, real, w.done, w.steps, low, w.way.Whole()); feet[k].at = feet[k].at + (n ? n->to : h.middle); }

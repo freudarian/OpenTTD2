@@ -62,6 +62,8 @@ def look(where, line):
                 tell(where, f"/Game/{m[1]} is not there, and dev.sh assets does not make it")
             elif epic:
                 tell(where, f"/Game/{m[1]} is not there, so the game would show its own deer: run dev.sh animals first")
+        elif m[1] == "Animals" and epic and (n := len(list(p.rglob("*.uasset")))) < 19:
+            tell(where, f"/Game/Animals has only {n} of its 19 files, so the game would show its own deer: run dev.sh animals again")
 
 
 for f in sorted((GAME / "Config").rglob("*.ini")):

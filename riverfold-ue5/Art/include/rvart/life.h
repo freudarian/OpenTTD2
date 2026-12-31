@@ -130,7 +130,7 @@ void Stir(const Herd &herd, Nerves &nerves, std::span<const Threat> threats, std
 struct Deer {
 	Frame at;                             ///< On the ground below its body.
 	double size = 1;                      ///< 1: its back is .97 m high.
-	double walked = 0;                    ///< Metres, for legs that don't slide.
+	double walked = 0;                    ///< For legs that don't slide: metres of a deer of size 1, whatever `size` is while it grows at the edge of what is shown.
 	double walks = 0, runs = 0, graze = 0, watch = 0; ///< Each from 0 to 1.
 	double turn = 0;                      ///< Of its head to the left, in radians.
 	double seconds = 0;                   ///< Its own clock, so that they don't all move alike.
