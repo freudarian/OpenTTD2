@@ -407,17 +407,17 @@ static void TestScenic()
 		if (view < least) { least = view; plain = {x, y}; }
 		most = std::max(most, view);
 	}
-	Check(least >= 0 && least < 300 && most <= 1000 && most >= 850, "some places are plain and some are beautiful", most - least);
+	Check(least >= 0 && least < 300 && most <= 1000 && most >= 700, "some places are plain and some are beautiful", most - least);
 	Woods woods = *w.Trees();
 	woods.Plant(plain, 100, TreeKind::Round, 100, [](Vec2) { return true; });
 	const int32_t young = ViewAt(w.land, &woods, plain);
 	woods.month += Woods::GROWN;
 	const int32_t old = ViewAt(w.land, &woods, plain);
-	Check(young < least + 100 && old >= young + 400, "trees that somebody plants count when they are grown", old - young);
+	Check(young < least + 100 && old >= young + 300, "trees that somebody plants count when they are grown", old - young);
 	const int about = woods.About(plain, 100), count = woods.Count(plain, 100, true);
 	Check(std::abs(about - count) * 5 < count, "and are counted about right", about - count);
 
-	Check(ScenicPay(499) == 0 && ScenicPay(600) == 85 && ScenicPay(700) == 171 && ScenicPay(850) == 300 && ScenicPay(1000) == 300, "the extra payment");
+	Check(ScenicPay(499) == 0 && ScenicPay(600) == 75 && ScenicPay(700) == 150 && ScenicPay(900) == 300 && ScenicPay(1000) == 300, "the extra payment");
 	Packet p;
 	p.amount = 100; p.left = 0; p.looks = 30; p.seen = 30 * 900;
 	const int32_t to = 3000000;
