@@ -477,6 +477,7 @@ Piece PieceAt(int i)
 		"Harbour_Side", "Harbour_Side_High", "Hangar_Work", "Wall_Gear", "Terminal_Clock",
 		"Port_Store_Log", "Port_Store_Clay", "Port_Store_Hut", "Port_Store_Toy", "Port_Office_Log", "Port_Office_Clay", "Port_Office_Hut", "Port_Office_Toy", "Air_Lodge_Log", "Air_Lodge_Clay", "Air_Lodge_Hut", "Air_Lodge_Toy", "Field_Bay_Log", "Field_Bay_Clay", "Field_Bay_Hut", "Field_Bay_Toy", "Field_End_Log", "Field_End_Clay", "Field_End_Hut", "Field_End_Toy", "Field_Gable_Log", "Field_Gable_Clay", "Field_Gable_Hut", "Field_Gable_Toy",
 		"Lamp_Toy", "Shelter_Log", "Shelter_Clay", "Shelter_Hut", "Shelter_Toy", "Shelter_Slim", "Gate_Wing", "Gate_Cane", "Car_Tall", "Car_Parcel", "Car_City", "Car_Pod", "Car_Tin", "Car_Bricks", "Car_Bubble",
+		"Load_Bunker", "Load_Rack", "Load_Tank", "Load_Corral", "Load_Vault", "Road_Light_Pole_Old", "Road_Light_Arm_Old", "Road_Light_Head_Old", "Road_Light_Pole_Slim", "Road_Light_Arm_Slim", "Road_Light_Head_Slim", "Road_Light_Pole_Toy", "Road_Light_Arm_Toy", "Road_Light_Head_Toy", "Station_Blocks", "Station_Globes",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -550,6 +551,8 @@ bool LiesFlat(int i)
 
 int DetailOf(int i)
 {
+	if (i >= piece::STATION_BLOCKS) return 0;
+	if (i >= piece::LOAD_BUNKER) return i <= piece::LOAD_VAULT ? 2 : 1;
 	if (i >= piece::CAR_TALL) return 1;
 	if (i >= piece::LAMP_TOY) return i == piece::LAMP_TOY ? 2 : 1;
 	if (i >= piece::PORT_STORE_LOG) return 0;

@@ -743,6 +743,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		art::RoadLightArt Art;
 		Art.show = art::ShowOf(Lamp == 2, Clock - Was.Value);
 		Art.wide = A.bWide; Art.kerb = A.Kerb;
+		if (RvStreetWorlds()) { Art.year = Moment->Date.year; Art.toy = RvClimeOf(Moment->Map.get()) == art::Clime::Toy; }
 		Art.left_hand = !Moment->Lanes->streets->left_hand; ///< Unreal counts y to the right, the models to the left.
 		art::Frame F;
 		F.o = {A.Place.X, A.Place.Y, A.Place.Z};
@@ -772,6 +773,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		const FRvStationInfo* I = Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; });
 		art::StopArt Art;
 		if (!I || !I->Waiting || !StopArtOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
+		if (RvStreetWorlds()) RvLoadOf(*Moment, B.station, Art.goods, Art.load);
 		std::vector<art::Placement> Out;
 		art::PoseWaiting(Art, FMath::Clamp((I->Waiting + 7) / 8, 0, art::STOP_WAITING), Out);
 		for (const art::Placement& Q : Out) Loose.Add(Q);

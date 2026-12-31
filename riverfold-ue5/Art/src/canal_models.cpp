@@ -12,6 +12,10 @@ const Paint Wall = Made(Surface::Stone, 0xFFFFFF, .85, true), Gravel = Made(Surf
 
 /* ---- Canals. ---- */
 
+/** The stones of canals and locks, which DressStone colours for each world. */
+Paint Tinted(Paint p) { p.tinted = true; return p; }
+const Paint Rough = Tinted(Rubble), Ashlar_ = Tinted(Limestone);
+
 /** 4 m of the edge: long stones, a wall below them, and a path of gravel. */
 void Edge(Shape &s, bool old, uint64_t seed)
 {
@@ -22,15 +26,15 @@ void Edge(Shape &s, bool old, uint64_t seed)
 		while (y < 1.99) {
 			double end = y + r.In(.55, 1.05);
 			if (2 - end < .35) end = 2;
-			s.Box({-.12 - r.In(0, .05), y + .008, z0 + .008}, {.55, end - .008, z1 - .008}, Vary(row > 0 && z0 < .1 ? Rubble.Times(.72) : Rubble, r, .12), .03);
+			s.Box({-.12 - r.In(0, .05), y + .008, z0 + .008}, {.55, end - .008, z1 - .008}, Vary(row > 0 && z0 < .1 ? Rough.Times(.72) : Rough, r, .12), .03);
 			y = end;
 		}
 	}
 	for (int i = 0; i < 4; i++) {
 		const double y = -2 + i;
 		const double drop = old ? r.In(0, .06) : 0, out = old ? r.Around(.04) : 0;
-		if (old && i == 2) { s.Box({-.05, y + .02, .22}, {.60, y + .98, .47}, Vary(Limestone.Times(.85), r, .08), .05); continue; }
-		s.Box({-.20 + out, y + .008, .27 - drop}, {.62 + out, y + .992, .66 - drop}, Vary(old ? Limestone.Times(.88) : Limestone, r, .06), .05);
+		if (old && i == 2) { s.Box({-.05, y + .02, .22}, {.60, y + .98, .47}, Vary(Ashlar_.Times(.85), r, .08), .05); continue; }
+		s.Box({-.20 + out, y + .008, .27 - drop}, {.62 + out, y + .992, .66 - drop}, Vary(old ? Ashlar_.Times(.88) : Ashlar_, r, .06), .05);
 	}
 	/* The path, a bit higher in its middle, with stones that lie loose on it. */
 	const double x[] = {.60, 1.1, 2.0, 2.9, 3.45}, z[] = {.61, .66, .69, .66, .56};
@@ -48,11 +52,11 @@ void Steps(Shape &s)
 {
 	Random r(9110);
 	for (double k : {-1.0, 1.0}) {
-		s.Box({-.25, k * 1.65 - .35, -1.4}, {1.75, k * 1.65 + .35, .60}, Vary(Rubble, r, .05), .04);
-		s.Box({-.30, k * 1.65 - .38, .58}, {1.80, k * 1.65 + .38, .72}, Vary(Limestone, r, .05), .04);
+		s.Box({-.25, k * 1.65 - .35, -1.4}, {1.75, k * 1.65 + .35, .60}, Vary(Rough, r, .05), .04);
+		s.Box({-.30, k * 1.65 - .38, .58}, {1.80, k * 1.65 + .38, .72}, Vary(Ashlar_, r, .05), .04);
 		s.Bar({-.05, k * 1.65, .70}, {-.05, k * 1.65, 1.45}, .045, .035, 10, Iron); s.Blob({-.05, k * 1.65, 1.50}, {.075, .075, .075}, 12, Brass);
 	}
-	for (int i = 0; i < 7; i++) s.Box({-.2 + i * .28, -1.32, -1.4}, {i == 6 ? 1.8 : .14 + i * .28, 1.32, -.95 + (i + 1) * .23}, Vary(Limestone.Times(i < 4 ? .75 : 1), r, .05), .03);
+	for (int i = 0; i < 7; i++) s.Box({-.2 + i * .28, -1.32, -1.4}, {i == 6 ? 1.8 : .14 + i * .28, 1.32, -.95 + (i + 1) * .23}, Vary(Ashlar_.Times(i < 4 ? .75 : 1), r, .05), .03);
 	const double x[] = {1.7, 2.3, 2.9, 3.45}, z[] = {.655, .69, .66, .56};
 	for (int i = 0; i < 3; i++) s.Quad({x[i], -2, z[i]}, {x[i + 1], -2, z[i + 1]}, {x[i + 1], 2, z[i + 1]}, {x[i], 2, z[i]}, Gravel);
 	for (int i = 0; i < 24; i++) { const V3 p{r.In(3.15, 3.6), r.Around(1.95), .57}; for (int j = 0; j < 4; j++) Leaf(s, p, Norm({r.Around(.6) - .25, r.Around(.6), 1}), {0, 1, 0}, r.In(.12, .28), .022, Vary(Green, r, .2)); }
@@ -127,16 +131,16 @@ void LockCoping(Shape &s)
 {
 	/* 5 m along y. z = 0 is its top. */
 	Random r(9210);
-	for (int i = 0; i < 4; i++) s.Box({-.10, -2.5 + i * 1.25 + .008, -.40}, {.95, -2.5 + (i + 1) * 1.25 - .008, 0}, Vary(Limestone, r, .05), .06);
-	for (int i = 0; i < 8; i++) for (int j = 0; j < 4; j++) s.Box({.95 + j * .5125 + .006, -2.5 + i * .625 + .006, -.20}, {.95 + (j + 1) * .5125 - .006, -2.5 + (i + 1) * .625 - .006, -.02 + r.In(0, .012)}, Vary(Rubble, r, .12), .02);
+	for (int i = 0; i < 4; i++) s.Box({-.10, -2.5 + i * 1.25 + .008, -.40}, {.95, -2.5 + (i + 1) * 1.25 - .008, 0}, Vary(Ashlar_, r, .05), .06);
+	for (int i = 0; i < 8; i++) for (int j = 0; j < 4; j++) s.Box({.95 + j * .5125 + .006, -2.5 + i * .625 + .006, -.20}, {.95 + (j + 1) * .5125 - .006, -2.5 + (i + 1) * .625 - .006, -.02 + r.In(0, .012)}, Vary(Rough, r, .12), .02);
 	for (int i = 0; i < 30; i++) { const V3 p{r.In(2.95, 3.25), r.Around(2.45), -.06}; for (int j = 0; j < 4; j++) Leaf(s, p, Norm({r.Around(.6) - .2, r.Around(.6), 1}), {0, 1, 0}, r.In(.10, .24), .022, Vary(Green, r, .2)); }
 }
 /** Corner of dressed stone, 1 m high. */
 void Quoin(Shape &s)
 {
 	Random r(9220);
-	s.Box({-.06, -.48, .008}, {.80, .48, .492}, Vary(Limestone.Times(.93), r, .05), .04);
-	s.Box({-.06, -.40, .508}, {.80, .40, .992}, Vary(Limestone.Times(.93), r, .05), .04);
+	s.Box({-.06, -.48, .008}, {.80, .48, .492}, Vary(Ashlar_.Times(.93), r, .05), .04);
+	s.Box({-.06, -.40, .508}, {.80, .40, .992}, Vary(Ashlar_.Times(.93), r, .05), .04);
 }
 void Ladder(Shape &s)
 {
@@ -148,7 +152,7 @@ void LockFloor(Shape &s)
 {
 	/* From x = -1 to 1 across, 5 m along y. z = 0 is its top. */
 	Random r(9230);
-	for (int i = 0; i < 4; i++) for (int j = 0; j < 5; j++) s.Box({-1 + i * .5 + .002, -2.5 + j + .01, -.3}, {-1 + (i + 1) * .5 - .002, -1.5 + j - .01, 0}, Vary(Rubble.Times(.6), r, .12), .01);
+	for (int i = 0; i < 4; i++) for (int j = 0; j < 5; j++) s.Box({-1 + i * .5 + .002, -2.5 + j + .01, -.3}, {-1 + (i + 1) * .5 - .002, -1.5 + j - .01, 0}, Vary(Rough.Times(.6), r, .12), .01);
 }
 
 constexpr double LEAF_LONG = 6.677; ///< Of a gate, from its hinge to the other one.
@@ -198,9 +202,9 @@ void Stair(Shape &s)
 {
 	/* The same from both sides, so that it fits on both banks. x to the land, 1 m along y, and the next step lies 1/3 m lower. z = 0 is its top. */
 	Random r(9260);
-	s.Box({-.10, -.494, -.36}, {.62, .494, .14}, Vary(Limestone, r, .05), .05);
-	for (int i = 0; i < 3; i++) { const double split = i % 2 ? .12 : -.17; for (int j = 0; j < 2; j++) s.Box({-.035 - r.In(0, .025), j ? split + .006 : -.494, -.86 - i * .5 + .008}, {.62, j ? .494 : split - .006, -.86 - i * .5 + .492}, Vary(Rubble, r, .10), .035); }
-	for (int i = 0; i < 4; i++) s.Box({.63 + i * .69, -.494, -.62 - .01 * i}, {.63 + (i + 1) * .69 - .012, .494, -.012 + r.In(0, .012)}, Vary(Rubble, r, .10), .03);
+	s.Box({-.10, -.494, -.36}, {.62, .494, .14}, Vary(Ashlar_, r, .05), .05);
+	for (int i = 0; i < 3; i++) { const double split = i % 2 ? .12 : -.17; for (int j = 0; j < 2; j++) s.Box({-.035 - r.In(0, .025), j ? split + .006 : -.494, -.86 - i * .5 + .008}, {.62, j ? .494 : split - .006, -.86 - i * .5 + .492}, Vary(Rough, r, .10), .035); }
+	for (int i = 0; i < 4; i++) s.Box({.63 + i * .69, -.494, -.62 - .01 * i}, {.63 + (i + 1) * .69 - .012, .494, -.012 + r.In(0, .012)}, Vary(Rough, r, .10), .03);
 	for (int i = 0; i < 9; i++) { const V3 p{r.In(3.28, 3.5), r.Around(.46), -.16}; for (int j = 0; j < 4; j++) Leaf(s, p, Norm({r.Around(.6) - .2, r.Around(.6), 1}), {0, 1, 0}, r.In(.14, .30), .022, Vary(Green, r, .2)); }
 }
 

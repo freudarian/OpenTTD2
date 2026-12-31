@@ -90,6 +90,22 @@ StopPlan PlanStop(const StopArt &t)
 
 } // namespace
 
+int LoadStopOf(Goods goods)
+{
+	switch (goods) {
+		case Goods::Heap: return piece::LOAD_BUNKER;
+		case Goods::Logs: case Goods::Stack: return piece::LOAD_RACK;
+		case Goods::Tank: return piece::LOAD_TANK;
+		case Goods::Animals: return piece::LOAD_CORRAL;
+		case Goods::Safe: return piece::LOAD_VAULT;
+		default: return piece::LOAD_SHED;
+	}
+}
+namespace {
+/** Its colour is that of the company, or of the heap in it. */
+void AddLoadStop(std::vector<Placement> &out, Goods goods, V3 load, const Frame &f, V3 company) { Add(out, LoadStopOf(goods), f, goods == Goods::Heap ? load : company); }
+}
+
 int ShelterOf(int year, Clime clime, bool dry)
 {
 	const int world = PortLook(clime, dry);
@@ -109,7 +125,7 @@ WorksLook BuildStop(const StopArt &t)
 	Add(out.still, DiscOf(t.what), pole.Moved({0, 0, 2.75}).Turned(Pi / 2), t.company);
 	if (p.shelter) {
 		const Frame f = OnPavement(t, p.at, p.deep);
-		Add(out.still, t.what == StopFor::Truck ? piece::LOAD_SHED : ShelterOf(t.year, t.clime, t.dry), f, t.company);
+		if (t.what == StopFor::Truck) AddLoadStop(out.still, t.goods, t.load, f, t.company); else Add(out.still, ShelterOf(t.year, t.clime, t.dry), f, t.company);
 		out.marks.push_back({Mark::Kind::Lamp, f.At({.2, 0, 2.1}), 5});
 	} else if (t.what != StopFor::Truck) Add(out.still, piece::BENCH, OnPavement(t, p.at, t.pavement - .35));
 	const double back = p.at - way * 3.1, end = t.pavement + (p.shelter ? t.room : 0);
@@ -125,6 +141,28 @@ WorksLook BuildStop(const StopArt &t)
 	}
 	return out;
 }
+
+namespace {
+
+/** One of the 12 things at a truck stop, in piles along the kerb. Every thing keeps its place when more come. */
+void WaitingLoad(const StopArt &t, int i, bool there, Placement &out)
+{
+	/* How many lie on each other, how far apart the piles are along the kerb, and how a part of a wagon load becomes one that lies there. */
+	struct Pile { int piece, high; double step, up; V3 stretch; };
+	const Pile p = t.goods == Goods::Heap ? Pile{piece::HEAP_LOAD, 1, .72, 0, {.49, .24, .50}} : t.goods == Goods::Logs ? Pile{piece::LOG_LOAD, 4, 2.3, .32, {.55, .32, 1}} : t.goods == Goods::Stack ? Pile{piece::STACK_LOAD, 3, 1.35, .40, {.54, .36, 1}} : t.goods == Goods::Rolls ? Pile{piece::ROLL_LOAD, 1, .62, 0, {.50, .36, .55}} : t.goods == Goods::Tank ? Pile{piece::BARREL, 1, .62, 0, {.85, .85, .85}} : t.goods == Goods::Animals ? Pile{piece::LOAD_PIG, 1, .62, 0, {.75, .75, .75}} : t.goods == Goods::Safe ? Pile{piece::STRONG_BOX, 2, .80, .44, {.95, .95, .95}} : Pile{piece::SACK_LOAD, 3, .80, .28, {.56, .32, 1}};
+	/* A pig is as long as three barrels. */
+	if (!there || (t.goods == Goods::Animals && i % 3 != 0)) return;
+	Random r(t.seed * 2 + 79 + static_cast<uint64_t>(i) * 131);
+	const double way = t.forward ? 1 : -1, from = std::max(p.step / 2, t.goods == Goods::Animals ? .9 : 0.0);
+	const double s = -way * (t.length / 2 - .3) + way * (from + i / p.high * p.step);
+	/* x along the kerb. The upper ones lie a little askew. */
+	const Frame f = OnPavement(t, s, std::clamp(t.pavement * .3, .40, .62));
+	out.frame = f.Moved({0, 0, i % p.high * p.up}).Turned(Pi / 2 + (p.piece == piece::LOAD_PIG ? r.Below(2) * Pi + r.Around(.12) : r.Around(.03)));
+	out.piece = p.piece; out.stretch = p.stretch;
+	out.tint = t.goods == Goods::Tank || t.goods == Goods::Logs || t.goods == Goods::Animals ? PLAIN : t.load;
+}
+
+} // namespace
 
 void PoseWaiting(const StopArt &t, int waiting, std::vector<Placement> &out)
 {
@@ -143,6 +181,11 @@ void PoseWaiting(const StopArt &t, int waiting, std::vector<Placement> &out)
 			/* Boxes and barrels in the same places, on the free part of the pavement. */
 			const bool narrow = t.pavement < 1.8; // Then all in one row.
 			const double q = -way * (t.length / 2 - .8) + way * (narrow ? i : i % 6) * .62;
+			if (t.goods != Goods::Crates && t.goods != Goods::Containers) {
+				Add(out, -1, OnPavement(t, q, .5)); WaitingLoad(t, i, there, out.back());
+				if (t.goods == Goods::Heap) { const Placement heap = out.back(); Add(out, there ? static_cast<int>(piece::LOAD_BOX) : -1, heap.frame, PLAIN, {.5, .5, .5}); } // A heap lies in a box.
+				continue;
+			}
 			Add(out, there ? (box == 0 ? piece::BARREL : piece::CRATE_LOAD) : -1, OnPavement(t, q, i < 6 || narrow ? .5 : 1.15), box == 1 ? Rgb(0xD9B27C) : box == 2 ? Rgb(0xB98452) : PLAIN);
 		} else Add(out, there ? piece::WAITER_A + who : -1, OnPavement(t, s, x, yaw), coat);
 	}
@@ -237,7 +280,7 @@ WorksLook BuildBayYard(const BayYardArt &a)
 			/* The store of its world is narrow and deep, so a shed for parcels stands beside it. */
 			constexpr uint32_t WALLS[4][3] = {{0xA8703F, 0x9C3F30, 0xB98352}, {0xF1D9AC, 0xE8C48E, 0xF3E6C8}, {0x9FD0C2, 0xE8C36A, 0xE59A84}, {0xFFF6E4, 0xF7C9D8, 0xBFE3F2}};
 			Add(out.still, piece::PORT_STORE_LOG + world, house.Moved({-6.0, 2.6, 0}), Rgb(WALLS[world][a.seed % 3])); lamp(house, {.6, 2.6, 3.5}, 7);
-			Add(out.still, piece::LOAD_SHED, house.Moved({.4, -4.6, .1}), a.company); lamp(house, {.7, -4.6, 2.3}, 5);
+			AddLoadStop(out.still, a.goods, a.load, house.Moved({.4, -4.6, .1}), a.company); lamp(house, {.7, -4.6, 2.3}, 5);
 			Add(out.still, piece::LOAD_SCALE, house.Moved({1.0, -1.9, .02}), a.company);
 		} else {
 		Add(out.still, piece::YARD_STORE, house, wall);
@@ -345,7 +388,7 @@ StopArt StopOf(const LayArt &a)
 	t.what = a.truck ? StopFor::Truck : StopFor::Bus;
 	const double way = a.forward ? 1 : -1, middle = way * (LAY_STAND - 9.5 - LAY_LONG / 2);
 	t.along = [along = a.along, middle](double s) { return along(middle + s).Moved({LAY_DEEP, 0, 0}); };
-	t.length = 19; t.pavement = a.side; t.kerb = .14; t.forward = a.forward; t.year = a.year; t.clime = a.clime; t.dry = a.dry; t.company = a.company; t.seed = a.seed;
+	t.length = 19; t.pavement = a.side; t.kerb = .14; t.forward = a.forward; t.year = a.year; t.clime = a.clime; t.dry = a.dry; t.company = a.company; t.seed = a.seed; t.goods = a.goods; t.load = a.load;
 	return t;
 }
 Shape PaveLay(const LayArt &a)
@@ -386,7 +429,7 @@ WorksLook BuildLay(const LayArt &a)
 	if (a.side < 2.2) {
 		/* No room for a shelter behind the bay, but there is where it gets narrow again, a few steps from the door. */
 		const Frame f = place(LAY_STAND + 9.2, all - .95);
-		Add(out.still, a.truck ? piece::LOAD_SHED : ShelterOf(a.year, a.clime, a.dry), f, a.company);
+		if (a.truck) AddLoadStop(out.still, a.goods, a.load, f, a.company); else Add(out.still, ShelterOf(a.year, a.clime, a.dry), f, a.company);
 		out.marks.push_back({Mark::Kind::Lamp, f.At({.2, 0, 2.1}), 5});
 	}
 	/* A lamp behind the bay, and something green beside both ends. */
@@ -428,13 +471,15 @@ void PoseRoadLight(const RoadLightArt &a, const Frame &f, std::vector<Placement>
 {
 	const double k = a.left_hand ? -1 : 1;
 	const Frame foot = f.Moved({0, k * .55, a.kerb});
-	Add(out, piece::ROAD_LIGHT_POLE, foot);
+	/* Three looks follow in the same order: pole, arm and head. */
+	const int look = a.toy ? piece::ROAD_LIGHT_POLE_TOY : a.year < 1960 ? piece::ROAD_LIGHT_POLE_OLD : a.year >= 2005 ? piece::ROAD_LIGHT_POLE_SLIM : piece::ROAD_LIGHT_POLE;
+	Add(out, look, foot);
 	if (a.wide) {
 		/* The arm goes to -y. For the other side it is turned around, and it looks the same from both sides. */
-		Add(out, piece::ROAD_LIGHT_ARM, a.left_hand ? foot.Turned(Pi) : foot);
+		Add(out, look + 1, a.left_hand ? foot.Turned(Pi) : foot);
 	}
 	for (const Frame &h : Heads(a, f)) {
-		Add(out, piece::ROAD_LIGHT_HEAD, h);
+		Add(out, look + 2, h);
 		for (int i = 0; i < 3; i++) Add(out, piece::ROAD_LENS, h.Moved({.165, 0, .15 + i * .30}), Lit(a.show, i) ? LENS_ON[i] : LENS_OFF[i]);
 	}
 }
@@ -594,6 +639,17 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 		for (double x : c.tracks) { flat(x - 1.6, x + 1.6, -60, -6.4, -.05, Asphalt); flat(x - 1.6, x + 1.6, 6.4, 60, -.05, Asphalt); for (double k : {-.75, .75}) body.Beam({x + k, -60, -.02}, {x + k, 60, -.02}, {1, 0, 0}, .07, .1, Made(Surface::Metal, 0x9A9590, .35)); }
 		for (const Placement &p : BuildCrossing(c)) out.push_back(p);
 		PoseCrossing(c, which == 20 ? 0 : 1, .2, out);
+	} else if (which == 23) {
+		/* Truck stops for all kinds of cargo. */
+		constexpr struct { Goods goods; uint32_t load; } ALL[] = {{Goods::Heap, 0x35353A}, {Goods::Logs, 0xFFFFFF}, {Goods::Stack, 0xE0B47A}, {Goods::Tank, 0xFFFFFF}, {Goods::Animals, 0xFFFFFF}, {Goods::Safe, 0xE0B040}, {Goods::Sacks, 0xE6D9B8}};
+		for (int i = 0; i < 7; i++) {
+			StopArt t; t.what = StopFor::Truck; t.goods = ALL[i].goods; t.load = Rgb(ALL[i].load); t.company = std::array{green, red, blue, gold}[i % 4]; t.seed = 21 + i;
+			const double at = -48 + i * 16.0; t.along = [at](double s) { Frame f; f.o = {at - s, 4, 0}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; };
+			keep(BuildStop(t)); PoseWaiting(t, 9, out);
+		}
+	} else if (which == 24) {
+		/* Traffic lights of each time and of the toy world. */
+		for (int i = 0; i < 4; i++) for (bool wide : {false, true}) { RoadLightArt t; t.year = std::array{1930, 1980, 2010, 1950}[i]; t.toy = i == 3; t.wide = wide; t.show = wide ? RoadLightArt::Show::Green : RoadLightArt::Show::Red; Frame f; f.o = {-12.0 + i * 6 + (wide ? 30 : 0), 4, 0}; f.x = {-1, 0, 0}; f.y = {0, -1, 0}; t.left_hand = true; PoseRoadLight(t, f, out); }
 	} else if (which <= 1) {
 		int i = 0;
 		for (double x : {-13.0, 13.0}) {
@@ -623,7 +679,7 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 		for (double x : {-1.0, 1.0}) { TramPostArt t; const double side = x; t.along = [side](double s) { Frame f; f.o = {side * s, 0, 0}; return f; }; t.from = 8; t.to = L; const std::vector<Placement> p = BuildTramPosts(t); out.insert(out.end(), p.begin(), p.end()); }
 		for (int i = 0; i < 4; i++) { RoadLightArt t; t.wide = i == 2; t.show = i % 2 ? RoadLightArt::Show::Red : i == 0 ? RoadLightArt::Show::Green : RoadLightArt::Show::Amber; Frame f = Frame{}.Turned(i * Pi / 2).Moved({7.2, 4, 0}); PoseRoadLight(t, f, out); PaintWait(t, f, 4, body); }
 		drive(Road::Linden, red, {22, 2, 0}, {-1, 0, 0}); drive(Road::SilverBirch, green, {-12, -2, 0}, {1, 0, 0}); drive(Road::Firefly, blue, {-2, 26, 0}, {0, -1, 0});
-	} else if (which >= 7) {
+	} else if (which >= 7 && which <= 9) {
 		/* The road is drawn again, as wide as it is. */
 		body.triangles.clear();
 		LayArt a; a.seed = which; a.company = which == 8 ? red : green; a.year = which == 9 ? 1990 : 1950;

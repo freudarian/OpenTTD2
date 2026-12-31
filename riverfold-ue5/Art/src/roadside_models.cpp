@@ -572,24 +572,53 @@ void YardStore(Shape &s)
 
 /* ---- Traffic lights. x looks at who waits. ---- */
 
-void LightPole(Shape &s)
+/** Traffic lights: 0 as from 1960, 1 of cast iron before that, 2 slim ones since 2005, and 3 of candy. Lenses and heads keep their places. */
+struct LightLook { Paint post, box, board; };
+const LightLook &LookOf(int kind)
 {
-	s.Lathe({0, 0, -.3}, {{.16, 0}, {.16, .40}, {.12, .46}, {.075, .56}, {.06, 3.05}, {.06, 3.75}, {.09, 3.78}, {.07, 3.88}, {0, 3.93}}, 16, Teal);
-	for (double z : {.75, 1.35}) s.Lathe({0, 0, z}, {{.066, -.03}, {.085, -.03}, {.085, .03}, {.066, .03}}, 16, Teal);
+	static const LightLook ALL[] = {{Teal, Teal, White}, {Black, Black, Black}, {Made(Surface::Metal, 0x5A6268, .4), Dark, Dark}, {White, ToyPaint(3), White}};
+	return ALL[kind];
+}
+void LightPole(Shape &s, int kind = 0)
+{
+	const Paint &post = LookOf(kind).post;
+	if (kind == 1) {
+		/* Bands of white and black, on a foot with a ledge. */
+		s.Lathe({0, 0, -.3}, {{.20, 0}, {.20, .42}, {.17, .48}, {.17, .86}, {.12, .94}, {.085, 1.0}, {.08, 3.75}, {.13, 3.80}, {.13, 3.85}, {.06, 3.92}, {.09, 4.02}, {.06, 4.12}, {0, 4.15}}, 18, post);
+		for (int i = 0; i < 4; i++) s.Lathe({0, 0, .92 + i * .44}, {{.083, 0}, {.094, .01}, {.094, .21}, {.083, .22}}, 18, White);
+		return;
+	}
+	if (kind == 2) {
+		s.Lathe({0, 0, -.3}, {{.12, 0}, {.12, .34}, {.07, .36}, {.055, 3.86}, {.05, 3.88}, {0, 3.88}}, 18, post);
+		s.Box({.05, -.06, .92}, {.13, .06, 1.30}, Dark, .02); s.Box({.128, -.035, .98}, {.134, .035, 1.05}, Made(Surface::Lamp, 0xFFC45A, .4), .002); s.Box({.128, -.04, 1.12}, {.133, .04, 1.26}, Yellow, .002);
+		return;
+	}
+	if (kind == 3) {
+		s.Lathe({0, 0, -.3}, {{.22, 0}, {.22, .34}, {.18, .42}, {.10, .46}, {0, .47}}, 22, ToyPaint(1)); s.Bar({0, 0, .1}, {0, 0, 3.6}, .075, .075, 18, post);
+		std::vector<V3> line; for (int i = 0; i <= 110; i++) { const double a = i * .36; line.push_back({.054 * std::cos(a), .054 * std::sin(a), .22 + i * .0305}); } s.Tube(line, .042, .042, 7, ToyPaint(0)); s.Blob({0, 0, 3.72}, {.17, .17, .17}, 20, ToyPaint(2));
+		return;
+	}
+	s.Lathe({0, 0, -.3}, {{.16, 0}, {.16, .40}, {.12, .46}, {.075, .56}, {.06, 3.05}, {.06, 3.75}, {.09, 3.78}, {.07, 3.88}, {0, 3.93}}, 16, post);
+	for (double z : {.75, 1.35}) s.Lathe({0, 0, z}, {{.066, -.03}, {.085, -.03}, {.085, .03}, {.066, .03}}, 16, post);
 	/* A button for people who want to cross. */
 	s.Box({.055, -.07, .98}, {.13, .07, 1.22}, Yellow, .015); { const Placed p(s, FaceForward(s.at.Moved({.128, 0, 1.06}))); s.Lathe({0, 0, 0}, {{.032, 0}, {.032, .014}, {.02, .022}, {0, .022}}, 14, Red); } s.Box({.128, -.05, 1.12}, {.135, .05, 1.20}, White, .002);
 }
-void LightArm(Shape &s)
+void LightArm(Shape &s, int kind = 0)
 {
+	const Paint &post = LookOf(kind).post;
 	/* From the pole over the road, 4.6 m to -y. */
-	const V3 bow[] = {{0, 0, 3.3}, {0, -.12, 4.3}, {0, -.55, 5.15}, {0, -1.4, 5.55}, {0, -2.6, 5.68}, {0, -4.7, 5.72}}; s.Tube(bow, .06, .045, 12, Teal);
-	s.Bar({0, 0, 3.4}, {0, 0, 5.9}, .055, .045, 14, Teal); s.Blob({0, 0, 5.95}, {.075, .075, .075}, 14, Teal); s.Bar({0, 0, 5.85}, {0, -3.0, 5.72}, .012, .012, 6, Black);
+	const V3 bow[] = {{0, 0, 3.3}, {0, -.12, 4.3}, {0, -.55, 5.15}, {0, -1.4, 5.55}, {0, -2.6, 5.68}, {0, -4.7, 5.72}}; s.Tube(bow, .06, .045, 12, post);
+	s.Bar({0, 0, 3.4}, {0, 0, 5.9}, .055, .045, 14, post); s.Blob({0, 0, 5.95}, {.075, .075, .075}, 14, kind == 3 ? ToyPaint(2) : post); s.Bar({0, 0, 5.85}, {0, -3.0, 5.72}, .012, .012, 6, Black);
 	for (double z : {5.40, 5.68}) s.Box({-.03, -4.66, z}, {.09, -4.54, z + .05}, Black, .008);
 }
-void LightHead(Shape &s)
+void LightHead(Shape &s, int kind = 0)
 {
+	const LightLook &look = LookOf(kind);
 	/* Three chambers, .9 m high from z = 0. Lenses go at z = .15, .45 and .75, x = .20. */
-	s.Box({-.02, -.20, -.04}, {.16, .20, .94}, Teal, .04); s.Box({.02, -.30, -.12}, {.04, .30, 1.02}, Black, .008); s.Box({.018, -.32, -.14}, {.036, .32, 1.04}, White, .008);
+	s.Box({-.02, -.20, -.04}, {.16, .20, .94}, look.box, kind == 2 ? .02 : .04);
+	if (kind == 1) s.Lathe({.07, 0, .94}, {{.17, 0}, {.17, .03}, {.10, .10}, {.03, .13}, {.03, .20}, {0, .21}}, 18, Black); // A cap, and no board behind it.
+	else if (kind == 3) { s.Blob({.05, 0, 1.04}, {.12, .20, .14}, 16, ToyPaint(2)); for (double k : {-1.0, 1.0}) for (int i = 0; i < 4; i++) s.Blob({.06, k * .22, .05 + i * .27}, {.07, .07, .12}, 12, i % 2 ? White : ToyPaint(1)); }
+	else { s.Box({.02, -.30, -.12}, {.04, .30, 1.02}, Black, .008); s.Box({.018, -.32, -.14}, {.036, .32, 1.04}, look.board, .008); }
 	for (int i = 0; i < 3; i++) {
 		const Placed p(s, s.at.Moved({.16, 0, .15 + i * .30}));
 		{ const Placed c(s, FaceForward(s.at)); s.Lathe({0, 0, -.01}, {{.135, 0}, {.135, .03}, {.115, .03}, {.115, .012}}, 24, Black); s.Lathe({0, 0, -.005}, {{.116, 0}, {.116, .01}, {0, .01}}, 24, Dark); }
@@ -648,6 +677,9 @@ void MakeRoadside(Shape &s, int index)
 		case piece::LOAD_SHED: LoadShed(s); break;
 		case piece::LOAD_SCALE: Scale(s); break;
 		case piece::HAND_TRUCK: HandTruck(s); break;
+		case piece::ROAD_LIGHT_POLE_OLD: case piece::ROAD_LIGHT_POLE_SLIM: case piece::ROAD_LIGHT_POLE_TOY: LightPole(s, (index - piece::ROAD_LIGHT_POLE_OLD) / 3 + 1); break;
+		case piece::ROAD_LIGHT_ARM_OLD: case piece::ROAD_LIGHT_ARM_SLIM: case piece::ROAD_LIGHT_ARM_TOY: LightArm(s, (index - piece::ROAD_LIGHT_ARM_OLD) / 3 + 1); break;
+		case piece::ROAD_LIGHT_HEAD_OLD: case piece::ROAD_LIGHT_HEAD_SLIM: case piece::ROAD_LIGHT_HEAD_TOY: LightHead(s, (index - piece::ROAD_LIGHT_HEAD_OLD) / 3 + 1); break;
 		case piece::ROAD_LIGHT_POLE: LightPole(s); break;
 		case piece::ROAD_LIGHT_ARM: LightArm(s); break;
 		case piece::ROAD_LIGHT_HEAD: LightHead(s); break;

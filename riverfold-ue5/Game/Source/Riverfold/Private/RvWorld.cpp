@@ -198,6 +198,9 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 	{
 		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
 		I.Waiting = S.waiting.Amount();
+		/* By the month, so that a stop does not change all the time. A new station has only this month. */
+		for (int32 Most = 0; const auto& [Kind, R] : S.rated)
+			if (const int32 In = R.in_month ? R.in_month : R.in; In > Most && Kind != Cargo::People && Kind != Cargo::Mail) { Most = In; I.Load = Kind; }
 		I.Id = Id; I.Company = S.company; I.Style = uint8(S.style); I.Name = Text(S.name); I.Place = FVector2D(S.label_x, S.label_y) / 1000;
 	}
 	return Out;
@@ -1551,17 +1554,23 @@ void ARvWorld::FollowNetwork()
 		ShownRails = Moment->Rails;
 		Changes++;
 	}
-	/* The style and the colour of a station come a moment later than its platforms when another company builds it, and both can change. */
+	/* The style, the colour and the freight of a station come a moment later than its platforms when another company builds it, and both can change. */
 	if (Moment->Infos != ShownInfos && Moment->Infos && Moment->Layout)
 	{
 		TSet<uint32> Other;
 		for (const FRvStationInfo& I : Moment->Infos->Stations)
 		{
-			const int32 Look = I.Company * 256 + I.Style;
+			const int32 Look = (int32(I.Load) * 256 + I.Company) * 256 + I.Style;
 			int32& Was = StationLooks.FindOrAdd(I.Id, -1);
 			if (Was != Look) { Was = Look; Other.Add(I.Id); }
 		}
-		if (Other.Num()) for (auto& [Key, C] : HomeCells) for (const uint32 Id : C.Slabs) if (const auto S = Moment->Layout->slabs.find(Id); S != Moment->Layout->slabs.end() && Other.Contains(S->second.station)) { C.Wanted++; break; }
+		if (Other.Num()) for (auto& [Key, C] : HomeCells)
+		{
+			bool bOther = false;
+			for (const uint32 Id : C.Slabs) if (const auto S = Moment->Layout->slabs.find(Id); S != Moment->Layout->slabs.end()) bOther |= Other.Contains(S->second.station);
+			for (const uint32 Id : C.Stops) if (const auto S = Moment->Layout->berths.find(Id); S != Moment->Layout->berths.end()) bOther |= Other.Contains(S->second.station);
+			if (bOther) C.Wanted++;
+		}
 		ShownInfos = Moment->Infos;
 	}
 	/* The fields of a farm change when it wakes up, and every industry then has more lamps on. */

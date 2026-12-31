@@ -2,6 +2,7 @@
 #pragma once
 #include "rvart/safe.h"
 #include "industry.h"
+#include "goods.h"
 
 namespace rv::art {
 
@@ -44,14 +45,17 @@ struct StopArt {
 	Clime clime = Clime::Mild; bool dry = true; ///< The shelter of its world: see PortLook().
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
+	Goods goods = Goods::Crates; V3 load{1, 1, 1}; ///< Of a truck stop: what most of its trucks carry, and its colour. See LoadStopOf().
 };
+/** What stands at a truck stop: boxes for a heap, a rack for logs, a tank, a pen, a vault, or a shed for all others. */
+int LoadStopOf(Goods goods);
 /** Roof for who waits: the own one of each world, then glass from 1965, and slim since 2008. The other worlds keep theirs until 1995, and the toy world always. */
 int ShelterOf(int year, Clime clime, bool dry);
 WorksLook BuildStop(const StopArt &stop);
 /** Paint on the asphalt, 2.6 m wide. A mesh for each stop, like the road. */
 Shape PaintStop(const StopArt &stop);
 constexpr int STOP_WAITING = 12;
-/** People who wait, or goods at a truck stop: always 12 pieces, -1 for those who are not there. `waiting` counts from 0 to 12. */
+/** People who wait, or goods at a truck stop: always 12 pieces (24 for heaps, with their boxes), -1 for those who are not there. `waiting` counts from 0 to 12. */
 void PoseWaiting(const StopArt &stop, int waiting, std::vector<Placement> &out);
 
 /* ---- Yards with bays. ---- */
@@ -68,6 +72,7 @@ struct BayYardArt {
 	int year = 1950;
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
+	Goods goods = Goods::Crates; V3 load{1, 1, 1}; ///< As in StopArt.
 };
 constexpr double BAY_YARD_DEEP = 38, TRAM_YARD_DEEP = 60;
 constexpr double BayYardLong(int bays, bool tram = false) { return (tram ? 30 : 21) + 5 * (bays - 1) + (tram ? 44 : 29); } ///< As rv::BaysLong. The ground begins 3 m after `corner`, and ends 3 m before this.
@@ -88,6 +93,7 @@ struct LayArt {
 	int year = 1950;
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
+	Goods goods = Goods::Crates; V3 load{1, 1, 1}; ///< As in StopArt.
 };
 constexpr double LAY_DEEP = 3.4, LAY_LONG = 54.2, LAY_STAND = 36.1; ///< tune::LAY_WIDE, rv::BaysLong(1), and from the way in to the front of a vehicle that stands.
 /** Width of the bay, `u` metres from the way in. */
@@ -103,6 +109,8 @@ struct RoadLightArt {
 	bool wide = false;        ///< More than one lane in this direction: a second lamp hangs over the road.
 	bool left_hand = false;   ///< Traffic on the left.
 	double kerb = .14;        ///< RoadSpec::kerb.
+	int year = 1980;          ///< Cast iron before 1960, and slim since 2005.
+	bool toy = false;         ///< Of candy.
 };
 /** What a lamp shows, `seconds` after rv::Traffic::LampOf changed: amber for a moment, as people expect. */
 RoadLightArt::Show ShowOf(bool green, double seconds);
@@ -132,7 +140,7 @@ std::vector<Placement> BuildTramPosts(const TramPostArt &posts);
 /** The way of a tram between a lane and the rails inside its depot, for the two functions above. `on` is the place on the lane 9 m before the gate, or behind it, and `way` points along the lane towards the gate. */
 std::vector<V3> TramDepotLine(V3 on, V3 way, const Frame &gate, double pavement);
 
-/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks, 5 a crossing with lights and tram rails, 6 a yard for trams, 7 a bay beside a street, 8 beside a country road, 9 beside an avenue, 10 shelters of all worlds, 11 cars since 2000 and those of the toy world, 12 to 19 yards of the other worlds, 20 to 22 level crossings. */
+/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks, 5 a crossing with lights and tram rails, 6 a yard for trams, 7 a bay beside a street, 8 beside a country road, 9 beside an avenue, 10 shelters of all worlds, 11 cars since 2000 and those of the toy world, 12 to 19 yards of the other worlds, 20 to 22 level crossings, 23 truck stops, 24 traffic lights. */
 std::vector<Placement> SampleRoadside(int which, Shape &body);
 
 } // namespace rv::art
