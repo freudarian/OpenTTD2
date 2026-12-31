@@ -17,6 +17,19 @@ namespace mono = rv_monocypher;
 
 Key PublicOf(const Key &own) { Key k; mono::crypto_x25519_public_key(k.data(), own.data()); return k; }
 
+/** @param pair The secret half, as Monocypher keeps it. */
+static Key PairOf(Key seed, uint8_t (&pair)[64]) { Key open; mono::crypto_eddsa_key_pair(pair, open.data(), seed.data()); return open; } // It wipes the seed that it gets.
+Key SignerOf(const Key &secret) { uint8_t pair[64]; return PairOf(secret, pair); }
+Signature Sign(const Key &secret, std::string_view what)
+{
+	uint8_t pair[64];
+	PairOf(secret, pair);
+	Signature s;
+	mono::crypto_eddsa_sign(s.data(), pair, reinterpret_cast<const uint8_t *>(what.data()), what.size());
+	return s;
+}
+bool Signed(const Key &open, const Signature &signature, std::string_view what) { return mono::crypto_eddsa_check(signature.data(), open.data(), reinterpret_cast<const uint8_t *>(what.data()), what.size()) == 0; }
+
 static constexpr std::string_view NAME = "Noise_NX_25519_ChaChaPoly_SHA256";
 static std::string_view TextIn(const Key &k) { return {reinterpret_cast<const char *>(k.data()), k.size()}; }
 static const uint8_t *BytesIn(std::string_view s) { return reinterpret_cast<const uint8_t *>(s.data()); }

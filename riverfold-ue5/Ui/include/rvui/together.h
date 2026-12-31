@@ -77,12 +77,19 @@ public:
 	std::filesystem::path shelf;
 	/** Any window: those of playing together, and all others about the world of now. */
 	Sheet Make(const Ask &ask);
-	/** Name, choices, addresses and tickets of this player. The game keeps it in a file of its own: with a ticket somebody comes back as the same player. */
+	/** Name, choices, addresses and the lasting key of this player. The game keeps it in a file of its own: with that key somebody comes back as the same player. */
 	std::vector<uint8_t> Remember() const;
 	bool Recall(const std::vector<uint8_t> &bytes); ///< False: damaged, and nothing has changed.
 
 private:
-	struct Known { std::string address, name; rv::online::Ticket ticket; rv::secret::Key seen{}; uint64_t game = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.address, s.name, s.ticket); a.Since(2, s.seen); a.Since(3, s.game); }
+	struct Known { std::string address, name; rv::secret::Key seen{}; template <class S, class A> static void Fields(S &s, A &a)
+		{
+			a(s.address, s.name);
+			if (a.version < 4) { uint8_t player = 0; rv::secret::Key ticket{}; a(player, ticket); } // Read and left out.
+			a.Since(2, s.seen);
+			if (a.version == 3) { uint64_t game = 0; a(game); }
+		}
+	
 		std::string Mark() const { return rv::secret::Same(this->seen, rv::secret::Key{}) ? std::string() : std::string(this->seen.begin(), this->seen.end()); } }; ///< Seen: Wire::MarkOf(), as numbers.
 	struct Wishes {
 		std::string name = "Player", game = "Riverfold", address;
@@ -130,7 +137,6 @@ private:
 	void Tell(const std::string &text) { if (this->tell && !text.empty()) this->tell(text); }
 	void Arrive();
 	std::string ComeBack();
-	rv::secret::Key OwnTicket(uint64_t game) const;
 	void MakeRoom();
 	void Return();
 	void Stock();
@@ -143,7 +149,7 @@ private:
 	const rv::online::Party *Who() const;
 	bool Rules() const;                    ///< May look after the game.
 	std::string Look(const rv::online::Manage &what);
-	std::string Alone();                   ///< Goes on alone with a copy of the world where one was a guest.
+	std::string Alone();                   ///< Goes on alone with the world where one was a guest.
 	rv::online::Guest *Asking() const { return this->guest.get(); }
 
 	Sheet MakePlay(const Ask &ask);

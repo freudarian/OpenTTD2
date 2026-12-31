@@ -1762,6 +1762,8 @@ en Too many wrong passwords. Try again in {1} seconds.
 # to
 en This password is not right.
 # to
+en Your game does not prove who you are.
+# to
 en You came in again from another place.
 # to
 en This game is full. There is room for {1} players.
@@ -11746,7 +11748,7 @@ en Nowhere yet.
 # to
 en Join it again as the same player
 # to
-en Forget it. Then you would be a new player there
+en Take it off this list. You keep your company there
 # to
 en Watches
 # to
@@ -13800,7 +13802,7 @@ en All are on time.
 # to
 
 # Ui together
-en What was kept about the players of this game is damaged. The world is fine.
+en The list of players of this game is damaged, or from an older version. The world is fine, but everybody comes in as a new player.
 # to
 en You are no longer in this game.
 # to

@@ -214,13 +214,12 @@ void Host::On(Visitor &g, Enter &m)
 	}
 	auto &accounts = this->book.accounts;
 	auto connected = [&](uint8_t player) { Visitor *v = nullptr; for (auto &[line, o] : this->guests) if (!o.over && o.player == player) v = &o; return v; };
+	/* All 0 stands for nobody, and a signature for it can be made up. */
+	if (secret::Same(m.key, secret::Key{}) || !secret::Signed(m.key, m.signature, WhoFor(g.question.once, g.bond))) { this->Dismiss(g, End::Nonsense, "Your game does not prove who you are."); return; }
 	/* Somebody who was here before. */
 	uint8_t player = 0;
 	bool known = false;
-	auto opens = [&](uint8_t id, const Account &a) { return id != this->me && secret::Opens(a.ticket, secret::AskKey(g.question.once), m.ticket, Bound("ticket", g.bond)); };
-	if (auto a = accounts.find(m.back); m.back && a != accounts.end() && opens(m.back, a->second)) player = m.back;
-	/* Where somebody else goes on with the game of the first host, two players have other numbers. */
-	if (m.back && !player) for (auto &[id, a] : accounts) if (opens(id, a)) { player = id; break; }
+	for (auto &[id, a] : accounts) if (id != this->me && secret::Same(a.key, m.key)) { player = id; break; }
 	if (player) {
 		known = true;
 		if (Visitor *old = connected(player)) this->Dismiss(*old, End::Left, "You came in again from another place.");
@@ -245,12 +244,10 @@ void Host::On(Visitor &g, Enter &m)
 	for (int n = 2; taken(name); n++) name = wanted + " " + std::to_string(n);
 	a.name = name;
 	a.seen = ++this->book.visits;
-	/* A ticket stays the same for as long as the player is known. With a new one each time, a line that broke before this answer arrived, or a host that goes on from an older save, would cost somebody their company. */
-	secret::Key ticket{};
-	if (!known) { ticket = secret::RandomKey(); a.ticket = secret::LockFor(ticket); }
+	a.key = m.key;
 	g.player = player;
 	g.inbox.most = MOST_FROM_GUEST;
-	this->Send(g, Welcome{player, ticket, reply, known});
+	this->Send(g, Welcome{player, reply});
 	if (!known || !this->Resume(g, m)) this->MoveOn(g, Stage::Waiting);
 	if (!this->stock.empty()) this->Send(g, this->Offered());
 }
@@ -790,7 +787,7 @@ bool Host::Look(const Manage &m, std::string *problem)
 		case Manage::What::Ban: {
 			if (!who) return no("This player is not here.");
 			this->book.banned.insert(who->address);
-			this->book.accounts[who->player].ticket = {};
+			this->book.accounts[who->player].key = {};
 			this->Dismiss(*who, End::Banned, m.text.empty() ? "The host does not want you in this game." : "The host does not want you in this game: " + m.text, "has been banned by the host.");
 			return true;
 		}
@@ -923,7 +920,7 @@ std::vector<uint8_t> Host::Book() const
 Heirs Host::Leaves() const
 {
 	Heirs h;
-	for (auto &[id, a] : this->book.accounts) if (a.ticket.Closed()) h.list.push_back({id, a.company, a.founded, a.name, a.ticket});
+	for (auto &[id, a] : this->book.accounts) if (!secret::Same(a.key, secret::Key{})) h.list.push_back({id, a.company, a.founded, a.name, a.key});
 	return h;
 }
 
@@ -934,7 +931,7 @@ std::vector<uint8_t> Host::BookOf(const Heirs &heirs, uint8_t me, const HouseRul
 	r.game = game;
 	for (const Heir &h : heirs.list) {
 		Account &a = r.accounts[h.player == me ? 1 : h.player == 1 ? me : h.player];
-		a.name = h.name; a.company = h.company; a.founded = h.founded; a.ticket = h.ticket;
+		a.name = h.name; a.company = h.company; a.founded = h.founded; a.key = h.key;
 	}
 	Saver s;
 	s.version = BOOK;
@@ -953,8 +950,8 @@ bool Host::Recall(const std::vector<uint8_t> &bytes)
 	Records r;
 	secret::Lock a, b;
 	l(r, a, b);
-	if (!l.Good() || !l.AtEnd() || l.version > BOOK) return false;
-	/* Who is here now stays, and gets the company that the book knows only with a ticket. */
+	if (!l.Good() || !l.AtEnd() || l.version != BOOK) return false;
+	/* Who is here now stays, and gets the company that the book knows only by coming in again. */
 	for (auto &[id, account] : this->book.accounts) {
 		bool here = id == this->me;
 		for (auto &[line, g] : this->guests) here |= !g.over && g.player == id;
@@ -962,7 +959,7 @@ bool Host::Recall(const std::vector<uint8_t> &bytes)
 		const Account old = id == this->me && r.accounts.contains(id) ? r.accounts[id] : Account{};
 		r.accounts[id] = account;
 		r.accounts[id].company = old.company;
-		if (id == this->me) { r.accounts[id].founded = old.founded; r.accounts[id].ticket = old.ticket; }
+		if (id == this->me) { r.accounts[id].founded = old.founded; r.accounts[id].key = old.key; }
 	}
 	this->book = std::move(r);
 	this->lock = a;
