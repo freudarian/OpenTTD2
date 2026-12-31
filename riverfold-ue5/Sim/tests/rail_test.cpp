@@ -809,18 +809,6 @@ static void TestSound()
 	Listener high; high.ear = {head.x, head.y, 2600};
 	const Backdrop far = BackdropAt(w, high);
 	Check(VoicesNear(w, high).empty() && far.high == 1 && far.town > 0, "from high above it is one soft background", far.town);
-	/* Streets by day and by night, never both, and nothing of them outside of a town. */
-	{
-		const TownData *large = nullptr;
-		for (auto &[k, t] : w.Cities()->list) if (!large || t.people > large->people) large = &t;
-		auto town = [&](double hour, double away, int kind) {
-			Listener l; const Vec2 c = large->Centre(); l.ear = {c.x + away, c.y, w.land.Height(c.x + away, c.y) + 30}; l.sky.hold = hour; l.sky.always_fine = true;
-			double loud = 0;
-			for (const Voice &v : VoicesNear(w, l)) if (v.sound == Sound::Town && v.timbre.kind == kind) loud = v.loud;
-			return loud;
-		};
-		Check(large && town(13, 0, 0) > 0.05 && town(13, 0, 1) == 0 && town(2, 0, 1) > 0.02 && town(2, 0, 0) == 0 && town(13, 4500, 0) == 0, "streets sound by day and otherwise by night", large ? town(13, 0, 0) : 0);
-	}
 	for (int i = 0; i < 2000 && w.Rail()->trains.at(id).speed < 5; i++) { w.Step(&PARALLEL); w.changed.clear(); }
 	std::set<int> kinds;
 	bool good = true;

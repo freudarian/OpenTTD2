@@ -18,7 +18,6 @@ enum class Sound : uint8_t {
 	LayTrack, LayRoad, Hammer, Dig, Splash, Demolish, Plant, Fell, Buy, Sell, Click,
 	Tyres, ///< Goes on: rubber on the road, beside the engine.
 	Windup, ///< Goes on: the engines of the toy world.
-	Town, Woods, ///< Go on: streets by day and by night, leaves in the wind. Their files may be missing: see Sound/README.md, "Files that may not be passed on".
 	COUNT
 };
 constexpr int SOUNDS = int(Sound::COUNT);

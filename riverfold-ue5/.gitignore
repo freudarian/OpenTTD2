@@ -21,5 +21,3 @@ Ui/build/
 Game/Content/Choices/
 Game/Source/Riverfold/Private/RvRulesName.gen.h
 /street.bin
-# Bought or free sounds that may be in the game, but not in a public repository: Sound/README.md.
-Sound/licensed/

@@ -183,8 +183,7 @@ void ARvWorld::Hear(const FRvHeard& Heard)
 	/* From high above single voices fade, and the shares of the region take over. */
 	const float Near = float(1 - Background.high), High = float(Background.high) * 0.7f;
 	for (const Voice& V : Heard.Voices) if (SpecOf(V.sound).goes_on) Keep(V.sound, V.timbre, V.key, false, V.p, float(V.loud) * Near, float(RateOf(V)), V.on == Bed::Tunnel);
-	const Sound Streets = WaveOf(Sound::Town, Timbre{}) ? Sound::Town : Sound::Market; // Its file may be missing.
-	const TPair<Sound, double> Shares[] = {{Streets, Background.town}, {Sound::Workshop, Background.work}, {Sound::Traffic, Background.traffic}, {Sound::Animals, Background.farm}, {Sound::Birds, Background.forest},
+	const TPair<Sound, double> Shares[] = {{Sound::Market, Background.town}, {Sound::Workshop, Background.work}, {Sound::Traffic, Background.traffic}, {Sound::Animals, Background.farm}, {Sound::Birds, Background.forest},
 		{Sound::Jungle, Background.jungle}, {Sound::River, Background.water}, {Sound::HighWind, Background.wind}, {Sound::Rain, Background.rain}};
 	for (const TPair<Sound, double>& Share : Shares) Keep(Share.Key, Timbre{}, BACKDROP | uint64(Share.Key), true, Vec3{}, float(Share.Value) * High, 1, false);
 	for (FRvSpeaker& S : Speakers) if (!S.bSeen) S.Wanted = 0;
