@@ -376,6 +376,32 @@ static void Worlds(Climate climate, const std::string &word)
 	Check(airport != 0, word + ": an airport");
 	if (dock) Shot(save, "38-dock-" + word, port, TurnOf(port - water) + 35, 100, -24, "clean", "a harbour in the look of its world (" + word + "): its own hall, crane and quay, worn concrete, and people at work. It stands the right way round, with its quay at the water");
 	if (airport) Shot(save, "38-airport-" + word, field, -45, 330, -28, "clean", "an airport in the look of its world (" + word + "): its own tower and hall, and nothing on the runway");
+	uint32_t yards = 0;
+	for (int k = 0; k < 60000 && !yards; k++) {
+		const Vec2 p = place();
+		if (w.land.Water(p.x, p.y) != Terrain::NO_WATER) if (const Result built = w.Do({1, BuildHarbour{{HarbourTool::Shipyard, Mm(p.x), Mm(p.y)}}}, Threads); built.ok) yards = built.id;
+	}
+	Check(yards != 0, word + ": a shipyard");
+	for (auto &[id, y] : w.Fleet()->Harbour()->yards) if (id == yards) Shot(save, "40-shipyard-" + word, y.p, TurnOf(y.out * -1) + 35, 110, -20, "clean", "a shipyard in the look of its world (" + word + "), from the water: its own hall and roof, no gap between the roof and the front beam, and a ship inside");
+	const TownData &home = Largest(w);
+	std::vector<uint32_t> bus;
+	std::vector<Vec2> kerb;
+	Stops(w, home, 1, 100, bus, kerb);
+	Check(!bus.empty(), word + ": a bus stop");
+	/* Along the street, so that no house stands before the camera. */
+	const Hit street = bus.empty() ? Hit{} : w.Net()->Nearest(kerb[0], 40, Kind::Road);
+	if (!bus.empty()) Shot(save, "40-stop-" + word, kerb[0], TurnOf(w.Net()->GetEdge(street.edge)->path.Direction(street.s)) + 14, 24, -20, "clean", "a bus stop with the shelter of its world (" + word + "), beside the street and not in it");
+	bool head = false;
+	for (int k = 0; k < 4000 && !head; k++) {
+		const double a = k * 2.4, far = home.Radius() + k * 0.3;
+		const Vec2 p = home.Centre() + Vec2{Cos(a), Sin(a)} * far;
+		if (!w.Do({1, EconomyCommand{PlaceHead{Mm(p.x), Mm(p.y), 0}}}, Threads).ok) continue;
+		head = true;
+		/* It grows with the years of a good company. The picture wants the largest one at once. */
+		const_cast<Economy *>(w.Money())->companies.at(1).head.size = 4;
+		Shot(save, "40-head-" + word, p, -50, 120, -24, "clean", "the largest headquarters in the look of its world (" + word + "): it stands on its ground, also on a slope, and nothing of it hangs in the air");
+	}
+	Check(head, word + ": headquarters");
 	if (climate == Climate::South) {
 		/* The building with the highest foundation. */
 		BuildingPtr high;
@@ -535,9 +561,9 @@ int main(int count, char **args)
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},
 		{{"37-prices", "37-subsidies", "38-profit", "39-first-railway"}, Money},
 		{{"39-connects"}, Connects},
-		{{"38-dock-north", "38-airport-north"}, [] { Worlds(Climate::North, "north"); }},
-		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south"}, [] { Worlds(Climate::South, "south"); }},
-		{{"38-dock-toy", "38-airport-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
+		{{"38-dock-north", "38-airport-north", "40-shipyard-north", "40-stop-north", "40-head-north"}, [] { Worlds(Climate::North, "north"); }},
+		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south", "40-shipyard-south", "40-stop-south", "40-head-south"}, [] { Worlds(Climate::South, "south"); }},
+		{{"38-dock-toy", "38-airport-toy", "40-shipyard-toy", "40-stop-toy", "40-head-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
 		{{"39-beach-low", "39-airport"}, Free}, {{"37-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }

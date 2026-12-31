@@ -293,6 +293,19 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 40, so far
 
+Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empties `Game/Content/Generated` first, or models that are gone would go into the package; only its folder `Sound` stays, because `-RvSounds` alone makes that one. RiverfoldEditor has two new files, `ArtStreetWorlds.cpp` and `ArtToyStation.cpp`. The saves are version 14; those of 39 open.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Shelters, cars, crossings, lamps, truck stops by their freight, stations and headquarters of each world | [look.md](look.md), from "Along the streets of each world" | `dev.sh look 40`, and `dev.sh checks scenes` for truck stops; off with -RvNoStreetWorlds |
+| Aqueducts, locks and canals in the stone of their world, shipyards with a hall of their own | [look.md](look.md), "Aqueducts, shipyards and large headquarters of each world" | `dev.sh look 40-shipyard`; off with -RvNoStoneWorlds and -RvNoPortWorlds |
+| Lighter shapes for the soft light: about 592 MB in place of 1444, an estimate | [near.md](near.md), "What the models weigh" | below eaves, roofs and porches, beside 39; the old ones with `dev.sh assets -RvFineLight` |
+| No spare shapes in a Windows package | below | below |
+| Choose, sell and share orders for a whole list, one message for the losses of a year, who did what in the company (rules and windows only) | [windows.md](windows.md) | the list of vehicles, with some of them chosen |
+| Each kind of goods can have a real destination, a setting (rules and windows only) | [stations.md](stations.md) | the settings of a new game |
+| Rich rivals invest in their towns and works, and share airports; slow aircraft land sooner (rules only) | [rivals.md](rivals.md), [aircraft.md](aircraft.md) | a game with rivals after some years |
+| A new track keeps 20 m from truck stops and yards, and a truck that blocks a queue for minutes is towed to a depot (rules only) | [roads.md](roads.md), [stations.md](stations.md) | an old saved game with a queue that stood still |
+
 **The spare shapes of the models stay out of a Windows package** (`bGenerateNaniteFallbackMeshes=False` in `DefaultEngine.ini`). Unreal keeps a simple copy of every Nanite model in the memory of the card, for computers without Nanite. Riverfold can't start there, so [Epic advises to leave them out](https://forums.unrealengine.com/t/nanite-fallback-mesh-buffers-vram-residence/2563974); somebody there won about 400 MB with it. A Mac keeps them. It works while packaging, so the editor shows no difference.
 
 - **To measure:** the memory of the card at Ultra in `dev.sh levels -RvOpen=full-2020`, beside 39. The coarser distance fields of 40 are in that number too, but the log tells them apart: `rhi.DumpResourceMemory 60` names the distance fields, while the spare shapes are the hundreds of small things that are only in its total.
@@ -322,7 +335,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 39` makes the pictures with 39 in their name, `look 38` and `look 37` those of the versions before, `look` all 67, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 40` makes the pictures with 40 in their name, `look 39` to `look 37` those of the versions before, `look` all 76, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.
