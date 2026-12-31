@@ -568,10 +568,21 @@ void ARvHud::ClayButton(const FBox2D& Box, bool bOn, bool bCan, bool bOver, FLin
 	Ink = Look ? Linear(Look->Atlas.ColourOf(!bCan ? rvui::Ink::Soft : bOn ? rvui::Ink::OnAmber : rvui::Ink::Ink)) : GRvInks.Ink;
 }
 
+bool ARvHud::MouseAt(float& X, float& Y)
+{
+	if (const ARvPlayer* P = Cast<ARvPlayer>(GetOwningPawn()); P && P->HeldAt)
+	{
+		const FVector Q = Project(FVector(*P->HeldAt, P->World->Surface(P->HeldAt->X, P->HeldAt->Y)) * 100);
+		X = float(Q.X); Y = float(Q.Y);
+		return Q.Z > 0;
+	}
+	return GetOwningPlayerController()->GetMousePosition(X, Y);
+}
+
 void ARvHud::DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy)
 {
 	float Mx = -1, My = -1;
-	if (!Look || Page.items.empty() || !GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
+	if (!Look || Page.items.empty() || !MouseAt(Mx, My)) return;
 	const float W = Page.wide * Look->Unit, H = Page.high * Look->Unit;
 	/* At the right below the mouse, or at another side where there is no room. */
 	const float X = Mx + Dx + W > Canvas->ClipX ? FMath::Max(0.f, Mx - W - Dx * 0.6f) : Mx + Dx;
