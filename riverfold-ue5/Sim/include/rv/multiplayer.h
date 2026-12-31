@@ -85,7 +85,7 @@ enum class End : uint8_t { Left, Version, Password, Wait, Full, Banned, Removed,
 /* From the host. */
 struct Greet { uint32_t magic = 0; std::string version, name; bool password = false; secret::Question question; uint64_t game = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.magic, s.version, s.name, s.password, s.question, s.game); } }; ///< Game: Host::Game().
 struct Goodbye { End why = End::Left; std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.why, s.text); } };
-struct Welcome { uint8_t player = 0; secret::Key ticket{}, reply{}; bool known = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.ticket, s.reply, s.known); } }; ///< With the ticket somebody comes back as the same player.
+struct Welcome { uint8_t player = 0; secret::Key reply{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.reply); } };
 struct Copying { uint64_t tick = 0; uint32_t handled = 0; uint64_t goods = 0, evening = 0, go = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.tick, s.handled, s.goods, s.evening, s.go); } }; ///< All events after this belong to the copy that comes. What this guest asked up to number `handled` is in it.
 struct Copy { uint64_t size = 0, seal = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.size, s.seal); } };
 struct Part { std::vector<uint8_t> bytes; template <class S, class A> static void Fields(S &s, A &a) { a(s.bytes); } };
@@ -100,13 +100,13 @@ struct Deeds { std::vector<Deed> list; template <class S, class A> static void F
 struct Offers { std::vector<FileNote> files; template <class S, class A> static void Fields(S &s, A &a) { a(s.files); } }; ///< Pictures, sounds and languages of the add-ons, for who wants them. The rules of the add-ons come with the world.
 struct FilePart { uint32_t number = 0; std::vector<uint8_t> bytes; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.bytes); } }; ///< Number: the place in Offers.
 struct OwnerSays { std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.text); } }; ///< The answer to an OwnerLine, for this guest only.
-/** What somebody needs who goes on with this game when the host stops for good: who worked for which company, and the locks that their tickets open. */
-struct Heir { uint8_t player = 0, company = 0, founded = 0; std::string name; secret::Lock ticket; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.company, s.founded, s.name, s.ticket); } };
+/** What somebody needs who goes on with this game when the host stops for good: who worked for which company, and how to know them again. */
+struct Heir { uint8_t player = 0, company = 0, founded = 0; std::string name; secret::Key key{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.company, s.founded, s.name, s.key); } };
 struct Heirs { std::vector<Heir> list; template <class S, class A> static void Fields(S &s, A &a) { a(s.list); } };
 using ToGuest = std::variant<Greet, Goodbye, Welcome, Copying, Copy, Part, Go, Table, Ping, AskAgain, Refused, Deeds, Chat, Offers, FilePart, OwnerSays, Resumed, Heirs>;
 
 /* From a guest. */
-struct Enter { std::string version, name; secret::Proof proof; uint8_t back = 0; secret::Proof ticket; uint64_t evening = 0, heard = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.version, s.name, s.proof, s.back, s.ticket, s.evening, s.heard); } }; ///< Evening and heard: of the world that it still has, and the last Go. 0: none. ///< Back: the player that it was before.
+struct Enter { std::string version, name; secret::Proof proof; secret::Key key{}; secret::Signature signature{}; uint64_t evening = 0, heard = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.version, s.name, s.proof, s.key, s.signature, s.evening, s.heard); } }; ///< Key: who comes, with a signature under WhoFor(). Evening and heard: of the world that it still has, and the last Go. 0: none. ///< Back: the player that it was before.
 struct GotParts { uint32_t count = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.count); } };
 struct Ready { template <class S, class A> static void Fields(S &, A &) {} };
 struct Please { uint32_t number = 0; Command command; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.command); } };
@@ -124,7 +124,11 @@ struct OwnerLine { std::string text; template <class S, class A> static void Fie
 using ToHost = std::variant<Enter, Goodbye, GotParts, Ready, Please, Here, Differs, Join, BeManager, Answered, SetDoor, Invite, Rename, Chat, Manage, Fetch, GotFiles, OwnerLine>;
 
 /** What a proof is for, with the line that it goes over. Somebody between the two ends has two other lines, so what they overhear opens nothing. */
+/** Each player has another key in each game, made of the lasting one of their computer: nobody can see that it is the same player, and nothing needs to be kept. */
+inline secret::Key KeyFor(const secret::Key &own, uint64_t game) { return secret::Hmac(own.data(), own.size(), "game " + std::to_string(game)); }
 inline std::string Bound(std::string what, const secret::Key &bond) { return secret::Same(bond, secret::Key{}) ? what : what + " " + secret::TextOf(bond); }
+/** What a player signs. Only good for this question on this line: somebody in between, or another host, can do nothing with it. */
+inline std::string WhoFor(const secret::Key &once, const secret::Key &bond) { return Bound("player " + secret::TextOf(once), bond); }
 constexpr uint32_t MAGIC = 0x52564631;     ///< Another program that answers is noticed at once.
 constexpr uint32_t PART = 32 * 1024;       ///< Bytes of the world in one message.
 constexpr size_t MOST_FROM_STRANGER = 2 * 1024, MOST_FROM_GUEST = 64 * 1024, MOST_FROM_HOST = 4 * 1024 * 1024; ///< Bytes in one message.
@@ -227,12 +231,12 @@ public:
 	void Close(const std::string &text = {});             ///< Ends the game for all guests.
 	void Give(std::vector<AddOnFile> files);              ///< From StockOf(): guests may ask for these. After Change() it must be done again.
 
-	/** Players, tickets, doors, passwords (not readable) and bans. Save it beside the world, not inside: a saved game may be given away. */
+	/** Players, their keys, doors, passwords (not readable) and bans. Save it beside the world, not inside: a saved game may be given away. */
 	std::vector<uint8_t> Book() const;
 	/** Of somebody who goes on with the game of another host. That player is number 1 now, as at every host. */
 	static std::vector<uint8_t> BookOf(const Heirs &heirs, uint8_t me, const HouseRules &rules, uint64_t game);
 	uint64_t Game() const { return this->book.game; }    ///< Stays the same on all evenings, also when somebody else goes on with it.
-	void Own(const secret::Key &key) { if (this->me) this->book.accounts[this->me].ticket = secret::LockFor(key); } ///< With this key the player here comes back when somebody else goes on with this game.
+	void Own(const secret::Key &own) { if (this->me) this->book.accounts[this->me].key = secret::SignerOf(KeyFor(own, this->book.game)); } ///< The lasting key of this computer: with it the player here comes back when somebody else goes on with this game.
 	bool Recall(const std::vector<uint8_t> &book);       ///< Before anybody comes. False: damaged, nothing changed.
 	std::set<std::string> Banned() const { return this->book.banned; }
 	size_t Guests() const;                                ///< That have been let in.
@@ -248,14 +252,14 @@ public:
 	SafeFunction<std::unique_ptr<World>()> make_again;   ///< For HouseRules::again_in and Manage::BeginAgain. Runs aside.
 
 private:
-	static constexpr uint32_t BOOK = 1001; ///< Form of the book. Below 1000 it was the version of the saves.
+	static constexpr uint32_t BOOK = 1002; ///< Form of the book. Another one is not read.
 	struct Account {
 		std::string name;
-		secret::Lock ticket;
+		secret::Key key{};                 ///< The open half. All 0: nobody can come back as this one.
 		uint8_t company = 0;
 		uint64_t seen = 0;                 ///< Goes up with each visit. Who was away longest makes room.
 		uint8_t founded = 0;               ///< The company that this player started, as long as it is there.
-		template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.ticket, s.company, s.seen); a.Since(2, s.founded); }
+		template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.key, s.company, s.seen, s.founded); }
 	};
 	struct Gate {
 		Entry entry = Entry::Invited;
@@ -270,7 +274,7 @@ private:
 		std::set<std::string> banned;      ///< Addresses.
 		HouseRules rules;
 		uint64_t visits = 0, game = secret::RandomNumber();
-		template <class S, class A> static void Fields(S &s, A &a) { std::vector<std::string> list(s.banned.begin(), s.banned.end()); a(s.accounts, s.gates, list, s.rules, s.visits); a.Since(BOOK, s.game); if constexpr (!std::is_const_v<S>) s.banned = {list.begin(), list.end()}; }
+		template <class S, class A> static void Fields(S &s, A &a) { std::vector<std::string> list(s.banned.begin(), s.banned.end()); a(s.accounts, s.gates, list, s.rules, s.visits, s.game); if constexpr (!std::is_const_v<S>) s.banned = {list.begin(), list.end()}; }
 	};
 	/** Lets something happen a number of times in a second, and more in a rush. */
 	struct Tap {
@@ -395,19 +399,16 @@ private:
 
 /* ---------------------------------------------------------------- A guest */
 
-/** With this somebody comes back as the same player. Save it on this computer for each game. */
-struct Ticket { uint8_t player = 0; secret::Key key{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.key); } };
-
 class Guest : public Party {
 public:
 	enum class State : uint8_t { Connecting, NeedsPassword, Entering, Waiting, Loading, CatchingUp, Playing, Ended };
-	/** @param least Fewer rounds for a password are refused: a false host could ask for few to guess the password from the answer. */
-	Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside = {}, Ticket ticket = Ticket(), uint32_t least = secret::ROUNDS);
+	/** @param own The lasting key of this computer. With the same one somebody comes back as the same player. @param least Fewer rounds for a password are refused: a false host could ask for few to guess the password from the answer. */
+	Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside = {}, const secret::Key &own = secret::RandomKey(), uint32_t least = secret::ROUNDS);
 	~Guest() override { if (this->world && this->on_old_world) this->on_old_world(); }
 
 	void Bond(const secret::Key &key) { this->bond = key; } ///< Wire::Bond() of this line, when it is there and before anything is received.
 	void Received(const uint8_t *bytes, size_t count);
-	void Gone();                                          ///< The line broke. Again(), or another Guest with the same ticket, comes back.
+	void Gone();                                          ///< The line broke. Again(), or another Guest with the same key, comes back.
 	void Again();                                         ///< After Gone, on a new line that `send` leads to: knocks as the same player. The world of before can be seen until the next one is there.
 	/** Each frame. @param seconds Since the last time. @param work Seconds that steps may take now, for catching up. */
 	void Update(double seconds, double work = 0.012);
@@ -418,9 +419,8 @@ public:
 	End Why() const { return this->why; }
 	const World *Now() const { return this->world.get(); } ///< Null until the world is there. on_new_world tells when there is another one.
 	World *Now() { return this->world.get(); }            ///< Only to empty World::changed.
-	Ticket Pass() const { return this->ticket; }
+	const secret::Key &Own() const { return this->own; }
 	uint64_t Game() const { return this->game; }         ///< Host::Game(), once the host has greeted.
-	SafeFunction<Ticket(uint64_t game)> on_game;         ///< Whether there is a better ticket for this game than the one given. Player 0: no.
 	double Silent() const { return this->silent; }       ///< Seconds since the last sign of the host.
 	std::vector<uint8_t> Book() const { return Host::BookOf(this->heirs, this->me, this->table.rules, this->game); } ///< For who goes on with this world.
 
@@ -455,7 +455,7 @@ private:
 	SafeFunction<void(std::vector<uint8_t>)> send;
 	std::string name, password, second;    ///< Second: of the company or the manager.
 	std::string purpose;                   ///< Of the second one.
-	Ticket ticket;
+	secret::Key own;
 	uint32_t least;
 	State state = State::Connecting;
 	int arrived = 0;                       ///< The whole copy of a world is here: load it in the next update.

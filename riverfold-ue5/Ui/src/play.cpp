@@ -199,7 +199,7 @@ Sheet Together::MakePlay(const Ask &ask)
 			r.key = ++key;
 			r.cells = {Say(k.name.empty() ? "Riverfold" : k.name), Say(k.address)};
 			r.buttons.push_back(Press(1, "Next", "Come back", "Join it again as the same player", Run([this, a = k.address] { return this->Join(a); })));
-			r.buttons.push_back(Press(2, "Bin", "", "Forget it. Then you would be a new player there", Run([this, a = k.address] { std::erase_if(this->wishes.known, [&](const Known &o) { return o.address == a; }); return std::string(); })));
+			r.buttons.push_back(Press(2, "Bin", "", "Take it off this list. You keep your company there", Run([this, a = k.address] { std::erase_if(this->wishes.known, [&](const Known &o) { return o.address == a; }); return std::string(); })));
 			before.rows.push_back(r);
 		}
 		before.total = int32_t(before.rows.size());
