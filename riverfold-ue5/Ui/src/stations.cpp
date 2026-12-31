@@ -148,11 +148,13 @@ Sheet MakeStation(const World &w, const Ask &ask)
 		if (!all.MayStop(t.id, ask.company)) facts.rows.push_back(Fact("Your vehicles", Say("may not stop here", Tone::Dim)));
 	}
 	if (w.Cities()) if (auto town = w.Cities()->list.find(t.town); town != w.Cities()->list.end()) facts.rows.push_back(Fact("Town", Say(town->second.name)));
+	/* As much as the interest after some years, and no vehicle shows it. */
+	if (mine) facts.rows.push_back(Fact("Costs in a year", Number(double(e.Cost(all.Parts(ask.company, t.id) * tune::STATION_MONTH * 12, Setting::RunningCosts)), Measure::Money)));
 	if (t.homes) { facts.rows.push_back(Fact("People who live close to it", Number(t.homes, Measure::Count))); }
 	std::string works;
 	for (uint32_t id : t.industries) if (auto i = e.industries.find(id); i != e.industries.end() && (!t.only || t.only == id)) works += (works.empty() ? "" : ", ") + i->second.name;
 	if (!works.empty()) facts.rows.push_back(Fact(t.only ? "Serves only" : "Industries", Say(works)));
-	facts.rows.push_back(Fact("Takes", t.accepts ? Say(Kinds(t.accepts)) : Say("nothing yet", Tone::Dim)));
+	facts.rows.push_back(Fact("Takes", t.accepts ? Say(Kinds(t.accepts)) : !t.homes && works.empty() ? Say("nothing: nobody lives or works close enough", Tone::Warning) : Say("nothing yet", Tone::Dim)));
 	for (uint32_t id : t.industries) if (auto i = e.industries.find(id); i != e.industries.end() && i->second.state != WorkState::Building && (!t.only || t.only == id)) {
 		const Slots &slots = SlotsOf(i->second.kind);
 		for (size_t k = 0; k < slots.in.size(); k++) if (i->second.in[k] >= MostIn(i->second.kind, int(k))) facts.rows.push_back(Fact("No room now", Say(Capital(SpecOf(slots.in[k]).name) + " at " + i->second.name, Tone::Warning)));
