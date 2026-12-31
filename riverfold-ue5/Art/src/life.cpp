@@ -31,7 +31,7 @@ Going GoneAt(double total, double speed, double t)
 }
 
 /** Goes from place to place inside a circle and rests between. */
-struct Roaming { double x, y, yaw, done, pace, rest, resting; int leg; }; ///< `rest` is 0 to 1 while it rests, and `resting` its seconds so far.
+struct Roaming { double x, y, yaw, done, pace, rest, resting; int leg; V3 a, b; double before, now, slot; }; ///< `rest` is 0 to 1 while it rests, and `resting` its seconds so far. `now` of the `slot` seconds from `a` to `b` and its rest there.
 template <class F> Roaming Roam(uint64_t seed, uint64_t who, double t, double radius, double speed, double pause, F free)
 {
 	Random own = Dice(seed, who, 91);
@@ -46,7 +46,7 @@ template <class F> Roaming Roam(uint64_t seed, uint64_t who, double t, double ra
 	const Going g = GoneAt(std::max(total, .01), speed, now - .7);
 	const V3 p = Mix(a, b, g.done / std::max(total, .01));
 	const double end = .7 + total / std::min(speed, std::max(total, .01) / START) + START;
-	return {p.x, p.y, before + std::remainder(yaw - before, 2 * Pi) * Soft(now / .8), g.done, g.pace, g.over ? std::clamp((now - end) / (slot - end), 0.0, 1.0) : 0, g.over ? now - end : 0, leg};
+	return {p.x, p.y, before + std::remainder(yaw - before, 2 * Pi) * Soft(now / .8), g.done, g.pace, g.over ? std::clamp((now - end) / (slot - end), 0.0, 1.0) : 0, g.over ? now - end : 0, leg, a, b, before, now, slot};
 }
 
 /* ---- One person. ---- */
@@ -730,15 +730,102 @@ V3 InFlight(const Herd &h, const Nerves &n, int i, V3 from, V3 to, double q)
 	return p;
 }
 
-/** One deer on its way from one place to another: gone, how fast (0 to 1) and which way it looks. */
-struct Fleeing { V3 at; double yaw, done, pace; };
-Fleeing Flee(const Herd &h, const Nerves &n, int i, double now, const Roaming &a, const Roaming &b)
+/* ---- Deer. ---- */
+
+/**
+ * The way of one deer: it turns on the spot as far as it must, goes on in a bend, and turns again at the end.
+ * Everything is measured in metres that its feet go, also while it turns, so that each foot knows where it will stand.
+ */
+struct Way {
+	V3 a, b, m, e; double start, first, last, end, turn, length, back; std::array<double, 33> far{};
+	Way(V3 from, V3 to, double looks, double ends) : a(from), b(to), start(looks), end(ends)
+	{
+		const V3 d = b - a; const double total = std::hypot(d.x, d.y), way = total < .05 ? start : std::atan2(d.y, d.x), bend = std::min(.9, total * .5), pull = std::min(total * .8, 7.0);
+		first = way + std::clamp(std::remainder(start - way, 2 * Pi), -bend, bend); last = way + std::clamp(std::remainder(end - way, 2 * Pi), -bend, bend);
+		m = V3{std::cos(first), std::sin(first), 0} * pull; e = V3{std::cos(last), std::sin(last), 0} * pull;
+		for (size_t k = 1; k < far.size(); k++) far[k] = far[k - 1] + Len(On(double(k) / (far.size() - 1)) - On(double(k - 1) / (far.size() - 1)));
+		turn = .65 * std::abs(std::remainder(first - start, 2 * Pi)); length = far.back(); back = .65 * std::abs(std::remainder(end - last, 2 * Pi));
+	}
+	V3 On(double u) const { const double u2 = u * u, u3 = u2 * u; return a * (2 * u3 - 3 * u2 + 1) + m * (u3 - 2 * u2 + u) + b * (3 * u2 - 2 * u3) + e * (u3 - u2); }
+	double Whole() const { return turn + length + back; }
+	struct Place { V3 at; double yaw; };
+	Place At(double s) const
+	{
+		if (s < turn) return {a, start + std::remainder(first - start, 2 * Pi) * std::max(0.0, s / turn)};
+		if (s >= turn + length) return {b, last + std::remainder(end - last, 2 * Pi) * (back > 0 ? std::min(1.0, (s - turn - length) / back) : 1)};
+		size_t k = 1; while (k + 1 < far.size() && far[k] < s - turn) k++;
+		const double u = std::clamp((k - 1 + (s - turn - far[k - 1]) / std::max(1e-6, far[k] - far[k - 1])) / (far.size() - 1), 0.0, 1.0), u2 = u * u; const V3 d = (b - a) * (6 * u - 6 * u2) + m * (3 * u2 - 4 * u + 1) + e * (3 * u2 - 2 * u);
+		return {On(u), std::atan2(d.y, d.x)};
+	}
+};
+/** `done` metres of that way. After it the feet still come to rest: `steps` goes a little farther. */
+struct Walk { Way way; double done, steps, pace, rest, resting; int leg; };
+constexpr double STRIDE = .90, LEAP = 2.6, WALKS = .9; ///< Metres of a deer of size 1, and m/s.
+template <class F> Walk Wander(uint64_t seed, uint64_t who, double t, double radius, double size, F free)
 {
-	const V3 from = n.from + V3{a.x, a.y, 0}, to = n.to + V3{b.x, b.y, 0}, d = to - from;
-	const double total = std::max(.01, std::hypot(d.x, d.y)), q = now - n.begun - .25 - .5 * Dice(h.seed, i, 63).Unit(), whole = total / std::min(RUN, total / START) + START;
-	const Going g = GoneAt(total, RUN, q);
-	const double run = std::atan2(d.y, d.x), first = a.yaw + std::remainder(run - a.yaw, 2 * Pi) * Soft(q / .45 + .3);
-	return {Mix(from, to, g.done / total), first + std::remainder(b.yaw - first, 2 * Pi) * Soft((q - whole) / .8), g.done, g.pace};
+	const Roaming w = Roam(seed, who, t, radius, WALKS, 28, free);
+	const Way way(w.a, w.b, w.before, Len(w.b - w.a) < .05 ? w.before : std::atan2(w.b.y - w.a.y, w.b.x - w.a.x));
+	const double whole = way.Whole(), total = std::max(.01, whole), end = .7 + total / std::min(WALKS, total / START) + START, resting = std::max(0.0, w.now - end);
+	const Going g = GoneAt(total, WALKS, w.now - .7); const double done = std::min(g.done, whole);
+	return {way, done, done + STRIDE * size * std::min(1.0, resting / .6), g.pace, std::clamp(resting / (w.slot - end), 0.0, 1.0), resting, w.leg};
+}
+
+/** One foot: where it stands or swings on its way, seen from the world, and how high it is above the land. */
+struct Foot { V3 at; double up = 0; };
+struct Gait { double stride, duty, lift; double phase[4]; };
+/* Left fore, right fore, left hind, right hind. A walk has four beats; when they run, both hind legs push off and both forelegs land. */
+constexpr Gait STEPPING{STRIDE, .62, .085, {.75, .25, .0, .5}}, LEAPING{LEAP, .24, .30, {.50, .42, .0, .93}};
+constexpr double HOME[4][2] = {{.285, .078}, {.285, -.078}, {-.425, .088}, {-.425, -.088}}, REST[] = {.05, -.03, .05, -.04}; ///< Below the body. Nobody stands quite straight.
+/**
+ * A foot stands still on one place of the way, and swings to the next. Nothing is before `low` or beyond `high`: there the deer stands.
+ * When it stops halfway at `done`, `fresh` goes from 0 to 1 while the feet that had just left the ground come back to it. The others land where they were going.
+ */
+Foot FootOn(const Way &way, const Gait &g, int k, double size, double done, double steps, double low, double high, double fresh = 1)
+{
+	const double stride = g.stride * size, u = steps / stride - g.phase[k], was = std::floor(done / stride - g.phase[k] + (1 - g.duty) / 2), n = std::floor(u), lifts = std::max((n + g.duty + g.phase[k]) * stride, low), swing = (steps - lifts) / std::max((n + 1 + g.phase[k]) * stride - lifts, 1e-9);
+	auto stand = [&](double s) { const bool rests = s <= low || s == high || s >= way.Whole(); const Way::Place p = way.At(std::clamp(s, low, way.Whole())); const double x = (HOME[k][0] + (rests ? REST[k] : 0)) * size, y = HOME[k][1] * size, c = std::cos(p.yaw), q = std::sin(p.yaw); return V3{p.at.x + x * c - y * q, p.at.y + x * q + y * c, 0}; };
+	auto plant = [&](double j) { const double s = (j + g.duty / 2 + g.phase[k]) * stride; const V3 own = stand((j + g.phase[k]) * stride <= low ? low : j <= was ? s : std::min(s, high)); return j <= was || fresh >= 1 ? own : Mix(stand(s), own, fresh); };
+	const V3 a = plant(n); if (swing <= 0 || steps <= low) return {a, 0};
+	const V3 b = plant(n + 1); return {Mix(a, b, .5 - .5 * std::cos(Pi * swing)), g.lift * size * std::sin(Pi * swing) * (1.25 - .5 * swing) * std::min(1.0, Len(b - a) / (.12 * stride))};
+}
+
+constexpr double DEER_HIGH = .78; ///< The middle of its body.
+
+/** `ground`: how much higher the land is at a place seen from below its body. Both in metres of a deer of size 1. */
+template <class F> void PoseDeer(List &out, const Deer &d, const std::array<Foot, 4> &feet, F ground)
+{
+	const Frame &f = d.at; const V3 tint = d.tint; const double size = d.size, step = d.walked / size / STRIDE, leap = d.walked / size / LEAP;
+	const double front = ground(.30, 0), back = ground(-.36, 0), slope = std::atan2(front - back, .66), nose = ground(1.0, 0) - (front + back) / 2 - slope * .5;
+	const double pitch = slope - .075 * d.graze + d.runs * .15 * std::sin(2 * Pi * leap + .1) + d.walks * .010 * std::sin(4 * Pi * step);
+	const V3 mid{0, 0, DEER_HIGH + (front + back) / 2 - .025 * d.graze + d.runs * (.05 - .085 * std::cos(4 * Pi * (leap - .13))) - d.walks * (.012 + .010 * std::cos(4 * Pi * step))};
+	auto part = [&](double x, double y, double z) { return V3{x * std::cos(pitch) - z * std::sin(pitch), y, mid.z + x * std::sin(pitch) + z * std::cos(pitch)}; };
+	Add(out, piece::DEER, f.Moved(mid * size).Tipped(-pitch).Rolled(.018 * d.walks * std::sin(2 * Pi * step)), tint, size);
+	/* A piece that hangs down from one joint to the next. */
+	auto bone = [&](int piece, V3 a, V3 b, double long_, double thick) { Frame g; g.o = f.At(a * size); g.z = Norm(f.Way(a - b)); g.y = Norm(Cross(g.z, f.x)); g.x = Cross(g.y, g.z); Add(out, piece, g, tint, size, {thick, thick, Len(b - a) / long_}); };
+	for (int k = 0; k < 4; k++) {
+		const bool fore = k < 2; const V3 way = feet[k].at - f.o;
+		V3 to{Dot(way, f.x) / size, Dot(way, f.y) / size, 0}; to.z = ground(to.x, to.y) + feet[k].up / size;
+		const double x = std::clamp(to.x - HOME[k][0], -.6, .6);
+		const V3 joint = part((fore ? .285 : -.345) + (fore ? .32 : .16) * x, HOME[k][1], fore ? .015 : .045);
+		/* The knee bends to the front, and the hock to the back. */
+		const double upper = fore ? .40 : .42, lower = .40; double far = Len(to - joint);
+		if (const double most = (upper + lower) * .998; far > most) { to = joint + (to - joint) * (most / far); far = most; }
+		const double on = (upper * upper - lower * lower + far * far) / (2 * far), off = std::sqrt(std::max(0.0, upper * upper - on * on)) * (fore ? 1 : -1); const V3 way_ = (to - joint) * (1 / far), knee = joint + way_ * on + Norm(V3{-way_.z, 0, way_.x}) * off;
+		bone(fore ? piece::DEER_ARM : piece::DEER_THIGH, joint, knee, upper, 1);
+		bone(piece::DEER_SHIN, knee, to, lower, fore ? 1 : 1.06);
+	}
+	/* The neck bends over its whole length: up while they look, forward while they walk, and down to the grass. */
+	constexpr double STAND[] = {.66, .98, 1.22, -.38}, STEPS[] = {.52, .74, .88, -.42}, LEAPS[] = {.60, .74, .84, -.20}, LOOKS[] = {.84, 1.19, 1.40, -.14}, EATS[] = {-.84, -1.12, -1.01, -1.19};
+	const double nod = d.walks * .045 * std::sin(4 * Pi * step + .8) - d.runs * .10 * std::sin(2 * Pi * leap + .4), graze = d.graze, chews = graze * .05 * std::sin(d.seconds * 3.1);
+	auto angle = [&](int k) { const double calm = STAND[k] + (LOOKS[k] - STAND[k]) * d.watch, goes = calm + (STEPS[k] - calm) * d.walks * (1 - d.watch * .6), runs = goes + (LEAPS[k] - goes) * d.runs; return runs + (EATS[k] - runs) * graze + pitch * .4 * (1 - graze) + nod + graze * std::clamp(nose, -.25, .25) * 1.3; };
+	const double thick = (d.stag ? 1.16 : 1) * (d.young ? .92 : 1); double shrink = 1;
+	Frame at = f.Moved(part(.385, 0, .055) * size);
+	for (int k = 0; k < 3; k++) {
+		const Frame neck = at.Turned(d.turn * (k + 1) / 4).Tipped(-angle(k));
+		Add(out, piece::DEER_NECK, neck, tint, size, {1, shrink * thick, shrink * thick});
+		at.o = neck.At({.19 * size, 0, 0}); shrink *= .80;
+	}
+	Add(out, d.stag ? piece::STAG_HEAD : piece::DEER_HEAD, at.Turned(d.turn).Tipped(-angle(3) - chews), tint, d.young ? size * 1.05 : size * .92);
 }
 
 } // namespace
@@ -750,7 +837,7 @@ void Stir(const Herd &h, Nerves &n, std::span<const Threat> threats, std::span<c
 	if (!n.on) { n.on = true; n.clock = now; n.from = n.to = h.middle; n.begun = now - FLIGHT - Dice(h.seed, 64).In(0, 60); }
 	else if (dt < 0 || dt > 5) { n.begun = std::min(n.begun, now - FLIGHT - 20); n.from = n.to; }
 	const bool deer = h.kind == Animal::Deer, moves = now < n.begun + (deer ? n.lasts : FLIGHT + h.count * LAG);
-	if (!moves) { n.clock += std::clamp(dt, 0.0, 5.0); n.from = n.to; }
+	if (!moves) { n.clock += std::clamp(dt, 0.0, 5.0) * (deer ? Soft((now - n.begun - n.lasts) / .8) : 1); n.from = n.to; }
 	const V3 here = deer ? n.to : h.middle;
 	const Threat *worst = nullptr; double close = 1e9; ///< Metres from the edge of what it frightens.
 	for (const Threat &t : threats) if (const double d = std::hypot(t.at.x - here.x, t.at.y - here.y) - h.radius * (deer ? .5 : 1) - t.reach; d < close) { close = d; worst = &t; }
@@ -783,7 +870,7 @@ void Stir(const Herd &h, Nerves &n, std::span<const Threat> threats, std::span<c
 		if (room > 0 && worth > best) { best = worth; n.to = p; }
 	}
 	if (best < -1e8) return;
-	n.from = here; n.begun = now; n.lasts = (Len(n.to - n.from) + 2 * h.radius) / RUN + START + 1.8;
+	n.from = here; n.begun = now; n.held = n.clock; n.lasts = (Len(n.to - n.from) + 2 * h.radius) * 1.1 / RUN + START + 4.3;
 }
 
 bool ToEdge(Herd &h, V3 low, double size)
@@ -827,7 +914,7 @@ void PoseFollowers(const Wake &w, const LifeView &v, List &out)
 	}
 }
 
-void PoseAnimals(const Herd &h, const LifeView &v, List &out, const Nerves *n)
+void PoseAnimals(const Herd &h, const LifeView &v, List &out, const Nerves *n, std::vector<Deer> *deer)
 {
 	auto free = [&](double x, double y) { return !h.free || h.free(h.middle.x + x, h.middle.y + y); };
 	auto stand = [&](double x, double y, double yaw) { Frame f; f.o = {h.middle.x + x, h.middle.y + y, 0}; f.o.z = GroundAt(h.ground, f.o.x, f.o.y, h.middle.z); return f.Turned(yaw); };
@@ -841,35 +928,48 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out, const Nerves *n)
 		switch (h.kind) {
 			case Animal::Deer: {
 				const bool stag = i == 0, young = h.young && i > 1 && r.Chance(.35);
-				const double size = young ? .62 : stag ? 1.08 : r.In(.92, 1.0), leg = .60 * size;
+				const double size = young ? .64 : stag ? 1.08 : r.In(.92, 1.0);
 				/* While they run, each goes from its place in the old herd to its place in the new one. */
-				const bool runs = n != nullptr && n->now < n->begun + n->lasts;
-				auto roam = [&](V3 middle) { return Roam(h.seed, i, n ? n->clock : t, h.radius, .9, 28, [&](double x, double y) { return !h.free || h.free(middle.x + x, middle.y + y); }); };
-				Roaming w = roam(n ? n->to : h.middle);
-				double flight = 0;
-				Frame f;
+				const double since = n ? n->now - n->begun - n->lasts : 1e9;
+				const bool runs = since < 0;
+				const double real = size * h.size;
+				auto roam = [&](V3 middle, double clock) { return Wander(h.seed, i, clock, h.radius, real, [&](double x, double y) { return !h.free || h.free(middle.x + x, middle.y + y); }); };
+				const Walk w = roam(n ? n->to : h.middle, n ? n->clock : t);
+				Deer now; now.stag = stag; now.young = young; now.seconds = t + shift;
+				Way::Place place; std::array<Foot, 4> feet;
 				if (runs) {
-					const Roaming a = roam(n->from); const Fleeing g = Flee(h, *n, i, n->now, a, w);
-					f.o = g.at; f = f.Turned(g.yaw); flight = g.pace; w = a; w.done += g.done; w.pace *= 1 - Soft((n->now - n->begun) / .2);
-				} else { f.o = (n ? n->to : h.middle) + V3{w.x, w.y, 0}; f = f.Turned(w.yaw); }
+					const Walk a = roam(n->from, n->clock); const Way::Place from = a.way.At(a.done), to = w.way.At(w.done);
+					const Way way(n->from + from.at, n->to + to.at, from.yaw, to.yaw);
+					/* It is startled and puts its feet down, turns around, runs, and turns back while it calms down. */
+					const double stops = n->now - n->begun, q = stops - .4 - .35 * Dice(h.seed, i, 63).Unit(), turns = .1 + .3 * way.turn, arrives = turns + way.length / std::min(RUN, way.length / START) + START;
+					const Going g = GoneAt(std::max(.01, way.length), RUN, q - turns);
+					const double done = way.turn * Soft(q / turns) + std::min(g.done, way.length) + std::min(way.back, std::max(0.0, q - arrives) * WALKS), after = q - arrives - way.back / WALKS;
+					place = way.At(done); now.walked = done; now.runs = way.length > 3 ? Soft((done - way.turn) / 1.2) * Soft((way.turn + way.length - done) / 1.5) : 0; now.walks = done > 0 && after < 0 ? 1 - now.runs : 0;
+					for (int k = 0; k < 4; k++) {
+						if (q <= 0) { feet[k] = FootOn(a.way, STEPPING, k, real, a.done, a.steps + STRIDE * real * std::min(1.0, stops / .4), 0, a.done, Soft(stops / .07)); feet[k].at = feet[k].at + n->from; continue; }
+						const Foot walk = FootOn(way, STEPPING, k, real, done, done + STRIDE * real * std::clamp(after / .5, 0.0, 1.0), 0, way.Whole()), leap = FootOn(way, LEAPING, k, real, done, done, 0, way.Whole());
+						feet[k] = {Mix(walk.at, leap.at, now.runs), walk.up + (leap.up - walk.up) * now.runs + .8 * now.runs * (1 - now.runs) * Len(walk.at - leap.at)};
+					}
+				} else {
+					place = w.way.At(w.done); place.at = place.at + (n ? n->to : h.middle); now.walked = w.done; now.walks = Soft(w.pace * 4);
+					/* After a run it goes on from where it stood. */
+					double low = 0; if (n && since < 60) if (const Walk held = roam(n->to, n->held); held.leg == w.leg) low = held.done;
+					for (int k = 0; k < 4; k++) { feet[k] = FootOn(w.way, STEPPING, k, real, w.done, w.steps, low, w.way.Whole()); feet[k].at = feet[k].at + (n ? n->to : h.middle); }
+				}
+				Frame f; f.o = place.at; f = f.Turned(place.yaw);
 				f.o.z = GroundAt(h.ground, f.o.x, f.o.y, h.middle.z);
 				if (!Near(f.o, v)) break;
-				const V3 tint = toy ? Toy(own) : h.land == LifeLand::North ? Rgb(0x91826F) : h.land == LifeLand::South ? Mix(Rgb(0xCBA56E), Rgb(0xB68D5A), r.Unit()) : Mix(Rgb(0xA8794F), Rgb(0x8C623E), r.Unit());
-				const double watch = n ? n->watch : 0, graze = w.resting > 0 && !runs ? (1 - watch) * Soft(w.resting / 1.5) * Soft((1 - w.rest) * 8) * Soft(1.6 + 2.4 * std::sin(t * .45 + shift)) : 0;
-				/* In long jumps when they flee: both forelegs together, and then both hind legs. */
-				const double phase = 2 * Pi * w.done / (leg * (1.7 + 2.6 * flight)), jump = flight * std::sin(phase);
-				const Frame b = f.Moved({0, 0, leg + size * (.16 * flight * (.5 + .5 * std::cos(phase)) - .03 * graze)}).Tipped(-.10 * jump + .05 * graze);
-				Add(out, piece::DEER, b, tint, size);
+				now.tint = toy ? Toy(own) : h.land == LifeLand::North ? Rgb(0x91826F) : h.land == LifeLand::South ? Mix(Rgb(0xCBA56E), Rgb(0xB68D5A), r.Unit()) : Mix(Rgb(0xA8794F), Rgb(0x8C623E), r.Unit());
+				now.watch = n ? n->watch : 0;
 				/* They graze, look up now and then, and look at what comes. */
-				double turn = .30 * std::sin(t * .31 + shift) * (1 - graze) * (1 - flight);
-				if (watch > 0 && !runs) { const V3 d = n->look - f.o; turn += (std::clamp(std::remainder(std::atan2(d.y, d.x) - w.yaw, 2 * Pi), -1.1, 1.1) - turn) * watch; }
-				const Frame neck = b.Moved(V3{.40, 0, .155} * size).Turned(turn * .5).Tipped(2.25 * graze + .55 * flight - .10 * watch * (1 - flight) + .05 * w.pace * std::sin(phase * 2));
-				Add(out, piece::DEER_NECK, neck, tint, size);
-				Frame head = b.Turned(turn).Tipped((1.05 + .06 * std::sin(t * 4 + shift)) * graze + .10 * jump); head.o = neck.At(DEER_NAPE * size);
-				Add(out, stag ? piece::STAG_HEAD : piece::DEER_HEAD, head, tint, young ? size * 1.15 : size);
-				const double hip = leg + .05 * size + .16 * size * flight * (.5 + .5 * std::cos(phase));
-				if (flight > .05) for (int k = 0; k < 4; k++) { const bool front = k < 2; const double swing = -(front ? 1.0 : -1.0) * .85 * flight * std::sin(phase + (front ? 0 : .7) + k % 2 * .25); Add(out, piece::HOOF_LEG, f.Moved({(front ? .32 : -.40) * size, (k % 2 ? -.105 : .105) * size, hip}).Tipped(swing), tint, 1, {.72 * size, .72 * size, leg + .05 * size}); }
-				else Legs(out, piece::HOOF_LEG, f, leg + .05 * size, .32 * size, -.40 * size, .105 * size, .72 * size, phase, .42 * w.pace, tint);
+				now.graze = w.resting > 0 && !runs ? (1 - now.watch) * Soft(w.resting / 1.8) * Soft((1 - w.rest) * 9) * Soft(1.5 + 2.2 * std::sin(t * .37 + shift)) : 0;
+				now.turn = (.30 * std::sin(t * .31 + shift) * (1 - now.graze) + .22 * std::sin(t * .53 + shift) * now.graze) * (1 - now.runs);
+				if (now.watch > 0 && !runs) { const V3 d = n->look - f.o; now.turn += (std::clamp(std::remainder(std::atan2(d.y, d.x) - place.yaw, 2 * Pi), -1.2, 1.2) - now.turn) * now.watch; }
+				/* Larger than life, and at the edge of what is shown they grow out of nothing. */
+				now.at = f; now.size = real * h.show * Soft((v.far - Len(f.o - v.eye)) / (.12 * v.far));
+				if (now.size < .02) break;
+				if (deer) deer->push_back(now);
+				else PoseDeer(out, now, feet, [&](double x, double y) { const V3 p = f.At({x * now.size, y * now.size, 0}); return std::clamp((GroundAt(h.ground, p.x, p.y, f.o.z) - f.o.z) / now.size, -.3, .3); });
 				break;
 			}
 			case Animal::Camels: {
@@ -1014,7 +1114,7 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out, const Nerves *n)
 				break;
 			}
 		}
-		if (out.size() == first) continue;
+		if (out.size() == first || h.kind == Animal::Deer) continue;
 		/* Larger than life, and at the edge of what is shown they grow out of nothing. */
 		V3 foot = out[first].frame.o;
 		const double size = h.size * h.show * Soft((v.far - Len(foot - v.eye)) / (.12 * v.far));

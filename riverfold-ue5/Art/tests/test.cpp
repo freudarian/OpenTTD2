@@ -1411,7 +1411,7 @@ static void Animals()
 		h.cover = [](double, double y) { return y > 30 ? 1.0 : 0.0; };
 		CHECK(ToEdge(h, {-64, -20, 0}, 128) && h.middle.y > 5 && h.middle.y < 30, "deer stand at %.1f, and the wood begins at 30", h.middle.y);
 		h.middle = {0, 0, 0};
-		Nerves n; std::vector<Placement> a, b; double begun = n.begun, close = 1e9;
+		Nerves n; std::vector<Placement> a, b, none; std::vector<Deer> deer; std::vector<V3> stood; double begun = n.begun, close = 1e9, low = 0, slid = 0, mouth_low = 1e9, mouth_high = 0;
 		for (int i = 0; i < 9000; i++) {
 			LifeView v; v.far = 1e9; v.seconds = 1000 + i * DT;
 			std::vector<Threat> threats;
@@ -1421,8 +1421,22 @@ static void Animals()
 			if (i) { const double fast = fastest(a, b, piece::DEER, piece::DEER); CHECK(fast < 14, "a deer moves at %.1f m/s (%d, %d)", fast, int(seed), i); }
 			for (const Placement &p : b) if (p.piece == piece::DEER) { CHECK(h.free(p.frame.o.x, p.frame.o.y), "a deer stands at %.1f, %.1f", p.frame.o.x, p.frame.o.y); if (!threats.empty() && v.seconds > n.begun + n.lasts) close = std::min(close, std::hypot(p.frame.o.x - threats[0].at.x, p.frame.o.y - threats[0].at.y)); }
 			if (n.begun != begun) { begun = n.begun; runs += i > 0; }
+			/* Hooves stay where they stand, not one goes into the ground, and who grazes has its mouth in the grass. */
+			deer.clear(); PoseAnimals(h, v, none, &n, &deer);
+			std::vector<V3> hooves; std::vector<const Placement *> heads;
+			for (const Placement &p : b) { if (p.piece == piece::DEER_SHIN) hooves.push_back(p.frame.At(V3{.016, 0, -.40} * p.scale)); if (p.piece == piece::DEER_HEAD || p.piece == piece::STAG_HEAD) heads.push_back(&p); }
+			CHECK(none.empty() && hooves.size() == deer.size() * 4 && heads.size() == deer.size(), "%d deer have %d hooves and %d heads", int(deer.size()), int(hooves.size()), int(heads.size()));
+			for (size_t k = 0; k < hooves.size(); k++) {
+				low = std::min(low, hooves[k].z);
+				if (i && hooves[k].z < .001 && stood[k].z < .001) slid = std::max(slid, std::hypot(hooves[k].x - stood[k].x, hooves[k].y - stood[k].y) / DT);
+			}
+			for (size_t k = 0; k < heads.size(); k++) if (deer[k].graze > .99) { const double z = heads[k]->frame.At(V3{.262, 0, -.04} * heads[k]->scale).z; mouth_low = std::min(mouth_low, z); mouth_high = std::max(mouth_high, z); }
+			stood.swap(hooves);
 			a.swap(b);
 		}
+		CHECK(low > -.03, "a hoof is %.2f m in the ground", -low);
+		CHECK(slid < .5, "a hoof on the ground slides at %.2f m/s", slid);
+		CHECK(mouth_low > -.02 && mouth_high < .25, "the mouth of a deer that grazes is %.2f to %.2f m high", mouth_low, mouth_high);
 		CHECK(close > 30, "a train passes deer at %.1f m", close);
 
 		Herd f; f.kind = Animal::Pigeons; f.seed = seed; f.radius = 2.5; f.count = 12; f.size = 1.6; f.high = 18; f.middle = {0, 0, 2};

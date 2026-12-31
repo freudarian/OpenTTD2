@@ -57,7 +57,11 @@ def look(where, line):
     for m in re.finditer(r"/Game/(\w+(?:/\w+)*)(?=[.\"]|$)", line):
         p = GAME / "Content" / m[1]
         if "/Sound" not in m[1] and not p.is_dir() and not any(p.with_suffix(s).exists() for s in (".uasset", ".umap")) and f'"{p.name}"' not in maker:
-            tell(where, f"/Game/{m[1]} is not there, and dev.sh assets does not make it")
+            # The pack of the deer is only on the computer that makes the game, never in git.
+            if m[1].split("/")[0] != "Animals":
+                tell(where, f"/Game/{m[1]} is not there, and dev.sh assets does not make it")
+            elif epic:
+                tell(where, f"/Game/{m[1]} is not there, so the game would show its own deer: run dev.sh animals first")
 
 
 for f in sorted((GAME / "Config").rglob("*.ini")):

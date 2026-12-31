@@ -324,17 +324,42 @@ void Rabbit(Shape &s)
 	s.Blob({-.158, 0, .105}, {.030, .028, .030}, 12, Pale); s.Blob({.212, 0, .116}, {.007, .009, .006}, 6, Made(Surface::Plain, 0xD8867A, .6));
 	for (double k : {-1.0, 1.0}) { s.Blob({.170, k * .034, .132}, {.010, .008, .011}, 8, Eye); s.Blob({-.065, k * .060, .050}, {.062, .026, .048}, 12, Fur); s.Blob({-.02, k * .062, .012}, {.055, .017, .012}, 9, Pale); s.Bar({.085, k * .026, .065}, {.095, k * .026, .010}, .017, .012, 8, Fur); s.Blob({.105, k * .026, .009}, {.022, .012, .009}, 7, Pale); s.Blob({.115, k * .024, .215}, {.012, .020, .062}, 12, Fur); s.Blob({.123, k * .024, .212}, {.007, .012, .048}, 10, Made(Surface::Plain, 0xE8B0A0, .8)); }
 }
+/* The parts of a deer, in metres for one with its back at .97 m. PoseDeer in life.cpp puts them together, so their joints are rounded balls that slide into each other. */
+/** Its origin is the middle of the body, DEER_HIGH above the ground. A deep chest, a belly that goes up to the back, and a round rump. */
+Paint Blend(Paint a, const Paint &b, double u) { a.rgb = Mix(a.rgb, b.rgb, u); return a; }
 void DeerBody(Shape &s)
 {
-	/* A deep chest, a belly that goes up to the back, and a round rump. */
-	Loft(s, {{-.55, .15, .030, .035, .045}, {-.52, .14, .085, .080, .10}, {-.44, .12, .128, .125, .14}, {-.30, .10, .142, .138, .150}, {-.10, .09, .140, .128, .150}, {.10, .09, .144, .126, .175}, {.28, .11, .140, .135, .195}, {.40, .14, .112, .125, .165}, {.48, .17, .062, .075, .095}, {.50, .175, .025, .030, .040}}, 34, [](V3 p) { return p.x < -.485 || p.z < -.040 ? Pale : p.z > .195 && std::abs(p.y) < .055 ? Fur.Times(.66) : p.z < .02 ? Fur.Times(1.0) : Fur.Times(.88); });
-	{ const V3 t[] = {{-.52, 0, .225}, {-.560, 0, .195}, {-.575, 0, .120}}; s.Tube(t, .030, .016, 10, Fur.Times(.6)); }
-	Random r(9310); for (int i = 0; i < 22; i++) { const double x = r.In(-.42, .16), a = r.In(.45, 1.10), k = i % 2 ? 1 : -1; s.Blob({x, k * .1395 * std::cos(a), .10 + .130 * std::sin(a)}, {.013, .010, .010}, 6, Pale.Times(.8)); }
+	Loft(s, {{-.565, .085, .030, .040, .040}, {-.535, .075, .078, .100, .095}, {-.45, .055, .118, .150, .135}, {-.31, .035, .132, .162, .148}, {-.12, .010, .134, .158, .150}, {.08, .0, .138, .178, .160}, {.24, .0, .132, .200, .186}, {.36, .020, .112, .196, .180}, {.455, .055, .084, .150, .140}, {.52, .085, .040, .070, .070}, {.535, .09, .015, .025, .025}}, 40,
+		[](V3 p) { return p.x < -.50 && p.z < .13 ? Pale : Blend(Fur.Times(p.z > .02 ? .90 - std::min(p.z - .02, .13) * 1.3 : .97), Pale, std::clamp((-.095 - p.z) / .06, 0.0, 1.0) * std::clamp((.42 - p.x) / .2, 0.0, .75)); });
+	{ const V3 t[] = {{-.535, 0, .165}, {-.590, 0, .130}, {-.605, 0, .040}}; s.Tube(t, .026, .014, 10, Fur.Times(.65)); }
 }
-/** From the shoulder up. The ball at its foot hides the joint in the chest when it grazes. The head begins at DEER_NAPE of life.h. */
+/** One of three parts of the neck, along x: a ball at each end, the second smaller. */
 void DeerNeck(Shape &s)
 {
-	Loft(s, {{-.10, -.02, .070, .075, .085}, {-.04, .01, .112, .108, .130}, {.03, .07, .108, .108, .135}, {.09, .16, .086, .092, .112}, {.14, .26, .068, .074, .085}, {.18, .36, .058, .062, .066}, {.205, .42, .046, .046, .048}, {.215, .44, .020, .020, .020}}, 26, [](V3 p) { return p.z < 2.0 * p.x - .055 && p.x > .02 ? Pale.Times(.85) : Fur; });
+	std::vector<LoftCut> cut;
+	const double long_ = .19, wide = .088, high = .135, small = .79;
+	for (int i = 1; i <= 6; i++) { const double a = i * Pi / 12, r = std::sin(a); cut.push_back({-high * .9 * std::cos(a), 0, wide * r, high * r, high * r}); }
+	for (double x : {.035, long_ - .035}) { const double r = 1 + (small - 1) * x / long_; cut.push_back({x, 0, wide * r, high * r, high * r}); }
+	for (int i = 6; i >= 1; i--) { const double a = i * Pi / 12, r = std::sin(a) * small; cut.push_back({long_ + high * .9 * small * std::cos(a), 0, wide * r, high * r, high * r}); }
+	Loft(s, cut, 28, [](V3 p) { return Blend(Fur.Times(p.z > 0 ? 1 - p.z * 1.2 : 1), Pale, std::clamp((-.050 - p.z) / .055, 0.0, .8)); });
+}
+/** From the shoulder blade, which is inside the body, down to the knee. */
+void DeerArm(Shape &s)
+{
+	const Placed p(s, Standing(s.at));
+	Loft(s, {At(-.440, 0, .012, .014, .014), At(-.425, 0, .025, .029, .029), At(-.400, 0, .030, .034, .036), At(-.35, 0, .027, .031, .032), At(-.27, 0, .036, .050, .046), At(-.19, 0, .050, .078, .070), At(-.09, 0, .056, .098, .092), At(.0, 0, .046, .090, .090), At(.07, 0, .018, .040, .040)}, 20, All(Fur.Times(.95)));
+}
+/** From the hip over the thigh to the hock. */
+void DeerThigh(Shape &s)
+{
+	const Placed p(s, Standing(s.at));
+	Loft(s, {At(-.465, -.004, .010, .014, .014), At(-.448, -.004, .023, .032, .026), At(-.420, -.002, .028, .038, .032), At(-.36, 0, .025, .034, .034), At(-.28, .010, .038, .048, .056), At(-.19, .022, .056, .080, .098), At(-.09, .016, .070, .118, .132), At(.0, 0, .068, .125, .130), At(.075, -.01, .040, .075, .080), At(.10, -.01, .012, .025, .030)}, 22, All(Fur.Times(.95)));
+}
+/** From the knee or hock down to the hoof. */
+void DeerShin(Shape &s)
+{
+	{ const Placed p(s, Standing(s.at)); Loft(s, {At(-.372, .012, .016, .018, .020), At(-.350, .008, .021, .023, .026), At(-.315, 0, .022, .029, .024), At(-.27, 0, .017, .021, .020), At(-.15, 0, .0175, .022, .021), At(-.06, 0, .022, .027, .027), At(.0, 0, .028, .033, .034), At(.022, 0, .020, .024, .025), At(.034, 0, .008, .010, .010)}, 16, All(Fur.Times(.82))); }
+	s.Lathe({.016, 0, -.40}, {{0, 0}, {.034, 0}, {.028, .030}, {.019, .046}, {0, .046}}, 12, Dark);
 }
 /** Its origin is where the neck ends, and it looks along x. */
 void DeerHead(Shape &s, bool stag)
@@ -348,7 +373,7 @@ void DeerHead(Shape &s, bool stag)
 		s.Blob({0, 0, .085}, {.022, .044, .095}, 14, Fur); s.Blob({.014, 0, .085}, {.013, .029, .072}, 12, Made(Surface::Plain, 0xF0C8B4, .85)); s.at = old;
 	}
 	if (!stag) return;
-	const Paint horn = Made(Surface::Wood, 0xCDB48C, .7), tip = Made(Surface::Wood, 0xF1E6CC, .6);
+	const Paint horn = Made(Surface::Wood, 0xA98D66, .75), tip = Made(Surface::Wood, 0xF1E6CC, .6);
 	for (double k : {-1.0, 1.0}) {
 		const V3 beam[] = {{-.01, k * .035, .070}, {-.07, k * .095, .175}, {-.13, k * .195, .305}, {-.11, k * .245, .435}, {-.02, k * .235, .555}}; s.Tube(beam, .024, .012, 10, horn);
 		s.Blob({-.01, k * .035, .075}, {.030, .030, .018}, 10, horn.Times(.8));
@@ -454,6 +479,9 @@ void MakeLife(Shape &s, int i)
 		case piece::RABBIT: Rabbit(s); break;
 		case piece::DEER: DeerBody(s); break;
 		case piece::DEER_NECK: DeerNeck(s); break;
+		case piece::DEER_ARM: DeerArm(s); break;
+		case piece::DEER_THIGH: DeerThigh(s); break;
+		case piece::DEER_SHIN: DeerShin(s); break;
 		case piece::DEER_HEAD: DeerHead(s, false); break;
 		case piece::STAG_HEAD: DeerHead(s, true); break;
 		case piece::CAMEL: CamelBody(s); break;
