@@ -373,7 +373,6 @@ static bool MayBuild(const Settings &s, Nature nature)
 bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 {
 	const Economy &e = *this->economy;
-	const int32_t year = e.clock.calendar ? DateOf(e.clock.calendar).year : 1925;
 	const int64_t funds = AtFirst(e, this->FundsOf(r));
 	const double pay = PayOf(e);
 	RivalLine best;
@@ -1025,7 +1024,6 @@ bool World::FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t s
 /** The plan was made from the middle of a town or industry, with the largest ship. Now that the docks have their places: which ship suits best, how far does it sail around the land, and what does it bring? */
 bool World::SuitShip(RivalLine &l) const
 {
-	const int32_t year = YearOf(*this->economy);
 	const double year_seconds = World::MONTH * 12 / 20.0, metres = (l.at[0] - l.at[1]).Length();
 	const bool people = l.cargo == Cargo::People;
 	/* How much there is to carry in a year. Only those who live near the dock come. */
@@ -1332,7 +1330,6 @@ Result World::NearRoad(const Rival &r, Vec2 p, double least, double most, uint32
 /** One more vehicle for a line. 0: it does not go now. */
 uint32_t World::BuyFor(const Rival &r, RivalLine &l)
 {
-	const int32_t year = DateOf(this->economy->clock.calendar).year;
 	std::vector<Order> orders(2);
 	const bool freight = l.cargo != Cargo::People;
 	for (int i = 0; i < 2; i++) orders[size_t(i)].target = l.stops[i];
@@ -1481,7 +1478,6 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0 && (!brings || day - l.begun > 3 * YEAR)) { close(); return; } // Nothing at all in two years. A ship that is under way after three brings its load to a works that is full, and back again.
 	/* All are worn out, and nothing that is sold now can use these places: an airfield that is too short, water that is too shallow. It begins again with larger ones. */
 	if (ship || air) {
-		const int32_t year = DateOf(this->economy->clock.calendar).year;
 		bool worn = true;
 		for (uint32_t id : l.vehicles) {
 			if (ship) { const Ship &v = *static_cast<const Ship *>(unit(id)); worn &= day - v.built > (v.Model().life + 2) * YEAR && !ForSale(v.Model(), *this->economy); }
@@ -1567,7 +1563,6 @@ void World::KeepHouse(Rival &r)
 		}
 	}
 	/* The best model on sale takes the place of an old vehicle, one by one as they grow old. What is not old stays, also when there is something better. */
-	const int32_t year = DateOf(this->economy->clock.calendar).year;
 	const auto better = [](uint16_t old, int now) { return now >= 0 && now != old; };
 	const auto change = [](uint16_t old, int now) { return ReplaceModel{0, old, uint16_t(now), false, true, true}; };
 	std::set<std::pair<uint16_t, Cargo>> have;
@@ -2043,7 +2038,6 @@ void World::StepRivals()
 	if (Rival *one = next(false)) { this->Think(*one); return; }
 	/* Where ships can go takes long to work out on a big map. So that is done here, one size each time, before a company asks for it. It changes nothing in the game. */
 	if (all.all.empty() || !this->ships) return;
-	const int32_t year = this->economy->clock.calendar ? DateOf(this->economy->clock.calendar).year : 1925;
 	for (Cargo c : {Cargo::Coal, Cargo::People}) if (const std::vector<int> best = BestShips(c, *this->economy, DockOf(DOCK).depth); !best.empty()) {
 		const ShipSize &size = ShipModels()[size_t(best[0])].size;
 		if (this->ships->HasSea(size)) continue;
