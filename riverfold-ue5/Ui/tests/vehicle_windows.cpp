@@ -530,10 +530,12 @@ static void TestMany()
 	size_t inside = 0;
 	for (int i = 0; i < 20000 && !inside; i++) { w->Step(&threads); w->changed.clear(); if (i % 100 == 0) Each(*w, Kind::Road, ask.company, [&](Kind k, const Unit &u) { inside += NotStanding(k, u).empty(); }); }
 	Check(inside > 0, "some have arrived", double(inside));
+	/* The company of the computer may have bought more in the meantime: those are not chosen. */
+	std::set<uint32_t> ready, gone(all.begin(), all.end());
+	for (uint32_t id : all) if (const Unit *u = Find(*w, Kind::Road, id); !u || NotStanding(Kind::Road, *u).empty()) ready.insert(id);
 	Press(*w, ask, 32, {}, "sell");
-	size_t left = 0;
-	Each(*w, Kind::Road, ask.company, [&](Kind, const Unit &) { left++; });
-	Check(left + inside == all.size(), "they are sold, and the others are not", double(left));
+	Each(*w, Kind::Road, ask.company, [&](Kind, const Unit &u) { gone.erase(u.id); });
+	Check(!ready.empty() && gone == ready, "they are sold, and the others are not", double(gone.size()));
 	Make(*w, ask);
 }
 
