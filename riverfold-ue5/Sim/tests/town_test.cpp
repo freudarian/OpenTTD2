@@ -395,32 +395,85 @@ static void TestGreat()
 	Sound(w, "at the end");
 }
 
-/** Who cannot pay for trees is refused, and the towns go on building where trees stand. Finds the most with -fsanitize=address. */
-static void TestDebt()
+/** Shops that are full let a town grow, and those that are overfull pay less. */
+static void TestShops()
 {
-	for (int what = 0; what < 3; what++) {
-		NewGame game = Game(7, 4);
-		game.settings[Setting::Unlimited] = 0;
-		World w(game, Threads);
-		w.Do({2, EconomyCommand{StartCompany{}}, 0}, Threads);
-		w.Do({1, EconomyCommand{Repay{w.Money()->companies.at(1).cash}}, 1}, Threads);
-		const TownData *t = nullptr;
-		for (auto &[id, o] : w.Cities()->list) if (!t || o.people > t->people) t = &o;
-		const uint64_t before = w.Trees()->Digest();
-		int refused = 0;
-		for (int k = 0; k < 40; k++) {
-			const Vec2 p = t->Centre() + Vec2{Cos(k * 0.7), Sin(k * 0.7)} * (t->Radius() * (0.9 + 0.02 * k));
-			Command c;
-			c.player = 1; c.company = 1;
-			if (what == 0) c.what = PlantTrees{Mm(p.x), Mm(p.y), 60000};
-			if (what == 1) c.what = FellTrees{Mm(p.x), Mm(p.y), 60000};
-			if (what == 2) { Clear area; area.roads = area.tracks = area.stations = area.buildings = area.canals = false; area.trees = true; area.ax = Mm(p.x - 60); area.ay = Mm(p.y - 60); area.bx = Mm(p.x + 60); area.by = Mm(p.y + 60); c.what = area; }
-			const Result r = w.Do(c, Threads);
-			refused += !r.ok && r.message.find("costs") != std::string::npos;
+	Check(ShopPay(0) == 1000 && ShopPay(1000) == 1000 && ShopPay(1500) == 875 && ShopPay(2000) == 750 && ShopPay(3000) == 500 && ShopPay(10000) == 500, "what shops pay");
+	World w(Game(21, 8), Threads);
+	Towns &all = *w.Service();
+	const TownData &t = all.list.begin()->second;
+	const uint32_t id = t.id;
+	auto months = [&](World &x, int n, Cargo kind, int32_t year) { // It comes a little before the end of the month.
+		for (int m = 0; m < n; m++) { x.Service()->Got(id, 1, kind, x.Cities()->ShopNeed(x.Cities()->list.at(id)) * year / 1200, x.Money()->clock.day); for (int i = 0; i < World::MONTH; i++) x.Step(); }
+	};
+	const int32_t speed = t.speed;
+	months(w, 24, Cargo::Food, 100);
+	Check(std::abs(all.ShopFull(t, Cargo::Food) - 1000) < 80 && all.ShopFull(t, Cargo::Goods) == 0, "a year of food fills the shops", all.ShopFull(t, Cargo::Food));
+	Check(all.Trade(t) > 450 && all.Trade(t) <= 500 && t.speed > speed * 14 / 10 && t.speed < speed * 17 / 10, "and the town grows half faster", double(t.speed) / speed);
+	Check(all.StateOf(t, *w.Map(), w.Money()->clock.day).find("% faster") != std::string::npos, "it says so");
+	Check(w.Stops()->pays.empty() && !t.overfull, "for the usual price");
+	Check(ShopPay(all.ShopFull(t, Cargo::Food, all.ShopNeed(t))) < 800, "somebody who wants to bring as much again knows better");
+	months(w, 24, Cargo::Goods, 200);
+	Check(all.ShopFull(t, Cargo::Food) < 100, "food is eaten", all.ShopFull(t, Cargo::Food));
+	const auto pays = w.Stops()->pays.find(id);
+	const int32_t pay = pays == w.Stops()->pays.end() || !pays->second.contains(Cargo::Goods) ? 0 : pays->second.at(Cargo::Goods);
+	Check(std::abs(pay - 750) < 30, "too many goods get a lower price", pay);
+	Check(t.overfull && std::any_of(w.Money()->news.begin(), w.Money()->news.end(), [](const News &n) { return n.kind == NewsKind::ShopsFull; }), "the news tells it");
+	std::string why;
+	const std::unique_ptr<World> copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+	Check(copy && copy->Digest() == w.Digest(), "it can be saved " + why);
+	if (!copy) return;
+	for (World *x : {&w, copy.get()}) months(*x, 2, Cargo::Fuel, 100);
+	Check(copy->Digest() == w.Digest(), "and goes on the same way");
+	months(w, 6, Cargo::Fuel, 100);
+	Check(w.Stops()->pays.empty(), "the price comes back by itself");
+	Check(all.Trade(t) < 500 && all.ShopFull(t, Cargo::Fuel) > 0, "fuel gives no growth", all.Trade(t));
+	TownRules rules;
+	rules.shops = 0;
+	Check(w.Do({1, TownCommand{ChangeTownRules{rules}}}, Threads).ok && all.Trade(t) == 0 && all.ShopFull(t, Cargo::Fuel) == 0, "a game without this rule");
+}
+
+/** Industries that do well get new buildings on their own land. */
+static void TestWorks()
+{
+	for (Climate climate : {Climate::Mild, Climate::North, Climate::South, Climate::Toy}) {
+		World w(Game(21, 8, climate), Threads);
+		Economy &e = const_cast<Economy &>(*w.Money());
+		auto busy = [&](Economy &x) { // As if trains had come all the time.
+			for (auto &[id, i] : x.industries) {
+				i.level = 3000; i.warned = -1;
+				i.past.resize(24);
+				for (Industry::Month &m : i.past) { m.made.fill(100); m.taken.fill(100); m.used.fill(1000); }
+			}
+		};
+		size_t could = 0, before = 0, after = 0, grown = 0;
+		for (auto &[id, i] : e.industries) { before += i.site->parts.size(); could += GrowthOf(i.kind) ? GROWTHS : 0; }
+		for (int m = 0; m < 8 * 12; m++) { busy(e); for (int i = 0; i < World::MONTH; i++) w.Step(); }
+		int overlap = 0, uneven = 0, early = 0;
+		for (auto &[id, i] : e.industries) {
+			after += i.site->parts.size(); grown += i.grown;
+			for (size_t a = 0; a < i.site->parts.size(); a++) {
+				const WorksSite::Part &p = i.site->parts[a];
+				if (p.since < 0) continue;
+				const Vec2 way{Cos(p.turn), Sin(p.turn)};
+				for (int k = 0; k < 9; k++) {
+					const Vec2 q = p.p.XY() + way * (p.width / 2 * (k % 3 - 1)) + way.Left() * (p.depth / 2 * (k / 3 - 1));
+					uneven += std::abs(w.land.Height(q.x, q.y) - p.p.z) > 0.4; // A corner may lie a hand higher or lower.
+					for (size_t b = 0; b < a; b++) { const WorksSite::Part &o = i.site->parts[b]; const Vec2 d = q - o.p.XY(), way2{Cos(o.turn), Sin(o.turn)}; overlap += std::abs(d.Dot(way2)) < o.width / 2 + 1 && std::abs(d.Dot(way2.Left())) < o.depth / 2 + 1; }
+				}
+				if (a && i.site->parts[a - 1].since >= 0) early += p.since - i.site->parts[a - 1].since < 365 * tune::GROW_YEARS;
+			}
 		}
-		Check(refused > 0, "no money for trees", refused);
-		if (what < 2) Check(w.Trees()->Digest() == before, "so they stay as they were");
-		Years(w, 2, {t->id});
+		std::printf("  climate %d: %zu buildings, then %zu; %zu times of %zu\n", int(climate), before, after, grown, could);
+		Check(grown * 10 > could * 9 && after - before > grown * 8 / 10, "most of them find room for a new building", double(after - before) / double(grown));
+		Check(overlap == 0 && uneven == 0 && early == 0, "on level ground, away from the others, and one after the other", overlap + uneven * 1000 + early * 1000000);
+		if (climate != Climate::Mild) continue;
+		const WorksSite::Part &last = std::find_if(e.industries.begin(), e.industries.end(), [](const auto &i) { return i.second.site->parts.back().since > 0; })->second.site->parts.back();
+		Check(last.Built(last.since) == 0 && last.Built(last.since + tune::GROW_BUILD / 2) == 0.5 && last.Built(last.since + 1000) == 1, "it is built in some months");
+		std::string why;
+		const std::unique_ptr<World> copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+		Check(copy && copy->Digest() == w.Digest(), "it can be saved " + why);
+		if (copy) { for (World *x : {&w, copy.get()}) for (int i = 0; i < World::MONTH; i++) x->Step(); Check(copy->Digest() == w.Digest(), "and goes on the same way"); }
 	}
 }
 
@@ -594,9 +647,38 @@ static void TestTunnels()
 	Check(sound, "hills " + why);
 }
 
+/** Who cannot pay for trees is refused, and the towns go on building where trees stand. Finds the most with -fsanitize=address. */
+static void TestDebt()
+{
+	for (int what = 0; what < 3; what++) {
+		NewGame game = Game(7, 4);
+		game.settings[Setting::Unlimited] = 0;
+		World w(game, Threads);
+		w.Do({2, EconomyCommand{StartCompany{}}, 0}, Threads);
+		w.Do({1, EconomyCommand{Repay{w.Money()->companies.at(1).cash}}, 1}, Threads);
+		const TownData *t = nullptr;
+		for (auto &[id, o] : w.Cities()->list) if (!t || o.people > t->people) t = &o;
+		const uint64_t before = w.Trees()->Digest();
+		int refused = 0;
+		for (int k = 0; k < 40; k++) {
+			const Vec2 p = t->Centre() + Vec2{Cos(k * 0.7), Sin(k * 0.7)} * (t->Radius() * (0.9 + 0.02 * k));
+			Command c;
+			c.player = 1; c.company = 1;
+			if (what == 0) c.what = PlantTrees{Mm(p.x), Mm(p.y), 60000};
+			if (what == 1) c.what = FellTrees{Mm(p.x), Mm(p.y), 60000};
+			if (what == 2) { Clear area; area.roads = area.tracks = area.stations = area.buildings = area.canals = false; area.trees = true; area.ax = Mm(p.x - 60); area.ay = Mm(p.y - 60); area.bx = Mm(p.x + 60); area.by = Mm(p.y + 60); c.what = area; }
+			const Result r = w.Do(c, Threads);
+			refused += !r.ok && r.message.find("costs") != std::string::npos;
+		}
+		Check(refused > 0, "no money for trees", refused);
+		if (what < 2) Check(w.Trees()->Digest() == before, "so they stay as they were");
+		Years(w, 2, {t->id});
+	}
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"debt", TestDebt}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"debt", TestDebt}, {"shops", TestShops}, {"works", TestWorks}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

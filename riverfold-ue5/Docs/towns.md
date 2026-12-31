@@ -41,6 +41,16 @@ Two years without a payment: another company can take over with the same command
 
 For the picture: it is a `Building` with `great` set, in `World::Homes()` and found by a click like any other. The step of rvart/great.h is `int(great) - int(GreatStep::Fence)`, so -1 while the town looks for a sponsor and 5 when it is finished. `width`, `depth`, `turn`, `p` and `seed` are as for all buildings. While `great` is not Finished, `TownData::great` of the town `Building::town` has the rest: `Part(day)` within the step, `kind`, `need` and `got` of both cargos, and `patron`. Afterwards the company for the board is `Building::kept`, 0 or one that is gone: no board.
 
+## Full shops
+
+Each town uses so much of each kind that its shops sell (`ShopSells`: food, goods, fuel, and jam, plush friends and kites in the toy world): 200 a year, and 200 more for each 1,000 people. All companies fill the shops together. Numbers: `SHOP_...` in `tuning.h`.
+
+- `TownData::shops` is what came in about the last half year: each month a sixth goes and the new month comes on top. What a great work takes doesn't count. `Towns::ShopFull` tells how full they are in thousandths, also for more that somebody wants to bring.
+- `ShopPay`: the full price up to 100%, 87% at 150%, 75% at 200%, 50% from 300%. The town never refuses anything. The price changes once a month, so it stays the same while a train unloads (`World::RefreshPay`, `Stations::pays`, `Drop::pay`).
+- `Towns::Trade`: full shops with food let the town grow half faster, and with goods another half. Fuel is only paid.
+- Seen in the windows of towns and stations, on the map (Shops), and once for each town in the news. A setting, `TownRules::shops`, on by default. Climates where a town cannot grow without food keep that rule.
+- For the picture: `TownArt::trade` is `Trade(town) / 1000.0`, or -1 when `rules.shops` is 0.
+
 ## For the picture
 
 - `World::Homes()` gives a copy of all buildings. Copies are cheap, and other threads can read them. Equal pointers in `Cells()` of two copies mean that the square of 128 m is the same.

@@ -592,6 +592,7 @@ Drop Stations::DropAt(const Station &s, const Caller &c, Cargo kind) const
 	d.industries = s.industries;
 	d.heads = s.heads;
 	d.town = s.town_takes & Bit(kind) ? s.town : 0;
+	if (const auto t = this->pays.find(d.town); t != this->pays.end()) if (const auto p = t->second.find(kind); p != t->second.end()) d.pay = p->second;
 	return d;
 }
 
