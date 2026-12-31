@@ -291,6 +291,26 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 43, so far
+
+Not built in Unreal yet. Join it only after 42. **All assets again** (1510 pieces, `dev.sh assets`). The sounds stay as they are. A world of 42 need not open (Joris, 2026-12-31: "we can start fresh").
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| The deer of the pack are read and drawn once behind the loading picture | [near.md](near.md), "Deer from a pack" | in the log the line of the pack stands before "loading is done"; no still picture when the first deer come |
+| Squares between offices, a pump and tubs with flowers in villages | [near.md](near.md), "Streets that fit the place" | `dev.sh look 43-offices` and `look 43-village`; off with -RvNoDistricts |
+| Baskets with flowers on lamp posts, aerials and dishes on chimneys by year | [near.md](near.md), "Baskets on lamps, aerials on roofs" | `look 43-village`; off with -RvNoBaskets and -RvNoAerials |
+| Hedges, low walls and wild strips on the borders of the painted fields | [near.md](near.md), "Hedges between painted fields" | `look 43-hedges`; off with -RvNoHedges. To measure: a low flight over fields with and without it |
+| People with planted feet, and close by with elbows and heads that turn; clothes by decade and season | [near.md](near.md), "People up close" | `look 43-city`, and a full station from 5 m; off with -RvNoLimbs and -RvNoWardrobe. To measure: a full station at Low, Medium and High |
+| More dust, stains, cracks and rough stone in towns, most in cities | [near.md](near.md), "More dust and rougher surfaces in cities" | `look 43-city` beside `look 43-village-near`, which must be as in 42; off with -RvNoCityDust. To measure: a street from 10 m at Low, Medium and Ultra. Joris may still want it stronger: one number, 0.25, in three materials |
+| When a village becomes a town, or a town a city, its streets, houses and lawns are made again | `ARvWorld::UpdateLines` | play a town past 1000 people: no jump of the whole town, no long frame |
+| Rivals can build about half of the railways that they plan, before one of three (rules only) | [rivals.md](rivals.md) | after ten years with rivals: railways that are not only short |
+| Each town in the desert with 200 people has a water tower, and it never closes; the window of the town says that water goes there (rules only) | [economy.md](economy.md) | `look 43-water-tower` |
+| The first railway that the game advises goes to a works that goes on taking the cargo (windows only) | [first-minutes.md](first-minutes.md) | the second lesson in a new world |
+| In a queue without gaps somebody lets a vehicle out of a depot or a bay (rules only) | [roads.md](roads.md) | a depot beside a full street |
+
+Still coming: the largest map, and industries that always take cargo.
+
 ## Version 42
 
 Not built in Unreal yet. Join it only after 41. **All assets again** (1449 pieces, `dev.sh assets`). **The deer of the pack** (`dev.sh animals`, once for each folder of the game, before the package). **And the sounds** (`RvMakeAssets -RvSounds`, the log must say 117): `dev.sh assets` does not make them, and without them the old ones play and nothing says so. A new file of the game: `RvAnimals.cpp`. The saves stay version 14.
