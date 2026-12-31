@@ -249,11 +249,26 @@ In Unreal, look at a door above a slope (its steps begin before the porch), a ga
 
 **Shops of villages** (less than 1000 people, `TownArt::village`): three of four are now one floor high, below a steep roof, instead of the shop of a city (`RuralOf`, `VillageShop`). A baker with a wide chimney and tables; a general store of boards with its gable to the street, barrels and sacks; and a smithy with large doors, that is a garage with a petrol pump and tyres when it was built since 1925, with roller doors since 1960. In the cold world they are of logs. Not in the hot and the toy world. Built from the parts of stations and industries, so no new assets. Switch: `-RvNoVillageShops`. Picture: village-shops.png.
 
-When a village grows past 1000 people, the day its streets are made again (24baaf1bf) these shops become shops of a town, all at once. Grass and vines do not grow against their walls yet.
+Gardens behind houses now also keep away from industries inside a town, such as the water towers of the desert (`YardFor`).
+
+When a village grows past 1000 people, the day its streets are made again (24baaf1bf) these shops become shops of a town, all at once.
 
 **People and doors**: `RvTraffic.cpp` and the building sites asked for a building without its period, so since the first step above people would have walked into walls beside the new doors. `RvTownArt` now sets the period and the village itself, for all who ask. In Unreal, look at people who go into a new shop.
 
 **Towers** have four designs instead of one (`Builder::Tower`): the glass tower with a lift, a coloured one that gets narrower twice, two slim ones with the door between them, and since 1995 one with gardens before its windows. The same switch, and again no new pieces. The toy world keeps the first one. A city still builds few towers: that is a rule of `town_plots.cpp`, not of the picture. In Unreal, look at the skyline from 1 km too, where the last design is the heaviest: 446,000 triangles with 15 floors, the old glass one 397,000 (it had 794,000 before most balconies were left out). Picture: towers.png.
+
+**The skyline from far** (`TownArt::panels`, `JoinPanels`). Nanite draws a far tower with few triangles, but with at least one packet of about 128 for each piece, and each bay was a piece. A house or shop has about 11 pieces beyond 1.3 km. Counted with 15 floors:
+
+| Tower | pieces beyond 1.3 km, before | now | least triangles, before | now |
+|---|---|---|---|---|
+| glass | 428 | 176 | 53,000 | 21,000 |
+| stepped | 556 | 253 | 63,000 | 29,000 |
+| twin | 456 | 214 | 57,000 | 26,000 |
+| gardens | 476 | 260 | 54,000 | 31,000 |
+
+So 100 towers in one view go from about 48,000 pieces to 23,000. Bays that are alike are now one piece of 3 x 4 or 1 x 2, plain edges of flat roofs run over some bays, and roofs lie in larger slabs. It is the same picture from close by and from far, so nothing changes with the distance. **Five new pieces** (`GLASS_PANEL` and after): 1515 in all, **all assets again**. The triangle numbers are an estimate from the size of a Nanite packet; nothing was measured on a graphics card. To measure: a flight 1 to 3 km from the largest city, with and without `-RvNoPanels`. The simple far shapes of `-RvFarTowns` stay off, and the large pieces have none.
+
+One thing does change: at night a glass tower lights three bays of a floor together where they are one large piece, because their glass touches (`ShapeOf` counts that as one window). Windows with frames keep a light of their own.
 
 Picture: project file riverfold-art/unreal-life/houses-in-three-periods.png. What stood where before: houses-by-place-and-decade.png.
 

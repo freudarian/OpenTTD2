@@ -2152,6 +2152,31 @@ static void Greens()
 		}
 		CHECK(doors == 1, "tower %d has %d doors in the front", i, doors);
 	}
+	/* Large pieces of a tower show the same bays in the same places. */
+	for (int i = 0; i < 24; i++) {
+		TownArt a; a.kind = Town::GlassTower; a.seed = i; a.width = a.depth = 22; a.floors = 10 + i % 11; a.year = 2005; a.periods = a.tones = a.dressed = true; a.frame = Frame{{40, -70, 3}}.Turned(i);
+		std::map<std::array<int, 4>, int> bays;
+		size_t before = 0, after = 0;
+		const auto count = [&](int by) {
+			for (const Placement &p : BuildTown(a).still) {
+				(by > 0 ? before : after)++;
+				const int k = p.piece, one = k == piece::GLASS_PANEL || k == piece::GLASS_PAIR ? piece::GLASS_WALL : k == piece::MODERN_PANEL || k == piece::MODERN_PAIR ? piece::MODERN_WALL + 2 : k == piece::GLASS_CORNER_PANEL ? piece::GLASS_CORNER : k;
+				if (one != piece::GLASS_WALL && one != piece::MODERN_WALL + 2 && one != piece::GLASS_CORNER) continue;
+				const bool whole = k == piece::GLASS_PANEL || k == piece::MODERN_PANEL;
+				for (int bay = 0; bay < (whole ? PANEL_BAYS : 1); bay++) for (int floor = 0; floor < (k == one ? 1 : whole || k == piece::GLASS_CORNER_PANEL ? PANEL_FLOORS : 2); floor++) {
+					const V3 q = p.frame.At({0, bay * CITY_BAY * p.stretch.y, floor * CITY_FLOOR * p.stretch.z});
+					bays[{one, static_cast<int>(std::lround(q.x * 20)), static_cast<int>(std::lround(q.y * 20)), static_cast<int>(std::lround(q.z * 20))}] += by;
+				}
+			}
+		};
+		count(1);
+		a.panels = true;
+		count(-1);
+		int wrong = 0;
+		for (const auto &[at, n] : bays) wrong += n != 0;
+		CHECK(wrong <= 4 && after < before * .7, "tower %d in large pieces: %d bays differ, %zu pieces instead of %zu", i, wrong, after, before); // A place between two steps of 5 cm can round to either.
+	}
+	for (int i : {piece::GLASS_PANEL, piece::MODERN_PANEL}) CHECK(MakePiece(i).triangles.size() == PANEL_BAYS * PANEL_FLOORS * MakePiece(i == piece::GLASS_PANEL ? piece::GLASS_WALL : piece::MODERN_WALL + 2).triangles.size(), "a large piece is not whole");
 	/* Homes since 1960 stand on the plot of the old ones, with a front door for each family, and nothing but the house itself stands on their drive. */
 	int flat = 0, drives = 0;
 	for (Town kind : {Town::GableHouse, Town::Cottage, Town::WingHouse, Town::WorkersRow, Town::Villa, Town::GardenHouse}) for (int i = 0; i < 60; i++) {

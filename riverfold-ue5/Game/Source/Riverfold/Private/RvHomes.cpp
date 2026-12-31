@@ -301,9 +301,9 @@ static bool RvPortWorlds() { static const bool bOn = RvHas(TEXT("PortWorlds")); 
 
 art::TownArt RvTownArt(const Terrain& Land, const Network& Net, const Building& B, const std::vector<TownSpot>* Towns)
 {
-	static const bool bPeriods = RvHas(TEXT("Periods")), bRural = RvHas(TEXT("VillageShops"));
+	static const bool bPeriods = RvHas(TEXT("Periods")), bRural = RvHas(TEXT("VillageShops")), bPanels = RvHas(TEXT("Panels"));
 	art::TownArt Art;
-	Art.periods = bPeriods;
+	Art.periods = bPeriods; Art.panels = bPanels;
 	if (bRural && Towns) for (const TownSpot& T : *Towns) if (T.id == B.town) Art.village = T.people < 1000; // As RvFolkAt.
 	Art.kind = art::Town(LikeOf(B.kind));
 	Art.seed = B.seed;
@@ -610,7 +610,9 @@ const art::YardArt& FBuilder::YardFor(const Building& B)
 	{
 		std::vector<art::Lot> Near;
 		for (const BuildingPtr& H : Homes->Near({B.p.x - 45, B.p.y - 45}, {B.p.x + 45, B.p.y + 45})) if (H->id != B.id) Near.push_back(LotFor(*H));
-		Yard = art::YardOf(Mine, Near, [this](double X, double Y) { return Taken(X, Y) || ByStation(X, Y); });
+		std::vector<SitePtr> Works; // Such as the water tower of a town in the desert.
+		if (When && When->Sites) for (const SitePtr& S : *When->Sites) if (S->Distance(B.p.XY()) < 45) Works.push_back(S);
+		Yard = art::YardOf(Mine, Near, [&](double X, double Y) { return Taken(X, Y) || ByStation(X, Y) || std::any_of(Works.begin(), Works.end(), [&](const SitePtr& S) { return S->Distance({X, Y}) < 1; }); });
 	}
 	return Grounds.Add(B.id, Yard);
 }

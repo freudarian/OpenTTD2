@@ -244,6 +244,12 @@ private:
 		return this->At(at[side], side * Pi / 2);
 	}
 
+	/** Grass and vines against a wall that stands on the land. */
+	void Grow(WallFoot &wall, int side, uint64_t part)
+	{
+		wall.ground = [this, f = wall.at](double y) { const Frame g = f.Moved({.1, y, 0}); const V3 d = g.o - this->art.frame.o; return this->Land(Dot(d, this->art.frame.x), Dot(d, this->art.frame.y)) - Dot(d, this->art.frame.z); };
+		Overgrow(this->out.still, wall, this->art.grass * (side == 0 && this->art.front < 1 ? .6 : 1), this->art.vines, this->art.seed * 16 + part * 64 + side);
+	}
 	void Build(const Block &b)
 	{
 		const double high = b.High() - b.z, down = this->art.base + .4 + b.z;
@@ -299,7 +305,11 @@ private:
 					continue;
 				}
 				if (b.top == Top::None) continue;
-				if (b.top == Top::Plain) { this->Add(piece::MODERN_EDGE, at.Moved({0, 0, high}), b.tint, {1, k, 1}); continue; }
+				if (b.top == Top::Plain) {
+					const int bays = this->art.panels ? std::max(1, static_cast<int>(2.9 / k)) : 1, some = std::min(bays, count - i); // It is plain, so one long piece for two bays.
+					if (i % bays == 0) this->Add(piece::MODERN_EDGE, at.Moved({0, (some - 1) * wide / 2, high}), b.tint, {1, k * some, 1});
+					continue;
+				}
 				const Frame top = at.Moved({0, 0, high});
 				this->Add(piece::CITY_CORNICE, top, WHITE, {1, k, 1});
 				if (b.top == Top::Tower) continue;
@@ -310,8 +320,7 @@ private:
 				this->Add(first ? piece::MANSARD_LOW : last ? piece::MANSARD_HIGH : dormer ? piece::MANSARD_DORMER : piece::MANSARD, top, WHITE, {1, k, 1});
 			}
 			if (!shut && !b.upper && b.finish != Curtain && this->art.grass + this->art.vines > 0) {
-				wall.ground = [this, f](double y) { const Frame g = f.Moved({.1, y, 0}); const V3 d = g.o - this->art.frame.o; return this->Land(Dot(d, this->art.frame.x), Dot(d, this->art.frame.y)) - Dot(d, this->art.frame.z); };
-				Overgrow(this->out.still, wall, this->art.grass * (side == 0 && this->art.front < 1 ? .6 : 1), this->art.vines, this->art.seed * 16 + static_cast<uint64_t>(b.x0 * 7 + b.y0 * 31) * 64 + side);
+				this->Grow(wall, side, static_cast<uint64_t>(b.x0 * 7 + b.y0 * 31));
 			}
 			/* The corner after this side. */
 			if (shut || after) continue;
@@ -323,7 +332,8 @@ private:
 				continue;
 			}
 			if (b.finish == Modern) {
-				for (int floor = 0; floor < b.floors; floor++) this->Add(piece::MODERN_CORNER, c.Moved({0, 0, b.Level(floor)}), b.Tone(floor, -1, 0), {1, 1, (b.Level(floor + 1) - b.Level(floor)) / CITY_FLOOR});
+				if (this->art.panels && b.pattern == 0) this->Add(piece::MODERN_CORNER, c, b.tint, {1, 1, (b.High() - b.z) / CITY_FLOOR});
+				else for (int floor = 0; floor < b.floors; floor++) this->Add(piece::MODERN_CORNER, c.Moved({0, 0, b.Level(floor)}), b.Tone(floor, -1, 0), {1, 1, (b.Level(floor + 1) - b.Level(floor)) / CITY_FLOOR});
 				if (b.top == Top::Plain) this->Add(piece::MODERN_EDGE_CORNER, c.Moved({0, 0, high}), b.tint);
 				continue;
 			}
@@ -350,7 +360,8 @@ private:
 
 	void Deck(double x0, double x1, double y0, double y1, double z)
 	{
-		const int nx = std::max(1, static_cast<int>(std::lround((x1 - x0) / 4))), ny = std::max(1, static_cast<int>(std::lround((y1 - y0) / 4)));
+		const double size = this->art.panels && this->art.kind == Town::GlassTower ? 8 : 4;
+		const int nx = std::max(1, static_cast<int>(std::lround((x1 - x0) / size))), ny = std::max(1, static_cast<int>(std::lround((y1 - y0) / size)));
 		const double w = (x1 - x0) / nx, d = (y1 - y0) / ny;
 		for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) this->Add(piece::FLAT_ROOF, this->At({x0 + (i + .5) * w, y0 + (k + .5) * d, z}), WHITE, {w / 4, d / 4, 1});
 	}
@@ -1252,11 +1263,13 @@ private:
 			const Frame f = this->At(at[side], yaw);
 			const int count = std::max(1, static_cast<int>(std::lround(length / 2.75)));
 			const double wide = length / count;
+			WallFoot wall{f, length / 2, q.floors * storey, {}, {}};
 			for (int i = 0; i < count; i++) {
 				const Frame bay = f.Moved({0, (i + .5) * wide - length / 2, 0});
 				for (int n = 0; n < deep; n++) this->Add(piece::CITY_FOOT, bay.Moved({0, 0, -down * n / deep}), WHITE, {1, wide / CITY_BAY, down / deep / 2});
 				for (int floor = 0; floor < q.floors; floor++) {
 					const int what = pick(side, floor, i, count);
+					if (what > 0) wall.gaps.push_back({(i + .5) * wide - length / 2, what == 1 ? .9 : wide / 2, what == 1 ? .8 : -9, floor * storey + 3.1});
 					if (what == Display) { this->Add(piece::BASE_SHOP, bay.Moved({0, 0, floor * storey}), this->accent, {1, wide / CITY_BAY, storey / CITY_BASE}); this->Lamp(this->Local(bay, {1.2, 0, 2.6}), 6); continue; }
 					if (what == Gate && this->art.year >= 1960) { this->Add(piece::MODERN_BASE + 4, bay.Moved({0, 0, floor * storey}), this->accent, {1, wide / CITY_BAY, storey / CITY_BASE}); continue; }
 					this->Add(what == Gate && brick ? piece::WOOD_GATE : walls + (what == Gate ? piece::WOOD_GATE - piece::WOOD_BLANK : what), /* The gate of bricks is two floors high. */ bay.Moved({0, 0, floor * storey}), paint, {1, wide / BAY_WIDE, storey / STOREY});
@@ -1264,6 +1277,7 @@ private:
 				}
 				if (brick) this->Add(piece::CORNICE, bay.Moved({0, 0, q.floors * storey}), paint, {1, wide / BAY_WIDE, 1});
 			}
+			if (this->art.grass + this->art.vines > 0 && !(side == 1 && this->art.right) && !(side == 3 && this->art.left)) this->Grow(wall, side, 0);
 			if (!(q.shut >> (side + 1) % 4 & 1)) for (int floor = 0; floor < q.floors; floor++) this->Add(walls + (brick ? piece::BRICK_CORNER - piece::BRICK_BLANK : piece::WOOD_CORNER - piece::WOOD_BLANK), f.Moved({0, length / 2, floor * storey}), paint, {1, 1, storey / STOREY});
 		}
 		/* The roof. */
@@ -2022,11 +2036,42 @@ static void DressChimneys(const TownArt &art, std::vector<Placement> &still)
 
 static TownLook MakeTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
 
+/** Puts the bays of a high wall together, where 3 x 4 of them are alike. From far away the graphics card pays for each piece, not for its triangles. */
+static void JoinPanels(std::vector<Placement> &still)
+{
+	constexpr struct { int one, panel, bays, floors; } KINDS[] = {{piece::GLASS_WALL, piece::GLASS_PANEL, PANEL_BAYS, PANEL_FLOORS}, {piece::GLASS_WALL, piece::GLASS_PAIR, 1, 2}, {piece::MODERN_WALL + 2, piece::MODERN_PANEL, PANEL_BAYS, PANEL_FLOORS}, {piece::MODERN_WALL + 2, piece::MODERN_PAIR, 1, 2}, {piece::GLASS_CORNER, piece::GLASS_CORNER_PANEL, 1, PANEL_FLOORS}};
+	std::vector<bool> gone(still.size());
+	const auto same = [](V3 a, V3 b) { return Len(a - b) < 1e-3; };
+	for (const auto &kind : KINDS) {
+		std::vector<size_t> all;
+		for (size_t i = 0; i < still.size(); i++) if (!gone[i] && still[i].piece == kind.one) all.push_back(i);
+		std::stable_sort(all.begin(), all.end(), [&](size_t a, size_t b) { return still[a].frame.o.z < still[b].frame.o.z - 1e-3; });
+		for (const size_t first : all) {
+			const Placement &p = still[first];
+			std::vector<size_t> found;
+			for (int bay = 0; bay < kind.bays; bay++) for (int floor = 0; floor < kind.floors; floor++) {
+				const V3 at = p.frame.At({0, bay * CITY_BAY * p.stretch.y, floor * CITY_FLOOR * p.stretch.z});
+				const auto next = std::find_if(all.begin(), all.end(), [&](size_t i) { const Placement &q = still[i]; return !gone[i] && q.piece == kind.one && same(q.frame.o, at) && same(q.frame.x, p.frame.x) && same(q.stretch, p.stretch) && same(q.tint, p.tint); });
+				if (next == all.end()) goto single;
+				found.push_back(*next);
+			}
+			for (const size_t i : found) gone[i] = true;
+			gone[first] = false;
+			still[first].piece = kind.panel;
+			single:; // Not all of them are there.
+		}
+	}
+	size_t left = 0;
+	for (size_t i = 0; i < still.size(); i++) if (!gone[i]) still[left++] = still[i];
+	still.resize(left);
+}
+
 TownLook BuildTown(const TownArt &art)
 {
 	TownLook out = MakeTown(art);
 	if (art.dressed) DressWindows(art, out.still);
 	DressChimneys(art, out.still);
+	if (art.panels && art.kind == Town::GlassTower) JoinPanels(out.still);
 	return out;
 }
 
