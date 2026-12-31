@@ -181,7 +181,7 @@ LostWhy WhyLost(const World &w, const RealTrain &t)
 			go(s);
 		}
 		/* Around: at stations and at the end of the track, when it fits there. */
-		Step s{StateOf(p.edge, !p.forward), 10, Bar::Turn, end, 0};
+		Step s{StateOf(p.edge, !p.forward), 12, Bar::Turn, end, 0}; // Where one click on a signal helps as much, that is the better advice.
 		if (stops.contains(p.edge)) { s.cost = 0; s.bar = Bar::None; }
 		else if (after.empty() && !tr.DepotAt(tr.EndOf(p))) {
 			double room = e.Length();

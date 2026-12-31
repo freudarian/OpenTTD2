@@ -379,6 +379,21 @@ struct RailBuilder {
 		return false;
 	}
 
+	/** Over a platform, close to the end where these trains leave, that end is meant. Often it lies on the next piece of track. */
+	void ToPlatformEnd(Hit &a, bool &forward) const
+	{
+		for (auto &[id, b] : this->stations.berths) {
+			if (b.kind != StopKind::Rail || b.edge != a.edge || a.s <= b.from + 2 || a.s >= b.to - 2 || (forward ? b.to - a.s : a.s - b.from) > 60) continue;
+			const double length = this->tracks.Get(a.edge)->Length();
+			if ((forward ? length - b.to : b.from) > 4) { a.s = forward ? b.to + 1 : b.from - 1; return; }
+			const std::vector<Part> next = this->tracks.After({a.edge, forward});
+			if (next.size() != 1) return;
+			forward = next[0].forward;
+			a = {next[0].edge, forward ? 4 : this->tracks.Get(next[0].edge)->Length() - 4, a.distance};
+			return;
+		}
+	}
+
 	bool Signals()
 	{
 		Hit a = this->tracks.net->Nearest(this->A(), 6, Kind::Track);
@@ -389,6 +404,7 @@ struct RailBuilder {
 		/* The mouse is on the right side of the trains that it is for. Left() is that side on the screen, see Vec2. */
 		bool forward = e.path.Direction(a.s).Cross(this->A() - p.XY()) >= 0;
 		if (!this->draft.drag && !this->draft.fill) {
+			this->ToPlatformEnd(a, forward);
 			if (std::vector<uint32_t> old = this->SignalsNear(a.edge, a.s, 8); !old.empty()) return this->Cycle(old);
 			if (const char *why = this->NoSignal(a.edge, a.s)) return this->Fail(p, why);
 			this->Put(a.edge, a.s, forward, this->draft.one_way && !this->draft.both);
@@ -659,7 +675,7 @@ RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr 
 RailsPtr FollowSplit(const RailsPtr &rails, const Network &after, const std::map<uint32_t, std::vector<uint32_t>> &split)
 {
 	std::shared_ptr<Rails> now;
-	auto follow = [&](uint32_t &edge, double &s, double room) {
+	auto follow = [&](uint32_t &edge, double &s, double room, bool moves) {
 		auto parts = split.find(edge);
 		if (parts == split.end()) return true;
 		double at = 0;
@@ -668,14 +684,15 @@ RailsPtr FollowSplit(const RailsPtr &rails, const Network &after, const std::map
 			if (s <= at + length + 0.001) {
 				s = std::clamp(s - at, 0.0, length);
 				edge = part;
+				if (moves && length > 2 * room) s = std::clamp(s, part == parts->second.front() ? 0.0 : room, part == parts->second.back() ? length : length - room);
 				return (s >= room || part == parts->second.front()) && (s <= length - room || part == parts->second.back());
 			}
 			at += length;
 		}
 		return false;
 	};
-	for (auto &[id, x] : rails->signals) if (split.contains(x.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Signal &y = rv::ItemOf(now->signals, id); if (!follow(y.edge, y.s, 3)) return nullptr; }
-	for (auto &[id, w] : rails->waypoints) if (split.contains(w.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Waypoint &y = rv::ItemOf(now->waypoints, id); if (!follow(y.edge, y.s, 0.5)) return nullptr; }
+	for (auto &[id, x] : rails->signals) if (split.contains(x.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Signal &y = rv::ItemOf(now->signals, id); if (!follow(y.edge, y.s, 3, true)) return nullptr; }
+	for (auto &[id, w] : rails->waypoints) if (split.contains(w.edge)) { if (!now) now = std::make_shared<Rails>(*rails); Waypoint &y = rv::ItemOf(now->waypoints, id); if (!follow(y.edge, y.s, 0.5, false)) return nullptr; }
 	for (auto &[id, x] : rails->shuts) {
 		auto parts = split.find(x.edge);
 		if (parts == split.end()) continue;

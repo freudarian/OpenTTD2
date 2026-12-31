@@ -13,6 +13,7 @@ The rules of gameplay files 03, 04 and 06. Code: `Sim/include/rv/rails.h` and `s
 `World` keeps one `Railway` on a new map; `World::Rail()` shows it. In the test region it is null, and the simple `Train` stays there for the speed test. The code is in `Sim/src/train_world.cpp`.
 
 - **Commands.** `BuildRails{RailDraft}`: signals, a depot, a waypoint, or taking them away. `TrainCommand`: everything that happens in a depot, and orders. The answer has the new number in `Result::id`. `Remove` at a depot takes the depot away.
+- **Where a click puts a signal.** Over a platform it goes to the end where these trains leave, when that is within 60 m. A new switch right beside a signal moves it, so that it stands 3 m from the switch (`FollowSplit`); waypoints and depots stay in the way. A track that goes straight on beside another one, with room between them, does not join it (`Planner::FindPath`). Test: `rail_handy`.
 - **Closed track.** `RailTool::Close` with `drag` closes the track from a to b, without it the whole stretch between two switches. No train goes in, a train that is in it (its claim ends there) drives out, and then the track can be changed. It works without signals. `RailTool::Open` with `drag` opens a part, one click opens everything that was closed together. For the picture: `Rails::shuts`, each with an edge, `from` and `to`; a barrier at both ends and a colour on the track. A train that finds no other way says "No way to … Some track is closed." A train between two stations that both lie in closed track keeps going there: send it to a depot.
 - **Preview.** `PlanRails(world.Here(), rail->Map(), stops->Plan(), company, draft, rail->LongestOf(company), around)`, with `around` from `World::Around(company)`. `FindTarget` gives `Target::depot`.
 - **Every change of roads and tracks** goes through `World::SetNet`, so that trains, signals and depots follow. `Plan::rails` holds the signals on the new edges; a plan that would divide a depot from its track is refused.
@@ -42,7 +43,7 @@ A train claims up to the next signal in its direction, its platform, a depot, or
 - `Pose(train, car, behind, front, back)` gives the two pivots of a car at the top of the rails, for `PoseCar`. False: it is in a depot, so hide it. `behind` is the distance back from the place in this step, for drawing between two steps: `(1 - part) * speed * STEP`. `Turned` is `turned`, `travelled` turns the wheels. `RailCar::model` is the place in `TrainModels()`, with the names of `Art`: Kestrel, Coach, Coal wagon, Grain wagon. Others take the nearest shape for now.
 - `train.holds` with `hold_car`: what each wagon carries. `made` has the length, weight and power.
 - `LightOf(signal)`: green or red, and for whom or because of whom. `ClaimOf(train)`: claimed track. `train.want`, `block_x`, `block_y` and `blocker`: the way that a waiting train wants and where it is blocked.
-- `StatusOf(train)`: one clear sentence. `NameOf(order)`, `OddOf(list)`, `BoardOf(station)`.
+- `StatusOf(train)`: one clear sentence. `QueueText(train)` adds for the window of a waiting train who stands at the front of its queue, and whether that one took the junction from more than 400 m away, because no signal stands closer. `NameOf(order)`, `OddOf(list)`, `BoardOf(station)`.
 - `jams`: trains that wait for each other, with the reason and the way out. The command `SolveJam` does it.
 - `RailPlan`: `problem` and `where`, `cost`, `fresh`, `room` in metres between a signal and the switch behind it, and `tight` when the player's own trains are longer: draw it orange.
 - `TrainState::Broken`: dark smoke. `Turning`: the engine changes ends. `Spot` of the driver after passing a red signal: `sight`.
@@ -67,6 +68,8 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 - A waypoint counts as reached when the track up to it is claimed.
 - Copies of a train need a depot: that of the original, unless another is chosen.
 - Service each 200 days, when a depot is at most 4 km away and the orders have no depot. A Kestrel then breaks down about once in two or three years with "many breakdowns", and the setting "few" makes it a third of that.
+- Without breakdowns nobody goes for a service, but a vehicle still goes to a depot after those 200 days when something new waits for it there, by a rule or because of its age (`Dispatch::Stale`). One that finds no depot for three times that long gives advice (`AdviceKind::FarDepot`). These hold for all kinds of vehicles.
+- When a rule makes a train longer than the shortest station on its line, its last wagons go. A train that still fits keeps them all.
 - Old vehicles are replaced by the same model by themselves when 200,000 stays in the bank.
 - `Renewal::months`: that happens so many months after the end of its life, or before it when below 0. At most 24.
 - A rule to replace a model holds at once for all of them, or with `ReplaceModel::old` only for each one that is old. The months count there too, also when renewal is off.
@@ -78,7 +81,7 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 - Timetables count in ticks of 1/20 second. An early train waits, a late one leaves as soon as it is ready.
 - Even distances on the first stop of the list. A slot that nobody takes is lost.
 - Models: 64, from 1890 on. Three electric ones need wires, 11 are for monorail and 11 for maglev.
-- The toy world has its own vehicles, at the end of each list: 14 for trains, 9 for the road, 5 ships and 5 aircraft. `climates` in a model says in which worlds it is sold, for players and rivals. Wires, beams and magnets are for all worlds. Ask `Sells(company, model, year)`, or `OnSale(model, year, climate)`. The numbers balance with the usual ones; the test `toys_list` checks that every toy good can be carried in every year.
+- The toy world has its own vehicles, at the end of each list: 14 for trains, 11 for the road, 5 ships and 5 aircraft. `climates` in a model says in which worlds it is sold, for players and rivals. Wires, beams and magnets are for all worlds. Ask `Sells(company, model, year)`, or `OnSale(model, year, climate)`. The numbers balance with the usual ones; the test `toys_list` checks that every toy good can be carried in every year.
 
 ## Monorail and maglev
 

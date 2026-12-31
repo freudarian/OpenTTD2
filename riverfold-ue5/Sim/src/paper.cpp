@@ -245,6 +245,7 @@ void PutIntoWords(Advice &a)
 		case AdviceKind::NoOrders: say("has nothing to do.", "have nothing to do.", "Give at least two stops, and then let it go."); break;
 		case AdviceKind::ShortPlatform: say("is longer than its platform.", "are longer than their platforms.", "Make the platform longer, or the train shorter. Until then loading takes several times as long."); break;
 		case AdviceKind::ShortRunway: say("needs a longer runway.", "need a longer runway.", "Choose a larger airport or a smaller aircraft. Landing here is dangerous."); break;
+		case AdviceKind::FarDepot: say("finds no depot near its line.", "find no depot near their lines.", "So nothing is repaired or renewed. Put a depot where they come past, or give them an order for one."); break;
 		default: break;
 	}
 }

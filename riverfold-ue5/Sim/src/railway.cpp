@@ -717,7 +717,7 @@ void Railway::AtStation(RealTrain &t, Scene &scene)
 	const uint32_t here = t.visited;
 	this->NextOrder(t);
 	t.visited = here;
-	if (this->Due(t, scene) && !t.to_depot) {
+	if (this->Due(t, scene.economy) && !t.to_depot) {
 		/* Its own idea, unless the orders take it there. */
 		bool planned = false;
 		for (const Order &o : l->second.orders) planned |= o.kind == OrderKind::Depot || o.kind == OrderKind::NearestDepot;
@@ -982,24 +982,31 @@ bool Railway::Welcome(uint8_t owner, uint8_t company) const
 	return h != this->habits.end() && std::binary_search(h->second.guests.begin(), h->second.guests.end(), company);
 }
 
+/** The piece of the way of a train that another one wants too: from and to, as its head is counted. From is less than 0 when there is none. */
+std::pair<double, double> Railway::Wanted(const RealTrain &o, const std::vector<Stretch> &want) const
+{
+	double from = -1, end = -1, at = 0;
+	for (Part p : o.way) {
+		const double length = this->tracks->net->GetEdge(p.edge)->Length();
+		auto reach = [&](double a, double b) { if (from < 0) from = at + (p.forward ? a : length - b); end = std::max(end, at + (p.forward ? b : length - a)); };
+		for (const Stretch &s : want) {
+			if (s.edge == p.edge) reach(s.from, s.to);
+			for (const Foul &f : this->tracks->FoulsOf(s.edge)) if (f.other == p.edge && f.to > s.from && f.from < s.to) reach(f.other_from, f.other_to);
+		}
+		at += length;
+	}
+	return {from, end};
+}
+
 int Railway::FreeIn(const RealTrain &t, const Scene &scene, int depth) const
 {
 	auto found = this->trains.find(t.blocker);
 	if (found == this->trains.end() || found->first == t.id || depth > 6) return -1;
 	const RealTrain &o = found->second;
 	if (o.state == TrainState::Crashed) return o.timer / 20;
-	if (o.way.empty() || o.stopped || o.turn_after) return -1;
+	if (o.way.empty() || o.stopped || o.turn_after || (o.speed < 1 && (o.trouble == RealTrain::Trouble::NoWay || o.trouble == RealTrain::Trouble::NoOrders || o.trouble == RealTrain::Trouble::Endless))) return -1;
 	/* The last place on its way that the waiting train wants too. Behind a block signal it is all that it has claimed. */
-	double end = -1, at = 0;
-	for (Part p : o.way) {
-		const double length = this->tracks->net->GetEdge(p.edge)->Length();
-		auto reach = [&](double from, double to) { end = std::max(end, at + (p.forward ? to : length - from)); };
-		for (const Stretch &s : t.want) {
-			if (s.edge == p.edge) reach(s.from, s.to);
-			for (const Foul &f : this->tracks->FoulsOf(s.edge)) if (f.other == p.edge && f.to > s.from && f.from < s.to) reach(f.other_from, f.other_to);
-		}
-		at += length;
-	}
+	double end = this->Wanted(o, t.want).second;
 	if (end < 0) end = o.claim;
 	double wait = o.state == TrainState::Broken || o.state == TrainState::Turning ? o.timer / 20.0 : 0;
 	/* What a stop at a platform takes. Nobody knows when a train is full. */
@@ -1061,6 +1068,25 @@ std::string Railway::StatusOf(const RealTrain &t, const Scene &scene) const
 	if (t.trouble == RealTrain::Trouble::Heavy) return Text("Too heavy for this hill: %d tonnes, %d km/h.", int(t.made.mass / 1000), kmh);
 	if (t.sight) return Text("Past a red signal, slowly, %d km/h.", kmh);
 	return Text("On the way to %s, %d km/h.", goal.c_str(), kmh);
+}
+
+std::string Railway::QueueText(const RealTrain &t) const
+{
+	auto o = this->trains.find(t.blocker);
+	if (t.speed > 0 || t.waiting_since < 0 || o == this->trains.end()) return "";
+	/* A queue has one reason, at its front. */
+	const RealTrain *last = &t, *front = &o->second;
+	for (int k = 0; k < 50 && front->speed < 1 && front->waiting_since >= 0; k++) {
+		auto next = this->trains.find(front->blocker);
+		if (next == this->trains.end() || next->second.id == t.id || next->second.id == front->id) break;
+		last = front;
+		front = &next->second;
+	}
+	std::string text = last == &t ? "" : "The queue begins behind " + front->name + ".";
+	/* It took the path through a junction long before it needs it. */
+	const double far = this->Wanted(*front, last->want).first - front->head;
+	if (front->speed > 1 && far > 400) text += (text.empty() ? "" : " ") + Text("%s is still %.1f km away. Another signal closer to the junction lets others go first.", front->name.c_str(), far / 1000);
+	return text;
 }
 
 bool Railway::Pose(const RealTrain &t, int car, double behind, Vec3 &front, Vec3 &back) const

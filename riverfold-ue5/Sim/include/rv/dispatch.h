@@ -225,6 +225,7 @@ public:
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
 	/** Every vehicle and its place, in order of id. */
 	void LookAll(const SafeFunction<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
+	bool Due(const Unit &unit, const Economy &economy, int32_t times = 1) const; ///< For a visit to a depot. Times 3: it has waited three times as long as it should.
 	int32_t ColourOf(const Unit &unit) const; ///< Of its group, or else of a group around that. -1: the colours of the company.
 	const Swap *RuleOf(uint8_t company, uint32_t group, uint16_t model) const; ///< What holds for a model in this group: the innermost rule. Null: none.
 	std::vector<Board> BoardOf(uint32_t station, const Scene &scene, int most) const; ///< The next arrivals and departures.
@@ -244,6 +245,7 @@ protected:
 	virtual Vec3 PlaceOf(const Unit &unit) const = 0;
 	virtual int32_t BuiltOf(const Unit &unit) const = 0; ///< Day of its oldest part. A high number when it is empty.
 	virtual int32_t LifeOf(const Unit &unit) const = 0;  ///< Years.
+	virtual bool Stale(const Unit &unit, const Economy &economy) const = 0; ///< A depot would put a new vehicle in the place of it, or of a part of it.
 	virtual int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const = 0; ///< Reliability after a service.
 	virtual std::string NotReady(const Unit &unit) const = 0;
 	virtual void Forget(Unit &unit) = 0;   ///< Its goal has changed.
@@ -264,7 +266,6 @@ protected:
 
 	/* orders.cpp */
 	bool Decide(const Unit &unit, int32_t &order, const Scene &scene, Unit::Trouble &trouble) const; ///< Follows questions and skips what is gone. False: nothing to do.
-	bool Due(const Unit &unit, const Scene &scene) const;
 	void NextOrder(Unit &unit);
 	const Order *OrderOf(const Unit &unit) const; ///< The present one, or null.
 	bool PlansDepot(const Unit &unit) const; ///< Its orders take it to a depot.
@@ -285,6 +286,7 @@ protected:
 	bool InGroup(uint32_t group, uint32_t in) const;
 	const Habits &HabitsOf(uint8_t company) const;
 	Swap *RuleFor(const Unit &unit, uint16_t model, bool old); ///< Null when the rule waits until it is old.
+	bool Renews(const Unit &unit, uint16_t model, int32_t built, int32_t life, const Economy &economy) const; ///< Because of a rule or its age, when the new one is for sale.
 	void Tell(const Unit &unit, NewsKind kind, int weight, const std::string &text, Scene &scene) const;
 	static void NoLonger(Unit &unit) { if (unit.to_depot && (unit.caller.load == Loading::FullAll || unit.caller.load == Loading::FullAny)) unit.caller.load = Loading::Available; } ///< Called to a depot, it no longer waits for a full load.
 	void Vex(Unit &unit, Unit::Trouble trouble, Scene &scene);
