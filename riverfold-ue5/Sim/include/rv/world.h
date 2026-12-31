@@ -294,6 +294,7 @@ private:
 	Result Run(uint8_t player, const FreezeTown &c);
 	double DepthAt(Vec2 p) const;
 	std::string WrongRows(const std::vector<TreeRow> &rows) const;
+	std::string WrongPlots(const std::vector<PlotRow> &rows) const;
 	std::vector<std::pair<Vec2, double>> QuaysNear(Vec2 p, double reach) const;
 	Result Run(uint8_t player, const PutBuilding &c);
 	Result Run(uint8_t player, const ChangePlot &c);
