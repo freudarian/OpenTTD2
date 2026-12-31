@@ -459,6 +459,18 @@ static void TestWork()
 	std::vector<std::string> told;
 	for (const News &n : e.news) if (n.text.find("has no room for more") != std::string::npos) told.push_back(n.text);
 	Check(told.size() == 1 && told[0].find("oil") != std::string::npos && told[0].find("fuel") != std::string::npos, "and who brings the oil hears it, once: " + (told.empty() ? "" : told[0]), double(told.size()));
+	/* And a works that needs two things, and only one comes. */
+	const uint32_t lone = Put(e, Works::Steelworks, 18000000, 18000000);
+	Drop alone; alone.company = me; alone.industries = {lone};
+	told.clear();
+	for (int day = 0; day < 540; day++) {
+		Packet p = e.Make(Cargo::IronOre, 10, {});
+		e.Deliver(alone, p);
+		e.Lose(p);
+		run(1);
+	}
+	for (const News &n : e.news) if (n.text.find("because it waits for") != std::string::npos) told.push_back(n.text);
+	Check(e.industries.at(lone).state == WorkState::Waiting && told.size() == 1 && told[0].find("iron ore") != std::string::npos && told[0].find("coal") != std::string::npos, "who brings only one of two things hears it, once: " + (told.empty() ? "" : told[0]), double(told.size()));
 	Check(Balanced(e, t, nullptr), "and all of it is counted");
 }
 
@@ -549,6 +561,16 @@ static void TestCompany()
 		std::string text;
 		for (const News &n : idle.news) if (n.kind == NewsKind::YearEnds && n.company == me) text = n.text;
 		Check(text.find("The largest cost: Interest") != std::string::npos && text.find("Pay back") != std::string::npos, "a year without work: " + text);
+	}
+	{
+		/* A small line can live: its stops cost less in a year than a tenth of their price. When stops become cheaper to build, look at this again. */
+		Economy small = e;
+		t.facts[me].stations = 4;
+		for (int i = 0; i < YEAR; i++) small.Step(t);
+		int64_t paid = 0;
+		for (const Year &b : small.companies.at(me).years) paid -= b.rows[int(Row::Stations)];
+		Check(paid > 0 && paid <= 4 * tune::STOP_PRICE / 10, "the stops of a bus line cost a little in a year", double(paid));
+		t.facts[me].stations = 0;
 	}
 	/* The headquarters. */
 	Vec2 p{0, 0};

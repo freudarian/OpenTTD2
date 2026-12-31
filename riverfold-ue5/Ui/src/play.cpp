@@ -315,6 +315,33 @@ Sheet Together::MakePlayers(const Ask &ask)
 			door.buttons.push_back(b);
 		}
 		s.parts.push_back(door);
+
+		/* Who removed the bridge? Many of the same behind each other are one line. */
+		struct Did { const on::Deed *last; int many; int64_t cost; };
+		std::vector<Did> did;
+		const auto &all = p->History();
+		for (auto d = all.rbegin(); d != all.rend(); ++d) {
+			if (d->company != mine) continue;
+			if (!did.empty() && did.back().last->player == d->player && did.back().last->what == d->what) { did.back().many++; did.back().cost += d->cost; continue; }
+			if (did.size() == 200) break;
+			did.push_back({&*d, 1, d->cost});
+		}
+		Part past;
+		past.kind = Part::Kind::Table; past.title = "Who did what in your company"; past.empty = "Nothing has been done yet.";
+		past.columns = {Title(ask, 0, "Name", "Somebody with a long name"), Title(ask, 0, "What", "", false, true), Title(ask, 0, "Ago", "100:00", true, false, "Hours and minutes that were played since then"), Title(ask, 0, "Price", "- $ 1,000,000", true)};
+		past.total = int32_t(did.size());
+		const int32_t count = std::clamp(ask.count, 1, 500);
+		past.from = s.from = std::clamp(ask.from, 0, std::max(0, past.total - count));
+		for (int32_t i = past.from; i < std::min(past.total, past.from + count); i++) {
+			const Did &x = did[size_t(i)];
+			Row r;
+			r.key = uint64_t(did.size() - size_t(i));
+			const int64_t minutes = int64_t(w->tick - std::min(w->tick, x.last->tick)) / (20 * 60);
+			r.cells = {Say(x.last->name), Say(x.last->what + (x.many > 1 ? ", " + Count(x.many) + " times" : "")), Say(Count(minutes / 60) + (minutes % 60 < 10 ? ":0" : ":") + Count(minutes % 60)), Number(double(-x.cost), Measure::Money)};
+			if (x.last->x || x.last->y) { Act look; look.look = rvui::Look{{x.last->x / 1000.0, x.last->y / 1000.0}, 300}; r.act = look; r.cells[1].tip = "Click to see where it happened"; }
+			past.rows.push_back(std::move(r));
+		}
+		s.parts.push_back(std::move(past));
 	}
 	if (guest && me && !me->manager) {
 		Part more;

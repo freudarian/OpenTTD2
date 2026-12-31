@@ -200,7 +200,7 @@ void ARvWorld::UpdateNear(float Delta)
 	}
 
 	/* In winter the trees beside roads have no leaves. */
-	if (const bool bBare = Year.leaves < 0.5, bSimple = Showing.TreeLight < 0; bBare != N.bBare || bSimple != N.bSimple)
+	if (const bool bBare = Year.leaves < 0.5, bSimple = Showing.bCalm; bBare != N.bBare || bSimple != N.bSimple)
 	{
 		N.bBare = bBare; N.bSimple = bSimple;
 		for (const auto& [Piece, Part] : N.Parts) if (Part && Part->GetStaticMesh() != TownMesh(Piece, bBare, bSimple)) Part->SetStaticMesh(TownMesh(Piece, bBare, bSimple));

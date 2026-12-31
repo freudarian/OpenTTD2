@@ -287,6 +287,12 @@ void ShipHall(Shape &s)
 	/* A board with an anchor over the opening. */
 	s.Box({HX + .55, -4.2, WALL + 2.9}, {HX + .80, 4.2, WALL + 4.6}, Tint, .05); s.Box({HX + .79, -4.0, WALL + 3.05}, {HX + .83, 4.0, WALL + 4.45}, Trim, .02);
 	{ const double x = HX + .86, z = WALL + 3.75; s.Bar({x, 0, z - .5}, {x, 0, z + .4}, .07, .07, 9, Iron); s.Bar({x, -.28, z + .22}, {x, .28, z + .22}, .06, .06, 9, Iron); const V3 arm[] = {{x, -.5, z - .10}, {x, -.36, z - .42}, {x, 0, z - .56}, {x, .36, z - .42}, {x, .5, z - .10}}; s.Tube(arm, .07, .07, 9, Iron); for (double e : {-1.0, 1.0}) for (int i = 0; i < 4; i++) s.Box({HX + .82, e * (1.2 + i * .62) - .2, z - .32}, {HX + .86, e * (1.2 + i * .62) + .2, z + .32 - (i % 2) * .16}, Iron, .008); }
+}
+
+/** What is in every shipyard, whatever its hall looks like. */
+void ShipShop(Shape &s)
+{
+	constexpr double HX = 12, HY = 13.4, WALL = 6.5;
 	/* A crane that runs below the roof, and a floor of dark stone. */
 	for (double k : {1.0, -1.0}) s.Box({-HX + .4, k * (HY - .95) - .18, WALL - .75}, {HX - .2, k * (HY - .95) + .18, WALL - .4}, Tint, .02);
 	s.Box({-3.4, -HY + .8, WALL - .4}, {-2.2, HY - .8, WALL + .02}, Made(Surface::Plain, 0xF2C230, .5), .04); s.Box({-3.6, 1.5, WALL - 1.1}, {-2.0, 3.5, WALL - .38}, ship::Grey, .05); s.Bar({-2.8, 2.5, WALL - 1.0}, {-2.8, 2.5, 3.4}, .03, .03, 6, Iron, false);
@@ -371,6 +377,7 @@ void MakeHarbour(Shape &s, int i)
 		case piece::GULL: Gull(s); break;
 		case piece::GANGWAY: Gangway(s); break;
 		case piece::SHIP_HALL: ShipHall(s); break;
+		case piece::SHIP_SHOP: ShipShop(s); break;
 		case piece::SLIPWAY: Slipway(s); break;
 		case piece::BOAT_RIBS: BoatRibs(s); break;
 		default: Buoy(s); break;

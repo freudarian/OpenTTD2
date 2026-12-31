@@ -125,10 +125,8 @@ namespace
 		double Turn = 0, Step = 0;       ///< The sun, in degrees for each second, and how far in one go. Less than 0: as in play, SunStepFor.
 		bool bNoLumen = false;
 		double Shade = 0;                ///< Trees farther than this throw no shadow. Metres.
-		bool bThin = false;              ///< Trees with single leaves.
 		const TCHAR* Word = nullptr;     ///< Cheaper, and maybe nobody sees it: -RvTry=WORD plays with it, and -RvCosts=cheap measures only these.
-		bool bLit = false;               ///< And light shines through them.
-		double Light = 0, Bush = 0;      ///< Trees farther than this are the light ones, and bushes farther than this throw no shadow. Metres.
+		double Bush = 0;                 ///< Bushes farther than this throw no shadow. Metres.
 		bool bBefore = false;            ///< Small things on far houses, and shadows of what lies on the ground, as in version 34.
 		bool bStill = false;             ///< Grass does not move.
 		bool bAllLand = false, bSendAll = false, bAllDrawn = false, bDeckAnew = false; ///< Work that nobody sees, as in version 35.
@@ -139,53 +137,48 @@ namespace
 		{TEXT("no houses, industries, stations"), ELeave::Houses}, {TEXT("the same, only the far squares"), ELeave::FarHouses}, {TEXT("the same, without shadow"), ELeave::HouseShadows}, {TEXT("no roads and tracks"), ELeave::Lines},
 		{TEXT("no clouds"), ELeave::Clouds}, {TEXT("clouds without shadow"), ELeave::CloudShadows}, {TEXT("no sun at all"), ELeave::Sun}, {TEXT("the land without shadow"), ELeave::LandShadows}, {TEXT("all that drives and moves, without shadow"), ELeave::LooseShadows}, {TEXT("the land in one colour"), ELeave::LandColours}, {TEXT("no Lumen"), ELeave::Nothing, nullptr, 0, 0, true},
 		/* As in play, where half a circle takes 17 minutes. In all other tests the sun stands still. */
-		{TEXT("the sun moves"), ELeave::Nothing, nullptr, 0.18, 0, false, 0, false, TEXT("sun")}, {TEXT("the sun moves in steps nobody sees, as in play"), ELeave::Nothing, nullptr, 0.18, -1, false, 0, false, TEXT("steps")}, {TEXT("the sun moves, 0.1 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.1}, {TEXT("the sun moves, 0.25 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.25},
+		{TEXT("the sun moves"), ELeave::Nothing, nullptr, 0.18, 0, false, 0, TEXT("sun")}, {TEXT("the sun moves in steps nobody sees, as in play"), ELeave::Nothing, nullptr, 0.18, -1, false, 0, TEXT("steps")}, {TEXT("the sun moves, 0.1 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.1}, {TEXT("the sun moves, 0.25 degree at a time"), ELeave::Nothing, nullptr, 0.18, 0.25},
 		{TEXT("sharpness 50"), ELeave::Nothing, TEXT("r.ScreenPercentage=50")},
 		/* One step below the highest of Unreal. */
 		{TEXT("light one step lower"), ELeave::Nothing, TEXT("sg.GlobalIlluminationQuality=2")}, {TEXT("reflections one step lower"), ELeave::Nothing, TEXT("sg.ReflectionQuality=2")},
 		{TEXT("smooth edges one step lower"), ELeave::Nothing, TEXT("sg.AntiAliasingQuality=2")}, {TEXT("clouds and air one step lower"), ELeave::Nothing, TEXT("sg.EffectsQuality=2")},
 		{TEXT("finish of the picture one step lower"), ELeave::Nothing, TEXT("sg.PostProcessQuality=2")}, {TEXT("shadows half as sharp"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=1")},
 		/* Cheaper, and maybe nobody sees it. These come after the steps above: Unreal's steps no longer reach a variable that was set by hand. */
-		{TEXT("smooth edges kept at the size of the screen"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100"), 0, 0, false, 0, false, TEXT("history")},
-		{TEXT("shadows with half the rays"), ELeave::Nothing, TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4"), 0, 0, false, 0, false, TEXT("rays")},
-		{TEXT("no coarse shadows for what is not solid"), ELeave::Nothing, TEXT("r.Shadow.Virtual.MarkCoarsePagesDirectional=0"), 0, 0, false, 0, false, TEXT("coarse")},
-		{TEXT("shapes to one and a half pixels"), ELeave::Nothing, TEXT("r.Nanite.MaxPixelsPerEdge=1.5"), 0, 0, false, 0, false, TEXT("shapes")},
-		{TEXT("no reflections on leaves"), ELeave::Nothing, TEXT("r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("leaves")},
-		{TEXT("light measured in fewer places"), ELeave::Nothing, TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor=24"), 0, 0, false, 0, false, TEXT("places")},
-		{TEXT("light at the same time as the rest"), ELeave::Nothing, TEXT("r.LumenScene.Lighting.AsyncCompute=1;r.Lumen.DiffuseIndirect.AsyncCompute=1;r.Lumen.Reflections.AsyncCompute=1"), 0, 0, false, 0, false, TEXT("beside")},
-		{TEXT("shadows a little less sharp"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-0.5"), 0, 0, false, 0, false, TEXT("soft")},
-		{TEXT("shadows of all things kept, not only of what is seen"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, false, TEXT("keep")},
-		{TEXT("no finer shadows than from 2.5 m away"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.FirstLevel=8"), 0, 0, false, 0, false, TEXT("close")},
-		{TEXT("no shadows beyond 10 km"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.LastLevel=20"), 0, 0, false, 0, false, TEXT("reach")},
-		{TEXT("softer shadows when there is too much to draw"), ELeave::Nothing, TEXT("r.Shadow.Virtual.DynamicRes.MaxResolutionLodBias=0.7;r.Shadow.Virtual.DynamicRes.LoadBudget=1.5"), 0, 0, false, 0, false, TEXT("budget")},
-		{TEXT("the sun moves as in play, with softer shadows while it does"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=0"), 0.18, -1, false, 0, false, TEXT("glide")},
-		{TEXT("the sun moves as in play, and one store of shadows instead of two"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Cache.StaticSeparate=0"), 0.18, -1, false, 0, false, TEXT("one")},
-		{TEXT("the light of the sky stays as it is"), ELeave::Nothing, TEXT("r.SkyLight.RealTimeReflectionCapture=0"), 0, 0, false, 0, false, TEXT("sky")},
-		{TEXT("leaves with one triangle for both sides"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("single")},
-		{TEXT("the same, and light shines through the leaves"), ELeave::Nothing, nullptr, 0, 0, false, 0, true, TEXT("lit"), true},
-		{TEXT("trees beyond 1200 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 1200, false, TEXT("shade")},
-		{TEXT("lighter trees beyond 1000 m"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("light"), false, 1000},
-		{TEXT("lighter trees beyond 500 m"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("lighter"), false, 500},
-		{TEXT("bushes beyond 600 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("bushes"), false, 0, 600},
-		{TEXT("shadows of the finest shapes"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("fine")},
-		{TEXT("shadows only where somebody sees them"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=1"), 0, 0, false, 0, false, TEXT("seen")},
-		{TEXT("far shadows from one coarse picture"), ELeave::Nothing, TEXT("r.Shadow.Virtual.PrefilteredDistant=1"), 0, 0, false, 0, false, TEXT("distant")},
-		{TEXT("as in version 34: chimneys and railings up to 9 km, slabs and paths with shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("before"), false, 0, 0, true},
-		{TEXT("grass stands still"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("still"), false, 0, 0, false, true},
-		{TEXT("shadows kept from frame to frame, also where nobody sees them now"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, false, TEXT("store")},
-		{TEXT("trees that never move, for the store of shadows"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("fixed"), false, 0, 0, false, false, false, false, false, false, true},
-		{TEXT("the two before this together"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, false, TEXT("both"), false, 0, 0, false, false, false, false, false, false, true},
+		{TEXT("smooth edges kept at the size of the screen"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100"), 0, 0, false, 0, TEXT("history")},
+		{TEXT("shadows with half the rays"), ELeave::Nothing, TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4"), 0, 0, false, 0, TEXT("rays")},
+		{TEXT("no coarse shadows for what is not solid"), ELeave::Nothing, TEXT("r.Shadow.Virtual.MarkCoarsePagesDirectional=0"), 0, 0, false, 0, TEXT("coarse")},
+		{TEXT("shapes to one and a half pixels"), ELeave::Nothing, TEXT("r.Nanite.MaxPixelsPerEdge=1.5"), 0, 0, false, 0, TEXT("shapes")},
+		{TEXT("no reflections on leaves"), ELeave::Nothing, TEXT("r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, TEXT("leaves")},
+		{TEXT("light measured in fewer places"), ELeave::Nothing, TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor=24"), 0, 0, false, 0, TEXT("places")},
+		{TEXT("light at the same time as the rest"), ELeave::Nothing, TEXT("r.LumenScene.Lighting.AsyncCompute=1;r.Lumen.DiffuseIndirect.AsyncCompute=1;r.Lumen.Reflections.AsyncCompute=1"), 0, 0, false, 0, TEXT("beside")},
+		{TEXT("shadows a little less sharp"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-0.5"), 0, 0, false, 0, TEXT("soft")},
+		{TEXT("shadows of all things kept, not only of what is seen"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, TEXT("keep")},
+		{TEXT("no finer shadows than from 2.5 m away"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.FirstLevel=8"), 0, 0, false, 0, TEXT("close")},
+		{TEXT("no shadows beyond 10 km"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Clipmap.LastLevel=20"), 0, 0, false, 0, TEXT("reach")},
+		{TEXT("softer shadows when there is too much to draw"), ELeave::Nothing, TEXT("r.Shadow.Virtual.DynamicRes.MaxResolutionLodBias=0.7;r.Shadow.Virtual.DynamicRes.LoadBudget=1.5"), 0, 0, false, 0, TEXT("budget")},
+		{TEXT("the sun moves as in play, with softer shadows while it does"), ELeave::Nothing, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=0"), 0.18, -1, false, 0, TEXT("glide")},
+		{TEXT("the sun moves as in play, and one store of shadows instead of two"), ELeave::Nothing, TEXT("r.Shadow.Virtual.Cache.StaticSeparate=0"), 0.18, -1, false, 0, TEXT("one")},
+		{TEXT("the light of the sky stays as it is"), ELeave::Nothing, TEXT("r.SkyLight.RealTimeReflectionCapture=0"), 0, 0, false, 0, TEXT("sky")},
+		{TEXT("trees beyond 1200 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 1200, TEXT("shade")},
+		{TEXT("bushes beyond 600 m without shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("bushes"), 600},
+		{TEXT("shadows of the finest shapes"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, TEXT("fine")},
+		{TEXT("shadows only where somebody sees them"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=1"), 0, 0, false, 0, TEXT("seen")},
+		{TEXT("far shadows from one coarse picture"), ELeave::Nothing, TEXT("r.Shadow.Virtual.PrefilteredDistant=1"), 0, 0, false, 0, TEXT("distant")},
+		{TEXT("as in version 34: chimneys and railings up to 9 km, slabs and paths with shadow"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("before"), 0, true},
+		{TEXT("grass stands still"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("still"), 0, false, true},
+		{TEXT("shadows kept from frame to frame, also where nobody sees them now"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, TEXT("store")},
+		{TEXT("trees that never move, for the store of shadows"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("fixed"), 0, false, false, false, false, false, false, true},
+		{TEXT("the two before this together"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, TEXT("both"), 0, false, false, false, false, false, false, true},
 		/* The rest is dearer than usual: what these lose is what version 36 saves. */
-		{TEXT("as in version 35: every kind of land worked out in every pixel"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("ground"), false, 0, 0, false, false, true},
-		{TEXT("as in version 35: things sent again that did not change"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("again"), false, 0, 0, false, false, false, true},
-		{TEXT("as in version 35: platforms and the sea drawn behind hills"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("hidden"), false, 0, 0, false, false, false, false, true},
-		{TEXT("as in version 35: shadows of bridges new in each frame"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("deck"), false, 0, 0, false, false, false, false, false, true},
-		{TEXT("as in version 35: all four of these"), ELeave::Nothing, nullptr, 0, 0, false, 0, false, TEXT("unseen"), false, 0, 0, false, false, true, true, true, true},
-		{TEXT("as in version 36: windows of large buildings all alike"), ELeave::WindowDress, nullptr, 0, 0, false, 0, false, TEXT("windows")},
-		{TEXT("as in version 36: bare banks beside tracks and roads"), ELeave::Slopes, nullptr, 0, 0, false, 0, false, TEXT("slopes")},
-		{TEXT("as in version 36: streets without patches, covers and drains"), ELeave::StreetWear, nullptr, 0, 0, false, 0, false, TEXT("streets")},
-		{TEXT("trees all together: light, bushes, fine"), ELeave::Nothing, TEXT("r.Shadow.NaniteLODBias=0"), 0, 0, false, 0, false, TEXT("trees"), false, 1000, 600},
-		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, false, TEXT("five")},
+		{TEXT("as in version 35: every kind of land worked out in every pixel"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("ground"), 0, false, false, true},
+		{TEXT("as in version 35: things sent again that did not change"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("again"), 0, false, false, false, true},
+		{TEXT("as in version 35: platforms and the sea drawn behind hills"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("hidden"), 0, false, false, false, false, true},
+		{TEXT("as in version 35: shadows of bridges new in each frame"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("deck"), 0, false, false, false, false, false, true},
+		{TEXT("as in version 35: all four of these"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("unseen"), 0, false, false, true, true, true, true},
+		{TEXT("as in version 36: windows of large buildings all alike"), ELeave::WindowDress, nullptr, 0, 0, false, 0, TEXT("windows")},
+		{TEXT("as in version 36: bare banks beside tracks and roads"), ELeave::Slopes, nullptr, 0, 0, false, 0, TEXT("slopes")},
+		{TEXT("as in version 36: streets without patches, covers and drains"), ELeave::StreetWear, nullptr, 0, 0, false, 0, TEXT("streets")},
+		{TEXT("five of these together: history, rays, coarse, shapes, leaves"), ELeave::Nothing, TEXT("r.TSR.History.ScreenPercentage=100;r.Shadow.Virtual.SMRT.RayCountDirectional=4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=4;r.Shadow.Virtual.MarkCoarsePagesDirectional=0;r.Nanite.MaxPixelsPerEdge=1.5;r.Lumen.Reflections.MaxRoughnessToTraceForFoliage=0"), 0, 0, false, 0, TEXT("five")},
 	};
 	constexpr int32 TRIES = UE_ARRAY_COUNT(Tries), BLOCK = 4; // The usual picture comes back after every fourth, or after each of the cheaper ones, so that a graphics card that gets warm is seen.
 	constexpr double WAIT = 2, STAND = 2, FLY = 8, LOOK = 1.6; // Seconds. The last is for a picture, and not measured.
@@ -340,7 +333,6 @@ bool ARvPlayer::TryCosts(float Delta)
 			Old.Reset();
 		}
 		World->Showing.TreeShade = bOn ? T.Shade : World->TakenRichness.TreeShade;
-		World->Showing.TreeLight = bOn ? T.Light : World->TakenRichness.TreeLight;
 		World->Showing.BushShade = bOn ? T.Bush : World->TakenRichness.BushShade;
 		if (T.bStill) World->bStill = bOn;
 		if (T.bAllLand) World->bAllLand = bOn;
@@ -349,7 +341,6 @@ bool ARvPlayer::TryCosts(float Delta)
 		if (T.bDeckAnew) World->SetDeckAnew(bOn);
 		if (T.bFixed) World->SetTreesFixed(bOn);
 		if (T.bBefore) { World->bAllFar = bOn; World->ShadeFlat(bOn); }
-		World->ThinTrees(bOn && T.bThin, bOn && T.bLit);
 		if (T.bNoLumen) ARvWorld::SetLumen(!bOn);
 		if (!bOn && T.Turn > 0) World->TurnSun(0);
 		Turned = Shown = 0;
@@ -422,9 +413,7 @@ void ARvPlayer::TryCheaper()
 			UE_LOG(LogTemp, Display, TEXT("%s: %s was %s, now %g."), *Word, *S.Name, *V->GetString(), S.Value);
 			V->Set(S.Value, ECVF_SetByCode);
 		}
-		if (T->bThin) World->ThinTrees(true, T->bLit);
 		if (T->Shade > 0) World->Showing.TreeShade = T->Shade;
-		if (T->Light > 0) World->Showing.TreeLight = T->Light;
 		if (T->Bush > 0) World->Showing.BushShade = T->Bush;
 		if (T->bStill) World->bStill = true;
 		if (T->bAllLand) World->bAllLand = true;

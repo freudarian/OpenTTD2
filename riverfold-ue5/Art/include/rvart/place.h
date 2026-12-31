@@ -46,6 +46,7 @@ struct RingArt {
 	std::vector<double> arms; ///< Directions of the roads that come in, in radians from x to y.
 	bool left_hand = false;
 	uint64_t seed = 0;
+	Clime clime = Clime::Mild; bool dry = true; ///< What grows on it is that of its world.
 	V3 accent = Rgb(0x2F6B5E); ///< Of the monument.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the road around it and of the land, seen from `frame`. Empty when it is flat.
 };

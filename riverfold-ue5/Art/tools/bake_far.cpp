@@ -420,7 +420,7 @@ int main(int argc, char **argv)
 	}
 	for (int look = 0; look < 5; look++) { look_at([&](Shape &body) { return SampleAirport(look, body); }); look_at([&](Shape &body) { return SampleHarbour(look, body); }); }
 	look_at([&](Shape &body) { return SampleRig(body); });
-	for (int which = 0; which < 8; which++) look_at([&](Shape &body) { return SampleRoadside(which, body); });
+	for (int which = 0; which < 25; which++) if (which != 11) look_at([&](Shape &body) { return SampleRoadside(which, body); }); // 11 are cars.
 	look_at([&](Shape &body) { return SampleYard(body, 0); });
 	look_at([&](Shape &body) { return SampleBridges(body); });
 	for (bool far : {false, true}) look_at([&](Shape &body) { return SampleKinds(body, far); });

@@ -17,6 +17,7 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionPerInstanceCustomData.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionCameraVectorWS.h"
 #include "Materials/MaterialExpressionPerInstanceRandom.h"
@@ -818,37 +819,17 @@ return lerp(col, float3(0.72, 0.76, 0.82) * (1 - 0.18 * water), White);
 		K.Finish(false, false);
 	}
 	Ground(TEXT("M_Rail"), TEXT("float top = step(0.5, UV.x); Rough = lerp(0.7, 0.24, top); Metal = lerp(0.2, 1, top); return lerp(float3(0.16, 0.085, 0.05), float3(0.55, 0.54, 0.52), top);"));
+	/* Three times: solid, one that can be looked through, and one with a picture on it for models of add-ons. The game uses the last two only where they are needed. Each material more makes the first start of a new player longer. */
+	for (const int32 Sort : {0, 1, 2})
 	{
-		/* For all models. The colour of a point says how it looks, its alpha how rough it is. U = 1 is paint that differs for each house, U = 2 is a leaf. */
-		FMaterialMaker K(TEXT("M_Model"));
-		auto* V = K.Add<UMaterialExpressionVertexColor>();
-		auto* C = K.Code(TEXT(R"(
-float3 col = pow(max(RGB, 0), 2.2); float r = Random; /* Bytes hold sRGB. */
-if (UV.x > 0.5 && UV.x < 1.5) {
-	float3 paint = r < 0.2 ? float3(0.80, 0.66, 0.45) : r < 0.4 ? float3(0.76, 0.42, 0.28) : r < 0.6 ? float3(0.84, 0.79, 0.68) : r < 0.8 ? float3(0.55, 0.62, 0.60) : float3(0.86, 0.60, 0.34);
-	col *= paint * 0.72;
-}
-if (UV.x > 1.5) col *= lerp(float3(0.72, 0.86, 0.75), float3(1.38, 1.14, 0.85), r);
-Rough = max(A, 0.08);
-/* Snow lies on what looks up, and on the whole crown of a tree. */
-float leaf = step(1.5, UV.x); float nz = normalize(N).z;
-float lying = White * lerp(smoothstep(0.45, 0.8, nz), saturate(0.4 + 0.9 * nz), leaf) * (1 - 0.15 * leaf);
-col = lerp(col, float3(0.72, 0.76, 0.82), lying); Rough = lerp(Rough, 0.6, lying);
-return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"White", K.Weather(false)}}, {{"Rough", CMOT_Float1}});
-		Connect(C->Inputs[0].Input, V, 0);
-		Connect(C->Inputs[1].Input, V, 4);
-		auto* E = K.M->GetEditorOnlyData();
-		Connect(E->BaseColor, C, 0);
-		Connect(E->Roughness, C, 1);
-		K.Finish(true, true);
-	}
-	/* Six times: for leaves with a single triangle at the end, without and with light through them, and solid, one that can be looked through, one without snow for people, animals and goods, and one with a picture on it for models of add-ons. The game uses the second one only where something fades now. */
-	for (const int32 Sort : {0, 1, 2, 3, 4, 5})
-	{
-		const bool bGlass = Sort == 1, bBare = Sort == 2, bOwn = Sort == 3, bThrough = Sort == 5, bLeaf = Sort == 4 || bThrough;
+		const bool bGlass = Sort == 1, bOwn = Sort == 2;
 		/* For the pieces of Art. U = 1 takes the paint of the instance, U = -1 is a lamp and U = -2 a window, for the night. V = 1 is metal and V = -1 a leaf. From far away these numbers get mixed, so what lies between must make sense. */
-		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bBare ? TEXT("M_ArtBare") : bOwn ? TEXT("M_ArtOwn") : bThrough ? TEXT("M_ArtLeafLit") : bLeaf ? TEXT("M_ArtLeaf") : TEXT("M_Art"));
+		FMaterialMaker K(bGlass ? TEXT("M_ArtGlass") : bOwn ? TEXT("M_ArtOwn") : TEXT("M_Art"));
+		/* 1 for people, animals and goods, which keep no snow: ARvWorld::AddInstances. */
+		auto* Bare = K.Add<UMaterialExpressionScalarParameter>();
+		Bare->ParameterName = TEXT("Bare");
+		Bare->bUseCustomPrimitiveData = true;
+		Bare->PrimitiveDataIndex = 0;
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
 		Paint->ConstDefaultValue = FLinearColor::White;
@@ -887,7 +868,7 @@ Rough = lerp(Rough, lerp(0.88, 0.72, saturate(-UV.y)), step(0.01, -UV.y));
 Metal = saturate(UV.y) * step(UV.y, 1.5);
 /* Snow lies on what looks up, less on leaves. */
 float leaf = saturate(-UV.y), nz = normalize(N).z;
-float lying = White * lerp(smoothstep(0.45, 0.8, nz), saturate(0.4 + 0.9 * nz), leaf) * (1 - 0.15 * leaf) * (1 - saturate(-UV.x));
+float lying = White * (1 - Bare) * lerp(smoothstep(0.45, 0.8, nz), saturate(0.4 + 0.9 * nz), leaf) * (1 - 0.15 * leaf) * (1 - saturate(-UV.x));
 col = lerp(col, float3(0.72, 0.76, 0.82), lying); Rough = lerp(Rough, 0.6, lying);
 /* For the night. Lamps go on one after another, and each window has its own people. */
 float lamp = saturate(-UV.x) * saturate(2 + UV.x), pane = saturate(-UV.x - 1);
@@ -908,7 +889,7 @@ Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* S
 Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(float2(who * 57, Random * 13))) * lerp(0.55, 1.15, RvHash(float2(who * 31, Random * 7)));
 }
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", bBare ? K.Code(TEXT("return 0.0;"), CMOT_Float1, {}) : K.Weather(false)}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", K.Weather(false)}, {"Bare", Bare}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
@@ -916,19 +897,6 @@ return col;
 		Connect(E->Roughness, C, 1);
 		Connect(E->Metallic, C, 2);
 		Connect(E->EmissiveColor, C, 3);
-		if (bLeaf)
-		{
-			/* For leaves with one triangle instead of two back to back. Both sides get the light of the front, as the two triangles do: Unreal turns the normal of a back side around only when it is in tangent space. */
-			K.M->TwoSided = true;
-			K.M->bTangentSpaceNormal = false;
-			Connect(E->Normal, K.Code(TEXT("return normalize(N);"), CMOT_Float3, {{"N", K.Add<UMaterialExpressionVertexNormalWS>()}}));
-		}
-		if (bThrough)
-		{
-			/* A part of the light goes through a leaf (V = -1) and comes out with its colour, a little yellower. Wood gets none. */
-			K.M->SetShadingModel(MSM_TwoSidedFoliage);
-			Connect(E->SubsurfaceColor, K.Code(TEXT("return Col * float3(1.10, 1.0, 0.6) * 0.5 * saturate(-UV.y);"), CMOT_Float3, {{"Col", C}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}}));
-		}
 		if (bGlass)
 		{
 			/* What is left of a kind of things, and less around the mouse. Points are left out in a pattern that changes in each frame, so that the smoothing over time makes an even veil of it. */
@@ -1003,7 +971,7 @@ struct FShape
 		{
 			const FVector3f A = Point(u, v), B = Point(u, v + 1), C = Point(u + 1, v + 1), D = Point(u + 1, v);
 			auto P = [&](FVector3f Q) { return Middle + Q * Size; };
-			const FColour Col{Dark, 0.9f, 2};
+			const FColour Col{Dark, 0.9f, 0, -1};
 			Tri(P(A), P(B), P(C), A, B, C, Col);
 			Tri(P(A), P(C), P(D), A, C, D, Col);
 		}
@@ -1018,7 +986,7 @@ struct FShape
 			const FVector3f N = (D + FVector3f(R.GetUnitVector()) * 0.55f).GetSafeNormal(), Long = (Side - N * N.Dot(Side)).GetSafeNormal(), Wide = FVector3f::CrossProduct(N, Long);
 			const float L = Leaf * R.FRandRange(0.7f, 1.3f), W = L * 0.55f;
 			const float T = FMath::Clamp(0.42f + 0.38f * D.Z + R.FRandRange(-0.25f, 0.25f), 0.f, 1.f);
-			const FColour Col{FMath::Lerp(Dark, Light, T), 0.72f, 2};
+			const FColour Col{FMath::Lerp(Dark, Light, T), 0.72f, 0, -1};
 			/* Light falls on leaves as on the whole crown. */
 			const FVector3f Shine = (D * 0.8f + N * 0.2f).GetSafeNormal();
 			const FVector3f a = C - Long * L, b = C - Wide * W, c = C + Long * L, d = C + Wide * W;
@@ -1031,7 +999,7 @@ struct FShape
 
 static FColour Paint(float R, float G, float B, float Rough = 0.8f) { return {FVector3f(R, G, B), Rough, 0}; }
 
-static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = false, const TCHAR* Folder = TEXT(""), const TCHAR* Material = TEXT("M_Model"))
+static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = false, const TCHAR* Folder = TEXT(""), const TCHAR* Material = TEXT("M_Art"), float Field = 1.5f)
 {
 	UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/Generated/%s%s"), Folder, Name));
 	Package->FullyLoad();
@@ -1072,7 +1040,7 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	Model.BuildSettings.bRecomputeTangents = true;
 	Model.BuildSettings.bGenerateLightmapUVs = false;
 	Model.BuildSettings.bUseFullPrecisionUVs = false;
-	Model.BuildSettings.DistanceFieldResolutionScale = bLeaves ? 0.6f : 1.5f;
+	Model.BuildSettings.DistanceFieldResolutionScale = bLeaves ? 0.6f : Field;
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
 	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0 && FCString::Strcmp(Material, TEXT("M_Beam")) != 0 && FCString::Strncmp(Material, TEXT("M_Pool"), 6) != 0;
 	if (bLeaves) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize; // Or crowns get bare from far away.
@@ -1083,106 +1051,6 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	UE_LOG(LogTemp, Display, TEXT("%s: %d triangles"), Name, Shape.Tris.Num());
 	Mesh->PostEditChange();
 	Save(Mesh);
-}
-
-/** Kinds: 0 cottage, 1 tall house, 2 long house, 3 shop. The front looks along x. */
-static FShape MakeHouse(int32 Kind)
-{
-	FShape S;
-	const float W = Kind == 3 ? 6.6f : Kind == 1 ? 4.2f : 4.9f, D = Kind == 1 ? 4.6f : 4.2f, H = Kind == 1 ? 8.4f : Kind == 0 ? 3.4f : 5.9f, Rise = Kind == 2 ? 3.2f : 3.7f, Over = 0.55f;
-	const int32 Floors = Kind == 1 ? 3 : Kind == 0 ? 1 : 2;
-	const FColour Wall{FVector3f(1, 1, 1), 0.88f, 1}, Stone = Paint(0.30f, 0.27f, 0.23f, 0.9f), Frame = Paint(0.80f, 0.77f, 0.69f, 0.6f), Glass = Paint(0.035f, 0.05f, 0.065f, 0.1f), Wood = Paint(0.17f, 0.085f, 0.04f, 0.65f), Brick = Paint(0.34f, 0.13f, 0.075f, 0.9f);
-	const FVector3f Tile = Kind == 1 ? FVector3f(0.15f, 0.16f, 0.19f) : Kind == 2 ? FVector3f(0.20f, 0.085f, 0.055f) : FVector3f(0.27f, 0.098f, 0.055f);
-	S.Box({-D, -W, -3}, {D, W, 0.5f}, Stone);
-	S.Box({-D + 0.08f, -W + 0.08f, 0.5f}, {D - 0.08f, W - 0.08f, H}, Wall);
-	const float d = D - 0.08f, w = W - 0.08f;
-	/* Gables at both ends, and a roof with rows of thick tiles. */
-	for (int32 k = -1; k <= 1; k += 2)
-	{
-		const FVector3f a(-d, k * w, H), b(d, k * w, H), c(0, k * w, H + Rise * d / D);
-		if (k > 0) S.Tri(b, a, c, Wall); else S.Tri(a, b, c, Wall);
-	}
-	FRandomStream R(Kind + 11);
-	const int32 Rows = 11, Columns = FMath::RoundToInt((W + Over) * 2 / 0.62f);
-	const float Slope = Rise / D, Eave = D + Over;
-	for (int32 k = -1; k <= 1; k += 2)
-	{
-		for (int32 i = 0; i < Rows; i++)
-		{
-			const float x0 = Eave * (1 - float(i) / Rows), x1 = Eave * (1 - float(i + 1) / Rows) - 0.12f;
-			for (int32 j = 0; j < Columns; j++)
-			{
-				const float y0 = -W - Over + j * 2 * (W + Over) / Columns, y1 = y0 + 2 * (W + Over) / Columns - 0.018f;
-				const FColour C{Tile * R.FRandRange(0.78f, 1.22f), 0.75f, 0};
-				auto Z = [&](float x) { return H + Rise - Slope * x; };
-				const float Thick = 0.15f, Lift = R.FRandRange(0, 0.02f);
-				const FVector3f a(k * x0, y0, Z(x0) + Thick + Lift), b(k * x0, y1, Z(x0) + Thick + Lift), c(k * FMath::Max(x1, 0.f), y1, Z(FMath::Max(x1, 0.f)) + 0.05f), e(k * FMath::Max(x1, 0.f), y0, Z(FMath::Max(x1, 0.f)) + 0.05f);
-				const FVector3f a0(k * x0, y0, Z(x0) - 0.02f), b0(k * x0, y1, Z(x0) - 0.02f), c0(c.X, c.Y, c.Z - 0.10f), e0(e.X, e.Y, e.Z - 0.10f);
-				if (k > 0) { S.Quad(a, b, c, e, C); S.Quad(a0, b0, b, a, C); S.Quad(e0, a0, a, e, C); S.Quad(b0, c0, c, b, C); }
-				else { S.Quad(b, a, e, c, C); S.Quad(b0, a0, a, b, C); S.Quad(a0, e0, e, a, C); S.Quad(c0, b0, b, c, C); }
-			}
-		}
-		/* The underside. */
-		const FVector3f a(k * Eave, -W - Over, H + Rise - Slope * Eave - 0.03f), b(k * Eave, W + Over, a.Z), c(0, W + Over, H + Rise - 0.03f), e(0, -W - Over, c.Z);
-		if (k > 0) S.Quad(e, c, b, a, Wood); else S.Quad(a, b, c, e, Wood);
-	}
-	S.Bar({0, -W - Over, H + Rise + 0.06f}, {0, W + Over, H + Rise + 0.06f}, 0.16f, 0.16f, 8, {Tile * 0.85f, 0.75f, 0});
-	S.Box({-1.5f, w * 0.45f, H + 0.4f}, {-0.6f, w * 0.45f + 0.95f, H + Rise + 1.15f}, Brick);
-	S.Box({-1.62f, w * 0.45f - 0.12f, H + Rise + 1.15f}, {-0.48f, w * 0.45f + 1.07f, H + Rise + 1.33f}, Stone);
-	S.Bar({-1.05f, w * 0.45f + 0.47f, H + Rise + 1.33f}, {-1.05f, w * 0.45f + 0.47f, H + Rise + 1.75f}, 0.2f, 0.17f, 10, Paint(0.38f, 0.16f, 0.09f));
-
-	/** A window in a wall. Face 0 looks along x, 1 along -x, 2 along y and 3 along -y. */
-	auto Window = [&](int32 Face, float Along, float Z, float Wide, float High) {
-		auto Put = [&](float Out0, float Out1, float a0, float a1, float z0, float z1, const FColour& C) {
-			FVector3f Lo, Hi;
-			if (Face < 2) { const float s = Face ? -1 : 1; Lo = {s * (d + Out0), a0, z0}; Hi = {s * (d + Out1), a1, z1}; }
-			else { const float s = Face == 3 ? -1 : 1; Lo = {a0, s * (w + Out0), z0}; Hi = {a1, s * (w + Out1), z1}; }
-			S.Box(FVector3f(FMath::Min(Lo.X, Hi.X), FMath::Min(Lo.Y, Hi.Y), z0), FVector3f(FMath::Max(Lo.X, Hi.X), FMath::Max(Lo.Y, Hi.Y), z1), C);
-		};
-		const float L = Along - Wide / 2, Q = Along + Wide / 2;
-		Put(-0.02f, 0.02f, L, Q, Z, Z + High, Glass);
-		for (float t : {L - 0.09f, Q - 0.03f}) Put(-0.02f, 0.08f, t, t + 0.12f, Z - 0.09f, Z + High + 0.09f, Frame);
-		for (float t : {Z - 0.09f, Z + High - 0.03f}) Put(-0.02f, 0.08f, L, Q, t, t + 0.12f, Frame);
-		Put(0, 0.05f, Along - 0.03f, Along + 0.03f, Z, Z + High, Frame);
-		Put(0, 0.05f, L, Q, Z + High * 0.62f, Z + High * 0.62f + 0.05f, Frame);
-		Put(0, 0.2f, L - 0.18f, Q + 0.18f, Z - 0.2f, Z - 0.09f, Stone);
-	};
-	const float Storey = (H - 0.5f) / Floors;
-	for (int32 f = 0; f < Floors; f++)
-	{
-		const float Z = 0.5f + f * Storey + 0.95f;
-		const int32 Count = Kind == 3 ? 4 : 3;
-		for (int32 i = 0; i < Count; i++)
-		{
-			const float y = (i - (Count - 1) / 2.f) * (2 * W / Count);
-			const bool bDoor = f == 0 && i == (Kind == 0 ? 1 : 0);
-			if (Kind == 3 && f == 0 && !bDoor) Window(0, y, 0.95f, 2.3f, 1.95f);
-			else if (!bDoor) Window(0, y, Z, 1.0f, 1.35f);
-			Window(1, y, Z, 1.0f, 1.35f);
-			if (bDoor)
-			{
-				S.Box({d, y - 0.62f, 0.3f}, {d + 0.09f, y + 0.62f, 2.85f}, Frame);
-				S.Box({d + 0.05f, y - 0.48f, 0.4f}, {d + 0.13f, y + 0.48f, 2.65f}, Kind == 1 ? Paint(0.05f, 0.12f, 0.13f, 0.4f) : Wood);
-				S.Box({D - 0.05f, y - 0.9f, -1}, {D + 0.75f, y + 0.9f, 0.2f}, Stone);
-				S.Box({D - 0.05f, y - 0.8f, 0.2f}, {D + 0.35f, y + 0.8f, 0.38f}, Stone);
-				S.Box({d, y - 0.95f, 2.95f}, {d + 0.85f, y + 0.95f, 3.05f}, {Tile, 0.75f, 0});
-			}
-		}
-		for (float x : {-1.75f, 1.75f}) { Window(2, x, Z, 0.9f, 1.3f); Window(3, x, Z, 0.9f, 1.3f); }
-	}
-	if (Kind == 3)
-	{
-		/* A striped awning. */
-		for (int32 i = 0; i < 18; i++)
-		{
-			const float y0 = -W + 3.3f + i * (2 * W - 3.6f) / 18, y1 = y0 + (2 * W - 3.6f) / 18;
-			const FColour C = i % 2 ? Paint(0.80f, 0.76f, 0.66f) : Paint(0.52f, 0.10f, 0.06f);
-			S.Quad({d, y0, 3.55f}, {d + 1.5f, y0, 3.02f}, {d + 1.5f, y1, 3.02f}, {d, y1, 3.55f}, C);
-			S.Quad({d, y1, 3.53f}, {d + 1.5f, y1, 3.0f}, {d + 1.5f, y0, 3.0f}, {d, y0, 3.53f}, C);
-			S.Quad({d + 1.5f, y0, 2.78f}, {d + 1.5f, y1, 2.78f}, {d + 1.5f, y1, 3.02f}, {d + 1.5f, y0, 3.02f}, C);
-		}
-	}
-	return S;
 }
 
 /** Wheels, frame and bogies that the locomotive and the wagons share. x is forward, z = 0 is the top of the rail. */
@@ -1256,7 +1124,7 @@ static void MakeModels()
 				{
 					const float t0 = 0.12f + k * 0.126f, t1 = t0 + 0.2f, w = 0.34f * Long * (1 - t0) * 0.6f + 0.1f;
 					auto P = [&](float t, float s) { return From + D * (t * Long) + Side * s - FVector3f(0, 0, 0.42f * t * t * Long + FMath::Abs(s) * 0.35f); };
-					const FColour C{FMath::Lerp(FVector3f(0.018f, 0.050f, 0.020f), FVector3f(0.062f, 0.125f, 0.042f), FMath::Clamp(t0 * 0.8f + R.FRandRange(-0.1f, 0.25f), 0.f, 1.f)), 0.8f, 2};
+					const FColour C{FMath::Lerp(FVector3f(0.018f, 0.050f, 0.020f), FVector3f(0.062f, 0.125f, 0.042f), FMath::Clamp(t0 * 0.8f + R.FRandRange(-0.1f, 0.25f), 0.f, 1.f)), 0.8f, 0, -1};
 					const FVector3f N = (D * 0.7f + FVector3f(0, 0, 0.75f)).GetSafeNormal();
 					for (int32 s = -1; s <= 1; s += 2)
 					{
@@ -1367,7 +1235,6 @@ static void MakeModels()
 			MakeMesh(TEXT("SM_GrassVerge"), T, false, TEXT(""), TEXT("M_Grass"));
 		}
 	}
-	for (int32 k = 0; k < 4; k++) MakeMesh(*FString::Printf(TEXT("SM_House%d"), k), MakeHouse(k));
 	{
 		FShape S;
 		Running(S, 14);
@@ -1431,12 +1298,6 @@ static void MakeModels()
 		MakeMesh(TEXT("SM_Sleeper"), S);
 	}
 	{
-		/* One metre high; the game makes it longer. */
-		FShape S;
-		S.Box({-0.9f, -1.9f, 0}, {0.9f, 1.9f, 1}, Paint(0.36f, 0.32f, 0.27f, 0.9f));
-		MakeMesh(TEXT("SM_Pier"), S);
-	}
-	{
 		/* A ball of 1 m for smoke. */
 		FShape S;
 		constexpr int32 N = 14, R = 8;
@@ -1451,14 +1312,14 @@ static void MakeModels()
 	}
 }
 
-/** A piece of Art. With bBoth a flat leaf has a second triangle for its back. */
-enum class ETree : uint8 { Full, Light, Calm, Winter, WinterLight };
-static FShape ShapeOf(int32 i, bool bBoth, ETree Tree = ETree::Full)
+/** A piece of Art. A flat leaf has a second triangle for its back. */
+enum class ETree : uint8 { Full, Calm, Winter, WinterLight };
+static FShape ShapeOf(int32 i, ETree Tree = ETree::Full)
 {
 	FShape S;
 	auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
 	const bool bAllNight = rv::art::LitAllNight(i);
-	for (const rv::art::Triangle& T : (Tree == ETree::Winter ? rv::art::WinterTree(i) : Tree == ETree::WinterLight ? rv::art::LightWinterTree(i) : Tree == ETree::Calm ? rv::art::CalmTree(i) : Tree == ETree::Light ? rv::art::LightTree(i) : rv::art::MakePiece(i)).triangles)
+	for (const rv::art::Triangle& T : (Tree == ETree::Winter ? rv::art::WinterTree(i) : Tree == ETree::WinterLight ? rv::art::LightWinterTree(i) : Tree == ETree::Calm ? rv::art::CalmTree(i) : rv::art::MakePiece(i)).triangles)
 	{
 		const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
 		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? (Tree >= ETree::Winter ? -1.f : -1.f - rv::art::SeasonalOf(i) / 8.f) : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
@@ -1466,7 +1327,7 @@ static FShape ShapeOf(int32 i, bool bBoth, ETree Tree = ETree::Full)
 		const bool bBody = Tree == ETree::Calm && rv::art::Len(T.n[0] - T.n[1]) > 1e-6;
 		S.bLoose = T.paint.surface == rv::art::Surface::Leaf && !bBody;
 		S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
-		if (S.bLoose && bBoth) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
+		if (S.bLoose) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
 	}
 	/* The panes that belong to one window: glass in the same direction, at most a glazing bar apart. */
 	TArray<int32> Panes;
@@ -1497,28 +1358,17 @@ static void MakePieces()
 {
 	FString First;
 	bool bHere = !FParse::Value(FCommandLine::Get(), TEXT("RvFrom="), First);
+	const bool bFine = FParse::Param(FCommandLine::Get(), TEXT("RvFineLight")); // The shapes for the soft light as before version 40, to compare.
 	for (int32 i = 0; i < rv::art::piece::COUNT; i++)
 	{
 		const rv::art::Piece Piece = rv::art::PieceAt(i);
 		bHere |= First == UTF8_TO_TCHAR(Piece.name.c_str());
 		if (!bHere) continue;
-		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), ShapeOf(i, true), Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : rv::art::KeepsBare(i) ? TEXT("M_ArtBare") : TEXT("M_Art"));
+		MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()))), ShapeOf(i), Piece.leaves, TEXT("Art/"), i == rv::art::piece::LIGHT_BEAM || i == rv::art::piece::HEAD_BEAM ? TEXT("M_Beam") : i == rv::art::piece::LIGHT_POOL ? TEXT("M_Pool") : i == rv::art::piece::LIGHT_AHEAD ? TEXT("M_PoolAhead") : TEXT("M_Art"), bFine ? 1.5f : float(rv::art::LightScale(rv::art::MakePiece(i))));
 	}
 }
 
-/** The trees of the woods once more, each leaf with one triangle for both sides: about 40% fewer triangles and the same picture. To compare: Docs/near.md. */
-static void MakeThinTrees()
-{
-	TSet<int32> Trees;
-	for (int32 Kind = 0; Kind < int32(rv::art::Wild::End); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++) Trees.Add(rv::art::TreePiece(rv::art::Wild(Kind), State & 1, State & 2, Pick));
-	for (const int32 i : Trees)
-	{
-		const rv::art::Piece Piece = rv::art::PieceAt(i);
-		if (Piece.leaves) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str())) + TEXT("_One")), ShapeOf(i, false), true, TEXT("Art/"), TEXT("M_ArtLeaf"));
-	}
-}
-
-/** All that has leaves once more for slower computers: with a quarter of the leaves, each twice as large, and calm, with a soft body as crown. Docs/near.md. */
+/** All that has leaves once more for slower computers: calm, with a soft body as crown, and bare trees with fewer twigs. Docs/near.md. */
 static void MakeLightTrees()
 {
 	for (int32 i = 0; i < rv::art::piece::COUNT; i++)
@@ -1526,16 +1376,15 @@ static void MakeLightTrees()
 		const rv::art::Piece Piece = rv::art::PieceAt(i);
 		if (!Piece.leaves) continue;
 		const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()));
-		MakeMesh(*(Name + TEXT("_Light")), ShapeOf(i, true, ETree::Light), true, TEXT("Art/"), TEXT("M_Art"));
-		MakeMesh(*(Name + TEXT("_Calm")), ShapeOf(i, true, ETree::Calm), true, TEXT("Art/"), TEXT("M_Art"));
-		if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(Name + TEXT("_Winter_Light")), ShapeOf(i, true, ETree::WinterLight), true, TEXT("Art/"), TEXT("M_Art"));
+		MakeMesh(*(Name + TEXT("_Calm")), ShapeOf(i, ETree::Calm), true, TEXT("Art/"), TEXT("M_Art"));
+		if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(Name + TEXT("_Winter_Light")), ShapeOf(i, ETree::WinterLight), true, TEXT("Art/"), TEXT("M_Art"));
 	}
 }
 
 /** Trees and bushes without their leaves, for the winter: SM_..._Winter. */
 static void MakeWinterTrees()
 {
-	for (int32 i = 0; i < rv::art::piece::COUNT; i++) if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(rv::art::PieceAt(i).name.c_str())) + TEXT("_Winter")), ShapeOf(i, true, ETree::Winter), true, TEXT("Art/"), TEXT("M_Art"));
+	for (int32 i = 0; i < rv::art::piece::COUNT; i++) if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(rv::art::PieceAt(i).name.c_str())) + TEXT("_Winter")), ShapeOf(i, ETree::Winter), true, TEXT("Art/"), TEXT("M_Art"));
 }
 
 /**
@@ -1593,12 +1442,12 @@ int32 URvMakeAssetsCommandlet::Main(const FString& Params)
 {
 	/* With -RvSounds only the sounds, which take long and seldom change. */
 	if (FParse::Param(*Params, TEXT("RvSounds"))) { MakeSounds(); return 0; }
-	/* With -RvThin only the trees with single leaves and their material. */
-	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeThinTrees(); MakeLightTrees(); MakeWinterTrees(); return 0; }
+	/* With -RvThin only the materials and the other models of the trees. */
+	if (FParse::Param(*Params, TEXT("RvThin"))) { MakeMaterials(); MakeLightTrees(); MakeWinterTrees(); return 0; }
 	const bool bArt = FParse::Param(*Params, TEXT("RvArt")); // Only the pieces and their material.
 	MakeMaterials();
 	if (!bArt) MakeModels();
-	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) { MakePieces(); MakeThinTrees(); MakeLightTrees(); MakeWinterTrees(); }
+	if (!FCString::Strifind(*Params, TEXT("RvOnly=M_"))) { MakePieces(); MakeLightTrees(); MakeWinterTrees(); }
 	if (bArt) return 0;
 	if (FPackageName::DoesPackageExist(TEXT("/Game/Maps/Region"))) return 0;
 	UPackage* Package = CreatePackage(TEXT("/Game/Maps/Region"));

@@ -458,17 +458,18 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	auto* PC = Cast<APlayerController>(GetController());
 	const bool bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton), bPressed = PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	MessageTime -= Delta;
-	if (!bDown) { bPulling = false; StrokeCost = 0; }
+	const double Rest = bDown ? 0 : BrushOwed; // What the brush had not done yet when the button went up. Else a short click does nothing.
+	if (!bDown) { bPulling = false; StrokeCost = 0; BrushOwed = 0; }
 
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
-		if (!bHasPoint || !bDown || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
+		if (!bHasPoint || (!bDown && Rest <= 0) || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
 		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
 		/* A guest sends the work of the brush ten times in a second, and here it is done thirty times: not in each frame. */
-		BrushOwed += Delta;
-		if (World->Evening->Now.bGuest ? BrushOwed < 0.1 : !World->MayBrush(BrushOwed)) return;
-		const double Worked = BrushOwed;
+		if (bDown) BrushOwed += Delta;
+		if (bDown && (World->Evening->Now.bGuest ? BrushOwed < 0.1 : !World->MayBrush(BrushOwed))) return;
+		const double Worked = bDown ? BrushOwed : Rest;
 		BrushOwed = 0;
 		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
 		if (R.ok) StrokeCost += R.cost;

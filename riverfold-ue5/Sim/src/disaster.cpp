@@ -244,7 +244,7 @@ bool World::NextPhase(Disaster &d)
 				const Vec2 p = site.Middle() + Vec2{Cos(turn), Sin(turn)} * (round + DIP + 12 + 15 * (k % 3));
 				if (!this->Empty(p, DIP + 3)) continue;
 				std::vector<LandChange> log;
-				for (int n = 0; n < 8; n++) this->land.Apply(Brush::Lower, p.x, p.y, DIP, 1, 0.1, 0, this->Workers(), log, {}, uint32_t(this->tick) + uint32_t(n));
+				for (int n = 0; n < 8; n++) this->land.Apply(Brush::Lower, p.x, p.y, DIP, 1, 0.05, 0, this->Workers(), log, {}, uint32_t(this->tick) + uint32_t(n));
 				for (const LandChange &c : log) this->changed.push_back(c.tile);
 				this->woods_copy = nullptr;
 				this->woods->ClearAlong({p}, DIP * 0.7);

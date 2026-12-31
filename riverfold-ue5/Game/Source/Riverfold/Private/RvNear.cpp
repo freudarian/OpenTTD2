@@ -318,6 +318,7 @@ struct FFinder
 			if (!T) continue;
 			art::HeadArt Art;
 			Art.size = H.Size; Art.seed = H.Company; Art.landing = H.bLanding; Art.year = H.Year;
+			if (RvStreetWorlds()) { Art.clime = RvClimeOf(Now.Map.get()); Art.dry = RvDryAt(Land, {H.P.X, H.P.Y}); }
 			Art.frame.o = {H.P.X, H.P.Y, H.P.Z};
 			Art.frame = Art.frame.Turned(H.Turn);
 			Art.colours[0] = RvPaint(H.Company);
@@ -594,6 +595,7 @@ struct FFinder
 		const Vec2 Middle = A.start + A.dir.Left() * (1 / A.curve);
 		art::RingArt Art;
 		Art.inner = Radius - SpecOf(First.road).half;
+		if (RvStreetWorlds()) { Art.clime = RvClimeOf(Now.Map.get()); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Land, Middle); }
 		Art.left_hand = !Now.Lanes->streets->left_hand; ///< As for the signs.
 		double Z = 0;
 		int32 Count = 0;
@@ -1560,6 +1562,13 @@ static std::vector<art::Frame> FreeCorners(const Terrain& Land, const FRvMoment&
 		if (bFree) Found.push_back(F);
 	}
 	return Found;
+}
+void RvLoadOf(const FRvMoment& Now, uint32 Station, art::Goods& Goods, art::V3& Colour)
+{
+	const FRvStationInfo* Info = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == Station; }) : nullptr;
+	if (!Info || Info->Load.kind < 0) return;
+	Goods = art::Goods(SpecOf(Cargo(Info->Load.kind)).look);
+	Colour = CargoColour(Cargo(Info->Load.kind));
 }
 std::vector<art::Frame> RvCorners(const Terrain& Land, const FRvMoment& Now, const Berth& Stop, const std::vector<std::vector<art::V3>>& Paths)
 {

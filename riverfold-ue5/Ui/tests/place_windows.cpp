@@ -1,5 +1,7 @@
 // Riverfold: tests of the windows for towns, buildings, districts, industries and news.
 #include "look.h"
+#include "rvui/vehicles.h"
+#include "../src/garage.h"
 #include "../src/places.h"
 #include "rvui/places.h"
 #include "rv/paper.h"
@@ -62,6 +64,11 @@ static void TestPlaces()
 		for (const Part &p : Make(w, For(Window::News)).parts) if (p.kind == Part::Kind::Table) { closed = p.total; for (const Row &r : p.rows) if (!open && r.cells[1].text == OneFor(NewsKind::TrainOld, 5) && r.act) open = *r.act->go; }
 		Check(open.has_value(), "equal news is one line");
 		if (open) for (const Part &p : Make(w, *open).parts) if (p.kind == Part::Kind::Table) { int deep = 0; for (const Row &r : p.rows) deep += r.depth; Check(p.total == closed + 5 && deep == 5, "a click shows each of them", p.total - closed); }
+		bool list = false, one = false;
+		rvui::Each(w, rvui::Kind::All, me, [&](rvui::Kind, const Unit &u) { if (!one) const_cast<Economy *>(&*w.Money())->Tell(NewsKind::TrainLost, 1, me, {}, 0, 0, u.name + " is lost.", u.name, me, int32_t(u.id)); one = true; });
+		if (one) one = false; else one = true; // Without vehicles there is nothing to open.
+		for (const Part &p : Make(w, For(Window::News)).parts) for (const Row &r : p.rows) for (const Button &b : r.buttons) if (b.act.go) { list |= b.act.go->window == Window::Fleet && b.act.go->Filter(0) == int(FleetState::Old); one |= b.act.go->window == Window::Vehicle; }
+		Check(list && one, "from the news to the vehicles that have it");
 		Ask search = For(Window::News); search.find = "is getting old";
 		for (const Part &p : Make(w, search).parts) if (p.kind == Part::Kind::Table) Check(p.total >= 5, "who searches sees each one", p.total);
 	}

@@ -14,6 +14,7 @@
 #include "rv/layers.h"
 #include "rv/survey.h"
 #include "rv/sound.h"
+#include "rvart/roadside.h"
 #include "rvui/sheet.h"
 #include "rvui/tools.h"
 #include "rvui/camera.h"
@@ -106,6 +107,7 @@ struct FRvTrainInfo
 	std::vector<rv::Order> Orders;
 };
 struct FRvStationInfo { uint32 Id = 0; uint8 Company = 0, Style = 1; ///< Style: rv::StationStyle.
+	 rv::art::StopLoad Load;                ///< The freight that its truck stops are made for, a rv::Cargo. It begins anew with each game that is opened.
 	 int32 Waiting = 0; FString Name; FVector2D Place = FVector2D::ZeroVector; };
 struct FRvInfos { TArray<FRvTrainInfo> Trains; TArray<FRvStationInfo> Stations; };
 

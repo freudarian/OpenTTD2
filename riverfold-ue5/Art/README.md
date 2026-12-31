@@ -32,7 +32,7 @@ Not tried in Unreal yet. Units are metres, axes are x, y and z up, as in the rul
 For each index from 0 to `piece::COUNT - 1`, make the mesh `SM_` + `PieceAt(i).name` from `MakePiece(i).triangles`. Each `Triangle` fits `FShape::Tri` as it is: `p` turns from x to y seen from the side of the normal, and `n` is a normal for each corner.
 
 - Vertex colour: `paint.rgb` (linear, as `MakeMesh` takes it now), and `paint.rough` in alpha. Clamp to 1.
-- UV0: `x = paint.tinted ? 1 : 0` and `y = paint.surface`. The meaning of `x` differs from `M_Model`, so this needs a material of its own, `M_Art`.
+- UV0: `x = paint.tinted ? 1 : 0` and `y = paint.surface`. The material is `M_Art`.
 - `M_Art`: colour = vertex colour, times the colour of the instance where `x` is 1. That colour is linear and comes from three floats of custom data for each instance. Metallic is 1 for `Surface::Metal`. `Surface::Lamp` is for lights at night, later. No textures and no transparency. If there is time left over, add fine grain by surface.
 - Triangles of `Surface::Leaf` are flat leaves with one side. Add them twice, the second time turned around with the same normals, and with `bLoose`, as `FShape::Crown` does.
 - `MakeMesh(..., PieceAt(i).leaves)` for the setting of the distance field.

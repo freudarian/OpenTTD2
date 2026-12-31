@@ -291,7 +291,17 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 39, so far
+## Version 40, so far
+
+**The spare shapes of the models stay out of a Windows package** (`bGenerateNaniteFallbackMeshes=False` in `DefaultEngine.ini`). Unreal keeps a simple copy of every Nanite model in the memory of the card, for computers without Nanite. Riverfold can't start there, so [Epic advises to leave them out](https://forums.unrealengine.com/t/nanite-fallback-mesh-buffers-vram-residence/2563974); somebody there won about 400 MB with it. A Mac keeps them. It works while packaging, so the editor shows no difference.
+
+- **To measure:** the memory of the card at Ultra in `dev.sh levels -RvOpen=full-2020`, beside 39. The coarser distance fields of 40 are in that number too, but the log tells them apart: `rhi.DumpResourceMemory 60` names the distance fields, while the spare shapes are the hundreds of small things that are only in its total.
+- **To look at once:** seeing through houses, trees and trains; the small pictures of models in the windows; crowns far away. Smoke, beams of light and models of add-ons are not made for Nanite and keep their own shape.
+- **If a model is missing in the package but not in the editor:** take the line out and package again. Search the log for "fallback" first.
+
+**Five rows of `dev.sh cheap` are gone** with their code: `single`, `lit`, `light`, `lighter`, `trees`. Only Low has simpler trees (`bCalm`), always all of them.
+
+## Version 39
 
 Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of bridges and tunnels are painted by the instance now. The saves stay version 13.
 
@@ -299,6 +309,9 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 | --- | --- | --- |
 | After the first line the strip below teaches a first railway | `rvui/first.h`, [first-minutes.md](first-minutes.md) | a new game in The River Bend: a bus line that earns, and then it speaks of grain |
 | Land and a coast beyond the map, also of the largest one: the drawn land is twice as wide there (`RootSide`), and coarser beyond the map | `RvWorld.cpp`, `WantsDetail`; [maps.md](maps.md), "Beyond the edge" | the largest map from far away at its edge: a coast, no straight line. Off with -RvNearLand |
+| Beyond the edge the land has ground of its own instead of a mirror of the map (0hgo8s 200f3917c). A piece of land there takes about 4 ms of a helping thread in place of 1, counted in the cloud | `MapPlan::GroundAt`, one line in `RvWorld.cpp`; [maps.md](maps.md), "Beyond the edge" | `dev.sh look 39-edge`: the woods and fields beyond the edge are not the mirror of those in the map, and no seam lies on the edge |
+| Shaping land loses no work: a guest and the window of the land work twice as fast as before, as the host always did, and a short click does something | `Terrain::Apply`, `UseTool` in `RvPlayer.cpp` | raise land from the window of the land and as a guest: does the speed feel right? Click once, very short |
+| Stops cost half as much each month, and the news warns when a works waits for something else (rules only) | [balance.md](balance.md), "Can a beginner live?" | a new game with one bus line: it keeps some money |
 | No crossing of streets holds a piece of a bridge, a building says what it needs to grow, and a row "Connects" while drawing (rules and windows only) | [maps.md](maps.md), [windows.md](windows.md) | a town at a river |
 | Deeper daylight, fresher grass, rows on fields | [look.md](look.md), "Version 37 beside the chosen pictures" | the usual pictures; the light off with -RvNoDeeperDay |
 | Bridges, tunnel mouths and platforms in the stone of their world | `InStone` in `RvHomes.cpp`, [look.md](look.md), "Bridges, tunnels and platforms of each world" | a stone bridge in the toy world has coloured blocks; off with -RvNoStoneWorlds, platforms with -RvNoVaried |
@@ -349,7 +362,7 @@ All of it uses the graphics card, and none of it the mouse, except number 5. No 
 
 1. `Scripts/dev.sh levels -RvOpen=full-2020`: about 25 minutes (a guess). Keep the text and `Saved/Shots`. It flies over the full world of 2020 (see "The late world" below), the heaviest there is. First copy `riverfold-measure/late-world/full-2020.riverfold` from the project files to `Packaged/Development/Windows/Riverfold/Saved/Tests/SaveGames`. Only version 38 or newer opens it.
 2. The freeze: on the same saved game ten roads near a town and through woods, once as usual and once with `-RvNoOnlyChanges`, both with `-RvSlow`. Copy `slow.txt` away after each, because the next start writes it again.
-3. `Scripts/dev.sh cheap ultra -RvOnly=history+rays+coarse+leaves+beside+trees`: about 12 minutes (a guess).
+3. `Scripts/dev.sh cheap ultra -RvOnly=history+rays+coarse+leaves+beside`: about 12 minutes (a guess).
 4. The line "start: world made or loaded, ..." in the log of any start with `-RvSlow`.
 5. By hand: change the quality while playing, and note how long the picture stands still. Choose Medium, start again, and see whether it is still Medium.
 6. A first start with `-RvChoose`: how long the loading picture stays. The choice waits at most 8 seconds at each level for the whole world, so 44 seconds at worst. If that is too long, make `LONGEST` in `rvui/quality.h` smaller.
@@ -454,7 +467,7 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 | **With `-RvSlow`, a pause tells what the game was doing** | `RvPause.cpp`; `-RvNoPause` leaves it out | lines "pause in frame N, after 100 ms, game: ... < ... < ..." in `Saved/slow.txt`, see below |
 | A frame never waits for the thread that reads the news | `ARvWorld::NextPage`, `NextAdvice`, `NextLine` | nothing to see |
 | Late worlds are smoother: a new road renews only what lies beside it (from the vehicles thread) | rules, `pages.h` | `slow step` with `-RvSlow` in a late world |
-| Sixteen more ways to save on the sun, its shadows and the woods, all off in play | `RvCosts.cpp` | `dev.sh cheap trees -RvOnly=...` and `dev.sh cheap sun -RvOnly=...`, about ten minutes each, see [near.md](near.md); `light`, `lighter` and `trees` need the new assets |
+| Sixteen more ways to save on the sun, its shadows and the woods, all off in play | `RvCosts.cpp` | `dev.sh cheap trees -RvOnly=...` and `dev.sh cheap sun -RvOnly=...`, about ten minutes each, see [near.md](near.md) |
 | Woods far away don't shine (from the models thread) | `M_Art`, `MakeMesh` | **needs `dev.sh assets`**; look at woods 1 to 3 km away under a low sun |
 | The woods follow the seasons (from the models thread) | [look.md](look.md) | **needs `dev.sh assets`** for all models |
 | Hedges, walls, rows of trees and rails beside roads between towns, wooden houses in the rainforest, street lamps of five eras, harbour cranes and gangways (from the models thread) | [gaps.md](gaps.md); `-RvNoVerges`, `-RvNoHuts`, `-RvNoCranes` | **needs `dev.sh assets`**: 22 new models; what to look at stands in gaps.md |
