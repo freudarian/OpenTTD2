@@ -1,6 +1,8 @@
 // Riverfold: how people and animals move. See life.h.
 #include "rvart/life.h"
 #include "rvart/build.h"
+#include "rvart/town.h"
+#include "rvart/train.h"
 #include "rvart/safe.h"
 #include <algorithm>
 
@@ -61,9 +63,9 @@ V3 CoatOf(Random &r)
 /** Hands and legs that belong to the face, after the choice of a body. */
 void Fit(Someone &p)
 {
-	constexpr int TONES[] = {0, 0, 0, 1, 1, 1, 2, 0, 0, 1};
-	p.skin = TONES[p.body - piece::BODY_GENT];
-	p.skirt = p.body == piece::BODY_LADY || p.body == piece::BODY_GRANNY || p.body == piece::BODY_GIRL;
+	constexpr int TONES[] = {0, 0, 0, 1, 1, 1, 2, 0, 0, 1}, MORE[] = {0, 2, 1, 1};
+	p.skin = p.body >= piece::BODY_SUIT_A ? MORE[p.body - piece::BODY_SUIT_A] : TONES[p.body - piece::BODY_GENT];
+	p.skirt = p.body == piece::BODY_LADY || p.body == piece::BODY_GRANNY || p.body == piece::BODY_GIRL || p.body == piece::BODY_SMART;
 	if (p.skirt) p.legs = p.skin ? Rgb(0xC68A62) : Rgb(0xE2AC86);
 }
 Someone SomeoneOf(uint64_t seed, int year, int age) ///< Age 0 for a child, 1 for a grown person, 2 for either old or grown.
@@ -87,6 +89,38 @@ Someone SomeoneOf(uint64_t seed, int year, int age) ///< Age 0 for a child, 1 fo
 	else p.hold = what < .22 ? Bag : what < .34 ? Basket : what < .42 ? Case : Nothing;
 	return p;
 }
+
+constexpr double NOON = 12;
+/** The part of the grown people in a street of offices who work there: most on their way to it and home, and few at night. */
+double Clerks(double hour) { return hour < 6 || hour >= 21 ? .15 : hour < 10 || (hour >= 16 && hour < 19) ? .85 : hour < 19 ? .65 : .3; }
+/** Clothes of the place, see Folk. The old and children keep theirs. True: somebody from an office. */
+bool Dress(Someone &p, const LifeView &v, double hour)
+{
+	using namespace piece;
+	if (v.folk == Folk::City || p.body == BODY_BOY || p.body == BODY_GIRL || p.body == BODY_ELDER || p.body == BODY_GRANNY) return false;
+	Random r = Dice(p.seed, 15);
+	const bool office = v.folk == Folk::Office, old = v.year < 1965;
+	if (r.Unit() > (office ? Clerks(hour) : .75)) return false;
+	const int pick = r.Below(4), tone = r.Below(6);
+	const bool lady = r.Chance(old ? .3 : .45), coat = v.cold && r.Chance(.4);
+	const double what = r.Unit();
+	if (office) {
+		constexpr uint32_t DARK[] = {0x2E3A52, 0x4A4E57, 0x3A3A42, 0x5A4A40, 0x6E737C, 0x9A7B54}, LIGHT[] = {0xD9C9A6, 0xB9BEC4, 0x7F8FA6, 0xE4DCC8, 0xA89474, 0x4F6078};
+		p.body = coat && lady ? BODY_COAT : old ? (lady ? BODY_LADY : BODY_GENT) : lady ? BODY_SMART : BODY_SUIT_A + pick % 2;
+		if (v.land != LifeLand::Toy) p.coat = Rgb((v.land == LifeLand::South ? LIGHT : DARK)[tone]);
+		p.legs = p.body == BODY_COAT ? Rgb(0x2F3A4E) : p.coat * .9;
+		p.hold = what < .5 ? (lady ? Bag : Case) : Nothing;
+	} else {
+		constexpr uint32_t EARTH[] = {0x7F9A5A, 0xC9A05A, 0x9A6A44, 0xD8CBB0, 0x6F88A0, 0xB5694A}, LEGS[] = {0x5A4A3A, 0x6E6250, 0x3E5170};
+		p.body = v.cold ? (coat ? BODY_COAT : BODY_WORKER) : pick < 2 ? BODY_STRAW : pick == 2 ? BODY_WORKER : BODY_LADY;
+		if (v.land != LifeLand::Toy) p.coat = Rgb(EARTH[tone]);
+		p.legs = Rgb(LEGS[tone % 3]);
+		p.hold = what < .35 ? Basket : Nothing;
+	}
+	Fit(p);
+	return office;
+}
+double HourOf(const LifeView &v, double seconds) { return v.hour && seconds >= 0 ? v.hour(seconds) : NOON; }
 
 /** As at a building site: from 1970 on in bright colours. */
 void WorkClothes(Someone &p, int year, Random &r) { p.body = year < 1965 || r.Chance(.6) ? piece::BODY_WORKER : piece::BODY_CASUAL; constexpr uint32_t OLD[] = {0x5D6F86, 0x7A6A52, 0x8A4A3A, 0x5F6B4A}; p.coat = year >= 1970 ? Rgb(r.Chance(.6) ? 0xF08A2C : 0xE6D23A) : Rgb(OLD[r.Below(4)]); p.legs = Rgb(r.Chance(.5) ? 0x3E5170 : 0x5A4A3A); Fit(p); }
@@ -196,7 +230,7 @@ Spot2 OnLine(const std::vector<Spot2> &p, const std::vector<double> &upto, doubl
 }
 
 enum class Who { One, Pair, Cyclist };
-struct Traveller { bool there; Spot2 at, next; double done; double turned = -1; }; ///< `turned`: half turns to the left since they went along the line. -1: they look where they go.
+struct Traveller { bool there; Spot2 at, next; double done; double begun = -1, turned = -1; }; ///< `begun`: LifeView::seconds at which they came out of a door. -1: they never leave the street. `turned`: half turns to the left since they went along the line. -1: they look where they go.
 /** Where number `i` of a pavement is now. */
 Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bool doors, Who who)
 {
@@ -215,12 +249,13 @@ Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bo
 		const uint64_t trip = static_cast<uint64_t>(std::floor(u));
 		auto door = [&](uint64_t n) { Random q = Dice(a.seed, i, n * 2 + 1); return a.doors[q.Below(static_cast<int>(a.doors.size()))]; };
 		const Pavement::Door p = door(trip), q = door(trip + 1);
-		if (std::abs(p.s - q.s) < 1.5 || !busy((double(trip) - start) * slot, trip)) return {};
+		const double begun = (double(trip) - start) * slot;
+		if (std::abs(p.s - q.s) < 1.5 || !busy(begun, trip)) return {};
 		const double x = lane(q.s > p.s), done = (u - double(trip)) * slot * speed;
 		way = {{p.s, p.x}, {p.s, x}, {q.s, x}, {q.s, q.x}};
 		const std::vector<double> upto = measure();
 		if (done > upto.back() - .02) return {};
-		return {true, OnLine(way, upto, std::max(done, .02)), OnLine(way, upto, std::min(done + .05, upto.back())), done};
+		return {true, OnLine(way, upto, std::max(done, .02)), OnLine(way, upto, std::min(done + .05, upto.back())), done, begun};
 	}
 	/* Up on one side and down on the other. */
 	const double whole = 2 * (a.length - 1) + lane(true) - lane(false) + lane(true) - lane(false), u = v.seconds * speed / whole + start;
@@ -233,7 +268,7 @@ Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bo
 	if (who == Who::Cyclist) return {true, turn(done), turn(done + .05), u * whole};
 	/* On foot they turn around within some steps, also where the way back lies beside the way there. */
 	const double wide = lane(true) - lane(false), first = m - .5 + wide / 2, second = first + a.length - 1 + wide;
-	return {true, turn(done), {}, u * whole, Soft((done - first) / 1.8 + .5) + Soft((done - second) / 1.8 + .5)};
+	return {true, turn(done), {}, u * whole, -1, Soft((done - first) / 1.8 + .5) + Soft((done - second) / 1.8 + .5)};
 }
 /** Upright, at a place beside a line, looking where it goes. */
 Frame FrameAt(const Pavement &a, const Traveller &w)
@@ -291,6 +326,7 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 		if (!w.there) continue;
 		const Frame f = FrameAt(a, w);
 		if (!Near(f.o, v)) continue;
+		const bool clerk = !a.work && Dress(p, v, HourOf(v, w.begun)); // Without prams, dogs and children.
 		Mood m; m.done = w.done; m.pace = 1; m.t = v.seconds + i;
 		const bool wet = v.rain > .25 && Dice(p.seed, 14).Unit() < .8;
 		if (a.work && p.hold == Pram) {
@@ -299,10 +335,10 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 			const double rise = (ahead.z - back.z) / std::max(.5, std::hypot(ahead.x - back.x, ahead.y - back.y)) * (Dot(f.x, ahead - back) > 0 ? 1 : -1);
 			Stand(out, p, f, m); Add(out, piece::BARROW, f.Moved({1.22 * p.size, 0, 1.22 * p.size * rise}).Tipped(-std::atan(rise)), Rgb(0x4E7F5A));
 		}
-		else if (kind < .10 && !slow) {
+		else if (kind < .10 && !slow && !clerk) {
 			/* With a pram. */
 			p.hold = Pram; Stand(out, p, f, m); const Frame g = f.Moved({1.02 * p.size, 0, 0}); Add(out, piece::PRAM, g, CoatOf(r));
-		} else if (kind < .24 && !slow) {
+		} else if (kind < .24 && !slow && !clerk) {
 			/* With a dog on a lead. */
 			p.hold = Dog; m.pull = true; m.umbrella = wet;
 			const V3 hand = Stand(out, p, f, m);
@@ -312,7 +348,7 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 			const V3 neck = g.At({.24 * size, 0, .50 * size}), d = neck - hand;
 			Frame l; l.o = hand; l.x = Norm(d); l.y = Norm(Cross({0, 0, 1}, l.x)); l.z = Cross(l.x, l.y);
 			Add(out, piece::DOG_LEAD, l, PLAIN, 1, {Len(d), 1, Len(d) * .25});
-		} else if (kind < .36 && wide > .9) {
+		} else if (kind < .36 && wide > .9 && !clerk) {
 			/* With a child by the hand. */
 			if (p.hold == Cane) p.hold = Nothing;
 			m.pull = true; m.umbrella = wet;
@@ -320,10 +356,11 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 			const Someone c = SomeoneOf(p.seed + 5000, v.year, 0);
 			Mood n = m; n.umbrella = false; n.pull = false; n.done = w.done * 1.0 + .3; Someone d = c; d.hold = Nothing;
 			Stand(out, d, f.Moved({.12, -.52, 0}), n);
-		} else if (kind < .50 && wide > 1.0) {
+		} else if (kind < .50 && wide > 1.0 && (!clerk || kind >= .24)) {
 			/* Two who talk. */
 			m.umbrella = wet; Stand(out, p, f, m);
-			const Someone q = SomeoneOf(p.seed + 7000, v.year, 1);
+			Someone q = SomeoneOf(p.seed + 7000, v.year, 1);
+			if (!a.work) Dress(q, v, HourOf(v, w.begun));
 			Mood n = m; n.done += .35; n.umbrella = false;
 			Stand(out, q, f.Moved({-.05, -.56, 0}), n);
 		} else { m.umbrella = wet; Stand(out, p, f, m); }
@@ -340,6 +377,7 @@ void PoseCyclists(const Pavement &a, const LifeView &v, List &out)
 		const Frame f = FrameAt(a, w);
 		if (!Near(f.o, v)) continue;
 		Someone p = SomeoneOf(a.seed * 733 + i, v.year, 1);
+		Dress(p, v, HourOf(v, w.begun));
 		if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_COAT : piece::BODY_CASUAL; p.legs = Rgb(0x3C4450); Fit(p); }
 		p.size = 1;
 		Add(out, piece::CYCLE, f, CoatOf(r));
@@ -382,7 +420,8 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 			if (!Near(stand(x, y, 0).o, v)) continue;
 			for (int j = 0; j < size; j++) {
 				const double t = turn + 2 * Pi * j / size;
-				const Someone p = SomeoneOf(a.seed * 577 + first + j, v.year, 2);
+				Someone p = SomeoneOf(a.seed * 577 + first + j, v.year, 2);
+				Dress(p, v, NOON);
 				Mood m; m.t = v.seconds + j * 3.1 + group; m.umbrella = wet;
 				m.talk = Soft(std::sin(v.seconds * .35 + 2 * Pi * j / size + group) * 2); // One after another.
 				Stand(out, p, stand(x + wide * std::cos(t), y + wide * std::sin(t), t + Pi), m);
@@ -406,6 +445,7 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 			Add(out, piece::BALL, f.Moved({0, 0, .11 + .5 * 4 * u * (1 - u) * (group % 2 ? 1 : .15)}).Tipped((on ? at : at) / .11), PLAIN);
 		} else {
 			Someone p = SomeoneOf(a.seed * 577 + first, v.year, r.Chance(.2) ? 0 : 2);
+			Dress(p, v, NOON);
 			const bool young = p.body == piece::BODY_BOY || p.body == piece::BODY_GIRL;
 			const double speed = young ? 1.9 : p.hold == Cane ? .7 : r.In(.8, 1.1);
 			const Roaming w = Roam(a.seed, first, v.seconds, a.radius, speed, young ? 3 : 12, free);
@@ -421,6 +461,7 @@ void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out)
 {
 	if (!Near(seat.o, v)) return;
 	Someone p = SomeoneOf(seed * 389 + 3, v.year, 1);
+	Dress(p, v, NOON);
 	if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_GENT : piece::BODY_CASUAL; p.legs = Rgb(0x47525C); Fit(p); }
 	p.size = 1;
 	Random r = Dice(seed, 21);
@@ -433,6 +474,177 @@ void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out)
 	const bool reads = r.Chance(.35);
 	const V3 a = doll.Reach(body, 1, reads ? 1.0 : .62), b = doll.Reach(body, -1, reads ? 1.0 : .55);
 	if (reads) Add(out, piece::NEWSPAPER, Upright(seat, Mix(a, b, .5)).Tipped(-.35));
+}
+
+/* ---- People who get on or off, or carry goods. ---- */
+
+namespace {
+double LengthOf(const std::vector<V3> &line) { double d = 0; for (size_t i = 1; i < line.size(); i++) d += Len(line[i] - line[i - 1]); return d; }
+V3 PlaceOn(const std::vector<V3> &line, double d)
+{
+	for (size_t i = 1; i < line.size(); i++) { const double l = Len(line[i] - line[i - 1]); if (d <= l) return Mix(line[i - 1], line[i], std::max(0.0, d) / std::max(1e-6, l)); d -= l; }
+	return line.back();
+}
+constexpr double PICK = 1.4; ///< Seconds in which somebody takes something up, or puts it down.
+}
+
+V3 ErrandAt(const Errand &e, double seconds) { return e.line.empty() ? V3{} : PlaceOn(e.line, (seconds - e.begun) * e.speed); }
+
+bool PoseErrand(const Errand &e, const LifeView &v, List &out)
+{
+	const double t = v.seconds - e.begun, total = LengthOf(e.line);
+	if (total < .1) return false;
+	if (t < 0) return true;
+	Someone p = SomeoneOf(e.seed, v.year, e.carry >= 0 ? 1 : 2);
+	double d = t * e.speed, way = 1; bool full = false;
+	Mood m; m.pace = 1; m.t = v.seconds + double(e.seed % 97);
+	if (e.carry >= 0) {
+		/* To and fro, with a rest at both ends. */
+		const double leg = total / e.speed, u = std::fmod(t, 2 * (leg + PICK));
+		full = u < leg; way = u < leg + PICK / 2 || u > 2 * leg + 1.5 * PICK ? 1 : -1;
+		d = u < leg ? u * e.speed : u < leg + PICK ? total : std::max(0.0, total - (u - leg - PICK) * e.speed);
+		if ((u >= leg && u < leg + PICK) || u > 2 * leg + PICK) m.pace = 0;
+		Random r = Dice(e.seed, 6);
+		WorkClothes(p, v.year, r); p.hold = full ? Pram : Nothing;
+	} else if (d >= total) return false;
+	else Dress(p, v, HourOf(v, e.begun));
+	m.done = d;
+	const V3 here = PlaceOn(e.line, d);
+	if (!Near(here, v)) return true;
+	/* They look a bit ahead, so that they turn softly at a corner. */
+	V3 ahead = PlaceOn(e.line, std::min(total, d + .35)) - PlaceOn(e.line, std::max(0.0, d - .15)); ahead.z = 0;
+	Frame f; f.o = here;
+	if (Len(ahead) > 1e-4) f.x = Norm(ahead) * way;
+	f.y = Cross(f.z, f.x);
+	m.umbrella = v.rain > .25 && e.carry < 0 && Dice(p.seed, 14).Unit() < .8;
+	Stand(out, p, f, m);
+	if (full) Add(out, e.carry, f.Moved({.44 * p.size, 0, .98 * p.size}), e.colour, .5, {.75, .42, 1.1});
+	return true;
+}
+
+int CarriedOf(Goods g)
+{
+	switch (g) {
+		case Goods::Bags: case Goods::Sacks: return piece::SACK_LOAD;
+		case Goods::Crates: case Goods::Safe: case Goods::Stack: return piece::CRATE_LOAD;
+		default: return -1;
+	}
+}
+
+namespace {
+constexpr double LANE = .55, DEEP = .45; ///< From the edge: where people walk beside a train, and how far inside it they come and go.
+V3 On(const PlatformSite &p, double s, double x) { return p.along(std::clamp(s, 0.0, p.length)).At({x, 0, .01}); }
+/** The nearest place where one can cross the middle of a platform. */
+double Gap(const PlatformSite &p, const WaitArt &room, double s)
+{
+	for (double d = 0; d < 7; d += .5) for (double k : {1.0, -1.0}) if (const double q = s + k * d; q > 6.5 && q < p.length - 6.5 && !(room.taken && room.taken(q, 0, .1))) return q;
+	return s;
+}
+}
+
+std::vector<V3> WayOffTrain(const PlatformSite &p, const WaitArt &room, double hall, double s, bool right, uint64_t seed)
+{
+	Random r = Dice(seed, 77);
+	const double half = p.width / 2, k = right ? 1 : -1, lane = k * (half - LANE + r.Around(.12));
+	enum { Hall, Up, Down, End }; ///< Down: stairs that go up against the direction of the platform.
+	double out = 1e9; int what = End;
+	auto offer = [&](double at, int kind) { if (std::abs(at - s) < std::abs(out - s)) { out = at; what = kind; } };
+	if (hall >= 0) offer(hall, Hall);
+	for (double at : p.stairs) offer(at - .5, Up);
+	for (double at : p.stairs_back) offer(at + .5, Down);
+	if (what == End) out = s < p.length / 2 ? 6.2 : p.length - 6.2;
+	if (what == Hall) out = Gap(p, room, out + r.Around(3));
+	std::vector<V3> line{On(p, s, k * (half + DEEP)), On(p, s, lane)};
+	const int steps = std::max(1, static_cast<int>(std::abs(out - s) / 6)); // It follows a bend.
+	for (int i = 1; i <= steps; i++) line.push_back(On(p, s + (out - s) * i / steps, lane));
+	if (what == Hall) line.push_back(On(p, out, -k * (half + 1)));
+	else if (what == End) line.push_back(On(p, s < p.length / 2 ? 0 : p.length, lane * .6) - V3{0, 0, PLATFORM_HEIGHT}); // Its ends slope down to the ground.
+	else {
+		const double to = out + (what == Up ? 1 : -1) * (STAIRS_LENGTH + .5), x = r.Around(.5);
+		line.push_back(On(p, out, x)); line.push_back(On(p, to, x) + V3{0, 0, BRIDGE_HEIGHT});
+	}
+	return line;
+}
+
+std::vector<V3> WayToTrain(const PlatformSite &p, double s, bool right, uint64_t seed)
+{
+	Random r = Dice(seed, 78);
+	const double half = p.width / 2, k = right ? 1 : -1, from = std::clamp(s + (r.Chance(.5) ? 1 : -1) * r.In(1.5, 6), 6.5, std::max(6.5, p.length - 6.5));
+	return {On(p, from, k * (half - 1.0)), On(p, s + r.Around(.25), k * (half - LANE)), On(p, s, k * (half + DEEP))};
+}
+
+std::vector<V3> WayOfGoods(const PlatformSite &p, const WaitArt &room, double s, bool right, uint64_t seed)
+{
+	Random r = Dice(seed, 79);
+	const double half = p.width / 2, k = right ? 1 : -1, at = Gap(p, room, s + r.Around(2.5));
+	/* On a platform with one track they stand at its back. */
+	const double back = p.left && p.right ? k * std::max(.2, half - 1.9) : -k * std::max(.2, half - 1.75);
+	return {On(p, s, k * (half - .22)), On(p, s, k * (half - LANE)), On(p, at, k * (half - LANE)), On(p, at, back)};
+}
+
+std::vector<V3> WayOffShip(const DockArt &d, const Frame &f, V3 quay, V3 ship, uint64_t seed)
+{
+	Random r = Dice(seed, 80);
+	/* The way from the land to the quay in BuildDock, which is free of goods and stores. */
+	const double strip = d.size == 3 ? -16.9 : -4.9, y = Dot(quay - f.o, f.y), way = 2.2 + r.Around(.5), land = -d.deep + 1;
+	const auto on = [&](double x, double s) { return f.At({x, s, .02}); };
+	if (strip - land < 14) return {ship, quay, on(land, y)};
+	return {ship, quay, on(strip + r.Around(.5), y), on(strip + r.Around(.5), way), on(land, way)};
+}
+std::vector<V3> WayToShip(const DockArt &d, const Frame &f, V3 quay, V3 ship, uint64_t seed)
+{
+	std::vector<V3> way = WayOffShip(d, f, quay, ship, seed);
+	std::reverse(way.begin(), way.end());
+	return way;
+}
+
+std::vector<V3> WayOffBay(const Frame &door, V3 ahead, double front, uint64_t seed)
+{
+	Random r = Dice(seed, 81);
+	const double in = .56 + r.Around(.08); // Between the bus and the benches.
+	/* Along the island to its head, and over the lane before the bays to the pavement. */
+	return {door.At({-.5, 0, .05}), door.At({in, 0, .16}), door.At({in, 0, .16}) + ahead * (front + .8), door.At({in, 0, .02}) + ahead * (front + 3), door.At({in, 0, .14}) + ahead * (front + 11)};
+}
+std::vector<V3> WayToBay(const Frame &door, V3 ahead, uint64_t seed)
+{
+	Random r = Dice(seed, 82);
+	return {door.At({1.2, 0, .16}) + ahead * (r.Chance(.5) ? r.In(1, 2.6) : -r.In(1, 2.6)), door.At({.62, 0, .16}), door.At({-.5, 0, .05})};
+}
+
+void PoseWaiters(std::span<const Placement> waiters, const LifeView &v, int whole, List &out)
+{
+	int n = 0;
+	for (const Placement &w : waiters) {
+		n++;
+		if (w.piece < 0) continue;
+		const uint64_t seed = static_cast<uint64_t>(std::llround(std::abs(w.frame.o.x) * 50)) * 31 + static_cast<uint64_t>(std::llround(std::abs(w.frame.o.y) * 50));
+		Someone p = SomeoneOf(seed, v.year, 1);
+		p.coat = w.tint;
+		Placement q = w;
+		if (v.folk != Folk::City) {
+			/* From far away they have the coats of the place too, on the simple figure that fits best. */
+			const int was = p.body;
+			Dress(p, v, NOON);
+			q.tint = p.coat;
+			if (p.body != was) q.piece = p.skirt ? piece::WAITER_B : v.folk == Folk::Office ? piece::WAITER_A : piece::WAITER_C;
+		}
+		if (!Near(w.frame.o, v)) { out.push_back(q); continue; }
+		Random r = Dice(seed, 83);
+		const double t = v.seconds + r.In(0, 90), slow = r.In(.10, .17);
+		/* Most of the time they look at the track, and now and then along it or at a neighbour. */
+		const double turn = (r.Chance(.5) ? 1 : -1) * r.In(.4, .9) * (Soft(std::sin(t * slow) * 5 - 2) - Soft(std::sin(t * slow * 1.31 + 2) * 5 - 2.5));
+		if (n % 4 == 1 && whole > 0) {
+			whole--;
+			p.size = w.scale;
+			Mood m; m.t = t; m.umbrella = v.rain > .25;
+			m.talk = m.umbrella ? 0 : .8 * Soft(std::sin(t * .21) * 4 - 2.2);
+			Stand(out, p, w.frame.Turned(turn), m);
+			continue;
+		}
+		const double lean = .022 * std::sin(t * .55);
+		q.frame = w.frame.Turned(turn).Rolled(lean).Tipped(.012 * std::sin(t * .37));
+		out.push_back(q);
+	}
 }
 
 /* ---- People who work, or who cheer. See build.h. ---- */
@@ -490,7 +702,132 @@ void PoseCrew(std::span<const Crew> crew, bool coats, uint64_t seed, const LifeV
 
 /* ---- Animals. ---- */
 
-void PoseAnimals(const Herd &h, const LifeView &v, List &out)
+namespace {
+
+constexpr double RUN = 7.5, FLIGHT = 18, LAG = .09; ///< Deer in m/s. Seconds of one flight of pigeons, and between one bird and the next.
+
+/** Where one of the pigeons is while the flock doesn't fly. */
+Frame Resting(const Herd &h, const Nerves &n, int turn, int i, double *done = nullptr, double *pause = nullptr)
+{
+	Random r = Dice(h.seed, i, 60);
+	if (turn % 2 && !n.seats.empty()) { Frame f; f.o = n.seats[i % n.seats.size()]; return f.Turned(r.In(0, 2 * Pi) + .5 * std::sin(n.now * .21 + i * 2)); }
+	const Roaming w = Roam(h.seed, i, n.clock, h.radius, .45, 2.5, [&](double x, double y) { return !h.free || h.free(h.middle.x + x, h.middle.y + y); });
+	if (done) *done = w.done;
+	if (pause) *pause = w.resting;
+	Frame f; f.o = {h.middle.x + w.x, h.middle.y + w.y, 0}; f.o.z = GroundAt(h.ground, f.o.x, f.o.y, h.middle.z);
+	return f.Turned(w.yaw);
+}
+/** Up from where they sat, two rounds close together above the roofs, and down again. */
+V3 InFlight(const Herd &h, const Nerves &n, int i, V3 from, V3 to, double q)
+{
+	Random r = Dice(h.seed, i, 61), g = Dice(h.seed, n.turn, 62);
+	const double lift = Soft(q / 3.4) * Soft((FLIGHT - q) / 3.8), way = g.In(0, 2 * Pi), turn = g.Chance(.5) ? 1 : -1, wide = g.In(14, 18), a = 4 * Pi * Soft(q / FLIGHT);
+	const double x = r.Around(3.4), y = r.Around(3.4), z = r.Around(1.3);
+	const V3 own = V3{x + .5 * std::sin(q * 1.1 + i), y + .5 * std::sin(q * 1.3 + i * 2), 0} * lift;
+	const double lx = wide * std::sin(a), ly = turn * wide * (1 - std::cos(a));
+	V3 p = Mix(from, to, Soft((q - 3) / (FLIGHT - 6))) + own + V3{lx * std::cos(way) - ly * std::sin(way), lx * std::sin(way) + ly * std::cos(way), 0};
+	p.z += (h.middle.z + (h.high > 0 ? h.high : 15) + z + 1.6 * std::sin(a * 1.5) - p.z) * lift;
+	return p;
+}
+
+/** One deer on its way from one place to another: gone, how fast (0 to 1) and which way it looks. */
+struct Fleeing { V3 at; double yaw, done, pace; };
+Fleeing Flee(const Herd &h, const Nerves &n, int i, double now, const Roaming &a, const Roaming &b)
+{
+	const V3 from = n.from + V3{a.x, a.y, 0}, to = n.to + V3{b.x, b.y, 0}, d = to - from;
+	const double total = std::max(.01, std::hypot(d.x, d.y)), q = now - n.begun - .25 - .5 * Dice(h.seed, i, 63).Unit(), whole = total / std::min(RUN, total / START) + START;
+	const Going g = GoneAt(total, RUN, q);
+	const double run = std::atan2(d.y, d.x), first = a.yaw + std::remainder(run - a.yaw, 2 * Pi) * Soft(q / .45 + .3);
+	return {Mix(from, to, g.done / total), first + std::remainder(b.yaw - first, 2 * Pi) * Soft((q - whole) / .8), g.done, g.pace};
+}
+
+} // namespace
+
+void Stir(const Herd &h, Nerves &n, std::span<const Threat> threats, std::span<const V3> seats, double now, bool calm)
+{
+	const double dt = now - n.now;
+	n.now = now;
+	if (!n.on) { n.on = true; n.clock = now; n.from = n.to = h.middle; n.begun = now - FLIGHT - Dice(h.seed, 64).In(0, 60); }
+	else if (dt < 0 || dt > 5) { n.begun = std::min(n.begun, now - FLIGHT - 20); n.from = n.to; }
+	const bool deer = h.kind == Animal::Deer, moves = now < n.begun + (deer ? n.lasts : FLIGHT + h.count * LAG);
+	if (!moves) { n.clock += std::clamp(dt, 0.0, 5.0); n.from = n.to; }
+	const V3 here = deer ? n.to : h.middle;
+	const Threat *worst = nullptr; double close = 1e9; ///< Metres from the edge of what it frightens.
+	for (const Threat &t : threats) if (const double d = std::hypot(t.at.x - here.x, t.at.y - here.y) - h.radius * (deer ? .5 : 1) - t.reach; d < close) { close = d; worst = &t; }
+	if (!deer) {
+		const bool up = n.turn % 2 != 0;
+		const double sat = now - n.begun - FLIGHT - h.count * LAG;
+		if (moves || (calm && (up || seats.empty()))) return;
+		if (!calm && !(close < 0 && !up && sat > 14) && sat < Dice(h.seed, n.turn, 65).In(up ? 18 : 40, up ? 36 : 80)) return;
+		if (!up) n.seats.assign(seats.begin(), seats.end());
+		n.turn += !up && n.seats.empty() ? 2 : 1; n.begun = now;
+		return;
+	}
+	const bool sees = worst != nullptr && close < 30;
+	if (sees) n.look = worst->at;
+	n.watch = std::clamp(n.watch + std::clamp(dt, 0.0, .1) * (sees || moves ? 2.5 : -.4), 0.0, 1.0);
+	const auto open = [&](V3 p) { return !h.free || h.free(p.x, p.y); };
+	if (moves || (close > 0 && open(here))) return;
+	/* To a place that is farther away, best among trees, over open land all the way. */
+	double best = -1e9;
+	const double turn = Dice(h.seed, 66).In(0, .4);
+	for (int k = 0; k < 16; k++) for (double far : {54.0, 40.0, 28.0}) {
+		const double a = turn + k * Pi / 8; const V3 way{std::cos(a), std::sin(a), 0}, side{-way.y, way.x, 0}, p = here + way * far;
+		bool fits = true;
+		for (double s = 4; s <= far && fits; s += 4) for (double w : {-.5, 0.0, .5}) fits = fits && open(here + way * s + side * (w * h.radius));
+		for (int j = 0; j < 8 && fits; j++) fits = open(p + V3{std::cos(j * Pi / 4), std::sin(j * Pi / 4), 0} * (h.radius * .7));
+		if (!fits) continue;
+		double room = 200;
+		for (const Threat &t : threats) room = std::min(room, std::hypot(t.at.x - p.x, t.at.y - p.y) - t.reach);
+		const double worth = std::min(room, 60.0) / 40 + (h.cover ? h.cover(p.x, p.y) : 0) + (worst ? .8 * Dot(Norm(V3{here.x - worst->at.x, here.y - worst->at.y, 0}), way) : 0);
+		if (room > 0 && worth > best) { best = worth; n.to = p; }
+	}
+	if (best < -1e8) return;
+	n.from = here; n.begun = now; n.lasts = (Len(n.to - n.from) + 2 * h.radius) / RUN + START + 1.8;
+}
+
+bool ToEdge(Herd &h, V3 low, double size)
+{
+	if (!h.cover) return false;
+	Random r = Dice(h.seed, 67);
+	double best = .15; V3 at;
+	for (int k = 0; k < 40; k++) {
+		const double x = r.In(.16, .84), y = r.In(.16, .84);
+		const V3 p = low + V3{x * size, y * size, 0};
+		double near = 0; bool open = !h.free || h.free(p.x, p.y);
+		for (int j = 0; j < 8 && open; j++) { const V3 d{std::cos(j * Pi / 4), std::sin(j * Pi / 4), 0}, q = p + d * 22, e = p + d * h.radius; near = std::max(near, h.cover(q.x, q.y)); open = !h.free || h.free(e.x, e.y); }
+		if (const double worth = near - 1.4 * h.cover(p.x, p.y); open && worth > best) { best = worth; at = p; }
+	}
+	if (best <= .15) return false;
+	h.middle.x = at.x; h.middle.y = at.y;
+	return true;
+}
+
+void PoseFollowers(const Wake &w, const LifeView &v, List &out)
+{
+	const double t = v.seconds, sails = Soft(w.speed / 7), side = w.length * .5;
+	for (int i = 0; i < w.count; i++) {
+		Random r = Dice(w.seed, i, 70);
+		const double a = r.In(0, 2 * Pi), b = r.In(0, 2 * Pi), back = r.In(3, 17), wide = r.In(4, 9), up = r.In(3, 8), slow = r.In(.8, 1.2), ring = r.In(9, 16) + side * .4;
+		/* Seen from the ship, which moves on while they do. */
+		auto way = [&](double q) {
+			const V3 behind{-side - back - 3 * std::sin(q * .37 * slow + b), wide * std::sin(q * .29 * slow + a), w.height + up + 1.8 * std::sin(q * .53 * slow + b)};
+			const double p = a + q * 6.5 / ring * (i % 3 ? 1 : -1); const V3 round{ring * std::cos(p), ring * .8 * std::sin(p), w.height + 5 + up * .8 + 1.5 * std::sin(p * 1.7 + b)};
+			V3 at = w.ship.o; const V3 d = Mix(round, behind, sails);
+			at = at + V3{w.ship.x.x, w.ship.x.y, 0} * (d.x + w.speed * (q - t)) + V3{w.ship.y.x, w.ship.y.y, 0} * d.y; at.z += d.z;
+			return at;
+		};
+		const V3 p = way(t); const double far = Len(p - v.eye);
+		if (far >= v.far) continue;
+		const double size = w.size * w.show * Soft((v.far - far) / (.12 * v.far));
+		if (size < .02) continue;
+		const Frame f = Flying(way(t - .15), p, way(t + .15));
+		const double works = Soft(.35 + 1.4 * std::sin(t * .7 + a)), angle = .14 + works * .5 * std::sin(t * 10.5 + a);
+		Add(out, piece::SEAGULL, f, PLAIN, size); Wings(out, piece::SEAGULL_WING_L, f, .03, angle, PLAIN, size);
+	}
+}
+
+void PoseAnimals(const Herd &h, const LifeView &v, List &out, const Nerves *n)
 {
 	auto free = [&](double x, double y) { return !h.free || h.free(h.middle.x + x, h.middle.y + y); };
 	auto stand = [&](double x, double y, double yaw) { Frame f; f.o = {h.middle.x + x, h.middle.y + y, 0}; f.o.z = GroundAt(h.ground, f.o.x, f.o.y, h.middle.z); return f.Turned(yaw); };
@@ -500,22 +837,55 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out)
 		Random r = Dice(h.seed, i, 50);
 		const uint64_t own = h.seed * 131 + i;
 		const double shift = r.In(0, 100);
+		const size_t first = out.size();
 		switch (h.kind) {
-			case Animal::Deer: case Animal::Camels: {
-				const bool camel = h.kind == Animal::Camels, stag = !camel && i == 0, young = i > 1 && r.Chance(.3);
-				const double size = (young ? .62 : stag ? 1.08 : r.In(.92, 1.0)), leg = (camel ? 1.05 : .60) * size;
-				const Roaming w = Roam(h.seed, i, t, h.radius, camel ? .8 : .9, 28, free);
+			case Animal::Deer: {
+				const bool stag = i == 0, young = h.young && i > 1 && r.Chance(.35);
+				const double size = young ? .62 : stag ? 1.08 : r.In(.92, 1.0), leg = .60 * size;
+				/* While they run, each goes from its place in the old herd to its place in the new one. */
+				const bool runs = n != nullptr && n->now < n->begun + n->lasts;
+				auto roam = [&](V3 middle) { return Roam(h.seed, i, n ? n->clock : t, h.radius, .9, 28, [&](double x, double y) { return !h.free || h.free(middle.x + x, middle.y + y); }); };
+				Roaming w = roam(n ? n->to : h.middle);
+				double flight = 0;
+				Frame f;
+				if (runs) {
+					const Roaming a = roam(n->from); const Fleeing g = Flee(h, *n, i, n->now, a, w);
+					f.o = g.at; f = f.Turned(g.yaw); flight = g.pace; w = a; w.done += g.done; w.pace *= 1 - Soft((n->now - n->begun) / .2);
+				} else { f.o = (n ? n->to : h.middle) + V3{w.x, w.y, 0}; f = f.Turned(w.yaw); }
+				f.o.z = GroundAt(h.ground, f.o.x, f.o.y, h.middle.z);
+				if (!Near(f.o, v)) break;
+				const V3 tint = toy ? Toy(own) : h.land == LifeLand::North ? Rgb(0x91826F) : h.land == LifeLand::South ? Mix(Rgb(0xCBA56E), Rgb(0xB68D5A), r.Unit()) : Mix(Rgb(0xA8794F), Rgb(0x8C623E), r.Unit());
+				const double watch = n ? n->watch : 0, graze = w.resting > 0 && !runs ? (1 - watch) * Soft(w.resting / 1.5) * Soft((1 - w.rest) * 8) * Soft(1.6 + 2.4 * std::sin(t * .45 + shift)) : 0;
+				/* In long jumps when they flee: both forelegs together, and then both hind legs. */
+				const double phase = 2 * Pi * w.done / (leg * (1.7 + 2.6 * flight)), jump = flight * std::sin(phase);
+				const Frame b = f.Moved({0, 0, leg + size * (.16 * flight * (.5 + .5 * std::cos(phase)) - .03 * graze)}).Tipped(-.10 * jump + .05 * graze);
+				Add(out, piece::DEER, b, tint, size);
+				/* They graze, look up now and then, and look at what comes. */
+				double turn = .30 * std::sin(t * .31 + shift) * (1 - graze) * (1 - flight);
+				if (watch > 0 && !runs) { const V3 d = n->look - f.o; turn += (std::clamp(std::remainder(std::atan2(d.y, d.x) - w.yaw, 2 * Pi), -1.1, 1.1) - turn) * watch; }
+				const Frame neck = b.Moved(V3{.40, 0, .155} * size).Turned(turn * .5).Tipped(2.25 * graze + .55 * flight - .10 * watch * (1 - flight) + .05 * w.pace * std::sin(phase * 2));
+				Add(out, piece::DEER_NECK, neck, tint, size);
+				Frame head = b.Turned(turn).Tipped((1.05 + .06 * std::sin(t * 4 + shift)) * graze + .10 * jump); head.o = neck.At(DEER_NAPE * size);
+				Add(out, stag ? piece::STAG_HEAD : piece::DEER_HEAD, head, tint, young ? size * 1.15 : size);
+				const double hip = leg + .05 * size + .16 * size * flight * (.5 + .5 * std::cos(phase));
+				if (flight > .05) for (int k = 0; k < 4; k++) { const bool front = k < 2; const double swing = -(front ? 1.0 : -1.0) * .85 * flight * std::sin(phase + (front ? 0 : .7) + k % 2 * .25); Add(out, piece::HOOF_LEG, f.Moved({(front ? .32 : -.40) * size, (k % 2 ? -.105 : .105) * size, hip}).Tipped(swing), tint, 1, {.72 * size, .72 * size, leg + .05 * size}); }
+				else Legs(out, piece::HOOF_LEG, f, leg + .05 * size, .32 * size, -.40 * size, .105 * size, .72 * size, phase, .42 * w.pace, tint);
+				break;
+			}
+			case Animal::Camels: {
+				const bool young = i > 1 && r.Chance(.3);
+				const double size = young ? .62 : r.In(.92, 1.0), leg = 1.05 * size;
+				const Roaming w = Roam(h.seed, i, t, h.radius, .8, 28, free);
 				const Frame f = stand(w.x, w.y, w.yaw);
 				if (!Near(f.o, v)) break;
-				const V3 tint = toy ? Toy(own) : camel ? Rgb(i % 2 ? 0xC79A62 : 0xB98550) : h.land == LifeLand::North ? Rgb(0x8D7B6A) : Mix(Rgb(0xA9693A), Rgb(0x8C5630), r.Unit());
+				const V3 tint = toy ? Toy(own) : Rgb(i % 2 ? 0xC79A62 : 0xB98550);
 				const double phase = 2 * Pi * w.done / (leg * 1.7);
 				const Frame b = f.Moved({0, 0, leg});
-				Add(out, camel ? piece::CAMEL : piece::DEER, b, tint, size);
-				/* They graze, and look up now and then. */
+				Add(out, piece::CAMEL, b, tint, size);
+				/* They look for food, and look up now and then. */
 				const double graze = w.resting > 0 ? Soft(w.resting / 1.5) * Soft((1 - w.rest) * 8) * Soft(1.6 + 2.4 * std::sin(t * .45 + shift)) : 0;
-				const double down = camel ? .55 * graze : 1.75 * graze;
-				Add(out, camel ? piece::CAMEL_HEAD : stag ? piece::STAG_HEAD : piece::DEER_HEAD, b.Moved(camel ? V3{.78 * size, 0, .30 * size} : V3{.42 * size, 0, .20 * size}).Turned(.25 * std::sin(t * .31 + shift) * (1 - graze)).Tipped(down + .05 * w.pace * std::sin(phase * 2) + .04 * graze * std::sin(t * 4)), tint, size);
-				Legs(out, piece::HOOF_LEG, f, leg + .05 * size, (camel ? .62 : .34) * size, (camel ? -.66 : -.40) * size, (camel ? .20 : .11) * size, size * (camel ? 1.45 : .72), phase, .42 * w.pace, tint);
+				Add(out, piece::CAMEL_HEAD, b.Moved(V3{.78 * size, 0, .30 * size}).Turned(.25 * std::sin(t * .31 + shift) * (1 - graze)).Tipped(.55 * graze + .05 * w.pace * std::sin(phase * 2) + .04 * graze * std::sin(t * 4)), tint, size);
+				Legs(out, piece::HOOF_LEG, f, leg + .05 * size, .62 * size, -.66 * size, .20 * size, size * 1.45, phase, .42 * w.pace, tint);
 				break;
 			}
 			case Animal::Fox: {
@@ -557,6 +927,23 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out)
 				break;
 			}
 			case Animal::Pigeons: {
+				const V3 tint = toy ? Toy(own) : Mix(Rgb(0x7E8894), Rgb(0xC9CBCE), r.Unit() * r.Unit());
+				if (n) {
+					const double q = n->now - n->begun - i * LAG;
+					double done = 0, rests = 0;
+					const Frame to = Resting(h, *n, n->turn, i, &done, &rests);
+					if (q >= FLIGHT) { if (Near(to.o, v)) Add(out, piece::PIGEON, to.Tipped(rests > 0 ? .75 * Soft(std::sin(t * 5 + shift) * 1.6 - .3) : 0).Moved({.012 * std::sin(done * 40), 0, 0}), tint); break; }
+					const Frame from = Resting(h, *n, n->turn % 2 ? n->turn - 1 : !n->seats.empty() ? n->turn - 1 : n->turn, i);
+					if (q <= 0) { if (Near(from.o, v)) Add(out, piece::PIGEON, from, tint); break; }
+					auto way = [&](double s) { return InFlight(h, *n, i, from.o, to.o, std::clamp(s, 0.0, FLIGHT)); };
+					const V3 p = way(q);
+					if (!Near(p, v)) break;
+					const Frame f = Flying(way(q - .12), p, way(q + .12)).Moved({0, 0, .10});
+					/* They beat their wings, glide in the bends, and brake before they land. */
+					const double works = std::max({Soft((5 - q) / 2), Soft((q - FLIGHT + 4) / 2), Soft(.4 + 1.6 * std::sin(q * 1.4))});
+					Add(out, piece::BIRD, f, tint, .80); Wings(out, piece::BIRD_WING_L, f, .02, .28 + works * (.10 + .70 * std::sin(t * 25 + shift)), tint, .80);
+					break;
+				}
 				/* On foot, and now and then they all fly a round. */
 				constexpr double AIR = 8, ROUND = 64;
 				Random g = Dice(h.seed, 99);
@@ -564,7 +951,6 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out)
 				const Roaming w = Roam(h.seed, i, walk, h.radius, .45, 2.5, free);
 				Frame f = stand(w.x, w.y, w.yaw);
 				if (!Near(f.o, v)) break;
-				const V3 tint = toy ? Toy(own) : Mix(Rgb(0x7E8894), Rgb(0xB9BCC0), r.Unit() * r.Unit());
 				if (q < AIR) {
 					auto way = [&](double s) { const double e = Soft(s / AIR), a = 2 * Pi * e; return f.o + V3{7 * std::sin(a), 6 * (1 - std::cos(a)), 5.5 * std::pow(std::max(0.0, std::sin(Pi * std::clamp(s / AIR, 0.0, 1.0))), .8) * r.In(1, 1)}; };
 					Frame b = Flying(way(std::max(0.0, q - .1)), way(q), way(std::min(AIR, q + .1)));
@@ -589,7 +975,7 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out)
 			case Animal::Ducks: case Animal::Swans: {
 				const bool swan = h.kind == Animal::Swans;
 				/* Small ones swim behind the first. */
-				const bool small = i > 0 && i % 6 > 1 && !(swan && h.count < 4);
+				const bool small = h.young && i > 0 && i % 6 > 1 && !(swan && h.count < 4);
 				const int lead = small ? i - i % 6 : i;
 				const Roaming w = Roam(h.seed, lead, t - (small ? (i % 6 - 1) * (swan ? 2.0 : 1.3) : 0), h.radius, swan ? .45 : .35, 7, free);
 				Frame f; f.o = {h.middle.x + w.x, h.middle.y + w.y, h.middle.z}; f = f.Turned(w.yaw + (small ? .2 * std::sin(t * 1.1 + i) : 0));
@@ -609,7 +995,10 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out)
 				auto way = [&](double q) {
 					if (goose) { const double p = w1 * q, d = wide * .9 + side * 1.5; const double at = p - std::abs(side) * 1.6 / wide; return h.middle + V3{d * std::cos(at), d * std::sin(at), high + .5 * std::sin(q * .5 + i)}; }
 					const double p = w1 * q * (i % 3 ? 1 : -1) + a, d = wide * (.55 + .22 * std::sin(p * .37 + a) + .18 * std::sin(p * 1.7 + a * 2));
-					return h.middle + V3{d * std::cos(p), d * std::sin(p), high * (.75 + .35 * std::sin(p * .61 + a) + (swift ? .25 * std::sin(p * 2.3 + a) : .08 * std::sin(p * 2.3)))};
+					/* Gulls come down to the water now and then, where there is water at that moment. */
+					double low = 0;
+					if (gull && h.free) { constexpr double EACH = 23; const double u = q / EACH + a * 3.7, k = std::floor(u), at = (k + .5 - a * 3.7) * EACH, p2 = w1 * at * (i % 3 ? 1 : -1) + a, d2 = wide * (.55 + .22 * std::sin(p2 * .37 + a) + .18 * std::sin(p2 * 1.7 + a * 2)); if (h.free(h.middle.x + d2 * std::cos(p2), h.middle.y + d2 * std::sin(p2))) low = Soft(1 - std::abs(q - at) / 3.6); }
+					return h.middle + V3{d * std::cos(p), d * std::sin(p), (1 - .95 * low) * high * (.75 + .35 * std::sin(p * .61 + a) + (swift ? .25 * std::sin(p * 2.3 + a) : .08 * std::sin(p * 2.3)))};
 				};
 				const V3 p = way(t);
 				if (!Near(p, v)) break;
@@ -625,6 +1014,13 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out)
 				break;
 			}
 		}
+		if (out.size() == first) continue;
+		/* Larger than life, and at the edge of what is shown they grow out of nothing. */
+		V3 foot = out[first].frame.o;
+		const double size = h.size * h.show * Soft((v.far - Len(foot - v.eye)) / (.12 * v.far));
+		if (h.kind <= Animal::Dog) foot.z = GroundAt(h.ground, foot.x, foot.y, h.middle.z);
+		if (size < .02) { out.resize(first); continue; }
+		if (size != 1) for (size_t k = first; k < out.size(); k++) { out[k].frame.o = foot + (out[k].frame.o - foot) * size; out[k].scale *= size; }
 	}
 }
 
@@ -636,7 +1032,7 @@ std::vector<Herd> AnimalsIn(int x, int y, const LifeSpot &s)
 	const uint64_t seed = r.Bits() >> 20;
 	const int few = r.Below(3);
 	auto add = [&](Animal kind, double radius, int count, bool second = false) { Herd h; h.kind = kind; h.middle = {(x + (second ? other_x : at_x)) * LIFE_CELL, (y + (second ? other_y : at_y)) * LIFE_CELL, 0}; h.radius = radius; h.count = count; h.seed = seed + second; h.land = s.land; out.push_back(h); };
-	const bool south = s.land == LifeLand::South, north = s.land == LifeLand::North;
+	const bool south = s.land == LifeLand::South, north = s.land == LifeLand::North, always = south || s.land == LifeLand::Toy, warm = always || (s.month >= 4 && s.month <= 9), travels = always || s.month == 3 || s.month == 10 || s.month == 11;
 	if (s.water > .5) {
 		if (pick < .35) add(Animal::Gulls, 34, 4 + few * 2);
 	} else if (s.water > .04) {
@@ -647,14 +1043,15 @@ std::vector<Herd> AnimalsIn(int x, int y, const LifeSpot &s)
 		if (pick < .14) add(Animal::Camels, 22, 3 + few); else if (pick < .20) add(Animal::Fox, 24, 1);
 	} else if (s.trees > .05) {
 		/* The edge of a wood is where they come out. */
-		if (pick < (s.trees < .6 ? .30 : .12)) add(Animal::Deer, 18, 3 + few); else if (pick < .40) add(Animal::Fox, 26, 1); else if (pick < .58) add(Animal::Rabbits, 9, 3 + few);
+		if (pick < (s.trees < .6 ? .30 : .12)) add(Animal::Deer, 11, 4 + few); else if (pick < .40) add(Animal::Fox, 26, 1); else if (pick < .58) add(Animal::Rabbits, 9, 3 + few);
 	} else if (pick < .16) add(Animal::Rabbits, 10, 3 + few);
+	for (Herd &h : out) h.young = always || (s.month >= 5 && s.month <= 9);
 	if (s.night || s.water > .5) return out;
 	if (south && s.trees > .3) { if (extra < .35) add(Animal::Parrots, 22, 4 + few, true); }
 	else if (extra < .14) add(Animal::Crows, 26, 3 + few, true);
-	else if (extra < .26 && !north) add(Animal::Swallows, 24, 5 + few * 2, true);
-	else if (extra < .36 && s.houses < .3 && s.dry < .3 && !north) add(Animal::Butterflies, 8, 5 + few, true);
-	else if (extra < .37) add(Animal::Geese, 90, 9 + few * 2, true);
+	else if (extra < .26 && !north && warm) add(Animal::Swallows, 24, 5 + few * 2, true);
+	else if (extra < .36 && s.houses < .3 && s.dry < .3 && !north && warm) add(Animal::Butterflies, 8, 5 + few, true);
+	else if (extra > .97 && travels) add(Animal::Geese, 90, 9 + few * 2, true);
 	return out;
 }
 
@@ -666,12 +1063,12 @@ std::vector<Placement> SampleLife(int which, double seconds, Shape &body)
 	LifeView v; v.seconds = seconds; v.far = 1000;
 	if (which == 0) {
 		flat(-30, 30, -20, 20, 0, pave);
-		int n = 0;
-		for (int b = piece::BODY_GENT; b <= piece::BODY_GIRL; b++, n++) for (int row = 0; row < 2; row++) {
+		for (int n = 0; n < 14; n++) for (int row = 0; row < 2; row++) {
+			const int b = n < 10 ? piece::BODY_GENT + n : piece::BODY_SUIT_A + n - 10;
 			Someone p = SomeoneOf(60 + n + row * 20, 1950, 1); p.body = b; p.legs = Rgb(0x3C4450); Fit(p);
-			if (b >= piece::BODY_BOY) p.size = .68; else p.size = 1;
-			constexpr Hold THINGS[] = {Case, Bag, Cane, Basket, Nothing, Bag, Nothing, Nothing, Balloon, Nothing}; p.hold = THINGS[n];
-			Frame f; f.o = {row * 2.2, (4.5 - n) * 1.05, 0}; f = f.Turned(Pi + .35);
+			if (b == piece::BODY_BOY || b == piece::BODY_GIRL) p.size = .68; else p.size = 1;
+			constexpr Hold THINGS[] = {Case, Bag, Cane, Basket, Nothing, Bag, Nothing, Nothing, Balloon, Nothing, Case, Nothing, Bag, Basket}; p.hold = THINGS[n];
+			Frame f; f.o = {row * 2.2, (6.5 - n) * 1.05, 0}; f = f.Turned(Pi + .35);
 			Mood m; m.t = n; m.pace = row ? 1 : 0; m.done = n * .33; m.umbrella = row == 1 && (n == 1 || n == 7);
 			Stand(out, p, f, m);
 		}
@@ -686,6 +1083,24 @@ std::vector<Placement> SampleLife(int which, double seconds, Shape &body)
 			if (which == 5) { p.from = -1; p.to = 1; PoseCyclists(p, v, out); } else { p.seed += 3; PoseWalkers(p, v, out); }
 		}
 		if (which == 1) for (int i = 0; i < 5; i++) { Frame f; f.o = {-26.0 + i * 13, 5.0, .14}; Add(out, piece::STREET_LAMP, f); }
+	} else if (which >= 7) {
+		/* The same street three times, with other houses and the people who belong there. */
+		v.folk = which == 7 ? Folk::Office : which == 8 ? Folk::City : Folk::Country; v.year = 1995; v.hour = [](double) { return 9.0; };
+		flat(-60, 60, -30, 60, -.02, which == 9 ? grass : pave); flat(-60, 60, -4, 4, .0, road);
+		for (double k : {-1.0, 1.0}) { flat(-60, 60, k > 0 ? 4 : -7, k > 0 ? 7 : -4, .14, pave); body.Box({-60, k > 0 ? 3.85 : -4, -.1}, {60, k > 0 ? 4 : -3.85, .139}, kerb, .01); }
+		struct House { Town kind; double width, depth, front; int floors; };
+		const House rows[3][6] = {{{Town::Offices, 18, 14, 0, 6}, {Town::GlassTower, 22, 22, 0, 14}, {Town::Offices, 18, 14, 0, 7}, {Town::Offices, 18, 14, 0, 5}, {Town::GlassTower, 22, 22, 0, 11}, {Town::Offices, 18, 14, 0, 6}}, {{Town::TownFlats, 16, 12, 0, 4}, {Town::Shop, 11, 11, 0, 2}, {Town::Merchant, 9, 11, 0, 3}, {Town::TownFlats, 16, 12, 0, 4}, {Town::Shop, 11, 11, 0, 3}, {Town::ModernFlats, 20, 12, 0, 5}}, {{Town::Farmhouse, 14, 10, 4, 2}, {Town::Cottage, 9, 8, 3, 1}, {Town::Shop, 11, 11, 0, 2}, {Town::GableHouse, 9, 9, 3, 2}, {Town::Cottage, 10, 8, 3, 1}, {Town::WingHouse, 12, 10, 4, 2}}};
+		double x = -52;
+		for (int i = 0; i < 6; i++) {
+			const House &h = rows[which - 7][i];
+			TownArt a; a.kind = h.kind; a.seed = 40 + i * 7; a.width = h.width; a.depth = h.depth; a.floors = h.floors; a.front = h.front; a.year = h.kind == Town::GlassTower ? 1985 : 1925; a.varied = a.dressed = a.tones = a.yard = true;
+			a.frame.o = {x + h.width / 2, 7 + h.front + h.depth / 2, .14}; a.frame = a.frame.Turned(-Pi / 2);
+			for (const Placement &q : BuildTown(a).still) out.push_back(q);
+			x += h.width + (which == 9 ? 6 : .1);
+		}
+		Pavement p; p.length = 100; p.people = which == 9 ? 14 : 20; p.from = .9; p.to = 2.6;
+		for (double k : {-1.0, 1.0}) { p.seed = 23 + int(k); p.along = [k](double s) { Frame f; f.o = {(s - 50) * -k, k * 4, .14}; f.x = {0, k, 0}; f.y = Cross({0, 0, 1}, f.x); return f; }; PoseWalkers(p, v, out); }
+		for (int i = 0; i < 6; i++) { Frame f; f.o = {-40.0 + i * 16, 4.5, .14}; Add(out, piece::STREET_LAMP, f); }
 	} else if (which == 2) {
 		flat(-30, 30, -30, 30, -.02, grass); flat(-13, 13, -13, 13, .0, pave);
 		Gathering g; g.radius = 10; g.people = 22; g.seed = 5; g.free = [](double x, double y) { return std::hypot(x, y) > 3; };
@@ -697,6 +1112,36 @@ std::vector<Placement> SampleLife(int which, double seconds, Shape &body)
 		flat(-60, 60, -60, 60, 0, grass);
 		struct Row { Animal kind; double x, y, r; int n; };
 		for (const Row &q : {Row{Animal::Deer, -5, 4, 5, 5}, {Animal::Fox, 5, 1.5, 1.5, 1}, {Animal::Rabbits, 1, -3, 1.8, 5}, {Animal::Camels, 7, 9, 4, 3}, {Animal::Cat, 4, -3.5, 1, 2}, {Animal::Dog, -4, -3, 1.6, 3}, {Animal::Butterflies, 0, -5, 2, 6}}) { Herd h; h.kind = q.kind; h.middle = {q.x, q.y, 0}; h.radius = q.r; h.count = q.n; h.seed = 8; PoseAnimals(h, v, out); }
+	} else if (which == 6) {
+		/* A coach and a van at a platform with a building behind it. People come out and get on, and goods go to and fro. */
+		constexpr double RADIUS = 300, LENGTH = 110;
+		const double edge = EdgeDistance(RADIUS);
+		PlatformSite side; side.length = LENGTH; side.width = 4; side.canopy = .1; side.seed = 3;
+		side.along = [edge](double s) { const double a = (s - LENGTH / 2) / RADIUS, x = RADIUS - edge - 2; Frame f; f.o = {x * std::cos(a) - RADIUS, x * std::sin(a) + LENGTH / 2, .30 + PLATFORM_HEIGHT}; return f.Turned(a); };
+		for (const Placement &q : BuildPlatform(side)) out.push_back(q);
+		body = PlatformBody(side);
+		flat(-60, 60, -20, 130, -.02, grass);
+		const WaitArt room = WaitOn(side);
+		const Waiting there[] = {{Goods::People, PLAIN, 6}, {Goods::Crates, Rgb(0xD9B27C), 4}, {Goods::Sacks, Rgb(0xE6D9B8), 3}};
+		List waiting;
+		for (const Placement &q : BuildWaiting(room, there)) (q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D ? waiting : out).push_back(q);
+		PoseWaiters(waiting, v, 12, out);
+		const Car cars[] = {Car::Van, Car::Coach, Car::Coach, Car::Marigold};
+		double s = 30;
+		for (const Car c : cars) {
+			const CarSize z = SizeOf(c); const double mid = s + z.length / 2; s += z.length;
+			auto rail = [&](double q) { Frame f = side.along(q); f = f.Moved({2 + edge, 0, -PLATFORM_HEIGHT}); Frame g; g.o = f.o; g.x = f.y; g.y = f.x * -1; return g; };
+			CarArt car; car.car = c; car.fill = 1; PoseCar(car, rail(mid + z.pivot), rail(mid - z.pivot), 0, out);
+			if (c == Car::Marigold) continue;
+			PoseCarDoors(car, BodyOf(car, rail(mid + z.pivot), rail(mid - z.pivot)), true, 1, out);
+			for (int i = 0; i < (c == Car::Van ? 2 : 12); i++) {
+				Errand e; e.seed = uint64_t(mid * 10) + i * 7; e.begun = i * .7;
+				const double door = c == Car::Van ? mid : mid + DoorsOf(c)[i % 2].x;
+				if (c == Car::Van) { e.line = WayOfGoods(side, room, door, true, e.seed); e.carry = i ? piece::SACK_LOAD : piece::CRATE_LOAD; e.colour = i ? Rgb(0xE6D9B8) : Rgb(0xD9B27C); }
+				else e.line = i % 3 == 2 ? WayToTrain(side, door, true, e.seed) : WayOffTrain(side, room, LENGTH / 2, door, true, e.seed);
+				PoseErrand(e, v, out);
+			}
+		}
 	} else {
 		flat(-60, 60, -60, 60, 0, Made(Surface::Glass, 0x3F7F8C, .12));
 		struct Row { Animal kind; double x, y, z, r; int n; };

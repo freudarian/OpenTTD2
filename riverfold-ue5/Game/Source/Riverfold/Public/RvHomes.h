@@ -27,6 +27,7 @@ struct FRvMover { uint32 Site; rv::art::Mover Mover; };
 /** People at work in an industry: they come out by day while it is awake. */
 struct FRvHands { uint32 Site = 0; /* 0: not of an industry. */ uint32 Station = 0; ///< They work while somebody or something waits there. 0: always.
 	 std::vector<rv::art::Pavement> Walks; std::vector<rv::art::Crew> Crew; };
+constexpr uint32 RV_HEARTH = 0xFFFFFFFF; ///< FRvSmoke::Site of the chimney of a home, which smokes when it is cold.
 struct FRvSmoke { uint32 Site; /* 0: not of an industry. */ rv::art::Mark Mark; };
 
 /** Everything that stands in one square of the map. */
@@ -99,6 +100,10 @@ rv::art::LandmarkArt RvLandmarkOf(const rv::MapPlan& Map, const rv::Landmark& Ma
 double RvLandmarkSize(const rv::Landmark& Mark);
 /** Makes parts larger or smaller, with this place where it is. */
 void RvResize(std::span<rv::art::Placement> Parts, const rv::art::V3& About, double Size);
+/** A bay beside the lane, with `along`, its sizes and its seed. */
+bool RvLayOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::LayArt& Out);
+/** Where people wait and get on: at a stop, and at a bay beside the lane. False for a yard with bays. */
+bool RvKerbOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
 /** A stop at the kerb as the models want it. False: its road is gone. */
 bool StopArtOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
 /** What the truck stops of a station are made for: the freight that comes in most, see FRvStationInfo::Load. Without any they stay as they are. */

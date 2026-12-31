@@ -50,6 +50,7 @@ struct Player {
 		return "no button " + text;
 	}
 };
+static std::unique_ptr<World> Small() { MapChoices c; c.seed = 5; c.width = c.depth = 4; NewGame g; g.map = MapPlan::Make(c, Threads); return std::make_unique<World>(g, Threads); }
 static Given Text(const std::string &t) { Given g; g.text = t; return g; }
 
 static void TestPlay()
@@ -175,8 +176,100 @@ static void TestPlay()
 	Check(a.t.Is() == Together::Role::Alone && !bob->told.empty(), bob->told.empty() ? "" : bob->told.back());
 	bob->See(Window::Play, true, "play-ended");
 	Check(!bob->t.Do({0, EconomyCommand{Borrow{}}}).result.ok, "nothing more can be done there");
+	/* The game opens again, and Bob comes back into it. His world stays until then. */
+	Check(bob->Press(Window::Play, "Come back").empty() && bob->t.Now() && bob->t.Status() == "The connection is broken. Coming back by itself.", "Bob tries again: " + bob->t.Status());
+	for (int i = 0; i < 100; i++) frame();
+	Check(bob->t.Now() && !bob->t.Do({0, EconomyCommand{Borrow{}}}).result.ok, "and still sees the world");
+	const int worlds = bob->fresh;
+	Check(a.Press(Window::Play, "Open").empty(), "Anna opens it again");
+	Until([&] { frame(0.02); return !bob->t.Ended() && bob->t.Status().empty(); }, 60);
+	Check(bob->fresh == worlds && !bob->t.Ended() && bob->t.Company() == his, "and Bob is there by himself, in his company, without loading the world again", bob->fresh);
+	bob->told.clear();
+	a.Press(Window::Play, "Close for others");
+	Until([&] { frame(); return !bob->told.empty(); });
 	const std::string alone = bob->Press(Window::Play, "Go on alone");
 	Check(alone.empty() && bob->t.Is() == Together::Role::Alone && bob->t.Company() == his && bob->t.Do({0, EconomyCommand{Borrow{}}}).result.ok, "but Bob can go on alone " + alone);
+
+	/* Anna stops for good. Bob opens the game, and Anna finds her company there. */
+	const uint8_t hers = a.t.Company();
+	a.t.End();
+	Check(bob->Press(Window::Play, "Open").empty() && bob->t.Is() == Together::Role::Open, "Bob opens it");
+	Check(a.t.Join("127.0.0.1:28475").empty(), "Anna knocks");
+	Until([&] { frame(); return a.t.Is() == Together::Role::Guest && a.t.Company(); }, 60);
+	Check(a.t.Is() == Together::Role::Guest && a.t.Company() == hers && hers && hers != his, "and has her company again: " + (a.told.empty() ? a.t.Status() : a.told.back()) + " " + std::to_string(int(a.t.Is())), a.t.Company());
+}
+
+/* ---------------------------------------------------------------- The next host */
+
+static void TestFollow()
+{
+	Player p[3];
+	const char *names[3] = {"Anna", "Bob", "Cleo"};
+	auto frame = [&] { for (Player &q : p) q.t.Update(0.004); };
+	auto in = [&](Player &q) { return q.t.Is() == Together::Role::Guest && !q.t.Ended() && q.t.Company() && q.t.Status().empty(); };
+	auto host = [&](Player &q) { const Sheet s = q.See(Window::Players); for (const Row &r : s.parts.at(1).rows) if (r.cells[0].icon == "Host") return r.cells[0].text; return std::string(); };
+	for (int i = 0; i < 3; i++) {
+		Given port;
+		port.number = 28480 + i;
+		p[i].Press(Window::Play, "How others see you", Text(names[i]));
+		p[i].Press(Window::Play, "Only to change when another program uses this number", port);
+	}
+	p[0].Press(Window::Play, "The name of the game, for who looks for it", Text("The valley"));
+	p[0].t.Begin(Busy(1, 2, 4), 1);
+	p[0].Press(Window::Play, "Only who knows the password can come in. Empty: none", Text("sesame"));
+	Check(p[0].Press(Window::Play, "Open").empty(), "Anna opens a game with a password");
+	for (int i = 1; i < 3; i++) {
+		p[i].t.Join("127.0.0.1:28480");
+		Until([&] { frame(); return p[i].t.NeedsPassword(); });
+		p[i].Press(Window::Play, "Password", Text("sesame"));
+		Until([&] { frame(); return p[i].t.Is() == Together::Role::Guest && p[i].t.Status().empty(); });
+		p[i].t.Do({0, EconomyCommand{StartCompany{}}});
+		Until([&] { frame(); return in(p[i]); });
+	}
+	const uint8_t bobs = p[1].t.Company(), cleos = p[2].t.Company();
+	Check(bobs && cleos && bobs != cleos, "Bob and Cleo play with her");
+	const double t = Now();
+	Until([&] { frame(); return Now() > t + 3000; }); // Everybody hears where the others are.
+	p[0].t.End();
+	Until([&] { frame(); return p[1].t.Ended() && p[2].t.Ended(); });
+	p[1].See(Window::Play, true, "play-next-host");
+	Check(p[1].t.Ended() && p[1].t.Now() && p[1].told.back() == "The host has ended the game.", "Anna stops, and nobody is taken anywhere without being asked: " + p[1].told.back());
+
+	/* Somebody of them has another game open at the same place: that one is not meant. */
+	Player other;
+	Given port;
+	port.number = 28482;
+	other.Press(Window::Play, "Only to change when another program uses this number", port);
+	other.t.Begin(Small(), 0);
+	Check(other.Press(Window::Play, "Open").empty(), "another game");
+	Check(p[1].Press(Window::Play, "Follow the others").empty() && p[1].t.Status() == "Looking for who goes on with the game.", "Bob follows");
+	const double from = Now();
+	Until([&] { frame(); other.t.Update(0.01); return Now() > from + 6000; });
+	Check(p[1].t.Now() && p[1].t.Is() == Together::Role::Guest && !p[1].t.Ended() && p[1].t.Status() == "Looking for who goes on with the game.", "and is not led into another game: " + p[1].t.Status());
+	other.t.End();
+	const std::string no = p[2].Press(Window::Play, "Go on as the host");
+	Check(no.empty() && p[2].t.Is() == Together::Role::Open && p[2].t.Company() == cleos, "Cleo goes on " + no);
+	p[2].See(Window::Play, true, "play-as-next-host");
+	Until([&] { frame(); return in(p[1]); }, 60);
+	Check(in(p[1]) && p[1].t.Company() == bobs && host(p[1]).starts_with("Cleo"), "Bob is there by himself, with the password and in his company: " + p[1].told.back(), p[1].t.Company());
+
+	/* The next time nobody has to ask Bob. */
+	p[0].t.Join("127.0.0.1:28482");
+	Until([&] { frame(); return p[0].t.NeedsPassword(); });
+	Check(p[0].Press(Window::Play, "Password", Text("sesame")).empty(), "the password is still the same");
+	Until([&] { frame(); return in(p[0]); }, 60);
+	const double then = Now();
+	Until([&] { frame(); return Now() > then + 3000; });
+	p[2].t.End();
+	Until([&] { frame(); return p[0].t.Ended() && p[1].t.Status() == "Looking for who goes on with the game."; });
+	Check(p[1].t.Is() == Together::Role::Guest && !p[1].t.Ended(), "Bob follows by himself: " + p[1].t.Status());
+	Check(p[0].Press(Window::Play, "Go on as the host").empty(), "Anna goes on");
+	Until([&] { frame(); return in(p[1]); }, 60);
+	Check(in(p[1]) && p[1].t.Company() == bobs && host(p[1]).starts_with("Anna"), "and he is back with her", p[1].t.Company());
+	/* Kept with the player, so also after a new start of the program. */
+	Player again;
+	Check(again.t.Recall(p[1].t.Remember()) && again.t.Remember() == p[1].t.Remember(), "what he agreed to is remembered");
+	for (Player &q : p) q.t.End();
 }
 
 /* ---------------------------------------------------------------- Add-ons of a host */
@@ -185,7 +278,6 @@ static void TestPlay()
 static const std::string HORNS = "addon horns\nname Loud horns\nmaker A\nlicense CC0\nversion 2\nfile sound horn sounds/horn.ogg\ntrain loud\n\tlike badger\n\tname Loud\n";
 static constexpr int PORT_OF_FILES = 28476;
 static std::filesystem::path Folder(const char *whose) { return std::filesystem::temp_directory_path() / "riverfold-play-files" / whose; }
-static std::unique_ptr<World> Small() { MapChoices c; c.seed = 5; c.width = c.depth = 4; NewGame g; g.map = MapPlan::Make(c, Threads); return std::make_unique<World>(g, Threads); }
 
 static int HostOfFiles()
 {
@@ -270,7 +362,7 @@ static void TestFiles(const std::string &self)
 int main(int count, char **args)
 {
 	if (count > 1 && std::string(args[1]) == "host") return rvui::HostOfFiles();
-	if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else
+	if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else if (count > 1 && std::string(args[1]) == "follow") rvui::TestFollow(); else
 	rvui::TestPlay();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -279,11 +279,8 @@ void ARvWorld::UpdateNear(float Delta)
 	Pose.bNight = bNight;
 	Pose.bStorm = Sky.wind.Length() > 14;
 	Pose.Wind = FMath::Atan2(Sky.wind.y, Sky.wind.x);
-	Pose.View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z};
-	Pose.View.far = 160;
-	Pose.View.seconds = Moment->Tick * World::STEP + SimTime;
-	Pose.View.rain = Sky.rain;
-	Pose.View.year = Moment->Date.year;
+	Pose.View = PeopleView(160);
+	Pose.Whole = WaitersWhole();
 	std::vector<art::Placement> Out;
 	for (const auto& [Key, T] : N.Things) PoseNear(*T, *Moment, Pose, Out);
 

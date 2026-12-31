@@ -562,7 +562,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			RailDraft d;
 			d.tool = RailTool(r.Below(4));
 			if (d.tool == RailTool::Waypoint && points > 3) d.tool = points % 3 ? RailTool::Close : RailTool::Open;
-			if (d.tool == RailTool::Remove && r.Below(3)) d.tool = RailTool::Signal;
+			if (d.tool == RailTool::Remove && r.Below(3)) d.tool = r.Below(3) ? RailTool::Signal : RailTool::Junction;
 			if (d.tool == RailTool::Depot) {
 				/* At an open end. */
 				double best = 500;
@@ -620,7 +620,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xd72392961acb2630;
+	constexpr uint64_t EXPECTED = 0x3ae436b13560fe71;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -946,6 +946,30 @@ static void TestHandy()
 	r = w.Do(Line(Kind::Track, {400, 304.6}, {470, 300.5}), Threads);
 	Check(r.ok && ends_at({470, 300}) == 3, "a click on the first track joins it " + r.message);
 
+	/* Two tracks with an island platform between them: the second track of the line goes to its far side. */
+	{
+		StationDraft i;
+		i.ax = Mm(300); i.bx = Mm(500); i.ay = i.by = Mm(-400); i.tracks = 2; i.join = JOIN_NONE;
+		r = w.Do({1, BuildStation{i}}, Threads);
+		std::vector<Vec2> ends;
+		for (const NodePtr &n : w.Net()->nodes) if (n && n->edges.size() == 1 && n->p.y < -350 && n->p.x < 400) ends.push_back(n->p.XY());
+		Check(r.ok && ends.size() == 2, "a station with two tracks " + r.message, double(ends.size()));
+		std::sort(ends.begin(), ends.end(), [](Vec2 a, Vec2 b) { return a.y < b.y; });
+		const double wide = ends[1].y - ends[0].y;
+		Check(w.Do(Line(Kind::Track, {-300, ends[0].y}, ends[0]), Threads).ok, "one line");
+		d.ax = Mm(-300); d.bx = Mm(300); d.ay = d.by = Mm(ends[0].y); d.apart = 4600;
+		r = w.Do({1, Build{d}}, Threads);
+		Check(r.ok && wide > 6 && ends_at(ends[1]) == 2 && ends_at(ends[0]) == 2, "the second goes around the platform " + r.message, wide);
+	}
+
+	/* Over a road at a sharp angle there is a bridge, where there is room for the climb. */
+	Check(w.Do(Line(Kind::Road, {-1500, 1200}, {-300, 1200}), Threads).ok, "a road");
+	r = w.Do(Line(Kind::Track, {-1700, 1010}, {-100, 1390}), Threads);
+	double high = 0;
+	for (uint32_t id = 1; r.ok && id < w.Net()->edges.size(); id++) if (const Edge *e = w.Net()->GetEdge(id); e && e->kind == Kind::Track && e->Length() > 1600) high = e->Z(e->Length() / 2) - w.land.Height(-900, 1200);
+	Check(r.ok && high > 5, "a track goes over a road at a sharp angle " + r.message, high);
+	Check(!w.Do(Line(Kind::Track, {-1100, 1180}, {-960, 1215}), Threads).ok, "and a short one is refused");
+
 	/* Two stations with a line between them. */
 	auto station = [&](double x) { StationDraft s; s.ax = Mm(x); s.bx = Mm(x + 120); s.join = JOIN_NONE; r = w.Do({1, BuildStation{s}}, Threads); return r.ok ? r.id : 0; };
 	const uint32_t west = station(-600), east = station(600);
@@ -1001,9 +1025,176 @@ static void TestHandy()
 	Check(w.Rail()->trains.size() == 2 && steps < 60000, "and goes on when the other one has left: " + Status(w, trains[1]), steps);
 }
 
+/** One click around a junction: a double track, a branch with one track, and a crossover for the branch. */
+static void TestJunction()
+{
+	MapChoices c;
+	c.width = c.depth = 4; c.empty = true;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	Result r;
+	auto track = [&](Vec2 a, Vec2 b) { r = w.Do(Line(Kind::Track, a, b), Threads); Check(r.ok, "a track " + r.message, a.x); };
+	track({-900, 0}, {900, 0});
+	Draft d = std::get<Build>(Line(Kind::Track, {-900, 0}, {900, 0}).what).draft;
+	d.beside = Draft::Beside::Parallel; d.apart = 5000;
+	Check((r = w.Do({1, Build{d}}, Threads)).ok, "and one beside it " + r.message);
+	track({0, 5}, {500, 250});
+	track({200, 0}, {290, 5});
+	auto place = [&](const Signal &x) { return w.Net()->GetEdge(x.edge)->At(x.s).XY(); };
+	/** For trains to the east: E, else W. With a small letter when trains of the other direction may pass. */
+	auto signals = [&] {
+		std::map<int, std::string> all;
+		for (auto &[id, x] : w.Rail()->Plan()->signals) {
+			const bool east = w.Net()->GetEdge(x.edge)->path.Direction(x.s).x * (x.forward ? 1 : -1) > 0;
+			all[int(place(x).x) * 10 + (place(x).y > 2 ? 5 : 0)] = x.one_way ? east ? "E" : "W" : east ? "e" : "w";
+		}
+		std::string text;
+		for (auto &[at, letter] : all) text += letter;
+		return text;
+	};
+	auto click = [&](Vec2 at, bool one_way) { RailDraft x; x.tool = RailTool::Junction; x.ax = Mm(at.x); x.ay = Mm(at.y); x.one_way = one_way; return r = w.Do({1, BuildRails{x}}, Threads); };
+	auto clear = [&] { while (!w.Rail()->Plan()->signals.empty() && w.Do(RailWork(RailTool::Remove, place(w.Rail()->Plan()->signals.begin()->second)), Threads).ok) {} };
+
+	Check(!click({-700, 100}, false).ok, "nothing without a junction: " + r.message);
+	Check(click({250, 2}, false).ok && signals() == "eeww", "one click at a crossover puts four signals: " + signals() + r.message);
+	bool clean = true;
+	for (auto &[id, x] : w.Rail()->Plan()->signals) clean &= w.Rail()->Map()->RoomBehind({x.edge, !x.forward}, x.s) >= 60;
+	Check(clean, "a train that waits there stands on no switch");
+	Check(!click({250, 2}, false).ok, "a second click finds nothing to do: " + r.message);
+	clear();
+	Check(click({250, 2}, true).ok && signals() == "EW", "for one direction each track gets its own: " + signals() + r.message);
+	clear();
+
+	Check(click({0, 5}, true).ok && signals() == "Ew", "a branch with one track at a line with two directions gets one too: " + signals() + r.message);
+	clear();
+
+	/* Where another track crosses both at the same height. */
+	track({-600, -300}, {-600, 300});
+	const RailPlan plan = [&] { RailDraft x; x.tool = RailTool::Junction; x.ax = Mm(-600); x.ay = Mm(2); return PlanRails({&w.land, *w.Net(), {}, {}}, w.Rail()->Map(), w.Stops()->Plan(), 1, x); }();
+	Check(plan.ok && plan.fresh.size() == 4 && plan.single == 2, "a crossing: signals on the double track, none on the single one " + plan.problem, double(plan.fresh.size()));
+
+	/* Trains from a branch drive over the track of the other direction, up to the crossover. */
+	track({0, 0}, {-500, -250});
+	track({-300, 0}, {-210, 5}); // So there are two ways of the same length.
+	RailDraft row;
+	row.drag = true; row.one_way = true; row.every = 50;
+	row.ax = Mm(450); row.ay = Mm(-1); row.bx = Mm(-500); row.by = 0;
+	r = w.Do({1, BuildRails{row}}, Threads);
+	bool open = r.ok, shut = r.ok;
+	int between = 0;
+	for (auto &[id, x] : w.Rail()->Plan()->signals) if (const double at = place(x).x; at > 0 && at < 200) { between++; shut &= place(x).y < 1; open &= !x.one_way; } else shut &= x.one_way && place(x).y < 1;
+	Check(open && shut && between > 0, "a row for one direction stays on its track, and leaves their way open " + r.message, between);
+}
+
+/** A whole line from one place to another, for a player. */
+static void TestWhole()
+{
+	NewGame g;
+	MapChoices c;
+	c.seed = 1; c.width = c.depth = 16;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	const auto around = w.Around(1);
+	auto look = [&](const LineWish &wish) { return FindLine(w.land, *w.Net(), *w.Houses(), *around, wish); };
+	int asked = 0, cheap = 0, flat = 0, dearer = 0, steep = 0, sum = 0;
+	const std::vector<TownSpot> towns = w.Here().towns;
+	LineWish best;
+	std::vector<std::pair<LineWish, int64_t>> pairs;
+	double longest = 0;
+	for (size_t i = 0; i < towns.size() && asked < 20; i++) for (size_t k = i + 1; k < towns.size() && asked < 20; k += 7) {
+		const Vec2 way = (towns[k].centre - towns[i].centre).Unit();
+		const double far_on = (towns[k].centre - towns[i].centre).Length();
+		LineWish wish;
+		wish.like.kind = Kind::Track;
+		wish.points = {towns[i].centre + way * 450, towns[k].centre - way * 450};
+		if (far_on < 3000 || far_on > 11000 || w.land.Water(wish.points[0].x, wish.points[0].y) != Terrain::NO_WATER || w.land.Water(wish.points[1].x, wish.points[1].y) != Terrain::NO_WATER) continue;
+		asked++;
+		const WholeLine one = look(wish);
+		if (one.problem.empty() && pairs.size() < 10) pairs.push_back({wish, one.cost});
+		wish.flat = true;
+		const WholeLine other = look(wish);
+		cheap += one.problem.empty(); flat += other.problem.empty();
+		if (one.problem.empty() && one.plans.size() > longest) { longest = double(one.plans.size()); best = wish; best.flat = false; }
+		if (one.problem.empty() && other.problem.empty()) dearer += other.cost > one.cost;
+		if (other.problem.empty()) for (const Plan &p : other.plans) steep += p.grade > RulesOf(Kind::Track).grade / 2 + 0.0005;
+		if (!one.problem.empty()) sum += one.plans.empty() || one.plans.back().ok;
+	}
+	Check(cheap >= asked * 3 / 4 && flat >= asked * 3 / 4, "a way for most pairs of towns, and a flat one", cheap);
+	Check(dearer >= flat / 2 && steep == 0, "the flat one has half of the slopes, for a price", dearer);
+	Check(sum == 0, "a line that can't be built shows the piece where it goes wrong");
+	/* Between two platforms it must leave each of them in one direction. It tries several places for the first bend, and so it often finds a cheaper valley than without them. */
+	double free_price = 0, price = 0;
+	int none = 0;
+	for (const auto &[wish, cost] : pairs) {
+		const Vec2 way = (wish.points[1] - wish.points[0]).Unit();
+		int laid = 0;
+		for (int end : {0, 1}) {
+			const Vec2 p = wish.points[size_t(end)], q = p + (way * Cos(0.4) + way.Left() * Sin(0.4)) * (end ? 180 : -180);
+			Draft d;
+			d.kind = Kind::Track; d.ax = Mm(p.x); d.ay = Mm(p.y); d.bx = Mm(q.x); d.by = Mm(q.y);
+			laid += w.Do({1, Build{d, {}}}, Threads).ok;
+		}
+		if (laid == 2) {
+			const WholeLine x = FindLine(w.land, *w.Net(), *w.Houses(), *w.Around(1), wish);
+			if (x.problem.empty()) { price += double(x.cost); free_price += double(cost); } else none++;
+		}
+		while (laid-- > 0) w.Do({1, Undo{}}, Threads);
+	}
+	Check(free_price > 0 && price < free_price * 0.85 && none <= 1, "between two platforms it costs hardly more", price / free_price * 100 + none);
+	/* Through a place that the player wants, and built with one command. */
+	const Vec2 on = (best.points[1] - best.points[0]) * 0.5;
+	WholeLine line;
+	Vec2 through;
+	for (double off : {200.0, -200.0, 400.0, -400.0, 0.0}) {
+		through = best.points[0] + on + on.Unit().Left() * off;
+		LineWish wish = best;
+		wish.points.insert(wish.points.begin() + 1, through);
+		if (line = look(wish); line.problem.empty()) { best = wish; break; }
+	}
+	double least = 1e9;
+	for (const Plan &p : line.plans) for (const Vec3 &q : p.line) least = std::min(least, (q.XY() - through).Length());
+	Check(line.problem.empty() && least < 6 && line.plans.size() > 31, "and one through a place in between, of many pieces " + line.problem, double(line.plans.size()));
+	Build build{line.plans[0].draft, {}};
+	for (size_t i = 1; i < line.plans.size(); i++) build.more.push_back(line.plans[i].draft);
+	const Result r = w.Do({1, build}, Threads);
+	Check(r.ok && std::abs(double(r.cost) / double(line.cost) - 1) < 0.001, "one command builds all of it for that price " + r.message, double(r.cost) / double(line.cost));
+	Check(FindSnap(*w.Net(), Kind::Track, best.points.front()).type == Snap::AtNode && FindSnap(*w.Net(), Kind::Track, best.points.back()).type == Snap::AtNode, "from end to end");
+	/* The next one goes on from there, in the same direction. */
+	const Snap end = FindSnap(*w.Net(), Kind::Track, best.points.back());
+	const Vec2 out = WaysOn(*w.Net(), Kind::Track, end)[0];
+	int joined = 0;
+	for (double turn : {0.0, 0.5, -0.5, 1.0, -1.0}) {
+		LineWish more;
+		more.like.kind = Kind::Track;
+		more.points = {best.points.back(), best.points.back() + (out * Cos(turn) + out.Left() * Sin(turn)) * 1800};
+		if (const WholeLine next = FindLine(w.land, *w.Net(), *w.Houses(), *w.Around(1), more); next.problem.empty()) joined += next.plans[0].a.type == Snap::AtNode && next.plans[0].path.Direction(0).Dot(out) > 0.99;
+	}
+	Check(joined > 0, "another one goes on from its end, in the same direction", joined);
+	/* Across it: over a bridge, because trains would wait for each other. */
+	int over = 0, level = 0, refused = 0;
+	for (size_t i = 4; i + 4 < line.plans.size(); i += 6) {
+		const Plan &p = line.plans[i];
+		const Vec2 m = p.path.At(p.length / 2), side = p.path.Direction(p.length / 2).Left();
+		LineWish across;
+		across.like.kind = Kind::Track;
+		across.points = {m + side * 1300, m - side * 1300};
+		const WholeLine x = FindLine(w.land, *w.Net(), *w.Houses(), *w.Around(1), across);
+		if (!x.problem.empty()) continue;
+		(x.crosses ? level : over)++;
+		Build two{x.plans[0].draft, {}};
+		for (size_t k = 1; k < x.plans.size(); k++) two.more.push_back(x.plans[k].draft);
+		refused += !w.Do({1, two}, Threads).ok;
+		w.Do({1, Undo{}}, Threads);
+	}
+	Check(over >= 2 && refused == 0, "a line across it goes over it, and what is shown is built", over * 100 + level * 10 + refused);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

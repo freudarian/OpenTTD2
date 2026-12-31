@@ -748,7 +748,7 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 	{
 		/* A line is as thick on the screen as it is wide on the land, but never thinner than two points. */
 		const bool bArea = M.shape == rvui::Mark::Shape::Area;
-		float Thick = 2 * S;
+		float Thick = 2 * S; // So thin, nobody sees a ribbon on the land: then the line is drawn as well.
 		if (!bArea && N > 1)
 		{
 			const rv::Vec3& A = M.points[N / 2];
@@ -756,10 +756,12 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 			if (Q0.Z > 0 && Q1.Z > 0 && Q2.Z > 0) Thick = FMath::Clamp(float(FMath::Max(FVector2D::Distance(FVector2D(Q0), FVector2D(Q1)), FVector2D::Distance(FVector2D(Q0), FVector2D(Q2)))) * 0.7f, 2 * S, 60 * S);
 		}
 		FVector Before = Place(M.points[0], M.hangs);
-		for (int32 i = 1; i < N + (bArea ? 1 : 0); i++)
+		const int32 End = bLies && Thick > 2 * S ? 0 : N + (bArea ? 1 : 0);
+		for (int32 i = 1; i < End; i++)
 		{
 			const FVector Q = Place(M.points[i % N], M.hangs);
-			if (!bLies && Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
+			if (i + 1 < End && Q.Z > 0 && Before.Z > 0 && FVector2D::DistSquared(FVector2D(Q), FVector2D(Before)) < 16 * S * S) continue; // A whole line has thousands of points, far away many in one place.
+			if (Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
 			Before = Q;
 		}
 		if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))

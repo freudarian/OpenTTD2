@@ -55,6 +55,9 @@ Frame CarFrame(std::span<const V3> holds);
 struct RoadFrames { Frame part[2]; };
 RoadFrames FramesOf(const RoadArt &art, std::span<const V3> holds);
 
+/** The doors on the side of the pavement (right: -y), at the height of the road, each with x to the pavement. Empty for trucks. */
+std::vector<Frame> DoorsOf(const RoadArt &art, std::span<const V3> holds, bool left = false);
+
 /** Vehicles beside each other: `which` counts from 0. `body` gets the road. */
 std::vector<Placement> SampleRoad(int which, Shape &body);
 constexpr int ROAD_SAMPLES = 7;

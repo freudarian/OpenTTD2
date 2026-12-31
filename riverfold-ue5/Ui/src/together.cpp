@@ -10,6 +10,8 @@ namespace rvui {
 using namespace rv;
 namespace on = rv::online;
 
+static constexpr double COMING_BACK = 300; ///< Seconds that a guest tries by itself. A host whose computer stopped can be back by then.
+
 Together::Together(std::string version, Parallel parallel) : version(std::move(version)), parallel(std::move(parallel)) {}
 Together::~Together()
 {
@@ -38,7 +40,8 @@ void Together::Hear(const on::Chat &c)
 
 void Together::Begin(std::unique_ptr<World> world, uint8_t company, const std::vector<uint8_t> &book)
 {
-	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); this->guest = nullptr; this->inside = false; }
+	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); this->guest = nullptr; this->inside = this->following = false; this->away = 0; }
+	this->expected.clear();
 	this->waiting.reset();
 	if (this->host && this->open) {
 		this->host->Change(std::move(world), book);
@@ -49,7 +52,7 @@ void Together::Begin(std::unique_ptr<World> world, uint8_t company, const std::v
 		return;
 	}
 	this->host = std::make_unique<on::Host>(std::move(world), this->version, this->wishes.name, on::Host::Wires{[this](uint32_t l, std::vector<uint8_t> b) { this->wire.Send(l, std::move(b)); }, [this](uint32_t l) { this->wire.Close(l); }}, this->parallel, this->Aside());
-	if (!book.empty() && !this->host->Recall(book)) this->Tell("What was kept about the players of this game is damaged. The world is fine.");
+	if (!book.empty() && !this->host->Recall(book)) this->Tell("The list of players of this game is damaged, or from an older version. The world is fine, but everybody comes in as a new player.");
 	this->host->Join(company);
 	this->host->on_done = [this](const Command &c, const Result &r, uint32_t) { if (this->done) this->done(c, r, c.player == this->host->Me()); };
 	this->host->on_old_world = [this] { if (this->leaving) this->leaving(); };
@@ -68,14 +71,15 @@ World *Together::Now() { return this->inside ? this->guest->Now() : this->host ?
 double Together::Between() const { const on::Party *p = this->Who(); return p ? p->Between() : 0; }
 uint8_t Together::Company() const { const on::Party *p = this->Who(); return p ? p->Company() : 0; }
 uint8_t Together::Player() const { const on::Party *p = this->Who(); return p ? p->Me() : 0; }
-const std::deque<on::Please> &Together::Hoped() const { static const std::deque<on::Please> none; return this->inside ? this->guest->Hoped() : none; }
+const std::deque<on::Please> &Together::Hoped() const { static const std::deque<on::Please> none; return this->inside && !this->over ? this->guest->Hoped() : none; }
 bool Together::Rules() const { const on::Party *p = this->Who(); const on::Person *me = p ? p->Find(p->Me()) : nullptr; return me && (me->host || me->manager); }
 
 Together::Answer Together::Do(const Command &command)
 {
 	Answer a;
 	if (this->inside) {
-		if (this->guest->Stands() == on::Guest::State::Ended) { a.result.message = "You are no longer in this game."; return a; }
+		if (this->away <= 0 && this->guest->Stands() == on::Guest::State::Ended) { a.result.message = "You are no longer in this game."; return a; }
+		if (this->away > 0 && (this->guest->Stands() < on::Guest::State::Waiting || this->guest->Stands() == on::Guest::State::Ended)) { a.result.message = "There is no connection with the host at this moment."; return a; }
 		a.sent = true;
 		a.number = this->guest->Do(command);
 	} else if (this->host) a.result = this->host->Do(command);
@@ -222,7 +226,7 @@ void Together::Update(double seconds)
 		[this](uint32_t l, const uint8_t *b, size_t n) { if (l == this->line) { if (this->guest) this->guest->Received(b, n); } else if (this->host) this->host->Received(l, b, n); },
 		[this](uint32_t l, std::string why) {
 			if (l != this->line) { if (this->host) this->host->Gone(l); return; }
-			if (this->guest && this->guest->Stands() == on::Guest::State::Connecting) this->problem = why != on::Wire::OTHER || this->invited ? why : "Another computer answers there than the last time. If you trust it, forget this game under \"Where you have been\", and join again."; // It never began, so the line knows best.
+			if (this->guest && !this->inside && this->guest->Stands() == on::Guest::State::Connecting) this->problem = why != on::Wire::OTHER || this->invited ? why : "Another computer answers there than the last time. If you trust it, forget this game under \"Where you have been\", and join again."; // It never began, so the line knows best.
 			if (this->guest) this->guest->Gone();
 		}});
 
@@ -243,23 +247,51 @@ void Together::Update(double seconds)
 		}
 	}
 	this->Return();
+	auto agreed = [&] { return std::count(this->wishes.agreed.begin(), this->wishes.agreed.end(), this->guest->Game()) > 0; };
 	if (this->guest) {
 		this->guest->Update(seconds);
 		if (this->inside || this->guest->Now()) {
-			Known one{this->address, this->guest->Room().rules.name, this->guest->Pass(), {}};
+			Known one{this->address, this->guest->Room().rules.name, {}};
 			if (this->mark.size() == one.seen.size()) std::copy(this->mark.begin(), this->mark.end(), one.seen.begin());
 			this->Remember(one);
 		}
-		if (!this->over && this->guest->Stands() == on::Guest::State::Ended) {
+		/* A new line is there sooner than the old one, which asks more and more rarely. */
+		if (this->inside && this->guest->Silent() > 8 && (this->guest->Stands() == on::Guest::State::Playing || this->guest->Stands() == on::Guest::State::CatchingUp)) this->guest->Gone();
+		const on::Guest::State stands = this->guest->Stands();
+		if (this->inside && stands != on::Guest::State::Ended && stands >= on::Guest::State::CatchingUp) {
+			this->away = 0;
+			if (this->following) for (const on::Person &p : this->guest->People()) if (p.host) this->Tell("The game goes on. The host is now " + p.name + ".");
+			this->following = false;
+		}
+		if (!this->over && this->inside && stands == on::Guest::State::Ended && (this->guest->Why() == on::End::Lost || this->guest->Why() == on::End::Silent) && this->away < COMING_BACK) {
+			if (this->away <= 0) { this->away = 0.001; this->knock = 0; this->Tell("The connection is broken. The game comes back by itself as soon as it can."); }
+			if (this->following) this->knock = std::min(this->knock, 1.0); // The next one.
+		} else if (const on::End why = this->guest->Why(); !this->over && this->inside && !this->following && agreed() && stands == on::Guest::State::Ended && (why == on::End::Lost || why == on::End::Silent || why == on::End::Closed)) {
+			this->Follow();
+		} else if (!this->over && stands == on::Guest::State::Ended) {
+			if (this->following) {
+				this->following = false;
+				this->address = this->places[0].address; this->mark = this->places[0].mark;
+				if (why == on::End::Lost || why == on::End::Silent) this->problem = "None of the others could be reached for five minutes. Perhaps nobody goes on, or the router of who does lets nobody in. You can go on as the host yourself.";
+			}
 			this->over = true;
+			this->away = 0;
 			this->wire.Close(this->line);
-			this->lost = this->guest->Why() == on::End::Lost || this->guest->Why() == on::End::Slow || this->guest->Why() == on::End::Differs;
+			this->lost = this->guest->Why() == on::End::Lost || this->guest->Why() == on::End::Silent || this->guest->Why() == on::End::Slow || this->guest->Why() == on::End::Differs;
 			if (this->problem.empty()) this->problem = this->guest->Text();
 			this->Tell(this->problem);
 			/* Without a world there is nothing to look at, and one's own game goes on. */
 			if (!this->inside) this->guest = nullptr;
 		}
 	}
+	if (this->away > 0) {
+		this->away += seconds;
+		if ((this->knock -= seconds) <= 0 && this->guest->Stands() == on::Guest::State::Connecting) this->guest->Gone(); // A line that asked while the cable was out takes long to ask again.
+		if (this->knock <= 0 && this->guest->Stands() == on::Guest::State::Ended && this->away < COMING_BACK) {
+			if (!this->following && this->away > 20 && agreed()) this->Follow(); else this->ComeBack(); // Following asks the host of before too.
+		}
+	}
+	if (this->host && this->open) this->opened += seconds;
 	/* While somebody asks to come in elsewhere, the own world waits. */
 	if (this->host && !this->guest) this->host->Update(this->hold && !this->open ? 0 : seconds);
 	if (this->open && this->host && this->beacon) {
@@ -269,6 +301,7 @@ void Together::Update(double seconds)
 		this->beacon->Update({this->host->Room().rules.name, this->version, map, int32_t(this->host->People().size()), this->host->Room().rules.most_players, !this->password.empty(), this->wire.Port(), ""});
 	}
 	/* Looks around only while the window is open: Make says so. */
+	if (this->following) this->looking = 3;
 	if ((this->looking -= seconds) > 0) {
 		if ((this->asked += seconds) > 2) { this->asked = 0; this->finder.Look(); if (this->wishes.port != on::PORT) this->finder.Look(uint16_t(this->wishes.port)); }
 		this->finder.Update(seconds);
@@ -291,6 +324,7 @@ std::string Together::Open()
 	this->wire.Own(this->wishes.own);
 	if (std::string no = this->wire.Listen(uint16_t(std::clamp(this->wishes.port, 1, 65535))); !no.empty()) return no;
 	this->host->Password(this->password);
+	this->host->Own(this->wishes.own);
 	on::HouseRules rules = this->host->Room().rules;
 	rules.name = this->wishes.game; rules.most_players = this->wishes.most; rules.open_companies = this->wishes.open_companies;
 	std::string no;
@@ -335,14 +369,16 @@ std::string Together::Join(const std::string &text)
 	if (this->inside) { this->inside = false; this->guest = nullptr; if (this->fresh) this->fresh(); }
 	this->address = this->wishes.address = where;
 	this->problem.clear();
-	this->lost = this->over = false;
-	on::Ticket ticket;
+	this->lost = this->over = this->following = false;
+	this->away = 0;
+	this->wire.Own(this->wishes.own);
 	/* At home an address often goes to another computer. Outside, somebody else there is a reason to stop. */
-	for (const Known &k : this->wishes.known) if (k.address == where) { ticket = k.ticket; if (!this->invited && !on::AtHome(where)) must = k.Mark(); }
-	if (this->invited) for (const Known &k : this->wishes.known) if (k.Mark().starts_with(must)) ticket = k.ticket; // The same host, somewhere else.
+	for (const Known &k : this->wishes.known) if (k.address == where && !this->invited && !on::AtHome(where)) must = k.Mark();
 	this->mark.clear();
 	this->line = this->wire.Dial(where, must);
-	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this, l = this->line](std::vector<uint8_t> b) { this->wire.Send(l, std::move(b)); }, this->parallel, this->Aside(), ticket);
+	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this](std::vector<uint8_t> b) { this->wire.Send(this->line, std::move(b)); }, this->parallel, this->Aside(), this->wishes.own);
+	this->guest->port = uint16_t(this->wishes.port);
+	if (const std::string own = this->wire.Mark(); own.size() == this->guest->mark.size()) std::copy(own.begin(), own.end(), this->guest->mark.begin());
 	this->guest->on_done = [this](const Command &c, const Result &r, uint32_t number) {
 		if (this->done) this->done(c, r, number != 0);
 		if (number && this->answered) this->answered(number, r);
@@ -361,6 +397,58 @@ std::string Together::Join(const std::string &text)
 	return "";
 }
 
+/** To the game whose last world is still here. That world stays until the next one has come, so that "Go on alone" is possible all the time. */
+std::string Together::ComeBack()
+{
+	if (!this->inside) return this->Join(this->address);
+	this->problem.clear();
+	this->over = this->lost = false;
+	this->away = std::max(this->away, 0.001);
+	this->knock = 4;
+	this->wire.Close(this->line);
+	if (this->following) {
+		/* Also who opened a game at home: behind one router the address that the last host saw leads nowhere. Another game sends the guest away. */
+		std::vector<Place> all = this->places;
+		for (const on::Notice &n : this->finder.Found()) if (n.version == this->version) all.push_back({n.name, n.address, ""});
+		const Place &next = all[this->turn++ % all.size()];
+		this->address = next.address; this->mark = next.mark;
+	}
+	this->line = this->wire.Dial(this->address, this->mark); // Only the same host.
+	this->guest->Again(this->following);
+	return "";
+}
+
+std::string Together::Follow()
+{
+	if (!this->inside || this->following) return "";
+	auto &agreed = this->wishes.agreed;
+	std::erase(agreed, this->guest->Game());
+	agreed.insert(agreed.begin(), this->guest->Game());
+	if (agreed.size() > 50) agreed.resize(50);
+	this->places = {{"", this->address, this->mark}};
+	/* An address of the home of the last host is somebody else here. */
+	for (const on::Heir &h : this->guest->Others()) if (h.player != this->guest->Me() && !h.address.empty() && (!on::AtHome(h.address) || on::AtHome(this->address))) this->places.push_back({h.name, h.address, std::string(h.mark.begin(), h.mark.end())});
+	this->turn = 0;
+	this->following = true;
+	this->away = 0;
+	this->Tell("The host has stopped, or cannot be reached. Looking for who goes on with the game.");
+	return this->ComeBack();
+}
+
+std::string Together::GoOn()
+{
+	if (!this->inside || !this->guest->Now()) return "There is no world to go on with.";
+	const on::HouseRules rules = this->guest->Room().rules;
+	std::vector<std::string> names;
+	for (const on::Heir &h : this->guest->Others()) if (h.player != this->guest->Me() && !h.address.empty()) names.push_back(h.name);
+	this->password = this->guest->Password();
+	this->wishes.game = rules.name; this->wishes.most = std::clamp(rules.most_players, 2, 250); this->wishes.open_companies = rules.open_companies;
+	if (std::string no = this->Alone(); !no.empty()) return no;
+	this->expected = std::move(names);
+	this->opened = 0;
+	return this->Open();
+}
+
 std::string Together::ToServer(const std::string &line, bool password)
 {
 	if (!this->guest || !this->inside) return "This is only for a game on a server of your own, when you play on it.";
@@ -375,7 +463,8 @@ void Together::Leave()
 	const bool was = this->inside;
 	this->guest->Leave();
 	this->wire.Close(this->line);
-	this->inside = this->lost = false;
+	this->inside = this->lost = this->following = false;
+	this->away = 0;
 	this->guest = nullptr;
 	this->problem.clear();
 	if (was && this->fresh) this->fresh();
@@ -384,20 +473,18 @@ void Together::Leave()
 std::string Together::Alone()
 {
 	if (!this->inside || !this->guest->Now()) return "There is no world to go on with.";
-	/* Written and read again, because the world belongs to the guest. */
-	std::string no;
 	const uint8_t company = this->guest->Company();
-	auto world = Unpack(Pack(*this->guest->Now()->Freeze(), {}, company, this->parallel), this->parallel, no);
-	if (!world) return no;
-	this->Begin(std::move(world), company);
+	const std::vector<uint8_t> book = this->guest->Book();
+	std::unique_ptr<World> world = this->guest->Give();
+	world->Do({0, Settle{}}, this->parallel); // The players get other numbers, and nobody should undo what somebody else did.
+	this->Begin(std::move(world), company, book);
 	return "";
 }
 
 void Together::Remember(const Known &one)
 {
 	auto &all = this->wishes.known;
-	if (!all.empty() && all[0].address == one.address && all[0].name == one.name && secret::Same(all[0].seen, one.seen) && all[0].ticket.player == one.ticket.player && secret::Same(all[0].ticket.key, one.ticket.key)) return;
-	if (!one.ticket.player) return;
+	if (!all.empty() && all[0].address == one.address && all[0].name == one.name && secret::Same(all[0].seen, one.seen)) return;
 	std::erase_if(all, [&](const Known &k) { return k.address == one.address; });
 	all.insert(all.begin(), one);
 	if (all.size() > 20) all.resize(20);
@@ -406,6 +493,7 @@ void Together::Remember(const Known &one)
 std::string Together::Status() const
 {
 	if (!this->guest) return this->host ? this->host->Room().pause_text : "";
+	if (this->away > 0 && (this->guest->Stands() < on::Guest::State::Waiting || this->guest->Stands() == on::Guest::State::Ended)) return this->following ? "Looking for who goes on with the game." : "The connection is broken. Coming back by itself.";
 	return this->problem.empty() ? this->guest->Text() : this->problem;
 }
 bool Together::Steady() const
@@ -413,12 +501,12 @@ bool Together::Steady() const
 	if (this->waiting) return false;
 	if (!this->guest) return this->host != nullptr;
 	const on::Guest::State s = this->guest->Stands();
-	return this->inside && this->guest->Now() && (s == on::Guest::State::CatchingUp || s == on::Guest::State::Playing || s == on::Guest::State::Ended);
+	return this->inside && this->guest->Now() && s != on::Guest::State::Loading;
 }
 bool Together::NeedsPassword() const { return this->guest && this->guest->Stands() == on::Guest::State::NeedsPassword; }
 double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }
 
-std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(2)); s(this->wishes); return Sealed(std::move(s)); }
+std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(4)); s(this->wishes); return Sealed(std::move(s)); }
 bool Together::Recall(const std::vector<uint8_t> &bytes)
 {
 	std::vector<uint8_t> inside;
@@ -428,7 +516,7 @@ bool Together::Recall(const std::vector<uint8_t> &bytes)
 	uint32_t form = 0;
 	Wishes w;
 	l.Number(form);
-	if (form < 1 || form > 2) return false;
+	if (form < 1 || form > 4) return false;
 	l.version = form;
 	l(w);
 	if (!l.Good() || !l.AtEnd() || w.port < 1 || w.port > 65535 || w.most < 1 || w.most > 250 || w.known.size() > 20) return false;

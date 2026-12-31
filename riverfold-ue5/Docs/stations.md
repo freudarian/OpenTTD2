@@ -13,7 +13,7 @@ The rules of gameplay file 05 and the rest of file 07. Code: `Sim/include/rv/sta
 
 - Commands: `BuildStation{draft}`, `StationCommand`, and `Remove`, which takes a platform or stop when it is the nearest thing. `Undo` works for all.
 - `World::Stops()` gives stations, lines and `Plan()`, the layout. `World::Around()` has the layout as well, so `PlanStation(world.Here(), world.Stops()->Plan(), company, draft, area, around)` is the preview.
-- `MakePlan` keeps roads and tracks away from platforms, and gives `Plan::layout` with stops on the new edges. A switch or crossing beside a platform is refused. A track crosses a road at least 20 m from a stop (`STOP_RAILS`): with less room a truck waits before the rails for ever, or a long tram stands on them. Bridges may cross 9 m above it.
+- `MakePlan` keeps roads and tracks away from platforms, and gives `Plan::layout` with stops on the new edges. A switch or crossing beside a platform is refused. A track crosses a road at least 20 m from a stop (`STOP_RAILS`, only on the same piece of road: over the joint of two pieces 13 m was possible, enough for every vehicle of now, not for longer ones from an add-on): with less room a truck waits before the rails for ever, or a long tram stands on them. Bridges may cross 9 m above it.
 - Houses, industries and headquarters stay away from platforms (`PavedIn`).
 - Vehicles belong in `World::Step`, between `stations->Step` and `TellTowns`.
 - `GoalRule` is for the host only.
@@ -73,7 +73,7 @@ world.Do({me, BuildStation{d}});
 - Platforms are always level. The land may slope up to 3% in any direction. The earth is 7 m high or deep at most.
 - Tracks and platforms alternate: track, platform of 7 m, track, then the next pair. The last one of an odd number gets a platform of 4 m. Up to 12 tracks, 20 to 450 m long.
 - A platform beside a track that exists makes that part level, and the climb before and after it stays at 2.8% at most. The ramps are as short as possible. A track that was drawn in pieces counts as one track, from switch to switch (`rv::Run`, run.h). When the platform lies beside more than one piece, they become one piece, and trains, signals, waypoints and closed parts go along. A second track close beside it goes up and down with it where it can. Only bridges, tunnels, crossings, switches, depots and other platforms keep their height.
-- Reach: railway 420 m, bus 170 m, truck stop 200 m. Docks and airports come with ships and aircraft.
+- Reach: railway 420 m, bus 170 m, truck stop 200 m. Docks 450, 500 and 550 m (`DockOf`): half of what is around them is water. Airports: `FieldOf`.
 - A new part joins an own station within 70 m by itself. A station is at most 900 m wide.
 - Ratings start at 55% when the first vehicle comes. A line of 5 km with three trains at 60 km/h reaches about 70%. One month without a train costs about 5 to 10 points in a hundred, half a year brings it below 30%. After a year without vehicles nothing is collected.
 - People choose by time: half the time between two vehicles, the ride, 30 seconds for each change, and up to 30% more for a full vehicle. They take the vehicle that stands there when it is at most 20% slower than the best way.

@@ -103,6 +103,51 @@ void Grass(Shape &s, bool flowers)
 	}
 }
 
+/** 1 m along the foot of a wall: thickest against it, in uneven tufts. */
+void WallGrass(Shape &s, bool weeds)
+{
+	Random r(weeds ? 353 : 349);
+	for (int i = 0; i < (weeds ? 26 : 62); i++) {
+		const double y = r.Around(.48), x = .02 + .15 * r.Unit() * r.Unit(), tuft = .55 + .45 * std::sin(y * 11 + 1), high = r.In(.14, .42) * tuft * (1 - 1.2 * std::abs(y) * std::abs(y));
+		if (high < .04) continue;
+		Blade(s, {x, y, -.05}, {r.In(.03, .16), r.Around(.09), 0}, high + .05, .026, Vary(Made(Surface::Leaf, r.Chance(.22) ? 0xB9AE62 : 0x7F9C45, .8), r, .2));
+	}
+	if (!weeds) return;
+	/* Flat stars of leaves, two with yellow flowers. */
+	for (int i = 0; i < 4; i++) {
+		const V3 foot{r.In(.07, .15), -.36 + i * .24 + r.Around(.04), .01};
+		const int n = 7;
+		for (int k = 0; k < n; k++) { const double a = k * 2 * Pi / n + r.Around(.3); Leaf(s, foot, Norm({std::cos(a), std::sin(a), r.In(.25, .8)}), {0, 0, 1}, r.In(.10, .19), .045, Vary(k % 3 ? colour::DeepGreen : colour::Green, r, .18)); }
+		if (i % 2) continue;
+		const V3 top = foot + V3{r.Around(.03), r.Around(.03), r.In(.14, .22)};
+		s.Bar(foot, top, .004, .003, 3, colour::Green, false);
+		Bloom(s, top, Norm({.4, r.Around(.3), 1}), .026, Vary(Made(Surface::Leaf, 0xF1C52E, .6), r, .06));
+	}
+}
+
+/** A vine that spreads like a fan: 5.4 m high, and 2.3 m wide in its upper part. */
+void Vine(Shape &s)
+{
+	Random r(359);
+	std::vector<V3> places;
+	for (int stem = 0; stem < 9; stem++) {
+		const double to = -1 + stem * .25, high = 5.15 - 1.5 * std::abs(to) * std::abs(to) - r.In(0, .7);
+		std::vector<V3> path;
+		for (double z = -.3; z < high; z += .22) {
+			const double t = std::max(0.0, z) / high;
+			path.push_back({.05, r.Around(.05) + to * .98 * std::pow(t, .7) * (.55 + .45 * t) + .05 * std::sin(z * 3 + stem), z});
+			if (z > .25) places.push_back(path.back());
+		}
+		s.Tube(path, .026, .006, 5, colour::Bark);
+	}
+	for (const V3 &at : places) for (int i = 0; i < 6; i++) {
+		if (r.Chance(.12)) continue;
+		const double turn = r.Around(1.1);
+		const V3 p = at + V3{r.In(.03, .15), r.Around(.17), r.Around(.15)};
+		Leaf(s, {p.x, std::clamp(p.y, -1.12, 1.12), std::max(p.z, .1)}, Norm({.45, std::sin(turn) * .8, -std::cos(turn) * .8}), {1, 0, .3}, r.In(.12, .18), r.In(.11, .16), Vary(r.Chance(.35) ? colour::Green : colour::DeepGreen, r, .24));
+	}
+}
+
 /** Stone with worn edges: the space within a number of planes, with soft corners. */
 void Rock(Shape &s, V3 c, V3 size, int cuts, double sharp, const Paint &paint, Random &r, bool block = false)
 {
@@ -202,6 +247,9 @@ void MakeNature(Shape &s, int index)
 		case piece::FERN: Fern(s); break;
 		case piece::REEDS: Reeds(s); break;
 		case piece::GRASS: Grass(s, false); break;
+		case piece::WALL_GRASS: WallGrass(s, false); break;
+		case piece::WALL_WEEDS: WallGrass(s, true); break;
+		case piece::VINE: Vine(s); break;
 		case piece::MEADOW: Grass(s, true); break;
 		case piece::STUMP: Stump(s); break;
 		default: Rocks(s, index); break;

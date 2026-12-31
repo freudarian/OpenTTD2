@@ -111,6 +111,94 @@ New here: smoke is also seen where the square is drawn with few details (beyond 
 
 Look at this in Unreal: a farm before and after its first truck or train; a coal mine at work from 200 m and from 1500 m; an oil rig with its landings for ships and the pad for helicopters; no tree of an industry on a road or a track. `Game/Check` lists all industries of a save with `WORKS=1`, and `AWAKE=0` or `AWAKE=100` in front of `scene` makes them sleep or work.
 
+## What moves (version 41)
+
+Looked for in the code on 2026-12-31: what stood still although a player often looks at it, most often seen first. No new pieces and no new materials, so no assets need to be made again.
+
+| Stood still | Now | Switch | Expected cost |
+|---|---|---|---|
+| Trains and buses filled and emptied without anybody getting on or off | one person for each eighth of a wagon or bus: they come out of the door and walk to the station building, up the stairs or off the end; from a bus into a house of the same street. Others walk from the waiting people to the door. Who comes too late turns back. `RvBoarding.cpp`, `WayOffTrain` and `WayToTrain` of rvart/life.h | `-RvNoBoarding` | at most 40 people, about 10 pieces and 16,000 triangles each at full detail; 0.03 ms to work them out (measured here), some 0.1 ms with sending them (a guess) |
+| Goods came and went by themselves | somebody with a crate or sack goes to and fro while a wagon or truck loads or unloads, full in the right direction; coal and ore dust | `-RvNoPorters` | at most 13 people |
+| Chimneys of homes never smoked | below 13 degrees, more of them in the morning and the evening, within 600 m | `-RvNoHearths` | at most 1,000 small balls together with all other smoke, about 6 for each chimney. So at most about 150 chimneys near the camera burn: in a large town fewer of them, but everywhere |
+| Nobody went into a shop | in streets where doors open on the pavement 7 in 10 people walk from door to door (`IsFrontDoor` of rvart/town.h) | `-RvNoFrontDoors` | none in a frame: the same number of people. 0.006 ms for each house within 200 m on a worker (7 to 8 ms in a large town), when the camera has moved 30 m |
+| People who wait on a platform or at a bus stop stood like statues | within 120 m they look around and shift their weight, and one in four of them has arms and legs, talks or opens an umbrella in the rain. `PoseWaiters` of rvart/life.h | `-RvNoStir` | they were pieces already, now sent to the card in each frame when near; 5 whole people for each platform or stop, 1 at Medium, none at Low |
+| Doors of coaches stayed shut | a dark opening and its leaves, hinged on old coaches and sliding on later ones, on the side of the platform: open just before somebody comes, shut two seconds after the last one. `DoorsOf` and `PoseCarDoors` of rvart/train.h | `-RvNoCoachDoors` | 2 or 3 pieces for each open door, at most 850 triangles; none at Low |
+| Nobody got on or off in yards with bays, in bays beside the lane and at ferries | from a bus or tram over the island beside it to the pavement; from a ferry over its gangway and along the free way on the dock to the land. People also wait at a bay beside the lane now | `-RvNoBoarding` | in the 40 and 14 people above |
+
+People, workers and smoke of homes: none at Low; at Medium 14 people, 4 workers and half of the fires. All of them only below 180 m above the land, and people within 180 m.
+
+Look at this in Unreal: a passenger train at a village station from 60 m, from its arrival until it leaves; a goods train and a truck stop; a bus in a town street (nobody walks through the bus or a shelter); a train with doors on the side of an island platform; a town at 8 in the evening in January; a shopping street at noon; doors of one coach of each kind, by day and by night (the opening is a pane that may shine a little in the dark), also on a train that is turned; a bus in a yard with bays, a tram in one, a ferry at a small dock and at a harbour (nobody walks through goods or beside the gangway). To measure: the first with and without `-RvNoBoarding`, the fifth with and without `-RvNoHearths`.
+
+Still without movement, most often seen first: doors of the two toy coaches stay shut; nobody is seen waiting in a yard with bays; beside trains longer than their platform nobody gets on or off; logs, containers and what flows are loaded without anybody; shops have no shutters or awnings that follow the hour.
+
+## People who fit the place (version 42)
+
+Joris, 2026-12-31: "not to replace, but to add a bit more of these types in certain metropolitan areas", "just to create some diversity for financial districts and small towns". The same number of people as before; only what they wear differs. Not built in Unreal. Switch: `-RvNoFolk`.
+
+| Where (`RvFolkAt`, asked for each square of 64 m) | Who |
+|---|---|
+| offices: a city of 4000 people or more, with 12 floors of offices or glass towers within 90 m | people in suits, most between 6 and 10 and between 16 and 19 o'clock, few at night; none of them with a pram, a dog or a child |
+| village: a town of less than 1000 people, and everything outside towns | straw hats, overalls, baskets, colours of the land; coats instead of straw hats in winter |
+| everywhere else | the mix of version 41 |
+
+It counts for people in the street, on squares and benches, on bicycles, at platforms and stops, and for who gets on or off. Before 1965 people of offices wear the bowler hat and coat that were there already. In the south suits are light, and in the toy world all colours stay bright. In a saved game of 2020 (27 cities) the offices were 2 to 4 percent of a city.
+
+Cost, counted in the test for 40 walkers and 30 people on a square: 18,905 pieces before, 17,912 near offices and 18,814 in a village; triangles of the bodies 2 to 3 percent more. Four new pieces, 1442 in all: **all assets again**.
+
+Look at this in Unreal: the middle of the largest city at 9 in the morning and at night, a platform and a bus stop near it, and a village in summer and in winter. `far_data.cpp` did not need to be baked: only its first number changed, because no building has these pieces.
+
+shortcut: the rules know no days of the week, so offices are as busy on every day; people on squares, at platforms and those who walk up and down without a door don't follow the hour. Change this when the calendar gets days of the week.
+
+Picture: project file riverfold-art/unreal-life/people-by-place.png.
+
+## Birds and deer (version 42)
+
+Joris, 2026-12-31: "maybe some city birds flying and seagulls above the harbors", "maybe we can use a deer in the forrest? make the world more come to life?" Not built in Unreal. One new piece, `Deer_Neck`, and new shapes for the deer: 1443 in all, **all assets again**. Everything is in `Private/RvAnimals.cpp`; how they move is in `Art/LIFE.md`.
+
+Why hardly anybody saw the animals of version 41: most were shown up to 140 m only, gulls and pigeons were never put at docks and squares, and gulls over water were always left out, because the test for free ground is false on water.
+
+| Now | Seen up to (times Detail, at most 1.2) | Switch |
+|---|---|---|
+| Deer at the edge of woods run from trains (45 m), vehicles (26 m) and people (20 m), and stay where they ran to. **Not shown yet**: Joris wants them to move more naturally first | 240 m | `-RvDeer` shows them |
+| Gulls circle before each dock, over water at sea and along the coast | 420 m | `-RvNoGulls` |
+| Gulls follow every second ship | 420 m | `-RvNoShipGulls` |
+| Pigeons on each square; on chimneys above 13 degrees, when no fire burns there | 380 m | `-RvNoPigeons` |
+
+The distances are for Ultra. At Low half of it and at Medium 70%, but gulls and pigeons keep the 85% of High, so that they are also there from 300 m high. At most 16 animals at Low, 28 at Medium, 40 at High and 60 at Ultra, or `-RvAnimals=` with a number; `-RvAnimals=0` for none. When there are more, all distances shrink together until it fits, so none vanishes at once. Birds go to sleep softly at dusk. Swallows and butterflies are there from April to September, and geese in March, October and November.
+
+Cost, measured on the cloud computer: 65 animals with 200 threats are 219 pieces and 0.05 ms a frame. What it costs to draw them is not measured, and neither is looking for the squares on the worker, which is more work than before where deer live.
+
+Look at this in Unreal: a harbour from 200 m with a ship that arrives and leaves (gulls must not fly through its masts or the cranes); a square of a town with the camera low, until the pigeons fly and come down on chimneys; the same places at dusk; frame time with `-RvAnimals=0` and without.
+
+shortcut: no pigeons on a square where a house within 45 m stands higher than 39 m above it, because they would have to fly between towers. Gulls and deer don't look out for other ships or single trees.
+
+Picture: project file riverfold-art/unreal-animals/birds-and-deer.jpg.
+
+## A lived-in look (version 42)
+
+Joris, 2026-12-31: "the sidewalks where the houses touch the street are super clean.. like playmobile, maybe a little bit more dust and fading paint here and there? not too much", "some grass growing against walls, some vines". And "yes" to: old districts look more worn than new ones. Not built in Unreal when this was written.
+
+| What | How | Switch |
+|---|---|---|
+| Dust and splashes at the foot of walls, green where it stays damp, thin lines of rain, soot, bleached paint, and in old houses a few flakes that are gone | `M_Art`, up to 140 m away, not on glass, metal, lamps, leaves and roofs | `-RvNoWear` (also takes the grass and vines away) |
+| Dust on pavements at the side of the houses and in the gutter, stains, a few darker slabs, moss in the joints | `M_Pavement`, up to 140 m away | `-RvNoStreetWear`, with the repairs in the asphalt |
+| Grass and weeds along walls | `art::Overgrow` in `yard.h`, never before a door | `-RvNoWallGrass` |
+| Vines that turn red in autumn and are bare in winter, and ivy | the same, never before a window or a door | `-RvNoVines` |
+
+How worn a building is, 0 to 7, comes from its age, its seed and its place (`FBuilder::WearOf`): nothing in the first three years, most after 70 years, a bit less in the middle of a town. More grass and vines come with it, and what was there stays. The toy world has none of this, and the desert has no grass and no vines.
+
+The wear needs no memory of its own. It travels in the fourth number of each instance, together with the kind of thing (`FBuilder::Add`): 3 bits for the kind, 3 for the wear, 14 for the height of the foot. **Whoever reads that number must take `% 8` for the kind**, as `M_ArtGlass` does. The width of a pavement is the red of its corners (`RvLines.cpp`).
+
+Cost, counted in the oldest district of a large map (year 2020): 13 percent more pieces within a view from 100 m, 0.5 percent more triangles drawn, no shadows of grass; a square of 256 m takes 75.5 instead of 72.3 ms to put together in the background. The materials were not measured: compare a street from 10 m with and without `-RvNoWear` at Low and Medium. Grass at walls goes away with the smallest things, vines with the middle ones (`DetailOf`).
+
+Three new pieces, `WALL_GRASS`, `WALL_WEEDS` and `VINE`, 1446 in all with the neck of the deer: **all assets again**, also the winter shapes. Only the first number of `far_data.cpp` changed.
+
+Look at this in Unreal: an old street from 5 m at noon and after rain, the same in snow, a wall with a vine in summer, autumn and winter, a new district, and the toy world, which must be as clean as before. If dirt begins too high or too low on walls at a slope, the height of the foot in `FBuilder::Add` is the place.
+
+shortcut: a pavement does not know the age of its street, so it is equally dusty in old and new districts. Change this when streets keep the year they were built.
+
+Picture: project file riverfold-art/unreal-life/lived-in.png. It was drawn in Blender from a saved game, with the same sums as the materials.
+
 ## Smoke and trails
 
 `Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.

@@ -1560,7 +1560,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		brings |= (ship || rail) && has > 0 && u.state == TrainState::Driving;
 	}
 	if (stuck > 0 && stuck == int(l.vehicles.size())) { close(); return; }
-	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0 && (!brings || day - l.begun > 3 * YEAR)) { close(); return; } // Nothing at all in two years. A ship that is under way after three brings its load to a works that is full, and back again.
+	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0 && lost && (!brings || day - l.begun > 3 * YEAR)) { close(); return; } // Nothing at all in two years, and a ship not in the year before either: from a far rig it is paid once in three. A ship that is under way after three brings its load to a works that is full, and back again.
 	/* All are worn out, and nothing that is sold now can use these places: an airfield that is too short, water that is too shallow. It begins again with larger ones. */
 	if (ship || air) {
 		bool worn = true;

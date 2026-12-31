@@ -1151,6 +1151,62 @@ static void Planes()
 }
 
 /** Bridges that open: closed without a step, free of the piers while they move, and out of the way of ships when they are open. */
+/** People who get on and off, and who carry goods. */
+static void Errands()
+{
+	auto shoe = [](const std::vector<Placement> &out) { double z = 1e9; for (const Placement &q : out) if (q.piece == piece::PERSON_SHIN) Corners(q, [&](V3 c) { z = std::min(z, c.z); }); return z; };
+	for (int kind = 0; kind < 5; kind++) for (bool right : {true, false}) {
+		PlatformSite p; p.length = 100; p.width = kind == 4 ? 7 : 4; p.seed = kind + 5; p.left = !right || kind == 4; p.right = right || kind == 4;
+		p.along = [](double s) { Frame f; f.o = {0, s, 1}; return f; };
+		if (kind == 1) p.stairs = {30}; if (kind == 2) p.stairs_back = {60};
+		const WaitArt room = WaitOn(p); const double half = p.width / 2, k = right ? 1 : -1;
+		for (int i = 0; i < 40; i++) {
+			const double door = 8 + i * 2.1;
+			const std::vector<V3> off = WayOffTrain(p, room, kind == 0 ? 50 : -1, door, right, i), on = WayToTrain(p, door, right, i), goods = WayOfGoods(p, room, door, right, i);
+			for (const std::vector<V3> *way : {&off, &on, &goods}) for (size_t q = 1; q < way->size(); q++) CHECK(Len((*way)[q] - (*way)[q - 1]) < 14 && std::abs((*way)[q].x) < half + 1.01, "a way at a platform has a jump");
+			CHECK(std::abs(off.front().x - on.back().x) < 1e-9 && off.front().x * k > half + .3, "nobody comes out of the train");
+			CHECK(kind == 0 ? off.back().x * k < -half : kind == 1 || kind == 2 ? off.back().z > 6 : kind == 3 ? off.back().z < .4 : off.back().z < .4, "somebody leaves platform %d at %.1f, %.1f, %.1f", kind, off.back().x, off.back().y, off.back().z);
+			for (const std::vector<V3> *way : {&on, &goods}) for (size_t q = 1; q + (way == &on ? 1 : 0) < way->size(); q++) CHECK(std::abs((*way)[q].x) < half - .2, "somebody walks beside the platform");
+			Errand e; e.seed = i; e.line = off; e.begun = 100;
+			LifeView v; v.far = 1e9; std::vector<Placement> out;
+			v.seconds = 99; CHECK(PoseErrand(e, v, out) && out.empty(), "somebody is there too early");
+			v.seconds = 101.5; CHECK(PoseErrand(e, v, out) && std::abs(shoe(out) - 1.01) < .05, "feet at %.2f", shoe(out));
+			v.seconds = 1000; out.clear(); CHECK(!PoseErrand(e, v, out) && out.empty(), "somebody never arrives");
+			e.line = goods; e.carry = piece::SACK_LOAD; int full = 0, free = 0;
+			for (int t = 0; t < 60; t++) { out.clear(); v.seconds = 100 + t; CHECK(PoseErrand(e, v, out), "a worker is gone"); (out.back().piece == piece::SACK_LOAD ? full : free)++; CHECK(std::abs(shoe(out) - 1.01) < .05, "feet at %.2f", shoe(out)); }
+			CHECK(full > 10 && free > 10, "a worker carries %d times and goes back %d times", full, free);
+		}
+	}
+	for (int c = 0; c < static_cast<int>(Car::End); c++) for (const CarDoor &d : DoorsOf(static_cast<Car>(c))) {
+		CHECK(std::abs(d.x) < SizeOf(static_cast<Car>(c)).length / 2 - 1, "a door beside car %d", c);
+		CarArt a; a.car = static_cast<Car>(c); std::vector<Placement> out;
+		PoseCarDoors(a, {}, true, 0, out); CHECK(out.empty(), "a shut door is there twice");
+		if (d.wide <= 0) continue;
+		for (bool left : {true, false}) { out.clear(); PoseCarDoors(a, {}, left, 1, out); CHECK(!out.empty(), "car %d has no doors", c); for (const Placement &q : out) Corners(q, [&](V3 p) { const double y = left ? p.y : -p.y; CHECK(y > 1.4 && y < 2.55 && p.z > 1 && p.z < 3.3, "a door of car %d is at %.2f, %.2f", c, y, p.z); }); }
+	}
+	/* Who waits stays where they are, and far away nothing moves. */
+	{
+		std::vector<Placement> all; for (int i = 0; i < 20; i++) { Frame f; f.o = {0, i * .8, 0}; all.push_back({piece::WAITER_A + i % 4, f, 1, {1, .5, .5}}); } all.push_back({-1, {}});
+		LifeView v; v.far = 1e6; std::vector<Placement> a, b;
+		for (int t = 0; t < 300; t += 7) { a.clear(); v.seconds = t; PoseWaiters(all, v, 3, a); int one = 0, whole = 0; for (const Placement &q : a) { one += q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D; whole += q.piece >= piece::BODY_GENT && q.piece <= piece::BODY_GIRL; CHECK(q.piece >= 0 && std::abs(q.frame.o.x) < 1, "somebody who waits walks away"); } CHECK(one == 17 && whole == 3, "%d and %d wait", one, whole); }
+		v.far = 1; v.eye = {0, 900, 0}; a.clear(); PoseWaiters(all, v, 3, a); v.seconds = 5; PoseWaiters(all, v, 3, b); CHECK(a.size() == 20 && b.size() == 20, "somebody is missing"); for (int i = 0; i < 20; i++) CHECK(Len(a[i].frame.x - b[i].frame.x) == 0, "somebody moves far away");
+	}
+	for (int size = 1; size <= 3; size++) { DockArt d; d.size = size; d.deep = size * 20; const std::vector<V3> off = WayOffShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5), on = WayToShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5); CHECK(off.back().x < -d.deep + 2 && Len(on.back() - off.front()) < 1e-9, "nobody reaches the land"); }
+	{ Frame door; door.x = {0, -1, 0}; door.y = {1, 0, 0}; const std::vector<V3> off = WayOffBay(door, {1, 0, 0}, 2, 4), on = WayToBay(door, {1, 0, 0}, 4); CHECK(off.back().x > 10 && off[1].y < -.4 && off[1].y > -.7 && on.back().y > 0, "a way in a yard is wrong"); }
+	int doors = 0;
+	for (int r = 0; r < static_cast<int>(Road::End); r++) {
+		RoadArt a; a.road = static_cast<Road>(r); std::vector<V3> holds; for (double h : HoldsOf(a.road)) holds.push_back({-h, 0, 0});
+		for (const Frame &d : DoorsOf(a, holds)) { doors++; CHECK(d.o.y < -1 && d.o.y > -1.4 && d.x.y < -.99 && d.o.x < 0 && d.o.x > -36, "a door of road vehicle %d is at %.2f, %.2f", r, d.o.x, d.o.y); }
+	}
+	CHECK(doors > 20, "only %d doors", doors);
+	/* Every shop has a door to the street, in each world. */
+	for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) for (bool dry : {true, false}) for (Town kind : {Town::Shop, Town::Inn}) {
+		TownArt a; a.kind = kind; a.seed = 9; a.clime = clime; a.dry = dry; a.varied = a.halls = true; a.floors = 2;
+		const std::vector<Placement> all = BuildTown(a).still;
+		CHECK(std::any_of(all.begin(), all.end(), [](const Placement &q) { return IsFrontDoor(q.piece) && q.frame.x.x > .9 && q.frame.o.z < 1.2; }), "a shop without a door in world %d", static_cast<int>(clime));
+	}
+}
+
 static void Life()
 {
 	LifeView v; v.far = 1e6;
@@ -1227,6 +1283,55 @@ static void Life()
 	std::printf("200 walkers: %d parts, %.2f ms\n", static_cast<int>(parts), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() / 50);
 }
 
+/** People who fit the place: as many and as heavy as elsewhere, in clothes of the time, and nobody changes them in the street. */
+static void PlaceFolk()
+{
+	using namespace piece;
+	auto body = [](const Placement &q) { return (q.piece >= BODY_GENT && q.piece <= BODY_GIRL) || (q.piece >= BODY_SUIT_A && q.piece <= BODY_STRAW); };
+	size_t heavy[BODY_STRAW + 1] = {};
+	for (int i = BODY_GENT; i <= BODY_STRAW; i++) if (body({i})) heavy[i] = MakePiece(i).triangles.size();
+	Pavement p; p.length = 100; p.people = 40; p.seed = 3; p.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; }; p.doors = {{8, 3.2}, {30, 3.2}, {61, 3.4}, {90, 3.2}};
+	Gathering g; g.people = 30; g.seed = 4;
+	struct Count { int people = 0, office = 0, straw = 0, walk = 0; size_t parts = 0, triangles = 0; };
+	auto count = [&](Folk folk, int year, double hour, bool cold, LifeLand land = LifeLand::Mild) {
+		Count c; LifeView v; v.far = 1e6; v.folk = folk; v.year = year; v.cold = cold; v.land = land; v.hour = [hour](double) { return hour; };
+		for (int k = 0; k < 40; k++) {
+			v.seconds = 500 + k * 11; std::vector<Placement> all; PoseWalkers(p, v, all); const size_t walk = all.size(); PoseGathering(g, v, all);
+			double foot = 1e9;
+			for (const Placement &q : all) {
+				if (q.piece == PERSON_SHIN) Corners(q, [&](V3 at) { foot = std::min(foot, at.z); });
+				if (!body(q)) continue;
+				c.people++; c.triangles += heavy[q.piece]; c.office += q.piece >= BODY_SUIT_A && q.piece <= BODY_SMART; c.walk += &q < all.data() + walk && q.piece >= BODY_SUIT_A && q.piece <= BODY_SMART; c.straw += q.piece == BODY_STRAW;
+			}
+			CHECK(std::abs(foot) < .04, "feet at %.2f m (folk %d)", foot, static_cast<int>(folk));
+			c.parts += all.size();
+		}
+		return c;
+	};
+	const Count city = count(Folk::City, 1995, 9, false), rush = count(Folk::Office, 1995, 8, false), night = count(Folk::Office, 1995, 23, false), old = count(Folk::Office, 1930, 8, false), farm = count(Folk::Country, 1995, 9, false), winter = count(Folk::Country, 1995, 9, true, LifeLand::North);
+	std::printf("people of a place: %d; parts %zu, offices %zu, country %zu; triangles of bodies %zu, %zu, %zu\n", city.people, city.parts, rush.parts, farm.parts, city.triangles, rush.triangles, farm.triangles);
+	for (const Count &c : {rush, night, old, farm, winter}) CHECK(std::abs(c.people - city.people) < city.people * .15 && c.parts < city.parts * 1.05 && c.triangles < city.triangles * 1.1, "a crowd costs more: %d people, %zu parts, %zu triangles", c.people, c.parts, c.triangles);
+	CHECK(city.office + city.straw == 0 && rush.office > rush.people * .35 && night.walk < rush.walk * .85 && old.office == 0, "in suits: %d, %d by day, %d by night, %d in 1930", city.office, rush.walk, night.walk, old.office);
+	CHECK(farm.straw > farm.people * .15 && farm.office == 0 && winter.straw == 0, "straw hats: %d in summer, %d in winter", farm.straw, winter.straw);
+	/* The hour goes on while they walk: whoever is still at the same place wears the same. */
+	LifeView v; v.far = 1e6; v.year = 1995; v.folk = Folk::Office; v.hour = [](double s) { return std::fmod(s / 60, 24.0); };
+	std::vector<Placement> before; int changed = 0;
+	for (int k = 0; k < 14400; k++) {
+		if (k == 7200) { p.doors.clear(); before.clear(); }
+		v.seconds = 5000 + k * .1; std::vector<Placement> now; PoseWalkers(p, v, now); std::erase_if(now, [&](const Placement &q) { return !body(q); });
+		for (const Placement &a : before) for (const Placement &b : now) changed += Len(a.frame.o - b.frame.o) < .2 && Dot(a.frame.x, b.frame.x) > .99 && Len(a.tint - b.tint) > .01 && std::none_of(now.begin(), now.end(), [&](const Placement &q) { return q.piece == a.piece && Len(q.tint - a.tint) < .01 && Len(q.frame.o - a.frame.o) < .3; });
+		before = std::move(now);
+	}
+	CHECK(changed == 0, "%d people changed clothes in the street", changed);
+	/* Who waits. */
+	std::vector<Placement> wait, out; for (int i = 0; i < 40; i++) { Frame f; f.o = {0, i * .8, 0}; wait.push_back({WAITER_A + i % 4, f, 1, {1, .5, .5}}); }
+	for (Folk folk : {Folk::City, Folk::Office, Folk::Country}) {
+		LifeView w; w.far = 1e6; w.year = 1995; w.folk = folk; w.seconds = 9; out.clear(); PoseWaiters(wait, w, 4, out);
+		int one = 0, other = 0, whole = 0; for (const Placement &q : out) { const bool simple = q.piece >= WAITER_A && q.piece <= WAITER_D; one += simple; other += simple && Len(q.tint - V3{1, .5, .5}) > .01; whole += body(q); }
+		CHECK(one == 36 && whole == 4 && (folk == Folk::City ? other == 0 : other > 12), "%d and %d people wait, %d of the place (%d)", one, whole, other, static_cast<int>(folk));
+	}
+}
+
 static void Landmarks()
 {
 	std::set<int> looks;
@@ -1291,6 +1396,64 @@ static void Forwards()
 		check(name.c_str(), body, body, least, .02, [&](const LifeView &v, std::vector<Placement> &out) { PoseAnimals(h, v, out); });
 	}
 	std::printf("Forwards: %d steps looked at\n", seen);
+}
+
+/** Deer that run from trains, pigeons that fly to the roofs and gulls behind a ship: nobody jumps, stands where they may not, or stays in danger. */
+static void Animals()
+{
+	constexpr double DT = 1 / 30.0;
+	/* The fastest piece of this kind, in metres a second. Pieces keep their order as long as all are shown. */
+	auto fastest = [](const std::vector<Placement> &a, const std::vector<Placement> &b, int first, int last) { double most = 0; std::vector<V3> p, q; for (const Placement &x : a) if (x.piece >= first && x.piece <= last) p.push_back(x.frame.o); for (const Placement &x : b) if (x.piece >= first && x.piece <= last) q.push_back(x.frame.o); if (p.size() != q.size()) return 1e9; for (size_t i = 0; i < p.size(); i++) most = std::max(most, Len(q[i] - p[i]) / DT); return most; };
+	int runs = 0, flights = 0, sat = 0;
+	for (uint64_t seed = 1; seed < 9; seed++) {
+		Herd h; h.seed = seed; h.radius = 11; h.count = 5; h.size = 1.35;
+		h.free = [](double x, double y) { return y > -20 && std::hypot(x - 60, y - 20) > 15; }; // A railway in the south, and a pond.
+		h.cover = [](double, double y) { return y > 30 ? 1.0 : 0.0; };
+		CHECK(ToEdge(h, {-64, -20, 0}, 128) && h.middle.y > 5 && h.middle.y < 30, "deer stand at %.1f, and the wood begins at 30", h.middle.y);
+		h.middle = {0, 0, 0};
+		Nerves n; std::vector<Placement> a, b; double begun = n.begun, close = 1e9;
+		for (int i = 0; i < 9000; i++) {
+			LifeView v; v.far = 1e9; v.seconds = 1000 + i * DT;
+			std::vector<Threat> threats;
+			if (const double x = std::fmod(i * DT, 100) * 25 - 300; x < 300) threats.push_back({{x, -24, 0}, 45});
+			Stir(h, n, threats, {}, v.seconds, false);
+			b.clear(); PoseAnimals(h, v, b, &n);
+			if (i) { const double fast = fastest(a, b, piece::DEER, piece::DEER); CHECK(fast < 14, "a deer moves at %.1f m/s (%d, %d)", fast, int(seed), i); }
+			for (const Placement &p : b) if (p.piece == piece::DEER) { CHECK(h.free(p.frame.o.x, p.frame.o.y), "a deer stands at %.1f, %.1f", p.frame.o.x, p.frame.o.y); if (!threats.empty() && v.seconds > n.begun + n.lasts) close = std::min(close, std::hypot(p.frame.o.x - threats[0].at.x, p.frame.o.y - threats[0].at.y)); }
+			if (n.begun != begun) { begun = n.begun; runs += i > 0; }
+			a.swap(b);
+		}
+		CHECK(close > 30, "a train passes deer at %.1f m", close);
+
+		Herd f; f.kind = Animal::Pigeons; f.seed = seed; f.radius = 2.5; f.count = 12; f.size = 1.6; f.high = 18; f.middle = {0, 0, 2};
+		const std::vector<V3> seats = {{20, 5, 14}, {-15, 12, 11}, {8, -25, 13}};
+		Nerves m; a.clear(); double top = 0;
+		for (int i = 0; i < 9000; i++) {
+			LifeView v; v.far = 1e9; v.seconds = 500 + i * DT;
+			std::vector<Threat> threats; if (i % 2000 > 1900) threats.push_back({{6, 0, 2}, 1});
+			const int before = m.turn;
+			Stir(f, m, threats, seats, v.seconds, false);
+			flights += i && m.turn != before;
+			b.clear(); PoseAnimals(f, v, b, &m);
+			if (i) { const double fast = std::max(fastest(a, b, piece::PIGEON, piece::PIGEON) < 1e8 ? fastest(a, b, piece::PIGEON, piece::PIGEON) : 0, fastest(a, b, piece::BIRD, piece::BIRD) < 1e8 ? fastest(a, b, piece::BIRD, piece::BIRD) : 0); CHECK(fast < 32, "a pigeon moves at %.1f m/s (%d, %d)", fast, int(seed), i); }
+			for (const Placement &p : b) { top = std::max(top, p.frame.o.z); sat += p.piece == piece::PIGEON && p.frame.o.z > 10; if (p.piece == piece::PIGEON && p.frame.o.z < 3) CHECK(std::hypot(p.frame.o.x, p.frame.o.y) < 2.8, "a pigeon walks away from its square"); }
+			a.swap(b);
+		}
+		CHECK(top > 16 && top < 30, "pigeons fly up to %.1f m", top);
+
+		Wake w; w.seed = seed; w.count = 6; w.length = 40; w.height = 9; a.clear();
+		double x = 0;
+		for (int i = 0; i < 1500; i++) {
+			LifeView v; v.far = 1e9; v.seconds = i * DT;
+			w.speed = std::clamp(i * DT - 10, 0.0, 9.0); x += w.speed * DT; w.ship.o = {x, 0, 1};
+			b.clear(); PoseFollowers(w, v, b);
+			if (i) { const double fast = fastest(a, b, piece::SEAGULL, piece::SEAGULL); CHECK(fast < 25, "a gull moves at %.1f m/s", fast); }
+			for (const Placement &p : b) if (p.piece == piece::SEAGULL) CHECK(std::abs(p.frame.o.x - x) < 45 && std::abs(p.frame.o.y) < 30 && p.frame.o.z > w.height + 1, "a gull is %.1f m from its ship and %.1f m high", p.frame.o.x - x, p.frame.o.z);
+			a.swap(b);
+		}
+	}
+	CHECK(runs >= 8 && flights >= 30 && sat > 0, "deer ran %d times, and pigeons flew %d times and sat on roofs %d times", runs, flights, sat);
+	std::printf("Animals: %d runs of deer, %d flights of pigeons\n", runs, flights);
 }
 
 static void Stations()
@@ -2043,7 +2206,40 @@ static void Seasons()
 		const V3 green{.11, .29, .035}, red = SeasonLeaf(kind, green, 1, 0), same = SeasonLeaf(kind, green, 0, 0);
 		CHECK(red.x > red.y && Len(same - green) < 1e-9, "%s in autumn", PieceAt(i).name.c_str());
 	}
-	CHECK(changing == 10, "%d pieces change with the year", changing);
+	CHECK(changing == 11, "%d pieces change with the year", changing);
+}
+
+/** What grows against walls: not before doors and windows, not on new houses, and what is there stays when it gets more. */
+static void AgainstWalls()
+{
+	const auto plant = [](const Placement &q) { return q.piece >= piece::WALL_GRASS && q.piece <= piece::VINE; };
+	int grass = 0, vines = 0, houses = 0;
+	for (int kind = 0; kind < static_cast<int>(Town::Square); kind++) for (int seed = 0; seed < 12; seed++) {
+		TownArt a;
+		a.kind = static_cast<Town>(kind); a.seed = 77 + seed * 131; a.width = 16; a.depth = 13; a.floors = 3; a.year = 1900; a.varied = true; a.left = seed % 3 == 0;
+		a.ground = [](double x, double y) { return .03 * y - .02 * x - .2; };
+		const std::vector<Placement> none = BuildTown(a).still;
+		a.grass = a.vines = .5;
+		const std::vector<Placement> some = BuildTown(a).still;
+		a.grass = 1;
+		const std::vector<Placement> more = BuildTown(a).still;
+		const auto same = [](const Placement &p, const Placement &q) { return p.piece == q.piece && Len(p.frame.o - q.frame.o) < 1e-9; };
+		const auto within = [&](const std::vector<Placement> &small, const std::vector<Placement> &large) { return std::all_of(small.begin(), small.end(), [&](const Placement &p) { return std::any_of(large.begin(), large.end(), [&](const Placement &q) { return same(p, q); }); }); };
+		CHECK(std::none_of(none.begin(), none.end(), plant), "a new house of kind %d is overgrown", kind);
+		CHECK(within(none, some) && within(some, more), "kind %d looks different when more grows on it", kind);
+		houses++;
+		for (const Placement &q : more) {
+			if (!plant(q)) continue;
+			(q.piece == piece::VINE ? vines : grass)++;
+			CHECK(Finite(q.frame.o) && std::abs(q.frame.o.z) < 2 && q.scale > .4 && q.scale < 1.5, "a plant at kind %d stands %.1f high, size %.2f", kind, q.frame.o.z, q.scale);
+			for (const Placement &d : more) if (IsFrontDoor(d.piece)) {
+				const V3 to = q.frame.o - d.frame.o;
+				CHECK(std::abs(Dot(to, d.frame.x)) > .5 || std::abs(Dot(to, d.frame.y)) > .5 || std::abs(to.z) > 3, "%s before the door of kind %d", PieceAt(q.piece).name.c_str(), kind);
+			}
+		}
+	}
+	CHECK(grass > houses * 3 && vines > houses / 12, "%d tufts and %d vines at %d houses", grass, vines, houses);
+	std::printf("against walls: %d tufts and %d vines at %d old buildings\n", grass, vines, houses);
 }
 
 static void Nooks()
@@ -2551,6 +2747,7 @@ int main()
 	Trees();
 	LightTrees(); CalmTrees();
 	Seasons();
+	AgainstWalls();
 	Industries();
 	GrowingWorks();
 	Trains();
@@ -2558,7 +2755,10 @@ int main()
 	Leaves();
 	Landmarks();
 	Life();
+	PlaceFolk();
+	Errands();
 	Forwards();
+	Animals();
 	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Panels(); Icons(); Stations();
 	Lays();
 	Canals();

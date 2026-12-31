@@ -31,6 +31,7 @@ static const std::vector<Bar> &AllBars()
 	static const std::vector<Bar> ALL = {
 		{W::RailBar, {
 			{I::Track, W::Draw, 0, "Track", "Track", "Draw a track: a click for each point", Deed::Track},
+			{I::WholeLine, W::Draw, 0, "Curve", "Whole line", "Click both ends. The game finds the way, and shows its price before you build"},
 			{I::SecondTrack, W::Draw, 0, "Plus", "Second track", "Beside a track that is there"},
 			{I::Loop, W::Draw, 0, "TurnRound", "Passing loop", "A second track that leaves yours and comes back, so that trains can pass"},
 			DEMOLISH,
@@ -47,6 +48,7 @@ static const std::vector<Bar> &AllBars()
 		}},
 		{W::RoadBar, {
 			{I::Road, W::Draw, 1, "Street", "Road", "Draw a road: a click for each point", Deed::Road},
+			{I::WholeLine, W::Draw, 1, "Curve", "Whole road", "Click both ends. The game finds the way, and shows its price before you build"},
 			DEMOLISH,
 			{I::Depot, W::PlaceDepot, 1, "DepotRoad", "Depot", "Here you buy buses and trucks", Deed::Depot},
 			{I::Waypoint, W::Points, 0, "WaypointRoad", "Waypoint", "A place on the way, for orders"},
@@ -286,7 +288,8 @@ bool Bench::Click(const World &w, const Act &act, bool in_bar)
 void Bench::Built(const World &, bool ok)
 {
 	if (!this->hand) return;
-	if (!ok) { this->hand->line = {}; return; }
+	if (ok == this->hand->line.ends) this->hand->line = {}; // A whole line that could not be built stays, so that the player can lead it another way.
+	if (!ok) return;
 	const Taste *t = this->bar.taste ? this->bar.taste.get() : this->hand->ask.taste.get();
 	/* A line goes on until the player ends it, and a brush until it is let go. */
 	const Kit *k = KitOf(this->hand->ask.window);

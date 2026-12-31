@@ -1448,6 +1448,14 @@ en There are too many groups inside each other.
 # to
 en This is not possible.
 # to
+en No way leads from them to a depot.
+# to
+en Nothing new waits for them, or they are on their way already.
+# to
+en One of them finds no way to a depot.
+# to
+en {1} of them find no way to a depot.
+# to
 en Choose another model.
 # to
 en Choose at most {1} months before or after the end of its life.
@@ -1650,6 +1658,8 @@ en The host is making a copy of the world.
 # to
 en Loading the world: {1}%.
 # to
+en The host has not answered for {1} seconds. What you do now arrives when the line is back.
+# to
 en Catching up with the others.
 # to
 en This does not seem to be a game of Riverfold.
@@ -1663,6 +1673,8 @@ en This host does not keep passwords in a safe way.
 en This host does not know the password, so it is not the game that you were looking for.
 # to
 en The host says something at the wrong moment.
+# to
+en What you did last, before the line broke, did not arrive. Do it again.
 # to
 en The host sends a world that cannot be right.
 # to
@@ -1678,7 +1690,13 @@ en The world could not be loaded. {1}
 # to
 en {1}Version {2}, step {3}, piece {4}: here {5}, host {6}. Before it:
 # to
+en Somebody else
+# to
+en {1} was building here just before you. {2}
+# to
 en The world is not there yet.
+# to
+en There is no connection with the host at this moment.
 # to
 en This is too long, or has letters that are not possible.
 # to
@@ -1744,6 +1762,8 @@ en Too many wrong passwords. Try again in {1} seconds.
 # to
 en This password is not right.
 # to
+en Your game does not prove who you are.
+# to
 en You came in again from another place.
 # to
 en This game is full. There is room for {1} players.
@@ -1752,13 +1772,13 @@ en This game is full.
 # to
 en Player {1}
 # to
-en could not load the world.
-# to
-en has left the game.
-# to
 en is back.
 # to
 en has come to watch.
+# to
+en could not load the world.
+# to
+en has left the game.
 # to
 en Your world became different from the others again and again. Please send the report to the makers of the game.
 # to
@@ -3874,6 +3894,12 @@ en find no depot near their lines.
 # to
 en So nothing is repaired or renewed. Put a depot where they come past, or give them an order for one.
 # to
+en holds up others while it waits.
+# to
+en hold up others while they wait.
+# to
+en Build a loop where it waits, before the branch, so that trains to other places can pass.
+# to
 
 # Sim plane_models
 en Dandelion
@@ -4048,6 +4074,12 @@ en No track leads from there to here.
 # to
 en There is no room for signals here, or they are there already.
 # to
+en Click on a switch, or where tracks cross.
+# to
+en No signal is missing here. A single track gets none: two trains that wait at them would meet.
+# to
+en No signal is missing here.
+# to
 en Draw a track first. A depot stands at the end of a track.
 # to
 en A depot stands at the end of a track.
@@ -4159,6 +4191,12 @@ en Past a red signal, slowly, {1} km/h.
 en The queue begins behind {1}.
 # to
 en {1} is still {2} km away. Another signal closer to the junction lets others go first.
+# to
+en {1} is not in the way itself, but no signal stands between the two. A signal there lets both drive.
+# to
+en and {1} more
+# to
+en While it waits, it holds up trains to other places: {1}. A loop here, before the branch, lets them pass.
 # to
 
 # Sim ring
@@ -4499,6 +4537,10 @@ en There is no room for the bends.
 en It is too steep between these places.
 # to
 en This way turns back too far.
+# to
+en Click where it begins, and then where it ends.
+# to
+en This is too long for one time. Choose an end that is nearer, and go on from there.
 # to
 
 # Sim run
@@ -5297,8 +5339,6 @@ en {1} trees within 30 m
 en The council of {1} decides here. Your name is {2} there
 # to
 en Served by {1}
-# to
-en and {1} more
 # to
 en Demolishing costs {1}
 # to
@@ -6144,6 +6184,12 @@ en Track
 # to
 en Draw a track: a click for each point
 # to
+en Curve
+# to
+en Whole line
+# to
+en Click both ends. The game finds the way, and shows its price before you build
+# to
 en Second track
 # to
 en Beside a track that is there
@@ -6195,6 +6241,8 @@ en Street
 en Road
 # to
 en Draw a road: a click for each point
+# to
+en Whole road
 # to
 en Here you buy buses and trucks
 # to
@@ -7132,8 +7180,6 @@ en Your face
 # to
 en By chance
 # to
-en Somebody else
-# to
 en Nothing has changed.
 # to
 en As before
@@ -7426,6 +7472,38 @@ en other towns
 # to
 en This drawing no longer fits here: {1}
 # to
+en A whole line
+# to
+en A whole road
+# to
+en Click where it ends.
+# to
+en Click where it begins.
+# to
+en The cheap way
+# to
+en The flat way
+# to
+en Price of the cheap way
+# to
+en Price of the flat way
+# to
+en {1} Pull the line to lead it around this place.
+# to
+en Tightest bend
+# to
+en Tunnels
+# to
+en Trees to fell
+# to
+en it crosses {1} of yours at the same height: trains wait there for each other
+# to
+en One moment: the game is still looking for the way.
+# to
+en This is too close. Click where it ends.
+# to
+en Pull the line to change it. The button builds it.
+# to
 en A tunnel
 # to
 en A bridge
@@ -7435,8 +7513,6 @@ en Pull to choose the direction, or let go.
 en Click on your track, where it begins.
 # to
 en Click where the bridge begins.
-# to
-en Click where it begins.
 # to
 en tram track
 # to
@@ -7509,6 +7585,22 @@ en Only for trams, on grass
 en Trams and other traffic together
 # to
 en Kind
+# to
+en Which way
+# to
+en Cheap
+# to
+en What costs least of the ways that the game finds
+# to
+en Flat
+# to
+en With half of the usual slopes, so that heavy trains stay fast. It is longer or dearer
+# to
+en With half of the usual slopes. It is longer or dearer
+# to
+en Build it
+# to
+en Builds the line that you see, for the price beside it
 # to
 en Straight
 # to
@@ -7587,6 +7679,12 @@ en Click at the foot of a slope, or at the end of your road or track in front of
 en The game finds the other side, and shows it before you click.
 # to
 en Click on your track where the second one begins, and then where it ends.
+# to
+en Click where it begins, and then where it ends. The game finds the way.
+# to
+en Pull the line to lead it over another place. A click on such a point takes it away again.
+# to
+en An end on a track or a road joins it. Nothing is built before you choose Build it.
 # to
 en Click on your track where the loop leaves it, and then where it comes back. Trains can pass each other there.
 # to
@@ -8120,6 +8218,12 @@ en The whole company
 # to
 en For which group
 # to
+en Replace {1} now
+# to
+en Replace now
+# to
+en Those for which something new waits go to a depot at once, and then go on. Otherwise they go when they come past one
+# to
 en Engines and wagons
 # to
 en What to show
@@ -8166,7 +8270,7 @@ en Only old ones are replaced. Click to replace all of them
 # to
 en All of them are replaced, as soon as they come to a depot. Click to replace only old ones
 # to
-en Leave wagons out when the train would become longer than it was
+en Leave wagons out when the train would become too long for a station on its line
 # to
 en Compare the {1} with which model?
 # to
@@ -9936,8 +10040,6 @@ en Pull along a river.
 # to
 en Deepen {1} of river
 # to
-en Trees to fell
-# to
 en There is nothing to place in this game. Add-ons can bring objects. In Creative there are also lighthouses and transmitters.
 # to
 en From {1}
@@ -10206,8 +10308,6 @@ en In water and windows
 # to
 en How good must reflections be?
 # to
-en Curve
-# to
 en Smooth edges
 # to
 en Of wires, rails and roofs, most of all while you move
@@ -10397,8 +10497,6 @@ en Slowest place
 en Too steep: only at walking speed
 # to
 en Scenic
-# to
-en Tightest bend
 # to
 en New station
 # to
@@ -11230,6 +11328,8 @@ en of track and a switch
 # to
 en of track
 # to
+en not joined to a line yet: draw a track to it
+# to
 en A depot for trams
 # to
 en A depot for buses and trucks
@@ -11388,6 +11488,10 @@ en Up to the next switch
 # to
 en One click fills the track, with that distance between them
 # to
+en Around a junction
+# to
+en One click puts a signal before each switch of a junction, where a waiting train blocks nobody. Tracks on which two trains would meet get none
+# to
 en Click beside a track, on the right side for the trains that it is for.
 # to
 en Click on a signal to turn it. Pull along a track for a row. That also changes the signals that stand there into this kind.
@@ -11395,6 +11499,12 @@ en Click on a signal to turn it. Pull along a track for a row. That also changes
 en Kind of signal
 # to
 en Distance in a row
+# to
+en Without a signal
+# to
+en single track
+# to
+en single tracks
 # to
 en Room behind it
 # to
@@ -11534,9 +11644,27 @@ en Come back
 # to
 en Knock again. You are the same player as before
 # to
+en Join the computer of whoever goes on? It sees your address, as the last host did. You are asked once for this game.
+# to
+en Follow the others
+# to
+en When the host has stopped, one of you goes on. This finds who it is, and joins there
+# to
+en Nobody else was here.
+# to
+en Go on as the host
+# to
+en Play on with this world, and let the others in again. Everybody keeps the own company
+# to
+en The others can join now.
+# to
+en Nobody answers yet. If somebody does go on, a router is in the way there: it has to let the port of the game through. Otherwise go on as the host yourself, and the others find you.
+# to
+en One of you can go on as the host, and the others follow. Best agree who. Also here: {1}.
+# to
 en Go on alone
 # to
-en Play on with this world as your own game
+en Play on with this world as your own game. You can still open it to the others later
 # to
 en Leave
 # to
@@ -11551,6 +11679,8 @@ en How others see you
 en Choose a name of at most 32 letters.
 # to
 en Your name can change before a game starts or when you join one.
+# to
+en Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file {1} to a safe place, and give it to nobody.
 # to
 en Your game is open
 # to
@@ -11593,6 +11723,10 @@ en Others can join now.
 en At home others find it by itself, or with
 # to
 en no network
+# to
+en Nobody has reached this computer. Its router probably does not let port {1} through. Ask one of the others to go on as the host, and to send you an invitation. Not here: {2}.
+# to
+en Not here yet: {1}.
 # to
 en Invite a friend
 # to
@@ -11638,7 +11772,7 @@ en Nowhere yet.
 # to
 en Join it again as the same player
 # to
-en Forget it. Then you would be a new player there
+en Take it off this list. You keep your company there
 # to
 en Watches
 # to
@@ -13010,8 +13144,6 @@ en It need not be a square.
 # to
 en How high the hills are.
 # to
-en Flat
-# to
 en Hills
 # to
 en Mountains
@@ -13694,7 +13826,7 @@ en All are on time.
 # to
 
 # Ui together
-en What was kept about the players of this game is damaged. The world is fine.
+en The list of players of this game is damaged, or from an older version. The world is fine, but everybody comes in as a new player.
 # to
 en You are no longer in this game.
 # to
@@ -13710,6 +13842,12 @@ en Another computer answers there than the last time. If you trust it, forget th
 # to
 en Guests do not get a file of an add-on. {1}
 # to
+en The game goes on. The host is now {1}.
+# to
+en The connection is broken. The game comes back by itself as soon as it can.
+# to
+en None of the others could be reached for five minutes. Perhaps nobody goes on, or the router of who does lets nobody in. You can go on as the host yourself.
+# to
 en Start or load a game of your own first.
 # to
 en Your own game is open to others. Close it for them first.
@@ -13718,9 +13856,15 @@ en This is no invitation, and no address either. An invitation begins with RF. A
 # to
 en The host offers pictures and sounds of add-ons that you do not have. You can get them in "Play together".
 # to
-en This is only for a game on a server of your own, when you play on it.
+en The host has stopped, or cannot be reached. Looking for who goes on with the game.
 # to
 en There is no world to go on with.
+# to
+en This is only for a game on a server of your own, when you play on it.
+# to
+en Looking for who goes on with the game.
+# to
+en The connection is broken. Coming back by itself.
 # to
 
 # Ui tools

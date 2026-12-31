@@ -25,7 +25,7 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | horn | Train Horn 62 (Clean).mp3 | FunWithSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/591867/ |
 | horn2 | Train Horn 41.mp3 | FunWithSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/591847/ |
 | horn3 | Train Horn 28 (Whistle-Like).mp3 | FunWithSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/591841/ |
-| steamship | Running ship steam engine | derplayer | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/587171/ |
+| steamship, steamship2 | Running ship steam engine | derplayer | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/587171/ |
 | motorship | Marine diesel engine | AugustSandberg | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/264864/ |
 | motorship2 | Diesel motor on Fishing Boat.MP3 | Bansemer | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/35499/ |
 | hovercraft | hovercarft.wav | Bradduhig | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/155331/ |
@@ -82,9 +82,26 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | near_hen2 | Chicken clucking | Breviceps | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/456803/ |
 | near_rooster | Rooster crow | arelitron | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/582624/ |
 | near_lap | 200906 Water waves lapping, lake, gentle, close, PEC 9am.flac | TRP | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/568819/ |
-| near_reeds | A light breeze, the rustle of reeds. The rustle of dry grass | ReflektWave | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/843069/ |
 | near_digger | Excavator work.wav | Ohrwurm | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/68471/ |
 | near_drill, near_drill2 | Roadworks | Ultra-Edward | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/809899/ |
+| steam3 | steam-train-leaving-moor-st-station.wav | keithpeter | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/125211/ |
+| whistle | Steam Train 1.wav | Benboncan | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/94216/ |
+| diesel3 | chugging diesel (bus) and rev.MP3 | CraftyIndividual | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/418436/ |
+| diesel4 | Train: Siemens ER20 Diesel Locomotive BR 223 | toam | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/192368/ |
+| electric3 | EV-TRAIN-MOVING-SOUNDS.MP3 | csengeri | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/44411/ |
+| tram3 | Prague Tram | zachrau | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/273141/ |
+| motor4 | old red London bus (Routemaster) engine idling | mlteenie | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/152908/ |
+| motor5 | bus coach ext diesel truck engine idle throaty.flac | kyles | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/453415/ |
+| motor6 | R16-56-Loud Sputtering Engine with Squeaks.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/487159/ |
+| motor7 | Truck engine running under.wav | abuurman | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/130015/ |
+| motor8 | RFX_Truck Engine.wav | willybilly1984 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/345336/ |
+| steamship2 | Whitchurch Silk Mill waterwheel 1.wav | phonoflora | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/201180/ |
+| steamship3 | VIC 32 engine room | BBELR | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/360684/ |
+| motorship3 | ferry engine room2.wav | mrmayo | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/74915/ |
+| propeller3 | G02-10-Rotary Biplane Engine Revs and Idles.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/437734/ |
+| propeller4 | G06-15a_C-47 2 Engine Prop Rev and Stop.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/437834/ |
+| helicopter2 | Powerful helicopter sound Bell 407 OK-ALB | bzamecnik | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/348991/ |
+| near_reeds | A light breeze, the rustle of reeds. The rustle of dry grass | ReflektWave | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/843069/ |
 
 # Music by others
 

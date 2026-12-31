@@ -83,6 +83,12 @@ void ARvWorld::ShowLoose()
 /** Wheels, belts and animals of the industries near the camera, and their smoke. */
 void ARvWorld::UpdateMovers(float Delta)
 {
+	/* Homes make a fire when it is cold, most of them in the morning and the evening. Only the first few hundred metres, and never so many that trains and works lose their smoke. */
+	static const bool bHearths = RvHas(TEXT("Hearths"));
+	const double Early = FMath::Clamp(1 - FMath::Abs(Light.hour - 7.5) / 2.5, 0.0, 1.0), Late = FMath::Clamp(1 - FMath::Abs(Light.hour - 19.5) / 4, 0.0, 1.0);
+	/* In a large town fewer of them, everywhere: 150 fires fill most of the 1,000 puffs. */
+	const double Fires = !bHearths || Showing.bCalm ? 0 : FMath::Min(150.0 / FMath::Max(1, HearthsNear), FMath::Clamp((13 - Sky.degrees) / 13, 0.0, 1.0) * (0.35 + 0.45 * FMath::Max(Early, Late)) * (Showing.Detail < 0.8 ? 0.5 : 1));
+	int32 Hearths = 0;
 	if (Moment->Life) for (auto& [Key, C] : HomeCells)
 	{
 		if (C.Level < 1 || (C.In().Movers.IsEmpty() && C.In().Smoke.IsEmpty())) continue;
@@ -118,6 +124,16 @@ void ARvWorld::UpdateMovers(float Delta)
 		if (bSmokes) for (int32 i = 0; i < C.In().Smoke.Num(); i++)
 		{
 			const FRvSmoke& M = C.In().Smoke[i];
+			if (M.Site == RV_HEARTH)
+			{
+				if (Fires <= 0 || Far > 800 || FVector::DistSquared(ToV(M.Mark.at), ViewPoint) > FMath::Square(600.0)) continue;
+				Hearths++;
+				const uint32 Own = uint32(int32(M.Mark.at.x * 10)) * 31 + uint32(int32(M.Mark.at.y * 10));
+				const double Every = 1.1, Shift = Dice(Own, 5) * Every;
+				if (Dice(Own, 4) >= Fires || Puffs.Num() > 1000 || FMath::FloorToDouble((Seconds + Shift) / Every) == FMath::FloorToDouble((Seconds - Delta + Shift) / Every)) continue;
+				Puff(ToV(M.Mark.at), FVector(0.9, 0.35, 0.9), 0.22f, 0.30f, 6, FLinearColor(0.72f, 0.72f, 0.73f, 0.20f));
+				continue;
+			}
 			/* A stove in the office of a dock or in a depot: a little, near by. */
 			if (!M.Site && Far > 600) continue;
 			const auto L = Moment->Life->find(M.Site);
@@ -135,6 +151,7 @@ void ARvWorld::UpdateMovers(float Delta)
 			else Puff(At, FVector(1.1, 0.4, 1.9), Size, 0.75f, 9, FLinearColor(0.17f, 0.16f, 0.155f, 0.34f * Part));
 		}
 	}
+	HearthsNear = Hearths;
 }
 
 static art::V3 GoodsColour(Cargo Kind)
@@ -265,10 +282,21 @@ void ARvWorld::FindSignalBridges()
 	}
 }
 
+bool RvLooksBack(const FRvTrainView& T, int32 Car)
+{
+	const FRvCarView& C = T.Cars[Car];
+	const std::vector<TrainModel>& Models = TrainModels();
+	bool bBack = C.bTurned;
+	/* The second one of a pair looks back. */
+	if (Models[FMath::Min<size_t>(C.Model, Models.size() - 1)].partner == int32(C.Model)) for (int32 b = Car - 1; b >= 0 && T.Cars[b].Model == C.Model; b--) bBack = !bBack;
+	return bBack;
+}
+
 /** Trains, signals and the doors of depots. */
 void ARvWorld::UpdateTraffic(float Delta)
 {
 	Seconds += Delta;
+	Gangways.Reset();
 	if (!Moving) Moving = MakeShared<FRvMoving>();
 	FRvMoving& Kept = *Moving;
 	if (!Moment->Rails) return;
@@ -309,9 +337,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.company = RvPaint(T.Company);
 			Car.goods = GoodsColour(Cargo(C.Cargo));
 			Car.fill = C.Fill;
-			Car.turned = C.bTurned;
-			/* The second one of a pair looks back. */
-			if (M.partner == int32(C.Model)) { int32 Same = 0; for (int32 b = c - 1; b >= 0 && T.Cars[b].Model == C.Model; b--) Same++; if (Same % 2) Car.turned = !Car.turned; }
+			Car.turned = RvLooksBack(T, c);
 			Car.wire = T.State != TrainState::InDepot;
 			FVector F = Stand[c].F, B = Stand[c].B, Way = (F - B).GetSafeNormal();
 			if (Way.IsNearlyZero()) continue;
@@ -358,7 +384,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 			}
 			Out.clear();
 			if (const int32 Own = EyesTo(Middle) < OWN_FAR ? RvOwnPiece(Good::Train, C.Model) : 0) Out.push_back(RvOwnAt(Own, art::BodyOf(Car, Front, Back), Car.company));
-			else art::PoseCar(Car, Front, Back, Travelled, Out);
+			else
+			{
+				art::PoseCar(Car, Front, Back, Travelled, Out);
+				/* `left` is that of its body, and bLeft that of the train. */
+				if (const FCarDoor* Door = CarDoors.Find(uint64(T.Id) << 8 | uint8(c))) art::PoseCarDoors(Car, art::BodyOf(Car, Front, Back), Door->bLeft != Car.turned, FMath::SmoothStep(0.f, 1.f, Door->Open), Out);
+			}
 			for (const art::Placement& P : Out) Loose.Add(P);
 			if (!Hit && HasNight(Middle, 900) && (c == 0 || c + 1 == Stand.Num()) && Shared->World->land.Height(Middle.X, Middle.Y) < Middle.Z + 6)
 			{
@@ -618,6 +649,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		TMap<uint32, FCranes>& Working = Kept.Working;
 		TMap<uint32, double>& CraneTime = Kept.CraneTime;
 		TMap<uint32, FMoored> AtDock;
+		Wakes.clear();
 		if (bCranes && Moment->Layout) for (const auto& [Id, S] : Moment->Layout->slabs)
 		{
 			if (!S.dock || S.rig) continue;
@@ -645,7 +677,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 				if (!art::BoardAt(Boat, Door)) { bBusy = true; continue; }
 				const double DoorOn = On + Door.x * (V.Dir.X * D.Frame.y.x + V.Dir.Y * D.Frame.y.y), Across = Away - Door.y, High = V.Z + Door.z - D.Frame.o.z;
 				if (FMath::Abs(DoorOn) > S.Length() / 2 - 0.8) continue;
-				art::PoseGangway(D.Frame.At({-0.7 - FMath::Min(6.0, FMath::Abs(High) * 1.3), DoorOn, 0.05}), D.Frame.At({FMath::Max(Across, 0.3), DoorOn, High}), Out);
+				const art::V3 Quay = D.Frame.At({-0.7 - FMath::Min(6.0, FMath::Abs(High) * 1.3), DoorOn, 0.05}), Deck = D.Frame.At({FMath::Max(Across, 0.3), DoorOn, High});
+				art::PoseGangway(Quay, Deck, Out);
+				Gangways.Add({V.Id, uint32(Id), Quay, Deck});
 			}
 			if (S.dock >= 3)
 			{
@@ -682,6 +716,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Out.clear();
 			if (const int32 Own = RvOwnPiece(Good::Ship, V.Model)) Out.push_back(RvOwnAt(Own, F, Art.company));
 			else art::PoseBoat(Art, F, Out);
+			/* Gulls go with every second ship: AddAnimals. */
+			if (const art::BoatSize Size = art::SizeOf(Art.boat); !V.bBroken && Dice(V.Id, 9) < 0.5) Wakes.push_back({F, V.bMoored ? 0.0 : double(V.Speed), Size.length, Size.high, FMath::Clamp(int32(Size.length / 14), 3, 6), V.Id});
 			SmokeShip(V.Id, V.Model, F, V.Speed, V.bMoored, V.bBroken, Delta);
 			if (HasNight(FVector(P.X, P.Y, Z), 2500))
 			{
@@ -768,14 +804,22 @@ void ARvWorld::UpdateTraffic(float Delta)
 	}
 	if (Moment->Lanes && Moment->Layout && Moment->Infos && Moment->Net == Moment->Lanes->net) for (const auto& [Id, B] : Moment->Layout->berths)
 	{
-		if (B.yard || B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
+		if (B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
 		if (FVector2D::DistSquared(FVector2D(B.line[0].x, B.line[0].y), FVector2D(ViewPoint)) > FMath::Square(350.0)) continue;
 		const FRvStationInfo* I = Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; });
 		art::StopArt Art;
-		if (!I || !I->Waiting || !StopArtOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
+		if (!I || !I->Waiting || !RvKerbOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
 		if (RvStreetWorlds()) RvLoadOf(*Moment, B.station, Art.goods, Art.load);
 		std::vector<art::Placement> Out;
 		art::PoseWaiting(Art, FMath::Clamp((I->Waiting + 7) / 8, 0, art::STOP_WAITING), Out);
+		if (B.kind == StopKind::Bus && WaitersWhole() >= 0)
+		{
+			art::LifeView View = PeopleView(120);
+			View.folk = FolkAt(B.line[0].x, B.line[0].y);
+			std::vector<art::Placement> Live;
+			art::PoseWaiters(Out, View, WaitersWhole(), Live);
+			Out.swap(Live);
+		}
 		for (const art::Placement& Q : Out) Loose.Add(Q);
 	}
 	if (Moment->Gates && Moment->Net) for (int32 i = 0; i < Moment->Gates->Num(); i++)
@@ -856,7 +900,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 		}
 	}
 
-	AddLife(Moment->Tick * World::STEP + SimTime);
+	AddLife();
+	AddAnimals();
+	UpdateBoarding(Moment->Tick * World::STEP + SimTime);
 
 	/* Lighthouses turn their lens, and transmitters blink, in the dark. The nearest lighthouse throws two real beams. */
 	if (Moment->Map)
@@ -1151,8 +1197,6 @@ void ARvWorld::WantSite(const FRvWish* Wish)
 
 
 /** What lives near the camera. Found again when the camera has moved, or when something was built. */
-struct FRvLifeCell { std::vector<art::Herd> Herds; uint32 Made = 0;  art::V3 Pool; double Deep = 0; }; ///< Made: FRvLife::Version when it was asked for.
-using FRvLifeCells = TArray<TPair<FIntPoint, FRvLifeCell>>;
 struct FRvLifeFound { NetworkPtr Roads; std::vector<art::Pavement> Walks, Rides; std::vector<FVector2D> WalkAt, RideAt; std::vector<art::Gathering> Squares; std::vector<art::Frame> Seats; };
 struct FRvLife
 {
@@ -1164,92 +1208,48 @@ struct FRvLife
 	std::vector<FVector2D> WalkAt, RideAt;
 	std::vector<art::Gathering> Squares;
 	std::vector<art::Frame> Seats;         ///< Benches of squares and parks on which somebody sits.
-	TMap<FIntPoint, FRvLifeCell> Cells;    ///< Squares with animals. An old one stays until the new one is there.
-	UE::Tasks::TTask<TSharedPtr<FRvLifeCells>> Digging;
-	NetworkPtr CellsNet;                   ///< For these the squares are right.
-	bool bNight = false;
-	uint32 Version = 1;
 };
-static int32 GLifePeople = -1, GLifeAnimals = -1;
+static int32 GLifePeople = -1;
 
-/** The animals in one square of LIFE_CELL metres. Runs on a worker. What it gives may only be used while the world is there. */
-static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::ThreadSafe>& Shared, const FRvMoment& Now, const FIntPoint& Key, art::LifeLand Climate, bool bNight)
+art::LifeView ARvWorld::PeopleView(double Far)
 {
-	std::vector<art::Herd> Herds;
-	const double CELL = art::LIFE_CELL;
-	const Terrain& Ground = Shared->World->land;
-	const Vec2 Low{Key.X * CELL, Key.Y * CELL}, Top{Low.x + CELL, Low.y + CELL};
-	if (!Now.Map->Inside(Low.x + CELL / 2, Low.y + CELL / 2, CELL)) return Herds;
-	/* What may not be walked on, in squares of 4 m: water, roads, tracks and houses. */
-	constexpr int32 N = 32;
-	auto Blocked = std::make_shared<std::vector<uint8>>(N * N, 0);
-	int32 Wet = 0;
-	for (int32 y = 0; y < N; y++) for (int32 x = 0; x < N; x++) if (Ground.Water(Low.x + (x + 0.5) * 4, Low.y + (y + 0.5) * 4) != Terrain::NO_WATER) { (*Blocked)[y * N + x] = 2; Wet++; }
-	auto Mark = [&](Vec2 P, double R) {
-		for (int32 y = FMath::Max(0, FMath::FloorToInt((P.y - R - Low.y) / 4)); y <= FMath::Min(N - 1, FMath::FloorToInt((P.y + R - Low.y) / 4)); y++)
-			for (int32 x = FMath::Max(0, FMath::FloorToInt((P.x - R - Low.x) / 4)); x <= FMath::Min(N - 1, FMath::FloorToInt((P.x + R - Low.x) / 4)); x++) if (!(*Blocked)[y * N + x]) (*Blocked)[y * N + x] = 1;
-	};
-	for (const uint32 Id : Now.Net->Near(Low.x, Low.y, Top.x, Top.y)) if (const Edge* E = Now.Net->GetEdge(Id))
-		for (double s = 0; s <= E->Length(); s += 4) Mark(E->path.At(s), 7);
-	int32 Houses = 0;
-	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near(Low - Vec2(LONGEST, LONGEST), Top + Vec2(LONGEST, LONGEST))) { Mark(H->p.XY(), FMath::Max(H->width, H->depth) * 0.6); Houses += H->p.x >= Low.x && H->p.y >= Low.y && H->p.x <= Top.x && H->p.y <= Top.y; }
-	art::LifeSpot Spot;
-	Spot.water = double(Wet) / (N * N);
-	Spot.houses = FMath::Min(1.0, Houses / 25.0);
-	Spot.trees = Now.Trees ? FMath::Min(1.0, Now.Trees->In(Low, Top).size() / 160.0) : 0;
-	Spot.dry = Climate == art::LifeLand::South && Spot.trees < 0.1 ? 0.6 : 0;
-	Spot.land = Climate;
-	Spot.night = bNight;
-	for (art::Herd H : art::AnimalsIn(Key.X, Key.Y, Spot))
+	art::LifeView View;
+	View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z}; View.far = Far;
+	View.seconds = Moment->Tick * World::STEP + SimTime;
+	View.rain = Sky.rain;
+	View.year = Moment->Date.year;
+	if (Moment->Map)
 	{
-		const bool bSwims = H.kind == art::Animal::Ducks || H.kind == art::Animal::Swans;
-		auto Is = [Blocked, Low](double x, double y) { const int32 X = FMath::FloorToInt((x - Low.x) / 4), Y = FMath::FloorToInt((y - Low.y) / 4); return X < 0 || Y < 0 || X >= 32 || Y >= 32 ? uint8(1) : (*Blocked)[Y * 32 + X]; };
-		if (bSwims) H.free = [Is](double x, double y) { return Is(x, y) == 2 && Is(x + 3, y) == 2 && Is(x - 3, y) == 2 && Is(x, y + 3) == 2 && Is(x, y - 3) == 2; };
-		else H.free = [Is](double x, double y) { return Is(x, y) == 0; };
-		if (!H.free(H.middle.x, H.middle.y)) continue;
-		const double Water = Ground.Water(H.middle.x, H.middle.y);
-		H.middle.z = bSwims && Water != Terrain::NO_WATER ? Water : Ground.Height(H.middle.x, H.middle.y);
-		H.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y); };
-		H.land = Climate;
-		Herds.push_back(H);
+		const Climate Land = Moment->Map->Choices().climate;
+		View.land = art::LifeLand(FMath::Min(int32(Land), 3));
+		/* By the calendar and not by the thermometer, or people would change their coats every night. */
+		View.cold = (Land == Climate::Mild || Land == Climate::North) && SeasonOf(Moment->Date.day_of_year, Land).winter > (Land == Climate::North ? 0 : 0.35);
 	}
-	return Herds;
+	View.hour = [Shift = SkyShift, Choices = SkyIs](double At) { return HourAt(FMath::Max(0.0, At + Shift), Choices); };
+	return View;
 }
 
-/** A place in that square with water all around, where fish jump. False when there is none. */
-static bool PoolOn(const Terrain& Ground, const FIntPoint& Key, art::V3& Middle, double& Wide)
+art::Folk ARvWorld::FolkAt(double X, double Y)
 {
-	art::Random R(uint64(uint32(Key.X)) << 32 | uint32(Key.Y));
-	for (int32 Try = 0; Try < 6; Try++)
-	{
-		const double x = (Key.X + R.In(0.15, 0.85)) * art::LIFE_CELL, y = (Key.Y + R.In(0.15, 0.85)) * art::LIFE_CELL, Level = Ground.Water(x, y);
-		if (Level == Terrain::NO_WATER || Level - Ground.Height(x, y) < 0.8) continue;
-		for (const double Reach : {16.0, 7.0})
-		{
-			bool bFree = true;
-			for (int32 k = 0; k < 8 && bFree; k++) { const double a = k * UE_DOUBLE_PI / 4, W = Ground.Water(x + Reach * FMath::Cos(a), y + Reach * FMath::Sin(a)); bFree = W != Terrain::NO_WATER && FMath::Abs(W - Level) < 0.3; }
-			if (bFree) { Middle = {x, y, Level}; Wide = Reach - 2; return true; }
-		}
-	}
-	return false;
+	if (FolkOf != Moment->Homes || FolkSeen.Num() > 4000) { FolkOf = Moment->Homes; FolkSeen.Reset(); }
+	const FIntPoint Square(FMath::FloorToInt(X / 64), FMath::FloorToInt(Y / 64));
+	if (const art::Folk* Have = FolkSeen.Find(Square)) return *Have;
+	return FolkSeen.Add(Square, RvFolkAt(*Moment, {(Square.X + 0.5) * 64, (Square.Y + 0.5) * 64}));
 }
 
-void ARvWorld::AddLife(double Seconds)
+void ARvWorld::AddLife()
 {
-	Callers.clear();
 	if (GLifePeople < 0)
 	{
-		GLifePeople = 100; GLifeAnimals = 40;
+		GLifePeople = 100;
 		FParse::Value(FCommandLine::Get(), TEXT("RvPeople="), GLifePeople);
-		FParse::Value(FCommandLine::Get(), TEXT("RvAnimals="), GLifeAnimals);
 	}
-	if (!Moment || !Moment->Net || !Moment->Map || (GLifePeople <= 0 && GLifeAnimals <= 0)) return;
+	if (!Moment || !Moment->Net || !Moment->Map || GLifePeople <= 0) return;
 	const Terrain& Ground = Land();
 	const double High = ViewPoint.Z - Ground.Height(ViewPoint.X, ViewPoint.Y);
 	if (High > 420) return;
 	const FVector2D Eye(ViewPoint.X, ViewPoint.Y);
 	const bool bNight = Darkness(Light, Sky) > 0.6;
-	const art::LifeLand Climate = art::LifeLand(FMath::Min(int32(Moment->Map->Choices().climate), 3));
 
 	if (!LifeShown) LifeShown = MakeShared<FRvLife>();
 	FRvLife& GLife = *LifeShown;
@@ -1266,6 +1266,18 @@ void ARvWorld::AddLife(double Seconds)
 		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
+		/* Doors that open on the pavement, for people who go into a shop or come out of a house: -RvNoFrontDoors. Those behind a garden stay shut. */
+		static const bool bDoors = RvHas(TEXT("FrontDoors"));
+		std::vector<Vec2> Doors;
+		/* As far as the people walk: a street that gets other doors gives its people other places, and they must not be seen to jump. */
+		if (const FRvReading May(*Shared); May && bDoors && Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - 200, Eye.Y - 200}, {Eye.X + 200, Eye.Y + 200}))
+		{
+			if (H->empty || H->great != GreatStep::None || H->kind == BuildingKind::Square || H->kind == BuildingKind::Park) continue;
+			const Vec2 Ahead = H->Front();
+			art::TownArt Art = RvTownArt(Shared->World->land, *Roads, *H);
+			Art.varied = Art.halls = true; Art.clime = RvClimeOf(Map.get()); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Shared->World->land, H->p.XY());
+			for (const art::Placement& P : art::BuildTown(Art).still) if (art::IsFrontDoor(P.piece) && P.frame.x.x * Ahead.x + P.frame.x.y * Ahead.y > 0.9 && P.frame.o.z < H->p.z + 1.2) Doors.push_back({P.frame.o.x, P.frame.o.y});
+		}
 		TSet<uint32> WithStop;
 		if (Layout) for (const auto& [Id, B] : Layout->berths) WithStop.Add(B.edge);
 		constexpr double REACH = 190, ENDS = 12;
@@ -1305,6 +1317,14 @@ void ARvWorld::AddLife(double Seconds)
 				if (bPath) { P.from = -0.8; P.to = 0.8; }
 				else { P.from = FMath::Min(0.9, Spec.side * 0.4); P.to = FMath::Max(P.from + 0.4, Spec.side - 0.4); }
 				P.people = FMath::CeilToInt(Long / 100 * Each);
+				if (!bPath) for (const Vec2& D : Doors)
+				{
+					const rv::Hit On = NearestOf(*E, D);
+					const Vec2 Foot = E->path.At(On.s);
+					const double Away = (D - Foot).Dot(E->path.Direction(On.s).Left()) * Side - Off;
+					if (On.s < ENDS + 1 || On.s > E->Length() - ENDS - 1 || Away < Spec.side - 0.3 || Away > Spec.side + 2.2) continue;
+					P.doors.push_back({Side > 0 ? E->Length() - ENDS - On.s : On.s - ENDS, Away + 0.3});
+				}
 				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
 			}
 		}
@@ -1339,11 +1359,7 @@ void ARvWorld::AddLife(double Seconds)
 		return Out;
 		});
 	}
-	art::LifeView View;
-	View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z};
-	View.seconds = Seconds;
-	View.rain = Sky.rain;
-	View.year = Moment->Date.year;
+	art::LifeView View = PeopleView(140);
 	const double Hour = Light.hour;
 	const double Out = (Hour >= 8 && Hour < 19 ? 1.0 : Hour >= 6 && Hour < 23 ? 0.4 : 0.06) * (Sky.rain > 0.6 ? 0.5 : 1.0);
 	View.busy = [Out](double) { return Out; };
@@ -1351,7 +1367,6 @@ void ARvWorld::AddLife(double Seconds)
 
 	if (GLifePeople > 0 && High < 150)
 	{
-		View.far = 140;
 		/* The nearest first, until there are enough. A person is about ten pieces. */
 		const size_t Most = size_t(GLifePeople) * 10;
 		TArray<TPair<double, int32>> Order;
@@ -1380,10 +1395,10 @@ void ARvWorld::AddLife(double Seconds)
 				UE_LOG(LogTemp, Display, TEXT("Riverfold life: stretch %llu (side %d), %d pieces: %d look where they go, %d look back"), GLife.Walks[i].seed / 2, int32(GLife.Walks[i].seed % 2), int32(A.size()), Right, Wrong);
 			}
 		}
-		if (Out > 0.3 && Sky.rain < 0.3) for (size_t i = 0; i < GLife.Seats.size() && Parts.size() < Most; i++) art::PoseSitter(GLife.Seats[i], uint64(FMath::Abs(GLife.Seats[i].o.x * 10)) * 31 + uint64(FMath::Abs(GLife.Seats[i].o.y * 10)), View, Parts);
-		for (const art::Gathering& Sq : GLife.Squares) if (Parts.size() < Most) art::PoseGathering(Sq, View, Parts);
-		for (const auto& [Far, i] : Order) { if (Parts.size() >= Most) break; art::PoseWalkers(GLife.Walks[i], View, Parts); }
-		for (size_t i = 0; i < GLife.Rides.size() && Parts.size() < Most; i++) art::PoseCyclists(GLife.Rides[i], View, Parts);
+		if (Out > 0.3 && Sky.rain < 0.3) for (size_t i = 0; i < GLife.Seats.size() && Parts.size() < Most; i++) { View.folk = FolkAt(GLife.Seats[i].o.x, GLife.Seats[i].o.y); art::PoseSitter(GLife.Seats[i], uint64(FMath::Abs(GLife.Seats[i].o.x * 10)) * 31 + uint64(FMath::Abs(GLife.Seats[i].o.y * 10)), View, Parts); }
+		for (const art::Gathering& Sq : GLife.Squares) if (Parts.size() < Most) { View.folk = FolkAt(Sq.middle.x, Sq.middle.y); art::PoseGathering(Sq, View, Parts); }
+		for (const auto& [Far, i] : Order) { if (Parts.size() >= Most) break; View.folk = FolkAt(GLife.WalkAt[i].X, GLife.WalkAt[i].Y); art::PoseWalkers(GLife.Walks[i], View, Parts); }
+		for (size_t i = 0; i < GLife.Rides.size() && Parts.size() < Most; i++) { View.folk = FolkAt(GLife.RideAt[i].X, GLife.RideAt[i].Y); art::PoseCyclists(GLife.Rides[i], View, Parts); }
 		/* At work in the industries that are awake. */
 		if (!bNight && Moment->Life) for (auto& [Key, C] : HomeCells) if (C.Level >= 2 && !C.In().Hands.IsEmpty() && FVector::Dist2D(C.In().Origin / 100, ViewPoint) < 500) for (const FRvHands& H : C.In().Hands)
 		{
@@ -1391,66 +1406,6 @@ void ARvWorld::AddLife(double Seconds)
 			if (H.Station) { const FRvStationInfo* I = Moment->Infos ? Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == H.Station; }) : nullptr; if (!I || I->Waiting <= 0) continue; }
 			art::PoseCrew(H.Crew, true, H.Site + H.Station, View, Parts);
 			for (const art::Pavement& W : H.Walks) if (Parts.size() < Most) art::PoseWalkers(W, View, Parts);
-		}
-		for (const art::Placement& Q : Parts) if (Q.piece >= 0) Loose.Add(Q);
-	}
-
-	if (GLifeAnimals > 0)
-	{
-		Parts.clear();
-		const double CELL = art::LIFE_CELL;
-		const int32 Cx = FMath::FloorToInt(Eye.X / CELL), Cy = FMath::FloorToInt(Eye.Y / CELL);
-		/* A new street anywhere, or the evening: all squares are looked at again, the nearest first. */
-		if (GLife.CellsNet != Moment->Net || GLife.bNight != bNight) { GLife.CellsNet = Moment->Net; GLife.bNight = bNight; GLife.Version++; }
-		if (GLife.Digging.IsValid() && GLife.Digging.IsCompleted())
-		{
-			for (auto& [Key, Cell] : *GLife.Digging.GetResult()) GLife.Cells.Add(Key, MoveTemp(Cell));
-			GLife.Digging = {};
-		}
-		if (GLife.Cells.Num() > 600) for (auto It = GLife.Cells.CreateIterator(); It; ++It) if (FMath::Max(FMath::Abs(It.Key().X - Cx), FMath::Abs(It.Key().Y - Cy)) > 7) It.RemoveCurrent();
-		if (!GLife.Digging.IsValid())
-		{
-			TArray<FIntPoint> Wanted;
-			for (int32 Ring = 0; Ring <= 5 && Wanted.Num() < 12; Ring++) for (int32 Dy = -Ring; Dy <= Ring; Dy++) for (int32 Dx = -Ring; Dx <= Ring; Dx++)
-			{
-				if (FMath::Max(FMath::Abs(Dx), FMath::Abs(Dy)) != Ring || Wanted.Num() >= 12) continue;
-				const FRvLifeCell* Is = GLife.Cells.Find(FIntPoint(Cx + Dx, Cy + Dy));
-				if (!Is || Is->Made != GLife.Version) Wanted.Add(FIntPoint(Cx + Dx, Cy + Dy));
-			}
-			if (Wanted.Num()) GLife.Digging = UE::Tasks::Launch(TEXT("RvAnimals"), [Shared = Shared, Now = Moment, Wanted = MoveTemp(Wanted), Climate, bNight, Version = GLife.Version]() -> TSharedPtr<FRvLifeCells> {
-				auto Out = MakeShared<FRvLifeCells>();
-				static const bool bFish = RvHas(TEXT("Fish"));
-				const FRvReading May(*Shared);
-				if (May) for (const FIntPoint& Key : Wanted) {
-					FRvLifeCell Cell{AnimalsOn(Shared, *Now, Key, Climate, bNight), Version};
-					if (bFish && Now->Map->Inside((Key.X + 0.5) * art::LIFE_CELL, (Key.Y + 0.5) * art::LIFE_CELL, art::LIFE_CELL)) PoolOn(Shared->World->land, Key, Cell.Pool, Cell.Deep);
-					Out->Emplace(Key, MoveTemp(Cell));
-				}
-				return Out;
-			}, UE::Tasks::ETaskPriority::BackgroundNormal);
-		}
-		int32 Animals = 0;
-		for (int32 Ring = 0; Ring <= 5 && Animals < GLifeAnimals; Ring++) for (int32 Dy = -Ring; Dy <= Ring; Dy++) for (int32 Dx = -Ring; Dx <= Ring; Dx++)
-		{
-			if (FMath::Max(FMath::Abs(Dx), FMath::Abs(Dy)) != Ring || Animals >= GLifeAnimals) continue;
-			const FRvLifeCell* Cell = GLife.Cells.Find(FIntPoint(Cx + Dx, Cy + Dy));
-			if (!Cell) continue;
-			if (Cell->Deep > 0 && High < 120 && Sky.white < 0.4) { View.far = 160; art::PoseFish(Cell->Pool, Cell->Deep, {}, uint64(uint32(Cx + Dx)) * 7919 + uint32(Cy + Dy), View, Parts); }
-			for (const art::Herd& H : Cell->Herds)
-			{
-				if (H.kind == art::Animal::Butterflies && Sky.rain > 0.25) continue;
-				const bool bFlies = H.kind == art::Animal::Gulls || H.kind == art::Animal::Swallows || H.kind == art::Animal::Crows || H.kind == art::Animal::Parrots;
-				View.far = H.kind == art::Animal::Geese ? 600 : bFlies ? 300 : 140;
-				if (!bFlies && H.kind != art::Animal::Geese && High > 150) continue;
-				if (FVector2D::Distance(FVector2D(H.middle.x, H.middle.y), Eye) > View.far + H.radius) continue;
-				/* What the player hears of them: RvNature.cpp. */
-				if (H.kind == art::Animal::Gulls) Callers.push_back({art::Voices::Gull, H.middle + art::V3{0, 0, 16}, H.radius * 0.6, H.seed});
-				else if (H.kind == art::Animal::Ducks) Callers.push_back({art::Voices::Duck, H.middle, H.radius * 0.6, H.seed});
-				else if (H.kind == art::Animal::Geese) Callers.push_back({art::Voices::Goose, H.middle + art::V3{0, 0, 50}, H.radius * 0.5, H.seed});
-				const size_t Before = Parts.size();
-				art::PoseAnimals(H, View, Parts);
-				if (Parts.size() > Before) Animals += H.count;
-			}
 		}
 		for (const art::Placement& Q : Parts) if (Q.piece >= 0) Loose.Add(Q);
 	}

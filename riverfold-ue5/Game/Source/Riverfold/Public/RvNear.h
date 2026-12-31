@@ -63,6 +63,8 @@ struct FRvThing
 	TSharedPtr<FRvGpuMesh> Ditch;                      ///< Ditches beside a track or a road, for M_Ditch. The same way.
 	TArray<rv::art::Mover> Moving;
 	std::vector<rv::art::Crew> Crew;
+	std::vector<rv::art::Placement> People;            ///< Who waits on a platform...
+	rv::art::Folk Folk = rv::art::Folk::City;          ///< ...and what kind of people they are.
 	std::vector<rv::art::Frame> Seats;                 ///< People who sit there by day.
 	rv::art::RoadWorksLook Machines;                   ///< Only its machines are filled in.
 	std::vector<rv::art::Course> Boats;
@@ -107,12 +109,16 @@ rv::art::GreatArt RvGreatArt(const rv::Terrain& Land, const rv::Building& B, con
 /** Runs on any thread. */
 TSharedPtr<FRvNearFound> FindNear(const rv::Terrain& Land, const FRvNearAsk& Ask);
 
+/** Who lives and works around this place: near offices in a city people in suits, and in villages and outside towns country people. -RvNoFolk: a mix of all everywhere, as until version 41. Any thread. */
+rv::art::Folk RvFolkAt(const FRvMoment& Now, rv::Vec2 P);
+
 /** What moves of one thing, in this frame. */
 struct FRvNearPose
 {
 	rv::art::LifeView View;                            ///< Its `seconds` are those of the game.
 	double Seconds = 0;                                ///< Those of the picture.
 	bool bNight = false, bStorm = false;
+	int32 Whole = 0;                                   ///< So many of those who wait on a platform have arms and legs. Negative: nobody there moves.
 	double Wind = 0;                                   ///< Radians.
 	uint64 Tick = 0;
 };

@@ -688,8 +688,7 @@ Snap FindSnap(const Network &net, Kind kind, Vec2 p)
 	return {Snap::OnEdge, h.edge, h.s, e.At(h.s)};
 }
 
-/** Directions in which a new line can go on from a place that exists. */
-static std::vector<Vec2> WaysOn(const Network &net, Kind kind, const Snap &snap)
+std::vector<Vec2> WaysOn(const Network &net, Kind kind, const Snap &snap)
 {
 	std::vector<Vec2> out;
 	if (snap.type == Snap::AtNode) {
@@ -704,8 +703,7 @@ static std::vector<Vec2> WaysOn(const Network &net, Kind kind, const Snap &snap)
 	return out;
 }
 
-/** Rise for each metre when going on from a place in a direction. */
-static bool SlopeAt(const Network &net, const Snap &snap, Vec2 way, double &slope)
+bool SlopeAt(const Network &net, const Snap &snap, Vec2 way, double &slope)
 {
 	double best = 0.95;
 	bool found = false;
@@ -831,13 +829,16 @@ struct Planner {
 			if (!path.arcs.empty()) for (bool end : {false, true}) {
 				const Vec2 p = path.At(end ? path.length : 0);
 				Snap best;
-				for (uint32_t id : this->net.Near(p.x - 2, p.y - 2, p.x + 2, p.y + 2)) for (uint32_t node : {this->net.GetEdge(id)->a, this->net.GetEdge(id)->b}) {
+				/* Where a platform lies in the way, the track on the other side of the platform is meant. */
+				const Hit &beside_it = end ? to : from;
+				double reach = this->around && this->around->OnStation({p.x, p.y, this->net.GetEdge(beside_it.edge)->Z(beside_it.s)}, 1.5) ? 8 : 1.5;
+				for (uint32_t id : this->net.Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) for (uint32_t node : {this->net.GetEdge(id)->a, this->net.GetEdge(id)->b}) {
 					const Node &n = *this->net.GetNode(node);
-					if (this->net.GetEdge(id)->kind == kind && n.edges.size() == 1 && (n.p.XY() - p).Length() < 1.5) best = {Snap::AtNode, node, 0, n.p};
+					if (const double off = (n.p.XY() - p).Length(); this->net.GetEdge(id)->kind == kind && n.edges.size() == 1 && off < reach) { best = {Snap::AtNode, node, 0, n.p}; reach = off; }
 				}
 				if (best.type == Snap::None) continue;
 				const Vec2 on = this->net.GetEdge(this->net.GetNode(best.id)->edges[0])->Away(best.id) * -1;
-				const double bend = std::min(60.0, path.length / 2);
+				const double bend = std::min(std::max(60.0, std::sqrt(4 * reach * 160)), path.length / 2);
 				if (!end && on.Dot(path.Direction(0)) > 0.95) {
 					Path now = Path::Join(best.p.XY(), on, path.At(bend), path.Direction(bend));
 					now.Append(path.Part(bend, path.length));
@@ -1084,6 +1085,14 @@ struct Planner {
 		}
 	}
 
+	double Angle(const Cross &c) const { return Acos(std::abs(this->plan.path.Direction(c.s).Dot(this->net.GetEdge(c.edge)->path.Direction(c.other)))) * 180 / PI; }
+	/** The smallest angle at the same height, when they cross at a smaller one. Else 0. */
+	double Sharp(const Cross &c) const
+	{
+		const double needed = this->net.GetEdge(c.edge)->kind != this->plan.draft.kind ? 35 : this->Road() ? 25 : this->Canal() ? 30 : 12;
+		return this->Angle(c) < needed ? needed : 0;
+	}
+
 	void FindHeights()
 	{
 		Plan &p = this->plan;
@@ -1141,12 +1150,14 @@ struct Planner {
 				const Edge &e = *this->net.GetEdge(c.edge);
 				double up = z[int(c.s / this->spacing)] - e.Z(c.other);
 				if (up >= (p.draft.opens && e.kind == Kind::Canal && !e.OnBridge(c.other) ? this->rules.water : this->Room(e, true)) || -up >= this->Room(e, false)) continue;
-				/* The climb begins early enough to be above the ships there, or above the trains of another company where there is room for one. */
+				/* The climb begins early enough to be above the ships there, or above what it may not cross at the same height, where there is room for one. */
 				const bool ships = e.kind == Kind::Canal && !e.OnBridge(c.other);
 				const double least = !ships ? e.Z(c.other) + this->Room(e, true) + 0.1 : (e.LockNear(c.other) ? e.LockNear(c.other)->High() : e.Z(c.other)) + air + 0.1;
-				const bool trains = e.kind == Kind::Track && this->Foreign(e) && least - za < c.s * wish.limit && least - zb < (p.length - c.s) * wish.limit;
-				if ((ships || trains) && up > -3 && raised.insert(c.edge).second) {
-					for (int i = 1; i < this->Last(); i++) if (std::abs(i * this->spacing - c.s) < (ships ? CANAL_HALF : this->spacing) + 3) wish.fixed[i] = std::max(least, z[size_t(i)]);
+				const bool over = !ships && !this->Canal() && ((e.kind == Kind::Track && this->Foreign(e)) || this->Sharp(c) > 0) && least - za < c.s * wish.limit && least - zb < (p.length - c.s) * wish.limit;
+				if ((ships || over) && up > -3 && raised.insert(c.edge).second) {
+					/* At a sharp angle one lies above the other for longer. */
+					const double wide = ships ? CANAL_HALF : this->Sharp(c) > 0 ? std::min(80.0, (this->rules.side + RulesOf(e).side) / std::max(0.05, Sin(this->Angle(c) * PI / 180))) : this->spacing;
+					for (int i = 1; i < this->Last(); i++) if (std::abs(i * this->spacing - c.s) < wide + 3) wish.fixed[i] = std::max(least, z[size_t(i)]);
 					again = true;
 					break;
 				}
@@ -1361,8 +1372,7 @@ struct Planner {
 			if (this->Foreign(e) && e.kind == Kind::Track) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "This track belongs to another company. To cross it with a bridge, begin about %.0f m before it, and end as far behind it.", std::ceil((RulesOf(Kind::Track).room + tune::DECK_THICK) / this->rules.grade / 10) * 10); }
 			if (e.kind != p.draft.kind && this->around && !this->around->level_crossings) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel."); }
 			if (e.kind != p.draft.kind && (this->Road() ? p.draft.road : e.road) == RoadKind::Highway) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "A highway and a track cannot cross at the same height. Use a bridge or a tunnel."); }
-			double angle = Acos(std::abs(p.path.Direction(c.s).Dot(e.path.Direction(c.other)))) * 180 / PI, needed = e.kind != p.draft.kind ? 35 : this->Road() ? 25 : this->Canal() ? 30 : 12;
-			if (angle < needed) { this->Wrong(c.s - 15, c.s + 15); this->Fail(this->Point(c.s), "These cross at too sharp an angle: %.0f degrees, and at least %.0f is needed.", angle, needed); }
+			if (const double needed = this->Sharp(c); needed > 0) { this->Wrong(c.s - 15, c.s + 15); this->Fail(this->Point(c.s), "These cross at too sharp an angle: %.0f degrees, and at least %.0f is needed.", this->Angle(c), needed); }
 			if (e.OnBridge(c.other) || e.InTunnel(c.other)) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), e.OnBridge(c.other) ? "Crossings on a bridge are not possible yet." : "There is a tunnel just below. Go higher, or around it."); }
 			if (this->Canal()) {
 				p.joints.push_back({c.p.x, c.p.y, e.Z(c.other)});

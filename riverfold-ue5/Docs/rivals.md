@@ -63,7 +63,7 @@ A player can write the thoughts of a rival: which line it builds, what it buys a
 
 ## For the player: a line from one place to another
 
-`FindRoute(land, net, around, wish)` gives a row of drafts from a to b: around houses and hills, over water where it is narrow, with wide bends and gentle slopes. A button "find a way" could use it: show the drafts with `MakePlans`, and build them with one `Build` command (at most 16 drafts in one). Safe on any thread.
+`FindRoute(land, net, around, wish)` gives a row of drafts from a to b: around houses and hills, over water where it is narrow, with wide bends and gentle slopes. Safe on any thread. For players there is `FindLine`, which uses it: see [bars.md](bars.md), "A whole line from two clicks".
 
 ## Later
 

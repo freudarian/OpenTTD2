@@ -19,6 +19,8 @@ inline bool Happened(const World &w, std::string_view what, Vec2 p)
 	if (what == "wreck") return w.Air() && !w.Air()->wrecks.empty();
 	/* Somebody sits in a second vehicle, or cargo lies in one, and the first one has its share. */
 	const auto shared = [](const auto &all) { for (const auto &[id, v] : all) for (const Hold &h : v.holds) for (const Packet &k : h.load.packets) if (!k.credits.empty()) return true; return false; };
+	/* A bus, truck or tram stands at the stop here. */
+	if (what == "stands" && w.Roads()) for (const auto &[id, v] : w.Roads()->vehicles) if (v.state == TrainState::AtStation && (w.Roads()->HeadOf(v).XY() - p).Length() < 25) return true;
 	if (what == "change") return w.Roads() && shared(w.Roads()->vehicles);
 	if (what == "handed") return w.Rail() && shared(w.Rail()->trains);
 	/* A town in the snow or the desert got all that it needs. */

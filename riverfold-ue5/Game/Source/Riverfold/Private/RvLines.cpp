@@ -650,7 +650,16 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	if (bEnds) for (uint32 Id : Nodes) AddEnd(Roads, Verge, Land, Net, Id);
 	Out.Parts[RvRoad] = FromSurface(Roads.asphalt, Origin, &Paint);
 	Out.Parts[RvShoulder] = FromSurface(Roads.verge, Origin);
-	Out.Parts[RvPavement] = FromSurface(Roads.pavement, Origin);
+	/* Each row of a pavement begins below the kerb and has four corners, and the third one lies at the houses. The material wants to know how far that is. */
+	TArray<FColor> Wide;
+	const std::vector<Vertex>& Row = Roads.pavement.vertices;
+	for (size_t i = 0; i < Row.size(); i++)
+	{
+		const bool bRow = Row[i].u < 0 && i + 3 < Row.size();
+		for (int32 k = 0; k < (bRow ? 4 : 1); k++) Wide.Add(FColor(uint8(bRow ? FMath::Clamp(FMath::RoundToInt(Row[i + 2].u * 25), 0, 255) : 255), 0, 0));
+		if (bRow) i += 3;
+	}
+	Out.Parts[RvPavement] = FromSurface(Roads.pavement, Origin, &Wide);
 	Out.Parts[RvDeck] = FromSurface(Roads.deck, Origin);
 	Out.Parts[RvBed] = Bed.Make();
 	Out.Parts[RvRail] = Rails.Make();

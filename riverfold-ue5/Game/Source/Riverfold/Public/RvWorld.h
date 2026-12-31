@@ -9,6 +9,7 @@
 #include "RvLines.h"
 #include "RvEvening.h"
 #include "rv/addon.h"
+#include "rvart/life.h"
 #include "rvui/drag.h"
 #include "Tasks/Task.h"
 #include "RvWorld.generated.h"
@@ -22,6 +23,7 @@ void RvAddToSheet(const rv::World& World, const rvui::Ask& Ask, rvui::Sheet& She
 
 /* Add-ons, in RvShelf.cpp. */
 std::vector<rv::UsedAddOn> RvChosenAddOns();     ///< For rvui::NewWorld: those that the player chose for the next game.
+bool RvLooksBack(const FRvTrainView& T, int32 Car); ///< Whether this wagon stands the other way round.
 int32 RvDrawn(rv::Good What, int32 Number);      ///< The built-in model that is drawn for this one. Always use it to go from a number of the rules to one of the models.
 
 /** What a worker thread needs to go on when the level is already gone. */
@@ -353,7 +355,12 @@ public:
 	void HideShores(bool bHide);
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
-	void AddLife(double Seconds); ///< People and animals near the camera.
+	void AddLife(); ///< People near the camera.
+	void AddAnimals(); ///< After AddLife, because some run away from people: RvAnimals.cpp.
+	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
+	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
+	rv::art::Folk FolkAt(double X, double Y); ///< RvFolkAt for the square of 64 m around it, which is remembered.
+	int32 WaitersWhole() const; ///< See FRvNearPose::Whole: for each platform or stop.
 	double Pace() const { return Evening->Now.Pace; } ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
 	void SetPace(double Times);
 	void WantChart(bool bOn) { bChart = bOn; } ///< The map window is open or not.
@@ -497,13 +504,13 @@ protected:
 	rv::Backdrop Background;
 	double SoundClock = 0;
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Players; ///< All that were made, also those that are silent.
-	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: four places for each.
+	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: eight places for each.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
 	TSharedPtr<struct FStreamableHandle> SongRead; ///< The file of the song that begins. Reading it at once held up the picture for 73 ms.
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
 	int32 NatureKind = 0, NatureWhich = 0;   ///< How many of those recordings are read.
-	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddLife shows them.
+	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddAnimals shows them.
 	FVector LapAt = FVector::ZeroVector, ReedsAt = FVector::ZeroVector; ///< The nearest edge of the water and reeds, in metres.
 	double LapFar = 1e9, ReedsFar = 1e9;
 	FVector DugAt = FVector::ZeroVector;     ///< The nearest digger or roller of road works,
@@ -523,6 +530,7 @@ public:
 	double Shaking = 0;  ///< The ground trembles below the camera, 0 to 1. For the player's camera: a few centimetres at most.
 	bool bHold = false;  ///< The picture of the whole map is being made: the world stands still. The player sets it in each frame.
 	bool WithWorld(TFunctionRef<void(const rv::World&)> Work);           ///< Between two steps, on the thread of the game. False: there is no world yet.
+	rv::SkyChoices SkyIs;     ///< With which Light was made.
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:
@@ -548,9 +556,19 @@ private:
 	rv::NetworkPtr JointsOf;                 ///< The network that they belong to. Held, or a new one could get the same address.
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
+	int32 HearthsNear = 0;                   ///< Chimneys of homes within 600 m, in the last frame.
 	TSharedPtr<struct FRvTrails> TrailsShown;
 	TSharedPtr<struct FRvMoving> Moving;      ///< Doors, landing gear, cranes, lamps: RvTraffic.cpp.
-	TSharedPtr<struct FRvLife> LifeShown;     ///< People and animals near the camera: RvTraffic.cpp.
+	TSharedPtr<struct FRvBoarding> Boarding;
+	struct FCarDoor { float Open = 0; double Until = 0; bool bLeft = true; };
+	TMap<uint64, FCarDoor> CarDoors;          ///< Train << 8 | wagon. Set by UpdateBoarding, and shown with the train.
+	struct FGangway { uint32 Ship = 0, Slab = 0; rv::art::V3 Quay, Deck; };
+	TArray<FGangway> Gangways;                ///< Those of this frame, for the people who walk over them.
+	TMap<FIntPoint, rv::art::Folk> FolkSeen;  ///< For FolkAt,
+	std::shared_ptr<const rv::Buildings> FolkOf; ///< as long as these houses stand.
+	TSharedPtr<struct FRvLife> LifeShown;     ///< People near the camera: RvTraffic.cpp.
+	TSharedPtr<struct FRvAnimals> AnimalsShown; ///< RvAnimals.cpp.
+	std::vector<rv::art::Wake> Wakes;         ///< Ships of this frame that gulls go with.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.
 	double Seconds = 0;

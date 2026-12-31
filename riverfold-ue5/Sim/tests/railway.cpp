@@ -380,7 +380,7 @@ static void TestSignals()
 		Test t;
 		const uint32_t west = t.Track({-3000, 0}, {0, 0}), near_one = t.Track({-1200, 20}, {-300, 20});
 		t.Swerve({-300, 20}, {0, 0});
-		const uint32_t end = t.Platform(t.Track({0, 0}, {600, 0}), 0, 350, 550), a = t.Platform(west, 0, 0, 150), b = t.Platform(near_one, 0, 0, 100);
+		const uint32_t last = t.Track({0, 0}, {600, 0}), end = t.Platform(last, 0, 350, 550), other = t.Platform(last, 0, 100, 250), a = t.Platform(west, 0, 0, 150), b = t.Platform(near_one, 0, 0, 100);
 		t.Ready();
 		const uint32_t sheds[2] = {t.Shed(-3000, 0), t.Shed(-1200, 20)};
 		t.Signal(west, 160, true); t.Signal(near_one, 450, true); t.Signal(near_one, 850, true);
@@ -396,6 +396,32 @@ static void TestSignals()
 		why = t.rail.QueueText(t.T(second));
 		Check(why.rfind(far, 0) == 0, "the second too: " + why);
 		Check(t.rail.QueueText(t.T(first)).empty(), "the first one has nothing to say");
+		/* The one at the front holds up the one behind it, when that goes to another place. */
+		auto held = [&](uint32_t id) { Place p = t.Here(); return t.rail.HoldText(t.T(id), Railway::Scene{t.e, t.st, p}); };
+		t.Do(RunTrain{first, false}); // It keeps the junction.
+		t.Run(tune::HOLD_TICKS * 2);
+		Check(t.T(second).speed == 0 && t.T(third).speed == 0 && held(second).empty(), "trains to the same place queue up without advice");
+		t.Do(SetOrders{third, {t.To(other), t.To(b)}});
+		t.Run(tune::HOLD_TICKS * 2);
+		Check(held(second).find(t.T(third).name) != std::string::npos && held(third).empty() && held(first).empty(), "it holds up one to another place: " + held(second));
+	}
+	/* One line crosses eight busy ones on the level. All of them are seldom free together, so who has waited longest must go first. */
+	{
+		Test t;
+		std::vector<uint32_t> ids;
+		auto shuttle = [&](Vec2 from, Vec2 to) {
+			const Vec2 way = (to - from).Unit() * 200;
+			t.Track(from - way, from);
+			const uint32_t track = t.Track(from, to), one = t.Platform(track, 0, 0, 150), two = t.Platform(track, 0, (to - from).Length() - 150);
+			t.Ready();
+			ids.push_back(t.Buy(t.Shed((from - way).x, (from - way).y), "Kestrel", "Coach", 2));
+			t.Do(SetOrders{ids.back(), {t.To(one), t.To(two)}});
+		};
+		for (int i = 0; i < 8; i++) shuttle({-900.0 - 170 * i, i * 30.0}, {900, i * 30.0});
+		shuttle({0, -400}, {0, 620});
+		int64_t longest = 0;
+		const bool fine = t.Run(24000, [&] { const RealTrain &x = t.T(ids.back()); if (x.speed == 0 && x.waiting_since >= 0) longest = std::max(longest, t.e.clock.tick - x.waiting_since); });
+		Check(fine && t.rail.jams.empty() && longest > tune::HOLD_TICKS && longest < tune::HOLD_TICKS * 4, "at crossings no train waits for ever", double(longest) / 20);
 	}
 	/* A loop in the middle, with path signals at both ends. */
 	auto loop = [](Test &t, bool with, std::vector<uint32_t> &ids, uint32_t &a, uint32_t &b) {
@@ -829,6 +855,30 @@ static void TestTimes()
 
 static void TestYard()
 {
+	/* The depot leads away from the first station. A new train turns just outside it, not at the other end of the line. */
+	{
+		Test t;
+		const uint32_t one = t.Track({-200, 0}, {0, 0}), line = t.Track({0, 0}, {420, 0}), far = t.Track({420, 0}, {4000, 0}), two = t.Track({4000, 0}, {4200, 0});
+		t.Track({200, 10}, {250, 10}); t.Swerve({250, 10}, {420, 0});
+		t.Ready();
+		const uint32_t a = t.Platform(one), b = t.Platform(two), depot = t.Shed(200, 10);
+		(void)line;
+		const uint32_t first = t.Buy(depot, "Kestrel", "Coach", 2);
+		t.Do(SetOrders{first, {t.To(a, Loading::FullAny), t.To(b)}});
+		double most = 0;
+		const bool fine = t.Run(4000, [&] { if (!t.T(first).way.empty()) most = std::max(most, t.rail.HeadOf(t.T(first)).x); });
+		Check(fine && t.T(first).state == TrainState::AtStation && most < 520, "a train turns just outside its depot when its first station lies behind it", most);
+		/* The platform is taken: the next one waits inside, and doesn't leave for the far end. */
+		const uint32_t second = t.Buy(depot, "Kestrel", "Coach", 2);
+		t.Do(SetOrders{second, {t.To(a), t.To(b)}});
+		Check(t.Run(3000) && t.T(second).state == TrainState::InDepot && t.T(second).blocker == first, "it stays inside while the platform is taken");
+		t.Do(SetOrders{first, {t.To(b, Loading::FullAny), t.To(a)}});
+		t.Run(6000);
+		const std::string why = t.rail.QueueText(t.T(second));
+		Check(t.T(second).state == TrainState::InDepot && why.find("no signal stands between") != std::string::npos, "and it knows why it can't leave when the other is far away: " + why);
+		t.Signal(far, 1000, true);
+		Check(t.Run(3000) && t.T(second).state != TrainState::InDepot, "with a signal it comes out: " + t.Status(second));
+	}
 	{
 		/* Out of the depot to the platform beside it, where a service is due: the way back is short, the one around over the other station is not. */
 		Settings breaks = Quiet();
@@ -979,8 +1029,10 @@ static void TestYard()
 	n.Do(SetOrders{quiet, {n.To(n.a), n.To(n.b)}});
 	int inside = 0;
 	n.Run(500);
-	for (int i = 0; i < 15000; i++) { n.Step(); inside += n.T(quiet).state == TrainState::InDepot; }
+	int lost = 0;
+	for (int i = 0; i < 15000; i++) { n.Step(); inside += n.T(quiet).state == TrainState::InDepot; lost += n.T(quiet).trouble == Unit::Trouble::NoWay; }
 	Check(inside == 0, "without breakdowns it stays out of the depot", inside);
+	Check(lost == 0, "at the end of the line it turns where it stands, and does not drive on first", lost);
 	Check(n.Do(ReplaceModel{0, Test::Model("Kestrel"), Test::Model("Badger")}).ok, "a rule for it");
 	int until = 0;
 	while (until < 15000 && n.T(quiet).cars[0].model != Test::Model("Badger")) { n.Step(); until++; }
@@ -988,6 +1040,14 @@ static void TestYard()
 	n.Run(1000);
 	for (int i = 0; i < 15000; i++) { n.Step(); inside += n.T(quiet).state == TrainState::InDepot; }
 	Check(inside == 0, "and not again", inside);
+	Check(!n.Do(GroupRun{0, GroupRun::Renew}).ok && !n.T(quiet).to_depot, "nothing new waits, so nobody is sent");
+	n.Do(ReplaceModel{0, Test::Model("Badger"), Test::Model("Kestrel")});
+	n.T(quiet).serviced = n.e.clock.day; // By itself it would go only after 200 days.
+	Check(n.Do(GroupRun{0, GroupRun::Renew}).ok && n.T(quiet).to_depot, "replace now sends it to a depot");
+	for (until = 0; until < 9000 && n.T(quiet).cars[0].model != Test::Model("Kestrel"); until++) n.Step();
+	Check(until < 9000, "where its new engine waits", until);
+	n.Run(1500);
+	Check(n.T(quiet).state != TrainState::InDepot && !n.T(quiet).stopped, "and it goes on with its orders");
 }
 
 /** Everything at random, on a railway with many switches. */
@@ -1044,6 +1104,7 @@ static bool Wild(Test &t, Random &r, const std::vector<uint32_t> &st, const std:
 		else if (what == 10) { const uint32_t from = r.Below(4); const uint32_t count = r.Below(3) + 1; t.Do(MoveCars{id, int32_t(from), int32_t(count), 0, 0, r.Below(2) == 0}); }
 		else if (what == 11) t.Do(FillTimes{id, true});
 		else if (what == 12) t.Do(Spacing{id, int32_t(r.Below(3) * 500), 0});
+		else if (what == 13) { const bool back = r.Below(2) == 0; t.Do(ReplaceModel{0, Test::Model(back ? "Badger" : "Kestrel"), Test::Model(back ? "Kestrel" : "Badger")}); t.Do(GroupRun{0, GroupRun::Renew}); t.Do(ReplaceModel{0, Test::Model(back ? "Badger" : "Kestrel"), 0, true}); }
 		else if (what >= 14) t.Do(RunTrain{id, true});
 	}
 	return fine && t.Balanced();
@@ -1097,7 +1158,7 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0x90a32b27bef07afe;
+	constexpr uint64_t EXPECTED = 0xea00fb9b20d10591;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 
