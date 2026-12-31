@@ -263,6 +263,15 @@ static void TestQuality()
 			Check(!d.choose && all < 60 && QualityOf(d) == Level::Ultra, "it waits for the world, but not for ever", all);
 		}
 	}
+	/* The card does not tell its time, and each picture waits for a screen of 60 in a second: 16.7 ms, or two or three times that. */
+	auto waits = [](double ultra) {
+		static constexpr double PART[] = {0.3, 0.5, 0.75, 1};
+		Display d; d.choose = true;
+		Chooser looks;
+		for (int i = 0; d.choose && i < 6000; i++) looks.Frame(d, std::ceil(ultra * PART[size_t(QualityOf(d).value_or(Level::Ultra))] * 0.06) / 60, 0);
+		return QualityOf(d).value_or(Level::Most);
+	};
+	Check(waits(14) == Level::Ultra && waits(20) == Level::High && waits(30) == Level::Medium && waits(90) == Level::Low, "without the time of the card, by the pictures that wait for the screen");
 	Display own;
 	own.sharp = 100;
 	Check(!QualityOf(own), "a choice of their own is none of the four");

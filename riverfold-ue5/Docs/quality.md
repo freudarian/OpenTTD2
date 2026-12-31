@@ -25,7 +25,7 @@ Four levels, single settings, and a first choice by the game itself. For the ver
 
 ## How the game chooses
 
-At the very first start only, or after "Choose for me". It begins with Ultra, looks at a low view over a river with trees (the dearest one), waits 1.5 seconds, and takes the middle time of the graphics card over 1.5 seconds. Above 95% of the time for one picture (60 a second, or the player's limit) it goes one level down and looks again. About 3 seconds for each level, so 3 to 12, behind the loading picture; longer below 3 pictures a second. It never changes anything later by itself. It looks at the graphics card only: a slow processor doesn't get a lower level, because that would not help it.
+At the very first start only, or after "Choose for me". It begins with Ultra, looks at a low view over a river with trees (the dearest one), waits 1.5 seconds, and takes the middle time of the graphics card over 1.5 seconds. Above 95% of the time for one picture (60 a second, or the player's limit) it goes one level down and looks again. Where the time of the card is not known it takes that of the whole frame, a tenth less, so a picture that only waits for a screen of 60 counts as quick enough. About 3 seconds for each level, so 3 to 12, behind the loading picture; longer below 3 pictures a second. It never changes anything later by itself. It looks at the graphics card only: a slow processor doesn't get a lower level, because that would not help it.
 
 Unreal has a test of its own (`RunHardwareBenchmark`), but with its usual thresholds nearly every card of today gets the highest level, so it says little about this game.
 
