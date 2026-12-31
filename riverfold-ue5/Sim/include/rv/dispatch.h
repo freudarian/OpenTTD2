@@ -250,7 +250,6 @@ protected:
 	virtual Vec3 PlaceOf(const Unit &unit) const = 0;
 	virtual int32_t BuiltOf(const Unit &unit) const = 0; ///< Day of its oldest part. A high number when it is empty.
 	virtual int32_t LifeOf(const Unit &unit) const = 0;  ///< Years.
-	virtual bool Stale(const Unit &unit, const Economy &economy) const = 0; ///< A depot would put a new vehicle in the place of it, or of a part of it.
 	virtual int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const = 0; ///< Reliability after a service.
 	virtual std::string NotReady(const Unit &unit) const = 0;
 	virtual void Forget(Unit &unit) = 0;   ///< Its goal has changed.
