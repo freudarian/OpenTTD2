@@ -1124,6 +1124,24 @@ static void TestGate()
 	Check(t.V(last).borrowed.empty(), "a stopped one gives the road back", double(t.V(last).borrowed.size()));
 }
 
+/** A truck stands in the road until it is full, which never happens. The news names it, once for the first one that it holds up, and not for those that want to load there too. */
+static void TestKeeper()
+{
+	Test t;
+	const uint32_t a = t.Road({0, 0}, {600, 0}), b = t.Road({600, 0}, {900, 0});
+	t.Ready();
+	const uint32_t yard = t.Shed(a, 60), mine = t.Stop(a, 400, StopKind::Truck), there = t.Stop(b, 100, StopKind::Truck), back = t.Stop(b, 200, StopKind::Truck);
+	t.Buy(yard, "Ox", {t.To(mine, Loading::FullAll), t.To(there)});
+	t.Run(3000);
+	t.Buy(yard, "Ox", {t.To(mine, Loading::FullAll), t.To(there)});
+	t.Run(3 * tune::MONTH_TICKS + 1000);
+	Check(t.News(NewsKind::TrainJam) == 0, "who waits for the same place is no news", t.News(NewsKind::TrainJam));
+	for (int i = 0; i < 2; i++) t.Buy(yard, "Ox", {t.To(there), t.To(back)});
+	t.Run(5 * tune::MONTH_TICKS);
+	Check(t.News(NewsKind::TrainJam) == 1, "who is held up for three months on the way to another place is", t.News(NewsKind::TrainJam));
+	for (const rv::News &n : t.e.news) if (n.kind == NewsKind::TrainJam) std::printf("      %s\n", n.text.c_str());
+}
+
 /** In and out from the other side of the road, among others who only pass. */
 static void TestAcross()
 {
@@ -1177,7 +1195,7 @@ static void TestAcross()
 
 int main(int argc, char **argv)
 {
-	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"clear", TestClear}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"layby", TestLayby}, {"gate", TestGate}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	const std::map<std::string, void (*)()> parts{{"drive", TestDrive}, {"city", TestCity}, {"stops", TestStops}, {"clear", TestClear}, {"lanes", TestLanes}, {"pass", TestPass}, {"gates", TestGates}, {"trams", TestTrams}, {"ring", TestRing}, {"yard", TestYard}, {"tramyard", TestTramYard}, {"layby", TestLayby}, {"gate", TestGate}, {"keeper", TestKeeper}, {"across", TestAcross}, {"build", TestBuild}, {"change", TestChange}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	for (auto &[name, test] : parts) if (argc < 2 || name == argv[1]) test();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

@@ -137,6 +137,19 @@ static void TestPlaces()
 	const StationPlan gone = PlanRemoval(one, 1, {0, 0});
 	Check(gone.ok && gone.layout->berths.empty() && gone.layout->slabs.empty(), "it can be removed", double(gone.cost) / 100);
 
+	/* Beside a track on a bank it leaves room for the bank. */
+	double least[2] = {};
+	for (int up : {0, 4}) {
+		Country u(1, true);
+		Draft track = std::get<Build>(Line(Kind::Track, {-600, 0}, {600, 0}, up, up).what).draft;
+		track.wish = Draft::Wish::Earth;
+		const Plan line = MakePlan(u.land, *u.net, {}, track);
+		if (line.ok) u.net = std::make_shared<Network>(*line.after);
+		for (double y = -200; y < 0; y++) if (PlanStation(u.Here(), none, 1, Draw(1, {-94, y}, {1, 0}, true), all).ok) least[up > 0] = -y;
+		Check(line.ok, "a track " + line.problem, least[up > 0]);
+	}
+	Check(least[0] > 0 && least[1] > least[0] + 2, "an airport leaves the bank of a track alone", least[1] - least[0]);
+
 	/* A town. */
 	t.towns = {{1, "Oakham", {2500, 0}, 500, 4000}};
 	const StationPlan loud = PlanStation(t.Here(), none, 1, Draw(3, {2500, 250}, {1, 0}), all);
