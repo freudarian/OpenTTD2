@@ -1780,6 +1780,16 @@ void South()
 			if (walk.people) for (double s : {0.0, walk.length / 3, walk.length}) CHECK(std::isfinite(walk.along(s).o.z), "a way leads nowhere");
 		}
 		for (const Crew &c : look.crew) CHECK(!inside(c.at.o, -.5), "somebody of style %d works in a wall", style);
+		/* A new hall on the ways: nobody walks through it, the rest stays, and a finished one has a way. */
+		w.parts.push_back({Part::Hall, {-18, 14, w.ground(-18, 14)}, .2, 14, 10, 8});
+		w.parts.back().later = true;
+		for (double built : {0.0, .5, 1.0}) {
+			w.parts.back().built = built;
+			const WorksLook grown = BuildWorks(w);
+			for (const WorksWay &way : grown.ways) for (V3 q : way.line) CHECK(!inside(q, 0), "a way of style %d goes through a new part", style);
+			for (const WorksWay &way : look.ways) if (std::none_of(way.line.begin(), way.line.end(), [&](V3 q) { return inside(q, .5); })) CHECK(std::any_of(grown.ways.begin(), grown.ways.end(), [&](const WorksWay &g) { return g.line.size() == way.line.size() && Len(g.line.front() - way.line.front()) < 1e-9; }), "a way of style %d changed for nothing", style);
+			CHECK(look.ways.empty() || grown.ways.size() + 1 >= look.ways.size(), "style %d lost its ways when it grew", style);
+		}
 		w.ways = false;
 		CHECK(BuildWorks(w).ways.empty() && BuildWorks(w).body.triangles.empty(), "ways without asking");
 	}
