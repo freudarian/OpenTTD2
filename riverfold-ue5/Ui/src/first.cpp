@@ -63,7 +63,7 @@ Halts HaltsOf(const World &w, uint8_t company, bool rail)
 	return out;
 }
 
-/** What the first railway can carry: from an industry near the first stops of the company to the nearest one that needs it. In The River Bend it is grain, from the farm to the mill. */
+/** What the first railway can carry: from an industry near the first stops of the company to one that needs it, and rather one that goes on taking it. In The River Bend it is grain, from the farm to the mill. */
 struct Freight { Vec2 from, to; std::string cargo, maker, taker; };
 std::optional<Freight> FreightFor(const World &w, const Halts &halts)
 {
@@ -79,8 +79,11 @@ std::optional<Freight> FreightFor(const World &w, const Halts &halts)
 		if (near >= best) continue;
 		for (auto &[ib, b] : all) if (works(b) && SlotsOf(b.kind).In(c) >= 0) {
 			const double way = (a.site->Middle() - b.site->Middle()).Length();
-			if (way < LEAST || way > MOST || near + way >= best) continue;
-			best = near + way;
+			/* A power station takes coal for ever. A mill stops when nobody fetches the food, after one to three years, and a steelworks waits for the ore that somebody else must bring. */
+			double sure = 1e6;
+			for (const Recipe &r : SpecOf(b.kind).recipes) if (r.in[0].amount && r.in[0].kind == c && !r.in[1].amount) sure = std::min(sure, r.out[0].amount || r.out[1].amount ? 6000.0 : 0.0);
+			if (way < LEAST || way > MOST || near + way + sure >= best) continue;
+			best = near + way + sure;
 			out = Freight{a.site->Middle(), b.site->Middle(), Lower(NameOf(c)), Lower(SpecOf(a.kind).name), Lower(SpecOf(b.kind).name)};
 		}
 	}
