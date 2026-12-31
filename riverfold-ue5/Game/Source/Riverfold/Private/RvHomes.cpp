@@ -720,8 +720,8 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 	{
 		if (B.yard || B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
 		const Vec2 P = B.line[B.line.size() / 2];
-		constexpr double FAR = art::TrailAsk::REACH + 4;
-		if (P.x < Square.Min.X - FAR || P.y < Square.Min.Y - FAR || P.x > Square.Max.X + FAR || P.y > Square.Max.Y + FAR) continue;
+		constexpr double AROUND = art::TrailAsk::REACH + 4;
+		if (P.x < Square.Min.X - AROUND || P.y < Square.Min.Y - AROUND || P.x > Square.Max.X + AROUND || P.y > Square.Max.Y + AROUND) continue;
 		const std::vector<std::vector<art::V3>> Paths = B.kind == StopKind::Bus ? RvPaths(Land, Now, B) : std::vector<std::vector<art::V3>>();
 		for (const auto& Line : Paths) for (size_t i = 0; i < Line.size(); i += 3) Kept.push_back({{Line[i].x, Line[i].y}, 1.8}); // Points 0.6 m apart.
 		for (const art::Frame& F : RvCorners(Land, Now, B, Paths)) Kept.push_back({{F.o.x, F.o.y}, art::NOOK + 0.3});
