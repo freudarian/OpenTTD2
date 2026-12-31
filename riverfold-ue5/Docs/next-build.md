@@ -304,6 +304,9 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empt
 | Choose, sell and share orders for a whole list, one message for the losses of a year, who did what in the company (rules and windows only) | [windows.md](windows.md) | the list of vehicles, with some of them chosen |
 | Each kind of goods can have a real destination, a setting (rules and windows only) | [stations.md](stations.md) | the settings of a new game |
 | Rich rivals invest in their towns and works, and share airports; slow aircraft land sooner (rules only) | [rivals.md](rivals.md), [aircraft.md](aircraft.md) | a game with rivals after some years |
+| Sea up to the horizon, pale mist, calmer marshes, dry plants in the desert, narrower rows on fields | [look.md](look.md), "Version 39 beside version 38" | `dev.sh look 40-sea`, `look 40-mist` and `look 39-desert`; the switches stand there |
+| Rivals build roads for trucks, only the missing piece of one, and bridges at sharp angles are long enough (rules only) | [rivals.md](rivals.md) | a game with rivals after some years |
+| Repaired in `dev.sh look`: it starts with `-RvOnlyBars`, or the old tools of the tests take the keys for Road and Track; a building is asked for with its place; no note about Escape over a picture | `RvChecks.cpp`, `RvPlayer.cpp` | `look 39-house`, `look 39-connects`, `look 39-first`, `look 39-edge-large` |
 | Goods of the toy world pay less for each unit, because its vehicles take two to four times as many (rules only) | [economy.md](economy.md) | the prices in a toy world |
 | A new track keeps 20 m from truck stops and yards, and a truck that blocks a queue for minutes is towed to a depot (rules only) | [roads.md](roads.md), [stations.md](stations.md) | an old saved game with a queue that stood still |
 
@@ -336,7 +339,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 40` makes the pictures with 40 in their name, `look 39` to `look 37` those of the versions before, `look` all 76, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 40` makes the pictures with 40 in their name, `look 39` to `look 37` those of the versions before, `look` all 78, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.

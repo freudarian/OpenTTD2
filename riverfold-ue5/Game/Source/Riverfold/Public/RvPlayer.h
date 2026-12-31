@@ -326,6 +326,7 @@ public:
 	FRvKeys& Hands();
 	bool bHelpInTest = false;          ///< A check wants to see the strip of help: else no test has it.
 	TOptional<FVector2D> HeldAt;       ///< A check points at this place on the land, without the mouse.
+	TOptional<rvui::Photo> PoseInTest; ///< The weather that a check wants for its picture.
 	bool bHidden = false;              ///< Only the land: no windows and no bars.
 	bool Held(rvui::Deed Deed) const;  ///< A key for this is down.
 	void DoDeed(rvui::Deed Deed);

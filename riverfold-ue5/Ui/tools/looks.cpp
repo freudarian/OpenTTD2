@@ -538,8 +538,23 @@ static void Free()
 	}
 	Check(best > 0, "free: a beach", best);
 	Shot("look-free", "39-beach-low", beach, TurnOf(along), 70, -9, "clean", "low over a beach, with the sea on the left: sand, foam and stones, and no wall or house before the camera");
-	StationDraft d;
+	/* From the edge or a bay of the map towards the open sea: the way with the least land before it. */
+	Vec2 sea, out;
+	int least = 1000;
+	const auto &map = *w.Map();
+	for (int k = 0; k < 60000 && least; k++) {
+		const Vec2 p{(Hash01(k, 4, 7) * 2 - 1) * (reach.x - 50), (Hash01(k, 5, 7) * 2 - 1) * (reach.y - 50)};
+		const double turn = 6.28 * Hash01(k, 6, 7);
+		if (map.Outland(p.x, p.y) > -0.5) continue;
+		int land = 0;
+		for (int side = -1; side <= 1 && land < least; side++) for (double far = -400; far < 20000; far += 200) land += map.Outland(p.x + Cos(turn + side * 0.1) * far, p.y + Sin(turn + side * 0.1) * far) > 0;
+		if (land < least) { least = land; sea = p; out = {Cos(turn), Sin(turn)}; }
+	}
+	Check(least < 20, "free: a view over the sea", least);
+	Shot("look-free", "40-sea-low", sea, TurnOf(out), 400, -5, "clean", "low over the sea towards the horizon: water up to the sky, without a dark blue band, a line or an edge where the sea ends");
 	const Vec2 town = Largest(w).Centre();
+	Shot("look-free", "40-mist", town, -60, 900, -12, "mist", "a town and the land behind it in thick mist: far things turn pale like the sky, not dark blue and not glaring white");
+	StationDraft d;
 	d.kind = StopKind::Air; d.bays = 3; d.join = JOIN_NONE; d.has_dir = true; d.ax = Mm(town.x + 900); d.ay = d.dy = Mm(town.y); d.dx = Mm(town.x + 1000);
 	const StationSpot spot = NearestStation(w.Here(), w.Stops()->Plan(), 1, d, {-reach.x, -reach.y, reach.x, reach.y}, w.Around(1).get());
 	const bool built = spot.found && w.Do({1, BuildStation{spot.draft}}, Threads).ok;
@@ -566,7 +581,7 @@ int main(int count, char **args)
 		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south", "40-shipyard-south", "40-stop-south", "40-head-south"}, [] { Worlds(Climate::South, "south"); }},
 		{{"38-dock-toy", "38-airport-toy", "40-shipyard-toy", "40-stop-toy", "40-head-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
-		{{"39-beach-low", "39-airport"}, Free}, {{"37-box"}, ToyBox}};
+		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }
 	Lists();
 	std::printf("%d failed\n", failures);

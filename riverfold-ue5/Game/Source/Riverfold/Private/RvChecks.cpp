@@ -848,8 +848,8 @@ void ARvPlayer::PressChecks(float Delta)
 					const bool bLevel = GRvTaste.display != Usual.display;
 					GRvTaste.wash = Usual.wash; GRvTaste.from = Usual.from; GRvTaste.display = Usual.display; GRvTaste.first_line = Usual.first_line;
 					if (bLevel) RvShowScreen();
-					HeldAt.Reset(); bHelpInTest = false;
-					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow"); // Only the land.
+					HeldAt.Reset(); PoseInTest.Reset(); bHelpInTest = false;
+					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow") || Act == TEXT("mist"); // Only the land.
 				});
 				auto Open = [this](rvui::Window Which, uint32 About = 0, uint8 Sort = 0, int32 Tab = 0) {
 					rvui::Ask Next = Who(); Next.window = Which; Next.about = About; Next.kind = Sort; Next.tab = Tab;
@@ -893,6 +893,7 @@ void ARvPlayer::PressChecks(float Delta)
 					Do([Level = rvui::Display::Level(int32(Number(10)))] { GRvTaste.display = rvui::OfQuality(GRvTaste.display, Level); RvShowScreen(); });
 					Wait(3); // The light needs some frames.
 				}
+				else if (Act == TEXT("mist")) Do([this] { rvui::Photo Photo; Photo.sky = rvui::Photo::Sky::Mist; PoseInTest = Photo; });
 				else if (Act == TEXT("near"))
 				{
 					Do([this, Check, Name, What = Scene.IsValidIndex(10) ? Scene[10] : FString(), Turn] {
