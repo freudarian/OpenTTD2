@@ -117,7 +117,7 @@ static UMaterialParameterCollection* SkyValues()
 	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Sky"), RF_Public | RF_Standalone);
 	uint32 Number = 1;
 	/* Always the same ids, so that a material made earlier still finds them. */
-	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea"), TEXT("WindX"), TEXT("WindY"), TEXT("DriftX"), TEXT("DriftY"), TEXT("AllLand"), TEXT("PlainStreets")})
+	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea"), TEXT("WindX"), TEXT("WindY"), TEXT("DriftX"), TEXT("DriftY"), TEXT("AllLand"), TEXT("PlainStreets"), TEXT("Grit")})
 	{
 		FCollectionScalarParameter P;
 		P.ParameterName = Name;
@@ -272,10 +272,10 @@ float2 size = float2(210, 135); float shift = RvHash(float2(floor(F.y / size.y),
 float2 id = float2(floor((F.x + shift) / size.x), floor(F.y / size.y));
 float2 in2 = float2(F.x + shift, F.y) - id * size;
 float edge = min(min(in2.x, size.x - in2.x), min(in2.y, size.y - in2.y));
-/* Some fields are divided once more. */
+/* Some fields are divided once more. PaintedField in Art/src/fence.cpp is the same sum: real hedges stand on these edges up to 420 m away, and the strip below them is narrow. Change both together. */
 float middle = size.x * 0.5, cut = step(RvHash(id + block * 31 + 5), 0.4);
 edge = min(lerp(edge, min(edge, abs(in2.x - middle)), cut), (0.5 - max(inblock.x, inblock.y)) * 1500); id.x += 0.5 * cut * step(middle, in2.x);
-float hedge = saturate((3.2 - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
+float hedge = saturate((lerp(1.1, 3.2, smoothstep(260, 430, dist)) - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
 float farmed = saturate(farm * 3 - 1.2);
 float3 crop = 0;
 /* From here on each kind of land is only worked out where it shows. With All = 1 (-RvAllLand) everything is, to measure what that saves; the colours are the same. */
@@ -574,7 +574,7 @@ return Base.rgb * Tint * (29 * w * lean * smoothstep(0.5, 0.12, p.z) / (d2 + 0.0
 	auto Ground = [](const TCHAR* Name, const TCHAR* Text) {
 		FMaterialMaker K(Name);
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
-		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}, {"Plain", K.Sky(TEXT("PlainStreets"))}, {"Id", V}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
+		auto* C = K.Code(Text, CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", K.Add<UMaterialExpressionVertexColor>()}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}, {"Plain", K.Sky(TEXT("PlainStreets"))}, {"Grit", K.Sky(TEXT("Grit"))}, {"Id", V}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}});
 		Connect(C->Inputs.Last().Input, V, 4); // The fourth number of the corner.
 		auto* E = K.M->GetEditorOnlyData();
 		Connect(E->BaseColor, C, 0);
@@ -597,18 +597,19 @@ float rim = n * lane * 0.5 - 0.05 < wide - 0.1 ? n * lane * 0.5 - 0.05 : wide - 
 float paint = road * step(0.5, n) * (inner * lerp(RvLine(off, 0.07) * dash, RvLine(abs(off) - 0.13, 0.055), solid) + RvLine(abs(UV.x) - rim, 0.06));
 /* Only trams: two tracks in the grass. */
 col = lerp(col, RvMeadow(P, length(RvD(Cam) - RvD(WP)) * 0.01, 1, World, Grass) * 0.94, tram * step(n, 0.5));
-/* Streets and avenues of towns, up to 110 m away: repaired patches, a trench that was filled, cracks with tar, covers of iron and drains at the kerb. The fourth number of the corner is another one for each street. */
-float px = max(fwidth(UV.x) + fwidth(UV.y), 0.001), iron = 0, worn = 0, warm = 0, seen = (1 - Plain) * road * two * saturate(step(3.7, lane) * step(0.5, n) + step(3.5, n)) * saturate(2 - length(RvD(Cam) - RvD(WP)) * 0.01 / 55);
+/* Streets and avenues of towns, up to 110 m away: repaired patches, a trench that was filled, cracks with tar, covers of iron and drains at the kerb. The fourth number of the corner is another one for each street, and its last two bits tell whether it is in a village, a town or a city: see RvDustAt. */
+float mark = round(Id * 255), away = length(RvD(Cam) - RvD(WP)) * 0.01, city = min(fmod(mark, 4), 2) * 0.25 * (1 - Plain) * step(World, 2.5);
+float px = max(fwidth(UV.x) + fwidth(UV.y), 0.001), iron = 0, worn = 0, warm = 0, seen = (1 - Plain) * road * two * saturate(step(3.7, lane) * step(0.5, n) + step(3.5, n)) * saturate(2 - away / 55);
 [branch] if (seen > 0)
 {
-	float id = round(Id * 255), ax = abs(UV.x);
+	float id = floor(mark / 4), ax = abs(UV.x);
 	float2 key = float2(floor(UV.y / 13) * 2 + step(0, UV.x), id);
 	float h = RvHash(key + float2(0, 311)), g = RvHash(key + float2(0, 622));
 	float2 size = float2(0.45 + 0.8 * h, 0.6 + 2.2 * g);
 	float2 mid = float2(lerp(size.x + 0.2, wide - size.x - 0.55, RvHash(key + float2(0, 933))), (floor(UV.y / 13) + 0.5) * 13 + (h - 0.5) * (12.6 - 2 * size.y));
 	float rough = (RvNoise(P * 5) - 0.5) * 0.03;
 	float edge = max(abs(ax - mid.x) - size.x, abs(UV.y - mid.y) - size.y) + rough;
-	float there = step(RvHash(key), 0.5) * seen;
+	float there = step(RvHash(key), 0.5 + 0.2 * city) * seen;
 	col *= lerp(1, lerp(0.58, 1.42, g), saturate(0.5 - edge / px) * there);
 	col *= 1 - 0.5 * saturate((0.025 - abs(edge)) / px + 0.5) * saturate(0.05 / px) * there;
 	key = float2(floor(UV.y / 80), id + 2000);
@@ -617,7 +618,7 @@ float px = max(fwidth(UV.x) + fwidth(UV.y), 0.001), iron = 0, worn = 0, warm = 0
 	there = step(RvHash(key), 0.5) * seen;
 	col *= lerp(1, 0.70, saturate(0.5 - edge / px) * there);
 	col *= 1 - 0.4 * saturate((0.02 - abs(edge)) / px + 0.5) * saturate(0.04 / px) * there;
-	float crack = saturate((0.011 - abs(RvFbm(P / 4 + id) + (RvNoise(P * 3.1) - 0.5) * 0.05 - 0.5) * 2.5) / px + 0.5) * saturate(0.022 / px) * smoothstep(0.52, 0.60, RvNoise(P / 9 + 40));
+	float crack = saturate((0.011 - abs(RvFbm(P / 4 + id) + (RvNoise(P * 3.1) - 0.5) * 0.05 - 0.5) * 2.5) / px + 0.5) * saturate(0.022 / px) * smoothstep(0.52 - 0.12 * city, 0.60 - 0.10 * city, RvNoise(P / 9 + 40));
 	col = lerp(col, float3(0.022, 0.022, 0.024), crack * 0.75 * seen);
 	/* Covers: round, with a pattern so that nobody slips. */
 	key = float2(floor(UV.y / 23), id + 4000);
@@ -634,6 +635,16 @@ float px = max(fwidth(UV.x) + fwidth(UV.y), 0.001), iron = 0, worn = 0, warm = 0
 	float drain = saturate(0.5 - max(abs(at.x) - 0.19, abs(at.y) - 0.27) / px) * seen;
 	worn = lerp(worn, lerp(0.35, step(0.45, frac(at.y / 0.075)) * 1.3 - 0.3, saturate(0.035 / px) * step(max(abs(at.x) / 0.15, abs(at.y) / 0.23), 1)), drain);
 	iron = max(iron, drain);
+}
+/* In towns and cities, not at Low and Medium: dust, dark stains, and from close by the small stones in the asphalt. */
+[branch] if (Grit * city > 0 && away < 110)
+{
+	float close = Grit * city * saturate(2 - away / 55), fine = RvNoise(P * 38);
+	float dust = smoothstep(0.45, 0.80, RvNoise(P * 0.35 + float2(3, 60)) * 0.7 + RvNoise(P * 2.3) * 0.3);
+	col = lerp(col, float3(0.135, 0.120, 0.098), close * 0.42 * dust);
+	col *= 1 - close * 0.24 * smoothstep(0.60, 0.85, RvNoise(P * 0.8 + float2(13, 130)) * 0.7 + RvNoise(P * 4) * 0.3);
+	col *= 1 + Grit * city * saturate(2 - away / 20) * saturate(7 / away) * ((fine - RvNoise(P * 38 + float2(0.45, 0.30))) * 0.40 + smoothstep(0.70, 0.85, fine) * 0.30);
+	paint *= 1 - close * 0.7 * dust;
 }
 col = lerp(col, float3(0.62, 0.60, 0.54), saturate(paint) * 0.85);
 col = lerp(col, float3(0.030, 0.029, 0.028) + float3(0.105, 0.098, 0.090) * worn, iron);
@@ -666,19 +677,30 @@ float3 col = lerp(float3(0.33, 0.30, 0.255), float3(0.43, 0.395, 0.34), RvHash(c
 float2 g = abs(frac(float2(UV.y, UV.x) / 0.6) - 0.5) * 0.6;
 float joint = saturate((max(g.x, g.y) - 0.285) / max(fwidth(UV.y) + fwidth(UV.x), 0.004)) * saturate(0.05 / max(fwidth(UV.y), 1e-3));
 col = lerp(col, float3(0.16, 0.145, 0.12), joint * 0.7);
-/* Up to 140 m away: a few darker slabs, stains, dust that gathers at the houses, and moss between the slabs where few people walk. The first number of the corner is the width, RvLines.cpp. Not in the toy world. */
-float used = (1 - Plain) * step(World, 2.5) * saturate(2 - length(RvD(Cam) - RvD(WP)) * 0.01 / 70);
+/* Up to 140 m away: a few darker slabs, stains, dust that gathers at the houses, and moss between the slabs where few people walk. The first number of the corner is the width, RvLines.cpp. Its second number is 0 in a village, 1 in a town and 2 in a city, where all of it is stronger: see RvDustAt. Not in the toy world. */
+float away = length(RvD(Cam) - RvD(WP)) * 0.01, city = round(VC.g * 255) * 0.25, used = (1 - Plain) * step(World, 2.5) * saturate(2 - away / 70);
 [branch] if (used > 0)
 {
 	float edge = max(VC.r * 10.2 - UV.x, 0), n = RvNoise(P * 1.9) * 0.6 + RvNoise(P * 7) * 0.4;
-	float dust = saturate(1 - edge / (0.25 + 1.7 * n * n)), moss = smoothstep(0.45, 0.75, RvNoise(P * 0.7 + 20));
-	col *= 1 - used * (0.12 * step(0.90, RvHash(cell + 71)) + 0.16 * smoothstep(0.50, 0.80, RvNoise(P * 0.45 + 9)));
-	col = lerp(col, float3(0.205, 0.168, 0.115) * (0.75 + 0.5 * n), used * dust * 0.75);
-	col = lerp(col, float3(0.215, 0.185, 0.140), used * 0.35 * n * saturate(1 - (UV.x - 0.18) / 0.35));
+	float dust = saturate(1 - edge / ((0.25 + 1.7 * n * n) * (1 + 0.5 * city))), moss = smoothstep(0.45, 0.75, RvNoise(P * 0.7 + 20));
+	col *= 1 - used * ((0.12 + 0.10 * city) * step(0.90 - 0.08 * city, RvHash(cell + 71)) + (0.16 + 0.20 * city) * smoothstep(0.50 - 0.12 * city, 0.80 - 0.10 * city, RvNoise(P * 0.45 + 9)));
+	/* The stone itself, from close by and not at Low and Medium: its grain, small dark spots, and now and then a slab with a crack. */
+	float grit = Grit * city * saturate(2 - away / 20);
+	[branch] if (grit > 0)
+	{
+		col *= 1 + grit * saturate(8 / away) * ((RvNoise(P * 31) - RvNoise(P * 31 + float2(0.45, 0.30))) * 0.32 + (RvNoise(P * 11) - 0.5) * 0.26);
+		float2 c = floor(P / 0.42);
+		float px = max(away * 0.0024, 0.0005), h = RvHash(c + float2(300, 5)), r = length(P - (c + 0.25 + 0.5 * float2(RvHash(c + float2(0, 77)), RvHash(c + float2(77, 0)))) * 0.42);
+		col *= 1 - grit * 0.45 * step(0.80, h) * saturate((0.012 + 0.11 * (h - 0.8) - r) / px + 0.5);
+		float crack = saturate((0.007 - abs(RvNoise(P * 1.6 + float2(40, 0)) - 0.5 + (RvNoise(P * 7) - 0.5) * 0.12) * 0.45) / px + 0.5) * step(0.86, RvHash(cell + float2(9, 13)));
+		col = lerp(col, float3(0.130, 0.115, 0.095), grit * 0.6 * crack);
+	}
+	col = lerp(col, float3(0.205, 0.168, 0.115) * (0.75 + 0.5 * n), used * dust * (0.75 + 0.12 * city));
+	col = lerp(col, float3(0.215, 0.185, 0.140), used * (0.35 + 0.45 * city) * n * saturate(1 - (UV.x - 0.18) / (0.35 + 0.45 * city)));
 	col = lerp(col, float3(0.080, 0.115, 0.035), used * joint * moss * (0.25 + 0.75 * saturate(1.3 - edge)));
-	col = lerp(col, float3(0.085, 0.120, 0.038) * (0.7 + 0.6 * n), used * moss * smoothstep(0.55, 0.95, dust) * 0.7);
+	col = lerp(col, float3(0.085, 0.120, 0.038) * (0.7 + 0.6 * n), used * moss * smoothstep(0.55, 0.95, dust) * (0.7 - 0.28 * city));
 }
-col = lerp(col, float3(0.50, 0.48, 0.44) * (1 - 0.18 * used * RvNoise(P * 2.7)), step(UV.x, 0.18));
+col = lerp(col, float3(0.50, 0.48, 0.44) * (1 - (0.18 + 0.30 * city) * used * RvNoise(P * 2.7)), step(UV.x, 0.18));
 Rough = 0.85; Metal = 0;
 col *= 1 - 0.38 * Wet; Rough = lerp(Rough, 0.22, Wet);
 float snowed = smoothstep(0.3, 0.7, White + (RvNoise(P * 1.3) - 0.5) * 0.4);
@@ -881,16 +903,16 @@ col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random),
 col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
 Rough = max(A, 0.06);
 )") TEXT(R"(
-/* Years of weather on the walls of a building, up to 140 m away: FBuilder::Add tells how worn it is and where its foot stands. Not on glass, metal, lamps and leaves. */
+/* Years of weather on the walls of a building, up to 140 m away: FBuilder::Add tells how worn it is, where its foot stands, and whether that is in a village, a town or a city, where all of it is stronger. Not on glass, metal, lamps and leaves. */
 int worn = int(Kind + 0.5) / 8;
 [branch] if (worn > 0 && UV.x > -0.5 && abs(UV.y) < 0.5)
 {
-	float near = saturate(2 - length(RvD(Cam) - RvD(WP)) * 0.01 / 70);
+	float away = length(RvD(Cam) - RvD(WP)) * 0.01, near = saturate(2 - away / 70);
 	float3 n = normalize(N);
 	[branch] if (near > 0 && abs(n.z) < 0.5)
 	{
 		float3 q = RvD(WP) * 0.01;
-		float wear = (worn & 7) / 7.0, up = q.z - ((worn >> 3) / 8.0 - 1024), along = dot(q.xy, float2(-n.y, n.x)), painted = saturate(UV.x);
+		float city = (worn >> 17) * 0.25, wear = lerp((worn & 7) / 7.0, 1, 0.25 * city), up = q.z - (((worn >> 3) & 16383) / 8.0 - 1024), along = dot(q.xy, float2(-n.y, n.x)), painted = saturate(UV.x);
 		float2 w = float2(along, q.z);
 		float fine = RvNoise(w * 9), coarse = RvNoise(w * float2(1.7, 0.9) + 11);
 		/* Paint that the sun has bleached, in large soft patches, and in old houses a few flakes that are gone. */
@@ -899,11 +921,14 @@ int worn = int(Kind + 0.5) / 8;
 		float flake = smoothstep(0.72, 0.78, RvNoise(w * 5 + 70) * 0.6 + RvNoise(w * 17) * 0.4) * smoothstep(0.55, 1, wear) * painted * saturate(near * 2 - 1);
 		col = lerp(col, float3(0.40, 0.35, 0.28) * (0.8 + 0.4 * fine), flake * 0.35);
 		/* Soot and dust in large patches, and thin lines where the rain runs down. */
-		col *= 1 - 0.20 * wear * near * smoothstep(0.35, 0.75, RvNoise(w * float2(0.45, 0.30) + 90)) * (0.7 + 0.6 * fine);
-		col *= 1 - 0.24 * wear * near * smoothstep(0.50, 0.90, RvNoise(float2(along * 5, q.z * 0.35))) * smoothstep(0.3, 0.7, coarse);
+		col *= 1 - (0.20 + 0.20 * city) * wear * near * smoothstep(0.35, 0.75, RvNoise(w * float2(0.45, 0.30) + 90)) * (0.7 + 0.6 * fine);
+		col *= 1 - (0.24 + 0.20 * city) * wear * near * smoothstep(0.50 - 0.08 * city, 0.90 - 0.08 * city, RvNoise(float2(along * 5, q.z * 0.35))) * smoothstep(0.3, 0.7, coarse);
+		/* The grain of plaster, brick and stone, from close by and not at Low and Medium: two samples side by side look like light on a rough wall. */
+		float grit = Grit * city * saturate(2 - away / 20) * saturate(12 / away);
+		[branch] if (grit > 0) col *= 1 + grit * (((RvNoise(w * 13) - RvNoise(w * 13 + float2(0.32, 0.36))) * 0.6 + (RvNoise(w * 34) - RvNoise(w * 34 + float2(0.45, 0.50))) * 0.4) * 0.62 + (RvNoise(w * 3.1 + float2(5, 0)) - 0.5) * 0.20);
 		/* Dust and splashes at the foot, with an uneven edge, and green where it stays damp. */
-		float foot = saturate(1 - max(up, 0) / (0.22 + 0.75 * RvNoise(float2(along * 1.3, 5)) * (0.5 + 0.5 * wear))), damp = smoothstep(0.52, 0.80, RvNoise(float2(along * 0.4, 23)));
-		col = lerp(col, lerp(col * 0.45, float3(0.150, 0.120, 0.080), 0.5), foot * near * (0.40 + 0.45 * wear) * (0.65 + 0.7 * fine));
+		float foot = saturate(1 - max(up, 0) / ((0.22 + 0.75 * RvNoise(float2(along * 1.3, 5)) * (0.5 + 0.5 * wear)) * (1 + 0.4 * city))), damp = smoothstep(0.52, 0.80, RvNoise(float2(along * 0.4, 23)));
+		col = lerp(col, lerp(col * 0.45, float3(0.150, 0.120, 0.080), 0.5), saturate(foot * near * (0.40 + 0.45 * wear) * (0.65 + 0.7 * fine) * (1 + 0.2 * city)));
 		col = lerp(col, float3(0.085, 0.115, 0.040), foot * foot * damp * near * wear * (0.35 + 0.5 * fine));
 		Rough = lerp(Rough, 0.92, near * wear * 0.5);
 	}
@@ -934,7 +959,7 @@ Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* S
 Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(float2(who * 57, Random * 13))) * lerp(0.55, 1.15, RvHash(float2(who * 31, Random * 7)));
 }
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Kind", Kind}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", K.Weather(false)}, {"Bare", Bare}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Kind", Kind}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"Grit", K.Sky(TEXT("Grit"))}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", K.Weather(false)}, {"Bare", Bare}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();

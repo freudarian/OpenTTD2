@@ -1,6 +1,7 @@
 // Riverfold: fences beside a track through fields, and loose rocks.
 #include "rvart/fence.h"
 #include "rvart/shape.h"
+#include "rvart/shore.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -61,6 +62,81 @@ int RowTree(Clime clime, bool dry, bool city, int pick)
 
 } // namespace
 
+/** A long part from one place to the next, leaning with the land. */
+static void Run(std::vector<Placement> &out, int piece, V3 a, V3 b, V3 tint = PLAIN, V3 size = PLAIN)
+{
+	const V3 way = b - a;
+	const double long_ = Len(way);
+	if (long_ < .5) return;
+	Frame f; f.o = (a + b) * .5; f.y = way * (1 / long_); f.x = Norm(V3{f.y.y, -f.y.x, 0});
+	f.z = Cross(f.x, f.y);
+	f.o.z -= .03;
+	Add(out, piece, f, tint, {size.x, long_ / PART * size.y, size.z}, 1);
+}
+
+uint64_t PaintedField(double x, double y)
+{
+	/* The sum of M_Land in RvMakeAssets, "Fields: turned blocks of land": change both together. */
+	const double bx = std::floor((x + (LandNoise(x / 430 + 81, y / 430 + 81) - .5) * 420) / 1500), by = std::floor((y + (LandNoise(x / 430 + 27, y / 430 + 27) - .5) * 420) / 1500);
+	const double turn = LandHash(bx, by) * 1.4, c = std::cos(turn), s = std::sin(turn), bend = (LandNoise(x / 160, y / 160) - .5) * 16;
+	const double fx = x * c - y * s + bend, fy = x * s + y * c + bend, iy = std::floor(fy / 135), along = fx + LandHash(iy, 7) * 210, ix = std::floor(along / 210);
+	const bool half = LandHash(ix + bx * 31 + 5, iy + by * 31 + 5) <= .4 && along - ix * 210 >= 105;
+	uint64_t key = 0;
+	for (const double n : {bx, by, ix * 2 + half, iy}) key = (key ^ static_cast<uint64_t>(static_cast<int64_t>(n) + 40000)) * 0x9E3779B97F4A7C15ull;
+	return key;
+}
+
+std::vector<Placement> BuildFieldEdges(const FieldEdgeArt &art)
+{
+	std::vector<Placement> out;
+	constexpr double STEP = 8;
+	const int many = static_cast<int>(std::lround(art.size / STEP));
+	if (many <= 0 || !art.ground || !art.free) return out;
+	std::vector<uint64_t> keys;
+	for (int j = 0; j <= many; j++) for (int i = 0; i <= many; i++) keys.push_back(PaintedField(art.x + i * STEP, art.y + j * STEP));
+	const bool toy = art.clime == Clime::Toy, cold = art.clime == Clime::Cold, hot = art.clime == Clime::Hot, sand = hot && art.dry;
+	const double hedges = sand ? 0 : cold ? .25 : hot ? .35 : .55, walls = hedges + (toy ? 0 : sand ? .5 : cold ? .3 : .13);
+	struct Cross2 { V3 at; uint64_t border; };
+	for (int j = 0; j < many; j++) for (int i = 0; i < many; i++) {
+		const int around[5][2] = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}, {i, j}};
+		std::vector<Cross2> found;
+		V3 middle{};
+		for (int k = 0; k < 4; k++) {
+			const uint64_t a = keys[around[k][1] * (many + 1) + around[k][0]], b = keys[around[k + 1][1] * (many + 1) + around[k + 1][0]];
+			if (a == b) continue;
+			V3 p{art.x + around[k][0] * STEP, art.y + around[k][1] * STEP, 0}, q{art.x + around[k + 1][0] * STEP, art.y + around[k + 1][1] * STEP, 0};
+			for (int n = 0; n < 6; n++) { const V3 m = (p + q) * .5; (PaintedField(m.x, m.y) == a ? p : q) = m; }
+			found.push_back({(p + q) * .5, a + b}); // The same from both sides.
+			middle = middle + found.back().at;
+		}
+		if (found.size() < 2) continue;
+		middle = middle * (1. / found.size());
+		/* One line through this step, or a corner where some meet. */
+		const bool line = found.size() == 2 && found[0].border == found[1].border;
+		for (size_t n = 0; n < (line ? 1 : found.size()); n++) {
+			const V3 from = found[n].at, to = line ? found[1].at : middle, way = to - from;
+			const double long_ = Len(way);
+			Random kind(found[n].border), r(static_cast<uint64_t>(std::llround(from.x * 8)) * 73856093 + static_cast<uint64_t>(std::llround(from.y * 8)) * 19349663);
+			const double pick = kind.Unit();
+			const V3 grey = sand ? V3{1.2, .98, .74} * kind.In(.85, 1.05) : Grey(kind, .8, 1.05);
+			if (long_ < .6 || (line && r.Chance(.04))) continue; // A gate, or a place where the cows went through.
+			const V3 past = way * (.15 / long_); // No gaps at the bends.
+			const int parts = std::max(1, static_cast<int>(std::lround(long_ / PART)));
+			for (int part = 0; part < parts; part++) {
+				V3 a = from + way * (double(part) / parts) - past, b = from + way * (double(part + 1) / parts) + past;
+				const V3 mid = (a + b) * .5;
+				if (!art.free(mid.x, mid.y) || !art.free(a.x, a.y) || !art.free(b.x, b.y)) continue;
+				a.z = art.ground(a.x, a.y); b.z = art.ground(b.x, b.y);
+				if (pick < hedges) Run(out, piece::FIELD_HEDGE, a, b, PLAIN, {r.In(.9, 1.2), 1, r.In(.85, 1.15)});
+				else if (pick < walls) Run(out, piece::DRY_WALL, a, b, grey, {1, 1, r.In(.95, 1.05)});
+				else if (!sand && !toy && r.Chance(.7)) Run(out, piece::WILD_VERGE, a, b, PLAIN, {1, 1, r.In(.8, 1.1)});
+				if (!toy && !sand && pick < hedges && r.Chance(.05)) Add(out, r.Chance(.6) ? piece::HAZEL : cold ? piece::BIRCH : piece::OAK, Frame{{mid.x, mid.y, art.ground(mid.x, mid.y) - .05}}.Turned(r.In(0, 2 * Pi)), PLAIN, PLAIN, r.In(.5, .8));
+			}
+		}
+	}
+	return out;
+}
+
 std::vector<Placement> BuildVerge(const VergeArt &art)
 {
 	std::vector<Placement> out;
@@ -72,17 +148,7 @@ std::vector<Placement> BuildVerge(const VergeArt &art)
 	const auto at = [&](double s, double d) { Frame f = art.along(std::clamp(s, 0.0, art.length)).Moved({d, 0, 0}); if (art.ground) f.o.z = d < 0 ? std::max(f.o.z - .02, art.ground(f.o.x, f.o.y)) : art.ground(f.o.x, f.o.y); return f; };
 	const auto free = [&](const Frame &f, double room) { return !art.taken || !art.taken(f.o.x, f.o.y, room); };
 	const auto put = [&](int piece, Frame f, double scale = 1, V3 tint = PLAIN, V3 stretch = PLAIN) { f.o.z -= .03; Add(out, piece, f, tint, stretch, scale); };
-	/** A long part from one place to the next, leaning with the land. */
-	const auto run = [&](int piece, double from, double to, double d, V3 tint, V3 size = PLAIN) {
-		const Frame a = at(from, d), b = at(to, d);
-		const V3 way = b.o - a.o;
-		const double long_ = Len(way);
-		if (long_ < .5) return;
-		Frame f; f.o = (a.o + b.o) * .5; f.y = way * (1 / long_); f.x = Norm(V3{f.y.y, -f.y.x, 0}); if (Dot(f.x, a.x) < 0) f.x = -f.x;
-		f.z = Cross(f.x, f.y);
-		if (f.z.z < 0) { f.y = -f.y; f.z = -f.z; }
-		put(piece, f, 1, tint, {size.x, long_ / PART * size.y, size.z});
-	};
+	const auto run = [&](int piece, double from, double to, double d, V3 tint, V3 size = PLAIN) { Run(out, piece, at(from, d).o, at(to, d).o, tint, size); };
 	const int parts = std::max(1, static_cast<int>(std::lround(art.length / PART)));
 	const double step = art.length / parts;
 

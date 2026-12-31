@@ -25,7 +25,7 @@ struct FRvLines
 };
 /** A bay beside the lane: it brings its own kerb and pavement, so the road leaves them out there. */
 struct FRvLay { uint32 Edge = 0; double Middle = 0; int32 Side = 1; bool operator==(const FRvLay&) const = default; };
-FRvLines MakeLines(const rv::Terrain& Land, const rv::Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin, const TArray<FRvLay>& Lays = {});
+FRvLines MakeLines(const rv::Terrain& Land, const rv::Network& Net, const TArray<uint32>& Edges, const TArray<uint32>& Nodes, const FVector& Origin, const TArray<FRvLay>& Lays = {}, const std::vector<rv::TownSpot>* Towns = nullptr);
 
 void RvForgetLines(); ///< When another world begins.
 
