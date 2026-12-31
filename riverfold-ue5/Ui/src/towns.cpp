@@ -172,7 +172,8 @@ static void AddGreat(Sheet &s, const World &w, const Ask &ask, const TownData &t
 	say.title = Capital(name); what.kind = Part::Kind::Facts;
 	if (asks) say.rows.push_back(Sentence("The town plans a " + name + " and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.", Tone::Good));
 	else if (sponsor) { Cell c = Say(sponsor->name, Tone::Company); c.company = sponsor->id; c.colour = sponsor->colours[0]; what.rows.push_back(Fact("Sponsor", c)); }
-	else say.rows.push_back(Sentence("The sponsor is gone. Another company can take over the project.", Tone::Warning));
+	else say.rows.push_back(Sentence("The sponsor is gone. Another company can take over the project. If nobody does, the town clears the plot in " + Count(std::max(1, (GREAT_GIVEN_UP - (day - g.last)) / 30)) + " months.", Tone::Warning));
+	if (sponsor && g.paid < GREAT_PARTS && day - g.last > 60) say.rows.push_back(Sentence("A payment is late. After two years another company can take over, and after four the town clears the plot.", Tone::Warning));
 	const int64_t part = e.Cost(g.part);
 	Cell paid = Say(std::to_string(g.paid) + " of " + std::to_string(GREAT_PARTS));
 	paid.share = double(g.paid) / GREAT_PARTS; paid.tip = "Each payment is " + Cash(part) + ". The next one is due when the work is far enough";

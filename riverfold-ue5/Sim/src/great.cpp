@@ -108,13 +108,13 @@ void World::MonthOfGreat(TownData &t)
 		g.rest = day + NO_PLACE;
 		return;
 	}
-	if (g.state == GreatWork::State::Wished) {
-		if (day - g.since >= WISH_STANDS) {
-			if (const BuildingPtr b = this->towns->buildings.Find(g.building, g.Middle())) { this->Demolish(*b); this->towns->Count(t.id, day); }
-			g.below = g.which ? g.which : uint8_t(GREATS);
-			end(REFUSED);
-			return;
-		}
+	const bool left = g.state == GreatWork::State::Building && g.paid < GREAT_PARTS && day - g.last > GREAT_GIVEN_UP;
+	if (left || (g.state == GreatWork::State::Wished && day - g.since >= WISH_STANDS)) {
+		if (left) e.Tell(NewsKind::GreatEnds, 1, 0, me, g.x, g.y, "Nobody pays for the great " + std::string(SpecOf(GREAT[g.which].kind).name) + " of " + t.name + " any more. The town clears the plot, and will ask for something else later.", t.name, g.patron);
+		if (const BuildingPtr b = this->towns->buildings.Find(g.building, g.Middle())) { this->Demolish(*b); this->towns->Count(t.id, day); }
+		g.below = g.which ? g.which : uint8_t(GREATS);
+		end(REFUSED);
+		return;
 	}
 	/* A company of the computer: four fifths of the price is there without a loan, or comes in while it is built. */
 	if (g.state == GreatWork::State::Wished ? day - g.since >= OTHERS_WAIT : g.paid < GREAT_PARTS && (g.patron == 0 || day - g.last > GREAT_UNPAID)) {
@@ -138,7 +138,7 @@ void World::MonthOfGreat(TownData &t)
 	for (size_t i : {1, 0}) { const int32_t put = std::min(bring, g.need[i] - g.got[i]); g.got[i] += put; g.carts += put; bring -= put; }
 	const int far = g.Far(day);
 	if (g.paid < GREAT_PARTS) {
-		if (far * GREAT_PARTS < g.paid * 1000) { g.last = day; return; } // Nothing is due now.
+		if (far * GREAT_PARTS < g.paid * 1000) { if (g.patron) g.last = day; return; } // Nothing is due now.
 		const int64_t cost = e.Cost(g.part);
 		if (g.patron == 0 || !e.CannotPay(g.patron, cost).empty()) return;
 		e.Post(g.patron, Row::Towns, -cost);

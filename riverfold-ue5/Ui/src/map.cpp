@@ -25,6 +25,7 @@ static const std::vector<MapTab> &MapTabs()
 		{MapView::Flows, "Flows", "What travels from station to station in a month", "Flows"},
 		{MapView::Speed, "Speed", "How fast each road and track may be used", "Speed"},
 		{MapView::Shops, "Shops", "How full the shops of the towns are. Hide some goods to see one kind alone", "Shops"},
+		{MapView::Profit, "Profit", "Which of your lines earn money and which lose it, this year and last", "Money"},
 	};
 	return tabs;
 }
