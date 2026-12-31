@@ -2,14 +2,14 @@
 """Cuts real recordings into the sounds of the game, and writes who made them.
 
     python3 recordings.py SOURCES OUT            OUT/pack/<name>.wav and OUT/CREDITS.md
-    python3 recordings.py SOURCES OUT --near     only the animals and the water close to the camera
+    python3 recordings.py SOURCES OUT --only=steam3,near_     only names that begin so, which need fewer sources
     python3 recordings.py SOURCES OUT --listen   also OUT/listen/<scene>.wav: how the game plays them
 
 SOURCES holds <number>.mp3, the preview of that sound on Freesound. Only CC0 and CC BY: files that may be passed on. Needs numpy and ffmpeg."""
 import subprocess, sys
 from pathlib import Path
 import numpy as np
-from make_sounds import dull_of, finished, save
+from make_sounds import LOOPS as KNOWN_LOOPS, ONCE as KNOWN_ONCE, dull_of, finished, save
 from tools import *
 
 CC0, BY3, BY4 = 'CC0 1.0', 'CC BY 3.0', 'CC BY 4.0'
@@ -101,10 +101,36 @@ SOURCES = {
     568819: ('200906 Water waves lapping, lake, gentle, close, PEC 9am.flac', 'TRP', CC0),
     68471: ('Excavator work.wav', 'Ohrwurm', CC0),
     809899: ('Roadworks', 'Ultra-Edward', CC0),
+    # More kinds of vehicles, looked up on 2026-12-31
+    125211: ('steam-train-leaving-moor-st-station.wav', 'keithpeter', CC0),
+    94216: ('Steam Train 1.wav', 'Benboncan', BY4),
+    418436: ('chugging diesel (bus) and rev.MP3', 'CraftyIndividual', CC0),
+    192368: ('Train: Siemens ER20 Diesel Locomotive BR 223', 'toam', BY3),
+    44411: ('EV-TRAIN-MOVING-SOUNDS.MP3', 'csengeri', BY4),
+    435745: ('12_atmo-wuppertal-schwebebahn.wav', 'rbnx', CC0),
+    273141: ('Prague Tram', 'zachrau', CC0),
+    152908: ('old red London bus (Routemaster) engine idling', 'mlteenie', BY4),
+    453415: ('bus coach ext diesel truck engine idle throaty.flac', 'kyles', CC0),
+    487159: ('R16-56-Loud Sputtering Engine with Squeaks.wav', 'craigsmith', CC0),
+    130015: ('Truck engine running under.wav', 'abuurman', BY4),
+    345336: ('RFX_Truck Engine.wav', 'willybilly1984', BY4),
+    201180: ('Whitchurch Silk Mill waterwheel 1.wav', 'phonoflora', BY4),
+    360684: ('VIC 32 engine room', 'BBELR', BY3),
+    74915: ('ferry engine room2.wav', 'mrmayo', CC0),
+    437734: ('G02-10-Rotary Biplane Engine Revs and Idles.wav', 'craigsmith', CC0),
+    437834: ('G06-15a_C-47 2 Engine Prop Rev and Stop.wav', 'craigsmith', CC0),
+    104883: ('Afterburner sound.wav', 'StoneyJ', CC0),
+    348991: ('Powerful helicopter sound Bell 407 OK-ALB', 'bzamecnik', CC0),
+    118816: ('Wind Up Toy.wav', 'lmbubec', CC0),
+    128440: ('Clockwork_Stegasaurus_Toy.wav', 'StevenBrown', BY3),
+    72271: ('Motor .wav', 'Benboncan', BY4),
+    611822: ('votvoti boat.wav', 'bratendu', CC0),
+    188241: ('Toy Engine Flying Around', 'qubodup', CC0),
     843069: ('A light breeze, the rustle of reeds. The rustle of dry grass', 'ReflektWave', CC0),
 }
 # Name: number, first second, seconds. An engine becomes a loop.
-ENGINES = {'motor': (54909, 0.8, 9.0), 'motor2': (637514, 7.5, 9.0), 'motor3': (327925, 119.5, 8.0), 'tram': (99637, 72.5, 14.0), 'tram2': (709740, 0.4, 5.2)}
+ENGINES = {'motor': (54909, 0.8, 9.0), 'motor2': (637514, 7.5, 9.0), 'motor3': (327925, 119.5, 8.0), 'tram': (99637, 72.5, 14.0), 'tram2': (709740, 0.4, 5.2),
+           'tram3': (273141, 72.0, 13.0), 'motor4': (152908, 11.0, 12.0), 'motor5': (453415, 12.0, 11.0), 'motor6': (487159, 61.0, 14.0), 'motor7': (130015, 8.0, 12.0), 'motor8': (345336, 4.0, 8.0)}
 # Name: what is mixed, each as number, first second, seconds and how loud. Then the lowest tone that stays, and whether the loudness is made even.
 LOOPS = {
     'steam2': ([(578759, 16.0, 11.0, 1)], 45, True),
@@ -116,6 +142,11 @@ LOOPS = {
     'propeller': ([(440163, 59.0, 12.0, 1)], 45, True), 'propeller2': ([(330816, 3.0, 8.5, 1)], 40, True),
     'jet': ([(219466, 8.2, 6.5, 1)], 45, True), 'jet2': ([(433581, 19.0, 10.0, 1)], 45, True),
     'helicopter': ([(187678, 0.0, 5.8, 1)], 35, False),
+    'steam3': ([(125211, 58.4, 6.2, 1)], 60, True), 'diesel3': ([(418436, 72.0, 12.0, 1)], 35, True), 'diesel4': ([(192368, 40.0, 13.0, 1)], 35, True),
+    'electric3': ([(44411, 354.0, 14.0, 1)], 90, True), 'monorail2': ([(435745, 12.6, 5.8, 1)], 70, True),
+    'steamship2': ([(587171, 0.1, 9.2, 0.6), (201180, 3.0, 9.6, 0.8)], 40, False), 'steamship3': ([(360684, 3.0, 15.0, 1)], 35, False), 'motorship3': ([(74915, 20.0, 14.0, 1)], 30, True),
+    'propeller3': ([(437734, 26.5, 10.0, 1)], 45, True), 'propeller4': ([(437834, 18.0, 14.0, 1)], 45, True), 'jet3': ([(104883, 13.0, 9.0, 1)], 45, True), 'helicopter2': ([(348991, 23.0, 12.0, 1)], 120, True),
+    'windup': ([(118816, 6.0, 4.1, 1)], 150, False), 'windup2': ([(128440, 11.0, 13.0, 1)], 150, True), 'windup3': ([(72271, 0.6, 7.5, 1)], 120, True), 'windup4': ([(611822, 14.0, 12.0, 1)], 60, True), 'windup5': ([(188241, 14.4, 9.0, 1)], 90, True),
     'mine': ([(144161, 2.0, 21.0, 0.6), (278987, 0.5, 21.0, 0.8)], 90, True), 'quarry': ([(156362, 86.0, 22.0, 1)], 60, True),
     'saw': ([(538821, 24.0, 28.0, 1)], 60, False), 'mill': ([(385943, 22.0, 28.0, 1)], 45, True),
     'furnace': ([(390562, 1.0, 22.0, 1)], 40, True), 'power': ([(453444, 1.5, 24.0, 1)], 60, True),
@@ -129,6 +160,7 @@ LOOPS = {
 SHORT = {'electric': 700034, 'monorail': 647663}  # Even hums of two seconds. They become longer out of many pieces.
 # Name: number, first second, seconds, how loud, and when it begins.
 ONCE = {
+    'whistle': [(94216, 14.85, 2.4, 1, 0)],
     'whistle2': [(575649, 11.45, 1.3, 1, 0), (575649, 16.6, 1.3, 1, 1.35)], 'whistle3': [(803177, 2.7, 1.55, 1, 0), (803177, 3.35, 0.9, 1, 1.7)],
     'horn': [(591867, 0, 2.6, 1, 0)], 'horn2': [(591847, 0, 2.1, 1, 0)], 'horn3': [(591841, 0, 1.75, 1, 0)],
     'shiphorn': [(570906, 15.1, 5.4, 1, 0)], 'shiphorn2': [(636075, 0, 5.4, 1, 0)],
@@ -244,20 +276,22 @@ def credits(path, used):
     path.write_text('\n'.join(lines) + '\n')
 
 
+def base(name):
+    """The calculated sound that says how loud this one is, and whether it goes on."""
+    if name == 'tyres': return 'motor'
+    if name.startswith('windup') or name in ('near_lap', 'near_reeds', 'near_digger'): return 'river'
+    return name if name in KNOWN_LOOPS or name in KNOWN_ONCE else name.rstrip('0123456789')
+
+
 if __name__ == '__main__':
     folder, out = sys.argv[1], Path(sys.argv[2])
-    if '--near' in sys.argv:  # Only those close to the camera, which need fewer sources.
-        for name, what in LOOPS.items():
-            if name.startswith('near_'): save(out / 'pack' / f'{name}.wav', finished('river', goes_on(folder, *what)))
-        for name, what in ONCE.items():
-            if name.startswith('near_'): save(out / 'pack' / f'{name}.wav', finished(name, once(folder, name, what)))
-        sys.exit()
-    pack = {name: engine(folder, *what) for name, what in ENGINES.items()}
-    pack['traffic'], pack['tyres'] = traffic(folder), tyres(folder)
-    for name, what in LOOPS.items(): pack[name] = goes_on(folder, *what)
-    for name, number in SHORT.items(): pack[name] = texture(shaped(load(folder, number), (30, -30), (60, 0)))
-    for name, what in ONCE.items(): pack[name] = once(folder, name, what)
-    pack = {name: finished('motor' if name == 'tyres' else 'river' if name in ('near_lap', 'near_reeds', 'near_digger') else name, x) for name, x in pack.items()}
+    only = next((tuple(a[7:].split(',')) for a in sys.argv if a.startswith('--only=')), ('',))
+    make = {name: lambda what=what: engine(folder, *what) for name, what in ENGINES.items()}
+    make |= {'traffic': lambda: traffic(folder), 'tyres': lambda: tyres(folder)}
+    make |= {name: lambda what=what: goes_on(folder, *what) for name, what in LOOPS.items()}
+    make |= {name: lambda number=number: texture(shaped(load(folder, number), (30, -30), (60, 0))) for name, number in SHORT.items()}
+    make |= {name: lambda name=name, what=what: once(folder, name, what) for name, what in ONCE.items()}
+    pack = {name: finished(base(name), cut()) for name, cut in make.items() if name.startswith(only)}
     for name, x in pack.items(): save(out / 'pack' / f'{name}.wav', x)
     used = {number: [] for number in SOURCES}
     for name, what in ENGINES.items(): used[what[0]].append(name)

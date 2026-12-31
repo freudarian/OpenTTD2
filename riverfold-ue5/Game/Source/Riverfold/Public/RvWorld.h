@@ -488,7 +488,7 @@ protected:
 	rv::Backdrop Background;
 	double SoundClock = 0;
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Players; ///< All that were made, also those that are silent.
-	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: four places for each.
+	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: eight places for each.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
