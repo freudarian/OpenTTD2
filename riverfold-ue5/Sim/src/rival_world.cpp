@@ -493,6 +493,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		if ((ship || air) && (nature != r.nature || r.lines.size() < 3)) score /= 1 + 2 * failed[size_t(line.kind)];
 		else if (ship || air) score /= 1 + 1.5 * failed[size_t(line.kind)]; // Who loves them goes on looking, but between that it builds something else.
 		else if (rail && nature == r.nature) score /= 1 + failed[size_t(line.kind)] / 20.0;
+		else if (rail && least < 0.14) score /= 1 + failed[size_t(line.kind)] / 2.0; // In a land full of roads and towns hardly any railway finds a way.
 		if ((ship || air) && r.lines.empty() && failed[size_t(line.kind)]) score /= 10; // After one failure anything else comes first.
 		const uint32_t mood = r.skill == 0 ? 900 : r.skill == 1 ? 500 : 200;
 		score *= 1 + r.random.Below(mood) / 1000.0;
@@ -527,7 +528,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			RivalLine l;
 			l.kind = RivalLine::Kind::Air; l.from = {Party::Type::Town, a.id}; l.to = {Party::Type::Town, b.id};
 			l.size = BestField(*this->economy, far, funds);
-			if (l.size) offer(l, Nature::Pilot, std::min(400.0, std::min(a.people, b.people) * 0.1), far, FieldOf(l.size).price * 5 / 2);
+			if (l.size) offer(l, Nature::Pilot, std::min(400.0, std::min(a.people, b.people) * 0.1), far, FieldOf(l.size).price * (5 - 2 * !!this->OwnStop(r, l.from, l.kind).first - 2 * !!this->OwnStop(r, l.to, l.kind).first) / 2);
 		}
 		if (far > 14000) continue;
 		auto others = [&](const TownData &t) { int n = 0; for (auto &[id, s] : t.served) n += id != r.company; return n; };
@@ -538,7 +539,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		if (auto p = quay.find(a.id), q = quay.find(b.id); p != quay.end() && q != quay.end() && p->second.part == q->second.part && far > 2000) {
 			/* Where water lies between them a road or a track needs long bridges or a way around, and a ship goes straight. */
 			for (double s = 50; s < far; s += 100) { const Vec2 on = a.Centre() + (b.Centre() - a.Centre()) * (s / far); water += this->land.Water(on.x, on.y) != Terrain::NO_WATER ? 100 : 0; }
-			const auto has = this->OwnDock(r, l.from), had = this->OwnDock(r, l.to);
+			const auto has = this->OwnStop(r, l.from, RivalLine::Kind::Ship), had = this->OwnStop(r, l.to, RivalLine::Kind::Ship);
 			l.kind = RivalLine::Kind::Ship;
 			offer(l, Nature::Skipper, std::min(p->second.people, q->second.people) * QUAY_TRIPS, far, (!has.first + !had.first) * DockOf(DOCK).price + (has.first || had.first ? 0 : 400 * K), 1 + 3 * std::min(water / far, 0.7));
 		}
@@ -722,6 +723,44 @@ bool World::GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) co
 	return true;
 }
 
+/** Where a new road from a place meets one that leads to the goal already: then only the piece up to there is missing. @param most Metres for the whole ride; the piece along the roads is taken off. @param turn The nearest place first, then others. */
+bool World::RoadTowards(Vec2 from, Vec2 goal, double &most, uint32_t turn, Vec2 &out) const
+{
+	const Hit h = this->net->Nearest(goal, 10, Kind::Road);
+	if (!h.edge) return false;
+	struct Join { double air; Vec2 p; double along; };
+	std::vector<Join> all;
+	std::set<uint32_t> known, seen; // Crossings and roads.
+	std::set<std::pair<double, uint32_t>> open; // Metres from the goal to a crossing.
+	const Edge &first = *this->net->GetEdge(h.edge);
+	open.insert({h.s, first.a}); open.insert({first.Length() - h.s, first.b});
+	const double direct = (goal - from).Length();
+	while (!open.empty()) {
+		const auto [far, node] = *open.begin();
+		open.erase(open.begin());
+		if (!known.insert(node).second) continue;
+		for (uint32_t id : this->net->GetNode(node)->edges) {
+			const Edge &e = *this->net->GetEdge(id);
+			if (e.kind != Kind::Road || e.one_way) continue;
+			const double next = far + e.Length();
+			if (next < most) open.insert({next, e.a == node ? e.b : e.a});
+			if (!HasDoors(e.road) || e.Length() < 80 || !seen.insert(id).second) continue;
+			if ((this->net->GetNode(node)->p.XY() - from).Length() - e.Length() > direct * 0.8) continue;
+			const Hit close = NearestOf(e, from, false);
+			const double s = std::clamp(close.s, 40.0, e.Length() - 40), air = (e.path.At(s) - from).Length(), along = far + (e.a == node ? s : e.Length() - s);
+			if (e.On(s) == Bed::Ground && air > 60 && air < direct * 0.8 && along + air * 1.2 < most) all.push_back({air, e.path.At(s), along});
+		}
+	}
+	std::sort(all.begin(), all.end(), [](const Join &x, const Join &y) { return x.air != y.air ? x.air < y.air : x.p.x != y.p.x ? x.p.x < y.p.x : x.p.y < y.p.y; });
+	std::vector<Vec2> chosen;
+	for (const Join &j : all) {
+		if (std::any_of(chosen.begin(), chosen.end(), [&](Vec2 q) { return (j.p - q).Length() < 150; })) continue;
+		chosen.push_back(j.p);
+		if (chosen.size() > turn) { out = j.p; most -= j.along; return true; }
+	}
+	return false;
+}
+
 /** Whether a depot can stand at the end of a planned track: not on a slope. */
 static bool HoldsDepot(const Plan &spur)
 {
@@ -891,13 +930,15 @@ uint32_t World::RigStop(const Party &party) const
 	if (party.type == Party::Type::Industry) for (auto &[id, s] : this->stations->Plan()->slabs) if (s.rig == party.id) return s.station;
 	return 0;
 }
-/** A second ferry may use a dock that is there: that saves a dock, and people can change from one to the other. */
-std::pair<const RivalLine *, int> World::OwnDock(const Rival &r, const Party &party) const
+/** A second line may use a dock or an airport that is there: that saves the price and the place, and people can change from one to the other. */
+std::pair<const RivalLine *, int> World::OwnStop(const Rival &r, const Party &party, RivalLine::Kind kind) const
 {
 	if (party.type != Party::Type::Town) return {nullptr, 0};
+	const bool air = kind == RivalLine::Kind::Air;
+	if (air && !RichOf(*this->economy, rv::ItemOf(this->economy->companies, r.company))) return {nullptr, 0}; // Else airlines would grow faster than a beginner.
 	for (const RivalLine &l : r.lines) for (int n = 0; n < 2; n++) {
-		if (l.kind != RivalLine::Kind::Ship || l.cargo != Cargo::People || l.closing || !((n == 0 ? l.from : l.to) == party) || !this->stations->all.contains(l.stops[n])) continue;
-		if (std::count_if(r.lines.begin(), r.lines.end(), [&](const RivalLine &o) { return o.stops[0] == l.stops[n] || o.stops[1] == l.stops[n]; }) < 3) return {&l, n}; // More would wait for each other.
+		if (l.kind != kind || l.cargo != Cargo::People || l.closing || !((n == 0 ? l.from : l.to) == party) || !this->stations->all.contains(l.stops[n])) continue;
+		if (std::count_if(r.lines.begin(), r.lines.end(), [&](const RivalLine &o) { return o.stops[0] == l.stops[n] || o.stops[1] == l.stops[n]; }) < (air ? 1 + FieldOf(l.size).stands / 2 : 3)) return {&l, n}; // More would wait for each other.
 	}
 	return {nullptr, 0};
 }
@@ -1149,8 +1190,16 @@ bool World::Prepare(Rival &r)
 			while (size > 0 && (year < FieldOf(size).from || year > FieldOf(size).until || BestPlane(*this->economy, size, (a - b).Length()) < 0)) size--;
 			if (!size) { r.tries = 100; return false; }
 			l.size = size;
-			l.at[0] = {};
+			if (!l.stops[0]) l.at[0] = {};
 		}
+		/* An airport of another line of its own needs no place and no price. */
+		for (int n = 0; n < 2 && turn % each == 0; n++) if (const auto [own, side] = this->OwnStop(r, n ? l.to : l.from, l.kind); own && !l.stops[n]) {
+			if (own->size < l.size && BestPlane(*this->economy, own->size, (a - b).Length()) < 0) continue;
+			l.size = std::min(l.size, own->size);
+			l.stops[n] = own->stops[side]; l.at[n] = own->at[side];
+		}
+		if (l.stops[0] && l.stops[1]) return true;
+		if (l.stops[1]) return this->FieldAt(r, l.from, turn, l.size, l.at[0], r.ways[0]);
 		/* One end after the other: a place for the first one is kept. */
 		if (l.at[0].Length() < 1) { if (this->FieldAt(r, l.from, turn, l.size, l.at[0], r.ways[0])) r.tries = turn - turn % each; else l.at[0] = {}; return false; } // The other end may look everywhere as well.
 		return this->FieldAt(r, l.to, turn, l.size, l.at[1], r.ways[1]);
@@ -1165,7 +1214,7 @@ bool World::Prepare(Rival &r)
 			const Party &end = n == 0 ? l.from : l.to;
 			int32_t depth = DockOf(DOCK).depth;
 			if ((l.stops[n] = this->RigStop(end))) { for (auto &[id, berth] : this->stations->Plan()->berths) if (berth.station == l.stops[n] && berth.kind == StopKind::Dock) l.at[n] = berth.line[0]; }
-			else if (const auto [own, side] = this->OwnDock(r, end); own && l.cargo == Cargo::People) {
+			else if (const auto [own, side] = this->OwnStop(r, end, RivalLine::Kind::Ship); own && l.cargo == Cargo::People) {
 				l.stops[n] = own->stops[side]; l.at[n] = own->at[side]; depth = own->size;
 				if (own->yard && this->ships->Harbour()->yards.contains(own->yard)) { l.yard = own->yard; l.shed = own->shed; }
 			} else {
@@ -1259,6 +1308,12 @@ bool World::Prepare(Rival &r)
 		wish.a = l.at[0] + r.ways[0] * PLATFORM; wish.b = l.at[1];
 		wish.level = true;
 		wish.leave = r.ways[0]; wish.arrive = r.ways[1];
+	}
+	/* Only what is missing: up to a road that leads to the other end, and from there on the same at this end. Not while it is small, else rivals would grow faster than a beginner. */
+	if (wish.kind == Kind::Road && RichOf(*this->economy, rv::ItemOf(this->economy->companies, r.company))) {
+		double most = (l.at[0] - l.at[1]).Length() * 1.8 + 400;
+		if (Vec2 p; this->RoadTowards(wish.a, l.at[1], most, turn, p)) wish.b = p;
+		if (Vec2 p; this->RoadTowards(wish.b, l.at[0], most, 0, p)) wish.a = p;
 	}
 	const Route route = FindRoute(this->land, *this->net, *around, wish);
 	r.part = route.more ? r.part + 1 : 0;
@@ -1619,6 +1674,31 @@ void World::KeepHouse(Rival &r)
 		}
 	}
 	this->TakeOver(r);
+	this->Invest(r);
+}
+
+/** What a rich company doesn't need goes to the places that it serves: they send more, to everybody who stops there. That costs no time in each step, as hundreds of vehicles more would, and leaves places free for others. */
+void World::Invest(Rival &r)
+{
+	constexpr uint32_t GIVES[3] = {10, 30, 100}; // How often, for each skill: in so many of a hundred months.
+	const Economy &e = *this->economy;
+	const Company &me = rv::ItemOf(e.companies, r.company);
+	for (int64_t n = AtFirst(e, me.cash) / (40000 * K); n > 0 && !me.loan && !r.lines.empty(); n--) { // Twice what makes it rich, so that it stays that.
+		if (r.random.Below(100) >= GIVES[r.skill]) continue;
+		const RivalLine &l = r.lines[r.random.Below(uint32_t(r.lines.size()))];
+		const auto from = e.industries.find(l.from.id), to = e.industries.find(l.to.id);
+		if (l.to.type == Party::Type::Town) {
+			if (!this->Act(r, TownCommand{AskTown{l.to.id, Favour::Statue}}).ok) if (auto t = this->towns->list.find(l.to.id); t != this->towns->list.end() && t->second.new_buildings_until <= e.clock.day) this->Act(r, TownCommand{AskTown{l.to.id, Favour::NewBuildings}});
+		} else if (l.from.type == Party::Type::Industry && from != e.industries.end() && to != e.industries.end() && int(e.industries.size()) < e.Target() * 5 / 4) {
+			/* A second one that sends the same, not far from where it is needed. */
+			const Works kind = from->second.kind;
+			const Vec2 middle = to->second.site->Middle();
+			for (int tries = 0; tries < 6; tries++) {
+				const double turn = r.random.Below(6283) / 1000.0, far = 900 + r.random.Below(2000);
+				if (this->Act(r, EconomyCommand{FoundIndustry{kind, Mm(middle.x + Cos(turn) * far), Mm(middle.y + Sin(turn) * far)}}).ok) break;
+			}
+		}
+	}
 }
 
 /** Buys another company of the computer that cannot go on, with its lines. Never one of a player. */
@@ -1748,7 +1828,7 @@ void World::Think(Rival &r)
 			}
 			if (rail) for (uint16_t m : BestTrain(l.cargo, *this->economy, l.cargo == Cargo::People ? 180 : 160)) r.price += TrainModels()[m].price;
 			else if (ship) { r.price += (!l.stops[0] + !l.stops[1]) * DockOf(DOCK).price + (l.yard ? 0 : 400 * K); if (const int m = this->ShipFor(l.cargo, l.size, l.at[0], l.at[1]); m >= 0) r.price += ShipModels()[size_t(m)].price * std::clamp<uint32_t>(l.wanted / 2, 1, 2); }
-			else if (air) { r.price += FieldOf(l.size).price * 5 / 2; if (const int m = BestPlane(*this->economy, l.size, (l.at[0] - l.at[1]).Length()); m >= 0) r.price += PlaneModels()[size_t(m)].price * std::clamp<uint32_t>(l.wanted / 2, 1, 2); }
+			else if (air) { r.price += FieldOf(l.size).price * (!l.stops[0] + !l.stops[1]) * 5 / 4; if (const int m = BestPlane(*this->economy, l.size, (l.at[0] - l.at[1]).Length()); m >= 0) r.price += PlaneModels()[size_t(m)].price * std::clamp<uint32_t>(l.wanted / 2, 1, 2); }
 			else if (const int m = BestRoad(l.cargo, *this->economy, l.kind == RivalLine::Kind::Tram); m >= 0) r.price += RoadModels()[size_t(m)].price * std::clamp<uint32_t>(l.wanted / 2, 2, 4);
 			r.price += r.price / 8 + (rail ? 380 : 150) * K; // Stops and a depot. And banks are a little dearer when one part follows the other.
 			r.part = 0;

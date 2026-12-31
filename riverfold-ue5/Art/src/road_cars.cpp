@@ -217,6 +217,142 @@ void Modern(Shape &s)
 	s.Blob({b.P(0, .62, 1).x + .012, 0, .62}, {.012, .06, .045}, 14, Chrome);
 }
 
+/** Lights, plates and arches of cars since the year 2000. */
+void Recent(Shape &s, const Hull &b, double z, bool bar)
+{
+	for (double k : {1.0, -1.0}) {
+		for (double x : {FRONT, BACK}) b.Arch(s, k, x, R, R + .06, Black);
+		b.Side(s, k, -3.05, -1.35, .28, .36, .03, .012, Black);
+		b.End(s, false, k > 0 ? .50 : -.98, k > 0 ? .98 : -.50, z, z + .10, .04, .012, Black); b.End(s, false, k > 0 ? .54 : -.94, k > 0 ? .94 : -.54, z + .025, z + .075, .02, .020, Light);
+		b.End(s, true, k > 0 ? .52 : -1.0, k > 0 ? 1.0 : -.52, z + .08, z + .18, .03, .016, Red);
+	}
+	if (bar) b.End(s, true, -.52, .52, z + .12, z + .145, .01, .016, Red);
+	PlateNumber(s, {-.02, 0, .44}, false); PlateNumber(s, {-4.47, 0, .52}, true);
+}
+
+void Tall(Shape &s)
+{
+	/* From about 2003: high, for families who live at the end of a sand road, with bicycles on its roof. */
+	Hull b; b.levels = {{.27, -.20, -4.34, .78, .18}, {.38, -.05, -4.46, .86, .24}, {.80, -.03, -4.46, .89, .26}, {1.00, -.16, -4.43, .88, .26}, {1.08, -.50, -4.40, .85, .24}}; b.Skin(s, [](double z) { return z < .40 ? Black : Coat; });
+	Hull c; c.levels = {{1.02, -1.10, -4.38, .82, .18}, {1.46, -1.72, -4.22, .73, .20}, {1.58, -1.95, -4.14, .69, .20}}; c.Top(.08, .20, 5, 1.0); c.Skin(s, [](double) { return Coat; });
+	Recent(s, b, .72, false);
+	for (double k : {1.0, -1.0}) {
+		c.Side(s, k, -4.12, -1.58, 1.08, 1.50, .08, .010, Rubber); for (int i = 0; i < 3; i++) c.Side(s, k, -2.50 - i * .74, -1.86 - i * .74, 1.11, 1.47, .06, .018, Glass);
+		s.Bar({-2.05, k * .62, 1.72}, {-4.0, k * .62, 1.72}, .018, .018, 8, Silver); for (double x : {-2.1, -3.0, -3.95}) s.Bar({x, k * .62, 1.60}, {x, k * .62, 1.72}, .014, .014, 6, Silver);
+		b.Side(s, k, -4.2, -.5, .60, .612, 0, .010, Coat.Times(.7)); Mirror(s, {-1.58, k * .79, 1.12}, k, .06);
+		b.End(s, false, k > 0 ? .56 : -.82, k > 0 ? .82 : -.56, .42, .50, .03, .02, Light);
+	}
+	Doors(s, b, {-1.50, -2.45, -3.30}, .40, 1.00, .92);
+	b.End(s, false, -.44, .44, .58, .84, .05, .014, Black); for (int i = 0; i < 4; i++) b.End(s, false, -.40, .40, .62 + i * .05, .632 + i * .05, 0, .022, Silver);
+	c.EndWindow(s, false, -.78, .78, 1.10, 1.52, .06, Rubber); c.EndWindow(s, true, -.64, .64, 1.12, 1.50, .06, Rubber); Wiper(s, c, -.55, 1.10, .1, .26);
+	b.End(s, true, -.60, .60, .29, .42, .04, .03, Silver);
+	/* Two bicycles. */
+	for (double x : {-2.4, -3.6}) s.Box({x - .025, -.66, 1.72}, {x + .025, .66, 1.75}, Black, .005);
+	const uint32_t frames[] = {0xE8503C, 0x3FA9A0};
+	for (int i = 0; i < 2; i++) { const double y = i ? .26 : -.26; const Paint p = Made(Surface::Metal, frames[i], .35); for (double x : {-2.45, -3.45}) { std::vector<V3> ring; for (int k = 0; k <= 22; k++) { const double a = 2 * Pi * k / 22; ring.push_back({x + .30 * std::cos(a), y, 2.07 + .30 * std::sin(a)}); } s.Tube(ring, .018, .018, 6, Rubber); } const V3 crank{-2.98, y, 2.03}, seat{-3.12, y, 2.45}, head{-2.60, y, 2.47}; for (const auto &[u, v] : {std::pair{crank, seat}, {crank, head}, {seat, head}, {crank, V3{-3.45, y, 2.07}}, {seat, V3{-3.45, y, 2.07}}, {head, V3{-2.45, y, 2.07}}}) s.Bar(u, v, .016, .016, 7, p); s.Box({-3.22, y - .05, 2.46}, {-3.02, y + .05, 2.50}, Leather, .015); s.Bar({-2.60, y - .20, 2.52}, {-2.60, y + .20, 2.52}, .012, .012, 6, Black); }
+}
+
+void ParcelCar(Shape &s)
+{
+	/* From about 2012: a high van without an engine, that brings parcels. */
+	Hull b; b.levels = {{.24, -.18, -4.40, .78, .14}, {.36, -.05, -4.46, .87, .18}, {.90, -.10, -4.46, .89, .18}, {1.10, -.42, -4.46, .88, .16}, {1.75, -1.02, -4.44, .84, .14}, {1.92, -1.22, -4.42, .80, .14}}; b.Top(.06, .12, 4, .8);
+	b.Skin(s, [](double z) { return z < .34 ? Black : Coat; });
+	Recent(s, b, .66, false);
+	for (double k : {1.0, -1.0}) {
+		b.Window(s, k, -2.02, -1.36, 1.14, 1.62, .08, Rubber); Mirror(s, {-1.18, k * .79, 1.16}, k, .08);
+		/* A large parcel with a bow, painted on the side. */
+		b.Side(s, k, -4.05, -2.55, .62, 1.62, .06, .008, Pale); b.Side(s, k, -3.72, -2.88, .74, 1.36, .02, .014, Made(Surface::Plain, 0xD9A866, .6)); b.Side(s, k, -3.36, -3.24, .74, 1.36, 0, .020, Made(Surface::Plain, 0xD9483B, .5)); b.Side(s, k, -3.72, -2.88, 1.02, 1.10, 0, .021, Made(Surface::Plain, 0xD9483B, .5));
+	}
+	{ const Painting p = PaintingOn(b); for (double e : {-1.0, 1.0}) p.Spot(s, {-3.30 + e * .11, 1.43, 0}, .11, .055, Made(Surface::Plain, 0xD9483B, .5), e * .5); }
+	Doors(s, b, {-1.22, -2.14}, .38, 1.70, .98); for (double k : {1.0, -1.0}) b.Side(s, k, -4.30, -2.25, 1.70, 1.725, 0, .014, Black);
+	b.EndWindow(s, false, -.76, .76, 1.14, 1.72, .08, Rubber); Wiper(s, b, -.4, 1.16, .15, .34);
+	b.End(s, true, -.006, .006, .44, 1.84, 0, .008, Night); for (double k : {1.0, -1.0}) b.End(s, true, k > 0 ? .16 : -.62, k > 0 ? .62 : -.16, 1.18, 1.66, .05, .014, Rubber); s.Box({-4.52, -.12, .95}, {-4.45, .12, .99}, Chrome, .008);
+	b.End(s, false, -.40, .40, .84, .92, .03, .010, Pale); // No grille: only a badge.
+}
+
+void City(Shape &s)
+{
+	/* From about 2011: small and round, on current, in two colours. */
+	Hull b; b.levels = {{.20, -.24, -4.28, .76, .28}, {.32, -.07, -4.42, .84, .36}, {.64, -.05, -4.44, .87, .38}, {.88, -.22, -4.42, .86, .38}, {.98, -.55, -4.36, .82, .34}}; b.Skin(s, [](double) { return Coat; });
+	Hull c; c.levels = {{.94, -.92, -4.34, .80, .26}, {1.36, -1.52, -4.16, .70, .28}, {1.50, -1.80, -4.04, .64, .28}}; c.Top(.10, .22, 5, 1.1); c.Skin(s, [](double z) { return z > 1.38 ? Pale : Coat; });
+	for (double k : {1.0, -1.0}) {
+		for (double x : {FRONT, BACK}) b.Arch(s, k, x, R, R + .06, Black);
+		RoundLamp(s, b.P(b.OnEnd(k * .66, .68, false), .68, k) + V3{.0, 0, 0}, .115, .07, Black, Light); RoundLamp(s, b.P(b.OnEnd(k * .68, .74, true), .74, k), .085, .05, Black, Red, true);
+		c.Side(s, k, -4.05, -1.36, 1.00, 1.40, .14, .010, Rubber); for (int i = 0; i < 2; i++) c.Side(s, k, -2.58 - i * 1.02, -1.66 - i * 1.02, 1.03, 1.37, .10, .018, Glass);
+		b.Side(s, k, -3.0, -1.4, .27, .34, .03, .012, Pale); Mirror(s, {-1.36, k * .82, 1.02}, k, .055);
+	}
+	Doors(s, b, {-1.36, -2.62}, .34, .94, .84);
+	b.End(s, false, -.30, .30, .34, .44, .05, .014, Black); b.End(s, false, -.09, .09, .70, .78, .03, .016, Chrome); PlateNumber(s, {-.02, 0, .52}, false); PlateNumber(s, {-4.45, 0, .50}, true);
+	c.EndWindow(s, false, -.80, .80, 1.02, 1.45, .12, Rubber); c.EndWindow(s, true, -.62, .62, 1.06, 1.42, .12, Rubber); Wiper(s, c, -.5, 1.02, .1, .26);
+	/* The plug on its flank, with a leaf. */
+	{ const Painting p = PaintingOn(b); const Paint leaf = Made(Surface::Plain, 0x6FB04E, .5); p.Spot(s, {-3.98, .74, 0}, .12, .055, leaf, .6); p.Spot(s, {-3.82, .70, 0}, .10, .045, leaf, -.5); }
+	/* A board for the waves, on two bars. */
+	for (double x : {-2.2, -3.4}) s.Box({x - .02, -.52, 1.62}, {x + .02, .52, 1.66}, Black, .005);
+	{ Hull w; w.levels = {{1.67, -1.60, -3.95, .19, .18}, {1.70, -1.55, -4.00, .23, .22}, {1.73, -1.60, -3.95, .19, .18}}; const Placed p(s, s.at.Moved({0, .18, 0})); w.Skin(s, [](double) { return Made(Surface::Plain, 0xF6E3B4, .4); }); }
+}
+
+void Pod(Shape &s)
+{
+	/* From about 2034: drives by itself, with four seats that look at each other below a dome of glass. */
+	Hull b; b.levels = {{.20, -.34, -4.16, .74, .36}, {.34, -.10, -4.40, .86, .50}, {.66, -.05, -4.45, .89, .55}, {.90, -.14, -4.36, .87, .54}}; b.Skin(s, [](double z) { return z < .34 ? Night : Coat; });
+	Hull g; g.levels = {{.88, -.20, -4.30, .85, .52}, {1.20, -.42, -4.08, .80, .52}, {1.45, -.78, -3.72, .70, .50}}; g.Top(.28, .56, 7, 1.4); g.Skin(s, [](double z) { return z > 1.58 ? Pale : Glass; });
+	for (double k : {1.0, -1.0}) {
+		for (double x : {FRONT, BACK}) { b.Arch(s, k, x, R, R + .05, Pale); }
+		for (double x : {-1.45, -3.05}) { const V3 foot = g.P(g.OnSide(x, .92), .92, k), mid = g.P(g.OnSide(x, 1.22), 1.22, k), top = g.P(g.OnSide(x, 1.60), 1.60, k); const V3 rib[] = {foot, mid, top}; s.Tube(rib, .028, .024, 9, Pale); }
+		b.Side(s, k, -2.9, -1.6, .44, .84, .06, .008, Coat.Times(.88)); b.Side(s, k, -2.32, -2.18, .70, .74, .02, .016, Light);
+	}
+	b.Band(s, .86, .90, .016, Pale); b.End(s, false, -.92, .92, .66, .70, .02, .016, Light); b.End(s, true, -.92, .92, .66, .70, .02, .016, Red);
+	/* A ring on the roof that sees all around. */
+	s.Lathe({-2.25, 0, 1.70}, {{.16, 0}, {.16, .06}, {.20, .07}, {.20, .13}, {.15, .16}, {0, .17}}, 24, Black); s.Lathe({-2.25, 0, 1.79}, {{.202, 0}, {.206, .01}, {.202, .02}}, 24, Light);
+	PlateNumber(s, {-.05, 0, .46}, false); PlateNumber(s, {-4.44, 0, .46}, true);
+}
+
+/* ---- The toy world. ---- */
+
+void Tin(Shape &s)
+{
+	/* A ladybird of tin with a key in its back. */
+	const Paint milk = Made(Surface::Metal, 0xFBF3E2, .3), gold = Made(Surface::Metal, 0xE9B44A, .28);
+	Hull b; b.levels = {{.26, -.70, -4.20, .60, .45}, {.42, -.42, -4.42, .80, .62}, {.74, -.46, -4.44, .84, .66}, {1.02, -.72, -4.26, .78, .62}}; b.Top(.58, .60, 10, 1.6); b.Skin(s, [&](double z) { return z < .42 ? Black : Coat; });
+	/* The head, with eyes for lamps and feelers. */
+	s.Blob({-.55, 0, .74}, {.46, .56, .44}, 24, Black); for (double k : {1.0, -1.0}) { s.Blob({-.20, k * .28, .86}, {.12, .17, .17}, 18, milk); RoundLamp(s, {-.09, k * .28, .80}, .09, .05, Black, Light); const V3 feeler[] = {{-.48, k * .20, 1.10}, {-.34, k * .30, 1.38}, {-.14, k * .38, 1.46}}; s.Tube(feeler, .022, .016, 7, Black); s.Blob({-.12, k * .385, 1.47}, {.055, .055, .055}, 12, gold); }
+	const Painting p = PaintingOn(b); for (const V3 &d : {V3{-1.75, .72, .15}, V3{-2.55, .92, .19}, V3{-3.30, .66, .16}, V3{-3.72, 1.00, .13}}) p.Spot(s, {d.x, d.y, 0}, d.z, d.z, Black);
+	for (double k : {1.0, -1.0}) { b.Window(s, k, -2.30, -1.55, 1.10, 1.36, .10, Chrome); b.Window(s, k, -3.10, -2.42, 1.10, 1.36, .10, Chrome); for (double x : {FRONT, BACK}) Fender(s, {x, k * .74, R}, .43, .26, .10, Pi - .10, Black); RoundLamp(s, {-4.36, k * .52, .66}, .06, .06, gold, Red, true); }
+	b.Band(s, .425, .46, .014, gold); s.Box({-3.5, -.012, 1.56}, {-1.5, .012, 1.612}, Black, .0);
+	b.EndWindow(s, false, -.46, .46, 1.12, 1.40, .09, Chrome); b.EndWindow(s, true, -.38, .38, 1.12, 1.36, .09, Chrome);
+	/* The key. */
+	s.Bar({-3.05, 0, 1.52}, {-3.05, 0, 1.92}, .05, .05, 14, gold); for (double k : {1.0, -1.0}) { std::vector<V3> ring; for (int i = 0; i <= 24; i++) { const double a = 2 * Pi * i / 24; ring.push_back({-3.05, k * .20 + .17 * std::cos(a), 2.06 + .15 * std::sin(a)}); } s.Tube(ring, .038, .038, 9, gold); }
+}
+
+void Bricks(Shape &s)
+{
+	/* A lorry of building bricks, with a load of its own. */
+	auto brick = [&](V3 a, V3 q, const Paint &p) { s.Box(a, q, p, .02); const int nx = std::max(1, static_cast<int>(std::lround((q.x - a.x) / .32))), ny = std::max(1, static_cast<int>(std::lround((q.y - a.y) / .32))); for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) { const V3 foot{a.x + (i + .5) * (q.x - a.x) / nx, a.y + (k + .5) * (q.y - a.y) / ny, q.z - .005}; s.Lathe(foot, {{.095, 0}, {.095, .06}, {.085, .07}, {0, .07}}, 16, p); } };
+	const Paint grey = Made(Surface::Plain, 0x8E979E, .4), white = Made(Surface::Plain, 0xFBF8F0, .4);
+	s.Box({-4.46, -.62, .30}, {-.08, .62, .50}, grey, .02);
+	brick({-.86 + .02, -.80, .50}, {-.04, .80, .92}, Coat); brick({-2.02, -.80, .50}, {-.86, .80, .92}, Coat.Times(.92));
+	for (double k : {1.0, -1.0}) { for (double x : {-.96, -1.94}) s.Box({x - .06, k * .74 - .06, .92}, {x + .06, k * .74 + .06, 1.50}, white, .015); s.Box({-1.88, k * .74 - .02, .94}, {-1.02, k * .74 + .02, 1.48}, Glass, .004); RoundLamp(s, {-.05, k * .60, .68}, .12, .05, white, Light); RoundLamp(s, {-4.45, k * .62, .66}, .07, .04, white, Red, true); }
+	s.Box({-.94, -.68, .94}, {-.90, .68, 1.48}, Glass, .004); s.Box({-2.0, -.68, .94}, {-1.96, .68, 1.48}, Glass, .004); brick({-2.06, -.82, 1.50}, {-.82, .82, 1.70}, white);
+	Person(s, {-1.55, .30, .78}, ToyPaint(1), ToyPaint(3), true);
+	s.Box({-.045, -.34, .56}, {-.01, .34, .80}, grey.Times(.6), .01); for (int i = 0; i < 4; i++) s.Box({-.012, -.30 + i * .17, .59}, {.0, -.21 + i * .17, .77}, white, .003);
+	brick({-4.46, -.80, .50}, {-2.12, .80, .74}, ToyPaint(6)); for (double k : {1.0, -1.0}) s.Box({-4.46, k * .80 - (k > 0 ? .08 : 0), .74}, {-2.12, k * .80 + (k > 0 ? 0 : .08), .94}, Coat, .015);
+	brick({-2.80, -.64, .82}, {-2.20, .0, 1.20}, ToyPaint(1)); brick({-2.80, .06, .82}, {-2.20, .66, 1.20}, ToyPaint(3)); brick({-3.55, -.40, .82}, {-2.90, .40, 1.20}, ToyPaint(0)); brick({-4.28, -.66, .82}, {-3.66, .0, 1.20}, ToyPaint(4)); brick({-4.28, .06, .82}, {-3.66, .66, 1.20}, ToyPaint(5)); brick({-2.90, -.34, 1.28}, {-2.28, .34, 1.66}, ToyPaint(2));
+	PlateNumber(s, {.0, 0, .40}, false); PlateNumber(s, {-4.47, 0, .42}, true);
+}
+
+void Bubble(Shape &s)
+{
+	/* A sweet on wheels: its wrapper is twisted at the back, and the driver sits below glass. */
+	const Paint milk = Made(Surface::Plain, 0xFFFBF0, .4);
+	Loft(s, {{-3.80, .78, .20, .18, .18}, {-3.55, .78, .52, .38, .34}, {-2.90, .80, .80, .52, .48}, {-1.90, .80, .86, .54, .50}, {-.85, .78, .80, .50, .46}, {-.30, .74, .52, .36, .34}, {-.08, .72, .16, .14, .14}}, 32, [&](V3 at) { return static_cast<int>(std::floor((std::atan2((at.z - .78) * 1.6, at.y) / Pi + 1) * 8)) % 2 ? milk : Coat; });
+	/* The end of the wrapper. */
+	constexpr int FOLDS = 16; for (int i = 0; i < FOLDS; i++) { const double a = 2 * Pi * i / FOLDS, b = 2 * Pi * (i + 1) / FOLDS, m = (a + b) / 2; auto on = [&](double t, double x, double q) { return V3{x, q * std::cos(t), .78 + q * .92 * std::sin(t)}; }; const V3 p0 = on(a, -3.74, .17), p1 = on(b, -3.74, .17), q0 = on(a, -4.44, .56), q1 = on(b, -4.44, .56), q = on(m, -4.30, .46); const Paint &p = i % 2 ? milk : Coat; for (const auto &[u, v, w] : {std::tuple{p0, p1, q}, {p0, q, q0}, {p1, q1, q}}) { s.Tri(u, v, w, p); const V3 in{.006, 0, 0}; s.Tri(u + in, w + in, v + in, p); } }
+	s.Lathe({-1.85, 0, 1.22}, {{.66, 0}, {.68, .05}, {.64, .08}}, 30, Chrome); s.Lathe({-1.85, 0, 1.28}, {{.62, 0}, {.60, .20}, {.50, .40}, {.32, .54}, {.12, .60}, {0, .61}}, 30, Glass);
+	s.Blob({-1.85, 0, 1.95}, {.07, .07, .07}, 14, ToyPaint(0));
+	for (double k : {1.0, -1.0}) { RoundLamp(s, {-.26, k * .40, .86}, .13, .16, Chrome, Light); RoundLamp(s, {-3.52, k * .40, .92}, .07, .08, Chrome, Red, true); for (double x : {FRONT, BACK + .02}) { Fender(s, {x, k * .74, R}, .42, .22, .05, Pi - .05, Coat.Times(.85)); s.Bar({x, k * .40, R}, {x, k * .74, R}, .05, .05, 10, Chrome); } ToyButton(s, AlongY(s.at.Moved({-1.85, k * .885, .82})), .15, ToyPaint(k > 0 ? 3 : 3), 18); }
+	const V3 bar[] = {{-.12, -.62, .40}, {.0, -.30, .40}, {.0, .30, .40}, {-.12, .62, .40}}; s.Tube(bar, .035, .035, 10, Chrome); PlateNumber(s, {.03, 0, .40}, false);
+}
+
 /** Wheel of a car, as the others 1 m high and .24 m wide. */
 void WheelCar(Shape &s)
 {
@@ -243,6 +379,13 @@ void MakeRoadCar(Shape &s, int i)
 		case piece::CAR_FINS: Fins(s); break;
 		case piece::CAR_VAN: Van(s); break;
 		case piece::CAR_BOXY: Boxy(s); break;
+		case piece::CAR_TALL: Tall(s); break;
+		case piece::CAR_PARCEL: ParcelCar(s); break;
+		case piece::CAR_CITY: City(s); break;
+		case piece::CAR_POD: Pod(s); break;
+		case piece::CAR_TIN: Tin(s); break;
+		case piece::CAR_BRICKS: Bricks(s); break;
+		case piece::CAR_BUBBLE: Bubble(s); break;
 		default: Modern(s); break;
 	}
 }

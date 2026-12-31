@@ -342,6 +342,28 @@ const Build &PlanOf(Road road)
 			Inside(p, {-1.4, -11.6}, 2.4);
 			p.marks.push_back({Mark::Spark, {-1.5, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
 		}
+		{
+			Build &p = v[static_cast<int>(Road::Drum)];
+			p.holds = {0, 1.40, 6.35};
+			p.body = {piece::DRUM_TRUCK, -1};
+			p.bed = {2.92, 8.30, 1.0, 1.16, 0};
+			Axle(p, -1.40, 1.16, .50, piece::TOY_WHEEL, true);
+			Axle(p, -6.35, 1.16, .50, piece::TOY_WHEEL);
+			Lamps(p, .02, .96, .86, -8.39, .48, .78);
+			Inside(p, {-1.9}, 2.3);
+			p.marks.push_back({Mark::Smoke, {-2.74, .72, 3.72}, {0, 0, 1}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Domino)];
+			p.holds = {0, 1.50, 9.05};
+			p.body = {piece::DOMINO_TRUCK, -1};
+			p.bed = {3.50, 11.50, 1.10, 1.23, 0};
+			Axle(p, -1.50, 1.22, .50, piece::TOY_WHEEL, true);
+			for (double x : {-8.45, -9.65}) Axle(p, x, 1.22, .50, piece::TOY_WHEEL, false, 1.6);
+			Lamps(p, .10, .84, 1.02, -11.58, .92, .82);
+			Inside(p, {-1.5}, 2.3);
+			p.marks.push_back({Mark::Smoke, {-3.0, .95, 1.3}, {0, 0, 1}, .1, 0});
+		}
 		return v;
 	}();
 	return all[static_cast<int>(road)];
@@ -478,18 +500,20 @@ Frame CarFrame(std::span<const V3> holds)
 	return f;
 }
 
-void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled, std::vector<Placement> &out)
+void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled, std::vector<Placement> &out, bool toy)
 {
 	/* From when to when each kind is seen. Old ones slowly disappear. */
 	struct Kind { int body, wheel, from, until; double radius, y; };
 	static constexpr Kind kinds[] = {
 		{piece::CAR_TOURER, piece::WHEEL_SPOKES, 0, 1928, .38, .80}, {piece::CAR_SALOON, piece::WHEEL_SPOKES, 1919, 1945, .36, .83}, {piece::CAR_ROUND, piece::WHEEL_DISC, 1934, 1962, .33, .83}, {piece::CAR_WAGON, piece::WHEEL_DISC, 1949, 1976, .33, .84},
-		{piece::CAR_FINS, piece::WHEEL_DISC, 1956, 1978, .33, .87}, {piece::CAR_VAN, piece::WHEEL_DISC, 1961, 1996, .33, .84}, {piece::CAR_BOXY, piece::WHEEL_CAR, 1974, 2006, .33, .84}, {piece::CAR_MODERN, piece::WHEEL_CAR, 1998, 1 << 30, .33, .895},
+		{piece::CAR_FINS, piece::WHEEL_DISC, 1956, 1978, .33, .87}, {piece::CAR_VAN, piece::WHEEL_DISC, 1961, 1996, .33, .84}, {piece::CAR_BOXY, piece::WHEEL_CAR, 1974, 2006, .33, .84}, {piece::CAR_MODERN, piece::WHEEL_CAR, 1998, 2045, .33, .895},
+		{piece::CAR_TALL, piece::WHEEL_CAR, 2003, 2052, .33, .89}, {piece::CAR_CITY, piece::WHEEL_CAR, 2011, 1 << 30, .33, .87}, {piece::CAR_PARCEL, piece::WHEEL_CAR, 2013, 1 << 30, .33, .89}, {piece::CAR_POD, piece::WHEEL_CAR, 2034, 1 << 30, .33, .88},
 	};
+	static constexpr Kind toys[] = {{piece::CAR_TIN, piece::TOY_WHEEL, 0, 0, .34, .82}, {piece::CAR_BRICKS, piece::TOY_WHEEL, 0, 0, .34, .78}, {piece::CAR_BUBBLE, piece::TOY_WHEEL, 0, 0, .34, .80}};
 	static constexpr uint32_t colours[] = {0xC23B2E, 0x2F6FA8, 0x3E8E6A, 0xE8B23A, 0xEFE6D2, 0x7DB9C9, 0xD9774A, 0x55606A, 0x8A3B52, 0x9FBF8A, 0x2C3E57, 0xE59AA4};
 	int there[std::size(kinds)], n = 0;
 	for (size_t i = 0; i < std::size(kinds); i++) if (year >= kinds[i].from && year <= kinds[i].until) there[n++] = static_cast<int>(i);
-	const Kind &kind = kinds[there[look % n]];
+	const Kind &kind = toy ? toys[look % std::size(toys)] : kinds[there[look % n]];
 	const V3 paint = Rgb(colours[look / 8 % std::size(colours)]);
 	const Frame f = CarFrame(holds);
 	out.push_back({kind.body, f, 1, paint, {1, 1, 1}});
@@ -497,7 +521,7 @@ void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled
 	for (int axle = 0; axle < 2; axle++) for (double k : {1.0, -1.0}) {
 		Frame at = f.Moved({-CAR_HOLDS[axle + 1], k * (kind.y + .03 - .24 * kind.radius), kind.radius});
 		if (axle == 0) at = at.Turned(steer);
-		out.push_back({kind.wheel, at.Tipped(std::fmod(travelled / kind.radius, 2 * Pi)), kind.radius * 2, kind.wheel == piece::WHEEL_SPOKES ? paint : WHITE, {1, 1, 1}});
+		out.push_back({kind.wheel, at.Tipped(std::fmod(travelled / kind.radius, 2 * Pi)), kind.radius * 2, kind.wheel == piece::WHEEL_SPOKES || toy ? paint : WHITE, {1, 1, 1}});
 	}
 }
 

@@ -1,5 +1,6 @@
 // Riverfold: changing a road that exists.
 #include "rv/roadwork.h"
+#include "rv/tuning.h"
 #include "rv/world.h"
 #include <set>
 
@@ -48,8 +49,15 @@ const char *NoRoom(const Network &net, const std::vector<House> &houses, const E
 	return nullptr;
 }
 
+bool ClearOfStops(const Layout &layout, uint32_t road, double s)
+{
+	for (auto &[id, b] : layout.berths) if (b.edge == road && s > b.from - tune::STOP_RAILS && s < b.to + tune::STOP_RAILS) return false;
+	return true;
+}
+
 bool StopsFit(const Layout &layout, const Edge &e)
 {
+	for (double s : e.crossings) if (!ClearOfStops(layout, e.id, s)) return false;
 	for (auto &[id, b] : layout.berths) if (b.edge == e.id && (b.from < e.cut_a - 0.01 || b.to > e.Length() - e.cut_b + 0.01)) return false;
 	return true;
 }

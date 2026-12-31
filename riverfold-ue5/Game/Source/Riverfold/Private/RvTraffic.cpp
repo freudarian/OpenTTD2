@@ -38,7 +38,7 @@ void ARvWorld::ShowLoose()
 		TArray<FTransform>& Last = Loose.Last[k];
 		if (Where.IsEmpty() && Last.IsEmpty()) continue;
 		UInstancedStaticMeshComponent*& Part = Loose.Parts[k];
-		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
+		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); Part->bAffectDistanceFieldLighting = !bLooseUnlit; if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
 		const int32 Before = Last.Num();
 		if (Where.Num() > Before)
 		{
@@ -402,6 +402,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		}
 	}
 
+	const bool bToys = RvStreetWorlds() && RvClimeOf(Moment->Map.get()) == art::Clime::Toy;
 	/* Buses, trucks, trams and cars. Both moments have them in the same order. */
 	{
 		const TArray<FRvRoadView>* Was = Earlier ? &Earlier->Wheels : nullptr;
@@ -426,7 +427,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			const bool bNight = !V.bBroken && HasNight(V.Holds[0], 600) && Shared->World->land.Height(V.Holds[0].X, V.Holds[0].Y) < V.Holds[0].Z + 5;
 			art::NightPose Pose;
 			if (bNight && V.bCar) art::LightCar(std::span<const art::V3>(Holds.GetData(), Holds.Num()), Pose);
-			if (V.bCar) art::PoseCar(V.Look, Year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out);
+			if (V.bCar) art::PoseCar(V.Look, Year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), Travelled, Out, bToys);
 			else
 			{
 				art::RoadArt Art;
@@ -471,7 +472,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			else
 			{
 				for (double B : art::CAR_HOLDS) Holds.Add(ToA(At - Way * B));
-				art::PoseCar(W.look, Moment->Date.year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out);
+				art::PoseCar(W.look, Moment->Date.year, std::span<const art::V3>(Holds.GetData(), Holds.Num()), 0, Out, bToys);
 			}
 			for (const art::Placement& P : Out) Loose.Add(P);
 		}
@@ -742,6 +743,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		art::RoadLightArt Art;
 		Art.show = art::ShowOf(Lamp == 2, Clock - Was.Value);
 		Art.wide = A.bWide; Art.kerb = A.Kerb;
+		if (RvStreetWorlds()) { Art.year = Moment->Date.year; Art.toy = RvClimeOf(Moment->Map.get()) == art::Clime::Toy; }
 		Art.left_hand = !Moment->Lanes->streets->left_hand; ///< Unreal counts y to the right, the models to the left.
 		art::Frame F;
 		F.o = {A.Place.X, A.Place.Y, A.Place.Z};
@@ -771,6 +773,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		const FRvStationInfo* I = Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; });
 		art::StopArt Art;
 		if (!I || !I->Waiting || !StopArtOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
+		if (RvStreetWorlds()) RvLoadOf(*Moment, B.station, Art.goods, Art.load);
 		std::vector<art::Placement> Out;
 		art::PoseWaiting(Art, FMath::Clamp((I->Waiting + 7) / 8, 0, art::STOP_WAITING), Out);
 		for (const art::Placement& Q : Out) Loose.Add(Q);
@@ -793,6 +796,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		Art.angle = G.Angle;
 		Art.tracks = G.Tracks;
 		Art.way = art::Way(G.Way);
+		if (RvStreetWorlds()) { Art.year = Moment->Date.year; Art.toy = RvClimeOf(Moment->Map.get()) == art::Clime::Toy; }
 		for (const art::Placement& Q : art::BuildCrossing(Art)) Loose.Add(Q);
 		Out.clear();
 		art::PoseCrossing(Art, Now, Seconds, Out);

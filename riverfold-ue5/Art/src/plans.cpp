@@ -1,5 +1,8 @@
 #include "rvart/street.h"
 #include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
 
 namespace rv::art {
 
@@ -377,6 +380,47 @@ std::vector<Plan> MakePlans()
 
 } // namespace
 
+double LightScale(const Shape &s)
+{
+	constexpr double FINE = 1.5;
+	if (s.triangles.empty()) return FINE;
+	V3 lo = s.triangles[0].p[0], hi = lo;
+	std::vector<double> upto;
+	double all = 0;
+	for (const Triangle &t : s.triangles)
+	{
+		for (const V3 p : t.p) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)}; }
+		upto.push_back(all += Len(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])));
+	}
+	const double side = std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z});
+	if (side > 25 || all <= 0) return FINE; // Its steps are wide already.
+	/* The engine keeps 20 steps for a metre at 1, and at most 128 along a side, or 256 above 1. */
+	const double fine = std::max(1 / 30.0, side / 256), coarse = std::max(1 / 20.0, side / 128);
+	constexpr int SAMPLES = 300;
+	int thin = 0;
+	for (int i = 0; i < SAMPLES; i++)
+	{
+		/* A point on the surface, and from there inwards until the way comes out again. Parts may stand in each other. */
+		const Triangle &t = s.triangles[std::min(size_t(std::lower_bound(upto.begin(), upto.end(), (i + .5) / SAMPLES * all) - upto.begin()), upto.size() - 1)];
+		double a = std::fmod(i * .7549, 1), b = std::fmod(i * .5698, 1);
+		if (a + b > 1) { a = 1 - a; b = 1 - b; }
+		const V3 in = Norm(t.n[0] + t.n[1] + t.n[2]) * -1.0, from = t.p[0] + (t.p[1] - t.p[0]) * a + (t.p[2] - t.p[0]) * b + in * 1e-4;
+		std::vector<std::pair<double, int>> hits;
+		for (const Triangle &q : s.triangles)
+		{
+			const V3 u = q.p[1] - q.p[0], v = q.p[2] - q.p[0], h = Cross(in, v), w = from - q.p[0], g = Cross(w, u);
+			const double det = Dot(u, h);
+			if (std::abs(det) < 1e-12) continue;
+			const double x = Dot(w, h) / det, y = Dot(in, g) / det, far = Dot(v, g) / det;
+			if (x >= 0 && y >= 0 && x + y <= 1 && far > 0 && far < coarse) hits.push_back({far, Dot(q.n[0] + q.n[1] + q.n[2], in) > 0 ? -1 : 1});
+		}
+		std::sort(hits.begin(), hits.end());
+		int inside = 1;
+		for (const auto &[far, way] : hits) if ((inside += way) <= 0) { thin += far >= fine; break; }
+	}
+	return thin > SAMPLES / 5 ? FINE : 1;
+}
+
 bool KeepsBare(int i)
 {
 	using namespace piece;
@@ -434,7 +478,7 @@ Piece PieceAt(int i)
 		"Van_Wagon", "Flat_Wagon", "Tank_Wagon", "Cattle_Wagon", "Steel_Hopper", "Grain_Hopper", "Sliding_Van", "Long_Flat", "Long_Tank", "Straw_Car", "Container", "Panorama", "Swift_Coach",
 		"Canal_Edge", "Canal_Edge_Old", "Canal_Steps", "Canal_Post", "Milestone", "Lilies", "Duck", "Lock_Wall", "Lock_Coping", "Lock_Quoin", "Lock_Ladder", "Lock_Floor", "Lock_Gate", "Lock_Gate_Top", "Lock_Gate_Top_Right", "Lock_Lamp", "Lock_Stair", "Lock_House", "Aqueduct_Stone", "Aqueduct_Iron", "Aqueduct_Steel", "Aqueduct_Concrete", "Aqueduct_Floor", "Aqueduct_Arch", "Aqueduct_Pier", "Aqueduct_Pier_Cap", "Aqueduct_Rib", "Aqueduct_Columns", "Aqueduct_Columns_Head", "Aqueduct_Shaft", "Aqueduct_Shaft_Head", "Aqueduct_End",
 		"Otter", "Beaver", "Duckling", "Puffin", "Gannet", "Albatross", "Skimmer", "Walrus", "Narwhal", "Blue_Whale", "Herring", "Sturgeon", "Paddle_Wheel", "Air_Screw", "Radar", "Ship_Crane", "Hatch_Cover",
-		"Dock_Wood", "Dock_Stone", "Quay_Wood", "Quay_Stone", "Quay_Rail", "Ring_Post", "Harbour_Light", "Harbour_House", "Harbour_Shed", "Harbour_Store", "Dock_Shelter", "Crane_Rail", "Quay_Crane_Foot", "Quay_Crane_Top", "Crane_Rope", "Crane_Hook", "Rope_Coil", "Gull", "Gangway", "Ship_Hall", "Slipway", "Boat_Ribs", "Buoy",
+		"Dock_Wood", "Dock_Stone", "Quay_Wood", "Quay_Stone", "Quay_Rail", "Ring_Post", "Harbour_Light", "Harbour_House", "Harbour_Shed", "Harbour_Store", "Dock_Shelter", "Crane_Rail", "Quay_Crane_Foot", "Quay_Crane_Top", "Crane_Rope", "Crane_Hook", "Rope_Coil", "Gull", "Gangway", "Ship_Hall", "Ship_Shop", "Slipway", "Boat_Ribs", "Buoy",
 		"Dandelion", "Lapwing", "Curlew", "Stork", "Goldfinch", "Swan", "Arrowtail", "Wren", "Oriole", "Mastodon", "Bumblebee", "Hoverfly", "Prop_Two", "Prop_Three", "Prop_Four", "Rotor_Two", "Rotor_Four", "Gear_Two", "Gear_Four", "Stork_Ramp", "Mastodon_Nose",
 		"Rig_Deck", "Rig_Edge", "Rig_Leg", "Rig_Leg_Wet", "Rig_Tube", "Rig_Lamp", "Rig_Stair", "Rig_Pier", "Rig_Arm", "Rig_House", "Rig_Derrick", "Rig_Block", "Rig_Tank", "Rig_Crane", "Rig_Crane_Top", "Rig_Flare", "Rig_Pipes", "Rig_Pad_Legs", "Helipad", "Windsock_Pole", "Windsock",
 		"Strip_Lamp", "Strip_Lamp_End", "Strip_Board", "Taxi_Lamp", "Taxi_Sign", "Approach_Lamps", "Glide_Lamp", "Glide_Aerial", "Ramp_Mast", "Radar_Mast", "Radar_Dish", "Air_Hut", "Heli_Hut", "Helipad_Ground", "Extinguisher", "Terminal_Town", "Terminal_Town_End", "Terminal_City", "Terminal_City_End", "Terminal_Large", "Terminal_Large_End", "Terminal_Folk", "Terminal_Parasol", "Terminal_Gable", "Terminal_Porch", "Terminal_Sign", "Tower_Small", "Tower_Middle", "Tower_Foot", "Tower_Shaft", "Tower_Cab", "Hangar_Small", "Hangar_Middle", "Hangar_Large", "Hangar_Door", "Bridge_Room", "Bridge_Tunnel", "Bridge_Tunnel_In", "Bridge_Cab", "Bridge_Leg", "Stair_Truck", "Stair_Rise", "Door_Step", "Fuel_Truck", "Luggage_Tug", "Luggage_Cart", "Push_Truck", "Air_Cone", "Marshal",
@@ -473,9 +517,11 @@ Piece PieceAt(int i)
 		"Great_Pavilion_Mild", "Great_Pavilion_North", "Great_Pavilion_Desert", "Great_Pavilion_Jungle", "Great_Pavilion_Toy",
 		"Great_Ground_Mild", "Great_Ground_North", "Great_Ground_Desert", "Great_Ground_Jungle", "Great_Ground_Toy",
 		"Great_Lake", "Great_Bridge", "View_Deck", "View_Rail", "View_Scope", "View_Board", "Easel", "Picnic",
-		"Toy_Axle", "Toy_Bogie", "Toy_Wheel", "Toy_Key", "Teapot", "Tick_Tock", "Nutcracker", "Zipper", "Biscuit_Coach", "Button_Tub", "Toy_Chest", "Peg_Tray", "Paint_Pots", "Cream_Coach", "Big_Button_Tub", "Treasure_Chest", "Long_Tray", "Paint_Barrels", "Boot_Bus", "Duck_Bus", "Skate_Bus", "Envelope_Van", "Parcel_Van", "Block_Truck", "Crayon_Truck", "Crayon_Trailer", "Centipede", "Reel_Tram", "Paper_Boat", "Teacup_Ferry", "Bathtub", "Toy_Crate", "Bottle_Tanker", "Paper_Dart", "Rubber_Plane", "Pencil_Jet", "Piggy_Bank", "Whirligig",
+		"Toy_Axle", "Toy_Bogie", "Toy_Wheel", "Toy_Key", "Teapot", "Tick_Tock", "Nutcracker", "Zipper", "Biscuit_Coach", "Button_Tub", "Toy_Chest", "Peg_Tray", "Paint_Pots", "Cream_Coach", "Big_Button_Tub", "Treasure_Chest", "Long_Tray", "Paint_Barrels", "Boot_Bus", "Duck_Bus", "Skate_Bus", "Envelope_Van", "Parcel_Van", "Block_Truck", "Crayon_Truck", "Crayon_Trailer", "Centipede", "Reel_Tram", "Drum_Truck", "Domino_Truck", "Paper_Boat", "Teacup_Ferry", "Bathtub", "Toy_Crate", "Bottle_Tanker", "Paper_Dart", "Rubber_Plane", "Pencil_Jet", "Piggy_Bank", "Whirligig",
 		"Harbour_Side", "Harbour_Side_High", "Hangar_Work", "Wall_Gear", "Terminal_Clock",
 		"Port_Store_Log", "Port_Store_Clay", "Port_Store_Hut", "Port_Store_Toy", "Port_Office_Log", "Port_Office_Clay", "Port_Office_Hut", "Port_Office_Toy", "Air_Lodge_Log", "Air_Lodge_Clay", "Air_Lodge_Hut", "Air_Lodge_Toy", "Field_Bay_Log", "Field_Bay_Clay", "Field_Bay_Hut", "Field_Bay_Toy", "Field_End_Log", "Field_End_Clay", "Field_End_Hut", "Field_End_Toy", "Field_Gable_Log", "Field_Gable_Clay", "Field_Gable_Hut", "Field_Gable_Toy",
+		"Lamp_Toy", "Shelter_Log", "Shelter_Clay", "Shelter_Hut", "Shelter_Toy", "Shelter_Slim", "Gate_Wing", "Gate_Cane", "Car_Tall", "Car_Parcel", "Car_City", "Car_Pod", "Car_Tin", "Car_Bricks", "Car_Bubble",
+		"Load_Bunker", "Load_Rack", "Load_Tank", "Load_Corral", "Load_Vault", "Road_Light_Pole_Old", "Road_Light_Arm_Old", "Road_Light_Head_Old", "Road_Light_Pole_Slim", "Road_Light_Arm_Slim", "Road_Light_Head_Slim", "Road_Light_Pole_Toy", "Road_Light_Arm_Toy", "Road_Light_Head_Toy", "Station_Blocks", "Station_Globes",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -525,7 +571,7 @@ int SeasonalOf(int index)
 
 int LampOf(int year, Clime clime)
 {
-	if (clime == Clime::Toy) return piece::STREET_LAMP;
+	if (clime == Clime::Toy) return piece::LAMP_TOY;
 	return year < 1885 ? piece::LAMP_OIL : year < 1935 ? piece::STREET_LAMP : year < 1972 ? piece::LAMP_SWAN : year < 2008 ? piece::LAMP_SLIM : piece::LAMP_FLAT;
 }
 
@@ -549,6 +595,10 @@ bool LiesFlat(int i)
 
 int DetailOf(int i)
 {
+	if (i >= piece::STATION_BLOCKS) return 0;
+	if (i >= piece::LOAD_BUNKER) return i <= piece::LOAD_VAULT ? 2 : 1;
+	if (i >= piece::CAR_TALL) return 1;
+	if (i >= piece::LAMP_TOY) return i == piece::LAMP_TOY ? 2 : 1;
 	if (i >= piece::PORT_STORE_LOG) return 0;
 	if (i >= piece::HARBOUR_SIDE) return i == piece::WALL_GEAR || i == piece::HANGAR_WORK ? 3 : i == piece::TERMINAL_CLOCK ? 0 : 2;
 	if (i >= piece::TOY_AXLE) return 0;

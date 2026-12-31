@@ -318,6 +318,7 @@ struct FFinder
 			if (!T) continue;
 			art::HeadArt Art;
 			Art.size = H.Size; Art.seed = H.Company; Art.landing = H.bLanding; Art.year = H.Year;
+			if (RvStreetWorlds()) { Art.clime = RvClimeOf(Now.Map.get()); Art.dry = RvDryAt(Land, {H.P.X, H.P.Y}); }
 			Art.frame.o = {H.P.X, H.P.Y, H.P.Z};
 			Art.frame = Art.frame.Turned(H.Turn);
 			Art.colours[0] = RvPaint(H.Company);
@@ -594,6 +595,7 @@ struct FFinder
 		const Vec2 Middle = A.start + A.dir.Left() * (1 / A.curve);
 		art::RingArt Art;
 		Art.inner = Radius - SpecOf(First.road).half;
+		if (RvStreetWorlds()) { Art.clime = RvClimeOf(Now.Map.get()); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Land, Middle); }
 		Art.left_hand = !Now.Lanes->streets->left_hand; ///< As for the signs.
 		double Z = 0;
 		int32 Count = 0;
@@ -1292,12 +1294,39 @@ struct FFinder
 	}
 
 	/* ---- Loose rocks. ---- */
+	/** Groups of dry plants and stones on the bare sand of a desert, which else has nothing but a cactus here and there. -RvNoScrub. */
+	void Scrub(FRvThing& T, const Vec2& At) const
+	{
+		constexpr int32 KINDS[] = {art::piece::DUNE_GRASS, art::piece::DUNE_GRASS, art::piece::GORSE, art::piece::PEBBLES, art::piece::ROCKS};
+		art::Random Dice(uint64(uint32(FMath::RoundToInt32(At.x))) * 7919 + uint64(uint32(FMath::RoundToInt32(At.y))) + 23);
+		std::vector<art::Placement> Out2;
+		for (int32 Group = 0; Group < 16; Group++)
+		{
+			const Vec2 Mid{At.x + Dice.In(0, SQUARE), At.y + Dice.In(0, SQUARE)};
+			for (int32 i = 0, Many = 1 + Dice.Below(5); i < Many; i++)
+			{
+				const int32 Kind = KINDS[Dice.Below(5)];
+				const double X = Mid.x + Dice.Around(4), Y = Mid.y + Dice.Around(4), Size = Dice.In(0.6, 1.3), Turn = Dice.In(0, 6), Z = Land.Height(X, Y);
+				if (Land.CoverAt(X, Y, Z).desert < 0.6f || Land.Kept(FMath::RoundToInt32(X), FMath::RoundToInt32(Y)) > 60 || Land.Water(X, Y) != Terrain::NO_WATER) continue;
+				if (!Now.Net->Near(X - 9, Y - 9, X + 9, Y + 9).empty() || (Now.Homes && Now.Homes->At({X, Y}, 3))) continue;
+				if (std::any_of(Now.Sites->begin(), Now.Sites->end(), [&](const SitePtr& S) { return (S->Middle() - Vec2{X, Y}).Length() < 110; })) continue;
+				const bool bStone = Kind == art::piece::PEBBLES || Kind == art::piece::ROCKS;
+				art::Placement P;
+				P.piece = Kind; P.scale = Kind == art::piece::ROCKS ? Size * 0.4 : Size;
+				if (bStone) P.tint = art::V3{1.22, 0.92, 0.66}; // The stones of PutRock in a desert.
+				P.frame = art::Frame{}.Moved({X, Y, Z - 0.05 * Size}).Turned(Turn);
+				Out2.push_back(P);
+			}
+		}
+		T.Add(Out2);
+	}
 	void Rocks()
 	{
 		if (!RvHas(ERvNear::Rock) || !Now.Map || !Now.Sites) return;
 		const double R = FarOf(ERvNear::Rock) * 1.12 * Ask.Reach;
 		const Place Here = Around();
 		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		static const bool bScrub = RvHas(TEXT("Scrub"));
 		for (int32 Cy = FMath::FloorToInt32((Ask.Eye.Y - R) / SQUARE); Cy <= FMath::FloorToInt32((Ask.Eye.Y + R) / SQUARE); Cy++)
 			for (int32 Cx = FMath::FloorToInt32((Ask.Eye.X - R) / SQUARE); Cx <= FMath::FloorToInt32((Ask.Eye.X + R) / SQUARE); Cx++)
 			{
@@ -1321,6 +1350,7 @@ struct FFinder
 					art::PutRock(Art, Out2);
 					T->Add(Out2);
 				}
+				if (Clime == art::Clime::Hot && bScrub) Scrub(*T, At);
 			}
 	}
 	/* ---- What grows at the foot of trees that stand alone, so that they don't look put down on a lawn. A wood has a floor of its own. ---- */
@@ -1560,6 +1590,13 @@ static std::vector<art::Frame> FreeCorners(const Terrain& Land, const FRvMoment&
 		if (bFree) Found.push_back(F);
 	}
 	return Found;
+}
+void RvLoadOf(const FRvMoment& Now, uint32 Station, art::Goods& Goods, art::V3& Colour)
+{
+	const FRvStationInfo* Info = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == Station; }) : nullptr;
+	if (!Info || Info->Load.kind < 0) return;
+	Goods = art::Goods(SpecOf(Cargo(Info->Load.kind)).look);
+	Colour = CargoColour(Cargo(Info->Load.kind));
 }
 std::vector<art::Frame> RvCorners(const Terrain& Land, const FRvMoment& Now, const Berth& Stop, const std::vector<std::vector<art::V3>>& Paths)
 {

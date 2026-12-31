@@ -3,6 +3,7 @@
 #include "rv/around.h"
 #include "rv/harbour.h"
 #include "rv/rails.h"
+#include "rv/roadwork.h"
 #include "rv/station.h"
 #include "rv/streets.h"
 #include "rv/surface.h"
@@ -929,7 +930,7 @@ struct Planner {
 				Vec2 p = line[i].XY(), d = line[i + 1].XY() - p;
 				for (size_t k = 0; k + 1 < e.line.size(); k++) {
 					Vec2 q = e.line[k], f = e.line[k + 1] - q, off = q - p;
-					if (std::abs(off.x) > 6 || std::abs(off.y) > 6) continue;
+					if (const double far = std::max(std::abs(off.x), std::abs(off.y)); far > 6) { k += size_t(std::max(0.0, (far - 7) / e.Spacing())); continue; } // No point sooner can be near.
 					double det = d.Cross(f);
 					if (std::abs(det) < 1e-9) continue;
 					double u = off.Cross(f) / det, v = off.Cross(d) / det;
@@ -1236,7 +1237,12 @@ struct Planner {
 			const int near = std::clamp(int(c.s / this->spacing + 0.5), 0, this->Last());
 			if (e.InTunnel(c.other) || p.state[size_t(near)] == 3) continue;
 			if (this->Point(c.s).z > e.Z(c.other)) {
-				for (int i = 0; i <= this->Last(); i++) if (std::abs(i * this->spacing - c.s) < 14 && p.state[i] == 0) p.state[i] = 1;
+				/* At a sharp angle it stays above the edge of the lower one for longer, and no land can be raised there. */
+				const double apart = this->rules.side + RulesOf(e).side;
+				for (int way : {-1, 1}) for (int i = near; i >= 0 && i <= this->Last(); i += way) {
+					if (std::abs(i * this->spacing - c.s) >= 14 && NearestOf(e, p.line[i].XY()).distance > apart) break;
+					if (p.state[i] == 0) p.state[i] = 1;
+				}
 			} else if (!e.OnBridge(c.other)) {
 				this->Wrong(c.s - 14, c.s + 14);
 				this->Fail(this->Point(c.s), "There is a bank of earth in the way. Go over it, or rebuild that part as a bridge.");
@@ -1365,6 +1371,10 @@ struct Planner {
 			}
 			double road_slope = this->Road() ? std::abs(p.line[std::min(int(c.s / this->spacing) + 2, this->Last())].z - this->Point(c.s).z) / (2 * this->spacing) : std::abs(e.Slope(c.other));
 			if (e.kind != p.draft.kind && road_slope > 0.05) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "The road is too steep here for a level crossing."); }
+			if (e.kind == Kind::Road && !this->Road() && this->around) {
+				if (this->around->layout && !ClearOfStops(*this->around->layout, c.edge, c.other)) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "Too close to a stop: vehicles need room between it and the rails. Cross the road %.0f m from it, or further.", tune::STOP_RAILS); }
+				if (this->around->streets) for (auto &[id, y] : this->around->streets->yards) if (y.edge == c.edge && std::abs(c.other - y.s) < tune::YARD_CLEAR + tune::GATE_ROOM) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "Too close to the gate of a depot."); }
+			}
 		}
 		/* The mouth of a tunnel needs some room: a crossing is wide. */
 		if (this->Road()) {

@@ -7,7 +7,7 @@
 namespace rv::art {
 
 /** In the order of rv::RoadModels(). */
-enum class Road : uint8_t { Cricket, Ladybird, Dragonfly, Swallowtail, Firefly, Magpie, Wagtail, Swift, Donkey, Ox, Bison, Mammoth, Hazel, Linden, Maple, SilverBirch, Oak, Boot, Quack, RollerSkate, Envelope, Parcel, Blocks, Crayon, Centipede, CottonReel, End };
+enum class Road : uint8_t { Cricket, Ladybird, Dragonfly, Swallowtail, Firefly, Magpie, Wagtail, Swift, Donkey, Ox, Bison, Mammoth, Hazel, Linden, Maple, SilverBirch, Oak, Boot, Quack, RollerSkate, Envelope, Parcel, Blocks, Crayon, Centipede, CottonReel, Drum, Domino, End };
 constexpr double TRAM_WIRE = 5.2; ///< Height of the wire above the road for trams.
 
 struct RoadArt {
@@ -33,8 +33,8 @@ void PoseRoad(const RoadArt &art, std::span<const V3> holds, double travelled, s
 
 /** Private cars. All are 4.5 m long. */
 constexpr double CAR_HOLDS[] = {0, .85, 3.55};
-/** @param look As in rv::Car. With the year it gives the kind of car, and its colour. */
-void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled, std::vector<Placement> &out);
+/** @param look As in rv::Car. With the year it gives the kind of car, and its colour. The toy world has cars of its own, the same in all years. */
+void PoseCar(uint8_t look, int year, std::span<const V3> holds, double travelled, std::vector<Placement> &out, bool toy = false);
 
 struct RoadMark {
 	enum class Kind : uint8_t {

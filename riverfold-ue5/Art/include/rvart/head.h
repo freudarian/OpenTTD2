@@ -16,11 +16,12 @@ struct HeadArt {
 	int year = 1950;            ///< When it reached this size. Towers are of stone before 1955, and of glass later.
 	double base = 1;            ///< How far the walls must go down below the floor.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
+	Clime clime = Clime::Mild; bool dry = true; ///< Of the map: logs, clay, palm leaves or toy blocks for the first two sizes, and the stone of its world for all others.
 };
 /** Works like BuildTown. Safe on any thread. */
 TownLook BuildHead(const HeadArt &art);
 
-/** 0 to 4: the sizes. 5 to 9: the same with a landing. 10: the largest one before 1955. 11: all in a row. */
+/** 0 to 4: the sizes. 5 to 9: the same with a landing. 10: the largest one before 1955. 11: all in a row. 20 to 23: the first three in each of the other worlds. */
 std::vector<Placement> SampleHead(int which);
 
 } // namespace rv::art

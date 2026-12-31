@@ -94,9 +94,10 @@ ARvWorld::ARvWorld()
 		PieceMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name)));
 		if (!PieceMeshes.Last()) UE_LOG(LogTemp, Error, TEXT("There is no model %s. Run Scripts/dev.sh assets."), *Name);
 		if (PieceMeshes.Last() && art::LiesFlat(i)) FlatMeshes.Add(PieceMeshes.Last());
+		if (PieceMeshes.Last() && art::KeepsBare(i)) BareSkins.Add(PieceMeshes.Last());
 	}
 	for (const TCHAR* Name : {TEXT("SM_Grass"), TEXT("SM_GrassTall"), TEXT("SM_GrassFlowers"), TEXT("SM_GrassPoppies"), TEXT("SM_GrassVerge")}) GrassMeshes.Add(Mesh(Name));
-	LocoMesh = Mesh(TEXT("SM_Loco")); WagonMesh = Mesh(TEXT("SM_Wagon")); SleeperMesh = Mesh(TEXT("SM_Sleeper")); PierMesh = Mesh(TEXT("SM_Pier"));
+	LocoMesh = Mesh(TEXT("SM_Loco")); WagonMesh = Mesh(TEXT("SM_Wagon")); SleeperMesh = Mesh(TEXT("SM_Sleeper"));
 	PlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
 	RvSlowSay(FString::Printf(TEXT("start: the models of the world were there after %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000));
 }
@@ -107,7 +108,7 @@ TArray<FSoftObjectPath> RvModelsToRead()
 	auto Add = [&](const FString& Folder, const FString& Name) { Out.Add(FSoftObjectPath(FString::Printf(TEXT("/Game/Generated/%s%s.%s"), *Folder, *Name, *Name))); };
 	for (const TCHAR* Name : {TEXT("M_Land"), TEXT("M_Water"), TEXT("M_River"), TEXT("M_Field"), TEXT("M_Art"), TEXT("M_Road"), TEXT("M_Pavement"), TEXT("M_Ballast"), TEXT("M_Verge"), TEXT("M_Shoulder"), TEXT("M_Rail"), TEXT("M_Preview"), TEXT("M_Wash"), TEXT("M_Shore"), TEXT("M_ArtGlass"), TEXT("M_ArtOwn"),
 		TEXT("MPC_Sky"), TEXT("MPC_Glass"), TEXT("T_Weather"), TEXT("SM_Puff"), TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush"), TEXT("SM_Grass"), TEXT("SM_GrassTall"), TEXT("SM_GrassFlowers"), TEXT("SM_GrassPoppies"), TEXT("SM_GrassVerge"),
-		TEXT("SM_Loco"), TEXT("SM_Wagon"), TEXT("SM_Sleeper"), TEXT("SM_Pier")}) Add(FString(), Name);
+		TEXT("SM_Loco"), TEXT("SM_Wagon"), TEXT("SM_Sleeper")}) Add(FString(), Name);
 	for (int32 i = 0; i < art::piece::COUNT; i++)
 	{
 		const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(art::PieceAt(i).name.c_str()));
@@ -170,8 +171,9 @@ void ARvWorld::Setup()
 }
 
 /** Copies what the picture needs. Runs where the rules run. */
-static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
+static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W, const FRvInfos* Before)
 {
+	const int32 Day = W.Money()->clock.day;
 	auto Out = MakeShared<FRvInfos, ESPMode::ThreadSafe>();
 	auto Text = [](const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); };
 	/* The windows of the library Ui look at the world themselves. The vehicles are only here for the tests, which tell what they do. */
@@ -194,10 +196,23 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 		if (const Ships* Fleet = W.Fleet()) for (const auto& [Id, S] : Fleet->ships) Add(Id, *Fleet, S, !Fleet->Afloat(S), 2);
 		if (const Planes* Air = W.Air()) for (const auto& [Id, S] : Air->planes) Add(Id, *Air, S, !Air->Out(S), 3);
 	}
+	int32 Was = 0;
 	for (const auto& [Id, S] : W.Stops()->all)
 	{
 		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
 		I.Waiting = S.waiting.Amount();
+		/* The stations come in the order of their numbers, so the search goes on where it was. */
+		while (Before && Was < Before->Stations.Num() && Before->Stations[Was].Id < Id) Was++;
+		if (Before && Was < Before->Stations.Num() && Before->Stations[Was].Id == Id) I.Load = Before->Stations[Was].Load;
+		int32 Leader = -1, Most = 0, Own = 0;
+		for (const auto& [Kind, R] : S.rated)
+		{
+			if (Kind == Cargo::People || Kind == Cargo::Mail) continue;
+			const int32 In = R.in_month ? R.in_month : R.in; // A new station has only this month.
+			if (int32(Kind) == I.Load.kind) Own = In;
+			if (In > Most) { Most = In; Leader = int32(Kind); }
+		}
+		I.Load = art::NextLoad(I.Load, Leader, Most, Own, Day);
 		I.Id = Id; I.Company = S.company; I.Style = uint8(S.style); I.Name = Text(S.name); I.Place = FVector2D(S.label_x, S.label_y) / 1000;
 	}
 	return Out;
@@ -693,7 +708,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 		M->Green = Green;
 	}
 	else M->Green = Before->Green;
-	M->Infos = bNew || !Before || !Before->Infos || Every(10) ? TakeInfos(W) : Before->Infos;
+	M->Infos = bNew || !Before || !Before->Infos || Every(10) ? TakeInfos(W, bNew || !Before ? nullptr : Before->Infos.Get()) : Before->Infos;
 	const bool bSlow = !Before || !Before->Life || Every(40);
 	if (bSlow)
 	{
@@ -765,7 +780,7 @@ void ARvWorld::MakeWorld()
 			const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(art::PieceAt(i).name.c_str())) + TEXT("_Winter");
 			if (UStaticMesh* Bare = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name))) BareMeshes.Add(i, Bare);
 		}
-		PlantMeshes.Empty(); ThinMeshes.Empty(); LowPlants.Empty();
+		PlantMeshes.Empty(); LowPlants.Empty();
 		for (int32 Kind = 0; Kind < int32(TreeKind::COUNT); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++)
 		{
 			const int32 Piece = art::TreePiece(art::Wild(Kind), State & 1, State & 2, Pick);
@@ -1055,6 +1070,10 @@ void ARvWorld::UpdateSky(float Delta)
 		}
 	}
 	if (Mist) Mist->SetFogDensity(0.0009f * float(1 + 7 * Sky.mist + 2.5 * FMath::Max(Sky.rain, Sky.snow) + Sky.dust * 3));
+	/* The mist takes its light from the high blue air, so by day it was a dark blue stripe along the horizon. As pale as the sky just above it now: calculated from pictures of
+	 * version 39. -RvDarkMist: as until then. */
+	static const bool bDarkMist = FParse::Param(FCommandLine::Get(), TEXT("RvDarkMist"));
+	if (Mist && !bDarkMist) Mist->SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FLinearColor(2.6f, 2.0f, 1.5f), FLinearColor::White, Night));
 
 	/* Wet streets, snow on the ground, lamps and windows. */
 	if (SkyValues)
@@ -1201,6 +1220,7 @@ UInstancedStaticMeshComponent* ARvWorld::AddInstances(UStaticMesh* Mesh, const T
 	const double Size = Mesh ? Mesh->GetBounds().SphereRadius / 100 : 1e9;
 	if (Size < From.X || (!bFlatShades && FlatMeshes.Contains(Mesh))) C->SetCastShadow(false);
 	if (Size < From.Y) C->bAffectDistanceFieldLighting = false;
+	if (BareSkins.Contains(Mesh)) C->SetCustomPrimitiveDataFloat(0, 1); // "Bare" of M_Art.
 	C->RegisterComponent();
 	RvCheckPlaces(C, Where);
 	C->AddInstances(Where, false, true, false);
@@ -1225,6 +1245,19 @@ void ARvWorld::BuildWater()
 		TSharedPtr<FRvGpuMesh> Gpu = FRvGpuMesh::Make(M, nullptr);
 		Gpu->Upload();
 		AddPatch(WaterMaterial, false)->Show(Gpu, FVector(x + 0.5, y + 0.5, 0) * SIDE * 100);
+	}
+	/* On to the horizon, or a dark blue band without sea lies below the sky: that is what Unreal's air looks like under the horizon. One plain sheet with a hole in the
+	 * middle. It lies a little lower, so that it can go in under the edge of the squares above and no gap shows there. -RvNoWideSea: without it, as until version 39. */
+	if (RvHas(TEXT("WideSea")))
+	{
+		constexpr double Lines[] = {-360000, -120000, -39900, 39900, 120000, 360000};
+		constexpr int32 MANY = UE_ARRAY_COUNT(Lines);
+		FRvMesh M;
+		for (const double Y : Lines) for (const double X : Lines) { const FVector3f P(FVector(X, Y, 0) * 100); M.Positions.Add(P); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(FVector2f::ZeroVector); M.Colours.Add(FColor::White); M.Box += P; }
+		for (int32 j = 0; j < MANY - 1; j++) for (int32 i = 0; i < MANY - 1; i++) if (i != MANY / 2 - 1 || j != MANY / 2 - 1) { const uint32 A = j * MANY + i; M.Indices.Append({A, A + MANY + 1, A + 1, A, A + MANY, A + MANY + 1}); }
+		TSharedPtr<FRvGpuMesh> Gpu = FRvGpuMesh::Make(M, nullptr);
+		Gpu->Upload();
+		AddPatch(WaterMaterial, false)->Show(Gpu, FVector(0, 0, -100));
 	}
 	/* Rivers and lakes lie higher. */
 	const auto Map = Shared->World->Map();
@@ -1551,17 +1584,23 @@ void ARvWorld::FollowNetwork()
 		ShownRails = Moment->Rails;
 		Changes++;
 	}
-	/* The style and the colour of a station come a moment later than its platforms when another company builds it, and both can change. */
+	/* The style, the colour and the freight of a station come a moment later than its platforms when another company builds it, and both can change. */
 	if (Moment->Infos != ShownInfos && Moment->Infos && Moment->Layout)
 	{
 		TSet<uint32> Other;
 		for (const FRvStationInfo& I : Moment->Infos->Stations)
 		{
-			const int32 Look = I.Company * 256 + I.Style;
+			const int32 Look = ((I.Load.kind + 1) * 256 + I.Company) * 256 + I.Style;
 			int32& Was = StationLooks.FindOrAdd(I.Id, -1);
 			if (Was != Look) { Was = Look; Other.Add(I.Id); }
 		}
-		if (Other.Num()) for (auto& [Key, C] : HomeCells) for (const uint32 Id : C.Slabs) if (const auto S = Moment->Layout->slabs.find(Id); S != Moment->Layout->slabs.end() && Other.Contains(S->second.station)) { C.Wanted++; break; }
+		if (Other.Num()) for (auto& [Key, C] : HomeCells)
+		{
+			bool bOther = false;
+			for (const uint32 Id : C.Slabs) if (const auto S = Moment->Layout->slabs.find(Id); S != Moment->Layout->slabs.end()) bOther |= Other.Contains(S->second.station);
+			for (const uint32 Id : C.Stops) if (const auto S = Moment->Layout->berths.find(Id); S != Moment->Layout->berths.end()) bOther |= Other.Contains(S->second.station);
+			if (bOther) C.Wanted++;
+		}
 		ShownInfos = Moment->Infos;
 	}
 	/* The fields of a farm change when it wakes up, and every industry then has more lamps on. */
@@ -2503,7 +2542,7 @@ UStaticMesh* ARvWorld::Simpler(UStaticMesh* Full)
 	if (!Mesh)
 	{
 		/* A tree without leaves has only one simpler model. */
-		const FString Name = Full->GetName() + (Showing.Trees == 2 && !Full->GetName().EndsWith(TEXT("_Winter")) ? TEXT("_Calm") : TEXT("_Light"));
+		const FString Name = Full->GetName() + (Full->GetName().EndsWith(TEXT("_Winter")) ? TEXT("_Light") : TEXT("_Calm"));
 		Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name));
 		if (!Mesh) Mesh = Full; // A kind without leaves, or older assets.
 	}
@@ -2521,7 +2560,6 @@ void ARvWorld::EndTrees(UInstancedStaticMeshComponent* Part, int32 Kind) const
 void ARvWorld::TakeRichness()
 {
 	if (TakenRichness == ChosenRichness) return;
-	if (TakenRichness.Trees != ChosenRichness.Trees) SimpleMeshes.Empty();
 	const bool bFar = TakenRichness.bFar != ChosenRichness.bFar;
 	TakenRichness = Showing = ChosenRichness;
 	RvSetFar(Showing.bFar);
@@ -2529,45 +2567,8 @@ void ARvWorld::TakeRichness()
 	for (auto& [Key, C] : Cells) C.bStale = true;
 }
 
-UStaticMesh* ARvWorld::PlantMesh(int32 Kind, bool bLight)
-{
-	if (bLight && PlantMeshes[Kind]) return Simpler(PlantMeshes[Kind]);
-	if (!bThinTrees || !PlantMeshes[Kind]) return PlantMeshes[Kind];
-	ThinMeshes.SetNum(PlantMeshes.Num());
-	if (!ThinMeshes[Kind])
-	{
-		const FString Name = PlantMeshes[Kind]->GetName() + TEXT("_One");
-		ThinMeshes[Kind] = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name));
-		if (!ThinMeshes[Kind]) ThinMeshes[Kind] = PlantMeshes[Kind]; // A kind without leaves.
-	}
-	return ThinMeshes[Kind];
-}
-
-/** Leaves that light shines through. Only trees with single leaves can have them. */
-void ARvWorld::LightTree(UInstancedStaticMeshComponent* Part, int32 Kind)
-{
-	if (bLitTrees && !LitLeaves) LitLeaves = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Generated/M_ArtLeafLit.M_ArtLeafLit"));
-	if (!LitLeaves) return;
-	if (PlantMesh(Kind) == PlantMeshes[Kind] || Part->GetStaticMesh() != PlantMesh(Kind))
-	{
-		if (Part->GetMaterial(0) == LitLeaves) Part->SetMaterial(0, nullptr); // The light trees for far away have the usual one.
-		return;
-	}
-	UMaterialInterface* Leaves = bLitTrees ? LitLeaves.Get() : PlantMesh(Kind)->GetMaterial(0);
-	if (Part->GetMaterial(0) != Leaves) Part->SetMaterial(0, Leaves);
-}
-
-void ARvWorld::ThinTrees(bool bThin, bool bLit)
-{
-	if (bThin == bThinTrees && bLit == bLitTrees) return;
-	bThinTrees = bThin; bLitTrees = bLit;
-	auto Set = [this](UInstancedStaticMeshComponent* Part, int32 k, bool bLight = false) { if (!Part) return; if (UStaticMesh* Mesh = PlantMesh(k, bLight); Part->GetStaticMesh() != Mesh) Part->SetStaticMesh(Mesh); LightTree(Part, k); };
-	for (auto& [Key, C] : Cells) for (int32 k = 0; k < C.Parts.Num(); k++) Set(C.Parts[k], k, C.bLight);
-	for (int32 k = 0; k < SparePlants.Num(); k++) for (UInstancedStaticMeshComponent* Part : SparePlants[k]) Set(Part, k);
-}
-
 /**
- * Far trees have no shadow and simpler leaves, see FRvRichness. Every change makes the engine set up all trees of one kind in one square again, with their
+ * At Low far trees have no shadow, see FRvRichness. Every change makes the engine set up all trees of one kind in one square again, with their
  * shadows, and a fast flight at Medium asked for fifty whole squares in a second (version 38). So only one kind in each frame, the nearest square first, and a
  * square changes only when it has wanted that for a while: what the camera flies past stays as it is. After another choice of the player it goes quicker.
  * Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either.
@@ -2575,21 +2576,21 @@ void ARvWorld::ThinTrees(bool bThin, bool bLit)
 void ARvWorld::ShadeTrees()
 {
 	const double Height = FMath::Max(0.0, ViewPoint.Z);
-	const bool bAny = Showing.TreeShade != 0 || Showing.TreeLight != 0 || Showing.BushShade != 0;
+	const bool bAny = Showing.TreeShade != 0 || Showing.BushShade != 0;
 	FRvCell* Nearest = nullptr;
 	double Least = 1e18;
 	for (auto& [Key, C] : Cells)
 	{
-		if (!bAny && !C.bShadeless && !C.bLight && !C.bLowless && !C.bStale && C.Shade >= C.Parts.Num()) continue;
+		if (!bAny && !C.bShadeless && !C.bLowless && !C.bStale && C.Shade >= C.Parts.Num()) continue;
 		const FVector2D Middle((Key % CELLS + 0.5) * CELL - ROOT / 2, (Key / CELLS + 0.5) * CELL - ROOT / 2);
 		const double D = FMath::Sqrt((Middle - FVector2D(ViewPoint)).SizeSquared() + Height * Height);
 		auto Beyond = [D](double From, bool bNow) { return From < 0 || (From > 0 && D > (bNow ? From : From + CELL * 0.4)); };
-		const bool bNone = Beyond(Showing.TreeShade, C.bShadeless), bLight = Beyond(Showing.TreeLight, C.bLight), bLow = Beyond(Showing.BushShade, C.bLowless);
-		if (bNone == C.bShadeless && bLight == C.bLight && bLow == C.bLowless && !C.bStale) C.Differs = 0;
+		const bool bNone = Beyond(Showing.TreeShade, C.bShadeless), bLow = Beyond(Showing.BushShade, C.bLowless);
+		if (bNone == C.bShadeless && bLow == C.bLowless && !C.bStale) C.Differs = 0;
 		else if (C.Differs == 0 && !C.bStale && !C.Parts.IsEmpty()) C.Differs = Seconds;
 		else if (C.bStale || C.Parts.IsEmpty() || Seconds - C.Differs > 0.7) // Without trees yet it costs nothing.
 		{
-			C.bShadeless = bNone; C.bLight = bLight; C.bLowless = bLow; C.bChosen = C.bStale; C.bStale = false;
+			C.bShadeless = bNone; C.bLowless = bLow; C.bChosen = C.bStale; C.bStale = false;
 			C.Differs = 0; C.Shade = 0;
 		}
 		if (C.Shade < C.Parts.Num() && D < Least) { Least = D; Nearest = &C; }
@@ -2601,9 +2602,9 @@ void ARvWorld::ShadeTrees()
 		UInstancedStaticMeshComponent* Part = Nearest->Parts[k];
 		if (!Part) continue;
 		EndTrees(Part, k);
-		UStaticMesh* Mesh = PlantMesh(k, Nearest->bLight);
+		UStaticMesh* Mesh = PlantMesh(k);
 		const bool bMesh = Part->GetStaticMesh() != Mesh, bShade = bool(Part->CastShadow) != Shades(*Nearest, k);
-		if (bMesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
+		if (bMesh) Part->SetStaticMesh(Mesh);
 		if (bShade) Part->SetCastShadow(Shades(*Nearest, k));
 		if ((bMesh || bShade) && Part->GetInstanceCount() > 0) Room--;
 	}
@@ -2645,7 +2646,7 @@ UStaticMesh* ARvWorld::TownMesh(int32 Piece, bool bBare, bool bSimple)
 
 UStaticMesh* ARvWorld::HomeMesh(const FRvHomeCell& C, int32 Piece)
 {
-	return TownMesh(Piece, C.bBare, Showing.IsSimple(C.Level));
+	return TownMesh(Piece, C.bBare, Showing.bCalm);
 }
 
 void ARvWorld::UpdatePlants()
@@ -2695,15 +2696,14 @@ void ARvWorld::UpdatePlants()
 			if (SparePlants[k].Num()) Part = SparePlants[k].Pop(EAllowShrinking::No);
 			else
 			{
-				Part = AddInstances(PlantMesh(k, C.bLight), {});
+				Part = AddInstances(PlantMesh(k), {});
 				if (bTreesFixed) KeepShadow(Part, EShadowCacheInvalidationBehavior::Static);
-				LightTree(Part, k);
 			}
 		}
 		/* It may come from another square. */
 		EndTrees(Part, k);
 		if (bool(Part->CastShadow) != Shades(C, k)) Part->SetCastShadow(Shades(C, k));
-		if (UStaticMesh* Mesh = PlantMesh(k, C.bLight); Part->GetStaticMesh() != Mesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
+		if (UStaticMesh* Mesh = PlantMesh(k); Part->GetStaticMesh() != Mesh) Part->SetStaticMesh(Mesh);
 		RvCheckPlaces(Part, C.Waiting[k]);
 		if (OnlyChanges(Part, C.Waiting[k], nullptr)) {}
 		else if (!bSendAll && Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0)

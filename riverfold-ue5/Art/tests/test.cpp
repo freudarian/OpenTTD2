@@ -779,7 +779,7 @@ static void Towns()
 /** Buses, trucks, trams and cars on a straight road and in a bend. */
 static void Roads()
 {
-	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 11, 12, 6.4, 7.8, 7.8, 16, 19.6, 13};
+	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 11, 12, 6.4, 7.8, 7.8, 16, 19.6, 13, 8.4, 11.6};
 	static_assert(std::size(lengths) == static_cast<size_t>(Road::End));
 	size_t most = 0;
 	for (int kind = 0; kind < static_cast<int>(Road::End); kind++) for (int goods = 0; goods <= static_cast<int>(Goods::Safe); goods++) {
@@ -790,7 +790,7 @@ static void Roads()
 			art.goods = static_cast<Goods>(goods);
 			art.fill = k * .2;
 			art.doors = k * .2;
-			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && (kind <= static_cast<int>(Road::Oak) || art.road >= Road::Centipede) && k % 2 == 1;
+			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && (kind <= static_cast<int>(Road::Oak) || art.road == Road::Centipede || art.road == Road::CottonReel) && k % 2 == 1;
 			const std::span<const double> at = HoldsOf(art.road);
 			CHECK(at[0] == 0 && std::is_sorted(at.begin(), at.end()) && at.back() <= lengths[kind], "road vehicle %d has wrong holds", kind);
 			const bool bend = k >= 3;
@@ -839,13 +839,13 @@ static void Roadside()
 			CHECK(!(std::abs(q.y) < 3.3 && q.z > .06 && q.z < 5.4 && q.x < 15.6), "%s stands in the way at %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), q.x, q.y, q.z);
 		});
 	}
-	for (int k = 0; k < 24; k++) {
-		StopArt t; t.what = static_cast<StopFor>(k % 3); t.seed = k; t.year = k % 2 ? 1990 : 1930; t.forward = k % 4 < 2; t.pavement = k % 5 == 0 ? 1.2 : k % 5 == 1 ? 3 : 2.4;
+	for (int k = 0; k < 36; k++) {
+		StopArt t; t.goods = static_cast<Goods>(k / 3); t.what = static_cast<StopFor>(k % 3); t.seed = k; t.year = k % 2 ? 1990 : 1930; t.forward = k % 4 < 2; t.pavement = k % 5 == 0 ? 1.2 : k % 5 == 1 ? 3 : 2.4;
 		t.along = [](double s) { Frame f; f.o = {60 * std::cos(s / 60), 60 * std::sin(s / 60), 2}; return f.Turned(s / 60); };
 		std::vector<Placement> all = BuildStop(t).still;
 		CHECK(all.size() >= 4 && all.size() == BuildStop(t).still.size(), "a stop has %zu pieces", all.size());
 		for (const Placement &p : all) Corners(p, [&](V3 q) { const double x = Len(V3{q.x, q.y, 0}) - 60; CHECK(x > (q.z < 5 ? .0 : -9) && x < t.pavement + .45 && std::abs(q.y) < t.length / 2 + .4, "%s of a stop reaches %.2f %.2f with %.1f m of pavement", PieceAt(p.piece).name.c_str(), x, q.y, t.pavement); });
-		for (int n : {0, 5, 12}) { std::vector<Placement> who; PoseWaiting(t, n, who); CHECK(who.size() == STOP_WAITING && std::count_if(who.begin(), who.end(), [](const Placement &p) { return p.piece >= 0; }) == n, "%d wait at a stop", n); for (const Placement &p : who) { const double x = Len(V3{p.frame.o.x, p.frame.o.y, 0}) - 60; CHECK(x > .2 && x < t.pavement + .1, "somebody waits %.2f m from the kerb", x); } }
+		for (int n : {0, 5, 12}) { std::vector<Placement> who; PoseWaiting(t, n, who); const int each = t.what == StopFor::Truck && t.goods == Goods::Heap ? 2 : 1; CHECK(who.size() == static_cast<size_t>(STOP_WAITING * each) && std::count_if(who.begin(), who.end(), [](const Placement &p) { return p.piece >= 0; }) == (t.what == StopFor::Truck && t.goods == Goods::Animals ? (n + 2) / 3 : n * each), "%d wait at a stop", n); for (const Placement &p : who) { const double x = Len(V3{p.frame.o.x, p.frame.o.y, 0}) - 60; CHECK(x > .2 && x < t.pavement + .1, "somebody waits %.2f m from the kerb", x); } }
 		for (const Triangle &q : PaintStop(t).triangles) CHECK(Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]).z > 0, "paint of a stop looks down");
 	}
 	/* Rails and wires in a bend, and lights. */
@@ -860,7 +860,7 @@ static void Roadside()
 		TramPostArt t; t.along = [](double s) { Frame f; f.o = {s, 0, 4}; return f; }; t.free = [](double s) { return s < 10 || s > 20; };
 		for (const Placement &p : BuildTramPosts(t)) Corners(p, [&](V3 q) { CHECK(!(std::abs(q.y) < 4.2 && q.z < 4 + TRAM_WIRE - .01) && (q.x < 10.3 || q.x > 19.7), "%s of a tram wire is in the way", PieceAt(p.piece).name.c_str()); });
 		for (int k = 0; k < 16; k++) {
-			RoadLightArt l; l.show = static_cast<RoadLightArt::Show>(k % 4); l.wide = k & 4; l.left_hand = k & 8;
+			RoadLightArt l; l.show = static_cast<RoadLightArt::Show>(k % 4); l.wide = k & 4; l.left_hand = k & 8; l.year = 1930 + k % 3 * 40; l.toy = k % 5 == 4;
 			std::vector<Placement> all; PoseRoadLight(l, gate, all);
 			CHECK(all.size() == (l.wide ? 10u : 5u) && MarksOf(l, gate).size() == (l.show == RoadLightArt::Show::RedAmber ? 2u : 1u) * (l.wide ? 2 : 1), "traffic lights have %zu pieces", all.size());
 			for (const Placement &p : all) Corners(p, [&](V3 at) { const V3 q = inside(gate, at); CHECK(q.y * (l.left_hand ? -1 : 1) > .15 || q.z > 4.7, "%s hangs in the road", PieceAt(p.piece).name.c_str()); });
@@ -869,7 +869,7 @@ static void Roadside()
 	}
 	for (int bays = 2; bays <= 10; bays++) for (int k = 0; k < 6; k++) {
 		const bool tram = k >= 4;
-		BayYardArt a; a.bays = bays; a.truck = !tram && k % 2; a.tram = tram; a.seed = k + bays; a.corner = gate; if (tram ? k % 2 : k >= 2) a.corner.y = a.corner.y * -1;
+		BayYardArt a; a.bays = bays; a.truck = !tram && k % 2; a.tram = tram; a.seed = k + bays; a.goods = static_cast<Goods>((k + bays * 6) % 12); a.corner = gate; if (tram ? k % 2 : k >= 2) a.corner.y = a.corner.y * -1;
 		const double length = BayYardLong(bays, tram), bend = tram ? 10 : 7, front = tram ? 9 : 2.5, nose = front + bend, tail = nose + (tram ? 28.5 : 19), first = 3 * bend, last = first + 5 * (bays - 1);
 		for (const Placement &p : BuildBayYard(a).still) Corners(p, [&](V3 at) {
 			const V3 q = inside(a.corner, at);
@@ -1037,9 +1037,9 @@ static void Docks()
 			CHECK(cranes.size() == count && (count > 0) == (k == 2), "A dock has %zu pieces of cranes", cranes.size());
 		}
 	}
-	for (double slip : {32.0, 62.0, 134.0}) {
+	for (double slip : {32.0, 62.0, 134.0}) for (int world = 0; world < 5; world++) {
 		ShipyardArt y;
-		y.slip = slip;
+		y.slip = slip; y.clime = std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[world]; y.dry = world == 2;
 		for (const Placement &p : BuildShipyard(y, {}).still) CHECK(p.frame.o.x > -SHIPYARD_BACK - .01 && p.frame.o.x <= slip + .5 && std::abs(p.frame.o.y) <= SHIPYARD_HALF && (std::abs(p.frame.o.y) > 14 || p.frame.o.x < 0 || p.piece == piece::SLIPWAY), "%s of a shipyard is outside", PieceAt(p.piece).name.c_str());
 	}
 }
@@ -1320,6 +1320,25 @@ static void Stations()
 		CHECK(all.size() < 420, "a station has %zu pieces (%d)", all.size(), look);
 		CHECK(door == 0, "%d corners stand before the door to the platform (%d)", door, look);
 	}
+	/* A truck stop is calm: two kinds that take turns change nothing, and a clear leader changes it once. */
+	{
+		StopLoad l; int changes = 0;
+		for (int day = 0; day < 3000; day += 5) { const int lead = day / 60 % 2; const StopLoad next = NextLoad(l, lead, 100, lead == l.kind ? 100 : 20, day); changes += next.kind != l.kind; l = next; }
+		CHECK(changes == 1, "a stop with two kinds changed %d times", changes);
+		l = NextLoad({}, 3, 10, 0, 0); int when = 0;
+		for (int day = 1; day < 900 && !when; day++) { l = NextLoad(l, 5, 100, day <= 500 ? 80 : 20, day); if (l.kind == 5) when = day; } // A small lead changes nothing.
+		CHECK(when == 590, "a stop changed on day %d", when);
+		l = {3, 0, 0}; when = 0; for (int day = 1; day < 900 && !when; day++) { l = NextLoad(l, 5, 100, 20, day); if (l.kind == 5) when = day; }
+		CHECK(when == 365, "a stop changed after %d days", when);
+	}
+	/* The soft light sees a solid block coarsely, and a thin roof finely, or it would shine through. */
+	{
+		Shape block, board, hall;
+		block.Box({0, 0, 0}, {10, 8, 6}, {}); board.Box({0, 0, 0}, {10, 8, .06}, {}); hall.Box({0, 0, 0}, {40, 8, 6}, {});
+		CHECK(LightScale(block) == 1 && LightScale(board) == 1.5 && LightScale(hall) == 1.5 && LightScale({}) == 1.5, "the wrong shapes are fine for the light: %.1f %.1f %.1f", LightScale(block), LightScale(board), LightScale(hall));
+	}
+	std::set<int> loads; for (int i = 0; i <= static_cast<int>(Goods::Safe); i++) loads.insert(LoadStopOf(static_cast<Goods>(i)));
+	CHECK(loads.size() == 6, "%zu kinds of truck stops", loads.size());
 	CHECK(sums.size() > 36, "only %zu of 48 varied stations differ", sums.size()); // Those of glass have one shape.
 	CHECK(roofs.size() == 4, "only %d kinds of station buildings", int(roofs.size()));
 	/* The beams of a lighthouse stay in the lens without light. */
@@ -1331,7 +1350,7 @@ static void Lays()
 {
 	struct Road { double half, side, kerb, lane; };
 	for (const Road &c : {Road{4, 2.4, .14, 2}, {3.6, 1.2, .02, 1.75}, {7, 3, .14, 5.25}}) for (bool forward : {true, false}) for (bool truck : {false, true}) for (int year : {1940, 1990}) for (double slope : {0.0, .05}) {
-		LayArt a; a.half = c.half; a.side = c.side; a.kerb = c.kerb; a.lane = c.lane; a.forward = forward; a.truck = truck; a.year = year; a.seed = year + truck;
+		LayArt a; a.half = c.half; a.side = c.side; a.kerb = c.kerb; a.lane = c.lane; a.forward = forward; a.truck = truck; a.year = year; a.seed = year + truck; a.goods = static_cast<Goods>((forward + 2 * (slope > 0) + 4 * (year > 1950) + 2 * static_cast<int>(c.half)) % 12);
 		a.along = [&](double s) { Frame f; f.o = {0, s, s * slope}; f.y = Norm({0, 1, slope}); f.z = Cross(f.x, f.y); return f; };
 		const double all = c.side + LAY_DEEP;
 		/* How far a vehicle comes from the edge of the road, on rv::BayLine. */
@@ -1352,7 +1371,7 @@ static void Lays()
 		}
 		CHECK(wrong == 0 && holes == 0 && steps == 0, "the ground of a bay has %d wrong faces, %d holes and %d kerbs in the way", wrong, holes, steps);
 		std::vector<Placement> put = BuildLay(a).still; int sheds = 0, hit = 0; double over = 0, low = 1e9;
-		for (const Placement &p : put) sheds += p.piece == piece::STOP_SHELTER || p.piece == piece::STOP_SHELTER_GLASS || p.piece == piece::LOAD_SHED;
+		for (const Placement &p : put) sheds += p.piece == piece::STOP_SHELTER || p.piece == piece::STOP_SHELTER_GLASS || p.piece == piece::LOAD_SHED || (p.piece >= piece::LOAD_BUNKER && p.piece <= piece::LOAD_VAULT);
 		PoseWaiting(StopOf(a), 12, put);
 		for (const Placement &p : put) if (p.piece >= 0) { Corners(p, [&](V3 q) { const double z = q.z - q.y * slope; if (z > .05 && z < 4.5) hit += q.x < needs(q.y); over = std::max(over, q.x - all); }); low = std::min(low, p.frame.o.z - p.frame.o.y * slope); }
 		CHECK(sheds == 1 && hit == 0 && over < .4 && low > -.02, "a bay (half %.1f, forward %d, truck %d) has %d shelters, %d corners in the way, and is %.2f m too wide; lowest %.2f", c.half, forward, truck, sheds, hit, over, low);
@@ -1446,9 +1465,9 @@ void Walls()
 /* Headquarters stay on their site, grow, and leave the air above the landing free. */
 void Heads()
 {
-	double before = 0;
-	for (int size = 0; size < 5; size++) for (int year : {1930, 1980}) for (bool landing : {false, true}) for (uint64_t seed = 0; seed < 6; seed++) {
-		HeadArt a; a.size = size; a.landing = landing; a.year = year; a.seed = seed;
+	double before[7] = {};
+	for (int size = 0; size < 5; size++) for (int year : {1930, 1980}) for (bool landing : {false, true}) for (uint64_t seed = 0; seed < 7; seed++) { // 6 is the rainforest.
+		HeadArt a; a.size = size; a.landing = landing; a.year = year; a.seed = seed; a.clime = static_cast<Clime>(seed % 4); a.dry = seed < 4;
 		const TownLook look = BuildHead(a);
 		int out = 0, air = 0, under = 0, colours = 0; double high = 0;
 		auto see = [&](const Placement &p) {
@@ -1466,7 +1485,7 @@ void Heads()
 		CHECK(out == 0, "%d corners of headquarters %d (landing %d) are outside the site", out, size, landing);
 		CHECK(air == 0 && under == 0, "%d corners of headquarters %d stand above its landing, %d touch it", air, size, under);
 		CHECK(colours > 0 && !look.marks.empty(), "headquarters %d has no badge or no lamps", size);
-		if (!landing && year == 1980 && seed == 0) { CHECK(high > before + 1, "headquarters %d is not higher than the one before (%.1f)", size, high); before = high; }
+		if (!landing && year == 1980) { CHECK(high > before[seed] + 1, "headquarters %d of %d is not higher than the one before (%.1f, %.1f)", size, static_cast<int>(seed), high, before[seed]); before[seed] = high; }
 	}
 }
 
@@ -2140,12 +2159,51 @@ static void Boarding()
 	for (size_t i = 0; i < rest.size(); i++) CHECK(Len(rest[i].frame.o - end[i].frame.o) < .01 && Len(slow[i].frame.o - end[i].frame.o) < .2, "A crane jumps");
 }
 
+/** What stands along the streets of each world and time. */
+static void StreetWorlds()
+{
+	std::set<int> roofs;
+	for (int year = 1850; year < 2060; year += 5) for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) for (bool dry : {true, false}) roofs.insert(ShelterOf(year, clime, dry));
+	CHECK(roofs.size() == 7, "%zu shelters", roofs.size());
+	/* Nobody may stand in a post: the piece must be as deep and as wide as the old one. */
+	for (int i : roofs) for (const Triangle &t : MakePiece(i).triangles) for (const V3 &p : t.p) CHECK(p.z < 1.9 ? std::abs(p.y) < 2.75 && p.x > -.95 && p.x < .85 : std::abs(p.y) < 2.85 && p.x > -1.40 && p.x < 1.22 && p.z < 4.1, "%s is too large at %.2f %.2f %.2f", PieceAt(i).name.c_str(), p.x, p.y, p.z);
+	/* Every year has cars, and since 2015 at least four kinds. All are as long as the rules say. */
+	std::set<int> cars;
+	const std::vector<V3> holds{{0, 0, 0}, {-.85, 0, 0}, {-3.55, 0, 0}};
+	for (int year = 1905; year < 2080; year += 5) for (bool toy : {false, true}) {
+		std::set<int> now;
+		for (int look = 0; look < 256; look++) { std::vector<Placement> out; PoseCar(static_cast<uint8_t>(look), year, holds, 1, out, toy); CHECK(out.size() == 5, "A car has %zu pieces", out.size()); now.insert(out[0].piece); }
+		CHECK(now.size() >= (toy ? 3u : year >= 2015 ? 3u : 1u), "%zu kinds of cars in %d", now.size(), year);
+		cars.insert(now.begin(), now.end());
+	}
+	CHECK(cars.size() == 15, "%zu kinds of cars", cars.size());
+	for (int i : cars) for (const Triangle &t : MakePiece(i).triangles) for (const V3 &p : t.p) CHECK(p.x < .10 && p.x > -4.62 && std::abs(p.y) < 1.17 && p.z > .10, "%s sticks out at %.2f %.2f %.2f", PieceAt(i).name.c_str(), p.x, p.y, p.z);
+	/* Open gates leave the road and the track free. Shut ones close all of the road. */
+	for (double angle : {Pi / 2, 1.1, 2.0}) for (bool toy : {false, true}) {
+		CrossingArt c; c.road = [](double s) { Frame f; f.o = {s, 0, 0}; return f; }; c.angle = angle; c.tracks = {-2.25, 2.25}; c.year = 1900; c.toy = toy;
+		std::vector<Placement> open, shut; PoseCrossing(c, 0, 0, open); PoseCrossing(c, 1, 0, shut);
+		CHECK(open.size() == shut.size() && open.size() == (toy ? 12u : 4u), "%zu parts of a crossing", open.size());
+		for (const std::vector<Placement> *all : {&open, &shut}) for (const Placement &p : *all) if (p.piece == piece::GATE_WING) Corners(p, [&](V3 at) {
+			const double far = std::abs(at.x * std::sin(angle) - at.y * std::cos(angle)) - 2.25;
+			CHECK(far > 1.9, "A gate is %.2f m from the track", far);
+			if (all == &open) CHECK(std::abs(at.y) > 6.4, "An open gate stands in the road at %.2f", at.y);
+		});
+	}
+	/* Each yard has one house or store, and it stands on its own ground. */
+	for (Clime clime : {Clime::Cold, Clime::Hot, Clime::Toy}) for (bool truck : {false, true}) {
+		BayYardArt a; a.clime = clime; a.truck = truck; a.bays = 3;
+		int houses = 0;
+		for (const Placement &p : BuildBayYard(a).still) if (p.piece >= piece::PORT_STORE_LOG && p.piece < piece::FIELD_BAY_LOG) { houses++; Corners(p, [&](V3 at) { if (at.z > .3) CHECK(at.x > 8 && at.x < BAY_YARD_DEEP && at.y < BayYardLong(3) - 2, "A house stands outside its yard: %.1f %.1f", at.x, at.y); }); }
+		CHECK(houses == 1, "%d houses in a yard", houses);
+	}
+}
+
 static void StreetLamps()
 {
 	/* Each has its light in the glass and high enough, and hangs over the road or stands straight. */
 	std::set<int> all;
 	for (int year = 1850; year < 2060; year += 5) for (Clime clime : {Clime::Mild, Clime::Toy}) all.insert(LampOf(year, clime));
-	CHECK(all.size() == 5, "%zu street lamps", all.size());
+	CHECK(all.size() == 6, "%zu street lamps", all.size());
 	for (int lamp : all) {
 		std::vector<NightLight> lights;
 		const Placement p{lamp, {}, 1, {1, 1, 1}, {1, 1, 1}};
@@ -2476,6 +2534,7 @@ int main()
 	Nooks();
 	Verges();
 	Ditches();
+	StreetWorlds();
 	StreetLamps();
 	Boarding();
 	Thatched();

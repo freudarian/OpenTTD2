@@ -1416,6 +1416,8 @@ en {1} waits in {2}.
 # to
 en {1} lost {2} last year.
 # to
+en {1} {2} lost money last year. The worst is {4}, with {5}.
+# to
 en {1} has no orders.
 # to
 en This order no longer exists.
@@ -3336,6 +3338,10 @@ en Too close to another crossing. End the road on that crossing, and go on from 
 # to
 en The road is too steep here for a level crossing.
 # to
+en Too close to a stop: vehicles need room between it and the rails. Cross the road {1} m from it, or further.
+# to
+en Too close to the gate of a depot.
+# to
 en The mouth of the tunnel is too close to a crossing.
 # to
 en Two crossings would be too close together.
@@ -3787,8 +3793,6 @@ en {1} new vehicles can be bought.
 en {1} vehicles are getting old.
 # to
 en {1} vehicles find no way to their goal.
-# to
-en {1} vehicles lost money last year.
 # to
 en {1} vehicles wait in a depot.
 # to
@@ -5544,7 +5548,7 @@ en There are no signals and depots here.
 # to
 
 # Sim trips
-en {1} was stuck in a jam where everybody waited for each other. It was towed to {2}. Fewer vehicles, or another road, would help here.
+en {1} was stuck in the traffic and could not go on. It was towed to {2}. Fewer vehicles, or another road, would help here.
 # to
 en This depot no longer exists.
 # to
@@ -7782,6 +7786,10 @@ en Age
 # to
 en At a station
 # to
+en Wait
+# to
+en Waiting for more than a minute
+# to
 en All cargo
 # to
 en All freight
@@ -7898,6 +7906,26 @@ en To a depot
 # to
 en Send {1} to a depot, and stay there
 # to
+en Sold
+# to
+en Sell {1} for {3}?{4}
+# to
+en The others are not in a depot, and stay.
+# to
+en Sell those of the chosen vehicles that stand still in a depot
+# to
+en They must stand still in a depot first. Send them there with the button beside this.
+# to
+en Whose orders do they all take? Click on a vehicle, or choose
+# to
+en Share orders
+# to
+en Give the chosen vehicles one list of orders together. A change then holds for all of them
+# to
+en They share their orders now
+# to
+en Orders are for one kind of vehicle. Choose only trains, for instance.
+# to
 en Put them in which group?
 # to
 en No group
@@ -7928,7 +7956,9 @@ en Choose none
 # to
 en Nothing is chosen.
 # to
-en Choose all that you see
+en Choose all
+# to
+en Choose everything in this list, also on its other pages
 # to
 en They are chosen already.
 # to
@@ -8115,6 +8145,10 @@ en This is the rule already.
 en It is not for sale any more.
 # to
 en Price
+# to
+en For all {1}
+# to
+en What the old ones are still worth comes off this
 # to
 en Highest speed
 # to
@@ -10436,7 +10470,13 @@ en Click to close
 # to
 en Click to see each of them
 # to
+en Show them
+# to
+en All vehicles that have this now
+# to
 en Click to see where it happened
+# to
+en Open
 # to
 
 # Ui notes
@@ -10603,8 +10643,6 @@ en {1} the orders of which {2}? Click on it, or choose
 en One list for both. A change holds for all that share it
 # to
 en The same orders, in a list of its own
-# to
-en They share their orders now
 # to
 en Orders copied
 # to
@@ -11486,8 +11524,6 @@ en Close for others
 # to
 en The guests leave, and you play on alone
 # to
-en Open
-# to
 en Others can join now. You go on playing
 # to
 en Others can join now.
@@ -11622,6 +11658,14 @@ en Only players whom you invite in the list above
 # to
 en Password for your company
 # to
+en Who did what in your company
+# to
+en Nothing has been done yet.
+# to
+en Ago
+# to
+en Hours and minutes that were played since then
+# to
 en Look after this game
 # to
 en With the password of the manager you can pause, remove players and change the rules
@@ -11699,8 +11743,6 @@ en Time
 en Build while paused
 # to
 en Building is possible while time stands still
-# to
-en Wait
 # to
 en Wait for who joins
 # to
@@ -12456,6 +12498,10 @@ en Letters with an address
 # to
 en They want to go to a certain station. Otherwise any station is good.
 # to
+en {1} with a destination
+# to
+en Each load wants to go to a certain station. Otherwise any place that takes it is good.
+# to
 en {1} minutes a year
 # to
 en No setting with these letters.
@@ -12605,8 +12651,6 @@ en Choose the whole train
 en Sell {1} for {2}?
 # to
 en Sell the whole train for {1}
-# to
-en Sold
 # to
 en wagon chosen
 # to
@@ -13072,6 +13116,8 @@ en Choice
 # to
 
 # Ui stations
+en Half of what each ride from here or to here was paid. The other half belongs to the station at the other end
+# to
 en My stations
 # to
 en Which stations to show
@@ -13106,6 +13152,8 @@ en Rating v
 # to
 en How good your service is, on average
 # to
+en This does not pay for the station itself
+# to
 en Who may stop at your stations
 # to
 en No longer let the vehicles of {1} stop at your stations
@@ -13119,6 +13167,10 @@ en Belongs to
 en Your vehicles
 # to
 en may not stop here
+# to
+en Earned this year
+# to
+en Earned last year
 # to
 en People who live close to it
 # to
@@ -14072,8 +14124,6 @@ en defect since then
 # to
 en defects since then
 # to
-en Show them
-# to
 
 # Ui vehicles
 en Models
@@ -14546,6 +14596,8 @@ en long frame
 # to
 en RHIThread
 # to
+en Worker
+# to
 
 # Game RvPlayer
 en Undone
@@ -14923,6 +14975,8 @@ en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
 en a level ends
 # to
 en nobody looks at its world any more
+# to
+en Bare
 # to
 en these lines
 # to

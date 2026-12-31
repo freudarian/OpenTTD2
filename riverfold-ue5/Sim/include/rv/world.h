@@ -353,6 +353,7 @@ private:
 	bool FindIdea(Rival &r, std::vector<RivalIdea> *all = nullptr); ///< False with a part: not ready, go on in the next step. All: puts down everything that it could build, and chooses nothing.
 	std::vector<Vec2> StopsIn(const Rival &r, const TownData &t, Vec2 other, double least, double farthest) const;
 	bool BesideWorks(const Rival &r, const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const;
+	bool RoadTowards(Vec2 from, Vec2 goal, double &most, uint32_t turn, Vec2 &out) const;
 	bool GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) const;
 	double PeopleNear(Vec2 p, bool dry = false) const;
 	bool MiddleOfParty(const Party &p, Vec2 &out) const;
@@ -372,7 +373,7 @@ private:
 	std::array<ChangeRoad, 2> RailsFor(const RivalLine &line) const;
 	bool PassingLoop(const Rival &r, RivalLine &line);
 	uint32_t RigStop(const Party &party) const;
-	std::pair<const RivalLine *, int> OwnDock(const Rival &r, const Party &party) const; ///< A line of its own with room at its dock there, and which end that is.
+	std::pair<const RivalLine *, int> OwnStop(const Rival &r, const Party &party, RivalLine::Kind kind) const; ///< A line of its own with room at its dock or airport there, and which end that is.
 	bool DockAt(const Rival &r, const Party &party, uint32_t turn, uint32_t &place, Vec2 &at, Vec2 &out, int32_t &depth) const;
 	bool FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t size, Vec2 &at, Vec2 &way) const;
 	int ShipFor(Cargo cargo, int32_t depth, Vec2 a, Vec2 b) const;
@@ -388,6 +389,7 @@ private:
 	void LookAfter(Rival &r, RivalLine &l);
 	void KeepHouse(Rival &r);
 	void TakeOver(Rival &r);
+	void Invest(Rival &r);
 	void Think(Rival &r);
 	void StepRivals();
 	/* Ships: see ship_world.cpp. */

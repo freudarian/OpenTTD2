@@ -15,7 +15,12 @@ run() {
 }
 case $1 in
 build) "$UE/Build/BatchFiles/Build.bat" RiverfoldEditor Win64 Development -Project="$P" -WaitMutex 2>&1 | grep -E "error|warning C|Result|executor:" ;;
-assets) shift; "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -run=RvMakeAssets "$@" -unattended -nopause -nosplash 2>&1 | grep -E "SAVE|Error:|Fatal|Assert|Success" | cut -c1-300 ;;
+# All assets: the old ones go first, or models that nothing makes any more stay in the package. Never the folder Sound: only -RvSounds makes that, and git does not have it.
+assets) shift; g=Game/Content/Generated; e="$UE/Binaries/Win64/UnrealEditor-Cmd.exe"
+	case " $* " in *RvArt*|*RvOnly*|*RvFrom*|*RvThin*|*RvSounds*) ;; *) if [ -x "$e" ] && [ -d "$g" ]; then
+		find "$g" -mindepth 1 -maxdepth 1 ! -name Sound -exec rm -rf {} + || { echo "error: $g could not be emptied. Is the editor open? Nothing was made. git checkout -- $g brings the old ones back."; exit 1; }
+		echo "$g was emptied, except its sounds. If this fails, git checkout -- $g brings the old ones back."; fi ;; esac
+	"$e" "$P" -run=RvMakeAssets "$@" -unattended -nopause -nosplash 2>&1 | grep -E "SAVE|Error:|Fatal|Assert|Success" | cut -c1-300 ;;
 shots) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -nosound -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
 # As shots, but with sound, so softly that nobody hears it. The log tells what plays.
 listen) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -RvSoundQuiet -RvSoundLog -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
@@ -70,7 +75,7 @@ look) n=$2; shift; shift; d=Packaged/Development/Windows/Riverfold; f=$d/Saved/T
 	s=$(ls Ui/build/Release/rv_looks.exe Ui/build/rv_looks.exe Ui/build/rv_looks 2>/dev/null | head -n 1); [ -n "$s" ] || { echo "FAILED look: rv_looks was not built"; exit 1; }
 	"$s" "$f/SaveGames" $n | grep FAIL && echo "FAILED look: not every situation could be made"
 	[ -s "$f/SaveGames/list.txt" ] || { echo "FAILED look: no picture has $n in its name"; exit 1; }
-	run 3000 $d/Binaries/Win64/Riverfold.exe -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvChecks=scenes -RvTest=look "$@"
+	run 3000 $d/Binaries/Win64/Riverfold.exe -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=scenes -RvTest=look "$@" # Without the old tools, which only tests still have.
 	cat "$f/look.txt"; cp "$f"/look-*.png "$o/" 2>/dev/null
 	# What did not come stands in the list, so that nobody judges an empty picture.
 	while IFS= read -r l; do x=${l%%:*}; w=$(sed -n "s/^FAILED scenes: $x: //p" "$f/look.txt" 2>/dev/null | paste -sd ';'); [ -e "$o/look-$x.png" ] || w="there is no picture"

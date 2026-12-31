@@ -1,6 +1,7 @@
 // Riverfold: rules for signals, depots, level crossings and bridges.
 #include "rvart/leaf.h"
 #include "rvart/line.h"
+#include "rvart/harbour.h"
 #include "rvart/train.h"
 #include "rvart/way.h"
 #include "rvart/adobe.h"
@@ -392,6 +393,7 @@ Frame GateOf(const CrossingArt &c, double way, double k)
 	Frame f = Upright(c.road(way * x)).Moved({0, k * GATE_SIDE, 0});
 	return k > 0 ? f.Turned(Pi) : f;
 }
+bool HasGates(const CrossingArt &c) { return c.year < CROSSING_ARMS && c.way == Way::Rails && !c.toy; }
 
 } // namespace
 
@@ -416,6 +418,7 @@ std::vector<Placement> BuildCrossing(const CrossingArt &c)
 			Add(out, piece::CROSS_PLANKS, f, PLAIN, {2 * half / count, 1, 1});
 		}
 	}
+	if (HasGates(c)) return out;
 	for (double way : {1.0, -1.0}) for (double k : {1.0, -1.0}) {
 		const Frame f = GateOf(c, way, k);
 		Add(out, piece::GATE_POST, f);
@@ -431,9 +434,15 @@ std::vector<Placement> BuildCrossing(const CrossingArt &c)
 void PoseCrossing(const CrossingArt &c, double closed, double time, std::vector<Placement> &out)
 {
 	const double shut = std::clamp(closed, 0.0, 1.0);
+	if (HasGates(c)) {
+		/* They turn away from the track, and then stand beside the road. */
+		const double open = 1 - shut * shut * (3 - 2 * shut);
+		for (double way : {1.0, -1.0}) for (double k : {1.0, -1.0}) Add(out, piece::GATE_WING, GateOf(c, way, k).Turned(way * k * open * Pi / 2));
+		return;
+	}
 	for (double way : {1.0, -1.0}) for (double k : {1.0, -1.0}) {
 		const Frame f = GateOf(c, way, k);
-		Add(out, piece::GATE_ARM, f.Moved({0, 0, 1.12}).Rolled((1 - shut) * Pi * .47));
+		Add(out, c.toy ? piece::GATE_CANE : piece::GATE_ARM, f.Moved({0, 0, 1.12}).Rolled((1 - shut) * Pi * .47));
 	}
 	const bool on = closed > .01, first = std::fmod(time, 1.0) < .5;
 	for (double way : {1.0, -1.0}) {
@@ -963,8 +972,15 @@ void DressStone(std::vector<Placement> &all, Clime clime, bool dry)
 	if (clime == Clime::Mild) return;
 	constexpr uint32_t BLOCKS[] = {0xF28FB0, 0x7FCBE0, 0xF6D35A, 0x9ADB8C, 0xC3A6E8};
 	const V3 stone = Rgb(0xBCAF9B); // Rubble, which the colour multiplies.
+	constexpr int OFFICE = piece::PORT_OFFICE_LOG;
 	int block = 0;
 	for (Placement &p : all) {
+		if (p.piece == piece::LOCK_HOUSE) { p.piece = OFFICE + PortLook(clime, dry); p.frame = p.frame.Moved({-.4, 0, 0}); p.scale = .74; continue; } // The keeper lives as the people of the harbour work.
+		if (p.piece == piece::CANAL_EDGE || p.piece == piece::CANAL_EDGE_OLD || p.piece == piece::CANAL_STEPS || (p.piece >= piece::LOCK_WALL && p.piece <= piece::LOCK_FLOOR && p.piece != piece::LOCK_LADDER) || p.piece == piece::AQUEDUCT_STONE || p.piece == piece::AQUEDUCT_ARCH || p.piece == piece::AQUEDUCT_PIER || p.piece == piece::AQUEDUCT_PIER_CAP || p.piece == piece::AQUEDUCT_END) {
+			const V3 c = clime == Clime::Toy ? Rgb(BLOCKS[block++ % 5]) : clime == Clime::Cold ? V3{.62, .68, .76} : dry ? V3{1.02, .74, .48} : V3{.66, .72, .54};
+			p.tint = {p.tint.x * c.x, p.tint.y * c.y, p.tint.z * c.z}; continue;
+		}
+		if (clime == Clime::Toy && p.piece >= piece::AQUEDUCT_IRON && p.piece <= piece::AQUEDUCT_SHAFT_HEAD) { p.tint = Rgb(BLOCKS[p.piece <= piece::AQUEDUCT_FLOOR ? 1 : 2]); continue; } // Its iron, steel and concrete are painted: a blue trough on yellow legs.
 		const bool wall = p.piece == piece::ARCH || p.piece == piece::ARCH_VAULT || p.piece == piece::PIER || p.piece == piece::PIER_CAP || p.piece == piece::PARAPET;
 		if (!wall && p.piece != piece::MOUTH_TRACK && p.piece != piece::MOUTH_ROAD && p.piece != piece::MOUTH_DOUBLE) continue;
 		if (clime == Clime::Toy) { const V3 c = Rgb(BLOCKS[block++ % 5]); p.tint = {c.x / stone.x, c.y / stone.y, c.z / stone.z}; }

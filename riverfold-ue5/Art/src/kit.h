@@ -91,6 +91,8 @@ void MakeCityPart(Shape &s, int index);  ///< Their towers, columns, signs and t
 
 void MakeCanal(Shape &s, int index); ///< Canals, locks and aqueducts.
 void MakeHarbour(Shape &s, int index);
+void MakeToyStation(Shape &s, int index); ///< Stations of the toy world.
+void MakeStreetWorld(Shape &s, int index); ///< Shelters, lamps and gates of other worlds and times.
 void MakePortWorld(Shape &s, int index); ///< Harbours and airports of the other worlds.
 void MakeShip(Shape &s, int index);
 void MakePlane(Shape &s, int index); ///< Aircraft.

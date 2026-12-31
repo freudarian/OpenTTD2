@@ -190,6 +190,7 @@ bool RvFarOn() { return FarTowns() || FarWorks(); }
 bool RvFar(int32 Piece) { return RvFarOn() && Piece < art::piece::COUNT && art::HasFar(Piece) && (art::InTown(Piece) ? FarTowns() : FarWorks()); }
 
 bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
+bool RvStreetWorlds() { static const bool bOn = RvVaried() && RvHas(TEXT("StreetWorlds")); return bOn; }
 bool RvDepotLooks() { static const bool bOn = RvVaried() && RvHas(TEXT("DepotLooks")); return bOn; }
 art::Clime RvClimeOf(const MapPlan* Map) { return Map ? art::Clime(FMath::Clamp(int32(Map->Choices().climate), 0, 3)) : art::Clime::Mild; }
 void RvDiffer(const TArray<FTransform>& Old, const float* OldTint, const TArray<FTransform>& New, const float* NewTint, TArray<int32>& Gone, TArray<int32>& Came)
@@ -306,6 +307,14 @@ struct FBuilder
 
 	void Add(const art::Placement& P)
 	{
+		if (P.piece == art::piece::STREET_LAMP && Clime == art::Clime::Toy && RvStreetWorlds())
+		{
+			/* Squares, parks, yards and industries choose their lamps without knowing the world. Its light hangs beside the stick, so it moves to the middle. */
+			art::Placement Q = P;
+			Q.piece = art::piece::LAMP_TOY; Q.frame = P.frame.Moved({0.31 * P.scale, 0, 0});
+			Add(Q);
+			return;
+		}
 		if (RvFar(P.piece)) Town.push_back(P);
 		const uint8 Thing = Is == uint8(rvui::Thing::Houses) && IsTree(P.piece) ? uint8(rvui::Thing::Trees) : Is; // Trees in gardens are trees.
 		Out.Things[P.piece] |= 1 << Thing;
@@ -549,8 +558,15 @@ const art::YardArt& FBuilder::YardFor(const Building& B)
 	return Grounds.Add(B.id, Yard);
 }
 
-void FBuilder::AddBuilding(const Building& B, int32 Day)
+void FBuilder::AddBuilding(const Building& Given, int32 Day)
 {
+	/* A square or a park is a neighbour without walls: windows look out on it, and are not walled up. */
+	Building B = Given;
+	if (Homes) for (const int32 Side : {1, 2}) if (B.touches & Side)
+	{
+		const BuildingPtr H = Homes->At(B.p.XY() + B.Front().Left() * ((B.width / 2 + 3) * (Side == 2 ? 1 : -1)), 1);
+		if (H && H->id != B.id && (H->kind == BuildingKind::Square || H->kind == BuildingKind::Park)) B.touches = uint8(B.touches & ~Side);
+	}
 	if (B.great != GreatStep::None) return; // A thing of RvNear.
 	const BuildStep Step = StepOf(B, Day);
 	/* What rises and the scaffold around it are things of RvNear. Here comes only the building itself, as soon as its walls are up. */
@@ -989,6 +1005,7 @@ void FBuilder::AddShipyard(const Shipyard& Y)
 	Art.company = CompanyColour;
 	Art.seed = Y.id;
 	Art.life = RvPortLife();
+	if (RvPortWorlds()) { Art.clime = Clime; Art.dry = RvDryAt(Land, Y.p); }
 	const art::WorksLook Look = art::BuildShipyard(Art, FrameAt({Y.p.x, Y.p.y, Y.z}, Y.out));
 	AddStill(Look);
 	AddHands(Look, 0, 0);
@@ -1026,7 +1043,9 @@ void FBuilder::AddCanal(uint32 Id, const FRvMoment& Now)
 			Art.seed = uint64(int64(First.x * 7)) * 2654435761u ^ uint64(int64(First.y * 7));
 			Art.busy = 0.3;
 			Art.ground = [&Land = Land](double X, double Y) { return Land.Height(X, Y); };
-			AddStill(art::BuildCanal(Art));
+			auto Look = art::BuildCanal(Art);
+			InStone(Look.still, First);
+			AddStill(Look);
 		}
 		From = -1;
 	};
@@ -1059,7 +1078,9 @@ void FBuilder::AddCanal(uint32 Id, const FRvMoment& Now)
 		Art.to = FMath::Min(Long, (Last + 1.0) * E->Spacing());
 		Art.ground = [&Land = Land](double X, double Y) { return Land.Height(X, Y); };
 		Art.free = [this, E](double S) { return IsFreeBelow(Net, *E, S); };
-		AddStill(art::BuildAqueduct(Art));
+		art::BridgeLook Look = art::BuildAqueduct(Art);
+		InStone(Look.still, E->path.At((Art.from + Art.to) / 2));
+		AddStill(Look);
 		i = Last;
 	}
 	for (const Lock& L : E->locks)
@@ -1069,7 +1090,9 @@ void FBuilder::AddCanal(uint32 Id, const FRvMoment& Now)
 		Art.before = L.a; Art.after = L.b;
 		Art.seed = L.id;
 		/* The gates move, so they are drawn with the ships. */
-		AddStill(art::BuildLock(Art));
+		auto Look = art::BuildLock(Art);
+		InStone(Look.still, E->path.At(L.s));
+		AddStill(Look);
 	}
 }
 
@@ -1144,6 +1167,7 @@ void FBuilder::AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh)
 	if (!Now.Lanes || !StopArtOf(Net, *Now.Lanes, B, Now.Date.year, Art)) return;
 	PaintOf(B.station, Now);
 	Art.company = Paint;
+	if (RvStreetWorlds()) { const art::V3 Q = Art.along(0).o; Art.clime = Clime; Art.dry = RvDryAt(Land, {Q.x, Q.y}); RvLoadOf(Now, B.station, Art.goods, Art.load); } else Art.year = FMath::Min(Art.year, 2000);
 	AddStill(art::BuildStop(Art));
 	AddShape(Mesh, art::PaintStop(Art), Out.Origin);
 }
@@ -1169,6 +1193,7 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 		Lay.lane = FMath::Abs(Now.Lanes->OffsetOf(Lane(In, 0)));
 		Lay.forward = Stop.forward;
 		Lay.year = Now.Date.year;
+		if (RvStreetWorlds()) { const art::V3 Q = Lay.along(0).o; Lay.clime = Clime; Lay.dry = RvDryAt(Land, {Q.x, Q.y}); RvLoadOf(Now, S.station, Lay.goods, Lay.load); } else Lay.year = FMath::Min(Lay.year, 2000);
 		Lay.company = Paint;
 		Lay.seed = S.id;
 		AddStill(art::BuildLay(Lay));
@@ -1187,6 +1212,7 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	/* The models turn their axes around with traffic on the left, so z stays up. */
 	Art.road = [E, At, Turn, Z = S.z](double Y) { return E->Z(FMath::Clamp(At + Turn * Y, 0.0, E->Length())) - Z; };
 	Art.year = Now.Date.year;
+	if (RvStreetWorlds()) { Art.clime = Clime; Art.dry = RvDryAt(Land, P); RvLoadOf(Now, S.station, Art.goods, Art.load); }
 	Art.company = Paint;
 	Art.seed = S.id;
 	static const bool bHalls = RvHas(TEXT("Halls"));
@@ -1530,7 +1556,7 @@ void FBuilder::AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& M
 
 } // namespace
 
-/** The walls of a bridge or tunnel in the stone of their world. */
+/** The walls of a bridge, a tunnel, a canal or a lock in the stone of their world. */
 void FBuilder::InStone(std::vector<art::Placement>& All, Vec2 P) const
 {
 	static const bool bOn = RvHas(TEXT("StoneWorlds"));

@@ -1,11 +1,13 @@
 // Riverfold: rules for signs, tolls, roundabouts, second entrances and halls over yards.
 #include "rvart/place.h"
+#include "rvart/harbour.h"
 #include "rvart/life.h"
 #include "rvart/puff.h"
 #include "rvart/road.h"
 #include "rvart/roadside.h"
 #include "rvart/safe.h"
 #include <algorithm>
+#include <cstdlib>
 #include <set>
 
 namespace rv::art {
@@ -96,7 +98,7 @@ double RingHeight(const RingArt &a, double x, double y)
 Shape PaveRingIsland(const RingArt &a)
 {
 	Shape s;
-	const Paint stone = Made(Surface::Stone, 0xE9DCC3, .88), setts = Made(Surface::Stone, 0xA89C8C, .92), grass = Made(Surface::Plain, 0x9DBB5E, .95);
+	const Paint stone = Made(Surface::Stone, 0xE9DCC3, .88), setts = Made(Surface::Stone, 0xA89C8C, .92), grass{LawnColour(a.clime, a.dry), .95, Surface::Plain};
 	const int n = std::clamp(static_cast<int>(a.inner * 5), 48, 160);
 	const double lawn = a.inner - APRON - RIM;
 	auto base = [&](double x, double y) { return a.ground ? a.ground(x, y) : 0; };
@@ -112,7 +114,7 @@ Shape PaveRingIsland(const RingArt &a)
 	auto smooth = [&](double r, int i) { if (r < .01) return a.frame.z; const V3 out = top(std::min(r + .1, lawn - .001), i) - top(std::max(r - .1, .001), i), side = top(r, i + 1) - top(r, i - 1); return Norm(Cross(out, side)); };
 	for (int k = 0; k < rings; k++) {
 		const double r0 = (lawn - .001) * k / rings, r1 = (lawn - .001) * (k + 1) / rings;
-		const Paint p = grass.Times(k % 2 ? 1.0 : .90);
+		const Paint p = k % 2 == 0 && a.clime == Clime::Toy ? Made(Surface::Plain, 0xFFF6E4, .9) : grass.Times(k % 2 ? 1.0 : .90);
 		for (int i = 0; i < n; i++) {
 			if (k == 0) s.Tri(top(0, 0), top(r1, i), top(r1, i + 1), smooth(0, i), smooth(r1, i), smooth(r1, i + 1), p);
 			else s.Quad({top(r0, i), top(r1, i), top(r1, i + 1), top(r0, i + 1)}, {smooth(r0, i), smooth(r1, i), smooth(r1, i + 1), smooth(r0, i + 1)}, p);
@@ -128,7 +130,9 @@ TownLook BuildRingIsland(const RingArt &a)
 	const double lawn = a.inner - APRON - RIM;
 	auto at = [&](double x, double y, double yaw) { return a.frame.Moved({x, y, RingHeight(a, x, y) - .02}).Turned(yaw); };
 	auto put = [&](int piece, double radius, double way, double yaw, V3 tint = PLAIN, double scale = 1) { Add(out.still, piece, at(radius * std::cos(way), radius * std::sin(way), yaw), tint, {1, 1, 1}, scale); };
-	const int petals[] = {piece::FLOWERS, piece::FLOWERS, piece::BUSH};
+	const int world = PortLook(a.clime, a.dry) + 1;
+	constexpr int GREEN[5][3] = {{piece::FLOWERS, piece::FLOWERS, piece::BUSH}, {piece::FLOWERS, piece::FERN, piece::BUSH}, {piece::DUNE_GRASS, piece::DUNE_GRASS, piece::CLAY_JARS}, {piece::FERN, piece::FLOWERS, piece::FERN}, {piece::FLOWERS, piece::FLOWERS, piece::BUSH}};
+	const int (&petals)[3] = GREEN[world];
 	auto bed = [&](double radius, double gap, double size) { const int n = std::max(6, static_cast<int>(2 * Pi * radius / gap)); for (int i = 0; i < n; i++) { const double turn = r.In(0, 2 * Pi), grow = r.In(.85, 1.15) * size; const int what = r.Below(3); put(petals[what], radius, 2 * Pi * i / n, turn, PLAIN, grow); } };
 
 	/* Boards with arrows, opposite each road that comes in, and lamps between them. */
@@ -148,18 +152,17 @@ TownLook BuildRingIsland(const RingArt &a)
 	if (lawn > 6) bed(busy + 1.35, 1.0, .75);
 	/* Trees. They stand back from the road, so that people see who comes. */
 	if (lawn > 9) {
-		const int kinds[] = {piece::OAK, piece::BIRCH, piece::APPLE};
-		const int kind = kinds[r.Below(3)], n = std::max(3, static_cast<int>(lawn / 4));
+		const int kind = RoadTree(a.clime, a.dry, r.Below(3)), n = std::max(3, static_cast<int>(lawn / 4));
 		const double begin = r.In(0, 2 * Pi), radius = std::max(busy + 4, lawn * .60);
 		for (int i = 0; i < n; i++) { double way = begin + 2 * Pi * i / n; for (int k = 0; k < 20 && !clear(way); k++) way += .1; const double yaw = r.In(0, 2 * Pi), size = r.In(.55, .75) * (lawn > 20 ? 1.2 : 1); put(kind, radius, way, yaw, PLAIN, size); }
-		if (lawn > 16) for (int i = 0; i < n * 2; i++) { const double way = r.In(0, 2 * Pi), q = r.In(lawn * .70, lawn * .82), yaw = r.In(0, 2 * Pi); const int rock = r.Below(4); if (clear(way)) put(rock == 0 ? piece::BOULDER : rock == 1 ? piece::MEADOW : piece::BUSH, q, way, yaw, PLAIN, .8); }
+		if (lawn > 16) for (int i = 0; i < n * 2; i++) { const double way = r.In(0, 2 * Pi), q = r.In(lawn * .70, lawn * .82), yaw = r.In(0, 2 * Pi); const int rock = r.Below(4); if (clear(way)) put(rock == 0 ? piece::BOULDER : rock == 1 && world != 2 ? piece::MEADOW : petals[2], q, way, yaw, PLAIN, .8); }
 	}
 	const int lamps = lawn > 14 ? 4 : lawn > 9 ? 3 : 0;
 	for (int i = 0; i < lamps; i++) {
 		double way = turn + Pi / 4 + 2 * Pi * i / lamps;
 		for (int k = 0; k < 20 && !clear(way); k++) way += .1;
 		const double q = lawn - 1.2;
-		put(piece::STREET_LAMP, q, way, way);
+		put(a.clime == Clime::Toy ? piece::LAMP_TOY : piece::STREET_LAMP, q, way, way + (a.clime == Clime::Toy ? Pi : 0));
 		out.marks.push_back({Mark::Kind::Lamp, at(q * std::cos(way), q * std::sin(way), way).At({0, 0, 3.4}), 11});
 	}
 	return out;
@@ -313,7 +316,7 @@ std::vector<Placement> SamplePlace(int which, Shape &body)
 	auto drive = [&](Road road, V3 company, V3 front, V3 way) { RoadArt v; v.road = road; v.company = company; std::vector<V3> holds; for (double h : HoldsOf(road)) holds.push_back(front - way * h); PoseRoad(v, holds, 0, out); };
 	flat(-90, 90, -90, 90, -.03, grass);
 	if (which <= 2) {
-		RingArt a; a.left_hand = which == 2; a.seed = which == 0 ? 3 : which == 1 ? 5 : 4; a.accent = green;
+		RingArt a; a.left_hand = which == 2; a.seed = which == 0 ? 3 : which == 1 ? 5 : 4; a.accent = green; if (const char *clime = std::getenv("CLIME")) { a.clime = static_cast<Clime>(std::atoi(clime)); a.dry = std::getenv("WET") == nullptr; }
 		const double radius = which == 0 ? 16 : which == 1 ? 28 : 20, half = 4;
 		a.inner = radius - half; a.arms = {0, Pi / 2, Pi, 1.5 * Pi};
 		if (which == 2) a.arms = {.3, 2.4, 4.4};

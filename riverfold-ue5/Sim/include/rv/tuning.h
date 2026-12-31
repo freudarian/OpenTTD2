@@ -103,6 +103,7 @@ constexpr double STATION_CUT = 7;         ///< Metres of earth above or below, a
 constexpr double PLATFORM_RADIUS = 300;   ///< See Art/STATIONS.md.
 constexpr double PLATFORM_LEAST = 20, PLATFORM_MOST = 450; ///< One wagon, up to a train of 22 wagons.
 constexpr double STOP_LENGTH = 14, STOP_SLOPE = 0.045; ///< Room for one long bus.
+constexpr double STOP_RAILS = 20;         ///< Metres between a stop and the middle of a track over the road: the tail of the longest tram that stands there is clear of the rails.
 constexpr double JOIN_NEAR = 70;          ///< Metres to a station that takes a new part by itself: across a square.
 constexpr double STATION_NEAR = 120;     ///< So far from its nearest part the place of a station may lie. Trips are paid from there.
 constexpr double STATION_SPREAD = 900;    ///< Largest distance between two parts: two long platforms in a row.
@@ -375,7 +376,7 @@ constexpr double OVER_HILLS = 140;        ///< At least so much above the highes
 constexpr double STEEP_UP = 0.16, STEEP_DOWN = 0.14, STEEP_LAST = 0.3; ///< Climbing, coming down, and at most in the approach.
 constexpr double GLIDE = 0.1;             ///< The way down to the runway: 6 degrees, steeper than real so that the approach stays on small maps.
 constexpr double FLARE = 150;             ///< Metres over which it becomes level above the runway.
-constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight line before the runway. Longer when it has to come down from high.
+constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight line before the runway for the heaviest, see FinalOf. Longer when it has to come down from high.
 constexpr double FAR_OUT = 1900;          ///< So far before a landing it still gives way to others.
 constexpr double POINT_APART = 100;      ///< Metres between two points of a company for orders.
 constexpr int POINTS_MOST = 500;          ///< So many for a company.

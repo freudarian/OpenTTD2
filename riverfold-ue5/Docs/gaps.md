@@ -21,9 +21,17 @@ Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. 
 | The toy world had no vehicles of its own | 33 of them, `Art/src/toy_vehicles.cpp`, in the order of the rules: Docs/look.md, "Vehicles of the toy world" | none | lamps, smoke, the key of the Tick-Tock |
 | Harbours and airports had nobody at work and bare walls | Docs/look.md, "Harbours and airports from close by" | `-RvNoPortLife` | a harbour and an airport by day with something waiting |
 | Harbours and airports looked the same in all worlds | Docs/look.md, "Harbours and airports of each world" | `-RvNoPortWorlds` | a harbour and a town airport in each of the four other worlds, by day and night |
+| Every car after 2006 was the same one, and the toy world drove ordinary cars | four more kinds (2003, 2011, 2013, 2034) and three toys: Docs/look.md, "Along the streets of each world" | `-RvNoStreetWorlds` | a busy street in 2020; a street of the toy world |
+| Stops, bus and truck yards, roundabouts and level crossings were the same in all worlds and years, and the toy world borrowed our street lamp | the same part of Docs/look.md | `-RvNoStreetWorlds` | a stop and a yard in each world; a crossing in 1910, open and shut |
+| Truck stops had one shed with parcels for every cargo; traffic lights, headquarters, locks and canals were the same everywhere, and so were two stations of the toy world | Docs/look.md, "Stations, truck stops and headquarters of each world" | `-RvNoStreetWorlds`; locks and canals `-RvNoStoneWorlds`; stations `-RvNoVaried` | a truck stop at a coal mine; a headquarters and a lock in each world |
 
 ## Not done
 
+Looked for again on 2026-12-31, in the descriptions 01 to 19, the pictures of version 37 and samples of the models. Most often met first.
+
 | Gap | Why it waits |
 |---|---|
+| No traffic of horses before 1905 | needs the rules: towns have no private traffic before `CARS_FROM` |
+| Footbridges, waypoints and statues are the same in all years and worlds; the sheds of truck stops differ by cargo, but not by world | plain, but small |
+| Hedges, bay roofs and kiosks of yards are the same in all worlds | seen beside the new houses |
 | People on oil rigs | small, seen by few |

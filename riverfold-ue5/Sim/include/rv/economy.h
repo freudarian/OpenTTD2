@@ -282,6 +282,8 @@ public:
 		a.Since(2, s.book_shift);
 	}
 
+	int Target() const; ///< So many industries belong in this world.
+
 private:
 	SitesPtr sites = std::make_shared<const std::vector<SitePtr>>();
 	uint32_t next_industry = 1, next_subsidy = 1, next_news = 1;
@@ -309,7 +311,6 @@ private:
 	bool Chance(uint32_t one_in) { return this->random.Below(one_in) == 0; }
 	void TellServed(const Industry &i, NewsKind kind, const std::string &text);
 	void RebuildSites();
-	int Target() const;
 	Works NextKind(const std::vector<bool> &skip); ///< Works::COUNT when there is none.
 	bool Healthy() const;
 	uint32_t OpenNear(Works kind, Vec2 p, Outside &outside, int days);
