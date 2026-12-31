@@ -520,6 +520,7 @@ private:
 	/** A panel. Pixels. Skin: a number of rv::art::Skin. */
 	void PaperBox(float X, float Y, float W, float H, int32 Skin = 0, bool bBad = false);
 	void ClayButton(const FBox2D& Box, bool bOn, bool bCan, bool bOver, FLinearColor& Ink);
+	bool MouseAt(float& X, float& Y); ///< The mouse on the screen, or the place on the land where a check points: ARvPlayer::HeldAt.
 	void DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy); ///< Beside the mouse, and always on the screen.
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawSeen(const ARvPlayer& P, float S);          ///< The preview of a tool of the library Ui.
