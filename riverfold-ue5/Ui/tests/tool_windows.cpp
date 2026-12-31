@@ -333,6 +333,22 @@ static void TestSteps()
 	const int first = sent;
 	sent += !move(h, a + Vec2{40, 0}, true).act.commands.empty();
 	Check(first == 1 && sent == 2, "trees are planted once at each place", sent);
+	/* A place that an airport cannot have: when the mouse rests, the nearest one that works is shown, and there it works. */
+	Ask field = With(who, Window::PlaceAirport).With(0, 2);
+	h = Take(*w, field);
+	Vec2 mouse{0, 0};
+	for (const auto &[id, t] : w->Cities()->list) if (mouse = t.Centre(); id) break;
+	auto nearest = [](const Preview &p) { for (const Row &x : p.facts) if (x.cells[0].text == "Nearest place") return x.cells[1].text; return std::string(); };
+	move(h, mouse, false); move(h, mouse, false);
+	Check(!See(*w, h).ok && nearest(See(*w, h)).empty(), "no search while the mouse moves");
+	for (int i = 0; i < 12; i++) move(h, mouse, false);
+	const Preview hint = See(*w, h);
+	Check(nearest(hint).find(" to the ") != std::string::npos && !hint.ok, "the nearest place for an airport: " + nearest(hint));
+	const Mark there = hint.marks.empty() ? Mark() : hint.marks.back();
+	Check(there.shape == Mark::Shape::Spot && there.tone == Tone::Good, "with a mark");
+	bool fits = false;
+	for (int turn = 0; turn < 24 && !there.points.empty() && !fits; turn++) { h.ask = field.With(1, turn + 1); h.rests = 0; h.at = there.points[0].XY(); fits = See(*w, h).ok; }
+	Check(fits, "it can be built there");
 	/* A guest cannot change the side of the road. */
 	Ask guest = With(who, Window::Crossing);
 	guest.host = false;

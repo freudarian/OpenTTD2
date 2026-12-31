@@ -998,17 +998,11 @@ bool World::FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t s
 		const bool turned = place / ANGLES % 2;
 		const Vec2 u{Cos(a), Sin(a)}, p = t.Centre() + u * (t.Radius() * FAR[place / (ANGLES * 2)] + (turned ? f.length / 2 : off) + 60);
 		if (std::max(std::abs(p.x) - most.x, std::abs(p.y) - most.y) > -f.length / 2 - 60) continue;
-		/* Only where the ground is nearly level and dry. */
-		const Vec2 along = turned ? u : u.Left(), side_way = along.Left();
-		double low = 1e9, high = -1e9;
-		bool dry = true;
-		for (int i = -2; i <= 2 && dry; i++) for (double side : {-off, 0.0, off}) {
-			const Vec2 q = p + along * (f.length / 2 * i / 2.0) + side_way * side;
-			const double z = this->land.Height(q.x, q.y);
-			low = std::min(low, z); high = std::max(high, z);
-			dry &= this->land.Water(q.x, q.y, z) == Terrain::NO_WATER;
-		}
-		if (!dry || high - low > 30) continue;
+		/* Only where the ground is nearly level and dry, and where it is not too loud. */
+		const Vec2 along = turned ? u : u.Left();
+		Airport field;
+		field.size = uint8_t(size);
+		if (!MayLie(this->Here(), *this->stations->Plan(), {p, along, field})) continue;
 		double homes = 0;
 		const double reach = f.reach * 0.9;
 		for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{reach, reach}, p + Vec2{reach, reach})) if (b->Distance(p) < reach) homes += b->Homes();

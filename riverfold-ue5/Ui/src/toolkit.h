@@ -69,6 +69,7 @@ Preview DemolishWork(const Ground &g, const rv::Terrain &land, const Hand &hand)
 Preview TakeAway(const Ground &g, const rv::Terrain &land, const Hand &hand); ///< The same, but only for what this tool builds: when the switch "Take away" of its bar is on (Ask::kind is 1).
 /** The way of the nearest road or track, or nothing: what is placed lies along it by itself. */
 std::optional<Vec2> WayNear(const rv::Network &net, Vec2 p, double reach = 120);
+constexpr double SEARCH_AFTER = 0.4;      ///< Seconds that the mouse rests before a tool looks for a better place, because that takes some tenths of a second.
 constexpr double STEP = rv::PI / 12;       ///< What is placed turns by 15 degrees.
 inline Vec2 WayOf(int turn) { return {rv::Cos(turn * STEP), rv::Sin(turn * STEP)}; }
 int TurnOf(Vec2 way);                      ///< The nearest of the 24.
