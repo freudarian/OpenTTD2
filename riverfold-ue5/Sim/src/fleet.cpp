@@ -67,6 +67,14 @@ Swap *Dispatch::RuleFor(const Unit &t, uint16_t model, bool old)
 	Swap *rule = const_cast<Swap *>(this->RuleOf(t.company, t.group, model));
 	return rule && (old || !rule->old) ? rule : nullptr;
 }
+bool Dispatch::Renews(const Unit &t, uint16_t model, int32_t built, int32_t life, const Economy &e) const
+{
+	const Habits &habit = this->HabitsOf(t.company);
+	const bool old = habit.Old(e.clock.day - built, life);
+	const Swap *rule = this->RuleOf(t.company, t.group, model);
+	if (rule && rule->old && !old) rule = nullptr;
+	return (rule || (habit.renew && old)) && this->Sells(t.company, rule ? rule->to : model, e.Today().year);
+}
 int32_t Dispatch::ColourOf(const Unit &t) const
 {
 	auto g = this->groups.find(t.group);

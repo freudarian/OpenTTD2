@@ -3864,6 +3864,12 @@ en need a longer runway.
 # to
 en Choose a larger airport or a smaller aircraft. Landing here is dangerous.
 # to
+en finds no depot near its line.
+# to
+en find no depot near their lines.
+# to
+en So nothing is repaired or renewed. Put a depot where they come past, or give them an order for one.
+# to
 
 # Sim plane_models
 en Dandelion
@@ -4145,6 +4151,10 @@ en Waiting for a free path.
 en Too heavy for this hill: {1} tonnes, {2} km/h.
 # to
 en Past a red signal, slowly, {1} km/h.
+# to
+en The queue begins behind {1}.
+# to
+en {1} is still {2} km away. Another signal closer to the junction lets others go first.
 # to
 
 # Sim ring

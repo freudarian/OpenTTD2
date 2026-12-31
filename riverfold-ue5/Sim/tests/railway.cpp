@@ -375,6 +375,28 @@ static void TestSignals()
 		bool fine = t.Run(6000, [&] { alone &= t.T(x).way.empty() || t.T(y).way.empty(); why = t.Status(t.T(x).way.empty() ? x : y); });
 		Check(fine && alone && why.find("held by Train") != std::string::npos, "without signals the second waits in the depot: " + why);
 	}
+	/* Two tracks become one. The first train takes the junction from far away, because no signal stands closer. Two others queue up on the short track. */
+	{
+		Test t;
+		const uint32_t west = t.Track({-3000, 0}, {0, 0}), near_one = t.Track({-1200, 20}, {-300, 20});
+		t.Swerve({-300, 20}, {0, 0});
+		const uint32_t end = t.Platform(t.Track({0, 0}, {600, 0}), 0, 350, 550), a = t.Platform(west, 0, 0, 150), b = t.Platform(near_one, 0, 0, 100);
+		t.Ready();
+		const uint32_t sheds[2] = {t.Shed(-3000, 0), t.Shed(-1200, 20)};
+		t.Signal(west, 160, true); t.Signal(near_one, 450, true); t.Signal(near_one, 850, true);
+		const uint32_t first = t.Buy(sheds[0], "Kestrel", "Coach", 2), second = t.Buy(sheds[1], "Kestrel", "Coach", 2), third = t.Buy(sheds[1], "Kestrel", "Coach", 2);
+		for (uint32_t id : {second, third}) t.Do(RunTrain{id, false});
+		for (uint32_t id : {first, second, third}) t.Do(SetOrders{id, {t.To(end), t.To(id == first ? a : b)}});
+		t.Run(600);
+		for (uint32_t id : {second, third}) { t.Do(RunTrain{id, true}); t.Run(400); }
+		std::string why;
+		for (int i = 0; i < 1500 && why.find("queue") == std::string::npos; i++) { t.Step(); why = t.rail.QueueText(t.T(third)); }
+		const std::string name = t.T(first).name, far = name + " is still ";
+		Check(why.rfind("The queue begins behind " + name + ". " + far, 0) == 0 && why.find("Another signal") != std::string::npos, "the third in a queue knows who is at the front, and that a signal is missing: " + why);
+		why = t.rail.QueueText(t.T(second));
+		Check(why.rfind(far, 0) == 0, "the second too: " + why);
+		Check(t.rail.QueueText(t.T(first)).empty(), "the first one has nothing to say");
+	}
 	/* A loop in the middle, with path signals at both ends. */
 	auto loop = [](Test &t, bool with, std::vector<uint32_t> &ids, uint32_t &a, uint32_t &b) {
 		t.Track({-400, 0}, {-250, 0});
@@ -854,7 +876,15 @@ static void TestYard()
 	t.Run(9000);
 	const RealTrain &r = t.T(x);
 	Check(r.cars[0].model == Test::Model("Juniper") && r.name == "Old Faithful" && r.group == inner && r.list == list, "after one round a new engine, with the same name, orders and group");
-	Check(r.made.length <= before && r.cars.size() == 6, "a longer engine: the last wagon goes, so that it still fits", r.made.length);
+	Check(r.made.length > before && r.cars.size() == 7, "a longer engine: no wagon goes, because the platforms have room", r.made.length);
+	{
+		Line full;
+		const uint32_t train = full.Buy(full.depot, "Kestrel", "Coal wagon", 18); // 199.5 m, for platforms of 200 m.
+		full.Do(SetOrders{train, {full.To(full.a), full.To(full.b)}});
+		Check(full.Do(ReplaceModel{0, 0, Test::Model("Badger")}).ok, "a rule for a train as long as its platforms");
+		for (int i = 0; i < 40000 && full.T(train).cars[0].model != Test::Model("Badger"); i++) full.Step();
+		Check(full.T(train).cars[0].model == Test::Model("Badger") && full.T(train).cars.size() == 18 && full.T(train).made.length <= 200, "the last wagon goes, so that it still fits", full.T(train).made.length);
+	}
 	Check(t.T(other).cars[0].model == 0, "others keep their engine");
 	/* Groups inside groups, and those that stay apart. */
 	const uint32_t third = t.Do(MakeGroup{"Third", 0}).id;
@@ -942,6 +972,22 @@ static void TestYard()
 	Check(o.Do(SetOrders{y, ask}).ok, "best reliability as a question");
 	Facts f = o.rail.FactsOf(1, o.e.clock.day);
 	Check(f.vehicles == 1 && f.property > 0, "the company knows what its trains are worth", double(f.property) / 100);
+
+	/* Without breakdowns nobody needs a service, but something new still comes. */
+	Line n(1000);
+	const uint32_t quiet = n.Buy(n.depot, "Kestrel", "Coach", 2);
+	n.Do(SetOrders{quiet, {n.To(n.a), n.To(n.b)}});
+	int inside = 0;
+	n.Run(500);
+	for (int i = 0; i < 15000; i++) { n.Step(); inside += n.T(quiet).state == TrainState::InDepot; }
+	Check(inside == 0, "without breakdowns it stays out of the depot", inside);
+	Check(n.Do(ReplaceModel{0, Test::Model("Kestrel"), Test::Model("Badger")}).ok, "a rule for it");
+	int until = 0;
+	while (until < 15000 && n.T(quiet).cars[0].model != Test::Model("Badger")) { n.Step(); until++; }
+	Check(until < 15000, "it goes there for its new engine", until);
+	n.Run(1000);
+	for (int i = 0; i < 15000; i++) { n.Step(); inside += n.T(quiet).state == TrainState::InDepot; }
+	Check(inside == 0, "and not again", inside);
 }
 
 /** Everything at random, on a railway with many switches. */

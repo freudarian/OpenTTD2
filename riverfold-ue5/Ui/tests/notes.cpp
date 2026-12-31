@@ -105,6 +105,19 @@ static void TestAdvice(World &w, uint8_t me)
 	auto next = fresh.NextAdvice(5000);
 	while (next && next->kind != AdviceKind::Loss) next = fresh.NextAdvice(6000 + double(int(next->kind)) * 1000);
 	Check(!next, "nothing about what is solved");
+	/* One that never comes past a depot. */
+	const int32_t serviced = c.serviced, today = w.Money()->clock.day;
+	NewsDesk third(me, "Testing", 1);
+	Adviser other;
+	c.serviced = today;
+	other.Look(w, me, third);
+	c.serviced = today - 5000;
+	other.Look(w, me, third);
+	next = third.NextAdvice(1000);
+	Check(next && next->kind == AdviceKind::FarDepot && !Make(w, AdviceAsk(*next, ask)).gone, "one that finds no depot is told: " + (next ? next->text : std::string()));
+	c.serviced = today;
+	Check(!next || Make(w, AdviceAsk(*next, ask)).gone, "until it has been in one");
+	c.serviced = serviced;
 	/* Every kind for every fleet has its words, and strange windows close. */
 	int odd = 0;
 	for (int k = 0; k < 300; k++) {

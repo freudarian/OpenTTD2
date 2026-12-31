@@ -67,13 +67,14 @@ void Dispatch::SyncAll(Scene &scene)
 	for (auto &[id, l] : this->lists) { this->SyncLine(id, scene, &roll); this->TellOrders(l, scene, &roll); }
 }
 
-bool Dispatch::Due(const Unit &t, const Scene &scene) const
+bool Dispatch::Due(const Unit &t, const Economy &economy, int32_t times) const
 {
-	if (scene.economy.settings[Setting::Breakdowns] == 0) return false;
+	/* Without breakdowns a depot is only needed for something new. */
+	if (economy.settings[Setting::Breakdowns] == 0 && !this->Stale(t, economy)) return false;
 	int32_t days = DAYS_SERVICE;
 	if (auto h = this->habits.find(t.company); h != this->habits.end()) days = h->second.service;
 	if (t.service_days) days = t.service_days;
-	return scene.economy.clock.day - t.serviced >= days;
+	return economy.clock.day - t.serviced >= int64_t(days) * times;
 }
 
 bool Dispatch::Decide(const Unit &t, int32_t &order, const Scene &scene, Unit::Trouble &trouble) const
@@ -100,7 +101,7 @@ bool Dispatch::Decide(const Unit &t, int32_t &order, const Scene &scene, Unit::T
 					case Ask::Age: have = age; break;
 					case Ask::YearsLeft: have = std::max(0, this->LifeOf(t) - age); break;
 					case Ask::BestReliability: have = this->BestOf(t, scene.economy.Today().year, scene.economy.clock.day) / 10000; break;
-					case Ask::ServiceDue: yes = this->Due(t, scene) != o.less; break;
+					case Ask::ServiceDue: yes = this->Due(t, scene.economy) != o.less; break;
 					default: yes = true; break;
 				}
 				if (o.ask <= Ask::YearsLeft || o.ask == Ask::BestReliability) yes = o.less ? have < o.value : have >= o.value;
@@ -115,10 +116,10 @@ bool Dispatch::Decide(const Unit &t, int32_t &order, const Scene &scene, Unit::T
 				if (this->MarkOf(o.kind, o.target).there) return true;
 				break;
 			case OrderKind::Depot:
-				if (this->MarkOf(o.kind, o.target).there && !(o.only_due && !this->Due(t, scene))) return true;
+				if (this->MarkOf(o.kind, o.target).there && !(o.only_due && !this->Due(t, scene.economy))) return true;
 				break;
 			default:
-				if (!(o.only_due && !this->Due(t, scene))) return true;
+				if (!(o.only_due && !this->Due(t, scene.economy))) return true;
 				break;
 		}
 		order = on;
