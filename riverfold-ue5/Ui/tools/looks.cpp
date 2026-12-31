@@ -200,6 +200,17 @@ static void Shops()
 	Check(tall >= 12 && t.people >= 4000 && village->people < 1000, "shops: offices in a city, and a village", tall);
 	Shot("look-shops-full", "42-offices", offices, along(offices) + 14, 40, -20, "hour 9", "a street with offices in the morning: many people in suits, and between them others as everywhere");
 	Shot("look-shops-full", "42-village", village->Centre(), along(village->Centre()) + 14, 40, -20, "hour 11", "the same day in a village: coats and colours of the land, nobody in a suit. In summer there are straw hats");
+	/* A small house of 60 years or more, near others that are old: its foot from close by. */
+	const int year = DateOf(w.Money()->clock.day).year;
+	BuildingPtr old;
+	double most = 0;
+	for (auto &[id, one] : w.Cities()->list) for (const BuildingPtr &b : w.Homes()->Near(one.Centre() - Vec2{700, 700}, one.Centre() + Vec2{700, 700})) if ((b->kind == BuildingKind::Cottage || b->kind == BuildingKind::WingHouse || b->kind == BuildingKind::Farmhouse) && !b->empty) {
+		double worn = 0;
+		for (const BuildingPtr &o : w.Homes()->Near(b->p.XY() - Vec2{25, 25}, b->p.XY() + Vec2{25, 25})) worn += std::min((year - o->year) / 70.0, 1.0);
+		if (year - b->year >= 60 && worn > most) { most = worn; old = b; }
+	}
+	Check(old != nullptr, "shops: old houses beside each other", most);
+	if (old) Shot("look-shops-full", "42-worn", old->p.XY() + old->Front() * (old->depth / 2), TurnOf(old->Front() * -1) + 40, 13, -14, "hour 11", "old houses from close by: dust and splashes at the foot of the walls, faded paint, grass along them, here and there a vine. Nothing grows before a door or a window, and it is not too much");
 	Keep("look-shops-full", w);
 }
 
@@ -632,7 +643,7 @@ int main(int count, char **args)
 	/* The words in the names of their pictures, so that only the worlds are made that are needed. */
 	struct { std::vector<const char *> names; std::function<void()> make; } const all[] = {
 		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes", "41-"}, InTown},
-		{{"38-shops-empty", "38-shops-full", "38-shops-window", "42-pigeons", "42-offices", "42-village"}, Shops},
+		{{"38-shops-empty", "38-shops-full", "38-shops-window", "42-pigeons", "42-offices", "42-village", "42-worn"}, Shops},
 		{{"37-works-ways", "38-works-grow", "39-fields"}, AtWork},
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},
 		{{"37-prices", "37-subsidies", "38-profit", "39-first-railway"}, Money},

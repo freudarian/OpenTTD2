@@ -293,7 +293,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 42, so far
 
-Not built in Unreal yet. Join it only after 41. **All assets again** (1443 pieces, `dev.sh assets`), once, when 42 closes. A new file of the game: `RvAnimals.cpp`. The saves stay version 14.
+Not built in Unreal yet. Join it only after 41. **All assets again** (1446 pieces, `dev.sh assets`), once, when 42 closes. A new file of the game: `RvAnimals.cpp`. The saves stay version 14.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -302,6 +302,7 @@ Not built in Unreal yet. Join it only after 41. **All assets again** (1443 piece
 | A player proves who they are with a signature that fits one line only, and "Go on alone" takes the world as it is, also a full one (rules and windows only). A list of players of 41 is not read: the game says so, the world stays fine, and everybody comes in as a new player | [multiplayer.md](multiplayer.md) | as a guest in a full world, after the host has stopped: "Go on alone". The usual loading picture, without a long still picture before it |
 | An advice about trains that hold up others while they wait | [news.md](news.md) | a single track with trains to two places |
 | People in suits near offices, and straw hats, overalls and baskets in villages | [near.md](near.md), "People who fit the place" | `dev.sh look 42-offices` and `look 42-village`; off with -RvNoFolk |
+| Dust and splashes at the foot of walls, faded paint, grass along walls, vines, dusty pavements; more at old houses, nothing in the toy world. The number that says what kind of thing an instance is now also holds this: a material that reads it takes `% 8` | [near.md](near.md), "A lived-in look" | `dev.sh look 42-worn`, and by hand after rain, in snow and in the toy world; off with -RvNoWear, -RvNoStreetWear, -RvNoWallGrass and -RvNoVines. To measure: a street from 10 m with and without -RvNoWear at Low and Medium |
 | Gulls before docks and behind ships, pigeons on squares and chimneys. Deer are not shown, only with -RvDeer | [near.md](near.md), "Birds and deer" | `dev.sh look 42-gulls` and `look 42-pigeons`; off with -RvNoGulls, -RvNoShipGulls and -RvNoPigeons. To measure: with and without -RvAnimals=0 |
 
 ## Version 41
@@ -378,7 +379,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 42` makes the pictures with 42 in their name, `look 41` to `look 37` those of the versions before, `look` all 86, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 42` makes the pictures with 42 in their name, `look 41` to `look 37` those of the versions before, `look` all 87, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.
