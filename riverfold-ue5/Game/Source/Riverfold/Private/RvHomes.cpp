@@ -409,8 +409,8 @@ struct FBuilder
 	art::TownArt ArtOf(const Building& B) const
 	{
 		art::TownArt Art = RvTownArt(Land, Net, B);
-		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
-		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
+		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")), bAerials = RvHas(TEXT("Aerials")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
+		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.now = bAerials ? Year : 0; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
 		if (When && When->Trade) if (const auto T = When->Trade->find(B.town); T != When->Trade->end()) Art.trade = T->second;
 		return Art;
 	}
@@ -963,7 +963,7 @@ void FBuilder::AddGround(const WorksSite& Site, FRvMesh& Mesh)
 /** Lamps, trees and flower boxes along the streets of towns: art::BuildPavement. A street belongs to the square that has its middle. */
 void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 {
-	static const bool bOn = RvHas(TEXT("Kerbsides")), bTrees = RvHas(TEXT("StreetTrees"));
+	static const bool bOn = RvHas(TEXT("Kerbsides")), bTrees = RvHas(TEXT("StreetTrees")), bBaskets = RvHas(TEXT("Baskets"));
 	if (!bOn || !Homes) return;
 	constexpr double ENDS = 10; // Free at a crossing, for its corners and traffic lights.
 	for (const uint32 Id : Net.Near(Square.Min.X, Square.Min.Y, Square.Max.X, Square.Max.Y))
@@ -991,6 +991,7 @@ void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 			Art.year = Year;
 			Art.clime = Clime;
 			Art.folk = FolkAt(Mid);
+			Art.baskets = bBaskets && bRich;
 			Art.along = [E, Side, Off = Spec.half, Up = Spec.kerb, ENDS](double S) {
 				const double Where = FMath::Clamp(Side > 0 ? E->Length() - ENDS - S : ENDS + S, 0.0, E->Length());
 				const Vec2 D = E->path.Direction(Where), Away = D.Left() * Side, Q = E->path.At(Where) + Away * Off;

@@ -377,6 +377,8 @@ std::vector<Placement> BuildPavement(const PavementArt &art)
 	const V3 start = art.along(0).o;
 	Random side(art.seed ^ static_cast<uint64_t>(std::llround(start.x * 8) * 7919 + std::llround(start.y * 8)));
 	const bool office = art.folk == Folk::Office, village = art.folk == Folk::Country;
+	const int lamp = LampOf(art.year, art.clime);
+	const bool baskets = art.baskets && lamp != piece::LAMP_OIL && lamp != piece::LAMP_TOY && street.Chance(village ? .6 : office ? .45 : .3); // Those two have no room for them.
 	const int once = office ? (side.Chance(.25) ? piece::STREET_CLOCK : -1) : village && side.Chance(.08) ? piece::NOTICE_BOARD : -1, where = 3 * (count / 6) + 2;
 	for (int i = 0; i <= count; i++) {
 		const double s = from + i * step;
@@ -395,7 +397,7 @@ std::vector<Placement> BuildPavement(const PavementArt &art)
 			}
 		}
 		/* A lamp every 20 to 25 m, and at least one on a short street. */
-		if (i % 3 == std::min(1, count)) { if (art.lamps) put(LampOf(art.year, art.clime), s, .42, 0, 1); if (r.Chance(.35)) put(piece::LITTER, s + 1.1, .45, 0, 1, bin); continue; }
+		if (i % 3 == std::min(1, count)) { if (art.lamps && put(lamp, s, .42, 0, 1) && baskets && put(piece::FLOWER_BASKETS, s, .42, 0, 1.2)) out.back().frame.o.z += 2.5; if (r.Chance(.35)) put(piece::LITTER, s + 1.1, .45, 0, 1, bin); continue; }
 		if (i % 3 == 2 && r.Chance(.35)) { if (put(piece::PLANTER, s, .48, 0, .8)) continue; }
 		if (!art.trees) continue;
 		if (put(piece::TREE_GRATE, s, .50, 0, .62)) {

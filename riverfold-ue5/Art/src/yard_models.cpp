@@ -607,6 +607,60 @@ void NoticeBoard(Shape &s)
 	for (double k : {-1.0, 1.0}) Tuft(s, {.02, k * .62, -.02}, 9, .22, .03, 1.5, Green, r);
 }
 
+/** Baskets full of flowers on both sides of a post, along the street. */
+void FlowerBaskets(Shape &s)
+{
+	Random r(2333);
+	s.Lathe({0, 0, -.05}, {{.075, 0}, {.085, .02}, {.085, .08}, {.075, .10}}, 14, Iron);
+	constexpr uint32_t PETALS[] = {0xE4572E, 0xF7F2E8, 0xB565C9, 0xF08BAA, 0xF2C230};
+	for (double k : {-1.0, 1.0}) {
+		const V3 bar[] = {{0, k * .06, .0}, {0, k * .25, .05}, {0, k * .44, .04}, {0, k * .50, -.03}}, brace[] = {{0, k * .06, -.16}, {0, k * .16, -.12}, {0, k * .24, .0}, {0, k * .26, .045}};
+		s.Tube(bar, .013, .010, 8, Iron); s.Tube(brace, .009, .009, 7, Iron);
+		const V3 hook{0, k * .44, .035}, low{0, k * .44, -.34};
+		for (int i = 0; i < 3; i++) { const double a = i * 2 * Pi / 3; s.Bar(hook, low + V3{.17 * std::cos(a), .17 * std::sin(a), 0}, .004, .004, 4, Iron, false); }
+		s.Lathe(low + V3{0, 0, -.16}, {{0, 0}, {.09, .015}, {.155, .07}, {.18, .16}, {.165, .16}, {0, .15}}, 18, Pine.Times(.62));
+		for (int i = 0; i < 26; i++) {
+			const double a = i * 2.4, q = .034 * std::sqrt(i + .3);
+			const V3 out{std::cos(a), std::sin(a), 0}, at = low + out * q + V3{0, 0, -.01};
+			const bool edge = i > 13;
+			Tuft(s, at, 7, .15, .04, edge ? .5 : 1.5, i % 3 ? Green : DeepGreen, r);
+			/* Those at the edge hang down. */
+			const Paint petals = Made(Surface::Leaf, PETALS[(i + (k > 0 ? 2 : 0)) % 5], .6);
+			for (int n = 0; n < 3; n++) { const double fall = edge ? r.In(-.20, .10) : r.In(.08, .19); const V3 tip = at + out * (edge ? r.In(.05, .11) : r.In(0, .05)) + V3{r.Around(.03), r.Around(.03), fall}; Leaf(s, tip, Norm(out + V3{0, 0, fall * 3}), {0, 0, 1}, .07, .04, Vary(Green, r, .15)); Bloom(s, tip, Norm(out * (edge ? 1.0 : .4) + V3{0, 0, .7}), r.In(.04, .058), Vary(petals, r, .1)); }
+		}
+	}
+}
+
+/** Bars across on a thin mast of 2.1 m. */
+void RoofAerial(Shape &s)
+{
+	s.Bar({0, 0, -.1}, {0, 0, 2.1}, .028, .024, 8, Zinc);
+	s.Bar({-.45, 0, 1.95}, {.62, 0, 1.95}, .018, .018, 6, Zinc);
+	for (int i = 0; i < 8; i++) { const double x = -.42 + i * .145, half = .36 - i * .024; s.Bar({x, -half, 1.95}, {x, half, 1.95}, .012, .012, 5, Zinc); }
+	for (double z : {1.80, 1.88, 2.02, 2.10}) s.Bar({-.45, -.30, z}, {-.45, .30, z}, .011, .011, 5, Zinc);
+	s.Bar({-.45, 0, 1.78}, {-.45, 0, 2.12}, .015, .015, 5, Zinc);
+	s.Bar({0, 0, 1.45}, {.30, 0, 1.45}, .016, .016, 6, Zinc);
+	for (double x : {.12, .28}) s.Bar({x, -.42, 1.45}, {x, .42, 1.45}, .012, .012, 5, Zinc);
+}
+
+/** A bowl of .66 m that looks up along x, on an arm from the chimney. */
+void RoofDish(Shape &s)
+{
+	const Paint bowl = Made(Surface::Plain, 0xE9E6DE, .6);
+	s.Bar({-.12, 0, -.12}, {.26, 0, -.12}, .02, .02, 8, Zinc); s.Bar({.26, 0, -.14}, {.26, 0, .06}, .02, .02, 8, Zinc);
+	const Placed placed(s, s.at.Moved({.28, 0, .06}).Tipped(-.45));
+	constexpr int N = 24, RINGS = 4;
+	const auto at = [](int ring, int i, double back) { const double q = .33 * ring / RINGS, a = 2 * Pi * i / N; return V3{q * q * .85 - back, q * std::cos(a), q * std::sin(a)}; };
+	for (int ring = 0; ring < RINGS; ring++) for (int i = 0; i < N; i++) {
+		s.Quad(at(ring, i, 0), at(ring + 1, i, 0), at(ring + 1, i + 1, 0), at(ring, i + 1, 0), bowl);
+		s.Quad(at(ring, i + 1, .012), at(ring + 1, i + 1, .012), at(ring + 1, i, .012), at(ring, i, .012), bowl);
+	}
+	for (int i = 0; i < N; i++) s.Quad(at(RINGS, i, 0), at(RINGS, i, .012), at(RINGS, i + 1, .012), at(RINGS, i + 1, 0), bowl);
+	const V3 arm[] = {{.09, 0, -.32}, {.24, 0, -.20}, {.34, 0, -.04}};
+	s.Tube(arm, .010, .010, 7, Zinc);
+	s.Bar({.29, 0, -.01}, {.40, 0, -.03}, .035, .03, 10, White);
+}
+
 } // namespace
 
 void MakeYard(Shape &s, int index)
@@ -656,6 +710,9 @@ void MakeYard(Shape &s, int index)
 		case piece::FLOWER_TUB: FlowerTub(s); break;
 		case piece::MILK_CANS: MilkCans(s); break;
 		case piece::NOTICE_BOARD: NoticeBoard(s); break;
+		case piece::FLOWER_BASKETS: FlowerBaskets(s); break;
+		case piece::ROOF_AERIAL: RoofAerial(s); break;
+		case piece::ROOF_DISH: RoofDish(s); break;
 		default: break;
 	}
 }

@@ -49,7 +49,7 @@ struct PavementArt {
 	SafeFunction<Frame(double s)> along; ///< As Pavement::along in life.h: the edge of the asphalt at the height of the pavement, with x away from the road.
 	double length = 0, width = 2.4;
 	uint64_t seed = 0;                ///< Of the street: both sides get the same trees.
-	bool trees = true, lamps = true;
+	bool trees = true, lamps = true, baskets = true; ///< Baskets with flowers hang on the lamps of some streets, most of all in villages.
 	int year = 1900;
 	Clime clime = Clime::Mild;
 	Folk folk = Folk::City;           ///< Office: planters and a clock. Country: tubs with flowers, milk cans and a notice board.

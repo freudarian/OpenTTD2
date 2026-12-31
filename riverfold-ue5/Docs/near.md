@@ -224,6 +224,21 @@ shortcut: a town that passes 1000 or 4000 people changes its lawns when that squ
 
 Picture: project file riverfold-art/unreal-life/streets-by-place.png.
 
+## Baskets on lamps, aerials on roofs (after version 42)
+
+Three new models, so all assets again: `Flower_Baskets`, `Roof_Aerial`, `Roof_Dish`. Only close by (`DetailOf` 3). Not built in Unreal.
+
+| What | Where | Switch |
+| --- | --- | --- |
+| Two baskets with flowers on a lamp post | six in ten streets of villages, less than half between offices, three in ten elsewhere; not on oil lamps, and not in the toy world, where the lamps have no room | `-RvNoBaskets` |
+| An aerial or a dish on a chimney | homes and shops (`DressChimneys`). Aerials from 1952, most from 1975 to 1995, a third of that in 2020; dishes from 1986. In a town all look the same way. None in the toy world | `-RvNoAerials` |
+
+Covers and drains needed nothing: `M_Road` draws them since version 37.
+
+To check in Unreal: baskets hang on the post and not beside it; aerials don't shimmer at 50 m; no aerial in 1950. A house gets its aerial when its square is made again, not on 1 January.
+
+Picture: project file riverfold-art/unreal-life/baskets-and-aerials.png.
+
 ## Smoke and trails
 
 `Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.

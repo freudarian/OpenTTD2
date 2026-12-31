@@ -2065,6 +2065,16 @@ void South()
 /** Free lawns: every kind comes, stays in its circle and never stands in a tree. */
 static void Greens()
 {
+	/* What stands on chimneys follows the year, and a house keeps its choice. */
+	const auto roofs = [](int now, Clime clime, int wanted) {
+		int many = 0;
+		for (int i = 0; i < 400; i++) { TownArt a; a.kind = Town::Cottage; a.seed = i; a.year = 1900; a.now = now; a.clime = clime; for (const Placement &p : BuildTown(a).still) many += p.piece == wanted; }
+		return many;
+	};
+	CHECK(roofs(0, Clime::Mild, piece::ROOF_AERIAL) == 0 && roofs(1930, Clime::Mild, piece::ROOF_AERIAL) == 0 && roofs(2020, Clime::Toy, piece::ROOF_AERIAL) == 0, "aerials too early or in the toy world");
+	const int few = roofs(1960, Clime::Mild, piece::ROOF_AERIAL), peak = roofs(1985, Clime::Mild, piece::ROOF_AERIAL), later = roofs(2020, Clime::Mild, piece::ROOF_AERIAL);
+	CHECK(few > 0 && peak > few && later > 0 && later < peak, "aerials: %d, %d, %d", few, peak, later);
+	CHECK(roofs(1980, Clime::Mild, piece::ROOF_DISH) == 0 && roofs(2010, Clime::Mild, piece::ROOF_DISH) > 0, "dishes in the wrong years");
 	int kinds[static_cast<int>(Green::End)] = {};
 	size_t most = 0;
 	for (int i = 0; i < 6000; i++) {
