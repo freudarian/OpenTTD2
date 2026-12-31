@@ -291,7 +291,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 41, so far
+## Version 41
 
 Not built in Unreal yet. No assets again. A new file of the game: `RvBoarding.cpp`. The saves stay version 14.
 
