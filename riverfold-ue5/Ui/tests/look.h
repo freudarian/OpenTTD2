@@ -42,7 +42,7 @@ namespace rvui {
 	std::unique_ptr<World> w;
 	const Parallel threads = Threads;
 	/* The tests of a world of all kinds need at least one train. When the rules change, the next seed may be the one that has it. */
-	for (const int seed : nature == 4 ? std::vector<int>{4} : nature ? std::vector<int>{11} : std::vector<int>{3, 14, 13}) {
+	for (const int seed : nature == 4 ? std::vector<int>{4} : nature == 5 ? std::vector<int>{11, 12, 13, 14} : nature ? std::vector<int>{11} : std::vector<int>{3, 14, 13}) {
 		MapChoices c;
 		c.seed = seed; c.width = c.depth = size; c.first_year = 1960; if (nature == 5) c.sea = 45;
 		NewGame g;
@@ -50,6 +50,7 @@ namespace rvui {
 		g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = rivals; g.settings[Setting::RivalMonths] = 1; g.settings[Setting::RivalSkill] = 2; g.settings[Setting::RivalNature] = nature; g.settings[Setting::Unlimited] = 1;
 		w = std::make_unique<World>(g, Threads);
 		for (int i = 0; i < World::MONTH * 12 * years; i++) { w->Step(&threads); w->changed.clear(); }
+		if (nature == 5 && w->Fleet()->ships.empty()) continue;
 		if (nature || years < 3 || !w->Rail()->trains.empty()) break;
 	}
 	if (file) { // Other tests may read it at this moment, so it gets its name when it is complete.

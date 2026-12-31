@@ -2,6 +2,8 @@
 // town_test PART runs one part. The parts are in main().
 #include "common.h"
 #include "rv/save.h"
+#include "rv/scenic.h"
+#include "rv/woods.h"
 
 static bool SoundTowns(const World &w, std::string &why, bool dug = false);
 static void Sound(const World &w, const char *what)
@@ -381,6 +383,47 @@ static void TestGreat()
 	Sound(w, "at the end");
 }
 
+/** What travellers see, and what they pay for it. */
+static void TestScenic()
+{
+	World w(Game(21, 8), Threads);
+	int32_t least = 1000, most = 0;
+	Vec2 plain{};
+	for (double y = -3000; y <= 3000; y += 300) for (double x = -3000; x <= 3000; x += 300) {
+		if (w.Here().Wet({x, y})) continue;
+		const int32_t view = ViewAt(w.land, w.Trees().get(), {x, y});
+		if (view < least) { least = view; plain = {x, y}; }
+		most = std::max(most, view);
+	}
+	Check(least >= 0 && least < 300 && most <= 1000 && most >= 850, "some places are plain and some are beautiful", most - least);
+	Woods woods = *w.Trees();
+	woods.Plant(plain, 100, TreeKind::Round, 100, [](Vec2) { return true; });
+	const int32_t young = ViewAt(w.land, &woods, plain);
+	woods.month += Woods::GROWN;
+	const int32_t old = ViewAt(w.land, &woods, plain);
+	Check(young < least + 100 && old >= young + 400, "trees that somebody plants count when they are grown", old - young);
+	const int about = woods.About(plain, 100), count = woods.Count(plain, 100, true);
+	Check(std::abs(about - count) * 5 < count, "and are counted about right", about - count);
+
+	Check(ScenicPay(499) == 0 && ScenicPay(600) == 85 && ScenicPay(700) == 171 && ScenicPay(850) == 300 && ScenicPay(1000) == 300, "the extra payment");
+	Packet p;
+	p.amount = 100; p.left = 0; p.looks = 30; p.seen = 30 * 900;
+	const int32_t to = 3000000;
+	Check(ScenicPay(p, to, 0) == 300, "a beautiful ride of 3 km", ScenicPay(p, to, 0));
+	Packet q = p;
+	q.seen = 0;
+	const int64_t with = w.Money()->Worth(p, to, 0), without = w.Money()->Worth(q, to, 0);
+	Check(without > 0 && with == without + without * 3 / 10, "pays 30% more", double(with) / double(without));
+	Check(ScenicPay(p, to * 3, 0) == 0, "after a long way by ship the view of the last part is not enough", ScenicPay(p, to * 3, 0));
+	Load both;
+	both.Add(p); both.Add(q);
+	Check(both.packets.size() == 1 && both.packets[0].seen == p.seen / 2 && both.packets[0].looks == 30, "who travels together shares the mean");
+	p.looks = 9; p.seen = 9000;
+	Check(ScenicPay(p, 900000, 0) == 0, "nothing for less than a kilometre");
+	p.looks = 30; p.seen = 30000; p.kind = Cargo::Coal;
+	Check(ScenicPay(p, to, 0) == 0, "coal has no eyes");
+}
+
 /** Wild building in and around a town that grows fast. */
 static void TestWild(uint32_t seed)
 {
@@ -512,7 +555,7 @@ static void TestTunnels()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
