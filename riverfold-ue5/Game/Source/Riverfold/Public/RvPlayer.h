@@ -436,6 +436,7 @@ private:
 	bool bDragging = false;
 	double Dragged = 0;
 	uint32 Stroke = 0;
+	int64 StrokeCost = 0;                              ///< Cents that a brush has used since the button went down. A guest does not hear it.
 	FVector Last = FVector::ZeroVector;
 
 	double TestTime = -1, TestWait = 0;

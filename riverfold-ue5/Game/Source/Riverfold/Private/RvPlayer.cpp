@@ -448,7 +448,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	auto* PC = Cast<APlayerController>(GetController());
 	const bool bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton), bPressed = PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	MessageTime -= Delta;
-	if (!bDown) bPulling = false;
+	if (!bDown) { bPulling = false; StrokeCost = 0; }
 
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
@@ -461,6 +461,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 		const double Worked = BrushOwed;
 		BrushOwed = 0;
 		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
+		if (R.ok) StrokeCost += R.cost;
 		if (!R.ok && !R.message.empty()) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
 		return;
 	}
