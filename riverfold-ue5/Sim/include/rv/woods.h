@@ -37,6 +37,7 @@ public:
 	/** All trees in a rectangle, up to but not including high. Safe on any thread as long as nobody changes the woods: work on a copy. */
 	std::vector<Tree> In(Vec2 low, Vec2 high) const;
 	int Count(Vec2 middle, double radius, bool only_grown = false) const;
+	int About(Vec2 middle, double radius) const; ///< About how many grown trees, five times quicker: it looks at one spot in five.
 
 	/** Plants trees where there is room. @p thick is 1 to 100. Gives the number of trees. */
 	int Plant(Vec2 middle, double radius, TreeKind kind, int thick, const Free &free);

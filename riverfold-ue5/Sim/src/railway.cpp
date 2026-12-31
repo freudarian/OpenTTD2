@@ -617,6 +617,7 @@ void Railway::Drive(RealTrain &t, Scene &scene)
 	if (move >= rest) { move = std::max(rest, 0.0); t.speed = 0; }
 	t.head += move;
 	t.travelled += t.flipped ? -move : move;
+	this->LookOut(t, t.travelled - (t.flipped ? -move : move), t.travelled, scene);
 	this->Release(t);
 	if (t.sight) this->CheckCrash(t, scene);
 }

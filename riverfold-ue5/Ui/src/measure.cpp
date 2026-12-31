@@ -2,6 +2,9 @@
 #include "rvui/measure.h"
 #include "rvui/style.h"
 #include "toolkit.h"
+#include "rv/scenic.h"
+#include "rv/terrain.h"
+#include "rv/woods.h"
 #include <algorithm>
 
 namespace rvui {
@@ -117,6 +120,29 @@ void AddRide(Preview &p, const std::vector<const Plan *> &plans, const Riding &r
 	for (const Plan *plan : plans) for (const Vec3 &q : plan->line) if (const double d = (q.XY() - j.where).Length(); d < best) { best = d; m.points[0] = q; }
 	m.shape = Mark::Shape::Spot; m.hangs = true; m.icon = "Speed"; m.tone = Tone::Warning;
 	p.marks.push_back(std::move(m));
+}
+
+void AddView(Preview &p, const std::vector<const Plan *> &plans, const Terrain &land, const Woods *woods)
+{
+	int64_t seen = 0;
+	int looks = 0;
+	std::vector<Vec3> fine;
+	auto stretch = [&] { if (!fine.empty()) p.marks.push_back(Spot(fine[fine.size() / 2], "Seen", Tone::Good)); fine.clear(); };
+	for (const Plan *plan : plans) {
+		double since = SCENIC_STEP / 2;
+		for (size_t i = 1; i < plan->line.size(); i++) {
+			if ((since += (plan->line[i].XY() - plan->line[i - 1].XY()).Length()) < SCENIC_STEP) continue;
+			since = 0;
+			const Vec3 q = plan->line[i];
+			const int32_t view = q.z < land.Height(q.x, q.y) - 6 ? 0 : ViewAt(land, woods, q.XY()); // Deeper than a cutting: a tunnel.
+			seen += view; looks++;
+			if (ScenicPay(view)) fine.push_back(q); else stretch();
+		}
+	}
+	stretch();
+	if (!looks) return;
+	const int32_t view = int32_t(seen / looks), more = ScenicPay(view);
+	p.facts.push_back(Fact("View", Say(Percent(view / 1000.0) + (more ? ", passengers pay " + Percent(more / 1000.0) + " more" : ", nothing extra"), more ? Tone::Good : Tone::Dim)));
 }
 
 Preview TipOf(const Plan &plan, const Taste *taste, const Riding *riding)

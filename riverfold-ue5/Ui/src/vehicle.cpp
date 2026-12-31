@@ -429,6 +429,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	for (uint16_t m : models) if (int n = of[m]) { made += (made.empty() ? "" : ", ") + (n > 1 ? Count(n) + " x " : "") + all.ModelName(u.company, m); of[m] = 0; }
 	facts.rows.push_back(Fact(kind == Kind::Train ? "Put together from" : "Model", Say(made.empty() ? "Nothing yet" : made)));
 	facts.rows.push_back(Fact("This year", Number(double(u.earned - u.cost), Measure::Money, Profit(u.earned - u.cost))));
+	if (u.caller.view > 0) { Cell c = Say(Percent(u.caller.view / 1000.0), Tone::Good); c.icon = "Seen"; c.tip = "What the last passengers paid more for the view"; facts.rows.push_back(Fact("Extra for the view", c)); }
 	facts.rows.push_back(Fact("Last year", Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before))));
 	facts.rows.push_back(Fact("Costs in a year", Number(double(e.Cost(running, Setting::RunningCosts)), Measure::Money)));
 	facts.rows.push_back(Fact("Age", Say(Count(age) + " of about " + Count(life) + " years", age >= life ? Tone::Bad : age >= life - 1 ? Tone::Warning : Tone::Normal)));

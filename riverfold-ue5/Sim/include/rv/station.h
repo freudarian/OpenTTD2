@@ -232,11 +232,13 @@ struct Caller {
 	int64_t last_tick = 0;
 	int64_t total = 0, earned = 0;         ///< Of this visit: the floating number, and for this vehicle.
 	std::string why;                       ///< What stops it from unloading or loading, for its window.
+	int32_t seen = 0, looks = 0;           ///< Since the last station, as in Packet.
+	int32_t view = 0;                      ///< What the last travellers paid more for what they saw, in thousandths.
 	Cargo refit = NOTHING;                 ///< Set by the vehicle before Begin: what it wants to load here. NOTHING again when that is done.
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.vehicle, s.company, s.fleet, s.line, s.stop, s.kmh, s.age, s.load, s.unload, s.phase, s.station, s.berth, s.since, s.window, s.windows, s.shift, s.idle);
-		a(s.last_station, s.last_stop, s.last_tick, s.total, s.earned, s.why); if (a.version >= 7) MaybeCargo(a, s.refit);
+		a(s.last_station, s.last_stop, s.last_tick, s.total, s.earned, s.why); if (a.version >= 7) MaybeCargo(a, s.refit); a.Since(12, s.seen); a.Since(12, s.looks); a.Since(12, s.view);
 	}
 };
 

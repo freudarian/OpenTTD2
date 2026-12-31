@@ -76,10 +76,11 @@ struct Packet {
 	int32_t x = 0, y = 0;    ///< ...and its place, in millimetres.
 	int64_t left = -1;       ///< The tick when it left the first station. -1: it still waits there.
 	std::vector<Credit> credits; ///< Shares of vehicles that carried it before. Not paid yet.
+	int32_t seen = 0, looks = 0; ///< Of people: how beautiful the way was, see scenic.h. A look is 100 m, and gives 0 to 1000.
 
 	int64_t Credited() const { int64_t sum = 0; for (const Credit &c : this->credits) sum += c.cents; return sum; }
 	bool SamePast(const Packet &o) const;
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.amount, s.from, s.to, s.goal, s.home, s.line, s.station, s.x, s.y, s.left, s.credits); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.amount, s.from, s.to, s.goal, s.home, s.line, s.station, s.x, s.y, s.left, s.credits); a.Since(12, s.seen); a.Since(12, s.looks); }
 };
 
 /** Takes a part of a packet. Amounts and credits together stay exactly the same. */

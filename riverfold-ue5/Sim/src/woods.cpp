@@ -196,6 +196,19 @@ int Woods::Count(Vec2 middle, double radius, bool only_grown) const
 	return n;
 }
 
+int Woods::About(Vec2 middle, double radius) const
+{
+	constexpr int EACH = 5;
+	int n = 0;
+	/* These spots touch each row and column equally often, so a row of trees beside a line counts as it should. */
+	for (int j = SpotOf(middle.y - radius); j <= SpotOf(middle.y + radius); j++) for (int i = SpotOf(middle.x - radius); i <= SpotOf(middle.x + radius); i++) {
+		if (((i + 2 * j) % EACH + EACH) % EACH || (this->Where(i, j) - middle).Length() > radius) continue;
+		const Own t = this->At(i, j);
+		n += t.state && this->month - t.born >= GROWN;
+	}
+	return n * EACH;
+}
+
 int Woods::Plant(Vec2 middle, double radius, TreeKind kind, int thick, const Free &free)
 {
 	int planted = 0;

@@ -195,10 +195,12 @@ public:
 		class Locks *locks = nullptr;      ///< Of canals. Only ships need them. Null: they stand open.
 		class Leaves *leaves = nullptr;    ///< Bridges that open for ships. Null: they always stand open for ships, and are never closed for others.
 		bool no_crashes = false;           ///< Only in the sandbox.
+		const class Woods *woods = nullptr; ///< For what travellers see. Null: nobody drives in this scene, or there are no woods.
 	};
 	virtual ~Dispatch() = default;
 
 	std::string NameOf(const Order &order, const Scene &scene) const;
+	void LookOut(Unit &unit, double from, double to, const Scene &scene) const; ///< Travellers look out of the window each 100 m. From and to: how far it had travelled before and after this step. See scenic.h.
 	/* makers.cpp. The number of a model is its place in the list. */
 	std::string ModelName(uint8_t company, uint16_t model) const; ///< As this company calls it.
 	bool Hidden(uint8_t company, uint16_t model) const;

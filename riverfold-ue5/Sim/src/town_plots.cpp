@@ -404,7 +404,7 @@ bool PlanLarger(const TownLand &w, TownData &t, Building &out, std::vector<Build
 			Building want;
 			want.p = {p.x, p.y, 0}; want.turn = b->turn; want.width = spec.width; want.depth = spec.depth;
 			BuildingPtr next;
-			for (const BuildingPtr &o : left.Near(p - Vec2{50, 50}, p + Vec2{50, 50})) if (!next && Overlap(want, *o, 2.0)) next = o;
+			for (const BuildingPtr &o : left.Near(p - Vec2{LONGEST * 2, LONGEST * 2}, p + Vec2{LONGEST * 2, LONGEST * 2})) if (!next && Overlap(want, *o, 2.0)) next = o;
 			if (!next || next->kept || next->great != GreatStep::None || SpecOf(next->kind).once || next->floors > 3 || w.day - next->started < 365 * 14) { allowed = false; break; }
 			gone.push_back(next);
 			value += (next->Homes() + next->Jobs()) * 13 / 10;

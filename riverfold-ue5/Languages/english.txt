@@ -1074,6 +1074,8 @@ en Nobody here takes {1}.
 # to
 en {1} is awarded the subsidy for {2}, and is paid {3}% of the normal rate until {4}.
 # to
+en Passengers of {1} enjoy the view, and pay {2}% more for the ride.
+# to
 en A rich new layer was found
 # to
 en The best layer is used up
@@ -3551,6 +3553,10 @@ en A great project in {1}
 en All of {1} celebrates
 # to
 en The ribbon is cut in {1}
+# to
+en The most beautiful ride of the land
+# to
+en Window seats sold out
 # to
 en Something to be proud of in {1}
 # to
@@ -13626,6 +13632,10 @@ en Put together from
 # to
 en Nothing yet
 # to
+en What the last passengers paid more for the view
+# to
+en For the view
+# to
 en {1} of about {2} years
 # to
 en It goes down until the next service
@@ -13686,6 +13696,10 @@ en Where you may drive
 # to
 en What your depots are joined to, and which tracks are closed to you
 # to
+en Beautiful land
+# to
+en Where passengers enjoy the view, and pay up to 30% more for the ride
+# to
 en Up to 3%: a station fits
 # to
 en Up to 6%: easy to build on
@@ -13725,6 +13739,12 @@ en Joined to a depot of yours
 en Open to you, but not joined to one
 # to
 en Closed to you
+# to
+en Beautiful: passengers pay the most
+# to
+en Nice: they pay something more
+# to
+en Plain: nothing extra
 # to
 en Towns, or nobody
 # to
