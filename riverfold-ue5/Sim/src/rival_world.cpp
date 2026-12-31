@@ -1494,7 +1494,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	int64_t won = 0, room = 0, paid_in = 0; // And what it won in the prices of the first year, as the models have them.
 	const int64_t cash = AtFirst(*this->economy, rv::ItemOf(this->economy->companies, r.company).cash);
 	int stuck = 0, whole = 0;
-	bool brings = false; // A ship on its way with cargo: its money comes at the end of a long journey, so the line is not judged before.
+	bool brings = false; // A ship or a train on its way with cargo: its money comes at the end of a long journey, so the line is not judged before.
 	for (uint32_t id : l.vehicles) {
 		const Unit &u = *unit(id);
 		won += u.earned - u.cost + u.earned_before - u.cost_before;
@@ -1503,7 +1503,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		stuck += u.trouble == Unit::Trouble::NoWay && int64_t(this->tick) - u.trouble_since > World::MONTH * 3;
 		int64_t has = 0;
 		for (const Hold &h : u.holds) { room += h.room; has += h.load.Amount(); }
-		brings |= ship && has > 0 && u.state == TrainState::Driving;
+		brings |= (ship || rail) && has > 0 && u.state == TrainState::Driving;
 	}
 	if (stuck > 0 && stuck == int(l.vehicles.size())) { close(); return; }
 	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0 && (!brings || day - l.begun > 3 * YEAR)) { close(); return; } // Nothing at all in two years. A ship that is under way after three brings its load to a works that is full, and back again.

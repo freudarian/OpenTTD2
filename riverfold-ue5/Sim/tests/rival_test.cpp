@@ -157,17 +157,23 @@ static void TestLoop()
 			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (both.empty() && l.loop == 1 && l.vehicles.size() == 2) both = l.vehicles;
 			if (both.empty()) continue;
 			two = int(both.size());
-			Run(w, World::MONTH * 24);
+			Run(w, World::MONTH * 12);
+			/* Two years, because a trip of a full train can fall just outside one. */
+			std::array<int64_t, 2> earned{};
+			for (int year = 0; year < 2; year++) {
+				Run(w, World::MONTH * 12);
+				for (int k = 0; k < 2; k++) if (auto t = w.Rail()->trains.find(both[size_t(k)]); t != w.Rail()->trains.end()) earned[size_t(k)] += t->second.earned_before;
+			}
 			jams += w.Rail()->jams.size();
-			least = INT64_MAX; sum = 0;
-			for (uint32_t v : both) if (auto t = w.Rail()->trains.find(v); t != w.Rail()->trains.end()) { least = std::min(least, t->second.earned_before); sum += t->second.earned_before; }
+			least = std::min(earned[0], earned[1]);
+			sum = earned[0] + earned[1];
 		}
 		if (two) { Show(w); break; }
 	}
 	Check(two > 0, "two trains on a line with a passing loop", two);
 	/* They share the passengers, so the second one may find fewer of them. */
 	Check(least > 0, "and both earn money", double(least) / 100);
-	Check(sum > 200000 * 100, "and the line as a whole earns well", double(sum) / 100);
+	Check(sum > 2 * 200000 * 100, "and the line as a whole earns well in two years", double(sum) / 100);
 	Check(jams == 0, "nobody stands face to face", double(jams));
 }
 
