@@ -275,7 +275,7 @@ void MapMaker::PlaceSites()
 		owed[pick] -= 1;
 		Site site;
 		double apart = std::sqrt(area / std::max(1.0, total * share[pick] / 100.0)) * 0.8;
-		if (!m.FindSite(Use(pick), std::min(apart, 5000.0), m.sites, this->random, site, c.sea >= 40 && Use(pick) != Use::Offshore && placed[size_t(pick)]++ % 3 == 0)) continue; // Where the sea is large, ships need something to carry.
+		if (!m.FindSite(Use(pick), std::min(apart, 5000.0), m.sites, this->random, site, c.rules >= 8 && c.sea >= 40 && Use(pick) != Use::Offshore && placed[size_t(pick)]++ % 3 == 0)) continue; // Where the sea is large, ships need something to carry.
 		add(site);
 	}
 }

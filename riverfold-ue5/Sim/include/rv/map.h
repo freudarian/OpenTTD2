@@ -71,8 +71,8 @@ struct MapChoices {
 	std::vector<TownWish> town_wishes;
 	std::vector<Site> site_wishes; ///< Places that must be there, unless they lie in the wrong element.
 	bool empty = false;            ///< Flat land without towns, water and industries, for builders.
-	static constexpr uint8_t RULES = 7;
-	uint8_t rules = RULES;         ///< How the land is made, so that older saved games find the same land. 1: the sea stays shallow far from the coast. 2: there are no landmarks. 3: no towns are put in snow or desert on purpose. 4: those in the snow only stand above the mean snow line. 5: west and east are changed. 6: flat worlds have no mines, few woods and spotted snow, and all coasts are equally smooth.
+	static constexpr uint8_t RULES = 8;
+	uint8_t rules = RULES;         ///< How the land is made, so that older saved games find the same land. 1: the sea stays shallow far from the coast. 2: there are no landmarks. 3: no towns are put in snow or desert on purpose. 4: those in the snow only stand above the mean snow line. 5: west and east are changed. 6: flat worlds have no mines, few woods and spotted snow, and all coasts are equally smooth. 7: with much sea no industry looks for the coast.
 
 	std::string Problem() const;   ///< Why these choices cannot be used, for the player. Empty if they can.
 	/** The picture is saved apart. */

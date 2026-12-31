@@ -1545,11 +1545,13 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	int64_t won = 0, room = 0, paid_in = 0; // And what it won in the prices of the first year, as the models have them.
 	const int64_t cash = AtFirst(*this->economy, rv::ItemOf(this->economy->companies, r.company).cash);
 	int stuck = 0, whole = 0;
+	bool lost = true; // A ship is often paid once in one or two years, so only its two years together count.
 	bool brings = false; // A ship or a train on its way with cargo: its money comes at the end of a long journey, so the line is not judged before.
 	for (uint32_t id : l.vehicles) {
 		const Unit &u = *unit(id);
 		won += u.earned - u.cost + u.earned_before - u.cost_before;
 		whole += u.whole_year;
+		lost &= !ship || u.losing;
 		paid_in += u.earned + u.earned_before;
 		stuck += u.trouble == Unit::Trouble::NoWay && int64_t(this->tick) - u.trouble_since > World::MONTH * 3;
 		int64_t has = 0;
@@ -1595,7 +1597,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	}
 	/* On a road two that stand behind it are too many already, however large the fleet is: they are in the way of everybody else. */
 	if (first && l.vehicles.size() > 1 && ((idle * 2 >= int(l.vehicles.size()) && int64_t(this->tick) - unit(first)->caller.since > most_idle) || (behind >= 2 && l.cargo != Cargo::People))) { this->Tell(r, l.kind, SendToDepot{first, true}); return; }
-	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0 && (!brings || (rail && paid_in > 0))) { // Of a few trains one always brings something.
+	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0 && lost && (!brings || (rail && paid_in > 0))) { // Of a few trains one always brings something.
 		if (!rail) { close(); return; }
 		/* The track is most of the price of a railway. So first it tries with one train less, and gives that two years. */
 		if (day - l.bought < 2 * YEAR) return;
