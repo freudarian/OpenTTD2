@@ -334,6 +334,18 @@ int main(int argc, char **argv)
 		Check(next.find("bring grain from the farm to the mill") != std::string::npos, "the lesson is about the farm and the mill: " + next);
 		Play(screen, Trial::Line::Train, wait, &help);
 		Check(FirstLine().Look(*w, screen.me, nullptr, {}).text.empty(), "whoever has a railway gets no lesson");
+		/* In the toy world most works need two things, and with one of them they stop after a year. */
+		NewGame toys;
+		MapChoices c; c.seed = 3; c.width = c.depth = 8; c.climate = Climate::Toy; c.first_year = 1950;
+		toys.map = MapPlan::Make(c, Threads); toys.settings[Setting::Rivals] = 0;
+		w = std::make_unique<World>(toys, Threads);
+		FirstLine other;
+		Screen there{*w, {}, {}, {}, {}, {}, {}, {}, {}};
+		there.me.company = 1; there.me.player = 1;
+		Play(there, Trial::Line::Bus, wait, &other);
+		there.open.clear();
+		const std::string toy = other.Look(*w, there.me, nullptr, {}).text;
+		Check(toy.find("moonberries from the moonberry grove to the jam kitchen") != std::string::npos, "a works that needs nothing else: " + toy);
 	}
 	std::printf("%d failed\n", failures);
 	return failures != 0;
