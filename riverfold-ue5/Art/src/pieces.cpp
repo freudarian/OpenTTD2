@@ -23,6 +23,7 @@ Shape MakePiece(int i)
 	else if (i == piece::DEPOT_FRONT || i == piece::DEPOT_DOOR) MakeWorksWall(s, i);
 	else if (i >= piece::ADOBE_GATE && i <= piece::VAULT_END) MakeAdobe(s, i);
 	else if (i >= piece::GLASS_PANEL && i <= piece::GLASS_CORNER_PANEL) MakePanel(s, i);
+	else if (i >= piece::TOY_BUTTONS && i <= piece::TOY_METEOR) MakeToyDress(s, i);
 	else if (i >= piece::BODY_LONG) MakeLife(s, i);
 	else if (i >= piece::STREET_CLOCK) MakeYard(s, i);
 	else if (i >= piece::WALL_GRASS) MakeNature(s, i);

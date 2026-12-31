@@ -305,6 +305,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 	TMap<uint32, const FRvTrainView*> Old;
 	if (Earlier) for (const FRvTrainView& T : Earlier->Fleet) Old.Add(T.Id, &T);
 	const std::vector<TrainModel>& Models = TrainModels();
+	static const bool bDressed = RvHas(TEXT("ToyTrains"));
+	const bool bToyTrains = bDressed && RvClimeOf(Moment->Map.get()) == art::Clime::Toy;
 
 	for (const FRvTrainView& T : Moment->Fleet)
 	{
@@ -339,6 +341,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.fill = C.Fill;
 			Car.turned = RvLooksBack(T, c);
 			Car.wire = T.State != TrainState::InDepot;
+			Car.toy = bToyTrains;
 			FVector F = Stand[c].F, B = Stand[c].B, Way = (F - B).GetSafeNormal();
 			if (Way.IsNearlyZero()) continue;
 			/* In a bend each set of wheels follows the track. */

@@ -183,8 +183,9 @@ namespace piece {
 		BODY_LONG, BODY_TEE, BODY_SUMMER, BODY_PUFFER, BODY_SCARF, ///< More people, as BODY_GENT: a long dress of before 1920, a T-shirt, a summer dress, a quilted jacket and a winter coat with a scarf.
 		PERSON_CALF, PERSON_SHOE, PERSON_UPPER, PERSON_FORE_A, PERSON_FORE_B, PERSON_FORE_C, PERSON_BARE_A, PERSON_BARE_B, PERSON_BARE_C, PHONE, ///< PERSON_SHIN and the arms in two, for people near the camera. BARE: a forearm without a sleeve.
 		GLASS_PANEL, GLASS_PAIR, MODERN_PANEL, MODERN_PAIR, GLASS_CORNER_PANEL, ///< GLASS_WALL and the wide MODERN_WALL, 3 bays of 4 floors or 1 bay of 2 floors in one piece, and GLASS_CORNER of 4 floors. For towers, see TownArt::panels.
+		TOY_BUTTONS, TOY_BLUEBELL, TOY_THISTLE, TOY_LARKSPUR, TOY_HERON, TOY_BUFFALO, TOY_DAMSELFLY, TOY_PEREGRINE, TOY_MOONBEAM, TOY_WHISPER, TOY_GLACIER, TOY_METEOR, ///< What electric trains, monorails and maglevs wear in the toy world, at the place of their body: see CarArt::toy.
 		BODY_KINDS = 19,
-		BODY_CHEST = GLASS_CORNER_PANEL + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = TOY_METEOR + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	constexpr int BodyOf(int kind) { return kind < 10 ? BODY_GENT + kind : kind < 14 ? BODY_SUIT_A + kind - 10 : BODY_LONG + kind - 14; }

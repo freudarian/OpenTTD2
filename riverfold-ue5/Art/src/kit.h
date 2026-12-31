@@ -76,6 +76,7 @@ void MakeWorksWarm(Shape &s, int index);  ///< Water, gold and gems, fruit and r
 
 void MakeWorksToy(Shape &s, int index);   ///< The toy world.
 void MakeToyVehicle(Shape &s, int index);
+void MakeToyDress(Shape &s, int index);   ///< What other trains wear in the toy world.
 Paint ToyPaint(int i, double rough = .35); ///< One of eight colours of toys.
 /** Round button with a rim and four holes, flat around z. */
 void ToyButton(Shape &s, const Frame &at, double radius, const Paint &p, int sides);

@@ -364,6 +364,7 @@ static void Trains()
 			CarArt car;
 			car.car = static_cast<Car>(kind);
 			car.fill = k % 5 * .25;
+			car.toy = true; // Only adds to what is there in other worlds.
 			car.turned = k % 2 != 0;
 			const double radius = k <= 1 ? 1e7 : 150, travelled = k * .173 - 4;
 			auto track = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 0}; return f.Turned(a); };
@@ -435,7 +436,7 @@ static void Ways()
 			CHECK((static_cast<int>(car) == 28 + i), "the order is not that of the rules");
 			for (double r : {1e7, 90.0}) {
 				auto on = [&](double s) { const double a = s / r; Frame f; f.o = {r * std::sin(a), r - r * std::cos(a), 0}; return OnWay(way, f.Turned(a), r < 1000 ? most : 0); };
-				CarArt art; art.car = car; art.fill = 1; art.look = Goods::Containers;
+				CarArt art; art.car = car; art.fill = 1; art.look = Goods::Containers; art.toy = true;
 				std::vector<Placement> all;
 				PoseCar(art, on(size.pivot), on(-size.pivot), .7, all);
 				double side = 0, low = 1e9, inside = 1e9; bool wheels = false;
