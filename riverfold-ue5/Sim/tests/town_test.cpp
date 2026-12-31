@@ -474,6 +474,32 @@ static void TestWorks()
 		const std::unique_ptr<World> copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
 		Check(copy && copy->Digest() == w.Digest(), "it can be saved " + why);
 		if (copy) { for (World *x : {&w, copy.get()}) for (int i = 0; i < World::MONTH; i++) x->Step(); Check(copy->Digest() == w.Digest(), "and goes on the same way"); }
+/** Who cannot pay for trees is refused, and the towns go on building where trees stand. Finds the most with -fsanitize=address. */
+static void TestDebt()
+{
+	for (int what = 0; what < 3; what++) {
+		NewGame game = Game(7, 4);
+		game.settings[Setting::Unlimited] = 0;
+		World w(game, Threads);
+		w.Do({2, EconomyCommand{StartCompany{}}, 0}, Threads);
+		w.Do({1, EconomyCommand{Repay{w.Money()->companies.at(1).cash}}, 1}, Threads);
+		const TownData *t = nullptr;
+		for (auto &[id, o] : w.Cities()->list) if (!t || o.people > t->people) t = &o;
+		const uint64_t before = w.Trees()->Digest();
+		int refused = 0;
+		for (int k = 0; k < 40; k++) {
+			const Vec2 p = t->Centre() + Vec2{Cos(k * 0.7), Sin(k * 0.7)} * (t->Radius() * (0.9 + 0.02 * k));
+			Command c;
+			c.player = 1; c.company = 1;
+			if (what == 0) c.what = PlantTrees{Mm(p.x), Mm(p.y), 60000};
+			if (what == 1) c.what = FellTrees{Mm(p.x), Mm(p.y), 60000};
+			if (what == 2) { Clear area; area.roads = area.tracks = area.stations = area.buildings = area.canals = false; area.trees = true; area.ax = Mm(p.x - 60); area.ay = Mm(p.y - 60); area.bx = Mm(p.x + 60); area.by = Mm(p.y + 60); c.what = area; }
+			const Result r = w.Do(c, Threads);
+			refused += !r.ok && r.message.find("costs") != std::string::npos;
+		}
+		Check(refused > 0, "no money for trees", refused);
+		if (what < 2) Check(w.Trees()->Digest() == before, "so they stay as they were");
+		Years(w, 2, {t->id});
 	}
 }
 
@@ -649,7 +675,7 @@ static void TestTunnels()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"shops", TestShops}, {"works", TestWorks}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"debt", TestDebt}, {"shops", TestShops}, {"works", TestWorks}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
