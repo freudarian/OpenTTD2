@@ -390,10 +390,9 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 		if (std::abs(p.x) > reach.x - 60 || std::abs(p.y) > reach.y - 60) return fail(p, "This is too close to the edge of the map.");
 		const Look &seen = looks[size_t(i * (ny + 1) + k)];
 		const double h = seen.height;
-		if (h < 0.8) return fail(p, "A part of the airport would lie in the water.");
-		if (seen.wet) {
-			/* A brook goes through a pipe below it. A river, a lake or a canal does not. */
-			if (seen.water - h > BROOK_DEEP || ++wet > (nx + 1) * (ny + 1) * BROOK_PART) return fail(p, "A part of the airport would lie in the water.");
+		if (seen.wet || h < 0.8) {
+			/* A brook goes through a pipe below it, and a corner of a beach is filled up. A river, a lake, the sea or a canal is too much. */
+			if ((seen.wet ? seen.water - h : 0) > BROOK_DEEP || ++wet > (nx + 1) * (ny + 1) * BROOK_PART) return fail(p, "A part of the airport would lie in the water.");
 		}
 		if (old && OnBays(*old, p, 0)) continue;
 		spots.push_back({p, h}); sum += h;
@@ -402,7 +401,7 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 	Vec2 hill;
 	const double clear = AboveHills(place, field, m, start, along, aside, hill);
 	const auto [lowest, highest] = std::minmax_element(spots.begin(), spots.end(), [](const Spot &a, const Spot &b) { return a.height < b.height; });
-	s.z = old ? old->z : std::max(std::min(std::max(sum / double(spots.size()), clear), lowest->height + AIR_CUT), highest->height - AIR_CUT);
+	s.z = old ? old->z : std::max(std::min(std::max({sum / double(spots.size()), clear, 0.8}), lowest->height + AIR_CUT), highest->height - AIR_CUT);
 	const double metres = long_way * s.width / double((nx + 1) * (ny + 1));
 	double earth = 0;
 	for (const Spot &o : spots) {
