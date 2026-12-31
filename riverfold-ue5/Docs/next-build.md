@@ -281,7 +281,7 @@ Not built in Unreal yet. Version 36 is f7a655875. **All assets again** (`dev.sh 
 
 | What | Where | How to see it |
 | --- | --- | --- |
-| Building is much cheaper, and New game has three prices: Quick, Normal and Slow (from the vehicles thread) | `Ui/src/start.cpp`, [economy.md](economy.md); no new code in Unreal | New game: the part "Prices" under the buttons. Slow, then a road: it costs three times as much |
+| Building is much cheaper, and New game has three prices: Quick (standard), Normal and Slow (from the vehicles thread) | `Ui/src/start.cpp`, [economy.md](economy.md); no new code in Unreal | New game: the part "Prices" under the buttons. Slow, then a road: it costs three times as much |
 | Subsidies have a reason: a town or an industry asks for what it lacks, and the windows say why (from the maps thread) | rules and `Ui/src/subsidies.cpp`; no new code in Unreal | the window with subsidies, and that of a town or an industry with a subsidy |
 | Great works of towns: a large park, market hall, theatre or stadium that a company pays for in five parts (rules from the maps thread, models from the models thread) | [towns.md](towns.md), `Greats` in `RvNear.cpp` | the window of a town of more than 800 people; `dev.sh checks scenes` opens one |
 | A brush for the land shows what it has cost since the button went down | `StrokeCost` in `RvPlayer.cpp` | raise a hill: the price grows beside the mouse. A guest in a game of somebody else does not see it |

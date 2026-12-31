@@ -2890,6 +2890,62 @@ en Glide stable
 # to
 en Straw, warm air and no bumps.
 # to
+en Teapot
+# to
+en Whistles when the water boils. Good at everything.
+# to
+en Tick-Tock
+# to
+en Wound up with a key, and off it goes.
+# to
+en Nutcracker
+# to
+en Strong jaws and a straight back, for the heaviest trains.
+# to
+en Zipper
+# to
+en Opens the land in one pull. A cab at both ends.
+# to
+en Biscuit coach
+# to
+en Crisp outside, soft seats inside.
+# to
+en Button tub
+# to
+en For buttons, and everything else that rolls away.
+# to
+en Toy chest
+# to
+en Closed and dry, for moonberries, jam, plush friends and mail.
+# to
+en Tray
+# to
+en For yarn, kites and everything long.
+# to
+en Paint pots
+# to
+en Three pots with lids. Most of them fit.
+# to
+en Cream coach
+# to
+en Soft all the way through, with large windows.
+# to
+en Big button tub
+# to
+en Tips over, and is empty in a moment.
+# to
+en Treasure chest
+# to
+en A long box with four locks and no keys.
+# to
+en Long tray
+# to
+en Room for the longest kite tail.
+# to
+en Paint barrels
+# to
+en Two colours at once, never mixed.
+# to
 en This train is empty.
 # to
 en This train is too long.
@@ -3790,6 +3846,26 @@ en Hoverfly
 # to
 en Large helicopter for oil rigs and roofs.
 # to
+en Paper dart
+# to
+en Fold along the line, then hold on to your hat.
+# to
+en Rubber band
+# to
+en Twist it two hundred times and let go.
+# to
+en Pencil jet
+# to
+en Sharp in front, with a rubber at the back for mistakes.
+# to
+en Piggy bank
+# to
+en Opens below, so nobody needs a hammer.
+# to
+en Whirligig
+# to
+en A helicopter from the end of a stick.
+# to
 
 # Sim planes
 en {1} had to leave the oil rig, because others were waiting.
@@ -4185,6 +4261,42 @@ en Silver birch
 en Long, low and quiet, with a cab at both ends.
 # to
 en Goods tram, for industries beside the line.
+# to
+en Boot
+# to
+en A bus with laces. The heel is the driver's seat.
+# to
+en Quack
+# to
+en Yellow bus that waddles, but only on corners.
+# to
+en Roller skate
+# to
+en Eight small wheels, low floor, quick doors.
+# to
+en Envelope
+# to
+en Mail van. Close the flap before it rains.
+# to
+en Parcel
+# to
+en Mail van, tied up with string.
+# to
+en Blocks
+# to
+en Put together from blocks, and never quite finished.
+# to
+en Crayon
+# to
+en A long truck that stays between the lines.
+# to
+en Centipede
+# to
+en Tram with a joint and a head at both ends. Nobody has counted its feet.
+# to
+en Cotton reel
+# to
+en Goods tram that rolls out its own thread.
 # to
 
 # Sim road_world
@@ -4779,6 +4891,26 @@ en Small tanker for oil and fuel.
 en Sturgeon
 # to
 en Tanker with pumps that make short work of it.
+# to
+en Paper boat
+# to
+en Folded from one sheet, with room for a village.
+# to
+en Teacup
+# to
+en Large ferry with a handle. The deck is warm.
+# to
+en Bathtub
+# to
+en Carries everything dry along a river. The plug stays in.
+# to
+en Toy crate
+# to
+en Large box with an engine and its own cranes.
+# to
+en Bottle
+# to
+en Tanker with a cork. Paint in, message out.
 # to
 
 # Sim ship_world
@@ -12692,11 +12824,11 @@ en Without the picture
 # to
 en The game makes the land again
 # to
-en Quick
+en Quick (standard)
 # to
-en A good railway earns its price back in 2 to 3 years
+en A good railway earns its price back in about 3 to 5 years
 # to
-en Everything costs two thirds more. A good railway earns its price back in 3 to 4 years
+en Everything costs two thirds more, so it takes longer until a line earns its price back
 # to
 en Everything costs three times as much. Each line has to be planned well
 # to

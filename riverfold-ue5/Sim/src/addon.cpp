@@ -304,6 +304,7 @@ struct Form {
 		this->Number("price", m.price, 100, 0, 100000000000);
 		this->Number("running", m.running, 100, 0, 100000000000);
 		this->Number("reliability", m.reliability, 10, 100, 1000);
+		this->Some("climates", m.climates, CLIMATES);
 	}
 	template <class M> void Hold(M &m, int64_t most)
 	{

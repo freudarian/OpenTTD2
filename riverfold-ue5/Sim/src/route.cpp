@@ -326,7 +326,7 @@ private:
 			const size_t tight = this->Lines(chain, out, 1);
 			if (!tight) {
 				/* A wide bend can meet a house that the corner went round. */
-				if (this->wish.kind == Kind::Track && this->Meets(out)) { Route close; if (!this->Lines(chain, close, 0.6) && !this->Meets(close)) out = close; else { out = {}; out.problem = "There is no room for the bends."; } }
+				if (this->Meets(out)) { Route close; if (!this->Lines(chain, close, 0.6) && !this->Meets(close)) out = close; else { out = {}; out.problem = "There is no room for the bends."; } }
 				break;
 			}
 			double least = 1e17;

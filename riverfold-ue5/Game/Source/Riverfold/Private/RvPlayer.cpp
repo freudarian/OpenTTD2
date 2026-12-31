@@ -809,7 +809,7 @@ void ARvPlayer::PressKeys(float Delta)
 				const uint32 Hangar = FrontUi() ? FrontUi()->about : 0;
 				/* The first helicopter that is sold now. */
 				uint16_t What = 0;
-				for (size_t i = 0; i < PlaneModels().size(); i++) if (PlaneModels()[i].Rises() && OnSale(PlaneModels()[i], World->Now().Date.year)) { What = uint16_t(i); break; }
+				for (size_t i = 0; i < PlaneModels().size(); i++) if (PlaneModels()[i].Rises() && OnSale(PlaneModels()[i], World->Now().Date.year, int(World->Now().Map->Choices().climate))) { What = uint16_t(i); break; }
 				const Result R = World->Do(PlaneCommand{BuyPlane{Hangar, What, NOTHING}});
 				KeyReport += TEXT("       ") + FString(UTF8_TO_TCHAR(R.message.c_str())) + TEXT("\n");
 				Check(R.ok && RvFleetOf(R.id) == 3, TEXT("the hangar sells a helicopter"));
@@ -922,7 +922,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.3, [=, this] {
 			const uint32 Yard = FrontUi() ? FrontUi()->about : 0;
 			uint16_t What = 0;
-			for (size_t i = 0; i < RoadModels().size(); i++) if (!RoadModels()[i].tram && RoadModels()[i].load == Cargo::People && OnSale(RoadModels()[i], World->Now().Date.year)) { What = uint16_t(i); break; }
+			for (size_t i = 0; i < RoadModels().size(); i++) if (!RoadModels()[i].tram && RoadModels()[i].load == Cargo::People && OnSale(RoadModels()[i], World->Now().Date.year, int(World->Now().Map->Choices().climate))) { What = uint16_t(i); break; }
 			const Result R = World->Do(TrafficCommand{BuyRoad{Yard, What, NOTHING}});
 			KeyReport += TEXT("       ") + FString(UTF8_TO_TCHAR(R.message.c_str())) + TEXT("\n");
 			Check(R.ok && RvFleetOf(R.id) == 1, TEXT("the depot sells a bus"));

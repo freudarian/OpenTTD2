@@ -252,7 +252,7 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 
 	/* Measured with whole lines, see Docs/economy.md. The setting itself is under "All rules". */
 	struct Pace { const char *icon, *name, *tip; int32_t costs; };
-	static constexpr Pace PACES[] = {{"Fast", "Quick", "A good railway earns its price back in 2 to 3 years", 100}, {"Play", "Normal", "Everything costs two thirds more. A good railway earns its price back in 3 to 4 years", 165}, {"Clock", "Slow", "Everything costs three times as much. Each line has to be planned well", 300}};
+	static constexpr Pace PACES[] = {{"Fast", "Quick (standard)", "A good railway earns its price back in about 3 to 5 years", 100}, {"Play", "Normal", "Everything costs two thirds more, so it takes longer until a line earns its price back", 165}, {"Clock", "Slow", "Everything costs three times as much. Each line has to be planned well", 300}};
 	Part pace;
 	pace.kind = Part::Kind::Buttons; pace.title = "Prices";
 	for (int i = 0; i < 3; i++) {
