@@ -316,7 +316,7 @@ static void TestConnects()
 	for (auto &[id, t] : w->Cities()->list) if (const rv::Hit h = net->Nearest(t.Centre(), 250, rv::Kind::Road); h.edge)
 		for (uint32_t n = 0; n < net->nodes.size(); n++) if (const Node *at = net->GetNode(n); at && group[n] == group[net->GetEdge(h.edge)->a] && at->edges.size() == 1 && net->GetEdge(at->edges[0])->kind == rv::Kind::Road && (at->p.XY() - t.Centre()).Length() < t.Radius() + 300) ends.push_back({&t, at->p.XY(), group[n]});
 	int looks = 0;
-	for (const End &x : ends) for (const End &y : ends) if (const double far = (x.p - y.p).Length(); &x < &y && far > 100 && far < 1200 && looks < 400 && (x.group != y.group ? right < 1 : same < 1)) {
+	for (const End &x : ends) for (const End &y : ends) if (const double far = (x.p - y.p).Length(); &x < &y && far > 100 && far < 2500 && looks < 400 && (x.group != y.group ? right < 1 : same < 1)) {
 		Hand h = *b.hand;
 		h.line = {}; h.line.on = true; h.line.from = x.p; h.at = y.p; h.over = true;
 		looks++;

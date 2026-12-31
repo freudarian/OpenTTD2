@@ -82,6 +82,22 @@ std::string StatusOf(const Eyes &eyes, Kind kind, const Unit &u)
 	const World &w = eyes.world;
 	return kind == Kind::Train ? w.Rail()->StatusOf(T(u), eyes.scene) : kind == Kind::Road ? w.Roads()->StatusOf(R(u), eyes.scene) : kind == Kind::Ship ? w.Fleet()->StatusOf(S(u), eyes.scene) : w.Air()->StatusOf(P(u), eyes.scene);
 }
+std::string NoRoom(const World &w, Kind kind, const Unit &u)
+{
+	const auto l = AllOf(w, kind).lists.find(u.list);
+	if (l == AllOf(w, kind).lists.end()) return "";
+	std::set<std::pair<Cargo, uint32_t>> aboard; // And where it was loaded.
+	for (const Hold &h : u.holds) for (const Packet &p : h.load.packets) if (p.kind != Cargo::People && p.kind != Cargo::Mail) aboard.insert({p.kind, p.station});
+	std::string out;
+	for (const auto &[cargo, from] : aboard) for (const Order &o : l->second.orders) if (o.kind == OrderKind::Station && o.target != from) if (const auto s = w.Stops()->all.find(o.target); s != w.Stops()->all.end()) {
+		if (s->second.town_takes >> int(cargo) & 1) return "";
+		for (uint32_t id : s->second.industries) if (const auto i = w.Money()->industries.find(id); i != w.Money()->industries.end() && i->second.state != WorkState::Building) if (const int k = SlotsOf(i->second.kind).In(cargo); k >= 0) {
+			if (i->second.in[size_t(k)] < MostIn(i->second.kind, k)) return "";
+			out = i->second.name + " has no room for more " + SpecOf(cargo).name + ". " + w.Money()->StatusOf(i->second);
+		}
+	}
+	return out;
+}
 int32_t BuiltOf(Kind kind, const Unit &u)
 {
 	if (kind != Kind::Train) return kind == Kind::Road ? R(u).built : kind == Kind::Ship ? S(u).built : P(u).built;

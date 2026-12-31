@@ -273,7 +273,8 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		if (age.tone == Tone::Warning) age.tip = "It is old, and will break down more and more";
 		Cell year = Number(double(now), Measure::Money, Profit(now));
 		year.rgb = now > 0 ? 0x5C9E4A : now < 0 ? 0xC4452F : 0xB8A88E; // A spot, for who does not read the numbers.
-		r.cells = {choose, name, cargos, Say(StatusOf(eyes, k, u), Troubled(u) ? Tone::Bad : Tone::Normal), year, Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before)), age, last};
+		const std::string full = Troubled(u) ? "" : NoRoom(w, k, u);
+		r.cells = {choose, name, cargos, full.empty() ? Say(StatusOf(eyes, k, u), Troubled(u) ? Tone::Bad : Tone::Normal) : Say(full, Tone::Warning), year, Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before)), age, last};
 		if (!mine) { r.cells[0].act.reset(); r.cells[0].tip = "This belongs to another company"; }
 		Ask open = About(ask, Window::Vehicle, k, u.id);
 		r.act = Go(open);
