@@ -108,7 +108,39 @@ const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** The colour of a company: the first one keeps the green of the game, the others get their own. */
 rv::art::V3 RvPaint(uint8 Company);
 FLinearColor RvPaintColour(uint8 Company);
-/** Whether this piece is part of the simple shape of its square, far away. Off, until somebody measured it: -RvFarTowns, and -RvFarWorks for industries, stations, airports, docks and depots. */
+/** Whether this piece is part of the simple shape of its square, far away. On at Low and Medium, see FRvRichness. For all levels: -RvFarTowns, and -RvFarWorks for industries, stations, airports, docks and depots. */
 bool RvFar(int32 Piece);
 /** How near a piece must be: 0 and 1 always, 2 within about a kilometre, 3 close by. */
 int32 LevelOf(int32 Piece);
+
+/** How rich the picture is, for slower computers: the player chooses it with "Small things" and "Shadows". Docs/near.md, "Lighter shapes for slower computers". */
+struct FRvRichness
+{
+	int32 Trees = 0;           ///< The simpler trees are: 1 SM_..._Light, 2 SM_..._Calm. 0: there are none, but see TreeLight.
+	double TreeLight = 0;      ///< Metres. Trees farther than this are the simpler ones. 0: never, -1: all.
+	double TreeShade = 0;      ///< Metres. Trees farther than this throw no shadow. 0: all do.
+	double BushShade = 0;      ///< The same for bushes. -1: none does.
+	double Plants = 1e6;       ///< Metres up to which there are trees, when rv.PlantDistance is not less.
+	double Detail = 1;         ///< Times the distances up to which small things are shown.
+	bool bWind = true;         ///< Grass moves near the camera.
+	bool bFar = false;         ///< Buildings farther than 1.3 km (times Detail) are one simple shape for each square, instead of hundreds of parts: art::JoinFar.
+	bool operator==(const FRvRichness&) const = default;
+
+	bool IsSimple(int32 Level) const { return Trees > 0 && (TreeLight < 0 || Level < 3); } ///< The trees of gardens and streets, in a square of this level.
+	/** Both from 0 Low to 3 Ultra, and 4 for the most. */
+	static FRvRichness Of(int32 Things, int32 Shadows)
+	{
+		static constexpr double Reach[] = {0.5, 0.7, 0.85, 1, 1.5};
+		FRvRichness R;
+		R.Detail = Reach[FMath::Clamp(Things, 0, 4)];
+		if (Things <= 0) { R.Trees = 2; R.TreeLight = -1; R.Plants = 2400; R.bWind = false; }
+		else if (Things == 1) { R.Trees = 1; R.TreeLight = 250; R.Plants = 3000; }
+		R.bFar = Things <= 1;
+		if (Shadows <= 0) { R.TreeShade = 500; R.BushShade = -1; }
+		else if (Shadows == 1) { R.TreeShade = 1200; R.BushShade = 400; }
+		return R;
+	}
+};
+/** Whether there are simple shapes for far away: FRvRichness::bFar, -RvFarTowns or -RvFarWorks. */
+bool RvFarOn();
+void RvSetFar(bool bOn);

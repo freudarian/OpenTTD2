@@ -1958,6 +1958,33 @@ static void LightTrees()
 	}
 }
 
+/** Trees for slower computers: the same outline with a twelfth of the triangles, and a closed crown. */
+static void CalmTrees()
+{
+	for (int i = 0; i < piece::COUNT; i++) {
+		if (!PieceAt(i).leaves) continue;
+		const Shape full = MakePiece(i), light = LightTree(i), calm = CalmTree(i);
+		const char *name = PieceAt(i).name.c_str();
+		CHECK(calm.triangles.size() <= light.triangles.size() && !calm.triangles.empty(), "%s: calm %zu, light %zu", name, calm.triangles.size(), light.triangles.size());
+		V3 low[2]{{1e9, 1e9, 1e9}, {1e9, 1e9, 1e9}}, high[2]{{-1e9, -1e9, -1e9}, {-1e9, -1e9, -1e9}};
+		for (int k = 0; k < 2; k++) for (const Triangle &t : (k == 0 ? full : calm).triangles) for (int j = 0; j < 3; j++) {
+			const V3 p = t.p[j];
+			CHECK(Finite(p) && std::abs(Len(t.n[j]) - 1) < .01, "%s has a wrong point or direction", name);
+			low[k] = {std::min(low[k].x, p.x), std::min(low[k].y, p.y), std::min(low[k].z, p.z)}; high[k] = {std::max(high[k].x, p.x), std::max(high[k].y, p.y), std::max(high[k].z, p.z)};
+		}
+		CHECK(Len(low[0] - low[1]) < 1.2 && Len(high[0] - high[1]) < 1.2, "%s has another size: %.2f and %.2f", name, Len(low[0] - low[1]), Len(high[0] - high[1]));
+		if (SeasonalOf(i) > 0) CHECK(LightWinterTree(i).triangles.size() * 2 < WinterTree(i).triangles.size(), "%s in winter is not lighter: %zu of %zu", name, LightWinterTree(i).triangles.size(), WinterTree(i).triangles.size());
+	}
+	/* Each side of the body of a crown has a neighbour, or one would look into it. */
+	std::map<std::array<long, 6>, int> sides;
+	for (const Triangle &t : CalmTree(piece::OAK).triangles) {
+		if (t.paint.surface != Surface::Leaf || Len(t.n[0] - t.n[1]) < 1e-6) continue;
+		for (int k = 0; k < 3; k++) { const V3 a = t.p[k], b = t.p[(k + 1) % 3]; auto w = [](double v) { return std::lround(v * 1e5); }; sides[{w(a.x), w(a.y), w(a.z), w(b.x), w(b.y), w(b.z)}]++; sides[{w(b.x), w(b.y), w(b.z), w(a.x), w(a.y), w(a.z)}]--; }
+	}
+	int open = 0; for (const auto &[at, n] : sides) open += n != 0;
+	CHECK(open == 0 && sides.size() > 1000, "the crown of the calm oak has %d open sides of %zu", open, sides.size());
+}
+
 static void Seasons()
 {
 	int changing = 0;
@@ -2373,7 +2400,7 @@ int main()
 	Street();
 	Platforms();
 	Trees();
-	LightTrees();
+	LightTrees(); CalmTrees();
 	Seasons();
 	Industries();
 	GrowingWorks();

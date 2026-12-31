@@ -15,6 +15,7 @@ std::atomic<uint8> GRvCompany{0}, GRvSeat{0}; // Without a player.
 void rvui::AddView(Preview&, const std::vector<const rv::Plan*>&, const rv::Terrain&, const rv::Woods*) {}
 std::vector<std::pair<size_t, size_t>> rvui::BeyondMoney(const std::vector<rv::Plan>&, int64_t) { return {}; }
 /* Without add-ons. With OWN=1 pieces of the game stand in for theirs: planks as sleepers, a railing as the side of a bridge, and a silo as station. */
+FRvRichness RvRich();
 int32 RvOwnPiece(rv::Good What, int32) { static const bool bOwn = std::getenv("OWN"); return !bOwn ? 0 : What == Good::Track ? art::piece::CROSS_PLANKS : What == Good::Bridge ? art::piece::RAIL_TIMBER : What == Good::Station ? art::piece::SILO : 0; }
 FRvOwnSize RvOwnSize(int32 Piece) { return Piece == art::piece::RAIL_TIMBER ? FRvOwnSize{0.2, 2, -0.5, 1.2} : FRvOwnSize{2, 2, -0.2, 0}; }
 rv::art::Placement RvOwnAt(int32 Piece, const rv::art::Frame& Frame, const rv::art::V3& Company) { rv::art::Placement P; P.piece = Piece; P.frame = Frame; P.tint = Company; return P; }
@@ -198,9 +199,12 @@ int main(int argc, char** argv)
 	const FRvLines L = MakeLines(W->land, *M->Net, Edges, Nodes, Zero); for (int i = 0; i < RvParts; i++) if (i != RvVerge && i != RvShoulder) Mesh(L.Parts[i], Zero, i);
 	const FRvHomes H = MakeHomes(W->land, Q); for (int32 k = 0; k < art::piece::COUNT; k++) for (int32 i = 0; i < H.Where[k].Num(); i++) Back(k, H.Where[k][i], &H.Tint[k][i * 4]);
 	if (std::getenv("FAR")) { Out.clear(); Mesh(H.Far, H.Origin, -1); } Mesh(H.Bodies, H.Origin, -1); Mesh(H.Fields, H.Origin, -1);
+	/* RICH=0 Low, 1 Medium. WOODS=1: with the trees of the land. */
+	const float White[3] = {1, 1, 1};
+	if (std::getenv("WOODS")) for (const GrownPlant& Q2 : PlantsIn(W->land, *W->Trees(), int(X - R), int(Y - R), int(2 * R))) Back(art::TreePiece(art::Wild(Q2.kind), false, Q2.dying, uint32(int(Q2.p.x * 7) * 31 + int(Q2.p.y * 7)) % 8), FTransform(FRotator(0, Q2.turn * 57.29578, 0), FVector(Q2.p.x, Q2.p.y, Q2.p.z) * 100, FVector(Q2.size)), White);
 	/* Wheels, cows and flags, as UpdateMovers shows them. */
 	for (const FRvMover& V : H.Movers) { const auto L2 = M->Life->find(V.Site); const int Busy = !V.Site ? 100 : L2 == M->Life->end() ? 0 : L2->second; if (Busy < V.Mover.least) continue; art::Placement P = V.Mover.part; P.frame = art::MovedAt(V.Mover, Busy ? 7.3 : 0); P.frame.o = P.frame.o - art::V3{X, Y, Z0}; if (P.piece >= 0) Out.push_back(P); }
-	FRvNearAsk A; A.Now = M; A.Eye = FVector(X, Y, Z0 + High); const auto F = FindNear(W->land, A); FRvNearPose P; P.View.eye = {X, Y, Z0 + High}; P.View.far = 1e9; P.View.seconds = M->Tick * World::STEP; P.View.year = M->Date.year; P.Tick = M->Tick; P.Wind = 1; std::vector<art::Placement> Moving;
+	FRvNearAsk A; A.Now = M; A.Eye = FVector(X, Y, Z0 + High); const FRvRichness Rich = RvRich(); A.Reach = Rich.Detail; const auto F = FindNear(W->land, A); FRvNearPose P; P.View.eye = {X, Y, Z0 + High}; P.View.far = 1e9; P.View.seconds = M->Tick * World::STEP; P.View.year = M->Date.year; P.Tick = M->Tick; P.Wind = 1; std::vector<art::Placement> Moving;
 	/* WHERE=1250: where that piece of the near things stands, to point the camera at it. */
 	if (const char* Which = std::getenv("WHERE")) for (auto& T : F->Fresh) for (auto& [k, w] : T->Where) if (k == atoi(Which)) for (int32 i = 0; i < w.Num(); i++) { const FVector P = w[i].GetLocation() / 100; printf("  %s at %.0f %.0f\n", art::PieceAt(k).name.c_str(), P.X, P.Y); }
 	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); if (T->Ditch) Ditch(*T); PoseNear(*T, *M, P, Moving); }
@@ -225,10 +229,13 @@ int main(int argc, char** argv)
 	/* WHERE=name: where a piece stands, and which way its front looks. */
 	if (const char* Name = std::getenv("WHERE")) for (auto& p : Out) if (p.piece >= 0 && art::PieceAt(p.piece).name.rfind(Name, 0) == 0) printf("%s at %.0f %.0f, %.1f up, towards %.2f %.2f, size %.2f\n", art::PieceAt(p.piece).name.c_str(), p.frame.o.x + X, p.frame.o.y + Y, p.frame.o.z, p.frame.x.x, p.frame.x.y, p.stretch.z * p.scale);
 	std::erase_if(Out, [&](const art::Placement& p) { return std::abs(p.frame.o.x) > R || std::abs(p.frame.o.y) > R; });
+	std::erase_if(Out, [&](const art::Placement& p) { return p.piece >= 0 && std::max(1, LevelOf(p.piece)) == 3 && std::hypot(p.frame.o.x, p.frame.o.y) > 330 * Rich.Detail; });
+	/* A simpler tree gets a number of its own. */
+	for (art::Placement& p : Out) if (p.piece >= 0 && Rich.Trees > 0 && art::PieceAt(p.piece).leaves && (Rich.TreeLight < 0 || std::hypot(p.frame.o.x, p.frame.o.y) > Rich.TreeLight)) p.piece += 2 * art::piece::COUNT;
 	Out.push_back({art::piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
 	std::set<int> used; for (auto& p : Out) used.insert(p.piece);
 	FILE* f = fopen(argv[6], "wb"); Number(f, int(used.size()));
-	for (int i : used) { const art::Shape s = i == art::piece::COUNT ? Body : art::MakePiece(i); Number(f, i); Number(f, int(s.triangles.size())); for (auto& t : s.triangles) { for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z}); Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, i == art::piece::HEAD_BEAM || i == art::piece::LIGHT_BEAM ? double(art::Surface::End) : double(t.paint.surface), t.paint.tinted ? 1. : 0.}); } }
+	for (int i : used) { const art::Shape s = i == art::piece::COUNT ? Body : i > art::piece::COUNT ? Rich.Trees == 2 ? art::CalmTree(i - 2 * art::piece::COUNT) : art::LightTree(i - 2 * art::piece::COUNT) : art::MakePiece(i); Number(f, i); Number(f, int(s.triangles.size())); for (auto& t : s.triangles) { for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z}); Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, i == art::piece::HEAD_BEAM || i == art::piece::LIGHT_BEAM ? double(art::Surface::End) : double(t.paint.surface), t.paint.tinted ? 1. : 0.}); } }
 	Number(f, int(Out.size())); for (auto& p : Out) { Number(f, p.piece); for (art::V3 v : {p.frame.o, p.frame.x * (p.scale * p.stretch.x), p.frame.y * (p.scale * p.stretch.y), p.frame.z * (p.scale * p.stretch.z), p.tint}) Put(f, {v.x, v.y, v.z}); }
 	/* The light of all lamps that are on, as preview.py wants it with NIGHT=1. */
 	std::vector<art::NightLight> Lights = H.Lights; for (auto& T : F->Fresh) Lights.insert(Lights.end(), T->Lights.begin(), T->Lights.end()); Lights.insert(Lights.end(), Night.lights.begin(), Night.lights.end());

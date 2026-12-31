@@ -200,6 +200,8 @@ Shape MakePiece(int index);
  * what one sees through the crown stay as they are.
  */
 Shape LightTree(int index, int fewer = 4);
+/** A tree for slower computers: its crown is one soft body with the outline and the colours of the full one, and few leaves. About a twelfth of the triangles. What has few leaves is as LightTree makes it. */
+Shape CalmTree(int index);
 /**
  * Trees and bushes that change with the seasons: 0 for all others (firs, palms, hedges), and otherwise how. 1 brown as an oak, 2 copper as a beech,
  * 3 yellow as a birch, 4 pale as a willow, 5 with blossom in spring and red in autumn, 6 a bush.
@@ -208,6 +210,7 @@ int SeasonalOf(int index);
 constexpr int SEASONAL = 7;
 /** Such a tree without its leaves: with fine twigs in their place, and here and there a dry leaf. */
 Shape WinterTree(int index);
+Shape LightWinterTree(int index); ///< The same with fewer twigs, for slower computers.
 /** The colour of a leaf, linear. `autumn` and `bloom` are those of rv::SeasonOfTree. The materials do the same sum in Unreal. */
 V3 SeasonLeaf(int seasonal, V3 rgb, double autumn, double bloom);
 

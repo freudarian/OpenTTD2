@@ -28,20 +28,6 @@ void RvAskScreen()
 	if (FParse::Param(FCommandLine::Get(), TEXT("RvChoose"))) GRvTaste.display.choose = true;
 }
 
-/** How far away small things are seen, beside the usual. -RvDetail=0.7 is for measuring. */
-double RvDetail()
-{
-	static const double Asked = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }();
-	static constexpr double Of[] = {0.5, 0.7, 0.85, 1, 1.5};
-	return Asked * Of[int32(GRvTaste.display.reach)];
-}
-/** Metres from where on trees throw no shadow. 0: they all do. */
-double RvTreeShade()
-{
-	static constexpr double Of[] = {500, 1200, 0, 0, 0};
-	return Of[int32(GRvTaste.display.shadows)];
-}
-
 void RvShowScreen()
 {
 	rvui::Display Want = GRvTaste.display;
@@ -57,6 +43,10 @@ void RvShowScreen()
 	Q.ViewDistanceQuality = int32(Want.reach);
 	const bool bLevels = !(Q == Has);
 	if (bLevels) Scalability::SetQualityLevels(Q);
+	/* -RvDetail=0.7: how far away small things are seen, beside the usual. For measuring. */
+	static const double Asked = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }();
+	ARvWorld::ChosenRichness = FRvRichness::Of(int32(Want.reach), int32(Want.shadows));
+	ARvWorld::ChosenRichness.Detail *= Asked;
 	if (Want.sharp != GShown.sharp || bLevels) Set(TEXT("r.ScreenPercentage"), Want.sharp);
 	if (Want.wait != GShown.wait) Set(TEXT("r.VSync"), Want.wait ? 1 : 0);
 	if (Want.most != GShown.most && GEngine) GEngine->SetMaxFPS(float(Want.most));

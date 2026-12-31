@@ -31,6 +31,7 @@ struct FRvNearShown
 	double Asked = -1e9;
 	double Slowest = 0;
 	bool bBare = false;                                 ///< Winter: the trees have no leaves.
+	bool bSimple = false;                               ///< The trees are the simpler ones, see FRvRichness.
 };
 
 /** Which pieces of a thing must be shown again. */
@@ -172,7 +173,7 @@ void ARvWorld::UpdateNear(float Delta)
 		N.Asked = Seconds;
 		FRvNearAsk Ask;
 		Ask.Now = Moment;
-		Ask.Reach = RvDetail();
+		Ask.Reach = Showing.Detail;
 		Ask.Eye = ViewPoint;
 		Ask.bPeople = !bNight && Sky.rain < 0.5 && SkyWhite < 0.5;
 		Ask.bNoSlopes = bNoSlopes;
@@ -187,12 +188,12 @@ void ARvWorld::UpdateNear(float Delta)
 	}
 
 	/* In winter the trees beside roads have no leaves. */
-	if (const bool bBare = Year.leaves < 0.5; bBare != N.bBare)
+	if (const bool bBare = Year.leaves < 0.5, bSimple = Showing.TreeLight < 0; bBare != N.bBare || bSimple != N.bSimple)
 	{
-		N.bBare = bBare;
-		for (const auto& [Piece, Bare] : BareMeshes) if (UInstancedStaticMeshComponent** Part = N.Parts.Find(Piece); Part && *Part) (*Part)->SetStaticMesh(bBare ? Bare.Get() : PieceMeshes[Piece].Get());
+		N.bBare = bBare; N.bSimple = bSimple;
+		for (const auto& [Piece, Part] : N.Parts) if (Part && Part->GetStaticMesh() != TownMesh(Piece, bBare, bSimple)) Part->SetStaticMesh(TownMesh(Piece, bBare, bSimple));
 	}
-	const auto MeshOf = [&](int32 Piece) { const TObjectPtr<UStaticMesh>* Bare = N.bBare ? BareMeshes.Find(Piece) : nullptr; return Bare ? Bare->Get() : PieceMeshes[Piece].Get(); };
+	const auto MeshOf = [&](int32 Piece) { return TownMesh(Piece, N.bBare, N.bSimple); };
 
 	/* Put the instances of what changed, for at most a millisecond. */
 	const double Start = FPlatformTime::Seconds();
