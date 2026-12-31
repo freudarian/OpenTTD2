@@ -293,7 +293,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 43, so far
 
-Not built in Unreal yet. Join it only after 42. **All assets again** (1510 pieces, `dev.sh assets`). The sounds stay as they are. A world of 42 need not open (Joris, 2026-12-31: "we can start fresh").
+Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh assets`). Its last line must be "SAVED all 1639 files": 1510 pieces, 68 of them once more as calm plants, 11 without leaves in two kinds, and 39 materials, trees and others. With "COULD NOT SAVE" something is old or missing, and the program ends with 1. The sounds stay as they are; when they are made again, "SAVED 117 of 117 sounds and 12 of 12 songs". A world of 42 need not open (Joris, 2026-12-31: "we can start fresh").
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -313,7 +313,7 @@ Still coming: the largest map, and industries that always take cargo.
 
 ## Version 42
 
-Not built in Unreal yet. Join it only after 41. **All assets again** (1449 pieces, `dev.sh assets`). **The deer of the pack** (`dev.sh animals`, once for each folder of the game, before the package). **And the sounds** (`RvMakeAssets -RvSounds`, the log must say 117): `dev.sh assets` does not make them, and without them the old ones play and nothing says so. A new file of the game: `RvAnimals.cpp`. The saves stay version 14.
+Not built in Unreal yet. Join it only after 41. **All assets again** (1449 pieces, which make 1575 files with their calm and bare kinds, materials and others; `dev.sh assets`). **The deer of the pack** (`dev.sh animals`, once for each folder of the game, before the package). **And the sounds** (`RvMakeAssets -RvSounds`, the log must say 117): `dev.sh assets` does not make them, and without them the old ones play and nothing says so. A new file of the game: `RvAnimals.cpp`. The saves stay version 14.
 
 | What | Where | How to see it |
 | --- | --- | --- |
