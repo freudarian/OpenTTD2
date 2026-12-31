@@ -153,11 +153,15 @@ Sheet MakeStation(const World &w, const Ask &ask)
 	for (uint32_t id : t.industries) if (auto i = e.industries.find(id); i != e.industries.end() && (!t.only || t.only == id)) works += (works.empty() ? "" : ", ") + i->second.name;
 	if (!works.empty()) facts.rows.push_back(Fact(t.only ? "Serves only" : "Industries", Say(works)));
 	facts.rows.push_back(Fact("Takes", t.accepts ? Say(Kinds(t.accepts)) : Say("nothing yet", Tone::Dim)));
+	for (uint32_t id : t.industries) if (auto i = e.industries.find(id); i != e.industries.end() && i->second.state != WorkState::Building && (!t.only || t.only == id)) {
+		const Slots &slots = SlotsOf(i->second.kind);
+		for (size_t k = 0; k < slots.in.size(); k++) if (i->second.in[k] >= MostIn(i->second.kind, int(k))) facts.rows.push_back(Fact("No room now", Say(Capital(SpecOf(slots.in[k]).name) + " at " + i->second.name, Tone::Warning)));
+	}
 	if (w.Cities()) if (auto town = w.Cities()->list.find(t.town); town != w.Cities()->list.end() && w.Cities()->rules.shops) for (int k = 0; k < CargosEnd(); k++) if (const Cargo c = Cargo(k); t.town_takes >> k & 1 && ShopSells(c)) {
 		const int32_t full = w.Cities()->ShopFull(town->second, c), pay = ShopPay(full);
 		Cell shops = Say(Percent(full / 1000.0) + " full, pays " + Percent(pay / 1000.0), pay < 1000 ? Tone::Warning : Tone::Normal);
 		shops.icon = IconOf(c); shops.tip = Capital(SpecOf(c).name) + " in the shops of the town. All companies fill them together";
-		facts.rows.push_back(Fact("Shops", shops));
+		facts.rows.push_back(Fact("Shops: " + std::string(SpecOf(c).name), shops));
 	}
 	if (own && own->boost && e.clock.tick < own->boost_until) facts.rows.push_back(Fact(own->boost > 0 ? "Advertising" : "After an accident", Say((own->boost > 0 ? "better" : "worse") + std::string(" ratings for ") + Count((own->boost_until - e.clock.tick) / tune::DAY_TICKS + 1) + " days", own->boost > 0 ? Tone::Good : Tone::Bad)));
 	s.parts.push_back(facts);

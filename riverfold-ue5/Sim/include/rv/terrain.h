@@ -86,17 +86,6 @@ struct LandRoom {
 };
 /** Reads them, also those of older versions. False when something is damaged. */
 bool LoadLand(Loader &l, const MapPlan &map, std::vector<std::pair<int, TilePtr>> &tiles, LandRoom &room);
-/** A place in the map that one thread changes while others read it. */
-#ifdef __cpp_lib_atomic_shared_ptr
-using TileSlot = std::atomic<TilePtr>;
-#else
-struct TileSlot { ///< The standard library of a Mac has only the older way.
-	TilePtr load(std::memory_order o) const { return std::atomic_load_explicit(&this->tile, o); }
-	TilePtr exchange(TilePtr now, std::memory_order o) { return std::atomic_exchange_explicit(&this->tile, std::move(now), o); }
-private:
-	TilePtr tile;
-};
-#endif
 struct LandChange { int tile; TilePtr before, after; }; ///< Without a tile the land is as it was generated.
 LandRect TileRect(int tile);
 struct Triangle { Vec3 a, b, c; };

@@ -219,7 +219,7 @@ NextStep StepOf(const World &w, const Ask &me, const Hand *hand, const std::vect
 		Each(w, Kind::Train, company, look);
 		halts = HaltsOf(w, company, true);
 	}
-	if (far == 5 && kind == Kind::Train) { NextStep s = Told(At::Done, "Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass.", "Money"); s.done = true; return s; }
+	if (far == 5 && kind == Kind::Train) { NextStep s = Told(At::Done, "Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass. Carry away what the works at the end make too: when their store is full, they take no more.", "Money"); s.done = true; return s; }
 	if (far == 5) { NextStep s = Told(At::Done, "Well done, this line earns money. Longer ways pay more, and more vehicles carry more.", "Money"); s.done = true; return s; }
 
 	Sort sort = rail ? Sort::Train : Sort::Bus;

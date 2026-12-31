@@ -64,6 +64,13 @@ std::optional<Moving> MovingOf(const World &w, uint8_t kind, uint32_t id, double
 					if (l > 1) { m.dir = {d.x / l, d.y / l, d.z / l}; m.aims = true; }
 				}
 			}
+			/* Its front is behind the door. The place of the depot is some metres away, so a camera waits at the door. */
+			if (!m.inside && m.aims && !w.Roads()->Point(r->second, 0, a)) {
+				double hidden = 0, seen = 30;
+				for (double f = 2; f < seen; f += 2) if (w.Roads()->Point(r->second, f, b)) seen = f; else hidden = f;
+				while (seen - hidden > 0.001) { const double half = (seen + hidden) / 2; if (w.Roads()->Point(r->second, half, b)) seen = half; else hidden = half; }
+				if (w.Roads()->Point(r->second, seen, b)) { m.p = b; m.speed = 0; }
+			}
 			m.body = 12;
 			break;
 		}
@@ -115,6 +122,7 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 		if (way > Way::Still) way = Way::Round;
 	}
 	const bool ride = way == Way::Ride;
+	if (ride && m.inside && this->set && this->kind == s.kind && this->id == s.id) return this->last;
 	if (!m.aims && this->set) m.dir = {std::cos(this->heading), std::sin(this->heading), 0};
 	/* The middle of a train is better to look at than its front, and it does not jump when the train turns round. */
 	bool fresh = !this->set || this->kind != s.kind || this->id != s.id;

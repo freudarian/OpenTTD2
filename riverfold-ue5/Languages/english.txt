@@ -866,7 +866,7 @@ en In hundredths of a per cent for each year.
 # to
 en Building costs
 # to
-en Everything that you build or buy. 100: quick, 165: normal, 300: slow.
+en Everything that you build or buy. 100: normal, 165: slow, 300: very slow.
 # to
 en Running costs
 # to
@@ -1126,6 +1126,8 @@ en Nobody carries its cargo away
 # to
 en Business is good, so it builds
 # to
+en {1} has no room for more {2}, because its store for {3} is full. It works again when somebody carries that away{4}
+# to
 en {1} makes very little now. Without good transport it will close.
 # to
 en {1} has had no supplies for years, and may close.
@@ -1316,7 +1318,7 @@ en You can give at most {1}, because the rest is borrowed.
 # to
 en You have no money of your own to give.
 # to
-en gives you {1}.
+en {1} gives you {2}.
 # to
 en asks whether its vehicles may stop at your stations.
 # to
@@ -1360,7 +1362,9 @@ en Borrow more
 # to
 en Stop
 # to
-en {1} the {2} vehicles that lose money
+en vehicle that loses money
+# to
+en {1} vehicles that lose money
 # to
 en Sell
 # to
@@ -1376,7 +1380,11 @@ en Last warning: in three months {1} will be for sale. {2}.
 # to
 en {1} is for sale. If nobody buys it within three months, it closes.
 # to
-en {1} ends with a {2}.
+en The largest cost:
+# to
+en {1} Pay back a part of your loan with money that you do not need now: that saves interest.
+# to
+en {1} ends with a {2}.{3}
 # to
 
 # Sim fleet
@@ -3306,7 +3314,7 @@ en The part that opens is too close to a dock or a shipyard. Ships need room to 
 # to
 en A crossing is too close to the part that opens.
 # to
-en This track belongs to another company. Cross it with a bridge.
+en This track belongs to another company. To cross it with a bridge, begin about {1} m before it, and end as far behind it.
 # to
 en In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel.
 # to
@@ -7366,6 +7374,14 @@ en Ships below it
 # to
 en up to {1} high
 # to
+en Connects
+# to
+en {1} with {2} more
+# to
+en other town
+# to
+en other towns
+# to
 en This drawing no longer fits here: {1}
 # to
 en A tunnel
@@ -7674,7 +7690,7 @@ en Click on the hangar of your airport. There you buy aircraft.
 # to
 en Click on your depot. There you buy vehicles.
 # to
-en Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass.
+en Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass. Carry away what the works at the end make too: when their store is full, they take no more.
 # to
 en Well done, this line earns money. Longer ways pay more, and more vehicles carry more.
 # to
@@ -9154,8 +9170,6 @@ en Hide the windows
 # to
 en Only the land. Again: they come back
 # to
-en Ctrl+H
-# to
 en Take a picture
 # to
 en Opens the window for pictures
@@ -9417,8 +9431,6 @@ en Ctrl+P
 en Mute
 # to
 en No music for a moment
-# to
-en Ctrl+M
 # to
 en Backspace
 # to
@@ -13096,9 +13108,13 @@ en Serves only
 # to
 en nothing yet
 # to
+en No room now
+# to
 en {1} full, pays {2}
 # to
 en {1} in the shops of the town. All companies fill them together
+# to
+en Shops: {1}
 # to
 en After an accident
 # to
@@ -13887,6 +13903,8 @@ en It is too heavy for the slope.
 en There is nothing in this train yet.
 # to
 en On board
+# to
+en {1} has no room for more {2}. {3}
 # to
 en Nothing is on board now.
 # to
@@ -14875,8 +14893,6 @@ en {1} of your files cannot be played
 en Your own songs come from the folder MP3
 # to
 en Looking in the folder MP3...
-# to
-en Copy MP3 files into the folder MP3 beside the game
 # to
 
 # Game RvWorld

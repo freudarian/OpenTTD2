@@ -456,6 +456,9 @@ static void TestWork()
 	Check(e.StatusOf(r).find("chemicals") != std::string::npos, "and says what is lost");
 	for (int n = 0; n < 6; n++) month(false);
 	Check(r.state == WorkState::Full && r.out[0] == MostOut(Works::Refinery, 0), "when nobody takes the fuel either, it stands still: " + e.StatusOf(r));
+	std::vector<std::string> told;
+	for (const News &n : e.news) if (n.text.find("has no room for more") != std::string::npos) told.push_back(n.text);
+	Check(told.size() == 1 && told[0].find("oil") != std::string::npos && told[0].find("fuel") != std::string::npos, "and who brings the oil hears it, once: " + (told.empty() ? "" : told[0]), double(told.size()));
 	Check(Balanced(e, t, nullptr), "and all of it is counted");
 }
 
@@ -530,8 +533,23 @@ static void TestCompany()
 	refuse(Paint{e.companies.at(two).colours[0], 3, Livery::COUNT, false}, "already has this colour");
 	refuse(NameCompany{e.companies.at(two).name, ""}, "Another company");
 	refuse(GiveMoney{two, 100}, "no money of your own");
+	{
+		/* Many gifts of a month are one line in the news. */
+		Economy rich = e;
+		rich.companies.at(me).cash = rich.companies.at(me).loan + 100000000;
+		const size_t had = rich.news.size();
+		for (int i = 1; i <= 500; i++) rich.Do(me, GiveMoney{two, 100 * i}, t);
+		Check(rich.news.size() == had + 1 && rich.news.back().number == 125250 && rich.news.back().text.find("125,250") != std::string::npos, rich.news.back().text, double(rich.news.size()) - double(had));
+	}
 	refuse(BuyCompany{two}, "not for sale");
 	refuse(PlaceHead{int32_t(Region().town.x * 1000), int32_t(Region().town.y * 1000), 0}, "way");
+	{
+		Economy idle = e;
+		for (int i = 0; i < YEAR; i++) idle.Step(t);
+		std::string text;
+		for (const News &n : idle.news) if (n.kind == NewsKind::YearEnds && n.company == me) text = n.text;
+		Check(text.find("The largest cost: Interest") != std::string::npos && text.find("Pay back") != std::string::npos, "a year without work: " + text);
+	}
 	/* The headquarters. */
 	Vec2 p{0, 0};
 	for (int n = 0; n < 3000; n++) { p = {double(n * 53 % 3000), Region().town.y + n * 17 % 900}; if (e.PlanHead(me, int32_t(p.x * 1000), int32_t(p.y * 1000), t).ok) break; }
@@ -782,7 +800,7 @@ static void TestWild()
 /** The same on every computer, see TestSame in test.cpp. */
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xd4309446d7e6891c;
+	constexpr uint64_t EXPECTED = 0x5cd641087c211897;
 	Chaos c(12);
 	for (int i = 0; i < 8 * YEAR; i++) c.Tick();
 	std::printf("digest: 0x%016llx\n", static_cast<unsigned long long>(c.e.Digest()));

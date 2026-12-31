@@ -243,7 +243,7 @@ Ditch BuildDitch(const DitchArt &art)
 	}
 	/* Across: the edge under the land, the top of the bank, its foot, and the middle. The light sees slopes twice as steep as they are. */
 	constexpr int WIDE = 7;
-	constexpr double SIDE[WIDE] = {-1, -.66, -.30, 0, .30, .66, 1}, HIGH[WIDE] = {-.05, .17, .035, .03, .035, .20, -.05}, LEAN[WIDE] = {-.35, .10, .75, 0, -.75, -.10, .35};
+	constexpr double SIDE[WIDE] = {-1, -.66, -.30, 0, .30, .66, 1}, HIGH[WIDE] = {-.05, .17, .035, .03, .035, .20, -.05}, LEAN[WIDE] = {-.12, .10, .75, 0, -.75, -.10, .12};
 	for (int a = 0; a <= steps; a++) {
 		if (!free[a]) continue;
 		int b = a;

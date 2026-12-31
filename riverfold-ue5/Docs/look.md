@@ -232,3 +232,18 @@ For after version 37. Not built in Unreal. Switch: `-RvNoStoneWorlds` (bridges a
 - To check: whether a bridge that ends in the rainforest and begins in the desert may take the stone of its beginning; whether the toy world is too busy with long walls.
 - See a sample: `CLIME=3 rvart_export out.bin -20` (1 north, 2 desert or with WET=1 rainforest, 3 toy world; -8 bridges).
 - Picture: riverfold-art/unreal-weakest/before-after.png.
+
+## Version 37 beside the chosen pictures
+
+For version 39. Not built in Unreal. Eleven real pictures of 37 (project files, `real-37-*`) were held beside those of 33 and the chosen look. Shade, snow, the winter river and farm yards are right now. What still differed most:
+
+| Difference | Repair | Switch for the old way |
+| --- | --- | --- |
+| Sunlit roofs and paving were washed out: the clay of a harbour roof was (237, 186, 141), in the chosen picture (213, 135, 104) | `DayBias` 0.5 to 0.25 and `ColorSaturation` 1.08 to 1.18, by day only; the light of snow is made up for, so snow stays as bright (`RvWorld.cpp`) | `-RvNoDeeperDay` |
+| Grass too olive: (140, 162, 84) against (155, 185, 111) | fresher green in `RvMeadow`, so land, blades and ditches change together (assets) | none |
+| Fields close by were blurry waves | rows of plants with ragged leaves and dark ground, in `M_Land` within 220 m and in `M_Field` (assets) | none |
+| Water in ditches looked like white planks from further away, and their banks like strips of plastic | rougher water from 40 m on, a softer edge, flatter light on the banks | `-RvNoDitches` leaves all ditches out |
+
+What to look for: snow at noon as bright as in 37; shade not too dark again (make `03-station` and `08-airport` once with `-RvNoDeeperDay`); the time of `M_Land` beside a farm: two more noises within 220 m on fields only. The colours were calculated from the pictures, not seen in the game.
+
+**Views that look for their own place.** Towns grow differently with every change of the rules, so `4-street` and `13-city-street` of `-RvShots` now look for the middle of a street with houses on both sides and a free sight (`InStreet` in `RvPlayer.cpp`), and `5` to `10`, `16` and `17` turn aside when a building stands in the way (`TurnFree`). They can stand elsewhere after a change of the rules, so compare them by eye and not point by point.

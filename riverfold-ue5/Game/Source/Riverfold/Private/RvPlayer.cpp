@@ -1073,6 +1073,48 @@ static constexpr int32 PARTS = 10;
 
 struct FShot { double X, Y, Distance, Yaw, Pitch; const TCHAR* Name; };
 
+/** Whether no building stands around the camera or between it and what it looks at. The last metres may be a building: it can be what we look at. */
+static bool FreeSight(const FRvMoment& Now, const FShot& S)
+{
+	const double A = FMath::DegreesToRadians(S.Yaw), Far = S.Distance * FMath::Cos(FMath::DegreesToRadians(S.Pitch));
+	for (double D = FMath::Min(12.0, Far / 3); D < Far + 8; D += 4) if (Now.Homes && Now.Homes->At({S.X - FMath::Cos(A) * D, S.Y - FMath::Sin(A) * D}, 3)) return false;
+	return true;
+}
+/** Towns grow differently with every change of the rules, so a fixed view may end in a house: this one turns until it is free. */
+static FShot TurnFree(const FRvMoment& Now, const FShot& S)
+{
+	for (int32 i = 0; i < 24; i++)
+	{
+		FShot Q = S;
+		Q.Yaw += (i % 2 ? 15 : -15) * ((i + 1) / 2);
+		if (FreeSight(Now, Q)) return Q;
+	}
+	return S;
+}
+/** The same view, but along the middle of a street close to its place, with houses on both sides. */
+static FShot InStreet(const FRvMoment& Now, const FShot& S)
+{
+	FShot Best = S;
+	double Least = 1e9;
+	const Vec2 T{S.X, S.Y};
+	if (Now.Net) for (const uint32 Id : Now.Net->Near(T.x - 400, T.y - 400, T.x + 400, T.y + 400))
+	{
+		const Edge* E = Now.Net->GetEdge(Id);
+		if (!E || E->kind != Kind::Road) continue;
+		for (double At = 10; At < E->Length() - 10; At += 15) for (const double Way : {0.0, 180.0})
+		{
+			const Vec2 P = E->path.At(At), D = E->path.Direction(At);
+			FShot Q = S;
+			Q.X = P.x; Q.Y = P.y; Q.Yaw = FMath::RadiansToDegrees(FMath::Atan2(D.y, D.x)) + Way;
+			int32 Houses = 0;
+			for (const double Along : {-20.0, 0.0, 20.0, 40.0}) for (const double Side : {-16.0, 16.0}) Houses += Now.Homes && Now.Homes->At(P + D * (Way > 0 ? -Along : Along) + D.Left() * Side, 5) ? 1 : 0;
+			const double Bad = (P - T).Length() - Houses * 60;
+			if (Bad < Least && FreeSight(Now, Q)) { Least = Bad; Best = Q; }
+		}
+	}
+	return Least < 1e9 ? Best : TurnFree(Now, S);
+}
+
 /**
  * On a computer where this version never ran, or after a new driver, the card makes hundreds of programs (pipeline states). Things whose programs are not ready
  * are not drawn, so a view that goes by too early shows nothing, and what the engine did not foresee is then made while somebody plays: one long frame.
@@ -1096,7 +1138,7 @@ void ARvPlayer::ChooseQuality(float Delta)
 {
 	static rvui::Chooser Looks;
 	const double Card = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
-	if (!Looks.Frame(GRvTaste.display, Delta, Card > 0 ? Card : Delta * 1000, World->IsComplete())) return;
+	if (!Looks.Frame(GRvTaste.display, Delta, Card, World->IsComplete())) return;
 	RvShowScreen();
 	for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); // Or the next click in the settings would bring back what was there before.
 	const auto Quality = rvui::QualityOf(GRvTaste.display);
@@ -1257,6 +1299,14 @@ void ARvPlayer::RunTest(float Delta)
 			OfMap = {{0, 0, 24000, -90, -55, TEXT("1-map")}, {T.x, T.y, 4200, -70, -28, TEXT("2-valley")}, {T.x, T.y, 700, -55, -36, TEXT("3-town")}, {T.x, T.y, 60, 20, -14, TEXT("4-street")}, {Farm.x, Farm.y, 330, 60, -28, TEXT("5-farm")},
 				{Farm.x, Farm.y, 70, 30, -16, TEXT("6-barns")}, {Mill.x, Mill.y, 130, -40, -20, TEXT("7-mill")}, {Mine.x, Mine.y, 190, 40, -20, TEXT("8-mine")}, {Power.x, Power.y, 260, -30, -16, TEXT("9-power")}, {R.x, R.y, 180, 30, -14, TEXT("10-river")},
 				{Sea.x, Sea.y, 900, 160, -16, TEXT("11-coast")}, {City.x, City.y, 1100, -60, -32, TEXT("12-city")}, {City.x, City.y, 90, 100, -16, TEXT("13-city-street")}, {T.x + 2600, T.y - 1500, 260, 10, -12, TEXT("14-wild")}, {City.x, City.y, 9000, -100, -30, TEXT("15-far")}, {Beach.x, Beach.y, 60, Along + 25, -14, TEXT("16-beach")}, {Beach.x, Beach.y, 22, Along - 20, -10, TEXT("17-beach-low")}};
+			static FShot FreeShot{};
+			if (TestWait == 0)
+			{
+				/* Looked for once for each picture, because a town may still grow while it waits. */
+				const FShot& Is = OfMap[Shot];
+				FreeShot = Shot == 3 || Shot == 12 ? InStreet(Now, Is) : (Shot >= 4 && Shot <= 9) || Shot >= 15 ? TurnFree(Now, Is) : Is;
+			}
+			OfMap[Shot] = FreeShot;
 		}
 		const TArray<FShot>& Shots = OfMap.Num() ? OfMap : OfRegion;
 		const FShot& S = Shots[Shot];
