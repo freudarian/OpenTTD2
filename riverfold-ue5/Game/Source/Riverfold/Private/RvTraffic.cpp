@@ -38,7 +38,7 @@ void ARvWorld::ShowLoose()
 		TArray<FTransform>& Last = Loose.Last[k];
 		if (Where.IsEmpty() && Last.IsEmpty()) continue;
 		UInstancedStaticMeshComponent*& Part = Loose.Parts[k];
-		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
+		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); Part->bAffectDistanceFieldLighting = !bLooseUnlit; if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
 		const int32 Before = Last.Num();
 		if (Where.Num() > Before)
 		{

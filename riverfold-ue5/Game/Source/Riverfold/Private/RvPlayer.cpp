@@ -1496,7 +1496,7 @@ void ARvPlayer::FinishTest()
 	}
 	GRvTestSpent = nullptr;
 	/* What lies in the memory of the graphics card, the largest first: in the log. */
-	if (GEngine) GEngine->Exec(GetWorld(), TEXT("rhi.DumpResourceMemory 60"));
+	if (GEngine) for (const TCHAR* Which : {TEXT("rhi.DumpResourceMemory 60"), TEXT("rhi.DumpResourceMemory 60 Transient=yes")}) GEngine->Exec(GetWorld(), Which); // Transient: only for a part of one picture, and they share their place.
 	const FString Base = FPaths::ProjectSavedDir() / TEXT("Tests") / TestName;
 	FFileHelper::SaveStringToFile(Csv, *(Base + TEXT(".csv")));
 	FFileHelper::SaveStringToFile(Text, *(Base + TEXT(".txt")));

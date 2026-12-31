@@ -18,6 +18,7 @@ namespace
 	constexpr double LONG_FRAME = 0.035; ///< Seconds. As the line "long frame".
 	constexpr int32 DEEP = 48, SAMPLES = 10, TOLD = 60; ///< Calls on a thread, looks at one frame, and frames that are told.
 	struct FLook { double After = 0; uint64 At[3][DEEP] = {}; uint32 Count[3] = {}; };
+	struct FCrew { int32 Number = 1, After = 0; FLook Look; };           ///< The same place on so many of the threads that help.
 	struct FWatch
 	{
 		std::atomic<double> Beat{0};    ///< When the frame of now began. 0: nobody watches.
@@ -55,6 +56,7 @@ namespace
 		double Seen = 0, Next = LONG_FRAME;
 		uint64 Frame = 0;
 		int32 Frames = 0;
+		TArray<FCrew> Crews;
 		uint32 Threads[3] = {}; // The game, the one that draws, and the one that talks to the graphics card.
 		while (!W.bStop)
 		{
@@ -74,6 +76,8 @@ namespace
 						Before[k] = Is;
 					}
 				}
+				for (const FCrew& C : Crews) RvSlowSay(FString::Printf(TEXT("pause in frame %llu, after %d ms, %d helpers: %s"), Frame, C.After, C.Number, *Names(C.Look.At[0], C.Look.Count[0])));
+				Crews.Reset();
 				Looks.Reset();
 				Seen = Beat; Frame = W.Frame; Next = LONG_FRAME;
 			}
@@ -90,6 +94,19 @@ namespace
 			FLook& L = Looks.AddDefaulted_GetRef();
 			L.After = Lasts;
 			for (int32 k = 0; k < 3; k++) if (Threads[k] && W.Beat == Seen) L.Count[k] = FMath::Min(uint32(DEEP), FPlatformStackWalk::CaptureThreadStackBackTrace(Threads[k], L.At[k], DEEP, nullptr));
+			/* Long after that also the threads that help, once: in the first start of 37 to 39 one frame of 400 ms waited for them. */
+			if (Lasts < 0.1 || Crews.Num()) continue;
+			TArray<uint32> Helpers;
+			FThreadManager::Get().ForEachThread([&Helpers](uint32 Id, FRunnableThread* Thread) { if (Thread && Thread->GetThreadName().Contains(TEXT("Worker"))) Helpers.Add(Id); });
+			for (const uint32 Id : Helpers)
+			{
+				if (W.Beat != Seen) break;
+				FCrew One;
+				One.After = int32(Lasts * 1000);
+				One.Look.Count[0] = FMath::Min(uint32(DEEP), FPlatformStackWalk::CaptureThreadStackBackTrace(Id, One.Look.At[0], DEEP, nullptr));
+				FCrew* Same = Crews.FindByPredicate([&](const FCrew& C) { return FMemory::Memcmp(C.Look.At[0], One.Look.At[0], sizeof(One.Look.At[0])) == 0; });
+				if (Same) Same->Number++; else Crews.Add(One);
+			}
 		}
 	}
 }
