@@ -38,7 +38,7 @@ What to look for: snow above about 200 and equally much red, green and blue, wit
 
 ## Light through leaves
 
-`M_ArtLeafLit` lets the sun shine through leaves. It is **off**, because trees are already the most expensive part. `dev.sh costs` measures it in the row `lit`.
+A material that lets the sun shine through leaves was tried and taken out for version 40: trees are already the most expensive part.
 
 ## Lawns, farm yards and roofs (version 35)
 
@@ -217,7 +217,7 @@ For after version 37. Not built in Unreal. Switch: `-RvNoPortWorlds` (all as in 
 
 - `DockArt` and `AirportArt` have `clime` and `dry`; `PortLook()` chooses: north logs, dry south clay with domes, rainforest painted boards with thatch, toy world blocks. The mild world stays as it was.
 - Of each: a store and the office of a harbour, the house of a grass airfield, and bay, end and gable of the terminal of a town airport. They take the places of the mild pieces, so lamps, people and clicks stay where they are.
-- City and large airports are modern everywhere. Cranes, lighthouses, clock towers, hangars, control towers and shipyards are the same everywhere too.
+- City and large airports are modern everywhere. Cranes, lighthouses, clock towers, hangars and control towers are the same everywhere too.
 - To check: the lamps at doors at night; whether a harbour in a rainforest gets thatch (the ground 15 m inland decides).
 - Picture: riverfold-art/unreal-ports/before-after.png.
 
@@ -259,3 +259,45 @@ Eleven real pictures of 38 (project files, `real-38-*`) and the same two places 
 | The irons of platform roofs of cloth came through the cloth (seen in Blender) | the cloth hangs less | needs assets: the cloth roofs of platforms, desert and toy world |
 
 There are no switches: these are faults, not looks.
+
+## Along the streets of each world
+
+For after version 39. Not built in Unreal. Switch: `-RvNoStreetWorlds` (stops, yards, roundabouts, crossings, toy cars and lamps in squares as before; the new cars since 2003 and the lamps along streets of the toy world stay). 15 new pieces (`Art/src/street_worlds.cpp`, `road_cars.cpp`), 1419 in all: make all assets again. Picture: riverfold-art/unreal-streets/streets-of-each-world.png.
+
+- **Stops:** `art::ShelterOf`: logs, clay, palm leaves until 1995, blocks and candy always; our own time gets a slim one from 2008. Truck stops keep their shed.
+- **Yards for buses and trucks:** the house and store of the world, from the harbours and grass airfields, with its trees and the colour of its lawn. No new models.
+- **Cars:** a high family car (2003), a small one on current (2011), a parcel van (2013) and one that drives itself (2034). Since 2045 no old one is left. The toy world has a tin ladybird, a lorry of bricks and a sweet, in all years. The rules only know that there is a car.
+- **Level crossings:** before 1932 white gates that turn away from the track and then stand beside the road, without signs or lamps; candy sticks in the toy world. Only railways: beams and guideways are newer.
+- **Roundabouts:** trees, plants and ground of the world (`RoadTree`, `LawnColour`).
+- **Lamps:** a candy stick with a sweet that shines, along streets and wherever a square of towns or industries has `STREET_LAMP`. Lookouts, quays and great works near the camera (`RvNear.cpp`) that name `STREET_LAMP` still have the old one.
+- **Lighter shapes:** the simple shapes for far away are calculated again with these pieces in them (`far_data.cpp`). Cars have none: their wheels go at 500 m and the cars at 1500 m, as before.
+
+Repaired with it: houses and stores of harbours of the other worlds had their windows lit all night (`LitAllNight`), because that test counted every piece after the toy vehicles.
+
+What to look for: an open gate may stand in a hedge or fence beside the road; the shelter of palm leaves reaches 1.2 m over the pavement; four kinds of cars more in the same street cost four more draws; a yard on the edge of desert and rainforest takes the world of its own corner.
+
+## Stations, truck stops and headquarters of each world
+
+For after version 39. Not built in Unreal. 16 new pieces, so **all assets again**, with one new wrapper in RiverfoldEditor (`ArtToyStation.cpp`). Picture: riverfold-art/unreal-streets/stops-and-headquarters.png.
+
+- **Truck stops** follow the freight that comes in most at their station (`FRvStationInfo::Load`): boxes with a heap and a funnel, a rack for logs, planks and steel, a tank with a pump, a pen, a small vault, and the old shed for all others. What waits at the kerb is that freight too. A stop without freight keeps the shed.
+- **Traffic lights:** green cast iron before 1960, slim and dark from 2005, of candy in the toy world.
+- **Stations of the toy world:** a castle of blocks with a key, and three globes of glass. The small halt stays.
+- **Headquarters** of the first sizes: logs, clay with a dome, palm leaves, blocks. The large ones: see below. Trees and hedges fit too.
+- **Locks and canals** have the stone of their world, and the keeper lives in a house like the office of the harbour there (`DressStone`).
+
+Switches: `-RvNoStreetWorlds` for truck stops, lights and headquarters, `-RvNoStoneWorlds` for locks and canals.
+
+What to look for: a truck stop at a mine must change within two seconds after its first freight came in, and then stay (`art::NextLoad`: another kind must bring half as much again for 90 days, and a year must have passed); the funnel may not hang over the road; lamps at the stops and at the doors of the toy stations by night; the keeper's house stands on its ground.
+
+## Aqueducts, shipyards and large headquarters of each world
+
+For version 40. Not built in Unreal. One new piece (`SHIP_SHOP`), no new materials and no new wrapper, but **all assets again**: the stones of aqueducts can now be coloured, and what is inside a shipyard left the mild hall. Picture: riverfold-art/unreal-streets/aqueducts-shipyards-headquarters.png.
+
+- **Aqueducts** have the stone of the locks and canals of their world (`DressStone`). In the toy world each block has its own colour, and iron, steel and concrete are a blue trough on yellow legs.
+- **Shipyards** in the other worlds get a hall from the parts of the great works (`GREAT_BAY`, `GREAT_ROOF`, `GREAT_FACE`): boards below slate, plaster with small domes, painted wood below palm leaves, and blocks with a striped roof. Ship, scaffolds and crane inside are the same everywhere.
+- **Headquarters** of the three largest sizes (`HeadSeat` in town.cpp) are made of those parts too, and grow by themselves: in the north a hall that gets one tower and then two, in the desert terraces with gardens and a dome, in the rainforest four wings around a middle that rises, with pavilions, and in the toy world a castle with more towers and a tent that climbs. With a landing on the roof they are two floors high with towers at the corners. The glass tower since 1955 stays in the mild world only.
+
+Switches: `-RvNoStoneWorlds` aqueducts, `-RvNoPortWorlds` shipyards. `-RvNoStreetWorlds` headquarters.
+
+What to look for: the gap between the roof and the front beam of a shipyard, from the water; a headquarters on a slope, where the stones below its walls must reach the land; and the largest one with helicopters landing beside its towers.

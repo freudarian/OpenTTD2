@@ -68,17 +68,17 @@ void CountScene(const World& W, const TSharedPtr<FRvMoment>& M, const char* Plac
 			for (int y = int(std::floor(std::max(-Half.y, L.Eye.Y - 9000) / 256)); y * 256. < std::min(Half.y, L.Eye.Y + 9000); y++) for (int x = int(std::floor(std::max(-Half.x, L.Eye.X - 9000) / 256)); x * 256. < std::min(Half.x, L.Eye.X + 9000); x++) {
 				const double dx = std::max({x * 256. - L.Eye.X, L.Eye.X - x * 256. - 256, 0.}), dy = std::max({y * 256. - L.Eye.Y, L.Eye.Y - y * 256. - 256, 0.}), D = std::sqrt(dx * dx + dy * dy + High * High);
 				const int Level = D < 330 * Rich.Detail ? 3 : D < 1300 * Rich.Detail ? 2 : D < 9000 ? 1 : 0; if (!Level) continue; const FRvHomes& H = Cell(x, y);
-				for (int32 k = 0; k < art::piece::COUNT; k++) if (std::max(1, LevelOf(k)) <= Level && !(Level == 1 && D > 3500 * Rich.Detail && !bAllFar && SMALL(k)) && !(Level == 1 && H.Far && RvFar(k))) Part(Home, k, H.Where[k], Rich.IsSimple(Level) ? Rich.Trees : 0);
+				for (int32 k = 0; k < art::piece::COUNT; k++) if (std::max(1, LevelOf(k)) <= Level && !(Level == 1 && D > 3500 * Rich.Detail && !bAllFar && SMALL(k)) && !(Level == 1 && H.Far && RvFar(k))) Part(Home, k, H.Where[k], Rich.bCalm ? 2 : 0);
 				if (Level == 1 && H.Far) Home.AllParts++; // The simple shape: -RvFarTowns, -RvFarWorks.
 			}
 			FRvNearAsk A; A.Now = M; A.Eye = L.Eye; A.Reach = Rich.Detail; const auto F = FindNear(W.land, A); std::map<int32, TArray<FTransform>> Loose; int Strips = 0; for (auto& T : F->Fresh) { for (auto& [k, w] : T->Where) Loose[k].Append(w); Strips += T->Shore != nullptr; }
-			for (auto& [k, w] : Loose) Part(Near, k, w, Rich.TreeLight < 0 ? Rich.Trees : 0);
+			for (auto& [k, w] : Loose) Part(Near, k, w, Rich.bCalm ? 2 : 0);
 			/* The trees of the land, as UpdatePlants and ShadeTrees show them, in summer and without snow. */
 			const double Plants = std::min(3600., Rich.Plants);
 			for (int y = int(std::floor((L.Eye.Y - Plants) / 512)); y * 512. < L.Eye.Y + Plants; y++) for (int x = int(std::floor((L.Eye.X - Plants) / 512)); x * 512. < L.Eye.X + Plants; x++) {
 				const double D = std::hypot(x * 512. + 256 - L.Eye.X, y * 512. + 256 - L.Eye.Y, High); std::map<int32, TArray<FTransform>> Kinds; auto Beyond = [D](double From) { return From < 0 || (From > 0 && D > From); };
 				for (const GrownPlant& Q : PlantsIn(W.land, *W.Trees(), x * 512, y * 512, 512)) { const int32 k = art::TreePiece(art::Wild(Q.kind), false, Q.dying, uint32(int(Q.p.x * 7) * 31 + int(Q.p.y * 7)) % 8); if (std::hypot(Q.p.x - L.Eye.X, Q.p.y - L.Eye.Y) < Plants * .89) Kinds[k].Add(FTransform(FRotator(0, Q.turn * 57.29578, 0), FVector(Q.p.x, Q.p.y, Q.p.z) * 100, FVector(Q.size))); }
-				for (auto& [k, w] : Kinds) Part(Woods, k, w, Beyond(Rich.TreeLight) ? Rich.Trees : 0, !Beyond(Rich.TreeShade) && !((k == art::piece::HAZEL || k == art::piece::GORSE) && Beyond(Rich.BushShade)));
+				for (auto& [k, w] : Kinds) Part(Woods, k, w, Rich.bCalm ? 2 : 0, !Beyond(Rich.TreeShade) && !((k == art::piece::HAZEL || k == art::piece::GORSE) && Beyond(Rich.BushShade)));
 			}
 			auto Say = [&](const char* What, const FSum& S) { printf("%-9s %4.0f m %-5s | %6.0f parts %7.0f pieces %6.0f tiny | %6.2f M triangles, about %5.2f M drawn | %7.0f with shadow | all around: %6.0f parts %7.0f pieces\n", Name.c_str(), Away, What, S.Parts, S.Pieces, S.Tiny, S.Triangles / 1e6, S.Drawn / 1e6, S.Shadows, S.AllParts, S.All); };
 			Say("homes", Home); Say("near", Near); Say("woods", Woods); printf("%-9s %4.0f m strips of water %d, kinds with leaves %d\n", Name.c_str(), Away, Strips, int(Leaves.size()));

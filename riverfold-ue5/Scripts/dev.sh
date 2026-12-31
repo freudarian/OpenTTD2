@@ -15,7 +15,12 @@ run() {
 }
 case $1 in
 build) "$UE/Build/BatchFiles/Build.bat" RiverfoldEditor Win64 Development -Project="$P" -WaitMutex 2>&1 | grep -E "error|warning C|Result|executor:" ;;
-assets) shift; "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -run=RvMakeAssets "$@" -unattended -nopause -nosplash 2>&1 | grep -E "SAVE|Error:|Fatal|Assert|Success" | cut -c1-300 ;;
+# All assets: the old ones go first, or models that nothing makes any more stay in the package. Never the folder Sound: only -RvSounds makes that, and git does not have it.
+assets) shift; g=Game/Content/Generated; e="$UE/Binaries/Win64/UnrealEditor-Cmd.exe"
+	case " $* " in *RvArt*|*RvOnly*|*RvFrom*|*RvThin*|*RvSounds*) ;; *) if [ -x "$e" ] && [ -d "$g" ]; then
+		find "$g" -mindepth 1 -maxdepth 1 ! -name Sound -exec rm -rf {} + || { echo "error: $g could not be emptied. Is the editor open? Nothing was made. git checkout -- $g brings the old ones back."; exit 1; }
+		echo "$g was emptied, except its sounds. If this fails, git checkout -- $g brings the old ones back."; fi ;; esac
+	"$e" "$P" -run=RvMakeAssets "$@" -unattended -nopause -nosplash 2>&1 | grep -E "SAVE|Error:|Fatal|Assert|Success" | cut -c1-300 ;;
 shots) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -nosound -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;
 # As shots, but with sound, so softly that nobody hears it. The log tells what plays.
 listen) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -game -RenderOffscreen -ResX=1720 -ResY=720 -ForceRes -unattended -nosplash -RvSoundQuiet -RvSoundLog -RvShots -RvTest=$n "$@" -stdout 2>&1 | grep -E "error:|Fatal|Assertion|Failed to compile|Ensure" | cut -c1-260 | sort | uniq -c | head -30 ;;

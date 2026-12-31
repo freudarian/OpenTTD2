@@ -394,6 +394,7 @@ static void TestLate()
 namespace rv { struct TestVehicles {
 	static std::vector<RivalIdea> Ideas(World &w, Rival &r) { std::vector<RivalIdea> all; w.FindIdea(r, &all); return all; }
 	static void Invest(World &w, Rival &r) { w.Invest(r); }
+	static bool Prepare(World &w, Rival &r) { return w.Prepare(r); }
 }; }
 /** Shops that have more than they can sell pay less, so a rival expects less from them. */
 static void TestShops()
@@ -441,6 +442,38 @@ static void TestRich()
 	const TownData &t = w.Cities()->list.at(r.lines[0].to.id);
 	Check(std::count(t.statues.begin(), t.statues.end(), r.company) == 1, "one statue in a town that it serves");
 }
+/** A rich company builds only the piece of road that is missing. A small one builds the whole road, else rivals would grow faster than a beginner. */
+static void TestPieces()
+{
+	World w = NewWorld(7, 8, 1, 3, 2);
+	for (int k = 0; k < 24 && (w.Others().all.empty() || w.Others().all.begin()->second.lines.empty()); k++) Run(w, World::MONTH);
+	Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
+	Company &me = const_cast<Economy &>(*w.Money()).companies.at(r.company);
+	me.loan = 0;
+	me.cash = 5000000000;
+	auto metres = [&](const RivalIdea &i, int64_t cash) {
+		me.cash = cash;
+		r.plan = i.line; r.tries = 0; r.part = 0;
+		double sum = 0;
+		if (TestVehicles::Prepare(w, r)) for (const Draft &d : r.drafts) sum += Vec2{double(d.bx - d.ax), double(d.by - d.ay)}.Length() / 1000;
+		return sum;
+	};
+	const std::vector<RivalIdea> ideas = TestVehicles::Ideas(w, r);
+	for (const RivalIdea &i : ideas) {
+		if (i.line.kind != RivalLine::Kind::Truck || metres(i, 1900000000) < 1500 || r.drafts.size() < 3) continue;
+		/* All of that road but its first piece is there already. */
+		const std::vector<Draft> way = r.drafts;
+		size_t built = 0;
+		for (size_t k = way.size() - 1; k > 0 && w.Do({0, Build{way[k]}, r.company}, Threads).ok; k--) built++;
+		if (built + 1 < way.size()) continue;
+		const double small = metres(i, 1900000000), rich = metres(i, 5000000000);
+		std::printf("a road of %zu pieces: a small company builds %.0f m, a rich one %.0f m\n", way.size(), small, rich);
+		Check(rich > 0 && rich < small * 0.6, "a rich rival builds only what is missing", rich / small);
+		return;
+	}
+	Check(false, "no such road could be tried");
+}
+
 /** An airline with money flies to a third town from an airport that it has. */
 static void TestShares()
 {
@@ -530,7 +563,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xdb45f88bd9901048;
+	static constexpr uint64_t EXPECTED = 0x6ee0c456096ae999;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -538,7 +571,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"pieces", TestPieces}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

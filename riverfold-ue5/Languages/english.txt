@@ -15020,6 +15020,8 @@ en a level ends
 # to
 en nobody looks at its world any more
 # to
+en Bare
+# to
 en these lines
 # to
 

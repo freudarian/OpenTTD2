@@ -200,6 +200,29 @@ static void TestRails()
 	Check(!track(335).ok && Healthy(w, why), "and then the track finds no place " + why);
 }
 
+/** At a sharp angle over a track of another company: the bridge reaches as far as no land can be raised. */
+static void TestSharp()
+{
+	World w(Rich(1), Threads);
+	std::string why;
+	Vec2 p;
+	Check(Empty(w, 900, p), "there is an empty place");
+	const Vec2 c = p + Vec2{450, 0}, way = Vec2{1, 1}.Unit();
+	const double level = w.land.Height(c.x, c.y);
+	for (double x = -280; x <= 280; x += 40) for (double y = -280; y <= 280; y += 40) w.Do({1, Sculpt{Brush::Flatten, Mm(c.x + x), Mm(c.y + y), 60000, 3000, 1000000, Mm(level)}}, Threads);
+	w.Do({2, EconomyCommand{StartCompany{}}, 2}, Threads);
+	Command track = Line(Kind::Track, c - way * 300, c + way * 300);
+	track.player = track.company = 2;
+	Check(w.Do(track, Threads).ok, "a track of another company");
+	for (double degrees : {12.0, 13.0, 14.0, 20.0}) for (double off : {0.0, 0.7, 1.3}) {
+		const double turn = PI / 4 + degrees * PI / 180;
+		const Vec2 d{std::cos(turn), std::sin(turn)}, m = c + way * off;
+		const Result r = w.Do({1, Build{Road(RoadKind::Country, m - d * 290, m + d * 290)}}, Threads);
+		Check(r.ok && Healthy(w, why), "a road over it, in degrees: " + r.message + why, degrees);
+		w.Do({1, Undo{}}, Threads);
+	}
+}
+
 static void TestHighway()
 {
 	World w(Rich(4), Threads);
@@ -552,7 +575,7 @@ static void TestPlots()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"rails", TestRails}, {"highway", TestHighway}, {"change", TestChange}, {"layers", TestLayers}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"rails", TestRails}, {"sharp", TestSharp}, {"highway", TestHighway}, {"change", TestChange}, {"layers", TestLayers}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
