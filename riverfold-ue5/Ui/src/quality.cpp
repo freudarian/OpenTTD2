@@ -30,7 +30,8 @@ bool Chooser::Frame(Display &screen, double seconds, double card, bool whole)
 	if (!whole && waited < LONGEST) { waited += seconds; since = 0; seen.clear(); return false; }
 	since += seconds;
 	if (since < SETTLE) return false;
-	seen.push_back(card);
+	/* Without the time of the card that of the whole frame, a tenth less: where pictures wait for the screen, as nearly always on a Mac, a quick one takes 16.7 ms too. */
+	seen.push_back(card > 0 ? card : seconds * 900);
 	if (since < SETTLE + LOOK || seen.size() < FEW) return false;
 	/* The middle one: a frame that waits for something else says nothing about the card. */
 	std::nth_element(seen.begin(), seen.begin() + seen.size() / 2, seen.end());

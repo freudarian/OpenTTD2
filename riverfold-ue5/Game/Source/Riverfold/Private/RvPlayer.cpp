@@ -1096,7 +1096,7 @@ void ARvPlayer::ChooseQuality(float Delta)
 {
 	static rvui::Chooser Looks;
 	const double Card = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
-	if (!Looks.Frame(GRvTaste.display, Delta, Card > 0 ? Card : Delta * 1000, World->IsComplete())) return;
+	if (!Looks.Frame(GRvTaste.display, Delta, Card, World->IsComplete())) return;
 	RvShowScreen();
 	for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); // Or the next click in the settings would bring back what was there before.
 	const auto Quality = rvui::QualityOf(GRvTaste.display);
