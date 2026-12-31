@@ -1151,6 +1151,7 @@ static void Planes()
 }
 
 /** Bridges that open: closed without a step, free of the piers while they move, and out of the way of ships when they are open. */
+static bool IsBody(int i) { return (i >= piece::BODY_GENT && i <= piece::BODY_GIRL) || (i >= piece::BODY_SUIT_A && i <= piece::BODY_STRAW) || (i >= piece::BODY_LONG && i <= piece::BODY_SCARF); }
 /** People who get on and off, and who carry goods. */
 static void Errands()
 {
@@ -1188,7 +1189,7 @@ static void Errands()
 	{
 		std::vector<Placement> all; for (int i = 0; i < 20; i++) { Frame f; f.o = {0, i * .8, 0}; all.push_back({piece::WAITER_A + i % 4, f, 1, {1, .5, .5}}); } all.push_back({-1, {}});
 		LifeView v; v.far = 1e6; std::vector<Placement> a, b;
-		for (int t = 0; t < 300; t += 7) { a.clear(); v.seconds = t; PoseWaiters(all, v, 3, a); int one = 0, whole = 0; for (const Placement &q : a) { one += q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D; whole += q.piece >= piece::BODY_GENT && q.piece <= piece::BODY_GIRL; CHECK(q.piece >= 0 && std::abs(q.frame.o.x) < 1, "somebody who waits walks away"); } CHECK(one == 17 && whole == 3, "%d and %d wait", one, whole); }
+		for (int t = 0; t < 300; t += 7) { a.clear(); v.seconds = t; PoseWaiters(all, v, 3, a); int one = 0, whole = 0; for (const Placement &q : a) { one += q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D; whole += IsBody(q.piece); CHECK(q.piece >= 0 && std::abs(q.frame.o.x) < 1, "somebody who waits walks away"); } CHECK(one == 17 && whole == 3, "%d and %d wait", one, whole); }
 		v.far = 1; v.eye = {0, 900, 0}; a.clear(); PoseWaiters(all, v, 3, a); v.seconds = 5; PoseWaiters(all, v, 3, b); CHECK(a.size() == 20 && b.size() == 20, "somebody is missing"); for (int i = 0; i < 20; i++) CHECK(Len(a[i].frame.x - b[i].frame.x) == 0, "somebody moves far away");
 	}
 	for (int size = 1; size <= 3; size++) { DockArt d; d.size = size; d.deep = size * 20; const std::vector<V3> off = WayOffShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5), on = WayToShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5); CHECK(off.back().x < -d.deep + 2 && Len(on.back() - off.front()) < 1e-9, "nobody reaches the land"); }
@@ -1213,7 +1214,7 @@ static void Life()
 	/* Feet stay on the ground, and nobody leaves the pavement. */
 	Pavement p; p.length = 60; p.people = 12; p.seed = 3;
 	p.along = [](double s) { Frame f; f.o = {0, s, s * .04}; return f; };
-	auto body = [](const Placement &q) { return q.piece >= piece::BODY_GENT && q.piece <= piece::BODY_GIRL; };
+	auto body = [](const Placement &q) { return IsBody(q.piece); };
 	for (bool doors : {false, true}) for (double rain : {0.0, 1.0}) {
 		if (doors) p.doors = {{4, 3.2}, {18, 3.2}, {33, 3.4}, {51, 3.2}};
 		v.rain = rain;
@@ -1287,9 +1288,9 @@ static void Life()
 static void PlaceFolk()
 {
 	using namespace piece;
-	auto body = [](const Placement &q) { return (q.piece >= BODY_GENT && q.piece <= BODY_GIRL) || (q.piece >= BODY_SUIT_A && q.piece <= BODY_STRAW); };
-	size_t heavy[BODY_STRAW + 1] = {};
-	for (int i = BODY_GENT; i <= BODY_STRAW; i++) if (body({i})) heavy[i] = MakePiece(i).triangles.size();
+	auto body = [](const Placement &q) { return IsBody(q.piece); };
+	std::map<int, size_t> heavy;
+	for (int i = BODY_GENT; i <= BODY_SCARF; i++) if (IsBody(i)) heavy[i] = MakePiece(i).triangles.size();
 	Pavement p; p.length = 100; p.people = 40; p.seed = 3; p.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; }; p.doors = {{8, 3.2}, {30, 3.2}, {61, 3.4}, {90, 3.2}};
 	Gathering g; g.people = 30; g.seed = 4;
 	struct Count { int people = 0, office = 0, straw = 0, walk = 0; size_t parts = 0, triangles = 0; };
@@ -1330,6 +1331,53 @@ static void PlaceFolk()
 		int one = 0, other = 0, whole = 0; for (const Placement &q : out) { const bool simple = q.piece >= WAITER_A && q.piece <= WAITER_D; one += simple; other += simple && Len(q.tint - V3{1, .5, .5}) > .01; whole += body(q); }
 		CHECK(one == 36 && whole == 4 && (folk == Folk::City ? other == 0 : other > 12), "%d and %d people wait, %d of the place (%d)", one, whole, other, static_cast<int>(folk));
 	}
+}
+
+/** Near the camera, frame by frame: at each moment one end of one foot stands still (but for the frame in which the other takes over), no shoe is below the ground, and an elbow or a knee never jumps. */
+static void Footsteps()
+{
+	using namespace piece;
+	Pavement p; p.length = 60; p.people = 10; p.seed = 3; p.along = [](double s) { const double t = s / 40; Frame f; f.x = {std::cos(t), std::sin(t), 0}; f.y = {-std::sin(t), std::cos(t), 0}; f.o = f.x * 40; return f; };
+	Pavement q = p; q.doors = {{4, 3.2}, {18, 3.2}, {33, 3.4}, {51, 3.2}};
+	Gathering g; g.people = 20; g.seed = 9;
+	Errand e; e.seed = 4; e.begun = 990; e.line = {{0, 0, 0}, {0, .6, 0}, {5, .6, 0}, {5, 2, 0}}; e.carry = SACK_LOAD;
+	std::vector<Placement> wait; for (int k = 0; k < 24; k++) { Frame f; f.o = {k * .8, 0, 0}; wait.push_back({WAITER_A + k % 4, f, 1, {1, 1, 1}}); }
+	for (int what = 0; what < 5; what++) for (int year : {1905, 1955, 2015}) {
+		LifeView v; v.far = v.fine = 1e6; v.year = year; v.warm = year == 1955; v.cold = year == 2015;
+		std::vector<Placement> a, b; int seen = 0, slips = 0; double low = 0, high = 0, jump = 0;
+		for (int i = 0; i < 900; i++) {
+			v.seconds = 1000 + i / 60.0; b.clear();
+			if (what == 0) PoseWalkers(p, v, b); else if (what == 1) PoseWalkers(q, v, b); else if (what == 2) PoseGathering(g, v, b); else if (what == 3) PoseErrand(e, v, b); else PoseWaiters(wait, v, 6, b);
+			std::vector<size_t> shoes;
+			if (a.size() == b.size()) for (size_t k = 0; k < b.size(); k++) {
+				if (a[k].piece != b[k].piece) { shoes.clear(); break; }
+				if (b[k].piece == PERSON_SHOE) shoes.push_back(k);
+				if (b[k].piece >= PERSON_CALF && b[k].piece <= PERSON_BARE_C) if (const double d = Len(a[k].frame.o - b[k].frame.o); d < .5) jump = std::max(jump, d);
+			}
+			for (size_t k = 0; k + 1 < shoes.size(); k += 2) {
+				double still = 1, foot = 1;
+				for (size_t j : {shoes[k], shoes[k + 1]}) for (double x : {-.05, .09}) { const V3 at = V3{x, 0, -.065} * b[j].scale, now = b[j].frame.At(at); still = std::min(still, Len(now - a[j].frame.At(at))); foot = std::min(foot, now.z); }
+				if (still > .3) continue; // Another person at the same place in the list.
+				seen++; slips += still > .002; low = std::min(low, foot); high = std::max(high, foot);
+			}
+			std::swap(a, b);
+		}
+		CHECK(seen > 800 && slips <= seen * .02 && low > -.004 && high < .004, "feet slide (%d, %d): %d of %d looks, between %.3f and %.3f m", what, year, slips, seen, low, high);
+		CHECK(jump < .14, "a limb jumps %.2f m (%d, %d)", jump, what, year);
+	}
+	/* Clothes follow the decade and the season, and from further away a person has no more pieces than before. */
+	auto wear = [&](int year, bool cold, bool warm) {
+		std::map<int, int> n; LifeView v; v.far = 1e6; v.year = year; v.cold = cold; v.warm = warm; Pavement c = q; c.people = 60; int parts = 0, people = 0;
+		for (int k = 0; k < 20; k++) {
+			v.seconds = 500 + k * 31; std::vector<Placement> out; c.seed = k; PoseWalkers(c, v, out);
+			for (const Placement &t : out) { parts += IsBody(t.piece) || (t.piece >= PERSON_THIGH && t.piece <= PERSON_ARM_C) || t.piece >= PERSON_CALF; if (IsBody(t.piece)) { n[t.piece]++; people++; } }
+		}
+		CHECK(parts <= people * 7, "%d people of %d have %d pieces", people, year, parts); return n;
+	};
+	auto old = wear(1905, false, false), fifties = wear(1955, false, true), winter = wear(1955, true, false), now = wear(2015, true, false), beach = wear(2015, false, true);
+	CHECK(old[BODY_LONG] > 100 && fifties[BODY_LONG] == 0 && old[BODY_CASUAL] + old[BODY_COAT] == 0, "clothes of 1905: %d long dresses", old[BODY_LONG]);
+	CHECK(fifties[BODY_SUMMER] > 60 && fifties[BODY_TEE] + fifties[BODY_COAT] + fifties[BODY_SCARF] == 0 && beach[BODY_TEE] > 100 && beach[BODY_PUFFER] == 0, "clothes in summer: %d and %d", fifties[BODY_SUMMER], beach[BODY_TEE]);
+	CHECK(winter[BODY_SCARF] > 60 && winter[BODY_PUFFER] + winter[BODY_SUMMER] == 0 && now[BODY_PUFFER] > 100 && now[BODY_TEE] + now[BODY_SUMMER] == 0, "clothes in winter: %d and %d", winter[BODY_SCARF], now[BODY_PUFFER]);
 }
 
 static void Landmarks()
@@ -2806,6 +2854,7 @@ int main()
 	Landmarks();
 	Life();
 	PlaceFolk();
+	Footsteps();
 	Errands();
 	Forwards();
 	Animals();

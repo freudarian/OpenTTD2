@@ -612,3 +612,27 @@ To check in Unreal: build a bus stop between two streets with a lawn behind it, 
 shortcut: a house or road that comes later changes the path at once, but a lawn in the next square only when that square is made again; ask for those squares too when a path is seen through a flower bed.
 
 Picture: project file riverfold-art/unreal-details/before-after.png.
+
+## People up close (after version 42)
+
+Joris, 2026-12-31, asked for people that look more real, without a large change of their style. All of them are our own shapes: nothing of City Sample is used. **All assets again**: 1510 pieces, 53 more. Not built in Unreal.
+
+| What | How | Switch |
+| --- | --- | --- |
+| Feet slid over the street, 8 mm in each frame | a foot that carries stays where it landed, in bends and on slopes too. The knee follows from the hip and that foot (`Steps` and `Doll::Leg` in Art/src/life.cpp). At the end of a way both feet come together, and somebody who turns on the spot takes small steps | none: the old walk is gone |
+| Arms and feet were stiff | within 45 m, at High and up: elbows, feet that roll from heel to toe, shoulders against the hips, a head that turns and nods | `-RvNoLimbs`: as at Low and Medium |
+| People who stand | they shift their weight from one leg to the other, look around with the head first, look at a watch, a telephone (since 2005) or a newspaper (until 2010), or put a hand at their side | also `-RvNoLimbs` |
+| Clothes were the same in each season and nearly each decade | long dresses until 1920, brown and orange from 1966 to 1979; T-shirts, summer dresses and short sleeves in summer; coats with a scarf in winter, and quilted jackets with a woollen hat since 1980 | `-RvNoWardrobe` |
+| Proportions | shoulders that slope, a waist, coats and skirts with room for the knees | none |
+
+Season: `LifeView::warm` beside `cold`, by the calendar. In the south it is always warm; the toy world has no seasons.
+
+New pieces, after `ROOF_DISH`: five bodies (`BODY_LONG` to `BODY_SCARF`), nine limbs, a telephone, and all 19 bodies in two, `BODY_CHEST` and `BODY_HEAD`. The last ones make themselves from the whole bodies, so a change of a coat counts for both.
+
+Cost, counted without Unreal: at Low and Medium not one piece more, a platform with 200 people is 206 as before. At High 13 pieces instead of 7 for a person within 45 m; the same platform is 257. The sums for 50 walkers take 0.11 ms instead of 0.05. The most that people in the streets may take together went from 1000 to 1400 pieces at High.
+
+To check in Unreal: the walk from the side at 5 m; the step at 45 m where elbows go away; people in the first and the last days of summer; a full station at Low, Medium and High beside version 42.
+
+shortcut: whoever goes around the outside of a bend by somebody's hand drags a foot a little, change this if it is seen. From further away short sleeves look long, and children have no winter clothes.
+
+Clip: project file riverfold-art/unreal-life/people-up-close.mp4.
