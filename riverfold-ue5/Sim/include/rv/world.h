@@ -353,6 +353,7 @@ private:
 	bool FindIdea(Rival &r, std::vector<RivalIdea> *all = nullptr); ///< False with a part: not ready, go on in the next step. All: puts down everything that it could build, and chooses nothing.
 	std::vector<Vec2> StopsIn(const Rival &r, const TownData &t, Vec2 other, double least, double farthest) const;
 	bool BesideWorks(const Rival &r, const Industry &i, Vec2 towards, uint32_t turn, Vec2 &out) const;
+	bool RoadTowards(Vec2 from, Vec2 goal, double &most, uint32_t turn, Vec2 &out) const;
 	bool GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) const;
 	double PeopleNear(Vec2 p, bool dry = false) const;
 	bool MiddleOfParty(const Party &p, Vec2 &out) const;
