@@ -16,6 +16,7 @@ Key Sha256(const uint8_t *bytes, size_t count);
 Key Hmac(const uint8_t *key, size_t key_size, std::string_view text);
 Key Stretch(std::string_view password, const Key &salt, uint32_t rounds);
 Key RandomKey();                           ///< From the computer's own source of chance. Never for the world.
+uint64_t RandomNumber();                   ///< The same. Never 0.
 bool Same(const Key &a, const Key &b);     ///< Takes equally long, wherever they differ.
 std::string TextOf(const Key &key);        ///< 64 letters.
 

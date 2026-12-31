@@ -24,7 +24,6 @@ void Guest::Finish(End reason, const std::string &message)
 	this->text = message;
 	this->loading = nullptr;
 	this->jobs.clear();
-	this->hoped.clear();                   // Nobody knows any more what became of these.
 }
 
 void Guest::Gone() { this->Finish(End::Lost, "The connection is broken. You can come back, and your company waits for you."); }
@@ -32,15 +31,15 @@ void Guest::Gone() { this->Finish(End::Lost, "The connection is broken. You can 
 void Guest::Again()
 {
 	this->state = State::Connecting;
-	this->lost = true;                     // The next world takes the place of this one.
+	this->gap = true;
+	if (this->world && !this->copying && !this->lost) this->resume = true; // Perhaps the host still knows what comes next.
+	this->lost = true;
 	this->copying = false;
 	this->arrived = 0;
 	this->silent = this->progress = 0;
 	this->inbox = {};
 	this->inbox.most = MOST_FROM_HOST;
-	this->events.clear();
-	this->others.clear();
-	this->known = 0;
+	if (!this->resume) { this->events.clear(); this->known = 0; }
 	this->fetching.clear(); this->file.clear();
 	this->fetch_size = this->fetch_got = 0;
 	this->file_parts = 0;                  // The host counts for each line.
@@ -95,8 +94,9 @@ void Guest::Enter()
 	this->state = State::Entering;
 	auto job = std::make_shared<Job>();
 	this->jobs.push_back(job);
-	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, ticket = this->ticket, bond = this->bond] {
+	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, ticket = this->ticket, bond = this->bond, evening = this->resume ? this->evening : 0, heard = this->go] {
 		online::Enter e;
+		e.evening = evening; e.heard = heard;
 		e.version = version; e.name = name; e.back = ticket.player;
 		if (question.rounds) e.proof = secret::Prove(password, question, Bound("game", bond), &job->reply);
 		if (ticket.player) e.ticket = secret::Prove(secret::TextOf(ticket.key), secret::AskKey(question.once), Bound("ticket", bond));
@@ -118,6 +118,8 @@ void Guest::Take(ToGuest &message)
 		if (m->magic != MAGIC) { this->Finish(End::Nonsense, "This does not seem to be a game of Riverfold."); return; }
 		if (m->version != this->version) { this->Finish(End::Version, "The host has version " + m->version + ", and you have " + this->version + ". Both need the same one."); return; }
 		this->question = m->question;
+		this->game = m->game;
+		if (this->on_game) if (const Ticket better = this->on_game(m->game); better.player) this->ticket = better;
 		this->table.rules.name = m->name;
 		if (!m->password) this->question.rounds = 0;
 		else if (m->question.rounds < this->least || m->question.rounds > secret::MOST_ROUNDS) { this->Finish(End::Nonsense, "This host does not keep passwords in a safe way."); return; }
@@ -128,12 +130,22 @@ void Guest::Take(ToGuest &message)
 		if (this->state != State::Entering) return;
 		if (this->question.rounds && !secret::Same(m->reply, this->expected)) { this->Finish(End::Nonsense, "This host does not know the password, so it is not the game that you were looking for."); return; }
 		this->me = m->player;
-		if (!m->known || this->ticket.player != m->player) this->ticket = {m->player, m->ticket}; // Who is known keeps the ticket.
+		if (!m->known) this->ticket.key = m->ticket; // Who is known keeps the ticket.
+		this->ticket.player = m->player;
 		this->state = State::Waiting;
 	} else if (this->me == 0) {
 		this->Finish(End::Nonsense, "The host says something at the wrong moment.");
 	} else if (Copying *m = std::get_if<Copying>(&message)) {
 		this->copying = true;
+		this->resume = false;
+		this->evening = m->evening;
+		this->go = m->go;
+		if (this->gap) {
+			this->gap = false;
+			const std::deque<Please> gone = std::move(this->hoped);
+			this->hoped.clear();
+			for (size_t i = 0; i < gone.size() && this->on_refused; i++) this->on_refused(gone[i].number, i ? "" : "What you did last, before the line broke, did not arrive. Do it again."); // Each one, because somebody waits for the answer.
+		}
 		this->arrived = 0;
 		this->loading = nullptr;
 		this->events.clear();
@@ -145,6 +157,14 @@ void Guest::Take(ToGuest &message)
 		this->progress = 0;
 		this->state = State::Waiting;
 		while (!this->hoped.empty() && this->hoped.front().number <= m->handled) this->hoped.pop_front();
+	} else if (Resumed *m = std::get_if<Resumed>(&message)) {
+		if (!this->resume || this->state != State::Waiting) { this->Finish(End::Nonsense, "The host says something at the wrong moment."); return; }
+		this->resume = this->lost = this->gap = false;
+		this->due = 0;
+		this->state = State::CatchingUp;
+		for (const Please &p : this->hoped) if (p.number > m->handled) this->Send(p); // These never arrived.
+	} else if (Heirs *m = std::get_if<Heirs>(&message)) {
+		this->heirs = std::move(*m);
 	} else if (online::Copy *m = std::get_if<online::Copy>(&message)) {
 		if (!this->copying || m->size > (1ull << 30)) { this->Finish(End::Nonsense, "The host sends a world that cannot be right."); return; }
 		this->copy = *m;
@@ -158,6 +178,7 @@ void Guest::Take(ToGuest &message)
 		if (whole) this->arrived = 1;
 	} else if (Go *m = std::get_if<Go>(&message)) {
 		if (this->lost && !this->copying) return; // These belong to the world that is given up.
+		this->go = m->number;
 		for (Event &e : m->events) {
 			if (const Steps *s = std::get_if<Steps>(&e)) this->known += s->count;
 			this->events.push_back(std::move(e));
@@ -176,7 +197,7 @@ void Guest::Take(ToGuest &message)
 		});
 		this->second.clear();
 	} else if (Refused *m = std::get_if<Refused>(&message)) {
-		if (m->number) std::erase_if(this->hoped, [&](const Please &p) { return p.number == m->number; });
+		if (m->number && !std::erase_if(this->hoped, [&](const Please &p) { return p.number == m->number; })) return; // Known already, from before the line broke.
 		if (this->on_refused) this->on_refused(m->number, m->text);
 	} else if (OwnerSays *m = std::get_if<OwnerSays>(&message)) {
 		if (this->on_answer) this->on_answer(m->text);

@@ -1674,6 +1674,8 @@ en This host does not know the password, so it is not the game that you were loo
 # to
 en The host says something at the wrong moment.
 # to
+en What you did last, before the line broke, did not arrive. Do it again.
+# to
 en The host sends a world that cannot be right.
 # to
 en The host offers files that cannot be right.
@@ -1768,13 +1770,13 @@ en This game is full.
 # to
 en Player {1}
 # to
-en could not load the world.
-# to
-en has left the game.
-# to
 en is back.
 # to
 en has come to watch.
+# to
+en could not load the world.
+# to
+en has left the game.
 # to
 en Your world became different from the others again and again. Please send the report to the makers of the game.
 # to
@@ -11642,7 +11644,7 @@ en Knock again. You are the same player as before
 # to
 en Go on alone
 # to
-en Play on with this world as your own game
+en Play on with this world as your own game. When you open it to the others, each of them gets their company back
 # to
 en Leave
 # to

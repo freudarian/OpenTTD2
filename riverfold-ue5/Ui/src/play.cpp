@@ -104,7 +104,7 @@ Sheet Together::MakePlay(const Ask &ask)
 			what.buttons.push_back(back);
 		}
 		if (ended && role == Role::Guest) {
-			what.buttons.push_back(Press(22, "Game", "Go on alone", "Play on with this world as your own game", Run([this] { return this->Alone(); })));
+			what.buttons.push_back(Press(22, "Game", "Go on alone", "Play on with this world as your own game. When you open it to the others, each of them gets their company back", Run([this] { return this->Alone(); })));
 		}
 		what.buttons.push_back(Press(23, "Close", role == Role::Joining ? "Stop" : "Leave", role == Role::Joining ? "Don't join" : "Leave this game. Your company waits for you", Run([this] { this->Leave(); return std::string(); })));
 		s.parts.push_back(what);

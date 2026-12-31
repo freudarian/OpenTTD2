@@ -97,8 +97,9 @@ On 2026-12-31 several programs played over a line that loses and delays real pac
 | What | Result |
 |---|---|
 | Delay of 100 to 600 ms there and back, 0.5 to 3% of the packets lost | Plays. An answer to a command takes the delay and 0.2 to 0.4 s |
-| Line gone for 5, 10 or 12 seconds | Goes on by itself. TCP waits longer each time before it asks again, so what a guest did meanwhile arrived up to 7 seconds after the line was back |
-| Line gone for 20 or 40 seconds | The guest comes back by itself within about 6 seconds, and loads the world again |
+| Line gone for up to two minutes (tried: 5, 10, 14 and 30 seconds, also in the full world below) | After 8 seconds of silence the guest calls again by itself, because TCP asks more and more rarely. It is back within 0.5 to 4 seconds of the line, without loading the world. What it did just before arrives then. In the full world it needs 5 seconds more to catch up with 30 |
+| Longer | The same, and the world is loaded again |
+| The host stops for good, one guest goes on and opens the game | The others and the first host join there, and each has the own company |
 | The game of the host crashes, and is opened again from its last save | The guests come back by themselves, when it is open within five minutes |
 | Joining a full world of 32 km with 2,500 vehicles (31 MB) | 30 seconds at 20 Mbit/s, 75 at 8 Mbit/s with 300 ms and 0.5% lost |
 | The same with a computer that needs many times longer for each step | Catches up in 8 seconds, and the host keeps its speed |

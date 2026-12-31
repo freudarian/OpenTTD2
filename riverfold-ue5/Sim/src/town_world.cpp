@@ -416,18 +416,26 @@ Result World::Run(uint8_t, const AskTown &c)
 	return r;
 }
 
+/** Why these rows of plots are never possible, whatever the line, or nothing. */
+std::string World::WrongPlots(const std::vector<PlotRow> &rows) const
+{
+	if (rows.empty()) return "";
+	if (!this->towns) return "There are no living towns here.";
+	if (rows.size() > 24) return "A line can have at most 12 layers on each side.";
+	for (const PlotRow &r : rows) if (std::abs(int64_t(r.apart)) > MOST_BESIDE || r.wide < MIN_PLOTS || r.wide > MOST_BESIDE || r.wish >= uint8_t(Wish::COUNT) || r.dense > 2 || r.cut_a < 0 || r.cut_b < 0) return "This layer has a wrong size.";
+	return "";
+}
+
 std::vector<District> World::PlotsFor(const Plan &line, const std::vector<PlotRow> &rows, std::string &problem) const
 {
 	std::vector<District> out;
-	if (!this->towns) { problem = "There are no living towns here."; return out; }
-	if (rows.size() > 24) { problem = "A line can have at most 12 layers on each side."; return out; }
+	if (std::string wrong = this->WrongPlots(rows); !wrong.empty()) { problem = std::move(wrong); return out; }
 	size_t have = 0;
 	for (const District &d : this->towns->districts) have += d.plots != 0;
 	const TownData *near = this->towns->At(line.path.At(line.path.length / 2), 400);
 	for (double s : {0.0, line.path.length}) if (!near) near = this->towns->At(line.path.At(s), 400);
 	if (!near) { problem = "No town is close enough to build here. Building plots must lie within 400 m of a town."; return out; }
 	for (const PlotRow &r : rows) {
-		if (std::abs(int64_t(r.apart)) > MOST_BESIDE || r.wide < MIN_PLOTS || r.wide > MOST_BESIDE || r.wish >= uint8_t(Wish::COUNT) || r.dense > 2 || r.cut_a < 0 || r.cut_b < 0) { problem = "This layer has a wrong size."; return {}; }
 		const double a = r.cut_a / 1000.0, b = line.path.length - r.cut_b / 1000.0, middle = r.apart / 1000.0, half = r.wide / 2000.0;
 		if (b - a < 10) { problem = "This line is too short for building plots."; return {}; }
 		const int pieces = int((b - a) / 300) + 1;

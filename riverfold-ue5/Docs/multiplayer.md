@@ -52,7 +52,7 @@ uint32_t number = guest.Do(command);    // Asks the host.
 - Save `Pass()` for each game. With that ticket somebody comes back as the same player, with the same company. It stays the same for as long as the host knows the player, also when the line breaks while joining or the host goes on from an older save.
 - A guest first watches. `Do(StartCompany)` starts a company, `Join(company, password)` joins one, `Join(0)` watches again. Whoever started a company that still exists cannot start another one: they join it again, or the host closes it.
 - The list of players (`People()`, `Room()`) can be a moment earlier than the world: look up a company before you use it.
-- After a broken line `Again()` knocks as the same player on a new line, and the last world stays in `Now()` until the next one is there. What stood in `Hoped()` at that moment is forgotten: nobody knows whether it arrived. `rvui::Together` calls it by itself.
+- After a broken line `Again()` knocks as the same player on a new line, and the last world stays in `Now()`. The host keeps the last two minutes (at most 16 MB): the guest says which `Go` came last, gets the rest (`Resumed`), sends again what never arrived, and goes on with the same world. Undo stays too. After a longer break, or when the host has another world, the whole world comes, and the player hears that the last things did not arrive. `rvui::Together` calls it by itself.
 - When something is refused where another player built in the last five seconds, the reason begins with that name: "Anna was building here just before you."
 - `on_new_world` can come again later: when the worlds became different, or when the host began another one. Never keep pointers into the old world.
 
@@ -63,6 +63,12 @@ uint32_t number = guest.Do(command);    // Asks the host.
 - The host puts the player and the company into each command, so nobody can act for somebody else. The world itself checks what belongs to whom.
 - `ForHost(command)` tells which commands only the host may give.
 - When somebody joins, undo ends for everybody (`Settle`), because the newcomer does not know what there was to undo.
+
+## When the host stops for good
+
+Each guest has the names, the companies and the locks of the tickets of everybody (`Heirs`), so with `Guest::Book()` any of them can go on as the host. Each game has a number that stays the same (`Host::Game()`), and the host says it first. So a player who comes to that game at another address finds the right ticket, and gets the own company back. The first host too: `Host::Own` gives that player a ticket like the others. A name alone gives nothing: that player watches, and the host can give a company in the window Players.
+
+Passwords of the game and of companies do not travel, so those companies only let in who was in them. Whoever goes on as the host could, with changed code, learn the tickets of who comes there, and use them in the first game. So go on with people you trust.
 
 ## The same world
 
