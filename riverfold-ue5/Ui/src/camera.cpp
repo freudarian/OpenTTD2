@@ -54,8 +54,15 @@ std::optional<Moving> MovingOf(const World &w, uint8_t kind, uint32_t id, double
 			m.p = w.Roads()->HeadOf(r->second); m.speed = r->second.speed; m.inside = r->second.state == TrainState::InDepot;
 			/* At a depot a part of it is behind the door already, or not out yet, and has no place: then the part that can be seen tells where it goes. */
 			Vec3 a, b;
+			double seen = 0;
+			if (!w.Roads()->Point(r->second, 0, a)) {
+				double hidden = 0;
+				seen = 30;
+				for (double f = 2; f < seen; f += 2) if (w.Roads()->Point(r->second, f, b)) seen = f; else hidden = f;
+				while (seen - hidden > 0.001) { const double half = (seen + hidden) / 2; if (w.Roads()->Point(r->second, half, b)) seen = half; else hidden = half; }
+			}
 			m.aims = false;
-			for (double front = 0; front < 30 && !m.aims; front += 2) {
+			for (double front = seen; front < 30 && !m.aims; front += 2) { // From the door itself: in steps of 2 m the direction would swing to and fro.
 				if (!w.Roads()->Point(r->second, front, a)) continue;
 				for (double back = 8; back > 1 && !m.aims; back -= 2) {
 					if (!w.Roads()->Point(r->second, front + back, b)) continue;
@@ -65,12 +72,7 @@ std::optional<Moving> MovingOf(const World &w, uint8_t kind, uint32_t id, double
 				}
 			}
 			/* Its front is behind the door. The place of the depot is some metres away, so a camera waits at the door. */
-			if (!m.inside && m.aims && !w.Roads()->Point(r->second, 0, a)) {
-				double hidden = 0, seen = 30;
-				for (double f = 2; f < seen; f += 2) if (w.Roads()->Point(r->second, f, b)) seen = f; else hidden = f;
-				while (seen - hidden > 0.001) { const double half = (seen + hidden) / 2; if (w.Roads()->Point(r->second, half, b)) seen = half; else hidden = half; }
-				if (w.Roads()->Point(r->second, seen, b)) { m.p = b; m.speed = 0; }
-			}
+			if (!m.inside && m.aims && seen > 0 && w.Roads()->Point(r->second, seen, b)) { m.p = b; m.speed = 0; }
 			m.body = 12;
 			break;
 		}

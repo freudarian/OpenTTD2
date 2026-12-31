@@ -3338,6 +3338,10 @@ en Too close to another crossing. End the road on that crossing, and go on from 
 # to
 en The road is too steep here for a level crossing.
 # to
+en Too close to a stop: vehicles need room between it and the rails. Cross the road {1} m from it, or further.
+# to
+en Too close to the gate of a depot.
+# to
 en The mouth of the tunnel is too close to a crossing.
 # to
 en Two crossings would be too close together.
@@ -5544,7 +5548,7 @@ en There are no signals and depots here.
 # to
 
 # Sim trips
-en {1} was stuck in a jam where everybody waited for each other. It was towed to {2}. Fewer vehicles, or another road, would help here.
+en {1} was stuck in the traffic and could not go on. It was towed to {2}. Fewer vehicles, or another road, would help here.
 # to
 en This depot no longer exists.
 # to

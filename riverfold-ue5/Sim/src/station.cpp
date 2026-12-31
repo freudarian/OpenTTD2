@@ -645,7 +645,9 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 	Station &s = rv::ItemOf(this->all, at);
 	c.station = s.id; c.berth = berth; c.since = tick; c.window = 0; c.shift = 0; c.idle = 0;
 	int32_t platform = std::max(1, int32_t(std::lround(b->second.Length() * 10)));
-	c.windows = train_length > platform + 5 ? (train_length + platform - 1) / platform : 1;
+	/* As many parts as have a wagon. A truck is one, also when its tail is behind the end of the stop. */
+	c.windows = 1;
+	if (train_length > platform + 5) for (const Hold &h : holds) c.windows = std::max(c.windows, (h.from + h.to) / 2 / platform + 1);
 	if (c.windows > 1) c.why = "The platform is too short, so the train is handled in " + std::to_string(c.windows) + " parts.";
 	c.phase = Caller::Phase::Unloading;
 	for (Hold &h : holds) for (Packet &p : h.load.packets) if (p.kind == Cargo::People) { p.seen += c.seen; p.looks += c.looks; }

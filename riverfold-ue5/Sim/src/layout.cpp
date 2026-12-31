@@ -444,7 +444,7 @@ struct Builder {
 		for (double at : {from, s, to}) if (e.On(at) != Bed::Ground) return this->Fail(p.XY(), "A stop on a bridge or in a tunnel is not possible.");
 		this->plan.slope = std::abs(e.Slope(s));
 		if (this->plan.slope > STOP_SLOPE) return this->Fail(p.XY(), Text("The road is too steep for a stop: %.1f%%, and at most %.1f%% is possible.", this->plan.slope * 100, STOP_SLOPE * 100));
-		for (double c : e.crossings) if (c > from - 12 && c < to + 12) return this->Fail(p.XY(), "Too close to a level crossing.");
+		for (double c : e.crossings) if (c > from - STOP_RAILS && c < to + STOP_RAILS) return this->Fail(p.XY(), "Too close to a level crossing.");
 		if (this->around && this->around->streets) for (auto &[id, y] : this->around->streets->yards) if (y.edge == e.id && y.s > from - 9 && y.s < to + 9) return this->Fail(p.XY(), "Too close to a depot: waiting vehicles would stand before its gate.");
 		std::vector<int> sides{1, -1};
 		if (!this->draft.both_sides) sides = {this->draft.other_side ? -1 : 1};
@@ -660,7 +660,7 @@ struct Builder {
 			if (std::abs((e.path.At(at) - a).Cross(along)) > BAYS_BEND) return this->Fail(e.path.At(at), "The road bends too much here. A yard needs a straight one.");
 		}
 		if (high - low > BAYS_FALL) return this->Fail(middle, "The road is too steep here for a yard.");
-		for (double c : e.crossings) if (c > from - 12 && c < to + 12) return this->Fail(e.path.At(c), "Too close to a level crossing.");
+		for (double c : e.crossings) if (c > from - STOP_RAILS && c < to + STOP_RAILS) return this->Fail(e.path.At(c), "Too close to a level crossing.");
 		for (auto &[id, o] : this->old.berths) if (o.edge == e.id && o.side == side && o.to > from - 4 && o.from < to + 4) return this->Fail(o.line.front(), "There is a stop where vehicles would drive in or out.");
 		const double z = (low + high) / 2, near = side * (spec.half + spec.side), deep = near + side * (count == 1 ? LAY_WIDE : ShapeOf(rails).Deep());
 		const Path ground = Path::Straight(a + along * 3, b - along * 3);
