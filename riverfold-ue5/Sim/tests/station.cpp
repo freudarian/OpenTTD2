@@ -1,5 +1,6 @@
 // Riverfold: checks of stations, with simple vehicles that exist only here.
 // rv_station PART runs one part. The parts are in main().
+#include "rv/harbour.h"
 #include "rv/station.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
@@ -598,6 +599,28 @@ static void TestRating()
 	Check(coal > 700 && people < 450, "coal waits more patiently than people", people);
 }
 
+/** Two villages near the water, 5 km apart, one large ferry or one train on the same way. */
+static void TestFerry()
+{
+	bool larger = true;
+	for (int size = 2; size <= DOCKS; size++) larger &= DockOf(size).reach > DockOf(size - 1).reach;
+	Check(larger && DockOf(1).reach > ReachOf(StopKind::Rail) && DockOf(DOCKS).reach < 1.5 * ReachOf(StopKind::Rail), "every dock reaches a little further than a railway station, because half of what is around it is water", DockOf(1).reach);
+	double earned[2];
+	for (int sea = 0; sea < 2; sea++) {
+		Test t(3);
+		t.Town("Oakford", 0, 0, 24); t.Town("Millhaven", 5000, 0, 24);
+		const uint32_t a = t.Add(0, sea ? 400 : 200, sea ? StopKind::Dock : StopKind::Rail), b = t.Add(5000, sea ? 400 : 200, sea ? StopKind::Dock : StopKind::Rail);
+		std::vector<TestCar> cars;
+		cars.emplace_back(100, 1, std::vector<uint32_t>{a, b}, Cargo::People, sea ? 380 : 50, sea ? 1 : 5, sea ? 52 : 80);
+		cars[0].c.fleet = sea ? Fleet::Ships : Fleet::Trains;
+		t.st.SetLine(1, 1, {a, b}, 1, sea ? 52 : 80);
+		Run(t, cars, 10 * YEAR);
+		earned[sea] = double(cars[0].total) / 1e6;
+		std::printf("      %d people near the %s, %.0fK a year\n", t.st.all.at(a).homes, sea ? "dock" : "station", earned[sea]);
+	}
+	Check(earned[1] > 2 * 42 && earned[1] < earned[0], "a ferry between villages earns more than twice what it costs, and less than a train", earned[1]);
+}
+
 static void TestLoading()
 {
 	/* Twelve wagons at a platform for six, and at a long one. */
@@ -1013,7 +1036,7 @@ static void TestSame()
 int main(int argc, char **argv)
 {
 	struct Part { const char *name; void (*run)(); };
-	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"pieces", TestPieces}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"loading", TestLoading}, {"travel", TestTravel}, {"share", TestShare}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
+	static const Part parts[] = {{"platforms", TestPlatforms}, {"beside", TestBeside}, {"pieces", TestPieces}, {"map", TestMap}, {"stops", TestStops}, {"reach", TestReach}, {"rating", TestRating}, {"ferry", TestFerry}, {"loading", TestLoading}, {"travel", TestTravel}, {"share", TestShare}, {"wild", TestWild}, {"large", TestLarge}, {"same", TestSame}};
 	bool found = false;
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) { p.run(); found = true; }
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
