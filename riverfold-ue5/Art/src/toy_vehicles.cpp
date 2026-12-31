@@ -561,15 +561,15 @@ void Centipede(Shape &s)
 	std::vector<LoftCut> cut;
 	auto add = [&](double x, double z, double wide, double up, double down) { cut.push_back({x, z, wide, up, down}); };
 	add(-.03, 1.55, .22, .24, .24); add(-.22, 1.55, .74, .82, .66); add(-.70, 1.60, 1.08, 1.22, 1.02); add(-1.35, 1.62, 1.17, 1.38, 1.20); add(-2.00, 1.60, 1.08, 1.24, 1.14);
-	constexpr double FIRST = 2.36, LONG = 2.44;
-	for (int i = 0; i < 3; i++) { const double x = -FIRST - i * LONG; add(x, 1.55, .98, 1.10, 1.08); add(x - .42, 1.62, 1.14, 1.38, 1.24); add(x - LONG / 2, 1.64, 1.17, 1.48, 1.28); add(x - LONG + .42, 1.62, 1.14, 1.38, 1.24); }
+	constexpr double FIRST = 2.36, LENGTH = 2.44;
+	for (int i = 0; i < 3; i++) { const double x = -FIRST - i * LENGTH; add(x, 1.55, .98, 1.10, 1.08); add(x - .42, 1.62, 1.14, 1.38, 1.24); add(x - LENGTH / 2, 1.64, 1.17, 1.48, 1.28); add(x - LENGTH + .42, 1.62, 1.14, 1.38, 1.24); }
 	add(-9.66, 1.55, 1.02, 1.16, 1.10);
 	const Round body{cut};
-	auto ring = [&](double x) { return x > -FIRST ? 0 : 1 + static_cast<int>((-x - FIRST) / LONG); };
+	auto ring = [&](double x) { return x > -FIRST ? 0 : 1 + static_cast<int>((-x - FIRST) / LENGTH); };
 	body.Skin(s, 40, [&](V3 p) { const int n = ring(p.x); return n == 0 ? Made(Surface::Plain, 0xF8ECD2, .5) : n % 2 ? Hide : Hide.Times(.72); });
 	const Painting on = body.Paints(.14);
 	for (int i = 0; i < 3; i++) {
-		const double m = -FIRST - (i + .5) * LONG;
+		const double m = -FIRST - (i + .5) * LENGTH;
 		const bool door = i != 1;
 		if (door) for (double k : {1.0, -1.0}) Porch(s, m, k, .62, 1.0, 1.215, .42, 2.44);
 		if (!door) for (double x : {-.48, .48}) Porthole(s, on, m + x, 1.98, .36, Gold);

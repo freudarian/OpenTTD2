@@ -1969,7 +1969,7 @@ std::vector<Placement> SampleWorks(int which, double run, bool varied, uint64_t 
 {
 	WorksArt w;
 	w.seed = 21 + which + seed * 100;
-	w.varied = varied; w.clime = clime; w.dry = dry; w.ways = varied && body;
+	w.varied = varied; w.clime = clime; w.dry = dry; w.ways = varied && body != nullptr;
 	constexpr Style LATER[] = {Style::Steel, Style::Factory, Style::Food, Style::Fishing, Style::Oil, Style::Port, Style::Site, Style::Bank, Style::Paper, Style::Paper, Style::Mine, Style::Fruit, Style::Rubber, Style::Gems, Style::Spring, Style::Spring, Style::Buttons, Style::Yarn, Style::Paint, Style::Berries, Style::Kites, Style::Plush, Style::Jam, Style::Breeze};
 	w.style = which < 9 ? static_cast<Style>(which) : LATER[which - 9];
 	if (which == 4) w.goods = GoodsOf(Trade::IronMine);
