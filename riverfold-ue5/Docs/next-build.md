@@ -299,6 +299,7 @@ Not built in Unreal yet. No assets again. A new file of the game: `RvBoarding.cp
 | --- | --- | --- |
 | People get on and off, and move while they wait; doors of coaches open; somebody carries the goods; homes smoke when it is cold; people go in and out of doors | [near.md](near.md), "What moves (version 41)", with a switch for each | `dev.sh look 41` for a bus, a cold morning and a shopping street; a train and a ferry by hand. To measure: with and without -RvNoBoarding and -RvNoHearths |
 | "Replace now" in the window Replace, signals around a junction with one click, a second track goes around a platform, a track over a road at a sharp angle becomes a bridge, and the bars say beforehand when a council refuses (rules and windows only). Games of 40 and 41 can't play together | [trains.md](trains.md), [tools.md](tools.md) | the signal bar with "Around a junction" on a junction without signals |
+| Docks reach further (450, 500 and 550 m), so ferries fill and earn (rules only) | [stations.md](stations.md), [balance.md](balance.md) | a dock in the hand: its circle |
 | A guest whose line was gone comes back by itself, also when the host opens the game again from its last save (rules and windows only) | [connection.md](connection.md), "Tried over a poor line" | two computers: pull the plug of one for half a minute |
 
 ## Version 40

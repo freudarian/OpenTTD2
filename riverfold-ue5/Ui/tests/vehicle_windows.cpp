@@ -108,6 +108,8 @@ static void TestPress(int nature, int least)
 	for (int k = 0; k < 4; k++) homes[size_t(k)] = For(*w, Window::Fleet, nature == 5 && k < 3 ? Kind::Ship : nature == 6 && k < 3 ? Kind::Plane : Kind(k + 1));
 	/* These can be found out only by trying: the rules look for a way first. */
 	auto may = [](const std::string &m) { return m.find("has no engine") != std::string::npos || m.find("finds no way") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
+	/* Many at once: those that can't are left out, and the player reads why. */
+	auto some = [](const std::string &m) { for (const char *x : {"old ones go on.", "km at most.", "for this ship."}) if (m.ends_with(x)) return true; return false; };
 	Ask ask = homes[0];
 	const double start = Now();
 	for (int n = 0; n < 6000 && Now() - start < 40000; n++) {
@@ -144,7 +146,7 @@ static void TestPress(int nature, int least)
 		for (const Command &c : act.commands) {
 			commands++;
 			last = w->Do(c, threads);
-			if (!last.ok && !may(last.message) && !(act.each && last.message.ends_with("old ones go on."))) refused[last.message + "   [" + what + "]"]++;
+			if (!last.ok && !may(last.message) && !(act.each && some(last.message))) refused[last.message + "   [" + what + "]"]++;
 			if (!last.ok && !act.each) break;
 		}
 		if (act.go && last.ok) { ask = *act.go; if (act.about_new) ask.about = last.id; }
