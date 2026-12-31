@@ -36,6 +36,8 @@ Thought t = Think(world, *bench.hand);         // When t.key is another one than
 
 **Whole line** (tracks) and **Whole road** (roads) stand in the same bars as the free way of drawing, which stays the usual one. One click where it begins, one where it ends. While the game looks for a way, nothing waits: `Think()` does it on another thread, and a click of the player always goes first.
 
+**Build it** builds what the player saw. What others build far from the line does not matter (`Fits` in draw.cpp: only edges within 40 m count). When something was built beside it, `Hand::Line::price` remembers the click: the game looks once more and then builds, or asks again when the line became more than a twentieth dearer. A click in the land takes that back.
+
 - **Two ways at most.** Cheap, and Flat with half of the steepest slope. The chosen one is drawn as it will be built, the other one pale with its length, steepest slope and price. The buttons Cheap and Flat choose.
 - **The panel** says the price, the length, bridges, tunnels, bends and trees, and how fast a train can go.
 - **Pull the line** at any place, and it goes through there. A click on such a point takes it away again.

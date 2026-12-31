@@ -54,6 +54,7 @@ struct Hand {
 		std::vector<Vec2> through{};       ///< Places in between where the player wants it, in order.
 		int grip = -1;                     ///< The point that the mouse holds: 0 the beginning, then those in between, then the end. -1: none.
 		bool moved = false;                ///< And has pulled away.
+		int64_t price = -1;                ///< The button that builds it is pressed, and it cost so much then. It is built as soon as the game has looked again. -1: not pressed.
 	} line;
 	bool Pulls() const { return this->down && (this->at - this->from).Length() >= 3; }
 };
