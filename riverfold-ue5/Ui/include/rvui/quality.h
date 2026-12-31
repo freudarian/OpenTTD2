@@ -21,7 +21,7 @@ public:
 
 private:
 	static constexpr double SETTLE = 1.5, LOOK = 1.5; ///< Seconds. After a change shadows and light need a moment.
-	static constexpr size_t FEW = 20;                 ///< Frames that must be seen, also on a slow computer.
+	static constexpr size_t FEW = 5;                  ///< Frames that must be seen, also on a slow computer.
 	bool on = false;
 	double since = 0, took = 0;
 	Display::Level at = Display::Level::Ultra;
