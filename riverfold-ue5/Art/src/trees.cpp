@@ -334,7 +334,7 @@ Shape WinterTree(int index)
 	const Shape full = MakePiece(index);
 	const int kind = SeasonalOf(index);
 	/* The twigs of a birch are nearly purple, those of a willow golden. */
-	constexpr uint32_t TWIGS[SEASONAL] = {0x6B5A4A, 0x6E5B4A, 0x7A6455, 0x6A4F4C, 0xA58A4B, 0x6B5148, 0x7D6549}, DRY[SEASONAL] = {0x8A6238, 0x8C6236, 0xA8683A, 0xB08A40, 0xA89550, 0x84502E, 0x9A7B45};
+	constexpr uint32_t TWIGS[SEASONAL] = {0x6B5A4A, 0x6E5B4A, 0x7A6455, 0x6A4F4C, 0xA58A4B, 0x6B5148, 0x7D6549, 0x6B5140}, DRY[SEASONAL] = {0x8A6238, 0x8C6236, 0xA8683A, 0xB08A40, 0xA89550, 0x84502E, 0x9A7B45, 0x7A3024};
 	const Paint twig = Made(Surface::Leaf, TWIGS[kind], .85), dry = Made(Surface::Leaf, DRY[kind], .8);
 	const double keeps = kind == 1 || kind == 2 ? .035 : .012;
 	Shape s;
@@ -361,7 +361,7 @@ Shape WinterTree(int index)
 V3 SeasonLeaf(int kind, V3 rgb, double autumn, double bloom)
 {
 	if (kind <= 0 || kind >= SEASONAL) return rgb;
-	constexpr V3 GOLD[SEASONAL] = {{0, 0, 0}, {.340, .175, .038}, {.400, .150, .030}, {.520, .370, .042}, {.400, .330, .060}, {.420, .085, .026}, {.380, .260, .045}};
+	constexpr V3 GOLD[SEASONAL] = {{0, 0, 0}, {.340, .175, .038}, {.400, .150, .030}, {.520, .370, .042}, {.400, .330, .060}, {.420, .085, .026}, {.380, .260, .045}, {.400, .050, .024}};
 	/* A leaf stays as light or dark as it was, and the light ones turn first: so a crown changes from the outside. */
 	const double light = .3 * rgb.x + .6 * rgb.y + .1 * rgb.z;
 	rgb = Mix(rgb, GOLD[kind] * (.45 + 2.6 * light), std::clamp(autumn * (1.25 + 1.5 * light) - .25, 0.0, 1.0));
