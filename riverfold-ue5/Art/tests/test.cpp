@@ -2400,8 +2400,9 @@ static void AgainstWalls()
 {
 	const auto plant = [](const Placement &q) { return q.piece >= piece::WALL_GRASS && q.piece <= piece::VINE; };
 	int grass = 0, vines = 0, houses = 0;
-	for (int kind = 0; kind < static_cast<int>(Town::Square); kind++) for (int seed = 0; seed < 12; seed++) {
+	for (int hot = 0; hot < 2; hot++) for (int kind = 0; kind < static_cast<int>(Town::Square); kind++) for (int seed = 0; seed < 12; seed++) {
 		TownArt a;
+		if (hot == 1) a.clime = Clime::Hot; // Houses on posts.
 		a.kind = static_cast<Town>(kind); a.seed = 77 + seed * 131; a.width = 16; a.depth = 13; a.floors = 3; a.year = 1900; a.varied = true; a.left = seed % 3 == 0;
 		a.ground = [](double x, double y) { return .03 * y - .02 * x - .2; };
 		const std::vector<Placement> none = BuildTown(a).still;

@@ -199,7 +199,7 @@ Joris, 2026-12-31: "the sidewalks where the houses touch the street are super cl
 | Grass and weeds along walls | `art::Overgrow` in `yard.h`, never before a door | `-RvNoWallGrass` |
 | Vines that turn red in autumn and are bare in winter, and ivy | the same, never before a window or a door | `-RvNoVines` |
 
-How worn a building is, 0 to 7, comes from its age, its seed and its place (`FBuilder::WearOf`): nothing in the first three years, most after 70 years, a bit less in the middle of a town. More grass and vines come with it, and what was there stays. The toy world has none of this, and the desert has no grass and no vines.
+How worn a building is, 0 to 7, comes from its age, its seed and its place (`FBuilder::WearOf`): nothing in the first three years, most after 70 years, a bit less in the middle of a town. More grass and vines come with it, and what was there stays. The toy world has none of this, and the desert has no grass and no vines. Since version 44 houses on posts in the rainforest have both too: grass along the edge and below the veranda, vines from the ground up the sides and the back.
 
 The wear needs no memory of its own. It travels in the fourth number of each instance, together with the kind of thing (`FBuilder::Add`): 3 bits for the kind, 3 for the wear, 14 for the height of the foot, and since version 43 2 for a town or a city. **Whoever reads that number must take `% 8` for the kind**, as `M_ArtGlass` does. The width of a pavement is the red of its corners (`RvLines.cpp`).
 
