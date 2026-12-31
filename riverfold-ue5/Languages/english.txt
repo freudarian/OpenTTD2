@@ -1448,6 +1448,14 @@ en There are too many groups inside each other.
 # to
 en This is not possible.
 # to
+en No way leads from them to a depot.
+# to
+en Nothing new waits for them, or they are on their way already.
+# to
+en One of them finds no way to a depot.
+# to
+en {1} of them find no way to a depot.
+# to
 en Choose another model.
 # to
 en Choose at most {1} months before or after the end of its life.
@@ -4055,6 +4063,12 @@ en Put a signal beside a track.
 en No track leads from there to here.
 # to
 en There is no room for signals here, or they are there already.
+# to
+en Click on a switch, or where tracks cross.
+# to
+en No signal is missing here. A single track gets none: two trains that wait at them would meet.
+# to
+en No signal is missing here.
 # to
 en Draw a track first. A depot stands at the end of a track.
 # to
@@ -8126,6 +8140,12 @@ en The whole company
 # to
 en For which group
 # to
+en Replace {1} now
+# to
+en Replace now
+# to
+en Those for which something new waits go to a depot at once, and then go on. Otherwise they go when they come past one
+# to
 en Engines and wagons
 # to
 en What to show
@@ -8172,7 +8192,7 @@ en Only old ones are replaced. Click to replace all of them
 # to
 en All of them are replaced, as soon as they come to a depot. Click to replace only old ones
 # to
-en Leave wagons out when the train would become longer than it was
+en Leave wagons out when the train would become too long for a station on its line
 # to
 en Compare the {1} with which model?
 # to
@@ -11394,6 +11414,10 @@ en Up to the next switch
 # to
 en One click fills the track, with that distance between them
 # to
+en Around a junction
+# to
+en One click puts a signal before each switch of a junction, where a waiting train blocks nobody. Tracks on which two trains would meet get none
+# to
 en Click beside a track, on the right side for the trains that it is for.
 # to
 en Click on a signal to turn it. Pull along a track for a row. That also changes the signals that stand there into this kind.
@@ -11401,6 +11425,12 @@ en Click on a signal to turn it. Pull along a track for a row. That also changes
 en Kind of signal
 # to
 en Distance in a row
+# to
+en Without a signal
+# to
+en single track
+# to
+en single tracks
 # to
 en Room behind it
 # to

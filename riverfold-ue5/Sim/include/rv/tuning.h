@@ -168,6 +168,7 @@ constexpr double SIGHT = 60;              ///< Metres that the driver sees ahead
 constexpr int TURN_TICKS = 60, TURN_CAR = 12, TURN_ENGINE = 3; ///< Turning around: 3 seconds, and for each wagon 0.6 more, or 0.15 with a cab at the back.
 constexpr double TURN_COST = 500;         ///< Metres that a train drives rather than turn around.
 constexpr double TAKEN_COST = 600;        ///< Metres of detour for a track where another train is now.
+constexpr double HEAD_ON_COST = 3000;     ///< The same for a track where another train comes the other way: more than for the pieces of a loop that one is just leaving.
 constexpr int SEARCH_TICKS = 60;          ///< A waiting train looks for another way each 3 seconds.
 constexpr int DEPOT_TICKS = 100;          ///< Time inside for a service.
 constexpr double DEPOT_DETOUR = 4000;     ///< Metres to a depot that a train goes to by itself.

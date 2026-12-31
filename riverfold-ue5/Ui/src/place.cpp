@@ -487,7 +487,7 @@ static Preview StopWork(const Ground &g, const Terrain &land, const Hand &h)
 
 /* ---------------------------------------------------------------- Signals */
 
-enum { I_SORT, I_LOOK, I_BOTH, I_EVERY, I_FILL, I_TURN };
+enum { I_SORT, I_LOOK, I_BOTH, I_EVERY, I_FILL, I_TURN, I_JUNCTION };
 static constexpr int32_t LAMPS_FROM = 1935;  ///< From this year signals that look "by year" have lamps in the pictures.
 static Sheet SignalPanel(const World &w, const Ask &ask)
 {
@@ -513,7 +513,7 @@ static Sheet SignalPanel(const World &w, const Ask &ask)
 	const int far = Or(ask, I_EVERY, 250);
 	for (int m : {50, 100, 150, 200, 250, 300, 400, 500, 750, 1000}) every.push_back(NumberButton(100 + m, ask, I_EVERY, m, m == far, std::to_string(m) + " m", "So far from each other, when you pull along a track"));
 	KeyNext(every, ask, Deed::More, Deed::Fewer);
-	Sheet s = Panel(ask, {}, {Toggle(40, ask, I_BOTH, false, "Mirror", "Both directions", "One on each side of the track"), Toggle(41, ask, I_FILL, false, "Next", "Up to the next switch", "One click fills the track, with that distance between them")},
+	Sheet s = Panel(ask, {}, {Toggle(40, ask, I_BOTH, false, "Mirror", "Both directions", "One on each side of the track"), Toggle(41, ask, I_FILL, false, "Next", "Up to the next switch", "One click fills the track, with that distance between them"), Toggle(42, ask, I_JUNCTION, false, "Join", "Around a junction", "One click puts a signal before each switch of a junction, where a waiting train blocks nobody. Tracks on which two trains would meet get none")},
 		{"Click beside a track, on the right side for the trains that it is for.", "Click on a signal to turn it. Pull along a track for a row. That also changes the signals that stand there into this kind."});
 	Before(s, {Choices("Kind of signal", std::move(sorts)), Choices("Look", std::move(looks)), Choices("Distance in a row", std::move(every)), Turning(ask, true, !Yes(ask, I_BOTH, false), "It has both sides already.")});
 	return s;
@@ -527,6 +527,7 @@ static Preview SignalWork(const Ground &g, const Terrain &land, const Hand &h)
 	const Vec2 a = pulled || h.down ? h.from : h.at, from = turned ? Mirrored(*g.net, rv::Kind::Track, a, 6) : a;
 	d.ax = Mm(from.x); d.ay = Mm(from.y); d.bx = Mm(h.at.x); d.by = Mm(h.at.y);
 	d.drag = pulled; d.fill = !pulled && Yes(h.ask, I_FILL, false);
+	if (!pulled && Yes(h.ask, I_JUNCTION, false)) { d.tool = RailTool::Junction; d.ax = Mm(a.x); d.ay = Mm(a.y); }
 	d.kind = KINDS[sort]; d.one_way = sort == 1; d.both = Yes(h.ask, I_BOTH, false);
 	d.look = SignalLook(std::clamp(Or(h.ask, I_LOOK, int(SignalLook::ByYear)), 0, int(SignalLook::COUNT) - 1));
 	d.every = std::clamp(Or(h.ask, I_EVERY, 250), 50, 1000);
@@ -538,6 +539,7 @@ static Preview SignalWork(const Ground &g, const Terrain &land, const Hand &h)
 		p.marks.push_back(Spot(e->At(x->second.s), sort < 2 ? "PathSignal" : "Signal", Tone::Good));
 		if (p.marks.size() > 200) break;
 	}
+	if (plan.single) p.facts.push_back(Fact("Without a signal", Say(Many(plan.single, "single track", "single tracks"))));
 	if (plan.room < 1e8) p.facts.push_back(Fact("Room behind it", Number(plan.room, Measure::Metres, plan.tight ? Tone::Warning : Tone::Normal)));
 	if (plan.tight) p.facts.push_back(Fact("Look out", Say("your longest train stands on the switch when it waits here", Tone::Warning)));
 	Finish(g, p, plan.cost, false);

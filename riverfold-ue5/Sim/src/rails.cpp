@@ -272,6 +272,7 @@ struct RailBuilder {
 	uint8_t company;
 	const RailDraft &draft;
 	const Surroundings *around;
+	double longest;
 	RailPlan plan;
 	std::shared_ptr<Rails> now;
 
@@ -367,8 +368,13 @@ struct RailBuilder {
 				}
 				return true;
 			}
-			for (Part n : this->tracks.After(p)) {
-				double cost = o.cost + this->tracks.Get(n.edge)->Length();
+			const std::vector<Part> next = this->tracks.After(p);
+			/* Of two ways that are about as long the one straight on, so that it does not change over to a track beside it. */
+			auto turn = [&](Part n) { const Path &y = this->tracks.Get(n.edge)->path; const double near_by = std::min(40.0, y.length); const Vec2 from = y.At(n.forward ? 0 : y.length); return std::abs(y.Direction(n.forward ? 0 : y.length).Cross(y.At(n.forward ? near_by : y.length - near_by) - from)); };
+			double straight = 1e18;
+			for (Part n : next) straight = std::min(straight, turn(n));
+			for (Part n : next) {
+				double cost = o.cost + this->tracks.Get(n.edge)->Length() + (turn(n) > straight ? 60 : 0);
 				auto f = best.find(state(n));
 				if (f != best.end() && f->second.first <= cost) continue;
 				if (f != best.end()) open.erase({f->second.first, state(n)});
@@ -392,6 +398,23 @@ struct RailBuilder {
 			a = {next[0].edge, forward ? 4 : this->tracks.Get(next[0].edge)->Length() - 4, a.distance};
 			return;
 		}
+	}
+
+	/** Short track between two switches, with a choice at both ends: trains to and from a branch need it in the other direction too. */
+	bool BothWays(uint32_t edge) const
+	{
+		double length = -this->tracks.Get(edge)->Length();
+		for (bool forward : {true, false}) {
+			Part p{edge, forward};
+			for (int k = 0;; k++) {
+				length += this->tracks.Get(p.edge)->Length();
+				const std::vector<Part> next = this->tracks.After(p);
+				if (next.size() > 1) break;
+				if (next.empty() || k > 40 || length > 500) return false;
+				p = next[0];
+			}
+		}
+		return length <= 500;
 	}
 
 	bool Signals()
@@ -434,6 +457,7 @@ struct RailBuilder {
 		for (const Stretch &t : way) {
 			double at = to_next;
 			const double length = t.to - t.from;
+			const bool one_way = this->draft.one_way && !this->draft.both && !this->BothWays(t.edge);
 			while (at <= length) {
 				double s = t.forward ? t.from + at : t.to - at;
 				std::vector<uint32_t> old = this->SignalsNear(t.edge, s, std::min(every * 0.45, 40.0));
@@ -447,7 +471,7 @@ struct RailBuilder {
 				} else if (this->NoSignal(t.edge, s)) {
 					at += 4; // As soon as there is room again.
 				} else {
-					this->Put(t.edge, s, t.forward, this->draft.one_way && !this->draft.both);
+					this->Put(t.edge, s, t.forward, one_way);
 					if (this->draft.both) this->Put(t.edge, s, !t.forward, false);
 					at += every;
 				}
@@ -455,6 +479,131 @@ struct RailBuilder {
 			to_next = at - length;
 		}
 		if (this->plan.fresh.empty()) return this->Fail(p, "There is no room for signals here, or they are there already.");
+		return true;
+	}
+
+	/** A place on a track, seen by who drives away from a junction. */
+	struct Exit {
+		Part p;
+		double s = 0;
+		bool free = false;      ///< A signal can stand here. Not: a platform begins here.
+		double room = 0;        ///< Metres from here to the next switch or crossing.
+	};
+	/** So many metres further away. */
+	std::pair<Vec2, Vec2> Further(Part p, double s, double ahead, bool *platform = nullptr) const
+	{
+		for (int k = 0;; k++) {
+			const Edge &e = *this->tracks.Get(p.edge);
+			if (platform) *platform |= HoldsStop(this->stations, p.edge);
+			const double left = p.forward ? e.Length() - s : s;
+			const std::vector<Part> next = this->tracks.After(p);
+			if (ahead <= left || next.size() != 1 || k > 40) {
+				s = std::clamp(p.forward ? s + ahead : s - ahead, 0.0, e.Length());
+				return {e.path.At(s), e.path.Direction(s) * (p.forward ? 1 : -1)};
+			}
+			ahead -= left;
+			p = next[0];
+			s = p.forward ? 0 : this->tracks.Get(p.edge)->Length();
+		}
+	}
+	/** From all switches and crossings around this one, away to where a whole train can wait. */
+	std::vector<Exit> ExitsOf(uint32_t edge, double middle) const
+	{
+		const double fits = this->longest > 0 ? std::max(this->longest, 60.0) : 160; // Without a train yet: an engine and seven wagons.
+		std::vector<Exit> out;
+		std::vector<std::pair<Part, double>> open{{{edge, true}, middle}, {{edge, false}, middle}};
+		std::set<std::pair<uint32_t, bool>> begun{{edge, true}, {edge, false}};
+		std::set<std::pair<uint32_t, double>> zones;
+		for (size_t i = 0; i < open.size() && i < 200; i++) {
+			auto [p, s] = open[i];
+			const Edge &e = *this->tracks.Get(p.edge);
+			auto ahead = [&](double at) { return p.forward ? at - s : s - at; };
+			/* The first place without a switch near it, or where a platform begins. */
+			double best = 1e18;
+			bool place = false;
+			std::vector<const Berth *> platforms;
+			for (auto &[id, b] : this->stations.berths) if (b.kind == StopKind::Rail && b.edge == p.edge) platforms.push_back(&b);
+			const double end = p.forward ? e.Length() : 0;
+			for (double d = 0; d <= ahead(end) && best > 1e17; d += 2) {
+				const double at = p.forward ? s + d : s - d;
+				for (const Berth *b : platforms) if (at > b->from && at < b->to) best = d;
+				if (best > 1e17 && !this->tracks.Fouled(p.edge, at) && !this->NoSignal(p.edge, at) && this->tracks.RoomBehind(p, at) >= fits) { best = d; place = true; }
+			}
+			/* The other tracks that it touches on the way there. */
+			for (const Foul &f : this->tracks.FoulsOf(p.edge)) if (ahead(p.forward ? f.to : f.from) > 0 && ahead(p.forward ? f.from : f.to) < best && zones.insert({f.other, f.other_from}).second) {
+				for (bool forward : {true, false}) open.push_back({{f.other, forward}, (f.other_from + f.other_to) / 2});
+			}
+			if (best < 1e17) {
+				const double at = p.forward ? s + best : s - best;
+				if (std::none_of(out.begin(), out.end(), [&](const Exit &x) { return x.p == p && std::abs(x.s - at) < 5; })) out.push_back({p, at, place, this->tracks.RoomBehind(p, at)});
+			} else for (const Part &n : this->tracks.After(p)) if (begun.insert({n.edge, n.forward}).second) open.push_back({n, n.forward ? 0 : this->tracks.Get(n.edge)->Length()});
+		}
+		return out;
+	}
+
+	/** Trains wait before the switches of a junction, and never on them. A single track gets no signal, because a train that waits there meets the one that wants to leave, unless it is the only one at a line with two directions. */
+	bool Junction()
+	{
+		const Vec2 mouse = this->A();
+		const Vec3 here{mouse.x, mouse.y, 0};
+		double best = 60, middle = 0;
+		uint32_t edge = 0;
+		for (uint32_t id : this->tracks.net->Near(mouse.x - best, mouse.y - best, mouse.x + best, mouse.y + best)) if (const Edge *e = this->tracks.Get(id)) for (const Foul &f : this->tracks.FoulsOf(id)) {
+			const double at = (f.from + f.to) / 2, off = (e->path.At(at) - mouse).Length();
+			if (off < best) { best = off; edge = id; middle = at; }
+		}
+		if (!edge) return this->Fail(here, "Click on a switch, or where tracks cross.");
+		const std::vector<Exit> exits = this->ExitsOf(edge, middle);
+		const Exit *single = nullptr;
+		bool pairs = true, directions = false; // All others are two tracks beside each other, and some have a direction.
+		for (const Exit &x : exits) {
+			if (!x.free) { pairs = false; continue; } // The end of a platform is a place to wait too.
+			/* Tracks that go along with this one, here and further on: how far to the left of it. */
+			bool platform = false;
+			auto along = [&](double ahead) {
+				const auto [q, out_there] = this->Further(x.p, x.s, ahead, &platform);
+				std::vector<double> found;
+				for (uint32_t id : this->tracks.net->Near(q.x - 20, q.y - 20, q.x + 20, q.y + 20)) if (const Edge *o = this->tracks.Get(id); o && this->Mine(*o)) {
+					double off = 20, left = 0;
+					for (size_t k = 0; k < o->line.size(); k++) if (const Vec2 r = o->line[k] - q; r.Length() < off && std::abs(o->path.Direction(double(k) * o->Spacing()).Dot(out_there)) > 0.9) { off = r.Length(); left = out_there.Cross(r); }
+					if (std::abs(left) < 3) continue; // This one itself, or how it goes on.
+					found.push_back(left);
+					platform |= HoldsStop(this->stations, id);
+				}
+				return found;
+			};
+			const double look = std::min(300.0, x.room * 0.7);
+			std::vector<double> beside = along(look / 2);
+			if (std::vector<double> later = along(look); later.size() < beside.size()) beside = later;
+			/* What stands there already, and the direction that it leaves. */
+			bool in = false, out = false, one_way = false;
+			Part p = x.p;
+			double s = x.s, gone = 0;
+			for (int k = 0; k < 40 && gone < std::min(x.room, 1000.0); k++) {
+				const double length = this->tracks.Get(p.edge)->Length();
+				for (const Signal *y : this->tracks.SignalsOf(p.edge)) if (const double ahead = gone + (p.forward ? y->s - s : s - y->s); ahead > -20 && ahead < x.room) {
+					const bool away = y->forward == p.forward;
+					one_way |= away && y->one_way;
+					if (ahead < 100) (away ? out : in) = true;
+				}
+				gone += p.forward ? length - s : s;
+				const std::vector<Part> next = this->tracks.After(p);
+				if (next.size() != 1) break;
+				p = next[0];
+				s = p.forward ? 0 : this->tracks.Get(p.edge)->Length();
+			}
+			directions |= one_way;
+			if (beside.empty()) { this->plan.single++; if (!in) single = &x; continue; }
+			pairs &= !platform;
+			if (in || one_way) continue;
+			/* Of two tracks beside each other each gets its own direction, and trains keep right. */
+			const bool own = this->draft.one_way && !out && beside.size() == 1 && !platform && !this->BothWays(x.p.edge);
+			directions |= own;
+			if (!own || beside[0] > 0) this->Put(x.p.edge, x.s, !x.p.forward, own);
+		}
+		/* A branch of a line with two tracks: who waits there leaves on the track of its own direction, and meets nobody. */
+		if (single && this->plan.single == 1 && pairs && directions) { this->Put(single->p.edge, single->s, !single->p.forward, false); this->plan.single = 0; }
+		if (this->plan.fresh.empty()) return this->Fail(here, this->plan.single ? "No signal is missing here. A single track gets none: two trains that wait at them would meet." : "No signal is missing here.");
 		return true;
 	}
 
@@ -647,7 +796,7 @@ struct RailBuilder {
 
 RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr &stations, uint8_t company, const RailDraft &draft, double longest, const Surroundings *around)
 {
-	RailBuilder b{place, *tracks, *stations, company, draft, around, {}, std::make_shared<Rails>(*tracks->rails)};
+	RailBuilder b{place, *tracks, *stations, company, draft, around, longest, {}, std::make_shared<Rails>(*tracks->rails)};
 	bool ok = false;
 	switch (draft.tool) {
 		case RailTool::Signal: ok = b.Signals(); break;
@@ -656,11 +805,12 @@ RailPlan PlanRails(const Place &place, const TracksPtr &tracks, const LayoutPtr 
 		case RailTool::Remove: ok = b.Remove(); break;
 		case RailTool::Close: ok = b.Close(); break;
 		case RailTool::Open: ok = b.Open(); break;
+		case RailTool::Junction: ok = b.Junction(); break;
 		default: b.Fail({}, "Unknown tool."); break;
 	}
 	RailPlan &plan = b.plan;
 	if (!ok) return plan;
-	if (draft.tool == RailTool::Signal) for (uint32_t id : plan.fresh) {
+	if (draft.tool == RailTool::Signal || draft.tool == RailTool::Junction) for (uint32_t id : plan.fresh) {
 		/* A train that waits at the next signal behind a switch stands on that switch when there is too little room. */
 		const Signal &x = rv::ItemOf(b.now->signals, id);
 		plan.room = std::min(plan.room, tracks->RoomBehind({x.edge, !x.forward}, x.s));

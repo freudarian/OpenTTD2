@@ -82,6 +82,7 @@ std::string TextOf(const Command &command)
 		[](const BuyLand &c) { return c.sell ? "sells land" : "buys land"; },
 		[](const BuildRails &c) {
 			switch (c.draft.tool) {
+				case RailTool::Junction:
 				case RailTool::Signal: return "places signals";
 				case RailTool::Depot: return "builds a depot";
 				case RailTool::Waypoint: return "places a waypoint";

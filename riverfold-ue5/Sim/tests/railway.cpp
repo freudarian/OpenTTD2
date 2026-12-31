@@ -979,8 +979,10 @@ static void TestYard()
 	n.Do(SetOrders{quiet, {n.To(n.a), n.To(n.b)}});
 	int inside = 0;
 	n.Run(500);
-	for (int i = 0; i < 15000; i++) { n.Step(); inside += n.T(quiet).state == TrainState::InDepot; }
+	int lost = 0;
+	for (int i = 0; i < 15000; i++) { n.Step(); inside += n.T(quiet).state == TrainState::InDepot; lost += n.T(quiet).trouble == Unit::Trouble::NoWay; }
 	Check(inside == 0, "without breakdowns it stays out of the depot", inside);
+	Check(lost == 0, "at the end of the line it turns where it stands, and does not drive on first", lost);
 	Check(n.Do(ReplaceModel{0, Test::Model("Kestrel"), Test::Model("Badger")}).ok, "a rule for it");
 	int until = 0;
 	while (until < 15000 && n.T(quiet).cars[0].model != Test::Model("Badger")) { n.Step(); until++; }
@@ -988,6 +990,14 @@ static void TestYard()
 	n.Run(1000);
 	for (int i = 0; i < 15000; i++) { n.Step(); inside += n.T(quiet).state == TrainState::InDepot; }
 	Check(inside == 0, "and not again", inside);
+	Check(!n.Do(GroupRun{0, GroupRun::Renew}).ok && !n.T(quiet).to_depot, "nothing new waits, so nobody is sent");
+	n.Do(ReplaceModel{0, Test::Model("Badger"), Test::Model("Kestrel")});
+	n.T(quiet).serviced = n.e.clock.day; // By itself it would go only after 200 days.
+	Check(n.Do(GroupRun{0, GroupRun::Renew}).ok && n.T(quiet).to_depot, "replace now sends it to a depot");
+	for (until = 0; until < 9000 && n.T(quiet).cars[0].model != Test::Model("Kestrel"); until++) n.Step();
+	Check(until < 9000, "where its new engine waits", until);
+	n.Run(1500);
+	Check(n.T(quiet).state != TrainState::InDepot && !n.T(quiet).stopped, "and it goes on with its orders");
 }
 
 /** Everything at random, on a railway with many switches. */
@@ -1044,6 +1054,7 @@ static bool Wild(Test &t, Random &r, const std::vector<uint32_t> &st, const std:
 		else if (what == 10) { const uint32_t from = r.Below(4); const uint32_t count = r.Below(3) + 1; t.Do(MoveCars{id, int32_t(from), int32_t(count), 0, 0, r.Below(2) == 0}); }
 		else if (what == 11) t.Do(FillTimes{id, true});
 		else if (what == 12) t.Do(Spacing{id, int32_t(r.Below(3) * 500), 0});
+		else if (what == 13) { const bool back = r.Below(2) == 0; t.Do(ReplaceModel{0, Test::Model(back ? "Badger" : "Kestrel"), Test::Model(back ? "Kestrel" : "Badger")}); t.Do(GroupRun{0, GroupRun::Renew}); t.Do(ReplaceModel{0, Test::Model(back ? "Badger" : "Kestrel"), 0, true}); }
 		else if (what >= 14) t.Do(RunTrain{id, true});
 	}
 	return fine && t.Balanced();
@@ -1097,7 +1108,7 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0x90a32b27bef07afe;
+	constexpr uint64_t EXPECTED = 0x3ca16d810f5e2415;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 

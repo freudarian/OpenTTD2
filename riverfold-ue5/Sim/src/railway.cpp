@@ -292,7 +292,11 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 			const Edge &track = *net.GetEdge(n.edge);
 			if (!Carries(track.rail, t.made.needs) || (track.owner != left && !this->Welcome(track.owner, t.company))) continue;
 			double more = 0;
-			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) { more = TAKEN_COST; break; }
+			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) {
+				/* Behind another one it only waits. Opposite one that comes both would stand for ever. */
+				const auto &way = rv::ItemOf(this->trains, id).way;
+				more = std::max(more, std::find(way.begin(), way.end(), Part{n.edge, !n.forward}) != way.end() ? HEAD_ON_COST : TAKEN_COST);
+			}
 			reach(n, more, false);
 		}
 		if (!next.empty() || (first && rest < SIGNAL_GAP + 1)) return;
@@ -435,15 +439,21 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 	if (!t.to_depot && !this->Decide(t, order, scene, trouble)) { t.blocker = 0; this->Vex(t, trouble, scene); return false; }
 	Spot end = this->At(t, t.claim);
 	Ahead step = this->Look(t, {end.edge->id, end.forward}, end.s, scene);
+	/* The depot for its service lies behind it: it goes on, and turns at a station. */
+	if (!step.found && t.to_depot && !t.stay && !t.may_turn) {
+		t.to_depot = false;
+		if (this->Decide(t, order, scene, trouble)) step = this->Look(t, {end.edge->id, end.forward}, end.s, scene);
+		t.to_depot = true;
+	}
 	/* Standing, it can also go back. */
 	if (still && (t.may_turn || !step.found) && t.Tail() > -LITTLE) {
 		Spot tail = this->At(t, t.Tail());
 		Ahead back = this->Look(t, {tail.edge->id, !tail.forward}, tail.s, scene);
-		if (back.found && ((!step.found && !early) || (t.may_turn && t.wish == Side::Turn) || (t.may_turn && t.wish == Side::Choose && step.found && back.cost + TURN_COST < step.cost))) { this->Turn(t); return false; }
+		if (back.found && ((!step.found && (!early || t.may_turn)) || (t.may_turn && t.wish == Side::Turn) || (t.may_turn && t.wish == Side::Choose && step.found && back.cost + TURN_COST < step.cost))) { this->Turn(t); return false; }
 	}
 	if (early) return false;
 	if (!step.found) {
-		if (t.to_depot && !t.stay) { t.to_depot = false; return false; } // The service must wait.
+		if (t.to_depot && !t.stay) { t.to_depot = !still; return false; } // The service must wait, when it can't turn here either.
 		if (t.waiting_since < 0) t.waiting_since = tick;
 		t.blocker = 0;
 		this->Vex(t, RealTrain::Trouble::NoWay, scene);

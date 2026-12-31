@@ -133,7 +133,7 @@ using TracksPtr = std::shared_ptr<const Tracks>;
 
 /* ---------------------------------------------------------------- Building */
 
-enum class RailTool : uint8_t { Signal, Depot, Waypoint, Remove, Close, Open, COUNT }; ///< Close: no train enters the track from a to b (drag), or the whole stretch between two switches. Open: the opposite.
+enum class RailTool : uint8_t { Signal, Depot, Waypoint, Remove, Close, Open, Junction, COUNT }; ///< Close: no train enters the track from a to b (drag), or the whole stretch between two switches. Open: the opposite. Junction: the signals before all switches around this place.
 /** What the player draws. Whole numbers, as in Draft. */
 struct RailDraft {
 	RailTool tool = RailTool::Signal;
@@ -155,6 +155,7 @@ struct RailPlan {
 	std::shared_ptr<Rails> rails;
 	std::vector<uint32_t> fresh;           ///< New or changed signals, depots, waypoints or closed stretches.
 	double room = 1e9;                     ///< Metres between the (first) signal and the switch behind it.
+	int single = 0;                        ///< Lines at a junction that got no signal, because two trains could meet on them.
 	bool tight = false;                    ///< The player's own trains are longer than that.
 	std::vector<Corridor> pads;            ///< Ground under a depot.
 };
