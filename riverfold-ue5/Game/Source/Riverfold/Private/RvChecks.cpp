@@ -849,7 +849,7 @@ void ARvPlayer::PressChecks(float Delta)
 					GRvTaste.wash = Usual.wash; GRvTaste.from = Usual.from; GRvTaste.display = Usual.display; GRvTaste.first_line = Usual.first_line;
 					if (bLevel) RvShowScreen();
 					HeldAt.Reset(); PoseInTest.Reset(); bHelpInTest = false;
-					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow") || Act == TEXT("mist"); // Only the land.
+					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow") || Act == TEXT("mist") || Act == TEXT("hour"); // Only the land.
 				});
 				auto Open = [this](rvui::Window Which, uint32 About = 0, uint8 Sort = 0, int32 Tab = 0) {
 					rvui::Ask Next = Who(); Next.window = Which; Next.about = About; Next.kind = Sort; Next.tab = Tab;
@@ -894,6 +894,11 @@ void ARvPlayer::PressChecks(float Delta)
 					Wait(3); // The light needs some frames.
 				}
 				else if (Act == TEXT("mist")) Do([this] { rvui::Photo Photo; Photo.sky = rvui::Photo::Sky::Mist; PoseInTest = Photo; });
+				else if (Act == TEXT("hour"))
+				{
+					Do([this, Hour = Number(10)] { rvui::Photo Photo; Photo.hour = Hour; PoseInTest = Photo; });
+					Wait(8); // Smoke has to rise first.
+				}
 				else if (Act == TEXT("near"))
 				{
 					Do([this, Check, Name, What = Scene.IsValidIndex(10) ? Scene[10] : FString(), Turn] {

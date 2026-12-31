@@ -291,6 +291,15 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 41, so far
+
+Not built in Unreal yet. No assets again. A new file of the game: `RvBoarding.cpp`. The saves stay version 14.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| People get on and off, and move while they wait; doors of coaches open; somebody carries the goods; homes smoke when it is cold; people go in and out of doors | [near.md](near.md), "What moves (version 41)", with a switch for each | `dev.sh look 41` for a bus, a cold morning and a shopping street; a train and a ferry by hand. To measure: with and without -RvNoBoarding and -RvNoHearths |
+| A guest whose line was gone comes back by itself, also when the host opens the game again from its last save (rules and windows only) | [connection.md](connection.md), "Tried over a poor line" | two computers: pull the plug of one for half a minute |
+
 ## Version 40
 
 The PC compiled b2c5f2985 of it without a fault, and no Unreal code changed after that. Nothing of it was seen or measured yet. **All assets again** (`dev.sh assets`). A full run empties `Game/Content/Generated` first, or models that are gone would go into the package; only its folder `Sound` stays, because `-RvSounds` alone makes that one. RiverfoldEditor has two new files, `ArtStreetWorlds.cpp` and `ArtToyStation.cpp`. The saves are version 14; those of 39 open.
@@ -352,7 +361,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 40` makes the pictures with 40 in their name, `look 39` to `look 37` those of the versions before, `look` all 78, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 41` makes the pictures with 41 in their name, `look 40` to `look 37` those of the versions before, `look` all 81, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.
