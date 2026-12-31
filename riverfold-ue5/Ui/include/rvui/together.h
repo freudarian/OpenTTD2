@@ -82,7 +82,7 @@ public:
 	bool Recall(const std::vector<uint8_t> &bytes); ///< False: damaged, and nothing has changed.
 
 private:
-	struct Known { std::string address, name; rv::online::Ticket ticket; rv::secret::Key seen{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.address, s.name, s.ticket); a.Since(2, s.seen); }
+	struct Known { std::string address, name; rv::online::Ticket ticket; rv::secret::Key seen{}; uint64_t game = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.address, s.name, s.ticket); a.Since(2, s.seen); a.Since(3, s.game); }
 		std::string Mark() const { return rv::secret::Same(this->seen, rv::secret::Key{}) ? std::string() : std::string(this->seen.begin(), this->seen.end()); } }; ///< Seen: Wire::MarkOf(), as numbers.
 	struct Wishes {
 		std::string name = "Player", game = "Riverfold", address;
@@ -130,6 +130,7 @@ private:
 	void Tell(const std::string &text) { if (this->tell && !text.empty()) this->tell(text); }
 	void Arrive();
 	std::string ComeBack();
+	rv::secret::Key OwnTicket(uint64_t game) const;
 	void MakeRoom();
 	void Return();
 	void Stock();

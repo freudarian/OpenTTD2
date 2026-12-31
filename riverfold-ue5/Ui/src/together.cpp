@@ -70,7 +70,7 @@ World *Together::Now() { return this->inside ? this->guest->Now() : this->host ?
 double Together::Between() const { const on::Party *p = this->Who(); return p ? p->Between() : 0; }
 uint8_t Together::Company() const { const on::Party *p = this->Who(); return p ? p->Company() : 0; }
 uint8_t Together::Player() const { const on::Party *p = this->Who(); return p ? p->Me() : 0; }
-const std::deque<on::Please> &Together::Hoped() const { static const std::deque<on::Please> none; return this->inside ? this->guest->Hoped() : none; }
+const std::deque<on::Please> &Together::Hoped() const { static const std::deque<on::Please> none; return this->inside && !this->over ? this->guest->Hoped() : none; }
 bool Together::Rules() const { const on::Party *p = this->Who(); const on::Person *me = p ? p->Find(p->Me()) : nullptr; return me && (me->host || me->manager); }
 
 Together::Answer Together::Do(const Command &command)
@@ -249,14 +249,16 @@ void Together::Update(double seconds)
 	if (this->guest) {
 		this->guest->Update(seconds);
 		if (this->inside || this->guest->Now()) {
-			Known one{this->address, this->guest->Room().rules.name, this->guest->Pass(), {}};
+			Known one{this->address, this->guest->Room().rules.name, this->guest->Pass(), {}, this->guest->Game()};
 			if (this->mark.size() == one.seen.size()) std::copy(this->mark.begin(), this->mark.end(), one.seen.begin());
 			this->Remember(one);
 		}
+		/* A new line is there sooner than the old one, which asks more and more rarely. */
+		if (this->inside && this->guest->Silent() > 8 && (this->guest->Stands() == on::Guest::State::Playing || this->guest->Stands() == on::Guest::State::CatchingUp)) this->guest->Gone();
 		const on::Guest::State stands = this->guest->Stands();
 		if (this->inside && stands != on::Guest::State::Ended && stands >= on::Guest::State::CatchingUp) this->away = 0;
 		if (!this->over && this->inside && stands == on::Guest::State::Ended && (this->guest->Why() == on::End::Lost || this->guest->Why() == on::End::Silent) && this->away < COMING_BACK) {
-			if (this->away <= 0) { this->away = 0.001; this->knock = 1; this->Tell("The connection is broken. The game comes back by itself as soon as it can."); }
+			if (this->away <= 0) { this->away = 0.001; this->knock = 0; this->Tell("The connection is broken. The game comes back by itself as soon as it can."); }
 		} else if (!this->over && stands == on::Guest::State::Ended) {
 			this->over = true;
 			this->away = 0;
@@ -304,6 +306,7 @@ std::string Together::Open()
 	this->wire.Own(this->wishes.own);
 	if (std::string no = this->wire.Listen(uint16_t(std::clamp(this->wishes.port, 1, 65535))); !no.empty()) return no;
 	this->host->Password(this->password);
+	this->host->Own(this->OwnTicket(this->host->Game()));
 	on::HouseRules rules = this->host->Room().rules;
 	rules.name = this->wishes.game; rules.most_players = this->wishes.most; rules.open_companies = this->wishes.open_companies;
 	std::string no;
@@ -357,6 +360,11 @@ std::string Together::Join(const std::string &text)
 	this->mark.clear();
 	this->line = this->wire.Dial(where, must);
 	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this](std::vector<uint8_t> b) { this->wire.Send(this->line, std::move(b)); }, this->parallel, this->Aside(), ticket);
+	this->guest->on_game = [this, where](uint64_t game) -> on::Ticket {
+		for (const Known &k : this->wishes.known) if (k.game == game) return k.ticket;   // Also when somebody else goes on with it, at another address.
+		for (const Known &k : this->wishes.known) if (k.address == where && !k.game) return {};
+		return {1, this->OwnTicket(game)};                                              // Perhaps it was one's own.
+	};
 	this->guest->on_done = [this](const Command &c, const Result &r, uint32_t number) {
 		if (this->done) this->done(c, r, number != 0);
 		if (number && this->answered) this->answered(number, r);
@@ -374,6 +382,9 @@ std::string Together::Join(const std::string &text)
 	this->guest->on_file = [this](const FileNote &note, std::vector<uint8_t> b) { this->Took(note, std::move(b)); };
 	return "";
 }
+
+/** For the player who opened this game: always the same one, so that it need not be kept. */
+secret::Key Together::OwnTicket(uint64_t game) const { return secret::Hmac(this->wishes.own.data(), this->wishes.own.size(), "game " + std::to_string(game)); }
 
 /** To the game whose last world is still here. That world stays until the next one has come, so that "Go on alone" is possible all the time. */
 std::string Together::ComeBack()
@@ -418,14 +429,15 @@ std::string Together::Alone()
 	const uint8_t company = this->guest->Company();
 	auto world = Unpack(Pack(*this->guest->Now()->Freeze(), {}, company, this->parallel), this->parallel, no);
 	if (!world) return no;
-	this->Begin(std::move(world), company);
+	const std::vector<uint8_t> book = this->guest->Book();
+	this->Begin(std::move(world), company, book);
 	return "";
 }
 
 void Together::Remember(const Known &one)
 {
 	auto &all = this->wishes.known;
-	if (!all.empty() && all[0].address == one.address && all[0].name == one.name && secret::Same(all[0].seen, one.seen) && all[0].ticket.player == one.ticket.player && secret::Same(all[0].ticket.key, one.ticket.key)) return;
+	if (!all.empty() && all[0].address == one.address && all[0].name == one.name && secret::Same(all[0].seen, one.seen) && all[0].game == one.game && all[0].ticket.player == one.ticket.player && secret::Same(all[0].ticket.key, one.ticket.key)) return;
 	if (!one.ticket.player) return;
 	std::erase_if(all, [&](const Known &k) { return k.address == one.address; });
 	all.insert(all.begin(), one);
@@ -448,7 +460,7 @@ bool Together::Steady() const
 bool Together::NeedsPassword() const { return this->guest && this->guest->Stands() == on::Guest::State::NeedsPassword; }
 double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }
 
-std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(2)); s(this->wishes); return Sealed(std::move(s)); }
+std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(3)); s(this->wishes); return Sealed(std::move(s)); }
 bool Together::Recall(const std::vector<uint8_t> &bytes)
 {
 	std::vector<uint8_t> inside;
@@ -458,7 +470,7 @@ bool Together::Recall(const std::vector<uint8_t> &bytes)
 	uint32_t form = 0;
 	Wishes w;
 	l.Number(form);
-	if (form < 1 || form > 2) return false;
+	if (form < 1 || form > 3) return false;
 	l.version = form;
 	l(w);
 	if (!l.Good() || !l.AtEnd() || w.port < 1 || w.port > 65535 || w.most < 1 || w.most > 250 || w.known.size() > 20) return false;

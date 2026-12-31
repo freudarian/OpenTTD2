@@ -120,14 +120,18 @@ static void TestBury()
 	std::string why;
 	Check(s.trouble == Unit::Trouble::None && Healthy(w, why), "the ship sails " + why);
 
-	/* Rows of trees with a wrong size are refused before anything is built. */
+	/* Rows of trees or plots and walls with a wrong size are refused before anything is built. */
 	Command c = Line(Kind::Road, yard.p - yard.out * 300, yard.p - yard.out * 300 + yard.out.Left() * 200);
-	TreeRow row;
-	row.wide = 5;
-	std::get<Build>(c.what).rows.push_back(row);
 	const uint64_t before = w.Digest();
-	const Result r = w.Do(c, Threads);
-	Check(!r.ok && w.Digest() == before, r.message);
+	for (int kind = 0; kind < 3; kind++) {
+		Command bad = c;
+		Build &b = std::get<Build>(bad.what);
+		if (kind == 0) { b.rows.emplace_back(); b.rows[0].wide = 5; }
+		if (kind == 1) { b.plots.emplace_back(); b.plots[0].wide = 5; }
+		if (kind == 2) { b.walls.emplace_back(); b.walls[0].apart = 5; }
+		const Result r = w.Do(bad, Threads);
+		Check(!r.ok && w.Digest() == before && r.message == "This layer has a wrong size.", r.message, kind);
+	}
 }
 
 static void TestLine()

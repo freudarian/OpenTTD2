@@ -11,6 +11,8 @@ static constexpr double SETTLING = 60;     ///< Just after loading, the picture 
 static constexpr double WORK = 0.015;      ///< For commands of guests, in one frame.
 static constexpr size_t MOST_STRANGERS = 32, STRANGERS_EACH = 8, MOST_WAITING = 3000; ///< Waiting: only against running out of memory. How much somebody may send is counted in time (Visitor::messages), because a slow moment of the host is not the fault of who waits.
 static constexpr uint32_t PARTS_AHEAD = 24, FILES_AHEAD = 8;
+static constexpr double KEPT = 120;        ///< So long back somebody can go on after a broken line without loading the world again.
+static constexpr size_t MOST_KEPT = 16 << 20; ///< Bytes for that.
 static constexpr int32_t MONTH_DAYS = 30;
 static double Clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -48,6 +50,8 @@ void Host::Dismiss(Visitor &g, End why, const std::string &text, const std::stri
 	if (g.over) return;
 	this->Send(g, Goodbye{why, text});
 	g.over = true;
+	if (g.stage != Stage::Stranger) this->pasts[g.player] = {g.handled, std::move(g.refused)};
+	if (g.stage == Stage::Playing) this->left_at = this->now;
 	this->wires.close(g.line);
 	this->table_changed = true;
 	if (g.player && !notice.empty()) this->Tell(this->book.accounts[g.player].name + " " + notice);
@@ -66,7 +70,7 @@ void Host::Tell(const std::string &text, uint8_t company)
 
 void Host::Refuse(Visitor &g, uint32_t number, const std::string &text)
 {
-	if (number) g.handled = number;
+	if (number) { g.handled = number; g.refused.push_back({number, text}); if (g.refused.size() > 200) g.refused.pop_front(); }
 	this->Send(g, Refused{number, text});
 }
 
@@ -160,7 +164,7 @@ void Host::Connected(uint32_t line, std::string address, const secret::Key &bond
 	else if (strangers > MOST_STRANGERS || same > STRANGERS_EACH) this->Dismiss(g, End::Full, "Too many people are at the door. Try again in a moment.");
 	else {
 		g.question = secret::Ask(this->lock);
-		this->Send(g, Greet{MAGIC, this->version, this->book.rules.name, this->lock.Closed(), g.question});
+		this->Send(g, Greet{MAGIC, this->version, this->book.rules.name, this->lock.Closed(), g.question, this->book.game});
 	}
 	this->Sweep();
 }
@@ -213,8 +217,11 @@ void Host::On(Visitor &g, Enter &m)
 	/* Somebody who was here before. */
 	uint8_t player = 0;
 	bool known = false;
-	if (auto a = accounts.find(m.back); m.back && m.back != this->me && a != accounts.end() && secret::Opens(a->second.ticket, secret::AskKey(g.question.once), m.ticket, Bound("ticket", g.bond))) {
-		player = m.back;
+	auto opens = [&](uint8_t id, const Account &a) { return id != this->me && secret::Opens(a.ticket, secret::AskKey(g.question.once), m.ticket, Bound("ticket", g.bond)); };
+	if (auto a = accounts.find(m.back); m.back && a != accounts.end() && opens(m.back, a->second)) player = m.back;
+	/* Where somebody else goes on with the game of the first host, two players have other numbers. */
+	if (m.back && !player) for (auto &[id, a] : accounts) if (opens(id, a)) { player = id; break; }
+	if (player) {
 		known = true;
 		if (Visitor *old = connected(player)) this->Dismiss(*old, End::Left, "You came in again from another place.");
 	}
@@ -243,9 +250,37 @@ void Host::On(Visitor &g, Enter &m)
 	if (!known) { ticket = secret::RandomKey(); a.ticket = secret::LockFor(ticket); }
 	g.player = player;
 	g.inbox.most = MOST_FROM_GUEST;
-	this->MoveOn(g, Stage::Waiting);
 	this->Send(g, Welcome{player, ticket, reply, known});
+	if (!known || !this->Resume(g, m)) this->MoveOn(g, Stage::Waiting);
 	if (!this->stock.empty()) this->Send(g, this->Offered());
+}
+
+/** When only the last minutes are missing, those are enough. */
+bool Host::Resume(Visitor &g, const Enter &m)
+{
+	auto past = this->pasts.find(g.player);
+	if (m.evening != this->evening || past == this->pasts.end() || m.heard > this->go) return false;
+	if (m.heard < this->go && (this->log.empty() || this->log.front().number > m.heard + 1)) return false;
+	g.handled = past->second.handled;
+	g.refused = std::move(past->second.refused);
+	this->pasts.erase(past);
+	this->Send(g, Resumed{g.handled});
+	for (const Refused &r : g.refused) this->Send(g, r);
+	for (const Said &s : this->log) if (s.number > m.heard) this->wires.send(g.line, s.bytes);
+	this->IsIn(g);
+	return true;
+}
+
+/** It has a world, and plays from now on. */
+void Host::IsIn(Visitor &g)
+{
+	this->MoveOn(g, Stage::Playing);
+	g.tick = this->world->tick; // The next answer to a ping says how far it really is.
+	g.slow_since = -1;
+	if (!g.differed.empty()) return;
+	const Account &a = this->book.accounts[g.player];
+	this->Seat(g.player, a.company);
+	this->Tell(a.name + (a.company ? " is back." : " has come to watch."));
 }
 
 void Host::On(Visitor &g, Goodbye &m) { this->Dismiss(g, End::Left, "", m.why == End::World ? "could not load the world." : "has left the game."); }
@@ -253,15 +288,7 @@ void Host::On(Visitor &g, GotParts &m) { if (m.count <= g.sent && m.count > g.go
 
 void Host::On(Visitor &g, Ready &)
 {
-	if (g.stage != Stage::Loading) return;
-	const bool first = g.differed.empty();
-	this->MoveOn(g, Stage::Playing);
-	g.tick = this->world->tick; // The next answer to a ping says how far it really is.
-	g.slow_since = -1;
-	if (!first) return;
-	const Account &a = this->book.accounts[g.player];
-	this->Seat(g.player, a.company);
-	this->Tell(a.name + (a.company ? " is back." : " has come to watch."));
+	if (g.stage == Stage::Loading) this->IsIn(g);
 }
 
 void Host::On(Visitor &g, Here &m)
@@ -592,10 +619,14 @@ void Host::Flush()
 	if (this->events.empty()) return;
 	bool any = false;
 	for (auto &[line, g] : this->guests) any |= !g.over && g.stage >= Stage::Copying;
-	if (any) {
-		const std::vector<uint8_t> bytes = Packed(ToGuest{Go{std::move(this->events)}});
+	this->go++;
+	if (any || this->now - this->left_at < KEPT) {
+		this->log.push_back({this->go, this->now, Packed(ToGuest{Go{this->go, std::move(this->events)}})});
+		const std::vector<uint8_t> &bytes = this->log.back().bytes;
+		this->log_size += bytes.size();
 		for (auto &[line, g] : this->guests) if (!g.over && g.stage >= Stage::Copying) this->wires.send(line, bytes);
-	}
+	} else { this->log.clear(); this->log_size = 0; }
+	while (!this->log.empty() && (this->now - this->log.front().at > KEPT || this->log_size > MOST_KEPT)) { this->log_size -= this->log.front().bytes.size(); this->log.pop_front(); }
 	this->events.clear();
 	this->sent_at = this->now;
 }
@@ -620,7 +651,7 @@ void Host::ServeCopies()
 		std::shared_ptr<const Frozen> frozen = this->world->Freeze();
 		for (auto &[line, g] : this->guests) if (!g.over && g.stage == Stage::Waiting) {
 			if (!frozen) { this->Dismiss(g, End::World, "This world cannot be shared."); continue; }
-			this->Send(g, Copying{this->world->tick, g.handled, frozen->goods ? frozen->goods->digest : 0});
+			this->Send(g, Copying{this->world->tick, g.handled, frozen->goods ? frozen->goods->digest : 0, this->evening, this->go});
 			this->MoveOn(g, Stage::Copying);
 		}
 		if (frozen) {
@@ -724,6 +755,10 @@ void Host::Update(double seconds)
 		this->Refresh();
 		const std::vector<uint8_t> bytes = Packed(ToGuest{this->table});
 		for (auto &[line, g] : this->guests) if (!g.over && g.stage != Stage::Stranger) this->wires.send(line, bytes);
+		const Heirs heirs = this->Leaves();
+		const std::vector<uint8_t> left = Packed(ToGuest{heirs});
+		const uint64_t seal = SealOf(left.data(), left.size());
+		for (auto &[line, g] : this->guests) if (!g.over && g.stage == Stage::Playing && g.heirs != seal) { this->wires.send(line, left); g.heirs = seal; }
 		this->table_changed = false;
 		this->table_at = this->now;
 	}
@@ -836,6 +871,10 @@ void Host::Change(std::unique_ptr<World> next, const std::vector<uint8_t> &recor
 	this->world = std::move(next);
 	this->Give({});
 	this->events.clear();
+	this->log.clear();
+	this->pasts.clear();
+	this->log_size = 0;
+	this->evening = secret::RandomNumber();
 	this->copying = nullptr;
 	this->deeds.clear();
 	this->due = 0;
@@ -875,8 +914,33 @@ std::string Host::AddressOf(uint8_t player) const { for (auto &[line, g] : this-
 std::vector<uint8_t> Host::Book() const
 {
 	Saver s;
-	s.Number(SAVE_VERSION);
+	s.version = BOOK;
+	s.Number(BOOK);
 	s(this->book, this->lock, this->manager_lock);
+	return Sealed(std::move(s));
+}
+
+Heirs Host::Leaves() const
+{
+	Heirs h;
+	for (auto &[id, a] : this->book.accounts) if (a.ticket.Closed()) h.list.push_back({id, a.company, a.founded, a.name, a.ticket});
+	return h;
+}
+
+std::vector<uint8_t> Host::BookOf(const Heirs &heirs, uint8_t me, const HouseRules &rules, uint64_t game)
+{
+	Records r;
+	r.rules = rules;
+	r.game = game;
+	for (const Heir &h : heirs.list) {
+		Account &a = r.accounts[h.player == me ? 1 : h.player == 1 ? me : h.player];
+		a.name = h.name; a.company = h.company; a.founded = h.founded; a.ticket = h.ticket;
+	}
+	Saver s;
+	s.version = BOOK;
+	s.Number(BOOK);
+	const secret::Lock none;               // The passwords stay with the first host.
+	s(std::as_const(r), none, none);
 	return Sealed(std::move(s));
 }
 
@@ -889,15 +953,16 @@ bool Host::Recall(const std::vector<uint8_t> &bytes)
 	Records r;
 	secret::Lock a, b;
 	l(r, a, b);
-	if (!l.Good() || !l.AtEnd() || l.version > SAVE_VERSION) return false;
+	if (!l.Good() || !l.AtEnd() || l.version > BOOK) return false;
 	/* Who is here now stays, and gets the company that the book knows only with a ticket. */
 	for (auto &[id, account] : this->book.accounts) {
 		bool here = id == this->me;
 		for (auto &[line, g] : this->guests) here |= !g.over && g.player == id;
 		if (!here) continue;
-		const uint8_t company = id == this->me && r.accounts.contains(id) ? r.accounts[id].company : 0;
+		const Account old = id == this->me && r.accounts.contains(id) ? r.accounts[id] : Account{};
 		r.accounts[id] = account;
-		r.accounts[id].company = company;
+		r.accounts[id].company = old.company;
+		if (id == this->me) { r.accounts[id].founded = old.founded; r.accounts[id].ticket = old.ticket; }
 	}
 	this->book = std::move(r);
 	this->lock = a;
