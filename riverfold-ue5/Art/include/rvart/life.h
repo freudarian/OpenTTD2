@@ -8,6 +8,10 @@
 
 namespace rv::art {
 
+/** Who lives and works at a place. City: a mix of all. Office: the offices of a large town, with many people in suits. Country: a village, with people who work on the land. */
+enum class Folk : uint8_t { City, Office, Country };
+enum class LifeLand : uint8_t { Mild, North, South, Toy }; ///< In the order of rv::Climate.
+
 /** What all of these have in common. */
 struct LifeView {
 	V3 eye;               ///< The camera.
@@ -17,6 +21,11 @@ struct LifeView {
 	int year = 1950;
 	/** How many people are outside at a time, 0 to 1. It is asked for the moment when somebody leaves home, so nobody vanishes in the street. Without it always 1. */
 	SafeFunction<double(double seconds)> busy;
+	/* The same number of people everywhere, only their clothes differ. Set `folk` again for each place. */
+	Folk folk = Folk::City;
+	LifeLand land = LifeLand::Mild;
+	bool cold = false;                               ///< In winter there are coats, and no straw hats.
+	SafeFunction<double(double seconds)> hour;       ///< 0 to 24. It is asked for the moment when somebody leaves, so nobody changes clothes in the street. Without it always noon.
 };
 
 /* ---- People who walk. ---- */
@@ -86,7 +95,6 @@ int CarriedOf(Goods goods);
 /* ---- Animals. ---- */
 
 enum class Animal : uint8_t { Deer, Fox, Rabbits, Camels, Cat, Dog, Pigeons, Butterflies, Ducks, Swans, Gulls, Swallows, Crows, Geese, Parrots, End };
-enum class LifeLand : uint8_t { Mild, North, South, Toy }; ///< In the order of rv::Climate.
 struct Herd {
 	Animal kind = Animal::Deer;
 	V3 middle;           ///< On the ground, or on the water for ducks and swans.
@@ -105,7 +113,7 @@ constexpr double LIFE_CELL = 128;
 /** Which animals live in a square of the map: often none, at most two herds. The places are in the square, and `middle.z` is still to be filled in. Only herds of ducks and swans ask for water at their middle, and all others on foot for land. */
 std::vector<Herd> AnimalsIn(int x, int y, const LifeSpot &spot);
 
-/** 0 kinds of people, 1 a street, 2 a square, 3 land animals, 4 birds and water, 5 cyclists, 6 a train at a platform. */
+/** 0 kinds of people, 1 a street, 2 a square, 3 land animals, 4 birds and water, 5 cyclists, 6 a train at a platform, 7 a street with offices, 8 an ordinary street of a town and 9 of a village. */
 std::vector<Placement> SampleLife(int which, double seconds, Shape &body);
 
 } // namespace rv::art

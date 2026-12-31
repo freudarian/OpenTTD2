@@ -933,6 +933,7 @@ void ARvWorld::UpdateSky(float Delta)
 	if (Pose && Pose->hour >= 0) Choices.hold = Pose->hour;
 	const double Seconds = (double(Moment->Tick) + FMath::Clamp(SimTime / World::STEP, 0.0, 1.0)) * World::STEP + SkyShift;
 	Light = DaylightAt(Seconds, Choices);
+	SkyIs = Choices;
 	if (Moment->Map)
 	{
 		/* The weather of the place that the camera looks at, not of where it hangs: or zooming out, which moves the camera far back, changes the snow and the rain. */

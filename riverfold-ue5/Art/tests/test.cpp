@@ -1283,6 +1283,55 @@ static void Life()
 	std::printf("200 walkers: %d parts, %.2f ms\n", static_cast<int>(parts), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() / 50);
 }
 
+/** People who fit the place: as many and as heavy as elsewhere, in clothes of the time, and nobody changes them in the street. */
+static void PlaceFolk()
+{
+	using namespace piece;
+	auto body = [](const Placement &q) { return (q.piece >= BODY_GENT && q.piece <= BODY_GIRL) || (q.piece >= BODY_SUIT_A && q.piece <= BODY_STRAW); };
+	size_t heavy[BODY_STRAW + 1] = {};
+	for (int i = BODY_GENT; i <= BODY_STRAW; i++) if (body({i})) heavy[i] = MakePiece(i).triangles.size();
+	Pavement p; p.length = 100; p.people = 40; p.seed = 3; p.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; }; p.doors = {{8, 3.2}, {30, 3.2}, {61, 3.4}, {90, 3.2}};
+	Gathering g; g.people = 30; g.seed = 4;
+	struct Count { int people = 0, office = 0, straw = 0, walk = 0; size_t parts = 0, triangles = 0; };
+	auto count = [&](Folk folk, int year, double hour, bool cold, LifeLand land = LifeLand::Mild) {
+		Count c; LifeView v; v.far = 1e6; v.folk = folk; v.year = year; v.cold = cold; v.land = land; v.hour = [hour](double) { return hour; };
+		for (int k = 0; k < 40; k++) {
+			v.seconds = 500 + k * 11; std::vector<Placement> all; PoseWalkers(p, v, all); const size_t walk = all.size(); PoseGathering(g, v, all);
+			double foot = 1e9;
+			for (const Placement &q : all) {
+				if (q.piece == PERSON_SHIN) Corners(q, [&](V3 at) { foot = std::min(foot, at.z); });
+				if (!body(q)) continue;
+				c.people++; c.triangles += heavy[q.piece]; c.office += q.piece >= BODY_SUIT_A && q.piece <= BODY_SMART; c.walk += &q < all.data() + walk && q.piece >= BODY_SUIT_A && q.piece <= BODY_SMART; c.straw += q.piece == BODY_STRAW;
+			}
+			CHECK(std::abs(foot) < .04, "feet at %.2f m (folk %d)", foot, static_cast<int>(folk));
+			c.parts += all.size();
+		}
+		return c;
+	};
+	const Count city = count(Folk::City, 1995, 9, false), rush = count(Folk::Office, 1995, 8, false), night = count(Folk::Office, 1995, 23, false), old = count(Folk::Office, 1930, 8, false), farm = count(Folk::Country, 1995, 9, false), winter = count(Folk::Country, 1995, 9, true, LifeLand::North);
+	std::printf("people of a place: %d; parts %zu, offices %zu, country %zu; triangles of bodies %zu, %zu, %zu\n", city.people, city.parts, rush.parts, farm.parts, city.triangles, rush.triangles, farm.triangles);
+	for (const Count &c : {rush, night, old, farm, winter}) CHECK(std::abs(c.people - city.people) < city.people * .15 && c.parts < city.parts * 1.05 && c.triangles < city.triangles * 1.1, "a crowd costs more: %d people, %zu parts, %zu triangles", c.people, c.parts, c.triangles);
+	CHECK(city.office + city.straw == 0 && rush.office > rush.people * .35 && night.walk < rush.walk * .85 && old.office == 0, "in suits: %d, %d by day, %d by night, %d in 1930", city.office, rush.walk, night.walk, old.office);
+	CHECK(farm.straw > farm.people * .15 && farm.office == 0 && winter.straw == 0, "straw hats: %d in summer, %d in winter", farm.straw, winter.straw);
+	/* The hour goes on while they walk: whoever is still at the same place wears the same. */
+	LifeView v; v.far = 1e6; v.year = 1995; v.folk = Folk::Office; v.hour = [](double s) { return std::fmod(s / 60, 24.0); };
+	std::vector<Placement> before; int changed = 0;
+	for (int k = 0; k < 14400; k++) {
+		if (k == 7200) { p.doors.clear(); before.clear(); }
+		v.seconds = 5000 + k * .1; std::vector<Placement> now; PoseWalkers(p, v, now); std::erase_if(now, [&](const Placement &q) { return !body(q); });
+		for (const Placement &a : before) for (const Placement &b : now) changed += Len(a.frame.o - b.frame.o) < .2 && Dot(a.frame.x, b.frame.x) > .99 && Len(a.tint - b.tint) > .01 && std::none_of(now.begin(), now.end(), [&](const Placement &q) { return q.piece == a.piece && Len(q.tint - a.tint) < .01 && Len(q.frame.o - a.frame.o) < .3; });
+		before = std::move(now);
+	}
+	CHECK(changed == 0, "%d people changed clothes in the street", changed);
+	/* Who waits. */
+	std::vector<Placement> wait, out; for (int i = 0; i < 40; i++) { Frame f; f.o = {0, i * .8, 0}; wait.push_back({WAITER_A + i % 4, f, 1, {1, .5, .5}}); }
+	for (Folk folk : {Folk::City, Folk::Office, Folk::Country}) {
+		LifeView w; w.far = 1e6; w.year = 1995; w.folk = folk; w.seconds = 9; out.clear(); PoseWaiters(wait, w, 4, out);
+		int one = 0, other = 0, whole = 0; for (const Placement &q : out) { const bool simple = q.piece >= WAITER_A && q.piece <= WAITER_D; one += simple; other += simple && Len(q.tint - V3{1, .5, .5}) > .01; whole += body(q); }
+		CHECK(one == 36 && whole == 4 && (folk == Folk::City ? other == 0 : other > 12), "%d and %d people wait, %d of the place (%d)", one, whole, other, static_cast<int>(folk));
+	}
+}
+
 static void Landmarks()
 {
 	std::set<int> looks;
@@ -2614,6 +2663,7 @@ int main()
 	Leaves();
 	Landmarks();
 	Life();
+	PlaceFolk();
 	Errands();
 	Forwards();
 	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Panels(); Icons(); Stations();

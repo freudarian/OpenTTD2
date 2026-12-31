@@ -131,6 +131,26 @@ Look at this in Unreal: a passenger train at a village station from 60 m, from i
 
 Still without movement, most often seen first: doors of the two toy coaches stay shut; nobody is seen waiting in a yard with bays; beside trains longer than their platform nobody gets on or off; logs, containers and what flows are loaded without anybody; shops have no shutters or awnings that follow the hour.
 
+## People who fit the place (version 42)
+
+Joris, 2026-12-31: "not to replace, but to add a bit more of these types in certain metropolitan areas", "just to create some diversity for financial districts and small towns". The same number of people as before; only what they wear differs. Not built in Unreal. Switch: `-RvNoFolk`.
+
+| Where (`RvFolkAt`, asked for each square of 64 m) | Who |
+|---|---|
+| offices: a city of 4000 people or more, with 12 floors of offices or glass towers within 90 m | people in suits, most between 6 and 10 and between 16 and 19 o'clock, few at night; none of them with a pram, a dog or a child |
+| village: a town of less than 1000 people, and everything outside towns | straw hats, overalls, baskets, colours of the land; coats instead of straw hats in winter |
+| everywhere else | the mix of version 41 |
+
+It counts for people in the street, on squares and benches, on bicycles, at platforms and stops, and for who gets on or off. Before 1965 people of offices wear the bowler hat and coat that were there already. In the south suits are light, and in the toy world all colours stay bright. In a saved game of 2020 (27 cities) the offices were 2 to 4 percent of a city.
+
+Cost, counted in the test for 40 walkers and 30 people on a square: 18,905 pieces before, 17,912 near offices and 18,814 in a village; triangles of the bodies 2 to 3 percent more. Four new pieces, 1442 in all: **all assets again**.
+
+Look at this in Unreal: the middle of the largest city at 9 in the morning and at night, a platform and a bus stop near it, and a village in summer and in winter. `far_data.cpp` did not need to be baked: only its first number changed, because no building has these pieces.
+
+shortcut: the rules know no days of the week, so offices are as busy on every day; people on squares, at platforms and those who walk up and down without a door don't follow the hour. Change this when the calendar gets days of the week.
+
+Picture: project file riverfold-art/unreal-life/people-by-place.png.
+
 ## Smoke and trails
 
 `Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.
