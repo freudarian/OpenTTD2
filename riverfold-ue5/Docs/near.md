@@ -161,7 +161,7 @@ Materials: nearly everything has `M_Art`; 35 has no new material for pieces. Mem
 
 ### Worth measuring first
 
-1. `Scripts/dev.sh cheap first -RvOnly=before+light+bushes+trees`: what the cheaper things above win, and the lighter trees (trees are the dearest part, 5 ms).
+1. `Scripts/dev.sh cheap first -RvOnly=before+bushes`: what the cheaper things above win.
 2. The low flight with and without `-RvNoVerges`.
 3. The same with and without `-RvNoGreens`: most of the new trees stand on lawns.
 4. The same with and without `-RvNearSlots`: away from water there are now 900 to 3,500 pieces near the camera, where there were often about 100, and without this switch all instances of a piece are sent again when one thing comes or goes. Look at frames longer than 20 ms, not at the mean.
@@ -230,20 +230,15 @@ The first `costs` run (version 33): trees cost about 5 ms in the flight, of whic
 | `glide` | the sun moves as in play; while it does, shadows are less sharp. Compare with `steps`, not with the usual picture | edges of shadows that go sharp and soft in turns |
 | `one` | the sun moves as in play; the engine keeps one store of shadows and not two ([forum](https://forums.unrealengine.com/t/virtual-shadows-and-dynamic-time-of-day/2509500): it saves memory when the sun always moves). Compare with `steps` | nowhere |
 | `sky` | the light of the sky is not measured again in each frame. Only for the table: in play the sky changes | the whole picture may get dark: then the row says nothing |
-| `single` | each leaf of a tree is one triangle with two sides, not two triangles back to back: an oak goes from 98,000 to 57,000 triangles | nowhere; when crowns get darker or lighter, tell the models thread |
 | `sun`, `steps` | the sun turns in every frame, or in the steps of the game. Only for the table | see below |
 | `shade` | trees beyond 1200 m throw no shadow | woods far away get lighter: look at this one with care |
-| `light`, `lighter` | trees in squares beyond 1000 or 500 m have a quarter of the leaves, each twice as large: an oak goes from 57,000 to 13,000 triangles with the same green, outline and colours | `light` nowhere; `lighter`: woods half way, when a square changes |
 | `bushes` | hazel and gorse beyond 600 m throw no shadow | nowhere |
 | `fine` | shadows use the same shapes as the picture, not one step coarser. Sounds dearer, but [a measurement at Epic's forum](https://forums.unrealengine.com/t/ue-5-7-2-vsm-performance-with-nanite-voxelize-and-r-shadow-nanitelodbias/2706943) of crowns that are cubes from far away, as ours, was cheapest that way | nowhere, or sharper |
 | `seen` | no shadow is drawn where nothing receives it. Should be on already: the table then says so | nowhere |
 | `distant` | new and still a trial at Epic: far shadows without a store of older ones, which with a turning sun is empty anyway. The table says when our Unreal does not have it | shadows of hills and woods far away |
-| `trees` | light, bushes and fine together | |
 | `five` | history, rays, coarse, shapes and leaves together | |
 
-`single` needs new assets once: `Scripts/dev.sh assets -RvThin` (the material `M_ArtLeaf` and the trees `SM_..._One`; a run without options makes them too). When it wins and looks the same, it becomes the standard: then the old trees go, `M_ArtGlass` gets a form with two sides for seeing through trees, and gardens and parks get the same leaves.
-
-`light`, `lighter` and `trees` need `dev.sh assets -RvThin` too (the trees `SM_..._Light`). Without them these rows show the usual trees and save nothing.
+Until version 39 there were rows for trees with other leaves (`single`, `lit`, `light`, `lighter`, `trees`). In 38 lighter far trees saved 0.03 ms in the town and cost 1.48 ms in the low flight, so they are gone, with their models. Only Low has simpler trees, and then all of them.
 
 **Two repairs for all assets (Art), always on.** Plants no longer read their roughness from the fourth number of a colour: from far away Nanite makes cubes of them and [keeps the spread of directions there](https://dev.epicgames.com/documentation/unreal-engine/nanite-foliage?lang=en-US), so far woods could shine. And Nanite no longer takes the mean of our texture coordinates (`bLerpUVs`), which are numbers of a kind of paint: a mean of lamp and wall was something else. To check: a wood at 500 m against a low sun has no shine, and windows and lamps of a town at 300 m at night stay whole.
 
@@ -251,7 +246,7 @@ The first `costs` run (version 33): trees cost about 5 ms in the flight, of whic
 
 **Half an hour is long, so measure in two parts.** `-RvOnly=` takes some of the words, about a minute each. The table is written after every row, so a run that is stopped tells something too.
 
-- `Scripts/dev.sh cheap trees -RvOnly=light+lighter+bushes+fine+single+trees` for the woods.
+- `Scripts/dev.sh cheap trees -RvOnly=bushes+fine` for the woods.
 - `Scripts/dev.sh cheap sun -RvOnly=steps+glide+one+keep+distant+close+reach+rays+coarse` for the sun and its shadows. The sun stands still in the rows without `steps`, `glide` or `one`; whoever wins there is measured once more with a sun that moves, by `dev.sh test NAME -RvTry=WORD`.
 
 **What the 5 ms of the sun are.** The full run has two new rows for that: "the land without shadow" and "all that drives and moves, without shadow", beside those for trees and houses. What is left of "no sun at all" after these four is the work on each pixel: `rays` is the row for that. The land is not made of Nanite, so its shadows may cost more than its size suggests. When it saves more than 0.5 ms, only its large pieces (or those within some kilometres) should throw one.
@@ -354,15 +349,14 @@ What is left of the growth is nearly all trees, paths and hedges on lawns and tr
 
 | Step | Switch | What one loses | Row to measure |
 | --- | --- | --- | --- |
-| 1 | `-RvTry=trees` | nothing but finer far trees and shadows of far bushes | `trees` |
-| 2 | `-RvTry=five` instead, when it wins more (only one word at a time) | a little sharpness of shadows and edges | `five` |
-| 3 | `-RvNoWind` | grass stands still | `still` |
-| 4 | `-RvNoStreetWear` | patches, covers and drains in streets, below 110 m | `streets` |
-| 5 | `-RvNoSlopes` | brambles, walls and steps on banks | `slopes` |
-| 6 | `-RvNoWindowDress` | curtains and plants in large buildings: 3% of the pieces of a city | `windows` |
-| 7 | `-RvNoVerges`, `-RvNoDitches` | wild grass and ditches beside roads | two flights |
-| 8 | `-RvNoStreetTrees` | trees in streets | two flights |
-| 9 | `-RvNoGreens` | trees, paths and hedges on lawns: the largest saving, and the largest loss | two flights |
+| 1 | `-RvTry=five` | a little sharpness of shadows and edges | `five` |
+| 2 | `-RvNoWind` | grass stands still | `still` |
+| 3 | `-RvNoStreetWear` | patches, covers and drains in streets, below 110 m | `streets` |
+| 4 | `-RvNoSlopes` | brambles, walls and steps on banks | `slopes` |
+| 5 | `-RvNoWindowDress` | curtains and plants in large buildings: 3% of the pieces of a city | `windows` |
+| 6 | `-RvNoVerges`, `-RvNoDitches` | wild grass and ditches beside roads | two flights |
+| 7 | `-RvNoStreetTrees` | trees in streets | two flights |
+| 8 | `-RvNoGreens` | trees, paths and hedges on lawns: the largest saving, and the largest loss | two flights |
 
 For steps 1 to 6 one run is enough: `Scripts/dev.sh cheap order -RvOnly=trees+five+still+streets+slopes+windows`. A step that wins less than 0.2 ms is not worth its loss: skip it.
 

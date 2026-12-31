@@ -234,11 +234,11 @@ int main(int argc, char** argv)
 	std::erase_if(Out, [&](const art::Placement& p) { return std::abs(p.frame.o.x) > R || std::abs(p.frame.o.y) > R; });
 	std::erase_if(Out, [&](const art::Placement& p) { return p.piece >= 0 && std::max(1, LevelOf(p.piece)) == 3 && std::hypot(p.frame.o.x, p.frame.o.y) > 330 * Rich.Detail; });
 	/* A simpler tree gets a number of its own. */
-	for (art::Placement& p : Out) if (p.piece >= 0 && Rich.Trees > 0 && art::PieceAt(p.piece).leaves && (Rich.TreeLight < 0 || std::hypot(p.frame.o.x, p.frame.o.y) > Rich.TreeLight)) p.piece += 2 * art::piece::COUNT;
+	for (art::Placement& p : Out) if (p.piece >= 0 && Rich.bCalm && art::PieceAt(p.piece).leaves) p.piece += 2 * art::piece::COUNT;
 	Out.push_back({art::piece::COUNT, {}, 1, {1, 1, 1}, {1, 1, 1}});
 	std::set<int> used; for (auto& p : Out) used.insert(p.piece);
 	FILE* f = fopen(argv[6], "wb"); Number(f, int(used.size()));
-	for (int i : used) { const art::Shape s = i == art::piece::COUNT ? Body : i > art::piece::COUNT ? Rich.Trees == 2 ? art::CalmTree(i - 2 * art::piece::COUNT) : art::LightTree(i - 2 * art::piece::COUNT) : art::MakePiece(i); Number(f, i); Number(f, int(s.triangles.size())); for (auto& t : s.triangles) { for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z}); Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, i == art::piece::HEAD_BEAM || i == art::piece::LIGHT_BEAM ? double(art::Surface::End) : double(t.paint.surface), t.paint.tinted ? 1. : 0.}); } }
+	for (int i : used) { const art::Shape s = i == art::piece::COUNT ? Body : i > art::piece::COUNT ? art::CalmTree(i - 2 * art::piece::COUNT) : art::MakePiece(i); Number(f, i); Number(f, int(s.triangles.size())); for (auto& t : s.triangles) { for (int k = 0; k < 3; k++) Put(f, {t.p[k].x, t.p[k].y, t.p[k].z, t.n[k].x, t.n[k].y, t.n[k].z}); Put(f, {t.paint.rgb.x, t.paint.rgb.y, t.paint.rgb.z, t.paint.rough, i == art::piece::HEAD_BEAM || i == art::piece::LIGHT_BEAM ? double(art::Surface::End) : double(t.paint.surface), t.paint.tinted ? 1. : 0.}); } }
 	Number(f, int(Out.size())); for (auto& p : Out) { Number(f, p.piece); for (art::V3 v : {p.frame.o, p.frame.x * (p.scale * p.stretch.x), p.frame.y * (p.scale * p.stretch.y), p.frame.z * (p.scale * p.stretch.z), p.tint}) Put(f, {v.x, v.y, v.z}); }
 	/* The light of all lamps that are on, as preview.py wants it with NIGHT=1. */
 	std::vector<art::NightLight> Lights = H.Lights; for (auto& T : F->Fresh) Lights.insert(Lights.end(), T->Lights.begin(), T->Lights.end()); Lights.insert(Lights.end(), Night.lights.begin(), Night.lights.end());
