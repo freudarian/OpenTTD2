@@ -285,6 +285,7 @@ Not built in Unreal yet. Version 36 is 7b462a773. **All assets again** (`dev.sh 
 | Subsidies are wishes with a reason: a town or an industry asks for what it lacks, and the windows say why (from the maps thread) | rules and `Ui/src/subsidies.cpp`; no new code in Unreal | the window with subsidies, and that of a town or an industry with a wish |
 | Great works of towns: a large park, market hall, theatre or stadium that a company pays for in five parts (rules from the maps thread, models from the models thread) | [towns.md](towns.md), `Greats` in `RvNear.cpp` | the window of a town of more than 800 people; `dev.sh checks scenes` opens one |
 | A brush for the land shows what it has cost since the button went down | `StrokeCost` in `RvPlayer.cpp` | raise a hill: the price grows beside the mouse. A guest in a game of somebody else does not see it |
+| Industries: worn ways between their parts, and people at work there by day (from the models thread) | [look.md](look.md), `AddWorks` in `RvHomes.cpp` | an industry that is awake, by day, from 100 m; off with -RvNoWorksWays |
 | Scenic rides: passengers pay up to 30% more for a beautiful ride (rules from the maps thread). While a road or a track is drawn: the line "View" beside the mouse and a sign on each beautiful stretch. "What to see" has the colours "Beautiful land" | [economy.md](economy.md), `AddView` in `RvLines.cpp`, `Wash::Scenic` in `RvWash.cpp` | draw a track along a coast; `dev.sh checks wash` |
 | Lookouts beside beautiful tracks and country roads (from the models thread) | [near.md](near.md), `Views` in `RvNear.cpp` | build a track along a coast or through hills |
 | Rivals choose their lines for the new prices (from the vehicles thread) | rules only, [rivals.md](rivals.md) | the window of a rival a few years after it came: more lines, and none that lies on bridges all the way |
@@ -316,6 +317,7 @@ All of this was only read with Clang and `strict.sh`. That finds names, types an
 | 10 | Great works (`Greats`) | the plot is up to 130 x 100 m: grass, lawns or trees through it, steps to the street that end in the air, a name that stands beside its board | the saved game `scene-great` of the part `scenes` | -RvNoGreats |
 | 11 | Lookouts (`Views`) | one that is not level, or stands too close to a track | a track along a coast | -RvNoViews |
 | 12 | The view while drawing, and the colours of beautiful land | the preview comes later for long lines, because it looks around every 100 m (0.6 ms for each kilometre, beside the frame); the colours take 30 to 50 ms on another thread | a track of 5 km along a coast, with `-RvSlow` | |
+| 13 | Ways and people in industries | people who walk through a wall or over a track, ways that hang above the land | a coal mine with a station, by day | -RvNoWorksWays |
 
 Version 36 compiled on Windows without a repair, and the click tests in the editor passed. Still to do with 37, because 36 had none of it: a package and the Shipping build, speed, pictures, tests with the mouse, and the tests of the rules and the server on Windows.
 
