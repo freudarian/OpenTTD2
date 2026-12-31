@@ -287,6 +287,7 @@ private:
 		uint32_t handled = 0;              ///< The last command that was carried out or refused.
 		std::shared_ptr<const std::vector<uint8_t>> copy;
 		uint32_t sent = 0, got = 0;        ///< Parts.
+		double got_at = 0;                 ///< A large world over a slow line may take long, as long as it goes on.
 		std::deque<Please> queue;
 		std::set<uint32_t> fetched;        ///< Files that it has asked for.
 		std::deque<uint32_t> wants;        ///< Those that are not sent yet.
@@ -295,7 +296,8 @@ private:
 		Tap files{1e6, 1e6};               ///< Bytes. The game itself goes first.
 		double since = 0;                  ///< This stage began.
 		double heard = 0;                  ///< The last sign of life.
-		double slow_since = -1;
+		double slow_since = -1;            ///< Far behind, and since then no nearer.
+		int32_t nearest = 0;               ///< Steps behind at that moment.
 		uint32_t ping = 0, answered = 0;
 		double ping_at = 0;
 		int32_t delay = 0;
@@ -383,7 +385,8 @@ public:
 
 	void Bond(const secret::Key &key) { this->bond = key; } ///< Wire::Bond() of this line, when it is there and before anything is received.
 	void Received(const uint8_t *bytes, size_t count);
-	void Gone();                                          ///< The line broke. Make another Guest with the same ticket to come back.
+	void Gone();                                          ///< The line broke. Again(), or another Guest with the same ticket, comes back.
+	void Again();                                         ///< After Gone, on a new line that `send` leads to: knocks as the same player. The world of before can be seen until the next one is there.
 	/** Each frame. @param seconds Since the last time. @param work Seconds that steps may take now, for catching up. */
 	void Update(double seconds, double work = 0.012);
 
@@ -438,6 +441,8 @@ private:
 	std::deque<Event> events;
 	uint64_t known = 0;                    ///< Steps that wait in the events.
 	std::deque<Please> hoped;
+	struct Other { uint64_t tick; uint8_t player; int32_t x, y; };
+	std::deque<Other> others;              ///< What other people did in the last seconds.
 	uint32_t number = 0;
 	bool copying = false;                  ///< The events belong to a world that is still on its way.
 	bool lost = false;                     ///< This world differs, another one is coming.

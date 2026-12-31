@@ -142,7 +142,7 @@ endforeach()
 # Several players in one world: see Docs/multiplayer.md.
 add_executable(online_test tests/online_test.cpp)
 target_link_libraries(online_test PRIVATE rv Threads::Threads)
-foreach(part secrets stretch join files companies trouble strangers together1 together2 nonsense1 nonsense2 large)
+foreach(part secrets stretch join files companies trouble broken strangers together1 together2 nonsense1 nonsense2 large)
     add_test(NAME online_${part} COMMAND online_test ${part})
 endforeach()
 # Real lines between computers: see Docs/connection.md.
