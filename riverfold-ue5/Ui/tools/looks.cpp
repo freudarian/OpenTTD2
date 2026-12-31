@@ -182,7 +182,24 @@ static void Shops()
 	Check(w.Cities()->Trade(w.Cities()->list.at(id)) > 800, "shops: they are full", w.Cities()->Trade(w.Cities()->list.at(id)));
 	Check(w.Homes()->Find(square->id, square->p.XY()) != nullptr, "shops: the square is still there");
 	shoot("look-shops-full", "38-shops-full", "the same square after a year of food and goods: more stalls, with awnings and wares. No stall stands in another or on the street");
+	const Vec2 side{Cos(square->id * 2.4), Sin(square->id * 2.4)}; // As in RvAnimals.cpp.
+	Shot("look-shops-full", "42-pigeons", square->p.XY() + side * 6, TurnOf(side * -1), 17, -34, "hour 11", "pigeons on the square of a town: they walk and peck beside what stands in its middle, and at times all fly up together. None stands in a stall or in a person");
 	Shot("look-shops-full", "38-shops-window", square->p.XY(), -55, 420, -32, Open(Window::Town, id), "the window of the town says how full its shops are, and that it grows faster because of it");
+	/* People by place: near offices, and in the smallest town. */
+	const TownData &t = Largest(w), *village = &t;
+	for (auto &[id, one] : w.Cities()->list) if (one.people < village->people) village = &one;
+	const auto along = [&](Vec2 p) { const Hit h = w.Net()->Nearest(p, 200, Kind::Road); return h.edge ? TurnOf(w.Net()->GetEdge(h.edge)->path.Direction(h.s)) : 0; };
+	int tall = 0;
+	Vec2 offices;
+	for (const BuildingPtr &b : w.Homes()->Near(t.Centre() - Vec2{900, 900}, t.Centre() + Vec2{900, 900})) if ((b->kind == BuildingKind::Offices || b->kind == BuildingKind::GlassTower) && !b->empty) {
+		int floors = 0;
+		const Vec2 p = b->p.XY() + b->Front() * (b->depth / 2 + 6);
+		for (const BuildingPtr &o : w.Homes()->Near(p - Vec2{90, 90}, p + Vec2{90, 90})) if (o->kind == BuildingKind::Offices || o->kind == BuildingKind::GlassTower) floors += o->floors;
+		if (floors > tall) { tall = floors; offices = p; }
+	}
+	Check(tall >= 12 && t.people >= 4000 && village->people < 1000, "shops: offices in a city, and a village", tall);
+	Shot("look-shops-full", "42-offices", offices, along(offices) + 14, 40, -20, "hour 9", "a street with offices in the morning: many people in suits, and between them others as everywhere");
+	Shot("look-shops-full", "42-village", village->Centre(), along(village->Centre()) + 14, 40, -20, "hour 11", "the same day in a village: coats and colours of the land, nobody in a suit. In summer there are straw hats");
 	Keep("look-shops-full", w);
 }
 
@@ -412,6 +429,11 @@ static void Worlds(Climate climate, const std::string &word)
 		if (const Result built = w.Do({1, BuildStation{d}}, Threads); built.ok) { airport = built.id; field = p; }
 	}
 	Check(airport != 0, word + ": an airport");
+	if (climate == Climate::North) for (auto &[id, b] : w.Stops()->Plan()->slabs) if (b.dock && !b.rig) { // Where RvAnimals.cpp puts them.
+		const Vec2 out = b.Direction(b.Length() / 2).Left();
+		Shot(save, "42-gulls", b.At(b.Length() / 2).XY() + out * (b.width / 2 + 34), TurnOf(out) + 50, 80, -14, "hour 11", "gulls over the water before a dock: they glide, turn and come down on the water, and none flies through the quay or a ship");
+		break;
+	}
 	if (dock) Shot(save, "38-dock-" + word, port, TurnOf(port - water) + 35, 100, -24, "clean", "a harbour in the look of its world (" + word + "): its own hall, crane and quay, worn concrete, and people at work. It stands the right way round, with its quay at the water");
 	if (airport) Shot(save, "38-airport-" + word, field, -45, 330, -28, "clean", "an airport in the look of its world (" + word + "): its own tower and hall, and nothing on the runway");
 	uint32_t yards = 0;
@@ -610,12 +632,12 @@ int main(int count, char **args)
 	/* The words in the names of their pictures, so that only the worlds are made that are needed. */
 	struct { std::vector<const char *> names; std::function<void()> make; } const all[] = {
 		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes", "41-"}, InTown},
-		{{"38-shops-empty", "38-shops-full", "38-shops-window"}, Shops},
+		{{"38-shops-empty", "38-shops-full", "38-shops-window", "42-pigeons", "42-offices", "42-village"}, Shops},
 		{{"37-works-ways", "38-works-grow", "39-fields"}, AtWork},
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},
 		{{"37-prices", "37-subsidies", "38-profit", "39-first-railway"}, Money},
 		{{"39-connects", "42-whole-line"}, Connects},
-		{{"38-dock-north", "38-airport-north", "40-shipyard-north", "40-stop-north", "40-head-north"}, [] { Worlds(Climate::North, "north"); }},
+		{{"38-dock-north", "38-airport-north", "40-shipyard-north", "40-stop-north", "40-head-north", "42-gulls"}, [] { Worlds(Climate::North, "north"); }},
 		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south", "40-shipyard-south", "40-stop-south", "40-head-south"}, [] { Worlds(Climate::South, "south"); }},
 		{{"38-dock-toy", "38-airport-toy", "40-shipyard-toy", "40-stop-toy", "40-head-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
