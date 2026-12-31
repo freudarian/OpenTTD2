@@ -338,7 +338,13 @@ void ARvWorld::AddAnimals()
 	Callers.clear();
 	std::vector<art::Deer> Deer;
 	const bool bPack = ReadPack();
-	ON_SCOPE_EXIT { DeerSeen.Reset(); for (const art::Deer& D : Deer) DeerSeen.Add(FVector(D.at.o.x, D.at.o.y, D.at.o.z)); ShowPack(Deer); };
+	ON_SCOPE_EXIT {
+		DeerSeen.Reset();
+		for (const art::Deer& D : Deer) DeerSeen.Add(FVector(D.at.o.x, D.at.o.y, D.at.o.z));
+		/* Behind the loading picture one of each kind stands in its near views, so that the graphics card has its programs before the first deer come. Not in the last view, which the player may see for a frame. */
+		if (bPack && bHurry && FVector2D::Distance(FVector2D(ViewPoint.X, ViewPoint.Y), FVector2D(Home().x, Home().y)) < 100) for (int32 k = 0; k < FRvPack::KINDS; k++) { art::Deer& D = Deer.emplace_back(); D.at.o = {Home().x + k * 3, Home().y, 0}; D.stag = k == FRvPack::Stag; D.young = k == FRvPack::Fawn; }
+		ShowPack(Deer);
+	};
 	static const int32 Asked = [] { int32 Most = -1; FParse::Value(FCommandLine::Get(), TEXT("RvAnimals="), Most); return Most; }();
 	static const bool bFish = RvHas(TEXT("Fish")), bShipGulls = RvHas(TEXT("ShipGulls"));
 	const int32 Most = Asked >= 0 ? Asked : Showing.bCalm ? 16 : Showing.Detail < 0.8 ? 28 : Showing.Detail < 0.95 ? 40 : 60;
