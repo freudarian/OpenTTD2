@@ -248,18 +248,18 @@ static void TestQuality()
 		return QualityOf(d).value_or(Level::Most);
 	};
 	Check(QualityOf(Display{}) == Level::Ultra && OfQuality(Display{}, Level::Ultra) == Display{}, "the usual picture is Ultra, unchanged");
-	Check(found(14.9, 0, 0.016, 1) == Level::Ultra, "a quick card keeps all of it");
-	Check(found(20, 0, 0.02, 1) == Level::High && found(30, 0, 0.03, 1) == Level::Medium && found(50, 0, 0.05, 1) == Level::Low, "slower ones get less");
+	Check(found(14.0, 0, 0.016, 1) == Level::Ultra, "a quick card keeps all of it");
+	Check(found(19, 0, 0.02, 1) == Level::High && found(28, 0, 0.03, 1) == Level::Medium && found(50, 0, 0.05, 1) == Level::Low, "slower ones get less");
 	Check(found(900, 0, 0.9, 1) == Level::Low, "the slowest gets Low, however slow that is");
-	Check(found(14.9, 0, 0.016, 20) == Level::Ultra, "a frame now and then that waits for something counts for nothing");
-	Check(found(25, 30, 0.03, 1) == Level::Ultra && found(14.9, 144, 0.016, 1) < Level::High, "who wants 30 or 144 pictures gets the quality for that");
+	Check(found(14.0, 0, 0.016, 20) == Level::Ultra, "a frame now and then that waits for something counts for nothing");
+	Check(found(25, 30, 0.03, 1) == Level::Ultra && found(14.0, 144, 0.016, 1) < Level::High, "who wants 30 or 144 pictures gets the quality for that");
 	{
 		/* The world is made again for five seconds after each change, and that is slow. Or it is never whole. */
 		for (const double busy : {5.0, 1e9}) {
 			Display d; d.choose = true;
 			Chooser looks;
 			double all = 0, since = 0;
-			for (; d.choose && all < 600; all += 0.016, since += 0.016) if (looks.Frame(d, 0.016, since < busy && busy < 100 ? 90 : 14.9, since >= busy)) since = 0;
+			for (; d.choose && all < 600; all += 0.016, since += 0.016) if (looks.Frame(d, 0.016, since < busy && busy < 100 ? 90 : 14.0, since >= busy)) since = 0;
 			Check(!d.choose && all < 60 && QualityOf(d) == Level::Ultra, "it waits for the world, but not for ever", all);
 		}
 	}

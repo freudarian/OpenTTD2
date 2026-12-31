@@ -464,9 +464,9 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 		if (!bHasPoint || !bDown || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
 		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
-		/* A guest sends the work of the brush ten times in a second, not in each frame. */
+		/* A guest sends the work of the brush ten times in a second, and here it is done thirty times: not in each frame. */
 		BrushOwed += Delta;
-		if (World->Evening->Now.bGuest && BrushOwed < 0.1) return;
+		if (World->Evening->Now.bGuest ? BrushOwed < 0.1 : !World->MayBrush(BrushOwed)) return;
 		const double Worked = BrushOwed;
 		BrushOwed = 0;
 		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
@@ -1383,6 +1383,10 @@ void ARvPlayer::RunTest(float Delta)
 	while (Part < PARTS && At >= PartSeconds[Part]) At -= PartSeconds[Part++];
 	Frames.Add({float(TestTime), Ms, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), float(World->BrushMs), float(World->StreamMs), FMath::Min(Part, PARTS - 1)});
 	World->BrushMs = 0;
+	static TArray<double> Spent;
+	if (GRvTestSpent) for (int32 i = 0; i < Spent.Num(); i++) Frames.Last().Of[i] = float(Spent[i]);
+	Spent.Init(0, int32(rvui::Cost::COUNT));
+	GRvTestSpent = &Spent;
 	if (Part >= PARTS) { FinishTest(); return; }
 	const double U = At / PartSeconds[Part], Soft = U * U * (3 - 2 * U);
 	switch (Part)
@@ -1398,7 +1402,9 @@ void ARvPlayer::RunTest(float Delta)
 		{
 			const double X = Shaping.X + 260 * FMath::Sin(U * 9), Y = Shaping.Y + 160 * FMath::Cos(U * 7);
 			Set(Shaping.X, Shaping.Y, 520, 20 + 15 * U, -33);
-			World->Do(MakeSculpt(U < 0.4 ? Brush::Raise : U < 0.65 ? Brush::Lower : U < 0.85 ? Brush::Flatten : Brush::Smooth, FVector2D(X, Y), U < 0.5 ? 60 : 110, Delta, 24, 1 + int32(U * 6)));
+			if (!World->MayBrush(BrushOwed += Delta)) break;
+			World->Do(MakeSculpt(U < 0.4 ? Brush::Raise : U < 0.65 ? Brush::Lower : U < 0.85 ? Brush::Flatten : Brush::Smooth, FVector2D(X, Y), U < 0.5 ? 60 : 110, BrushOwed, 24, 1 + int32(U * 6)));
+			BrushOwed = 0;
 			break;
 		}
 		case 8:
@@ -1448,6 +1454,23 @@ void ARvPlayer::FinishTest()
 		const int32 N = Ms.Num();
 		Text += FString::Printf(TEXT("%s | %.0f | %.1f | %.1f | %.1f | %.1f | %d | %d | %.1f | %.1f | %.1f\n"), p < 0 ? TEXT("all") : PartNames[p], N * 1000 / Sum, Sum / N, Ms[N * 95 / 100], Ms[N * 99 / 100], Ms.Last(), Slow, Freeze, Gpu / N, Game / N, Render / N);
 	}
+	/* Which part of the game takes the time: in the average frame, and in the worst one. */
+	Text += TEXT("what the game does | average ms / longest ms\n");
+	for (int32 p = -1; p < PARTS; p++)
+	{
+		FString Row;
+		for (int32 c = int32(rvui::Cost::Trains); c <= int32(rvui::Cost::Windows); c++)
+		{
+			double Sum = 0, Most = 0;
+			int32 N = 0;
+			for (const FRvFrame& F : Frames) if (p < 0 || F.Part == p) { Sum += F.Of[c]; Most = FMath::Max(Most, double(F.Of[c])); N++; }
+			if (N && (Sum / N > 0.05 || Most > 2)) Row += FString::Printf(TEXT(" | %s %.1f / %.0f"), UTF8_TO_TCHAR(rvui::NameOf(rvui::Cost(c))), Sum / N, Most);
+		}
+		if (Row.Len()) Text += (p < 0 ? TEXT("all") : PartNames[p]) + Row + TEXT("\n");
+	}
+	GRvTestSpent = nullptr;
+	/* What lies in the memory of the graphics card, the largest first: in the log. */
+	if (GEngine) GEngine->Exec(GetWorld(), TEXT("rhi.DumpResourceMemory 60"));
 	const FString Base = FPaths::ProjectSavedDir() / TEXT("Tests") / TestName;
 	FFileHelper::SaveStringToFile(Csv, *(Base + TEXT(".csv")));
 	FFileHelper::SaveStringToFile(Text, *(Base + TEXT(".txt")));

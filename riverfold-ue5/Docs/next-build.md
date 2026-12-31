@@ -321,6 +321,10 @@ The ensure that stopped the package of 38 is now found by `Game/Check/strict/coo
 
 ### To measure first in 39
 
+`LEVELS="0 1" Scripts/dev.sh levels -RvOpen=full-2020`, about 10 minutes (a guess), beside the numbers of 38 in [quality.md](quality.md). Expected: Medium has no more frames above 25 ms than High had (22), Low about half of its 40, and both need clearly less memory of the card than the 7.2 and 7.4 GB of 38. The new end of each report says which part of the game took the time. Look at two pictures of Medium: far towns and woods as at High.
+
+By hand: shape land with each brush, also in a full world; it should feel as before. Fly away for half a minute and back: no holes in the land.
+
 The usual flight on a map of 32 km that begins at its edge, once as usual and once with `-RvNearLand`. Counted, not measured: 832 pieces of land in place of 736 from the middle, 814 in place of 568 from the edge, and on maps up to 16 km as many as before or fewer. A piece has 8,192 triangles.
 
 ## Version 38 (the version after 37)
