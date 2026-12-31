@@ -1159,8 +1159,14 @@ static void TestWhole()
 	Check(line.problem.empty() && least < 6 && line.plans.size() > 31, "and one through a place in between, of many pieces " + line.problem, double(line.plans.size()));
 	Build build{line.plans[0].draft, {}};
 	for (size_t i = 1; i < line.plans.size(); i++) build.more.push_back(line.plans[i].draft);
+	/* The last piece can't be built: then nothing of it was ever there, not even a piece that was taken back. */
+	Build bad = build;
+	bad.more.back().bx = bad.more.back().ax + 3000; bad.more.back().by = bad.more.back().ay;
+	const uint64_t before = w.Digest();
+	const Result no = w.Do({1, bad}, Threads);
+	Check(!no.ok && !no.message.empty() && w.Digest() == before, "a line that is refused at its last piece changes nothing: " + no.message);
 	const Result r = w.Do({1, build}, Threads);
-	Check(r.ok && std::abs(double(r.cost) / double(line.cost) - 1) < 0.001, "one command builds all of it for that price " + r.message, double(r.cost) / double(line.cost));
+	Check(r.ok && r.cost == line.cost, "one command builds all of it for that price " + r.message, double(r.cost) / double(line.cost));
 	Check(FindSnap(*w.Net(), Kind::Track, best.points.front()).type == Snap::AtNode && FindSnap(*w.Net(), Kind::Track, best.points.back()).type == Snap::AtNode, "from end to end");
 	/* The next one goes on from there, in the same direction. */
 	const Snap end = FindSnap(*w.Net(), Kind::Track, best.points.back());

@@ -250,6 +250,11 @@ void Together::Update(double seconds)
 	auto agreed = [&] { return std::count(this->wishes.agreed.begin(), this->wishes.agreed.end(), this->guest->Game()) > 0; };
 	if (this->guest) {
 		this->guest->Update(seconds);
+		if (const uint16_t port = this->Found() ? uint16_t(this->wishes.port) : uint16_t(0); port != this->guest->FoundAt()) {
+			secret::Key mark{};
+			if (const std::string own = this->wire.Mark(); own.size() == mark.size()) std::copy(own.begin(), own.end(), mark.begin());
+			this->guest->BeFound(port, mark);
+		}
 		if (this->inside || this->guest->Now()) {
 			Known one{this->address, this->guest->Room().rules.name, {}};
 			if (this->mark.size() == one.seen.size()) std::copy(this->mark.begin(), this->mark.end(), one.seen.begin());
@@ -377,8 +382,6 @@ std::string Together::Join(const std::string &text)
 	this->mark.clear();
 	this->line = this->wire.Dial(where, must);
 	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this](std::vector<uint8_t> b) { this->wire.Send(this->line, std::move(b)); }, this->parallel, this->Aside(), this->wishes.own);
-	this->guest->port = uint16_t(this->wishes.port);
-	if (const std::string own = this->wire.Mark(); own.size() == this->guest->mark.size()) std::copy(own.begin(), own.end(), this->guest->mark.begin());
 	this->guest->on_done = [this](const Command &c, const Result &r, uint32_t number) {
 		if (this->done) this->done(c, r, number != 0);
 		if (number && this->answered) this->answered(number, r);
@@ -418,13 +421,24 @@ std::string Together::ComeBack()
 	return "";
 }
 
+static void KeepGame(std::vector<uint64_t> &list, uint64_t game)
+{
+	std::erase(list, game);
+	list.insert(list.begin(), game);
+	if (list.size() > 50) list.resize(50);
+}
+
+std::string Together::BeFound(bool on)
+{
+	if (!this->inside) return "";
+	if (on) KeepGame(this->wishes.found, this->guest->Game()); else std::erase(this->wishes.found, this->guest->Game());
+	return "";
+}
+
 std::string Together::Follow()
 {
 	if (!this->inside || this->following) return "";
-	auto &agreed = this->wishes.agreed;
-	std::erase(agreed, this->guest->Game());
-	agreed.insert(agreed.begin(), this->guest->Game());
-	if (agreed.size() > 50) agreed.resize(50);
+	KeepGame(this->wishes.agreed, this->guest->Game());
 	this->places = {{"", this->address, this->mark}};
 	/* An address of the home of the last host is somebody else here. */
 	for (const on::Heir &h : this->guest->Others()) if (h.player != this->guest->Me() && !h.address.empty() && (!on::AtHome(h.address) || on::AtHome(this->address))) this->places.push_back({h.name, h.address, std::string(h.mark.begin(), h.mark.end())});
@@ -440,11 +454,14 @@ std::string Together::GoOn()
 	if (!this->inside || !this->guest->Now()) return "There is no world to go on with.";
 	const on::HouseRules rules = this->guest->Room().rules;
 	std::vector<std::string> names;
-	for (const on::Heir &h : this->guest->Others()) if (h.player != this->guest->Me() && !h.address.empty()) names.push_back(h.name);
+	for (const on::Person &p : this->guest->People()) if (p.id != this->guest->Me() && !p.host) names.push_back(p.name);
+	bool hidden = true;
+	for (const on::Heir &h : this->guest->Others()) if (h.player == this->guest->Me()) hidden = h.address.empty();
 	this->password = this->guest->Password();
 	this->wishes.game = rules.name; this->wishes.most = std::clamp(rules.most_players, 2, 250); this->wishes.open_companies = rules.open_companies;
 	if (std::string no = this->Alone(); !no.empty()) return no;
 	this->expected = std::move(names);
+	this->hidden = hidden;
 	this->opened = 0;
 	return this->Open();
 }
@@ -506,7 +523,7 @@ bool Together::Steady() const
 bool Together::NeedsPassword() const { return this->guest && this->guest->Stands() == on::Guest::State::NeedsPassword; }
 double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }
 
-std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(4)); s(this->wishes); return Sealed(std::move(s)); }
+std::vector<uint8_t> Together::Remember() const { Saver s; s.Number(uint32_t(5)); s(this->wishes); return Sealed(std::move(s)); }
 bool Together::Recall(const std::vector<uint8_t> &bytes)
 {
 	std::vector<uint8_t> inside;
@@ -516,7 +533,7 @@ bool Together::Recall(const std::vector<uint8_t> &bytes)
 	uint32_t form = 0;
 	Wishes w;
 	l.Number(form);
-	if (form < 1 || form > 4) return false;
+	if (form < 1 || form > 5) return false;
 	l.version = form;
 	l(w);
 	if (!l.Good() || !l.AtEnd() || w.port < 1 || w.port > 65535 || w.most < 1 || w.most > 250 || w.known.size() > 20) return false;

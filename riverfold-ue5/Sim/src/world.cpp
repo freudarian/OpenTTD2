@@ -355,33 +355,48 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 	/* The land follows when all pieces lie there. Else the earth of one piece is in the way of the next, and what the preview showed is refused. */
 	std::pair<std::vector<uint32_t>, std::vector<uint32_t>> shape;
 	const bool together = !c.more.empty() && c.walls.empty();
-	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() && c.plots.empty() ? nullptr : &first, c.walls.empty() ? nullptr : &c.walls, &walls, together ? &shape : nullptr);
+	const size_t count = std::min(c.more.size(), size_t(LINE_MOST - 1));
+	/* So all of them can be planned before the first one lies there, as the preview does it. A refusal then changes nothing: taking back can fail, for instance while a vehicle is on a road that was cut. */
+	std::vector<Plan> ready;
+	if (together) {
+		Surroundings around = *this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer);
+		int64_t cost = 0;
+		for (size_t i = 0; i <= count; i++) {
+			Plan plan = MakePlan(this->land, i ? *ready.back().after : *this->net, *this->houses, i ? c.more[i - 1] : c.draft, &around);
+			Result no;
+			if (!plan.ok) no.message = plan.problem;
+			else if (no.message = this->CannotPay(cost += plan.cost); no.message.empty() && this->ships && !this->ships->ships.empty() && plan.draft.kind != Kind::Canal) no.message = this->LocksIn(this->ChartFor({}, *plan.after));
+			if (!no.message.empty()) return no;
+			if (plan.layout) around.layout = plan.layout;
+			if (plan.rails) around.rails = plan.rails;
+			if (plan.streets) around.streets = plan.streets;
+			ready.push_back(std::move(plan));
+		}
+	}
+	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() && c.plots.empty() ? nullptr : &first, c.walls.empty() ? nullptr : &c.walls, &walls, together ? &shape : nullptr, together ? &ready[0] : nullptr);
 	if (!r.ok || (c.more.empty() && c.rows.empty() && c.walls.empty() && c.plots.empty())) return r;
+	/* All or nothing. */
+	auto refuse = [&](Result no) {
+		if (const Result back = this->TakeBack(player); !back.ok) no.message += " A part is built already and stays: " + back.message;
+		no.tiles = r.tiles;
+		no.cost = 0;
+		return no;
+	};
 	/* First the land behind the walls, for everything that stands on it. */
 	if (!c.walls.empty()) {
 		Result now = this->PutWalls(player, walls, quays, false, parallel);
-		if (!now.message.empty()) { this->TakeBack(player); now.tiles = r.tiles; return now; }
+		if (!now.message.empty()) return refuse(now);
 		if (now.ok) this->past[player].back().tied = true;
 		r.tiles.insert(r.tiles.end(), now.tiles.begin(), now.tiles.end());
 		r.cost += now.cost;
 	}
-	std::vector<const Draft *> rest;
-	for (const Draft &d : c.more) rest.push_back(&d);
-	if (rest.size() > LINE_MOST - 1) rest.resize(LINE_MOST - 1);
-	for (const Draft *d : rest) {
-		Result next = this->Lay(player, *d, parallel, nullptr, nullptr, nullptr, together ? &shape : nullptr);
-		if (next.ok) {
-			this->past[player].back().tied = true;
-			r.tiles.insert(r.tiles.end(), next.tiles.begin(), next.tiles.end());
-			r.cost += next.cost;
-			r.end = next.end;
-			continue;
-		}
-		/* All or nothing. */
-		this->TakeBack(player);
-		next.tiles = r.tiles;
-		next.cost = 0;
-		return next;
+	for (size_t i = 0; i < count; i++) {
+		const Result next = this->Lay(player, c.more[i], parallel, nullptr, nullptr, nullptr, together ? &shape : nullptr, together ? &ready[i + 1] : nullptr);
+		if (!next.ok) return refuse(next);
+		this->past[player].back().tied = true;
+		r.tiles.insert(r.tiles.end(), next.tiles.begin(), next.tiles.end());
+		r.cost += next.cost;
+		r.end = next.end;
 	}
 	if (together) {
 		std::vector<LandChange> &land_log = this->past[player].back().land;
@@ -390,19 +405,19 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 	}
 	if (!c.walls.empty() && !c.more.empty()) {
 		Result now = this->PutWalls(player, walls, quays, true, parallel);
-		if (!now.message.empty()) { this->TakeBack(player); now.tiles = r.tiles; return now; }
+		if (!now.message.empty()) return refuse(now);
 		if (now.ok) this->past[player].back().tied = true;
 		r.tiles.insert(r.tiles.end(), now.tiles.begin(), now.tiles.end());
 		r.cost += now.cost;
 	}
 	if (!c.plots.empty()) {
 		Result plots = this->PutPlots(player, first, c.plots);
-		if (!plots.ok) { this->TakeBack(player); plots.tiles = r.tiles; return plots; }
+		if (!plots.ok) return refuse(plots);
 		this->past[player].back().tied = true;
 	}
 	if (!c.rows.empty()) {
 		Result trees = this->PlantRows(player, first, c.rows);
-		if (!trees.message.empty()) { this->TakeBack(player); trees.tiles = r.tiles; return trees; }
+		if (!trees.message.empty()) return refuse(trees);
 		if (trees.ok) this->past[player].back().tied = true;
 		r.cost += trees.cost;
 	}
@@ -490,10 +505,10 @@ World::Preview World::Try(const Build &build, uint8_t company) const
 	return out;
 }
 
-Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep, const std::vector<WallRow> *rows, WallPlan *walls, std::pair<std::vector<uint32_t>, std::vector<uint32_t>> *shape)
+Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep, const std::vector<WallRow> *rows, WallPlan *walls, std::pair<std::vector<uint32_t>, std::vector<uint32_t>> *shape, Plan *ready)
 {
 	Result r;
-	Plan plan = MakePlan(this->land, *this->net, *this->houses, draft, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get());
+	Plan plan = ready ? std::move(*ready) : MakePlan(this->land, *this->net, *this->houses, draft, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get());
 	if (!plan.ok) { r.message = plan.problem; return r; }
 	if (rows) {
 		*walls = PlanWalls(this->land, *this->net, plan, *rows, *this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer));

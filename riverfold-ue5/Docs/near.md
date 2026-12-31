@@ -180,6 +180,8 @@ How: `ReadPack` reads all bones of all frames once. `PoseAnimals` tells what eac
 
 `-RvNoPack` shows our own deer, to compare. Not built in Unreal yet, and what it costs there is not measured. Look at: colours beside our trees and houses at noon, at dusk and in snow; feet on slopes; deer that come and go at 240 m; frame time with `-RvNoDeer` and without.
 
+The first pictures from Unreal (2026-12-31, version 42): size, colours and stance fit, and hooves stand on the grass. Two deer of a herd stood in each other in 13% of all moments, so now each has a round piece of the meadow of its own (`PoseAnimals`).
+
 shortcut: the pack's fawn doesn't lower its head to the grass, and the pack's deer don't turn their heads to what comes. Both need bones moved by hand; do it when somebody misses it.
 
 Look at this in Unreal: a harbour from 200 m with a ship that arrives and leaves (gulls must not fly through its masts or the cranes); a square of a town with the camera low, until the pigeons fly and come down on chimneys; the same places at dusk; frame time with `-RvAnimals=0` and without.
