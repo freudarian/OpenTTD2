@@ -95,7 +95,7 @@ static void PlanFile()
 	}
 	Check(!wrong, "each setting takes the text that it shows", many);
 	/* None is called like a choice of the server. */
-	for (const char *own : {"Name", "Port", "Players", "Companies", "Found at home", "Pause when empty", "Save every", "Keep", "Again in", "Open", "World", "Add-ons", "Control", "Control port", "Control from everywhere", "Commands in the game", "Log"})
+	for (const char *own : {"Name", "Port", "Players", "Companies", "Found at home", "Players find each other", "Pause when empty", "Save every", "Keep", "Again in", "Open", "World", "Add-ons", "Control", "Control port", "Control from everywhere", "Commands in the game", "Log"})
 		for (const rvui::Typed &t : rvui::TypedOf(shelf)) if (rvui::Lower(t.name) == rvui::Lower(own)) Check(false, std::string("two things are called ") + own);
 	for (const auto &[text, part] : std::vector<std::pair<std::string, std::string>>{
 		{"Name = A\nPort = 70000\n", "2"}, {"Name = A\n\nnonsense\n", "3"}, {"Nose = 5\n", "1"}, {"Climate = Hot\n", "1"}, {"Players = many\n", "1"}, {"Control = perhaps\n", "1"}, {"Save every = -5\n", "1"}}) {

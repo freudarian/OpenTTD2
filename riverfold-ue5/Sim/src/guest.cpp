@@ -95,9 +95,9 @@ void Guest::Enter()
 	this->state = State::Entering;
 	auto job = std::make_shared<Job>();
 	this->jobs.push_back(job);
-	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, key = KeyFor(this->own, this->game), bond = this->bond, evening = this->resume ? this->evening : 0, heard = this->go, port = this->port, mark = this->mark] {
+	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, key = KeyFor(this->own, this->game), bond = this->bond, evening = this->resume ? this->evening : 0, heard = this->go] {
 		online::Enter e;
-		e.evening = evening; e.heard = heard; e.port = port; e.mark = mark;
+		e.evening = evening; e.heard = heard;
 		e.version = version; e.name = name; e.key = secret::SignerOf(key);
 		if (question.rounds) e.proof = secret::Prove(password, question, Bound("game", bond), &job->reply);
 		e.signature = secret::Sign(key, WhoFor(question.once, bond));
@@ -132,6 +132,7 @@ void Guest::Take(ToGuest &message)
 		if (this->question.rounds && !secret::Same(m->reply, this->expected)) { this->Finish(End::Nonsense, "This host does not know the password, so it is not the game that you were looking for."); return; }
 		this->me = m->player;
 		this->state = State::Waiting;
+		if (this->found.port) this->Send(this->found);
 	} else if (this->me == 0) {
 		this->Finish(End::Nonsense, "The host says something at the wrong moment.");
 	} else if (Copying *m = std::get_if<Copying>(&message)) {
@@ -414,6 +415,11 @@ void Guest::SetDoor(Entry entry, const std::string &given, uint32_t rounds)
 
 void Guest::Invite(uint8_t player, bool on) { if (this->me && this->state != State::Ended) this->Send(online::Invite{player, on}); }
 void Guest::Rename(const std::string &now) { if (this->me && this->state != State::Ended && IsText(now)) this->Send(online::Rename{now}); }
+void Guest::BeFound(uint16_t port, const secret::Key &mark)
+{
+	this->found = {port, mark};
+	if (this->state >= State::Waiting && this->state != State::Ended) this->Send(this->found); // Otherwise as soon as it is let in.
+}
 void Guest::Order(const std::string &line) { if (this->me && this->state != State::Ended && !line.empty() && line.size() <= LONGEST_LIST && IsText(line)) this->Send(OwnerLine{line}); }
 void Guest::Look(const Manage &what) { if (this->me && this->state != State::Ended) this->Send(what); }
 

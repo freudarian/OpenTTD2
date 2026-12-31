@@ -50,6 +50,7 @@ const std::vector<Choice> &Choices()
 		{"Players", "16", "At most so many people at the same time.", [](Plan &p, const std::string &v) { return Number(v, 1, 250, p.players); }},
 		{"Companies", "8", "At most so many companies of players.", [](Plan &p, const std::string &v) { return Number(v, 1, 15, p.companies); }},
 		{"Found at home", "yes", "Computers in the same home see it in their list by themselves.", [](Plan &p, const std::string &v) { return YesNo(v, p.home); }},
+		{"Players find each other", "no", "When this server stops for good, one of the players can go on, and the others join there by themselves. For that, players who agree to it get each other's internet address.", [](Plan &p, const std::string &v) { return YesNo(v, p.introduces); }},
 		{"Pause when empty", "yes", "Time stands still while nobody plays.", [](Plan &p, const std::string &v) { return YesNo(v, p.empty_pause); }},
 		{"Save every", "10", "Minutes between saving by itself. It also saves when it stops.", [](Plan &p, const std::string &v) { return Number(v, 1, 1440, p.save_every); }},
 		{"Keep", "5", "So many of those saves are kept, in turn.", [](Plan &p, const std::string &v) { return Number(v, 1, 50, p.keep); }},

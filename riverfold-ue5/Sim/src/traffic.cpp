@@ -1232,8 +1232,8 @@ void Traffic::Thin()
 		return good;
 	};
 	auto put = [&](Mover &m) { each(m, [&](Vec3 p, int x, int y) { int &f = slot(x, y); dots.push_back({p, x, y, f}); f = int(dots.size()) - 1; return true; }); };
-	/* Only those of a company with a car within 64 metres of their front matter here. */
-	constexpr int WIDE = 64;
+	/* Only those of a company with a car within 32 metres of their front matter here: their own length, that of a car, and the room between them. */
+	constexpr int WIDE = 32;
 	std::vector<bool> busy(size_t(1) << 14);
 	auto field = [&](int x, int y) { return size_t((uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u) >> 5 & uint32_t(busy.size() - 1)); };
 	auto front = [&](Mover &m, int &x, int &y) { const double shift = m.shift; m.shift = 0; Vec3 p; const bool good = this->Point(m, 0.4, p); m.shift = shift; x = good ? int(std::floor(p.x / WIDE)) : 0; y = good ? int(std::floor(p.y / WIDE)) : 0; return good; };
@@ -1242,7 +1242,7 @@ void Traffic::Thin()
 	for (auto &[id, v] : this->vehicles) {
 		if (v.way.empty()) continue;
 		int x, y;
-		bool near = all || v.body > 45 || !front(v, x, y);
+		bool near = all || v.body > 20 || !front(v, x, y);
 		for (int dx = -1; dx <= 1 && !near; dx++) for (int dy = -1; dy <= 1; dy++) near |= busy[field(x + dx, y + dy)];
 		if (near) put(v);
 	}
