@@ -72,7 +72,7 @@ The map maker puts them down. Companies cannot place or remove them; in Creative
 
 ## Beyond the edge
 
-The heights go on for 1,024 m beyond the map. Further out the last ones would repeat as long stripes. For the picture, `Outland(x, y)` gives the height there: first as in a mirror, so that there is no seam, and after 2.5 km hills of its own, as high and with as much sea as the player chose. Between about 5 and 13 km beyond the map that land ends in a coast of its own, and from `MapPlan::ONLY_SEA` (14 km) on there is only sea. So the picture must draw the land up to `ONLY_SEA` beyond the map, or it ends in a straight line: 30 km from the middle on the largest map. `Inland(p)` gives a place in the map whose ground can lie there, for `GroundAt`. In the map both change nothing. The rules never use them: nobody can build there. Lakes and rivers out there have no water of their own.
+The heights go on for 1,024 m beyond the map. Further out the last ones would repeat as long stripes. For the picture, `Outland(x, y)` gives the height there: first as in a bent mirror, so that there is no seam, and after 1 to 4 km hills of its own, as high and with as much sea as the player chose. Between about 5 and 13 km beyond the map that land ends in a coast of its own, and from `MapPlan::ONLY_SEA` (14 km) on there is only sea. So the picture must draw the land up to `ONLY_SEA` beyond the map, or it ends in a straight line: 30 km from the middle on the largest map. `GroundAt` goes on there too: from 700 m on it has woods, fields, marsh and desert of its own, but no towns and farms. In the map this changes nothing. The rules never ask for it: nobody can build there. Lakes and rivers out there have no water of their own.
 
 ## Rules to keep
 

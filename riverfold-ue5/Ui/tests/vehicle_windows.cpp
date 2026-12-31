@@ -2,6 +2,7 @@
 #include "look.h"
 #include "rvui/tools.h"
 #include "rvui/vehicles.h"
+#include "../src/garage.h"
 
 namespace rvui {
 
@@ -457,6 +458,46 @@ static void TestMore(Kind kind)
 	{ Ask a = fleet; a.window = Window::Replace; const Sheet s = Make(*w, a); for (const Part &p : s.parts) if (p.kind == Part::Kind::Table && !p.rows.empty()) { a = *p.rows[0].act->go; break; } rows(a); Keep(Make(*w, a), "replace-" + word); }
 }
 
+/** All stores are full: who brings goods must see it, and get to the orders with one click. */
+static void TestFull()
+{
+	auto w = Busy(3);
+	const Parallel threads = Threads;
+	auto text = [](const Sheet &s) { std::string all; for (const Part &p : s.parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) all += c.text + "\n"; return all; };
+	int tried = 0;
+	for (int k = 0; k < 40 && !tried; k++) {
+		for (int i = 0; i < 400; i++) { w->Step(&threads); w->changed.clear(); }
+		for (Kind kind : {Kind::Train, Kind::Road}) for (auto &[id, c] : w->Money()->companies) Each(*w, kind, id, [&, id = id](Kind, const Unit &u) {
+			if (tried) return;
+			Ask one, many;
+			one.kind = many.kind = uint8_t(kind); one.company = one.player = many.company = many.player = id; many.count = 500;
+			one.window = Window::Vehicle; one.about = u.id; many.window = Window::Fleet;
+			const std::string before = NoRoom(*w, kind, u);
+			if (!before.empty() || Of(Make(*w, one), 15)) return;
+			std::map<uint32_t, Industry> kept = w->Money()->industries;
+			auto &works = const_cast<Economy &>(*w->Money()).industries;
+			for (auto &[n, x] : works) for (size_t s = 0; s < SlotsOf(x.kind).in.size(); s++) x.in[s] = MostIn(x.kind, int(s));
+			if (NoRoom(*w, kind, u).empty()) { works = kept; return; } // It brings no goods to a works.
+			tried++;
+			const Sheet window = Make(*w, one);
+			Check(text(window).find("has no room for more") != std::string::npos, "the window says why: " + NoRoom(*w, kind, u));
+			const Button *b = Of(window, 15);
+			Check(b && b->enabled, "and has a button");
+			if (b) {
+				const Act act = b->Do();
+				Check(act.go && act.go->window == Window::Orders && act.go->about == u.id, "to its orders");
+				if (act.go) { const std::string orders = text(Make(*w, *act.go)); Check(orders.find("has no room for more") != std::string::npos && orders.find("unload everything") != std::string::npos, "which say what can be done"); }
+			}
+			bool warned = false;
+			for (const Part &p : Make(*w, many).parts) for (const Row &r : p.rows) if (r.key == KeyOf(kind, u.id)) for (const Button &x : r.buttons) warned |= x.act.go && x.act.go->window == Window::Orders;
+			Check(warned, "also in the list of vehicles");
+			works = kept;
+			Check(!Of(Make(*w, one), 15), "with room again the warning goes away");
+		});
+	}
+	Check(tried, "a vehicle that brings goods");
+}
+
 } // namespace rvui
 
 int main(int count, char **args)
@@ -469,6 +510,7 @@ int main(int count, char **args)
 	if (part.empty() || part == "wagons") rvui::TestWagons();
 	if (part.empty() || part == "orders") for (int k = 1; k < 5; k++) rvui::TestOrders(rvui::Kind(k));
 	if (part.empty() || part == "more") for (int k = 1; k < 5; k++) rvui::TestMore(rvui::Kind(k));
+	if (part.empty() || part == "full") rvui::TestFull();
 	if (part.empty() || part == "large") rvui::TestLarge();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
