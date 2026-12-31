@@ -9,6 +9,7 @@
 #include "RvLines.h"
 #include "RvEvening.h"
 #include "rv/addon.h"
+#include "rvart/life.h"
 #include "rvui/drag.h"
 #include "Tasks/Task.h"
 #include "RvWorld.generated.h"
@@ -354,8 +355,10 @@ public:
 	void HideShores(bool bHide);
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
-	void AddLife(double Seconds); ///< People and animals near the camera.
+	void AddLife(); ///< People and animals near the camera.
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
+	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
+	rv::art::Folk FolkAt(double X, double Y); ///< RvFolkAt for the square of 64 m around it, which is remembered.
 	int32 WaitersWhole() const; ///< See FRvNearPose::Whole: for each platform or stop.
 	double Pace() const { return Evening->Now.Pace; } ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
 	void SetPace(double Times);
@@ -526,6 +529,7 @@ public:
 	double Shaking = 0;  ///< The ground trembles below the camera, 0 to 1. For the player's camera: a few centimetres at most.
 	bool bHold = false;  ///< The picture of the whole map is being made: the world stands still. The player sets it in each frame.
 	bool WithWorld(TFunctionRef<void(const rv::World&)> Work);           ///< Between two steps, on the thread of the game. False: there is no world yet.
+	rv::SkyChoices SkyIs;     ///< With which Light was made.
 	double SkyShift = 0; ///< Seconds that the weather is ahead, for a test that looks at a snowfall.
 	bool NextSnowfall(const rv::Vec2& At, double& From, double& Until) const;
 private:
@@ -559,6 +563,8 @@ private:
 	TMap<uint64, FCarDoor> CarDoors;          ///< Train << 8 | wagon. Set by UpdateBoarding, and shown with the train.
 	struct FGangway { uint32 Ship = 0, Slab = 0; rv::art::V3 Quay, Deck; };
 	TArray<FGangway> Gangways;                ///< Those of this frame, for the people who walk over them.
+	TMap<FIntPoint, rv::art::Folk> FolkSeen;  ///< For FolkAt,
+	std::shared_ptr<const rv::Buildings> FolkOf; ///< as long as these houses stand.
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People and animals near the camera: RvTraffic.cpp.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.

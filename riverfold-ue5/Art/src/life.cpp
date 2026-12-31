@@ -1,6 +1,7 @@
 // Riverfold: how people and animals move. See life.h.
 #include "rvart/life.h"
 #include "rvart/build.h"
+#include "rvart/town.h"
 #include "rvart/train.h"
 #include "rvart/safe.h"
 #include <algorithm>
@@ -62,9 +63,9 @@ V3 CoatOf(Random &r)
 /** Hands and legs that belong to the face, after the choice of a body. */
 void Fit(Someone &p)
 {
-	constexpr int TONES[] = {0, 0, 0, 1, 1, 1, 2, 0, 0, 1};
-	p.skin = TONES[p.body - piece::BODY_GENT];
-	p.skirt = p.body == piece::BODY_LADY || p.body == piece::BODY_GRANNY || p.body == piece::BODY_GIRL;
+	constexpr int TONES[] = {0, 0, 0, 1, 1, 1, 2, 0, 0, 1}, MORE[] = {0, 2, 1, 1};
+	p.skin = p.body >= piece::BODY_SUIT_A ? MORE[p.body - piece::BODY_SUIT_A] : TONES[p.body - piece::BODY_GENT];
+	p.skirt = p.body == piece::BODY_LADY || p.body == piece::BODY_GRANNY || p.body == piece::BODY_GIRL || p.body == piece::BODY_SMART;
 	if (p.skirt) p.legs = p.skin ? Rgb(0xC68A62) : Rgb(0xE2AC86);
 }
 Someone SomeoneOf(uint64_t seed, int year, int age) ///< Age 0 for a child, 1 for a grown person, 2 for either old or grown.
@@ -88,6 +89,38 @@ Someone SomeoneOf(uint64_t seed, int year, int age) ///< Age 0 for a child, 1 fo
 	else p.hold = what < .22 ? Bag : what < .34 ? Basket : what < .42 ? Case : Nothing;
 	return p;
 }
+
+constexpr double NOON = 12;
+/** The part of the grown people in a street of offices who work there: most on their way to it and home, and few at night. */
+double Clerks(double hour) { return hour < 6 || hour >= 21 ? .15 : hour < 10 || (hour >= 16 && hour < 19) ? .85 : hour < 19 ? .65 : .3; }
+/** Clothes of the place, see Folk. The old and children keep theirs. True: somebody from an office. */
+bool Dress(Someone &p, const LifeView &v, double hour)
+{
+	using namespace piece;
+	if (v.folk == Folk::City || p.body == BODY_BOY || p.body == BODY_GIRL || p.body == BODY_ELDER || p.body == BODY_GRANNY) return false;
+	Random r = Dice(p.seed, 15);
+	const bool office = v.folk == Folk::Office, old = v.year < 1965;
+	if (r.Unit() > (office ? Clerks(hour) : .75)) return false;
+	const int pick = r.Below(4), tone = r.Below(6);
+	const bool lady = r.Chance(old ? .3 : .45), coat = v.cold && r.Chance(.4);
+	const double what = r.Unit();
+	if (office) {
+		constexpr uint32_t DARK[] = {0x2E3A52, 0x4A4E57, 0x3A3A42, 0x5A4A40, 0x6E737C, 0x9A7B54}, LIGHT[] = {0xD9C9A6, 0xB9BEC4, 0x7F8FA6, 0xE4DCC8, 0xA89474, 0x4F6078};
+		p.body = coat && lady ? BODY_COAT : old ? (lady ? BODY_LADY : BODY_GENT) : lady ? BODY_SMART : BODY_SUIT_A + pick % 2;
+		if (v.land != LifeLand::Toy) p.coat = Rgb((v.land == LifeLand::South ? LIGHT : DARK)[tone]);
+		p.legs = p.body == BODY_COAT ? Rgb(0x2F3A4E) : p.coat * .9;
+		p.hold = what < .5 ? (lady ? Bag : Case) : Nothing;
+	} else {
+		constexpr uint32_t EARTH[] = {0x7F9A5A, 0xC9A05A, 0x9A6A44, 0xD8CBB0, 0x6F88A0, 0xB5694A}, LEGS[] = {0x5A4A3A, 0x6E6250, 0x3E5170};
+		p.body = v.cold ? (coat ? BODY_COAT : BODY_WORKER) : pick < 2 ? BODY_STRAW : pick == 2 ? BODY_WORKER : BODY_LADY;
+		if (v.land != LifeLand::Toy) p.coat = Rgb(EARTH[tone]);
+		p.legs = Rgb(LEGS[tone % 3]);
+		p.hold = what < .35 ? Basket : Nothing;
+	}
+	Fit(p);
+	return office;
+}
+double HourOf(const LifeView &v, double seconds) { return v.hour && seconds >= 0 ? v.hour(seconds) : NOON; }
 
 /** As at a building site: from 1970 on in bright colours. */
 void WorkClothes(Someone &p, int year, Random &r) { p.body = year < 1965 || r.Chance(.6) ? piece::BODY_WORKER : piece::BODY_CASUAL; constexpr uint32_t OLD[] = {0x5D6F86, 0x7A6A52, 0x8A4A3A, 0x5F6B4A}; p.coat = year >= 1970 ? Rgb(r.Chance(.6) ? 0xF08A2C : 0xE6D23A) : Rgb(OLD[r.Below(4)]); p.legs = Rgb(r.Chance(.5) ? 0x3E5170 : 0x5A4A3A); Fit(p); }
@@ -197,7 +230,7 @@ Spot2 OnLine(const std::vector<Spot2> &p, const std::vector<double> &upto, doubl
 }
 
 enum class Who { One, Pair, Cyclist };
-struct Traveller { bool there; Spot2 at, next; double done; double turned = -1; }; ///< `turned`: half turns to the left since they went along the line. -1: they look where they go.
+struct Traveller { bool there; Spot2 at, next; double done; double begun = -1, turned = -1; }; ///< `begun`: LifeView::seconds at which they came out of a door. -1: they never leave the street. `turned`: half turns to the left since they went along the line. -1: they look where they go.
 /** Where number `i` of a pavement is now. */
 Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bool doors, Who who)
 {
@@ -216,12 +249,13 @@ Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bo
 		const uint64_t trip = static_cast<uint64_t>(std::floor(u));
 		auto door = [&](uint64_t n) { Random q = Dice(a.seed, i, n * 2 + 1); return a.doors[q.Below(static_cast<int>(a.doors.size()))]; };
 		const Pavement::Door p = door(trip), q = door(trip + 1);
-		if (std::abs(p.s - q.s) < 1.5 || !busy((double(trip) - start) * slot, trip)) return {};
+		const double begun = (double(trip) - start) * slot;
+		if (std::abs(p.s - q.s) < 1.5 || !busy(begun, trip)) return {};
 		const double x = lane(q.s > p.s), done = (u - double(trip)) * slot * speed;
 		way = {{p.s, p.x}, {p.s, x}, {q.s, x}, {q.s, q.x}};
 		const std::vector<double> upto = measure();
 		if (done > upto.back() - .02) return {};
-		return {true, OnLine(way, upto, std::max(done, .02)), OnLine(way, upto, std::min(done + .05, upto.back())), done};
+		return {true, OnLine(way, upto, std::max(done, .02)), OnLine(way, upto, std::min(done + .05, upto.back())), done, begun};
 	}
 	/* Up on one side and down on the other. */
 	const double whole = 2 * (a.length - 1) + lane(true) - lane(false) + lane(true) - lane(false), u = v.seconds * speed / whole + start;
@@ -234,7 +268,7 @@ Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bo
 	if (who == Who::Cyclist) return {true, turn(done), turn(done + .05), u * whole};
 	/* On foot they turn around within some steps, also where the way back lies beside the way there. */
 	const double wide = lane(true) - lane(false), first = m - .5 + wide / 2, second = first + a.length - 1 + wide;
-	return {true, turn(done), {}, u * whole, Soft((done - first) / 1.8 + .5) + Soft((done - second) / 1.8 + .5)};
+	return {true, turn(done), {}, u * whole, -1, Soft((done - first) / 1.8 + .5) + Soft((done - second) / 1.8 + .5)};
 }
 /** Upright, at a place beside a line, looking where it goes. */
 Frame FrameAt(const Pavement &a, const Traveller &w)
@@ -292,6 +326,7 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 		if (!w.there) continue;
 		const Frame f = FrameAt(a, w);
 		if (!Near(f.o, v)) continue;
+		const bool clerk = !a.work && Dress(p, v, HourOf(v, w.begun)); // Without prams, dogs and children.
 		Mood m; m.done = w.done; m.pace = 1; m.t = v.seconds + i;
 		const bool wet = v.rain > .25 && Dice(p.seed, 14).Unit() < .8;
 		if (a.work && p.hold == Pram) {
@@ -300,10 +335,10 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 			const double rise = (ahead.z - back.z) / std::max(.5, std::hypot(ahead.x - back.x, ahead.y - back.y)) * (Dot(f.x, ahead - back) > 0 ? 1 : -1);
 			Stand(out, p, f, m); Add(out, piece::BARROW, f.Moved({1.22 * p.size, 0, 1.22 * p.size * rise}).Tipped(-std::atan(rise)), Rgb(0x4E7F5A));
 		}
-		else if (kind < .10 && !slow) {
+		else if (kind < .10 && !slow && !clerk) {
 			/* With a pram. */
 			p.hold = Pram; Stand(out, p, f, m); const Frame g = f.Moved({1.02 * p.size, 0, 0}); Add(out, piece::PRAM, g, CoatOf(r));
-		} else if (kind < .24 && !slow) {
+		} else if (kind < .24 && !slow && !clerk) {
 			/* With a dog on a lead. */
 			p.hold = Dog; m.pull = true; m.umbrella = wet;
 			const V3 hand = Stand(out, p, f, m);
@@ -313,7 +348,7 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 			const V3 neck = g.At({.24 * size, 0, .50 * size}), d = neck - hand;
 			Frame l; l.o = hand; l.x = Norm(d); l.y = Norm(Cross({0, 0, 1}, l.x)); l.z = Cross(l.x, l.y);
 			Add(out, piece::DOG_LEAD, l, PLAIN, 1, {Len(d), 1, Len(d) * .25});
-		} else if (kind < .36 && wide > .9) {
+		} else if (kind < .36 && wide > .9 && !clerk) {
 			/* With a child by the hand. */
 			if (p.hold == Cane) p.hold = Nothing;
 			m.pull = true; m.umbrella = wet;
@@ -321,10 +356,11 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 			const Someone c = SomeoneOf(p.seed + 5000, v.year, 0);
 			Mood n = m; n.umbrella = false; n.pull = false; n.done = w.done * 1.0 + .3; Someone d = c; d.hold = Nothing;
 			Stand(out, d, f.Moved({.12, -.52, 0}), n);
-		} else if (kind < .50 && wide > 1.0) {
+		} else if (kind < .50 && wide > 1.0 && (!clerk || kind >= .24)) {
 			/* Two who talk. */
 			m.umbrella = wet; Stand(out, p, f, m);
-			const Someone q = SomeoneOf(p.seed + 7000, v.year, 1);
+			Someone q = SomeoneOf(p.seed + 7000, v.year, 1);
+			if (!a.work) Dress(q, v, HourOf(v, w.begun));
 			Mood n = m; n.done += .35; n.umbrella = false;
 			Stand(out, q, f.Moved({-.05, -.56, 0}), n);
 		} else { m.umbrella = wet; Stand(out, p, f, m); }
@@ -341,6 +377,7 @@ void PoseCyclists(const Pavement &a, const LifeView &v, List &out)
 		const Frame f = FrameAt(a, w);
 		if (!Near(f.o, v)) continue;
 		Someone p = SomeoneOf(a.seed * 733 + i, v.year, 1);
+		Dress(p, v, HourOf(v, w.begun));
 		if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_COAT : piece::BODY_CASUAL; p.legs = Rgb(0x3C4450); Fit(p); }
 		p.size = 1;
 		Add(out, piece::CYCLE, f, CoatOf(r));
@@ -383,7 +420,8 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 			if (!Near(stand(x, y, 0).o, v)) continue;
 			for (int j = 0; j < size; j++) {
 				const double t = turn + 2 * Pi * j / size;
-				const Someone p = SomeoneOf(a.seed * 577 + first + j, v.year, 2);
+				Someone p = SomeoneOf(a.seed * 577 + first + j, v.year, 2);
+				Dress(p, v, NOON);
 				Mood m; m.t = v.seconds + j * 3.1 + group; m.umbrella = wet;
 				m.talk = Soft(std::sin(v.seconds * .35 + 2 * Pi * j / size + group) * 2); // One after another.
 				Stand(out, p, stand(x + wide * std::cos(t), y + wide * std::sin(t), t + Pi), m);
@@ -407,6 +445,7 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 			Add(out, piece::BALL, f.Moved({0, 0, .11 + .5 * 4 * u * (1 - u) * (group % 2 ? 1 : .15)}).Tipped((on ? at : at) / .11), PLAIN);
 		} else {
 			Someone p = SomeoneOf(a.seed * 577 + first, v.year, r.Chance(.2) ? 0 : 2);
+			Dress(p, v, NOON);
 			const bool young = p.body == piece::BODY_BOY || p.body == piece::BODY_GIRL;
 			const double speed = young ? 1.9 : p.hold == Cane ? .7 : r.In(.8, 1.1);
 			const Roaming w = Roam(a.seed, first, v.seconds, a.radius, speed, young ? 3 : 12, free);
@@ -422,6 +461,7 @@ void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out)
 {
 	if (!Near(seat.o, v)) return;
 	Someone p = SomeoneOf(seed * 389 + 3, v.year, 1);
+	Dress(p, v, NOON);
 	if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_GENT : piece::BODY_CASUAL; p.legs = Rgb(0x47525C); Fit(p); }
 	p.size = 1;
 	Random r = Dice(seed, 21);
@@ -467,6 +507,7 @@ bool PoseErrand(const Errand &e, const LifeView &v, List &out)
 		Random r = Dice(e.seed, 6);
 		WorkClothes(p, v.year, r); p.hold = full ? Pram : Nothing;
 	} else if (d >= total) return false;
+	else Dress(p, v, HourOf(v, e.begun));
 	m.done = d;
 	const V3 here = PlaceOn(e.line, d);
 	if (!Near(here, v)) return true;
@@ -576,23 +617,31 @@ void PoseWaiters(std::span<const Placement> waiters, const LifeView &v, int whol
 	for (const Placement &w : waiters) {
 		n++;
 		if (w.piece < 0) continue;
-		if (!Near(w.frame.o, v)) { out.push_back(w); continue; }
 		const uint64_t seed = static_cast<uint64_t>(std::llround(std::abs(w.frame.o.x) * 50)) * 31 + static_cast<uint64_t>(std::llround(std::abs(w.frame.o.y) * 50));
+		Someone p = SomeoneOf(seed, v.year, 1);
+		p.coat = w.tint;
+		Placement q = w;
+		if (v.folk != Folk::City) {
+			/* From far away they have the coats of the place too, on the simple figure that fits best. */
+			const int was = p.body;
+			Dress(p, v, NOON);
+			q.tint = p.coat;
+			if (p.body != was) q.piece = p.skirt ? piece::WAITER_B : v.folk == Folk::Office ? piece::WAITER_A : piece::WAITER_C;
+		}
+		if (!Near(w.frame.o, v)) { out.push_back(q); continue; }
 		Random r = Dice(seed, 83);
 		const double t = v.seconds + r.In(0, 90), slow = r.In(.10, .17);
 		/* Most of the time they look at the track, and now and then along it or at a neighbour. */
 		const double turn = (r.Chance(.5) ? 1 : -1) * r.In(.4, .9) * (Soft(std::sin(t * slow) * 5 - 2) - Soft(std::sin(t * slow * 1.31 + 2) * 5 - 2.5));
 		if (n % 4 == 1 && whole > 0) {
 			whole--;
-			Someone p = SomeoneOf(seed, v.year, 1);
-			p.coat = w.tint; p.size = w.scale;
+			p.size = w.scale;
 			Mood m; m.t = t; m.umbrella = v.rain > .25;
 			m.talk = m.umbrella ? 0 : .8 * Soft(std::sin(t * .21) * 4 - 2.2);
 			Stand(out, p, w.frame.Turned(turn), m);
 			continue;
 		}
 		const double lean = .022 * std::sin(t * .55);
-		Placement q = w;
 		q.frame = w.frame.Turned(turn).Rolled(lean).Tipped(.012 * std::sin(t * .37));
 		out.push_back(q);
 	}
@@ -829,12 +878,12 @@ std::vector<Placement> SampleLife(int which, double seconds, Shape &body)
 	LifeView v; v.seconds = seconds; v.far = 1000;
 	if (which == 0) {
 		flat(-30, 30, -20, 20, 0, pave);
-		int n = 0;
-		for (int b = piece::BODY_GENT; b <= piece::BODY_GIRL; b++, n++) for (int row = 0; row < 2; row++) {
+		for (int n = 0; n < 14; n++) for (int row = 0; row < 2; row++) {
+			const int b = n < 10 ? piece::BODY_GENT + n : piece::BODY_SUIT_A + n - 10;
 			Someone p = SomeoneOf(60 + n + row * 20, 1950, 1); p.body = b; p.legs = Rgb(0x3C4450); Fit(p);
-			if (b >= piece::BODY_BOY) p.size = .68; else p.size = 1;
-			constexpr Hold THINGS[] = {Case, Bag, Cane, Basket, Nothing, Bag, Nothing, Nothing, Balloon, Nothing}; p.hold = THINGS[n];
-			Frame f; f.o = {row * 2.2, (4.5 - n) * 1.05, 0}; f = f.Turned(Pi + .35);
+			if (b == piece::BODY_BOY || b == piece::BODY_GIRL) p.size = .68; else p.size = 1;
+			constexpr Hold THINGS[] = {Case, Bag, Cane, Basket, Nothing, Bag, Nothing, Nothing, Balloon, Nothing, Case, Nothing, Bag, Basket}; p.hold = THINGS[n];
+			Frame f; f.o = {row * 2.2, (6.5 - n) * 1.05, 0}; f = f.Turned(Pi + .35);
 			Mood m; m.t = n; m.pace = row ? 1 : 0; m.done = n * .33; m.umbrella = row == 1 && (n == 1 || n == 7);
 			Stand(out, p, f, m);
 		}
@@ -849,6 +898,24 @@ std::vector<Placement> SampleLife(int which, double seconds, Shape &body)
 			if (which == 5) { p.from = -1; p.to = 1; PoseCyclists(p, v, out); } else { p.seed += 3; PoseWalkers(p, v, out); }
 		}
 		if (which == 1) for (int i = 0; i < 5; i++) { Frame f; f.o = {-26.0 + i * 13, 5.0, .14}; Add(out, piece::STREET_LAMP, f); }
+	} else if (which >= 7) {
+		/* The same street three times, with other houses and the people who belong there. */
+		v.folk = which == 7 ? Folk::Office : which == 8 ? Folk::City : Folk::Country; v.year = 1995; v.hour = [](double) { return 9.0; };
+		flat(-60, 60, -30, 60, -.02, which == 9 ? grass : pave); flat(-60, 60, -4, 4, .0, road);
+		for (double k : {-1.0, 1.0}) { flat(-60, 60, k > 0 ? 4 : -7, k > 0 ? 7 : -4, .14, pave); body.Box({-60, k > 0 ? 3.85 : -4, -.1}, {60, k > 0 ? 4 : -3.85, .139}, kerb, .01); }
+		struct House { Town kind; double width, depth, front; int floors; };
+		const House rows[3][6] = {{{Town::Offices, 18, 14, 0, 6}, {Town::GlassTower, 22, 22, 0, 14}, {Town::Offices, 18, 14, 0, 7}, {Town::Offices, 18, 14, 0, 5}, {Town::GlassTower, 22, 22, 0, 11}, {Town::Offices, 18, 14, 0, 6}}, {{Town::TownFlats, 16, 12, 0, 4}, {Town::Shop, 11, 11, 0, 2}, {Town::Merchant, 9, 11, 0, 3}, {Town::TownFlats, 16, 12, 0, 4}, {Town::Shop, 11, 11, 0, 3}, {Town::ModernFlats, 20, 12, 0, 5}}, {{Town::Farmhouse, 14, 10, 4, 2}, {Town::Cottage, 9, 8, 3, 1}, {Town::Shop, 11, 11, 0, 2}, {Town::GableHouse, 9, 9, 3, 2}, {Town::Cottage, 10, 8, 3, 1}, {Town::WingHouse, 12, 10, 4, 2}}};
+		double x = -52;
+		for (int i = 0; i < 6; i++) {
+			const House &h = rows[which - 7][i];
+			TownArt a; a.kind = h.kind; a.seed = 40 + i * 7; a.width = h.width; a.depth = h.depth; a.floors = h.floors; a.front = h.front; a.year = h.kind == Town::GlassTower ? 1985 : 1925; a.varied = a.dressed = a.tones = a.yard = true;
+			a.frame.o = {x + h.width / 2, 7 + h.front + h.depth / 2, .14}; a.frame = a.frame.Turned(-Pi / 2);
+			for (const Placement &q : BuildTown(a).still) out.push_back(q);
+			x += h.width + (which == 9 ? 6 : .1);
+		}
+		Pavement p; p.length = 100; p.people = which == 9 ? 14 : 20; p.from = .9; p.to = 2.6;
+		for (double k : {-1.0, 1.0}) { p.seed = 23 + int(k); p.along = [k](double s) { Frame f; f.o = {(s - 50) * -k, k * 4, .14}; f.x = {0, k, 0}; f.y = Cross({0, 0, 1}, f.x); return f; }; PoseWalkers(p, v, out); }
+		for (int i = 0; i < 6; i++) { Frame f; f.o = {-40.0 + i * 16, 4.5, .14}; Add(out, piece::STREET_LAMP, f); }
 	} else if (which == 2) {
 		flat(-30, 30, -30, 30, -.02, grass); flat(-13, 13, -13, 13, .0, pave);
 		Gathering g; g.radius = 10; g.people = 22; g.seed = 5; g.free = [](double x, double y) { return std::hypot(x, y) > 3; };
