@@ -2,6 +2,7 @@
 #include "toolkit.h"
 #include "rvui/bars.h"
 #include "rvui/measure.h"
+#include "rv/route.h"
 #include "rv/ships.h"
 #include <algorithm>
 #include <mutex>
@@ -11,10 +12,10 @@ namespace rvui {
 
 using namespace rv;
 
-enum { L_SORT, L_STRAIGHT, L_STEADY, L_BRIDGE, L_WISH, L_OPENS, L_ONEWAY, L_RAILS, L_UP, L_SIDE, L_PLAN };
+enum { L_SORT, L_STRAIGHT, L_STEADY, L_BRIDGE, L_WISH, L_OPENS, L_ONEWAY, L_RAILS, L_UP, L_SIDE, L_PLAN, L_FLAT, L_BUILD }; // L_BUILD: the button for a whole line was pressed. Use() takes it away again.
 static_assert(L_PLAN == DRAW_PLAN);
 static constexpr int UP_LEAST = -15, UP_MOST = 60; ///< Metres. In the filter: from 0.
-enum class Mode { Free, Bridge, Tunnel, Second, Loop };
+enum class Mode { Free, Bridge, Tunnel, Second, Loop, Whole };
 static Mode ModeOf(const Ask &ask)
 {
 	switch (ask.about) {
@@ -22,6 +23,7 @@ static Mode ModeOf(const Ask &ask)
 		case uint32_t(BarItem::Tunnel): return Mode::Tunnel;
 		case uint32_t(BarItem::SecondTrack): return Mode::Second;
 		case uint32_t(BarItem::Loop): return Mode::Loop;
+		case uint32_t(BarItem::WholeLine): return Mode::Whole;
 		default: return Mode::Free;
 	}
 }
@@ -247,8 +249,225 @@ static bool ShowDrawing(const Planned &was, Preview &p)
 	return false;
 }
 
+/* ---------------------------------------------------------------- A whole line */
+
+/** What was found last. Looking takes some hundredths of a second, so each question is asked once: a move of the mouse needs the same one again. */
+struct Proposal {
+	NetworkPtr on;
+	std::shared_ptr<const Buildings> beside; ///< A new house can stand in the way.
+	SitesPtr works;
+	uint8_t company = 0;
+	LineWish wish;
+	WholeLine line;
+};
+static std::mutex found_lock;
+static std::vector<std::shared_ptr<const Proposal>> found; ///< The newest last: the cheap and the flat one, and those before.
+static LineWish WishOf(const Hand &h, bool flat)
+{
+	LineWish wish;
+	wish.like = Begin(h, h.at);
+	wish.like.ax = wish.like.ay = wish.like.bx = wish.like.by = wish.like.a_up = wish.like.b_up = wish.like.dx = wish.like.dy = 0;
+	wish.like.has_dir = false;
+	wish.points = {h.line.from};
+	if (h.line.ends) wish.points.insert(wish.points.end(), h.line.through.begin(), h.line.through.end());
+	wish.points.push_back(h.line.ends ? h.line.to : h.at);
+	wish.flat = flat;
+	return wish;
+}
+static std::shared_ptr<const Proposal> Known(const NetworkPtr &net, uint8_t company, const LineWish &wish)
+{
+	auto same = [&](const LineWish &o) { return o.flat == wish.flat && o.like == wish.like && std::equal(o.points.begin(), o.points.end(), wish.points.begin(), wish.points.end(), [](Vec2 a, Vec2 b) { return a.x == b.x && a.y == b.y; }); };
+	const std::lock_guard<std::mutex> hold(found_lock);
+	for (size_t i = found.size(); i-- > 0;) if (found[i]->on == net && found[i]->company == company && same(found[i]->wish)) return found[i];
+	return nullptr;
+}
+static std::shared_ptr<const Proposal> LookFor(const Ground &g, const Terrain &land, const Hand &h, bool flat)
+{
+	static const std::vector<House> NONE;
+	const LineWish wish = WishOf(h, flat);
+	/* A click on the button builds what the player saw. The command looks itself whether a new house is in the way. */
+	if (auto old = Known(g.net, g.company, wish); old && ((old->beside == g.around->buildings && old->works == g.around->sites) || h.ask.Filter(L_BUILD))) return old;
+	auto now = std::make_shared<Proposal>();
+	now->on = g.net; now->beside = g.around->buildings; now->works = g.around->sites; now->company = g.company; now->wish = wish;
+	now->line = FindLine(land, *g.net, g.houses ? *g.houses : NONE, *g.around, wish);
+	const std::lock_guard<std::mutex> hold(found_lock);
+	found.push_back(now);
+	if (found.size() > 6) found.erase(found.begin());
+	return now;
+}
+static void ShowWhole(const WholeLine &line, Tone tone, double wide, Preview &p)
+{
+	for (const Plan &plan : line.plans) if (plan.line.size() > 1) {
+		Mark m;
+		m.points = plan.line; m.hangs = true; m.tone = plan.ok ? tone : Tone::Bad; m.wide = wide;
+		p.marks.push_back(std::move(m));
+	}
+}
+/** Where the game found no way: straight from there to the points that are left, so that the player has something to pull. */
+static std::vector<Vec3> RestOf(const Proposal &p)
+{
+	std::vector<Vec3> out;
+	if (p.line.problem.empty() || p.wish.points.empty()) return out;
+	const Vec2 from = !p.line.plans.empty() && !p.line.plans.back().line.empty() ? p.line.plans.back().line.back().XY() : p.wish.points[p.line.leg];
+	out.push_back({from.x, from.y, 0});
+	for (size_t i = p.line.leg + 1; i < p.wish.points.size(); i++) out.push_back({p.wish.points[i].x, p.wish.points[i].y, 0});
+	return out;
+}
+/** "3, 240 m together": the stretches of a line on a bridge (1) or in a tunnel (3). */
+static std::string Stretches(const std::vector<Plan> &plans, uint8_t state)
+{
+	int count = 0;
+	double metres = 0;
+	bool in = false;
+	for (const Plan &plan : plans) for (size_t i = 0; i < plan.state.size(); i++) {
+		const bool now = plan.state[i] == state;
+		count += now && !in;
+		if (now && plan.state.size() > 1 && i) metres += plan.length / double(plan.state.size() - 1);
+		in = now;
+	}
+	return !count ? "" : count == 1 ? Long(metres) : std::to_string(count) + ", " + Long(metres) + " together";
+}
+static Preview WholeWork(const Ground &g, const Terrain &land, const Hand &h)
+{
+	const Hand::Line &l = h.line;
+	const bool track = h.ask.tab == 0;
+	const char *const icon = track ? "Track" : "Street";
+	Preview p;
+	p.shown = true; p.what = track ? "A whole line" : "A whole road";
+	auto points = [&](Preview &to) {
+		if (l.on) to.marks.push_back(Spot({l.from.x, l.from.y, 0}, icon, Tone::Normal));
+		for (Vec2 q : l.through) to.marks.push_back(Spot({q.x, q.y, 0}, "Place", Tone::Normal));
+		if (l.ends) to.marks.push_back(Spot({l.to.x, l.to.y, 0}, "Finish", Tone::Normal));
+	};
+	if (!l.on || (!l.ends && (h.at - l.from).Length() < 100)) {
+		p.problem = l.on ? "Click where it ends." : "Click where it begins.";
+		points(p);
+		if (!l.on) p.marks.push_back(Spot({h.at.x, h.at.y, 0}, icon, Tone::Normal));
+		return p;
+	}
+	const bool flat = Yes(h.ask, L_FLAT, false);
+	const std::shared_ptr<const Proposal> mine = LookFor(g, land, h, flat);
+	const WholeLine &line = mine->line;
+	const Draft &like = mine->wish.like;
+	const double wide = 2 * RulesOf(like.kind, like.road).side;
+	/* The other proposal, paler. Not while something moves, because each place would need both. */
+	if (l.ends && l.grip < 0) {
+		const std::shared_ptr<const Proposal> other = LookFor(g, land, h, !flat);
+		if (other->line.problem.empty()) {
+			ShowWhole(other->line, Tone::Dim, wide, p);
+			double steepest = 0;
+			for (const Plan &plan : other->line.plans) steepest = std::max(steepest, plan.grade);
+			p.facts.push_back(Fact(flat ? "The cheap way" : "The flat way", Say(Long(other->line.length) + ", at most " + Percent(steepest))));
+			p.facts.push_back(Fact(flat ? "Price of the cheap way" : "Price of the flat way", Number(double(other->line.cost), Measure::Money)));
+		}
+	}
+	ShowWhole(line, line.problem.empty() ? Tone::Good : Tone::Dim, wide, p);
+	if (Mark rest; !line.problem.empty()) { rest.points = RestOf(*mine); rest.wide = 2; rest.tone = Tone::Bad; if (rest.points.size() > 1) p.marks.push_back(std::move(rest)); }
+	points(p);
+	if (!line.problem.empty()) {
+		p.problem = line.problem;
+		if (l.ends) p.problem += " Pull the line to lead it around this place.";
+		p.where = line.where;
+		return p;
+	}
+	std::vector<const Plan *> all;
+	Measured m;
+	double bend = 1e9;
+	int trees = 0;
+	for (const Plan &plan : line.plans) { all.push_back(&plan); m.steepest = std::max(m.steepest.value_or(0), plan.grade); bend = std::min(bend, plan.radius); trees += plan.trees; }
+	p.what = Long(line.length) + " of " + (track ? Lower(SpecOf(like.rail).name) + (like.rail == Rail::Plain ? " track" : "") : Lower(SpecOf(like.road).name));
+	m.length = line.length; m.rise = line.plans.back().line.back().z - line.plans.front().line.front().z;
+	std::vector<Row> facts = m.Rows();
+	if (bend < 5000) facts.push_back(Fact("Tightest bend", Number(bend, Measure::Metres)));
+	if (const std::string s = Stretches(line.plans, 1); !s.empty()) facts.push_back(Fact("Bridges", Say(s)));
+	if (const std::string s = Stretches(line.plans, 3); !s.empty()) facts.push_back(Fact("Tunnels", Say(s)));
+	if (trees > 0) facts.push_back(Fact("Trees to fell", Number(trees, Measure::Count)));
+	p.facts.insert(p.facts.begin(), std::make_move_iterator(facts.begin()), std::make_move_iterator(facts.end()));
+	AddRide(p, all, g.ride);
+	AddView(p, all, land, g.around->woods.get());
+	Below(g, land, line.plans, p);
+	Joins(g, line.plans, p);
+	Finish(g, p, line.cost, false);
+	if (p.lacks) { const auto far_on = BeyondMoney(line.plans, g.purse.cash); for (size_t i = 0; i < all.size(); i++) p.beyond.insert(p.beyond.end(), all[i]->line.begin() + far_on[i].first, all[i]->line.begin() + far_on[i].second); }
+	Build build{line.plans[0].draft, {}};
+	for (size_t i = 1; i < line.plans.size(); i++) build.more.push_back(line.plans[i].draft);
+	p.commands = {By(h.ask, std::move(build))};
+	p.after = line.plans.back().after;
+	for (const Plan &plan : line.plans) p.edges.insert(p.edges.end(), plan.fresh.begin(), plan.fresh.end());
+	return p;
+}
+/** The points of a line, first the beginning and then the end, and how the mouse moves them. */
+static Reply UseWhole(const World &w, const Hand &hand, const Mouse &m)
+{
+	Reply r;
+	r.hand = hand;
+	Hand &h = r.hand;
+	Hand::Line &l = h.line;
+	const bool pressed = m.down && !hand.down && m.over;
+	h.at = m.at; h.over = m.over; h.far = m.far; h.other = m.other; h.down = m.down && (hand.down || m.over);
+	if (h.ask.Filter(L_BUILD)) {
+		const bool ready = l.ends && Known(w.Net(), h.ask.company, WishOf(h, Yes(h.ask, L_FLAT, false)));
+		const Preview p = ready ? See(w, h) : Preview{};
+		h.ask = h.ask.With(L_BUILD, 0);
+		if (!l.ends) r.say = "Click where it begins, and then where it ends.";
+		else if (!ready) r.say = "One moment: the game is still looking for the way.";
+		else if (!p.ok) r.say = p.problem;
+		else r.act = Send(h.ask, p.commands);
+		return r;
+	}
+	if (!l.on) { if (pressed) { l = {}; l.on = true; l.from = m.at; } return r; }
+	if (!l.ends) {
+		if (!pressed) return r;
+		if ((m.at - l.from).Length() < 100) r.say = "This is too close. Click where it ends.";
+		else { l.ends = true; l.to = m.at; }
+		return r;
+	}
+	const double reach = std::max(12.0, m.far * 0.02);
+	if (l.grip >= 0) {
+		const int last = int(l.through.size()) + 1;
+		Vec2 &held = l.grip == 0 ? l.from : l.grip == last ? l.to : l.through[size_t(l.grip) - 1];
+		if (m.over && m.down && (l.moved || (m.at - h.from).Length() > reach / 2)) { l.moved = true; held = m.at; }
+		if (m.down) return r;
+		if (!l.moved && l.grip > 0 && l.grip < last) l.through.erase(l.through.begin() + (l.grip - 1));
+		l.grip = -1; l.moved = false;
+		return r;
+	}
+	if (!pressed) return r;
+	h.from = m.at;
+	std::vector<Vec2> all{l.from};
+	all.insert(all.end(), l.through.begin(), l.through.end());
+	all.push_back(l.to);
+	double best = reach;
+	for (size_t i = 0; i < all.size(); i++) if (const double off = (all[i] - m.at).Length(); off < best) { best = off; l.grip = int(i); }
+	if (l.grip >= 0) return r;
+	/* On the line itself: a new point, between those before and after it. */
+	if (const auto known = Known(w.Net(), h.ask.company, WishOf(h, Yes(h.ask, L_FLAT, false)))) {
+		std::vector<size_t> passed(all.size(), 0);
+		std::vector<double> least(all.size(), 1e18);
+		size_t n = 0, place = 0;
+		auto pass = [&](Vec2 q) {
+			n++;
+			if (const double off = (q - m.at).Length(); off < best) { best = off; place = n; }
+			for (size_t i = 0; i < all.size(); i++) if (const double off = (q - all[i]).Length(); off < least[i]) { least[i] = off; passed[i] = n; }
+		};
+		for (const Plan &plan : known->line.plans) for (const Vec3 &q : plan.line) pass(q.XY());
+		const std::vector<Vec3> rest = RestOf(*known);
+		for (size_t i = 0; i + 1 < rest.size(); i++) { const Vec2 a = rest[i].XY(), on = rest[i + 1].XY() - a; const int parts = int(on.Length() / 10) + 1; for (int k = 0; k <= parts; k++) pass(a + on * (double(k) / parts)); }
+		if (place) {
+			size_t before = 0;
+			while (before + 2 < all.size() && passed[before + 1] < place) before++;
+			l.through.insert(l.through.begin() + long(before), m.at);
+			l.grip = int(before) + 1;
+			return r;
+		}
+	}
+	r.say = "Pull the line to change it. The button builds it.";
+	return r;
+}
+
 static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 {
+	if (ModeOf(h.ask) == Mode::Whole) return WholeWork(g, land, h);
 	static const std::vector<House> NONE;
 	static const char *const NAMES[] = {"Track", "Road", "Tram track", "Canal"};
 	const int tab = std::clamp(h.ask.tab, 0, 3);
@@ -339,6 +558,7 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 
 Reply UseLine(const World &w, const Hand &hand, const Mouse &m)
 {
+	if (ModeOf(hand.ask) == Mode::Whole) return UseWhole(w, hand, m);
 	Reply r;
 	r.hand = hand;
 	Hand &h = r.hand;
@@ -483,11 +703,17 @@ static Sheet DrawPanel(const World &w, const Ask &ask)
 	if (!kinds.empty()) { KeyNext(kinds, ask, Deed::NextKind); if (mode != Mode::Bridge) parts.push_back(Group("Kind", std::move(kinds))); }
 	if (mode == Mode::Bridge) parts.push_back(Bridges(ask, year, false, true));
 
+	if (mode == Mode::Whole) {
+		const bool flat = Yes(ask, L_FLAT, false);
+		parts.push_back(Group("Which way", {Pictured(40, ask, L_FLAT, 0, !flat, "", "Money", "Cheap", "What costs least of the ways that the game finds"), Pictured(41, ask, L_FLAT, 1, flat, "", "KeepSlope", "Flat", tab == 0 ? "With half of the usual slopes, so that heavy trains stay fast. It is longer or dearer" : "With half of the usual slopes. It is longer or dearer")}));
+		parts.push_back(Group("", {Press(45, "Check", "Build it", "Builds the line that you see, for the price beside it", Go(ask.With(L_BUILD, 1)))}));
+	}
+
 	std::vector<Button> how;
 	auto toggle = [&](int id, size_t filter, bool usual, const char *icon, const char *text, const char *tip, std::optional<Deed> deed) { Button b = Toggle(id, ask, filter, usual, icon, text, tip); if (deed) KeyOn(b, ask, *deed); return b; };
-	if (tab == 1 || tab == 2) how.push_back(toggle(10, L_STRAIGHT, mode == Mode::Bridge || mode == Mode::Tunnel, "Straight", "Straight", "Straight pieces. Otherwise smooth bends", Deed::Straight));
+	if ((tab == 1 || tab == 2) && mode != Mode::Whole) how.push_back(toggle(10, L_STRAIGHT, mode == Mode::Bridge || mode == Mode::Tunnel, "Straight", "Straight", "Straight pieces. Otherwise smooth bends", Deed::Straight));
 	if (tab < 3 && mode != Mode::Second && mode != Mode::Loop) {
-		how.push_back(toggle(11, L_STEADY, mode == Mode::Bridge || mode == Mode::Tunnel, "KeepSlope", "Steady slope", "One even slope, through hills and over valleys. Otherwise it follows the land", Deed::Steady));
+		if (mode != Mode::Whole) how.push_back(toggle(11, L_STEADY, mode == Mode::Bridge || mode == Mode::Tunnel, "KeepSlope", "Steady slope", "One even slope, through hills and over valleys. Otherwise it follows the land", Deed::Steady));
 		if (mode != Mode::Tunnel) how.push_back(toggle(12, L_OPENS, false, "OpenBridge", "Opens for ships", "Low bridges, with a part that opens", Deed::Opens));
 	}
 	if (tab == 1) {
@@ -506,14 +732,14 @@ static Sheet DrawPanel(const World &w, const Ask &ask)
 		how.push_back(std::move(b));
 	}
 	if (!how.empty()) parts.push_back(Group("How it runs", std::move(how)));
-	if (tab < 3 && (mode == Mode::Free)) {
+	if (tab < 3 && (mode == Mode::Free || mode == Mode::Whole)) {
 		std::vector<Button> wish;
 		const int now = Or(ask, L_WISH, 0);
 		static const char *const WORDS[][3] = {{"Convert", "As usual", "What is cheapest"}, {"Bridge", "Bridges and tunnels", "As soon as they are possible"}, {"Cliff", "Banks and cuttings", "As long as they are possible"}};
 		for (int i = 0; i < 3; i++) wish.push_back(Pictured(20 + i, ask, L_WISH, i, i == now, "", WORDS[i][0], WORDS[i][1], WORDS[i][2]));
 		parts.push_back(Group("Through hills and valleys", std::move(wish)));
 	}
-	if (mode == Mode::Free) parts.push_back(Bridges(ask, year, tab == 3, false));
+	if (mode == Mode::Free || mode == Mode::Whole) parts.push_back(Bridges(ask, year, tab == 3, false));
 	if (mode == Mode::Free || mode == Mode::Bridge) {
 		const int up = int(UpOf(ask));
 		auto step = [&](int id, const char *icon, const char *text, const char *tip, int to, Deed deed) { Button b = Press(id, icon, text, tip, Go(ask.With(L_UP, std::clamp(to, UP_LEAST, UP_MOST) - UP_LEAST + 1))); KeyOn(b, ask, deed); return Grey(std::move(b), to < UP_LEAST || to > UP_MOST ? "It cannot go farther." : ""); };
@@ -527,13 +753,14 @@ static Sheet DrawPanel(const World &w, const Ask &ask)
 		case Mode::Bridge: help = {"Click on one side, and then on the other.", "Bridges also come by themselves while you draw."}; break;
 		case Mode::Tunnel: help = {"Click at the foot of a slope, or at the end of your road or track in front of a hill.", "The game finds the other side, and shows it before you click."}; break;
 		case Mode::Second: help = {"Click on your track where the second one begins, and then where it ends."}; break;
+		case Mode::Whole: help = {"Click where it begins, and then where it ends. The game finds the way.", "Pull the line to lead it over another place. A click on such a point takes it away again.", "An end on a track or a road joins it. Nothing is built before you choose Build it."}; break;
 		case Mode::Loop: help = {"Click on your track where the loop leaves it, and then where it comes back. Trains can pass each other there."}; break;
 	}
-	parts.push_back(Drawings(w, ask));
+	if (mode != Mode::Whole) parts.push_back(Drawings(w, ask));
 	Sheet s = Panel(ask, {}, {}, std::move(help));
 	static const char *const TITLES[] = {"Track", "Road", "Tram track", "Canal"}, *const ICONS[] = {"Track", "Street", "TramRails", "Canal"};
-	s.title = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : mode == Mode::Second ? "Second track" : mode == Mode::Loop ? "Passing loop" : TITLES[tab];
-	s.icon = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : ICONS[tab];
+	s.title = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : mode == Mode::Second ? "Second track" : mode == Mode::Loop ? "Passing loop" : mode == Mode::Whole ? tab == 0 ? "Whole line" : "Whole road" : TITLES[tab];
+	s.icon = mode == Mode::Bridge ? "Bridge" : mode == Mode::Tunnel ? "Tunnel" : mode == Mode::Whole ? "Curve" : ICONS[tab];
 	s.parts.insert(s.parts.begin(), std::make_move_iterator(parts.begin()), std::make_move_iterator(parts.end()));
 	return s;
 }

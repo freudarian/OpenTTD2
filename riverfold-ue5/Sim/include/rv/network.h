@@ -333,6 +333,8 @@ struct Target { uint32_t edge = 0; int house = -1; uint32_t building = 0; uint32
 Target FindTarget(const Network &net, const std::vector<House> &houses, Vec2 p, const Surroundings *around = nullptr);
 
 Snap FindSnap(const Network &net, Kind kind, Vec2 p);
+std::vector<Vec2> WaysOn(const Network &net, Kind kind, const Snap &snap); ///< Directions in which a new line can go on from a place that exists.
+bool SlopeAt(const Network &net, const Snap &snap, Vec2 way, double &slope); ///< Rise for each metre when going on from a place in a direction.
 constexpr int64_t TREE_PRICE = 4000;  ///< Cents to fell one tree.
 constexpr double EARTH_PRICE = 30;     ///< Cents for one cubic metre near the old surface. The same for lines, stations and brushes, so that shaping the land first makes no line cheaper.
 constexpr double EARTH_TWICE = 15;     ///< At this height or depth in metres it costs twice as much, at twice that five times. So a bank is cheap, and a mountain is not.

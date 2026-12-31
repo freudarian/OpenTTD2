@@ -2,6 +2,7 @@
 #include "rv/surface.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include "rv/route.h"
 #include "rv/airfield.h"
 #include "rv/safe.h"
 #include "rv/footprints.h"
@@ -361,7 +362,7 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 	}
 	std::vector<const Draft *> rest;
 	for (const Draft &d : c.more) rest.push_back(&d);
-	if (rest.size() > 30) rest.resize(30);
+	if (rest.size() > LINE_MOST - 1) rest.resize(LINE_MOST - 1);
 	for (const Draft *d : rest) {
 		Result next = this->Lay(player, *d, parallel);
 		if (next.ok) {

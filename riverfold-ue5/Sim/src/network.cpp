@@ -688,8 +688,7 @@ Snap FindSnap(const Network &net, Kind kind, Vec2 p)
 	return {Snap::OnEdge, h.edge, h.s, e.At(h.s)};
 }
 
-/** Directions in which a new line can go on from a place that exists. */
-static std::vector<Vec2> WaysOn(const Network &net, Kind kind, const Snap &snap)
+std::vector<Vec2> WaysOn(const Network &net, Kind kind, const Snap &snap)
 {
 	std::vector<Vec2> out;
 	if (snap.type == Snap::AtNode) {
@@ -704,8 +703,7 @@ static std::vector<Vec2> WaysOn(const Network &net, Kind kind, const Snap &snap)
 	return out;
 }
 
-/** Rise for each metre when going on from a place in a direction. */
-static bool SlopeAt(const Network &net, const Snap &snap, Vec2 way, double &slope)
+bool SlopeAt(const Network &net, const Snap &snap, Vec2 way, double &slope)
 {
 	double best = 0.95;
 	bool found = false;
