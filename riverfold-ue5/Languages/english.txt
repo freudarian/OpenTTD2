@@ -7930,6 +7930,8 @@ en They are chosen already.
 # Ui garage
 en Helicopter
 # to
+en {1} has no room for more {2}. {3}
+# to
 
 # Ui groups
 en Make a new group
@@ -11318,6 +11320,14 @@ en Without a runway
 # to
 en Kind of airport
 # to
+en {1} to the {2}
+# to
+en Nearest place
+# to
+en none within {1}
+# to
+en Price there
+# to
 en Higher, as long as you hold the button
 # to
 en Deeper, as long as you hold the button
@@ -13905,8 +13915,6 @@ en It is too heavy for the slope.
 en There is nothing in this train yet.
 # to
 en On board
-# to
-en {1} has no room for more {2}. {3}
 # to
 en Nothing is on board now.
 # to

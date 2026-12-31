@@ -32,6 +32,7 @@ struct Hand {
 	bool over = false, down = false;
 	double far = 500;
 	bool other = false;
+	double rests = 0;                      ///< Seconds that the mouse has not moved.
 	uint32_t held = 0;                     ///< A thing that is being pulled, such as a sign.
 	/* For brushes. */
 	uint32_t stroke = 0;

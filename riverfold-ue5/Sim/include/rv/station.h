@@ -173,8 +173,9 @@ double ReachOf(const Berth &berth);       ///< Large docks serve a wider area.
 bool Carries(StopKind kind, Cargo cargo);  ///< People don't wait at a truck stop, and coal not at a bus stop.
 StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr); ///< Around: World::Around(), as for MakePlan.
 /** The same station somewhere else along the same track, or none. */
-struct StationSpot { bool found = false; StationDraft draft; StationPlan plan; double moved = 0; }; ///< Moved: metres along the track, below 0 from b towards a.
-/** The nearest place along the track where a platform fits that was refused, or the other side of the track. @param draft With or without `along`, but near a track. @param reach Metres in both directions, at most 1500. */
+struct StationSpot { bool found = false; StationDraft draft; StationPlan plan; double moved = 0; }; ///< Moved: metres along the track, below 0 from b towards a. Of an airport: from the place that was asked for.
+/** The nearest place along the track where a platform fits that was refused, or the other side of the track. @param draft With or without `along`, but near a track. @param reach Metres in both directions, at most 1500.
+ * Of a new airport the nearest place around, turned as little as possible. That can take half a second, so never ask on the thread of the game. */
 StationSpot NearestStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr, double reach = 1000);
 /**
  * A station with one click: its middle is at the mouse, and its length is given. Near a track of the company it is a platform beside that track, on the side of the mouse.

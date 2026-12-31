@@ -138,24 +138,6 @@ static void Wagons(const World &w, const Ask &ask, Kind kind, const Unit &u, She
 }
 
 /** Where all that is on board comes from, and where it wants to go. */
-/** Why it carries something round and round: no industry on its line has room for that. */
-static std::string NoRoom(const World &w, Kind kind, const Unit &u)
-{
-	const auto l = AllOf(w, kind).lists.find(u.list);
-	if (l == AllOf(w, kind).lists.end()) return "";
-	std::set<std::pair<Cargo, uint32_t>> aboard; // And where it was loaded.
-	for (const Hold &h : u.holds) for (const Packet &p : h.load.packets) if (p.kind != Cargo::People && p.kind != Cargo::Mail) aboard.insert({p.kind, p.station});
-	std::string out;
-	for (const auto &[cargo, from] : aboard) for (const Order &o : l->second.orders) if (o.kind == OrderKind::Station && o.target != from) if (const auto s = w.Stops()->all.find(o.target); s != w.Stops()->all.end()) {
-		if (s->second.town_takes >> int(cargo) & 1) return "";
-		for (uint32_t id : s->second.industries) if (const auto i = w.Money()->industries.find(id); i != w.Money()->industries.end() && i->second.state != WorkState::Building) if (const int k = SlotsOf(i->second.kind).In(cargo); k >= 0) {
-			if (i->second.in[size_t(k)] < MostIn(i->second.kind, k)) return "";
-			out = i->second.name + " has no room for more " + SpecOf(cargo).name + ". " + w.Money()->StatusOf(i->second);
-		}
-	}
-	return out;
-}
-
 static void Aboard(const World &w, const Ask &ask, Kind kind, const Unit &u, Sheet &s)
 {
 	(void)kind;
@@ -377,7 +359,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 				a.go = About(ask, Window::Vehicle, kind, 0); a.about_new = true;
 				return a;
 			});
-			Grey(b, gone);
+			Grey(b, no); Grey(b, gone);
 			Grey(b, nowhere);
 			more.buttons.push_back(Grey(b, e.CannotPay(ask.company, cost)));
 		}

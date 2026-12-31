@@ -602,6 +602,12 @@ static Sheet AirportPanel(const World &w, const Ask &ask)
 	Before(s, {Choices("", {tab(50, 0, "Airport", "Airports", "With a runway"), tab(51, 1, "Helipad", "Helicopters", "Without a runway")}), Choices("Kind of airport", std::move(kinds)), std::move(facts), Turning(ask, false)});
 	return s;
 }
+/** "350 m to the north-east", as the compass on the map has it. */
+static std::string Towards(Vec2 way)
+{
+	static const char *const SIDES[] = {"north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"};
+	return Long(way.Length()) + " to the " + SIDES[int(std::lround(Atan2(way.x * EAST, way.y) / (PI / 4)) + 8) % 8];
+}
 static Preview AirportWork(const Ground &g, const Terrain &land, const Hand &h)
 {
 	const int size = FieldNow(h.ask, g.year), turn = h.ask.Filter(A_TURN) - 1;
@@ -617,6 +623,16 @@ static Preview AirportWork(const Ground &g, const Terrain &land, const Hand &h)
 		Preview p = Fail(f.name, plan.problem, plan.where);
 		/* Where it would lie, also when it does not fit. */
 		if (f.length > 0) { const Vec2 way = (to - h.at).Unit() * (f.length / 2); Mark m; m.points = {{h.at.x - way.x, h.at.y - way.y, 0}, {h.at.x + way.x, h.at.y + way.y, 0}}; m.wide = f.width; m.tone = Tone::Warning; p.marks = {m}; }
+		if (h.rests < SEARCH_AFTER) return p;
+		const Vec2 half = land.Reach();
+		const StationSpot spot = NearestStation(g.At(land), g.around->layout, g.company, d, {-half.x, -half.y, half.x, half.y}, g.around.get());
+		if (!spot.found) { p.facts.push_back(Fact("Nearest place", Say("none within " + Long(2000), Tone::Warning))); return p; }
+		const Vec2 there{spot.draft.ax / 1000.0, spot.draft.ay / 1000.0}, way = (Vec2{spot.draft.dx / 1000.0, spot.draft.dy / 1000.0} - there).Unit();
+		const int turned = int(std::lround(std::acos(std::clamp(way.Dot((to - h.at).Unit()), -1.0, 1.0)) * 180 / PI));
+		p.facts.push_back(Fact("Nearest place", Say((spot.moved >= 1 ? Towards(there - h.at) : std::string("here")) + (turned ? ", turned by " + std::to_string(turned) + " degrees" : ""), Tone::Good)));
+		p.facts.push_back(Fact("Price there", Number(double(spot.plan.cost), Measure::Money)));
+		for (const Corridor &pad : spot.plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
+		p.marks.push_back(Spot({there.x, there.y, 0}, size > 4 ? "Helipad" : "Airport", Tone::Good));
 		return p;
 	}
 	Preview p;

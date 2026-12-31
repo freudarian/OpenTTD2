@@ -271,7 +271,7 @@ static void Bring(const std::string &name, Climate climate, Cargo cargo, Works t
 		const Haul h = Trucks(w, At(*a), At(*b), cargo, 3);
 		if (h.trucks.empty() || !Until(w, 40000, [&] { return Near(w, h, p, 600); })) continue;
 		const Station &s = w.Stops()->all.at(h.to);
-		Record(name, "brought", w, 8000, [&] { return p; }, std::atan2(p.y - s.y / 1000.0, p.x - s.x / 1000.0) * 57.3 + 30, 200, -28);
+		Record(name, "brought", w, 8000, [&] { return p; }, std::atan2(p.y - s.y / 1000.0, p.x - s.x / 1000.0) * 57.3 + 30, 240, -30);
 		return;
 	}
 	Check(false, name + ": a line of trucks");

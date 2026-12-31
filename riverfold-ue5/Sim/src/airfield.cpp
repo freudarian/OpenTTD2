@@ -21,12 +21,12 @@ template <class... T> static std::string Text(const char *format, T... values) {
 const FieldSpec &FieldOf(int size)
 {
 	constexpr int64_t K = 100000; // A thousand, in cents.
-	/* Name, years, largest wings and body, runway, lanes, stands, bends, row, stands, hangars, runways, longest, noise, price, reach, tower. */
+	/* Name, years, largest wings and body, runway, lanes, stands, bends, row, stands, hangars, runways, longest, noise, price, reach, tower, earth. */
 	static const FieldSpec all[FIELDS] = {
 		{"Grass airstrip", 1919, 1968, 30, 24, 450, 30, 10, 36, 20, 180, 3, 6, 1, 2, 1, 600, 14, 90 * K, 420, 0},
 		{"Town airport", 1932, 2005, 44, 48, 750, 36, 14, 54, 30, 295, 4, 7, 1, 2, 2, 1200, 45, 420 * K, 560, 18},
-		{"City airport", 1948, 9999, 60, 66, 1150, 45, 18, 76, 45, 470, 5, 7, 1, 3, 2, 1750, 85, 1200 * K, 720, 30},
-		{"International airport", 1962, 9999, 60, 66, 1650, 50, 23, 76, 45, 545, 8, 12, 2, 4, 2, 2400, 130, 2600 * K, 900, 45},
+		{"City airport", 1948, 9999, 60, 66, 1150, 45, 18, 76, 45, 470, 5, 7, 1, 3, 2, 1750, 85, 1200 * K, 720, 30, 24},
+		{"International airport", 1962, 9999, 60, 66, 1650, 50, 23, 76, 45, 545, 8, 12, 2, 4, 2, 2400, 130, 2600 * K, 900, 45, 28},
 		{"Helicopter field", 1948, 9999, 24, 20, 0, 0, 10, 36, 16, 0, 1, 6, 0, 0, 0, 0, 8, 40 * K, 380, 0},
 		{"Helicopter field with a hangar", 1950, 9999, 24, 20, 0, 0, 10, 36, 16, 60, 2, 8, 1, 2, 0, 0, 10, 110 * K, 380, 0},
 	};
@@ -401,12 +401,12 @@ FieldGround GroundFor(const Place &place, const Surroundings *around, const Fiel
 	Vec2 hill;
 	const double clear = AboveHills(place, field, m, start, along, aside, hill);
 	const auto [lowest, highest] = std::minmax_element(spots.begin(), spots.end(), [](const Spot &a, const Spot &b) { return a.height < b.height; });
-	s.z = old ? old->z : std::max(std::min(std::max({sum / double(spots.size()), clear, 0.8}), lowest->height + AIR_CUT), highest->height - AIR_CUT);
+	s.z = old ? old->z : std::max(std::min(std::max({sum / double(spots.size()), clear, 0.8}), lowest->height + f.cut), highest->height - f.cut);
 	const double metres = long_way * s.width / double((nx + 1) * (ny + 1));
 	double earth = 0;
 	for (const Spot &o : spots) {
 		const double off = s.z - o.height;
-		if (std::abs(off) > AIR_CUT) return fail(o.p, off > 0 ? Text("The ground lies %.0f m too low here for a level airport.", off) : Text("The ground lies %.0f m too high here for a level airport.", -off));
+		if (std::abs(off) > f.cut) return fail(o.p, off > 0 ? Text("The ground lies %.0f m too low here for a level airport.", off) : Text("The ground lies %.0f m too high here for a level airport.", -off));
 		earth += EarthPrice(std::abs(off)) * metres;
 	}
 	/* What stands there. */
@@ -471,6 +471,31 @@ std::string TooLoud(const Place &place, const Layout &layout, const Slab &slab, 
 		return text + Text(". About %.0f m further out it would work.", std::ceil(std::max(more, 10.0) / 50) * 50);
 	}
 	return "";
+}
+
+bool MayLie(const Place &place, const Layout &layout, const FieldWish &wish)
+{
+	Airport field = wish.field;
+	const FieldSpec &f = FieldOf(field.size);
+	if (!field.stands) field.stands = uint8_t(f.stands);
+	if (!field.hangars) field.hangars = uint8_t(f.hangars);
+	if (!field.runways) field.runways = f.length > 0 ? 1 : 0;
+	if (!field.length) field.length = int32_t(f.length);
+	const Measures m = MeasuresOf(field);
+	const Vec2 aside = wish.dir.Left() * (field.mirror ? 1.0 : -1.0), half = wish.dir * ((m.x1 - m.x0) / 2), side = aside * ((m.y1 - m.y0) / 2);
+	Slab s;
+	s.width = m.y1 - m.y0; s.bays = field.stands; s.field = field; s.line = {wish.p - half, wish.p + half};
+	if (!TooLoud(place, layout, s, 0).empty()) return false;
+	const Vec2 reach = place.land ? place.land->Reach() : Vec2{REGION_HALF, REGION_HALF};
+	double low = 1e9, high = -1e9;
+	for (int i = -4; i <= 4; i++) for (int k = -2; k <= 2; k++) {
+		const Vec2 p = wish.p + half * (i / 4.0) + side * (k / 2.0);
+		if (std::abs(p.x) > reach.x - 60 || std::abs(p.y) > reach.y - 60) return false;
+		const double h = place.Height(p);
+		low = std::min(low, h); high = std::max(high, h);
+		if (high - low > 2 * f.cut || (place.land ? place.land->Water(p.x, p.y, h) - h : -h) > BROOK_DEEP) return false;
+	}
+	return true;
 }
 
 } // namespace rv
