@@ -153,13 +153,13 @@ Picture: project file riverfold-art/unreal-life/people-by-place.png.
 
 ## Birds and deer (version 42)
 
-Joris, 2026-12-31: "maybe some city birds flying and seagulls above the harbors", "maybe we can use a deer in the forrest? make the world more come to life?" Not built in Unreal. One new piece, `Deer_Neck`, and new shapes for the deer: 1443 in all, **all assets again**. Everything is in `Private/RvAnimals.cpp`; how they move is in `Art/LIFE.md`.
+Joris, 2026-12-31: "maybe some city birds flying and seagulls above the harbors", "maybe we can use a deer in the forrest? make the world more come to life?" Not built in Unreal. Four new pieces, `Deer_Neck`, `Deer_Arm`, `Deer_Thigh` and `Deer_Shin`, and new shapes for the deer: 1446 in all, **all assets again**. Everything is in `Private/RvAnimals.cpp`; how they move is in `Art/LIFE.md`.
 
 Why hardly anybody saw the animals of version 41: most were shown up to 140 m only, gulls and pigeons were never put at docks and squares, and gulls over water were always left out, because the test for free ground is false on water.
 
 | Now | Seen up to (times Detail, at most 1.2) | Switch |
 |---|---|---|
-| Deer at the edge of woods run from trains (45 m), vehicles (26 m) and people (20 m), and stay where they ran to. **Not shown yet**: Joris wants them to move more naturally first | 240 m | `-RvDeer` shows them |
+| Deer at the edge of woods run from trains (45 m), vehicles (26 m) and people (20 m), and stay where they ran to. **Not shown yet**: they move anew since 2026-12-31, and Joris chooses between them and those of a pack | 240 m | `-RvDeer` shows them |
 | Gulls circle before each dock, over water at sea and along the coast | 420 m | `-RvNoGulls` |
 | Gulls follow every second ship | 420 m | `-RvNoShipGulls` |
 | Pigeons on each square; on chimneys above 13 degrees, when no fire burns there | 380 m | `-RvNoPigeons` |
