@@ -3882,6 +3882,12 @@ en find no depot near their lines.
 # to
 en So nothing is repaired or renewed. Put a depot where they come past, or give them an order for one.
 # to
+en holds up others while it waits.
+# to
+en hold up others while they wait.
+# to
+en Build a loop where it waits, before the branch, so that trains to other places can pass.
+# to
 
 # Sim plane_models
 en Dandelion
@@ -4173,6 +4179,10 @@ en Past a red signal, slowly, {1} km/h.
 en The queue begins behind {1}.
 # to
 en {1} is still {2} km away. Another signal closer to the junction lets others go first.
+# to
+en and {1} more
+# to
+en While it waits, it holds up trains to other places: {1}. A loop here, before the branch, lets them pass.
 # to
 
 # Sim ring
@@ -4513,6 +4523,10 @@ en There is no room for the bends.
 en It is too steep between these places.
 # to
 en This way turns back too far.
+# to
+en Click where it begins, and then where it ends.
+# to
+en This is too long for one time. Choose an end that is nearer, and go on from there.
 # to
 
 # Sim run
@@ -5311,8 +5325,6 @@ en {1} trees within 30 m
 en The council of {1} decides here. Your name is {2} there
 # to
 en Served by {1}
-# to
-en and {1} more
 # to
 en Demolishing costs {1}
 # to
@@ -6158,6 +6170,12 @@ en Track
 # to
 en Draw a track: a click for each point
 # to
+en Curve
+# to
+en Whole line
+# to
+en Click both ends. The game finds the way, and shows its price before you build
+# to
 en Second track
 # to
 en Beside a track that is there
@@ -6209,6 +6227,8 @@ en Street
 en Road
 # to
 en Draw a road: a click for each point
+# to
+en Whole road
 # to
 en Here you buy buses and trucks
 # to
@@ -7440,6 +7460,36 @@ en other towns
 # to
 en This drawing no longer fits here: {1}
 # to
+en A whole line
+# to
+en A whole road
+# to
+en Click where it ends.
+# to
+en Click where it begins.
+# to
+en The cheap way
+# to
+en The flat way
+# to
+en Price of the cheap way
+# to
+en Price of the flat way
+# to
+en {1} Pull the line to lead it around this place.
+# to
+en Tightest bend
+# to
+en Tunnels
+# to
+en Trees to fell
+# to
+en One moment: the game is still looking for the way.
+# to
+en This is too close. Click where it ends.
+# to
+en Pull the line to change it. The button builds it.
+# to
 en A tunnel
 # to
 en A bridge
@@ -7449,8 +7499,6 @@ en Pull to choose the direction, or let go.
 en Click on your track, where it begins.
 # to
 en Click where the bridge begins.
-# to
-en Click where it begins.
 # to
 en tram track
 # to
@@ -7523,6 +7571,22 @@ en Only for trams, on grass
 en Trams and other traffic together
 # to
 en Kind
+# to
+en Which way
+# to
+en Cheap
+# to
+en What costs least of the ways that the game finds
+# to
+en Flat
+# to
+en With half of the usual slopes, so that heavy trains stay fast. It is longer or dearer
+# to
+en With half of the usual slopes. It is longer or dearer
+# to
+en Build it
+# to
+en Builds the line that you see, for the price beside it
 # to
 en Straight
 # to
@@ -7601,6 +7665,12 @@ en Click at the foot of a slope, or at the end of your road or track in front of
 en The game finds the other side, and shows it before you click.
 # to
 en Click on your track where the second one begins, and then where it ends.
+# to
+en Click where it begins, and then where it ends. The game finds the way.
+# to
+en Pull the line to lead it over another place. A click on such a point takes it away again.
+# to
+en An end on a track or a road joins it. Nothing is built before you choose Build it.
 # to
 en Click on your track where the loop leaves it, and then where it comes back. Trains can pass each other there.
 # to
@@ -9956,8 +10026,6 @@ en Pull along a river.
 # to
 en Deepen {1} of river
 # to
-en Trees to fell
-# to
 en There is nothing to place in this game. Add-ons can bring objects. In Creative there are also lighthouses and transmitters.
 # to
 en From {1}
@@ -10226,8 +10294,6 @@ en In water and windows
 # to
 en How good must reflections be?
 # to
-en Curve
-# to
 en Smooth edges
 # to
 en Of wires, rails and roofs, most of all while you move
@@ -10417,8 +10483,6 @@ en Slowest place
 en Too steep: only at walking speed
 # to
 en Scenic
-# to
-en Tightest bend
 # to
 en New station
 # to
@@ -13039,8 +13103,6 @@ en From south to north
 en It need not be a square.
 # to
 en How high the hills are.
-# to
-en Flat
 # to
 en Hills
 # to

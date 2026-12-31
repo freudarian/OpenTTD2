@@ -241,7 +241,11 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	const Jam *jam = nullptr;
 	if (kind == Kind::Train) for (const Jam &j : w.Rail()->jams) if (std::find(j.trains.begin(), j.trains.end(), u.id) != j.trains.end()) jam = &j;
 	if (jam) now.rows.push_back(Sentence(jam->why, Tone::Warning));
-	else if (kind == Kind::Train) if (const std::string queue = w.Rail()->QueueText(static_cast<const RealTrain &>(u)); !queue.empty()) now.rows.push_back(Sentence(queue));
+	else if (kind == Kind::Train) {
+		const RealTrain &t = static_cast<const RealTrain &>(u);
+		if (const std::string queue = w.Rail()->QueueText(t); !queue.empty()) now.rows.push_back(Sentence(queue));
+		if (const std::string held = mine ? w.Rail()->HoldText(t, eyes.scene) : ""; !held.empty()) now.rows.push_back(Sentence(held, Tone::Warning));
+	}
 	if (mine && list) for (const std::string &odd : all.OddOf(*list, eyes.scene)) now.rows.push_back(Sentence(odd, Tone::Warning));
 	s.parts.push_back(std::move(now));
 

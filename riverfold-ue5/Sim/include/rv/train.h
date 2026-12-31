@@ -176,6 +176,7 @@ public:
 	bool KeptFrom(uint32_t berth, uint32_t list) const { auto k = this->kept.find(berth); return k != this->kept.end() && k->second != list && this->lists.contains(k->second); }
 	std::string StatusOf(const RealTrain &train, const Scene &scene) const; ///< One clear sentence.
 	std::string QueueText(const RealTrain &train) const;                    ///< For one that waits in a queue: who stands at the front, and whether a signal is missing. Empty: nothing to add.
+	std::string HoldText(const RealTrain &train, const Scene &scene) const; ///< Which trains with another goal stand behind this one while it waits, and what helps. Empty: none.
 	struct Light { bool green; uint32_t train; }; ///< For whom it is green, or because of whom it is red.
 	Light LightOf(const Signal &signal) const;
 	std::vector<Stretch> ClaimOf(const RealTrain &train) const;
