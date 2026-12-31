@@ -95,8 +95,7 @@ Sound VoiceOf(const TrainModel &model); ///< Steam, Diesel, Electric or Monorail
 Sound VoiceOf(const RoadModel &model);
 Sound VoiceOf(const ShipModel &model);
 Sound VoiceOf(const PlaneModel &model);
-/** From the data of a model, so also for those of an add-on. Id: of the vehicle. Kinds: steam large, small; diesel old, new; electric old, new; motor bus, truck, from before 1945; tram old, new;
- *  motorship large, small; propeller with cylinders, with a turbine; jet old, new. */
+/** From the data of a model, so also for those of an add-on. Id: of the vehicle. The kinds are listed in Docs/atmosphere.md, "Which vehicle has which sound". */
 Timbre TimbreOf(const TrainModel &model, uint32_t id);
 Timbre TimbreOf(const RoadModel &model, uint32_t id);
 Timbre TimbreOf(const ShipModel &model, uint32_t id);

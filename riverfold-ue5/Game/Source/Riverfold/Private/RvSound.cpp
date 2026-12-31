@@ -350,11 +350,12 @@ void ARvWorld::PlaySounds(float Delta)
 {
 	if (!Shared) return;
 	/* The files are read behind the loading screen, one in a frame. Else the first train, the first hammer and the first rain each hold up the picture. */
-	for (bool bOne = false; !bOne && WavesRead < SOUNDS * 4; WavesRead++)
+	constexpr int32 MOST = 8; // Kinds of one sound: a bus or truck has the most.
+	for (bool bOne = false; !bOne && WavesRead < SOUNDS * MOST; WavesRead++)
 	{
-		const Sound What = Sound(WavesRead / 4);
+		const Sound What = Sound(WavesRead / MOST);
 		Timbre Tone;
-		Tone.kind = uint8(WavesRead % 4);
+		Tone.kind = uint8(WavesRead % MOST);
 		if (Tone.kind && Tone.kind >= SpecOf(What).kinds) continue;
 		WaveOf(What, Tone);
 		bOne = true;

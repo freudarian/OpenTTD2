@@ -504,7 +504,7 @@ protected:
 	rv::Backdrop Background;
 	double SoundClock = 0;
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> Players; ///< All that were made, also those that are silent.
-	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: four places for each.
+	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: eight places for each.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
 	TSharedPtr<struct FStreamableHandle> SongRead; ///< The file of the song that begins. Reading it at once held up the picture for 73 ms.
