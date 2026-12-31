@@ -373,6 +373,7 @@ public:
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
 	FVector2D WashWish = FVector2D::ZeroVector; ///< Metres: what the camera looks at, for the colours on the land.
 	double WashFar = 700;                    ///< And from how far.
+	bool bAwake = false;                     ///< The sky of a test follows the rules, because a picture asked for an hour.
 	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.
 	FVector ViewWay = FVector(1, 0, 0);      ///< Where the camera looks.
 	UPROPERTY() TObjectPtr<class UTexture2D> WeatherMap; ///< Snow and wet ground for each place, 128 x 128 over the whole map.

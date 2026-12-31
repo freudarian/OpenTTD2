@@ -930,8 +930,10 @@ void ARvWorld::UpdateSky(float Delta)
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("AllLand"), bAllLand ? 1.f : 0.f); // Also in a test, where the sky stands still.
 	static const bool bWear = RvHas(TEXT("StreetWear"));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
-	if (bFixed && Mist) SetMist(*Mist, Pose ? rvui::WeatherFor(*Pose, {}) : Weather{}, 0); // Pictures of a test have the mist of the game as well.
-	if (bFixed || !Moment || !SunLight || !Grade) return;
+	/* A test that asks for an hour gets its light. The sky does not fall asleep again in this game: after that it holds an hour with about the same sun, in fine weather. */
+	if (bFixed && Pose && Pose->hour >= 0) bAwake = true;
+	if (bFixed && !bAwake && Mist) SetMist(*Mist, Pose ? rvui::WeatherFor(*Pose, {}) : Weather{}, 0); // Pictures of a test have the mist of the game as well.
+	if ((bFixed && !bAwake) || !Moment || !SunLight || !Grade) return;
 	static const SkyChoices Usual = [] {
 		SkyChoices C;
 		float Hour = 0;
@@ -940,6 +942,7 @@ void ARvWorld::UpdateSky(float Delta)
 		return C;
 	}();
 	SkyChoices Choices = Usual;
+	if (bFixed) { Choices.hold = 10; Choices.always_fine = true; }
 	if (Pose && Pose->hour >= 0) Choices.hold = Pose->hour;
 	const double Seconds = (double(Moment->Tick) + FMath::Clamp(SimTime / World::STEP, 0.0, 1.0)) * World::STEP + SkyShift;
 	Light = DaylightAt(Seconds, Choices);
