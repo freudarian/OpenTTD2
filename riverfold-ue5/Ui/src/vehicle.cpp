@@ -236,7 +236,8 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 		if (u.trouble == Unit::Trouble::NoWay) for (uint16_t m : ModelsIn(kind, u)) if (!ModelOf(kind, m).cab) { now.rows.push_back(Sentence("This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.", Tone::Warning)); break; }
 	}
 	if (!u.caller.why.empty()) now.rows.push_back(Sentence(u.caller.why, Tone::Warning));
-	else if (const std::string no = NoRoom(w, kind, u); !no.empty()) now.rows.push_back(Sentence(no, Tone::Warning));
+	const std::string full = NoRoom(w, kind, u);
+	if (!full.empty()) now.rows.push_back(Sentence(full, Tone::Warning));
 	const Jam *jam = nullptr;
 	if (kind == Kind::Train) for (const Jam &j : w.Rail()->jams) if (std::find(j.trains.begin(), j.trains.end(), u.id) != j.trains.end()) jam = &j;
 	if (jam) now.rows.push_back(Sentence(jam->why, Tone::Warning));
@@ -245,6 +246,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 
 	Part work;
 	work.kind = Part::Kind::Buttons;
+	if (mine && !full.empty()) work.buttons.push_back(Press(15, "Orders", "Change its orders", "Send it to another works, or let it leave its cargo at the station", Go(About(ask, Window::Orders, kind, u.id))));
 	if (blocked) work.buttons.push_back(Press(14, "Lost", "Where", "Move the camera to what is in the way", cause));
 	Act show;
 	show.look = Look{PlaceOf(w, kind, u), 250, u.id, uint8_t(kind)};

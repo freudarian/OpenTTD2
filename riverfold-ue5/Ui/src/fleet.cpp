@@ -18,12 +18,12 @@ enum Columns : int32_t { NAME = 1, STATE, THIS_YEAR, LAST_YEAR, AGE, TRUST, WORT
 static const char *const SORTED[] = {"", "", "", "", "", "", "Reliable", "Worth", "Number", "Model", "Room", "Top speed", "Years left", "Length", "Late"};
 static_assert(std::size(SORTED) == size_t(SORTS));
 
-static bool Troubled(const Unit &u) { return u.trouble != Unit::Trouble::None || u.state == TrainState::Crashed || u.state == TrainState::Broken; }
+static bool Troubled(const World &w, Kind k, const Unit &u) { return u.trouble != Unit::Trouble::None || u.state == TrainState::Crashed || u.state == TrainState::Broken || !NoRoom(w, k, u).empty(); }
 static bool Losing(const Unit &u) { return u.whole_year ? u.earned_before < u.cost_before : u.earned < u.cost && u.cost > 0; }
 static bool Passes(const World &w, Kind kind, const Unit &u, FleetState state)
 {
 	switch (state) {
-		case FleetState::Trouble: return Troubled(u);
+		case FleetState::Trouble: return Troubled(w, kind, u);
 		case FleetState::Losing: return u.whole_year && Losing(u);
 		case FleetState::Inside: return u.state == TrainState::InDepot;
 		case FleetState::Stopped: return u.stopped;
@@ -49,7 +49,7 @@ static Part Lines(const World &w, const Ask &ask, const Eyes &eyes, const std::v
 		const Kind k = KindOf(i.key);
 		const Unit &u = *Find(w, k, IdOf(i.key));
 		Line &l = lines[KeyOf(k, u.list)];
-		l.many++; l.trouble += Troubled(u); l.now += u.earned - u.cost; l.before += u.earned_before - u.cost_before;
+		l.many++; l.trouble += Troubled(w, k, u); l.now += u.earned - u.cost; l.before += u.earned_before - u.cost_before;
 		if (!l.first) l.first = &u;
 	}
 	auto name = [&](uint64_t key, const Line &l) {
@@ -131,7 +131,7 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		if (!Found(u.name, ask.find)) return;
 		Item i{KeyOf(k, u.id), 0, {}};
 		switch (sort) {
-			case STATE: i.number = Troubled(u) ? 0 : u.state == TrainState::InDepot ? 3 : u.stopped ? 1 : 2; break;
+			case STATE: i.number = Troubled(w, k, u) ? 0 : u.state == TrainState::InDepot ? 3 : u.stopped ? 1 : 2; break;
 			case THIS_YEAR: i.number = double(u.earned - u.cost); break;
 			case LAST_YEAR: i.number = double(u.earned_before - u.cost_before); break;
 			case AGE: i.number = day - BuiltOf(k, u); break;
@@ -261,6 +261,9 @@ Sheet MakeFleet(const World &w, const Ask &given)
 			case LATE: last = u.late >= SECOND ? Say(Clock(u.late), Tone::Warning) : Say("On time", Tone::Dim); last.number = u.late; last.measure = Measure::Seconds; break;
 			default: break;
 		}
+		const std::string full = NoRoom(w, k, u);
+		Cell does = Say(StatusOf(eyes, k, u) + (full.empty() ? "" : " Nobody takes its cargo now."), Troubled(w, k, u) ? Tone::Bad : Tone::Normal);
+		does.tip = full;
 		Row r;
 		r.key = i.key; r.picked = Picked(ask, i.key);
 		Cell choose = Say("");
@@ -273,14 +276,14 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		if (age.tone == Tone::Warning) age.tip = "It is old, and will break down more and more";
 		Cell year = Number(double(now), Measure::Money, Profit(now));
 		year.rgb = now > 0 ? 0x5C9E4A : now < 0 ? 0xC4452F : 0xB8A88E; // A spot, for who does not read the numbers.
-		const std::string full = Troubled(u) ? "" : NoRoom(w, k, u);
-		r.cells = {choose, name, cargos, full.empty() ? Say(StatusOf(eyes, k, u), Troubled(u) ? Tone::Bad : Tone::Normal) : Say(full, Tone::Warning), year, Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before)), age, last};
+		r.cells = {choose, name, cargos, does, year, Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before)), age, last};
 		if (!mine) { r.cells[0].act.reset(); r.cells[0].tip = "This belongs to another company"; }
 		Ask open = About(ask, Window::Vehicle, k, u.id);
 		r.act = Go(open);
 		Act show;
 		show.look = Look{PlaceOf(w, k, u), 300, u.id, uint8_t(k)};
 		r.buttons.push_back(Press(1, "Place", "", "Show " + u.name, show));
+		if (mine && !full.empty()) r.buttons.push_back(Press(2, "Orders", "", "Change its orders", Go(About(ask, Window::Orders, k, u.id))));
 		list.rows.push_back(std::move(r));
 	}
 	s.parts.push_back(std::move(list));

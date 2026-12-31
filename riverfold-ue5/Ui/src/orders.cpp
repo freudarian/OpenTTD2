@@ -506,6 +506,11 @@ Sheet MakeOrders(const World &w, const Ask &ask)
 
 	Part now;
 	now.rows.push_back(Sentence(u.name + ": " + StatusOf(eyes, kind, u), d.wreck.empty() ? Tone::Normal : Tone::Bad));
+	uint32_t full = 0;
+	if (const std::string no = NoRoom(w, kind, u, &full); !no.empty()) {
+		now.rows.push_back(Sentence(no, Tone::Warning));
+		now.rows.push_back(Sentence("Carry away what that works makes, add a stop at another works, or let it unload everything: then the cargo waits at the station and pays nothing yet."));
+	}
 	if (n) for (const std::string &odd : all.OddOf(list, eyes.scene)) now.rows.push_back(Sentence(odd, Tone::Warning));
 	s.parts.push_back(std::move(now));
 	s.parts.push_back(Adding(d));
@@ -528,7 +533,7 @@ Sheet MakeOrders(const World &w, const Ask &ask)
 		const std::string name = all.NameOf(o, eyes.scene);
 		const std::optional<Vec3> goal = GoalOf(w, kind, o);
 		const bool gone = o.kind != OrderKind::If && o.kind != OrderKind::NearestDepot && !goal;
-		Cell where = Say(name, gone ? Tone::Bad : here ? Tone::Title : Tone::Normal);
+		Cell where = Say(name, gone ? Tone::Bad : full && o.kind == OrderKind::Station && o.target == full ? Tone::Warning : here ? Tone::Title : Tone::Normal);
 		where.text = Capital(where.text); where.icon = IconOf(o, kind);
 		const std::string does = DoesThere(w, kind, u, o);
 		where.tip = where.text + (does.empty() ? "" : ". " + does);

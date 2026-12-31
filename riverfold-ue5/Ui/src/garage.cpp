@@ -77,12 +77,8 @@ static const RoadVehicle &R(const Unit &u) { return static_cast<const RoadVehicl
 static const Ship &S(const Unit &u) { return static_cast<const Ship &>(u); }
 static const Plane &P(const Unit &u) { return static_cast<const Plane &>(u); }
 
-std::string StatusOf(const Eyes &eyes, Kind kind, const Unit &u)
-{
-	const World &w = eyes.world;
-	return kind == Kind::Train ? w.Rail()->StatusOf(T(u), eyes.scene) : kind == Kind::Road ? w.Roads()->StatusOf(R(u), eyes.scene) : kind == Kind::Ship ? w.Fleet()->StatusOf(S(u), eyes.scene) : w.Air()->StatusOf(P(u), eyes.scene);
-}
-std::string NoRoom(const World &w, Kind kind, const Unit &u)
+/** Why it carries something round and round: no industry on its line has room for that. */
+std::string NoRoom(const World &w, Kind kind, const Unit &u, uint32_t *where)
 {
 	const auto l = AllOf(w, kind).lists.find(u.list);
 	if (l == AllOf(w, kind).lists.end()) return "";
@@ -94,9 +90,16 @@ std::string NoRoom(const World &w, Kind kind, const Unit &u)
 		for (uint32_t id : s->second.industries) if (const auto i = w.Money()->industries.find(id); i != w.Money()->industries.end() && i->second.state != WorkState::Building) if (const int k = SlotsOf(i->second.kind).In(cargo); k >= 0) {
 			if (i->second.in[size_t(k)] < MostIn(i->second.kind, k)) return "";
 			out = i->second.name + " has no room for more " + SpecOf(cargo).name + ". " + w.Money()->StatusOf(i->second);
+			if (where) *where = o.target;
 		}
 	}
 	return out;
+}
+
+std::string StatusOf(const Eyes &eyes, Kind kind, const Unit &u)
+{
+	const World &w = eyes.world;
+	return kind == Kind::Train ? w.Rail()->StatusOf(T(u), eyes.scene) : kind == Kind::Road ? w.Roads()->StatusOf(R(u), eyes.scene) : kind == Kind::Ship ? w.Fleet()->StatusOf(S(u), eyes.scene) : w.Air()->StatusOf(P(u), eyes.scene);
 }
 int32_t BuiltOf(Kind kind, const Unit &u)
 {

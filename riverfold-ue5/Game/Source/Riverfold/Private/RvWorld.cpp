@@ -1882,8 +1882,7 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 		M.Normals[K] = FVector3f(P[-1] - P[1], P[-W] - P[W], 2.f * Step).GetUnsafeNormal();
 		const Vec2 At{double(X + i * Step), double(Y + j * Step)};
 		const bool bOut = Outside(At.x, At.y);
-		const Vec2 Like = bOut ? Land.Map()->Inland(At) : At;
-		Cover C = Land.CoverAt(Like.x, Like.y, *P);
+		Cover C = Land.CoverAt(At.x, At.y, *P); // Beyond the edge the map makes ground of its own.
 		if (bOut) C.town = 0; // No houses stand there, and no rivers run.
 		M.Colours[K] = Pack(C);
 		M.UVs[K] = FVector2f(C.jungle, bOut ? 0.f : float(1 - FMath::SmoothStep(8.0, 70.0, Land.RiverDistance(At.x, At.y))));
