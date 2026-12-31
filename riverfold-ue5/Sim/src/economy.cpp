@@ -21,7 +21,7 @@ const SettingSpec &SpecOf(Setting setting)
 		{"Loan at the start", "In thousands.", 0, 100000, false, {12000, 9000, 8000}},
 		{"Highest loan", "In thousands. It rises with the costs.", 0, 1000000, true, {30000, 20000, 14000}},
 		{"Interest", "In hundredths of a per cent for each year.", 0, 2000, true, {200, 350, 550}},
-		{"Building costs", "Everything that you build or buy. 100: quick, 165: normal, 300: slow.", 10, 500, true, {100, 100, 100}},
+		{"Building costs", "Everything that you build or buy. 100: normal, 165: slow, 300: very slow.", 10, 500, true, {100, 100, 100}},
 		{"Running costs", "Per cent of the normal costs.", 10, 500, true, {80, 100, 130}},
 		{"Unlimited money", "You can always pay, also without money.", 0, 1, true, {0, 0, 0}},
 		{"Creative", "Everything is free.", 0, 1, true, {0, 0, 0}},
@@ -851,6 +851,14 @@ void Economy::MonthOfIndustries(Outside &outside)
 	for (auto &[id, i] : this->industries) {
 		if (i.state == WorkState::Building) continue;
 		const Party me{Party::Type::Industry, id};
+		if (i.state == WorkState::Full && !i.past.empty()) {
+			/* It has just stopped taking supplies. Vehicles go on, full, and earn nothing: their owners must hear it. */
+			const Slots &slots = SlotsOf(i.kind);
+			std::vector<Cargo> stays, full;
+			for (size_t s = 0; s < slots.in.size(); s++) if (i.now.got[s] == 0 && i.past.back().got[s] > 0 && i.in[s] >= MostIn(i.kind, int(s))) stays.push_back(slots.in[s]);
+			for (size_t s = 0; s < slots.out.size(); s++) if (i.blocked >> s & 1) full.push_back(slots.out[s]);
+			if (!stays.empty() && !full.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has no room for more " + Listed(stays, "and") + ", because its store for " + Listed(full, "and") + " is full. It works again when somebody carries that away" + (std::all_of(full.begin(), full.end(), ShopSells) ? ", to a town for example." : "."));
+		}
 		i.past.push_back(i.now);
 		if (i.past.size() > Industry::HISTORY) i.past.pop_front();
 		i.now = {};
