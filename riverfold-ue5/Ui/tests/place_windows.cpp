@@ -211,6 +211,14 @@ static void TestPlaces()
 		if (r.ok) { built = true; Ask then = *a.go; then.about = r.id; Look(w, then, "new-works", false); }
 	}
 	Check(built, "founding an industry");
+	/* Shops with twice as much as they can sell. */
+	if (const std::vector<Cargo> kinds = w.Money()->ShopCargo(); !kinds.empty()) {
+		for (int m = 0; m < 12; m++) { w.Service()->Got(id, me, kinds[0], w.Cities()->ShopNeed(*town) / 6, w.Money()->clock.day); w.Service()->Month(id, w.Money()->clock.day); }
+		const Sheet s = Look(w, For(Window::Town, id), "town-shops");
+		bool less = false;
+		for (const Part &p : s.parts) if (p.title == "Shops") for (const Row &r : p.rows) less |= r.key == uint64_t(kinds[0]) + 1 && r.cells.at(1).tone == Tone::Warning && r.cells.at(3).tone == Tone::Warning;
+		Check(less, "the shelves are overfull, and the town pays less");
+	} else Check(false, "somebody makes something for shops");
 	/* A great work: the town looks for a sponsor, and one click is enough. */
 	w.Service()->Judge(id, me, 1500);
 	for (int i = 0; i < 6 * 12 * World::MONTH && town->great.state != GreatWork::State::Wished; i++) {

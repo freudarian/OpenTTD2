@@ -70,6 +70,53 @@ const WorksSpec &OwnWorks(Works kind)
 	return specs[std::min(int(kind), WORKS - 1)];
 }
 
+/** What it gets each time that it grows. Those of add-ons have a site of their own size, so they stay as they are. */
+const PartSpec *GrowthOf(Works kind)
+{
+	using P = PartKind;
+	static const PartSpec all[WORKS][GROWTHS] = {
+		{{P::Shed, 1, 18, 9, 6}, {P::Hall, 1, 20, 12, 12}, {P::Headframe, 1, 9, 9, 21}}, // CoalMine
+		{{P::Shed, 1, 16, 8, 6}, {P::Heap, 1, 18, 14, 6}, {P::Headframe, 1, 9, 9, 18}}, // IronMine
+		{{P::Shed, 1, 12, 8, 5}, {P::Heap, 1, 14, 14, 6}, {P::Crane, 1, 6, 6, 16}}, // Quarry
+		{{P::Shed, 1, 12, 8, 5}, {P::Heap, 1, 12, 6, 3}, {P::Yard, 1, 20, 14, 0}}, // Forest
+		{{P::Shed, 1, 12, 8, 5}, {P::Silo, 1, 6, 6, 14}, {P::Barn, 1, 24, 12, 9}}, // Farm
+		{{P::Shed, 1, 11, 8, 6}, {P::Crane, 1, 4, 4, 8}, {P::Shed, 1, 14, 8, 7}}, // FishingGround
+		{{P::Pump, 1, 9, 4, 8}, {P::Tank, 1, 12, 12, 9}, {P::Pump, 1, 9, 4, 8}}, // OilWells
+		{{P::Office, 1, 16, 10, 10}, {P::Chimney, 1, 6, 6, 60}, {P::Cooler, 1, 28, 28, 42}}, // PowerStation
+		{{P::Office, 1, 18, 10, 11}, {P::Chimney, 1, 5, 5, 44}, {P::Hall, 1, 44, 20, 17}}, // Steelworks
+		{{P::Shed, 1, 14, 9, 6}, {P::Yard, 1, 20, 14, 0}, {P::Hall, 1, 26, 14, 9}}, // Sawmill
+		{{P::Silo, 1, 7, 7, 18}, {P::Shed, 1, 14, 9, 6}, {P::Hall, 1, 20, 12, 14}}, // Mill
+		{{P::Tank, 1, 8, 8, 10}, {P::Silo, 1, 7, 7, 14}, {P::Hall, 1, 26, 15, 10}}, // FoodWorks
+		{{P::Tank, 1, 12, 12, 9}, {P::Tower, 1, 7, 7, 34}, {P::Tank, 1, 18, 18, 12}}, // Refinery
+		{{P::Tower, 1, 8, 8, 24}, {P::Chimney, 1, 4, 4, 32}, {P::Hall, 1, 32, 18, 13}}, // Factory
+		{{P::Shed, 1, 12, 8, 6}, {P::Heap, 1, 10, 10, 4}, {P::Crane, 1, 7, 7, 22}}, // BuildingYard
+		{{P::Shed, 1, 14, 9, 7}, {P::Silo, 1, 8, 8, 20}, {P::Hall, 1, 32, 16, 11}}, // ExportPort
+		{}, // Bank
+		{{P::Tank, 1, 9, 9, 9}, {P::Shed, 1, 16, 9, 7}, {P::Hall, 1, 34, 16, 12}}, // PaperWorks
+		{{P::Shed, 1, 14, 8, 6}, {P::Tower, 1, 7, 7, 20}, {P::Hall, 1, 22, 14, 11}}, // Printer
+		{{P::Shed, 1, 10, 7, 5}, {P::Pond, 1, 12, 9, 0}, {P::Hall, 1, 16, 11, 8}}, // GoldMine
+		{{P::Shed, 1, 13, 9, 6}, {P::Tank, 1, 5, 5, 7}, {P::Shed, 1, 18, 10, 6}}, // FruitFarm
+		{{P::Shed, 1, 16, 8, 6}, {P::Heap, 1, 18, 14, 6}, {P::Headframe, 1, 9, 9, 18}}, // CopperMine
+		{{P::Office, 1, 18, 10, 11}, {P::Chimney, 1, 5, 5, 44}, {P::Hall, 1, 44, 20, 17}}, // Smelter
+		{{P::Shed, 1, 15, 9, 6}, {P::Tank, 1, 6, 6, 6}, {P::Yard, 1, 16, 12, 0}}, // RubberFarm
+		{{P::Shed, 1, 10, 7, 5}, {P::Pond, 1, 13, 9, 0}, {P::Headframe, 1, 7, 7, 14}}, // GemMine
+		{{P::Pump, 1, 6, 5, 6}, {P::Tank, 1, 8, 8, 6}, {P::Shed, 1, 10, 7, 4}}, // Spring
+		{}, // WaterTower
+		{{P::Shed, 1, 14, 9, 6}, {P::Yard, 1, 20, 14, 0}, {P::Hall, 1, 26, 14, 9}}, // LumberWorks
+		{{P::Tower, 1, 8, 8, 24}, {P::Chimney, 1, 4, 4, 32}, {P::Hall, 1, 32, 18, 13}}, // Workshop
+		{{P::Shed, 1, 12, 8, 7}, {P::Heap, 1, 12, 11, 6}, {P::Headframe, 1, 8, 8, 14}}, // ButtonHill
+		{{P::Heap, 1, 9, 9, 7}, {P::Barn, 1, 18, 11, 9}, {P::Windmill, 1, 8, 8, 16}}, // YarnMeadow
+		{{P::Tank, 1, 8, 8, 8}, {P::Pump, 1, 6, 5, 7}, {P::Pond, 1, 12, 11, 0}}, // PaintSpring
+		{{P::Shed, 1, 11, 8, 7}, {P::Yard, 1, 14, 12, 0}, {P::Tower, 1, 6, 6, 14}}, // MoonberryGrove
+		{{P::Shed, 1, 12, 8, 7}, {P::Windmill, 1, 7, 7, 18}, {P::Hall, 1, 24, 15, 12}}, // KiteWorks
+		{{P::Shed, 1, 12, 8, 7}, {P::Chimney, 1, 5, 5, 22}, {P::Hall, 1, 24, 15, 13}}, // PlushWorks
+		{{P::Tank, 1, 9, 9, 12}, {P::Shed, 1, 12, 8, 7}, {P::Hall, 1, 20, 13, 11}}, // JamKitchen
+		{{P::Shed, 1, 9, 7, 6}, {P::Yard, 1, 12, 9, 0}, {P::Windmill, 1, 9, 9, 22}}, // BreezeTower
+		{}, // OilRig
+	};
+	return int(kind) < WORKS && all[int(kind)][0].count ? all[int(kind)] : nullptr;
+}
+
 bool LivesIn(Works kind, Climate climate) { return SpecOf(kind).climates >> int(climate) & 1; }
 
 Use UseOf(Works kind)
@@ -122,6 +169,7 @@ std::vector<Works> TakersOf(Cargo kind, Climate climate)
 }
 
 bool TownTakes(Cargo kind) { return SpecOf(kind).town; }
+int32_t ShopPay(int32_t full) { return std::clamp(1000 - (full - 1000) * tune::SHOP_FALL / 1000, tune::SHOP_LEAST, 1000); }
 bool OwnTownTakes(Cargo kind)
 {
 	switch (kind) {
@@ -431,6 +479,48 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 	}
 	plan.ok = true;
 	return plan;
+}
+
+const char *AnotherOf(PartKind kind)
+{
+	static const char *const names[] = {"a new hall", "a new shed", "a new office", "a new barn", "a new silo", "a new tank", "a new chimney", "a new cooling tower", "a new headframe", "a new pump", "a new crane", "a new belt", "a new windmill", "a new tower", "a new yard", "a new heap", "a new pond", "a new pier"};
+	static_assert(std::size(names) == size_t(PartKind::COUNT));
+	return names[std::min(size_t(kind), std::size(names) - 1)];
+}
+
+bool GrowSite(const Place &place, WorksSite &site, const PartSpec &part, int32_t day)
+{
+	const WorksSpec &spec = SpecOf(site.kind);
+	const Vec2 half{double(spec.half_width), double(spec.half_depth)};
+	/* Nobody can build on a site, so only its own buildings are in the way. The numbers go on where the last part ended. */
+	for (int attempt = 0; attempt < 120; attempt++) {
+		const int32_t number = 1000 * int32_t(site.parts.size()) + attempt;
+		const bool across = Hash01(number, 2, site.seed) < 0.5;
+		Vec2 size{double(part.width), double(part.depth)};
+		if (across) std::swap(size.x, size.y);
+		const Vec2 room{half.x - size.x / 2 - 2, half.y - size.y / 2 - 2};
+		if (room.x < 0 || room.y < 0) continue;
+		const Vec2 at = site.Middle() + Turned({(Hash01(number, 3, site.seed) * 2 - 1) * room.x, (Hash01(number, 4, site.seed) * 2 - 1) * room.y}, site.turn);
+		double sum = 0, low = 1e9, high = -1e9;
+		bool free = true;
+		for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { const Vec2 q = at + Turned({size.x * i / 2, size.y * j / 2}, site.turn); const double h = place.Height(q); sum += h; low = std::min(low, h); high = std::max(high, h); free &= h >= 1.2 && !place.Wet(q); }
+		if (!free || high - low > 4) continue;
+		double z = sum / 9;
+		/* Close to another building it stands as high as that one, and there must be room for each bank. */
+		auto near = [&](const WorksSite::Part &o, double gap) { return Touch(at, size * 0.5, site.turn, o.p.XY(), {o.width / 2, o.depth / 2}, o.turn, gap); };
+		for (const WorksSite::Part &o : site.parts) if (near(o, 5.5)) { z = o.p.z; break; }
+		for (const WorksSite::Part &o : site.parts) free &= !near(o, 3) && !near(o, std::abs(o.p.z - z) < 0.01 ? 3 : 5.5 + std::abs(o.p.z - z) / 0.4);
+		const double far = size.Length() / 2 + 20;
+		for (uint32_t id : place.net.Near(at.x - far, at.y - far, at.x + far, at.y + far)) {
+			const Edge &e = *place.net.GetEdge(id);
+			for (size_t i = 0; i < e.line.size(); i++) if (std::abs(e.z[i] - z) < 12) free &= !Touch(at, size * 0.5, site.turn, e.line[i], {0, 0}, 0, RulesOf(e).side + 1 + std::abs(e.z[i] - z) * 2);
+		}
+		const double height = part.height * (0.9 + 0.2 * Hash01(number, 5, site.seed));
+		if (!free || (place.layout && InTheAir(*place.layout, {at.x, at.y, z}, height))) continue;
+		site.parts.push_back({part.kind, {at.x, at.y, z}, across ? site.turn + PI / 2 : site.turn, double(part.width), double(part.depth), height, day});
+		return true;
+	}
+	return false;
 }
 
 std::vector<Corridor> PadsOf(const WorksSite &site)

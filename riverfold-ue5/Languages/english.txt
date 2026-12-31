@@ -362,6 +362,8 @@ en Has iron ore, waits for coal.
 # Sim industry
 en coal mine
 # to
+en a new hall
+# to
 
 # Sim language
 en Nederlands
@@ -1121,6 +1123,8 @@ en Demand is a little lower
 en Too little of its cargo is carried away
 # to
 en Nobody carries its cargo away
+# to
+en Business is good, so it builds
 # to
 en {1} makes very little now. Without good transport it will close.
 # to
@@ -1935,6 +1939,40 @@ en {1} must not stand next to houses.
 en Aircraft come down and go up here, and this is too high for that.
 # to
 en There is no room for all buildings here. Try a flatter place.
+# to
+en a new shed
+# to
+en a new office
+# to
+en a new barn
+# to
+en a new silo
+# to
+en a new tank
+# to
+en a new chimney
+# to
+en a new cooling tower
+# to
+en a new headframe
+# to
+en a new pump
+# to
+en a new crane
+# to
+en a new belt
+# to
+en a new windmill
+# to
+en a new tower
+# to
+en a new yard
+# to
+en a new heap
+# to
+en a new pond
+# to
+en a new pier
 # to
 
 # Sim language
@@ -3618,6 +3656,10 @@ en The most beautiful ride of the land
 # to
 en Window seats sold out
 # to
+en Full shelves in {1}
+# to
+en Sale of the year in {1}
+# to
 en Something to be proud of in {1}
 # to
 en Scaffolding down in {1}
@@ -5250,6 +5292,14 @@ en At most 50 km/h
 # to
 en At most 30 km/h
 # to
+en Empty: a good place for the next line
+# to
+en Half full
+# to
+en Full: the town grows faster
+# to
+en Overfull: the town pays less
+# to
 en This ship can go here
 # to
 en Open, but cut off
@@ -5291,6 +5341,8 @@ en One station with regular service helps it grow. More in other parts would hel
 en stations with regular service make it grow as fast as it can.
 # to
 en stations with regular service make it grow. More in other parts would help more.
+# to
+en {1} Its shops make it grow {2}% faster.
 # to
 en It doesn't grow.
 # to
@@ -5338,6 +5390,8 @@ en {1} When it is old, the town may build something larger here.
 # to
 
 # Sim town_world
+en The shops of {1} have more {2} than they can sell. The town pays less until less of it comes.
+# to
 en {1} builds a {2}.
 # to
 en {1} now has more than {2} people.
@@ -8148,6 +8202,12 @@ en It closes soon when nobody comes
 # to
 en It closes soon when nobody comes.
 # to
+en It builds more when it makes more and most of that is taken away
+# to
+en It builds more when much is brought here
+# to
+en Times it has grown
+# to
 en {1} of {2} in store
 # to
 en Iron ore
@@ -10056,6 +10116,8 @@ en What travels from station to station in a month
 # to
 en How fast each road and track may be used
 # to
+en How full the shops of the towns are. Hide some goods to see one kind alone
+# to
 en Is on its way
 # to
 en Has trouble
@@ -10072,9 +10134,13 @@ en Towns and nobody
 # to
 en There are no industries.
 # to
+en Nobody here makes anything for shops.
+# to
 en Nothing travels yet.
 # to
 en Building materials
+# to
+en In a year
 # to
 en In a month
 # to
@@ -12214,6 +12280,10 @@ en New towns by companies
 # to
 en Whether companies may found towns.
 # to
+en Full shops
+# to
+en Shops with enough food and goods let a town grow faster. It pays less for more than it can sell.
+# to
 en Private cars
 # to
 en Per cent of the usual number.
@@ -12546,8 +12616,6 @@ en New models, names, and which ones to hide
 # to
 en Power or room
 # to
-en In a year
-# to
 en Power for cost
 # to
 en Flies
@@ -12824,11 +12892,11 @@ en Without the picture
 # to
 en The game makes the land again
 # to
-en Quick (standard)
-# to
 en A good railway earns its price back in about 3 to 5 years
 # to
 en Everything costs two thirds more, so it takes longer until a line earns its price back
+# to
+en Very slow
 # to
 en Everything costs three times as much. Each line has to be planned well
 # to
@@ -12903,6 +12971,10 @@ en People who live close to it
 en Serves only
 # to
 en nothing yet
+# to
+en {1} full, pays {2}
+# to
+en {1} in the shops of the town. All companies fill them together
 # to
 en After an accident
 # to
@@ -13559,6 +13631,16 @@ en You are the sponsor. The town starts to build.
 en Show the plot
 # to
 en Go to the place that the town keeps for it
+# to
+en How full
+# to
+en All companies together. Full shops with food or goods let the town grow faster
+# to
+en As much as came lately, for a whole year
+# to
+en Of the usual price. Less when more comes than the shops can sell
+# to
+en Full with {1} in a year
 # to
 en Council
 # to

@@ -678,6 +678,13 @@ int64_t Economy::Transfer(uint8_t company, Fleet fleet, int32_t x, int32_t y, Pa
 	return share;
 }
 
+std::vector<Cargo> Economy::ShopCargo() const
+{
+	std::vector<Cargo> out;
+	for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != NOTHING && ShopSells(Cargo(c)) && std::any_of(this->industries.begin(), this->industries.end(), [&](const auto &i) { return SlotsOf(i.second.kind).Out(Cargo(c)) >= 0; })) out.push_back(Cargo(c));
+	return out;
+}
+
 Paid Economy::Deliver(const Drop &drop, Packet &packet)
 {
 	Paid paid;
@@ -715,7 +722,8 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 			i.companies[drop.company] = this->clock.day;
 		}
 
-		const int64_t total = this->Worth(part, drop.fleet, drop.x, drop.y);
+		int64_t total = this->Worth(part, drop.fleet, drop.x, drop.y);
+		if (to.type == Party::Type::Town) total = MulDiv(total, drop.pay, 1000);
 		/* Other companies that carried it get their share. If the end of the trip was so slow that not enough is left, all get less. */
 		int64_t others = 0, given = 0;
 		for (const Credit &c : part.credits) if (c.company != drop.company && this->companies.contains(c.company)) others += std::max<int64_t>(c.cents, 0);
@@ -799,6 +807,39 @@ bool Economy::ChangeLevel(Industry &i)
 	if (big) this->Tell(kind, 2, 0, {Party::Type::Industry, i.id}, i.site->x, i.site->y, i.name + ": " + i.change, i.name);
 	else this->TellServed(i, kind, i.name + ": " + i.change);
 	return true;
+}
+
+/** Whether so much goes through it, for so long, that its next building is due. */
+static bool Thrives(const Industry &i)
+{
+	if (i.grown >= GROWTHS || i.past.size() < 12 || !GrowthOf(i.kind)) return false;
+	const WorksSpec &spec = SpecOf(i.kind);
+	if (spec.type == WorksClass::Producer) return i.level >= tune::GROW_LEVEL[i.grown] && i.Carried(12) >= tune::GOOD_SHARE;
+	int64_t used = 0, most = 0;
+	for (int32_t n : i.Sum(12).used) used += n;
+	for (const Recipe &r : spec.recipes) { int64_t one = 0; for (const Recipe::Flow &f : r.in) one += f.amount; most = std::max(most, one * r.rounds * 12); }
+	return used * 1000 >= most * tune::GROW_USED[i.grown];
+}
+
+/** Who does well gets another building, so that one sees it from the air. It changes nothing that the industry makes. */
+void Economy::GrowSites(Outside &outside)
+{
+	int left = 3; // In one month, so that no step takes long.
+	for (auto &[id, i] : this->industries) {
+		if (left == 0) return;
+		if (i.state == WorkState::Building || i.gone || !Thrives(i)) continue;
+		if (const int32_t last = i.site->parts.empty() ? -1 : i.site->parts.back().since; last >= 0 && this->clock.day - last < 365 * tune::GROW_YEARS) continue;
+		left--;
+		const PartSpec &part = GrowthOf(i.kind)[i.grown++];
+		auto site = std::make_shared<WorksSite>(*i.site);
+		if (!GrowSite(outside.Here(), *site, part, this->clock.day)) continue; // Left out for good.
+		i.site = site;
+		i.change = std::string("Business is good, so it builds ") + AnotherOf(part.kind) + ".";
+		i.change_day = this->clock.day;
+		this->RebuildSites();
+		outside.SiteChanged({Party::Type::Industry, id});
+		this->TellServed(i, NewsKind::IndustryGrows, i.name + ": " + i.change);
+	}
 }
 
 void Economy::MonthOfIndustries(Outside &outside)
@@ -992,6 +1033,7 @@ void Economy::Step(Outside &outside)
 	Date today = this->MoneyDate(), next = DateOf(this->clock.day + this->book_shift + 1);
 	if (today.month != next.month) {
 		this->MonthOfIndustries(outside);
+		if (this->settings[Setting::Production] != PRODUCTION_FROZEN) this->GrowSites(outside);
 		this->MonthOfSubsidies(outside);
 		this->MonthOfCompanies(outside);
 		this->MonthOfTimes();

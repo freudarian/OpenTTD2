@@ -22,6 +22,7 @@ Ask it on the thread of the game when the mouse has stood still for a moment, no
 | `Industries` | How much of what a producer makes is taken away, in a year |
 | `Flows` | What usually goes from station to station in a month, `Stations::flows`: the wider the line, the more. It lies to the right of its direction |
 | `Speed` | The highest speed of each piece of track and road, from green to red. This finds the one bend that holds everybody up |
+| `Shops` | How full the shops of each town are, for the goods that `MapHide::cargo` doesn't hide |
 
 `KeysOf(view)` is the legend. For `Owners` the colours come from the caller. With 1,024 x 1,024 pixels a view takes 1 to 2 ms on a map of 8 km, `Towns` about 30 ms. Draw it once in a second at most, and `Towns` only when the window opens or an opinion changes.
 
