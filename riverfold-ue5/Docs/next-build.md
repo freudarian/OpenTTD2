@@ -291,9 +291,9 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 40, so far
+## Version 40
 
-Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empties `Game/Content/Generated` first, or models that are gone would go into the package; only its folder `Sound` stays, because `-RvSounds` alone makes that one. RiverfoldEditor has two new files, `ArtStreetWorlds.cpp` and `ArtToyStation.cpp`. The saves are version 14; those of 39 open.
+The PC compiled b2c5f2985 of it without a fault, and no Unreal code changed after that. Nothing of it was seen or measured yet. **All assets again** (`dev.sh assets`). A full run empties `Game/Content/Generated` first, or models that are gone would go into the package; only its folder `Sound` stays, because `-RvSounds` alone makes that one. RiverfoldEditor has two new files, `ArtStreetWorlds.cpp` and `ArtToyStation.cpp`. The saves are version 14; those of 39 open.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -309,6 +309,8 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empt
 | Repaired in `dev.sh look`: it starts with `-RvOnlyBars`, or the old tools of the tests take the keys for Road and Track; a building is asked for with its place; no note about Escape over a picture | `RvChecks.cpp`, `RvPlayer.cpp` | `look 39-house`, `look 39-connects`, `look 39-first`, `look 39-edge-large` |
 | Vehicles go to a depot for a newer model also without breakdowns, signals and tracks find their place at platforms and switches, and a waiting train says who stands first in its queue (rules and windows only) | [trains.md](trains.md) | a train that waits at a red signal: its window |
 | Two trucks more in the toy world: Drum (1942) and Domino (1985) | `Art/src/toy_vehicles.cpp` | the shop of a truck depot there, and both on the road with their lamps by night |
+| Banks without ribs: straight at the ends of airports, docks, bus stations and works, and soft where a bridge begins (rules only, map rules 8) | [maps.md](maps.md) | the airport of `dev.sh look 39-airport`, and a bridge from the side |
+| When two players change the orders of one vehicle, the first change stands and the second player is told; a better model is named; a loan above the most, and ships that can't go somewhere, are explained (rules and windows only) | [saving.md](saving.md), [ships.md](ships.md) | the orders of a ship, and `dev.sh together` |
 | Goods of the toy world pay less for each unit, because its vehicles take two to four times as many (rules only) | [economy.md](economy.md) | the prices in a toy world |
 | A new track keeps 20 m from truck stops and yards, and a truck that blocks a queue for minutes is towed to a depot (rules only) | [roads.md](roads.md), [stations.md](stations.md) | an old saved game with a queue that stood still |
 
