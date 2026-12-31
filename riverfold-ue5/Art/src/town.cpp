@@ -37,6 +37,7 @@ struct Block {
 	bool upper = false;       ///< It stands on another block: its lowest floor is a floor like the others.
 	SafeFunction<int(int side, int floor, int i, int count)> pick = {}; ///< Which piece, or -1 for none.
 	V3 second{1, 1, 1};       ///< Another tone, where `pattern` says so.
+	double base = CITY_BASE;  ///< Height of the ground floor.
 	int pattern = 0;          ///< 0 none, 1 every third floor, 2 a stripe in the middle, 3 the two highest floors, 4 both outer bays.
 	/** The colour of a bay above the ground floor. `i` -1: a corner. */
 	V3 Tone(int floor, int i, int count) const
@@ -45,7 +46,7 @@ struct Block {
 		return other ? this->second : this->tint;
 	}
 	double High() const { return this->z + this->Level(this->floors); }
-	double Level(int floor) const { return this->upper ? floor * CITY_FLOOR : floor == 0 ? 0 : CITY_BASE + (floor - 1) * CITY_FLOOR; } ///< Of a floor above the lowest one.
+	double Level(int floor) const { return this->upper ? floor * CITY_FLOOR : floor == 0 ? 0 : this->base + (floor - 1) * CITY_FLOOR; } ///< Of a floor above the lowest one.
 };
 
 /** Which body belongs to a kind that BuildHouse makes. */
@@ -91,6 +92,22 @@ int PeriodOf(const TownArt &art)
 	const int period = art.year < 1960 ? 1 : 2;
 	if (art.kind == Town::Shop && Random(art.seed ^ 0x5E0D).Chance(period == 1 ? .4 : .3)) return 0;
 	return period;
+}
+
+/** The same for homes, which follow it in the mild world only: the other worlds have homes of their own. */
+int HomePeriodOf(const TownArt &art)
+{
+	if (!art.periods || art.year < 1920 || art.clime != Clime::Mild) return 0;
+	switch (art.kind) {
+		case Town::GableHouse: case Town::Cottage: case Town::WorkersRow: case Town::Villa: case Town::GardenHouse: case Town::WingHouse: case Town::Merchant: case Town::Inn: case Town::Workshop: return art.year < 1960 ? 1 : 2;
+		default: return 0;
+	}
+}
+
+/** Homes with a flat roof, large windows and a terrace. Half of the others of their time keep a tiled roof, so that streets stay warm; nobody builds a villa with a tower any more. */
+bool FlatHome(const TownArt &art)
+{
+	return HomePeriodOf(art) == 2 && art.kind != Town::Merchant && art.kind != Town::Inn && art.kind != Town::Workshop && (art.kind == Town::Villa || Random(art.seed ^ 0xF1A7).Chance(.5));
 }
 
 class Builder {
@@ -255,7 +272,7 @@ private:
 					if (by_turret) what = Blank;
 					const double z = b.Level(floor);
 					if (what != 0) wall.gaps.push_back({(i + .5) * wide - length / 2, floor == 0 && what > 1 ? wide / 2 : 1.2, floor == 0 && what > 1 ? -9 : z + .6, z + 3.4});
-					if (floor == 0 && !b.upper) this->Add(Ground(b.finish, what), at, b.finish >= Modern && what < 2 ? b.tint : what >= 2 ? this->wood : WHITE, {1, k, 1});
+					if (floor == 0 && !b.upper) this->Add(Ground(b.finish, what), at, b.finish >= Modern && what < 2 ? b.tint : what >= 2 ? this->wood : WHITE, {1, k, b.base / CITY_BASE});
 					else this->Add(Upper(b.finish, what), at.Moved({0, 0, z}), b.Tone(floor, i, count), {1, k, 1});
 					if (floor == 0 && !b.upper && what == 2) { this->Lamp(this->Local(at, {.9, 1.33, 2.6}), 7); this->Lamp(this->Local(at, {.9, -1.33, 2.6}), 7); }
 					if (floor == 0 && !b.upper && what == 3) this->Lamp(this->Local(at, {1.2, 0, 2.8}), 6);
@@ -852,7 +869,7 @@ private:
 		Block b = foot;
 		b.x0 += 2.2; b.x1 -= 3; b.y0 += 3; b.y1 -= 3; b.z = foot.High(); b.floors = all - 2; b.upper = true; b.round = 0; b.finish = Modern;
 		b.tint = this->Pick({0xF7EFDC, 0xF1D3A8, 0xEFC3AA, 0xCFDDC4});
-		b.pick = [](int side, int floor, int i, int) { return (i + floor + side) % 2 == 0 ? Balcony : Tall; };
+		b.pick = [](int side, int floor, int i, int) { return side % 2 == 0 && (i + floor) % 4 == 0 ? Balcony : Tall; };
 		this->Build(b);
 		this->Garden(foot.x1 - 2.4, foot.x1 - .6, foot.y0 + 1.5, foot.y1 - 1.5, foot.High() + .12);
 		this->Garden(b.x0 + 4.5, b.x1 - .8, b.y0 + .8, b.y1 - .8, b.High() + .12);
@@ -1764,6 +1781,50 @@ private:
 	}
 
 	/** Buildings that have a body of their own, side by side when the plot has room for more. */
+	/** A home since 1960, on the plot of an old one, around `at`. Tells `site` where its door and its garage are. */
+	void FlatHouse(Body body, V3 at, Site &site)
+	{
+		const V3 low = PlanOf(body).Low() + at, high = PlanOf(body).High() + at;
+		const bool wing = body == Body::Corner || body == Body::Villa, bungalow = body == Body::Cottage, twin = body == Body::Twin, row = body == Body::Row;
+		Random p(site.seed ^ 0x3F0C), of(row ? this->art.seed : site.seed); // The homes of a row look alike.
+		constexpr uint32_t WALLS[] = {0xFBF4E4, 0xF7EFDC, 0xEFD9B8, 0xE9C3A4, 0xCFDDD6, 0xF1DC9A}, DOORS_OF[] = {0x8A5A2E, 0xB8623E, 0x3D5A73, 0x4E7A6A, 0xC8963C};
+		Block b{low.x, high.x - (wing ? 2.8 : 0), low.y, high.y, bungalow ? 1 : 2, Modern, Rgb(WALLS[of.Below(6)]), Top::Plain};
+		b.base = 3.2; b.closed[1] = site.right; b.closed[3] = site.left;
+		this->wood = Rgb(DOORS_OF[p.Below(5)]);
+		const int style = of.Below(3);
+		const bool garage = !twin && !row && p.Chance(.6);
+		b.pick = [=](int side, int floor, int i, int count) {
+			const int mirrored = twin && i >= count / 2 ? count - 1 - i : i;
+			if (side == 0 && floor == 0) return twin ? (mirrored == count / 2 - 1 ? 2 : 1) : i == 0 ? 2 : wing ? 0 : garage && i == count - 1 ? 4 : 1;
+			if (side == 0) return style == 2 && mirrored == 0 ? Balcony : style == 0 || mirrored % 2 == 0 ? Tall : Window;
+			return side == 2 ? (floor == 0 ? 1 : Window) : i % 2 == 0 ? (floor == 0 ? 1 : Window) : 0;
+		};
+		this->Build(b);
+		const int bays = std::max(1, static_cast<int>(std::lround((b.y1 - b.y0) / CITY_BAY)));
+		const double bay = (b.y1 - b.y0) / bays, door = b.y0 + bay * (twin ? bays / 2 - .5 : .5), roof = b.High() + .12;
+		Block last = b;
+		if (wing) { // Lower, with a terrace on it.
+			Block low_part = b;
+			low_part.x0 = b.x1 - .3; low_part.x1 = high.x; low_part.y0 = b.y0 + bay * 1.1; low_part.floors = 1;
+			low_part.closed[2] = low_part.joined[2] = true;
+			low_part.pick = [=](int side, int, int i, int count) { return side == 0 ? (garage && i == count - 1 ? 4 : 1) : i % 2; };
+			this->Build(low_part);
+			last = low_part;
+			this->Add(piece::PARASOL, this->At({high.x - 1.5, low_part.y0 + 1.6, low_part.High() + .12}), this->Pick({0xE9566A, 0xF5B93A, 0x4FB3A6}));
+			this->Add(piece::TUB, this->At({high.x - 1, high.y - 1, low_part.High() + .12}));
+		} else if (bungalow) { // One room higher at one side.
+			Block room = b;
+			room.y0 = (low.y + high.y) / 2; room.x0 += .6; room.x1 -= 1.4; room.y1 -= .4; room.z = b.High(); room.upper = true; room.closed[1] = false; room.closed[3] = false;
+			room.tint = this->wood * .5 + b.tint * .5;
+			room.pick = [](int side, int, int i, int) { return side == 0 || i % 2 == 0 ? Tall : 0; };
+			this->Build(room);
+		}
+		if (this->art.year >= 2005 && p.Chance(.5)) this->Add(piece::SUN_PANELS, this->At({(b.x0 + b.x1) / 2 - .6, b.y0 + 2.2, roof}));
+		site.entry = V3{b.x1, door, 0} - at;
+		const double end = last.y1 - last.y0;
+		if (garage) site.drive = last.y1 - end / std::max(1L, std::lround(end / CITY_BAY)) / 2 - at.y;
+	}
+
 	void Houses()
 	{
 		const Body body = BodyOf(this->art.kind, this->art.clime);
@@ -1782,6 +1843,8 @@ private:
 			site.front = this->art.front;
 			site.town = this->art.town; site.yard = this->art.yard; site.varied = this->art.varied; site.toy = this->art.clime == Clime::Toy; site.grass = this->art.grass; site.vines = this->art.vines;
 			if (this->art.ground) { const auto &land = this->art.ground; site.ground = [&land, x, y](double u, double v) { return land(u + x, v + y); }; }
+			site.period = HomePeriodOf(this->art);
+			if (FlatHome(this->art)) this->FlatHouse(body, {x, y, 0}, site);
 			const std::vector<Placement> house = BuildHouse(site);
 			this->out.still.insert(this->out.still.end(), house.begin(), house.end());
 		}
@@ -1826,6 +1889,7 @@ bool IsFrontDoor(int i)
 double TopOf(const TownArt &art)
 {
 	if (PeriodOf(art) > 0) return CITY_BASE + (std::max(1, art.floors) - 1) * CITY_FLOOR + 1;
+	if (FlatHome(art)) return 7.6;
 	switch (art.kind) {
 		case Town::Cottage: case Town::GardenHouse: return 7.3;
 		case Town::Workshop: return 7.9;

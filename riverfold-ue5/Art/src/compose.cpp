@@ -15,6 +15,7 @@ constexpr uint32_t LOGS[] = {0xC08A55, 0xA06B40, 0x8A5A3A, 0xD2A56E, 0x9C4F38};
 constexpr uint32_t NORDIC[] = {0xA83A2C, 0xB5482F, 0xD9A441, 0x5C7F93, 0xEDE6D6, 0x7C8F6A};
 constexpr uint32_t CAKE[] = {0xC98A4E, 0xB9773F, 0xE2B07A, 0xF3C9D2, 0xBFE3DC};
 constexpr uint32_t CANDY[] = {0xF28FB0, 0x7FCBE0, 0xF6D35A, 0x9ADB8C, 0xF5A562, 0xB79BE0};
+constexpr uint32_t LIGHT[] = {0xFFFBF0, 0xF7EFDC, 0xEFE3CC, 0xE3E6E1, 0xF1D9BE, 0xF6E7B8};
 constexpr uint32_t ACCENT[] = {0x2F6B5E, 0x2E5C8A, 0xB23A34, 0x3E7A3B, 0xD98A2B, 0x7A3E57, 0x1F4E5F, 0x587B8C};
 constexpr uint32_t FRAMES[] = {0xFFFDF5, 0xFFFDF5, 0xFFFDF5, 0xDCE8DE, 0x5B4636};
 
@@ -42,6 +43,7 @@ private:
 	void SetHeight();
 	void Openings(Finish finish);
 	void Entrance(const Slot &slot);
+	void Steps(double x, double y, double z, int first);
 	void Garden();
 	void Climbers(); ///< Plants on walls without openings.
 	void Overgrown();
@@ -64,8 +66,15 @@ void Builder::SetHeight()
 
 void Builder::Openings(Finish finish)
 {
-	const int window = finish == Finish::Timber ? (this->r.Chance(.7) ? 2 : 0) : finish == Finish::Brick ? (this->r.Chance(.6) ? 1 : 3) : this->r.Below(4);
-	const bool shutters = finish != Finish::Timber && this->r.Chance(.65), boxes = this->r.Chance(.75), oriel = this->site.body == Body::Merchant && this->r.Chance(.6);
+	int window = finish == Finish::Timber ? (this->r.Chance(.7) ? 2 : 0) : finish == Finish::Brick ? (this->r.Chance(.6) ? 1 : 3) : this->r.Below(4);
+	bool shutters = finish != Finish::Timber && this->r.Chance(.65), boxes = this->r.Chance(.75);
+	if (const int period = this->site.period; period > 0) {
+		Random own(this->site.seed ^ 0x9E21);
+		window = period == 1 ? own.Below(2) : 3;
+		shutters = period == 1 && own.Chance(.25);
+		boxes = own.Chance(period == 1 ? .4 : .2);
+	}
+	const bool oriel = this->site.body == Body::Merchant && this->r.Chance(.6);
 	const double full = this->r.In(.35, 1); // Part of the windows that have flowers.
 	for (const Slot &slot : this->plan.slots) {
 		const V3 way{std::cos(slot.yaw), std::sin(slot.yaw), 0};
@@ -117,6 +126,13 @@ void Builder::Openings(Finish finish)
 	}
 }
 
+/** As many as the slope asks for, from a door or a porch down to the land. */
+void Builder::Steps(double x, double y, double z, int first)
+{
+	const int steps = std::clamp(static_cast<int>(std::ceil((this->floor + z - this->Ground(x + .4, y)) / .17 - .3)), 0, 16);
+	for (int i = 0; i < steps - 1 || i == 0; i++) this->OnHouse(piece::STEP, {x + i * .30, y, z - .02 - (i + first) * .17}, 0);
+}
+
 void Builder::Entrance(const Slot &slot)
 {
 	this->OnHouse(piece::DOOR + this->r.Below(DOORS), slot.at, slot.yaw, this->door);
@@ -130,10 +146,7 @@ void Builder::Entrance(const Slot &slot)
 	} else if (!shop && this->site.body != Body::Gable && (this->site.body == Body::School || this->r.Chance(.6))) {
 		this->OnHouse(piece::HOOD, slot.at, slot.yaw);
 	}
-	/* As many steps as the slope asks for. */
-	const double drop = this->floor + slot.at.z - this->Ground(x + .4, slot.at.y);
-	const int steps = std::clamp(static_cast<int>(std::ceil(drop / .17 - .3)), 0, 16);
-	for (int i = 0; i < steps - 1 || i == 0; i++) this->OnHouse(piece::STEP, {x + i * .30, slot.at.y, slot.at.z - .02 - (i + (x > slot.at.x + 1 ? 1 : 0)) * .17}, 0);
+	this->Steps(x, slot.at.y, slot.at.z, x > slot.at.x + 1 ? 1 : 0);
 	if (x < slot.at.x + 1 && !shop && this->site.body != Body::Station) this->OnHouse(piece::WALL_LAMP, slot.at + V3{0, .95, 1.75}, 0);
 	if (!shop) return;
 	this->OnHouse(piece::SIGN + this->r.Below(SIGNS), {slot.at.x, slot.at.y + (this->r.Chance(.5) ? .98 : -.98), 3.05}, 0, this->accent);
@@ -153,7 +166,8 @@ void Builder::Entrance(const Slot &slot)
 void Builder::Garden()
 {
 	const V3 low = this->plan.Low(), high = this->plan.High();
-	const Slot &door = *std::find_if(this->plan.slots.begin(), this->plan.slots.end(), [](const Slot &s) { return s.kind == Kind::Door; });
+	Slot door = *std::find_if(this->plan.slots.begin(), this->plan.slots.end(), [](const Slot &s) { return s.kind == Kind::Door; });
+	if (!std::isnan(this->site.entry.x)) door.at = this->site.entry;
 	/* Beside the door. */
 	const double depth = this->site.front;
 	if (this->site.body != Body::Corner && this->r.Chance(.7)) this->OnGround(piece::POTS, door.at.x + .32, door.at.y - 1.08, 0);
@@ -176,23 +190,31 @@ void Builder::Garden()
 	const V3 paint = hedge ? V3{1, 1, 1} : this->r.Chance(.7) ? Rgb(0xFBF7EA) : this->accent;
 	const int which = hedge ? piece::HEDGE : piece::PICKETS;
 	this->Fence({edge, y0, 0}, {edge, door.at.y - .58, 0}, which, paint);
-	this->Fence({edge, door.at.y + .58, 0}, {edge, y1, 0}, which, paint);
+	const double drive = this->site.drive; // Behind the door along y.
+	const auto on_drive = [drive](double y) { return std::abs(y - drive) < 1.75; };
+	if (std::isnan(drive)) this->Fence({edge, door.at.y + .58, 0}, {edge, y1, 0}, which, paint);
+	else {
+		this->Fence({edge, door.at.y + .58, 0}, {edge, drive - 1.4, 0}, which, paint);
+		if (y1 - drive > 1.8) this->Fence({edge, drive + 1.4, 0}, {edge, y1, 0}, which, paint);
+		const int slabs = std::max(1, static_cast<int>(std::lround((depth + .4) / 2.1)));
+		for (int i = 0; i < slabs; i++) this->OnGround(piece::PATIO, high.x + (i + .5) * (depth + .4) / slabs, drive, 0);
+	}
 	this->OnGround(piece::GATE, edge, door.at.y, 0, hedge ? this->accent : paint);
 	if (!this->site.left) this->Fence({high.x + .2, y0, 0}, {edge, y0, 0}, which, paint); // Else the neighbour has it.
 	this->Fence({edge, y1, 0}, {high.x + .2, y1, 0}, which, paint);
 	const double wall = high.x; // Plants along the wall and along the fence, away from the path.
 	for (double y = y0 + .55; y < y1 - .4; y += this->r.In(.75, 1.15)) {
-		if (std::abs(y - door.at.y) < 1.5) continue;
+		if (std::abs(y - door.at.y) < 1.5 || on_drive(y)) continue;
 		const bool wing = this->site.body == Body::Corner && y < .3;
-		const double front = wing ? this->plan.volumes[0].x1 : wall, turn = this->r.In(0, 2 * Pi), size = this->r.In(.8, 1.15);
+		const double front = !std::isnan(this->site.entry.x) && y < door.at.y + 1.6 ? door.at.x : wing ? this->plan.volumes[0].x1 : wall, turn = this->r.In(0, 2 * Pi), size = this->r.In(.8, 1.15);
 		this->OnGround(this->r.Chance(.45) ? piece::BUSH : piece::FLOWERS, front + .62, y, turn, {1, 1, 1}, size);
 	}
 	for (double y = y0 + .6; y < y1 - .5; y += this->r.In(.7, 1.6)) {
-		if (std::abs(y - door.at.y) < 1.1) continue;
+		if (std::abs(y - door.at.y) < 1.1 || on_drive(y)) continue;
 		const double turn = this->r.In(0, 2 * Pi), size = this->r.In(.8, 1.2);
 		this->OnGround(piece::FLOWERS, edge - .5, y, turn, {1, 1, 1}, size);
 	}
-	if (this->r.Chance(.5)) this->OnGround(piece::BENCH, wall + depth * .52, door.at.y > 0 ? low.y + 1.3 : high.y - 1.3, 0, this->accent);
+	if (this->r.Chance(.5) && std::isnan(drive)) this->OnGround(piece::BENCH, wall + depth * .52, door.at.y > 0 ? low.y + 1.3 : high.y - 1.3, 0, this->accent);
 }
 
 void Builder::Climbers()
@@ -393,7 +415,20 @@ std::vector<Placement> Builder::Run()
 		roof = {want.x / tile.x, want.y / tile.y, want.z / tile.z};
 		this->wall = Pick(PLASTER, this->r); this->accent = Pick(CANDY, this->r); this->door = Pick(CANDY, this->r);
 	}
+	if (this->site.period > 0) {
+		Random own(this->site.seed ^ 0x71D3);
+		const bool first = this->site.period == 1;
+		finish = Allows(this->site.body, Finish::Brick) && own.Chance(first ? .6 : .35) ? Finish::Brick : Finish::Plaster;
+		this->wall = finish == Finish::Brick ? Rgb(0xFFF4DC) : first ? Pick(TIMBER, own) : Pick(LIGHT, own);
+		cover = own.Chance(first ? .15 : .55) ? Cover::Slate : Cover::Pantile;
+		if (this->site.varied) roof = RoofTint(this->site.town, this->site.seed, cover == Cover::Slate);
+	}
 	this->SetHeight();
+	if (!std::isnan(this->site.entry.x)) {
+		this->Steps(this->site.entry.x + 1.6, this->site.entry.y, 0, 1);
+		this->Garden();
+		return std::move(this->out);
+	}
 	this->OnHouse(piece::WALLS + WallPiece(body, static_cast<int>(finish)), {}, 0, this->wall);
 	this->OnHouse(piece::ROOFS + body * COVERS + static_cast<int>(cover), {}, 0, roof);
 	this->OnHouse(piece::FEET + body, {}, 0, this->site.toy && !toy && this->site.body == Body::Station ? [&] { const V3 want = Mix(Pick(CANDY, this->r), {1, 1, 1}, .25), stone = Rgb(0xBCAF9B); /* Of the foot. */ return V3{want.x / stone.x, want.y / stone.y, want.z / stone.z}; }() : V3{1, 1, 1});

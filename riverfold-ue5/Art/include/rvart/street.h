@@ -289,6 +289,9 @@ struct Site {
 	bool varied = false;   ///< Roofs in many colours, other awnings and plants on bare walls.
 	bool toy = false;      ///< The toy world: every house gets the colours of sweets.
 	double grass = 0, vines = 0; ///< 0 to 1, for Overgrow.
+	int period = 0;        ///< 1: built between 1920 and 1960, plain brick or plaster. 2: after that, light walls without shutters.
+	V3 entry{NAN, 0, 0};   ///< Something else stands in place of the house, with its door here: only its steps and garden are made.
+	double drive = NAN;    ///< With `entry`: the middle of its garage along y. A drive runs from there to the street.
 };
 std::vector<Placement> BuildHouse(const Site &site);
 

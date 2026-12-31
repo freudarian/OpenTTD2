@@ -2141,7 +2141,7 @@ static void Greens()
 	const int few = roofs(1960, Clime::Mild, piece::ROOF_AERIAL), peak = roofs(1985, Clime::Mild, piece::ROOF_AERIAL), later = roofs(2020, Clime::Mild, piece::ROOF_AERIAL);
 	CHECK(few > 0 && peak > few && later > 0 && later < peak, "aerials: %d, %d, %d", few, peak, later);
 	CHECK(roofs(1980, Clime::Mild, piece::ROOF_DISH) == 0 && roofs(2010, Clime::Mild, piece::ROOF_DISH) > 0, "dishes in the wrong years");
-	/* Shops, flats and offices show when they were built. What was built until 1920 stays as it was, and so do the toy world and homes. */
+	/* Shops, flats and offices show when they were built. What was built until 1920 stays as it was, and so does the toy world. */
 	/* All designs of towers stay on their plot, with a door in the front, at every height. */
 	for (int i = 0; i < 80; i++) {
 		TownArt a; a.kind = Town::GlassTower; a.seed = i; a.width = a.depth = 22; a.floors = 10 + i % 11; a.year = i % 2 ? 1975 : 2005; a.periods = true;
@@ -2152,6 +2152,29 @@ static void Greens()
 		}
 		CHECK(doors == 1, "tower %d has %d doors in the front", i, doors);
 	}
+	/* Homes since 1960 stand on the plot of the old ones, with a front door for each family, and nothing but the house itself stands on their drive. */
+	int flat = 0, drives = 0;
+	for (Town kind : {Town::GableHouse, Town::Cottage, Town::WingHouse, Town::WorkersRow, Town::Villa, Town::GardenHouse}) for (int i = 0; i < 60; i++) {
+		TownArt a; a.kind = kind; a.seed = i; a.width = kind == Town::WorkersRow ? 16 : kind == Town::GableHouse ? 9 : 13.5; a.depth = 12; a.front = 3; a.year = 1990; a.varied = a.periods = true;
+		const Lot lot = LotOf(a);
+		const auto all = BuildTown(a).still;
+		int doors = 0;
+		bool modern = false;
+		for (const Placement &p : all) { doors += IsFrontDoor(p.piece) && p.frame.x.x > .9; modern = modern || (p.piece >= piece::MODERN_BASE && p.piece <= piece::MODERN_EDGE_CORNER); }
+		CHECK(doors == (kind == Town::WorkersRow ? 3 : kind == Town::GardenHouse ? 2 : 1), "home %d of kind %d has %d doors in the front", i, static_cast<int>(kind), doors);
+		CHECK(kind != Town::Villa || modern, "villa %d of 1990 has a tower", i);
+		flat += modern;
+		for (const Placement &p : all) {
+			if (p.piece >= piece::MODERN_BASE && p.piece <= piece::MODERN_EDGE_CORNER) {
+				const V3 d = p.frame.o - lot.frame.o;
+				CHECK(std::abs(d.x) < lot.depth / 2 + .1 && std::abs(d.y) < lot.width / 2 + .1 && p.stretch.y > .3 && p.stretch.y < 3, "%s of home %d stands at %.1f, %.1f, stretched %.2f", PieceAt(p.piece).name.c_str(), i, d.x, d.y, p.stretch.y);
+			}
+			if (p.piece != piece::MODERN_BASE + 4) continue;
+			drives++;
+			for (const Placement &q : all) if (q.frame.o.x > p.frame.o.x + .3 && std::abs(q.frame.o.y - p.frame.o.y) < 1.2) CHECK(q.piece == piece::PATIO, "%s stands on a drive", PieceAt(q.piece).name.c_str());
+		}
+	}
+	CHECK(flat > 150 && flat < 270 && drives > 60, "%d of 360 homes have a flat roof, %d a garage", flat, drives);
 	for (Town kind : {Town::Shop, Town::TownFlats, Town::Offices, Town::Villa}) for (Clime clime : {Clime::Mild, Clime::Toy}) {
 		int changed[3] = {};
 		for (int i = 0; i < 60; i++) for (int k = 0; k < 3; k++) {
@@ -2161,7 +2184,7 @@ static void Greens()
 			a.periods = true;
 			changed[k] += sum() != before;
 		}
-		const bool shows = clime == Clime::Mild && kind != Town::Villa;
+		const bool shows = clime == Clime::Mild;
 		CHECK(changed[0] == 0 && (shows ? changed[1] > 25 && changed[2] > 30 : changed[1] + changed[2] == 0), "kind %d built in 1900, 1945 and 1990: %d, %d and %d of 60 differ", static_cast<int>(kind), changed[0], changed[1], changed[2]);
 	}
 	int kinds[static_cast<int>(Green::End)] = {};
