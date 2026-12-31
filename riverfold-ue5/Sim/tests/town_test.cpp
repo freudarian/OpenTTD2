@@ -394,6 +394,44 @@ static void TestGreat()
 	Sound(w, "at the end");
 }
 
+/** Shops that are full let a town grow, and those that are overfull pay less. */
+static void TestShops()
+{
+	Check(ShopPay(0) == 1000 && ShopPay(1000) == 1000 && ShopPay(1500) == 875 && ShopPay(2000) == 750 && ShopPay(3000) == 500 && ShopPay(10000) == 500, "what shops pay");
+	World w(Game(21, 8), Threads);
+	Towns &all = *w.Service();
+	const TownData &t = all.list.begin()->second;
+	const uint32_t id = t.id;
+	auto months = [&](World &x, int n, Cargo kind, int32_t year) { // It comes a little before the end of the month.
+		for (int m = 0; m < n; m++) { x.Service()->Got(id, 1, kind, x.Cities()->ShopNeed(x.Cities()->list.at(id)) * year / 1200, x.Money()->clock.day); for (int i = 0; i < World::MONTH; i++) x.Step(); }
+	};
+	const int32_t speed = t.speed;
+	months(w, 24, Cargo::Food, 100);
+	Check(std::abs(all.ShopFull(t, Cargo::Food) - 1000) < 80 && all.ShopFull(t, Cargo::Goods) == 0, "a year of food fills the shops", all.ShopFull(t, Cargo::Food));
+	Check(all.Trade(t) > 450 && all.Trade(t) <= 500 && t.speed > speed * 14 / 10 && t.speed < speed * 17 / 10, "and the town grows half faster", double(t.speed) / speed);
+	Check(all.StateOf(t, *w.Map(), w.Money()->clock.day).find("% faster") != std::string::npos, "it says so");
+	Check(w.Stops()->pays.empty() && !t.overfull, "for the usual price");
+	Check(ShopPay(all.ShopFull(t, Cargo::Food, all.ShopNeed(t))) < 800, "somebody who wants to bring as much again knows better");
+	months(w, 24, Cargo::Goods, 200);
+	Check(all.ShopFull(t, Cargo::Food) < 100, "food is eaten", all.ShopFull(t, Cargo::Food));
+	const auto pays = w.Stops()->pays.find(id);
+	const int32_t pay = pays == w.Stops()->pays.end() || !pays->second.contains(Cargo::Goods) ? 0 : pays->second.at(Cargo::Goods);
+	Check(std::abs(pay - 750) < 30, "too many goods get a lower price", pay);
+	Check(t.overfull && std::any_of(w.Money()->news.begin(), w.Money()->news.end(), [](const News &n) { return n.kind == NewsKind::ShopsFull; }), "the news tells it");
+	std::string why;
+	const std::unique_ptr<World> copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+	Check(copy && copy->Digest() == w.Digest(), "it can be saved " + why);
+	if (!copy) return;
+	for (World *x : {&w, copy.get()}) months(*x, 2, Cargo::Fuel, 100);
+	Check(copy->Digest() == w.Digest(), "and goes on the same way");
+	months(w, 6, Cargo::Fuel, 100);
+	Check(w.Stops()->pays.empty(), "the price comes back by itself");
+	Check(all.Trade(t) < 500 && all.ShopFull(t, Cargo::Fuel) > 0, "fuel gives no growth", all.Trade(t));
+	TownRules rules;
+	rules.shops = 0;
+	Check(w.Do({1, TownCommand{ChangeTownRules{rules}}}, Threads).ok && all.Trade(t) == 0 && all.ShopFull(t, Cargo::Fuel) == 0, "a game without this rule");
+}
+
 /** What travellers see, and what they pay for it. */
 static void TestScenic()
 {
@@ -566,7 +604,7 @@ static void TestTunnels()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"shops", TestShops}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

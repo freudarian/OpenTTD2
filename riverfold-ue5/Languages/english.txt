@@ -3562,6 +3562,10 @@ en The most beautiful ride of the land
 # to
 en Window seats sold out
 # to
+en Full shelves in {1}
+# to
+en Sale of the year in {1}
+# to
 en Something to be proud of in {1}
 # to
 en Scaffolding down in {1}
@@ -5118,6 +5122,14 @@ en At most 50 km/h
 # to
 en At most 30 km/h
 # to
+en Empty: a good place for the next line
+# to
+en Half full
+# to
+en Full: the town grows faster
+# to
+en Overfull: the town pays less
+# to
 en This ship can go here
 # to
 en Open, but cut off
@@ -5159,6 +5171,8 @@ en One station with regular service helps it grow. More in other parts would hel
 en stations with regular service make it grow as fast as it can.
 # to
 en stations with regular service make it grow. More in other parts would help more.
+# to
+en {1} Its shops make it grow {2}% faster.
 # to
 en It doesn't grow.
 # to
@@ -5206,6 +5220,8 @@ en {1} When it is old, the town may build something larger here.
 # to
 
 # Sim town_world
+en The shops of {1} have more {2} than they can sell. The town pays less until less of it comes.
+# to
 en {1} builds a {2}.
 # to
 en {1} now has more than {2} people.
@@ -9924,6 +9940,8 @@ en What travels from station to station in a month
 # to
 en How fast each road and track may be used
 # to
+en How full the shops of the towns are. Hide some goods to see one kind alone
+# to
 en Is on its way
 # to
 en Has trouble
@@ -9940,9 +9958,13 @@ en Towns and nobody
 # to
 en There are no industries.
 # to
+en Nobody here makes anything for shops.
+# to
 en Nothing travels yet.
 # to
 en Building materials
+# to
+en In a year
 # to
 en In a month
 # to
@@ -12082,6 +12104,10 @@ en New towns by companies
 # to
 en Whether companies may found towns.
 # to
+en Full shops
+# to
+en Shops with enough food and goods let a town grow faster. It pays less for more than it can sell.
+# to
 en Private cars
 # to
 en Per cent of the usual number.
@@ -12413,8 +12439,6 @@ en All models
 en New models, names, and which ones to hide
 # to
 en Power or room
-# to
-en In a year
 # to
 en Power for cost
 # to
@@ -12771,6 +12795,10 @@ en People who live close to it
 en Serves only
 # to
 en nothing yet
+# to
+en {1} full, pays {2}
+# to
+en {1} in the shops of the town. All companies fill them together
 # to
 en After an accident
 # to
@@ -13427,6 +13455,16 @@ en You are the sponsor. The town starts to build.
 en Show the plot
 # to
 en Go to the place that the town keeps for it
+# to
+en How full
+# to
+en All companies together. Full shops with food or goods let the town grow faster
+# to
+en As much as came lately, for a whole year
+# to
+en Of the usual price. Less when more comes than the shops can sell
+# to
+en Full with {1} in a year
 # to
 en Council
 # to

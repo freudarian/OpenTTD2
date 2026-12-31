@@ -73,7 +73,7 @@ enum class NewsKind : uint8_t {
 	GoalDone, GoalFailed, StoryWon, StoryLost,
 	VehicleOffer,
 	Message,                 ///< Of a story that a player wrote.
-	GreatWished, GreatOpens, ScenicLine,
+	GreatWished, GreatOpens, ScenicLine, ShopsFull,
 	COUNT
 };
 struct News {
@@ -163,6 +163,7 @@ struct Drop {
 	std::vector<uint32_t> industries; ///< In reach of the station, in order of id.
 	uint32_t town = 0;       ///< 0 when no houses in reach take this cargo.
 	std::vector<uint8_t> heads; ///< Headquarters in reach.
+	int32_t pay = 1000;      ///< Thousandths that the town pays: less when its shops are overfull.
 };
 struct Paid {
 	int32_t amount = 0;      ///< What was accepted. The rest stays in the packet.
@@ -251,6 +252,7 @@ public:
 	void Leave(Packet &packet) const;        ///< Call when a packet is loaded at its first station: now the time runs.
 	void PutInto(Load &vehicle, Load cargo) const; ///< Leave, and put it into a vehicle.
 	bool Accepts(const Drop &drop, const Packet &packet, std::string *why = nullptr) const;
+	std::vector<Cargo> ShopCargo() const;    ///< What the shops of towns sell and somebody here makes, in order.
 	Paid Deliver(const Drop &drop, Packet &packet);
 	int64_t Transfer(uint8_t company, Fleet fleet, int32_t x, int32_t y, Packet &packet) const; ///< Gives the share of this vehicle, which is not paid yet.
 	int64_t Worth(const Packet &packet, Fleet fleet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.

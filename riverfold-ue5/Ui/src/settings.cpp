@@ -86,6 +86,7 @@ std::vector<Knob> KnobsOf(const World *w, const Settings &settings, const TownRu
 	town(102, "Towns build streets", "Otherwise only players do.", towns.streets, normal.streets, {}, [](TownRules &r, int32_t v) { r.streets = uint8_t(v); });
 	town(103, "Streets over tracks", "Whether new streets of towns may cross a track.", towns.crossings, normal.crossings, {}, [](TownRules &r, int32_t v) { r.crossings = uint8_t(v); });
 	town(104, "New towns by companies", "Whether companies may found towns.", towns.founding, normal.founding, {}, [](TownRules &r, int32_t v) { r.founding = uint8_t(v); });
+	town(105, "Full shops", "Shops with enough food and goods let a town grow faster. It pays less for more than it can sell.", towns.shops, normal.shops, {}, [](TownRules &r, int32_t v) { r.shops = uint8_t(v); });
 	/* What only a world has. */
 	if (w && w->Roads() && w->Rail() && w->Stops()) {
 		auto more = [&](int32_t id, SettingsTab tab, const char *name, const char *help, int32_t value, int32_t usual, auto put) -> Knob & {

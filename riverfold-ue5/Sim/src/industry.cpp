@@ -122,6 +122,7 @@ std::vector<Works> TakersOf(Cargo kind, Climate climate)
 }
 
 bool TownTakes(Cargo kind) { return SpecOf(kind).town; }
+int32_t ShopPay(int32_t full) { return std::clamp(1000 - (full - 1000) * tune::SHOP_FALL / 1000, tune::SHOP_LEAST, 1000); }
 bool OwnTownTakes(Cargo kind)
 {
 	switch (kind) {

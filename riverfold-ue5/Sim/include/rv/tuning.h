@@ -87,6 +87,11 @@ constexpr int OFFER_SHOPS = 1500;         ///< People in a town whose shops ask 
 constexpr int OFFER_PEOPLE = 500;         ///< People in a town, before many of them want to go somewhere.
 constexpr int OFFER_NEAR = 1000, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
 
+/* Shops of towns. */
+constexpr int SHOP_TOWN = 200, SHOP_PEOPLE = 200; ///< Of each kind in a year: for the town, and for each 1,000 people. One well served works fills a town of about 4,500.
+constexpr int SHOP_FALL = 250;            ///< Thousandths less pay when twice as much comes as they need, and so on...
+constexpr int SHOP_LEAST = 500;           ///< ...down to this.
+
 /* Stations. */
 constexpr double STATION_SLOPE = 0.03;    ///< The land may rise so much. Joris's wish.
 constexpr double END_SLOPE = 0.012;       ///< Of a track from whose end a new station goes on.

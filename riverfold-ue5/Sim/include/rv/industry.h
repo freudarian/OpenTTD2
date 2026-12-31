@@ -205,6 +205,8 @@ std::vector<Stone> StonesIn(const Place &place, const std::vector<SitePtr> &site
 std::vector<Works> MakersOf(Cargo kind, Climate climate);
 std::vector<Works> TakersOf(Cargo kind, Climate climate);
 bool TownTakes(Cargo kind);
+inline bool ShopSells(Cargo kind) { return TownTakes(kind) && SpecOf(kind).group != CargoGroup::People; } ///< Food, goods and the like: towns need so much of it, and no more.
+int32_t ShopPay(int32_t full);        ///< What a town pays when its shops are so full, both in thousandths. See Docs/towns.md.
 std::vector<Cargo> NeedsOf(Works kind, Climate climate); ///< What it takes, without cargo that does not exist in this climate.
 std::vector<Works> ChainOf(Works kind, Climate climate); ///< Everything that is connected with it, producers first.
 

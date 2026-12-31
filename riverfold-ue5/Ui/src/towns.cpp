@@ -204,6 +204,29 @@ static void AddGreat(Sheet &s, const World &w, const Ask &ask, const TownData &t
 	s.parts.push_back(act);
 }
 
+/** The shelves of its shops, one for each kind that somebody here makes. */
+static void AddShops(Sheet &s, const World &w, const Ask &ask, const TownData &t)
+{
+	const Towns &all = *w.Cities();
+	if (!all.rules.shops) return;
+	Part p;
+	p.kind = Part::Kind::Table; p.title = "Shops"; p.empty = "Nobody here makes anything for shops.";
+	p.columns = {Title(ask, 0, "Goods", "Building materials", false, true), Title(ask, 0, "How full", "1,000%", true, false, "All companies together. Full shops with food or goods let the town grow faster"), Title(ask, 0, "In a year", "10,000", true, false, "As much as came lately, for a whole year"), Title(ask, 0, "Pays", "100%", true, false, "Of the usual price. Less when more comes than the shops can sell")};
+	for (Cargo c : w.Money()->ShopCargo()) {
+		const int32_t full = all.ShopFull(t, c), pay = ShopPay(full);
+		const auto came = t.shops.find(c);
+		Row r;
+		r.key = uint64_t(c) + 1;
+		Cell name = Say(Capital(SpecOf(c).name)), much = Say(Percent(full / 1000.0), full > 1000 ? Tone::Warning : full >= 750 ? Tone::Good : Tone::Normal);
+		name.icon = IconOf(c);
+		much.share = std::min(1.0, full / 1000.0); much.tip = "Full with " + CargoText(all.ShopNeed(t), c) + " in a year";
+		r.cells = {name, much, Number(came == t.shops.end() ? 0 : came->second * 2, Measure::Count), Say(Percent(pay / 1000.0), pay < 1000 ? Tone::Warning : Tone::Normal)};
+		p.rows.push_back(std::move(r));
+	}
+	p.total = int32_t(p.rows.size());
+	s.parts.push_back(std::move(p));
+}
+
 Sheet MakeTown(const World &w, const Ask &ask)
 {
 	Sheet s;
@@ -226,6 +249,7 @@ Sheet MakeTown(const World &w, const Ask &ask)
 		AddWishes(how, w, ask, {Party::Type::Town, t.id});
 		s.parts.push_back(how);
 		AddGreat(s, w, ask, t);
+		AddShops(s, w, ask, t);
 		Part facts;
 		facts.kind = Part::Kind::Facts;
 		facts.rows = {Fact("People", Number(t.people, Measure::Count)), Fact("Work in the town", Number(t.jobs, Measure::Count)), Fact("Buildings", Number(t.buildings, Measure::Count))};

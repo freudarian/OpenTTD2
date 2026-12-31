@@ -678,6 +678,13 @@ int64_t Economy::Transfer(uint8_t company, Fleet fleet, int32_t x, int32_t y, Pa
 	return share;
 }
 
+std::vector<Cargo> Economy::ShopCargo() const
+{
+	std::vector<Cargo> out;
+	for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != NOTHING && ShopSells(Cargo(c)) && std::any_of(this->industries.begin(), this->industries.end(), [&](const auto &i) { return SlotsOf(i.second.kind).Out(Cargo(c)) >= 0; })) out.push_back(Cargo(c));
+	return out;
+}
+
 Paid Economy::Deliver(const Drop &drop, Packet &packet)
 {
 	Paid paid;
@@ -715,7 +722,8 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 			i.companies[drop.company] = this->clock.day;
 		}
 
-		const int64_t total = this->Worth(part, drop.fleet, drop.x, drop.y);
+		int64_t total = this->Worth(part, drop.fleet, drop.x, drop.y);
+		if (to.type == Party::Type::Town) total = MulDiv(total, drop.pay, 1000);
 		/* Other companies that carried it get their share. If the end of the trip was so slow that not enough is left, all get less. */
 		int64_t others = 0, given = 0;
 		for (const Credit &c : part.credits) if (c.company != drop.company && this->companies.contains(c.company)) others += std::max<int64_t>(c.cents, 0);
