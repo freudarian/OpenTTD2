@@ -303,6 +303,8 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 | Deeper daylight, fresher grass, rows on fields | [look.md](look.md), "Version 37 beside the chosen pictures" | the usual pictures; the light off with -RvNoDeeperDay |
 | Bridges, tunnel mouths and platforms in the stone of their world | `InStone` in `RvHomes.cpp`, [look.md](look.md), "Bridges, tunnels and platforms of each world" | a stone bridge in the toy world has coloured blocks; off with -RvNoStoneWorlds, platforms with -RvNoVaried |
 | Rivals build more railways, airports fit in more places (a little higher when a hill stands before the runway, and a small corner of a beach may be filled), and a canal joins a river without a fault (rules only) | [rivals.md](rivals.md), [aircraft.md](aircraft.md) | a game with rivals after some years |
+| A full store is told in the news and the windows, the news of the year names the largest cost, a station says what it costs in a year, and a camera on a vehicle waits at the door of its depot (rules and windows only) | [economy.md](economy.md), `Ui/src/stations.cpp`, `Ui/src/camera.cpp` | the window of a station; a works whose goods nobody takes away |
+| Medium flies as smoothly as High: trees change one kind of one square in a frame, land that nobody needs is forgotten, a brush works thirty times in a second, far towns keep all their parts | [quality.md](quality.md); `ShadeTrees`, `UpdateLand`, `MayBrush` in `RvWorld` | see "To measure first in 39" |
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
