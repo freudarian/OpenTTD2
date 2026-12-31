@@ -117,7 +117,7 @@ endforeach()
 add_executable(likes tests/likes.cpp)
 target_link_libraries(likes PRIVATE rvui Threads::Threads)
 target_compile_definitions(likes PRIVATE ICONS="${RVUI_ICONS}")
-foreach(part texts field windows orders settings mouse frames)
+foreach(part texts field windows orders settings quality mouse frames)
     add_test(NAME ui_likes_${part} COMMAND likes ${part})
 endforeach()
 # Every text can be translated: Languages/english.txt holds them all, made by Scripts/words.py.

@@ -57,6 +57,7 @@ public:
 	virtual void Init() override;
 	virtual void Shutdown() override;
 	static URvEvening* Of(const UObject* Context);
+	static FString Shared(); ///< With -RvSlow: how well the threads of the computer share the making of a world.
 
 	rvui::GameLoop& Loop() { return *Game; }
 	bool Runs() const;                     ///< The next step can be made beside the frame: time goes on, and no other world can come in it.

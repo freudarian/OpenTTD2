@@ -425,7 +425,7 @@ void ARvPlayer::PressChecks(float Delta)
 			Wait(1.5);
 			Do([this, Check, InSight] {
 				const FVector2D C(WantedFocus);
-				FVector2D East, West, North, South, MapEast, MapWest, MapNorth, MapSouth;
+				FVector2D East(0, 0), West = East, North = East, South = East, MapEast = East, MapWest = East, MapNorth = East, MapSouth = East;
 				const bool bLand = InSight(C + FVector2D(-120, 0), East) && InSight(C + FVector2D(120, 0), West) && InSight(C + FVector2D(0, 120), North) && InSight(C + FVector2D(0, -120), South);
 				const bool bMap = MapPlace(C + FVector2D(-1500, 0), MapEast) && MapPlace(C + FVector2D(1500, 0), MapWest) && MapPlace(C + FVector2D(0, 1500), MapNorth) && MapPlace(C + FVector2D(0, -1500), MapSouth);
 				Check(bLand && bMap, TEXT("the same places can be seen on the land and on the map"));

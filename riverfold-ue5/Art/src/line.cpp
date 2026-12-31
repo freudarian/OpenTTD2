@@ -648,22 +648,22 @@ static BridgeLook BuildSpans(const BridgeArt &b, bool first, bool last, bool own
 			}
 			if (!hanging && b.road) for (double s = b.from + 15; s < b.to - 10; s += 30) for (double k : {1.0, -1.0}) { Frame f = up(s).Turned(k > 0 ? Pi / 2 : -Pi / 2); f.o = on(s, k * half, 0); Add(out.still, piece::PARAPET_LAMP, f.Moved({-.17, 0, 1.0})); lamp(s, k, 2.8); }
 			for (size_t i = 0; i <= towers.size(); i++) {
-				const bool first = i == 0, last = i == towers.size();
-				const double s0 = first ? b.from : towers[i - 1], s1 = last ? b.to : towers[i];
+				const bool starts = i == 0, closes = i == towers.size();
+				const double s0 = starts ? b.from : towers[i - 1], s1 = closes ? b.to : towers[i];
 				if (!hanging) {
 					/* A fan of cables on each side of a tower, up to the middle between two. */
 					for (int end = 0; end < 2; end++) {
-						if (end == 0 ? first : last) continue;
-						const double from = end == 0 ? s0 : s1, way = end == 0 ? 1 : -1, reach = (s1 - s0) * (first || last ? .96 : .48);
+						if (end == 0 ? starts : closes) continue;
+						const double from = end == 0 ? s0 : s1, way = end == 0 ? 1 : -1, reach = (s1 - s0) * (starts || closes ? .96 : .48);
 						const int ropes = std::clamp(static_cast<int>(reach / 9), 3, 14);
 						for (int n = 1; n <= ropes; n++) for (double k : {1.0, -1.0}) bar(piece::CABLE, on(from + way * reach * n / ropes, k * (half + .12), -.1), on(from, k * (y - .1), high * (.52 + .44 * n / ropes)), .45, Mix(Rgb(0xE0702E), Rgb(0xF6CF6A), static_cast<double>(n - 1) / (ropes - 1))); // From sunset to gold.
 					}
 					continue;
 				}
-				const double lowest_at = first ? s0 : last ? s1 : (s0 + s1) / 2, reach = std::max(lowest_at - s0, s1 - lowest_at);
-				auto rise = [&](double s) { const double t = (s - lowest_at) / reach, low = first || last ? .5 : 1.7; return low + (high + .35 - low) * t * t; };
+				const double lowest_at = starts ? s0 : closes ? s1 : (s0 + s1) / 2, reach = std::max(lowest_at - s0, s1 - lowest_at);
+				auto rise = [&](double s) { const double t = (s - lowest_at) / reach, low = starts || closes ? .5 : 1.7; return low + (high + .35 - low) * t * t; };
 				const int parts = std::max(2, 2 * static_cast<int>(std::lround((s1 - s0) / 10)));
-				if (first || last) for (double k : {1.0, -1.0}) { // A block of stone that holds the cable.
+				if (starts || closes) for (double k : {1.0, -1.0}) { // A block of stone that holds the cable.
 					Frame block = up(lowest_at).Moved({0, k * y, sink + 1.1});
 					const double tall = std::max(3.0, block.o.z - (ground(block.o) > -1e8 ? ground(block.o) : block.o.z - 12) + 1.5);
 					Add(out.still, piece::PIER_CAP, block, PLAIN, {.75, 1.1, 1});

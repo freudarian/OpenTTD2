@@ -216,6 +216,8 @@ Sheet MakeNewGame(const Shelf &shelf, const Ask &given)
 		auto many = [](int32_t n, const char *one, const char *more) { return Count(n) + " " + (n == 1 ? one : more); };
 		about.rows.push_back(Sentence(many(k.towns, "town", "towns") + " with " + many(k.people, "person", "people") + ", " + many(k.works, "place for an industry", "places for industries") + ". " + Percent(k.water) + " is water. The highest point lies at " + Count(int64_t(std::max(0.0, k.highest))) + " m."));
 	}
+	/* The game with the largest map took 5 GB at most, an old full world takes nearly one more, and Windows needs its share: Docs/quality.md. */
+	if (wrong.empty() && shelf.memory > 0 && shelf.memory < 11 && m.width * m.depth > 256) about.rows.push_back(Sentence("This computer has " + Count(int64_t(shelf.memory + 0.5)) + " GB of memory. That is little for so large a map: the game may become slow after many years. Up to 16 by 16 km is safer.", Tone::Warning));
 	s.parts.push_back(about);
 
 	Part go;

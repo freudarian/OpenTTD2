@@ -178,7 +178,8 @@ Shot Chaser::Step(double seconds, const World &w, const Subject &s, Way way, dou
 	}
 	need -= up;
 	if (this->lift < 0) { this->lift = need; this->rising = 0; }
-	Spring(this->lift, this->rising, need, 0, need > this->lift ? 2.2 : 0.7, seconds);
+	/* A house that is suddenly there must not throw the camera up: at most 110 m/s2. */
+	Spring(this->lift, this->rising, std::min(need, this->lift + 110 / (2.2 * 2.2 * std::max(1.0, this->far))), 0, need > this->lift ? 2.2 : 0.7, seconds);
 	this->lift = std::max(0.0, this->lift);
 	out.eye = eye(std::min(1.5, up + this->lift)); out.at = look;
 	out.eye.z = std::max(out.eye.z, LandAt(w, out.eye.XY()) + 2);
