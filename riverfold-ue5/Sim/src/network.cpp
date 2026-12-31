@@ -930,7 +930,7 @@ struct Planner {
 				Vec2 p = line[i].XY(), d = line[i + 1].XY() - p;
 				for (size_t k = 0; k + 1 < e.line.size(); k++) {
 					Vec2 q = e.line[k], f = e.line[k + 1] - q, off = q - p;
-					if (std::abs(off.x) > 6 || std::abs(off.y) > 6) continue;
+					if (const double far = std::max(std::abs(off.x), std::abs(off.y)); far > 6) { k += size_t(std::max(0.0, (far - 7) / e.Spacing())); continue; } // No point sooner can be near.
 					double det = d.Cross(f);
 					if (std::abs(det) < 1e-9) continue;
 					double u = off.Cross(f) / det, v = off.Cross(d) / det;

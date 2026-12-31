@@ -313,6 +313,15 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empt
 - **To look at once:** seeing through houses, trees and trains; the small pictures of models in the windows; crowns far away. Smoke, beams of light and models of add-ons are not made for Nanite and keep their own shape.
 - **If a model is missing in the package but not in the editor:** take the line out and package again. Search the log for "fallback" first.
 
+**What the numbers of 39 left** (files `first-run-39-*` in the project files):
+
+- **The four frames of 68 to 83 ms at Ultra were behind the loading picture**, so nobody sees them. While playing one of 66 ms was left. Unreal was putting new houses and trees in the list for its soft light (`UpdateDistanceFieldObjectBuffers`), on one thread. [Epic's advice](https://forums.unrealengine.com/t/distance-field-performance-when-toggling-datalayers/2735145) is `r.DistanceFields.ParallelUpdate` and `r.GPUScene.ParallelUpdate`: on now. To see: frames over 50 ms in the usual flight with `-RvSlow`.
+- **A row `moving`** leaves all that drives out of that list, as Epic advises for small things: `dev.sh cheap moving -RvOnly=moving`, at Ultra. Look under trains and trucks, where it may get a little lighter. Off until somebody has seen it.
+- **Planning a line does not hold up the picture**: it runs beside it, and takes 0.24 ms for 150 m, 1.0 for 600 m and 4.5 for 2 km in the full world (11 before; `FindCrosses` jumps over what is far away, with the same answers). The 396 ms of `dev.sh draws` were the search for ten places with hundreds of trials, only in that test.
+- **The frame of 412 ms in the very first start** waited for threads that help. `slow.txt` now also says where those are ("helpers"): the usual first run with `-RvSlow` tells it.
+- **False teeth on roofs at Low**: `r.Shadow.Virtual.NormalBias` 2 there (it was 1 in 39). Look at the spire of `levels` level 0, and whether a strip of light has come back between a house and its shadow.
+- **Memory:** at Low half of what the game takes (2.4 of 4.6 GB, 1920 x 1080) is room that Unreal uses for a part of each picture. The log now ends with a second list that names it (`Transient=yes`). One trial to go with it: a run at Low with `-RvTry=room`, which gives Nanite a third of the room for one list; Epic calls the usual 3 "a bit overkill" ([forum](https://forums.unrealengine.com/t/question-about-nanite-transient-buffers-and-r-nanite-rasterindirectionmultiplier/2662222)). If parts of models are missing in a full city, it is too little. 56 MB for sparks that the game does not have are gone.
+
 **Five rows of `dev.sh cheap` are gone** with their code: `single`, `lit`, `light`, `lighter`, `trees`. Only Low has simpler trees (`bCalm`), always all of them.
 
 ## Version 39
