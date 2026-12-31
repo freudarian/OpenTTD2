@@ -207,6 +207,7 @@ void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const FTransform* 
 inline void RvCheckPlaces(const UInstancedStaticMeshComponent* Part, const TArray<FTransform>& Where) { RvCheckPlaces(Part, Where.GetData(), Where.Num()); }
 /** With -RvSlow: a line for the log and for Saved/slow.txt, which Shipping writes as well. Any thread. */
 void RvSlowSay(const FString& Text);
+double RvDetail(); double RvTreeShade(); ///< What the player chose for small things and shadows: RvScreen.cpp.
 TArray<struct FSoftObjectPath> RvModelsToRead(); ///< All that the world reads when it begins, so that somebody can ask for it earlier.
 /** At the start of each frame, on the thread of the game: a long one is looked into, see RvPause.cpp. False: nobody minds a pause now. */
 void RvBeat(bool bWatch);
@@ -290,7 +291,7 @@ public:
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
 	bool bNoSlopes = false, bPlainStreets = false;
-	/** Trees farther than so many metres throw no shadow. 0: all do. Off, see -RvTry=shade in RvCosts.cpp. */
+	/** Trees farther than so many metres throw no shadow. 0: as the player chose, RvTreeShade. See -RvTry=shade in RvCosts.cpp. */
 	double TreeShade = 0;
 	double TreeLight = 0;            ///< Metres. Trees in squares farther than this are the light ones, SM_..._Light. 0: never.
 	double BushShade = 0;            ///< Metres. Bushes farther than this throw no shadow. 0: they all do.

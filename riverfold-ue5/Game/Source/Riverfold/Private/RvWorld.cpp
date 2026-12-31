@@ -1556,8 +1556,7 @@ void ARvWorld::UpdateHomes()
 	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
 	static const TArray<bool> Small = [] { TArray<bool> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(i < art::piece::COUNT && art::SmallFromAfar(i)); return L; }();
 	/* Metres up to which each level is shown. */
-	static const double Detail = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }(); // To measure.
-	static const double Far[] = {1e9, 9000, 1300 * Detail, 330 * Detail};
+	const double Detail = RvDetail(), Far[] = {1e9, 9000, 1300 * Detail, 330 * Detail};
 	/* Trees in gardens and streets: all of one square at once, a few squares in each frame. */
 	int32 Changed = 0;
 	if (!BareMeshes.IsEmpty()) for (auto& [Key, C] : HomeCells)
@@ -2469,7 +2468,8 @@ void ARvWorld::ThinTrees(bool bThin, bool bLit)
 void ARvWorld::ShadeTrees()
 {
 	const double Height = FMath::Max(0.0, ViewPoint.Z);
-	const bool bAny = TreeShade > 0 || TreeLight > 0 || BushShade > 0;
+	const double Shade = TreeShade > 0 ? TreeShade : RvTreeShade();
+	const bool bAny = Shade > 0 || TreeLight > 0 || BushShade > 0;
 	int32 Changed = 0;
 	for (auto& [Key, C] : Cells)
 	{
@@ -2477,7 +2477,7 @@ void ARvWorld::ShadeTrees()
 		const FVector2D Middle((Key % CELLS + 0.5) * CELL - ROOT / 2, (Key / CELLS + 0.5) * CELL - ROOT / 2);
 		const double D = FMath::Sqrt((Middle - FVector2D(ViewPoint)).SizeSquared() + Height * Height);
 		auto Beyond = [D](double From, bool bNow) { return From > 0 && D > (bNow ? From : From + CELL * 0.4); };
-		const bool bNone = Beyond(TreeShade, C.bShadeless), bLight = Beyond(TreeLight, C.bLight), bLow = Beyond(BushShade, C.bLowless);
+		const bool bNone = Beyond(Shade, C.bShadeless), bLight = Beyond(TreeLight, C.bLight), bLow = Beyond(BushShade, C.bLowless);
 		if (bNone == C.bShadeless && bLight == C.bLight && bLow == C.bLowless) continue;
 		C.bShadeless = bNone; C.bLight = bLight; C.bLowless = bLow;
 		for (int32 k = 0; k < C.Parts.Num(); k++) if (UInstancedStaticMeshComponent* Part = C.Parts[k])
