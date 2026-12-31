@@ -357,8 +357,10 @@ FRvSlow::~FRvSlow()
 static FCriticalSection GPaceLock;
 static rvui::Pace GPace;
 static std::atomic<bool> GMeasures = false;
+TArray<double>* GRvTestSpent = nullptr;
 void RvSpent(rvui::Cost Cost, double Seconds, bool bOnce)
 {
+	if (GRvTestSpent && !bOnce) (*GRvTestSpent)[int32(Cost)] += Seconds * 1000;
 	if (!GMeasures) return;
 	FScopeLock Lock(&GPaceLock);
 	if (bOnce) GPace.Once(Cost, Seconds * 1000); else GPace.Spent(Cost, Seconds * 1000);
@@ -2046,7 +2048,7 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 	if (Children[0] >= 0) for (int32 Child : Children)
 	{
 		if (bDeeper) Visit(Child, true, Now);
-		else if (Nodes[Child].Component || Nodes[Child].Child[0] >= 0) Visit(Child, false, Now);
+		else if (Nodes[Child].Component || Nodes[Child].bDeep || (bDetail && Nodes[Child].Child[0] >= 0)) Visit(Child, false, Now); // What was shown goes, and what will be shown is asked for. The rest rests, or a long game would look at the whole map in each frame.
 	}
 
 	FRvNode& Node = Nodes[Index];
@@ -2074,8 +2076,6 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 		Node.Component = nullptr;
 		GRvLandShown++;
 	}
-	/* Forget pieces that nobody needed for a while. */
-	if (!bShow && Frame - Node.Seen > 600 && Node.Size < 2048 && Node.Mesh && Node.Made == Node.Asked) { Node.Mesh = nullptr; Node.Asked = Node.Made = 0; }
 }
 
 void ARvWorld::UpdateLand()
@@ -2102,6 +2102,12 @@ void ARvWorld::UpdateLand()
 	Slow.Part(TEXT("new pieces"));
 	LandUntil = bLimit ? FMath::Max(Now + Most, FPlatformTime::Seconds() + Most * 0.5) : 1e301;
 	Visit(0, true, Now);
+	/* Forget pieces that nobody needed for a while: a few looks in each frame, round and round. Each piece is 160 kB on the graphics card, and one that is wanted again is made anew. */
+	for (int32 i = 0; i < 64; i++)
+	{
+		FRvNode& Node = Nodes[ForgetNext = (ForgetNext + 1) % Nodes.Num()];
+		if (Node.Mesh && !Node.Component && !Node.bDeep && Node.Size < 2048 && Frame - Node.Seen > 1200 && Node.Made == Node.Asked) { Node.Mesh = nullptr; Node.Asked = Node.Made = 0; }
+	}
 	Slow.Part(TEXT("changes"));
 	/* Edited land first, then the largest pieces, then the nearest. */
 	auto Order = [&](const FRvNode& N) { return double(N.Made > 0 ? -1e9 : 0) - N.Size * 1000.0 + (FVector2D(N.X + N.Size / 2, N.Y + N.Size / 2) - FVector2D(ViewPoint)).Size(); };
@@ -2129,6 +2135,7 @@ void ARvWorld::Touch(int32 Index, const LandRect& Rect)
 	const int32 Edge = Node.Size / GridSize;
 	if (Node.X - Edge > Rect.x1 || Node.Y - Edge > Rect.y1 || Node.X + Node.Size + Edge < Rect.x0 || Node.Y + Node.Size + Edge < Rect.y0) return;
 	Node.Wanted++;
+	if (!Node.Component && !Node.bDeep && Frame - Node.Seen > 1) Node.Mesh = nullptr; // Nobody sees it, so it is not made again now. Without this the old land would be there for a moment when somebody comes back.
 	if (Node.Child[0] >= 0) for (int32 Child : Node.Child) Touch(Child, Rect);
 }
 
@@ -2556,28 +2563,46 @@ void ARvWorld::ThinTrees(bool bThin, bool bLit)
 	for (int32 k = 0; k < SparePlants.Num(); k++) for (UInstancedStaticMeshComponent* Part : SparePlants[k]) Set(Part, k);
 }
 
-/** A few squares in each frame, the others later. Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either. */
+/**
+ * Far trees have no shadow and simpler leaves, see FRvRichness. Every change makes the engine set up all trees of one kind in one square again, with their
+ * shadows, and a fast flight at Medium asked for fifty whole squares in a second (version 38). So only one kind in each frame, the nearest square first, and a
+ * square changes only when it has wanted that for a while: what the camera flies past stays as it is. After another choice of the player it goes quicker.
+ * Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either.
+ */
 void ARvWorld::ShadeTrees()
 {
 	const double Height = FMath::Max(0.0, ViewPoint.Z);
 	const bool bAny = Showing.TreeShade != 0 || Showing.TreeLight != 0 || Showing.BushShade != 0;
-	int32 Changed = 0;
+	FRvCell* Nearest = nullptr;
+	double Least = 1e18;
 	for (auto& [Key, C] : Cells)
 	{
-		if (!bAny && !C.bShadeless && !C.bLight && !C.bLowless && !C.bStale) continue;
+		if (!bAny && !C.bShadeless && !C.bLight && !C.bLowless && !C.bStale && C.Shade >= C.Parts.Num()) continue;
 		const FVector2D Middle((Key % CELLS + 0.5) * CELL - ROOT / 2, (Key / CELLS + 0.5) * CELL - ROOT / 2);
 		const double D = FMath::Sqrt((Middle - FVector2D(ViewPoint)).SizeSquared() + Height * Height);
 		auto Beyond = [D](double From, bool bNow) { return From < 0 || (From > 0 && D > (bNow ? From : From + CELL * 0.4)); };
 		const bool bNone = Beyond(Showing.TreeShade, C.bShadeless), bLight = Beyond(Showing.TreeLight, C.bLight), bLow = Beyond(Showing.BushShade, C.bLowless);
-		if (bNone == C.bShadeless && bLight == C.bLight && bLow == C.bLowless && !C.bStale) continue;
-		C.bShadeless = bNone; C.bLight = bLight; C.bLowless = bLow; C.bStale = false;
-		for (int32 k = 0; k < C.Parts.Num(); k++) if (UInstancedStaticMeshComponent* Part = C.Parts[k])
+		if (bNone == C.bShadeless && bLight == C.bLight && bLow == C.bLowless && !C.bStale) C.Differs = 0;
+		else if (C.Differs == 0 && !C.bStale && !C.Parts.IsEmpty()) C.Differs = Seconds;
+		else if (C.bStale || C.Parts.IsEmpty() || Seconds - C.Differs > 0.7) // Without trees yet it costs nothing.
 		{
-			EndTrees(Part, k);
-			if (UStaticMesh* Mesh = PlantMesh(k, bLight); Part->GetStaticMesh() != Mesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
-			if (bool(Part->CastShadow) != Shades(C, k)) Part->SetCastShadow(Shades(C, k));
+			C.bShadeless = bNone; C.bLight = bLight; C.bLowless = bLow; C.bChosen = C.bStale; C.bStale = false;
+			C.Differs = 0; C.Shade = 0;
 		}
-		if (++Changed >= 2) break;
+		if (C.Shade < C.Parts.Num() && D < Least) { Least = D; Nearest = &C; }
+	}
+	if (!Nearest) return;
+	for (int32 Room = bHurry || Nearest->bChosen ? 8 : 1; Room > 0 && Nearest->Shade < Nearest->Parts.Num();)
+	{
+		const int32 k = Nearest->Shade++;
+		UInstancedStaticMeshComponent* Part = Nearest->Parts[k];
+		if (!Part) continue;
+		EndTrees(Part, k);
+		UStaticMesh* Mesh = PlantMesh(k, Nearest->bLight);
+		const bool bMesh = Part->GetStaticMesh() != Mesh, bShade = bool(Part->CastShadow) != Shades(*Nearest, k);
+		if (bMesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
+		if (bShade) Part->SetCastShadow(Shades(*Nearest, k));
+		if ((bMesh || bShade) && Part->GetInstanceCount() > 0) Room--;
 	}
 }
 
