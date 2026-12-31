@@ -69,7 +69,15 @@ uint32_t number = guest.Do(command);    // Asks the host.
 
 Each guest has the names, the companies and the open keys of everybody (`Heirs`), so with `Guest::Book()` any of them can go on as the host. Each game has a number that stays the same (`Host::Game()`), and the host says it first. So a player who comes to that game at another address has the right key, and gets the own company back. The first host too: `Host::Own` gives that player a key like the others. A name alone gives nothing: that player watches, and the host can give a company in the window Players.
 
-Passwords of the game and of companies do not travel, so those companies only let in who was in them. Whoever goes on as the host learns nothing that opens a company in the first game, but decides everything in the new one. So go on with people you trust.
+Passwords of companies do not travel, so those companies only let in who was in them. The password of the game stays the same, because everybody knows it. Whoever goes on as the host learns nothing that opens a company in the first game, but decides everything in the new one. So go on with people you trust.
+
+**The others follow by themselves** (`Together::Follow`, `Together::GoOn`):
+
+- A guest says at which port it would open a game (`Guest::port`), and the mark of its line (`Guest::mark`). The host adds the address that it sees, and gives that to the players of this game only, only while somebody is here. A saved game or the book never holds it.
+- When the host has stopped, a player may choose "Follow the others" or "Go on as the host". Following asks once for each game, because the next host sees one's address. Who agreed before follows without a question, also 20 seconds after a host has vanished without a word.
+- Who follows calls the last host, the others and the games open at home in turn, a few seconds each, for five minutes. The mark has to be right, and the number of the game too (`Guest::Again(true)`): another game of the same player is not meant. The last world can be seen meanwhile.
+- **A router in the way:** a computer cannot know whether a silent address is a router or somebody who does not go on. So after 30 seconds the followers read both, with the advice to go on themselves. Who went on reads after a minute that nobody has come, with the number of the port. Who follows then finds the next one by itself. The one whom nobody could reach comes with an invitation.
+- The mark of a line is the same in all games, so players who meet in two games could see that somebody is the same. That is so with an invitation too.
 
 ## The same world
 

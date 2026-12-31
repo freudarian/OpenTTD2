@@ -28,8 +28,9 @@ void Guest::Finish(End reason, const std::string &message)
 
 void Guest::Gone() { this->Finish(End::Lost, "The connection is broken. You can come back, and your company waits for you."); }
 
-void Guest::Again()
+void Guest::Again(bool same)
 {
+	this->same = same;
 	this->state = State::Connecting;
 	this->gap = true;
 	if (this->world && !this->copying && !this->lost) this->resume = true; // Perhaps the host still knows what comes next.
@@ -94,9 +95,9 @@ void Guest::Enter()
 	this->state = State::Entering;
 	auto job = std::make_shared<Job>();
 	this->jobs.push_back(job);
-	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, key = KeyFor(this->own, this->game), bond = this->bond, evening = this->resume ? this->evening : 0, heard = this->go] {
+	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, key = KeyFor(this->own, this->game), bond = this->bond, evening = this->resume ? this->evening : 0, heard = this->go, port = this->port, mark = this->mark] {
 		online::Enter e;
-		e.evening = evening; e.heard = heard;
+		e.evening = evening; e.heard = heard; e.port = port; e.mark = mark;
 		e.version = version; e.name = name; e.key = secret::SignerOf(key);
 		if (question.rounds) e.proof = secret::Prove(password, question, Bound("game", bond), &job->reply);
 		e.signature = secret::Sign(key, WhoFor(question.once, bond));
@@ -117,6 +118,7 @@ void Guest::Take(ToGuest &message)
 		if (this->state != State::Connecting) return;
 		if (m->magic != MAGIC) { this->Finish(End::Nonsense, "This does not seem to be a game of Riverfold."); return; }
 		if (m->version != this->version) { this->Finish(End::Version, "The host has version " + m->version + ", and you have " + this->version + ". Both need the same one."); return; }
+		if (this->same && m->game != this->game) { this->Gone(); return; }
 		this->question = m->question;
 		this->game = m->game;
 		this->table.rules.name = m->name;

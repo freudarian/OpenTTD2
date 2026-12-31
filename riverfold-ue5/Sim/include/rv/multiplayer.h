@@ -101,12 +101,12 @@ struct Offers { std::vector<FileNote> files; template <class S, class A> static 
 struct FilePart { uint32_t number = 0; std::vector<uint8_t> bytes; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.bytes); } }; ///< Number: the place in Offers.
 struct OwnerSays { std::string text; template <class S, class A> static void Fields(S &s, A &a) { a(s.text); } }; ///< The answer to an OwnerLine, for this guest only.
 /** What somebody needs who goes on with this game when the host stops for good: who worked for which company, and how to know them again. */
-struct Heir { uint8_t player = 0, company = 0, founded = 0; std::string name; secret::Key key{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.company, s.founded, s.name, s.key); } };
+struct Heir { uint8_t player = 0, company = 0, founded = 0; std::string name; secret::Key key{}; std::string address; secret::Key mark{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.player, s.company, s.founded, s.name, s.key, s.address, s.mark); } }; ///< Address: where the others would find this one as the host, with Wire::Mark(). Empty: not here now.
 struct Heirs { std::vector<Heir> list; template <class S, class A> static void Fields(S &s, A &a) { a(s.list); } };
 using ToGuest = std::variant<Greet, Goodbye, Welcome, Copying, Copy, Part, Go, Table, Ping, AskAgain, Refused, Deeds, Chat, Offers, FilePart, OwnerSays, Resumed, Heirs>;
 
 /* From a guest. */
-struct Enter { std::string version, name; secret::Proof proof; secret::Key key{}; secret::Signature signature{}; uint64_t evening = 0, heard = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.version, s.name, s.proof, s.key, s.signature, s.evening, s.heard); } }; ///< Key: who comes, with a signature under WhoFor(). Evening and heard: of the world that it still has, and the last Go. 0: none. ///< Back: the player that it was before.
+struct Enter { std::string version, name; secret::Proof proof; secret::Key key{}; secret::Signature signature{}; uint64_t evening = 0, heard = 0; uint16_t port = 0; secret::Key mark{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.version, s.name, s.proof, s.key, s.signature, s.evening, s.heard, s.port, s.mark); } }; ///< Key: who comes, with a signature under WhoFor(). Evening and heard: of the world that it still has, and the last Go. 0: none. ///< Back: the player that it was before.
 struct GotParts { uint32_t count = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.count); } };
 struct Ready { template <class S, class A> static void Fields(S &, A &) {} };
 struct Please { uint32_t number = 0; Command command; template <class S, class A> static void Fields(S &s, A &a) { a(s.number, s.command); } };
@@ -288,7 +288,8 @@ private:
 	struct Visitor {
 		uint32_t line = 0;
 		std::string address;
-		secret::Key bond{};
+		secret::Key bond{}, mark{};
+		uint16_t port = 0;                 ///< With the mark: how this one would be found as the host. 0: not at all.
 		Stage stage = Stage::Stranger;
 		uint8_t player = 0;
 		Inbox inbox;
@@ -410,7 +411,7 @@ public:
 	void Bond(const secret::Key &key) { this->bond = key; } ///< Wire::Bond() of this line, when it is there and before anything is received.
 	void Received(const uint8_t *bytes, size_t count);
 	void Gone();                                          ///< The line broke. Again(), or another Guest with the same key, comes back.
-	void Again();                                         ///< After Gone, on a new line that `send` leads to: knocks as the same player. The world of before can be seen until the next one is there.
+	void Again(bool same = false);                        ///< After Gone, on a new line that `send` leads to: knocks as the same player. The world of before can be seen until the next one is there. Same: only if it is still the same game.
 	/** Each frame. @param seconds Since the last time. @param work Seconds that steps may take now, for catching up. */
 	void Update(double seconds, double work = 0.012);
 
@@ -421,6 +422,10 @@ public:
 	const World *Now() const { return this->world.get(); } ///< Null until the world is there. on_new_world tells when there is another one.
 	World *Now() { return this->world.get(); }            ///< Only to empty World::changed.
 	const secret::Key &Own() const { return this->own; }
+	uint16_t port = 0;                                    ///< With `mark`, which is Wire::Mark(): how the others would find this one, who can go on when the host stops. Set it before the line is there.
+	secret::Key mark{};
+	const std::vector<Heir> &Others() const { return this->heirs.list; } ///< Everybody of this game, also who is not here now.
+	const std::string &Password() const { return this->password; } ///< Of the game, as the player gave it.
 	uint64_t Game() const { return this->game; }         ///< Host::Game(), once the host has greeted.
 	double Silent() const { return this->silent; }       ///< Seconds since the last sign of the host.
 	std::vector<uint8_t> Book() const { return Host::BookOf(this->heirs, this->me, this->table.rules, this->game); } ///< For who goes on with this world.
@@ -474,6 +479,7 @@ private:
 	bool copying = false;                  ///< The events belong to a world that is still on its way.
 	bool lost = false;                     ///< This world stands still, because another one is coming, or the rest of this one.
 	bool resume = false;                   ///< After a broken line: this world is good, and only misses what came later.
+	bool same = false;                     ///< Another game is not what it looks for.
 	bool gap = false;                      ///< Nobody knows yet what became of the commands of before the line broke.
 	uint64_t evening = 0, go = 0, game = 0; ///< Of this world, and the last Go.
 	Heirs heirs;
