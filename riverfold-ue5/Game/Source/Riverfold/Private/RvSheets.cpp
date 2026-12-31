@@ -661,7 +661,7 @@ bool ARvPlayer::TypeUi(APlayerController* PC)
 }
 
 /** Reading a file and unpacking it takes some milliseconds, and a window of a tool shows more than ten. So that is done on other threads, and the picture comes a few frames later. */
-UTexture2D* ARvHud::Choice(const char* Name, bool& bComes)
+UTexture2D* ARvHud::Choice(const char* Name, bool& bComes, int32 Wide)
 {
 	bComes = false;
 	const FName Key(UTF8_TO_TCHAR(Name));
@@ -675,12 +675,27 @@ UTexture2D* ARvHud::Choice(const char* Name, bool& bComes)
 		FModuleManager::Get().LoadModule(TEXT("ImageWrapper")); // Only this thread may load it.
 		static const bool bOnce = [] { RvBeforeEnd([] { for (auto& [Which, Each] : Making) Each.Wait(); Making.clear(); }); return true; }();
 		(void)bOnce;
-		Making.emplace(Name, Async(EAsyncExecution::ThreadPool, [File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png")]() -> TSharedPtr<FMade> {
+		Making.emplace(Name, Async(EAsyncExecution::ThreadPool, [Wide, File = FPaths::ProjectContentDir() / TEXT("Choices") / Key.ToString() + TEXT(".png")]() -> TSharedPtr<FMade> {
 			TArray<uint8> Bytes;
 			FImage Image;
 			auto Made = MakeShared<FMade>();
 			if (!FPaths::FileExists(File) || !FFileHelper::LoadFileToArray(Bytes, *File) || !FImageUtils::DecompressImage(Bytes.GetData(), Bytes.Num(), Image)) return Made;
 			Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+			/* Half as large, until it is less than twice what the screen shows: the graphics card mixes only four points, so edges would look rough. */
+			for (uint8* const All = Image.RawData.GetData(); Wide > 0 && Image.SizeX >= 2 * Wide; Image.SizeX /= 2, Image.SizeY /= 2)
+				for (int64 y = 0; y < Image.SizeY / 2; y++) for (int64 x = 0; x < Image.SizeX / 2; x++)
+				{
+					int32 Sum[3] = {}, Solid = 0;
+					for (int32 k = 0; k < 4; k++)
+					{
+						const uint8* From = All + ((y * 2 + k / 2) * Image.SizeX + x * 2 + k % 2) * 4;
+						for (int32 c = 0; c < 3; c++) Sum[c] += From[c] * From[3]; // What nobody sees gives no colour.
+						Solid += From[3];
+					}
+					uint8* To = All + (y * (Image.SizeX / 2) + x) * 4;
+					for (int32 c = 0; c < 3; c++) To[c] = uint8(Sum[c] / FMath::Max(Solid, 1));
+					To[3] = uint8(Solid / 4);
+				}
 			Made->Wide = Image.SizeX; Made->High = Image.SizeY; Made->Pixels = MoveTemp(Image.RawData);
 			return Made;
 		}));
@@ -774,7 +789,7 @@ void ARvHud::DrawSeen(const ARvPlayer& P, float S)
 	if (!Seen.shown) return;
 	const bool bFresh = P.World->HasFresh();
 	/* The new road or track itself lies on the land already, with its bridges. */
-	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S, bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && M.tone == rvui::Tone::Good);
+	for (const rvui::Mark& M : Seen.marks) DrawMark(P, M, S, bFresh && M.shape == rvui::Mark::Shape::Line && M.hangs && (M.tone == rvui::Tone::Good || M.tone == rvui::Tone::Warning));
 	if (Seen.where) if (const FVector Q = Project(FVector(Seen.where->x, Seen.where->y, Seen.where->z + 0.5) * 100); Q.Z > 0) { AHUD::DrawLine(Q.X - 9 * S, Q.Y - 9 * S, Q.X + 9 * S, Q.Y + 9 * S, UiBad, 3 * S); AHUD::DrawLine(Q.X - 9 * S, Q.Y + 9 * S, Q.X + 9 * S, Q.Y - 9 * S, UiBad, 3 * S); }
 	DrawTip(P, Seen, S);
 }

@@ -436,6 +436,7 @@ private:
 	bool bDragging = false;
 	double Dragged = 0;
 	uint32 Stroke = 0;
+	int64 StrokeCost = 0;                              ///< Cents that a brush has used since the button went down. A guest does not hear it.
 	FVector Last = FVector::ZeroVector;
 
 	double TestTime = -1, TestWait = 0;
@@ -516,7 +517,7 @@ private:
 	void DrawWordsAtMouse(const rvui::Page& Page, float Dx, float Dy); ///< Beside the mouse, and always on the screen.
 	bool DrawPane(ARvPlayer& P, float S, int32 Index); ///< False: the list of windows changed, draw the rest in the next frame.
 	void DrawSeen(const ARvPlayer& P, float S);          ///< The preview of a tool of the library Ui.
-	UTexture2D* Choice(const char* Name, bool& bComes);  ///< A picture of something to choose, from Content/Choices. Null: there is none, or bComes: it is still being read.
+	UTexture2D* Choice(const char* Name, bool& bComes, int32 Wide = 0); ///< A picture of something to choose, from Content/Choices. Wide: so many pixels on the screen, for one that is far too large for it. Null: there is none, or bComes: it is still being read.
 	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Choices;
 	void DrawMusic(ARvPlayer& P, float S);
 	bool DrawEyes(ARvPlayer& P, float S);         ///< Darkness, the edges of a photo, and the name of what the camera shows. True: nothing else belongs on the screen.

@@ -49,6 +49,19 @@ Ditch BuildDitch(const DitchArt &art);
 V3 DitchAt(const DitchPoint &p, double white = 0); ///< The colour that M_Ditch gives, without its fine noise, to draw pictures without the engine.
 std::vector<Placement> SampleVerges(Shape &body, Clime clime, int year); ///< A country road, an avenue and a highway beside each other.
 
+/** The bank beside a track or a road, where the land was cut or filled: patches of bushes, wild flowers, brambles and stones, a low wall at the foot of a steep cutting, and beside tracks small steps for workers. */
+struct SlopeArt {
+	SafeFunction<Frame(double s)> along; ///< Where the line with its strip ends, x away from it and y along it, at the height of the line.
+	double length = 0;
+	uint64_t seed = 0;
+	bool track = false;                  ///< Workers have steps there.
+	Clime clime = Clime::Mild;
+	bool dry = true;                     ///< Only for Hot, as in WorksArt.
+	SafeFunction<double(double x, double y)> ground;
+	SafeFunction<bool(double x, double y, double room)> taken;
+};
+std::vector<Placement> BuildSlope(const SlopeArt &art);
+
 struct RockArt {
 	enum class Kind : uint8_t { Boulder, Group, Ledge } kind = Kind::Boulder; ///< In the order of rv::Stone::Kind.
 	V3 at;

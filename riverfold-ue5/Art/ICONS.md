@@ -1,6 +1,6 @@
 # Icons for buttons
 
-`rvart/icon.h` draws 254 icons in the warm miniature style: for the tools, the windows, the vehicles, orders, views of the map, weather and all 32 cargos. There are no meshes and no assets: code gives the pixels, like the [faces](FACES.md). All designs are our own.
+`rvart/icon.h` draws 260 icons in the warm miniature style: for the tools, the windows, the vehicles, orders, views of the map, weather and all 32 cargos. There are no meshes and no assets: code gives the pixels, like the [faces](FACES.md). All designs are our own.
 
 ```cpp
 IconArt art;
@@ -11,7 +11,7 @@ art.accent = ...;                     // Optional, linear: the colour of a compa
 std::vector<uint8_t> pixels = DrawIcon(art);   // RGBA, sRGB, alpha not multiplied, from the top row down.
 ```
 
-- **All in one texture:** `DrawIcons(64, 16, width, height)` gives one picture; icon `i` lies in column `i % 16` and row `i / 16`. All 254 take about half a second at 64 pixels, so do it once on a worker thread while the game loads. Then draw each with `DrawTexture` or `FCanvasTileItem` with `SE_BLEND_Translucent` and the UV of its cell.
+- **All in one texture:** `DrawIcons(64, 16, width, height)` gives one picture; icon `i` lies in column `i % 16` and row `i / 16`. All 260 take about half a second at 64 pixels, so do it once on a worker thread while the game loads. Then draw each with `DrawTexture` or `FCanvasTileItem` with `SE_BLEND_Translucent` and the UV of its cell.
 - In Unreal: `UTexture2D::CreateTransient(width, height, PF_R8G8B8A8)` with `SRGB` on, keep it in a `UPROPERTY`.
 - **Size:** draw at the size on the screen, so at `size * S` of the window. Icons are sharp from 24 pixels; 32 for small buttons, 48 to 64 for the bar. Without mips a texture of 64 looks rough at 24: make a second one of the right size.
 - **Not available:** draw the same icon with 35% opacity. Chosen: a lighter button behind it. The colours of the icon never have to change.
@@ -53,5 +53,7 @@ std::vector<uint8_t> pixels = DrawIcon(art);   // RGBA, sRGB, alpha not multipli
 | Bars to build with, what was missing | `Aqueduct`, `TramStop`, `DepotRoad`, `DepotTram`, `Hangar`, `WaypointRoad`, `WaypointAir`, `ConvertRoad` |
 | Placing: turn, mirror or other side, join a station | `Rotate`, `Mirror`, `Join` |
 | Drawing: straight, free curves, keep one slope, metres between signals, length of a platform | `Straight`, `Curve`, `KeepSlope`, `Spacing`, `Ruler` |
+| Map view "Beautiful land", and a line with extra payment for its view; map view "Full shops", and the shelves in the window of a town | `Scenic`, `Shops` |
+| Great works of a town, by kind; while it looks for a sponsor with `Badge::Plus` | `Park`, `MarketHall`, `Theatre`, `Stadium` |
 
 The rest is for windows that the game does not have yet: new game (`Dice`, `Settings`, `Rivals`), players (`Host`, `Players`, `Chat`, `Locked`), vehicles (`Refit`, `Service`, `Renew`, `Timetable`, `Group`, `Filter`, `Sort`), terrain (`Slope`, `Terrace`, `Cliff`, `Beach`, `Plant`, `Fell`, `BuyLand`) and so on. `NameOf` gives the names.

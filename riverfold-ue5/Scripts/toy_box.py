@@ -28,6 +28,11 @@ class Model:
             self.quad(paint, at(x0, i), at(x1, i), at(x1, i + 1), at(x0, i + 1))
             if i % 2 == 0:
                 self.quad(paint, (x1, y, z), at(x1, i + 2), at(x1, i + 1), at(x1, i)); self.quad(paint, (x0, y, z), at(x0, i), at(x0, i + 1), at(x0, i + 2))
+    def beam(self, paint, a, b, half, z0, z1):
+        """A bar from a to b, both (x, y), seen from the front."""
+        l = math.hypot(b[0] - a[0], b[1] - a[1]); ox, oy = -(b[1] - a[1]) / l * half, (b[0] - a[0]) / l * half
+        P = lambda q, s, z: (q[0] + s * ox, q[1] + s * oy, z)
+        for f in (((a,-1,z1),(b,-1,z1),(b,1,z1),(a,1,z1)), ((b,-1,z0),(a,-1,z0),(a,1,z0),(b,1,z0)), ((a,1,z1),(b,1,z1),(b,1,z0),(a,1,z0)), ((a,-1,z0),(b,-1,z0),(b,-1,z1),(a,-1,z1)), ((b,-1,z1),(b,-1,z0),(b,1,z0),(b,1,z1)), ((a,-1,z0),(a,-1,z1),(a,1,z1),(a,1,z0))): self.quad(paint, *[P(*c) for c in f])
     def write(self, path, paints, picture=None):
         data, views, accessors, primitives, materials = b'', [], [], [], []
         def view(b):
@@ -103,6 +108,55 @@ def tower():
     m.box('lamp', x - .3, y, z - .3, x + .3, y + .3, z + .3)
     m.write(os.path.join(HERE, 'models', 'tower.glb'), {'red': (0xC4483A, .7, 0, 0), 'blue': (0x3E76A0, .7, 0, 0), 'yellow': (0xDEAC3E, .7, 0, 0), 'green': (0x5C8C4E, .7, 0, 0), 'wood': (0xE2C494, .7, 0, 0), 'lamp': (0xFFF0C0, .3, 0, 0)})
 
+TOY = {'red': (0xC4483A, .7, 0, 0), 'blue': (0x3E76A0, .7, 0, 0), 'yellow': (0xDEAC3E, .7, 0, 0), 'green': (0x5C8C4E, .7, 0, 0), 'wood': (0xE2C494, .7, 0, 0), 'lamp': (0xFFF0C0, .3, 0, 0), 'window': (0x2A3640, .1, 0, 0), 'company roof': (0xFFFFFF, .7, 0, 0), 'white': (0xF6EFE0, .6, 0, 0), 'dark': (0x33302C, .7, 0, 0)}
+def finish(m, name): m.write(os.path.join(HERE, 'models', name), {k: TOY[k] for k in m.parts})
+
+def station():
+    """The building only: the street is in front, and the platform behind."""
+    m = Model(); row = ('red', 'yellow', 'blue', 'green')
+    for i in range(6):                      # Two layers of large blocks, with a tower in the middle.
+        x = -9 + i * 3
+        m.box(row[i % 4], x + .02, -1.5, -3, x + 2.98, 2.7, 3)
+        m.box(row[(i + 2) % 4], x + .02, 2.7, -2.9, x + 2.98, 4.4, 2.9)
+        if i not in (2, 3):
+            for z0, z1 in ((3, 3.06), (-3.06, -3)): m.box('white', x + .7, .8, z0, x + 2.3, 2.5, z1); m.box('window', x + .85, .95, z0 - .03, x + 2.15, 2.35, z1 + .03)
+    m.box('wood', -9.3, 4.4, -3.3, 9.3, 4.7, 3.3)
+    for s in (1, -1): m.beam('company roof', (9.2 * s, 4.75), (2.4 * s, 6.3), .15, -3.2, 3.2)
+    for s in (1, -1):
+        for z in (3, -3):
+            low, end, top = (2.4 * s, 4.7, z), (9.1 * s, 4.7, z), (2.4 * s, 6.2, z)
+            m.quad('white', *((low, end, top, top) if (s > 0) == (z > 0) else (end, low, top, top)))
+    m.box('white', -2.4, 4.7, -2.6, 2.4, 7.6, 2.6)
+    m.box('wood', -2.7, 7.6, -2.9, 2.7, 7.9, 2.9)
+    for i in range(3): m.box(('red', 'yellow', 'red')[i], -2 + i * .65, 7.9 + i * .8, -2 + i * .65, 2 - i * .65, 8.7 + i * .8, 2 - i * .65)
+    for z, d in ((3, .06), (-3, -.06)):     # A door to both sides, and a clock above it.
+        a, b = sorted((z, z + d)); m.box('white', -1.5, 0, a, 1.5, 2.6, b); a, b = sorted((z, z + 2 * d)); m.box('window', -1.3, 0, a, -.05, 2.4, b); m.box('window', .05, 0, a, 1.3, 2.4, b)
+        for x in (-1.9, 1.7): m.box('lamp', x, 2.2, a, x + .2, 2.5, b)
+    for s in (1, -1):
+        for y0, y1, x0, x1, out, paint in ((5.2, 7.2, -1, 1, .06, 'dark'), (5.35, 7.05, -.85, .85, .1, 'wood'), (6.15, 6.95, -.06, .06, .14, 'dark'), (6.14, 6.26, -.06, .6, .14, 'dark')):
+            a, b = sorted((2.6 * s, (2.6 + out) * s)); m.box(paint, x0, y0, a, x1, y1, b)
+    finish(m, 'station.glb')
+
+def bridge():
+    """One side of a field of 12 m, seen from outside. The game repeats it along both sides."""
+    m = Model(); row = ('red', 'yellow', 'blue', 'green')
+    for i in range(6): m.box(row[i % 4], -6 + i * 2 + .02, -1.3, .02, -4 + i * 2 - .02, .1, .4)
+    m.box('wood', -6, 1, .1, 6, 1.15, .3)
+    at = lambda i: (-5.8 + i * 1.16, .2 + 3.6 * math.sin(math.pi * i / 10))
+    for i in range(10): m.beam('company roof', at(i), at(i + 1), .16, .06, .36)
+    for i in range(1, 10): m.box('white', at(i)[0] - .07, .1, .14, at(i)[0] + .07, at(i)[1], .28)
+    for x in (-6, 5.8): m.box('wood', x, .1, .02, x + .2, 1.5, .4)
+    finish(m, 'bridge.glb')
+
+def track():
+    """Four sleepers. The rails and the stones below are those of the game."""
+    m = Model()
+    for i, paint in enumerate(('red', 'yellow', 'blue', 'green')): z = -.975 + i * .65; m.box(paint, -1.3, -.15, z - .13, 1.3, 0, z + .13)
+    for x in (-.75, .75):
+        for i in range(4): z = -.975 + i * .65; m.box('dark', x - .16, 0, z - .1, x + .16, .03, z + .1)
+    m.box('white', -.06, -.13, -1.3, .06, -.05, 1.3)
+    finish(m, 'track.glb')
+
 def click():
     """Two blocks of wood."""
     rate, dice = 22050, random.Random(3)
@@ -111,4 +165,4 @@ def click():
     os.makedirs(os.path.join(HERE, 'sounds'), exist_ok=True)
     with open(os.path.join(HERE, 'sounds', 'wood.wav'), 'wb') as f: f.write(b'RIFF' + struct.pack('<I', 36 + len(data)) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate * 2, 2, 16) + b'data' + struct.pack('<I', len(data)) + data)
 
-bus(); house(); tower(); click()
+bus(); house(); tower(); station(); bridge(); track(); click()

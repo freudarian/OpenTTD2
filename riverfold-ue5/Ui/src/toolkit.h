@@ -32,8 +32,9 @@ struct Ground {
 	std::string council;                   ///< Why the town here does not allow it.
 	uint8_t company = 0;
 	int32_t year = 0, costs = 100;
-	int64_t index = 1000000, cash = 0;
-	bool unlimited = false, creative = false;
+	int64_t index = 1000000;
+	bool creative = false;
+	Purse purse;
 	Riding ride;                           ///< While a track or a road is drawn.
 	std::optional<rv::Building> house;     ///< Of the tool Houses.
 	std::string no_house;                  ///< Why there is none.
@@ -42,7 +43,6 @@ struct Ground {
 
 	rv::Place At(const rv::Terrain &land) const;
 	int64_t Cost(int64_t base) const;      ///< As Economy::Cost.
-	std::string CannotPay(int64_t cents) const;
 	std::string NotYours(uint8_t owner) const;
 };
 

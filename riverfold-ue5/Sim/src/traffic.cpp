@@ -1154,8 +1154,8 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		while (i + 1 < m->way.size() && at > m->way[i].Length()) at -= m->way[i++].Length();
 		const Strip &s = m->way[i];
 		if (s.type != Strip::Type::Lane) continue;
-		const Vec3 now = this->lanes->Point(s.lane, s.from + at);
-		m->shift = std::clamp((was.XY() - now.XY()).Dot(this->lanes->Direction(s.lane, s.from + at).Left()), -7.0, 7.0);
+		const Vec3 here = this->lanes->Point(s.lane, s.from + at);
+		m->shift = std::clamp((was.XY() - here.XY()).Dot(this->lanes->Direction(s.lane, s.from + at).Left()), -7.0, 7.0);
 	}
 	if (!moved.empty() || !lost.empty()) this->Thin(); // Also when the one that somebody was overtaking is gone.
 	std::erase_if(this->pace, [&](auto &p) { return !this->lanes->Of(p.first.edge); });

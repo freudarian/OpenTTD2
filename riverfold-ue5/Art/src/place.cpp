@@ -1,5 +1,6 @@
 // Riverfold: rules for signs, tolls, roundabouts, second entrances and halls over yards.
 #include "rvart/place.h"
+#include "rvart/life.h"
 #include "rvart/puff.h"
 #include "rvart/road.h"
 #include "rvart/roadside.h"
@@ -227,6 +228,80 @@ WorksLook BuildHall(const HallArt &a)
 
 /* ---- Samples. ---- */
 
+/* ---- A lookout. ---- */
+
+double ViewFrom(const ViewAsk &a, double &turn)
+{
+	double best = 0;
+	if (!a.ground || !a.water) return 0;
+	const double land = a.ground(a.from.x, a.from.y), eye = land + 1.7;
+	for (int k = 0; k < 5; k++) {
+		const double way = a.out + (k % 2 ? -1 : 1) * ((k + 1) / 2) * .42; // Straight on first: when all are equal, that one stays.
+		double steepest = -9, wet = 0, low = land; bool shut = false;
+		for (double d : {8.0, 15.0, 28.0, 45.0, 70.0, 100.0, 140.0, 190.0, 245.0, 300.0}) {
+			const double x = a.from.x + d * std::cos(way), y = a.from.y + d * std::sin(way), z = a.ground(x, y), slope = (z - eye) / d;
+			if (d < 80 && z > land + .6) { shut = true; break; }
+			const bool seen = slope >= steepest;
+			steepest = std::max(steepest, slope);
+			if (!seen) continue;
+			low = std::min(low, z);
+			if (d > 10 && wet == 0 && a.water(x, y)) wet = 1.05 - d / 500;
+		}
+		if (shut) continue;
+		const double good = std::min(1.0, wet * .85 + std::clamp((land - low - 8) / 45, 0.0, .6)) - k * .02;
+		if (good > best) { best = good; turn = way; }
+	}
+	return best;
+}
+
+ViewLook BuildView(const ViewArt &a)
+{
+	ViewLook out;
+	Random r(a.seed * 5 + 77);
+	const int world = a.clime == Clime::Cold ? 1 : a.clime == Clime::Hot ? (a.dry ? 2 : 3) : a.clime == Clime::Toy ? 4 : 0;
+	const auto land = [&](double x, double y) { const V3 p = a.frame.At({x, y, 0}); return a.ground ? a.ground(p.x, p.y) - a.frame.o.z : 0; };
+	constexpr int BAYS = 3; constexpr double BAY = 2.5, HALF = BAYS * BAY / 2;
+	double high = -1e9, low = 1e9;
+	for (int i = 0; i <= 3; i++) for (int k = 0; k <= 6; k++) { const double z = land(i * VIEW_DEEP / 3, (k / 3.0 - 1) * HALF); high = std::max(high, z); low = std::min(low, z); }
+	const double back = std::min({land(0, -HALF), land(0, 0), land(0, HALF)}), top = high + .10;
+	if (top - back > .75 || top - low > 4) return out;
+	constexpr uint32_t WOOD[] = {0xB98B5E, 0x9A5B40, 0xD8BC92, 0xC9A860, 0xF7C7D8}, PAINT[] = {0x2F6B5E, 0x2F5E8C, 0x2F7F9A, 0xB5533A, 0x5B8BD9}, CLOTH[] = {0xD9483B, 0xE0A030, 0x2F7F8A, 0xF2E3B8, 0x4CB08A};
+	const V3 wood = Rgb(WOOD[world]), paint = Rgb(PAINT[world]), cloth = Rgb(CLOTH[world]);
+	const auto at = [&](double x, double y, double yaw = 0) { return a.frame.Moved({x, y, top}).Turned(yaw); };
+	const auto on = [&](double x, double y, double yaw = 0) { return a.frame.Moved({x, y, land(x, y) - .02}).Turned(yaw); };
+	for (int i = 0; i < BAYS; i++) { const double y = (i + .5) * BAY - HALF; Add(out.still, piece::VIEW_DECK, at(VIEW_DEEP / 2, y), wood); Add(out.still, piece::VIEW_RAIL, at(VIEW_DEEP - .06, y), wood); }
+	for (double k : {-1.0, 1.0}) Add(out.still, piece::VIEW_RAIL, at(VIEW_DEEP / 2, k * (HALF - .06), k * Pi / 2), wood, {1, VIEW_DEEP / BAY, 1});
+	/* Posts where the land falls away. */
+	for (double x : {.25, VIEW_DEEP - .2}) for (int i = 0; i <= BAYS; i++) { const double y = std::clamp(i * BAY - HALF, .12 - HALF, HALF - .12), down = top - land(x, y); if (down > .3) Add(out.still, piece::POST_WOOD, at(x, y).Moved({0, 0, -down - .3}), wood, {1.4, 1.4, down + .15}); }
+	if (top - back > .28) Add(out.still, piece::STEP, at(0, 0, Pi).Moved({0, 0, -(top - back) / 2 - .02}));
+	/* On it. */
+	const double side = r.Chance(.5) ? 1 : -1;
+	Add(out.still, piece::VIEW_SCOPE, at(VIEW_DEEP - .55, side * 1.1, r.Around(.3)), paint);
+	Add(out.still, piece::VIEW_BOARD, at(VIEW_DEEP - .62, -side * 1.3), wood);
+	const int benches = r.Chance(.6) ? 2 : 1;
+	for (int i = 0; i < benches; i++) {
+		const Frame f = at(.62, side * (i ? -2.4 : 2.4), r.Around(.05)); Add(out.still, piece::BENCH, f, paint);
+		const double from = r.Chance(.5) ? .3 : -.3; if (i == 0 || r.Chance(.6)) out.seats.push_back(f.Moved({.02, from, .45})); if (r.Chance(.45)) out.seats.push_back(f.Moved({.02, -from, .45}));
+	}
+	if (world >= 2 || r.Chance(.35)) Add(out.still, piece::PARASOL, at(1.0, 0), cloth);
+	Add(out.still, piece::BIN, on(-.55, -side * 1.9));
+	for (double k : {-1.0, 1.0}) Add(out.still, world == 2 ? piece::CLAY_JARS : piece::TUB, on(-.7, k * (HALF - .35)), PLAIN, PLAIN, .85);
+	const auto who = [&](const Frame &f, Doing doing) { out.crew.push_back({f, doing}); };
+	who(at(VIEW_DEEP - .95, side * 1.1), Doing::Point);
+	/* Somebody paints it. Later people only point. */
+	if (r.Chance(a.year < 1960 ? .7 : .3)) { Add(out.still, piece::EASEL, at(VIEW_DEEP - .75, -side * 2.95, r.Around(.2)), wood); who(at(VIEW_DEEP - 1.45, -side * 2.95), Doing::Point); }
+	else who(at(VIEW_DEEP - .5, -side * 2.9), Doing::Look);
+	/* Children wave at whoever drives past. */
+	for (int i = 0; i < 1 + r.Below(3); i++) who(on(-1.3 - .3 * (i % 2), -side * (.4 + i * .75), Pi + r.Around(.3)), Doing::Wave);
+	for (int i = 0; i < 1 + r.Below(3); i++) Add(out.still, piece::BICYCLE, on(-1.0, side * (1.6 + i * .7), Pi / 2 + r.Around(.15)), Rgb(PAINT[r.Below(5)]));
+	/* A meal in the grass. */
+	if (world != 1 && r.Chance(.6)) {
+		const double y = HALF + 2.2, x = 1.4, dx = land(x + .8, y) - land(x - .8, y), dy = land(x, y + .8) - land(x, y - .8);
+		if (std::abs(dx) < .5 && std::abs(dy) < .5) { const Frame f = on(x, y).Moved({0, 0, .03}).Tipped(-std::atan2(dx, 1.6)).Rolled(std::atan2(dy, 1.6)); Add(out.still, piece::PICNIC, f, cloth); out.seats.push_back(on(x - .75, y + .25).Moved({0, 0, .09})); }
+	}
+	return out;
+}
+
 std::vector<Placement> SamplePlace(int which, Shape &body)
 {
 	std::vector<Placement> out;
@@ -271,6 +346,17 @@ std::vector<Placement> SamplePlace(int which, Shape &body)
 		for (double x : {edge, 3 * edge + 7, 3 * edge + 7 + gap}) { flat(x - 1.5, x + 1.5, -70, 70, .04, ballast); for (double k : {-.75, .75}) body.Beam({x + k, -70, .20}, {x + k, 70, .20}, {1, 0, 0}, .07, .14, steel, .01); for (double y = -70; y < 70; y += .62) body.Beam({x - 1.25, y, .08}, {x + 1.25, y, .08}, {0, 1, 0}, .25, .13, sleeper, .015); }
 		out.push_back(PutClosedBoard([&] { Frame f; f.o = {3 * edge + 7 + gap, -20, .27}; return f.Turned(-Pi / 2); }()));
 		flat(2 * edge + 3.5 + far + 3.6, 60, -20, -8, .0, paving);
+	} else if (which == 8) {
+		body = Shape();
+		const auto ground = [](double x, double) { return x < 3 ? .02 * std::sin(x) : x < 26 ? -(x - 3) * .16 : -3.68; };
+		LifeView v; v.far = 1e9; v.seconds = 3.1;
+		for (int i = 0; i < 5; i++) {
+			ViewArt a; a.frame.o = {0, i * 17.0 - 34, 0}; a.clime = std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[i]; a.dry = i == 2; a.seed = 3 + i; a.ground = ground;
+			const ViewLook l = BuildView(a); keep(l); PoseCrew(l.crew, false, i, v, out); int n = 0; for (const Frame &f : l.seats) PoseSitter(f, i * 9 + n++, v, out);
+			const Paint soil = Made(Surface::Plain, std::array{0x8FB55A, 0x7F9E62, 0xDDBB82, 0x5F9A48, 0xA8DE8C}[i], .95);
+			for (int x = -30; x < 40; x++) body.Quad({x * 1.0, i * 17.0 - 42.5, ground(x, 0)}, {x + 1.0, i * 17.0 - 42.5, ground(x + 1, 0)}, {x + 1.0, i * 17.0 - 25.5, ground(x + 1, 0)}, {x * 1.0, i * 17.0 - 25.5, ground(x, 0)}, soil);
+		}
+		flat(18, 300, -200, 200, -3.0, Made(Surface::Glass, 0x4F8FA8, .15));
 	} else if (which <= 5) {
 		const bool tram = which == 5;
 		out = SampleRoadside(tram ? 6 : 3, body);

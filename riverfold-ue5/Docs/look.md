@@ -118,3 +118,71 @@ What keeps it cheap:
 To measure: **`Scripts/dev.sh cheap wind -RvOnly=still -RvLow`**, about two and a half minutes. `-RvLow` walks through a meadow 3 m above the grass instead of the usual flight, which is too high to see any of it; "flight" in the table is then that walk. The row "grass stands still" is what the wind costs, four times. The aim is below 0.5 ms; if it is more, make 46 and 52 smaller first.
 
 What to look for: no gap or jump where the grass stands still; the first time after new assets grass may appear a moment late; no grey smear behind blades while the camera stands still. **Needs assets**: `M_GrassWind`, the `SM_Grass` meshes (their second coordinate is now a height) and `MPC_Sky` (four new numbers).
+
+## Seen from close by (version 37)
+
+New pieces at the end of the list, so **all assets must be made again**. All of it was written without Unreal; what the checker shows is in the pictures `riverfold-art/unreal-close/` of the project files.
+
+| What | From | Switch for the old way | Row in `dev.sh cheap` |
+| --- | --- | --- | --- |
+| Windows of large buildings differ: blinds, slats, coloured curtains, nets, plants, a lamp, a window that stands open | 330 m | `-RvNoWindowDress` | `windows` |
+| Banks beside tracks and roads outside towns: patches of flowers, brambles, bushes and stones, a low wall at the foot of steep cuttings, steps with a rail for workers beside tracks | 300 m | `-RvNoSlopes` | `slopes` |
+| Streets and avenues in towns: repaired patches, filled trenches, cracks with tar, iron covers, drains at the kerb. Drawn by `M_Road`, no new pieces | 55 to 110 m | `-RvNoStreetWear` | `streets` |
+
+To measure: `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`, on the usual flight. The row leaves the new things out, so what it wins is what they cost.
+
+What to look for: curtains must lie behind the bars and in front of the glass, without flicker from 100 m; by night a lit window shines through its curtain. Open windows show a dark room.
+
+On the banks: a wall must stand against its bank without a gap behind it, and steps must follow the land. The land in the checker is drawn in coarse triangles, so look at this first. Only the line that is nearest plants a bank between two lines. In open land of a map of 16 km about 250 to 400 pieces stand within 80 m of a deep cutting.
+
+In the streets: `M_Road` has a new input, the fourth number of each corner, which tells streets apart (`RvLines.cpp`), and `MPC_Sky` a new value `PlainStreets`. Look for a grey road (the material did not compile), shimmering drains at 50 m, and drains in the wrong place where a street widens. Snow melts on the covers.
+
+## Great works and growing industries (after version 37)
+
+Models only: nothing in the game asks for them yet, because the rules come later. All of it was written without Unreal. There were 1331 pieces now, so **all assets must be made again** when this joins. Pictures: `riverfold-art/unreal-great-works/` of the project files.
+
+**Great works** (`rvart/great.h`, `BuildGreat`): park 90 x 70, market hall 56 x 36, theatre 44 x 58, stadium 130 x 100 m, each good from 80% to 125%. The **width lies along the street**, and x of the frame points **to the street**. The floor must be as high as the highest land below it, at most 2 m above the street. `step` is 0 to 5, `part` 0 to 1 within a step; 5 is finished. Build it again only when `GreatStage(step, part)` changes. The look follows the world by itself.
+
+While a town only wishes for it, `step` is `GREAT_WISH` (-1): a dotted line around the plot and a small flag. In step 0 the goods that the town asks for lie beside the way in: fill `goods` with one or two kinds, each with the look and colour that waiting goods at stations have, `asked = true` and its own `share` from 0 to 1. Each block grows to 12 heaps, so build it again when `HeapsOf(share)` changes. Without `asked` it shows mixed heaps, as before. Beside the finished door stands a board in the colour of `company`; the game writes the name of the company on it at `GreatBoard(art).At({.07, 0, 1.6})`, 2.2 m wide, as `Property()` in `RvNear.cpp` does for the signs of players.
+
+**Industries that grow** (`rvart/industry.h`): put each new part at the **end** of the list, in the order in which it came, with `later = true`. While it is being built, `built` goes from 0 to 1; build the look again when `WorksStage(built)` changes. All that stood there stays as it was; only trees and small things on the ground of the new part go away. Any kind of part can be drawn in any industry, in about 0.7 to 2 times its usual size, except `Pier`, which has no model. Tanks, silos, chimneys, coolers, towers and pumps are round: they follow the width only. A part needs about 3 m of free ground around it for its building site.
+
+For the game (`FBuilder::AddWorks`): fill in `later`, `built` and `year` when `WorksSite` has them. Not done: oil rigs (`BuildRig` shows a new part at once, without a building site), people on the building sites of industries, and far shapes for the new pieces. A very large hall costs up to 1,730 pieces while it is being built.
+
+### Proposal for the parts of growing industries
+
+Three steps, one part in each, given as width x depth x height in metres. No new pieces. Pictures: `growing-mild`, `growing-north-and-desert` and `growing-toy-world` (.png) in the folder above. Measured in 16 worlds of 8 km (three to five for each climate, rules as at 14:00 UTC on 2026-12-30), with 3 m between all parts: every part of every industry fitted inside the present site. The slope of the land and water near the site were not part of that. The bank, the water tower and the oil rig don't grow.
+
+| Industry | First | Second | Third |
+| --- | --- | --- | --- |
+| Coal mine | Shed 18 x 9 x 6 | Hall 20 x 12 x 12 | Headframe 9 x 9 x 21 |
+| Power station | Office 16 x 10 x 10 | Chimney 6 x 6 x 60 | Cooler 28 x 28 x 42 |
+| Farm | Shed 12 x 8 x 5 | Silo 6 x 6 x 14 | Barn 24 x 12 x 9 |
+| Mill | Silo 7 x 7 x 18 | Shed 14 x 9 x 6 | Hall 20 x 12 x 14 |
+| Iron ore mine (and copper ore mine) | Shed 16 x 8 x 6 | Heap 18 x 14 x 6 | Headframe 9 x 9 x 18 |
+| Quarry | Shed 12 x 8 x 5 | Heap 14 x 14 x 6 | Crane 6 x 6 x 16 |
+| Forest | Shed 12 x 8 x 5 | Heap 12 x 6 x 3 | Yard 20 x 14 x 0 |
+| Sawmill (and lumber works) | Shed 14 x 9 x 6 | Yard 20 x 14 x 0 | Hall 26 x 14 x 9 |
+| Oil field | Pump 9 x 4 x 8 | Tank 12 x 12 x 9 | Pump 9 x 4 x 8 |
+| Steelworks (and copper smelter) | Office 18 x 10 x 11 | Chimney 5 x 5 x 44 | Hall 44 x 20 x 17 |
+| Factory (and workshop) | Tower 8 x 8 x 24 | Chimney 4 x 4 x 32 | Hall 32 x 18 x 13 |
+| Food works | Tank 8 x 8 x 10 | Silo 7 x 7 x 14 | Hall 26 x 15 x 10 |
+| Fishing ground | Shed 11 x 8 x 6 | Crane 4 x 4 x 8 | Shed 14 x 8 x 7 |
+| Refinery | Tank 12 x 12 x 9 | Tower 7 x 7 x 34 | Tank 18 x 18 x 12 |
+| Export port | Shed 14 x 9 x 7 | Silo 8 x 8 x 20 | Hall 32 x 16 x 11 |
+| Building yard | Shed 12 x 8 x 6 | Heap 10 x 10 x 4 | Crane 7 x 7 x 22 |
+| Paper works | Tank 9 x 9 x 9 | Shed 16 x 9 x 7 | Hall 34 x 16 x 12 |
+| Printing works | Shed 14 x 8 x 6 | Tower 7 x 7 x 20 | Hall 22 x 14 x 11 |
+| Gold mine | Shed 10 x 7 x 5 | Pond 12 x 9 x 0 | Hall 16 x 11 x 8 |
+| Fruit farm | Shed 13 x 9 x 6 | Tank 5 x 5 x 7 | Shed 18 x 10 x 6 |
+| Rubber farm | Shed 15 x 9 x 6 | Tank 6 x 6 x 6 | Yard 16 x 12 x 0 |
+| Gem mine | Shed 10 x 7 x 5 | Pond 13 x 9 x 0 | Headframe 7 x 7 x 14 |
+| Spring | Pump 6 x 5 x 6 | Tank 8 x 8 x 6 | Shed 10 x 7 x 4 |
+| Button hill | Shed 12 x 8 x 7 | Heap 12 x 11 x 6 | Headframe 8 x 8 x 14 |
+| Yarn meadow | Heap 9 x 9 x 7 | Barn 18 x 11 x 9 | Windmill 8 x 8 x 16 |
+| Paint spring | Tank 8 x 8 x 8 | Pump 6 x 5 x 7 | Pond 12 x 11 x 0 |
+| Moonberry grove | Shed 11 x 8 x 7 | Yard 14 x 12 x 0 | Tower 6 x 6 x 14 |
+| Kite works | Shed 12 x 8 x 7 | Windmill 7 x 7 x 18 | Hall 24 x 15 x 12 |
+| Plush works | Shed 12 x 8 x 7 | Chimney 5 x 5 x 22 | Hall 24 x 15 x 13 |
+| Jam kitchen | Tank 9 x 9 x 12 | Shed 12 x 8 x 7 | Hall 20 x 13 x 11 |
+| Breeze tower | Shed 9 x 7 x 6 | Yard 12 x 9 x 0 | Windmill 9 x 9 x 22 |

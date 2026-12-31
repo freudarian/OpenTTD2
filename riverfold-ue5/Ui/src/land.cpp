@@ -233,7 +233,7 @@ static Preview LandWork(const Ground &g, const Terrain &land, const Hand &h)
 		if (free) for (const SitePtr &s : *g.around->sites) free &= s->Distance(m) > Lands::SQUARE * 0.71;
 		if (free) for (const Paved &q : paved) free &= (q.p - m).Length() > q.radius + Lands::SQUARE * 0.71;
 		if (!free) { full++; continue; }
-		if (!g.unlimited && !g.creative && g.Cost(cost + price) > g.cash) { poor++; continue; }
+		if (g.purse.Lacks(g.Cost(cost + price))) { poor++; continue; }
 		good.push_back(m);
 		cost += price;
 	}

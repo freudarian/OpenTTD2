@@ -37,7 +37,7 @@ void ARvPlayer::UpdateTips(float Delta)
 		if (bLine)
 		{
 			const rv::Plan* Plan = World->Plan();
-			Tip = Plan && Plan->line.size() > 1 ? rvui::TipOf(*Plan, &GRvTaste, &Ride) : rvui::Preview{};
+			Tip = Plan && Plan->line.size() > 1 ? rvui::TipOf(*Plan, &GRvTaste, &Ride, &World->Now().Purse) : rvui::Preview{};
 			TipWait = 0;
 		}
 		else if (bBrush)
@@ -46,6 +46,7 @@ void ARvPlayer::UpdateTips(float Delta)
 			Tip = {};
 			Tip.shown = Tip.ok = true;
 			Tip.what = Names[Tool - RvRaise];
+			if (StrokeCost) Tip.cost = StrokeCost;
 			Tip.facts = rvui::AtBrush(World->Land(), {Point.X, Point.Y}, Radius).Rows();
 			rvui::Dress(GRvTaste.style, Tip);
 			TipWait = 0;

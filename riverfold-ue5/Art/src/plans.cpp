@@ -458,13 +458,27 @@ Piece PieceAt(int i)
 		"Pebbles", "Bank_Stones", "Bank_Boulders", "Cattails", "Sedge", "Water_Iris", "Dune_Grass", "Sea_Wrack", "Field_Post", "Field_End", "Field_Wires", "Field_Rails",
 		"Field_Hedge", "Wild_Verge", "Dry_Wall", "Crash_Rail", "Crash_End", "Road_Post", "Snow_Pole", "Tall_Lamp", "Lamp_Oil", "Lamp_Swan", "Lamp_Slim", "Lamp_Flat",
 		"Hut_Blank", "Hut_Window", "Hut_Door", "Hut_Shop", "Hut_Post", "Hut_Deck", "Hut_Deck_Open", "Hut_Steps", "Hut_Thatch", "Hut_Tin",
-		"Depot_Wood", "Depot_Log", "Depot_Clay", "Depot_Steel", "Depot_Toy", "Shed_Wall", "Shed_Door", "Shed_Corner", "Shed_Roof", "Shed_Back", "Shed_Leaf", "Road_Hall_Wood", "Road_Hall_Log", "Road_Hall_Clay", "Road_Hall_Steel", "Road_Hall_Toy", "Road_Roof_Shingle", "Road_Roof_Thatch", "Road_Roof_Arch", "Road_Front_Wood", "Road_Front_Log", "Road_Front_Clay", "Road_Front_Steel", "Road_Front_Toy", "Mural_Train", "Mural_Heron", "Mural_Balloons", "Mural_Flowers",
+		"Depot_Wood", "Depot_Log", "Depot_Clay", "Depot_Steel", "Depot_Toy", "Shed_Wall", "Shed_Door", "Shed_Corner", "Shed_Roof", "Shed_Back", "Shed_Leaf", "Road_Hall_Wood", "Road_Hall_Log", "Road_Hall_Clay", "Road_Hall_Steel", "Road_Hall_Toy", "Road_Roof_Shingle", "Road_Roof_Thatch", "Road_Roof_Arch", "Road_Front_Wood", "Road_Front_Log", "Road_Front_Clay", "Road_Front_Steel", "Road_Front_Toy", "Mural_Train", "Mural_Heron", "Mural_Balloons", "Mural_Flowers", "Dress_Blind", "Dress_Slats", "Dress_Drapes", "Dress_Net", "Dress_Plants", "Dress_Lamp", "Dress_Open", "Bramble", "Toe_Wall", "Bank_Step",
+		"Great_Bay_Mild", "Great_Bay_North", "Great_Bay_Desert", "Great_Bay_Jungle", "Great_Bay_Toy",
+		"Great_Entry_Mild", "Great_Entry_North", "Great_Entry_Desert", "Great_Entry_Jungle", "Great_Entry_Toy",
+		"Great_Pillar_Mild", "Great_Pillar_North", "Great_Pillar_Desert", "Great_Pillar_Jungle", "Great_Pillar_Toy",
+		"Great_Foot_Mild", "Great_Foot_North", "Great_Foot_Desert", "Great_Foot_Jungle", "Great_Foot_Toy",
+		"Great_Roof_Mild", "Great_Roof_North", "Great_Roof_Desert", "Great_Roof_Jungle", "Great_Roof_Toy",
+		"Great_Face_Mild", "Great_Face_North", "Great_Face_Desert", "Great_Face_Jungle", "Great_Face_Toy",
+		"Great_Tower_Mild", "Great_Tower_North", "Great_Tower_Desert", "Great_Tower_Jungle", "Great_Tower_Toy",
+		"Great_Dome_Mild", "Great_Dome_North", "Great_Dome_Desert", "Great_Dome_Jungle", "Great_Dome_Toy",
+		"Great_Seats_Mild", "Great_Seats_North", "Great_Seats_Desert", "Great_Seats_Jungle", "Great_Seats_Toy",
+		"Great_Seats_Round_Mild", "Great_Seats_Round_North", "Great_Seats_Round_Desert", "Great_Seats_Round_Jungle", "Great_Seats_Round_Toy",
+		"Great_Gate_Mild", "Great_Gate_North", "Great_Gate_Desert", "Great_Gate_Jungle", "Great_Gate_Toy",
+		"Great_Pavilion_Mild", "Great_Pavilion_North", "Great_Pavilion_Desert", "Great_Pavilion_Jungle", "Great_Pavilion_Toy",
+		"Great_Ground_Mild", "Great_Ground_North", "Great_Ground_Desert", "Great_Ground_Jungle", "Great_Ground_Toy",
+		"Great_Lake", "Great_Bridge", "View_Deck", "View_Rail", "View_Scope", "View_Board", "Easel", "Picnic",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = (i >= piece::CATTAILS && i <= piece::DUNE_GRASS) || i == piece::LILIES || i == piece::HEDGE_LONG || i == piece::FIELD_HEDGE || i == piece::WILD_VERGE || i == piece::BORDER || i == piece::SHUTTERS_BOX || i == piece::FLOWER_RING || i == piece::FLOWER_STAND || i == piece::VEGETABLES || i == piece::BEANS || i == piece::WALL_FRUIT || i == piece::WALL_ROSES || i == piece::ROSE_ARCH || i == piece::FLOWER_ARCH || i == piece::PLANTER || i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
+	const bool leaves = (i >= piece::CATTAILS && i <= piece::DUNE_GRASS) || i == piece::LILIES || i == piece::HEDGE_LONG || i == piece::FIELD_HEDGE || i == piece::WILD_VERGE || i == piece::BRAMBLE || i == piece::BORDER || i == piece::SHUTTERS_BOX || i == piece::FLOWER_RING || i == piece::FLOWER_STAND || i == piece::VEGETABLES || i == piece::BEANS || i == piece::WALL_FRUIT || i == piece::WALL_ROSES || i == piece::ROSE_ARCH || i == piece::FLOWER_ARCH || i == piece::PLANTER || i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
 	return {OTHER[i - piece::WINDOW], leaves};
 }
 
@@ -516,20 +530,26 @@ bool SmallFromAfar(int i)
 {
 	using namespace piece;
 	if (i >= CHIMNEY && i < VANE) return true;
-	for (int k : {DORMER, GARDEN_SHED, GLASS_HOUSE, RAIL_PLAIN, RAIL_TIMBER, RAILING, RAILING_POST, PARAPET_POST, PARAPET_LAMP, CITY_CORNICE_CORNER, CROSS, COPING, BALUSTRADE_POST}) if (i == k) return true;
+	for (int k : {DORMER, GARDEN_SHED, GLASS_HOUSE, RAIL_PLAIN, RAIL_TIMBER, RAILING, RAILING_POST, PARAPET_POST, PARAPET_LAMP, CITY_CORNICE_CORNER, CROSS, COPING, BALUSTRADE_POST, HUT_DECK, HUT_DECK_OPEN}) if (i == k) return true;
 	return false;
 }
 
 bool LiesFlat(int i)
 {
 	using namespace piece;
-	for (int k : {PAVING, WORN, FURROWS, PARK_LINE, LAWN, PATIO, STONE_PATH, LIGHT_PATH, LEAF_LINE, TRAM_LINE, HOPSCOTCH, CIRCLE, PEBBLES, EDGE, ROAD_DEPOT_GROUND, TRAM_DEPOT_GROUND, WILD_VERGE}) if (i == k) return true;
+	if (i >= DRESS_BLIND && i < DRESS_OPEN) return true; // Behind glass.
+	if (i >= MURAL_TRAIN && i <= MURAL_FLOWERS) return true;
+	if (i >= GREAT_GROUND && i < GREAT_LAKE) return true;
+	for (int k : {SITE_GROUND, PAVING, WORN, FURROWS, PARK_LINE, LAWN, PATIO, STONE_PATH, LIGHT_PATH, LEAF_LINE, TRAM_LINE, HOPSCOTCH, CIRCLE, PEBBLES, EDGE, ROAD_DEPOT_GROUND, TRAM_DEPOT_GROUND, WILD_VERGE}) if (i == k) return true;
 	return false;
 }
 
 int DetailOf(int i)
 {
+	if (i >= piece::VIEW_DECK) return i <= piece::VIEW_RAIL ? 2 : 3;
 	if (i < piece::WINDOW) return 0;
+	if (i >= piece::GREAT_BAY) return 0;
+	if (i >= piece::DRESS_BLIND) return 3;
 	if (i >= piece::MURAL_TRAIN) return 2;
 	if (i >= piece::DEPOT_WOOD) return i == piece::SHED_LEAF ? 1 : 0;
 	if (i >= piece::HUT_BLANK) return i == piece::HUT_POST ? 2 : i == piece::HUT_DECK || i == piece::HUT_DECK_OPEN ? 1 : i == piece::HUT_STEPS ? 2 : 0;

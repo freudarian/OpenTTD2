@@ -66,7 +66,7 @@ The game has the ready designs behind the V key. `Beside` changes them and makes
 The same words for every tool, in `Ui/include/rvui/measure.h`: "Length", "Size" and "Area", "Height" above the sea, "Height difference", "Steepest".
 
 - The tools in this guide have them in `Preview::facts` already, as long as the button is down: a length for what goes along a line, two sides and an area for a rectangle, height and difference below a brush. The length is straight from where the button went down to the mouse; how much track or road changes stands in `what`.
-- For the tools of the game: `TipOf(plan, &taste)` for a road, track or canal, `TipOf(station plan, &taste)`, and `TipOf("Depot", ok, problem, where, cost, &taste)` for all else. Draw `Panel()` beside the mouse, as for the others. Brushes: `AtBrush(land, p, radius).Rows()`, each text through `Written`.
+- For the tools of the game: `TipOf(plan, &taste)` for a road, track or canal, `TipOf(station plan, &taste)`, and `TipOf("Depot", ok, problem, where, cost, &taste)` for all else. Draw `Panel()` beside the mouse, as for the others. With the `Purse` of the player as the last one, the words also say how much money is missing. Brushes: `AtBrush(land, p, radius).Rows()`, each text through `Written`.
 - A piece shorter than 10 m does not count for the steepest, so a stone is not a hill. In a new road or track the slope of the plan itself counts.
 - From 10,000 m² an area is told in hectares.
 

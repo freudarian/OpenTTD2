@@ -31,6 +31,7 @@
 #include "rvart/nature.h"
 #include "rvart/fence.h"
 #include "rvart/feast.h"
+#include "rvart/great.h"
 #include "rvart/wait.h"
 #include <algorithm>
 #include <array>
@@ -57,7 +58,7 @@ static void Pieces()
 		const Shape s = MakePiece(i);
 		const std::string name = PieceAt(i).name;
 		CHECK(names.insert(name).second, "%s is there twice", name.c_str());
-		CHECK(s.triangles.size() > 20 && s.triangles.size() < 300000, "%s has %zu triangles", name.c_str(), s.triangles.size());
+		CHECK(s.triangles.size() > (i >= piece::DRESS_BLIND ? 5 : 20) && s.triangles.size() < 300000, "%s has %zu triangles", name.c_str(), s.triangles.size());
 		int bad = 0, away = 0, colour = 0;
 		double paints = 0;
 		V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
@@ -299,6 +300,55 @@ static void Industries()
 		for (const Placement &p : all_crops) CHECK(std::abs(p.frame.o.z - field.ground(p.frame.o.x, p.frame.o.y)) < .1, "a crop floats");
 	}
 	{ double hedge = 0; for (const Placement &p : BuildHedges(field)) { hedge += p.piece == piece::HEDGE_LONG ? 6 : p.piece == piece::HEDGE ? 1.5 : 0; CHECK(std::abs(p.frame.o.z - field.ground(p.frame.o.x, p.frame.o.y)) < .15 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "a hedge floats"); } CHECK(hedge > 280, "a field has only %.0f m of hedge", hedge); }
+}
+
+/** Any part in any industry and any size, and an industry that grows keeps what it has. */
+static void GrowingWorks()
+{
+	struct Size { Part kind; double width, depth, height; };
+	constexpr Size sizes[] = {{Part::Hall, 30, 16, 11}, {Part::Shed, 11, 8, 5.5}, {Part::Office, 14, 10, 8}, {Part::Barn, 20, 12, 9}, {Part::Silo, 7, 7, 15}, {Part::Tank, 12, 12, 9}, {Part::Chimney, 5, 5, 34}, {Part::Cooler, 28, 28, 42}, {Part::Headframe, 9, 9, 20},
+		{Part::Pump, 9, 4, 8}, {Part::Crane, 7, 7, 18}, {Part::Belt, 24, 3, 8}, {Part::Windmill, 8, 8, 16}, {Part::Tower, 8, 8, 26}, {Part::Yard, 24, 16, 0}, {Part::Heap, 16, 14, 6}, {Part::Pond, 14, 10, 0}};
+	constexpr double SCALES[][2] = {{1, 1}, {.7, .7}, {1.6, .8}, {.75, 1.5}, {2, 1.6}};
+	size_t most = 0;
+	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int c = 0; c < 6; c++) for (size_t kind = 0; kind < std::size(sizes); kind++) {
+		const Size &q = sizes[kind]; const double *scale = SCALES[(style + c + kind) % 5];
+		const bool round = q.width == q.depth;
+		WorksArt w;
+		Vary(w, c);
+		w.style = static_cast<Style>(style); w.seed = style * 37 + kind; w.year = c % 2 ? 1920 : 1980;
+		w.parts = {{Part::Hall, {-20, 14, 0}, 0, 26, 14, 10}, {Part::Shed, {14, 16, 0}, Pi / 2, 10, 7, 5}, {Part::Yard, {-4, -14, 0}, 0, 18, 14, 0}};
+		const WorksLook old = BuildWorks(w);
+		WorksPart part{q.kind, {70, 0, .4}, kind * .7, q.width * scale[0], q.depth * (round ? scale[0] : scale[1]), q.height * (kind % 2 ? 1.15 : .85)};
+		part.later = true;
+		w.parts.push_back(part);
+		for (double built : {0.0, .2, .3, .4, .5, .6, .7, .8, .95, 1.0}) {
+			w.parts.back().built = built;
+			const WorksLook a = BuildWorks(w), b = BuildWorks(w);
+			CHECK(SumOf(a.still) == SumOf(b.still) && a.moving.size() == b.moving.size(), "an industry that grows is not the same the second time");
+			/* All in the same order, without what stood in the way. Lamps may move. */
+			size_t kept = 0, gone = 0;
+			for (const Placement &p : old.still) {
+				if (kept < a.still.size() && a.still[kept].piece == p.piece && Len(a.still[kept].frame.o - p.frame.o) < 1e-9) { kept++; continue; }
+				if (p.piece != piece::STREET_LAMP && Len(V3{p.frame.o.x - 70, p.frame.o.y, 0}) > std::hypot(part.width, part.depth) / 2 + 1.2) gone++;
+			}
+			CHECK(gone == 0, "what stood there changed when a %zu was built (style %d, %zu of %zu)", kind, style, gone, old.still.size());
+			int found = 0;
+			auto check = [&](const Placement &p) {
+				CHECK(p.piece >= 0 && p.piece < piece::COUNT && Finite(p.frame.o) && p.scale > 0 && std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .02, "%s is not sound (kind %zu, style %d, built %.1f: %.2f %.2f %.2f, scale %.2f)", PieceAt(p.piece).name.c_str(), kind, style, built, p.stretch.x, p.stretch.y, p.stretch.z, p.scale);
+				CHECK(std::abs(Dot(p.frame.x, p.frame.y)) + std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "axes are not square");
+				const V3 d = p.frame.o - part.at; const double x = std::abs(Dot(d, V3{std::cos(part.turn), std::sin(part.turn), 0})), y = std::abs(Dot(d, V3{-std::sin(part.turn), std::cos(part.turn), 0}));
+				if (Len({d.x, d.y, 0}) > 45 || p.piece == piece::RAILS) return; // Rails lead away from a shaft.
+				found++;
+				CHECK(x < part.width / 2 + 17 && y < part.depth / 2 + 9 && d.z > -1.7 && d.z < std::max(part.height, 3.0) + 14, "%s stands far from its part (kind %zu, style %d, built %.1f: %.1f %.1f %.1f)", PieceAt(p.piece).name.c_str(), kind, style, built, x - part.width / 2, y - part.depth / 2, d.z);
+			};
+			for (size_t i = kept; i < a.still.size(); i++) check(a.still[i]);
+			for (const Mover &m : a.moving) check(m.part);
+			CHECK(found > 0, "a new part shows nothing (kind %zu, style %d, built %.1f)", kind, style, built);
+			most = std::max(most, a.still.size() - std::min(a.still.size(), old.still.size()));
+		}
+	}
+	CHECK(WorksStage(0) == 0 && WorksStage(.999) == 8 && WorksStage(1) == 9, "wrong steps");
+	std::printf("Growing industries: at most %zu pieces for a new part\n", most);
 }
 
 struct Rods { int rod, piston; double length, radius, crank, low, high; }; // The cross heads stay between their bars.
@@ -559,12 +609,13 @@ static void Line()
 	}
 
 	/* Bridges in bends and on slopes: free above, pillars only where they may stand, and down to the ground. */
-	for (bool road : {false, true}) for (int style = 0; style < static_cast<int>(BridgeArt::Style::End); style++) for (double radius : {1e6, 90.0, -90.0, 30.0}) for (double slope : {0.0, .028, -.08}) {
+	for (bool road : {false, true}) for (int style = 0; style <= static_cast<int>(BridgeArt::Style::End); style++) for (double radius : {1e6, 90.0, -90.0, 30.0}) for (double slope : {0.0, .028, -.08}) {
 		if (!road && (std::abs(radius) < 90 || slope < 0)) continue;
 		for (double length : {7.0, 31.0, 75.0}) {
 			BridgeArt b;
 			b.road = road;
 			b.style = static_cast<BridgeArt::Style>(style);
+			if (b.style == BridgeArt::Style::End) { b.style = BridgeArt::Style::Iron; b.own = {piece::GIRDER, 4, -1.5}; } // As if an add-on brought its sides.
 			b.along = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 10 + s * slope}; f.x = Norm({std::cos(a), std::sin(a), slope}); f.y = {-std::sin(a), std::cos(a), 0}; f.z = Cross(f.x, f.y); return f; };
 			b.from = 3; b.to = 3 + length;
 			b.ground = [](double, double) { return 0.0; };
@@ -586,6 +637,29 @@ static void Line()
 			CHECK(low < -.5, "a bridge ends %.2f m above the ground", low);
 			CHECK(style >= 6 || wide < BridgeHalf(road) + (style == 1 ? .8 : 0) + (std::abs(radius) < 50 ? .9 : .7), "a bridge is %.2f m wide (road %d, style %d, radius %.0f)", wide, road, style, radius);
 		}
+	}
+	/* Sides of an add-on: as many as fit, not where they are too long for a bend, and deep ones only above free land. */
+	for (double radius : {1e6, 90.0}) for (double deep : {-1.0, -6.0}) for (bool busy : {false, true}) {
+		BridgeArt b;
+		b.style = BridgeArt::Style::Iron;
+		b.along = [=](double s) { const double a = s / radius; Frame f; f.o = {radius * std::sin(a), radius - radius * std::cos(a), 20}; f.x = {std::cos(a), std::sin(a), 0}; f.y = {-std::sin(a), std::cos(a), 0}; return f; };
+		b.to = 100;
+		b.ground = [](double, double) { return 0.0; };
+		if (busy) b.free = [](double s) { return s < 45 || s > 55; };
+		b.own = {piece::RIB, 20, deep};
+		b.apart = 40;
+		const BridgeLook look = BuildBridge(b);
+		const auto sides = std::count_if(look.still.begin(), look.still.end(), [](const Placement &p) { return p.piece == piece::RIB; });
+		const bool fits = radius > 1e5 && !(busy && deep < -2);
+		CHECK(sides == (fits ? 10 : 0), "%d sides of an add-on (radius %.0f, deep %.0f, busy %d)", static_cast<int>(sides), radius, deep, busy);
+		if (fits) for (double s : look.pillars) CHECK(std::abs(std::remainder(s, 20)) < .01, "a pillar at %.1f stands between two places where sides meet", s);
+	}
+	{
+		const auto bend = [](double s) { Frame f; f.o = {90 * std::sin(s / 90), 90 - 90 * std::cos(s / 90), s * .02}; f.x = {std::cos(s / 90), std::sin(s / 90), 0}; f.y = {-std::sin(s / 90), std::cos(s / 90), 0}; return f; };
+		const std::vector<Placement> ties = BuildTies(bend, 0, 61, piece::RIB, 6, {1, 1, 1}, [](double s) { return s < 30 || s > 36; });
+		CHECK(ties.size() == 9, "%zu pieces of track", ties.size());
+		for (const Placement &p : ties) CHECK(std::abs(Len(p.frame.x) - 1) < 1e-6 && std::abs(Dot(p.frame.x, p.frame.z)) < 1e-6 && p.stretch.x > .9 && p.stretch.x < 1.1, "a piece of track is bent");
+		CHECK(BuildTies(bend, 0, 61, 0, 6, {1, 1, 1}).empty() && BuildTies(bend, 0, 61, piece::RIB, 0, {1, 1, 1}).empty(), "nothing without a model");
 	}
 	/* Tunnels: nothing within the room for the traffic, also in a bend. */
 	for (TunnelArt::Kind kind : {TunnelArt::Kind::Track, TunnelArt::Kind::Road, TunnelArt::Kind::Double}) for (double radius : {1e6, 90.0, -90.0}) {
@@ -1447,8 +1521,31 @@ void Nights()
 }
 
 /* Signs, bought land, tolls, roundabouts, second entrances and halls. */
+/** Lookouts: found where there is something to see, and whole on every kind of land that is not too steep. */
+static void Views()
+{
+	double turn = 0;
+	const auto look = [&](SafeFunction<double(double, double)> ground, SafeFunction<bool(double, double)> water) { ViewAsk a; a.ground = std::move(ground); a.water = std::move(water); a.out = .3; return ViewFrom(a, turn); };
+	const auto level = [](double, double) { return 5.0; }; const auto dry = [](double, double) { return false; }; const auto lake = [](double x, double y) { return std::hypot(x - 120, y) < 50; };
+	CHECK(look(level, dry) == 0, "a plain is no view");
+	CHECK(look(level, lake) > VIEW_GOOD && std::abs(turn) < .5, "a lake is a view, %.2f towards %.2f", look(level, lake), turn);
+	CHECK(look([](double x, double) { return x > 20 && x < 40 ? 12.0 : 5.0; }, lake) < VIEW_GOOD, "not behind a hill");
+	CHECK(look([](double x, double) { return 60 - std::clamp(x, 0.0, 250.0) * .22; }, dry) > VIEW_GOOD, "a valley is a view");
+	int whole = 0;
+	for (int world = 0; world < 5; world++) for (int seed = 0; seed < 40; seed++) {
+		ViewArt a; a.seed = seed; a.clime = world == 1 ? Clime::Cold : world == 2 || world == 3 ? Clime::Hot : world == 4 ? Clime::Toy : Clime::Mild; a.dry = world == 2; a.year = 1880 + seed * 4; a.frame = Frame{{70, -30, 8}}.Turned(seed);
+		const double fall = seed % 8 * .15; const Frame f = a.frame; a.ground = [=](double x, double y) { const V3 d = V3{x, y, 8} - f.o; return 8 - fall * std::max(0.0, Dot(d, f.x)) + .03 * Dot(d, f.y); };
+		const ViewLook l = BuildView(a); whole += !l.still.empty();
+		CHECK(l.still.empty() || (!l.seats.empty() && l.crew.size() >= 3 && l.still.size() < 60), "lookout %d has %zu pieces", seed, l.still.size());
+		for (const Placement &p : l.still) { const V3 d = p.frame.o - f.o; const double x = Dot(d, f.x), y = Dot(d, f.y); CHECK(Finite(p.frame.o) && x > -2 && x < VIEW_DEEP + .1 && y > -VIEW_WIDE / 2 - .1 && y < VIEW_WIDE / 2 + 3 && d.z > -6 && d.z < 1, "%s of a lookout stands at %.1f %.1f %.1f", PieceAt(p.piece).name.c_str(), x, y, d.z); }
+		CHECK(BuildView(a).still.size() == l.still.size(), "a lookout is always the same");
+	}
+	CHECK(whole > 150, "%d of 200 lookouts fit", whole);
+}
+
 void Places()
 {
+	Views();
 	for (double inner : {12.0, 16.0, 20.0, 24.0, 36.0}) for (uint64_t seed = 0; seed < 12; seed++) {
 		RingArt a; a.inner = inner; a.seed = seed; a.arms = {.2, 1.9, 3.6, 4.9}; a.left_hand = seed % 2 != 0;
 		a.ground = [](double x, double y) { return .03 * x - .02 * y; };
@@ -1665,6 +1762,22 @@ void South()
 			CHECK(p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0 && p.scale > 0, "%s has no size", PieceAt(p.piece).name.c_str());
 		}
 		CHECK((doors >= 1 || a.kind == Town::MarketHall) && look.still.size() < 900, "public building %d has %d doors and %zu pieces", kind, doors, look.still.size());
+	}
+	/* The fuller the shops, the more stalls, and none stands in another or outside the plot. */
+	for (Town kind : {Town::Square, Town::MarketHall}) for (Clime clime : {Clime::Mild, Clime::Hot}) for (int seed = 0; seed < 8; seed++) {
+		TownArt a; a.kind = kind; a.clime = clime; a.halls = true; a.seed = seed; a.width = 18 + seed * 3; a.depth = 16 + seed * 2;
+		size_t before = 0;
+		for (double full : {0.0, .3, .6, 1.0}) {
+			a.trade = full;
+			std::vector<V3> at;
+			for (const Placement &p : BuildTown(a).still) if (p.piece == piece::STALL) {
+				if (kind == Town::Square) CHECK(std::abs(p.frame.o.x) < a.depth / 2 && std::abs(p.frame.o.y) < a.width / 2, "a stall stands beside its square");
+				for (const V3 &q : at) CHECK(Len(q - p.frame.o) > 2.4, "two stalls stand in each other on a square of %.0f by %.0f", a.width, a.depth);
+				at.push_back(p.frame.o);
+			}
+			CHECK(at.size() >= std::max<size_t>(1, before), "fuller shops, and fewer stalls: %zu after %zu", at.size(), before);
+			before = at.size();
+		}
 	}
 	for (int i = 0; i < 400; i++) {
 		PatchArt p; p.radius = i % 60 * .1; p.seed = i; p.clime = static_cast<Clime>(i % 4); p.year = i % 2 ? 1900 : 1990;
@@ -1936,6 +2049,28 @@ static void Thatched()
 	}
 }
 
+/** Banks beside lines: only on what is steep, on the ground, never where something else is, and the same each time. */
+static void Slopes()
+{
+	for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) for (double high : {-5.0, -1.5, 0.0, 1.5, 5.0}) for (uint64_t seed = 1; seed < 8; seed++) {
+		SlopeArt a;
+		a.length = 200; a.seed = seed; a.track = seed % 2 != 0; a.clime = clime; a.dry = seed % 3 != 0;
+		a.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; };
+		a.ground = [high](double x, double) { return high * std::clamp((x - 1) / (std::abs(high) * 1.5 + .01), 0.0, 1.0); };
+		a.taken = [](double, double y, double room) { return std::abs(y - 100) < 10 + room; };
+		const std::vector<Placement> all = BuildSlope(a), again = BuildSlope(a);
+		CHECK(all.size() == again.size() && all.size() < 700, "%zu and %zu pieces on a bank", all.size(), again.size());
+		CHECK(high == 0 ? all.empty() : std::abs(high) < 2 || !all.empty(), "%zu pieces on a bank of %.1f m", all.size(), high);
+		for (const Placement &p : all) {
+			const V3 o = p.frame.o;
+			CHECK(Finite(o) && o.y > -4 && o.y < 204 && o.x > 0 && o.x < 14, "a piece lies at %.1f %.1f", o.x, o.y);
+			CHECK(std::abs(o.y - 100) > 9.5, "%s stands where something else is", PieceAt(p.piece).name.c_str());
+			CHECK(std::abs(o.z - a.ground(o.x, o.y)) < .7, "%s hangs %.2f m", PieceAt(p.piece).name.c_str(), o.z - a.ground(o.x, o.y));
+			CHECK(std::abs(Dot(Cross(p.frame.x, p.frame.y), p.frame.z) - 1) < 1e-6, "%s has axes that are not square", PieceAt(p.piece).name.c_str());
+		}
+	}
+}
+
 static void FarTowns()
 {
 	auto bounds = [](const std::vector<Triangle> &all, V3 &low, V3 &high) { low = {1e9, 1e9, 1e9}; high = -low; for (const Triangle &t : all) for (V3 p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; } };
@@ -1963,6 +2098,64 @@ static void FarTowns()
 		bounds(near.shape.triangles, a, b); bounds(far.shape.triangles, c, d);
 		CHECK(std::abs(d.z + 5 - b.z) < .1, "The origin is taken off");
 	}
+}
+
+/** The great works of towns: every kind, world, step and size, on level land and on a slope. */
+static void GreatWorks()
+{
+	size_t most = 0;
+	for (int kind = 0; kind < static_cast<int>(Great::End); kind++) for (int world = 0; world < GREAT_WORLDS; world++) for (int size = 0; size < 3; size++) {
+		GreatArt a; a.kind = static_cast<Great>(kind); a.clime = world == 1 ? Clime::Cold : world == 2 || world == 3 ? Clime::Hot : world == 4 ? Clime::Toy : Clime::Mild; a.dry = world == 2; a.seed = kind * 5 + world; a.year = 1880 + 45 * size;
+		const GreatSize usual = SizeOf(a.kind); const double k = size == 0 ? .8 : size == 1 ? 1 : 1.25; a.width = usual.width * k; a.depth = usual.depth * k;
+		a.frame = Frame{{100, -50, 3}}.Turned(size * .8);
+		const double fall = size == 0 ? 0 : kind == 0 ? 3 : 1; ///< Of the land, to each side of the middle.
+		if (fall > 0) a.ground = [=](double x, double y) { return (kind == 0 ? 0 : -fall) - fall * x / (a.depth / 2) * .7 - fall * y / (a.width / 2) * .3; };
+		size_t last = 0; int same = 0;
+		a.step = GREAT_STEPS - 1; const SiteLook ready = BuildGreat(a);
+		for (int stage = 0; stage < (GREAT_STEPS - 1) * GREAT_PARTS + 1; stage++) {
+			a.step = stage / GREAT_PARTS; a.part = (stage % GREAT_PARTS + .5) / GREAT_PARTS;
+			if (a.step < GREAT_STEPS - 1) CHECK(GreatStage(a.step, a.part) == stage, "stage %d", stage);
+			const SiteLook l = BuildGreat(a);
+			same += l.still.size() == last; last = l.still.size(); most = std::max(most, last);
+			CHECK(last > 40 && l.crew.size() <= 60 && (a.step < GREAT_STEPS - 1 || l.crew.empty()), "great work %d in world %d, stage %d: %zu pieces, %zu people", kind, world, stage, last, l.crew.size());
+			/* What stands keeps its colour and its place until the end. */
+			if (stage % 5 == 4) for (const Placement &p : l.still) {
+				const bool part = p.piece >= piece::GREAT_BAY && p.piece < piece::GREAT_GROUND, tree = kind == 0 && (p.piece == piece::OAK || p.piece == piece::BIRCH || p.piece == piece::SPRUCE || p.piece == piece::PINE || p.piece == piece::PALM || p.piece == piece::LOLLY || p.piece == piece::CONE);
+				if (!part && !tree) continue;
+				const auto q = std::find_if(ready.still.begin(), ready.still.end(), [&](const Placement &o) { return o.piece == p.piece && Len(V3{o.frame.o.x - p.frame.o.x, o.frame.o.y - p.frame.o.y, 0}) < .01 && std::abs(o.frame.o.z - p.frame.o.z) < 1; });
+				CHECK(q != ready.still.end() || !tree, "a tree of the park moves");
+				if (q != ready.still.end()) CHECK(Len(q->tint - p.tint) < 1e-9, "great work %d in world %d, stage %d: %s changes its colour", kind, world, stage, PieceAt(p.piece).name.c_str());
+			}
+			if (stage % 7 == 3) CHECK(BuildGreat(a).still.size() == last, "a great work is always the same");
+			std::vector<Placement> all = l.still; for (const Mover &m : l.moving) all.push_back(m.part);
+			for (const Placement &p : all) {
+				const bool sound = p.piece >= 0 && p.piece < piece::COUNT && Finite(p.frame.o) && std::abs(Dot(p.frame.x, p.frame.y)) < 1e-6 && std::abs(Len(p.frame.z) - 1) < 1e-6 && p.scale > 0 && p.stretch.x > 0 && p.stretch.y > 0 && p.stretch.z > 0;
+				CHECK(sound, "a part of great work %d is wrong: %d", kind, p.piece); if (!sound) continue;
+				const V3 d = p.frame.o - a.frame.o; const double x = Dot(d, a.frame.x), y = Dot(d, a.frame.y), z = Dot(d, a.frame.z);
+				CHECK(std::abs(x) < a.depth / 2 + .3 && std::abs(y) < a.width / 2 + .3 && z > -6 && z < 40, "great work %d in world %d, stage %d: %s stands at %.1f %.1f %.1f, outside the plot", kind, world, stage, PieceAt(p.piece).name.c_str(), x, y, z);
+			}
+		}
+		CHECK(same < 9, "great work %d in world %d grows in every stage: %d did not change it", kind, world, same);
+		CHECK(!BuildGreat(a).marks.empty(), "great work %d has lamps", kind);
+		/* The board stands free. */
+		const Frame board = GreatBoard(a);
+		for (const Placement &p : ready.still) if (const V3 d = p.frame.o - board.o; p.piece != piece::WORD_SIGN && p.piece < piece::GREAT_BAY && d.z > -.5 && d.z < 2) CHECK(std::abs(Dot(d, board.x)) > .6 || std::abs(Dot(d, board.y)) > 1.5, "great work %d in world %d, size %d: %s stands at the board", kind, world, size, PieceAt(p.piece).name.c_str());
+		/* A wish, and the goods that were asked for: they grow, one kind doesn't move the other, and nobody stands in them. */
+		GreatArt w = a; w.step = GREAT_WISH; const SiteLook wish = BuildGreat(w);
+		CHECK(GreatStage(GREAT_WISH, .5) == -1 && wish.still.size() > 40 && wish.moving.size() == 1 && wish.crew.empty(), "the wish for %d", kind);
+		for (int look = 1; look <= static_cast<int>(Goods::Safe); look++) {
+			w.step = 0; w.goods = {GreatGoods{static_cast<Goods>(look), {1, 1, 1}, 0, true}, GreatGoods{Goods::Crates, {1, 1, 1}, 0, true}};
+			const size_t none = BuildGreat(w).still.size(); w.goods[0].share = .4; const size_t some = BuildGreat(w).still.size(); w.goods[0].share = 1; const SiteLook full = BuildGreat(w);
+			CHECK(none < some && some < full.still.size(), "goods %d grow: %zu, %zu, %zu", look, none, some, full.still.size());
+			w.goods[1].share = 7; for (const Placement &p : BuildGreat(w).still) { const V3 d = p.frame.o - w.frame.o; CHECK(std::abs(Dot(d, w.frame.x)) < w.depth / 2 && std::abs(Dot(d, w.frame.y)) < w.width / 2, "goods %d lie outside the plot", look); }
+		}
+		/* Its walls stay on the plot as well, not only their middles. */
+		for (const Placement &p : BuildGreat(a).still) if ((p.piece >= piece::GREAT_BAY && p.piece < piece::GREAT_GROUND) || p.piece == piece::GREAT_LAKE) {
+			double far = 0; Corners(p, [&](V3 v) { const V3 d = v - a.frame.o; far = std::max({far, std::abs(Dot(d, a.frame.x)) - a.depth / 2, std::abs(Dot(d, a.frame.y)) - a.width / 2}); });
+			CHECK(far < 1.0, "great work %d in world %d, size %d: %s goes %.1f m over the edge of the plot", kind, world, size, PieceAt(p.piece).name.c_str(), far);
+		}
+	}
+	std::printf("Great works: at most %zu pieces\n", most);
 }
 
 void Builds()
@@ -2089,6 +2282,7 @@ int main()
 	Choices();
 	Shores();
 	Builds();
+	GreatWorks();
 	Fences();
 	Verges();
 	Ditches();
@@ -2096,6 +2290,7 @@ int main()
 	Boarding();
 	Thatched();
 	Greens();
+	Slopes();
 	FarTowns();
 	South();
 	Yards();
@@ -2108,6 +2303,7 @@ int main()
 	LightTrees();
 	Seasons();
 	Industries();
+	GrowingWorks();
 	Trains();
 	Ways();
 	Leaves();

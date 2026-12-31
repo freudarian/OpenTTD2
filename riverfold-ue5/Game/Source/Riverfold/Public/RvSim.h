@@ -168,6 +168,7 @@ struct FRvMoment
 	int32 Day = 0;                                           ///< Of the money clock.
 	rv::Date Date;
 	int64 Cash = 0, Loan = 0;                                ///< Cents.
+	rvui::Purse Purse;                                       ///< What the player can build with.
 	bool bUnlimited = false;                                 ///< The company may go below zero.
 	std::string Company;
 	rv::News News;                                           ///< The newest line for the player. Its id is 0 when there is none.

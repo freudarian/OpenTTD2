@@ -39,7 +39,7 @@ const WashSpec &SpecOf(Wash wash)
 		{"Ship", "Room for ships", "How deep the water is, and how much room bridges leave"},
 		{"Heights", "Lines of height", "Lines along places that are equally high"},
 		{"Locked", "Where you may drive", "What your depots are joined to, and which tracks are closed to you"},
-		{"Seen", "Beautiful land", "Where passengers enjoy the view, and pay up to 30% more for the ride"},
+		{"Scenic", "Beautiful land", "Where passengers enjoy the view, and pay up to 30% more for the ride"},
 	};
 	static_assert(std::size(all) == size_t(Wash::COUNT));
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];

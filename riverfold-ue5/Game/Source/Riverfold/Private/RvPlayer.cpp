@@ -429,7 +429,7 @@ bool ARvPlayer::BuildDraft()
 		All.more.insert(All.more.end(), Extra.more.begin(), Extra.more.end());
 		All.rows = Extra.rows; All.walls = Extra.walls; All.plots = Extra.plots;
 	}
-	if (const rv::Plan* Shown = World->Plan(); OnlyPrice(Shown && Shown->line.size() > 1 ? rvui::TipOf(*Shown, &GRvTaste) : rvui::Preview())) return false;
+	if (const rv::Plan* Shown = World->Plan(); OnlyPrice(Shown && Shown->line.size() > 1 ? rvui::TipOf(*Shown, &GRvTaste, nullptr, &World->Now().Purse) : rvui::Preview())) return false;
 	const FRvDone R = World->Do(All);
 	if (!R.ok) { Tell(UTF8_TO_TCHAR(R.message.c_str()), false); return false; }
 	/* The host has not built it yet: go on from the end that the preview shows. */
@@ -448,7 +448,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	auto* PC = Cast<APlayerController>(GetController());
 	const bool bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton), bPressed = PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	MessageTime -= Delta;
-	if (!bDown) bPulling = false;
+	if (!bDown) { bPulling = false; StrokeCost = 0; }
 
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
@@ -461,6 +461,7 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 		const double Worked = BrushOwed;
 		BrushOwed = 0;
 		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
+		if (R.ok) StrokeCost += R.cost;
 		if (!R.ok && !R.message.empty()) Tell(UTF8_TO_TCHAR(R.message.c_str()), false);
 		return;
 	}
@@ -1801,7 +1802,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	const bool bGone = P->World->IsGone() || Evening.bCovers;
 	if (bGone || P->bLoading)
 	{
-		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.52f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
+		const float W = 420 * S, X = (Canvas->ClipX - W) / 2, Y = Canvas->ClipY * 0.74f, Done = bGone ? float(FMath::Clamp(Evening.Done, 0.0, 1.0)) : P->Loaded;
 		/* Below the picture, so nobody sees it: thick lines and whole pictures. The engine makes nothing early for flat drawing. */
 		if (P->bLoading)
 		{
@@ -1810,7 +1811,14 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 			if (UTexture2D* Any = IconTexture[0]) for (const EBlendMode Mode : {BLEND_Translucent, BLEND_Opaque}) DrawTexture(Any, 10, 10, 40, 40, 0, 0, 1, 1, FLinearColor::White, Mode);
 		}
 		DrawRect(GRvInks.Paper, 0, 0, Canvas->ClipX, Canvas->ClipY);
-		WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S);
+		bool bComes = false;
+		const float LogoWide = FMath::Min(900 * S, Canvas->ClipX * 0.7f);
+		if (UTexture2D* Logo = Choice("riverfold-logo", bComes, int32(LogoWide)))
+		{
+			const float High = LogoWide * Logo->GetSizeY() / Logo->GetSizeX();
+			DrawTexture(Logo, (Canvas->ClipX - LogoWide) / 2, Y - 50 * S - High, LogoWide, High, 0, 0, 1, 1, FLinearColor::White, BLEND_Translucent);
+		}
+		else if (!bComes) WriteText(TEXT("Riverfold"), Pale, X, Y - 74 * S, nullptr, 3.2f * S); // Without the file.
 		DrawRect(GRvInks.Line, X, Y, W, 6 * S);
 		DrawRect(Gold, X, Y, W * Done, 6 * S);
 		if (!bGone && P->ProgramsWait > 2 && P->ProgramsLeft) WriteText(RvSay(TEXT("Your graphics card gets ready. This takes longer the first time, and after an update.")) + FString::Printf(TEXT("   %d"), P->ProgramsLeft), Soft, X, Y + 16 * S, nullptr, S);
