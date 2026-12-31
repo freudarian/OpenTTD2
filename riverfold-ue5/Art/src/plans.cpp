@@ -1,5 +1,8 @@
 #include "rvart/street.h"
 #include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
 
 namespace rv::art {
 
@@ -376,6 +379,47 @@ std::vector<Plan> MakePlans()
 }
 
 } // namespace
+
+double LightScale(const Shape &s)
+{
+	constexpr double FINE = 1.5;
+	if (s.triangles.empty()) return FINE;
+	V3 lo = s.triangles[0].p[0], hi = lo;
+	std::vector<double> upto;
+	double all = 0;
+	for (const Triangle &t : s.triangles)
+	{
+		for (const V3 p : t.p) { lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)}; }
+		upto.push_back(all += Len(Cross(t.p[1] - t.p[0], t.p[2] - t.p[0])));
+	}
+	const double side = std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z});
+	if (side > 25 || all <= 0) return FINE; // Its steps are wide already.
+	/* The engine keeps 20 steps for a metre at 1, and at most 128 along a side, or 256 above 1. */
+	const double fine = std::max(1 / 30.0, side / 256), coarse = std::max(1 / 20.0, side / 128);
+	constexpr int SAMPLES = 300;
+	int thin = 0;
+	for (int i = 0; i < SAMPLES; i++)
+	{
+		/* A point on the surface, and from there inwards until the way comes out again. Parts may stand in each other. */
+		const Triangle &t = s.triangles[std::min(size_t(std::lower_bound(upto.begin(), upto.end(), (i + .5) / SAMPLES * all) - upto.begin()), upto.size() - 1)];
+		double a = std::fmod(i * .7549, 1), b = std::fmod(i * .5698, 1);
+		if (a + b > 1) { a = 1 - a; b = 1 - b; }
+		const V3 in = Norm(t.n[0] + t.n[1] + t.n[2]) * -1.0, from = t.p[0] + (t.p[1] - t.p[0]) * a + (t.p[2] - t.p[0]) * b + in * 1e-4;
+		std::vector<std::pair<double, int>> hits;
+		for (const Triangle &q : s.triangles)
+		{
+			const V3 u = q.p[1] - q.p[0], v = q.p[2] - q.p[0], h = Cross(in, v), w = from - q.p[0], g = Cross(w, u);
+			const double det = Dot(u, h);
+			if (std::abs(det) < 1e-12) continue;
+			const double x = Dot(w, h) / det, y = Dot(in, g) / det, far = Dot(v, g) / det;
+			if (x >= 0 && y >= 0 && x + y <= 1 && far > 0 && far < coarse) hits.push_back({far, Dot(q.n[0] + q.n[1] + q.n[2], in) > 0 ? -1 : 1});
+		}
+		std::sort(hits.begin(), hits.end());
+		int inside = 1;
+		for (const auto &[far, way] : hits) if ((inside += way) <= 0) { thin += far >= fine; break; }
+	}
+	return thin > SAMPLES / 5 ? FINE : 1;
+}
 
 bool KeepsBare(int i)
 {

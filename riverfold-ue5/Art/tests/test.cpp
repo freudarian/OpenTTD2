@@ -1331,6 +1331,12 @@ static void Stations()
 		l = {3, 0, 0}; when = 0; for (int day = 1; day < 900 && !when; day++) { l = NextLoad(l, 5, 100, 20, day); if (l.kind == 5) when = day; }
 		CHECK(when == 365, "a stop changed after %d days", when);
 	}
+	/* The soft light sees a solid block coarsely, and a thin roof finely, or it would shine through. */
+	{
+		Shape block, board, hall;
+		block.Box({0, 0, 0}, {10, 8, 6}, {}); board.Box({0, 0, 0}, {10, 8, .06}, {}); hall.Box({0, 0, 0}, {40, 8, 6}, {});
+		CHECK(LightScale(block) == 1 && LightScale(board) == 1.5 && LightScale(hall) == 1.5 && LightScale({}) == 1.5, "the wrong shapes are fine for the light: %.1f %.1f %.1f", LightScale(block), LightScale(board), LightScale(hall));
+	}
 	std::set<int> loads; for (int i = 0; i <= static_cast<int>(Goods::Safe); i++) loads.insert(LoadStopOf(static_cast<Goods>(i)));
 	CHECK(loads.size() == 6, "%zu kinds of truck stops", loads.size());
 	CHECK(sums.size() > 36, "only %zu of 48 varied stations differ", sums.size()); // Those of glass have one shape.

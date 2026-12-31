@@ -94,9 +94,10 @@ ARvWorld::ARvWorld()
 		PieceMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Generated/Art/%s.%s"), *Name, *Name)));
 		if (!PieceMeshes.Last()) UE_LOG(LogTemp, Error, TEXT("There is no model %s. Run Scripts/dev.sh assets."), *Name);
 		if (PieceMeshes.Last() && art::LiesFlat(i)) FlatMeshes.Add(PieceMeshes.Last());
+		if (PieceMeshes.Last() && art::KeepsBare(i)) BareSkins.Add(PieceMeshes.Last());
 	}
 	for (const TCHAR* Name : {TEXT("SM_Grass"), TEXT("SM_GrassTall"), TEXT("SM_GrassFlowers"), TEXT("SM_GrassPoppies"), TEXT("SM_GrassVerge")}) GrassMeshes.Add(Mesh(Name));
-	LocoMesh = Mesh(TEXT("SM_Loco")); WagonMesh = Mesh(TEXT("SM_Wagon")); SleeperMesh = Mesh(TEXT("SM_Sleeper")); PierMesh = Mesh(TEXT("SM_Pier"));
+	LocoMesh = Mesh(TEXT("SM_Loco")); WagonMesh = Mesh(TEXT("SM_Wagon")); SleeperMesh = Mesh(TEXT("SM_Sleeper"));
 	PlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
 	RvSlowSay(FString::Printf(TEXT("start: the models of the world were there after %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000));
 }
@@ -107,7 +108,7 @@ TArray<FSoftObjectPath> RvModelsToRead()
 	auto Add = [&](const FString& Folder, const FString& Name) { Out.Add(FSoftObjectPath(FString::Printf(TEXT("/Game/Generated/%s%s.%s"), *Folder, *Name, *Name))); };
 	for (const TCHAR* Name : {TEXT("M_Land"), TEXT("M_Water"), TEXT("M_River"), TEXT("M_Field"), TEXT("M_Art"), TEXT("M_Road"), TEXT("M_Pavement"), TEXT("M_Ballast"), TEXT("M_Verge"), TEXT("M_Shoulder"), TEXT("M_Rail"), TEXT("M_Preview"), TEXT("M_Wash"), TEXT("M_Shore"), TEXT("M_ArtGlass"), TEXT("M_ArtOwn"),
 		TEXT("MPC_Sky"), TEXT("MPC_Glass"), TEXT("T_Weather"), TEXT("SM_Puff"), TEXT("SM_TreeRound"), TEXT("SM_TreeTall"), TEXT("SM_TreePine"), TEXT("SM_Bush"), TEXT("SM_Grass"), TEXT("SM_GrassTall"), TEXT("SM_GrassFlowers"), TEXT("SM_GrassPoppies"), TEXT("SM_GrassVerge"),
-		TEXT("SM_Loco"), TEXT("SM_Wagon"), TEXT("SM_Sleeper"), TEXT("SM_Pier")}) Add(FString(), Name);
+		TEXT("SM_Loco"), TEXT("SM_Wagon"), TEXT("SM_Sleeper")}) Add(FString(), Name);
 	for (int32 i = 0; i < art::piece::COUNT; i++)
 	{
 		const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(art::PieceAt(i).name.c_str()));
@@ -1215,6 +1216,7 @@ UInstancedStaticMeshComponent* ARvWorld::AddInstances(UStaticMesh* Mesh, const T
 	const double Size = Mesh ? Mesh->GetBounds().SphereRadius / 100 : 1e9;
 	if (Size < From.X || (!bFlatShades && FlatMeshes.Contains(Mesh))) C->SetCastShadow(false);
 	if (Size < From.Y) C->bAffectDistanceFieldLighting = false;
+	if (BareSkins.Contains(Mesh)) C->SetCustomPrimitiveDataFloat(0, 1); // "Bare" of M_Art.
 	C->RegisterComponent();
 	RvCheckPlaces(C, Where);
 	C->AddInstances(Where, false, true, false);

@@ -608,12 +608,12 @@ private:
 	void EndTrees(UInstancedStaticMeshComponent* Part, int32 Kind) const;
 	UStaticMesh* PlantMesh(int32 Kind) { return Showing.bCalm ? Simpler(PlantMeshes[Kind]) : PlantMeshes[Kind].Get(); }
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
+	TSet<const UStaticMesh*> BareSkins;      ///< The same for those on which no snow stays (art::KeepsBare).
 	TSet<const UStaticMesh*> FlatMeshes;     ///< Some of the PieceMeshes, which keep them.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> GrassMeshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> LocoMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> WagonMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> SleeperMesh;
-	UPROPERTY() TObjectPtr<UStaticMesh> PierMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> PlaneMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> PuffMesh;
 	UPROPERTY() TObjectPtr<UMaterialInterface> ArtMaterial;
