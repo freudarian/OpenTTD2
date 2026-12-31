@@ -240,6 +240,8 @@ Until version 43 a shop, a block of flats or an office of 2020 looked like one o
 
 Look at this in Unreal: a street with old and new houses side by side, their yards and doors, a slope, and the frame time in the middle of the largest city with and without `-RvNoPeriods`.
 
+**Towers** have four designs instead of one (`Builder::Tower`): the glass tower with a lift, a coloured one that gets narrower twice, two slim ones with the door between them, and since 1995 one with gardens before its windows. The same switch, and again no new pieces. The toy world keeps the first one. A city still builds few towers: that is a rule of `town_plots.cpp`, not of the picture. In Unreal, look at the skyline from 1 km too, where the many balconies of the last design are the heaviest. Picture: towers.png.
+
 Picture: project file riverfold-art/unreal-life/houses-in-three-periods.png. What stood where before: houses-by-place-and-decade.png.
 
 ## Streets that fit the place (after version 42)

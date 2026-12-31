@@ -115,7 +115,7 @@ public:
 			case Town::FireStation: this->Fire(w, d); break;
 			case Town::ModernFlats: this->Slab(w, d); break;
 			case Town::TerracedFlats: this->Terraces(w, d); break;
-			case Town::GlassTower: this->Glass(w, d); break;
+			case Town::GlassTower: this->Tower(w, d); break;
 			case Town::Stadium: this->Stadium(w, d); break;
 			case Town::Square: this->Square(w, d); break;
 			case Town::Park: this->Park(w, d); break;
@@ -785,6 +785,79 @@ private:
 			front -= back;
 			step++;
 		}
+	}
+
+	/** Four designs for towers. The last one is only built since 1995. */
+	void Tower(double w, double d)
+	{
+		const int which = this->art.periods && this->art.clime != Clime::Toy ? Random(this->art.seed ^ 0x70E3).Below(this->art.year >= 1995 ? 4 : 3) : 0;
+		if (which == 0) this->Glass(w, d); else if (which == 1) this->StepTower(w, d); else if (which == 2) this->TwinTower(w, d); else this->GreenTower(w, d);
+	}
+
+	/** Trees and tubs on the land before a tower. */
+	void TowerFoot(double w, double d) { for (double k : {-1.0, 1.0}) { this->Stand(piece::BIRCH, d / 2 + .1, k * w * .42, this->r.In(0, 6), .55); this->Stand(piece::TUB, d / 2 + .1, k * 3); } }
+
+	/** A coloured frame around large windows, that gets narrower twice, with gardens on its steps. */
+	void StepTower(double w, double d)
+	{
+		this->wood = this->Pick({0x3D5A73, 0x3C3F45, 0x8A5A2E});
+		const int all = std::max(4, this->art.floors);
+		Block b{-d / 2 + .4, d / 2 - .8, -w / 2 + .4, w / 2 - .4, 0, Modern, this->Pick({0xC9785A, 0xE2A78A, 0xD9B36A, 0x9DB5C4, 0xA9BFA8}), Top::Plain};
+		b.odd = true;
+		b.pick = [](int side, int floor, int i, int count) { return floor > 0 ? Tall : side % 2 == 0 ? (i == count / 2 ? 2 : 3) : 1; };
+		for (int step = 0, from = 0; step < 3; step++) {
+			const int to = step == 2 ? all : all * (step == 0 ? 5 : 8) / 10;
+			b.floors = to - from;
+			if (step > 0) { b.x0 += 1.6; b.x1 -= 2.4; b.y0 += 2.4; b.y1 -= 2.4; b.upper = true; b.pick = [](int, int, int, int) { return Tall; }; }
+			this->Build(b);
+			if (step < 2) { this->Garden(b.x1 - 2.1, b.x1 - .3, b.y0 + .6, b.y1 - .6, b.High() + .12); b.z = b.High(); from = to; }
+		}
+		this->Deco(b, Rgb(0xF4EBDC), true);
+		this->Add(piece::ROOF_HUT, this->At({(b.x0 + b.x1) / 2, 0, b.High() + .12}), Rgb(0xF4EFE4));
+		this->Flag({b.x1 - .8, 0, b.High() + .2}, 1.6);
+		this->TowerFoot(w, d);
+	}
+
+	/** Two slim towers of glass, one higher than the other, with the door between them. */
+	void TwinTower(double w, double d)
+	{
+		this->wood = Rgb(0x3C3F45);
+		const int all = std::max(4, this->art.floors), high = this->r.Below(2);
+		const V3 tint = this->Pick({0xBFE0E6, 0xD8E8DC, 0xF1DFC0, 0xC6D6EE});
+		for (int n = 0; n < 2; n++) {
+			Block b{-d / 2 + .4 + (n == high ? 0 : 3), d / 2 - .8 - (n == high ? 3 : 0), n == 0 ? -w / 2 + .4 : 1.3, n == 0 ? -1.3 : w / 2 - .4, n == high ? all : std::max(3, all * 7 / 10), Curtain, tint, Top::Plain};
+			b.round = GLASS_ROUND;
+			b.pick = [](int, int, int, int) { return 1; };
+			this->Build(b);
+			const double z = b.High() + .12, mid = (b.y0 + b.y1) / 2;
+			if (n == high) { this->Add(piece::ROOF_HUT, this->At({b.x0 + 5, mid, z}), Rgb(0xF4EFE4)); for (int i = 0; i < 2; i++) this->Add(piece::SUN_PANELS, this->At({b.x1 - 4 - i * 3, mid, z})); }
+			else this->Garden(b.x0 + 1.5, b.x1 - 1.5, b.y0 + 1.5, b.y1 - 1.5, z);
+		}
+		Block hall{-d / 2 + 5, d / 2 - 5, -1.3, 1.3, 2, Modern, Rgb(0xF4EBDC), Top::Plain};
+		hall.closed[1] = hall.closed[3] = hall.joined[1] = hall.joined[3] = true;
+		hall.pick = [](int, int floor, int, int) { return floor == 0 ? 2 : Tall; };
+		this->Build(hall);
+		this->TowerFoot(w, d);
+	}
+
+	/** Flats and offices with a garden before every second window, on a foot of glass. */
+	void GreenTower(double w, double d)
+	{
+		this->wood = this->Pick({0x4E7A6A, 0x8A6A3E});
+		const int all = std::max(5, this->art.floors);
+		Block foot{-d / 2 + .4, d / 2 - .8, -w / 2 + .4, w / 2 - .4, 2, Curtain, Rgb(0xD8E8DC), Top::Plain};
+		foot.round = GLASS_ROUND; foot.odd = true;
+		foot.pick = [](int side, int floor, int i, int count) { return floor == 0 && side % 2 == 0 && i == count / 2 ? 2 : 1; };
+		this->Build(foot);
+		Block b = foot;
+		b.x0 += 2.2; b.x1 -= 3; b.y0 += 3; b.y1 -= 3; b.z = foot.High(); b.floors = all - 2; b.upper = true; b.round = 0; b.finish = Modern;
+		b.tint = this->Pick({0xF7EFDC, 0xF1D3A8, 0xEFC3AA, 0xCFDDC4});
+		b.pick = [](int side, int floor, int i, int) { return (i + floor + side) % 2 == 0 ? Balcony : Tall; };
+		this->Build(b);
+		this->Garden(foot.x1 - 2.4, foot.x1 - .6, foot.y0 + 1.5, foot.y1 - 1.5, foot.High() + .12);
+		this->Garden(b.x0 + 4.5, b.x1 - .8, b.y0 + .8, b.y1 - .8, b.High() + .12);
+		this->Add(piece::ROOF_HUT, this->At({b.x0 + 2.4, 0, b.High() + .12}), b.tint);
+		this->TowerFoot(w, d);
 	}
 
 	/** Tower of glass with round corners, a lift outside and a garden on the roof. */

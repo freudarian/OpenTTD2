@@ -2142,6 +2142,16 @@ static void Greens()
 	CHECK(few > 0 && peak > few && later > 0 && later < peak, "aerials: %d, %d, %d", few, peak, later);
 	CHECK(roofs(1980, Clime::Mild, piece::ROOF_DISH) == 0 && roofs(2010, Clime::Mild, piece::ROOF_DISH) > 0, "dishes in the wrong years");
 	/* Shops, flats and offices show when they were built. What was built until 1920 stays as it was, and so do the toy world and homes. */
+	/* All designs of towers stay on their plot, with a door in the front, at every height. */
+	for (int i = 0; i < 80; i++) {
+		TownArt a; a.kind = Town::GlassTower; a.seed = i; a.width = a.depth = 22; a.floors = 10 + i % 11; a.year = i % 2 ? 1975 : 2005; a.periods = true;
+		int doors = 0;
+		for (const Placement &p : BuildTown(a).still) {
+			doors += IsFrontDoor(p.piece) && p.frame.x.x > .9;
+			CHECK(std::abs(p.frame.o.y) < 11.6 && std::abs(p.frame.o.x) < 11.6 && p.stretch.y > .3 && p.stretch.y < 3, "%s of tower %d stands at %.1f, %.1f, stretched %.2f", PieceAt(p.piece).name.c_str(), i, p.frame.o.x, p.frame.o.y, p.stretch.y);
+		}
+		CHECK(doors == 1, "tower %d has %d doors in the front", i, doors);
+	}
 	for (Town kind : {Town::Shop, Town::TownFlats, Town::Offices, Town::Villa}) for (Clime clime : {Clime::Mild, Clime::Toy}) {
 		int changed[3] = {};
 		for (int i = 0; i < 60; i++) for (int k = 0; k < 3; k++) {
