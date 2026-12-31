@@ -176,6 +176,7 @@ namespace piece {
 		ROAD_LIGHT_POLE_OLD, ROAD_LIGHT_ARM_OLD, ROAD_LIGHT_HEAD_OLD, ROAD_LIGHT_POLE_SLIM, ROAD_LIGHT_ARM_SLIM, ROAD_LIGHT_HEAD_SLIM, ROAD_LIGHT_POLE_TOY, ROAD_LIGHT_ARM_TOY, ROAD_LIGHT_HEAD_TOY, ///< Traffic lights before 1960, since 2005 and in the toy world.
 		STATION_BLOCKS, STATION_GLOBES, ///< Stations of the toy world.
 		BODY_SUIT_A, BODY_SUIT_B, BODY_SMART, BODY_STRAW, ///< More people, as BODY_GENT: two in suits, one in a jacket with a narrow skirt, and one in a straw hat. See Folk in life.h.
+		DEER_NECK, ///< Of deer: its head is a piece of its own. See life.h.
 		WALL_GRASS, WALL_WEEDS, VINE, ///< Along the foot of a wall that looks along x, 1 m wide, and a vine of 5.4 m that turns red in autumn. See Overgrow in yard.h.
 		COUNT
 	};

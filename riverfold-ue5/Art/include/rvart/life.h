@@ -103,12 +103,39 @@ struct Herd {
 	uint64_t seed = 0;
 	LifeLand land = LifeLand::Mild;
 	SafeFunction<double(double x, double y)> ground; ///< As above.
-	SafeFunction<bool(double x, double y)> free;     ///< False where they can't stand.
+	SafeFunction<bool(double x, double y)> free;     ///< False where they can't stand. For gulls: false where they may not come down to the water.
+	SafeFunction<double(double x, double y)> cover;  ///< For deer: how many trees stand there, 0 to 1. They run to them.
+	double size = 1;     ///< Larger than life, to be seen from the usual height.
+	double show = 1;     ///< From 0 to 1: birds come and go softly in the evening.
+	double high = 0;     ///< For pigeons: how high above `middle` they fly, above all roofs. 0: 15 m.
+	bool young = true;   ///< In spring and summer.
 };
-void PoseAnimals(const Herd &herd, const LifeView &view, std::vector<Placement> &out);
+
+/** Something that animals run away from: a train, a car or somebody on foot. */
+struct Threat { V3 at; double reach = 40; };
+/** What a herd of deer or a flock of pigeons remembers. All others need nothing, and these two also do without: then nothing disturbs them. */
+struct Nerves {
+	bool on = false;
+	double now = 0, clock = 0;            ///< `clock` stands still while they run or fly.
+	double begun = -1e9, lasts = 0;       ///< The last run or flight.
+	V3 from, to;                          ///< Deer: the middles of the herd before and after it.
+	double watch = 0; V3 look;            ///< Deer: from 0 to 1, how much they look at something, and where it is.
+	int turn = 0;                         ///< Pigeons: flights so far. After an odd one they sit on `seats`.
+	std::vector<V3> seats;
+};
+/** Once in a frame for each herd, before PoseAnimals. `seats`: tops of chimneys around a flock. `calm`: at night they stay where they sleep. */
+void Stir(const Herd &herd, Nerves &nerves, std::span<const Threat> threats, std::span<const V3> seats, double seconds, bool calm);
+void PoseAnimals(const Herd &herd, const LifeView &view, std::vector<Placement> &out, const Nerves *nerves = nullptr);
+/** Moves the middle of a herd of deer to the edge of a wood in the square from `low`, `size` metres wide. False when there is none. */
+bool ToEdge(Herd &herd, V3 low, double size);
+
+/** Gulls around a ship: behind it while it sails, and in a circle above it when it lies still. */
+struct Wake { Frame ship; double speed = 0, length = 30, height = 6; int count = 5; uint64_t seed = 0; double size = 1, show = 1; };
+void PoseFollowers(const Wake &wake, const LifeView &view, std::vector<Placement> &out);
+constexpr V3 DEER_NAPE{.200, 0, .405}; ///< Where the head begins, seen from the foot of the neck.
 
 /** What there is in a square of the map of LIFE_CELL metres. */
-struct LifeSpot { double trees = 0, water = 0, houses = 0, dry = 0; LifeLand land = LifeLand::Mild; bool night = false; }; ///< Shares from 0 to 1.
+struct LifeSpot { double trees = 0, water = 0, houses = 0, dry = 0; LifeLand land = LifeLand::Mild; bool night = false; int month = 6; }; ///< Shares from 0 to 1. Month: from 1.
 constexpr double LIFE_CELL = 128;
 /** Which animals live in a square of the map: often none, at most two herds. The places are in the square, and `middle.z` is still to be filled in. Only herds of ducks and swans ask for water at their middle, and all others on foot for land. */
 std::vector<Herd> AnimalsIn(int x, int y, const LifeSpot &spot);

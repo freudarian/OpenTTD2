@@ -53,12 +53,13 @@ for (const Placement &p : out) Loose.Add(p);
 
 | Kind | Where | Does |
 | --- | --- | --- |
-| Deer, camels | Edge of a wood; desert | Graze, look up, walk on. The first deer is a stag. Some are young |
+| Deer | Edge of a wood | Graze, look up, walk on, and run from trains, cars and people. The first is a stag. Some are young from May to September |
+| Camels | Desert | Walk on and rest |
 | Fox, rabbits | Woods and meadows | Trots; hops and sits |
 | Cat, dog | Between houses | Walks and sits down; runs about |
-| Pigeons | Squares | Peck, and fly a round every minute |
+| Pigeons | Squares | Peck, fly two rounds above the roofs about once a minute, and sit on chimneys for a while |
 | Ducks, swans | Lakes, rivers and canals | Swim with their young behind them. Ducks dive with their tails up |
-| Gulls | Coast and harbours | Glide and beat their wings |
+| Gulls | Coast and harbours; behind ships | Glide, beat their wings and dip to the water |
 | Swallows, crows, parrots, geese | Above land; parrots in the jungle | Fly rounds, geese in a V at 60 m |
 | Butterflies | Meadows and gardens, by day | Only drawn within 60 m |
 
@@ -67,10 +68,21 @@ for (const Placement &p : out) Loose.Add(p);
 - In the north deer are grey, and foxes and rabbits white. In the toy world animals have the colours of sweets.
 - Put pigeons (`radius` 3, 8 to 12 of them) on squares, and gulls at docks, yourself: `AnimalsIn` doesn't know about those.
 
+### Deer and pigeons that remember: `Nerves`
+
+Everything else follows from the time alone. A deer that ran away must stay away, so the game keeps one `Nerves` for each herd of deer and flock of pigeons, and calls `Stir` once a frame before `PoseAnimals`. `Threat`: what frightens them, and how near it may come. Without `Nerves` nothing disturbs them. They are only a picture: nothing is saved or sent, so two players may see the same deer in other places.
+
+- `ToEdge` moves a herd to the edge of a wood. It needs `cover`, how many trees stand at a place. `free` should reach 60 m beyond the square, because they run up to 54 m.
+- `Herd::high`: above all roofs around a flock. `Herd::size`: 1.35 for deer, 1.6 for pigeons and 1.8 for gulls, or nobody sees them from the usual height.
+- At the edge of `far` every animal grows out of nothing, so none appears at once.
+- `PoseFollowers`: gulls behind a ship that sails, and in a circle above one that lies still.
+
+How the game does this: `RvAnimals.cpp`, and Docs/near.md, "Birds and deer".
+
 ## Not here
 
 They walk through each other now and then, they don't cross roads and don't look out for vehicles, and doors stay shut when they go in. For level crossings and roads this means: end the pavement before them.
 
 ## Look at it
 
-`rvart_export l.bin -1400` shows the kinds of people, `-1401` a street, `-1402` a square, `-1403` land animals, `-1404` birds and water and `-1405` cyclists. Each 10 less is .1 s later, so `-1411`, `-1421` and so on make a film.
+`rvart_export l.bin -1400` shows the kinds of people, `-1401` a street, `-1402` a square, `-1403` land animals, `-1404` birds and water and `-1405` cyclists. `-33000` shows deer that graze, `-33001` deer that run from a train, `-33002` gulls at a harbour and `-33003` pigeons, at the second in the environment variable `T`. Each 10 less is .1 s later, so `-1411`, `-1421` and so on make a film.
