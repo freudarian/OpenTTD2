@@ -67,4 +67,21 @@ struct LineLook {
 /** Of trains (Kind::Track) or road vehicles (Kind::Road). On the thread of the game, when its window opens and once in some seconds. */
 LineLook LookAtLine(const World &world, Kind kind, uint32_t list);
 
+/** What the lines of a company earn, and where they run. For the colours on the map and on the land. */
+struct Earnings {
+	enum class Pay : uint8_t { New, Little, Well, Loses, COUNT }; ///< New: nothing came in yet, and its first year isn't over. Well: at least twice what it costs.
+	struct Way { Pay pay = Pay::New; std::vector<Vec2> line; };
+	struct Bit {
+		uint8_t pays = 0;                  ///< One bit for each Pay of a line that uses it.
+		double from = 0;                   ///< Metres on that line before this piece, so that dashes go on from one piece to the next.
+		bool forward = true;
+	};
+	std::map<uint32_t, Bit> edges;         ///< Roads and tracks.
+	std::vector<Way> ways;                 ///< Of ships and aircraft.
+};
+/** This year and last year together. On the thread of the game, once in some seconds. */
+Earnings EarningsOf(const World &world, uint8_t company);
+/** Pieces of a line with one colour. One that loses money is broken into dashes, also between the colour of a better line on the same track, so that nobody needs to know red from green. */
+void EachPiece(const Earnings::Bit &bit, double length, double dash, const SafeFunction<void(double from, double to, Earnings::Pay pay)> &piece);
+
 } // namespace rv

@@ -2,6 +2,7 @@
 #include "garage.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace rvui {
 
@@ -35,6 +36,24 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 	int stops = 0;
 	for (const Order &o : list.orders) { timed |= o.travel > 0 || o.stand > 0; planned += o.travel + o.stand; stops += o.kind == OrderKind::Station && !o.pass; }
 
+	/* What each planned way has more than it usually takes. Waypoints on the way count with the next stop, and the first stop with the ways at the end of the list. */
+	std::vector<std::optional<int64_t>> spare(list.orders.size());
+	int64_t spares = 0;
+	bool known = false;
+	if (const auto line = w.Stops()->lines.find(u.list); stops && line != w.Stops()->lines.end() && int(line->second.stops.size()) == stops) {
+		int64_t plan = 0;
+		int stop = -1;
+		for (size_t k = 0; k < 2 * spare.size(); k++) {
+			const Order &o = list.orders[k % spare.size()];
+			plan += o.travel;
+			if (o.kind != OrderKind::Station || o.pass) { plan += o.stand; continue; }
+			const int64_t usual = line->second.ride[size_t((stop + stops) % stops)];
+			if (k >= spare.size() && o.travel > 0 && usual > 0) { spare[k % spare.size()] = plan - usual; spares += plan - usual; known = true; }
+			stop = (stop + 1) % stops; plan = 0;
+		}
+	}
+	auto spared = [&](int64_t ticks) { return Say(ticks <= -SECOND ? Clock(-ticks) + " short" : ticks < SECOND ? "None" : Clock(ticks), ticks <= -SECOND ? Tone::Bad : ticks < SECOND ? Tone::Warning : Tone::Good); };
+
 	Part top;
 	top.kind = Part::Kind::Buttons;
 	Button fill = Press(1, "Clock", "Measure", u.fill ? "It writes down its times on this round. Click to stop that" : "It drives one round and writes down how long everything takes", Send(ask, {Tell(ask, kind, FillTimes{u.id, !u.fill})}));
@@ -62,7 +81,7 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 	Part table;
 	table.kind = Part::Kind::Table;
 	table.empty = "It has no orders yet.";
-	table.columns = {Title(ask, 0, "", "10"), Title(ask, 0, "Order", "", false, true), Title(ask, 0, "On the way", "On the way", true, false, "Minutes and seconds at normal speed"), Title(ask, 0, "Stands", "Stands", true, false, "Minutes and seconds at normal speed"), Title(ask, 0, "Expected", "Expected", true, false, "In how many minutes " + u.name + " comes there, as far as that is known")};
+	table.columns = {Title(ask, 0, "", "10"), Title(ask, 0, "Order", "", false, true), Title(ask, 0, "On the way", "On the way", true, false, "Minutes and seconds at normal speed"), Title(ask, 0, "Stands", "Stands", true, false, "Minutes and seconds at normal speed"), Title(ask, 0, "Spare", "10:00 short", true, false, "How much more time the way has than it usually takes. Who is late makes up for it here"), Title(ask, 0, "Expected", "Expected", true, false, "In how many minutes " + u.name + " comes there, as far as that is known")};
 	const std::vector<int64_t> expected = all.Expected(u, eyes.scene);
 	const int64_t tick = w.Money()->clock.tick;
 	const bool fast = kind == Kind::Train || kind == Kind::Plane;
@@ -79,11 +98,12 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 		name.icon = o.kind == OrderKind::Station ? "Station" : o.kind == OrderKind::Waypoint ? "Waypoint" : o.kind == OrderKind::If ? "Condition" : "Depot";
 		if (n == u.order) name.tip = u.name + " is on its way there";
 		auto time = [&](int32_t ticks) { Cell c = Say(ticks ? Clock(ticks) : "", ticks ? Tone::Normal : Tone::Dim); c.number = double(ticks) / SECOND; c.measure = Measure::Seconds; return c; };
-		r.cells = {Say(Count(n + 1), n == u.order ? Tone::Title : Tone::Dim), name, time(o.travel), time(o.stand), Say("")};
+		r.cells = {Say(Count(n + 1), n == u.order ? Tone::Title : Tone::Dim), name, time(o.travel), time(o.stand), Say(""), Say("")};
+		if (spare[size_t(n)]) { Cell &c = r.cells[4]; c = spared(*spare[size_t(n)]); c.number = double(*spare[size_t(n)]) / SECOND; c.measure = Measure::Seconds; if (*spare[size_t(n)] <= -SECOND) c.tip = "It usually takes longer than you planned, so everybody comes late"; }
 		if (o.most_kmh && fast) { r.cells[2].icon = "Speed"; r.cells[2].tip = "At most " + Count(o.most_kmh) + " km/h"; }
 		if (size_t(n) < expected.size() && expected[size_t(n)] >= 0) {
 			const int64_t in = expected[size_t(n)] - tick;
-			Cell &c = r.cells[4];
+			Cell &c = r.cells[5];
 			c = in < SECOND ? Say("Now", Tone::Good) : Say(Clock((in + 5 * SECOND - 1) / (5 * SECOND) * 5 * SECOND)); // In steps of five seconds, so that the window stays calm.
 			c.number = double(in) / SECOND; c.measure = Measure::Seconds;
 			if ((o.travel > 0 || o.stand > 0) && u.late >= SECOND) { c.tone = Tone::Warning; c.tip = Clock(u.late) + " later than planned"; }
@@ -114,6 +134,7 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 	space.rows.push_back(Fact("With these orders", Say(Count(int64_t(line.size())) + (driving < int(line.size()) ? ", " + Count(driving) + " of them drive" : ""))));
 	space.rows.push_back(Fact("One round takes", Say(list.round ? Clock(list.round) : "Not known before the first round is done", list.round ? Tone::Normal : Tone::Dim)));
 	if (planned) space.rows.push_back(Fact("All times together", Say(Clock(planned))));
+	if (known) { Cell c = spared(spares); c.tip = spares < SECOND ? "Who is late stays late, unless it can leave a stop sooner than planned" : "Who is late can make up so much in one round. A twentieth of the round is a good reserve"; space.rows.push_back(Fact("Spare time on the way", c)); }
 	space.rows.push_back(Fact("One leaves each", Say(list.every ? Clock(list.every) : "No distance is kept", list.every ? Tone::Normal : Tone::Dim)));
 	const int32_t even = driving ? int32_t(std::min<int64_t>((list.round / driving + SECOND - 1) / SECOND * SECOND, MOST)) : 0;
 	if (list.every && list.round && driving && int64_t(list.every) * driving < list.round * 9 / 10) space.rows.push_back(Fact("", Say("There are too few of them for this distance.", Tone::Warning)));

@@ -100,6 +100,21 @@ static void TestAlone()
 	}
 }
 
+/** A line that loses money is seen without its colour, also on the same track as a good one. */
+static void TestPieces()
+{
+	using Pay = Earnings::Pay;
+	auto parts = [](std::initializer_list<Pay> pays, double from = 0, bool forward = true) {
+		std::string out;
+		Earnings::Bit bit{0, from, forward};
+		for (Pay p : pays) bit.pays |= uint8_t(1 << int(p));
+		EachPiece(bit, 95, 20, [&](double a, double b, Pay pay) { out += a < 0 || b > 95 || b <= a ? '!' : "nlw-"[int(pay)]; });
+		return out;
+	};
+	Check(parts({}) == "" && parts({Pay::Well}) == "w" && parts({Pay::New, Pay::Little, Pay::Well}) == "w" && parts({Pay::New}) == "n", "one colour where all is well");
+	Check(parts({Pay::Loses}) == "---" && parts({Pay::Loses, Pay::Little}) == "-l-l-" && parts({Pay::Loses, Pay::Little}, 30, false) == "l-l-l-", "dashes where a line loses money, and the other line between them");
+}
+
 static void TestLines()
 {
 	/* A game that was saved with vehicles of the computer. */
@@ -124,10 +139,15 @@ static void TestLines()
 				if (shown++ < 14) std::printf("  %s %u: %d vehicles, %d s expected, %d s real, room %lld. %s\n", kind == Kind::Track ? "track" : "road", id, look.vehicles, look.expected, look.real, (long long)look.room, look.advice.c_str());
 			}
 		}
+		/* The colours of profit: each company sees its own lines, where they run. */
+		size_t roads = 0, foreign = 0;
+		for (auto &[id, c] : w->Money()->companies) for (auto &[edge, bit] : EarningsOf(*w, id).edges) { roads++; foreign += !w->Net()->GetEdge(edge) || !bit.pays || bit.pays >> int(Earnings::Pay::COUNT); }
+		Check(roads > 3 && foreign == 0, "the lines of companies are shown on roads and tracks that are there", double(roads));
 		Check(w->Digest() == before, "looking changes nothing");
 	}
 	Check(lines > 3 && known * 3 >= lines * 2 && near == known, "the time with a free way is known for most lines, and nobody is faster", lines ? double(known) / lines : 0);
 	TestAlone();
+	TestPieces();
 }
 
 /** A free line of about this length on level land, from a on. */

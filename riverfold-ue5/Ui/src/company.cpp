@@ -1,6 +1,7 @@
 // Riverfold: the window of a company, and the one where players make their own face.
 #include "rvui/kept.h"
 #include "firm.h"
+#include "rv/survey.h"
 #include "rv/tuning.h"
 #include <algorithm>
 #include <cmath>
@@ -156,6 +157,11 @@ static void Overview(const World &w, const Ask &ask, const Company &c, bool own,
 		Act look;
 		look.look = Look{{c.head.x / 1000.0, c.head.y / 1000.0}, 220};
 		more.buttons.push_back(Press(20, "Headquarters", "Show", "Go to the headquarters of " + c.name, look));
+	}
+	if (own) {
+		Ask map = Open(ask, Window::Map);
+		map.tab = int32_t(MapView::Profit);
+		more.buttons.push_back(Press(54, "Map", "Profit", "A map of your lines: which earn money and which lose it", Go(map)));
 	}
 	if (own) more.buttons.push_back(Press(53, "Subsidy", "Subsidies", "Connections that pay extra", Go(Open(ask, Window::Subsidies))));
 	s.parts.push_back(more);

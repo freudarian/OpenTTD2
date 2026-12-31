@@ -5306,6 +5306,16 @@ en Full: the town grows faster
 # to
 en Overfull: the town pays less
 # to
+en Earns well: twice what it costs, or more
+# to
+en Earns a little
+# to
+en Loses money: a broken line
+# to
+en Too new to tell
+# to
+en No line of yours
+# to
 en This ship can go here
 # to
 en Open, but cut off
@@ -6913,6 +6923,8 @@ en Income and costs by year
 en Who does best
 # to
 en Go to the headquarters of {1}
+# to
+en A map of your lines: which earn money and which lose it
 # to
 en Connections that pay extra
 # to
@@ -10168,6 +10180,8 @@ en How fast each road and track may be used
 # to
 en How full the shops of the towns are. Hide some goods to see one kind alone
 # to
+en Which of your lines earn money and which lose it, this year and last
+# to
 en Is on its way
 # to
 en Has trouble
@@ -13378,11 +13392,17 @@ en On the way
 # to
 en Minutes and seconds at normal speed
 # to
+en Spare
+# to
+en How much more time the way has than it usually takes. Who is late makes up for it here
+# to
 en Expected
 # to
 en In how many minutes {1} comes there, as far as that is known
 # to
 en {1} is on its way there
+# to
+en It usually takes longer than you planned, so everybody comes late
 # to
 en {1} later than planned
 # to
@@ -13405,6 +13425,12 @@ en One round takes
 en Not known before the first round is done
 # to
 en All times together
+# to
+en Who is late stays late, unless it can leave a stop sooner than planned
+# to
+en Who is late can make up so much in one round. A twentieth of the round is a good reserve
+# to
+en Spare time on the way
 # to
 en One leaves each
 # to
