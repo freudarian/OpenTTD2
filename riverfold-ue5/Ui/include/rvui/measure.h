@@ -29,9 +29,9 @@ struct Riding {
 };
 /** The train or road vehicle that this company bought last, or an ordinary one of this year. Ask it when somebody begins to draw, not for each place of the mouse. */
 Riding RidingOn(const rv::World &world, uint8_t company, rv::Kind kind);
-/** How long it takes over these pieces, one after the other, and what holds it up: two facts and a mark. */
 /** What travellers would see along it, and what they pay more for that, with a sign on each stretch that is worth it. One look for each 100 m, of 0.1 ms. @param woods World::Trees(), or null. */
 void AddView(Preview &preview, const std::vector<const rv::Plan *> &plans, const rv::Terrain &land, const rv::Woods *woods);
+/** How long it takes over these pieces, one after the other, and what holds it up: two facts and a mark. */
 void AddRide(Preview &preview, const std::vector<const rv::Plan *> &plans, const Riding &riding);
 Preview TipOf(const rv::Plan &plan, const Taste *taste = nullptr, const Riding *riding = nullptr);
 Preview TipOf(const rv::StationPlan &plan, const Taste *taste = nullptr);
