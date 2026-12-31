@@ -1,5 +1,6 @@
 #include "RvHomes.h"
 #include "RvOwn.h"
+#include "rvart/nook.h"
 #include "rvart/far.h"
 #include "rvart/place.h"
 #include "rvart/yard.h"
@@ -713,6 +714,19 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 	static const bool bOn = RvHas(TEXT("Greens"));
 	if (!bOn || !bRich || !Homes || !Now.Around) return;
 	constexpr double CELL = 32;
+	/* Room for the worn paths and dressed corners around stops and depots. */
+	std::vector<std::pair<Vec2, double>> Kept;
+	if (Now.Layout) for (const auto& [Id, B] : Now.Layout->berths)
+	{
+		if (B.yard || B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
+		const Vec2 P = B.line[B.line.size() / 2];
+		constexpr double FAR = art::TrailAsk::REACH + 4;
+		if (P.x < Square.Min.X - FAR || P.y < Square.Min.Y - FAR || P.x > Square.Max.X + FAR || P.y > Square.Max.Y + FAR) continue;
+		const std::vector<std::vector<art::V3>> Paths = B.kind == StopKind::Bus ? RvPaths(Land, Now, B) : std::vector<std::vector<art::V3>>();
+		for (const auto& Line : Paths) for (size_t i = 0; i < Line.size(); i += 3) Kept.push_back({{Line[i].x, Line[i].y}, 1.8}); // Points 0.6 m apart.
+		for (const art::Frame& F : RvCorners(Land, Now, B, Paths)) Kept.push_back({{F.o.x, F.o.y}, art::NOOK + 0.3});
+	}
+	if (Now.Lanes && Now.Lanes->streets) for (const auto& [Id, Y] : Now.Lanes->streets->yards) if (Y.p.x > Square.Min.X - 20 && Y.p.y > Square.Min.Y - 20 && Y.p.x < Square.Max.X + 20 && Y.p.y < Square.Max.Y + 20) for (const art::Frame& F : RvCorners(Land, Now, Y)) Kept.push_back({{F.o.x, F.o.y}, art::NOOK + 0.3});
 	for (int32 J = FMath::CeilToInt(Square.Min.Y / CELL - 0.5); (J + 0.5) * CELL < Square.Max.Y; J++) for (int32 I = FMath::CeilToInt(Square.Min.X / CELL - 0.5); (I + 0.5) * CELL < Square.Max.X; I++)
 	{
 		const Vec2 Corner{I * CELL, J * CELL}, Mid = Corner + Vec2{CELL / 2, CELL / 2};
@@ -740,6 +754,8 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			Plots.push_back({{C.frame.o.x, C.frame.o.y}, {C.frame.x.x, C.frame.x.y}, 0, C.x1 + 0.6, -C.half - 1.6, C.half + 1.6});
 			if (C.path.size() == 2) { const art::V3 A = C.frame.At(C.path[0]), Z = C.frame.At(C.path[1]); if (const Vec2 W{Z.x - A.x, Z.y - A.y}; W.Length() > 0.1) Plots.push_back({{A.x, A.y}, W.Unit(), 0, W.Length(), -1.8, 1.8}); }
 		}
+		std::vector<std::pair<Vec2, double>> Here;
+		for (const auto& K : Kept) if (FMath::Abs(K.first.x - Mid.x) < CELL && FMath::Abs(K.first.y - Mid.y) < CELL) Here.push_back(K);
 		std::vector<Vec2> Wet;
 		for (int32 K = 0; K < 144; K++) if (const Vec2 P = Corner + Vec2{(K % 12) * 4 - 6.0, (K / 12) * 4 - 6.0}; Land.Water(P.x, P.y) != Terrain::NO_WATER) Wet.push_back(P);
 		/** How large a circle may be here. */
@@ -748,6 +764,7 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			for (const FPlot& O : Plots) { if (R <= Least) return 0.0; R = FMath::Min(R, FromRect(P - O.At, O.Ahead, O.Back, O.Front, O.Low, O.High)); }
 			if (R <= Least) return 0.0;
 			for (const Vec2& W : Wet) R = FMath::Min(R, (W - P).Length() - 4);
+			for (const auto& [At, Wide] : Here) R = FMath::Min(R, (At - P).Length() - Wide);
 			if (R <= Least) return 0.0;
 			if (const Hit H = Net.Nearest(P, 24, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) R = FMath::Min(R, H.distance - RulesOf(*E).side - 0.8);
 			for (const Kind K : {Kind::Track, Kind::Canal}) if (const Hit H = Net.Nearest(P, 30, K); const Edge* E = Net.GetEdge(H.edge)) R = FMath::Min(R, H.distance - RulesOf(*E).side - 2.5);

@@ -30,6 +30,7 @@
 #include "rvart/shore.h"
 #include "rvart/nature.h"
 #include "rvart/fence.h"
+#include "rvart/nook.h"
 #include "rvart/feast.h"
 #include "rvart/great.h"
 #include "rvart/wait.h"
@@ -2007,6 +2008,75 @@ static void Seasons()
 	CHECK(changing == 10, "%d pieces change with the year", changing);
 }
 
+static void Nooks()
+{
+	const auto ground = [](double x, double y) { return .02 * x + .4 * std::sin(y * .1); };
+	/* Two streets, 60 m apart, that only meet far away. A stop at one, houses at the other, and between them a long building with one gap. */
+	TrailAsk ask;
+	ask.from = {5, 0, 0}; ask.ground = ground;
+	for (double x : {0.0, 60.0}) { TrailAsk::Street street{{}, 6.8, true}; for (double y = -130; y <= 130; y += 1.5) street.line.push_back({x, y, 0}); ask.streets.push_back(street); }
+	ask.goals = {{56, 10, 0}, {56, 40, 0}, {4, 60, 0}};
+	ask.plots = {{{30, -60, 0}, {1, 0, 0}, 8, 8, 55}, {{30, 70, 0}, {1, 0, 0}, 8, 8, 55}};
+	ask.spots = {{{30, 6, 0}, 1}};
+	const std::vector<std::vector<V3>> found = FindTrails(ask), same = FindTrails(ask);
+	CHECK(!found.empty() && found.size() <= 2, "%zu paths through the gap", found.size());
+	CHECK(same.size() == found.size(), "Another number of paths the second time: %zu and %zu", same.size(), found.size());
+	for (size_t i = 0; i < std::min(found.size(), same.size()); i++) {
+		CHECK(found[i].size() == same[i].size() && Len(found[i].back() - same[i].back()) < 1e-9, "Path %zu is another one the second time", i);
+		for (size_t k = 0; k < found[i].size(); k++) {
+			const V3 q = found[i][k];
+			CHECK(q.x > 6.6 && q.x < 53.4 && std::abs(q.z - ground(q.x, q.y)) < 1e-6, "A path on a street or off the ground at %.1f %.1f", q.x, q.y);
+			CHECK(std::abs(q.x - 30) > 8 || (q.y > -5 && q.y < 15), "A path through a building at %.1f %.1f", q.x, q.y);
+			CHECK(std::hypot(q.x - 30, q.y - 6) > 1, "A path through a tree at %.1f %.1f", q.x, q.y);
+			if (k > 0) CHECK(Len(q - found[i][k - 1]) < 1.5, "A gap of %.1f m in a path", Len(q - found[i][k - 1]));
+		}
+	}
+	if (!found.empty()) CHECK(std::max(found[0].front().x, found[0].back().x) > 52 && std::min(found[0].front().x, found[0].back().x) < 8, "The path goes from %.1f to %.1f", found[0].front().x, found[0].back().x);
+	/* No path where the street is as short, over water, or from a place that is no street. */
+	TrailAsk none = ask; none.goals = {{4, 60, 0}};
+	CHECK(FindTrails(none).empty(), "A path along a street");
+	none = ask; none.wet = [](double x, double) { return std::abs(x - 30) < 5; };
+	CHECK(FindTrails(none).empty(), "A path through water");
+	none = ask; none.from = {30, 6, 0};
+	CHECK(FindTrails(none).empty(), "A path from nowhere");
+	CHECK(FindTrails({}).empty(), "A path of nothing");
+
+	const auto sane = [](const std::vector<Placement> &all, const char *what) { for (const Placement &p : all) CHECK(p.piece >= 0 && p.piece < piece::COUNT && std::isfinite(p.frame.o.x + p.frame.o.z + p.frame.x.x + p.frame.y.y + p.scale) && p.scale > 0 && p.stretch.y > 0 && p.stretch.y < 3, "%s: piece %d at %.1f %.1f", what, p.piece, p.frame.o.x, p.frame.o.y); };
+	for (int c = 0; c < 4; c++) for (int seed = 0; seed < 25; seed++) {
+		TrailArt t; t.line = found.empty() ? std::vector<V3>{} : found[0]; t.seed = seed; t.clime = static_cast<Clime>(c); t.dry = seed % 2; t.ground = ground;
+		Shape body;
+		sane(BuildTrail(t, body), "A path");
+		for (const Triangle &q : body.triangles) { const V3 m = (q.p[0] + q.p[1] + q.p[2]) * (1. / 3); CHECK(q.n[0].z > .5 && std::abs(m.z - ground(m.x, m.y)) < .15 && Cross(q.p[1] - q.p[0], q.p[2] - q.p[0]).z > 0, "The ground of a path looks down or floats at %.1f %.1f", m.x, m.y); }
+
+		/* A bank 2.6 m high beside a street, with a house below from 40 to 50 m. */
+		const auto bank = [](double x, double) { return x < 3 ? -.44 : -.44 - 2.6 * std::clamp((x - 3) / 5, 0., 1.); };
+		LedgeArt l; l.length = 80; l.seed = seed; l.clime = t.clime; l.dry = t.dry; l.city = seed % 3 == 0; l.ground = bank;
+		l.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; };
+		l.taken = [](double, double y, double room) { return y > 40 - room && y < 50 + room; };
+		const std::vector<Placement> ledge = BuildLedge(l);
+		sane(ledge, "A railing");
+		int rails = 0, steps = 0;
+		double lowest = 0;
+		for (const Placement &p : ledge) {
+			rails += p.piece == piece::RAILING || p.piece == piece::RAIL_TIMBER;
+			if (p.piece == piece::RAILING || p.piece == piece::RAIL_TIMBER || p.piece == piece::BANK_STEP) CHECK(p.frame.o.y < 40 || p.frame.o.y > 50, "Before the house at %.1f", p.frame.o.y);
+			if (p.piece != piece::BANK_STEP) continue;
+			steps++; lowest = std::min(lowest, p.frame.o.z);
+			CHECK(p.frame.o.z > bank(p.frame.o.x, 0) - .01 && p.frame.o.z < bank(p.frame.o.x, 0) + .45, "A step %.2f m above the bank", p.frame.o.z - bank(p.frame.o.x, 0));
+		}
+		CHECK(rails > 28 && rails < 36 && steps > 12 && lowest < -2.6, "%d parts of a railing, %d steps, down to %.1f", rails, steps, lowest);
+		l.ground = [](double, double) { return -.3; };
+		CHECK(BuildLedge(l).empty(), "A railing on level land");
+
+		NookArt n; n.seed = seed; n.clime = t.clime; n.dry = t.dry; n.year = 1850 + seed * 7; n.lamp = seed % 2; n.ground = ground; n.frame.o = {5, 5, 0};
+		const std::vector<Placement> nook = BuildNook(n);
+		sane(nook, "A corner");
+		CHECK(nook.size() >= 4, "%zu things in a corner", nook.size());
+		for (const Placement &p : nook) CHECK(std::hypot(p.frame.o.x - 5, p.frame.o.y - 5) < NOOK + .15, "%d is %.1f m from the middle of its corner", p.piece, std::hypot(p.frame.o.x - 5, p.frame.o.y - 5));
+	}
+	CHECK(BuildLedge({}).empty() && BuildNook({}).empty(), "Something without ground");
+}
+
 static void Fences()
 {
 	auto ground = [](double x, double y) { return 3 * std::sin(x * .05) + 2 * std::sin(y * .07); };
@@ -2384,6 +2454,7 @@ int main()
 	Builds();
 	GreatWorks();
 	Fences();
+	Nooks();
 	Verges();
 	Ditches();
 	StreetLamps();
