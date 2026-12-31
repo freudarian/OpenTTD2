@@ -1589,6 +1589,7 @@ void ARvWorld::FollowNetwork()
 /** Puts houses and industries together on worker threads, and shows them piece by piece, so that no frame has much to do. */
 void ARvWorld::UpdateHomes()
 {
+	FRvSlow Slow(TEXT("homes"));
 	FRvHomes Done;
 	/* A road through a village makes up to nine squares again, and they can be ready together. */
 	const double Since = FPlatformTime::Seconds();
@@ -1621,6 +1622,7 @@ void ARvWorld::UpdateHomes()
 		C.bFar = false;
 		if (C.Far) C.Far->Show(nullptr, FVector::ZeroVector);
 	}
+	Slow.Part(TEXT("new squares"));
 	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
 	static const TArray<bool> Small = [] { TArray<bool> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(i < art::piece::COUNT && art::SmallFromAfar(i)); return L; }();
 	static const TArray<bool> Leafy = [] { TArray<bool> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(i < art::piece::COUNT && art::PieceAt(i).leaves); return L; }();
@@ -1638,6 +1640,7 @@ void ARvWorld::UpdateHomes()
 		if (bAny && ++Changed >= 2) break;
 	}
 	const double Start = FPlatformTime::Seconds(), High = FMath::Max(0.0, ViewPoint.Z - Shared->World->land.Height(FMath::Clamp(ViewPoint.X, -15999.0, 15998.0), FMath::Clamp(ViewPoint.Y, -15999.0, 15998.0)));
+	int32 Forgotten = 0;
 	for (auto& [Key, C] : HomeCells)
 	{
 		const FBox2D Square(FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF, FVector2D(Key % 125 + 1, Key / 125 + 1) * LINES - REGION_HALF);
@@ -1647,7 +1650,7 @@ void ARvWorld::UpdateHomes()
 		while (Level < 3 && Away < Far[Level + 1] * (C.Level > Level ? 1.15 : 1)) Level++;
 		if (Level > 0 && C.In().Until <= Moment->Day) { C.Content->Until = MAX_int32; C.Wanted++; }
 		/* Far behind the last level nothing of it is shown, and the lists of its pieces go: a long flight over the region would keep them all. They are made again when somebody comes back. */
-		if (C.Content && Away > 12000 && Level == 0 && C.Level == 0 && !C.bBusy && C.Next >= RV_PIECES) { C.Content.Reset(); C.Lights.reset(); C.Wanted++; }
+		if (C.Content && Away > 12000 && Level == 0 && C.Level == 0 && !C.bBusy && C.Next >= RV_PIECES && Forgotten < 4) { C.Content.Reset(); C.Lights.reset(); C.Wanted++; Forgotten++; } // Hundreds at once after a jump held up the picture for 30 ms.
 		if (Level > 0 && !C.bBusy && C.Asked != C.Wanted && C.Next >= RV_PIECES && BusyHomes < (bHurry ? 32 : 8))
 		{
 			C.Asked = C.Wanted;
@@ -1711,6 +1714,7 @@ void ARvWorld::UpdateHomes()
 		}
 		if (C.Next < RV_PIECES) NotYet(ERvPart::Homes);
 	}
+	Slow.Part(TEXT("changes"));
 	if (BusyHomes > 0) NotYet(ERvPart::Homes);
 }
 
@@ -3048,9 +3052,9 @@ void ARvWorld::Tick(float Delta)
 	Super::Tick(Delta);
 	if (!Shared) return;
 	double Real = 0; // Seconds since the last frame.
+	const double Clock = FPlatformTime::Seconds();
 	{
 		static double Before = 0;
-		const double Clock = FPlatformTime::Seconds();
 		Real = Clock - Before;
 		MeasureFrame(Real); // By the clock: Delta is not longer than the engine allows.
 		Before = Clock;
@@ -3068,11 +3072,11 @@ void ARvWorld::Tick(float Delta)
 	static double WorldMs = 0;
 	static int32 Was[4] = {0, 0, 0, 0};
 	const int32 Is[4] = {GRvLinesMade, GRvLandMade, GRvLandShown, GRvTiles};
-	if (bSlow && Real > 0.06 && Frame > 1)
-		RvSlowSay(FString::Printf(TEXT("long frame %d: %.0f ms, game %.0f, of that the world %.0f, render %.0f, gpu %.0f, thrown away %.0f. In it: %d lines, %d pieces of land made, %d shown or taken away, %d tiles. Pipelines under way %d, at %.0f, %.0f, %.0f m"), Frame - 1, Real * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), WorldMs, FPlatformTime::ToMilliseconds(GRenderThreadTime),
+	if (bSlow && Real > (bHurry ? 0.06 : 0.035) && Frame > 1)
+		RvSlowSay(FString::Printf(TEXT("%slong frame %d: %.0f ms, game %.0f, of that the world %.0f, render %.0f, gpu %.0f, thrown away %.0f. In it: %d lines, %d pieces of land made, %d shown or taken away, %d tiles. Pipelines under way %d, at %.0f, %.0f, %.0f m"), bHurry ? TEXT("behind the loading picture: ") : TEXT(""), Frame - 1, Real * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), WorldMs, FPlatformTime::ToMilliseconds(GRenderThreadTime),
 			FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), GRvGarbage, Is[0] - Was[0], Is[1] - Was[1], Is[2] - Was[2], Is[3] - Was[3], int32(FShaderPipelineCache::NumPrecompilesRemaining()), ViewPoint.X, ViewPoint.Y, ViewPoint.Z));
 	FMemory::Memcpy(Was, Is, sizeof(Was));
-	ON_SCOPE_EXIT { WorldMs = (FPlatformTime::Seconds() - Mark) * 1000; };
+	ON_SCOPE_EXIT { WorldMs = (FPlatformTime::Seconds() - Clock) * 1000; };
 	if (bSlow) { WatchSlow(); GRvGarbage = 0; WriteSlow(false); Lap(TEXT("these lines"), Cost::Trains); }
 	MoveTrains(Delta); Lap(TEXT("trains"), Cost::Trains);
 	if (IsGone()) return;

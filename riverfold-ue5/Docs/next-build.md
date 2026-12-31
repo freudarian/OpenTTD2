@@ -323,7 +323,16 @@ The ensure that stopped the package of 38 is now found by `Game/Check/strict/coo
 
 ### To measure first in 39
 
-`LEVELS="0 1" Scripts/dev.sh levels -RvOpen=full-2020`, about 10 minutes (a guess), beside the numbers of 38 in [quality.md](quality.md). Expected: Medium has no more frames above 25 ms than High had (22), Low about half of its 40, and both need clearly less memory of the card than the 7.2 and 7.4 GB of 38. The new end of each report says which part of the game took the time. Look at two pictures of Medium: far towns and woods as at High.
+`LEVELS="0 1" Scripts/dev.sh levels -RvOpen=full-2020`, about 10 minutes (a guess), beside the numbers of 38 in [quality.md](quality.md). Expected: Medium has no more frames above 25 ms than High had (22), Low about half of its 40, and both need clearly less memory of the card than the 7.2 and 7.4 GB of 38. The new end of each report says which part of the game took the time. Look at two pictures of Medium: far towns and woods as at High. At one picture of Low: no rows of dark teeth on slate roofs and above the blinds of glass towers (`r.Shadow.Virtual.NormalBias`, twice the usual), and no strip of light between a house and its shadow.
+
+`Scripts/dev.sh draws`, about three minutes (a guess): ten roads and tracks beside the houses of a town and through its woods in the full world, without the mouse, once as usual and once with `-RvNoOnlyChanges`. The lines are looked for in the world itself (`rvui/ten_lines.h`); in the cloud all ten could be built. For each line of the test the output shows whether it was built, and the long frames and pauses after it. The usual flight never drew near a town, so in 38 it could show no difference.
+
+The flight in the full world once more with `-RvSlow`: `Scripts/dev.sh test slow39 -RvSlow -RvOpen=full-2020`. In 38 nearly all "long frames" of such a flight were still **behind the loading picture**, where the world may take its time; those lines say so now. While flying two were left in each run:
+
+- About 30 ms right after the jump to the corner of the map, on the thread of the game, in "homes". Likely the lists of all squares that are suddenly far away, thrown away at once: about 300 of them, 0.04 ms each in the cloud. Now four in a frame. The line "slow homes" tells whether something else is left.
+- One of 43 to 62 ms, about eight seconds into the fast flight, on the thread that draws, at High and Ultra. The files don't say why, so nothing was changed. The place differs by up to 4 km from run to run, so it is not one model; a list on the graphics card that has to grow is a guess ([somebody else's case in 5.8](https://forums.unrealengine.com/t/ue-5-8-2-severe-gpu-residency-stalls-during-world-partition-distance-field-buffer-resizing/2841748)). The lines "pause in frame", from 35 ms on now, name the function of the engine: `grep "pause in" Saved/slow.txt`.
+
+The beginning of a song held up the picture for 73 ms, because its file was read at once. It is read beside the frames now: listen whether a song still begins, also after "next".
 
 By hand: shape land with each brush, also in a full world; it should feel as before. Fly away for half a minute and back: no holes in the land.
 
@@ -494,7 +503,7 @@ Left without a button, on purpose: "Only show the price" (every tool shows its p
 
 To measure: start with `-RvSlow`, load a saved game with F9, and read `Saved/slow.txt`: "start: ..." has the milliseconds of the models and of the waiting for the world, "loading, view 3 of 17: ..." what each view waited for, and "loading is done in ..." the whole. When a view waits longest for land, the 30 ms of `LandMs` are the limit. If the second world shows a long frame in the first seconds, compare with `-RvAllViews`. The memory grows a little, because the models stay between two worlds: the check `loads` tells.
 
-**The pause lines.** A thread of its own looks at the clock. When a frame lasts longer than 60 ms after the loading, it asks the engine where three threads are at that moment: the game, the one that draws, and the one that talks to the graphics card. It asks again after 80, 100, 130 ms and so on, ten times at most. The innermost function comes first. This works the same way as the engine's own detector of pauses, which Shipping leaves out. Read them like this:
+**The pause lines.** A thread of its own looks at the clock. When a frame lasts longer than 35 ms after the loading (60 until version 38), it asks the engine where three threads are at that moment: the game, the one that draws, and the one that talks to the graphics card. It asks again after 80, 100, 130 ms and so on, ten times at most. The innermost function comes first. This works the same way as the engine's own detector of pauses, which Shipping leaves out. Read them like this:
 
 | The line of "game" has | Then |
 | --- | --- |
