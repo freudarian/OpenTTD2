@@ -259,7 +259,7 @@ static void TestDrag()
 		for (const Part &p : s.parts) if (p.kind == Part::Kind::Strip) yard = &p;
 		if (!yard || yard->rows.empty()) break;
 		auto spot = [&] { const Row &r = yard->rows[random(yard->rows.size())]; Spot x; x.row = r.key; x.cell = random(12) ? r.cells[random(r.cells.size())].key : 0; x.after = random(2); return x; };
-		if (!random(4)) { const Row &r = yard->rows[random(yard->rows.size())]; for (const Cell &x : r.cells) if (!x.gap && x.key && x.act && !random(3)) { depot = *x.act->go; break; } continue; }
+		if (!random(4)) { const Row &r = yard->rows[random(yard->rows.size())]; for (const Cell &x : r.cells) if (!x.gap && x.key && x.act && x.act->go && x.act->go->window == Window::Shed && !random(3)) { depot = *x.act->go; break; } continue; }
 		const auto load = Lift(*w, depot, spot());
 		if (!load) continue;
 		lifted++;
@@ -277,7 +277,7 @@ static void TestDrag()
 	std::printf("     %d picked up, %d put down, %d not possible there\n", lifted, landed, refused);
 	/* To sell: asked first. */
 	const Sheet s = Make(*w, depot);
-	for (const Part &p : s.parts) if (p.kind == Part::Kind::Strip) for (const Row &r : p.rows) for (const Cell &x : r.cells) if (!x.gap && x.key && x.act) {
+	for (const Part &p : s.parts) if (p.kind == Part::Kind::Strip) for (const Row &r : p.rows) for (const Cell &x : r.cells) if (!x.gap && x.key && x.act && x.act->go && x.act->go->window == Window::Shed) { // The name opens the window of the train.
 		Spot a, sell;
 		a.row = r.key; a.cell = x.key; sell.row = NO_ROW; sell.button = 23;
 		const auto load = Lift(*w, depot, a);

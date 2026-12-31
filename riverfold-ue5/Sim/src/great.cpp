@@ -101,7 +101,7 @@ void World::MonthOfGreat(TownData &t)
 			if (g.need[1] == 0) g.kind[1] = NOTHING;
 			g.part = spec.price * size / 1000 / GREAT_PARTS;
 			this->Stand(b);
-			e.Tell(NewsKind::GreatWished, 1, 0, me, g.x, g.y, t.name + " plans a great " + SpecOf(spec.kind).name + " and looks for a sponsor. The project costs " + MoneyText(MulDiv(g.part, e.costs_index, 1000000) * GREAT_PARTS) + ", in " + std::to_string(GREAT_PARTS) + " payments.", t.name);
+			e.Tell(NewsKind::GreatWished, 1, 0, me, g.x, g.y, t.name + " plans a great " + SpecOf(spec.kind).name + " and looks for a sponsor. The project costs " + MoneyText(e.Cost(g.part) * GREAT_PARTS) + ", in " + std::to_string(GREAT_PARTS) + " payments.", t.name);
 			return;
 		}
 		g.below = GREATS;
@@ -118,7 +118,7 @@ void World::MonthOfGreat(TownData &t)
 	}
 	/* A company of the computer: four fifths of the price is there without a loan, or comes in while it is built. */
 	if (g.state == GreatWork::State::Wished ? day - g.since >= OTHERS_WAIT : g.paid < GREAT_PARTS && (g.patron == 0 || day - g.last > GREAT_UNPAID)) {
-		const int64_t part = MulDiv(g.part, e.costs_index, 1000000), most = part * (GREAT_PARTS - g.paid) * 4 / 5;
+		const int64_t part = e.Cost(g.part), most = part * (GREAT_PARTS - g.paid) * 4 / 5;
 		uint8_t who = 0;
 		for (auto &[id, o] : t.opinion) {
 			auto c = e.companies.find(id);
@@ -139,7 +139,7 @@ void World::MonthOfGreat(TownData &t)
 	const int far = g.Far(day);
 	if (g.paid < GREAT_PARTS) {
 		if (far * GREAT_PARTS < g.paid * 1000) { g.last = day; return; } // Nothing is due now.
-		const int64_t cost = this->Creative() ? 0 : MulDiv(g.part, e.costs_index, 1000000);
+		const int64_t cost = e.Cost(g.part);
 		if (g.patron == 0 || !e.CannotPay(g.patron, cost).empty()) return;
 		e.Post(g.patron, Row::Towns, -cost);
 		g.paid++; g.last = day;
@@ -180,7 +180,7 @@ Result World::Run(uint8_t, const BuildGreat &c)
 	if (g.state == GreatWork::State::None) { r.message = t.name + " plans no great work now."; return r; }
 	if (g.state == GreatWork::State::Building && !over) { r.message = g.patron == this->payer ? "You are the sponsor already." : "Another company is the sponsor."; return r; }
 	if (r.message = this->towns->Refuses(t.id, this->payer, "a great work", e.settings[Setting::Councils]); !r.message.empty()) return r;
-	const int64_t cost = this->Creative() ? 0 : MulDiv(g.part, e.costs_index, 1000000);
+	const int64_t cost = e.Cost(g.part);
 	if (r.message = this->CannotPay(cost); !r.message.empty()) return r;
 	if (!over) {
 		g.state = GreatWork::State::Building; g.since = day;

@@ -128,9 +128,13 @@ int32_t PriceShare(Cargo kind, int32_t metres, int64_t ticks)
 	return int32_t(std::max<int64_t>(1000 - lost, tune::LATE_LEAST));
 }
 
+int32_t StreetFare(Cargo kind, int32_t metres)
+{
+	return kind == Cargo::People ? std::max(metres, std::min(tune::SHORT_RIDE, metres * 2)) : metres; // Twice the metres and no more: in played games stops next to each other earned the most with four times.
+}
+
 int64_t UnitPay(Cargo kind, int32_t metres, int64_t ticks, int64_t index)
 {
-	if (kind == Cargo::People) metres = std::max(metres, std::min(tune::SHORT_RIDE, metres * 2)); // Twice the metres and no more: in played games stops next to each other earned the most with four times.
 	int64_t full = int64_t(SpecOf(kind).price) * metres / 1000;
 	return MulDiv(full * PriceShare(kind, metres, ticks) / 1000 * tune::PAYMENTS / 100, index, 1000000);
 }

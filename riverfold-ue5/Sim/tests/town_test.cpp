@@ -380,6 +380,17 @@ static void TestGreat()
 	w.Service()->Judge(id, 1, -2000);
 	Check(t->OpinionOf(1) == 120, "the name of the sponsor stays good", t->OpinionOf(1));
 	Check(!w.Do({1, Remove{Mm(middle.x), Mm(middle.y)}}, Threads).ok, "and it stays");
+	w.Service()->Judge(id, 1, -50, true);
+	w.Service()->Judge(id, 1, -10);
+	Check(t->OpinionOf(1) == 70, "but not when the sponsor pulls down houses", t->OpinionOf(1));
+	Clear all;
+	all.buildings = true;
+	all.ax = Mm(middle.x - 200); all.ay = Mm(middle.y - 200); all.bx = Mm(middle.x + 200); all.by = Mm(middle.y + 200);
+	const ClearPlan clear = PlanClear(*w.Net(), *w.Around(), all);
+	Check(std::find(clear.buildings.begin(), clear.buildings.end(), building) == clear.buildings.end() && clear.skipped > 0, "clearing land leaves it out", clear.skipped);
+	Check(now()->kept == 1, "the board has the name of the sponsor");
+	w.Service()->Merged(1, 0);
+	Check(now()->kept == 0, "until it is gone");
 	Sound(w, "at the end");
 }
 
@@ -412,7 +423,7 @@ static void TestScenic()
 	Check(ScenicPay(p, to, 0) == 300, "a beautiful ride of 3 km", ScenicPay(p, to, 0));
 	Packet q = p;
 	q.seen = 0;
-	const int64_t with = w.Money()->Worth(p, to, 0), without = w.Money()->Worth(q, to, 0);
+	const int64_t with = w.Money()->Worth(p, Fleet::Trains, to, 0), without = w.Money()->Worth(q, Fleet::Trains, to, 0);
 	Check(without > 0 && with == without + without * 3 / 10, "pays 30% more", double(with) / double(without));
 	Check(ScenicPay(p, to * 3, 0) == 0, "after a long way by ship the view of the last part is not enough", ScenicPay(p, to * 3, 0));
 	Load both;

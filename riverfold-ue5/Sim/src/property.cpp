@@ -108,6 +108,7 @@ ClearPlan PlanClear(const Network &net, const Surroundings &around, const Clear 
 		for (auto &[id, b] : around.harbours->buoys) if (box.Has(b.p)) { plan.harbours.push_back(id); plan.cost += tune::BUOY_PRICE / 4 / 1000 * around.rate / 1000; }
 	}
 	if (around.buildings && c.buildings) for (const BuildingPtr &b : around.buildings->Near(box.low, box.high)) if (box.Has(b->p.XY())) {
+		if (b->great != GreatStep::None) { keep("A great work of a town stays."); continue; }
 		plan.buildings.push_back(b->id);
 		plan.cost += (400000 + 60000 * int64_t(b->Homes() + b->Jobs())) / 1000 * around.rate / 1000;
 	}

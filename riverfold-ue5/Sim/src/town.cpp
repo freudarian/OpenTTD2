@@ -98,17 +98,21 @@ void Towns::Merged(uint8_t from, uint8_t to)
 		if (t.exclusive == from) t.exclusive = to;
 		if (t.founder == from) t.founder = to;
 	}
+	/* The name on the board of a great work. */
+	std::vector<Building> boards;
+	for (const auto &[cell, list] : this->buildings.Cells()) for (const BuildingPtr &b : *list) if (b->great != GreatStep::None && b->kept == from) boards.push_back(*b);
+	for (Building &b : boards) { b.kept = to; this->buildings.Add(std::make_shared<Building>(b)); }
 }
 
 /* ---------------------------------------------------------------- The council */
 
-void Towns::Judge(uint32_t town, uint8_t company, int32_t change)
+void Towns::Judge(uint32_t town, uint8_t company, int32_t change, bool harm)
 {
 	auto t = this->list.find(town);
 	if (t == this->list.end() || company == 0) return;
 	int32_t &o = t->second.opinion[company];
 	const bool friendly = std::find(t->second.friends.begin(), t->second.friends.end(), company) != t->second.friends.end();
-	o = std::clamp(o + change, friendly ? 120 : -1000, 1000);
+	o = std::clamp(o + change, friendly && !harm ? std::min(o, 120) : -1000, 1000);
 }
 
 std::string Towns::Refuses(uint32_t town, uint8_t company, const char *what, int strictness) const

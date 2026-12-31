@@ -290,7 +290,7 @@ void World::Displease(Past &past, Vec2 p, int32_t change, double beyond)
 	const TownData *t = this->towns->At(p, beyond);
 	if (!t) return;
 	const int32_t before = t->OpinionOf(this->payer);
-	this->towns->Judge(t->id, this->payer, change);
+	this->towns->Judge(t->id, this->payer, change, true);
 	past.town = t->id;
 	past.opinion = t->OpinionOf(this->payer) - before;
 }

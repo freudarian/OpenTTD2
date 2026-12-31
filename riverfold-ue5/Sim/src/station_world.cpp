@@ -68,7 +68,7 @@ void World::Merged(uint8_t from, uint8_t to)
 	this->planes->Merged(from, to);
 	this->PassProperty(from, to);
 	this->stations->Merged(from, to);
-	this->towns->Merged(from, to);
+	this->towns->Merged(from, to); this->homes_copy = nullptr;
 	auto now = std::make_shared<Network>(*this->net);
 	for (const EdgePtr &e : this->net->edges) if (e && e->owner == from) { auto copy = std::make_shared<Edge>(*e); copy->owner = to; now->Replace(copy); }
 	this->SetNet(now);
@@ -98,7 +98,7 @@ void World::Closed(uint8_t company)
 	std::erase_if(now->slabs, [&](const auto &s) { return gone(s.second.station); });
 	std::erase_if(now->owners, [&](const auto &o) { return o.second == company; });
 	this->Platforms(now);
-	this->towns->Merged(company, 0);
+	this->towns->Merged(company, 0); this->homes_copy = nullptr;
 	/* Its tracks go, and its roads and canals are for everybody from now on. */
 	auto net = std::make_shared<Network>(*this->net);
 	std::vector<EdgePtr> tracks;

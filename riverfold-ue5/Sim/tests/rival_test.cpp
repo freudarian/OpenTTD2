@@ -271,6 +271,33 @@ static void TestKeeps()
 	Check(lost == 0, "and all of those railways stay", lost);
 }
 
+/** A rival that pays for the great work of a town also brings what it asks for. Without that wish it takes nine months in this world. */
+static void TestGreat()
+{
+	World w = NewWorld(9, 8, 1, 3, 2);
+	Run(w, World::MONTH * 2);
+	const uint8_t company = w.Others().all.begin()->first;
+	TownData *town = nullptr;
+	Cargo kind = NOTHING;
+	double nearest = 1e9;
+	for (auto &[id, i] : w.Money()->industries) if (SlotsOf(i.kind).in.empty() && !TownTakes(SlotsOf(i.kind).out[0])) for (auto &[t, data] : const_cast<Towns &>(*w.Cities()).list) if (data.people > 800) {
+		const double d = (data.Centre() - i.site->Middle()).Length();
+		if (d > 1500 && d < nearest) { nearest = d; town = &data; kind = SlotsOf(i.kind).out[0]; }
+	}
+	Check(town, "a mine or a forest near a town");
+	if (!town) return;
+	town->great.state = GreatWork::State::Wished; town->great.part = 1000; town->great.kind = {kind, NOTHING}; town->great.need = {100000, 0};
+	Command c;
+	c.company = company; c.what = TownCommand{BuildGreat{town->id}};
+	Check(w.Do(c, Threads).ok, "a rival is the sponsor");
+	int months = 0;
+	for (int m = 1; m <= 5 && !months; m++) {
+		Run(w, World::MONTH);
+		for (const RivalLine &l : w.Others().all.begin()->second.lines) if (l.to == Party{Party::Type::Town, town->id} && l.cargo == kind) months = m;
+	}
+	Check(months > 0, std::string("it brings ") + SpecOf(kind).name + ", after months", months);
+}
+
 /** Who has many lines still thinks of new ones, and old vehicles become the best model on sale, one by one. */
 /** Kinds of transport that the settings forbid. */
 static void TestKinds()
@@ -391,7 +418,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

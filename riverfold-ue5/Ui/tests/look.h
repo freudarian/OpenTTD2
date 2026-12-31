@@ -42,7 +42,7 @@ namespace rvui {
 	std::unique_ptr<World> w;
 	const Parallel threads = Threads;
 	/* The tests of a world of all kinds need at least one train. When the rules change, the next seed may be the one that has it. */
-	for (const int seed : nature == 4 ? std::vector<int>{4} : nature == 5 ? std::vector<int>{11, 12, 13, 14} : nature ? std::vector<int>{11} : std::vector<int>{3, 14, 13}) {
+	for (const int seed : nature == 4 ? std::vector<int>{4} : nature == 5 ? std::vector<int>{14, 11, 12, 13} : nature ? std::vector<int>{11} : std::vector<int>{3, 14, 13}) {
 		MapChoices c;
 		c.seed = seed; c.width = c.depth = size; c.first_year = 1960; if (nature == 5) c.sea = 45;
 		NewGame g;

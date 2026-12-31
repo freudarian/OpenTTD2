@@ -109,6 +109,6 @@ private:
 };
 
 /** The farthest that a wall can be from the middle of its building. */
-constexpr double LONGEST = 103; // Half the diagonal of the largest stadium.
+constexpr double LONGEST = 83; // Half the diagonal of a stadium.
 
 } // namespace rv

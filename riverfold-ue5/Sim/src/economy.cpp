@@ -662,15 +662,16 @@ bool Economy::Accepts(const Drop &drop, const Packet &p, std::string *why) const
 	return say("Nobody here takes " + std::string(SpecOf(p.kind).name) + ".");
 }
 
-int64_t Economy::Worth(const Packet &p, int32_t x, int32_t y) const
+int64_t Economy::Worth(const Packet &p, Fleet fleet, int32_t x, int32_t y) const
 {
-	const int64_t plain = UnitPay(p.kind, Metres(p.x, p.y, x, y), p.left < 0 ? 0 : this->clock.tick - p.left, this->pay_index) * p.amount;
+	const int32_t metres = Metres(p.x, p.y, x, y);
+	const int64_t plain = UnitPay(p.kind, fleet == Fleet::Road ? StreetFare(p.kind, metres) : metres, p.left < 0 ? 0 : this->clock.tick - p.left, this->pay_index) * p.amount;
 	return plain + MulDiv(plain, ScenicPay(p, x, y), 1000);
 }
 
-int64_t Economy::Transfer(uint8_t company, int32_t x, int32_t y, Packet &p) const
+int64_t Economy::Transfer(uint8_t company, Fleet fleet, int32_t x, int32_t y, Packet &p) const
 {
-	int64_t share = this->Worth(p, x, y) - p.Credited();
+	int64_t share = this->Worth(p, fleet, x, y) - p.Credited();
 	if (const int32_t part = this->settings[Setting::FirstShare]; part < 100 && share > 0) share = share * part / 100;
 	for (Credit &c : p.credits) if (c.company == company) { c.cents += share; return share; }
 	p.credits.push_back({company, share});
@@ -714,7 +715,7 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 			i.companies[drop.company] = this->clock.day;
 		}
 
-		const int64_t total = this->Worth(part, drop.x, drop.y);
+		const int64_t total = this->Worth(part, drop.fleet, drop.x, drop.y);
 		/* Other companies that carried it get their share. If the end of the trip was so slow that not enough is left, all get less. */
 		int64_t others = 0, given = 0;
 		for (const Credit &c : part.credits) if (c.company != drop.company && this->companies.contains(c.company)) others += std::max<int64_t>(c.cents, 0);

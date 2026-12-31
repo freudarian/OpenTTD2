@@ -746,7 +746,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 		} else {
 			/* For the next vehicle, with a share for this one. */
 			if (part.station != s.id) this->flows[{part.station, s.id, part.kind}].now += part.amount;
-			int64_t share = economy.Transfer(c.company, s.x, s.y, part);
+			int64_t share = economy.Transfer(c.company, c.fleet, s.x, s.y, part);
 			c.total += share; c.earned += share;
 			part.line = c.line;
 			Station &to = this->NextFor(s, c, part); // Perhaps at the platform of another company.

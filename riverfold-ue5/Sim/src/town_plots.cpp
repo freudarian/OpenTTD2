@@ -269,9 +269,19 @@ bool PlanGreat(const TownLand &w, TownData &t, const GreatSpec &spec, Building &
 {
 	/* The middle of a town is full, so most stand near the edge. */
 	const std::vector<uint32_t> streets = StreetsAt(w, t, t.Radius() * 0.8);
+	/* Fit looks at nine places, which is enough for a house. A stream could run between them here. */
+	auto dry = [&] {
+		const Vec2 f = out.Front(), l = f.Left();
+		const int across = int(std::ceil(out.width / 8)), deep = int(std::ceil(out.depth / 8));
+		for (int j = 0; j <= deep; j++) for (int i = 0; i <= across; i++) {
+			const Vec2 q = out.p.XY() + l * (out.width * (double(i) / across - 0.5)) + f * (out.depth * (double(j) / deep - 0.5));
+			if (const double z = w.land.Height(q.x, q.y); z < 1.0 || w.land.Water(q.x, q.y, z) != Terrain::NO_WATER) return false;
+		}
+		return true;
+	};
 	for (const double size : {1.0, 0.8}) for (size_t k = 0; k < std::min<size_t>(streets.size(), 60); k++) {
 		const double length = w.net.GetEdge(streets[k])->Length();
-		for (double s = spec.width * size / 2; s < length; s += 12) for (int side = -1; side <= 1; side += 2) if (Fit(w, t, spec.kind, {streets[k], side, s}, t.random.Next(), out, 0, nullptr, Vec2{double(spec.width), double(spec.depth)} * size)) return true;
+		for (double s = spec.width * size / 2; s < length; s += 12) for (int side = -1; side <= 1; side += 2) if (Fit(w, t, spec.kind, {streets[k], side, s}, t.random.Next(), out, 0, nullptr, Vec2{double(spec.width), double(spec.depth)} * size) && dry()) return true;
 	}
 	return false;
 }

@@ -212,7 +212,7 @@ BuildingKind Missing(const TownData &town, int32_t year, uint32_t skip = 0, cons
 bool Counted(BuildingKind kind);
 /** A place for a building that stands once in each town. */
 bool PlanSpecial(const TownLand &w, TownData &town, BuildingKind kind, Building &out);
-/** A plot for a great work, from a quarter larger than usual to a fifth smaller. */
+/** A plot for a great work, as large as usual or a fifth smaller. */
 bool PlanGreat(const TownLand &w, TownData &town, const GreatSpec &spec, Building &out);
 /** Which sides of a building touch a neighbour. */
 uint8_t TouchesOf(const Buildings &all, const Building &b);
@@ -248,7 +248,7 @@ public:
 	std::string Refuses(uint32_t town, uint8_t company, const char *what, int strictness) const; ///< Empty when the council agrees. "a new station"
 	const TownData *At(Vec2 p, double beyond = 0) const; ///< The town whose council decides here, or null.
 
-	void Judge(uint32_t town, uint8_t company, int32_t change); ///< Changes an opinion.
+	void Judge(uint32_t town, uint8_t company, int32_t change, bool harm = false); ///< Changes an opinion.
 	void Month(uint32_t town, int32_t day);
 	void Count(uint32_t town, int32_t day);     ///< Works out people, homes and jobs again.
 	std::vector<Cargo> Lacks(const TownData &town, const MapPlan &map, int32_t day) const; ///< What it cannot grow without, and does not get.

@@ -252,8 +252,8 @@ public:
 	void PutInto(Load &vehicle, Load cargo) const; ///< Leave, and put it into a vehicle.
 	bool Accepts(const Drop &drop, const Packet &packet, std::string *why = nullptr) const;
 	Paid Deliver(const Drop &drop, Packet &packet);
-	int64_t Transfer(uint8_t company, int32_t x, int32_t y, Packet &packet) const; ///< Gives the share of this vehicle, which is not paid yet.
-	int64_t Worth(const Packet &packet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.
+	int64_t Transfer(uint8_t company, Fleet fleet, int32_t x, int32_t y, Packet &packet) const; ///< Gives the share of this vehicle, which is not paid yet.
+	int64_t Worth(const Packet &packet, Fleet fleet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.
 	void Lose(Packet &packet);               ///< Went home, spoiled, or disappeared with its vehicle.
 
 	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text, std::string who = {}, uint8_t actor = 0, int32_t number = 0);

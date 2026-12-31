@@ -35,7 +35,7 @@ Once in some years a town plans a great work: a large park (from 800 people), a 
 1. A town with regular service that likes at least one company picks the largest kind that it has not yet, and keeps a plot beside a street (`PlanGreat`). One town in twelve looks for a sponsor at a time, at least two in the world. Nobody came for three years: the plot goes, and after three more years it plans something smaller.
 2. A company sends `BuildGreat{town}` and pays the first of five equal payments. The others go off by themselves, when the work is far enough. It is as far as its goods or its time, whichever is less.
 3. It asks for something raw and something from a factory, which fit the climate and have a maker within 12 km. Every company can bring them to a station in the town, for the usual payment, and the town goes on taking them afterwards (`TownData::takes`). The town brings a tenth itself each year, so it never stands still for ever.
-4. When it opens, many people come to see it (`VisitsOf`). The sponsor gets 100 points of opinion and free large adverts, and its name there never falls below good again, unless a bribe is found out. The town grows twice as fast for one to three years.
+4. When it opens, many people come to see it (`VisitsOf`). The sponsor gets 100 points of opinion and free large adverts, and its name there never falls below good again by bad service. Pulling down houses and felling trees still cost it, and a bribe that is found out ends the friendship. The town grows twice as fast for one to three years.
 
 Two years without a payment: another company can take over with the same command. Companies of the computer let players go first for a year.
 

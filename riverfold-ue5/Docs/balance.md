@@ -40,7 +40,7 @@ They stand in `tuning.h`. The first three are per cent. They hold for every game
 
 ## What changed since then
 
-Version 37: building costs much less (economy.md has every price), what cargo pays and what vehicles cost stayed the same. People who ride within a town pay for twice the metres, up to 800 m. Rivals choose their lines anew for these prices.
+Version 37: building costs much less (economy.md has every price), what cargo pays and what vehicles cost stayed the same. People in buses and trams pay for twice the metres, up to 800 m. Rivals choose their lines anew for these prices.
 
 Played on 2026-12-30: companies of the computer alone, from 1950, on maps of 8 km. How many years a line of three or four years and older needs to earn its price back, the middle one of all lines. The first two columns are ten games of 5 or 10 years on the same maps with the old and the new prices, the last one eight other games of 9 years with the lowest fare as well.
 
@@ -55,6 +55,6 @@ Played on 2026-12-30: companies of the computer alone, from 1950, on maps of 8 k
 
 Counted from the first day of building, with later trains and passing loops, the best railway on each of eight maps needed 2.8 to 4.6 years, the middle one 3.6 (before the lowest fare and the wishes).
 
-The last column was played with a kinder fare, four times the metres up to 800 m. With twice the metres, as it is now, a town bus with stops 500 m apart earned a little more, not less.
+The last column was played with a kinder fare, four times the metres up to 800 m, and for trains and ferries as well. With twice the metres, as it is now, a town bus with stops 500 m apart earned a little more, not less.
 
 These are all lines that a careful company of the computer built, the bad ones as well. The best quarter of the railways needs less than 4 years. A player who chooses one good place does better.

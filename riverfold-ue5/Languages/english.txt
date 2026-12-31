@@ -3810,6 +3810,8 @@ en This area is too large. Clear at most 2 km at once.
 # to
 en Some of it belongs to another company.
 # to
+en A great work of a town stays.
+# to
 en There is a platform or a stop on it.
 # to
 en There is a depot or a waypoint on it.

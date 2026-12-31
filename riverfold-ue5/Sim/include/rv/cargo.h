@@ -101,6 +101,8 @@ int64_t MulDiv(int64_t a, int64_t b, int64_t c);              ///< a * b / c, al
 int32_t Metres(int32_t x0, int32_t y0, int32_t x1, int32_t y1); ///< In a straight line, from millimetres.
 int64_t FairTicks(Cargo kind, int32_t metres);                ///< The longest time that still gives the full price.
 int32_t PriceShare(Cargo kind, int32_t metres, int64_t ticks); ///< What is left of the price, in thousandths.
+/** For how many metres is paid on a road: a short ride in a bus or a tram counts as a longer one. Not for trains and ships, or a line of 200 m would be the best one in the game. */
+int32_t StreetFare(Cargo kind, int32_t metres);
 /** What one unit earns, in cents. For the graph of prices too. @param index Rise of prices, in millionths. */
 int64_t UnitPay(Cargo kind, int32_t metres, int64_t ticks, int64_t index = 1000000);
 
