@@ -66,7 +66,7 @@ constexpr int WARN_DEBT[3] = {3, 6, 9};   ///< Months in debt until each warning
 constexpr int SALE_DEBT = 12, CLOSE_DEBT = 15; ///< Months until the company is for sale, and until it ends. A year is enough to turn a line around.
 constexpr int HEALTHY_PRICE = 200;        ///< Per cent of its worth for a company that does well...
 constexpr int HEALTHY_YEARS = 3;          ///< ...plus its profit of so many years.
-constexpr int64_t STATION_MONTH = 60000;  ///< 600 for each part of a station.
+constexpr int64_t STATION_MONTH = 30000;  ///< 300 for each part of a station: in a year 9% of what a bus stop cost. With twice as much the stops of a small line cost more than its first bus or truck kept. See Docs/balance.md.
 constexpr int64_t TRACK_MONTH = 25, ROAD_MONTH = 12, CANAL_MONTH = 40; ///< For each metre, in cents. 5 km of track: 15,000 in a year.
 constexpr int64_t PLOT_METRE = 9000;       ///< Rebuilding a house by hand, in cents for each square metre of each floor.
 constexpr int64_t SIGNAL_MONTH = 1500, AIRPORT_MONTH = 2500000;
@@ -103,6 +103,7 @@ constexpr double STATION_CUT = 7;         ///< Metres of earth above or below, a
 constexpr double PLATFORM_RADIUS = 300;   ///< See Art/STATIONS.md.
 constexpr double PLATFORM_LEAST = 20, PLATFORM_MOST = 450; ///< One wagon, up to a train of 22 wagons.
 constexpr double STOP_LENGTH = 14, STOP_SLOPE = 0.045; ///< Room for one long bus.
+constexpr double STOP_RAILS = 20;         ///< Metres between a stop and the middle of a track over the road: the tail of the longest tram that stands there is clear of the rails.
 constexpr double JOIN_NEAR = 70;          ///< Metres to a station that takes a new part by itself: across a square.
 constexpr double STATION_NEAR = 120;     ///< So far from its nearest part the place of a station may lie. Trips are paid from there.
 constexpr double STATION_SPREAD = 900;    ///< Largest distance between two parts: two long platforms in a row.
@@ -337,7 +338,6 @@ constexpr int SEA_ROOM = 4;               ///< Points of the chart, so 64 m: fur
 
 /* ---------------------------------------------------------------- Aircraft and airports */
 constexpr double AIR_REACH = 500;         ///< Metres around a stand: people take a taxi to an aircraft, but not across the whole land. Large airports reach further.
-constexpr double AIR_CUT = 16;            ///< Metres of earth at most. An airport is so large that the 7 m of a platform would fit almost nowhere, and the price keeps it from mountains.
 constexpr double BROOK_DEEP = 2.5, BROOK_PART = 0.06; ///< Metres of water, and the part of the ground, that may go through a pipe below an airport. Without that a brook would stop almost every one.
 constexpr double AIR_EDGE = 15;           ///< Metres of grass around everything.
 constexpr double CLEAR_AIR = 10;          ///< Metres between the wings of two that use a runway and the lane beside it.
@@ -348,7 +348,7 @@ constexpr double FREE_FAR = 1100;         ///< Metres before and behind a runway
 constexpr double FREE_RISE = 0.05;        ///< and how fast that rises: half as steep as aircraft come down.
 constexpr double FREE_WIDE = 40;          ///< Metres to both sides of the middle.
 constexpr double FREE_LOW = 4;            ///< Metres that things may be higher than the runway right at its end.
-constexpr double NOISE_FAR = 800;         ///< Metres at which half of the noise is left.
+constexpr double NOISE_FAR = 300;         ///< Metres at which half of the noise is left. With 800 the villages of a small map left no place at all for a large airport.
 constexpr int32_t NOISE_BASE = 18, NOISE_PEOPLE = 90; ///< A village bears the smallest airfield, and for so many people it bears one more: a town of 5,000 a town airport beside it.
 constexpr double NOISE_TOWN = 5000;       ///< Metres. Towns further away don't care, and a fixed number counts airports as near.
 constexpr int64_t RUNWAY_PRICE = 9000;    ///< Cents for one square metre with everything below it: ten times a platform would be real, but nobody could pay it.
@@ -376,7 +376,7 @@ constexpr double OVER_HILLS = 140;        ///< At least so much above the highes
 constexpr double STEEP_UP = 0.16, STEEP_DOWN = 0.14, STEEP_LAST = 0.3; ///< Climbing, coming down, and at most in the approach.
 constexpr double GLIDE = 0.1;             ///< The way down to the runway: 6 degrees, steeper than real so that the approach stays on small maps.
 constexpr double FLARE = 150;             ///< Metres over which it becomes level above the runway.
-constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight line before the runway. Longer when it has to come down from high.
+constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight line before the runway for the heaviest, see FinalOf. Longer when it has to come down from high.
 constexpr double FAR_OUT = 1900;          ///< So far before a landing it still gives way to others.
 constexpr double POINT_APART = 100;      ///< Metres between two points of a company for orders.
 constexpr int POINTS_MOST = 500;          ///< So many for a company.

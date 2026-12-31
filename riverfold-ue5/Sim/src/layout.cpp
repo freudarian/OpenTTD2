@@ -444,7 +444,7 @@ struct Builder {
 		for (double at : {from, s, to}) if (e.On(at) != Bed::Ground) return this->Fail(p.XY(), "A stop on a bridge or in a tunnel is not possible.");
 		this->plan.slope = std::abs(e.Slope(s));
 		if (this->plan.slope > STOP_SLOPE) return this->Fail(p.XY(), Text("The road is too steep for a stop: %.1f%%, and at most %.1f%% is possible.", this->plan.slope * 100, STOP_SLOPE * 100));
-		for (double c : e.crossings) if (c > from - 12 && c < to + 12) return this->Fail(p.XY(), "Too close to a level crossing.");
+		for (double c : e.crossings) if (c > from - STOP_RAILS && c < to + STOP_RAILS) return this->Fail(p.XY(), "Too close to a level crossing.");
 		if (this->around && this->around->streets) for (auto &[id, y] : this->around->streets->yards) if (y.edge == e.id && y.s > from - 9 && y.s < to + 9) return this->Fail(p.XY(), "Too close to a depot: waiting vehicles would stand before its gate.");
 		std::vector<int> sides{1, -1};
 		if (!this->draft.both_sides) sides = {this->draft.other_side ? -1 : 1};
@@ -660,7 +660,7 @@ struct Builder {
 			if (std::abs((e.path.At(at) - a).Cross(along)) > BAYS_BEND) return this->Fail(e.path.At(at), "The road bends too much here. A yard needs a straight one.");
 		}
 		if (high - low > BAYS_FALL) return this->Fail(middle, "The road is too steep here for a yard.");
-		for (double c : e.crossings) if (c > from - 12 && c < to + 12) return this->Fail(e.path.At(c), "Too close to a level crossing.");
+		for (double c : e.crossings) if (c > from - STOP_RAILS && c < to + STOP_RAILS) return this->Fail(e.path.At(c), "Too close to a level crossing.");
 		for (auto &[id, o] : this->old.berths) if (o.edge == e.id && o.side == side && o.to > from - 4 && o.from < to + 4) return this->Fail(o.line.front(), "There is a stop where vehicles would drive in or out.");
 		const double z = (low + high) / 2, near = side * (spec.half + spec.side), deep = near + side * (count == 1 ? LAY_WIDE : ShapeOf(rails).Deep());
 		const Path ground = Path::Straight(a + along * 3, b - along * 3);
@@ -961,6 +961,24 @@ StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t com
 StationSpot NearestStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around, double reach)
 {
 	StationSpot out;
+	if (draft.kind == StopKind::Air && !draft.along && !draft.roof) {
+		const Vec2 at{draft.ax / 1000.0, draft.ay / 1000.0}, way = Vec2{draft.dx / 1000.0, draft.dy / 1000.0} - at;
+		for (double far = 0; far <= 2 * reach; far += far < 100 ? 25 : 100) for (int step = 0, steps = int(far * 2 * PI / 150) + 1; step < steps; step++) for (int turn = 0; turn < 12; turn++) {
+			const double round = 2 * PI * step / steps, angle = (turn % 2 ? turn + 1 : -turn) / 2 * PI / 6; // As it was, then a little to one side and to the other.
+			const Vec2 p = at + Vec2{Cos(round), Sin(round)} * far, to = p + way * Cos(angle) + way.Left() * Sin(angle);
+			FieldWish wish{p, (to - p).Unit(), draft.field, draft.other_side};
+			wish.field.size = draft.bays;
+			if (!MayLie(place, *layout, wish)) continue;
+			StationDraft there = draft;
+			there.ax = there.bx = int32_t(std::lround(p.x * 1000)); there.ay = there.by = int32_t(std::lround(p.y * 1000));
+			there.has_dir = true; there.dx = int32_t(std::lround(to.x * 1000)); there.dy = int32_t(std::lround(to.y * 1000));
+			StationPlan plan = PlanStation(place, layout, company, there, area, around);
+			if (!plan.ok) continue;
+			out.found = true; out.draft = there; out.plan = std::move(plan); out.moved = far;
+			return out;
+		}
+		return out;
+	}
 	if (draft.kind != StopKind::Rail) return out;
 	Builder first{place, *layout, company, draft, area, around, {}, nullptr, {}};
 	double from = 0, to = 0;

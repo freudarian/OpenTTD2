@@ -4,6 +4,7 @@
 #include "RvWorld.h"
 #include "rvui/field.h"
 #include "rvui/start.h"
+#include "rvui/ten_lines.h"
 #include "rvui/vehicles.h"
 #include "rvui/pace.h"
 #include "rvart/icon.h"
@@ -457,17 +458,18 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 	auto* PC = Cast<APlayerController>(GetController());
 	const bool bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton), bPressed = PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	MessageTime -= Delta;
-	if (!bDown) { bPulling = false; StrokeCost = 0; }
+	const double Rest = bDown ? 0 : BrushOwed; // What the brush had not done yet when the button went up. Else a short click does nothing.
+	if (!bDown) { bPulling = false; StrokeCost = 0; BrushOwed = 0; }
 
 	if (Tool >= RvRaise && Tool <= RvFlatten)
 	{
-		if (!bHasPoint || !bDown || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
+		if (!bHasPoint || (!bDown && Rest <= 0) || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
 		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
 		/* A guest sends the work of the brush ten times in a second, and here it is done thirty times: not in each frame. */
-		BrushOwed += Delta;
-		if (World->Evening->Now.bGuest ? BrushOwed < 0.1 : !World->MayBrush(BrushOwed)) return;
-		const double Worked = BrushOwed;
+		if (bDown) BrushOwed += Delta;
+		if (bDown && (World->Evening->Now.bGuest ? BrushOwed < 0.1 : !World->MayBrush(BrushOwed))) return;
+		const double Worked = bDown ? BrushOwed : Rest;
 		BrushOwed = 0;
 		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
 		if (R.ok) StrokeCost += R.cost;
@@ -1359,10 +1361,12 @@ void ARvPlayer::RunTest(float Delta)
 		return;
 	}
 
+	/* -RvDraws (dev.sh draws): no flight, only ten roads and tracks beside the houses of the town and through its woods. For each a second to get there, a second in which the line grows with the mouse, and a second after the click. */
+	static const bool bDraws = FParse::Param(FCommandLine::Get(), TEXT("RvDraws"));
 	if (TestTime < 0)
 	{
 		/* Start when everything at the first place is there. */
-		Set(0, 0, 21000, -90, -50);
+		if (bDraws) Set(T.x, T.y, 900, -70, -38); else Set(0, 0, 21000, -90, -50);
 		PlaceCamera(0);
 		TestWait += Delta;
 		if (TestWait > 4 && (World->IsComplete() || TestWait > 25))
@@ -1374,13 +1378,17 @@ void ARvPlayer::RunTest(float Delta)
 		return;
 	}
 	if (TryCosts(Delta)) return;
+	static std::vector<rvui::TenLine> Lines;
+	static int32 Drawn = 0;
+	if (bDraws && Frames.IsEmpty() && World->Now().Around) Lines = rvui::TenLines(Land, *World->Now().Net, *World->Now().Around, T);
+	auto Long = [&](int32 Part) { return !bDraws ? PartSeconds[Part] : Part == 8 ? 3.0 * Lines.size() : 0; };
 	const uint64 Cycles = FPlatformTime::Cycles64();
 	const float Ms = FPlatformTime::ToMilliseconds64(Cycles - LastCycles);
 	LastCycles = Cycles;
 
 	double At = TestTime;
 	int32 Part = 0;
-	while (Part < PARTS && At >= PartSeconds[Part]) At -= PartSeconds[Part++];
+	while (Part < PARTS && At >= Long(Part)) At -= Long(Part++);
 	Frames.Add({float(TestTime), Ms, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), float(World->BrushMs), float(World->StreamMs), FMath::Min(Part, PARTS - 1)});
 	World->BrushMs = 0;
 	static TArray<double> Spent;
@@ -1388,7 +1396,7 @@ void ARvPlayer::RunTest(float Delta)
 	Spent.Init(0, int32(rvui::Cost::COUNT));
 	GRvTestSpent = &Spent;
 	if (Part >= PARTS) { FinishTest(); return; }
-	const double U = At / PartSeconds[Part], Soft = U * U * (3 - 2 * U);
+	const double U = At / Long(Part), Soft = U * U * (3 - 2 * U);
 	switch (Part)
 	{
 		case 0: Set(0, 0, 21000, -90 + 40 * U, -50); break;
@@ -1409,6 +1417,24 @@ void ARvPlayer::RunTest(float Delta)
 		}
 		case 8:
 		{
+			if (bDraws)
+			{
+				const rvui::TenLine& Is = Lines[int32(At / 3)];
+				const FVector2D A(Is.draft.ax / 1000.0, Is.draft.ay / 1000.0), B(Is.draft.bx / 1000.0, Is.draft.by / 1000.0);
+				const double Since = FMath::Fmod(At, 3.0);
+				bFollow = false; WantedFocus = FVector((A + B) / 2, 0); WantedDistance = 260; WantedPitch = -38; WantedYaw = -70;
+				if (Drawn > int32(At / 3)) break;
+				if (Since < 1) { if (Tool) ChooseTool(RvLook); break; }
+				if (!Tool) { ChooseTool(Is.draft.kind == Kind::Road ? RvDrawRoad : RvDrawTrack); From = A; bChain = true; }
+				Draft = MakeDraft(A + (B - A) * FMath::Min(1.0, 0.3 + (Since - 1) * 0.8));
+				World->WantPlan(&Draft);
+				if (Since < 2) break;
+				const bool bBuilt = BuildDraft();
+				TestBuilt += bBuilt; Drawn++;
+				RvSlowSay(FString::Printf(TEXT("line %d of the test, a %s with %d trees in its way and %d houses beside it: %s"), Drawn, Is.draft.kind == Kind::Road ? TEXT("road") : TEXT("track"), Is.trees, Is.houses, bBuilt ? TEXT("built") : *Message));
+				ChooseTool(RvLook);
+				break;
+			}
 			/* A line grows and winds, first as a road and then as a track. The preview follows the mouse, and each second a part is built. */
 			const int32 Turn = int32(At), Row = Turn / 6;
 			const double Part1 = At - Turn, X0 = Building.X, Y0 = Building.Y + Row * 130, Long = Row ? 170 : 90;

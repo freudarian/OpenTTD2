@@ -1128,6 +1128,8 @@ en Business is good, so it builds
 # to
 en {1} has no room for more {2}, because its store for {3} is full. It works again when somebody carries that away{4}
 # to
+en {1} has no room for more {2}, because it waits for {3}. It works again when somebody brings that.
+# to
 en {1} makes very little now. Without good transport it will close.
 # to
 en {1} has had no supplies for years, and may close.
@@ -1413,6 +1415,8 @@ en It is not empty, so it was not changed for another cargo.
 en {1} waits in {2}.
 # to
 en {1} lost {2} last year.
+# to
+en {1} {2} lost money last year. The worst is {4}, with {5}.
 # to
 en {1} has no orders.
 # to
@@ -3334,6 +3338,10 @@ en Too close to another crossing. End the road on that crossing, and go on from 
 # to
 en The road is too steep here for a level crossing.
 # to
+en Too close to a stop: vehicles need room between it and the rails. Cross the road {1} m from it, or further.
+# to
+en Too close to the gate of a depot.
+# to
 en The mouth of the tunnel is too close to a crossing.
 # to
 en Two crossings would be too close together.
@@ -3785,8 +3793,6 @@ en {1} new vehicles can be bought.
 en {1} vehicles are getting old.
 # to
 en {1} vehicles find no way to their goal.
-# to
-en {1} vehicles lost money last year.
 # to
 en {1} vehicles wait in a depot.
 # to
@@ -5542,7 +5548,7 @@ en There are no signals and depots here.
 # to
 
 # Sim trips
-en {1} was stuck in a jam where everybody waited for each other. It was towed to {2}. Fewer vehicles, or another road, would help here.
+en {1} was stuck in the traffic and could not go on. It was towed to {2}. Fewer vehicles, or another road, would help here.
 # to
 en This depot no longer exists.
 # to
@@ -7716,6 +7722,8 @@ en It does not know yet where to go. Click on Orders.
 # to
 en It finds no way from one stop to the other. Look for a gap between them.
 # to
+en It is on its way. The first flights are empty, because people only come to an airport after an aircraft was there. A flight with its landing takes months, so the first money comes after about a year. The buttons beside the date let the time go faster.
+# to
 en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.
 # to
 en Everything is ready. Click on Start all.
@@ -7777,6 +7785,10 @@ en Stopped
 en Age
 # to
 en At a station
+# to
+en Wait
+# to
+en Waiting for more than a minute
 # to
 en All cargo
 # to
@@ -7868,6 +7880,8 @@ en This belongs to another company
 # to
 en Show {1}
 # to
+en Change its orders
+# to
 en the group {1}
 # to
 en all your
@@ -7891,6 +7905,26 @@ en They are in a depot, or on their way to one.
 en To a depot
 # to
 en Send {1} to a depot, and stay there
+# to
+en Sold
+# to
+en Sell {1} for {3}?{4}
+# to
+en The others are not in a depot, and stay.
+# to
+en Sell those of the chosen vehicles that stand still in a depot
+# to
+en They must stand still in a depot first. Send them there with the button beside this.
+# to
+en Whose orders do they all take? Click on a vehicle, or choose
+# to
+en Share orders
+# to
+en Give the chosen vehicles one list of orders together. A change then holds for all of them
+# to
+en They share their orders now
+# to
+en Orders are for one kind of vehicle. Choose only trains, for instance.
 # to
 en Put them in which group?
 # to
@@ -7922,13 +7956,17 @@ en Choose none
 # to
 en Nothing is chosen.
 # to
-en Choose all that you see
+en Choose all
+# to
+en Choose everything in this list, also on its other pages
 # to
 en They are chosen already.
 # to
 
 # Ui garage
 en Helicopter
+# to
+en {1} has no room for more {2}. {3}
 # to
 
 # Ui groups
@@ -8107,6 +8145,10 @@ en This is the rule already.
 en It is not for sale any more.
 # to
 en Price
+# to
+en For all {1}
+# to
+en What the old ones are still worth comes off this
 # to
 en Highest speed
 # to
@@ -10428,7 +10470,13 @@ en Click to close
 # to
 en Click to see each of them
 # to
+en Show them
+# to
+en All vehicles that have this now
+# to
 en Click to see where it happened
+# to
+en Open
 # to
 
 # Ui notes
@@ -10596,8 +10644,6 @@ en One list for both. A change holds for all that share it
 # to
 en The same orders, in a list of its own
 # to
-en They share their orders now
-# to
 en Orders copied
 # to
 en No other
@@ -10723,6 +10769,8 @@ en Earned, this year and last
 en Orders of {1}
 # to
 en {1} and {2} more
+# to
+en Carry away what that works makes, add a stop at another works, or let it unload everything: then the cargo waits at the station and pays nothing yet.
 # to
 en It has no orders yet. Click on Add stops, and then on two stations.
 # to
@@ -11318,6 +11366,14 @@ en Without a runway
 # to
 en Kind of airport
 # to
+en {1} to the {2}
+# to
+en Nearest place
+# to
+en none within {1}
+# to
+en Price there
+# to
 en Higher, as long as you hold the button
 # to
 en Deeper, as long as you hold the button
@@ -11468,8 +11524,6 @@ en Close for others
 # to
 en The guests leave, and you play on alone
 # to
-en Open
-# to
 en Others can join now. You go on playing
 # to
 en Others can join now.
@@ -11604,6 +11658,14 @@ en Only players whom you invite in the list above
 # to
 en Password for your company
 # to
+en Who did what in your company
+# to
+en Nothing has been done yet.
+# to
+en Ago
+# to
+en Hours and minutes that were played since then
+# to
 en Look after this game
 # to
 en With the password of the manager you can pause, remove players and change the rules
@@ -11681,8 +11743,6 @@ en Time
 en Build while paused
 # to
 en Building is possible while time stands still
-# to
-en Wait
 # to
 en Wait for who joins
 # to
@@ -12438,6 +12498,10 @@ en Letters with an address
 # to
 en They want to go to a certain station. Otherwise any station is good.
 # to
+en {1} with a destination
+# to
+en Each load wants to go to a certain station. Otherwise any place that takes it is good.
+# to
 en {1} minutes a year
 # to
 en No setting with these letters.
@@ -12587,8 +12651,6 @@ en Choose the whole train
 en Sell {1} for {2}?
 # to
 en Sell the whole train for {1}
-# to
-en Sold
 # to
 en wagon chosen
 # to
@@ -13054,6 +13116,8 @@ en Choice
 # to
 
 # Ui stations
+en Half of what each ride from here or to here was paid. The other half belongs to the station at the other end
+# to
 en My stations
 # to
 en Which stations to show
@@ -13088,6 +13152,8 @@ en Rating v
 # to
 en How good your service is, on average
 # to
+en This does not pay for the station itself
+# to
 en Who may stop at your stations
 # to
 en No longer let the vehicles of {1} stop at your stations
@@ -13101,6 +13167,10 @@ en Belongs to
 en Your vehicles
 # to
 en may not stop here
+# to
+en Earned this year
+# to
+en Earned last year
 # to
 en People who live close to it
 # to
@@ -13906,8 +13976,6 @@ en There is nothing in this train yet.
 # to
 en On board
 # to
-en {1} has no room for more {2}. {3}
-# to
 en Nothing is on board now.
 # to
 en Little Alderstead
@@ -13927,6 +13995,8 @@ en It finds no way to its goal. Look for an airport that is closed, too small, o
 en It finds no way to its goal.
 # to
 en This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.
+# to
+en Send it to another works, or let it leave its cargo at the station
 # to
 en Let it stop
 # to
@@ -14053,8 +14123,6 @@ en Last service
 en defect since then
 # to
 en defects since then
-# to
-en Show them
 # to
 
 # Ui vehicles
@@ -14905,6 +14973,8 @@ en GameInstanceClass in DefaultEngine.ini must be /Script/Riverfold.RvEvening
 en a level ends
 # to
 en nobody looks at its world any more
+# to
+en Bare
 # to
 en these lines
 # to

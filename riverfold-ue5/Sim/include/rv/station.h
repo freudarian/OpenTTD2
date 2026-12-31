@@ -173,8 +173,9 @@ double ReachOf(const Berth &berth);       ///< Large docks serve a wider area.
 bool Carries(StopKind kind, Cargo cargo);  ///< People don't wait at a truck stop, and coal not at a bus stop.
 StationPlan PlanStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr); ///< Around: World::Around(), as for MakePlan.
 /** The same station somewhere else along the same track, or none. */
-struct StationSpot { bool found = false; StationDraft draft; StationPlan plan; double moved = 0; }; ///< Moved: metres along the track, below 0 from b towards a.
-/** The nearest place along the track where a platform fits that was refused, or the other side of the track. @param draft With or without `along`, but near a track. @param reach Metres in both directions, at most 1500. */
+struct StationSpot { bool found = false; StationDraft draft; StationPlan plan; double moved = 0; }; ///< Moved: metres along the track, below 0 from b towards a. Of an airport: from the place that was asked for.
+/** The nearest place along the track where a platform fits that was refused, or the other side of the track. @param draft With or without `along`, but near a track. @param reach Metres in both directions, at most 1500.
+ * Of a new airport the nearest place around, turned as little as possible. That can take half a second, so never ask on the thread of the game. */
 StationSpot NearestStation(const Place &place, const LayoutPtr &layout, uint8_t company, const StationDraft &draft, const Area &area, const Surroundings *around = nullptr, double reach = 1000);
 /**
  * A station with one click: its middle is at the mouse, and its length is given. Near a track of the company it is a platform beside that track, on the side of the mouse.
@@ -311,11 +312,12 @@ struct Station {
 	uint64_t accepts = 0;                  ///< The same, with industries and headquarters.
 	uint64_t told = 0;                     ///< What the player knows.
 	bool looked = false;
+	int64_t earned = 0, earned_before = 0; ///< Of this year and the last one: half of what each ride from here or to here was paid.
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.id, s.company, s.name, s.named, s.x, s.y, s.label_x, s.label_y, s.style, s.only, s.rated, s.waiting, s.here, s.back, s.arrived, s.boost_until, s.boost, s.statue);
 		a(s.industries, s.heads, s.town, s.homes, s.pull, s.town_takes, s.accepts, s.told, s.looked);
-		a.Since(2, s.part_of);
+		a.Since(2, s.part_of); a.Since(14, s.earned); a.Since(14, s.earned_before);
 	}
 };
 
@@ -392,7 +394,7 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes);
 	bool Healthy() const;                    ///< Whether the fields make sense, after loading.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); a.Since(3, s.guests); a.Since(13, s.pays); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); a.Since(3, s.guests); a.Since(13, s.pays); a.Since(14, s.year); }
 
 private:
 	/** The time from each station to one goal. */
@@ -406,6 +408,7 @@ private:
 	template <class F> void EachPart(uint32_t place, F f) const { for (auto s = this->all.lower_bound(PART_STEP); s != this->all.end(); ++s) if (s->second.part_of == place) f(s->first, s->second); }
 	LayoutPtr layout = std::make_shared<const Layout>();
 	std::map<uint32_t, Ways> ways;         ///< For each goal * 64 + kind.
+	int32_t year = 0;                      ///< Of the last step: at New Year the stations begin to count again.
 	uint32_t next_way = 0, next_look = 0;  ///< Where the work goes on in the next tick.
 
 	std::string NameFor(const Station &station, StopKind kind, const Economy &economy, const Place &place) const;

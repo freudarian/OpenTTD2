@@ -123,6 +123,21 @@ static void TestField()
 		w.Do({1, Undo{}}, Threads);
 	}
 	Check(beach, "such a place is found");
+	/* A large airport near each town: the villages around bear it, and the search finds the place. */
+	World later = NewWorld(5, 8, 1965);
+	const Vec2 most = later.land.Reach();
+	int towns = 0, found = 0, built = 0;
+	for (auto &[id, t] : later.Cities()->list) {
+		StationDraft d = std::get<BuildStation>(Airfield(3, t.Centre() + Vec2{t.Radius() + 200, 0}, {0, 1}).what).draft;
+		towns++;
+		const StationSpot spot = NearestStation(later.Here(), later.Stops()->Plan(), 1, d, {-most.x, -most.y, most.x, most.y}, later.Around(1).get());
+		if (!spot.found) continue;
+		found++;
+		Check(spot.moved <= 2000 && (Vec2{spot.draft.ax / 1000.0, spot.draft.ay / 1000.0} - Vec2{d.ax / 1000.0, d.ay / 1000.0}).Length() < spot.moved + 1, "as far away as it says", spot.moved);
+		if (later.Do({1, BuildStation{spot.draft}, 1}, Threads).ok) { built++; later.Do({1, Undo{}}, Threads); }
+	}
+	Check(found * 10 >= towns * 8, "a city airport finds a place near most towns", found * 100 + towns);
+	Check(built * 10 >= found * 8, "and it can be built there", built);
 	const uint64_t before = Undone(w);
 	Vec2 p;
 	Result a = Somewhere(w, 2, r, p);
@@ -338,7 +353,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xa2a2ff19f336d1c5;
+	static constexpr uint64_t EXPECTED = 0xbcd895f4109f385d;
 	uint64_t flown = 0;
 	std::thread other([&] { flown = Flights(6, 6000, false); });
 	const uint64_t wild = Wilder(9, 40, false);

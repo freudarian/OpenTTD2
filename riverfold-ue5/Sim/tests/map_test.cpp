@@ -354,35 +354,38 @@ static void TestEdge()
 		auto map = MapPlan::Make(Some(4, size, Relief::Hilly, Climate::Mild), Threads);
 		const double half = size * 500.0;
 		auto high = [&](double x, double y) { return map->Outland(x, y); };
-		bool same = true, within = true;
+		bool same = true;
 		double steep = 0, jump = 0;
 		int moves = 0, dry = 0;
 		for (int k = 0; k < 40; k++) {
 			const double along = (k - 19.5) * half / 20;
 			double before = 0;
 			for (double out = 0; out < 16000; out += 8) {
-				const Vec2 p = k % 4 == 0 ? Vec2{out, along} : k % 4 == 1 ? Vec2{-out, along} : k % 4 == 2 ? Vec2{along, out} : Vec2{along, -out}, q = map->Inland(p);
-				if (out <= half) same &= q.x == p.x && q.y == p.y && map->Outland(p.x, p.y) == map->Height(p.x, p.y);
-				within &= std::abs(q.x) <= half + 1000 && std::abs(q.y) <= half + 1000;
+				const Vec2 p = k % 4 == 0 ? Vec2{out, along} : k % 4 == 1 ? Vec2{-out, along} : k % 4 == 2 ? Vec2{along, out} : Vec2{along, -out};
+				if (out <= half) same &= map->Outland(p.x, p.y) == map->Height(p.x, p.y);
 				const double z = high(p.x, p.y), step = std::abs(z - before);
 				if (out > 0) { if (out <= half + 1000) steep = std::max(steep, step); else { jump = std::max(jump, step); if (std::max(z, before) > 0) { dry++; moves += step > 0.001; } } }
 				before = z;
 			}
 		}
-		Check(same && within, "a place in the map stays, one beyond it is like one in the map", size);
+		Check(same, "in the map nothing changes", size);
 		Check(jump < steep * 2.5, "without a cliff", jump);
 		Check(moves > dry * 8 / 10, "and without stripes", double(moves) / std::max(1, dry));
-		/* The ground must not fold, or the woods lie in swirls. And all land ends in a coast. */
-		int folds = 0, dry_far = 0;
-		for (int k = 0; k < 20000; k++) {
-			const double x = (Hash01(k, 1, 9) * 2 - 1) * (half + MapPlan::ONLY_SEA), y = (Hash01(k, 2, 9) * 2 - 1) * (half + MapPlan::ONLY_SEA);
-			const Vec2 q = map->Inland({x, y}), a = map->Inland({x + 4, y}) - q, b = map->Inland({x, y + 4}) - q;
-			const double area = std::abs(a.x * b.y - a.y * b.x) / 16;
-			folds += area < 0.2 || area > 3;
+		/* The ground has no seam and is no mirror image. And all land ends in a coast. */
+		double seam = 0;
+		int same_wood = 0, wood = 0, dry_far = 0;
+		for (int k = 0; k < 4000; k++) {
+			const double x = (Hash01(k, 1, 9) * 2 - 1) * (half + MapPlan::ONLY_SEA), y = (Hash01(k, 2, 9) * 2 - 1) * (half + MapPlan::ONLY_SEA), edge = half + MapPlan::EDGE;
+			const double along = (Hash01(k, 3, 9) * 2 - 1) * edge, out = 700 + 1200 * Hash01(k, 4, 9);
+			auto ground = [&](double a) { return map->GroundAt(a, along, high(a, along)); };
+			const Ground in = ground(edge - 0.5), beyond = ground(edge + 0.5), far_in = ground(edge - out), far_out = ground(edge + out);
+			seam = std::max({seam, std::abs(double(in.forest - beyond.forest)), std::abs(double(in.farm - beyond.farm)), std::abs(double(in.marsh - beyond.marsh))});
+			if (far_out.forest > 0.5) { wood++; same_wood += far_in.forest > 0.5; }
 			const Vec2 far = k % 4 == 0 ? Vec2{half + MapPlan::ONLY_SEA, y} : k % 4 == 1 ? Vec2{-half - MapPlan::ONLY_SEA, y} : k % 4 == 2 ? Vec2{x, half + MapPlan::ONLY_SEA} : Vec2{x, -half - MapPlan::ONLY_SEA};
 			dry_far += map->Outland(far.x, far.y) > -5;
 		}
-		Check(folds < 200, "the ground beyond the edge does not fold", folds);
+		Check(seam < 0.25, "the ground has no seam at the edge", seam);
+		Check(same_wood < wood * 8 / 10, "and beyond it is no mirror image", double(same_wood) / std::max(1, wood));
 		Check(!dry_far, "and far out there is only sea", dry_far);
 	}
 }

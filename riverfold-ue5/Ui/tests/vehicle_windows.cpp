@@ -2,6 +2,7 @@
 #include "look.h"
 #include "rvui/tools.h"
 #include "rvui/vehicles.h"
+#include "../src/garage.h"
 
 namespace rvui {
 
@@ -374,6 +375,16 @@ static void TestMore(Kind kind)
 	auto rows = [&](const Ask &a) { size_t n = 0; const Sheet s = Make(*w, a); if (const std::string bad = Wrong(s, a); !bad.empty()) Check(false, word + ": " + bad); for (const Part &p : s.parts) if (p.kind == Part::Kind::Table) n = std::max(n, size_t(p.total)); return n; };
 	Ask fleet = For(*w, Window::Fleet, kind);
 	fleet.count = 500;
+	if (kind == Kind::Road) {
+		/* The stores of all industries are full: who has cargo for one says so in the list. */
+		auto full = [&] { int n = 0; for (const Part &p : Make(*w, fleet).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) n += c.text.find(" has no room for more ") != std::string::npos && c.tone == Tone::Warning; return n; };
+		std::map<uint32_t, Industry> &works = const_cast<Economy &>(*w->Money()).industries;
+		const std::map<uint32_t, Industry> before = works;
+		for (auto &[id, x] : works) for (size_t slot = 0; slot < x.in.size(); slot++) x.in[slot] = MostIn(x.kind, int(slot));
+		const int many = full();
+		Check(many > 0, "a truck that is full for a store without room says so in the list", many);
+		works = before;
+	}
 	std::vector<const Unit *> mine;
 	std::map<uint32_t, int> lists;
 	all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) { mine.push_back(&u); lists[u.list]++; } });
@@ -447,6 +458,87 @@ static void TestMore(Kind kind)
 	{ Ask a = fleet; a.window = Window::Replace; const Sheet s = Make(*w, a); for (const Part &p : s.parts) if (p.kind == Part::Kind::Table && !p.rows.empty()) { a = *p.rows[0].act->go; break; } rows(a); Keep(Make(*w, a), "replace-" + word); }
 }
 
+/** All stores are full: who brings goods must see it, and get to the orders with one click. */
+static void TestFull()
+{
+	auto w = Busy(3);
+	const Parallel threads = Threads;
+	auto text = [](const Sheet &s) { std::string all; for (const Part &p : s.parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) all += c.text + "\n"; return all; };
+	int tried = 0;
+	for (int k = 0; k < 40 && !tried; k++) {
+		for (int i = 0; i < 400; i++) { w->Step(&threads); w->changed.clear(); }
+		for (Kind kind : {Kind::Train, Kind::Road}) for (auto &[id, c] : w->Money()->companies) Each(*w, kind, id, [&, id = id](Kind, const Unit &u) {
+			if (tried) return;
+			Ask one, many;
+			one.kind = many.kind = uint8_t(kind); one.company = one.player = many.company = many.player = id; many.count = 500;
+			one.window = Window::Vehicle; one.about = u.id; many.window = Window::Fleet;
+			const std::string before = NoRoom(*w, kind, u);
+			if (!before.empty() || Of(Make(*w, one), 15)) return;
+			std::map<uint32_t, Industry> kept = w->Money()->industries;
+			auto &works = const_cast<Economy &>(*w->Money()).industries;
+			for (auto &[n, x] : works) for (size_t s = 0; s < SlotsOf(x.kind).in.size(); s++) x.in[s] = MostIn(x.kind, int(s));
+			if (NoRoom(*w, kind, u).empty()) { works = kept; return; } // It brings no goods to a works.
+			tried++;
+			const Sheet window = Make(*w, one);
+			Check(text(window).find("has no room for more") != std::string::npos, "the window says why: " + NoRoom(*w, kind, u));
+			const Button *b = Of(window, 15);
+			Check(b && b->enabled, "and has a button");
+			if (b) {
+				const Act act = b->Do();
+				Check(act.go && act.go->window == Window::Orders && act.go->about == u.id, "to its orders");
+				if (act.go) { const std::string orders = text(Make(*w, *act.go)); Check(orders.find("has no room for more") != std::string::npos && orders.find("unload everything") != std::string::npos, "which say what can be done"); }
+			}
+			bool warned = false;
+			for (const Part &p : Make(*w, many).parts) for (const Row &r : p.rows) if (r.key == KeyOf(kind, u.id)) for (const Button &x : r.buttons) warned |= x.act.go && x.act.go->window == Window::Orders;
+			Check(warned, "also in the list of vehicles");
+			works = kept;
+			Check(!Of(Make(*w, one), 15), "with room again the warning goes away");
+		});
+	}
+	Check(tried, "a vehicle that brings goods");
+}
+
+/** A large company: everything in a list at once, one list of orders for all of it, and away with it. */
+static void TestMany()
+{
+	auto w = Busy(3);
+	const Parallel threads = Threads;
+	Ask ask = For(*w, Window::Fleet, Kind::Road);
+	ask.count = 2; // The others are on more pages.
+	std::vector<uint32_t> all;
+	Each(*w, Kind::Road, ask.company, [&](Kind, const Unit &u) { all.push_back(u.id); });
+	Check(all.size() > 4 && Of(Make(*w, ask), 32) && !Of(Make(*w, ask), 32)->enabled && !Of(Make(*w, ask), 33)->enabled, "nothing is chosen yet", double(all.size()));
+	ask = Press(*w, ask, 26, {}, "choose all");
+	Check(ask.picked.size() == all.size() && !Of(Make(*w, ask), 26)->enabled, "all of them, also on other pages", double(ask.picked.size()));
+	Check(!Of(Make(*w, ask), 32)->enabled, "none can be sold on the road");
+
+	Given given;
+	given.number = all[1];
+	Ask few = ask;
+	few.picked = {KeyOf(Kind::Road, all[1]), KeyOf(Kind::Road, all[2]), KeyOf(Kind::Road, all[3])};
+	w->Do(Tell(ask, Kind::Road, UseOrders{all[2], 0, false}), threads); // A list of its own.
+	const Unit *a = Find(*w, Kind::Road, all[1]), *b = Find(*w, Kind::Road, all[2]);
+	Check(a->list != b->list, "two lists");
+	const Act share = Of(Make(*w, few), 33)->Do(given);
+	for (const Command &c : share.commands) w->Do(c, threads);
+	Check(Find(*w, Kind::Road, all[1])->list == Find(*w, Kind::Road, all[2])->list, "one list now");
+	bool again = false;
+	for (const Command &c : Of(Make(*w, few), 33)->Do(given).commands) if (const auto *t = std::get_if<TrafficCommand>(&c.what)) if (const auto *u = std::get_if<UseOrders>(t)) again |= u->train == all[2];
+	Check(!again, "who shares them already is left alone");
+
+	Press(*w, ask, 23, {}, "to a depot");
+	size_t inside = 0;
+	for (int i = 0; i < 20000 && !inside; i++) { w->Step(&threads); w->changed.clear(); if (i % 100 == 0) Each(*w, Kind::Road, ask.company, [&](Kind k, const Unit &u) { inside += NotStanding(k, u).empty(); }); }
+	Check(inside > 0, "some have arrived", double(inside));
+	/* The company of the computer may have bought more in the meantime: those are not chosen. */
+	std::set<uint32_t> ready, gone(all.begin(), all.end());
+	for (uint32_t id : all) if (const Unit *u = Find(*w, Kind::Road, id); !u || NotStanding(Kind::Road, *u).empty()) ready.insert(id);
+	Press(*w, ask, 32, {}, "sell");
+	Each(*w, Kind::Road, ask.company, [&](Kind, const Unit &u) { gone.erase(u.id); });
+	Check(!ready.empty() && gone == ready, "they are sold, and the others are not", double(gone.size()));
+	Make(*w, ask);
+}
+
 } // namespace rvui
 
 int main(int count, char **args)
@@ -459,6 +551,8 @@ int main(int count, char **args)
 	if (part.empty() || part == "wagons") rvui::TestWagons();
 	if (part.empty() || part == "orders") for (int k = 1; k < 5; k++) rvui::TestOrders(rvui::Kind(k));
 	if (part.empty() || part == "more") for (int k = 1; k < 5; k++) rvui::TestMore(rvui::Kind(k));
+	if (part.empty() || part == "full") rvui::TestFull();
+	if (part.empty() || part == "many") rvui::TestMany();
 	if (part.empty() || part == "large") rvui::TestLarge();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

@@ -24,7 +24,7 @@ static void Shot(const std::string &save, const std::string &name, Vec2 p, doubl
 }
 static std::string Open(Window window, uint32_t about = 0, int kind = 0, int tab = 0) { char t[80]; std::snprintf(t, sizeof t, "window %d %u %d %d", int(window), about, kind, tab); return t; }
 /** The save is only written when one of its pictures is wanted. */
-static void Keep(const std::string &save, const World &w) { if (list.find(save + " ") != std::string::npos) Write(save, Packed(w)); }
+static void Keep(const std::string &save, const World &w) { dates[save] = TextOf(w.Money()->Today()); if (list.find(save + " ") != std::string::npos) Write(save, Packed(w)); }
 
 static const TownData &Largest(const World &w)
 {
@@ -43,7 +43,6 @@ static uint32_t Stop(World &w, Vec2 p)
 	const Result r = w.Do({1, BuildStation{d}}, Threads);
 	return r.ok ? r.id : 0;
 }
-static uint32_t Shed(World &w, Vec2 p) { const Result r = w.Do({1, BuildRoads{{RoadTool::Yard, Mm(p.x), Mm(p.y), Rule::Auto, true}}}, Threads); return r.ok ? r.id : 0; }
 static bool Drive(World &w, uint32_t yard, uint16_t model, std::vector<uint32_t> stops, uint32_t *id = nullptr)
 {
 	std::vector<Order> way;
@@ -76,22 +75,6 @@ static uint16_t Bus(int year, int climate = 0)
 {
 	for (size_t i = 0; i < RoadModels().size(); i++) if (const RoadModel &m = RoadModels()[i]; m.load == Cargo::People && !m.tram && OnSale(m, year, climate)) return uint16_t(i);
 	return 0;
-}
-/** Builds a whole line where the land allows it. @return Its edges, or nothing. */
-static std::vector<uint32_t> Lay(World &w, const RouteWish &wish)
-{
-	const Route route = FindRoute(w.land, *w.Net(), *w.Around(1), wish);
-	std::vector<uint32_t> made;
-	Vec2 from = wish.a;
-	for (Draft d : route.drafts) {
-		const std::set<uint32_t> before = [&] { std::set<uint32_t> s; for (const EdgePtr &e : w.Net()->edges) if (e) s.insert(e->id); return s; }();
-		d.ax = Mm(from.x); d.ay = Mm(from.y);
-		const Result r = w.Do({1, Build{d}}, Threads);
-		if (!r.ok) return {};
-		from = r.end.XY();
-		for (const EdgePtr &e : w.Net()->edges) if (e && !before.contains(e->id)) made.push_back(e->id);
-	}
-	return made;
 }
 /** What the tool for lines says when somebody clicks at a and points at b. */
 static rvui::Preview Drawn(const World &w, int tab, Vec2 a, Vec2 b)
@@ -393,6 +376,32 @@ static void Worlds(Climate climate, const std::string &word)
 	Check(airport != 0, word + ": an airport");
 	if (dock) Shot(save, "38-dock-" + word, port, TurnOf(port - water) + 35, 100, -24, "clean", "a harbour in the look of its world (" + word + "): its own hall, crane and quay, worn concrete, and people at work. It stands the right way round, with its quay at the water");
 	if (airport) Shot(save, "38-airport-" + word, field, -45, 330, -28, "clean", "an airport in the look of its world (" + word + "): its own tower and hall, and nothing on the runway");
+	uint32_t yards = 0;
+	for (int k = 0; k < 60000 && !yards; k++) {
+		const Vec2 p = place();
+		if (w.land.Water(p.x, p.y) != Terrain::NO_WATER) if (const Result built = w.Do({1, BuildHarbour{{HarbourTool::Shipyard, Mm(p.x), Mm(p.y)}}}, Threads); built.ok) yards = built.id;
+	}
+	Check(yards != 0, word + ": a shipyard");
+	for (auto &[id, y] : w.Fleet()->Harbour()->yards) if (id == yards) Shot(save, "40-shipyard-" + word, y.p, TurnOf(y.out * -1) + 35, 110, -20, "clean", "a shipyard in the look of its world (" + word + "), from the water: its own hall and roof, no gap between the roof and the front beam, and a ship inside");
+	const TownData &home = Largest(w);
+	std::vector<uint32_t> bus;
+	std::vector<Vec2> kerb;
+	Stops(w, home, 1, 100, bus, kerb);
+	Check(!bus.empty(), word + ": a bus stop");
+	/* Along the street, so that no house stands before the camera. */
+	const Hit street = bus.empty() ? Hit{} : w.Net()->Nearest(kerb[0], 40, Kind::Road);
+	if (!bus.empty()) Shot(save, "40-stop-" + word, kerb[0], TurnOf(w.Net()->GetEdge(street.edge)->path.Direction(street.s)) + 14, 24, -20, "clean", "a bus stop with the shelter of its world (" + word + "), beside the street and not in it");
+	bool head = false;
+	for (int k = 0; k < 4000 && !head; k++) {
+		const double a = k * 2.4, far = home.Radius() + k * 0.3;
+		const Vec2 p = home.Centre() + Vec2{Cos(a), Sin(a)} * far;
+		if (!w.Do({1, EconomyCommand{PlaceHead{Mm(p.x), Mm(p.y), 0}}}, Threads).ok) continue;
+		head = true;
+		/* It grows with the years of a good company. The picture wants the largest one at once. */
+		const_cast<Economy *>(w.Money())->companies.at(1).head.size = 4;
+		Shot(save, "40-head-" + word, p, -50, 120, -24, "clean", "the largest headquarters in the look of its world (" + word + "): it stands on its ground, also on a slope, and nothing of it hangs in the air");
+	}
+	Check(head, word + ": headquarters");
 	if (climate == Climate::South) {
 		/* The building with the highest foundation. */
 		BuildingPtr high;
@@ -400,6 +409,10 @@ static void Worlds(Climate climate, const std::string &word)
 		Shot(save, "37-foundation", high->p.XY() + high->Front() * -high->depth * 0.5, TurnOf(high->Front()) + 30, 42, -12, "clean", "the building with the highest foundation, from behind: long wooden boards or a wall down to the land, not stretched, and no gap at a corner");
 		const TownData &t = Largest(w);
 		Shot(save, "37-wooden-walls", t.Centre(), -55, 85, -20, "clean", "wooden houses in the south: boards of the same width everywhere, and corners that are closed");
+		const std::optional<Vec2> sand = Sand(w);
+		Check(sand.has_value(), word + ": bare desert");
+		if (sand) Shot(save, "39-desert-near", *sand, -60, 30, -16, "clean", "the ground of the desert from close by: sand with stones and dry plants, and no green grass");
+		if (sand) Shot(save, "39-desert", *sand, -60, 420, -20, "clean", "the same desert from further away: one can tell it from a dry meadow, and no straight edge or pattern lies in it");
 	}
 	if (climate == Climate::Toy) {
 		/* The first bridge of stone that fits over a river. */
@@ -498,6 +511,42 @@ static void Coast(int size)
 	Keep(save, w);
 }
 
+/** A large airport beside a town, and a beach from a low height. Nothing stands between them and the camera. */
+static void Free()
+{
+	World w = Begin(6, Climate::Mild, 1960);
+	const Vec2 reach = w.land.Reach();
+	const auto clear = [&](Vec2 p, double far) { return w.Homes()->Near(p - Vec2{far, far}, p + Vec2{far, far}).empty(); };
+	/* Along the coast, with the sea on the left. */
+	Vec2 beach, along;
+	double best = 0;
+	for (int k = 0; k < 60000; k++) {
+		const Vec2 p{(Hash01(k, 1, 7) * 2 - 1) * (reach.x - 400), (Hash01(k, 2, 7) * 2 - 1) * (reach.y - 400)};
+		const double z = w.land.Height(p.x, p.y);
+		if (z < 0.3 || z > 2.5) continue;
+		const double turn = 6.28 * Hash01(k, 3, 7);
+		const Vec2 way{Cos(turn), Sin(turn)};
+		double sand = 0;
+		for (int i = -4; i <= 8; i++) {
+			const Vec2 q = p + way * (i * 25.0), sea = q + way.Left() * 60;
+			const double h = w.land.Height(q.x, q.y);
+			if (h < 0.2 || h > 4 || w.land.Height(sea.x, sea.y) > -0.3) { sand = 0; break; }
+			sand += w.land.CoverAt(q.x, q.y, h).sand;
+		}
+		if (sand > best && clear(p - way * 60, 120)) { best = sand; beach = p; along = way; }
+	}
+	Check(best > 0, "free: a beach", best);
+	Shot("look-free", "39-beach-low", beach, TurnOf(along), 70, -9, "clean", "low over a beach, with the sea on the left: sand, foam and stones, and no wall or house before the camera");
+	StationDraft d;
+	const Vec2 town = Largest(w).Centre();
+	d.kind = StopKind::Air; d.bays = 3; d.join = JOIN_NONE; d.has_dir = true; d.ax = Mm(town.x + 900); d.ay = d.dy = Mm(town.y); d.dx = Mm(town.x + 1000);
+	const StationSpot spot = NearestStation(w.Here(), w.Stops()->Plan(), 1, d, {-reach.x, -reach.y, reach.x, reach.y}, w.Around(1).get());
+	const bool built = spot.found && w.Do({1, BuildStation{spot.draft}}, Threads).ok;
+	Check(built, "free: a large airport", spot.moved);
+	if (built) Shot("look-free", "39-airport", {spot.draft.ax / 1000.0, spot.draft.ay / 1000.0}, TurnOf({double(spot.draft.dx - spot.draft.ax), double(spot.draft.dy - spot.draft.ay)}) - 100, 330, -24, "clean", "a City airport from about 300 m, nothing before it: runway, stands, halls and tower lie level, and the land around comes up to them without a gap");
+	Keep("look-free", w);
+}
+
 int main(int count, char **args)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -512,11 +561,11 @@ int main(int count, char **args)
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},
 		{{"37-prices", "37-subsidies", "38-profit", "39-first-railway"}, Money},
 		{{"39-connects"}, Connects},
-		{{"38-dock-north", "38-airport-north"}, [] { Worlds(Climate::North, "north"); }},
-		{{"37-foundation", "37-wooden-walls", "38-dock-south", "38-airport-south"}, [] { Worlds(Climate::South, "south"); }},
-		{{"38-dock-toy", "38-airport-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
+		{{"38-dock-north", "38-airport-north", "40-shipyard-north", "40-stop-north", "40-head-north"}, [] { Worlds(Climate::North, "north"); }},
+		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south", "40-shipyard-south", "40-stop-south", "40-head-south"}, [] { Worlds(Climate::South, "south"); }},
+		{{"38-dock-toy", "38-airport-toy", "40-shipyard-toy", "40-stop-toy", "40-head-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
-		{{"37-box"}, ToyBox}};
+		{{"39-beach-low", "39-airport"}, Free}, {{"37-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }
 	Lists();
 	std::printf("%d failed\n", failures);

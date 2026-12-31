@@ -117,9 +117,10 @@ static void TestBrushes()
 				if (w.land.Kept(px, y) || w.land.Kept(px + 1, y)) continue;
 				steep = std::max(steep, double(std::abs(w.land.Sample(px + 1, y) - w.land.Sample(px, y))));
 			}
+			/* A frame counts for at most 0.1 s, see Terrain::Apply. In that time the widest brush lifts its middle by 3.4 m, a fiftieth of its radius: a soft hill, not a step. */
 			char text[128];
 			std::snprintf(text, sizeof text, "brush %d radius %.0f at %.0f, %.0f: steepest %.2f, largest step", int(b), q.r, q.x, q.y, steep);
-			Check(jump < 2.2 && steep < (b == Brush::Cliff ? 3.6 : 2.0), text, jump);
+			Check(jump < std::max(2.2, q.r * 0.02) && steep < (b == Brush::Cliff ? 3.6 : 2.0), text, jump);
 		}
 	}
 	std::printf("brush: average %.2f ms, longest %.2f ms\n", total / strokes, worst_ms);

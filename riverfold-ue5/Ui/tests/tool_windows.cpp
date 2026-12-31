@@ -1,5 +1,6 @@
 // The tools to build with: every panel, and a hand that uses all of them in a world with companies.
 #include "look.h"
+#include "rvui/ten_lines.h"
 #include "rvui/tools.h"
 #include "rvui/likes.h"
 #include "rvui/measure.h"
@@ -333,6 +334,22 @@ static void TestSteps()
 	const int first = sent;
 	sent += !move(h, a + Vec2{40, 0}, true).act.commands.empty();
 	Check(first == 1 && sent == 2, "trees are planted once at each place", sent);
+	/* A place that an airport cannot have: when the mouse rests, the nearest one that works is shown, and there it works. */
+	Ask field = With(who, Window::PlaceAirport).With(0, 2);
+	h = Take(*w, field);
+	Vec2 mouse{0, 0};
+	for (const auto &[id, t] : w->Cities()->list) if (mouse = t.Centre(); id) break;
+	auto nearest = [](const Preview &p) { for (const Row &x : p.facts) if (x.cells[0].text == "Nearest place") return x.cells[1].text; return std::string(); };
+	move(h, mouse, false); move(h, mouse, false);
+	Check(!See(*w, h).ok && nearest(See(*w, h)).empty(), "no search while the mouse moves");
+	for (int i = 0; i < 12; i++) move(h, mouse, false);
+	const Preview hint = See(*w, h);
+	Check(nearest(hint).find(" to the ") != std::string::npos && !hint.ok, "the nearest place for an airport: " + nearest(hint));
+	const Mark there = hint.marks.empty() ? Mark() : hint.marks.back();
+	Check(there.shape == Mark::Shape::Spot && there.tone == Tone::Good, "with a mark");
+	bool fits = false;
+	for (int turn = 0; turn < 24 && !there.points.empty() && !fits; turn++) { h.ask = field.With(1, turn + 1); h.rests = 0; h.at = there.points[0].XY(); fits = See(*w, h).ok; }
+	Check(fits, "it can be built there");
 	/* A guest cannot change the side of the road. */
 	Ask guest = With(who, Window::Crossing);
 	guest.host = false;
@@ -413,6 +430,14 @@ static void TestPlans()
 	auto click = [&](Hand &h, Vec2 p) { Reply r = Use(*w, h, {p, true, true, 200, 0.05}); h = r.hand; const Reply up = Use(*w, h, {p, true, false, 200, 0.05}); h = up.hand; return r.act.commands.empty() && !r.ask ? up : r; };
 	auto over = [&](Hand &h, Vec2 p) { h = Use(*w, h, {p, true, false, 200, 0.05}).hand; return See(*w, h); };
 	auto drawings = [&] { std::vector<rv::Kept> out; for (auto &[id, k] : w->Drafts()) if (k.company == who) out.push_back(k); return out; };
+	{
+		/* The lines of dev.sh draws: each is built, one after the other. */
+		auto full = Rails(3);
+		const std::vector<TenLine> lines = TenLines(full->land, *full->Net(), *full->Around(), full->Map()->Towns()[0].p);
+		size_t built = 0;
+		for (const TenLine &l : lines) built += full->Do({0, Build{l.draft}, who}, Threads).ok;
+		Check(lines.size() >= 6 && built == lines.size(), "lines beside a town and through woods can all be built", double(built));
+	}
 	const size_t had = drawings().size();
 	auto roads = [&] { size_t n = 0; for (const EdgePtr &e : w->Net()->edges) n += e != nullptr; return n; };
 	const size_t edges = roads();

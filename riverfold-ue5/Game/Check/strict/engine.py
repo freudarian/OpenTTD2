@@ -147,7 +147,7 @@ H('Decoders/VorbisAudioInfo.h','struct FSoundQualityInfo; class FVorbisAudioInfo
 H('LocalVertexFactory.h','namespace ERHIFeatureLevel { enum Type : int { SM5, SM6 }; } inline ERHIFeatureLevel::Type GMaxRHIFeatureLevel; class FLocalVertexFactory { public: FLocalVertexFactory(ERHIFeatureLevel::Type, const char*) {} };')
 
 H('UObject/SoftObjectPath.h','struct FSoftObjectPath { FSoftObjectPath() = default; explicit FSoftObjectPath(const FString&) {} };')
-H('Engine/StreamableManager.h','struct FStreamableHandle { }; struct FStreamableDelegate { }; struct FStreamableManager { TSharedPtr<FStreamableHandle> RequestAsyncLoad(TArray<FSoftObjectPath>, FStreamableDelegate) { return {}; } };','UObject/SoftObjectPath.h')
+H('Engine/StreamableManager.h','struct FStreamableHandle { bool HasLoadCompleted() const { return true; } UObject* GetLoadedAsset() const { return nullptr; } }; struct FStreamableDelegate { }; struct FStreamableManager { TSharedPtr<FStreamableHandle> RequestAsyncLoad(TArray<FSoftObjectPath>, FStreamableDelegate) { return {}; } TSharedPtr<FStreamableHandle> RequestAsyncLoad(const FSoftObjectPath&, FStreamableDelegate) { return {}; } };','UObject/SoftObjectPath.h')
 H('Engine/GameInstance.h','class UGameInstance : public UObject { public: virtual void Init() {} virtual void Shutdown() {} virtual void OnStart() {} UWorld* GetWorld() const { return nullptr; } };')
 H('Misc/SecureHash.h','struct FMD5Hash { static FMD5Hash HashFile(const TCHAR*) { return {}; } }; inline FString LexToString(const FMD5Hash&) { return {}; }')
 

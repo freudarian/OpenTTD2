@@ -10,9 +10,13 @@ namespace rvui {
 
 using namespace rv;
 
-enum Columns : int32_t { NAME = 1, WAITS, CAME, RATING };
+enum Columns : int32_t { NAME = 1, WAITS, CAME, RATING, YEAR };
+
+static const char *const EARNED = "Half of what each ride from here or to here was paid. The other half belongs to the station at the other end";
 
 static Tone Judge(int32_t thousandths) { return thousandths >= 600 ? Tone::Good : thousandths >= 350 ? Tone::Normal : Tone::Bad; }
+/** What a station of one's own costs in a year. No vehicle shows it. */
+static int64_t CostOf(const World &w, const Station &t) { return w.Money()->Cost(w.Stops()->Parts(t.company, t.id) * tune::STATION_MONTH * 12, Setting::RunningCosts); }
 /** What a company has there: the station itself, or its part of one for everybody or of a friend. Null: nothing yet. */
 static const Station *Own(const Stations &all, const Station &place, uint8_t company)
 {
@@ -61,11 +65,11 @@ Sheet MakeStations(const World &w, const Ask &ask)
 
 	Part list;
 	list.kind = Part::Kind::Table; list.empty = ask.Filter(0) == 0 && ask.find.empty() && !ask.Filter(1) ? "You have no stations yet." : "No station fits this choice.";
-	const int32_t sort = ask.sort < NAME || ask.sort > RATING ? int32_t(NAME) : ask.sort;
+	const int32_t sort = ask.sort < NAME || ask.sort > YEAR ? int32_t(NAME) : ask.sort;
 	const bool down = ask.sort == sort && ask.down;
 	Ask shown = ask;
 	shown.sort = sort; shown.down = down;
-	list.columns = {Title(shown, NAME, "Name", "Upper Longbridge North", false, true), Title(shown, WAITS, "Waiting", "10,000", true, false, "What waits for a vehicle"), Title(shown, CAME, "In a month", "10,000", true, false, "What usually comes to the station in a month"), Title(shown, RATING, "Rating", "Rating v", true, false, "How good your service is, on average")};
+	list.columns = {Title(shown, NAME, "Name", "Upper Longbridge North", false, true), Title(shown, WAITS, "Waiting", "10,000", true, false, "What waits for a vehicle"), Title(shown, CAME, "In a month", "10,000", true, false, "What usually comes to the station in a month"), Title(shown, RATING, "Rating", "Rating v", true, false, "How good your service is, on average"), Title(shown, YEAR, "Last year", "$ 1,000,000", true, false, EARNED)};
 	struct Numbers { int32_t waits = 0, came = 0, rating = -1; };
 	auto count = [&](const Station *own) {
 		Numbers n;
@@ -88,19 +92,21 @@ Sheet MakeStations(const World &w, const Ask &ask)
 		const Numbers n = count(own);
 		if (which == 3 && (n.rating < 0 || n.rating >= 350)) continue;
 		if (which == 4 && n.rating >= 0) continue;
-		items.push_back({id, sort == WAITS ? double(n.waits) : sort == CAME ? n.came : sort == RATING ? n.rating : 0, sort == NAME ? Lower(t.name) : ""});
+		items.push_back({id, sort == WAITS ? double(n.waits) : sort == CAME ? n.came : sort == RATING ? n.rating : sort == YEAR && own ? double(own->earned_before) : 0, sort == NAME ? Lower(t.name) : ""});
 	}
 	Choose(items, ask, down, list);
 	s.from = list.from;
 	for (const Item &it : items) {
 		const Station &t = rv::ItemOf(all.all, uint32_t(it.key));
-		const Numbers n = count(Own(all, t, ask.company));
+		const Station *own = Own(all, t, ask.company);
+		const Numbers n = count(own);
 		Row r;
 		r.key = t.id;
 		Cell name = Say(t.name);
 		if (auto c = e.companies.find(t.company); c != e.companies.end() && t.company != ask.company) { name.tone = Tone::Company; name.company = t.company; name.colour = c->second.colours[0]; name.tip = c->second.name; }
 		if (!t.company) name.tip = "For everybody";
-		r.cells = {name, Number(n.waits, Measure::Count), Number(n.came, Measure::Count), n.rating < 0 ? Say("none", Tone::Dim) : Rate(n.rating)};
+		r.cells = {name, Number(n.waits, Measure::Count), Number(n.came, Measure::Count), n.rating < 0 ? Say("none", Tone::Dim) : Rate(n.rating), own ? Number(double(own->earned_before), Measure::Money) : Say("")};
+		if (t.company == ask.company && own->earned_before < CostOf(w, t) && own->earned < CostOf(w, t)) { r.cells[4].tone = Tone::Warning; r.cells[4].tip = "This does not pay for the station itself"; }
 		r.act = Go(OpenAt(ask, Window::Station, t.id));
 		r.buttons.push_back(Press(1, "Place", "", "Show " + t.name, Show({t.x / 1000.0, t.y / 1000.0}, 400)));
 		list.rows.push_back(std::move(r));
@@ -148,8 +154,12 @@ Sheet MakeStation(const World &w, const Ask &ask)
 		if (!all.MayStop(t.id, ask.company)) facts.rows.push_back(Fact("Your vehicles", Say("may not stop here", Tone::Dim)));
 	}
 	if (w.Cities()) if (auto town = w.Cities()->list.find(t.town); town != w.Cities()->list.end()) facts.rows.push_back(Fact("Town", Say(town->second.name)));
-	/* As much as the interest after some years, and no vehicle shows it. */
-	if (mine) facts.rows.push_back(Fact("Costs in a year", Number(double(e.Cost(all.Parts(ask.company, t.id) * tune::STATION_MONTH * 12, Setting::RunningCosts)), Measure::Money)));
+	if (own) {
+		facts.rows.push_back(Fact("Earned this year", Number(double(own->earned), Measure::Money)));
+		facts.rows.push_back(Fact("Earned last year", Number(double(own->earned_before), Measure::Money)));
+		for (size_t i = facts.rows.size() - 2; i < facts.rows.size(); i++) facts.rows[i].cells[1].tip = EARNED;
+	}
+	if (mine) facts.rows.push_back(Fact("Costs in a year", Number(double(CostOf(w, t)), Measure::Money)));
 	if (t.homes) { facts.rows.push_back(Fact("People who live close to it", Number(t.homes, Measure::Count))); }
 	std::string works;
 	for (uint32_t id : t.industries) if (auto i = e.industries.find(id); i != e.industries.end() && (!t.only || t.only == id)) works += (works.empty() ? "" : ", ") + i->second.name;

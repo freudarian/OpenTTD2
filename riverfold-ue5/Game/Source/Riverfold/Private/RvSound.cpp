@@ -1,7 +1,9 @@
 // What the player hears: the rules say which sounds go on around the camera, and this plays them.
 #include "RvWorld.h"
 #include "RvOwn.h"
+#include "RvEvening.h"
 #include "Components/AudioComponent.h"
+#include "Engine/StreamableManager.h"
 #include "Sound/SoundWave.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Async/Async.h"
@@ -318,13 +320,18 @@ void ARvWorld::PlayMusic(float Real)
 	}
 	const Song& Is = Songs()[Now.song];
 	/* A new world has a new player: it goes on where the song was. */
-	if (Now.begins || (!bSilent && !Now.paused && !MusicPlayer->IsPlaying() && Now.at < Is.seconds - 1))
+	if (Now.begins || SongRead || (!bSilent && !Now.paused && !MusicPlayer->IsPlaying() && Now.at < Is.seconds - 1))
 	{
 		const FString File = FString(UTF8_TO_TCHAR(Is.file)).ToLower().Replace(TEXT("-"), TEXT("_"));
 		const FRvSlow Slow(TEXT("beginning of a song"));
-		USoundWave* Wave = LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("/Game/Generated/Sound/M_%s.M_%s"), *File, *File), nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (Now.begins) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s begins, %s"), Seconds, *File, Wave ? TEXT("file found") : TEXT("FILE MISSING"));
-		if (!Wave) return;
+		static bool bBegins = false; // Until the file is there, a few pictures later.
+		bBegins |= Now.begins;
+		if (Now.begins || !SongRead) SongRead = Evening->Reader->RequestAsyncLoad(FSoftObjectPath(FString::Printf(TEXT("/Game/Generated/Sound/M_%s.M_%s"), *File, *File)), FStreamableDelegate());
+		if (SongRead && !SongRead->HasLoadCompleted()) return;
+		USoundWave* Wave = SongRead ? Cast<USoundWave>(SongRead->GetLoadedAsset()) : nullptr;
+		SongRead.Reset();
+		if (bBegins) UE_LOG(LogTemp, Display, TEXT("Riverfold music: %.0f s, %s begins, %s"), Seconds, *File, Wave ? TEXT("file found") : TEXT("FILE MISSING"));
+		if (!Wave) { bBegins = false; return; }
 		Wave->bLooping = false;
 		Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
 		MusicPlayer->SetSound(Wave);
@@ -332,7 +339,8 @@ void ARvWorld::PlayMusic(float Real)
 		MusicPlayer->SetPaused(false);
 		MusicPlayer->Play(float(Now.at));
 		/* Only the name of the song and who made it. The address of the maker stands in the credits. */
-		if (Now.begins) GRvSong = FString::Printf(TEXT("%s  -  %s"), UTF8_TO_TCHAR(Is.Name().c_str()), UTF8_TO_TCHAR(Is.Artist().c_str()));
+		if (bBegins) GRvSong = FString::Printf(TEXT("%s  -  %s"), UTF8_TO_TCHAR(Is.Name().c_str()), UTF8_TO_TCHAR(Is.Artist().c_str()));
+		bBegins = false;
 	}
 	if (MusicPlayer->bIsPaused != Now.paused) MusicPlayer->SetPaused(Now.paused);
 	MusicPlayer->SetVolumeMultiplier(FMath::Max(0.001f, float(Now.loud) * (bQuiet ? 0.002f : 1.f)));

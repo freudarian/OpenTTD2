@@ -33,7 +33,7 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 |---|---|---|
 | `Tools` 300 to `Demolish` 316 | | Tools to build with: [tools.md](tools.md). |
 | `Music` 317 | `taste` | The small music player: [atmosphere.md](atmosphere.md), "The player". |
-| `Fleet` 1 | `kind`, `filter`: state, cargo, group, station | Vehicles of one kind or all. Sort, search, filter, choose. Start, stop, service, to a depot, into a group. Slow in a large game. |
+| `Fleet` 1 | `kind`, `filter`: state, cargo, group, station | Vehicles of one kind or all. Sort, search, filter, choose. Start, stop, service, to a depot, into a group, sell, one list of orders for all chosen. State 7: waits for more than a minute. Slow in a large game. |
 | `Vehicle` 2 | `kind`, `about` | What it does and why, all commands, name, refit, copy, sell, own service interval, a platform for its line, solve a jam, load, facts. |
 | `Shed` 3 | `kind`, `about` | A depot, shipyard or hangar. For trains a `Strip`: click on wagons, also of several trains, and then on a gap, or on "New train", "Turn round", "Refit" or "Sell". `about` 0: the list of all of them. |
 | `Shop` 4 | `kind`, `about` the depot, `other` a train | What can be bought here, with facts, and why something can't. A train is put together from pieces and bought at once. |
@@ -56,9 +56,9 @@ Write `rvui::` before the names, and no `using namespace rvui`: the rules have o
 | `News` | `tab`, `filter` | The list of the past, and which news opens the newspaper. After each click give `WishOf(ask, group)` to `NewsDesk::choice`, and keep the filter between games. |
 | `Waypoint` | `kind`, `about`: its number, 0 for the list | Waypoints, buoys and points for aircraft: name, take away, and who goes by. |
 | `Chain` | `about`: cargo + 1 | One cargo: who makes it of what, who takes it and makes what of it. A click on cargo in `Industry` opens it. |
-| `Stations` | `filter`: which, cargo, kind of stop | Own stations, others, a poor rating. Who may stop at one's own ones. |
+| `Stations` | `filter`: which, cargo, kind of stop | Own stations, others, a poor rating, what each earned last year. Who may stop at one's own ones. |
 | `Station` | `about`, `tab`: cargo + 1 | What waits and where to, the rating with its reasons and history, lines with their times. Rename, move the name, another look, serve one industry, close an airport. `filter` 0: goals or origins. |
-| `Play`, `Players`, `Chat`, `HouseRules` | | Only from `rvui::Together::Make`: see together.md. |
+| `Play`, `Players`, `Chat`, `HouseRules` | | Only from `rvui::Together::Make`: see together.md. `Players` also shows who did what in the own company. |
 | `Company` | `about`, `tab` | `about` 0: the own company, with name, manager, headquarters, loan and colours of every kind of vehicle. Another one: share tracks and stations, give money, buy it. Tabs: `CompanyTab`. |
 | `FaceMaker` | `filter` | Ten parts of the face with arrows, by chance, keep. Nothing is sent before Keep. |
 | `Books` | `about`, `other`, `filter` 0 | Income and costs of three years. A click on a row shows what it came from: each vehicle, station, town. |

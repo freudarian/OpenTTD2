@@ -195,7 +195,6 @@ public:
 	static constexpr double ONLY_SEA = 14000;     ///< From here on, so far beyond the map, Outland is only sea. The picture must go on at least that far.
 	/** For the picture only: the height beyond the edge too, where the map has no land. In the map the same as Height. */
 	double Outland(double x, double y) const;
-	Vec2 Inland(Vec2 p) const;                ///< And a place in the map whose ground can lie there: for GroundAt. A place in the map stays the same.
 	const std::vector<River> &Rivers() const { return this->rivers; }
 	const std::vector<Lake> &Lakes() const { return this->lakes; }
 	const std::vector<TownPlace> &Towns() const { return this->towns; }
@@ -236,6 +235,8 @@ private:
 	std::vector<float> shore;        ///< Metres to the sea or a lake, at most 200.
 	std::vector<float> wet;          ///< From 0 (dry) to 1.
 	std::vector<float> dry;          ///< Larger than 0 in a desert, only in the south.
+	double dry_scale = 1, dry_limit = 0; ///< How `dry` was made, to go on beyond the edge.
+	uint32_t ground_seed = 0;        ///< The same for `wet` and `dry`.
 	std::vector<int32_t> lake_of;    ///< Number of the lake, or -1.
 	std::vector<Lake> lakes;
 	std::vector<River> rivers;

@@ -166,6 +166,40 @@ static void TestKinds()
 	Check(Undone(w) == before, "undo brings back the land again");
 }
 
+/** A track across a road, and the stops of that road. */
+static void TestRails()
+{
+	World w(Rich(4), Threads);
+	std::string why;
+	Vec2 p;
+	Check(Empty(w, 900, p), "there is an empty place");
+	const double level = w.land.Height(p.x + 300, p.y);
+	for (double x = 0; x <= 600; x += 40) for (double y = -160; y <= 160; y += 40) w.Do({1, Sculpt{Brush::Flatten, Mm(p.x + x), Mm(p.y + y), 60000, 3000, 1000000, Mm(level)}}, Threads);
+	Check(w.Do({1, Build{Road(RoadKind::Country, p, p + Vec2{600, 0})}}, Threads).ok, "a road on level ground");
+	const uint32_t road = w.Net()->Nearest(p + Vec2{300, 0}, 5, Kind::Road).edge;
+	auto track = [&](double x) { return w.Do(Line(Kind::Track, p + Vec2{x, -160}, p + Vec2{x, 160}), Threads); };
+	auto stop = [&](double x) { StationDraft d; d.kind = StopKind::Bus; d.ax = Mm(p.x + x); d.ay = Mm(p.y); d.join = JOIN_NONE; return w.Do({1, BuildStation{d}}, Threads); };
+	Result r = stop(300);
+	Check(r.ok, "a stop " + r.message);
+	for (double x : {300.0, 275.0, 325.0}) if (r = track(x); r.ok || r.message.find("stop") == std::string::npos) Check(false, "no track so close to it: " + r.message, x);
+	r = track(335);
+	Check(r.ok && w.Net()->GetEdge(road)->crossings.size() == 1, "further away it crosses the road " + r.message);
+	Check(!stop(360).ok && !stop(312).ok, "and no other stop comes close to the rails");
+	r = w.Do({1, BuildRoads{{RoadTool::Yard, Mm(p.x + 500), Mm(p.y + 8), Rule::Auto}}}, Threads);
+	Check(r.ok && !track(510).ok && track(535).ok && w.Do({1, Undo{}}, Threads).ok && w.Do({1, Undo{}}, Threads).ok, "the gate of a depot keeps its room too " + r.message);
+	StationDraft bays;
+	bays.kind = StopKind::Truck; bays.bays = 3; bays.join = JOIN_NONE; bays.ax = Mm(p.x + 160); bays.ay = Mm(p.y + 12);
+	r = w.Do({1, BuildStation{bays}}, Threads);
+	double from = 1e9, to = 0;
+	for (auto &[id, b] : w.Stops()->Plan()->berths) if (b.edge == road && b.yard) { from = std::min(from, b.from); to = std::max(to, b.to); }
+	Check(r.ok && to > from && !track(from - 15).ok && !track(to + 15).ok, "a yard with bays keeps its room as well " + r.message, to - from);
+	Check(track(to + 25).ok && w.Do({1, Undo{}}, Threads).ok, "and further away a track crosses");
+	w.Do({1, Undo{}}, Threads);
+	/* What undo brings back must fit as well. */
+	Check(w.Do({1, Undo{}}, Threads).ok && w.Net()->GetEdge(road)->crossings.empty() && stop(350).ok, "without the track there is room for one");
+	Check(!track(335).ok && Healthy(w, why), "and then the track finds no place " + why);
+}
+
 static void TestHighway()
 {
 	World w(Rich(4), Threads);
@@ -348,7 +382,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x495358a6d4c0feb5;
+	constexpr uint64_t EXPECTED = 0x0fc9b3b92d64e47a;
 	uint64_t digest[2];
 	const NewGame game = Rich(3);
 	auto play = [&](int k) {
@@ -518,7 +552,7 @@ static void TestPlots()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"highway", TestHighway}, {"change", TestChange}, {"layers", TestLayers}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"crossings", TestCrossings}, {"kinds", TestKinds}, {"rails", TestRails}, {"highway", TestHighway}, {"change", TestChange}, {"layers", TestLayers}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(6); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

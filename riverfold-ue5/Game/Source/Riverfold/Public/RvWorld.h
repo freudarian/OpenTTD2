@@ -85,7 +85,6 @@ struct FRvCell
 	TArray<UInstancedStaticMeshComponent*> Parts; ///< KeptPlants holds them.
 	int32 Next = MAX_int32;
 	bool bShadeless = false;         ///< Far away: its trees throw no shadow, see ShadeTrees.
-	bool bLight = false;             ///< Far away: its trees have fewer and larger leaves.
 	bool bStale = false;             ///< The player chose other trees: ShadeTrees looks at all of them.
 	bool bChosen = false;            ///< The change under way comes from that choice.
 	double Differs = 0;              ///< Since when it wants other shadows or leaves than it has. 0: it does not.
@@ -326,8 +325,6 @@ public:
 	void ShadeFlat(bool bShade);
 	TArray<bool> LowPlants;          ///< For each of the PlantMeshes: a bush.
 	void ShadeTrees();
-	/** Trees whose leaves have one triangle for both sides, instead of two back to back. Off, see -RvTry=single in RvCosts.cpp. */
-	void ThinTrees(bool bThin, bool bLit = false);
 	/** So far, in radians, may the light turn at once: what it moves stays smaller than a pixel. -RvSunStep=DEGREES: always this much, 0: in every frame. */
 	double SunStepFor(const FVector& Way) const;
 	FVector ToSun() const;                   ///< As the light stands in the picture.
@@ -501,6 +498,7 @@ protected:
 	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: eight places for each.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
+	TSharedPtr<struct FStreamableHandle> SongRead; ///< The file of the song that begins. Reading it at once held up the picture for 73 ms.
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
 	int32 NatureKind = 0, NatureWhich = 0;   ///< How many of those recordings are read.
 	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddLife shows them.
@@ -604,15 +602,11 @@ private:
 	UPROPERTY() TObjectPtr<URvPatchComponent> WashPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PlantMeshes;
-	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> ThinMeshes; ///< The same with single leaves: only loaded when asked for.
-	UPROPERTY() TObjectPtr<UMaterialInterface> LitLeaves;
-	bool bThinTrees = false, bLitTrees = false;
-	void LightTree(UInstancedStaticMeshComponent* Part, int32 Kind);
 	UPROPERTY() TMap<int32, TObjectPtr<UStaticMesh>> BareMeshes; ///< For each piece that loses its leaves, SM_..._Winter.
-	UPROPERTY() TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UStaticMesh>> SimpleMeshes; ///< For a model with leaves its simpler one, see FRvRichness::Trees: only loaded when asked for.
+	UPROPERTY() TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UStaticMesh>> SimpleMeshes; ///< For a model with leaves its simpler one, see FRvRichness::bCalm: only loaded when asked for.
 	UStaticMesh* Simpler(UStaticMesh* Full);
 	void EndTrees(UInstancedStaticMeshComponent* Part, int32 Kind) const;
-	UStaticMesh* PlantMesh(int32 Kind, bool bLight = false);
+	UStaticMesh* PlantMesh(int32 Kind) { return Showing.bCalm ? Simpler(PlantMeshes[Kind]) : PlantMeshes[Kind].Get(); }
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
 	TSet<const UStaticMesh*> BareSkins;      ///< The same for those on which no snow stays (art::KeepsBare).
 	TSet<const UStaticMesh*> FlatMeshes;     ///< Some of the PieceMeshes, which keep them.

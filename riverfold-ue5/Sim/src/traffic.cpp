@@ -487,6 +487,13 @@ const Mover *Traffic::InWay(const RoadVehicle &v) const
 	return found;
 }
 
+/** Whether it waits for a closed level crossing or an open bridge. That can take long, but it ends. */
+bool Traffic::AtGate(const Mover &m) const
+{
+	for (const Strip &s : m.way) if (s.type == Strip::Type::Lane) for (size_t i = 0; i < this->lanes->Of(s.lane.edge)->gates.size(); i++) if (this->GateClosed(s.lane.edge, i)) return true;
+	return false;
+}
+
 bool Traffic::Jammed(const Mover &m) const
 {
 	const Mover *now = &m;
@@ -514,7 +521,7 @@ bool Traffic::Jammed(const Mover &m) const
 			if (next) break;
 		}
 		if (!next && now->blocker) next = const_cast<Traffic *>(this)->Get(now->blocker, true);
-		if (!next) return false;
+		if (!next) return step == 0 && m.way.back().type == Strip::Type::Lane && !this->AtGate(m); // Nobody is in its way, and still it stands.
 		if (next == &m) return true;
 		now = next;
 	}

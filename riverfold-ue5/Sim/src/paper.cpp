@@ -118,7 +118,6 @@ std::string OneFor(NewsKind kind, int count)
 		case NewsKind::VehicleNew: return n + " new vehicles can be bought.";
 		case NewsKind::TrainOld: return n + " vehicles are getting old.";
 		case NewsKind::TrainLost: return n + " vehicles find no way to their goal.";
-		case NewsKind::TrainLoss: return n + " vehicles lost money last year.";
 		case NewsKind::TrainWaits: return n + " vehicles wait in a depot.";
 		case NewsKind::TrainOrders: return n + " vehicles have orders that need a look.";
 		case NewsKind::TrainJam: return n + " jams held up vehicles.";

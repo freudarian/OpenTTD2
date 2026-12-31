@@ -391,7 +391,10 @@ static void TestLate()
 	Check(many > 0 && stay, "and what is not old stays", double(now.size()));
 }
 
-namespace rv { struct TestVehicles { static std::vector<RivalIdea> Ideas(World &w, Rival &r) { std::vector<RivalIdea> all; w.FindIdea(r, &all); return all; } }; }
+namespace rv { struct TestVehicles {
+	static std::vector<RivalIdea> Ideas(World &w, Rival &r) { std::vector<RivalIdea> all; w.FindIdea(r, &all); return all; }
+	static void Invest(World &w, Rival &r) { w.Invest(r); }
+}; }
 /** Shops that have more than they can sell pay less, so a rival expects less from them. */
 static void TestShops()
 {
@@ -405,6 +408,54 @@ static void TestShops()
 	for (auto &[id, t] : const_cast<Towns &>(*w.Cities()).list) for (int c = 0; c < CargosEnd(); c++) if (ShopSells(Cargo(c))) t.shops[Cargo(c)] = 100000;
 	const auto [full, still] = hopes();
 	Check(empty > 0 && full > 0 && full < empty * 0.8 && still == same, "a rival expects less from full shops, and the same from everything else", full / empty);
+}
+
+/** What a rich company doesn't need goes to towns and works, as far as the difficulty allows. */
+static void TestRich()
+{
+	World w = NewWorld(7, 8, 1, 2, 2);
+	for (int k = 0; k < 24 && (w.Others().all.empty() || w.Others().all.begin()->second.lines.empty()); k++) Run(w, World::MONTH);
+	Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
+	Check(!r.lines.empty(), "a first line");
+	if (r.lines.empty()) return;
+	Company &me = const_cast<Economy &>(*w.Money()).companies.at(r.company);
+	const_cast<Towns &>(*w.Cities()).list.at(r.lines[0].to.id).opinion[r.company] = 500; // After years of good service.
+	me.loan = 0;
+	constexpr int64_t MILLION = 100000000;
+	/* Forty months, each with the same money, and nobody has paid for the town yet. */
+	auto spends = [&](int64_t cash, uint8_t skill) {
+		int64_t all = 0;
+		r.skill = skill;
+		for (int k = 0; k < 40; k++) {
+			for (auto &[id, t] : const_cast<Towns &>(*w.Cities()).list) t.new_buildings_until = 0;
+			me.cash = cash;
+			TestVehicles::Invest(w, r);
+			all += cash - me.cash;
+		}
+		return all;
+	};
+	const Random before = r.random;
+	Check(spends(39 * MILLION, 2) == 0 && r.random.state == before.state, "who has less than 40 million keeps it");
+	const int64_t careless = spends(60 * MILLION, 0), sharp = spends(60 * MILLION, 2);
+	Check(careless > 0 && sharp > careless * 3, "a sharp rival gives much more than a careless one", double(sharp) / double(std::max<int64_t>(careless, 1)));
+	const TownData &t = w.Cities()->list.at(r.lines[0].to.id);
+	Check(std::count(t.statues.begin(), t.statues.end(), r.company) == 1, "one statue in a town that it serves");
+}
+/** An airline with money flies to a third town from an airport that it has. */
+static void TestShares()
+{
+	World w = NewWorld(5, 16, 1, 6, 2);
+	auto flights = [&] { int n = 0; if (!w.Others().all.empty()) for (const RivalLine &l : w.Others().all.begin()->second.lines) n += l.kind == RivalLine::Kind::Air; return n; };
+	for (int k = 0; k < 36 && !flights(); k++) Run(w, World::MONTH);
+	Check(flights() > 0, "a first airline");
+	if (!flights()) return;
+	Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
+	Company &me = const_cast<Economy &>(*w.Money()).companies.at(r.company);
+	me.loan = 0; me.cash = 100000000000;
+	std::map<uint32_t, int> uses;
+	int most = 0;
+	for (int k = 0; k < 12 && most < 2; k++) { Run(w, World::MONTH); uses.clear(); for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Air) for (uint32_t s : l.stops) most = std::max(most, ++uses[s]); }
+	Check(most >= 2, "two lines share an airport", most);
 }
 
 /** Several companies for many years, each year a copy that goes on in the same way. */
@@ -423,6 +474,11 @@ static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 		Check(same && w.Stops()->Healthy(), "a copy in year " + std::to_string(year) + " " + why);
 	}
 	if (!check) return w.Digest();
+	std::map<std::pair<int, int32_t>, int> losses;
+	for (const News &n : w.Money()->news) if (n.kind == NewsKind::TrainLoss) losses[{n.company, n.day}]++;
+	int most = 0;
+	for (auto &[key, n] : losses) most = std::max(most, n);
+	Check(!losses.empty() && most <= 4, "one message about losses in a year for each kind of vehicle", most);
 	Show(w);
 	std::printf("  slowest step %.1f ms, mean %.2f ms\n", all.most, all.sum / all.count);
 	size_t lines = 0;
@@ -442,6 +498,19 @@ static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 		for (auto &[id, c] : w.Money()->companies) std::fprintf(f, "c %d %s\n", id, c.name.c_str());
 		std::fclose(f);
 	}
+	/* The two largest become one company. */
+	auto many = [&](uint8_t id) { int n = 0; for (auto &[k, v] : w.Roads()->vehicles) n += v.company == id; return n; };
+	std::vector<uint8_t> by;
+	for (auto &[id, c] : w.Money()->companies) by.push_back(id);
+	std::sort(by.begin(), by.end(), [&](uint8_t a, uint8_t b) { return std::pair(-many(a), a) < std::pair(-many(b), b); });
+	auto &firms = const_cast<Economy &>(*w.Money()).companies;
+	firms.at(by[0]).cash = 100000000000; firms.at(by[1]).for_sale = true;
+	const int together = many(by[0]) + many(by[1]);
+	const bool two = many(by[1]) > 0;
+	const Result bought = w.Do({1, EconomyCommand{BuyCompany{by[1]}}, by[0]}, Threads);
+	std::set<std::string> names;
+	for (auto &[k, v] : w.Roads()->vehicles) if (v.company == by[0]) names.insert(v.name);
+	Check(bought.ok && two && int(names.size()) == together, "after buying a company no two vehicles have one name: " + std::to_string(together) + (bought.ok ? "" : ", not bought: " + bought.message), double(names.size()));
 	return 0;
 }
 /** Somebody can join at any moment: what isn't saved must follow from what is. */
@@ -461,7 +530,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xe8125514e633341d;
+	static constexpr uint64_t EXPECTED = 0x6ee0c456096ae999;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -469,7 +538,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"rich", TestRich}, {"shares", TestShares}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

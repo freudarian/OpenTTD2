@@ -120,8 +120,7 @@ int32 LevelOf(int32 Piece);
 /** How rich the picture is, for slower computers: the player chooses it with "Small things" and "Shadows". Docs/near.md, "Lighter shapes for slower computers". */
 struct FRvRichness
 {
-	int32 Trees = 0;           ///< The simpler trees are: 1 SM_..._Light, 2 SM_..._Calm. 0: there are none, but see TreeLight.
-	double TreeLight = 0;      ///< Metres. Trees farther than this are the simpler ones. 0: never, -1: all.
+	bool bCalm = false;        ///< All trees are the simpler ones, SM_..._Calm. Never by distance: see ShadeTrees.
 	double TreeShade = 0;      ///< Metres. Trees farther than this throw no shadow. 0: all do.
 	double BushShade = 0;      ///< The same for bushes. -1: none does.
 	double Plants = 1e6;       ///< Metres up to which there are trees, when rv.PlantDistance is not less.
@@ -130,14 +129,13 @@ struct FRvRichness
 	bool bFar = false;         ///< Buildings farther than 1.3 km (times Detail) are one simple shape for each square, instead of hundreds of parts: art::JoinFar. At no level: in a full world these shapes are 6 GB, 3 MB for each square of a town, and they won no time (Docs/quality.md).
 	bool operator==(const FRvRichness&) const = default;
 
-	bool IsSimple(int32 Level) const { return Trees > 0 && (TreeLight < 0 || Level < 3); } ///< The trees of gardens and streets, in a square of this level.
 	/** Both from 0 Low to 3 Ultra, and 4 for the most. */
 	static FRvRichness Of(int32 Things, int32 Shadows)
 	{
 		static constexpr double Reach[] = {0.5, 0.7, 0.85, 1, 1.5};
 		FRvRichness R;
 		R.Detail = Reach[FMath::Clamp(Things, 0, 4)];
-		if (Things <= 0) { R.Trees = 2; R.TreeLight = -1; R.Plants = 2400; R.bWind = false; }
+		if (Things <= 0) { R.bCalm = true; R.Plants = 2400; R.bWind = false; }
 		else if (Things == 1) R.Plants = 3000; // The trees of High: simpler ones from 600 m and no shadows from 1,000 m saved nothing on the card, and cost 1.5 ms in a flight, because the squares change (version 38).
 		if (Shadows <= 0) { R.TreeShade = 500; R.BushShade = -1; }
 		return R;

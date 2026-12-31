@@ -38,7 +38,7 @@ What to look for: snow above about 200 and equally much red, green and blue, wit
 
 ## Light through leaves
 
-Sun that shines through leaves (`M_ArtLeafLit`) was only ever a test, because trees are already the most expensive part. It is gone since version 40.
+A material that lets the sun shine through leaves was tried and taken out for version 40: trees are already the most expensive part.
 
 ## Lawns, farm yards and roofs (version 35)
 

@@ -235,8 +235,8 @@ static void Blur(const std::vector<float> &in, std::vector<float> &out, int w, i
 
 void Terrain::Apply(Brush brush, double x, double y, double radius, double strength, double seconds, double flat_level, const Parallel &parallel, std::vector<LandChange> &log, const Ramp &ramp, uint32_t when)
 {
-	/* A long frame must not make a jump. */
-	seconds = std::clamp(seconds, 0.0, 0.05);
+	/* A long frame must not make a jump. But nothing may be lost of what comes ten times a second: from a guest, from the window of the land and during a long step. */
+	seconds = std::clamp(seconds, 0.0, 0.1);
 	int r = int(std::ceil(radius)), cx = int(std::lround(x)), cy = int(std::lround(y));
 	int hx = int(this->half.x), hy = int(this->half.y);
 	LandRect rect{std::max(cx - r, -hx + 1), std::max(cy - r, -hy + 1), std::min(cx + r, hx - 2), std::min(cy + r, hy - 2)};

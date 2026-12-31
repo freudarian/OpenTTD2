@@ -39,6 +39,7 @@ const rv::Dispatch &AllOf(const rv::World &w, Kind kind);
 const Unit *Find(const rv::World &w, Kind kind, uint32_t id); ///< Null: gone.
 void Each(const rv::World &w, Kind kind, uint8_t company, const rv::SafeFunction<void(Kind, const Unit &)> &visit); ///< Kind::All: every kind.
 std::string StatusOf(const Eyes &eyes, Kind kind, const Unit &u);
+std::string NoRoom(const rv::World &w, Kind kind, const Unit &u, uint32_t *where = nullptr); ///< Why it carries something round and round: no industry on its line has room for that. Empty: it has. Where: the station.
 int32_t BuiltOf(Kind kind, const Unit &u); ///< Day of its oldest engine.
 int32_t LifeOf(Kind kind, const Unit &u);  ///< Years.
 int64_t ValueOf(const rv::World &w, Kind kind, const Unit &u);

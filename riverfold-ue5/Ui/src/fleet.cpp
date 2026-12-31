@@ -18,17 +18,25 @@ enum Columns : int32_t { NAME = 1, STATE, THIS_YEAR, LAST_YEAR, AGE, TRUST, WORT
 static const char *const SORTED[] = {"", "", "", "", "", "", "Reliable", "Worth", "Number", "Model", "Room", "Top speed", "Years left", "Length", "Late"};
 static_assert(std::size(SORTED) == size_t(SORTS));
 
-static bool Troubled(const Unit &u) { return u.trouble != Unit::Trouble::None || u.state == TrainState::Crashed || u.state == TrainState::Broken; }
+/** Ticks that it stands on its way, because somebody else is there. */
+static int64_t Stood(const World &w, Kind kind, const Unit &u)
+{
+	if (u.state != TrainState::Driving || u.stopped) return 0;
+	const int64_t since = kind == Kind::Train ? (u.speed == 0 ? static_cast<const RealTrain &>(u).waiting_since : -1) : kind == Kind::Road ? static_cast<const RoadVehicle &>(u).waiting : kind == Kind::Ship ? static_cast<const Ship &>(u).waiting : -1;
+	return since < 0 ? 0 : w.Money()->clock.tick - since;
+}
+static bool Troubled(const World &w, Kind k, const Unit &u) { return u.trouble != Unit::Trouble::None || u.state == TrainState::Crashed || u.state == TrainState::Broken || Stood(w, k, u) > 300 * SECOND || !NoRoom(w, k, u).empty(); }
 static bool Losing(const Unit &u) { return u.whole_year ? u.earned_before < u.cost_before : u.earned < u.cost && u.cost > 0; }
 static bool Passes(const World &w, Kind kind, const Unit &u, FleetState state)
 {
 	switch (state) {
-		case FleetState::Trouble: return Troubled(u);
+		case FleetState::Trouble: return Troubled(w, kind, u);
 		case FleetState::Losing: return u.whole_year && Losing(u);
 		case FleetState::Inside: return u.state == TrainState::InDepot;
 		case FleetState::Stopped: return u.stopped;
 		case FleetState::Old: return (w.Money()->clock.day - BuiltOf(kind, u)) / 365 >= LifeOf(kind, u) - 1;
 		case FleetState::Waiting: return u.state == TrainState::AtStation;
+		case FleetState::Jammed: return Stood(w, kind, u) > 60 * SECOND;
 		default: return true;
 	}
 }
@@ -49,7 +57,7 @@ static Part Lines(const World &w, const Ask &ask, const Eyes &eyes, const std::v
 		const Kind k = KindOf(i.key);
 		const Unit &u = *Find(w, k, IdOf(i.key));
 		Line &l = lines[KeyOf(k, u.list)];
-		l.many++; l.trouble += Troubled(u); l.now += u.earned - u.cost; l.before += u.earned_before - u.cost_before;
+		l.many++; l.trouble += Troubled(w, k, u); l.now += u.earned - u.cost; l.before += u.earned_before - u.cost_before;
 		if (!l.first) l.first = &u;
 	}
 	auto name = [&](uint64_t key, const Line &l) {
@@ -131,7 +139,7 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		if (!Found(u.name, ask.find)) return;
 		Item i{KeyOf(k, u.id), 0, {}};
 		switch (sort) {
-			case STATE: i.number = Troubled(u) ? 0 : u.state == TrainState::InDepot ? 3 : u.stopped ? 1 : 2; break;
+			case STATE: i.number = Troubled(w, k, u) ? 0 : u.state == TrainState::InDepot ? 3 : u.stopped ? 1 : 2; break;
 			case THIS_YEAR: i.number = double(u.earned - u.cost); break;
 			case LAST_YEAR: i.number = double(u.earned_before - u.cost_before); break;
 			case AGE: i.number = day - BuiltOf(k, u); break;
@@ -149,6 +157,10 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		together += u.earned - u.cost;
 		items.push_back(std::move(i));
 	});
+
+	std::vector<uint64_t> everybody; // Also those on other pages.
+	for (const Item &i : items) everybody.push_back(i.key);
+	std::sort(everybody.begin(), everybody.end());
 
 	Sheet s;
 	const std::string in = group ? GroupName(w, kind, group) : "";
@@ -175,7 +187,7 @@ Sheet MakeFleet(const World &w, const Ask &given)
 	Part sieve;
 	sieve.kind = Part::Kind::Buttons;
 	sieve.buttons.push_back(Search(10, ask, "a vehicle"));
-	sieve.buttons.push_back(Choice(11, ask, 0, "Filter", "All states", "Which vehicles to show", {{0, "", "All states"}, {1, "Warning", "In trouble"}, {2, "Money", "Lost money last year"}, {3, "Depot", "In a depot"}, {4, "Halt", "Stopped"}, {5, "Age", "Old"}, {6, "Station", "At a station"}}));
+	sieve.buttons.push_back(Choice(11, ask, 0, "Filter", "All states", "Which vehicles to show", {{0, "", "All states"}, {1, "Warning", "In trouble"}, {2, "Money", "Lost money last year"}, {3, "Depot", "In a depot"}, {4, "Halt", "Stopped"}, {5, "Age", "Old"}, {6, "Station", "At a station"}, {7, "Wait", "Waiting for more than a minute"}}));
 	{
 		std::vector<Option> o{{0, "", "All cargo"}, {-2, "Goods", "All freight"}, {-1, "Minus", "Carries nothing"}};
 		uint64_t used = 0;
@@ -261,6 +273,8 @@ Sheet MakeFleet(const World &w, const Ask &given)
 			case LATE: last = u.late >= SECOND ? Say(Clock(u.late), Tone::Warning) : Say("On time", Tone::Dim); last.number = u.late; last.measure = Measure::Seconds; break;
 			default: break;
 		}
+		const std::string full = NoRoom(w, k, u);
+		Cell does = full.empty() ? Say(StatusOf(eyes, k, u), Troubled(w, k, u) ? Tone::Bad : Tone::Normal) : Say(full, Tone::Warning);
 		Row r;
 		r.key = i.key; r.picked = Picked(ask, i.key);
 		Cell choose = Say("");
@@ -273,13 +287,14 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		if (age.tone == Tone::Warning) age.tip = "It is old, and will break down more and more";
 		Cell year = Number(double(now), Measure::Money, Profit(now));
 		year.rgb = now > 0 ? 0x5C9E4A : now < 0 ? 0xC4452F : 0xB8A88E; // A spot, for who does not read the numbers.
-		r.cells = {choose, name, cargos, Say(StatusOf(eyes, k, u), Troubled(u) ? Tone::Bad : Tone::Normal), year, Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before)), age, last};
+		r.cells = {choose, name, cargos, does, year, Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before)), age, last};
 		if (!mine) { r.cells[0].act.reset(); r.cells[0].tip = "This belongs to another company"; }
 		Ask open = About(ask, Window::Vehicle, k, u.id);
 		r.act = Go(open);
 		Act show;
 		show.look = Look{PlaceOf(w, k, u), 300, u.id, uint8_t(k)};
 		r.buttons.push_back(Press(1, "Place", "", "Show " + u.name, show));
+		if (mine && !full.empty()) r.buttons.push_back(Press(2, "Orders", "", "Change its orders", Go(About(ask, Window::Orders, k, u.id))));
 		list.rows.push_back(std::move(r));
 	}
 	s.parts.push_back(std::move(list));
@@ -327,9 +342,49 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		work.buttons.push_back(b);
 	}
 	{
-		/* Groups are for one kind of vehicle. */
-		Kind one = chosen.empty() ? kind : KindOf(chosen[0]);
-		for (uint64_t key : chosen) if (KindOf(key) != one) one = Kind::All;
+		Act a;
+		a.each = true; a.done = "Sold";
+		int64_t worth = 0;
+		for (uint64_t key : chosen) if (const Unit &u = *Find(w, KindOf(key), IdOf(key)); NotStanding(KindOf(key), u).empty()) { worth += ValueOf(w, KindOf(key), u); a.commands.push_back(SellAll(ask, KindOf(key), u.id)); }
+		const size_t sold = a.commands.size();
+		Input i;
+		i.need = Need::Sure; i.question = "Sell " + Count(int64_t(sold)) + (sold == 1 ? " vehicle" : " vehicles") + " for " + Cash(worth) + "?" + (sold < chosen.size() ? " The others are not in a depot, and stay." : "");
+		Button b = Press(32, "Sell", "Sell", "Sell those of the chosen vehicles that stand still in a depot", i, [a = std::move(a)](const Given &) { return a; });
+		b.shape = Shape::Danger;
+		if (chosen.empty()) Grey(b, "Choose vehicles first: click before their names.");
+		work.buttons.push_back(Grey(std::move(b), sold ? "" : "They must stand still in a depot first. Send them there with the button beside this."));
+	}
+	/* Groups and orders are for one kind of vehicle. */
+	Kind one = chosen.empty() ? kind : KindOf(chosen[0]);
+	for (uint64_t key : chosen) if (KindOf(key) != one) one = Kind::All;
+	{
+		/* One list for all of them: then one change is enough for the whole line. */
+		Input i;
+		i.need = Need::Vehicle; i.number = int64_t(one); i.question = "Whose orders do they all take? Click on a vehicle, or choose";
+		std::set<uint32_t> known;
+		std::map<uint32_t, uint32_t> lists;
+		if (one != Kind::All) Each(w, one, ask.company, [&](Kind, const Unit &u) { lists[u.id] = u.list; });
+		if (one != Kind::All) for (uint64_t key : chosen) {
+			const Unit &u = *Find(w, one, IdOf(key));
+			const auto l = AllOf(w, one).lists.find(u.list);
+			if (l == AllOf(w, one).lists.end() || !known.insert(u.list).second || l->second.orders.empty() || i.options.size() >= 300) continue;
+			std::string text = l->second.name.empty() ? u.name : l->second.name;
+			int stops = 0;
+			for (const Order &o : l->second.orders) if (o.kind == OrderKind::Station && stops < 2) text += (stops++ ? " and " : ": ") + AllOf(w, one).NameOf(o, eyes.scene);
+			i.options.push_back({int64_t(u.id), "Shared", text});
+		}
+		Button b = Press(33, "Shared", "Share orders", "Give the chosen vehicles one list of orders together. A change then holds for all of them", i, [ask, chosen, one, lists](const Given &g) {
+			Act a;
+			a.each = true; a.done = "They share their orders now";
+			const uint32_t from = g.id ? g.id : uint32_t(g.number);
+			const auto list = lists.find(from);
+			for (uint64_t key : chosen) if (list == lists.end() || rv::ItemOf(lists, IdOf(key)) != list->second) a.commands.push_back(Tell(ask, one, UseOrders{IdOf(key), from, true}));
+			return a;
+		});
+		if (chosen.empty()) Grey(b, "Choose vehicles first: click before their names.");
+		work.buttons.push_back(Grey(std::move(b), one == Kind::All ? "Orders are for one kind of vehicle. Choose only trains, for instance." : ""));
+	}
+	{
 		Input i;
 		i.need = Need::Pick; i.question = "Put them in which group?";
 		i.options.push_back({0, "", "No group"});
@@ -368,9 +423,9 @@ Sheet MakeFleet(const World &w, const Ask &given)
 		b.icon = "Clear";
 		if (ask.picked.empty()) Grey(b, "Nothing is chosen.");
 		work.buttons.push_back(b);
-		for (const Row &r : s.parts.back().rows) if (!Picked(then, r.key)) then = Pick(then, r.key);
-		for (uint64_t key : ask.picked) if (!Picked(then, key)) then = Pick(then, key);
-		Button c = Press(26, "Check", "", "Choose all that you see", Go(then));
+		then.picked.clear();
+		std::set_union(everybody.begin(), everybody.end(), ask.picked.begin(), ask.picked.end(), std::back_inserter(then.picked));
+		Button c = Press(26, "Check", "Choose all", "Choose everything in this list, also on its other pages", Go(then));
 		if (then.picked == ask.picked) Grey(c, "They are chosen already.");
 		work.buttons.push_back(c);
 	}

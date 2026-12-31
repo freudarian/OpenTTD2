@@ -53,30 +53,23 @@ Vec2 MapPlan::Mirror(Vec2 p) const
 	return {fold(p.x, this->half.x + EDGE), fold(p.y, this->half.y + EDGE)};
 }
 
-Vec2 MapPlan::Inland(Vec2 p) const
-{
-	const double out = std::max(std::abs(p.x) - this->half.x, std::abs(p.y) - this->half.y) - EDGE;
-	if (out <= 0) return p;
-	/* Else everybody sees the mirror in the woods. Over long distances: a short bend folds the ground, and then the woods lie in swirls. */
-	const double bend = std::min(out * 0.4, 1800.0);
-	const uint32_t s = this->choices.seed;
-	return this->Mirror({p.x + bend * Noise(p.x / 9000, p.y / 9000, s + 135), p.y + bend * Noise(p.x / 9000, p.y / 9000, s + 136)});
-}
-
 double MapPlan::Outland(double x, double y) const
 {
 	const double out = std::max(std::abs(x) - this->half.x, std::abs(y) - this->half.y) - EDGE;
 	if (out <= 0) return this->Height(x, y);
 	/* First as in a mirror, so that there is no seam. Then hills of its own, because a small map would be seen again and again. */
-	const Vec2 q = this->Mirror({x, y});
 	const uint32_t s = this->choices.seed;
+	const double bend = std::min(out * 0.8, 900.0); // An island at the edge must not lie there twice.
+	const Vec2 q = this->Mirror({x + bend * Noise(x / 1900, y / 1900, s + 135), y + bend * Noise(x / 1900, y / 1900, s + 136)});
 	const double broad = Noise(x / 7100, y / 7100, s + 131) + 0.5 * Noise(x / 2900, y / 2900, s + 132) + 0.6 - 1.2 * this->choices.sea / 100.0;
 	const double land = broad * this->highest * 0.5 + Clamp01(broad + 0.2) * this->highest * (0.22 * Noise(x / 1300, y / 1300, s + 133) + 0.09 * Noise(x / 480, y / 480, s + 134));
 	const double seam = Lerp(this->Height(q.x, q.y), this->Land(q.x, q.y), SmoothStep(0, 60, out)); // Rivers have no water out here, so their beds end.
 	/* Far out a coast of its own, or the land would end in a straight line where the picture stops: all is sea from ONLY_SEA on. */
 	const Vec2 past{std::max(std::abs(x) - this->half.x - EDGE, 0.0), std::max(std::abs(y) - this->half.y - EDGE, 0.0)};
 	const double coast = SmoothStep(4500, 10000, past.Length() + 1800 * Noise(x / 5200, y / 5200, s + 137) + 700 * Noise(x / 1500, y / 1500, s + 138));
-	return Lerp(Lerp(seam, std::max(land, -40.0), SmoothStep(0, 2500, out)), -40.0, coast);
+	/* Not everywhere as wide, or a sea at the edge would get a straight shore. */
+	const double wide = 2000 + 1500 * Noise(x / 2300, y / 2300, s + 140) + 500 * Noise(x / 900, y / 900, s + 141);
+	return Lerp(Lerp(seam, std::max(land, -40.0), SmoothStep(0, std::max(wide, 900.0), out)), -40.0, coast);
 }
 
 double MapPlan::Height(double x, double y) const { return this->Shaped(x, y, this->Land(x, y)); }
@@ -340,19 +333,31 @@ Ground MapPlan::GroundAt(double x, double y, double z) const
 	Ground g{};
 	const MapChoices &c = this->choices;
 	const uint32_t s = c.seed;
-	double slope = this->Slope(x, y), wet = this->Between(this->wet, x, y), river = this->Between(this->river_away, x, y);
+	/* Beyond the edge, only for the picture: at first as in a mirror, so that there is no seam, and soon ground of its own. */
+	const double out = std::max(std::abs(x) - this->half.x, std::abs(y) - this->half.y) - EDGE, own = SmoothStep(0, 700, out);
+	const Vec2 q = out > 0 ? this->Mirror({x, y}) : Vec2{x, y};
+	double slope = this->Slope(q.x, q.y), wet = this->Between(this->wet, q.x, q.y), river = this->Between(this->river_away, q.x, q.y);
+	if (out > 0) {
+		const double sx = this->Outland(x + CELL, y) - this->Outland(x - CELL, y), sy = this->Outland(x, y + CELL) - this->Outland(x, y - CELL);
+		slope = Lerp(slope, std::sqrt(sx * sx + sy * sy) / (2 * CELL), own);
+		wet = Lerp(wet, Clamp01(0.42 + 0.55 * Noise(x / 5200, y / 5200, this->ground_seed + 60) + 0.25 * Noise(x / 1700, y / 1700, this->ground_seed + 61)), own); // As in the map, without its rivers.
+		river = Lerp(river, 1500, own);
+	}
 	double patch = Noise(x / 330, y / 330, s + 111), small = Noise(x / 92, y / 92, s + 112), broad = Noise(x / 1500, y / 1500, s + 113);
 	double town;
 	this->TownNear(x, y, town);
 	g.town = float(SmoothStep(0.0, 0.22, town));
 	double free = 1 - g.town;
 	g.rock = float(SmoothStep(0.42, 0.62, slope + 0.10 * small));
-	double shore = this->Between(this->shore, x, y);
+	double shore = this->Between(this->shore, q.x, q.y);
+	if (out > 0) shore = Lerp(shore, std::min(200.0, std::max(z, 0.0) / std::max(slope, 0.01)), own);
 	g.sand = float((1 - SmoothStep(0.7, 2.4, z)) * (1 - SmoothStep(30, 75, shore + 25 * small)) * (1 - g.rock));
 	if (z < 0.2 && shore < 100) g.sand = float(1 - g.rock);
 
 	if (!this->dry.empty()) {
-		double dry = this->Between(this->dry, x, y) + 0.05 * patch;
+		double dry = this->Between(this->dry, q.x, q.y);
+		if (out > 0) dry = Lerp(dry, Noise(x / this->dry_scale, y / this->dry_scale, this->ground_seed + 62) + 0.3 * Noise(x / this->dry_scale * 3, y / this->dry_scale * 3, this->ground_seed + 63) - this->dry_limit, own);
+		dry += 0.05 * patch;
 		g.desert = float(SmoothStep(-0.03, 0.05, dry));
 		g.jungle = float((1 - SmoothStep(-0.52, -0.34, dry)) * SmoothStep(0.35, 0.6, wet));
 	}
@@ -380,6 +385,8 @@ Ground MapPlan::GroundAt(double x, double y, double z) const
 			field = std::max(field, 0.9 * (1 - SmoothStep(0.55, 0.8, d)) * SmoothStep(0.25, 0.45, wet));
 		}
 	}
+	/* Beyond the edge no farm is known, so there are fields where a farm would like to be. */
+	if (out > 0) field = SmoothStep(0.12, 0.2, Noise(x / 1900, y / 1900, s + 139) + 0.22 * patch) * SmoothStep(0.25, 0.45, wet) * own;
 	double good = (1 - SmoothStep(0.055, 0.10, slope)) * (1 - g.sand) * (1 - g.marsh) * (1 - SmoothStep(0.3, 0.7, g.snow)) * free;
 	g.farm = float(field * good * SmoothStep(16, 30, river) * (1 - 0.9 * g.desert * (1 - SmoothStep(150, 420, river))));
 
