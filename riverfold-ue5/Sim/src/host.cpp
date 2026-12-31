@@ -7,6 +7,7 @@ namespace rv::online {
 
 /* Seconds, unless something else is said. */
 static constexpr double SILENCE = 15, STRANGER = 120, LOADING = 600, PAUSE_FOR_JOINING = 60, SLOW_TOLD = 5, SLOW_ENDS = 60, SLOW_BEHIND = 20;
+static constexpr double SETTLING = 60;     ///< Just after loading, the picture of a large world can keep a computer busy for longer than SILENCE.
 static constexpr double WORK = 0.015;      ///< For commands of guests, in one frame.
 static constexpr size_t MOST_STRANGERS = 32, STRANGERS_EACH = 8, MOST_WAITING = 3000; ///< Waiting: only against running out of memory. How much somebody may send is counted in time (Visitor::messages), because a slow moment of the host is not the fault of who waits.
 static constexpr uint32_t PARTS_AHEAD = 24, FILES_AHEAD = 8;
@@ -248,7 +249,7 @@ void Host::On(Visitor &g, Enter &m)
 }
 
 void Host::On(Visitor &g, Goodbye &m) { this->Dismiss(g, End::Left, "", m.why == End::World ? "could not load the world." : "has left the game."); }
-void Host::On(Visitor &g, GotParts &m) { if (m.count <= g.sent && m.count > g.got) g.got = m.count; }
+void Host::On(Visitor &g, GotParts &m) { if (m.count <= g.sent && m.count > g.got) { g.got = m.count; g.got_at = this->now; } }
 
 void Host::On(Visitor &g, Ready &)
 {
@@ -688,13 +689,13 @@ void Host::Update(double seconds)
 		if (g.over) continue;
 		for (Tap *t : {&g.messages, &g.bytes, &g.chats, &g.lines, &g.time, &g.files}) t->Fill(seconds);
 		if (g.stage == Stage::Stranger) { if (this->now - g.since > STRANGER) this->Dismiss(g, End::Silent, "It took too long. Try again."); continue; }
-		if (this->now - g.heard > SILENCE) { this->Dismiss(g, End::Silent, "The host has not heard from you for a while.", "does not answer any more."); continue; }
-		if (g.stage == Stage::Loading && this->now - g.since > LOADING) { this->Dismiss(g, End::Slow, "Loading the world took too long.", "could not load the world in time."); continue; }
+		if (this->now - g.heard > (g.stage == Stage::Playing && this->now - g.since < SETTLING ? SETTLING : SILENCE)) { this->Dismiss(g, End::Silent, "The host has not heard from you for a while.", "does not answer any more."); continue; }
+		if (g.stage == Stage::Loading && this->now - std::max(g.since, g.got_at) > LOADING) { this->Dismiss(g, End::Slow, "Loading the world took too long.", "could not load the world in time."); continue; }
 		if ((g.answered == g.ping && this->now - g.ping_at > 2) || this->now - g.ping_at > 6) { g.ping++; g.ping_at = this->now; this->Send(g, Ping{g.ping}); }
 		if (g.stage != Stage::Playing) continue;
 		const bool slow = this->world->tick > g.tick + uint64_t(SLOW_BEHIND / World::STEP * std::max(1.0, this->speed / 100.0));
 		if (!slow) g.slow_since = -1;
-		else if (g.slow_since < 0) g.slow_since = this->now;
+		else if (g.slow_since < 0 || g.behind < g.nearest) { g.slow_since = this->now; g.nearest = g.behind; } // Who comes nearer is not too slow.
 		else if (this->now - g.slow_since > SLOW_ENDS) this->Dismiss(g, End::Slow, "Your computer or your connection cannot keep up with this game.", "is gone: this computer or connection could not keep up.");
 		else if (this->now - g.slow_since > SLOW_TOLD && this->now - g.slow_since - seconds <= SLOW_TOLD) this->Refuse(g, 0, "You are far behind the others. Close other programs, or ask for a lower speed.");
 	}

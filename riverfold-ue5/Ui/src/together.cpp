@@ -10,6 +10,8 @@ namespace rvui {
 using namespace rv;
 namespace on = rv::online;
 
+static constexpr double COMING_BACK = 300; ///< Seconds that a guest tries by itself. A host whose computer stopped can be back by then.
+
 Together::Together(std::string version, Parallel parallel) : version(std::move(version)), parallel(std::move(parallel)) {}
 Together::~Together()
 {
@@ -38,7 +40,7 @@ void Together::Hear(const on::Chat &c)
 
 void Together::Begin(std::unique_ptr<World> world, uint8_t company, const std::vector<uint8_t> &book)
 {
-	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); this->guest = nullptr; this->inside = false; }
+	if (this->guest) { this->guest->Leave(); this->wire.Close(this->line); this->guest = nullptr; this->inside = false; this->away = 0; }
 	this->waiting.reset();
 	if (this->host && this->open) {
 		this->host->Change(std::move(world), book);
@@ -75,7 +77,8 @@ Together::Answer Together::Do(const Command &command)
 {
 	Answer a;
 	if (this->inside) {
-		if (this->guest->Stands() == on::Guest::State::Ended) { a.result.message = "You are no longer in this game."; return a; }
+		if (this->away <= 0 && this->guest->Stands() == on::Guest::State::Ended) { a.result.message = "You are no longer in this game."; return a; }
+		if (this->away > 0 && (this->guest->Stands() < on::Guest::State::Waiting || this->guest->Stands() == on::Guest::State::Ended)) { a.result.message = "There is no connection with the host at this moment."; return a; }
 		a.sent = true;
 		a.number = this->guest->Do(command);
 	} else if (this->host) a.result = this->host->Do(command);
@@ -222,7 +225,7 @@ void Together::Update(double seconds)
 		[this](uint32_t l, const uint8_t *b, size_t n) { if (l == this->line) { if (this->guest) this->guest->Received(b, n); } else if (this->host) this->host->Received(l, b, n); },
 		[this](uint32_t l, std::string why) {
 			if (l != this->line) { if (this->host) this->host->Gone(l); return; }
-			if (this->guest && this->guest->Stands() == on::Guest::State::Connecting) this->problem = why != on::Wire::OTHER || this->invited ? why : "Another computer answers there than the last time. If you trust it, forget this game under \"Where you have been\", and join again."; // It never began, so the line knows best.
+			if (this->guest && !this->inside && this->guest->Stands() == on::Guest::State::Connecting) this->problem = why != on::Wire::OTHER || this->invited ? why : "Another computer answers there than the last time. If you trust it, forget this game under \"Where you have been\", and join again."; // It never began, so the line knows best.
 			if (this->guest) this->guest->Gone();
 		}});
 
@@ -250,15 +253,25 @@ void Together::Update(double seconds)
 			if (this->mark.size() == one.seen.size()) std::copy(this->mark.begin(), this->mark.end(), one.seen.begin());
 			this->Remember(one);
 		}
-		if (!this->over && this->guest->Stands() == on::Guest::State::Ended) {
+		const on::Guest::State stands = this->guest->Stands();
+		if (this->inside && stands != on::Guest::State::Ended && stands >= on::Guest::State::CatchingUp) this->away = 0;
+		if (!this->over && this->inside && stands == on::Guest::State::Ended && (this->guest->Why() == on::End::Lost || this->guest->Why() == on::End::Silent) && this->away < COMING_BACK) {
+			if (this->away <= 0) { this->away = 0.001; this->knock = 1; this->Tell("The connection is broken. The game comes back by itself as soon as it can."); }
+		} else if (!this->over && stands == on::Guest::State::Ended) {
 			this->over = true;
+			this->away = 0;
 			this->wire.Close(this->line);
-			this->lost = this->guest->Why() == on::End::Lost || this->guest->Why() == on::End::Slow || this->guest->Why() == on::End::Differs;
+			this->lost = this->guest->Why() == on::End::Lost || this->guest->Why() == on::End::Silent || this->guest->Why() == on::End::Slow || this->guest->Why() == on::End::Differs;
 			if (this->problem.empty()) this->problem = this->guest->Text();
 			this->Tell(this->problem);
 			/* Without a world there is nothing to look at, and one's own game goes on. */
 			if (!this->inside) this->guest = nullptr;
 		}
+	}
+	if (this->away > 0) {
+		this->away += seconds;
+		if ((this->knock -= seconds) <= 0 && this->guest->Stands() == on::Guest::State::Connecting) this->guest->Gone(); // A line that asked while the cable was out takes long to ask again.
+		if (this->knock <= 0 && this->guest->Stands() == on::Guest::State::Ended && this->away < COMING_BACK) this->ComeBack();
 	}
 	/* While somebody asks to come in elsewhere, the own world waits. */
 	if (this->host && !this->guest) this->host->Update(this->hold && !this->open ? 0 : seconds);
@@ -336,13 +349,14 @@ std::string Together::Join(const std::string &text)
 	this->address = this->wishes.address = where;
 	this->problem.clear();
 	this->lost = this->over = false;
+	this->away = 0;
 	on::Ticket ticket;
 	/* At home an address often goes to another computer. Outside, somebody else there is a reason to stop. */
 	for (const Known &k : this->wishes.known) if (k.address == where) { ticket = k.ticket; if (!this->invited && !on::AtHome(where)) must = k.Mark(); }
 	if (this->invited) for (const Known &k : this->wishes.known) if (k.Mark().starts_with(must)) ticket = k.ticket; // The same host, somewhere else.
 	this->mark.clear();
 	this->line = this->wire.Dial(where, must);
-	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this, l = this->line](std::vector<uint8_t> b) { this->wire.Send(l, std::move(b)); }, this->parallel, this->Aside(), ticket);
+	this->guest = std::make_unique<on::Guest>(this->version, this->wishes.name, [this](std::vector<uint8_t> b) { this->wire.Send(this->line, std::move(b)); }, this->parallel, this->Aside(), ticket);
 	this->guest->on_done = [this](const Command &c, const Result &r, uint32_t number) {
 		if (this->done) this->done(c, r, number != 0);
 		if (number && this->answered) this->answered(number, r);
@@ -361,6 +375,20 @@ std::string Together::Join(const std::string &text)
 	return "";
 }
 
+/** To the game whose last world is still here. That world stays until the next one has come, so that "Go on alone" is possible all the time. */
+std::string Together::ComeBack()
+{
+	if (!this->inside) return this->Join(this->address);
+	this->problem.clear();
+	this->over = this->lost = false;
+	this->away = std::max(this->away, 0.001);
+	this->knock = 4;
+	this->wire.Close(this->line);
+	this->line = this->wire.Dial(this->address, this->mark); // Only the same host.
+	this->guest->Again();
+	return "";
+}
+
 std::string Together::ToServer(const std::string &line, bool password)
 {
 	if (!this->guest || !this->inside) return "This is only for a game on a server of your own, when you play on it.";
@@ -376,6 +404,7 @@ void Together::Leave()
 	this->guest->Leave();
 	this->wire.Close(this->line);
 	this->inside = this->lost = false;
+	this->away = 0;
 	this->guest = nullptr;
 	this->problem.clear();
 	if (was && this->fresh) this->fresh();
@@ -406,6 +435,7 @@ void Together::Remember(const Known &one)
 std::string Together::Status() const
 {
 	if (!this->guest) return this->host ? this->host->Room().pause_text : "";
+	if (this->away > 0 && (this->guest->Stands() < on::Guest::State::Waiting || this->guest->Stands() == on::Guest::State::Ended)) return "The connection is broken. Coming back by itself.";
 	return this->problem.empty() ? this->guest->Text() : this->problem;
 }
 bool Together::Steady() const
@@ -413,7 +443,7 @@ bool Together::Steady() const
 	if (this->waiting) return false;
 	if (!this->guest) return this->host != nullptr;
 	const on::Guest::State s = this->guest->Stands();
-	return this->inside && this->guest->Now() && (s == on::Guest::State::CatchingUp || s == on::Guest::State::Playing || s == on::Guest::State::Ended);
+	return this->inside && this->guest->Now() && s != on::Guest::State::Loading;
 }
 bool Together::NeedsPassword() const { return this->guest && this->guest->Stands() == on::Guest::State::NeedsPassword; }
 double Together::Progress() const { return this->guest && this->guest->Stands() == on::Guest::State::Loading ? this->guest->Progress() : -1; }

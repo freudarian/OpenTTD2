@@ -1650,6 +1650,8 @@ en The host is making a copy of the world.
 # to
 en Loading the world: {1}%.
 # to
+en The host has not answered for {1} seconds. What you do now arrives when the line is back.
+# to
 en Catching up with the others.
 # to
 en This does not seem to be a game of Riverfold.
@@ -1678,7 +1680,13 @@ en The world could not be loaded. {1}
 # to
 en {1}Version {2}, step {3}, piece {4}: here {5}, host {6}. Before it:
 # to
+en Somebody else
+# to
+en {1} was building here just before you. {2}
+# to
 en The world is not there yet.
+# to
+en There is no connection with the host at this moment.
 # to
 en This is too long, or has letters that are not possible.
 # to
@@ -7131,8 +7139,6 @@ en Clothes
 en Your face
 # to
 en By chance
-# to
-en Somebody else
 # to
 en Nothing has changed.
 # to
@@ -13710,6 +13716,8 @@ en Another computer answers there than the last time. If you trust it, forget th
 # to
 en Guests do not get a file of an add-on. {1}
 # to
+en The connection is broken. The game comes back by itself as soon as it can.
+# to
 en Start or load a game of your own first.
 # to
 en Your own game is open to others. Close it for them first.
@@ -13721,6 +13729,8 @@ en The host offers pictures and sounds of add-ons that you do not have. You can 
 en This is only for a game on a server of your own, when you play on it.
 # to
 en There is no world to go on with.
+# to
+en The connection is broken. Coming back by itself.
 # to
 
 # Ui tools
