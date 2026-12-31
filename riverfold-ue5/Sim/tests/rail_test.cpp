@@ -575,9 +575,10 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			d.one_way = r.Below(4) == 0; d.both = r.Below(3) == 0;
 			if (r.Below(4) == 0) { d.drag = true; d.bx = d.ax + int32_t(r.Below(400000)) - 200000; d.by = d.ay + int32_t(r.Below(400000)) - 200000; d.every = int32_t(80 + r.Below(200)); }
 			c.what = BuildRails{d};
-		} else if (what < 55 && !w.Rail()->Plan()->depots.empty() && w.Rail()->trains.size() < 8) {
+		} else if (what < 55 && std::any_of(w.Rail()->Plan()->depots.begin(), w.Rail()->Plan()->depots.end(), [](auto &d) { return d.second.company == 1; }) && w.Rail()->trains.size() < 8) {
 			auto d = w.Rail()->Plan()->depots.begin();
 			std::advance(d, r.Below(uint32_t(w.Rail()->Plan()->depots.size())));
+			while (d->second.company != 1) if (++d == w.Rail()->Plan()->depots.end()) d = w.Rail()->Plan()->depots.begin(); // Not one of a rival.
 			if (Result bought_now = w.Do({1, TrainCommand{BuyTrain{d->first, models, 0}}}, parallel); bought_now.ok) {
 				bought++;
 				w.Do({1, TrainCommand{SetOrders{bought_now.id, {there, back}}}}, parallel);
@@ -1168,6 +1169,21 @@ static void TestWhole()
 	const Result r = w.Do({1, build}, Threads);
 	Check(r.ok && r.cost == line.cost, "one command builds all of it for that price " + r.message, double(r.cost) / double(line.cost));
 	Check(FindSnap(*w.Net(), Kind::Track, best.points.front()).type == Snap::AtNode && FindSnap(*w.Net(), Kind::Track, best.points.back()).type == Snap::AtNode, "from end to end");
+	/* Somebody else put something on a piece in the middle: then none of the line goes, and not only the pieces behind that one. */
+	{
+		const Plan &p = line.plans[line.plans.size() / 2];
+		const Vec2 q = p.path.At(p.length / 2);
+		RailDraft point;
+		point.tool = RailTool::Waypoint;
+		point.ax = point.bx = int32_t(std::llround(q.x * 1000)); point.ay = point.by = int32_t(std::llround(q.y * 1000));
+		const Result put = w.Do({2, BuildRails{point}}, Threads);
+		const uint64_t with = w.Digest();
+		const Result back = w.Do({1, Undo{}}, Threads);
+		std::string why;
+		Check(put.ok && !back.ok && w.Digest() == with && Healthy(w, why), "a line that can't go whole stays whole: " + put.message + " " + back.message + " " + why);
+		Check(w.Do({2, Undo{}}, Threads).ok && w.Do({1, Undo{}}, Threads).ok && FindSnap(*w.Net(), Kind::Track, best.points.back()).type != Snap::AtNode, "and goes at once when nothing is on it");
+		Check(w.Do({1, build}, Threads).ok, "and comes again");
+	}
 	/* The next one goes on from there, in the same direction. */
 	const Snap end = FindSnap(*w.Net(), Kind::Track, best.points.back());
 	const Vec2 out = WaysOn(*w.Net(), Kind::Track, end)[0];
