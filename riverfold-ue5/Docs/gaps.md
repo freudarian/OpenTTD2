@@ -20,9 +20,10 @@ Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. 
 | Ten vehicles had large empty sides | more detail on Buffalo, Comet, the tank wagon, Wagtail, Swift, Skimmer, Blue Whale, Sturgeon, Stork and Mastodon: the animal of their name painted on them (`Painting`, Art/src/hull.h), seams, rivets, parcels, rafts, depth marks. Picture: riverfold-art/unreal-vehicles/ten-weakest.png | none: other shapes of the same pieces | the paint lies 1 to 3 cm above the skin (up to 9 cm on ships): it must not flicker from 300 m |
 | The toy world had no vehicles of its own | 33 of them, `Art/src/toy_vehicles.cpp`, in the order of the rules: Docs/look.md, "Vehicles of the toy world" | none | lamps, smoke, the key of the Tick-Tock |
 | Harbours and airports had nobody at work and bare walls | Docs/look.md, "Harbours and airports from close by" | `-RvNoPortLife` | a harbour and an airport by day with something waiting |
+| Harbours and airports looked the same in all worlds | Docs/look.md, "Harbours and airports of each world" | `-RvNoPortWorlds` | a harbour and a town airport in each of the four other worlds, by day and night |
 
 ## Not done
 
 | Gap | Why it waits |
 |---|---|
-| Harbours and airports look the same in all worlds | found 2026-12-31, not begun |
+| People on oil rigs | small, seen by few |

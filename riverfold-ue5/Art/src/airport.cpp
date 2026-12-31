@@ -1,6 +1,7 @@
 // Riverfold: rules for airports, and their ground.
 #include "rvart/airport.h"
 #include "rvart/safe.h"
+#include "rvart/harbour.h"
 #include "rvart/build.h"
 #include "plane_plan.h"
 #include <algorithm>
@@ -218,6 +219,7 @@ WorksLook BuildAirport(const AirportArt &a)
 	std::vector<Placement> &s = out.still;
 	Random r(a.seed * 2 + 503);
 	const bool grass = a.field == Field::Grass, large = a.field == Field::Large;
+	const int world = PortLook(a.clime, a.dry); // Large airports are modern everywhere.
 	auto mark = [&](const Frame &f, V3 at, double reach, Mark::Kind kind = Mark::Kind::Lamp) { out.marks.push_back({kind, f.At(at), reach}); };
 	auto near_way = [&](V3 p, double more) { for (const auto &w : a.taxiways) if (Away(p, w.line) < w.width / 2 + more) return true; return false; };
 	auto on_runway = [&](V3 p, double more) { for (const auto &w : a.runways) if (Away(p, w.line) < w.width / 2 + more) return true; return false; };
@@ -270,19 +272,19 @@ WorksLook BuildAirport(const AirportArt &a)
 	/* Terminals, in bays of 12 m. */
 	for (const AirportArt::Hall &t : a.terminals) {
 		const Frame f = At(t.at, t.turn);
-		if (grass) { Add(s, piece::AIR_HUT, f.Moved({-4, 0, 0}), a.company); mark(f, {.3, 0, 2.4}, 6); mark(f, {-5.5, 3.4, 5.6}, .15, Mark::Kind::Smoke);
+		if (grass) { Add(s, world >= 0 ? piece::AIR_LODGE_LOG + world : piece::AIR_HUT, f.Moved({-4, 0, 0}), a.company); mark(f, {.3, 0, 2.4}, 6); mark(f, {-5.5, 3.4, 5.6}, .15, Mark::Kind::Smoke);
 			/* A small garden, where people drink coffee and look at the aircraft. */
 			for (double k : {1.0, -1.0}) { Add(s, piece::TERMINAL_PARASOL, f.Moved({.6, k * 4.9, 0}).Turned(k), k > 0 ? a.company : Rgb(0xF0B32C)); Add(s, piece::BENCH, f.Moved({-1.0, k * 2.6, 0})); Add(s, piece::TUB, f.Moved({-.9, k * 1.2, 0})); Add(s, piece::FLOWERS, f.Moved({-4.2, k * 4.5, 0}).Turned(k * Pi / 2)); Add(s, piece::PICKETS, f.Moved({1.9, k * 2.4, 0})); Add(s, piece::PICKETS, f.Moved({1.9, k * 4.4, 0})); Add(s, piece::APPLE, f.Moved({-7.4, k * 6.2, 0}).Turned(k * 2), PLAIN, {1, 1, 1}, .62 + .06 * k); }
 			for (int i = 0; i < 3; i++) Add(s, piece::BICYCLE, f.Moved({-6.9, -1.4 + i * .7, 0}).Turned(.1), Rgb(i == 0 ? 0xD9483B : i == 1 ? 0x2F6FA8 : 0xE0A030));
 			continue; }
 		const int look = static_cast<int>(a.field) - 1, n = std::max(1, static_cast<int>(std::lround(t.length / TERMINAL_BAY)));
-		const int bay = look == 0 ? piece::TERMINAL_TOWN : look == 1 ? piece::TERMINAL_CITY : piece::TERMINAL_LARGE, end = look == 0 ? piece::TERMINAL_TOWN_END : look == 1 ? piece::TERMINAL_CITY_END : piece::TERMINAL_LARGE_END;
+		const int bay = look == 0 ? (world >= 0 ? piece::FIELD_BAY_LOG + world : piece::TERMINAL_TOWN) : look == 1 ? piece::TERMINAL_CITY : piece::TERMINAL_LARGE, end = look == 0 ? (world >= 0 ? piece::FIELD_END_LOG + world : piece::TERMINAL_TOWN_END) : look == 1 ? piece::TERMINAL_CITY_END : piece::TERMINAL_LARGE_END;
 		const double wide = t.length / n, half = t.length / 2;
 		for (int i = 0; i < n; i++) {
 			const double y = -half + (i + .5) * wide;
 			Add(s, bay, f.Moved({0, y, 0}), a.company, {1, wide / TERMINAL_BAY, 1});
 			mark(f, {.8, y, WallOf(a.field) * .5}, 14);
-			if (look == 0 && i % 3 == (n < 3 ? 0 : 1)) for (double x : {0.0, -TERMINAL_DEEP}) Add(s, piece::TERMINAL_GABLE, x == 0 ? f.Moved({0, y, 0}) : f.Moved({x, y, 0}).Turned(Pi), a.company);
+			if (look == 0 && i % 3 == (n < 3 ? 0 : 1)) for (double x : {0.0, -TERMINAL_DEEP}) Add(s, world >= 0 ? piece::FIELD_GABLE_LOG + world : piece::TERMINAL_GABLE, x == 0 ? f.Moved({0, y, 0}) : f.Moved({x, y, 0}).Turned(Pi), a.company);
 			/* People on the roof look at the aircraft. */
 			if (look == 1) {
 				if (r.Chance(.45)) { const double at = y + r.Around(3.5); Add(s, piece::TERMINAL_FOLK, f.Moved({.30, at, 9.28}).Turned(r.Around(.15))); }
@@ -296,10 +298,10 @@ WorksLook BuildAirport(const AirportArt &a)
 		if (a.life) {
 			/* At the wall between two bays, on the side of the aircraft. */
 			for (int i = 1; i < n; i++) if (i % 2 || r.Chance(.4)) { const double y = -half + i * wide; const int what = r.Below(6); Add(s, what < 3 ? piece::WALL_GEAR : what == 3 ? piece::LUGGAGE : what == 4 ? piece::BENCH : piece::PLANTER, f.Moved({what < 3 ? .16 : .75, y, 0}), what == 4 ? PLAIN : a.company); }
-			if (look == 0 && n > 3) Add(s, piece::TERMINAL_CLOCK, f.Moved({-TERMINAL_DEEP / 2, -half + wide * 1.5 + 3 * wide * ((n - 2) / 6), 8.75}), a.company);
+			if (look == 0 && n > 3) Add(s, piece::TERMINAL_CLOCK, f.Moved({-TERMINAL_DEEP / 2, -half + wide * 1.5 + 3 * wide * ((n - 2) / 6), world == 1 ? 6.7 : 8.75}), a.company);
 		}
 		Add(s, end, f.Moved({0, half, 0}), a.company); Add(s, end, f.Moved({-TERMINAL_DEEP, -half, 0}).Turned(Pi), a.company);
-		Add(s, piece::TERMINAL_SIGN, f.Moved({-TERMINAL_DEEP / 2, look == 0 ? 0 : -half + wide * .5, look == 0 ? 8.35 : look == 1 ? 9.35 : 17.3}), a.company, {1, 1, 1}, look == 0 ? .7 : look == 1 ? 1 : 1.5);
+		Add(s, piece::TERMINAL_SIGN, f.Moved({-TERMINAL_DEEP / 2, look == 0 ? (world == 1 && n % 2 ? wide / 2 : 0) : -half + wide * .5, look == 0 ? (world == 1 ? 5.35 : 8.35) : look == 1 ? 9.35 : 17.3}), a.company, {1, 1, 1}, look == 0 ? .7 : look == 1 ? 1 : 1.5);
 		mark(f, {-TERMINAL_DEEP / 2, 0, WallOf(a.field) + 5}, 12);
 	}
 	for (const Spot &t : a.towers) {

@@ -239,6 +239,7 @@ FRvDock RvDockOf(const Slab& S, const art::V3& Paint)
 
 /** People at work in harbours, shipyards and airports, and what else is seen there from close by. */
 static bool RvPortLife() { static const bool bOn = RvHas(TEXT("PortLife")); return bOn; }
+static bool RvPortWorlds() { static const bool bOn = RvHas(TEXT("PortWorlds")); return bOn; } ///< Harbours and airports in the look of their world.
 
 art::TownArt RvTownArt(const Terrain& Land, const Network& Net, const Building& B)
 {
@@ -896,6 +897,7 @@ void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	if (!Now.Layout || !AirportArtOf(S, *Now.Layout, Art)) return;
 	static const bool bLanes = RvHas(TEXT("MownLanes"));
 	Art.squares = !bLanes;
+	if (RvPortWorlds()) { Art.clime = Clime; Art.dry = RvDryAt(Land, S.At(S.Length() / 2).XY()); }
 	Art.life = RvPortLife();
 	AddShape(Mesh, art::PaveAirport(Art), Out.Origin);
 	const art::WorksLook Look = art::BuildAirport(Art);
@@ -909,6 +911,7 @@ void FBuilder::AddDock(const Slab& S)
 	const art::Frame At = D.Frame;
 	D.Art.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
 	D.Art.life = RvPortLife();
+	if (RvPortWorlds()) { const art::V3 Q = At.At({-15, 0, 0}); D.Art.clime = Clime; D.Art.dry = RvDryAt(Land, {Q.x, Q.y}); } // On the land: nothing grows on the water.
 	const art::WorksLook Look = art::BuildDock(D.Art, D.Frame);
 	AddStill(Look);
 	AddHands(Look, 0, S.station);

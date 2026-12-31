@@ -30,6 +30,8 @@ struct AirportArt {
 	std::vector<Spot> radars, socks, fuel; ///< Only looks: put them where there is room. Fuel needs 24 x 14 m.
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
+	Clime clime = Clime::Mild;   ///< Its buildings are those of its world: see PortLook().
+	bool dry = true;             ///< Only for Hot: false where jungle grows.
 	bool life = false;            ///< People at work, things along the walls and in hangars, and wear on the concrete.
 	bool squares = false;         ///< A grass runway in bright squares, as until version 35.
 };

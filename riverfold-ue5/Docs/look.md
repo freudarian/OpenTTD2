@@ -209,5 +209,14 @@ For after version 37. Not built in Unreal; tried in a saved game with Game/Check
 - Stores: `HARBOUR_SIDE` and `HARBOUR_SIDE_HIGH` on both free sides of a row, with windows, a painted sign, a climbing plant, a bench and a barrel. The corner stones flickered with the side walls: they stand 1.5 cm out now.
 - Airports: `WALL_GEAR` between the bays, `HANGAR_WORK` along both walls of a hangar, `TERMINAL_CLOCK` on the roof of a town airport of four bays or more. The concrete has slabs that were made again, cracks, marks of wheels and oil (`PaveAirport`), each kind 2 mm above the other and below the painted lines.
 - To check: whether the wear on the concrete flickers from far; whether people on an airfield walk through the vehicles that wait at the wall; how a hangar looks inside, since the pictures made here are dark there.
-- Not done: people on oil rigs, looks per world for harbours and airports.
+- Not done: people on oil rigs.
+
+## Harbours and airports of each world
+
+For after version 37. Not built in Unreal. Switch: `-RvNoPortWorlds` (all as in the mild world). 24 new pieces (`Art/src/port_worlds.cpp`), 1404 in all: make all assets again.
+
+- `DockArt` and `AirportArt` have `clime` and `dry`; `PortLook()` chooses: north logs, dry south clay with domes, rainforest painted boards with thatch, toy world blocks. The mild world stays as it was.
+- Of each: a store and the office of a harbour, the house of a grass airfield, and bay, end and gable of the terminal of a town airport. They take the places of the mild pieces, so lamps, people and clicks stay where they are.
+- City and large airports are modern everywhere. Cranes, lighthouses, clock towers, hangars, control towers and shipyards are the same everywhere too.
+- To check: the lamps at doors at night; whether a harbour in a rainforest gets thatch (the ground 15 m inland decides).
 - Picture: riverfold-art/unreal-ports/before-after.png.

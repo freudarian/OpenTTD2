@@ -32,6 +32,7 @@ DockPlan PlanDock(const DockArt &d, bool wood, int nx, int ny)
 }
 
 /** Dresses a free side of a store. `side` is 1 or -1. */
+constexpr uint32_t WALLS[5][7] = {{0xB85A42, 0xD9A566, 0x9C4A3C, 0xE2CFAE, 0xC77B5A, 0x7F9A8C, 0xD8B98C}, {0xA8703F, 0x9C3F30, 0xB98352, 0x8A5A38, 0xC79A62, 0x7A4A34, 0xA2552F}, {0xEBCB97, 0xF3E2C0, 0xE0AE76, 0xD99A6A, 0xF0D7A6, 0xE8BE8C, 0xF6EBD2}, {0x7FC4BE, 0xF2C14E, 0xE98A6B, 0xA9CF7A, 0xF0E2C0, 0x7FA9D6, 0xE9A9B4}, {0xF29AC0, 0xFFD166, 0x8FD3E8, 0xA6DB8C, 0xF7A36B, 0xC2A4EA, 0xFFF1D6}}; ///< Of stores: the mild world, then in the order of PortLook().
 void AddSide(std::vector<Placement> &out, const Frame &shed, int side, bool high) { Add(out, high ? piece::HARBOUR_SIDE_HIGH : piece::HARBOUR_SIDE, shed.Moved({0, side * 4.0, 0}).Turned(side * Pi / 2)); }
 
 /** What fills a block between the lanes. `f` is its middle, and `deep` and `wide` its size. */
@@ -39,6 +40,7 @@ enum class Block : uint8_t { Cargo, Timber, Steel, Boats, Sheds, Park, Boxes, En
 void FillBlock(Block what, const DockArt &d, const Frame &f, double deep, double wide, Random &r, WorksLook &out)
 {
 	std::vector<Placement> &s = out.still;
+	const int world = PortLook(d.clime, d.dry);
 	constexpr uint32_t TINTS[] = {0x5F8A6A, 0xB98458, 0x5F7FA0, 0xC2473A, 0xE0A93C};
 	/* Rows of the same thing. Some places are still free, more on a quiet day. */
 	auto rows = [&](int piece, double x, double y, double long_, double across, bool tinted) {
@@ -62,13 +64,12 @@ void FillBlock(Block what, const DockArt &d, const Frame &f, double deep, double
 			break;
 		case Block::Sheds: {
 			const int n = std::max(1, static_cast<int>((wide - 1) / (SHED_WIDE + .04)));
-			constexpr uint32_t WALLS[] = {0xB85A42, 0xD9A566, 0x9C4A3C, 0xE2CFAE, 0xC77B5A, 0x7F9A8C, 0xD8B98C};
 			int color = r.Below(7);
 			for (int i = 0; i < n; i++) {
 				const Frame shed = f.Moved({-deep / 2 + SHED_DEEP / 2 + .8, (i + .5 - n / 2.0) * (SHED_WIDE + .04), 0});
 				color = (color + 1 + r.Below(5)) % 7;
-				const bool high = r.Chance(.45);
-				Add(s, high ? piece::HARBOUR_STORE : piece::HARBOUR_SHED, shed, Rgb(WALLS[color]));
+				const bool high = r.Chance(.45) && world < 0;
+				Add(s, world >= 0 ? piece::PORT_STORE_LOG + world : high ? piece::HARBOUR_STORE : piece::HARBOUR_SHED, shed, Rgb(WALLS[world + 1][color]));
 				if (d.life) { if (i == 0) AddSide(s, shed, -1, high); if (i == n - 1) AddSide(s, shed, 1, high); }
 				out.marks.push_back({Mark::Kind::Lamp, shed.At({SHED_DEEP / 2 + .6, 0, 3.6}), 6});
 				if (r.Chance(.7)) Add(s, r.Chance(.5) ? piece::SACKS : piece::CRATES, shed.Moved({SHED_DEEP / 2 + 2.4, 2.4, 0}).Turned(r.In(0, 6)));
@@ -95,6 +96,7 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	std::vector<Placement> &s = out.still;
 	Random r(d.seed * 2 + 41);
 	const bool wood = d.size <= 1;
+	const int world = PortLook(d.clime, d.dry);
 	const double half = d.length / 2;
 	auto lamp = [&](double x, double y) { Add(s, piece::PLATFORM_LAMP, f.Moved({x, y, 0}), d.company); out.marks.push_back({Mark::Kind::Lamp, f.At({x, y, 3.2}), 11}); };
 	/* The deck, in squares of about 10 m. */
@@ -128,10 +130,9 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	std::vector<Box> taken{{-d.deep, 0, -4.5, 4.5}}; // The way from the land to the quay stays free.
 	auto free = [&](double x, double y, double q) { for (const Box &b : taken) if (x + q > b.x0 && x - q < b.x1 && y + q > b.y0 && y - q < b.y1) return false; return true; };
 	const Frame office = f.Moved({-d.deep + 5.2, end * 9.6, 0});
-	Add(s, piece::HARBOUR_HOUSE, office, d.company);
+	Add(s, world >= 0 ? piece::PORT_OFFICE_LOG + world : piece::HARBOUR_HOUSE, office, d.company);
 	out.marks.push_back({Mark::Kind::Lamp, office.At({3.6, 0, 2.6}), 6}); out.marks.push_back({Mark::Kind::Smoke, office.At({-1.6, 2.4, 7.7}), .15});
 	taken.push_back({-d.deep, -d.deep + 10.5, std::min(end * 4, end * 15.5), std::max(end * 4, end * 15.5)});
-	constexpr uint32_t WALLS[] = {0xB85A42, 0xD9A566, 0x9C4A3C, 0xE2CFAE, 0xC77B5A, 0x7F9A8C, 0xD8B98C};
 	const int sheds = d.size == 1 ? 1 : d.size == 2 ? 5 : 10;
 	int color = r.Below(7);
 	double ya = -end * 5.4, yb = end * 16.4;
@@ -143,8 +144,8 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 		if (std::abs(mid) + SHED_WIDE / 2 > half - 1) continue;
 		color = (color + 1 + r.Below(5)) % 7;
 		const Frame shed = f.Moved({row, mid, 0});
-		const bool high = d.size > 1 && r.Chance(.5);
-		Add(s, high ? piece::HARBOUR_STORE : piece::HARBOUR_SHED, shed, Rgb(WALLS[color]));
+		const bool high = d.size > 1 && r.Chance(.5) && world < 0;
+		Add(s, world >= 0 ? piece::PORT_STORE_LOG + world : high ? piece::HARBOUR_STORE : piece::HARBOUR_SHED, shed, Rgb(WALLS[world + 1][color]));
 		if (d.life && i == 0) AddSide(s, shed, k > 0 ? -1 : 1, high);
 		last[i % 2] = {shed, high, true};
 		out.marks.push_back({Mark::Kind::Lamp, shed.At({SHED_DEEP / 2 + .6, 0, 3.6}), 6});
