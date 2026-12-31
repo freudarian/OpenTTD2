@@ -797,8 +797,10 @@ static void SetTones(FPostProcessSettings& S, float Night)
 	S.FilmShoulder = FMath::Lerp(0.18f, 0.26f, Night);
 	S.ExpandGamut = Night; // It turns bright red into orange.
 }
+/* Version 37 held beside the chosen pictures: sunlit roofs and paving were washed out. A little less light and a little more colour by day. -RvNoDeeperDay: as in 37. */
+static bool Deeper() { static const bool bOn = NewLook() && RvHas(TEXT("DeeperDay")); return bOn; }
 static float DayWarmth() { return NewLook() ? 6400 : 6700; }
-static float DayBias() { return NewLook() ? 0.5f : 0.3f; }
+static float DayBias() { return Deeper() ? 0.25f : NewLook() ? 0.5f : 0.3f; }
 static float SkyShare(float Night) { return NewLook() ? FMath::Lerp(1.6f, 1.1f, Night) : 1.1f; }
 
 void ARvWorld::BuildSky()
@@ -1025,9 +1027,10 @@ void ARvWorld::UpdateSky(float Delta)
 	if (NewLook())
 	{
 		/* The eye makes every picture as bright as grey stone. A land full of snow must stay white, most of all under a grey sky. */
-		S.AutoExposureBias += float(Sky.white) * (0.6f + 1.3f * Grey) * (1 - Night); // As bright under a grey sky as under a fine one: about 210 of 255, so that its shapes can still be seen.
+		S.AutoExposureBias += float(Sky.white) * ((Deeper() ? 0.85f : 0.6f) + 1.3f * Grey) * (1 - Night); // As bright under a grey sky as under a fine one: about 210 of 255, so that its shapes can still be seen.
 		S.WhiteTemp = FMath::Lerp(S.WhiteTemp, 6300.f, float(Sky.white) * (1 - Night));
 	}
+	if (Deeper()) { const float Full = FMath::Lerp(1.18f, 1.08f, Night); S.ColorSaturation = FVector4(Full, Full, Full, 1); }
 	SetTones(S, Night);
 	/* More and darker clouds with the weather. */
 	if (Cloud)
