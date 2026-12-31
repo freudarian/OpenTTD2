@@ -373,6 +373,22 @@ static void TestLate()
 	Check(many > 0 && stay, "and what is not old stays", double(now.size()));
 }
 
+namespace rv { struct TestVehicles { static std::vector<RivalIdea> Ideas(World &w, Rival &r) { std::vector<RivalIdea> all; w.FindIdea(r, &all); return all; } }; }
+/** Shops that have more than they can sell pay less, so a rival expects less from them. */
+static void TestShops()
+{
+	World w = NewWorld(1, 8, 1, 3, 1);
+	for (int k = 0; k < 24 && w.Others().all.empty(); k++) Run(w, World::MONTH);
+	Rival &r = const_cast<Rival &>(w.Others().all.begin()->second);
+	const_cast<Economy &>(*w.Money()).companies.at(r.company).cash = 5000000000;
+	for (auto &[id, i] : const_cast<Economy &>(*w.Money()).industries) for (size_t k = 0; k < SlotsOf(i.kind).out.size(); k++) if (ShopSells(SlotsOf(i.kind).out[k])) i.now.could[k] = 60; // As if they work a little.
+	auto hopes = [&] { double shops = 0, others = 0; for (const RivalIdea &i : TestVehicles::Ideas(w, r)) (i.line.to.type == Party::Type::Town && ShopSells(i.line.cargo) ? shops : others) += i.profit; return std::pair{shops, others}; };
+	const auto [empty, same] = hopes();
+	for (auto &[id, t] : const_cast<Towns &>(*w.Cities()).list) for (int c = 0; c < CargosEnd(); c++) if (ShopSells(Cargo(c))) t.shops[Cargo(c)] = 100000;
+	const auto [full, still] = hopes();
+	Check(empty > 0 && full > 0 && full < empty * 0.8 && still == same, "a rival expects less from full shops, and the same from everything else", full / empty);
+}
+
 /** Several companies for many years, each year a copy that goes on in the same way. */
 static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 {
@@ -435,7 +451,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"shops", TestShops}, {"late", TestLate}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
