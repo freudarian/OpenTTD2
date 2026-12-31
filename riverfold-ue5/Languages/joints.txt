@@ -180,6 +180,7 @@ en excellent
 en good
 en fair
 en poor
+en terrible
 en bad
 to
 en terrible
