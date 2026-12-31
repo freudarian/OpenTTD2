@@ -307,6 +307,8 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empt
 | Sea up to the horizon, pale mist, calmer marshes, dry plants in the desert, narrower rows on fields | [look.md](look.md), "Version 39 beside version 38" | `dev.sh look 40-sea`, `look 40-mist` and `look 39-desert`; the switches stand there |
 | Rivals build roads for trucks, only the missing piece of one, and bridges at sharp angles are long enough (rules only) | [rivals.md](rivals.md) | a game with rivals after some years |
 | Repaired in `dev.sh look`: it starts with `-RvOnlyBars`, or the old tools of the tests take the keys for Road and Track; a building is asked for with its place; no note about Escape over a picture | `RvChecks.cpp`, `RvPlayer.cpp` | `look 39-house`, `look 39-connects`, `look 39-first`, `look 39-edge-large` |
+| Vehicles go to a depot for a newer model also without breakdowns, signals and tracks find their place at platforms and switches, and a waiting train says who stands first in its queue (rules and windows only) | [trains.md](trains.md) | a train that waits at a red signal: its window |
+| Two trucks more in the toy world: Drum (1942) and Domino (1985) | `Art/src/toy_vehicles.cpp` | the shop of a truck depot there, and both on the road with their lamps by night |
 | Goods of the toy world pay less for each unit, because its vehicles take two to four times as many (rules only) | [economy.md](economy.md) | the prices in a toy world |
 | A new track keeps 20 m from truck stops and yards, and a truck that blocks a queue for minutes is towed to a depot (rules only) | [roads.md](roads.md), [stations.md](stations.md) | an old saved game with a queue that stood still |
 
