@@ -88,6 +88,9 @@ Someone SomeoneOf(uint64_t seed, int year, int age) ///< Age 0 for a child, 1 fo
 	return p;
 }
 
+/** As at a building site: from 1970 on in bright colours. */
+void WorkClothes(Someone &p, int year, Random &r) { p.body = year < 1965 || r.Chance(.6) ? piece::BODY_WORKER : piece::BODY_CASUAL; constexpr uint32_t OLD[] = {0x5D6F86, 0x7A6A52, 0x8A4A3A, 0x5F6B4A}; p.coat = year >= 1970 ? Rgb(r.Chance(.6) ? 0xF08A2C : 0xE6D23A) : Rgb(OLD[r.Below(4)]); p.legs = Rgb(r.Chance(.5) ? 0x3E5170 : 0x5A4A3A); Fit(p); }
+
 Frame ArmOf(const Frame &hip, double k, double swing) { return hip.Moved({-.005, k * .172, SHOULDER}).Rolled(k * .13).Tipped(-swing); }
 V3 HandOf(const Frame &arm) { return arm.At({.07, 0, -HAND}); }
 Frame Upright(const Frame &f, V3 at) { Frame g; g.o = at; g.x = Norm({f.x.x, f.x.y, 0}); g.y = Cross(g.z, g.x); return g; }
@@ -254,14 +257,34 @@ Frame FrameAt(const Pavement &a, const Traveller &w)
 
 } // namespace
 
+Pavement WalkOn(const WorksWay &way, uint64_t seed)
+{
+	Pavement out;
+	std::vector<double> at{0};
+	for (size_t i = 1; i < way.line.size(); i++) at.push_back(at.back() + Len(way.line[i] - way.line[i - 1]));
+	if (way.line.size() < 2 || at.back() < 6) return out;
+	out.length = at.back(); out.from = -.7; out.to = .7; out.work = true; out.seed = seed;
+	out.people = std::clamp(static_cast<int>(out.length / 22), 1, 3);
+	out.along = [line = way.line, at = std::move(at)](double s) {
+		const size_t i = std::clamp<size_t>(std::upper_bound(at.begin(), at.end(), s) - at.begin(), 1, at.size() - 1);
+		const double t = std::clamp((s - at[i - 1]) / std::max(.01, at[i] - at[i - 1]), 0.0, 1.0);
+		Frame f; f.o = Mix(line[i - 1], line[i], t);
+		V3 d = line[i] - line[i - 1]; d.z = 0;
+		if (Len(d) > .001) { f.y = Norm(d); f.x = Cross(f.y, f.z); }
+		return f;
+	};
+	return out;
+}
+
 void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 {
 	if (a.length < 4 || !a.along) return;
 	for (int i = 0; i < a.people; i++) {
 		Random r = Dice(a.seed, i, 6);
 		const bool doors = a.doors.size() > 1 && r.Chance(.7);
-		const double kind = r.Unit(), wide = a.to - a.from;
-		Someone p = SomeoneOf(a.seed * 977 + i, v.year, 2);
+		const double kind = a.work ? 1 : r.Unit(), wide = a.to - a.from;
+		Someone p = SomeoneOf(a.seed * 977 + i, v.year, a.work ? 1 : 2);
+		if (a.work) { WorkClothes(p, v.year, r); p.hold = r.Chance(.35) ? Pram : p.hold == Bag || p.hold == Basket ? Nothing : p.hold; }
 		const bool slow = p.body == piece::BODY_ELDER || p.body == piece::BODY_GRANNY;
 		const double speed = !doors ? 1.15 : slow ? r.In(.7, .85) : r.In(1.1, 1.5);
 		const Traveller w = TravelAt(a, i, speed, v, doors, kind >= .24 && kind < .50 ? Who::Pair : Who::One);
@@ -270,7 +293,13 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 		if (!Near(f.o, v)) continue;
 		Mood m; m.done = w.done; m.pace = 1; m.t = v.seconds + i;
 		const bool wet = v.rain > .25 && Dice(p.seed, 14).Unit() < .8;
-		if (kind < .10 && !slow) {
+		if (a.work && p.hold == Pram) {
+			/* Its wheel stays on a way that goes up or down. */
+			const V3 back = a.along(std::max(0.0, w.at.s - 1)).o, ahead = a.along(std::min(a.length, w.at.s + 1)).o;
+			const double rise = (ahead.z - back.z) / std::max(.5, std::hypot(ahead.x - back.x, ahead.y - back.y)) * (Dot(f.x, ahead - back) > 0 ? 1 : -1);
+			Stand(out, p, f, m); Add(out, piece::BARROW, f.Moved({1.22 * p.size, 0, 1.22 * p.size * rise}).Tipped(-std::atan(rise)), Rgb(0x4E7F5A));
+		}
+		else if (kind < .10 && !slow) {
 			/* With a pram. */
 			p.hold = Pram; Stand(out, p, f, m); const Frame g = f.Moved({1.02 * p.size, 0, 0}); Add(out, piece::PRAM, g, CoatOf(r));
 		} else if (kind < .24 && !slow) {
@@ -417,7 +446,7 @@ void PoseCrew(std::span<const Crew> crew, bool coats, uint64_t seed, const LifeV
 		Random r = Dice(who, 23);
 		Someone p = SomeoneOf(who, v.year, !coats && c.doing < Doing::Drum && r.Chance(.22) ? 0 : 1);
 		p.hold = Nothing;
-		if (coats) { p.body = v.year < 1965 || r.Chance(.6) ? piece::BODY_WORKER : piece::BODY_CASUAL; constexpr uint32_t OLD[] = {0x5D6F86, 0x7A6A52, 0x8A4A3A, 0x5F6B4A}; p.coat = v.year >= 1970 ? Rgb(r.Chance(.6) ? 0xF08A2C : 0xE6D23A) : Rgb(OLD[r.Below(4)]); p.legs = Rgb(r.Chance(.5) ? 0x3E5170 : 0x5A4A3A); Fit(p); }
+		if (coats) WorkClothes(p, v.year, r);
 		if (c.doing == Doing::Drum || c.doing == Doing::Blow) { if (p.skirt || p.body == piece::BODY_WORKER) p.body = piece::BODY_GENT; p.coat = Rgb(0xB8352F); p.legs = Rgb(0x2F3A4E); Fit(p); }
 		const double t = v.seconds + r.In(0, 60);
 		/* How far the body bends, and both arms forward. */

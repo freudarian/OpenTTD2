@@ -694,7 +694,7 @@ static void AddRibbon(FStrip& Out, const std::vector<Vec3>& Line, TFunctionRef<F
 	}
 }
 
-TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft, const Surroundings* Around, const std::vector<rv::Draft>& More, const rvui::Purse& Purse)
+TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, const std::vector<House>& Houses, const Draft& Draft, const Surroundings* Around, const std::vector<rv::Draft>& More, const rvui::Purse& Purse, const Woods* Trees)
 {
 	auto Out = MakeShared<FRvPreview>();
 	Out->More = More;
@@ -716,6 +716,12 @@ TSharedPtr<FRvPreview> MakePreview(const Terrain& Land, const Network& Net, cons
 		if (!bAny) Strip.Origin = Out->Origin = Cm(P.line[0]);
 		bAny = true;
 		AddRibbon(Strip, P.line, [&](int32 i) { return size_t(i) >= Beyond[n].first && size_t(i) < Beyond[n].second ? Dear(i) : P.state[i] == 2 ? WRONG : P.state[i] == 1 ? HIGH : P.state[i] == 3 ? DEEP : GOOD; }, &P.ground, RulesOf(Draft.kind).side);
+	}
+	if (Draft.kind == Kind::Track || (Draft.kind == Kind::Road && !SpecOf(Draft.road).path))
+	{
+		std::vector<const Plan*> Rides;
+		for (const Plan& P : Plans) Rides.push_back(&P);
+		rvui::AddView(Out->View, Rides, Land, Trees);
 	}
 	/* One plan for the panel: the parts in a row. */
 	Plan& P = Out->Plan = MoveTemp(Plans[0]);

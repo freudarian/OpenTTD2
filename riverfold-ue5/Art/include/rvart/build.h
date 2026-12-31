@@ -8,11 +8,6 @@ namespace rv::art {
 
 /* ---- People who do something at one place. ---- */
 
-enum class Doing : uint8_t { Hammer, Shovel, Sweep, Point, Look, Cheer, Wave, Drum, Blow, End }; ///< Blow: plays a trumpet.
-struct Crew {
-	Frame at;                     ///< On the ground, or on the boards of a scaffold. x is where they look.
-	Doing doing = Doing::Look;
-};
 /** `coats`: work clothes, as at a building site. Otherwise people of the town. */
 void PoseCrew(std::span<const Crew> crew, bool coats, uint64_t seed, const LifeView &view, std::vector<Placement> &out);
 

@@ -569,7 +569,7 @@ void ARvPlayer::PressChecks(float Delta)
 			Click(Button(ERvAct::Sheet, RvCameraSee), TEXT("What to see"));
 			Until(3, [this] { return Shows(rvui::Window::SeeThrough); });
 			Do([this, Check] { Check(Shows(rvui::Window::SeeThrough), TEXT("the button opens the window")); });
-			static const TCHAR* const Names[] = {TEXT("none"), TEXT("speed"), TEXT("slopes"), TEXT("owners"), TEXT("jams"), TEXT("served"), TEXT("airports"), TEXT("ships"), TEXT("heights"), TEXT("access")};
+			static const TCHAR* const Names[] = {TEXT("none"), TEXT("speed"), TEXT("slopes"), TEXT("owners"), TEXT("jams"), TEXT("served"), TEXT("airports"), TEXT("ships"), TEXT("heights"), TEXT("access"), TEXT("scenic")};
 			static_assert(UE_ARRAY_COUNT(Names) == size_t(rvui::Wash::COUNT));
 			for (int32 i = 1; i < int32(rvui::Wash::COUNT); i++)
 			{
