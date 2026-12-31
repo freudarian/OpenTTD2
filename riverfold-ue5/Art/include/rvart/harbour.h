@@ -37,6 +37,7 @@ struct ShipyardArt {
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
 	bool life = false;           ///< People at work, as for a dock.
+	Clime clime = Clime::Mild; bool dry = true; ///< The hall of its world: see WorldOf().
 };
 constexpr double SHIPYARD_HALF = 22, SHIPYARD_BACK = 26;
 /** Origin: the middle of the front of its hall, at the shore, at the height of its floor. x points to the water. */

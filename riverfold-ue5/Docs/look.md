@@ -217,7 +217,7 @@ For after version 37. Not built in Unreal. Switch: `-RvNoPortWorlds` (all as in 
 
 - `DockArt` and `AirportArt` have `clime` and `dry`; `PortLook()` chooses: north logs, dry south clay with domes, rainforest painted boards with thatch, toy world blocks. The mild world stays as it was.
 - Of each: a store and the office of a harbour, the house of a grass airfield, and bay, end and gable of the terminal of a town airport. They take the places of the mild pieces, so lamps, people and clicks stay where they are.
-- City and large airports are modern everywhere. Cranes, lighthouses, clock towers, hangars, control towers and shipyards are the same everywhere too.
+- City and large airports are modern everywhere. Cranes, lighthouses, clock towers, hangars and control towers are the same everywhere too.
 - To check: the lamps at doors at night; whether a harbour in a rainforest gets thatch (the ground 15 m inland decides).
 - Picture: riverfold-art/unreal-ports/before-after.png.
 
@@ -283,9 +283,21 @@ For after version 39. Not built in Unreal. 16 new pieces, so **all assets again*
 - **Truck stops** follow the freight that comes in most at their station (`FRvStationInfo::Load`): boxes with a heap and a funnel, a rack for logs, planks and steel, a tank with a pump, a pen, a small vault, and the old shed for all others. What waits at the kerb is that freight too. A stop without freight keeps the shed.
 - **Traffic lights:** green cast iron before 1960, slim and dark from 2005, of candy in the toy world.
 - **Stations of the toy world:** a castle of blocks with a key, and three globes of glass. The small halt stays.
-- **Headquarters** of the first sizes: logs, clay with a dome, palm leaves, blocks. The large ones keep their shape and take the stone of their world. Trees and hedges fit too.
+- **Headquarters** of the first sizes: logs, clay with a dome, palm leaves, blocks. The large ones: see below. Trees and hedges fit too.
 - **Locks and canals** have the stone of their world, and the keeper lives in a house like the office of the harbour there (`DressStone`).
 
 Switches: `-RvNoStreetWorlds` for truck stops, lights and headquarters, `-RvNoStoneWorlds` for locks and canals.
 
 What to look for: a truck stop at a mine must change within two seconds after its first freight came in, and then stay (`art::NextLoad`: another kind must bring half as much again for 90 days, and a year must have passed); the funnel may not hang over the road; lamps at the stops and at the doors of the toy stations by night; the keeper's house stands on its ground.
+
+## Aqueducts, shipyards and large headquarters of each world
+
+For version 40. Not built in Unreal. One new piece (`SHIP_SHOP`), no new materials and no new wrapper, but **all assets again**: the stones of aqueducts can now be coloured, and what is inside a shipyard left the mild hall. Picture: riverfold-art/unreal-streets/aqueducts-shipyards-headquarters.png.
+
+- **Aqueducts** have the stone of the locks and canals of their world (`DressStone`). In the toy world each block has its own colour, and iron, steel and concrete are a blue trough on yellow legs.
+- **Shipyards** in the other worlds get a hall from the parts of the great works (`GREAT_BAY`, `GREAT_ROOF`, `GREAT_FACE`): boards below slate, plaster with small domes, painted wood below palm leaves, and blocks with a striped roof. Ship, scaffolds and crane inside are the same everywhere.
+- **Headquarters** of the three largest sizes (`HeadSeat` in town.cpp) are made of those parts too, and grow by themselves: in the north a hall that gets one tower and then two, in the desert terraces with gardens and a dome, in the rainforest four wings around a middle that rises, with pavilions, and in the toy world a castle with more towers and a tent that climbs. With a landing on the roof they are two floors high with towers at the corners. The glass tower since 1955 stays in the mild world only.
+
+Switches: `-RvNoStoneWorlds` aqueducts, `-RvNoPortWorlds` shipyards. `-RvNoStreetWorlds` headquarters.
+
+What to look for: the gap between the roof and the front beam of a shipyard, from the water; a headquarters on a slope, where the stones below its walls must reach the land; and the largest one with helicopters landing beside its towers.

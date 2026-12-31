@@ -273,7 +273,7 @@ BridgeLook BuildAqueduct(const AqueductArt &a)
 		const double s0 = a.from + i * step, s1 = s0 + step;
 		for (double k : {-1.0, 1.0}) {
 			const Frame f = Bank(a.along, s0, s1, AQUEDUCT_HALF, k);
-			Add(out.still, piece, f, paint, {1, Len(a.along(s1).At({0, k * AQUEDUCT_HALF, 0}) - a.along(s0).At({0, k * AQUEDUCT_HALF, 0})) / 4, 1});
+			Add(out.still, piece, f, style == Style::Stone ? PLAIN : paint, {1, Len(a.along(s1).At({0, k * AQUEDUCT_HALF, 0}) - a.along(s0).At({0, k * AQUEDUCT_HALF, 0})) / 4, 1});
 			if (i % 8 == 4) { const Frame lamp = Upright(f).Moved({-.75, 0, .55}); Add(out.still, piece::PLATFORM_LAMP, lamp, Rgb(0x2F6B5E)); out.marks.push_back({Mark::Kind::Lamp, lamp.At({0, 0, 3.2}), 8}); }
 		}
 		const Frame f = Bank(a.along, s0, s1, 0, -1);
@@ -311,7 +311,7 @@ BridgeLook BuildAqueduct(const AqueductArt &a)
 		if (style == Style::Stone && own[i]) top -= 6.1;
 		if (style == Style::Iron && own[i]) top -= 5.4;
 		if (top <= ground) continue;
-		Add(out.still, head, f.Moved({0, 0, top}), paint);
+		Add(out.still, head, f.Moved({0, 0, top}), style == Style::Stone ? PLAIN : paint);
 		for (double z = top - cap; z > ground; z -= tall) Add(out.still, part, f.Moved({0, 0, z - tall}), style == Style::Stone ? PLAIN : paint);
 	}
 	if (style == Style::Stone || style == Style::Iron) for (int i = 0; i < spans; i++) {

@@ -1037,9 +1037,9 @@ static void Docks()
 			CHECK(cranes.size() == count && (count > 0) == (k == 2), "A dock has %zu pieces of cranes", cranes.size());
 		}
 	}
-	for (double slip : {32.0, 62.0, 134.0}) {
+	for (double slip : {32.0, 62.0, 134.0}) for (int world = 0; world < 5; world++) {
 		ShipyardArt y;
-		y.slip = slip;
+		y.slip = slip; y.clime = std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[world]; y.dry = world == 2;
 		for (const Placement &p : BuildShipyard(y, {}).still) CHECK(p.frame.o.x > -SHIPYARD_BACK - .01 && p.frame.o.x <= slip + .5 && std::abs(p.frame.o.y) <= SHIPYARD_HALF && (std::abs(p.frame.o.y) > 14 || p.frame.o.x < 0 || p.piece == piece::SLIPWAY), "%s of a shipyard is outside", PieceAt(p.piece).name.c_str());
 	}
 }
@@ -1465,8 +1465,8 @@ void Walls()
 /* Headquarters stay on their site, grow, and leave the air above the landing free. */
 void Heads()
 {
-	double before = 0;
-	for (int size = 0; size < 5; size++) for (int year : {1930, 1980}) for (bool landing : {false, true}) for (uint64_t seed = 0; seed < 6; seed++) {
+	double before[7] = {};
+	for (int size = 0; size < 5; size++) for (int year : {1930, 1980}) for (bool landing : {false, true}) for (uint64_t seed = 0; seed < 7; seed++) { // 6 is the rainforest.
 		HeadArt a; a.size = size; a.landing = landing; a.year = year; a.seed = seed; a.clime = static_cast<Clime>(seed % 4); a.dry = seed < 4;
 		const TownLook look = BuildHead(a);
 		int out = 0, air = 0, under = 0, colours = 0; double high = 0;
@@ -1485,7 +1485,7 @@ void Heads()
 		CHECK(out == 0, "%d corners of headquarters %d (landing %d) are outside the site", out, size, landing);
 		CHECK(air == 0 && under == 0, "%d corners of headquarters %d stand above its landing, %d touch it", air, size, under);
 		CHECK(colours > 0 && !look.marks.empty(), "headquarters %d has no badge or no lamps", size);
-		if (!landing && year == 1980 && seed == 0) { CHECK(high > before + 1, "headquarters %d is not higher than the one before (%.1f)", size, high); before = high; }
+		if (!landing && year == 1980) { CHECK(high > before[seed] + 1, "headquarters %d of %d is not higher than the one before (%.1f, %.1f)", size, static_cast<int>(seed), high, before[seed]); before[seed] = high; }
 	}
 }
 

@@ -33,6 +33,5 @@ Looked for again on 2026-12-31, in the descriptions 01 to 19, the pictures of ve
 |---|---|
 | No traffic of horses before 1905 | needs the rules: towns have no private traffic before `CARS_FROM` |
 | Footbridges, waypoints and statues are the same in all years and worlds; the sheds of truck stops differ by cargo, but not by world | plain, but small |
-| Shipyards are the same in all worlds, and so are aqueducts | seen by few |
 | Hedges, bay roofs and kiosks of yards are the same in all worlds | seen beside the new houses |
 | People on oil rigs | small, seen by few |

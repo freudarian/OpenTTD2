@@ -2,6 +2,8 @@
 #include "rvart/harbour.h"
 #include "rvart/ship.h"
 #include "rvart/build.h"
+#include "rvart/great.h"
+#include <array>
 #include <algorithm>
 
 namespace rv::art {
@@ -305,6 +307,26 @@ void PoseGangway(V3 quay, V3 ship, std::vector<Placement> &out)
 	Add(out, piece::GANGWAY, g, PLAIN, {Len(way) / 6, 1, 1});
 }
 
+/** The hall over a slipway. In the other worlds it is made of the parts of their great works. */
+static void ShipHall(const ShipyardArt &y, const Frame &f, std::vector<Placement> &out)
+{
+	Add(out, piece::SHIP_SHOP, f, y.company);
+	const int world = WorldOf(y.clime, y.dry);
+	if (world == 0) { Add(out, piece::SHIP_HALL, f, y.company); return; }
+	constexpr double HX = 12, HY = 13.4, TALL = 6.9 / GREAT_WALL;
+	constexpr uint32_t WALLS[GREAT_WORLDS][3] = {{}, {0xA5432F, 0x4F7185, 0xB9803F}, {0xEBCF9E, 0xE3B27A, 0xF4E6CC}, {0x6FA99A, 0xF0E3C8, 0xE0B04E}, {0xFFFFFF, 0xFFFFFF, 0xFFFFFF}};
+	const V3 wall = Rgb(WALLS[world][y.seed % 3]);
+	const double wide = 2 * HY / (2 * GREAT_SPAN_HALF);
+	for (int i = 0; i < 4; i++) {
+		const double x = -HX + (i + .5) * GREAT_BAY_WIDE;
+		for (double k : {1.0, -1.0}) { const Frame side = f.Moved({x, k * HY, 0}).Turned(k * Pi / 2); Add(out, piece::GREAT_BAY + world, side, wall, {1, 1, TALL}); Add(out, piece::GREAT_FOOT + world, side.Moved({.02, 0, .02}), PLAIN, {1, 1, .5}); }
+		Add(out, piece::GREAT_ROOF + world, f.Moved({x, 0, 6.9}).Turned(Pi / 2), wall, {wide, 1, TALL});
+		Add(out, piece::RAFTERS, f.Moved({x + 2.9, 0, 6.6}).Turned(Pi / 2), PLAIN, {HY, 2, 4.6}); // Its beams show from the water.
+	}
+	Add(out, piece::GREAT_FACE + world, f.Moved({-HX, 0, 0}).Turned(Pi), wall, {1, wide, TALL});
+	for (double x : {1.0, -1.0}) for (double k : {1.0, -1.0}) Add(out, piece::GREAT_PILLAR + world, f.Moved({x * HX, k * HY, 0}).Turned(x * k > 0 ? (x > 0 ? 0 : Pi) : (x > 0 ? -Pi / 2 : Pi / 2)), wall, {1.2, 1.2, TALL});
+}
+
 WorksLook BuildShipyard(const ShipyardArt &y, const Frame &f)
 {
 	WorksLook out;
@@ -312,7 +334,7 @@ WorksLook BuildShipyard(const ShipyardArt &y, const Frame &f)
 	Random r(y.seed * 2 + 23);
 	/* The ground, with a hall over the slipway. */
 	for (int i = 0; i < 3; i++) for (int j = 0; j < 4; j++) Add(s, piece::DOCK_STONE, f.Moved({-(i + .5) * SHIPYARD_BACK / 3, -SHIPYARD_HALF + (j + .5) * 11, -.02}), PLAIN, {SHIPYARD_BACK / 30, 1.1, 1});
-	Add(s, piece::SHIP_HALL, f.Moved({-SHIPYARD_BACK / 2 - .5, 0, 0}), y.company);
+	ShipHall(y, f.Moved({-SHIPYARD_BACK / 2 - .5, 0, 0}), s);
 	for (double k : {1.0, -1.0}) out.marks.push_back({Mark::Kind::Lamp, f.At({1, k * 6, 9}), 14});
 	/* Rails go down into the water. */
 	const double low = y.above + 6, fall = std::min(.16, low / y.slip);
@@ -361,7 +383,7 @@ std::vector<Placement> SampleHarbour(int look, Shape &body)
 	std::vector<Placement> out;
 	const Paint water = Made(Surface::Glass, 0x35737A, .06), land = Made(Surface::Plain, 0x86A552, .95);
 	const V3 colors[] = {Rgb(0x2F6B5E), Rgb(0x2E5E93), Rgb(0xA8342E), Rgb(0xD9962E)};
-	const double deep = look == 0 ? 26 : look == 1 ? 40 : look == 2 ? 58 : SHIPYARD_BACK, shore = look == 0 ? 14 : look == 1 ? 22 : look == 2 ? 34 : SHIPYARD_BACK, edge = look == 3 ? 0 : -(deep - shore);
+	const double deep = look == 0 ? 26 : look == 1 ? 40 : look == 2 ? 58 : SHIPYARD_BACK, shore = look == 0 ? 14 : look == 1 ? 22 : look == 2 ? 34 : SHIPYARD_BACK, edge = look >= 3 ? 0 : -(deep - shore);
 	Frame f; // z = 0 is the deck, x the water.
 	body.Quad({-400, -400, -DOCK_ABOVE}, {400, -400, -DOCK_ABOVE}, {400, 400, -DOCK_ABOVE}, {-400, 400, -DOCK_ABOVE}, water);
 	Random r(5);
@@ -381,7 +403,7 @@ std::vector<Placement> SampleHarbour(int look, Shape &body)
 		PoseBoat(b, at, out);
 		if (look == 0) PoseGangway({-.9, 9.5, .05}, {3.4, 9.5, .85}, out);
 	} else {
-		ShipyardArt y; y.company = colors[3]; y.seed = 3;
+		ShipyardArt y; y.company = colors[3]; y.seed = 3; if (look > 4) { y.clime = std::array{Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[(look - 5) % 4]; y.dry = look == 6; }
 		y.life = true; const WorksLook built = BuildShipyard(y, f); out = built.still; people(built);
 		BoatArt b; b.boat = Boat::Otter; b.company = colors[2]; b.look = Goods::Logs;
 		Frame at; at.o = {48, 0, -DOCK_ABOVE};

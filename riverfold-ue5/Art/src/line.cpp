@@ -976,10 +976,11 @@ void DressStone(std::vector<Placement> &all, Clime clime, bool dry)
 	int block = 0;
 	for (Placement &p : all) {
 		if (p.piece == piece::LOCK_HOUSE) { p.piece = OFFICE + PortLook(clime, dry); p.frame = p.frame.Moved({-.4, 0, 0}); p.scale = .74; continue; } // The keeper lives as the people of the harbour work.
-		if (p.piece == piece::CANAL_EDGE || p.piece == piece::CANAL_EDGE_OLD || p.piece == piece::CANAL_STEPS || (p.piece >= piece::LOCK_WALL && p.piece <= piece::LOCK_FLOOR && p.piece != piece::LOCK_LADDER)) {
+		if (p.piece == piece::CANAL_EDGE || p.piece == piece::CANAL_EDGE_OLD || p.piece == piece::CANAL_STEPS || (p.piece >= piece::LOCK_WALL && p.piece <= piece::LOCK_FLOOR && p.piece != piece::LOCK_LADDER) || p.piece == piece::AQUEDUCT_STONE || p.piece == piece::AQUEDUCT_ARCH || p.piece == piece::AQUEDUCT_PIER || p.piece == piece::AQUEDUCT_PIER_CAP || p.piece == piece::AQUEDUCT_END) {
 			const V3 c = clime == Clime::Toy ? Rgb(BLOCKS[block++ % 5]) : clime == Clime::Cold ? V3{.62, .68, .76} : dry ? V3{1.02, .74, .48} : V3{.66, .72, .54};
 			p.tint = {p.tint.x * c.x, p.tint.y * c.y, p.tint.z * c.z}; continue;
 		}
+		if (clime == Clime::Toy && p.piece >= piece::AQUEDUCT_IRON && p.piece <= piece::AQUEDUCT_SHAFT_HEAD) { p.tint = Rgb(BLOCKS[p.piece <= piece::AQUEDUCT_FLOOR ? 1 : 2]); continue; } // Its iron, steel and concrete are painted: a blue trough on yellow legs.
 		const bool wall = p.piece == piece::ARCH || p.piece == piece::ARCH_VAULT || p.piece == piece::PIER || p.piece == piece::PIER_CAP || p.piece == piece::PARAPET;
 		if (!wall && p.piece != piece::MOUTH_TRACK && p.piece != piece::MOUTH_ROAD && p.piece != piece::MOUTH_DOUBLE) continue;
 		if (clime == Clime::Toy) { const V3 c = Rgb(BLOCKS[block++ % 5]); p.tint = {c.x / stone.x, c.y / stone.y, c.z / stone.z}; }

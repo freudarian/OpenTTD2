@@ -998,6 +998,7 @@ void FBuilder::AddShipyard(const Shipyard& Y)
 	Art.company = CompanyColour;
 	Art.seed = Y.id;
 	Art.life = RvPortLife();
+	if (RvPortWorlds()) { Art.clime = Clime; Art.dry = RvDryAt(Land, Y.p); }
 	const art::WorksLook Look = art::BuildShipyard(Art, FrameAt({Y.p.x, Y.p.y, Y.z}, Y.out));
 	AddStill(Look);
 	AddHands(Look, 0, 0);
@@ -1070,7 +1071,9 @@ void FBuilder::AddCanal(uint32 Id, const FRvMoment& Now)
 		Art.to = FMath::Min(Long, (Last + 1.0) * E->Spacing());
 		Art.ground = [&Land = Land](double X, double Y) { return Land.Height(X, Y); };
 		Art.free = [this, E](double S) { return IsFreeBelow(Net, *E, S); };
-		AddStill(art::BuildAqueduct(Art));
+		art::BridgeLook Look = art::BuildAqueduct(Art);
+		InStone(Look.still, E->path.At((Art.from + Art.to) / 2));
+		AddStill(Look);
 		i = Last;
 	}
 	for (const Lock& L : E->locks)
