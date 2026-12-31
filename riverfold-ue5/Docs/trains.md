@@ -77,7 +77,8 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 - An order can ask for the best reliability that a service still gives the vehicle at its age (`Ask::BestReliability`, in percent). **For the game:** one more line in the list of questions, "Best reliability".
 - Timetables count in ticks of 1/20 second. An early train waits, a late one leaves as soon as it is ready.
 - Even distances on the first stop of the list. A slot that nobody takes is lost.
-- Models: 50, from 1890 on. Three electric ones need wires, 11 are for monorail and 11 for maglev.
+- Models: 64, from 1890 on. Three electric ones need wires, 11 are for monorail and 11 for maglev.
+- The toy world has its own vehicles, at the end of each list: 14 for trains, 9 for the road, 5 ships and 5 aircraft. `climates` in a model says in which worlds it is sold, for players and rivals. Wires, beams and magnets are for all worlds. Ask `Sells(company, model, year)`, or `OnSale(model, year, climate)`. The numbers balance with the usual ones; the test `toys_list` checks that every toy good can be carried in every year.
 
 ## Monorail and maglev
 

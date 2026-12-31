@@ -176,7 +176,7 @@ struct Offer {
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.model, s.company, s.taken, s.until, s.asked); }
 };
 /** What all lists of models have. */
-struct Ware { const char *name, *what, *about; uint16_t from, until; bool leads; }; ///< Leads: an engine or a vehicle, not a wagon.
+struct Ware { const char *name, *what, *about; uint16_t from, until; uint8_t climates; bool leads; }; ///< Leads: an engine or a vehicle, not a wagon.
 
 /** The part of Railway, and of the others, that knows orders and groups but not how vehicles move. */
 class Dispatch {
@@ -206,6 +206,8 @@ public:
 	bool Hidden(uint8_t company, uint16_t model) const;
 	bool Sells(uint8_t company, uint16_t model, int32_t year) const; ///< This company can buy it: it is on sale, or was offered to this company first.
 	bool keeps = false;                    ///< Setting::OldModels, as it was when somebody last looked. Not saved.
+	int climate = 0;                       ///< The world that it sells for, in the same way.
+	void Heed(const Economy &e); ///< Takes both from the settings.
 	const Offer *OfferFor(uint8_t company) const; ///< One that waits for an answer of this company, or null.
 	/** What the vehicles of each list are, and what each station has, for a look at all lists at once. */
 	struct Roll {

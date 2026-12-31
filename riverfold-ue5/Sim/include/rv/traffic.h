@@ -31,10 +31,11 @@ struct RoadModel {
 	Cargo load;
 	int32_t room, speed;     ///< Units, and units loaded in a second.
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
+	uint8_t climates = 7;    ///< One bit for each Climate in which it is sold. The toy world has its own.
 	bool Takes(Cargo kind) const { return Known(kind) && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<RoadModel> &RoadModels();
-bool OnSale(const RoadModel &model, int32_t year);
+bool OnSale(const RoadModel &model, int32_t year, int climate = 0);
 int32_t AllowedReliability(const RoadModel &model, int32_t year, int32_t age);
 int32_t RoomFor(const RoadModel &model, Cargo kind);
 
@@ -330,7 +331,7 @@ private:
 	Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) override;
 	std::string BadSwap(uint16_t from, uint16_t to) const override;
 	size_t Wares() const override { return RoadModels().size(); }
-	Ware WareOf(size_t model) const override { const auto &m = RoadModels()[model]; return {m.name, m.tram ? "tram" : m.load == Cargo::People ? "bus" : m.load == Cargo::Mail ? "mail van" : "truck", m.about, m.from, m.until, true}; }
+	Ware WareOf(size_t model) const override { const auto &m = RoadModels()[model]; return {m.name, m.tram ? "tram" : m.load == Cargo::People ? "bus" : m.load == Cargo::Mail ? "mail van" : "truck", m.about, m.from, m.until, m.climates, true}; }
 	int32_t FirstWare() const override { return 1000; }
 };
 

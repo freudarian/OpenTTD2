@@ -23,4 +23,3 @@ Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. 
 
 | Gap | Why it waits |
 |---|---|
-| The toy world has no vehicles of its own; it has only its cargo, houses and industries | large; ask first |

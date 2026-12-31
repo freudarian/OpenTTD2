@@ -387,7 +387,7 @@ std::vector<uint16_t> ARvPlayer::StageCars(int32 Coaches) const
 	for (int32 i = 0; i < int32(All.size()); i++)
 	{
 		const TrainModel& M = All[i];
-		if (M.needs != Rail::Plain || M.partner >= 0 || !OnSale(M, Year)) continue;
+		if (M.needs != Rail::Plain || M.partner >= 0 || !OnSale(M, Year, int(World->Now().Map->Choices().climate))) continue;
 		if (M.engine && !Known(M.load) && M.power >= 400 && (Engine < 0 || FMath::Abs(M.kmh - 90) < FMath::Abs(All[Engine].kmh - 90))) Engine = i;
 		if (!M.engine && M.load == Cargo::People && Coach < 0) Coach = i;
 	}
@@ -764,7 +764,7 @@ void ARvPlayer::ShootRoads(float Delta)
 			TArray<uint32> Stations;
 			if (World->Now().Layout) for (const auto& [Id, B] : World->Now().Layout->berths) if (B.kind == StopKind::Bus && !B.yard) Stations.AddUnique(B.station);
 			int32 Model = -1;
-			for (int32 i = 0; i < int32(RoadModels().size()); i++) if (!RoadModels()[i].tram && OnSale(RoadModels()[i], World->Now().Date.year) && (Model < 0 || RoadModels()[i].load == Cargo::People)) { Model = i; if (RoadModels()[i].load == Cargo::People) break; }
+			for (int32 i = 0; i < int32(RoadModels().size()); i++) if (!RoadModels()[i].tram && OnSale(RoadModels()[i], World->Now().Date.year, int(World->Now().Map->Choices().climate)) && (Model < 0 || RoadModels()[i].load == Cargo::People)) { Model = i; if (RoadModels()[i].load == Cargo::People) break; }
 			if (Shed.ok && Model >= 0 && Stations.Num() >= 2)
 			{
 				const Result Bought = World->Do(TrafficCommand{BuyRoad{Shed.id, uint16(Model), NOTHING}});
@@ -907,7 +907,7 @@ void ARvPlayer::ShootShips(float Delta)
 		UE_LOG(LogTemp, Display, TEXT("Riverfold ships: shipyard %u, %d stations with a dock, last refusal: %s"), Yard, Stations.Num(), *Why);
 		if (Yard && Stations.Num() >= 2)
 		{
-			for (int32 i = 0; i < int32(ShipModels().size()) && !Boat; i++) if (OnSale(ShipModels()[i], World->Now().Date.year))
+			for (int32 i = 0; i < int32(ShipModels().size()) && !Boat; i++) if (OnSale(ShipModels()[i], World->Now().Date.year, int(World->Now().Map->Choices().climate)))
 			{
 				const Result Bought = World->Do(ShipCommand{BuyShip{Yard, uint16(i), NOTHING}});
 				if (Say(TEXT("buying a ship"), Bought)) Boat = Bought.id;
@@ -1000,7 +1000,7 @@ void ARvPlayer::ShootAir(float Delta)
 			for (int32 i = 0; i < int32(PlaneModels().size()); i++)
 			{
 				const PlaneModel& M = PlaneModels()[i];
-				if (!OnSale(M, World->Now().Date.year) || M.Rises() != bRises || !Fits(Spec, M.span / 10.0, M.length / 10.0) || M.runway > FieldOf(To).length || M.runway > Spec.length) continue;
+				if (!OnSale(M, World->Now().Date.year, int(World->Now().Map->Choices().climate)) || M.Rises() != bRises || !Fits(Spec, M.span / 10.0, M.length / 10.0) || M.runway > FieldOf(To).length || M.runway > Spec.length) continue;
 				if (Best < 0 || (bLargest ? M.span > PlaneModels()[Best].span : M.span < PlaneModels()[Best].span)) Best = i;
 			}
 			if (Best < 0) { UE_LOG(LogTemp, Display, TEXT("Riverfold air: nothing fits at size %d"), From); return; }

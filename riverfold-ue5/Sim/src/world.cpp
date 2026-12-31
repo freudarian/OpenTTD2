@@ -1425,6 +1425,7 @@ World::World(const NewGame &game, const Parallel &parallel) : land(game.map), ma
 	this->SetNet(this->net);
 	this->ships = std::make_unique<Ships>(uint64_t(this->map->Choices().seed) * 2654435761u + 8);
 	this->planes = std::make_unique<Planes>(uint64_t(this->map->Choices().seed) * 2654435761u + 9);
+	this->railway->Heed(*this->economy); this->traffic->Heed(*this->economy); this->ships->Heed(*this->economy); this->planes->Heed(*this->economy); // For windows that look before the first step.
 	this->ships->SetWater(Chart::Make(this->Here(), this->land.Reach(), parallel));
 	this->charted = this->net;
 	this->charted_layout = this->stations->Plan();

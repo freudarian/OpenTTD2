@@ -214,6 +214,13 @@ foreach(part copies1 copies2 bus coach truck train great keeps search loop loops
     add_test(NAME rival_${part} COMMAND rival_test ${part})
 endforeach()
 
+# Vehicles of the toy world.
+add_executable(toys_test tests/toys_test.cpp)
+target_link_libraries(toys_test PRIVATE rv Threads::Threads)
+foreach(part list shop rivals)
+    add_test(NAME toys_${part} COMMAND toys_test ${part})
+endforeach()
+
 add_executable(rv_addon tools/addon_check.cpp)
 target_link_libraries(rv_addon PRIVATE rv)
 add_executable(addon_test tests/addon_test.cpp)

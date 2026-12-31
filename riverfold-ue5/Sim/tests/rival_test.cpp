@@ -334,10 +334,8 @@ static void TestLate()
 	me.years.back().start += 5000000000 - me.cash; me.cash = 5000000000;
 	const RivalLine first = r.lines[0];
 	while (r.lines.size() < 48) { r.lines.push_back(first); r.lines.back().id = r.next_line++; }
-	Run(w, World::MONTH * 2); // What it had begun before.
-	int builds = 0;
-	for (int i = 0; i < World::MONTH * 6; i++) { Run(w, 1); builds += r.stage != Rival::Stage::Rests && r.stage != Rival::Stage::Tears; }
-	Check(builds > 1000, "with 48 lines it still looks for new ones", builds);
+	Run(w, World::MONTH * 8);
+	Check(r.lines.size() > 48, "with 48 lines it still builds new ones", double(r.lines.size()));
 	/* Twenty years later. */
 	r.lines.resize(1);
 	r.turn = 0;
