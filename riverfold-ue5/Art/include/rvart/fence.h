@@ -26,6 +26,16 @@ struct VergeArt {
 	SafeFunction<bool(double x, double y, double room)> taken; ///< Another road, a track, water, a building, a tree or a field's gate is less than `room` away. Empty: all is free.
 };
 std::vector<Placement> BuildVerge(const VergeArt &art);
+/** What grows and stands between the fields that M_Land paints, in one square of the land: hedges, low walls and wild strips. Squares beside each other fit together. */
+struct FieldEdgeArt {
+	double x = 0, y = 0, size = 128;     ///< Its corner, a multiple of 8 m, as its size.
+	Clime clime = Clime::Mild;
+	bool dry = true;                     ///< Only for Hot, as in WorksArt.
+	SafeFunction<double(double x, double y)> ground;
+	SafeFunction<bool(double x, double y)> free; ///< The land is painted as fields there, and nothing is built.
+};
+std::vector<Placement> BuildFieldEdges(const FieldEdgeArt &art);
+uint64_t PaintedField(double x, double y);   ///< Another number for each field of M_Land.
 /** Ditches along one side of a track or a road. The land stays as it is: two low banks with a dark, often wet bottom between them make it look dug. */
 struct DitchArt {
 	SafeFunction<Frame(double s)> along; ///< The middle of the ditch, x away from the line and y along it. The height does not matter.
