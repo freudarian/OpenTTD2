@@ -338,6 +338,26 @@ static void Money()
 	Keep("look-money", w);
 }
 
+/** A whole track between two towns with a cheap and a flat way: the longest that can be seen well from above. */
+static void Whole(const World &w, const std::vector<std::pair<double, std::pair<const TownData *, const TownData *>>> &pairs)
+{
+	rvui::Bench bench;
+	bench.Key(w, {}, rvui::Deed::Track);
+	rvui::Hand h = *bench.hand;
+	h.ask.about = uint32_t(rvui::BarItem::WholeLine);
+	h.line.on = h.line.ends = true;
+	for (size_t i = pairs.size(); i-- > 0;) {
+		const TownData &s = *pairs[i].second.first, &t = *pairs[i].second.second;
+		const Vec2 on = (t.Centre() - s.Centre()).Unit(), a = h.line.from = s.Centre() + on * (s.Radius() + 150), b = h.line.to = t.Centre() - on * (t.Radius() + 150);
+		if ((a - b).Length() > 3500) continue;
+		const rvui::Preview p = rvui::See(w, h);
+		if (!p.ok || std::none_of(p.marks.begin(), p.marks.end(), [](const rvui::Mark &m) { return m.tone == rvui::Tone::Dim && m.points.size() > 1; })) continue;
+		Shot("look-connects", "42-whole-line", (a + b) * 0.5, TurnOf(b - a) + 70, (a - b).Length() * 1.1, -44, "whole" + Draws(0, a, b).substr(6), "a whole track from " + s.name + " to " + t.name + " before it is built: the chosen way as a ribbon on the land, the flat way beside it pale but well seen, and the window with \"Build it\" and both prices");
+		return;
+	}
+	Check(false, "connects: a whole line with two ways");
+}
+
 /** A road that is being drawn and joins two towns, with a piece over the river between them when there is one. */
 static void Connects()
 {
@@ -358,6 +378,7 @@ static void Connects()
 		if (!p.ok || !Says(p, "Connects")) continue;
 		const double long_ = (*a - *b).Length();
 		Shot("look-connects", "39-connects", (*a + *b) * 0.5, TurnOf(*b - *a) + 70, std::max(500.0, long_ * 1.1), -44, Draws(1, *a, *b), "a road that is being drawn from " + two.first->name + " to " + two.second->name + ". The words beside its end have a line \"Connects\" with both names, and each town has a sign");
+		Whole(w, pairs);
 		Keep("look-connects", w);
 		return;
 	}
@@ -593,7 +614,7 @@ int main(int count, char **args)
 		{{"37-works-ways", "38-works-grow", "39-fields"}, AtWork},
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},
 		{{"37-prices", "37-subsidies", "38-profit", "39-first-railway"}, Money},
-		{{"39-connects"}, Connects},
+		{{"39-connects", "42-whole-line"}, Connects},
 		{{"38-dock-north", "38-airport-north", "40-shipyard-north", "40-stop-north", "40-head-north"}, [] { Worlds(Climate::North, "north"); }},
 		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south", "40-shipyard-south", "40-stop-south", "40-head-south"}, [] { Worlds(Climate::South, "south"); }},
 		{{"38-dock-toy", "38-airport-toy", "40-shipyard-toy", "40-stop-toy", "40-head-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},

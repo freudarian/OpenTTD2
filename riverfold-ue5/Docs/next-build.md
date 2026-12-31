@@ -291,6 +291,15 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 42, so far
+
+Not built in Unreal yet. Join it only after 41. No assets again so far, and the saves stay version 14.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| "Whole line" and "Whole road" in the build bars: two clicks, the game looks for a cheap and a flat way, and only "Build it" builds. A track planned over many kilometres is drawn with fewer strokes, and from far away also as a thin line | [bars.md](bars.md), "A whole line from two clicks" | `dev.sh look 42-whole`. Look at the pale second way, and pull the line while the camera moves: the search runs beside the frames, so nothing may stop |
+| An advice about trains that hold up others while they wait | [news.md](news.md) | a single track with trains to two places |
+
 ## Version 41
 
 Not built in Unreal yet. No assets again. A new file of the game: `RvBoarding.cpp`. The saves stay version 14.
@@ -365,7 +374,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 41` makes the pictures with 41 in their name, `look 40` to `look 37` those of the versions before, `look` all 81, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 41` makes the pictures with 41 in their name, `look 40` to `look 37` those of the versions before, `look` all 82, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.

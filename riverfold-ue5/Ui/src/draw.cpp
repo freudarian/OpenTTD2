@@ -351,7 +351,7 @@ static Preview WholeWork(const Ground &g, const Terrain &land, const Hand &h)
 	const Draft &like = mine->wish.like;
 	const double wide = 2 * RulesOf(like.kind, like.road).side;
 	/* The other proposal, paler. Not while something moves, because each place would need both. */
-	if (l.ends && l.grip < 0) {
+	if (l.ends && l.grip < 0 && !h.ask.Filter(L_BUILD)) { // Nor for the click that builds: it does not wait for a search.
 		const std::shared_ptr<const Proposal> other = LookFor(g, land, h, !flat);
 		if (other->line.problem.empty()) {
 			ShowWhole(other->line, Tone::Dim, wide, p);
@@ -676,8 +676,9 @@ static Part Drawings(const World &w, const Ask &ask)
 	p.total = int32_t(p.rows.size());
 	return p;
 }
-static Sheet DrawPanel(const World &w, const Ask &ask)
+static Sheet DrawPanel(const World &w, const Ask &given)
 {
+	const Ask ask = given.With(L_BUILD, 0); // Or after a line that could not be built each other button would build it.
 	const int32_t year = w.Money()->Today().year;
 	const int tab = std::clamp(ask.tab, 0, 3);
 	const Mode mode = ModeOf(ask);
