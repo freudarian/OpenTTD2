@@ -137,6 +137,24 @@ bool Traffic::MayJoin(const Mover &m, const Lane &lane, double at) const
 	return true;
 }
 
+/** The same for who waits beside the road, at a gate or in a bay. In a queue that creeps along there is never a gap, so after a while the next one that still can lets it in. */
+bool Traffic::LetIn(Mover &m, const Lane &lane, double at, int64_t tick)
+{
+	this->GiveBack(m);
+	if (this->MayJoin(m, lane, at)) return true;
+	if (m.waiting < 0) m.waiting = tick;
+	if (tick - m.waiting < ROAD_PATIENCE) return false;
+	/* Who stands half a metre inside doesn't go on, and must still leave room enough. */
+	const double from = at - m.body - ROAD_GAP - 1, to = at + ROAD_GAP;
+	if (auto b = this->borrowed.find(lane); b != this->borrowed.end()) for (auto &[who, x] : b->second) if (x.to > from && x.from < to) return false;
+	/* Nobody may stand on the rails for it. */
+	const Street &street = *this->lanes->Of(lane.edge);
+	for (const Gate &g : street.gates) if (const double end = lane.forward ? g.to : street.length - g.from; end > from - 25 && end < to) return false;
+	m.borrowed.push_back({lane, from, to});
+	this->borrowed[lane].push_back({m.key, m.borrowed.back()});
+	return false;
+}
+
 bool Traffic::Borrow(Mover &m, const Lane &lane, double from, double to)
 {
 	const int q = this->QueueOf(lane);
@@ -972,7 +990,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 	std::vector<std::pair<Mover *, Vec3>> moved; ///< And where its front was.
 	std::vector<Mover *> beside;                 ///< Of a company, and just passing somebody.
 	auto move = [&](Mover &m) {
-		if (m.way.empty()) return;
+		if (m.way.empty()) { m.borrowed.clear(); return; } // In a depot: it asks again.
 		std::vector<Way> list;
 		bool whole = true;
 		if (!std::all_of(m.route.begin(), m.route.end(), [&](const Way &w) { return next_lanes->Of(w.edge); })) { // Nearly always every road is still there.

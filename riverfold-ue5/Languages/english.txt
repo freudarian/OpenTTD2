@@ -5618,6 +5618,8 @@ en There are no signals and depots here.
 # Sim trips
 en {1} was stuck in the traffic and could not go on. It was towed to {2}. Fewer vehicles, or another road, would help here.
 # to
+en Vehicles have been waiting for three months to get out of {1}, because the road in front of it is full. Fewer vehicles, or a depot beside a quieter road, would help.
+# to
 en This depot no longer exists.
 # to
 en Trams need a tram depot.
