@@ -9170,8 +9170,6 @@ en Hide the windows
 # to
 en Only the land. Again: they come back
 # to
-en Ctrl+H
-# to
 en Take a picture
 # to
 en Opens the window for pictures
@@ -9433,8 +9431,6 @@ en Ctrl+P
 en Mute
 # to
 en No music for a moment
-# to
-en Ctrl+M
 # to
 en Backspace
 # to
@@ -14897,8 +14893,6 @@ en {1} of your files cannot be played
 en Your own songs come from the folder MP3
 # to
 en Looking in the folder MP3...
-# to
-en Copy MP3 files into the folder MP3 beside the game
 # to
 
 # Game RvWorld

@@ -127,6 +127,7 @@ static void Speak()
 {
 	Speaker speaker;
 	const std::string map = "Map";
+	Must(rvui::ForMac("Ctrl + Shift + H, Alt + One, Alt + F4, Altona") == "Cmd + Shift + H, Option + One, Cmd + Q, Altona", "the names of keys on a Mac");
 	Must(speaker.English() && &speaker.Say(map) == &map, "English costs nothing");
 	auto language = std::make_shared<rv::Language>();
 	std::vector<rv::Language::Problem> wrong;

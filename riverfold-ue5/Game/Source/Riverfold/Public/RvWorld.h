@@ -248,7 +248,7 @@ public:
 	virtual void Tick(float Delta) override;
 
 	const FRvMoment& Now() const { return *Moment; }     ///< The moment that the picture shows.
-	void Warm(bool bOn, const FVector& Eye = FVector::ZeroVector, const FRotator& Turn = FRotator::ZeroRotator); ///< Draws each kind of thing once, behind the loading picture.
+	void AskPrograms(); ///< Once, behind the loading picture: what the graphics card needs for all our pieces.
 	rv::Vec2 Home() const { return HomePlace; }          ///< Where the player begins.
 	rv::Vec2 Meadow() const;
 	double Surface(double X, double Y) const;            ///< The land, or the water above it. Metres.
@@ -441,6 +441,7 @@ protected:
 	FVector2D GrassWind = FVector2D::ZeroVector, GrassDrift = FVector2D::ZeroVector; ///< How far grass leans, from 0 to 1, and how far the gusts have run, in metres.
 	TArray<FRvTuft> Tufts;               ///< Squares of grass around the camera. Each has a fixed place in a turning grid.
 	TArray<FRvNode> Nodes;
+	rv::Vec2 LandHalf{1e9, 1e9};     ///< The map ends there. Beyond it the land is coarser.
 	TArray<int32> Asking;
 	TMap<int32, FRvCell> Cells;
 	TArray<TArray<UInstancedStaticMeshComponent*>> SparePlants;
@@ -591,8 +592,6 @@ private:
 	TMap<int32, URvPatchComponent*> ExtraWater; ///< For each tile of land with water that the map does not have. They are in Kept as well.
 	UPROPERTY() TArray<TObjectPtr<URvPatchComponent>> Spare;
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> KeptPlants;
-	UPROPERTY() TArray<TObjectPtr<class UMeshComponent>> Warmers; ///< Only while loading, see RvWarm.cpp.
-	TArray<FTransform> WarmOwn, WarmLast;    ///< For each of them: in its own square, and where it was in the last frame.
 	UPROPERTY() TObjectPtr<URvPatchComponent> PreviewPart;
 	UPROPERTY() TObjectPtr<URvPatchComponent> WashPart;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Vehicles; ///< Four for each train.

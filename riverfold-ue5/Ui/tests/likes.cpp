@@ -263,6 +263,15 @@ static void TestQuality()
 			Check(!d.choose && all < 60 && QualityOf(d) == Level::Ultra, "it waits for the world, but not for ever", all);
 		}
 	}
+	/* The card does not tell its time, and each picture waits for a screen of 60 in a second: 16.7 ms, or two or three times that. */
+	auto waits = [](double ultra) {
+		static constexpr double PART[] = {0.3, 0.5, 0.75, 1};
+		Display d; d.choose = true;
+		Chooser looks;
+		for (int i = 0; d.choose && i < 6000; i++) looks.Frame(d, std::ceil(ultra * PART[size_t(QualityOf(d).value_or(Level::Ultra))] * 0.06) / 60, 0);
+		return QualityOf(d).value_or(Level::Most);
+	};
+	Check(waits(14) == Level::Ultra && waits(20) == Level::High && waits(30) == Level::Medium && waits(90) == Level::Low, "without the time of the card, by the pictures that wait for the screen");
 	Display own;
 	own.sharp = 100;
 	Check(!QualityOf(own), "a choice of their own is none of the four");
@@ -272,6 +281,9 @@ static void TestQuality()
 	bool less = true;
 	for (int i = 0; i < 3; i++) { const Display a = OfQuality({}, Level(i)), b = OfQuality({}, Level(i + 1)); less &= a.sharp <= b.sharp && a.light <= b.light && a.shadows < b.shadows && a.glow < b.glow && a.mirrors < b.mirrors && a.edges < b.edges && a.air < b.air && a.reach < b.reach; }
 	Check(less, "lower is less of everything");
+	Check(LoadedPart(0, 2786, 2786) == 0 && LoadedPart(1, 0, 2786) == 1 && LoadedPart(1, 3, 9) == 1 && LoadedPart(0, 0, 0) == 0, "the bar begins empty and ends full, also when a few programs never come");
+	Check(LoadedPart(0, 1393, 2786) > 0.4 && LoadedPart(0, 0, 2786) > 0.85, "a first start: the bar goes with the programs, not with the views");
+	Check(std::abs(LoadedPart(0.5, 0, 9) - 0.5) < 0.02, "a later start: with the views");
 }
 
 static void TestMouse()

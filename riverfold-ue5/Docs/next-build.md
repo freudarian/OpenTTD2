@@ -250,7 +250,7 @@ What Epic says for 5.9 ([which way to choose](https://dev.epicgames.com/document
 2. Keep the loading picture until `FShaderPipelineCache::NumPrecompilesRemaining()` is zero. With an empty driver this should take less than a minute.
 3. Only when there are still long frames: add a recorded list. It can hold only what the engine missed. Some steps that finish the picture are missed in 5.6 and 5.7, at 100 to 300 ms each ([forum, with an answer of Epic](https://forums.unrealengine.com/t/pso-precaching-misses/2686523)). Whether 5.9 still misses them was not found.
 
-**What was wrong with the loading here:** each view behind the loading picture stayed for at most 4 seconds, and only the last one waited for the programs, at most 20 seconds. Things without their programs are not drawn, so on a first start a view could go by without them, and what the engine misses was then made in the middle of the game. Now every view waits, and is drawn after that. The number need not come to zero ([Epic](https://forums.unrealengine.com/t/pso-precache-loading-screen/2658405)), so waiting ends when it stands still for 6 seconds, and after 2 minutes in all. After 2 seconds a sentence below the bar tells the player why. This draws nothing new: it is not the warm-up of `RvWarm.cpp`, which stays off.
+**What was wrong with the loading here:** each view behind the loading picture stayed for at most 4 seconds, and only the last one waited for the programs, at most 20 seconds. Things without their programs are not drawn, so on a first start a view could go by without them, and what the engine misses was then made in the middle of the game. Now every view waits, and is drawn after that. The number need not come to zero ([Epic](https://forums.unrealengine.com/t/pso-precache-loading-screen/2658405)), so waiting ends when it stands still for 6 seconds, and after 5 minutes in all (2 until version 37). After 2 seconds a sentence below the bar tells the player why. This draws nothing new: it is not the warm-up of `RvWarm.cpp`, which stays off.
 
 **Steps for the build:**
 
@@ -275,7 +275,39 @@ When neither loading waited, the driver knew this package already, because no ma
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
-## The version after 37, so far
+### The first start of version 37
+
+Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for 42.3 s, of which 37.8 s for 2786 programs. Repairs are in the version after 37, not built or measured yet.
+
+- **The recorded list is not the cause.** There never was one: no `.spc`, no `Packaged/Programs`, nothing in the package. The 2786 are what the engine makes early by itself, for all materials and all its own steps. A list only holds what the engine **misses**, so it makes long frames rarer and not this wait shorter.
+- **Version 35 is no fair comparison.** It had 9 programs left to wait for, very likely because the driver knew its materials from earlier runs. 37 has new materials. Epic calls less than a minute on an ordinary processor [normal for a new driver](https://dev.epicgames.com/documentation/unreal-engine/pso-precaching-for-unreal-engine). So each new player waits like this once, and after an update with new materials or a new driver again. A processor of 2023 with 6 cores may well need twice as long as Aurora (a guess).
+- **What the player sees meanwhile:** until 37 a bar that stood at nothing for 36 seconds. Now it goes with the programs (`rvui::LoadedPart`), above the sentence that was there already. The game rests 25 ms in each frame while it waits, so the processor is free for the programs.
+- **The four levels** draw with the same programs for all materials, because no level changes `r.MaterialQualityLevel` or `r.DetailMode`. Light, shadows and edges differ. Of those the engine makes the ones that compute early (`r.PSOPrecache.GlobalShaders` is 1 in the log). What it misses comes into the list: `dev.sh programs` now also flies at Low, Medium and High.
+- **The frame of 958 ms** came three frames after a click that built a road, while one program was under way. The engine does not draw its own models before their programs are ready, but `URvPatchComponent` drew its pieces at once, so the whole picture waited. The second start had a frame of 138 ms at the same place and the same moment of the test, a few frames after the third piece of road, with the same three waiting threads. Then the driver knows the program, but still has to fetch it, and Epic says the first time can take long. Two later flights of 37 had none. So it is very likely one and the same program. That this is the cause is very likely and not proven; which material it was is not in the files. Now `AddPatch` asks for the programs, `CreateSceneProxy` waits, and `AskPrograms` asks for all kinds behind the loading picture. With `-RvSlow` the line "a piece waits for its programs: M_..." names each that still comes late. `-RvNoPatchWait`: as before.
+- **Not drawn is better than standing still**, but look whether a new road ever stays away. If one does, the engine does not call again when the programs are ready: turn it off with `-RvNoPatchWait` and tell the thread "Make Riverfold run on every PC".
+- **The small view in the window of a vehicle** has programs of its own: in version 33 (Development) 25 were missed in one frame, very likely when the first such window opened. `ARvPlayer::TryLens` now takes one such picture behind the loading picture.
+- **The frame of 406 ms** came behind the loading picture with no program under way, so it was something the engine misses. Nobody sees it but in the bar. Only the list helps there.
+- **The world after 9.8 s**, against 6.8 in 35: very likely because it was made while the engine made its programs on the same cores. The second start confirms it: 4.8 s, and 5.8 s of loading, of which 1.4 s for at most 18 programs.
+
+**To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
+
+## Version 39, so far
+
+Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of bridges and tunnels are painted by the instance now. The saves stay version 13.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| After the first line the strip below teaches a first railway | `rvui/first.h`, [first-minutes.md](first-minutes.md) | a new game in The River Bend: a bus line that earns, and then it speaks of grain |
+| Land and a coast beyond the map, also of the largest one: the drawn land is twice as wide there (`RootSide`), and coarser beyond the map | `RvWorld.cpp`, `WantsDetail`; [maps.md](maps.md), "Beyond the edge" | the largest map from far away at its edge: a coast, no straight line. Off with -RvNearLand |
+| No crossing of streets holds a piece of a bridge, a building says what it needs to grow, and a row "Connects" while drawing (rules and windows only) | [maps.md](maps.md), [windows.md](windows.md) | a town at a river |
+| Deeper daylight, fresher grass, rows on fields | [look.md](look.md), "Version 37 beside the chosen pictures" | the usual pictures; the light off with -RvNoDeeperDay |
+| Bridges, tunnel mouths and platforms in the stone of their world | `InStone` in `RvHomes.cpp`, [look.md](look.md), "Bridges, tunnels and platforms of each world" | a stone bridge in the toy world has coloured blocks; off with -RvNoStoneWorlds, platforms with -RvNoVaried |
+
+### To measure first in 39
+
+The usual flight on a map of 32 km that begins at its edge, once as usual and once with `-RvNearLand`. Counted, not measured: 832 pieces of land in place of 736 from the middle, 814 in place of 568 from the edge, and on maps up to 16 km as many as before or fewer. A piece has 8,192 triangles.
+
+## Version 38 (the version after 37)
 
 Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for harbours, airports and the toy world, with two new wrappers in RiverfoldEditor (`ArtPortWorlds.cpp`, `ArtToyVehicles.cpp`). The saves have version 13.
 
@@ -283,7 +315,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for 
 
 All of it uses the graphics card, and none of it the mouse, except number 5. No other game or compiler may run. The answers of 1, 3, 4 and 5 are for the thread "Make Riverfold run on every PC".
 
-1. `Scripts/dev.sh levels`: about 25 minutes (a guess). Keep the text and `Saved/Shots`.
+1. `Scripts/dev.sh levels -RvOpen=full-2020`: about 25 minutes (a guess). Keep the text and `Saved/Shots`. It flies over the full world of 2020 (see "The late world" below), the heaviest there is. First copy `riverfold-measure/late-world/full-2020.riverfold` from the project files to `Packaged/Development/Windows/Riverfold/Saved/Tests/SaveGames`. Only version 38 or newer opens it.
 2. The freeze: on the same saved game ten roads near a town and through woods, once as usual and once with `-RvNoOnlyChanges`, both with `-RvSlow`. Copy `slow.txt` away after each, because the next start writes it again.
 3. `Scripts/dev.sh cheap ultra -RvOnly=history+rays+coarse+leaves+beside+trees`: about 12 minutes (a guess).
 4. The line "start: world made or loaded, ..." in the log of any start with `-RvSlow`.
@@ -305,6 +337,7 @@ All of it uses the graphics card, and none of it the mouse, except number 5. No 
 | People at work in harbours, shipyards and airports, worn concrete | `AddHands` in `RvHomes.cpp` | a harbour where something waits, by day, from 100 m; off with -RvNoPortLife |
 | Harbours and airports in the look of their world | `AddDock` and `AddAirport` in `RvHomes.cpp` | the north, the desert and the toy world; off with -RvNoPortWorlds |
 | Paving from the steps of a finished great work to the pavement | `Greats` in `RvNear.cpp` | a finished theatre; before there was lawn |
+| No long frame when the first road, bridge or track comes, and a loading bar that moves at a first start | `AskPrograms` and `AddPatch` in `RvWorld.cpp`, `URvPatchComponent::CreateSceneProxy`, `TryLens`; "The first start of version 37" above | a first start with -RvSlow. Every new road, track, bridge, field and house must appear. Off with -RvNoPatchWait |
 | Quality of the picture: Low, Medium, High, Ultra, single settings, and a choice by the game at the first start | [quality.md](quality.md), `Ui/src/quality.cpp`, `RvScreen.cpp`, `Config/DefaultScalability.ini` | `Settings`, part "The picture"; `Scripts/dev.sh levels` |
 
 
@@ -411,7 +444,7 @@ Not built in Unreal yet. Version 34 is e0d0efea2.
 - It does not begin while Riverfold is open, and it never closes that game. When the computer is busy with something else it waits five minutes at most, and then says that the speed is not fair.
 - Not in it, because they take the mouse: `checks`, `newcomer`, `together`, `server` with the game, `first`, `programs`.
 - The script was tried on Linux with made-up programs that build, fail, break and hang. Not yet on Windows.
-- The late world is `Sim/tests/data/version8_rich.save`, copied to the saved games of the tests.
+- The late world is `Sim/tests/data/version8_rich.save`, copied to the saved games of the tests. **It is small**: 8 km, the year 1977, 14 towns with 17,170 people, 67 vehicles. It says how the usual things of a game run, not how a full world does. That one is `full-2020.riverfold` in the project files (49 MB, too large for here): 32 km, the year 2020, 90 towns with 1,040,026 people, 1,022 vehicles and 1,496 cars. The test begins in its first town, with 128,447 people.
 
 **Read once more for crashes** (30 December 2026): models that are kept or read early, what outlives a world, work on other threads, and the end of the program. No crash was found. Repaired: the landing gear, doors, cranes and traffic lights of one world went on in the next under the same numbers; the clouds could go on with the material of the world before; the list of level beams is emptied for each world; "loading is done in" began to count again while the first view waited for the graphics card. The rules alone keep nothing: 30 worlds in a row end with 0.04 MB more (`ui_evening_many`). What the engine keeps, only `worlds` on the PC can tell.
 
@@ -514,9 +547,9 @@ The code of the game was read once for work that holds up the picture, and for w
 
 **The first road** (found in version 30: "Waited for PSO creation" in the log). Version 31 drew each material once behind the loading picture (`RvWarm.cpp`) and also a thick line and a picture below it (`DrawAll`). Measured on Aurora with an empty memory of the graphics card (`-clearPSODriverCache`), six lines of the test: with it, five materials were still missed and two frames waited 100 and 200 ms behind the loading picture. With `-RvNoWarm` nothing waited, and only the engine's own `DefaultLightFunctionMaterial` was missed. So the engine makes the programs of our materials early by itself, and the squares themselves asked for some that the game never needs (they move, so they have a speed). What had waited in version 30 was most likely the flat drawing, which `-RvNoWarm` does not turn off.
 
-- Since version 33 the squares are off. The thick line and the picture stay. `-RvWarm` turns the squares on, to compare.
+- Since version 33 the squares are off. The thick line and the picture stay. After version 37 `RvWarm.cpp` is gone: `ARvWorld::AskPrograms` only asks for the programs of the same list, and draws nothing.
 - **Never use `-clearPSODriverCache` on a computer of a player.** `dev.sh first` did until 30 December 2026. The engine then empties a folder of the graphics driver. Epic does not say that it takes only the files of this game, and very likely it takes those of all games. They come back by themselves, but each game starts slower once.
-- `bash Scripts/dev.sh first` builds the six lines and lists what was missed (material, kind of piece, step of the drawing) and which frames waited. Only `DefaultLightFunctionMaterial` may be there. If that holds in version 33 too, also for the new material `M_Wash`, `RvWarm.cpp` can go.
+- `bash Scripts/dev.sh first` builds the six lines and lists what was missed (material, kind of piece, step of the drawing) and which frames waited. Only `DefaultLightFunctionMaterial` may be there. That held in version 33.
 
 Known, and left as it is, with the reason:
 

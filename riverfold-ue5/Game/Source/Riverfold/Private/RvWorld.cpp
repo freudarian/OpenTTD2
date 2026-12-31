@@ -49,9 +49,14 @@
 
 using namespace rv;
 
-static constexpr int32 ROOT = 32768;     ///< Side of the largest piece. The region itself is 32,000 m.
-static constexpr int32 CELL = 512;       ///< Side of a square with plants.
+static constexpr int32 ROOT = 32768;     ///< Side of the largest piece of land, or twice that: see RootSide. The region itself is 32,000 m.
+static constexpr int32 CELL = 512;       ///< Side of a square with plants. They cover ROOT and no more: beyond the region nothing grows.
 static constexpr int32 CELLS = 64;
+static_assert(CELLS * CELL == ROOT);
+/** -RvNearLand: as before version 39, to compare. The land of a map larger than about 4 km then ends in a straight line. */
+static bool RvLandGoesFar() { static const bool bFar = !FParse::Param(FCommandLine::Get(), TEXT("RvNearLand")); return bFar; }
+/** The land goes on until there is only sea. */
+static int32 RootSide(const MapPlan* Map) { return RvLandGoesFar() && Map && FMath::Max(Map->Half().x, Map->Half().y) + MapPlan::ONLY_SEA > ROOT / 2 ? ROOT * 2 : ROOT; }
 static TAutoConsoleVariable<float> CVarDetail(TEXT("rv.Detail"), 2.3f, TEXT("Pieces of land split up closer than this many times their size."));
 static TAutoConsoleVariable<float> CVarPlants(TEXT("rv.PlantDistance"), 3600.f, TEXT("Metres."));
 
@@ -155,7 +160,10 @@ void ARvWorld::Setup()
 	WashPart->bAlwaysDraw = true;
 	Washings = MakeShared<TQueue<TSharedPtr<FRvPreview>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	MoveTrains(0);
-	FRvNode Root{-ROOT / 2, -ROOT / 2, ROOT};
+	const auto Whole = Shared->World->Map();
+	const int32 Side = RootSide(Whole.get());
+	if (Whole && RvLandGoesFar()) LandHalf = Whole->Half();
+	FRvNode Root{-Side / 2, -Side / 2, Side};
 	Nodes.Add(Root);
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: region ready in %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000);
 	RvSlowSay(FString::Printf(TEXT("start: the world is there after %.0f ms, of that %.0f ms of waiting for the saved game or the new land"), (FPlatformTime::Seconds() - Start) * 1000, WaitedForWorld * 1000));
@@ -797,8 +805,10 @@ static void SetTones(FPostProcessSettings& S, float Night)
 	S.FilmShoulder = FMath::Lerp(0.18f, 0.26f, Night);
 	S.ExpandGamut = Night; // It turns bright red into orange.
 }
+/* Version 37 held beside the chosen pictures: sunlit roofs and paving were washed out. A little less light and a little more colour by day. -RvNoDeeperDay: as in 37. */
+static bool Deeper() { static const bool bOn = NewLook() && RvHas(TEXT("DeeperDay")); return bOn; }
 static float DayWarmth() { return NewLook() ? 6400 : 6700; }
-static float DayBias() { return NewLook() ? 0.5f : 0.3f; }
+static float DayBias() { return Deeper() ? 0.25f : NewLook() ? 0.5f : 0.3f; }
 static float SkyShare(float Night) { return NewLook() ? FMath::Lerp(1.6f, 1.1f, Night) : 1.1f; }
 
 void ARvWorld::BuildSky()
@@ -1025,9 +1035,10 @@ void ARvWorld::UpdateSky(float Delta)
 	if (NewLook())
 	{
 		/* The eye makes every picture as bright as grey stone. A land full of snow must stay white, most of all under a grey sky. */
-		S.AutoExposureBias += float(Sky.white) * (0.6f + 1.3f * Grey) * (1 - Night); // As bright under a grey sky as under a fine one: about 210 of 255, so that its shapes can still be seen.
+		S.AutoExposureBias += float(Sky.white) * ((Deeper() ? 0.85f : 0.6f) + 1.3f * Grey) * (1 - Night); // As bright under a grey sky as under a fine one: about 210 of 255, so that its shapes can still be seen.
 		S.WhiteTemp = FMath::Lerp(S.WhiteTemp, 6300.f, float(Sky.white) * (1 - Night));
 	}
+	if (Deeper()) { const float Full = FMath::Lerp(1.18f, 1.08f, Night); S.ColorSaturation = FVector4(Full, Full, Full, 1); }
 	SetTones(S, Night);
 	/* More and darker clouds with the weather. */
 	if (Cloud)
@@ -1157,7 +1168,22 @@ URvPatchComponent* ARvWorld::AddPatch(UMaterialInterface* Material, bool bShadow
 	C->bAlwaysDraw = bAllDrawn || (Material != ArtMaterial && Material != WaterMaterial); // The others move towards the camera.
 	C->RegisterComponent();
 	Kept.Add(C);
+	static const bool bNoWait = FParse::Param(FCommandLine::Get(), TEXT("RvNoPatchWait"));
+	if (!bNoWait) { C->bWaits = true; C->MakeReady(); } // In this order: older engines only call back for a piece that says so while it asks. Not seen in the pages of 5.9.
 	return C;
+}
+
+/**
+ * The graphics card needs a program (a pipeline state) for each material in each step of the drawing. So ask for those of all our pieces behind the loading picture,
+ * also of those that no view there shows: a bridge, a track, the lines of a plan. These pieces stay empty and draw nothing.
+ */
+void ARvWorld::AskPrograms()
+{
+	/* The same materials and shadows as in UpdateLines, UpdateHomes, RvNearShow and Setup. A new kind of AddPatch belongs here as well. */
+	const struct { UMaterialInterface* Material; bool bShadow; } Kinds[] = {
+		{RoadMaterial, false}, {PavementMaterial, false}, {PavementMaterial, true}, {BallastMaterial, false}, {RailMaterial, false}, {VergeMaterial, false}, {ShoulderMaterial, false},
+		{PreviewMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {DitchMaterial, false}, {RiverMaterial, false}};
+	for (const auto& Each : Kinds) if (Each.Material) AddPatch(Each.Material, Each.bShadow);
 }
 
 UInstancedStaticMeshComponent* ARvWorld::AddInstances(UStaticMesh* Mesh, const TArray<FTransform>& Where)
@@ -1947,8 +1973,9 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 bool ARvWorld::WantsDetail(const FRvNode& Node) const
 {
 	if (Node.Size <= GridSize) return false;
-	/* The whole region always has a point each 32 m, so rivers stay whole from above and a jump never shows bare land. */
-	if (Node.Size > 2048) return true;
+	/* The whole map always has a point each 32 m, so rivers stay whole from above and a jump never shows bare land. Beyond it there are no rivers: a point each 128 m is enough, and more when the camera is near. */
+	const bool bBeyond = Node.X >= LandHalf.x || Node.Y >= LandHalf.y || Node.X + Node.Size <= -LandHalf.x || Node.Y + Node.Size <= -LandHalf.y;
+	if (Node.Size > (bBeyond ? 8192 : 2048)) return true;
 	/* Look a little ahead, so detail is ready when the camera gets there. */
 	double Best = 1e18;
 	for (double T : {0.0, 0.6})

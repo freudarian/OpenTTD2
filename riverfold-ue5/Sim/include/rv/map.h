@@ -192,7 +192,7 @@ public:
 	const MapChoices &Choices() const { return this->choices; }
 	Vec2 Half() const { return this->half; }  ///< The map runs from -half to half.
 	static constexpr double EDGE = 1000;      ///< So far beyond the map the heights still go on by themselves, in metres.
-	static constexpr double FAR = 14000;     ///< From here on, so far beyond the map, Outland is only sea. The picture must go on at least that far.
+	static constexpr double ONLY_SEA = 14000;     ///< From here on, so far beyond the map, Outland is only sea. The picture must go on at least that far.
 	/** For the picture only: the height beyond the edge too, where the map has no land. In the map the same as Height. */
 	double Outland(double x, double y) const;
 	Vec2 Inland(Vec2 p) const;                ///< And a place in the map whose ground can lie there: for GroundAt. A place in the map stays the same.

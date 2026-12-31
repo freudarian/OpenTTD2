@@ -113,7 +113,7 @@ Misc/ScopeExit.h:
 Misc/SecureHash.h: FMD5Hash
 Modules/ModuleManager.h: FDefaultGameModuleImpl FModuleManager
 PSOPrecache.h:
-PipelineStateCache.h: PipelineStateCache
+PipelineStateCache.h: EPSOPrecachePriority PipelineStateCache
 PrimitiveDrawingUtils.h:
 PrimitiveSceneProxy.h:
 RHIGlobals.h [RHI]:
