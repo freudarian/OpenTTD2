@@ -23,3 +23,4 @@ Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. 
 
 | Gap | Why it waits |
 |---|---|
+| The toy world had no vehicles of its own | 33 of them, `Art/src/toy_vehicles.cpp`, in the order of the rules: Docs/look.md, "Vehicles of the toy world" |

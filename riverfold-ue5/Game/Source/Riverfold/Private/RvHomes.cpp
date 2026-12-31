@@ -651,7 +651,7 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, FRvMesh& Bodies)
 	AddShape(Bodies, Look.body, Out.Origin);
 	FRvHands Hands;
 	Hands.Site = Site.id;
-	for (const art::WorksWay& W : Look.ways) if (std::none_of(W.line.begin(), W.line.end(), OnLine)) if (art::Pavement P = art::WalkOn(W, uint64(Site.id) * 32 + Hands.Walks.size()); P.people) Hands.Walks.push_back(MoveTemp(P));
+	for (const art::WorksWay& W : Look.ways) if (std::none_of(W.line.begin(), W.line.end(), OnLine)) if (art::Pavement P = art::WalkOn(W, uint64(Site.id) * 4096 + uint64(FMath::Abs(W.line.front().x) * 8) + uint64(FMath::Abs(W.line.front().y) * 64)); P.people) Hands.Walks.push_back(MoveTemp(P));
 	for (const art::Crew& C : Look.crew) if (!OnLine(C.at.o)) Hands.Crew.push_back(C);
 	if (!Hands.Walks.empty() || !Hands.Crew.empty()) Out.Hands.Add(MoveTemp(Hands));
 }
