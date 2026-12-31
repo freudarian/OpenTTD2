@@ -55,7 +55,7 @@ struct Sculpt {
 	int32_t from_x = 0, from_y = 0, to_x = 0, to_y = 0, to_level = 0; ///< Millimetres, for Brush::Slope: an even slope from `level` at the first place to `to_level` at the second.
 	template <class S, class A> static void Fields(S &s, A &a) { a(s.brush, s.x, s.y, s.radius, s.strength, s.microseconds, s.level, s.stroke, s.from_x, s.from_y, s.to_x, s.to_y, s.to_level); }
 };
-struct Build { Draft draft; std::vector<Draft> more{}; std::vector<TreeRow> rows{}; std::vector<WallRow> walls{}; std::vector<PlotRow> plots{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft, s.more); a.Since(2, s.rows); a.Since(2, s.walls); a.Since(3, s.plots); } }; ///< All of them, or nothing. More: for instance both curves of SlipsAt(), or a second track beside the first. At most 30. For many layers and rows of trees, see LayOut().
+struct Build { Draft draft; std::vector<Draft> more{}; std::vector<TreeRow> rows{}; std::vector<WallRow> walls{}; std::vector<PlotRow> plots{}; template <class S, class A> static void Fields(S &s, A &a) { a(s.draft, s.more); a.Since(2, s.rows); a.Since(2, s.walls); a.Since(3, s.plots); } }; ///< All of them, or nothing. More: for instance both curves of SlipsAt(), or a second track beside the first. At most LINE_MOST, see route.h. For many layers and rows of trees, see LayOut().
 struct Remove { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };      ///< The nearest platform, stop, road, track or house. Millimetres.
 struct PlaceTrain { int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y); } };  ///< Puts the train of the player on a track.
 /** Another kind for a bridge that exists, while the traffic goes on. */
