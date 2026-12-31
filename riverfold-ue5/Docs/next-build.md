@@ -279,18 +279,31 @@ When neither loading waited, the driver knew this package already, because no ma
 
 Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for harbours, airports and the toy world, with two new wrappers in RiverfoldEditor (`ArtPortWorlds.cpp`, `ArtToyVehicles.cpp`). The saves have version 13.
 
+### To measure first
+
+All of it uses the graphics card, and none of it the mouse, except number 5. No other game or compiler may run. The answers of 1, 3, 4 and 5 are for the thread "Make Riverfold run on every PC".
+
+1. `Scripts/dev.sh levels`: about 25 minutes (a guess). Keep the text and `Saved/Shots`.
+2. The freeze: on the same saved game ten roads near a town and through woods, once as usual and once with `-RvNoOnlyChanges`, both with `-RvSlow`. Copy `slow.txt` away after each, because the next start writes it again.
+3. `Scripts/dev.sh cheap ultra -RvOnly=history+rays+coarse+leaves+beside+trees`: about 12 minutes (a guess).
+4. The line "start: world made or loaded, ..." in the log of any start with `-RvSlow`.
+5. By hand: change the quality while playing, and note how long the picture stands still. Choose Medium, start again, and see whether it is still Medium.
+
 | What | Where | How to see it |
 | --- | --- | --- |
 | Only the tree that is felled or the house that comes goes to the graphics card, and no longer all of its kind in the square | `OnlyChanges` in `RvWorld.cpp`, `RvDiffer` in `RvHomes.cpp`, [near.md](near.md), "After version 37" | draw a road through woods with -RvSlow, and the same with -RvNoOnlyChanges. No tree or house may be missing, be there twice, or have the colour of another |
 | Industries that do well get another building, up to three times, and one sees it being built (rules from the maps thread, models from the models thread) | [economy.md](economy.md), "Industries that grow"; `AddWorks` in `RvHomes.cpp` | a mine that made much for years, and the news "Business is good": a fence and a scaffold on its land, about 200 days long. The square is made again only when `art::WorksStage` changes |
 | Full shops: a town that gets food and goods grows faster, and has more stalls on its squares and at its market halls (rules from the maps thread) | [towns.md](towns.md), "Full shops"; `Trade` in `RvSim.h`, `FollowNetwork` in `RvWorld.cpp` | the wash "Shops" on the map, the window of a town, and a square before and after some months of goods. Empty shops: one stall, where there were three. Off with -RvNoFullShops: three, as before |
+| The toy world has 33 vehicles of its own, sold only there (models from the models thread, rules from the vehicles thread) | the lists of models in Sim, `ArtToyVehicles.cpp` | a new game in the toy world: the shop of each depot. Wheels, lamps and doors stand where they should |
+| Colours of profit on the map and on the land (from the maps thread) | `Wash::Profit`, `RvWash.cpp` | the button in the window of the company |
+| A town clears the plot of a great work that nobody pays for in four years (from the maps thread) | [towns.md](towns.md); no new code in Unreal | the plot becomes empty land, and nothing of the fence stays |
+| The camera of a scene rises gently when something is built in front of it | `Chaser` in `Ui/src/camera.cpp` | nothing jumps in the journey behind the menu |
 | The paces of a new game are called Normal (as cheap as "Quick" in 37), Slow and Very slow | `Ui/src/start.cpp` | New game: "Prices" |
 | People at work in harbours, shipyards and airports, worn concrete | `AddHands` in `RvHomes.cpp` | a harbour where something waits, by day, from 100 m; off with -RvNoPortLife |
 | Harbours and airports in the look of their world | `AddDock` and `AddAirport` in `RvHomes.cpp` | the north, the desert and the toy world; off with -RvNoPortWorlds |
 | Paving from the steps of a finished great work to the pavement | `Greats` in `RvNear.cpp` | a finished theatre; before there was lawn |
 | Quality of the picture: Low, Medium, High, Ultra, single settings, and a choice by the game at the first start | [quality.md](quality.md), `Ui/src/quality.cpp`, `RvScreen.cpp`, `Config/DefaultScalability.ini` | `Settings`, part "The picture"; `Scripts/dev.sh levels` |
 
-The 33 vehicles of the toy world have models, but no rules yet: nobody can buy them.
 
 Riskiest of the quality: changing `sg.` groups while playing has never run with this many pieces, and `DefaultScalability.ini` is read by Unreal only, so a wrong name there is silently nothing. Not a word of it needs new assets or changes a saved game.
 
