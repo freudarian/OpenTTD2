@@ -10,15 +10,20 @@ inline bool Happened(const World &w, std::string_view what, Vec2 p)
 {
 	if (what == "here") return true; // Only a place to look at.
 	if (what == "homes") return w.Cities() && !w.Cities()->list.empty() && !w.Homes()->Near(p - Vec2{200, 200}, p + Vec2{200, 200}).empty();
-	if (what == "works" || what == "felled") {
-		if (w.Money()) for (const auto &[id, i] : w.Money()->industries) if (i.site->Distance(p) <= 0) return what == "works" || i.now.made[0] > 0;
+	if (what == "works" || what == "felled" || what == "brought") {
+		if (w.Money()) for (const auto &[id, i] : w.Money()->industries) if (i.site->Distance(p) <= 0) return what == "works" || (what == "felled" ? i.now.made[0] > 0 : i.last_got >= 0);
 		return false;
 	}
 	if (what == "water") return w.land.Water(p.x, p.y) != Terrain::NO_WATER;
 	if (what == "opens") { const BuildingPtr b = w.Homes() ? w.Homes()->At(p) : nullptr; return b && b->great == GreatStep::Finished; }
 	if (what == "wreck") return w.Air() && !w.Air()->wrecks.empty();
-	/* Somebody sits in a second vehicle, and the first one has its share. */
-	if (what == "change" && w.Roads()) for (const auto &[id, v] : w.Roads()->vehicles) for (const Hold &h : v.holds) for (const Packet &k : h.load.packets) if (!k.credits.empty()) return true;
+	/* Somebody sits in a second vehicle, or cargo lies in one, and the first one has its share. */
+	const auto shared = [](const auto &all) { for (const auto &[id, v] : all) for (const Hold &h : v.holds) for (const Packet &k : h.load.packets) if (!k.credits.empty()) return true; return false; };
+	if (what == "change") return w.Roads() && shared(w.Roads()->vehicles);
+	if (what == "handed") return w.Rail() && shared(w.Rail()->trains);
+	/* A town in the snow or the desert got all that it needs. */
+	if (what == "fed" && w.Cities()) for (const auto &[id, t] : w.Cities()->list) if ((t.Centre() - p).Length() < 1) return !t.got.empty() && w.Cities()->Lacks(t, *w.Map(), w.Money()->clock.day).empty();
+	if (what == "builds") { const BuildingPtr b = w.Homes() ? w.Homes()->At(p) : nullptr; return b && StepOf(*b, w.Money()->clock.day) != BuildStep::Finished; }
 	return false;
 }
 

@@ -1,5 +1,6 @@
 // The tools to build with: every panel, and a hand that uses all of them in a world with companies.
 #include "look.h"
+#include "rvui/ten_lines.h"
 #include "rvui/tools.h"
 #include "rvui/likes.h"
 #include "rvui/measure.h"
@@ -429,6 +430,14 @@ static void TestPlans()
 	auto click = [&](Hand &h, Vec2 p) { Reply r = Use(*w, h, {p, true, true, 200, 0.05}); h = r.hand; const Reply up = Use(*w, h, {p, true, false, 200, 0.05}); h = up.hand; return r.act.commands.empty() && !r.ask ? up : r; };
 	auto over = [&](Hand &h, Vec2 p) { h = Use(*w, h, {p, true, false, 200, 0.05}).hand; return See(*w, h); };
 	auto drawings = [&] { std::vector<rv::Kept> out; for (auto &[id, k] : w->Drafts()) if (k.company == who) out.push_back(k); return out; };
+	{
+		/* The lines of dev.sh draws: each is built, one after the other. */
+		auto full = Rails(3);
+		const std::vector<TenLine> lines = TenLines(full->land, *full->Net(), *full->Around(), full->Map()->Towns()[0].p);
+		size_t built = 0;
+		for (const TenLine &l : lines) built += full->Do({0, Build{l.draft}, who}, Threads).ok;
+		Check(lines.size() >= 6 && built == lines.size(), "lines beside a town and through woods can all be built", double(built));
+	}
 	const size_t had = drawings().size();
 	auto roads = [&] { size_t n = 0; for (const EdgePtr &e : w->Net()->edges) n += e != nullptr; return n; };
 	const size_t edges = roads();

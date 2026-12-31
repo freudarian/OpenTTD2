@@ -21,6 +21,7 @@
 #include "rvui/page.h"
 #include "rvui/ticker.h"
 #include "rvui/frames.h"
+#include "rvui/pace.h"
 #include <deque>
 #include <filesystem>
 #include <map>
@@ -77,7 +78,7 @@ int32 RvAddOnCount();                           ///< That the next new game gets
 struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
 struct FRvPng { uint64 Key = 0; uint32 Sum = 0; double At = -1; }; ///< Which PNG a texture was made from.
-struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; };
+struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; float Of[int32(rvui::Cost::COUNT)] = {}; }; ///< Of: what each part of the game took.
 
 /** Seconds that a picture of a test waits at least. The eye gets used to a dark sky by one stop in a second, so with an hour or weather of its own it takes longer. */
 inline double RvEyeWait(double Least)
@@ -273,7 +274,7 @@ public:
 	void HearHost(uint32 Number, const rv::Result& R);
 	bool bBenchActs = false;                 ///< What DoUi carries out now comes from the tool of a bar.
 	uint8 WasMe = 1;                         ///< The company in the last frame.
-	double BrushOwed = 0;                    ///< Seconds that the brush of a guest has worked and the host does not know yet.
+	double BrushOwed = 0;                    ///< Seconds that the brush has worked and the land does not know yet: see MayBrush.
 	void PressUi(int32 Value);
 	void GiveUi(int32 Value);
 	bool TypeUi(APlayerController* PC);

@@ -247,3 +247,15 @@ For version 39. Not built in Unreal. Eleven real pictures of 37 (project files, 
 What to look for: snow at noon as bright as in 37; shade not too dark again (make `03-station` and `08-airport` once with `-RvNoDeeperDay`); the time of `M_Land` beside a farm: two more noises within 220 m on fields only. The colours were calculated from the pictures, not seen in the game.
 
 **Views that look for their own place.** Towns grow differently with every change of the rules, so `4-street` and `13-city-street` of `-RvShots` now look for the middle of a street with houses on both sides and a free sight (`InStreet` in `RvPlayer.cpp`), and `5` to `10`, `16` and `17` turn aside when a building stands in the way (`TurnFree`). They can stand elsewhere after a change of the rules, so compare them by eye and not point by point.
+
+## Version 38 beside version 37 (small repairs for version 39)
+
+Eleven real pictures of 38 (project files, `real-38-*`) and the same two places at all four levels (`levels-38-*`). What 39 did not repair yet:
+
+| Seen in 38 | Repair | What to check |
+| --- | --- | --- |
+| The rails stopped before the door of a train depot, and inside grew grass | `PaveDepot` lays the track up to the back wall, `BuildDepot` puts a floor beside it, and stones stand under the front (`AddDepot` in `RvHomes.cpp`) | a depot with open doors, from 40 m. No new assets |
+| Fences of gardens leaned like a fan where the land falls steeply, for example at a river | from 11 degrees on, boards, pickets and walls go down in steps; hedges still follow the land (`FenceLine`) | a garden at a river bank. No new assets |
+| The irons of platform roofs of cloth came through the cloth (seen in Blender) | the cloth hangs less | needs assets: the cloth roofs of platforms, desert and toy world |
+
+There are no switches: these are faults, not looks.
