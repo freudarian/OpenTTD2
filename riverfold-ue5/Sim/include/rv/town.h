@@ -58,6 +58,7 @@ const FavourSpec &SpecOf(Favour favour);
 struct GreatSpec { BuildingKind kind; uint8_t width, depth; int32_t people; int64_t price; int32_t days, raw, made, visits, good_days; }; ///< People: from so many on. Price in cents, days: the shortest time. Good days: the town grows twice as fast.
 constexpr int GREATS = 4, GREAT_PARTS = 5; ///< Paid in five equal parts.
 constexpr int32_t GREAT_UNPAID = 2 * 365;  ///< Days without a payment, and then another company may go on with it.
+constexpr int32_t GREAT_GIVEN_UP = 4 * 365; ///< And after so many the town clears the plot.
 extern const GreatSpec GREAT[GREATS]; ///< The smallest first.
 struct GreatWork {
 	enum class State : uint8_t { None, Wished, Building, COUNT } state = State::None;

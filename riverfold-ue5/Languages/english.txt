@@ -1594,6 +1594,8 @@ en One place holds up everybody: only {1} km/h, where {2} would be possible.
 # Sim great
 en {1} plans a great {2} and looks for a sponsor. The project costs {3}, in {4} payments.
 # to
+en Nobody pays for the great {1} of {2} any more. The town clears the plot, and will ask for something else later.
+# to
 en {1} is the sponsor.
 # to
 en The great {1} of {2} opens.{3}
@@ -3599,6 +3601,10 @@ en The ribbon is cut in {1}
 en The most beautiful ride of the land
 # to
 en Window seats sold out
+# to
+en {1} gives up its great project
+# to
+en Only a fence is left in {1}
 # to
 en Full shelves in {1}
 # to
@@ -13520,7 +13526,9 @@ en {1} Good service and trees near the town help.
 # to
 en The town plans a {1} and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.
 # to
-en The sponsor is gone. Another company can take over the project.
+en The sponsor is gone. Another company can take over the project. If nobody does, the town clears the plot in {1} months.
+# to
+en A payment is late. After two years another company can take over, and after four the town clears the plot.
 # to
 en Each payment is {1}. The next one is due when the work is far enough
 # to
