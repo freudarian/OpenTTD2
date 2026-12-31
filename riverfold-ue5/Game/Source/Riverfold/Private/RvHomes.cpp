@@ -219,8 +219,8 @@ void RvDiffer(const TArray<FTransform>& Old, const float* OldTint, const TArray<
 		if (i < A.size() && A[i].first == N.first) Stays[i] = true; else Came.Add(N.second);
 	}
 	for (size_t i = 0; i < A.size(); i++) if (!Stays[i]) Gone.Add(A[i].second);
-	std::sort(Gone.begin(), Gone.end(), std::greater<int32>());
-	std::sort(Came.begin(), Came.end());
+	Gone.Sort([](int32 A, int32 B) { return A > B; });
+	Came.Sort();
 }
 
 bool RvDryAt(const Terrain& Land, Vec2 P) { const Cover C = Land.CoverAt(P.x, P.y, Land.Height(P.x, P.y)); return C.jungle <= C.desert; }
