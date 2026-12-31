@@ -562,7 +562,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			RailDraft d;
 			d.tool = RailTool(r.Below(4));
 			if (d.tool == RailTool::Waypoint && points > 3) d.tool = points % 3 ? RailTool::Close : RailTool::Open;
-			if (d.tool == RailTool::Remove && r.Below(3)) d.tool = RailTool::Signal;
+			if (d.tool == RailTool::Remove && r.Below(3)) d.tool = r.Below(3) ? RailTool::Signal : RailTool::Junction;
 			if (d.tool == RailTool::Depot) {
 				/* At an open end. */
 				double best = 500;
@@ -946,6 +946,22 @@ static void TestHandy()
 	r = w.Do(Line(Kind::Track, {400, 304.6}, {470, 300.5}), Threads);
 	Check(r.ok && ends_at({470, 300}) == 3, "a click on the first track joins it " + r.message);
 
+	/* Two tracks with an island platform between them: the second track of the line goes to its far side. */
+	{
+		StationDraft i;
+		i.ax = Mm(300); i.bx = Mm(500); i.ay = i.by = Mm(-400); i.tracks = 2; i.join = JOIN_NONE;
+		r = w.Do({1, BuildStation{i}}, Threads);
+		std::vector<Vec2> ends;
+		for (const NodePtr &n : w.Net()->nodes) if (n && n->edges.size() == 1 && n->p.y < -350 && n->p.x < 400) ends.push_back(n->p.XY());
+		Check(r.ok && ends.size() == 2, "a station with two tracks " + r.message, double(ends.size()));
+		std::sort(ends.begin(), ends.end(), [](Vec2 a, Vec2 b) { return a.y < b.y; });
+		const double wide = ends[1].y - ends[0].y;
+		Check(w.Do(Line(Kind::Track, {-300, ends[0].y}, ends[0]), Threads).ok, "one line");
+		d.ax = Mm(-300); d.bx = Mm(300); d.ay = d.by = Mm(ends[0].y); d.apart = 4600;
+		r = w.Do({1, Build{d}}, Threads);
+		Check(r.ok && wide > 6 && ends_at(ends[1]) == 2 && ends_at(ends[0]) == 2, "the second goes around the platform " + r.message, wide);
+	}
+
 	/* Two stations with a line between them. */
 	auto station = [&](double x) { StationDraft s; s.ax = Mm(x); s.bx = Mm(x + 120); s.join = JOIN_NONE; r = w.Do({1, BuildStation{s}}, Threads); return r.ok ? r.id : 0; };
 	const uint32_t west = station(-600), east = station(600);
@@ -1001,9 +1017,72 @@ static void TestHandy()
 	Check(w.Rail()->trains.size() == 2 && steps < 60000, "and goes on when the other one has left: " + Status(w, trains[1]), steps);
 }
 
+/** One click around a junction: a double track, a branch with one track, and a crossover for the branch. */
+static void TestJunction()
+{
+	MapChoices c;
+	c.width = c.depth = 4; c.empty = true;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	Result r;
+	auto track = [&](Vec2 a, Vec2 b) { r = w.Do(Line(Kind::Track, a, b), Threads); Check(r.ok, "a track " + r.message, a.x); };
+	track({-900, 0}, {900, 0});
+	Draft d = std::get<Build>(Line(Kind::Track, {-900, 0}, {900, 0}).what).draft;
+	d.beside = Draft::Beside::Parallel; d.apart = 5000;
+	Check((r = w.Do({1, Build{d}}, Threads)).ok, "and one beside it " + r.message);
+	track({0, 5}, {500, 250});
+	track({200, 0}, {290, 5});
+	auto place = [&](const Signal &x) { return w.Net()->GetEdge(x.edge)->At(x.s).XY(); };
+	/** For trains to the east: E, else W. With a small letter when trains of the other direction may pass. */
+	auto signals = [&] {
+		std::map<int, std::string> all;
+		for (auto &[id, x] : w.Rail()->Plan()->signals) {
+			const bool east = w.Net()->GetEdge(x.edge)->path.Direction(x.s).x * (x.forward ? 1 : -1) > 0;
+			all[int(place(x).x) * 10 + (place(x).y > 2 ? 5 : 0)] = x.one_way ? east ? "E" : "W" : east ? "e" : "w";
+		}
+		std::string text;
+		for (auto &[at, letter] : all) text += letter;
+		return text;
+	};
+	auto click = [&](Vec2 at, bool one_way) { RailDraft x; x.tool = RailTool::Junction; x.ax = Mm(at.x); x.ay = Mm(at.y); x.one_way = one_way; return r = w.Do({1, BuildRails{x}}, Threads); };
+	auto clear = [&] { while (!w.Rail()->Plan()->signals.empty() && w.Do(RailWork(RailTool::Remove, place(w.Rail()->Plan()->signals.begin()->second)), Threads).ok) {} };
+
+	Check(!click({-700, 100}, false).ok, "nothing without a junction: " + r.message);
+	Check(click({250, 2}, false).ok && signals() == "eeww", "one click at a crossover puts four signals: " + signals() + r.message);
+	bool clean = true;
+	for (auto &[id, x] : w.Rail()->Plan()->signals) clean &= w.Rail()->Map()->RoomBehind({x.edge, !x.forward}, x.s) >= 60;
+	Check(clean, "a train that waits there stands on no switch");
+	Check(!click({250, 2}, false).ok, "a second click finds nothing to do: " + r.message);
+	clear();
+	Check(click({250, 2}, true).ok && signals() == "EW", "for one direction each track gets its own: " + signals() + r.message);
+	clear();
+
+	Check(click({0, 5}, true).ok && signals() == "Ew", "a branch with one track at a line with two directions gets one too: " + signals() + r.message);
+	clear();
+
+	/* Where another track crosses both at the same height. */
+	track({-600, -300}, {-600, 300});
+	const RailPlan plan = [&] { RailDraft x; x.tool = RailTool::Junction; x.ax = Mm(-600); x.ay = Mm(2); return PlanRails({&w.land, *w.Net(), {}, {}}, w.Rail()->Map(), w.Stops()->Plan(), 1, x); }();
+	Check(plan.ok && plan.fresh.size() == 4 && plan.single == 2, "a crossing: signals on the double track, none on the single one " + plan.problem, double(plan.fresh.size()));
+
+	/* Trains from a branch drive over the track of the other direction, up to the crossover. */
+	track({0, 0}, {-500, -250});
+	track({-300, 0}, {-210, 5}); // So there are two ways of the same length.
+	RailDraft row;
+	row.drag = true; row.one_way = true; row.every = 50;
+	row.ax = Mm(450); row.ay = Mm(-1); row.bx = Mm(-500); row.by = 0;
+	r = w.Do({1, BuildRails{row}}, Threads);
+	bool open = r.ok, shut = r.ok;
+	int between = 0;
+	for (auto &[id, x] : w.Rail()->Plan()->signals) if (const double at = place(x).x; at > 0 && at < 200) { between++; shut &= place(x).y < 1; open &= !x.one_way; } else shut &= x.one_way && place(x).y < 1;
+	Check(open && shut && between > 0, "a row for one direction stays on its track, and leaves their way open " + r.message, between);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"junction", TestJunction}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

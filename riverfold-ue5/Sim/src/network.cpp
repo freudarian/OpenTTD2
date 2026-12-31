@@ -831,13 +831,16 @@ struct Planner {
 			if (!path.arcs.empty()) for (bool end : {false, true}) {
 				const Vec2 p = path.At(end ? path.length : 0);
 				Snap best;
-				for (uint32_t id : this->net.Near(p.x - 2, p.y - 2, p.x + 2, p.y + 2)) for (uint32_t node : {this->net.GetEdge(id)->a, this->net.GetEdge(id)->b}) {
+				/* Where a platform lies in the way, the track on the other side of the platform is meant. */
+				const Hit &beside_it = end ? to : from;
+				double reach = this->around && this->around->OnStation({p.x, p.y, this->net.GetEdge(beside_it.edge)->Z(beside_it.s)}, 1.5) ? 8 : 1.5;
+				for (uint32_t id : this->net.Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) for (uint32_t node : {this->net.GetEdge(id)->a, this->net.GetEdge(id)->b}) {
 					const Node &n = *this->net.GetNode(node);
-					if (this->net.GetEdge(id)->kind == kind && n.edges.size() == 1 && (n.p.XY() - p).Length() < 1.5) best = {Snap::AtNode, node, 0, n.p};
+					if (const double off = (n.p.XY() - p).Length(); this->net.GetEdge(id)->kind == kind && n.edges.size() == 1 && off < reach) { best = {Snap::AtNode, node, 0, n.p}; reach = off; }
 				}
 				if (best.type == Snap::None) continue;
 				const Vec2 on = this->net.GetEdge(this->net.GetNode(best.id)->edges[0])->Away(best.id) * -1;
-				const double bend = std::min(60.0, path.length / 2);
+				const double bend = std::min(std::max(60.0, std::sqrt(4 * reach * 160)), path.length / 2);
 				if (!end && on.Dot(path.Direction(0)) > 0.95) {
 					Path now = Path::Join(best.p.XY(), on, path.At(bend), path.Direction(bend));
 					now.Append(path.Part(bend, path.length));

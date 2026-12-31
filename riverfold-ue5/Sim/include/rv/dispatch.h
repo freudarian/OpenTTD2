@@ -121,7 +121,7 @@ struct NameMark { uint32_t id = 0; std::string name; template <class S, class A>
 struct MakeGroup { std::string name; uint32_t parent = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.parent); } };
 struct ChangeGroup { uint32_t group = 0; std::string name; bool remove = false; int32_t colour = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.name, s.remove, s.colour); } };
 struct JoinGroup { uint32_t train = 0, group = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.group); } };
-struct GroupRun { uint32_t group = 0; enum What : uint8_t { Start, Stop, Service, COUNT } what = Start; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.what); } };
+struct GroupRun { uint32_t group = 0; enum What : uint8_t { Start, Stop, Service, Renew, COUNT } what = Start; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.what); } }; ///< Renew: only those for which something new waits in a depot.
 struct ReplaceModel { uint32_t group = 0; uint16_t from = 0, to = 0; bool stop = false; bool shorten = true; bool old = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.from, s.to, s.stop, s.shorten); a.Since(7, s.old); } }; ///< Group 0: the whole company. Old: only when it is old (Renewal::months counts too), else as soon as it comes to a depot.
 struct Renewal { bool on = true; int64_t keep = 0; int32_t months = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.on, s.keep); a.Since(7, s.months); } };                  ///< Same model, when old, as long as so much money is left. Months: so long after the end of its life, below 0 before it.
 struct ServiceEvery { uint32_t train = 0; int32_t days = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.days); } };         ///< Train 0: the company. Days 0 for a train: as the company.
@@ -226,6 +226,7 @@ public:
 	/** Every vehicle and its place, in order of id. */
 	void LookAll(const SafeFunction<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
 	bool Due(const Unit &unit, const Economy &economy, int32_t times = 1) const; ///< For a visit to a depot. Times 3: it has waited three times as long as it should.
+	virtual bool Stale(const Unit &unit, const Economy &economy) const = 0; ///< A depot would put a new vehicle in the place of it, or of a part of it.
 	int32_t ColourOf(const Unit &unit) const; ///< Of its group, or else of a group around that. -1: the colours of the company.
 	const Swap *RuleOf(uint8_t company, uint32_t group, uint16_t model) const; ///< What holds for a model in this group: the innermost rule. Null: none.
 	std::vector<Board> BoardOf(uint32_t station, const Scene &scene, int most) const; ///< The next arrivals and departures.
@@ -245,7 +246,6 @@ protected:
 	virtual Vec3 PlaceOf(const Unit &unit) const = 0;
 	virtual int32_t BuiltOf(const Unit &unit) const = 0; ///< Day of its oldest part. A high number when it is empty.
 	virtual int32_t LifeOf(const Unit &unit) const = 0;  ///< Years.
-	virtual bool Stale(const Unit &unit, const Economy &economy) const = 0; ///< A depot would put a new vehicle in the place of it, or of a part of it.
 	virtual int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const = 0; ///< Reliability after a service.
 	virtual std::string NotReady(const Unit &unit) const = 0;
 	virtual void Forget(Unit &unit) = 0;   ///< Its goal has changed.

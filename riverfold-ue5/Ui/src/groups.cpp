@@ -200,6 +200,9 @@ Sheet MakeReplace(const World &w, const Ask &given)
 	std::vector<Option> groups{{0, "", "The whole company"}};
 	for (auto &[id, g] : all.groups) if (g.company == ask.company) groups.push_back({id, "Group", g.name, true, "", false, g.colour});
 	list.buttons.push_back(Choice(13, ask, 0, "Group", "The whole company", "For which group", groups));
+	int wait = 0;
+	Each(w, kind, ask.company, [&](Kind, const Unit &u) { wait += !u.to_depot && !u.stopped && u.state != TrainState::InDepot && u.state != TrainState::Crashed && Within(all, u.group, group) && all.Stale(u, e); });
+	list.buttons.push_back(Grey(Press(20, "ToDepot", wait ? "Replace " + Count(wait) + " now" : "Replace now", "Those for which something new waits go to a depot at once, and then go on. Otherwise they go when they come past one", Send(ask, {Tell(ask, kind, GroupRun{group, GroupRun::Renew})})), wait ? "" : "Nothing new waits for them, or they are on their way already."));
 	const int32_t sort_of = kind == Kind::Train ? ask.Filter(1) : 0, needs = kind == Kind::Train ? ask.Filter(2) : 0;
 	if (kind == Kind::Train) {
 		list.buttons.push_back(Choice(16, ask, 1, "Filter", "Engines and wagons", "What to show", {{0, "", "Engines and wagons"}, {1, "Train", "Engines"}, {2, "Wagon", "Wagons"}}));
@@ -263,7 +266,7 @@ Sheet MakeReplace(const World &w, const Ask &given)
 			r.buttons.push_back(Grey(b, own ? "" : "There is no rule for it."));
 		}
 		if (kind == Kind::Train && m.leads) {
-			Button b = Press(3, "Wagon", "", "Leave wagons out when the train would become longer than it was", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, own ? rule->to : n, false, !shorten, only_old})}));
+			Button b = Press(3, "Wagon", "", "Leave wagons out when the train would become too long for a station on its line", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, own ? rule->to : n, false, !shorten, only_old})}));
 			b.pressed = own && rule->shorten;
 			r.buttons.push_back(Grey(b, own ? "" : "There is no rule for it."));
 		}
