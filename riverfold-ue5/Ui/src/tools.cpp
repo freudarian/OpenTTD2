@@ -55,6 +55,12 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	if (h.ask.window == Window::Houses) g->house = w.Try(PutOf(h), g->no_house);
 	if (h.ask.window == Window::Draw) if (const rv::Kept *k = DrawingOf(w, h.ask)) g->drawing = *k;
 	if (h.ask.window == Window::Signs) for (auto &[id, s] : w.Signs()) if ((!s.own || s.company == h.ask.company) && (Vec2{Metres(s.x), Metres(s.y)} - h.at).Length() < 600 + h.far * 2) g->signs[id] = s;
+	if (h.ask.window == Window::PlaceDock || (h.ask.window == Window::PlaceDepot && h.ask.tab >= 3)) {
+		g->canals = w.Fleet()->Canals(); g->climate = e.settings[Setting::Climate];
+		/* A size that nobody has used yet takes some 25 ms on the largest map, so at most one at a time. */
+		bool one = false;
+		for (const rv::ShipModel &m : rv::ShipModels()) if (OnSale(m, g->year, g->climate) && !g->seas.contains(m.size) && (w.Fleet()->HasSea(m.size) || !one)) { one |= !w.Fleet()->HasSea(m.size); g->seas[m.size] = w.Fleet()->SeaFor(m.size); }
+	}
 	if (h.ask.window == Window::Points) for (auto &[id, x] : w.Air()->points) if (x.company == h.ask.company) g->air[id] = x;
 	if (h.ask.window == Window::AddOrders) ClickOrder(w, h, g->ready);
 	if (kit.council && !g->creative && !w.Tale().remove_all) if (const TownData *t = w.Cities()->At((h.ask.window == Window::ClearArea || h.ask.window == Window::River) && h.down ? (h.from + h.at) * 0.5 : h.at, 60)) g->council = w.Cities()->Refuses(t->id, h.ask.company, h.ask.kind == 1 && kit.window >= Window::Draw ? "demolishing" : kit.council, e.settings[Setting::Councils]);

@@ -68,12 +68,12 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 		top.buttons.push_back(Grey(Grey(Press(6 + stand, stand ? "Wait" : "Clock", stand ? "Same wait" : "Same ride", stand ? "The same time at all stops" : "The same time on the way to all stops", all_of, [ask, kind, id = u.id, orders = list.orders, stand](const Given &g) {
 			std::vector<Order> now = orders;
 			for (Order &o : now) if (o.kind == OrderKind::Station && !o.pass) (stand ? o.stand : o.travel) = int32_t(std::clamp<int64_t>(g.number * SECOND, 0, MOST));
-			return Send(ask, {Tell(ask, kind, SetOrders{id, now})});
+			return Send(ask, {Tell(ask, kind, SetOrders{id, now, SealOf(orders)})});
 		}), wreck), stops ? "" : "It has no order for a station yet."));
 	}
 	std::vector<Order> empty = list.orders;
 	for (Order &o : empty) o.travel = o.stand = 0;
-	top.buttons.push_back(Grey(Grey(Press(2, "Bin", "No times", "Take all times away. They leave as soon as they are ready", Send(ask, {Tell(ask, kind, SetOrders{u.id, empty})})), wreck), timed ? "" : "There are no times yet."));
+	top.buttons.push_back(Grey(Grey(Press(2, "Bin", "No times", "Take all times away. They leave as soon as they are ready", Send(ask, {Tell(ask, kind, SetOrders{u.id, empty, SealOf(list.orders)})})), wreck), timed ? "" : "There are no times yet."));
 	top.buttons.push_back(Grey(Rename(ask, 3, list.name, "Name of this list of orders", [ask, kind, id = u.id](const std::string &name) { return Tell(ask, kind, NameOrders{id, name}); }), wreck));
 	top.buttons.push_back(Press(4, "Orders", "Orders", "Where they go", Go(About(ask, Window::Orders, kind, u.id))));
 	s.parts.push_back(std::move(top));
@@ -114,7 +114,7 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 			Button b = Press(1 + stand, stand ? "Wait" : "Clock", "", stand ? "How long it stands there" : "How long the way there may take", i, [ask, kind, id = u.id, orders = list.orders, n, stand](const Given &g) {
 				std::vector<Order> now = orders;
 				(stand ? now[size_t(n)].stand : now[size_t(n)].travel) = int32_t(std::clamp<int64_t>(g.number * SECOND, 0, MOST));
-				return Send(ask, {Tell(ask, kind, SetOrders{id, now})});
+				return Send(ask, {Tell(ask, kind, SetOrders{id, now, SealOf(orders)})});
 			});
 			r.buttons.push_back(Grey(Grey(b, wreck), can ? "" : "A question takes no time."));
 		}
@@ -122,7 +122,7 @@ Sheet MakeTimes(const World &w, const Ask &ask)
 			Input i;
 			const int32_t least = kind == Kind::Plane ? 60 : 5;
 			i.need = Need::Number; i.question = "At most how fast on the way there? 0: as fast as it can"; i.number = std::clamp(o.most_kmh, 0, 1000); i.most = 1000; i.step = 5; i.measure = Measure::Speed;
-			r.buttons.push_back(Grey(Grey(Press(3, "Speed", "", "The highest speed on the way there", i, [ask, kind, id = u.id, orders = list.orders, n, least](const Given &g) { std::vector<Order> now = orders; now[size_t(n)].most_kmh = g.number <= 0 ? 0 : std::max(int32_t(std::min<int64_t>(g.number, 1000)), least); return Send(ask, {Tell(ask, kind, SetOrders{id, now})}); }), wreck), can ? "" : "A question takes no time."));
+			r.buttons.push_back(Grey(Grey(Press(3, "Speed", "", "The highest speed on the way there", i, [ask, kind, id = u.id, orders = list.orders, n, least](const Given &g) { std::vector<Order> now = orders; now[size_t(n)].most_kmh = g.number <= 0 ? 0 : std::max(int32_t(std::min<int64_t>(g.number, 1000)), least); return Send(ask, {Tell(ask, kind, SetOrders{id, now, SealOf(orders)})}); }), wreck), can ? "" : "A question takes no time."));
 		}
 		table.rows.push_back(std::move(r));
 	}

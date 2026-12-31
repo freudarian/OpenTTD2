@@ -157,6 +157,19 @@ Sheet MakeNews(const World &w, const Ask &ask)
 			r.buttons.push_back(Press(1, IconOf(k, *u), "Open", "Open the window of " + u->name, Go(open)));
 			break;
 		}
+		if (n.kind == NewsKind::VehicleNew) for (Kind k : {Kind::Train, Kind::Road, Kind::Ship, Kind::Plane}) {
+			const int32_t model = n.number - AllOf(w, k).FirstWare();
+			if (model < 0 || size_t(model) >= ModelsOf(k)) continue;
+			/* The model that most of the player's vehicles could give up for this one. */
+			std::map<uint16_t, int> have;
+			Each(w, k, ask.company, [&](Kind, const Unit &u) { for (uint16_t m : ModelsIn(k, u)) have[m]++; });
+			int32_t old = -1;
+			for (auto &[m, many] : have) if ((old < 0 || many > have[uint16_t(old)]) && BetterFor(w, k, ask.company, m) == model) old = m;
+			if (old < 0) continue;
+			Ask open = OpenAt(ask, Window::Replace);
+			open.kind = uint8_t(k);
+			r.buttons.push_back(Press(3, "Renew", "Compare", "Compare it with your " + AllOf(w, k).ModelName(ask.company, uint16_t(old)) + ", and replace all of those", Go(open.With(3, old + 1).With(4, model + 1))));
+		}
 		list.rows.push_back(std::move(r));
 	}
 	s.parts.push_back(std::move(list));

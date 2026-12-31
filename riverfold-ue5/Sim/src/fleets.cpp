@@ -428,7 +428,7 @@ Facts Planes::FactsOf(uint8_t company, int32_t day) const
 		f.vehicles++;
 		const int64_t before = s.earned_before - s.cost_before;
 		f.earning += s.whole_year && before > 0;
-		f.losing += s.whole_year && before < 0;
+		f.losing += s.losing;
 		f.property += WorthOf(s, day);
 		if (day - s.built >= 730) { f.old_vehicles++; if (first || before < f.worst) f.worst = before; first = false; }
 	}

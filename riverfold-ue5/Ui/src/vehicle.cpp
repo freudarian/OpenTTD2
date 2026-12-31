@@ -241,6 +241,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	const Jam *jam = nullptr;
 	if (kind == Kind::Train) for (const Jam &j : w.Rail()->jams) if (std::find(j.trains.begin(), j.trains.end(), u.id) != j.trains.end()) jam = &j;
 	if (jam) now.rows.push_back(Sentence(jam->why, Tone::Warning));
+	else if (kind == Kind::Train) if (const std::string queue = w.Rail()->QueueText(static_cast<const RealTrain &>(u)); !queue.empty()) now.rows.push_back(Sentence(queue));
 	if (mine && list) for (const std::string &odd : all.OddOf(*list, eyes.scene)) now.rows.push_back(Sentence(odd, Tone::Warning));
 	s.parts.push_back(std::move(now));
 
@@ -431,6 +432,11 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 	std::string made;
 	for (uint16_t m : models) if (int n = of[m]) { made += (made.empty() ? "" : ", ") + (n > 1 ? Count(n) + " x " : "") + all.ModelName(u.company, m); of[m] = 0; }
 	facts.rows.push_back(Fact(kind == Kind::Train ? "Put together from" : "Model", Say(made.empty() ? "Nothing yet" : made)));
+	if (u.state == TrainState::Driving && !u.stopped && u.trouble == Unit::Trouble::None) if (const auto l = all.lists.find(u.list); l != all.lists.end() && size_t(u.order) < l->second.orders.size()) if (const auto goal = GoalOf(w, kind, l->second.orders[size_t(u.order)]); goal && !u.to_depot) {
+		Cell c = Say(Clock(int64_t(Until(w, kind, u, goal->XY()) / 5) * 100 + 100));
+		c.tip = "About: from the distance and its speed. A month takes " + Clock(World::MONTH);
+		facts.rows.push_back(Fact("Arrives in", c));
+	}
 	facts.rows.push_back(Fact("This year", Number(double(u.earned - u.cost), Measure::Money, Profit(u.earned - u.cost))));
 	if (u.caller.view > 0) { Cell c = Say(Percent(u.caller.view / 1000.0), Tone::Good); c.icon = "Scenic"; c.tip = "What the last passengers paid more for the view"; facts.rows.push_back(Fact("Extra for the view", c)); }
 	facts.rows.push_back(Fact("Last year", Number(double(u.earned_before - u.cost_before), Measure::Money, Profit(u.earned_before - u.cost_before))));

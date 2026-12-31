@@ -189,7 +189,7 @@ Sheet MakeBooks(const World &w, const Ask &given)
 
 	if (own) {
 		Part loan;
-		loan.kind = Part::Kind::Buttons; loan.title = "Loan: " + Cash(c->loan) + " of at most " + Cash(w.Money()->MostLoan());
+		loan.kind = Part::Kind::Buttons; loan.title = "Loan: " + Cash(c->loan) + (c->loan > w.Money()->MostLoan() ? ", more than the " : " of at most ") + Cash(w.Money()->MostLoan()) + (c->loan > w.Money()->MostLoan() ? " that you may borrow yourself" : "");
 		LoanButtons(w, ask, 30, loan);
 		s.parts.push_back(loan);
 	}

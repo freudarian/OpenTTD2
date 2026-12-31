@@ -871,6 +871,11 @@ struct Planner {
 		this->plan.a = FindSnap(this->net, d.kind, a);
 		this->plan.b = FindSnap(this->net, d.kind, b);
 		if (this->plan.a.type) a = this->plan.a.p.XY();
+		/* A track that goes straight on, with room beside the one that is there, does not join that one. */
+		if (d.kind == Kind::Track && this->plan.b.type) for (const Vec2 &w : WaysOn(this->net, d.kind, this->plan.a)) {
+			const double ahead = w.Dot(b - a);
+			if (ahead > 0 && std::abs(w.Cross(b - a)) < std::min(1.5, 0.026 * ahead) && std::abs(w.Cross(this->plan.b.p.XY() - a)) > 4.3) { this->plan.b = {}; break; }
+		}
 		if (this->plan.b.type) b = this->plan.b.p.XY();
 		if (this->Road() && d.road == RoadKind::Highway && !d.one_way) for (const Snap *snap : {&this->plan.a, &this->plan.b}) {
 			if (snap->type != Snap::AtNode || d.one_way) continue;

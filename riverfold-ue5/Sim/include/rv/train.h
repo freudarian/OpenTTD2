@@ -90,6 +90,7 @@ struct RealTrain : Unit {
 		a(s.id, s.company, s.name, s.list, s.group, s.cars, s.holds, s.hold_car, s.caller, s.state, s.stopped, s.flipped, s.depot, s.way, s.head, s.claim, s.stop, s.speed, s.travelled, s.climb);
 		a(s.order, s.aim, s.goal, s.calls_at, s.visited, s.timer, s.before, s.force, s.sight, s.to_depot, s.stay, s.spread, s.turn_after, s.may_turn, s.wish, s.waiting_since, s.searched, s.want, s.blocker, s.block_x, s.block_y, s.trouble, s.trouble_since, s.told);
 		a(s.reliability, s.serviced, s.service_days, s.breakdowns, s.running, s.day, s.told_day, s.whole_year, s.earned, s.cost, s.earned_before, s.cost_before, s.arrived, s.left, s.late, s.fill, s.fill_from, s.round_from);
+		a.Since(14, s.losing);
 	}
 };
 
@@ -167,12 +168,14 @@ public:
 	Vec3 HeadOf(const RealTrain &train) const; ///< In a depot: its door.
 	struct Front { uint32_t edge = 0; double s = 0; bool forward = true; };
 	Front Where(const RealTrain &train) const; ///< Its front. Edge 0: in a depot.
+	std::pair<double, double> Wanted(const RealTrain &train, const std::vector<Stretch> &want) const;
 	/** Seconds until the track that a train waits for will probably be free. -1: nobody can know. */
 	int FreeIn(const RealTrain &train, const Scene &scene, int depth = 0) const;
 	bool Welcome(uint8_t owner, uint8_t company) const; ///< Trains of this company may drive on the tracks of that one.
 	bool May(const RealTrain &train, const Edge &edge) const { return Carries(edge.rail, train.made.needs) && this->Welcome(edge.owner, train.company); }
 	bool KeptFrom(uint32_t berth, uint32_t list) const { auto k = this->kept.find(berth); return k != this->kept.end() && k->second != list && this->lists.contains(k->second); }
 	std::string StatusOf(const RealTrain &train, const Scene &scene) const; ///< One clear sentence.
+	std::string QueueText(const RealTrain &train) const;                    ///< For one that waits in a queue: who stands at the front, and whether a signal is missing. Empty: nothing to add.
 	struct Light { bool green; uint32_t train; }; ///< For whom it is green, or because of whom it is red.
 	Light LightOf(const Signal &signal) const;
 	std::vector<Stretch> ClaimOf(const RealTrain &train) const;
@@ -281,6 +284,7 @@ private:
 	Vec3 PlaceOf(const Unit &unit) const override { return this->HeadOf(static_cast<const RealTrain &>(unit)); }
 	int32_t BuiltOf(const Unit &unit) const override;
 	int32_t LifeOf(const Unit &unit) const override;
+	bool Stale(const Unit &unit, const Economy &economy) const override;
 	int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const override; ///< The weakest engine counts.
 	std::string NotReady(const Unit &unit) const override { return static_cast<const RealTrain &>(unit).WhyNot(); }
 	void Forget(Unit &unit) override;      ///< The claimed track stays.

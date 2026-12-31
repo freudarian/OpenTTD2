@@ -24,7 +24,7 @@ enable_testing()
 add_executable(rv_test tests/test.cpp)
 target_link_libraries(rv_test PRIVATE rv Threads::Threads)
 # Each part is a test of its own, so that ctest -j runs them at the same time.
-foreach(part math region brushes drawing wild1 wild2 wild3 wild4 wild5 short same)
+foreach(part math region brushes banks drawing wild1 wild2 wild3 wild4 wild5 short same)
     add_test(NAME ${part} COMMAND rv_test ${part})
 endforeach()
 # Industries, cargo and money.
@@ -116,7 +116,7 @@ endforeach()
 # Trains in a whole game.
 add_executable(rail_test tests/rail_test.cpp)
 target_link_libraries(rail_test PRIVATE rv Threads::Threads)
-foreach(part line shut lost beside goal area bays wild1 wild2 wild3 same sound kinds)
+foreach(part line shut handy lost beside goal area bays wild1 wild2 wild3 same sound kinds)
     add_test(NAME rail_${part} COMMAND rail_test ${part})
 endforeach()
 # Towns: see Docs/towns.md.
@@ -167,7 +167,7 @@ endforeach()
 # Ships and water: see Docs/ships.md.
 add_executable(ship_test tests/ship_test.cpp)
 target_link_libraries(ship_test PRIVATE rv Threads::Threads)
-foreach(part chart seas ways docks sail wait harbour meet earn change rig canal same)
+foreach(part chart seas ways docks sail wait keeper harbour meet earn change rig canal same)
     add_test(NAME ship_${part} COMMAND ship_test ${part})
 endforeach()
 

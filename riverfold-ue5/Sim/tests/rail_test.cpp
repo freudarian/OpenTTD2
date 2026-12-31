@@ -620,7 +620,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xcfe6203b29aaf5e4;
+	constexpr uint64_t EXPECTED = 0xd72392961acb2630;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -923,9 +923,87 @@ static void TestLost()
 	Check(!why().text.empty() && !why().at, why().text);
 }
 
+/** What a click means close to other things: a track that goes straight on, a signal over a platform, a switch right beside a signal. */
+static void TestHandy()
+{
+	MapChoices c;
+	c.width = c.depth = 4; c.empty = true;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	for (Setting s : {Setting::Disasters, Setting::Breakdowns, Setting::Rivals, Setting::Industries}) g.settings[s] = 0;
+	g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	auto ends_at = [&](Vec2 p) { for (const NodePtr &n : w.Net()->nodes) if (n && (n->p.XY() - p).Length() < 0.3) return n->edges.size(); return size_t(0); };
+
+	/* A second track beside the first one, drawn in two pieces by hand. */
+	Check(w.Do(Line(Kind::Track, {0, 300}, {500, 300}), Threads).ok, "a track");
+	Draft d = std::get<Build>(Line(Kind::Track, {100, 304.6}, {300, 304.6}).what).draft;
+	d.beside = Draft::Beside::Parallel; d.apart = 4600;
+	Result r = w.Do({1, Build{d}}, Threads);
+	Check(r.ok && ends_at({300, 304.6}) == 1, "a second one beside it " + r.message);
+	r = w.Do(Line(Kind::Track, {300, 304.6}, {400, 304.8}), Threads);
+	Check(r.ok && ends_at({400, 304.6}) == 1, "goes straight on and stays beside it " + r.message);
+	r = w.Do(Line(Kind::Track, {400, 304.6}, {470, 300.5}), Threads);
+	Check(r.ok && ends_at({470, 300}) == 3, "a click on the first track joins it " + r.message);
+
+	/* Two stations with a line between them. */
+	auto station = [&](double x) { StationDraft s; s.ax = Mm(x); s.bx = Mm(x + 120); s.join = JOIN_NONE; r = w.Do({1, BuildStation{s}}, Threads); return r.ok ? r.id : 0; };
+	const uint32_t west = station(-600), east = station(600);
+	Check(west && east && w.Do(Line(Kind::Track, {-480, 0}, {600, 0}), Threads).ok && w.Do(Line(Kind::Track, {-600, 0}, {-700, 0}), Threads).ok, "a line " + r.message);
+	r = w.Do(RailWork(RailTool::Depot, {-700, 0}), Threads);
+	const uint32_t depot = r.id;
+	Check(r.ok, "a depot " + r.message);
+	/* The right side of the way east is below on the map. */
+	for (double y : {-1.5, 1.5}) {
+		r = w.Do(RailWork(RailTool::Signal, {y < 0 ? 620.0 : -500.0, y}), Threads);
+		if (!r.ok) continue;
+		const Signal &x = w.Rail()->Plan()->signals.rbegin()->second;
+		const Edge &e = *w.Net()->GetEdge(x.edge);
+		const double at = e.At(x.s).x, way = e.path.Direction(x.s).x * (x.forward ? 1 : -1);
+		Check(way > 0 ? at > -480 && at < -470 : at < 600 && at > 590, "a signal clicked over a platform stands behind the end of it", at);
+	}
+	Check(w.Rail()->Plan()->signals.size() == 2, "both of them " + r.message, double(w.Rail()->Plan()->signals.size()));
+
+	/* A train waits at a signal behind which another one stands. Then a switch comes right behind that signal, and right before it. */
+	const bool below = Vec2{1, 0}.Cross({0, -1}) >= 0;
+	Check((r = w.Do(RailWork(RailTool::Signal, {200, below ? -1.5 : 1.5}), Threads)).ok, "a signal " + r.message);
+	uint32_t trains[2];
+	for (uint32_t &id : trains) {
+		r = w.Do({1, TrainCommand{BuyTrain{depot, {Model("Kestrel"), Model("Coach")}, 0}}}, Threads);
+		Check(r.ok, "a train " + r.message);
+		id = r.id;
+		Order there, back;
+		there.target = east; back.target = west;
+		w.Do({1, TrainCommand{SetOrders{id, {there, back}}}}, Threads);
+	}
+	auto head = [&](uint32_t id) { const RealTrain &t = w.Rail()->trains.at(id); return t.state == TrainState::InDepot ? -1e9 : w.Rail()->HeadOf(t).x; };
+	w.Do({1, TrainCommand{RunTrain{trains[0], true}}}, Threads);
+	for (int i = 0; i < 20000 && head(trains[0]) < 420; i++) Run(w, 1);
+	w.Do({1, TrainCommand{RunTrain{trains[0], false}}}, Threads);
+	w.Do({1, TrainCommand{RunTrain{trains[1], true}}}, Threads);
+	double last = 0;
+	for (int i = 0; i < 20000 && (head(trains[1]) < 150 || head(trains[1]) != last); i++) { last = head(trains[1]); Run(w, 1); }
+	Check(last > 190 && last <= 200, "a train waits before the signal: " + Status(w, trains[1]), last);
+	std::string why;
+	for (double x : {201.0, 199.5}) {
+		const size_t was = w.Net()->edges.size();
+		r = w.Do(Line(Kind::Track, {x, 0}, {x + 180, x > 200 ? 40.0 : -40.0}), Threads);
+		Check(r.ok && w.Net()->edges.size() > was, "a switch beside the signal " + r.message, x);
+		for (auto &[id, y] : w.Rail()->Plan()->signals) if (const double at = w.Net()->GetEdge(y.edge)->At(y.s).x; at > 190 && at < 210) Check(y.s > 2.99 && y.s < w.Net()->GetEdge(y.edge)->Length() - 2.99, "the signal made room", at);
+		Run(w, 200);
+		Check(w.Rail()->Plan()->signals.size() == 3 && FitsOn(*w.Rail()->Plan(), *w.Net()) && Healthy(w, why), "all is sound " + why);
+		Check(head(trains[1]) < 205, "the train still waits: " + Status(w, trains[1]), head(trains[1]));
+	}
+	w.Do(RailWork(RailTool::Signal, {560, below ? -1.5 : 1.5}), Threads); // Room to wait before the station.
+	w.Do({1, TrainCommand{RunTrain{trains[0], true}}}, Threads);
+	int steps = 0;
+	for (; steps < 60000 && head(trains[1]) < 400; steps++) Run(w, 1);
+	Check(w.Rail()->trains.size() == 2 && steps < 60000, "and goes on when the other one has left: " + Status(w, trains[1]), steps);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

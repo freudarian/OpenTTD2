@@ -83,7 +83,7 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 	std::vector<Corridor> out;
 	if (slab.rig || slab.roof) return out; // It stands on legs, or on a house.
 	if (slab.bays) {
-		/* Strips beside each other, so that the ends are straight. */
+		/* Strips beside each other, so that the ends don't reach far out. */
 		const int STRIPS = slab.field.size ? int(std::ceil(slab.width / 24)) : 5;
 		const Vec2 across = (slab.line.back() - slab.line.front()).Unit().Left();
 		/* Of a dock only what stands on land. The line of its middle goes so that Left() is towards the water. */
@@ -93,6 +93,7 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 			for (Vec2 p : slab.line) { const Vec2 q = p + across * (from + wide * (i + 0.5) / STRIPS); c.line.push_back({q.x, q.y, slab.z}); }
 			out.push_back(c);
 		}
+		SquareEnds(out, 0);
 		return out;
 	}
 	Corridor c{{}, std::vector<uint8_t>(slab.line.size(), 0), slab.width / 2, drop};

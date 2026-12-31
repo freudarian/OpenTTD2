@@ -13,10 +13,15 @@ static bool Drives(const Unit &u) { return !u.stopped && u.state != TrainState::
 
 /* ---------------------------------------------------------------- The board */
 
-Part BoardOf(const World &w, const Ask &ask, const Station &t)
+double Until(const World &w, Kind kind, const Unit &u, Vec2 to)
 {
 	/* A way is longer than a straight line, and nobody drives at the highest speed all the time. */
 	static constexpr double DETOUR = 1.25, PACE = 0.75;
+	return 1 + (PlaceOf(w, kind, u) - to).Length() * DETOUR / (std::max(u.kmh, 5) / 3.6 * PACE);
+}
+
+Part BoardOf(const World &w, const Ask &ask, const Station &t)
+{
 	const Stations &all = *w.Stops();
 	struct Next { double when; Kind kind; const Unit *u; uint32_t to; bool here; };
 	std::vector<Next> rows;
@@ -34,8 +39,7 @@ Part BoardOf(const World &w, const Ask &ask, const Station &t)
 		uint32_t to = 0;
 		for (size_t k = 1; k < n && !to; k++) if (const uint32_t o = stop(orders[(now + at + k) % n]); o != t.id) to = o;
 		const bool here = u.caller.phase != Caller::Phase::Away && Stations::PlaceOf(u.caller.station) == t.id;
-		const double metres = (PlaceOf(w, kind, u) - Vec2{t.x / 1000.0, t.y / 1000.0}).Length();
-		rows.push_back({here ? 0 : 1 + metres * DETOUR / (std::max(u.kmh, 5) / 3.6 * PACE), kind, &u, to, here});
+		rows.push_back({here ? 0 : Until(w, kind, u, {t.x / 1000.0, t.y / 1000.0}), kind, &u, to, here});
 	});
 	std::sort(rows.begin(), rows.end(), [](const Next &a, const Next &b) { return a.when != b.when ? a.when < b.when : a.kind != b.kind ? a.kind < b.kind : a.u->id < b.u->id; });
 

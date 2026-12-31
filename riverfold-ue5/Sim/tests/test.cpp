@@ -314,6 +314,34 @@ static void TestWild(uint64_t seed)
 
 /** The fingerprint of a long game. It must be the same on every computer and with every compiler. */
 /** A preview must stay sane while the mouse is still close to where the line starts. */
+/** The ends of banks: straight beside an airfield, and without steps where a bridge begins. */
+static void TestBanks()
+{
+	MapChoices c;
+	c.empty = true; c.width = c.depth = 4;
+	const Vec2 way{Cos(0.5), Sin(0.5)};
+	std::vector<LandChange> log;
+	Terrain field(MapPlan::Make(c, Threads));
+	const double ground = field.Height(0, 0);
+	Slab s;
+	s.width = 180; s.bays = 2; s.field.size = 1; s.z = ground + 12;
+	for (int i = 0; i <= 100; i++) s.line.push_back(way * (i * 2.0 - 100));
+	field.Shape(PadsOf(s), Threads, log);
+	double low = 1e9, high = -1e9;
+	for (int i = -70; i <= 70; i++) { const Vec2 p = way * 124.0 + way.Left() * double(i); const double z = field.Height(p.x, p.y); low = std::min(low, z); high = std::max(high, z); }
+	Check(low > ground + 1 && high < ground + 11 && high - low < 0.2, "the bank at the end of an airfield is straight, without ribs", high - low);
+
+	Terrain road(MapPlan::Make(c, Threads));
+	Corridor line{{}, {}, 5, 0};
+	for (int i = -40; i <= 40; i++) { line.line.push_back({way.x * i * 2, way.y * i * 2, ground + 8}); line.bridge.push_back(i >= 0); }
+	road.Shape({line}, Threads, log);
+	double most = 0;
+	for (int i = -20; i <= 20; i++) for (int k = -4; k <= 10; k++) { const Vec2 p = way * double(k) + way.Left() * double(i); most = std::max(most, std::abs(road.Height(p.x, p.y) - road.Height(p.x + way.x, p.y + way.y))); }
+	Check(most > 1 && most < 4, "where a bridge begins the bank goes down in a few metres, not in steps", most);
+	const Vec2 below = way * 8.0;
+	Check(std::abs(road.Height(below.x, below.y) - ground) < 0.1, "below the bridge the land stays", road.Height(below.x, below.y) - ground);
+}
+
 static void TestShort()
 {
 	World w(SEED, Threads);
@@ -338,7 +366,7 @@ static void TestShort()
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x2b66170bd79b7db2;
+	constexpr uint64_t EXPECTED = 0x181b7a37cfb121b8;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		World w(SEED, k ? Parallel(Serial) : Parallel(Threads));
@@ -360,7 +388,7 @@ static void TestSame()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"math", TestMath}, {"region", TestRegion}, {"brushes", TestBrushes}, {"drawing", TestDrawing}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"short", TestShort}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"math", TestMath}, {"region", TestRegion}, {"brushes", TestBrushes}, {"banks", TestBanks}, {"drawing", TestDrawing}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"wild4", [] { TestWild(4); }}, {"wild5", [] { TestWild(5); }}, {"short", TestShort}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

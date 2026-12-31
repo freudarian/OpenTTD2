@@ -534,6 +534,7 @@ std::vector<Corridor> PadsOf(const WorksSite &site)
 		const double length = std::max(part.width, part.depth) - 2, wide = std::max(0.0, std::min(part.width, part.depth) - 3);
 		const Vec2 way = Turned(deep ? Vec2{0, 1} : Vec2{1, 0}, part.turn);
 		const int count = std::max(2, int(std::ceil(length / 2)) + 1), strips = int(std::ceil(wide / 4)) + 1;
+		const size_t first = out.size();
 		for (int n = 0; n < strips; n++) {
 			Corridor c;
 			Vec2 middle = part.p.XY() + way.Left() * (strips > 1 ? wide * (double(n) / (strips - 1) - 0.5) : 0);
@@ -543,6 +544,7 @@ std::vector<Corridor> PadsOf(const WorksSite &site)
 			c.drop = 0;
 			out.push_back(std::move(c));
 		}
+		SquareEnds(out, first);
 	}
 	return out;
 }

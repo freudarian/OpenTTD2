@@ -121,6 +121,7 @@ struct RoadVehicle : Unit, Mover {
 		Moving(s, a);
 		a(s.model, s.built, s.value, s.aim, s.goal, s.goal_way, s.goal_s, s.searched, s.flips);
 		MaybeCargo(a, s.kind);
+		a.Since(14, s.losing);
 	}
 };
 
@@ -325,6 +326,7 @@ private:
 	Vec3 PlaceOf(const Unit &unit) const override { return this->HeadOf(static_cast<const RoadVehicle &>(unit)); }
 	int32_t BuiltOf(const Unit &unit) const override { return static_cast<const RoadVehicle &>(unit).built; }
 	int32_t LifeOf(const Unit &unit) const override { return static_cast<const RoadVehicle &>(unit).Model().life; }
+	bool Stale(const Unit &unit, const Economy &economy) const override { const RoadVehicle &v = static_cast<const RoadVehicle &>(unit); return this->Renews(v, v.model, v.built, v.Model().life, economy); }
 	int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const override;
 	std::string NotReady(const Unit &) const override { return ""; }
 	void Forget(Unit &unit) override;

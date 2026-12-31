@@ -378,7 +378,7 @@ void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 	v.aim = Aim::None; v.goal = 0; v.searched = -100000; v.waiting = -1; v.entered = -1;
 	v.left = scene.economy.clock.tick;
 	this->NextOrder(v);
-	if (this->Due(v, scene) && !v.to_depot && !this->PlansDepot(v)) {
+	if (this->Due(v, scene.economy) && !v.to_depot && !this->PlansDepot(v)) {
 		v.to_depot = true; v.stay = false;
 		const Strip &s = v.way.back();
 		double at = std::max(s.from, this->PlaceIn(v, s.queue));
@@ -938,7 +938,7 @@ Facts Traffic::FactsOf(uint8_t company, int32_t day) const
 		f.vehicles++;
 		const int64_t before = v.earned_before - v.cost_before;
 		f.earning += v.whole_year && before > 0;
-		f.losing += v.whole_year && before < 0;
+		f.losing += v.losing;
 		f.property += WorthOf(v, day);
 		if (day - v.built >= 730) { f.old_vehicles++; if (first || before < f.worst) f.worst = before; first = false; }
 	}

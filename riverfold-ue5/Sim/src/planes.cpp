@@ -450,7 +450,7 @@ void Planes::AtStand(Plane &s, Scene &scene)
 	s.state = TrainState::Driving; s.phase = Phase::Parked; s.asked = -1; s.searched = -100000;
 	s.left = tick;
 	this->NextOrder(s);
-	if (this->Due(s, scene) && !s.to_depot && !this->PlansDepot(s)) {
+	if (this->Due(s, scene.economy) && !s.to_depot && !this->PlansDepot(s)) {
 		double far = 1e18;
 		s.to_depot = this->HangarFor(s, &far) != 0 && far < AIR_DETOUR;
 		s.stay = false;

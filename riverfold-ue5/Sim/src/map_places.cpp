@@ -210,18 +210,27 @@ static double SiteRadius(Use use, double luck)
 	}
 }
 
-bool MapPlan::FindSite(Use use, double apart, const std::vector<Site> &others, Random &random, Site &out) const
+bool MapPlan::FindSite(Use use, double apart, const std::vector<Site> &others, Random &random, Site &out, bool coast) const
 {
 	double best = 0.12;
 	bool found = false;
 	int good = 0;
 	/* Good is good enough: always taking the best would put all of them in the same corner. */
-	for (int tries = 0; tries < 260 && good < 5; tries++) {
+	for (int tries = 0; tries < (coast ? 1000 : 260) && good < 5; tries++) {
 		double x = (random.Below(20001) / 10000.0 - 1) * this->half.x;
 		double y = (random.Below(20001) / 10000.0 - 1) * this->half.y;
 		Vec2 p{x, y};
 		double v = this->Suits(use, p);
 		if (v <= 0.12) continue;
+		if (coast) {
+			/* So near that also the smallest dock serves it, and deep enough where that dock ends. */
+			bool deep = false;
+			for (int k = 0; k < 8 && !deep; k++) {
+				const Vec2 out{Cos(k * PI / 4), Sin(k * PI / 4)}, near = p + out * 200, far = p + out * 320;
+				deep = this->Height(near.x, near.y) < 0 && this->Height(far.x, far.y) < -3.5;
+			}
+			if (!deep) v *= 0.3;
+		}
 		for (const Site &o : others) {
 			double d = (o.p - p).Length();
 			if (d < 260 + (o.radius + SiteRadius(use, 0)) * 0.55) { v = 0; break; }
@@ -258,6 +267,7 @@ void MapMaker::PlaceSites()
 	double area = m.half.x * m.half.y * 4;
 	if (c.industries == Amount::None) return;
 	std::vector<double> owed(size_t(Use::COUNT), 0);
+	std::vector<int> placed(size_t(Use::COUNT), 0);
 	/* Always the use that waits longest, so that small maps have a mix as well. */
 	for (int k = 0; k < total; k++) {
 		int pick = 0;
@@ -265,7 +275,7 @@ void MapMaker::PlaceSites()
 		owed[pick] -= 1;
 		Site site;
 		double apart = std::sqrt(area / std::max(1.0, total * share[pick] / 100.0)) * 0.8;
-		if (!m.FindSite(Use(pick), std::min(apart, 5000.0), m.sites, this->random, site)) continue;
+		if (!m.FindSite(Use(pick), std::min(apart, 5000.0), m.sites, this->random, site, c.rules >= 8 && c.sea >= 40 && Use(pick) != Use::Offshore && placed[size_t(pick)]++ % 3 == 0)) continue; // Where the sea is large, ships need something to carry.
 		add(site);
 	}
 }

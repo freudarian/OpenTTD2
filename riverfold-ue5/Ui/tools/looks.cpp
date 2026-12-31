@@ -24,7 +24,15 @@ static void Shot(const std::string &save, const std::string &name, Vec2 p, doubl
 }
 static std::string Open(Window window, uint32_t about = 0, int kind = 0, int tab = 0) { char t[80]; std::snprintf(t, sizeof t, "window %d %u %d %d", int(window), about, kind, tab); return t; }
 /** The save is only written when one of its pictures is wanted. */
-static void Keep(const std::string &save, const World &w) { dates[save] = TextOf(w.Money()->Today()); if (list.find(save + " ") != std::string::npos) Write(save, Packed(w)); }
+static void Keep(const std::string &save, const World &w)
+{
+	dates[save] = TextOf(w.Money()->Today());
+	if (list.find(save + " ") == std::string::npos) return;
+	const std::vector<uint8_t> bytes = Packed(w);
+	Write(save, bytes);
+	std::string why;
+	Check(Unpack(bytes, Threads, why, {}, w.Map()) != nullptr, save + ": the game can open it " + why);
+}
 
 static const TownData &Largest(const World &w)
 {
@@ -263,6 +271,7 @@ static void Lines()
 	Company &me = const_cast<Economy &>(*w.Money()).companies.at(1);
 	const rvui::Preview free = Drawn(w, 0, a, b);
 	w.Do({1, EconomyCommand{ChangeSetting{Setting::Unlimited, 0}}}, Threads);
+	me.years.back().start += free.cost.value_or(0) / 2 - me.cash; // Or the save counts as damaged.
 	me.cash = free.cost.value_or(0) / 2; me.loan = const_cast<Economy &>(*w.Money()).settings[Setting::MostLoan] * 100LL;
 	const rvui::Preview poor = Drawn(w, 0, a, b);
 	Check(poor.lacks > 0 && !poor.beyond.empty(), "line: the money ends halfway " + poor.problem, double(poor.lacks) / 100);
