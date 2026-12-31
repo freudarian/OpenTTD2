@@ -9,11 +9,11 @@ namespace rv {
 
 constexpr int AROUND = 16;                 ///< Directions.
 constexpr double RINGS[] = {60, 150, 300}; ///< Metres.
-constexpr int32_t WET[] = {200, 120, 60};  ///< For each place with water: near water counts most.
-constexpr int32_t WOOD = 600, HILLS = 600; ///< At most.
+constexpr int32_t WET[] = {130, 80, 40};   ///< For each place with water: near water counts most.
+constexpr int32_t WOOD = 400, HILLS = 400; ///< At most.
 constexpr int FULL_WOOD = 60;              ///< Trees within 100 m.
 constexpr double FLAT = 15, STEEP = 75;    ///< Metres between the lowest and the highest place.
-constexpr int32_t PLAIN = 500, FINE = 850; ///< Below this view nothing extra, and from this one on everything.
+constexpr int32_t PLAIN = 500, FINE = 900; ///< Below this view nothing extra, and from this one on everything.
 constexpr double INSIDE = 3;               ///< Metres below the land: a tunnel.
 
 int32_t ViewAt(const Terrain &land, const Woods *woods, Vec2 p)
