@@ -1151,6 +1151,62 @@ static void Planes()
 }
 
 /** Bridges that open: closed without a step, free of the piers while they move, and out of the way of ships when they are open. */
+/** People who get on and off, and who carry goods. */
+static void Errands()
+{
+	auto shoe = [](const std::vector<Placement> &out) { double z = 1e9; for (const Placement &q : out) if (q.piece == piece::PERSON_SHIN) Corners(q, [&](V3 c) { z = std::min(z, c.z); }); return z; };
+	for (int kind = 0; kind < 5; kind++) for (bool right : {true, false}) {
+		PlatformSite p; p.length = 100; p.width = kind == 4 ? 7 : 4; p.seed = kind + 5; p.left = !right || kind == 4; p.right = right || kind == 4;
+		p.along = [](double s) { Frame f; f.o = {0, s, 1}; return f; };
+		if (kind == 1) p.stairs = {30}; if (kind == 2) p.stairs_back = {60};
+		const WaitArt room = WaitOn(p); const double half = p.width / 2, k = right ? 1 : -1;
+		for (int i = 0; i < 40; i++) {
+			const double door = 8 + i * 2.1;
+			const std::vector<V3> off = WayOffTrain(p, room, kind == 0 ? 50 : -1, door, right, i), on = WayToTrain(p, door, right, i), goods = WayOfGoods(p, room, door, right, i);
+			for (const std::vector<V3> *way : {&off, &on, &goods}) for (size_t q = 1; q < way->size(); q++) CHECK(Len((*way)[q] - (*way)[q - 1]) < 14 && std::abs((*way)[q].x) < half + 1.01, "a way at a platform has a jump");
+			CHECK(std::abs(off.front().x - on.back().x) < 1e-9 && off.front().x * k > half + .3, "nobody comes out of the train");
+			CHECK(kind == 0 ? off.back().x * k < -half : kind == 1 || kind == 2 ? off.back().z > 6 : kind == 3 ? off.back().z < .4 : off.back().z < .4, "somebody leaves platform %d at %.1f, %.1f, %.1f", kind, off.back().x, off.back().y, off.back().z);
+			for (const std::vector<V3> *way : {&on, &goods}) for (size_t q = 1; q + (way == &on ? 1 : 0) < way->size(); q++) CHECK(std::abs((*way)[q].x) < half - .2, "somebody walks beside the platform");
+			Errand e; e.seed = i; e.line = off; e.begun = 100;
+			LifeView v; v.far = 1e9; std::vector<Placement> out;
+			v.seconds = 99; CHECK(PoseErrand(e, v, out) && out.empty(), "somebody is there too early");
+			v.seconds = 101.5; CHECK(PoseErrand(e, v, out) && std::abs(shoe(out) - 1.01) < .05, "feet at %.2f", shoe(out));
+			v.seconds = 1000; out.clear(); CHECK(!PoseErrand(e, v, out) && out.empty(), "somebody never arrives");
+			e.line = goods; e.carry = piece::SACK_LOAD; int full = 0, free = 0;
+			for (int t = 0; t < 60; t++) { out.clear(); v.seconds = 100 + t; CHECK(PoseErrand(e, v, out), "a worker is gone"); (out.back().piece == piece::SACK_LOAD ? full : free)++; CHECK(std::abs(shoe(out) - 1.01) < .05, "feet at %.2f", shoe(out)); }
+			CHECK(full > 10 && free > 10, "a worker carries %d times and goes back %d times", full, free);
+		}
+	}
+	for (int c = 0; c < static_cast<int>(Car::End); c++) for (const CarDoor &d : DoorsOf(static_cast<Car>(c))) {
+		CHECK(std::abs(d.x) < SizeOf(static_cast<Car>(c)).length / 2 - 1, "a door beside car %d", c);
+		CarArt a; a.car = static_cast<Car>(c); std::vector<Placement> out;
+		PoseCarDoors(a, {}, true, 0, out); CHECK(out.empty(), "a shut door is there twice");
+		if (d.wide <= 0) continue;
+		for (bool left : {true, false}) { out.clear(); PoseCarDoors(a, {}, left, 1, out); CHECK(!out.empty(), "car %d has no doors", c); for (const Placement &q : out) Corners(q, [&](V3 p) { const double y = left ? p.y : -p.y; CHECK(y > 1.4 && y < 2.55 && p.z > 1 && p.z < 3.3, "a door of car %d is at %.2f, %.2f", c, y, p.z); }); }
+	}
+	/* Who waits stays where they are, and far away nothing moves. */
+	{
+		std::vector<Placement> all; for (int i = 0; i < 20; i++) { Frame f; f.o = {0, i * .8, 0}; all.push_back({piece::WAITER_A + i % 4, f, 1, {1, .5, .5}}); } all.push_back({-1, {}});
+		LifeView v; v.far = 1e6; std::vector<Placement> a, b;
+		for (int t = 0; t < 300; t += 7) { a.clear(); v.seconds = t; PoseWaiters(all, v, 3, a); int one = 0, whole = 0; for (const Placement &q : a) { one += q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D; whole += q.piece >= piece::BODY_GENT && q.piece <= piece::BODY_GIRL; CHECK(q.piece >= 0 && std::abs(q.frame.o.x) < 1, "somebody who waits walks away"); } CHECK(one == 17 && whole == 3, "%d and %d wait", one, whole); }
+		v.far = 1; v.eye = {0, 900, 0}; a.clear(); PoseWaiters(all, v, 3, a); v.seconds = 5; PoseWaiters(all, v, 3, b); CHECK(a.size() == 20 && b.size() == 20, "somebody is missing"); for (int i = 0; i < 20; i++) CHECK(Len(a[i].frame.x - b[i].frame.x) == 0, "somebody moves far away");
+	}
+	for (int size = 1; size <= 3; size++) { DockArt d; d.size = size; d.deep = size * 20; const std::vector<V3> off = WayOffShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5), on = WayToShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5); CHECK(off.back().x < -d.deep + 2 && Len(on.back() - off.front()) < 1e-9, "nobody reaches the land"); }
+	{ Frame door; door.x = {0, -1, 0}; door.y = {1, 0, 0}; const std::vector<V3> off = WayOffBay(door, {1, 0, 0}, 2, 4), on = WayToBay(door, {1, 0, 0}, 4); CHECK(off.back().x > 10 && off[1].y < -.4 && off[1].y > -.7 && on.back().y > 0, "a way in a yard is wrong"); }
+	int doors = 0;
+	for (int r = 0; r < static_cast<int>(Road::End); r++) {
+		RoadArt a; a.road = static_cast<Road>(r); std::vector<V3> holds; for (double h : HoldsOf(a.road)) holds.push_back({-h, 0, 0});
+		for (const Frame &d : DoorsOf(a, holds)) { doors++; CHECK(d.o.y < -1 && d.o.y > -1.4 && d.x.y < -.99 && d.o.x < 0 && d.o.x > -36, "a door of road vehicle %d is at %.2f, %.2f", r, d.o.x, d.o.y); }
+	}
+	CHECK(doors > 20, "only %d doors", doors);
+	/* Every shop has a door to the street, in each world. */
+	for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) for (bool dry : {true, false}) for (Town kind : {Town::Shop, Town::Inn}) {
+		TownArt a; a.kind = kind; a.seed = 9; a.clime = clime; a.dry = dry; a.varied = a.halls = true; a.floors = 2;
+		const std::vector<Placement> all = BuildTown(a).still;
+		CHECK(std::any_of(all.begin(), all.end(), [](const Placement &q) { return IsFrontDoor(q.piece) && q.frame.x.x > .9 && q.frame.o.z < 1.2; }), "a shop without a door in world %d", static_cast<int>(clime));
+	}
+}
+
 static void Life()
 {
 	LifeView v; v.far = 1e6;
@@ -2558,6 +2614,7 @@ int main()
 	Leaves();
 	Landmarks();
 	Life();
+	Errands();
 	Forwards();
 	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Panels(); Icons(); Stations();
 	Lays();

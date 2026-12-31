@@ -83,6 +83,12 @@ void ARvWorld::ShowLoose()
 /** Wheels, belts and animals of the industries near the camera, and their smoke. */
 void ARvWorld::UpdateMovers(float Delta)
 {
+	/* Homes make a fire when it is cold, most of them in the morning and the evening. Only the first few hundred metres, and never so many that trains and works lose their smoke. */
+	static const bool bHearths = RvHas(TEXT("Hearths"));
+	const double Early = FMath::Clamp(1 - FMath::Abs(Light.hour - 7.5) / 2.5, 0.0, 1.0), Late = FMath::Clamp(1 - FMath::Abs(Light.hour - 19.5) / 4, 0.0, 1.0);
+	/* In a large town fewer of them, everywhere: 150 fires fill most of the 1,000 puffs. */
+	const double Fires = !bHearths || Showing.bCalm ? 0 : FMath::Min(150.0 / FMath::Max(1, HearthsNear), FMath::Clamp((13 - Sky.degrees) / 13, 0.0, 1.0) * (0.35 + 0.45 * FMath::Max(Early, Late)) * (Showing.Detail < 0.8 ? 0.5 : 1));
+	int32 Hearths = 0;
 	if (Moment->Life) for (auto& [Key, C] : HomeCells)
 	{
 		if (C.Level < 1 || (C.In().Movers.IsEmpty() && C.In().Smoke.IsEmpty())) continue;
@@ -118,6 +124,16 @@ void ARvWorld::UpdateMovers(float Delta)
 		if (bSmokes) for (int32 i = 0; i < C.In().Smoke.Num(); i++)
 		{
 			const FRvSmoke& M = C.In().Smoke[i];
+			if (M.Site == RV_HEARTH)
+			{
+				if (Fires <= 0 || Far > 800 || FVector::DistSquared(ToV(M.Mark.at), ViewPoint) > FMath::Square(600.0)) continue;
+				Hearths++;
+				const uint32 Own = uint32(int32(M.Mark.at.x * 10)) * 31 + uint32(int32(M.Mark.at.y * 10));
+				const double Every = 1.1, Shift = Dice(Own, 5) * Every;
+				if (Dice(Own, 4) >= Fires || Puffs.Num() > 1000 || FMath::FloorToDouble((Seconds + Shift) / Every) == FMath::FloorToDouble((Seconds - Delta + Shift) / Every)) continue;
+				Puff(ToV(M.Mark.at), FVector(0.9, 0.35, 0.9), 0.22f, 0.30f, 6, FLinearColor(0.72f, 0.72f, 0.73f, 0.20f));
+				continue;
+			}
 			/* A stove in the office of a dock or in a depot: a little, near by. */
 			if (!M.Site && Far > 600) continue;
 			const auto L = Moment->Life->find(M.Site);
@@ -135,6 +151,7 @@ void ARvWorld::UpdateMovers(float Delta)
 			else Puff(At, FVector(1.1, 0.4, 1.9), Size, 0.75f, 9, FLinearColor(0.17f, 0.16f, 0.155f, 0.34f * Part));
 		}
 	}
+	HearthsNear = Hearths;
 }
 
 static art::V3 GoodsColour(Cargo Kind)
@@ -265,10 +282,21 @@ void ARvWorld::FindSignalBridges()
 	}
 }
 
+bool RvLooksBack(const FRvTrainView& T, int32 Car)
+{
+	const FRvCarView& C = T.Cars[Car];
+	const std::vector<TrainModel>& Models = TrainModels();
+	bool bBack = C.bTurned;
+	/* The second one of a pair looks back. */
+	if (Models[FMath::Min<size_t>(C.Model, Models.size() - 1)].partner == int32(C.Model)) for (int32 b = Car - 1; b >= 0 && T.Cars[b].Model == C.Model; b--) bBack = !bBack;
+	return bBack;
+}
+
 /** Trains, signals and the doors of depots. */
 void ARvWorld::UpdateTraffic(float Delta)
 {
 	Seconds += Delta;
+	Gangways.Reset();
 	if (!Moving) Moving = MakeShared<FRvMoving>();
 	FRvMoving& Kept = *Moving;
 	if (!Moment->Rails) return;
@@ -309,9 +337,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.company = RvPaint(T.Company);
 			Car.goods = GoodsColour(Cargo(C.Cargo));
 			Car.fill = C.Fill;
-			Car.turned = C.bTurned;
-			/* The second one of a pair looks back. */
-			if (M.partner == int32(C.Model)) { int32 Same = 0; for (int32 b = c - 1; b >= 0 && T.Cars[b].Model == C.Model; b--) Same++; if (Same % 2) Car.turned = !Car.turned; }
+			Car.turned = RvLooksBack(T, c);
 			Car.wire = T.State != TrainState::InDepot;
 			FVector F = Stand[c].F, B = Stand[c].B, Way = (F - B).GetSafeNormal();
 			if (Way.IsNearlyZero()) continue;
@@ -358,7 +384,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 			}
 			Out.clear();
 			if (const int32 Own = EyesTo(Middle) < OWN_FAR ? RvOwnPiece(Good::Train, C.Model) : 0) Out.push_back(RvOwnAt(Own, art::BodyOf(Car, Front, Back), Car.company));
-			else art::PoseCar(Car, Front, Back, Travelled, Out);
+			else
+			{
+				art::PoseCar(Car, Front, Back, Travelled, Out);
+				/* `left` is that of its body, and bLeft that of the train. */
+				if (const FCarDoor* Door = CarDoors.Find(uint64(T.Id) << 8 | uint8(c))) art::PoseCarDoors(Car, art::BodyOf(Car, Front, Back), Door->bLeft != Car.turned, FMath::SmoothStep(0.f, 1.f, Door->Open), Out);
+			}
 			for (const art::Placement& P : Out) Loose.Add(P);
 			if (!Hit && HasNight(Middle, 900) && (c == 0 || c + 1 == Stand.Num()) && Shared->World->land.Height(Middle.X, Middle.Y) < Middle.Z + 6)
 			{
@@ -645,7 +676,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 				if (!art::BoardAt(Boat, Door)) { bBusy = true; continue; }
 				const double DoorOn = On + Door.x * (V.Dir.X * D.Frame.y.x + V.Dir.Y * D.Frame.y.y), Across = Away - Door.y, High = V.Z + Door.z - D.Frame.o.z;
 				if (FMath::Abs(DoorOn) > S.Length() / 2 - 0.8) continue;
-				art::PoseGangway(D.Frame.At({-0.7 - FMath::Min(6.0, FMath::Abs(High) * 1.3), DoorOn, 0.05}), D.Frame.At({FMath::Max(Across, 0.3), DoorOn, High}), Out);
+				const art::V3 Quay = D.Frame.At({-0.7 - FMath::Min(6.0, FMath::Abs(High) * 1.3), DoorOn, 0.05}), Deck = D.Frame.At({FMath::Max(Across, 0.3), DoorOn, High});
+				art::PoseGangway(Quay, Deck, Out);
+				Gangways.Add({V.Id, uint32(Id), Quay, Deck});
 			}
 			if (S.dock >= 3)
 			{
@@ -768,14 +801,22 @@ void ARvWorld::UpdateTraffic(float Delta)
 	}
 	if (Moment->Lanes && Moment->Layout && Moment->Infos && Moment->Net == Moment->Lanes->net) for (const auto& [Id, B] : Moment->Layout->berths)
 	{
-		if (B.yard || B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
+		if (B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
 		if (FVector2D::DistSquared(FVector2D(B.line[0].x, B.line[0].y), FVector2D(ViewPoint)) > FMath::Square(350.0)) continue;
 		const FRvStationInfo* I = Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; });
 		art::StopArt Art;
-		if (!I || !I->Waiting || !StopArtOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
+		if (!I || !I->Waiting || !RvKerbOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
 		if (RvStreetWorlds()) RvLoadOf(*Moment, B.station, Art.goods, Art.load);
 		std::vector<art::Placement> Out;
 		art::PoseWaiting(Art, FMath::Clamp((I->Waiting + 7) / 8, 0, art::STOP_WAITING), Out);
+		if (B.kind == StopKind::Bus && WaitersWhole() >= 0)
+		{
+			art::LifeView View;
+			View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z}; View.far = 120; View.seconds = Moment->Tick * World::STEP + SimTime; View.rain = Sky.rain; View.year = Moment->Date.year;
+			std::vector<art::Placement> Live;
+			art::PoseWaiters(Out, View, WaitersWhole(), Live);
+			Out.swap(Live);
+		}
 		for (const art::Placement& Q : Out) Loose.Add(Q);
 	}
 	if (Moment->Gates && Moment->Net) for (int32 i = 0; i < Moment->Gates->Num(); i++)
@@ -857,6 +898,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 	}
 
 	AddLife(Moment->Tick * World::STEP + SimTime);
+	UpdateBoarding(Moment->Tick * World::STEP + SimTime);
 
 	/* Lighthouses turn their lens, and transmitters blink, in the dark. The nearest lighthouse throws two real beams. */
 	if (Moment->Map)
@@ -1266,6 +1308,18 @@ void ARvWorld::AddLife(double Seconds)
 		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
+		/* Doors that open on the pavement, for people who go into a shop or come out of a house: -RvNoFrontDoors. Those behind a garden stay shut. */
+		static const bool bDoors = RvHas(TEXT("FrontDoors"));
+		std::vector<Vec2> Doors;
+		/* As far as the people walk: a street that gets other doors gives its people other places, and they must not be seen to jump. */
+		if (const FRvReading May(*Shared); May && bDoors && Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - 200, Eye.Y - 200}, {Eye.X + 200, Eye.Y + 200}))
+		{
+			if (H->empty || H->great != GreatStep::None || H->kind == BuildingKind::Square || H->kind == BuildingKind::Park) continue;
+			const Vec2 Ahead = H->Front();
+			art::TownArt Art = RvTownArt(Shared->World->land, *Roads, *H);
+			Art.varied = Art.halls = true; Art.clime = RvClimeOf(Map.get()); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Shared->World->land, H->p.XY());
+			for (const art::Placement& P : art::BuildTown(Art).still) if (art::IsFrontDoor(P.piece) && P.frame.x.x * Ahead.x + P.frame.x.y * Ahead.y > 0.9 && P.frame.o.z < H->p.z + 1.2) Doors.push_back({P.frame.o.x, P.frame.o.y});
+		}
 		TSet<uint32> WithStop;
 		if (Layout) for (const auto& [Id, B] : Layout->berths) WithStop.Add(B.edge);
 		constexpr double REACH = 190, ENDS = 12;
@@ -1305,6 +1359,14 @@ void ARvWorld::AddLife(double Seconds)
 				if (bPath) { P.from = -0.8; P.to = 0.8; }
 				else { P.from = FMath::Min(0.9, Spec.side * 0.4); P.to = FMath::Max(P.from + 0.4, Spec.side - 0.4); }
 				P.people = FMath::CeilToInt(Long / 100 * Each);
+				if (!bPath) for (const Vec2& D : Doors)
+				{
+					const rv::Hit On = NearestOf(*E, D);
+					const Vec2 Foot = E->path.At(On.s);
+					const double Away = (D - Foot).Dot(E->path.Direction(On.s).Left()) * Side - Off;
+					if (On.s < ENDS + 1 || On.s > E->Length() - ENDS - 1 || Away < Spec.side - 0.3 || Away > Spec.side + 2.2) continue;
+					P.doors.push_back({Side > 0 ? E->Length() - ENDS - On.s : On.s - ENDS, Away + 0.3});
+				}
 				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
 			}
 		}

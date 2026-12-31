@@ -203,6 +203,8 @@ static std::string Briefly(const Order &o)
 /* ---------------------------------------------------------------- The window */
 
 namespace {
+/** Only these refuse goals: too far, a short runway, a shallow dock, no way by water. */
+bool Picky(Kind kind) { return kind == Kind::Plane || kind == Kind::Ship; }
 /** Makes the buttons that change the list. Everything that a click needs later is copied. */
 struct Desk {
 	const World &w;
@@ -247,8 +249,7 @@ struct Desk {
 		Input in;
 		in.need = Need::Pick; in.question = std::move(question);
 		for (Option &o : options) if (o.enabled) {
-			/* Only aircraft refuse goals: too far, or the runway is too short. */
-			if (this->kind != Kind::Plane) break;
+			if (!Picky(this->kind)) break;
 			if (std::string why = this->all.WhyNot(this->u.id, With(this->orders, this->End(), make(o.value)), this->eyes.scene); !why.empty()) { o.enabled = false; o.why = why; }
 		}
 		in.options = std::move(options);
@@ -343,7 +344,7 @@ static Button Take(const Desk &d, bool share)
 	if (items.size() > MOST_OPTIONS) items.resize(MOST_OPTIONS);
 	for (Item &i : items) {
 		Option o{int64_t(i.key), share ? "Shared" : "Copy", i.text};
-		if (d.kind == Kind::Plane) if (const Unit *f = Find(d.w, d.kind, uint32_t(i.key))) if (std::string why = d.all.WhyNot(d.u.id, rv::ItemOf(d.all.lists, f->list).orders, d.eyes.scene); !why.empty()) { o.enabled = false; o.why = why; }
+		if (Picky(d.kind)) if (const Unit *f = Find(d.w, d.kind, uint32_t(i.key))) if (std::string why = d.all.WhyNot(d.u.id, rv::ItemOf(d.all.lists, f->list).orders, d.eyes.scene); !why.empty()) { o.enabled = false; o.why = why; }
 		in.options.push_back(std::move(o));
 	}
 	const bool none = in.options.empty();

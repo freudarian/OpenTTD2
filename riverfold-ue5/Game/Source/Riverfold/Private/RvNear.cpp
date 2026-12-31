@@ -421,7 +421,10 @@ struct FFinder
 					State = Join(State, uint32(P.Key) * 100 + Units);
 				}
 				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV(S->At(S->Length() / 2)), State, S->Length() / 2);
-				if (T) T->Add(art::BuildWaiting(art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All));
+				if (T) for (const art::Placement& P : art::BuildWaiting(art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All))
+				{
+					if (P.piece >= art::piece::WAITER_A && P.piece <= art::piece::WAITER_D) T->People.push_back(P); else T->Add(P);
+				}
 			}
 		}
 	}
@@ -1651,6 +1654,12 @@ void PoseNear(const FRvThing& T, const FRvMoment& Now, const FRvNearPose& Pose, 
 	const double Far = FVector::Dist(T.Middle, FVector(Pose.View.eye.x, Pose.View.eye.y, Pose.View.eye.z));
 	if (Far < 700) for (const art::Mover& M : T.Moving) { art::Placement P = M.part; P.frame = art::MovedAt(M, Pose.Seconds); Out.push_back(P); }
 	if (Far < 500 && !T.Machines.machines.empty() && !Pose.bNight) art::PoseMachines(T.Machines, Pose.View.seconds, T.Seed, Out);
+	if (!T.People.empty() && Far < 600)
+	{
+		art::LifeView View = Pose.View;
+		View.far = Pose.Whole < 0 ? 0 : 120;
+		art::PoseWaiters(T.People, View, FMath::Max(0, Pose.Whole), Out);
+	}
 	/* By night nobody works, but a feast goes on. */
 	if (!T.Crew.empty() && Far < Pose.View.far + 80 && (T.What == ERvNear::Feast || !Pose.bNight)) art::PoseCrew(T.Crew, T.What != ERvNear::Feast && T.What != ERvNear::View, T.Seed, Pose.View, Out);
 	if (!Pose.bNight && !Pose.bStorm && Far < Pose.View.far + 80) for (size_t i = 0; i < T.Seats.size(); i++) art::PoseSitter(T.Seats[i], T.Seed * 31 + i, Pose.View, Out);

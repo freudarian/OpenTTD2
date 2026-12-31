@@ -42,14 +42,17 @@ Thought t = Think(world, *bench.hand);         // When t.key is another one than
 - **Only "Build it" builds**, with one command, so Undo takes all of it back. Depots, stations, a second track and signals come after that with their own tools.
 - **Where no way is found**, the line stands there up to the place where it goes wrong, with the reason, and a red line to the rest. Pull it around that place.
 - Its ends join a track, road or platform that lies there, in the right direction.
+- **Over own tracks** it goes on a bridge where that costs less than 400,000 more (`CROSSING_WORTH`), not within 250 m of its ends. Where it stays level, "Look out" says how many own tracks it crosses: trains wait there for each other.
+- **Between two platforms** it tries three places for the first bend, because that decides which valley it finds. Before, 56 lines between short tracks cost a third more than between the same places without them, at worst six times; now 2%, for 130 to 180 ms instead of 50 to 70.
+- **What the picture shows is built**: the land follows when all pieces lie there. Before, the earth of one piece could be in the way of the next, and 3 of 11 lines of a played game were refused.
 - Rules: `FindLine` in `rv/route.h`. Measured: a line for about 27 of 30 pairs of towns in new worlds, in 80 to 160 ms, and for 24 of 40 places in a world full of railways of others (130 to 180 ms, at most 0.9 s). Going around each place where a piece can't be built was tried: almost no gain for two to three times the time.
-- Limits: 60 pieces for one line, enough for more than 11 km (longer was not measured); over that it asks for a nearer end. No crossing on somebody else's bridge.
+- Limits: 120 pieces for one line; over that it asks for a nearer end. On an empty map of 32 km, 28 of 32 lines of 12, 16, 20 and 26 km were found, in 0.2 to 0.35 s, at most 0.5 s, with up to 89 pieces; building one took at most 0.3 s, in one step of the game. No crossing on somebody else's bridge.
 
 ## What the tools do
 
 | Tool | What it follows by itself | Ctrl + the wheel |
 |---|---|---|
-| Depot for trains | The end of a track. Beside a track, a switch and a short track come with it. On open land, a piece of track. | One of the four ways to leave the track, or the direction |
+| Depot for trains | The end of a track. Beside a track, a switch and a short track come with it. On open land, a piece of track, and "Look out" says that no line leads to it yet (also above a tunnel). | One of the four ways to leave the track, or the direction |
 | Depot for buses, trucks, trams | The road, on the side of the mouse, or on the other when there is no room. Farther away a short road comes with it, up to 200 m. | The other side, or the direction of its own road |
 | Shipyard | The shore | Nothing |
 | Station | The own track (a platform beside it, or the nearest place along it that fits). Elsewhere the direction of the nearest road or track. | The other side, or 15 degrees |

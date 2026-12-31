@@ -255,6 +255,9 @@ static void TestBench()
 	(void)before;
 }
 
+/** What stands behind a word beside the mouse. */
+static std::string ToldBy(const Preview &p, const std::string &what) { for (const Row &r : p.facts) if (r.cells[0].text == what) return r.cells[1].text; return {}; }
+
 /** A bridge that closes the water for ships says so before it is built, and the choices beside it help. */
 static void TestBelow()
 {
@@ -263,7 +266,7 @@ static void TestBelow()
 	Bench b;
 	b.Open(*w, Me(who), Window::RoadBar);
 	b.Click(*w, Find(Make(*w, b.bar), BarItem::Road)->act, true);
-	auto told = [](const Preview &p, const std::string &what) { for (const Row &r : p.facts) if (r.cells[0].text == what) return r.cells[1].text; return std::string(); };
+	auto told = ToldBy;
 	auto wet = [&](Vec2 p) { return w->land.Water(p.x, p.y) != Terrain::NO_WATER; };
 	int low = 0, opened = 0, dry = 0, wrong = 0;
 	Random random;
@@ -371,7 +374,13 @@ static void TestLine()
 	for (const auto &[bar, tab] : {std::pair{Window::RailBar, 0}, std::pair{Window::RoadBar, 1}, std::pair{Window::TramBar, 2}}) {
 		b.Open(*w, Me(who), bar);
 		b.Click(*w, Find(Make(*w, b.bar), BarItem::Depot)->act, true);
-		int done = 0;
+		int done = 0, loose = 0, seen = 0;
+		for (int n = 0; n < 60 && !tab && seen < 3; n++) {
+			Hand h = *b.hand;
+			h.over = true; h.at = {double(random.Below(6000)) - 3000, double(random.Below(6000)) - 3000};
+			if (const Preview p = See(*w, h); p.ok && !w->Net()->Nearest(h.at, 60, rv::Kind::Track).edge) { seen++; loose += ToldBy(p, "Look out").find("not joined") == 0; }
+		}
+		if (!tab) Check(seen && loose == seen, "a depot for trains away from every track says that nothing leads to it", loose);
 		for (int n = 0; n < 60 && done < 3; n++) done += frame({double(random.Below(6000)) - 3000, double(random.Below(6000)) - 3000}, true) || (frame({0, 0}, false), false);
 		Check(done >= 1, "a depot on open land, kind " + std::to_string(tab), done);
 	}
@@ -383,7 +392,7 @@ static void TestLine()
 		Hand h = *b.hand;
 		h.over = true; h.at = e->path.At(e->Length() / 2) + e->path.Direction(e->Length() / 2).Left() * 14;
 		const Preview p = See(*w, h);
-		beside += p.ok && p.commands.size() == 2;
+		beside += p.ok && p.commands.size() == 2 && ToldBy(p, "Look out").empty();
 		if (!p.ok && std::getenv("WHY")) std::printf("       %s\n", p.problem.c_str());
 	}
 	std::printf("     beside %d of %d tracks a depot is possible\n", beside, tried);
@@ -419,6 +428,24 @@ static void TestWhole()
 		};
 		auto press = [&](int id) { for (const Sheet s = Make(*w, b.hand->ask); const Part &p : s.parts) for (const Button &x : p.buttons) if (x.id == id) { b.Click(*w, x.act, false); return; } };
 		auto click = [&](Vec2 p) { frame(p, true); frame(p, false); };
+		/* Across an own track: over it, or it says that trains wait there. */
+		int over = 0, level = 0, wrong = 0;
+		if (kind == rv::Kind::Track) for (const EdgePtr &e : w->Net()->edges) {
+			if (!e || e->kind != kind || e->owner != who || e->Length() < 100 || over + level >= 8) continue;
+			const Vec2 m = e->path.At(e->Length() / 2), side = e->path.Direction(e->Length() / 2).Left();
+			b.hand->line = {};
+			click(m + side * 900); click(m - side * 900);
+			const Preview p = See(*w, *b.hand);
+			if (!p.ok || !b.hand->line.ends) continue;
+			double least = 1e9, apart = 0;
+			for (const Mark &x : p.marks) if (x.tone == Tone::Good) for (const Vec3 &q : x.points) if (const rv::Hit h = NearestOf(*e, q.XY()); h.distance < least) { least = h.distance; apart = std::abs(e->Z(h.s) - q.z); }
+			if (least > 3) continue;
+			const bool warns = ToldBy(p, "Look out").find("it crosses") == 0;
+			(warns ? level : over)++;
+			wrong += apart < 1 && !warns;
+		}
+		if (kind == rv::Kind::Track) Check(over + level > 2 && !wrong, "a track across an own one goes over it, or says that trains wait there", over * 100 + level * 10 + wrong);
+		b.hand->line = {};
 		int lines = 0, both = 0, pulled = 0, led = 0, away = 0, tried = 0, built = 0, on_ends = 0;
 		double slowest = 0;
 		std::map<std::string, int> no;

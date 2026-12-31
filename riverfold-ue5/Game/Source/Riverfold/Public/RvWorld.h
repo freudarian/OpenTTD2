@@ -22,6 +22,7 @@ void RvAddToSheet(const rv::World& World, const rvui::Ask& Ask, rvui::Sheet& She
 
 /* Add-ons, in RvShelf.cpp. */
 std::vector<rv::UsedAddOn> RvChosenAddOns();     ///< For rvui::NewWorld: those that the player chose for the next game.
+bool RvLooksBack(const FRvTrainView& T, int32 Car); ///< Whether this wagon stands the other way round.
 int32 RvDrawn(rv::Good What, int32 Number);      ///< The built-in model that is drawn for this one. Always use it to go from a number of the rules to one of the models.
 
 /** What a worker thread needs to go on when the level is already gone. */
@@ -354,6 +355,8 @@ public:
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.
+	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
+	int32 WaitersWhole() const; ///< See FRvNearPose::Whole: for each platform or stop.
 	double Pace() const { return Evening->Now.Pace; } ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
 	void SetPace(double Times);
 	void WantChart(bool bOn) { bChart = bOn; } ///< The map window is open or not.
@@ -548,8 +551,14 @@ private:
 	rv::NetworkPtr JointsOf;                 ///< The network that they belong to. Held, or a new one could get the same address.
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
+	int32 HearthsNear = 0;                   ///< Chimneys of homes within 600 m, in the last frame.
 	TSharedPtr<struct FRvTrails> TrailsShown;
 	TSharedPtr<struct FRvMoving> Moving;      ///< Doors, landing gear, cranes, lamps: RvTraffic.cpp.
+	TSharedPtr<struct FRvBoarding> Boarding;
+	struct FCarDoor { float Open = 0; double Until = 0; bool bLeft = true; };
+	TMap<uint64, FCarDoor> CarDoors;          ///< Train << 8 | wagon. Set by UpdateBoarding, and shown with the train.
+	struct FGangway { uint32 Ship = 0, Slab = 0; rv::art::V3 Quay, Deck; };
+	TArray<FGangway> Gangways;                ///< Those of this frame, for the people who walk over them.
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People and animals near the camera: RvTraffic.cpp.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.

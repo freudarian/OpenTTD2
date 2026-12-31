@@ -493,6 +493,14 @@ void PoseRoad(const RoadArt &art, std::span<const V3> places, double travelled, 
 
 std::vector<RoadMark> MarksOf(const RoadArt &art) { return PlanOf(art.road).marks; }
 
+std::vector<Frame> DoorsOf(const RoadArt &art, std::span<const V3> holds, bool left)
+{
+	std::vector<Frame> out;
+	const RoadFrames f = FramesOf(art, holds);
+	for (const Door &d : PlanOf(art.road).doors) if (left ? d.both : true) out.push_back(f.part[d.part].Moved({d.x, left ? d.y : -d.y, 0}).Turned(left ? Pi / 2 : -Pi / 2));
+	return out;
+}
+
 Frame CarFrame(std::span<const V3> holds)
 {
 	Frame f = Between(holds[1], holds[2]);
