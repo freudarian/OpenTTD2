@@ -22,6 +22,7 @@ struct FieldSpec {
 	int64_t price;
 	double reach;                          ///< Metres from which people and cargo come.
 	double tower;                          ///< Its height, for the picture. 0: a windsock.
+	double cut = 16;                       ///< Metres of earth at most. Even the smallest is so large that the 7 m of a platform would fit almost nowhere, and the price keeps it from mountains.
 };
 constexpr int FIELDS = 6;                  ///< 1 grass strip, 2 town, 3 city, 4 international, 5 helicopters, 6 the same with a hangar.
 const FieldSpec &FieldOf(int size);
@@ -98,6 +99,8 @@ int32_t NoiseOf(const Airport &field);
 int32_t HeardAt(const Slab &airport, Vec2 centre); ///< What is left of it at the centre of a town.
 int32_t NoiseLimit(const TownSpot &town);
 /** Why the towns refuse this airport, or empty. @param old Of the same airport, before a change. */
+/** A look at the noise and at a few points of the ground, about a hundred times faster than GroundFor(). False: it can't lie there, so don't ask. */
+bool MayLie(const Place &place, const Layout &layout, const FieldWish &wish);
 std::string TooLoud(const Place &place, const Layout &layout, const Slab &slab, uint32_t old);
 
 /** Where an aircraft stands, and where its nose points. */

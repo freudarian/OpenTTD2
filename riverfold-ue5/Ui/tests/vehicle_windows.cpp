@@ -345,7 +345,11 @@ static void TestOrders(Kind kind)
 		Check(click(p) == "This is already the order before it.", word + ": twice the same makes no sense");
 	}
 	Check(seen >= 2, word + ": clicking on stations puts them into the orders", seen);
-	if (kind == Kind::Plane) { const Vec2 p{8000 * 0.31, 8000 * 0.27}; Check(click(p, true).empty() && orders().back().kind == OrderKind::Waypoint, "plane: a new point comes into the orders"); }
+	if (kind == Kind::Plane) {
+		Vec2 p{0, 0}; // Between its airports, so that it is not too far for this aircraft.
+		for (size_t i = 0; i < 2; i++) { const auto &s = w->Stops()->all.at(first.at(i).target); p = p + Vec2{s.x / 2000.0, s.y / 2000.0}; }
+		Check(click(p, true).empty() && orders().back().kind == OrderKind::Waypoint, "plane: a new point comes into the orders");
+	}
 	{ Hand look = hand; look.at = {5, 5}; look.over = true; look.other = false; const Preview p = See(*w, look); Check(p.shown && !p.ok && !p.problem.empty() && p.marks.size() >= 2, word + ": the way is on the map, and a click beside everything says why not"); }
 	if (const std::string bad = Wrong(Make(*w, hand.ask), hand.ask); !bad.empty()) Check(false, bad);
 	ask.other = 0;
@@ -370,6 +374,16 @@ static void TestMore(Kind kind)
 	auto rows = [&](const Ask &a) { size_t n = 0; const Sheet s = Make(*w, a); if (const std::string bad = Wrong(s, a); !bad.empty()) Check(false, word + ": " + bad); for (const Part &p : s.parts) if (p.kind == Part::Kind::Table) n = std::max(n, size_t(p.total)); return n; };
 	Ask fleet = For(*w, Window::Fleet, kind);
 	fleet.count = 500;
+	if (kind == Kind::Road) {
+		/* The stores of all industries are full: who has cargo for one says so in the list. */
+		auto full = [&] { int n = 0; for (const Part &p : Make(*w, fleet).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) n += c.text.find(" has no room for more ") != std::string::npos && c.tone == Tone::Warning; return n; };
+		std::map<uint32_t, Industry> &works = const_cast<Economy &>(*w->Money()).industries;
+		const std::map<uint32_t, Industry> before = works;
+		for (auto &[id, x] : works) for (size_t slot = 0; slot < x.in.size(); slot++) x.in[slot] = MostIn(x.kind, int(slot));
+		const int many = full();
+		Check(many > 0, "a truck that is full for a store without room says so in the list", many);
+		works = before;
+	}
 	std::vector<const Unit *> mine;
 	std::map<uint32_t, int> lists;
 	all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) { mine.push_back(&u); lists[u.list]++; } });

@@ -87,6 +87,9 @@ struct FRvCell
 	bool bShadeless = false;         ///< Far away: its trees throw no shadow, see ShadeTrees.
 	bool bLight = false;             ///< Far away: its trees have fewer and larger leaves.
 	bool bStale = false;             ///< The player chose other trees: ShadeTrees looks at all of them.
+	bool bChosen = false;            ///< The change under way comes from that choice.
+	double Differs = 0;              ///< Since when it wants other shadows or leaves than it has. 0: it does not.
+	int32 Shade = MAX_int32;         ///< The next kind that gets them.
 	uint8 Leaves = 4;                ///< How many of its trees had leaves when it was asked for, in quarters.
 	bool bLowless = false;           ///< Half far away: its bushes throw no shadow.
 	int32 Month = 0;                 ///< Trees grow, so the picture is made again after some months.
@@ -215,6 +218,7 @@ void RvBeat(bool bWatch);
 namespace rvui { enum class Cost : uint8_t; }
 /** For the window "How long everything takes" of the tools for makers. Costs nothing while they are off. From any thread. */
 void RvSpent(rvui::Cost Cost, double Seconds, bool bOnce = false);
+extern TArray<double>* GRvTestSpent; ///< During a test flight: the milliseconds of each part of the game in this frame. All of it on the thread of the game.
 struct FRvSpend
 {
 	explicit FRvSpend(rvui::Cost InCost, bool bInOnce = false) : Cost(InCost), bOnce(bInOnce), Start(FPlatformTime::Seconds()) {}
@@ -277,6 +281,8 @@ public:
 	/** Works out on another thread what a click would do. While one is under way only the newest question waits. The answer, with the new road or track on the land, comes with Pondered. */
 	void Ponder(uint32 Turn, std::function<rvui::Preview(const rv::Terrain&)> Work);
 	void Pondered(uint32 Turn, rvui::Preview& Seen); ///< Call it in each frame. Seen changes when there is a new answer of this turn.
+	/** Work with a brush costs up to 7 ms in a full world, and longer while the rules work out a step: so not in each frame. The brush is told how long it worked. @param Owed Seconds since the last time. */
+	bool MayBrush(double Owed) const { return Owed >= (IsStill() ? 0.033 : 0.1); }
 	bool IsStill() const { return !Stepping.IsValid() || Stepping.IsCompleted(); } ///< Who looks at the world now does not have to wait for the rules.
 	void WantSite(const FRvWish* Wish);      ///< The same for stations, depots and signals.
 	const FRvAnswer* Answer() const { return Wished.IsSet() && Answered.IsValid() ? Answered.Get() : nullptr; }
@@ -343,6 +349,7 @@ public:
 	const rvui::Glass& GlassNow() const { return Glass; }
 	bool WashReady(rvui::Wash Which) const;                 ///< These colours lie on the land now. None: no colours at all.
 	int32 GlassParts() const { return Seen.Num(); } ///< Parts that are not drawn as usual now.
+	bool NearThing(const FString& Name, const FVector2D& Place, FVector& Found) const; ///< For pictures: the thing near the camera with this name (RvNearName) that has the most in it, within 700 m.
 	int32 ShoresNear(const FVector2D& Place, double Around) const; ///< Strips along the water that are shown there.
 	void HideShores(bool bHide);
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
@@ -441,6 +448,8 @@ protected:
 	FVector2D GrassWind = FVector2D::ZeroVector, GrassDrift = FVector2D::ZeroVector; ///< How far grass leans, from 0 to 1, and how far the gusts have run, in metres.
 	TArray<FRvTuft> Tufts;               ///< Squares of grass around the camera. Each has a fixed place in a turning grid.
 	TArray<FRvNode> Nodes;
+	int32 ForgetNext = 0;                    ///< The piece that UpdateLand looks at next, to see whether anybody still needs it.
+	rv::Vec2 LandHalf{1e9, 1e9};     ///< The map ends there. Beyond it the land is coarser.
 	TArray<int32> Asking;
 	TMap<int32, FRvCell> Cells;
 	TArray<TArray<UInstancedStaticMeshComponent*>> SparePlants;
@@ -492,6 +501,7 @@ protected:
 	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: four places for each.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
+	TSharedPtr<struct FStreamableHandle> SongRead; ///< The file of the song that begins. Reading it at once held up the picture for 73 ms.
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
 	int32 NatureKind = 0, NatureWhich = 0;   ///< How many of those recordings are read.
 	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddLife shows them.

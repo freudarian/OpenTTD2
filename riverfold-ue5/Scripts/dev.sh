@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | checks [NAME] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
+# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
@@ -23,6 +23,9 @@ listen) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P
 package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/Windows/AddOns"; b="Packaged/AddOns-kept-$2"
 	# Never while that game runs: its files would go away under it.
 	if powershell.exe -NoProfile -Command "(Get-Process Riverfold* -ErrorAction SilentlyContinue).Path" | tr '\\' / | grep -qiF "/Packaged/$2/"; then echo "error: the game in Packaged/$2 is running. Close it first: nothing was packaged."; exit 1; fi
+	# In a second, what else stops the cook after many minutes. Names for quality levels are compared with Epic's own.
+	y="$UE/Binaries/ThirdParty/Python3/Win64/python.exe"; [ -x "$y" ] || y=python3; y=$("$y" -I Game/Check/strict/cooks.py "$UE" 2>&1 | tr -d '\r'); echo "$y"
+	if echo "$y" | grep -q "what stops a package: [1-9]" && [ "$COOKS" != no ]; then echo "error: nothing was packaged. With COOKS=no before the command it packages all the same."; exit 1; fi
 	for x in MP3 AddOns; do [ -e "Packaged/$2/Windows/$x" ] && [ -e "Packaged/$x-kept-$2" ] && { echo "error: Packaged/$x-kept-$2 is still there from an earlier time. Put what is in it back into Packaged/$2/Windows/$x first: nothing was packaged."; exit 1; }; done
 	if [ -d "$m" ] && [ ! -e "$k" ]; then mv "$m" "$k"; fi
 	if [ -d "$a" ] && [ ! -e "$b" ]; then mv "$a" "$b"; fi
@@ -50,7 +53,7 @@ levels) shift; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riv
 # What a person would try after a new build, with the real mouse and keys: see RvChecks.cpp. Without a name all of them, and a second start for the changed key.
 checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; w="-windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960"
 	[ "$n" = tunnel ] && w="${w/-RvMap=5/-RvMap=7} -RvRelief=2" # A land where a town soon digs one.
-	one() { rm -f "$f/$1.txt"; run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe $w -RvTest=$1 "${@:2}"; cat "$f/$1.txt"; }
+	one() { rm -f "$f/$1.txt"; run 1500 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe $w -RvTest=$1 "${@:2}"; cat "$f/$1.txt"; }
 	if [ "$n" = scenes ]; then
 		rm -f "$f"/SaveGames/scene*; mkdir -p "$f/SaveGames"
 		cmake -S Sim -B Sim/build > /dev/null && cmake --build Sim/build --config Release --parallel --target rv_scenes 2>&1 | grep -E "error|FAILED"
@@ -60,6 +63,19 @@ checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Save
 	if [ "$n" = all ]; then one checks -RvChecks "$@"; else one checks -RvChecks=$n "$@"; fi
 	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac
 	[ "$n" = all ] && { bash Scripts/dev.sh checks tunnel "$@"; bash Scripts/dev.sh checks scenes "$@"; } ;;
+# Pictures of all that is new, without the mouse and without a window on the screen: rv_looks builds the situations (Ui/tools/looks.cpp), the game places the camera, draws or opens a window. In Packaged/Look, with list.txt: what each should show. "look 39" makes only those with 39 in the name; also a part of a name, as "look edge".
+look) n=$2; shift; shift; d=Packaged/Development/Windows/Riverfold; f=$d/Saved/Tests; o=Packaged/Look
+	rm -f "$f"/SaveGames/look-*.riverfold "$f"/SaveGames/scenes.txt "$f"/SaveGames/list.txt "$f"/look-*.png "$f/look.txt" "$o"/look-*.png "$o/list.txt"; mkdir -p "$f/SaveGames" "$o"
+	cmake -S Ui -B Ui/build > /dev/null && cmake --build Ui/build --config Release --parallel --target rv_looks 2>&1 | grep -E "error|FAILED"
+	s=$(ls Ui/build/Release/rv_looks.exe Ui/build/rv_looks.exe Ui/build/rv_looks 2>/dev/null | head -n 1); [ -n "$s" ] || { echo "FAILED look: rv_looks was not built"; exit 1; }
+	"$s" "$f/SaveGames" $n | grep FAIL && echo "FAILED look: not every situation could be made"
+	[ -s "$f/SaveGames/list.txt" ] || { echo "FAILED look: no picture has $n in its name"; exit 1; }
+	run 3000 $d/Binaries/Win64/Riverfold.exe -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvChecks=scenes -RvTest=look "$@"
+	cat "$f/look.txt"; cp "$f"/look-*.png "$o/" 2>/dev/null
+	# What did not come stands in the list, so that nobody judges an empty picture.
+	while IFS= read -r l; do x=${l%%:*}; w=$(sed -n "s/^FAILED scenes: $x: //p" "$f/look.txt" 2>/dev/null | paste -sd ';'); [ -e "$o/look-$x.png" ] || w="there is no picture"
+		echo "look-$x:${w:+ DO NOT JUDGE THIS ONE, failed: $w. It should show:}${l#*:}"; done < "$f/SaveGames/list.txt" | tr -d '\r' > "$o/list.txt"
+	grep "DO NOT JUDGE" "$o/list.txt" | cut -c1-200; echo "Pictures: $(ls "$o"/look-*.png 2>/dev/null | wc -l) of $(wc -l < "$o/list.txt") in $o, and $(grep -c "DO NOT JUDGE" "$o/list.txt") failed" ;;
 # A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
 newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"
@@ -85,6 +101,12 @@ server) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; d="$f/serve
 	touch "$f/server-over.txt"; wait; cat "$f/joinserver.txt" 2>/dev/null
 	grep -q "hello server" "$d/log.txt" 2>/dev/null && echo "ok     server: it heard what the player wrote" || echo "FAILED server: it heard nothing from the player"
 	grep -q "The world is saved. Goodbye." "$d/told.txt" && echo "ok     server: it saved its world and stopped" || { echo "FAILED server: it did not stop well"; tail -n 5 "$d/told.txt"; } ;;
+# Ten roads and tracks beside the houses of a town and through its woods in the full world, without the mouse: as usual, and with -RvNoOnlyChanges as until version 37. About three minutes (a guess). The files stay in Saved/Tests.
+draws) shift; d=Packaged/Development/Windows/Riverfold/Saved
+	for x in new old; do w=; [ $x = old ] && w=-RvNoOnlyChanges; rm -f "$d/Tests/draws-$x.txt" "$d/slow.txt"
+		run 300 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvDraws -RvOpen=full-2020 -RvTest=draws-$x $w "$@"
+		echo "== $x"; [ -e "$d/Tests/draws-$x.txt" ] || { echo "FAILED draws: the test did not come to its end"; continue; }
+		cp "$d/slow.txt" "$d/Tests/draws-$x-slow.txt"; cat "$d/Tests/draws-$x.txt"; sed '1,/loading is done/d' "$d/slow.txt" | grep "of the test\|long frame\|pause in" | cut -c1-600; done ;;
 # The long frame of a first start: the test flight as the very first start of a new package, and again right after it. Nothing may have started the package before. Shipping writes its files elsewhere. It deletes nothing of the graphics driver: that folder belongs to all games on the computer.
 firststart) b=${2:-Development}; shift; shift; p="Packaged/$b/Windows/Riverfold"; s="$p/Saved"; e="$p/Binaries/Win64/Riverfold.exe"
 	[ "$b" = Shipping ] && { s="$(cygpath -u "$LOCALAPPDATA")/Riverfold/Saved"; e="$p/Binaries/Win64/Riverfold-Win64-Shipping.exe"; }

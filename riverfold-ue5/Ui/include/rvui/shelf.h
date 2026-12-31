@@ -25,11 +25,18 @@ std::string KeyOfTongue(const Shelf &shelf, uint32_t about); ///< What to keep i
 /** The number, among the built-in ones, of what is drawn for something of the rules: itself, or for something of an add-on the one that it is like. Every number of the rules goes through this before it becomes a number of the models. */
 int32_t DrawnAs(const rv::Catalog &goods, rv::Good kind, int32_t number);
 
+#ifdef __APPLE__
+constexpr bool ON_MAC = true;
+#else
+constexpr bool ON_MAC = false;
+#endif
+std::string ForMac(std::string text);    ///< With the names that the keys have there: Unreal gives Cmd as Ctrl.
+
 /** Says texts in one language, and remembers what it said, because a window says the same in every frame. For one thread. */
 class Speaker {
 public:
 	void Use(std::shared_ptr<const rv::Language> language) { this->language = std::move(language); this->said.clear(); } ///< Null: English.
-	bool English() const { return !this->language; }
+	bool English() const { return !this->language && !ON_MAC; } ///< Every text stays as it is.
 	const std::string &Say(const std::string &english);
 	size_t Size() const { return this->said.size(); }
 	static constexpr size_t MOST = 6000;   ///< Money and dates bring new texts all the time.

@@ -30,6 +30,7 @@ static std::set<std::string> Names(const World &w)
 	for (auto &[id, s] : w.Stops()->all) out.insert(s.name);
 	auto units = [&](const auto &all) { for (auto &[id, u] : all) { out.insert(u.name); } };
 	units(w.Rail()->trains); units(w.Roads()->vehicles); units(w.Fleet()->ships); units(w.Air()->planes);
+	units(w.Rail()->Plan()->depots); units(w.Roads()->Plan()->yards); units(w.Fleet()->Harbour()->yards);
 	for (const auto &m : TrainModels()) out.insert(m.name);
 	for (const auto &m : RoadModels()) out.insert(m.name);
 	for (const auto &m : ShipModels()) out.insert(m.name);

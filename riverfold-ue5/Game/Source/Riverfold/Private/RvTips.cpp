@@ -92,7 +92,7 @@ void ARvPlayer::UpdateTips(float Delta)
 void ARvPlayer::UpdateFirst(float Delta)
 {
 	static const bool bOn = RvHas(TEXT("FirstLine"));
-	if (!bOn || !GRvTaste.first_line || (bTest && !TestsLines()) || !World->Now().Map || World->IsGone() || World->Evening->Now.bMenu) { Step = {}; StepWait = 1; StepShown = 0; return; }
+	if (!bOn || !GRvTaste.first_line || (bTest && !TestsLines() && !bHelpInTest) || !World->Now().Map || World->IsGone() || World->Evening->Now.bMenu) { Step = {}; StepWait = 1; StepShown = 0; return; }
 	if (Step.done && (StepShown += Delta) > rvui::FirstLine::STAYS) { StopHelp(); return; }
 	if ((StepWait += Delta) < 0.25) return;
 	if (World->Glance([this](const rv::World& W) {

@@ -572,6 +572,17 @@ static void Line()
 	}
 	for (const Placement &p : BuildGantry({0, -2.6, 0}, {0, 9.4, -.8})) Corners(p, [&](V3 q) { CHECK(q.z > 5.5 || q.y < -1.9 || q.y > 8.7, "a gantry stands in the way"); });
 
+	/* On steep ground a fence of boards goes down in steps, and a hedge follows the land. */
+	for (int which : {piece::PLANK_FENCE, piece::PICKETS, piece::GARDEN_WALL, piece::HEDGE}) {
+		std::vector<Placement> line;
+		FenceLine(line, {}, {0, 0, 0}, {0, 12, 0}, which, {1, 1, 1}, [](double, double y) { return y < 6 ? 0 : (6 - y) * .35; });
+		double least = 1, deep = 0;
+		for (const Placement &p : line) { least = std::min(least, p.frame.z.z); deep = std::max(deep, -.35 * std::max(0.0, p.frame.o.y - 6) - p.frame.o.z); }
+		CHECK(which == piece::HEDGE ? least < .99 : least > .999 && deep < .3, "fence %d leans %.3f and lies %.2f m deep", which, least, deep);
+	}
+	/* Rails lie in a depot for trains, up to its back wall. */
+	{ double back = 0; for (const Triangle &t : PaveDepot({}, {}).triangles) if (t.paint.surface == Surface::Metal) for (V3 q : t.p) back = std::min(back, q.x); CHECK(back < -22 && back > -24, "rails in a depot end at %.1f", back); }
+
 	/* A depot leaves room for trains and for its open doors. */
 	std::set<DepotLook> looks;
 	for (int k = 0; k < 43; k++) {
@@ -678,6 +689,14 @@ static void Line()
 			Corners(p, [&](V3 q) { const double side = radius > 0 ? radius - std::hypot(q.x, q.y - radius) : radius + std::hypot(q.x, q.y - radius); inside += std::abs(side) < (road ? 4.2 : twin ? t.between / 2 + 1.6 : 1.7) && q.z > .01 && q.z < 5.4; inside += road && std::abs(side) < 6.2 && q.z > .01 && q.z < 3; /* People walk beside the road. */ });
 		}
 		CHECK(mouths == 2 && inside == 0, "%d mouths, and %d corners stand in a tunnel (kind %d, radius %.0f)", mouths, inside, static_cast<int>(kind), radius);
+		/* The stone of a world changes the colour of the two mouths, and nothing else. */
+		for (int world = 0; world < 5; world++) {
+			std::vector<Placement> dressed = look.still;
+			DressStone(dressed, std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[world], world == 2);
+			int other = 0;
+			for (size_t i = 0; i < dressed.size(); i++) other += Len(dressed[i].tint - look.still[i].tint) > .01;
+			CHECK(dressed.size() == look.still.size() && other == (world > 0 ? 2 : 0), "%d pieces of a tunnel have the stone of world %d", other, world);
+		}
 	}
 	/* Wires: always above the middle of the train, masts beside it, and no gaps. */
 	for (double radius : {1e6, 90.0, -90.0, 300.0}) for (double length : {5.0, 60.0, 400.0}) {

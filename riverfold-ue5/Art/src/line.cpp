@@ -204,6 +204,7 @@ DepotColours ColoursOf(DepotLook look, Clime clime, bool dry, uint64_t seed)
 
 namespace {
 
+void DrawTrack(Shape &body, const SafeFunction<Frame(double)> &line, double from, double to, bool bed);
 DepotLook LookOf(const DepotArt &d) { return d.varied ? DepotLookOf(d.year, d.clime, d.dry, d.seed) : DepotLook::Brick; }
 
 /** All depots that are not of bricks. The places of its doors, tracks and lamps are the same. */
@@ -268,7 +269,7 @@ WorksLook BuildDepotOf(const DepotArt &d, const Frame &f, DepotLook look)
 		const double height = DEPOT_WALL + (clay ? .6 : rise);
 		if (rails && (steel || clay)) Add(out.still, piece::ROOF_VENT, [&] { Frame top = f.Moved({-d.length * .3, y, height + .1}); const V3 x = top.x; top.x = top.z; top.z = x * -1.0; return top; }());
 		if (rails) out.marks.push_back({Mark::Kind::Smoke, f.At({-d.length / 2, y, height + 1.7}), .4});
-		else { const int floors = std::max(1, static_cast<int>(std::lround((d.length - .6) / 3))); for (int i = 0; i < floors; i++) Add(out.still, piece::WAY_FLOOR, f.Moved({-.3 - (i + .5) * (d.length - .6) / floors, y, RAIL_HIGH}), PLAIN, {(d.length - .6) / floors / 3, 1, 1}); }
+		{ const int floors = std::max(1, static_cast<int>(std::lround((d.length - .6) / 3))); for (int i = 0; i < floors; i++) Add(out.still, piece::WAY_FLOOR, f.Moved({-.3 - (i + .5) * (d.length - .6) / floors, y, rails ? 0 : RAIL_HIGH}), PLAIN, {(d.length - .6) / floors / 3, 1, 1}); }
 		for (double x : {.25, .75}) lamp({-d.length * x, y, 5.6}, 10);
 	}
 	for (int side = 0; side < 4; side++) {
@@ -334,7 +335,7 @@ WorksLook BuildDepot(const DepotArt &d, const Frame &f)
 		for (int i = 0; i < vents; i++) Add(out.still, piece::MONITOR, ridge.Moved({0, (i + .5 - vents / 2.0) * part, DEPOT_RISE + .1}), PLAIN, {.8, part / BAY_WIDE, 1});
 		if (vents > 0) for (int e : {0, 1}) Add(out.still, piece::MONITOR_END, ridge.Turned(e * Pi).Moved({0, vents * part / 2, DEPOT_RISE + .1}), PLAIN, {.8, 1, 1});
 		if (rails) out.marks.push_back({Mark::Kind::Smoke, f.At({-d.length / 2, y, DEPOT_WALL + DEPOT_RISE + 1.7}), .4});
-		else { const int floors = std::max(1, static_cast<int>(std::lround((d.length - .6) / 3))); for (int i = 0; i < floors; i++) Add(out.still, piece::WAY_FLOOR, f.Moved({-.3 - (i + .5) * (d.length - .6) / floors, y, RAIL_HIGH}), PLAIN, {(d.length - .6) / floors / 3, 1, 1}); }
+		{ const int floors = std::max(1, static_cast<int>(std::lround((d.length - .6) / 3))); for (int i = 0; i < floors; i++) Add(out.still, piece::WAY_FLOOR, f.Moved({-.3 - (i + .5) * (d.length - .6) / floors, y, rails ? 0 : RAIL_HIGH}), PLAIN, {(d.length - .6) / floors / 3, 1, 1}); }
 		for (double x : {.25, .75}) lamp({-d.length * x, y, 5.6}, 10);
 	}
 	for (int side = 0; side < 4; side++) {
@@ -347,6 +348,19 @@ WorksLook BuildDepot(const DepotArt &d, const Frame &f)
 	const Frame tower = f.Moved({-d.length + 3.2, left + 4.6, 0}).Turned(-Pi / 2);
 	Add(out.still, piece::WATER_TOWER, tower, wall);
 	Add(out.still, piece::WATER_CRANE, f.Moved({6.5, right + .45, 0}).Turned(Pi / 2), d.company);
+	return out;
+}
+
+Shape PaveDepot(const DepotArt &d, const Frame &f)
+{
+	Shape out;
+	const Paint stone = Made(Surface::Stone, 0xA89F90, .95);
+	for (int t = 0; t < std::clamp(d.tracks, 1, 6); t++) {
+		const double y = t * DEPOT_TRACK;
+		if (d.way == Way::Rails) DrawTrack(out, [&](double s) { return f.Moved({s, y, 0}); }, -d.length + .8, 0, false);
+		/* The line lies on a bank that ends here, so without these the front stands above the land. */
+		for (double k : {-1.0, 1.0}) out.Beam(f.At({-.13, y + k * 2.65, -1.4}), f.At({-.13, y + k * 2.65, .01}), f.x, .34, 1.2, stone, .02);
+	}
 	return out;
 }
 
@@ -944,6 +958,20 @@ static void AddHeads(const BridgeArt &b, BridgeLook &out)
 	}
 }
 
+void DressStone(std::vector<Placement> &all, Clime clime, bool dry)
+{
+	if (clime == Clime::Mild) return;
+	constexpr uint32_t BLOCKS[] = {0xF28FB0, 0x7FCBE0, 0xF6D35A, 0x9ADB8C, 0xC3A6E8};
+	const V3 stone = Rgb(0xBCAF9B); // Rubble, which the colour multiplies.
+	int block = 0;
+	for (Placement &p : all) {
+		const bool wall = p.piece == piece::ARCH || p.piece == piece::ARCH_VAULT || p.piece == piece::PIER || p.piece == piece::PIER_CAP || p.piece == piece::PARAPET;
+		if (!wall && p.piece != piece::MOUTH_TRACK && p.piece != piece::MOUTH_ROAD && p.piece != piece::MOUTH_DOUBLE) continue;
+		if (clime == Clime::Toy) { const V3 c = Rgb(BLOCKS[block++ % 5]); p.tint = {c.x / stone.x, c.y / stone.y, c.z / stone.z}; }
+		else p.tint = clime == Clime::Cold ? V3{.50, .56, .66} : dry ? V3{1.30, .86, .52} : V3{.52, .60, .44};
+	}
+}
+
 BridgeLook BuildBridge(const BridgeArt &b)
 {
 	using Style = BridgeArt::Style;
@@ -1116,8 +1144,8 @@ std::vector<Placement> SampleYard(Shape &body, double closed)
 	std::vector<Placement> out;
 	/* Tracks along y, at z = .55 above the land. The depot stands at the far end, with its doors to -y. */
 	auto line = [](double x) { return [=](double s) { Frame f; f.o = {x, s, .55}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; }; };
-	DrawTrack(body, line(0), -28, 62, true);
-	DrawTrack(body, line(DEPOT_TRACK), -28, 62, true);
+	DrawTrack(body, line(0), -28, 40, true);
+	DrawTrack(body, line(DEPOT_TRACK), -28, 40, true);
 	DepotArt depot;
 	depot.tracks = 2;
 	depot.seed = 4;
@@ -1126,6 +1154,7 @@ std::vector<Placement> SampleYard(Shape &body, double closed)
 	f.x = {0, -1, 0}; f.y = {1, 0, 0};
 	const WorksLook look = BuildDepot(depot, f);
 	out = look.still;
+	for (const Triangle &t : PaveDepot(depot, f).triangles) body.triangles.push_back(t);
 	PoseDoors(depot, f, 0, 1, out);
 	PoseDoors(depot, f, 1, .12, out);
 	const CarArt engine{Car::Kestrel, Rgb(0x2F6B5E), {}, 0, false};

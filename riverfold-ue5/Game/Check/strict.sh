@@ -9,6 +9,7 @@ E="$R/Game/Source/RiverfoldEditor"; mkdir -p "$OUT/editor"; python3 -I "$R/Game/
 python3 -I "$R/Game/Check/strict/homes.py" "$OUT" # Is each type of Unreal defined where our stand-in says so?
 python3 -I "$R/Game/Check/strict/throws.py" # Without exceptions a throw ends the game.
 python3 -I "$R/Game/Check/strict/windows.py" # A name that windows.h has taken stops the build on Windows, as SHORT did.
+python3 -I "$R/Game/Check/strict/cooks.py" # What stops the package although the editor builds, as a name in DefaultScalability.ini did in 38.
 python3 -I "$R/Game/Check/strict/pairs.py" # A name of [A, B] that the compiler of Microsoft refuses.
 [ $# = 0 ] && ALL=1 && set -- $(cd "$G/Private" && ls Rv*.cpp Riverfold.cpp | grep -v RvPatch.cpp) RvMakeAssetsCommandlet.cpp # RvPatch: see look.sh.
 [ -f "$G/Private/RvRulesName.gen.h" ] || echo '#define RV_RULES_NAME "check"' > "$OUT/RvRulesName.gen.h" # Riverfold.Build.cs writes it when the game is built.
@@ -38,8 +39,10 @@ done
 [ -z "$ALL" ] && exit
 # The game may call no function of the models that only the editor builds: that stops at linking.
 grep -rhoE '^#include "[./]*Art/src/\w+\.cpp' Game/Source/Riverfold | sed 's/.*Art/Art/' | xargs -P "$(nproc)" -I{} sh -c '${CXX:-clang++} -std=c++20 -O0 -c -w -IArt/include -ISim/include {} -o "$OUT/$(basename {} .cpp)_art.o"'
+if [ -z "$MAC" ]; then # nm cannot read files for a Mac.
 rm -f "$OUT/RvMakeAssetsCommandlet.o"; nm -C --defined-only "$OUT"/*.o | sed -n 's/^\w* [A-Za-z] //p' | sort -u > "$OUT/there"
 nm -C -u "$OUT"/*.o | sed -n 's/^ *U \(rv::art::\)/\1/p' | sort -u | comm -23 - "$OUT/there" | sed 's/^/only the editor builds: /'
+fi
 # C4800: a number becomes a bool by itself. The small files of the rules and the windows turn it off, the models have to be clean. In a template clang-tidy doesn't see it.
 grep -rlE '^#include "[./]*(Sim|Ui)/src/' Game/Source | xargs grep -L "disable:.*4800" | sed 's/$/: has no line "disable: 4800"/'
 grep -nE '\bbool \w+ = [^;=<>!?]*[^&][%&] \w+;' Art/src/*.cpp Art/include/rvart/*.h | sed 's/$/   a number becomes a bool: != 0/'

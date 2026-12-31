@@ -143,9 +143,12 @@ Shape PlatformBody(const PlatformSite &site)
 	Shape s;
 	Random r(site.seed + 99);
 	constexpr double RAMP = 6, DEEP = -2.4, STONE = 1.0;
-	const Paint slab = Made(Surface::Stone, 0xD8C6A6, .92), wall = Made(Surface::Brick, 0xB9684C, .9), cap = Made(Surface::Stone, 0xE3D7C0, .9);
+	/* Mild, north, desert, rainforest, toy world. */
+	constexpr struct { uint32_t slab, wall, cap, runner, border; } WORLDS[] = {{0xD8C6A6, 0xB9684C, 0xE3D7C0, 0xC98F6C, 0xE6D9BE}, {0xA9B0B5, 0x6E7780, 0xC9CED0, 0x7E8C99, 0xC4CACD}, {0xE0B982, 0xD39A5C, 0xF0D9AE, 0xB9613E, 0xEFD3A0}, {0xA5946F, 0x6B4A30, 0x8C6A45, 0x7A5638, 0xB8AA84}, {0xF6E7C8, 0xF28FB0, 0xFFF6E6, 0x7FCBE0, 0xF6D35A}};
+	const auto &world = WORLDS[!site.varied || site.clime == Clime::Mild ? 0 : site.clime == Clime::Cold ? 1 : site.clime == Clime::Toy ? 4 : site.dry ? 2 : 3];
+	const Paint slab = Made(Surface::Stone, world.slab, .92), wall = Made(&world == WORLDS + 3 ? Surface::Wood : Surface::Brick, world.wall, .9), cap = Made(Surface::Stone, world.cap, .9);
 	const V3 t = Mix(slab.rgb, site.accent, .8);
-	Paint runner = Made(Surface::Stone, 0xC98F6C, .92), border = Made(Surface::Stone, 0xE6D9BE, .92), tile = slab;
+	Paint runner = Made(Surface::Stone, world.runner, .92), border = Made(Surface::Stone, world.border, .92), tile = slab;
 	tile.rgb = t;
 	const double half = site.width / 2, down = PLATFORM_HEIGHT + .05;
 	const int rows = std::max(2, static_cast<int>(std::lround(site.length / STONE))), across = std::max(4, static_cast<int>(std::lround(site.width / .7)));

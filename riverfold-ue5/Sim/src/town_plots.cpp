@@ -20,10 +20,10 @@ Zone ZoneAt(const TownData &t, Vec2 p)
 	return v < 0.15 ? Zone::Core : v < 0.42 ? Zone::Centre : v < 0.74 ? Zone::Middle : Zone::Edge;
 }
 
-static const District *DistrictAt(const TownLand &w, Vec2 p)
+static const District *DistrictAt(const std::vector<District> &all, Vec2 p)
 {
 	/* The newest one on top. */
-	for (size_t i = w.districts.size(); i-- > 0;) if (w.districts[i].Has(p)) return &w.districts[i];
+	for (size_t i = all.size(); i-- > 0;) if (all[i].Has(p)) return &all[i];
 	return nullptr;
 }
 
@@ -38,40 +38,43 @@ static double SideRoom(Zone z, BuildingKind kind, uint32_t seed)
 	return (row ? 1.5 : 3) + (z == Zone::Outside ? 14 : 7) * v;
 }
 
+/** How often a town builds this kind in a zone. 0: never. */
+static int Often(int n, const TownData &t, Zone zone, const District *d, int32_t year, bool work)
+{
+	const int k = int(LikeOf(BuildingKind(n))); // One of an add-on is counted as what it is like.
+	const BuildingSpec &s = SpecOf(BuildingKind(n));
+	if (s.once || year < s.from || year > s.until || t.Size() < s.size) return 0;
+	int often = s.often[int(zone)];
+	const bool flats = k == int(BuildingKind::TownFlats) || k == int(BuildingKind::ModernFlats) || k == int(BuildingKind::TerracedFlats);
+	if (d && d->wish != Wish::Mixed) {
+		/* A district asks for one use, but the size still follows from the town. */
+		bool shop = k == int(BuildingKind::Shop) || k == int(BuildingKind::Inn) || k == int(BuildingKind::MarketHall) || k == int(BuildingKind::DepartmentStore) || k == int(BuildingKind::Supermarket);
+		bool craft = k == int(BuildingKind::Workshop) || k == int(BuildingKind::Warehouse);
+		bool office = k == int(BuildingKind::Offices) || k == int(BuildingKind::GlassTower);
+		bool wanted = d->wish == Wish::Homes ? s.homes > 0 && s.jobs == 0 : d->wish == Wish::Shops ? shop : d->wish == Wish::Workshops ? craft : d->wish == Wish::Offices ? office : false;
+		if (!wanted) return 0;
+		often = std::max(often, 6);
+	} else if (work ? s.jobs == 0 : s.homes == 0) return 0;
+	if (d && d->floors && s.least_floors > d->floors) return 0;
+	if (d && d->dense == 2 && flats) often = often * 3 + 10;
+	if (d && d->dense == 0 && (flats || s.row)) often /= 4;
+	/* Large ones are few. */
+	if (k == int(BuildingKind::MarketHall) && t.have[k] * 6000 > t.people) often = 0;
+	if (k == int(BuildingKind::Supermarket) && t.have[k] * 1800 > t.people) often = 0;
+	if (k == int(BuildingKind::Warehouse) && t.stops.empty()) often /= 3;
+	if (k == int(BuildingKind::Park) && t.have[k] * 3000 > t.people) often = 0;
+	if (flats && t.people < 2500) often /= 3;
+	if (k == int(BuildingKind::Offices) && t.people < 2500) often /= 5;
+	return often;
+}
+
 BuildingKind Choose(const TownLand &w, const TownData &t, Vec2 p, bool work, Random &random, uint32_t)
 {
 	const Zone zone = ZoneAt(t, p);
-	const District *d = DistrictAt(w, p);
+	const District *d = DistrictAt(w.districts, p);
 	std::vector<int> weight(size_t(BuildingsEnd()), 0);
 	int sum = 0;
-	for (int n = 0; n < BuildingsEnd(); n++) {
-		const int k = int(LikeOf(BuildingKind(n))); // One of an add-on is counted as what it is like.
-		const BuildingSpec &s = SpecOf(BuildingKind(n));
-		if (s.once || w.year < s.from || w.year > s.until || t.Size() < s.size) continue;
-		int often = s.often[int(zone)];
-		const bool flats = k == int(BuildingKind::TownFlats) || k == int(BuildingKind::ModernFlats) || k == int(BuildingKind::TerracedFlats);
-		if (d && d->wish != Wish::Mixed) {
-			/* A district asks for one use, but the size still follows from the town. */
-			bool shop = k == int(BuildingKind::Shop) || k == int(BuildingKind::Inn) || k == int(BuildingKind::MarketHall) || k == int(BuildingKind::DepartmentStore) || k == int(BuildingKind::Supermarket);
-			bool craft = k == int(BuildingKind::Workshop) || k == int(BuildingKind::Warehouse);
-			bool office = k == int(BuildingKind::Offices) || k == int(BuildingKind::GlassTower);
-			bool wanted = d->wish == Wish::Homes ? s.homes > 0 && s.jobs == 0 : d->wish == Wish::Shops ? shop : d->wish == Wish::Workshops ? craft : d->wish == Wish::Offices ? office : false;
-			if (!wanted) continue;
-			often = std::max(often, 6);
-		} else if (work ? s.jobs == 0 : s.homes == 0) continue;
-		if (d && d->floors && s.least_floors > d->floors) continue;
-		if (d && d->dense == 2 && flats) often = often * 3 + 10;
-		if (d && d->dense == 0 && (flats || s.row)) often /= 4;
-		/* Large ones are few. */
-		if (k == int(BuildingKind::MarketHall) && t.have[k] * 6000 > t.people) often = 0;
-		if (k == int(BuildingKind::Supermarket) && t.have[k] * 1800 > t.people) often = 0;
-		if (k == int(BuildingKind::Warehouse) && t.stops.empty()) often /= 3;
-		if (k == int(BuildingKind::Park) && t.have[k] * 3000 > t.people) often = 0;
-		if (flats && t.people < 2500) often /= 3;
-		if (k == int(BuildingKind::Offices) && t.people < 2500) often /= 5;
-		weight[size_t(n)] = often;
-		sum += often;
-	}
+	for (int n = 0; n < BuildingsEnd(); n++) sum += weight[size_t(n)] = Often(n, t, zone, d, w.year, work);
 	if (sum == 0) return BuildingKind::COUNT;
 	int pick = int(random.Below(uint32_t(sum)));
 	for (int n = 0; n < BuildingsEnd(); n++) if ((pick -= weight[size_t(n)]) < 0) return BuildingKind(n);
@@ -106,16 +109,16 @@ bool Fit(const TownLand &w, const TownData &t, BuildingKind kind, const Frontage
 	b.p = {p.x, p.y, 0};
 	const District *d = nullptr;
 	if (!hand && !w.districts.empty()) {
-		d = DistrictAt(w, p);
+		d = DistrictAt(w.districts, p);
 		/* Plots further from the road: the house moves back until it stands in the strip, and leaves the land before it alone. */
-		for (double far = 4; far < 48 && !(d && d->plots); far += 6) if (const District *o = DistrictAt(w, road + out * (RulesOf(e).side + far)); o && o->plots) d = o;
+		for (double far = 4; far < 48 && !(d && d->plots); far += 6) if (const District *o = DistrictAt(w.districts, road + out * (RulesOf(e).side + far)); o && o->plots) d = o;
 		if (d && d->plots && !Within(*d, b)) {
 			const District *strip = d;
 			for (int k = 1; k <= 50 && !Within(*strip, b); k++) { b.p.x += out.x; b.p.y += out.y; garden += 1; }
 			p = b.p.XY();
-			if (!Within(*strip, b) || DistrictAt(w, p) != strip) return false;
+			if (!Within(*strip, b) || DistrictAt(w.districts, p) != strip) return false;
 		}
-	} else d = DistrictAt(w, p);
+	} else d = DistrictAt(w.districts, p);
 	if (d && !hand && (d->frozen || d->wish == Wish::Empty || (d->wish == Wish::Park && kind != BuildingKind::Park))) return false;
 	uint32_t range = uint32_t(spec.most_floors - spec.least_floors + 1);
 	b.floors = uint8_t(spec.least_floors + Hash(int32_t(seed), 5, 41) % range);
@@ -369,6 +372,40 @@ bool PlanPlot(const TownLand &w, TownData &t, Building &out)
 	return false;
 }
 
+/** From this age in days a building may give way to a larger one. */
+static int32_t OldFrom(const Building &b) { return 365 * (b.floors > 3 ? 45 : 14); }
+/** And the larger one has room for more than this. */
+static int Beats(const Building &b) { return (b.Homes() + b.Jobs()) * 13 / 10; }
+
+/** What must happen before something larger stands here, after the rules of PlanLarger. Empty: it stays as it is. */
+std::string Towns::MoreOf(const Building &b, int32_t day, int32_t year) const
+{
+	const auto found = this->list.find(b.town);
+	if (found == this->list.end() || b.kept || b.great != GreatStep::None || SpecOf(b.kind).once || LikeOf(b.kind) == BuildingKind::Park) return "";
+	const TownData &t = found->second;
+	const District *d = DistrictAt(this->districts, b.p.XY());
+	auto larger = [&](Zone zone) {
+		int best = -1, most = 0;
+		for (int n = 0; n < BuildingsEnd(); n++) {
+			const BuildingSpec &s = SpecOf(BuildingKind(n));
+			const int floors = d && d->floors ? std::max<int>(s.least_floors, std::min<int>(s.most_floors, d->floors)) : s.most_floors, room = (s.homes + s.jobs) * floors;
+			if (room <= Beats(b)) continue;
+			/* The one that comes most often, for an example. */
+			if (const int often = std::max(Often(n, t, zone, d, year, false), Often(n, t, zone, d, year, true)); often > most) { most = often; best = n; }
+		}
+		return best;
+	};
+	const Zone zone = ZoneAt(t, b.p.XY());
+	if (const int kind = larger(zone); kind >= 0) {
+		const std::string what = std::string("something larger here, for example: ") + SpecOf(BuildingKind(kind)).name + ".";
+		if (const int32_t wait = OldFrom(b) - (day - b.started); wait > 0) return "In about " + std::to_string(wait / 365 + 1) + " years this building is old enough, and then the town can put " + what;
+		return "It is old enough. " + t.name + " can put " + what + " That happens sooner when the town grows fast: with stops that are visited often, and with what the town needs.";
+	}
+	if (d && (d->floors || d->wish != Wish::Mixed || d->dense == 0)) return "The plan for this district allows nothing larger.";
+	if (zone != Zone::Core) return "Nothing larger is built so far from the middle. When " + t.name + " grows, its centre becomes wider and can reach this place.";
+	return "Nothing larger is built in a town of this size, in these years.";
+}
+
 /** An old and small building gives way to a larger one. */
 bool PlanLarger(const TownLand &w, TownData &t, Building &out, std::vector<BuildingPtr> &old)
 {
@@ -385,7 +422,7 @@ bool PlanLarger(const TownLand &w, TownData &t, Building &out, std::vector<Build
 		BuildingPtr b = w.buildings.At(q, 8);
 		if (!b || b->town != t.id || b->kept || b->great != GreatStep::None || SpecOf(b->kind).once || LikeOf(b->kind) == BuildingKind::Park) continue;
 		const int32_t age = w.day - b->started;
-		if (age < 365 * (b->floors > 3 ? 45 : 14)) continue;
+		if (age < OldFrom(*b)) continue;
 		Hit h = w.net.Nearest(b->p.XY() + b->Front() * (b->depth / 2 + 4), 24, Kind::Road);
 		if (h.edge == 0) continue;
 		const Edge &e = *w.net.GetEdge(h.edge);
@@ -395,7 +432,7 @@ bool PlanLarger(const TownLand &w, TownData &t, Building &out, std::vector<Build
 		const BuildingSpec &spec = SpecOf(kind);
 		/* A wide one needs the plots of its neighbours as well. */
 		std::vector<BuildingPtr> gone{b};
-		int value = (b->Homes() + b->Jobs()) * 13 / 10;
+		int value = Beats(*b);
 		Buildings left = w.buildings;
 		left.Remove(*b);
 		bool allowed = true;

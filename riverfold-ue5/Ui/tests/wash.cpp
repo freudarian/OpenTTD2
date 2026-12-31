@@ -103,8 +103,8 @@ static void TestRoom(const World &w)
 		all++; same += is == rules[0]; near += is >= *least - 1 && is <= *most + 1; within += is >= *least && is <= *most; sizes[is]++;
 	}
 	std::printf("     airports: %d places, %d the same as the rules, %d in one direction or another, %d at most one size away; sizes %d %d %d %d %d\n", all, same, within, near, sizes[0], sizes[1], sizes[2], sizes[3], sizes[4]);
-	/* The colour knows no direction of the runway, so about one in five lies one size beside the rules, in every world. */
-	Check(same * 100 >= all * 75 && near * 100 >= all * 99, "how large an airport may be", double(same) / all);
+	/* The colour knows no direction of the runway, so about one in four lies one size beside the rules for a certain direction, in every world. But nearly always it is right for some direction. */
+	Check(same * 100 >= all * 70 && within * 100 >= all * 97 && near * 100 >= all * 99, "how large an airport may be", double(same) / all);
 	int bad = 0;
 	for (const rv::ShipModel &m : rv::ShipModels()) for (int depth = 0; depth < 256; depth++) for (int head = 0; head < 256; head++) {
 		const bool fits = depth >= m.size.draught + rv::tune::KEEL_ROOM && head >= (m.size.height + rv::tune::MAST_ROOM + 4) / 5;

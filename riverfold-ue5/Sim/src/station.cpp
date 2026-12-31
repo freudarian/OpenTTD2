@@ -440,7 +440,14 @@ void Stations::DropParts()
 }
 
 bool Stations::Busy(uint32_t berth) const { for (auto &[id, s] : this->all) for (auto &[v, h] : s.here) if (h.berth == berth) return true; return false; }
-int Stations::Parts(uint8_t company) const { int n = 0; for (auto &[id, b] : this->layout->berths) n += rv::ItemOf(this->layout->owners, b.station) == company; for (auto &[id, s] : this->layout->slabs) if (s.field.size && rv::ItemOf(this->layout->owners, s.station) == company) n += FieldUpkeep(s.field); return n; }
+int Stations::Parts(uint8_t company, uint32_t only) const
+{
+	int n = 0;
+	auto counts = [&](uint32_t station) { return rv::ItemOf(this->layout->owners, station) == company && (!only || station == only); };
+	for (auto &[id, b] : this->layout->berths) n += counts(b.station);
+	for (auto &[id, s] : this->layout->slabs) if (s.field.size && counts(s.station)) n += FieldUpkeep(s.field);
+	return n;
+}
 int Stations::Served(uint8_t company, int64_t tick) const
 {
 	int n = 0;

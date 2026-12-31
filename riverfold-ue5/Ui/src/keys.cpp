@@ -12,6 +12,14 @@ using namespace rv;
 
 /* ---------------------------------------------------------------- The table */
 
+/* On a Mac Unreal gives Cmd as Ctrl, and there Cmd + H and Cmd + M belong to macOS: hide the program, and put the window away. */
+#ifdef __APPLE__
+#define HIDE "Ctrl+Shift+H"
+#define MUTE "Ctrl+Shift+M"
+#else
+#define HIDE "Ctrl+H"
+#define MUTE "Ctrl+M"
+#endif
 static constexpr DeedSpec DEEDS[] = {
 #define D(deed, word, group, scope, held, icon, name, tip, first, second) {Deed::deed, word, DeedGroup::group, Scope::scope, held, icon, name, tip, first, second},
 	D(Forward, "forward", Camera, Always, true, "Up", "Forward", "Move the camera forward", "W", "Up")
@@ -44,7 +52,7 @@ static constexpr DeedSpec DEEDS[] = {
 	D(GlassBridges, "glass-bridges", View, Always, true, "Bridge", "See through bridges", "Hold it: bridges become glass", "", "")
 	D(GlassWires, "glass-wires", View, Always, true, "Wires", "See through wires", "Hold it: wires become glass", "", "")
 	D(Light, "light", View, Always, false, "Sun", "Better light", "Light that is more beautiful, or quicker to draw", "L", "")
-	D(HideAll, "hide-all", View, Always, false, "Hidden", "Hide the windows", "Only the land. Again: they come back", "Ctrl+H", "")
+	D(HideAll, "hide-all", View, Always, false, "Hidden", "Hide the windows", "Only the land. Again: they come back", HIDE, "")
 	D(Picture, "picture", View, Always, false, "Camera", "Take a picture", "Opens the window for pictures", "F12", "")
 
 	D(Raise, "raise", Tools, Always, false, "Raise", "Raise land", "Take this tool, or put it away", "One", "")
@@ -117,7 +125,7 @@ static constexpr DeedSpec DEEDS[] = {
 	D(NextSong, "next-song", Music, Always, false, "NextSong", "Next song", "Play another song", "Ctrl+Right", "")
 	D(LastSong, "last-song", Music, Always, false, "PreviousSong", "Song before", "To the beginning, or to the song before", "Ctrl+Left", "")
 	D(PauseSong, "pause-song", Music, Always, false, "Pause", "Pause the music", "Hold the song, or let it go on", "Ctrl+P", "")
-	D(Mute, "mute", Music, Always, false, "Mute", "Mute", "No music for a moment", "Ctrl+M", "")
+	D(Mute, "mute", Music, Always, false, "Mute", "Mute", "No music for a moment", MUTE, "")
 #undef D
 };
 static_assert(std::size(DEEDS) == size_t(Deed::COUNT));

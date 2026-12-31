@@ -49,9 +49,14 @@
 
 using namespace rv;
 
-static constexpr int32 ROOT = 32768;     ///< Side of the largest piece. The region itself is 32,000 m.
-static constexpr int32 CELL = 512;       ///< Side of a square with plants.
+static constexpr int32 ROOT = 32768;     ///< Side of the largest piece of land, or twice that: see RootSide. The region itself is 32,000 m.
+static constexpr int32 CELL = 512;       ///< Side of a square with plants. They cover ROOT and no more: beyond the region nothing grows.
 static constexpr int32 CELLS = 64;
+static_assert(CELLS * CELL == ROOT);
+/** -RvNearLand: as before version 39, to compare. The land of a map larger than about 4 km then ends in a straight line. */
+static bool RvLandGoesFar() { static const bool bFar = !FParse::Param(FCommandLine::Get(), TEXT("RvNearLand")); return bFar; }
+/** The land goes on until there is only sea. */
+static int32 RootSide(const MapPlan* Map) { return RvLandGoesFar() && Map && FMath::Max(Map->Half().x, Map->Half().y) + MapPlan::ONLY_SEA > ROOT / 2 ? ROOT * 2 : ROOT; }
 static TAutoConsoleVariable<float> CVarDetail(TEXT("rv.Detail"), 2.3f, TEXT("Pieces of land split up closer than this many times their size."));
 static TAutoConsoleVariable<float> CVarPlants(TEXT("rv.PlantDistance"), 3600.f, TEXT("Metres."));
 
@@ -155,7 +160,10 @@ void ARvWorld::Setup()
 	WashPart->bAlwaysDraw = true;
 	Washings = MakeShared<TQueue<TSharedPtr<FRvPreview>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	MoveTrains(0);
-	FRvNode Root{-ROOT / 2, -ROOT / 2, ROOT};
+	const auto Whole = Shared->World->Map();
+	const int32 Side = RootSide(Whole.get());
+	if (Whole && RvLandGoesFar()) LandHalf = Whole->Half();
+	FRvNode Root{-Side / 2, -Side / 2, Side};
 	Nodes.Add(Root);
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: region ready in %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000);
 	RvSlowSay(FString::Printf(TEXT("start: the world is there after %.0f ms, of that %.0f ms of waiting for the saved game or the new land"), (FPlatformTime::Seconds() - Start) * 1000, WaitedForWorld * 1000));
@@ -349,8 +357,10 @@ FRvSlow::~FRvSlow()
 static FCriticalSection GPaceLock;
 static rvui::Pace GPace;
 static std::atomic<bool> GMeasures = false;
+TArray<double>* GRvTestSpent = nullptr;
 void RvSpent(rvui::Cost Cost, double Seconds, bool bOnce)
 {
+	if (GRvTestSpent && !bOnce) (*GRvTestSpent)[int32(Cost)] += Seconds * 1000;
 	if (!GMeasures) return;
 	FScopeLock Lock(&GPaceLock);
 	if (bOnce) GPace.Once(Cost, Seconds * 1000); else GPace.Spent(Cost, Seconds * 1000);
@@ -797,8 +807,10 @@ static void SetTones(FPostProcessSettings& S, float Night)
 	S.FilmShoulder = FMath::Lerp(0.18f, 0.26f, Night);
 	S.ExpandGamut = Night; // It turns bright red into orange.
 }
+/* Version 37 held beside the chosen pictures: sunlit roofs and paving were washed out. A little less light and a little more colour by day. -RvNoDeeperDay: as in 37. */
+static bool Deeper() { static const bool bOn = NewLook() && RvHas(TEXT("DeeperDay")); return bOn; }
 static float DayWarmth() { return NewLook() ? 6400 : 6700; }
-static float DayBias() { return NewLook() ? 0.5f : 0.3f; }
+static float DayBias() { return Deeper() ? 0.25f : NewLook() ? 0.5f : 0.3f; }
 static float SkyShare(float Night) { return NewLook() ? FMath::Lerp(1.6f, 1.1f, Night) : 1.1f; }
 
 void ARvWorld::BuildSky()
@@ -1025,9 +1037,10 @@ void ARvWorld::UpdateSky(float Delta)
 	if (NewLook())
 	{
 		/* The eye makes every picture as bright as grey stone. A land full of snow must stay white, most of all under a grey sky. */
-		S.AutoExposureBias += float(Sky.white) * (0.6f + 1.3f * Grey) * (1 - Night); // As bright under a grey sky as under a fine one: about 210 of 255, so that its shapes can still be seen.
+		S.AutoExposureBias += float(Sky.white) * ((Deeper() ? 0.85f : 0.6f) + 1.3f * Grey) * (1 - Night); // As bright under a grey sky as under a fine one: about 210 of 255, so that its shapes can still be seen.
 		S.WhiteTemp = FMath::Lerp(S.WhiteTemp, 6300.f, float(Sky.white) * (1 - Night));
 	}
+	if (Deeper()) { const float Full = FMath::Lerp(1.18f, 1.08f, Night); S.ColorSaturation = FVector4(Full, Full, Full, 1); }
 	SetTones(S, Night);
 	/* More and darker clouds with the weather. */
 	if (Cloud)
@@ -1576,6 +1589,7 @@ void ARvWorld::FollowNetwork()
 /** Puts houses and industries together on worker threads, and shows them piece by piece, so that no frame has much to do. */
 void ARvWorld::UpdateHomes()
 {
+	FRvSlow Slow(TEXT("homes"));
 	FRvHomes Done;
 	/* A road through a village makes up to nine squares again, and they can be ready together. */
 	const double Since = FPlatformTime::Seconds();
@@ -1608,6 +1622,7 @@ void ARvWorld::UpdateHomes()
 		C.bFar = false;
 		if (C.Far) C.Far->Show(nullptr, FVector::ZeroVector);
 	}
+	Slow.Part(TEXT("new squares"));
 	static const TArray<int32> Levels = [] { TArray<int32> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(FMath::Max(1, LevelOf(i))); return L; }();
 	static const TArray<bool> Small = [] { TArray<bool> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(i < art::piece::COUNT && art::SmallFromAfar(i)); return L; }();
 	static const TArray<bool> Leafy = [] { TArray<bool> L; for (int32 i = 0; i < RV_PIECES; i++) L.Add(i < art::piece::COUNT && art::PieceAt(i).leaves); return L; }();
@@ -1625,6 +1640,7 @@ void ARvWorld::UpdateHomes()
 		if (bAny && ++Changed >= 2) break;
 	}
 	const double Start = FPlatformTime::Seconds(), High = FMath::Max(0.0, ViewPoint.Z - Shared->World->land.Height(FMath::Clamp(ViewPoint.X, -15999.0, 15998.0), FMath::Clamp(ViewPoint.Y, -15999.0, 15998.0)));
+	int32 Forgotten = 0;
 	for (auto& [Key, C] : HomeCells)
 	{
 		const FBox2D Square(FVector2D(Key % 125, Key / 125) * LINES - REGION_HALF, FVector2D(Key % 125 + 1, Key / 125 + 1) * LINES - REGION_HALF);
@@ -1634,7 +1650,7 @@ void ARvWorld::UpdateHomes()
 		while (Level < 3 && Away < Far[Level + 1] * (C.Level > Level ? 1.15 : 1)) Level++;
 		if (Level > 0 && C.In().Until <= Moment->Day) { C.Content->Until = MAX_int32; C.Wanted++; }
 		/* Far behind the last level nothing of it is shown, and the lists of its pieces go: a long flight over the region would keep them all. They are made again when somebody comes back. */
-		if (C.Content && Away > 12000 && Level == 0 && C.Level == 0 && !C.bBusy && C.Next >= RV_PIECES) { C.Content.Reset(); C.Lights.reset(); C.Wanted++; }
+		if (C.Content && Away > 12000 && Level == 0 && C.Level == 0 && !C.bBusy && C.Next >= RV_PIECES && Forgotten < 4) { C.Content.Reset(); C.Lights.reset(); C.Wanted++; Forgotten++; } // Hundreds at once after a jump held up the picture for 30 ms.
 		if (Level > 0 && !C.bBusy && C.Asked != C.Wanted && C.Next >= RV_PIECES && BusyHomes < (bHurry ? 32 : 8))
 		{
 			C.Asked = C.Wanted;
@@ -1698,6 +1714,7 @@ void ARvWorld::UpdateHomes()
 		}
 		if (C.Next < RV_PIECES) NotYet(ERvPart::Homes);
 	}
+	Slow.Part(TEXT("changes"));
 	if (BusyHomes > 0) NotYet(ERvPart::Homes);
 }
 
@@ -1962,8 +1979,9 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 bool ARvWorld::WantsDetail(const FRvNode& Node) const
 {
 	if (Node.Size <= GridSize) return false;
-	/* The whole region always has a point each 32 m, so rivers stay whole from above and a jump never shows bare land. */
-	if (Node.Size > 2048) return true;
+	/* The whole map always has a point each 32 m, so rivers stay whole from above and a jump never shows bare land. Beyond it there are no rivers: a point each 128 m is enough, and more when the camera is near. */
+	const bool bBeyond = Node.X >= LandHalf.x || Node.Y >= LandHalf.y || Node.X + Node.Size <= -LandHalf.x || Node.Y + Node.Size <= -LandHalf.y;
+	if (Node.Size > (bBeyond ? 8192 : 2048)) return true;
 	/* Look a little ahead, so detail is ready when the camera gets there. */
 	double Best = 1e18;
 	for (double T : {0.0, 0.6})
@@ -2034,7 +2052,7 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 	if (Children[0] >= 0) for (int32 Child : Children)
 	{
 		if (bDeeper) Visit(Child, true, Now);
-		else if (Nodes[Child].Component || Nodes[Child].Child[0] >= 0) Visit(Child, false, Now);
+		else if (Nodes[Child].Component || Nodes[Child].bDeep || (bDetail && Nodes[Child].Child[0] >= 0)) Visit(Child, false, Now); // What was shown goes, and what will be shown is asked for. The rest rests, or a long game would look at the whole map in each frame.
 	}
 
 	FRvNode& Node = Nodes[Index];
@@ -2062,8 +2080,6 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 		Node.Component = nullptr;
 		GRvLandShown++;
 	}
-	/* Forget pieces that nobody needed for a while. */
-	if (!bShow && Frame - Node.Seen > 600 && Node.Size < 2048 && Node.Mesh && Node.Made == Node.Asked) { Node.Mesh = nullptr; Node.Asked = Node.Made = 0; }
 }
 
 void ARvWorld::UpdateLand()
@@ -2090,6 +2106,12 @@ void ARvWorld::UpdateLand()
 	Slow.Part(TEXT("new pieces"));
 	LandUntil = bLimit ? FMath::Max(Now + Most, FPlatformTime::Seconds() + Most * 0.5) : 1e301;
 	Visit(0, true, Now);
+	/* Forget pieces that nobody needed for a while: a few looks in each frame, round and round. Each piece is 160 kB on the graphics card, and one that is wanted again is made anew. */
+	for (int32 i = 0; i < 64; i++)
+	{
+		FRvNode& Node = Nodes[ForgetNext = (ForgetNext + 1) % Nodes.Num()];
+		if (Node.Mesh && !Node.Component && !Node.bDeep && Node.Size < 2048 && Frame - Node.Seen > 1200 && Node.Made == Node.Asked) { Node.Mesh = nullptr; Node.Asked = Node.Made = 0; }
+	}
 	Slow.Part(TEXT("changes"));
 	/* Edited land first, then the largest pieces, then the nearest. */
 	auto Order = [&](const FRvNode& N) { return double(N.Made > 0 ? -1e9 : 0) - N.Size * 1000.0 + (FVector2D(N.X + N.Size / 2, N.Y + N.Size / 2) - FVector2D(ViewPoint)).Size(); };
@@ -2117,6 +2139,7 @@ void ARvWorld::Touch(int32 Index, const LandRect& Rect)
 	const int32 Edge = Node.Size / GridSize;
 	if (Node.X - Edge > Rect.x1 || Node.Y - Edge > Rect.y1 || Node.X + Node.Size + Edge < Rect.x0 || Node.Y + Node.Size + Edge < Rect.y0) return;
 	Node.Wanted++;
+	if (!Node.Component && !Node.bDeep && Frame - Node.Seen > 1) Node.Mesh = nullptr; // Nobody sees it, so it is not made again now. Without this the old land would be there for a moment when somebody comes back.
 	if (Node.Child[0] >= 0) for (int32 Child : Node.Child) Touch(Child, Rect);
 }
 
@@ -2544,28 +2567,46 @@ void ARvWorld::ThinTrees(bool bThin, bool bLit)
 	for (int32 k = 0; k < SparePlants.Num(); k++) for (UInstancedStaticMeshComponent* Part : SparePlants[k]) Set(Part, k);
 }
 
-/** A few squares in each frame, the others later. Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either. */
+/**
+ * Far trees have no shadow and simpler leaves, see FRvRichness. Every change makes the engine set up all trees of one kind in one square again, with their
+ * shadows, and a fast flight at Medium asked for fifty whole squares in a second (version 38). So only one kind in each frame, the nearest square first, and a
+ * square changes only when it has wanted that for a while: what the camera flies past stays as it is. After another choice of the player it goes quicker.
+ * Between the two distances nothing changes, so that a camera that goes to and fro changes nothing either.
+ */
 void ARvWorld::ShadeTrees()
 {
 	const double Height = FMath::Max(0.0, ViewPoint.Z);
 	const bool bAny = Showing.TreeShade != 0 || Showing.TreeLight != 0 || Showing.BushShade != 0;
-	int32 Changed = 0;
+	FRvCell* Nearest = nullptr;
+	double Least = 1e18;
 	for (auto& [Key, C] : Cells)
 	{
-		if (!bAny && !C.bShadeless && !C.bLight && !C.bLowless && !C.bStale) continue;
+		if (!bAny && !C.bShadeless && !C.bLight && !C.bLowless && !C.bStale && C.Shade >= C.Parts.Num()) continue;
 		const FVector2D Middle((Key % CELLS + 0.5) * CELL - ROOT / 2, (Key / CELLS + 0.5) * CELL - ROOT / 2);
 		const double D = FMath::Sqrt((Middle - FVector2D(ViewPoint)).SizeSquared() + Height * Height);
 		auto Beyond = [D](double From, bool bNow) { return From < 0 || (From > 0 && D > (bNow ? From : From + CELL * 0.4)); };
 		const bool bNone = Beyond(Showing.TreeShade, C.bShadeless), bLight = Beyond(Showing.TreeLight, C.bLight), bLow = Beyond(Showing.BushShade, C.bLowless);
-		if (bNone == C.bShadeless && bLight == C.bLight && bLow == C.bLowless && !C.bStale) continue;
-		C.bShadeless = bNone; C.bLight = bLight; C.bLowless = bLow; C.bStale = false;
-		for (int32 k = 0; k < C.Parts.Num(); k++) if (UInstancedStaticMeshComponent* Part = C.Parts[k])
+		if (bNone == C.bShadeless && bLight == C.bLight && bLow == C.bLowless && !C.bStale) C.Differs = 0;
+		else if (C.Differs == 0 && !C.bStale && !C.Parts.IsEmpty()) C.Differs = Seconds;
+		else if (C.bStale || C.Parts.IsEmpty() || Seconds - C.Differs > 0.7) // Without trees yet it costs nothing.
 		{
-			EndTrees(Part, k);
-			if (UStaticMesh* Mesh = PlantMesh(k, bLight); Part->GetStaticMesh() != Mesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
-			if (bool(Part->CastShadow) != Shades(C, k)) Part->SetCastShadow(Shades(C, k));
+			C.bShadeless = bNone; C.bLight = bLight; C.bLowless = bLow; C.bChosen = C.bStale; C.bStale = false;
+			C.Differs = 0; C.Shade = 0;
 		}
-		if (++Changed >= 2) break;
+		if (C.Shade < C.Parts.Num() && D < Least) { Least = D; Nearest = &C; }
+	}
+	if (!Nearest) return;
+	for (int32 Room = bHurry || Nearest->bChosen ? 8 : 1; Room > 0 && Nearest->Shade < Nearest->Parts.Num();)
+	{
+		const int32 k = Nearest->Shade++;
+		UInstancedStaticMeshComponent* Part = Nearest->Parts[k];
+		if (!Part) continue;
+		EndTrees(Part, k);
+		UStaticMesh* Mesh = PlantMesh(k, Nearest->bLight);
+		const bool bMesh = Part->GetStaticMesh() != Mesh, bShade = bool(Part->CastShadow) != Shades(*Nearest, k);
+		if (bMesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
+		if (bShade) Part->SetCastShadow(Shades(*Nearest, k));
+		if ((bMesh || bShade) && Part->GetInstanceCount() > 0) Room--;
 	}
 }
 
@@ -3011,9 +3052,9 @@ void ARvWorld::Tick(float Delta)
 	Super::Tick(Delta);
 	if (!Shared) return;
 	double Real = 0; // Seconds since the last frame.
+	const double Clock = FPlatformTime::Seconds();
 	{
 		static double Before = 0;
-		const double Clock = FPlatformTime::Seconds();
 		Real = Clock - Before;
 		MeasureFrame(Real); // By the clock: Delta is not longer than the engine allows.
 		Before = Clock;
@@ -3031,11 +3072,11 @@ void ARvWorld::Tick(float Delta)
 	static double WorldMs = 0;
 	static int32 Was[4] = {0, 0, 0, 0};
 	const int32 Is[4] = {GRvLinesMade, GRvLandMade, GRvLandShown, GRvTiles};
-	if (bSlow && Real > 0.06 && Frame > 1)
-		RvSlowSay(FString::Printf(TEXT("long frame %d: %.0f ms, game %.0f, of that the world %.0f, render %.0f, gpu %.0f, thrown away %.0f. In it: %d lines, %d pieces of land made, %d shown or taken away, %d tiles. Pipelines under way %d, at %.0f, %.0f, %.0f m"), Frame - 1, Real * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), WorldMs, FPlatformTime::ToMilliseconds(GRenderThreadTime),
+	if (bSlow && Real > (bHurry ? 0.06 : 0.035) && Frame > 1)
+		RvSlowSay(FString::Printf(TEXT("%slong frame %d: %.0f ms, game %.0f, of that the world %.0f, render %.0f, gpu %.0f, thrown away %.0f. In it: %d lines, %d pieces of land made, %d shown or taken away, %d tiles. Pipelines under way %d, at %.0f, %.0f, %.0f m"), bHurry ? TEXT("behind the loading picture: ") : TEXT(""), Frame - 1, Real * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), WorldMs, FPlatformTime::ToMilliseconds(GRenderThreadTime),
 			FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), GRvGarbage, Is[0] - Was[0], Is[1] - Was[1], Is[2] - Was[2], Is[3] - Was[3], int32(FShaderPipelineCache::NumPrecompilesRemaining()), ViewPoint.X, ViewPoint.Y, ViewPoint.Z));
 	FMemory::Memcpy(Was, Is, sizeof(Was));
-	ON_SCOPE_EXIT { WorldMs = (FPlatformTime::Seconds() - Mark) * 1000; };
+	ON_SCOPE_EXIT { WorldMs = (FPlatformTime::Seconds() - Clock) * 1000; };
 	if (bSlow) { WatchSlow(); GRvGarbage = 0; WriteSlow(false); Lap(TEXT("these lines"), Cost::Trains); }
 	MoveTrains(Delta); Lap(TEXT("trains"), Cost::Trains);
 	if (IsGone()) return;

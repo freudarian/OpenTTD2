@@ -150,10 +150,11 @@ static void TestLoop()
 	size_t jams = 0;
 	for (uint32_t seed : {11u, 2u, 9u, 5u, 7u}) {
 		World w = NewWorld(seed, 8, 2, 4);
+		std::vector<uint32_t> both;
 		for (int half = 0; half < 8 && !two; half++) {
 			Run(w, World::MONTH * 6);
 			jams += w.Rail()->jams.size();
-			std::vector<uint32_t> both;
+			both.clear();
 			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (both.empty() && l.loop == 1 && l.vehicles.size() == 2) both = l.vehicles;
 			if (both.empty()) continue;
 			two = int(both.size());
@@ -168,7 +169,18 @@ static void TestLoop()
 			least = std::min(earned[0], earned[1]);
 			sum = earned[0] + earned[1];
 		}
-		if (two) { Show(w); break; }
+		if (!two) continue;
+		Show(w);
+		/* When both lose money, the line goes on with one of them. */
+		size_t had = 0, left = 0;
+		for (int k = 0; k < 40 && left >= had; k++) {
+			for (auto &[id, t] : const_cast<Railway *>(w.Rail())->trains) { t.earned = t.earned_before = 100; t.cost_before = 100000000; }
+			Run(w, World::MONTH);
+			had = std::max(had, left);
+			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train && std::find(l.vehicles.begin(), l.vehicles.end(), both[0]) != l.vehicles.end()) left = l.closing ? 0 : l.vehicles.size();
+		}
+		Check(left > 0 && left == had - 1, "a railway that loses money goes on with one train less", double(left));
+		break;
 	}
 	Check(two > 0, "two trains on a line with a passing loop", two);
 	/* They share the passengers, so the second one may find fewer of them. */
@@ -449,7 +461,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x174ba071c1d949de;
+	static constexpr uint64_t EXPECTED = 0xf1634785546f8fc5;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");

@@ -287,11 +287,11 @@ void Mouth(Shape &s, Bore bore)
 		if (b - a < 1e-6) continue;
 		const bool gap = std::abs(a + b) / 2 < w;
 		const double za = gap ? vault(a) : -3, zb = gap ? vault(b) : -3;
-		s.Quad({0, a, za}, {0, b, zb}, {0, b, top}, {0, a, top}, Mortar);
-		s.Quad({-1.2, b, zb}, {-1.2, a, za}, {-1.2, a, top}, {-1.2, b, top}, Mortar);
-		if (gap) s.Quad({-1.2, a, za}, {-1.2, b, zb}, {0, b, zb}, {0, a, za}, Rubble.Times(.85));
+		s.Quad({0, a, za}, {0, b, zb}, {0, b, top}, {0, a, top}, Dyed(Mortar));
+		s.Quad({-1.2, b, zb}, {-1.2, a, za}, {-1.2, a, top}, {-1.2, b, top}, Dyed(Mortar));
+		if (gap) s.Quad({-1.2, a, za}, {-1.2, b, zb}, {0, b, zb}, {0, a, za}, Dyed(Rubble).Times(.85));
 	}
-	for (double k : {-1.0, 1.0}) { const V3 a{0, k * w, -.6}, b{0, k * w, o[1].z}, in{-1.2, 0, 0}; if (k < 0) s.Quad(a + in, b + in, b, a, Rubble.Times(.85)); else s.Quad(a, b, b + in, a + in, Rubble.Times(.85)); }
+	for (double k : {-1.0, 1.0}) { const V3 a{0, k * w, -.6}, b{0, k * w, o[1].z}, in{-1.2, 0, 0}; if (k < 0) s.Quad(a + in, b + in, b, a, Dyed(Rubble).Times(.85)); else s.Quad(a, b, b + in, a + in, Dyed(Rubble).Times(.85)); }
 	/* Rough stones in rows, cut off by the ring. */
 	const double ring = road || twin ? .85 : .7;
 	const auto outer = Vault(bore, ring * .7, 40);
@@ -301,7 +301,7 @@ void Mouth(Shape &s, Bore bore)
 		for (double k : {-1.0, 1.0}) for (double y = hole; y < half - .02;) {
 			double end = y + r.In(.55, 1.15);
 			if (half - end < .35) end = half;
-			s.Box({-.05, std::min(k * y, k * end) + .008, z + .008}, {r.In(.04, .10), std::max(k * y, k * end) - .008, z1 - .008}, Vary(r.Chance(.12) ? Limestone.Times(.9) : Rubble, r, .13), .035);
+			s.Box({-.05, std::min(k * y, k * end) + .008, z + .008}, {r.In(.04, .10), std::max(k * y, k * end) - .008, z1 - .008}, Vary(Dyed(r.Chance(.12) ? Limestone.Times(.9) : Rubble), r, .13), .035);
 			y = end;
 		}
 		z = z1;
@@ -329,7 +329,7 @@ void Mouth(Shape &s, Bore bore)
 		const double a = -half + .8 + (2 * half - 1.6) * i / blocks, b = a + (2 * half - 1.6) / blocks;
 		s.Box({-1.2, a + .006, top - .02}, {.36, b - .006, top + .26}, Vary(Limestone, r, .06), .035);
 		s.Box({-.05, (a + b) / 2 - .16, top - .34}, {.25, (a + b) / 2 + .16, top - .01}, Vary(Limestone, r, .06), .03);
-		s.Box({-1.0, a + .004, top + .25}, {.08, b - .004, top + .92}, Vary(Rubble, r, .10), .03);
+		s.Box({-1.0, a + .004, top + .25}, {.08, b - .004, top + .92}, Vary(Dyed(Rubble), r, .10), .03);
 		s.Box({-1.08, a + .004, top + .91}, {.18, b - .004, top + 1.08}, Vary(Limestone, r, .06), .03);
 	}
 	/* A stone with a wreath above the key. The year or a name can stand on it. */
@@ -344,7 +344,7 @@ void Mouth(Shape &s, Bore bore)
 			const double lean = k * (.32 * x0), lean1 = k * (.32 * x1);
 			for (double z = -3; z < high - .05;) {
 				const double z1 = std::min(z + (z < -.6 ? .8 : .45), high);
-				s.Beam({x0 + .006, lean + k * .3, (z + z1) / 2}, {x1 - .006, lean1 + k * .3, (z + z1) / 2}, {0, 0, 1}, z1 - z - .012, .6 + r.In(0, .06), Vary(r.Chance(.12) ? Limestone.Times(.9) : Rubble, r, .12), .035);
+				s.Beam({x0 + .006, lean + k * .3, (z + z1) / 2}, {x1 - .006, lean1 + k * .3, (z + z1) / 2}, {0, 0, 1}, z1 - z - .012, .6 + r.In(0, .06), Vary(Dyed(r.Chance(.12) ? Limestone.Times(.9) : Rubble), r, .12), .035);
 				z = z1;
 			}
 			s.Beam({x0 + .004, lean + k * .3, high + .08}, {x1 - .004, lean1 + k * .3, high + .08}, {0, 0, 1}, .17, .78, Vary(Limestone, r, .06), .03);

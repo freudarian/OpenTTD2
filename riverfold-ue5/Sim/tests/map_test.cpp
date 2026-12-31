@@ -372,6 +372,18 @@ static void TestEdge()
 		Check(same && within, "a place in the map stays, one beyond it is like one in the map", size);
 		Check(jump < steep * 2.5, "without a cliff", jump);
 		Check(moves > dry * 8 / 10, "and without stripes", double(moves) / std::max(1, dry));
+		/* The ground must not fold, or the woods lie in swirls. And all land ends in a coast. */
+		int folds = 0, dry_far = 0;
+		for (int k = 0; k < 20000; k++) {
+			const double x = (Hash01(k, 1, 9) * 2 - 1) * (half + MapPlan::ONLY_SEA), y = (Hash01(k, 2, 9) * 2 - 1) * (half + MapPlan::ONLY_SEA);
+			const Vec2 q = map->Inland({x, y}), a = map->Inland({x + 4, y}) - q, b = map->Inland({x, y + 4}) - q;
+			const double area = std::abs(a.x * b.y - a.y * b.x) / 16;
+			folds += area < 0.2 || area > 3;
+			const Vec2 far = k % 4 == 0 ? Vec2{half + MapPlan::ONLY_SEA, y} : k % 4 == 1 ? Vec2{-half - MapPlan::ONLY_SEA, y} : k % 4 == 2 ? Vec2{x, half + MapPlan::ONLY_SEA} : Vec2{x, -half - MapPlan::ONLY_SEA};
+			dry_far += map->Outland(far.x, far.y) > -5;
+		}
+		Check(folds < 200, "the ground beyond the edge does not fold", folds);
+		Check(!dry_far, "and far out there is only sea", dry_far);
 	}
 }
 

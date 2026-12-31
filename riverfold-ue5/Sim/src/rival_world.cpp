@@ -240,6 +240,8 @@ int64_t World::BearsLoan(const Rival &r) const
 	const int32_t days = std::min(e.clock.day - me.founded, YEAR + today.day_of_year);
 	if (days < YEAR || e.clock.day - r.lines[0].begun < YEAR / 2) return most / 2;
 	won = std::max<int64_t>(0, won / days * YEAR);
+	/* A line of its own ends at a works that is full, and is paid nothing until somebody takes away what that makes. Then it borrows for a line that does. */
+	for (const RivalLine &l : r.lines) if (l.to.type == Party::Type::Industry && !l.closing) if (auto i = e.industries.find(l.to.id); i != e.industries.end() && i->second.state == WorkState::Full) return most * 9 / 10;
 	/* Half of it for the bank at most, and paid back in ten years. */
 	const int64_t interest = std::max(e.settings[Setting::Interest], 500);
 	return std::min(won * 5000 / interest, most * 9 / 10);
@@ -569,11 +571,11 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			const bool rig = SpecOf(from.kind).siting == Siting::Offshore, boat = shore.contains(id) && boats[size_t(cargo)] >= 0;
 			const double makes = MakesOf(from, k);
 			if (makes < 10) continue;
-			const double left = makes * (from.companies.empty() ? 0.65 : 0.3) * Steady(slots);
-			const bool road = BestRoad(cargo, *this->economy) >= 0;
 			/* A factory stands still when nobody takes its products. Whoever supplies it should do that too. */
 			double worth = 1;
 			for (const RivalLine &l : r.lines) if (l.to == Party{Party::Type::Industry, id} && !l.closing) worth = from.state == WorkState::Full ? 30 : 3; // Its own line there brings in nothing before that.
+			const double left = makes * (worth > 10 || from.companies.empty() ? 0.65 : 0.3) * Steady(slots);
+			const bool road = BestRoad(cargo, *this->economy) >= 0;
 			if (!rig) for (const TownData *t : cities) if (takes(*t, cargo)) {
 				/* A great work waits for this. Its sponsor wants to see it open. */
 				double asked = 1;
@@ -996,17 +998,11 @@ bool World::FieldAt(const Rival &r, const Party &party, uint32_t turn, int32_t s
 		const bool turned = place / ANGLES % 2;
 		const Vec2 u{Cos(a), Sin(a)}, p = t.Centre() + u * (t.Radius() * FAR[place / (ANGLES * 2)] + (turned ? f.length / 2 : off) + 60);
 		if (std::max(std::abs(p.x) - most.x, std::abs(p.y) - most.y) > -f.length / 2 - 60) continue;
-		/* Only where the ground is nearly level and dry. */
-		const Vec2 along = turned ? u : u.Left(), side_way = along.Left();
-		double low = 1e9, high = -1e9;
-		bool dry = true;
-		for (int i = -2; i <= 2 && dry; i++) for (double side : {-off, 0.0, off}) {
-			const Vec2 q = p + along * (f.length / 2 * i / 2.0) + side_way * side;
-			const double z = this->land.Height(q.x, q.y);
-			low = std::min(low, z); high = std::max(high, z);
-			dry &= this->land.Water(q.x, q.y, z) == Terrain::NO_WATER;
-		}
-		if (!dry || high - low > 30) continue;
+		/* Only where the ground is nearly level and dry, and where it is not too loud. */
+		const Vec2 along = turned ? u : u.Left();
+		Airport field;
+		field.size = uint8_t(size);
+		if (!MayLie(this->Here(), *this->stations->Plan(), {p, along, field})) continue;
 		double homes = 0;
 		const double reach = f.reach * 0.9;
 		for (const BuildingPtr &b : this->towns->buildings.Near(p - Vec2{reach, reach}, p + Vec2{reach, reach})) if (b->Distance(p) < reach) homes += b->Homes();
@@ -1544,7 +1540,15 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	}
 	/* On a road two that stand behind it are too many already, however large the fleet is: they are in the way of everybody else. */
 	if (first && l.vehicles.size() > 1 && ((idle * 2 >= int(l.vehicles.size()) && int64_t(this->tick) - unit(first)->caller.since > most_idle) || (behind >= 2 && l.cargo != Cargo::People))) { this->Tell(r, l.kind, SendToDepot{first, true}); return; }
-	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0 && !brings) { close(); return; }
+	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0 && (!brings || (rail && paid_in > 0))) { // Of a few trains one always brings something.
+		if (!rail) { close(); return; }
+		/* The track is most of the price of a railway. So first it tries with one train less, and gives that two years. */
+		if (day - l.bought < 2 * YEAR) return;
+		if (l.vehicles.size() == 1) { close(); return; }
+		this->Tell(r, l.kind, SendToDepot{l.vehicles.back(), true});
+		l.bought = day;
+		return;
+	}
 	won = AtFirst(*this->economy, won);
 	/* More vehicles, while each of them is busy. */
 	const size_t most = rail ? 1 + std::size(LOOPS_AT) : ship || air ? 6 : l.kind == RivalLine::Kind::Truck ? 14 : l.kind == RivalLine::Kind::Tram ? 5 : 8;

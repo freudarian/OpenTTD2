@@ -245,7 +245,7 @@ Thought Think(const World &w, const Hand &h)
 	for (Vec2 p : {h.at, h.down ? h.from : h.at}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
 	if (h.line.on) for (Vec2 p : {h.line.from, h.line.way, h.line.pin, h.line.turn}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
 	put(uint64_t(h.line.on) | uint64_t(h.line.pulls) << 1 | uint64_t(h.line.leaves) << 2 | uint64_t(h.line.pinned) << 3 | uint64_t(h.line.arrives) << 4); put(uint64_t(std::llround(h.line.from_up * 100) + 100000));
-	put(h.down); put(h.other); put(h.held); put(h.ends.size());
+	put(h.down); put(h.other); put(h.rests >= SEARCH_AFTER); put(h.held); put(h.ends.size());
 	put(uint64_t(reinterpret_cast<uintptr_t>(w.Net().get()))); put(w.tick / 40);
 	t.key = key ? key : 1;
 	return t;
@@ -290,6 +290,7 @@ Reply Use(const World &w, const Hand &hand, const Mouse &m)
 	Hand &h = r.hand;
 	const Kit *k = KitOf(h.ask.window);
 	const bool pressed = m.down && !hand.down && m.over, released = !m.down && hand.down;
+	h.rests = m.over && !pressed && (m.at - hand.at).Length() < 1 ? hand.rests + m.seconds : 0;
 	h.at = m.at; h.over = m.over; h.far = m.far; h.other = m.other;
 	if (!k || !k->work || !w.Money()) { h.down = m.down; return r; }
 	if (k->window == Window::Draw && h.ask.kind != 1) return UseLine(w, hand, m);

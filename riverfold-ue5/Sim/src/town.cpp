@@ -252,7 +252,6 @@ std::string Towns::WhyOf(const Building &b, int32_t day) const
 		default: out += "It stood here when the game began."; break;
 	}
 	if (b.kept) out += " It is protected, so the town leaves it alone.";
-	else if (!s.once && b.floors < 4 && b.zone <= Zone::Centre) out += " When it is old, the town may build something larger here.";
 	return out;
 }
 

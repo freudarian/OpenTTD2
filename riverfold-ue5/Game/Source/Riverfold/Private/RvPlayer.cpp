@@ -4,6 +4,7 @@
 #include "RvWorld.h"
 #include "rvui/field.h"
 #include "rvui/start.h"
+#include "rvui/ten_lines.h"
 #include "rvui/vehicles.h"
 #include "rvui/pace.h"
 #include "rvart/icon.h"
@@ -187,7 +188,7 @@ void ARvPlayer::Play(float Delta)
 
 	FVector Start, Sight;
 	double X = 0, Y = 0;
-	const bool bMouse = PC->GetMousePosition(X, Y);
+	const bool bMouse = !HeldAt && PC->GetMousePosition(X, Y);
 	const FVector2D Now(X, Y), Screen(FVector2D(GEngine->GameViewport->Viewport->GetSizeXY()));
 	bOverBar = false;
 	if (!bHidden && UiOver < 0) for (int32 i = 1; i < RvTools; i++) // Not through a window that lies over them.
@@ -215,6 +216,12 @@ void ARvPlayer::Play(float Delta)
 		break;
 	}
 	bHasPoint = !bOverBar && bMouse && PC->DeprojectScreenPositionToWorld(X, Y, Start, Sight) && World->Pick(Start / 100, Sight, Point);
+	if (HeldAt)
+	{
+		bHasPoint = true;
+		Point = FVector(*HeldAt, World->Surface(HeldAt->X, HeldAt->Y));
+		PC->ProjectWorldLocationToScreen(Point * 100, Mouse);
+	}
 	HoldLoad(PC, Now, bOnMap || !bMouse, Delta);
 	if (bUiAsked && !OnMap() && !bOverBar && bMouse && Hit(EKeys::LeftMouseButton) && !rvui::Field::Types(UiAsked.input)) GiveUi(-1); // A click on the land: never mind the choice that was open.
 	/* A short click on the right button ends the line, and then puts the tool away. */
@@ -458,9 +465,9 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 		if (!bHasPoint || !bDown || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
 		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
-		/* A guest sends the work of the brush ten times in a second, not in each frame. */
+		/* A guest sends the work of the brush ten times in a second, and here it is done thirty times: not in each frame. */
 		BrushOwed += Delta;
-		if (World->Evening->Now.bGuest && BrushOwed < 0.1) return;
+		if (World->Evening->Now.bGuest ? BrushOwed < 0.1 : !World->MayBrush(BrushOwed)) return;
 		const double Worked = BrushOwed;
 		BrushOwed = 0;
 		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
@@ -1073,6 +1080,48 @@ static constexpr int32 PARTS = 10;
 
 struct FShot { double X, Y, Distance, Yaw, Pitch; const TCHAR* Name; };
 
+/** Whether no building stands around the camera or between it and what it looks at. The last metres may be a building: it can be what we look at. */
+static bool FreeSight(const FRvMoment& Now, const FShot& S)
+{
+	const double A = FMath::DegreesToRadians(S.Yaw), Far = S.Distance * FMath::Cos(FMath::DegreesToRadians(S.Pitch));
+	for (double D = FMath::Min(12.0, Far / 3); D < Far + 8; D += 4) if (Now.Homes && Now.Homes->At({S.X - FMath::Cos(A) * D, S.Y - FMath::Sin(A) * D}, 3)) return false;
+	return true;
+}
+/** Towns grow differently with every change of the rules, so a fixed view may end in a house: this one turns until it is free. */
+static FShot TurnFree(const FRvMoment& Now, const FShot& S)
+{
+	for (int32 i = 0; i < 24; i++)
+	{
+		FShot Q = S;
+		Q.Yaw += (i % 2 ? 15 : -15) * ((i + 1) / 2);
+		if (FreeSight(Now, Q)) return Q;
+	}
+	return S;
+}
+/** The same view, but along the middle of a street close to its place, with houses on both sides. */
+static FShot InStreet(const FRvMoment& Now, const FShot& S)
+{
+	FShot Best = S;
+	double Least = 1e9;
+	const Vec2 T{S.X, S.Y};
+	if (Now.Net) for (const uint32 Id : Now.Net->Near(T.x - 400, T.y - 400, T.x + 400, T.y + 400))
+	{
+		const Edge* E = Now.Net->GetEdge(Id);
+		if (!E || E->kind != Kind::Road) continue;
+		for (double At = 10; At < E->Length() - 10; At += 15) for (const double Way : {0.0, 180.0})
+		{
+			const Vec2 P = E->path.At(At), D = E->path.Direction(At);
+			FShot Q = S;
+			Q.X = P.x; Q.Y = P.y; Q.Yaw = FMath::RadiansToDegrees(FMath::Atan2(D.y, D.x)) + Way;
+			int32 Houses = 0;
+			for (const double Along : {-20.0, 0.0, 20.0, 40.0}) for (const double Side : {-16.0, 16.0}) Houses += Now.Homes && Now.Homes->At(P + D * (Way > 0 ? -Along : Along) + D.Left() * Side, 5) ? 1 : 0;
+			const double Bad = (P - T).Length() - Houses * 60;
+			if (Bad < Least && FreeSight(Now, Q)) { Least = Bad; Best = Q; }
+		}
+	}
+	return Least < 1e9 ? Best : TurnFree(Now, S);
+}
+
 /**
  * On a computer where this version never ran, or after a new driver, the card makes hundreds of programs (pipeline states). Things whose programs are not ready
  * are not drawn, so a view that goes by too early shows nothing, and what the engine did not foresee is then made while somebody plays: one long frame.
@@ -1096,7 +1145,7 @@ void ARvPlayer::ChooseQuality(float Delta)
 {
 	static rvui::Chooser Looks;
 	const double Card = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
-	if (!Looks.Frame(GRvTaste.display, Delta, Card > 0 ? Card : Delta * 1000, World->IsComplete())) return;
+	if (!Looks.Frame(GRvTaste.display, Delta, Card, World->IsComplete())) return;
 	RvShowScreen();
 	for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); // Or the next click in the settings would bring back what was there before.
 	const auto Quality = rvui::QualityOf(GRvTaste.display);
@@ -1257,6 +1306,14 @@ void ARvPlayer::RunTest(float Delta)
 			OfMap = {{0, 0, 24000, -90, -55, TEXT("1-map")}, {T.x, T.y, 4200, -70, -28, TEXT("2-valley")}, {T.x, T.y, 700, -55, -36, TEXT("3-town")}, {T.x, T.y, 60, 20, -14, TEXT("4-street")}, {Farm.x, Farm.y, 330, 60, -28, TEXT("5-farm")},
 				{Farm.x, Farm.y, 70, 30, -16, TEXT("6-barns")}, {Mill.x, Mill.y, 130, -40, -20, TEXT("7-mill")}, {Mine.x, Mine.y, 190, 40, -20, TEXT("8-mine")}, {Power.x, Power.y, 260, -30, -16, TEXT("9-power")}, {R.x, R.y, 180, 30, -14, TEXT("10-river")},
 				{Sea.x, Sea.y, 900, 160, -16, TEXT("11-coast")}, {City.x, City.y, 1100, -60, -32, TEXT("12-city")}, {City.x, City.y, 90, 100, -16, TEXT("13-city-street")}, {T.x + 2600, T.y - 1500, 260, 10, -12, TEXT("14-wild")}, {City.x, City.y, 9000, -100, -30, TEXT("15-far")}, {Beach.x, Beach.y, 60, Along + 25, -14, TEXT("16-beach")}, {Beach.x, Beach.y, 22, Along - 20, -10, TEXT("17-beach-low")}};
+			static FShot FreeShot{};
+			if (TestWait == 0)
+			{
+				/* Looked for once for each picture, because a town may still grow while it waits. */
+				const FShot& Is = OfMap[Shot];
+				FreeShot = Shot == 3 || Shot == 12 ? InStreet(Now, Is) : (Shot >= 4 && Shot <= 9) || Shot >= 15 ? TurnFree(Now, Is) : Is;
+			}
+			OfMap[Shot] = FreeShot;
 		}
 		const TArray<FShot>& Shots = OfMap.Num() ? OfMap : OfRegion;
 		const FShot& S = Shots[Shot];
@@ -1303,10 +1360,12 @@ void ARvPlayer::RunTest(float Delta)
 		return;
 	}
 
+	/* -RvDraws (dev.sh draws): no flight, only ten roads and tracks beside the houses of the town and through its woods. For each a second to get there, a second in which the line grows with the mouse, and a second after the click. */
+	static const bool bDraws = FParse::Param(FCommandLine::Get(), TEXT("RvDraws"));
 	if (TestTime < 0)
 	{
 		/* Start when everything at the first place is there. */
-		Set(0, 0, 21000, -90, -50);
+		if (bDraws) Set(T.x, T.y, 900, -70, -38); else Set(0, 0, 21000, -90, -50);
 		PlaceCamera(0);
 		TestWait += Delta;
 		if (TestWait > 4 && (World->IsComplete() || TestWait > 25))
@@ -1318,17 +1377,25 @@ void ARvPlayer::RunTest(float Delta)
 		return;
 	}
 	if (TryCosts(Delta)) return;
+	static std::vector<rvui::TenLine> Lines;
+	static int32 Drawn = 0;
+	if (bDraws && Frames.IsEmpty() && World->Now().Around) Lines = rvui::TenLines(Land, *World->Now().Net, *World->Now().Around, T);
+	auto Long = [&](int32 Part) { return !bDraws ? PartSeconds[Part] : Part == 8 ? 3.0 * Lines.size() : 0; };
 	const uint64 Cycles = FPlatformTime::Cycles64();
 	const float Ms = FPlatformTime::ToMilliseconds64(Cycles - LastCycles);
 	LastCycles = Cycles;
 
 	double At = TestTime;
 	int32 Part = 0;
-	while (Part < PARTS && At >= PartSeconds[Part]) At -= PartSeconds[Part++];
+	while (Part < PARTS && At >= Long(Part)) At -= Long(Part++);
 	Frames.Add({float(TestTime), Ms, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), float(World->BrushMs), float(World->StreamMs), FMath::Min(Part, PARTS - 1)});
 	World->BrushMs = 0;
+	static TArray<double> Spent;
+	if (GRvTestSpent) for (int32 i = 0; i < Spent.Num(); i++) Frames.Last().Of[i] = float(Spent[i]);
+	Spent.Init(0, int32(rvui::Cost::COUNT));
+	GRvTestSpent = &Spent;
 	if (Part >= PARTS) { FinishTest(); return; }
-	const double U = At / PartSeconds[Part], Soft = U * U * (3 - 2 * U);
+	const double U = At / Long(Part), Soft = U * U * (3 - 2 * U);
 	switch (Part)
 	{
 		case 0: Set(0, 0, 21000, -90 + 40 * U, -50); break;
@@ -1342,11 +1409,31 @@ void ARvPlayer::RunTest(float Delta)
 		{
 			const double X = Shaping.X + 260 * FMath::Sin(U * 9), Y = Shaping.Y + 160 * FMath::Cos(U * 7);
 			Set(Shaping.X, Shaping.Y, 520, 20 + 15 * U, -33);
-			World->Do(MakeSculpt(U < 0.4 ? Brush::Raise : U < 0.65 ? Brush::Lower : U < 0.85 ? Brush::Flatten : Brush::Smooth, FVector2D(X, Y), U < 0.5 ? 60 : 110, Delta, 24, 1 + int32(U * 6)));
+			if (!World->MayBrush(BrushOwed += Delta)) break;
+			World->Do(MakeSculpt(U < 0.4 ? Brush::Raise : U < 0.65 ? Brush::Lower : U < 0.85 ? Brush::Flatten : Brush::Smooth, FVector2D(X, Y), U < 0.5 ? 60 : 110, BrushOwed, 24, 1 + int32(U * 6)));
+			BrushOwed = 0;
 			break;
 		}
 		case 8:
 		{
+			if (bDraws)
+			{
+				const rvui::TenLine& Is = Lines[int32(At / 3)];
+				const FVector2D A(Is.draft.ax / 1000.0, Is.draft.ay / 1000.0), B(Is.draft.bx / 1000.0, Is.draft.by / 1000.0);
+				const double Since = FMath::Fmod(At, 3.0);
+				bFollow = false; WantedFocus = FVector((A + B) / 2, 0); WantedDistance = 260; WantedPitch = -38; WantedYaw = -70;
+				if (Drawn > int32(At / 3)) break;
+				if (Since < 1) { if (Tool) ChooseTool(RvLook); break; }
+				if (!Tool) { ChooseTool(Is.draft.kind == Kind::Road ? RvDrawRoad : RvDrawTrack); From = A; bChain = true; }
+				Draft = MakeDraft(A + (B - A) * FMath::Min(1.0, 0.3 + (Since - 1) * 0.8));
+				World->WantPlan(&Draft);
+				if (Since < 2) break;
+				const bool bBuilt = BuildDraft();
+				TestBuilt += bBuilt; Drawn++;
+				RvSlowSay(FString::Printf(TEXT("line %d of the test, a %s with %d trees in its way and %d houses beside it: %s"), Drawn, Is.draft.kind == Kind::Road ? TEXT("road") : TEXT("track"), Is.trees, Is.houses, bBuilt ? TEXT("built") : *Message));
+				ChooseTool(RvLook);
+				break;
+			}
 			/* A line grows and winds, first as a road and then as a track. The preview follows the mouse, and each second a part is built. */
 			const int32 Turn = int32(At), Row = Turn / 6;
 			const double Part1 = At - Turn, X0 = Building.X, Y0 = Building.Y + Row * 130, Long = Row ? 170 : 90;
@@ -1392,6 +1479,23 @@ void ARvPlayer::FinishTest()
 		const int32 N = Ms.Num();
 		Text += FString::Printf(TEXT("%s | %.0f | %.1f | %.1f | %.1f | %.1f | %d | %d | %.1f | %.1f | %.1f\n"), p < 0 ? TEXT("all") : PartNames[p], N * 1000 / Sum, Sum / N, Ms[N * 95 / 100], Ms[N * 99 / 100], Ms.Last(), Slow, Freeze, Gpu / N, Game / N, Render / N);
 	}
+	/* Which part of the game takes the time: in the average frame, and in the worst one. */
+	Text += TEXT("what the game does | average ms / longest ms\n");
+	for (int32 p = -1; p < PARTS; p++)
+	{
+		FString Row;
+		for (int32 c = int32(rvui::Cost::Trains); c <= int32(rvui::Cost::Windows); c++)
+		{
+			double Sum = 0, Most = 0;
+			int32 N = 0;
+			for (const FRvFrame& F : Frames) if (p < 0 || F.Part == p) { Sum += F.Of[c]; Most = FMath::Max(Most, double(F.Of[c])); N++; }
+			if (N && (Sum / N > 0.05 || Most > 2)) Row += FString::Printf(TEXT(" | %s %.1f / %.0f"), UTF8_TO_TCHAR(rvui::NameOf(rvui::Cost(c))), Sum / N, Most);
+		}
+		if (Row.Len()) Text += (p < 0 ? TEXT("all") : PartNames[p]) + Row + TEXT("\n");
+	}
+	GRvTestSpent = nullptr;
+	/* What lies in the memory of the graphics card, the largest first: in the log. */
+	if (GEngine) GEngine->Exec(GetWorld(), TEXT("rhi.DumpResourceMemory 60"));
 	const FString Base = FPaths::ProjectSavedDir() / TEXT("Tests") / TestName;
 	FFileHelper::SaveStringToFile(Csv, *(Base + TEXT(".csv")));
 	FFileHelper::SaveStringToFile(Text, *(Base + TEXT(".txt")));

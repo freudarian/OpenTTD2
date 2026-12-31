@@ -220,3 +220,42 @@ For after version 37. Not built in Unreal. Switch: `-RvNoPortWorlds` (all as in 
 - City and large airports are modern everywhere. Cranes, lighthouses, clock towers, hangars, control towers and shipyards are the same everywhere too.
 - To check: the lamps at doors at night; whether a harbour in a rainforest gets thatch (the ground 15 m inland decides).
 - Picture: riverfold-art/unreal-ports/before-after.png.
+
+## Bridges, tunnels and platforms of each world
+
+For after version 37. Not built in Unreal. Switch: `-RvNoStoneWorlds` (bridges and tunnel mouths all as in the mild world). No new pieces and no extra triangles, but the pieces of stone are now painted by the instance: make all assets again.
+
+- `DressStone()` (`Art/src/line.cpp`) gives walls, arches, piers and mouths their colour: grey granite in the north, sandstone in the desert, mossy stone in the rainforest, coloured blocks in the toy world. Rings, copings and posts stay cream. The mild world stays as it was.
+- `PlatformBody()` has its own bricks and slabs in each world, with the other varied looks of stations (`-RvNoVaried`).
+- Looked at and left as they are: station buildings, airports and harbours (they have their own look already), guideways and bridges of steel, concrete and timber.
+- Old assets with the new code show no difference: the stone only takes the colour after the assets are made again.
+- To check: whether a bridge that ends in the rainforest and begins in the desert may take the stone of its beginning; whether the toy world is too busy with long walls.
+- See a sample: `CLIME=3 rvart_export out.bin -20` (1 north, 2 desert or with WET=1 rainforest, 3 toy world; -8 bridges).
+- Picture: riverfold-art/unreal-weakest/before-after.png.
+
+## Version 37 beside the chosen pictures
+
+For version 39. Not built in Unreal. Eleven real pictures of 37 (project files, `real-37-*`) were held beside those of 33 and the chosen look. Shade, snow, the winter river and farm yards are right now. What still differed most:
+
+| Difference | Repair | Switch for the old way |
+| --- | --- | --- |
+| Sunlit roofs and paving were washed out: the clay of a harbour roof was (237, 186, 141), in the chosen picture (213, 135, 104) | `DayBias` 0.5 to 0.25 and `ColorSaturation` 1.08 to 1.18, by day only; the light of snow is made up for, so snow stays as bright (`RvWorld.cpp`) | `-RvNoDeeperDay` |
+| Grass too olive: (140, 162, 84) against (155, 185, 111) | fresher green in `RvMeadow`, so land, blades and ditches change together (assets) | none |
+| Fields close by were blurry waves | rows of plants with ragged leaves and dark ground, in `M_Land` within 220 m and in `M_Field` (assets) | none |
+| Water in ditches looked like white planks from further away, and their banks like strips of plastic | rougher water from 40 m on, a softer edge, flatter light on the banks | `-RvNoDitches` leaves all ditches out |
+
+What to look for: snow at noon as bright as in 37; shade not too dark again (make `03-station` and `08-airport` once with `-RvNoDeeperDay`); the time of `M_Land` beside a farm: two more noises within 220 m on fields only. The colours were calculated from the pictures, not seen in the game.
+
+**Views that look for their own place.** Towns grow differently with every change of the rules, so `4-street` and `13-city-street` of `-RvShots` now look for the middle of a street with houses on both sides and a free sight (`InStreet` in `RvPlayer.cpp`), and `5` to `10`, `16` and `17` turn aside when a building stands in the way (`TurnFree`). They can stand elsewhere after a change of the rules, so compare them by eye and not point by point.
+
+## Version 38 beside version 37 (small repairs for version 39)
+
+Eleven real pictures of 38 (project files, `real-38-*`) and the same two places at all four levels (`levels-38-*`). What 39 did not repair yet:
+
+| Seen in 38 | Repair | What to check |
+| --- | --- | --- |
+| The rails stopped before the door of a train depot, and inside grew grass | `PaveDepot` lays the track up to the back wall, `BuildDepot` puts a floor beside it, and stones stand under the front (`AddDepot` in `RvHomes.cpp`) | a depot with open doors, from 40 m. No new assets |
+| Fences of gardens leaned like a fan where the land falls steeply, for example at a river | from 11 degrees on, boards, pickets and walls go down in steps; hedges still follow the land (`FenceLine`) | a garden at a river bank. No new assets |
+| The irons of platform roofs of cloth came through the cloth (seen in Blender) | the cloth hangs less | needs assets: the cloth roofs of platforms, desert and toy world |
+
+There are no switches: these are faults, not looks.

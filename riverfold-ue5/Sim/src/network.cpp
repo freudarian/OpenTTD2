@@ -1347,7 +1347,7 @@ struct Planner {
 		for (const Cross &c : this->crosses) {
 			if (!c.level) continue;
 			const Edge &e = *this->net.GetEdge(c.edge);
-			if (this->Foreign(e) && e.kind == Kind::Track) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "This track belongs to another company. Cross it with a bridge."); }
+			if (this->Foreign(e) && e.kind == Kind::Track) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "This track belongs to another company. To cross it with a bridge, begin about %.0f m before it, and end as far behind it.", std::ceil((RulesOf(Kind::Track).room + tune::DECK_THICK) / this->rules.grade / 10) * 10); }
 			if (e.kind != p.draft.kind && this->around && !this->around->level_crossings) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel."); }
 			if (e.kind != p.draft.kind && (this->Road() ? p.draft.road : e.road) == RoadKind::Highway) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "A highway and a track cannot cross at the same height. Use a bridge or a tunnel."); }
 			double angle = Acos(std::abs(p.path.Direction(c.s).Dot(e.path.Direction(c.other)))) * 180 / PI, needed = e.kind != p.draft.kind ? 35 : this->Road() ? 25 : this->Canal() ? 30 : 12;
@@ -1656,10 +1656,8 @@ struct Planner {
 				p.touched.push_back(node);
 				if (!UpdateCuts(net, node)) { this->Fail(net.GetNode(node)->p, "There is not enough room for this crossing. Leave more space to the next one."); return; }
 				if (!SoundCrossing(net, node)) this->Fail(net.GetNode(node)->p, "These roads are too close beside each other for a crossing. Choose a wider angle.");
-				/* Where the width changes the road needs more room than for a crossing of streets, so look again. */
-				const std::vector<uint32_t> &arms = net.GetNode(node)->edges;
-				if (std::all_of(arms.begin(), arms.end(), [&](uint32_t id) { return net.GetEdge(id)->road == RoadKind::Street; })) continue;
-				for (uint32_t id : arms) if (const Edge &e = *net.GetEdge(id); (e.a == node && e.cut_a > 0 && !rv::OnGround(e, 0, e.cut_a)) || (e.b == node && e.cut_b > 0 && !rv::OnGround(e, e.Length() - e.cut_b, e.Length()))) this->Fail(net.GetNode(node)->p, "A bridge or a tunnel is too close to this crossing, or to the place where the road changes its width.");
+				/* The picture draws a bridge only as far as the crossing, so a crossing with a part of one would hang in the air. */
+				for (uint32_t id : net.GetNode(node)->edges) if (const Edge &e = *net.GetEdge(id); (e.a == node && e.cut_a > 0 && !rv::OnGround(e, 0, e.cut_a)) || (e.b == node && e.cut_b > 0 && !rv::OnGround(e, e.Length() - e.cut_b, e.Length()))) this->Fail(net.GetNode(node)->p, "A bridge or a tunnel is too close to this crossing, or to the place where the road changes its width.");
 			}
 		} else {
 			for (const Cross &c : this->crosses) {

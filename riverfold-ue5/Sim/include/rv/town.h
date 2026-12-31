@@ -265,6 +265,7 @@ public:
 	int32_t SpeedOf(const TownData &town, const MapPlan &map, int32_t day, std::string *why = nullptr) const; ///< Buildings in 100 years.
 	std::string StateOf(const TownData &town, const MapPlan &map, int32_t day) const; ///< For its window.
 	std::string WhyOf(const Building &building, int32_t day) const;
+	std::string MoreOf(const Building &building, int32_t day, int32_t year) const; ///< What must happen before something larger stands here. Empty: nothing ever does.
 	uint64_t Digest() const;
 	void Save(Saver &s) const;
 	bool Load(Loader &l);

@@ -612,8 +612,6 @@ en Helicopter field with a hangar
 # to
 en Something is {1} m too high here for aircraft that come down or go up.
 # to
-en A hill is {1} m too high here for aircraft that come down or go up.
-# to
 en Aircraft come down and go up here, so nothing this high may stand here.
 # to
 en Choose how large the airport will be.
@@ -645,6 +643,8 @@ en The ground lies {1} m too low here for a level airport.
 en The ground lies {1} m too high here for a level airport.
 # to
 en This airport is not possible.
+# to
+en A hill is {1} m too high here for aircraft that come down or go up.
 # to
 en {1} has {2} airports already, and wants no more.
 # to
@@ -866,7 +866,7 @@ en In hundredths of a per cent for each year.
 # to
 en Building costs
 # to
-en Everything that you build or buy. 100: quick, 165: normal, 300: slow.
+en Everything that you build or buy. 100: normal, 165: slow, 300: very slow.
 # to
 en Running costs
 # to
@@ -1126,6 +1126,8 @@ en Nobody carries its cargo away
 # to
 en Business is good, so it builds
 # to
+en {1} has no room for more {2}, because its store for {3} is full. It works again when somebody carries that away{4}
+# to
 en {1} makes very little now. Without good transport it will close.
 # to
 en {1} has had no supplies for years, and may close.
@@ -1316,7 +1318,7 @@ en You can give at most {1}, because the rest is borrowed.
 # to
 en You have no money of your own to give.
 # to
-en gives you {1}.
+en {1} gives you {2}.
 # to
 en asks whether its vehicles may stop at your stations.
 # to
@@ -1360,7 +1362,9 @@ en Borrow more
 # to
 en Stop
 # to
-en {1} the {2} vehicles that lose money
+en vehicle that loses money
+# to
+en {1} vehicles that lose money
 # to
 en Sell
 # to
@@ -1376,7 +1380,11 @@ en Last warning: in three months {1} will be for sale. {2}.
 # to
 en {1} is for sale. If nobody buys it within three months, it closes.
 # to
-en {1} ends with a {2}.
+en The largest cost:
+# to
+en {1} Pay back a part of your loan with money that you do not need now: that saves interest.
+# to
+en {1} ends with a {2}.{3}
 # to
 
 # Sim fleet
@@ -3306,7 +3314,7 @@ en The part that opens is too close to a dock or a shipyard. Ships need room to 
 # to
 en A crossing is too close to the part that opens.
 # to
-en This track belongs to another company. Cross it with a bridge.
+en This track belongs to another company. To cross it with a bridge, begin about {1} m before it, and end as far behind it.
 # to
 en In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel.
 # to
@@ -5420,7 +5428,19 @@ en {1}It stood here when the game began.
 # to
 en {1} It is protected, so the town leaves it alone.
 # to
-en {1} When it is old, the town may build something larger here.
+
+# Sim town_plots
+en something larger here, for example:
+# to
+en In about {1} years this building is old enough, and then the town can put {2}
+# to
+en It is old enough. {1} can put {2} That happens sooner when the town grows fast: with stops that are visited often, and with what the town needs.
+# to
+en The plan for this district allows nothing larger.
+# to
+en Nothing larger is built so far from the middle. When {1} grows, its centre becomes wider and can reach this place.
+# to
+en Nothing larger is built in a town of this size, in these years.
 # to
 
 # Sim town_world
@@ -7354,6 +7374,14 @@ en Ships below it
 # to
 en up to {1} high
 # to
+en Connects
+# to
+en {1} with {2} more
+# to
+en other town
+# to
+en other towns
+# to
 en This drawing no longer fits here: {1}
 # to
 en A tunnel
@@ -7590,6 +7618,12 @@ en Click on a street where many people live. The words beside the mouse say how 
 # to
 en Bring people from one place to another, and earn money with it. A bus line is the easiest beginning: click on Roads.
 # to
+en Well done, this line earns money. Now a railway: a train can bring {1} from the {2} to the {3}. Click on Railway.
+# to
+en And now where it ends: beside the {1}.
+# to
+en Click where the track begins: beside the {1}.
+# to
 en The line needs a second stop. Click on Truck stop.
 # to
 en Now a second stop, at an industry that needs what the first one brings.
@@ -7656,7 +7690,9 @@ en Click on the hangar of your airport. There you buy aircraft.
 # to
 en Click on your depot. There you buy vehicles.
 # to
-en Well done, this line earns money. Longer ways pay more, and more vehicles carry more.
+en Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass. Carry away what the works at the end make too: when their store is full, they take no more.
+# to
+en Well done, this line earns money. Stops cost money every month, so buy some more vehicles for the same line. Longer ways pay more.
 # to
 en Your shipyard is ready. Click on it: there you buy ships.
 # to
@@ -7893,6 +7929,8 @@ en They are chosen already.
 
 # Ui garage
 en Helicopter
+# to
+en {1} has no room for more {2}. {3}
 # to
 
 # Ui groups
@@ -9134,8 +9172,6 @@ en Hide the windows
 # to
 en Only the land. Again: they come back
 # to
-en Ctrl+H
-# to
 en Take a picture
 # to
 en Opens the window for pictures
@@ -9397,8 +9433,6 @@ en Ctrl+P
 en Mute
 # to
 en No music for a moment
-# to
-en Ctrl+M
 # to
 en Backspace
 # to
@@ -11286,6 +11320,14 @@ en Without a runway
 # to
 en Kind of airport
 # to
+en {1} to the {2}
+# to
+en Nearest place
+# to
+en none within {1}
+# to
+en Price there
+# to
 en Higher, as long as you hold the button
 # to
 en Deeper, as long as you hold the button
@@ -11702,6 +11744,8 @@ en This address may come in again
 # to
 
 # Ui plots
+en What comes after it
+# to
 en Built in
 # to
 en Room for people
@@ -13072,11 +13116,17 @@ en People who live close to it
 # to
 en Serves only
 # to
+en nothing: nobody lives or works close enough
+# to
 en nothing yet
+# to
+en No room now
 # to
 en {1} full, pays {2}
 # to
 en {1} in the shops of the town. All companies fill them together
+# to
+en Shops: {1}
 # to
 en After an accident
 # to
@@ -14853,8 +14903,6 @@ en {1} of your files cannot be played
 en Your own songs come from the folder MP3
 # to
 en Looking in the folder MP3...
-# to
-en Copy MP3 files into the folder MP3 beside the game
 # to
 
 # Game RvWorld

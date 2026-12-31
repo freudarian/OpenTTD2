@@ -87,6 +87,57 @@ static void TestField()
 	World w = NewWorld(5, 8);
 	std::string why;
 	Random r{3};
+	/* A hill before the runway that is a little too high: then the airport lies higher than its ground on average. */
+	int fits = 0, raised = 0, low_ones = 0;
+	for (int k = 0; k < 600; k++) {
+		FieldWish wish;
+		wish.p = {double(r.Below(7000)) - 3500, double(r.Below(7000)) - 3500}; wish.dir = {Cos(k), Sin(k)}; wish.field.size = 1;
+		const FieldGround g = GroundFor(w.Here(), nullptr, wish);
+		if (!g.problem.empty()) continue;
+		fits++;
+		const FieldPtr field = PlanOf(g.slab);
+		double sum = 0, over = -1e9;
+		int n = 0;
+		for (size_t i = 0; i < g.slab.line.size(); i += 5) for (double y = -0.45; y <= 0.45; y += 0.1) { const Vec2 q = g.slab.line[i] + field->aside * (g.slab.width * y); sum += w.land.Height(q.x, q.y); n++; }
+		for (double d = 200; d <= tune::FREE_FAR; d += 25) for (double x : {-d, g.slab.field.length + d}) { const Vec2 q = field->At(x, 0); over = std::max(over, w.land.Height(q.x, q.y) - tune::FREE_LOW - d * tune::FREE_RISE); }
+		raised += g.slab.z > sum / n + 1;
+		low_ones += over > g.slab.z + 0.5;
+	}
+	Check(raised > 0 && low_ones == 0, "an airport lies higher when a hill stands before its runway", raised);
+	Check(fits > 0, "places for a small airport of 600", fits);
+	/* A corner of the beach is filled up. */
+	bool beach = false, dry = true;
+	for (int k = 0; k < 6000 && !beach; k++) {
+		const Vec2 p{double(r.Below(7000)) - 3500, double(r.Below(7000)) - 3500};
+		FieldWish wish;
+		wish.p = p; wish.dir = {Cos(k), Sin(k)}; wish.field.size = 1;
+		const FieldGround g = GroundFor(w.Here(), nullptr, wish);
+		if (!g.problem.empty()) continue;
+		const FieldPtr field = PlanOf(g.slab);
+		std::vector<Vec2> ground;
+		for (size_t i = 5; i + 5 < g.slab.line.size(); i += 5) for (double y = -0.45; y <= 0.45; y += 0.1) ground.push_back(g.slab.line[i] + field->aside * (g.slab.width * y));
+		if (std::none_of(ground.begin(), ground.end(), [&](Vec2 q) { return w.land.Height(q.x, q.y) < 0.3; }) || !w.Do(Airfield(1, p, wish.dir), Threads).ok) continue;
+		beach = true;
+		for (Vec2 q : ground) { const double z = w.land.Height(q.x, q.y); dry &= z > 0.5 && w.land.Water(q.x, q.y, z) == Terrain::NO_WATER; }
+		Check(dry && Healthy(w, why), "an airport fills up a corner of the beach, and lies dry " + why);
+		w.Do({1, Undo{}}, Threads);
+	}
+	Check(beach, "such a place is found");
+	/* A large airport near each town: the villages around bear it, and the search finds the place. */
+	World later = NewWorld(5, 8, 1965);
+	const Vec2 most = later.land.Reach();
+	int towns = 0, found = 0, built = 0;
+	for (auto &[id, t] : later.Cities()->list) {
+		StationDraft d = std::get<BuildStation>(Airfield(3, t.Centre() + Vec2{t.Radius() + 200, 0}, {0, 1}).what).draft;
+		towns++;
+		const StationSpot spot = NearestStation(later.Here(), later.Stops()->Plan(), 1, d, {-most.x, -most.y, most.x, most.y}, later.Around(1).get());
+		if (!spot.found) continue;
+		found++;
+		Check(spot.moved <= 2000 && (Vec2{spot.draft.ax / 1000.0, spot.draft.ay / 1000.0} - Vec2{d.ax / 1000.0, d.ay / 1000.0}).Length() < spot.moved + 1, "as far away as it says", spot.moved);
+		if (later.Do({1, BuildStation{spot.draft}, 1}, Threads).ok) { built++; later.Do({1, Undo{}}, Threads); }
+	}
+	Check(found * 10 >= towns * 8, "a city airport finds a place near most towns", found * 100 + towns);
+	Check(built * 10 >= found * 8, "and it can be built there", built);
 	const uint64_t before = Undone(w);
 	Vec2 p;
 	Result a = Somewhere(w, 2, r, p);
@@ -302,7 +353,7 @@ static uint64_t Flights(uint32_t seed, int steps, bool check)
 
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0xae981325261d7af8;
+	static constexpr uint64_t EXPECTED = 0xa2c30ac9f1e47dab;
 	uint64_t flown = 0;
 	std::thread other([&] { flown = Flights(6, 6000, false); });
 	const uint64_t wild = Wilder(9, 40, false);

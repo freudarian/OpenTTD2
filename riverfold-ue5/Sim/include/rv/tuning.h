@@ -337,7 +337,6 @@ constexpr int SEA_ROOM = 4;               ///< Points of the chart, so 64 m: fur
 
 /* ---------------------------------------------------------------- Aircraft and airports */
 constexpr double AIR_REACH = 500;         ///< Metres around a stand: people take a taxi to an aircraft, but not across the whole land. Large airports reach further.
-constexpr double AIR_CUT = 16;            ///< Metres of earth at most. An airport is so large that the 7 m of a platform would fit almost nowhere, and the price keeps it from mountains.
 constexpr double BROOK_DEEP = 2.5, BROOK_PART = 0.06; ///< Metres of water, and the part of the ground, that may go through a pipe below an airport. Without that a brook would stop almost every one.
 constexpr double AIR_EDGE = 15;           ///< Metres of grass around everything.
 constexpr double CLEAR_AIR = 10;          ///< Metres between the wings of two that use a runway and the lane beside it.
@@ -348,7 +347,7 @@ constexpr double FREE_FAR = 1100;         ///< Metres before and behind a runway
 constexpr double FREE_RISE = 0.05;        ///< and how fast that rises: half as steep as aircraft come down.
 constexpr double FREE_WIDE = 40;          ///< Metres to both sides of the middle.
 constexpr double FREE_LOW = 4;            ///< Metres that things may be higher than the runway right at its end.
-constexpr double NOISE_FAR = 800;         ///< Metres at which half of the noise is left.
+constexpr double NOISE_FAR = 300;         ///< Metres at which half of the noise is left. With 800 the villages of a small map left no place at all for a large airport.
 constexpr int32_t NOISE_BASE = 18, NOISE_PEOPLE = 90; ///< A village bears the smallest airfield, and for so many people it bears one more: a town of 5,000 a town airport beside it.
 constexpr double NOISE_TOWN = 5000;       ///< Metres. Towns further away don't care, and a fixed number counts airports as near.
 constexpr int64_t RUNWAY_PRICE = 9000;    ///< Cents for one square metre with everything below it: ten times a platform would be real, but nobody could pay it.

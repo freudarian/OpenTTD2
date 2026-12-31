@@ -236,6 +236,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 		if (u.trouble == Unit::Trouble::NoWay) for (uint16_t m : ModelsIn(kind, u)) if (!ModelOf(kind, m).cab) { now.rows.push_back(Sentence("This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.", Tone::Warning)); break; }
 	}
 	if (!u.caller.why.empty()) now.rows.push_back(Sentence(u.caller.why, Tone::Warning));
+	else if (const std::string no = NoRoom(w, kind, u); !no.empty()) now.rows.push_back(Sentence(no, Tone::Warning));
 	const Jam *jam = nullptr;
 	if (kind == Kind::Train) for (const Jam &j : w.Rail()->jams) if (std::find(j.trains.begin(), j.trains.end(), u.id) != j.trains.end()) jam = &j;
 	if (jam) now.rows.push_back(Sentence(jam->why, Tone::Warning));
@@ -358,7 +359,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 				a.go = About(ask, Window::Vehicle, kind, 0); a.about_new = true;
 				return a;
 			});
-			Grey(b, gone);
+			Grey(b, no); Grey(b, gone);
 			Grey(b, nowhere);
 			more.buttons.push_back(Grey(b, e.CannotPay(ask.company, cost)));
 		}

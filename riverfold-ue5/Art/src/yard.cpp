@@ -14,6 +14,8 @@ YardUse YardUseOf(Town kind)
 	}
 }
 
+constexpr double FENCE_STEEP = .2; ///< About 11 degrees.
+
 void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int which, V3 tint, const SafeFunction<double(double x, double y)> &ground, const SafeFunction<bool(double x, double y)> &taken)
 {
 	const double length = std::hypot(b.x - a.x, b.y - a.y), unit = which == piece::MUD_WALL ? 3 : 1.5;
@@ -24,11 +26,12 @@ void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int 
 	const double yaw = std::atan2(b.y - a.y, b.x - a.x) - Pi / 2, part = length / std::max(1, count);
 	auto high = [&](int i) { const V3 p = Mix(a, b, static_cast<double>(i) / count); return ground ? ground(p.x, p.y) : 0; };
 	auto free = [&](int i) { if (!taken) return true; const V3 m = Mix(a, b, (i + .5) / count); return !taken(m.x, m.y); };
+	const bool stiff = which != piece::HEDGE && which != piece::MUD_WALL;
 	for (int i = 0; i < count;) {
 		if (!free(i)) { i++; continue; }
 		int n = 1;
 		if (longer >= 0 && i + 4 <= count) {
-			bool straight = true;
+			bool straight = !stiff || std::abs(high(i + 4) - high(i)) < FENCE_STEEP * part * 4;
 			for (int k = 1; k < 4; k++) straight = straight && free(i + k) && std::abs(high(i + k) - (high(i) * (4 - k) + high(i + 4) * k) / 4) < .09;
 			if (straight) n = 4;
 		} else if (which == piece::MUD_WALL) { // Its soft shape can be stretched.
@@ -43,9 +46,10 @@ void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int 
 		const double h0 = high(i), h1 = high(i + n), tilt = std::atan2(h1 - h0, part * n);
 		Placement fence;
 		fence.piece = n == 4 && longer >= 0 ? longer : which;
-		fence.frame = frame.Moved({m.x, m.y, (h0 + h1) / 2}).Turned(yaw).Rolled(tilt);
+		const bool steep = stiff && std::abs(tilt) > FENCE_STEEP; // There it goes down in steps: a part that leans makes gaps like a fan.
+		fence.frame = frame.Moved({m.x, m.y, steep ? std::min(h0, h1) : (h0 + h1) / 2}).Turned(yaw).Rolled(steep ? 0 : tilt);
 		fence.tint = tint;
-		fence.stretch.y = part / unit / std::cos(tilt) * (longer < 0 ? n : 1); // Only along it: else parts of other lengths would have other heights.
+		fence.stretch.y = part / unit / (steep ? 1 : std::cos(tilt)) * (longer < 0 ? n : 1); // Only along it: else parts of other lengths would have other heights.
 		out.push_back(fence);
 		i += n;
 	}

@@ -407,13 +407,15 @@ The player chooses "Small things" and "Shadows" (Docs/likes.md); `FRvRichness::O
 
 | | Low | Medium | High, Ultra |
 | --- | --- | --- | --- |
-| Trees and bushes | `SM_..._Calm`: a closed soft crown with 420 leaves (`CalmTree`, Art/src/calm.cpp) | `SM_..._Light` from 250 m | full |
-| An oak | 4,800 triangles | 13,200 | 57,000 |
+| Trees and bushes | `SM_..._Calm`: a closed soft crown with 420 leaves (`CalmTree`, Art/src/calm.cpp) | full (until version 38 `SM_..._Light` from 250 m) | full |
+| An oak | 4,800 triangles | 57,000 | 57,000 |
 | Trees end at | 2,400 m | 3,000 m | 3,600 m |
-| Shadows of trees, of bushes | up to 500 m, none | 1,200 m, 400 m | all |
+| Shadows of trees, of bushes | up to 500 m, none | all | all |
 | Small things | half as far | 0.7 | 0.85, 1 |
 | Grass in the wind | no | yes | yes |
-| Far towns, industries, stations | one simple shape for each square (as `-RvFarTowns -RvFarWorks`) | the same | as they are |
+| Far towns, industries, stations | as they are (until version 38 one simple shape for each square) | the same | as they are |
+
+What changed in 39, and why, stands in [quality.md](quality.md), "The numbers of version 38".
 
 Counted with `RICH=0..3 COUNT=...` (Game/Check/count.cpp) in the town and the village of nfull-2020, all beside Ultra: parts around the camera 0.05 to 0.16 at Low and 0.05 to 0.19 at Medium; triangles in view 0.6 (close by), 0.2 to 0.5 (500 m) and 0.01 (3 km) at Low, and 1, 0.3 to 0.6 and 0.04 at Medium. Close by, Medium is the same picture as Ultra.
 

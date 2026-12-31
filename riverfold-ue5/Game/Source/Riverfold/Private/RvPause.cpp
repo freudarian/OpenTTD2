@@ -1,4 +1,4 @@
-/* What the game does while a picture takes too long. Only with -RvSlow: a thread of its own looks at the clock. When a frame lasts longer than 60 ms, it asks the engine where the thread of the game is at
+/* What the game does while a picture takes too long. Only with -RvSlow: a thread of its own looks at the clock. When a frame lasts longer than 35 ms, it asks the engine where the thread of the game is at
  * that moment, and the threads that draw, again and again until the frame ends. The lines "pause" in Saved/slow.txt then name the functions, the innermost first. So one run tells what held the picture up,
  * also when it is a part of the engine, a file or a lock. The names need the .pdb file of the program: Riverfold-Win64-Shipping.pdb in Game/Binaries/Win64, or beside the .exe. Without it there are numbers. */
 #include "RvWorld.h"
@@ -15,7 +15,7 @@
 
 namespace
 {
-	constexpr double LONG_FRAME = 0.06; ///< Seconds. As the line "long frame".
+	constexpr double LONG_FRAME = 0.035; ///< Seconds. As the line "long frame".
 	constexpr int32 DEEP = 48, SAMPLES = 10, TOLD = 60; ///< Calls on a thread, looks at one frame, and frames that are told.
 	struct FLook { double After = 0; uint64 At[3][DEEP] = {}; uint32 Count[3] = {}; };
 	struct FWatch
@@ -80,7 +80,7 @@ namespace
 			if (Seen <= 0 || Frames >= TOLD || Looks.Num() >= SAMPLES) continue;
 			const double Lasts = FPlatformTime::Seconds() - Seen;
 			if (Lasts < Next) continue;
-			Next = Lasts * 1.3; // 60, 80, 100, 130, 170, 220, 290, 380, 490, 640 ms.
+			Next = Lasts * 1.3; // 35, 46, 59, 77, 100, 130, 170, 220, 290, 370 ms.
 			Threads[0] = W.Game;
 			if (!Threads[1] || !Threads[2]) FThreadManager::Get().ForEachThread([&Threads](uint32 Id, FRunnableThread* Thread) {
 				if (!Thread) return;

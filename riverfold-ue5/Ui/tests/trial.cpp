@@ -147,11 +147,12 @@ static void Each(const World &w, uint32_t id, const std::function<void(const Uni
 	in(w.Rail()->trains); in(w.Roads()->vehicles); in(w.Fleet()->ships); in(w.Air()->planes);
 }
 /** The sentence for a new player must ask for what the script does next. Gives what is wrong, or nothing. */
-static std::string Misleads(const Screen &screen, const NextStep &step, const Trial::Move &m, Trial::Line line)
+static std::string Misleads(const Screen &screen, const NextStep &step, const Trial::Move &m, Trial::Line line, bool lesson)
 {
 	using At = NextStep::At;
 	/* It leads to a bus line, and only follows somebody who begins with something else. Signals and the length of a station are not for the first line. */
-	if (line != Trial::Line::Bus && step.step == At::Begin) return "";
+	if (line != Trial::Line::Bus && step.step == At::Begin && !lesson) return "";
+	if (lesson && step.step == At::Begin && m.what == Trial::What::Press && screen.Now() && screen.Now()->ask.about == uint32_t(BarItem::Station)) return ""; // The length of the station.
 	if (line == Trial::Line::Train && (step.step == At::Shed || step.step == At::Second) && !(screen.Now() && screen.Now()->ask.about == uint32_t(BarItem::Depot))) return "";
 	auto any = [&](const std::function<bool(const Act &)> &is) {
 		if (screen.bench.bar.window != Window::None) for (const Act &a : Screen::All(Make(screen.w, screen.bench.bar))) if (is(a)) return true;
@@ -171,8 +172,8 @@ static std::string Misleads(const Screen &screen, const NextStep &step, const Tr
 	}
 }
 
-/** @param wait Lets so many steps pass in the world. 0: only a moment. */
-static void Play(Screen &screen, Trial::Line line, const std::function<void(int steps)> &wait)
+/** @param wait Lets so many steps pass in the world. 0: only a moment. @param lesson The help that led to the first line. It must go on with a railway. */
+static void Play(Screen &screen, Trial::Line line, const std::function<void(int steps)> &wait, FirstLine *lesson = nullptr)
 {
 	World &w = screen.w;
 	screen.me.taste = std::make_shared<Taste>();
@@ -182,10 +183,10 @@ static void Play(Screen &screen, Trial::Line line, const std::function<void(int 
 	std::string slow;
 	/* The help for a new player: only for somebody who has nothing yet. */
 	bool alone = true;
-	for (const auto &[id, owner] : w.Stops()->Plan()->owners) alone &= owner != screen.me.company;
+	if (!lesson) for (const auto &[id, owner] : w.Stops()->Plan()->owners) alone &= owner != screen.me.company;
 	double asks = 0;
 	std::string told;
-	FirstLine first;
+	FirstLine own, &first = lesson ? *lesson : own;
 	NextStep::At reached = NextStep::At::Nothing;
 	bool well = true;
 	for (int n = 0; n < 5000; n++) {
@@ -197,8 +198,8 @@ static void Play(Screen &screen, Trial::Line line, const std::function<void(int 
 			const double began = Now2();
 			const NextStep step = first.Look(w, screen.me, v.hand, v.open);
 			asks = std::max(asks, Now2() - began);
-			if (m.what != Trial::What::Wait && m.what != Trial::What::Done && m.what != Trial::What::Failed) if (const std::string bad = Misleads(screen, step, m, line); !bad.empty()) { std::printf("     %s, but the help says: %s (%s)\n", m.name.c_str(), step.text.c_str(), bad.c_str()); well = false; }
-			if (step.step < reached && reached != NextStep::At::Lost && step.step != NextStep::At::Free && reached != NextStep::At::Free) { std::printf("     the help goes back: %s\n", step.text.c_str()); well = false; }
+			if (m.what != Trial::What::Wait && m.what != Trial::What::Done && m.what != Trial::What::Failed) if (const std::string bad = Misleads(screen, step, m, line, lesson); !bad.empty()) { std::printf("     %s, but the help says: %s (%s)\n", m.name.c_str(), step.text.c_str(), bad.c_str()); well = false; }
+			if (step.step < reached && step.bar != Window::RailBar && reached != NextStep::At::Lost && step.step != NextStep::At::Free && reached != NextStep::At::Free) { std::printf("     the help goes back: %s\n", step.text.c_str()); well = false; }
 #ifdef PAGES
 			static Atlas atlas;
 			if (!step.text.empty()) if (const std::string bad = Crooked(StripPage(step, {}, atlas), nullptr); !bad.empty()) { std::printf("     the strip: %s\n", bad.c_str()); well = false; }
@@ -206,7 +207,7 @@ static void Play(Screen &screen, Trial::Line line, const std::function<void(int 
 			if (StepOf(w, screen.me, nullptr, {}).text.empty()) { std::printf("     no help when all windows are closed, before %s\n", m.name.c_str()); well = false; }
 			if (std::getenv("TELL") && step.text != told) std::printf("     help: %s\n", (told = step.text).c_str());
 			if (step.step != NextStep::At::Free) reached = step.step;
-			if (m.what == Trial::What::Done) { Check(well, std::string("the help for a new player asks for each step: ") + Trial::NameOf(line)); bool earns = false; Each(w, trial.Vehicle(), [&](const Unit &u) { earns |= u.earned + u.earned_before > 0; }); Check(step.done == earns, "and it ends when the line earns, not before"); Check(asks < 50, "it is quick", asks); }
+			if (m.what == Trial::What::Done) { Check(well, std::string("the help for a new player asks for each step: ") + Trial::NameOf(line)); bool earns = false; Each(w, trial.Vehicle(), [&](const Unit &u) { earns |= u.earned + u.earned_before > 0; }); Check((step.done || (line != Trial::Line::Train && step.bar == Window::RailBar)) == earns, "and it ends when the line earns, or goes on with a railway, not before"); Check(asks < 50, "it is quick", asks); }
 		}
 		if (m.what == Trial::What::Done || m.what == Trial::What::Failed) {
 			std::printf("%s     said last: %s. Slowest: %.0f ms, before \"%s\". %d days\n", trial.report.c_str(), screen.said.c_str(), slowest, slow.c_str(), days);
@@ -306,7 +307,7 @@ int main(int argc, char **argv)
 		/* A world as a new game has it: towns, industries, and nobody at work yet. */
 		if (!w) {
 			MapChoices c;
-			c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : std::string(argv[1]).ends_with("train") ? 6 : 5; c.width = c.depth = 8;
+			c.seed = argc > 2 ? uint32_t(std::atoi(argv[2])) : std::string(argv[1]).ends_with("train") ? 7 : 5; // In 6 the nearest two industries lie in hills, with no level land for a station. c.width = c.depth = 8;
 			NewGame g;
 			g.map = MapPlan::Make(c, Threads);
 			g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
@@ -319,6 +320,20 @@ int main(int argc, char **argv)
 		Play(screen, Trial::Line(i), wait);
 		if (beside) std::printf("     the longest look beside the world: %.0f ms\n", screen.longest);
 		if (beside) { std::sort(screen.slow.rbegin(), screen.slow.rend()); for (size_t n = 0; n < screen.slow.size() && n < 4; n++) std::printf("     %.1f ms: %s\n", screen.slow[n].first, screen.slow[n].second.c_str()); }
+	}
+	/* The first map: a bus line, and then the lesson of the railway. */
+	if (part == "lesson") {
+		w = std::make_unique<World>(TheFirstGame(Threads), Threads);
+		wait(World::MONTH);
+		FirstLine help;
+		Screen screen{*w, {}, {}, {}, {}, {}, {}, {}, {}};
+		screen.me.company = 1; screen.me.player = 1;
+		Play(screen, Trial::Line::Bus, wait, &help);
+		screen.open.clear();
+		const std::string next = help.Look(*w, screen.me, nullptr, {}).text;
+		Check(next.find("bring grain from the farm to the mill") != std::string::npos, "the lesson is about the farm and the mill: " + next);
+		Play(screen, Trial::Line::Train, wait, &help);
+		Check(FirstLine().Look(*w, screen.me, nullptr, {}).text.empty(), "whoever has a railway gets no lesson");
 	}
 	std::printf("%d failed\n", failures);
 	return failures != 0;

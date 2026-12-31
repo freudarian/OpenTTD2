@@ -11,7 +11,7 @@
 namespace
 {
 	rvui::Display GShown; ///< What is set now.
-	void Set(const TCHAR* Name, int32 Value) { if (auto* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(Value, ECVF_SetByCode); }
+	void Set(const TCHAR* Name, auto Value) { if (auto* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(Value, ECVF_SetByCode); }
 }
 
 /** Unreal keeps this one itself, and the player can change it with Alt and Enter. */
@@ -50,9 +50,12 @@ void RvShowScreen()
 	static const double Asked = [] { float V = 1; FParse::Value(FCommandLine::Get(), TEXT("RvDetail="), V); return FMath::Clamp(double(V), 0.3, 3.0); }();
 	ARvWorld::ChosenRichness = FRvRichness::Of(int32(Want.reach), int32(Want.shadows));
 	ARvWorld::ChosenRichness.Detail *= Asked;
-	/* How exact the shapes are, in pixels. Here and not in DefaultScalability.ini: Unreal 5.9 refuses it there, and a cook ends on that. */
-	if (auto* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite.MaxPixelsPerEdge"))) V->Set(int32(Want.reach) == 0 ? 2.0f : int32(Want.reach) == 1 ? 1.5f : 1.0f, ECVF_SetByCode);
 	if (Want.sharp != GShown.sharp || bLevels) Set(TEXT("r.ScreenPercentage"), Want.sharp);
+	/* How exact the shapes are, in pixels. DefaultScalability.ini may not say this one. */
+	static constexpr float SHAPES[] = {2, 1.5f, 1, 1};
+	if (Want.reach != GShown.reach) Set(TEXT("r.Nanite.MaxPixelsPerEdge"), SHAPES[FMath::Clamp(int32(Want.reach), 0, 3)]);
+	/* At Low shadows are half as sharp, so they begin twice as far from the surface: slates and blinds threw rows of dark teeth on themselves (38). 0.5 is Unreal's own. */
+	if (Want.shadows != GShown.shadows) Set(TEXT("r.Shadow.Virtual.NormalBias"), int32(Want.shadows) == 0 ? 1.f : 0.5f);
 	if (Want.wait != GShown.wait) Set(TEXT("r.VSync"), Want.wait ? 1 : 0);
 	if (Want.most != GShown.most && GEngine) GEngine->SetMaxFPS(float(Want.most));
 	if (Want.light != GShown.light) ARvWorld::SetLumen(Want.light);

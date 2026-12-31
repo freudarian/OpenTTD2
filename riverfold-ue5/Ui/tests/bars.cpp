@@ -297,6 +297,41 @@ static void TestBelow()
 	Check(dry >= 20 && !wrong, "and on dry land nobody hears of ships", wrong);
 }
 
+/** A road between two towns says that it connects them, and only when they were apart. */
+static void TestConnects()
+{
+	auto w = Busy(3);
+	const uint8_t who = Largest(*w);
+	Bench b;
+	b.Open(*w, Me(who), Window::RoadBar);
+	b.Click(*w, Find(Make(*w, b.bar), BarItem::Road)->act, true);
+	int right = 0, wrong = 0, same = 0;
+	/* Which towns are joined by roads now, counted in another way than the tool does. */
+	const NetworkPtr net = w->Net();
+	std::vector<uint32_t> group(net->nodes.size());
+	for (size_t i = 0; i < group.size(); i++) group[i] = uint32_t(i);
+	for (bool more = true; more;) { more = false; for (const EdgePtr &e : net->edges) if (e && e->kind == rv::Kind::Road && !SpecOf(e->road).path && group[e->a] != group[e->b]) { group[e->a] = group[e->b] = std::min(group[e->a], group[e->b]); more = true; } }
+	struct End { const TownData *town; Vec2 p; uint32_t group; };
+	std::vector<End> ends;
+	for (auto &[id, t] : w->Cities()->list) if (const rv::Hit h = net->Nearest(t.Centre(), 250, rv::Kind::Road); h.edge)
+		for (uint32_t n = 0; n < net->nodes.size(); n++) if (const Node *at = net->GetNode(n); at && group[n] == group[net->GetEdge(h.edge)->a] && at->edges.size() == 1 && net->GetEdge(at->edges[0])->kind == rv::Kind::Road && (at->p.XY() - t.Centre()).Length() < t.Radius() + 300) ends.push_back({&t, at->p.XY(), group[n]});
+	int looks = 0;
+	for (const End &x : ends) for (const End &y : ends) if (const double far = (x.p - y.p).Length(); &x < &y && far > 100 && far < 2500 && looks < 400 && (x.group != y.group ? right < 1 : same < 1)) {
+		Hand h = *b.hand;
+		h.line = {}; h.line.on = true; h.line.from = x.p; h.at = y.p; h.over = true;
+		looks++;
+		const Preview p = See(*w, h);
+		if (!p.ok) continue;
+		std::string told;
+		for (const Row &r : p.facts) if (r.cells[0].text == "Connects") told = r.cells[1].text;
+		if (x.group == y.group) { same++; wrong += !told.empty(); continue; }
+		if (!right++) std::printf("     Connects: %s\n", told.c_str());
+		wrong += told.empty();
+	}
+	Check(right > 0 && same > 0, "roads between towns and inside one can be drawn", right * 100 + same);
+	Check(!wrong, "only a road between towns that were apart says that it connects them", wrong);
+}
+
 /** A line of points, as smooth as before, and depots that bring their own road or track. */
 static void TestLine()
 {
@@ -366,6 +401,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "bench") rvui::TestBench();
 	if (part.empty() || part == "line") rvui::TestLine();
 	if (part.empty() || part == "below") rvui::TestBelow();
+	if (part.empty() || part == "connects") rvui::TestConnects();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

@@ -79,6 +79,8 @@ float3 RvMeadow(float2 P, float dist, float fineness, float World, float Grass, 
 	float region = smoothstep(0.32, 0.68, RvFbm(P / 2300 + 9));
 	m *= lerp(float3(0.88, 0.98, 0.92), float3(1.22, 1.06, 0.92), region);
 	m *= RvIs(World, 1) ? float3(0.86, 0.93, 1.35) : RvIs(World, 2) ? lerp(float3(1.12, 1.00, 1.10), float3(1.55, 1.12, 1.45), region) : RvIs(World, 3) ? lerp(float3(0.82, 1.10, 1.55), float3(1.02, 1.12, 1.45), region) : float3(1, 1, 1);
+	/* Fresher, as in the chosen pictures: in version 37 the grass of the mild world and the north was too olive. */
+	m *= lerp(float3(1, 1, 1), float3(1.12, 1.28, 1.45), RvIs(World, 0) + RvIs(World, 1) * 0.6);
 	/* Up close: places where it grows thick and dark, and dry places. */
 	float yearly = RvIs(World, 0) + RvIs(World, 1) * 0.8, fresh = saturate(Grass) * yearly, tired = saturate(-Grass) * yearly;
 	float lush = 0, dry = 0;
@@ -287,8 +289,15 @@ if (pick < 0.56) crop = lerp(lerp(crop, young, spring * (pick < 0.24 ? 0.95 : pi
 else if (pick < 0.66) crop = lerp(lerp(crop, float3(0.38, 0.330, 0.050), spring * 0.5), lerp(float3(0.112, 0.098, 0.052), float3(0.080, 0.105, 0.036), winter), after);
 else if (pick < 0.86) crop = lerp(lerp(crop, float3(0.086, 0.158, 0.032), spring), idle, after * 0.9);
 float rows = sin((pick > 0.5 ? F.x : F.y) * 4.2);
-crop *= 1 + 0.11 * rows * saturate(1 - dist / 220) + 0.16 * (mid - 0.5);
-crop *= lerp(1, 0.75 + 0.5 * near2, closer * 0.5);
+float pixel1 = max(fwidth(P.x) + fwidth(P.y), 1e-3), nearby = saturate(1 - dist / 220) * saturate(0.55 / pixel1);
+crop *= 1 + 0.11 * rows * saturate(1 - dist / 220) * (1 - nearby) + 0.16 * (mid - 0.5);
+/* Near the camera rows of plants with ragged leaves, and dark ground between them. */
+[branch] if (max(nearby, All) > 0)
+{
+	float2 Q = pick > 0.5 ? F.yx : F;
+	crop *= lerp(1, 0.72 + 0.42 * smoothstep(-0.75, 0.55, rows + (RvNoise(float2(Q.x * 5 + Q.y * 1.5, Q.y * 5)) - 0.5) * 2.2), nearby);
+	crop *= lerp(1, 0.65 + 0.7 * RvNoise(float2(P.x * 13 + P.y * 4, P.y * 2.4)), closer * 0.7 * saturate(0.2 / pixel1));
+}
 crop = lerp(crop, float3(0.045, 0.095, 0.018), hedge * 0.85);
 }
 meadow = lerp(meadow, float3(0.060, 0.135, 0.022) * (0.8 + 0.4 * near1), jungle * 0.8);
@@ -690,7 +699,7 @@ return col;
 float2 P = RvD(WP).xy * 0.01;
 float3 col = pow(max(RGB, 0), 2.2) * (0.82 + 0.36 * RvFbm(P / 14));
 float fine = saturate(0.5 / max(fwidth(UV.y), 1e-3));
-col *= 1 + 0.22 * sin(UV.y * 5.2) * fine * saturate(fine);
+col *= lerp(1, 0.76 + 0.42 * smoothstep(-0.75, 0.55, sin(UV.y * 5.2) + (RvNoise(float2(UV.x, UV.y) * 5) - 0.5) * 2.2), fine); /* Rows of plants, as in M_Land. */
 col *= 0.85 + 0.3 * lerp(0.5, RvNoise(P * 3.1), saturate(0.4 / max(fwidth(P.x) + fwidth(P.y), 1e-3)));
 Rough = lerp(0.93, 0.62, White);
 return lerp(col, float3(0.72, 0.76, 0.82), White);
@@ -788,7 +797,7 @@ float n = RvFbm(P / 1.3 + 5) * 0.6 + RvNoise(P * 3.1) * 0.4, side = abs(UV.x);
 float sharp = saturate(0.035 / max(fwidth(P.x) + fwidth(P.y), 1e-4));
 float grain = lerp(0.5, RvHash(P * 33), sharp);
 /* The banks end in the grass without a straight line. */
-Mask = saturate(1.75 - side * 1.35 + (n - 0.5) * 0.8) * saturate(VC.a * 1.6) - grain * 0.55 - 0.02;
+Mask = saturate(1.60 - side * 1.35 + (n - 0.5) * 0.8) * saturate(VC.a * 1.6) - grain * 0.55 - 0.02;
 float low = saturate((0.52 - side + (n - 0.5) * 0.18) / 0.30);
 float water = saturate((0.12 + 0.24 * VC.r - side + (n - 0.5) * 0.10) / 0.05) * saturate(VC.r * 3 - 0.3);
 float3 grass = RvMeadow(P, dist, 1, World, Grass) * lerp(1.0, 0.80, low);
@@ -797,7 +806,7 @@ float3 col = lerp(grass, mud, low * low * 0.85);
 /* A little duckweed on the water. */
 float3 pool = lerp(float3(0.014, 0.018, 0.016), float3(0.060, 0.098, 0.026), smoothstep(0.62, 0.70, RvNoise(P * 1.7 + 30)) * (1 - White));
 col = lerp(col, pool, water);
-Rough = lerp(lerp(0.95, 0.70, low * VC.r), lerp(0.10, 0.45, White), water);
+Rough = lerp(lerp(0.95, 0.70, low * VC.r), lerp(lerp(0.10, 0.55, saturate(dist / 160 - 0.25)), 0.55, White), water); /* From further away it would mirror the sky as a row of white planks. */
 return lerp(col, float3(0.72, 0.76, 0.82) * (1 - 0.18 * water), White);
 )"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", Join}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"Grass", K.Sky(TEXT("Grass"))}}, {{"Rough", CMOT_Float1}, {"Mask", CMOT_Float1}});
 		auto* E = K.M->GetEditorOnlyData();
