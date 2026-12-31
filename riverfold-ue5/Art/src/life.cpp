@@ -764,7 +764,7 @@ constexpr double STRIDE = .90, LEAP = 2.6, WALKS = .9; ///< Metres of a deer of 
 template <class F> Walk Wander(uint64_t seed, uint64_t who, double t, double radius, double size, F free)
 {
 	const Roaming w = Roam(seed, who, t, radius, WALKS, 28, free);
-	const Way way(w.a, w.b, w.before, Len(w.b - w.a) < .05 ? w.before : std::atan2(w.b.y - w.a.y, w.b.x - w.a.x));
+	const Way way(w.a, w.b, w.before, std::atan2(w.b.y - w.a.y, w.b.x - w.a.x)); // Also for the shortest step: the next way begins with this direction.
 	const double whole = way.Whole(), total = std::max(.01, whole), end = .7 + total / std::min(WALKS, total / START) + START, resting = std::max(0.0, w.now - end);
 	const Going g = GoneAt(total, WALKS, w.now - .7); const double done = std::min(g.done, whole);
 	return {way, done, done + STRIDE * size * std::min(1.0, resting / .6), g.pace, std::clamp(resting / (w.slot - end), 0.0, 1.0), resting, w.leg};
@@ -933,7 +933,16 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out, const Nerves *n, s
 				const double since = n ? n->now - n->begun - n->lasts : 1e9;
 				const bool runs = since < 0;
 				const double real = size * h.size;
-				auto roam = [&](V3 middle, double clock) { return Wander(h.seed, i, clock, h.radius, real, [&](double x, double y) { return !h.free || h.free(middle.x + x, middle.y + y); }); };
+				/* Each has a round piece of the meadow of its own, so that nobody walks through another. It lies nearer to the middle where the land is not free. */
+				const double half = h.count > 1 ? std::sin(Pi / h.count) : 1, wide = h.radius * half / (1 + half), aim = 2 * Pi * (i + Dice(h.seed, 67).Unit()) / h.count;
+				auto roam = [&](V3 middle, double clock) {
+					V3 patch = h.count > 1 ? V3{std::cos(aim), std::sin(aim), 0} * (h.radius - wide) : V3{};
+					auto open = [&](double x, double y) { return !h.free || h.free(middle.x + patch.x + x, middle.y + patch.y + y); };
+					for (int k = 4; k-- > 0 && !open(0, 0);) patch = k ? patch * (k / (k + 1.0)) : V3{};
+					Walk w = Wander(h.seed, i, clock, std::max(1.0, wide - .8 * h.size), real, open);
+					w.way.a = w.way.a + patch; w.way.b = w.way.b + patch;
+					return w;
+				};
 				const Walk w = roam(n ? n->to : h.middle, n ? n->clock : t);
 				Deer now; now.stag = stag; now.young = young; now.seconds = t + shift;
 				Way::Place place; std::array<Foot, 4> feet;
