@@ -367,6 +367,16 @@ void ARvPlayer::ShowViews(const rv::World* W, double Part, float Delta)
 	V.bPicture = true;
 }
 
+void ARvPlayer::TryLens()
+{
+	if (!HasEyes()) return;
+	USceneCaptureComponent2D* C = LensFor(0, VIEW_WIDE, VIEW_HIGH);
+	C->MaxViewDistanceOverride = 600000;
+	C->bCameraCutThisFrame = true;
+	C->SetWorldLocationAndRotation(GetActorLocation(), GetActorRotation());
+	C->CaptureSceneDeferred();
+}
+
 /** In a window. @param bCovered Another window lies over it: then it stands still. */
 void ARvHud::DrawView(ARvPlayer& P, int32 Slot, const rvui::Part& Part, const FBox2D& Box, const FBox2D& Uv, bool bCovered)
 {

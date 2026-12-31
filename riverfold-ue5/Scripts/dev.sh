@@ -93,12 +93,13 @@ firststart) b=${2:-Development}; shift; shift; p="Packaged/$b/Windows/Riverfold"
 	one() { rm -f "$s/Tests/$1.txt" "$s/slow.txt"; run 600 "$e" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvTest=$1 "${@:2}"
 		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "start: \|loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; }
 	one first-new "$@"; one first-again "$@" ;;
-# Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 40 minutes, with the real mouse.
+# Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 50 minutes, with the real mouse.
 programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/Saved/Cooked/Windows/Riverfold/Metadata/PipelineCaches; o=Game/Build/Windows/PipelineCaches
 	ls "$k"/*.shk > /dev/null 2>&1 || { echo "FAILED programs: no .shk files in $k. Is NeedsShaderStableKeys in Game/Config/Windows/WindowsEngine.ini, and was the game packaged after that?"; exit 1; }
 	rm -rf "$w" "$d/Saved/CollectedPSOs"; rm -f "$d"/Saved/*.upipelinecache; mkdir -p "$w" "$o"; cp "$k"/*.shk "$w/"
 	x="-logPSO -dpcvars=r.PSOPrecache.Validation=2,r.ShaderPipelineCache.ExcludePrecachePSO=1"; [ -n "$ALL" ] && x="-logPSO"
 	SECONDS_MOST=600 bash Scripts/dev.sh test programs-flight $x | grep -i "fail"
+	for q in 0 1 2; do SECONDS_MOST=600 bash Scripts/dev.sh test programs-level$q -RvQuality=$q $x | grep -i "fail"; done # Light and shadows of the lower levels have programs of their own. The flight above is Ultra.
 	run 1800 "$d/Binaries/Win64/Riverfold.exe" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=programs-lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 $x
 	bash Scripts/dev.sh checks all $x | grep "FAILED"
 	cp "$d"/Saved/CollectedPSOs/*.upipelinecache "$w/" 2>/dev/null || { echo "FAILED programs: nothing was recorded in $d/Saved/CollectedPSOs"; exit 1; }
@@ -106,7 +107,7 @@ programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/
 	"$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -run=ShaderPipelineCacheTools expand "$m/*.upipelinecache" "$m/*.shk" "$m/$n" -unattended -nopause -nosplash > "$w/expand.log" 2>&1
 	[ -s "$w/$n" ] || { echo "FAILED programs: no list was made"; grep -E "Error|Warning" "$w/expand.log" | head -20; exit 1; }
 	cp "$w/$n" "$o/$n"; ls -l "$o/$n"; grep -iE "PSOs?\b" "$w/expand.log" | tail -n 8 | cut -c1-240; echo "Package again: then this list is in the game." ;;
-# Which materials the graphics card still has to make ready while somebody builds. Never add -clearPSODriverCache: the engine then empties a folder of the graphics driver, which very likely holds the files of all games on this computer. Only DefaultLightFunctionMaterial listed: good. Compare with -RvWarm.
+# Which materials the graphics card still has to make ready while somebody builds. Never add -clearPSODriverCache: the engine then empties a folder of the graphics driver, which very likely holds the files of all games on this computer. Only DefaultLightFunctionMaterial listed: good.
 first) f=Packaged/Development/Windows/Riverfold/Saved
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 -dpcvars=r.PSOPrecache.Validation=2 "${@:2}"
 	grep -n -A 8 "PSO PRECACHING MISS" "$f/Logs/Riverfold.log" | grep -E "Material|VertexFactoryType|MeshPassName" | sed 's/^[0-9]*[-:]//; s/^\[[^]]*\]\[[^]]*\]//' | sort | uniq -c | sort -rn | head -40
