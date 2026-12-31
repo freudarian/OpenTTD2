@@ -12,9 +12,9 @@ const Paint Wall = Made(Surface::Stone, 0xFFFFFF, .85, true), Gravel = Made(Surf
 
 /* ---- Canals. ---- */
 
-/** The stones of canals and locks, which DressStone colours for each world. */
+/** The stones of canals, locks and aqueducts, which DressStone colours for each world. */
 Paint Tinted(Paint p) { p.tinted = true; return p; }
-const Paint Rough = Tinted(Rubble), Ashlar_ = Tinted(Limestone);
+const Paint Rough = Tinted(Rubble), Ashlar_ = Tinted(Limestone), Joint = Tinted(Mortar);
 
 /** 4 m of the edge: long stones, a wall below them, and a path of gravel. */
 void Edge(Shape &s, bool old, uint64_t seed)
@@ -253,14 +253,14 @@ constexpr double IN = -1.5, FLOOR = -4;
 void SideStone(Shape &s)
 {
 	Random r(9310);
-	s.Box({IN + .02, -2, -5}, {-.12, 2, .30}, Mortar, .005);
-	for (int row = 0; row < 11; row++) { const double z = -5 + row * .5; double y = -2; for (int i = 0; y < 1.99; i++) { double end = std::min(2.0, y + (row % 2 && i == 0 ? .5 : 1.0)); s.Box({-.35, y + .008, z + .008}, {r.In(-.03, .0), end - .008, z + .492}, Vary(Limestone.Times(.97), r, .10), .03); y = end; } }
-	s.Box({-.5, -2, -4.98}, {.14, 2, -4.70}, Limestone, .04);
-	for (int row = 0; row < 5; row++) for (int i = 0; i < 3; i++) s.Box({IN, -2 + i * 4.0 / 3 + .008, .24 - (row + 1) * .5}, {IN + .3, -2 + (i + 1) * 4.0 / 3 - .008, .24 - row * .5 - .016}, Vary(Rubble.Times(row > 0 ? .7 : .9), r, .1), .02);
-	for (int i = 0; i < 4; i++) { s.Box({IN - .12, -2 + i + .008, .24}, {IN + .48, -1 + i - .008, .60}, Vary(Limestone, r, .05), .05); s.Box({IN + .48, -2 + i + .006, .24}, {-.36, -1 + i - .006, .56}, Vary(Rubble, r, .09), .02); }
+	s.Box({IN + .02, -2, -5}, {-.12, 2, .30}, Joint, .005);
+	for (int row = 0; row < 11; row++) { const double z = -5 + row * .5; double y = -2; for (int i = 0; y < 1.99; i++) { double end = std::min(2.0, y + (row % 2 && i == 0 ? .5 : 1.0)); s.Box({-.35, y + .008, z + .008}, {r.In(-.03, .0), end - .008, z + .492}, Vary(Ashlar_.Times(.97), r, .10), .03); y = end; } }
+	s.Box({-.5, -2, -4.98}, {.14, 2, -4.70}, Ashlar_, .04);
+	for (int row = 0; row < 5; row++) for (int i = 0; i < 3; i++) s.Box({IN, -2 + i * 4.0 / 3 + .008, .24 - (row + 1) * .5}, {IN + .3, -2 + (i + 1) * 4.0 / 3 - .008, .24 - row * .5 - .016}, Vary(Rough.Times(row > 0 ? .7 : .9), r, .1), .02);
+	for (int i = 0; i < 4; i++) { s.Box({IN - .12, -2 + i + .008, .24}, {IN + .48, -1 + i - .008, .60}, Vary(Ashlar_, r, .05), .05); s.Box({IN + .48, -2 + i + .006, .24}, {-.36, -1 + i - .006, .56}, Vary(Rough, r, .09), .02); }
 	/* Low wall at the outside. */
-	for (int i = 0; i < 3; i++) s.Box({-.36, -2 + i * 4.0 / 3 + .006, .48}, {.02, -2 + (i + 1) * 4.0 / 3 - .006, 1.36}, Vary(Limestone, r, .07), .03);
-	for (int i = 0; i < 2; i++) s.Box({-.46, -2 + i * 2 + .006, 1.35}, {.12, i * 2 - .006, 1.54}, Vary(Limestone.Times(1.04), r, .04), .05);
+	for (int i = 0; i < 3; i++) s.Box({-.36, -2 + i * 4.0 / 3 + .006, .48}, {.02, -2 + (i + 1) * 4.0 / 3 - .006, 1.36}, Vary(Ashlar_, r, .07), .03);
+	for (int i = 0; i < 2; i++) s.Box({-.46, -2 + i * 2 + .006, 1.35}, {.12, i * 2 - .006, 1.54}, Vary(Ashlar_.Times(1.04), r, .04), .05);
 }
 
 /** Path with a rail of iron, for all but the one of stone. */
@@ -339,24 +339,24 @@ void Vaulted(Shape &s)
 	auto on = [&](int i, double grow) { const double t = Pi * i / N; return V3{0, (OPEN + grow) * std::cos(t), FOOT + (RISE + grow) * std::sin(t)}; };
 	for (int i = 0; i < N; i++) {
 		const V3 a = on(i, 0), b = on(i + 1, 0);
-		for (int j = 0; j < 16; j++) { const double x0 = -HALF + j * 2 * HALF / 16, x1 = x0 + 2 * HALF / 16; s.Quad({x0, a.y, a.z}, {x0, b.y, b.z}, {x1, b.y, b.z}, {x1, a.y, a.z}, Vary(Limestone.Times(.8), r, .10)); }
+		for (int j = 0; j < 16; j++) { const double x0 = -HALF + j * 2 * HALF / 16, x1 = x0 + 2 * HALF / 16; s.Quad({x0, a.y, a.z}, {x0, b.y, b.z}, {x1, b.y, b.z}, {x1, a.y, a.z}, Vary(Ashlar_.Times(.8), r, .10)); }
 		for (double k : {-1.0, 1.0}) {
 			const Placed p(s, k > 0 ? s.at : s.at.Turned(Pi));
 			const bool key = i == N / 2 || i == N / 2 - 1;
 			const V3 c = on(i + 1, key ? .86 : i % 2 ? .82 : .72), d = on(i, key ? .86 : i % 2 ? .82 : .72);
 			const V3 o[] = {Mix(a, b, .02), Mix(d, c, .02), Mix(d, c, .98), Mix(a, b, .98)};
-			s.Plate(o, HALF - .4, HALF + (key ? .16 : .06 + r.In(0, .03)), Vary(Limestone.Times(1.03), r, .06));
+			s.Plate(o, HALF - .4, HALF + (key ? .16 : .06 + r.In(0, .03)), Vary(Ashlar_.Times(1.03), r, .06));
 			/* Wall above, in strips. */
 			const V3 u = on(i, .3), v = on(i + 1, .3);
-			s.Quad({HALF - .10, v.y, v.z}, {HALF - .10, u.y, u.z}, {HALF - .10, u.y, 0}, {HALF - .10, v.y, 0}, Mortar);
+			s.Quad({HALF - .10, v.y, v.z}, {HALF - .10, u.y, u.z}, {HALF - .10, u.y, 0}, {HALF - .10, v.y, 0}, Joint);
 		}
 	}
 	for (double k : {-1.0, 1.0}) {
 		const Placed p(s, k > 0 ? s.at : s.at.Turned(Pi));
-		for (double e : {-1.0, 1.0}) { const double a = e * 8, b = e * (OPEN + .28); s.Quad({HALF - .10, std::min(a, b), FOOT}, {HALF - .10, std::max(a, b), FOOT}, {HALF - .10, std::max(a, b), 0}, {HALF - .10, std::min(a, b), 0}, Mortar); }
+		for (double e : {-1.0, 1.0}) { const double a = e * 8, b = e * (OPEN + .28); s.Quad({HALF - .10, std::min(a, b), FOOT}, {HALF - .10, std::max(a, b), FOOT}, {HALF - .10, std::max(a, b), 0}, {HALF - .10, std::min(a, b), 0}, Joint); }
 		for (int row = 0; row < 12; row++) {
 			const double z = -(row + 1) * .5, h = (z - .0 - FOOT) / (RISE + .8), hole = h <= 0 ? OPEN + .75 : h >= 1 ? 0 : (OPEN + .8) * std::sqrt(1 - h * h);
-			for (double e : {-1.0, 1.0}) for (double y = hole; y < 7.99;) { double end = y + r.In(.7, 1.2); if (8 - end < .4) end = 8; s.Box({HALF - .3, std::min(e * y, e * end) + .008, z + .008}, {HALF + r.In(-.04, .0), std::max(e * y, e * end) - .008, z + .492}, Vary(Limestone.Times(.97), r, .10), .03); y = end; }
+			for (double e : {-1.0, 1.0}) for (double y = hole; y < 7.99;) { double end = y + r.In(.7, 1.2); if (8 - end < .4) end = 8; s.Box({HALF - .3, std::min(e * y, e * end) + .008, z + .008}, {HALF + r.In(-.04, .0), std::max(e * y, e * end) - .008, z + .492}, Vary(Ashlar_.Times(.97), r, .10), .03); y = end; }
 		}
 	}
 }
@@ -364,12 +364,12 @@ void PierStone(Shape &s, bool cap)
 {
 	/* x across the line, -11.5 to 11.5, y from -1.3 to 1.3. 3 m high; the cap ends at z = 0. */
 	Random r(cap ? 9411 : 9410);
-	if (cap) { s.Box({-11.75, -1.52, -.42}, {11.75, 1.52, -.0}, Limestone, .06); s.Box({-11.65, -1.42, -.62}, {11.65, 1.42, -.40}, Limestone.Times(.95), .04); return; }
-	s.Box({-11.4, -1.2, 0}, {11.4, 1.2, 3}, Mortar, .01);
+	if (cap) { s.Box({-11.75, -1.52, -.42}, {11.75, 1.52, -.0}, Ashlar_, .06); s.Box({-11.65, -1.42, -.62}, {11.65, 1.42, -.40}, Ashlar_.Times(.95), .04); return; }
+	s.Box({-11.4, -1.2, 0}, {11.4, 1.2, 3}, Joint, .01);
 	for (int row = 0; row < 6; row++) {
 		for (double k : {-1.0, 1.0}) {
-			for (int i = 0; i < 19; i++) { const double w = 23.0 / 19, x = -11.5 + i * w; s.Box({x + .008, k * 1.25 - .10, row * .5 + .008}, {x + w - .008, k * 1.25 + .05 + r.In(0, .03), row * .5 + .492}, Vary(Limestone.Times(.95), r, .10), .03); }
-			for (int i = 0; i < 2; i++) { const double cut = row % 2 ? -.35 : .35; s.Box({k * 11.45 - .10, i == 0 ? -1.30 : cut + .008, row * .5 + .008}, {k * 11.45 + .08, i == 0 ? cut - .008 : 1.30, row * .5 + .492}, Vary(Limestone, r, .07), .03); }
+			for (int i = 0; i < 19; i++) { const double w = 23.0 / 19, x = -11.5 + i * w; s.Box({x + .008, k * 1.25 - .10, row * .5 + .008}, {x + w - .008, k * 1.25 + .05 + r.In(0, .03), row * .5 + .492}, Vary(Ashlar_.Times(.95), r, .10), .03); }
+			for (int i = 0; i < 2; i++) { const double cut = row % 2 ? -.35 : .35; s.Box({k * 11.45 - .10, i == 0 ? -1.30 : cut + .008, row * .5 + .008}, {k * 11.45 + .08, i == 0 ? cut - .008 : 1.30, row * .5 + .492}, Vary(Ashlar_, r, .07), .03); }
 		}
 	}
 }
@@ -408,12 +408,12 @@ void Shaft(Shape &s, bool head)
 void End(Shape &s)
 {
 	/* Pillar at the end of an aqueduct: x to the outside and y along it. z = 0 is the path. */
-	s.Box({-.95, -.95, -5.9}, {.45, .95, .06}, Limestone.Times(.95), .06);
-	s.Box({-.80, -.80, .04}, {.30, .80, 1.55}, Limestone, .05);
-	s.Box({-.95, -.95, 1.53}, {.45, .95, 1.75}, Limestone.Times(1.04), .06);
-	s.Box({-.70, -.70, 1.74}, {.20, .70, 1.92}, Limestone, .06);
-	s.Blob({-.25, 0, 2.28}, {.40, .40, .42}, 24, Limestone);
-	s.Box({.28, -.45, .45}, {.34, .45, 1.15}, Limestone.Times(1.06), .02);
+	s.Box({-.95, -.95, -5.9}, {.45, .95, .06}, Ashlar_.Times(.95), .06);
+	s.Box({-.80, -.80, .04}, {.30, .80, 1.55}, Ashlar_, .05);
+	s.Box({-.95, -.95, 1.53}, {.45, .95, 1.75}, Ashlar_.Times(1.04), .06);
+	s.Box({-.70, -.70, 1.74}, {.20, .70, 1.92}, Ashlar_, .06);
+	s.Blob({-.25, 0, 2.28}, {.40, .40, .42}, 24, Ashlar_);
+	s.Box({.28, -.45, .45}, {.34, .45, 1.15}, Ashlar_.Times(1.06), .02);
 }
 
 } // namespace

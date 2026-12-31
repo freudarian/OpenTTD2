@@ -163,25 +163,25 @@ void ShelterSlim(Shape &s)
 /** Gate of white wood that turns around its post, 6.7 m along y: from before there were arms that go up. */
 void GateWing(Shape &s)
 {
-	constexpr double LONG = 6.55; const Paint white = Made(Surface::Wood, 0xF4EFE2, .6), iron = Made(Surface::Metal, 0x2B2C30, .5), red = Made(Surface::Plain, 0xC8382C, .45);
+	constexpr double REACH = 6.55; const Paint white = Made(Surface::Wood, 0xF4EFE2, .6), iron = Made(Surface::Metal, 0x2B2C30, .5), red = Made(Surface::Plain, 0xC8382C, .45);
 	s.Bar({0, 0, -.5}, {0, 0, 1.62}, .13, .11, 14, white); s.Lathe({0, 0, 1.61}, {{.15, 0}, {.15, .05}, {.06, .09}, {.09, .18}, {0, .27}}, 14, white);
-	for (double z : {.28, 1.28}) { s.Beam({0, .10, z}, {0, LONG, z}, {1, 0, 0}, .08, .11, white, .012); s.Box({-.15, -.15, z - .06}, {.15, .15, z + .06}, iron, .02); }
-	for (int i = 0; i <= 5; i++) { const double y = .20 + i * (LONG - .24) / 5; s.Box({-.035, y - .04, .30}, {.035, y + .04, 1.36}, white, .01); }
-	for (int i = 1; i < 26; i++) if (i % 5) { const double y = .20 + i * (LONG - .24) / 25; s.Box({-.018, y - .022, .33}, {.018, y + .022, 1.24}, white, .005); }
-	s.Beam({.055, .22, .32}, {.055, LONG - .06, 1.24}, {1, 0, 0}, .03, .08, white, .006); s.Beam({0, .10, 1.55}, {0, LONG * .62, 1.31}, {1, 0, 0}, .03, .03, iron, .005);
+	for (double z : {.28, 1.28}) { s.Beam({0, .10, z}, {0, REACH, z}, {1, 0, 0}, .08, .11, white, .012); s.Box({-.15, -.15, z - .06}, {.15, .15, z + .06}, iron, .02); }
+	for (int i = 0; i <= 5; i++) { const double y = .20 + i * (REACH - .24) / 5; s.Box({-.035, y - .04, .30}, {.035, y + .04, 1.36}, white, .01); }
+	for (int i = 1; i < 26; i++) if (i % 5) { const double y = .20 + i * (REACH - .24) / 25; s.Box({-.018, y - .022, .33}, {.018, y + .022, 1.24}, white, .005); }
+	s.Beam({.055, .22, .32}, {.055, REACH - .06, 1.24}, {1, 0, 0}, .03, .08, white, .006); s.Beam({0, .10, 1.55}, {0, REACH * .62, 1.31}, {1, 0, 0}, .03, .03, iron, .005);
 	/* Round red board in the middle, and a lamp on top of it. */
 	for (double k : {-1.0, 1.0}) { s.Bar({k * .06, 3.35, .80}, {k * .085, 3.35, .80}, .36, .36, 28, red); s.Bar({k * .084, 3.35, .80}, {k * .088, 3.35, .80}, .30, .30, 28, red.Times(1.12)); }
 	s.Box({-.09, 3.26, 1.34}, {.09, 3.44, 1.58}, iron, .02); for (double k : {-1.0, 1.0}) s.Bar({k * .09, 3.35, 1.46}, {k * .105, 3.35, 1.46}, .062, .062, 16, vehicle::Red); s.Lathe({0, 3.35, 1.57}, {{.10, 0}, {.05, .06}, {.05, .09}, {0, .10}}, 12, iron);
-	s.Bar({-.05, LONG - .20, .13}, {.05, LONG - .20, .13}, .13, .13, 16, iron); s.Box({-.02, LONG - .23, .12}, {.02, LONG - .17, .30}, iron, .004);
+	s.Bar({-.05, REACH - .20, .13}, {.05, REACH - .20, .13}, .13, .13, 16, iron); s.Box({-.02, REACH - .23, .12}, {.02, REACH - .17, .30}, iron, .004);
 }
 
 /** Stick of candy in the place of an arm of a crossing: as GATE_ARM. */
 void GateCane(Shape &s)
 {
-	constexpr double LONG = 6.55; const Paint cream = Made(Surface::Plain, 0xFFFBF0, .35);
-	s.Bar({0, .10, 0}, {0, LONG, 0}, .085, .055, 16, cream); std::vector<V3> line; for (int i = 0; i <= 150; i++) { const double u = i / 150.0, a = i * .36, q = .078 - .030 * u; line.push_back({q * .8 * std::cos(a), .14 + u * (LONG - .2), q * .8 * std::sin(a)}); } s.Tube(line, .052, .036, 7, ToyPaint(0));
-	const Placed p(s, s.at.Moved({0, LONG + .02, 0})); s.Bar({-.05, 0, 0}, {.05, 0, 0}, .24, .24, 26, ToyPaint(3)); for (double k : {-1.0, 1.0}) s.Bar({k * .05, 0, 0}, {k * .062, 0, 0}, .13, .13, 22, cream);
-	s.Bar({-.26, -LONG - .85, 0}, {.26, -LONG - .85, 0}, .20, .20, 20, ToyPaint(1)); for (double x : {-.24, .24}) s.Beam({x, -LONG - .9, 0}, {x, -LONG + .35, 0}, {1, 0, 0}, .04, .12, ToyPaint(1), .012);
+	constexpr double REACH = 6.55; const Paint cream = Made(Surface::Plain, 0xFFFBF0, .35);
+	s.Bar({0, .10, 0}, {0, REACH, 0}, .085, .055, 16, cream); std::vector<V3> line; for (int i = 0; i <= 150; i++) { const double u = i / 150.0, a = i * .36, q = .078 - .030 * u; line.push_back({q * .8 * std::cos(a), .14 + u * (REACH - .2), q * .8 * std::sin(a)}); } s.Tube(line, .052, .036, 7, ToyPaint(0));
+	const Placed p(s, s.at.Moved({0, REACH + .02, 0})); s.Bar({-.05, 0, 0}, {.05, 0, 0}, .24, .24, 26, ToyPaint(3)); for (double k : {-1.0, 1.0}) s.Bar({k * .05, 0, 0}, {k * .062, 0, 0}, .13, .13, 22, cream);
+	s.Bar({-.26, -REACH - .85, 0}, {.26, -REACH - .85, 0}, .20, .20, 20, ToyPaint(1)); for (double x : {-.24, .24}) s.Beam({x, -REACH - .9, 0}, {x, -REACH + .35, 0}, {1, 0, 0}, .04, .12, ToyPaint(1), .012);
 }
 
 /** Lamp of the toy world: a stick of candy that bends over the street, with a sweet that shines. */
