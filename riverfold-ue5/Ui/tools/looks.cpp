@@ -517,7 +517,7 @@ static void Free()
 	const StationSpot spot = NearestStation(w.Here(), w.Stops()->Plan(), 1, d, {-reach.x, -reach.y, reach.x, reach.y}, w.Around(1).get());
 	const bool built = spot.found && w.Do({1, BuildStation{spot.draft}}, Threads).ok;
 	Check(built, "free: a large airport", spot.moved);
-	if (built) Shot("look-free", "39-airport", {spot.draft.ax / 1000.0, spot.draft.ay / 1000.0}, TurnOf({double(spot.draft.dx - spot.draft.ax), double(spot.draft.dy - spot.draft.ay)}) + 55, 300, -24, "clean", "a City airport from about 300 m, nothing before it: runway, stands, halls and tower lie level, and the land around comes up to them without a gap");
+	if (built) Shot("look-free", "39-airport", {spot.draft.ax / 1000.0, spot.draft.ay / 1000.0}, TurnOf({double(spot.draft.dx - spot.draft.ax), double(spot.draft.dy - spot.draft.ay)}) - 100, 330, -24, "clean", "a City airport from about 300 m, nothing before it: runway, stands, halls and tower lie level, and the land around comes up to them without a gap");
 	Keep("look-free", w);
 }
 
