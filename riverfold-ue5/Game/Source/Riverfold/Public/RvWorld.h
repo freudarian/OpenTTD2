@@ -489,6 +489,8 @@ protected:
 	rv::NetworkPtr ShownNet;
 	rv::LayoutPtr LaysOf;                    ///< The stations for which Lays was made.
 	TArray<FRvLay> Lays;                     ///< Bays beside a lane.
+	std::shared_ptr<const std::vector<rv::TownSpot>> TownsOf; ///< The towns for which GrownTo was made.
+	TMap<uint32, int32> GrownTo;             ///< The most that each town was: 0 a village, 1 a town, 2 a city.
 	rv::HousesPtr ShownHouses;
 	std::shared_ptr<const rv::Buildings> ShownHomes;
 	rv::SitesPtr ShownSites;

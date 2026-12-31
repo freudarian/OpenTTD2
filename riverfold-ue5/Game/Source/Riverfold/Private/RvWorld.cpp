@@ -1784,6 +1784,22 @@ void ARvWorld::UpdateLines()
 		}
 		Lays = MoveTemp(Now);
 	}
+	/* A village that becomes a town, or a town that becomes a city, gets its dust, lawns and squares: see RvDustAt and RvFolkAt. Not the other way round, or a town with about 1000 people would be made again and again. */
+	if (Moment->Towns != TownsOf && Moment->Towns)
+	{
+		TownsOf = Moment->Towns;
+		for (const TownSpot& S : *TownsOf)
+		{
+			const int32 Is = S.people < 1000 ? 0 : S.people < 4000 ? 1 : 2;
+			int32* Was = GrownTo.Find(S.id);
+			if (!Was) { GrownTo.Add(S.id, Is); continue; }
+			if (Is <= *Was) continue;
+			*Was = Is;
+			auto Near = [&](int32 Key) { const Vec2 Mid{(Key % 125 + 0.5) * LINES - REGION_HALF, (Key / 125 + 0.5) * LINES - REGION_HALF}; return (Mid - S.centre).Length() < S.radius + 120 + LINES * 0.71; };
+			for (auto& [Key, C] : LineCells) if (Near(Key)) C.Wanted++;
+			for (auto& [Key, C] : HomeCells) if (Near(Key)) C.Wanted++;
+		}
+	}
 	FRvLines Done;
 	const double Start = FPlatformTime::Seconds();
 	while (FPlatformTime::Seconds() - Start < 0.0015 && Laid->Dequeue(Done))
