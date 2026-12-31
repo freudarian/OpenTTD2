@@ -1070,6 +1070,10 @@ void ARvWorld::UpdateSky(float Delta)
 		}
 	}
 	if (Mist) Mist->SetFogDensity(0.0009f * float(1 + 7 * Sky.mist + 2.5 * FMath::Max(Sky.rain, Sky.snow) + Sky.dust * 3));
+	/* The mist takes its light from the high blue air, so by day it was a dark blue stripe along the horizon. As pale as the sky just above it now: calculated from pictures of
+	 * version 39. -RvDarkMist: as until then. */
+	static const bool bDarkMist = FParse::Param(FCommandLine::Get(), TEXT("RvDarkMist"));
+	if (Mist && !bDarkMist) Mist->SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FLinearColor(2.6f, 2.0f, 1.5f), FLinearColor::White, Night));
 
 	/* Wet streets, snow on the ground, lamps and windows. */
 	if (SkyValues)
@@ -1241,6 +1245,19 @@ void ARvWorld::BuildWater()
 		TSharedPtr<FRvGpuMesh> Gpu = FRvGpuMesh::Make(M, nullptr);
 		Gpu->Upload();
 		AddPatch(WaterMaterial, false)->Show(Gpu, FVector(x + 0.5, y + 0.5, 0) * SIDE * 100);
+	}
+	/* On to the horizon, or a dark blue band without sea lies below the sky: that is what Unreal's air looks like under the horizon. One plain sheet with a hole in the
+	 * middle. It lies a little lower, so that it can go in under the edge of the squares above and no gap shows there. -RvNoWideSea: without it, as until version 39. */
+	if (RvHas(TEXT("WideSea")))
+	{
+		constexpr double Lines[] = {-360000, -120000, -39900, 39900, 120000, 360000};
+		constexpr int32 MANY = UE_ARRAY_COUNT(Lines);
+		FRvMesh M;
+		for (const double Y : Lines) for (const double X : Lines) { const FVector3f P(FVector(X, Y, 0) * 100); M.Positions.Add(P); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(FVector2f::ZeroVector); M.Colours.Add(FColor::White); M.Box += P; }
+		for (int32 j = 0; j < MANY - 1; j++) for (int32 i = 0; i < MANY - 1; i++) if (i != MANY / 2 - 1 || j != MANY / 2 - 1) { const uint32 A = j * MANY + i; M.Indices.Append({A, A + MANY + 1, A + 1, A, A + MANY, A + MANY + 1}); }
+		TSharedPtr<FRvGpuMesh> Gpu = FRvGpuMesh::Make(M, nullptr);
+		Gpu->Upload();
+		AddPatch(WaterMaterial, false)->Show(Gpu, FVector(0, 0, -100));
 	}
 	/* Rivers and lakes lie higher. */
 	const auto Map = Shared->World->Map();

@@ -277,6 +277,25 @@ Repaired with it: houses and stores of harbours of the other worlds had their wi
 
 What to look for: an open gate may stand in a hedge or fence beside the road; the shelter of palm leaves reaches 1.2 m over the pavement; four kinds of cars more in the same street cost four more draws; a yard on the edge of desert and rainforest takes the world of its own corner.
 
+## Version 39 beside version 38 (repairs for version 40)
+
+Fourteen pictures of 39 (project files, `look-39-*`). Right now: rows on the fields, deeper sun, fresher grass, land that goes on beyond the map, the toy bridge and the airport. Repaired for 40, not built in Unreal:
+
+| Seen in 39 | Cause and repair | Switch for the old way |
+| --- | --- | --- |
+| A straight dark blue band between sea and sky, over the whole width | The sea ended 40 km from the middle of the map, and below the horizon Unreal's air is dark blue. One more sheet of water reaches 360 km (`BuildWater`), one draw | `-RvNoWideSea` |
+| Seen from low down, a soft dark blue stripe above the far land (`beach-low`, `desert-near`, already in 38) | The mist took its colour from the high blue air. It is as pale as the sky above it by day (`SetSkyAtmosphereAmbientContributionColorScale`) | `-RvDarkMist` |
+| Marshes looked like camouflage from above | softer and greener spots from 150 m on, in `M_Land` (materials again) | none |
+| The desert was bare between the cacti | groups of dry grass, gorse and stones within 420 m (`Scrub` in `RvNear.cpp`), no new models | `-RvNoScrub` |
+| Flower beds on slopes in the toy world stuck out | they lie along the slope (`BuildSlope`) | none |
+| Rows on fields were wide torn stripes | narrower strips of ground between the rows, nearly closed in ripe grain (`M_Land`, `M_Field`; picture riverfold-art/unreal-look/rows-39-to-40.png, left 39, right 40) | none |
+| Houses beside a square had walled-up windows on that side (`01-town-street-day`) | a square or park counts no longer as a neighbour with walls (`AddBuilding`) | none |
+| At Low a dark triangle stood in the bushes before the town hall (`level0-city-street`) | probably Nanite, which keeps the area of leaves and so blew up the small closed body of a calm bush; `SM_Bush_Calm` and `SM_Bramble_Calm` are made without that (all assets again). A guess: look there again | none |
+
+What to look for: `edge-small-low` and `edge-large-low` show sea up to the sky, without a line at 40 km; far land in `beach-low` a little hazier but not white; a misty morning and rain are paler, not glaring, and a night is as before (`-RvMist=1`). The colours of the mist were calculated from the pictures, not seen in the game.
+
+Not repaired here: at Low the spire of the church and some slate roofs still have streaks of shadow, less than in 38 (speed thread, `r.Shadow.Virtual.NormalBias`). No strip of light between house and shadow any more. Ribs in steep slopes that run at an angle to the grid (`beach-low` beside the airport, the right bank of `toy-bridge`). That is the shape of the land, for the maps thread.
+
 ## Stations, truck stops and headquarters of each world
 
 For after version 39. Not built in Unreal. 16 new pieces, so **all assets again**, with one new wrapper in RiverfoldEditor (`ArtToyStation.cpp`). Picture: riverfold-art/unreal-streets/stops-and-headquarters.png.

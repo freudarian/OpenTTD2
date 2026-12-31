@@ -292,11 +292,11 @@ else if (pick < 0.86) crop = lerp(lerp(crop, float3(0.086, 0.158, 0.032), spring
 float rows = sin((pick > 0.5 ? F.x : F.y) * 4.2);
 float pixel1 = max(fwidth(P.x) + fwidth(P.y), 1e-3), nearby = saturate(1 - dist / 220) * saturate(0.55 / pixel1);
 crop *= 1 + 0.11 * rows * saturate(1 - dist / 220) * (1 - nearby) + 0.16 * (mid - 0.5);
-/* Near the camera rows of plants with ragged leaves, and dark ground between them. */
+/* Near the camera rows of plants with ragged leaves, and a narrow strip of dark ground between them; ripe grain nearly closes over it. */
 [branch] if (max(nearby, All) > 0)
 {
 	float2 Q = pick > 0.5 ? F.yx : F;
-	crop *= lerp(1, 0.72 + 0.42 * smoothstep(-0.75, 0.55, rows + (RvNoise(float2(Q.x * 5 + Q.y * 1.5, Q.y * 5)) - 0.5) * 2.2), nearby);
+	crop *= lerp(1, 1.05 - (pick < 0.24 ? 0.17 : 0.31) * (1 - smoothstep(-1.15, -0.25, rows + (RvNoise(float2(Q.x * 2.6, Q.y * 6)) * 0.6 + RvNoise(float2(Q.x * 7, Q.y * 7)) * 0.4 - 0.5) * 1.3)), nearby);
 	crop *= lerp(1, 0.65 + 0.7 * RvNoise(float2(P.x * 13 + P.y * 4, P.y * 2.4)), closer * 0.7 * saturate(0.2 / pixel1));
 }
 crop = lerp(crop, float3(0.045, 0.095, 0.018), hedge * 0.85);
@@ -311,9 +311,10 @@ float3 pasture = meadow * lerp(float3(0.84, 0.94, 0.88), float3(1.20, 1.07, 1.04
 pasture = lerp(pasture, float3(0.050, 0.086, 0.022), hedge * high * 0.6 * step(RvHash(id + block * 13), 0.6));
 meadow = lerp(meadow, pasture, open1);
 }
-float puddle = 0;
-[branch] if (max(marsh, All) > 0) puddle = smoothstep(0.52, 0.60, RvFbm(P / 11));
-meadow = lerp(meadow, lerp(float3(0.105, 0.115, 0.040), float3(0.040, 0.048, 0.030), puddle) * (0.8 + 0.4 * near1), marsh * 0.9);
+/* Up close wet hollows between the reeds. From further away only softer and greener, or it looks like the spots of an army tent. */
+float puddle = 0, soft = smoothstep(150, 700, dist);
+[branch] if (max(marsh, All) > 0) puddle = smoothstep(lerp(0.52, 0.44, soft), lerp(0.60, 0.70, soft), RvFbm(P / 11));
+meadow = lerp(meadow, lerp(float3(0.090, 0.124, 0.040), lerp(float3(0.040, 0.048, 0.030), float3(0.060, 0.090, 0.036), soft), puddle) * (0.8 + 0.4 * near1), marsh * 0.9);
 float3 col = lerp(meadow, crop, farmed);
 )") TEXT(R"(
 /* Woods. The floor shows between the trees near the camera. From higher up it takes the colour of the trees, and where they are too small to draw it is what you see of
@@ -700,7 +701,7 @@ return col;
 float2 P = RvD(WP).xy * 0.01;
 float3 col = pow(max(RGB, 0), 2.2) * (0.82 + 0.36 * RvFbm(P / 14));
 float fine = saturate(0.5 / max(fwidth(UV.y), 1e-3));
-col *= lerp(1, 0.76 + 0.42 * smoothstep(-0.75, 0.55, sin(UV.y * 5.2) + (RvNoise(float2(UV.x, UV.y) * 5) - 0.5) * 2.2), fine); /* Rows of plants, as in M_Land. */
+col *= lerp(1, 1.05 - 0.28 * (1 - smoothstep(-1.15, -0.25, sin(UV.y * 5.2) + (RvNoise(UV * float2(2.6, 6)) * 0.6 + RvNoise(UV * 7) * 0.4 - 0.5) * 1.3)), fine); /* Rows of plants, as in M_Land. */
 col *= 0.85 + 0.3 * lerp(0.5, RvNoise(P * 3.1), saturate(0.4 / max(fwidth(P.x) + fwidth(P.y), 1e-3)));
 Rough = lerp(0.93, 0.62, White);
 return lerp(col, float3(0.72, 0.76, 0.82), White);
@@ -999,7 +1000,7 @@ struct FShape
 
 static FColour Paint(float R, float G, float B, float Rough = 0.8f) { return {FVector3f(R, G, B), Rough, 0}; }
 
-static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = false, const TCHAR* Folder = TEXT(""), const TCHAR* Material = TEXT("M_Art"), float Field = 1.5f)
+static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = false, const TCHAR* Folder = TEXT(""), const TCHAR* Material = TEXT("M_Art"), float Field = 1.5f, bool bClosed = false)
 {
 	UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Game/Generated/%s%s"), Folder, Name));
 	Package->FullyLoad();
@@ -1043,7 +1044,8 @@ static void MakeMesh(const TCHAR* Name, const FShape& Shape, bool bLeaves = fals
 	Model.BuildSettings.DistanceFieldResolutionScale = bLeaves ? 0.6f : Field;
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
 	Nanite.bEnabled = FCString::Strcmp(Material, TEXT("M_Smoke")) != 0 && FCString::Strcmp(Material, TEXT("M_Beam")) != 0 && FCString::Strncmp(Material, TEXT("M_Pool"), 6) != 0;
-	if (bLeaves) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize; // Or crowns get bare from far away.
+	/* Or crowns get bare from far away. Not for a small closed body (bClosed): at Low, a bush became one dark triangle as large as all its leaves (39). */
+	if (bLeaves && !bClosed) Nanite.ShapePreservation = ENaniteShapePreservation::Voxelize;
 	Nanite.bLerpUVs = false; // Our coordinates are numbers of a kind of paint, not places on a picture: a mean of two kinds is a third one.
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->CommitMeshDescription(0);
@@ -1376,7 +1378,7 @@ static void MakeLightTrees()
 		const rv::art::Piece Piece = rv::art::PieceAt(i);
 		if (!Piece.leaves) continue;
 		const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()));
-		MakeMesh(*(Name + TEXT("_Calm")), ShapeOf(i, ETree::Calm), true, TEXT("Art/"), TEXT("M_Art"));
+		MakeMesh(*(Name + TEXT("_Calm")), ShapeOf(i, ETree::Calm), true, TEXT("Art/"), TEXT("M_Art"), 1.5f, i == rv::art::piece::BUSH || i == rv::art::piece::BRAMBLE);
 		if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(Name + TEXT("_Winter_Light")), ShapeOf(i, ETree::WinterLight), true, TEXT("Art/"), TEXT("M_Art"));
 	}
 }
