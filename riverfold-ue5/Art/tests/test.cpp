@@ -2132,6 +2132,18 @@ void South()
 /** Free lawns: every kind comes, stays in its circle and never stands in a tree. */
 static void Greens()
 {
+	/* Large buildings follow their world: no slate roofs in the south, no birches in the desert, and other colours everywhere. */
+	for (Town kind : {Town::Offices, Town::GlassTower, Town::DepartmentStore}) for (int seed = 0; seed < 8; seed++) {
+		std::vector<V3> first;
+		for (int world = -1; world < 4; world++) {
+			TownArt a; a.kind = kind; a.seed = seed; a.width = 16; a.depth = 14; a.floors = 6; a.year = std::array{1900, 1940, 1985, 2001}[seed % 4]; a.varied = a.tones = a.periods = true;
+			a.clime = std::array{Clime::Mild, Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[world + 1]; a.dry = world == 1;
+			V3 sum{};
+			for (const Placement &p : BuildTown(a).still) { CHECK((world != 1 && world != 2) || p.piece < piece::MANSARD || p.piece > piece::MANSARD_HIGH, "a steep roof of slate in the south"); CHECK(world < 1 || p.piece != piece::BIRCH, "a birch in world %d", world); sum = sum + p.tint; }
+			for (const V3 &other : first) CHECK(kind == Town::GlassTower || Len(sum - other) > .5, "kind %d has the same colours in world %d", static_cast<int>(kind), world);
+			first.push_back(sum);
+		}
+	}
 	/* What stands on chimneys follows the year, and a house keeps its choice. */
 	const auto roofs = [](int now, Clime clime, int wanted) {
 		int many = 0;
@@ -2142,7 +2154,7 @@ static void Greens()
 	const int few = roofs(1960, Clime::Mild, piece::ROOF_AERIAL), peak = roofs(1985, Clime::Mild, piece::ROOF_AERIAL), later = roofs(2020, Clime::Mild, piece::ROOF_AERIAL);
 	CHECK(few > 0 && peak > few && later > 0 && later < peak, "aerials: %d, %d, %d", few, peak, later);
 	CHECK(roofs(1980, Clime::Mild, piece::ROOF_DISH) == 0 && roofs(2010, Clime::Mild, piece::ROOF_DISH) > 0, "dishes in the wrong years");
-	/* Shops, flats and offices show when they were built. What was built until 1920 stays as it was, and so does the toy world. */
+	/* Shops, flats and offices show when they were built. What was built until 1920 stays as it was. */
 	/* All designs of towers stay on their plot, with a door in the front, at every height. */
 	for (int i = 0; i < 80; i++) {
 		TownArt a; a.kind = Town::GlassTower; a.seed = i; a.width = a.depth = 22; a.floors = 10 + i % 11; a.year = i % 2 ? 1975 : 2005; a.periods = true;
@@ -2233,7 +2245,7 @@ static void Greens()
 			a.periods = true;
 			changed[k] += sum() != before;
 		}
-		const bool shows = clime == Clime::Mild;
+		const bool shows = clime == Clime::Mild || kind == Town::TownFlats || kind == Town::Offices; // Homes and shops of the toy world keep their sweets.
 		CHECK(changed[0] == 0 && (shows ? changed[1] > 25 && changed[2] > 30 : changed[1] + changed[2] == 0), "kind %d built in 1900, 1945 and 1990: %d, %d and %d of 60 differ", static_cast<int>(kind), changed[0], changed[1], changed[2]);
 	}
 	int kinds[static_cast<int>(Green::End)] = {};

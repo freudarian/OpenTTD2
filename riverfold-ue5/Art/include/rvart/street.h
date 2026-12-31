@@ -290,6 +290,7 @@ struct Site {
 	bool yard = false;     ///< BuildYard makes the garden behind it, so the washing hangs there.
 	bool varied = false;   ///< Roofs in many colours, other awnings and plants on bare walls.
 	bool toy = false;      ///< The toy world: every house gets the colours of sweets.
+	bool north = false;    ///< The cold world: houses without a shape of their own there get painted boards.
 	double grass = 0, vines = 0; ///< 0 to 1, for Overgrow.
 	int period = 0;        ///< 1: built between 1920 and 1960, plain brick or plaster. 2: after that, light walls without shutters.
 	V3 entry{NAN, 0, 0};   ///< Something else stands in place of the house, with its door here: only its steps and garden are made.

@@ -3,6 +3,7 @@
 #include "rvart/adobe.h"
 #include "rvart/build.h"
 #include "rvart/yard.h"
+#include "rvart/harbour.h"
 #include "rvart/head.h"
 #include "rvart/roadside.h"
 #include "rvart/station.h"
@@ -37,6 +38,7 @@ struct Block {
 	bool upper = false;       ///< It stands on another block: its lowest floor is a floor like the others.
 	SafeFunction<int(int side, int floor, int i, int count)> pick = {}; ///< Which piece, or -1 for none.
 	V3 second{1, 1, 1};       ///< Another tone, where `pattern` says so.
+	V3 slate{1, 1, 1};        ///< Of a steep roof.
 	double base = CITY_BASE;  ///< Height of the ground floor.
 	int pattern = 0;          ///< 0 none, 1 every third floor, 2 a stripe in the middle, 3 the two highest floors, 4 both outer bays.
 	/** The colour of a bay above the ground floor. `i` -1: a corner. */
@@ -88,7 +90,7 @@ Body BodyOf(Town kind, Clime clime)
 /** 0: built until 1920, with timber, towers and mansards. 1: until 1960, brick and plain lines. 2: after that. A part of the shops is always built in the old way. */
 int PeriodOf(const TownArt &art)
 {
-	if (!art.periods || art.year < 1920 || art.clime == Clime::Toy || (art.kind != Town::Shop && art.kind != Town::TownFlats && art.kind != Town::Offices)) return 0;
+	if (!art.periods || art.year < 1920 || (art.kind != (art.clime == Clime::Toy ? Town::Offices : Town::Shop) && art.kind != Town::TownFlats && art.kind != Town::Offices)) return 0;
 	const int period = art.year < 1960 ? 1 : 2;
 	if (art.kind == Town::Shop && Random(art.seed ^ 0x5E0D).Chance(period == 1 ? .4 : .3)) return 0;
 	return period;
@@ -207,7 +209,12 @@ private:
 	Frame At(V3 p, double yaw = 0) const { return this->art.frame.Moved(p).Turned(yaw); }
 	double Land(double x, double y) const { return this->art.ground ? this->art.ground(x, y) : 0; }
 	/** Something that stands on the land around the building. */
-	void Stand(int piece, double x, double y, double yaw = 0, double scale = 1, V3 tint = WHITE) { this->Add(piece, this->At({x, y, this->Land(x, y)}, yaw), tint, WHITE, scale); }
+	void Stand(int piece, double x, double y, double yaw = 0, double scale = 1, V3 tint = WHITE)
+	{
+		if (this->art.periods && piece == piece::BIRCH) piece = RoadTree(this->art.clime, this->art.dry, this->art.clime == Clime::Mild ? 1 : 0);
+		if (this->art.periods && piece == piece::HEDGE && this->art.clime == Clime::Hot && this->art.dry) piece = piece::DUNE_GRASS;
+		this->Add(piece, this->At({x, y, this->Land(x, y)}, yaw), tint, WHITE, scale);
+	}
 	void Lamp(V3 at, double size = 8) { this->out.marks.push_back({Mark::Kind::Lamp, this->art.frame.At(at), size}); }
 
 	V3 Pick(std::initializer_list<uint32_t> list) { return Rgb(list.begin()[this->r.Below(static_cast<int>(list.size()))]); }
@@ -250,8 +257,30 @@ private:
 		wall.ground = [this, f = wall.at](double y) { const Frame g = f.Moved({.1, y, 0}); const V3 d = g.o - this->art.frame.o; return this->Land(Dot(d, this->art.frame.x), Dot(d, this->art.frame.y)) - Dot(d, this->art.frame.z); };
 		Overgrow(this->out.still, wall, this->art.grass * (side == 0 && this->art.front < 1 ? .6 : 1), this->art.vines, this->art.seed * 16 + part * 64 + side);
 	}
-	void Build(const Block &b)
+	/** Large buildings in the colours of the other worlds: sweets, painted boards and dark roofs in the north, sand in the desert, bright paint in the rainforest. The south builds no steep roofs of slate. */
+	void Recolour(Block &b)
 	{
+		const int world = this->art.periods ? PortLook(this->art.clime, this->art.dry) : -1;
+		if (world < 0) return;
+		switch (this->art.kind) { case Town::Shop: case Town::TownFlats: case Town::Offices: case Town::DepartmentStore: case Town::ModernFlats: case Town::TerracedFlats: case Town::GlassTower: case Town::Supermarket: break; default: if (this->art.clime != Clime::Toy) return; }
+		constexpr uint32_t WALLS[4][6][2] = {
+			{{0xB5482F, 0xF4EFE2}, {0xDDB055, 0xF4EFE2}, {0x6E93A6, 0xF4EFE2}, {0x8C9F78, 0xF4EFE2}, {0xEFE4CC, 0xB5482F}, {0xC98A5C, 0x5C7F93}},
+			{{0xF1DDB4, 0xD98F62}, {0xE9C592, 0xF8EEDB}, {0xF8EEDB, 0xD98F62}, {0xE3AE80, 0xF8EEDB}, {0xF3CDB0, 0xC9785A}, {0xE8D2A4, 0x4E9A9A}},
+			{{0xE88F7A, 0xFFF3E0}, {0x74BBAA, 0xFFF3E0}, {0xF2CB70, 0xFFF3E0}, {0x8FB6D9, 0xFFF3E0}, {0xF6EFE0, 0x74BBAA}, {0xCBD98C, 0xFFF3E0}},
+			{{0xF6B8C8, 0xFFF3E6}, {0xA8DCCB, 0xFFF3E6}, {0xF9D77E, 0xE98BA6}, {0xB7C8F2, 0xFFF1DC}, {0xD9B8EA, 0xF9E3A2}, {0xF4A48C, 0xFFF0DE}}};
+		constexpr uint32_t ROOFS[4][3] = {{0x4C4A50, 0x6B4636, 0x6F9C8A}, {}, {}, {0xF28FB0, 0x7FCBE0, 0xB79BE0}}, SWEET[] = {0xE9627F, 0x3FA9B8, 0x8C6AC4, 0xE8923A};
+		Random p(this->art.seed ^ 0x6C1D);
+		const auto &w = WALLS[world][p.Below(6)];
+		if (b.finish == Curtain && this->art.kind == Town::Offices) { b.finish = Modern; b.round = 0; b.pick = [pick = b.pick](int side, int floor, int i, int count) { return floor > 0 ? Tall : pick(side, floor, i, count); }; } // Walls of paint, not of glass alone.
+		if (b.finish != Curtain || world > 0) b.tint = Rgb(w[0]);
+		b.second = Rgb(w[1]);
+		if (world == 1 || world == 2) { if (b.top == Top::Mansard) b.top = Top::Flat; }
+		else if (const V3 want = Rgb(ROOFS[world][p.Below(3)]); true) b.slate = {want.x / .097, want.y / .143, want.z / .203};
+		if (world == 3) this->wood = Rgb(SWEET[p.Below(4)]);
+	}
+	void Build(Block b)
+	{
+		this->Recolour(b);
 		const double high = b.High() - b.z, down = this->art.base + .4 + b.z;
 		const int deep = std::max(1, static_cast<int>(std::ceil(down / 2.6)));
 		for (int side = 0; side < 4; side++) {
@@ -316,8 +345,8 @@ private:
 				if (b.top == Top::Flat) { this->Add(piece::BALUSTRADE, top, WHITE, {1, k, 1}); continue; }
 				const bool first = i == 0 && !before, last = i == count - 1 && !after;
 				const bool dormer = !first && !last && b.finish != Brick ? (side % 2 == 0 || i % 2 == 1) : !first && !last && i % 2 == 1;
-				if (first && last) { /* One bay between two corners: two halves. */ const Frame l = top.Moved({0, -wide / 4, 0}), h = top.Moved({0, wide / 4, 0}); this->Add(piece::MANSARD_LOW, l, WHITE, {1, k / 2, 1}); this->Add(piece::MANSARD_HIGH, h, WHITE, {1, k / 2, 1}); continue; }
-				this->Add(first ? piece::MANSARD_LOW : last ? piece::MANSARD_HIGH : dormer ? piece::MANSARD_DORMER : piece::MANSARD, top, WHITE, {1, k, 1});
+				if (first && last) { /* One bay between two corners: two halves. */ const Frame l = top.Moved({0, -wide / 4, 0}), h = top.Moved({0, wide / 4, 0}); this->Add(piece::MANSARD_LOW, l, b.slate, {1, k / 2, 1}); this->Add(piece::MANSARD_HIGH, h, b.slate, {1, k / 2, 1}); continue; }
+				this->Add(first ? piece::MANSARD_LOW : last ? piece::MANSARD_HIGH : dormer ? piece::MANSARD_DORMER : piece::MANSARD, top, b.slate, {1, k, 1});
 			}
 			if (!shut && !b.upper && b.finish != Curtain && this->art.grass + this->art.vines > 0) {
 				this->Grow(wall, side, static_cast<uint64_t>(b.x0 * 7 + b.y0 * 31));
@@ -342,7 +371,7 @@ private:
 				const Frame at = c.Moved({0, 0, CITY_BASE + (floor - 1) * CITY_FLOOR});
 				if (b.turret[side]) this->Add(piece::TURRET, at.Moved({-.55, -.55, 0}).Turned(Pi / 4), b.tint); else this->Add(piece::CITY_CORNER + b.finish, at, b.tint);
 			}
-			if (b.turret[side]) { this->Add(piece::TURRET_FOOT, c.Moved({-.55, -.55, CITY_BASE})); this->Add(piece::TURRET_TOP, c.Moved({-.55, -.55, high + .55})); }
+			if (b.turret[side]) { this->Add(piece::TURRET_FOOT, c.Moved({-.55, -.55, CITY_BASE})); this->Add(piece::TURRET_TOP, c.Moved({-.55, -.55, high + .55}), b.slate); }
 			else if (b.top != Top::None) {
 				this->Add(b.top == Top::Plain ? piece::MODERN_EDGE_CORNER : piece::CITY_CORNICE_CORNER, c.Moved({0, 0, high}), b.top == Top::Plain ? b.tint : WHITE);
 				if (b.top == Top::Flat) this->Add(piece::BALUSTRADE_POST, c.Moved({0, 0, high}));
@@ -870,7 +899,7 @@ private:
 	/** Four designs for towers. The last one is only built since 1995. */
 	void Tower(double w, double d)
 	{
-		const int which = this->art.periods && this->art.clime != Clime::Toy ? Random(this->art.seed ^ 0x70E3).Below(this->art.year >= 1995 ? 4 : 3) : 0;
+		const int which = this->art.periods ? Random(this->art.seed ^ 0x70E3).Below(this->art.year >= 1995 ? 4 : 3) : 0;
 		if (which == 0) this->Glass(w, d); else if (which == 1) this->StepTower(w, d); else if (which == 2) this->TwinTower(w, d); else this->GreenTower(w, d);
 	}
 
@@ -1910,7 +1939,7 @@ private:
 			site.right = i < count - 1 || this->art.right;
 			site.floor = 0;
 			site.front = this->art.front;
-			site.town = this->art.town; site.yard = this->art.yard; site.varied = this->art.varied; site.toy = this->art.clime == Clime::Toy; site.grass = this->art.grass; site.vines = this->art.vines;
+			site.town = this->art.town; site.yard = this->art.yard; site.varied = this->art.varied; site.toy = this->art.clime == Clime::Toy; site.north = this->art.periods && this->art.clime == Clime::Cold; site.grass = this->art.grass; site.vines = this->art.vines;
 			if (this->art.ground) { const auto &land = this->art.ground; site.ground = [&land, x, y](double u, double v) { return land(u + x, v + y); }; }
 			site.period = HomePeriodOf(this->art);
 			if (FlatHome(this->art)) this->FlatHouse(body, {x, y, 0}, site);

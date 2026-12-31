@@ -272,6 +272,8 @@ One thing does change: at night a glass tower lights three bays of a floor toget
 
 Picture: project file riverfold-art/unreal-life/houses-in-three-periods.png. What stood where before: houses-by-place-and-decade.png.
 
+**The other worlds** (`Builder::Recolour`, same switch `-RvNoPeriods`): flats, offices, department stores, supermarkets and towers were the grey and brown ones of the mild world in every world. Now each has one of six pairs of colours of its world: painted walls and dark roofs in the north, sand in the desert, bright paint in the rainforest, sweets in the toy world, where flats, offices and towers follow the decades too. The south builds no steep roofs of slate, offices there and in the north have painted walls instead of glass, and spruces, palms or lollies stand before towers instead of birches. Shops and rows of the north get painted boards where their body has them. Steep roofs can be coloured now, so **assets again**. The far shapes of `-RvFarTowns`, which are off, were not made again and keep slate roofs. To look at: a city of the toy world from 1 km, and roofs of the north in snow. Not done: homes of the other worlds look the same in all decades. Pictures: riverfold-art/unreal-worlds/streets-north.png, -desert, -rainforest and -toy.
+
 ## Streets that fit the place (after version 42)
 
 Joris, 2026-12-31: "just to create some diversity for financial districts and small towns". The people came first (above); this is the street itself. The places are the same three, `RvFolkAt`, asked once for each square of 64 m. Not built in Unreal when this was written. Switch: `-RvNoDistricts`; `-RvNoFolk` takes it away too.
