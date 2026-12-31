@@ -60,14 +60,14 @@ static void TestAdvice(World &w, uint8_t me)
 	for (auto &[id, v] : cars) if (v.company == me && v.state != TrainState::InDepot) own.push_back(id);
 	Check(own.size() > 3, "there are vehicles to worry about", double(own.size()));
 	if (own.size() < 4) return;
-	auto heal = [&] { for (uint32_t id : own) { auto &v = cars.at(id); v.trouble = Unit::Trouble::None; v.told = false; v.whole_year = false; } };
+	auto heal = [&] { for (uint32_t id : own) { auto &v = cars.at(id); v.trouble = Unit::Trouble::None; v.told = false; v.whole_year = v.losing = false; } };
 	heal();
 	NewsDesk fresh(me, "Testing", 1);
 	Adviser adviser;
 	adviser.Look(w, me, fresh);
 	auto &a = cars.at(own[0]), &b = cars.at(own[1]), &c = cars.at(own[2]);
 	a.trouble = b.trouble = Unit::Trouble::NoWay; a.told = b.told = true;
-	c.whole_year = true; c.earned_before = 100; c.cost_before = 90000;
+	c.whole_year = c.losing = true; c.earned_before = 100; c.cost_before = 90000;
 	adviser.Look(w, me, fresh); adviser.Look(w, me, fresh);
 	auto got = fresh.NextAdvice(1000);
 	Check(got && got->kind == AdviceKind::Lost && got->vehicles.size() <= 2, "lost vehicles come first: " + (got ? got->text : std::string()));
@@ -100,7 +100,7 @@ static void TestAdvice(World &w, uint8_t me)
 	a.trouble = b.trouble = Unit::Trouble::None;
 	Check(Make(w, wants).gone, "it closes when all is well");
 	/* What was solved before anybody read it never comes. */
-	c.whole_year = false;
+	c.whole_year = c.losing = false;
 	adviser.Look(w, me, fresh);
 	auto next = fresh.NextAdvice(5000);
 	while (next && next->kind != AdviceKind::Loss) next = fresh.NextAdvice(6000 + double(int(next->kind)) * 1000);

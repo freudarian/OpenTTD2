@@ -306,7 +306,7 @@ std::vector<uint32_t> DrawWater(const World &world, const ShipSize &size, Vec2 l
 	/* The water that belongs together, also through canals. */
 	std::map<int, bool> joined;
 	const int start = from ? sea->Nearest(*from, 200) : -1, home = start < 0 ? -1 : sea->part[size_t(start)];
-	const Fairways *canals = narrow ? nullptr : world.Fleet()->Canals();
+	const Fairways *canals = narrow ? nullptr : world.Fleet()->Canals().get();
 	auto reached = [&](int part) {
 		if (!from) return true;
 		if (home < 0) return false;

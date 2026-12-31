@@ -121,6 +121,7 @@ struct RoadVehicle : Unit, Mover {
 		Moving(s, a);
 		a(s.model, s.built, s.value, s.aim, s.goal, s.goal_way, s.goal_s, s.searched, s.flips);
 		MaybeCargo(a, s.kind);
+		a.Since(14, s.losing);
 	}
 };
 

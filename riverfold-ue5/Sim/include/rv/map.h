@@ -187,7 +187,7 @@ public:
 	/** How good a place is, from 0 (impossible) to 1. Also for industries that open during the game. */
 	double Suits(Use use, Vec2 p) const;
 	/** Looks for a good free place, at least @p apart metres from the others of the same use. False if there is none. */
-	bool FindSite(Use use, double apart, const std::vector<Site> &others, Random &random, Site &out) const;
+	bool FindSite(Use use, double apart, const std::vector<Site> &others, Random &random, Site &out, bool coast = false) const; ///< Coast: rather where a dock can stand close by.
 
 	const MapChoices &Choices() const { return this->choices; }
 	Vec2 Half() const { return this->half; }  ///< The map runs from -half to half.

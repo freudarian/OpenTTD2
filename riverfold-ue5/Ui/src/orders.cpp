@@ -699,7 +699,19 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 	p.what = all.NameOf(best, eyes.scene) + ", as order " + Count(at + 1);
 	if (best.berth) p.facts.push_back(Fact("Only", Say(BerthName(kind, BerthsOf(w, kind, *u, best.target), best.berth))));
 	if (best.kind == OrderKind::Station) if (const std::string there = DoesThere(w, kind, *u, best); !there.empty()) p.facts.push_back(Fact("There", Say(there)));
-	if (auto g = GoalOf(w, kind, best)) p.marks.push_back(Spot(*g, IconOf(best, kind), Tone::Good, Count(at + 1)));
+	const auto g = GoalOf(w, kind, best);
+	if (g) p.marks.push_back(Spot(*g, IconOf(best, kind), Tone::Good, Count(at + 1)));
+	/* A slow vehicle on a long way: say what is left of the price, before the player waits a year for it. */
+	int from = at - 1;
+	while (from >= 0 && orders[size_t(from)].kind != OrderKind::Station) from--;
+	const std::vector<uint16_t> models = ModelsIn(kind, *u);
+	const int32_t kmh = kind == Kind::Train ? u->kmh : models.empty() ? 0 : ModelOf(kind, models[0]).kmh;
+	if (const Cargo cargo = KindOf(*u); g && best.kind == OrderKind::Station && from >= 0 && kmh > 0 && Known(cargo) && cargo != NOTHING) if (const auto start = GoalOf(w, kind, orders[size_t(from)])) {
+		const double far = (g->XY() - start->XY()).Length();
+		const int64_t ticks = int64_t(far / (kmh / 3.6) * 20);
+		const int32_t left = PriceShare(cargo, int32_t(far), ticks) / 10;
+		if (left < 75) p.facts.push_back(Fact("A long way", Say("At least " + Count(std::max<int64_t>(ticks / World::MONTH, 1)) + " months. Then " + Count(left) + "% of the full price is left", Tone::Warning)));
+	}
 	if (at > 0 && orders[size_t(at) - 1].kind == best.kind && orders[size_t(at) - 1].target == best.target) p.problem = "This is already the order before it.";
 	else if (std::string why = all.WhyNot(u->id, With(orders, at, best), eyes.scene); !why.empty()) p.problem = why;
 	if (!p.problem.empty()) return;

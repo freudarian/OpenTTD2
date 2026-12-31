@@ -97,6 +97,7 @@ struct Unit {
 	int32_t day = 0;                       ///< Today, for its value.
 	int32_t told_day = -1000;              ///< That something can't be replaced.
 	bool whole_year = false;               ///< Last year counts.
+	bool losing = false;                   ///< It lost money last year, and over the last two years together. A ship is paid once in a year or two, so one year alone says nothing.
 	int64_t earned = 0, cost = 0, earned_before = 0, cost_before = 0; ///< This year and last year.
 	/* Timetable. */
 	int64_t arrived = 0, left = 0;         ///< Ticks.
