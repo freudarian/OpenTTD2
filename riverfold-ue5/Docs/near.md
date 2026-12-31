@@ -164,7 +164,7 @@ Why hardly anybody saw the animals of version 41: most were shown up to 140 m on
 | Gulls follow every second ship | 420 m | `-RvNoShipGulls` |
 | Pigeons on each square; on chimneys above 13 degrees, when no fire burns there | 380 m | `-RvNoPigeons` |
 
-The distances are for High. At Low and Medium they are shorter, but gulls and pigeons keep at least 85%, so that they are also there from 300 m high. At most 16 animals at Low, 28 at Medium, 40 at High and 60 at Ultra, or `-RvAnimals=` with a number; `-RvAnimals=0` for none. When there are more, all distances shrink together until it fits, so none vanishes at once. Birds go to sleep softly at dusk. Swallows and butterflies are there from April to September, and geese in March, October and November.
+The distances are for Ultra. At Low half of it and at Medium 70%, but gulls and pigeons keep the 85% of High, so that they are also there from 300 m high. At most 16 animals at Low, 28 at Medium, 40 at High and 60 at Ultra, or `-RvAnimals=` with a number; `-RvAnimals=0` for none. When there are more, all distances shrink together until it fits, so none vanishes at once. Birds go to sleep softly at dusk. Swallows and butterflies are there from April to September, and geese in March, October and November.
 
 Cost, measured on the cloud computer: 65 animals with 200 threats are 219 pieces and 0.05 ms a frame. What it costs to draw them is not measured, and neither is looking for the squares on the worker, which is more work than before where deer live.
 
