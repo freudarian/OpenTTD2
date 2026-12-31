@@ -172,13 +172,14 @@ static void TestLoop()
 		if (!two) continue;
 		Show(w);
 		/* When both lose money, the line goes on with one of them. */
-		size_t left = 2;
-		for (int k = 0; k < 40 && left == 2; k++) {
+		size_t had = 0, left = 0;
+		for (int k = 0; k < 40 && left >= had; k++) {
 			for (auto &[id, t] : const_cast<Railway *>(w.Rail())->trains) { t.earned = t.earned_before = 100; t.cost_before = 100000000; }
 			Run(w, World::MONTH);
+			had = std::max(had, left);
 			for (auto &[id, r] : w.Others().all) for (const RivalLine &l : r.lines) if (l.kind == RivalLine::Kind::Train && std::find(l.vehicles.begin(), l.vehicles.end(), both[0]) != l.vehicles.end()) left = l.closing ? 0 : l.vehicles.size();
 		}
-		Check(left == 1, "a railway that loses money goes on with one train less", double(left));
+		Check(left > 0 && left == had - 1, "a railway that loses money goes on with one train less", double(left));
 		break;
 	}
 	Check(two > 0, "two trains on a line with a passing loop", two);

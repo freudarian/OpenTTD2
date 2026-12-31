@@ -1546,7 +1546,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	}
 	/* On a road two that stand behind it are too many already, however large the fleet is: they are in the way of everybody else. */
 	if (first && l.vehicles.size() > 1 && ((idle * 2 >= int(l.vehicles.size()) && int64_t(this->tick) - unit(first)->caller.since > most_idle) || (behind >= 2 && l.cargo != Cargo::People))) { this->Tell(r, l.kind, SendToDepot{first, true}); return; }
-	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0 && !brings) {
+	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0 && (!brings || (rail && paid_in > 0))) { // Of a few trains one always brings something.
 		if (!rail) { close(); return; }
 		/* The track is most of the price of a railway. So first it tries with one train less, and gives that two years. */
 		if (day - l.bought < 2 * YEAR) return;
