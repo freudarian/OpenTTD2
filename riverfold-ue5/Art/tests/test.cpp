@@ -1404,14 +1404,14 @@ static void Animals()
 	constexpr double DT = 1 / 30.0;
 	/* The fastest piece of this kind, in metres a second. Pieces keep their order as long as all are shown. */
 	auto fastest = [](const std::vector<Placement> &a, const std::vector<Placement> &b, int first, int last) { double most = 0; std::vector<V3> p, q; for (const Placement &x : a) if (x.piece >= first && x.piece <= last) p.push_back(x.frame.o); for (const Placement &x : b) if (x.piece >= first && x.piece <= last) q.push_back(x.frame.o); if (p.size() != q.size()) return 1e9; for (size_t i = 0; i < p.size(); i++) most = std::max(most, Len(q[i] - p[i]) / DT); return most; };
-	int runs = 0, flights = 0, sat = 0;
+	int runs = 0, flights = 0, sat = 0, small = 0;
 	for (uint64_t seed = 1; seed < 9; seed++) {
 		Herd h; h.seed = seed; h.radius = 11; h.count = 5; h.size = 1.35;
 		h.free = [](double x, double y) { return y > -20 && std::hypot(x - 60, y - 20) > 15; }; // A railway in the south, and a pond.
 		h.cover = [](double, double y) { return y > 30 ? 1.0 : 0.0; };
 		CHECK(ToEdge(h, {-64, -20, 0}, 128) && h.middle.y > 5 && h.middle.y < 30, "deer stand at %.1f, and the wood begins at 30", h.middle.y);
 		h.middle = {0, 0, 0};
-		Nerves n; std::vector<Placement> a, b; double begun = n.begun, close = 1e9;
+		Nerves n; std::vector<Placement> a, b, none; std::vector<Deer> deer; std::vector<V3> stood; double begun = n.begun, close = 1e9, low = 0, slid = 0, mouth_low = 1e9, mouth_high = 0;
 		for (int i = 0; i < 9000; i++) {
 			LifeView v; v.far = 1e9; v.seconds = 1000 + i * DT;
 			std::vector<Threat> threats;
@@ -1421,8 +1421,24 @@ static void Animals()
 			if (i) { const double fast = fastest(a, b, piece::DEER, piece::DEER); CHECK(fast < 14, "a deer moves at %.1f m/s (%d, %d)", fast, int(seed), i); }
 			for (const Placement &p : b) if (p.piece == piece::DEER) { CHECK(h.free(p.frame.o.x, p.frame.o.y), "a deer stands at %.1f, %.1f", p.frame.o.x, p.frame.o.y); if (!threats.empty() && v.seconds > n.begun + n.lasts) close = std::min(close, std::hypot(p.frame.o.x - threats[0].at.x, p.frame.o.y - threats[0].at.y)); }
 			if (n.begun != begun) { begun = n.begun; runs += i > 0; }
+			/* Hooves stay where they stand, not one goes into the ground, and who grazes has its mouth in the grass. */
+			deer.clear(); PoseAnimals(h, v, none, &n, &deer);
+			std::vector<V3> hooves; std::vector<const Placement *> heads;
+			for (const Placement &p : b) { if (p.piece == piece::DEER_SHIN) hooves.push_back(p.frame.At(V3{.016, 0, -.40} * p.scale)); if (p.piece == piece::DEER_HEAD || p.piece == piece::STAG_HEAD) heads.push_back(&p); }
+			CHECK(none.empty() && hooves.size() == deer.size() * 4 && heads.size() == deer.size(), "%d deer have %d hooves and %d heads", int(deer.size()), int(hooves.size()), int(heads.size()));
+			for (size_t k = 0; k < hooves.size(); k++) {
+				low = std::min(low, hooves[k].z);
+				if (i && hooves[k].z < .001 && stood[k].z < .001) slid = std::max(slid, std::hypot(hooves[k].x - stood[k].x, hooves[k].y - stood[k].y) / DT);
+			}
+			/* At the edge of what is shown they are smaller, but their legs don't turn faster. */
+			if (i % 100 == 0) { LifeView e = v; e.far = 14; std::vector<Deer> edge; PoseAnimals(h, e, none, &n, &edge); for (const Deer &d : edge) { small += d.size < .9; CHECK(std::ranges::any_of(deer, [&](const Deer &o) { return o.seconds == d.seconds && o.walked == d.walked; }), "a deer of size %.2f moves its legs in another way", d.size); } }
+			for (size_t k = 0; k < heads.size(); k++) if (deer[k].graze > .99) { const double z = heads[k]->frame.At(V3{.262, 0, -.04} * heads[k]->scale).z; mouth_low = std::min(mouth_low, z); mouth_high = std::max(mouth_high, z); }
+			stood.swap(hooves);
 			a.swap(b);
 		}
+		CHECK(low > -.03, "a hoof is %.2f m in the ground", -low);
+		CHECK(slid < .5, "a hoof on the ground slides at %.2f m/s", slid);
+		CHECK(mouth_low > -.02 && mouth_high < .25, "the mouth of a deer that grazes is %.2f to %.2f m high", mouth_low, mouth_high);
 		CHECK(close > 30, "a train passes deer at %.1f m", close);
 
 		Herd f; f.kind = Animal::Pigeons; f.seed = seed; f.radius = 2.5; f.count = 12; f.size = 1.6; f.high = 18; f.middle = {0, 0, 2};
@@ -1452,6 +1468,7 @@ static void Animals()
 			a.swap(b);
 		}
 	}
+	CHECK(small > 0, "no deer was at the edge of what is shown");
 	CHECK(runs >= 8 && flights >= 30 && sat > 0, "deer ran %d times, and pigeons flew %d times and sat on roofs %d times", runs, flights, sat);
 	std::printf("Animals: %d runs of deer, %d flights of pigeons\n", runs, flights);
 }
