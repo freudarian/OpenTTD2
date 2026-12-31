@@ -168,6 +168,20 @@ The distances are for Ultra. At Low half of it and at Medium 70%, but gulls and 
 
 Cost, measured on the cloud computer: 65 animals with 200 threats are 219 pieces and 0.05 ms a frame. What it costs to draw them is not measured, and neither is looking for the squares on the worker, which is more work than before where deer live.
 
+### Deer from a pack
+
+Joris, 2026-12-31, after a clip of both: "use the pack it looks much better". So stag, doe and fawn come from "Animals - Low Poly Animated Pack" by ithappy, from Fab. Our own deer are only shown where the pack is missing, as in the cloud. **Its files may never be in git while the repository is public**: `Game/Content/Animals` is ignored.
+
+1. `Scripts/dev.sh animals ["/f/folder of the project with the pack"]` copies the 19 files that the game needs, 4 MB, and tells whether git ignores them. It must be done once for each folder of the game, before `package`; the package stops with a message without it. Nothing must be imported or converted: the files were saved by Unreal 5.0 and open in 5.9. They keep the folder `/Game/Animals`, because they name each other by it.
+2. `build`, then `shots deer- -RvDeer`: 6 pictures from close by while the nearest deer graze and walk, 8 while they run from the camera, one from 90 m. The log must say `Riverfold deer: those of the pack, read in … ms`, and then every 60 frames how many are shown and what they cost. `Riverfold deer: our own, because …` names the file that is missing.
+3. `package` cooks the folder (`DirectoriesToAlwaysCook`). The same line stands in the log of the packaged game.
+
+How: `ReadPack` reads all bones of all frames once. `PoseAnimals` tells what each deer does (`art::Deer`), and `ShowPack` mixes standing, grazing, walking and running, and sets the bones of a `UPoseableMeshComponent` itself. There is no animation blueprint. Where they stand and what frightens them is the same for both. Far away the legs move in every second or fourth frame, and at Low in half as many; at Low they have no shadow. A deer is 1,300 to 1,900 triangles.
+
+`-RvNoPack` shows our own deer, to compare. Not built in Unreal yet, and what it costs there is not measured. Look at: colours beside our trees and houses at noon, at dusk and in snow; feet on slopes; deer that come and go at 240 m; frame time with `-RvNoDeer` and without.
+
+shortcut: the pack's fawn doesn't lower its head to the grass, and the pack's deer don't turn their heads to what comes. Both need bones moved by hand; do it when somebody misses it.
+
 Look at this in Unreal: a harbour from 200 m with a ship that arrives and leaves (gulls must not fly through its masts or the cranes); a square of a town with the camera low, until the pigeons fly and come down on chimneys; the same places at dusk; frame time with `-RvAnimals=0` and without.
 
 shortcut: no pigeons on a square where a house within 45 m stands higher than 39 m above it, because they would have to fly between towers. Gulls and deer don't look out for other ships or single trees.

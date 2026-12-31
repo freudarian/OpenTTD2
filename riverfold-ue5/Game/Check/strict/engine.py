@@ -151,6 +151,18 @@ H('Engine/StreamableManager.h','struct FStreamableHandle { bool HasLoadCompleted
 H('Engine/GameInstance.h','class UGameInstance : public UObject { public: virtual void Init() {} virtual void Shutdown() {} virtual void OnStart() {} UWorld* GetWorld() const { return nullptr; } };')
 H('Misc/SecureHash.h','struct FMD5Hash { static FMD5Hash HashFile(const TCHAR*) { return {}; } }; inline FString LexToString(const FMD5Hash&) { return {}; }')
 
+# A mesh with bones that we move ourselves, for the deer of a pack. GetSkeleton and GetReferenceSkeleton are not on the pages that we could read, all others are.
+H('ReferenceSkeleton.h','struct FReferenceSkeleton { int32 GetNum() const { return 0; } const TArray<FTransform>& GetRefBonePose() const { static TArray<FTransform> a; return a; } int32 FindBoneIndex(const FName&) const { return 0; } FName GetBoneName(const int32) const { return {}; } };')
+H('Engine/SkinnedAsset.h','class USkinnedAsset : public UObject {};')
+H('Engine/SkeletalMesh.h','class USkeletalMesh : public USkinnedAsset { public: virtual FReferenceSkeleton& GetRefSkeleton() { static FReferenceSkeleton r; return r; } virtual const FReferenceSkeleton& GetRefSkeleton() const { static FReferenceSkeleton r; return r; } };','Engine/SkinnedAsset.h','ReferenceSkeleton.h')
+H('Animation/Skeleton.h','class USkeleton : public UObject { public: const FReferenceSkeleton& GetReferenceSkeleton() const { static FReferenceSkeleton r; return r; } };','ReferenceSkeleton.h')
+H('BoneIndices.h','struct FSkeletonPoseBoneIndex { FSkeletonPoseBoneIndex() = default; explicit FSkeletonPoseBoneIndex(int32) {} };')
+H('Animation/AnimationAsset.h','class USkeleton; struct FDeltaTimeRecord {}; struct FAnimExtractContext { explicit FAnimExtractContext(double, bool, FDeltaTimeRecord, bool) {} }; class UAnimationAsset : public UObject { public: USkeleton* GetSkeleton() const { return nullptr; } };')
+H('Animation/AnimSequenceBase.h','class UAnimSequenceBase : public UAnimationAsset { public: virtual float GetPlayLength() const { return 0; } };','Animation/AnimationAsset.h')
+H('Animation/AnimSequence.h','class UAnimSequence : public UAnimSequenceBase { public: void GetBoneTransform(FTransform&, FSkeletonPoseBoneIndex, const FAnimExtractContext&, bool) const {} };','Animation/AnimSequenceBase.h','BoneIndices.h')
+H('Components/SkinnedMeshComponent.h','class USkinnedAsset; class USkinnedMeshComponent : public UMeshComponent { public: virtual void SetSkinnedAssetAndUpdate(USkinnedAsset*, bool) {} virtual void RefreshBoneTransforms(FTickFunction*) {} };','Components/MeshComponent.h')
+H('Components/PoseableMeshComponent.h','class UPoseableMeshComponent : public USkinnedMeshComponent { public: TArray<FTransform> BoneSpaceTransforms; };','Components/SkinnedMeshComponent.h')
+
 # ---- The module RiverfoldEditor: what RvMakeAssets uses of the editor. Names as they were when version 29 was built.
 H('Commandlets/Commandlet.h','class UCommandlet : public UObject { public: virtual int32 Main(const FString&) { return 0; } };')
 H('MaterialDomain.h','','Materials/Material.h')
