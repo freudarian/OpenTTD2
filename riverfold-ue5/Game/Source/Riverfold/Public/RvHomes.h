@@ -25,7 +25,8 @@ constexpr int32 RV_PIECES = rv::art::piece::COUNT + 256;
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
 /** People at work in an industry: they come out by day while it is awake. */
-struct FRvHands { uint32 Site; std::vector<rv::art::Pavement> Walks; std::vector<rv::art::Crew> Crew; };
+struct FRvHands { uint32 Site = 0; /* 0: not of an industry. */ uint32 Station = 0; ///< They work while somebody or something waits there. 0: always.
+	 std::vector<rv::art::Pavement> Walks; std::vector<rv::art::Crew> Crew; };
 struct FRvSmoke { uint32 Site; /* 0: not of an industry. */ rv::art::Mark Mark; };
 
 /** Everything that stands in one square of the map. */

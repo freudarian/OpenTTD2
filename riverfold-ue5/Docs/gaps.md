@@ -18,9 +18,11 @@ Compared with the 20 descriptions of the rules, 2026-12-30. Most visible first. 
 | Nobody sat on a bench, no fish jumped | people on some benches of squares and parks; fish in deep water near the camera | `-RvNoSitters`, `-RvNoFish` | a park at noon; a lake from 40 m, half a minute. People must sit on the bench and look away from its back |
 | Signals on tracks beside each other each had a post, often in the narrow space between two tracks | one bridge over all of them (`art::BridgesOver`, rvart/line.h; room for the legs: `RvFitBridge`). Only the picture: rules, clicks and saves stay as they are. Tracks at most 11 m apart, signals at most 4 m before or behind each other, plain rails only (wires and beams are in the way). No bridge where a leg finds no room or a road or track crosses over | `-RvNoSignalBridges` | two or more tracks with signals beside each other: every head right above its own track and towards its trains; build a road or another track beside it: a leg moves or the posts come back, without flicker |
 | Ten vehicles had large empty sides | more detail on Buffalo, Comet, the tank wagon, Wagtail, Swift, Skimmer, Blue Whale, Sturgeon, Stork and Mastodon: the animal of their name painted on them (`Painting`, Art/src/hull.h), seams, rivets, parcels, rafts, depth marks. Picture: riverfold-art/unreal-vehicles/ten-weakest.png | none: other shapes of the same pieces | the paint lies 1 to 3 cm above the skin (up to 9 cm on ships): it must not flicker from 300 m |
+| The toy world had no vehicles of its own | 33 of them, `Art/src/toy_vehicles.cpp`, in the order of the rules: Docs/look.md, "Vehicles of the toy world" | none | lamps, smoke, the key of the Tick-Tock |
+| Harbours and airports had nobody at work and bare walls | Docs/look.md, "Harbours and airports from close by" | `-RvNoPortLife` | a harbour and an airport by day with something waiting |
 
 ## Not done
 
 | Gap | Why it waits |
 |---|---|
-| The toy world had no vehicles of its own | 33 of them, `Art/src/toy_vehicles.cpp`, in the order of the rules: Docs/look.md, "Vehicles of the toy world" |
+| Harbours and airports look the same in all worlds | found 2026-12-31, not begun |

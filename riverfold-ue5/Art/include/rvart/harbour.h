@@ -15,6 +15,7 @@ struct DockArt {
 	uint64_t seed = 0;
 	double busy = .5;            ///< 0 to 1: how many goods stand there.
 	bool plain = false;          ///< Goods scattered over the whole deck, and nothing that grows around it, as until version 35.
+	bool life = false;           ///< People at work, and free sides of the stores with windows. They go into `ways` and `crew` of the look.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from the frame. With it stones and grass lie where the walls of the dock meet the shore.
 };
 /** Origin: the middle of the side where ships lie, at the height of the deck. x points to the water, and y along it. */
@@ -30,6 +31,7 @@ struct ShipyardArt {
 	double above = 1.8;          ///< Its floor above the water.
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
+	bool life = false;           ///< People at work, as for a dock.
 };
 constexpr double SHIPYARD_HALF = 22, SHIPYARD_BACK = 26;
 /** Origin: the middle of the front of its hall, at the shore, at the height of its floor. x points to the water. */

@@ -1,6 +1,7 @@
 // Riverfold: rules for docks, shipyards and buoys.
 #include "rvart/harbour.h"
 #include "rvart/ship.h"
+#include "rvart/build.h"
 #include <algorithm>
 
 namespace rv::art {
@@ -29,6 +30,9 @@ DockPlan PlanDock(const DockArt &d, bool wood, int nx, int ny)
 	if (!wood && !d.plain && ny >= 5) p.rows = std::max(0, (nx - DockPlan::QUAY - 2) / 3);
 	return p;
 }
+
+/** Dresses a free side of a store. `side` is 1 or -1. */
+void AddSide(std::vector<Placement> &out, const Frame &shed, int side, bool high) { Add(out, high ? piece::HARBOUR_SIDE_HIGH : piece::HARBOUR_SIDE, shed.Moved({0, side * 4.0, 0}).Turned(side * Pi / 2)); }
 
 /** What fills a block between the lanes. `f` is its middle, and `deep` and `wide` its size. */
 enum class Block : uint8_t { Cargo, Timber, Steel, Boats, Sheds, Park, Boxes, End };
@@ -63,7 +67,9 @@ void FillBlock(Block what, const DockArt &d, const Frame &f, double deep, double
 			for (int i = 0; i < n; i++) {
 				const Frame shed = f.Moved({-deep / 2 + SHED_DEEP / 2 + .8, (i + .5 - n / 2.0) * (SHED_WIDE + .04), 0});
 				color = (color + 1 + r.Below(5)) % 7;
-				Add(s, r.Chance(.45) ? piece::HARBOUR_STORE : piece::HARBOUR_SHED, shed, Rgb(WALLS[color]));
+				const bool high = r.Chance(.45);
+				Add(s, high ? piece::HARBOUR_STORE : piece::HARBOUR_SHED, shed, Rgb(WALLS[color]));
+				if (d.life) { if (i == 0) AddSide(s, shed, -1, high); if (i == n - 1) AddSide(s, shed, 1, high); }
 				out.marks.push_back({Mark::Kind::Lamp, shed.At({SHED_DEEP / 2 + .6, 0, 3.6}), 6});
 				if (r.Chance(.7)) Add(s, r.Chance(.5) ? piece::SACKS : piece::CRATES, shed.Moved({SHED_DEEP / 2 + 2.4, 2.4, 0}).Turned(r.In(0, 6)));
 			}
@@ -129,6 +135,7 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	const int sheds = d.size == 1 ? 1 : d.size == 2 ? 5 : 10;
 	int color = r.Below(7);
 	double ya = -end * 5.4, yb = end * 16.4;
+	struct Last { Frame shed; bool high = false, any = false; } last[2]; // On each side of the way.
 	for (int i = 0; i < sheds; i++) {
 		/* On both sides of the way, close to each other. */
 		double &y = i % 2 == 0 ? ya : yb;
@@ -138,10 +145,13 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 		const Frame shed = f.Moved({row, mid, 0});
 		const bool high = d.size > 1 && r.Chance(.5);
 		Add(s, high ? piece::HARBOUR_STORE : piece::HARBOUR_SHED, shed, Rgb(WALLS[color]));
+		if (d.life && i == 0) AddSide(s, shed, k > 0 ? -1 : 1, high);
+		last[i % 2] = {shed, high, true};
 		out.marks.push_back({Mark::Kind::Lamp, shed.At({SHED_DEEP / 2 + .6, 0, 3.6}), 6});
 		taken.push_back({row - 7, row + 9.5, mid - 4.4, mid + 4.4});
 		y += k * (SHED_WIDE + .04);
 	}
+	if (d.life) for (int i : {0, 1}) if (last[i].any) AddSide(s, last[i].shed, (i == 0 ? -end : end) > 0 ? 1 : -1, last[i].high);
 	/* The blocks. No two beside each other hold the same, and the first behind the quay is for goods. */
 	if (plan.rows > 0) {
 		std::vector<Block> before(static_cast<size_t>(ny), Block::End);
@@ -192,6 +202,29 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	const double step = d.size == 1 ? 15 : 20;
 	const int lamps = std::max(2, static_cast<int>(d.length / step));
 	for (double x = d.size == 3 ? -15.5 : -3.6; x > -d.deep + 14; x -= 24) for (int i = 0; i < lamps; i++) { const double y = (i + .5) / lamps * d.length - half; if (free(x, y, .4) || x > -4) { lamp(x, y); taken.push_back({x - .8, x + .8, y - .8, y + .8}); } }
+	/* Where people carry things: from the land to the quay, along the quay, and before the stores. No goods may stand there. */
+	if (d.life && !d.plain) {
+		const double quay = d.size == 3 ? -16.9 : -4.9, stores = -d.deep + 20;
+		const auto walk = [&](V3 a, V3 b, bool door) {
+			const double long_ = Len(b - a); const V3 way = (b - a) * (1 / long_);
+			std::vector<Box> now; double from = -1;
+			for (double u = 0; u <= long_ + 1; u += 1) {
+				const V3 q = a + way * u;
+				if (u <= long_ && (door || free(q.x, q.y, .75))) { if (from < 0) from = u; continue; }
+				if (from >= 0 && u - 1 - from > 12) {
+					const V3 p = a + way * from, e = a + way * (u - 1);
+					out.ways.push_back({{f.At(p), f.At((p + e) * .5), f.At(e)}, door});
+					now.push_back({std::min(p.x, e.x) - .9, std::max(p.x, e.x) + .9, std::min(p.y, e.y) - .9, std::max(p.y, e.y) + .9});
+				}
+				from = -1;
+			}
+			taken.insert(taken.end(), now.begin(), now.end());
+		};
+		if (quay + d.deep > 14) walk({-d.deep + 1, 2.2, 0}, {quay - 1.6, 2.2, 0}, true);
+		walk({quay, -half + 6, 0}, {quay, half - 6, 0}, false);
+		if (quay - stores > 5) walk({stores, -half + 6, 0}, {stores, half - 6, 0}, false);
+	}
+	const size_t before_goods = s.size();
 	/* Goods, nets and boats. Every square has its own chance. */
 	for (int i = 0; i < nx * 2; i++) for (int j = 0; j < ny * 2; j++) {
 		const double x = -(i + .5) * wx / 2 + r.Around(.6), y = -half + (j + .5) * wy / 2 + r.Around(.6), turn = r.Below(4) * Pi / 2 + r.Around(.12);
@@ -213,6 +246,19 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 			case 9: Add(s, piece::TUB, at); break;
 			case 10: Add(s, d.size == 1 ? piece::BOAT : piece::STEEL_STACK, at.Turned(turn), Rgb(TINTS[color2]), {1, 1, 1}, d.size == 1 ? .8 : 1); break;
 			default: if (d.size == 3) for (int l = 0; l < 1 + color2 % 2; l++) Add(s, piece::CONTAINER, at.Moved({0, 0, l * 2.46}).Turned(Pi / 2 * (color2 % 2)), Rgb(TINTS[(color2 + l * 2) % 5]), {1, 1, 1}, .82); else Add(s, piece::CRATES, at.Turned(turn)); break;
+		}
+	}
+	/* Some goods have somebody beside them, who counts them, ties them up or shows where they go. */
+	if (d.life && !d.plain) {
+		Random hands(d.seed * 2 + 47);
+		for (size_t i = before_goods, most = 3 + d.size * 3; i < s.size() && out.crew.size() < most; i++) {
+			const int what = s[i].piece;
+			const double off = what == piece::CARGO ? 2.3 : what == piece::CRATES || what == piece::SACKS || what == piece::FISH_BOXES ? 1.5 : what == piece::NET_RACK ? 1.0 : 0;
+			if (off == 0 || !hands.Chance(.5)) continue;
+			const V3 rel = s[i].frame.o - f.o; const V3 at{Dot(rel, f.x), Dot(rel, f.y), 0};
+			const double turn = hands.Below(4) * Pi / 2; const V3 stand{at.x - off * std::cos(turn), at.y - off * std::sin(turn), 0};
+			if (!free(stand.x, stand.y, .3) || std::any_of(s.begin() + static_cast<std::ptrdiff_t>(before_goods), s.end(), [&](const Placement &p) { return &p != &s[i] && Len(p.frame.o - f.At(stand)) < 1.6; })) continue;
+			out.crew.push_back({f.Moved(stand).Turned(turn), what == piece::NET_RACK || what == piece::FISH_BOXES ? Doing::Hammer : hands.Chance(.5) ? Doing::Point : hands.Chance(.4) ? Doing::Sweep : Doing::Look});
 		}
 	}
 	/* Gulls on the bollards. */
@@ -292,6 +338,12 @@ WorksLook BuildShipyard(const ShipyardArt &y, const Frame &f)
 	const double k = r.Chance(.5) ? 1 : -1;
 	Add(s, piece::BOAT_RIBS, f.Moved({-12.5, k * 18.2, 0}));
 	Add(s, piece::PLANKS, f.Moved({-23.5, -k * 19, 0})); Add(s, piece::STEEL_STACK, f.Moved({-17.5, -k * 18.8, 0}).Turned(.1)); Add(s, piece::BARREL, f.Moved({-13.4, -k * 19.6, 0})); Add(s, piece::BARREL, f.Moved({-12.6, -k * 19.1, 0})); Add(s, piece::ROPE_COIL, f.Moved({-10.4, -k * 18.6, 0})); Add(s, piece::CRATES, f.Moved({-7.4, -k * 19, 0}).Turned(.3)); Add(s, piece::SAW_BENCH, f.Moved({-3.8, -k * 18.8, 0}).Turned(Pi / 2)); Add(s, piece::GULL, f.Moved({-1.2, k * 14.2, 0}).Turned(1));
+	if (y.life) {
+		/* Around the ship in the hall, at the ribs and at the wood. */
+		for (const V3 &q : {V3{-6, 5.4, -Pi / 2}, V3{-14, -5.4, Pi / 2}}) out.crew.push_back({f.Moved({q.x, q.y, 0}).Turned(q.z), Doing::Hammer});
+		out.crew.push_back({f.Moved({-12.5, k * 15.0, 0}).Turned(k * Pi / 2), Doing::Hammer}); out.crew.push_back({f.Moved({2.5, 3, 0}).Turned(Pi), Doing::Point}); out.crew.push_back({f.Moved({-20.5, -k * 17.2, 0}).Turned(-k * Pi / 2), Doing::Look});
+		for (double e : {1.0, -1.0}) out.ways.push_back({{f.At({1.5, e * 17.4, 0}), f.At({y.slip / 2, e * 17.4, 0}), f.At({y.slip - 5, e * 17.4, 0})}, false});
+	}
 	return out;
 }
 
@@ -314,11 +366,12 @@ std::vector<Placement> SampleHarbour(int look, Shape &body)
 	Random r(5);
 	auto high = [&](double x, double y) { const double d = edge - x; return d < 0 ? -.35 + d * .9 : -.15 + std::max(0.0, -deep - 4 - x) * .04 + (x < -deep - 8 ? .5 * std::sin(x * .1) * std::sin(y * .08) : 0); };
 	for (double x = edge - 200; x < edge + 5.9; x += 2) for (double y = -200; y < 200; y += 2) body.Quad({x, y, high(x, y)}, {x + 2, y, high(x + 2, y)}, {x + 2, y + 2, high(x + 2, y + 2)}, {x, y + 2, high(x, y + 2)}, land.Times(r.In(.95, 1.04)));
+	const auto people = [&](const WorksLook &l) { LifeView v; v.eye = {-20, 0, 5}; v.seconds = 40; v.far = 400; PoseCrew(l.crew, true, 5, v, out); int n = 0; for (const WorksWay &w : l.ways) PoseWalkers(WalkOn(w, n++), v, out); };
 	if (look < 3) {
 		DockArt d;
-		d.size = look + 1; d.length = look == 0 ? 60 : look == 1 ? 130 : 240; d.deep = deep; d.shore = shore; d.company = colors[look]; d.seed = 6 + look; d.busy = .6;
+		d.size = look + 1; d.length = look == 0 ? 60 : look == 1 ? 130 : 240; d.deep = deep; d.shore = shore; d.company = colors[look]; d.seed = 6 + look; d.busy = .6; d.life = true;
 		const WorksLook built = BuildDock(d, f);
-		out = built.still;
+		out = built.still; people(built);
 		PoseDockCranes(d, f, 34, out);
 		BoatArt b;
 		b.boat = look == 0 ? Boat::Puffin : look == 1 ? Boat::Walrus : Boat::BlueWhale; b.company = d.company; b.look = look == 1 ? Goods::Sacks : Goods::Containers; b.goods = Rgb(0xD9B98A); b.fill = .6;
@@ -328,7 +381,7 @@ std::vector<Placement> SampleHarbour(int look, Shape &body)
 		if (look == 0) PoseGangway({-.9, 9.5, .05}, {3.4, 9.5, .85}, out);
 	} else {
 		ShipyardArt y; y.company = colors[3]; y.seed = 3;
-		out = BuildShipyard(y, f).still;
+		y.life = true; const WorksLook built = BuildShipyard(y, f); out = built.still; people(built);
 		BoatArt b; b.boat = Boat::Otter; b.company = colors[2]; b.look = Goods::Logs;
 		Frame at; at.o = {48, 0, -DOCK_ABOVE};
 		PoseBoat(b, at, out);

@@ -237,6 +237,9 @@ FRvDock RvDockOf(const Slab& S, const art::V3& Paint)
 	return D;
 }
 
+/** People at work in harbours, shipyards and airports, and what else is seen there from close by. */
+static bool RvPortLife() { static const bool bOn = RvHas(TEXT("PortLife")); return bOn; }
+
 art::TownArt RvTownArt(const Terrain& Land, const Network& Net, const Building& B)
 {
 	art::TownArt Art;
@@ -355,6 +358,7 @@ struct FBuilder
 		Paint = RvPaint(I ? I->Company : 1);
 	}
 	void AddWorks(const WorksSite& Site, bool bAwake, FRvMesh& Bodies);
+	void AddHands(const art::WorksLook& Look, uint32 Site, uint32 Station);
 	void AddKerbsides(const FRvMoment& Now, const FBox2D& Square);
 	void AddGreens(const FRvMoment& Now, const FBox2D& Square);
 	void AddEntrances(const FRvMoment& Now, const FBox2D& Square);
@@ -646,12 +650,17 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, FRvMesh& Bodies)
 	}
 	AddStill(Look, bAwake ? 1 : 0.3, Site.id);
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({Site.id, M});
-	/* Nobody walks over a road or a track. */
-	const auto OnLine = [&](const art::V3& Q) { for (const Kind K : {Kind::Road, Kind::Track}) { const Hit H = Net.Nearest({Q.x, Q.y}, 14, K); if (const Edge* E = Net.GetEdge(H.edge); E && H.distance < RulesOf(*E).side + 1) return true; } return false; };
 	AddShape(Bodies, Look.body, Out.Origin);
+	AddHands(Look, Site.id, 0);
+}
+
+/** The people who work there. Nobody walks over a road or a track. */
+void FBuilder::AddHands(const art::WorksLook& Look, uint32 Site, uint32 Station)
+{
+	const auto OnLine = [&](const art::V3& Q) { for (const Kind K : {Kind::Road, Kind::Track}) { const Hit H = Net.Nearest({Q.x, Q.y}, 14, K); if (const Edge* E = Net.GetEdge(H.edge); E && H.distance < RulesOf(*E).side + 1) return true; } return false; };
 	FRvHands Hands;
-	Hands.Site = Site.id;
-	for (const art::WorksWay& W : Look.ways) if (std::none_of(W.line.begin(), W.line.end(), OnLine)) if (art::Pavement P = art::WalkOn(W, uint64(Site.id) * 4096 + uint64(FMath::Abs(W.line.front().x) * 8) + uint64(FMath::Abs(W.line.front().y) * 64)); P.people) Hands.Walks.push_back(MoveTemp(P));
+	Hands.Site = Site; Hands.Station = Station;
+	for (const art::WorksWay& W : Look.ways) if (std::none_of(W.line.begin(), W.line.end(), OnLine)) if (art::Pavement P = art::WalkOn(W, uint64(Site + Station) * 4096 + uint64(FMath::Abs(W.line.front().x) * 8) + uint64(FMath::Abs(W.line.front().y) * 64)); P.people) Hands.Walks.push_back(MoveTemp(P));
 	for (const art::Crew& C : Look.crew) if (!OnLine(C.at.o)) Hands.Crew.push_back(C);
 	if (!Hands.Walks.empty() || !Hands.Crew.empty()) Out.Hands.Add(MoveTemp(Hands));
 }
@@ -887,9 +896,11 @@ void FBuilder::AddAirport(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	if (!Now.Layout || !AirportArtOf(S, *Now.Layout, Art)) return;
 	static const bool bLanes = RvHas(TEXT("MownLanes"));
 	Art.squares = !bLanes;
+	Art.life = RvPortLife();
 	AddShape(Mesh, art::PaveAirport(Art), Out.Origin);
 	const art::WorksLook Look = art::BuildAirport(Art);
 	AddLook(Look);
+	AddHands(Look, 0, S.station);
 }
 
 void FBuilder::AddDock(const Slab& S)
@@ -897,7 +908,10 @@ void FBuilder::AddDock(const Slab& S)
 	FRvDock D = RvDockOf(S, Paint);
 	const art::Frame At = D.Frame;
 	D.Art.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
-	AddStill(art::BuildDock(D.Art, D.Frame));
+	D.Art.life = RvPortLife();
+	const art::WorksLook Look = art::BuildDock(D.Art, D.Frame);
+	AddStill(Look);
+	AddHands(Look, 0, S.station);
 }
 
 void FBuilder::AddShipyard(const Shipyard& Y)
@@ -909,7 +923,10 @@ void FBuilder::AddShipyard(const Shipyard& Y)
 	if (Water != Terrain::NO_WATER) Art.above = FMath::Max(0.3, Y.z - Water);
 	Art.company = CompanyColour;
 	Art.seed = Y.id;
-	AddStill(art::BuildShipyard(Art, FrameAt({Y.p.x, Y.p.y, Y.z}, Y.out)));
+	Art.life = RvPortLife();
+	const art::WorksLook Look = art::BuildShipyard(Art, FrameAt({Y.p.x, Y.p.y, Y.z}, Y.out));
+	AddStill(Look);
+	AddHands(Look, 0, 0);
 }
 
 /** The stone banks of a canal and its locks. Parts in water that was there, and aqueducts, have none. */

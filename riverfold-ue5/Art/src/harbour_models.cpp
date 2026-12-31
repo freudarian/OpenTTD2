@@ -133,7 +133,7 @@ void Store(Shape &s, bool high)
 		{ std::vector<V3> clean; for (const V3 &v : o) if (clean.empty() || Len(v - clean.back()) > 1e-6) clean.push_back(v); for (int i = 0; i < n; i++) { const double y0 = HY - i * HY / (n + .35), y1 = HY - (i + 1) * HY / (n + .35), z0 = i == 0 ? eaves - .02 : eaves + (i - 1 + .55) * (top - eaves) / n, z = eaves + (i + .55) * (top - eaves) / n; s.Box({HX - .34, -y0, z0 - .01}, {HX, y0, z}, Wall, .012); for (double q : {1.0, -1.0}) s.Box({HX - .40, std::min(q * y0, q * y1) - .04, z - .01}, {HX + .05, std::max(q * y0, q * y1) + .04, z + .13}, Limestone, .02); } }
 		s.Box({HX - .40, -.75, top - .30}, {HX + .05, .75, top - .08}, Limestone, .03);
 		for (double z = high ? 3.95 : 4.3; z < eaves + .3; z += 3.5) s.Box({HX - .02, -HY, z - .08}, {HX + .06, HY, z + .08}, Limestone, .02);
-		for (double e : {1.0, -1.0}) for (int i = 0; i < static_cast<int>(eaves / .6); i++) s.Box({HX - .1, e * HY - (e > 0 ? (i % 2 ? .3 : .45) : .0) , .46 + i * .6}, {HX + .035, e * HY + (e > 0 ? 0 : (i % 2 ? .3 : .45)), .46 + i * .6 + .56}, Vary(Limestone, r, .06), .02);
+		for (double e : {1.0, -1.0}) for (int i = 0; i < static_cast<int>(eaves / .6); i++) s.Box({HX - .1, e * (HY + .015) - (e > 0 ? (i % 2 ? .3 : .45) : .0) , .46 + i * .6}, {HX + .035, e * (HY + .015) + (e > 0 ? 0 : (i % 2 ? .3 : .45)), .46 + i * .6 + .56}, Vary(Limestone, r, .06), .02);
 		/* Large doors, one above the other, with a beam that lifts goods. */
 		for (double z = .45; z < eaves + .5; z += 3.55) {
 			const bool ground = z < 1; const double w = ground ? 1.35 : .95, h = ground ? 2.75 : 2.0;
@@ -152,6 +152,40 @@ void Store(Shape &s, bool high)
 	TilePlane(s, {-HX + .42, -HY + e, eaves + .02}, {HX - .42, -HY + e, eaves + .02}, {HX - .42, 0, eaves + rise * HY}, {-HX + .42, 0, eaves + rise * HY}, Cover::Pantile, r);
 	RidgeTiles(s, {-HX + .4, 0, eaves + rise * HY + .06}, {HX - .4, 0, eaves + rise * HY + .06}, Cover::Pantile, r);
 	s.Lathe({HX + .3, .0, 3.55}, {{.06, .05}, {.20, -.05}, {.20, -.09}, {.05, -.03}}, 14, Iron); s.Bar({HX, 0, 3.75}, {HX + .3, 0, 3.6}, .025, .025, 7, Iron); s.Blob({HX + .3, 0, 3.48}, {.07, .07, .08}, 10, colour::Light);
+}
+
+/** The free side of a store: windows, an old painted sign, a plant that climbs, and what leans against it. x = 0 is the wall, and y goes from -6 to 6. */
+void StoreSide(Shape &s, bool high)
+{
+	Random r(high ? 9735 : 9734);
+	const double eaves = high ? 7.6 : 4.4;
+	s.Box({0, -5.9, eaves - .34}, {.10, 5.9, eaves - .12}, Limestone, .02);
+	for (double z = 1.35; z < eaves - 1; z += 3.5) for (double y : {-4.1, 4.1, -1.4, 1.4}) {
+		if (std::abs(y) < 2 && (high ? z > 3 : true)) continue; // The sign.
+		Window(s, {.02, y, z}, 1.0, 1.35, Trim, 2); s.Box({0, y - .72, z - .20}, {.16, y + .72, z - .08}, Limestone, .02); s.Box({0, y - .70, z + 1.44}, {.10, y + .70, z + 1.64}, Limestone, .02);
+		for (double k : {-1.0, 1.0}) { s.Box({.02, y + k * .85 - .23, z - .04}, {.09, y + k * .85 + .23, z + 1.38}, Made(Surface::Wood, 0x3F7B6A, .7), .012); for (int i = 0; i < 5; i++) s.Box({.085, y + k * .85 - .17, z + .08 + i * .26}, {.105, y + k * .85 + .17, z + .24 + i * .26}, Made(Surface::Wood, 0x4E8E7B, .7), .006); }
+	}
+	/* Painted on the wall long ago: an anchor between two waves. */
+	{
+		const double z = high ? 5.75 : 2.75, w = 1.9, h = high ? 1.35 : 1.15;
+		const Paint pale = Made(Surface::Plaster, 0xEFE3C6, .95), blue = Made(Surface::Plaster, 0x4E7391, .95);
+		s.Box({0, -w, z - h}, {.022, w, z + h}, blue, .004); s.Box({0, -w + .12, z - h + .12}, {.030, w - .12, z + h - .12}, pale, .004);
+		s.Box({.02, -.05, z - .62}, {.040, .05, z + .50}, blue, .003); s.Box({.02, -.32, z + .28}, {.042, .32, z + .38}, blue, .003);
+		{ const Placed c(s, FaceForward(s.at.Moved({.028, 0, z + .62}))); s.Lathe({0, 0, 0}, {{.16, -.005}, {.16, .012}, {.09, .012}, {.09, -.005}}, 18, blue); }
+		for (int i = 0; i < 10; i++) { const double a = Pi * (1.08 + .84 * i / 10), b = Pi * (1.08 + .84 * (i + 1) / 10); s.Beam({.034, .62 * std::cos(a), z - .05 + .58 * std::sin(a)}, {.034, .62 * std::cos(b), z - .05 + .58 * std::sin(b)}, {1, 0, 0}, .014, .10, blue, .002); }
+		for (double k : {-1.0, 1.0}) for (int i = 0; i < 3; i++) s.Box({.02, k * 1.22 - .34 + i * .05, z - .5 + i * .42}, {.038, k * 1.22 + .24 + i * .05, z - .38 + i * .42}, blue, .003);
+	}
+	/* Pipe for the rain, with its barrel. */
+	s.Bar({.14, 5.55, .9}, {.14, 5.55, eaves - .05}, .055, .055, 10, Made(Surface::Metal, 0x7F8D8F, .45)); for (double z = 1.6; z < eaves; z += 1.5) s.Box({0, 5.47, z}, {.22, 5.63, z + .06}, Iron, .006);
+	s.Lathe({.48, 5.55, 0}, {{.30, 0}, {.37, .25}, {.39, .45}, {.37, .68}, {.31, .92}, {.27, .92}, {.27, .84}, {0, .84}}, 18, Oak); for (double z : {.18, .70}) s.Lathe({.48, 5.55, z}, {{.36, 0}, {.385, .01}, {.392, .06}, {.37, .07}}, 18, Iron);
+	/* What climbs up at the other corner. */
+	for (int i = 0; i < (high ? 170 : 120); i++) { const double t = r.Unit(), up = t * (eaves - .7), wide = (1 - t) * .55 + .2, q = r.In(.08, .16); s.Blob({.05 + r.Unit() * .08, -5.25 + r.Around(wide) + .5 * std::sin(up * 1.3), .1 + up}, {q * .55, q, q}, 9, Vary(i % 4 ? colour::DeepGreen : colour::Green, r, .16)); }
+	/* A bench, oars, a ladder that hangs there, and buoys. */
+	const auto bench = [&](double y) { s.Box({.12, y - .85, .42}, {.55, y + .85, .49}, Pine, .015); for (double k : {-1.0, 1.0}) s.Box({.16, y + k * .7 - .05, 0}, {.50, y + k * .7 + .05, .43}, Oak, .01); };
+	bench(0);
+	for (double y : {2.35, 2.62}) { s.Bar({.42, y, .02}, {.09, y + .1, 2.7}, .028, .024, 8, Pine); s.Beam({.42, y, .02}, {.34, y + .02, .66}, {1, 0, 0}, .03, .16, Trim, .008); }
+	{ const double z = high ? 3.55 : 1.02; for (double k : {0.0, .42}) s.Beam({.10, -2.4, z + k}, {.10, 2.0, z + k}, {1, 0, 0}, .05, .07, Pine.Times(.85), .008); for (int i = 0; i < 12; i++) s.Bar({.10, -2.2 + i * .36, z}, {.10, -2.2 + i * .36, z + .42}, .016, .016, 6, Pine.Times(.85)); }
+	for (int i = 0; i < 3; i++) { const double y = -2.75 - i * .28, z = 1.55 - (i % 2) * .22; s.Bar({.04, y, z + .5}, {.14, y, z + .5}, .012, .012, 6, Iron); s.Bar({.12, y, z + .48}, {.12, y, z + .16}, .008, .008, 5, ship::Rope, false); s.Blob({.14, y, z}, {.12, .12, .17}, 12, Made(Surface::Plain, i == 1 ? 0xF2EBDC : 0xD0402F, .5)); }
 }
 
 void DockShelter(Shape &s)
@@ -325,6 +359,8 @@ void MakeHarbour(Shape &s, int i)
 		case piece::HARBOUR_HOUSE: Office(s); break;
 		case piece::HARBOUR_SHED: Store(s, false); break;
 		case piece::HARBOUR_STORE: Store(s, true); break;
+		case piece::HARBOUR_SIDE: StoreSide(s, false); break;
+		case piece::HARBOUR_SIDE_HIGH: StoreSide(s, true); break;
 		case piece::DOCK_SHELTER: DockShelter(s); break;
 		case piece::CRANE_RAIL: CraneRail(s); break;
 		case piece::QUAY_CRANE_FOOT: CraneFoot(s); break;

@@ -200,3 +200,14 @@ For after version 37, looked at in pictures and tested without Unreal. Not built
 - `BodyPiece(boat)` and `BodyPiece(plane)` give the piece of a body, because the new ones do not follow the old ones in the list of pieces.
 - Not done: people who look out of the windows, icons of their own, far shapes. To check in the game: lamps and smoke at the right places, and the key.
 - Pictures: riverfold-art/unreal-toy-vehicles/.
+
+## Harbours and airports from close by
+
+For after version 37. Not built in Unreal; tried in a saved game with Game/Check. Switch for all of it: `-RvNoPortLife`. Five new pieces, 1380 in all.
+
+- People: `BuildDock`, `BuildShipyard` and `BuildAirport` with `life` give `ways` and `crew`, as industries do. In harbours and airports they come out by day while something or somebody waits at the station (`FRvHands::Station`); at a shipyard every day. Ways stay free of goods.
+- Stores: `HARBOUR_SIDE` and `HARBOUR_SIDE_HIGH` on both free sides of a row, with windows, a painted sign, a climbing plant, a bench and a barrel. The corner stones flickered with the side walls: they stand 1.5 cm out now.
+- Airports: `WALL_GEAR` between the bays, `HANGAR_WORK` along both walls of a hangar, `TERMINAL_CLOCK` on the roof of a town airport of four bays or more. The concrete has slabs that were made again, cracks, marks of wheels and oil (`PaveAirport`), each kind 2 mm above the other and below the painted lines.
+- To check: whether the wear on the concrete flickers from far; whether people on an airfield walk through the vehicles that wait at the wall; how a hangar looks inside, since the pictures made here are dark there.
+- Not done: people on oil rigs, looks per world for harbours and airports.
+- Picture: riverfold-art/unreal-ports/before-after.png.
