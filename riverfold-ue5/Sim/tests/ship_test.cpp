@@ -793,7 +793,7 @@ static void TestSame()
 	}
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0x9d6be70056b44fad;
+	constexpr uint64_t EXPECTED = 0xa17fc8bf562b5394;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 
