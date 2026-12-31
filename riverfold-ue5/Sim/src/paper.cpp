@@ -19,7 +19,7 @@ NewsGroup GroupOf(NewsKind kind)
 {
 	switch (kind) {
 		case NewsKind::IndustryPlanned: case NewsKind::IndustryOpens: case NewsKind::IndustryGrows: case NewsKind::IndustryShrinks: case NewsKind::IndustryWarning: case NewsKind::IndustryCloses: return NewsGroup::Industries;
-		case NewsKind::CompanyNew: case NewsKind::CompanyWarning: case NewsKind::CompanyForSale: case NewsKind::CompanyBought: case NewsKind::CompanyClosed: case NewsKind::GameOver: case NewsKind::Final: case NewsKind::GoalDone: case NewsKind::GoalFailed: case NewsKind::StoryWon: case NewsKind::StoryLost: case NewsKind::RightsGiven: return NewsGroup::Companies;
+		case NewsKind::CompanyNew: case NewsKind::CompanyShares: case NewsKind::CompanyWarning: case NewsKind::CompanyForSale: case NewsKind::CompanyBought: case NewsKind::CompanyClosed: case NewsKind::GameOver: case NewsKind::Final: case NewsKind::GoalDone: case NewsKind::GoalFailed: case NewsKind::StoryWon: case NewsKind::StoryLost: case NewsKind::RightsGiven: return NewsGroup::Companies;
 		case NewsKind::FirstArrival: return NewsGroup::Arrivals;
 		case NewsKind::StationAccepts: case NewsKind::StationGone: return NewsGroup::Stations;
 		case NewsKind::VehicleNew: case NewsKind::VehicleOffer: case NewsKind::TrainLost: case NewsKind::TrainLoss: case NewsKind::TrainOld: case NewsKind::TrainWaits: case NewsKind::TrainOrders: case NewsKind::TrainJam: case NewsKind::TrainReplace: return NewsGroup::Vehicles;
@@ -67,6 +67,7 @@ static const std::vector<const char *> &HeadlinesOf(NewsKind kind)
 		{NewsKind::GreatWished, {"@ looks for a sponsor", "A great project in @"}},
 		{NewsKind::GreatOpens, {"All of @ celebrates", "The ribbon is cut in @"}},
 		{NewsKind::ScenicLine, {"The most beautiful ride of the land", "Window seats sold out"}},
+		{NewsKind::CompanyShares, {"A word from @", "@ calls on you"}},
 		{NewsKind::GreatEnds, {"@ gives up its great project", "Only a fence is left in @"}},
 		{NewsKind::ShopsFull, {"Full shelves in @", "Sale of the year in @"}},
 		{NewsKind::TownBuilding, {"Something to be proud of in @", "Scaffolding down in @", "@ builds"}},

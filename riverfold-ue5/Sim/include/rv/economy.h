@@ -73,7 +73,7 @@ enum class NewsKind : uint8_t {
 	GoalDone, GoalFailed, StoryWon, StoryLost,
 	VehicleOffer,
 	Message,                 ///< Of a story that a player wrote.
-	GreatWished, GreatOpens, ScenicLine, ShopsFull, GreatEnds,
+	GreatWished, GreatOpens, ScenicLine, ShopsFull, GreatEnds, CompanyShares,
 	COUNT
 };
 struct News {
@@ -188,11 +188,12 @@ struct SetFace { std::array<uint8_t, FACE_PARTS> face{}; bool random = false; te
 struct PlaceHead { int32_t x = 0, y = 0; int32_t turn = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.x, s.y, s.turn); } }; ///< Millimetres, thousandths of a degree.
 struct BuyCompany { uint8_t company = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.company); } };
 struct GiveMoney { uint8_t company = 0; int64_t cents = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.cents); } };
+struct AskToShare { uint8_t company = 0; bool stations = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.company, s.stations); } }; ///< A question to another company, in its news: may we use your tracks, or your stations?
 struct FoundIndustry { Works kind = Works::CoalMine; int32_t x = 0, y = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.x, s.y); } };
 struct SearchIndustry { Works kind = Works::CoalMine; template <class S, class A> static void Fields(S &s, A &a) { a(s.kind); } };
 struct ChangeSetting { Setting setting = Setting::Industries; int32_t value = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.setting, s.value); } }; ///< Only for the host.
 struct CloseCompany { uint8_t company = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.company); } }; ///< Its property disappears. Only for the host.
-using EconomyCommand = std::variant<StartCompany, Borrow, Repay, NameCompany, Paint, SetFace, PlaceHead, BuyCompany, GiveMoney, FoundIndustry, SearchIndustry, ChangeSetting, CloseCompany>;
+using EconomyCommand = std::variant<StartCompany, Borrow, Repay, NameCompany, Paint, SetFace, PlaceHead, BuyCompany, GiveMoney, FoundIndustry, SearchIndustry, ChangeSetting, CloseCompany, AskToShare>;
 
 struct Answer {
 	bool ok = false;
@@ -258,6 +259,7 @@ public:
 	int64_t Worth(const Packet &packet, Fleet fleet, int32_t x, int32_t y) const; ///< What the trip has earned if it ended here now.
 	void Lose(Packet &packet);               ///< Went home, spoiled, or disappeared with its vehicle.
 
+	bool TellOther(uint8_t from, uint8_t to, const std::string &text); ///< News for one company about another one: its name and then the text. False: it was told the same in the last month.
 	void Tell(NewsKind kind, int weight, uint8_t company, Party about, int32_t x, int32_t y, std::string text, std::string who = {}, uint8_t actor = 0, int32_t number = 0);
 
 	/* To look at. */
@@ -298,6 +300,7 @@ private:
 	Answer Run(uint8_t company, const PlaceHead &c, Outside &outside);
 	Answer Run(uint8_t company, const BuyCompany &c, Outside &outside);
 	Answer Run(uint8_t company, const GiveMoney &c, Outside &outside);
+	Answer Run(uint8_t company, const AskToShare &c, Outside &outside);
 	Answer Run(uint8_t company, const FoundIndustry &c, Outside &outside);
 	Answer Run(uint8_t company, const SearchIndustry &c, Outside &outside);
 	Answer Run(uint8_t company, const ChangeSetting &c, Outside &outside);

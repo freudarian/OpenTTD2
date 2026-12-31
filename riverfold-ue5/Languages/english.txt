@@ -1316,6 +1316,14 @@ en You can give at most {1}, because the rest is borrowed.
 # to
 en You have no money of your own to give.
 # to
+en gives you {1}.
+# to
+en asks whether its vehicles may stop at your stations.
+# to
+en asks whether its trains may use your tracks.
+# to
+en You asked this a short time ago.
+# to
 en This industry does not exist in this climate.
 # to
 en This industry is only built from {1}.
@@ -3106,6 +3114,8 @@ en buys a company
 # to
 en gives money away
 # to
+en asks another company to share
+# to
 en builds an industry
 # to
 en searches for a mine or a well
@@ -3601,6 +3611,10 @@ en The ribbon is cut in {1}
 en The most beautiful ride of the land
 # to
 en Window seats sold out
+# to
+en A word from {1}
+# to
+en {1} calls on you
 # to
 en {1} gives up its great project
 # to
@@ -4968,6 +4982,10 @@ en There are no stations here.
 # to
 en A vehicle stands here. Try again when it has left.
 # to
+en lets your vehicles stop at its stations.
+# to
+en closes its stations to your vehicles.
+# to
 
 # Sim streets
 en Put a depot beside a road.
@@ -5673,6 +5691,10 @@ en {1} does not wait at a red signal.
 en The bridge before {1} is open for a ship.
 # to
 en Slowly now. Nobody watches the track but the driver.
+# to
+en lets your trains use its tracks.
+# to
+en closes its tracks to your trains.
 # to
 en This platform no longer exists.
 # to
@@ -6729,6 +6751,24 @@ en Share stations
 en Let vehicles of {1} stop at your stations
 # to
 en Vehicles of {1} may stop at your stations. Click to stop that
+# to
+en Your trains may use their tracks, and your vehicles may stop at their stations.
+# to
+en Your trains may use their tracks, but not stop at their stations.
+# to
+en Your vehicles may stop at their stations. For trains you also need leave for their tracks.
+# to
+en Chat
+# to
+en Ask for stations
+# to
+en Ask for tracks
+# to
+en Ask whether your vehicles may stop at the stations of {1}
+# to
+en Ask whether your trains may use the tracks of {1}
+# to
+en {1} reads it in the news.
 # to
 en How much to give to {1}
 # to
@@ -9147,8 +9187,6 @@ en Shift+Zero
 en Sound, look and rules
 # to
 en Ctrl+Comma
-# to
-en Chat
 # to
 en Talk with the other players
 # to

@@ -97,6 +97,18 @@ static void Other(const World &w, const Ask &ask, const Company &c, Sheet &s)
 	friendly(40, "Track", "Share tracks", "Let trains of " + c.name + " use your tracks", "Trains of " + c.name + " may use your tracks. Click to stop that", tracks, TrainCommand{LetIn{id, !tracks}});
 	friendly(41, "Station", "Share stations", "Let vehicles of " + c.name + " stop at your stations", "Vehicles of " + c.name + " may stop at your stations. Click to stop that", stations, StationCommand{ShareStations{id, !stations}});
 
+	/* What they give us, and what we could ask for. The computer never shares. */
+	auto theirs = w.Rail()->habits.find(id);
+	const bool in = theirs != w.Rail()->habits.end() && std::binary_search(theirs->second.guests.begin(), theirs->second.guests.end(), ask.company);
+	auto host = w.Stops()->guests.find(id);
+	const bool stop = host != w.Stops()->guests.end() && std::binary_search(host->second.begin(), host->second.end(), ask.company);
+	if (in || stop) {
+		Part given;
+		given.rows.push_back(Sentence(in && stop ? "Your trains may use their tracks, and your vehicles may stop at their stations." : in ? "Your trains may use their tracks, but not stop at their stations." : "Your vehicles may stop at their stations. For trains you also need leave for their tracks.", Tone::Good));
+		s.parts.push_back(given);
+	}
+	if (!c.computer) for (bool of_stations : {false, true}) if (!(of_stations ? stop : in)) deal.buttons.push_back(Press(44 + of_stations, "Chat", of_stations ? "Ask for stations" : "Ask for tracks", of_stations ? "Ask whether your vehicles may stop at the stations of " + c.name : "Ask whether your trains may use the tracks of " + c.name, Send(ask, {By(ask, EconomyCommand{AskToShare{id, of_stations}})}, c.name + " reads it in the news.")));
+
 	/* Borrowed money cannot be given away. */
 	const int64_t most = me->cash - me->loan;
 	constexpr int64_t STEP = 1000000;
