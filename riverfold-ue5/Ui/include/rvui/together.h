@@ -149,7 +149,7 @@ private:
 	const rv::online::Party *Who() const;
 	bool Rules() const;                    ///< May look after the game.
 	std::string Look(const rv::online::Manage &what);
-	std::string Alone();                   ///< Goes on alone with a copy of the world where one was a guest.
+	std::string Alone();                   ///< Goes on alone with the world where one was a guest.
 	rv::online::Guest *Asking() const { return this->guest.get(); }
 
 	Sheet MakePlay(const Ask &ask);

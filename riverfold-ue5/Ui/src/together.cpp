@@ -414,12 +414,10 @@ void Together::Leave()
 std::string Together::Alone()
 {
 	if (!this->inside || !this->guest->Now()) return "There is no world to go on with.";
-	/* Written and read again, because the world belongs to the guest. */
-	std::string no;
 	const uint8_t company = this->guest->Company();
-	auto world = Unpack(Pack(*this->guest->Now()->Freeze(), {}, company, this->parallel), this->parallel, no);
-	if (!world) return no;
 	const std::vector<uint8_t> book = this->guest->Book();
+	std::unique_ptr<World> world = this->guest->Give();
+	world->Do({0, Settle{}}, this->parallel); // The players get other numbers, and nobody should undo what somebody else did.
 	this->Begin(std::move(world), company, book);
 	return "";
 }

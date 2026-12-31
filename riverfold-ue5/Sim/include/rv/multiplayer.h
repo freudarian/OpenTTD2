@@ -404,7 +404,8 @@ public:
 	enum class State : uint8_t { Connecting, NeedsPassword, Entering, Waiting, Loading, CatchingUp, Playing, Ended };
 	/** @param own The lasting key of this computer. With the same one somebody comes back as the same player. @param least Fewer rounds for a password are refused: a false host could ask for few to guess the password from the answer. */
 	Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside = {}, const secret::Key &own = secret::RandomKey(), uint32_t least = secret::ROUNDS);
-	~Guest() override { if (this->world && this->on_old_world) this->on_old_world(); }
+	~Guest() override { this->Give(); }
+	std::unique_ptr<World> Give() { if (this->world && this->on_old_world) this->on_old_world(); return std::move(this->world); } ///< For who goes on with it alone. This guest is of no use afterwards.
 
 	void Bond(const secret::Key &key) { this->bond = key; } ///< Wire::Bond() of this line, when it is there and before anything is received.
 	void Received(const uint8_t *bytes, size_t count);
