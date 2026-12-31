@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
+# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | draws [game options] | checks [NAME] [game options] | look [WORDS] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
@@ -53,7 +53,7 @@ levels) shift; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riv
 # What a person would try after a new build, with the real mouse and keys: see RvChecks.cpp. Without a name all of them, and a second start for the changed key.
 checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; w="-windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960"
 	[ "$n" = tunnel ] && w="${w/-RvMap=5/-RvMap=7} -RvRelief=2" # A land where a town soon digs one.
-	one() { rm -f "$f/$1.txt"; run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe $w -RvTest=$1 "${@:2}"; cat "$f/$1.txt"; }
+	one() { rm -f "$f/$1.txt"; run 1500 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe $w -RvTest=$1 "${@:2}"; cat "$f/$1.txt"; }
 	if [ "$n" = scenes ]; then
 		rm -f "$f"/SaveGames/scene*; mkdir -p "$f/SaveGames"
 		cmake -S Sim -B Sim/build > /dev/null && cmake --build Sim/build --config Release --parallel --target rv_scenes 2>&1 | grep -E "error|FAILED"
@@ -101,6 +101,12 @@ server) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; d="$f/serve
 	touch "$f/server-over.txt"; wait; cat "$f/joinserver.txt" 2>/dev/null
 	grep -q "hello server" "$d/log.txt" 2>/dev/null && echo "ok     server: it heard what the player wrote" || echo "FAILED server: it heard nothing from the player"
 	grep -q "The world is saved. Goodbye." "$d/told.txt" && echo "ok     server: it saved its world and stopped" || { echo "FAILED server: it did not stop well"; tail -n 5 "$d/told.txt"; } ;;
+# Ten roads and tracks beside the houses of a town and through its woods in the full world, without the mouse: as usual, and with -RvNoOnlyChanges as until version 37. About three minutes (a guess). The files stay in Saved/Tests.
+draws) shift; d=Packaged/Development/Windows/Riverfold/Saved
+	for x in new old; do w=; [ $x = old ] && w=-RvNoOnlyChanges; rm -f "$d/Tests/draws-$x.txt" "$d/slow.txt"
+		run 300 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvDraws -RvOpen=full-2020 -RvTest=draws-$x $w "$@"
+		echo "== $x"; [ -e "$d/Tests/draws-$x.txt" ] || { echo "FAILED draws: the test did not come to its end"; continue; }
+		cp "$d/slow.txt" "$d/Tests/draws-$x-slow.txt"; cat "$d/Tests/draws-$x.txt"; sed '1,/loading is done/d' "$d/slow.txt" | grep "of the test\|long frame\|pause in" | cut -c1-600; done ;;
 # The long frame of a first start: the test flight as the very first start of a new package, and again right after it. Nothing may have started the package before. Shipping writes its files elsewhere. It deletes nothing of the graphics driver: that folder belongs to all games on the computer.
 firststart) b=${2:-Development}; shift; shift; p="Packaged/$b/Windows/Riverfold"; s="$p/Saved"; e="$p/Binaries/Win64/Riverfold.exe"
 	[ "$b" = Shipping ] && { s="$(cygpath -u "$LOCALAPPDATA")/Riverfold/Saved"; e="$p/Binaries/Win64/Riverfold-Win64-Shipping.exe"; }

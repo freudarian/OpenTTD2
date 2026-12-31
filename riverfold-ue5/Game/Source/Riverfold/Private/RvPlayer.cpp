@@ -4,6 +4,7 @@
 #include "RvWorld.h"
 #include "rvui/field.h"
 #include "rvui/start.h"
+#include "rvui/ten_lines.h"
 #include "rvui/vehicles.h"
 #include "rvui/pace.h"
 #include "rvart/icon.h"
@@ -464,9 +465,9 @@ void ARvPlayer::UseTool(float Delta, const FVector& Start, const FVector& Direct
 		if (!bHasPoint || !bDown || (bPressed && OnlyPrice(Tip)) || Held(rvui::Deed::Price)) return;
 		if (bPressed) { Level = World->Land().Height(Point.X, Point.Y); Stroke++; BrushOwed = 0; }
 		if (!Stroke) return;
-		/* A guest sends the work of the brush ten times in a second, not in each frame. */
+		/* A guest sends the work of the brush ten times in a second, and here it is done thirty times: not in each frame. */
 		BrushOwed += Delta;
-		if (World->Evening->Now.bGuest && BrushOwed < 0.1) return;
+		if (World->Evening->Now.bGuest ? BrushOwed < 0.1 : !World->MayBrush(BrushOwed)) return;
 		const double Worked = BrushOwed;
 		BrushOwed = 0;
 		const Result R = World->Do(MakeSculpt(Brush(Tool - RvRaise), FVector2D(Point), Radius, Worked, Level, Stroke));
@@ -1359,10 +1360,12 @@ void ARvPlayer::RunTest(float Delta)
 		return;
 	}
 
+	/* -RvDraws (dev.sh draws): no flight, only ten roads and tracks beside the houses of the town and through its woods. For each a second to get there, a second in which the line grows with the mouse, and a second after the click. */
+	static const bool bDraws = FParse::Param(FCommandLine::Get(), TEXT("RvDraws"));
 	if (TestTime < 0)
 	{
 		/* Start when everything at the first place is there. */
-		Set(0, 0, 21000, -90, -50);
+		if (bDraws) Set(T.x, T.y, 900, -70, -38); else Set(0, 0, 21000, -90, -50);
 		PlaceCamera(0);
 		TestWait += Delta;
 		if (TestWait > 4 && (World->IsComplete() || TestWait > 25))
@@ -1374,17 +1377,25 @@ void ARvPlayer::RunTest(float Delta)
 		return;
 	}
 	if (TryCosts(Delta)) return;
+	static std::vector<rvui::TenLine> Lines;
+	static int32 Drawn = 0;
+	if (bDraws && Frames.IsEmpty() && World->Now().Around) Lines = rvui::TenLines(Land, *World->Now().Net, *World->Now().Around, T);
+	auto Long = [&](int32 Part) { return !bDraws ? PartSeconds[Part] : Part == 8 ? 3.0 * Lines.size() : 0; };
 	const uint64 Cycles = FPlatformTime::Cycles64();
 	const float Ms = FPlatformTime::ToMilliseconds64(Cycles - LastCycles);
 	LastCycles = Cycles;
 
 	double At = TestTime;
 	int32 Part = 0;
-	while (Part < PARTS && At >= PartSeconds[Part]) At -= PartSeconds[Part++];
+	while (Part < PARTS && At >= Long(Part)) At -= Long(Part++);
 	Frames.Add({float(TestTime), Ms, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), float(World->BrushMs), float(World->StreamMs), FMath::Min(Part, PARTS - 1)});
 	World->BrushMs = 0;
+	static TArray<double> Spent;
+	if (GRvTestSpent) for (int32 i = 0; i < Spent.Num(); i++) Frames.Last().Of[i] = float(Spent[i]);
+	Spent.Init(0, int32(rvui::Cost::COUNT));
+	GRvTestSpent = &Spent;
 	if (Part >= PARTS) { FinishTest(); return; }
-	const double U = At / PartSeconds[Part], Soft = U * U * (3 - 2 * U);
+	const double U = At / Long(Part), Soft = U * U * (3 - 2 * U);
 	switch (Part)
 	{
 		case 0: Set(0, 0, 21000, -90 + 40 * U, -50); break;
@@ -1398,11 +1409,31 @@ void ARvPlayer::RunTest(float Delta)
 		{
 			const double X = Shaping.X + 260 * FMath::Sin(U * 9), Y = Shaping.Y + 160 * FMath::Cos(U * 7);
 			Set(Shaping.X, Shaping.Y, 520, 20 + 15 * U, -33);
-			World->Do(MakeSculpt(U < 0.4 ? Brush::Raise : U < 0.65 ? Brush::Lower : U < 0.85 ? Brush::Flatten : Brush::Smooth, FVector2D(X, Y), U < 0.5 ? 60 : 110, Delta, 24, 1 + int32(U * 6)));
+			if (!World->MayBrush(BrushOwed += Delta)) break;
+			World->Do(MakeSculpt(U < 0.4 ? Brush::Raise : U < 0.65 ? Brush::Lower : U < 0.85 ? Brush::Flatten : Brush::Smooth, FVector2D(X, Y), U < 0.5 ? 60 : 110, BrushOwed, 24, 1 + int32(U * 6)));
+			BrushOwed = 0;
 			break;
 		}
 		case 8:
 		{
+			if (bDraws)
+			{
+				const rvui::TenLine& Is = Lines[int32(At / 3)];
+				const FVector2D A(Is.draft.ax / 1000.0, Is.draft.ay / 1000.0), B(Is.draft.bx / 1000.0, Is.draft.by / 1000.0);
+				const double Since = FMath::Fmod(At, 3.0);
+				bFollow = false; WantedFocus = FVector((A + B) / 2, 0); WantedDistance = 260; WantedPitch = -38; WantedYaw = -70;
+				if (Drawn > int32(At / 3)) break;
+				if (Since < 1) { if (Tool) ChooseTool(RvLook); break; }
+				if (!Tool) { ChooseTool(Is.draft.kind == Kind::Road ? RvDrawRoad : RvDrawTrack); From = A; bChain = true; }
+				Draft = MakeDraft(A + (B - A) * FMath::Min(1.0, 0.3 + (Since - 1) * 0.8));
+				World->WantPlan(&Draft);
+				if (Since < 2) break;
+				const bool bBuilt = BuildDraft();
+				TestBuilt += bBuilt; Drawn++;
+				RvSlowSay(FString::Printf(TEXT("line %d of the test, a %s with %d trees in its way and %d houses beside it: %s"), Drawn, Is.draft.kind == Kind::Road ? TEXT("road") : TEXT("track"), Is.trees, Is.houses, bBuilt ? TEXT("built") : *Message));
+				ChooseTool(RvLook);
+				break;
+			}
 			/* A line grows and winds, first as a road and then as a track. The preview follows the mouse, and each second a part is built. */
 			const int32 Turn = int32(At), Row = Turn / 6;
 			const double Part1 = At - Turn, X0 = Building.X, Y0 = Building.Y + Row * 130, Long = Row ? 170 : 90;
@@ -1448,6 +1479,23 @@ void ARvPlayer::FinishTest()
 		const int32 N = Ms.Num();
 		Text += FString::Printf(TEXT("%s | %.0f | %.1f | %.1f | %.1f | %.1f | %d | %d | %.1f | %.1f | %.1f\n"), p < 0 ? TEXT("all") : PartNames[p], N * 1000 / Sum, Sum / N, Ms[N * 95 / 100], Ms[N * 99 / 100], Ms.Last(), Slow, Freeze, Gpu / N, Game / N, Render / N);
 	}
+	/* Which part of the game takes the time: in the average frame, and in the worst one. */
+	Text += TEXT("what the game does | average ms / longest ms\n");
+	for (int32 p = -1; p < PARTS; p++)
+	{
+		FString Row;
+		for (int32 c = int32(rvui::Cost::Trains); c <= int32(rvui::Cost::Windows); c++)
+		{
+			double Sum = 0, Most = 0;
+			int32 N = 0;
+			for (const FRvFrame& F : Frames) if (p < 0 || F.Part == p) { Sum += F.Of[c]; Most = FMath::Max(Most, double(F.Of[c])); N++; }
+			if (N && (Sum / N > 0.05 || Most > 2)) Row += FString::Printf(TEXT(" | %s %.1f / %.0f"), UTF8_TO_TCHAR(rvui::NameOf(rvui::Cost(c))), Sum / N, Most);
+		}
+		if (Row.Len()) Text += (p < 0 ? TEXT("all") : PartNames[p]) + Row + TEXT("\n");
+	}
+	GRvTestSpent = nullptr;
+	/* What lies in the memory of the graphics card, the largest first: in the log. */
+	if (GEngine) GEngine->Exec(GetWorld(), TEXT("rhi.DumpResourceMemory 60"));
 	const FString Base = FPaths::ProjectSavedDir() / TEXT("Tests") / TestName;
 	FFileHelper::SaveStringToFile(Csv, *(Base + TEXT(".csv")));
 	FFileHelper::SaveStringToFile(Text, *(Base + TEXT(".txt")));

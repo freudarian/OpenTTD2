@@ -353,7 +353,7 @@ public:
 	void Claims(const Party &party, Cargo kind, std::vector<Claim> &out) const;
 	void Arrive(uint32_t station, Packet packet, Economy &economy);
 	bool Busy(uint32_t berth) const;       ///< A vehicle stands there, so it cannot be removed.
-	int Parts(uint8_t company) const;      ///< Facts::stations
+	int Parts(uint8_t company, uint32_t only = 0) const; ///< Facts::stations. Of one station, if you name it.
 	int Served(uint8_t company, int64_t tick) const; ///< Facts::served
 
 	/* For vehicles. */

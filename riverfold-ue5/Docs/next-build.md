@@ -303,23 +303,39 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 | Deeper daylight, fresher grass, rows on fields | [look.md](look.md), "Version 37 beside the chosen pictures" | the usual pictures; the light off with -RvNoDeeperDay |
 | Bridges, tunnel mouths and platforms in the stone of their world | `InStone` in `RvHomes.cpp`, [look.md](look.md), "Bridges, tunnels and platforms of each world" | a stone bridge in the toy world has coloured blocks; off with -RvNoStoneWorlds, platforms with -RvNoVaried |
 | Rivals build more railways, airports fit in more places (a little higher when a hill stands before the runway, and a small corner of a beach may be filled), and a canal joins a river without a fault (rules only) | [rivals.md](rivals.md), [aircraft.md](aircraft.md) | a game with rivals after some years |
+| City and International airports fit in many more places, and the tool says why a place is refused and shows the nearest one that works (rules and windows only) | [aircraft.md](aircraft.md) | from 1948: a City airport in the hand, the mouse still over a town for half a second. Beside the mouse stand why not, "Nearest place" with distance and direction, and "Price there", with a green mark on the land. The search runs beside the picture for up to a second, which must not stutter |
+| A full store is told in the news and the windows, the news of the year names the largest cost, a station says what it costs in a year, and a camera on a vehicle waits at the door of its depot (rules and windows only) | [economy.md](economy.md), `Ui/src/stations.cpp`, `Ui/src/camera.cpp` | the window of a station; a works whose goods nobody takes away |
+| Medium flies as smoothly as High: trees change one kind of one square in a frame, land that nobody needs is forgotten, a brush works thirty times in a second, far towns keep all their parts | [quality.md](quality.md); `ShadeTrees`, `UpdateLand`, `MayBrush` in `RvWorld` | see "To measure first in 39" |
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 39` makes the pictures with 39 in their name, `look 38` and `look 37` those of the versions before, `look` all 63, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 39` makes the pictures with 39 in their name, `look 38` and `look 37` those of the versions before, `look` all 67, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.
 - The game does the rest in the part `scenes` of `RvChecks.cpp`. It can open a window, switch colours on, draw a line up to its end without building it, set a quality level, follow a vehicle, or go to a bank, a lookout or steps nearby. A line is drawn as after the key of its tool: the bar opens, a click, and the mouse waits at the other end. Right before each picture the game asks whether the window, line, strip or colours are there. When not, or when there is no picture, its line in `list.txt` says "DO NOT JUDGE THIS ONE" and why. Whether it looks right only the picture tells.
 - A new picture is one line with `Shot` in `looks.cpp`, and its name in the table in `main`.
 - Not in it: the great works of towns (`dev.sh checks scenes` has one). The song line shows only while the folder MP3 has no songs.
-- Without Unreal only the places of the cameras were looked at, for 24 of them.
+- Without Unreal only the places of the cameras were looked at, for 26 of them.
 
 ### What stops a package, found before
 
 The ensure that stopped the package of 38 is now found by `Game/Check/strict/cooks.py`: a name in `DefaultScalability.ini` that Unreal did not make for quality levels. `strict.sh` runs it with our own list of names. `dev.sh package` runs it first, in a second, and compares with Epic's own `BaseScalability.ini`; `COOKS=no` before the command packages all the same. It also finds a map, class or model in the settings or the code that is not there, and what only the editor has. Unreal tells only the first wrong name of a run, this check tells all.
 
 ### To measure first in 39
+
+`LEVELS="0 1" Scripts/dev.sh levels -RvOpen=full-2020`, about 10 minutes (a guess), beside the numbers of 38 in [quality.md](quality.md). Expected: Medium has no more frames above 25 ms than High had (22), Low about half of its 40, and both need clearly less memory of the card than the 7.2 and 7.4 GB of 38. The new end of each report says which part of the game took the time. Look at two pictures of Medium: far towns and woods as at High. At one picture of Low: no rows of dark teeth on slate roofs and above the blinds of glass towers (`r.Shadow.Virtual.NormalBias`, twice the usual), and no strip of light between a house and its shadow.
+
+`Scripts/dev.sh draws`, about three minutes (a guess): ten roads and tracks beside the houses of a town and through its woods in the full world, without the mouse, once as usual and once with `-RvNoOnlyChanges`. The lines are looked for in the world itself (`rvui/ten_lines.h`); in the cloud all ten could be built. For each line of the test the output shows whether it was built, and the long frames and pauses after it. The usual flight never drew near a town, so in 38 it could show no difference.
+
+The flight in the full world once more with `-RvSlow`: `Scripts/dev.sh test slow39 -RvSlow -RvOpen=full-2020`. In 38 nearly all "long frames" of such a flight were still **behind the loading picture**, where the world may take its time; those lines say so now. While flying two were left in each run:
+
+- About 30 ms right after the jump to the corner of the map, on the thread of the game, in "homes". Likely the lists of all squares that are suddenly far away, thrown away at once: about 300 of them, 0.04 ms each in the cloud. Now four in a frame. The line "slow homes" tells whether something else is left.
+- One of 43 to 62 ms, about eight seconds into the fast flight, on the thread that draws, at High and Ultra. The files don't say why, so nothing was changed. The place differs by up to 4 km from run to run, so it is not one model; a list on the graphics card that has to grow is a guess ([somebody else's case in 5.8](https://forums.unrealengine.com/t/ue-5-8-2-severe-gpu-residency-stalls-during-world-partition-distance-field-buffer-resizing/2841748)). The lines "pause in frame", from 35 ms on now, name the function of the engine: `grep "pause in" Saved/slow.txt`.
+
+The beginning of a song held up the picture for 73 ms, because its file was read at once. It is read beside the frames now: listen whether a song still begins, also after "next".
+
+By hand: shape land with each brush, also in a full world; it should feel as before. Fly away for half a minute and back: no holes in the land.
 
 The usual flight on a map of 32 km that begins at its edge, once as usual and once with `-RvNearLand`. Counted, not measured: 832 pieces of land in place of 736 from the middle, 814 in place of 568 from the edge, and on maps up to 16 km as many as before or fewer. A piece has 8,192 triangles.
 
@@ -488,7 +504,7 @@ Left without a button, on purpose: "Only show the price" (every tool shows its p
 
 To measure: start with `-RvSlow`, load a saved game with F9, and read `Saved/slow.txt`: "start: ..." has the milliseconds of the models and of the waiting for the world, "loading, view 3 of 17: ..." what each view waited for, and "loading is done in ..." the whole. When a view waits longest for land, the 30 ms of `LandMs` are the limit. If the second world shows a long frame in the first seconds, compare with `-RvAllViews`. The memory grows a little, because the models stay between two worlds: the check `loads` tells.
 
-**The pause lines.** A thread of its own looks at the clock. When a frame lasts longer than 60 ms after the loading, it asks the engine where three threads are at that moment: the game, the one that draws, and the one that talks to the graphics card. It asks again after 80, 100, 130 ms and so on, ten times at most. The innermost function comes first. This works the same way as the engine's own detector of pauses, which Shipping leaves out. Read them like this:
+**The pause lines.** A thread of its own looks at the clock. When a frame lasts longer than 35 ms after the loading (60 until version 38), it asks the engine where three threads are at that moment: the game, the one that draws, and the one that talks to the graphics card. It asks again after 80, 100, 130 ms and so on, ten times at most. The innermost function comes first. This works the same way as the engine's own detector of pauses, which Shipping leaves out. Read them like this:
 
 | The line of "game" has | Then |
 | --- | --- |
@@ -518,7 +534,7 @@ It needs the names: `Riverfold-Win64-Shipping.pdb` must be in `Game/Binaries/Win
 | `favourite` | Keeps the settings of the road tool under a name, changes them, takes the favourite, and throws it away | `favourite` |
 | `windows` | Two clicks on a title roll a window up and down. A pinned window stays with Escape | `windows-rolled`, `windows-pinned` |
 | `tunnel` | A land of its own (`-RvMap=7 -RvSize=8 -RvRelief=2`), a second start: towns grow until one has dug a tunnel. The road lies free before both ends, and the hill lies over them | whether the walls stand well in the hill: `tunnel-one`, `tunnel-other`, `tunnel-above` |
-| `scenes` | A start of its own, without the mouse, also in `dev.sh version`. Opens eight small saved games that `Sim/tools/scenes.cpp` makes in about a minute: the climates north, south and toy with their own industries, a flood behind a beach, a jet that crashes at a small airport, people who change from one bus to another, a lumber works that fells trees, and a great work of a town that opens. Each is saved up to 40 seconds before it happens. About five minutes, a guess | whether it looks right: `scenes-scene-*`, and `-before` where something happens |
+| `scenes` | A start of its own, without the mouse, also in `dev.sh version`. Opens sixteen small saved games that `Sim/tools/scenes.cpp` makes in about a minute: the climates north, south and toy with their own industries and the bare ground of the desert, a flood behind a beach, a jet that crashes at a small airport, people who change from one bus to another, a lumber works that fells trees, and a great work of a town that opens. New in 39: a truck brings wood to a paper works, copper ore to a smelter and yarn to a kite works, trucks hand their coal to a train and have their share, a town in the snow gets food and one in the desert the last of its food and water, and later in both a new building begins. Each is saved up to 40 seconds before it happens. About ten minutes, a guess | whether it looks right: `scenes-scene-*`, and `-before` where something happens |
 | `language` | Game, Language, the first translation, English | `language` |
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
 | `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |

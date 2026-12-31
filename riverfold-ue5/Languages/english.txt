@@ -7692,7 +7692,7 @@ en Click on your depot. There you buy vehicles.
 # to
 en Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass. Carry away what the works at the end make too: when their store is full, they take no more.
 # to
-en Well done, this line earns money. Longer ways pay more, and more vehicles carry more.
+en Well done, this line earns money. Stops cost money every month, so buy some more vehicles for the same line. Longer ways pay more.
 # to
 en Your shipyard is ready. Click on it: there you buy ships.
 # to
@@ -13115,6 +13115,8 @@ en may not stop here
 en People who live close to it
 # to
 en Serves only
+# to
+en nothing: nobody lives or works close enough
 # to
 en nothing yet
 # to

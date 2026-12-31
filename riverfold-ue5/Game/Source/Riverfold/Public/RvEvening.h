@@ -88,6 +88,7 @@ public:
 	double NextNote = 0;
 	bool bTest = false;                    ///< Tests save in a folder of their own.
 
+	TSharedPtr<struct FStreamableManager> Reader; ///< Reads files of the game beside the frames.
 	/** The picture of a saved game, for a window that was made. The PNG, or nothing. */
 	std::vector<uint8_t> SavePicture(uint64 Key);
 	void KeepPictures(const rvui::Sheet& Sheet); ///< Only for the thread that has the loop.
@@ -95,7 +96,6 @@ public:
 private:
 	/* All models and materials: asked for at once when the program starts, read beside the saved game, and kept while levels come and go.
 	 * Without this each new level threw them away and read them again, one after the other. -RvNoEarly: as before. */
-	TSharedPtr<struct FStreamableManager> Reader;
 	TSharedPtr<struct FStreamableHandle> Early;
 	void KeepPlayer(bool bNow);            ///< The name, choices and tickets of the player, in a file of their own.
 	FString PlayerFile;
