@@ -5420,7 +5420,19 @@ en {1}It stood here when the game began.
 # to
 en {1} It is protected, so the town leaves it alone.
 # to
-en {1} When it is old, the town may build something larger here.
+
+# Sim town_plots
+en something larger here, for example:
+# to
+en In about {1} years this building is old enough, and then the town can put {2}
+# to
+en It is old enough. {1} can put {2} That happens sooner when the town grows fast: with stops that are visited often, and with what the town needs.
+# to
+en The plan for this district allows nothing larger.
+# to
+en Nothing larger is built so far from the middle. When {1} grows, its centre becomes wider and can reach this place.
+# to
+en Nothing larger is built in a town of this size, in these years.
 # to
 
 # Sim town_world
@@ -7354,6 +7366,14 @@ en Ships below it
 # to
 en up to {1} high
 # to
+en Connects
+# to
+en {1} with {2} more
+# to
+en other town
+# to
+en other towns
+# to
 en This drawing no longer fits here: {1}
 # to
 en A tunnel
@@ -9142,8 +9162,6 @@ en Hide the windows
 # to
 en Only the land. Again: they come back
 # to
-en Ctrl+H
-# to
 en Take a picture
 # to
 en Opens the window for pictures
@@ -9405,8 +9423,6 @@ en Ctrl+P
 en Mute
 # to
 en No music for a moment
-# to
-en Ctrl+M
 # to
 en Backspace
 # to
@@ -11710,6 +11726,8 @@ en This address may come in again
 # to
 
 # Ui plots
+en What comes after it
+# to
 en Built in
 # to
 en Room for people
@@ -14861,8 +14879,6 @@ en {1} of your files cannot be played
 en Your own songs come from the folder MP3
 # to
 en Looking in the folder MP3...
-# to
-en Copy MP3 files into the folder MP3 beside the game
 # to
 
 # Game RvWorld

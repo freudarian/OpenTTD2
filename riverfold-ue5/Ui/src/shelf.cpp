@@ -110,12 +110,20 @@ int32_t DrawnAs(const Catalog &goods, Good kind, int32_t number)
 	return int32_t(like) - (moves ? int32_t(std::count_if(from.begin(), from.begin() + std::ptrdiff_t(like), [](const Origin &o) { return o.addon >= 0; })) : 0);
 }
 
+std::string ForMac(std::string text)
+{
+	for (const auto &[from, to] : std::initializer_list<std::pair<std::string_view, std::string_view>>{{"Alt + F4", "Cmd + Q"}, {"Ctrl", "Cmd"}, {"Alt +", "Option +"}, {"Shift or Alt", "Shift or Option"}})
+		for (size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += to.size()) text.replace(at, from.size(), to);
+	return text;
+}
+
 const std::string &Speaker::Say(const std::string &english)
 {
-	if (!this->language) return english;
+	if (this->English()) return english;
 	if (const auto known = this->said.find(english); known != this->said.end()) return known->second;
 	if (this->said.size() >= MOST) this->said.clear();
-	return this->said.emplace(english, this->language->Say(english)).first->second;
+	std::string text = this->language ? this->language->Say(english) : english;
+	return this->said.emplace(english, ON_MAC ? ForMac(std::move(text)) : std::move(text)).first->second;
 }
 
 } // namespace rvui

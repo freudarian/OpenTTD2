@@ -22,6 +22,10 @@ It also reads `RvMakeAssetsCommandlet.cpp` of the editor module, and `strict/sha
 
 It can't say how the game looks with its materials, nor how fast it is. It found 3 mistakes in the first code that it saw.
 
+## What stops a package
+
+A cook counts every error and every ensure, also when the editor builds and the game runs in it. `strict/cooks.py` looks for what we know of that: names in `DefaultScalability.ini` that Unreal did not make for quality levels (they need `ECVF_Scalability`), a map, class or model that is not there, and what only the editor has. `strict.sh` runs it, and `dev.sh package` does so before it begins, with Epic's own list of names. Its own list is `LEVELS` in that file.
+
 ## Nothing may throw
 
 Unreal builds without exceptions, so a throw ends the game and says nothing. `strict/throws.py` finds the calls that can throw, in the game, the rules, the windows and the models; `strict.sh` runs it. Write in place of them:

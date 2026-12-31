@@ -605,6 +605,6 @@ void ARvHud::DrawMusic(ARvPlayer& P, float S)
 	Button(P, TEXT("Both"), X, Y2, S, ERvAct::Music, 12, T.from == rvui::MusicFrom::Both, true);
 	Button(P, TEXT("Folder"), X, Y2, S, ERvAct::Music, 9, false, true);
 	const FString Help = Mine ? (T.mine && T.mine->bad ? FString::Printf(TEXT("%d of your files cannot be played"), T.mine->bad) : FString(TEXT("Your own songs come from the folder MP3")))
-		: T.mine && !T.mine->looked ? FString(TEXT("Looking in the folder MP3...")) : FString(TEXT("Copy MP3 files into the folder MP3 beside the game"));
+		: T.mine && !T.mine->looked ? FString(TEXT("Looking in the folder MP3...")) : FString(TEXT("Put MP3 files in the folder MP3 of the game."));
 	WriteText(Help, Dim, X0 + 12 * S, Y0 + 149 * S, Font, 0.85f * S);
 }

@@ -8,6 +8,7 @@ namespace rv {
 /** @param p Where it should happen. */
 inline bool Happened(const World &w, std::string_view what, Vec2 p)
 {
+	if (what == "here") return true; // Only a place to look at.
 	if (what == "homes") return w.Cities() && !w.Cities()->list.empty() && !w.Homes()->Near(p - Vec2{200, 200}, p + Vec2{200, 200}).empty();
 	if (what == "works" || what == "felled") {
 		if (w.Money()) for (const auto &[id, i] : w.Money()->industries) if (i.site->Distance(p) <= 0) return what == "works" || i.now.made[0] > 0;

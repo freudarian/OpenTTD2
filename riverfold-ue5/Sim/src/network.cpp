@@ -1656,10 +1656,8 @@ struct Planner {
 				p.touched.push_back(node);
 				if (!UpdateCuts(net, node)) { this->Fail(net.GetNode(node)->p, "There is not enough room for this crossing. Leave more space to the next one."); return; }
 				if (!SoundCrossing(net, node)) this->Fail(net.GetNode(node)->p, "These roads are too close beside each other for a crossing. Choose a wider angle.");
-				/* Where the width changes the road needs more room than for a crossing of streets, so look again. */
-				const std::vector<uint32_t> &arms = net.GetNode(node)->edges;
-				if (std::all_of(arms.begin(), arms.end(), [&](uint32_t id) { return net.GetEdge(id)->road == RoadKind::Street; })) continue;
-				for (uint32_t id : arms) if (const Edge &e = *net.GetEdge(id); (e.a == node && e.cut_a > 0 && !rv::OnGround(e, 0, e.cut_a)) || (e.b == node && e.cut_b > 0 && !rv::OnGround(e, e.Length() - e.cut_b, e.Length()))) this->Fail(net.GetNode(node)->p, "A bridge or a tunnel is too close to this crossing, or to the place where the road changes its width.");
+				/* The picture draws a bridge only as far as the crossing, so a crossing with a part of one would hang in the air. */
+				for (uint32_t id : net.GetNode(node)->edges) if (const Edge &e = *net.GetEdge(id); (e.a == node && e.cut_a > 0 && !rv::OnGround(e, 0, e.cut_a)) || (e.b == node && e.cut_b > 0 && !rv::OnGround(e, e.Length() - e.cut_b, e.Length()))) this->Fail(net.GetNode(node)->p, "A bridge or a tunnel is too close to this crossing, or to the place where the road changes its width.");
 			}
 		} else {
 			for (const Cross &c : this->crosses) {

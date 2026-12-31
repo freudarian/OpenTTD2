@@ -582,7 +582,11 @@ void Terrain::Dig(const std::vector<Channel> &canals, const Parallel &parallel, 
 				/* Where the shore was dug away the water of the river or lake comes in. */
 				const LandRect rect = TileRect(number);
 				const double x = rect.x0 + int(at % TILE), y = rect.y0 + int(at / TILE), ground = tile->height[at];
-				if (far > q.half + 0.5 || ground >= q.level || (*water)[at] != LandTile::BY_MAP || (this->map ? this->map->Water(x, y, ground) : ground < 0 ? 0 : NO_WATER) != NO_WATER) return;
+				if (far > q.half + 0.5 || ground >= q.level || (*water)[at] != LandTile::BY_MAP) return;
+				/* Its bank may go through the middle of this square metre, so ask at the four corners. */
+				bool all = true;
+				for (double side_x : {-0.5, 0.5}) for (double side_y : {-0.5, 0.5}) all &= (this->map ? this->map->Water(x + side_x, y + side_y, ground) : ground < 0 ? 0 : NO_WATER) != NO_WATER;
+				if (all) return;
 			}
 			/* Where two canals meet the water is the same, or a lock keeps the lower one here. */
 			float &level = (*water)[at];

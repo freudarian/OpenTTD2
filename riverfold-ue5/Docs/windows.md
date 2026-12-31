@@ -167,6 +167,8 @@ With nothing in the hand, the mouse chooses in the world itself. `Ui/include/rvu
 
 The window "See through" (`SeeThrough` 221) also has colours that lie on the land itself, under roads and houses: `Taste::wash`, one at a time or none. The legend in the window tells what each colour means. `Ui/include/rvui/wash.h` works out the colours for one square, on any thread; `RvWash.cpp` lays them on the land near the camera with the material `M_Wash`. They change while the player builds, and cost nothing when none is chosen.
 
+While a road is drawn, the row "Connects" names the towns that can reach each other because of it and could not before, with a sign at the largest of them. For a track it counts stations of the company. No row: nothing changes.
+
 "Room for airports" shows how large an airport the towns accept with its middle at a place, by the noise they already hear, or by their number when the game counts airports. Which way the airport is turned matters a little too, so near a limit the colour is a guess, and the picture that follows the mouse has the last word. "Room for ships" shows which class of ship fits: how deep the water is, and how much room each bridge leaves above it. Bridges are drawn stronger. How wide the water is, is not in it.
 
 "Profit" shows your lines, like the view with that name on the map: see [survey.md](survey.md).

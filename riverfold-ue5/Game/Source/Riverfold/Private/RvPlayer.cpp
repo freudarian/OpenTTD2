@@ -187,7 +187,7 @@ void ARvPlayer::Play(float Delta)
 
 	FVector Start, Sight;
 	double X = 0, Y = 0;
-	const bool bMouse = PC->GetMousePosition(X, Y);
+	const bool bMouse = !HeldAt && PC->GetMousePosition(X, Y);
 	const FVector2D Now(X, Y), Screen(FVector2D(GEngine->GameViewport->Viewport->GetSizeXY()));
 	bOverBar = false;
 	if (!bHidden && UiOver < 0) for (int32 i = 1; i < RvTools; i++) // Not through a window that lies over them.
@@ -215,6 +215,12 @@ void ARvPlayer::Play(float Delta)
 		break;
 	}
 	bHasPoint = !bOverBar && bMouse && PC->DeprojectScreenPositionToWorld(X, Y, Start, Sight) && World->Pick(Start / 100, Sight, Point);
+	if (HeldAt)
+	{
+		bHasPoint = true;
+		Point = FVector(*HeldAt, World->Surface(HeldAt->X, HeldAt->Y));
+		PC->ProjectWorldLocationToScreen(Point * 100, Mouse);
+	}
 	HoldLoad(PC, Now, bOnMap || !bMouse, Delta);
 	if (bUiAsked && !OnMap() && !bOverBar && bMouse && Hit(EKeys::LeftMouseButton) && !rvui::Field::Types(UiAsked.input)) GiveUi(-1); // A click on the land: never mind the choice that was open.
 	/* A short click on the right button ends the line, and then puts the tool away. */
@@ -1138,7 +1144,7 @@ void ARvPlayer::ChooseQuality(float Delta)
 {
 	static rvui::Chooser Looks;
 	const double Card = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
-	if (!Looks.Frame(GRvTaste.display, Delta, Card > 0 ? Card : Delta * 1000, World->IsComplete())) return;
+	if (!Looks.Frame(GRvTaste.display, Delta, Card, World->IsComplete())) return;
 	RvShowScreen();
 	for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); // Or the next click in the settings would bring back what was there before.
 	const auto Quality = rvui::QualityOf(GRvTaste.display);
