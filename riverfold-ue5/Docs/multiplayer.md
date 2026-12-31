@@ -52,6 +52,8 @@ uint32_t number = guest.Do(command);    // Asks the host.
 - Save `Pass()` for each game. With that ticket somebody comes back as the same player, with the same company. It stays the same for as long as the host knows the player, also when the line breaks while joining or the host goes on from an older save.
 - A guest first watches. `Do(StartCompany)` starts a company, `Join(company, password)` joins one, `Join(0)` watches again. Whoever started a company that still exists cannot start another one: they join it again, or the host closes it.
 - The list of players (`People()`, `Room()`) can be a moment earlier than the world: look up a company before you use it.
+- After a broken line `Again()` knocks as the same player on a new line, and the last world stays in `Now()` until the next one is there. What stood in `Hoped()` at that moment is forgotten: nobody knows whether it arrived. `rvui::Together` calls it by itself.
+- When something is refused where another player built in the last five seconds, the reason begins with that name: "Anna was building here just before you."
 - `on_new_world` can come again later: when the worlds became different, or when the host began another one. Never keep pointers into the old world.
 
 ## Together and against each other
@@ -85,8 +87,8 @@ The texts of add-ons, and the stories and rivals that players wrote, are part of
 - Commands wait in a row for each player, and everybody has a turn. The host works at most 15 ms on them in a frame, and a quarter of a second in each second for one player.
 - Two wrong passwords are free. After that an address waits longer each time, up to a minute.
 - Passwords use PBKDF2 with 600,000 rounds, and the exchange of SCRAM (RFC 5802): both sides prove that they know the password, and nobody who listens can use the answer again.
-- Who says nothing for 15 seconds is dropped. Who stays more than 20 seconds behind gets a warning, and has to leave after a minute.
+- Who says nothing for 15 seconds is dropped. In the first minute after loading it may take 60 seconds, because a slow computer is busy with the picture. Who is more than 20 seconds behind and comes no nearer gets a warning, and has to leave after a minute. Whoever comes nearer may stay, however long it takes. Loading only ends when nothing has arrived for ten minutes.
 
 ## Trying it
 
-`online_test` runs a host and guests in one program, with slow lines that cut everything in odd pieces: `join`, `companies`, `trouble`, `strangers`, `together`, `nonsense` (thousands of commands with impossible values) and `large`. `online_wire` and the program `rv_together` use a real line (connection.md). Two real computers have not been tried yet.
+`online_test` runs a host and guests in one program, with slow lines that cut everything in odd pieces: `join`, `companies`, `trouble`, `broken`, `strangers`, `together`, `nonsense` (thousands of commands with impossible values) and `large`. `online_wire` and the program `rv_together` use a real line (connection.md). Two real computers have not been tried yet.

@@ -90,6 +90,19 @@ The router of the host must let TCP on the port through (28470) to the computer 
 - The address given to `Connected` has no port, and an old address inside a new one is written the old way: a ban holds for both.
 - A guest is about 3 steps (0.15 s) behind on a good line. When more steps wait than the line needs, it runs 6% faster until they are gone.
 
+## Tried over a poor line
+
+On 2026-12-31 several programs played over a line that loses and delays real packets (a network of its own for each guest, `riverfold-measure/together/` in the project files). Each time the worlds were equal at the end.
+
+| What | Result |
+|---|---|
+| Delay of 100 to 600 ms there and back, 0.5 to 3% of the packets lost | Plays. An answer to a command takes the delay and 0.2 to 0.4 s |
+| Line gone for 5, 10 or 12 seconds | Goes on by itself. TCP waits longer each time before it asks again, so what a guest did meanwhile arrived up to 7 seconds after the line was back |
+| Line gone for 20 or 40 seconds | The guest comes back by itself within about 6 seconds, and loads the world again |
+| The game of the host crashes, and is opened again from its last save | The guests come back by themselves, when it is open within five minutes |
+| Joining a full world of 32 km with 2,500 vehicles (31 MB) | 30 seconds at 20 Mbit/s, 75 at 8 Mbit/s with 300 ms and 0.5% lost |
+| The same with a computer that needs many times longer for each step | Catches up in 8 seconds, and the host keeps its speed |
+
 ## Tried with somebody in the middle
 
 `Sim/tests/line_test.cpp` puts a program between a caller and a host that changes one bit, repeats, swaps, leaves out, shortens and cuts messages, says old ones again, or stops passing them on without telling anybody. The line then ends with a sentence for the player, and nothing that was changed ever reaches the game. Whoever comes back with the ticket has the same company. Seven lines together cost about 0.004 ms of work for each step of the game, both ends counted.

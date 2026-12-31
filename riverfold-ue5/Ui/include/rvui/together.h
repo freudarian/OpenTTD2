@@ -111,6 +111,7 @@ private:
 	bool invited = false;                  ///< It was called with an invitation.
 	std::string problem;                   ///< Why the last game with somebody else ended.
 	bool open = false, inside = false, lost = false, over = false; ///< Over: the player knows that it ended.
+	double away = 0, knock = 0;            ///< Seconds since the line broke, while the guest comes back by itself, and until it knocks again. Away 0: it does not.
 	std::deque<rv::online::Chat> chat;
 	int unread = 0;
 	/* Add-ons. */
@@ -128,6 +129,7 @@ private:
 	void Hear(const rv::online::Chat &c);
 	void Tell(const std::string &text) { if (this->tell && !text.empty()) this->tell(text); }
 	void Arrive();
+	std::string ComeBack();
 	void MakeRoom();
 	void Return();
 	void Stock();

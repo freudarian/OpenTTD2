@@ -6,7 +6,8 @@
 
 namespace rv::online {
 
-static constexpr double SILENCE = 15;      ///< Seconds without a sign of life.
+static constexpr double SILENCE = 15, SILENT_TOLD = 4; ///< Seconds without a sign of life. The host asks for one every two seconds.
+static constexpr double BEHIND = 200;      ///< Steps.
 static double Clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 Guest::Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside, Ticket ticket, uint32_t least)
@@ -23,9 +24,27 @@ void Guest::Finish(End reason, const std::string &message)
 	this->text = message;
 	this->loading = nullptr;
 	this->jobs.clear();
+	this->hoped.clear();                   // Nobody knows any more what became of these.
 }
 
 void Guest::Gone() { this->Finish(End::Lost, "The connection is broken. You can come back, and your company waits for you."); }
+
+void Guest::Again()
+{
+	this->state = State::Connecting;
+	this->lost = true;                     // The next world takes the place of this one.
+	this->copying = false;
+	this->arrived = 0;
+	this->silent = this->progress = 0;
+	this->inbox = {};
+	this->inbox.most = MOST_FROM_HOST;
+	this->events.clear();
+	this->others.clear();
+	this->known = 0;
+	this->fetching.clear(); this->file.clear();
+	this->fetch_size = this->fetch_got = 0;
+	this->file_parts = 0;                  // The host counts for each line.
+}
 
 void Guest::Leave()
 {
@@ -42,8 +61,10 @@ std::string Guest::Text() const
 		case State::Entering: return "Knocking at the door.";
 		case State::Waiting: return "The host is making a copy of the world.";
 		case State::Loading: return "Loading the world: " + std::to_string(int(this->progress * 100)) + "%.";
-		case State::CatchingUp: return "Catching up with the others.";
-		case State::Playing: return this->table.pause_text;
+		case State::CatchingUp:
+		case State::Playing:
+			if (this->silent > SILENT_TOLD) return "The host has not answered for " + std::to_string(int(this->silent)) + " seconds. What you do now arrives when the line is back.";
+			return this->state == State::Playing ? this->table.pause_text : "Catching up with the others.";
 		case State::Ended: return this->text;
 	}
 	return "";
@@ -208,7 +229,7 @@ void Guest::Load()
 	}
 	this->loading = std::make_shared<Job>();
 	this->aside([job = this->loading, bytes = std::move(this->bytes), parallel = this->parallel, map = this->world ? this->world->Map() : nullptr] {
-		job->world = Unpack(bytes, parallel, job->problem, [&](const char *, double done) { job->progress = done; return true; }, map);
+		job->world = Unpack(bytes, parallel, job->problem, [&](const char *, double done) { job->progress = std::max(job->progress.load(), done); return true; }, map);
 		job->done = true;
 	});
 	this->bytes = {};
@@ -251,6 +272,7 @@ void Guest::Update(double seconds, double work)
 	const double pace = this->table.speed / 100.0;
 	if (!this->table.paused || this->known > 0) this->due += seconds / World::STEP * pace * (this->hurry ? 1.06 : 1.0);
 	const double begin = Clock();
+	if (this->known > BEHIND * std::max(1.0, pace)) work = std::max(work, 0.05); // Rather a picture that stutters than a slow computer that never gets there.
 	const uint64_t many = uint64_t(6 + 6 * pace), enough = uint64_t(2 + pace);
 	bool rush = this->known > many;
 	for (bool first = true; !this->events.empty() && !this->lost && this->state != State::Ended; ) {
@@ -296,9 +318,19 @@ void Guest::RunEvent()
 	const Command *said = std::get_if<Command>(&e);
 	if (!said) return;
 	const Command &c = *said;
-	const Result r = this->world->Do(c, this->parallel);
+	Result r = this->world->Do(c, this->parallel);
 	uint32_t mine = 0;
 	if (c.player == this->me && !this->hoped.empty()) { mine = this->hoped.front().number; this->hoped.pop_front(); }
+	/* Two people build at one place at the same time: the reason of the rules says nothing about the other one. */
+	if (int32_t x = 0, y = 0; PlaceOf(c, x, y)) {
+		while (!this->others.empty() && this->others.front().tick + 100 < this->world->tick) this->others.pop_front();
+		if (r.ok && c.player && c.player != this->me) this->others.push_back({this->world->tick, c.player, x, y});
+		else if (!r.message.empty() && !r.ok && mine) for (const Other &o : this->others) if (std::abs(int64_t(o.x) - x) < 150000 && std::abs(int64_t(o.y) - y) < 150000) {
+			const Person *p = this->Find(o.player);
+			r.message = (p ? p->name : "Somebody else") + " was building here just before you. " + r.message;
+			break;
+		}
+	}
 	if (c.company && c.company == this->Company()) this->Note(*this->world, c, r);
 	if (this->on_done) this->on_done(c, r, mine);
 }
@@ -310,6 +342,7 @@ uint32_t Guest::Do(Command command)
 	const uint32_t n = ++this->number;
 	auto no = [&](const char *text) { if (this->on_refused) this->on_refused(n, text); return n; };
 	if (!this->world || this->state == State::Ended) return no("The world is not there yet.");
+	if (this->state < State::Waiting) return no("There is no connection with the host at this moment.");
 	command.player = this->me;
 	command.company = this->Company();
 	Please p{n, std::move(command)};

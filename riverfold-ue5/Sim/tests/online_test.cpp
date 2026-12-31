@@ -196,6 +196,7 @@ static void TestJoin()
 	net.ends.at(anna)->cut = false;
 	Check(net.Plays(anna, 5), "after ten seconds without a line Anna goes on");
 	net.Compare("after that");
+	net.Run(50); // In the first minute after loading the host has more patience.
 	net.ends.at(anna)->cut = true;
 	net.Run(20);
 	Check(net.At(anna).Stands() == on::Guest::State::Ended && !net.host.Find(player), "after twenty Anna is gone: " + net.At(anna).Text());
@@ -474,6 +475,84 @@ static void TestTrouble()
 	net.Compare("at the end");
 }
 
+static void TestBroken()
+{
+	Net net(NewWorld(7, 2));
+	uint32_t anna = net.Call("Anna");
+	net.Plays(anna);
+	net.At(anna).Do({0, EconomyCommand{StartCompany{}}});
+	net.Run(1);
+	const uint8_t company = net.At(anna).Company();
+	const World *before = net.At(anna).Now();
+	/* The cable is out. */
+	auto end = net.ends.at(anna);
+	end->cut = true;
+	net.At(anna).Do({0, EconomyCommand{Borrow{}}});
+	net.Run(6);
+	Check(net.At(anna).Text().find("has not answered for 6") != std::string::npos || net.At(anna).Text().find("has not answered for 5") != std::string::npos, net.At(anna).Text());
+	net.Run(12);
+	Check(net.At(anna).Stands() == on::Guest::State::Ended && net.At(anna).Hoped().empty() && net.At(anna).Now() == before, "the line is given up, and the world can still be seen");
+	/* The same guest, on another line. */
+	net.ends.erase(anna);
+	end->cut = end->closed = false;
+	end->letters.clear();
+	anna = net.next++;
+	net.ends[anna] = end;
+	end->guest->Again();
+	const size_t refused = end->refused.size();
+	net.At(anna).Do({0, EconomyCommand{Borrow{}}});
+	Check(end->refused.size() == refused + 1 && net.At(anna).Now() == before && net.At(anna).Company() == company, "it knocks, still sees its world, and can do nothing yet");
+	net.host.Connected(anna, "home");
+	Check(net.Plays(anna) && net.At(anna).Now() != before && net.At(anna).Company() == company && net.host.People().size() == 2, "and is back with the same company");
+	net.At(anna).Do({0, EconomyCommand{Borrow{}}});
+	const int done = end->done;
+	net.Run(1);
+	Check(end->done == done + 1, "and works on");
+	net.Compare("after a broken line");
+
+	/* Somebody else is quicker at the same place. */
+	const Vec2 town = net.host.Now().Cities()->list.begin()->second.Centre();
+	const Command dig{0, Sculpt{Brush::Raise, Mm(town.x * 0.3), Mm(town.y * 0.3), 30000, 1000, 500000, 0, 0}};
+	Check(net.host.Do(dig).ok, "the host builds");
+	std::string why;
+	const auto old = net.At(anna).on_done;
+	net.At(anna).on_done = [&](const Command &, const Result &r, uint32_t mine) { if (mine) why = r.ok ? "done" : r.message; };
+	Draft bad;
+	bad.kind = Kind::Road;
+	bad.ax = bad.bx = std::get<Sculpt>(dig.what).x; bad.ay = bad.by = std::get<Sculpt>(dig.what).y;
+	net.At(anna).Do({0, Build{bad}});
+	net.Run(1);
+	Check(why.starts_with("Joris was building here just before you. ") && why.size() > 45, why);
+	net.At(anna).on_done = old;
+
+	/* One that is far behind and comes nearer may stay, and one that does not has to go. Its answers are written here. */
+	net.Until([&] { return net.host.Now().tick > 2000; }, 200);
+	end->cut = true;
+	double behind = 1600, each = -10;
+	on::Inbox inbox;
+	auto answer = [&](double seconds) {
+		for (double until = net.time + seconds; net.time < until && !end->closed;) {
+			net.Frame();
+			behind += each / 30;
+			for (auto &l : end->letters) if (!l.up) inbox.Add(l.bytes.data(), l.bytes.size());
+			end->letters.clear();
+			std::vector<uint8_t> message;
+			while (inbox.Next(message)) {
+				Loader l(message);
+				on::ToGuest m;
+				l(m);
+				if (const on::Ping *p = std::get_if<on::Ping>(&m)) { const Bytes b = on::Packed(on::ToHost{on::Here{p->number, net.host.Now().tick - uint64_t(behind)}}); net.host.Received(anna, b.data(), b.size()); }
+			}
+		}
+	};
+	inbox.most = on::MOST_FROM_HOST;
+	answer(100);
+	Check(!end->closed && behind > 500, "far behind, but nearer all the time: may stay", behind);
+	each = 0;
+	answer(70);
+	Check(end->closed, "far behind, and no nearer: has to go");
+}
+
 /* ---------------------------------------------------------------- Strangers */
 
 /** Fills everything with chance, for commands that no window would ever make. */
@@ -666,7 +745,7 @@ static void TestLarge()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"secrets", TestSecrets}, {"stretch", TestStretch}, {"join", TestJoin}, {"files", TestFiles}, {"companies", TestCompanies}, {"trouble", TestTrouble}, {"strangers", TestStrangers}, {"together1", [] { TestTogether(21); }}, {"together2", [] { TestTogether(22); }}, {"nonsense1", [] { TestNonsense(31); }}, {"nonsense2", [] { TestNonsense(32); }}, {"large", TestLarge}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"secrets", TestSecrets}, {"stretch", TestStretch}, {"join", TestJoin}, {"files", TestFiles}, {"companies", TestCompanies}, {"trouble", TestTrouble}, {"broken", TestBroken}, {"strangers", TestStrangers}, {"together1", [] { TestTogether(21); }}, {"together2", [] { TestTogether(22); }}, {"nonsense1", [] { TestNonsense(31); }}, {"nonsense2", [] { TestNonsense(32); }}, {"large", TestLarge}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
