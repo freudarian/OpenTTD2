@@ -743,9 +743,9 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 		this->Post(drop.company, Row::Subsidies, extra, drop.vehicle);
 		if (auto c = this->companies.find(drop.company); c != this->companies.end()) {
 			c->second.now.delivered += part.amount;
-			if (!c->second.scenic && ScenicPay(part, drop.x, drop.y) >= SCENIC_MOST) {
+			if (const int32_t more = ScenicPay(part, drop.x, drop.y); !c->second.scenic && more >= SCENIC_MOST / 2) {
 				c->second.scenic = true;
-				this->Tell(NewsKind::ScenicLine, 1, 0, to, drop.x, drop.y, "Passengers of " + c->second.name + " enjoy the view, and pay " + std::to_string(SCENIC_MOST / 10) + "% more for the ride.", c->second.name, c->first);
+				this->Tell(NewsKind::ScenicLine, 1, 0, to, drop.x, drop.y, "Passengers of " + c->second.name + " enjoy the view, and pay " + std::to_string(more / 10) + "% more for the ride.", c->second.name, c->first);
 			}
 			c->second.now.kinds |= 1ull << int(part.kind);
 			c->second.delivered_ever += part.amount;
