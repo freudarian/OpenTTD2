@@ -441,6 +441,7 @@ protected:
 	FVector2D GrassWind = FVector2D::ZeroVector, GrassDrift = FVector2D::ZeroVector; ///< How far grass leans, from 0 to 1, and how far the gusts have run, in metres.
 	TArray<FRvTuft> Tufts;               ///< Squares of grass around the camera. Each has a fixed place in a turning grid.
 	TArray<FRvNode> Nodes;
+	rv::Vec2 LandHalf{1e9, 1e9};     ///< The map ends there. Beyond it the land is coarser.
 	TArray<int32> Asking;
 	TMap<int32, FRvCell> Cells;
 	TArray<TArray<UInstancedStaticMeshComponent*>> SparePlants;

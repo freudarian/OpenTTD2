@@ -49,9 +49,14 @@
 
 using namespace rv;
 
-static constexpr int32 ROOT = 32768;     ///< Side of the largest piece. The region itself is 32,000 m.
-static constexpr int32 CELL = 512;       ///< Side of a square with plants.
+static constexpr int32 ROOT = 32768;     ///< Side of the largest piece of land, or twice that: see RootSide. The region itself is 32,000 m.
+static constexpr int32 CELL = 512;       ///< Side of a square with plants. They cover ROOT and no more: beyond the region nothing grows.
 static constexpr int32 CELLS = 64;
+static_assert(CELLS * CELL == ROOT);
+/** -RvNearLand: as before version 39, to compare. The land of a map larger than about 4 km then ends in a straight line. */
+static bool RvLandGoesFar() { static const bool bFar = !FParse::Param(FCommandLine::Get(), TEXT("RvNearLand")); return bFar; }
+/** The land goes on until there is only sea. */
+static int32 RootSide(const MapPlan* Map) { return RvLandGoesFar() && Map && FMath::Max(Map->Half().x, Map->Half().y) + MapPlan::ONLY_SEA > ROOT / 2 ? ROOT * 2 : ROOT; }
 static TAutoConsoleVariable<float> CVarDetail(TEXT("rv.Detail"), 2.3f, TEXT("Pieces of land split up closer than this many times their size."));
 static TAutoConsoleVariable<float> CVarPlants(TEXT("rv.PlantDistance"), 3600.f, TEXT("Metres."));
 
@@ -155,7 +160,10 @@ void ARvWorld::Setup()
 	WashPart->bAlwaysDraw = true;
 	Washings = MakeShared<TQueue<TSharedPtr<FRvPreview>, EQueueMode::Mpsc>, ESPMode::ThreadSafe>();
 	MoveTrains(0);
-	FRvNode Root{-ROOT / 2, -ROOT / 2, ROOT};
+	const auto Whole = Shared->World->Map();
+	const int32 Side = RootSide(Whole.get());
+	if (Whole && RvLandGoesFar()) LandHalf = Whole->Half();
+	FRvNode Root{-Side / 2, -Side / 2, Side};
 	Nodes.Add(Root);
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: region ready in %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000);
 	RvSlowSay(FString::Printf(TEXT("start: the world is there after %.0f ms, of that %.0f ms of waiting for the saved game or the new land"), (FPlatformTime::Seconds() - Start) * 1000, WaitedForWorld * 1000));
@@ -1965,8 +1973,9 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 bool ARvWorld::WantsDetail(const FRvNode& Node) const
 {
 	if (Node.Size <= GridSize) return false;
-	/* The whole region always has a point each 32 m, so rivers stay whole from above and a jump never shows bare land. */
-	if (Node.Size > 2048) return true;
+	/* The whole map always has a point each 32 m, so rivers stay whole from above and a jump never shows bare land. Beyond it there are no rivers: a point each 128 m is enough, and more when the camera is near. */
+	const bool bBeyond = Node.X >= LandHalf.x || Node.Y >= LandHalf.y || Node.X + Node.Size <= -LandHalf.x || Node.Y + Node.Size <= -LandHalf.y;
+	if (Node.Size > (bBeyond ? 8192 : 2048)) return true;
 	/* Look a little ahead, so detail is ready when the camera gets there. */
 	double Best = 1e18;
 	for (double T : {0.0, 0.6})

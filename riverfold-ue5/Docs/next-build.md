@@ -298,7 +298,14 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 | What | Where | How to see it |
 | --- | --- | --- |
 | After the first line the strip below teaches a first railway | `rvui/first.h`, [first-minutes.md](first-minutes.md) | a new game in The River Bend: a bus line that earns, and then it speaks of grain |
+| Land and a coast beyond the map, also of the largest one: the drawn land is twice as wide there (`RootSide`), and coarser beyond the map | `RvWorld.cpp`, `WantsDetail`; [maps.md](maps.md), "Beyond the edge" | the largest map from far away at its edge: a coast, no straight line. Off with -RvNearLand |
+| No crossing of streets holds a piece of a bridge, a building says what it needs to grow, and a row "Connects" while drawing (rules and windows only) | [maps.md](maps.md), [windows.md](windows.md) | a town at a river |
+| Deeper daylight, fresher grass, rows on fields | [look.md](look.md), "Version 37 beside the chosen pictures" | the usual pictures; the light off with -RvNoDeeperDay |
 | Bridges, tunnel mouths and platforms in the stone of their world | `InStone` in `RvHomes.cpp`, [look.md](look.md), "Bridges, tunnels and platforms of each world" | a stone bridge in the toy world has coloured blocks; off with -RvNoStoneWorlds, platforms with -RvNoVaried |
+
+### To measure first in 39
+
+The usual flight on a map of 32 km that begins at its edge, once as usual and once with `-RvNearLand`. Counted, not measured: 832 pieces of land in place of 736 from the middle, 814 in place of 568 from the edge, and on maps up to 16 km as many as before or fewer. A piece has 8,192 triangles.
 
 ## Version 38 (the version after 37)
 
