@@ -507,7 +507,8 @@ static void Coast(int size)
 	const char *const shows = ": the land goes on beyond the edge of the map and ends in a coast. No straight line, no stripes, no hole between pieces of land";
 	Shot(save, "39-edge-" + name + "-low", {half.x, 0}, 0, 2500, -14, "clean", "from the edge of a map of " + std::to_string(size) + " km towards the outside" + shows);
 	Shot(save, "39-edge-" + name + "-corner", half, 45, 9000, -30, "clean", "over a corner" + std::string(shows));
-	Shot(save, "39-edge-" + name + "-all", {0, 0}, -90, 32000, -55, "clean", "the whole land from as far as one can go" + std::string(shows));
+	/* The largest map is wider than the picture, also from as far as one can go. So the camera stands over its edge. */
+	Shot(save, "39-edge-" + name + "-all", {size > 8 ? half.x : 0, 0}, size > 8 ? 0 : -90, 32000, size > 8 ? -40 : -55, "clean", (size > 8 ? "over the edge of the map from as far as one can go" : "the whole land from as far as one can go") + std::string(shows));
 	Keep(save, w);
 }
 

@@ -1960,7 +1960,7 @@ void ARvHud::DrawAll(ARvPlayer& Player, float S)
 	if (P->bTest && !P->bShowPanels) return;
 	const bool bAlone = DrawEyes(*P, S);
 	if (P->bHidden != bWasHidden) { bWasHidden = P->bHidden; HiddenSince = FPlatformTime::Seconds(); }
-	if (P->bHidden && !bAlone && FPlatformTime::Seconds() - HiddenSince < 5)
+	if (P->bHidden && !bAlone && !P->bTest && FPlatformTime::Seconds() - HiddenSince < 5) // Not over the pictures of a check.
 	{
 		const FString Way = TEXT("Escape: the windows come back");
 		float Tw = 0, Th = 0;
