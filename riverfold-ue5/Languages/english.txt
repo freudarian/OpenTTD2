@@ -334,6 +334,8 @@ en fair
 # to
 en poor
 # to
+en terrible
+# to
 en bad
 # to
 en Where vehicles lose time.
