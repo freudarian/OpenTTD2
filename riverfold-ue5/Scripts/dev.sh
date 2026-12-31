@@ -29,7 +29,7 @@ package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/W
 	"$UE/Build/BatchFiles/RunUAT.bat" BuildCookRun -project="$P" -platform=Win64 -clientconfig=$2 -build -cook -stage -pak -package -archive -archivedirectory="$(cygpath -m "$PWD")/Packaged/$2" -nop4 -utf8output -unattended -installed -NoCompileUAT -WaitForUATMutex -UbtArgs=-WaitMutex 2>&1 | grep -E "error|Error:|BUILD|AutomationTool exiting|COMMAND time|warning C" | cut -c1-260
 	if [ -d "$k" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; mv -n "$k"/* "$m"/; rmdir "$k" 2>/dev/null || echo "Some files stay in $k: put them into $m by hand."; fi
 	if [ -d "$b" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; mv -n "$b"/* "$a"/; rmdir "$b" 2>/dev/null || echo "Some files stay in $b: put them into $a by hand."; fi
-	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; for x in alpine-valley toy-box; do [ -e "$a/$x" ] || cp -r "AddOns/$x" "$a/"; done; fi
+	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; for x in alpine-valley toy-box; do rm -rf "$a/$x"; cp -r "AddOns/$x" "$a/"; done; fi # The two examples are ours and always those of this version; all other add-ons stay.
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; [ -e "$m/Read me.txt" ] || cp Scripts/mp3-readme.txt "$m/Read me.txt"; fi ;;
 test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@"; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
 # What each part of the picture costs, in one run of about 11 minutes: Docs/near.md, "What costs what".
