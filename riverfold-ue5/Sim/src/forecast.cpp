@@ -73,13 +73,14 @@ Rider RiderOf(const World &, const RoadVehicle &v)
 Rider UsualRider(const World &world, uint8_t company, Kind kind, std::string &name)
 {
 	const int32_t year = world.Money() ? world.Money()->Today().year : 1960;
+	const int climate = world.Money() ? world.Money()->settings[Setting::Climate] : 0;
 	if (kind == Kind::Track) {
 		if (world.Rail()) for (auto t = world.Rail()->trains.rbegin(); t != world.Rail()->trains.rend(); ++t) if (t->second.company == company && t->second.made.power > 0) { name = t->second.name; return RiderOf(world, t->second); }
 		/* The strongest engine on sale for plain track, with five of the wagons that carry most. */
 		const std::vector<TrainModel> &all = TrainModels();
 		int engine = -1, wagon = -1;
 		for (int i = 0; i < int(all.size()); i++) {
-			if (!OnSale(all[size_t(i)], year) || all[size_t(i)].needs != Rail::Plain || all[size_t(i)].partner >= 0) continue;
+			if (!OnSale(all[size_t(i)], year, climate) || all[size_t(i)].needs != Rail::Plain || all[size_t(i)].partner >= 0) continue;
 			int &best = all[size_t(i)].engine ? engine : wagon;
 			if (all[size_t(i)].engine ? best < 0 || all[size_t(i)].power > all[size_t(best)].power : all[size_t(i)].load != NOTHING && (best < 0 || all[size_t(i)].room > all[size_t(best)].room)) best = i;
 		}
@@ -95,7 +96,7 @@ Rider UsualRider(const World &world, uint8_t company, Kind kind, std::string &na
 	if (kind != Kind::Road) return {};
 	if (world.Roads()) for (auto v = world.Roads()->vehicles.rbegin(); v != world.Roads()->vehicles.rend(); ++v) if (v->second.company == company) { name = v->second.name; return RiderOf(world, v->second); }
 	const RoadModel *best = nullptr;
-	for (const RoadModel &m : RoadModels()) if (m.from <= year && m.until >= year && !m.tram && (!best || m.kmh > best->kmh)) best = &m;
+	for (const RoadModel &m : RoadModels()) if (OnSale(m, year, climate) && !m.tram && (!best || m.kmh > best->kmh)) best = &m;
 	if (!best) return {};
 	name = best->name;
 	return RoadRider(*best, double(best->room) * SpecOf(best->load).kilograms);
@@ -125,11 +126,11 @@ Course CourseOf(const Plan &plan)
 	return c;
 }
 
-static Course WayCourse(const Network &net, const Hit &from, const Hit &to, Kind kind)
+using Steps = std::vector<std::pair<uint32_t, bool>>;
+static Steps StepsOf(const Network &net, const Hit &from, const Hit &to, Kind kind) { return WayAlong(net, from, to, kind, 100000, kind == Kind::Track); }
+static Course WayCourse(const Network &net, const Hit &from, const Hit &to, const Steps &way)
 {
 	Course c;
-	if (!from.edge || !to.edge) return c;
-	const std::vector<std::pair<uint32_t, bool>> way = WayAlong(net, from, to, kind, 100000, kind == Kind::Track);
 	double left = 0; // Until the next point.
 	for (size_t i = 0; i < way.size(); i++) {
 		const Edge &e = *net.GetEdge(way[i].first);
@@ -144,7 +145,7 @@ static Course WayCourse(const Network &net, const Hit &from, const Hit &to, Kind
 	}
 	return c;
 }
-Course CourseOf(const Network &net, Vec2 a, Vec2 b, Kind kind) { return WayCourse(net, net.Nearest(a, 40, kind, true), net.Nearest(b, 40, kind, true), kind); }
+Course CourseOf(const Network &net, Vec2 a, Vec2 b, Kind kind) { const Hit from = net.Nearest(a, 40, kind, true), to = net.Nearest(b, 40, kind, true); return WayCourse(net, from, to, StepsOf(net, from, to, kind)); }
 
 Journey JourneyOver(const Course &c, const Rider &r)
 {
@@ -190,6 +191,27 @@ Journey JourneyOver(const Course &c, const Rider &r)
 
 /* ---------------------------------------------------------------- Lines */
 
+/** Where vehicles stop: all places of that station that fit. */
+static std::vector<Hit> PlacesOf(const World &world, uint32_t station, Kind kind, bool tram)
+{
+	std::vector<Hit> all;
+	auto at = world.Stops()->all.find(station);
+	if (at != world.Stops()->all.end() && at->second.part_of) station = at->second.part_of;
+	for (auto &[id, b] : world.Stops()->Plan()->berths) if (b.station == station && b.edge && (b.kind == StopKind::Rail) == (kind == Kind::Track) && b.kind != StopKind::Dock && b.kind != StopKind::Air && (!b.yard || b.rails == tram)) all.push_back(Hit{b.edge, (b.from + b.to) / 2, 0});
+	return all;
+}
+
+/** Tries ways from one station to the next until `good` takes one. Not every place can be reached from every other one, such as the platforms on both sides of a station. A few tries are enough: each one that finds nothing has looked at all roads that hang together. */
+static void Between(const World &world, uint32_t from, uint32_t to, Kind kind, bool tram, const SafeFunction<bool(const Hit &, const Hit &, const Steps &)> &good)
+{
+	const std::vector<Hit> a = PlacesOf(world, from, kind, tram), b = PlacesOf(world, to, kind, tram);
+	int tries = 0;
+	for (size_t sum = 0; sum + 1 < a.size() + b.size(); sum++) for (size_t i = 0; i <= sum; i++) if (i < a.size() && sum - i < b.size() && tries++ < (kind == Kind::Track ? 16 : 4)) {
+		const Steps way = StepsOf(*world.Net(), a[i], b[sum - i], kind);
+		if (!way.empty() && good(a[i], b[sum - i], way)) return;
+	}
+}
+
 LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 {
 	LineLook out;
@@ -212,20 +234,9 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 	else for (auto &[id, v] : world.Roads()->vehicles) if (v.list == list) { count(v); if (!rider.Good()) { rider = RiderOf(world, v); tram = v.Model().tram; } }
 	if (!out.vehicles) return out;
 
-	/* Where the vehicles stop: all places of that station that fit. */
-	auto places = [&](uint32_t station) {
-		std::vector<Hit> all;
-		auto at = world.Stops()->all.find(station);
-		if (at != world.Stops()->all.end() && at->second.part_of) station = at->second.part_of;
-		for (auto &[id, b] : world.Stops()->Plan()->berths) if (b.station == station && b.edge && (b.kind == StopKind::Rail) == (kind == Kind::Track) && b.kind != StopKind::Dock && b.kind != StopKind::Air && (!b.yard || b.rails == tram)) all.push_back(Hit{b.edge, (b.from + b.to) / 2, 0});
-		return all;
-	};
-	/* Not every place can be reached from every other one, such as the platforms on both sides of a station. A few tries are enough: each one that finds nothing has looked at all roads that hang together. */
 	auto ride = [&](uint32_t from, uint32_t to) {
 		Journey j;
-		const std::vector<Hit> a = places(from), b = places(to);
-		int tries = 0;
-		for (size_t sum = 0; sum + 1 < a.size() + b.size() && !j.ok; sum++) for (size_t i = 0; i <= sum && !j.ok; i++) if (i < a.size() && sum - i < b.size() && tries++ < (kind == Kind::Track ? 16 : 4)) j = JourneyOver(WayCourse(*world.Net(), a[i], b[sum - i], kind), rider);
+		Between(world, from, to, kind, tram, [&](const Hit &a, const Hit &b, const Steps &way) { j = JourneyOver(WayCourse(*world.Net(), a, b, way), rider); return j.ok; });
 		return j;
 	};
 	const size_t n = s.stops.size();
@@ -238,7 +249,7 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 		leg.real = int32_t(s.ride[i] / SECOND);
 		leg.full = s.full[i] / 10;
 		const Journey j = ride(leg.from, leg.to);
-		if (j.ok) { leg.expected = std::max(1, int32_t(std::lround(j.seconds))); leg.metres = j.metres; } else { known = false; if (gap < 0 && kind == Kind::Road && !places(leg.from).empty() && !places(leg.to).empty()) gap = int(i); }
+		if (j.ok) { leg.expected = std::max(1, int32_t(std::lround(j.seconds))); leg.metres = j.metres; } else { known = false; if (gap < 0 && kind == Kind::Road && !PlacesOf(world, leg.from, kind, tram).empty() && !PlacesOf(world, leg.to, kind, tram).empty()) gap = int(i); }
 		out.real += leg.real + STAY_TICKS / SECOND; out.expected += leg.expected + STAY_TICKS / SECOND;
 		if (j.ok && leg.real > leg.expected * 3 / 2 + 20 && (worst < 0 || leg.real - leg.expected > out.legs[size_t(worst)].real - out.legs[size_t(worst)].expected)) worst = int(i);
 		if (j.ok && (!slow.ok || j.slowest < slow.slowest)) slow = j;
@@ -255,6 +266,68 @@ LineLook LookAtLine(const World &world, Kind kind, uint32_t list)
 	else if (slow.ok && slow.slowest < rider.top * 0.45) out.advice = "One place holds up everybody: only " + std::to_string(int(slow.slowest * 3.6)) + " km/h, where " + std::to_string(int(rider.top * 3.6 + 0.5)) + " would be possible.";
 	out.ok = true;
 	return out;
+}
+
+Earnings EarningsOf(const World &world, uint8_t company)
+{
+	Earnings out;
+	if (!world.Stops() || !world.Money() || !world.Net()) return out;
+	auto place = [&](uint32_t id) { auto s = world.Stops()->all.find(id); return s == world.Stops()->all.end() ? Vec2{} : Vec2{s->second.x / 1000.0, s->second.y / 1000.0}; };
+	struct Sum { int64_t earned = 0, cost = 0; bool year = false, tram = false; const Ship *ship = nullptr; };
+	auto look = [&](const Dispatch *all, Fleet fleet) {
+		if (!all) return;
+		std::map<uint32_t, Sum> sums;
+		all->LookAll([&](const Unit &u, Vec3) {
+			if (u.company != company) return;
+			Sum &s = sums[u.list];
+			s.earned += u.earned + u.earned_before; s.cost += u.cost + u.cost_before; s.year |= u.whole_year;
+			if (fleet == Fleet::Road) s.tram = static_cast<const RoadVehicle &>(u).Model().tram;
+			if (fleet == Fleet::Ships) s.ship = static_cast<const Ship *>(&u);
+		});
+		for (auto &[list, s] : sums) {
+			const auto line = world.Stops()->lines.find(list);
+			if (line == world.Stops()->lines.end() || line->second.stops.size() < 2) continue;
+			const Earnings::Pay pay = !s.earned && !s.year ? Earnings::Pay::New : s.earned < s.cost ? Earnings::Pay::Loses : s.earned < 2 * s.cost ? Earnings::Pay::Little : Earnings::Pay::Well;
+			const std::vector<uint32_t> &stops = line->second.stops;
+			for (size_t i = 0; i < stops.size(); i++) {
+				const uint32_t from = stops[i], to = stops[(i + 1) % stops.size()];
+				if (from == to) continue;
+				if (fleet == Fleet::Trains || fleet == Fleet::Road) {
+					// shortcut: each way is searched again each time, 0.1 to 0.5 ms a line, and up to 20 ms for a ship across the largest map. Keep the ways when a player has some hundred lines.
+					Between(world, from, to, fleet == Fleet::Trains ? Kind::Track : Kind::Road, s.tram, [&](const Hit &, const Hit &, const Steps &way) {
+						double far = 0;
+						for (auto &[edge, on] : way) {
+							Earnings::Bit &b = out.edges[edge];
+							if (!b.pays || (pay == Earnings::Pay::Loses && !(b.pays >> int(pay) & 1))) { b.from = far; b.forward = on; }
+							b.pays |= uint8_t(1 << int(pay));
+							far += world.Net()->GetEdge(edge)->Length();
+						}
+						return true;
+					});
+					continue;
+				}
+				if (stops.size() == 2 && i) continue; // The same way back.
+				Earnings::Way way{pay, {place(from), place(to)}};
+				if (s.ship) if (const SeaPtr sea = world.Fleet()->SeaFor(s.ship->Model().size)) if (SeaWay found = FindWay(*sea, way.line[0], way.line[1], 300); found.ok) way.line = std::move(found.points);
+				out.ways.push_back(std::move(way));
+			}
+		}
+	};
+	look(world.Rail(), Fleet::Trains); look(world.Roads(), Fleet::Road); look(world.Fleet(), Fleet::Ships); look(world.Air(), Fleet::Aircraft);
+	return out;
+}
+
+void EachPiece(const Earnings::Bit &bit, double length, double dash, const SafeFunction<void(double, double, Earnings::Pay)> &piece)
+{
+	using Pay = Earnings::Pay;
+	Pay best = Pay::COUNT;
+	for (Pay p : {Pay::New, Pay::Little, Pay::Well}) if (bit.pays >> int(p) & 1) best = p;
+	if (!(bit.pays >> int(Pay::Loses) & 1)) { if (best != Pay::COUNT) piece(0, length, best); return; }
+	for (int64_t k = int64_t(std::floor(bit.from / dash)); k * dash < bit.from + length; k++) {
+		const double a = std::max(0.0, k * dash - bit.from), b = std::min(length, (k + 1) * dash - bit.from);
+		const Pay pay = k % 2 ? best : Pay::Loses;
+		if (b > a && pay != Pay::COUNT) piece(bit.forward ? a : length - b, bit.forward ? b : length - a, pay);
+	}
 }
 
 } // namespace rv

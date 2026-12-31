@@ -21,7 +21,7 @@ void ARvWorld::UpdateWash(float Delta)
 	const FVector2D At = WashWish;
 	const double Half = rvui::WashHalf(WashFar);
 	/* Slopes and heights only change when somebody builds or digs. The others a little all the time. */
-	const bool bOld = WashIs != Wants || WashHalf != Half || FVector2D::Distance(At, WashAt) > Half * 0.3 || (WashChanges != Changes && WashAge > 0.5) || (!rvui::OnlyLand(Wants) && WashAge > (Wants == rvui::Wash::Traffic ? 2.0 : 6.0));
+	const bool bOld = WashIs != Wants || WashHalf != Half || FVector2D::Distance(At, WashAt) > Half * 0.3 || (WashChanges != Changes && WashAge > 0.5) || (!rvui::OnlyLand(Wants) && WashAge > (Wants == rvui::Wash::Traffic ? 2.0 : Wants == rvui::Wash::Profit ? 20.0 : 6.0));
 	if (!bOld) return;
 	TSharedPtr<rvui::Washed> Seen = MakeShared<rvui::Washed>();
 	const rv::Vec2 Middle{At.X, At.Y};

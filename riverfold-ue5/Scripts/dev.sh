@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | checks [NAME] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
+# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | checks [NAME] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
@@ -36,6 +36,17 @@ test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/River
 costs) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-2400} bash Scripts/dev.sh test "$n" -RvCosts "$@" ;;
 # Only what could become cheaper, with a picture of each, all of it twice: about half an hour. With -RvOnly=light+fine only these words, one minute for each.
 cheap) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-3600} bash Scripts/dev.sh test "$n" -RvCosts=cheap "$@" ;;
+# What each quality of the picture gives, on a wide and on an ordinary screen, with pictures and the memory of the graphics card, and last what the game chooses by itself: Docs/quality.md. No mouse. About 25 minutes (a guess). LEVELS="0 3" SIZES=1920x1080 does only those.
+levels) shift; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; f=$d/Saved/Tests
+	one() { local n=$1 x=$2 g p; shift 2; g="$f/$n-card.txt"; mkdir -p "$f"; rm -f "$f/$n.txt" "$g"
+		nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -l 2 > "$g" 2> /dev/null & p=$!
+		run 300 $e -windowed -ResX=${x%x*} -ResY=${x#*x} -ForceRes -nosound -unattended -RvTest=$n "$@"
+		kill $p 2> /dev/null; wait $p 2> /dev/null
+		echo "== $n"; [ -e "$f/$n.txt" ] || { echo "FAILED $n: the test did not come to its end"; return; }
+		grep -E "^(test|part|all|street level|low flight) " "$f/$n.txt"; sort -n "$g" | awk 'NR == 1 { a = $1 } { b = $1 } END { if (NR) print "memory of the card: " b " MB, of which " a " MB before or beside the game" }'; }
+	for x in ${SIZES:-3440x1440 1920x1080}; do for q in ${LEVELS:-0 1 2 3}; do one level$q-${x%x*} $x -RvQuality=$q "$@"; done; done
+	for q in ${LEVELS:-0 1 2 3}; do run 400 $e -RenderOffscreen -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvShots -RvTest=level$q- -RvQuality=$q "$@"; done; echo "Pictures: $(ls $d/Saved/Shots/level* 2> /dev/null | wc -l) in $d/Saved/Shots"
+	one level-chosen 3440x1440 -RvChoose "$@"; grep -o "Riverfold quality: .*" $d/Saved/Logs/Riverfold.log ;;
 # What a person would try after a new build, with the real mouse and keys: see RvChecks.cpp. Without a name all of them, and a second start for the changed key.
 checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; w="-windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960"
 	[ "$n" = tunnel ] && w="${w/-RvMap=5/-RvMap=7} -RvRelief=2" # A land where a town soon digs one.
@@ -82,12 +93,13 @@ firststart) b=${2:-Development}; shift; shift; p="Packaged/$b/Windows/Riverfold"
 	one() { rm -f "$s/Tests/$1.txt" "$s/slow.txt"; run 600 "$e" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvTest=$1 "${@:2}"
 		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "start: \|loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; }
 	one first-new "$@"; one first-again "$@" ;;
-# Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 40 minutes, with the real mouse.
+# Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 50 minutes, with the real mouse.
 programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/Saved/Cooked/Windows/Riverfold/Metadata/PipelineCaches; o=Game/Build/Windows/PipelineCaches
 	ls "$k"/*.shk > /dev/null 2>&1 || { echo "FAILED programs: no .shk files in $k. Is NeedsShaderStableKeys in Game/Config/Windows/WindowsEngine.ini, and was the game packaged after that?"; exit 1; }
 	rm -rf "$w" "$d/Saved/CollectedPSOs"; rm -f "$d"/Saved/*.upipelinecache; mkdir -p "$w" "$o"; cp "$k"/*.shk "$w/"
 	x="-logPSO -dpcvars=r.PSOPrecache.Validation=2,r.ShaderPipelineCache.ExcludePrecachePSO=1"; [ -n "$ALL" ] && x="-logPSO"
 	SECONDS_MOST=600 bash Scripts/dev.sh test programs-flight $x | grep -i "fail"
+	for q in 0 1 2; do SECONDS_MOST=600 bash Scripts/dev.sh test programs-level$q -RvQuality=$q $x | grep -i "fail"; done # Light and shadows of the lower levels have programs of their own. The flight above is Ultra.
 	run 1800 "$d/Binaries/Win64/Riverfold.exe" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=programs-lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 $x
 	bash Scripts/dev.sh checks all $x | grep "FAILED"
 	cp "$d"/Saved/CollectedPSOs/*.upipelinecache "$w/" 2>/dev/null || { echo "FAILED programs: nothing was recorded in $d/Saved/CollectedPSOs"; exit 1; }
@@ -95,7 +107,7 @@ programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/
 	"$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -run=ShaderPipelineCacheTools expand "$m/*.upipelinecache" "$m/*.shk" "$m/$n" -unattended -nopause -nosplash > "$w/expand.log" 2>&1
 	[ -s "$w/$n" ] || { echo "FAILED programs: no list was made"; grep -E "Error|Warning" "$w/expand.log" | head -20; exit 1; }
 	cp "$w/$n" "$o/$n"; ls -l "$o/$n"; grep -iE "PSOs?\b" "$w/expand.log" | tail -n 8 | cut -c1-240; echo "Package again: then this list is in the game." ;;
-# Which materials the graphics card still has to make ready while somebody builds. Never add -clearPSODriverCache: the engine then empties a folder of the graphics driver, which very likely holds the files of all games on this computer. Only DefaultLightFunctionMaterial listed: good. Compare with -RvWarm.
+# Which materials the graphics card still has to make ready while somebody builds. Never add -clearPSODriverCache: the engine then empties a folder of the graphics driver, which very likely holds the files of all games on this computer. Only DefaultLightFunctionMaterial listed: good.
 first) f=Packaged/Development/Windows/Riverfold/Saved
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 -dpcvars=r.PSOPrecache.Validation=2 "${@:2}"
 	grep -n -A 8 "PSO PRECACHING MISS" "$f/Logs/Riverfold.log" | grep -E "Material|VertexFactoryType|MeshPassName" | sed 's/^[0-9]*[-:]//; s/^\[[^]]*\]\[[^]]*\]//' | sort | uniq -c | sort -rn | head -40

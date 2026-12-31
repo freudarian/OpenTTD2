@@ -425,7 +425,7 @@ void ARvPlayer::PressChecks(float Delta)
 			Wait(1.5);
 			Do([this, Check, InSight] {
 				const FVector2D C(WantedFocus);
-				FVector2D East, West, North, South, MapEast, MapWest, MapNorth, MapSouth;
+				FVector2D East(0, 0), West = East, North = East, South = East, MapEast = East, MapWest = East, MapNorth = East, MapSouth = East;
 				const bool bLand = InSight(C + FVector2D(-120, 0), East) && InSight(C + FVector2D(120, 0), West) && InSight(C + FVector2D(0, 120), North) && InSight(C + FVector2D(0, -120), South);
 				const bool bMap = MapPlace(C + FVector2D(-1500, 0), MapEast) && MapPlace(C + FVector2D(1500, 0), MapWest) && MapPlace(C + FVector2D(0, 1500), MapNorth) && MapPlace(C + FVector2D(0, -1500), MapSouth);
 				Check(bLand && bMap, TEXT("the same places can be seen on the land and on the map"));
@@ -569,7 +569,7 @@ void ARvPlayer::PressChecks(float Delta)
 			Click(Button(ERvAct::Sheet, RvCameraSee), TEXT("What to see"));
 			Until(3, [this] { return Shows(rvui::Window::SeeThrough); });
 			Do([this, Check] { Check(Shows(rvui::Window::SeeThrough), TEXT("the button opens the window")); });
-			static const TCHAR* const Names[] = {TEXT("none"), TEXT("speed"), TEXT("slopes"), TEXT("owners"), TEXT("jams"), TEXT("served"), TEXT("airports"), TEXT("ships"), TEXT("heights"), TEXT("access"), TEXT("scenic")};
+			static const TCHAR* const Names[] = {TEXT("none"), TEXT("speed"), TEXT("slopes"), TEXT("owners"), TEXT("jams"), TEXT("served"), TEXT("airports"), TEXT("ships"), TEXT("heights"), TEXT("access"), TEXT("scenic"), TEXT("profit")};
 			static_assert(UE_ARRAY_COUNT(Names) == size_t(rvui::Wash::COUNT));
 			for (int32 i = 1; i < int32(rvui::Wash::COUNT); i++)
 			{

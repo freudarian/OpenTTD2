@@ -209,11 +209,13 @@ template <int N> struct TInlineAllocator {}; struct FDefaultAllocator {}; struct
 template <class T> struct RvRef { typedef T& Type; typedef const T& Const; };
 /* Sort of a list of pointers gives the things themselves, not the pointers. */
 template <class T> const T& RvThing(const T& t) { return t; } template <class T> const T& RvThing(T* const& t) { return *t; }
+/* The real one is no pointer in builds with checks (TCheckedPointerIterator), and no iterator for the standard library: std::sort and a std::vector made of it do not compile. */
+template <class T> struct RvStep { T* p; T& operator*() const { return *p; } T* operator->() const { return p; } RvStep& operator++() { ++p; return *this; } bool operator!=(const RvStep& o) const { return p != o.p; } bool operator==(const RvStep&) const = default; };
 template <class T, class A = FDefaultAllocator> struct TArray
 {
 	typedef T ElementType; T* b = nullptr;
 	TArray() = default; TArray(std::initializer_list<T>) {} TArray(const T*, int32) {} TArray(const TArray&) = default; TArray(TArray&&) = default; TArray& operator=(const TArray&) = default; TArray& operator=(TArray&&) = default; template <class B> TArray(const TArray<T, B>&) {}
-	T* begin() { return b; } T* end() { return b; } const T* begin() const { return b; } const T* end() const { return b; }
+	RvStep<T> begin() { return {b}; } RvStep<T> end() { return {b}; } RvStep<const T> begin() const { return {b}; } RvStep<const T> end() const { return {b}; }
 	int32 Num() const { return 0; } int32 Max() const { return 0; } bool IsEmpty() const { return true; } bool IsValidIndex(int32) const { return true; } T* GetData() { return b; } const T* GetData() const { return b; } SIZE_T GetAllocatedSize() const { return 0; }
 	int32 Add(const T&) { return 0; } int32 Add(T&&) { return 0; } T& Add_GetRef(const T&) { return *b; } T& AddDefaulted_GetRef() { return *b; } int32 AddDefaulted(int32 = 1) { return 0; } int32 AddZeroed(int32 = 1) { return 0; } int32 AddUninitialized(int32 = 1) { return 0; } int32 AddUnique(const T&) { return 0; }
 	template <class... X> int32 Emplace(X&&... x) { T t(std::forward<X>(x)...); (void)t; return 0; } template <class... X> T& Emplace_GetRef(X&&... x) { T t(std::forward<X>(x)...); (void)t; return *b; }

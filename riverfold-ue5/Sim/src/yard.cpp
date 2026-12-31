@@ -327,6 +327,7 @@ template <> Answer Railway::Run(uint8_t company, const LetIn &c, Scene &scene)
 	std::vector<uint8_t> &g = this->habits[company].guests;
 	std::erase(g, c.company);
 	if (c.on) g.insert(std::lower_bound(g.begin(), g.end(), c.company), c.company);
+	scene.economy.TellOther(company, c.company, c.on ? " lets your trains use its tracks." : " closes its tracks to your trains.");
 	/* They look for their way again. Who is on the track of the other one may drive out. */
 	for (auto &[id, t] : this->trains) if (t.company == c.company) { t.want.clear(); t.searched = -1000; }
 	return {true, "", 0, c.company};
@@ -351,7 +352,7 @@ Answer Railway::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene)
 Answer Railway::Do(uint8_t company, const TrainCommand &command, Scene &scene)
 {
 	this->leaves = scene.leaves;
-	this->keeps = scene.economy.settings[Setting::OldModels];
+	this->Heed(scene.economy);
 	auto c = scene.economy.companies.find(company);
 	if (c == scene.economy.companies.end()) return No("This company no longer exists.");
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);

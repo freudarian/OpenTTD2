@@ -331,6 +331,60 @@ void HangarDoor(Shape &s)
 	for (double y : {-1.8, 0.0, 1.8}) { s.Box({.06, y - .78, 7.1}, {.13, y + .78, 9.4}, White, .02); s.Box({.08, y - .68, 7.2}, {.15, y + .68, 9.3}, Glass, .01); s.Box({.1, y - .03, 7.2}, {.165, y + .03, 9.3}, White, .008); s.Box({.1, y - .68, 8.22}, {.163, y + .68, 8.28}, White, .008); }
 }
 
+/** Along the side wall of a hangar, 14 m along x and at most 2.4 m deep: an engine on its stand, a wing on trestles, a cupboard and steps. y = 0 is the wall, and what stands there comes towards +y. */
+void HangarWork(Shape &s)
+{
+	/* A round engine with nine cylinders, taken out of its aircraft. */
+	{
+		const Placed p(s, s.at.Moved({-4.8, 1.35, 1.25}));
+		for (double k : {-1.0, 1.0}) { s.Beam({k * .5, -.55, -1.15}, {k * .2, -.2, -.2}, {0, 1, 0}, .08, .08, Yellow, .01); s.Beam({k * .5, .55, -1.15}, {k * .2, .2, -.2}, {0, 1, 0}, .08, .08, Yellow, .01); s.Box({k * .5 - .05, -.65, -1.25}, {k * .5 + .05, .65, -1.13}, Yellow, .01); }
+		const Placed c(s, AlongY(s.at)); s.Lathe({0, 0, 0}, {{0, -.32}, {.24, -.32}, {.27, -.2}, {.27, .2}, {.16, .34}, {.06, .36}, {.06, .55}, {0, .56}}, 20, Grey);
+		for (int i = 0; i < 9; i++) { const double a = 2 * Pi * i / 9; const V3 d{std::cos(a), std::sin(a), 0}; s.Bar(d * .24, d * .62, .10, .09, 10, Silver); for (int q = 0; q < 4; q++) s.Bar(d * (.32 + q * .075), d * (.345 + q * .075), .125, .125, 10, Black); }
+	}
+	/* A wing without its cloth: one sees its ribs. */
+	for (double x : {-2.4, 1.2}) { for (double y : {.5, 1.9}) { s.Beam({x - .25, y, 0}, {x, y, .82}, {0, 1, 0}, .06, .06, Pine, .008); s.Beam({x + .25, y, 0}, {x, y, .82}, {0, 1, 0}, .06, .06, Pine, .008); } s.Box({x - .06, .3, .80}, {x + .06, 2.1, .90}, Pine, .012); }
+	for (double y : {.62, 1.55}) s.Beam({-3.6, y, .98}, {2.4, y, .98}, {0, 1, 0}, .05, .14, Pine.Times(1.08), .006);
+	for (int i = 0; i < 13; i++) { const double x = -3.5 + i * .48; const V3 o[] = {{0, .35, .97}, {0, .7, .90}, {0, 1.6, .91}, {0, 2.2, .96}, {0, 1.6, 1.04}, {0, .75, 1.10}}; const Placed p(s, s.at.Moved({x, 0, 0})); s.Plate(o, -.012, .012, Pine.Times(1.15)); }
+	s.Box({.6, .36, .895}, {2.42, 2.18, 1.105}, Tint, .04);
+	/* Tools on a board above a red cupboard with drawers. */
+	s.Box({3.0, 0, 1.25}, {5.4, .06, 2.45}, Pine, .01); for (int i = 0; i < 9; i++) s.Box({3.2 + i * .24, .05, 1.55 + (i % 3) * .1}, {3.26 + i * .24, .085, 2.25 - (i % 2) * .15}, i % 4 == 1 ? Red : Grey, .006);
+	s.Box({3.1, .08, .12}, {5.3, .72, 1.08}, Red, .03); for (int k = 0; k < 3; k++) for (int i = 0; i < 4; i++) { s.Box({3.16 + k * .72, .71, .20 + i * .21}, {3.82 + k * .72, .745, .37 + i * .21}, Red.Times(1.12), .008); s.Box({3.38 + k * .72, .74, .28 + i * .21}, {3.60 + k * .72, .765, .30 + i * .21}, Silver, .003); }
+	s.Box({3.05, .05, 1.08}, {5.35, .78, 1.14}, Grey, .012); s.Lathe({3.5, .4, 1.14}, {{.11, 0}, {.11, .24}, {.03, .30}, {.03, .34}, {0, .34}}, 14, Orange); s.Box({4.3, .25, 1.14}, {4.7, .55, 1.34}, Grey, .03);
+	/* Steps on wheels, and two barrels of oil. */
+	for (int i = 0; i < 6; i++) s.Box({6.0, 1.9 - i * .28, .28 + i * .28}, {6.8, 2.2 - i * .28, .33 + i * .28}, Silver, .008);
+	for (double x : {6.0, 6.8}) { s.Beam({x, 2.15, .14}, {x, .45, 1.84}, {1, 0, 0}, .05, .14, Yellow, .01); s.Beam({x, .45, 1.8}, {x, .45, .1}, {1, 0, 0}, .05, .07, Yellow, .01); s.Beam({x, 2.1, 1.1}, {x, .5, 2.75}, {1, 0, 0}, .04, .04, Yellow, .008); s.Bar({x, .5, 1.8}, {x, .5, 2.75}, .02, .02, 6, Yellow); }
+	for (double x : {-6.5, -5.9}) { s.Lathe({x, .45, 0}, {{.29, 0}, {.29, .30}, {.305, .31}, {.29, .32}, {.29, .60}, {.305, .61}, {.29, .62}, {.29, .92}, {.27, .90}, {0, .90}}, 18, x < -6.2 ? Tint : Red); }
+}
+
+/** At the wall of a terminal, 2 m along y and at most .8 deep: blocks for wheels, cones, a bin, a box with a hose and a broom. */
+void WallGear(Shape &s)
+{
+	s.Box({.0, -.95, .7}, {.26, -.30, 1.45}, Red, .03); { const Placed c(s, FaceForward(s.at.Moved({.26, -.625, 1.08}))); s.Lathe({0, 0, 0}, {{.24, 0}, {.24, .03}, {.18, .04}, {.17, .015}, {0, .015}}, 20, White); }
+	s.Bar({.13, -.625, 0}, {.13, -.625, .71}, .04, .04, 8, Black);
+	for (int i = 0; i < 4; i++) { s.Lathe({.42, 0, i * .10}, {{.15, .03}, {.035, .60}, {0, .62}}, 16, Orange); s.Lathe({.42, 0, i * .10 + .24}, {{.110, 0}, {.113, .005}, {.092, .10}, {.088, .105}}, 16, White); } s.Box({.22, -.2, 0}, {.62, .2, .035}, Black, .01);
+	for (int i = 0; i < 3; i++) for (int k = 0; k < 2 - i / 2; k++) s.Box({.12 + k * .26, .34 + (i % 2) * .05, i * .16}, {.34 + k * .26, .74 + (i % 2) * .05, .15 + i * .16}, i % 2 ? Orange : Yellow, .03);
+	s.Lathe({.40, .98, 0}, {{.20, 0}, {.22, .75}, {.24, .77}, {.22, .86}, {.08, .94}, {0, .95}}, 18, Tint);
+	s.Bar({.30, -1.05, .05}, {.06, -1.0, 1.5}, .016, .016, 7, Pine); s.Box({.20, -1.28, 0}, {.40, -.98, .12}, Pine.Times(1.1), .02);
+}
+
+/** On the ridge of a small terminal: a turret with a clock on four sides, and a cock for the wind. */
+void TerminalClock(Shape &s)
+{
+	s.Box({-1.5, -1.5, -1.7}, {1.5, 1.5, .55}, Wall, .02); s.Box({-1.62, -1.62, .55}, {1.62, 1.62, .75}, White, .03);
+	s.Box({-1.25, -1.25, .75}, {1.25, 1.25, 2.95}, Wall, .02); s.Box({-1.55, -1.55, 2.95}, {1.55, 1.55, 3.15}, White, .03);
+	for (int i = 0; i < 4; i++) {
+		const Placed p(s, s.at.Turned(i * Pi / 2));
+		for (double k : {-1.0, 1.0}) s.Box({1.20, k * 1.14 - .14, .75}, {1.32, k * 1.14 + .14, 2.95}, Flat, .015);
+		{ const Placed c(s, FaceForward(s.at.Moved({1.25, 0, 1.86}))); s.Lathe({0, 0, 0}, {{.86, 0}, {.86, .10}, {.75, .13}, {.74, .06}, {0, .06}}, 36, Flat); s.Lathe({0, 0, .058}, {{.735, 0}, {.735, .02}, {0, .02}}, 36, White); }
+		for (int h = 0; h < 12; h++) { const double a = Pi / 6 * h; s.Beam({1.335, .56 * std::sin(a), 1.86 + .56 * std::cos(a)}, {1.335, .67 * std::sin(a), 1.86 + .67 * std::cos(a)}, {1, 0, 0}, .02, h % 3 ? .035 : .07, Black, .003); }
+		s.Beam({1.350, 0, 1.86}, {1.350, -.36, 2.06}, {1, 0, 0}, .02, .075, Black, .004); s.Beam({1.365, 0, 1.80}, {1.365, .16, 2.40}, {1, 0, 0}, .016, .055, Black, .004);
+		const V3 a{1.62, -1.62, 3.15}, b{1.62, 1.62, 3.15}, top{0, 0, 5.0}, mid0{.8, -.8, 3.75}, mid1{.8, .8, 3.75}; // A roof that bends outwards.
+		s.Quad(a, b, mid1, mid0, Clay); s.Tri(mid0, mid1, top, Clay);
+	}
+	s.Bar({0, 0, 4.9}, {0, 0, 6.1}, .05, .03, 8, Iron); s.Blob({0, 0, 5.15}, {.13, .13, .13}, 12, Orange); s.Beam({-.55, 0, 5.75}, {.55, 0, 5.75}, {0, 1, 0}, .03, .05, Iron, .005);
+	{ const V3 tail[] = {{-.62, 0, 5.62}, {-.30, 0, 5.72}, {-.30, 0, 5.80}, {-.62, 0, 5.92}}; for (double k : {-1.0, 1.0}) { if (k < 0) s.Quad(tail[0] + V3{0, -.012, 0}, tail[1] + V3{0, -.012, 0}, tail[2] + V3{0, -.012, 0}, tail[3] + V3{0, -.012, 0}, Orange); else s.Quad(tail[3] + V3{0, .012, 0}, tail[2] + V3{0, .012, 0}, tail[1] + V3{0, .012, 0}, tail[0] + V3{0, .012, 0}, Orange); } }
+}
+
 /* ---------------------------------------------------------------- Lamps and signs */
 
 void StripLamp(Shape &s, uint32_t rgb, double size) { s.Lathe({0, 0, 0}, {{.20 * size, 0}, {.19 * size, .05}, {.06, .07}, {.05, .26}, {.11 * size, .28}, {.11 * size, .32}}, 16, Yellow); s.Blob({0, 0, .40}, {.11 * size, .11 * size, .12 * size}, 14, Made(Surface::Lamp, rgb, .3)); }
@@ -592,6 +646,9 @@ void MakeAirport(Shape &s, int index)
 		case piece::LUGGAGE_TUG: Tug(s); break;
 		case piece::LUGGAGE_CART: Cart(s); break;
 		case piece::PUSH_TRUCK: PushTruck(s); break;
+		case piece::HANGAR_WORK: HangarWork(s); break;
+		case piece::WALL_GEAR: WallGear(s); break;
+		case piece::TERMINAL_CLOCK: TerminalClock(s); break;
 		case piece::AIR_CONE: Cone(s); break;
 		case piece::MARSHAL: Marshal(s); break;
 		default: break;

@@ -64,7 +64,7 @@ enum class Window : uint16_t {
 
 /** What can be made see-through, and which names float above the land. */
 enum class Thing : uint8_t { Trees, Houses, Industries, Stations, Bridges, Wires, COUNT };
-enum class Wash : uint8_t { None, Speed, Slopes, Owners, Traffic, Served, Noise, Ships, Heights, Access, Scenic, COUNT }; ///< Colours on the land: see wash.h.
+enum class Wash : uint8_t { None, Speed, Slopes, Owners, Traffic, Served, Noise, Ships, Heights, Access, Scenic, Profit, COUNT }; ///< Colours on the land: see wash.h.
 enum class See : uint8_t { Solid, Glass, Hidden, COUNT };
 enum class Tag : uint8_t { Towns, Stations, Waypoints, Signs, Money, Loading, COUNT }; ///< Money: costs and income that rise. Loading: how full a vehicle is.
 
@@ -93,11 +93,14 @@ struct Display {
 	bool window = false;                   ///< In a window that can be pulled. Usual: the whole screen.
 	int32_t sharp = 67;                    ///< How much of each picture is really drawn, per cent along each side: one of SHARP. The rest is guessed from the pictures before.
 	static constexpr int32_t SHARP[] = {50, 58, 67, 77, 100};
-	enum class Detail : uint8_t { Least, Less, Usual, Most, COUNT } detail = Detail::Usual; ///< Of shadows, light, mirrors and smoke.
+	enum class Level : uint8_t { Low, Medium, High, Ultra, Most, COUNT }; ///< The same five as in Unreal. Ultra is what the game was made with, Most is for pictures.
+	Level shadows = Level::Ultra, glow = Level::Ultra, mirrors = Level::Ultra, edges = Level::Ultra, air = Level::Ultra; ///< Shadows, soft light, reflections, smooth edges, and clouds with the finish of the picture.
+	Level reach = Level::Ultra;            ///< How far small things are seen.
+	bool choose = false;                   ///< The game looks which quality this computer can show, and then turns this off: see Chooser in quality.h.
 	int32_t most = 0;                      ///< Pictures per second, one of MOST. 0: as many as there can be.
 	static constexpr int32_t MOST[] = {0, 30, 60, 90, 120, 144};
 	bool wait = false;                     ///< Each picture waits for the screen, so that none is torn.
-	bool light = true;                     ///< Light that is thrown back by land and houses. It costs the most.
+	bool light = true;                     ///< Light that is thrown back by land and houses, as fine as `glow` says.
 	bool meter = true;                     ///< Pictures per second in the corner.
 	bool operator==(const Display &) const = default;
 };

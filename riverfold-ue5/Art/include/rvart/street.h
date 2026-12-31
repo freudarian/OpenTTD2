@@ -167,6 +167,9 @@ namespace piece {
 		GREAT_BAY, GREAT_ENTRY = GREAT_BAY + 5, GREAT_PILLAR = GREAT_ENTRY + 5, GREAT_FOOT = GREAT_PILLAR + 5, GREAT_ROOF = GREAT_FOOT + 5, GREAT_FACE = GREAT_ROOF + 5, GREAT_TOWER = GREAT_FACE + 5, GREAT_DOME = GREAT_TOWER + 5, GREAT_SEATS = GREAT_DOME + 5, GREAT_SEATS_ROUND = GREAT_SEATS + 5, GREAT_GATE = GREAT_SEATS_ROUND + 5, GREAT_PAVILION = GREAT_GATE + 5, GREAT_GROUND = GREAT_PAVILION + 5, ///< Parts of the great works of towns: each of them five times, for the worlds of WorldOf. See great.h.
 		GREAT_LAKE = GREAT_GROUND + 5, GREAT_BRIDGE,
 		VIEW_DECK, VIEW_RAIL, VIEW_SCOPE, VIEW_BOARD, EASEL, PICNIC, ///< Lookouts beside lines with a beautiful view. See place.h.
+		TOY_AXLE, TOY_BOGIE, TOY_WHEEL, TOY_KEY, TEAPOT, TICK_TOCK, NUTCRACKER, ZIPPER, BISCUIT_COACH, BUTTON_TUB, TOY_CHEST, PEG_TRAY, PAINT_POTS, CREAM_COACH, BIG_BUTTON_TUB, TREASURE_CHEST, LONG_TRAY, PAINT_BARRELS, BOOT_BUS, DUCK_BUS, SKATE_BUS, ENVELOPE_VAN, PARCEL_VAN, BLOCK_TRUCK, CRAYON_TRUCK, CRAYON_TRAILER, CENTIPEDE, REEL_TRAM, PAPER_BOAT, TEACUP_FERRY, BATHTUB, TOY_CRATE, BOTTLE_TANKER, PAPER_DART, RUBBER_PLANE, PENCIL_JET, PIGGY_BANK, WHIRLIGIG, ///< Vehicles of the toy world: parts, trains, road vehicles, ships and aircraft, each in the order of the rules.
+		HARBOUR_SIDE, HARBOUR_SIDE_HIGH, HANGAR_WORK, WALL_GEAR, TERMINAL_CLOCK, ///< Seen from close by: free sides of stores in harbours, and airports.
+		PORT_STORE_LOG, PORT_STORE_CLAY, PORT_STORE_HUT, PORT_STORE_TOY, PORT_OFFICE_LOG, PORT_OFFICE_CLAY, PORT_OFFICE_HUT, PORT_OFFICE_TOY, AIR_LODGE_LOG, AIR_LODGE_CLAY, AIR_LODGE_HUT, AIR_LODGE_TOY, FIELD_BAY_LOG, FIELD_BAY_CLAY, FIELD_BAY_HUT, FIELD_BAY_TOY, FIELD_END_LOG, FIELD_END_CLAY, FIELD_END_HUT, FIELD_END_TOY, FIELD_GABLE_LOG, FIELD_GABLE_CLAY, FIELD_GABLE_HUT, FIELD_GABLE_TOY, ///< Harbours and small airports of the other worlds, each in the order of PortLook().
 		COUNT
 	};
 }
@@ -197,6 +200,8 @@ Shape MakePiece(int index);
  * what one sees through the crown stay as they are.
  */
 Shape LightTree(int index, int fewer = 4);
+/** A tree for slower computers: its crown is one soft body with the outline and the colours of the full one, and few leaves. About a twelfth of the triangles. What has few leaves is as LightTree makes it. */
+Shape CalmTree(int index);
 /**
  * Trees and bushes that change with the seasons: 0 for all others (firs, palms, hedges), and otherwise how. 1 brown as an oak, 2 copper as a beech,
  * 3 yellow as a birch, 4 pale as a willow, 5 with blossom in spring and red in autumn, 6 a bush.
@@ -205,6 +210,7 @@ int SeasonalOf(int index);
 constexpr int SEASONAL = 7;
 /** Such a tree without its leaves: with fine twigs in their place, and here and there a dry leaf. */
 Shape WinterTree(int index);
+Shape LightWinterTree(int index); ///< The same with fewer twigs, for slower computers.
 /** The colour of a leaf, linear. `autumn` and `bloom` are those of rv::SeasonOfTree. The materials do the same sum in Unreal. */
 V3 SeasonLeaf(int seasonal, V3 rgb, double autumn, double bloom);
 

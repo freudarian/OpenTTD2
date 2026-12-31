@@ -52,7 +52,7 @@ void RvKeepLoud(bool bWrite);
 void RvKeepSoon();                       ///< The settings that GConfig holds go to the disk a moment after the last change.
 void RvKeepWhenQuiet();                  ///< In every frame: writes them when that moment has come.
 void RvBestIsDue();                              ///< The game has just ended: its result goes into the list of the best ones.
-void RvReadScreen(); void RvShowScreen();       ///< What the player chose for the screen: RvScreen.cpp.
+void RvReadScreen(); void RvAskScreen(bool bTests); void RvShowScreen(); ///< What the player chose for the screen: RvScreen.cpp.
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.
 FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"
@@ -102,6 +102,7 @@ public:
 	bool bCredits = false; ///< The list of recordings by others.
 	bool bHelp = true, bFollow = false, bHasPoint = false, bTest = false, bLoading = false;
 	float Loaded = 0;                  ///< From 0 to 1.
+	void ChooseQuality(float Delta);   ///< Looks which quality this computer can show, while Display::choose is on.
 	FVector Point = FVector::ZeroVector;
 	TArray<float> Recent;              ///< The last frame times.
 
@@ -354,6 +355,7 @@ public:
 	void TakeStep(float Delta);
 	void MapStep(APlayerController* PC, float Delta);
 	void ShowViews(const rv::World* W, double Part, float Delta);
+	void TryLens(); ///< One small view behind the loading picture: its programs differ from those of the large one, and the first window of a vehicle waited for them.
 	USceneCaptureComponent2D* LensFor(int32 Number, int32 Wide, int32 High);
 	bool bNames = true;                ///< Of towns and stations, in the world.
 	std::optional<rv::Page> Paper;     ///< The page that lies open.

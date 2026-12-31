@@ -4,6 +4,9 @@
 
 namespace rv::art {
 
+/** How harbours and small airports of a world look: 0 logs, 1 clay, 2 huts with thatch, 3 toys, and -1 as in the mild world. */
+constexpr int PortLook(Clime clime, bool dry) { return clime == Clime::Cold ? 0 : clime == Clime::Hot ? (dry ? 1 : 2) : clime == Clime::Toy ? 3 : -1; }
+
 constexpr double DOCK_ABOVE = 1.8; ///< The deck above the water.
 
 struct DockArt {
@@ -15,6 +18,9 @@ struct DockArt {
 	uint64_t seed = 0;
 	double busy = .5;            ///< 0 to 1: how many goods stand there.
 	bool plain = false;          ///< Goods scattered over the whole deck, and nothing that grows around it, as until version 35.
+	Clime clime = Clime::Mild;   ///< Its buildings are those of its world: see PortLook().
+	bool dry = true;             ///< Only for Hot: false where jungle grows.
+	bool life = false;           ///< People at work, and free sides of the stores with windows. They go into `ways` and `crew` of the look.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from the frame. With it stones and grass lie where the walls of the dock meet the shore.
 };
 /** Origin: the middle of the side where ships lie, at the height of the deck. x points to the water, and y along it. */
@@ -30,6 +36,7 @@ struct ShipyardArt {
 	double above = 1.8;          ///< Its floor above the water.
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
+	bool life = false;           ///< People at work, as for a dock.
 };
 constexpr double SHIPYARD_HALF = 22, SHIPYARD_BACK = 26;
 /** Origin: the middle of the front of its hall, at the shore, at the height of its floor. x points to the water. */

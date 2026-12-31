@@ -255,7 +255,7 @@ Answer Planes::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) 
 Answer Planes::Do(uint8_t company, const PlaneCommand &command, Scene &scene)
 {
 	if (!scene.economy.companies.contains(company)) return No("This company no longer exists.");
-	this->keeps = scene.economy.settings[Setting::OldModels];
+	this->Heed(scene.economy);
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	this->Pace(scene);
 	return std::visit([&](const auto &one) {

@@ -294,9 +294,8 @@ void MakeTree(Shape &s, int index)
 	}
 }
 
-Shape LightTree(int index, int fewer)
+static Shape Lighter(const Shape &full, int index, int fewer)
 {
-	const Shape full = MakePiece(index);
 	Shape s;
 	const double larger = std::sqrt(static_cast<double>(fewer));
 	Random r(977 + index);
@@ -326,6 +325,9 @@ Shape LightTree(int index, int fewer)
 	}
 	return s;
 }
+
+Shape LightTree(int index, int fewer) { return Lighter(MakePiece(index), index, fewer); }
+Shape LightWinterTree(int index) { return Lighter(WinterTree(index), index, 4); }
 
 Shape WinterTree(int index)
 {

@@ -242,7 +242,25 @@ Answer Economy::Run(uint8_t company, const GiveMoney &c, Outside &)
 	if (c.cents > own) return {false, own > 0 ? "You can give at most " + MoneyText(own) + ", because the rest is borrowed." : "You have no money of your own to give."};
 	me.Post(Row::Gifts, -c.cents, {Reason::Type::Company, c.company});
 	other->second.Post(Row::Gifts, c.cents, {Reason::Type::Company, company});
+	this->TellOther(company, c.company, " gives you " + MoneyText(c.cents) + ".");
 	return {true, "", c.cents, 0};
+}
+
+Answer Economy::Run(uint8_t company, const AskToShare &c, Outside &)
+{
+	if (c.company == company || !this->companies.contains(c.company)) return {false, "Choose another company."};
+	if (!this->TellOther(company, c.company, c.stations ? " asks whether its vehicles may stop at your stations." : " asks whether its trains may use your tracks.")) return {false, "You asked this a short time ago."};
+	return {true, ""};
+}
+
+bool Economy::TellOther(uint8_t from, uint8_t to, const std::string &text)
+{
+	const auto me = this->companies.find(from);
+	if (me == this->companies.end() || !this->companies.contains(to)) return false;
+	const std::string whole = me->second.name + text;
+	for (const News &n : this->news) if (n.kind == NewsKind::CompanyShares && n.company == to && n.actor == from && this->clock.calendar - n.day < 30 && n.text == whole) return false;
+	this->Tell(NewsKind::CompanyShares, 1, to, {Party::Type::Head, from}, 0, 0, whole, me->second.name, from);
+	return true;
 }
 
 bool FoundBySearch(Works kind) { const WorksSpec &s = SpecOf(kind); return s.type == WorksClass::Producer && (s.siting == Siting::Hills || s.siting == Siting::Wells || s.siting == Siting::Offshore); }

@@ -21,7 +21,7 @@ namespace rvui {
 using namespace rv;
 using namespace rv::tune;
 
-static constexpr uint32_t GOOD = 0x3c9a4a, QUICK = 0x9cc24a, FAIR = 0xe0b83a, SLOW = 0xe08a3a, BAD = 0xc8402e, QUIET = 0x9a9a9a;
+static constexpr uint32_t GOOD = 0x3c9a4a, QUICK = 0x9cc24a, FAIR = 0xe0b83a, SLOW = 0xe08a3a, BAD = 0xc8402e, QUIET = 0x9a9a9a, WELL = 0x2f5fb8, LITTLE = 0x7fc0e8, LOSS = 0xe06a1a, FRESH = 0xf0e2a0;
 static constexpr uint32_t LEVEL = 0x9a6a3a, FIFTH = 0x5a3414, COAST = 0x2f6fb0;
 static constexpr uint32_t THIN = 0x58000000, THICK = 0xb0000000; ///< How much of the land they cover.
 static constexpr int ACROSS = 128;
@@ -40,6 +40,7 @@ const WashSpec &SpecOf(Wash wash)
 		{"Heights", "Lines of height", "Lines along places that are equally high"},
 		{"Locked", "Where you may drive", "What your depots are joined to, and which tracks are closed to you"},
 		{"Scenic", "Beautiful land", "Where passengers enjoy the view, and pay up to 30% more for the ride"},
+		{"Money", "Profit", "Which of your lines earn money and which lose it, this year and last"},
 	};
 	static_assert(std::size(all) == size_t(Wash::COUNT));
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
@@ -72,6 +73,7 @@ const std::vector<MapKey> &KeysOf(Wash wash)
 		{{"Each 5 m, from far away up to 40 m", LEVEL}, {"Each fifth line", FIFTH}, {"The level of the sea", COAST}},
 		{{"Joined to a depot of yours", GOOD}, {"Open to you, but not joined to one", FAIR}, {"Closed to you", BAD}},
 		{{"Beautiful: passengers pay the most", GOOD}, {"Nice: they pay something more", FAIR}, {"Plain: nothing extra", QUIET}},
+		{{"Earns well: twice what it costs, or more", WELL}, {"Earns a little", LITTLE}, {"Loses money: a broken line", LOSS}, {"Too new to tell", FRESH}},
 	};
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
 }
@@ -318,6 +320,28 @@ Washed WashLand(const World &world, Wash wash, Vec2 middle, double half, uint8_t
 			for (int y = std::max(0, int((m.y - r - f.low.y) / f.side)); y <= std::min(f.across - 1, int((m.y + r - f.low.y) / f.side)); y++)
 				for (int x = std::max(0, int((m.x - r - f.low.x) / f.side)); x <= std::min(f.across - 1, int((m.x + r - f.low.x) / f.side)); x++) f.cells[size_t(y * f.across + x)] = of(owner) | THICK;
 		}
+	}
+	if (wash == Wash::Profit) {
+		static constexpr uint32_t PAYS[] = {FRESH, LITTLE, WELL, LOSS}; // As Earnings::Pay.
+		const double dash = half / 25;
+		const Earnings earns = EarningsOf(world, company);
+		for (uint32_t id : world.Net()->Near(low.x, low.y, high.x, high.y)) if (const auto e = earns.edges.find(id); e != earns.edges.end()) {
+			const Edge &edge = *world.Net()->GetEdge(id);
+			EachPiece(e->second, edge.Length(), dash, [&](double from, double to, Earnings::Pay pay) { lay(edge, from, to, PAYS[int(pay)]); });
+		}
+		for (const Earnings::Way &way : earns.ways) { double far = 0; for (size_t i = 1; i < way.line.size(); i++) {
+			const Vec2 a = way.line[i - 1], b = way.line[i];
+			const double length = (b - a).Length();
+			EachPiece({uint8_t(1 << int(way.pay)), far}, length, dash, [&](double from, double to, Earnings::Pay pay) {
+				Stripe s;
+				s.half = half / 300; s.rgb = PAYS[int(pay)];
+				const int n = std::max(1, int(std::ceil((to - from) / step)));
+				for (int k = 0; k <= n; k++) if (const Vec2 p = a + (b - a) * ((from + (to - from) * k / n) / length); p.x > low.x && p.y > low.y && p.x < high.x && p.y < high.y) s.line.push_back({p.x, p.y, std::max(world.land.Height(p.x, p.y), world.land.Water(p.x, p.y))});
+				if (s.line.size() > 1) out.stripes.push_back(std::move(s));
+			});
+			far += length;
+		} }
+		return out;
 	}
 	const std::vector<bool> joined = wash == Wash::Access ? FromDepots(world, company) : std::vector<bool>();
 	for (uint32_t id : world.Net()->Near(low.x, low.y, high.x, high.y)) {

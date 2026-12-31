@@ -155,6 +155,7 @@ std::string TextOf(const Command &command)
 				[](const PlaceHead &) { return "builds the headquarters"; },
 				[](const BuyCompany &) { return "buys a company"; },
 				[](const GiveMoney &) { return "gives money away"; },
+				[](const AskToShare &) { return "asks another company to share"; },
 				[](const FoundIndustry &) { return "builds an industry"; },
 				[](const SearchIndustry &) { return "searches for a mine or a well"; },
 				[](const ChangeSetting &) { return "changes the rules of the game"; },

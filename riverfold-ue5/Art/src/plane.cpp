@@ -22,11 +22,17 @@ const PlanePlan &PlanOf(Plane plane)
 		{ PlanePlan &p = at(Plane::Mastodon); p.size = {66, 60, 18}; p.legs = {{21.0, 0, 1.75, false}, {-.6, 2.2, 1.8, true}, {-.6, -2.2, 1.8, true}, {-4.7, 2.2, 1.8, true}, {-4.7, -2.2, 1.8, true}}; for (double k : {1.0, -1.0}) { p.jets.push_back({{9.0, k * 11.2, 3.0}, 1.5, 6.0}); p.jets.push_back({{1.6, k * 20.0, 3.7}, 1.5, 6.0}); } p.tip = {-13.0, 29.7, 7.4}; p.tail = {-32.9, 0, 6.9}; p.door = {17.5, 3.1, 4.9}; p.beacon = 8.5; }
 		{ PlanePlan &p = at(Plane::Bumblebee); p.size = {12, 11, 4}; p.screws = {}; p.fixed = true; p.rotor = {.5, 0, 3.45}; p.rotor_r = 5.45; p.tip = {.9, .85, 1.5}; p.tail = {-5.1, 0, 2.4}; p.door = {1.4, .8, .75}; p.beacon = 3.0; }
 		{ PlanePlan &p = at(Plane::Hoverfly); p.size = {19, 17, 5.5}; p.fixed = true; p.legs = {{5.0, 0, .55, false}, {-.9, 1.35, .62, false}, {-.9, -1.35, .62, false}}; p.rotor = {1.0, 0, 4.7}; p.rotor_r = 8.4; p.tip = {-.8, 1.7, 1.6}; p.tail = {-8.3, 0, 4.4}; p.door = {2.6, 1.25, 1.1}; p.beacon = 4.2; }
+		{ PlanePlan &p = at(Plane::PaperDart); p.size = {12, 11, 4}; p.screws = {{{-5.72, 0, 2.05}, .15, piece::PINWHEEL, false}}; p.fixed = true; p.tip = {-4.9, 5.1, 2.9}; p.tail = {-5.6, 0, 3.9}; p.door = {.4, .8, 2.1}; p.beacon = 3.1; }
+		{ PlanePlan &p = at(Plane::RubberBand); p.size = {19, 25, 6}; p.screws = {{{9.15, 0, 2.45}, 1.75, two, false}}; p.fixed = true; p.tip = {2.0, 12.4, 5.0}; p.tail = {-8.6, 0, 3.2}; p.door = {-3.9, .85, 2.0}; p.beacon = 4.1; }
+		{ PlanePlan &p = at(Plane::PencilJet); p.size = {38, 34, 12}; p.legs = {{12.0, 0, 1.0, false}, {-1.2, 2.7, 1.25, false}, {-1.2, -2.7, 1.25, false}}; p.jets = {{{3.6, 6.4, 1.75}, 1.05, 4.2}, {{3.6, -6.4, 1.75}, 1.05, 4.2}}; p.tip = {-4.4, 16.9, 3.8}; p.tail = {-18.6, 0, 3.9}; p.door = {9.2, 1.7, 3.6}; p.beacon = 5.8; }
+		{ PlanePlan &p = at(Plane::PiggyBank); p.size = {32, 40, 11}; for (double y : {5.6, 10.8}) for (double k : {1.0, -1.0}) p.screws.push_back({{y < 8 ? 5.6 : 5.0, k * y, 6.9}, 2.1, three, k > 0}); p.legs = {{10.4, 0, 1.0, false}, {-1.2, 2.3, 1.15, true}, {-1.2, -2.3, 1.15, true}}; p.tip = {1.2, 19.9, 8.0}; p.tail = {-15.7, 0, 5.8}; p.door = {8.4, 2.4, 2.6}; p.beacon = 7.8; }
+		{ PlanePlan &p = at(Plane::Whirligig); p.size = {12, 11, 4}; p.fixed = true; p.rotor = {1.0, 0, 3.62}; p.rotor_r = 4.95; p.tip = {1.0, 1.36, 1.5}; p.tail = {-5.0, 0, 2.36}; p.door = {1.0, 1.3, 1.2}; p.beacon = 3.1; }
 		return v;
 	}();
 	return all[std::min(static_cast<size_t>(plane), all.size() - 1)];
 }
 
+int BodyPiece(Plane plane) { return plane > Plane::Hoverfly ? piece::PAPER_DART + static_cast<int>(plane) - static_cast<int>(Plane::PaperDart) : piece::DANDELION + static_cast<int>(plane); }
 PlaneSize SizeOf(Plane plane) { return PlanOf(plane).size; }
 
 Frame Stance(const PlaneArt &a, const Frame &f)
@@ -42,19 +48,20 @@ void PosePlane(const PlaneArt &a, const Frame &frame, std::vector<Placement> &ou
 	const PlanePlan &p = PlanOf(a.plane);
 	const Frame f = Stance(a, frame);
 	auto add = [&](int piece, const Frame &g, V3 stretch = {1, 1, 1}, double scale = 1) { out.push_back({piece, g, scale, a.company, stretch}); };
-	add(piece::DANDELION + static_cast<int>(a.plane), f);
+	add(BodyPiece(a.plane), f);
 	for (const Screw &w : p.screws) add(w.piece, f.Moved(w.at).Rolled((w.left ? -1 : 1) * a.turns + w.at.y), {1, 1, 1}, w.r);
 	const double gear = p.fixed ? 1 : std::clamp(a.gear, 0.0, 1.0);
 	for (const Leg &l : p.legs) {
 		/* They fold up around their top, to the back. */
-		const bool low = l.y != 0 && (a.plane == Plane::Goldfinch || a.plane == Plane::Swan || a.plane == Plane::Wren || a.plane == Plane::Oriole);
+		const bool low = l.y != 0 && (a.plane == Plane::Goldfinch || a.plane == Plane::Swan || a.plane == Plane::Wren || a.plane == Plane::Oriole || a.plane == Plane::PencilJet || a.plane == Plane::PiggyBank);
 		const double top = (low ? 2.05 : 2.6) * l.scale;
 		add(gear < .05 ? -1 : l.large ? (low ? piece::GEAR_FOUR_LOW : piece::GEAR_FOUR) : low ? piece::GEAR_TWO_LOW : piece::GEAR_TWO, f.Moved({l.x, l.y, top}).Tipped((1 - gear) * Pi / 2).Moved({0, 0, -top}), {1, 1, 1}, l.scale);
 	}
 	if (p.rotor_r > 0) {
-		add(a.plane == Plane::Bumblebee ? piece::ROTOR_TWO : piece::ROTOR_FOUR, f.Moved(p.rotor).Turned(a.turns), {1, 1, 1}, p.rotor_r);
-		const Frame side = f.Moved(p.tail + V3{.15, a.plane == Plane::Bumblebee ? -.28 : -.45, 0}).Turned(-Pi / 2);
-		add(a.plane == Plane::Bumblebee ? piece::PROP_TWO : piece::PROP_FOUR, side.Rolled(a.turns * 4.1), {1, 1, 1}, a.plane == Plane::Bumblebee ? .85 : 1.05);
+		const bool small = p.size.length < 15;
+		add(small ? piece::ROTOR_TWO : piece::ROTOR_FOUR, f.Moved(p.rotor).Turned(a.turns), {1, 1, 1}, p.rotor_r);
+		const Frame side = f.Moved(p.tail + V3{.15, small ? -.28 : -.45, 0}).Turned(-Pi / 2);
+		add(small ? piece::PROP_TWO : piece::PROP_FOUR, side.Rolled(a.turns * 4.1), {1, 1, 1}, small ? .85 : 1.05);
 	}
 	const double open = std::clamp(a.open, 0.0, 1.0);
 	if (a.plane == Plane::Stork) add(piece::STORK_RAMP, f.Moved({-5.4, 0, 1.62}).Tipped(-open * .20));
@@ -75,7 +82,7 @@ std::vector<PlaneMark> MarksOf(Plane plane)
 	const int rooms = std::max(1, static_cast<int>(p.size.length / 14));
 	for (int i = 0; i < rooms; i++) out.push_back({Kind::Inside, {(rooms - 1) * 5.0 - i * 10.0, 0, p.door.z + 1.2}, 4});
 	for (const Jet &j : p.jets) out.push_back({Kind::Engine, j.at + V3{-j.length - .4, 0, 0}, j.r * .7});
-	for (const Screw &w : p.screws) out.push_back({Kind::Engine, w.at + V3{-1.6, 0, -.5}, .15});
+	for (const Screw &w : p.screws) out.push_back({Kind::Engine, V3{std::max(w.at.x - 1.6, -p.size.length / 2), w.at.y, w.at.z - .5}, .15});
 	out.push_back({Kind::Door, p.door, 1});
 	return out;
 }

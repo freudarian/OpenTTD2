@@ -110,6 +110,18 @@ void World::RefreshSpots()
 	for (const auto &[id, t] : this->towns->list) this->spots.push_back({id, t.name, t.Centre(), t.Radius(), t.people, t.takes});
 }
 
+/** What the shops of a town pay for, as the stations need it. */
+void World::RefreshPay(TownData &t)
+{
+	std::map<Cargo, int32_t> less;
+	for (const auto &[kind, much] : t.shops) if (const int32_t pay = ShopPay(this->towns->ShopFull(t, kind)); pay < 1000) less[kind] = pay;
+	if (less.empty()) { this->stations->pays.erase(t.id); return; }
+	this->stations->pays[t.id] = less;
+	if (t.overfull) return;
+	t.overfull = 1;
+	this->economy->Tell(NewsKind::ShopsFull, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, "The shops of " + t.name + " have more " + SpecOf(less.begin()->first).name + " than they can sell. The town pays less until less of it comes.", t.name);
+}
+
 /* ---------------------------------------------------------------- Building */
 
 void World::BuildStreet(const Plan &plan)
@@ -272,6 +284,8 @@ void World::TownMonth(TownData &t)
 	for (int32_t step : STEPS) if (t.people >= step && t.largest < step && t.past.size() > 1) this->economy->Tell(NewsKind::TownGrows, 1, 0, {Party::Type::Town, t.id}, t.x, t.y, t.name + " now has more than " + std::to_string(step) + " people.", t.name);
 	t.largest = std::max(t.largest, t.people);
 	for (TownSpot &s : this->spots) if (s.id == t.id) { s.people = t.people; s.radius = t.Radius(); }
+	this->RefreshPay(t);
+
 	this->homes_copy = nullptr;
 }
 
@@ -635,6 +649,7 @@ Result World::Run(uint8_t, const RemoveTown &c)
 	this->towns->list.erase(t);
 	std::erase_if(this->towns->districts, [&](const District &d) { return d.plots == c.town; });
 	this->stations->rights.erase(c.town);
+	this->stations->pays.erase(c.town);
 	this->RefreshSpots();
 	return Yes();
 }
@@ -644,7 +659,7 @@ Result World::Run(uint8_t, const ChangeTownRules &c)
 	const TownRules &r = c.rules;
 	if (r.growth < 0 || r.growth > 4 || r.pattern >= Pattern::COUNT) return No("This setting is not possible.");
 	this->towns->rules = r;
-	for (auto &[id, t] : this->towns->list) t.speed = this->towns->SpeedOf(t, *this->map, this->economy->clock.day);
+	for (auto &[id, t] : this->towns->list) { t.speed = this->towns->SpeedOf(t, *this->map, this->economy->clock.day); this->RefreshPay(t); }
 	return Yes();
 }
 

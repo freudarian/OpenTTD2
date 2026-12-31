@@ -1,6 +1,7 @@
 // Riverfold: towns. They build streets and houses, grow with good service, and have an opinion about each company.
 // Everything here only makes plans and keeps the books. World carries the plans out. See Docs/towns.md.
 #pragma once
+#include "tuning.h"
 #include "rv/around.h"
 #include "rv/building.h"
 #include "rv/economy.h"
@@ -16,7 +17,8 @@ struct TownRules {
 	uint8_t streets = 1;             ///< Towns may build streets.
 	uint8_t crossings = 0;           ///< These may cross tracks.
 	uint8_t founding = 1;            ///< Companies may found towns.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.growth, s.pattern, s.streets, s.crossings, s.founding); }
+	uint8_t shops = 1;               ///< Full shops let a town grow faster, and overfull ones pay less.
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.growth, s.pattern, s.streets, s.crossings, s.founding); a.Since(13, s.shops); }
 };
 
 /** What a player wants in a district. */
@@ -56,6 +58,7 @@ const FavourSpec &SpecOf(Favour favour);
 struct GreatSpec { BuildingKind kind; uint8_t width, depth; int32_t people; int64_t price; int32_t days, raw, made, visits, good_days; }; ///< People: from so many on. Price in cents, days: the shortest time. Good days: the town grows twice as fast.
 constexpr int GREATS = 4, GREAT_PARTS = 5; ///< Paid in five equal parts.
 constexpr int32_t GREAT_UNPAID = 2 * 365;  ///< Days without a payment, and then another company may go on with it.
+constexpr int32_t GREAT_GIVEN_UP = 4 * 365; ///< And after so many the town clears the plot.
 extern const GreatSpec GREAT[GREATS]; ///< The smallest first.
 struct GreatWork {
 	enum class State : uint8_t { None, Wished, Building, COUNT } state = State::None;
@@ -125,6 +128,9 @@ struct TownData {
 	std::vector<uint8_t> friends;    ///< Companies that opened one. Their name stays good.
 	int32_t good_until = 0;          ///< It grows twice as fast.
 
+	std::map<Cargo, int32_t> shops;  ///< What came in about the last half year, without what great works took. Changes once a month.
+	uint8_t overfull = 0;            ///< The news has told it.
+
 	Vec2 Centre() const { return {this->x / 1000.0, this->y / 1000.0}; }
 	double Radius() const { return 85 + 7.0 * std::sqrt(double(std::max({this->people, this->homes + this->begun, 40}))); } ///< About how far the houses go.
 	TownPlace::Size Size() const;
@@ -134,7 +140,7 @@ struct TownData {
 	{
 		a(s.id, s.name, s.x, s.y, s.people, s.homes, s.jobs, s.buildings, s.empty, s.begun, s.have, s.pattern, s.axis, s.frozen, s.founder, s.random.state, s.meter, s.prepare, s.street, s.wants_street, s.failed, s.speed);
 		a(s.stops, s.served, s.got, s.got_month, s.opinion, s.refused_until, s.statues, s.exclusive, s.exclusive_until, s.works_until, s.new_buildings_until, s.work_near, s.largest, s.past);
-		a.Since(12, s.great); a.Since(12, s.takes); a.Since(12, s.friends); a.Since(12, s.good_until);
+		a.Since(12, s.great); a.Since(12, s.takes); a.Since(12, s.friends); a.Since(12, s.good_until); a.Since(13, s.shops); a.Since(13, s.overfull);
 	}
 };
 const char *OpinionWord(int32_t opinion); ///< "terrible" to "excellent"
@@ -252,6 +258,10 @@ public:
 	void Month(uint32_t town, int32_t day);
 	void Count(uint32_t town, int32_t day);     ///< Works out people, homes and jobs again.
 	std::vector<Cargo> Lacks(const TownData &town, const MapPlan &map, int32_t day) const; ///< What it cannot grow without, and does not get.
+	/** How full its shops are with one kind, in thousandths. 1000 is as much as they need. 0 when the game has no such rule. @param more Units a year that somebody wants to bring too: ShopPay() of it is what the town will pay then. */
+	int32_t ShopFull(const TownData &town, Cargo kind, int32_t more = 0) const;
+	int32_t ShopNeed(const TownData &town) const { return tune::SHOP_TOWN + town.people * tune::SHOP_PEOPLE / 1000; } ///< Units of each kind in a year.
+	int32_t Trade(const TownData &town) const; ///< Food and goods together, 0 to 1000: so much faster it grows, and so many stalls stand on its squares.
 	int32_t SpeedOf(const TownData &town, const MapPlan &map, int32_t day, std::string *why = nullptr) const; ///< Buildings in 100 years.
 	std::string StateOf(const TownData &town, const MapPlan &map, int32_t day) const; ///< For its window.
 	std::string WhyOf(const Building &building, int32_t day) const;

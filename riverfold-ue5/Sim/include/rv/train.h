@@ -31,11 +31,12 @@ struct TrainModel {
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
 	Rail needs;              ///< The track that it needs. Electric: with wires.
 	int32_t partner;         ///< Sold together with this model, and never taken apart. -1: alone.
+	uint8_t climates = 7;    ///< One bit for each Climate in which it is sold. The toy world has its own.
 	bool Takes(Cargo kind) const { return Known(kind) && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<TrainModel> &TrainModels();
 const tune::Ride &RideOf(Rail needs); ///< How trains that are made for this kind of track ride.
-bool OnSale(const TrainModel &model, int32_t year);
+bool OnSale(const TrainModel &model, int32_t year, int climate = 0);
 int32_t AllowedReliability(const TrainModel &model, int32_t year, int32_t age); ///< In millionths. New models have troubles, old ones too.
 int32_t RoomFor(const TrainModel &model, Cargo kind);
 
@@ -287,7 +288,7 @@ private:
 	Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) override;
 	std::string BadSwap(uint16_t from, uint16_t to) const override;
 	size_t Wares() const override { return TrainModels().size(); }
-	Ware WareOf(size_t model) const override { const auto &m = TrainModels()[model]; return {m.name, m.engine ? "engine" : "wagon", m.about, m.from, m.until, m.engine}; }
+	Ware WareOf(size_t model) const override { const auto &m = TrainModels()[model]; return {m.name, m.engine ? "engine" : "wagon", m.about, m.from, m.until, m.climates, m.engine}; }
 	int32_t FirstWare() const override { return 0; }
 };
 

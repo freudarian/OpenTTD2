@@ -1443,16 +1443,19 @@ static void MakeModels()
 }
 
 /** A piece of Art. With bBoth a flat leaf has a second triangle for its back. */
-static FShape ShapeOf(int32 i, bool bBoth, bool bLight = false, bool bWinter = false)
+enum class ETree : uint8 { Full, Light, Calm, Winter, WinterLight };
+static FShape ShapeOf(int32 i, bool bBoth, ETree Tree = ETree::Full)
 {
 	FShape S;
 	auto F = [](rv::art::V3 V) { return FVector3f(V.x, V.y, V.z); };
 	const bool bAllNight = rv::art::LitAllNight(i);
-	for (const rv::art::Triangle& T : (bWinter ? rv::art::WinterTree(i) : bLight ? rv::art::LightTree(i) : rv::art::MakePiece(i)).triangles)
+	for (const rv::art::Triangle& T : (Tree == ETree::Winter ? rv::art::WinterTree(i) : Tree == ETree::WinterLight ? rv::art::LightWinterTree(i) : Tree == ETree::Calm ? rv::art::CalmTree(i) : Tree == ETree::Light ? rv::art::LightTree(i) : rv::art::MakePiece(i)).triangles)
 	{
 		const FVector3f RGB(FMath::Min(T.paint.rgb.x, 1.0), FMath::Min(T.paint.rgb.y, 1.0), FMath::Min(T.paint.rgb.z, 1.0));
-		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? (bWinter ? -1.f : -1.f - rv::art::SeasonalOf(i) / 8.f) : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
-		S.bLoose = T.paint.surface == rv::art::Surface::Leaf;
+		const FColour C{RGB, float(FMath::Min(T.paint.rough, 1.0)), T.paint.tinted ? 1.f : T.paint.surface == rv::art::Surface::Lamp ? -1.f : T.paint.surface == rv::art::Surface::Glass ? -2.f : 0.f, (T.paint.tinted && T.paint.surface == rv::art::Surface::Lamp) || (bAllNight && T.paint.surface == rv::art::Surface::Glass) ? 3.f : T.paint.surface == rv::art::Surface::Metal ? 1.f : T.paint.surface == rv::art::Surface::Leaf ? (Tree >= ETree::Winter ? -1.f : -1.f - rv::art::SeasonalOf(i) / 8.f) : 0.f}; // V = 3: a lamp with paint of its own, or a pane that is lit all night.
+		/* The body of a calm crown is round: it is closed, and shares its points as a wall does. A leaf is flat. */
+		const bool bBody = Tree == ETree::Calm && rv::art::Len(T.n[0] - T.n[1]) > 1e-6;
+		S.bLoose = T.paint.surface == rv::art::Surface::Leaf && !bBody;
 		S.Tri(F(T.p[0]), F(T.p[1]), F(T.p[2]), F(T.n[0]), F(T.n[1]), F(T.n[2]), C);
 		if (S.bLoose && bBoth) S.Tri(F(T.p[2]), F(T.p[1]), F(T.p[0]), F(T.n[2]), F(T.n[1]), F(T.n[0]), C);
 	}
@@ -1506,22 +1509,24 @@ static void MakeThinTrees()
 	}
 }
 
-/** The trees of the woods once more for far away, with a quarter of the leaves, each twice as large. To compare: Docs/near.md. */
+/** All that has leaves once more for slower computers: with a quarter of the leaves, each twice as large, and calm, with a soft body as crown. Docs/near.md. */
 static void MakeLightTrees()
 {
-	TSet<int32> Trees;
-	for (int32 Kind = 0; Kind < int32(rv::art::Wild::End); Kind++) for (int32 State = 0; State < 4; State++) for (uint32 Pick = 0; Pick < 8; Pick++) Trees.Add(rv::art::TreePiece(rv::art::Wild(Kind), State & 1, State & 2, Pick));
-	for (const int32 i : Trees)
+	for (int32 i = 0; i < rv::art::piece::COUNT; i++)
 	{
 		const rv::art::Piece Piece = rv::art::PieceAt(i);
-		if (Piece.leaves) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str())) + TEXT("_Light")), ShapeOf(i, true, true), true, TEXT("Art/"), TEXT("M_Art"));
+		if (!Piece.leaves) continue;
+		const FString Name = TEXT("SM_") + FString(UTF8_TO_TCHAR(Piece.name.c_str()));
+		MakeMesh(*(Name + TEXT("_Light")), ShapeOf(i, true, ETree::Light), true, TEXT("Art/"), TEXT("M_Art"));
+		MakeMesh(*(Name + TEXT("_Calm")), ShapeOf(i, true, ETree::Calm), true, TEXT("Art/"), TEXT("M_Art"));
+		if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(Name + TEXT("_Winter_Light")), ShapeOf(i, true, ETree::WinterLight), true, TEXT("Art/"), TEXT("M_Art"));
 	}
 }
 
 /** Trees and bushes without their leaves, for the winter: SM_..._Winter. */
 static void MakeWinterTrees()
 {
-	for (int32 i = 0; i < rv::art::piece::COUNT; i++) if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(rv::art::PieceAt(i).name.c_str())) + TEXT("_Winter")), ShapeOf(i, true, false, true), true, TEXT("Art/"), TEXT("M_Art"));
+	for (int32 i = 0; i < rv::art::piece::COUNT; i++) if (rv::art::SeasonalOf(i) > 0) MakeMesh(*(TEXT("SM_") + FString(UTF8_TO_TCHAR(rv::art::PieceAt(i).name.c_str())) + TEXT("_Winter")), ShapeOf(i, true, ETree::Winter), true, TEXT("Art/"), TEXT("M_Art"));
 }
 
 /**

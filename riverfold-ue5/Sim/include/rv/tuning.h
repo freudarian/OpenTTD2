@@ -43,6 +43,10 @@ constexpr int UNUSED_CLOSE = 48;          ///< After the warning time, one in so
 constexpr int OPEN_MONTHS = 4;            ///< When there are too few, a new one comes after about this time...
 constexpr int OPEN_MORE = 6;              ///< ...and one more at the same time for each so many that are missing.
 constexpr int BUILD_DAYS = 240;           ///< Building a new one.
+constexpr int GROW_LEVEL[] = {1250, 1700, 2300}; ///< A producer gets another building when it makes so much and is well served...
+constexpr int GROW_USED[] = {150, 350, 600}; ///< ...and others when so much of what they can work with came in a year. Thousandths.
+constexpr int GROW_YEARS = 2;             ///< At least between two buildings.
+constexpr int GROW_BUILD = 200;           ///< Days until it stands.
 constexpr int AWAKE_DAYS = 90;            ///< Without transport an industry falls silent after this time.
 constexpr int64_t FOUND_SEARCH = 700000000; ///< 7 million for a search. More than a first line.
 constexpr int SEARCH_CHANCE = 55;         ///< Per cent of the searches that find something.
@@ -86,6 +90,11 @@ constexpr int OFFER_DAYS = 365;
 constexpr int OFFER_SHOPS = 1500;         ///< People in a town whose shops ask for goods.
 constexpr int OFFER_PEOPLE = 500;         ///< People in a town, before many of them want to go somewhere.
 constexpr int OFFER_NEAR = 1000, OFFER_FAR = 16000; ///< Metres. Near enough to be built within the time.
+
+/* Shops of towns. */
+constexpr int SHOP_TOWN = 200, SHOP_PEOPLE = 200; ///< Of each kind in a year: for the town, and for each 1,000 people. One well served works fills a town of about 4,500.
+constexpr int SHOP_FALL = 250;            ///< Thousandths less pay when twice as much comes as they need, and so on...
+constexpr int SHOP_LEAST = 500;           ///< ...down to this.
 
 /* Stations. */
 constexpr double STATION_SLOPE = 0.03;    ///< The land may rise so much. Joris's wish.

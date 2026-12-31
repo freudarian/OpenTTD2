@@ -79,9 +79,9 @@ void Towns::Got(uint32_t town, uint8_t, Cargo kind, int32_t amount, int32_t day)
 	auto t = this->list.find(town);
 	if (t == this->list.end() || amount <= 0) return;
 	t->second.got[kind] = day;
-	t->second.got_month[kind] += amount;
 	GreatWork &g = t->second.great;
-	if (g.state == GreatWork::State::Building) for (int k = 0; k < 2; k++) if (g.kind[k] == kind) g.got[k] = std::min(g.need[k], g.got[k] + amount);
+	if (g.state == GreatWork::State::Building) for (int k = 0; k < 2; k++) if (g.kind[k] == kind) { const int32_t put = std::min(amount, g.need[k] - g.got[k]); g.got[k] += put; amount -= put; }
+	if (amount) t->second.got_month[kind] += amount;
 }
 
 void Towns::Forget(uint32_t station) { for (auto &[id, t] : this->list) t.stops.erase(station); }
@@ -175,6 +175,24 @@ std::vector<Cargo> Towns::Lacks(const TownData &t, const MapPlan &map, int32_t d
 	return out;
 }
 
+int32_t Towns::ShopFull(const TownData &t, Cargo kind, int32_t more) const
+{
+	if (!this->rules.shops || !ShopSells(kind)) return 0;
+	const auto s = t.shops.find(kind);
+	return int32_t(std::min<int64_t>(((s == t.shops.end() ? 0 : int64_t(s->second)) * 2 + more) * 1000 / this->ShopNeed(t), 10000));
+}
+
+int32_t Towns::Trade(const TownData &t) const
+{
+	int32_t food = 0, goods = 0;
+	for (const auto &[kind, much] : t.shops) {
+		if (kind == Cargo::Fuel) continue; // It is only paid.
+		int32_t &most = kind == Cargo::Food || kind == Cargo::Jam ? food : goods;
+		most = std::max(most, std::min(1000, this->ShopFull(t, kind)));
+	}
+	return (food + goods) / 2;
+}
+
 int32_t Towns::SpeedOf(const TownData &t, const MapPlan &map, int32_t day, std::string *why) const
 {
 	static constexpr int GROWTH[5] = {0, 50, 100, 180, 320};
@@ -195,6 +213,9 @@ int32_t Towns::SpeedOf(const TownData &t, const MapPlan &map, int32_t day, std::
 	else say(stops == 1 ? "One station with regular service helps it grow. More in other parts would help more." : std::to_string(stops) + (stops >= 5 ? " stations with regular service make it grow as fast as it can." : " stations with regular service make it grow. More in other parts would help more."));
 	int64_t base = 260 + int64_t(t.buildings) * 3;
 	if (t.empty * 12 > t.buildings) base /= 2; // First the empty houses.
+	const int32_t trade = this->Trade(t);
+	if (why && trade >= 50) *why += " Its shops make it grow " + std::to_string(trade / 10) + "% faster.";
+	base += base * trade / 1000;
 	if (t.good_until > day) base *= 2;
 	return int32_t(base * service / 100 * GROWTH[std::clamp(this->rules.growth, 0, 4)] / 100);
 }
@@ -252,6 +273,13 @@ void Towns::Month(uint32_t id, int32_t day)
 	for (auto [company, n] : bad) this->Judge(id, company, -6 * std::min(n, 3));
 	/* Time heals, and also forgets. */
 	for (auto &[company, o] : t.opinion) o += o < 0 ? std::min(4, -o) : o > 400 ? -2 : 0;
+	/* Each month a sixth of the shops is sold, so this is the sum of about half a year, and one late train changes little. */
+	for (int c = 0; c < CargosEnd(); c++) if (const Cargo kind = Cargo(c); kind != NOTHING && ShopSells(kind)) {
+		const auto got = t.got_month.find(kind);
+		const auto old = t.shops.find(kind);
+		const int32_t now = (old == t.shops.end() ? 0 : old->second * 5 / 6) + (got == t.got_month.end() ? 0 : std::min(got->second, 10000000));
+		if (now) t.shops[kind] = now; else t.shops.erase(kind);
+	}
 	t.got_month.clear();
 
 	/* Houses become empty in a town that nobody serves, and fill up again with good service. */
@@ -308,6 +336,7 @@ bool Towns::Load(Loader &l)
 		if (id == 0 || id >= this->next_town || t.id != id) return false;
 		const GreatWork &g = t.great;
 		if (g.which >= GREATS || g.paid > GREAT_PARTS || g.below > GREATS || g.part < 0) return false;
+		for (const auto &[kind, much] : t.shops) if (much < 0 || much > 100000000) return false;
 		if (g.state != GreatWork::State::None && !this->buildings.Find(g.building, g.Middle())) return false;
 		for (size_t k = 0; k < 2; k++) if (g.got[k] < 0 || g.got[k] > g.need[k] || g.need[k] > 1000000) return false;
 	}
