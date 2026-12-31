@@ -43,16 +43,17 @@ static bool SoundTowns(const World &w, std::string &why, bool dug)
 			for (size_t k = 0; k < e.line.size(); k++) if (double d = b->Distance(e.line[k]); d < (e.kind == Kind::Road ? RulesOf(e).side : 2.2) && e.z[k] < b->p.z + 4) return bad("a house on a road", *b, d);
 		}
 		for (const SitePtr &s : *w.Money()->Sites()) if (s->Distance(p) < 1) return bad("a house in an industry", *b, s->id);
+		const bool shaped = b->great != GreatStep::Wished; // Only a plot so far: its ground is made level and its trees go when the work begins.
 		double door = w.land.Height(p.x + f.x * (b->depth / 2 + 0.6), p.y + f.y * (b->depth / 2 + 0.6)) - b->p.z;
-		if (!dug && door > 0.35) return bad("the door is below the ground", *b, door);
+		if (shaped && !dug && door > 0.35) return bad("the door is below the ground", *b, door);
 		for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
 			Vec2 q = p + l * (b->width / 2 * i) + f * (b->depth / 2 * j), in = p + l * ((b->width / 2 - 1) * i) + f * ((b->depth / 2 - 1) * j);
 			double z = w.land.Height(q.x, q.y), floor = w.land.Height(in.x, in.y); // A shared wall may have the higher ground of the neighbour.
-			if (!dug && z < b->p.z - b->base - 0.05) return bad("a corner floats", *b, z - b->p.z + b->base);
-			if (!dug && floor > b->p.z + 0.4) return bad("the ground comes into the house", *b, floor - b->p.z);
+			if (shaped && !dug && z < b->p.z - b->base - 0.05) return bad("a corner floats", *b, z - b->p.z + b->base);
+			if (shaped && !dug && floor > b->p.z + 0.4) return bad("the ground comes into the house", *b, floor - b->p.z);
 			if (!dug && w.land.Water(q.x, q.y, z) != Terrain::NO_WATER) return bad("a house in the water", *b, z);
 		}
-		if (w.Trees()->Count(p, 3) > 0) return bad("a tree in a house", *b, 0);
+		if (shaped && w.Trees()->Count(p, 3) > 0) return bad("a tree in a house", *b, 0);
 		if (b->touches != TouchesOf(all, *b)) return bad("the neighbours are wrong", *b, b->touches);
 	}
 	if (count != all.Count()) { why = "wrong number of buildings"; return false; }
@@ -505,7 +506,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xc1a31522068513e2;
+	constexpr uint64_t EXPECTED = 0xa747cfa0ecd2c756;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);
