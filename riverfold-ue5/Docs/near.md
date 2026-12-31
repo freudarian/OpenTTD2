@@ -230,7 +230,7 @@ How strong a city is: the 0.25 behind `city` in the three materials, which makes
 
 Look at this in Unreal: a street in a city from 3 m and from 30 m, whether the grain flickers when the camera moves, the same street after rain and in snow, a village and the toy world, which must be as before, and the frame time in a city from 10 m at Low, Medium and Ultra with and without `-RvNoCityDust`. The materials were compiled as HLSL with glslang, and the numbers that they get were counted in a village, a town and a city; the cost on a graphics card was not measured.
 
-shortcut: a street keeps the dust of the day on which its square was drawn, also when its village grows into a town. See `MakeLines`.
+When a village becomes a town, or a town a city, its streets, houses and lawns are made again in the background (`ARvWorld::UpdateLines`). A town that shrinks keeps what it has until something else changes there or the game is loaded.
 
 Picture: project file riverfold-art/unreal-life/city-dust.png, drawn in Blender with the same sums.
 
@@ -255,7 +255,7 @@ Cost, counted in a saved game of 2020: 2 percent more pieces around the offices 
 
 Look at this in Unreal: the middle of the largest city from 100 m and from the street, a paved square on a slope (its slabs must lie on the grass without gaps), and a village of less than 1000 people.
 
-shortcut: a town that passes 1000 or 4000 people changes its lawns when that square of the map is made again for another reason, not on that day. Change this if somebody sees lawns jump.
+Since version 43 a town that passes 1000 or 4000 people changes its lawns on that day.
 
 Picture: project file riverfold-art/unreal-life/streets-by-place.png.
 

@@ -567,7 +567,6 @@ FRvLines MakeLines(const Terrain& Land, const Network& Net, const TArray<uint32>
 	RoadSurface Roads;
 	TArray<FColor> Paint; // For the asphalt: what kind of road it is, see M_Road.
 	TArray<uint8> Dust; // For the pavement, of each corner: RvDustAt.
-	/* shortcut: a street keeps the dust of the day on which its square was drawn, also when its village becomes a town; the next new street there or a loaded game sets it right. Draw it again when a town passes 1000 or 4000 people, if somebody sees the difference. */
 	auto Dusty = [&](Vec2 P) {
 		const uint8 Here = uint8(RvDustAt(Towns, P));
 		while (Dust.Num() < int32(Roads.pavement.vertices.size())) Dust.Add(Here);
