@@ -395,7 +395,6 @@ namespace rv { struct TestVehicles {
 	static std::vector<RivalIdea> Ideas(World &w, Rival &r) { std::vector<RivalIdea> all; w.FindIdea(r, &all); return all; }
 	static void Invest(World &w, Rival &r) { w.Invest(r); }
 	static bool Prepare(World &w, Rival &r) { return w.Prepare(r); }
-	static bool Lay(World &w, const Rival &r, const Draft &d) { return w.Act(r, Build{d}).ok; }
 }; }
 /** Shops that have more than they can sell pay less, so a rival expects less from them. */
 static void TestShops()
@@ -465,7 +464,7 @@ static void TestPieces()
 		/* All of that road but its first piece is there already. */
 		const std::vector<Draft> way = r.drafts;
 		size_t built = 0;
-		for (size_t k = way.size() - 1; k > 0 && TestVehicles::Lay(w, r, way[k]); k--) built++;
+		for (size_t k = way.size() - 1; k > 0 && w.Do({0, Build{way[k]}, r.company}, Threads).ok; k--) built++;
 		if (built + 1 < way.size()) continue;
 		const double small = metres(i, 1900000000), rich = metres(i, 5000000000);
 		std::printf("a road of %zu pieces: a small company builds %.0f m, a rich one %.0f m\n", way.size(), small, rich);
