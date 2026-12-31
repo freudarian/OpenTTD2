@@ -262,8 +262,7 @@ Sheet MakeFleet(const World &w, const Ask &given)
 			default: break;
 		}
 		const std::string full = NoRoom(w, k, u);
-		Cell does = Say(StatusOf(eyes, k, u) + (full.empty() ? "" : " Nobody takes its cargo now."), Troubled(w, k, u) ? Tone::Bad : Tone::Normal);
-		does.tip = full;
+		Cell does = full.empty() ? Say(StatusOf(eyes, k, u), Troubled(w, k, u) ? Tone::Bad : Tone::Normal) : Say(full, Tone::Warning);
 		Row r;
 		r.key = i.key; r.picked = Picked(ask, i.key);
 		Cell choose = Say("");

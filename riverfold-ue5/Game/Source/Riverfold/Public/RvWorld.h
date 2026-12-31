@@ -343,6 +343,7 @@ public:
 	const rvui::Glass& GlassNow() const { return Glass; }
 	bool WashReady(rvui::Wash Which) const;                 ///< These colours lie on the land now. None: no colours at all.
 	int32 GlassParts() const { return Seen.Num(); } ///< Parts that are not drawn as usual now.
+	bool NearThing(const FString& Name, const FVector2D& Place, FVector& Found) const; ///< For pictures: the thing near the camera with this name (RvNearName) that has the most in it, within 700 m.
 	int32 ShoresNear(const FVector2D& Place, double Around) const; ///< Strips along the water that are shown there.
 	void HideShores(bool bHide);
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.

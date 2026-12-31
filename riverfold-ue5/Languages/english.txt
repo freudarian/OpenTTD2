@@ -7860,8 +7860,6 @@ en It has no room for cargo
 # to
 en On time
 # to
-en Nobody takes its cargo now.
-# to
 en Choose this vehicle
 # to
 en Group: {1}
@@ -11327,6 +11325,14 @@ en With a runway
 en Without a runway
 # to
 en Kind of airport
+# to
+en {1} to the {2}
+# to
+en Nearest place
+# to
+en none within {1}
+# to
+en Price there
 # to
 en Higher, as long as you hold the button
 # to

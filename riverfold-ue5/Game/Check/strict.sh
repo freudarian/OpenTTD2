@@ -9,6 +9,7 @@ E="$R/Game/Source/RiverfoldEditor"; mkdir -p "$OUT/editor"; python3 -I "$R/Game/
 python3 -I "$R/Game/Check/strict/homes.py" "$OUT" # Is each type of Unreal defined where our stand-in says so?
 python3 -I "$R/Game/Check/strict/throws.py" # Without exceptions a throw ends the game.
 python3 -I "$R/Game/Check/strict/windows.py" # A name that windows.h has taken stops the build on Windows, as SHORT did.
+python3 -I "$R/Game/Check/strict/cooks.py" # What stops the package although the editor builds, as a name in DefaultScalability.ini did in 38.
 python3 -I "$R/Game/Check/strict/pairs.py" # A name of [A, B] that the compiler of Microsoft refuses.
 [ $# = 0 ] && ALL=1 && set -- $(cd "$G/Private" && ls Rv*.cpp Riverfold.cpp | grep -v RvPatch.cpp) RvMakeAssetsCommandlet.cpp # RvPatch: see look.sh.
 [ -f "$G/Private/RvRulesName.gen.h" ] || echo '#define RV_RULES_NAME "check"' > "$OUT/RvRulesName.gen.h" # Riverfold.Build.cs writes it when the game is built.

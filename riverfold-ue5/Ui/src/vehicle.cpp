@@ -361,7 +361,7 @@ Sheet MakeVehicle(const World &w, const Ask &ask)
 				a.go = About(ask, Window::Vehicle, kind, 0); a.about_new = true;
 				return a;
 			});
-			Grey(b, gone);
+			Grey(b, no); Grey(b, gone);
 			Grey(b, nowhere);
 			more.buttons.push_back(Grey(b, e.CannotPay(ask.company, cost)));
 		}

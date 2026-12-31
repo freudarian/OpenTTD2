@@ -1,31 +1,8 @@
 // Riverfold: makes saved games of what seldom happens, for the check "scenes" of the game (RvChecks.cpp, Scripts/dev.sh checks scenes).
 // rv_scenes FOLDER [NAME]
-// Each game is saved some seconds before it happens, so that the game shows it. FOLDER/scenes.txt has a line for each picture:
-//     saved game, what happens, x, y, direction of the camera, metres to it, its slope, and the most seconds until it has happened.
-// What happens is one of the words of rv::Happened (rv/scene.h): the game asks the same question.
-#include "../tests/common.h"
-#include "rv/save.h"
-#include "rv/scene.h"
-#include <fstream>
+// Each game is saved some seconds before it happens, so that the game shows it.
+#include "scene.h"
 
-static std::string folder, list;
-static void Write(const std::string &name, const std::vector<uint8_t> &bytes) { std::ofstream(folder + "/" + name + ".riverfold", std::ios::binary).write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size())); }
-static std::vector<uint8_t> Packed(const World &w) { return Pack(*w.Freeze(), {}, 1, Threads); }
-static void Picture(const std::string &name, const char *what, Vec2 p, double turn, double far, double slope, double seconds)
-{
-	char line[200];
-	std::snprintf(line, sizeof line, "%s %s %.1f %.1f %.0f %.0f %.0f %.0f\n", name.c_str(), what, p.x, p.y, turn, far, slope, seconds);
-	list += line;
-}
-static World Begin(uint32_t seed, Climate climate, int year, int size = 8)
-{
-	MapChoices c;
-	c.seed = seed; c.width = c.depth = size; c.climate = climate; c.first_year = year;
-	NewGame g;
-	g.map = MapPlan::Make(c, Threads);
-	g.settings[Setting::FirstYear] = year; g.settings[Setting::Rivals] = 0; g.settings[Setting::Disasters] = 0; g.settings[Setting::Unlimited] = 1;
-	return World(g, Threads);
-}
 /** Goes on until it happens, and saves the world as it was a while before. Where: the place, once it has happened. */
 static void Record(const std::string &name, const char *what, World &w, int most, const std::function<Vec2()> &where, double turn, double far, double slope)
 {
@@ -213,7 +190,7 @@ int main(int count, char **args)
 		{"toy", [] { Land("scene-toy", Climate::Toy, {Works::ButtonHill, Works::KiteWorks, Works::JamKitchen}); }},
 		{"flood", Water}, {"crash", Crash}, {"change", Change}, {"lumber", Lumber}, {"great", GreatOpens}};
 	for (const auto &s : all) if (count < 3 || !std::strcmp(args[2], s.name)) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.name, (Now() - began) / 1000); }
-	std::ofstream(folder + "/scenes.txt", std::ios::binary) << list;
+	Lists();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }

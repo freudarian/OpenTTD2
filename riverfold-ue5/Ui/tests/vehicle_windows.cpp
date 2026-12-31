@@ -375,6 +375,16 @@ static void TestMore(Kind kind)
 	auto rows = [&](const Ask &a) { size_t n = 0; const Sheet s = Make(*w, a); if (const std::string bad = Wrong(s, a); !bad.empty()) Check(false, word + ": " + bad); for (const Part &p : s.parts) if (p.kind == Part::Kind::Table) n = std::max(n, size_t(p.total)); return n; };
 	Ask fleet = For(*w, Window::Fleet, kind);
 	fleet.count = 500;
+	if (kind == Kind::Road) {
+		/* The stores of all industries are full: who has cargo for one says so in the list. */
+		auto full = [&] { int n = 0; for (const Part &p : Make(*w, fleet).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) n += c.text.find(" has no room for more ") != std::string::npos && c.tone == Tone::Warning; return n; };
+		std::map<uint32_t, Industry> &works = const_cast<Economy &>(*w->Money()).industries;
+		const std::map<uint32_t, Industry> before = works;
+		for (auto &[id, x] : works) for (size_t slot = 0; slot < x.in.size(); slot++) x.in[slot] = MostIn(x.kind, int(slot));
+		const int many = full();
+		Check(many > 0, "a truck that is full for a store without room says so in the list", many);
+		works = before;
+	}
 	std::vector<const Unit *> mine;
 	std::map<uint32_t, int> lists;
 	all.LookAll([&](const Unit &u, Vec3) { if (u.company == fleet.company) { mine.push_back(&u); lists[u.list]++; } });

@@ -53,6 +53,18 @@ int32 ARvWorld::ShoresNear(const FVector2D& Place, double Around) const
 	if (NearShown) for (const auto& [Key, Strip] : NearShown->Shores) N += Strip && Strip->IsShowing() && FVector2D::Distance(FVector2D(Strip->GetComponentLocation()) / 100, Place) < Around;
 	return N;
 }
+bool ARvWorld::NearThing(const FString& Name, const FVector2D& Place, FVector& Found) const
+{
+	int32 Most = 0;
+	if (NearShown) for (const auto& [Key, T] : NearShown->Things)
+	{
+		if (Name != RvNearName(T->What) || FVector2D::Distance(FVector2D(T->Middle), Place) > 700) continue;
+		int32 N = 0;
+		for (const auto& [Piece, Where] : T->Where) N += Where.Num();
+		if (N > Most) { Most = N; Found = T->Middle; }
+	}
+	return Most > 0;
+}
 void ARvWorld::HideShores(bool bHide) { if (NearShown) for (const auto& [Key, Strip] : NearShown->Shores) if (Strip) Strip->SetVisibility(!bHide); }
 
 void ARvWorld::UpdateNear(float Delta)
