@@ -22,10 +22,16 @@ Ask it on the thread of the game when the mouse has stood still for a moment, no
 | `Industries` | How much of what a producer makes is taken away, in a year |
 | `Flows` | What usually goes from station to station in a month, `Stations::flows`: the wider the line, the more. It lies to the right of its direction |
 | `Speed` | The highest speed of each piece of track and road, from green to red. This finds the one bend that holds everybody up |
+| `Shops` | How full the shops of each town are, for the goods that `MapHide::cargo` doesn't hide |
+| `Profit` | Which lines of the company earn and which lose, this year and last together. Dark blue: twice what they cost or more. Light blue: less. Orange dashes: a loss. The dashes and the light and dark blue can be told apart without seeing red and green. On a track that two lines share, the other one shows between the dashes |
 
 `KeysOf(view)` is the legend. For `Owners` the colours come from the caller. With 1,024 x 1,024 pixels a view takes 1 to 2 ms on a map of 8 km, `Towns` about 30 ms. Draw it once in a second at most, and `Towns` only when the window opens or an opinion changes.
 
 `DotsOn(world, low, high)` gives the vehicles for the same rectangle: kind, company, number for a click, and whether each drives, stands or is in trouble. Vehicles in a depot are left out. Draw them on top, as often as you like: it takes far less than a millisecond for some hundred vehicles. Each kind can have its own switch in the legend.
+
+## What does a line earn?
+
+`EarningsOf(world, company)` in `forecast.h` finds the ways of all lines of a company, and `EachPiece` cuts them into pieces of one colour. The map and the colours on the land both draw that. Trains and road vehicles are drawn on the shortest way between their stops, ships on the way they would choose now, aircraft straight.
 
 ## Where can this ship go?
 

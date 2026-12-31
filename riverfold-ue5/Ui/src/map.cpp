@@ -24,6 +24,8 @@ static const std::vector<MapTab> &MapTabs()
 		{MapView::Industries, "Industries", "How much of their products is taken away", "Industries"},
 		{MapView::Flows, "Flows", "What travels from station to station in a month", "Flows"},
 		{MapView::Speed, "Speed", "How fast each road and track may be used", "Speed"},
+		{MapView::Shops, "Shops", "How full the shops of the towns are. Hide some goods to see one kind alone", "Shops"},
+		{MapView::Profit, "Profit", "Which of your lines earn money and which lose it, this year and last", "Money"},
 	};
 	return tabs;
 }
@@ -419,15 +421,16 @@ static Sheet MakeMap(const World &w, const Ask &given)
 	s.parts.push_back(legend);
 
 	/* What can be switched on and off. */
-	if (view == MapView::Industries || view == MapView::Flows) {
-		const bool works = view == MapView::Industries;
+	if (view == MapView::Industries || view == MapView::Flows || view == MapView::Shops) {
+		const bool works = view == MapView::Industries, shops = view == MapView::Shops;
 		const size_t at = works ? WORKS_AT : CARGO_AT;
 		std::map<int, int> there;          // How many industries, or how much travels in a month.
 		if (works) { for (auto &[id, i] : w.Money()->industries) if (!i.gone && i.site) there[int(i.kind)]++; }
+		else if (shops) { for (Cargo c : w.Money()->ShopCargo()) { int &sum = there[int(c)]; for (auto &[id, t] : w.Cities()->list) if (auto s = t.shops.find(c); s != t.shops.end()) sum += s->second * 2; } }
 		else for (auto &[way, flow] : w.Stops()->flows) if (flow.month > 0) there[int(way.kind)] += flow.month;
 		Part list;
-		list.kind = Part::Kind::Table; list.title = works ? "Industries" : "Cargo"; list.empty = works ? "There are no industries." : "Nothing travels yet.";
-		list.columns = {Title(ask, 0, works ? "Kind" : "Cargo", "Building materials", false, true), Title(ask, 0, works ? "Number" : "In a month", "10,000", true)};
+		list.kind = Part::Kind::Table; list.title = works ? "Industries" : "Cargo"; list.empty = works ? "There are no industries." : shops ? "Nobody here makes anything for shops." : "Nothing travels yet.";
+		list.columns = {Title(ask, 0, works ? "Kind" : "Cargo", "Building materials", false, true), Title(ask, 0, works ? "Number" : shops ? "In a year" : "In a month", "10,000", true)};
 		Ask none = ask, every = ask;
 		bool any = false, whole = true;
 		for (auto &[k, much] : there) {

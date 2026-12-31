@@ -1135,10 +1135,12 @@ struct Planner {
 				const Edge &e = *this->net.GetEdge(c.edge);
 				double up = z[int(c.s / this->spacing)] - e.Z(c.other);
 				if (up >= (p.draft.opens && e.kind == Kind::Canal && !e.OnBridge(c.other) ? this->rules.water : this->Room(e, true)) || -up >= this->Room(e, false)) continue;
-				if (e.kind == Kind::Canal && up > -3 && !e.OnBridge(c.other) && raised.insert(c.edge).second) {
-					/* The climb begins early enough to be above the ships there. */
-					const double least = (e.LockNear(c.other) ? e.LockNear(c.other)->High() : e.Z(c.other)) + air + 0.1;
-					for (int i = 1; i < this->Last(); i++) if (std::abs(i * this->spacing - c.s) < CANAL_HALF + 3) wish.fixed[i] = std::max(least, z[size_t(i)]);
+				/* The climb begins early enough to be above the ships there, or above the trains of another company where there is room for one. */
+				const bool ships = e.kind == Kind::Canal && !e.OnBridge(c.other);
+				const double least = !ships ? e.Z(c.other) + this->Room(e, true) + 0.1 : (e.LockNear(c.other) ? e.LockNear(c.other)->High() : e.Z(c.other)) + air + 0.1;
+				const bool trains = e.kind == Kind::Track && this->Foreign(e) && least - za < c.s * wish.limit && least - zb < (p.length - c.s) * wish.limit;
+				if ((ships || trains) && up > -3 && raised.insert(c.edge).second) {
+					for (int i = 1; i < this->Last(); i++) if (std::abs(i * this->spacing - c.s) < (ships ? CANAL_HALF : this->spacing) + 3) wish.fixed[i] = std::max(least, z[size_t(i)]);
 					again = true;
 					break;
 				}

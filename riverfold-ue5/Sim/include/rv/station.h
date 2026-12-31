@@ -336,6 +336,7 @@ public:
 	Random random;
 	std::map<uint8_t, std::vector<uint8_t>> guests; ///< Companies that may stop at the stations of this one, in order.
 	std::map<uint32_t, uint8_t> rights;    ///< Towns where only one company may take new people and mail.
+	std::map<uint32_t, std::map<Cargo, int32_t>> pays; ///< Thousandths, for each kind, for towns with too much of something. The world keeps it, see RefreshPay.
 	std::vector<Heard> heard;              ///< Whoever steps the vehicles empties this in the same tick, so it is not saved.
 
 	explicit Stations(uint64_t seed) { this->random.state = seed; }
@@ -391,7 +392,7 @@ public:
 	std::vector<uint8_t> Save() const;
 	bool Restore(const std::vector<uint8_t> &bytes);
 	bool Healthy() const;                    ///< Whether the fields make sense, after loading.
-	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); a.Since(3, s.guests); }
+	template <class S, class A> static void Fields(S &s, A &a) { a(s.all, s.lines, s.real, s.rights, s.random.state, s.layout, s.ways, s.next_way, s.next_look); a.Since(2, s.flows); a.Since(3, s.guests); a.Since(13, s.pays); }
 
 private:
 	/** The time from each station to one goal. */

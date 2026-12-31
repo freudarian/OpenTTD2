@@ -21,7 +21,18 @@ using namespace rv;
 
 std::atomic<uint8> GRvCompany{1}, GRvSeat{1};
 
-static void ManyThreads(int Count, const std::function<void(int)>& Work) { ParallelFor(Count, [&](int32 i) { Work(i); }, Count < 4 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None); }
+/** Only with -RvSlow: seconds of work that the rules gave to many threads, and how long that took. Work inside other work counts twice, so it is about right. */
+static std::atomic<double> GWorked{0}, GLasted{0};
+static void ManyThreads(int Count, const std::function<void(int)>& Work)
+{
+	static const bool bMeasure = FParse::Param(FCommandLine::Get(), TEXT("RvSlow"));
+	const EParallelForFlags Flags = Count < 4 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None;
+	if (!bMeasure) { ParallelFor(Count, [&](int32 i) { Work(i); }, Flags); return; }
+	const double Start = FPlatformTime::Seconds();
+	ParallelFor(Count, [&](int32 i) { const double From = FPlatformTime::Seconds(); Work(i); GWorked += FPlatformTime::Seconds() - From; }, Flags);
+	GLasted += FPlatformTime::Seconds() - Start;
+}
+FString URvEvening::Shared() { return FString::Printf(TEXT("%.0f ms of it was work for many threads and took %.0f ms"), GWorked.load() * 1000, GLasted.load() * 1000); }
 static std::filesystem::path PathOf(const FString& Folder) { return std::filesystem::path(*FPaths::ConvertRelativePathToFull(Folder)); }
 
 /** Only programs with the same rules can play together. The server without a picture has the same name: see NameRules in Riverfold.Build.cs. */

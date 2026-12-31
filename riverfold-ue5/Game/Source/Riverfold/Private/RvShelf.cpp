@@ -6,6 +6,7 @@
 #include "Async/ParallelFor.h"
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformMemory.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
@@ -84,6 +85,7 @@ void RvReadShelf()
 	rvui::Shelf Now = rvui::ReadShelf(Places(), Problems);
 	if (GShelfIsRead) { Now.settings = GShelf.settings; Now.towns = GShelf.towns; Now.map = GShelf.map; Now.sketch = GShelf.sketch; }
 	GShelf = std::move(Now);
+	GShelf.memory = double(FPlatformMemory::GetConstants().TotalPhysical) / (1024.0 * 1024 * 1024);
 	GShelfIsRead = true;
 	for (const std::string& Problem : Problems) UE_LOG(LogTemp, Warning, TEXT("Riverfold shelf: %s"), *Words(Problem));
 	UE_LOG(LogTemp, Display, TEXT("Riverfold shelf: %d add-ons, %d lists, %d languages"), int32(GShelf.addons.size()), int32(GShelf.presets.size()), int32(GShelf.languages.size()));

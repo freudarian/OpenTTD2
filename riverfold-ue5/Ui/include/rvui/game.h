@@ -41,6 +41,7 @@ struct Shelf {
 	rv::MapChoices map;                    ///< The land of the next game: the window NewGame.
 	std::shared_ptr<const struct Sketch> sketch; ///< Its picture, when that is ready: see start.h.
 	std::vector<std::string> reports;      ///< BlackBox::Reports().
+	double memory = 0;                     ///< Gigabytes that this computer has. 0: not known.
 	bool stopped = false;                  ///< The last time did not end well: open Window::Reports over the menu once.
 };
 /** Settings, AddOns and Languages. In a game too for Languages. */

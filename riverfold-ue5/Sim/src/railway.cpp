@@ -422,6 +422,7 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 {
 	const int64_t tick = scene.economy.clock.tick;
 	const bool still = t.speed == 0 && t.head > 0;
+	const bool early = still && t.claim - SIGNAL_GAP - t.head > 15; // With platform ahead it only decides whether to turn around.
 	/* Only when something is free now, or from time to time, a new search. */
 	if (!t.want.empty() && !t.force && tick - t.searched < SEARCH_TICKS) {
 		t.blocker = this->Blocker(t, t.want, false, &t.block_x, &t.block_y);
@@ -438,8 +439,9 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 	if (still && (t.may_turn || !step.found) && t.Tail() > -LITTLE) {
 		Spot tail = this->At(t, t.Tail());
 		Ahead back = this->Look(t, {tail.edge->id, !tail.forward}, tail.s, scene);
-		if (back.found && (!step.found || (t.may_turn && t.wish == Side::Turn) || (t.may_turn && t.wish == Side::Choose && back.cost + TURN_COST < step.cost))) { this->Turn(t); return false; }
+		if (back.found && ((!step.found && !early) || (t.may_turn && t.wish == Side::Turn) || (t.may_turn && t.wish == Side::Choose && step.found && back.cost + TURN_COST < step.cost))) { this->Turn(t); return false; }
 	}
+	if (early) return false;
 	if (!step.found) {
 		if (t.to_depot && !t.stay) { t.to_depot = false; return false; } // The service must wait.
 		if (t.waiting_since < 0) t.waiting_since = tick;
@@ -867,7 +869,8 @@ void Railway::Step(Scene &scene)
 			if (t.timer > 0) { t.timer--; continue; }
 			if (t.stopped || !t.WhyNot().empty() || !this->MayGo(t, scene)) continue;
 		} else if (t.state != TrainState::Driving || t.aim != Aim::None || t.stopped || t.turn_after) continue;
-		else if (t.claim - SIGNAL_GAP - t.head > t.speed * t.speed / (2 * RideOf(t.made.needs).braking) + t.speed * 1.5 + 15) continue;
+		/* One that may turn chooses while it stands: a few metres further it could only go on, all the way to the other end for a depot just behind it. */
+		else if (!(t.may_turn && t.speed == 0) && t.claim - SIGNAL_GAP - t.head > t.speed * t.speed / (2 * RideOf(t.made.needs).braking) + t.speed * 1.5 + 15) continue;
 		ask.push_back({t.waiting_since < 0 ? tick : t.waiting_since, id});
 	}
 	std::sort(ask.begin(), ask.end());

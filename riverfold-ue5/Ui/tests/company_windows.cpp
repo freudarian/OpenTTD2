@@ -154,6 +154,15 @@ static void TestPress()
 	ask = For(Window::Company, me, other);
 	Check(press(40).empty() && Of(Make(*w, ask), 40)->pressed && press(40).empty() && !Of(Make(*w, ask), 40)->pressed, "share tracks, and not");
 	Check(press(41).empty() && Of(Make(*w, ask), 41)->pressed && press(41).empty() && !Of(Make(*w, ask), 41)->pressed, "share stations, and not");
+	Check(w->Do({other, TrainCommand{LetIn{me}}, other}, Threads).ok && Of(Make(*w, ask), 40), "the other one shares its tracks");
+	const auto &news = w->Money()->news;
+	Check(std::any_of(news.begin(), news.end(), [&](const News &n) { return n.kind == NewsKind::CompanyShares && n.company == me && n.actor == other; }), "and the news tells it");
+	const auto says = [&] { const Sheet s = Make(*w, ask); return std::any_of(s.parts.begin(), s.parts.end(), [](const Part &p) { return p.rows.size() == 1 && p.rows[0].cells[0].text.starts_with("Your trains may use their tracks"); }); };
+	Check(says(), "the window says so");
+	w->Do({other, TrainCommand{LetIn{me, false}}, other}, Threads);
+	Check(!says(), "until it is over");
+	const Command question{me, EconomyCommand{AskToShare{other, true}}, me};
+	Check(w->Do(question, Threads).ok && !w->Do(question, Threads).ok, "one question about sharing, and not again at once");
 	const Sheet s = Make(*w, ask);
 	if (const Button *b = Of(s, 42); b->enabled) {
 		const int64_t had = w->Money()->companies.at(other).cash;

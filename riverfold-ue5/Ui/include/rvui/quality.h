@@ -14,16 +14,17 @@ std::optional<Display::Level> QualityOf(const Display &screen);
 /** Begins with the best quality and goes down until the graphics card is quick enough. It measures the real game, so no list of graphics cards grows old. */
 class Chooser {
 public:
-	/** Once in each frame. @param card Milliseconds that the graphics card needed. @return whether `screen` has changed. */
-	bool Frame(Display &screen, double seconds, double card);
+	/** Once in each frame. @param card Milliseconds that the graphics card needed. @param whole Whether all of the world is there. While it is made again after a change, the frame says nothing. @return whether `screen` has changed. */
+	bool Frame(Display &screen, double seconds, double card, bool whole = true);
 	double Took() const { return took; } ///< Milliseconds of the last quality that was tried.
 	static double Most(const Display &screen); ///< Milliseconds that a picture may take: for 60 in a second, or for the limit of the player.
 
 private:
 	static constexpr double SETTLE = 1.5, LOOK = 1.5; ///< Seconds. After a change shadows and light need a moment.
-	static constexpr size_t FEW = 20;                 ///< Frames that must be seen, also on a slow computer.
+	static constexpr double LONGEST = 8;              ///< Seconds that it waits for the world: in play something is made nearly always.
+	static constexpr size_t FEW = 5;                  ///< Frames that must be seen, also on a slow computer.
 	bool on = false;
-	double since = 0, took = 0;
+	double since = 0, took = 0, waited = 0;
 	Display::Level at = Display::Level::Ultra;
 	std::vector<double> seen;
 };

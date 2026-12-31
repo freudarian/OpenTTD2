@@ -152,7 +152,7 @@ std::vector<Fact> WhatIsHere(const World &world, Vec2 p, uint8_t company)
 /* ---------------------------------------------------------------- The map */
 
 static constexpr uint32_t INK_ROAD = 0xff5a5a5e, INK_TRACK = 0xff241f1c, INK_TRAM = 0xff7a5a34, INK_PATH = 0xffc9b48a, INK_CANAL = 0xff4f8fb8, INK_HOUSE = 0xffb5563c, INK_WORKS = 0xff6b5b7b, INK_FIELD = 0xff8a8a96, INK_STOP = 0xfff2f2f2, INK_LIGHT = 0xffd8443a, INK_MAST = 0xffb04a9a;
-static constexpr uint32_t INK_GOOD = 0xff3c9a4a, INK_QUICK = 0xff9cc24a, INK_SAIL = 0xc03c9a8a, INK_CUT = 0xc0e0b83a, INK_SHOAL = 0xc0c8402e, INK_FAIR = 0xffe0b83a, INK_BAD = 0xffc8402e, INK_QUIET = 0xff9a9a9a, INK_OTHERS = 0xffe08a3a, INK_PEOPLE = 0xff3f6fd0, INK_BULK = 0xff4a3b2e, INK_GOODS = 0xffd08a2c;
+static constexpr uint32_t INK_GOOD = 0xff3c9a4a, INK_QUICK = 0xff9cc24a, INK_SAIL = 0xc03c9a8a, INK_CUT = 0xc0e0b83a, INK_SHOAL = 0xc0c8402e, INK_FAIR = 0xffe0b83a, INK_BAD = 0xffc8402e, INK_QUIET = 0xff9a9a9a, INK_OTHERS = 0xffe08a3a, INK_PEOPLE = 0xff3f6fd0, INK_BULK = 0xff4a3b2e, INK_GOODS = 0xffd08a2c, INK_OVER = 0xff8a4ab0, INK_WELL = 0xff2f5fb8, INK_LITTLE = 0xff7fc0e8, INK_LOSS = 0xffe06a1a, INK_NEW = 0xfff0e2a0;
 
 const std::vector<MapKey> &KeysOf(MapView view)
 {
@@ -165,6 +165,8 @@ const std::vector<MapKey> &KeysOf(MapView view)
 		{{"Most is taken away", INK_GOOD}, {"A part of it", INK_FAIR}, {"Hardly anything", INK_BAD}, {"Factories and users", INK_WORKS}},
 		{{"People and mail", INK_PEOPLE}, {"Raw materials", INK_BULK}, {"Products and valuables", INK_GOODS}, {"Stations", INK_STOP}},
 		{{"No limit, or above 120 km/h", INK_GOOD}, {"At most 120 km/h", INK_QUICK}, {"At most 80 km/h", INK_FAIR}, {"At most 50 km/h", INK_OTHERS}, {"At most 30 km/h", INK_BAD}},
+		{{"Empty: a good place for the next line", INK_BAD}, {"Half full", INK_FAIR}, {"Full: the town grows faster", INK_GOOD}, {"Overfull: the town pays less", INK_OVER}},
+		{{"Earns well: twice what it costs, or more", INK_WELL}, {"Earns a little", INK_LITTLE}, {"Loses money: a broken line", INK_LOSS}, {"Too new to tell", INK_NEW}, {"No line of yours", INK_QUIET}},
 	};
 	return keys[view < MapView::COUNT ? int(view) : 0];
 }
@@ -193,6 +195,15 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 		if ((i | j) & 1) { out[size_t(j) * size_t(width) + size_t(i)] = out[size_t(j & ~1) * size_t(width) + size_t(i & ~1)]; continue; }
 		if (const TownData *t = world.Cities()->At({low.x + (i + 0.5) / sx, high.y - (j + 0.5) / sy})) { const int32_t o = t->OpinionOf(company); out[size_t(j) * size_t(width) + size_t(i)] = (o >= 120 ? INK_GOOD : o >= -80 ? INK_FAIR : INK_BAD) & 0x90ffffff; }
 	}
+	if (view == MapView::Shops) {
+		std::vector<Cargo> kinds = e.ShopCargo();
+		std::erase_if(kinds, [&](Cargo c) { return std::binary_search(hide.cargo.begin(), hide.cargo.end(), c); });
+		if (!kinds.empty()) for (auto &[id, t] : world.Cities()->list) {
+			int32_t full = 0;
+			for (Cargo c : kinds) full += world.Cities()->ShopFull(t, c) / int32_t(kinds.size());
+			dot(t.Centre(), t.Radius(), (full > 1000 ? INK_OVER : full >= 750 ? INK_GOOD : full >= 250 ? INK_FAIR : INK_BAD) & 0x90ffffff);
+		}
+	}
 	if (owners) for (auto &[place, owner] : world.Bought()->owner) dot(Lands::MiddleOf(place), Lands::SQUARE / 2.0, of(owner) & 0x90ffffff);
 	for (const SitePtr &s : *e.Sites()) {
 		uint32_t colour = owners ? INK_QUIET : INK_WORKS;
@@ -217,6 +228,10 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 		if (view == MapView::Service) if (auto r = reached.find({int(std::floor(b->p.x / 32)), int(std::floor(b->p.y / 32))}); r != reached.end()) colour = r->second == 2 ? INK_GOOD : r->second == 1 ? INK_OTHERS : INK_QUIET;
 		dot(b->p.XY(), std::min(b->width, b->depth) / 2, colour);
 	}
+	const bool profit = view == MapView::Profit;
+	const Earnings earns = profit ? EarningsOf(world, company) : Earnings();
+	static constexpr uint32_t PAYS[] = {INK_NEW, INK_LITTLE, INK_WELL, INK_LOSS}; // As Earnings::Pay.
+	const double dash = 8 * metre;
 	for (Kind kind : {Kind::Canal, Kind::Road, Kind::Track}) for (const EdgePtr &edge : net->edges) {
 		if (!edge || edge->kind != kind) continue;
 		uint32_t colour = kind == Kind::Canal ? INK_CANAL : kind == Kind::Track ? INK_TRACK : SpecOf(edge->road).path ? INK_PATH : edge->tram ? INK_TRAM : INK_ROAD;
@@ -237,6 +252,16 @@ std::vector<uint32_t> DrawMap(const World &world, MapView view, Vec2 low, Vec2 h
 		for (size_t i = 0; i < edge->line.size(); i += step) dot(edge->line[i], half, colour);
 		dot(edge->line.back(), half, colour);
 	}
+	/* On top of all other roads, and at least three pixels wide. */
+	for (auto &[id, bit] : earns.edges) if (const Edge *edge = net->GetEdge(id)) EachPiece(bit, edge->Length(), dash, [&](double from, double to, Earnings::Pay pay) {
+		for (double s = from; s <= to; s += std::max(2.0, metre / 2)) dot(edge->path.At(s), std::max(RulesOf(*edge).side, 1.5 * metre), PAYS[int(pay)]);
+	});
+	for (const Earnings::Way &way : earns.ways) { double far = 0; for (size_t i = 1; i < way.line.size(); i++) {
+		const Vec2 a = way.line[i - 1], b = way.line[i];
+		const double length = (b - a).Length();
+		EachPiece({uint8_t(1 << int(way.pay)), far}, length, dash, [&](double from, double to, Earnings::Pay pay) { for (double s = from; s <= to; s += std::max(2.0, metre / 2)) dot(a + (b - a) * (s / length), 1.5 * metre, PAYS[int(pay)]); });
+		far += length;
+	} }
 	if (view == MapView::Network) for (const Landmark *l : MarksIn(*world.Map(), world.Bought().get(), {-1e6, -1e6}, {1e6, 1e6})) dot(l->p, std::max(Landmark::ROUND, 1.5 / sx), LikeOf(l->kind) == LandmarkKind::Lighthouse ? INK_LIGHT : INK_MAST);
 	if (view == MapView::Flows) {
 		/* The largest last, so that it lies on top. A line is as wide as its flow, and lies to the right of the way it goes. */

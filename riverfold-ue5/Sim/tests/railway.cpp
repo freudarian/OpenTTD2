@@ -807,6 +807,17 @@ static void TestTimes()
 
 static void TestYard()
 {
+	{
+		/* Out of the depot to the platform beside it, where a service is due: the way back is short, the one around over the other station is not. */
+		Settings breaks = Quiet();
+		breaks[Setting::Breakdowns] = 1;
+		Line near_by(3000, breaks);
+		const uint32_t x = near_by.Buy(near_by.depot, "Kestrel", "Coal wagon", 2);
+		near_by.Do(SetOrders{x, {Test::To(near_by.a), Test::To(near_by.b)}});
+		bool out = false, back = false;
+		near_by.Run(3000, [&] { const RealTrain &r = near_by.T(x); if (r.state == TrainState::AtStation && !out) { out = true; near_by.T(x).serviced = near_by.e.clock.day - 1000; } back |= out && r.state == TrainState::InDepot; });
+		Check(out && back, "a train turns around for a depot just behind it");
+	}
 	Settings s = Quiet();
 	s[Setting::FirstYear] = 1954;
 	Line t(1500, s);
@@ -995,7 +1006,7 @@ static bool Wild(Test &t, Random &r, const std::vector<uint32_t> &st, const std:
 static void TestWild()
 {
 	int64_t all = 0;
-	for (int seed = 1; seed <= 4; seed++) {
+	for (int seed = 1; seed <= 8; seed++) {
 		Settings s = Quiet();
 		s[Setting::Breakdowns] = 2;
 		Test t(uint64_t(seed), s);
@@ -1040,7 +1051,7 @@ static void TestSame()
 	}
 	Check(a.rail.Digest() == b.rail.Digest() && a.e.Digest() == b.e.Digest(), "and every train goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.rail.Digest());
-	constexpr uint64_t EXPECTED = 0x93115d388c0f409a;
+	constexpr uint64_t EXPECTED = 0xf60c616fd4ae280b;
 	Check(a.rail.Digest() == EXPECTED, "the same as on every other computer");
 }
 

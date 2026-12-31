@@ -280,7 +280,7 @@ void ARvPlayer::DoDeed(Deed D)
 		case Deed::Console: ShowConsole(); return;
 		case Deed::Inspect: if (bLand && GRvTaste.makers) { rvui::Ask From = Who(); OpenUi(bHasPoint ? rvui::InspectAt(From, {Point.X, Point.Y}) : rvui::InspectOf(From, rvui::Sort::Nothing, 0), -2); } return;
 		case Deed::Names: bNames = !bNames; return;
-		case Deed::Light: GRvTaste.display.light = !World->IsLumenOn(); if (GRvTaste.display.glow == rvui::Display::Level::Low) GRvTaste.display.glow = rvui::Display::Level::Medium; RvShowScreen(); World->SetLumen(GRvTaste.display.light); RvKeepLoud(true); return;
+		case Deed::Light: GRvTaste.display.light = !World->IsLumenOn(); if (GRvTaste.display.glow == rvui::Display::Level::Low) GRvTaste.display.glow = rvui::Display::Level::Medium; RvShowScreen(); World->SetLumen(GRvTaste.display.light); RvKeepLoud(true); for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); return;
 		case Deed::HideAll: bHidden = !bHidden; return;
 		case Deed::Credits: bCredits = !bCredits; return;
 		case Deed::Map: if (bLand) ShowMap(!bChart); return;

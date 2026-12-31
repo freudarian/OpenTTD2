@@ -446,8 +446,8 @@ void Ships::GoAnchor(Ship &s, Vec2 near, Scene &scene, bool ahead)
 		const int i = sea->chart->IndexOf(p);
 		if (sea->room[size_t(i)] < room || (straight && !sea->Straight(p, near))) return false;
 		for (const Ship *o : this->afloat) if (o != &s) {
-			const double room = (o->Body() + s.Body()) / 2 + 20;
-			if ((o->p - p).Length() < room || (o->aim == Aim::Anchor && !o->way.empty() && (o->way.back() - p).Length() < room)) return false;
+			const double apart = (o->Body() + s.Body()) / 2 + 20;
+			if ((o->p - p).Length() < apart || (o->aim == Aim::Anchor && !o->way.empty() && (o->way.back() - p).Length() < apart)) return false;
 		}
 		for (auto &[id, b] : scene.stations.Plan()->berths) if (b.kind == StopKind::Dock && b.Distance(p) < ANCHOR_NEAR - 20 + s.Body() / 2) return false;
 		if (this->canals && FitsCanals(sea->size)) for (const Fairways::Spot &door : this->canals->spots) if (door.wet && (door.p + door.out * (CANAL_IN / 2) - p).Length() < CANAL_IN) return false;

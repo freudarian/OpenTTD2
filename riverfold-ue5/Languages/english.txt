@@ -362,6 +362,8 @@ en Has iron ore, waits for coal.
 # Sim industry
 en coal mine
 # to
+en a new hall
+# to
 
 # Sim language
 en Nederlands
@@ -1122,6 +1124,8 @@ en Too little of its cargo is carried away
 # to
 en Nobody carries its cargo away
 # to
+en Business is good, so it builds
+# to
 en {1} makes very little now. Without good transport it will close.
 # to
 en {1} has had no supplies for years, and may close.
@@ -1311,6 +1315,14 @@ en Choose an amount.
 en You can give at most {1}, because the rest is borrowed.
 # to
 en You have no money of your own to give.
+# to
+en gives you {1}.
+# to
+en asks whether its vehicles may stop at your stations.
+# to
+en asks whether its trains may use your tracks.
+# to
+en You asked this a short time ago.
 # to
 en This industry does not exist in this climate.
 # to
@@ -1589,6 +1601,8 @@ en One place holds up everybody: only {1} km/h, where {2} would be possible.
 
 # Sim great
 en {1} plans a great {2} and looks for a sponsor. The project costs {3}, in {4} payments.
+# to
+en Nobody pays for the great {1} of {2} any more. The town clears the plot, and will ask for something else later.
 # to
 en {1} is the sponsor.
 # to
@@ -1935,6 +1949,40 @@ en {1} must not stand next to houses.
 en Aircraft come down and go up here, and this is too high for that.
 # to
 en There is no room for all buildings here. Try a flatter place.
+# to
+en a new shed
+# to
+en a new office
+# to
+en a new barn
+# to
+en a new silo
+# to
+en a new tank
+# to
+en a new chimney
+# to
+en a new cooling tower
+# to
+en a new headframe
+# to
+en a new pump
+# to
+en a new crane
+# to
+en a new belt
+# to
+en a new windmill
+# to
+en a new tower
+# to
+en a new yard
+# to
+en a new heap
+# to
+en a new pond
+# to
+en a new pier
 # to
 
 # Sim language
@@ -3122,6 +3170,8 @@ en buys a company
 # to
 en gives money away
 # to
+en asks another company to share
+# to
 en builds an industry
 # to
 en searches for a mine or a well
@@ -3617,6 +3667,18 @@ en The ribbon is cut in {1}
 en The most beautiful ride of the land
 # to
 en Window seats sold out
+# to
+en A word from {1}
+# to
+en {1} calls on you
+# to
+en {1} gives up its great project
+# to
+en Only a fence is left in {1}
+# to
+en Full shelves in {1}
+# to
+en Sale of the year in {1}
 # to
 en Something to be proud of in {1}
 # to
@@ -5052,6 +5114,10 @@ en There are no stations here.
 # to
 en A vehicle stands here. Try again when it has left.
 # to
+en lets your vehicles stop at its stations.
+# to
+en closes its stations to your vehicles.
+# to
 
 # Sim streets
 en Put a depot beside a road.
@@ -5250,6 +5316,24 @@ en At most 50 km/h
 # to
 en At most 30 km/h
 # to
+en Empty: a good place for the next line
+# to
+en Half full
+# to
+en Full: the town grows faster
+# to
+en Overfull: the town pays less
+# to
+en Earns well: twice what it costs, or more
+# to
+en Earns a little
+# to
+en Loses money: a broken line
+# to
+en Too new to tell
+# to
+en No line of yours
+# to
 en This ship can go here
 # to
 en Open, but cut off
@@ -5291,6 +5375,8 @@ en One station with regular service helps it grow. More in other parts would hel
 en stations with regular service make it grow as fast as it can.
 # to
 en stations with regular service make it grow. More in other parts would help more.
+# to
+en {1} Its shops make it grow {2}% faster.
 # to
 en It doesn't grow.
 # to
@@ -5338,6 +5424,8 @@ en {1} When it is old, the town may build something larger here.
 # to
 
 # Sim town_world
+en The shops of {1} have more {2} than they can sell. The town pays less until less of it comes.
+# to
 en {1} builds a {2}.
 # to
 en {1} now has more than {2} people.
@@ -5735,6 +5823,10 @@ en {1} does not wait at a red signal.
 en The bridge before {1} is open for a ship.
 # to
 en Slowly now. Nobody watches the track but the driver.
+# to
+en lets your trains use its tracks.
+# to
+en closes its tracks to your trains.
 # to
 en This platform no longer exists.
 # to
@@ -6792,6 +6884,24 @@ en Let vehicles of {1} stop at your stations
 # to
 en Vehicles of {1} may stop at your stations. Click to stop that
 # to
+en Your trains may use their tracks, and your vehicles may stop at their stations.
+# to
+en Your trains may use their tracks, but not stop at their stations.
+# to
+en Your vehicles may stop at their stations. For trains you also need leave for their tracks.
+# to
+en Chat
+# to
+en Ask for stations
+# to
+en Ask for tracks
+# to
+en Ask whether your vehicles may stop at the stations of {1}
+# to
+en Ask whether your trains may use the tracks of {1}
+# to
+en {1} reads it in the news.
+# to
 en How much to give to {1}
 # to
 en Give money
@@ -6853,6 +6963,8 @@ en Income and costs by year
 en Who does best
 # to
 en Go to the headquarters of {1}
+# to
+en A map of your lines: which earn money and which lose it
 # to
 en Connections that pay extra
 # to
@@ -8148,6 +8260,12 @@ en It closes soon when nobody comes
 # to
 en It closes soon when nobody comes.
 # to
+en It builds more when it makes more and most of that is taken away
+# to
+en It builds more when much is brought here
+# to
+en Times it has grown
+# to
 en {1} of {2} in store
 # to
 en Iron ore
@@ -9202,8 +9320,6 @@ en Sound, look and rules
 # to
 en Ctrl+Comma
 # to
-en Chat
-# to
 en Talk with the other players
 # to
 en Enter
@@ -9772,6 +9888,8 @@ en Money, sizes and dates
 # to
 en Windows and news
 # to
+en The picture
+# to
 en Screen and speed
 # to
 en At the edge
@@ -9924,7 +10042,29 @@ en The whole screen
 # to
 en A window
 # to
+en Medium
+# to
+en Ultra
+# to
+en The most
+# to
 en Quality
+# to
+en Of the whole picture. Lower is faster, on any graphics card
+# to
+en How good must the picture be?
+# to
+en Low, for older computers
+# to
+en Quality: {1}
+# to
+en is being chosen
+# to
+en your own
+# to
+en Choose for me
+# to
+en The game looks for some seconds what this computer can show, and takes the best quality that runs well
 # to
 en Sharpness
 # to
@@ -9932,23 +10072,43 @@ en How much of each picture is really drawn. Less is faster, more is sharper
 # to
 en How sharp must the picture be?
 # to
-en Detail
+en Shadows
 # to
-en Of shadows, light, mirrors in the water and smoke. Less is faster
+en How sharp and soft shadows are, and how far away trees have one
 # to
-en How much detail must there be?
-# to
-en The least
-# to
-en Less
-# to
-en Usual
-# to
-en The most
+en How good must shadows be?
 # to
 en Soft light
 # to
-en Land and houses throw light back. Without it the game is a good deal faster
+en Land and houses throw light back. Without it the game is faster
+# to
+en How good must soft light be?
+# to
+en Reflections
+# to
+en In water and windows
+# to
+en How good must reflections be?
+# to
+en Curve
+# to
+en Smooth edges
+# to
+en Of wires, rails and roofs, most of all while you move
+# to
+en How smooth must edges be?
+# to
+en Clouds and air
+# to
+en Clouds, haze and the finish of the picture
+# to
+en How good must clouds and air be?
+# to
+en Small things
+# to
+en How far away you see windows, fences, flowers and people
+# to
+en How far must small things be seen?
 # to
 en Pictures per second
 # to
@@ -10056,6 +10216,10 @@ en What travels from station to station in a month
 # to
 en How fast each road and track may be used
 # to
+en How full the shops of the towns are. Hide some goods to see one kind alone
+# to
+en Which of your lines earn money and which lose it, this year and last
+# to
 en Is on its way
 # to
 en Has trouble
@@ -10072,9 +10236,13 @@ en Towns and nobody
 # to
 en There are no industries.
 # to
+en Nobody here makes anything for shops.
+# to
 en Nothing travels yet.
 # to
 en Building materials
+# to
+en In a year
 # to
 en In a month
 # to
@@ -10751,8 +10919,6 @@ en New and changed squares of the land
 en New and changed roads, tracks, bridges and stations
 # to
 en Houses and industries that come nearer
-# to
-en Small things
 # to
 en What stands along streets and tracks near the camera
 # to
@@ -12214,6 +12380,10 @@ en New towns by companies
 # to
 en Whether companies may found towns.
 # to
+en Full shops
+# to
+en Shops with enough food and goods let a town grow faster. It pays less for more than it can sell.
+# to
 en Private cars
 # to
 en Per cent of the usual number.
@@ -12546,8 +12716,6 @@ en New models, names, and which ones to hide
 # to
 en Power or room
 # to
-en In a year
-# to
 en Power for cost
 # to
 en Flies
@@ -12794,6 +12962,8 @@ en Drawing the land.
 # to
 en {1} with {2}, {3}. {4} is water. The highest point lies at {5} m.
 # to
+en This computer has {1} GB of memory. That is little for so large a map: the game may become slow after many years. Up to 16 by 16 km is safer.
+# to
 en Begin this game. A large world takes a while to make
 # to
 en Begin this game
@@ -12824,11 +12994,11 @@ en Without the picture
 # to
 en The game makes the land again
 # to
-en Quick (standard)
-# to
 en A good railway earns its price back in about 3 to 5 years
 # to
 en Everything costs two thirds more, so it takes longer until a line earns its price back
+# to
+en Very slow
 # to
 en Everything costs three times as much. Each line has to be planned well
 # to
@@ -12903,6 +13073,10 @@ en People who live close to it
 en Serves only
 # to
 en nothing yet
+# to
+en {1} full, pays {2}
+# to
+en {1} in the shops of the town. All companies fill them together
 # to
 en After an accident
 # to
@@ -13256,11 +13430,17 @@ en On the way
 # to
 en Minutes and seconds at normal speed
 # to
+en Spare
+# to
+en How much more time the way has than it usually takes. Who is late makes up for it here
+# to
 en Expected
 # to
 en In how many minutes {1} comes there, as far as that is known
 # to
 en {1} is on its way there
+# to
+en It usually takes longer than you planned, so everybody comes late
 # to
 en {1} later than planned
 # to
@@ -13283,6 +13463,12 @@ en One round takes
 en Not known before the first round is done
 # to
 en All times together
+# to
+en Who is late stays late, unless it can leave a stop sooner than planned
+# to
+en Who is late can make up so much in one round. A twentieth of the round is a good reserve
+# to
+en Spare time on the way
 # to
 en One leaves each
 # to
@@ -13536,7 +13722,9 @@ en {1} Good service and trees near the town help.
 # to
 en The town plans a {1} and looks for a sponsor. When it opens, everybody here likes the sponsor for good, large adverts are free, and the town grows twice as fast for a while.
 # to
-en The sponsor is gone. Another company can take over the project.
+en The sponsor is gone. Another company can take over the project. If nobody does, the town clears the plot in {1} months.
+# to
+en A payment is late. After two years another company can take over, and after four the town clears the plot.
 # to
 en Each payment is {1}. The next one is due when the work is far enough
 # to
@@ -13559,6 +13747,16 @@ en You are the sponsor. The town starts to build.
 en Show the plot
 # to
 en Go to the place that the town keeps for it
+# to
+en How full
+# to
+en All companies together. Full shops with food or goods let the town grow faster
+# to
+en As much as came lately, for a whole year
+# to
+en Of the usual price. Less when more comes than the shops can sell
+# to
+en Full with {1} in a year
 # to
 en Council
 # to
@@ -14190,6 +14388,8 @@ en asked to close
 # to
 
 # Game RvEvening
+en {1} ms of it was work for many threads and took {2} ms
+# to
 en the evening ends
 # to
 en the world is gone
@@ -14379,6 +14579,8 @@ en Click on a road, a track, a platform, a depot or a house
 en loan $ {1}
 # to
 en no limit
+# to
+en Looking which quality your computer can show. You can change it in the settings.
 # to
 en Your graphics card gets ready. This takes longer the first time, and after an update.
 # to

@@ -18,9 +18,9 @@ New `.cpp` files that need a wrapper: `style`, `mouse`, `frames`, `likes`, `kept
 
 ## The screen
 
-`Taste::display`, on the page "Your choices" under "Screen and speed": the whole screen or a window, sharpness (50 to 100 per cent of the points along each side are drawn), detail, soft light, a limit for the pictures per second, waiting for the screen, and the small line with the speed. `RvScreen.cpp` applies what differs from what is set, so with usual choices the numbers of `Config/DefaultEngine.ini` count, and a test always runs with those. Usual is what the game had: the whole screen, 67 per cent, the third level of Unreal, soft light on, no limit, the line with the speed shown. Whether the game stands in a window is kept by Unreal itself (`GameUserSettings.ini`), because Alt and Enter change it too. The key for the light now changes this choice, so it stays after a restart.
+`Taste::display`, on the page "Your choices" under "The picture" and "Screen and speed": the whole screen or a window, the quality of the picture ([quality.md](quality.md)), a limit for the pictures per second, waiting for the screen, and the small line with the speed. `RvScreen.cpp` applies what differs from what is set, so with usual choices the numbers of `Config/DefaultEngine.ini` count, and a test always runs with those. Usual is what the game had: the whole screen, 67 per cent, the third level of Unreal, soft light on, no limit, the line with the speed shown. Whether the game stands in a window is kept by Unreal itself (`GameUserSettings.ini`), because Alt and Enter change it too. The key for the light now changes this choice, so it stays after a restart.
 
-**To look at in the real game:** each choice once, and what it gains, at 3440 x 1440. From the whole screen to a window and back. Not known: whether changing the detail makes the game stand still for a moment.
+**To look at in the real game:** from the whole screen to a window and back, and the list in [quality.md](quality.md).
 
 ## Kept for other games
 

@@ -690,10 +690,14 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 		auto Life = std::make_shared<std::map<uint32_t, int>>();
 		for (const auto& [Id, I] : E->industries) (*Life)[Id] = E->LifeOf(I);
 		M->Life = Life;
+		auto Trade = std::make_shared<std::map<uint32_t, double>>();
+		static const bool bFull = RvHas(TEXT("FullShops"));
+		if (const Towns* T = W.Cities(); bFull && T && T->rules.shops) for (const auto& [Id, D] : T->list) (*Trade)[Id] = art::TradeOf(T->Trade(D) / 1000.0);
+		M->Trade = Trade;
 		M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns);
 		M->Books = TakeBooks(W);
 	}
-	else { M->Books = Before->Books; M->Life = Before->Life; M->Towns = Before->Towns; }
+	else { M->Books = Before->Books; M->Life = Before->Life; M->Trade = Before->Trade; M->Towns = Before->Towns; }
 	for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot])
 	{
 		const uint32 Version = GUiVersion[Slot];
@@ -727,6 +731,7 @@ void ARvWorld::MakeWorld()
 	const double Start = FPlatformTime::Seconds();
 	while (!Game.Now()) { Game.Update(0); FPlatformProcess::Sleep(0.002f); }
 	WaitedForWorld = FPlatformTime::Seconds() - Start;
+	RvSlowSay(TEXT("start: world made or loaded, ") + URvEvening::Shared());
 	Shared->World = Game.Now();
 	RvForgetLines();
 	Evening->Leaving = [Shared = Shared] { Shared->LetGo(); };
@@ -1446,19 +1451,27 @@ void ARvWorld::FollowNetwork()
 		if (Streets) for (const auto& [Id, Y] : Streets->yards) Yards.FindOrAdd(LineCell(Y.p.XY())).Add(Id);
 		if (Moment->Layout) for (const auto& [Id, B] : Moment->Layout->berths) if (!B.yard && !B.line.empty() && (B.kind == StopKind::Bus || B.kind == StopKind::Truck)) Stops.FindOrAdd(LineCell(B.line[B.line.size() / 2])).Add(Id);
 		for (auto& [Key, C] : HomeCells) { if (C.Yards.Num()) Yards.FindOrAdd(Key); if (C.Stops.Num()) Stops.FindOrAdd(Key); }
-		for (auto& [Key, List] : Yards) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Yards != List) { C.Yards = MoveTemp(List); C.Wanted++; } }
+		/* Lawns make room for the path and the corners of a stop, and for those of a depot, also in the next squares: see FBuilder::AddGreens. */
+		auto Lawns = [this](const Vec2& P, double Reach) { for (int32 k = 0; k < 9; k++) if (FRvHomeCell* Next = HomeCells.Find(LineCell(P + Vec2(k % 3 - 1, k / 3 - 1) * Reach)); Next && Next->Content && Next->Content->bGreens) Next->Wanted++; };
+		for (auto& [Key, List] : Yards)
+		{
+			FRvHomeCell& C = HomeCells.FindOrAdd(Key);
+			if (C.Yards == List) continue;
+			for (const auto& [Is, Was, With] : {std::tuple{&List, &C.Yards, Streets.get()}, std::tuple{&C.Yards, &List, ShownStreets.get()}}) for (const uint32 Id : *Is)
+				if (!Was->Contains(Id) && With) if (const auto Y = With->yards.find(Id); Y != With->yards.end()) Lawns(Y->second.p.XY(), 20);
+			C.Yards = MoveTemp(List);
+			C.Wanted++;
+		}
 		for (auto& [Key, List] : Stops)
 		{
 			FRvHomeCell& C = HomeCells.FindOrAdd(Key);
 			if (C.Stops == List) continue;
-			/* Lawns make room for its path and its corners, also those in the next squares: see FBuilder::AddGreens. */
 			for (const auto& [Is, Was, With] : {std::tuple{&List, &C.Stops, Moment->Layout.get()}, std::tuple{&C.Stops, &List, ShownLayout.get()}}) for (const uint32 Id : *Is)
 			{
 				if (Was->Contains(Id) || !With) continue;
 				const auto B = With->berths.find(Id);
 				if (B == With->berths.end() || B->second.line.empty()) continue;
-				const Vec2 P = B->second.line[B->second.line.size() / 2];
-				for (int32 k = 0; k < 9; k++) if (FRvHomeCell* Next = HomeCells.Find(LineCell(P + Vec2(k % 3 - 1, k / 3 - 1) * 110.0)); Next && Next->Content && Next->Content->bGreens) Next->Wanted++;
+				Lawns(B->second.line[B->second.line.size() / 2], 110);
 			}
 			C.Stops = MoveTemp(List);
 			C.Wanted++;
@@ -1530,6 +1543,18 @@ void ARvWorld::FollowNetwork()
 		const bool bAwake = L != Moment->Life->end() && L->second > 0;
 		bool& bWas = Awake[S->id];
 		if (bWas != bAwake) { bWas = bAwake; HomeCells.FindOrAdd(LineCell(S->Middle())).Wanted++; }
+	}
+	/* More or fewer stalls on the squares and at the market halls of a town whose shops became fuller or emptier. */
+	if (Moment->Trade && Moment->Homes && Moment->Trade != ShownTrade)
+	{
+		const auto Of = [](const auto& All, uint32 Town) { if (!All) return -1.0; const auto T = All->find(Town); return T == All->end() ? -1.0 : T->second; };
+		if (ShownTrade && *Moment->Trade != *ShownTrade) for (auto& [Key, C] : HomeCells) if (C.Content)
+		{
+			const Vec2 Low{Key % 125 * double(LINES) - REGION_HALF, Key / 125 * double(LINES) - REGION_HALF};
+			for (const BuildingPtr& H : Moment->Homes->Near(Low, Low + Vec2(LINES, LINES)))
+				if (const BuildingKind K = LikeOf(H->kind); (K == BuildingKind::Square || K == BuildingKind::MarketHall) && Of(Moment->Trade, H->town) != Of(ShownTrade, H->town)) { C.Wanted++; break; }
+		}
+		ShownTrade = Moment->Trade;
 	}
 }
 
@@ -1614,7 +1639,7 @@ void ARvWorld::UpdateHomes()
 		const bool bPlain = Level == 1 && !bAllFar && Away > 3500 * Showing.Detail * (C.bPlain ? 1 : 1.15);
 		if (C.Next >= RV_PIECES && (Level != C.Level || bPlain != C.bPlain)) { C.Level = Level; C.bPlain = bPlain; C.Next = 0; }
 		/* The simple shape comes before the pieces go, and stays until they are back. */
-		if (const bool bWant = C.In().Far && RvFarOn() && (C.Level == 1 || (C.bFar && C.Next < RV_PIECES)); bWant != C.bFar)
+		if (const bool bWant = C.In().Far && ((C.Level == 1 && RvFarOn()) || (C.bFar && C.Next < RV_PIECES)); bWant != C.bFar)
 		{
 			C.bFar = bWant;
 			if (!C.Far) C.Far = AddPatch(ArtMaterial, true);

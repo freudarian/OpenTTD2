@@ -21,11 +21,14 @@ void RvReadScreen()
 	GShown.window = GRvTaste.display.window;
 }
 
-/** For tests: -RvQuality=0 to 3, from Low to Ultra, and -RvChoose. */
-void RvAskScreen()
+/** For tests: -RvQuality=0 to 3, from Low to Ultra, and -RvChoose. Without that a test never chooses, or it would measure another quality than the one before it. */
+void RvAskScreen(bool bTests)
 {
-	if (int32 Level = 3; FParse::Value(FCommandLine::Get(), TEXT("RvQuality="), Level)) GRvTaste.display = rvui::OfQuality(GRvTaste.display, rvui::Display::Level(FMath::Clamp(Level, 0, 3)));
+	int32 Level = 3;
+	const bool bAsked = FParse::Value(FCommandLine::Get(), TEXT("RvQuality="), Level);
+	if (bAsked) GRvTaste.display = rvui::OfQuality(GRvTaste.display, rvui::Display::Level(FMath::Clamp(Level, 0, 3)));
 	if (FParse::Param(FCommandLine::Get(), TEXT("RvChoose"))) GRvTaste.display.choose = true;
+	else if (bAsked || bTests) GRvTaste.display.choose = false;
 }
 
 void RvShowScreen()

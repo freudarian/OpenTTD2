@@ -262,6 +262,17 @@ struct FFinder
 			Art.step = Step; Art.part = Part; Art.company = RvPaint(B.kept);
 			if (Work) for (int32 i = 0; i < 2; i++) if (const Cargo Kind = Work->Kind[i]; Kind != NOTHING) Art.goods[i] = {art::Goods(SpecOf(Kind).look), CargoColour(Kind), Work->Share[i], true};
 			art::SiteLook Site = art::BuildGreat(Art);
+			if (B.great == GreatStep::Finished)
+			{
+				/* Paving over the lawn, from its steps to the pavement. */
+				const double Room = RvTownArt(Land, *Now.Net, B).front + 0.2;
+				const int32 Many = FMath::CeilToInt32(Room / 3);
+				for (int32 i = 0; i < Many && Room > 0.5; i++)
+				{
+					const double X0 = B.depth / 2 + Room * i / Many, X1 = B.depth / 2 + Room * (i + 1) / Many, Z0 = Art.ground(X0, 0), Z1 = Art.ground(X1, 0);
+					Site.still.push_back({art::piece::GREAT_GROUND + art::WorldOf(Art.clime, Art.dry), Art.frame.Moved({(X0 + X1) / 2, 0, (Z0 + Z1) / 2 + 0.05 + 0.005 * (i % 2)}).Tipped(-std::atan2(Z1 - Z0, X1 - X0)), 1, {1, 1, 1}, {(X1 - X0 + 0.1) / 10, Art.kind == art::Great::Park ? 0.5 : 0.8, 1}});
+				}
+			}
 			if (!Name) std::erase_if(Site.still, [](const art::Placement& P) { return P.piece == art::piece::WORD_SIGN; });
 			else
 			{
@@ -953,12 +964,14 @@ struct FFinder
 		TArray<SitePtr> Works;
 	};
 	/** Another number when something was built or moved around it. */
+	/** A street that becomes another kind keeps its number. */
+	uint32 JoinEdge(uint32 State, uint32 Id) const { const Edge* E = Now.Net->GetEdge(Id); return Join(Join(State, Id), E ? uint32(E->road) : 0u); }
 	uint32 AroundLine(const Edge& E, uint32 State, FBeside& L) const
 	{
 		const Vec3 Mid = E.At(E.Length() / 2);
 		const double Half = E.Length() / 2;
 		L.E = &E;
-		for (const uint32 Other : Now.Net->Near(Mid.x - Half, Mid.y - Half, Mid.x + Half, Mid.y + Half)) State = Join(State, Other);
+		for (const uint32 Other : Now.Net->Near(Mid.x - Half, Mid.y - Half, Mid.x + Half, Mid.y + Half)) State = JoinEdge(State, Other);
 		for (int32 i = 1; i < 8; i++) { const Vec2 P = E.path.At(E.Length() * i / 8); State = Join(State, Land.Height(P.x, P.y)); }
 		for (const FSlabAt& S : Slabs) if ((S.M - Mid.XY()).Length() < Half + S.Length / 2 + 20) State = Join(State, S.S->id);
 		if (Now.Layout) for (const auto& [Number, B] : Now.Layout->berths) if (B.edge == E.id && !B.line.empty()) { L.Stops.Add(&B.line); State = Join(State, uint32(Number)); }
@@ -1365,7 +1378,7 @@ struct FFinder
 	uint32 AroundPlace(const Vec2& P, double Reach, uint32 State) const
 	{
 		const Vec2 R{Reach, Reach};
-		for (const uint32 Id : Now.Net->Near(P.x - Reach, P.y - Reach, P.x + Reach, P.y + Reach)) State = Join(State, Id);
+		for (const uint32 Id : Now.Net->Near(P.x - Reach, P.y - Reach, P.x + Reach, P.y + Reach)) State = JoinEdge(State, Id);
 		if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near(P - R, P + R)) State = Join(State, H->id);
 		if (Now.Trees && Reach < 20) State = Join(State, uint32(Now.Trees->In(P - R, P + R).size()));
 		for (int32 i = 0; i < 9; i++) State = Join(State, Land.Height(P.x + (i % 3 - 1) * Reach / 2, P.y + (i / 3 - 1) * Reach / 2));
@@ -1384,7 +1397,10 @@ struct FFinder
 			const FVector Mid(P.x, P.y, Land.Height(P.x, P.y));
 			const bool bDry = Clime != art::Clime::Hot || RvDryAt(Land, P);
 			const auto Ground = [this](double X, double Y) { return Land.Height(X, Y); };
-			if (RvHas(ERvNear::Path) && B.kind == StopKind::Bus) if (FRvThingPtr T = Want(ERvNear::Path, Id, Mid, AroundPlace(P, art::TrailAsk::REACH, 1), art::TrailAsk::REACH))
+			/* Of stops close together only the oldest has paths: see RvPaths. */
+			uint32 Others = 1;
+			for (const auto& [Id2, B2] : Now.Layout->berths) if (!B2.yard && B2.kind == StopKind::Bus && !B2.line.empty() && (B2.line[B2.line.size() / 2] - P).Length() < 45) Others = Join(Others, Id2);
+			if (RvHas(ERvNear::Path) && B.kind == StopKind::Bus) if (FRvThingPtr T = Want(ERvNear::Path, Id, Mid, AroundPlace(P, art::TrailAsk::REACH, Others), art::TrailAsk::REACH))
 			{
 				art::Shape Earth;
 				int32 Number = 0;
@@ -1396,15 +1412,15 @@ struct FFinder
 				}
 				Body(*T, Earth);
 			}
-			Corner(uint64(Id) * 2, P, [&] { return RvCorners(Land, Now, B, B.kind == StopKind::Bus ? RvPaths(Land, Now, B) : std::vector<std::vector<art::V3>>()); });
+			Corner(uint64(Id) * 2, P, Others, [&] { return RvCorners(Land, Now, B, B.kind == StopKind::Bus ? RvPaths(Land, Now, B) : std::vector<std::vector<art::V3>>()); });
 		}
 		/* Depots for buses, trucks and trams. */
-		if (Now.Lanes->streets) for (const auto& [Id, Y] : Now.Lanes->streets->yards) Corner(uint64(Id) * 2 + 1, Y.p.XY(), [&, &Y2 = Y] { return RvCorners(Land, Now, Y2); });
+		if (Now.Lanes->streets) for (const auto& [Id, Y] : Now.Lanes->streets->yards) Corner(uint64(Id) * 2 + 1, Y.p.XY(), 1, [&, &Y2 = Y] { return RvCorners(Land, Now, Y2); });
 	}
-	template <class F> void Corner(uint64 Id, const Vec2& P, const F& Places)
+	template <class F> void Corner(uint64 Id, const Vec2& P, uint32 Others, const F& Places)
 	{
 		if (!RvHas(ERvNear::Corner) || Away(P.x, P.y) > (FarOf(ERvNear::Corner) + 12) * 1.12 * Ask.Reach) return;
-		FRvThingPtr T = Want(ERvNear::Corner, Id, FVector(P.x, P.y, Land.Height(P.x, P.y)), AroundPlace(P, 19, uint32(Now.Date.year / 5)), 12);
+		FRvThingPtr T = Want(ERvNear::Corner, Id, FVector(P.x, P.y, Land.Height(P.x, P.y)), AroundPlace(P, 19, Join(Others, uint32(Now.Date.year / 5))), 12);
 		if (!T) return;
 		int32 Number = 0;
 		for (const art::Frame& At : Places())

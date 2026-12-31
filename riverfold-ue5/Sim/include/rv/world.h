@@ -418,6 +418,7 @@ private:
 	void Demolish(const Building &building);
 	void Touch(Vec2 p);
 	void RefreshSpots();
+	void RefreshPay(TownData &town);
 	std::string Council(Vec2 p, const char *what) const;
 	void Displease(Past &past, Vec2 p, int32_t change, double beyond);
 	void KeepPads(const std::vector<int> &tiles, std::vector<LandChange> &log);

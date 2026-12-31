@@ -69,7 +69,7 @@ void ARvPlayer::BeginPlay()
 	bOneShot = Shot > 0;
 	int32 Lumen = 1;
 	FParse::Value(Line, TEXT("RvLumen="), Lumen);
-	RvAskScreen();
+	RvAskScreen(bTest || bKeys);
 	RvShowScreen();
 	TryCheaper();
 	if (!Lumen) World->SetLumen(false);
@@ -809,7 +809,7 @@ void ARvPlayer::PressKeys(float Delta)
 				const uint32 Hangar = FrontUi() ? FrontUi()->about : 0;
 				/* The first helicopter that is sold now. */
 				uint16_t What = 0;
-				for (size_t i = 0; i < PlaneModels().size(); i++) if (PlaneModels()[i].Rises() && OnSale(PlaneModels()[i], World->Now().Date.year, int(World->Now().Map->Choices().climate))) { What = uint16_t(i); break; }
+				for (size_t i = 0; i < PlaneModels().size(); i++) if (PlaneModels()[i].Rises() && OnSale(PlaneModels()[i], World->Now().Date.year, int(RvClimeOf(World->Now().Map.get())))) { What = uint16_t(i); break; }
 				const Result R = World->Do(PlaneCommand{BuyPlane{Hangar, What, NOTHING}});
 				KeyReport += TEXT("       ") + FString(UTF8_TO_TCHAR(R.message.c_str())) + TEXT("\n");
 				Check(R.ok && RvFleetOf(R.id) == 3, TEXT("the hangar sells a helicopter"));
@@ -922,7 +922,7 @@ void ARvPlayer::PressKeys(float Delta)
 		Steps.Add({0.3, [=, this] {
 			const uint32 Yard = FrontUi() ? FrontUi()->about : 0;
 			uint16_t What = 0;
-			for (size_t i = 0; i < RoadModels().size(); i++) if (!RoadModels()[i].tram && RoadModels()[i].load == Cargo::People && OnSale(RoadModels()[i], World->Now().Date.year, int(World->Now().Map->Choices().climate))) { What = uint16_t(i); break; }
+			for (size_t i = 0; i < RoadModels().size(); i++) if (!RoadModels()[i].tram && RoadModels()[i].load == Cargo::People && OnSale(RoadModels()[i], World->Now().Date.year, int(RvClimeOf(World->Now().Map.get())))) { What = uint16_t(i); break; }
 			const Result R = World->Do(TrafficCommand{BuyRoad{Yard, What, NOTHING}});
 			KeyReport += TEXT("       ") + FString(UTF8_TO_TCHAR(R.message.c_str())) + TEXT("\n");
 			Check(R.ok && RvFleetOf(R.id) == 1, TEXT("the depot sells a bus"));
@@ -1094,11 +1094,12 @@ void ARvPlayer::ChooseQuality(float Delta)
 {
 	static rvui::Chooser Looks;
 	const double Card = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
-	if (!Looks.Frame(GRvTaste.display, Delta, Card > 0 ? Card : Delta * 1000)) return;
+	if (!Looks.Frame(GRvTaste.display, Delta, Card > 0 ? Card : Delta * 1000, World->IsComplete())) return;
 	RvShowScreen();
+	for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); // Or the next click in the settings would bring back what was there before.
 	const auto Quality = rvui::QualityOf(GRvTaste.display);
 	UE_LOG(LogTemp, Display, TEXT("Riverfold quality: %d, the one before took %.1f ms of the graphics card, at most %.1f"), Quality ? int32(*Quality) : -1, Looks.Took(), rvui::Chooser::Most(GRvTaste.display));
-	if (!GRvTaste.display.choose) RvKeepLoud(true);
+	if (!GRvTaste.display.choose && !bTest && !bKeys) RvKeepLoud(true);
 }
 
 /**
