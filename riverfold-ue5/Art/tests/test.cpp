@@ -572,6 +572,17 @@ static void Line()
 	}
 	for (const Placement &p : BuildGantry({0, -2.6, 0}, {0, 9.4, -.8})) Corners(p, [&](V3 q) { CHECK(q.z > 5.5 || q.y < -1.9 || q.y > 8.7, "a gantry stands in the way"); });
 
+	/* On steep ground a fence of boards goes down in steps, and a hedge follows the land. */
+	for (int which : {piece::PLANK_FENCE, piece::PICKETS, piece::GARDEN_WALL, piece::HEDGE}) {
+		std::vector<Placement> line;
+		FenceLine(line, {}, {0, 0, 0}, {0, 12, 0}, which, {1, 1, 1}, [](double, double y) { return y < 6 ? 0 : (6 - y) * .35; });
+		double least = 1, deep = 0;
+		for (const Placement &p : line) { least = std::min(least, p.frame.z.z); deep = std::max(deep, -.35 * std::max(0.0, p.frame.o.y - 6) - p.frame.o.z); }
+		CHECK(which == piece::HEDGE ? least < .99 : least > .999 && deep < .3, "fence %d leans %.3f and lies %.2f m deep", which, least, deep);
+	}
+	/* Rails lie in a depot for trains, up to its back wall. */
+	{ double back = 0; for (const Triangle &t : PaveDepot({}, {}).triangles) if (t.paint.surface == Surface::Metal) for (V3 q : t.p) back = std::min(back, q.x); CHECK(back < -22 && back > -24, "rails in a depot end at %.1f", back); }
+
 	/* A depot leaves room for trains and for its open doors. */
 	std::set<DepotLook> looks;
 	for (int k = 0; k < 43; k++) {
