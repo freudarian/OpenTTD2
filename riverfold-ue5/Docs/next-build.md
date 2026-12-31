@@ -293,7 +293,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 ## Version 42, so far
 
-Not built in Unreal yet. Join it only after 41. **All assets again** (1446 pieces, `dev.sh assets`), once, when 42 closes. A new file of the game: `RvAnimals.cpp`. The saves stay version 14.
+Not built in Unreal yet. Join it only after 41. **All assets again** (1446 pieces, `dev.sh assets`), once, when 42 closes. **And the sounds** (`RvMakeAssets -RvSounds`, the log must say 117): `dev.sh assets` does not make them, and without them the old ones play and nothing says so. A new file of the game: `RvAnimals.cpp`. The saves stay version 14.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -304,7 +304,7 @@ Not built in Unreal yet. Join it only after 41. **All assets again** (1446 piece
 | An advice about trains that hold up others while they wait | [news.md](news.md) | a single track with trains to two places |
 | People in suits near offices, and straw hats, overalls and baskets in villages | [near.md](near.md), "People who fit the place" | `dev.sh look 42-offices` and `look 42-village`; off with -RvNoFolk |
 | Seventeen more recordings, so that buses, trucks, trains, ships and aircraft of different kinds and years sound different. Those of the toy world that Joris found bad are not in it | [atmosphere.md](atmosphere.md), "Which vehicle has which sound" | make the sounds again (`RvMakeAssets -RvSounds`): the log must say 117. `Sound/calculated/whistle.ogg` is gone, a recording stands in its place |
-| Dust and splashes at the foot of walls, faded paint, grass along walls, vines, dusty pavements; more at old houses, nothing in the toy world. The number that says what kind of thing an instance is now also holds this: a material that reads it takes `% 8` | [near.md](near.md), "A lived-in look" | `dev.sh look 42-worn`, and by hand after rain, in snow and in the toy world; off with -RvNoWear, -RvNoStreetWear, -RvNoWallGrass and -RvNoVines. To measure: a street from 10 m with and without -RvNoWear at Low and Medium |
+| Dust and splashes at the foot of walls, faded paint, grass along walls, vines, dusty pavements; more at old houses, nothing in the toy world. The number that says what kind of thing an instance is now also holds this: a material that reads it takes `% 8` | [near.md](near.md), "A lived-in look" | `dev.sh look 42-worn`, and by hand after rain, in snow and in the toy world; people and vehicles must have no dirt at their feet, because they have three numbers for each instance and not the fourth; off with -RvNoWear, -RvNoStreetWear, -RvNoWallGrass and -RvNoVines. To measure: a street from 10 m with and without -RvNoWear at Low and Medium |
 | Gulls before docks and behind ships, pigeons on squares and chimneys. Deer are not shown, only with -RvDeer | [near.md](near.md), "Birds and deer" | `dev.sh look 42-gulls` and `look 42-pigeons`; off with -RvNoGulls, -RvNoShipGulls and -RvNoPigeons. To measure: with and without -RvAnimals=0 |
 
 ## Version 41
