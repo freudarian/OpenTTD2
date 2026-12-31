@@ -159,8 +159,9 @@ static Sheet BridgePanel(const World &w, const Ask &ask)
 }
 static Preview BridgeWork(const Ground &g, const Terrain &land, const Hand &h)
 {
+	const Vec2 at{Mm(h.at.x) / 1000.0, Mm(h.at.y) / 1000.0}; // As the command says it: at the end of a bridge a millimetre decides.
 	Hit hit;
-	for (Kind kind : {Kind::Road, Kind::Track}) if (const Hit x = g.net->Nearest(h.at, 9, kind); x.edge && g.net->GetEdge(x.edge)->OnBridge(x.s) && (!hit.edge || g.net->GetEdge(x.edge)->Z(x.s) > g.net->GetEdge(hit.edge)->Z(hit.s))) hit = x;
+	for (Kind kind : {Kind::Road, Kind::Track}) if (const Hit x = g.net->Nearest(at, 9, kind); x.edge && g.net->GetEdge(x.edge)->OnBridge(x.s) && (!hit.edge || g.net->GetEdge(x.edge)->Z(x.s) > g.net->GetEdge(hit.edge)->Z(hit.s))) hit = x;
 	if (!hit.edge) return Fail("Another bridge", "There is no bridge here.");
 	const Edge &e = *g.net->GetEdge(hit.edge);
 	if (std::string no = g.NotYours(e.owner); !no.empty()) return Fail("Another bridge", no, e.At(hit.s));
@@ -207,7 +208,6 @@ static Preview BridgeWork(const Ground &g, const Terrain &land, const Hand &h)
 	}
 	if (!p.ok) { p.problem = "No other kind of bridge fits here now."; return p; }
 	const Ask ask = h.ask;
-	const Vec2 at = h.at;
 	p.ask = Press(1, BRIDGE_ICON, "Change", "Choose another kind of bridge", in, [ask, at](const Given &given) { return Send(ask, {By(ask, NewBridge{Mm(at.x), Mm(at.y), BridgeKind(given.number)})}); });
 	return p;
 }

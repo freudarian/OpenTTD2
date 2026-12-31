@@ -73,13 +73,14 @@ Rider RiderOf(const World &, const RoadVehicle &v)
 Rider UsualRider(const World &world, uint8_t company, Kind kind, std::string &name)
 {
 	const int32_t year = world.Money() ? world.Money()->Today().year : 1960;
+	const int climate = world.Money() ? world.Money()->settings[Setting::Climate] : 0;
 	if (kind == Kind::Track) {
 		if (world.Rail()) for (auto t = world.Rail()->trains.rbegin(); t != world.Rail()->trains.rend(); ++t) if (t->second.company == company && t->second.made.power > 0) { name = t->second.name; return RiderOf(world, t->second); }
 		/* The strongest engine on sale for plain track, with five of the wagons that carry most. */
 		const std::vector<TrainModel> &all = TrainModels();
 		int engine = -1, wagon = -1;
 		for (int i = 0; i < int(all.size()); i++) {
-			if (!OnSale(all[size_t(i)], year) || all[size_t(i)].needs != Rail::Plain || all[size_t(i)].partner >= 0) continue;
+			if (!OnSale(all[size_t(i)], year, climate) || all[size_t(i)].needs != Rail::Plain || all[size_t(i)].partner >= 0) continue;
 			int &best = all[size_t(i)].engine ? engine : wagon;
 			if (all[size_t(i)].engine ? best < 0 || all[size_t(i)].power > all[size_t(best)].power : all[size_t(i)].load != NOTHING && (best < 0 || all[size_t(i)].room > all[size_t(best)].room)) best = i;
 		}
@@ -95,7 +96,7 @@ Rider UsualRider(const World &world, uint8_t company, Kind kind, std::string &na
 	if (kind != Kind::Road) return {};
 	if (world.Roads()) for (auto v = world.Roads()->vehicles.rbegin(); v != world.Roads()->vehicles.rend(); ++v) if (v->second.company == company) { name = v->second.name; return RiderOf(world, v->second); }
 	const RoadModel *best = nullptr;
-	for (const RoadModel &m : RoadModels()) if (m.from <= year && m.until >= year && !m.tram && (!best || m.kmh > best->kmh)) best = &m;
+	for (const RoadModel &m : RoadModels()) if (OnSale(m, year, climate) && !m.tram && (!best || m.kmh > best->kmh)) best = &m;
 	if (!best) return {};
 	name = best->name;
 	return RoadRider(*best, double(best->room) * SpecOf(best->load).kilograms);

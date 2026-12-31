@@ -32,11 +32,12 @@ struct PlaneModel {
 	int32_t room, mail, speed; ///< Units, bags of mail beside that, and units loaded in a second.
 	uint32_t looks;          ///< One bit for each CargoLook that it can be changed for.
 	int32_t noise;           ///< Only told to the player: towns count airports.
+	uint8_t climates = 7;    ///< One bit for each Climate in which it is sold. The toy world has its own.
 	bool Rises() const { return this->runway == 0; }
 	bool Takes(Cargo kind) const { return Known(kind) && (kind == this->load || (this->looks >> int(SpecOf(kind).look) & 1)); }
 };
 const std::vector<PlaneModel> &PlaneModels();
-bool OnSale(const PlaneModel &model, int32_t year);
+bool OnSale(const PlaneModel &model, int32_t year, int climate = 0);
 int32_t AllowedReliability(const PlaneModel &model, int32_t year, int32_t age);
 int32_t RoomFor(const PlaneModel &model, Cargo kind);
 int ServeTicks(const PlaneModel &model); ///< How long the stairs and trucks take to come to it at a stand, and as long to go.
@@ -277,7 +278,7 @@ private:
 	Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) override;
 	std::string BadSwap(uint16_t from, uint16_t to) const override;
 	size_t Wares() const override { return PlaneModels().size(); }
-	Ware WareOf(size_t model) const override { const auto &m = PlaneModels()[model]; return {m.name, m.type, m.about, m.from, m.until, true}; }
+	Ware WareOf(size_t model) const override { const auto &m = PlaneModels()[model]; return {m.name, m.type, m.about, m.from, m.until, m.climates, true}; }
 	int32_t FirstWare() const override { return 3000; }
 	std::string Refuses(const Unit &unit, const std::vector<Order> &orders, const Scene &scene) const override;
 	void MoreOdd(const OrderList &list, std::vector<std::string> &out, const Scene &scene) const override;

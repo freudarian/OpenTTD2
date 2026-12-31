@@ -748,7 +748,7 @@ Answer Traffic::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene)
 Answer Traffic::Do(uint8_t company, const TrafficCommand &command, Scene &scene)
 {
 	if (!scene.economy.companies.contains(company)) return No("This company no longer exists.");
-	this->keeps = scene.economy.settings[Setting::OldModels];
+	this->Heed(scene.economy);
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
 	return std::visit([&](const auto &one) {
 		if constexpr (requires { this->Shared(company, one, scene); }) return this->Shared(company, one, scene);

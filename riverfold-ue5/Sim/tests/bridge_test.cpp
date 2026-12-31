@@ -166,7 +166,7 @@ static void Share(Kind kind)
 			if (kind == Kind::Road) { r = w.Do({1, TrafficCommand{BuyRoad{o.yard, RoadModelNow(w)}}}, Threads); w.Do({1, TrafficCommand{SetOrders{r.id, {there, back}}}}, Threads); w.Do({1, TrafficCommand{RunTrain{r.id, true}}}, Threads); }
 			else {
 				std::vector<uint16_t> models(1);
-				for (size_t i = 0; i < TrainModels().size(); i++) if (TrainModels()[i].power && TrainModels()[i].needs == Rail::Plain && w.Money()->Today().year >= TrainModels()[i].from && w.Money()->Today().year <= TrainModels()[i].until) models[0] = uint16_t(i);
+				for (size_t i = 0; i < TrainModels().size(); i++) if (TrainModels()[i].power && TrainModels()[i].needs == Rail::Plain && OnSale(TrainModels()[i], w.Money()->Today().year)) models[0] = uint16_t(i);
 				r = w.Do({1, TrainCommand{BuyTrain{o.yard, models, 0}}}, Threads); w.Do({1, TrainCommand{SetOrders{r.id, {there, back}}}}, Threads); w.Do({1, TrainCommand{RunTrain{r.id, true}}}, Threads);
 			}
 			Check(r.ok, "it is bought " + r.message);

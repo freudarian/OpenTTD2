@@ -431,6 +431,7 @@ protected:
 	void MoveTrains(float Delta);
 	URvPatchComponent* AddPatch(UMaterialInterface* Material, bool bShadow);
 	UInstancedStaticMeshComponent* AddInstances(UStaticMesh* Mesh, const TArray<FTransform>& Where);
+	bool OnlyChanges(UInstancedStaticMeshComponent* Part, const TArray<FTransform>& New, const TArray<float>* Tint);
 
 	TSharedPtr<FRvShared, ESPMode::ThreadSafe> Shared;
 	TSharedPtr<TQueue<FRvMade, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Made;

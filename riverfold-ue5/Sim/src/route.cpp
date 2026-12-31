@@ -64,7 +64,7 @@ private:
 	std::vector<Spot> spots;
 
 	Vec2 At(int x, int y) const { return {this->x0 + x * this->cell, this->y0 + y * this->cell}; }
-	/** @param reach Metres from tracks of others, which cannot be crossed. */
+	/** @param reach Metres from tracks of others, which can only be crossed on a bridge. */
 	Spot Look(Vec2 p, double reach = 22) const
 	{
 		Spot s;
@@ -79,7 +79,7 @@ private:
 		if (s.wet) s.extra += this->wish.kind == Kind::Track ? 10 : 5;
 		if (this->wish.kind == Kind::Track) for (uint32_t id : this->net.Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) {
 			const Edge &e = *this->net.GetEdge(id);
-			if (e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && CloserThan(e, p, reach)) { s.extra = 1000; return s; } // No crossing at the same height with those.
+			if (e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && CloserThan(e, p, reach)) { s.extra = 6; break; } // A long climb to a bridge.
 		}
 		/* Beside something that is there already is not enough room, and it looks untidy. To cross it is no problem. */
 		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (CloserThan(*this->net.GetEdge(id), p, 22)) {
@@ -326,7 +326,7 @@ private:
 			const size_t tight = this->Lines(chain, out, 1);
 			if (!tight) {
 				/* A wide bend can meet a house that the corner went round. */
-				if (this->wish.kind == Kind::Track && this->Meets(out)) { Route close; if (!this->Lines(chain, close, 0.6) && !this->Meets(close)) out = close; else { out = {}; out.problem = "There is no room for the bends."; } }
+				if (this->Meets(out)) { Route close; if (!this->Lines(chain, close, 0.6) && !this->Meets(close)) out = close; else { out = {}; out.problem = "There is no room for the bends."; } }
 				break;
 			}
 			double least = 1e17;
@@ -431,6 +431,12 @@ private:
 			wish.fixed[int(wish.ground.size()) - 1] = this->wish.b_z;
 			out.drafts.front().a_up = int32_t(std::llround((this->wish.a_z - wish.ground.front()) * 1000));
 			out.drafts.back().b_up = int32_t(std::llround((this->wish.b_z - wish.ground.back()) * 1000));
+		}
+		/* Above the trains of others, as MakePlan does it, so that each joint is high enough already. */
+		for (size_t i = 1; i + 1 < places.size(); i++) for (uint32_t id : this->net.Near(places[i].x - 6, places[i].y - 6, places[i].x + 6, places[i].y + 6)) {
+			const Edge &e = *this->net.GetEdge(id);
+			if (e.kind != Kind::Track || !e.owner || e.owner == this->around.company) continue;
+			if (const Hit h = NearestOf(e, places[i], false); h.edge && h.distance < 6) wish.fixed[int(i)] = std::max(wish.ground[i], e.Z(h.s) + RulesOf(e).room + 0.3);
 		}
 		const std::vector<double> z = Profile(wish);
 		for (size_t i = 0; i < z.size(); i++) out.hard += z[i] > wish.ground[i] + 9 || z[i] < wish.ground[i] - TUNNEL_DEPTH - 1 ? SPACING : 0;

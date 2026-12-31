@@ -25,7 +25,8 @@ constexpr int32 RV_PIECES = rv::art::piece::COUNT + 256;
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
 /** People at work in an industry: they come out by day while it is awake. */
-struct FRvHands { uint32 Site; std::vector<rv::art::Pavement> Walks; std::vector<rv::art::Crew> Crew; };
+struct FRvHands { uint32 Site = 0; /* 0: not of an industry. */ uint32 Station = 0; ///< They work while somebody or something waits there. 0: always.
+	 std::vector<rv::art::Pavement> Walks; std::vector<rv::art::Crew> Crew; };
 struct FRvSmoke { uint32 Site; /* 0: not of an industry. */ rv::art::Mark Mark; };
 
 /** Everything that stands in one square of the map. */
@@ -47,6 +48,12 @@ struct FRvHomes
 	bool bCourt = false;                       ///< A square before a station and its path, made for the roads and houses of now, also those up to 80 m away.
 	int32 Until = MAX_int32;                   ///< The day on which something looks different: a building goes on, or a crop is ripe.
 };
+
+/**
+ * What must go and what must come so that a part with the places Old shows New, in any order: numbers in Old and in New. With Tint also the four numbers of each
+ * must be the same. The rest stays as it is, and keeps its shadow. Gone is from high to low, as the engine wants it.
+ */
+void RvDiffer(const TArray<FTransform>& Old, const float* OldTint, const TArray<FTransform>& New, const float* NewTint, TArray<int32>& Gone, TArray<int32>& Came);
 
 struct FRvHomesWanted
 {

@@ -210,8 +210,15 @@ endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)
 target_link_libraries(rival_test PRIVATE rv Threads::Threads)
-foreach(part copies1 copies2 bus coach truck train great keeps search loop loops takeover late kinds ship air contest same oil)
+foreach(part copies1 copies2 bus coach truck train great half keeps search loop loops takeover late shops kinds ship air contest same oil)
     add_test(NAME rival_${part} COMMAND rival_test ${part})
+endforeach()
+
+# Vehicles of the toy world.
+add_executable(toys_test tests/toys_test.cpp)
+target_link_libraries(toys_test PRIVATE rv Threads::Threads)
+foreach(part list shop rivals)
+    add_test(NAME toys_${part} COMMAND toys_test ${part})
 endforeach()
 
 add_executable(rv_addon tools/addon_check.cpp)

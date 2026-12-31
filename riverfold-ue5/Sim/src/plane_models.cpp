@@ -4,6 +4,7 @@
 // with people, mail and valuables over long distances, and never with coal. The range grows from one valley to the whole of the largest
 // map. The runway decides which airport is good enough.
 #include "own.h"
+#include "rv/map.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -15,8 +16,9 @@ static constexpr uint32_t Looks(std::initializer_list<CargoLook> all) { uint32_t
 const std::vector<PlaneModel> &OwnPlanes()
 {
 	constexpr int64_t K = 100000; // A thousand, in cents.
+	constexpr uint8_t TOY = 1 << int(Climate::Toy);
 	constexpr uint32_t CABIN = Looks({CargoLook::Bags, CargoLook::Safe}), FREIGHT = Looks({CargoLook::Bags, CargoLook::Safe, CargoLook::Crates, CargoLook::Containers});
-	/* Name, about, type, years, life, price, a year of running, km/h, range, runway, length, wings, height, reliability, cargo, room, mail, loading, looks, noise. */
+	/* Name, about, type, years, life, price, a year of running, km/h, range, runway, length, wings, height, reliability, cargo, room, mail, loading, looks, noise, climates. */
 	static const std::vector<PlaneModel> all{
 		{"Dandelion", "Two wings, one propeller, and a lot of wind.", "small aircraft", 1924, 1952, 22, 60 * K, 9 * K, 150, 6000, 340, 120, 150, 45, 800, Cargo::People, 12, 4, 3, CABIN, 1},
 		{"Lapwing", "Three propellers, and seats with cushions.", "airliner", 1933, 1962, 24, 135 * K, 17 * K, 220, 9000, 440, 190, 250, 60, 840, Cargo::People, 28, 8, 5, CABIN, 2},
@@ -30,11 +32,18 @@ const std::vector<PlaneModel> &OwnPlanes()
 		{"Mastodon", "Opens its nose and swallows a whole warehouse.", "cargo jet", 1984, 9999, 30, 2500 * K, 210 * K, 860, 48000, 1640, 660, 600, 180, 900, Cargo::Goods, 170, 160, 24, FREIGHT, 13},
 		{"Bumblebee", "Goes straight up. Two sit beside the pilot, six behind.", "helicopter", 1950, 1992, 20, 80 * K, 12 * K, 160, 5000, 0, 120, 110, 40, 800, Cargo::People, 9, 3, 3, CABIN, 3},
 		{"Hoverfly", "Large helicopter for oil rigs and roofs.", "helicopter", 1982, 9999, 24, 260 * K, 27 * K, 260, 12000, 0, 190, 170, 55, 870, Cargo::People, 26, 8, 6, CABIN, 4},
+
+		/* The toy world has its own, in the same balance. */
+		{"Paper dart", "Fold along the line, then hold on to your hat.", "small aircraft", 1924, 1960, 22, 64 * K, 9 * K, 160, 6000, 340, 120, 110, 40, 800, Cargo::People, 12, 4, 3, CABIN, 1, TOY},
+		{"Rubber band", "Twist it two hundred times and let go.", "airliner", 1935, 1985, 25, 210 * K, 21 * K, 290, 12000, 460, 190, 250, 60, 860, Cargo::People, 40, 10, 6, CABIN, 2, TOY},
+		{"Pencil jet", "Sharp in front, with a rubber at the back for mistakes.", "jet", 1960, 9999, 27, 960 * K, 86 * K, 830, 32000, 1050, 380, 340, 120, 910, Cargo::People, 145, 36, 19, CABIN, 7, TOY},
+		{"Piggy bank", "Opens below, so nobody needs a hammer.", "cargo aircraft", 1954, 9999, 29, 460 * K, 43 * K, 440, 24000, 740, 320, 400, 110, 880, Cargo::Moonberries, 36, 32, 7, FREIGHT, 5, TOY},
+		{"Whirligig", "A helicopter from the end of a stick.", "helicopter", 1950, 9999, 22, 110 * K, 14 * K, 190, 7000, 0, 120, 110, 40, 830, Cargo::People, 12, 4, 4, CABIN, 3, TOY},
 	};
 	return all;
 }
 
-bool OnSale(const PlaneModel &m, int32_t year) { return year >= m.from && year <= m.until; }
+bool OnSale(const PlaneModel &m, int32_t year, int climate) { return year >= m.from && year <= m.until && (m.climates >> climate & 1); }
 
 int32_t RoomFor(const PlaneModel &m, Cargo kind)
 {

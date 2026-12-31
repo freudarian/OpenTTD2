@@ -352,7 +352,7 @@ Answer Railway::ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene)
 Answer Railway::Do(uint8_t company, const TrainCommand &command, Scene &scene)
 {
 	this->leaves = scene.leaves;
-	this->keeps = scene.economy.settings[Setting::OldModels];
+	this->Heed(scene.economy);
 	auto c = scene.economy.companies.find(company);
 	if (c == scene.economy.companies.end()) return No("This company no longer exists.");
 	if (this->seen != scene.stations.Plan()) this->Watch(scene);
