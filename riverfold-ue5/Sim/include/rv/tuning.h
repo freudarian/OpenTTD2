@@ -375,7 +375,7 @@ constexpr double OVER_HILLS = 140;        ///< At least so much above the highes
 constexpr double STEEP_UP = 0.16, STEEP_DOWN = 0.14, STEEP_LAST = 0.3; ///< Climbing, coming down, and at most in the approach.
 constexpr double GLIDE = 0.1;             ///< The way down to the runway: 6 degrees, steeper than real so that the approach stays on small maps.
 constexpr double FLARE = 150;             ///< Metres over which it becomes level above the runway.
-constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight line before the runway. Longer when it has to come down from high.
+constexpr double FINAL = 1000, FINAL_MOST = 5500; ///< Length of the straight line before the runway for the heaviest, see FinalOf. Longer when it has to come down from high.
 constexpr double FAR_OUT = 1900;          ///< So far before a landing it still gives way to others.
 constexpr double POINT_APART = 100;      ///< Metres between two points of a company for orders.
 constexpr int POINTS_MOST = 500;          ///< So many for a company.

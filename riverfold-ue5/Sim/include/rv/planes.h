@@ -243,6 +243,7 @@ private:
 	double Quick(const Plane &plane) const; ///< Metres in a second, at most.
 	Path Curve(const Plane &plane, Vec2 to, Vec2 dir, const Base *base) const;
 	static double Slow(const Plane &plane); ///< When it lands.
+	static double FinalOf(const Plane &plane); ///< Metres of the straight line before the runway.
 	static double Bend(const Plane &plane); ///< Radius of its circles.
 	double TimeLeft(const Plane &plane, const Path &way, double along) const; ///< Seconds until it touches down.
 	static double RunFor(const Plane &plane);    ///< Metres of the runway that it needs after landing, before it can roll out.
