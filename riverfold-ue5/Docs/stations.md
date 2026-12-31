@@ -13,7 +13,7 @@ The rules of gameplay file 05 and the rest of file 07. Code: `Sim/include/rv/sta
 
 - Commands: `BuildStation{draft}`, `StationCommand`, and `Remove`, which takes a platform or stop when it is the nearest thing. `Undo` works for all.
 - `World::Stops()` gives stations, lines and `Plan()`, the layout. `World::Around()` has the layout as well, so `PlanStation(world.Here(), world.Stops()->Plan(), company, draft, area, around)` is the preview.
-- `MakePlan` keeps roads and tracks away from platforms, and gives `Plan::layout` with stops on the new edges. A switch or crossing beside a platform is refused. A track crosses a road at least 20 m from a stop (`STOP_RAILS`): with less room a truck waits before the rails for ever, or a long tram stands on them. Bridges may cross 9 m above it.
+- `MakePlan` keeps roads and tracks away from platforms, and gives `Plan::layout` with stops on the new edges. A switch or crossing beside a platform is refused. A track crosses a road at least 20 m from a stop (`STOP_RAILS`, only on the same piece of road: over the joint of two pieces 13 m was possible, enough for every vehicle of now, not for longer ones from an add-on): with less room a truck waits before the rails for ever, or a long tram stands on them. Bridges may cross 9 m above it.
 - Houses, industries and headquarters stay away from platforms (`PavedIn`).
 - Vehicles belong in `World::Step`, between `stations->Step` and `TellTowns`.
 - `GoalRule` is for the host only.

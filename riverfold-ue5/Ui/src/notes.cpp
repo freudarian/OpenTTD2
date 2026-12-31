@@ -118,7 +118,7 @@ Ask AdviceAsk(const Advice &a, const Ask &me)
 Sheet MakeAdvice(const World &w, const Ask &ask)
 {
 	static constexpr size_t SHOWN = 6;
-	static const char *const ICONS[] = {"Lost", "Money", "Age", "Orders", "Orders", "Station", "Airport", "Depot", "Signals"};
+	static const char *const ICONS[] = {"Lost", "Money", "Age", "Orders", "Orders", "Station", "Airport", "Depot", "Signal"};
 	static_assert(std::size(ICONS) == size_t(AdviceKind::COUNT));
 	Sheet s;
 	s.title = "Advice"; s.icon = "Info"; s.company = ask.company;

@@ -118,32 +118,6 @@ static void TestAdvice(World &w, uint8_t me)
 	c.serviced = today;
 	Check(!next || Make(w, AdviceAsk(*next, ask)).gone, "until it has been in one");
 	c.serviced = serviced;
-	/* A train that waits, and holds up one to another place. */
-	auto &trains = const_cast<Railway *>(w.Rail())->trains;
-	RealTrain *front = nullptr, *behind = nullptr;
-	for (auto &[id, t] : trains) for (auto &[other, u] : trains) if (!behind && id < other && t.company == u.company) { front = &t; behind = &u; }
-	Check(behind, "a company has two trains");
-	if (behind) {
-		const RealTrain was[2] = {*front, *behind};
-		NewsDesk fourth(front->company, "Testing", 1);
-		Adviser waits;
-		waits.Look(w, front->company, fourth);
-		for (RealTrain *t : {front, behind}) { t->state = TrainState::Driving; t->stopped = false; t->speed = 0; t->waiting_since = w.Money()->clock.tick - 2 * tune::HOLD_TICKS; t->trouble = Unit::Trouble::None; }
-		front->blocker = 0; behind->blocker = front->id;
-		front->to_depot = true; behind->to_depot = false;
-		Ask his = ask;
-		his.company = front->company;
-		waits.Look(w, front->company, fourth);
-		next = fourth.NextAdvice(1000);
-		for (double at = 2000; next && next->kind != AdviceKind::HoldsUp && at < 20000; at += 1000) next = fourth.NextAdvice(at);
-		auto says = [&](const Sheet &sheet) { for (const Part &p : sheet.parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) if (c.text.find("it holds up trains to other places: " + behind->name) != std::string::npos) return true; return false; };
-		Check(next && next->vehicles.size() == 1 && says(Make(w, AdviceAsk(*next, his))), "a train that holds up another one is told: " + (next ? next->text : std::string()));
-		his.window = Window::Vehicle; his.kind = uint8_t(Kind::Train); his.about = front->id;
-		Check(says(Make(w, his)), "also in its window");
-		his.about = behind->id;
-		Check(!says(Make(w, his)), "not in the window of the one behind it");
-		*front = was[0]; *behind = was[1];
-	}
 	/* Every kind for every fleet has its words, and strange windows close. */
 	int odd = 0;
 	for (int k = 0; k < 300; k++) {
@@ -237,6 +211,37 @@ static void TestPress(World &w, uint8_t me)
 	Check(!odd && faces > 0 && wares > 60 && lands > 0, "each page has a picture", wares);
 }
 
+/** A train that waits, and holds up one to another place. */
+static void TestHolds(World &w)
+{
+	auto &trains = const_cast<Railway *>(w.Rail())->trains;
+	RealTrain *front = nullptr, *behind = nullptr;
+	if (trains.size() > 1) { front = &trains.begin()->second; behind = &std::next(trains.begin())->second; }
+	Check(behind, "there are two trains");
+	if (behind) {
+		const RealTrain was[2] = {*front, *behind};
+		behind->company = front->company;
+		NewsDesk fourth(front->company, "Testing", 1);
+		Adviser waits;
+		waits.Look(w, front->company, fourth);
+		for (RealTrain *t : {front, behind}) { t->state = TrainState::Driving; t->stopped = false; t->speed = 0; t->waiting_since = w.Money()->clock.tick - 2 * tune::HOLD_TICKS; t->trouble = Unit::Trouble::None; }
+		front->blocker = 0; behind->blocker = front->id;
+		front->to_depot = true; behind->to_depot = false;
+		Ask his;
+		his.company = front->company;
+		waits.Look(w, front->company, fourth);
+		auto next = fourth.NextAdvice(1000);
+		for (double at = 2000; next && next->kind != AdviceKind::HoldsUp && at < 20000; at += 1000) next = fourth.NextAdvice(at);
+		auto says = [&](const Sheet &sheet) { for (const Part &p : sheet.parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) if (c.text.find("it holds up trains to other places: " + behind->name) != std::string::npos) return true; return false; };
+		Check(next && next->vehicles.size() == 1 && says(Make(w, AdviceAsk(*next, his))), "a train that holds up another one is told: " + (next ? next->text : std::string()));
+		his.window = Window::Vehicle; his.kind = uint8_t(Kind::Train); his.about = front->id;
+		Check(says(Make(w, his)), "also in its window");
+		his.about = behind->id;
+		Check(!says(Make(w, his)), "not in the window of the one behind it");
+		*front = was[0]; *behind = was[1];
+	}
+}
+
 static int All()
 {
 	auto w = Busy(3);
@@ -247,6 +252,7 @@ static int All()
 	TestPress(*w, me);
 	TestFull(*w, me);
 	TestAdvice(*w, me);
+	TestHolds(*Rails(3));
 	std::printf("%d failed\n", failures);
 	return failures != 0;
 }
