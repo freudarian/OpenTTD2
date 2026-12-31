@@ -249,8 +249,9 @@ void Gardener::Garden()
 		if (this->r.Chance(.6)) this->Put(piece::SLED, this->art.x0 + .1, this->art.y0 + this->Wide() * this->r.In(.2, .8));
 	}
 	/* What these people like, and later in time also what they buy. */
-	const double taste = this->r.Unit();
-	const bool modern = this->art.year >= 1965 && this->r.Chance(.7);
+	const bool village = this->art.folk == Folk::Country;
+	const double taste = this->r.Unit() * (village ? .6 : 1);
+	const bool modern = this->art.year >= 1965 && this->r.Chance(village ? .3 : .7);
 	if (modern) {
 		constexpr uint32_t PADS[] = {0x3F8FD0, 0x4E9A5A, 0xD9604C};
 		if (this->Find(.05, corner ? .05 : .95, .4, .4, x, y)) this->Put(piece::GRILL, x, y, this->r.In(0, 6));
@@ -262,6 +263,7 @@ void Gardener::Garden()
 		for (int i = 0; i < beds; i++) if (this->Find(.55, corner ? .15 : .85, .75, 1.6, x, y, .35)) this->Put(this->r.Chance(.6) ? piece::VEGETABLES : piece::BEANS, x, y);
 		if (area > 70 && this->r.Chance(.6) && this->Find(.8, corner ? 0 : 1, 1.6, 1.2, x, y, .35)) this->Put(piece::GLASS_HOUSE, x, y);
 		if (this->r.Chance(.4)) for (int i = 0; i < 3; i++) if (this->Find(this->r.In(.3, .9), this->r.Unit(), .3, .3, x, y, .6)) this->Put(piece::HEN, x, y, this->r.In(0, 2 * Pi));
+		if (village && this->Find(.5, corner ? .4 : .6, .75, .4, x, y, .35)) this->Put(piece::BARROW, x, y, this->r.In(-.4, .4), 1, Rgb(0x4E7F5A));
 	} else if (taste < .6) { // Children and washing.
 		if (this->Find(.5, corner ? .2 : .8, 1.2, 2.3, x, y, .5)) this->Put(piece::LAUNDRY, x, y);
 		if (this->Find(.7, .5, 1.5, 1.6, x, y, .35)) this->Put(piece::SWING, x, y, Pi / 2);
@@ -371,8 +373,27 @@ std::vector<Placement> BuildPavement(const PavementArt &art)
 		out.push_back({piece, up.Turned(std::atan2(f.x.y, f.x.x) + yaw), scale, tint});
 		return true;
 	};
+	/* Now and then something that a whole street has once: which side has it follows from where that side lies. */
+	const V3 start = art.along(0).o;
+	Random side(art.seed ^ static_cast<uint64_t>(std::llround(start.x * 8) * 7919 + std::llround(start.y * 8)));
+	const bool office = art.folk == Folk::Office, village = art.folk == Folk::Country;
+	const int once = office ? (side.Chance(.25) ? piece::STREET_CLOCK : -1) : village && side.Chance(.08) ? piece::NOTICE_BOARD : -1, where = 3 * (count / 6) + 2;
 	for (int i = 0; i <= count; i++) {
 		const double s = from + i * step;
+		if (i % 3 == 2 && (office || village)) {
+			const double pick = side.Unit();
+			const V3 paint = Rgb(std::initializer_list<uint32_t>{0x8FB3C4, 0xC96F55, 0x7E9E6E, 0xE0B75A}.begin()[side.Below(4)]);
+			if (i == where && once >= 0 && put(once, s, .45, 0, 1)) continue;
+			if (office) {
+				if (pick < .38) { for (double k : {-1.0, 1.0}) put(piece::BOX_PLANTER, s + k * 1.05, .47, 0, 1); continue; }
+				if (pick < .5 && put(piece::BIKE_STAND, s, .47, 0, 1)) { if (pick < .46) put(piece::BICYCLE, s + .3, .47, Pi / 2, .85, paint); continue; }
+				if (pick < .65 && put(piece::BENCH, s, .47, 0, 1, Rgb(0x8A6A4C))) { put(piece::BOX_PLANTER, s + 1.8, .47, 0, 1); continue; }
+			} else {
+				if (pick < .32) { put(piece::FLOWER_TUB, s - .45, .45, side.In(0, 6), 1); if (pick < .2) put(piece::FLOWER_TUB, s + .45, .45, side.In(0, 6), .85); continue; }
+				if (pick < .44 && art.year < 1970 && !toy && put(piece::MILK_CANS, s, .47, 0, 1)) continue;
+				if (pick < .58 && put(piece::BENCH, s, .47, 0, 1, paint)) { put(piece::FLOWER_TUB, s + 1.3, .45, 0, .85); continue; }
+			}
+		}
 		/* A lamp every 20 to 25 m, and at least one on a short street. */
 		if (i % 3 == std::min(1, count)) { if (art.lamps) put(LampOf(art.year, art.clime), s, .42, 0, 1); if (r.Chance(.35)) put(piece::LITTER, s + 1.1, .45, 0, 1, bin); continue; }
 		if (i % 3 == 2 && r.Chance(.35)) { if (put(piece::PLANTER, s, .48, 0, .8)) continue; }
@@ -480,6 +501,7 @@ private:
 		}
 	}
 	void Fence(double half_x, double half_y, int which, V3 tint);
+	void Plaza(int tile, V3 paint);
 	void Wild(int count);
 };
 
@@ -493,6 +515,40 @@ void Greener::Fence(double hx, double hy, int which, V3 tint)
 	line({hx, -hy, 0}, {hx, -.55, 0});
 	line({hx, .55, 0}, {hx, hy, 0});
 	this->Over(piece::GATE, hx, 0, 0, 1.1, tint);
+}
+
+/** Paved, as between offices: something in the middle, and planters, benches and trees around it. */
+void Greener::Plaza(int tile, V3 paint)
+{
+	constexpr double X = 2.4, Y = 3;
+	const double most = std::min(this->R, 11.0) * std::sqrt(.5);
+	const int nx = std::max(1, static_cast<int>(2 * most / X)), ny = std::max(1, static_cast<int>(2 * most / Y));
+	const double hx = nx * X / 2, hy = ny * Y / 2;
+	for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) {
+		const double x = (i + .5) * X - hx, y = (k + .5) * Y - hy;
+		if (this->art.taken && this->art.taken(x, y)) continue;
+		this->Over(tile, x, y);
+		/* Each part leans with the land. */
+		const Frame &f = this->art.frame;
+		Frame &p = this->out.back().frame;
+		p.z = Norm(f.z - f.x * ((this->Ground(x + X / 2, y) - this->Ground(x - X / 2, y)) / X) - f.y * ((this->Ground(x, y + Y / 2) - this->Ground(x, y - Y / 2)) / Y));
+		p.y = Norm(Cross(p.z, f.x)); p.x = Cross(p.y, p.z);
+		/* And lies above the grass at its corners. */
+		double over = 0;
+		for (double u : {-X / 2, X / 2}) for (double v : {-Y / 2, Y / 2}) over = std::max(over, this->Ground(x + u, y + v) - Dot(p.At({u, v, 0}) - f.o, f.z));
+		p.o = p.o + f.z * std::min(over, .15);
+	}
+	/** A tree in what stands there already. */
+	const auto grow = [&](int below, double x, double y, double half, double grown) { if (this->Put(below, x, y, half)) { this->used.pop_back(); this->Shade(x, y, grown); this->used.push_back({x, y, half}); } };
+	const double what = this->r.Unit(), room = std::min(hx, hy);
+	if (room > 5 && what < .45) this->Put(piece::FOUNTAIN, 0, 0, 2.8, 0, .75);
+	else if (room > 4 && what < .65) this->Put(piece::STATUE, 0, 0, 1.7, 0, .85);
+	else grow(piece::ROUND_BENCH, 0, 0, 1.35, 1.05);
+	for (double a : {-1.0, 1.0}) for (double b : {-1.0, 1.0}) if (room > 3.5) grow(piece::TREE_GRATE, a * (hx - 1), b * (hy - 1), .7, .9);
+	/* Benches with their backs to the edge, and planters on the sides that lead past the square. */
+	for (double a : {-1.0, 1.0}) for (double y = 0; y < hy - 2; y += 2.1) for (double b : {-1.0, 1.0}) if (y > 0 || b > 0) this->Put(piece::BENCH, a * (hx - .5), b * y, .8, a > 0 ? Pi : 0, 1, paint);
+	for (double b : {-1.0, 1.0}) for (double x = 1; x < hx - 2; x += 2) for (double a : {-1.0, 1.0}) this->Put(piece::BOX_PLANTER, a * x, b * (hy - .4), .85, Pi / 2);
+	if (room > 5) for (double a : {-1.0, 1.0}) if (this->Put(piece::CAFE_SET, a * hx * .45, -a * hy * .5, 1.1, this->r.In(0, 6))) this->Over(piece::PARASOL, a * hx * .45, -a * hy * .5, 0, .8, paint);
 }
 
 /** What grows by itself at the edges. */
@@ -599,6 +655,18 @@ std::vector<Placement> Greener::Run()
 			for (int i = 0; i < 4; i++) { const double a = from + i * Pi / 2 + .5, q = wide + 1.1; if (i == 0) this->Put(piece::BENCH, q * std::cos(a), q * std::sin(a), .85, a + Pi, 1, paint); else if (i < 3) this->Over(hot ? piece::PALM : piece::WILLOW, (R - 1) * std::cos(a), (R - 1) * std::sin(a), a, .55); }
 			break;
 		}
+		case Green::Plaza: this->Plaza(hot ? piece::MOSAIC : piece::PATIO, paint); return std::move(this->out);
+		case Green::Pump: { // Where the village fetches its water, and its news.
+			this->Put(piece::WATER_PUMP, 0, 0, .8, this->r.In(-.4, .4), 1, Rgb(0x3E6B52));
+			this->Path(.9);
+			const double side = this->r.Chance(.5) ? 1 : -1;
+			if (this->Put(piece::ROUND_BENCH, -R * .3, side * R * .5, 1.35)) this->Over(hot ? piece::PALM : cold ? piece::SPRUCE : this->art.clime == Clime::Toy ? piece::LOLLY : piece::BEECH, -R * .3, side * R * .5, this->r.In(0, 6), .72);
+			this->Put(piece::NOTICE_BOARD, R * .55, -side * R * .4, .6);
+			this->Put(piece::BENCH, -.4, -side * 2, .85, side * Pi / 2, 1, paint);
+			for (double k : {-1.0, 1.0}) this->Put(piece::FLOWER_TUB, R * .72, k * .95, .4, this->r.In(0, 6));
+			if (this->art.year < 1970) this->Put(piece::MILK_CANS, .9, side * 1.5, .55, side * .5);
+			break;
+		}
 		case Green::Goals: { // Two goals and a worn lawn between them.
 			const double q = std::min(9.5, R - 2.4);
 			for (double k : {-1.0, 1.0}) this->Put(piece::GOAL, 0, k * q, 2.2, k * Pi / 2, .8, WHITE, .6);
@@ -638,11 +706,18 @@ Green GreenOf(const GreenArt &art)
 		{Green::Tree, GREEN_LEAST, art.radius < 5 ? 3. : 0, art.radius < 5 ? 3. : 0}, {Green::Flowers, 3.4, 3, 1.5}, {Green::Rest, 4, 2.5, 1.5}, {Green::Orchard, 6, .3, 3},
 		{Green::Play, 6.8, late ? 3. : 1, late ? 2.5 : 1}, {Green::Allotment, 6.5, .5, old ? 4. : 2.5}, {Green::Washing, 5, old ? .6 : .2, old ? 2. : .8},
 		{Green::Paddock, 6, 0, old ? 1.8 : .5}, {Green::Pond, 7.5, 1.5, 1}, {Green::Goals, 9.5, late ? 1.5 : 0, late ? 1.5 : 0}, {Green::Music, 9.5, 1.6, .5}, {Green::Meadow, 4, 1.5, 2},
+		{Green::Plaza, 4.4, 16, 0}, {Green::Pump, 4.2, 0, .5},
+	};
+	const auto want = [&](const Wish &w) {
+		if (w.what == Green::Plaza) return art.folk == Folk::Office ? w.city : 0.;
+		if (art.folk == Folk::Office) return w.city < 1.6 || w.what == Green::Play ? 0. : w.city;
+		if (w.what == Green::Pump) return art.folk == Folk::Country ? w.village : 0.;
+		return art.city ? w.city : w.village;
 	};
 	double sum = 0;
-	for (const Wish &w : ALL) if (art.radius >= w.least) sum += art.city ? w.city : w.village;
+	for (const Wish &w : ALL) if (art.radius >= w.least) sum += want(w);
 	double pick = r.Unit() * sum;
-	for (const Wish &w : ALL) if (art.radius >= w.least && (pick -= art.city ? w.city : w.village) < 0) return w.what;
+	for (const Wish &w : ALL) if (art.radius >= w.least && (pick -= want(w)) < 0) return w.what;
 	return Green::Tree;
 }
 

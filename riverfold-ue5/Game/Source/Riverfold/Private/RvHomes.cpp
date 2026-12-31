@@ -419,6 +419,16 @@ struct FBuilder
 		if (const art::Lot* Known = Lots.Find(B.id)) return *Known;
 		return Lots.Add(B.id, art::LotOf(ArtOf(B)));
 	}
+	/** Who lives there, for the squares, gardens and pavements: asked once for each square of 64 m, as ARvWorld::FolkAt does. */
+	art::Folk FolkAt(Vec2 P)
+	{
+		static const bool bOn = RvHas(TEXT("Districts"));
+		if (!bOn || !bRich || !When) return art::Folk::City;
+		const FIntPoint Cell(FMath::FloorToInt32(P.x / 64), FMath::FloorToInt32(P.y / 64));
+		if (const art::Folk* Known = FolkSeen.Find(Cell)) return *Known;
+		return FolkSeen.Add(Cell, RvFolkAt(*When, {(Cell.X + 0.5) * 64, (Cell.Y + 0.5) * 64}));
+	}
+	TMap<FIntPoint, art::Folk> FolkSeen;
 	TMap<uint32, art::YardArt> Grounds; ///< What lies behind each building that was asked for: with use None there is no room, or it has no yard.
 	const art::YardArt& YardFor(const Building& B);
 	/** Whether a road with its pavement, a track or water is there. */
@@ -641,7 +651,7 @@ void FBuilder::AddBuilding(const Building& Given, int32 Day)
 			Yard = YardFor(B);
 			if (Yard.use != art::YardUse::None)
 			{
-				Yard.seed = Art.seed; Yard.year = Year; Yard.clime = Art.clime; Yard.dry = Art.dry;
+				Yard.seed = Art.seed; Yard.year = Year; Yard.clime = Art.clime; Yard.dry = Art.dry; Yard.folk = FolkAt(B.p.XY());
 				const art::Frame At = Yard.frame;
 				Yard.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
 			}
@@ -874,7 +884,7 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			art::GreenArt Art;
 			Art.radius = R;
 			Art.seed = uint64(Hash(I, J, 137 + Turn)) << 20 ^ uint64(Now.Map ? Now.Map->Choices().seed : 0);
-			Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Best); Art.city = High * 3 > int32(Near.size());
+			Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Best); Art.city = High * 3 > int32(Near.size()); Art.folk = FolkAt(Best);
 			/* It looks at the street. */
 			Vec2 Way{FMath::Cos(double(I * 3 + J)), FMath::Sin(double(I * 3 + J))};
 			if (const Hit H = Net.Nearest(Best, 60, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) if (const Vec2 To = E->At(H.s).XY() - Best; To.Length() > 1) Way = To.Unit();
@@ -980,6 +990,7 @@ void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 			Art.trees = bTrees && bRich && !E->tram && Spec.side >= 2; // The wires of a tram need the room.
 			Art.year = Year;
 			Art.clime = Clime;
+			Art.folk = FolkAt(Mid);
 			Art.along = [E, Side, Off = Spec.half, Up = Spec.kerb, ENDS](double S) {
 				const double Where = FMath::Clamp(Side > 0 ? E->Length() - ENDS - S : ENDS + S, 0.0, E->Length());
 				const Vec2 D = E->path.Direction(Where), Away = D.Left() * Side, Q = E->path.At(Where) + Away * Off;

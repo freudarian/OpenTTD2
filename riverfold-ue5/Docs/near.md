@@ -198,6 +198,31 @@ shortcut: a pavement does not know the age of its street, so it is equally dusty
 
 Picture: project file riverfold-art/unreal-life/lived-in.png. It was drawn in Blender from a saved game, with the same sums as the materials.
 
+## Streets that fit the place (after version 42)
+
+Joris, 2026-12-31: "just to create some diversity for financial districts and small towns". The people came first (above); this is the street itself. The places are the same three, `RvFolkAt`, asked once for each square of 64 m. Not built in Unreal when this was written. Switch: `-RvNoDistricts`; `-RvNoFolk` takes it away too.
+
+| Where | What | In |
+|---|---|---|
+| offices | lawns become paved squares with a fountain, a statue or a tree in the middle, benches, planters and tables; no goals, washing or vegetables | `Green::Plaza` in `yard.cpp` |
+| offices | stone planters, benches, bicycles, and at one of four sides of a street a clock on a post | `BuildPavement` |
+| village | a green with a pump, a tree with a bench around it, a notice board and tubs with flowers | `Green::Pump` |
+| village | tubs with flowers, benches, milk cans until 1970, now and then a notice board | `BuildPavement` |
+| village | more gardens with vegetables and a wheelbarrow, fewer trampolines and pools | `Gardener::Garden` |
+| everywhere else | as in version 42 | |
+
+On a pavement these take the place of some street trees: about half of every third place. Houses of the desert keep their own gardens.
+
+Five new pieces, `STREET_CLOCK`, `BOX_PLANTER`, `FLOWER_TUB`, `MILK_CANS` and `NOTICE_BOARD`, after `VINE`: 1451 in all, **all assets again**. Only the first number of `far_data.cpp` changed. They go away with the smallest things, the clock with the middle ones (`DetailOf`).
+
+Cost, counted in a saved game of 2020: 2 percent more pieces around the offices of a large city, the same number in a village, and no more time to put a square of the map together (128.5 beside 128.1 ms).
+
+Look at this in Unreal: the middle of the largest city from 100 m and from the street, a paved square on a slope (its slabs must lie on the grass without gaps), and a village of less than 1000 people.
+
+shortcut: a town that passes 1000 or 4000 people changes its lawns when that square of the map is made again for another reason, not on that day. Change this if somebody sees lawns jump.
+
+Picture: project file riverfold-art/unreal-life/streets-by-place.png.
+
 ## Smoke and trails
 
 `Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.

@@ -178,6 +178,7 @@ namespace piece {
 		BODY_SUIT_A, BODY_SUIT_B, BODY_SMART, BODY_STRAW, ///< More people, as BODY_GENT: two in suits, one in a jacket with a narrow skirt, and one in a straw hat. See Folk in life.h.
 		DEER_NECK, ///< Of deer: its head is a piece of its own. See life.h.
 		WALL_GRASS, WALL_WEEDS, VINE, ///< Along the foot of a wall that looks along x, 1 m wide, and a vine of 5.4 m that turns red in autumn. See Overgrow in yard.h.
+		STREET_CLOCK, BOX_PLANTER, FLOWER_TUB, MILK_CANS, NOTICE_BOARD, ///< Along streets and on squares: the first two between offices, the others in villages. See Folk in life.h.
 		COUNT
 	};
 }
