@@ -281,6 +281,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	/* A file that asks for something that is not there is no good file, also when the game could go on with an empty value. */
 	parallel(int(jobs.size()), [&](int i) { const uint32_t before = MissedHere(); if (!jobs[size_t(i)]() || MissedHere() != before) good = false; });
 	if (!good || !w->net->Sound()) return nullptr;
+	for (auto &[town, less] : w->stations->pays) for (auto &[kind, pay] : less) if (pay < tune::SHOP_LEAST || pay > 1000) return nullptr; // More than the usual price.
 	for (auto &list : tiles) for (auto &[tile, now] : list) w->land.Load(tile, std::move(now));
 
 	/* What the parts say about each other. */

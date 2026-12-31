@@ -242,7 +242,15 @@ Answer Economy::Run(uint8_t company, const GiveMoney &c, Outside &)
 	if (c.cents > own) return {false, own > 0 ? "You can give at most " + MoneyText(own) + ", because the rest is borrowed." : "You have no money of your own to give."};
 	me.Post(Row::Gifts, -c.cents, {Reason::Type::Company, c.company});
 	other->second.Post(Row::Gifts, c.cents, {Reason::Type::Company, company});
-	this->TellOther(company, c.company, " gives you " + MoneyText(c.cents) + ".");
+	/* One line for all gifts of a month, or small ones would push older news out. News::number holds the sum. */
+	const int32_t whole = int32_t(std::min<int64_t>(c.cents / 100, 1000000000));
+	auto text = [&](int32_t sum) { return me.name + " gives you " + MoneyText(int64_t(sum) * 100) + "."; };
+	for (News &n : this->news) if (n.kind == NewsKind::CompanyShares && n.number > 0 && n.company == c.company && n.actor == company && this->clock.calendar - n.day < 30) {
+		n.number = std::min(n.number + whole, 1000000000);
+		n.text = text(n.number);
+		return {true, "", c.cents, 0};
+	}
+	if (whole > 0) this->Tell(NewsKind::CompanyShares, 1, c.company, {Party::Type::Head, company}, 0, 0, text(whole), me.name, company, whole);
 	return {true, "", c.cents, 0};
 }
 
@@ -410,7 +418,7 @@ void Economy::MonthOfCompanies(Outside &outside)
 		c.debt_months++;
 		const Party me{Party::Type::Head, id};
 		std::string help = c.loan < this->MostLoan() ? "Borrow more" : "";
-		if (facts.losing > 0) help += std::string(help.empty() ? "Stop" : ", stop") + " the " + std::to_string(facts.losing) + " vehicles that lose money";
+		if (facts.losing > 0) help += std::string(help.empty() ? "Stop" : ", stop") + " the " + (facts.losing == 1 ? std::string("vehicle that loses money") : std::to_string(facts.losing) + " vehicles that lose money");
 		if (facts.vehicles > 0) help += std::string(help.empty() ? "Sell" : ", or sell") + " what you do not need";
 		if (help.empty()) help = "Find somebody who gives you money";
 		if (c.debt_months == tune::WARN_DEBT[0]) this->Tell(NewsKind::CompanyWarning, 1, id, me, 0, 0, c.name + " has debts of " + MoneyText(-c.cash) + ". " + help + ".", c.name, id);
@@ -427,7 +435,14 @@ void Economy::NewYear(Outside &)
 	const int32_t year = this->MoneyDate().year;
 	for (auto &[id, c] : this->companies) {
 		int64_t profit = c.years.back().Profit();
-		this->Tell(NewsKind::YearEnds, 1, id, {Party::Type::Head, id}, 0, 0, std::to_string(year) + " ends with a " + (profit >= 0 ? "profit of " + MoneyText(profit) : "loss of " + MoneyText(-profit)) + ".", std::to_string(year), id);
+		/* A new player sees vehicles that earn and money that goes, so say where it went. */
+		std::string why;
+		const auto &rows = c.years.back().rows;
+		int most = -1;
+		for (int r = 0; r < ROWS; r++) if (Row(r) != Row::Loan && Row(r) != Row::Takeovers && rows[size_t(r)] < 0 && (most < 0 || rows[size_t(r)] < rows[size_t(most)])) most = r;
+		if (profit < 0 && most >= 0) why = std::string(" The largest cost: ") + rv::NameOf(Row(most)) + ", " + MoneyText(-rows[size_t(most)]) + ".";
+		if (rows[size_t(Row::Interest)] < 0 && c.cash > c.loan / 2) why += " Pay back a part of your loan with money that you do not need now: that saves interest.";
+		this->Tell(NewsKind::YearEnds, 1, id, {Party::Type::Head, id}, 0, 0, std::to_string(year) + " ends with a " + (profit >= 0 ? "profit of " + MoneyText(profit) : "loss of " + MoneyText(-profit)) + "." + why, std::to_string(year), id);
 		this->NewBook(c, year + 1);
 	}
 }

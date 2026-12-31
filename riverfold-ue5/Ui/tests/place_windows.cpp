@@ -140,6 +140,9 @@ static void TestPlaces()
 	if (stop) {
 		const uint32_t at = stop->id;
 		Look(w, For(Window::Stations), "stations");
+		int parts = 0;
+		for (auto &[sid, t] : w.Stops()->all) parts += w.Stops()->Parts(2, sid);
+		Check(parts > 0 && parts == w.Stops()->Parts(2), "what each station costs adds up to what the company pays", parts);
 		for (int k = 0; k < 5; k++) for (int f = 0; f < 5; f++) { Ask a = For(Window::Stations).With(0, f); a.sort = k; a.down = f & 1; const std::string bad = Wrong(Make(w, a), a); if (!bad.empty()) Check(false, bad); }
 		for (auto &[kind, r] : stop->rated) { Ask a = For(Window::Station, at); a.tab = int32_t(kind) + 1; Look(w, a, "station-" + std::to_string(int(kind))); }
 		/* Who comes next: at one station at least somebody. */
