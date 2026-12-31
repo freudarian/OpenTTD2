@@ -148,12 +148,19 @@ void Dispatch::Serviced(Unit &t, bool stay, Scene &scene)
 
 void Dispatch::YearEnds(Scene &scene)
 {
+	/* One message for each company: in a large one hundreds would push all other news out of the list. */
+	struct Lost { const Unit *worst = nullptr; int many = 0; int64_t most = 0; };
+	std::map<uint8_t, Lost> lost;
 	this->Each([&](Unit &t) {
 		t.earned_before = t.earned; t.cost_before = t.cost;
 		t.earned = t.cost = 0;
 		t.whole_year = scene.economy.clock.day - this->BuiltOf(t) >= 365;
-		if (t.whole_year && t.earned_before < t.cost_before && !(t.stopped && t.state == TrainState::InDepot)) this->Tell(t, NewsKind::TrainLoss, 0, t.name + " lost " + MoneyText(t.cost_before - t.earned_before) + " last year.", scene);
+		if (!t.whole_year || t.earned_before >= t.cost_before || (t.stopped && t.state == TrainState::InDepot)) return;
+		Lost &l = lost[t.company];
+		l.many++;
+		if (const int64_t less = t.cost_before - t.earned_before; less > l.most) { l.most = less; l.worst = &t; }
 	});
+	for (auto &[company, l] : lost) this->Tell(*l.worst, NewsKind::TrainLoss, 0, l.many == 1 ? l.worst->name + " lost " + MoneyText(l.most) + " last year." : std::to_string(l.many) + " " + this->Word() + (std::string(this->Word()) == "aircraft" ? "" : "s") + " lost money last year. The worst is " + l.worst->name + ", with " + MoneyText(l.most) + ".", scene);
 }
 
 /* ---------------------------------------------------------------- Commands */
@@ -428,7 +435,17 @@ Answer Dispatch::Shared(uint8_t company, const ServiceEvery &c, Scene &)
 
 void Dispatch::ListsMerged(uint8_t from, uint8_t to)
 {
-	this->Each([&](Unit &t) { if (t.company == from) t.company = to; });
+	/* Both have a "Train 1". The new ones get the next free number. */
+	std::set<std::string> used;
+	this->Each([&](const Unit &t) { if (t.company == to) used.insert(t.name); });
+	std::string word = this->Word();
+	word[0] = char(word[0] - 'a' + 'A');
+	int n = 1;
+	this->Each([&](Unit &t) {
+		if (t.company != from) return;
+		t.company = to;
+		while (!used.insert(t.name).second) t.name = word + " " + std::to_string(n++);
+	});
 	for (auto &[id, l] : this->lists) if (l.company == from) l.company = to;
 	for (auto &[id, g] : this->groups) if (g.company == from) g.company = to;
 	std::erase_if(this->swaps, [&](const Swap &s) { return s.company == from; });

@@ -661,13 +661,23 @@ static void TestLoading()
 	chain.emplace_back(1, 5, std::vector<uint32_t>{pit, yard}, Cargo::Coal, 30, 1);
 	chain[0].orders[1] = {Loading::Nothing, Unloading::Transfer};
 	chain.emplace_back(2, 6, std::vector<uint32_t>{yard, plant}, Cargo::Coal, 30, 3);
-	for (int i = 0; i < 60000; i++) { for (auto &[id, s] : f.st.all) for (auto &[k, rate] : s.rated) rate.rating = 1000; Run(f, chain, 1); }
+	int64_t of_stations = 0, last = 0; // At New Year each station begins again.
+	for (int i = 0; i < 60000; i++) {
+		for (auto &[id, s] : f.st.all) for (auto &[k, rate] : s.rated) rate.rating = 1000;
+		Run(f, chain, 1);
+		int64_t now = 0;
+		for (auto &[id, s] : f.st.all) now += s.earned;
+		if (now < last) of_stations += last;
+		last = now;
+	}
+	of_stations += last;
 	int64_t paid = 0;
 	for (const rv::Year &y : f.e.companies.at(1).years) paid += y.rows[int(Row::EarnTrains)];
 	int32_t arrived = int32_t(f.e.delivered[int(Cargo::Coal)]);
 	Check(arrived > 60 && Balanced(f, chain), "a truck feeds a train", arrived);
 	std::printf("      shown %lld and %lld, paid %lld, lost %lld\n", (long long)chain[0].earned, (long long)chain[1].earned, (long long)paid, (long long)f.e.lost[2]);
 	Check(chain[0].earned > 0 && chain[0].earned + chain[1].earned == paid, "truck and train together show exactly what the company got", paid / 100.0);
+	Check(of_stations == paid, "and the stations together too", of_stations / 100.0);
 
 	/* Choosing a platform. */
 	auto l = std::make_shared<Layout>(*f.st.Plan());

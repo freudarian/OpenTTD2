@@ -423,6 +423,11 @@ static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 		Check(same && w.Stops()->Healthy(), "a copy in year " + std::to_string(year) + " " + why);
 	}
 	if (!check) return w.Digest();
+	std::map<std::pair<int, int32_t>, int> losses;
+	for (const News &n : w.Money()->news) if (n.kind == NewsKind::TrainLoss) losses[{n.company, n.day}]++;
+	int most = 0;
+	for (auto &[key, n] : losses) most = std::max(most, n);
+	Check(!losses.empty() && most <= 4, "one message about losses in a year for each kind of vehicle", most);
 	Show(w);
 	std::printf("  slowest step %.1f ms, mean %.2f ms\n", all.most, all.sum / all.count);
 	size_t lines = 0;
@@ -442,6 +447,19 @@ static uint64_t Contest(uint32_t seed, int years, int rivals, bool check)
 		for (auto &[id, c] : w.Money()->companies) std::fprintf(f, "c %d %s\n", id, c.name.c_str());
 		std::fclose(f);
 	}
+	/* The two largest become one company. */
+	auto many = [&](uint8_t id) { int n = 0; for (auto &[k, v] : w.Roads()->vehicles) n += v.company == id; return n; };
+	std::vector<uint8_t> by;
+	for (auto &[id, c] : w.Money()->companies) by.push_back(id);
+	std::sort(by.begin(), by.end(), [&](uint8_t a, uint8_t b) { return std::pair(-many(a), a) < std::pair(-many(b), b); });
+	auto &firms = const_cast<Economy &>(*w.Money()).companies;
+	firms.at(by[0]).cash = 100000000000; firms.at(by[1]).for_sale = true;
+	const int together = many(by[0]) + many(by[1]);
+	const bool two = many(by[1]) > 0;
+	const Result bought = w.Do({1, EconomyCommand{BuyCompany{by[1]}}, by[0]}, Threads);
+	std::set<std::string> names;
+	for (auto &[k, v] : w.Roads()->vehicles) if (v.company == by[0]) names.insert(v.name);
+	Check(bought.ok && two && int(names.size()) == together, "after buying a company no two vehicles have one name: " + std::to_string(together) + (bought.ok ? "" : ", not bought: " + bought.message), double(names.size()));
 	return 0;
 }
 /** Somebody can join at any moment: what isn't saved must follow from what is. */

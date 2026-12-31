@@ -300,6 +300,13 @@ Sheet MakeReplace(const World &w, const Ask &given)
 				both.rows.push_back(std::move(r));
 			};
 			line("Price", double(e.Cost(m.price, Setting::BuildingCosts)), double(e.Cost(o.price, Setting::BuildingCosts)), Measure::Money, -1);
+			if (const int many = have[n].many; many > 1) {
+				Row r;
+				r.key = both.rows.size() + 1;
+				r.cells = {Say("For all " + Count(many), Tone::Dim), Say(""), Number(double(many * e.Cost(o.price, Setting::BuildingCosts)), Measure::Money)};
+				r.cells[2].tip = "What the old ones are still worth comes off this";
+				both.rows.push_back(std::move(r));
+			}
 			line("Costs in a year", double(e.Cost(m.running, Setting::RunningCosts)), double(e.Cost(o.running, Setting::RunningCosts)), Measure::Money, -1);
 			if (m.kmh || o.kmh) line("Highest speed", m.kmh, o.kmh, Measure::Speed, 1);
 			line("Power", m.power, o.power, Measure::Count, 1, " kW"); line("Pulls", m.pull, o.pull, Measure::Count, 1, " kN");
