@@ -19,7 +19,7 @@ Four levels, single settings, and a first choice by the game itself. For the ver
 ## Where it is
 
 - `Ui/include/rvui/quality.h`: `OfQuality` (what a level is), `QualityOf` (which level this is, if any), `Chooser`. Tested without Unreal: `ui_likes_quality`, `ui_likes_settings`.
-- `Config/DefaultScalability.ini`: only what differs from Unreal's own levels, with the reason beside each line. Shadows stay on at Low, because a world without them looks flat; `r.ViewDistanceScale` stays 1, or the woods end in the middle of the land; `r.MaterialQualityLevel` and `r.DetailMode` never change, because that makes all materials again.
+- `Config/DefaultScalability.ini`: only what differs from Unreal's own levels, with the reason beside each line. Shadows stay on at Low, because a world without them looks flat; `r.ViewDistanceScale` stays 1, or the woods end in the middle of the land; `r.MaterialQualityLevel` and `r.DetailMode` never change, because that makes all materials again. Only names that Unreal made for levels may stand there (`ECVF_Scalability`; every one that is in its own `BaseScalability.ini`). It refuses others with a handled ensure at the start, as `r.Nanite.MaxPixelsPerEdge` in version 38, so there Low and Medium still had the exact shapes of Ultra. From 39 on `RvShowScreen` sets that one.
 - `RvScreen.cpp`: `RvShowScreen` sets what differs from what Unreal has. Unreal keeps its own levels in `GameUserSettings.ini`; before this, a lower detail stayed after a restart although the settings said otherwise.
 - The numbers for lighter models at Low and Medium come from the models thread, in `RvDetail` and `RvTreeShade`.
 

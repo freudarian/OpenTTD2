@@ -11,7 +11,7 @@
 namespace
 {
 	rvui::Display GShown; ///< What is set now.
-	void Set(const TCHAR* Name, int32 Value) { if (auto* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(Value, ECVF_SetByCode); }
+	void Set(const TCHAR* Name, auto Value) { if (auto* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(Value, ECVF_SetByCode); }
 }
 
 /** Unreal keeps this one itself, and the player can change it with Alt and Enter. */
@@ -51,6 +51,9 @@ void RvShowScreen()
 	ARvWorld::ChosenRichness = FRvRichness::Of(int32(Want.reach), int32(Want.shadows));
 	ARvWorld::ChosenRichness.Detail *= Asked;
 	if (Want.sharp != GShown.sharp || bLevels) Set(TEXT("r.ScreenPercentage"), Want.sharp);
+	/* How exact the shapes are, in pixels. DefaultScalability.ini may not say this one. */
+	static constexpr float SHAPES[] = {2, 1.5f, 1, 1};
+	if (Want.reach != GShown.reach) Set(TEXT("r.Nanite.MaxPixelsPerEdge"), SHAPES[FMath::Clamp(int32(Want.reach), 0, 3)]);
 	if (Want.wait != GShown.wait) Set(TEXT("r.VSync"), Want.wait ? 1 : 0);
 	if (Want.most != GShown.most && GEngine) GEngine->SetMaxFPS(float(Want.most));
 	if (Want.light != GShown.light) ARvWorld::SetLumen(Want.light);
