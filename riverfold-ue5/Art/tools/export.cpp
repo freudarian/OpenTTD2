@@ -37,9 +37,34 @@ using namespace rv::art;
 static void Put(FILE *f, std::initializer_list<double> all) { for (double v : all) { const float x = static_cast<float>(v); std::fwrite(&x, 4, 1, f); } }
 static void Number(FILE *f, int v) { std::fwrite(&v, 4, 1, f); }
 
+/** The vehicles of the toy world beside each other. */
+static std::vector<Placement> SampleToys(Shape &body)
+{
+	std::vector<Placement> out;
+	const V3 red = Rgb(0xD0402E), blue = Rgb(0x2F6FA8), teal = Rgb(0x2C9C8C), gold = Rgb(0xE8A82E);
+	const auto flat = [&](double x0, double x1, double y0, double y1, double z, const Paint &p) { body.Quad({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, p); };
+	flat(-300, 300, -300, 11, -.45, Made(Surface::Plain, 0x9CC36A, .95)); flat(-300, 300, 11, 26, -.4, Made(Surface::Glass, 0x3F9AA8, .06)); flat(-300, 300, 26, 400, -.45, Made(Surface::Plain, 0x9CC36A, .95));
+	flat(-300, 300, -15.9, -12.1, -.2, Made(Surface::Stone, 0xD9B48C, .95)); flat(-300, 300, -7.6, 7.6, 0, Made(Surface::Stone, 0x8D867C, .95)); flat(-300, 300, -.1, .1, .01, Made(Surface::Plain, 0xF4EEE0, .8));
+	for (double y : {-14.75, -13.25}) body.Beam({-300, y, -.07}, {300, y, -.07}, {0, 1, 0}, .07, .14, Made(Surface::Metal, 0x9A9590, .35), .01);
+	for (double x = -80; x < 80; x += .7) body.Box({x, -15.25, -.24}, {x + .25, -12.75, -.12}, Made(Surface::Wood, 0xC48A58, .9), .01);
+	double head = 21;
+	for (Car c : {Car::Teapot, Car::BiscuitCoach, Car::ButtonTub}) {
+		CarArt a; a.car = c; a.company = c == Car::Teapot ? red : c == Car::BiscuitCoach ? teal : blue; a.goods = Rgb(0xF29AC0); a.fill = .9;
+		const CarSize size = SizeOf(c); Frame front, back; front.o = {head - size.length / 2 + size.pivot, -14, 0}; back.o = {head - size.length / 2 - size.pivot, -14, 0};
+		PoseCar(a, front, back, .4, out); head -= size.length;
+	}
+	auto drive = [&](Road r, V3 company, double nose, double y) { RoadArt a; a.road = r; a.company = company; a.goods = Goods::Crates; a.colour = Rgb(0xF5B93A); a.fill = .8; std::vector<V3> holds; for (double h : HoldsOf(r)) holds.push_back({nose - h, y, 0}); PoseRoad(a, holds, .3, out); };
+	drive(Road::Boot, red, 19, -4.2); drive(Road::Blocks, blue, 4, -4.2); drive(Road::Centipede, Rgb(0x7CC45A), 8, 4.2);
+	Frame f; f.o = {-7, 17.5, -.4}; BoatArt b; b.boat = Boat::PaperBoat; b.company = blue; PoseBoat(b, f, out);
+	f.o = {15, 11, 5.5}; PlaneArt p; p.plane = Plane::PaperDart; p.company = gold; p.ground = 0; PosePlane(p, f.Turned(-.5).Rolled(.18), out);
+	std::erase_if(out, [](const Placement &q) { return q.piece < 0; });
+	return out;
+}
+
 /** One vehicle by itself: 0 and up a train, 100 a road vehicle, 200 a ship and 300 an aircraft, in the order of their lists. Its length is printed. */
 static std::vector<Placement> SampleOne(int which, Shape &body)
 {
+	if (which == 999) return SampleToys(body);
 	std::vector<Placement> out;
 	const V3 colours[] = {Rgb(0x2F6B5E), Rgb(0xA8342E), Rgb(0x2E5E93), Rgb(0xD9962E)};
 	const V3 company = colours[which % 4];

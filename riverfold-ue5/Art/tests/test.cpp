@@ -375,9 +375,9 @@ static void Trains()
 			const Rods *rods = nullptr;
 			double half = 0, below = 0, reach = 0, low = 1e9;
 			for (const Placement &p : all) {
-				if (p.piece < 0) { CHECK(car.fill == 0 || (car.car != Car::Coal && car.car != Car::Grain && car.car != Car::Hopper), "a load is missing"); continue; }
+				if (p.piece < 0) { CHECK(car.fill == 0 || (car.car != Car::Coal && car.car != Car::Grain && car.car != Car::Hopper && car.car != Car::ButtonTub), "a load is missing"); continue; }
 				CHECK(car.fill > 0 || (p.piece != piece::LOAD_LUMPS && p.piece != piece::LOAD_GRAIN), "an empty wagon has a load");
-				static const std::map<int, double> AXLES{{piece::KESTREL_AXLE, .80}, {piece::KESTREL_AXLE_SMALL, .48}, {piece::BOGIE_AXLE, .46}, {piece::MOLEHILL_AXLE, .56}, {piece::BADGER_AXLE, .62}, {piece::MARIGOLD_AXLE, .98}, {piece::DISC_AXLE, .50}};
+				static const std::map<int, double> AXLES{{piece::KESTREL_AXLE, .80}, {piece::KESTREL_AXLE_SMALL, .48}, {piece::BOGIE_AXLE, .46}, {piece::MOLEHILL_AXLE, .56}, {piece::BADGER_AXLE, .62}, {piece::MARIGOLD_AXLE, .98}, {piece::DISC_AXLE, .50}, {piece::TOY_AXLE, .50}};
 				if (AXLES.count(p.piece)) {
 					const double radius_of = AXLES.at(p.piece) * p.stretch.z;
 					CHECK(p.stretch.x == p.stretch.z && p.stretch.y == 1, "a wheel is not round");
@@ -405,7 +405,7 @@ static void Trains()
 		int smoke = 0;
 		const std::vector<CarMark> marks = MarksOf(static_cast<Car>(kind));
 		for (const CarMark &m : marks) smoke += m.kind == CarMark::Kind::Smoke;
-		CHECK(marks.size() >= 8 && smoke == (kind <= static_cast<int>(Car::Tundra)), "vehicle %d misses lamps or smoke", kind);
+		CHECK(marks.size() >= 8 && smoke == (kind <= static_cast<int>(Car::Tundra) || kind == static_cast<int>(Car::Teapot)), "vehicle %d misses lamps or smoke", kind);
 	}
 }
 
@@ -414,7 +414,7 @@ static void Ways()
 {
 	/* Length and pivot as in the rules, in decimetres. */
 	static const int SIZES[][2] = {{186, 62}, {194, 65}, {198, 66}, {198, 66}, {198, 66}, {150, 50}, {160, 53}, {170, 56}, {180, 60}, {160, 53}, {170, 56}, {196, 66}, {198, 66}, {198, 66}, {198, 66}, {198, 66}, {160, 53}, {170, 56}, {180, 60}, {190, 63}, {170, 56}, {180, 60}};
-	static_assert(std::size(SIZES) == static_cast<size_t>(Car::End) - static_cast<size_t>(Car::Heron));
+	static_assert(std::size(SIZES) == static_cast<size_t>(Car::Teapot) - static_cast<size_t>(Car::Heron));
 	for (Way way : {Way::Beam, Way::Glide}) {
 		const bool beam = way == Way::Beam;
 		const double most = (beam ? 8 : 16) * Pi / 180;
@@ -759,7 +759,7 @@ static void Towns()
 /** Buses, trucks, trams and cars on a straight road and in a bend. */
 static void Roads()
 {
-	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13};
+	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 7.8, 19.6};
 	static_assert(std::size(lengths) == static_cast<size_t>(Road::End));
 	size_t most = 0;
 	for (int kind = 0; kind < static_cast<int>(Road::End); kind++) for (int goods = 0; goods <= static_cast<int>(Goods::Safe); goods++) {
@@ -770,7 +770,7 @@ static void Roads()
 			art.goods = static_cast<Goods>(goods);
 			art.fill = k * .2;
 			art.doors = k * .2;
-			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && k % 2 == 1;
+			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && art.road != Road::Boot && art.road != Road::Blocks && k % 2 == 1;
 			const std::span<const double> at = HoldsOf(art.road);
 			CHECK(at[0] == 0 && std::is_sorted(at.begin(), at.end()) && at.back() <= lengths[kind], "road vehicle %d has wrong holds", kind);
 			const bool bend = k >= 3;
@@ -947,10 +947,10 @@ static void Boats()
 	for (int k = 0; k < static_cast<int>(Boat::End); k++) {
 		const Boat boat = static_cast<Boat>(k);
 		const BoatSize size = SizeOf(boat);
-		const std::string name = PieceAt(piece::OTTER + k).name;
+		const std::string name = PieceAt(BodyPiece(boat)).name;
 		/* No ship is larger than the rules say, but almost as long. */
 		V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
-		for (const Triangle &t : MakePiece(piece::OTTER + k).triangles) for (const V3 &p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; }
+		for (const Triangle &t : MakePiece(BodyPiece(boat)).triangles) for (const V3 &p : t.p) { low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)}; high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)}; }
 		CHECK(high.x <= size.length / 2 + .01 && high.x > size.length * .47, "%s ends at %.2f instead of %.2f", name.c_str(), high.x, size.length / 2);
 		CHECK(low.x >= -size.length * .55 - 2.5 && low.x < -size.length * .46, "%s begins at %.2f", name.c_str(), low.x); // Only its flag may be further back.
 		CHECK(high.y <= size.beam / 2 + .12 && low.y >= -size.beam / 2 - .12, "%s is %.2f wide instead of %.2f", name.c_str(), high.y - low.y, size.beam);
@@ -1052,7 +1052,7 @@ static void Airports()
 			std::vector<Placement> out; PoseStand(t, out);
 			if (served == 0) { count = out.size(); t.plane = nullptr; std::vector<Placement> none; PoseStand(t, none); CHECK(none.size() == count, "An empty stand has %zu pieces instead of %zu", none.size(), count); }
 			CHECK(out.size() == count, "A stand has %zu pieces instead of %zu", out.size(), count);
-			for (const Placement &p : out) if (p.piece >= 0) CHECK(p.frame.o.z > -.01 && std::abs(p.frame.o.y) < SizeOfStand(t.stand.size).wide / 2 && p.frame.o.x < STAND_STOP && Len(p.frame.x) > .99 && Len(p.frame.x) < 1.01, "%s at %.1f %.1f %.1f beside %s", PieceAt(p.piece).name.c_str(), p.frame.o.x, p.frame.o.y, p.frame.o.z, PieceAt(piece::DANDELION + i).name.c_str());
+			for (const Placement &p : out) if (p.piece >= 0) CHECK(p.frame.o.z > -.01 && std::abs(p.frame.o.y) < SizeOfStand(t.stand.size).wide / 2 && p.frame.o.x < STAND_STOP && Len(p.frame.x) > .99 && Len(p.frame.x) < 1.01, "%s at %.1f %.1f %.1f beside %s", PieceAt(p.piece).name.c_str(), p.frame.o.x, p.frame.o.y, p.frame.o.z, PieceAt(BodyPiece(static_cast<Plane>(i))).name.c_str());
 		}
 	}
 	for (int k = 0; k < 3; k++) for (double open : {0.0, .5, 1.0}) { std::vector<Placement> out; PoseHangar({{0, 0, 0}, 0, k}, open, {1, 1, 1}, out); CHECK(out.size() == 6, "A hangar has %zu leaves", out.size()); }
@@ -1064,9 +1064,9 @@ static void Planes()
 		PlaneArt a;
 		a.plane = static_cast<Plane>(i);
 		const PlaneSize z = SizeOf(a.plane);
-		const std::string text = PieceAt(piece::DANDELION + i).name;
+		const std::string text = PieceAt(BodyPiece(static_cast<Plane>(i))).name;
 		const char *name = text.c_str();
-		const bool heli = i >= static_cast<int>(Plane::Bumblebee); // Its blades may point anywhere.
+		const bool heli = a.plane == Plane::Bumblebee || a.plane == Plane::Hoverfly; // Its blades may point anywhere.
 		size_t count = 0;
 		for (int pose = 0; pose < 3; pose++) {
 			a.gear = pose == 2 ? 0 : 1; a.open = pose == 1; a.turns = pose * .4; a.ground = pose == 2 ? 0 : 1;
@@ -1965,15 +1965,15 @@ static void Boarding()
 		/* Something of the ship is right below the feet. */
 		double best = 9;
 		BoatArt art; art.boat = static_cast<Boat>(b); std::vector<Placement> all; PoseBoat(art, {}, all);
-		for (const Placement &p : all) if (p.piece == piece::OTTER + b) for (const Triangle &t : MakePiece(p.piece).triangles) {
+		for (const Placement &p : all) if (p.piece == BodyPiece(art.boat)) for (const Triangle &t : MakePiece(p.piece).triangles) {
 			const V3 q = p.frame.At((t.p[0] + t.p[1] + t.p[2]) * (1.0 / 3)), one = p.frame.At(t.p[0]), two = p.frame.At(t.p[1]), three = p.frame.At(t.p[2]);
 			const double low = std::min({one.z, two.z, three.z}), high = std::max({one.z, two.z, three.z});
 			if (at.x > std::min({one.x, two.x, three.x}) - .3 && at.x < std::max({one.x, two.x, three.x}) + .3 && at.y > std::min({one.y, two.y, three.y}) - .3 && at.y < std::max({one.y, two.y, three.y}) + .3) best = std::min(best, std::max({0.0, low - at.z, at.z - high}));
 			(void)q;
 		}
-		CHECK(best < .3, "The gangway of %s ends %.2f m from its deck", PieceAt(piece::OTTER + b).name.c_str(), best);
+		CHECK(best < .3, "The gangway of %s ends %.2f m from its deck", PieceAt(BodyPiece(art.boat)).name.c_str(), best);
 	}
-	CHECK(with == 5, "%d ships with a gangway", with);
+	CHECK(with == 6, "%d ships with a gangway", with);
 	/* Cranes stop where they are at rest, without a jump. */
 	DockArt d; d.size = 3; d.length = 150;
 	std::vector<Placement> rest, end, slow;

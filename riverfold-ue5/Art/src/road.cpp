@@ -240,6 +240,42 @@ const Build &PlanOf(Road road)
 			Inside(p, {-1.4, -11.6}, 2.5);
 			p.marks.push_back({Mark::Spark, {-1.5, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
 		}
+		{
+			Build &p = v[static_cast<int>(Road::Boot)];
+			p.holds = {0, 1.95, 6.90};
+			p.body = {piece::BOOT_BUS, -1};
+			Axle(p, -1.95, 1.43, .50, piece::TOY_WHEEL, true);
+			Axle(p, -6.90, 1.43, .50, piece::TOY_WHEEL);
+			p.doors = {{-4.30, .80, .52, 2.36, 1.20, 0, false, -1}};
+			Lamps(p, -.25, .60, 1.30, -8.75, .72, 1.02);
+			Inside(p, {-4.6, -7.0}, 2.7);
+			p.marks.push_back({Mark::Smoke, {-8.6, .5, .42}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Blocks)];
+			p.holds = {0, 1.45, 5.95};
+			p.body = {piece::BLOCK_TRUCK, -1};
+			p.bed = {3.0, 7.7, 1.0, 1.12, 0};
+			Axle(p, -1.45, 1.13, .50, piece::TOY_WHEEL, true);
+			Axle(p, -5.95, 1.13, .50, piece::TOY_WHEEL);
+			Lamps(p, -.03, .52, 1.30, -7.79, .42, .78);
+			Inside(p, {-2.0}, 2.3);
+			p.marks.push_back({Mark::Smoke, {-1.55, 0, 3.36}, {0, 0, 1}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Centipede)];
+			p.joint = 9.8;
+			p.twin = 19.6;
+			p.holds = {0, 2.9, 9.8, 16.7, 19.6};
+			p.body = {piece::CENTIPEDE, piece::CENTIPEDE};
+			p.middle = piece::TRAM_JOINT;
+			p.bogies = {{-2.9, 1}, {-9.8, 2}, {-16.7, 3}};
+			p.current = piece::PANTOGRAPH; p.contact = {-6.02, 0, 3.12};
+			p.doors = {{-3.58, 1.24, .42, 2.44, 1.21, 0, true}, {-8.46, 1.24, .42, 2.44, 1.21, 0, true}, {-11.14, 1.24, .42, 2.44, 1.21, 1, true}, {-16.02, 1.24, .42, 2.44, 1.21, 1, true}};
+			ends(p, 19.6, .62, 1.42);
+			Inside(p, {-1.5, -5.0, -8.0}, 2.6); Inside(p, {-12.0, -15.0, -17.5}, 2.6, 1);
+			p.marks.push_back({Mark::Spark, {-6.02, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
+		}
 		return v;
 	}();
 	return all[static_cast<int>(road)];

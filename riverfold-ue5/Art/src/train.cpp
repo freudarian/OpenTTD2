@@ -54,6 +54,8 @@ void Simple(Layout &p, int body, int truck, std::vector<double> axles, double ra
 	p.parts = {{body, 0, p.size.pivot}};
 	for (double k : {1.0, -1.0}) p.trucks.push_back({truck, k * p.size.pivot, axles, radius, axle, k < 0});
 }
+/** One body on four or eight painted wheels. */
+void Toy(Layout &p, int body) { p.parts = {{body, 0, p.size.pivot}}; for (double k : {1.0, -1.0}) p.trucks.push_back({piece::TOY_BOGIE, k * p.size.pivot, {1, -1}, .50, piece::TOY_AXLE, k < 0}); }
 /** One body that rides on a beam, or floats. `front`: its front wheels stand further back, below the nose. */
 void Beam(Layout &p, int body, double front = 0) { p.parts = {{body, 0, p.size.pivot}}; for (double k : {1.0, -1.0}) p.trucks.push_back({piece::BEAM_BOGIE, k > 0 && front > 0 ? front : k * p.size.pivot, {.95, -.95}, .40, piece::BEAM_TYRE, k < 0, BEAM_HIGH}); }
 void Glide(Layout &p, int body, double front = 0) { p.parts = {{body, 0, p.size.pivot}}; for (double k : {1.0, -1.0}) p.trucks.push_back({piece::GLIDE_SKI, k > 0 && front > 0 ? front : k * p.size.pivot, {}, 1, -1, k < 0}); }
@@ -329,6 +331,22 @@ Layout LayoutOf(Car car)
 			Glide(p, piece::GLIDE_STABLE);
 			p.deck = {17.0, 1.19, 1.27, true};
 			Lamps(p, 1.0, .79, .26);
+			break;
+		case Car::Teapot:
+			p.size = {12.0, 3.8};
+			Toy(p, piece::TEAPOT);
+			Smoke(p, 5.55, 4.05, .16); Lamps(p, .95, 1.62); Inside(p, {-2.7}, 2.8, 1.2);
+			break;
+		case Car::BiscuitCoach:
+			p.size = {16.0, 5.3};
+			Toy(p, piece::BISCUIT_COACH);
+			Lamps(p, 1.05, 1.60); Inside(p, {-5.0, -1.7, 1.7, 5.0}, 2.8);
+			break;
+		case Car::ButtonTub:
+			p.size = {10.4, 2.9};
+			Toy(p, piece::BUTTON_TUB);
+			p.load = {piece::LOAD_LUMPS, 1.62, 2.66, .92, 1};
+			Lamps(p, 1.05, 1.36);
 			break;
 		default:
 			p.size = {18.7, 6.1};

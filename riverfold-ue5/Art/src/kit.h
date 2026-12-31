@@ -72,6 +72,10 @@ void MakeWorksTrade(Shape &s, int index); ///< Port, building yard, bank and pap
 void MakeWorksWarm(Shape &s, int index);  ///< Water, gold and gems, fruit and rubber.
 
 void MakeWorksToy(Shape &s, int index);   ///< The toy world.
+void MakeToyVehicle(Shape &s, int index);
+Paint ToyPaint(int i, double rough = .35); ///< One of eight colours of toys.
+/** Round button with a rim and four holes, flat around z. */
+void ToyButton(Shape &s, const Frame &at, double radius, const Paint &p, int sides);
 
 void MakeCityWall(Shape &s, int index);  ///< Walls and roofs of larger town buildings.
 void MakeCityModern(Shape &s, int index); ///< Modern flats, glass towers and the supermarket.

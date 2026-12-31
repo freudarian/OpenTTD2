@@ -18,10 +18,12 @@ enum class Plane : uint8_t {
 	Mastodon,  ///< Large cargo jet with a nose that opens.
 	Bumblebee, ///< Small helicopter.
 	Hoverfly,  ///< Larger helicopter.
+	PaperDart, ///< Folded paper of the toy world, with a paper windmill behind.
 	End
 };
 struct PlaneSize { double length, span, high; };
 PlaneSize SizeOf(Plane plane);
+int BodyPiece(Plane plane);
 
 struct PlaneArt {
 	Plane plane = Plane::Dandelion;

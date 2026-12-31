@@ -59,6 +59,9 @@ enum class Car : uint8_t { ///< In the order of rv::TrainModels(), so that a num
 	GlideFlat,    ///< With a hood over the goods.
 	GlideTank,    ///< A drop on its side.
 	GlideStable,
+	Teapot,       ///< Steam locomotive of the toy world: the spout is its chimney.
+	BiscuitCoach, ///< Coach made of a biscuit tin.
+	ButtonTub,    ///< Open wagon like a wash tub.
 	End
 };
 struct CarSize {
