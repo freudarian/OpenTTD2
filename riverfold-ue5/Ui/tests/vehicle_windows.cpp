@@ -345,7 +345,11 @@ static void TestOrders(Kind kind)
 		Check(click(p) == "This is already the order before it.", word + ": twice the same makes no sense");
 	}
 	Check(seen >= 2, word + ": clicking on stations puts them into the orders", seen);
-	if (kind == Kind::Plane) { const Vec2 p{8000 * 0.31, 8000 * 0.27}; Check(click(p, true).empty() && orders().back().kind == OrderKind::Waypoint, "plane: a new point comes into the orders"); }
+	if (kind == Kind::Plane) {
+		Vec2 p{0, 0}; // Between its airports, so that it is not too far for this aircraft.
+		for (size_t i = 0; i < 2; i++) { const auto &s = w->Stops()->all.at(first.at(i).target); p = p + Vec2{s.x / 2000.0, s.y / 2000.0}; }
+		Check(click(p, true).empty() && orders().back().kind == OrderKind::Waypoint, "plane: a new point comes into the orders");
+	}
 	{ Hand look = hand; look.at = {5, 5}; look.over = true; look.other = false; const Preview p = See(*w, look); Check(p.shown && !p.ok && !p.problem.empty() && p.marks.size() >= 2, word + ": the way is on the map, and a click beside everything says why not"); }
 	if (const std::string bad = Wrong(Make(*w, hand.ask), hand.ask); !bad.empty()) Check(false, bad);
 	ask.other = 0;
