@@ -45,6 +45,16 @@ static void TestList()
 		lost += !engine;
 	}
 	Check(!lost, "every cargo has a wagon, a road vehicle and a ship in every year", lost);
+	/* What a full truck brings in an hour, by weight. Without better ones rivals stay poor there. */
+	int32_t last = 0, longest = 0;
+	double best = 0;
+	for (int32_t year = 1906; year <= 1990; year++) for (const RoadModel &m : RoadModels()) {
+		const double worth = double(m.room) * SpecOf(m.load).kilograms * (m.kmh + 20);
+		if (m.tram || m.load == Cargo::People || m.load == Cargo::Mail || !OnSale(m, year, toy) || worth <= best * 1.2) continue;
+		longest = std::max(longest, last ? year - last : 0);
+		best = worth; last = year;
+	}
+	Check(last == 1985 && longest < 40, "a better truck comes now and then, years between two of them", longest);
 }
 
 /** A company can buy only what its world has, from the first moment on, and also when the game is opened again. */
