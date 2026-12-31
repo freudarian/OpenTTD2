@@ -392,6 +392,7 @@ Frame GateOf(const CrossingArt &c, double way, double k)
 	Frame f = Upright(c.road(way * x)).Moved({0, k * GATE_SIDE, 0});
 	return k > 0 ? f.Turned(Pi) : f;
 }
+bool HasGates(const CrossingArt &c) { return c.year < CROSSING_ARMS && c.way == Way::Rails && !c.toy; }
 
 } // namespace
 
@@ -416,6 +417,7 @@ std::vector<Placement> BuildCrossing(const CrossingArt &c)
 			Add(out, piece::CROSS_PLANKS, f, PLAIN, {2 * half / count, 1, 1});
 		}
 	}
+	if (HasGates(c)) return out;
 	for (double way : {1.0, -1.0}) for (double k : {1.0, -1.0}) {
 		const Frame f = GateOf(c, way, k);
 		Add(out, piece::GATE_POST, f);
@@ -431,9 +433,15 @@ std::vector<Placement> BuildCrossing(const CrossingArt &c)
 void PoseCrossing(const CrossingArt &c, double closed, double time, std::vector<Placement> &out)
 {
 	const double shut = std::clamp(closed, 0.0, 1.0);
+	if (HasGates(c)) {
+		/* They turn away from the track, and then stand beside the road. */
+		const double open = 1 - shut * shut * (3 - 2 * shut);
+		for (double way : {1.0, -1.0}) for (double k : {1.0, -1.0}) Add(out, piece::GATE_WING, GateOf(c, way, k).Turned(way * k * open * Pi / 2));
+		return;
+	}
 	for (double way : {1.0, -1.0}) for (double k : {1.0, -1.0}) {
 		const Frame f = GateOf(c, way, k);
-		Add(out, piece::GATE_ARM, f.Moved({0, 0, 1.12}).Rolled((1 - shut) * Pi * .47));
+		Add(out, c.toy ? piece::GATE_CANE : piece::GATE_ARM, f.Moved({0, 0, 1.12}).Rolled((1 - shut) * Pi * .47));
 	}
 	const bool on = closed > .01, first = std::fmod(time, 1.0) < .5;
 	for (double way : {1.0, -1.0}) {

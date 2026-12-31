@@ -1,6 +1,7 @@
 // Riverfold: rules for depots, stops and yards beside roads.
 #include "rvart/roadside.h"
 #include "rvart/road.h"
+#include "rvart/harbour.h"
 #include "rvart/line.h"
 #include <algorithm>
 
@@ -17,6 +18,13 @@ V3 CoatOf(Random &r) { constexpr uint32_t ALL[] = {0xD9583A, 0x2E6E93, 0xE0A02E,
 int DiscOf(StopFor what) { return piece::DISC_BUS + static_cast<int>(what); }
 
 } // namespace
+
+int RoadTree(Clime clime, bool dry, int pick)
+{
+	constexpr int ALL[5][3] = {{piece::OAK, piece::BIRCH, piece::APPLE}, {piece::SPRUCE, piece::BIRCH, piece::PINE}, {piece::PALM, piece::CACTUS, piece::ACACIA}, {piece::PALM, piece::JUNGLE, piece::PALM}, {piece::LOLLY, piece::LOLLY, piece::LOLLY}};
+	return ALL[PortLook(clime, dry) + 1][pick % 3];
+}
+V3 LawnColour(Clime clime, bool dry) { constexpr uint32_t ALL[] = {0x9DBB5E, 0x86A565, 0xE0BF88, 0x7DAE52, 0xF7C9D8}; return Rgb(ALL[PortLook(clime, dry) + 1]); }
 
 /* ---- Depots. ---- */
 
@@ -82,6 +90,13 @@ StopPlan PlanStop(const StopArt &t)
 
 } // namespace
 
+int ShelterOf(int year, Clime clime, bool dry)
+{
+	const int world = PortLook(clime, dry);
+	if (world >= 0 && (year < 1995 || clime == Clime::Toy)) return piece::SHELTER_LOG + world;
+	return year >= 2008 ? piece::SHELTER_SLIM : year >= 1965 ? piece::STOP_SHELTER_GLASS : piece::STOP_SHELTER;
+}
+
 WorksLook BuildStop(const StopArt &t)
 {
 	WorksLook out;
@@ -94,7 +109,7 @@ WorksLook BuildStop(const StopArt &t)
 	Add(out.still, DiscOf(t.what), pole.Moved({0, 0, 2.75}).Turned(Pi / 2), t.company);
 	if (p.shelter) {
 		const Frame f = OnPavement(t, p.at, p.deep);
-		Add(out.still, t.what == StopFor::Truck ? piece::LOAD_SHED : t.year >= 1965 ? piece::STOP_SHELTER_GLASS : piece::STOP_SHELTER, f, t.company);
+		Add(out.still, t.what == StopFor::Truck ? piece::LOAD_SHED : ShelterOf(t.year, t.clime, t.dry), f, t.company);
 		out.marks.push_back({Mark::Kind::Lamp, f.At({.2, 0, 2.1}), 5});
 	} else if (t.what != StopFor::Truck) Add(out.still, piece::BENCH, OnPavement(t, p.at, t.pavement - .35));
 	const double back = p.at - way * 3.1, end = t.pavement + (p.shelter ? t.room : 0);
@@ -188,6 +203,7 @@ WorksLook BuildBayYard(const BayYardArt &a)
 	const YardPlan p(a);
 	Random r(a.seed * 2 + 91);
 	const V3 wall = BricksOf(a.seed);
+	const int world = PortLook(a.clime, a.dry);
 	auto lamp = [&](const Frame &f, V3 at, double reach) { out.marks.push_back({Mark::Kind::Lamp, f.At(at), reach}); };
 	const double shift = p.nose - 9.5; // Of the house and all around it, against a yard for buses.
 	const std::vector<double> along_bay = a.tram ? std::vector<double>{-7.1, 7.1} : std::vector<double>{0};
@@ -217,22 +233,29 @@ WorksLook BuildBayYard(const BayYardArt &a)
 	const double middle = p.last + 13.2;
 	if (a.truck) {
 		const Frame house = p.At(18, p.last + 12.5);
+		if (world >= 0) {
+			/* The store of its world is narrow and deep, so a shed for parcels stands beside it. */
+			constexpr uint32_t WALLS[4][3] = {{0xA8703F, 0x9C3F30, 0xB98352}, {0xF1D9AC, 0xE8C48E, 0xF3E6C8}, {0x9FD0C2, 0xE8C36A, 0xE59A84}, {0xFFF6E4, 0xF7C9D8, 0xBFE3F2}};
+			Add(out.still, piece::PORT_STORE_LOG + world, house.Moved({-6.0, 2.6, 0}), Rgb(WALLS[world][a.seed % 3])); lamp(house, {.6, 2.6, 3.5}, 7);
+			Add(out.still, piece::LOAD_SHED, house.Moved({.4, -4.6, .1}), a.company); lamp(house, {.7, -4.6, 2.3}, 5);
+			Add(out.still, piece::LOAD_SCALE, house.Moved({1.0, -1.9, .02}), a.company);
+		} else {
 		Add(out.still, piece::YARD_STORE, house, wall);
 		for (double y : {-4.4, 0.0, 4.4}) lamp(house, {.9, y + 1.95, 3.7}, 7);
 		for (int i = 0; i < 4; i++) { const double y = -6.2 + i * 3.9 + r.Around(.4), x = r.In(.5, 1.0); const int what = r.Below(3); Add(out.still, what == 0 ? piece::CRATES : what == 1 ? piece::BARREL : piece::HAND_TRUCK, house.Moved({x, y, .97})); }
+		}
 		Add(out.still, piece::CARGO, p.At(31.5, middle - 3));
 	} else {
 		const Frame house = p.At(15 + shift, middle);
-		Add(out.still, piece::YARD_HOUSE, house, wall);
+		if (world >= 0) Add(out.still, piece::AIR_LODGE_LOG + world, house.Moved({-4.1, 0, 0}), a.company); else Add(out.still, piece::YARD_HOUSE, house, wall);
 		lamp(house, {.6, -1.55, 2.8}, 6); lamp(house, {.6, 1.55, 2.8}, 6);
 		for (double k : {-1.0, 1.0}) Add(out.still, piece::BENCH, house.Moved({.75, k * 3.7, .12}));
 		Add(out.still, piece::KIOSK, p.At(14 + shift, p.last + 5.2, .12), a.company);
 		Add(out.still, piece::FLAG_POLE, p.At(11.5 + shift, middle + 5.2, .1));
 	}
 	/* Trees and flowers behind the house. */
-	const int trees[] = {piece::BIRCH, piece::OAK, piece::BIRCH};
-	for (int i = 0; i < 3; i++) { const double d = 32.5 + shift + r.Around(1.0) - (a.truck ? 0 : 3) + (i == 1 ? 1 : 0), u = p.last + 8.5 + i * 5 + (a.truck && i == 0 ? 1.5 : 0); const double turn = r.In(0, 6), size = r.In(.75, 1); Add(out.still, trees[i], p.At(d, u, .1, turn), PLAIN, {1, 1, 1}, size); }
-	for (int i = 0; i < 7; i++) { const double d = r.In(25, 36.5) + shift, u = p.last + r.In(5.5, 20.5), turn = r.In(0, 6); const int what = r.Below(3); if (a.truck && d < 28) continue; Add(out.still, what == 0 ? piece::BUSH : piece::FLOWERS, p.At(d, u, .1, turn)); }
+	for (int i = 0; i < 3; i++) { const double d = 32.5 + shift + r.Around(1.0) - (a.truck ? 0 : 3) + (i == 1 ? 1 : 0), u = p.last + 8.5 + i * 5 + (a.truck && i == 0 ? 1.5 : 0); const double turn = r.In(0, 6), size = r.In(.75, 1); Add(out.still, RoadTree(a.clime, a.dry, world < 0 ? 1 - i % 2 : i), p.At(d, u, .1, turn), PLAIN, {1, 1, 1}, size); }
+	for (int i = 0; i < 7; i++) { const double d = r.In(25, 36.5) + shift, u = p.last + r.In(5.5, 20.5), turn = r.In(0, 6); const int what = r.Below(3); if (a.truck && d < (world >= 0 ? 31 : 28)) continue; Add(out.still, world == 1 ? (what == 0 ? piece::CLAY_JARS : piece::DUNE_GRASS) : what == 0 ? piece::BUSH : piece::FLOWERS, p.At(d, u, .1, turn)); }
 	/* A hedge around it, and bollards beside the road between the way in and the way out. */
 	const double from = 3.6, to = p.length - 3.6;
 	const int along = static_cast<int>((to - from) / 1.6), deep = static_cast<int>((p.deep - 1.0) / 1.6);
@@ -254,7 +277,7 @@ WorksLook BuildBayYard(const BayYardArt &a)
 			i = j;
 		}
 		/* Something green between the road and the lane along the front. */
-		for (int i = 0; i < 2 + p.bays; i++) { const double u = 23 + (i + .5) * (p.last - 11.5) / (2 + p.bays) , d = 4.3 + r.Around(.9), turn = r.In(0, 6); const int what = r.Below(3); if (u < p.last + 12) Add(out.still, what == 0 ? piece::BUSH : piece::FLOWERS, p.At(d, u, .1, turn)); }
+		for (int i = 0; i < 2 + p.bays; i++) { const double u = 23 + (i + .5) * (p.last - 11.5) / (2 + p.bays) , d = 4.3 + r.Around(.9), turn = r.In(0, 6); const int what = r.Below(3); if (u < p.last + 12) Add(out.still, world == 1 ? (what == 0 ? piece::CLAY_JARS : piece::DUNE_GRASS) : what == 0 ? piece::BUSH : piece::FLOWERS, p.At(d, u, .1, turn)); }
 	}
 	return out;
 }
@@ -262,6 +285,7 @@ WorksLook BuildBayYard(const BayYardArt &a)
 Shape PaveBayYard(const BayYardArt &a)
 {
 	Shape s;
+	Paint lawn = Mown; lawn.rgb = LawnColour(a.clime, a.dry);
 	const YardPlan p(a);
 	auto rect = [&](double d0, double d1, double u0, double u1, double z, const Paint &c) {
 		/* Upwards for both sides of the road. */
@@ -284,7 +308,7 @@ Shape PaveBayYard(const BayYardArt &a)
 		const V3 mid = (c0[0] + c0[2]) * .5;
 		for (int i = 0; i < 4; i++) { V3 x = c0[i], y = c0[(i + 1) % 4]; const V3 down{0, 0, -.13}; if (Dot(Cross(y - x, V3{0, 0, 1}), (x + y) * .5 - mid) < 0) std::swap(x, y); s.Quad(x + down, y + down, y, x, Kerb); }
 	};
-	raised((a.truck ? 28.5 : 23.2) + p.nose - 9.5, p.deep - .1, p.last + 4.6, u1 - .1, Mown);
+	raised((a.truck ? 28.5 : 23.2) + p.nose - 9.5, p.deep - .1, p.last + 4.6, u1 - .1, lawn);
 	if (!a.truck) raised(p.nose - 1, p.nose + 13.5, p.last + 4.2, u1 - .1, Paving);
 	/* Lines: one on each side of a bay, where its front stops, and arrows. */
 	for (int i = 0; i < p.bays; i++) {
@@ -297,7 +321,7 @@ Shape PaveBayYard(const BayYardArt &a)
 		face(q(-1.2, -.09), q(.2, -.09), q(.2, .09), q(-1.2, .09), White);
 		const V3 t0 = q(.2, -.35), t1 = q(1.1, 0), t2 = q(.2, .35); if (Cross(t1 - t0, t2 - t0).z > 0) s.Tri(t0, t1, t2, White); else s.Tri(t2, t1, t0, White);
 	};
-	if (a.tram) { raised(1.4, 7.1, 21, p.last + 13, Mown); return s; }
+	if (a.tram) { raised(1.4, 7.1, 21, p.last + 13, lawn); return s; }
 	arrow(12, 7, 1, 0); arrow(26, 7, 1, 0); arrow(p.back, 15, 0, 1);
 	for (int i = 0; i < p.bays; i++) arrow(p.nose - 3.2, p.first + i * PITCH, -1, 0);
 	arrow(p.front, p.last + 9, 0, 1);
@@ -321,7 +345,7 @@ StopArt StopOf(const LayArt &a)
 	t.what = a.truck ? StopFor::Truck : StopFor::Bus;
 	const double way = a.forward ? 1 : -1, middle = way * (LAY_STAND - 9.5 - LAY_LONG / 2);
 	t.along = [along = a.along, middle](double s) { return along(middle + s).Moved({LAY_DEEP, 0, 0}); };
-	t.length = 19; t.pavement = a.side; t.kerb = .14; t.forward = a.forward; t.year = a.year; t.company = a.company; t.seed = a.seed;
+	t.length = 19; t.pavement = a.side; t.kerb = .14; t.forward = a.forward; t.year = a.year; t.clime = a.clime; t.dry = a.dry; t.company = a.company; t.seed = a.seed;
 	return t;
 }
 Shape PaveLay(const LayArt &a)
@@ -362,7 +386,7 @@ WorksLook BuildLay(const LayArt &a)
 	if (a.side < 2.2) {
 		/* No room for a shelter behind the bay, but there is where it gets narrow again, a few steps from the door. */
 		const Frame f = place(LAY_STAND + 9.2, all - .95);
-		Add(out.still, a.truck ? piece::LOAD_SHED : a.year >= 1965 ? piece::STOP_SHELTER_GLASS : piece::STOP_SHELTER, f, a.company);
+		Add(out.still, a.truck ? piece::LOAD_SHED : ShelterOf(a.year, a.clime, a.dry), f, a.company);
 		out.marks.push_back({Mark::Kind::Lamp, f.At({.2, 0, 2.1}), 5});
 	}
 	/* A lamp behind the bay, and something green beside both ends. */
@@ -543,7 +567,34 @@ std::vector<Placement> SampleRoadside(int which, Shape &body)
 	auto keep = [&](const WorksLook &l) { out.insert(out.end(), l.still.begin(), l.still.end()); };
 	auto drive = [&](Road road, V3 company, V3 front, V3 way, double doors = 0) { RoadArt v; v.road = road; v.company = company; v.doors = doors; std::vector<V3> holds; for (double h : HoldsOf(road)) holds.push_back(front - way * h); PoseRoad(v, holds, 1, out); };
 	Frame up; up.x = {0, 1, 0}; up.y = {-1, 0, 0}; // Into the ground on the side of +y.
-	if (which <= 1) {
+	if (which == 10) {
+		/* The shelter of each world and of our time, with its lamp. */
+		for (int i = 0; i < 5; i++) {
+			StopArt t; t.year = i == 4 ? 2015 : 1930; t.clime = std::array{Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy, Clime::Mild}[i]; t.dry = i == 1; t.company = std::array{green, red, blue, gold, green}[i]; t.seed = 11 + i;
+			const double at = -24 + i * 12.0; t.along = [at](double s) { Frame f; f.o = {at - s, 4, 0}; f.x = {0, 1, 0}; f.y = {-1, 0, 0}; return f; };
+			keep(BuildStop(t)); PoseWaiting(t, 4, out);
+			Add(out, LampOf(t.year, t.clime), up.Moved({4.6, -at + 6.6, .14}));
+		}
+	} else if (which == 11) {
+		/* Cars since the year 2000, and those of the toy world. */
+		for (int i = 0; i < 8; i++) {
+			const bool toy = i > 4; const double x = -14 + (i % 4) * 7.5 + (i > 3 ? 2 : 0), y = i > 3 ? 2 : -2, way = i > 3 ? -1 : 1; std::vector<V3> holds; for (double h : CAR_HOLDS) holds.push_back({x + way * (2.2 - h), y, 0});
+			/* In 2040 there are these five beside each other: round, tall, small, parcels and by itself. */
+			PoseCar(static_cast<uint8_t>(toy ? std::array{0, 25, 5}[i - 5] : std::array{15, 1, 42, 38, 9}[i]), 2040, holds, .3, out, toy);
+		}
+	} else if (which >= 12 && which <= 19) {
+		/* Yards of the other worlds: four for buses and four for trucks. */
+		BayYardArt a; a.truck = which >= 16; a.bays = 4; a.company = a.truck ? gold : green; a.seed = 3; const int world = (which - 12) % 4;
+		a.clime = std::array{Clime::Cold, Clime::Hot, Clime::Hot, Clime::Toy}[world]; a.dry = world == 1;
+		a.corner = up; a.corner.o = {BayYardLong(4) / 2, 6.4, .14}; keep(BuildBayYard(a)); const Shape ground = PaveBayYard(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end());
+	} else if (which >= 20 && which <= 22) {
+		/* Crossings: gates that are open, gates that are shut, and those of the toy world. */
+		body.triangles.clear(); flat(-L, L, -4, 4, 0, Asphalt); for (double k : {-1.0, 1.0}) flat(-L, L, k > 0 ? 4 : -6.4, k > 0 ? 6.4 : -4, .10, Paving);
+		CrossingArt c; c.road = [](double s) { Frame f; f.o = {s, 0, 0}; return f; }; c.tracks = {-2.25, 2.25}; c.year = which == 22 ? 1950 : 1910; c.toy = which == 22;
+		for (double x : c.tracks) { flat(x - 1.6, x + 1.6, -60, -6.4, -.05, Asphalt); flat(x - 1.6, x + 1.6, 6.4, 60, -.05, Asphalt); for (double k : {-.75, .75}) body.Beam({x + k, -60, -.02}, {x + k, 60, -.02}, {1, 0, 0}, .07, .1, Made(Surface::Metal, 0x9A9590, .35)); }
+		for (const Placement &p : BuildCrossing(c)) out.push_back(p);
+		PoseCrossing(c, which == 20 ? 0 : 1, .2, out);
+	} else if (which <= 1) {
 		int i = 0;
 		for (double x : {-13.0, 13.0}) {
 			RoadDepotArt d; d.tram = which == 1; d.company = i ? red : green; d.seed = i ? 5 : 2; if (d.tram) { Frame g = up; g.o = {x, 6.4, .14}; const std::vector<V3> l = TramDepotLine({x + 9, 2, 0}, {-1, 0, 0}, g, 2.4); PaveTramRails(l, TramBed::None, body); HangTramWire(l, out); std::vector<V3> along; for (int j = -10; j <= 10; j++) along.push_back({x + j * 1.3, 2, 0}); PaveTramRails(along, TramBed::None, body); HangTramWire(along, out); }
