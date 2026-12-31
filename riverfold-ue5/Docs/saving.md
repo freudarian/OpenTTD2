@@ -43,7 +43,7 @@ In multiplayer the host first gives the command `Settle`. It ends undo for every
 
 A struct that is saved has one list `Fields`. It is used for the fingerprint, saving and loading.
 
-Version 14 has what each station earned in this year and the last one. Version 10 stores land in steps and packs everything, see below. Version 8 has measuring of only the rides in a timetable. Version 7 has renewal some months earlier or later, rules only for old vehicles, and groups that stay apart. Version 2 has the kinds of roads and road vehicles. As long as nobody plays with saves that must stay, just change `Fields`. After the first version for players:
+Version 14 has what each station earned in this year and the last one, and whether a vehicle loses money (`Unit::losing`). Version 10 stores land in steps and packs everything, see below. Version 8 has measuring of only the rides in a timetable. Version 7 has renewal some months earlier or later, rules only for old vehicles, and groups that stay apart. Version 2 has the kinds of roads and road vehicles. As long as nobody plays with saves that must stay, just change `Fields`. After the first version for players:
 
 1. Add 1 to `SAVE_VERSION` in `archive.h`.
 2. Put a new field at the end: `a.Since(2, s.field)`. An older save gives it the value of a new struct.

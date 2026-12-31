@@ -26,7 +26,7 @@ static int64_t Stood(const World &w, Kind kind, const Unit &u)
 	return since < 0 ? 0 : w.Money()->clock.tick - since;
 }
 static bool Troubled(const World &w, Kind k, const Unit &u) { return u.trouble != Unit::Trouble::None || u.state == TrainState::Crashed || u.state == TrainState::Broken || Stood(w, k, u) > 300 * SECOND || !NoRoom(w, k, u).empty(); }
-static bool Losing(const Unit &u) { return u.whole_year ? u.earned_before < u.cost_before : u.earned < u.cost && u.cost > 0; }
+static bool Losing(const Unit &u) { return u.whole_year ? u.losing : u.earned < u.cost && u.cost > 0; }
 static bool Passes(const World &w, Kind kind, const Unit &u, FleetState state)
 {
 	switch (state) {

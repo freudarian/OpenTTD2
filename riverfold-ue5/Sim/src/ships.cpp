@@ -353,6 +353,55 @@ bool Ships::Fits(const Ship &s, const Berth &b) const
 	return sea && b.kind == StopKind::Dock && DockLength(b) >= s.Body() && DockFits(*sea, b, s.Body());
 }
 
+std::vector<int> PortsOf(const Sea &sea, const Layout &layout, uint32_t station, double body)
+{
+	std::vector<int> out;
+	for (auto &[id, b] : layout.berths) {
+		if (b.station != station || b.kind != StopKind::Dock || DockLength(b) < body || !DockFits(sea, b, body)) continue;
+		const int at = sea.Nearest(MooringAt(b, DockLength(b) / 2, sea.size.beam / 10.0, body).before, 60);
+		if (at >= 0) out.push_back(sea.part[size_t(at)]);
+	}
+	return out;
+}
+bool Joined(const Sea &sea, const Fairways *canals, const std::vector<int> &from, const std::vector<int> &to)
+{
+	for (int a : from) for (int b : to) if (Joined(sea, canals, a, b)) return true;
+	return false;
+}
+
+std::string Ships::NoPort(const Ship &s, const std::vector<Order> &orders, const Scene &scene, bool way) const
+{
+	const Sea *sea = this->SeaOf(s.Model().size);
+	if (!sea) return "";
+	const Layout &layout = *scene.stations.Plan();
+	/* From its shipyard to the first dock too. */
+	std::vector<int> last;
+	std::string from = "its shipyard";
+	if (auto y = this->harbours->yards.find(s.depot); !this->Afloat(s) && y != this->harbours->yards.end()) if (const int at = sea->Nearest(y->second.Gate(), 60); at >= 0) last.push_back(sea->part[size_t(at)]);
+	for (const Order &o : orders) {
+		if (o.kind != OrderKind::Station || o.pass) continue;
+		bool any = false, shorter = true;
+		for (auto &[id, b] : layout.berths) if (b.station == o.target && b.kind == StopKind::Dock) { any = true; shorter &= DockLength(b) < s.Body(); }
+		const auto station = scene.stations.all.find(o.target);
+		if (!any || station == scene.stations.all.end()) continue;
+		const std::string &name = station->second.name;
+		const std::vector<int> now = PortsOf(*sea, layout, o.target, s.Body());
+		if (now.empty()) return shorter ? "The dock at " + name + " is too short for this ship." : "The water at the dock of " + name + " is too shallow for this ship.";
+		if (way && !last.empty() && !Joined(*sea, this->canals.get(), last, now)) return "There is no way by water from " + from + " to " + name + " for this ship.";
+		last = now; from = name;
+	}
+	return "";
+}
+/** What was wrong already may stay: else a list with two bad docks could never be repaired step by step. */
+std::string Ships::Refuses(const Unit &unit, const std::vector<Order> &orders, const Scene &scene) const
+{
+	const Ship &s = static_cast<const Ship &>(unit);
+	const std::string why = this->NoPort(s, orders, scene, true);
+	if (why.empty()) return "";
+	const auto old = this->lists.find(s.list);
+	return old == this->lists.end() || this->NoPort(s, old->second.orders, scene, true).empty() ? why : "";
+}
+
 /** Whether it is on its way out from the quay: past the moment at which it still lets others go first. */
 static bool Goes(const Ship &o, const Berth &b)
 {
