@@ -11650,6 +11650,8 @@ en Follow the others
 # to
 en When the host has stopped, one of you goes on. This finds who it is, and joins there
 # to
+en None of the others can be found.
+# to
 en Nobody else was here.
 # to
 en Go on as the host
@@ -11662,9 +11664,21 @@ en Nobody answers yet. If somebody does go on, a router is in the way there: it 
 # to
 en One of you can go on as the host, and the others follow. Best agree who. Also here: {1}.
 # to
+en Nobody can be followed, because none of the others has agreed to be found, or the server gives out no addresses. Whoever goes on can send you an invitation.
+# to
 en Go on alone
 # to
 en Play on with this world as your own game. You can still open it to the others later
+# to
+en Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. You can end this later, but who has seen the address knows it.
+# to
+en The others can find you
+# to
+en Everybody in this game gets your internet address, to join you when the host stops and you go on. Press to end this
+# to
+en Let the others find you
+# to
+en When the host stops and you go on, the others join you by themselves. For that they get your internet address
 # to
 en Leave
 # to
@@ -11723,6 +11737,8 @@ en Others can join now.
 en At home others find it by itself, or with
 # to
 en no network
+# to
+en The others did not get your address, so they cannot come by themselves. Send them the invitation. Not here yet: {1}.
 # to
 en Nobody has reached this computer. Its router probably does not let port {1} through. Ask one of the others to go on as the host, and to send you an invitation. Not here: {2}.
 # to
