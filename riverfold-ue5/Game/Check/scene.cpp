@@ -2,6 +2,7 @@
 #include "RvNear.h"
 #include "RvLines.h"
 #include "RvOwn.h"
+#include "rvui/measure.h"
 #pragma push_macro("PI")
 #undef PI
 #include "rv/save.h"
@@ -10,6 +11,9 @@
 #include <thread>
 using namespace rv;
 std::atomic<uint8> GRvCompany{0}, GRvSeat{0}; // Without a player.
+/* RvLines asks these of Ui for the preview of a road, which is not looked at here. */
+void rvui::AddView(Preview&, const std::vector<const rv::Plan*>&, const rv::Terrain&, const rv::Woods*) {}
+std::vector<std::pair<size_t, size_t>> rvui::BeyondMoney(const std::vector<rv::Plan>&, int64_t) { return {}; }
 /* Without add-ons. With OWN=1 pieces of the game stand in for theirs: planks as sleepers, a railing as the side of a bridge, and a silo as station. */
 int32 RvOwnPiece(rv::Good What, int32) { static const bool bOwn = std::getenv("OWN"); return !bOwn ? 0 : What == Good::Track ? art::piece::CROSS_PLANKS : What == Good::Bridge ? art::piece::RAIL_TIMBER : What == Good::Station ? art::piece::SILO : 0; }
 FRvOwnSize RvOwnSize(int32 Piece) { return Piece == art::piece::RAIL_TIMBER ? FRvOwnSize{0.2, 2, -0.5, 1.2} : FRvOwnSize{2, 2, -0.2, 0}; }
@@ -83,6 +87,35 @@ int main(int argc, char** argv)
 	/* PLATFORMS=1: every platform, how far the land lies below its ends, and the road beside its building. */
 	if (std::getenv("PLATFORMS")) { for (auto& [Id, S2] : M->Layout->slabs) if (!S2.bays && !S2.dock && !S2.rig && !S2.field.size) { const double L = S2.Length(); auto Drop = [&](double at) { const Vec3 p = S2.At(at); const Vec2 d = S2.Direction(at) * (at < L / 2 ? -3.0 : 3.0); return p.z - W->land.Height(p.x + d.x, p.y + d.y); }; const Vec3 P2 = S2.At(L / 2); const bool h = S2.hall >= 0; const Vec3 H2 = h ? S2.HallAt() : P2; const Hit Rd = M->Net->Nearest(H2.XY(), 400, Kind::Road); printf("platform at %.0f %.0f, %.0f by %.1f m, below its ends %.1f and %.1f m, left %d right %d%s, road %.0f m\n", P2.x, P2.y, L, S2.width, Drop(0), Drop(L), int(S2.left != 0), int(S2.right != 0), h ? ", building" : "", M->Net->GetEdge(Rd.edge) ? Rd.distance : -1.0); if (h) printf("  building at %.0f %.0f, looks to %.2f %.2f\n", H2.x, H2.y, S2.HallFront().x, S2.HallFront().y); } return 0; }
 	if (std::getenv("BRIDGES")) { printf("%d signals\n", int(M->Rails->signals.size())); return 0; }
+	/* CHANGE=1200: so many steps later, or after a road through the woods, how many things are sent again when a whole kind of a square goes and comes, and when only what differs does? */
+	if (const char* Steps = std::getenv("CHANGE"))
+	{
+		auto Trees = [&](double X, double Y) { std::map<int, TArray<FTransform>> All; for (const GrownPlant& Q : PlantsIn(W->land, *W->Trees(), X, Y, 512)) All[int(Q.kind)].Add(FTransform(FRotator(0, Q.turn * 57.29578, 0), FVector(Q.p.x, Q.p.y, Q.p.z) * 100, FVector(Q.size))); return All; };
+		auto Homes = [&](const TSharedPtr<FRvMoment>& Now, double X, double Y) { FRvHomesWanted Q; Q.Now = Now; Q.Square = FBox2D(FVector2D(X, Y), FVector2D(X + 256, Y + 256)); return MakeHomes(W->land, Q); };
+		double Whole[2] = {}, Part[2] = {}, Took = 0; int Kinds[2] = {}, Squares[2] = {}, Wrong = 0;
+		auto Compare = [&](int Which, const TArray<FTransform>& A, const float* Ta, const TArray<FTransform>& B, const float* Tb) {
+			TArray<int32> Gone, Came; const double t = FPlatformTime::Seconds(); RvDiffer(A, Ta, B, Tb, Gone, Came); Took += FPlatformTime::Seconds() - t;
+			if (A.Num() - Gone.Num() + Came.Num() != B.Num()) Wrong++;
+			TArray<FTransform> Is; TArray<float> It; for (int32 i = 0, g = Gone.Num() - 1; i < A.Num(); i++) if (g >= 0 && Gone[g] == i) g--; else { Is.Add(A[i]); if (Ta) for (int k = 0; k < 4; k++) It.Add(Ta[i * 4 + k]); }
+			for (int32 i : Came) { Is.Add(B[i]); if (Tb) for (int k = 0; k < 4; k++) It.Add(Tb[i * 4 + k]); }
+			TArray<int32> G, C; RvDiffer(Is, It.GetData(), B, Tb, G, C); Wrong += G.Num() + C.Num() != 0;
+			if (Gone.Num() + Came.Num() == 0) return false;
+			Kinds[Which]++; Whole[Which] += B.Num(); Part[Which] += Gone.Num() + Came.Num(); return true;
+		};
+		std::vector<Vec2> Around; for (const TownSpot& T : *M->Towns) for (double y = -768; y <= 512; y += 256) for (double x = -768; x <= 512; x += 256) Around.push_back({std::floor(T.centre.x / 256) * 256 + x, std::floor(T.centre.y / 256) * 256 + y});
+		std::vector<FRvHomes> Old; for (const Vec2& P : Around) Old.push_back(Homes(M, P.x, P.y));
+		for (int i = 0; i < atoi(Steps); i++) W->Step(&par);
+		const TSharedPtr<FRvMoment> Then = Moment(*W, M.Get());
+		for (size_t i = 0; i < Around.size(); i++) { const FRvHomes N = Homes(Then, Around[i].x, Around[i].y); bool bAny = false; for (int32 k = 0; k < RV_PIECES; k++) bAny |= Compare(0, Old[i].Where[k], Old[i].Tint[k].GetData(), N.Where[k], N.Tint[k].GetData()); Squares[0] += bAny; }
+		int Roads = 0; for (int i = 0; i < 4000 && Roads < 10; i++) {
+			const double X = std::sin(i * 1.7) * 6000, Y = std::sin(i * 2.9) * 6000; if (W->land.CoverAt(X, Y, W->land.Height(X, Y)).forest < .5) continue;
+			std::vector<std::map<int, TArray<FTransform>>> Was; const double X0 = std::floor(X / 512) * 512, Y0 = std::floor(Y / 512) * 512; for (int k = 0; k < 9; k++) Was.push_back(Trees(X0 + (k % 3 - 1) * 512, Y0 + (k / 3 - 1) * 512));
+			Build Road; Road.draft.ax = int(X * 1000); Road.draft.ay = int(Y * 1000); Road.draft.bx = int((X + 200) * 1000); Road.draft.by = int((Y + 60) * 1000); if (!W->Do({1, Road, 1}, par).ok) continue;
+			Roads++; for (int k = 0; k < 9; k++) { auto Is = Trees(X0 + (k % 3 - 1) * 512, Y0 + (k / 3 - 1) * 512); for (auto& [Kind, List] : Was[k]) Is[Kind]; bool bAny = false; for (auto& [Kind, List] : Is) bAny |= Compare(1, Was[k][Kind], nullptr, List, nullptr); Squares[1] += bAny; }
+		}
+		for (int k = 0; k < 2; k++) printf("%s: %d squares and %d kinds changed; sent again %.0f things as whole kinds, %.0f as differences\n", k ? "trees at 10 roads" : "towns", Squares[k], Kinds[k], Whole[k], Part[k]);
+		printf("%d roads, %.1f ms for all comparisons, %d wrong\n", Roads, Took * 1000, Wrong); return 0;
+	}
 	/* COUNT="name x y;name x y": what a camera sees there from four distances. */
 	if (const char* Places = std::getenv("COUNT")) { extern void CountScene(const World&, const TSharedPtr<FRvMoment>&, const char*); CountScene(*W, M, Places); return 0; }
 	/* WORKS=1: every industry with what moves and smokes there, asleep and awake. */
@@ -171,7 +204,7 @@ int main(int argc, char** argv)
 	/* WHERE=1250: where that piece of the near things stands, to point the camera at it. */
 	if (const char* Which = std::getenv("WHERE")) for (auto& T : F->Fresh) for (auto& [k, w] : T->Where) if (k == atoi(Which)) for (int32 i = 0; i < w.Num(); i++) { const FVector P = w[i].GetLocation() / 100; printf("  %s at %.0f %.0f\n", art::PieceAt(k).name.c_str(), P.X, P.Y); }
 	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); if (T->Ditch) Ditch(*T); PoseNear(*T, *M, P, Moving); }
-	for (const FRvHands& V : H.Hands) if (const auto L2 = M->Life->find(V.Site); L2 != M->Life->end() && L2->second > 0) { art::PoseCrew(V.Crew, true, V.Site, P.View, Moving); for (const art::Pavement& Q2 : V.Walks) art::PoseWalkers(Q2, P.View, Moving); }
+	for (const FRvHands& V : H.Hands) if (const auto L2 = M->Life->find(V.Site); !V.Site || (L2 != M->Life->end() && L2->second > 0)) { art::PoseCrew(V.Crew, true, V.Site + V.Station, P.View, Moving); for (const art::Pavement& Q2 : V.Walks) art::PoseWalkers(Q2, P.View, Moving); }
 	/* Signals, some on bridges. */
 	for (const auto& [Id, S2] : M->Rails->signals) if (const Edge* E = M->Net->GetEdge(S2.edge)) {
 		const Vec2 P2 = E->path.At(S2.s), Way = E->path.Direction(S2.s) * (S2.forward ? 1.0 : -1.0); const double Z = E->Z(S2.s); if (!Inside(P2)) continue; art::SignalArt Sig; Sig.look = M->Date.year >= 1965 ? art::SignalArt::Look::Lights : art::SignalArt::Look::Arms;

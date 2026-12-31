@@ -19,10 +19,16 @@ enum class Boat : uint8_t { ///< In the order of rv::ShipModels(), so that a num
 	BlueWhale, ///< Very large one.
 	Herring,   ///< Small tanker.
 	Sturgeon,  ///< Large tanker.
+	PaperBoat, ///< Ferry of the toy world, small enough for canals.
+	Teacup,    ///< Large ferry with three cups.
+	Bathtub,   ///< For cargo on rivers and canals.
+	ToyCrate,  ///< Cargo ship with cranes.
+	Bottle,    ///< Tanker.
 	End
 };
 struct BoatSize { double length, beam, draught, high; }; ///< Never more than in the rules. `high`: above the water.
 BoatSize SizeOf(Boat boat);
+int BodyPiece(Boat boat);
 /** Where people step on board, on the side of y: from the middle of the ship at the water. False for ships without passengers. */
 bool BoardAt(Boat boat, V3 &at);
 

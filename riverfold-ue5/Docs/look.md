@@ -146,13 +146,13 @@ Models only: nothing in the game asks for them yet, because the rules come later
 
 While a town only wishes for it, `step` is `GREAT_WISH` (-1): a dotted line around the plot and a small flag. In step 0 the goods that the town asks for lie beside the way in: fill `goods` with one or two kinds, each with the look and colour that waiting goods at stations have, `asked = true` and its own `share` from 0 to 1. Each block grows to 12 heaps, so build it again when `HeapsOf(share)` changes. Without `asked` it shows mixed heaps, as before. Beside the finished door stands a board in the colour of `company`; the game writes the name of the company on it at `GreatBoard(art).At({.07, 0, 1.6})`, 2.2 m wide, as `Property()` in `RvNear.cpp` does for the signs of players.
 
-**Industries that grow** (`rvart/industry.h`): put each new part at the **end** of the list, in the order in which it came, with `later = true`. While it is being built, `built` goes from 0 to 1; build the look again when `WorksStage(built)` changes. All that stood there stays as it was; only trees and small things on the ground of the new part go away. Any kind of part can be drawn in any industry, in about 0.7 to 2 times its usual size, except `Pier`, which has no model. Tanks, silos, chimneys, coolers, towers and pumps are round: they follow the width only. A part needs about 3 m of free ground around it for its building site.
+**Industries that grow** (`rvart/industry.h`): put each new part at the **end** of the list, in the order in which it came, with `later = true`. While it is being built, `built` goes from 0 to 1; build the look again when `WorksStage(built)` changes. All that stood there stays as it was; only trees and small things on the ground of the new part go away. Worn ways that it lies on go around it from the first day, and a finished part gets a way to its door; all other ways stay. Any kind of part can be drawn in any industry, in about 0.7 to 2 times its usual size, except `Pier`, which has no model. Tanks, silos, chimneys, coolers, towers and pumps are round: they follow the width only. A part needs about 3 m of free ground around it for its building site.
 
 For the game (`FBuilder::AddWorks`): fill in `later`, `built` and `year` when `WorksSite` has them. Not done: oil rigs (`BuildRig` shows a new part at once, without a building site), people on the building sites of industries, and far shapes for the new pieces. A very large hall costs up to 1,730 pieces while it is being built.
 
 ### Proposal for the parts of growing industries
 
-Three steps, one part in each, given as width x depth x height in metres. No new pieces. Pictures: `growing-mild`, `growing-north-and-desert` and `growing-toy-world` (.png) in the folder above. Measured in 16 worlds of 8 km (three to five for each climate, rules as at 14:00 UTC on 2026-12-30), with 3 m between all parts: every part of every industry fitted inside the present site. The slope of the land and water near the site were not part of that. The bank, the water tower and the oil rig don't grow.
+Three steps, one part in each, given as width x depth x height in metres. No new pieces. Every step was looked at beside the one before it; on 2026-12-31 the oil field, the spring, the paint spring and the breeze tower got larger parts, because a small pump or a worn yard could hardly be seen from 150 m. In the sample of the spring the second part takes the place of a small pool. Pictures (older than that change): `growing-mild`, `growing-north-and-desert` and `growing-toy-world` (.png) in the folder above. Measured in 16 worlds of 8 km (three to five for each climate, rules as at 14:00 UTC on 2026-12-30), with 3 m between all parts: every part of every industry fitted inside the present site. The slope of the land and water near the site were not part of that. The bank, the water tower and the oil rig don't grow.
 
 | Industry | First | Second | Third |
 | --- | --- | --- | --- |
@@ -164,7 +164,7 @@ Three steps, one part in each, given as width x depth x height in metres. No new
 | Quarry | Shed 12 x 8 x 5 | Heap 14 x 14 x 6 | Crane 6 x 6 x 16 |
 | Forest | Shed 12 x 8 x 5 | Heap 12 x 6 x 3 | Yard 20 x 14 x 0 |
 | Sawmill (and lumber works) | Shed 14 x 9 x 6 | Yard 20 x 14 x 0 | Hall 26 x 14 x 9 |
-| Oil field | Pump 9 x 4 x 8 | Tank 12 x 12 x 9 | Pump 9 x 4 x 8 |
+| Oil field | Pump 9 x 4 x 8 | Tank 12 x 12 x 9 | Tank 12 x 12 x 10 |
 | Steelworks (and copper smelter) | Office 18 x 10 x 11 | Chimney 5 x 5 x 44 | Hall 44 x 20 x 17 |
 | Factory (and workshop) | Tower 8 x 8 x 24 | Chimney 4 x 4 x 32 | Hall 32 x 18 x 13 |
 | Food works | Tank 8 x 8 x 10 | Silo 7 x 7 x 14 | Hall 26 x 15 x 10 |
@@ -178,12 +178,45 @@ Three steps, one part in each, given as width x depth x height in metres. No new
 | Fruit farm | Shed 13 x 9 x 6 | Tank 5 x 5 x 7 | Shed 18 x 10 x 6 |
 | Rubber farm | Shed 15 x 9 x 6 | Tank 6 x 6 x 6 | Yard 16 x 12 x 0 |
 | Gem mine | Shed 10 x 7 x 5 | Pond 13 x 9 x 0 | Headframe 7 x 7 x 14 |
-| Spring | Pump 6 x 5 x 6 | Tank 8 x 8 x 6 | Shed 10 x 7 x 4 |
+| Spring | Tank 8 x 8 x 6 | Shed 10 x 7 x 4 | Tower 6 x 6 x 13 |
 | Button hill | Shed 12 x 8 x 7 | Heap 12 x 11 x 6 | Headframe 8 x 8 x 14 |
 | Yarn meadow | Heap 9 x 9 x 7 | Barn 18 x 11 x 9 | Windmill 8 x 8 x 16 |
-| Paint spring | Tank 8 x 8 x 8 | Pump 6 x 5 x 7 | Pond 12 x 11 x 0 |
+| Paint spring | Tank 8 x 8 x 8 | Windmill 7 x 7 x 16 | Pond 12 x 11 x 0 |
 | Moonberry grove | Shed 11 x 8 x 7 | Yard 14 x 12 x 0 | Tower 6 x 6 x 14 |
 | Kite works | Shed 12 x 8 x 7 | Windmill 7 x 7 x 18 | Hall 24 x 15 x 12 |
 | Plush works | Shed 12 x 8 x 7 | Chimney 5 x 5 x 22 | Hall 24 x 15 x 13 |
 | Jam kitchen | Tank 9 x 9 x 12 | Shed 12 x 8 x 7 | Hall 20 x 13 x 11 |
-| Breeze tower | Shed 9 x 7 x 6 | Yard 12 x 9 x 0 | Windmill 9 x 9 x 22 |
+| Breeze tower | Shed 9 x 7 x 6 | Windmill 9 x 9 x 22 | Tower 7 x 7 x 18 |
+
+## Vehicles of the toy world
+
+For after version 37, looked at in pictures and tested without Unreal. Not built in Unreal. All shapes and names are our own. 38 new pieces, 1375 in all: run RvMakeAssets for them.
+
+- The numbers are fixed by the order of `Car`, `Road`, `Boat` and `Plane`: trains 50 to 63, road vehicles 17 to 25, ships 12 to 16, aircraft 12 to 16. The rules must have the same order before both are joined.
+- Trains: Teapot, Tick-Tock (`TOY_KEY` on its roof turns while it drives), Nutcracker, Zipper; Biscuit coach, Button tub, Toy chest, Tray, Paint pots; Cream coach, Big button tub, Treasure chest, Long tray, Paint barrels.
+- Road: Boot, Quack, Roller skate, Envelope, Parcel, Blocks, Crayon, Centipede, Cotton reel. The two trams have no back, so they may be `turned`.
+- Ships: Paper boat, Teacup, Bathtub, Toy crate, Bottle. People step on board of the first two (`BoardAt`).
+- Aircraft: Paper dart, Rubber band, Pencil jet, Piggy bank, Whirligig.
+- `BodyPiece(boat)` and `BodyPiece(plane)` give the piece of a body, because the new ones do not follow the old ones in the list of pieces.
+- Not done: people who look out of the windows, icons of their own, far shapes. To check in the game: lamps and smoke at the right places, and the key.
+- Pictures: riverfold-art/unreal-toy-vehicles/.
+
+## Harbours and airports from close by
+
+For after version 37. Not built in Unreal; tried in a saved game with Game/Check. Switch for all of it: `-RvNoPortLife`. Five new pieces, 1380 in all.
+
+- People: `BuildDock`, `BuildShipyard` and `BuildAirport` with `life` give `ways` and `crew`, as industries do. In harbours and airports they come out by day while something or somebody waits at the station (`FRvHands::Station`); at a shipyard every day. Ways stay free of goods.
+- Stores: `HARBOUR_SIDE` and `HARBOUR_SIDE_HIGH` on both free sides of a row, with windows, a painted sign, a climbing plant, a bench and a barrel. The corner stones flickered with the side walls: they stand 1.5 cm out now.
+- Airports: `WALL_GEAR` between the bays, `HANGAR_WORK` along both walls of a hangar, `TERMINAL_CLOCK` on the roof of a town airport of four bays or more. The concrete has slabs that were made again, cracks, marks of wheels and oil (`PaveAirport`), each kind 2 mm above the other and below the painted lines.
+- To check: whether the wear on the concrete flickers from far; whether people on an airfield walk through the vehicles that wait at the wall; how a hangar looks inside, since the pictures made here are dark there.
+- Not done: people on oil rigs.
+
+## Harbours and airports of each world
+
+For after version 37. Not built in Unreal. Switch: `-RvNoPortWorlds` (all as in the mild world). 24 new pieces (`Art/src/port_worlds.cpp`), 1404 in all: make all assets again.
+
+- `DockArt` and `AirportArt` have `clime` and `dry`; `PortLook()` chooses: north logs, dry south clay with domes, rainforest painted boards with thatch, toy world blocks. The mild world stays as it was.
+- Of each: a store and the office of a harbour, the house of a grass airfield, and bay, end and gable of the terminal of a town airport. They take the places of the mild pieces, so lamps, people and clicks stay where they are.
+- City and large airports are modern everywhere. Cranes, lighthouses, clock towers, hangars, control towers and shipyards are the same everywhere too.
+- To check: the lamps at doors at night; whether a harbour in a rainforest gets thatch (the ground 15 m inland decides).
+- Picture: riverfold-art/unreal-ports/before-after.png.

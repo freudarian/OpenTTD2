@@ -1,6 +1,8 @@
 // Riverfold: rules for airports, and their ground.
 #include "rvart/airport.h"
 #include "rvart/safe.h"
+#include "rvart/harbour.h"
+#include "rvart/build.h"
 #include "plane_plan.h"
 #include <algorithm>
 
@@ -124,6 +126,20 @@ Shape PaveAirport(const AirportArt &a)
 		p.Rect(0, p.length, -b.half, b.half, z, Joint);
 		const int nu = std::max(1, static_cast<int>(std::lround(p.length / 6))), nv = std::max(1, static_cast<int>(std::lround(b.half / 3)));
 		for (int u = 0; u < nu; u++) for (int v = 0; v < nv; v++) p.Rect(p.length * u / nu + .03, p.length * (u + 1) / nu - .03, -b.half + 2 * b.half * v / nv + .03, -b.half + 2 * b.half * (v + 1) / nv - .03, z + .012, Slab.Times(r.In(.93, 1.04)));
+		if (!a.life) continue;
+		/* Wear: slabs that were made again, cracks filled with tar, marks of wheels, and oil below the engines. Each kind lies 2 mm above the one before, below the lines, and things of one kind don't lie over each other. */
+		Random old(a.seed * 64 + i);
+		const auto level = [&](int kind) { return std::min(z + .014 + .002 * kind, .0735); };
+		for (int u = 0; u < nu; u++) for (int v = 0; v < nv; v++) if (old.Chance(.07)) p.Rect(p.length * u / nu + .03, p.length * (u + 1) / nu - .03, -b.half + 2 * b.half * v / nv + .03, -b.half + 2 * b.half * (v + 1) / nv - .03, level(0), Slab.Times(old.Chance(.6) ? old.In(.80, .88) : old.In(1.06, 1.10)));
+		for (int k = 0; k < nu * nv / 10; k++) { double u = old.In(2, p.length - 9), v = old.Around(b.half - 3); for (int q = 0; q < 4; q++) { const double nx = u + old.In(.8, 1.8), ny = v + old.Around(.55); s.Quad(p.f.At({u, v - .035, level(1)}), p.f.At({nx, ny - .035, level(1)}), p.f.At({nx, ny + .035, level(1)}), p.f.At({u, v + .035, level(1)}), Joint.Times(.55)); u = nx; v = ny; } }
+		if (i >= a.stands.size()) continue; // A ramp has no aircraft that stay.
+		const double stop = p.length - STAND_STOP;
+		for (double k : {-1.0, 1.0}) for (int q = 0; q < 3; q++) { const double v = k * (1.4 + a.stands[i].size * .8 + q * .45 + old.Around(.06)); p.Rect(old.In(0, stop * .3), stop - old.In(1, 7), v - .14, v + .14, level(2), Slab.Times(old.In(.78, .86))); }
+		for (int k = 0; k < 7; k++) {
+			const double step = 2.4 + a.stands[i].size * .6, u = stop - 3 - (k + .5) * step, v = old.Around(3 + a.stands[i].size * 3.5), wide = old.In(.25, .72);
+			const Paint oil = Slab.Times(old.In(.55, .74));
+			for (int q = 0; q < 12; q++) { const double a0 = 2 * Pi * q / 12, a1 = 2 * Pi * (q + 1) / 12; const auto edge = [&](double t) { const double w = wide * (1 + .22 * std::sin(t * 3 + k)); return p.f.At({u + 1.3 * w * std::cos(t), v + w * std::sin(t), level(3)}); }; s.Tri(p.f.At({u, v, level(3)}), edge(a0), edge(a1), oil); }
+		}
 	}
 	/* The line to a stand, where to stop, and a red box around the wings. */
 	if (!grass) for (size_t i = 0; i < a.stands.size(); i++) {
@@ -203,6 +219,7 @@ WorksLook BuildAirport(const AirportArt &a)
 	std::vector<Placement> &s = out.still;
 	Random r(a.seed * 2 + 503);
 	const bool grass = a.field == Field::Grass, large = a.field == Field::Large;
+	const int world = PortLook(a.clime, a.dry); // Large airports are modern everywhere.
 	auto mark = [&](const Frame &f, V3 at, double reach, Mark::Kind kind = Mark::Kind::Lamp) { out.marks.push_back({kind, f.At(at), reach}); };
 	auto near_way = [&](V3 p, double more) { for (const auto &w : a.taxiways) if (Away(p, w.line) < w.width / 2 + more) return true; return false; };
 	auto on_runway = [&](V3 p, double more) { for (const auto &w : a.runways) if (Away(p, w.line) < w.width / 2 + more) return true; return false; };
@@ -255,19 +272,19 @@ WorksLook BuildAirport(const AirportArt &a)
 	/* Terminals, in bays of 12 m. */
 	for (const AirportArt::Hall &t : a.terminals) {
 		const Frame f = At(t.at, t.turn);
-		if (grass) { Add(s, piece::AIR_HUT, f.Moved({-4, 0, 0}), a.company); mark(f, {.3, 0, 2.4}, 6); mark(f, {-5.5, 3.4, 5.6}, .15, Mark::Kind::Smoke);
+		if (grass) { Add(s, world >= 0 ? piece::AIR_LODGE_LOG + world : piece::AIR_HUT, f.Moved({-4, 0, 0}), a.company); mark(f, {.3, 0, 2.4}, 6); mark(f, {-5.5, 3.4, 5.6}, .15, Mark::Kind::Smoke);
 			/* A small garden, where people drink coffee and look at the aircraft. */
 			for (double k : {1.0, -1.0}) { Add(s, piece::TERMINAL_PARASOL, f.Moved({.6, k * 4.9, 0}).Turned(k), k > 0 ? a.company : Rgb(0xF0B32C)); Add(s, piece::BENCH, f.Moved({-1.0, k * 2.6, 0})); Add(s, piece::TUB, f.Moved({-.9, k * 1.2, 0})); Add(s, piece::FLOWERS, f.Moved({-4.2, k * 4.5, 0}).Turned(k * Pi / 2)); Add(s, piece::PICKETS, f.Moved({1.9, k * 2.4, 0})); Add(s, piece::PICKETS, f.Moved({1.9, k * 4.4, 0})); Add(s, piece::APPLE, f.Moved({-7.4, k * 6.2, 0}).Turned(k * 2), PLAIN, {1, 1, 1}, .62 + .06 * k); }
 			for (int i = 0; i < 3; i++) Add(s, piece::BICYCLE, f.Moved({-6.9, -1.4 + i * .7, 0}).Turned(.1), Rgb(i == 0 ? 0xD9483B : i == 1 ? 0x2F6FA8 : 0xE0A030));
 			continue; }
 		const int look = static_cast<int>(a.field) - 1, n = std::max(1, static_cast<int>(std::lround(t.length / TERMINAL_BAY)));
-		const int bay = look == 0 ? piece::TERMINAL_TOWN : look == 1 ? piece::TERMINAL_CITY : piece::TERMINAL_LARGE, end = look == 0 ? piece::TERMINAL_TOWN_END : look == 1 ? piece::TERMINAL_CITY_END : piece::TERMINAL_LARGE_END;
+		const int bay = look == 0 ? (world >= 0 ? piece::FIELD_BAY_LOG + world : piece::TERMINAL_TOWN) : look == 1 ? piece::TERMINAL_CITY : piece::TERMINAL_LARGE, end = look == 0 ? (world >= 0 ? piece::FIELD_END_LOG + world : piece::TERMINAL_TOWN_END) : look == 1 ? piece::TERMINAL_CITY_END : piece::TERMINAL_LARGE_END;
 		const double wide = t.length / n, half = t.length / 2;
 		for (int i = 0; i < n; i++) {
 			const double y = -half + (i + .5) * wide;
 			Add(s, bay, f.Moved({0, y, 0}), a.company, {1, wide / TERMINAL_BAY, 1});
 			mark(f, {.8, y, WallOf(a.field) * .5}, 14);
-			if (look == 0 && i % 3 == (n < 3 ? 0 : 1)) for (double x : {0.0, -TERMINAL_DEEP}) Add(s, piece::TERMINAL_GABLE, x == 0 ? f.Moved({0, y, 0}) : f.Moved({x, y, 0}).Turned(Pi), a.company);
+			if (look == 0 && i % 3 == (n < 3 ? 0 : 1)) for (double x : {0.0, -TERMINAL_DEEP}) Add(s, world >= 0 ? piece::FIELD_GABLE_LOG + world : piece::TERMINAL_GABLE, x == 0 ? f.Moved({0, y, 0}) : f.Moved({x, y, 0}).Turned(Pi), a.company);
 			/* People on the roof look at the aircraft. */
 			if (look == 1) {
 				if (r.Chance(.45)) { const double at = y + r.Around(3.5); Add(s, piece::TERMINAL_FOLK, f.Moved({.30, at, 9.28}).Turned(r.Around(.15))); }
@@ -278,8 +295,13 @@ WorksLook BuildAirport(const AirportArt &a)
 			if (n < 3 ? i == 0 : i % 3 == 1) { Add(s, piece::TERMINAL_PORCH, back, a.company, {1, 1, 1}, look == 0 ? .8 : 1); mark(back, {2, 0, 3}, 8); if (r.Chance(.7)) Add(s, piece::LUGGAGE, back.Moved({2.0, 4.6, 0}).Turned(r.Around(1))); }
 			else { Add(s, r.Chance(.5) ? piece::PLANTER : piece::BENCH, back.Moved({1.5, r.Around(2.5), 0})); }
 		}
+		if (a.life) {
+			/* At the wall between two bays, on the side of the aircraft. */
+			for (int i = 1; i < n; i++) if (i % 2 || r.Chance(.4)) { const double y = -half + i * wide; const int what = r.Below(6); Add(s, what < 3 ? piece::WALL_GEAR : what == 3 ? piece::LUGGAGE : what == 4 ? piece::BENCH : piece::PLANTER, f.Moved({what < 3 ? .16 : .75, y, 0}), what == 4 ? PLAIN : a.company); }
+			if (look == 0 && n > 3) Add(s, piece::TERMINAL_CLOCK, f.Moved({-TERMINAL_DEEP / 2, -half + wide * 1.5 + 3 * wide * ((n - 2) / 6), world == 1 ? 6.7 : 8.75}), a.company);
+		}
 		Add(s, end, f.Moved({0, half, 0}), a.company); Add(s, end, f.Moved({-TERMINAL_DEEP, -half, 0}).Turned(Pi), a.company);
-		Add(s, piece::TERMINAL_SIGN, f.Moved({-TERMINAL_DEEP / 2, look == 0 ? 0 : -half + wide * .5, look == 0 ? 8.35 : look == 1 ? 9.35 : 17.3}), a.company, {1, 1, 1}, look == 0 ? .7 : look == 1 ? 1 : 1.5);
+		Add(s, piece::TERMINAL_SIGN, f.Moved({-TERMINAL_DEEP / 2, look == 0 ? (world == 1 && n % 2 ? wide / 2 : 0) : -half + wide * .5, look == 0 ? (world == 1 ? 5.35 : 8.35) : look == 1 ? 9.35 : 17.3}), a.company, {1, 1, 1}, look == 0 ? .7 : look == 1 ? 1 : 1.5);
 		mark(f, {-TERMINAL_DEEP / 2, 0, WallOf(a.field) + 5}, 12);
 	}
 	for (const Spot &t : a.towers) {
@@ -302,6 +324,12 @@ WorksLook BuildAirport(const AirportArt &a)
 		Add(s, piece::HANGAR_SMALL + std::clamp(t.size, 0, 2), f, a.company);
 		for (double k : {-1.0, 0.0, 1.0}) mark(f, {1.2, k * z.wide * .32, z.door + 1}, 18);
 		mark(f, {-z.deep / 2, 0, z.door * .8}, z.wide * .6);
+		if (a.life) {
+			/* Behind the doors along both walls, before the work bench. */
+			for (double k : {1.0, -1.0}) Add(s, piece::HANGAR_WORK, f.Moved({k > 0 ? -9.5 : -z.deep * .7 + 13.5, k * (z.wide / 2 - .5), .11}).Turned(k > 0 ? Pi : 0), a.company);
+			out.crew.push_back({f.Moved({-4.7 - .0, z.wide / 2 - 3.2, .11}).Turned(Pi / 2), Doing::Hammer});
+			out.crew.push_back({f.Moved({2.2, -z.wide * .30, 0}).Turned(.4), r.Chance(.5) ? Doing::Sweep : Doing::Look});
+		}
 		Add(s, piece::BARREL, f.Moved({1.2, z.wide / 2 + 1.2, 0})); Add(s, piece::CRATES, f.Moved({-2.4, z.wide / 2 + 1.6, 0}).Turned(r.Around(.4)));
 	}
 	for (const Spot &t : a.pads) {
@@ -320,6 +348,14 @@ WorksLook BuildAirport(const AirportArt &a)
 	for (const Spot &t : a.socks) { const Frame f = At(t.at, t.turn); Add(s, piece::WINDSOCK_POLE, f); out.moving.push_back({Mover::Way::Swing, {piece::WINDSOCK, f.Moved({0, 0, 5.7}), 1, PLAIN, {1, 1, 1}}, .11, .35, r.Unit(), 0}); }
 	for (const Spot &t : a.radars) { const Frame f = At(t.at, t.turn); Add(s, piece::RADAR_MAST, f, a.company); out.moving.push_back({Mover::Way::Turn, {piece::RADAR_DISH, f.Moved({0, 0, 10.3}).Tipped(-Pi / 2), 1, a.company, {1, 1, 1}}, 1.0, 0, r.Unit() * 6, 0}); mark(f, {0, 0, 13}, 10); }
 	for (const Spot &t : a.fuel) { const Frame f = At(t.at, t.turn); for (double y : {-7.0, 1.6}) Add(s, piece::RIG_TANK, f.Moved({0, y, 0}).Turned(y), a.company, {1, 1, 1}, .85); Add(s, piece::RIG_PIPES, f.Moved({5.2, -2.6, 0}).Turned(Pi / 2)); Add(s, piece::EXTINGUISHER, f.Moved({4.6, 6.4, 0})); }
+	if (a.life) for (const Spot &t : a.stands) {
+		/* Somebody goes up and down between the vehicles at the wall, and one waits for the aircraft. */
+		const StandSize z = SizeOfStand(t.size); const Frame f = At(t.at, t.turn);
+		if (grass) { out.crew.push_back({f.Moved({7.5, 4.2, 0}).Turned(Pi), r.Chance(.5) ? Doing::Wave : Doing::Look}); continue; }
+		const double side = z.wide / 2, x = STAND_STOP - 2.9;
+		out.ways.push_back({{f.At({x, -side + 13, 0}), f.At({x, -side + 13 + (side * 2 - 23) / 2, 0}), f.At({x, side - 10, 0})}, false});
+		out.crew.push_back({f.Moved({STAND_STOP - 8.4, -3.4 - r.In(0, 2), 0}).Turned(Pi - .3), r.Chance(.5) ? Doing::Point : Doing::Look});
+	}
 	/* Lamps on masts along the terminals, between the stands. */
 	for (size_t i = 0; i < a.stands.size() && !grass; i++) { const StandSize z = SizeOfStand(a.stands[i].size); const Frame f = At(a.stands[i].at, a.stands[i].turn).Moved({STAND_STOP - 1.2, z.wide / 2, 0}); Add(s, piece::RAMP_MAST, f.Turned(Pi), PLAIN, {1, 1, 1}, a.stands[i].size == 0 ? .7 : 1); mark(f, {-1, 0, 14.0 * (a.stands[i].size == 0 ? .7 : 1)}, 45); }
 	return out;
@@ -430,7 +466,7 @@ std::vector<Placement> SampleAirport(int look, Shape &body)
 	std::vector<Placement> out;
 	AirportArt a;
 	const V3 colors[] = {Rgb(0xC23B2C), Rgb(0x2F6B5E), Rgb(0x2E5E93), Rgb(0xC8662E), Rgb(0x2C8C8C), Rgb(0x2E5E93)};
-	a.company = colors[look % 6]; a.seed = look + 3;
+	a.company = colors[look % 6]; a.seed = look + 3; a.life = true;
 	const Plane parked[4][6] = {{Plane::Dandelion, Plane::Dandelion, Plane::Lapwing, Plane::Dandelion, Plane::Dandelion, Plane::Dandelion}, {Plane::Curlew, Plane::Goldfinch, Plane::Lapwing, Plane::Curlew, Plane::Goldfinch, Plane::Curlew}, {Plane::Swan, Plane::Wren, Plane::Stork, Plane::Arrowtail, Plane::Curlew, Plane::Goldfinch}, {Plane::Oriole, Plane::Wren, Plane::Mastodon, Plane::Oriole, Plane::Arrowtail, Plane::Swan}};
 	std::vector<std::pair<Spot, Plane>> planes;
 	auto row = [&](int many, int size, double y0) { const StandSize z = SizeOfStand(size); for (int i = 0; i < many; i++) { a.stands.push_back({{0, y0 + (i + .5) * z.wide, 0}, 0, size}); } return y0 + many * z.wide; };
@@ -460,6 +496,7 @@ std::vector<Placement> SampleAirport(int look, Shape &body)
 	{ const Shape ground = PaveAirport(a); body.triangles.insert(body.triangles.end(), ground.triangles.begin(), ground.triangles.end()); }
 	const WorksLook built = BuildAirport(a);
 	out = built.still;
+	{ LifeView v; v.seconds = 40; v.far = 900; PoseCrew(built.crew, true, 5, v, out); int n = 0; for (const WorksWay &w : built.ways) PoseWalkers(WalkOn(w, n++), v, out); }
 	for (const Mover &m : built.moving) { Placement p = m.part; p.frame = MovedAt(m, 3); out.push_back(p); }
 	for (size_t i = 0; i < a.hangars.size(); i++) PoseHangar(a.hangars[i], .8, a.company, out);
 	std::vector<PlaneArt> kept(a.stands.size());
