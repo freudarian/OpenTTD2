@@ -620,6 +620,7 @@ void FBuilder::AddBuilding(const Building& Given, int32 Day)
 			Add(Q);
 		}
 		art::SpillOf(Look.still, Out.Lights); // What falls out of the shops on the pavement.
+		if (!B.empty) for (const art::Placement& Q : Look.still) if (Q.piece >= art::piece::CHIMNEY && Q.piece < art::piece::CHIMNEY + art::CHIMNEYS) Out.Smoke.Add({RV_HEARTH, {art::Mark::Kind::Smoke, Q.frame.At({0, 0, 2.0 * Q.scale})}}); // Its top is at 1.95.
 		for (const art::Mover& M : Look.moving) Out.Movers.Add({0, M});
 		return;
 	}

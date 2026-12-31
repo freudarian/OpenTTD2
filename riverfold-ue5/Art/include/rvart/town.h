@@ -51,6 +51,9 @@ constexpr bool StallOpen(double trade, int i, int n) { return trade < 0 || i < 1
 /** Every kind works, with any size close to that of the rules. Safe on any thread. */
 TownLook BuildTown(const TownArt &art);
 
+/** Whether a piece of BuildTown is a wall or a frame with a door that people use. x points out of it. */
+bool IsFrontDoor(int piece);
+
 /** Height of the roof above the ground floor, without chimneys. */
 double TopOf(Town kind, int floors);
 

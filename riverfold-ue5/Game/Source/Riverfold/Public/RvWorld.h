@@ -352,6 +352,7 @@ public:
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.
+	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
 	double Pace() const { return Evening->Now.Pace; } ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
 	void SetPace(double Times);
 	void WantChart(bool bOn) { bChart = bOn; } ///< The map window is open or not.
@@ -548,6 +549,7 @@ private:
 	TArray<FRvPuff> Puffs;
 	TSharedPtr<struct FRvTrails> TrailsShown;
 	TSharedPtr<struct FRvMoving> Moving;      ///< Doors, landing gear, cranes, lamps: RvTraffic.cpp.
+	TSharedPtr<struct FRvBoarding> Boarding;
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People and animals near the camera: RvTraffic.cpp.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.
