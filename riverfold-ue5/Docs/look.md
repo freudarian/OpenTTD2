@@ -195,6 +195,7 @@ For after version 37, looked at in pictures and tested without Unreal. Not built
 - The numbers are fixed by the order of `Car`, `Road`, `Boat` and `Plane`: trains 50 to 63, road vehicles 17 to 25, ships 12 to 16, aircraft 12 to 16. The rules must have the same order before both are joined.
 - Trains: Teapot, Tick-Tock (`TOY_KEY` on its roof turns while it drives), Nutcracker, Zipper; Biscuit coach, Button tub, Toy chest, Tray, Paint pots; Cream coach, Big button tub, Treasure chest, Long tray, Paint barrels.
 - Road: Boot, Quack, Roller skate, Envelope, Parcel, Blocks, Crayon, Centipede, Cotton reel. The two trams have no back, so they may be `turned`.
+- For version 40, not built in Unreal: the trucks Drum (1942, a drum on its side with a rope around it) and Domino (1985, tiles that fall over on its roof), at the end of `Road`. Two new pieces, `DRUM_TRUCK` and `DOMINO_TRUCK`: all assets again. The rules come from the vehicles thread and must be joined with or after these models. Picture: riverfold-art/unreal-toy-vehicles/drum-and-domino.png.
 - Ships: Paper boat, Teacup, Bathtub, Toy crate, Bottle. People step on board of the first two (`BoardAt`).
 - Aircraft: Paper dart, Rubber band, Pencil jet, Piggy bank, Whirligig.
 - `BodyPiece(boat)` and `BodyPiece(plane)` give the piece of a body, because the new ones do not follow the old ones in the list of pieces.

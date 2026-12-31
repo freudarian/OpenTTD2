@@ -49,7 +49,7 @@ Every player sees the same sun and the same shower at the same time, because the
 | propeller to propeller4 | 1930 to 1944, turbine from 1950, biplane, 1945 to 1949 | Lapwing; Stork, Piggy bank; Dandelion; Curlew |
 | jet, jet2, jet3 | before 1980, later, supersonic | Goldfinch, Swan, Oriole, Pencil jet; Wren, Mastodon; Arrowtail |
 | helicopter, helicopter2 | before 1970, later | Bumblebee; Hoverfly |
-| windup to windup5 | toy world: key, clockwork that walks, small motor, put-put boat, small propeller | Tick-Tock; Boot, Envelope, Blocks; Nutcracker, Zipper, Quack, Roller skate, Parcel, Crayon; Teacup, Toy crate; Paper dart, Rubber band, Whirligig |
+| windup to windup5 | toy world: key, clockwork that walks, small motor, put-put boat, small propeller | Tick-Tock; Boot, Envelope, Blocks, Drum; Nutcracker, Zipper, Quack, Roller skate, Parcel, Crayon, Domino; Teacup, Toy crate; Paper dart, Rubber band, Whirligig |
 
 Tick-Tock and Nutcracker counted as steam before, so they also made steam and dark smoke. That is over: `SmokeOf` asks `VoiceOf`.
 
