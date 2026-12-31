@@ -616,6 +616,15 @@ static void TestLoading()
 		Check(run == 1 || !why.empty(), "and it says why");
 	}
 	Check(took[0] > took[1] * 1.7, "the short platform takes longer", double(took[0]) / took[1]);
+	/* A truck that is longer than its stop has one wagon, so there are no parts. */
+	Test road;
+	const uint32_t bay = road.Add(0, 0, StopKind::Truck, 14);
+	Caller truck;
+	truck.company = 1;
+	std::vector<Hold> deck(1);
+	deck[0].kind = Cargo::Coal; deck[0].room = 28; deck[0].to = 162;
+	road.st.Begin(truck, road.st.Plan()->berths.begin()->first, 162, deck, road.e);
+	Check(bay && truck.windows == 1 && truck.why.empty(), "a long truck is handled at once " + truck.why, truck.windows);
 
 	/* Orders. */
 	auto visit = [&](Loading load, int waiting) {

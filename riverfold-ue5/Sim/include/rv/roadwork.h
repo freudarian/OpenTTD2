@@ -37,5 +37,6 @@ const char *NoRoom(const Network &net, const std::vector<House> &houses, const E
 inline int64_t PullPrice(const Building &b) { return 400000 + 60000 * int64_t(b.Homes() + b.Jobs()); }
 /** Whether the stops on a road are still beside its lanes, and not on a crossing. */
 bool StopsFit(const Layout &layout, const Edge &road);
+bool ClearOfStops(const Layout &layout, uint32_t road, double s); ///< Whether a track may cross the road there. Vehicles that stop need room between the rails and their stop.
 
 } // namespace rv
