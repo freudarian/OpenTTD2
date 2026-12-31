@@ -80,6 +80,9 @@ private:
 	std::vector<Vec2> all; ///< What the first search found.
 	double cell = 50, x0 = 0, y0 = 0;
 	int wide = 0, deep = 0;
+	/** The number of the place makes the order complete. */
+	struct Open { double cost; int number; };
+	struct Later { bool operator()(const Open &a, const Open &b) const { return a.cost != b.cost ? a.cost > b.cost : a.number > b.number; } };
 	/** What the grid knows of a place. */
 	struct Spot { double z = 0; float extra = -1; bool wet = false; }; ///< Extra: metres that it seems longer, for each metre. Below 0: not looked at. From 1000: in the way.
 	std::vector<Spot> spots;
@@ -98,15 +101,18 @@ private:
 		const double room = this->rules.flat + 4;
 		if (!ends && (this->around.InTheWay({p.x, p.y, s.z + 1}, room) || this->around.OnStation({p.x, p.y, s.z}, room) || this->around.ForeignLand(p, room))) { s.extra = 1000; return s; }
 		if (s.wet) s.extra += this->wish.kind == Kind::Track ? 10 : 5;
-		if (this->wish.kind == Kind::Track) for (uint32_t id : this->net.Near(p.x - reach, p.y - reach, p.x + reach, p.y + reach)) {
-			const Edge &e = *this->net.GetEdge(id);
-			if (e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && CloserThan(e, p, reach)) { s.extra = 6; break; } // A long climb to a bridge.
-		}
 		/* Beside something that is there already is not enough room, and it looks untidy. To cross it is no problem. */
-		for (uint32_t id : this->net.Near(p.x - 22, p.y - 22, p.x + 22, p.y + 22)) if (CloserThan(*this->net.GetEdge(id), p, 22)) {
-			s.extra += 2.5f;
-			break;
+		const bool track = this->wish.kind == Kind::Track;
+		const double most = track ? reach : 22;
+		bool others = false, beside = false;
+		for (uint32_t id : this->net.Near(p.x - most, p.y - most, p.x + most, p.y + most)) {
+			const Edge &e = *this->net.GetEdge(id);
+			beside = beside || CloserThan(e, p, 22);
+			others = others || (track && e.kind == Kind::Track && e.owner != this->around.company && !this->around.hosts.contains(e.owner) && CloserThan(e, p, reach));
+			if (beside && (others || !track)) break;
 		}
+		if (others) s.extra = 6; // A long climb to a bridge.
+		if (beside) s.extra += 2.5f;
 		return s;
 	}
 	const Spot &Get(int x, int y)
@@ -158,12 +164,11 @@ private:
 		std::vector<double> cost(this->spots.size(), 1e18);
 		std::vector<int> before(this->spots.size(), -1);
 		std::vector<uint8_t> done(this->spots.size(), 0);
-		using Open = std::pair<double, int>; // The number of the place makes the order complete.
-		std::priority_queue<Open, std::vector<Open>, std::greater<Open>> open;
+		std::priority_queue<Open, std::vector<Open>, Later> open;
 		cost[size_t(start)] = 0;
 		open.push({0, start});
 		while (!open.empty()) {
-			const int here = open.top().second;
+			const int here = open.top().number;
 			open.pop();
 			if (done[size_t(here)]) continue;
 			done[size_t(here)] = 1;
@@ -234,8 +239,7 @@ private:
 		for (int round = 0; round < ROUNDS; round++) {
 			std::vector<Node> nodes{{this->wish.a, 0, -1, 0, 0, 0}};
 			std::vector<double> best(this->spots.size() * WAYS, 1e18);
-			using Open = std::pair<double, int>; // The number of the node makes the order complete.
-			std::priority_queue<Open, std::vector<Open>, std::greater<Open>> open;
+			std::priority_queue<Open, std::vector<Open>, Later> open;
 			const int start = cell_of(this->wish.a);
 			if (start < 0) return out;
 			nodes[0].state = start * WAYS;
@@ -379,29 +383,30 @@ private:
 		const double length = (b - a).Length();
 		const int parts = std::max(1, int(std::ceil(length / std::min(this->cell, 40.0))));
 		double sum = 0;
-		/* Looking takes nearly all of the time, so it is done for many places at once. The ones between two steps have odd numbers. */
-		constexpr int AT_ONCE = 32;
-		const bool track = this->wish.kind == Kind::Track;
+		const double step = length / parts, least = step * (1 - 1e-9); // A metre never costs less than one.
+		/* Looking takes nearly all of the time, so it is done for many places at once. */
+		constexpr int AT_ONCE = 16;
 		std::vector<Spot> seen;
-		auto at = [&](int half) -> const Spot & {
-			while (size_t(half) >= seen.size()) {
-				const int from = int(seen.size());
-				seen.resize(std::min(size_t(parts) * 2 + 1, seen.size() + AT_ONCE));
-				const auto look = [&](int part) { for (int k = from + part * 4; k < std::min(int(seen.size()), from + part * 4 + 4); k++) if (track || k % 2 == 0) seen[size_t(k)] = this->Look(a + (b - a) * (k * 0.5 / parts)); };
-				const int groups = (int(seen.size()) - from + 3) / 4;
-				if (this->around.workers) (*this->around.workers)(groups, look); else for (int part = 0; part < groups; part++) look(part);
-			}
-			return seen[size_t(half)];
+		auto look = [&](double first, int from, int to) {
+			const auto some = [&](int part) { for (int k = from + part * 4; k < std::min(to, from + part * 4 + 4); k++) seen[size_t(k)] = this->Look(a + (b - a) * ((k + first) / parts)); };
+			const int groups = (to - from + 3) / 4;
+			if (this->around.workers) (*this->around.workers)(groups, some); else for (int part = 0; part < groups; part++) some(part);
 		};
-		Spot last = at(0);
-		for (int i = 1; i <= parts; i++) {
-			const Spot now = at(i * 2);
+		for (int i = 0; i <= parts; i++) {
+			if (size_t(i) == seen.size()) { seen.resize(std::min(size_t(parts) + 1, seen.size() + AT_ONCE)); look(0, i, int(seen.size())); }
+			const Spot &now = seen[size_t(i)];
+			if (!i) continue;
+			const Spot &last = seen[size_t(i) - 1];
 			if (now.extra >= 1000 && i < parts) return {1e18, true};
-			if (track && at(i * 2 - 1).extra >= 1000) return {1e18, true}; // A house can stand between two of these places.
-			const double step = length / parts;
 			sum += step * (1 + this->Climb((now.z - last.z) / step) + 0.5 * (double(last.extra >= 1000 ? 0 : last.extra) + double(now.extra >= 1000 ? 0 : now.extra)));
-			if (sum > most) return {sum, i == parts};
-			last = now;
+			/* It stops where even a level rest would be too dear. Not whole: the places between these are not looked at yet. */
+			if (const double all = sum + least * (parts - i); all > most) return {all, false};
+		}
+		/* A house can stand between two of these places. */
+		if (this->wish.kind == Kind::Track) for (int from = 0; from < parts; from += AT_ONCE) {
+			const int to = std::min(parts, from + AT_ONCE);
+			look(0.5, from, to);
+			for (int i = from; i < to; i++) if (seen[size_t(i)].extra >= 1000) return {1e18, true};
 		}
 		return {sum, true};
 	}
