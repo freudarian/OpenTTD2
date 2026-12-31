@@ -90,6 +90,8 @@ What they taught, and what version 39 does about it (not measured yet):
 
 The report of each flight ends with what each part of the game took, and the log with the largest things in the memory of the card.
 
+**Comparing two versions.** The processor of one and the same PC can be a fifth slower at one time than at another (40 at Low: 4.9 ms for the game, and 6.0 two minutes later), and the game for players is about a third quicker than the build for tests (39 at Low: 192 and 141 pictures a second). So take the same kind of build for both, let them fly in turns, at least twice each, with nothing else running, and compare the three times one by one. When only the card is slower, look at the picture; when the game and the drawing thread are both slower by the same part, also in things that did not change, it is the PC. The first line of a report names the quality: without `-RvQuality` a very first start chooses one, and Aurora is so near the limit that it may be High or Ultra.
+
 
 `-RvQuality=0` to `3`, `-RvChoose`, and as before `-RvDetail=`, which is multiplied. The first line of a test's report says the quality (4: no level).
 

@@ -76,6 +76,8 @@ Everything else follows from the time alone. A deer that ran away must stay away
 - `Herd::high`: above all roofs around a flock. `Herd::size`: 1.35 for deer, 1.6 for pigeons and 1.8 for gulls, or nobody sees them from the usual height.
 - At the edge of `far` every animal grows out of nothing, so none appears at once.
 - `PoseFollowers`: gulls behind a ship that sails, and in a circle above one that lies still.
+- A deer goes along a `Way`: it turns on the spot as far as it must, then walks in a bend. Each hoof stands still on one place of that way until it swings to the next (`FootOn`), so it never slides, also in a turn, at the start and at the end. The test `Animals` measures this.
+- To show deer in another way than with our pieces, give `PoseAnimals` a list of `Deer`: where each one is, how far it walked, and how much it walks, runs, grazes and looks.
 
 How the game does this: `RvAnimals.cpp`, and Docs/near.md, "Birds and deer".
 

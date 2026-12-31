@@ -1,6 +1,14 @@
 // Animals near the camera: herds in woods and fields, gulls at harbours and behind ships, pigeons on squares. How they move: rvart/life.h. What they may not do, costs and switches: Docs/near.md.
 #include "RvWorld.h"
 #include "RvNear.h"
+#include "RvPlayer.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+#include "UnrealClient.h"
 
 using namespace rv;
 
@@ -45,8 +53,7 @@ struct FRvGround
 /** The animals in one square of LIFE_CELL metres. Runs on a worker. What it gives may only be used while the world is there. */
 static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::ThreadSafe>& Shared, const FRvMoment& Now, const FIntPoint& Key, art::LifeLand Climate, bool bNight)
 {
-	/* Our deer wait until they move more naturally: Joris, 2026-12-31. To see them as they are: -RvDeer. */
-	static const bool bDeer = FParse::Param(FCommandLine::Get(), TEXT("RvDeer")), bGulls = RvHas(TEXT("Gulls")), bPigeons = RvHas(TEXT("Pigeons"));
+	static const bool bDeer = RvHas(TEXT("Deer")), bGulls = RvHas(TEXT("Gulls")), bPigeons = RvHas(TEXT("Pigeons"));
 	std::vector<art::Herd> Herds;
 	constexpr double CELL = art::LIFE_CELL;
 	const Terrain& Ground = Shared->World->land;
@@ -152,9 +159,186 @@ static double SeenTo(art::Animal Kind)
 	}
 }
 
+/* ---- The deer of the pack that Joris chose. Its files are only on the computer that makes the game: Docs/near.md, "Deer from a pack". ---- */
+
+struct FRvPack
+{
+	enum EClip { Idle, Graze, Walk, Run, CLIPS };
+	enum EKind { Stag, Doe, Fawn, KINDS };
+	/** All bones of all frames, so that a deer costs little: the animations are only read once. */
+	struct FClip { TArray<FTransform> Bones; int32 Frames = 0; };
+	struct FSlot { UPoseableMeshComponent* Part; FVector At; bool bUsed = false; };
+	FClip Clips[KINDS][CLIPS];
+	int32 Bones[KINDS] = {};
+	TArray<FSlot> Slots[KINDS];
+	uint32 Frame = 0;
+	bool bThere = false;
+};
+constexpr double RV_CLIP_RATE = 30;        ///< Frames a second of the pack.
+
+bool ARvWorld::ReadPack()
+{
+	if (Pack) return Pack->bThere;
+	Pack = MakeShared<FRvPack>();
+	if (!RvHas(TEXT("Pack"))) return false;
+	const double Start = FPlatformTime::Seconds();
+	static const TCHAR* Skins[] = {TEXT("SKM_Deer_01"), TEXT("SKM_Deer_Female_01"), TEXT("SKM_Deer_Cub_01")};
+	/* Stag and doe have the same bones, so they share their movements. */
+	static const TCHAR* Moves[][FRvPack::CLIPS] = {{TEXT("Deer_01_Anim_Deer_Idle"), TEXT("Deer_01_Anim_Deer_Gesture"), TEXT("Deer_01_Anim_Deer_Walk"), TEXT("Deer_01_Anim_Deer_Run")},
+		{TEXT("Deer_Cub_01_Anim_Deer_Cub_Idle"), TEXT("Deer_Cub_01_Anim_Deer_Cub_Gesture"), TEXT("Deer_Cub_01_Anim_Deer_Cub_Walk"), TEXT("Deer_Cub_01_Anim_Deer_Cub_Run")}};
+	auto Missing = [](const FString& Name) { UE_LOG(LogTemp, Display, TEXT("Riverfold deer: our own, because %s of the pack is missing"), *Name); return false; };
+	for (int32 k = 0; k < FRvPack::KINDS; k++)
+	{
+		const FString Name = Skins[k];
+		USkeletalMesh* Skin = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Animals/Skeletal_Meshes/Forest_Animals/%s.%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Skin) return Missing(Name);
+		PackSkins.Add(Skin);
+		const FReferenceSkeleton& Own = Skin->GetRefSkeleton();
+		const int32 Num = Pack->Bones[k] = Own.GetNum();
+		bool bSame = k == FRvPack::Doe && Num == Pack->Bones[FRvPack::Stag];
+		for (int32 b = 0; b < Num && bSame; b++) bSame = Own.GetBoneName(b) == PackSkins[FRvPack::Stag]->GetRefSkeleton().GetBoneName(b);
+		if (bSame) { for (int32 c = 0; c < FRvPack::CLIPS; c++) Pack->Clips[k][c] = Pack->Clips[FRvPack::Stag][c]; continue; }
+		for (int32 c = 0; c < FRvPack::CLIPS; c++)
+		{
+			const FString Move = FString(TEXT("ANIM_")) + Moves[k == FRvPack::Fawn][c];
+			const UAnimSequence* From = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Animals/Animations/Forest_Animals/%s.%s"), *Move, *Move), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!From || !From->GetSkeleton()) return Missing(Move);
+			FRvPack::FClip& Clip = Pack->Clips[k][c];
+			Clip.Frames = FMath::Max(2, FMath::RoundToInt(From->GetPlayLength() * RV_CLIP_RATE) + 1);
+			Clip.Bones.Reserve(Clip.Frames * Num);
+			for (int32 f = 0; f < Clip.Frames; f++) for (int32 b = 0; b < Num; b++)
+			{
+				FTransform Bone = Own.GetRefBonePose()[b];
+				if (const int32 There = From->GetSkeleton()->GetReferenceSkeleton().FindBoneIndex(Own.GetBoneName(b)); There != INDEX_NONE)
+					From->GetBoneTransform(Bone, FSkeletonPoseBoneIndex(There), FAnimExtractContext(FMath::Min(f / RV_CLIP_RATE, double(From->GetPlayLength())), false, FDeltaTimeRecord(), false), false);
+				Clip.Bones.Add(Bone);
+			}
+		}
+	}
+	Pack->bThere = true;
+	UE_LOG(LogTemp, Display, TEXT("Riverfold deer: those of the pack, read in %.0f ms"), (FPlatformTime::Seconds() - Start) * 1000);
+	return true;
+}
+
+/** Shows these deer of the pack and hides all others. */
+void ARvWorld::ShowPack(const std::vector<art::Deer>& Deer)
+{
+	if (!Pack || !Pack->bThere) return;
+	const double Start = FPlatformTime::Seconds();
+	Pack->Frame++;
+	for (auto& Slots : Pack->Slots) for (FRvPack::FSlot& S : Slots) S.bUsed = false;
+	for (const art::Deer& D : Deer)
+	{
+		const int32 k = D.young ? FRvPack::Fawn : D.stag ? FRvPack::Stag : FRvPack::Doe;
+		TArray<FRvPack::FSlot>& Slots = Pack->Slots[k];
+		const FVector At(D.at.o.x, D.at.o.y, D.at.o.z);
+		/* The one that stood there a moment ago, so that nobody gets the speed of another and is smeared. */
+		int32 Mine = INDEX_NONE;
+		double Near = 4;
+		for (int32 i = 0; i < Slots.Num(); i++) if (const double Far = FVector::DistSquared(Slots[i].At, At); !Slots[i].bUsed && Far < Near) { Near = Far; Mine = i; }
+		bool bNew = Mine == INDEX_NONE;
+		if (bNew) for (int32 i = 0; i < Slots.Num() && Mine == INDEX_NONE; i++) if (!Slots[i].bUsed && !Slots[i].Part->IsVisible()) Mine = i;
+		if (Mine == INDEX_NONE)
+		{
+			UPoseableMeshComponent* Made = NewObject<UPoseableMeshComponent>(this);
+			Made->SetMobility(EComponentMobility::Movable);
+			Made->SetupAttachment(RootComponent);
+			Made->SetSkinnedAssetAndUpdate(PackSkins[k].Get(), true);
+			Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Made->SetGenerateOverlapEvents(false);
+			Made->SetVisibleInRayTracing(false);
+			Made->PrimaryComponentTick.bStartWithTickEnabled = Made->bAutoActivate = false; // We move its bones ourselves. Whoever is activated ticks again.
+			Made->RegisterComponent();
+			PackParts.Add(Made);
+			Mine = Slots.Add({Made, At});
+		}
+		FRvPack::FSlot& S = Slots[Mine];
+		S.bUsed = true; S.At = At;
+		/* The pack's fawn is as small as it is. Ours is a small doe. */
+		const double Own = k == FRvPack::Fawn ? 0.95 / 0.64 : 0.95, Size = D.size * Own, Walked = D.walked / Own;
+		const FVector2D Way(D.at.x.x, D.at.x.y);
+		const double Half = 0.35 * Size, Front = Land().Height(At.X + Way.X * Half, At.Y + Way.Y * Half), Back = Land().Height(At.X - Way.X * Half, At.Y - Way.Y * Half);
+		/* The pack looks along y. */
+		S.Part->SetWorldTransform(FTransform(FRotationMatrix::MakeFromYZ(FVector(Way.X, Way.Y, (Front - Back) / (2 * Half)), FVector::UpVector).ToQuat(), FVector(At.X, At.Y, (Front + Back) / 2) * 100, FVector(Size)));
+		if (!S.Part->IsVisible()) { S.Part->SetVisibility(true); bNew = true; }
+		S.Part->SetCastShadow(!Showing.bCalm);
+		/* Far away it moves its legs in fewer frames. */
+		const double Far = FVector::Dist(At, ViewPoint);
+		const uint32 Every = (Far < 60 ? 1 : Far < 130 ? 2 : 4) * (Showing.bCalm ? 2 : 1);
+		if ((!bNew && (Pack->Frame + Mine) % Every) || S.Part->BoneSpaceTransforms.Num() != Pack->Bones[k]) continue;
+		/* Metres of one round of the legs, at size 1. */
+		const double Step = k == FRvPack::Fawn ? 0.58 : 1.05, Leap = k == FRvPack::Fawn ? 1.9 : 3.6;
+		auto Put = [&](FRvPack::EClip Which, double Round, double Share) {
+			if (Share <= 0) return;
+			const FRvPack::FClip& Clip = Pack->Clips[k][Which];
+			const double Place = FMath::Frac(Round) * (Clip.Frames - 1);
+			const int32 Num = Pack->Bones[k], f = FMath::Clamp(FMath::FloorToInt(Place), 0, Clip.Frames - 2);
+			for (int32 b = 0; b < Num; b++)
+			{
+				FTransform Bone;
+				Bone.Blend(Clip.Bones[f * Num + b], Clip.Bones[(f + 1) * Num + b], Place - f);
+				if (Share < 1) { const FTransform Before = S.Part->BoneSpaceTransforms[b]; const FTransform Now = Bone; Bone.Blend(Before, Now, Share); }
+				S.Part->BoneSpaceTransforms[b] = Bone;
+			}
+		};
+		auto Seconds = [&](FRvPack::EClip Which) { return D.seconds * RV_CLIP_RATE / (Pack->Clips[k][Which].Frames - 1); };
+		Put(FRvPack::Idle, Seconds(FRvPack::Idle), 1);
+		Put(FRvPack::Graze, Seconds(FRvPack::Graze), D.graze);
+		Put(FRvPack::Walk, Walked / Step, D.walks);
+		Put(FRvPack::Run, Walked / Leap, D.runs);
+		S.Part->RefreshBoneTransforms(nullptr);
+	}
+	for (auto& Slots : Pack->Slots) for (FRvPack::FSlot& S : Slots) if (!S.bUsed && S.Part->IsVisible()) S.Part->SetVisibility(false);
+	static const bool bSay = FParse::Param(FCommandLine::Get(), TEXT("RvDeer"));
+	if (bSay && Pack->Frame % 60 == 0) UE_LOG(LogTemp, Display, TEXT("Riverfold deer: %d of the pack shown, %.3f ms"), int32(Deer.size()), (FPlatformTime::Seconds() - Start) * 1000);
+}
+
+/** For pictures: the deer nearest to a place, within 2 km. */
+bool ARvWorld::FindDeer(const FVector2D& Near, FVector2D& Found) const
+{
+	const FRvReading May(*Shared);
+	if (!May || !Moment || !Moment->Map || !Moment->Net) return false;
+	const art::LifeLand Climate = art::LifeLand(FMath::Min(int32(Moment->Map->Choices().climate), 3));
+	const int32 Cx = FMath::FloorToInt(Near.X / art::LIFE_CELL), Cy = FMath::FloorToInt(Near.Y / art::LIFE_CELL);
+	for (int32 Ring = 0; Ring <= 15; Ring++) for (int32 Dy = -Ring; Dy <= Ring; Dy++) for (int32 Dx = -Ring; Dx <= Ring; Dx++)
+		if (FMath::Max(FMath::Abs(Dx), FMath::Abs(Dy)) == Ring) for (const art::Herd& H : AnimalsOn(Shared, *Moment, FIntPoint(Cx + Dx, Cy + Dy), Climate, false))
+			if (H.kind == art::Animal::Deer) { Found = FVector2D(H.middle.x, H.middle.y); return true; }
+	return false;
+}
+
+/** Pictures of the nearest deer, with -RvShots -RvDeer: from close by while they graze and walk, then while something frightens them, and last from 90 m. */
+void ARvPlayer::ShootDeer(float Delta)
+{
+	bShowPanels = false;
+	const Vec2 H = World->Home();
+	if (TestWait == 0 && Shot == 0 && !World->FindDeer(FVector2D(H.x, H.y), Shaping)) { UE_LOG(LogTemp, Error, TEXT("Riverfold deer: there is none within 2 km")); RvQuit(TEXT("the test is done")); return; }
+	constexpr int32 CLOSE = 6, RUNS = 14, ALL = 15;
+	/* The one that stands nearest to where they were. */
+	FVector2D At = Shaping;
+	if (World->DeerSeen.Num()) { World->DeerSeen.Sort([&](const FVector& A, const FVector& B) { return FVector2D::DistSquared(FVector2D(A.X, A.Y), Shaping) < FVector2D::DistSquared(FVector2D(B.X, B.Y), Shaping); }); At = Shaping = FVector2D(World->DeerSeen[0].X, World->DeerSeen[0].Y); }
+	Focus = WantedFocus = FVector(At, 0);
+	Distance = WantedDistance = Shot < CLOSE ? 9 : Shot < RUNS ? 14 : 90;
+	Yaw = WantedYaw = 40; Pitch = WantedPitch = Shot < RUNS ? -12 : -35;
+	FocusHeight = World->Surface(At.X, At.Y);
+	PlaceCamera(0);
+	World->bFrighten = Shot >= CLOSE && Shot < RUNS;
+	TestWait += Delta;
+	Settled = World->IsComplete() ? Settled + 1 : 0;
+	const bool bMoves = Shot > 0 && Shot < RUNS; // A row of pictures shortly after each other.
+	if (TestWait < 1000 && (bMoves ? TestWait > (Shot < CLOSE ? 1.5 : 0.15) : TestWait > RvEyeWait(4) && (Settled > 20 || TestWait > 12)))
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / FString::Printf(TEXT("%s%02d-deer.png"), *TestName, Shot + 1), false, false);
+		TestWait = 1000;
+	}
+	if (TestWait > 1000.1) { TestWait = 0.001; Settled = 0; if (++Shot >= ALL) { Shot = ALL - 1; RvQuit(TEXT("the test is done")); } }
+}
+
 void ARvWorld::AddAnimals()
 {
 	Callers.clear();
+	std::vector<art::Deer> Deer;
+	const bool bPack = ReadPack();
+	ON_SCOPE_EXIT { DeerSeen.Reset(); for (const art::Deer& D : Deer) DeerSeen.Add(FVector(D.at.o.x, D.at.o.y, D.at.o.z)); ShowPack(Deer); };
 	static const int32 Asked = [] { int32 Most = -1; FParse::Value(FCommandLine::Get(), TEXT("RvAnimals="), Most); return Most; }();
 	static const bool bFish = RvHas(TEXT("Fish")), bShipGulls = RvHas(TEXT("ShipGulls"));
 	const int32 Most = Asked >= 0 ? Asked : Showing.bCalm ? 16 : Showing.Detail < 0.8 ? 28 : Showing.Detail < 0.95 ? 40 : 60;
@@ -242,6 +426,7 @@ void ARvWorld::AddAnimals()
 	std::vector<art::Threat> ForDeer, ForPigeons;
 	if (bNerves)
 	{
+		if (bFrighten) ForDeer.push_back({{ViewPoint.X, ViewPoint.Y, ViewPoint.Z}, 30});
 		auto Comes = [&](const FVector& P, double Deer, double Pigeon) { if (FVector2D::DistSquared(FVector2D(P.X, P.Y), Eye) < 400.0 * 400) { ForDeer.push_back({{P.X, P.Y, P.Z}, Deer}); ForPigeons.push_back({{P.X, P.Y, P.Z}, Pigeon}); } };
 		for (const FRvTrainView& T : Moment->Fleet) if (T.Speed > 1) for (const FRvCarView& C : T.Cars) if (C.bShown) Comes(C.Front, 45, 8);
 		for (const FRvRoadView& V : Moment->Wheels) if (V.Speed > 1 && V.Holds.Num()) Comes(V.Holds[0], 26, 4);
@@ -268,7 +453,7 @@ void ARvWorld::AddAnimals()
 				if (T.Site == RV_HEARTH && Own.Seats.size() < 14 && FVector::Dist2D(FVector(T.Mark.at.x, T.Mark.at.y, 0), M) < 45) Own.Seats.push_back(T.Mark.at - art::V3{0, 0, 0.05});
 		}
 		art::Stir(H, Own.Nerves, bPigeons ? ForPigeons : ForDeer, Own.Seats, Seconds, bNight);
-		art::PoseAnimals(H, View, Parts, &Own.Nerves);
+		art::PoseAnimals(H, View, Parts, &Own.Nerves, bPack && !bPigeons ? &Deer : nullptr);
 	}
 	for (const art::Placement& Q : Parts) if (Q.piece >= 0) Loose.Add(Q);
 }

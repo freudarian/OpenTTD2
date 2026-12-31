@@ -177,7 +177,6 @@ namespace
 		{TEXT("trees that never move, for the store of shadows"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("fixed"), 0, false, false, false, false, false, false, true},
 		{TEXT("the two before this together"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, TEXT("both"), 0, false, false, false, false, false, false, true},
 		{TEXT("all that drives and moves, left out of the soft light"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("moving"), 0, false, false, false, false, false, false, false, true},
-		{TEXT("less room for what Nanite draws: only for memory"), ELeave::Nothing, TEXT("r.Nanite.RasterIndirectionMultiplier=1"), 0, 0, false, 0, TEXT("room")},
 		/* The rest is dearer than usual: what these lose is what version 36 saves. */
 		{TEXT("as in version 35: every kind of land worked out in every pixel"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("ground"), 0, false, false, true},
 		{TEXT("as in version 35: things sent again that did not change"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("again"), 0, false, false, false, true},
