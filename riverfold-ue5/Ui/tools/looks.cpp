@@ -116,6 +116,11 @@ static void InTown()
 	const std::string save = "look-town";
 	for (size_t i = 0; i < 3; i++) Shot(save, "38-paths-" + std::to_string(i + 1), at[i], -40, 48, -38, "clean", "a bus stop in a town. Worn paths lead from it over the lawns to houses in other streets, when there are any. The corner beside the stop has a bench, a bin or flowers. No path goes through a house or a hedge");
 	Shot(save, "38-depot-corner", at[3], 30, 48, -32, "near Corners", "a depot for buses. Its corners are dressed: barrels, a sign, a lamp. Nothing stands in the way of the gate");
+	/* The first picture waits until a bus stands there. */
+	const auto along = [&](Vec2 p) { const Hit h = w.Net()->Nearest(p, 200, Kind::Road); return h.edge ? TurnOf(w.Net()->GetEdge(h.edge)->path.Direction(h.s)) : 0; };
+	if (std::string("41-boarding").find(wanted) != std::string::npos) Picture(save, "stands", at[1], along(at[1]) + 14, 24, -20, 240, "41-boarding", "clean", "a bus at its stop: people come out of its door and walk to a house, others walk from the shelter to the door. Nobody walks through the bus or the shelter");
+	Shot(save, "41-smoke", t.Centre(), -55, 160, -20, "hour 8", "a cold morning in January: thin smoke rises from many chimneys of homes, not from all, and leans with the wind");
+	Shot(save, "41-shops", at[1], along(at[1]) + 14, 36, -18, "hour 12", "a shopping street at noon: people on the pavement, and some go in and out of doors. Nobody stands in a wall or in a shop window");
 	/* Walls with many windows, close by. */
 	const BuildingPtr *high = nullptr;
 	const auto all = w.Homes()->Near(t.Centre() - Vec2{600, 600}, t.Centre() + Vec2{600, 600});
@@ -148,6 +153,9 @@ static void InTown()
 	Shot(save, "39-house-wishes", middle, TurnOf(front * -1) + 25, 110, -18, Open(Window::Building, (*high)->id), "the window of a building says what it needs to grow");
 	Shot(save, "37-songs", t.Centre(), -55, 420, -32, "songs", "the small music player says \"Put MP3 files in the folder MP3 of the game.\" and has the button \"Open the folder\" (unless there are songs in that folder)");
 	Keep(save, w);
+	int waits = 0;
+	while (waits < 240 * 20 && !Happened(w, "stands", at[1])) { w.Step(); waits++; }
+	Check(waits < 240 * 20, "town: a bus comes to its stop in time", waits / 20.0);
 }
 
 /** Two years of food and goods: the town is larger, and its squares have more stalls. */
@@ -580,7 +588,7 @@ int main(int count, char **args)
 	if (count > 2) wanted = args[2];
 	/* The words in the names of their pictures, so that only the worlds are made that are needed. */
 	struct { std::vector<const char *> names; std::function<void()> make; } const all[] = {
-		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes"}, InTown},
+		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes", "41-"}, InTown},
 		{{"38-shops-empty", "38-shops-full", "38-shops-window"}, Shops},
 		{{"37-works-ways", "38-works-grow", "39-fields"}, AtWork},
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},

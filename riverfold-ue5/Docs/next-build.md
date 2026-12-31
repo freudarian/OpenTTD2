@@ -291,6 +291,19 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 41
+
+Not built in Unreal yet. No assets again. A new file of the game: `RvBoarding.cpp`. The saves stay version 14.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| People get on and off, and move while they wait; doors of coaches open; somebody carries the goods; homes smoke when it is cold; people go in and out of doors | [near.md](near.md), "What moves (version 41)", with a switch for each | `dev.sh look 41` for a bus, a cold morning and a shopping street; a train and a ferry by hand. To measure: with and without -RvNoBoarding and -RvNoHearths |
+| "Replace now" in the window Replace, signals around a junction with one click, a second track goes around a platform, a track over a road at a sharp angle becomes a bridge, and the bars say beforehand when a council refuses (rules and windows only). Games of 40 and 41 can't play together | [trains.md](trains.md), [tools.md](tools.md) | the signal bar with "Around a junction" on a junction without signals |
+| Docks reach further (450, 500 and 550 m), so ferries fill and earn (rules only) | [stations.md](stations.md), [balance.md](balance.md) | a dock in the hand: its circle |
+| A ship is not offered docks that it can't use, with the reason; "Change tracks" changes what it shows (windows only) | [windows.md](windows.md) | the orders of a ship: "Choose a station by its name" |
+| A break in the line of up to two minutes loads no world, and when the host stops for good a guest goes on, and the others get their own companies there (rules and windows only; read in the Unreal code: nothing to connect, because commands keep their numbers and the world stays the same one) | [multiplayer.md](multiplayer.md), "When the host stops for good" | two computers: pull out the cable for 30 seconds. No loading picture may come |
+| A guest whose line was gone comes back by itself, also when the host opens the game again from its last save (rules and windows only) | [connection.md](connection.md), "Tried over a poor line" | two computers: pull the plug of one for half a minute |
+
 ## Version 40
 
 The PC compiled b2c5f2985 of it without a fault, and no Unreal code changed after that. Nothing of it was seen or measured yet. **All assets again** (`dev.sh assets`). A full run empties `Game/Content/Generated` first, or models that are gone would go into the package; only its folder `Sound` stays, because `-RvSounds` alone makes that one. RiverfoldEditor has two new files, `ArtStreetWorlds.cpp` and `ArtToyStation.cpp`. The saves are version 14; those of 39 open.
@@ -352,7 +365,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 40` makes the pictures with 40 in their name, `look 39` to `look 37` those of the versions before, `look` all 78, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 41` makes the pictures with 41 in their name, `look 40` to `look 37` those of the versions before, `look` all 81, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.

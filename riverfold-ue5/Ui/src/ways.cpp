@@ -37,7 +37,9 @@ static Preview TrackWork(const Ground &g, const Terrain &, const Hand &h)
 	const Rail rail = Rail(Or(h.ask, 0, UsualRail(g.year)));
 	const RailSpec &spec = SpecOf(rail);
 	const std::string what = std::string("Change to ") + Lower(spec.name);
-	const Vec2 a = h.Pulls() ? h.from : h.at, low{std::min(a.x, h.at.x), std::min(a.y, h.at.y)}, high{std::max(a.x, h.at.x), std::max(a.y, h.at.y)};
+	/* In whole millimetres, as the command: on a joint of two tracks less than that decides which one is nearest. */
+	auto whole = [](Vec2 q) { return Vec2{Mm(q.x) / 1000.0, Mm(q.y) / 1000.0}; };
+	const Vec2 at = whole(h.at), a = h.Pulls() ? whole(h.from) : at, low{std::min(a.x, at.x), std::min(a.y, at.y)}, high{std::max(a.x, at.x), std::max(a.y, at.y)};
 	Preview p;
 	p.what = what;
 	int foreign = 0, busy = 0;
@@ -52,7 +54,7 @@ static Preview TrackWork(const Ground &g, const Terrain &, const Hand &h)
 		metres += e.Length();
 		cost += std::llround(e.Length()) * (std::abs(spec.extra - SpecOf(e.rail).extra) + 5000);
 	};
-	if (!h.Pulls()) { if (const Hit x = g.net->Nearest(h.at, 5, Kind::Track, true); x.edge) take(*g.net->GetEdge(x.edge)); }
+	if ((high - low).Length() < 3) { if (const Hit x = g.net->Nearest(low, 5, Kind::Track, true); x.edge) take(*g.net->GetEdge(x.edge)); }
 	else {
 		p.marks.push_back(Rect(low, high, Tone::Normal));
 		for (uint32_t id : g.net->Near(low.x, low.y, high.x, high.y)) {

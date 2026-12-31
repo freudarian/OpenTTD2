@@ -1617,6 +1617,11 @@ BuildSiteArt SiteOf(const TownArt &art)
 	return a;
 }
 
+bool IsFrontDoor(int i)
+{
+	return (i >= piece::DOOR && i < piece::DOOR + DOORS) || i == piece::GREAT_DOOR || i == piece::BASE_DOOR || i == piece::MODERN_BASE + 2 || i == piece::GLASS_DOOR || i == piece::ADOBE_DOOR || i == piece::HUT_DOOR;
+}
+
 double TopOf(Town kind, int floors)
 {
 	switch (kind) {

@@ -13,8 +13,12 @@ run() {
 	[ "$c" = 777003 ] && echo "777003: the game broke, and then the crash reporter of the engine broke too (ECrashExitCodes)."
 	echo "The end of the log:"; tail -n 15 "$d/Logs/Riverfold.log" 2>/dev/null | cut -c1-240
 }
+# Whether dev.sh build has made our editor from the code as it is now. The build itself writes *.gen.h.
+Built() { local b=Game/Binaries/Win64; [ -f "$b/UnrealEditor-Riverfold.dll" ] && [ -f "$b/UnrealEditor-RiverfoldEditor.dll" ] && [ -f "$b/built.txt" ] && [ -z "$(find Game/Source Game/Riverfold.uproject {Sim,Art,Ui}/{include,src} -newer "$b/built.txt" ! -name "*.gen.h" -print -quit)" ]; }
 case $1 in
-build) "$UE/Build/BatchFiles/Build.bat" RiverfoldEditor Win64 Development -Project="$P" -WaitMutex 2>&1 | grep -E "error|warning C|Result|executor:" ;;
+build) s=Game/Binaries/Win64/built.txt; mkdir -p Game/Binaries/Win64; rm -f "$s"; date > "$s.new" # Its time is that of the start: what changes meanwhile counts as not built.
+	"$UE/Build/BatchFiles/Build.bat" RiverfoldEditor Win64 Development -Project="$P" -WaitMutex 2>&1 | grep --line-buffered -E "error|warning C|Result|executor:|Live Coding" | tee "$s.log"
+	if grep -q "Result: Succeeded" "$s.log"; then mv "$s.new" "$s"; fi ;;
 # All assets: the old ones go first, or models that nothing makes any more stay in the package. Never the folder Sound: only -RvSounds makes that, and git does not have it.
 assets) shift; g=Game/Content/Generated; e="$UE/Binaries/Win64/UnrealEditor-Cmd.exe"
 	case " $* " in *RvArt*|*RvOnly*|*RvFrom*|*RvThin*|*RvSounds*) ;; *) if [ -x "$e" ] && [ -d "$g" ]; then
@@ -32,9 +36,12 @@ package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/W
 	y="$UE/Binaries/ThirdParty/Python3/Win64/python.exe"; [ -x "$y" ] || y=python3; y=$("$y" -I Game/Check/strict/cooks.py "$UE" 2>&1 | tr -d '\r'); echo "$y"
 	if echo "$y" | grep -q "what stops a package: [1-9]" && [ "$COOKS" != no ]; then echo "error: nothing was packaged. With COOKS=no before the command it packages all the same."; exit 1; fi
 	for x in MP3 AddOns; do [ -e "Packaged/$2/Windows/$x" ] && [ -e "Packaged/$x-kept-$2" ] && { echo "error: Packaged/$x-kept-$2 is still there from an earlier time. Put what is in it back into Packaged/$2/Windows/$x first: nothing was packaged."; exit 1; }; done
+	# The package builds our editor too, and that stops while any Unreal editor is open, also one of another project. An editor from exactly this code needs no second build.
+	e=; if Built; then e=-nocompileeditor; echo "The editor is built from this code already: only the game is built."; fi
 	if [ -d "$m" ] && [ ! -e "$k" ]; then mv "$m" "$k"; fi
 	if [ -d "$a" ] && [ ! -e "$b" ]; then mv "$a" "$b"; fi
-	"$UE/Build/BatchFiles/RunUAT.bat" BuildCookRun -project="$P" -platform=Win64 -clientconfig=$2 -build -cook -stage -pak -package -archive -archivedirectory="$(cygpath -m "$PWD")/Packaged/$2" -nop4 -utf8output -unattended -installed -NoCompileUAT -WaitForUATMutex -UbtArgs=-WaitMutex 2>&1 | grep -E "error|Error:|BUILD|AutomationTool exiting|COMMAND time|warning C" | cut -c1-260
+	"$UE/Build/BatchFiles/RunUAT.bat" BuildCookRun -project="$P" -platform=Win64 -clientconfig=$2 -build -cook -stage -pak -package -archive -archivedirectory="$(cygpath -m "$PWD")/Packaged/$2" -nop4 -utf8output -unattended -installed -NoCompileUAT $e -WaitForUATMutex -UbtArgs=-WaitMutex 2>&1 | grep -E "error|Error:|BUILD|AutomationTool exiting|COMMAND time|warning C|Live Coding" | cut -c1-260 |
+		awk '{ print } /Live Coding is active/ { l = 1 } END { if (l) print "error: an Unreal editor is open, perhaps of another project, so nothing could be built. Close it and package again. Or run dev.sh build once while none is open: after that a package needs no closed editor, until the code changes." }'
 	if [ -d "$k" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; mv -n "$k"/* "$m"/; rmdir "$k" 2>/dev/null || echo "Some files stay in $k: put them into $m by hand."; fi
 	if [ -d "$b" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; mv -n "$b"/* "$a"/; rmdir "$b" 2>/dev/null || echo "Some files stay in $b: put them into $a by hand."; fi
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; for x in alpine-valley toy-box; do rm -rf "$a/$x"; cp -r "AddOns/$x" "$a/"; done; fi # The two examples are ours and always those of this version; all other add-ons stay.
