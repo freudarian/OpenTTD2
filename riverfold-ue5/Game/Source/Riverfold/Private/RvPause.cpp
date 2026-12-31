@@ -94,10 +94,10 @@ namespace
 			FLook& L = Looks.AddDefaulted_GetRef();
 			L.After = Lasts;
 			for (int32 k = 0; k < 3; k++) if (Threads[k] && W.Beat == Seen) L.Count[k] = FMath::Min(uint32(DEEP), FPlatformStackWalk::CaptureThreadStackBackTrace(Threads[k], L.At[k], DEEP, nullptr));
-			/* Long after that also the threads that help, once: in the first start of 37 to 39 one frame of 400 ms waited for them. */
+			/* Long after that also the threads that help, once, and the two that send work to the card and hear when it is done: in the first start of 42 a frame of 400 ms waited for those, while all that help were idle. */
 			if (Lasts < 0.1 || Crews.Num()) continue;
 			TArray<uint32> Helpers;
-			FThreadManager::Get().ForEachThread([&Helpers](uint32 Id, FRunnableThread* Thread) { if (Thread && Thread->GetThreadName().Contains(TEXT("Worker"))) Helpers.Add(Id); });
+			FThreadManager::Get().ForEachThread([&Helpers](uint32 Id, FRunnableThread* Thread) { if (Thread) for (const TCHAR* Name : {TEXT("Worker"), TEXT("RHISubmission"), TEXT("RHIInterrupt")}) if (Thread->GetThreadName().Contains(Name)) { Helpers.Add(Id); break; } });
 			for (const uint32 Id : Helpers)
 			{
 				if (W.Beat != Seen) break;

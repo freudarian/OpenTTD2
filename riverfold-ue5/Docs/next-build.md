@@ -232,6 +232,15 @@ Versions 31 and 32 had one frame of about 400 ms in "fast flight over 32 km", on
 
 In 34 the line "long frame" is by the clock (the engine stops counting at 400 ms) and tells what was made **in that frame**; the numbers of 33 were totals since the start. "of that the world" is our own `ARvWorld::Tick`: when game is long and the world is short, look in `ARvPlayer::Tick` or in the engine. New lines: "waited N ms for a step", "slow land" with its two halves, "slow turn without a step", and "these lines" for the writing.
 
+**Versions 38, 39 and 42: one frame of 406 to 418 ms, 52.4 seconds after the program began** (40 did not have it, and no second start has).
+
+- It is not a place of the flight and no part of the game: the moment is the same to 0.05 seconds after the program began, the loading picture ended at different times, the game had worked 1 ms, nothing was made or shown, and no program was under way.
+- `slow.txt` shows everybody waiting: the game for the drawing thread, that one for the card's answer what is hidden, and the thread that talks to the card for the end of an earlier picture. All threads that help are idle. The card itself needed 11 ms. What is left are the two threads of the engine that send work to the card and hear when it is done, and nobody had looked at those. From 43 on `-RvSlow` does ("RHISubmissionThread", "RHIInterruptThread").
+- **Likely: Unreal throws away programs of the card that it made early and nobody used lately**, about 2,700 after a first start, and the driver is slow at that. [Somebody had the same in 5.5](https://forums.unrealengine.com/t/windows-pso/2669919): 500 ms, once, two minutes after the start of a package. With `r.pso.evictiontime=10` in place of 60 it came after 20 seconds, and it went away with a change of Epic that spreads the throwing away. Epic also [speaks of more than 100 ms](https://forums.unrealengine.com/t/knowledge-base-tech-note-fix-for-pso-management-issue-on-nvidia-hardware-in-unreal-engine-5-5/2524561) for it.
+- Not proven: 52 seconds are not 60, and 40 did not have it.
+
+**The proof**, in a very first start: `-dpcvars=r.pso.evictiontime=10`. If the long frame comes much earlier, this is it. Then a repair is a few lines: throw them away behind the loading picture. Not `0` (never) for players: Unreal's own note says that the memory may run out.
+
 What still reads or writes a file on the thread of the game, looked up on 2026-12-30:
 
 | What | When | |
@@ -311,6 +320,7 @@ Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh as
 | Late in the game on the largest map the slowest steps take less than half of the time (rules only) | [economy.md](economy.md) | a full world of 2020 at four times the speed: no jerks. In the cloud the slowest hundredth took 16 to 23 ms, on slow cores |
 | Undo takes a whole line back or nothing, and leaves the land under a new road beside a building as it is. An airport no longer moves the land under a track beside it (rules only) | [borders.md](borders.md) | "Whole line", then undo; an airport close beside a track |
 | While the host is still there, it tries whether each guest who agreed can be reached as the next host, and the window Play says so to both (rules and windows only) | [multiplayer.md](multiplayer.md), "Who can go on is tried before the host stops" | two computers: the guest presses "Let the others find you", and the line about this computer appears. A firewall may ask once at the guest |
+| `-RvSlow` also writes what the two threads do that send work to the graphics card, to find the one frame of 406 ms in a very first start | "The long frame of a first start" below | a very first start with `-RvSlow`, and one with `-dpcvars=r.pso.evictiontime=10` as well |
 
 Still coming: industries that always take cargo.
 
