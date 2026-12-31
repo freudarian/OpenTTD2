@@ -239,6 +239,18 @@ To check in Unreal: baskets hang on the post and not beside it; aerials don't sh
 
 Picture: project file riverfold-art/unreal-life/baskets-and-aerials.png.
 
+## Hedges between painted fields (after version 42)
+
+The land between farms is painted as fields by `M_Land`, and their edges were flat dark strips of 6 m, also up close. Now something stands on them up to 420 m away: hedges with a tree here and there, low walls of stone and wild strips, a kind for each border and other shares in each world, with a gap now and then. No new models; `M_Land` changed, so materials again. Not built in Unreal.
+
+`PaintedField` (Art/src/fence.cpp) is the same sum as in `M_Land`, with the same noise (`LandNoise`), so both lie on each other: change them together. `BuildFieldEdges` makes a square of 128 m, `Hedges()` in RvNear.cpp asks for it and keeps free of roads, tracks, houses, industries, water and the farms' own fields. Below 260 m the painted strip is 2 m wide, from 430 m on 6 m as before. Switch: `-RvNoHedges` (the strip stays narrow then).
+
+In nfull-2020, one look every 1.5 km: 2,133 squares with 48,500 pieces, about 23 in a square; at a busy place 800 within 230 m.
+
+To check in Unreal: hedges stand on the painted strips, also 15 km from the middle of the map; none on a road, a track or in a farm's field; no jump at 420 m that catches the eye; speed of the low flight with and without `-RvNoHedges`.
+
+Picture: project file riverfold-art/unreal-life/hedges.png. Its ground is coloured by hand, not by the material.
+
 ## Smoke and trails
 
 `Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.

@@ -20,7 +20,7 @@ using namespace rv;
 
 const TCHAR* RvNearName(ERvNear What)
 {
-	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet"), TEXT("Slopes"), TEXT("Views"), TEXT("Greats"), TEXT("Paths"), TEXT("Stairs"), TEXT("Corners")};
+	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet"), TEXT("Slopes"), TEXT("Views"), TEXT("Greats"), TEXT("Paths"), TEXT("Stairs"), TEXT("Corners"), TEXT("Hedges")};
 	static_assert(UE_ARRAY_COUNT(Names) == int32(ERvNear::COUNT));
 	return Names[int32(What)];
 }
@@ -42,7 +42,7 @@ static double FarOf(ERvNear What)
 		case ERvNear::Site: case ERvNear::Works: case ERvNear::Land: return 1000;
 		case ERvNear::Goods: case ERvNear::Feast: return 600;
 		case ERvNear::Bank: return 380;
-		case ERvNear::RoadSign: case ERvNear::Fence: case ERvNear::Rock: case ERvNear::Ditch: return 420;
+		case ERvNear::RoadSign: case ERvNear::Fence: case ERvNear::Rock: case ERvNear::Ditch: case ERvNear::Hedge: return 420; // M_Land paints wider strips where the hedges end.
 		case ERvNear::Slope: case ERvNear::Path: case ERvNear::Stair: return 300;
 		case ERvNear::Corner: return 260;
 		case ERvNear::Foot: return 160;
@@ -1358,6 +1358,67 @@ struct FFinder
 				if (Clime == art::Clime::Hot && bScrub) Scrub(*T, At);
 			}
 	}
+	/* ---- Between the fields that M_Land paints: hedges, low walls and wild strips. The fields of farms have their own. ---- */
+	void Hedges()
+	{
+		if (!RvHas(ERvNear::Hedge) || !Now.Map || !Now.Sites) return;
+		const double R = FarOf(ERvNear::Hedge) * 1.12 * Ask.Reach;
+		const Place Here = Around();
+		TMap<uint32, std::vector<Field>> Known;
+		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		for (int32 Cy = FMath::FloorToInt32((Ask.Eye.Y - R) / SQUARE); Cy <= FMath::FloorToInt32((Ask.Eye.Y + R) / SQUARE); Cy++)
+			for (int32 Cx = FMath::FloorToInt32((Ask.Eye.X - R) / SQUARE); Cx <= FMath::FloorToInt32((Ask.Eye.X + R) / SQUARE); Cx++)
+			{
+				const Vec2 At{Cx * SQUARE, Cy * SQUARE}, To = At + Vec2(SQUARE, SQUARE), Mid = At + Vec2(SQUARE / 2, SQUARE / 2);
+				if (!Now.Map->Inside(Mid.x, Mid.y, 0)) continue;
+				uint32 State = 1;
+				float Farm = 0;
+				/* The land may be moved. */
+				for (int32 i = 0; i < 16; i++) { const Vec2 P = At + Vec2(i % 4 * SQUARE / 3, i / 4 * SQUARE / 3); const double High = Land.Height(P.x, P.y); State = Join(State, High); Farm = FMath::Max(Farm, Land.CoverAt(P.x, P.y, High).farm); }
+				if (Farm < 0.4f) continue;
+				const std::vector<uint32> Lines = Now.Net->Near(At.x - 12, At.y - 12, To.x + 12, To.y + 12);
+				for (const uint32 Id : Lines) State = JoinEdge(State, Id);
+				if (Now.Homes) State = Join(State, uint32(Now.Homes->Near(At, To).size()));
+				std::vector<SitePtr> Close;
+				for (const SitePtr& S : *Now.Sites) if ((S->Middle() - Mid).Length() < 2500) if (SpecOf(S->kind).fields || (S->Middle() - Mid).Length() < 250) { Close.push_back(S); State = Join(State, S->id); }
+				const std::vector<Paved> Built = PavedIn(Now.Layout.get(), Now.Rails.get(), Now.Lanes ? Now.Lanes->streets.get() : nullptr, At - Vec2(20, 20), To + Vec2(20, 20));
+				State = Join(State, uint32(Built.size()));
+				FRvThingPtr T = Want(ERvNear::Hedge, uint64(uint32(Cy + 4096)) << 16 | uint32(Cx + 4096), FVector(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)), State, SQUARE * 0.7);
+				if (!T) continue;
+				std::vector<Field> Fields;
+				for (const SitePtr& S : Close) if (SpecOf(S->kind).fields)
+				{
+					std::vector<Field>* Of = Known.Find(S->id);
+					if (!Of) Of = &Known.Add(S->id, FieldsOf(*S, Here));
+					Fields.insert(Fields.end(), Of->begin(), Of->end());
+				}
+				art::FieldEdgeArt Art;
+				Art.x = At.x; Art.y = At.y; Art.size = SQUARE; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Mid);
+				Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+				Art.free = [&](double X, double Y) {
+					const Vec2 P{X, Y};
+					const Cover C = Land.CoverAt(X, Y, Land.Height(X, Y));
+					if (C.farm < 0.55f || C.town > 0.3f || C.rock > 0.5f || Wet(X, Y) || (Now.Homes && Now.Homes->At(P, 3))) return false;
+					for (const uint32 Id : Lines) if (const Edge* E = Now.Net->GetEdge(Id)) if (NearestOf(*E, P).distance < (E->kind == Kind::Road ? SpecOf(E->road).half + SpecOf(E->road).side : RulesOf(*E).side) + 4) return false;
+					for (const Paved& B : Built) if ((B.p - P).Length() < B.radius + 3) return false;
+					for (const SitePtr& S : Close) for (const WorksSite::Part& Part : S->parts) if ((Part.p.XY() - P).Length() < FMath::Max(Part.width, Part.depth) * 0.71 + 6) return false;
+					for (const Field& F : Fields)
+					{
+						/* Inside, or less than 5 m from it. The corners go around in one direction. */
+						double Least = 1e9, Most = -1e9;
+						for (int32 i = 0; i < 4; i++)
+						{
+							const Vec2 A = F.corner[i], Way = F.corner[(i + 1) % 4] - A, To2 = P - A;
+							const double Off = (Way.x * To2.y - Way.y * To2.x) / FMath::Max(Way.Length(), 0.1);
+							Least = FMath::Min(Least, Off); Most = FMath::Max(Most, Off);
+						}
+						if (Least > -5 || Most < 5) return false;
+					}
+					return true;
+				};
+				T->Add(art::BuildFieldEdges(Art));
+			}
+	}
 	/* ---- What grows at the foot of trees that stand alone, so that they don't look put down on a lawn. A wood has a floor of its own. ---- */
 	void Feet()
 	{
@@ -1530,7 +1591,7 @@ struct FFinder
 
 	void All()
 	{
-		Sites(); Greats(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Feet(); Verges(); Ditches(); Slopes(); Views(); Stops(); Stairs();
+		Sites(); Greats(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Hedges(); Feet(); Verges(); Ditches(); Slopes(); Views(); Stops(); Stairs();
 		for (const auto& [Key, State] : Ask.Have) if (!Seen.Contains(Key)) Out.Gone.Add(Key);
 	}
 };

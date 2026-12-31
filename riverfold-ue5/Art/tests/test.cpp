@@ -2426,6 +2426,26 @@ static void StreetLamps()
 
 static void Verges()
 {
+	/* Edges of fields: on the line between two fields, the same from every square, and nothing where it is not free. */
+	size_t total = 0;
+	int sorts[piece::COUNT] = {};
+	for (int k = 0; k < 160; k++) {
+		FieldEdgeArt a;
+		a.x = (k % 16 - 8) * 128; a.y = (k / 16 - 5) * 128; a.clime = static_cast<Clime>(k / 40); a.dry = k % 2;
+		a.ground = [](double x, double y) { return x * .03 + y * .01; };
+		a.free = [](double x, double) { return x < 900; };
+		const auto out = BuildFieldEdges(a);
+		total += out.size();
+		CHECK(out.size() < 260, "a square of fields has %zu pieces", out.size());
+		for (const Placement &p : out) {
+			sorts[p.piece]++;
+			const V3 o = p.frame.o;
+			CHECK(o.x < 902 && o.x > a.x - 6 && o.x < a.x + 134 && o.y > a.y - 6 && o.y < a.y + 134, "a hedge at %.1f %.1f", o.x, o.y);
+			const V3 s = p.frame.x * 6, t = p.frame.y * 6;
+			if (p.piece != piece::HAZEL && p.piece != piece::OAK && p.piece != piece::BIRCH) CHECK(PaintedField(o.x + s.x, o.y + s.y) != PaintedField(o.x - s.x, o.y - s.y) || PaintedField(o.x + s.x + t.x, o.y + s.y + t.y) != PaintedField(o.x - s.x - t.x, o.y - s.y - t.y), "a hedge in the middle of a field at %.1f %.1f", o.x, o.y);
+		}
+	}
+	CHECK(total > 1500 && sorts[piece::FIELD_HEDGE] && sorts[piece::DRY_WALL] && sorts[piece::WILD_VERGE], "edges of fields: %zu pieces", total);
 	auto ground = [](double x, double y) { return 3 * std::sin(x * .02) + 2 * std::sin(y * .03); };
 	int kinds[piece::COUNT] = {};
 	for (int k = 0; k < 480; k++) {

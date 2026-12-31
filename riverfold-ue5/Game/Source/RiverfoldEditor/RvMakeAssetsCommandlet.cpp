@@ -272,10 +272,10 @@ float2 size = float2(210, 135); float shift = RvHash(float2(floor(F.y / size.y),
 float2 id = float2(floor((F.x + shift) / size.x), floor(F.y / size.y));
 float2 in2 = float2(F.x + shift, F.y) - id * size;
 float edge = min(min(in2.x, size.x - in2.x), min(in2.y, size.y - in2.y));
-/* Some fields are divided once more. */
+/* Some fields are divided once more. PaintedField in Art/src/fence.cpp is the same sum: real hedges stand on these edges up to 420 m away, and the strip below them is narrow. Change both together. */
 float middle = size.x * 0.5, cut = step(RvHash(id + block * 31 + 5), 0.4);
 edge = min(lerp(edge, min(edge, abs(in2.x - middle)), cut), (0.5 - max(inblock.x, inblock.y)) * 1500); id.x += 0.5 * cut * step(middle, in2.x);
-float hedge = saturate((3.2 - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
+float hedge = saturate((lerp(1.1, 3.2, smoothstep(260, 430, dist)) - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
 float farmed = saturate(farm * 3 - 1.2);
 float3 crop = 0;
 /* From here on each kind of land is only worked out where it shows. With All = 1 (-RvAllLand) everything is, to measure what that saves; the colours are the same. */
