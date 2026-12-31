@@ -710,6 +710,7 @@ void MapMaker::Finish(const Parallel &parallel)
 	m.height = l.z;
 	m.bumps.resize(n);
 	m.wet.resize(n);
+	m.ground_seed = this->seed;
 	double bump = 0.25 + 1.5 * c.roughness / 100.0;
 	m.highest = 0;
 	for (float z : m.height) m.highest = std::max(m.highest, double(z));
@@ -740,6 +741,7 @@ void MapMaker::Finish(const Parallel &parallel)
 		for (size_t i = 0; i < n; i++) if (inside(i)) list.push_back(m.dry[i]);
 		double limit = c.desert == 0 ? 1e6 : share(1 - c.desert / 100.0);
 		for (float &v : m.dry) v = float(v - limit);
+		m.dry_scale = scale; m.dry_limit = limit;
 	} else if (c.climate == Climate::North && c.snow > 0) {
 		for (size_t i = 0; i < n; i++) if (inside(i)) list.push_back(l.z[i]);
 		m.snow_line = std::max(share(1 - c.snow / 100.0), 1.0);

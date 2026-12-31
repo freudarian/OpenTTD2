@@ -1128,6 +1128,8 @@ en Business is good, so it builds
 # to
 en {1} has no room for more {2}, because its store for {3} is full. It works again when somebody carries that away{4}
 # to
+en {1} has no room for more {2}, because it waits for {3}. It works again when somebody brings that.
+# to
 en {1} makes very little now. Without good transport it will close.
 # to
 en {1} has had no supplies for years, and may close.
@@ -7716,6 +7718,8 @@ en It does not know yet where to go. Click on Orders.
 # to
 en It finds no way from one stop to the other. Look for a gap between them.
 # to
+en It is on its way. The first flights are empty, because people only come to an airport after an aircraft was there. A flight with its landing takes months, so the first money comes after about a year. The buttons beside the date let the time go faster.
+# to
 en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.
 # to
 en Everything is ready. Click on Start all.
@@ -7867,6 +7871,8 @@ en It is old, and will break down more and more
 en This belongs to another company
 # to
 en Show {1}
+# to
+en Change its orders
 # to
 en the group {1}
 # to
@@ -10725,6 +10731,8 @@ en Earned, this year and last
 en Orders of {1}
 # to
 en {1} and {2} more
+# to
+en Carry away what that works makes, add a stop at another works, or let it unload everything: then the cargo waits at the station and pays nothing yet.
 # to
 en It has no orders yet. Click on Add stops, and then on two stations.
 # to
@@ -13935,6 +13943,8 @@ en It finds no way to its goal. Look for an airport that is closed, too small, o
 en It finds no way to its goal.
 # to
 en This tram has a cab at one end only. It needs a loop, or a stop with bays, where the rails end.
+# to
+en Send it to another works, or let it leave its cargo at the station
 # to
 en Let it stop
 # to

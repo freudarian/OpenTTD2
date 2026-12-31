@@ -58,3 +58,25 @@ Counted from the first day of building, with later trains and passing loops, the
 The last column was played with a kinder fare, four times the metres up to 800 m, and for trains and ferries as well. With twice the metres, as it is now, a town bus with stops 500 m apart earned a little more, not less.
 
 These are all lines that a careful company of the computer built, the bad ones as well. The best quarter of the railways needs less than 4 years. A player who chooses one good place does better.
+
+## Can a beginner live?
+
+Played on 2026-12-31 for version 39, always at the normal setting: ten years from 1925, with two rivals, only through the buttons of the windows. The careless player builds eight to eleven lines one after another, never pays anything back and never closes a line. The careful one pays back what it does not need, closes a line that has lost money for two years, adds vehicles and lines of the kind that pays best, builds one new line in nine months, and carries away what fills up a works. Both keep one train on each railway, so a player does better.
+
+The table shows what a careful company keeps in a year from 1930 to 1934, after interest and stops but before building and buying: the middle year on three maps of 8 km. In thousands.
+
+| Climate | Stops at 600 | Stops at 300 | And interest at 2.5% |
+|---|---|---|---|
+| Mild | 93 (-214 to 131) | 155 (-151 to 243) | 268 (-88 to 546) |
+| North | 23 (-135 to 389) | 277 (-92 to 541) | 299 (9 to 641) |
+| Desert | -80 (-190 to 11) | -37 (-125 to 64) | 69 (-33 to 169) |
+| Toy world | 469 (-25 to 710) | 1,005 (329 to 1,112) | 707 (158 to 1,793) |
+
+In brackets the worst and the best map. No careful company closed in any of these 36 games. Three maps are few: read the direction, not the last digits.
+
+- **Stops cost half** (`STATION_MONTH`, 300 a month for each side of a street, platform or berth). It was 600, from before version 37 made platforms half as dear. Two stops of a bus line cost 28,800 a year then, and its first bus kept 23,000 to 34,000. Now a stop costs 9% of its price in a year.
+- A careless company can still fail. In eight worlds (four of 8 km, four of 32 km) five closed within ten years, and now three, with a fourth deep in debt.
+- Good players hardly notice it. For sharp companies of the computer, alone in the world, stops took 5 to 12% of what they earned in the fourth and fifth year, and now 3 to 5%. In four pairs of games of ten years, two began to own more than they owed: one in the same month as before, and one in the ninth year in place of not at all.
+- Interest stayed at 3.5% (`Setting::Interest`, level normal). It is what holds back the desert, where a beginner earns the least and keeps a loan of five to eight million. 2.5% would lift that too, but everybody who borrows much gets it, also good players. What a truck or bus costs stays as well: it earns its own price in two to three years.
+- An airfield counts as about 13 stops, so one aircraft does not pay for two of them. Two or three do.
+- What breaks a company sooner than any price is a works that takes nothing more: a mill whose store of food is full, or a steelworks with ore and no coal. Every vehicle to it then drives round full and earns nothing. The news tells the owner in both cases, once.

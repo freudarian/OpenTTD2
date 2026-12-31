@@ -291,7 +291,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 39, so far
+## Version 39
 
 Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of bridges and tunnels are painted by the instance now. The saves stay version 13.
 
@@ -299,6 +299,9 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 | --- | --- | --- |
 | After the first line the strip below teaches a first railway | `rvui/first.h`, [first-minutes.md](first-minutes.md) | a new game in The River Bend: a bus line that earns, and then it speaks of grain |
 | Land and a coast beyond the map, also of the largest one: the drawn land is twice as wide there (`RootSide`), and coarser beyond the map | `RvWorld.cpp`, `WantsDetail`; [maps.md](maps.md), "Beyond the edge" | the largest map from far away at its edge: a coast, no straight line. Off with -RvNearLand |
+| Beyond the edge the land has ground of its own instead of a mirror of the map (0hgo8s 200f3917c). A piece of land there takes about 4 ms of a helping thread in place of 1, counted in the cloud | `MapPlan::GroundAt`, one line in `RvWorld.cpp`; [maps.md](maps.md), "Beyond the edge" | `dev.sh look 39-edge`: the woods and fields beyond the edge are not the mirror of those in the map, and no seam lies on the edge |
+| Shaping land loses no work: a guest and the window of the land work twice as fast as before, as the host always did, and a short click does something | `Terrain::Apply`, `UseTool` in `RvPlayer.cpp` | raise land from the window of the land and as a guest: does the speed feel right? Click once, very short |
+| Stops cost half as much each month, and the news warns when a works waits for something else (rules only) | [balance.md](balance.md), "Can a beginner live?" | a new game with one bus line: it keeps some money |
 | No crossing of streets holds a piece of a bridge, a building says what it needs to grow, and a row "Connects" while drawing (rules and windows only) | [maps.md](maps.md), [windows.md](windows.md) | a town at a river |
 | Deeper daylight, fresher grass, rows on fields | [look.md](look.md), "Version 37 beside the chosen pictures" | the usual pictures; the light off with -RvNoDeeperDay |
 | Bridges, tunnel mouths and platforms in the stone of their world | `InStone` in `RvHomes.cpp`, [look.md](look.md), "Bridges, tunnels and platforms of each world" | a stone bridge in the toy world has coloured blocks; off with -RvNoStoneWorlds, platforms with -RvNoVaried |
