@@ -1411,7 +1411,7 @@ static void Animals()
 		h.cover = [](double, double y) { return y > 30 ? 1.0 : 0.0; };
 		CHECK(ToEdge(h, {-64, -20, 0}, 128) && h.middle.y > 5 && h.middle.y < 30, "deer stand at %.1f, and the wood begins at 30", h.middle.y);
 		h.middle = {0, 0, 0};
-		Nerves n; std::vector<Placement> a, b, none; std::vector<Deer> deer; std::vector<V3> stood; double begun = n.begun, close = 1e9, low = 0, slid = 0, mouth_low = 1e9, mouth_high = 0;
+		Nerves n; std::vector<Placement> a, b, none; std::vector<Deer> deer; std::vector<V3> stood; double begun = n.begun, close = 1e9, low = 0, slid = 0, mouth_low = 1e9, mouth_high = 0, nearest = 1e9; int touch = 0;
 		for (int i = 0; i < 9000; i++) {
 			LifeView v; v.far = 1e9; v.seconds = 1000 + i * DT;
 			std::vector<Threat> threats;
@@ -1432,10 +1432,13 @@ static void Animals()
 			}
 			/* At the edge of what is shown they are smaller, but their legs don't turn faster. */
 			if (i % 100 == 0) { LifeView e = v; e.far = 14; std::vector<Deer> edge; PoseAnimals(h, e, none, &n, &edge); for (const Deer &d : edge) { small += d.size < .9; CHECK(std::ranges::any_of(deer, [&](const Deer &o) { return o.seconds == d.seconds && o.walked == d.walked; }), "a deer of size %.2f moves its legs in another way", d.size); } }
+			/* Nobody walks through another: their middles are never closer than half a body, and seldom closer than a whole one. */
+			for (size_t k = 0; k < deer.size(); k++) for (size_t j = 0; j < k; j++) { const V3 d = deer[k].at.o - deer[j].at.o; const double apart = std::hypot(d.x, d.y); nearest = std::min(nearest, apart); touch += apart < 1.5; }
 			for (size_t k = 0; k < heads.size(); k++) if (deer[k].graze > .99) { const double z = heads[k]->frame.At(V3{.262, 0, -.04} * heads[k]->scale).z; mouth_low = std::min(mouth_low, z); mouth_high = std::max(mouth_high, z); }
 			stood.swap(hooves);
 			a.swap(b);
 		}
+		CHECK(nearest > .8 && touch < 90, "two deer stand %.2f m from each other, and are too close in %d of 9000 moments", nearest, touch);
 		CHECK(low > -.03, "a hoof is %.2f m in the ground", -low);
 		CHECK(slid < .5, "a hoof on the ground slides at %.2f m/s", slid);
 		CHECK(mouth_low > -.02 && mouth_high < .25, "the mouth of a deer that grazes is %.2f to %.2f m high", mouth_low, mouth_high);
