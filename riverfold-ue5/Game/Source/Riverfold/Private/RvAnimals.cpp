@@ -58,7 +58,7 @@ static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::Thr
 	Spot.water = double(Is->Wet) / (32 * 32);
 	Spot.houses = FMath::Min(1.0, Is->Houses / 25.0);
 	Spot.trees = Now.Trees ? FMath::Min(1.0, Now.Trees->In(Low, Top).size() / 160.0) : 0;
-	Spot.dry = Climate == art::LifeLand::South && Spot.trees < 0.1 ? 0.6 : 0;
+	Spot.dry = Climate == art::LifeLand::South && Spot.trees < 0.1 ? 0.7 : 0;
 	Spot.land = Climate;
 	Spot.night = bNight;
 	Spot.month = Now.Date.month;
@@ -196,7 +196,7 @@ void ARvWorld::AddAnimals()
 	}
 
 	art::LifeView View = PeopleView(160);
-	const double Seconds = View.seconds, Reach = FMath::Min(Showing.Detail, 1.2);
+	const double Seconds = View.seconds, Reach = FMath::Min(Showing.Detail, 1.2), Above = FMath::Max(Reach, 0.85); ///< Gulls and pigeons are also seen from 300 m high at Low.
 	const double Day = 1 - FMath::Clamp((Dark - 0.45) / 0.15, 0.0, 1.0); ///< Birds go to sleep softly.
 	std::vector<art::Placement> Parts;
 
@@ -218,7 +218,7 @@ void ARvWorld::AddAnimals()
 			H.show = bBird ? Day : 1;
 			/* Deer that ran away are somewhere else now. */
 			const FRvAnimals::FOwn* Own = H.kind == art::Animal::Deer ? Is.Own.Find(H.seed) : nullptr;
-			FSeen* S = Look(Own ? Own->Nerves.to : H.middle, H.radius, SeenTo(H.kind) * Reach, H.count);
+			FSeen* S = Look(Own ? Own->Nerves.to : H.middle, H.radius, SeenTo(H.kind) * (H.kind == art::Animal::Gulls || H.kind == art::Animal::Pigeons ? Above : Reach), H.count);
 			if (!S) continue;
 			S->Herd = &H;
 			/* What the player hears of them: RvNature.cpp. */
@@ -227,7 +227,7 @@ void ARvWorld::AddAnimals()
 			else if (H.kind == art::Animal::Geese) Callers.push_back({art::Voices::Goose, H.middle + art::V3{0, 0, 50}, H.radius * 0.5, H.seed});
 		}
 	});
-	if (bShipGulls && Day > 0) for (art::Wake& W : Wakes) { W.size = 1.8; W.show = Day; if (FSeen* S = Look(W.ship.o, W.length / 2, SeenTo(art::Animal::Gulls) * Reach, W.count)) S->Wake = &W; }
+	if (bShipGulls && Day > 0) for (art::Wake& W : Wakes) { W.size = 1.8; W.show = Day; if (FSeen* S = Look(W.ship.o, W.length / 2, SeenTo(art::Animal::Gulls) * Above, W.count)) S->Wake = &W; }
 	Seen.Sort([](const FSeen& A, const FSeen& B) { return A.Share < B.Share; });
 	double Fits = 1;
 	int32 Sum = 0;
