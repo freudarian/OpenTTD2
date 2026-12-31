@@ -5802,6 +5802,8 @@ en Water runs in here.
 # to
 en There can be one wall on each side.
 # to
+en {1} A part is built already and stays: {2}
+# to
 en There are no woods to work in here.
 # to
 en The town keeps this place free for its great work.
