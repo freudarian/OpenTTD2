@@ -311,9 +311,10 @@ float3 pasture = meadow * lerp(float3(0.84, 0.94, 0.88), float3(1.20, 1.07, 1.04
 pasture = lerp(pasture, float3(0.050, 0.086, 0.022), hedge * high * 0.6 * step(RvHash(id + block * 13), 0.6));
 meadow = lerp(meadow, pasture, open1);
 }
-float puddle = 0;
-[branch] if (max(marsh, All) > 0) puddle = smoothstep(0.52, 0.60, RvFbm(P / 11));
-meadow = lerp(meadow, lerp(float3(0.105, 0.115, 0.040), float3(0.040, 0.048, 0.030), puddle) * (0.8 + 0.4 * near1), marsh * 0.9);
+/* Up close wet hollows between the reeds. From further away only softer and greener, or it looks like the spots of an army tent. */
+float puddle = 0, soft = smoothstep(150, 700, dist);
+[branch] if (max(marsh, All) > 0) puddle = smoothstep(lerp(0.52, 0.44, soft), lerp(0.60, 0.70, soft), RvFbm(P / 11));
+meadow = lerp(meadow, lerp(float3(0.090, 0.124, 0.040), lerp(float3(0.040, 0.048, 0.030), float3(0.060, 0.090, 0.036), soft), puddle) * (0.8 + 0.4 * near1), marsh * 0.9);
 float3 col = lerp(meadow, crop, farmed);
 )") TEXT(R"(
 /* Woods. The floor shows between the trees near the camera. From higher up it takes the colour of the trees, and where they are too small to draw it is what you see of

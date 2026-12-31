@@ -277,6 +277,22 @@ Eleven real pictures of 38 (project files, `real-38-*`) and the same two places 
 
 There are no switches: these are faults, not looks.
 
+## Version 39 beside version 38 (repairs for version 40)
+
+Fourteen pictures of 39 (project files, `look-39-*`). Right now: rows on the fields, deeper sun, fresher grass, land that goes on beyond the map, the toy bridge and the airport. Repaired for 40, not built in Unreal:
+
+| Seen in 39 | Cause and repair | Switch for the old way |
+| --- | --- | --- |
+| A straight dark blue band between sea and sky, over the whole width | The sea ended 40 km from the middle of the map, and below the horizon Unreal's air is dark blue. One more sheet of water reaches 360 km (`BuildWater`), one draw | `-RvNoWideSea` |
+| Seen from low down, a soft dark blue stripe above the far land (`beach-low`, `desert-near`, already in 38) | The mist took its colour from the high blue air. It is as pale as the sky above it by day (`SetSkyAtmosphereAmbientContributionColorScale`) | `-RvDarkMist` |
+| Marshes looked like camouflage from above | softer and greener spots from 150 m on, in `M_Land` (materials again) | none |
+| The desert was bare between the cacti | groups of dry grass, gorse and stones within 420 m (`Scrub` in `RvNear.cpp`), no new models | `-RvNoScrub` |
+| Flower beds on slopes in the toy world stuck out | they lie along the slope (`BuildSlope`) | none |
+
+What to look for: `edge-small-low` and `edge-large-low` show sea up to the sky, without a line at 40 km; far land in `beach-low` a little hazier but not white; a misty morning and rain are paler, not glaring, and a night is as before (`-RvMist=1`). The colours of the mist were calculated from the pictures, not seen in the game.
+
+Not repaired here: ribs in steep slopes that run at an angle to the grid (`beach-low` beside the airport, the right bank of `toy-bridge`). That is the shape of the land, for the maps thread.
+
 ## Stations, truck stops and headquarters of each world
 
 For after version 39. Not built in Unreal. 16 new pieces, so **all assets again**, with one new wrapper in RiverfoldEditor (`ArtToyStation.cpp`). Picture: riverfold-art/unreal-streets/stops-and-headquarters.png.
