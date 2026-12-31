@@ -1188,7 +1188,7 @@ static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::Thr
 	for (const uint32 Id : Now.Net->Near(Low.x, Low.y, Top.x, Top.y)) if (const Edge* E = Now.Net->GetEdge(Id))
 		for (double s = 0; s <= E->Length(); s += 4) Mark(E->path.At(s), 7);
 	int32 Houses = 0;
-	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near(Low, Top)) { Mark(H->p.XY(), FMath::Max(H->width, H->depth) * 0.6); Houses++; }
+	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near(Low - Vec2(LONGEST, LONGEST), Top + Vec2(LONGEST, LONGEST))) { Mark(H->p.XY(), FMath::Max(H->width, H->depth) * 0.6); Houses += H->p.x >= Low.x && H->p.y >= Low.y && H->p.x <= Top.x && H->p.y <= Top.y; }
 	art::LifeSpot Spot;
 	Spot.water = double(Wet) / (N * N);
 	Spot.houses = FMath::Min(1.0, Houses / 25.0);
@@ -1259,7 +1259,7 @@ void ARvWorld::AddLife(double Seconds)
 	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || FVector2D::Distance(GLife.At, Eye) > 30))
 	{
 		GLife.Net = Moment->Net; GLife.At = Eye;
-		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Layout = Moment->Layout, Shared = Shared, Eye] {
+		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
 		TSet<uint32> WithStop;
@@ -1308,6 +1308,8 @@ void ARvWorld::AddLife(double Seconds)
 		if (Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - REACH, Eye.Y - REACH}, {Eye.X + REACH, Eye.Y + REACH}))
 		{
 			if (H->kind != BuildingKind::Square && H->kind != BuildingKind::Park) continue;
+			const bool bGreat = H->great != GreatStep::None;
+			if (bGreat && H->great != GreatStep::Finished) continue;
 			art::Gathering Sq;
 			Sq.middle = {H->p.x, H->p.y, H->p.z};
 			Sq.radius = FMath::Clamp(FMath::Min(H->width, H->depth) / 2 - 1.5, 3.0, 14.0);
@@ -1315,12 +1317,19 @@ void ARvWorld::AddLife(double Seconds)
 			Sq.seed = H->id;
 			/* The middle has a fountain, a statue or a bandstand. */
 			Sq.free = [M = Sq.middle](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 9; };
+			if (bGreat)
+			{
+				/* Around the fountain, between the gate, the lake and the coffee tables. */
+				const Vec2 M = H->p.XY() + H->Front() * (8 * H->depth / 70);
+				Sq.middle = {M.x, M.y, H->p.z}; Sq.radius = 8; Sq.people = 9;
+				Sq.free = [M, Ahead = H->Front(), Lake = 6 * H->width / 90](double x, double y) { const Vec2 Q = Vec2{x, y} - M; const double X = Q.Dot(Ahead), Y = Q.Dot(Ahead.Left()); return Q.Length() > 3 && Y < Lake && (X < 2 || Y > -2.5); };
+			}
 			Out->Squares.push_back(Sq);
 			/* Somebody sits on some of the benches. */
 			static const bool bSitters = RvHas(TEXT("Sitters"));
 			const FRvReading May(*Shared);
 			if (!bSitters || !May || Out->Seats.size() > 24) continue;
-			for (const art::Placement& P : art::BuildTown(RvTownArt(Shared->World->land, *Roads, *H)).still)
+			for (const art::Placement& P : bGreat ? art::BuildGreat(RvGreatArt(Shared->World->land, *H, Map.get(), Year)).still : art::BuildTown(RvTownArt(Shared->World->land, *Roads, *H)).still)
 				if (P.piece == art::piece::BENCH && art::Random(uint64(H->id) * 64 + Out->Seats.size() * 7 + uint64(FMath::Abs(P.frame.o.x * 10))).Chance(0.55)) Out->Seats.push_back(P.frame.Moved({0.02, P.frame.o.y > H->p.y ? 0.35 : -0.35, 0.45}));
 		}
 		return Out;

@@ -6,11 +6,12 @@
 #include "RvHomes.h"
 #include "rvart/feast.h"
 #include "rvart/fence.h"
+#include "rvart/great.h"
 #include "rvart/place.h"
 #include "rvart/shore.h"
 
 /** Kinds of things. Each can be switched off, to measure it: -RvNoSites, -RvNoWorks and so on, see RvNearName. */
-enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, Ditch, Foot, Slope, View, COUNT };
+enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, Ditch, Foot, Slope, View, Great, COUNT };
 const TCHAR* RvNearName(ERvNear What);
 /** False when the command line has -RvNo and this name. */
 bool RvHas(const TCHAR* Name);
@@ -19,6 +20,8 @@ bool RvHas(ERvNear What);
 /** What the picture needs from the rules, beside FRvMoment. It never changes once made. */
 struct FRvHeadView { uint8 Company = 0, Size = 0, Second = 0; bool bLanding = false; int32 Year = 1900; FVector P = FVector::ZeroVector; double Turn = 0; };
 struct FRvFeastView { uint32 Id = 0, Station = 0; uint8 Company = 0; uint64 Tick = 0; };
+/** A great work of a town that is being built: how much of its goods is there, and how far its step is. */
+struct FRvGreatView { uint32 Building = 0; rv::Cargo Kind[2] = {rv::NOTHING, rv::NOTHING}; double Share[2] = {}, Part = 0; };
 struct FRvMore
 {
 	TArray<FRvHeadView> Heads;
@@ -29,6 +32,8 @@ struct FRvMore
 	TArray<rv::Sign> Signs;                            ///< Those that company 1 may see.
 	TMap<uint32, TArray<TPair<uint8, int32>>> Goods;   ///< For each station: what waits there, and how much.
 	std::vector<rv::Disaster> Troubles;
+	TArray<FRvGreatView> Greats;
+	TMap<uint8, FString> Names;                        ///< Of all companies, for boards.
 };
 /** On the thread of the rules, between two steps. */
 TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const rv::World& W, const FRvMore* Before);
@@ -70,6 +75,8 @@ struct FRvNearMemory
 	struct FWater { rv::TilePtr Tiles[9]; int32 Wet = 0; uint32 State = 0; double Z = 0; }; ///< Good for as long as these tiles are the same.
 	std::shared_ptr<const rv::MapPlan> Map;
 	TMap<uint64, FWater> Water;
+	std::shared_ptr<const rv::Buildings> Homes;        ///< Where Great was looked for.
+	std::vector<rv::BuildingPtr> Great;                ///< The great works of all towns.
 };
 /** What one turn of the worker needs, and what it gives. */
 struct FRvNearAsk
@@ -89,6 +96,8 @@ struct FRvNearFound
 	TArray<uint64> Gone;
 	bool bMore = false;                                ///< The time was over: look again at once. What was there stays until then.
 };
+/** A great work as it is when finished. */
+rv::art::GreatArt RvGreatArt(const rv::Terrain& Land, const rv::Building& B, const rv::MapPlan* Map, int32 Year);
 /** Runs on any thread. */
 TSharedPtr<FRvNearFound> FindNear(const rv::Terrain& Land, const FRvNearAsk& Ask);
 

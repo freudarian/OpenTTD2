@@ -2784,8 +2784,8 @@ void ARvWorld::UpdateGrass()
 			if (Now->Layout) for (const auto& [Id, S] : Now->Layout->slabs) for (const Vec2& P : S.line) if (P.x > X0 - 30 && P.x < X0 + SQUARE + 30 && P.y > Y0 - 30 && P.y < Y0 + SQUARE + 30) Floors.Add(P);
 			if (Now->Rails) for (const auto& [Id, D] : Now->Rails->depots) Floors.Add({D.p.x + D.in.x * 12, D.p.y + D.in.y * 12});
 			if (Now->Houses) for (const House& H : *Now->Houses) if (FMath::Abs(H.p.x - X0 - 16) < 40 && FMath::Abs(H.p.y - Y0 - 16) < 40) Floors.Add(H.p.XY());
-			std::vector<BuildingPtr> Walls;
-			if (Now->Homes) Walls = Now->Homes->Near({X0 - 6, Y0 - 6}, {X0 + SQUARE + 6, Y0 + SQUARE + 6});
+			std::vector<Building> Walls;
+			if (Now->Homes) Now->Homes->Any({X0 - LONGEST, Y0 - LONGEST}, {X0 + SQUARE + LONGEST, Y0 + SQUARE + LONGEST}, [&](const Building& H) { if (H.Distance({X0 + SQUARE / 2.0, Y0 + SQUARE / 2.0}) < SQUARE * 0.71 + 2.5) Walls.push_back(H); return false; });
 			for (int32 j = 0; j < SQUARE / 2; j++) for (int32 i = 0; i < SQUARE / 2; i++)
 			{
 				const int32 X = Cell.X * SQUARE + i * 2 + 1, Y = Cell.Y * SQUARE + j * 2 + 1;
@@ -2810,7 +2810,7 @@ void ARvWorld::UpdateGrass()
 					if (Beside > 2.6) continue;
 					bool bFree = true;
 					for (const Vec2& F : Floors) if ((F - Vec2{Px, Py}).Length() < 16) { bFree = false; break; }
-					for (const BuildingPtr& H : Walls) if (bFree && H->Distance({Px, Py}) < 2.5) bFree = false;
+					for (const Building& H : Walls) if (bFree && H.Distance({Px, Py}) < 2.5) bFree = false;
 					if (!bFree) continue;
 				}
 				bWeeds = Beside < 1.5;

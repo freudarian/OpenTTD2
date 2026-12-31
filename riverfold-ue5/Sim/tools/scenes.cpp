@@ -177,6 +177,31 @@ static void Lumber()
 	Check(false, "lumber: a map with a lumber works");
 }
 
+/** A town plans a great work, the goods come, and it opens. */
+static void GreatOpens()
+{
+	World w = Begin(21, Climate::Mild, 1960);
+	const TownData *t = nullptr;
+	for (auto &[id, o] : w.Cities()->list) if (!t || o.people > t->people) t = &o;
+	if (!t) { Check(false, "great: a town"); return; }
+	const GreatWork &g = t->great;
+	const Parallel threads = Threads;
+	const auto month = [&] {
+		w.Service()->Judge(t->id, 1, 100);
+		for (int k = 0; k < World::MONTH; k++) { if (k % (World::MONTH / 4) == 0) for (uint32_t s = 0; s < 5; s++) w.Service()->Visit(t->id, s, 1, t->x + int32_t(s) * 150000, t->y, w.Money()->clock.day); w.Step(&threads); w.changed.clear(); }
+	};
+	for (int k = 0; k < 96 && g.state != GreatWork::State::Wished; k++) month();
+	Check(g.state == GreatWork::State::Wished && w.Do({1, TownCommand{BuildGreat{t->id}}}, Threads).ok, "great: a town plans one, and gets a sponsor");
+	for (size_t k = 0; k < 2; k++) if (g.kind[k] != NOTHING) w.Service()->Got(t->id, 1, g.kind[k], 1000000, w.Money()->clock.day);
+	const uint32_t id = g.building;
+	const Vec2 middle = g.Middle();
+	const auto now = [&] { return w.Cities()->buildings.Find(id, middle); };
+	for (int k = 0; k < 48 && now() && now()->great < GreatStep::Roof; k++) month();
+	if (!now()) { Check(false, "great: it is there"); return; }
+	const Vec2 front = now()->Front();
+	Record("scene-great", "opens", w, 12 * World::MONTH, [&] { return middle; }, std::atan2(-front.y, -front.x) * 57.3 + 25, 60 + 1.4 * now()->width, -24);
+}
+
 int main(int count, char **args)
 {
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -186,7 +211,7 @@ int main(int count, char **args)
 		{"north", [] { Land("scene-north", Climate::North, {Works::PaperWorks, Works::GoldMine}); }},
 		{"south", [] { Land("scene-south", Climate::South, {Works::RubberFarm, Works::GemMine, Works::FruitFarm}); }},
 		{"toy", [] { Land("scene-toy", Climate::Toy, {Works::ButtonHill, Works::KiteWorks, Works::JamKitchen}); }},
-		{"flood", Water}, {"crash", Crash}, {"change", Change}, {"lumber", Lumber}};
+		{"flood", Water}, {"crash", Crash}, {"change", Change}, {"lumber", Lumber}, {"great", GreatOpens}};
 	for (const auto &s : all) if (count < 3 || !std::strcmp(args[2], s.name)) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.name, (Now() - began) / 1000); }
 	std::ofstream(folder + "/scenes.txt", std::ios::binary) << list;
 	std::printf("%d failed\n", failures);

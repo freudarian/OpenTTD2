@@ -14,6 +14,7 @@ inline bool Happened(const World &w, std::string_view what, Vec2 p)
 		return false;
 	}
 	if (what == "water") return w.land.Water(p.x, p.y) != Terrain::NO_WATER;
+	if (what == "opens") { const BuildingPtr b = w.Homes() ? w.Homes()->At(p) : nullptr; return b && b->great == GreatStep::Finished; }
 	if (what == "wreck") return w.Air() && !w.Air()->wrecks.empty();
 	/* Somebody sits in a second vehicle, and the first one has its share. */
 	if (what == "change" && w.Roads()) for (const auto &[id, v] : w.Roads()->vehicles) for (const Hold &h : v.holds) for (const Packet &k : h.load.packets) if (!k.credits.empty()) return true;

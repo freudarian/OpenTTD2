@@ -18,7 +18,7 @@ using namespace rv;
 
 const TCHAR* RvNearName(ERvNear What)
 {
-	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet"), TEXT("Slopes"), TEXT("Views")};
+	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet"), TEXT("Slopes"), TEXT("Views"), TEXT("Greats")};
 	static_assert(UE_ARRAY_COUNT(Names) == int32(ERvNear::COUNT));
 	return Names[int32(What)];
 }
@@ -34,7 +34,7 @@ static double FarOf(ERvNear What)
 {
 	switch (What)
 	{
-		case ERvNear::Head: return 6000;
+		case ERvNear::Head: case ERvNear::Great: return 6000;
 		case ERvNear::Wall: return 2500;
 		case ERvNear::Ring: return 1800;
 		case ERvNear::Site: case ERvNear::Works: case ERvNear::Land: return 1000;
@@ -72,6 +72,14 @@ TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const World& W, const FR
 		const FRvHeadView* Old = Before ? Before->Heads.FindByPredicate([&](const FRvHeadView& O) { return O.Company == H.Company; }) : nullptr;
 		H.Year = Old && Old->Size == H.Size ? Old->Year : Before ? Year : FMath::Min(Year, 1945);
 		M->Heads.Add(H);
+	}
+	for (const auto& [Id, C] : E->companies) M->Names.Add(uint8(Id), UTF8_TO_TCHAR(C.name.c_str()));
+	if (const Towns* All = W.Cities()) for (const auto& [Id, T] : All->list) if (const GreatWork& G = T.great; G.state == GreatWork::State::Building)
+	{
+		FRvGreatView V;
+		V.Building = G.building; V.Part = G.Part(E->clock.day);
+		for (int32 i = 0; i < 2; i++) { V.Kind[i] = G.kind[i]; V.Share[i] = G.need[i] > 0 ? double(G.got[i]) / G.need[i] : 0; }
+		M->Greats.Add(V);
 	}
 	if (const Towns* All = W.Cities()) for (const auto& [Id, T] : All->list) if (!T.statues.empty()) { TArray<uint8>& List = M->Statues.Add(Id); for (uint8 C : T.statues) List.Add(C); }
 	/* First arrivals. What was in the news before the picture began is over. */
@@ -204,6 +212,7 @@ struct FFinder
 			const Building& B = *H;
 			const BuildStep Step = StepOf(B, Now.Day);
 			if (Step == BuildStep::Finished) continue;
+			if (B.great != GreatStep::None) continue; // See Greats.
 			if (B.kind == BuildingKind::Square || B.kind == BuildingKind::Park || B.kind == BuildingKind::Stadium) continue;
 			/* How far this step is: the rules say only which one it is. */
 			int32 First = Now.Day, Last = Now.Day + 1;
@@ -220,6 +229,43 @@ struct FFinder
 			Art.part = Part;
 			Art.back = 3;
 			const art::SiteLook Site = art::BuildSite(Art);
+			Look(*T, Site);
+			T->Crew = Site.crew;
+		}
+	}
+
+	/* ---- Great works of towns: the marked plot, the building site, and what is finished. ---- */
+	void Greats()
+	{
+		if (!Now.Homes) return;
+		FRvNearMemory Own, &M = Ask.Memory ? *Ask.Memory : Own;
+		if (M.Homes != Now.Homes)
+		{
+			M.Homes = Now.Homes; M.Great.clear();
+			for (const auto& [Cell, List] : Now.Homes->Cells()) for (const BuildingPtr& B : *List) if (B->great != GreatStep::None) M.Great.push_back(B);
+		}
+		for (const BuildingPtr& H : M.Great)
+		{
+			const Building& B = *H;
+			const int32 Step = int32(B.great) - int32(GreatStep::Fence);
+			const FRvGreatView* Work = More.Greats.FindByPredicate([&](const FRvGreatView& V) { return V.Building == B.id; });
+			const FString* Name = B.great == GreatStep::Finished ? More.Names.Find(B.kept) : nullptr;
+			const double Part = Work ? Work->Part : 0;
+			uint32 State = Join(Join(uint32(B.great), uint32(art::GreatStage(Step, Part) + 1)), Name ? GetTypeHash(*Name) : 0u);
+			if (Work && Step == 0) for (const double Share : Work->Share) State = Join(State, uint32(art::HeapsOf(Share)));
+			FRvThingPtr T = Want(ERvNear::Great, B.id, ToV(B.p), State, FMath::Max(B.width, B.depth) / 2);
+			if (!T) continue;
+			art::GreatArt Art = RvGreatArt(Land, B, Now.Map.get(), Now.Date.year);
+			Art.step = Step; Art.part = Part; Art.company = RvPaint(B.kept);
+			if (Work) for (int32 i = 0; i < 2; i++) if (const Cargo Kind = Work->Kind[i]; Kind != NOTHING) Art.goods[i] = {art::Goods(SpecOf(Kind).look), CargoColour(Kind), Work->Share[i], true};
+			art::SiteLook Site = art::BuildGreat(Art);
+			if (!Name) std::erase_if(Site.still, [](const art::Placement& P) { return P.piece == art::piece::WORD_SIGN; });
+			else
+			{
+				const art::Frame Board = art::GreatBoard(Art);
+				const art::V3 Q = Board.At({0.07, 0, 1.6});
+				T->Words.Add({*Name, FVector(Q.x, Q.y, Q.z), FVector(Board.x.x, Board.x.y, 0), 2.2, Name->Len() > 22 ? 0.26 : 0.36});
+			}
 			Look(*T, Site);
 			T->Crew = Site.crew;
 		}
@@ -1321,12 +1367,24 @@ struct FFinder
 
 	void All()
 	{
-		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Feet(); Verges(); Ditches(); Slopes(); Views();
+		Sites(); Greats(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Feet(); Verges(); Ditches(); Slopes(); Views();
 		for (const auto& [Key, State] : Ask.Have) if (!Seen.Contains(Key)) Out.Gone.Add(Key);
 	}
 };
 
 } // namespace
+
+art::GreatArt RvGreatArt(const Terrain& Land, const Building& B, const MapPlan* Map, int32 Year)
+{
+	art::GreatArt Art;
+	const BuildingKind Kind = LikeOf(B.kind);
+	Art.kind = Kind == BuildingKind::MarketHall ? art::Great::MarketHall : Kind == BuildingKind::Theatre ? art::Great::Theatre : Kind == BuildingKind::Stadium ? art::Great::Stadium : art::Great::Park;
+	Art.frame = FrameAt(B.p, B.Front());
+	Art.width = B.width; Art.depth = B.depth; Art.year = Year; Art.seed = B.seed;
+	Art.clime = RvClimeOf(Map); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Land, B.p.XY());
+	Art.ground = [&Land, F = Art.frame](double X, double Y) { const art::V3 Q = F.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - F.o.z; };
+	return Art;
+}
 
 TSharedPtr<FRvNearFound> FindNear(const Terrain& Land, const FRvNearAsk& Ask)
 {

@@ -283,7 +283,8 @@ Not built in Unreal yet. Version 36 is 7b462a773. **All assets again** (`dev.sh 
 | --- | --- | --- |
 | Building is much cheaper, and New game has three prices: Quick, Normal and Slow (from the vehicles thread) | `Ui/src/start.cpp`, [economy.md](economy.md); no new code in Unreal | New game: the part "Prices" under the buttons. Slow, then a road: it costs three times as much |
 | Subsidies are wishes with a reason: a town or an industry asks for what it lacks, and the windows say why (from the maps thread) | rules and `Ui/src/subsidies.cpp`; no new code in Unreal | the window with subsidies, and that of a town or an industry with a wish |
-| Great works of towns (from the models thread): the models only, the game asks for none yet | [look.md](look.md), `rvart/great.h` | not yet |
+| Great works of towns: a large park, market hall, theatre or stadium that a company pays for in five parts (rules from the maps thread, models from the models thread) | [towns.md](towns.md), `Greats` in `RvNear.cpp` | the window of a town of more than 800 people; `dev.sh checks scenes` opens one |
+| Lookouts beside beautiful tracks and country roads (from the models thread) | [near.md](near.md), `Views` in `RvNear.cpp` | build a track along a coast or through hills |
 | Rivals choose their lines for the new prices (from the vehicles thread) | rules only, [rivals.md](rivals.md) | the window of a rival a few years after it came: more lines, and none that lies on bridges all the way |
 | Windows with blinds, curtains and plants, banks with flowers and stones beside roads and tracks, streets with patches and drains (from the models thread) | [look.md](look.md), "Seen from close by" | `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`; switches -RvNoWindowDress, -RvNoSlopes, -RvNoStreetWear |
 | Stations, bridges and tracks of add-ons (from the models thread) | [own-looks.md](own-looks.md) | the add-on Toy box |
@@ -300,16 +301,20 @@ All of this was only read with Clang and `strict.sh`. That finds names, types an
 | | What | What can go wrong | How to see it soonest | Off |
 | --- | --- | --- | --- | --- |
 | 1 | Materials: M_Road with the input Id, MPC_Sky with PlainStreets | with old assets, or when the input is not connected, all roads are grey or black | `dev.sh assets` without a material that failed, then any street from 50 m | -RvNoStreetWear |
-| 2 | About 100 new pieces (1,331 now) | a piece without a mesh leaves a hole, and the numbers of all pieces after it shift when only a part of the assets was made | `dev.sh assets` for all; `RvCheckPlaces` in the log | |
-| 3 | The part `scenes`: seven games loaded one after another | the level goes away under a step of the check; a second loading that never ends | `dev.sh checks scenes`; if it stops, `Saved/Tests/scenes.txt` has the last line | leave it out |
+| 2 | About 100 new pieces (1,337 now) | a piece without a mesh leaves a hole, and the numbers of all pieces after it shift when only a part of the assets was made | `dev.sh assets` for all; `RvCheckPlaces` in the log | |
+| 3 | The part `scenes`: eight games loaded one after another | the level goes away under a step of the check; a second loading that never ends | `dev.sh checks scenes`; if it stops, `Saved/Tests/scenes.txt` has the last line | leave it out |
 | 4 | Stations, bridges and tracks of add-ons | a mesh of an add-on is asked for before it was read | the add-on Toy box | -RvNoOwnLooks |
 | 5 | Banks with plants, walls and steps, made again while a line is built | hitches near long new lines; walls beside the land instead of against it | build a track through a hill and stay there | -RvNoSlopes |
 | 6 | Stripes where the money ends (`Dear`) | the preview is planned again and again when the money moves around the price; stripes too fine to see from high up | a track that costs about what you have, while the game runs, with `-RvSlow` | |
 | 7 | Curtains and plants in windows | flicker behind the bars of the windows | a city from 100 m | -RvNoWindowDress |
 | 8 | Wooden walls and foundations in longer pieces | boards stretched, or a gap at a corner | a rainforest town, a terrace on a slope | |
 | 9 | The folder for own songs | made on the thread of the game: a slow disk could hold up the first song | the line "the folder for own songs is" in the log | |
+| 10 | Great works (`Greats`) | the plot is up to 130 x 100 m: grass, lawns or trees through it, steps to the street that end in the air, a name that stands beside its board | the saved game `scene-great` of the part `scenes` | -RvNoGreats |
+| 11 | Lookouts (`Views`) | one that is not level, or stands too close to a track | a track along a coast | -RvNoViews |
 
-From before 37, also never tried: playing together between two programs (`dev.sh together`) and between two computers, all of 36 in a package (36 was only built and tested in the editor), and `dev.sh version build` as a whole.
+Version 36 compiled on Windows without a repair, and the click tests in the editor passed. Still to do with 37, because 36 had none of it: a package and the Shipping build, speed, pictures, tests with the mouse, and the tests of the rules and the server on Windows.
+
+From before 37, also never tried: playing together between two programs (`dev.sh together`) and between two computers, and `dev.sh version build` as a whole.
 
 ## Version 36, closed for new features
 
@@ -424,7 +429,7 @@ It needs the names: `Riverfold-Win64-Shipping.pdb` must be in `Game/Binaries/Win
 | `favourite` | Keeps the settings of the road tool under a name, changes them, takes the favourite, and throws it away | `favourite` |
 | `windows` | Two clicks on a title roll a window up and down. A pinned window stays with Escape | `windows-rolled`, `windows-pinned` |
 | `tunnel` | A land of its own (`-RvMap=7 -RvSize=8 -RvRelief=2`), a second start: towns grow until one has dug a tunnel. The road lies free before both ends, and the hill lies over them | whether the walls stand well in the hill: `tunnel-one`, `tunnel-other`, `tunnel-above` |
-| `scenes` | A start of its own, without the mouse, also in `dev.sh version`. Opens seven small saved games that `Sim/tools/scenes.cpp` makes in half a minute: the climates north, south and toy with their own industries, a flood behind a beach, a jet that crashes at a small airport, people who change from one bus to another, and a lumber works that fells trees. Each is saved up to 40 seconds before it happens. About five minutes, a guess | whether it looks right: `scenes-scene-*`, and `-before` where something happens |
+| `scenes` | A start of its own, without the mouse, also in `dev.sh version`. Opens eight small saved games that `Sim/tools/scenes.cpp` makes in about a minute: the climates north, south and toy with their own industries, a flood behind a beach, a jet that crashes at a small airport, people who change from one bus to another, a lumber works that fells trees, and a great work of a town that opens. Each is saved up to 40 seconds before it happens. About five minutes, a guess | whether it looks right: `scenes-scene-*`, and `-before` where something happens |
 | `language` | Game, Language, the first translation, English | `language` |
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
 | `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |
