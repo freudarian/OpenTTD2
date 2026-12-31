@@ -128,7 +128,7 @@ Sheet Together::MakePlay(const Ask &ask)
 				: Press(26, "Players", "Let the others find you", "When the host stops and you go on, the others join you by themselves. For that they get your internet address", sure, [this](const Given &) { return Run([this] { return this->BeFound(true); }); });
 			found.pressed = this->Found();
 			what.buttons.push_back(found);
-			for (const on::Heir &h : g.Others()) if (h.player == g.Me() && !h.address.empty() && h.way != on::Heir::Way::Unknown) {
+			for (const on::Heir &h : g.Others()) if (h.player == g.Me() && !h.address.empty() && h.way != on::Heir::Way::Untried) {
 				Part way;
 				way.rows.push_back(h.way == on::Heir::Way::Open ? Sentence("The host has tried it: this computer can be reached, so you can go on as the host.", Tone::Good)
 					: Sentence("The host has tried it, and could not reach this computer. Its router has to let port " + std::to_string(this->wishes.port) + " through before the others can join you here.", Tone::Warning));
