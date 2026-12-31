@@ -116,6 +116,11 @@ static void TestPlay()
 	Check(bob->Press(Window::Players, "Only watch").empty() && Until([&] { frame(); return bob->t.Company() == 0; }), "only watching");
 	Check(bob->Press(Window::Players, "Join", Text(""), his).empty() && Until([&] { frame(); return bob->t.Company() == his; }), "and back again");
 
+	bob->t.Do({0, EconomyCommand{NameCompany{"Bob and friends"}}});
+	auto past = [&](Player &who) { std::string all; const Sheet s = who.See(Window::Players); for (const Part &p : s.parts) if (p.title == "Who did what in your company") for (const Row &r : p.rows) all += r.cells.at(0).text + " " + r.cells.at(1).text + "\n"; return all; };
+	Until([&] { frame(); return past(*bob).starts_with("Bob "); });
+	Check(past(*bob).starts_with("Bob ") && past(a).find("Bob") == std::string::npos, "who did what, and only in one's own company: " + past(*bob));
+
 	/* Talking. */
 	bob->Press(Window::Chat, "Say something", Text("Hello Anna"));
 	Until([&] { frame(); return a.t.Unread() > 0; });

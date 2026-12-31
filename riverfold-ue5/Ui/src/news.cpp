@@ -1,7 +1,9 @@
 // Riverfold: what has happened, and which news a player wants to see.
+#include "garage.h"
 #include "places.h"
 #include "rv/paper.h"
 #include "rvui/ticker.h"
+#include "rvui/vehicles.h"
 #include <algorithm>
 #include <map>
 
@@ -21,6 +23,18 @@ NewsWish WishOf(const Ask &news, size_t group)
 {
 	auto one = [&](size_t at) { const int32_t v = news.Filter(at); return v > 0 && v <= int32_t(rv::Show::COUNT) ? v - 1 : int32_t(rv::Show::Page); };
 	return {one(FIRST + 2 * group), one(FIRST + 2 * group + 1)};
+}
+
+/** Which vehicles have the trouble of this news now. Any: it is not about that. */
+static FleetState TroubleOf(NewsKind kind)
+{
+	switch (kind) {
+		case NewsKind::TrainLoss: return FleetState::Losing;
+		case NewsKind::TrainOld: return FleetState::Old;
+		case NewsKind::TrainWaits: return FleetState::Inside;
+		case NewsKind::TrainLost: case NewsKind::TrainOrders: return FleetState::Trouble;
+		default: return FleetState::Any;
+	}
 }
 
 Sheet MakeNews(const World &w, const Ask &ask)
@@ -125,6 +139,7 @@ Sheet MakeNews(const World &w, const Ask &ask)
 			what.tip = open ? "Click to close" : "Click to see each of them";
 			all.cells = {Say(Date(n.day), Tone::Dim), what};
 			all.act = Go(Pick(ask, line.bundle));
+			if (const FleetState such = TroubleOf(n.kind); such != FleetState::Any) all.buttons.push_back(Press(1, "List", "Show them", "All vehicles that have this now", Go(OpenAt(ask, Window::Fleet).With(0, int32_t(such)))));
 			list.rows.push_back(std::move(all));
 			continue;
 		}
@@ -135,6 +150,13 @@ Sheet MakeNews(const World &w, const Ask &ask)
 		what.icon = ICONS[int(GroupOf(n.kind))];
 		r.cells = {Say(Date(n.day), Tone::Dim), what};
 		if (n.x || n.y) { r.act = Show({n.x / 1000.0, n.y / 1000.0}, 500); r.cells[1].tip = "Click to see where it happened"; }
+		if (n.kind == NewsKind::TrainLoss) r.buttons.push_back(Press(2, "List", "Show them", "All vehicles that have this now", Go(OpenAt(ask, Window::Fleet).With(0, int32_t(FleetState::Losing)))));
+		if (GroupOf(n.kind) == NewsGroup::Vehicles && n.company == ask.company && n.number > 0) for (Kind k : {Kind::Train, Kind::Road, Kind::Ship, Kind::Plane}) if (const Unit *u = Find(w, k, uint32_t(n.number)); u && u->company == ask.company && u->name == n.who) {
+			Ask open = OpenAt(ask, Window::Vehicle, u->id);
+			open.kind = uint8_t(k);
+			r.buttons.push_back(Press(1, IconOf(k, *u), "Open", "Open the window of " + u->name, Go(open)));
+			break;
+		}
 		list.rows.push_back(std::move(r));
 	}
 	s.parts.push_back(std::move(list));

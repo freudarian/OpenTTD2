@@ -571,6 +571,7 @@ void Stations::Step(Economy &economy, const Place &place)
 		}
 	}
 
+	if (const int32_t y = DateOf(economy.clock.day).year; y != this->year) { if (this->year) for (auto &[id, s] : this->all) { s.earned_before = s.earned; s.earned = 0; } this->year = y; }
 	for (auto &[id, s] : this->all) {
 		if ((tick + id * 37) % WORK_TICKS == 0) {
 			this->Wait(s, economy);
@@ -730,6 +731,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 		if (p.station != s.id && economy.Accepts(this->DropAt(s, c, p.kind), p, &c.why)) return Deliver;
 		return c.unload == Unloading::Everything ? Drop_ : Stay;
 	};
+	auto earns = [&](uint32_t from, int64_t money) { if (auto f = this->all.find(from); f != this->all.end()) { f->second.earned += money / 2; money -= money / 2; } s.earned += money; };
 	bool more = false;
 	for (size_t i = 0; i < hold.load.packets.size(); i++) {
 		Packet &p = hold.load.packets[i];
@@ -742,7 +744,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 			Drop drop = this->DropAt(s, c, part.kind);
 			const Packet before = part;
 			Paid paid = economy.Deliver(drop, part);
-			c.total += paid.total; c.earned += paid.vehicle;
+			c.total += paid.total; c.earned += paid.vehicle; earns(before.station, paid.vehicle);
 			if (before.kind == Cargo::People) c.view = ScenicPay(before, s.x, s.y);
 			if (paid.town > 0) this->heard.push_back({Heard::Type::Got, s.town, s.id, c.company, before.kind, paid.town});
 			if (paid.amount > 0 && before.station != s.id) this->flows[{before.station, s.id, before.kind}].now += paid.amount;
@@ -754,8 +756,9 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 		} else {
 			/* For the next vehicle, with a share for this one. */
 			if (part.station != s.id) this->flows[{part.station, s.id, part.kind}].now += part.amount;
+			const uint32_t from = part.station;
 			int64_t share = economy.Transfer(c.company, c.fleet, s.x, s.y, part);
-			c.total += share; c.earned += share;
+			c.total += share; c.earned += share; earns(from, share);
 			part.line = c.line;
 			Station &to = this->NextFor(s, c, part); // Perhaps at the platform of another company.
 			if (!to.rated.contains(part.kind)) { Station::Rated r; r.rating = RATE_START; r.last = economy.clock.tick; r.kmh = c.kmh; r.age = c.age; to.rated[part.kind] = r; }
