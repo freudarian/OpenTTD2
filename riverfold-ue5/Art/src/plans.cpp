@@ -550,7 +550,7 @@ bool LiesFlat(int i)
 int DetailOf(int i)
 {
 	if (i >= piece::PORT_STORE_LOG) return 0;
-	if (i >= piece::HARBOUR_SIDE) return i == piece::WALL_GEAR ? 3 : i == piece::TERMINAL_CLOCK ? 0 : 1;
+	if (i >= piece::HARBOUR_SIDE) return i == piece::WALL_GEAR || i == piece::HANGAR_WORK ? 3 : i == piece::TERMINAL_CLOCK ? 0 : 2;
 	if (i >= piece::TOY_AXLE) return 0;
 	if (i >= piece::VIEW_DECK) return i <= piece::VIEW_RAIL ? 2 : 3;
 	if (i < piece::WINDOW) return 0;
