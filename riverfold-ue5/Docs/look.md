@@ -249,6 +249,18 @@ What to look for: snow at noon as bright as in 37; shade not too dark again (mak
 
 **Views that look for their own place.** Towns grow differently with every change of the rules, so `4-street` and `13-city-street` of `-RvShots` now look for the middle of a street with houses on both sides and a free sight (`InStreet` in `RvPlayer.cpp`), and `5` to `10`, `16` and `17` turn aside when a building stands in the way (`TurnFree`). They can stand elsewhere after a change of the rules, so compare them by eye and not point by point.
 
+## Version 38 beside version 37 (small repairs for version 39)
+
+Eleven real pictures of 38 (project files, `real-38-*`) and the same two places at all four levels (`levels-38-*`). What 39 did not repair yet:
+
+| Seen in 38 | Repair | What to check |
+| --- | --- | --- |
+| The rails stopped before the door of a train depot, and inside grew grass | `PaveDepot` lays the track up to the back wall, `BuildDepot` puts a floor beside it, and stones stand under the front (`AddDepot` in `RvHomes.cpp`) | a depot with open doors, from 40 m. No new assets |
+| Fences of gardens leaned like a fan where the land falls steeply, for example at a river | from 11 degrees on, boards, pickets and walls go down in steps; hedges still follow the land (`FenceLine`) | a garden at a river bank. No new assets |
+| The irons of platform roofs of cloth came through the cloth (seen in Blender) | the cloth hangs less | needs assets: the cloth roofs of platforms, desert and toy world |
+
+There are no switches: these are faults, not looks.
+
 ## Along the streets of each world
 
 For after version 39. Not built in Unreal. Switch: `-RvNoStreetWorlds` (stops, yards, roundabouts, crossings, toy cars and lamps in squares as before; the new cars since 2003 and the lamps along streets of the toy world stay). 15 new pieces (`Art/src/street_worlds.cpp`, `road_cars.cpp`), 1419 in all: make all assets again. Picture: riverfold-art/unreal-streets/streets-of-each-world.png.
@@ -264,18 +276,6 @@ For after version 39. Not built in Unreal. Switch: `-RvNoStreetWorlds` (stops, y
 Repaired with it: houses and stores of harbours of the other worlds had their windows lit all night (`LitAllNight`), because that test counted every piece after the toy vehicles.
 
 What to look for: an open gate may stand in a hedge or fence beside the road; the shelter of palm leaves reaches 1.2 m over the pavement; four kinds of cars more in the same street cost four more draws; a yard on the edge of desert and rainforest takes the world of its own corner.
-
-## Version 38 beside version 37 (small repairs for version 39)
-
-Eleven real pictures of 38 (project files, `real-38-*`) and the same two places at all four levels (`levels-38-*`). What 39 did not repair yet:
-
-| Seen in 38 | Repair | What to check |
-| --- | --- | --- |
-| The rails stopped before the door of a train depot, and inside grew grass | `PaveDepot` lays the track up to the back wall, `BuildDepot` puts a floor beside it, and stones stand under the front (`AddDepot` in `RvHomes.cpp`) | a depot with open doors, from 40 m. No new assets |
-| Fences of gardens leaned like a fan where the land falls steeply, for example at a river | from 11 degrees on, boards, pickets and walls go down in steps; hedges still follow the land (`FenceLine`) | a garden at a river bank. No new assets |
-| The irons of platform roofs of cloth came through the cloth (seen in Blender) | the cloth hangs less | needs assets: the cloth roofs of platforms, desert and toy world |
-
-There are no switches: these are faults, not looks.
 
 ## Version 39 beside version 38 (repairs for version 40)
 

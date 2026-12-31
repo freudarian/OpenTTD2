@@ -51,6 +51,8 @@ const std::vector<RoadModel> &OwnRoads()
 		{"Crayon", "A long truck that stays between the lines.", false, false, 1955, 9999, 16, 106 * K, 15 * K, 80, 260, 11500, 160, 48, 800, Cargo::Buttons, 46, 13, ANY, TOY},
 		{"Centipede", "Tram with a joint and a head at both ends. Nobody has counted its feet.", true, true, 1892, 9999, 28, 150 * K, 12 * K, 55, 170, 22000, 196, 98, 820, Cargo::People, 112, 13, 0, TOY},
 		{"Cotton reel", "Goods tram that rolls out its own thread.", true, true, 1900, 9999, 30, 96 * K, 10 * K, 42, 95, 13500, 130, 0, 800, Cargo::Yarn, 32, 8, ANY, TOY},
+		{"Drum", "A toy drum on wheels. It leaves on the first beat.", false, false, 1942, 1985, 15, 66 * K, 11 * K, 58, 110, 6300, 84, 0, 770, Cargo::Buttons, 28, 8, ANY, TOY},
+		{"Domino", "Long and dotted. It has never been knocked over.", false, false, 1985, 9999, 16, 128 * K, 16 * K, 95, 300, 9800, 116, 0, 830, Cargo::Buttons, 60, 17, ANY, TOY},
 	};
 	return all;
 }

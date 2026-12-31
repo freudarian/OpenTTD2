@@ -175,8 +175,27 @@ static void TestPlay()
 	Check(a.t.Is() == Together::Role::Alone && !bob->told.empty(), bob->told.empty() ? "" : bob->told.back());
 	bob->See(Window::Play, true, "play-ended");
 	Check(!bob->t.Do({0, EconomyCommand{Borrow{}}}).result.ok, "nothing more can be done there");
+	/* The game opens again, and Bob comes back into it. His world stays until then. */
+	Check(bob->Press(Window::Play, "Come back").empty() && bob->t.Now() && bob->t.Status() == "The connection is broken. Coming back by itself.", "Bob tries again: " + bob->t.Status());
+	for (int i = 0; i < 100; i++) frame();
+	Check(bob->t.Now() && !bob->t.Do({0, EconomyCommand{Borrow{}}}).result.ok, "and still sees the world");
+	const int worlds = bob->fresh;
+	Check(a.Press(Window::Play, "Open").empty(), "Anna opens it again");
+	Until([&] { frame(0.02); return !bob->t.Ended() && bob->t.Status().empty(); }, 60);
+	Check(bob->fresh == worlds && !bob->t.Ended() && bob->t.Company() == his, "and Bob is there by himself, in his company, without loading the world again", bob->fresh);
+	bob->told.clear();
+	a.Press(Window::Play, "Close for others");
+	Until([&] { frame(); return !bob->told.empty(); });
 	const std::string alone = bob->Press(Window::Play, "Go on alone");
 	Check(alone.empty() && bob->t.Is() == Together::Role::Alone && bob->t.Company() == his && bob->t.Do({0, EconomyCommand{Borrow{}}}).result.ok, "but Bob can go on alone " + alone);
+
+	/* Anna stops for good. Bob opens the game, and Anna finds her company there. */
+	const uint8_t hers = a.t.Company();
+	a.t.End();
+	Check(bob->Press(Window::Play, "Open").empty() && bob->t.Is() == Together::Role::Open, "Bob opens it");
+	Check(a.t.Join("127.0.0.1").empty(), "Anna knocks");
+	Until([&] { frame(); return a.t.Is() == Together::Role::Guest && a.t.Company(); }, 60);
+	Check(a.t.Is() == Together::Role::Guest && a.t.Company() == hers && hers && hers != his, "and has her company again: " + (a.told.empty() ? a.t.Status() : a.told.back()) + " " + std::to_string(int(a.t.Is())), a.t.Company());
 }
 
 /* ---------------------------------------------------------------- Add-ons of a host */

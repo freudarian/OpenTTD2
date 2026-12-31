@@ -130,6 +130,7 @@ Outlook OutlookOf(RivalLine::Kind kind, Cargo cargo, double units, double metres
 	const bool people = cargo == Cargo::People, rail = kind == RivalLine::Kind::Train, ship = kind == RivalLine::Kind::Ship, air = kind == RivalLine::Kind::Air;
 	/* In a town there is traffic, and there are crossings. */
 	const bool town = kind == RivalLine::Kind::Town || kind == RivalLine::Kind::Tram;
+	if (kind == RivalLine::Kind::Truck || kind == RivalLine::Kind::Coach) kmh = std::min(kmh, double(SpecOf(RoadKind::Country).kmh)); // The roads that rivals build.
 	const double year_seconds = World::MONTH * 12 / 20.0;
 	const double seconds = metres * (ship ? 1.4 : 1.15) / (kmh / 3.6 * (town ? 0.5 : ship || air ? 0.9 : 0.75)) + (air ? 150 : ship ? 90 : rail ? 70 : town ? 60 : 35);
 	const double trips = year_seconds / (2 * seconds);
@@ -723,6 +724,44 @@ bool World::GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) co
 	return true;
 }
 
+/** Where a new road from a place meets one that leads to the goal already: then only the piece up to there is missing. @param most Metres for the whole ride; the piece along the roads is taken off. @param turn The nearest place first, then others. */
+bool World::RoadTowards(Vec2 from, Vec2 goal, double &most, uint32_t turn, Vec2 &out) const
+{
+	const Hit h = this->net->Nearest(goal, 10, Kind::Road);
+	if (!h.edge) return false;
+	struct Join { double air; Vec2 p; double along; };
+	std::vector<Join> all;
+	std::set<uint32_t> known, seen; // Crossings and roads.
+	std::set<std::pair<double, uint32_t>> open; // Metres from the goal to a crossing.
+	const Edge &first = *this->net->GetEdge(h.edge);
+	open.insert({h.s, first.a}); open.insert({first.Length() - h.s, first.b});
+	const double direct = (goal - from).Length();
+	while (!open.empty()) {
+		const auto [far, node] = *open.begin();
+		open.erase(open.begin());
+		if (!known.insert(node).second) continue;
+		for (uint32_t id : this->net->GetNode(node)->edges) {
+			const Edge &e = *this->net->GetEdge(id);
+			if (e.kind != Kind::Road || e.one_way) continue;
+			const double next = far + e.Length();
+			if (next < most) open.insert({next, e.a == node ? e.b : e.a});
+			if (!HasDoors(e.road) || e.Length() < 80 || !seen.insert(id).second) continue;
+			if ((this->net->GetNode(node)->p.XY() - from).Length() - e.Length() > direct * 0.8) continue;
+			const Hit close = NearestOf(e, from, false);
+			const double s = std::clamp(close.s, 40.0, e.Length() - 40), air = (e.path.At(s) - from).Length(), along = far + (e.a == node ? s : e.Length() - s);
+			if (e.On(s) == Bed::Ground && air > 60 && air < direct * 0.8 && along + air * 1.2 < most) all.push_back({air, e.path.At(s), along});
+		}
+	}
+	std::sort(all.begin(), all.end(), [](const Join &x, const Join &y) { return x.air != y.air ? x.air < y.air : x.p.x != y.p.x ? x.p.x < y.p.x : x.p.y < y.p.y; });
+	std::vector<Vec2> chosen;
+	for (const Join &j : all) {
+		if (std::any_of(chosen.begin(), chosen.end(), [&](Vec2 q) { return (j.p - q).Length() < 150; })) continue;
+		chosen.push_back(j.p);
+		if (chosen.size() > turn) { out = j.p; most -= j.along; return true; }
+	}
+	return false;
+}
+
 /** Whether a depot can stand at the end of a planned track: not on a slope. */
 static bool HoldsDepot(const Plan &spur)
 {
@@ -1271,6 +1310,12 @@ bool World::Prepare(Rival &r)
 		wish.level = true;
 		wish.leave = r.ways[0]; wish.arrive = r.ways[1];
 	}
+	/* Only what is missing: up to a road that leads to the other end, and from there on the same at this end. Not while it is small, else rivals would grow faster than a beginner. */
+	if (wish.kind == Kind::Road && RichOf(*this->economy, rv::ItemOf(this->economy->companies, r.company))) {
+		double most = (l.at[0] - l.at[1]).Length() * 1.8 + 400;
+		if (Vec2 p; this->RoadTowards(wish.a, l.at[1], most, turn, p)) wish.b = p;
+		if (Vec2 p; this->RoadTowards(wish.b, l.at[0], most, 0, p)) wish.a = p;
+	}
 	const Route route = FindRoute(this->land, *this->net, *around, wish);
 	r.part = route.more ? r.part + 1 : 0;
 	if (route.drafts.empty()) return false;
@@ -1501,11 +1546,13 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	int64_t won = 0, room = 0, paid_in = 0; // And what it won in the prices of the first year, as the models have them.
 	const int64_t cash = AtFirst(*this->economy, rv::ItemOf(this->economy->companies, r.company).cash);
 	int stuck = 0, whole = 0;
+	bool lost = true; // A ship is often paid once in one or two years, so only its two years together count.
 	bool brings = false; // A ship or a train on its way with cargo: its money comes at the end of a long journey, so the line is not judged before.
 	for (uint32_t id : l.vehicles) {
 		const Unit &u = *unit(id);
 		won += u.earned - u.cost + u.earned_before - u.cost_before;
 		whole += u.whole_year;
+		lost &= !ship || u.losing;
 		paid_in += u.earned + u.earned_before;
 		stuck += u.trouble == Unit::Trouble::NoWay && int64_t(this->tick) - u.trouble_since > World::MONTH * 3;
 		int64_t has = 0;
@@ -1513,7 +1560,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		brings |= (ship || rail) && has > 0 && u.state == TrainState::Driving;
 	}
 	if (stuck > 0 && stuck == int(l.vehicles.size())) { close(); return; }
-	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0 && (!brings || day - l.begun > 3 * YEAR)) { close(); return; } // Nothing at all in two years. A ship that is under way after three brings its load to a works that is full, and back again.
+	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0 && lost && (!brings || day - l.begun > 3 * YEAR)) { close(); return; } // Nothing at all in two years, and a ship not in the year before either: from a far rig it is paid once in three. A ship that is under way after three brings its load to a works that is full, and back again.
 	/* All are worn out, and nothing that is sold now can use these places: an airfield that is too short, water that is too shallow. It begins again with larger ones. */
 	if (ship || air) {
 		bool worn = true;
@@ -1536,7 +1583,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		if (u.state == TrainState::AtStation && u.order == 0 && !u.to_depot && has * 12 > fits && int64_t(this->tick) - u.caller.since > PATIENCE) { this->Tell(r, l.kind, SkipTo{id, 1}); return; }
 	}
 	/* Too many for what there is: one waits long for its load, and the others behind it. The first one goes, so that the road is free again. */
-	const int64_t most_idle = rail || ship || air ? IDLE_LARGE : IDLE;
+	const int64_t most_idle = rail || ship || air ? IDLE_LARGE : l.kind == RivalLine::Kind::Truck ? IDLE * 3 / 2 : IDLE; // A large truck needs longer until it is full.
 	uint32_t first = 0;
 	int idle = 0, behind = 0;
 	for (uint32_t id : l.vehicles) {
@@ -1551,7 +1598,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	}
 	/* On a road two that stand behind it are too many already, however large the fleet is: they are in the way of everybody else. */
 	if (first && l.vehicles.size() > 1 && ((idle * 2 >= int(l.vehicles.size()) && int64_t(this->tick) - unit(first)->caller.since > most_idle) || (behind >= 2 && l.cargo != Cargo::People))) { this->Tell(r, l.kind, SendToDepot{first, true}); return; }
-	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0 && (!brings || (rail && paid_in > 0))) { // Of a few trains one always brings something.
+	if (day - l.begun > 3 * YEAR && whole == int(l.vehicles.size()) && won < 0 && lost && (!brings || (rail && paid_in > 0))) { // Of a few trains one always brings something.
 		if (!rail) { close(); return; }
 		/* The track is most of the price of a railway. So first it tries with one train less, and gives that two years. */
 		if (day - l.bought < 2 * YEAR) return;

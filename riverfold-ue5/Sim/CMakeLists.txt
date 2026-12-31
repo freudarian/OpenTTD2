@@ -24,7 +24,7 @@ enable_testing()
 add_executable(rv_test tests/test.cpp)
 target_link_libraries(rv_test PRIVATE rv Threads::Threads)
 # Each part is a test of its own, so that ctest -j runs them at the same time.
-foreach(part math region brushes drawing wild1 wild2 wild3 wild4 wild5 short same)
+foreach(part math region brushes banks drawing wild1 wild2 wild3 wild4 wild5 short same)
     add_test(NAME ${part} COMMAND rv_test ${part})
 endforeach()
 # Industries, cargo and money.
@@ -36,7 +36,7 @@ endforeach()
 # Stations, ratings, loading and travellers.
 add_executable(rv_station tests/station.cpp)
 target_link_libraries(rv_station PRIVATE rv Threads::Threads)
-foreach(part platforms beside pieces map stops reach rating loading travel share wild large same)
+foreach(part platforms beside pieces map stops reach rating ferry loading travel share wild large same)
     add_test(NAME station_${part} COMMAND rv_station ${part})
 endforeach()
 # Trains, signals, orders and timetables.
@@ -93,7 +93,7 @@ endforeach()
 # Kinds of roads.
 add_executable(roadwork_test tests/roadwork_test.cpp)
 target_link_libraries(roadwork_test PRIVATE rv Threads::Threads)
-foreach(part crossings kinds rails highway change layers plots wild1 wild2 wild3 same)
+foreach(part crossings kinds rails sharp highway change layers plots wild1 wild2 wild3 same)
     add_test(NAME roadwork_${part} COMMAND roadwork_test ${part})
 endforeach()
 # "What is here?" and the map window.
@@ -116,7 +116,7 @@ endforeach()
 # Trains in a whole game.
 add_executable(rail_test tests/rail_test.cpp)
 target_link_libraries(rail_test PRIVATE rv Threads::Threads)
-foreach(part line shut lost beside goal area bays wild1 wild2 wild3 same sound kinds)
+foreach(part line shut handy junction lost beside goal area bays wild1 wild2 wild3 same sound kinds)
     add_test(NAME rail_${part} COMMAND rail_test ${part})
 endforeach()
 # Towns: see Docs/towns.md.
@@ -142,7 +142,7 @@ endforeach()
 # Several players in one world: see Docs/multiplayer.md.
 add_executable(online_test tests/online_test.cpp)
 target_link_libraries(online_test PRIVATE rv Threads::Threads)
-foreach(part secrets stretch join files companies trouble strangers together1 together2 nonsense1 nonsense2 large)
+foreach(part secrets stretch join files companies trouble broken strangers together1 together2 nonsense1 nonsense2 large)
     add_test(NAME online_${part} COMMAND online_test ${part})
 endforeach()
 # Real lines between computers: see Docs/connection.md.
@@ -167,7 +167,7 @@ endforeach()
 # Ships and water: see Docs/ships.md.
 add_executable(ship_test tests/ship_test.cpp)
 target_link_libraries(ship_test PRIVATE rv Threads::Threads)
-foreach(part chart seas ways docks sail wait harbour meet earn change rig canal same)
+foreach(part chart seas ways docks sail wait keeper harbour meet earn change rig canal same)
     add_test(NAME ship_${part} COMMAND ship_test ${part})
 endforeach()
 
@@ -210,7 +210,7 @@ endforeach()
 
 add_executable(rival_test tests/rival_test.cpp)
 target_link_libraries(rival_test PRIVATE rv Threads::Threads)
-foreach(part copies1 copies2 bus coach truck train great half keeps search loop loops takeover late rich shares shops kinds ship air contest same oil)
+foreach(part copies1 copies2 bus coach truck train great half keeps search loop loops takeover late rich pieces shares shops kinds ship air contest same oil)
     add_test(NAME rival_${part} COMMAND rival_test ${part})
 endforeach()
 

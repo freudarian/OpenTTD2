@@ -38,7 +38,7 @@ void ARvWorld::ShowLoose()
 		TArray<FTransform>& Last = Loose.Last[k];
 		if (Where.IsEmpty() && Last.IsEmpty()) continue;
 		UInstancedStaticMeshComponent*& Part = Loose.Parts[k];
-		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
+		if (!Part) { Part = AddInstances(PieceMeshes[k], {}); Part->SetNumCustomDataFloats(3); Part->SetHasPerInstancePrevTransforms(true); Part->bAffectDistanceFieldLighting = !bLooseUnlit; if (k == art::piece::LIGHT_BEAM || k == art::piece::HEAD_BEAM || k == art::piece::LIGHT_POOL || k == art::piece::LIGHT_AHEAD) Part->SetCastShadow(false); }
 		const int32 Before = Last.Num();
 		if (Where.Num() > Before)
 		{
@@ -86,7 +86,9 @@ void ARvWorld::UpdateMovers(float Delta)
 	/* Homes make a fire when it is cold, most of them in the morning and the evening. Only the first few hundred metres, and never so many that trains and works lose their smoke. */
 	static const bool bHearths = RvHas(TEXT("Hearths"));
 	const double Early = FMath::Clamp(1 - FMath::Abs(Light.hour - 7.5) / 2.5, 0.0, 1.0), Late = FMath::Clamp(1 - FMath::Abs(Light.hour - 19.5) / 4, 0.0, 1.0);
-	const double Fires = !bHearths || Showing.bCalm ? 0 : FMath::Clamp((13 - Sky.degrees) / 13, 0.0, 1.0) * (0.35 + 0.45 * FMath::Max(Early, Late)) * (Showing.Detail < 0.8 ? 0.5 : 1);
+	/* In a large town fewer of them, everywhere: 150 fires fill most of the 1,000 puffs. */
+	const double Fires = !bHearths || Showing.bCalm ? 0 : FMath::Min(150.0 / FMath::Max(1, HearthsNear), FMath::Clamp((13 - Sky.degrees) / 13, 0.0, 1.0) * (0.35 + 0.45 * FMath::Max(Early, Late)) * (Showing.Detail < 0.8 ? 0.5 : 1));
+	int32 Hearths = 0;
 	if (Moment->Life) for (auto& [Key, C] : HomeCells)
 	{
 		if (C.Level < 1 || (C.In().Movers.IsEmpty() && C.In().Smoke.IsEmpty())) continue;
@@ -124,10 +126,12 @@ void ARvWorld::UpdateMovers(float Delta)
 			const FRvSmoke& M = C.In().Smoke[i];
 			if (M.Site == RV_HEARTH)
 			{
+				if (Fires <= 0 || Far > 800 || FVector::DistSquared(ToV(M.Mark.at), ViewPoint) > FMath::Square(600.0)) continue;
+				Hearths++;
 				const uint32 Own = uint32(int32(M.Mark.at.x * 10)) * 31 + uint32(int32(M.Mark.at.y * 10));
 				const double Every = 1.1, Shift = Dice(Own, 5) * Every;
-				if (Fires <= 0 || Far > 800 || Dice(Own, 4) >= Fires || Puffs.Num() > 1000 || FMath::FloorToDouble((Seconds + Shift) / Every) == FMath::FloorToDouble((Seconds - Delta + Shift) / Every)) continue;
-				if (FVector::DistSquared(ToV(M.Mark.at), ViewPoint) < FMath::Square(600.0)) Puff(ToV(M.Mark.at), FVector(0.9, 0.35, 0.9), 0.22f, 0.30f, 6, FLinearColor(0.72f, 0.72f, 0.73f, 0.20f));
+				if (Dice(Own, 4) >= Fires || Puffs.Num() > 1000 || FMath::FloorToDouble((Seconds + Shift) / Every) == FMath::FloorToDouble((Seconds - Delta + Shift) / Every)) continue;
+				Puff(ToV(M.Mark.at), FVector(0.9, 0.35, 0.9), 0.22f, 0.30f, 6, FLinearColor(0.72f, 0.72f, 0.73f, 0.20f));
 				continue;
 			}
 			/* A stove in the office of a dock or in a depot: a little, near by. */
@@ -147,6 +151,7 @@ void ARvWorld::UpdateMovers(float Delta)
 			else Puff(At, FVector(1.1, 0.4, 1.9), Size, 0.75f, 9, FLinearColor(0.17f, 0.16f, 0.155f, 0.34f * Part));
 		}
 	}
+	HearthsNear = Hearths;
 }
 
 static art::V3 GoodsColour(Cargo Kind)
@@ -1306,7 +1311,8 @@ void ARvWorld::AddLife(double Seconds)
 		/* Doors that open on the pavement, for people who go into a shop or come out of a house: -RvNoFrontDoors. Those behind a garden stay shut. */
 		static const bool bDoors = RvHas(TEXT("FrontDoors"));
 		std::vector<Vec2> Doors;
-		if (const FRvReading May(*Shared); May && bDoors && Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - 75, Eye.Y - 75}, {Eye.X + 75, Eye.Y + 75}))
+		/* As far as the people walk: a street that gets other doors gives its people other places, and they must not be seen to jump. */
+		if (const FRvReading May(*Shared); May && bDoors && Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - 200, Eye.Y - 200}, {Eye.X + 200, Eye.Y + 200}))
 		{
 			if (H->empty || H->great != GreatStep::None || H->kind == BuildingKind::Square || H->kind == BuildingKind::Park) continue;
 			const Vec2 Ahead = H->Front();

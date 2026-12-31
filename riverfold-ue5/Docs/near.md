@@ -119,8 +119,8 @@ Looked for in the code on 2026-12-31: what stood still although a player often l
 |---|---|---|---|
 | Trains and buses filled and emptied without anybody getting on or off | one person for each eighth of a wagon or bus: they come out of the door and walk to the station building, up the stairs or off the end; from a bus into a house of the same street. Others walk from the waiting people to the door. Who comes too late turns back. `RvBoarding.cpp`, `WayOffTrain` and `WayToTrain` of rvart/life.h | `-RvNoBoarding` | at most 40 people, about 10 pieces and 16,000 triangles each at full detail; 0.03 ms to work them out (measured here), some 0.1 ms with sending them (a guess) |
 | Goods came and went by themselves | somebody with a crate or sack goes to and fro while a wagon or truck loads or unloads, full in the right direction; coal and ore dust | `-RvNoPorters` | at most 13 people |
-| Chimneys of homes never smoked | below 13 degrees, more of them in the morning and the evening, within 600 m | `-RvNoHearths` | at most 1,000 small balls together with all other smoke, about 6 for each chimney |
-| Nobody went into a shop | in streets where doors open on the pavement 7 in 10 people walk from door to door (`IsFrontDoor` of rvart/town.h) | `-RvNoFrontDoors` | none in a frame: the same number of people. 0.006 ms for each house within 75 m on a worker, when the camera has moved 30 m |
+| Chimneys of homes never smoked | below 13 degrees, more of them in the morning and the evening, within 600 m | `-RvNoHearths` | at most 1,000 small balls together with all other smoke, about 6 for each chimney. So at most about 150 chimneys near the camera burn: in a large town fewer of them, but everywhere |
+| Nobody went into a shop | in streets where doors open on the pavement 7 in 10 people walk from door to door (`IsFrontDoor` of rvart/town.h) | `-RvNoFrontDoors` | none in a frame: the same number of people. 0.006 ms for each house within 200 m on a worker (7 to 8 ms in a large town), when the camera has moved 30 m |
 | People who wait on a platform or at a bus stop stood like statues | within 120 m they look around and shift their weight, and one in four of them has arms and legs, talks or opens an umbrella in the rain. `PoseWaiters` of rvart/life.h | `-RvNoStir` | they were pieces already, now sent to the card in each frame when near; 5 whole people for each platform or stop, 1 at Medium, none at Low |
 | Doors of coaches stayed shut | a dark opening and its leaves, hinged on old coaches and sliding on later ones, on the side of the platform: open just before somebody comes, shut two seconds after the last one. `DoorsOf` and `PoseCarDoors` of rvart/train.h | `-RvNoCoachDoors` | 2 or 3 pieces for each open door, at most 850 triangles; none at Low |
 | Nobody got on or off in yards with bays, in bays beside the lane and at ferries | from a bus or tram over the island beside it to the pavement; from a ferry over its gangway and along the free way on the dock to the land. People also wait at a bay beside the lane now | `-RvNoBoarding` | in the 40 and 14 people above |
@@ -399,7 +399,7 @@ What is left of the growth is nearly all trees, paths and hedges on lawns and tr
 | 7 | `-RvNoStreetTrees` | trees in streets | two flights |
 | 8 | `-RvNoGreens` | trees, paths and hedges on lawns: the largest saving, and the largest loss | two flights |
 
-For steps 1 to 6 one run is enough: `Scripts/dev.sh cheap order -RvOnly=trees+five+still+streets+slopes+windows`. A step that wins less than 0.2 ms is not worth its loss: skip it.
+For steps 1 to 6 one run is enough: `Scripts/dev.sh cheap order -RvOnly=five+still+streets+slopes+windows`. A step that wins less than 0.2 ms is not worth its loss: skip it.
 
 ### One session on Aurora
 

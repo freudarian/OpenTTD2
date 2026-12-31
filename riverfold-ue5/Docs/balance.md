@@ -59,6 +59,30 @@ The last column was played with a kinder fare, four times the metres up to 800 m
 
 These are all lines that a careful company of the computer built, the bad ones as well. The best quarter of the railways needs less than 4 years. A player who chooses one good place does better.
 
+## Ferries
+
+Measured on 2026-12-31 for version 41. A simple player with ferries only, through the buttons of the windows: ten years from 1950 on three maps of 16 km, lines up to 8 km. What one Gannet (580,000, costs 42,000 a year) earned in a year, from its third year on, in thousands:
+
+| Map | Smallest dock reaches 220 m | 450 m |
+|---|---|---|
+| 1 | 38 | 205 |
+| 3 | 59 | 119 |
+| 12 | 29 | 175 |
+
+- Speed, price and upkeep were not the problem. The ships sailed nearly empty, because only 110 to 560 people lived near a dock: the smallest one reached half as far as a railway station (420 m), and half of that is water. Now docks reach 450, 500 and 550 m (`DockOf`; before 220, 320 and 450).
+- The same two places 5 km apart, one vehicle or three buses, in thousands a year. The rules are the same as before, only the number of people near the stop differs:
+
+| People near each stop | Gannet | Three buses | A train of five carriages |
+|---|---|---|---|
+| 168 | 85 | 244 | 131 |
+| 336 | 287 | 478 | 368 |
+| 840 | 769 | 481 | 541 |
+
+- Tried and left out: a wait for the next ferry that counts for an eighth, and a rating that falls eight times as slowly at a dock. A ferry then earns 275 at the smallest places and 674 at the middle ones, about twice as much as a train, and a coal ship over 4 km 1,021 instead of 650.
+- A small dock in a village still doesn't pay over 8 km: look at "People close by" before you build.
+- Eight companies of the computer on two maps of 12 km from 1950 to 1962: 18 and 4 ships instead of 1 and 2, and a ferry keeps 61,000 and 93,000 a year after its costs (before, only the one or two best places had a ferry, 179,000 and 154,000). All companies together have 18 and 19 million after their loans, before 4 and 21 million of debt. `QUAY_TRIPS` stays as it is.
+- Cargo ships pay the same as before. Their docks reach more works now. A coal ship that brings coal to a steelworks without iron ore earns nothing once the store is full, as every other vehicle.
+
 ## Can a beginner live?
 
 Played on 2026-12-31 for version 39, always at the normal setting: ten years from 1925, with two rivals, only through the buttons of the windows. The careless player builds eight to eleven lines one after another, never pays anything back and never closes a line. The careful one pays back what it does not need, closes a line that has lost money for two years, adds vehicles and lines of the kind that pays best, builds one new line in nine months, and carries away what fills up a works. Both keep one train on each railway, so a player does better.

@@ -157,6 +157,23 @@ static bool CanFollow(Kind kind, const Model &a, const Model &b)
 	return a.tram == b.tram && a.load == b.load;
 }
 
+int32_t BetterFor(const World &w, Kind kind, uint8_t company, uint16_t model)
+{
+	const Dispatch &all = AllOf(w, kind);
+	const Model m = ModelOf(kind, model);
+	const int32_t year = w.Money()->Today().year;
+	int32_t best = -1, from = 0;
+	for (size_t k = 0; k < ModelsOf(kind); k++) {
+		const Model o = ModelOf(kind, uint16_t(k));
+		if (o.from <= m.from || o.from < from || !CanFollow(kind, m, o) || o.needs != m.needs || (o.partner >= 0 && o.partner < int32_t(k)) || !all.Sells(company, uint16_t(k), year) || all.Hidden(company, uint16_t(k))) continue;
+		if (o.kmh < m.kmh || o.power < m.power || o.pull < m.pull || o.room < m.room || o.range < m.range || o.runway > m.runway) continue;
+		if (o.kmh == m.kmh && o.power == m.power && o.room == m.room) continue;
+		if (kind == Kind::Ship) { const rv::ShipSize a = ShipModels()[model].size, b = ShipModels()[k].size; if (b.draught > a.draught || b.beam > a.beam || b.height > a.height) continue; } // It must fit through the same water.
+		best = int32_t(k); from = o.from;
+	}
+	return best;
+}
+
 Sheet MakeReplace(const World &w, const Ask &given)
 {
 	Ask ask = OneKind(given);
@@ -200,6 +217,9 @@ Sheet MakeReplace(const World &w, const Ask &given)
 	std::vector<Option> groups{{0, "", "The whole company"}};
 	for (auto &[id, g] : all.groups) if (g.company == ask.company) groups.push_back({id, "Group", g.name, true, "", false, g.colour});
 	list.buttons.push_back(Choice(13, ask, 0, "Group", "The whole company", "For which group", groups));
+	int wait = 0;
+	Each(w, kind, ask.company, [&](Kind, const Unit &u) { wait += !u.to_depot && !u.stopped && u.state != TrainState::InDepot && u.state != TrainState::Crashed && Within(all, u.group, group) && all.Stale(u, e); });
+	list.buttons.push_back(Grey(Press(20, "ToDepot", wait ? "Replace " + Count(wait) + " now" : "Replace now", "Those for which something new waits go to a depot at once, and then go on. Otherwise they go when they come past one", Send(ask, {Tell(ask, kind, GroupRun{group, GroupRun::Renew})})), wait ? "" : "Nothing new waits for them, or they are on their way already."));
 	const int32_t sort_of = kind == Kind::Train ? ask.Filter(1) : 0, needs = kind == Kind::Train ? ask.Filter(2) : 0;
 	if (kind == Kind::Train) {
 		list.buttons.push_back(Choice(16, ask, 1, "Filter", "Engines and wagons", "What to show", {{0, "", "Engines and wagons"}, {1, "Train", "Engines"}, {2, "Wagon", "Wagons"}}));
@@ -244,6 +264,8 @@ Sheet MakeReplace(const World &w, const Ask &given)
 		const int32_t age = h.many ? (day - h.oldest) / 365 : 0;
 		Cell to = Say(rule ? all.ModelName(ask.company, rule->to) : all.Sells(ask.company, n, year) ? "The same" : "Not for sale any more", rule ? (own ? Tone::Good : Tone::Dim) : all.Sells(ask.company, n, year) ? Tone::Dim : Tone::Warning);
 		if (rule && rule->old) to.text += ", when old";
+		const int32_t better = rule ? -1 : BetterFor(w, kind, ask.company, n);
+		if (better >= 0) { to.text = all.Sells(ask.company, n, year) ? "The same" : "Not for sale"; to.text += ". Better: " + all.ModelName(ask.company, uint16_t(better)); to.tone = Tone::Warning; to.tip = "Click to compare them, and to replace all of them at once"; }
 		if (rule && !own) to.tip = rule->group ? "By the rule of the group " + GroupName(w, kind, rule->group) : "By the rule for the whole company";
 		r.cells = {name, Number(h.many, Measure::Count), Number(age, Measure::Count, age >= m.life - 1 ? Tone::Warning : Tone::Normal), to};
 		if (!h.many) r.cells[2] = Say("");
@@ -263,7 +285,7 @@ Sheet MakeReplace(const World &w, const Ask &given)
 			r.buttons.push_back(Grey(b, own ? "" : "There is no rule for it."));
 		}
 		if (kind == Kind::Train && m.leads) {
-			Button b = Press(3, "Wagon", "", "Leave wagons out when the train would become longer than it was", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, own ? rule->to : n, false, !shorten, only_old})}));
+			Button b = Press(3, "Wagon", "", "Leave wagons out when the train would become too long for a station on its line", Send(ask, {Tell(ask, kind, ReplaceModel{group, n, own ? rule->to : n, false, !shorten, only_old})}));
 			b.pressed = own && rule->shorten;
 			r.buttons.push_back(Grey(b, own ? "" : "There is no rule for it."));
 		}
@@ -281,7 +303,10 @@ Sheet MakeReplace(const World &w, const Ask &given)
 		i.need = Need::Pick; i.question = "Compare the " + all.ModelName(ask.company, n) + " with which model?";
 		for (size_t k = 0; k < ModelsOf(kind); k++) if (const Model o = ModelOf(kind, uint16_t(k)); k != n && all.Sells(ask.company, uint16_t(k), year) && !(o.partner >= 0 && o.partner < int32_t(k)) && CanFollow(kind, m, o)) i.options.push_back({int64_t(k) + 1, o.icon, all.ModelName(ask.company, uint16_t(k)), true, "", ask.Filter(4) == int32_t(k) + 1});
 		int32_t b = ask.Filter(4) - 1;
-		if (std::none_of(i.options.begin(), i.options.end(), [&](const Option &o) { return o.value == b + 1; })) b = rule ? rule->to : i.options.empty() ? -1 : int32_t(i.options.back().value) - 1;
+		if (std::none_of(i.options.begin(), i.options.end(), [&](const Option &o) { return o.value == b + 1; })) {
+			const int32_t better = BetterFor(w, kind, ask.company, n);
+			b = rule ? rule->to : better >= 0 ? better : i.options.empty() ? -1 : int32_t(i.options.back().value) - 1;
+		}
 		Part both;
 		both.kind = Part::Kind::Table; both.title = "Beside each other";
 		both.columns = {Title(ask, 0, "", "Costs in a year"), Title(ask, 0, all.ModelName(ask.company, n), "Westland Clipper 200", true), Title(ask, 0, b < 0 ? "" : all.ModelName(ask.company, uint16_t(b)), "Westland Clipper 200", true)};

@@ -128,6 +128,27 @@ static Button NumberButton(int32_t id, const Ask &ask, size_t filter, int value,
 
 /* ---------------------------------------------------------------- Depots */
 
+/** Which ships can never come to this dock, or leave this shipyard for a dock, before somebody pays for it and for them. Station: the dock, or 0. Gate: of the shipyard. */
+static void AddShips(const Ground &g, const Layout &layout, uint32_t station, Vec2 gate, Preview &p)
+{
+	std::string small, cut;
+	bool some = false, other = false;
+	for (const ShipModel &m : ShipModels()) {
+		const auto sea = g.seas.find(m.size);
+		if (sea == g.seas.end() || !sea->second || !OnSale(m, g.year, g.climate)) continue;
+		const double body = m.length / 10.0;
+		std::vector<int> here;
+		if (station) here = PortsOf(*sea->second, layout, station, body); else if (const int at = sea->second->Nearest(gate, 60); at >= 0) here.push_back(sea->second->part[size_t(at)]);
+		if (here.empty()) { small += (small.empty() ? "" : ", ") + std::string(m.name); continue; }
+		bool any = false, way = false;
+		for (auto &[id, owner] : layout.owners) if (owner == g.company && id != station && !way) if (const std::vector<int> there = PortsOf(*sea->second, layout, id, body); !there.empty()) { any = true; way = Joined(*sea->second, g.canals.get(), here, there); }
+		other |= any; some |= way;
+		if (any && !way) cut += (cut.empty() ? "" : ", ") + std::string(m.name);
+	}
+	if (!small.empty()) p.facts.push_back(Fact("Too small or shallow for", Say(small, Tone::Warning)));
+	if (other && !some) p.facts.push_back(Fact(station ? "To your other docks" : "To your docks", Say("There is no way by water", Tone::Bad)));
+	else if (!cut.empty()) p.facts.push_back(Fact(station ? "No way to your other docks for" : "No way to your docks for", Say(cut, Tone::Warning)));
+}
 enum { D_TURN, D_RAIL, D_ROAD };
 static int NowRail(int32_t year) { const int32_t from = SpecOf(Rail::Electric).from; return from && from <= year ? int(Rail::Electric) : int(Rail::Plain); }
 static Sheet DepotPanel(const World &w, const Ask &ask)
@@ -327,6 +348,7 @@ static Preview DepotWork(const Ground &g, const Terrain &land, const Hand &h)
 	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
 	if (auto y = plan.harbours->yards.find(plan.fresh); y != plan.harbours->yards.end()) p.marks.push_back(Spot({y->second.p.x, y->second.p.y, y->second.z}, "Shipyard", Tone::Good));
 	if (plan.depth) p.facts.push_back(Fact("Water", Say(std::to_string(plan.depth / 10) + "." + std::to_string(plan.depth % 10) + " m deep")));
+	if (auto y = plan.harbours->yards.find(plan.fresh); y != plan.harbours->yards.end() && g.around->layout) AddShips(g, *g.around->layout, 0, y->second.Gate(), p);
 	Finish(g, p, plan.cost, false);
 	p.commands = {By(h.ask, BuildHarbour{d})};
 	return p;
@@ -465,7 +487,7 @@ static Preview StopWork(const Ground &g, const Terrain &land, const Hand &h)
 
 /* ---------------------------------------------------------------- Signals */
 
-enum { I_SORT, I_LOOK, I_BOTH, I_EVERY, I_FILL, I_TURN };
+enum { I_SORT, I_LOOK, I_BOTH, I_EVERY, I_FILL, I_TURN, I_JUNCTION };
 static constexpr int32_t LAMPS_FROM = 1935;  ///< From this year signals that look "by year" have lamps in the pictures.
 static Sheet SignalPanel(const World &w, const Ask &ask)
 {
@@ -491,7 +513,7 @@ static Sheet SignalPanel(const World &w, const Ask &ask)
 	const int far = Or(ask, I_EVERY, 250);
 	for (int m : {50, 100, 150, 200, 250, 300, 400, 500, 750, 1000}) every.push_back(NumberButton(100 + m, ask, I_EVERY, m, m == far, std::to_string(m) + " m", "So far from each other, when you pull along a track"));
 	KeyNext(every, ask, Deed::More, Deed::Fewer);
-	Sheet s = Panel(ask, {}, {Toggle(40, ask, I_BOTH, false, "Mirror", "Both directions", "One on each side of the track"), Toggle(41, ask, I_FILL, false, "Next", "Up to the next switch", "One click fills the track, with that distance between them")},
+	Sheet s = Panel(ask, {}, {Toggle(40, ask, I_BOTH, false, "Mirror", "Both directions", "One on each side of the track"), Toggle(41, ask, I_FILL, false, "Next", "Up to the next switch", "One click fills the track, with that distance between them"), Toggle(42, ask, I_JUNCTION, false, "Join", "Around a junction", "One click puts a signal before each switch of a junction, where a waiting train blocks nobody. Tracks on which two trains would meet get none")},
 		{"Click beside a track, on the right side for the trains that it is for.", "Click on a signal to turn it. Pull along a track for a row. That also changes the signals that stand there into this kind."});
 	Before(s, {Choices("Kind of signal", std::move(sorts)), Choices("Look", std::move(looks)), Choices("Distance in a row", std::move(every)), Turning(ask, true, !Yes(ask, I_BOTH, false), "It has both sides already.")});
 	return s;
@@ -505,6 +527,7 @@ static Preview SignalWork(const Ground &g, const Terrain &land, const Hand &h)
 	const Vec2 a = pulled || h.down ? h.from : h.at, from = turned ? Mirrored(*g.net, rv::Kind::Track, a, 6) : a;
 	d.ax = Mm(from.x); d.ay = Mm(from.y); d.bx = Mm(h.at.x); d.by = Mm(h.at.y);
 	d.drag = pulled; d.fill = !pulled && Yes(h.ask, I_FILL, false);
+	if (!pulled && Yes(h.ask, I_JUNCTION, false)) { d.tool = RailTool::Junction; d.ax = Mm(a.x); d.ay = Mm(a.y); }
 	d.kind = KINDS[sort]; d.one_way = sort == 1; d.both = Yes(h.ask, I_BOTH, false);
 	d.look = SignalLook(std::clamp(Or(h.ask, I_LOOK, int(SignalLook::ByYear)), 0, int(SignalLook::COUNT) - 1));
 	d.every = std::clamp(Or(h.ask, I_EVERY, 250), 50, 1000);
@@ -516,6 +539,7 @@ static Preview SignalWork(const Ground &g, const Terrain &land, const Hand &h)
 		p.marks.push_back(Spot(e->At(x->second.s), sort < 2 ? "PathSignal" : "Signal", Tone::Good));
 		if (p.marks.size() > 200) break;
 	}
+	if (plan.single) p.facts.push_back(Fact("Without a signal", Say(Many(plan.single, "single track", "single tracks"))));
 	if (plan.room < 1e8) p.facts.push_back(Fact("Room behind it", Number(plan.room, Measure::Metres, plan.tight ? Tone::Warning : Tone::Normal)));
 	if (plan.tight) p.facts.push_back(Fact("Look out", Say("your longest train stands on the switch when it waits here", Tone::Warning)));
 	Finish(g, p, plan.cost, false);
@@ -556,6 +580,7 @@ static Preview DockWork(const Ground &g, const Terrain &land, const Hand &h)
 	for (const Corridor &pad : plan.pads) p.marks.push_back(OfPad(pad, Tone::Good));
 	if (!plan.area.empty()) p.marks.push_back(Spot(plan.area[plan.area.size() / 2], "Dock", Tone::Good));
 	if (plan.depth) p.facts.push_back(Fact("Water", Say(std::to_string(plan.depth / 10) + "." + std::to_string(plan.depth % 10) + " m deep")));
+	AddShips(g, *plan.layout, plan.station, {}, p);
 	AddServed(g, land, plan, p, Yes(h.ask, K_AREA, true));
 	Finish(g, p, plan.cost);
 	p.commands = {By(h.ask, BuildStation{d})};

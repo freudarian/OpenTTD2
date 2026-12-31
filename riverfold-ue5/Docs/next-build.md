@@ -291,9 +291,22 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 40, so far
+## Version 41
 
-Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empties `Game/Content/Generated` first, or models that are gone would go into the package; only its folder `Sound` stays, because `-RvSounds` alone makes that one. RiverfoldEditor has two new files, `ArtStreetWorlds.cpp` and `ArtToyStation.cpp`. The saves are version 14; those of 39 open.
+Not built in Unreal yet. No assets again. A new file of the game: `RvBoarding.cpp`. The saves stay version 14.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| People get on and off, and move while they wait; doors of coaches open; somebody carries the goods; homes smoke when it is cold; people go in and out of doors | [near.md](near.md), "What moves (version 41)", with a switch for each | `dev.sh look 41` for a bus, a cold morning and a shopping street; a train and a ferry by hand. To measure: with and without -RvNoBoarding and -RvNoHearths |
+| "Replace now" in the window Replace, signals around a junction with one click, a second track goes around a platform, a track over a road at a sharp angle becomes a bridge, and the bars say beforehand when a council refuses (rules and windows only). Games of 40 and 41 can't play together | [trains.md](trains.md), [tools.md](tools.md) | the signal bar with "Around a junction" on a junction without signals |
+| Docks reach further (450, 500 and 550 m), so ferries fill and earn (rules only) | [stations.md](stations.md), [balance.md](balance.md) | a dock in the hand: its circle |
+| A ship is not offered docks that it can't use, with the reason; "Change tracks" changes what it shows (windows only) | [windows.md](windows.md) | the orders of a ship: "Choose a station by its name" |
+| A break in the line of up to two minutes loads no world, and when the host stops for good a guest goes on, and the others get their own companies there (rules and windows only; read in the Unreal code: nothing to connect, because commands keep their numbers and the world stays the same one) | [multiplayer.md](multiplayer.md), "When the host stops for good" | two computers: pull out the cable for 30 seconds. No loading picture may come |
+| A guest whose line was gone comes back by itself, also when the host opens the game again from its last save (rules and windows only) | [connection.md](connection.md), "Tried over a poor line" | two computers: pull the plug of one for half a minute |
+
+## Version 40
+
+The PC compiled b2c5f2985 of it without a fault, and no Unreal code changed after that. Nothing of it was seen or measured yet. **All assets again** (`dev.sh assets`). A full run empties `Game/Content/Generated` first, or models that are gone would go into the package; only its folder `Sound` stays, because `-RvSounds` alone makes that one. RiverfoldEditor has two new files, `ArtStreetWorlds.cpp` and `ArtToyStation.cpp`. The saves are version 14; those of 39 open.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -304,6 +317,13 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empt
 | Choose, sell and share orders for a whole list, one message for the losses of a year, who did what in the company (rules and windows only) | [windows.md](windows.md) | the list of vehicles, with some of them chosen |
 | Each kind of goods can have a real destination, a setting (rules and windows only) | [stations.md](stations.md) | the settings of a new game |
 | Rich rivals invest in their towns and works, and share airports; slow aircraft land sooner (rules only) | [rivals.md](rivals.md), [aircraft.md](aircraft.md) | a game with rivals after some years |
+| Sea up to the horizon, pale mist, calmer marshes, dry plants in the desert, narrower rows on fields | [look.md](look.md), "Version 39 beside version 38" | `dev.sh look 40-sea`, `look 40-mist` and `look 39-desert`; the switches stand there |
+| Rivals build roads for trucks, only the missing piece of one, and bridges at sharp angles are long enough (rules only) | [rivals.md](rivals.md) | a game with rivals after some years |
+| Repaired in `dev.sh look`: it starts with `-RvOnlyBars`, or the old tools of the tests take the keys for Road and Track; a building is asked for with its place; no note about Escape over a picture | `RvChecks.cpp`, `RvPlayer.cpp` | `look 39-house`, `look 39-connects`, `look 39-first`, `look 39-edge-large` |
+| Vehicles go to a depot for a newer model also without breakdowns, signals and tracks find their place at platforms and switches, and a waiting train says who stands first in its queue (rules and windows only) | [trains.md](trains.md) | a train that waits at a red signal: its window |
+| Two trucks more in the toy world: Drum (1942) and Domino (1985) | `Art/src/toy_vehicles.cpp` | the shop of a truck depot there, and both on the road with their lamps by night |
+| Banks without ribs: straight at the ends of airports, docks, bus stations and works, and soft where a bridge begins (rules only, map rules 8) | [maps.md](maps.md) | the airport of `dev.sh look 39-airport`, and a bridge from the side |
+| When two players change the orders of one vehicle, the first change stands and the second player is told; a better model is named; a loan above the most, and ships that can't go somewhere, are explained (rules and windows only) | [saving.md](saving.md), [ships.md](ships.md) | the orders of a ship, and `dev.sh together` |
 | Goods of the toy world pay less for each unit, because its vehicles take two to four times as many (rules only) | [economy.md](economy.md) | the prices in a toy world |
 | A new track keeps 20 m from truck stops and yards, and a truck that blocks a queue for minutes is towed to a depot (rules only) | [roads.md](roads.md), [stations.md](stations.md) | an old saved game with a queue that stood still |
 
@@ -312,6 +332,15 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empt
 - **To measure:** the memory of the card at Ultra in `dev.sh levels -RvOpen=full-2020`, beside 39. The coarser distance fields of 40 are in that number too, but the log tells them apart: `rhi.DumpResourceMemory 60` names the distance fields, while the spare shapes are the hundreds of small things that are only in its total.
 - **To look at once:** seeing through houses, trees and trains; the small pictures of models in the windows; crowns far away. Smoke, beams of light and models of add-ons are not made for Nanite and keep their own shape.
 - **If a model is missing in the package but not in the editor:** take the line out and package again. Search the log for "fallback" first.
+
+**What the numbers of 39 left** (files `first-run-39-*` in the project files):
+
+- **The four frames of 68 to 83 ms at Ultra were behind the loading picture**, so nobody sees them. While playing one of 66 ms was left. Unreal was putting new houses and trees in the list for its soft light (`UpdateDistanceFieldObjectBuffers`), on one thread. [Epic's advice](https://forums.unrealengine.com/t/distance-field-performance-when-toggling-datalayers/2735145) is `r.DistanceFields.ParallelUpdate` and `r.GPUScene.ParallelUpdate`: on now. To see: frames over 50 ms in the usual flight with `-RvSlow`.
+- **A row `moving`** leaves all that drives out of that list, as Epic advises for small things: `dev.sh cheap moving -RvOnly=moving`, at Ultra. Look under trains and trucks, where it may get a little lighter. Off until somebody has seen it.
+- **Planning a line does not hold up the picture**: it runs beside it, and takes 0.24 ms for 150 m, 1.0 for 600 m and 4.5 for 2 km in the full world (11 before; `FindCrosses` jumps over what is far away, with the same answers). The 396 ms of `dev.sh draws` were the search for ten places with hundreds of trials, only in that test.
+- **The frame of 412 ms in the very first start** waited for threads that help. `slow.txt` now also says where those are ("helpers"): the usual first run with `-RvSlow` tells it.
+- **False teeth on roofs at Low**: `r.Shadow.Virtual.NormalBias` 2 there (it was 1 in 39). Look at the spire of `levels` level 0, and whether a strip of light has come back between a house and its shadow.
+- **Memory:** at Low half of what the game takes (2.4 of 4.6 GB, 1920 x 1080) is room that Unreal uses for a part of each picture. The log now ends with a second list that names it (`Transient=yes`). One trial to go with it: a run at Low with `-RvTry=room`, which gives Nanite a third of the room for one list; Epic calls the usual 3 "a bit overkill" ([forum](https://forums.unrealengine.com/t/question-about-nanite-transient-buffers-and-r-nanite-rasterindirectionmultiplier/2662222)). If parts of models are missing in a full city, it is too little. 56 MB for sparks that the game does not have are gone.
 
 **Five rows of `dev.sh cheap` are gone** with their code: `single`, `lit`, `light`, `lighter`, `trees`. Only Low has simpler trees (`bCalm`), always all of them.
 
@@ -336,7 +365,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 40` makes the pictures with 40 in their name, `look 39` to `look 37` those of the versions before, `look` all 76, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 41` makes the pictures with 41 in their name, `look 40` to `look 37` those of the versions before, `look` all 81, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.

@@ -52,6 +52,8 @@ uint32_t number = guest.Do(command);    // Asks the host.
 - Save `Pass()` for each game. With that ticket somebody comes back as the same player, with the same company. It stays the same for as long as the host knows the player, also when the line breaks while joining or the host goes on from an older save.
 - A guest first watches. `Do(StartCompany)` starts a company, `Join(company, password)` joins one, `Join(0)` watches again. Whoever started a company that still exists cannot start another one: they join it again, or the host closes it.
 - The list of players (`People()`, `Room()`) can be a moment earlier than the world: look up a company before you use it.
+- After a broken line `Again()` knocks as the same player on a new line, and the last world stays in `Now()`. The host keeps the last two minutes (at most 16 MB): the guest says which `Go` came last, gets the rest (`Resumed`), sends again what never arrived, and goes on with the same world. Undo stays too. After a longer break, or when the host has another world, the whole world comes, and the player hears that the last things did not arrive. `rvui::Together` calls it by itself.
+- When something is refused where another player built in the last five seconds, the reason begins with that name: "Anna was building here just before you."
 - `on_new_world` can come again later: when the worlds became different, or when the host began another one. Never keep pointers into the old world.
 
 ## Together and against each other
@@ -61,6 +63,12 @@ uint32_t number = guest.Do(command);    // Asks the host.
 - The host puts the player and the company into each command, so nobody can act for somebody else. The world itself checks what belongs to whom.
 - `ForHost(command)` tells which commands only the host may give.
 - When somebody joins, undo ends for everybody (`Settle`), because the newcomer does not know what there was to undo.
+
+## When the host stops for good
+
+Each guest has the names, the companies and the locks of the tickets of everybody (`Heirs`), so with `Guest::Book()` any of them can go on as the host. Each game has a number that stays the same (`Host::Game()`), and the host says it first. So a player who comes to that game at another address finds the right ticket, and gets the own company back. The first host too: `Host::Own` gives that player a ticket like the others. A name alone gives nothing: that player watches, and the host can give a company in the window Players.
+
+Passwords of the game and of companies do not travel, so those companies only let in who was in them. Whoever goes on as the host could, with changed code, learn the tickets of who comes there, and use them in the first game. So go on with people you trust.
 
 ## The same world
 
@@ -85,8 +93,8 @@ The texts of add-ons, and the stories and rivals that players wrote, are part of
 - Commands wait in a row for each player, and everybody has a turn. The host works at most 15 ms on them in a frame, and a quarter of a second in each second for one player.
 - Two wrong passwords are free. After that an address waits longer each time, up to a minute.
 - Passwords use PBKDF2 with 600,000 rounds, and the exchange of SCRAM (RFC 5802): both sides prove that they know the password, and nobody who listens can use the answer again.
-- Who says nothing for 15 seconds is dropped. Who stays more than 20 seconds behind gets a warning, and has to leave after a minute.
+- Who says nothing for 15 seconds is dropped. In the first minute after loading it may take 60 seconds, because a slow computer is busy with the picture. Who is more than 20 seconds behind and comes no nearer gets a warning, and has to leave after a minute. Whoever comes nearer may stay, however long it takes. Loading only ends when nothing has arrived for ten minutes.
 
 ## Trying it
 
-`online_test` runs a host and guests in one program, with slow lines that cut everything in odd pieces: `join`, `companies`, `trouble`, `strangers`, `together`, `nonsense` (thousands of commands with impossible values) and `large`. `online_wire` and the program `rv_together` use a real line (connection.md). Two real computers have not been tried yet.
+`online_test` runs a host and guests in one program, with slow lines that cut everything in odd pieces: `join`, `companies`, `trouble`, `broken`, `strangers`, `together`, `nonsense` (thousands of commands with impossible values) and `large`. `online_wire` and the program `rv_together` use a real line (connection.md). Two real computers have not been tried yet.

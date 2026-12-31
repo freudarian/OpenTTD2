@@ -94,6 +94,7 @@ struct Plane : Unit {
 		a(s.goal, s.way.arcs, s.way.length, s.along, s.over, s.strip, s.layer, s.layer_from, s.round.x, s.round.y, s.lowest, s.level, s.dodge, s.dodge_z, s.dodge_until, s.queued, s.searched, s.limp, s.sink, s.last_way);
 		MaybeCargo(a, s.kind);
 		a.Since(3, s.via);
+		a.Since(14, s.losing);
 	}
 };
 
@@ -272,6 +273,7 @@ private:
 	Vec3 PlaceOf(const Unit &unit) const override;
 	int32_t BuiltOf(const Unit &unit) const override { return static_cast<const Plane &>(unit).built; }
 	int32_t LifeOf(const Unit &unit) const override { return static_cast<const Plane &>(unit).Model().life; }
+	bool Stale(const Unit &unit, const Economy &economy) const override { const Plane &v = static_cast<const Plane &>(unit); return this->Renews(v, v.model, v.built, v.Model().life, economy); }
 	int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const override;
 	std::string NotReady(const Unit &) const override { return ""; }
 	void Forget(Unit &unit) override;

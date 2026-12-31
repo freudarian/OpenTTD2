@@ -848,10 +848,14 @@ void ARvPlayer::PressChecks(float Delta)
 					const bool bLevel = GRvTaste.display != Usual.display;
 					GRvTaste.wash = Usual.wash; GRvTaste.from = Usual.from; GRvTaste.display = Usual.display; GRvTaste.first_line = Usual.first_line;
 					if (bLevel) RvShowScreen();
-					HeldAt.Reset(); bHelpInTest = false;
-					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow"); // Only the land.
+					HeldAt.Reset(); PoseInTest.Reset(); bHelpInTest = false;
+					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow") || Act == TEXT("mist") || Act == TEXT("hour"); // Only the land.
 				});
-				auto Open = [this](rvui::Window Which, uint32 About = 0, uint8 Sort = 0, int32 Tab = 0) { rvui::Ask Next = Who(); Next.window = Which; Next.about = About; Next.kind = Sort; Next.tab = Tab; OpenUi(Next, -2); };
+				auto Open = [this](rvui::Window Which, uint32 About = 0, uint8 Sort = 0, int32 Tab = 0) {
+					rvui::Ask Next = Who(); Next.window = Which; Next.about = About; Next.kind = Sort; Next.tab = Tab;
+					if (Which == rvui::Window::Building) Next.filter = {int32(Focus.X * 1000), int32(Focus.Y * 1000)}; // It is looked for near this place.
+					OpenUi(Next, -2);
+				};
 				/* Its page is made, says something, and was drawn. */
 				auto Stands = [this](rvui::Window Which) {
 					const int32 i = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
@@ -873,8 +877,9 @@ void ARvPlayer::PressChecks(float Delta)
 				}
 				if (Act == TEXT("first")) // The strip that teaches, and with a 1 after a click on the track.
 				{
-					Do([this, bTrack = Number(10) > 0] { GRvTaste.first_line = true; bHelpInTest = true; if (bTrack) BenchKey(rvui::Deed::Track); });
-					return [this] { return !Step.text.empty(); };
+					const bool bTrack = Number(10) > 0;
+					Do([this, bTrack] { GRvTaste.first_line = true; bHelpInTest = true; if (bTrack) BenchKey(rvui::Deed::Track); });
+					return [this, bTrack] { return !Step.text.empty() && Bench.hand.has_value() == bTrack; };
 				}
 				if (Act == TEXT("wash"))
 				{
@@ -887,6 +892,12 @@ void ARvPlayer::PressChecks(float Delta)
 				{
 					Do([Level = rvui::Display::Level(int32(Number(10)))] { GRvTaste.display = rvui::OfQuality(GRvTaste.display, Level); RvShowScreen(); });
 					Wait(3); // The light needs some frames.
+				}
+				else if (Act == TEXT("mist")) Do([this] { rvui::Photo Photo; Photo.sky = rvui::Photo::Sky::Mist; PoseInTest = Photo; });
+				else if (Act == TEXT("hour"))
+				{
+					Do([this, Hour = Number(10)] { rvui::Photo Photo; Photo.hour = Hour; PoseInTest = Photo; });
+					Wait(8); // Smoke has to rise first.
 				}
 				else if (Act == TEXT("near"))
 				{

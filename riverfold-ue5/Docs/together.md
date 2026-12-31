@@ -32,7 +32,7 @@ All calls are on the thread of the game, and callbacks come from inside `Update`
 
 ## What a player sees
 
-- **Play together**: open the own game (name, password, number of players, port), games found at home, an address, and where one has been before. While joining: the password, how far loading is, and why it ended. After a broken line one can come back, or go on alone with the world as it was.
+- **Play together**: open the own game (name, password, number of players, port), games found at home, an address, and where one has been before. While joining: the password, how far loading is, and why it ended. After a broken line the guest comes back by itself, for five minutes, and sees the last world meanwhile. `Status()` says so, and after four seconds without a word from the host also how long it has been silent. When the host has stopped, there are the buttons "Come back" and "Go on alone". Whoever goes on alone can open that game to the others: each of them, and the first host, finds the own company there.
 - **Players**: who is here, their company and delay. Whisper, mute, invite. For who looks after the game: only watch, remove, ban. Below: companies to join, starting one, watching, and who may join the own company.
 - **Chat**: to everybody, the company or one player, and pointing at a place.
 - **Rules**: pause, speed, saving, limits, empty companies, passwords, banned addresses.

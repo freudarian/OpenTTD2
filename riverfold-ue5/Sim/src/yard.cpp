@@ -402,6 +402,11 @@ int32_t Railway::BuiltOf(const Unit &unit) const
 	for (const RailCar &c : static_cast<const RealTrain &>(unit).cars) built = std::min(built, c.built);
 	return built;
 }
+bool Railway::Stale(const Unit &unit, const Economy &economy) const
+{
+	const std::vector<RailCar> &cars = static_cast<const RealTrain &>(unit).cars;
+	return std::any_of(cars.begin(), cars.end(), [&](const RailCar &c) { return this->Renews(unit, c.model, c.built, TrainModels()[c.model].life, economy); });
+}
 int32_t Railway::LifeOf(const Unit &unit) const
 {
 	int32_t life = 99;
@@ -489,8 +494,15 @@ std::string Railway::Replace(RealTrain &t, Scene &scene, bool now)
 		changed = true;
 	}
 	if (!changed) return why;
-	/* It must still fit its platforms: the last wagons go. */
-	while (shorten && LengthOf(t.cars) > before && t.cars.size() > 1) {
+	/* It must still fit its platforms: the last wagons go. A train that was too long already does not get longer. */
+	double room = 1e9;
+	if (auto l = this->lists.find(t.list); shorten && l != this->lists.end()) for (const Order &o : l->second.orders) {
+		if (o.kind != OrderKind::Station || o.pass) continue;
+		double longest = 0;
+		for (auto &[id, b] : scene.stations.Plan()->berths) if (b.station == o.target && b.kind == StopKind::Rail && (!o.berth || o.berth == id)) longest = std::max(longest, b.to - b.from);
+		if (longest > 0) room = std::min(room, longest);
+	}
+	while (shorten && LengthOf(t.cars) > before && LengthOf(t.cars) / 10.0 > room && t.cars.size() > 1) {
 		size_t last = t.cars.size();
 		for (size_t i = t.cars.size(); i-- > 0;) if (!TrainModels()[t.cars[i].model].engine && !t.cars[i].tied && !(i > 0 && t.cars[i - 1].tied)) { last = i; break; }
 		if (last == t.cars.size()) break;
@@ -524,7 +536,7 @@ Facts Railway::FactsOf(uint8_t company, int32_t day) const
 		f.vehicles++;
 		const int64_t before = t.earned_before - t.cost_before;
 		f.earning += t.whole_year && before > 0;
-		f.losing += t.whole_year && before < 0;
+		f.losing += t.losing;
 		int32_t built = day;
 		for (const RailCar &c : t.cars) { built = std::min(built, c.built); f.property += WorthOf(c, day); }
 		if (day - built >= 730) { f.old_vehicles++; if (first || before < f.worst) f.worst = before; first = false; }

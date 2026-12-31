@@ -241,7 +241,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	});
 	if (!ok || !choices.Problem().empty()) return nullptr;
 	std::shared_ptr<const MapPlan> map = known;
-	if (!map || map->Digest() != digest) map = MapPlan::Make(choices, parallel, progress);
+	if (!map || map->Digest() != digest) map = MapPlan::Make(choices, parallel, [&](const char *step, double done) { return !progress || progress(step, done * 0.3); });
 	if (!map) { problem.clear(); return nullptr; }
 	if (map->Digest() != digest || HeightsOf(*map) != heights) { problem = "This version of Riverfold makes another land than the one that this game was saved with."; return nullptr; }
 
@@ -279,7 +279,12 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 		return LoadLand(l, *map, tiles[part], land_room);
 	});
 	/* A file that asks for something that is not there is no good file, also when the game could go on with an empty value. */
-	parallel(int(jobs.size()), [&](int i) { const uint32_t before = MissedHere(); if (!jobs[size_t(i)]() || MissedHere() != before) good = false; });
+	std::atomic<int> read_now = 0;
+	parallel(int(jobs.size()), [&](int i) {
+		const uint32_t before = MissedHere();
+		if (!jobs[size_t(i)]() || MissedHere() != before) good = false;
+		if (const int n = ++read_now; progress) progress("", 0.3 + 0.55 * n / double(jobs.size()));
+	});
 	if (!good || !w->net->Sound()) return nullptr;
 	for (auto &[town, less] : w->stations->pays) for (auto &[kind, pay] : less) if (pay < tune::SHOP_LEAST || pay > 1000) return nullptr; // More than the usual price.
 	for (auto &list : tiles) for (auto &[tile, now] : list) w->land.Load(tile, std::move(now));

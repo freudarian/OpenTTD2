@@ -67,6 +67,14 @@ Swap *Dispatch::RuleFor(const Unit &t, uint16_t model, bool old)
 	Swap *rule = const_cast<Swap *>(this->RuleOf(t.company, t.group, model));
 	return rule && (old || !rule->old) ? rule : nullptr;
 }
+bool Dispatch::Renews(const Unit &t, uint16_t model, int32_t built, int32_t life, const Economy &e) const
+{
+	const Habits &habit = this->HabitsOf(t.company);
+	const bool old = habit.Old(e.clock.day - built, life);
+	const Swap *rule = this->RuleOf(t.company, t.group, model);
+	if (rule && rule->old && !old) rule = nullptr;
+	return (rule || (habit.renew && old)) && this->Sells(t.company, rule ? rule->to : model, e.Today().year);
+}
 int32_t Dispatch::ColourOf(const Unit &t) const
 {
 	auto g = this->groups.find(t.group);
@@ -152,10 +160,13 @@ void Dispatch::YearEnds(Scene &scene)
 	struct Lost { const Unit *worst = nullptr; int many = 0; int64_t most = 0; };
 	std::map<uint8_t, Lost> lost;
 	this->Each([&](Unit &t) {
+		const int64_t older = t.earned_before - t.cost_before;
 		t.earned_before = t.earned; t.cost_before = t.cost;
 		t.earned = t.cost = 0;
 		t.whole_year = scene.economy.clock.day - this->BuiltOf(t) >= 365;
-		if (!t.whole_year || t.earned_before >= t.cost_before || (t.stopped && t.state == TrainState::InDepot)) return;
+		const int64_t last = t.earned_before - t.cost_before;
+		t.losing = t.whole_year && last < 0 && last + older < 0 && (scene.economy.clock.day - this->BuiltOf(t) >= 730 || !this->Stops(StopKind::Dock, {}));
+		if (!t.losing || (t.stopped && t.state == TrainState::InDepot)) return;
 		Lost &l = lost[t.company];
 		l.many++;
 		if (const int64_t less = t.cost_before - t.earned_before; less > l.most) { l.most = less; l.worst = &t; }
@@ -205,11 +216,19 @@ std::string Dispatch::WhyNot(uint32_t unit, const std::vector<Order> &orders, co
 }
 bool Dispatch::StopsAt(const Unit &t, StopKind kind) const { auto l = this->lists.find(t.list); return l != this->lists.end() && this->Stops(kind, l->second); }
 
+uint64_t SealOf(const std::vector<Order> &orders) { Hasher h; h(orders); return h.hash ? h.hash : 1; }
+
 Answer Dispatch::Shared(uint8_t company, const SetOrders &c, Scene &scene)
 {
 	Answer a;
 	Unit *t = this->Mine(company, c.train, a);
 	if (!t) return a;
+	if (c.seen && c.seen != SealOf(rv::ItemOf(this->lists, t->list).orders)) {
+		/* While times are measured the list changes at every stop, and that is nobody's change. */
+		bool measured = false;
+		this->Each([&](const Unit &x) { measured |= x.list == t->list && x.fill; });
+		if (!measured) return No("Somebody else changed these orders just before you. This is the new list: look at it, and try again.");
+	}
 	if (c.orders.size() > 200) return No("A list can have at most 200 orders.");
 	if (std::string why = this->CannotFollow(company, c.orders, scene); !why.empty()) return No(why);
 	std::string never;
@@ -391,11 +410,17 @@ Answer Dispatch::Shared(uint8_t company, const GroupRun &c, Scene &scene)
 {
 	if (!this->GroupOf(company, c.group)) return No("This group no longer exists.");
 	if (c.what >= GroupRun::COUNT) return No("This is not possible.");
+	int went = 0, lost = 0;
 	this->Each([&](Unit &t) {
 		if (t.company != company || !this->InGroup(t.group, c.group) || t.state == TrainState::Crashed) return;
-		if (c.what == GroupRun::Service) { if (!t.to_depot && t.state != TrainState::InDepot) this->ToDepot(company, t.id, false, scene); }
+		if (c.what == GroupRun::Renew) {
+			if (t.to_depot || t.stopped || t.state == TrainState::InDepot || !this->Stale(t, scene.economy)) return;
+			(this->ToDepot(company, t.id, false, scene).ok ? went : lost)++;
+		} else if (c.what == GroupRun::Service) { if (!t.to_depot && t.state != TrainState::InDepot) this->ToDepot(company, t.id, false, scene); }
 		else this->Shared(company, RunTrain{t.id, c.what == GroupRun::Start}, scene);
 	});
+	if (c.what == GroupRun::Renew && !went) return No(lost ? "No way leads from them to a depot." : "Nothing new waits for them, or they are on their way already.");
+	if (lost) return {true, lost == 1 ? std::string("One of them finds no way to a depot.") : std::to_string(lost) + " of them find no way to a depot.", 0, c.group};
 	return {true, "", 0, c.group};
 }
 

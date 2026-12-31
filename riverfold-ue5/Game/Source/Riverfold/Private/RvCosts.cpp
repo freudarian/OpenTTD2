@@ -105,6 +105,12 @@ void ARvWorld::SetTreesFixed(bool bOn)
 	for (auto& Spares : SparePlants) for (UInstancedStaticMeshComponent* Part : Spares) KeepShadow(Part, How);
 }
 
+void ARvWorld::SetLooseUnlit(bool bOn)
+{
+	bLooseUnlit = bOn;
+	for (UInstancedStaticMeshComponent* Part : Loose.Parts) if (Part) { Part->bAffectDistanceFieldLighting = !bOn; Part->MarkRenderStateDirty(); }
+}
+
 FVector ARvWorld::ToSun() const { return SunLight ? -SunLight->GetForwardVector() : FVector(0, 0, 1); }
 
 void ARvWorld::TurnSun(double Degrees)
@@ -131,6 +137,7 @@ namespace
 		bool bStill = false;             ///< Grass does not move.
 		bool bAllLand = false, bSendAll = false, bAllDrawn = false, bDeckAnew = false; ///< Work that nobody sees, as in version 35.
 		bool bFixed = false;             ///< Trees that never move, for the store of shadows.
+		bool bUnlit = false;             ///< What drives and moves stays out of the distance fields, so out of the light that Lumen bounces.
 	};
 	const FTry Tries[] = {
 		{TEXT("no trees"), ELeave::Trees}, {TEXT("trees without shadow"), ELeave::TreeShadows}, {TEXT("no grass"), ELeave::Grass}, {TEXT("no things near the camera"), ELeave::Near},
@@ -169,6 +176,8 @@ namespace
 		{TEXT("shadows kept from frame to frame, also where nobody sees them now"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, TEXT("store")},
 		{TEXT("trees that never move, for the store of shadows"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("fixed"), 0, false, false, false, false, false, false, true},
 		{TEXT("the two before this together"), ELeave::Nothing, TEXT("r.Shadow.Virtual.UseReceiverMaskDirectional=0"), 0, 0, false, 0, TEXT("both"), 0, false, false, false, false, false, false, true},
+		{TEXT("all that drives and moves, left out of the soft light"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("moving"), 0, false, false, false, false, false, false, false, true},
+		{TEXT("less room for what Nanite draws: only for memory"), ELeave::Nothing, TEXT("r.Nanite.RasterIndirectionMultiplier=1"), 0, 0, false, 0, TEXT("room")},
 		/* The rest is dearer than usual: what these lose is what version 36 saves. */
 		{TEXT("as in version 35: every kind of land worked out in every pixel"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("ground"), 0, false, false, true},
 		{TEXT("as in version 35: things sent again that did not change"), ELeave::Nothing, nullptr, 0, 0, false, 0, TEXT("again"), 0, false, false, false, true},
@@ -340,6 +349,7 @@ bool ARvPlayer::TryCosts(float Delta)
 		if (T.bAllDrawn) World->SetAllDrawn(bOn);
 		if (T.bDeckAnew) World->SetDeckAnew(bOn);
 		if (T.bFixed) World->SetTreesFixed(bOn);
+		if (T.bUnlit) World->SetLooseUnlit(bOn);
 		if (T.bBefore) { World->bAllFar = bOn; World->ShadeFlat(bOn); }
 		if (T.bNoLumen) ARvWorld::SetLumen(!bOn);
 		if (!bOn && T.Turn > 0) World->TurnSun(0);
@@ -421,6 +431,7 @@ void ARvPlayer::TryCheaper()
 		if (T->bAllDrawn) World->SetAllDrawn(true);
 		if (T->bDeckAnew) World->SetDeckAnew(true);
 		if (T->bFixed) World->SetTreesFixed(true);
+		if (T->bUnlit) World->SetLooseUnlit(true);
 		if (T->bBefore) { World->bAllFar = true; World->ShadeFlat(true); }
 	}
 }

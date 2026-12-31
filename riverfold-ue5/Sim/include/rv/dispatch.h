@@ -97,6 +97,7 @@ struct Unit {
 	int32_t day = 0;                       ///< Today, for its value.
 	int32_t told_day = -1000;              ///< That something can't be replaced.
 	bool whole_year = false;               ///< Last year counts.
+	bool losing = false;                   ///< It lost money last year, and over the last two years together. A ship is paid once in a year or two, so one year alone says nothing.
 	int64_t earned = 0, cost = 0, earned_before = 0, cost_before = 0; ///< This year and last year.
 	/* Timetable. */
 	int64_t arrived = 0, left = 0;         ///< Ticks.
@@ -112,7 +113,9 @@ struct Unit {
 
 struct RunTrain { uint32_t train = 0; bool run = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.run); } };
 struct SkipTo { uint32_t train = 0; int32_t order = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.order); } };             ///< -1: the next one.
-struct SetOrders { uint32_t train = 0; std::vector<Order> orders; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.orders); } };   ///< For all trains that share the list.
+uint64_t SealOf(const std::vector<Order> &orders); ///< Another number when anything differs, and never 0.
+/** For all trains that share the list. `seen`: SealOf the list that the player had before them. When it is another one now, somebody else was first, and this change is refused. 0: whatever it is. */
+struct SetOrders { uint32_t train = 0; std::vector<Order> orders; uint64_t seen = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.orders, s.seen); } };
 struct UseOrders { uint32_t train = 0, from = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.from, s.share); } }; ///< From 0: leaves a shared list and keeps a copy.
 struct NameTrain { uint32_t train = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.name); } };
 struct FillTimes { uint32_t train = 0; bool fill = true; bool rides = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.fill, s.rides); } }; ///< Rides: only the times on the way. How long it stands at each stop is kept.
@@ -121,7 +124,7 @@ struct NameMark { uint32_t id = 0; std::string name; template <class S, class A>
 struct MakeGroup { std::string name; uint32_t parent = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.name, s.parent); } };
 struct ChangeGroup { uint32_t group = 0; std::string name; bool remove = false; int32_t colour = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.name, s.remove, s.colour); } };
 struct JoinGroup { uint32_t train = 0, group = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.group); } };
-struct GroupRun { uint32_t group = 0; enum What : uint8_t { Start, Stop, Service, COUNT } what = Start; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.what); } };
+struct GroupRun { uint32_t group = 0; enum What : uint8_t { Start, Stop, Service, Renew, COUNT } what = Start; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.what); } }; ///< Renew: only those for which something new waits in a depot.
 struct ReplaceModel { uint32_t group = 0; uint16_t from = 0, to = 0; bool stop = false; bool shorten = true; bool old = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.group, s.from, s.to, s.stop, s.shorten); a.Since(7, s.old); } }; ///< Group 0: the whole company. Old: only when it is old (Renewal::months counts too), else as soon as it comes to a depot.
 struct Renewal { bool on = true; int64_t keep = 0; int32_t months = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.on, s.keep); a.Since(7, s.months); } };                  ///< Same model, when old, as long as so much money is left. Months: so long after the end of its life, below 0 before it.
 struct ServiceEvery { uint32_t train = 0; int32_t days = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.days); } };         ///< Train 0: the company. Days 0 for a train: as the company.
@@ -204,6 +207,7 @@ public:
 	/* makers.cpp. The number of a model is its place in the list. */
 	std::string ModelName(uint8_t company, uint16_t model) const; ///< As this company calls it.
 	bool Hidden(uint8_t company, uint16_t model) const;
+	virtual int32_t FirstWare() const = 0; ///< In the news the number of a model is this plus its place.
 	bool Sells(uint8_t company, uint16_t model, int32_t year) const; ///< This company can buy it: it is on sale, or was offered to this company first.
 	bool keeps = false;                    ///< Setting::OldModels, as it was when somebody last looked. Not saved.
 	int climate = 0;                       ///< The world that it sells for, in the same way.
@@ -225,6 +229,8 @@ public:
 	struct Board { uint32_t train; int64_t tick; int32_t late; bool leaves; uint32_t to; };
 	/** Every vehicle and its place, in order of id. */
 	void LookAll(const SafeFunction<void(const Unit &, Vec3)> &visit) const { this->Each([&](const Unit &u) { visit(u, this->PlaceOf(u)); }); }
+	bool Due(const Unit &unit, const Economy &economy, int32_t times = 1) const; ///< For a visit to a depot. Times 3: it has waited three times as long as it should.
+	virtual bool Stale(const Unit &unit, const Economy &economy) const = 0; ///< A depot would put a new vehicle in the place of it, or of a part of it.
 	int32_t ColourOf(const Unit &unit) const; ///< Of its group, or else of a group around that. -1: the colours of the company.
 	const Swap *RuleOf(uint8_t company, uint32_t group, uint16_t model) const; ///< What holds for a model in this group: the innermost rule. Null: none.
 	std::vector<Board> BoardOf(uint32_t station, const Scene &scene, int most) const; ///< The next arrivals and departures.
@@ -256,7 +262,6 @@ protected:
 
 	virtual size_t Wares() const = 0;
 	virtual Ware WareOf(size_t model) const = 0;
-	virtual int32_t FirstWare() const = 0; ///< In the news the number of a model is this plus its place.
 	void Makers(int32_t &known, bool quiet, Random &random, Scene &scene); ///< In each tick. New models and offers. Known: the last year that it has seen. Quiet: nobody here needs such vehicles.
 
 	const Unit *Get(uint32_t id) const { return const_cast<Dispatch *>(this)->Get(id); }
@@ -264,7 +269,6 @@ protected:
 
 	/* orders.cpp */
 	bool Decide(const Unit &unit, int32_t &order, const Scene &scene, Unit::Trouble &trouble) const; ///< Follows questions and skips what is gone. False: nothing to do.
-	bool Due(const Unit &unit, const Scene &scene) const;
 	void NextOrder(Unit &unit);
 	const Order *OrderOf(const Unit &unit) const; ///< The present one, or null.
 	bool PlansDepot(const Unit &unit) const; ///< Its orders take it to a depot.
@@ -285,6 +289,7 @@ protected:
 	bool InGroup(uint32_t group, uint32_t in) const;
 	const Habits &HabitsOf(uint8_t company) const;
 	Swap *RuleFor(const Unit &unit, uint16_t model, bool old); ///< Null when the rule waits until it is old.
+	bool Renews(const Unit &unit, uint16_t model, int32_t built, int32_t life, const Economy &economy) const; ///< Because of a rule or its age, when the new one is for sale.
 	void Tell(const Unit &unit, NewsKind kind, int weight, const std::string &text, Scene &scene) const;
 	static void NoLonger(Unit &unit) { if (unit.to_depot && (unit.caller.load == Loading::FullAll || unit.caller.load == Loading::FullAny)) unit.caller.load = Loading::Available; } ///< Called to a depot, it no longer waits for a full load.
 	void Vex(Unit &unit, Unit::Trouble trouble, Scene &scene);

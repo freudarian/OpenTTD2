@@ -334,6 +334,8 @@ en fair
 # to
 en poor
 # to
+en terrible
+# to
 en bad
 # to
 en Where vehicles lose time.
@@ -1424,6 +1426,8 @@ en This order no longer exists.
 # to
 en A list can have at most 200 orders.
 # to
+en Somebody else changed these orders just before you. This is the new list: look at it, and try again.
+# to
 en That
 # to
 en They share their orders already.
@@ -1443,6 +1447,14 @@ en A group cannot go into itself, or into a group that is inside it.
 en There are too many groups inside each other.
 # to
 en This is not possible.
+# to
+en No way leads from them to a depot.
+# to
+en Nothing new waits for them, or they are on their way already.
+# to
+en One of them finds no way to a depot.
+# to
+en {1} of them find no way to a depot.
 # to
 en Choose another model.
 # to
@@ -1646,6 +1658,8 @@ en The host is making a copy of the world.
 # to
 en Loading the world: {1}%.
 # to
+en The host has not answered for {1} seconds. What you do now arrives when the line is back.
+# to
 en Catching up with the others.
 # to
 en This does not seem to be a game of Riverfold.
@@ -1659,6 +1673,8 @@ en This host does not keep passwords in a safe way.
 en This host does not know the password, so it is not the game that you were looking for.
 # to
 en The host says something at the wrong moment.
+# to
+en What you did last, before the line broke, did not arrive. Do it again.
 # to
 en The host sends a world that cannot be right.
 # to
@@ -1674,7 +1690,13 @@ en The world could not be loaded. {1}
 # to
 en {1}Version {2}, step {3}, piece {4}: here {5}, host {6}. Before it:
 # to
+en Somebody else
+# to
+en {1} was building here just before you. {2}
+# to
 en The world is not there yet.
+# to
+en There is no connection with the host at this moment.
 # to
 en This is too long, or has letters that are not possible.
 # to
@@ -1748,13 +1770,13 @@ en This game is full.
 # to
 en Player {1}
 # to
-en could not load the world.
-# to
-en has left the game.
-# to
 en is back.
 # to
 en has come to watch.
+# to
+en could not load the world.
+# to
+en has left the game.
 # to
 en Your world became different from the others again and again. Please send the report to the makers of the game.
 # to
@@ -3864,6 +3886,12 @@ en need a longer runway.
 # to
 en Choose a larger airport or a smaller aircraft. Landing here is dangerous.
 # to
+en finds no depot near its line.
+# to
+en find no depot near their lines.
+# to
+en So nothing is repaired or renewed. Put a depot where they come past, or give them an order for one.
+# to
 
 # Sim plane_models
 en Dandelion
@@ -4038,6 +4066,12 @@ en No track leads from there to here.
 # to
 en There is no room for signals here, or they are there already.
 # to
+en Click on a switch, or where tracks cross.
+# to
+en No signal is missing here. A single track gets none: two trains that wait at them would meet.
+# to
+en No signal is missing here.
+# to
 en Draw a track first. A depot stands at the end of a track.
 # to
 en A depot stands at the end of a track.
@@ -4145,6 +4179,10 @@ en Waiting for a free path.
 en Too heavy for this hill: {1} tonnes, {2} km/h.
 # to
 en Past a red signal, slowly, {1} km/h.
+# to
+en The queue begins behind {1}.
+# to
+en {1} is still {2} km away. Another signal closer to the junction lets others go first.
 # to
 
 # Sim ring
@@ -4373,6 +4411,14 @@ en Tram with a joint and a head at both ends. Nobody has counted its feet.
 en Cotton reel
 # to
 en Goods tram that rolls out its own thread.
+# to
+en Drum
+# to
+en A toy drum on wheels. It leaves on the first beat.
+# to
+en Domino
+# to
+en Long and dotted. It has never been knocked over.
 # to
 
 # Sim road_world
@@ -4998,6 +5044,14 @@ en There are no aircraft here.
 # to
 
 # Sim ships
+en its shipyard
+# to
+en The dock at {1} is too short for this ship.
+# to
+en The water at the dock of {1} is too shallow for this ship.
+# to
+en There is no way by water from {1} to {2} for this ship.
+# to
 en {1} lies at this dock. Try again when it has left.
 # to
 en There are ships in this shipyard. Sell them or send them away first.
@@ -5610,6 +5664,8 @@ en Waiting at a crossing for {1} seconds.
 # to
 
 # Sim voyages
+en {1} has waited three months for a dock, because {2} lies there until it is full. A second dock helps, or an order that does not wait for a full load.
+# to
 en This shipyard no longer exists.
 # to
 en The water at this shipyard is too shallow or too narrow for a
@@ -5626,10 +5682,6 @@ en Mooring at {1}.
 # to
 en Leaving the quay.
 # to
-en The dock at {1} is too short for this ship.
-# to
-en The water at the dock of {1} is too shallow for this ship.
-# to
 en No way by water to {1}.
 # to
 en Waiting until the water before the shipyard is free.
@@ -5637,6 +5689,8 @@ en Waiting until the water before the shipyard is free.
 en Waits at anchor for a free dock, {1} before it.
 # to
 en Waits at anchor for a free dock.
+# to
+en {1} lies there until it is full.
 # to
 en Waits at anchor before a full canal.
 # to
@@ -6610,7 +6664,11 @@ en In the bank
 # to
 en At the end of the year, or now
 # to
-en Loan: {1} of at most {2}
+en Loan: {1}
+# to
+en of at most
+# to
+en that you may borrow yourself
 # to
 
 # Ui camera
@@ -6964,6 +7022,8 @@ en Worth
 # to
 en All that it owns, without the loan
 # to
+en You may borrow up to {1} yourself. The loan of a company that you buy comes on top
+# to
 en At most {1}
 # to
 en Profit this year
@@ -7095,8 +7155,6 @@ en Clothes
 en Your face
 # to
 en By chance
-# to
-en Somebody else
 # to
 en Nothing has changed.
 # to
@@ -7566,6 +7624,8 @@ en This file cannot be read.
 # to
 
 # Ui firm
+en The loan is more than you may borrow yourself. The loan of a company that you buy comes on top.
+# to
 en The loan is as high as possible.
 # to
 en Paying back starts at {1}.
@@ -8082,6 +8142,12 @@ en The whole company
 # to
 en For which group
 # to
+en Replace {1} now
+# to
+en Replace now
+# to
+en Those for which something new waits go to a depot at once, and then go on. Otherwise they go when they come past one
+# to
 en Engines and wagons
 # to
 en What to show
@@ -8104,6 +8170,10 @@ en The same
 # to
 en Not for sale any more
 # to
+en Not for sale
+# to
+en Click to compare them, and to replace all of them at once
+# to
 en By the rule of the group {1}
 # to
 en By the rule for the whole company
@@ -8124,7 +8194,7 @@ en Only old ones are replaced. Click to replace all of them
 # to
 en All of them are replaced, as soon as they come to a depot. Click to replace only old ones
 # to
-en Leave wagons out when the train would become longer than it was
+en Leave wagons out when the train would become too long for a station on its line
 # to
 en Compare the {1} with which model?
 # to
@@ -10478,6 +10548,10 @@ en Click to see where it happened
 # to
 en Open
 # to
+en Compare
+# to
+en Compare it with your {1}, and replace all of those
+# to
 
 # Ui notes
 en Lost
@@ -10842,6 +10916,10 @@ en Only
 # to
 en There
 # to
+en A long way
+# to
+en At least {1} months. Then {2}% of the full price is left
+# to
 en This is already the order before it.
 # to
 en Back to the orders
@@ -11134,6 +11212,18 @@ en Show the area
 # to
 en The place from where people and cargo come
 # to
+en Too small or shallow for
+# to
+en To your other docks
+# to
+en To your docks
+# to
+en There is no way by water
+# to
+en No way to your other docks for
+# to
+en No way to your docks for
+# to
 en At the end of a track, or beside one: the switch comes with it
 # to
 en Buses and trucks
@@ -11326,6 +11416,10 @@ en Up to the next switch
 # to
 en One click fills the track, with that distance between them
 # to
+en Around a junction
+# to
+en One click puts a signal before each switch of a junction, where a waiting train blocks nobody. Tracks on which two trains would meet get none
+# to
 en Click beside a track, on the right side for the trains that it is for.
 # to
 en Click on a signal to turn it. Pull along a track for a row. That also changes the signals that stand there into this kind.
@@ -11333,6 +11427,12 @@ en Click on a signal to turn it. Pull along a track for a row. That also changes
 en Kind of signal
 # to
 en Distance in a row
+# to
+en Without a signal
+# to
+en single track
+# to
+en single tracks
 # to
 en Room behind it
 # to
@@ -11474,7 +11574,7 @@ en Knock again. You are the same player as before
 # to
 en Go on alone
 # to
-en Play on with this world as your own game
+en Play on with this world as your own game. When you open it to the others, each of them gets their company back
 # to
 en Leave
 # to
@@ -13648,6 +13748,8 @@ en Another computer answers there than the last time. If you trust it, forget th
 # to
 en Guests do not get a file of an add-on. {1}
 # to
+en The connection is broken. The game comes back by itself as soon as it can.
+# to
 en Start or load a game of your own first.
 # to
 en Your own game is open to others. Close it for them first.
@@ -13659,6 +13761,8 @@ en The host offers pictures and sounds of add-ons that you do not have. You can 
 en This is only for a game on a server of your own, when you play on it.
 # to
 en There is no world to go on with.
+# to
+en The connection is broken. Coming back by itself.
 # to
 
 # Ui tools
@@ -14105,6 +14209,10 @@ en Facts
 en Put together from
 # to
 en Nothing yet
+# to
+en About: from the distance and its speed. A month takes {1}
+# to
+en Arrives in
 # to
 en What the last passengers paid more for the view
 # to
@@ -14595,6 +14703,8 @@ en Pull here to change the size of the window
 en long frame
 # to
 en RHIThread
+# to
+en Worker
 # to
 
 # Game RvPlayer

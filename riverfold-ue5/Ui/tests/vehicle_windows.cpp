@@ -108,6 +108,8 @@ static void TestPress(int nature, int least)
 	for (int k = 0; k < 4; k++) homes[size_t(k)] = For(*w, Window::Fleet, nature == 5 && k < 3 ? Kind::Ship : nature == 6 && k < 3 ? Kind::Plane : Kind(k + 1));
 	/* These can be found out only by trying: the rules look for a way first. */
 	auto may = [](const std::string &m) { return m.find("has no engine") != std::string::npos || m.find("finds no way") != std::string::npos || m.find("finds no hangar") != std::string::npos || m.find("cannot go back") != std::string::npos || m.find("name is used") != std::string::npos || m.find("has this name") != std::string::npos || m.find("no room to turn") != std::string::npos; };
+	/* Many at once: those that can't are left out, and the player reads why. */
+	auto some = [](const std::string &m) { for (const char *x : {"old ones go on.", "km at most.", "for this ship."}) if (m.ends_with(x)) return true; return false; };
 	Ask ask = homes[0];
 	const double start = Now();
 	for (int n = 0; n < 6000 && Now() - start < 40000; n++) {
@@ -144,7 +146,7 @@ static void TestPress(int nature, int least)
 		for (const Command &c : act.commands) {
 			commands++;
 			last = w->Do(c, threads);
-			if (!last.ok && !may(last.message) && !(act.each && last.message.ends_with("old ones go on."))) refused[last.message + "   [" + what + "]"]++;
+			if (!last.ok && !may(last.message) && !(act.each && some(last.message))) refused[last.message + "   [" + what + "]"]++;
 			if (!last.ok && !act.each) break;
 		}
 		if (act.go && last.ok) { ask = *act.go; if (act.about_new) ask.about = last.id; }
@@ -537,6 +539,38 @@ static void TestMany()
 	Each(*w, Kind::Road, ask.company, [&](Kind, const Unit &u) { gone.erase(u.id); });
 	Check(!ready.empty() && gone == ready, "they are sold, and the others are not", double(gone.size()));
 	Make(*w, ask);
+
+	/* Twenty years later something better is for sale. */
+	Economy &e = const_cast<Economy &>(*w->Money());
+	e.clock.calendar += 20 * 365;
+	Ask renew = For(*w, Window::Replace, Kind::Road);
+	int better = 0;
+	for (uint8_t c = 1; c < 9 && !better; c++) {
+		renew.company = renew.player = c;
+		for (const Part &p : Make(*w, renew).parts) if (p.kind == Part::Kind::Table) for (const Row &r : p.rows) if (r.cells.size() == 4 && r.cells[3].text.find("Better: ") != std::string::npos) {
+			better++;
+			const int32_t to = BetterFor(*w, Kind::Road, c, uint16_t(r.key));
+			const Model a = ModelOf(Kind::Road, uint16_t(r.key)), b = ModelOf(Kind::Road, uint16_t(to));
+			Check(b.from > a.from && b.kmh >= a.kmh && b.room >= a.room && b.load == a.load, b.name + " instead of " + a.name);
+			const Sheet both = Make(*w, *r.act->go); // Kept: the button is a part of it.
+			const Button *use = Of(both, 19);
+			bool right = false;
+			if (use && use->enabled) for (const Command &x : use->act.commands) if (const auto *t = std::get_if<TrafficCommand>(&x.what)) if (const auto *m = std::get_if<ReplaceModel>(t)) right = m->to == to;
+			Check(right, "a click compares with the better one, and one more replaces them all");
+		}
+	}
+	Check(better > 0, "a better model is named", better);
+	News told;
+	told.id = 1000000; told.day = e.clock.calendar; told.kind = NewsKind::VehicleNew; told.text = "A new bus.";
+	bool button = false;
+	for (size_t k = 0; k < ModelsOf(Kind::Road); k++) {
+		told.number = AllOf(*w, Kind::Road).FirstWare() + int32_t(k);
+		e.news.push_back(told);
+		Ask news = renew; news.window = Window::News; news.kind = 0;
+		for (const Part &p : Make(*w, news).parts) for (const Row &r : p.rows) for (const Button &b : r.buttons) if (b.id == 3 && b.act.go) button |= b.act.go->window == Window::Replace && b.act.go->Filter(4) == int32_t(k) + 1;
+		e.news.pop_back();
+	}
+	Check(button, "the news of a new model leads there");
 }
 
 } // namespace rvui

@@ -342,6 +342,8 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 {
 	Plan first;
 	if (const std::string wrong = this->WrongRows(c.rows); !wrong.empty()) { Result no; no.message = wrong; return no; }
+	if (const std::string wrong = this->WrongPlots(c.plots); !wrong.empty()) { Result no; no.message = wrong; return no; }
+	for (const WallRow &w : c.walls) if (std::abs(w.apart / 1000.0) < RulesOf(c.draft.kind, c.draft.road).side + 0.2) { Result no; no.message = "This layer has a wrong size."; return no; }
 	if (!c.walls.empty() && (!this->map || c.walls.size() > 2)) { Result no; no.message = "There can be one wall on each side."; return no; }
 	WallPlan walls;
 	std::vector<std::pair<Vec2, double>> quays;

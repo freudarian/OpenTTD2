@@ -24,7 +24,15 @@ static void Shot(const std::string &save, const std::string &name, Vec2 p, doubl
 }
 static std::string Open(Window window, uint32_t about = 0, int kind = 0, int tab = 0) { char t[80]; std::snprintf(t, sizeof t, "window %d %u %d %d", int(window), about, kind, tab); return t; }
 /** The save is only written when one of its pictures is wanted. */
-static void Keep(const std::string &save, const World &w) { dates[save] = TextOf(w.Money()->Today()); if (list.find(save + " ") != std::string::npos) Write(save, Packed(w)); }
+static void Keep(const std::string &save, const World &w)
+{
+	dates[save] = TextOf(w.Money()->Today());
+	if (list.find(save + " ") == std::string::npos) return;
+	const std::vector<uint8_t> bytes = Packed(w);
+	Write(save, bytes);
+	std::string why;
+	Check(Unpack(bytes, Threads, why, {}, w.Map()) != nullptr, save + ": the game can open it " + why);
+}
 
 static const TownData &Largest(const World &w)
 {
@@ -108,6 +116,11 @@ static void InTown()
 	const std::string save = "look-town";
 	for (size_t i = 0; i < 3; i++) Shot(save, "38-paths-" + std::to_string(i + 1), at[i], -40, 48, -38, "clean", "a bus stop in a town. Worn paths lead from it over the lawns to houses in other streets, when there are any. The corner beside the stop has a bench, a bin or flowers. No path goes through a house or a hedge");
 	Shot(save, "38-depot-corner", at[3], 30, 48, -32, "near Corners", "a depot for buses. Its corners are dressed: barrels, a sign, a lamp. Nothing stands in the way of the gate");
+	/* The first picture waits until a bus stands there. */
+	const auto along = [&](Vec2 p) { const Hit h = w.Net()->Nearest(p, 200, Kind::Road); return h.edge ? TurnOf(w.Net()->GetEdge(h.edge)->path.Direction(h.s)) : 0; };
+	if (std::string("41-boarding").find(wanted) != std::string::npos) Picture(save, "stands", at[1], along(at[1]) + 14, 24, -20, 240, "41-boarding", "clean", "a bus at its stop: people come out of its door and walk to a house, others walk from the shelter to the door. Nobody walks through the bus or the shelter");
+	Shot(save, "41-smoke", t.Centre(), -55, 160, -20, "hour 8", "a cold morning in January: thin smoke rises from many chimneys of homes, not from all, and leans with the wind");
+	Shot(save, "41-shops", at[1], along(at[1]) + 14, 36, -18, "hour 12", "a shopping street at noon: people on the pavement, and some go in and out of doors. Nobody stands in a wall or in a shop window");
 	/* Walls with many windows, close by. */
 	const BuildingPtr *high = nullptr;
 	const auto all = w.Homes()->Near(t.Centre() - Vec2{600, 600}, t.Centre() + Vec2{600, 600});
@@ -140,6 +153,9 @@ static void InTown()
 	Shot(save, "39-house-wishes", middle, TurnOf(front * -1) + 25, 110, -18, Open(Window::Building, (*high)->id), "the window of a building says what it needs to grow");
 	Shot(save, "37-songs", t.Centre(), -55, 420, -32, "songs", "the small music player says \"Put MP3 files in the folder MP3 of the game.\" and has the button \"Open the folder\" (unless there are songs in that folder)");
 	Keep(save, w);
+	int waits = 0;
+	while (waits < 240 * 20 && !Happened(w, "stands", at[1])) { w.Step(); waits++; }
+	Check(waits < 240 * 20, "town: a bus comes to its stop in time", waits / 20.0);
 }
 
 /** Two years of food and goods: the town is larger, and its squares have more stalls. */
@@ -263,6 +279,7 @@ static void Lines()
 	Company &me = const_cast<Economy &>(*w.Money()).companies.at(1);
 	const rvui::Preview free = Drawn(w, 0, a, b);
 	w.Do({1, EconomyCommand{ChangeSetting{Setting::Unlimited, 0}}}, Threads);
+	me.years.back().start += free.cost.value_or(0) / 2 - me.cash; // Or the save counts as damaged.
 	me.cash = free.cost.value_or(0) / 2; me.loan = const_cast<Economy &>(*w.Money()).settings[Setting::MostLoan] * 100LL;
 	const rvui::Preview poor = Drawn(w, 0, a, b);
 	Check(poor.lacks > 0 && !poor.beyond.empty(), "line: the money ends halfway " + poor.problem, double(poor.lacks) / 100);
@@ -507,7 +524,8 @@ static void Coast(int size)
 	const char *const shows = ": the land goes on beyond the edge of the map and ends in a coast. No straight line, no stripes, no hole between pieces of land";
 	Shot(save, "39-edge-" + name + "-low", {half.x, 0}, 0, 2500, -14, "clean", "from the edge of a map of " + std::to_string(size) + " km towards the outside" + shows);
 	Shot(save, "39-edge-" + name + "-corner", half, 45, 9000, -30, "clean", "over a corner" + std::string(shows));
-	Shot(save, "39-edge-" + name + "-all", {0, 0}, -90, 32000, -55, "clean", "the whole land from as far as one can go" + std::string(shows));
+	/* The largest map is wider than the picture, also from as far as one can go. So the camera stands over its edge. */
+	Shot(save, "39-edge-" + name + "-all", {size > 8 ? half.x : 0, 0}, size > 8 ? 0 : -90, 32000, size > 8 ? -40 : -55, "clean", (size > 8 ? "over the edge of the map from as far as one can go" : "the whole land from as far as one can go") + std::string(shows));
 	Keep(save, w);
 }
 
@@ -537,8 +555,23 @@ static void Free()
 	}
 	Check(best > 0, "free: a beach", best);
 	Shot("look-free", "39-beach-low", beach, TurnOf(along), 70, -9, "clean", "low over a beach, with the sea on the left: sand, foam and stones, and no wall or house before the camera");
-	StationDraft d;
+	/* From the edge or a bay of the map towards the open sea: the way with the least land before it. */
+	Vec2 sea, out;
+	int least = 1000;
+	const auto &map = *w.Map();
+	for (int k = 0; k < 60000 && least; k++) {
+		const Vec2 p{(Hash01(k, 4, 7) * 2 - 1) * (reach.x - 50), (Hash01(k, 5, 7) * 2 - 1) * (reach.y - 50)};
+		const double turn = 6.28 * Hash01(k, 6, 7);
+		if (map.Outland(p.x, p.y) > -0.5) continue;
+		int land = 0;
+		for (int side = -1; side <= 1 && land < least; side++) for (double far = -400; far < 20000; far += 200) land += map.Outland(p.x + Cos(turn + side * 0.1) * far, p.y + Sin(turn + side * 0.1) * far) > 0;
+		if (land < least) { least = land; sea = p; out = {Cos(turn), Sin(turn)}; }
+	}
+	Check(least < 20, "free: a view over the sea", least);
+	Shot("look-free", "40-sea-low", sea, TurnOf(out), 400, -5, "clean", "low over the sea towards the horizon: water up to the sky, without a dark blue band, a line or an edge where the sea ends");
 	const Vec2 town = Largest(w).Centre();
+	Shot("look-free", "40-mist", town, -60, 900, -12, "mist", "a town and the land behind it in thick mist: far things turn pale like the sky, not dark blue and not glaring white");
+	StationDraft d;
 	d.kind = StopKind::Air; d.bays = 3; d.join = JOIN_NONE; d.has_dir = true; d.ax = Mm(town.x + 900); d.ay = d.dy = Mm(town.y); d.dx = Mm(town.x + 1000);
 	const StationSpot spot = NearestStation(w.Here(), w.Stops()->Plan(), 1, d, {-reach.x, -reach.y, reach.x, reach.y}, w.Around(1).get());
 	const bool built = spot.found && w.Do({1, BuildStation{spot.draft}}, Threads).ok;
@@ -555,7 +588,7 @@ int main(int count, char **args)
 	if (count > 2) wanted = args[2];
 	/* The words in the names of their pictures, so that only the worlds are made that are needed. */
 	struct { std::vector<const char *> names; std::function<void()> make; } const all[] = {
-		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes"}, InTown},
+		{{"37-windows-near", "37-windows-far", "37-songs", "38-paths", "38-depot-corner", "38-steps", "38-quality", "38-settings", "39-house-wishes", "41-"}, InTown},
 		{{"38-shops-empty", "38-shops-full", "38-shops-window"}, Shops},
 		{{"37-works-ways", "38-works-grow", "39-fields"}, AtWork},
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},
@@ -565,7 +598,7 @@ int main(int count, char **args)
 		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south", "40-shipyard-south", "40-stop-south", "40-head-south"}, [] { Worlds(Climate::South, "south"); }},
 		{{"38-dock-toy", "38-airport-toy", "40-shipyard-toy", "40-stop-toy", "40-head-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
-		{{"39-beach-low", "39-airport"}, Free}, {{"37-box"}, ToyBox}};
+		{{"39-beach-low", "39-airport", "40-sea-low", "40-mist"}, Free}, {{"37-box"}, ToyBox}};
 	for (const auto &s : all) if (std::any_of(s.names.begin(), s.names.end(), [](const std::string &n) { return n.find(wanted) != std::string::npos || wanted.find(n) != std::string::npos; })) { const double began = Now(); s.make(); std::printf("  %s: %.1f s\n", s.names[0], (Now() - began) / 1000); }
 	Lists();
 	std::printf("%d failed\n", failures);

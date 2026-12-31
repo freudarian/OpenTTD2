@@ -196,6 +196,7 @@ static void TestJoin()
 	net.ends.at(anna)->cut = false;
 	Check(net.Plays(anna, 5), "after ten seconds without a line Anna goes on");
 	net.Compare("after that");
+	net.Run(50); // In the first minute after loading the host has more patience.
 	net.ends.at(anna)->cut = true;
 	net.Run(20);
 	Check(net.At(anna).Stands() == on::Guest::State::Ended && !net.host.Find(player), "after twenty Anna is gone: " + net.At(anna).Text());
@@ -215,7 +216,8 @@ static void TestJoin()
 	Bytes damaged = book;
 	damaged[damaged.size() / 2] ^= 4;
 	Check(!again.host.Recall(damaged), "not when it is damaged");
-	Check(again.Plays(again.Call("Anna", "river", net.At(back).Pass())), "and knows the password and the tickets");
+	const uint32_t there = again.Call("Anna", "river", net.At(back).Pass());
+	Check(again.Plays(there), "and knows the password and the tickets: " + again.At(there).Text());
 	Check(again.host.Find(player) != nullptr, "of who was there before");
 	/* Full, and gone. */
 	on::HouseRules rules = net.host.Room().rules;
@@ -474,6 +476,126 @@ static void TestTrouble()
 	net.Compare("at the end");
 }
 
+static void TestBroken()
+{
+	Net net(NewWorld(7, 2));
+	uint32_t anna = net.Call("Anna");
+	net.Plays(anna);
+	net.At(anna).Do({0, EconomyCommand{StartCompany{}}});
+	net.Run(1);
+	const uint8_t company = net.At(anna).Company();
+	const World *before = net.At(anna).Now();
+	/* The cable is out. What was done just before arrives later, and undo stays, because the world is not loaded again. */
+	auto end = net.ends.at(anna);
+	auto refused = [&](const char *text) { return std::count_if(end->refused.begin(), end->refused.end(), [&](const std::string &s) { return s.find(text) != std::string::npos; }); };
+	auto out = [&](double seconds) {
+		end->cut = true;
+		net.At(anna).Do({0, EconomyCommand{Borrow{}}});
+		net.Run(seconds);
+	};
+	/* The same guest, on another line. */
+	auto again = [&] {
+		net.ends.erase(anna);
+		end->cut = end->closed = false;
+		end->letters.clear();
+		anna = net.next++;
+		net.ends[anna] = end;
+		end->guest->Again();
+		net.At(anna).Do({0, EconomyCommand{Borrow{}}});
+		Check(refused("no connection") > 0 && net.At(anna).Now() == before && net.At(anna).Company() == company, "it knocks, still sees its world, and can do nothing yet");
+		net.host.Connected(anna, "home");
+		Check(net.Plays(anna) && net.At(anna).Company() == company && net.host.People().size() == 2, "and is back with the same company: " + net.At(anna).Text());
+		net.Run(2);
+	};
+	auto loan = [&] { return net.host.Now().Money()->companies.at(company).loan; };
+	const int64_t owed = loan();
+	int done = end->done + end->failed;
+	net.At(anna).Do({0, EconomyCommand{Borrow{}}}); // Under way while the line breaks: it may arrive, but its answer does not.
+	net.Run(0.08);
+	out(6);
+	Check(net.At(anna).Text().find("has not answered for") != std::string::npos, net.At(anna).Text());
+	net.Run(12);
+	Check(net.At(anna).Stands() == on::Guest::State::Ended && net.At(anna).Now() == before, "the line is given up, and the world can still be seen");
+	again();
+	Check(net.At(anna).Now() == before && end->done + end->failed == done + 2 && net.At(anna).Hoped().empty() && loan() > owed, "the same world went on, and both commands were done, once each", end->done - done);
+	net.Compare("after a broken line");
+	const int64_t one = (loan() - owed) / 2;
+	Check(loan() == owed + 2 * one && one > 0, "not twice", double(loan() - owed) / 100);
+	/* Twice in a row, and once without waiting for anything. */
+	for (int i = 0; i < 2; i++) { out(3 * i); net.At(anna).Gone(); again(); }
+	Check(net.At(anna).Now() == before, "again and again");
+	net.Compare("after that");
+	/* Too long: the whole world comes. */
+	done = end->done + end->failed;
+	out(130);
+	again();
+	Check(net.At(anna).Now() != before && end->done + end->failed == done && refused("did not arrive") == 1 && net.At(anna).Hoped().empty(), "after two minutes the world is loaded, and what was asked is told to be gone");
+	net.Compare("after a long time");
+
+	/* The host stops for good, and Anna goes on. The others come back with what they had. */
+	{
+		const uint32_t bob = net.Call("Bob");
+		net.Plays(bob);
+		net.At(bob).Do({0, EconomyCommand{StartCompany{}}});
+		const key::Key own = key::RandomKey();
+		net.host.Own(own);
+		net.Run(4);
+		const uint8_t his = net.At(bob).Company(), first = net.host.Company();
+		Net next(NewWorld(7, 2), "Anna");
+		for (int i = 0; i < 2; i++) next.host.Now().Do({1, EconomyCommand{StartCompany{}}}, Threads);
+		Check(next.host.Recall(net.At(anna).Book()) && next.host.Game() == net.host.Game() && next.host.Company() == company, "Anna goes on with her company", next.host.Company());
+		const uint32_t joris = next.Call("Joris", "", {1, own}), other = next.Call("Bobby", "", net.At(bob).Pass()), eve = next.Call("Bob", "", {1, key::RandomKey()});
+		Check(next.Plays(joris) && next.Plays(other) && next.Plays(eve), "three come: " + next.At(joris).Text());
+		next.Run(1);
+		Check(next.At(joris).Company() == first && first && next.At(other).Company() == his && his, "each gets the own company", next.At(joris).Company());
+		Check(next.At(eve).Company() == 0, "and a name alone gives nothing");
+		const uint32_t later = next.Call("Joris", "", next.At(joris).Pass());
+		Check(next.Plays(later) && next.At(later).Company() == first, "also the next time");
+	}
+
+	/* Somebody else is quicker at the same place. */
+	const Vec2 town = net.host.Now().Cities()->list.begin()->second.Centre();
+	const Command dig{0, Sculpt{Brush::Raise, Mm(town.x * 0.3), Mm(town.y * 0.3), 30000, 1000, 500000, 0, 0}};
+	Check(net.host.Do(dig).ok, "the host builds");
+	std::string why;
+	const auto old = net.At(anna).on_done;
+	net.At(anna).on_done = [&](const Command &, const Result &r, uint32_t mine) { if (mine) why = r.ok ? "done" : r.message; };
+	Draft bad;
+	bad.kind = Kind::Road;
+	bad.ax = bad.bx = std::get<Sculpt>(dig.what).x; bad.ay = bad.by = std::get<Sculpt>(dig.what).y;
+	net.At(anna).Do({0, Build{bad}});
+	net.Run(1);
+	Check(why.starts_with("Joris was building here just before you. ") && why.size() > 45, why);
+	net.At(anna).on_done = old;
+
+	/* One that is far behind and comes nearer may stay, and one that does not has to go. Its answers are written here. */
+	net.Until([&] { return net.host.Now().tick > 2000; }, 200);
+	end->cut = true;
+	double behind = 1600, each = -10;
+	on::Inbox inbox;
+	auto answer = [&](double seconds) {
+		for (double until = net.time + seconds; net.time < until && !end->closed;) {
+			net.Frame();
+			behind += each / 30;
+			for (auto &l : end->letters) if (!l.up) inbox.Add(l.bytes.data(), l.bytes.size());
+			end->letters.clear();
+			std::vector<uint8_t> message;
+			while (inbox.Next(message)) {
+				Loader l(message);
+				on::ToGuest m;
+				l(m);
+				if (const on::Ping *p = std::get_if<on::Ping>(&m)) { const Bytes b = on::Packed(on::ToHost{on::Here{p->number, net.host.Now().tick - uint64_t(behind)}}); net.host.Received(anna, b.data(), b.size()); }
+			}
+		}
+	};
+	inbox.most = on::MOST_FROM_HOST;
+	answer(100);
+	Check(!end->closed && behind > 500, "far behind, but nearer all the time: may stay", behind);
+	each = 0;
+	answer(70);
+	Check(end->closed, "far behind, and no nearer: has to go");
+}
+
 /* ---------------------------------------------------------------- Strangers */
 
 /** Fills everything with chance, for commands that no window would ever make. */
@@ -666,7 +788,7 @@ static void TestLarge()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"secrets", TestSecrets}, {"stretch", TestStretch}, {"join", TestJoin}, {"files", TestFiles}, {"companies", TestCompanies}, {"trouble", TestTrouble}, {"strangers", TestStrangers}, {"together1", [] { TestTogether(21); }}, {"together2", [] { TestTogether(22); }}, {"nonsense1", [] { TestNonsense(31); }}, {"nonsense2", [] { TestNonsense(32); }}, {"large", TestLarge}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"secrets", TestSecrets}, {"stretch", TestStretch}, {"join", TestJoin}, {"files", TestFiles}, {"companies", TestCompanies}, {"trouble", TestTrouble}, {"broken", TestBroken}, {"strangers", TestStrangers}, {"together1", [] { TestTogether(21); }}, {"together2", [] { TestTogether(22); }}, {"nonsense1", [] { TestNonsense(31); }}, {"nonsense2", [] { TestNonsense(32); }}, {"large", TestLarge}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

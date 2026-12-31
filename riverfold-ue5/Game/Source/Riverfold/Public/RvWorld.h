@@ -308,9 +308,11 @@ public:
 	/** Also as in version 35. -RvAllDrawn: platforms and the sea are drawn when a hill or a town hides them. -RvDeckAnew: shadows of bridges and high pavements are made again in each frame. */
 	bool bAllDrawn = FParse::Param(FCommandLine::Get(), TEXT("RvAllDrawn")), bDeckAnew = FParse::Param(FCommandLine::Get(), TEXT("RvDeckAnew"));
 	bool bTreesFixed = false;        ///< A trial, only with -RvTry=fixed: tells the engine that trees never move.
+	bool bLooseUnlit = false; ///< See SetLooseUnlit.
 	void SetAllDrawn(bool bOn);
 	void SetDeckAnew(bool bOn);
 	void SetTreesFixed(bool bOn);
+	void SetLooseUnlit(bool bOn); ///< To measure: what drives and moves gives no soft light and no soft shade.
 	static void KeepShadow(UPrimitiveComponent* C, EShadowCacheInvalidationBehavior How);
 	int64 Sent = 0, Spared = 0;      ///< Things sent again to the graphics card, and those that were left alone.
 	bool bStill = FParse::Param(FCommandLine::Get(), TEXT("RvNoWind")); ///< Grass does not move.
@@ -353,8 +355,8 @@ public:
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(double Seconds); ///< People and animals near the camera.
-	void UpdateBoarding(double Now);
-	int32 WaitersWhole() const; ///< See FRvNearPose::Whole: for each platform or stop. ///< People who get on and off, and who carry goods: RvBoarding.cpp.
+	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
+	int32 WaitersWhole() const; ///< See FRvNearPose::Whole: for each platform or stop.
 	double Pace() const { return Evening->Now.Pace; } ///< How fast the time of the game goes: 0 stands still, 1 as usual, 2 and 4 faster.
 	void SetPace(double Times);
 	void WantChart(bool bOn) { bChart = bOn; } ///< The map window is open or not.
@@ -549,6 +551,7 @@ private:
 	rv::NetworkPtr JointsOf;                 ///< The network that they belong to. Held, or a new one could get the same address.
 	TMap<uint32, float> Clear, Open;         ///< How far the arm of each signal and the doors of each depot have moved.
 	TArray<FRvPuff> Puffs;
+	int32 HearthsNear = 0;                   ///< Chimneys of homes within 600 m, in the last frame.
 	TSharedPtr<struct FRvTrails> TrailsShown;
 	TSharedPtr<struct FRvMoving> Moving;      ///< Doors, landing gear, cranes, lamps: RvTraffic.cpp.
 	TSharedPtr<struct FRvBoarding> Boarding;

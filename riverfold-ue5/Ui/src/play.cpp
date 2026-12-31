@@ -87,8 +87,8 @@ Sheet Together::MakePlay(const Ask &ask)
 		Part now;
 		now.kind = Part::Kind::Facts;
 		const on::Guest &g = *this->guest;
-		const bool ended = g.Stands() == on::Guest::State::Ended, in = role == Role::Guest && !ended;
-		Cell state = Say(ended ? "You are no longer in this game" : in && g.Text().empty() ? "You are in this game" : g.Text(), ended ? Tone::Bad : in ? Tone::Good : Tone::Normal);
+		const bool away = this->away > 0, ended = away || g.Stands() == on::Guest::State::Ended, in = role == Role::Guest && !ended;
+		Cell state = Say(away ? this->Status() : ended ? "You are no longer in this game" : in && g.Text().empty() ? "You are in this game" : g.Text(), ended ? Tone::Bad : in ? Tone::Good : Tone::Normal);
 		if (this->Progress() >= 0) state.share = this->Progress();
 		now.rows = {Fact("Game", Say(g.Room().rules.name)), Fact("Address", Say(this->address)), Fact("State", state)};
 		s.parts.push_back(now);
@@ -98,11 +98,13 @@ Sheet Together::MakePlay(const Ask &ask)
 			Button b = Field(20, "Locked", "Password", "Give the password of this game", "The password of this game", "", [this](const std::string &t) -> std::string { if (t.empty()) return "Write the password."; if (this->guest) this->guest->Password(t); return ""; });
 			what.buttons.push_back(b);
 		}
-		if (ended) {
-			Button back = Press(21, "Back", "Come back", "Knock again. You are the same player as before", Run([this] { return this->Join(this->address); }));
+		if (ended && !away) {
+			Button back = Press(21, "Back", "Come back", "Knock again. You are the same player as before", Run([this] { return this->ComeBack(); }));
 			back.shape = this->lost ? Shape::Main : Shape::Normal;
 			what.buttons.push_back(back);
-			what.buttons.push_back(Press(22, "Game", "Go on alone", "Play on with this world as your own game", Run([this] { return this->Alone(); })));
+		}
+		if (ended && role == Role::Guest) {
+			what.buttons.push_back(Press(22, "Game", "Go on alone", "Play on with this world as your own game. When you open it to the others, each of them gets their company back", Run([this] { return this->Alone(); })));
 		}
 		what.buttons.push_back(Press(23, "Close", role == Role::Joining ? "Stop" : "Leave", role == Role::Joining ? "Don't join" : "Leave this game. Your company waits for you", Run([this] { this->Leave(); return std::string(); })));
 		s.parts.push_back(what);
