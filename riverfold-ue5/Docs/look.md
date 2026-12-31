@@ -280,7 +280,7 @@ There are no switches: these are faults, not looks.
 
 For after version 39. Not built in Unreal. 16 new pieces, so **all assets again**, with one new wrapper in RiverfoldEditor (`ArtToyStation.cpp`). Picture: riverfold-art/unreal-streets/stops-and-headquarters.png.
 
-- **Truck stops** follow the freight that comes in most at their station (`FRvStationInfo::Load`, by the month, so a stop changes at most now and then): boxes with a heap and a funnel, a rack for logs, planks and steel, a tank with a pump, a pen, a small vault, and the old shed for all others. What waits at the kerb is that freight too. A stop without freight keeps the shed.
+- **Truck stops** follow the freight that comes in most at their station (`FRvStationInfo::Load`): boxes with a heap and a funnel, a rack for logs, planks and steel, a tank with a pump, a pen, a small vault, and the old shed for all others. What waits at the kerb is that freight too. A stop without freight keeps the shed.
 - **Traffic lights:** green cast iron before 1960, slim and dark from 2005, of candy in the toy world.
 - **Stations of the toy world:** a castle of blocks with a key, and three globes of glass. The small halt stays.
 - **Headquarters** of the first sizes: logs, clay with a dome, palm leaves, blocks. The large ones keep their shape and take the stone of their world. Trees and hedges fit too.
@@ -288,4 +288,4 @@ For after version 39. Not built in Unreal. 16 new pieces, so **all assets again*
 
 Switches: `-RvNoStreetWorlds` for truck stops, lights and headquarters, `-RvNoStoneWorlds` for locks and canals.
 
-What to look for: a truck stop at a mine must change within two seconds after its first freight came in, and not again and again (each change makes its square again); the funnel may not hang over the road; lamps at the stops and at the doors of the toy stations by night; the keeper's house stands on its ground.
+What to look for: a truck stop at a mine must change within two seconds after its first freight came in, and then stay (`art::NextLoad`: another kind must bring half as much again for 90 days, and a year must have passed); the funnel may not hang over the road; lamps at the stops and at the doors of the toy stations by night; the keeper's house stands on its ground.

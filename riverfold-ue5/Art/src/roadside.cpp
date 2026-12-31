@@ -90,6 +90,14 @@ StopPlan PlanStop(const StopArt &t)
 
 } // namespace
 
+StopLoad NextLoad(StopLoad was, int leader, double most, double own, int day)
+{
+	if (leader < 0) return was;
+	if (was.kind < 0) return {leader, day, day};
+	if (leader == was.kind || most < own * 1.5) was.held = day;
+	return day - was.held >= 90 && day - was.chosen >= 365 ? StopLoad{leader, day, day} : was;
+}
+
 int LoadStopOf(Goods goods)
 {
 	switch (goods) {

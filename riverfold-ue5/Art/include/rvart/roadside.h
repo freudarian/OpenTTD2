@@ -47,6 +47,10 @@ struct StopArt {
 	uint64_t seed = 0;
 	Goods goods = Goods::Crates; V3 load{1, 1, 1}; ///< Of a truck stop: what most of its trucks carry, and its colour. See LoadStopOf().
 };
+/** What a truck stop is made for, as seen from time to time. `kind` is the player's own number of a freight, -1 for none yet. */
+struct StopLoad { int kind = -1, chosen = 0, held = 0; bool operator==(const StopLoad &) const = default; }; ///< The day on which it was chosen, and the last on which no other kind clearly led.
+/** It changes when another kind brought half as much again for 90 days on end, and at most once in a year. `most` is what the leading kind brings, and `own` what the present one does. */
+StopLoad NextLoad(StopLoad was, int leader, double most, double own, int day);
 /** What stands at a truck stop: boxes for a heap, a rack for logs, a tank, a pen, a vault, or a shed for all others. */
 int LoadStopOf(Goods goods);
 /** Roof for who waits: the own one of each world, then glass from 1965, and slim since 2008. The other worlds keep theirs until 1995, and the toy world always. */
