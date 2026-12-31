@@ -476,6 +476,7 @@ Piece PieceAt(int i)
 		"Toy_Axle", "Toy_Bogie", "Toy_Wheel", "Toy_Key", "Teapot", "Tick_Tock", "Nutcracker", "Zipper", "Biscuit_Coach", "Button_Tub", "Toy_Chest", "Peg_Tray", "Paint_Pots", "Cream_Coach", "Big_Button_Tub", "Treasure_Chest", "Long_Tray", "Paint_Barrels", "Boot_Bus", "Duck_Bus", "Skate_Bus", "Envelope_Van", "Parcel_Van", "Block_Truck", "Crayon_Truck", "Crayon_Trailer", "Centipede", "Reel_Tram", "Paper_Boat", "Teacup_Ferry", "Bathtub", "Toy_Crate", "Bottle_Tanker", "Paper_Dart", "Rubber_Plane", "Pencil_Jet", "Piggy_Bank", "Whirligig",
 		"Harbour_Side", "Harbour_Side_High", "Hangar_Work", "Wall_Gear", "Terminal_Clock",
 		"Port_Store_Log", "Port_Store_Clay", "Port_Store_Hut", "Port_Store_Toy", "Port_Office_Log", "Port_Office_Clay", "Port_Office_Hut", "Port_Office_Toy", "Air_Lodge_Log", "Air_Lodge_Clay", "Air_Lodge_Hut", "Air_Lodge_Toy", "Field_Bay_Log", "Field_Bay_Clay", "Field_Bay_Hut", "Field_Bay_Toy", "Field_End_Log", "Field_End_Clay", "Field_End_Hut", "Field_End_Toy", "Field_Gable_Log", "Field_Gable_Clay", "Field_Gable_Hut", "Field_Gable_Toy",
+		"Lamp_Toy", "Shelter_Log", "Shelter_Clay", "Shelter_Hut", "Shelter_Toy", "Shelter_Slim", "Gate_Wing", "Gate_Cane", "Car_Tall", "Car_Parcel", "Car_City", "Car_Pod", "Car_Tin", "Car_Bricks", "Car_Bubble",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
@@ -525,7 +526,7 @@ int SeasonalOf(int index)
 
 int LampOf(int year, Clime clime)
 {
-	if (clime == Clime::Toy) return piece::STREET_LAMP;
+	if (clime == Clime::Toy) return piece::LAMP_TOY;
 	return year < 1885 ? piece::LAMP_OIL : year < 1935 ? piece::STREET_LAMP : year < 1972 ? piece::LAMP_SWAN : year < 2008 ? piece::LAMP_SLIM : piece::LAMP_FLAT;
 }
 
@@ -549,6 +550,8 @@ bool LiesFlat(int i)
 
 int DetailOf(int i)
 {
+	if (i >= piece::CAR_TALL) return 1;
+	if (i >= piece::LAMP_TOY) return i == piece::LAMP_TOY ? 2 : 1;
 	if (i >= piece::PORT_STORE_LOG) return 0;
 	if (i >= piece::HARBOUR_SIDE) return i == piece::WALL_GEAR || i == piece::HANGAR_WORK ? 3 : i == piece::TERMINAL_CLOCK ? 0 : 2;
 	if (i >= piece::TOY_AXLE) return 0;

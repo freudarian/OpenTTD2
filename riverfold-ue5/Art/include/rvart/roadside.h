@@ -25,6 +25,10 @@ WorksLook BuildRoadDepot(const RoadDepotArt &depot, const Frame &gate);
 /** Two leaves that slide to the sides, inside. `open` goes from 0 to 1. */
 void PoseRoadDepotDoor(const RoadDepotArt &depot, const Frame &gate, double open, std::vector<Placement> &out);
 
+/** What people plant beside roads in a world: a tree, `pick` from 0 to 2, and the colour of a lawn. */
+int RoadTree(Clime clime, bool dry, int pick);
+V3 LawnColour(Clime clime, bool dry);
+
 /* ---- Stops at the kerb. ---- */
 
 enum class StopFor : uint8_t { Bus, Truck, Tram };
@@ -36,10 +40,13 @@ struct StopArt {
 	double pavement = 2.4, kerb = .14;    ///< RoadSpec::side and RoadSpec::kerb.
 	double room = 0;                      ///< Metres behind the pavement where nothing stands. A shelter needs 2.2 m with the pavement.
 	bool forward = true;                  ///< Vehicles drive the way y points. False with traffic on the left.
-	int year = 1950;                      ///< A shelter of glass from 1965 on.
+	int year = 1950;                      ///< See ShelterOf().
+	Clime clime = Clime::Mild; bool dry = true; ///< The shelter of its world: see PortLook().
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
 };
+/** Roof for who waits: the own one of each world, then glass from 1965, and slim since 2008. The other worlds keep theirs until 1995, and the toy world always. */
+int ShelterOf(int year, Clime clime, bool dry);
 WorksLook BuildStop(const StopArt &stop);
 /** Paint on the asphalt, 2.6 m wide. A mesh for each stop, like the road. */
 Shape PaintStop(const StopArt &stop);
@@ -57,6 +64,7 @@ struct BayYardArt {
 	/** The edge of the pavement where vehicles drive in, at the height of rv::Slab::z. x points into the yard, away from the road, and y along the road to the way out. With traffic on the left these axes turn the other way around, and that is fine. */
 	Frame corner;
 	SafeFunction<double(double y)> road; ///< Height of the edge of the pavement, above the yard. Empty when it is level.
+	Clime clime = Clime::Mild; bool dry = true; ///< Houses and shelters of its world: see PortLook().
 	int year = 1950;
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
@@ -76,6 +84,7 @@ struct LayArt {
 	double half = 4, side = 2.4, kerb = .14; ///< RoadSpec::half, RoadSpec::side and RoadSpec::kerb.
 	double lane = 2;                         ///< From the middle of the road to the middle of the lane beside it: the size of rv::Lanes::OffsetOf.
 	bool forward = true;                     ///< Vehicles drive the way y points. False with traffic on the left.
+	Clime clime = Clime::Mild; bool dry = true; ///< The shelter of its world: see PortLook().
 	int year = 1950;
 	V3 company = Rgb(0x2F6B5E);
 	uint64_t seed = 0;
@@ -123,7 +132,7 @@ std::vector<Placement> BuildTramPosts(const TramPostArt &posts);
 /** The way of a tram between a lane and the rails inside its depot, for the two functions above. `on` is the place on the lane 9 m before the gate, or behind it, and `way` points along the lane towards the gate. */
 std::vector<V3> TramDepotLine(V3 on, V3 way, const Frame &gate, double pavement);
 
-/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks, 5 a crossing with lights and tram rails, 6 a yard for trams, 7 a bay beside a street, 8 beside a country road, 9 beside an avenue. */
+/** 0 a depot for buses, 1 for trams, 2 stops, 3 a yard for buses, 4 a yard for trucks, 5 a crossing with lights and tram rails, 6 a yard for trams, 7 a bay beside a street, 8 beside a country road, 9 beside an avenue, 10 shelters of all worlds, 11 cars since 2000 and those of the toy world, 12 to 19 yards of the other worlds, 20 to 22 level crossings. */
 std::vector<Placement> SampleRoadside(int which, Shape &body);
 
 } // namespace rv::art

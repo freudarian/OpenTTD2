@@ -594,6 +594,7 @@ struct FFinder
 		const Vec2 Middle = A.start + A.dir.Left() * (1 / A.curve);
 		art::RingArt Art;
 		Art.inner = Radius - SpecOf(First.road).half;
+		if (RvStreetWorlds()) { Art.clime = RvClimeOf(Now.Map.get()); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Land, Middle); }
 		Art.left_hand = !Now.Lanes->streets->left_hand; ///< As for the signs.
 		double Z = 0;
 		int32 Count = 0;

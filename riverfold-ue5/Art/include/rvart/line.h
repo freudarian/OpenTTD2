@@ -70,16 +70,19 @@ void PoseDoors(const DepotArt &depot, const Frame &frame, int track, double open
 
 /* ---- Level crossings. ---- */
 
+constexpr int CROSSING_ARMS = 1932;
 struct CrossingArt {
 	/** The road: x along it, y to the left and z up, at a distance from the middle of the crossing. */
 	SafeFunction<Frame(double s)> road;
 	double angle = Pi / 2;     ///< From the road to the track, more than 0 and less than Pi.
 	std::vector<double> tracks{0}; ///< Where the tracks lie, in metres across them, further along the road is more. Planks lie between their rails.
+	int year = 1950;               ///< Before CROSSING_ARMS gates of wood turn over a railway, and there are no signs.
+	bool toy = false;              ///< Sticks of candy in the place of arms.
 	Way way = Way::Rails;          ///< A beam comes up out of the road when the arms are down, and a guideway lies level in it.
 };
 /** Posts, signs and planks, which stand still. The road lies .02 m below the top of the rails, as in the rules. */
 std::vector<Placement> BuildCrossing(const CrossingArt &crossing);
-/** Four arms and eight lamps, and then the beam of each track of a monorail. `closed` goes from 0 to 1, and `time` in seconds makes the lamps blink while they are not open. */
+/** Four arms and eight lamps (or only four gates), and then the beam of each track of a monorail. `closed` goes from 0 to 1, and `time` in seconds makes the lamps blink while they are not open. */
 void PoseCrossing(const CrossingArt &crossing, double closed, double time, std::vector<Placement> &out);
 
 /* ---- Bridges. ---- */

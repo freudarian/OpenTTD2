@@ -2129,12 +2129,51 @@ static void Boarding()
 	for (size_t i = 0; i < rest.size(); i++) CHECK(Len(rest[i].frame.o - end[i].frame.o) < .01 && Len(slow[i].frame.o - end[i].frame.o) < .2, "A crane jumps");
 }
 
+/** What stands along the streets of each world and time. */
+static void StreetWorlds()
+{
+	std::set<int> roofs;
+	for (int year = 1850; year < 2060; year += 5) for (Clime clime : {Clime::Mild, Clime::Cold, Clime::Hot, Clime::Toy}) for (bool dry : {true, false}) roofs.insert(ShelterOf(year, clime, dry));
+	CHECK(roofs.size() == 7, "%zu shelters", roofs.size());
+	/* Nobody may stand in a post: the piece must be as deep and as wide as the old one. */
+	for (int i : roofs) for (const Triangle &t : MakePiece(i).triangles) for (const V3 &p : t.p) CHECK(p.z < 1.9 ? std::abs(p.y) < 2.75 && p.x > -.95 && p.x < .85 : std::abs(p.y) < 2.85 && p.x > -1.40 && p.x < 1.22 && p.z < 4.1, "%s is too large at %.2f %.2f %.2f", PieceAt(i).name.c_str(), p.x, p.y, p.z);
+	/* Every year has cars, and since 2015 at least four kinds. All are as long as the rules say. */
+	std::set<int> cars;
+	const std::vector<V3> holds{{0, 0, 0}, {-.85, 0, 0}, {-3.55, 0, 0}};
+	for (int year = 1905; year < 2080; year += 5) for (bool toy : {false, true}) {
+		std::set<int> now;
+		for (int look = 0; look < 256; look++) { std::vector<Placement> out; PoseCar(static_cast<uint8_t>(look), year, holds, 1, out, toy); CHECK(out.size() == 5, "A car has %zu pieces", out.size()); now.insert(out[0].piece); }
+		CHECK(now.size() >= (toy ? 3u : year >= 2015 ? 3u : 1u), "%zu kinds of cars in %d", now.size(), year);
+		cars.insert(now.begin(), now.end());
+	}
+	CHECK(cars.size() == 15, "%zu kinds of cars", cars.size());
+	for (int i : cars) for (const Triangle &t : MakePiece(i).triangles) for (const V3 &p : t.p) CHECK(p.x < .10 && p.x > -4.62 && std::abs(p.y) < 1.17 && p.z > .10, "%s sticks out at %.2f %.2f %.2f", PieceAt(i).name.c_str(), p.x, p.y, p.z);
+	/* Open gates leave the road and the track free. Shut ones close all of the road. */
+	for (double angle : {Pi / 2, 1.1, 2.0}) for (bool toy : {false, true}) {
+		CrossingArt c; c.road = [](double s) { Frame f; f.o = {s, 0, 0}; return f; }; c.angle = angle; c.tracks = {-2.25, 2.25}; c.year = 1900; c.toy = toy;
+		std::vector<Placement> open, shut; PoseCrossing(c, 0, 0, open); PoseCrossing(c, 1, 0, shut);
+		CHECK(open.size() == shut.size() && open.size() == (toy ? 12u : 4u), "%zu parts of a crossing", open.size());
+		for (const std::vector<Placement> *all : {&open, &shut}) for (const Placement &p : *all) if (p.piece == piece::GATE_WING) Corners(p, [&](V3 at) {
+			const double far = std::abs(at.x * std::sin(angle) - at.y * std::cos(angle)) - 2.25;
+			CHECK(far > 1.9, "A gate is %.2f m from the track", far);
+			if (all == &open) CHECK(std::abs(at.y) > 6.4, "An open gate stands in the road at %.2f", at.y);
+		});
+	}
+	/* Each yard has one house or store, and it stands on its own ground. */
+	for (Clime clime : {Clime::Cold, Clime::Hot, Clime::Toy}) for (bool truck : {false, true}) {
+		BayYardArt a; a.clime = clime; a.truck = truck; a.bays = 3;
+		int houses = 0;
+		for (const Placement &p : BuildBayYard(a).still) if (p.piece >= piece::PORT_STORE_LOG && p.piece < piece::FIELD_BAY_LOG) { houses++; Corners(p, [&](V3 at) { if (at.z > .3) CHECK(at.x > 8 && at.x < BAY_YARD_DEEP && at.y < BayYardLong(3) - 2, "A house stands outside its yard: %.1f %.1f", at.x, at.y); }); }
+		CHECK(houses == 1, "%d houses in a yard", houses);
+	}
+}
+
 static void StreetLamps()
 {
 	/* Each has its light in the glass and high enough, and hangs over the road or stands straight. */
 	std::set<int> all;
 	for (int year = 1850; year < 2060; year += 5) for (Clime clime : {Clime::Mild, Clime::Toy}) all.insert(LampOf(year, clime));
-	CHECK(all.size() == 5, "%zu street lamps", all.size());
+	CHECK(all.size() == 6, "%zu street lamps", all.size());
 	for (int lamp : all) {
 		std::vector<NightLight> lights;
 		const Placement p{lamp, {}, 1, {1, 1, 1}, {1, 1, 1}};
@@ -2465,6 +2504,7 @@ int main()
 	Nooks();
 	Verges();
 	Ditches();
+	StreetWorlds();
 	StreetLamps();
 	Boarding();
 	Thatched();

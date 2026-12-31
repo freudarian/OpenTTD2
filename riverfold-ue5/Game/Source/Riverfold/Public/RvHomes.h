@@ -78,6 +78,8 @@ void AddShape(FRvMesh& M, const rv::art::Shape& S, const FVector& Origin);
 rv::art::PlatformSite RvPlatformOf(const rv::Terrain& Land, const rv::Slab& S, rv::art::V3 Paint, const rv::MapPlan* Map);
 /** Whether each industry and station gets its own shapes, colours and small things. Off with -RvNoVaried, to compare. */
 bool RvVaried();
+/** Shelters, yards, roundabouts, crossings and cars of each world and time: Docs/look.md, "Along the streets of each world". Off with -RvNoStreetWorlds. */
+bool RvStreetWorlds();
 /** The climate for the models, and whether a place in the south is a desert and not a jungle. */
 rv::art::Clime RvClimeOf(const rv::MapPlan* Map);
 bool RvDepotLooks(); ///< -RvNoDepotLooks: all depots of bricks.

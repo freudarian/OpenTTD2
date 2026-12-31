@@ -247,3 +247,19 @@ For version 39. Not built in Unreal. Eleven real pictures of 37 (project files, 
 What to look for: snow at noon as bright as in 37; shade not too dark again (make `03-station` and `08-airport` once with `-RvNoDeeperDay`); the time of `M_Land` beside a farm: two more noises within 220 m on fields only. The colours were calculated from the pictures, not seen in the game.
 
 **Views that look for their own place.** Towns grow differently with every change of the rules, so `4-street` and `13-city-street` of `-RvShots` now look for the middle of a street with houses on both sides and a free sight (`InStreet` in `RvPlayer.cpp`), and `5` to `10`, `16` and `17` turn aside when a building stands in the way (`TurnFree`). They can stand elsewhere after a change of the rules, so compare them by eye and not point by point.
+
+## Along the streets of each world
+
+For after version 39. Not built in Unreal. Switch: `-RvNoStreetWorlds` (stops, yards, roundabouts, crossings, toy cars and lamps in squares as before; the new cars since 2003 and the lamps along streets of the toy world stay). 15 new pieces (`Art/src/street_worlds.cpp`, `road_cars.cpp`), 1419 in all: make all assets again. Picture: riverfold-art/unreal-streets/streets-of-each-world.png.
+
+- **Stops:** `art::ShelterOf`: logs, clay, palm leaves until 1995, blocks and candy always; our own time gets a slim one from 2008. Truck stops keep their shed.
+- **Yards for buses and trucks:** the house and store of the world, from the harbours and grass airfields, with its trees and the colour of its lawn. No new models.
+- **Cars:** a high family car (2003), a small one on current (2011), a parcel van (2013) and one that drives itself (2034). Since 2045 no old one is left. The toy world has a tin ladybird, a lorry of bricks and a sweet, in all years. The rules only know that there is a car.
+- **Level crossings:** before 1932 white gates that turn away from the track and then stand beside the road, without signs or lamps; candy sticks in the toy world. Only railways: beams and guideways are newer.
+- **Roundabouts:** trees, plants and ground of the world (`RoadTree`, `LawnColour`).
+- **Lamps:** a candy stick with a sweet that shines, along streets and wherever a square of towns or industries has `STREET_LAMP`. Lookouts, quays and great works near the camera (`RvNear.cpp`) that name `STREET_LAMP` still have the old one.
+- **Lighter shapes:** the simple shapes for far away are calculated again with these pieces in them (`far_data.cpp`). Cars have none: their wheels go at 500 m and the cars at 1500 m, as before.
+
+Repaired with it: houses and stores of harbours of the other worlds had their windows lit all night (`LitAllNight`), because that test counted every piece after the toy vehicles.
+
+What to look for: an open gate may stand in a hedge or fence beside the road; the shelter of palm leaves reaches 1.2 m over the pavement; four kinds of cars more in the same street cost four more draws; a yard on the edge of desert and rainforest takes the world of its own corner.
