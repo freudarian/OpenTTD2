@@ -101,6 +101,8 @@ On 2026-12-31 several programs played over a line that loses and delays real pac
 | Longer (tried: 150 and 280 seconds, and a computer that sleeps for 150) | The same, and the world is loaded again: back within 4 seconds in a small world |
 | Longer than five minutes (tried: 330 seconds) | The guest stops calling and says so. The button brings it back, with the company |
 | A full world with five players for twenty minutes: 33 breaks of 0.5 to 35 seconds, some at the same time, building all the while, a crash of the host, two changes of host | Everybody comes back each time, and keeps the company |
+| The host stops, one goes on, two follow | Both are there within 3 seconds, without an address or a click more |
+| That one vanishes without a word, another goes on, and its router lets nobody in for 80 seconds | Both sides read what is probably wrong. The other one comes within 2 seconds of the router |
 | The host stops for good, one guest goes on and opens the game | The others and the first host join there, and each has the own company. "Go on alone" is there at once, also in a full world |
 | The game of the host crashes, and is opened again from its last save | The guests come back by themselves, when it is open within five minutes |
 | Joining a full world of 32 km with 2,500 vehicles (31 MB) | 30 seconds at 20 Mbit/s, 75 at 8 Mbit/s with 300 ms and 0.5% lost |

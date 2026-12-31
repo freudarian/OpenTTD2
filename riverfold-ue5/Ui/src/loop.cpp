@@ -593,7 +593,7 @@ void GameLoop::Update(double seconds)
 	if (role == Together::Role::Open) this->changed = this->played = true; // Others do things too.
 	if (role != this->was) {
 		if (role == Together::Role::Guest) { this->menu = false; this->begun = true; this->from.clear(); this->Tell("Welcome.", true); }
-		if (this->was == Together::Role::Guest && role == Together::Role::Alone) { this->from.clear(); this->changed = this->played = true; this->world = NewId(); this->branched = 0; } // Goes on alone with a world that is nowhere on this computer.
+		if (this->was == Together::Role::Guest && (role == Together::Role::Alone || role == Together::Role::Open)) { this->from.clear(); this->changed = this->played = true; this->world = NewId(); this->branched = 0; } // Goes on alone with a world that is nowhere on this computer.
 		if (this->was == Together::Role::Guest && role == Together::Role::Nothing) { this->menu = true; this->begun = false; }
 		if (this->was == Together::Role::Joining && (role == Together::Role::Alone || role == Together::Role::Nothing)) this->asked = false;
 		this->was = role;

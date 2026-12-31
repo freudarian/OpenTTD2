@@ -11638,9 +11638,27 @@ en Come back
 # to
 en Knock again. You are the same player as before
 # to
+en Join the computer of whoever goes on? It sees your address, as the last host did. You are asked once for this game.
+# to
+en Follow the others
+# to
+en When the host has stopped, one of you goes on. This finds who it is, and joins there
+# to
+en Nobody else was here.
+# to
+en Go on as the host
+# to
+en Play on with this world, and let the others in again. Everybody keeps the own company
+# to
+en The others can join now.
+# to
+en Nobody answers yet. If somebody does go on, a router is in the way there: it has to let the port of the game through. Otherwise go on as the host yourself, and the others find you.
+# to
+en One of you can go on as the host, and the others follow. Best agree who. Also here: {1}.
+# to
 en Go on alone
 # to
-en Play on with this world as your own game. When you open it to the others, each of them gets their company back
+en Play on with this world as your own game. You can still open it to the others later
 # to
 en Leave
 # to
@@ -11655,6 +11673,8 @@ en How others see you
 en Choose a name of at most 32 letters.
 # to
 en Your name can change before a game starts or when you join one.
+# to
+en Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file {1} to a safe place, and give it to nobody.
 # to
 en Your game is open
 # to
@@ -11697,6 +11717,10 @@ en Others can join now.
 en At home others find it by itself, or with
 # to
 en no network
+# to
+en Nobody has reached this computer. Its router probably does not let port {1} through. Ask one of the others to go on as the host, and to send you an invitation. Not here: {2}.
+# to
+en Not here yet: {1}.
 # to
 en Invite a friend
 # to
@@ -13812,7 +13836,11 @@ en Another computer answers there than the last time. If you trust it, forget th
 # to
 en Guests do not get a file of an add-on. {1}
 # to
+en The game goes on. The host is now {1}.
+# to
 en The connection is broken. The game comes back by itself as soon as it can.
+# to
+en None of the others could be reached for five minutes. Perhaps nobody goes on, or the router of who does lets nobody in. You can go on as the host yourself.
 # to
 en Start or load a game of your own first.
 # to
@@ -13822,9 +13850,13 @@ en This is no invitation, and no address either. An invitation begins with RF. A
 # to
 en The host offers pictures and sounds of add-ons that you do not have. You can get them in "Play together".
 # to
-en This is only for a game on a server of your own, when you play on it.
+en The host has stopped, or cannot be reached. Looking for who goes on with the game.
 # to
 en There is no world to go on with.
+# to
+en This is only for a game on a server of your own, when you play on it.
+# to
+en Looking for who goes on with the game.
 # to
 en The connection is broken. Coming back by itself.
 # to

@@ -245,6 +245,7 @@ void Host::On(Visitor &g, Enter &m)
 	a.name = name;
 	a.seen = ++this->book.visits;
 	a.key = m.key;
+	g.port = m.port; g.mark = m.mark;
 	g.player = player;
 	g.inbox.most = MOST_FROM_GUEST;
 	this->Send(g, Welcome{player, reply});
@@ -920,7 +921,12 @@ std::vector<uint8_t> Host::Book() const
 Heirs Host::Leaves() const
 {
 	Heirs h;
-	for (auto &[id, a] : this->book.accounts) if (!secret::Same(a.key, secret::Key{})) h.list.push_back({id, a.company, a.founded, a.name, a.key});
+	for (auto &[id, a] : this->book.accounts) if (!secret::Same(a.key, secret::Key{})) h.list.push_back({id, a.company, a.founded, a.name, a.key, {}, {}});
+	/* Where they are is only for who plays here, and only as long as they are here. */
+	for (auto &[line, g] : this->guests) if (!g.over && g.port) for (Heir &one : h.list) if (one.player == g.player) {
+		one.address = (g.address.find(':') == std::string::npos ? g.address : "[" + g.address + "]") + ":" + std::to_string(g.port);
+		one.mark = g.mark;
+	}
 	return h;
 }
 
