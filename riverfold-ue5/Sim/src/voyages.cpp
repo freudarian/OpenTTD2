@@ -40,6 +40,16 @@ void Ships::Fit(Ship &v, Scene &scene)
 	this->SyncLine(v.list, scene);
 }
 
+const Ship *Ships::Keeper(const Ship &s, const Scene &scene) const
+{
+	const Order *want = this->OrderOf(s);
+	if (!want || want->kind != OrderKind::Station) return nullptr;
+	const Layout &layout = *scene.stations.Plan();
+	for (auto &[id, o] : this->ships) if (o.berth && o.phase == Ship::Phase::Moored && o.caller.phase == Caller::Phase::Loading && (o.caller.load == Loading::FullAll || o.caller.load == Loading::FullAny))
+		if (auto b = layout.berths.find(o.berth); b != layout.berths.end() && b->second.station == want->target) return &o;
+	return nullptr;
+}
+
 void Ships::Day(Ship &v, Scene &scene)
 {
 	Economy &e = scene.economy;
@@ -51,6 +61,9 @@ void Ships::Day(Ship &v, Scene &scene)
 	const int64_t cost = v.running.Run(e.Cost(m.running, Setting::RunningCosts), DAY_TICKS);
 	e.Post(v.company, Row::RunShips, -cost, {Reason::Type::Vehicle, v.id});
 	v.cost += cost;
+	/* Once in each wait. The ship at the dock may wait for goods that are made from what this one brings: then it never ends. */
+	if (const int64_t left = e.clock.tick - v.queued - 90 * DAY_TICKS; v.queued >= 0 && !v.berth && !v.stopped && left >= 0 && left < DAY_TICKS) if (const Ship *o = this->Keeper(v, scene))
+		this->Tell(v, NewsKind::TrainJam, 1, v.name + " has waited three months for a dock, because " + o->name + " lies there until it is full. A second dock helps, or an order that does not wait for a full load.", scene);
 	const bool moving = v.state == TrainState::Driving && v.phase == Ship::Phase::Sailing && v.speed > 1 && v.marks.size() > 1 && v.marks.back() - v.along > SHIP_RESERVE;
 	if (this->Wear(v, moving, this->random, scene)) { v.state = TrainState::Broken; v.timer = BROKEN_TICKS * 2; v.breakdowns++; }
 }
@@ -267,11 +280,7 @@ std::string Ships::StatusOf(const Ship &s, const Scene &scene) const
 	if (s.phase == Ship::Phase::Leaving) return "Leaving the quay.";
 	if (s.trouble == Unit::Trouble::NoWay) {
 		/* The most common reason, so that the player knows what to do. */
-		if (const Order *o = this->OrderOf(s); o && o->kind == OrderKind::Station && !s.to_depot) {
-			bool any = false, fits = false, shorter = false;
-			for (auto &[id, b] : scene.stations.Plan()->berths) if (b.station == o->target && b.kind == StopKind::Dock) { any = true; fits |= this->Fits(s, b); shorter |= DockLength(b) < s.Body(); }
-			if (any && !fits) return shorter ? "The dock at " + goal + " is too short for this ship." : "The water at the dock of " + goal + " is too shallow for this ship.";
-		}
+		if (const Order *o = this->OrderOf(s); o && !s.to_depot) if (std::string why = this->NoPort(s, {*o}, scene, false); !why.empty()) return why;
 		return "No way by water to " + goal + ".";
 	}
 	if (s.trouble == Unit::Trouble::NoOrders) return "No orders.";
@@ -280,7 +289,8 @@ std::string Ships::StatusOf(const Ship &s, const Scene &scene) const
 	if (s.queued >= 0 && !s.berth) {
 		int before = 0;
 		for (auto &[id, o] : this->ships) if (id != s.id && o.queued >= 0 && !o.berth && (o.queued < s.queued || (o.queued == s.queued && id < s.id))) if (const Order *a = this->OrderOf(o), *b = this->OrderOf(s); a && b && a->target == b->target) before++;
-		return before ? Text("Waits at anchor for a free dock, %d before it.", before) : std::string("Waits at anchor for a free dock.");
+		const Ship *o = this->Keeper(s, scene);
+		return (before ? Text("Waits at anchor for a free dock, %d before it.", before) : std::string("Waits at anchor for a free dock.")) + (o ? " " + o->name + " lies there until it is full." : "");
 	}
 	if (s.door_since >= 0) return "Waits at anchor before a full canal.";
 	if (this->NarrowOf(s) && s.speed < 0.3 && !s.gates.empty() && !s.gates.front().taken && s.follow > s.along + 5) return s.gates.front().lock ? "Waits for its turn at a lock." : "Waits for its turn where canals meet.";
@@ -299,7 +309,7 @@ Facts Ships::FactsOf(uint8_t company, int32_t day) const
 		f.vehicles++;
 		const int64_t before = s.earned_before - s.cost_before;
 		f.earning += s.whole_year && before > 0;
-		f.losing += s.whole_year && before < 0;
+		f.losing += s.losing;
 		f.property += WorthOf(s, day);
 		if (day - s.built >= 730) { f.old_vehicles++; if (first || before < f.worst) f.worst = before; first = false; }
 	}

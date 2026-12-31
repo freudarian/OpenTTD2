@@ -160,10 +160,13 @@ void Dispatch::YearEnds(Scene &scene)
 	struct Lost { const Unit *worst = nullptr; int many = 0; int64_t most = 0; };
 	std::map<uint8_t, Lost> lost;
 	this->Each([&](Unit &t) {
+		const int64_t older = t.earned_before - t.cost_before;
 		t.earned_before = t.earned; t.cost_before = t.cost;
 		t.earned = t.cost = 0;
 		t.whole_year = scene.economy.clock.day - this->BuiltOf(t) >= 365;
-		if (!t.whole_year || t.earned_before >= t.cost_before || (t.stopped && t.state == TrainState::InDepot)) return;
+		const int64_t last = t.earned_before - t.cost_before;
+		t.losing = t.whole_year && last < 0 && last + older < 0 && (scene.economy.clock.day - this->BuiltOf(t) >= 730 || !this->Stops(StopKind::Dock, {}));
+		if (!t.losing || (t.stopped && t.state == TrainState::InDepot)) return;
 		Lost &l = lost[t.company];
 		l.many++;
 		if (const int64_t less = t.cost_before - t.earned_before; less > l.most) { l.most = less; l.worst = &t; }
@@ -213,11 +216,19 @@ std::string Dispatch::WhyNot(uint32_t unit, const std::vector<Order> &orders, co
 }
 bool Dispatch::StopsAt(const Unit &t, StopKind kind) const { auto l = this->lists.find(t.list); return l != this->lists.end() && this->Stops(kind, l->second); }
 
+uint64_t SealOf(const std::vector<Order> &orders) { Hasher h; h(orders); return h.hash ? h.hash : 1; }
+
 Answer Dispatch::Shared(uint8_t company, const SetOrders &c, Scene &scene)
 {
 	Answer a;
 	Unit *t = this->Mine(company, c.train, a);
 	if (!t) return a;
+	if (c.seen && c.seen != SealOf(rv::ItemOf(this->lists, t->list).orders)) {
+		/* While times are measured the list changes at every stop, and that is nobody's change. */
+		bool measured = false;
+		this->Each([&](const Unit &x) { measured |= x.list == t->list && x.fill; });
+		if (!measured) return No("Somebody else changed these orders just before you. This is the new list: look at it, and try again.");
+	}
 	if (c.orders.size() > 200) return No("A list can have at most 200 orders.");
 	if (std::string why = this->CannotFollow(company, c.orders, scene); !why.empty()) return No(why);
 	std::string never;

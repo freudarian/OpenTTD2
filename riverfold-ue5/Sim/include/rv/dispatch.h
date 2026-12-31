@@ -97,6 +97,7 @@ struct Unit {
 	int32_t day = 0;                       ///< Today, for its value.
 	int32_t told_day = -1000;              ///< That something can't be replaced.
 	bool whole_year = false;               ///< Last year counts.
+	bool losing = false;                   ///< It lost money last year, and over the last two years together. A ship is paid once in a year or two, so one year alone says nothing.
 	int64_t earned = 0, cost = 0, earned_before = 0, cost_before = 0; ///< This year and last year.
 	/* Timetable. */
 	int64_t arrived = 0, left = 0;         ///< Ticks.
@@ -112,7 +113,9 @@ struct Unit {
 
 struct RunTrain { uint32_t train = 0; bool run = true; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.run); } };
 struct SkipTo { uint32_t train = 0; int32_t order = -1; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.order); } };             ///< -1: the next one.
-struct SetOrders { uint32_t train = 0; std::vector<Order> orders; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.orders); } };   ///< For all trains that share the list.
+uint64_t SealOf(const std::vector<Order> &orders); ///< Another number when anything differs, and never 0.
+/** For all trains that share the list. `seen`: SealOf the list that the player had before them. When it is another one now, somebody else was first, and this change is refused. 0: whatever it is. */
+struct SetOrders { uint32_t train = 0; std::vector<Order> orders; uint64_t seen = 0; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.orders, s.seen); } };
 struct UseOrders { uint32_t train = 0, from = 0; bool share = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.from, s.share); } }; ///< From 0: leaves a shared list and keeps a copy.
 struct NameTrain { uint32_t train = 0; std::string name; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.name); } };
 struct FillTimes { uint32_t train = 0; bool fill = true; bool rides = false; template <class S, class A> static void Fields(S &s, A &a) { a(s.train, s.fill, s.rides); } }; ///< Rides: only the times on the way. How long it stands at each stop is kept.
@@ -204,6 +207,7 @@ public:
 	/* makers.cpp. The number of a model is its place in the list. */
 	std::string ModelName(uint8_t company, uint16_t model) const; ///< As this company calls it.
 	bool Hidden(uint8_t company, uint16_t model) const;
+	virtual int32_t FirstWare() const = 0; ///< In the news the number of a model is this plus its place.
 	bool Sells(uint8_t company, uint16_t model, int32_t year) const; ///< This company can buy it: it is on sale, or was offered to this company first.
 	bool keeps = false;                    ///< Setting::OldModels, as it was when somebody last looked. Not saved.
 	int climate = 0;                       ///< The world that it sells for, in the same way.
@@ -258,7 +262,6 @@ protected:
 
 	virtual size_t Wares() const = 0;
 	virtual Ware WareOf(size_t model) const = 0;
-	virtual int32_t FirstWare() const = 0; ///< In the news the number of a model is this plus its place.
 	void Makers(int32_t &known, bool quiet, Random &random, Scene &scene); ///< In each tick. New models and offers. Known: the last year that it has seen. Quiet: nobody here needs such vehicles.
 
 	const Unit *Get(uint32_t id) const { return const_cast<Dispatch *>(this)->Get(id); }

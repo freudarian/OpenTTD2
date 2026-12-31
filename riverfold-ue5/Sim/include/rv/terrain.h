@@ -108,6 +108,9 @@ struct Corridor {
 	bool old = false;       ///< It is already there: land that is closest to it stays as it is.
 };
 
+/** Strips that lie beside each other, from this one on, get one more across each end. Else the bank there is a row of round bulges. */
+void SquareEnds(std::vector<Corridor> &strips, size_t first);
+
 /** The bed of a canal, along its line. */
 struct Channel {
 	struct Point { Vec2 p; double level, bed, half; bool dig, banks; double fill; double margin = 0.5; }; ///< Heights of the water and the bed, and half the width of the water. Fill: of the ground beside it. Banks: false in water that is there already. Margin: how far the ditch goes past the water.

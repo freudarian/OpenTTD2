@@ -90,6 +90,7 @@ struct RealTrain : Unit {
 		a(s.id, s.company, s.name, s.list, s.group, s.cars, s.holds, s.hold_car, s.caller, s.state, s.stopped, s.flipped, s.depot, s.way, s.head, s.claim, s.stop, s.speed, s.travelled, s.climb);
 		a(s.order, s.aim, s.goal, s.calls_at, s.visited, s.timer, s.before, s.force, s.sight, s.to_depot, s.stay, s.spread, s.turn_after, s.may_turn, s.wish, s.waiting_since, s.searched, s.want, s.blocker, s.block_x, s.block_y, s.trouble, s.trouble_since, s.told);
 		a(s.reliability, s.serviced, s.service_days, s.breakdowns, s.running, s.day, s.told_day, s.whole_year, s.earned, s.cost, s.earned_before, s.cost_before, s.arrived, s.left, s.late, s.fill, s.fill_from, s.round_from);
+		a.Since(14, s.losing);
 	}
 };
 

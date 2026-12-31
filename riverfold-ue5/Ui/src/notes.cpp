@@ -49,7 +49,7 @@ static bool Needs(const World &w, Kind kind, const Unit &u, AdviceKind what)
 		case AdviceKind::Lost: return u.trouble == Trouble::NoWay && u.told;
 		case AdviceKind::NoOrders: return u.trouble == Trouble::NoOrders && u.told;
 		case AdviceKind::Orders: return u.trouble == Trouble::Endless && u.told;
-		case AdviceKind::Loss: return u.whole_year && u.earned_before < u.cost_before;
+		case AdviceKind::Loss: return u.losing;
 		case AdviceKind::Old: {
 			if ((w.Money()->clock.day - BuiltOf(kind, u)) / 365 < LifeOf(kind, u)) return false;
 			const Dispatch &all = AllOf(w, kind);

@@ -536,7 +536,7 @@ Facts Railway::FactsOf(uint8_t company, int32_t day) const
 		f.vehicles++;
 		const int64_t before = t.earned_before - t.cost_before;
 		f.earning += t.whole_year && before > 0;
-		f.losing += t.whole_year && before < 0;
+		f.losing += t.losing;
 		int32_t built = day;
 		for (const RailCar &c : t.cars) { built = std::min(built, c.built); f.property += WorthOf(c, day); }
 		if (day - built >= 730) { f.old_vehicles++; if (first || before < f.worst) f.worst = before; first = false; }

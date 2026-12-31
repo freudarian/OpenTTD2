@@ -219,7 +219,7 @@ struct Desk {
 	/** @param chosen The place of the order that is chosen after it, or -1. */
 	Act Set(std::vector<Order> now, int then) const
 	{
-		Act a = Send(this->ask, {Tell(this->ask, this->kind, SetOrders{this->u.id, std::move(now)})});
+		Act a = Send(this->ask, {Tell(this->ask, this->kind, SetOrders{this->u.id, std::move(now), SealOf(this->orders)})});
 		Ask to = this->ask;
 		to.other = uint32_t(then + 1);
 		if (to.other != this->ask.other) a.go = to;
@@ -233,13 +233,13 @@ struct Desk {
 	{
 		Input in;
 		in.need = Need::Pick; in.question = std::move(question); in.options = std::move(options);
-		return Grey(Press(id, icon, std::move(text), std::move(tip), in, [ask = this->ask, kind = this->kind, unit = this->u.id, orders = this->orders, at = this->chosen, how](const Given &g) { std::vector<Order> now = orders; how(now[size_t(at)], g.number); return Send(ask, {Tell(ask, kind, SetOrders{unit, now})}); }), this->wreck);
+		return Grey(Press(id, icon, std::move(text), std::move(tip), in, [ask = this->ask, kind = this->kind, unit = this->u.id, orders = this->orders, at = this->chosen, how](const Given &g) { std::vector<Order> now = orders; how(now[size_t(at)], g.number); return Send(ask, {Tell(ask, kind, SetOrders{unit, now, SealOf(orders)})}); }), this->wreck);
 	}
 	Button Number(int32_t id, const char *icon, std::string text, std::string tip, std::string question, int64_t value, int64_t least, int64_t most, int64_t step, Measure measure, const rv::SafeFunction<void(Order &, int64_t)> &how) const
 	{
 		Input in;
 		in.need = Need::Number; in.question = std::move(question); in.number = std::clamp(value, least, most); in.least = least; in.most = most; in.step = step; in.measure = measure;
-		return Grey(Press(id, icon, std::move(text), std::move(tip), in, [ask = this->ask, kind = this->kind, unit = this->u.id, orders = this->orders, at = this->chosen, how, least, most](const Given &g) { std::vector<Order> now = orders; how(now[size_t(at)], std::clamp(g.number, least, most)); return Send(ask, {Tell(ask, kind, SetOrders{unit, now})}); }), this->wreck);
+		return Grey(Press(id, icon, std::move(text), std::move(tip), in, [ask = this->ask, kind = this->kind, unit = this->u.id, orders = this->orders, at = this->chosen, how, least, most](const Given &g) { std::vector<Order> now = orders; how(now[size_t(at)], std::clamp(g.number, least, most)); return Send(ask, {Tell(ask, kind, SetOrders{unit, now, SealOf(orders)})}); }), this->wreck);
 	}
 	/** A menu that puts a new order into the list. */
 	Button Add(int32_t id, const char *icon, std::string text, std::string tip, std::string question, std::vector<Option> options, const rv::SafeFunction<Order(int64_t)> &make, const std::string &none) const
@@ -254,7 +254,7 @@ struct Desk {
 		in.options = std::move(options);
 		const bool empty = in.options.empty();
 		Button b = Press(id, icon, std::move(text), std::move(tip), in, [desk = this->orders, at = this->End(), ask = this->ask, kind = this->kind, unit = this->u.id, make](const Given &g) {
-			Act a = Send(ask, {Tell(ask, kind, SetOrders{unit, With(desk, at, make(g.number))})});
+			Act a = Send(ask, {Tell(ask, kind, SetOrders{unit, With(desk, at, make(g.number)), SealOf(desk)})});
 			a.go = ask; a.go->other = uint32_t(at + 1);
 			return a;
 		});
@@ -432,7 +432,7 @@ static Part Choices(const Desk &d)
 	in.need = Need::Number; in.question = "Which place in the list?"; in.number = d.chosen + 1; in.least = 1; in.most = n;
 	p.buttons.push_back(Grey(Grey(Press(46, "Sort", "Move", "Give it another place in the list", in, [ask = d.ask, kind = d.kind, id = d.u.id, orders = d.orders, from = d.chosen, n](const Given &g) {
 		const int to = int(std::clamp<int64_t>(g.number, 1, n)) - 1;
-		Act a = Send(ask, {Tell(ask, kind, SetOrders{id, Moved(orders, from, to)})});
+		Act a = Send(ask, {Tell(ask, kind, SetOrders{id, Moved(orders, from, to), SealOf(orders)})});
 		a.go = ask; a.go->other = uint32_t(to + 1);
 		return a;
 	}), d.wreck), n < 2 ? "It is the only one." : ""));
@@ -455,7 +455,7 @@ std::string MoveOrder(const World &w, const Ask &ask, int from, int to, Act &act
 	std::vector<Order> now = Moved(l->second.orders, from, to);
 	const Eyes eyes(w);
 	if (const std::string why = all.WhyNot(u->id, now, eyes.scene); !why.empty()) return why;
-	act = Send(ask, {Tell(ask, kind, SetOrders{u->id, std::move(now)})});
+	act = Send(ask, {Tell(ask, kind, SetOrders{u->id, std::move(now), SealOf(l->second.orders)})});
 	if (ask.other) { act.go = ask; act.go->other = uint32_t(Chosen(int(ask.other) - 1, from, to) + 1); }
 	return "";
 }
@@ -577,7 +577,7 @@ Sheet MakeOrders(const World &w, const Ask &ask)
 	more.buttons.push_back(Grey(Grey(Press(15, "SkipOrder", "Next order", "Skip the order of now", Send(ask, {Tell(ask, kind, SkipTo{u.id, -1})})), d.wreck), n ? "" : "It has no orders."));
 	Input sure;
 	sure.need = Need::Sure; sure.question = line.size() > 1 ? "Take away all orders of these " + Count(int64_t(line.size())) + " " + Word(kind, true) + "?" : "Take away all orders of " + u.name + "?";
-	Button clear = Press(16, "Bin", "Empty", "Take away all orders of this list", sure, [ask, kind, id = u.id](const Given &) { Act a = Send(ask, {Tell(ask, kind, SetOrders{id, {}})}); a.go = ask; a.go->other = 0; return a; });
+	Button clear = Press(16, "Bin", "Empty", "Take away all orders of this list", sure, [ask, kind, id = u.id, seen = SealOf(list.orders)](const Given &) { Act a = Send(ask, {Tell(ask, kind, SetOrders{id, {}, seen})}); a.go = ask; a.go->other = 0; return a; });
 	clear.shape = Shape::Danger;
 	more.buttons.push_back(Grey(Grey(clear, d.wreck), n ? "" : "It has no orders."));
 	s.parts.push_back(std::move(more));
@@ -684,7 +684,7 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 		if (!p.problem.empty()) return;
 		p.ok = true;
 		Act a = Send(ask, {By(ask, PlaneCommand{PutPoint{Mm(h.at.x), Mm(h.at.y)}})});
-		a.with_new = [ask, orders, at, unit = u->id](uint32_t id) { Order o; o.kind = OrderKind::Waypoint; o.target = id; return std::vector<Command>{Tell(ask, Kind::Plane, SetOrders{unit, With(orders, at, o)})}; };
+		a.with_new = [ask, orders, at, unit = u->id](uint32_t id) { Order o; o.kind = OrderKind::Waypoint; o.target = id; return std::vector<Command>{Tell(ask, Kind::Plane, SetOrders{unit, With(orders, at, o), SealOf(orders)})}; };
 		a.go = ask; a.go->other = uint32_t(at + 2); a.calm = true;
 		p.act = a;
 		return;
@@ -699,12 +699,24 @@ void ClickOrder(const World &w, const Hand &h, Preview &p)
 	p.what = all.NameOf(best, eyes.scene) + ", as order " + Count(at + 1);
 	if (best.berth) p.facts.push_back(Fact("Only", Say(BerthName(kind, BerthsOf(w, kind, *u, best.target), best.berth))));
 	if (best.kind == OrderKind::Station) if (const std::string there = DoesThere(w, kind, *u, best); !there.empty()) p.facts.push_back(Fact("There", Say(there)));
-	if (auto g = GoalOf(w, kind, best)) p.marks.push_back(Spot(*g, IconOf(best, kind), Tone::Good, Count(at + 1)));
+	const auto g = GoalOf(w, kind, best);
+	if (g) p.marks.push_back(Spot(*g, IconOf(best, kind), Tone::Good, Count(at + 1)));
+	/* A slow vehicle on a long way: say what is left of the price, before the player waits a year for it. */
+	int from = at - 1;
+	while (from >= 0 && orders[size_t(from)].kind != OrderKind::Station) from--;
+	const std::vector<uint16_t> models = ModelsIn(kind, *u);
+	const int32_t kmh = kind == Kind::Train ? u->kmh : models.empty() ? 0 : ModelOf(kind, models[0]).kmh;
+	if (const Cargo cargo = KindOf(*u); g && best.kind == OrderKind::Station && from >= 0 && kmh > 0 && Known(cargo) && cargo != NOTHING) if (const auto start = GoalOf(w, kind, orders[size_t(from)])) {
+		const double far = (g->XY() - start->XY()).Length();
+		const int64_t ticks = int64_t(far / (kmh / 3.6) * 20);
+		const int32_t left = PriceShare(cargo, int32_t(far), ticks) / 10;
+		if (left < 75) p.facts.push_back(Fact("A long way", Say("At least " + Count(std::max<int64_t>(ticks / World::MONTH, 1)) + " months. Then " + Count(left) + "% of the full price is left", Tone::Warning)));
+	}
 	if (at > 0 && orders[size_t(at) - 1].kind == best.kind && orders[size_t(at) - 1].target == best.target) p.problem = "This is already the order before it.";
 	else if (std::string why = all.WhyNot(u->id, With(orders, at, best), eyes.scene); !why.empty()) p.problem = why;
 	if (!p.problem.empty()) return;
 	p.ok = true;
-	Act a = Send(ask, {Tell(ask, kind, SetOrders{u->id, With(orders, at, best)})});
+	Act a = Send(ask, {Tell(ask, kind, SetOrders{u->id, With(orders, at, best), SealOf(orders)})});
 	a.go = ask; a.go->other = uint32_t(at + 2); a.calm = true;
 	p.act = a;
 }

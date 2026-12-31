@@ -427,6 +427,31 @@ static void TestWait()
 }
 
 /** Far too many ships for one harbour, at the end of a strait and in a bay. */
+/** A ship that waits for a full load keeps the only dock: the others say so, and after three months the news does. */
+static void TestKeeper()
+{
+	using tune::DAY_TICKS;
+	Port t(6);
+	const uint32_t yard = t.Fill(2, 1, COASTER, 2000);
+	if (!yard || t.stations.size() < 2) { Check(false, "two small docks for a ship that stays", 0); return; }
+	const uint32_t stays = t.Buy(yard, "Gannet", {Port::To(t.stations[0], Loading::FullAll), Port::To(t.stations[1])});
+	for (int i = 0; i < 40000 && t.sh.ships.at(stays).state != TrainState::AtStation; i++) t.Step();
+	const uint32_t waits = t.Buy(yard, "Gannet", {Port::To(t.stations[0])});
+	const std::string says = t.sh.ships.at(stays).name + " lies there until it is full.";
+	auto told = [&] { return std::count_if(t.e.news.begin(), t.e.news.end(), [](const News &n) { return n.kind == NewsKind::TrainJam; }); };
+	bool seen = false;
+	int64_t late = -1;
+	for (int i = 0; i < 60000 && late < 0; i++) { t.Step(); seen |= t.Status(waits).find(says) != std::string::npos; if (told()) late = t.e.clock.tick - t.sh.ships.at(waits).queued; }
+	Check(seen, "a ship at anchor names the one that keeps the dock", seen);
+	Check(late >= 90 * DAY_TICKS && late < 91 * DAY_TICKS, "after three months the news says it", double(late) / DAY_TICKS);
+	for (int i = 0; i < 20 * DAY_TICKS; i++) t.Step();
+	Check(told() == 1, "once", double(told()));
+	/* And the advice works. */
+	t.Do(SetOrders{stays, {Port::To(t.stations[0]), Port::To(t.stations[1])}});
+	for (int i = 0; i < 6000 && t.sh.ships.at(waits).state != TrainState::AtStation; i++) t.Step();
+	Check(t.sh.ships.at(waits).state == TrainState::AtStation, "without a full load the next one gets its turn", 1);
+}
+
 static void TestHarbour()
 {
 	struct Try { uint32_t seed; int size, count, least; };
@@ -559,6 +584,22 @@ static void TestChange()
 	t.sh.SetWater(t.chart);
 	for (int i = 0; i < 1500; i++) t.Step();
 	Check(s.trouble == Unit::Trouble::None && s.speed > 1, t.Status(id));
+	/* Orders that a ship can never carry out are refused at once, with the reason. */
+	const uint32_t next = t.Do(BuyShip{yard, Port::Model("Gannet"), NOTHING}).id;
+	const std::vector<Order> both{Port::To(t.stations[0]), Port::To(t.stations[1])};
+	auto flat = std::make_shared<Chart>(*t.chart);
+	for (size_t i = 0; i < flat->depth.size(); i++) if ((flat->PointOf(int(i)) - to).Length() < 300) flat->depth[i] = std::min<uint8_t>(flat->depth[i], 15);
+	t.sh.SetWater(flat);
+	Check(t.Do(SetOrders{next, both}).message.find("too shallow for this ship") != std::string::npos, t.Do(SetOrders{next, both}).message);
+	t.sh.SetWater(low);
+	Check(t.Do(SetOrders{next, both}).message.starts_with("There is no way by water"), t.Do(SetOrders{next, both}).message);
+	Check(t.Do(SetOrders{next, {both[0]}}).ok || t.Do(SetOrders{next, {both[1]}}).ok, "one of the docks alone is fine");
+	t.sh.SetWater(t.chart);
+	Check(t.Do(SetOrders{next, both}).ok, "and both with the way open");
+	t.sh.SetWater(low);
+	Check(t.Do(SetOrders{next, {both[0], both[1], both[0]}}).ok, "what was cut off already can still be changed");
+	t.sh.SetWater(t.chart);
+	Check(t.Do(SellShip{next}).ok, "sold again");
 	/* Too large for a dock. */
 	const uint32_t big = t.Do(BuyShip{yard, Port::Model("Narwhal"), NOTHING}).id;
 	if (big) std::printf("      a Narwhal can be bought here\n");
@@ -793,13 +834,13 @@ static void TestSame()
 	}
 	Check(wrong == 0, "a damaged save is refused", wrong);
 	std::printf("      digest 0x%016llx\n", (unsigned long long)one);
-	constexpr uint64_t EXPECTED = 0xa17fc8bf562b5394;
+	constexpr uint64_t EXPECTED = 0xf29cb8763fcc17e9;
 	Check(one == EXPECTED, "the same as on every other computer");
 }
 
 int main(int argc, char **argv)
 {
-	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"seas", TestSeas}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"harbour", TestHarbour}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"rig", TestRig}, {"canal", TestCanal}, {"same", TestSame}};
+	struct Part { const char *name; void (*run)(); } parts[] = {{"chart", TestChart}, {"seas", TestSeas}, {"ways", TestWays}, {"docks", TestDocks}, {"sail", TestSail}, {"wait", TestWait}, {"keeper", TestKeeper}, {"harbour", TestHarbour}, {"meet", TestMeet}, {"earn", TestEarn}, {"change", TestChange}, {"rig", TestRig}, {"canal", TestCanal}, {"same", TestSame}};
 	for (const Part &p : parts) if (argc < 2 || !std::strcmp(argv[1], p.name)) p.run();
 	std::printf(failures ? "%d FAILED\n" : "All good.\n", failures);
 	return failures != 0;

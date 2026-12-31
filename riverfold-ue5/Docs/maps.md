@@ -28,6 +28,8 @@ Making a map of 8 x 8 km takes about 0.15 s and one of 32 x 32 km about 2.5 s on
 | What covers the land | `GroundAt(x, y, height)`: forest, farm, sand, town, rock, marsh, snow, desert, jungle |
 | Towns, with size, people and name | `Towns()` |
 | Places for industries | `Sites()`. For new ones during the game: `Suits(use, place)` and `FindSite(...)` |
+| Industries at the water | From 40% sea every third place of each kind looks for the coast first, with deep water close by, so that ships have work (`FindSite` with `coast`) |
+| Banks | `Terrain::Shape`. Wide ground is made of strips: `SquareEnds` closes their ends, else the bank is a row of round bulges. Where a bridge begins the bank goes down within 5 m, but never into water. Test: `banks` |
 | Lighthouses and transmitters | `MarksIn(map, lands, low, high)`, `MarkAt(map, lands, place, room)` in property.h and industry.h: with what was placed, and without what was removed. `MapPlan::Landmarks()` is how the map began |
 | Whether a player may build here | `Inside(x, y, margin)`. The land goes on for about 1 km beyond the edge |
 

@@ -94,7 +94,7 @@ static void TestUse(int nature)
 		: std::vector<std::pair<Window, BarItem>>{{Window::RailBar, BarItem::Depot}, {Window::RailBar, BarItem::Station}, {Window::RailBar, BarItem::Signals}, {Window::RailBar, BarItem::Track}, {Window::RailBar, BarItem::Waypoint}, {Window::RailBar, BarItem::SecondTrack}, {Window::RailBar, BarItem::Loop},
 			{Window::RoadBar, BarItem::Depot}, {Window::RoadBar, BarItem::BusStop}, {Window::RoadBar, BarItem::TruckStop}, {Window::RoadBar, BarItem::Road}, {Window::RoadBar, BarItem::Bridge}, {Window::RoadBar, BarItem::Tunnel}, {Window::RoadBar, BarItem::Paths},
 			{Window::TramBar, BarItem::Depot}, {Window::TramBar, BarItem::TramTrack}, {Window::TramBar, BarItem::TramStop}, {Window::AirBar, BarItem::Airport}, {Window::AirBar, BarItem::Heliport}, {Window::LandBar, BarItem::Raise}, {Window::LandBar, BarItem::Flatten}};
-	auto may = [](const std::string &m) { for (const char *x : {"train", "vehicle", "bus", "truck", "tram", "aircraft", "ship", "Somebody", "drives", "is there now", "tunnel just below"}) if (m.find(x) != std::string::npos) return true; return false; };
+	auto may = [](const std::string &m) { for (const char *x : {"train", "vehicle", "bus", "truck", "tram", "aircraft", "Aircraft", "ship", "Somebody", "drives", "is there now", "tunnel just below"}) if (m.find(x) != std::string::npos) return true; return false; };
 	for (const auto &[bar, item] : ALL) {
 		Used &u = used[std::to_string(int(bar)) + "/" + std::to_string(int(item))];
 		const double start = Now();

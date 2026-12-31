@@ -77,6 +77,7 @@ struct Ship : Unit {
 		a.Pairs(s.way);
 		a(s.along, s.aside, s.lean, s.limit, s.berth, s.slot, s.behind, s.behind_slot, s.queued, s.searched, s.waiting, s.narrows, s.gates, s.follow, s.room, s.called, s.door.x, s.door.y, s.door_since, s.door_room);
 		MaybeCargo(a, s.kind);
+		a.Since(14, s.losing);
 	}
 	std::vector<double> marks;             ///< The length of the way up to each of its points. Not saved.
 };
@@ -89,6 +90,10 @@ struct CopyShip { uint32_t ship = 0, yard = 0; bool share = false; template <cla
 struct RefitShip { uint32_t ship = 0; Cargo kind = Cargo::Coal; template <class S, class A> static void Fields(S &s, A &a) { a(s.ship, s.kind); } };
 using ShipCommand = std::variant<BuyShip, SellShip, CopyShip, RefitShip, RunTrain, SendToDepot, SkipTo, SetOrders, UseOrders, NameTrain, FillTimes, Spacing, NameMark, MakeGroup, ChangeGroup, JoinGroup, GroupRun, ReplaceModel, Renewal, ServiceEvery, NameOrders, NameModel, HideModel, AnswerOffer, MoveGroup, KeepApart, ResetLate, RenewNow>;
 
+/** The numbers of the water (Sea::part) from where a ship of this length comes to lie at a dock of this station. Empty: it is too large for all of them. */
+std::vector<int> PortsOf(const Sea &sea, const Layout &layout, uint32_t station, double body);
+bool Joined(const Sea &sea, const Fairways *canals, const std::vector<int> &from, const std::vector<int> &to); ///< Whether there is a way from any of these to any of those.
+
 /* ---------------------------------------------------------------- All ships */
 
 class Ships : public Dispatch {
@@ -100,7 +105,7 @@ public:
 	explicit Ships(uint64_t seed);
 	HarboursPtr Harbour() const { return this->harbours; } ///< Take a copy of the pointer before using it on another thread.
 	ChartPtr Water() const { return this->chart; }
-	const Fairways *Canals() const { return this->canals.get(); } ///< Null: there are none.
+	const FairwaysPtr &Canals() const { return this->canals; } ///< Null: there are none.
 
 	void SetHarbours(HarboursPtr now);     ///< After PlanHarbours, or for undo.
 	void SetCanals(const Network &net);    ///< When a canal has changed, before SetWater, and after loading.
@@ -125,6 +130,8 @@ public:
 	int64_t ValueOf(const Ship &ship) const;
 	const Ship::Narrow *NarrowOf(const Ship &ship) const; ///< The canal where it is now. Null: on open water.
 	SeaPtr SeaFor(const ShipSize &size) const; ///< Where such a ship can go. Null without water.
+	const Ship *Keeper(const Ship &ship, const Scene &scene) const; ///< Who holds the dock it waits for until a full load, if somebody does.
+	std::string NoPort(const Ship &ship, const std::vector<Order> &orders, const Scene &scene, bool way) const; ///< Why it can never lie at one of these docks. Way: or never come from one to the next.
 	bool HasSea(const ShipSize &size) const { return !this->chart || this->seas.contains(size); } ///< Whether SeaFor is quick.
 	const Sea *SeaOf(const ShipSize &size) const { return this->SeaFor(size).get(); }
 
@@ -224,6 +231,7 @@ private:
 	bool Stale(const Unit &unit, const Economy &economy) const override { const Ship &v = static_cast<const Ship &>(unit); return this->Renews(v, v.model, v.built, v.Model().life, economy); }
 	int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const override;
 	std::string NotReady(const Unit &) const override { return ""; }
+	std::string Refuses(const Unit &unit, const std::vector<Order> &orders, const Scene &scene) const override;
 	void Forget(Unit &unit) override;
 	void Restart(Unit &unit) override { static_cast<Ship &>(unit).searched = -100000; }
 	Answer ToDepot(uint8_t company, uint32_t unit, bool stay, Scene &scene) override;

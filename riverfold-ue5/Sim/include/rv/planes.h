@@ -94,6 +94,7 @@ struct Plane : Unit {
 		a(s.goal, s.way.arcs, s.way.length, s.along, s.over, s.strip, s.layer, s.layer_from, s.round.x, s.round.y, s.lowest, s.level, s.dodge, s.dodge_z, s.dodge_until, s.queued, s.searched, s.limp, s.sink, s.last_way);
 		MaybeCargo(a, s.kind);
 		a.Since(3, s.via);
+		a.Since(14, s.losing);
 	}
 };
 

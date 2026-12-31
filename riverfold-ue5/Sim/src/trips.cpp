@@ -938,7 +938,7 @@ Facts Traffic::FactsOf(uint8_t company, int32_t day) const
 		f.vehicles++;
 		const int64_t before = v.earned_before - v.cost_before;
 		f.earning += v.whole_year && before > 0;
-		f.losing += v.whole_year && before < 0;
+		f.losing += v.losing;
 		f.property += WorthOf(v, day);
 		if (day - v.built >= 730) { f.old_vehicles++; if (first || before < f.worst) f.worst = before; first = false; }
 	}

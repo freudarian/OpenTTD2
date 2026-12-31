@@ -28,7 +28,7 @@ void LoanButtons(const World &w, const Ask &ask, int32_t id, Part &part)
 	const int64_t room = (e.MostLoan() - me->loan) / tune::LOAN_STEP * tune::LOAN_STEP;
 	const int64_t back = me->cash >= me->loan ? me->loan : std::max<int64_t>(me->cash / tune::LOAN_STEP * tune::LOAN_STEP, 0);
 	const int64_t more = std::min(room, tune::LOAN_STEP), less = std::min(back, tune::LOAN_STEP);
-	const std::string full = room > 0 ? "" : "The loan is as high as possible.";
+	const std::string full = room > 0 ? "" : me->loan > e.MostLoan() ? "The loan is more than you may borrow yourself. The loan of a company that you buy comes on top." : "The loan is as high as possible.";
 	const std::string stuck = back > 0 ? "" : !me->loan ? "There is no loan." : "Paying back starts at " + Cash(std::min(me->loan, tune::LOAN_STEP)) + ".";
 	auto add = [&](int32_t n, const char *badge, std::string text, std::string tip, EconomyCommand what, const std::string &why) {
 		Button b = Press(id + n, "Loan", std::move(text), std::move(tip), Send(ask, {By(ask, what)}));

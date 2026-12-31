@@ -20,6 +20,9 @@ struct Ground {
 	rv::LanesPtr lanes;
 	rv::TracksPtr tracks;
 	rv::ChartPtr chart;
+	std::map<rv::ShipSize, rv::SeaPtr> seas; ///< For a dock: where ships of each size can go, as far as known.
+	rv::FairwaysPtr canals;
+	int climate = 0;
 	std::vector<rv::TownSpot> towns;
 	std::map<uint32_t, rv::Sign> signs;    ///< Only near the mouse, and those that this company may see.
 	std::map<uint32_t, rv::AirPoint> air;  ///< Own points for aircraft.
