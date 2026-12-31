@@ -57,7 +57,7 @@ Each town uses so much of each kind that its shops sell (`ShopSells`: food, good
 - Each building has what `Art/BUILDINGS.md` asks for: kind, place, direction of the door, width, depth, floors, year, zone, neighbours that touch it, and a seed. The walls must go down `base` metres below the ground floor.
 - The ground floor lies at `p.z`. The land around it is flat, 0.15 m lower. With a brush players can't change it.
 - `empty` means that nobody lives there: dark windows, a wild garden.
-- `World::Cities()` gives names, people, history and opinions. `StateOf` and `WhyOf` give texts for the windows of a town and a building.
+- `World::Cities()` gives names, people, history and opinions. `StateOf` and `WhyOf` give texts for the windows of a town and a building. `MoreOf` says what must happen before something larger stands on the plot of a building, after the same rules that `PlanLarger` follows.
 - A click finds a building with `FindTarget(..., around)`, in `Target::building`.
 
 ## Commands
