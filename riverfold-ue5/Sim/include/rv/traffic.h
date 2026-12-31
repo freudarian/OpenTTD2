@@ -167,13 +167,13 @@ public:
 	StreetsPtr Plan() const { return this->lanes->streets; } ///< Take a copy of the pointer before using it on another thread.
 	LanesPtr Map() const { return this->lanes; }
 
-	/** After any change of roads, tracks or depots. @param split As in Plan of network.h. */
-	void SetStreets(NetworkPtr net, StreetsPtr streets, const std::map<uint32_t, std::vector<uint32_t>> &split = {});
+	/** After any change of roads, tracks or depots. @param split As in Plan of network.h. @param joined Pieces that are one road again. */
+	void SetStreets(NetworkPtr net, StreetsPtr streets, const std::map<uint32_t, std::vector<uint32_t>> &split = {}, const std::map<uint32_t, MovedTo> &joined = {});
 	bool Holds(uint32_t edge) const;       ///< A vehicle of a company is on it, so it cannot be removed. Private cars just disappear.
 	bool HoldsYard(uint32_t yard) const;   ///< Vehicles are inside, or on their way in or out.
 	std::string Danger(const StreetsPtr &next) const; ///< Why this change must wait. Empty when it can be done now.
 	/** The same for another kind of road, another direction, or rails that go. The numbers of the edges must be the same. */
-	std::string Danger(const Network &next) const;
+	std::string Danger(const Network &next, const std::map<uint32_t, MovedTo> *joined = nullptr) const;
 	/** The same for a roundabout, asked before its roads are divided. Private cars on the crossing just disappear. */
 	std::string Danger(const RingPlan &plan) const;
 	std::string Danger(const Layout &next) const; ///< Somebody is in a yard with bays that would go.

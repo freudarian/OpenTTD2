@@ -12,7 +12,7 @@ void World::SetNet(NetworkPtr now, RailsPtr rails, const std::map<uint32_t, std:
 {
 	this->net = now;
 	if (this->railway) this->railway->SetRails(now, rails ? std::move(rails) : this->railway->Plan(), split, joined);
-	if (this->traffic) this->traffic->SetStreets(std::move(now), streets ? std::move(streets) : this->traffic->Plan(), split);
+	if (this->traffic) this->traffic->SetStreets(std::move(now), streets ? std::move(streets) : this->traffic->Plan(), split, joined);
 }
 
 /** Why the track cannot go or change now, for the player. Empty when it can. @param gone It goes, so whatever stands on it matters too. */

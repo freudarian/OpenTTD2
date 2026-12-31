@@ -160,9 +160,11 @@ static void TestLine()
 	if (divided) {
 		const Signal &s = w.Rail()->Plan()->signals.at(signal);
 		Check((w.Net()->GetEdge(s.edge)->At(s.s).XY() - at.XY()).Length() < 0.01, "at the same place");
+		const Vec3 was = w.Rail()->HeadOf(w.Rail()->trains.at(id));
 		r = w.Do({1, Undo{}}, Threads);
-		for (int i = 0; i < 1100 && !r.ok; i++) { Run(w, 1); r = w.Do({1, Undo{}}, Threads); }
-		Check(r.ok || r.message.find("late") != std::string::npos || r.message.find("train") != std::string::npos, "undo works as soon as the train has gone " + r.message);
+		std::string why;
+		Check(r.ok && w.Net()->GetEdge(edge) && w.Rail()->Plan()->signals.at(signal).edge == edge && Healthy(w, why), "undo makes the track whole again " + r.message + why);
+		Check((w.Rail()->HeadOf(w.Rail()->trains.at(id)).XY() - was.XY()).Length() < 0.01, "at once, and the train on it stays where it is");
 	}
 	const int64_t earned = t.earned + t.earned_before;
 	Run(w, 6 * World::MONTH);

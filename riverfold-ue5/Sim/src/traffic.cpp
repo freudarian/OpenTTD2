@@ -971,7 +971,47 @@ void Traffic::StepCars(Scene &scene)
 
 /* ---------------------------------------------------------------- When the roads change */
 
-void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t, std::vector<uint32_t>> &split)
+/** Puts a way over pieces of a road on the whole road that takes their place. */
+static void Rejoin(Mover &m, const std::map<uint32_t, MovedTo> &joined, const Lanes &old, const Lanes &next)
+{
+	/* Where a piece begins on the whole road, in the direction of travel. */
+	auto begin = [&](const Way &w) {
+		const MovedTo &j = joined.at(w.edge);
+		return w.forward ? j.at : next.Of(j.edge)->length - j.at - j.length;
+	};
+	auto now = [&](Way &w) { if (auto j = joined.find(w.edge); j != joined.end()) w.edge = j->second.edge; };
+	std::deque<Strip> way;
+	double at = 0, gone = 0, head = m.head;
+	for (Strip s : m.way) {
+		const double length = s.Length(), here = m.head - at;
+		const bool inside = here >= 0 && here <= length, known = joined.contains(s.lane.edge);
+		at += length;
+		if (s.type == Strip::Type::Lane && known) { const double more = begin(s.lane); s.from += more; s.end += more; }
+		if (s.type == Strip::Type::Turn && known && joined.contains(s.to.edge) && s.lane.forward == s.to.forward && joined.at(s.lane.edge).edge == joined.at(s.to.edge).edge && begin(s.lane) < begin(s.to)) {
+			/* Straight on over the crossing that goes. */
+			s.type = Strip::Type::Lane;
+			s.from = begin(s.lane) + old.End(s.lane);
+			s.end = std::max(s.from, begin(s.to) + old.Begin(s.to));
+			s.to = {}; s.turn = nullptr; s.line.clear();
+		}
+		now(s.lane); now(s.to);
+		if (inside) head = gone + (length > 0.01 ? here / length * s.Length() : 0);
+		gone += s.Length();
+		if (s.type == Strip::Type::Lane && !way.empty() && way.back().type == Strip::Type::Lane && static_cast<const Way &>(way.back().lane) == s.lane) {
+			way.back().end = way.back().from + way.back().Length() + s.Length();
+			if (inside) way.back().lane.index = s.lane.index;
+		} else way.push_back(s);
+	}
+	m.way = std::move(way);
+	m.head = head;
+	for (Borrowed &b : m.borrowed) if (joined.contains(b.lane.edge)) { const double more = begin(b.lane); b.from += more; b.to += more; now(b.lane); }
+	std::deque<Way> route;
+	const Way last = m.way.empty() ? Way{} : static_cast<const Way &>(m.way.back().lane);
+	for (Way w : m.route) { const bool part = joined.contains(w.edge); now(w); if (!part || !(w == (route.empty() ? last : route.back()))) route.push_back(w); }
+	m.route = std::move(route);
+}
+
+void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t, std::vector<uint32_t>> &split, const std::map<uint32_t, MovedTo> &joined)
 {
 	const LanesPtr old = this->lanes;
 	const LanesPtr next_lanes = std::make_shared<const Lanes>(std::move(net), now, old.get());
@@ -991,6 +1031,13 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 	std::vector<Mover *> beside;                 ///< Of a company, and just passing somebody.
 	auto move = [&](Mover &m) {
 		if (m.way.empty()) { m.borrowed.clear(); return; } // In a depot: it asks again.
+		std::optional<Vec3> was; ///< Its front, when it drives over pieces that are one road again.
+		bool same = true;
+		if (!joined.empty() && (std::any_of(m.way.begin(), m.way.end(), [&](const Strip &s) { return joined.contains(s.lane.edge) || joined.contains(s.to.edge); }) || std::any_of(m.route.begin(), m.route.end(), [&](const Way &w) { return joined.contains(w.edge); }))) {
+			if (Vec3 p; this->Point(m, 0, p)) was = p;
+			Rejoin(m, joined, *old, *next_lanes);
+			same = false;
+		}
 		std::vector<Way> list;
 		bool whole = true;
 		if (!std::all_of(m.route.begin(), m.route.end(), [&](const Way &w) { return next_lanes->Of(w.edge); })) { // Nearly always every road is still there.
@@ -1000,8 +1047,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		}
 		if (!(m.key & CAR)) if (RoadVehicle &v = static_cast<RoadVehicle &>(m); !whole || (v.goal_way.edge && !next_lanes->Of(v.goal_way.edge))) this->Forget(v);
 		/* Everything on its way that is still as it was needs no work. */
-		bool same = true;
-		for (const Strip &s : m.way) {
+		if (same) for (const Strip &s : m.way) {
 			if (s.type == Strip::Type::Lane) same &= next_lanes->Of(s.lane.edge) && old->Of(s.lane.edge) == next_lanes->Of(s.lane.edge);
 			else if (s.type == Strip::Type::Turn) { const uint32_t n = old->EndOf(s.lane); same &= old->At(n) == next_lanes->At(n); }
 			else same &= next_lanes->Of(s.type == Strip::Type::Out ? s.to.edge : s.lane.edge) != nullptr;
@@ -1122,7 +1168,8 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 			}
 		}
 		if (way.empty() || !placed || head < 0 || (way.back().type == Strip::Type::Turn)) { lost.push_back(m.key); return; }
-		if (Vec3 p; this->Point(m, 0, p)) moved.push_back({&m, p});
+		if (was) moved.push_back({&m, *was});
+		else if (Vec3 p; this->Point(m, 0, p)) moved.push_back({&m, p});
 		m.way.assign(way.begin(), way.end());
 		m.head = head;
 		if (ends) m.route.clear();

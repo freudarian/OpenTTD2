@@ -652,6 +652,8 @@ static void TestChange()
 	Random r{99};
 	bool fine = t.Run(4000);
 	size_t inside = 0;
+	double moved = 0;
+	int gone = 0;
 	for (int k = 0; k < 40 && fine; k++) {
 		std::vector<uint32_t> can;
 		for (auto &e : t.net->edges) if (e && e->kind == Kind::Road && e->Length() > 85 && !HoldsStreets(*t.tr.Plan(), e->id)) { bool stop = false; for (auto &[id, b] : t.st.Plan()->berths) stop |= b.edge == e->id; if (!stop) can.push_back(e->id); }
@@ -662,10 +664,25 @@ static void TestChange()
 		now->Split(can[pick], {45}, made, parts);
 		for (uint32_t n : made) UpdateCuts(*now, n);
 		t.tr.SetStreets(now, t.tr.Plan(), {{can[pick], parts}});
+		const auto whole = t.net;
 		t.net = std::make_shared<Network>(*now);
 		fine = t.Safe() && t.Run(150, {}, 2);
+		if (k % 2 || !fine) continue;
+		/* And become one again, as undo does it. */
+		std::map<uint32_t, Vec3> was;
+		for (auto &[id, v] : t.tr.vehicles) if (!v.way.empty()) was[id] = t.tr.HeadOf(v);
+		const size_t cars = t.tr.cars.size();
+		std::map<uint32_t, MovedTo> joined;
+		double at = 0;
+		for (uint32_t p : parts) { const double length = now->GetEdge(p)->Length(); joined[p] = {can[pick], at, length, false}; at += length; }
+		t.tr.SetStreets(whole, t.tr.Plan(), {}, joined);
+		t.net = whole;
+		for (auto &[id, p] : was) moved = std::max(moved, t.V(id).way.empty() ? 1e6 : (t.tr.HeadOf(t.V(id)).XY() - p.XY()).Length());
+		gone += int(cars) - int(t.tr.cars.size());
+		fine = t.Safe() && t.Run(150, {}, 2);
 	}
-	Check(fine, "roads are divided while traffic is on them");
+	Check(fine, "roads are divided and joined again while traffic is on them");
+	Check(moved < 8 && gone < 20, "and nobody jumps or is gone", moved);
 	for (uint32_t id : ids) inside += t.V(id).state == TrainState::InDepot;
 	Check(inside < 4, "and nobody is thrown off the road", double(inside));
 	/* A street becomes an avenue below the wheels. */
