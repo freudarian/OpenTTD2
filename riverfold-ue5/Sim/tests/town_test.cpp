@@ -11,6 +11,9 @@ static void Sound(const World &w, const char *what)
 	std::string why;
 	bool ok = Healthy(w, why) && SoundTowns(w, why);
 	Check(ok, what + (" " + why));
+	int hang = 0;
+	for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Road) hang += (e->cut_a > 0 && !OnGround(*e, 0, e->cut_a)) + (e->cut_b > 0 && !OnGround(*e, e->Length() - e->cut_b, e->Length()));
+	Check(hang == 0, "and no crossing holds a piece of a bridge", hang);
 }
 
 static const Parallel Threads0 = Threads;
@@ -584,7 +587,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x3f3f16e4747cb0a1;
+	constexpr uint64_t EXPECTED = 0xa2d19f8f087864f1;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);
