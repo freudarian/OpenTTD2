@@ -298,6 +298,7 @@ All of it uses the graphics card, and none of it the mouse, except number 5. No 
 | Colours of profit on the map and on the land (from the maps thread) | `Wash::Profit`, `RvWash.cpp` | the button in the window of the company |
 | A town clears the plot of a great work that nobody pays for in four years (from the maps thread) | [towns.md](towns.md); no new code in Unreal | the plot becomes empty land, and nothing of the fence stays |
 | The camera of a scene rises gently when something is built in front of it | `Chaser` in `Ui/src/camera.cpp` | nothing jumps in the journey behind the menu |
+| Worn paths from bus stops to houses in other streets, railings and steps where a street runs above the land, dressed corners beside stops and depots (from the models thread) | [near.md](near.md), "Paths, steps and corners that come by themselves"; `Stops` and `Stairs` in `RvNear.cpp` | build a bus stop in a town: the lawn makes room for the path. Off with -RvNoPaths, -RvNoStairs, -RvNoCorners |
 | The paces of a new game are called Normal (as cheap as "Quick" in 37), Slow and Very slow | `Ui/src/start.cpp` | New game: "Prices" |
 | People at work in harbours, shipyards and airports, worn concrete | `AddHands` in `RvHomes.cpp` | a harbour where something waits, by day, from 100 m; off with -RvNoPortLife |
 | Harbours and airports in the look of their world | `AddDock` and `AddAirport` in `RvHomes.cpp` | the north, the desert and the toy world; off with -RvNoPortWorlds |
