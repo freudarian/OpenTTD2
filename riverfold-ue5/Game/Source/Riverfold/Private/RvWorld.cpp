@@ -1215,6 +1215,7 @@ void ARvWorld::AskPrograms()
 		{RoadMaterial, false}, {PavementMaterial, false}, {PavementMaterial, true}, {BallastMaterial, false}, {RailMaterial, false}, {VergeMaterial, false}, {ShoulderMaterial, false},
 		{PreviewMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {DitchMaterial, false}, {RiverMaterial, false}};
 	for (const auto& Each : Kinds) if (Each.Material) AddPatch(Each.Material, Each.bShadow);
+	ReadPack(); // A third of a second. Never when the first deer come into view.
 }
 
 UInstancedStaticMeshComponent* ARvWorld::AddInstances(UStaticMesh* Mesh, const TArray<FTransform>& Where)
