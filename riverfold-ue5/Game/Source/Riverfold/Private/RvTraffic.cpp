@@ -1218,12 +1218,18 @@ art::LifeView ARvWorld::PeopleView(double Far)
 	View.seconds = Moment->Tick * World::STEP + SimTime;
 	View.rain = Sky.rain;
 	View.year = Moment->Date.year;
+	/* -RvNoWardrobe: clothes don't follow the decade and the season. -RvNoLimbs: people near the camera have no elbows, and no feet and head that turn, as at Low and Medium. */
+	static const bool bWardrobe = RvHas(TEXT("Wardrobe")), bLimbs = RvHas(TEXT("Limbs"));
+	View.wardrobe = bWardrobe;
+	View.fine = bLimbs && !Showing.bCalm && Showing.Detail >= 0.8 ? 45 : 0;
 	if (Moment->Map)
 	{
 		const Climate Land = Moment->Map->Choices().climate;
 		View.land = art::LifeLand(FMath::Min(int32(Land), 3));
 		/* By the calendar and not by the thermometer, or people would change their coats every night. */
-		View.cold = (Land == Climate::Mild || Land == Climate::North) && SeasonOf(Moment->Date.day_of_year, Land).winter > (Land == Climate::North ? 0 : 0.35);
+		const double Winter = SeasonOf(Moment->Date.day_of_year, Land).winter;
+		View.cold = (Land == Climate::Mild || Land == Climate::North) && Winter > (Land == Climate::North ? 0 : 0.35);
+		View.warm = Land == Climate::Mild ? Winter < -0.35 : Land == Climate::North ? Winter < -0.7 : View.land == art::LifeLand::South;
 	}
 	View.hour = [Shift = SkyShift, Choices = SkyIs](double At) { return HourAt(FMath::Max(0.0, At + Shift), Choices); };
 	return View;
@@ -1367,8 +1373,8 @@ void ARvWorld::AddLife()
 
 	if (GLifePeople > 0 && High < 150)
 	{
-		/* The nearest first, until there are enough. A person is about ten pieces. */
-		const size_t Most = size_t(GLifePeople) * 10;
+		/* The nearest first, until there are enough. A person is about ten pieces, and fourteen near the camera. */
+		const size_t Most = size_t(GLifePeople) * (View.fine > 0 ? 14 : 10);
 		TArray<TPair<double, int32>> Order;
 		for (size_t i = 0; i < GLife.Walks.size(); i++) Order.Add({FVector2D::Distance(GLife.WalkAt[i], Eye), int32(i)});
 		Order.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
@@ -1380,9 +1386,11 @@ void ARvWorld::AddLife()
 			for (const auto& [Far, i] : Order)
 			{
 				std::vector<art::Placement> A, B;
-				art::LifeView Later = View;
+				art::LifeView First = View;
+				First.fine = 0; // Feet that carry stand still.
+				art::LifeView Later = First;
 				Later.seconds += 0.2;
-				art::PoseWalkers(GLife.Walks[i], View, A);
+				art::PoseWalkers(GLife.Walks[i], First, A);
 				art::PoseWalkers(GLife.Walks[i], Later, B);
 				int32 Right = 0, Wrong = 0;
 				if (A.size() == B.size()) for (size_t k = 0; k < A.size(); k++)

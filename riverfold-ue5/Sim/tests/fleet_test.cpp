@@ -192,7 +192,7 @@ static void TestLine()
 /** A river boat goes through a canal with a lock, from one water to another. */
 static void TestCanal()
 {
-	World w = NewWorld(6, 8);
+	World w = NewWorld(7, 8);
 	std::string why;
 	uint16_t boat = 0;
 	for (size_t i = 0; i < ShipModels().size(); i++) if (const ShipModel &m = ShipModels()[i]; OnSale(m, 1930) && m.size.beam <= 60 && m.size.height <= 75) boat = uint16_t(i);
@@ -358,7 +358,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xabe8aa03a93ede8f;
+	constexpr uint64_t EXPECTED = 0xc293e6d0a4c1f84a;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 100, Serial, false); });
 	digest[0] = Wilder(5, 100, Threads, false);

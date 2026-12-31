@@ -357,6 +357,11 @@ public:
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
 	void AddLife(); ///< People near the camera.
 	void AddAnimals(); ///< After AddLife, because some run away from people: RvAnimals.cpp.
+	bool ReadPack(); ///< False when the deer of the pack are not there. Then ours are shown.
+	void ShowPack(const std::vector<rv::art::Deer>& Deer);
+	bool FindDeer(const FVector2D& Near, FVector2D& Found) const;
+	bool bFrighten = false;                  ///< For pictures of deer that run from the camera.
+	TArray<FVector> DeerSeen;                ///< Those of the pack in this frame, in metres.
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
 	rv::art::Folk FolkAt(double X, double Y); ///< RvFolkAt for the square of 64 m around it, which is remembered.
@@ -368,6 +373,7 @@ public:
 	FVector ViewPoint = FVector::ZeroVector; ///< Metres. The player sets this before each frame.
 	FVector2D WashWish = FVector2D::ZeroVector; ///< Metres: what the camera looks at, for the colours on the land.
 	double WashFar = 700;                    ///< And from how far.
+	bool bAwake = false;                     ///< The sky of a test follows the rules, because a picture asked for an hour.
 	double SkyWhite = -1, SkyWet = -1;       ///< Snow and wet ground as the picture shows them now.
 	FVector ViewWay = FVector(1, 0, 0);      ///< Where the camera looks.
 	UPROPERTY() TObjectPtr<class UTexture2D> WeatherMap; ///< Snow and wet ground for each place, 128 x 128 over the whole map.
@@ -483,6 +489,8 @@ protected:
 	rv::NetworkPtr ShownNet;
 	rv::LayoutPtr LaysOf;                    ///< The stations for which Lays was made.
 	TArray<FRvLay> Lays;                     ///< Bays beside a lane.
+	std::shared_ptr<const std::vector<rv::TownSpot>> TownsOf; ///< The towns for which GrownTo was made.
+	TMap<uint32, int32> GrownTo;             ///< The most that each town was: 0 a village, 1 a town, 2 a city.
 	rv::HousesPtr ShownHouses;
 	std::shared_ptr<const rv::Buildings> ShownHomes;
 	rv::SitesPtr ShownSites;
@@ -568,6 +576,9 @@ private:
 	std::shared_ptr<const rv::Buildings> FolkOf; ///< as long as these houses stand.
 	TSharedPtr<struct FRvLife> LifeShown;     ///< People near the camera: RvTraffic.cpp.
 	TSharedPtr<struct FRvAnimals> AnimalsShown; ///< RvAnimals.cpp.
+	TSharedPtr<struct FRvPack> Pack;
+	UPROPERTY() TArray<TObjectPtr<class USkeletalMesh>> PackSkins; ///< Stag, doe and fawn.
+	UPROPERTY() TArray<TObjectPtr<class UPoseableMeshComponent>> PackParts; ///< One for each deer that was ever near at the same time.
 	std::vector<rv::art::Wake> Wakes;         ///< Ships of this frame that gulls go with.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.

@@ -915,13 +915,26 @@ double ARvWorld::SunStepFor(const FVector& Way) const
 	return FMath::Clamp(0.8 * Pixel * Sin * Sin / 10, FMath::DegreesToRadians(0.009), FMath::DegreesToRadians(0.1));
 }
 
+/** How thick the mist is, and its colour. It takes its light from the high blue air, so by day it was a dark blue band along the horizon. Now it is as pale as the sky just above it:
+ * the difference between both in pictures of version 40, before the tones of the film. -RvDarkMist: as until then. */
+static void SetMist(UExponentialHeightFogComponent& Mist, const Weather& Sky, float Night)
+{
+	Mist.SetFogDensity(0.0009f * float(1 + 7 * Sky.mist + 2.5 * FMath::Max(Sky.rain, Sky.snow) + Sky.dust * 3));
+	static const bool bDark = FParse::Param(FCommandLine::Get(), TEXT("RvDarkMist"));
+	if (!bDark) Mist.SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FLinearColor(4.6f, 3.7f, 2.25f), FLinearColor::White, Night));
+}
+
 void ARvWorld::UpdateSky(float Delta)
 {
 	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky")) && !FCString::Strifind(FCommandLine::Get(), TEXT("RvHour="));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("AllLand"), bAllLand ? 1.f : 0.f); // Also in a test, where the sky stands still.
 	static const bool bWear = RvHas(TEXT("StreetWear"));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
-	if (bFixed || !Moment || !SunLight || !Grade) return;
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Grit"), Showing.bCalm || Showing.Detail < 0.8 ? 0.f : 1.f); // The rough stone and plaster of towns, from close by.
+	/* A test that asks for an hour gets its light. The sky does not fall asleep again in this game: after that it holds an hour with about the same sun, in fine weather. */
+	if (bFixed && Pose && Pose->hour >= 0) bAwake = true;
+	if (bFixed && !bAwake && Mist) SetMist(*Mist, Pose ? rvui::WeatherFor(*Pose, {}) : Weather{}, 0); // Pictures of a test have the mist of the game as well.
+	if ((bFixed && !bAwake) || !Moment || !SunLight || !Grade) return;
 	static const SkyChoices Usual = [] {
 		SkyChoices C;
 		float Hour = 0;
@@ -930,6 +943,7 @@ void ARvWorld::UpdateSky(float Delta)
 		return C;
 	}();
 	SkyChoices Choices = Usual;
+	if (bFixed) { Choices.hold = 10; Choices.always_fine = true; }
 	if (Pose && Pose->hour >= 0) Choices.hold = Pose->hour;
 	const double Seconds = (double(Moment->Tick) + FMath::Clamp(SimTime / World::STEP, 0.0, 1.0)) * World::STEP + SkyShift;
 	Light = DaylightAt(Seconds, Choices);
@@ -1070,11 +1084,7 @@ void ARvWorld::UpdateSky(float Delta)
 			Changed->SetScalarParameterValue(TEXT("StormClouds"), float(FMath::Clamp(FMath::Max(Sky.thunder, Sky.rain - 0.3), 0.0, 0.6)));
 		}
 	}
-	if (Mist) Mist->SetFogDensity(0.0009f * float(1 + 7 * Sky.mist + 2.5 * FMath::Max(Sky.rain, Sky.snow) + Sky.dust * 3));
-	/* The mist takes its light from the high blue air, so by day it was a dark blue stripe along the horizon. As pale as the sky just above it now: calculated from pictures of
-	 * version 39. -RvDarkMist: as until then. */
-	static const bool bDarkMist = FParse::Param(FCommandLine::Get(), TEXT("RvDarkMist"));
-	if (Mist && !bDarkMist) Mist->SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FLinearColor(2.6f, 2.0f, 1.5f), FLinearColor::White, Night));
+	if (Mist) SetMist(*Mist, Sky, Night);
 
 	/* Wet streets, snow on the ground, lamps and windows. */
 	if (SkyValues)
@@ -1206,6 +1216,7 @@ void ARvWorld::AskPrograms()
 		{RoadMaterial, false}, {PavementMaterial, false}, {PavementMaterial, true}, {BallastMaterial, false}, {RailMaterial, false}, {VergeMaterial, false}, {ShoulderMaterial, false},
 		{PreviewMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {DitchMaterial, false}, {RiverMaterial, false}};
 	for (const auto& Each : Kinds) if (Each.Material) AddPatch(Each.Material, Each.bShadow);
+	ReadPack(); // A third of a second. Never when the first deer come into view.
 }
 
 UInstancedStaticMeshComponent* ARvWorld::AddInstances(UStaticMesh* Mesh, const TArray<FTransform>& Where)
@@ -1774,6 +1785,22 @@ void ARvWorld::UpdateLines()
 		}
 		Lays = MoveTemp(Now);
 	}
+	/* A village that becomes a town, or a town that becomes a city, gets its dust, lawns and squares: see RvDustAt and RvFolkAt. Not the other way round, or a town with about 1000 people would be made again and again. */
+	if (Moment->Towns != TownsOf && Moment->Towns)
+	{
+		TownsOf = Moment->Towns;
+		for (const TownSpot& S : *TownsOf)
+		{
+			const int32 Is = S.people < 1000 ? 0 : S.people < 4000 ? 1 : 2;
+			int32* Was = GrownTo.Find(S.id);
+			if (!Was) { GrownTo.Add(S.id, Is); continue; }
+			if (Is <= *Was) continue;
+			*Was = Is;
+			auto Near = [&](int32 Key) { const Vec2 Mid{(Key % 125 + 0.5) * LINES - REGION_HALF, (Key / 125 + 0.5) * LINES - REGION_HALF}; return (Mid - S.centre).Length() < S.radius + 120 + LINES * 0.71; };
+			for (auto& [Key, C] : LineCells) if (Near(Key)) C.Wanted++;
+			for (auto& [Key, C] : HomeCells) if (Near(Key)) C.Wanted++;
+		}
+	}
 	FRvLines Done;
 	const double Start = FPlatformTime::Seconds();
 	while (FPlatformTime::Seconds() - Start < 0.0015 && Laid->Dequeue(Done))
@@ -1809,10 +1836,10 @@ void ARvWorld::UpdateLines()
 		C.bBusy = true;
 		BusyLines++;
 		const FVector Origin(((Key % 125 + 0.5) * LINES - REGION_HALF) * 100, ((Key / 125 + 0.5) * LINES - REGION_HALF) * 100, 0);
-		UE::Tasks::Launch(TEXT("RvLines"), [Shared = Shared, Laid = Laid, Net = ShownNet, Key, Version = C.Wanted, Origin, Edges = C.Edges.Array(), Nodes = C.Nodes.Array(), Lays = Lays] {
+		UE::Tasks::Launch(TEXT("RvLines"), [Shared = Shared, Laid = Laid, Net = ShownNet, Key, Version = C.Wanted, Origin, Edges = C.Edges.Array(), Nodes = C.Nodes.Array(), Lays = Lays, Towns = Moment ? Moment->Towns : nullptr] {
 			FRvReading May(*Shared);
 			if (!May) return;
-			FRvLines L = MakeLines(Shared->World->land, *Net, Edges, Nodes, Origin, Lays);
+			FRvLines L = MakeLines(Shared->World->land, *Net, Edges, Nodes, Origin, Lays, Towns.get());
 			L.Cell = Key;
 			L.Version = Version;
 			Laid->Enqueue(MoveTemp(L));

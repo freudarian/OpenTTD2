@@ -10,6 +10,7 @@ struct Plan {
 	int32_t port = rv::online::PORT;
 	int32_t players = 16, companies = 8;
 	bool home = true;                      ///< Others at home find it by themselves.
+	bool introduces = false;               ///< Players who agreed to be found get each other's address.
 	bool empty_pause = true;               ///< Time stands still while nobody plays.
 	int32_t save_every = 10;               ///< Minutes.
 	int32_t keep = 5;                      ///< So many saves by itself, in turn.

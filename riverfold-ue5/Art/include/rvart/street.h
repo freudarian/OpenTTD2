@@ -176,10 +176,18 @@ namespace piece {
 		ROAD_LIGHT_POLE_OLD, ROAD_LIGHT_ARM_OLD, ROAD_LIGHT_HEAD_OLD, ROAD_LIGHT_POLE_SLIM, ROAD_LIGHT_ARM_SLIM, ROAD_LIGHT_HEAD_SLIM, ROAD_LIGHT_POLE_TOY, ROAD_LIGHT_ARM_TOY, ROAD_LIGHT_HEAD_TOY, ///< Traffic lights before 1960, since 2005 and in the toy world.
 		STATION_BLOCKS, STATION_GLOBES, ///< Stations of the toy world.
 		BODY_SUIT_A, BODY_SUIT_B, BODY_SMART, BODY_STRAW, ///< More people, as BODY_GENT: two in suits, one in a jacket with a narrow skirt, and one in a straw hat. See Folk in life.h.
-		DEER_NECK, ///< Of deer: its head is a piece of its own. See life.h.
+		DEER_NECK, DEER_ARM, DEER_THIGH, DEER_SHIN, ///< Of deer, besides its body and heads. PoseDeer of life.cpp puts them together.
 		WALL_GRASS, WALL_WEEDS, VINE, ///< Along the foot of a wall that looks along x, 1 m wide, and a vine of 5.4 m that turns red in autumn. See Overgrow in yard.h.
-		COUNT
+		STREET_CLOCK, BOX_PLANTER, FLOWER_TUB, MILK_CANS, NOTICE_BOARD, ///< Along streets and on squares: the first two between offices, the others in villages. See Folk in life.h.
+		FLOWER_BASKETS, ROOF_AERIAL, ROOF_DISH, ///< Two baskets on a lamp post, from the height of their bar; and what people put on their chimneys, looking along x.
+		BODY_LONG, BODY_TEE, BODY_SUMMER, BODY_PUFFER, BODY_SCARF, ///< More people, as BODY_GENT: a long dress of before 1920, a T-shirt, a summer dress, a quilted jacket and a winter coat with a scarf.
+		PERSON_CALF, PERSON_SHOE, PERSON_UPPER, PERSON_FORE_A, PERSON_FORE_B, PERSON_FORE_C, PERSON_BARE_A, PERSON_BARE_B, PERSON_BARE_C, PHONE, ///< PERSON_SHIN and the arms in two, for people near the camera. BARE: a forearm without a sleeve.
+		BODY_KINDS = 19,
+		BODY_CHEST = PHONE + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		COUNT = BODY_HEAD + BODY_KINDS
 	};
+	constexpr int BodyOf(int kind) { return kind < 10 ? BODY_GENT + kind : kind < 14 ? BODY_SUIT_A + kind - 10 : BODY_LONG + kind - 14; }
+	constexpr int BodyKind(int body) { return body >= BODY_LONG ? body - BODY_LONG + 14 : body >= BODY_SUIT_A ? body - BODY_SUIT_A + 10 : body - BODY_GENT; }
 }
 
 struct Piece {

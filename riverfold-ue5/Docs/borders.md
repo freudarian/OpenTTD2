@@ -107,7 +107,7 @@ Tunnel mouths: `MouthsIn(net, low, high)` gives each end of a tunnel in the open
 - `Beside::Loop` also leaves the track at a and joins it again at b: a passing loop. It needs about 160 m.
 - From one track to the other: an ordinary draft from a point on the first to a point on the second, about 60 m further on.
 - `SlipsAt(net, place, both)` gives the drafts for a single or a double slip where two tracks cross. Build them with one command.
-- `Build::more` holds drafts that belong together: all of them are built, or nothing. One `Undo` takes them all back. `MakePlans` makes the preview.
+- `Build::more` holds drafts that belong together: all of them are built, or nothing. One `Undo` takes them all back, or nothing when something stands in the way: the pieces are one entry in `past`. `MakePlans` makes the preview.
 - `Redo` does again what `Undo` took back, for the same minute of play. After something new it is empty.
 
 ## Stricter limits, drafts for later

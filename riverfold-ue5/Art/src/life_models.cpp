@@ -21,8 +21,10 @@ LoftCut At(double z, double x, double wide, double back, double front) { return 
 
 struct Looks { int tone; uint32_t hair, hat, second; };
 
-void Head(Shape &s, V3 at, double size, int tone, const Paint &hair, bool smile = true)
+/** `neck` becomes the number of triangles before it: all that comes later belongs to the head and turns with it. */
+void Head(Shape &s, size_t &neck, V3 at, double size, int tone, const Paint &hair, bool smile = true)
 {
+	neck = s.triangles.size();
 	const Placed p(s, s.at.Moved(at));
 	const double k = size;
 	const Paint skin = SkinOf(tone);
@@ -57,8 +59,9 @@ void Torso(Shape &s, const Paint &cloth, double low, double flare, double belly 
 {
 	const Placed p(s, Standing(s.at));
 	std::vector<LoftCut> cut;
-	if (low < -.05) cut.push_back(At(low, 0, .165 + flare, .125 + flare, .125 + flare));
-	cut.push_back(At(-.03, 0, .162 + flare * .3, .120, .122 + belly * .6)); cut.push_back(At(.12, 0, .150, .112, .118 + belly)); cut.push_back(At(.28, 0, .163, .115, .125 + belly * .5)); cut.push_back(At(.42, -.005, .182, .118, .125)); cut.push_back(At(.53, -.01, .178, .100, .095)); cut.push_back(At(.585, -.01, .105, .068, .065)); cut.push_back(At(.61, -.005, .055, .052, .052));
+	const double room = flare + .17 * std::max(0.0, -low - .05); // For the legs that walk below it.
+	if (low < -.05) cut.push_back(At(low, 0, .165 + flare, .125 + room, .125 + room));
+	cut.push_back(At(-.03, 0, .162 + flare * .3, .120, .122 + belly * .6)); cut.push_back(At(.12, 0, .146, .110, .117 + belly)); cut.push_back(At(.28, 0, .163, .115, .125 + belly * .5)); cut.push_back(At(.42, -.005, .183, .118, .124)); cut.push_back(At(.51, -.01, .180, .104, .100)); cut.push_back(At(.555, -.01, .148, .086, .082)); cut.push_back(At(.585, -.01, .098, .068, .065)); cut.push_back(At(.61, -.005, .055, .052, .052));
 	Loft(s, cut, 28, All(cloth));
 }
 void Buttons(Shape &s, double low, double high, int count, double x, const Paint &p) { for (int i = 0; i < count; i++) { const double z = low + (high - low) * i / std::max(1, count - 1); s.Blob({x, 0, z}, {.008, .013, .013}, 8, p); } }
@@ -74,7 +77,7 @@ void Shirt(Shape &s, double k, double low) { const V3 a{.139, 0, low}, b{.110, k
 
 constexpr V3 HEAD{.012, 0, .765};
 
-void PersonBody(Shape &s, int which)
+void PersonBody(Shape &s, int which, size_t &neck)
 {
 	const int i = which - piece::BODY_GENT;
 	switch (which) {
@@ -82,34 +85,34 @@ void PersonBody(Shape &s, int which)
 			const Paint hair = Made(Surface::Plain, 0x4A3322, .9), hat = Made(Surface::Cloth, 0x5A4636, .9);
 			Torso(s, Coat, -.24, .02); Collar(s, Coat.Times(.8)); s.Box({.100, -.028, .30}, {.126, .028, .54}, Linen, .008); s.Beam({.128, 0, .53}, {.140, 0, .32}, {0, 1, 0}, .030, .008, Made(Surface::Cloth, 0xA8402F, .7), .003);
 			Buttons(s, -.02, .24, 3, .142, Dark); for (double k : {-1.0, 1.0}) s.Box({.085, k * .115 - .045, -.02}, {.140, k * .115 + .045, .005}, Coat.Times(.75), .006);
-			Head(s, HEAD, 1, 0, hair); ShortHair(s, HEAD, .98, hair, true);
+			Head(s, neck, HEAD, 1, 0, hair); ShortHair(s, HEAD, .98, hair, true);
 			s.Box({.108, -.035, .72}, {.124, .035, .733}, hair, .005);
 			s.Lathe(HEAD + V3{-.008, 0, .062}, {{.10, -.004}, {.205, .0}, {.215, .012}, {.205, .020}, {.128, .024}, {.122, .10}, {.100, .135}, {.03, .118}, {0, .118}}, 28, hat); s.Lathe(HEAD + V3{-.008, 0, .084}, {{.126, 0}, {.131, .003}, {.129, .030}, {.122, .032}}, 28, Dark);
 			break;
 		}
 		case piece::BODY_LADY: {
 			const Paint hair = Made(Surface::Plain, 0x8A4A26, .9);
-			Torso(s, Coat, -.06, 0); { const Placed p(s, Standing(s.at)); Loft(s, {At(-.42, 0, .255, .235, .235), At(-.30, 0, .228, .205, .205), At(-.10, 0, .195, .160, .160), At(.06, 0, .160, .125, .130), At(.13, 0, .140, .108, .115)}, 32, All(Coat)); }
-			for (int n = 0; n < 9; n++) { const double t = 2 * Pi * (n + .5) / 9; s.Bar({.231 * std::cos(t), .247 * std::sin(t), -.415}, {.128 * std::cos(t), .150 * std::sin(t), .08}, .012, .006, 6, Coat.Times(.85)); }
+			Torso(s, Coat, -.06, 0); { const Placed p(s, Standing(s.at)); Loft(s, {At(-.44, 0, .262, .245, .275), At(-.30, 0, .235, .212, .250), At(-.10, 0, .197, .163, .182), At(.06, 0, .160, .125, .130), At(.13, 0, .140, .108, .115)}, 32, All(Coat)); }
+			for (int n = 0; n < 9; n++) { const double t = 2 * Pi * (n + .5) / 9; s.Bar({(std::cos(t) > 0 ? .272 : .240) * std::cos(t), .254 * std::sin(t), -.435}, {.128 * std::cos(t), .150 * std::sin(t), .08}, .012, .006, 6, Coat.Times(.85)); }
 			Belt(s, .135, .148, .122, Leather);
 			{ const V3 scarf[] = {{.03, .085, .60}, {.092, .03, .555}, {.092, -.03, .555}, {.03, -.085, .60}}; s.Tube(scarf, .024, .024, 8, Made(Surface::Cloth, 0xF2D06A, .8)); }
-			Head(s, HEAD, .97, 0, hair); LongHair(s, HEAD, 1, hair, true);
+			Head(s, neck, HEAD, .97, 0, hair); LongHair(s, HEAD, 1, hair, true);
 			s.Lathe(HEAD + V3{-.02, 0, .098}, {{.09, -.01}, {.150, .0}, {.155, .012}, {.118, .02}, {.110, .062}, {.07, .076}, {0, .078}}, 26, Coat.Times(.8)); s.Blob(HEAD + V3{.045, .085, .135}, {.03, .02, .03}, 10, Made(Surface::Plain, 0xD8503F, .6));
 			break;
 		}
 		case piece::BODY_ELDER: {
 			const Paint hair = Made(Surface::Plain, 0xDDD8CC, .9);
 			Torso(s, Coat, -.16, .01, .03); Collar(s, Linen); Buttons(s, .02, .42, 5, .147, Brass);
-			Head(s, HEAD + V3{.02, 0, -.01}, 1, 0, hair); s.Blob(HEAD + V3{-.02, 0, -.01}, {.108, .114, .075}, 16, hair); s.Blob(HEAD + V3{.055, 0, -.095}, {.070, .078, .065}, 14, hair); for (double k : {-1.0, 1.0}) s.Blob(HEAD + V3{.118, k * .030, -.045}, {.020, .036, .015}, 8, hair);
+			Head(s, neck, HEAD + V3{.02, 0, -.01}, 1, 0, hair); s.Blob(HEAD + V3{-.02, 0, -.01}, {.108, .114, .075}, 16, hair); s.Blob(HEAD + V3{.055, 0, -.095}, {.070, .078, .065}, 14, hair); for (double k : {-1.0, 1.0}) s.Blob(HEAD + V3{.118, k * .030, -.045}, {.020, .036, .015}, 8, hair);
 			for (double k : {-1.0, 1.0}) { std::vector<V3> o; for (int n = 0; n <= 12; n++) { const double t = 2 * Pi * n / 12; o.push_back(HEAD + V3{.126, k * .040 + .026 * std::cos(t), .010 + .022 * std::sin(t)}); } s.Tube(o, .004, .004, 5, Brass); }
 			{ const Paint cap = Made(Surface::Cloth, 0x6E6250, .95); s.Lathe(HEAD + V3{.0, 0, .058}, {{.112, 0}, {.128, .010}, {.142, .032}, {.110, .062}, {0, .072}}, 24, cap); s.Box(HEAD + V3{.07, -.075, .055}, HEAD + V3{.175, .075, .070}, cap.Times(.85), .006); }
 			break;
 		}
 		case piece::BODY_GRANNY: {
 			const Paint hair = Made(Surface::Plain, 0xE6E2D8, .9), scarf = Made(Surface::Cloth, 0xC8503F, .85);
-			Torso(s, Coat, -.06, 0, .03); { const Placed p(s, Standing(s.at)); Loft(s, {At(-.62, 0, .235, .215, .215), At(-.40, 0, .225, .205, .205), At(-.10, 0, .205, .170, .175), At(.08, 0, .175, .135, .150)}, 30, All(Coat.Times(.75))); }
-			s.Box({.128, -.11, -.36}, {.222, .11, .10}, Linen, .04); Buttons(s, .16, .48, 4, .140, Linen);
-			Head(s, HEAD + V3{.02, 0, -.02}, .97, 1, hair); for (double k : {-1.0, 1.0}) s.Blob(HEAD + V3{.076, k * .034, .068}, {.030, .040, .020}, 10, hair);
+			Torso(s, Coat, -.06, 0, .03); { const Placed p(s, Standing(s.at)); Loft(s, {At(-.62, 0, .238, .222, .268), At(-.40, 0, .228, .208, .258), At(-.10, 0, .205, .170, .192), At(.08, 0, .175, .135, .150)}, 30, All(Coat.Times(.75))); }
+			{ const V3 a{.262, -.12, -.40}, b{.262, .12, -.40}, c{.168, .10, .09}, d{.168, -.10, .09}; s.Quad(a, b, c, d, Linen); for (double k : {-1.0, 1.0}) s.Beam({.250, k * .12, -.40}, {.158, k * .10, .09}, {0, 1, 0}, .012, .030, Linen, .004); s.Beam({.250, -.12, -.40}, {.250, .12, -.40}, {0, 0, 1}, .012, .030, Linen, .004); } Buttons(s, .16, .48, 4, .140, Linen);
+			Head(s, neck, HEAD + V3{.02, 0, -.02}, .97, 1, hair); for (double k : {-1.0, 1.0}) s.Blob(HEAD + V3{.076, k * .034, .068}, {.030, .040, .020}, 10, hair);
 			s.Blob(HEAD + V3{-.012, 0, .012}, {.116, .122, .135}, 20, scarf); s.Blob(HEAD + V3{-.06, 0, -.10}, {.085, .10, .09}, 14, scarf); s.Blob(HEAD + V3{.075, 0, -.135}, {.028, .045, .025}, 10, scarf);
 			break;
 		}
@@ -118,7 +121,7 @@ void PersonBody(Shape &s, int which)
 			Torso(s, Coat, -.02, 0, .015); { const Placed p(s, Standing(s.at)); Loft(s, {At(-.13, 0, .172, .130, .135), At(-.02, 0, .170, .130, .143), At(.14, 0, .160, .121, .138), At(.17, 0, .158, .119, .136)}, 26, All(blue)); }
 			s.Beam({.139, 0, .14}, {.137, 0, .42}, {0, 1, 0}, .20, .02, blue, .008); s.Box({.146, -.055, .24}, {.158, .055, .34}, blue.Times(.8), .005);
 			for (double k : {-1.0, 1.0}) { const V3 strap[] = {{.138, k * .08, .41}, {.095, k * .10, .54}, {.0, k * .10, .592}, {-.09, k * .075, .52}, {-.128, k * .05, .30}, {-.125, k * .06, .15}}; s.Tube(strap, .014, .014, 6, blue); s.Blob({.150, k * .08, .405}, {.008, .014, .014}, 8, Brass); }
-			Head(s, HEAD, 1.02, 1, hair); ShortHair(s, HEAD, 1, hair, true);
+			Head(s, neck, HEAD, 1.02, 1, hair); ShortHair(s, HEAD, 1, hair, true);
 			{ const Paint cap = Made(Surface::Cloth, 0x3A4048, .9); s.Lathe(HEAD + V3{-.01, 0, .055}, {{.118, 0}, {.130, .012}, {.150, .045}, {.12, .075}, {0, .082}}, 24, cap); s.Box(HEAD + V3{.07, -.075, .050}, HEAD + V3{.185, .075, .064}, cap.Times(.8), .006); }
 			break;
 		}
@@ -127,28 +130,28 @@ void PersonBody(Shape &s, int which)
 			Torso(s, Coat, -.08, .006); s.Beam({.130, 0, -.07}, {.112, 0, .50}, {0, 1, 0}, .012, .016, Zinc, .003); for (double z : {-.075}) Belt(s, z, .168, .130, Coat.Times(.7));
 			{ const V3 hood[] = {{.05, .092, .58}, {-.05, .098, .60}, {-.12, .0, .57}, {-.05, -.098, .60}, {.05, -.092, .58}}; s.Tube(hood, .036, .036, 10, Coat.Times(.88)); }
 			for (double k : {-1.0, 1.0}) { s.Box({.08, k * .10 - .045, .02}, {.135, k * .10 + .045, .11}, Coat.Times(.85), .012); s.Bar({.10, k * .03, .54}, {.125, k * .03, .40}, .005, .005, 5, Linen); }
-			Head(s, HEAD, 1, 1, hair); ShortHair(s, HEAD, 1.03, hair);
+			Head(s, neck, HEAD, 1, 1, hair); ShortHair(s, HEAD, 1.03, hair);
 			break;
 		}
 		case piece::BODY_PACK: {
 			const Paint hair = Made(Surface::Plain, 0x2E2622, .9), pack = Made(Surface::Cloth, 0x3F7D74, .85);
 			Torso(s, Coat, -.10, .008); s.Box({-.27, -.135, .08}, {-.09, .135, .52}, pack, .05); s.Box({-.31, -.10, .11}, {-.255, .10, .28}, pack.Times(1.25), .025); s.Bar({-.18, -.15, .555}, {-.18, .15, .555}, .05, .05, 14, Made(Surface::Cloth, 0xE0A02E, .85));
 			for (double k : {-1.0, 1.0}) { const V3 strap[] = {{-.10, k * .10, .56}, {.0, k * .105, .60}, {.095, k * .10, .52}, {.130, k * .105, .36}, {.09, k * .150, .18}, {-.08, k * .14, .12}}; s.Tube(strap, .017, .017, 7, pack.Times(.8)); }
-			Head(s, HEAD, 1, 2, hair); ShortHair(s, HEAD, 1.02, hair, true); { const Paint cap = Made(Surface::Cloth, 0xD8503F, .8); s.Lathe(HEAD + V3{-.012, 0, .058}, {{.120, 0}, {.126, .01}, {.112, .058}, {.06, .088}, {0, .094}}, 24, cap); s.Box(HEAD + V3{.07, -.07, .056}, HEAD + V3{.20, .07, .070}, cap, .006); }
+			Head(s, neck, HEAD, 1, 2, hair); ShortHair(s, HEAD, 1.02, hair, true); { const Paint cap = Made(Surface::Cloth, 0xD8503F, .8); s.Lathe(HEAD + V3{-.012, 0, .058}, {{.120, 0}, {.126, .01}, {.112, .058}, {.06, .088}, {0, .094}}, 24, cap); s.Box(HEAD + V3{.07, -.07, .056}, HEAD + V3{.20, .07, .070}, cap, .006); }
 			break;
 		}
 		case piece::BODY_COAT: {
 			const Paint hair = Made(Surface::Plain, 0xC9963F, .9);
 			Torso(s, Coat, -.30, .045); Collar(s, Coat.Times(.82)); Belt(s, .12, .156, .124, Coat.Times(.7)); for (double k : {-1.0, 1.0}) for (double z : {.02, .22, .32}) s.Blob({.128, k * .05, z}, {.010, .013, .013}, 8, Dark);
 			{ const Paint wool = Made(Surface::Cloth, 0xE0703F, .95); const V3 round[] = {{.07, .07, .60}, {.09, 0, .58}, {.07, -.07, .60}, {-.03, -.085, .625}, {-.075, 0, .63}, {-.03, .085, .625}, {.07, .07, .60}}; s.Tube(round, .034, .034, 10, wool); s.Beam({.112, .045, .57}, {.158, .06, .28}, {0, 1, 0}, .075, .022, wool, .008); for (int n = 0; n < 4; n++) s.Bar({.156, .032 + n * .018, .285}, {.158, .032 + n * .018, .245}, .005, .005, 5, wool); }
-			Head(s, HEAD, .97, 0, hair); LongHair(s, HEAD, 1, hair, false);
+			Head(s, neck, HEAD, .97, 0, hair); LongHair(s, HEAD, 1, hair, false);
 			break;
 		}
 		case piece::BODY_BOY: {
 			/* Children are made smaller as a whole, so their heads are large here. */
 			const Paint hair = Made(Surface::Plain, 0x8A5A2C, .9);
 			Torso(s, Coat, -.06, 0); for (int n = 0; n < 3; n++) { const Placed p(s, Standing(s.at)); const double z = .12 + n * .13; Loft(s, {At(z, 0, .154 + n * .012, .117, .123 + n * .003), At(z + .05, 0, .158 + n * .012, .118, .126 + n * .002)}, 24, All(Linen)); }
-			Head(s, HEAD + V3{0, 0, .05}, 1.32, 0, hair); ShortHair(s, HEAD + V3{0, 0, .05}, 1.34, hair); s.Blob(HEAD + V3{-.02, .02, .235}, {.05, .03, .05}, 8, hair);
+			Head(s, neck, HEAD + V3{0, 0, .05}, 1.32, 0, hair); ShortHair(s, HEAD + V3{0, 0, .05}, 1.34, hair); s.Blob(HEAD + V3{-.02, .02, .235}, {.05, .03, .05}, 8, hair);
 			break;
 		}
 		case piece::BODY_SUIT_A: case piece::BODY_SUIT_B: {
@@ -160,7 +163,7 @@ void PersonBody(Shape &s, int which)
 			s.Beam({.139, 0, .53}, {.147, 0, .29}, {0, 1, 0}, .034, .008, tie, .003); s.Blob({.131, 0, .545}, {.016, .020, .018}, 8, tie);
 			for (double k : {-1.0, 1.0}) { s.Beam({.146, k * .012, .25}, {.094, k * .104, .565}, {.3, 1, 0}, .042, .014, Coat.Times(.78), .004); s.Beam({.095, k * .015, .575}, {.03, k * .080, .612}, {.3, 1, 0}, .036, .016, Linen, .004); s.Box({.090, k * .105 - .042, .02}, {.136, k * .105 + .042, .042}, Coat.Times(.78), .005); }
 			Buttons(s, .10, .21, 2, .143, Dark); s.Box({.121, .078, .385}, {.137, .118, .405}, Linen, .003);
-			Head(s, HEAD, 1, other ? 2 : 0, hair); ShortHair(s, HEAD, other ? 1.0 : 1.02, hair);
+			Head(s, neck, HEAD, 1, other ? 2 : 0, hair); ShortHair(s, HEAD, other ? 1.0 : 1.02, hair);
 			if (other) for (double k : {-1.0, 1.0}) { std::vector<V3> o; for (int n = 0; n <= 12; n++) { const double t = 2 * Pi * n / 12; o.push_back(HEAD + V3{.112, k * .038 + .025 * std::cos(t), .022 + .019 * std::sin(t)}); } s.Tube(o, .004, .004, 5, Dark); s.Bar(HEAD + V3{.108, k * .062, .025}, HEAD + V3{.0, k * .104, .025}, .004, .004, 5, Dark); }
 			break;
 		}
@@ -168,11 +171,11 @@ void PersonBody(Shape &s, int which)
 			/* A short jacket over a narrow skirt. */
 			const Paint hair = Made(Surface::Plain, 0x33231B, .9);
 			Torso(s, Coat, -.10, .030);
-			{ const Placed p(s, Standing(s.at)); Loft(s, {At(-.44, 0, .168, .140, .140), At(-.25, 0, .178, .150, .148), At(-.08, 0, .168, .130, .130), At(.04, 0, .140, .105, .108)}, 28, All(Coat.Times(.55))); }
+			{ const Placed p(s, Standing(s.at)); Loft(s, {At(-.38, 0, .174, .150, .172), At(-.22, 0, .180, .152, .162), At(-.08, 0, .168, .130, .132), At(.04, 0, .140, .105, .108)}, 28, All(Coat.Times(.55))); }
 			for (double k : {-1.0, 1.0}) Shirt(s, k, .30);
 			for (double k : {-1.0, 1.0}) s.Beam({.146, k * .012, .28}, {.090, k * .100, .575}, {.3, 1, 0}, .038, .014, Coat.Times(.8), .004);
 			Belt(s, .13, .153, .119, Dark);
-			Head(s, HEAD, .97, 1, hair); LongHair(s, HEAD, 1, hair, true); for (double k : {-1.0, 1.0}) s.Blob(HEAD + V3{.0, k * .112, -.045}, {.011, .009, .013}, 8, Brass);
+			Head(s, neck, HEAD, .97, 1, hair); LongHair(s, HEAD, 1, hair, true); for (double k : {-1.0, 1.0}) s.Blob(HEAD + V3{.0, k * .112, -.045}, {.011, .009, .013}, 8, Brass);
 			break;
 		}
 		case piece::BODY_STRAW: {
@@ -182,30 +185,92 @@ void PersonBody(Shape &s, int which)
 			for (double k : {-1.0, 1.0}) { const V3 strap[] = {{.139, k * .085, .0}, {.143, k * .085, .16}, {.141, k * .085, .36}, {.112, k * .098, .52}, {.0, k * .100, .592}, {-.09, k * .080, .53}, {-.130, k * .055, .32}, {-.128, k * .06, .0}}; s.Tube(strap, .014, .014, 6, vest); }
 			Belt(s, -.02, .163, .126, Leather);
 			{ const V3 cloth[] = {{.03, .080, .60}, {.090, .03, .565}, {.090, -.03, .565}, {.03, -.080, .60}, {-.06, 0, .615}, {.03, .080, .60}}; s.Tube(cloth, .022, .022, 8, Made(Surface::Cloth, 0xC0452F, .85)); s.Tri({.110, -.05, .57}, {.130, 0, .47}, {.110, .05, .57}, Made(Surface::Cloth, 0xC0452F, .85)); }
-			Head(s, HEAD, 1.02, 1, hair); ShortHair(s, HEAD, 1, hair, true);
+			Head(s, neck, HEAD, 1.02, 1, hair); ShortHair(s, HEAD, 1, hair, true);
 			s.Lathe(HEAD + V3{-.008, 0, .060}, {{.10, .004}, {.200, -.014}, {.262, -.004}, {.264, .008}, {.200, .004}, {.130, .020}, {.122, .085}, {.095, .118}, {.03, .110}, {0, .112}}, 30, straw); s.Lathe(HEAD + V3{-.008, 0, .080}, {{.127, 0}, {.132, .003}, {.129, .030}, {.123, .032}}, 28, Made(Surface::Cloth, 0x8A3A2C, .85));
+			break;
+		}
+		case piece::BODY_LONG: {
+			/* Until about 1920: a skirt to the shoes, a high collar and a wide hat. */
+			const Paint hair = Made(Surface::Plain, 0x5A3622, .9), blouse = Made(Surface::Cloth, 0xEFE6D2, .9), straw = Made(Surface::Cloth, 0xD8C49A, .95);
+			Torso(s, blouse, -.04, 0); { const Placed p(s, Standing(s.at)); Loft(s, {At(-.80, -.02, .275, .300, .240), At(-.55, -.01, .235, .245, .205), At(-.25, 0, .200, .185, .165), At(-.04, 0, .165, .130, .130), At(.12, 0, .136, .104, .111)}, 32, All(Coat)); }
+			for (int n = 0; n < 11; n++) { const double t = 2 * Pi * (n + .5) / 11; s.Bar({-.03 + .275 * std::cos(t), .268 * std::sin(t), -.79}, {.115 * std::cos(t), .140 * std::sin(t), .06}, .012, .005, 6, Coat.Times(.85)); }
+			Belt(s, .12, .143, .114, Dark); s.Lathe({-.004, 0, .585}, {{.066, 0}, {.062, .02}, {.057, .075}, {.050, .078}}, 20, Linen); s.Blob({.066, 0, .600}, {.012, .020, .020}, 10, Brass);
+			Buttons(s, .18, .50, 5, .128, Linen);
+			Head(s, neck, HEAD, .97, 0, hair); LongHair(s, HEAD, 1, hair, true);
+			s.Lathe(HEAD + V3{-.015, 0, .080}, {{.09, -.006}, {.190, -.004}, {.225, .008}, {.190, .012}, {.110, .018}, {.102, .072}, {0, .080}}, 28, straw); s.Lathe(HEAD + V3{-.015, 0, .098}, {{.112, 0}, {.117, .003}, {.112, .032}, {.105, .034}}, 26, Coat.Times(.8));
+			for (int n = 0; n < 3; n++) s.Blob(HEAD + V3{.055 - n * .045, .115, .125 + (n % 2) * .012}, {.030, .026, .028}, 10, Made(Surface::Plain, n == 1 ? 0xF1E3C4 : 0xC8505A, .7));
+			break;
+		}
+		case piece::BODY_TEE: {
+			const Paint hair = Made(Surface::Plain, 0x241C19, .9);
+			Torso(s, Coat, -.09, .004); s.Lathe({-.004, 0, .565}, {{.108, 0}, {.092, .020}, {.074, .028}, {.070, .018}}, 24, Coat.Times(.8));
+			{ const Placed p(s, Standing(s.at)); Loft(s, {At(.26, 0, .1650, .117, .1275), At(.34, 0, .1755, .1195, .1285)}, 28, All(Coat.Times(.7))); }
+			Head(s, neck, HEAD, 1, 2, hair); ShortHair(s, HEAD, 1.03, hair);
+			break;
+		}
+		case piece::BODY_SUMMER: {
+			/* A light dress with a pony-tail. */
+			const Paint hair = Made(Surface::Plain, 0x4A2E20, .9);
+			Torso(s, Coat, -.02, 0); { const Placed p(s, Standing(s.at)); Loft(s, {At(-.34, 0, .232, .208, .208), At(-.20, 0, .206, .176, .176), At(-.05, 0, .172, .138, .140), At(.12, 0, .142, .107, .114)}, 32, All(Coat)); Loft(s, {At(-.365, 0, .238, .213, .213), At(-.325, 0, .233, .209, .209)}, 32, All(Linen)); }
+			Belt(s, .125, .149, .120, Linen);
+			{ const V3 a{.103, -.070, .545}, b{.103, .070, .545}, c{.128, 0, .440}; s.Tri(a, b, c, SkinOf(1)); const V3 edge[] = {{.092, -.076, .560}, {.130, 0, .435}, {.092, .076, .560}}; s.Tube(edge, .010, .010, 7, Linen); }
+			Head(s, neck, HEAD, .97, 1, hair); LongHair(s, HEAD, 1, hair, true); { const V3 tail[] = {HEAD + V3{-.14, 0, .07}, HEAD + V3{-.20, 0, .03}, HEAD + V3{-.20, 0, -.07}, HEAD + V3{-.175, 0, -.15}}; s.Tube(tail, .042, .014, 10, hair); s.Blob(HEAD + V3{-.135, 0, .068}, {.026, .036, .036}, 10, Coat.Times(.9)); }
+			break;
+		}
+		case piece::BODY_PUFFER: {
+			/* Quilted, with a woollen hat. */
+			const Paint hair = Made(Surface::Plain, 0x3A2A20, .9), wool = Coat.Times(.6);
+			Torso(s, Coat.Times(.8), -.12, .012);
+			{ const Placed p(s, Standing(s.at)); std::vector<LoftCut> cut; for (int n = 0; n < 6; n++) for (int q = 0; q < 4; q++) { const double z = -.12 + (n + q / 4.0) * .108, bulge = .016 * std::sin(Pi * (q + .35) / 4), narrow = z > .42 ? (z - .42) * .55 : 0; cut.push_back(At(z, 0, .180 + bulge - narrow, .133 + bulge - narrow * .6, .137 + bulge - narrow * .6)); } Loft(s, cut, 28, All(Coat)); }
+			s.Beam({.155, 0, -.11}, {.128, 0, .50}, {0, 1, 0}, .018, .014, Zinc, .003);
+			s.Lathe({-.004, 0, .545}, {{.115, -.01}, {.122, .02}, {.108, .065}, {.090, .070}, {.075, .05}}, 24, Coat.Times(.9));
+			Head(s, neck, HEAD, 1, 1, hair); ShortHair(s, HEAD, 1, hair, true);
+			s.Lathe(HEAD + V3{-.014, 0, .040}, {{.112, 0}, {.128, .006}, {.128, .040}, {.118, .046}, {.108, .090}, {.065, .122}, {0, .130}}, 26, wool); s.Blob(HEAD + V3{-.014, 0, .185}, {.034, .034, .032}, 12, Made(Surface::Cloth, 0xF1E9D8, .95));
+			break;
+		}
+		case piece::BODY_SCARF: {
+			/* A long winter coat, a scarf around the neck and a hat with a narrow brim. */
+			const Paint hair = Made(Surface::Plain, 0x3E2C20, .9), wool = Made(Surface::Cloth, 0xC9A24A, .95), hat = Made(Surface::Cloth, 0x3A3A40, .9);
+			Torso(s, Coat, -.36, .035); Collar(s, Coat.Times(.75)); for (double k : {-1.0, 1.0}) { for (double z : {.05, .18, .31}) s.Blob({.128, k * .045, z}, {.012, .013, .013}, 8, Dark); s.Box({.095, k * .118 - .045, -.04}, {.148, k * .118 + .045, -.015}, Coat.Times(.75), .006); }
+			{ const V3 round[] = {{.075, .07, .60}, {.095, 0, .585}, {.075, -.07, .60}, {-.03, -.088, .625}, {-.078, 0, .63}, {-.03, .088, .625}, {.075, .07, .60}}; s.Tube(round, .036, .036, 10, wool); s.Beam({.115, -.045, .57}, {.150, -.05, .33}, {0, 1, 0}, .070, .020, wool, .008); }
+			Head(s, neck, HEAD, 1, 0, hair); ShortHair(s, HEAD, .98, hair, true);
+			s.Lathe(HEAD + V3{-.008, 0, .062}, {{.10, -.004}, {.165, .004}, {.172, .014}, {.160, .016}, {.126, .020}, {.118, .088}, {.090, .112}, {.03, .100}, {0, .100}}, 28, hat); s.Lathe(HEAD + V3{-.008, 0, .080}, {{.125, 0}, {.129, .003}, {.126, .028}, {.120, .030}}, 28, Dark);
 			break;
 		}
 		default: {
 			const Paint hair = Made(Surface::Plain, i ? 0x3A2A22 : 0, .9);
 			Torso(s, Coat, -.04, 0); { const Placed p(s, Standing(s.at)); Loft(s, {At(-.34, 0, .275, .255, .255), At(-.22, 0, .240, .215, .215), At(-.05, 0, .190, .155, .155), At(.10, 0, .152, .117, .122)}, 30, All(Coat)); }
 			s.Lathe({0, 0, .545}, {{.105, .0}, {.112, .012}, {.075, .05}}, 20, Linen);
-			const V3 h = HEAD + V3{0, 0, .05}; Head(s, h, 1.30, 1, hair); { const Placed p(s, s.at.Moved(h)); s.Blob({-.030, 0, .040}, {.150, .148, .155}, 20, hair); for (double k : {-1.0, 1.0}) s.Blob({.078, k * .052, .122}, {.055, .066, .038}, 10, hair); }
+			const V3 h = HEAD + V3{0, 0, .05}; Head(s, neck, h, 1.30, 1, hair); { const Placed p(s, s.at.Moved(h)); s.Blob({-.030, 0, .040}, {.150, .148, .155}, 20, hair); for (double k : {-1.0, 1.0}) s.Blob({.078, k * .052, .122}, {.055, .066, .038}, 10, hair); }
 			for (double k : {-1.0, 1.0}) { const V3 tail[] = {h + V3{-.04, k * .145, .06}, h + V3{-.06, k * .215, .07}, h + V3{-.06, k * .245, -.02}, h + V3{-.05, k * .235, -.12}}; s.Tube(tail, .040, .016, 10, hair); s.Blob(tail[0] + V3{-.005, k * .02, .005}, {.034, .034, .034}, 10, Made(Surface::Cloth, 0xD8503F, .7)); }
 			break;
 		}
 	}
 }
 
+void Hand(Shape &s, const Paint &skin) { s.Blob({.072, 0, -.565}, {.036, .026, .045}, 12, skin); s.Bar({.085, 0, -.545}, {.108, 0, -.580}, .012, .010, 7, skin); }
 void Arm(Shape &s, int tone)
 {
 	const V3 arm[] = {{0, 0, .0}, {.0, 0, -.14}, {.012, 0, -.28}, {.04, 0, -.41}, {.068, 0, -.52}};
 	s.Blob({0, 0, -.012}, {.056, .050, .054}, 16, Coat); s.Tube(arm, .051, .037, 14, Coat); s.Lathe({.066, 0, -.535}, {{.036, 0}, {.043, .004}, {.043, .030}, {.036, .034}}, 14, Coat.Times(.8));
-	const Paint skin = SkinOf(tone); s.Blob({.072, 0, -.565}, {.036, .026, .045}, 12, skin); s.Bar({.085, 0, -.545}, {.108, 0, -.580}, .012, .010, 7, skin);
+	Hand(s, SkinOf(tone));
+}
+
+/** The same arm in two, for near the camera. The origin of a forearm is its elbow. */
+void UpperArm(Shape &s) { const V3 arm[] = {{0, 0, 0}, {0, 0, -.14}, {.012, 0, -.28}}; s.Blob({0, 0, -.012}, {.056, .050, .054}, 16, Coat); s.Tube(arm, .051, .045, 14, Coat); s.Blob({.012, 0, -.28}, {.045, .045, .045}, 12, Coat); }
+void Forearm(Shape &s, int tone, bool bare)
+{
+	const Paint skin = SkinOf(tone), &cloth = bare ? skin : Coat;
+	const Placed p(s, s.at.Moved({-.012, 0, .28})); const double k = bare ? .80 : 1;
+	const V3 arm[] = {{.012, 0, -.28}, {.04, 0, -.41}, {.068, 0, -.52}};
+	s.Blob(arm[0], {.0455 * k, .0455 * k, .0455 * k}, 12, cloth); s.Tube(arm, .044 * k, .037 * k, 14, cloth);
+	if (bare) s.Bar({.068, 0, -.515}, {.072, 0, -.55}, .029, .026, 12, skin); else s.Lathe({.066, 0, -.535}, {{.036, 0}, {.043, .004}, {.043, .030}, {.036, .034}}, 14, Coat.Times(.8));
+	Hand(s, skin);
 }
 
 /* ---- Things that they carry. The hand is at the origin, or as said. ---- */
 
+void Shoes(Shape &s) { Loft(s, {{-.055, -.405, .030, .035, .035}, {-.02, -.400, .043, .045, .040}, {.05, -.412, .045, .035, .028}, {.115, -.420, .040, .020, .020}, {.145, -.422, .020, .012, .018}}, 16, [](V3 p) { return p.z < -.428 ? Dark : Shoe; }); }
 void HandBag(Shape &s) { const Paint l = Made(Surface::Cloth, 0xA8543A, .6); s.Box({-.13, -.045, -.31}, {.13, .045, -.12}, l, .025); s.Box({-.132, -.05, -.18}, {.132, .05, -.115}, l.Times(.85), .02); const V3 grip[] = {{-.08, 0, -.12}, {-.055, 0, -.02}, {0, 0, .005}, {.055, 0, -.02}, {.08, 0, -.12}}; s.Tube(grip, .009, .009, 7, l.Times(.7)); s.Blob({0, .052, -.18}, {.016, .008, .012}, 8, Brass); }
 void HandBasket(Shape &s)
 {
@@ -324,17 +389,42 @@ void Rabbit(Shape &s)
 	s.Blob({-.158, 0, .105}, {.030, .028, .030}, 12, Pale); s.Blob({.212, 0, .116}, {.007, .009, .006}, 6, Made(Surface::Plain, 0xD8867A, .6));
 	for (double k : {-1.0, 1.0}) { s.Blob({.170, k * .034, .132}, {.010, .008, .011}, 8, Eye); s.Blob({-.065, k * .060, .050}, {.062, .026, .048}, 12, Fur); s.Blob({-.02, k * .062, .012}, {.055, .017, .012}, 9, Pale); s.Bar({.085, k * .026, .065}, {.095, k * .026, .010}, .017, .012, 8, Fur); s.Blob({.105, k * .026, .009}, {.022, .012, .009}, 7, Pale); s.Blob({.115, k * .024, .215}, {.012, .020, .062}, 12, Fur); s.Blob({.123, k * .024, .212}, {.007, .012, .048}, 10, Made(Surface::Plain, 0xE8B0A0, .8)); }
 }
+/* The parts of a deer, in metres for one with its back at .97 m. PoseDeer in life.cpp puts them together, so their joints are rounded balls that slide into each other. */
+/** Its origin is the middle of the body, DEER_HIGH above the ground. A deep chest, a belly that goes up to the back, and a round rump. */
+Paint Blend(Paint a, const Paint &b, double u) { a.rgb = Mix(a.rgb, b.rgb, u); return a; }
 void DeerBody(Shape &s)
 {
-	/* A deep chest, a belly that goes up to the back, and a round rump. */
-	Loft(s, {{-.55, .15, .030, .035, .045}, {-.52, .14, .085, .080, .10}, {-.44, .12, .128, .125, .14}, {-.30, .10, .142, .138, .150}, {-.10, .09, .140, .128, .150}, {.10, .09, .144, .126, .175}, {.28, .11, .140, .135, .195}, {.40, .14, .112, .125, .165}, {.48, .17, .062, .075, .095}, {.50, .175, .025, .030, .040}}, 34, [](V3 p) { return p.x < -.485 || p.z < -.040 ? Pale : p.z > .195 && std::abs(p.y) < .055 ? Fur.Times(.66) : p.z < .02 ? Fur.Times(1.0) : Fur.Times(.88); });
-	{ const V3 t[] = {{-.52, 0, .225}, {-.560, 0, .195}, {-.575, 0, .120}}; s.Tube(t, .030, .016, 10, Fur.Times(.6)); }
-	Random r(9310); for (int i = 0; i < 22; i++) { const double x = r.In(-.42, .16), a = r.In(.45, 1.10), k = i % 2 ? 1 : -1; s.Blob({x, k * .1395 * std::cos(a), .10 + .130 * std::sin(a)}, {.013, .010, .010}, 6, Pale.Times(.8)); }
+	Loft(s, {{-.565, .085, .030, .040, .040}, {-.535, .075, .078, .100, .095}, {-.45, .055, .118, .150, .135}, {-.31, .035, .132, .162, .148}, {-.12, .010, .134, .158, .150}, {.08, .0, .138, .178, .160}, {.24, .0, .132, .200, .186}, {.36, .020, .112, .196, .180}, {.455, .055, .084, .150, .140}, {.52, .085, .040, .070, .070}, {.535, .09, .015, .025, .025}}, 40,
+		[](V3 p) { return p.x < -.50 && p.z < .13 ? Pale : Blend(Fur.Times(p.z > .02 ? .90 - std::min(p.z - .02, .13) * 1.3 : .97), Pale, std::clamp((-.095 - p.z) / .06, 0.0, 1.0) * std::clamp((.42 - p.x) / .2, 0.0, .75)); });
+	{ const V3 t[] = {{-.535, 0, .165}, {-.590, 0, .130}, {-.605, 0, .040}}; s.Tube(t, .026, .014, 10, Fur.Times(.65)); }
 }
-/** From the shoulder up. The ball at its foot hides the joint in the chest when it grazes. The head begins at DEER_NAPE of life.h. */
+/** One of three parts of the neck, along x: a ball at each end, the second smaller. */
 void DeerNeck(Shape &s)
 {
-	Loft(s, {{-.10, -.02, .070, .075, .085}, {-.04, .01, .112, .108, .130}, {.03, .07, .108, .108, .135}, {.09, .16, .086, .092, .112}, {.14, .26, .068, .074, .085}, {.18, .36, .058, .062, .066}, {.205, .42, .046, .046, .048}, {.215, .44, .020, .020, .020}}, 26, [](V3 p) { return p.z < 2.0 * p.x - .055 && p.x > .02 ? Pale.Times(.85) : Fur; });
+	std::vector<LoftCut> cut;
+	const double long_ = .19, wide = .088, high = .135, small = .79;
+	for (int i = 1; i <= 6; i++) { const double a = i * Pi / 12, r = std::sin(a); cut.push_back({-high * .9 * std::cos(a), 0, wide * r, high * r, high * r}); }
+	for (double x : {.035, long_ - .035}) { const double r = 1 + (small - 1) * x / long_; cut.push_back({x, 0, wide * r, high * r, high * r}); }
+	for (int i = 6; i >= 1; i--) { const double a = i * Pi / 12, r = std::sin(a) * small; cut.push_back({long_ + high * .9 * small * std::cos(a), 0, wide * r, high * r, high * r}); }
+	Loft(s, cut, 28, [](V3 p) { return Blend(Fur.Times(p.z > 0 ? 1 - p.z * 1.2 : 1), Pale, std::clamp((-.050 - p.z) / .055, 0.0, .8)); });
+}
+/** From the shoulder blade, which is inside the body, down to the knee. */
+void DeerArm(Shape &s)
+{
+	const Placed p(s, Standing(s.at));
+	Loft(s, {At(-.440, 0, .012, .014, .014), At(-.425, 0, .025, .029, .029), At(-.400, 0, .030, .034, .036), At(-.35, 0, .027, .031, .032), At(-.27, 0, .036, .050, .046), At(-.19, 0, .050, .078, .070), At(-.09, 0, .056, .098, .092), At(.0, 0, .046, .090, .090), At(.07, 0, .018, .040, .040)}, 20, All(Fur.Times(.95)));
+}
+/** From the hip over the thigh to the hock. */
+void DeerThigh(Shape &s)
+{
+	const Placed p(s, Standing(s.at));
+	Loft(s, {At(-.465, -.004, .010, .014, .014), At(-.448, -.004, .023, .032, .026), At(-.420, -.002, .028, .038, .032), At(-.36, 0, .025, .034, .034), At(-.28, .010, .038, .048, .056), At(-.19, .022, .056, .080, .098), At(-.09, .016, .070, .118, .132), At(.0, 0, .068, .125, .130), At(.075, -.01, .040, .075, .080), At(.10, -.01, .012, .025, .030)}, 22, All(Fur.Times(.95)));
+}
+/** From the knee or hock down to the hoof. */
+void DeerShin(Shape &s)
+{
+	{ const Placed p(s, Standing(s.at)); Loft(s, {At(-.372, .012, .016, .018, .020), At(-.350, .008, .021, .023, .026), At(-.315, 0, .022, .029, .024), At(-.27, 0, .017, .021, .020), At(-.15, 0, .0175, .022, .021), At(-.06, 0, .022, .027, .027), At(.0, 0, .028, .033, .034), At(.022, 0, .020, .024, .025), At(.034, 0, .008, .010, .010)}, 16, All(Fur.Times(.82))); }
+	s.Lathe({.016, 0, -.40}, {{0, 0}, {.034, 0}, {.028, .030}, {.019, .046}, {0, .046}}, 12, Dark);
 }
 /** Its origin is where the neck ends, and it looks along x. */
 void DeerHead(Shape &s, bool stag)
@@ -348,7 +438,7 @@ void DeerHead(Shape &s, bool stag)
 		s.Blob({0, 0, .085}, {.022, .044, .095}, 14, Fur); s.Blob({.014, 0, .085}, {.013, .029, .072}, 12, Made(Surface::Plain, 0xF0C8B4, .85)); s.at = old;
 	}
 	if (!stag) return;
-	const Paint horn = Made(Surface::Wood, 0xCDB48C, .7), tip = Made(Surface::Wood, 0xF1E6CC, .6);
+	const Paint horn = Made(Surface::Wood, 0xA98D66, .75), tip = Made(Surface::Wood, 0xF1E6CC, .6);
 	for (double k : {-1.0, 1.0}) {
 		const V3 beam[] = {{-.01, k * .035, .070}, {-.07, k * .095, .175}, {-.13, k * .195, .305}, {-.11, k * .245, .435}, {-.02, k * .235, .555}}; s.Tube(beam, .024, .012, 10, horn);
 		s.Blob({-.01, k * .035, .075}, {.030, .030, .018}, 10, horn.Times(.8));
@@ -423,10 +513,24 @@ void Butterfly(Shape &s)
 
 void MakeLife(Shape &s, int i)
 {
-	if (i <= piece::BODY_GIRL || (i >= piece::BODY_SUIT_A && i <= piece::BODY_STRAW)) { PersonBody(s, i); return; }
+	size_t neck = 0;
+	if (i <= piece::BODY_GIRL || (i >= piece::BODY_SUIT_A && i <= piece::BODY_STRAW) || (i >= piece::BODY_LONG && i <= piece::BODY_SCARF)) { PersonBody(s, i, neck); return; }
+	if (i >= piece::BODY_CHEST) {
+		const bool head = i >= piece::BODY_HEAD;
+		PersonBody(s, piece::BodyOf(i - (head ? piece::BODY_HEAD : piece::BODY_CHEST)), neck);
+		const auto at = s.triangles.begin() + static_cast<std::ptrdiff_t>(neck);
+		if (head) s.triangles.erase(s.triangles.begin(), at); else s.triangles.erase(at, s.triangles.end());
+		return;
+	}
 	switch (i) {
-		case piece::PERSON_THIGH: { const Paint p = Made(Surface::Cloth, 0xFFFFFF, .9, true); s.Blob({0, 0, 0}, {.082, .078, .080}, 14, p); s.Bar({0, 0, 0}, {0, 0, -.42}, .080, .058, 14, p); s.Blob({0, 0, -.42}, {.058, .058, .058}, 12, p); break; }
-		case piece::PERSON_SHIN: { const Paint p = Made(Surface::Cloth, 0xFFFFFF, .9, true); s.Bar({0, 0, 0}, {.0, 0, -.375}, .057, .046, 14, p); Loft(s, {{-.055, -.405, .030, .035, .035}, {-.02, -.400, .043, .045, .040}, {.05, -.412, .045, .035, .028}, {.115, -.420, .040, .020, .020}, {.145, -.422, .020, .012, .018}}, 16, [](V3 p) { return p.z < -.428 ? Dark : Shoe; }); break; }
+		case piece::PERSON_THIGH: { const Paint p = Made(Surface::Cloth, 0xFFFFFF, .9, true); s.Blob({0, 0, 0}, {.070, .076, .070}, 14, p); s.Bar({0, 0, 0}, {0, 0, -.42}, .070, .058, 14, p); s.Blob({0, 0, -.42}, {.058, .058, .058}, 12, p); break; }
+		case piece::PERSON_SHIN: { const Paint p = Made(Surface::Cloth, 0xFFFFFF, .9, true); s.Bar({0, 0, 0}, {.0, 0, -.375}, .057, .046, 14, p); Shoes(s); break; }
+		case piece::PERSON_CALF: { const Paint p = Made(Surface::Cloth, 0xFFFFFF, .9, true); s.Bar({0, 0, 0}, {.0, 0, -.375}, .057, .046, 14, p); break; }
+		case piece::PERSON_SHOE: { const Placed p(s, s.at.Moved({0, 0, .375})); Shoes(s); break; } // Its origin is the ankle.
+		case piece::PERSON_UPPER: UpperArm(s); break;
+		case piece::PERSON_FORE_A: case piece::PERSON_FORE_B: case piece::PERSON_FORE_C: Forearm(s, i - piece::PERSON_FORE_A, false); break;
+		case piece::PERSON_BARE_A: case piece::PERSON_BARE_B: case piece::PERSON_BARE_C: Forearm(s, i - piece::PERSON_BARE_A, true); break;
+		case piece::PHONE: s.Box({-.006, -.036, -.03}, {.006, .036, .115}, Dark, .004); s.Box({-.0075, -.031, -.018}, {-.005, .031, .105}, Made(Surface::Glass, 0x9FC4DA, .2), .001); break;
 		case piece::PERSON_ARM_A: case piece::PERSON_ARM_B: case piece::PERSON_ARM_C: Arm(s, i - piece::PERSON_ARM_A); break;
 		case piece::HAND_BAG: HandBag(s); break;
 		case piece::HAND_BASKET: HandBasket(s); break;
@@ -454,6 +558,9 @@ void MakeLife(Shape &s, int i)
 		case piece::RABBIT: Rabbit(s); break;
 		case piece::DEER: DeerBody(s); break;
 		case piece::DEER_NECK: DeerNeck(s); break;
+		case piece::DEER_ARM: DeerArm(s); break;
+		case piece::DEER_THIGH: DeerThigh(s); break;
+		case piece::DEER_SHIN: DeerShin(s); break;
 		case piece::DEER_HEAD: DeerHead(s, false); break;
 		case piece::STAG_HEAD: DeerHead(s, true); break;
 		case piece::CAMEL: CamelBody(s); break;

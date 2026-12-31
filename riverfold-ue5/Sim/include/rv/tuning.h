@@ -39,6 +39,7 @@ constexpr int MOST_LEVEL = 4000;
 constexpr int WARN_LEVEL = 250, CLOSE_LEVEL = 150; ///< Little left: first a warning, then the end.
 constexpr int WARN_MONTHS = 12;           ///< Time between the warning and the end: enough to build a line.
 constexpr int UNUSED_MONTHS = 96;         ///< A factory without supplies gets a warning after this time.
+constexpr int TOWER_PEOPLE = 200;         ///< A town in the desert with so many people gets a water tower. From 300 it needs one to grow.
 constexpr int UNUSED_CLOSE = 48;          ///< After the warning time, one in so many closes each month.
 constexpr int OPEN_MONTHS = 4;            ///< When there are too few, a new one comes after about this time...
 constexpr int OPEN_MORE = 6;              ///< ...and one more at the same time for each so many that are missing.
@@ -253,6 +254,7 @@ constexpr double DRIVEWAY_SPEED = 3.5;
 constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
 constexpr int ROAD_LOST = 1500;           ///< Ticks, after which somebody takes any way that is free, so that no jam lasts for ever.
 constexpr int ROAD_STUCK = 3000;          ///< Ticks. When all in a circle have waited so long for each other, one is towed to a depot.
+constexpr int YARD_NEWS = 3 * MONTH_TICKS; ///< A vehicle that can't get out of its depot for so long is news.
 constexpr double WAY_HASTE = 1.2;         ///< How much a search prefers roads towards the goal. With 1 it finds the very best way, but looks at five times as many roads.
 constexpr int GATE_SECONDS = 9;           ///< A level crossing closes so long before the train: a slow truck of 16 m needs six.
 constexpr int GREEN_TICKS = 200, GREEN_MOST = 600; ///< Of traffic lights: 10 seconds, and up to 30 while more come.

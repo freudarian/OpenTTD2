@@ -1151,6 +1151,7 @@ static void Planes()
 }
 
 /** Bridges that open: closed without a step, free of the piers while they move, and out of the way of ships when they are open. */
+static bool IsBody(int i) { return (i >= piece::BODY_GENT && i <= piece::BODY_GIRL) || (i >= piece::BODY_SUIT_A && i <= piece::BODY_STRAW) || (i >= piece::BODY_LONG && i <= piece::BODY_SCARF); }
 /** People who get on and off, and who carry goods. */
 static void Errands()
 {
@@ -1188,7 +1189,7 @@ static void Errands()
 	{
 		std::vector<Placement> all; for (int i = 0; i < 20; i++) { Frame f; f.o = {0, i * .8, 0}; all.push_back({piece::WAITER_A + i % 4, f, 1, {1, .5, .5}}); } all.push_back({-1, {}});
 		LifeView v; v.far = 1e6; std::vector<Placement> a, b;
-		for (int t = 0; t < 300; t += 7) { a.clear(); v.seconds = t; PoseWaiters(all, v, 3, a); int one = 0, whole = 0; for (const Placement &q : a) { one += q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D; whole += q.piece >= piece::BODY_GENT && q.piece <= piece::BODY_GIRL; CHECK(q.piece >= 0 && std::abs(q.frame.o.x) < 1, "somebody who waits walks away"); } CHECK(one == 17 && whole == 3, "%d and %d wait", one, whole); }
+		for (int t = 0; t < 300; t += 7) { a.clear(); v.seconds = t; PoseWaiters(all, v, 3, a); int one = 0, whole = 0; for (const Placement &q : a) { one += q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D; whole += IsBody(q.piece); CHECK(q.piece >= 0 && std::abs(q.frame.o.x) < 1, "somebody who waits walks away"); } CHECK(one == 17 && whole == 3, "%d and %d wait", one, whole); }
 		v.far = 1; v.eye = {0, 900, 0}; a.clear(); PoseWaiters(all, v, 3, a); v.seconds = 5; PoseWaiters(all, v, 3, b); CHECK(a.size() == 20 && b.size() == 20, "somebody is missing"); for (int i = 0; i < 20; i++) CHECK(Len(a[i].frame.x - b[i].frame.x) == 0, "somebody moves far away");
 	}
 	for (int size = 1; size <= 3; size++) { DockArt d; d.size = size; d.deep = size * 20; const std::vector<V3> off = WayOffShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5), on = WayToShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5); CHECK(off.back().x < -d.deep + 2 && Len(on.back() - off.front()) < 1e-9, "nobody reaches the land"); }
@@ -1213,7 +1214,7 @@ static void Life()
 	/* Feet stay on the ground, and nobody leaves the pavement. */
 	Pavement p; p.length = 60; p.people = 12; p.seed = 3;
 	p.along = [](double s) { Frame f; f.o = {0, s, s * .04}; return f; };
-	auto body = [](const Placement &q) { return q.piece >= piece::BODY_GENT && q.piece <= piece::BODY_GIRL; };
+	auto body = [](const Placement &q) { return IsBody(q.piece); };
 	for (bool doors : {false, true}) for (double rain : {0.0, 1.0}) {
 		if (doors) p.doors = {{4, 3.2}, {18, 3.2}, {33, 3.4}, {51, 3.2}};
 		v.rain = rain;
@@ -1287,9 +1288,9 @@ static void Life()
 static void PlaceFolk()
 {
 	using namespace piece;
-	auto body = [](const Placement &q) { return (q.piece >= BODY_GENT && q.piece <= BODY_GIRL) || (q.piece >= BODY_SUIT_A && q.piece <= BODY_STRAW); };
-	size_t heavy[BODY_STRAW + 1] = {};
-	for (int i = BODY_GENT; i <= BODY_STRAW; i++) if (body({i})) heavy[i] = MakePiece(i).triangles.size();
+	auto body = [](const Placement &q) { return IsBody(q.piece); };
+	std::map<int, size_t> heavy;
+	for (int i = BODY_GENT; i <= BODY_SCARF; i++) if (IsBody(i)) heavy[i] = MakePiece(i).triangles.size();
 	Pavement p; p.length = 100; p.people = 40; p.seed = 3; p.along = [](double s) { Frame f; f.o = {0, s, 0}; return f; }; p.doors = {{8, 3.2}, {30, 3.2}, {61, 3.4}, {90, 3.2}};
 	Gathering g; g.people = 30; g.seed = 4;
 	struct Count { int people = 0, office = 0, straw = 0, walk = 0; size_t parts = 0, triangles = 0; };
@@ -1330,6 +1331,53 @@ static void PlaceFolk()
 		int one = 0, other = 0, whole = 0; for (const Placement &q : out) { const bool simple = q.piece >= WAITER_A && q.piece <= WAITER_D; one += simple; other += simple && Len(q.tint - V3{1, .5, .5}) > .01; whole += body(q); }
 		CHECK(one == 36 && whole == 4 && (folk == Folk::City ? other == 0 : other > 12), "%d and %d people wait, %d of the place (%d)", one, whole, other, static_cast<int>(folk));
 	}
+}
+
+/** Near the camera, frame by frame: at each moment one end of one foot stands still (but for the frame in which the other takes over), no shoe is below the ground, and an elbow or a knee never jumps. */
+static void Footsteps()
+{
+	using namespace piece;
+	Pavement p; p.length = 60; p.people = 10; p.seed = 3; p.along = [](double s) { const double t = s / 40; Frame f; f.x = {std::cos(t), std::sin(t), 0}; f.y = {-std::sin(t), std::cos(t), 0}; f.o = f.x * 40; return f; };
+	Pavement q = p; q.doors = {{4, 3.2}, {18, 3.2}, {33, 3.4}, {51, 3.2}};
+	Gathering g; g.people = 20; g.seed = 9;
+	Errand e; e.seed = 4; e.begun = 990; e.line = {{0, 0, 0}, {0, .6, 0}, {5, .6, 0}, {5, 2, 0}}; e.carry = SACK_LOAD;
+	std::vector<Placement> wait; for (int k = 0; k < 24; k++) { Frame f; f.o = {k * .8, 0, 0}; wait.push_back({WAITER_A + k % 4, f, 1, {1, 1, 1}}); }
+	for (int what = 0; what < 5; what++) for (int year : {1905, 1955, 2015}) {
+		LifeView v; v.far = v.fine = 1e6; v.year = year; v.warm = year == 1955; v.cold = year == 2015;
+		std::vector<Placement> a, b; int seen = 0, slips = 0; double low = 0, high = 0, jump = 0;
+		for (int i = 0; i < 900; i++) {
+			v.seconds = 1000 + i / 60.0; b.clear();
+			if (what == 0) PoseWalkers(p, v, b); else if (what == 1) PoseWalkers(q, v, b); else if (what == 2) PoseGathering(g, v, b); else if (what == 3) PoseErrand(e, v, b); else PoseWaiters(wait, v, 6, b);
+			std::vector<size_t> shoes;
+			if (a.size() == b.size()) for (size_t k = 0; k < b.size(); k++) {
+				if (a[k].piece != b[k].piece) { shoes.clear(); break; }
+				if (b[k].piece == PERSON_SHOE) shoes.push_back(k);
+				if (b[k].piece >= PERSON_CALF && b[k].piece <= PERSON_BARE_C) if (const double d = Len(a[k].frame.o - b[k].frame.o); d < .5) jump = std::max(jump, d);
+			}
+			for (size_t k = 0; k + 1 < shoes.size(); k += 2) {
+				double still = 1, foot = 1;
+				for (size_t j : {shoes[k], shoes[k + 1]}) for (double x : {-.05, .09}) { const V3 at = V3{x, 0, -.065} * b[j].scale, now = b[j].frame.At(at); still = std::min(still, Len(now - a[j].frame.At(at))); foot = std::min(foot, now.z); }
+				if (still > .3) continue; // Another person at the same place in the list.
+				seen++; slips += still > .002; low = std::min(low, foot); high = std::max(high, foot);
+			}
+			std::swap(a, b);
+		}
+		CHECK(seen > 800 && slips <= seen * .02 && low > -.004 && high < .004, "feet slide (%d, %d): %d of %d looks, between %.3f and %.3f m", what, year, slips, seen, low, high);
+		CHECK(jump < .14, "a limb jumps %.2f m (%d, %d)", jump, what, year);
+	}
+	/* Clothes follow the decade and the season, and from further away a person has no more pieces than before. */
+	auto wear = [&](int year, bool cold, bool warm) {
+		std::map<int, int> n; LifeView v; v.far = 1e6; v.year = year; v.cold = cold; v.warm = warm; Pavement c = q; c.people = 60; int parts = 0, people = 0;
+		for (int k = 0; k < 20; k++) {
+			v.seconds = 500 + k * 31; std::vector<Placement> out; c.seed = k; PoseWalkers(c, v, out);
+			for (const Placement &t : out) { parts += IsBody(t.piece) || (t.piece >= PERSON_THIGH && t.piece <= PERSON_ARM_C) || t.piece >= PERSON_CALF; if (IsBody(t.piece)) { n[t.piece]++; people++; } }
+		}
+		CHECK(parts <= people * 7, "%d people of %d have %d pieces", people, year, parts); return n;
+	};
+	auto old = wear(1905, false, false), fifties = wear(1955, false, true), winter = wear(1955, true, false), now = wear(2015, true, false), beach = wear(2015, false, true);
+	CHECK(old[BODY_LONG] > 100 && fifties[BODY_LONG] == 0 && old[BODY_CASUAL] + old[BODY_COAT] == 0, "clothes of 1905: %d long dresses", old[BODY_LONG]);
+	CHECK(fifties[BODY_SUMMER] > 60 && fifties[BODY_TEE] + fifties[BODY_COAT] + fifties[BODY_SCARF] == 0 && beach[BODY_TEE] > 100 && beach[BODY_PUFFER] == 0, "clothes in summer: %d and %d", fifties[BODY_SUMMER], beach[BODY_TEE]);
+	CHECK(winter[BODY_SCARF] > 60 && winter[BODY_PUFFER] + winter[BODY_SUMMER] == 0 && now[BODY_PUFFER] > 100 && now[BODY_TEE] + now[BODY_SUMMER] == 0, "clothes in winter: %d and %d", winter[BODY_SCARF], now[BODY_PUFFER]);
 }
 
 static void Landmarks()
@@ -1404,14 +1452,14 @@ static void Animals()
 	constexpr double DT = 1 / 30.0;
 	/* The fastest piece of this kind, in metres a second. Pieces keep their order as long as all are shown. */
 	auto fastest = [](const std::vector<Placement> &a, const std::vector<Placement> &b, int first, int last) { double most = 0; std::vector<V3> p, q; for (const Placement &x : a) if (x.piece >= first && x.piece <= last) p.push_back(x.frame.o); for (const Placement &x : b) if (x.piece >= first && x.piece <= last) q.push_back(x.frame.o); if (p.size() != q.size()) return 1e9; for (size_t i = 0; i < p.size(); i++) most = std::max(most, Len(q[i] - p[i]) / DT); return most; };
-	int runs = 0, flights = 0, sat = 0;
+	int runs = 0, flights = 0, sat = 0, small = 0;
 	for (uint64_t seed = 1; seed < 9; seed++) {
 		Herd h; h.seed = seed; h.radius = 11; h.count = 5; h.size = 1.35;
 		h.free = [](double x, double y) { return y > -20 && std::hypot(x - 60, y - 20) > 15; }; // A railway in the south, and a pond.
 		h.cover = [](double, double y) { return y > 30 ? 1.0 : 0.0; };
 		CHECK(ToEdge(h, {-64, -20, 0}, 128) && h.middle.y > 5 && h.middle.y < 30, "deer stand at %.1f, and the wood begins at 30", h.middle.y);
 		h.middle = {0, 0, 0};
-		Nerves n; std::vector<Placement> a, b; double begun = n.begun, close = 1e9;
+		Nerves n; std::vector<Placement> a, b, none; std::vector<Deer> deer; std::vector<V3> stood; double begun = n.begun, close = 1e9, low = 0, slid = 0, mouth_low = 1e9, mouth_high = 0, nearest = 1e9; int touch = 0;
 		for (int i = 0; i < 9000; i++) {
 			LifeView v; v.far = 1e9; v.seconds = 1000 + i * DT;
 			std::vector<Threat> threats;
@@ -1421,8 +1469,27 @@ static void Animals()
 			if (i) { const double fast = fastest(a, b, piece::DEER, piece::DEER); CHECK(fast < 14, "a deer moves at %.1f m/s (%d, %d)", fast, int(seed), i); }
 			for (const Placement &p : b) if (p.piece == piece::DEER) { CHECK(h.free(p.frame.o.x, p.frame.o.y), "a deer stands at %.1f, %.1f", p.frame.o.x, p.frame.o.y); if (!threats.empty() && v.seconds > n.begun + n.lasts) close = std::min(close, std::hypot(p.frame.o.x - threats[0].at.x, p.frame.o.y - threats[0].at.y)); }
 			if (n.begun != begun) { begun = n.begun; runs += i > 0; }
+			/* Hooves stay where they stand, not one goes into the ground, and who grazes has its mouth in the grass. */
+			deer.clear(); PoseAnimals(h, v, none, &n, &deer);
+			std::vector<V3> hooves; std::vector<const Placement *> heads;
+			for (const Placement &p : b) { if (p.piece == piece::DEER_SHIN) hooves.push_back(p.frame.At(V3{.016, 0, -.40} * p.scale)); if (p.piece == piece::DEER_HEAD || p.piece == piece::STAG_HEAD) heads.push_back(&p); }
+			CHECK(none.empty() && hooves.size() == deer.size() * 4 && heads.size() == deer.size(), "%d deer have %d hooves and %d heads", int(deer.size()), int(hooves.size()), int(heads.size()));
+			for (size_t k = 0; k < hooves.size(); k++) {
+				low = std::min(low, hooves[k].z);
+				if (i && hooves[k].z < .001 && stood[k].z < .001) slid = std::max(slid, std::hypot(hooves[k].x - stood[k].x, hooves[k].y - stood[k].y) / DT);
+			}
+			/* At the edge of what is shown they are smaller, but their legs don't turn faster. */
+			if (i % 100 == 0) { LifeView e = v; e.far = 14; std::vector<Deer> edge; PoseAnimals(h, e, none, &n, &edge); for (const Deer &d : edge) { small += d.size < .9; CHECK(std::ranges::any_of(deer, [&](const Deer &o) { return o.seconds == d.seconds && o.walked == d.walked; }), "a deer of size %.2f moves its legs in another way", d.size); } }
+			/* Nobody walks through another: their middles are never closer than half a body, and seldom closer than a whole one. */
+			for (size_t k = 0; k < deer.size(); k++) for (size_t j = 0; j < k; j++) { const V3 d = deer[k].at.o - deer[j].at.o; const double apart = std::hypot(d.x, d.y); nearest = std::min(nearest, apart); touch += apart < 1.5; }
+			for (size_t k = 0; k < heads.size(); k++) if (deer[k].graze > .99) { const double z = heads[k]->frame.At(V3{.262, 0, -.04} * heads[k]->scale).z; mouth_low = std::min(mouth_low, z); mouth_high = std::max(mouth_high, z); }
+			stood.swap(hooves);
 			a.swap(b);
 		}
+		CHECK(nearest > .8 && touch < 90, "two deer stand %.2f m from each other, and are too close in %d of 9000 moments", nearest, touch);
+		CHECK(low > -.03, "a hoof is %.2f m in the ground", -low);
+		CHECK(slid < .5, "a hoof on the ground slides at %.2f m/s", slid);
+		CHECK(mouth_low > -.02 && mouth_high < .25, "the mouth of a deer that grazes is %.2f to %.2f m high", mouth_low, mouth_high);
 		CHECK(close > 30, "a train passes deer at %.1f m", close);
 
 		Herd f; f.kind = Animal::Pigeons; f.seed = seed; f.radius = 2.5; f.count = 12; f.size = 1.6; f.high = 18; f.middle = {0, 0, 2};
@@ -1452,6 +1519,7 @@ static void Animals()
 			a.swap(b);
 		}
 	}
+	CHECK(small > 0, "no deer was at the edge of what is shown");
 	CHECK(runs >= 8 && flights >= 30 && sat > 0, "deer ran %d times, and pigeons flew %d times and sat on roofs %d times", runs, flights, sat);
 	std::printf("Animals: %d runs of deer, %d flights of pigeons\n", runs, flights);
 }
@@ -2065,16 +2133,29 @@ void South()
 /** Free lawns: every kind comes, stays in its circle and never stands in a tree. */
 static void Greens()
 {
+	/* What stands on chimneys follows the year, and a house keeps its choice. */
+	const auto roofs = [](int now, Clime clime, int wanted) {
+		int many = 0;
+		for (int i = 0; i < 400; i++) { TownArt a; a.kind = Town::Cottage; a.seed = i; a.year = 1900; a.now = now; a.clime = clime; for (const Placement &p : BuildTown(a).still) many += p.piece == wanted; }
+		return many;
+	};
+	CHECK(roofs(0, Clime::Mild, piece::ROOF_AERIAL) == 0 && roofs(1930, Clime::Mild, piece::ROOF_AERIAL) == 0 && roofs(2020, Clime::Toy, piece::ROOF_AERIAL) == 0, "aerials too early or in the toy world");
+	const int few = roofs(1960, Clime::Mild, piece::ROOF_AERIAL), peak = roofs(1985, Clime::Mild, piece::ROOF_AERIAL), later = roofs(2020, Clime::Mild, piece::ROOF_AERIAL);
+	CHECK(few > 0 && peak > few && later > 0 && later < peak, "aerials: %d, %d, %d", few, peak, later);
+	CHECK(roofs(1980, Clime::Mild, piece::ROOF_DISH) == 0 && roofs(2010, Clime::Mild, piece::ROOF_DISH) > 0, "dishes in the wrong years");
 	int kinds[static_cast<int>(Green::End)] = {};
 	size_t most = 0;
 	for (int i = 0; i < 6000; i++) {
-		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0;
+		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3);
 		if (i % 5 == 0) a.ground = [](double x, double) { return x * .06; };
 		if (i % 4 == 0) a.taken = [](double x, double y) { return std::hypot(x - 3, y - 2) < 1; };
 		const auto out = BuildGreen(a);
 		CHECK((a.radius < GREEN_LEAST) == out.empty(), "a lawn of %.1f m has %zu pieces", a.radius, out.size());
 		if (out.empty()) continue;
-		kinds[static_cast<int>(GreenOf(a))]++;
+		const Green kind = GreenOf(a);
+		kinds[static_cast<int>(kind)]++;
+		CHECK(kind != Green::Plaza || a.folk == Folk::Office, "a paved square away from the offices");
+		CHECK(kind != Green::Pump || a.folk == Folk::Country, "a village pump in a city");
 		most = std::max(most, out.size());
 		for (const Placement &q : out) CHECK(std::hypot(q.frame.o.x, q.frame.o.y) < a.radius && q.scale > 0 && (!a.taken || !a.taken(q.frame.o.x, q.frame.o.y)), "%s stands wrong on a lawn of %.1f m", PieceAt(q.piece).name.c_str(), a.radius);
 		CHECK(BuildGreen(a).size() == out.size(), "a lawn differs the second time");
@@ -2413,6 +2494,26 @@ static void StreetLamps()
 
 static void Verges()
 {
+	/* Edges of fields: on the line between two fields, the same from every square, and nothing where it is not free. */
+	size_t total = 0;
+	int sorts[piece::COUNT] = {};
+	for (int k = 0; k < 160; k++) {
+		FieldEdgeArt a;
+		a.x = (k % 16 - 8) * 128; a.y = (k / 16 - 5) * 128; a.clime = static_cast<Clime>(k / 40); a.dry = k % 2;
+		a.ground = [](double x, double y) { return x * .03 + y * .01; };
+		a.free = [](double x, double) { return x < 900; };
+		const auto out = BuildFieldEdges(a);
+		total += out.size();
+		CHECK(out.size() < 260, "a square of fields has %zu pieces", out.size());
+		for (const Placement &p : out) {
+			sorts[p.piece]++;
+			const V3 o = p.frame.o;
+			CHECK(o.x < 902 && o.x > a.x - 6 && o.x < a.x + 134 && o.y > a.y - 6 && o.y < a.y + 134, "a hedge at %.1f %.1f", o.x, o.y);
+			const V3 s = p.frame.x * 6, t = p.frame.y * 6;
+			if (p.piece != piece::HAZEL && p.piece != piece::OAK && p.piece != piece::BIRCH) CHECK(PaintedField(o.x + s.x, o.y + s.y) != PaintedField(o.x - s.x, o.y - s.y) || PaintedField(o.x + s.x + t.x, o.y + s.y + t.y) != PaintedField(o.x - s.x - t.x, o.y - s.y - t.y), "a hedge in the middle of a field at %.1f %.1f", o.x, o.y);
+		}
+	}
+	CHECK(total > 1500 && sorts[piece::FIELD_HEDGE] && sorts[piece::DRY_WALL] && sorts[piece::WILD_VERGE], "edges of fields: %zu pieces", total);
 	auto ground = [](double x, double y) { return 3 * std::sin(x * .02) + 2 * std::sin(y * .03); };
 	int kinds[piece::COUNT] = {};
 	for (int k = 0; k < 480; k++) {
@@ -2756,6 +2857,7 @@ int main()
 	Landmarks();
 	Life();
 	PlaceFolk();
+	Footsteps();
 	Errands();
 	Forwards();
 	Animals();

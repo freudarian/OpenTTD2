@@ -521,6 +521,146 @@ void FlowerRing(Shape &s)
 	for (int ring = 0; ring < 4; ring++) { const double q = .64 - ring * .19; const int count = std::max(1, static_cast<int>(q * 26)); for (int i = 0; i < count; i++) { const double a = 2 * Pi * i / count + ring; const V3 foot{q * std::cos(a), q * std::sin(a), .08 + ring * .03}, top = foot + V3{r.Around(.03), r.Around(.03), r.In(.2, .28) + ring * .06}; s.Bar(foot, top, .006, .005, 4, Green, false); Tuft(s, foot, 4, .16, .04, 1.2, Green, r); Bloom(s, top, Norm({r.Around(.4), r.Around(.4), 1}), .06, Vary(Made(Surface::Leaf, PETALS[ring], .6), r, .1)); } }
 }
 
+/** On a slim post, with a face on both sides. */
+void StreetClock(Shape &s)
+{
+	s.Lathe({0, 0, -.2}, {{.24, 0}, {.24, .28}, {.17, .36}, {.15, .75}, {.11, .82}, {.075, .95}, {.06, 2.9}, {.10, 2.96}, {.10, 3.04}, {.05, 3.1}, {.05, 3.25}}, 16, Iron);
+	s.Bar({-.13, 0, 3.52}, {.13, 0, 3.52}, .56, .56, 36, Iron);
+	for (int k = 0; k < 2; k++) {
+		const Frame face = s.at.Turned(k * Pi).Moved({.12, 0, 3.52});
+		{ const Placed placed(s, face); MakeStation(s, piece::WALL_CLOCK); }
+		{ const Placed placed(s, face.Moved({.14, 0, 0}).Rolled(-5.3)); MakeStation(s, piece::HAND_HOUR); }
+		{ const Placed placed(s, face.Moved({.16, 0, 0}).Rolled(-1.05)); MakeStation(s, piece::HAND_MINUTE); }
+	}
+	s.Lathe({0, 0, 4.04}, {{.07, 0}, {.05, .06}, {.075, .13}, {.045, .20}, {0, .24}}, 12, Brass);
+	for (double k : {-1.0, 1.0}) { const V3 curl[] = {{0, k * .06, 2.62}, {0, k * .20, 2.70}, {0, k * .24, 2.86}, {0, k * .12, 2.94}}; s.Tube(curl, .018, .014, 8, Iron); }
+}
+
+/** Trough of pale stone with a clipped hedge and a line of flowers, 1.6 m along y. */
+void BoxPlanter(Shape &s)
+{
+	Random r(2311);
+	const Paint stone = Made(Surface::Stone, 0xE4DED2, .8), foot = Iron;
+	s.Box({-.24, -.72, -.1}, {.24, .72, .07}, foot, .01);
+	s.Box({-.31, -.80, .07}, {.31, .80, .50}, stone, .03);
+	s.Box({-.26, -.75, .45}, {.26, .75, .515}, Soil, .01);
+	s.Box({-.19, -.66, .50}, {.13, .66, .92}, DeepGreen.Times(.7), .05);
+	for (int i = 0; i < 620; i++) { // The hedge: leaves on its sides and its top.
+		const double pick = r.Unit(), y = r.In(-.68, .68), z = r.In(.55, .96);
+		const V3 out = pick < .4 ? V3{0, 0, 1} : pick < .62 ? V3{1, 0, .3} : pick < .84 ? V3{-1, 0, .3} : V3{0, y < 0 ? -1. : 1., .3};
+		const V3 at = pick < .4 ? V3{r.In(-.20, .14), y, .93} : pick < .62 ? V3{.13, y, z} : pick < .84 ? V3{-.19, y, z} : V3{r.In(-.18, .12), y < 0 ? -.66 : .66, z};
+		Leaf(s, at, Norm(out + Around(r, .4) * .9), {0, 0, 1}, r.In(.06, .10), .045, Vary(i % 3 ? Green : DeepGreen, r, .16));
+	}
+	const Paint petals[] = {Made(Surface::Leaf, 0xF7F2E8, .6), Made(Surface::Leaf, 0xE4572E, .6)};
+	for (int i = 0; i < 17; i++) { const V3 at{.20 + r.Around(.03), -.68 + i * .085, .51}; Tuft(s, at, 6, .10, .03, 1, Green, r); Bloom(s, at + V3{.02, r.Around(.02), r.In(.10, .15)}, Norm({.6, r.Around(.3), 1}), .05, Vary(petals[i % 5 == 2], r, .08)); }
+}
+
+/** Half a barrel full of flowers. */
+void FlowerTub(Shape &s)
+{
+	Random r(2317);
+	constexpr int N = 16;
+	for (int i = 0; i < N; i++) { const Placed placed(s, s.at.Turned(2 * Pi * i / N)); s.Beam({.27, 0, -.06}, {.325, 0, .42}, {0, 1, 0}, .125, .03, Vary(Oak, r, .12), .006); }
+	for (double z : {.08, .32}) s.Lathe({0, 0, z}, {{.292 + z * .11, 0}, {.318 + z * .11, 0}, {.323 + z * .11, .045}, {.30 + z * .11, .045}}, 24, Iron);
+	s.Lathe({0, 0, .33}, {{.31, 0}, {.2, .05}, {0, .06}}, 18, Soil);
+	constexpr uint32_t PETALS[] = {0xE4572E, 0xF2C230, 0xF7F2E8, 0xB565C9, 0xF08BAA};
+	for (int i = 0; i < 26; i++) {
+		const double a = i * 2.4, q = .055 * std::sqrt(i + .3);
+		const V3 at{q * std::cos(a), q * std::sin(a), .37};
+		Tuft(s, at, 9, .20, .045, i < 12 ? 1.6 : .7, i % 3 ? Green : DeepGreen, r);
+		const Paint petals = Made(Surface::Leaf, PETALS[i % 5], .6);
+		for (int k = 0; k < 4; k++) { const V3 top = at + V3{r.Around(.09) + .25 * q * std::cos(a), r.Around(.09) + .25 * q * std::sin(a), r.In(.12, .32) - .25 * q}; s.Bar(at, top, .005, .004, 4, Green, false); Bloom(s, top, Norm({std::cos(a) * q * 2, std::sin(a) * q * 2, 1}), r.In(.045, .065), Vary(petals, r, .1)); }
+	}
+}
+
+/** Three cans on a low stand at the side of the road, for who fetches the milk. */
+void MilkCans(Shape &s)
+{
+	Random r(2323);
+	for (int i = 0; i < 4; i++) s.Box({-.27 + i * .137, -.72, .30}, {-.143 + i * .137, .72, .335}, Vary(Pine, r, .12), .006);
+	for (double y : {-.6, .6}) { s.Box({-.25, y - .04, .23}, {.26, y + .04, .30}, DarkOak, .008); for (double x : {-.20, .21}) s.Box({x - .035, y - .035, -.1}, {x + .035, y + .035, .23}, DarkOak, .008); }
+	for (int i = 0; i < 3; i++) {
+		const V3 at{r.Around(.05), -.42 + i * .42, .335};
+		const Paint tin = Vary(Zinc.Times(1.25), r, .08);
+		s.Lathe(at, {{.13, 0}, {.145, .015}, {.145, .34}, {.135, .40}, {.075, .47}, {.075, .53}, {.095, .54}, {.095, .575}, {.05, .60}, {0, .605}}, 20, tin);
+		for (double k : {-1.0, 1.0}) { const V3 grip[] = {at + V3{0, k * .13, .37}, at + V3{0, k * .185, .43}, at + V3{0, k * .16, .50}, at + V3{0, k * .08, .50}}; s.Tube(grip, .010, .010, 7, tin); }
+	}
+}
+
+/** Two posts and a small roof over the news of the village. It is read from the side of x. */
+void NoticeBoard(Shape &s)
+{
+	Random r(2329);
+	for (double k : {-1.0, 1.0}) s.Box({-.05, k * .62 - .05, -.35}, {.05, k * .62 + .05, 1.98}, Oak, .01);
+	Boards(s, 0, .57, .92, 1.80, .15, Pine, r);
+	for (double z : {.90, 1.80}) s.Box({-.035, -.60, z - .04}, {.04, .60, z + .04}, Oak, .008);
+	for (double k : {-1.0, 1.0}) for (int i = 0; i < 9; i++) for (int row = 0; row < 3; row++) { const double y = -.76 + i * .17; s.Beam({k * (.02 + row * .10), y + .083, 2.22 - row * .075}, {k * (.16 + row * .10), y + .083, 2.115 - row * .075}, {0, 1, 0}, .158, .022, Vary(Clay, r, .12), .005); }
+	s.Box({-.30, -.70, 1.96}, {.30, .70, 1.985}, DarkOak, .005);
+	constexpr uint32_t PAPER[] = {0xFBF6EA, 0xF6E3A8, 0xBFD8E0, 0xF2C6B8, 0xFBF6EA, 0xE4EBCF};
+	for (int i = 0; i < 6; i++) {
+		const double y = -.40 + i % 3 * .38 + r.Around(.03), z = 1.20 + i / 3 * .36 + r.Around(.02), w = r.In(.10, .14), h = r.In(.12, .15);
+		s.Box({.012, y - w, z - h}, {.018, y + w, z + h}, Made(Surface::Plain, PAPER[i], .9), 0);
+		s.Box({.018, y - w * .75, z + h * .45}, {.0195, y + w * .75, z + h * .75}, Made(Surface::Plain, i % 2 ? 0x9C4438 : 0x3F5A73, .9), 0);
+		for (int k = 0; k < 4; k++) s.Box({.018, y - w * .75, z + h * (.2 - k * .27)}, {.019, y + w * r.In(.2, .75), z + h * (.25 - k * .27)}, Made(Surface::Plain, 0x6B6660, .9), 0);
+		s.Blob({.022, y, z + h * .88}, {.012, .012, .012}, 6, Brass);
+	}
+	for (double k : {-1.0, 1.0}) Tuft(s, {.02, k * .62, -.02}, 9, .22, .03, 1.5, Green, r);
+}
+
+/** Baskets full of flowers on both sides of a post, along the street. */
+void FlowerBaskets(Shape &s)
+{
+	Random r(2333);
+	s.Lathe({0, 0, -.05}, {{.075, 0}, {.085, .02}, {.085, .08}, {.075, .10}}, 14, Iron);
+	constexpr uint32_t PETALS[] = {0xE4572E, 0xF7F2E8, 0xB565C9, 0xF08BAA, 0xF2C230};
+	for (double k : {-1.0, 1.0}) {
+		const V3 bar[] = {{0, k * .06, .0}, {0, k * .25, .05}, {0, k * .44, .04}, {0, k * .50, -.03}}, brace[] = {{0, k * .06, -.16}, {0, k * .16, -.12}, {0, k * .24, .0}, {0, k * .26, .045}};
+		s.Tube(bar, .013, .010, 8, Iron); s.Tube(brace, .009, .009, 7, Iron);
+		const V3 hook{0, k * .44, .035}, low{0, k * .44, -.34};
+		for (int i = 0; i < 3; i++) { const double a = i * 2 * Pi / 3; s.Bar(hook, low + V3{.17 * std::cos(a), .17 * std::sin(a), 0}, .004, .004, 4, Iron, false); }
+		s.Lathe(low + V3{0, 0, -.16}, {{0, 0}, {.09, .015}, {.155, .07}, {.18, .16}, {.165, .16}, {0, .15}}, 18, Pine.Times(.62));
+		for (int i = 0; i < 26; i++) {
+			const double a = i * 2.4, q = .034 * std::sqrt(i + .3);
+			const V3 out{std::cos(a), std::sin(a), 0}, at = low + out * q + V3{0, 0, -.01};
+			const bool edge = i > 13;
+			Tuft(s, at, 7, .15, .04, edge ? .5 : 1.5, i % 3 ? Green : DeepGreen, r);
+			/* Those at the edge hang down. */
+			const Paint petals = Made(Surface::Leaf, PETALS[(i + (k > 0 ? 2 : 0)) % 5], .6);
+			for (int n = 0; n < 3; n++) { const double fall = edge ? r.In(-.20, .10) : r.In(.08, .19); const V3 tip = at + out * (edge ? r.In(.05, .11) : r.In(0, .05)) + V3{r.Around(.03), r.Around(.03), fall}; Leaf(s, tip, Norm(out + V3{0, 0, fall * 3}), {0, 0, 1}, .07, .04, Vary(Green, r, .15)); Bloom(s, tip, Norm(out * (edge ? 1.0 : .4) + V3{0, 0, .7}), r.In(.04, .058), Vary(petals, r, .1)); }
+		}
+	}
+}
+
+/** Bars across on a thin mast of 2.1 m. */
+void RoofAerial(Shape &s)
+{
+	s.Bar({0, 0, -.1}, {0, 0, 2.1}, .028, .024, 8, Zinc);
+	s.Bar({-.45, 0, 1.95}, {.62, 0, 1.95}, .018, .018, 6, Zinc);
+	for (int i = 0; i < 8; i++) { const double x = -.42 + i * .145, half = .36 - i * .024; s.Bar({x, -half, 1.95}, {x, half, 1.95}, .012, .012, 5, Zinc); }
+	for (double z : {1.80, 1.88, 2.02, 2.10}) s.Bar({-.45, -.30, z}, {-.45, .30, z}, .011, .011, 5, Zinc);
+	s.Bar({-.45, 0, 1.78}, {-.45, 0, 2.12}, .015, .015, 5, Zinc);
+	s.Bar({0, 0, 1.45}, {.30, 0, 1.45}, .016, .016, 6, Zinc);
+	for (double x : {.12, .28}) s.Bar({x, -.42, 1.45}, {x, .42, 1.45}, .012, .012, 5, Zinc);
+}
+
+/** A bowl of .66 m that looks up along x, on an arm from the chimney. */
+void RoofDish(Shape &s)
+{
+	const Paint bowl = Made(Surface::Plain, 0xE9E6DE, .6);
+	s.Bar({-.12, 0, -.12}, {.26, 0, -.12}, .02, .02, 8, Zinc); s.Bar({.26, 0, -.14}, {.26, 0, .06}, .02, .02, 8, Zinc);
+	const Placed placed(s, s.at.Moved({.28, 0, .06}).Tipped(-.45));
+	constexpr int N = 24, RINGS = 4;
+	const auto at = [](int ring, int i, double back) { const double q = .33 * ring / RINGS, a = 2 * Pi * i / N; return V3{q * q * .85 - back, q * std::cos(a), q * std::sin(a)}; };
+	for (int ring = 0; ring < RINGS; ring++) for (int i = 0; i < N; i++) {
+		s.Quad(at(ring, i, 0), at(ring + 1, i, 0), at(ring + 1, i + 1, 0), at(ring, i + 1, 0), bowl);
+		s.Quad(at(ring, i + 1, .012), at(ring + 1, i + 1, .012), at(ring + 1, i, .012), at(ring, i, .012), bowl);
+	}
+	for (int i = 0; i < N; i++) s.Quad(at(RINGS, i, 0), at(RINGS, i, .012), at(RINGS, i + 1, .012), at(RINGS, i + 1, 0), bowl);
+	const V3 arm[] = {{.09, 0, -.32}, {.24, 0, -.20}, {.34, 0, -.04}};
+	s.Tube(arm, .010, .010, 7, Zinc);
+	s.Bar({.29, 0, -.01}, {.40, 0, -.03}, .035, .03, 10, White);
+}
+
 } // namespace
 
 void MakeYard(Shape &s, int index)
@@ -565,6 +705,14 @@ void MakeYard(Shape &s, int index)
 		case piece::MOSAIC: Mosaic(s); break;
 		case piece::WATER_PUMP: WaterPump(s); break;
 		case piece::FLOWER_RING: FlowerRing(s); break;
+		case piece::STREET_CLOCK: StreetClock(s); break;
+		case piece::BOX_PLANTER: BoxPlanter(s); break;
+		case piece::FLOWER_TUB: FlowerTub(s); break;
+		case piece::MILK_CANS: MilkCans(s); break;
+		case piece::NOTICE_BOARD: NoticeBoard(s); break;
+		case piece::FLOWER_BASKETS: FlowerBaskets(s); break;
+		case piece::ROOF_AERIAL: RoofAerial(s); break;
+		case piece::ROOF_DISH: RoofDish(s); break;
 		default: break;
 	}
 }

@@ -19,5 +19,7 @@ Game/Content/Collections/
 Game/Content/Generated/Sound/
 Ui/build/
 Game/Content/Choices/
+# A pack from Fab, which may never be in a public repository: Docs/near.md, "Deer from a pack".
+Game/Content/Animals/
 Game/Source/Riverfold/Private/RvRulesName.gen.h
 /street.bin

@@ -31,7 +31,7 @@ for (const Placement &p : out) Loose.Add(p);
 - `from` and `to`: .9 to `side - .4` for a street. Everything that stands on the pavement, such as lamps, should be outside this. Leave out a stretch with a stop, a level crossing or a yard: end one and begin another behind it.
 - `doors`: the front doors of the houses on that side, with x .3 m behind the door leaf. Then most people come out of a door, walk to another one and go in. The rest, and everybody without doors, walks up and down and turns around at the ends.
 - `people`: 3 for each 100 m in a village, 6 in a town and 12 in a busy street.
-- The looks follow from the seed and `year`: ten kinds of people, 13 colours of coats, with bags, baskets, suitcases, canes, prams, dogs on a lead, and children who walk by the hand. From rain .25 on, most have an umbrella.
+- The looks follow from the seed, `year`, `cold` and `warm`: 19 kinds of people, 13 colours of coats for each time, with bags, baskets, suitcases, canes, prams, dogs on a lead, and children who walk by the hand. From rain .25 on, most have an umbrella.
 - `RoadKind::Footpath`: the same with the middle of the path as `along`, `from = -.8` and `to = .8`.
 - `RoadKind::Cyclepath`: `PoseCyclists`, `from = -1`, `to = 1`, about 3 for each 100 m.
 
@@ -76,6 +76,8 @@ Everything else follows from the time alone. A deer that ran away must stay away
 - `Herd::high`: above all roofs around a flock. `Herd::size`: 1.35 for deer, 1.6 for pigeons and 1.8 for gulls, or nobody sees them from the usual height.
 - At the edge of `far` every animal grows out of nothing, so none appears at once.
 - `PoseFollowers`: gulls behind a ship that sails, and in a circle above one that lies still.
+- A deer goes along a `Way`: it turns on the spot as far as it must, then walks in a bend. Each hoof stands still on one place of that way until it swings to the next (`FootOn`), so it never slides, also in a turn, at the start and at the end. The test `Animals` measures this. Each deer of a herd has a round piece of the meadow of its own, so that nobody walks through another.
+- To show deer in another way than with our pieces, give `PoseAnimals` a list of `Deer`: where each one is, how far it walked, and how much it walks, runs, grazes and looks.
 
 How the game does this: `RvAnimals.cpp`, and Docs/near.md, "Birds and deer".
 
