@@ -279,7 +279,7 @@ private:
 	Result DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, int &kept, const Parallel &parallel);
 	void FollowTrains(const std::map<uint32_t, std::vector<uint32_t>> &split);
 	void PassProperty(uint8_t from, uint8_t to);
-	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep = nullptr, const std::vector<WallRow> *rows = nullptr, WallPlan *walls = nullptr, std::pair<std::vector<uint32_t>, std::vector<uint32_t>> *shape = nullptr); ///< @param shape Leaves the land as it is, and notes the edges and nodes for that.
+	Result Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep = nullptr, const std::vector<WallRow> *rows = nullptr, WallPlan *walls = nullptr, std::pair<std::vector<uint32_t>, std::vector<uint32_t>> *shape = nullptr, Plan *ready = nullptr); ///< @param shape Leaves the land as it is, and notes the edges and nodes for that. @param ready What MakePlan says of this draft, when that is known.
 	Result TakeBack(uint8_t player);
 	Result PullDown(uint8_t player, BuildingPtr building);
 	int64_t PullAll(uint8_t player, const std::vector<BuildingPtr> &houses, Result &r); ///< @return What it costs.
