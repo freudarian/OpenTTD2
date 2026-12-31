@@ -277,10 +277,21 @@ void ARvWorld::FindSignalBridges()
 	}
 }
 
+bool RvLooksBack(const FRvTrainView& T, int32 Car)
+{
+	const FRvCarView& C = T.Cars[Car];
+	const std::vector<TrainModel>& Models = TrainModels();
+	bool bBack = C.bTurned;
+	/* The second one of a pair looks back. */
+	if (Models[FMath::Min<size_t>(C.Model, Models.size() - 1)].partner == int32(C.Model)) for (int32 b = Car - 1; b >= 0 && T.Cars[b].Model == C.Model; b--) bBack = !bBack;
+	return bBack;
+}
+
 /** Trains, signals and the doors of depots. */
 void ARvWorld::UpdateTraffic(float Delta)
 {
 	Seconds += Delta;
+	Gangways.Reset();
 	if (!Moving) Moving = MakeShared<FRvMoving>();
 	FRvMoving& Kept = *Moving;
 	if (!Moment->Rails) return;
@@ -321,9 +332,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 			Car.company = RvPaint(T.Company);
 			Car.goods = GoodsColour(Cargo(C.Cargo));
 			Car.fill = C.Fill;
-			Car.turned = C.bTurned;
-			/* The second one of a pair looks back. */
-			if (M.partner == int32(C.Model)) { int32 Same = 0; for (int32 b = c - 1; b >= 0 && T.Cars[b].Model == C.Model; b--) Same++; if (Same % 2) Car.turned = !Car.turned; }
+			Car.turned = RvLooksBack(T, c);
 			Car.wire = T.State != TrainState::InDepot;
 			FVector F = Stand[c].F, B = Stand[c].B, Way = (F - B).GetSafeNormal();
 			if (Way.IsNearlyZero()) continue;
@@ -370,7 +379,12 @@ void ARvWorld::UpdateTraffic(float Delta)
 			}
 			Out.clear();
 			if (const int32 Own = EyesTo(Middle) < OWN_FAR ? RvOwnPiece(Good::Train, C.Model) : 0) Out.push_back(RvOwnAt(Own, art::BodyOf(Car, Front, Back), Car.company));
-			else art::PoseCar(Car, Front, Back, Travelled, Out);
+			else
+			{
+				art::PoseCar(Car, Front, Back, Travelled, Out);
+				/* `left` is that of its body, and bLeft that of the train. */
+				if (const FCarDoor* Door = CarDoors.Find(uint64(T.Id) << 8 | uint8(c))) art::PoseCarDoors(Car, art::BodyOf(Car, Front, Back), Door->bLeft != Car.turned, FMath::SmoothStep(0.f, 1.f, Door->Open), Out);
+			}
 			for (const art::Placement& P : Out) Loose.Add(P);
 			if (!Hit && HasNight(Middle, 900) && (c == 0 || c + 1 == Stand.Num()) && Shared->World->land.Height(Middle.X, Middle.Y) < Middle.Z + 6)
 			{
@@ -657,7 +671,9 @@ void ARvWorld::UpdateTraffic(float Delta)
 				if (!art::BoardAt(Boat, Door)) { bBusy = true; continue; }
 				const double DoorOn = On + Door.x * (V.Dir.X * D.Frame.y.x + V.Dir.Y * D.Frame.y.y), Across = Away - Door.y, High = V.Z + Door.z - D.Frame.o.z;
 				if (FMath::Abs(DoorOn) > S.Length() / 2 - 0.8) continue;
-				art::PoseGangway(D.Frame.At({-0.7 - FMath::Min(6.0, FMath::Abs(High) * 1.3), DoorOn, 0.05}), D.Frame.At({FMath::Max(Across, 0.3), DoorOn, High}), Out);
+				const art::V3 Quay = D.Frame.At({-0.7 - FMath::Min(6.0, FMath::Abs(High) * 1.3), DoorOn, 0.05}), Deck = D.Frame.At({FMath::Max(Across, 0.3), DoorOn, High});
+				art::PoseGangway(Quay, Deck, Out);
+				Gangways.Add({V.Id, uint32(Id), Quay, Deck});
 			}
 			if (S.dock >= 3)
 			{
@@ -780,14 +796,22 @@ void ARvWorld::UpdateTraffic(float Delta)
 	}
 	if (Moment->Lanes && Moment->Layout && Moment->Infos && Moment->Net == Moment->Lanes->net) for (const auto& [Id, B] : Moment->Layout->berths)
 	{
-		if (B.yard || B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
+		if (B.line.empty() || (B.kind != StopKind::Bus && B.kind != StopKind::Truck)) continue;
 		if (FVector2D::DistSquared(FVector2D(B.line[0].x, B.line[0].y), FVector2D(ViewPoint)) > FMath::Square(350.0)) continue;
 		const FRvStationInfo* I = Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == B.station; });
 		art::StopArt Art;
-		if (!I || !I->Waiting || !StopArtOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
+		if (!I || !I->Waiting || !RvKerbOf(*Moment->Net, *Moment->Lanes, B, Moment->Date.year, Art)) continue;
 		if (RvStreetWorlds()) RvLoadOf(*Moment, B.station, Art.goods, Art.load);
 		std::vector<art::Placement> Out;
 		art::PoseWaiting(Art, FMath::Clamp((I->Waiting + 7) / 8, 0, art::STOP_WAITING), Out);
+		if (B.kind == StopKind::Bus && WaitersWhole() >= 0)
+		{
+			art::LifeView View;
+			View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z}; View.far = 120; View.seconds = Moment->Tick * World::STEP + SimTime; View.rain = Sky.rain; View.year = Moment->Date.year;
+			std::vector<art::Placement> Live;
+			art::PoseWaiters(Out, View, WaitersWhole(), Live);
+			Out.swap(Live);
+		}
 		for (const art::Placement& Q : Out) Loose.Add(Q);
 	}
 	if (Moment->Gates && Moment->Net) for (int32 i = 0; i < Moment->Gates->Num(); i++)

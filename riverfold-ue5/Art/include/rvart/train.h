@@ -80,8 +80,9 @@ struct CarSize {
 	double pivot;  ///< From the middle to each of the two places that follow the track.
 };
 CarSize SizeOf(Car car);
-/** Where people get on and off: metres before and behind the middle. 0: one door in the middle, for goods. */
-double DoorOf(Car car);
+/** Where people get on and off, on both sides. `wide` 0: only a place, its door is not known to open. */
+struct CarDoor { double x, wide, low, high; bool swings; };
+std::vector<CarDoor> DoorsOf(Car car); ///< Empty for wagons and engines.
 
 struct CarArt {
 	Car car = Car::Kestrel;
@@ -99,6 +100,8 @@ struct CarArt {
  * @param travelled Metres that the train has gone, less when it went back. It turns the wheels.
  */
 void PoseCar(const CarArt &car, const Frame &front, const Frame &back, double travelled, std::vector<Placement> &out);
+/** The open doors of a coach, on the left (y above 0) or the right side of its body: a dark opening and its leaves beside it. `open` 0 to 1. At 0 there is nothing to add. */
+void PoseCarDoors(const CarArt &car, const Frame &body, bool left, double open, std::vector<Placement> &out);
 /** Frame of the body, for marks and for the camera. */
 Frame BodyOf(const CarArt &car, const Frame &front, const Frame &back);
 

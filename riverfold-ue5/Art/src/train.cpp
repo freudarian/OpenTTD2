@@ -447,12 +447,37 @@ Frame Track(const Frame &front, const Frame &back, double pivot, double s)
 } // namespace
 
 CarSize SizeOf(Car car) { return Of(car).size; }
-double DoorOf(Car car)
+std::vector<CarDoor> DoorsOf(Car car)
 {
+	/* As the models have them. */
 	switch (car) {
-		case Car::Coach: case Car::Panorama: case Car::SwiftCoach: case Car::BeamCoach: case Car::GlideCoach: case Car::BiscuitCoach: case Car::CreamCoach:
-		case Car::Breeze: case Car::Lantern: case Car::Damselfly: case Car::Whisper: return Of(car).size.length / 2 - 1.7;
-		default: return 0;
+		case Car::Coach: return {{7.75, .84, 1.22, 1.80, true}, {-7.75, .84, 1.22, 1.80, true}};
+		case Car::Panorama: return {{8.2, .88, 1.18, 1.79, true}, {-8.2, .88, 1.18, 1.79, true}};
+		case Car::Lantern: return {{6.35, 1.04, 1.18, 1.70, false}, {-6.35, 1.04, 1.18, 1.70, false}};
+		case Car::Breeze: return {{3.67, 1.30, 1.17, 1.85, false}, {-2.57, 1.30, 1.17, 1.85, false}};
+		case Car::SwiftCoach: return {{8.35, 1.16, 1.12, 1.88, false}, {-8.35, 1.16, 1.12, 1.88, false}};
+		case Car::BeamCoach: return {{8.35, 1.10, 1.18, 1.98, false}, {-8.35, 1.10, 1.18, 1.98, false}};
+		case Car::GlideCoach: return {{8.4, 1.16, 1.12, 2.0, false}, {-8.4, 1.16, 1.12, 2.0, false}};
+		case Car::Damselfly: return {{2.2, 1.20, 1.18, 1.98, false}, {-5.55, 1.20, 1.18, 1.98, false}};
+		case Car::Whisper: return {{1.6, 1.24, 1.12, 2.0, false}};
+		case Car::BiscuitCoach: case Car::CreamCoach: { const double x = Of(car).size.length / 2 - 1.7; return {{x, 0, 0, 0, false}, {-x, 0, 0, 0, false}}; }
+		default: return {};
+	}
+}
+
+void PoseCarDoors(const CarArt &car, const Frame &body, bool left, double open, std::vector<Placement> &out)
+{
+	open = std::clamp(open, 0.0, 1.0);
+	if (open <= 0) return;
+	constexpr double SKIN = 1.50; // Just outside of every coach.
+	const double k = left ? 1 : -1;
+	for (const CarDoor &d : DoorsOf(car.car)) {
+		if (d.wide <= 0) continue;
+		const auto leaf = [&](const Frame &f, double wide) { out.push_back({piece::BUS_DOOR, f, 1, car.company, {wide, 1, d.high / 2}}); };
+		/* The dark inside, as wide as the leaves have left free: a blind of 1 by 1 m that looks to its x, .153 m behind its frame. */
+		out.push_back({piece::DRESS_BLIND, body.Moved({d.x, k * (SKIN + .153), d.low}).Turned(k * Pi / 2), 1, {.012, .012, .014}, {1, d.wide * (d.swings ? 1 : open), d.high}});
+		if (d.swings) leaf(body.Moved({d.x + d.wide / 2, k * (SKIN + .02), d.low}).Turned(k * -1.75 * open).Moved({-d.wide / 2, 0, 0}), d.wide);
+		else for (double e : {1.0, -1.0}) leaf(body.Moved({d.x + e * d.wide * (.25 + .48 * open), k * (SKIN + .025), d.low}), d.wide / 2);
 	}
 }
 

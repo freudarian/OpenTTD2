@@ -541,6 +541,63 @@ std::vector<V3> WayOfGoods(const PlatformSite &p, const WaitArt &room, double s,
 	return {On(p, s, k * (half - .22)), On(p, s, k * (half - LANE)), On(p, at, k * (half - LANE)), On(p, at, back)};
 }
 
+std::vector<V3> WayOffShip(const DockArt &d, const Frame &f, V3 quay, V3 ship, uint64_t seed)
+{
+	Random r = Dice(seed, 80);
+	/* The way from the land to the quay in BuildDock, which is free of goods and stores. */
+	const double strip = d.size == 3 ? -16.9 : -4.9, y = Dot(quay - f.o, f.y), way = 2.2 + r.Around(.5), land = -d.deep + 1;
+	const auto on = [&](double x, double s) { return f.At({x, s, .02}); };
+	if (strip - land < 14) return {ship, quay, on(land, y)};
+	return {ship, quay, on(strip + r.Around(.5), y), on(strip + r.Around(.5), way), on(land, way)};
+}
+std::vector<V3> WayToShip(const DockArt &d, const Frame &f, V3 quay, V3 ship, uint64_t seed)
+{
+	std::vector<V3> way = WayOffShip(d, f, quay, ship, seed);
+	std::reverse(way.begin(), way.end());
+	return way;
+}
+
+std::vector<V3> WayOffBay(const Frame &door, V3 ahead, double front, uint64_t seed)
+{
+	Random r = Dice(seed, 81);
+	const double in = .56 + r.Around(.08); // Between the bus and the benches.
+	/* Along the island to its head, and over the lane before the bays to the pavement. */
+	return {door.At({-.5, 0, .05}), door.At({in, 0, .16}), door.At({in, 0, .16}) + ahead * (front + .8), door.At({in, 0, .02}) + ahead * (front + 3), door.At({in, 0, .14}) + ahead * (front + 11)};
+}
+std::vector<V3> WayToBay(const Frame &door, V3 ahead, uint64_t seed)
+{
+	Random r = Dice(seed, 82);
+	return {door.At({1.2, 0, .16}) + ahead * (r.Chance(.5) ? r.In(1, 2.6) : -r.In(1, 2.6)), door.At({.62, 0, .16}), door.At({-.5, 0, .05})};
+}
+
+void PoseWaiters(std::span<const Placement> waiters, const LifeView &v, int whole, List &out)
+{
+	int n = 0;
+	for (const Placement &w : waiters) {
+		n++;
+		if (w.piece < 0) continue;
+		if (!Near(w.frame.o, v)) { out.push_back(w); continue; }
+		const uint64_t seed = static_cast<uint64_t>(std::llround(std::abs(w.frame.o.x) * 50)) * 31 + static_cast<uint64_t>(std::llround(std::abs(w.frame.o.y) * 50));
+		Random r = Dice(seed, 83);
+		const double t = v.seconds + r.In(0, 90), slow = r.In(.10, .17);
+		/* Most of the time they look at the track, and now and then along it or at a neighbour. */
+		const double turn = (r.Chance(.5) ? 1 : -1) * r.In(.4, .9) * (Soft(std::sin(t * slow) * 5 - 2) - Soft(std::sin(t * slow * 1.31 + 2) * 5 - 2.5));
+		if (n % 4 == 1 && whole > 0) {
+			whole--;
+			Someone p = SomeoneOf(seed, v.year, 1);
+			p.coat = w.tint; p.size = w.scale;
+			Mood m; m.t = t; m.umbrella = v.rain > .25;
+			m.talk = m.umbrella ? 0 : .8 * Soft(std::sin(t * .21) * 4 - 2.2);
+			Stand(out, p, w.frame.Turned(turn), m);
+			continue;
+		}
+		const double lean = .022 * std::sin(t * .55);
+		Placement q = w;
+		q.frame = w.frame.Turned(turn).Rolled(lean).Tipped(.012 * std::sin(t * .37));
+		out.push_back(q);
+	}
+}
+
 /* ---- People who work, or who cheer. See build.h. ---- */
 
 void PoseCrew(std::span<const Crew> crew, bool coats, uint64_t seed, const LifeView &v, List &out)
@@ -814,7 +871,9 @@ std::vector<Placement> SampleLife(int which, double seconds, Shape &body)
 		flat(-60, 60, -20, 130, -.02, grass);
 		const WaitArt room = WaitOn(side);
 		const Waiting there[] = {{Goods::People, PLAIN, 6}, {Goods::Crates, Rgb(0xD9B27C), 4}, {Goods::Sacks, Rgb(0xE6D9B8), 3}};
-		for (const Placement &q : BuildWaiting(room, there)) out.push_back(q);
+		List waiting;
+		for (const Placement &q : BuildWaiting(room, there)) (q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D ? waiting : out).push_back(q);
+		PoseWaiters(waiting, v, 12, out);
 		const Car cars[] = {Car::Van, Car::Coach, Car::Coach, Car::Marigold};
 		double s = 30;
 		for (const Car c : cars) {
@@ -822,9 +881,10 @@ std::vector<Placement> SampleLife(int which, double seconds, Shape &body)
 			auto rail = [&](double q) { Frame f = side.along(q); f = f.Moved({2 + edge, 0, -PLATFORM_HEIGHT}); Frame g; g.o = f.o; g.x = f.y; g.y = f.x * -1; return g; };
 			CarArt car; car.car = c; car.fill = 1; PoseCar(car, rail(mid + z.pivot), rail(mid - z.pivot), 0, out);
 			if (c == Car::Marigold) continue;
+			PoseCarDoors(car, BodyOf(car, rail(mid + z.pivot), rail(mid - z.pivot)), true, 1, out);
 			for (int i = 0; i < (c == Car::Van ? 2 : 12); i++) {
 				Errand e; e.seed = uint64_t(mid * 10) + i * 7; e.begun = i * .7;
-				const double door = c == Car::Van ? mid : mid + (i % 2 ? 1 : -1) * DoorOf(c);
+				const double door = c == Car::Van ? mid : mid + DoorsOf(c)[i % 2].x;
 				if (c == Car::Van) { e.line = WayOfGoods(side, room, door, true, e.seed); e.carry = i ? piece::SACK_LOAD : piece::CRATE_LOAD; e.colour = i ? Rgb(0xE6D9B8) : Rgb(0xD9B27C); }
 				else e.line = i % 3 == 2 ? WayToTrain(side, door, true, e.seed) : WayOffTrain(side, room, LENGTH / 2, door, true, e.seed);
 				PoseErrand(e, v, out);

@@ -101,6 +101,10 @@ double RvLandmarkSize(const rv::Landmark& Mark);
 /** Makes parts larger or smaller, with this place where it is. */
 void RvResize(std::span<rv::art::Placement> Parts, const rv::art::V3& About, double Size);
 /** A stop at the kerb as the models want it. False: its road is gone. */
+/** A bay beside the lane, with `along`, its sizes and its seed. */
+bool RvLayOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::LayArt& Out);
+/** Where people wait and get on: at a stop, and at a bay beside the lane. False for a yard with bays. */
+bool RvKerbOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
 bool StopArtOf(const rv::Network& Net, const rv::Lanes& Lanes, const rv::Berth& B, int32 Year, rv::art::StopArt& Out);
 /** What the truck stops of a station are made for: the freight that comes in most, see FRvStationInfo::Load. Without any they stay as they are. */
 void RvLoadOf(const FRvMoment& Now, uint32 Station, rv::art::Goods& Goods, rv::art::V3& Colour);
