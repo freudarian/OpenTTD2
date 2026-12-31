@@ -415,7 +415,7 @@ void Traffic::Tow(RoadVehicle &v, Scene &scene)
 	double best = 1e18;
 	for (auto &[id, y] : this->lanes->streets->yards) if (y.company == v.company && y.tram == v.Model().tram) if (double d = (y.p.XY() - p).Length(); d < best) { best = d; yard = id; }
 	if (!yard) return;
-	this->Tell(v, NewsKind::TrainJam, 1, v.name + " was stuck in a jam where everybody waited for each other. It was towed to " + rv::ItemOf(this->lanes->streets->yards, yard).name + ". Fewer vehicles, or another road, would help here.", scene);
+	this->Tell(v, NewsKind::TrainJam, 1, v.name + " was stuck in the traffic and could not go on. It was towed to " + rv::ItemOf(this->lanes->streets->yards, yard).name + ". Fewer vehicles, or another road, would help here.", scene);
 	this->Inside(v, yard, scene);
 }
 

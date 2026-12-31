@@ -93,7 +93,7 @@ endforeach()
 # Kinds of roads.
 add_executable(roadwork_test tests/roadwork_test.cpp)
 target_link_libraries(roadwork_test PRIVATE rv Threads::Threads)
-foreach(part crossings kinds highway change layers plots wild1 wild2 wild3 same)
+foreach(part crossings kinds rails highway change layers plots wild1 wild2 wild3 same)
     add_test(NAME roadwork_${part} COMMAND roadwork_test ${part})
 endforeach()
 # "What is here?" and the map window.

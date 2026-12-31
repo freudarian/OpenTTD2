@@ -3,6 +3,7 @@
 #include "rv/around.h"
 #include "rv/harbour.h"
 #include "rv/rails.h"
+#include "rv/roadwork.h"
 #include "rv/station.h"
 #include "rv/streets.h"
 #include "rv/surface.h"
@@ -1365,6 +1366,10 @@ struct Planner {
 			}
 			double road_slope = this->Road() ? std::abs(p.line[std::min(int(c.s / this->spacing) + 2, this->Last())].z - this->Point(c.s).z) / (2 * this->spacing) : std::abs(e.Slope(c.other));
 			if (e.kind != p.draft.kind && road_slope > 0.05) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "The road is too steep here for a level crossing."); }
+			if (e.kind == Kind::Road && !this->Road() && this->around) {
+				if (this->around->layout && !ClearOfStops(*this->around->layout, c.edge, c.other)) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "Too close to a stop: vehicles need room between it and the rails. Cross the road %.0f m from it, or further.", tune::STOP_RAILS); }
+				if (this->around->streets) for (auto &[id, y] : this->around->streets->yards) if (y.edge == c.edge && std::abs(c.other - y.s) < tune::YARD_CLEAR + tune::GATE_ROOM) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "Too close to the gate of a depot."); }
+			}
 		}
 		/* The mouth of a tunnel needs some room: a crossing is wide. */
 		if (this->Road()) {

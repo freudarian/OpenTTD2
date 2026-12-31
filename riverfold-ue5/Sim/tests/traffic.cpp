@@ -470,6 +470,32 @@ static void TestGates()
 	t.trains = [&](uint32_t e, double s, double seconds) { return r.Coming(e, s, seconds); };
 	Check(t.Run(100), "the railway can be asked");
 
+	/* A stop so close behind the rails that nobody has room there, as in saved games before version 40. Nobody can go on, and nobody is in the way. */
+	Test n(7, Quiet(1985));
+	const uint32_t narrow = n.Road({0, 0}, {318, 0}, RoadKind::Country);
+	n.Lay(Path::Straight({300, -400}, {300, 400}), {300, -400}, {300, 400}, 50, 50, Kind::Track);
+	auto tight = std::make_shared<Edge>(*n.net->GetEdge(narrow));
+	tight->crossings = {300};
+	n.net->Replace(tight);
+	n.Ready();
+	const uint32_t garage = n.Shed(narrow, 60), one = n.Stop(narrow, 160), other = n.Stop(narrow, 306);
+	for (int i = 0; i < 3; i++) n.Buy(garage, "Dragonfly", {n.To(other), n.To(one)});
+	n.Run(tune::ROAD_STUCK + 2500);
+	Check(n.News(NewsKind::TrainJam) > 0, "who can't go on is towed, so that no queue stays for ever");
+	/* But not while a gate is closed: that ends by itself. */
+	Test g(7, Quiet(1985));
+	const uint32_t quiet = g.Road({0, 0}, {600, 0}, RoadKind::Country);
+	const uint32_t rails = g.Lay(Path::Straight({300, -400}, {300, 400}), {300, -400}, {300, 400}, 50, 50, Kind::Track);
+	auto shut_road = std::make_shared<Edge>(*g.net->GetEdge(quiet));
+	shut_road->crossings = {300};
+	g.net->Replace(shut_road);
+	g.Ready();
+	const uint32_t home = g.Shed(quiet, 60), here = g.Stop(quiet, 160), there = g.Stop(quiet, 520);
+	for (int i = 0; i < 3; i++) g.Buy(home, "Dragonfly", {g.To(there), g.To(here)});
+	g.trains = [&](uint32_t edge, double, double) { return edge == rails; };
+	g.Run(tune::ROAD_STUCK * 3);
+	Check(g.News(NewsKind::TrainJam) == 0, "who waits before a closed gate is not towed");
+
 	/* A crossroads so close behind the rails that a bus has no room between them: it waits before the rails, and from there it asks for its turn. */
 	Test u(7, Quiet(1985));
 	const uint32_t west = u.Road({0, 0}, {325, 0}, RoadKind::Country);
@@ -786,7 +812,7 @@ static void TestSame()
 	}
 	Check(a.tr.Digest() == b.tr.Digest() && a.e.Digest() == b.e.Digest(), "and everybody goes on in the same way");
 	std::printf("      digest 0x%016llx\n", (unsigned long long)a.tr.Digest());
-	constexpr uint64_t EXPECTED = 0x412bffd292580115;
+	constexpr uint64_t EXPECTED = 0x522196c273f36021;
 	Check(a.tr.Digest() == EXPECTED, "the same as on every other computer");
 }
 

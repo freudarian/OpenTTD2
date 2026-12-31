@@ -284,7 +284,8 @@ private:
 	void AtStop(RoadVehicle &vehicle, Scene &scene);
 	void Inside(RoadVehicle &vehicle, uint32_t yard, Scene &scene);
 	const Mover *InWay(const RoadVehicle &tram) const; ///< It is Turning, and cannot.
-	bool Jammed(const Mover &mover) const; ///< It waits for somebody who waits for it.
+	bool AtGate(const Mover &mover) const;
+	bool Jammed(const Mover &mover) const; ///< It waits for somebody who waits for it, or it can't go on although nobody is in its way.
 	void Tow(RoadVehicle &vehicle, Scene &scene);
 	/* bays.cpp */
 	/** A yard now: the bays that are taken, and the tails that others must stay behind. All ways in share their first part, and all ways out their last one. */

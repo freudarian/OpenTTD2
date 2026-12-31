@@ -13,7 +13,7 @@ The rules of gameplay file 05 and the rest of file 07. Code: `Sim/include/rv/sta
 
 - Commands: `BuildStation{draft}`, `StationCommand`, and `Remove`, which takes a platform or stop when it is the nearest thing. `Undo` works for all.
 - `World::Stops()` gives stations, lines and `Plan()`, the layout. `World::Around()` has the layout as well, so `PlanStation(world.Here(), world.Stops()->Plan(), company, draft, area, around)` is the preview.
-- `MakePlan` keeps roads and tracks away from platforms, and gives `Plan::layout` with stops on the new edges. A switch or crossing beside a platform is refused. Bridges may cross 9 m above it.
+- `MakePlan` keeps roads and tracks away from platforms, and gives `Plan::layout` with stops on the new edges. A switch or crossing beside a platform is refused. A track crosses a road at least 20 m from a stop (`STOP_RAILS`): with less room a truck waits before the rails for ever, or a long tram stands on them. Bridges may cross 9 m above it.
 - Houses, industries and headquarters stay away from platforms (`PavedIn`).
 - Vehicles belong in `World::Step`, between `stations->Step` and `TellTowns`.
 - `GoalRule` is for the host only.
@@ -25,7 +25,7 @@ A vehicle keeps a `Caller` and a list of `Hold` (one for each kind of cargo in e
 1. When its list of orders or the number of vehicles changes: `SetLine(line, company, stops, vehicles, speed)`. Stops are station numbers, in order. Out and back is `[a, b, c, b]`. A vehicle without shared orders is a line of its own. Without a line it takes no people or mail with a destination.
 2. Fill in `vehicle, company, fleet, line, stop, kmh, age, load, unload`. `stop` is the place in the list of the line.
 3. When it stands still at a platform: `Begin(caller, berth, length in decimetres, holds, economy)`.
-4. In each tick: `Handle`. It gives true when the vehicle may leave. A vehicle that must go earlier can always go. `caller.why` says why it takes long: "The platform is too short, ...".
+4. In each tick: `Handle`. It gives true when the vehicle may leave. A vehicle that must go earlier can always go. `caller.why` says why it takes long: "The platform is too short, ...". Then the vehicle is handled in as many parts as have a wagon. A long truck is one part.
 5. When it leaves: `Leave`. `caller.total` is for the floating number, `caller.earned` is for the vehicle. A transfer counts in both, and is not paid yet.
 6. Sold or crashed: `Vanish`. An accident at a station: set `boost` below 0 and `boost_until`.
 
