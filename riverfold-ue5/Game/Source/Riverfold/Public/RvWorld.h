@@ -471,6 +471,7 @@ protected:
 	rv::SitesPtr ShownSites;
 	std::vector<std::pair<int32, int32>> ShownHeads;  ///< Headquarters, for the lawns that make room.
 	std::map<uint32_t, bool> Awake;
+	std::shared_ptr<const std::map<uint32_t, double>> ShownTrade;
 	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
 	rv::LayoutPtr ShownLayout;
 	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> ShownInfos;

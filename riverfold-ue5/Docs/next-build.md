@@ -277,12 +277,14 @@ When neither loading waited, the driver knew this package already, because no ma
 
 ## The version after 37, so far
 
-Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for harbours, airports and the toy world, with two new wrappers in RiverfoldEditor (`ArtPortWorlds.cpp`, `ArtToyVehicles.cpp`). Everything here comes from the models thread, except the paving.
+Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for harbours, airports and the toy world, with two new wrappers in RiverfoldEditor (`ArtPortWorlds.cpp`, `ArtToyVehicles.cpp`). The saves have version 13.
 
 | What | Where | How to see it |
 | --- | --- | --- |
 | Only the tree that is felled or the house that comes goes to the graphics card, and no longer all of its kind in the square | `OnlyChanges` in `RvWorld.cpp`, `RvDiffer` in `RvHomes.cpp`, [near.md](near.md), "After version 37" | draw a road through woods with -RvSlow, and the same with -RvNoOnlyChanges. No tree or house may be missing, be there twice, or have the colour of another |
-| Growing industries: the worn ways go around a new part and lead to its door | [look.md](look.md) | an industry that grew |
+| Industries that do well get another building, up to three times, and one sees it being built (rules from the maps thread, models from the models thread) | [economy.md](economy.md), "Industries that grow"; `AddWorks` in `RvHomes.cpp` | a mine that made much for years, and the news "Business is good": a fence and a scaffold on its land, about 200 days long. The square is made again only when `art::WorksStage` changes |
+| Full shops: a town that gets food and goods grows faster, and has more stalls on its squares and at its market halls (rules from the maps thread) | [towns.md](towns.md), "Full shops"; `Trade` in `RvSim.h`, `FollowNetwork` in `RvWorld.cpp` | the wash "Shops" on the map, the window of a town, and a square before and after some months of goods. Empty shops: one stall, where there were three. Off with -RvNoFullShops: three, as before |
+| The paces of a new game are called Normal (as cheap as "Quick" in 37), Slow and Very slow | `Ui/src/start.cpp` | New game: "Prices" |
 | People at work in harbours, shipyards and airports, worn concrete | `AddHands` in `RvHomes.cpp` | a harbour where something waits, by day, from 100 m; off with -RvNoPortLife |
 | Harbours and airports in the look of their world | `AddDock` and `AddAirport` in `RvHomes.cpp` | the north, the desert and the toy world; off with -RvNoPortWorlds |
 | Paving from the steps of a finished great work to the pavement | `Greats` in `RvNear.cpp` | a finished theatre; before there was lawn |
@@ -310,8 +312,6 @@ Not built in Unreal yet. Version 36 is f7a655875. **All assets again** (`dev.sh 
 | Less work for the picture: wooden walls and foundations in fewer pieces, fewer shadows, galleries only to 3.5 km (from the models thread) | [near.md](near.md), "Everything of 35, 36 and 37 beside version 33", with the order for switching off when the speed drops | a south city; `Scripts/dev.sh cheap order -RvOnly=trees+five+still+streets+slopes+windows` |
 | The player's own songs come from Saved/MP3 when Windows lets nobody write beside the game | `RvOwnMusic` in `RvSound.cpp` | a game in a protected folder: the log says "the folder for own songs is", with Saved |
 | A check of what nobody has seen in the real game: other climates, a flood, an air crash, a change of buses, the lumber works | part `scenes` in `RvChecks.cpp`, `Sim/tools/scenes.cpp` | `Scripts/dev.sh checks scenes`: no mouse, about five minutes (a guess) |
-
-Later than 37: more stalls on squares and at market halls when the shops of a town are full. The models can do it (`TownArt::trade`, `art::TradeOf`), but no rule says yet how full the shops are.
 
 ### Never ran in Unreal, riskiest first
 

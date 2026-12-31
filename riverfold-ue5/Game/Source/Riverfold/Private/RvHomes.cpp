@@ -358,6 +358,7 @@ struct FBuilder
 		art::TownArt Art = RvTownArt(Land, Net, B);
 		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
 		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
+		if (When && When->Trade) if (const auto T = When->Trade->find(B.town); T != When->Trade->end()) Art.trade = T->second;
 		return Art;
 	}
 	const art::Lot& LotFor(const Building& B)
@@ -388,7 +389,7 @@ struct FBuilder
 		const FRvStationInfo* I = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == Station; }) : nullptr;
 		Paint = RvPaint(I ? I->Company : 1);
 	}
-	void AddWorks(const WorksSite& Site, bool bAwake, FRvMesh& Bodies);
+	void AddWorks(const WorksSite& Site, bool bAwake, int32 Day, FRvMesh& Bodies);
 	void AddHands(const art::WorksLook& Look, uint32 Site, uint32 Station);
 	void AddKerbsides(const FRvMoment& Now, const FBox2D& Square);
 	void AddGreens(const FRvMoment& Now, const FBox2D& Square);
@@ -622,7 +623,7 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 	}
 }
 
-void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, FRvMesh& Bodies)
+void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, int32 Day, FRvMesh& Bodies)
 {
 	if (const int32 Own = RvOwnPiece(Good::Industry, int32(Site.kind)); Own && !Site.parts.empty())
 	{
@@ -638,7 +639,15 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, FRvMesh& Bodies)
 	Works.style = art::StyleOf(Trade);
 	Works.goods = art::GoodsOf(Trade);
 	for (const WorksSite::Part& P : Site.parts)
-		Works.parts.push_back({art::Part(P.kind), {P.p.x, P.p.y, P.p.z}, P.turn, P.width, P.depth, P.height});
+	{
+		const double Built = P.Built(Day);
+		Works.parts.push_back({art::Part(P.kind), {P.p.x, P.p.y, P.p.z}, P.turn, P.width, P.depth, P.height, P.since >= 0, Built});
+		if (Built >= 1) continue;
+		int32 Next = Day + 1;
+		while (art::WorksStage(P.Built(Next)) == art::WorksStage(Built)) Next++;
+		Out.Until = FMath::Min(Out.Until, Next);
+	}
+	Works.year = Year;
 	art::WorksLook Look;
 	if (Trade == art::Trade::OilRig)
 	{
@@ -1731,7 +1740,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	for (const SitePtr& S : Wanted.Sites)
 	{
 		const auto Busy = Now.Life ? Now.Life->find(S->id) : std::map<uint32_t, int>::const_iterator();
-		B.AddWorks(*S, Now.Life && Busy != Now.Life->end() && Busy->second > 0, Bodies);
+		B.AddWorks(*S, Now.Life && Busy != Now.Life->end() && Busy->second > 0, Now.Day, Bodies);
 		B.AddGround(*S, Fields);
 		if (SpecOf(S->kind).fields) B.AddFields(*S, Now, Fields);
 	}

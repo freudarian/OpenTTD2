@@ -690,10 +690,14 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 		auto Life = std::make_shared<std::map<uint32_t, int>>();
 		for (const auto& [Id, I] : E->industries) (*Life)[Id] = E->LifeOf(I);
 		M->Life = Life;
+		auto Trade = std::make_shared<std::map<uint32_t, double>>();
+		static const bool bFull = RvHas(TEXT("FullShops"));
+		if (const Towns* T = W.Cities(); bFull && T && T->rules.shops) for (const auto& [Id, D] : T->list) (*Trade)[Id] = art::TradeOf(T->Trade(D) / 1000.0);
+		M->Trade = Trade;
 		M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns);
 		M->Books = TakeBooks(W);
 	}
-	else { M->Books = Before->Books; M->Life = Before->Life; M->Towns = Before->Towns; }
+	else { M->Books = Before->Books; M->Life = Before->Life; M->Trade = Before->Trade; M->Towns = Before->Towns; }
 	for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot])
 	{
 		const uint32 Version = GUiVersion[Slot];
@@ -1515,6 +1519,18 @@ void ARvWorld::FollowNetwork()
 		const bool bAwake = L != Moment->Life->end() && L->second > 0;
 		bool& bWas = Awake[S->id];
 		if (bWas != bAwake) { bWas = bAwake; HomeCells.FindOrAdd(LineCell(S->Middle())).Wanted++; }
+	}
+	/* More or fewer stalls on the squares and at the market halls of a town whose shops became fuller or emptier. */
+	if (Moment->Trade && Moment->Homes && Moment->Trade != ShownTrade)
+	{
+		const auto Of = [](const auto& All, uint32 Town) { if (!All) return -1.0; const auto T = All->find(Town); return T == All->end() ? -1.0 : T->second; };
+		if (ShownTrade && *Moment->Trade != *ShownTrade) for (auto& [Key, C] : HomeCells) if (C.Content)
+		{
+			const Vec2 Low{Key % 125 * double(LINES) - REGION_HALF, Key / 125 * double(LINES) - REGION_HALF};
+			for (const BuildingPtr& H : Moment->Homes->Near(Low, Low + Vec2(LINES, LINES)))
+				if (const BuildingKind K = LikeOf(H->kind); (K == BuildingKind::Square || K == BuildingKind::MarketHall) && Of(Moment->Trade, H->town) != Of(ShownTrade, H->town)) { C.Wanted++; break; }
+		}
+		ShownTrade = Moment->Trade;
 	}
 }
 

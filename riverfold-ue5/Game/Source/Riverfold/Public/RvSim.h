@@ -134,6 +134,7 @@ struct FRvMoment
 	std::shared_ptr<const rv::Surroundings> Around;
 	std::shared_ptr<const std::vector<rv::TownSpot>> Towns;
 	std::shared_ptr<const std::map<uint32_t, int>> Life;     ///< How busy each industry is.
+	std::shared_ptr<const std::map<uint32_t, double>> Trade; ///< How full the shops of each town are, 0 to 1 in steps of art::TradeOf. Empty: no such rule.
 	rv::SitesPtr Sites;
 	rv::LayoutPtr Layout;
 	rv::RailsPtr Rails;                                      ///< Signals, depots and waypoints.
