@@ -240,6 +240,8 @@ int64_t World::BearsLoan(const Rival &r) const
 	const int32_t days = std::min(e.clock.day - me.founded, YEAR + today.day_of_year);
 	if (days < YEAR || e.clock.day - r.lines[0].begun < YEAR / 2) return most / 2;
 	won = std::max<int64_t>(0, won / days * YEAR);
+	/* A line of its own ends at a works that is full, and is paid nothing until somebody takes away what that makes. Then it borrows for a line that does. */
+	for (const RivalLine &l : r.lines) if (l.to.type == Party::Type::Industry && !l.closing) if (auto i = e.industries.find(l.to.id); i != e.industries.end() && i->second.state == WorkState::Full) return most * 9 / 10;
 	/* Half of it for the bank at most, and paid back in ten years. */
 	const int64_t interest = std::max(e.settings[Setting::Interest], 500);
 	return std::min(won * 5000 / interest, most * 9 / 10);
@@ -569,11 +571,11 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			const bool rig = SpecOf(from.kind).siting == Siting::Offshore, boat = shore.contains(id) && boats[size_t(cargo)] >= 0;
 			const double makes = MakesOf(from, k);
 			if (makes < 10) continue;
-			const double left = makes * (from.companies.empty() ? 0.65 : 0.3) * Steady(slots);
-			const bool road = BestRoad(cargo, *this->economy) >= 0;
 			/* A factory stands still when nobody takes its products. Whoever supplies it should do that too. */
 			double worth = 1;
 			for (const RivalLine &l : r.lines) if (l.to == Party{Party::Type::Industry, id} && !l.closing) worth = from.state == WorkState::Full ? 30 : 3; // Its own line there brings in nothing before that.
+			const double left = makes * (worth > 10 || from.companies.empty() ? 0.65 : 0.3) * Steady(slots);
+			const bool road = BestRoad(cargo, *this->economy) >= 0;
 			if (!rig) for (const TownData *t : cities) if (takes(*t, cargo)) {
 				/* A great work waits for this. Its sponsor wants to see it open. */
 				double asked = 1;
