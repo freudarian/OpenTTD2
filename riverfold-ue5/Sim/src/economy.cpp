@@ -225,6 +225,12 @@ std::string Economy::StatusOf(const Industry &i) const
 	return "Waits for " + Listed(waits, together ? "and" : "or") + ".";
 }
 
+bool Economy::Crowded(const Industry &i, int slot)
+{
+	const bool idle = i.state == WorkState::Full || i.state == WorkState::Waiting; // Then a little room comes back all the time.
+	return i.in[size_t(slot)] >= MostIn(i.kind, slot) * (idle ? 7 : 8) / 8;
+}
+
 int Economy::LifeOf(const Industry &i) const
 {
 	if (i.state == WorkState::Building) return 0;
@@ -522,6 +528,9 @@ void Economy::Work(Industry &i, Outside &outside)
 			if (room < 1) i.blocked |= uint8_t(1 << s);
 		}
 		can = std::min(can, fits);
+		/* It can make nothing. Its supplies slowly run down, so that vehicles still get rid of a part of what they bring. */
+		if (can < 1) if (const int32_t gone = int32_t(this->clock.tick * recipe.rounds / (tune::WASTE * tune::MONTH_TICKS) - (this->clock.tick - tune::WORK_TICKS) * recipe.rounds / (tune::WASTE * tune::MONTH_TICKS)))
+			for (Recipe::Flow f : recipe.in) if (f.amount) { const int s = slots.In(f.kind); i.in[s] -= std::clamp(i.in[s] - MostIn(i.kind, s) * 3 / 4, 0, gone * f.amount); }
 		stuck |= makes && fits < 1; // A power station makes nothing that can be stored: it only waits.
 		bool real = false; // Trees of the world itself.
 		if (LikeOf(i.kind) == Works::LumberWorks) {
@@ -852,14 +861,18 @@ void Economy::MonthOfIndustries(Outside &outside)
 		if (i.state == WorkState::Building) continue;
 		const Party me{Party::Type::Industry, id};
 		if ((i.state == WorkState::Full || i.state == WorkState::Waiting) && !i.past.empty()) {
-			/* It has just stopped taking supplies. Vehicles go on, full, and earn nothing: their owners must hear it. */
+			/* It takes hardly any supplies now. Vehicles go on, full, and earn nothing: their owners must hear it, once until it works again. */
+			auto idle = [](const Industry::Month &m) { return std::all_of(m.used.begin(), m.used.end(), [](int32_t n) { return n == 0; }); };
+			int months = idle(i.now) ? 1 : 0;
+			for (auto m = i.past.rbegin(); months && m != i.past.rend() && idle(*m); ++m) months++;
+			const bool told = std::any_of(this->news.begin(), this->news.end(), [&](const News &n) { return n.kind == NewsKind::StationAccepts && n.about == me && n.day > this->clock.calendar - 31 * months; });
 			const Slots &slots = SlotsOf(i.kind);
 			std::vector<Cargo> stays, full, lacks;
 			for (size_t s = 0; s < slots.in.size(); s++) if (i.missing >> s & 1) lacks.push_back(slots.in[s]);
-			for (size_t s = 0; s < slots.in.size(); s++) if (i.now.got[s] == 0 && i.past.back().got[s] > 0 && i.in[s] >= MostIn(i.kind, int(s))) stays.push_back(slots.in[s]);
+			for (size_t s = 0; s < slots.in.size(); s++) if (months && !told && i.now.got[s] + i.past.back().got[s] > 0 && Crowded(i, int(s))) stays.push_back(slots.in[s]);
 			for (size_t s = 0; s < slots.out.size(); s++) if (i.blocked >> s & 1) full.push_back(slots.out[s]);
-			if (!stays.empty() && !full.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has no room for more " + Listed(stays, "and") + ", because its store for " + Listed(full, "and") + " is full. It works again when somebody carries that away" + (std::all_of(full.begin(), full.end(), ShopSells) ? ", to a town for example." : "."));
-			else if (!stays.empty() && !lacks.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has no room for more " + Listed(stays, "and") + ", because it waits for " + Listed(lacks, "and") + ". It works again when somebody brings that.");
+			if (!stays.empty() && !full.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has hardly any room for more " + Listed(stays, "and") + ", because its store for " + Listed(full, "and") + " is full. It works again when somebody carries that away" + (std::all_of(full.begin(), full.end(), ShopSells) ? ", to a town for example." : "."));
+			else if (!stays.empty() && !lacks.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has hardly any room for more " + Listed(stays, "and") + ", because it waits for " + Listed(lacks, "and") + ". It works again when somebody brings that.");
 		}
 		i.past.push_back(i.now);
 		if (i.past.size() > Industry::HISTORY) i.past.pop_front();

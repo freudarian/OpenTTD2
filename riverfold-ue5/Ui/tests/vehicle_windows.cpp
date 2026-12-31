@@ -377,7 +377,7 @@ static void TestMore(Kind kind)
 	fleet.count = 500;
 	if (kind == Kind::Road) {
 		/* The stores of all industries are full: who has cargo for one says so in the list. */
-		auto full = [&] { int n = 0; for (const Part &p : Make(*w, fleet).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) n += c.text.find(" has no room for more ") != std::string::npos && c.tone == Tone::Warning; return n; };
+		auto full = [&] { int n = 0; for (const Part &p : Make(*w, fleet).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) n += c.text.find(" has hardly any room for more ") != std::string::npos && c.tone == Tone::Warning; return n; };
 		std::map<uint32_t, Industry> &works = const_cast<Economy &>(*w->Money()).industries;
 		const std::map<uint32_t, Industry> before = works;
 		for (auto &[id, x] : works) for (size_t slot = 0; slot < x.in.size(); slot++) x.in[slot] = MostIn(x.kind, int(slot));
@@ -480,13 +480,13 @@ static void TestFull()
 			if (NoRoom(*w, kind, u).empty()) { works = kept; return; } // It brings no goods to a works.
 			tried++;
 			const Sheet window = Make(*w, one);
-			Check(text(window).find("has no room for more") != std::string::npos, "the window says why: " + NoRoom(*w, kind, u));
+			Check(text(window).find("has hardly any room for more") != std::string::npos, "the window says why: " + NoRoom(*w, kind, u));
 			const Button *b = Of(window, 15);
 			Check(b && b->enabled, "and has a button");
 			if (b) {
 				const Act act = b->Do();
 				Check(act.go && act.go->window == Window::Orders && act.go->about == u.id, "to its orders");
-				if (act.go) { const std::string orders = text(Make(*w, *act.go)); Check(orders.find("has no room for more") != std::string::npos && orders.find("unload everything") != std::string::npos, "which say what can be done"); }
+				if (act.go) { const std::string orders = text(Make(*w, *act.go)); Check(orders.find("has hardly any room for more") != std::string::npos && orders.find("unload everything") != std::string::npos, "which say what can be done"); }
 			}
 			bool warned = false;
 			for (const Part &p : Make(*w, many).parts) for (const Row &r : p.rows) if (r.key == KeyOf(kind, u.id)) for (const Button &x : r.buttons) warned |= x.act.go && x.act.go->window == Window::Orders;

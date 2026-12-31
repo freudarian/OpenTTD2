@@ -267,6 +267,7 @@ public:
 	SitePlan Plan(Works kind, int32_t x, int32_t y, const Place &place) const;
 	HeadPlan PlanHead(uint8_t company, int32_t x, int32_t y, const Outside &outside) const;
 	std::string StatusOf(const Industry &industry) const; ///< "Has iron ore, waits for coal."
+	static bool Crowded(const Industry &industry, int slot); ///< Vehicles hardly get rid of this kind here.
 	int LifeOf(const Industry &industry) const; ///< 0 asleep, to 100 very busy: smoke, wheels, people.
 	std::string WhyOf(const Subsidy &, const Place &) const; ///< One sentence about who asks and why. Empty for a subsidy of an older game.
 	std::string NameOf(const Party &party, const Place &place) const;

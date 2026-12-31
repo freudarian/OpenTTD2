@@ -1126,9 +1126,9 @@ en Nobody carries its cargo away
 # to
 en Business is good, so it builds
 # to
-en {1} has no room for more {2}, because its store for {3} is full. It works again when somebody carries that away{4}
+en {1} has hardly any room for more {2}, because its store for {3} is full. It works again when somebody carries that away{4}
 # to
-en {1} has no room for more {2}, because it waits for {3}. It works again when somebody brings that.
+en {1} has hardly any room for more {2}, because it waits for {3}. It works again when somebody brings that.
 # to
 en {1} makes very little now. Without good transport it will close.
 # to
@@ -7936,7 +7936,7 @@ en They are chosen already.
 # Ui garage
 en Helicopter
 # to
-en {1} has no room for more {2}. {3}
+en {1} has hardly any room for more {2}. {3}
 # to
 
 # Ui groups

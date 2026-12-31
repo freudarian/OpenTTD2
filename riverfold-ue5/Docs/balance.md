@@ -80,3 +80,16 @@ In brackets the worst and the best map. No careful company closed in any of thes
 - Interest stayed at 3.5% (`Setting::Interest`, level normal). It is what holds back the desert, where a beginner earns the least and keeps a loan of five to eight million. 2.5% would lift that too, but everybody who borrows much gets it, also good players. What a truck or bus costs stays as well: it earns its own price in two to three years.
 - An airfield counts as about 13 stops, so one aircraft does not pay for two of them. Two or three do.
 - What breaks a company sooner than any price is a works that takes nothing more: a mill whose store of food is full, or a steelworks with ore and no coal. Every vehicle to it then drives round full and earns nothing. The news tells the owner in both cases, once.
+
+## A works that takes nothing more
+
+Played on 2026-12-31 for version 40 with the same careful player, on the same three maps in each climate. It closes a line to a full works or carries its products away, but that alone was not enough: 18 of its 66 lines with cargo could not unload for three months or longer, and 7 of them for a year or longer. Now such a works uses up its supplies at a quarter of its speed (`WASTE`). No line stood still for three months any more.
+
+What the company keeps in a year from 1930 to 1934, counted as above, in thousands. The last column also has the lower prices for the goods of the toy world.
+
+| Climate | Before | With both changes |
+|---|---|---|
+| Mild | 155 (-151 to 243) | 243 (155 to 266) |
+| North | 277 (-92 to 541) | 349 (230 to 541) |
+| Desert | -37 (-125 to 64) | 73 (-29 to 87) |
+| Toy world | 985 (328 to 1,112) | 321 (-97 to 491) |

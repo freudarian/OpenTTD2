@@ -478,7 +478,16 @@ static void TestWork()
 	for (int n = 0; n < 6; n++) month(false);
 	Check(r.state == WorkState::Full && r.out[0] == MostOut(Works::Refinery, 0), "when nobody takes the fuel either, it stands still: " + e.StatusOf(r));
 	std::vector<std::string> told;
-	for (const News &n : e.news) if (n.text.find("has no room for more") != std::string::npos) told.push_back(n.text);
+	for (const News &n : e.news) if (n.text.find("has hardly any room for more") != std::string::npos) told.push_back(n.text);
+	const int slot = SlotsOf(Works::Refinery).In(Cargo::Oil), most = MostIn(Works::Refinery, slot);
+	const int64_t brought = e.delivered[int(Cargo::Oil)], fueled = e.made[int(Cargo::Fuel)];
+	for (int n = 0; n < 6; n++) month(false);
+	const int64_t took = e.delivered[int(Cargo::Oil)] - brought;
+	Check(took > 0 && took < 14 * 30 * 6 / 2 && e.made[int(Cargo::Fuel)] == fueled, "its oil slowly runs down, so ships still get rid of a part", double(took) / (14 * 30 * 6));
+	run(720);
+	Check(r.in[size_t(slot)] == most * 3 / 4, "but three quarters stay, for when it works again", double(r.in[size_t(slot)]) / most);
+	told.clear();
+	for (const News &n : e.news) if (n.text.find("has hardly any room for more") != std::string::npos) told.push_back(n.text);
 	Check(told.size() == 1 && told[0].find("oil") != std::string::npos && told[0].find("fuel") != std::string::npos, "and who brings the oil hears it, once: " + (told.empty() ? "" : told[0]), double(told.size()));
 	/* And a works that needs two things, and only one comes. */
 	const uint32_t lone = Put(e, Works::Steelworks, 18000000, 18000000);

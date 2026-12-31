@@ -88,8 +88,8 @@ std::string NoRoom(const World &w, Kind kind, const Unit &u, uint32_t *where)
 	for (const auto &[cargo, from] : aboard) for (const Order &o : l->second.orders) if (o.kind == OrderKind::Station && o.target != from) if (const auto s = w.Stops()->all.find(o.target); s != w.Stops()->all.end()) {
 		if (s->second.town_takes >> int(cargo) & 1) return "";
 		for (uint32_t id : s->second.industries) if (const auto i = w.Money()->industries.find(id); i != w.Money()->industries.end() && i->second.state != WorkState::Building) if (const int k = SlotsOf(i->second.kind).In(cargo); k >= 0) {
-			if (i->second.in[size_t(k)] < MostIn(i->second.kind, k)) return "";
-			out = i->second.name + " has no room for more " + SpecOf(cargo).name + ". " + w.Money()->StatusOf(i->second);
+			if (!Economy::Crowded(i->second, k)) return "";
+			out = i->second.name + " has hardly any room for more " + SpecOf(cargo).name + ". " + w.Money()->StatusOf(i->second);
 			if (where) *where = o.target;
 		}
 	}
