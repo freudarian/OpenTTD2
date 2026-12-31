@@ -106,6 +106,7 @@ People walk around what is in their way (`rv/walk.h`). The setting "Walking to s
 - The guest gets a part of its own in the station (`Station::part_of`), as at an oil rig: its own rating, passengers and cargo. The people around are divided by the ratings of all who stop there, so two companies do not bring twice as many.
 - **People and mail change between the companies.** They take the way that is fastest, and each company is paid for its part of the trip. `WayOn` gives the time with all companies, `WayFrom` only with those of one part.
 - What a guest unloads with "Transfer" goes to the owner's vehicles, unless another line of the guest takes it on from there.
+- The other company reads in its news (`NewsKind::CompanyShares`) when somebody shares, stops sharing, gives money, or asks for it with `AskToShare{company, stations}`. The same words come once a month at most.
 - It is free: friends may agree on a loan or a gift. Only the owner can rename, change or remove the station.
 - When the owner closes its stations again, orders to them stay, but vehicles do nothing there and travellers no longer count on them. The part goes when nothing is left in it.
 - **For the picture:** show parts (`part_of` set) in the window of the station, one tab for each company, and not as signs of their own. In the window of a company: one switch for the stations and one for the tracks.
