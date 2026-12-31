@@ -411,6 +411,7 @@ struct FBuilder
 	void AddTram(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddStop(const Berth& B, const FRvMoment& Now, FRvMesh& Mesh);
 	void AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh);
+	void InStone(std::vector<art::Placement>& All, Vec2 P) const;
 	void AddBridges(const Edge& E, const FRvMoment& Now);
 	void AddPortal(const FRvPortal& P);
 };
@@ -1528,6 +1529,13 @@ void FBuilder::AddFields(const WorksSite& Site, const FRvMoment& Now, FRvMesh& M
 
 } // namespace
 
+/** The walls of a bridge or tunnel in the stone of their world. */
+void FBuilder::InStone(std::vector<art::Placement>& All, Vec2 P) const
+{
+	static const bool bOn = RvHas(TEXT("StoneWorlds"));
+	if (bOn && bRich) art::DressStone(All, Clime, RvDryAt(Land, P));
+}
+
 void FBuilder::AddBridges(const Edge& E, const FRvMoment& Now)
 {
 	if (E.kind == Kind::Canal) return; // An aqueduct comes with the canal.
@@ -1573,11 +1581,15 @@ void FBuilder::AddBridges(const Edge& E, const FRvMoment& Now)
 			if (Water != Terrain::NO_WATER) Part.water = Water;
 			Art.half = Part.Side();
 			Art.gaps.push_back({L.s, L.half});
-			AddStill(art::BuildLeaf(Part));
+			auto Open = art::BuildLeaf(Part);
+			InStone(Open.still, Mid.XY());
+			AddStill(Open);
 		}
 		static const bool bHeads = RvHas(TEXT("BridgeHeads"));
 		Art.heads = bHeads;
-		AddStill(art::BuildBridge(Art));
+		auto Look = art::BuildBridge(Art);
+		InStone(Look.still, E.At(Art.from).XY());
+		AddStill(Look);
 		i = End;
 	}
 }
@@ -1710,7 +1722,9 @@ void FBuilder::AddPortal(const FRvPortal& P)
 		Art.from = S > 0 ? S - 1.2 : 0;
 		Art.to = FMath::Min(S + art::TUNNEL_SEEN, End);
 		if (Art.to - Art.from < 1.8) break;
-		for (const art::Placement& Q : art::BuildTunnel(Art).still)
+		auto Look = art::BuildTunnel(Art);
+		InStone(Look.still, P.P.XY());
+		for (const art::Placement& Q : Look.still)
 			if (S == 0 || (Q.piece != art::piece::MOUTH_TRACK && Q.piece != art::piece::MOUTH_ROAD && Q.piece != art::piece::MOUTH_DOUBLE)) Add(Q);
 	}
 }
