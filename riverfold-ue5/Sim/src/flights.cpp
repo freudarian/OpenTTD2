@@ -26,11 +26,13 @@ double Planes::Quick(const Plane &s) const
 }
 /** Light ones land at 105 km/h, the heaviest at 230. */
 double Planes::Slow(const Plane &s) { return s.Model().Rises() ? 18 : 23 + s.Model().runway * 0.025; }
+/** The straight line before the runway: 15 seconds. The way of a real airliner would be longer than many a flight of a small aircraft here. */
+double Planes::FinalOf(const Plane &s) { return std::clamp(Slow(s) * 15, 400.0, FINAL); }
 double Planes::Bend(const Plane &s) { return std::max(AIR_BEND, Slow(s) * Slow(s) * 1.4 / (AIR_LEAN * GRAVITY)); }
 /** As it will fly: fast where it is straight, slowly in bends and at the end. */
 double Planes::TimeLeft(const Plane &s, const Path &way, double along) const
 {
-	const double slow = Slow(s), quick = std::max(this->Quick(s) * 0.85, slow * 1.15), last = way.length - (s.Model().Rises() ? 150 : FINAL);
+	const double slow = Slow(s), quick = std::max(this->Quick(s) * 0.85, slow * 1.15), last = way.length - (s.Model().Rises() ? 150 : FinalOf(s));
 	double time = 0, at = 0;
 	for (const Arc &a : way.arcs) {
 		const double from = std::max(at, along), to = at + a.length;
@@ -186,10 +188,10 @@ int Planes::LayerFor(const Plane &s, int least) const
 void Planes::StepDown(Scene &)
 {
 	/* Two that would have to pass through each other's height take each other's place. Each would wait for the other for ever, side by side. */
-	for (Plane *a : this->aloft) if (a->layer >= 0 && a->queued >= 0) for (Plane *b : this->aloft) {
-		if (b->layer <= a->layer || b->queued < 0 || a->goal != b->goal || a->z < b->z || a->z > b->z + AIR_STEP || b->lowest > a->layer || (a->round - b->round).Length() > 1) continue;
-		const int layer = a->layer;
-		a->layer = b->layer; b->layer = layer;
+	for (Plane *a : this->aloft) if (a->layer >= 0) for (Plane *b : this->aloft) {
+		if (b->layer <= a->layer || a->z < b->z || a->z > b->z + AIR_STEP || b->lowest > a->layer || (a->round - b->round).Length() >= 2 * PILE_ROOM + 300) continue;
+		std::swap(a->layer, b->layer);
+		if (this->LayerTaken(*a, a->layer) || this->LayerTaken(*b, b->layer)) std::swap(a->layer, b->layer); // Their circles differ, so a third may be in the way of one.
 	}
 	std::vector<Plane *> all;
 	for (Plane *s : this->aloft) if (s->layer >= 0) {
@@ -401,7 +403,7 @@ void Planes::Fly(Plane &s, Scene &scene)
 	double most = this->Quick(s);
 	auto before = [&](double v, double metres) { most = std::min(most, std::sqrt(v * v + 2 * AIR_SLOWER * std::max(0.0, metres))); };
 	if (s.phase == Phase::Circling) most = std::min(most, slow * 1.15);
-	else if (landing) { if (rises) before(1, rest); else before(slow, rest - FINAL); }
+	else if (landing) { if (rises) before(1, rest); else before(slow, rest - FinalOf(s)); }
 	else if (s.goal && !s.via) before(slow * 1.15, rest);
 	double at = 0;
 	for (const Arc &a : s.way.arcs) {
@@ -496,7 +498,7 @@ void Planes::Grant(Scene &scene)
 			const Vec2 touch = plan.At(TOUCH_DOWN, strip ? -plan.height : 0);
 			auto down = [&](const Plane &from) {
 				Path out;
-				for (double f = FINAL;; f += 300) {
+				for (double f = FinalOf(from);; f += 300) {
 					out = this->Curve(from, touch - plan.along * f, plan.along, &b);
 					Append(out, Path::Straight(touch - plan.along * f, touch));
 					if ((s->z - b.z) / STEEP_DOWN < out.length || f >= FINAL_MOST) return out;
