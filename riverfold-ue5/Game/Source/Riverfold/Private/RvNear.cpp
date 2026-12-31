@@ -420,7 +420,9 @@ struct FFinder
 					All.push_back({art::Goods(SpecOf(Kind).look), CargoColour(Kind), Units});
 					State = Join(State, uint32(P.Key) * 100 + Units);
 				}
-				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV(S->At(S->Length() / 2)), State, S->Length() / 2);
+				const art::Folk Folk = RvFolkAt(Now, S->At(S->Length() / 2).XY());
+				FRvThingPtr T = Want(ERvNear::Goods, S->id, ToV(S->At(S->Length() / 2)), Join(State, uint32(Folk)), S->Length() / 2);
+				if (T) T->Folk = Folk;
 				if (T) for (const art::Placement& P : art::BuildWaiting(art::WaitOn(RvPlatformOf(Land, *S, RvPaint(1), Now.Map.get())), All))
 				{
 					if (P.piece >= art::piece::WAITER_A && P.piece <= art::piece::WAITER_D) T->People.push_back(P); else T->Add(P);
@@ -1639,6 +1641,21 @@ art::GreatArt RvGreatArt(const Terrain& Land, const Building& B, const MapPlan* 
 	return Art;
 }
 
+art::Folk RvFolkAt(const FRvMoment& Now, Vec2 P)
+{
+	static const bool bFolk = RvHas(TEXT("Folk"));
+	if (!bFolk || !Now.Towns || !Now.Homes) return art::Folk::City;
+	const TownSpot* Town = nullptr;
+	double Least = 120; // Metres beyond the last houses where a road or station still belongs to the town.
+	for (const TownSpot& S : *Now.Towns) if (const double Out = (P - S.centre).Length() - S.radius; Out < Least) { Least = Out; Town = &S; }
+	/* As the rules count: a village has less than 1000 people, and a city 4000 or more. */
+	if (!Town || Town->people < 1000) return art::Folk::Country;
+	if (Town->people < 4000) return art::Folk::City;
+	int32 Floors = 0;
+	for (const BuildingPtr& B : Now.Homes->Near(P - Vec2(90, 90), P + Vec2(90, 90))) if ((B->kind == BuildingKind::Offices || B->kind == BuildingKind::GlassTower) && !B->empty) Floors += B->floors;
+	return Floors >= 12 ? art::Folk::Office : art::Folk::City; // Two or three houses with offices, or one glass tower.
+}
+
 TSharedPtr<FRvNearFound> FindNear(const Terrain& Land, const FRvNearAsk& Ask)
 {
 	TSharedPtr<FRvNearFound> Found = MakeShared<FRvNearFound>();
@@ -1657,7 +1674,7 @@ void PoseNear(const FRvThing& T, const FRvMoment& Now, const FRvNearPose& Pose, 
 	if (!T.People.empty() && Far < 600)
 	{
 		art::LifeView View = Pose.View;
-		View.far = Pose.Whole < 0 ? 0 : 120;
+		View.far = Pose.Whole < 0 ? 0 : 120; View.folk = T.Folk;
 		art::PoseWaiters(T.People, View, FMath::Max(0, Pose.Whole), Out);
 	}
 	/* By night nobody works, but a feast goes on. */

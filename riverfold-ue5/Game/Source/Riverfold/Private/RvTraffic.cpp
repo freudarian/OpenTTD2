@@ -811,8 +811,8 @@ void ARvWorld::UpdateTraffic(float Delta)
 		art::PoseWaiting(Art, FMath::Clamp((I->Waiting + 7) / 8, 0, art::STOP_WAITING), Out);
 		if (B.kind == StopKind::Bus && WaitersWhole() >= 0)
 		{
-			art::LifeView View;
-			View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z}; View.far = 120; View.seconds = Moment->Tick * World::STEP + SimTime; View.rain = Sky.rain; View.year = Moment->Date.year;
+			art::LifeView View = PeopleView(120);
+			View.folk = FolkAt(B.line[0].x, B.line[0].y);
 			std::vector<art::Placement> Live;
 			art::PoseWaiters(Out, View, WaitersWhole(), Live);
 			Out.swap(Live);
@@ -897,7 +897,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 		}
 	}
 
-	AddLife(Moment->Tick * World::STEP + SimTime);
+	AddLife();
 	UpdateBoarding(Moment->Tick * World::STEP + SimTime);
 
 	/* Lighthouses turn their lens, and transmitters blink, in the dark. The nearest lighthouse throws two real beams. */
@@ -1276,7 +1276,33 @@ static bool PoolOn(const Terrain& Ground, const FIntPoint& Key, art::V3& Middle,
 	return false;
 }
 
-void ARvWorld::AddLife(double Seconds)
+art::LifeView ARvWorld::PeopleView(double Far)
+{
+	art::LifeView View;
+	View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z}; View.far = Far;
+	View.seconds = Moment->Tick * World::STEP + SimTime;
+	View.rain = Sky.rain;
+	View.year = Moment->Date.year;
+	if (Moment->Map)
+	{
+		const Climate Land = Moment->Map->Choices().climate;
+		View.land = art::LifeLand(FMath::Min(int32(Land), 3));
+		/* By the calendar and not by the thermometer, or people would change their coats every night. */
+		View.cold = (Land == Climate::Mild || Land == Climate::North) && SeasonOf(Moment->Date.day_of_year, Land).winter > (Land == Climate::North ? 0 : 0.35);
+	}
+	View.hour = [Shift = SkyShift, Choices = SkyIs](double At) { return HourAt(FMath::Max(0.0, At + Shift), Choices); };
+	return View;
+}
+
+art::Folk ARvWorld::FolkAt(double X, double Y)
+{
+	if (FolkOf != Moment->Homes || FolkSeen.Num() > 4000) { FolkOf = Moment->Homes; FolkSeen.Reset(); }
+	const FIntPoint Square(FMath::FloorToInt(X / 64), FMath::FloorToInt(Y / 64));
+	if (const art::Folk* Have = FolkSeen.Find(Square)) return *Have;
+	return FolkSeen.Add(Square, RvFolkAt(*Moment, {(Square.X + 0.5) * 64, (Square.Y + 0.5) * 64}));
+}
+
+void ARvWorld::AddLife()
 {
 	Callers.clear();
 	if (GLifePeople < 0)
@@ -1401,11 +1427,7 @@ void ARvWorld::AddLife(double Seconds)
 		return Out;
 		});
 	}
-	art::LifeView View;
-	View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z};
-	View.seconds = Seconds;
-	View.rain = Sky.rain;
-	View.year = Moment->Date.year;
+	art::LifeView View = PeopleView(140);
 	const double Hour = Light.hour;
 	const double Out = (Hour >= 8 && Hour < 19 ? 1.0 : Hour >= 6 && Hour < 23 ? 0.4 : 0.06) * (Sky.rain > 0.6 ? 0.5 : 1.0);
 	View.busy = [Out](double) { return Out; };
@@ -1413,7 +1435,6 @@ void ARvWorld::AddLife(double Seconds)
 
 	if (GLifePeople > 0 && High < 150)
 	{
-		View.far = 140;
 		/* The nearest first, until there are enough. A person is about ten pieces. */
 		const size_t Most = size_t(GLifePeople) * 10;
 		TArray<TPair<double, int32>> Order;
@@ -1442,10 +1463,10 @@ void ARvWorld::AddLife(double Seconds)
 				UE_LOG(LogTemp, Display, TEXT("Riverfold life: stretch %llu (side %d), %d pieces: %d look where they go, %d look back"), GLife.Walks[i].seed / 2, int32(GLife.Walks[i].seed % 2), int32(A.size()), Right, Wrong);
 			}
 		}
-		if (Out > 0.3 && Sky.rain < 0.3) for (size_t i = 0; i < GLife.Seats.size() && Parts.size() < Most; i++) art::PoseSitter(GLife.Seats[i], uint64(FMath::Abs(GLife.Seats[i].o.x * 10)) * 31 + uint64(FMath::Abs(GLife.Seats[i].o.y * 10)), View, Parts);
-		for (const art::Gathering& Sq : GLife.Squares) if (Parts.size() < Most) art::PoseGathering(Sq, View, Parts);
-		for (const auto& [Far, i] : Order) { if (Parts.size() >= Most) break; art::PoseWalkers(GLife.Walks[i], View, Parts); }
-		for (size_t i = 0; i < GLife.Rides.size() && Parts.size() < Most; i++) art::PoseCyclists(GLife.Rides[i], View, Parts);
+		if (Out > 0.3 && Sky.rain < 0.3) for (size_t i = 0; i < GLife.Seats.size() && Parts.size() < Most; i++) { View.folk = FolkAt(GLife.Seats[i].o.x, GLife.Seats[i].o.y); art::PoseSitter(GLife.Seats[i], uint64(FMath::Abs(GLife.Seats[i].o.x * 10)) * 31 + uint64(FMath::Abs(GLife.Seats[i].o.y * 10)), View, Parts); }
+		for (const art::Gathering& Sq : GLife.Squares) if (Parts.size() < Most) { View.folk = FolkAt(Sq.middle.x, Sq.middle.y); art::PoseGathering(Sq, View, Parts); }
+		for (const auto& [Far, i] : Order) { if (Parts.size() >= Most) break; View.folk = FolkAt(GLife.WalkAt[i].X, GLife.WalkAt[i].Y); art::PoseWalkers(GLife.Walks[i], View, Parts); }
+		for (size_t i = 0; i < GLife.Rides.size() && Parts.size() < Most; i++) { View.folk = FolkAt(GLife.RideAt[i].X, GLife.RideAt[i].Y); art::PoseCyclists(GLife.Rides[i], View, Parts); }
 		/* At work in the industries that are awake. */
 		if (!bNight && Moment->Life) for (auto& [Key, C] : HomeCells) if (C.Level >= 2 && !C.In().Hands.IsEmpty() && FVector::Dist2D(C.In().Origin / 100, ViewPoint) < 500) for (const FRvHands& H : C.In().Hands)
 		{

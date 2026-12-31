@@ -49,8 +49,7 @@ void ARvWorld::UpdateBoarding(double Now)
 	FRvBoarding& Is = *Boarding;
 	if (Is.Stops != Moment->Layout) { Is.Stops = Moment->Layout; Is.Sites.Reset(); }
 
-	art::LifeView View;
-	View.eye = {ViewPoint.X, ViewPoint.Y, ViewPoint.Z}; View.far = REACH; View.seconds = Now; View.rain = Sky.rain; View.year = Moment->Date.year;
+	art::LifeView View = PeopleView(REACH);
 	std::vector<art::Placement> Parts;
 	TSet<uint32> Stand;
 	int32 Porters = 0;
@@ -302,6 +301,8 @@ void ARvWorld::UpdateBoarding(double Now)
 			if (W.Way.begun > Now) bStays = false;
 			else if (W.bIn) { W.Way.line = {art::ErrandAt(W.Way, Now), W.Way.line.front()}; W.Way.begun = Now; W.bIn = false; }
 		}
+		/* All from one station are of the same kind: the end on the platform or the pavement says which. */
+		if (bStays) { const art::V3& At = W.bIn ? W.Way.line.front() : W.Way.line.back(); View.folk = FolkAt(At.x, At.y); }
 		if (!bStays || !art::PoseErrand(W.Way, View, Parts)) Is.Walks.RemoveAtSwap(i, EAllowShrinking::No);
 	}
 	Is.Last = Now;
