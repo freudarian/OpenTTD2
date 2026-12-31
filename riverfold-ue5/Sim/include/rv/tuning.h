@@ -66,7 +66,7 @@ constexpr int WARN_DEBT[3] = {3, 6, 9};   ///< Months in debt until each warning
 constexpr int SALE_DEBT = 12, CLOSE_DEBT = 15; ///< Months until the company is for sale, and until it ends. A year is enough to turn a line around.
 constexpr int HEALTHY_PRICE = 200;        ///< Per cent of its worth for a company that does well...
 constexpr int HEALTHY_YEARS = 3;          ///< ...plus its profit of so many years.
-constexpr int64_t STATION_MONTH = 60000;  ///< 600 for each part of a station.
+constexpr int64_t STATION_MONTH = 30000;  ///< 300 for each part of a station: in a year 9% of what a bus stop cost. With twice as much the stops of a small line cost more than its first bus or truck kept. See Docs/balance.md.
 constexpr int64_t TRACK_MONTH = 25, ROAD_MONTH = 12, CANAL_MONTH = 40; ///< For each metre, in cents. 5 km of track: 15,000 in a year.
 constexpr int64_t PLOT_METRE = 9000;       ///< Rebuilding a house by hand, in cents for each square metre of each floor.
 constexpr int64_t SIGNAL_MONTH = 1500, AIRPORT_MONTH = 2500000;

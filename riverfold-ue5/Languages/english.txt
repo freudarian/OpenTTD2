@@ -1128,6 +1128,8 @@ en Business is good, so it builds
 # to
 en {1} has no room for more {2}, because its store for {3} is full. It works again when somebody carries that away{4}
 # to
+en {1} has no room for more {2}, because it waits for {3}. It works again when somebody brings that.
+# to
 en {1} makes very little now. Without good transport it will close.
 # to
 en {1} has had no supplies for years, and may close.
