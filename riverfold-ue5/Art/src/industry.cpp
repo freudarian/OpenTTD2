@@ -226,7 +226,7 @@ public:
 								const Frame f = bay.Moved(at).Turned(yaw);
 								double low = 0;
 								for (double y : {-1.0, 1.0}) { const V3 q = f.At({.1, y, 0}); low = std::max(low, f.o.z - this->works.ground(q.x, q.y)); }
-								if (low > .1 && low < 4) this->Add(piece::CITY_FOOT, f.Moved({0, 0, -.03}), {1, 1, 1}, {1, 2.0 / CITY_BAY, (low + .3) / 2});
+								if (low > .1 && low < 4) this->Add(piece::WORKS_FOOT, f.Moved({-.14, 0, -.03}), {1, 1, 1}, {1, 2.0 / BAY_WIDE, (low + .3) / 1.8}); // Only drawn up to 1,300 m: there is one below each gate of the world.
 							};
 							if (a == 1) foot({4.08, b * 2 - 1.0, 0}, 0);
 							foot({1.15 + a * 2, (b * 2 - 1) * 1.95, 0}, (b * 2 - 1) * Pi / 2);
@@ -898,7 +898,7 @@ public:
 				Frame f; f.o = q; f.x = run; f.y = Cross(f.z, run);
 				double off = 0;
 				for (double x : {-2.0, 2.0}) for (double y : {-1.5, 1.5}) { const V3 c = f.At({x, y, 0}); off = std::max(off, std::abs(level(c, c.z).z - c.z)); }
-				if (off < .08) this->Add(piece::WORN, f.Moved({0, this->r.Around(.25), .02 + .007 * (patch++ % 5)}).Turned(this->r.Around(.3) + (patch % 2) * Pi), earth * this->r.In(.94, 1.04), {this->r.In(.44, .54), this->r.In(.30, .38), .8});
+				if (off < .08 && i % 2 == 0) this->Add(piece::WORN, f.Moved({0, this->r.Around(.25), .02 + .007 * (patch++ % 5)}).Turned(this->r.Around(.3) + (patch % 2) * Pi), earth * this->r.In(.94, 1.04), {this->r.In(.44, .54), this->r.In(.30, .38), .8});
 			}
 			way.line = std::move(line);
 			if (way.line.size() > 1) this->out.ways.push_back(std::move(way));

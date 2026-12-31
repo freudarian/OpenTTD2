@@ -312,6 +312,13 @@ What was made cheaper after 37, all without a difference that can be seen:
 
 What is left of the growth is nearly all trees, paths and hedges on lawns and trees in streets: without them (`-RvNoGreens -RvNoStreetTrees`) there would be 7 to 11% fewer pieces, and 3 to 20% fewer triangles at 100 m. That can be seen, so it stays. Looked at and left alone: all these pieces share one material (`M_Art`); street wear is only worked out below 110 m; the foundations of cities are the most numerous piece, but without them houses on slopes would float.
 
+**37 beside 35 alone** (35 is 39659041; 37 with the great works, lookouts, windows, streets, slopes and ways in industries; same twelve places, counted 2026-12-31): in towns at most 1% more triangles and, within a kilometre, 5% more pieces around the camera; in the south 9 to 12% fewer. The farms of the mild world were the exception: 14 to 21% more triangles at 30 and 100 m, where the low flight is, nearly all worn ground of the new ways. After the two changes below that is at most 5%. Not in these numbers: what M_Art costs for the varied windows and M_Land for the streets, people at work, and the lookouts (at most one for each km2). They must be measured: the rows `windows`, `streets` and `slopes` of `dev.sh cheap`.
+
+| Change, after 37 | What it takes away |
+| --- | --- |
+| Patches on the ways of industries every 4 m instead of 2; the ribbon below them has no gap | up to 14% of the triangles at a farm from 100 m |
+| Walls below the gates of industries on slopes end at 1,300 m | up to 3,600 pieces and 40 parts around the camera |
+
 **When the speed drops, switch off in this order**, and stop as soon as it is enough. Play one step for ten minutes before the next. First what nobody sees, then what is only seen close by, last what gives the towns their look.
 
 | Step | Switch | What one loses | Row to measure |
