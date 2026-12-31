@@ -1237,7 +1237,12 @@ struct Planner {
 			const int near = std::clamp(int(c.s / this->spacing + 0.5), 0, this->Last());
 			if (e.InTunnel(c.other) || p.state[size_t(near)] == 3) continue;
 			if (this->Point(c.s).z > e.Z(c.other)) {
-				for (int i = 0; i <= this->Last(); i++) if (std::abs(i * this->spacing - c.s) < 14 && p.state[i] == 0) p.state[i] = 1;
+				/* At a sharp angle it stays above the edge of the lower one for longer, and no land can be raised there. */
+				const double apart = this->rules.side + RulesOf(e).side;
+				for (int way : {-1, 1}) for (int i = near; i >= 0 && i <= this->Last(); i += way) {
+					if (std::abs(i * this->spacing - c.s) >= 14 && NearestOf(e, p.line[i].XY()).distance > apart) break;
+					if (p.state[i] == 0) p.state[i] = 1;
+				}
 			} else if (!e.OnBridge(c.other)) {
 				this->Wrong(c.s - 14, c.s + 14);
 				this->Fail(this->Point(c.s), "There is a bank of earth in the way. Go over it, or rebuild that part as a bridge.");

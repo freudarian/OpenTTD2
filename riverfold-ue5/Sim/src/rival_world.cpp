@@ -723,6 +723,44 @@ bool World::GateOf(const TownData &t, Vec2 towards, uint32_t turn, Vec2 &out) co
 	return true;
 }
 
+/** Where a new road from a place meets one that leads to the goal already: then only the piece up to there is missing. @param most Metres for the whole ride; the piece along the roads is taken off. @param turn The nearest place first, then others. */
+bool World::RoadTowards(Vec2 from, Vec2 goal, double &most, uint32_t turn, Vec2 &out) const
+{
+	const Hit h = this->net->Nearest(goal, 10, Kind::Road);
+	if (!h.edge) return false;
+	struct Join { double air; Vec2 p; double along; };
+	std::vector<Join> all;
+	std::set<uint32_t> known, seen; // Crossings and roads.
+	std::set<std::pair<double, uint32_t>> open; // Metres from the goal to a crossing.
+	const Edge &first = *this->net->GetEdge(h.edge);
+	open.insert({h.s, first.a}); open.insert({first.Length() - h.s, first.b});
+	const double direct = (goal - from).Length();
+	while (!open.empty()) {
+		const auto [far, node] = *open.begin();
+		open.erase(open.begin());
+		if (!known.insert(node).second) continue;
+		for (uint32_t id : this->net->GetNode(node)->edges) {
+			const Edge &e = *this->net->GetEdge(id);
+			if (e.kind != Kind::Road || e.one_way) continue;
+			const double next = far + e.Length();
+			if (next < most) open.insert({next, e.a == node ? e.b : e.a});
+			if (!HasDoors(e.road) || e.Length() < 80 || !seen.insert(id).second) continue;
+			if ((this->net->GetNode(node)->p.XY() - from).Length() - e.Length() > direct * 0.8) continue;
+			const Hit close = NearestOf(e, from, false);
+			const double s = std::clamp(close.s, 40.0, e.Length() - 40), air = (e.path.At(s) - from).Length(), along = far + (e.a == node ? s : e.Length() - s);
+			if (e.On(s) == Bed::Ground && air > 60 && air < direct * 0.8 && along + air * 1.2 < most) all.push_back({air, e.path.At(s), along});
+		}
+	}
+	std::sort(all.begin(), all.end(), [](const Join &x, const Join &y) { return x.air != y.air ? x.air < y.air : x.p.x != y.p.x ? x.p.x < y.p.x : x.p.y < y.p.y; });
+	std::vector<Vec2> chosen;
+	for (const Join &j : all) {
+		if (std::any_of(chosen.begin(), chosen.end(), [&](Vec2 q) { return (j.p - q).Length() < 150; })) continue;
+		chosen.push_back(j.p);
+		if (chosen.size() > turn) { out = j.p; most -= j.along; return true; }
+	}
+	return false;
+}
+
 /** Whether a depot can stand at the end of a planned track: not on a slope. */
 static bool HoldsDepot(const Plan &spur)
 {
@@ -1270,6 +1308,12 @@ bool World::Prepare(Rival &r)
 		wish.a = l.at[0] + r.ways[0] * PLATFORM; wish.b = l.at[1];
 		wish.level = true;
 		wish.leave = r.ways[0]; wish.arrive = r.ways[1];
+	}
+	/* Only what is missing: up to a road that leads to the other end, and from there on the same at this end. Not while it is small, else rivals would grow faster than a beginner. */
+	if (wish.kind == Kind::Road && RichOf(*this->economy, rv::ItemOf(this->economy->companies, r.company))) {
+		double most = (l.at[0] - l.at[1]).Length() * 1.8 + 400;
+		if (Vec2 p; this->RoadTowards(wish.a, l.at[1], most, turn, p)) wish.b = p;
+		if (Vec2 p; this->RoadTowards(wish.b, l.at[0], most, 0, p)) wish.a = p;
 	}
 	const Route route = FindRoute(this->land, *this->net, *around, wish);
 	r.part = route.more ? r.part + 1 : 0;
