@@ -69,7 +69,7 @@ void ARvPlayer::BeginPlay()
 	bOneShot = Shot > 0;
 	int32 Lumen = 1;
 	FParse::Value(Line, TEXT("RvLumen="), Lumen);
-	RvAskScreen();
+	RvAskScreen(bTest || bKeys);
 	RvShowScreen();
 	TryCheaper();
 	if (!Lumen) World->SetLumen(false);
@@ -1094,11 +1094,12 @@ void ARvPlayer::ChooseQuality(float Delta)
 {
 	static rvui::Chooser Looks;
 	const double Card = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
-	if (!Looks.Frame(GRvTaste.display, Delta, Card > 0 ? Card : Delta * 1000)) return;
+	if (!Looks.Frame(GRvTaste.display, Delta, Card > 0 ? Card : Delta * 1000, World->IsComplete())) return;
 	RvShowScreen();
+	for (int32 i = 0; i < Panes.Num(); i++) SendUi(i); // Or the next click in the settings would bring back what was there before.
 	const auto Quality = rvui::QualityOf(GRvTaste.display);
 	UE_LOG(LogTemp, Display, TEXT("Riverfold quality: %d, the one before took %.1f ms of the graphics card, at most %.1f"), Quality ? int32(*Quality) : -1, Looks.Took(), rvui::Chooser::Most(GRvTaste.display));
-	if (!GRvTaste.display.choose) RvKeepLoud(true);
+	if (!GRvTaste.display.choose && !bTest && !bKeys) RvKeepLoud(true);
 }
 
 /**

@@ -22,11 +22,12 @@ std::optional<Display::Level> QualityOf(const Display &screen)
 
 double Chooser::Most(const Display &screen) { return 950.0 / (screen.most ? screen.most : 60); }
 
-bool Chooser::Frame(Display &screen, double seconds, double card)
+bool Chooser::Frame(Display &screen, double seconds, double card, bool whole)
 {
 	if (!screen.choose) { on = false; return false; }
-	auto look = [&](Display::Level level) { at = level; since = 0; seen.clear(); screen = OfQuality(screen, level); return true; };
+	auto look = [&](Display::Level level) { at = level; since = waited = 0; seen.clear(); screen = OfQuality(screen, level); return true; };
 	if (!on) { on = true; return look(Display::Level::Ultra); }
+	if (!whole && waited < LONGEST) { waited += seconds; since = 0; seen.clear(); return false; }
 	since += seconds;
 	if (since < SETTLE) return false;
 	seen.push_back(card);

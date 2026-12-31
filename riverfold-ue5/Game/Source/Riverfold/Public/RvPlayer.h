@@ -52,7 +52,7 @@ void RvKeepLoud(bool bWrite);
 void RvKeepSoon();                       ///< The settings that GConfig holds go to the disk a moment after the last change.
 void RvKeepWhenQuiet();                  ///< In every frame: writes them when that moment has come.
 void RvBestIsDue();                              ///< The game has just ended: its result goes into the list of the best ones.
-void RvReadScreen(); void RvAskScreen(); void RvShowScreen(); ///< What the player chose for the screen: RvScreen.cpp.
+void RvReadScreen(); void RvAskScreen(bool bTests); void RvShowScreen(); ///< What the player chose for the screen: RvScreen.cpp.
 void RvKeepLikes(bool bWrite);                  ///< Keys, mouse, texts, orders and windows: a part of RvKeepLoud.
 FString RvKeyText(rvui::Deed Deed);             ///< "K", or the key that the player chose. Empty: none.
 FString RvWithKey(const FString& Text, rvui::Deed Deed); ///< "Map (M)"

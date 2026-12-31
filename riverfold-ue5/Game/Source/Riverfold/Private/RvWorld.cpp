@@ -1451,19 +1451,27 @@ void ARvWorld::FollowNetwork()
 		if (Streets) for (const auto& [Id, Y] : Streets->yards) Yards.FindOrAdd(LineCell(Y.p.XY())).Add(Id);
 		if (Moment->Layout) for (const auto& [Id, B] : Moment->Layout->berths) if (!B.yard && !B.line.empty() && (B.kind == StopKind::Bus || B.kind == StopKind::Truck)) Stops.FindOrAdd(LineCell(B.line[B.line.size() / 2])).Add(Id);
 		for (auto& [Key, C] : HomeCells) { if (C.Yards.Num()) Yards.FindOrAdd(Key); if (C.Stops.Num()) Stops.FindOrAdd(Key); }
-		for (auto& [Key, List] : Yards) { FRvHomeCell& C = HomeCells.FindOrAdd(Key); if (C.Yards != List) { C.Yards = MoveTemp(List); C.Wanted++; } }
+		/* Lawns make room for the path and the corners of a stop, and for those of a depot, also in the next squares: see FBuilder::AddGreens. */
+		auto Lawns = [this](const Vec2& P, double Reach) { for (int32 k = 0; k < 9; k++) if (FRvHomeCell* Next = HomeCells.Find(LineCell(P + Vec2(k % 3 - 1, k / 3 - 1) * Reach)); Next && Next->Content && Next->Content->bGreens) Next->Wanted++; };
+		for (auto& [Key, List] : Yards)
+		{
+			FRvHomeCell& C = HomeCells.FindOrAdd(Key);
+			if (C.Yards == List) continue;
+			for (const auto& [Is, Was, With] : {std::tuple{&List, &C.Yards, Streets.get()}, std::tuple{&C.Yards, &List, ShownStreets.get()}}) for (const uint32 Id : *Is)
+				if (!Was->Contains(Id) && With) if (const auto Y = With->yards.find(Id); Y != With->yards.end()) Lawns(Y->second.p.XY(), 20);
+			C.Yards = MoveTemp(List);
+			C.Wanted++;
+		}
 		for (auto& [Key, List] : Stops)
 		{
 			FRvHomeCell& C = HomeCells.FindOrAdd(Key);
 			if (C.Stops == List) continue;
-			/* Lawns make room for its path and its corners, also those in the next squares: see FBuilder::AddGreens. */
 			for (const auto& [Is, Was, With] : {std::tuple{&List, &C.Stops, Moment->Layout.get()}, std::tuple{&C.Stops, &List, ShownLayout.get()}}) for (const uint32 Id : *Is)
 			{
 				if (Was->Contains(Id) || !With) continue;
 				const auto B = With->berths.find(Id);
 				if (B == With->berths.end() || B->second.line.empty()) continue;
-				const Vec2 P = B->second.line[B->second.line.size() / 2];
-				for (int32 k = 0; k < 9; k++) if (FRvHomeCell* Next = HomeCells.Find(LineCell(P + Vec2(k % 3 - 1, k / 3 - 1) * 110.0)); Next && Next->Content && Next->Content->bGreens) Next->Wanted++;
+				Lawns(B->second.line[B->second.line.size() / 2], 110);
 			}
 			C.Stops = MoveTemp(List);
 			C.Wanted++;
@@ -1631,7 +1639,7 @@ void ARvWorld::UpdateHomes()
 		const bool bPlain = Level == 1 && !bAllFar && Away > 3500 * Showing.Detail * (C.bPlain ? 1 : 1.15);
 		if (C.Next >= RV_PIECES && (Level != C.Level || bPlain != C.bPlain)) { C.Level = Level; C.bPlain = bPlain; C.Next = 0; }
 		/* The simple shape comes before the pieces go, and stays until they are back. */
-		if (const bool bWant = C.In().Far && RvFarOn() && (C.Level == 1 || (C.bFar && C.Next < RV_PIECES)); bWant != C.bFar)
+		if (const bool bWant = C.In().Far && ((C.Level == 1 && RvFarOn()) || (C.bFar && C.Next < RV_PIECES)); bWant != C.bFar)
 		{
 			C.bFar = bWant;
 			if (!C.Far) C.Far = AddPatch(ArtMaterial, true);
