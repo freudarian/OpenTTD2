@@ -1454,6 +1454,7 @@ static void MakeSounds()
 			if (!FFileHelper::LoadFileToArray(Bytes, *(Folder / File))) continue;
 			const FString Asset = TEXT("S_") + Name;
 			UPackage* Package = CreatePackage(*(TEXT("/Game/Generated/Sound/") + Asset));
+			Package->FullyLoad(); // Why: a sound that is there already cannot be saved over while it is only half read, and the old one would stay.
 			USoundFactory* Factory = NewObject<USoundFactory>();
 			Factory->SuppressImportDialogs();
 			const uint8* From = Bytes.GetData();
@@ -1471,6 +1472,7 @@ static void MakeSounds()
 		if (!FFileHelper::LoadFileToArray(Bytes, *(Root / TEXT("Sound/music") / File))) continue;
 		const FString Asset = TEXT("M_") + FPaths::GetBaseFilename(File).ToLower().Replace(TEXT("-"), TEXT("_"));
 		UPackage* Package = CreatePackage(*(TEXT("/Game/Generated/Sound/") + Asset));
+		Package->FullyLoad(); // As for the sounds above.
 		USoundFactory* Factory = NewObject<USoundFactory>();
 		Factory->SuppressImportDialogs();
 		const uint8* From = Bytes.GetData();
