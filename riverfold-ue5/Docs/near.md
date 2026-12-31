@@ -397,3 +397,23 @@ What Epic says about this: [Lumen performance](https://dev.epicgames.com/documen
 - To check: wait for a breakdown (or set breakdowns to many) and fly to it; the smoke stands above the engine, not beside it. Dig up a street in a town by day and come closer than 100 m; with `-RvSoundLog` the drill writes a line. Not built in Unreal, and nobody has listened to it there.
 
 Gardens, courts and shop windows of towns: off with `-RvNoYards`, to compare.
+
+## Lighter shapes for slower computers
+
+The player chooses "Small things" and "Shadows" (Docs/likes.md); `FRvRichness::Of` in RvHomes.h holds what they mean here, and `ARvWorld::TakeRichness` follows a change in play, a few squares in each frame. High differs from Ultra only in how far small things are seen. Written without Unreal: not built, not measured.
+
+| | Low | Medium | High, Ultra |
+| --- | --- | --- | --- |
+| Trees and bushes | `SM_..._Calm`: a closed soft crown with 420 leaves (`CalmTree`, Art/src/calm.cpp) | `SM_..._Light` from 250 m | full |
+| An oak | 4,800 triangles | 13,200 | 57,000 |
+| Trees end at | 2,400 m | 3,000 m | 3,600 m |
+| Shadows of trees, of bushes | up to 500 m, none | 1,200 m, 400 m | all |
+| Small things | half as far | 0.7 | 0.85, 1 |
+| Grass in the wind | no | yes | yes |
+| Far towns, industries, stations | one simple shape for each square (as `-RvFarTowns -RvFarWorks`) | the same | as they are |
+
+Counted with `RICH=0..3 COUNT=...` (Game/Check/count.cpp) in the town and the village of nfull-2020, all beside Ultra: parts around the camera 0.05 to 0.16 at Low and 0.05 to 0.19 at Medium; triangles in view 0.6 (close by), 0.2 to 0.5 (500 m) and 0.01 (3 km) at Low, and 1, 0.3 to 0.6 and 0.04 at Medium. Close by, Medium is the same picture as Ultra.
+
+To check in Unreal: all assets again (`-RvThin` makes only the trees, their light, calm and winter models); `-RvQuality=0` to `3`; change the level in play and see that trees, towns and shadows follow within some seconds without a long frame; calm crowns are closed and don't vanish from far (they share their points, unlike leaves); far towns have the colours of near ones. A measurement of `-RvFarTowns` won nothing on Aurora in version 30, because its processor was not the limit: older ones have to show it.
+
+shortcut: a level change loads the simpler models when they are first needed; ask for them in RvModelsToRead when that shows as a long frame.

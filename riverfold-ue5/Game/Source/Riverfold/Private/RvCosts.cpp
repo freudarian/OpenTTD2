@@ -339,9 +339,9 @@ bool ARvPlayer::TryCosts(float Delta)
 			for (const FSetting& S : Old) if (IConsoleVariable* V = Variable(S.Name)) V->Set(*S.Old, ECVF_SetByCode);
 			Old.Reset();
 		}
-		World->TreeShade = bOn ? T.Shade : 0;
-		World->TreeLight = bOn ? T.Light : 0;
-		World->BushShade = bOn ? T.Bush : 0;
+		World->Showing.TreeShade = bOn ? T.Shade : World->TakenRichness.TreeShade;
+		World->Showing.TreeLight = bOn ? T.Light : World->TakenRichness.TreeLight;
+		World->Showing.BushShade = bOn ? T.Bush : World->TakenRichness.BushShade;
 		if (T.bStill) World->bStill = bOn;
 		if (T.bAllLand) World->bAllLand = bOn;
 		if (T.bSendAll) World->bSendAll = bOn;
@@ -423,9 +423,9 @@ void ARvPlayer::TryCheaper()
 			V->Set(S.Value, ECVF_SetByCode);
 		}
 		if (T->bThin) World->ThinTrees(true, T->bLit);
-		if (T->Shade > 0) World->TreeShade = T->Shade;
-		if (T->Light > 0) World->TreeLight = T->Light;
-		if (T->Bush > 0) World->BushShade = T->Bush;
+		if (T->Shade > 0) World->Showing.TreeShade = T->Shade;
+		if (T->Light > 0) World->Showing.TreeLight = T->Light;
+		if (T->Bush > 0) World->Showing.BushShade = T->Bush;
 		if (T->bStill) World->bStill = true;
 		if (T->bAllLand) World->bAllLand = true;
 		if (T->bSendAll) World->bSendAll = true;
