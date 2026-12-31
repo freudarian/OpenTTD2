@@ -309,7 +309,7 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	if (MissedHere() != missed) return nullptr;
 	problem.clear();
 	/* For windows that look before the first step. */
-	if (w->economy) for (Dispatch *d : {static_cast<Dispatch *>(w->railway.get()), static_cast<Dispatch *>(w->traffic.get()), static_cast<Dispatch *>(w->ships.get()), static_cast<Dispatch *>(w->planes.get())}) if (d) d->keeps = w->economy->settings[Setting::OldModels];
+	if (w->economy) for (Dispatch *d : {static_cast<Dispatch *>(w->railway.get()), static_cast<Dispatch *>(w->traffic.get()), static_cast<Dispatch *>(w->ships.get()), static_cast<Dispatch *>(w->planes.get())}) if (d) d->Heed(*w->economy);
 	return w;
 }
 

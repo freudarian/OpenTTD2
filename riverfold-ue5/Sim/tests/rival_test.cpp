@@ -298,6 +298,25 @@ static void TestGreat()
 	Check(months > 0, std::string("it brings ") + SpecOf(kind).name + ", after months", months);
 }
 
+/** Hardly anybody takes down again what is half built: the places for the stops are there, and it waits for money or finds another way. */
+static void TestHalf()
+{
+	World w = NewWorld(3, 8, 7, 0, 1);
+	std::map<uint8_t, Rival::Stage> before;
+	int half = 0;
+	size_t lines = 0;
+	for (int i = 0; i < World::MONTH * 42; i++) {
+		Run(w, 1);
+		for (auto &[id, r] : w.Others().all) {
+			Rival::Stage &was = before[id];
+			half += r.stage == Rival::Stage::Tears && was >= Rival::Stage::First && was <= Rival::Stage::Buys;
+			was = r.stage;
+		}
+	}
+	for (auto &[id, r] : w.Others().all) lines += r.lines.size();
+	Check(lines > 15 && half <= 5, "of " + std::to_string(lines) + " lines so many were given up halfway", half); // 3, and 16 before.
+}
+
 /** Who has many lines still thinks of new ones, and old vehicles become the best model on sale, one by one. */
 /** Kinds of transport that the settings forbid. */
 static void TestKinds()
@@ -334,10 +353,8 @@ static void TestLate()
 	me.years.back().start += 5000000000 - me.cash; me.cash = 5000000000;
 	const RivalLine first = r.lines[0];
 	while (r.lines.size() < 48) { r.lines.push_back(first); r.lines.back().id = r.next_line++; }
-	Run(w, World::MONTH * 2); // What it had begun before.
-	int builds = 0;
-	for (int i = 0; i < World::MONTH * 6; i++) { Run(w, 1); builds += r.stage != Rival::Stage::Rests && r.stage != Rival::Stage::Tears; }
-	Check(builds > 1000, "with 48 lines it still looks for new ones", builds);
+	Run(w, World::MONTH * 8);
+	Check(r.lines.size() > 48, "with 48 lines it still builds new ones", double(r.lines.size()));
 	/* Twenty years later. */
 	r.lines.resize(1);
 	r.turn = 0;
@@ -410,7 +427,7 @@ static void TestCopies(uint32_t seed, int nature)
 }
 static void TestSame()
 {
-	static constexpr uint64_t EXPECTED = 0x5407593b232aad66;
+	static constexpr uint64_t EXPECTED = 0x7a75a86cad0d7a6f;
 	const uint64_t now = Contest(5, 3, 4, false);
 	std::printf("  0x%016llx\n", (unsigned long long)now);
 	Check(now == EXPECTED, "a game with rivals is the same as on other computers");
@@ -418,7 +435,7 @@ static void TestSame()
 
 int main(int count, char **args)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"copies1", [] { TestCopies(7, 1); }}, {"copies2", [] { TestCopies(17, 3); }}, {"bus", [] { TestNature(1); }}, {"coach", [] { TestNature(2); }}, {"truck", [] { TestNature(3); }}, {"train", [] { TestNature(4); }}, {"great", TestGreat}, {"keeps", TestKeeps}, {"search", TestSearch}, {"loop", TestLoop}, {"loops", TestLoops}, {"takeover", TestTakeover}, {"late", TestLate}, {"half", TestHalf}, {"kinds", TestKinds}, {"ship", [] { TestNature(5); }}, {"air", [] { TestNature(6); }}, {"oil", TestOil}, {"contest", [] { Contest(7, 5, 5, true); }}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(args[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

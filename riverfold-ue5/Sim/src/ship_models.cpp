@@ -4,6 +4,7 @@
 // else. It pays with time: the first ones do 30 km/h, less than half as fast as a train. With SHIP_PRICES one ship costs as much as one train or up to eight.
 // There are only five sizes, so that players learn quickly which water is wide enough, and the game keeps few charts.
 #include "own.h"
+#include "rv/map.h"
 #include "rv/tuning.h"
 
 namespace rv {
@@ -17,9 +18,10 @@ const std::vector<ShipModel> &OwnShips()
 	constexpr int64_t K = 100000, P = K * SHIP_PRICES / 100, F = K * FERRY_PRICES / 100; // A thousand, in cents, and one of the price.
 	constexpr uint32_t DRY = Looks({CargoLook::Heap, CargoLook::Logs, CargoLook::Stack, CargoLook::Sacks, CargoLook::Animals, CargoLook::Crates, CargoLook::Containers, CargoLook::Rolls, CargoLook::Safe});
 	constexpr uint32_t DECK = Looks({CargoLook::Bags, CargoLook::Crates}), TANK = Looks({CargoLook::Tank});
+	constexpr uint8_t TOY = 1 << int(Climate::Toy);
 	/* Draught, beam and height in decimetres. */
 	constexpr ShipSize RIVER{12, 60, 60}, COAST{30, 110, 160}, SEA{60, 180, 280}, OCEAN{85, 260, 350}, AIR{4, 150, 120};
-	/* Name, about, type, years of sale, life, price, a year of running, km/h, per cent on rivers, length, size, reliability, cargo, room, loading, looks. */
+	/* Name, about, type, years of sale, life, price, a year of running, km/h, per cent on rivers, length, size, reliability, cargo, room, loading, looks, climates. */
 	static const std::vector<ShipModel> all{
 		{"Otter", "Small steam boat for rivers and quiet bays.", "river boat", 1850, 1946, 34, 160 * P, 14 * K, 30, 100, 260, RIVER, 860, Cargo::Coal, 90, 9, DRY},
 		{"Beaver", "Long and flat: carries a whole train along a river.", "river boat", 1938, 9999, 36, 420 * P, 26 * K, 36, 100, 540, RIVER, 900, Cargo::Coal, 320, 24, DRY},
@@ -36,11 +38,18 @@ const std::vector<ShipModel> &OwnShips()
 
 		{"Herring", "Small tanker for oil and fuel.", "tanker", 1888, 1958, 32, 560 * P, 40 * K, 32, 70, 540, COAST, 860, Cargo::Oil, 460, 24, TANK},
 		{"Sturgeon", "Tanker with pumps that make short work of it.", "tanker", 1952, 9999, 34, 1350 * P, 72 * K, 44, 50, 1240, SEA, 910, Cargo::Oil, 1700, 70, TANK},
+
+		/* The toy world has its own, in the same balance. */
+		{"Paper boat", "Folded from one sheet, with room for a village.", "ferry", 1850, 9999, 32, 150 * F, 13 * K, 34, 100, 240, RIVER, 870, Cargo::People, 80, 8, DECK, TOY},
+		{"Teacup", "Large ferry with a handle. The deck is warm.", "ferry", 1930, 9999, 33, 660 * F, 46 * K, 54, 70, 580, COAST, 890, Cargo::People, 420, 30, DECK, TOY},
+		{"Bathtub", "Carries everything dry along a river. The plug stays in.", "river boat", 1850, 9999, 35, 330 * P, 23 * K, 33, 100, 540, RIVER, 880, Cargo::Buttons, 460, 34, DRY, TOY},
+		{"Toy crate", "Large box with an engine and its own cranes.", "cargo ship", 1944, 9999, 34, 1150 * P, 66 * K, 43, 50, 980, SEA, 910, Cargo::Buttons, 2700, 100, DRY, TOY},
+		{"Bottle", "Tanker with a cork. Paint in, message out.", "tanker", 1888, 9999, 33, 620 * P, 43 * K, 35, 70, 540, COAST, 880, Cargo::Paint, 560, 30, TANK, TOY},
 	};
 	return all;
 }
 
-bool OnSale(const ShipModel &m, int32_t year) { return year >= m.from && year <= m.until; }
+bool OnSale(const ShipModel &m, int32_t year, int climate) { return year >= m.from && year <= m.until && (m.climates >> climate & 1); }
 
 int32_t RoomFor(const ShipModel &m, Cargo kind)
 {

@@ -25,6 +25,7 @@ train edelweiss
 	years 1911 1968          without the second year: until today
 	price 390000 x cost      times a setting, in per cent
 	only cost 100            the thing exists only with this value of a setting
+	climates mild north      in which worlds it is sold: mild, north, south, toy
 	picture models/edelweiss.glb
 
 change train molehill        changes something that exists

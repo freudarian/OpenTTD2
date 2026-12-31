@@ -20,10 +20,12 @@ bool Dispatch::Hidden(uint8_t company, uint16_t model) const
 	auto h = this->habits.find(company);
 	return h != this->habits.end() && std::binary_search(h->second.hidden.begin(), h->second.hidden.end(), model);
 }
+void Dispatch::Heed(const Economy &e) { this->keeps = e.settings[Setting::OldModels]; this->climate = e.settings[Setting::Climate]; }
 bool Dispatch::Sells(uint8_t company, uint16_t model, int32_t year) const
 {
 	if (model >= this->Wares()) return false;
 	const Ware w = this->WareOf(model);
+	if (!(w.climates >> this->climate & 1)) return false;
 	if (year >= w.from && (year <= w.until || this->keeps)) return true;
 	for (const Offer &o : this->offers) if (o.model == model && o.taken && o.company == company) return true;
 	return false;
@@ -34,10 +36,11 @@ void Dispatch::Makers(int32_t &known, bool quiet, Random &random, Scene &scene)
 {
 	Economy &e = scene.economy;
 	const int32_t year = e.Today().year, day = e.clock.day;
-	this->keeps = e.settings[Setting::OldModels];
+	this->Heed(e);
 	if (year != known) {
 		if (known && !quiet) for (size_t i = 0; i < this->Wares(); i++) {
 			const Ware w = this->WareOf(i);
+			if (!(w.climates >> this->climate & 1)) continue;
 			if (w.from == year) e.Tell(NewsKind::VehicleNew, 2, 0, {}, 0, 0, std::string("A new ") + w.what + " can be bought: the " + w.name + ". " + w.about, w.name, 0, this->FirstWare() + int32_t(i));
 			/* Some of next year's models go to one company first. */
 			if (w.from != year + 1 || !w.leads) continue;
