@@ -376,6 +376,16 @@ private:
 		if (first || (!known->second.whole && known->second.price <= most)) known->second = this->PriceOf(a, b, most);
 		return known->second.price;
 	}
+	struct Ask { Vec2 a, b; double most = 1e18; };
+	/** Looks at many lines at once, so that Price() knows them. Looking takes nearly all of the time, and a whole line is enough work to wake somebody else for. */
+	void Ahead(std::vector<Ask> all) const
+	{
+		if (!this->around.workers) return;
+		std::erase_if(all, [&](const Ask &q) { auto known = this->prices.find({q.a.x, q.a.y, q.b.x, q.b.y}); return known != this->prices.end() && (known->second.whole || known->second.price > q.most); });
+		std::vector<Known> found(all.size());
+		(*this->around.workers)(int(all.size()), [&](int i) { found[size_t(i)] = this->PriceOf(all[size_t(i)].a, all[size_t(i)].b, all[size_t(i)].most); });
+		for (size_t i = 0; i < all.size(); i++) this->prices[{all[i].a.x, all[i].a.y, all[i].b.x, all[i].b.y}] = found[i];
+	}
 	struct Known { double price = 0; bool whole = false; }; ///< Not whole: at least so much.
 	mutable std::map<std::array<double, 4>, Known> prices;
 	Known PriceOf(Vec2 a, Vec2 b, double most) const
@@ -384,30 +394,18 @@ private:
 		const int parts = std::max(1, int(std::ceil(length / std::min(this->cell, 40.0))));
 		double sum = 0;
 		const double step = length / parts, least = step * (1 - 1e-9); // A metre never costs less than one.
-		/* Looking takes nearly all of the time, so it is done for many places at once. */
-		constexpr int AT_ONCE = 16;
-		std::vector<Spot> seen;
-		auto look = [&](double first, int from, int to) {
-			const auto some = [&](int part) { for (int k = from + part * 4; k < std::min(to, from + part * 4 + 4); k++) seen[size_t(k)] = this->Look(a + (b - a) * ((k + first) / parts)); };
-			const int groups = (to - from + 3) / 4;
-			if (this->around.workers) (*this->around.workers)(groups, some); else for (int part = 0; part < groups; part++) some(part);
-		};
-		for (int i = 0; i <= parts; i++) {
-			if (size_t(i) == seen.size()) { seen.resize(std::min(size_t(parts) + 1, seen.size() + AT_ONCE)); look(0, i, int(seen.size())); }
-			const Spot &now = seen[size_t(i)];
-			if (!i) continue;
-			const Spot &last = seen[size_t(i) - 1];
+		auto look = [&](double at) { return this->Look(a + (b - a) * (at / parts)); };
+		Spot last = look(0);
+		for (int i = 1; i <= parts; i++) {
+			const Spot now = look(i);
 			if (now.extra >= 1000 && i < parts) return {1e18, true};
 			sum += step * (1 + this->Climb((now.z - last.z) / step) + 0.5 * (double(last.extra >= 1000 ? 0 : last.extra) + double(now.extra >= 1000 ? 0 : now.extra)));
 			/* It stops where even a level rest would be too dear. Not whole: the places between these are not looked at yet. */
 			if (const double all = sum + least * (parts - i); all > most) return {all, false};
+			last = now;
 		}
 		/* A house can stand between two of these places. */
-		if (this->wish.kind == Kind::Track) for (int from = 0; from < parts; from += AT_ONCE) {
-			const int to = std::min(parts, from + AT_ONCE);
-			look(0.5, from, to);
-			for (int i = from; i < to; i++) if (seen[size_t(i)].extra >= 1000) return {1e18, true};
-		}
+		if (this->wish.kind == Kind::Track) for (int i = 0; i < parts; i++) if (look(i + 0.5).extra >= 1000) return {1e18, true};
 		return {sum, true};
 	}
 
@@ -415,6 +413,9 @@ private:
 	std::vector<Vec2> Pull(const std::vector<Vec2> &chain, double loose) const
 	{
 		std::vector<double> sum{0};
+		std::vector<Ask> asks;
+		for (size_t i = 1; i < chain.size(); i++) asks.push_back({chain[i - 1], chain[i]});
+		this->Ahead(asks);
 		for (size_t i = 1; i < chain.size(); i++) {
 			const double one = this->Price(chain[i - 1], chain[i]);
 			sum.push_back(sum.back() + (one < 1e17 ? one : (chain[i] - chain[i - 1]).Length() * 5)); // Something stands between two places of the search. A straight line may go around it.
@@ -423,8 +424,15 @@ private:
 		for (size_t i = 0; i + 1 < chain.size();) {
 			size_t next = i + 1;
 			/* From far to near, in steps that keep the number of tries small. */
+			auto most_of = [&](size_t reach) { return (sum[i + reach] - sum[i]) * loose + 30; };
+			int tries = 0;
 			for (size_t reach = std::min<size_t>(chain.size() - 1 - i, 40); reach > 1; reach = reach * 4 / 5) {
-				const double most = (sum[i + reach] - sum[i]) * loose + 30;
+				if (tries++ % 4 == 0) {
+					asks.clear();
+					for (size_t r = reach; r > 1 && asks.size() < 4; r = r * 4 / 5) asks.push_back({chain[i], chain[i + r], most_of(r)});
+					this->Ahead(asks);
+				}
+				const double most = most_of(reach);
 				if (const double line = this->Price(chain[i], chain[i + reach], most); line < 1e17 && line <= most) { next = i + reach; break; }
 			}
 			out.push_back(chain[next]);

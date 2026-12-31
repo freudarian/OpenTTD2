@@ -90,7 +90,10 @@ std::vector<Corridor> PadsOf(const Slab &slab)
 		const double wide = slab.dock ? slab.shore : slab.width, from = -slab.width / 2;
 		for (int i = 0; i < STRIPS; i++) {
 			Corridor c{{}, std::vector<uint8_t>(slab.line.size(), 0), wide / STRIPS / 2, 0};
-			for (Vec2 p : slab.line) { const Vec2 q = p + across * (from + wide * (i + 0.5) / STRIPS); c.line.push_back({q.x, q.y, slab.z}); }
+			/* The strips of an airport are so wide that their ends would reach 12 m further, under a track beside it. */
+			const double in = slab.field.size ? std::min(c.half_width, (slab.line.back() - slab.line.front()).Length() / 2 - 2) : -1;
+			for (Vec2 p : slab.line) if (std::min((p - slab.line.front()).Length(), (p - slab.line.back()).Length()) >= in) { const Vec2 q = p + across * (from + wide * (i + 0.5) / STRIPS); c.line.push_back({q.x, q.y, slab.z}); }
+			c.bridge.resize(c.line.size());
 			out.push_back(c);
 		}
 		SquareEnds(out, 0);

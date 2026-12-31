@@ -128,6 +128,9 @@ private:
 	std::vector<std::string> expected;     ///< Who was here with the host of before, when the player here went on as the next one.
 	bool hidden = false;                   ///< They did not get the address of this computer, so they can't come by themselves.
 	double opened = 0;                     ///< Seconds since then.
+	bool hearing = false;                  ///< A guest who agreed to be found listens, so that the host can try whether a call comes through.
+	uint32_t trying = 0;                   ///< The line on which the host looks whether a guest could be reached as the next host. 0: none.
+	uint8_t tried = 0;                     ///< Who that is.
 	double away = 0, knock = 0;            ///< Seconds since the line broke, while the guest comes back by itself, and until it knocks again. Away 0: it does not.
 	std::deque<rv::online::Chat> chat;
 	int unread = 0;
@@ -162,6 +165,7 @@ private:
 	std::string Follow();                  ///< To the next host, whoever that is. The player has agreed.
 	std::string BeFound(bool on);          ///< In this game. On: the player has agreed.
 	bool Found() const { return std::count(this->wishes.found.begin(), this->wishes.found.end(), this->guest->Game()) > 0; }
+	std::string Able(const std::vector<rv::online::Heir> &all, uint8_t me) const; ///< The names of those whom the host could reach. Player `me` is "you".
 	std::string GoOn();                    ///< As the next host.
 	std::string Alone();                   ///< Goes on alone with the world where one was a guest.
 	rv::online::Guest *Asking() const { return this->guest.get(); }

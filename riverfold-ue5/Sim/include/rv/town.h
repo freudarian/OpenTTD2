@@ -222,6 +222,8 @@ bool PlanSpecial(const TownLand &w, TownData &town, BuildingKind kind, Building 
 bool PlanGreat(const TownLand &w, TownData &town, const GreatSpec &spec, Building &out);
 /** Which sides of a building touch a neighbour. */
 uint8_t TouchesOf(const Buildings &all, const Building &b);
+struct Pad;
+Pad PadOf(const Building &b);                 ///< The ground that it needs.
 
 /** Streets and houses of a town on a new map, on land that nobody changed. Works only on its own network, so towns can be made at the same time. */
 struct NewTown {

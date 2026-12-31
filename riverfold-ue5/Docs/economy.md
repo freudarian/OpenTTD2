@@ -111,7 +111,10 @@ The outcome is the same with and without all of this. It only makes steps short.
 - Vehicles keep their way when a town adds a street, as long as all roads of that way are still there.
 - `Lanes` and `Tracks` renew only what lies beside a change. The rest lies in shared pages (`rv/paged.h`, also the network itself), and `Tracks` is shared whole while only roads change. Vehicles far away only get another number for their queues.
 - The chart of the water is copied only when a piece of it differs, and `Sea::Nearest` skips land.
+- `Finder::Ahead` in `route.cpp` prices whole straight lines side by side. Dividing one line into small looks woke the other cores more often than it helped.
 - Look for slow steps in a saved world of a late year, not in a new one.
+- Measured for version 43 on four slow cores in the cloud, 32 km. The full world of 2020 (14 rivals): a step takes 3.3 to 3.5 ms, the slowest 1% 16 to 23 ms (with d514a4e9b alone 51), the worst mostly 30 ms (before 70), a rare one 55. 4,000 road vehicles, 66 trains and 26 ships in 2010: 8 ms, 23 ms, 78 ms. At normal speed there are 50 ms for a step, at four times 12.5. Memory of the rules 0.7 to 1.5 GB. A save of 45 to 49 MB is written in 4 to 5 s beside the game, which stands still for 15 to 35 ms, and is loaded in 5 to 9 s, a third of that for making the map.
+- Played on from 1990 to 2015, towns go on growing (317,000 to 553,000 people by 2010 in 90 towns), no company is in debt, and industries that somebody serves work. Those that nobody serves fall to about half of what they could make, but do not vanish: in the full world of 2020 the rivals serve 20 of 150.
 
 ## Not there yet
 

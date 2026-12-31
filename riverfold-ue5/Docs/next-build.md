@@ -308,8 +308,11 @@ Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh as
 | Each town in the desert with 200 people has a water tower, and it never closes; the window of the town says that water goes there (rules only) | [economy.md](economy.md) | `look 43-water-tower` |
 | The first railway that the game advises goes to a works that goes on taking the cargo (windows only) | [first-minutes.md](first-minutes.md) | the second lesson in a new world |
 | In a queue without gaps somebody lets a vehicle out of a depot or a bay (rules only) | [roads.md](roads.md) | a depot beside a full street |
+| Late in the game on the largest map the slowest steps take less than half of the time (rules only) | [economy.md](economy.md) | a full world of 2020 at four times the speed: no jerks. In the cloud the slowest hundredth took 16 to 23 ms, on slow cores |
+| Undo takes a whole line back or nothing, and leaves the land under a new road beside a building as it is. An airport no longer moves the land under a track beside it (rules only) | [borders.md](borders.md) | "Whole line", then undo; an airport close beside a track |
+| While the host is still there, it tries whether each guest who agreed can be reached as the next host, and the window Play says so to both (rules and windows only) | [multiplayer.md](multiplayer.md), "Who can go on is tried before the host stops" | two computers: the guest presses "Let the others find you", and the line about this computer appears. A firewall may ask once at the guest |
 
-Still coming: the largest map, and industries that always take cargo.
+Still coming: industries that always take cargo.
 
 ## Version 42
 

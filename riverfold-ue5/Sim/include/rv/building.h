@@ -58,6 +58,8 @@ struct Building {
 
 	Vec2 Front() const { return {Cos(this->turn), Sin(this->turn)}; }
 	double Distance(Vec2 q) const;   ///< From its walls. 0 inside.
+	/** Exactly Distance(q) < room, and quick for one that lies far away: a circle around it needs no sine. */
+	bool Closer(Vec2 q, double room) const { const Vec2 d = q - this->p.XY(); const double far = room + (this->width + this->depth) / 2 + 0.01; return d.Dot(d) < far * far && this->Distance(q) < room; }
 	int Homes() const { return int(SpecOf(this->kind).homes) * this->floors; }
 	int Jobs() const { return int(SpecOf(this->kind).jobs) * this->floors; }
 	template <class S, class A> static void Fields(S &s, A &a)
