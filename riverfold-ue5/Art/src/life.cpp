@@ -31,7 +31,8 @@ Going GoneAt(double total, double speed, double t)
 }
 
 /** Goes from place to place inside a circle and rests between. */
-struct Roaming { double x, y, yaw, done, pace, rest, resting; int leg; V3 a, b; double before, now, slot; }; ///< `rest` is 0 to 1 while it rests, and `resting` its seconds so far. `now` of the `slot` seconds from `a` to `b` and its rest there.
+constexpr double TURN = .8; ///< Seconds in which somebody who roams turns, before they go.
+struct Roaming { double x, y, yaw, done, pace, rest, resting; int leg; V3 a, b; double before, after, now, slot; }; ///< `rest` is 0 to 1 while it rests, and `resting` its seconds so far. `now` of the `slot` seconds from `a` to `b` and its rest there.
 template <class F> Roaming Roam(uint64_t seed, uint64_t who, double t, double radius, double speed, double pause, F free)
 {
 	Random own = Dice(seed, who, 91);
@@ -46,43 +47,71 @@ template <class F> Roaming Roam(uint64_t seed, uint64_t who, double t, double ra
 	const Going g = GoneAt(std::max(total, .01), speed, now - .7);
 	const V3 p = Mix(a, b, g.done / std::max(total, .01));
 	const double end = .7 + total / std::min(speed, std::max(total, .01) / START) + START;
-	return {p.x, p.y, before + std::remainder(yaw - before, 2 * Pi) * Soft(now / .8), g.done, g.pace, g.over ? std::clamp((now - end) / (slot - end), 0.0, 1.0) : 0, g.over ? now - end : 0, leg, a, b, before, now, slot};
+	return {p.x, p.y, before + std::remainder(yaw - before, 2 * Pi) * Soft(now / TURN), g.done, g.pace, g.over ? std::clamp((now - end) / (slot - end), 0.0, 1.0) : 0, g.over ? now - end : 0, leg, a, b, before, yaw, now, slot};
 }
 
 /* ---- One person. ---- */
 
-constexpr double THIGH = .42, SHIN = .44, SHOULDER = .535, HAND = .58;
+constexpr double THIGH = .42, SHIN = .44, SHOULDER = .53, HAND = .58;
+constexpr double SHANK = .375, ANKLE = SHIN - SHANK, BALL = .09, HEEL = -.05; ///< From the knee to the ankle, from there to the ground, and from there to where a foot rolls.
+constexpr V3 ELBOW{.012, 0, -.28};                                          ///< From the shoulder.
 enum Hold { Nothing, Bag, Basket, Case, Cane, Pram, Dog, Balloon };
-struct Someone { int body; V3 coat, legs; int skin; double size; Hold hold; uint64_t seed; bool skirt; };
+struct Someone { int body; V3 coat, legs; int skin; double size; Hold hold; uint64_t seed; bool skirt; bool bare; int year; bool fine; }; ///< `bare`: short sleeves. `fine`: with elbows, feet and a head that turn, see LifeView::fine.
 
-V3 CoatOf(Random &r)
+V3 CoatOf(Random &r, int year)
 {
 	constexpr uint32_t ALL[] = {0xB8473A, 0x3F6F9E, 0x4E7F5A, 0xD9A441, 0x7A5AA0, 0x2F4858, 0xC98A5B, 0xE3D6BE, 0x8C3F55, 0x5D8C8A, 0xE08A6A, 0x6B6F76, 0xA8B86A};
-	return Rgb(ALL[r.Below(std::size(ALL))]);
+	/* Before the first cheap dyes and after them, and the brown and orange years. */
+	constexpr uint32_t OLD[] = {0x5E3B34, 0x3E4A5C, 0x4A5A44, 0x8A6A44, 0x57466A, 0x2F3A44, 0x9A7A5A, 0xCFC2A8, 0x6A3A48, 0x4F6664, 0xA06A52, 0x5C5F64, 0x7E8458}, SEVENTIES[] = {0xC4602C, 0x8A5A34, 0x6E7A36, 0xD9A02E, 0x7A3E4E, 0x3E6A6A, 0xE08A3C, 0xEADBB8, 0x9A4030, 0x4F7A5A, 0xD87A5A, 0x6A5444, 0xB8A848};
+	const int i = r.Below(std::size(ALL));
+	return Rgb((year < 1920 ? OLD : year >= 1966 && year < 1980 ? SEVENTIES : ALL)[i]);
 }
 /** Hands and legs that belong to the face, after the choice of a body. */
 void Fit(Someone &p)
 {
-	constexpr int TONES[] = {0, 0, 0, 1, 1, 1, 2, 0, 0, 1}, MORE[] = {0, 2, 1, 1};
-	p.skin = p.body >= piece::BODY_SUIT_A ? MORE[p.body - piece::BODY_SUIT_A] : TONES[p.body - piece::BODY_GENT];
-	p.skirt = p.body == piece::BODY_LADY || p.body == piece::BODY_GRANNY || p.body == piece::BODY_GIRL || p.body == piece::BODY_SMART;
+	constexpr int TONES[piece::BODY_KINDS] = {0, 0, 0, 1, 1, 1, 2, 0, 0, 1, 0, 2, 1, 1, 0, 2, 1, 1, 0};
+	p.skin = TONES[piece::BodyKind(p.body)];
+	p.skirt = p.body == piece::BODY_LADY || p.body == piece::BODY_GRANNY || p.body == piece::BODY_GIRL || p.body == piece::BODY_SMART || p.body == piece::BODY_LONG || p.body == piece::BODY_SUMMER;
 	if (p.skirt) p.legs = p.skin ? Rgb(0xC68A62) : Rgb(0xE2AC86);
 }
-Someone SomeoneOf(uint64_t seed, int year, int age) ///< Age 0 for a child, 1 for a grown person, 2 for either old or grown.
+/** What the weather does to their clothes: short sleeves in summer, and in winter thick coats and scarves, quilted ones since 1980. */
+void Season(Someone &p, const LifeView &v)
+{
+	using namespace piece;
+	p.bare = false;
+	if (!v.wardrobe) return;
+	const bool young = p.body == BODY_BOY || p.body == BODY_GIRL, plain = p.body == BODY_CASUAL || p.body == BODY_PACK || p.body == BODY_COAT;
+	const double what = Dice(p.seed, 16).Unit();
+	if (v.warm) {
+		if (p.body == BODY_COAT || p.body == BODY_LADY) p.body = v.year >= 1935 && what < .55 ? BODY_SUMMER : BODY_LADY;
+		else if (plain && v.year >= 1965) p.body = BODY_TEE;
+		p.bare = young || p.body == BODY_SUMMER || p.body == BODY_TEE || p.body == BODY_WORKER || p.body == BODY_STRAW;
+	} else if (v.cold) {
+		if ((plain && p.body != BODY_COAT) || (p.body == BODY_COAT && what < .4)) p.body = v.year >= 1980 && what < .7 ? BODY_PUFFER : BODY_SCARF;
+		else if (p.body == BODY_GENT || p.body == BODY_SUIT_A || p.body == BODY_SUIT_B) { if (what < .6) p.body = BODY_SCARF; }
+		else if (p.body == BODY_LADY) p.body = BODY_COAT;
+	} else if (p.body == BODY_COAT && v.year < 1965) p.body = BODY_LADY;
+	if (p.body == BODY_LADY && v.year < 1920) p.body = BODY_LONG;
+	const bool was = p.skirt;
+	Fit(p);
+	if ((was && !p.skirt) || (v.cold && p.skirt)) p.legs = Rgb(0x3A3A42); // Trousers under a coat, or thick stockings.
+}
+Someone SomeoneOf(uint64_t seed, const LifeView &v, int age) ///< Age 0 for a child, 1 for a grown person, 2 for either old or grown.
 {
 	Random r = Dice(seed, 7);
 	Someone p{};
-	p.seed = seed; p.coat = CoatOf(r); p.size = r.In(.94, 1.04);
+	const int year = v.year;
+	p.seed = seed; p.year = year; p.coat = CoatOf(r, v.wardrobe ? year : 1950); p.size = r.In(.94, 1.04);
 	constexpr uint32_t LEGS[] = {0x3C4450, 0x5A4A3A, 0x2F3A4E, 0x6E6250, 0x47525C};
 	if (age == 0) { p.body = r.Chance(.5) ? piece::BODY_BOY : piece::BODY_GIRL; p.size = r.In(.60, .76); }
 	else {
-		constexpr int OLD[] = {piece::BODY_GENT, piece::BODY_LADY, piece::BODY_WORKER, piece::BODY_LADY, piece::BODY_ELDER, piece::BODY_GRANNY, piece::BODY_GENT, piece::BODY_COAT}, NEW[] = {piece::BODY_CASUAL, piece::BODY_COAT, piece::BODY_WORKER, piece::BODY_LADY, piece::BODY_ELDER, piece::BODY_PACK, piece::BODY_PACK, piece::BODY_CASUAL};
+		constexpr int OLD[] = {piece::BODY_GENT, piece::BODY_LADY, piece::BODY_WORKER, piece::BODY_LADY, piece::BODY_ELDER, piece::BODY_GRANNY, piece::BODY_GENT, piece::BODY_COAT}, FIRST[] = {piece::BODY_GENT, piece::BODY_LONG, piece::BODY_WORKER, piece::BODY_LONG, piece::BODY_ELDER, piece::BODY_GRANNY, piece::BODY_GENT, piece::BODY_LONG}, NEW[] = {piece::BODY_CASUAL, piece::BODY_COAT, piece::BODY_WORKER, piece::BODY_LADY, piece::BODY_ELDER, piece::BODY_PACK, piece::BODY_PACK, piece::BODY_CASUAL};
 		const int pick = r.Below(8);
-		p.body = year < 1965 ? OLD[pick] : NEW[pick];
-		if (age == 1 && (p.body == piece::BODY_ELDER || p.body == piece::BODY_GRANNY)) p.body = piece::BODY_COAT;
+		p.body = (year < 1920 && v.wardrobe ? FIRST : year < 1965 ? OLD : NEW)[pick];
+		if (age == 1 && (p.body == piece::BODY_ELDER || p.body == piece::BODY_GRANNY)) p.body = year < 1920 && v.wardrobe ? piece::BODY_GENT : piece::BODY_COAT;
 	}
 	p.legs = Rgb(LEGS[r.Below(5)]);
-	Fit(p);
+	Fit(p); Season(p, v);
 	const double what = r.Unit();
 	if (age == 0) p.hold = what < .12 ? Balloon : Nothing;
 	else if (p.body == piece::BODY_ELDER) p.hold = Cane;
@@ -106,7 +135,7 @@ bool Dress(Someone &p, const LifeView &v, double hour)
 	const double what = r.Unit();
 	if (office) {
 		constexpr uint32_t DARK[] = {0x2E3A52, 0x4A4E57, 0x3A3A42, 0x5A4A40, 0x6E737C, 0x9A7B54}, LIGHT[] = {0xD9C9A6, 0xB9BEC4, 0x7F8FA6, 0xE4DCC8, 0xA89474, 0x4F6078};
-		p.body = coat && lady ? BODY_COAT : old ? (lady ? BODY_LADY : BODY_GENT) : lady ? BODY_SMART : BODY_SUIT_A + pick % 2;
+		p.body = coat && lady ? BODY_COAT : old ? (lady ? (v.year < 1920 && v.wardrobe ? BODY_LONG : BODY_LADY) : BODY_GENT) : lady ? BODY_SMART : BODY_SUIT_A + pick % 2;
 		if (v.land != LifeLand::Toy) p.coat = Rgb((v.land == LifeLand::South ? LIGHT : DARK)[tone]);
 		p.legs = p.body == BODY_COAT ? Rgb(0x2F3A4E) : p.coat * .9;
 		p.hold = what < .5 ? (lady ? Bag : Case) : Nothing;
@@ -117,56 +146,165 @@ bool Dress(Someone &p, const LifeView &v, double hour)
 		p.legs = Rgb(LEGS[tone % 3]);
 		p.hold = what < .35 ? Basket : Nothing;
 	}
-	Fit(p);
+	Fit(p); Season(p, v);
 	return office;
 }
 double HourOf(const LifeView &v, double seconds) { return v.hour && seconds >= 0 ? v.hour(seconds) : NOON; }
 
 /** As at a building site: from 1970 on in bright colours. */
-void WorkClothes(Someone &p, int year, Random &r) { p.body = year < 1965 || r.Chance(.6) ? piece::BODY_WORKER : piece::BODY_CASUAL; constexpr uint32_t OLD[] = {0x5D6F86, 0x7A6A52, 0x8A4A3A, 0x5F6B4A}; p.coat = year >= 1970 ? Rgb(r.Chance(.6) ? 0xF08A2C : 0xE6D23A) : Rgb(OLD[r.Below(4)]); p.legs = Rgb(r.Chance(.5) ? 0x3E5170 : 0x5A4A3A); Fit(p); }
+void WorkClothes(Someone &p, const LifeView &v, Random &r) { const int year = v.year; p.body = year < 1965 || r.Chance(.6) ? piece::BODY_WORKER : piece::BODY_CASUAL; constexpr uint32_t OLD[] = {0x5D6F86, 0x7A6A52, 0x8A4A3A, 0x5F6B4A}; p.coat = year >= 1970 ? Rgb(r.Chance(.6) ? 0xF08A2C : 0xE6D23A) : Rgb(OLD[r.Below(4)]); p.legs = Rgb(r.Chance(.5) ? 0x3E5170 : 0x5A4A3A); Fit(p); Season(p, v); }
 
-Frame ArmOf(const Frame &hip, double k, double swing) { return hip.Moved({-.005, k * .172, SHOULDER}).Rolled(k * .13).Tipped(-swing); }
-V3 HandOf(const Frame &arm) { return arm.At({.07, 0, -HAND}); }
+Frame ArmOf(const Frame &hip, double k, double swing) { return hip.Moved({-.005, k * .166, SHOULDER}).Rolled(k * .085).Tipped(-swing); }
 Frame Upright(const Frame &f, V3 at) { Frame g; g.o = at; g.x = Norm({f.x.x, f.x.y, 0}); g.y = Cross(g.z, g.x); return g; }
 
 /** Frames keep the size of the person outside, so places are worked out in a frame whose axes have that size. */
 Frame Sized(const Frame &f, double size) { Frame g = f; g.x = f.x * size; g.y = f.y * size; g.z = f.z * size; return g; }
 Frame Plain(const Frame &f) { Frame g = f; g.x = Norm(f.x); g.y = Norm(f.y); g.z = Norm(f.z); return g; }
 struct Doll {
-	List &out; const Someone &p;
+	List &out; Someone p;
+	Doll(List &out, const Someone &p, const LifeView &v, V3 at) : out(out), p(p) { const V3 d = at - v.eye; this->p.fine = Dot(d, d) < v.fine * v.fine; }
 	void Put(int piece, const Frame &sized, V3 tint) { Add(out, piece, Plain(sized), tint, p.size); }
+	void Shin(const Frame &knee, const Frame &shoe) { if (p.fine) { this->Put(piece::PERSON_CALF, knee, p.legs); this->Put(piece::PERSON_SHOE, shoe, PLAIN); } else this->Put(piece::PERSON_SHIN, knee, p.legs); }
 	void Limb(const Frame &hip, double k, double thigh, double knee) ///< Angles forward of the thigh, and of the knee backwards.
 	{
 		const Frame a = hip.Moved({0, k * .085, 0}).Tipped(-thigh), b = a.Moved({0, 0, -THIGH}).Tipped(knee);
-		this->Put(piece::PERSON_THIGH, a, p.legs); this->Put(piece::PERSON_SHIN, b, p.legs);
+		this->Put(piece::PERSON_THIGH, a, p.legs); this->Shin(b, b.Moved({0, 0, -SHANK}));
 	}
-	V3 Reach(const Frame &hip, double k, double swing) { const Frame a = ArmOf(hip, k, swing); this->Put(piece::PERSON_ARM_A + p.skin, a, p.coat); return HandOf(a); }
+	/** From the hip to an ankle, with the knee to the front. `ground`: under that foot, which is tipped by `pitch`. */
+	void Leg(V3 hip, V3 ankle, const Frame &ground, double pitch, V3 front)
+	{
+		const double s = p.size, a = THIGH * s, b = SHANK * s;
+		Frame thigh, shin;
+		/* From further away a shoe is one with its shin, so there the ankle goes up until the shoe is on the ground: three times is enough. */
+		for (int i = 0; i < (p.fine ? 1 : 4); i++) {
+			const V3 d = ankle - hip; const double l = std::clamp(Len(d), .05 * s, a + b - .001 * s), along = (a * a + l * l - b * b) / (2 * l);
+			const V3 to = Norm(d), out_ = Norm(front - to * Dot(front, to)), knee = hip + to * along + out_ * std::sqrt(std::max(0.0, a * a - along * along)), end = hip + to * l;
+			auto bone = [&](V3 from, V3 down) { Frame f; f.o = from; f.z = Norm(from - down); f.y = Norm(Cross(f.z, front)); f.x = Cross(f.y, f.z); return f; };
+			thigh = bone(hip, knee); shin = bone(knee, end);
+			if (p.fine || i == 3) break;
+			const double slope = std::asin(std::clamp(-shin.x.z, -1.0, 1.0)), x = slope > 0 ? .13 : HEEL, least = (x * std::sin(slope) + ANKLE * std::cos(slope)) * s, high = Dot(ankle - ground.o, ground.z);
+			ankle = ankle + ground.z * (least - high) * (pitch > 0 || high < least ? 1 : 0);
+		}
+		Frame shoe = ground.Tipped(pitch); shoe.o = ankle;
+		/* A skirt hides the top of a leg, and one to the ground all but the shoes. */
+		if (p.body == piece::BODY_LONG) { this->Put(piece::PERSON_SHOE, shoe, PLAIN); return; }
+		if (p.skirt) { if (p.body != piece::BODY_LADY && p.body != piece::BODY_GRANNY) Add(out, piece::PERSON_THIGH, Plain(thigh.Moved({0, 0, -.25})), p.legs, s, {.88, .88, .4}); } else this->Put(piece::PERSON_THIGH, thigh, p.legs);
+		this->Shin(shin, shoe);
+	}
+	void Body(const Frame &chest, double turn, double nod) ///< The head turns and nods, near enough to see it.
+	{
+		if (!p.fine) { this->Put(p.body, chest, p.coat); return; }
+		const int kind = piece::BodyKind(p.body); constexpr V3 NECK{0, 0, .62};
+		this->Put(piece::BODY_CHEST + kind, chest, p.coat); this->Put(piece::BODY_HEAD + kind, chest.Moved(NECK).Turned(turn).Tipped(nod).Moved(NECK * -1), p.coat);
+	}
+	/** An arm whose hand is `swing` forward. `bend`: of its elbow. */
+	V3 Reach(const Frame &hip, double k, double swing, double bend = .4)
+	{
+		if (!p.fine) { const Frame a = ArmOf(hip, k, swing); this->Put(piece::PERSON_ARM_A + p.skin, a, p.coat); return a.At({.07, 0, -HAND}); }
+		const Frame a = ArmOf(hip, k, swing - bend * .5), b = a.Moved(ELBOW).Tipped(-bend);
+		this->Put(piece::PERSON_UPPER, a, p.coat); this->Put((p.bare ? piece::PERSON_BARE_A : piece::PERSON_FORE_A) + p.skin, b, p.coat);
+		return b.At(V3{.07, 0, -HAND} - ELBOW);
+	}
 };
-/** From the hip down to the lowest part of the shoe, its heel or its toes. */
-double Reach(double thigh, double knee) { const double a = thigh - knee; return THIGH * std::cos(thigh) + SHIN * std::cos(a) + std::max(.055 * std::sin(a), -.125 * std::sin(a)); }
 
-struct Mood { double done = 0, pace = 0; bool umbrella = false; double talk = 0; double t = 0; bool pull = false; }; ///< Metres walked and how fast, 0 to 1. `pull`: a hand forward, for a dog or a child.
+/**
+ * One step after the other. A foot that carries stays where it is, and the knee follows from the hip and that foot, so that no foot slides.
+ * Step k lands `step * k` metres from where somebody left, and the last two where they stop. At both ends the feet are ahead of the body, so that they start and stop with their feet together.
+ */
+struct Steps {
+	double whole, step, feet; ///< `feet`: metres gone, as the feet count them.
+	Steps(double done, double all, double least) : whole(std::max(.01, all)), step(this->whole / std::max(1.0, std::round(this->whole / least))), feet(done + .4 * this->step * (Soft(done / this->step) + Soft((done - this->whole) / this->step + 1))) {}
+	struct Foot { double from, to, stands, swings; }; ///< Metres from the start of its last and its next place. How much of its time on the ground is over, and of its way through the air: 0 to 1.
+	Foot Of(int i) const ///< 0 the left one, 1 the right one.
+	{
+		const double u = this->feet / this->step + .2, k = 2 * std::floor((u - i) / 2) + i, since = u - k;
+		auto place = [&](double n) { return std::clamp(n * this->step, 0.0, this->whole); };
+		return {place(k), place(k + 2), std::clamp(since / 1.2, 0.0, 1.0), std::clamp((since - 1.2) / .8, 0.0, 1.0)};
+	}
+};
+
+struct Mood {
+	double done = 0, pace = 0; ///< Metres walked and how fast, 0 to 1.
+	bool umbrella = false; double talk = 0; double t = 0;
+	bool pull = false;         ///< A hand forward, for a dog or a child.
+	double whole = 1e9;        ///< Metres from where they started to where they stop.
+	double spin = 0, spun = 0; ///< Before they go they turn on the spot: by how much, and how far they are, 0 to 1.
+	double look = 0;           ///< The body and the head turn this much, the feet stay.
+	double kick = 0;           ///< The right foot goes forward.
+	bool wait = false;         ///< Some of those who wait for long read a newspaper.
+	SafeFunction<Frame(double ahead)> way; ///< Where they are when they have gone so much further. Without it straight on.
+};
 /** `feet`: on the ground, x where the person goes. Gives the place of the hand at the side of -y. */
-V3 Stand(List &out, const Someone &p, const Frame &feet, const Mood &m)
+V3 Stand(List &out, const Someone &who, const Frame &feet, const Mood &m, const LifeView &v)
 {
+	Doll doll(out, who, v, feet.o);
+	const Someone &p = doll.p;
 	const Frame g = Sized(feet, p.size);
-	Doll doll{out, p};
-	const double phase = 2 * Pi * m.done / ((p.skirt ? .98 : 1.42) * p.size), wide = (p.skirt ? .28 : .42) * m.pace;
-	double thigh[2], knee[2], high = 0;
-	for (int i = 0; i < 2; i++) { const double a = phase + i * Pi; thigh[i] = wide * std::sin(a) + .02 * m.pace; knee[i] = m.pace * (.06 + (p.skirt ? .5 : .66) * std::pow(std::max(0.0, std::cos(a)), 1.2)); high = std::max(high, Reach(thigh[i], knee[i])); }
-	const double sway = m.pace < .05 ? .012 * std::sin(m.t * .7 + p.seed % 9) : 0;
-	const Frame hip = g.Moved({0, 0, high}).Tipped(.03 * m.pace + sway * .5).Rolled(sway);
-	doll.Put(p.body, hip, p.coat);
-	for (int i = 0; i < 2; i++) doll.Limb(hip, i ? -1 : 1, thigh[i], knee[i]);
-	double left = -.55 * m.pace * std::sin(phase), right = -left;
-	const double grip = (p.hold == Bag || p.hold == Basket || p.hold == Case) ? .25 : 1;
-	if (p.hold == Pram) left = right = .85;
-	if (p.hold == Cane) right = .25 + .25 * m.pace * std::sin(phase);
-	if (m.talk > 0) { left = m.talk * (.55 + .45 * std::sin(m.t * 2.3)) + .08; right = m.talk * .3 * (1 + std::sin(m.t * 1.7 + 2)) + .05; }
-	if (m.umbrella) left = 1.30; else if (p.hold == Balloon) left = .9; else left *= grip;
-	if (m.pull) right = .45;
-	const V3 hand = doll.Reach(hip, 1, left), other = doll.Reach(hip, -1, right);
+	const Steps gait(m.done, m.whole, (p.body == piece::BODY_LONG ? .46 : p.skirt || p.body == piece::BODY_ELDER ? .47 : .63) * p.size);
+	const double turn = Pi * m.done / gait.step, ahead = -std::sin(turn) * m.pace, rest = 1 - Soft(m.pace * 3); // `ahead`: 1 when the left foot is in front.
+	/* Who stands puts their weight on one leg, and after a while on the other. */
+	const double leans = rest * (2 * Soft(.5 + 1.6 * std::sin(m.t * .33 + p.seed % 9)) - 1), side = .024 * leans + .016 * m.pace * std::cos(turn);
+	Frame hip = g.Moved({0, side, .855 - (p.skirt ? .020 : .034) * m.pace + .015 * m.pace * std::cos(2 * turn)}).Turned(-.07 * ahead + .15 * m.look).Rolled(.030 * leans + .012 * m.pace * std::cos(turn));
+
+	struct Step { V3 ankle; double pitch; Frame place; double swings; } step[2];
+	/* The ankle above a foot that rolls over its heel or its toes. */
+	auto rolled = [&](const Frame &f, double a) { const double x = a > 0 ? BALL : HEEL; return f.o + (f.x * (x - x * std::cos(a) + ANKLE * std::sin(a)) + f.z * (x * std::sin(a) + ANKLE * std::cos(a))) * p.size; };
+	const double turns = std::ceil(std::abs(m.spin) / .9);
+	for (int i = 0; i < 2; i++) {
+		const Steps::Foot foot = gait.Of(i);
+		const double k = i ? -1 : 1;
+		/* A foot turns after the other while somebody turns on the spot. */
+		const double u = m.spun * turns, own = turns > 0 ? (std::floor(u) + Soft((u - std::floor(u)) * 2 - i)) / turns : 0, lag = m.spin * (own - Soft(m.spun)), up = turns > 0 ? std::sin(Pi * std::clamp((u - std::floor(u)) * 2 - i, 0.0, 1.0)) * .03 : 0;
+		auto place = [&](double at) {
+			const bool ends = at <= 0 || at >= m.whole;
+			return (m.way ? m.way(at - m.done) : feet.Moved({at - m.done, 0, 0})).Turned(at <= 0 ? lag : 0).Moved({ends && i == int(p.seed % 2) ? .05 * p.size : 0, k * .082 * p.size, 0}).Turned(k * (ends ? .16 : .06));
+		};
+		const Frame from = place(foot.from);
+		const double off = (p.skirt ? .62 : .95) * m.pace * Soft((foot.stands - .5) * 2);
+		step[i] = {rolled(from, off) + from.z * (up * p.size), off, from, foot.swings};
+		if (foot.swings > 0) {
+			const Frame to = place(foot.to);
+			const double on = -.32 * m.pace, s = Soft(foot.swings), q = Mix({off, 0, 0}, {on, 0, 0}, Soft(foot.swings * 1.25)).x;
+			step[i].ankle = Mix(rolled(from, off), rolled(to, on), s) + g.z * ((p.skirt ? .022 : .045) * std::sin(Pi * foot.swings)); step[i].pitch = q;
+			step[i].place = Frame{Mix(from.o, to.o, s), Norm(Mix(from.x, to.x, s)), {}, from.z}; step[i].place.y = Cross(step[i].place.z, step[i].place.x);
+		} else if (const double a = -.32 * m.pace * (1 - Soft(foot.stands / .14)); a < 0 && foot.from > 0) step[i] = {rolled(from, a), a, from, 0};
+		if (i && m.kick > 0) { step[i].ankle = step[i].ankle + g.x * (.36 * m.kick) + g.z * (.12 * m.kick); step[i].pitch = -.4 * m.kick; }
+	}
+	/* Whoever goes around the outside of a bend by the hand of another goes further than their feet count: such a foot is drawn along. */
+	for (Step &q : step) { const V3 d = q.ankle - feet.o, flat = d - feet.z * Dot(d, feet.z); if (const double l = Len(flat), most = .56 * p.size; l > most) { const V3 by = flat * (most / l - 1); q.ankle = q.ankle + by; q.place.o = q.place.o + by; } }
+	/* Low enough for both legs. */
+	double low = 0;
+	for (int i = 0; i < 2; i++) { const V3 d = hip.At({0, i ? -.085 : .085, 0}) - step[i].ankle, flat = d - g.z * (Dot(d, g.z) / (p.size * p.size)); const double most = (THIGH + SHANK - .004) * p.size; low = std::max(low, Dot(d, feet.z) - std::sqrt(std::max(0.0, most * most - Dot(flat, flat)))); }
+	hip.o = hip.o - feet.z * low;
+	for (int i = 0; i < 2; i++) doll.Leg(hip.At({0, i ? -.085 : .085, 0}), step[i].ankle, step[i].place, step[i].pitch, hip.x);
+
+	const double nod = m.talk > 0 ? .05 * m.talk * std::sin(m.t * 3.1) : 0;
+	double left = -.42 * ahead + .02 * m.pace, right = .42 * ahead + .02 * m.pace, crook_left = .12 + m.pace * (.16 + .30 * std::max(0.0, -ahead)), crook_right = .12 + m.pace * (.16 + .30 * std::max(0.0, ahead)), down = 0, aside = 0;
+	const bool grip = p.hold == Bag || p.hold == Basket || p.hold == Case;
+	if (p.hold == Pram) { left = right = .85; crook_left = crook_right = .45; }
+	if (p.hold == Cane) { right = .25 + .25 * m.pace * ahead; crook_right = .3; }
+	if (m.talk > 0) { left = m.talk * (.55 + .45 * std::sin(m.t * 2.3)) + .08; right = m.talk * .3 * (1 + std::sin(m.t * 1.7 + 2)) + .05; crook_left = .15 + 1.3 * m.talk; crook_right = .15 + 1.1 * m.talk; }
+	if (m.umbrella) { left = 1.30; crook_left = .7; } else if (p.hold == Balloon) { left = .9; crook_left = .5; } else if (grip) { left *= .25; crook_left = .08; }
+	if (m.pull) { right = .45; crook_right = .25; }
+	/* What people do while they stand: they look at their watch or their telephone, or put a hand at their side. Only near enough to see their elbows. */
+	const bool grown = p.body != piece::BODY_BOY && p.body != piece::BODY_GIRL, idle = p.fine && grown && rest > 0 && m.talk <= 0 && !m.pull && !m.umbrella && p.hold != Pram && p.hold != Balloon;
+	const bool reads = idle && m.wait && p.hold == Nothing && p.year < 2010 && p.seed % 3 == 0;
+	double phone = 0;
+	if (reads) { left = right = .95 + .02 * std::sin(m.t * .5); crook_left = crook_right = 1.15; down = .24; aside = .10 * std::sin(m.t * .4); }
+	else if (idle) {
+		const double at = m.t / 9 + double(p.seed % 13) * .37, u = at - std::floor(at), what = Dice(p.seed, static_cast<uint64_t>(static_cast<int64_t>(std::floor(at))), 87).Unit(), e = rest * Soft(std::min(u, 1 - u) * 7);
+		auto arm = [&](double &a, double &b, double to, double bend) { a += (to - a) * e; b += (bend - b) * e; };
+		if (what < .16 && !grip) { arm(left, crook_left, .98, 1.75); down = .30 * e; aside = .22 * e; }
+		else if (what < .50 && p.year >= 2005 && p.hold != Cane) { arm(right, crook_right, .92, 1.55); down = .32 * e; aside = -.12 * e; phone = e; }
+		else if (what < .66 && p.hold != Cane) arm(right, crook_right, -.12, .75);
+	}
+	const Frame chest = hip.Turned(.16 * ahead + .45 * m.look).Rolled(-.045 * leans).Tipped(.03 * m.pace + .008 * std::sin(m.t * 1.4));
+	/* The head stays level and looks around a little. */
+	doll.Body(chest, -.09 * ahead + .40 * m.look + aside + (reads || phone > 0 ? 0 : .22 * std::sin(m.t * .41 + p.seed % 7) * std::sin(m.t * .17)), nod + down);
+	const V3 hand = doll.Reach(chest, 1, left, crook_left), other = doll.Reach(chest, -1, right, crook_right);
 	const Frame up = Upright(feet, hand);
+	if (reads) Add(out, piece::NEWSPAPER, Upright(chest, Mix(hand, other, .5)).Tipped(-.45));
+	if (phone > .3) Add(out, piece::PHONE, Upright(chest, other).Tipped(-.6));
 	if (m.umbrella) { Random r = Dice(p.seed, 12); constexpr uint32_t ALL[] = {0x2E3440, 0xC0392B, 0x2F6E8E, 0xE0B040, 0x4E7F5A}; Add(out, piece::UMBRELLA, up.Tipped(-.32), Rgb(ALL[r.Below(5)]), p.size); }
 	else if (p.hold == Bag || p.hold == Basket || p.hold == Case) Add(out, p.hold == Bag ? piece::HAND_BAG : p.hold == Basket ? piece::HAND_BASKET : piece::HAND_CASE, up.Tipped(-left * .3), PLAIN, p.size);
 	else if (p.hold == Balloon) { Random r = Dice(p.seed, 13); constexpr uint32_t ALL[] = {0xD0452F, 0xE8B02E, 0x3F86C0, 0x5FA04E}; Add(out, piece::BALLOON, up.Tipped(-.10 * m.pace + .05 * std::sin(m.t)).Rolled(.05 * std::sin(m.t * 1.3)), Rgb(ALL[r.Below(4)])); }
@@ -232,7 +370,7 @@ Spot2 OnLine(const std::vector<Spot2> &p, const std::vector<double> &upto, doubl
 enum class Who { One, Pair, Cyclist };
 struct Traveller { bool there; Spot2 at, next; double done; double begun = -1, turned = -1; }; ///< `begun`: LifeView::seconds at which they came out of a door. -1: they never leave the street. `turned`: half turns to the left since they went along the line. -1: they look where they go.
 /** Where number `i` of a pavement is now. */
-Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bool doors, Who who)
+Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bool doors, Who who, double later = 0) ///< `later`: seconds from now.
 {
 	Random r = Dice(a.seed, i, 5);
 	const bool pair = who == Who::Pair;
@@ -245,7 +383,7 @@ Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bo
 	if (doors) {
 		double deep = 0;
 		for (const Pavement::Door &d : a.doors) deep = std::max(deep, d.x - a.from);
-		const double slot = (a.length + 2 * deep) / speed + r.In(6, 40), u = v.seconds / slot + start;
+		const double slot = (a.length + 2 * deep) / speed + r.In(6, 40), u = (v.seconds + later) / slot + start;
 		const uint64_t trip = static_cast<uint64_t>(std::floor(u));
 		auto door = [&](uint64_t n) { Random q = Dice(a.seed, i, n * 2 + 1); return a.doors[q.Below(static_cast<int>(a.doors.size()))]; };
 		const Pavement::Door p = door(trip), q = door(trip + 1);
@@ -255,10 +393,10 @@ Traveller TravelAt(const Pavement &a, int i, double speed, const LifeView &v, bo
 		way = {{p.s, p.x}, {p.s, x}, {q.s, x}, {q.s, q.x}};
 		const std::vector<double> upto = measure();
 		if (done > upto.back() - .02) return {};
-		return {true, OnLine(way, upto, std::max(done, .02)), OnLine(way, upto, std::min(done + .05, upto.back())), done, begun};
+		return {true, OnLine(way, upto, std::max(done, .02)), OnLine(way, upto, std::min(done + .4, upto.back())), done, begun}; // They look a bit ahead, so that they turn within some frames.
 	}
 	/* Up on one side and down on the other. */
-	const double whole = 2 * (a.length - 1) + lane(true) - lane(false) + lane(true) - lane(false), u = v.seconds * speed / whole + start;
+	const double whole = 2 * (a.length - 1) + lane(true) - lane(false) + lane(true) - lane(false), u = (v.seconds + later) * speed / whole + start;
 	const uint64_t trip = static_cast<uint64_t>(std::floor(u));
 	if (!busy((double(trip) - start) * whole / speed, trip)) return {};
 	const double done = (u - double(trip)) * whole, m = a.length / 2;
@@ -318,30 +456,34 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 		Random r = Dice(a.seed, i, 6);
 		const bool doors = a.doors.size() > 1 && r.Chance(.7);
 		const double kind = a.work ? 1 : r.Unit(), wide = a.to - a.from;
-		Someone p = SomeoneOf(a.seed * 977 + i, v.year, a.work ? 1 : 2);
-		if (a.work) { WorkClothes(p, v.year, r); p.hold = r.Chance(.35) ? Pram : p.hold == Bag || p.hold == Basket ? Nothing : p.hold; }
+		Someone p = SomeoneOf(a.seed * 977 + i, v, a.work ? 1 : 2);
+		if (a.work) { WorkClothes(p, v, r); p.hold = r.Chance(.35) ? Pram : p.hold == Bag || p.hold == Basket ? Nothing : p.hold; }
 		const bool slow = p.body == piece::BODY_ELDER || p.body == piece::BODY_GRANNY;
 		const double speed = !doors ? 1.15 : slow ? r.In(.7, .85) : r.In(1.1, 1.5);
-		const Traveller w = TravelAt(a, i, speed, v, doors, kind >= .24 && kind < .50 ? Who::Pair : Who::One);
+		const Who who = kind >= .24 && kind < .50 ? Who::Pair : Who::One;
+		const Traveller w = TravelAt(a, i, speed, v, doors, who);
 		if (!w.there) continue;
 		const Frame f = FrameAt(a, w);
 		if (!Near(f.o, v)) continue;
 		const bool clerk = !a.work && Dress(p, v, HourOf(v, w.begun)); // Without prams, dogs and children.
 		Mood m; m.done = w.done; m.pace = 1; m.t = v.seconds + i;
+		/* Where their feet are in a bend. Only near the camera, because it is asked for each foot. */
+		if (const V3 d = f.o - v.eye; Dot(d, d) < v.fine * v.fine) m.way = [&, speed, who, f](double ahead) { const Traveller q = TravelAt(a, i, speed, v, doors, who, ahead / speed); return q.there ? FrameAt(a, q) : f.Moved({ahead, 0, 0}); };
+		const auto beside = [](Mood n, V3 at) { if (n.way) n.way = [way = n.way, at](double ahead) { return way(ahead).Moved(at); }; return n; };
 		const bool wet = v.rain > .25 && Dice(p.seed, 14).Unit() < .8;
 		if (a.work && p.hold == Pram) {
 			/* Its wheel stays on a way that goes up or down. */
 			const V3 back = a.along(std::max(0.0, w.at.s - 1)).o, ahead = a.along(std::min(a.length, w.at.s + 1)).o;
 			const double rise = (ahead.z - back.z) / std::max(.5, std::hypot(ahead.x - back.x, ahead.y - back.y)) * (Dot(f.x, ahead - back) > 0 ? 1 : -1);
-			Stand(out, p, f, m); Add(out, piece::BARROW, f.Moved({1.22 * p.size, 0, 1.22 * p.size * rise}).Tipped(-std::atan(rise)), Rgb(0x4E7F5A));
+			Stand(out, p, f, m, v); Add(out, piece::BARROW, f.Moved({1.22 * p.size, 0, 1.22 * p.size * rise}).Tipped(-std::atan(rise)), Rgb(0x4E7F5A));
 		}
 		else if (kind < .10 && !slow && !clerk) {
 			/* With a pram. */
-			p.hold = Pram; Stand(out, p, f, m); const Frame g = f.Moved({1.02 * p.size, 0, 0}); Add(out, piece::PRAM, g, CoatOf(r));
+			p.hold = Pram; Stand(out, p, f, m, v); const Frame g = f.Moved({1.02 * p.size, 0, 0}); Add(out, piece::PRAM, g, CoatOf(r, v.year));
 		} else if (kind < .24 && !slow && !clerk) {
 			/* With a dog on a lead. */
 			p.hold = Dog; m.pull = true; m.umbrella = wet;
-			const V3 hand = Stand(out, p, f, m);
+			const V3 hand = Stand(out, p, f, m, v);
 			const double size = r.In(.75, 1.15);
 			const Frame g = f.Moved({1.0 + .12 * std::sin(m.t * .6), -.30, 0}).Turned(.12 * std::sin(m.t * .9));
 			PoseDog(out, g, p.seed, w.done, 1, m.t, size);
@@ -352,18 +494,18 @@ void PoseWalkers(const Pavement &a, const LifeView &v, List &out)
 			/* With a child by the hand. */
 			if (p.hold == Cane) p.hold = Nothing;
 			m.pull = true; m.umbrella = wet;
-			Stand(out, p, f, m);
-			const Someone c = SomeoneOf(p.seed + 5000, v.year, 0);
-			Mood n = m; n.umbrella = false; n.pull = false; n.done = w.done * 1.0 + .3; Someone d = c; d.hold = Nothing;
-			Stand(out, d, f.Moved({.12, -.52, 0}), n);
+			Stand(out, p, f, m, v);
+			const Someone c = SomeoneOf(p.seed + 5000, v, 0);
+			Mood n = beside(m, {.12, -.52, 0}); n.umbrella = false; n.pull = false; n.done += .3; Someone d = c; d.hold = Nothing;
+			Stand(out, d, f.Moved({.12, -.52, 0}), n, v);
 		} else if (kind < .50 && wide > 1.0 && (!clerk || kind >= .24)) {
 			/* Two who talk. */
-			m.umbrella = wet; Stand(out, p, f, m);
-			Someone q = SomeoneOf(p.seed + 7000, v.year, 1);
+			m.umbrella = wet; Stand(out, p, f, m, v);
+			Someone q = SomeoneOf(p.seed + 7000, v, 1);
 			if (!a.work) Dress(q, v, HourOf(v, w.begun));
-			Mood n = m; n.done += .35; n.umbrella = false;
-			Stand(out, q, f.Moved({-.05, -.56, 0}), n);
-		} else { m.umbrella = wet; Stand(out, p, f, m); }
+			Mood n = beside(m, {-.05, -.56, 0}); n.done += .35; n.umbrella = false;
+			Stand(out, q, f.Moved({-.05, -.56, 0}), n, v);
+		} else { m.umbrella = wet; Stand(out, p, f, m, v); }
 	}
 }
 
@@ -376,16 +518,16 @@ void PoseCyclists(const Pavement &a, const LifeView &v, List &out)
 		if (!w.there) continue;
 		const Frame f = FrameAt(a, w);
 		if (!Near(f.o, v)) continue;
-		Someone p = SomeoneOf(a.seed * 733 + i, v.year, 1);
+		Someone p = SomeoneOf(a.seed * 733 + i, v, 1);
 		Dress(p, v, HourOf(v, w.begun));
-		if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_COAT : piece::BODY_CASUAL; p.legs = Rgb(0x3C4450); Fit(p); }
+		if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_COAT : piece::BODY_CASUAL; p.legs = Rgb(0x3C4450); Fit(p); if (v.year >= 1965) Season(p, v); }
 		p.size = 1;
-		Add(out, piece::CYCLE, f, CoatOf(r));
+		Add(out, piece::CYCLE, f, CoatOf(r, v.year));
 		for (double x : {-.53, .53}) Add(out, piece::CYCLE_WHEEL, f.Moved({x, 0, .34}).Tipped(w.done / .34));
 		/* They pedal, and sometimes let it roll. */
 		const double turn = w.done / .34 / 2.6;
 		Add(out, piece::CYCLE_CRANK, f.Moved({-.04, 0, .30}).Tipped(turn));
-		Doll doll{out, p};
+		Doll doll(out, p, v, f.o);
 		const Frame hip = f.Moved({-.24, 0, .95});
 		for (double k : {-1.0, 1.0}) {
 			const double t = turn + (k > 0 ? 0 : Pi), x = -.04 + .17 * std::cos(t) + .24, z = .30 - .17 * std::sin(t) + .03 - .95; // From the hip to the pedal.
@@ -394,8 +536,8 @@ void PoseCyclists(const Pavement &a, const LifeView &v, List &out)
 			doll.Limb(hip, k, to + a1, bend);
 		}
 		const Frame body = hip.Tipped(.28);
-		doll.Put(p.body, body, p.coat);
-		for (double k : {-1.0, 1.0}) doll.Reach(body, k, 1.12);
+		doll.Body(body, .10 * std::sin(v.seconds * .5 + i), -.22);
+		for (double k : {-1.0, 1.0}) doll.Reach(body, k, 1.12, .3);
 	}
 }
 
@@ -420,11 +562,11 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 			if (!Near(stand(x, y, 0).o, v)) continue;
 			for (int j = 0; j < size; j++) {
 				const double t = turn + 2 * Pi * j / size;
-				Someone p = SomeoneOf(a.seed * 577 + first + j, v.year, 2);
+				Someone p = SomeoneOf(a.seed * 577 + first + j, v, 2);
 				Dress(p, v, NOON);
 				Mood m; m.t = v.seconds + j * 3.1 + group; m.umbrella = wet;
 				m.talk = Soft(std::sin(v.seconds * .35 + 2 * Pi * j / size + group) * 2); // One after another.
-				Stand(out, p, stand(x + wide * std::cos(t), y + wide * std::sin(t), t + Pi), m);
+				Stand(out, p, stand(x + wide * std::cos(t), y + wide * std::sin(t), t + Pi), m, v);
 			}
 		} else if (kind < .60) {
 			/* Two children with a ball. */
@@ -435,24 +577,24 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 			const double beat = v.seconds / 1.7 + group * .37, u = beat - std::floor(beat);
 			const bool on = static_cast<int64_t>(std::floor(beat)) % 2 == 0;
 			for (int j = 0; j < 2; j++) {
-				Someone p = SomeoneOf(a.seed * 577 + first + j, v.year, 0); p.hold = Nothing;
+				Someone p = SomeoneOf(a.seed * 577 + first + j, v, 0); p.hold = Nothing;
 				const double k = j ? 1 : -1, yaw = way + (j ? Pi : 0), kick = (on == (j == 0)) ? std::exp(-u * 7) : std::exp(-(1 - u) * 5);
-				Mood m; m.t = v.seconds * 2 + j; m.done = .25; m.pace = kick * .9; m.talk = .3;
-				Stand(out, p, stand(x + k * room * std::cos(way), y + k * room * std::sin(way), yaw), m);
+				Mood m; m.t = v.seconds * 2 + j; m.kick = kick; m.talk = .3;
+				Stand(out, p, stand(x + k * room * std::cos(way), y + k * room * std::sin(way), yaw), m, v);
 			}
 			const double at = (on ? -1 + 2 * u : 1 - 2 * u) * (room - .32);
 			const Frame f = stand(x + at * std::cos(way), y + at * std::sin(way), way);
 			Add(out, piece::BALL, f.Moved({0, 0, .11 + .5 * 4 * u * (1 - u) * (group % 2 ? 1 : .15)}).Tipped((on ? at : at) / .11), PLAIN);
 		} else {
-			Someone p = SomeoneOf(a.seed * 577 + first, v.year, r.Chance(.2) ? 0 : 2);
+			Someone p = SomeoneOf(a.seed * 577 + first, v, r.Chance(.2) ? 0 : 2);
 			Dress(p, v, NOON);
 			const bool young = p.body == piece::BODY_BOY || p.body == piece::BODY_GIRL;
 			const double speed = young ? 1.9 : p.hold == Cane ? .7 : r.In(.8, 1.1);
 			const Roaming w = Roam(a.seed, first, v.seconds, a.radius, speed, young ? 3 : 12, free);
 			const Frame f = stand(w.x, w.y, w.yaw);
 			if (!Near(f.o, v)) continue;
-			Mood m; m.done = w.done; m.pace = w.pace; m.t = v.seconds + first; m.umbrella = wet && !young;
-			Stand(out, p, f, m);
+			Mood m; m.done = w.done; m.pace = w.pace; m.t = v.seconds + first; m.umbrella = wet && !young; m.whole = Len(w.b - w.a); m.spin = std::remainder(w.after - w.before, 2 * Pi); m.spun = std::clamp(w.now / TURN, 0.0, 1.0);
+			Stand(out, p, f, m, v);
 		}
 	}
 }
@@ -460,19 +602,19 @@ void PoseGathering(const Gathering &a, const LifeView &v, List &out)
 void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out)
 {
 	if (!Near(seat.o, v)) return;
-	Someone p = SomeoneOf(seed * 389 + 3, v.year, 1);
+	Someone p = SomeoneOf(seed * 389 + 3, v, 1);
 	Dress(p, v, NOON);
-	if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_GENT : piece::BODY_CASUAL; p.legs = Rgb(0x47525C); Fit(p); }
+	if (p.skirt) { p.body = v.year < 1965 ? piece::BODY_GENT : piece::BODY_CASUAL; p.legs = Rgb(0x47525C); Fit(p); Season(p, v); }
 	p.size = 1;
 	Random r = Dice(seed, 21);
-	Doll doll{out, p};
+	Doll doll(out, p, v, seat.o);
 	const double t = v.seconds + r.In(0, 60);
 	const Frame hip = seat.Moved({0, 0, .055}), body = hip.Tipped(-.08 + .02 * std::sin(t * .5)).Turned(.12 * std::sin(t * .23));
-	doll.Put(p.body, body, p.coat);
+	const bool reads = r.Chance(.35);
+	doll.Body(body, reads ? .08 * std::sin(t * .4) : .45 * std::sin(t * .31) * std::sin(t * .13), reads ? .28 : .03);
 	/* Feet on the ground, .45 m below the seat. */
 	for (double k : {-1.0, 1.0}) doll.Limb(hip, k, 1.52, 1.47 + .12 * (k > 0) + (r.Chance(.4) ? .06 * Soft(std::sin(t * 5)) : 0));
-	const bool reads = r.Chance(.35);
-	const V3 a = doll.Reach(body, 1, reads ? 1.0 : .62), b = doll.Reach(body, -1, reads ? 1.0 : .55);
+	const V3 a = doll.Reach(body, 1, reads ? 1.0 : .62, reads ? 1.0 : .7), b = doll.Reach(body, -1, reads ? 1.0 : .55, reads ? 1.0 : .6);
 	if (reads) Add(out, piece::NEWSPAPER, Upright(seat, Mix(a, b, .5)).Tipped(-.35));
 }
 
@@ -495,29 +637,33 @@ bool PoseErrand(const Errand &e, const LifeView &v, List &out)
 	const double t = v.seconds - e.begun, total = LengthOf(e.line);
 	if (total < .1) return false;
 	if (t < 0) return true;
-	Someone p = SomeoneOf(e.seed, v.year, e.carry >= 0 ? 1 : 2);
+	Someone p = SomeoneOf(e.seed, v, e.carry >= 0 ? 1 : 2);
 	double d = t * e.speed, way = 1; bool full = false;
-	Mood m; m.pace = 1; m.t = v.seconds + double(e.seed % 97);
+	Mood m; m.pace = 1; m.t = v.seconds + double(e.seed % 97); m.done = d;
 	if (e.carry >= 0) {
-		/* To and fro, with a rest at both ends. */
-		const double leg = total / e.speed, u = std::fmod(t, 2 * (leg + PICK));
-		full = u < leg; way = u < leg + PICK / 2 || u > 2 * leg + 1.5 * PICK ? 1 : -1;
-		d = u < leg ? u * e.speed : u < leg + PICK ? total : std::max(0.0, total - (u - leg - PICK) * e.speed);
-		if ((u >= leg && u < leg + PICK) || u > 2 * leg + PICK) m.pace = 0;
+		/* To and fro. Before each way they rest, take something up or put it down, and turn. */
+		const double half = PICK + total / std::min(e.speed, total / START) + START, u = std::fmod(t, 2 * half), now = std::fmod(u, half);
+		way = u < half ? 1 : -1; full = (now > PICK * .4) == (way > 0);
+		const Going g = GoneAt(total, e.speed, now - PICK);
+		d = way > 0 ? g.done : total - g.done; m.done = g.done; m.pace = g.pace; m.whole = total;
+		m.spin = Pi; m.spun = std::clamp((now - PICK + TURN) / TURN, 0.0, 1.0);
 		Random r = Dice(e.seed, 6);
-		WorkClothes(p, v.year, r); p.hold = full ? Pram : Nothing;
+		WorkClothes(p, v, r); p.hold = full ? Pram : Nothing;
 	} else if (d >= total) return false;
 	else Dress(p, v, HourOf(v, e.begun));
-	m.done = d;
-	const V3 here = PlaceOn(e.line, d);
-	if (!Near(here, v)) return true;
 	/* They look a bit ahead, so that they turn softly at a corner. */
-	V3 ahead = PlaceOn(e.line, std::min(total, d + .35)) - PlaceOn(e.line, std::max(0.0, d - .15)); ahead.z = 0;
-	Frame f; f.o = here;
-	if (Len(ahead) > 1e-4) f.x = Norm(ahead) * way;
-	f.y = Cross(f.z, f.x);
+	auto at = [&](double q) {
+		V3 ahead = PlaceOn(e.line, std::clamp(q + .35, 0.0, total)) - PlaceOn(e.line, std::clamp(q - .15, 0.0, total)); ahead.z = 0;
+		Frame f; f.o = PlaceOn(e.line, std::clamp(q, 0.0, total));
+		if (Len(ahead) > 1e-4) f.x = Norm(ahead) * way;
+		f.y = Cross(f.z, f.x);
+		return f.Turned(-m.spin * (1 - Soft(m.spun)));
+	};
+	const Frame f = at(d);
+	if (!Near(f.o, v)) return true;
+	m.way = [&](double ahead) { return at(d + ahead * way); };
 	m.umbrella = v.rain > .25 && e.carry < 0 && Dice(p.seed, 14).Unit() < .8;
-	Stand(out, p, f, m);
+	Stand(out, p, f, m, v);
 	if (full) Add(out, e.carry, f.Moved({.44 * p.size, 0, .98 * p.size}), e.colour, .5, {.75, .42, 1.1});
 	return true;
 }
@@ -618,7 +764,7 @@ void PoseWaiters(std::span<const Placement> waiters, const LifeView &v, int whol
 		n++;
 		if (w.piece < 0) continue;
 		const uint64_t seed = static_cast<uint64_t>(std::llround(std::abs(w.frame.o.x) * 50)) * 31 + static_cast<uint64_t>(std::llround(std::abs(w.frame.o.y) * 50));
-		Someone p = SomeoneOf(seed, v.year, 1);
+		Someone p = SomeoneOf(seed, v, 1);
 		p.coat = w.tint;
 		Placement q = w;
 		if (v.folk != Folk::City) {
@@ -638,7 +784,8 @@ void PoseWaiters(std::span<const Placement> waiters, const LifeView &v, int whol
 			p.size = w.scale;
 			Mood m; m.t = t; m.umbrella = v.rain > .25;
 			m.talk = m.umbrella ? 0 : .8 * Soft(std::sin(t * .21) * 4 - 2.2);
-			Stand(out, p, w.frame.Turned(turn), m);
+			m.look = turn; m.wait = true;
+			Stand(out, p, w.frame, m, v);
 			continue;
 		}
 		const double lean = .022 * std::sin(t * .55);
@@ -656,9 +803,9 @@ void PoseCrew(std::span<const Crew> crew, bool coats, uint64_t seed, const LifeV
 		const uint64_t who = seed * 641 + n++;
 		if (!Near(c.at.o, v)) continue;
 		Random r = Dice(who, 23);
-		Someone p = SomeoneOf(who, v.year, !coats && c.doing < Doing::Drum && r.Chance(.22) ? 0 : 1);
+		Someone p = SomeoneOf(who, v, !coats && c.doing < Doing::Drum && r.Chance(.22) ? 0 : 1);
 		p.hold = Nothing;
-		if (coats) WorkClothes(p, v.year, r);
+		if (coats) WorkClothes(p, v, r);
 		if (c.doing == Doing::Drum || c.doing == Doing::Blow) { if (p.skirt || p.body == piece::BODY_WORKER) p.body = piece::BODY_GENT; p.coat = Rgb(0xB8352F); p.legs = Rgb(0x2F3A4E); Fit(p); }
 		const double t = v.seconds + r.In(0, 60);
 		/* How far the body bends, and both arms forward. */
@@ -677,12 +824,11 @@ void PoseCrew(std::span<const Crew> crew, bool coats, uint64_t seed, const LifeV
 			default: break;
 		}
 		const Frame g = Sized(c.at.Moved({0, 0, hop}).Turned(turn), p.size);
-		Doll doll{out, p};
-		/* The feet stay below: the hips go back when somebody bends. */
-		const double lean = std::max(0.0, bend) * .35, foot = std::max(Reach(lean, lean), Reach(0, 0));
-		const Frame legs = g.Moved({-.06 * bend, 0, foot}), hip = legs.Tipped(bend);
-		doll.Put(p.body, hip, p.coat);
-		for (double k : {1.0, -1.0}) doll.Limb(legs, k, .05 * k * (c.doing <= Doing::Sweep), .02);
+		Doll doll(out, p, v, c.at.o);
+		/* The feet stay: the hips go back and down when somebody bends. */
+		const Frame legs = g.Moved({-.10 * bend, 0, .855 - .05 * std::abs(bend)}), hip = legs.Tipped(bend);
+		doll.Body(hip, 0, -.4 * bend);
+		for (double k : {1.0, -1.0}) { const Frame foot = c.at.Moved({.07 * k * p.size * (c.doing <= Doing::Sweep), .095 * k * p.size, hop}).Turned(k * .12); doll.Leg(legs.At({0, k * .085, 0}), foot.At({0, 0, ANKLE * p.size}), foot, 0, legs.x); }
 		const V3 a = doll.Reach(hip, 1, left), b = doll.Reach(hip, -1, right);
 		/** A tool whose x points along `way`. */
 		auto tool = [&](int what, V3 at, V3 way, V3 tint = PLAIN) { Frame f; f.o = at; f.x = Norm(way); f.y = Norm(Cross(g.z, f.x)); if (Len(Cross(Norm(g.z), f.x)) < .05) f.y = Norm(g.y); f.z = Cross(f.x, f.y); Add(out, what, f, tint); };
@@ -764,7 +910,7 @@ constexpr double STRIDE = .90, LEAP = 2.6, WALKS = .9; ///< Metres of a deer of 
 template <class F> Walk Wander(uint64_t seed, uint64_t who, double t, double radius, double size, F free)
 {
 	const Roaming w = Roam(seed, who, t, radius, WALKS, 28, free);
-	const Way way(w.a, w.b, w.before, Len(w.b - w.a) < .05 ? w.before : std::atan2(w.b.y - w.a.y, w.b.x - w.a.x));
+	const Way way(w.a, w.b, w.before, std::atan2(w.b.y - w.a.y, w.b.x - w.a.x)); // Also for the shortest step: the next way begins with this direction.
 	const double whole = way.Whole(), total = std::max(.01, whole), end = .7 + total / std::min(WALKS, total / START) + START, resting = std::max(0.0, w.now - end);
 	const Going g = GoneAt(total, WALKS, w.now - .7); const double done = std::min(g.done, whole);
 	return {way, done, done + STRIDE * size * std::min(1.0, resting / .6), g.pace, std::clamp(resting / (w.slot - end), 0.0, 1.0), resting, w.leg};
@@ -933,7 +1079,16 @@ void PoseAnimals(const Herd &h, const LifeView &v, List &out, const Nerves *n, s
 				const double since = n ? n->now - n->begun - n->lasts : 1e9;
 				const bool runs = since < 0;
 				const double real = size * h.size;
-				auto roam = [&](V3 middle, double clock) { return Wander(h.seed, i, clock, h.radius, real, [&](double x, double y) { return !h.free || h.free(middle.x + x, middle.y + y); }); };
+				/* Each has a round piece of the meadow of its own, so that nobody walks through another. It lies nearer to the middle where the land is not free. */
+				const double half = h.count > 1 ? std::sin(Pi / h.count) : 1, wide = h.radius * half / (1 + half), aim = 2 * Pi * (i + Dice(h.seed, 67).Unit()) / h.count;
+				auto roam = [&](V3 middle, double clock) {
+					V3 patch = h.count > 1 ? V3{std::cos(aim), std::sin(aim), 0} * (h.radius - wide) : V3{};
+					auto open = [&](double x, double y) { return !h.free || h.free(middle.x + patch.x + x, middle.y + patch.y + y); };
+					for (int k = 4; k-- > 0 && !open(0, 0);) patch = k ? patch * (k / (k + 1.0)) : V3{};
+					Walk w = Wander(h.seed, i, clock, std::max(1.0, wide - .8 * h.size), real, open);
+					w.way.a = w.way.a + patch; w.way.b = w.way.b + patch;
+					return w;
+				};
 				const Walk w = roam(n ? n->to : h.middle, n ? n->clock : t);
 				Deer now; now.stag = stag; now.young = young; now.seconds = t + shift;
 				Way::Place place; std::array<Foot, 4> feet;
@@ -1163,14 +1318,15 @@ std::vector<Placement> SampleLife(int which, double seconds, Shape &body)
 	LifeView v; v.seconds = seconds; v.far = 1000;
 	if (which == 0) {
 		flat(-30, 30, -20, 20, 0, pave);
-		for (int n = 0; n < 14; n++) for (int row = 0; row < 2; row++) {
-			const int b = n < 10 ? piece::BODY_GENT + n : piece::BODY_SUIT_A + n - 10;
-			Someone p = SomeoneOf(60 + n + row * 20, 1950, 1); p.body = b; p.legs = Rgb(0x3C4450); Fit(p);
+		v.fine = 1000;
+		for (int n = 0; n < piece::BODY_KINDS; n++) for (int row = 0; row < 2; row++) {
+			const int b = piece::BodyOf(n);
+			Someone p = SomeoneOf(60 + n + row * 20, v, 1); p.body = b; p.legs = Rgb(0x3C4450); Fit(p); p.bare = b == piece::BODY_TEE || b == piece::BODY_SUMMER;
 			if (b == piece::BODY_BOY || b == piece::BODY_GIRL) p.size = .68; else p.size = 1;
-			constexpr Hold THINGS[] = {Case, Bag, Cane, Basket, Nothing, Bag, Nothing, Nothing, Balloon, Nothing, Case, Nothing, Bag, Basket}; p.hold = THINGS[n];
-			Frame f; f.o = {row * 2.2, (6.5 - n) * 1.05, 0}; f = f.Turned(Pi + .35);
-			Mood m; m.t = n; m.pace = row ? 1 : 0; m.done = n * .33; m.umbrella = row == 1 && (n == 1 || n == 7);
-			Stand(out, p, f, m);
+			constexpr Hold THINGS[] = {Case, Bag, Cane, Basket, Nothing, Bag, Nothing, Nothing, Balloon, Nothing, Case, Nothing, Bag, Basket}; p.hold = n < 14 ? THINGS[n] : Nothing;
+			Frame f; f.o = {row * 2.2, ((piece::BODY_KINDS - 1) / 2.0 - n) * 1.05, 0}; f = f.Turned(Pi + .35);
+			Mood m; m.t = n; m.pace = row ? 1 : 0; m.done = n * .33 + seconds * 1.3 * row; m.umbrella = row == 1 && (n == 1 || n == 7);
+			Stand(out, p, f, m, v);
 		}
 	} else if (which == 1 || which == 5) {
 		flat(-45, 45, -20, 20, -.02, grass);

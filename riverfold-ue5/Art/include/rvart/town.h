@@ -37,6 +37,7 @@ struct TownArt {
 	bool dressed = false;             ///< Blinds, curtains, plants and lamps in the windows of large buildings, different in each. False: all alike, as until version 36.
 	double trade = -1;                ///< How full the shops of the town are, 0 to 1: more or fewer stalls on squares and at market halls. Below 0: as until version 37. The picture only changes when TradeOf changes.
 	double grass = 0, vines = 0;      ///< How much of them grows against the walls, 0 to 1: more at old houses. For Overgrow in yard.h.
+	int now = 0;                      ///< The year of the game: what people put on their chimneys. 0: nothing.
 	bool halls = false;               ///< Only for Hot: public buildings of the south, see adobe.h.
 };
 

@@ -256,6 +256,7 @@ constexpr double DRIVEWAY_SPEED = 3.5;
 constexpr int ROAD_PATIENCE = 600;        ///< Ticks at a crossing, after which somebody goes before the larger road.
 constexpr int ROAD_LOST = 1500;           ///< Ticks, after which somebody takes any way that is free, so that no jam lasts for ever.
 constexpr int ROAD_STUCK = 3000;          ///< Ticks. When all in a circle have waited so long for each other, one is towed to a depot.
+constexpr int YARD_NEWS = 3 * MONTH_TICKS; ///< A vehicle that can't get out of its depot for so long is news.
 constexpr double WAY_HASTE = 1.2;         ///< How much a search prefers roads towards the goal. With 1 it finds the very best way, but looks at five times as many roads.
 constexpr int GATE_SECONDS = 9;           ///< A level crossing closes so long before the train: a slow truck of 16 m needs six.
 constexpr int GREEN_TICKS = 200, GREEN_MOST = 600; ///< Of traffic lights: 10 seconds, and up to 30 while more come.

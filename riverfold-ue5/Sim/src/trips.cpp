@@ -191,6 +191,7 @@ bool Traffic::DriveOut(RoadVehicle &v, Scene &scene)
 	const int64_t tick = scene.economy.clock.tick;
 	auto y = this->lanes->streets->yards.find(v.depot);
 	if (y == this->lanes->streets->yards.end() || this->gate_of.contains(v.depot)) return false;
+	this->GiveBack(v);
 	v.searched = tick;
 	Unit::Trouble trouble;
 	if (!this->Decide(v, v.order, scene, trouble)) { this->Vex(v, trouble, scene); return false; }
@@ -201,12 +202,15 @@ bool Traffic::DriveOut(RoadVehicle &v, Scene &scene)
 	const bool both = street.plain || (street.tram && !street.cars && this->lanes->LanesOf(near) == 1 && this->lanes->LanesOf(far) == 1);
 	/* Looking for a way takes much more work than looking out of the gate. */
 	auto may = [&](Way w) { const Lane l(w, 0); const double join = this->lanes->OnEdge(w, y->second.s) + DRIVEWAY; return this->lanes->LanesOf(w) && this->MayJoin(v, l, join - this->Driveway(y->second, l, true).end); };
-	if (v.trouble == Unit::Trouble::None && !may(near) && !(both && may(far))) return false;
+	const bool late = v.waiting >= 0 && tick - v.waiting >= ROAD_PATIENCE;
+	auto wait = [&] { if (v.waiting < 0) v.waiting = tick; return false; };
+	if (v.trouble == Unit::Trouble::None && !(this->lanes->LanesOf(near) && this->LetIn(v, Lane(near, 0), this->lanes->OnEdge(near, y->second.s) + DRIVEWAY - this->Driveway(y->second, Lane(near, 0), true).end, tick)) && (late || !(both && may(far)))) return wait();
 	const std::vector<Goal> goals = this->GoalsOf(v, scene);
 	Found best;
 	Way way;
 	for (Way w : {near, far}) {
-		if (!this->lanes->LanesOf(w) || (w == far && !both)) continue;
+		/* Who waited long enough for the other side of the road goes along with the traffic and turns later. */
+		if (!this->lanes->LanesOf(w) || (w == far && (!both || (late && best.found)))) continue;
 		Found f = this->Find(v, w, this->lanes->OnEdge(w, y->second.s) + DRIVEWAY, goals);
 		if (w == far) f.cost += 4;
 		if (f.found && (!best.found || f.cost < best.cost)) { best = f; way = w; }
@@ -217,10 +221,10 @@ bool Traffic::DriveOut(RoadVehicle &v, Scene &scene)
 	Strip out = this->Driveway(y->second, lane, true);
 	const double join = this->lanes->OnEdge(way, y->second.s) + DRIVEWAY;
 	v.speed = 0;
-	if (!this->MayJoin(v, lane, join - out.end)) return false;
+	if (!this->MayJoin(v, lane, join - out.end)) return wait();
 	if (way == far) {
 		const double at = this->lanes->OnEdge(near, y->second.s);
-		if (!this->Borrow(v, Lane(near, 0), at - DRIVEWAY - 3, at + DRIVEWAY + 3)) return false;
+		if (!this->Borrow(v, Lane(near, 0), at - DRIVEWAY - 3, at + DRIVEWAY + 3)) return wait();
 	}
 	Strip on;
 	on.lane = lane; on.from = join; on.end = this->lanes->End(way);
@@ -426,15 +430,19 @@ void Traffic::LeaveYards(Scene &scene)
 	std::map<uint32_t, std::vector<RoadVehicle *>> all;
 	for (auto &[id, v] : this->vehicles) {
 		if (v.state != TrainState::InDepot) continue;
+		if (v.stopped || v.timer > 0) { this->GiveBack(v); v.waiting = -1; }
 		if (v.timer > 0) { v.timer--; continue; }
 		if ((tick + v.depot * 7) % (ROAD_SEARCH / 3) == 0 && !v.stopped && (v.trouble != Unit::Trouble::NoWay || tick - v.searched >= ROAD_SEARCH_LOST)) all[v.depot].push_back(&v);
 	}
 	for (auto &[yard, list] : all) {
+		int64_t first = tick;
+		for (const RoadVehicle *v : list) if (v->waiting >= 0) first = std::min(first, v->waiting);
+		if (this->lanes->streets->yards.contains(yard) && tick - first >= YARD_NEWS && tick - first < YARD_NEWS + ROAD_SEARCH / 3) this->Tell(*list.front(), NewsKind::TrainJam, 1, "Vehicles have been waiting for three months to get out of " + rv::ItemOf(this->lanes->streets->yards, yard).name + ", because the road in front of it is full. Fewer vehicles, or a depot beside a quieter road, would help.", scene);
 		std::stable_sort(list.begin(), list.end(), [](const RoadVehicle *a, const RoadVehicle *b) { return a->searched < b->searched; });
 		for (RoadVehicle *v : list) {
 			const int64_t before = this->searches;
 			if (this->gate_of.contains(yard)) break;
-			if (this->MayGo(*v, scene)) this->DriveOut(*v, scene);
+			if (this->MayGo(*v, scene)) this->DriveOut(*v, scene); else { this->GiveBack(*v); v->waiting = -1; }
 			if (this->searches != before) break;
 		}
 	}
@@ -508,7 +516,7 @@ void Traffic::Step(Scene &scene, const Trains &trains)
 		}
 		default: break;
 	}
-	for (auto &[id, v] : this->vehicles) if ((tick + id * 13) % 200 == 0 && ((v.waiting >= 0 && tick - v.waiting > ROAD_STUCK) || (v.state == TrainState::Turning && v.timer < -ROAD_STUCK)) && this->Jammed(v)) this->Tow(v, scene);
+	for (auto &[id, v] : this->vehicles) if ((tick + id * 13) % 200 == 0 && ((v.waiting >= 0 && tick - v.waiting > ROAD_STUCK && v.state != TrainState::InDepot) || (v.state == TrainState::Turning && v.timer < -ROAD_STUCK)) && this->Jammed(v)) this->Tow(v, scene);
 	this->StepCars(scene);
 	this->Tolls(scene);
 }
@@ -616,7 +624,7 @@ void Traffic::Remove(uint32_t id, Scene &scene)
 	auto v = this->vehicles.find(id);
 	if (v == this->vehicles.end()) return;
 	scene.stations.Vanish(v->second.caller, v->second.holds, scene.economy);
-	if (!v->second.way.empty()) this->Unregister(v->second);
+	if (!v->second.way.empty()) this->Unregister(v->second); else this->GiveBack(v->second);
 	const uint32_t list = v->second.list;
 	this->vehicles.erase(v);
 	this->SyncLine(list, scene);

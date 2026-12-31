@@ -255,6 +255,7 @@ void Server::Open(std::unique_ptr<World> world, const std::vector<uint8_t> &book
 	this->host = std::make_unique<on::Host>(std::move(world), this->version, "", on::Host::Wires{[this](uint32_t line, std::vector<uint8_t> b) { this->wire.Send(line, std::move(b)); }, [this](uint32_t line) { this->wire.Close(line); }}, this->parallel, this->Aside());
 	if (!book.empty() && !this->host->Recall(book)) this->Wrong("The file with the players of this game is damaged, or from an older version. Everybody comes in as somebody new.");
 	this->host->Locks(this->keys.game, this->keys.managers);
+	this->host->introduces = this->plan.introduces;
 	on::HouseRules rules = this->host->Room().rules;
 	rules.name = this->plan.name; rules.most_players = this->plan.players; rules.most_companies = this->plan.companies;
 	rules.pause_below = this->plan.empty_pause ? 1 : 0; rules.again_in = this->plan.again_in; rules.keep_every = this->plan.save_every;
