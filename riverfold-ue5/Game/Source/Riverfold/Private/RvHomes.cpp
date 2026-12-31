@@ -181,11 +181,12 @@ void AddShape(FRvMesh& M, const art::Shape& S, const FVector& Origin)
 	}
 }
 
-bool RvFar(int32 Piece)
-{
-	static const bool bTowns = FParse::Param(FCommandLine::Get(), TEXT("RvFarTowns")), bWorks = FParse::Param(FCommandLine::Get(), TEXT("RvFarWorks"));
-	return (bTowns || bWorks) && Piece < art::piece::COUNT && art::HasFar(Piece) && (art::InTown(Piece) ? bTowns : bWorks);
-}
+static std::atomic<bool> GRvFar = false; // Squares are made on other threads.
+void RvSetFar(bool bOn) { GRvFar = bOn; }
+static bool FarTowns() { static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("RvFarTowns")); return bOn || GRvFar; }
+static bool FarWorks() { static const bool bOn = FParse::Param(FCommandLine::Get(), TEXT("RvFarWorks")); return bOn || GRvFar; }
+bool RvFarOn() { return FarTowns() || FarWorks(); }
+bool RvFar(int32 Piece) { return RvFarOn() && Piece < art::piece::COUNT && art::HasFar(Piece) && (art::InTown(Piece) ? FarTowns() : FarWorks()); }
 
 bool RvVaried() { static const bool bOn = RvHas(TEXT("Varied")); return bOn; }
 bool RvDepotLooks() { static const bool bOn = RvVaried() && RvHas(TEXT("DepotLooks")); return bOn; }

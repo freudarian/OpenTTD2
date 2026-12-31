@@ -1,5 +1,5 @@
 #!/bin/bash
-# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | checks [NAME] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
+# For development: dev.sh build | assets [-RvArt] | shots NAME [game options] | package Development|Shipping | test NAME [game options] | costs NAME [game options] | cheap NAME [game options] | levels [game options] | checks [NAME] [game options] | together [game options] | server [game options] | newcomer [game options] | first [game options] | firststart [Development|Shipping] [game options] | programs | film NAME | version [build] [long]
 cd "$(dirname "$0")/.."
 # The pictures of what a player can choose, and the logo: the game reads them from its Content folder.
 mkdir -p Game/Content/Choices && cp -u Art/pictures/choices/*.png Art/logo/riverfold-logo.png Game/Content/Choices/ 2>/dev/null
@@ -36,6 +36,17 @@ test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/River
 costs) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-2400} bash Scripts/dev.sh test "$n" -RvCosts "$@" ;;
 # Only what could become cheaper, with a picture of each, all of it twice: about half an hour. With -RvOnly=light+fine only these words, one minute for each.
 cheap) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-3600} bash Scripts/dev.sh test "$n" -RvCosts=cheap "$@" ;;
+# What each quality of the picture gives, on a wide and on an ordinary screen, with pictures and the memory of the graphics card, and last what the game chooses by itself: Docs/quality.md. No mouse. About 25 minutes (a guess). LEVELS="0 3" SIZES=1920x1080 does only those.
+levels) shift; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; f=$d/Saved/Tests
+	one() { local n=$1 x=$2 g p; shift 2; g="$f/$n-card.txt"; mkdir -p "$f"; rm -f "$f/$n.txt" "$g"
+		nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -l 2 > "$g" 2> /dev/null & p=$!
+		run 300 $e -windowed -ResX=${x%x*} -ResY=${x#*x} -ForceRes -nosound -unattended -RvTest=$n "$@"
+		kill $p 2> /dev/null; wait $p 2> /dev/null
+		echo "== $n"; [ -e "$f/$n.txt" ] || { echo "FAILED $n: the test did not come to its end"; return; }
+		grep -E "^(test|part|all|street level|low flight) " "$f/$n.txt"; sort -n "$g" | awk 'NR == 1 { a = $1 } { b = $1 } END { if (NR) print "memory of the card: " b " MB, of which " a " MB before or beside the game" }'; }
+	for x in ${SIZES:-3440x1440 1920x1080}; do for q in ${LEVELS:-0 1 2 3}; do one level$q-${x%x*} $x -RvQuality=$q "$@"; done; done
+	for q in ${LEVELS:-0 1 2 3}; do run 400 $e -RenderOffscreen -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvShots -RvTest=level$q- -RvQuality=$q "$@"; done; echo "Pictures: $(ls $d/Saved/Shots/level* 2> /dev/null | wc -l) in $d/Saved/Shots"
+	one level-chosen 3440x1440 -RvChoose "$@"; grep -o "Riverfold quality: .*" $d/Saved/Logs/Riverfold.log ;;
 # What a person would try after a new build, with the real mouse and keys: see RvChecks.cpp. Without a name all of them, and a second start for the changed key.
 checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; w="-windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960"
 	[ "$n" = tunnel ] && w="${w/-RvMap=5/-RvMap=7} -RvRelief=2" # A land where a town soon digs one.

@@ -288,8 +288,11 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for 
 | People at work in harbours, shipyards and airports, worn concrete | `AddHands` in `RvHomes.cpp` | a harbour where something waits, by day, from 100 m; off with -RvNoPortLife |
 | Harbours and airports in the look of their world | `AddDock` and `AddAirport` in `RvHomes.cpp` | the north, the desert and the toy world; off with -RvNoPortWorlds |
 | Paving from the steps of a finished great work to the pavement | `Greats` in `RvNear.cpp` | a finished theatre; before there was lawn |
+| Quality of the picture: Low, Medium, High, Ultra, single settings, and a choice by the game at the first start | [quality.md](quality.md), `Ui/src/quality.cpp`, `RvScreen.cpp`, `Config/DefaultScalability.ini` | `Settings`, part "The picture"; `Scripts/dev.sh levels` |
 
 The 33 vehicles of the toy world have models, but no rules yet: nobody can buy them.
+
+Riskiest of the quality: changing `sg.` groups while playing has never run with this many pieces, and `DefaultScalability.ini` is read by Unreal only, so a wrong name there is silently nothing. Not a word of it needs new assets or changes a saved game.
 
 ## Version 37, closed for new features
 

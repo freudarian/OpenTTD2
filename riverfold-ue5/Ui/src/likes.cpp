@@ -1,5 +1,6 @@
 // Riverfold: what the player likes about orders, the mouse, texts and windows.
 #include "rvui/likes.h"
+#include "rvui/quality.h"
 #include "rvui/tools.h"
 #include "rvui/vehicles.h"
 #include "rv/safe.h"
@@ -65,10 +66,10 @@ std::vector<Part> LikesOf(const Ask &ask)
 	std::vector<Part> out;
 	if (!ask.taste) return out;
 	const Taste &now = *ask.taste;
-	out.resize(6);
-	Part &orders = out[0], &mouse = out[1], &texts = out[2], &example = out[3], &windows = out[4], &screen = out[5];
-	for (Part *p : {&orders, &mouse, &texts, &windows, &screen}) p->kind = Part::Kind::Buttons;
-	orders.title = "What a new stop in the orders does"; mouse.title = "Mouse and camera"; texts.title = "Money, sizes and dates"; windows.title = "Windows and news"; screen.title = "Screen and speed";
+	out.resize(7);
+	Part &picture = out[0], &screen = out[1], &orders = out[2], &mouse = out[3], &texts = out[4], &example = out[5], &windows = out[6]; // The picture first: who needs it has a slow computer.
+	for (Part *p : {&orders, &mouse, &texts, &windows, &picture, &screen}) p->kind = Part::Kind::Buttons;
+	orders.title = "What a new stop in the orders does"; mouse.title = "Mouse and camera"; texts.title = "Money, sizes and dates"; windows.title = "Windows and news"; picture.title = "The picture"; screen.title = "Screen and speed";
 	orders.buttons = OrderLikes(ask, uint8_t(Kind::All));
 
 	const Steering &s = now.steering;
@@ -122,9 +123,24 @@ std::vector<Part> LikesOf(const Ask &ask)
 	for (const int32_t v : Display::SHARP) sharp.push_back(std::to_string(v) + "%");
 	for (const int32_t v : Display::MOST) most.push_back(v ? std::to_string(v) : "As many as possible");
 	screen.buttons.push_back(Choice(now, 80, "FullScreen", "Shown on", "The whole screen, or a window that you can pull", "Where must the game be shown?", {"The whole screen", "A window"}, c.window, [](Taste &t, int64_t v) { t.display.window = v != 0; }));
-	screen.buttons.push_back(Choice(now, 81, "Quality", "Sharpness", "How much of each picture is really drawn. Less is faster, more is sharper", "How sharp must the picture be?", sharp, place(Display::SHARP, c.sharp), [](Taste &t, int64_t v) { t.display.sharp = Display::SHARP[v]; }));
-	screen.buttons.push_back(Choice(now, 82, "Trees", "Detail", "Of shadows, light, mirrors in the water and smoke. Less is faster", "How much detail must there be?", {"The least", "Less", "Usual", "The most"}, size_t(c.detail), [](Taste &t, int64_t v) { t.display.detail = Display::Detail(v); }));
-	screen.buttons.push_back(Switch(now, 83, "Sun", "Soft light", "Land and houses throw light back. Without it the game is a good deal faster", c.light, [](Taste &t, bool v) { t.display.light = v; }));
+	/* The picture: four qualities, or each thing by itself. */
+	using Level = Display::Level;
+	const std::vector<std::string> levels = {"Low", "Medium", "High", "Ultra", "The most"};
+	const auto quality = QualityOf(c);
+	Button all = Choice(now, 82, "Quality", "Quality", "Of the whole picture. Lower is faster, on any graphics card", "How good must the picture be?", {"Low, for older computers", "Medium", "High", "Ultra"}, quality ? size_t(*quality) : levels.size(), [](Taste &t, int64_t v) { t.display = OfQuality(t.display, Level(v)); t.display.choose = false; });
+	all.text = "Quality: " + (c.choose ? "is being chosen" : quality ? Lower(levels[size_t(*quality)]) : "your own");
+	picture.buttons.push_back(std::move(all));
+	picture.buttons.push_back(Switch(now, 92, "Speed", "Choose for me", "The game looks for some seconds what this computer can show, and takes the best quality that runs well", c.choose, [](Taste &t, bool v) { t.display.choose = v; }));
+	picture.buttons.push_back(Choice(now, 81, "Look", "Sharpness", "How much of each picture is really drawn. Less is faster, more is sharper", "How sharp must the picture be?", sharp, place(Display::SHARP, c.sharp), [](Taste &t, int64_t v) { t.display.sharp = Display::SHARP[v]; }));
+	const auto level = [&](int32_t id, const char *icon, const char *name, const char *tip, const char *question, Level Display::*which) {
+		picture.buttons.push_back(Choice(now, id, icon, name, tip, question, levels, size_t(c.*which), [which](Taste &t, int64_t v) { t.display.*which = Level(v); }));
+	};
+	level(93, "Trees", "Shadows", "How sharp and soft shadows are, and how far away trees have one", "How good must shadows be?", &Display::shadows);
+	picture.buttons.push_back(Choice(now, 83, "Sun", "Soft light", "Land and houses throw light back. Without it the game is faster", "How good must soft light be?", {"None", "Medium", "High", "Ultra", "The most"}, c.light ? size_t(c.glow) : 0, [](Taste &t, int64_t v) { t.display.light = v > 0; t.display.glow = Level(v); }));
+	level(94, "Water", "Reflections", "In water and windows", "How good must reflections be?", &Display::mirrors);
+	level(95, "Curve", "Smooth edges", "Of wires, rails and roofs, most of all while you move", "How smooth must edges be?", &Display::edges);
+	level(96, "Cloud", "Clouds and air", "Clouds, haze and the finish of the picture", "How good must clouds and air be?", &Display::air);
+	level(97, "House", "Small things", "How far away you see windows, fences, flowers and people", "How far must small things be seen?", &Display::reach);
 	screen.buttons.push_back(Choice(now, 84, "Speed", "Pictures per second", "A limit keeps the computer cooler and quieter", "At most how many pictures per second?", most, place(Display::MOST, c.most), [](Taste &t, int64_t v) { t.display.most = Display::MOST[v]; }));
 	screen.buttons.push_back(Switch(now, 85, "Clock", "Wait for the screen", "No picture is torn in two while you move, but the mouse answers a little later", c.wait, [](Taste &t, bool v) { t.display.wait = v; }));
 	screen.buttons.push_back(Switch(now, 86, "Graph", "Show the speed", "The pictures per second, small in the corner", c.meter, [](Taste &t, bool v) { t.display.meter = v; }));
@@ -136,6 +152,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 /* These words stand in the files of players: never change one, and put new ones at the end. */
 static const char *const THINGS[] = {"trees", "houses", "industries", "stations", "bridges", "wires"};
 static const char *const TAGS[] = {"towns", "stations", "waypoints", "signs", "money", "loading"};
+static constexpr std::pair<const char *, Display::Level Display::*> LEVELS[] = {{"shadows", &Display::shadows}, {"soft-light", &Display::glow}, {"reflections", &Display::mirrors}, {"edges", &Display::edges}, {"air", &Display::air}, {"small-things", &Display::reach}};
 static_assert(std::size(THINGS) == size_t(Thing::COUNT) && std::size(TAGS) == size_t(Tag::COUNT));
 
 std::string TextOfLikes(const Taste &t)
@@ -151,7 +168,9 @@ std::string TextOfLikes(const Taste &t)
 	put("save-every", t.save_every, usual.save_every); put("save-slots", t.save_slots, usual.save_slots);
 	put("sign-behind", t.style.behind, usual.style.behind); put("frames", t.frames, usual.frames); put("keep-tool", t.keep_tool, usual.keep_tool); put("first-line", t.first_line, usual.first_line); put("news-runs", t.news_runs, usual.news_runs);
 	put("makers", t.makers, usual.makers); put("outline", t.outline, usual.outline); put("year-books", t.year_books, usual.year_books); put("tip-wait", t.tip_wait, usual.tip_wait);
-	put("window", t.display.window, usual.display.window); put("sharp", t.display.sharp, usual.display.sharp); put("detail", int(t.display.detail), int(usual.display.detail)); put("light", t.display.light, usual.display.light);
+	put("window", t.display.window, usual.display.window); put("sharp", t.display.sharp, usual.display.sharp); put("light", t.display.light, usual.display.light);
+	for (const auto &[word, which] : LEVELS) put(word, int(t.display.*which), int(usual.display.*which));
+	put("choose", t.display.choose, usual.display.choose);
 	put("most-pictures", t.display.most, usual.display.most); put("wait-for-screen", t.display.wait, usual.display.wait); put("meter", t.display.meter, usual.display.meter);
 	put("dark", t.dark, usual.dark); put("size", t.size, usual.size); put("near-mouse", t.near_mouse, usual.near_mouse);
 	for (size_t i = 0; i < t.see.size(); i++) put((std::string("see-") + THINGS[i]).c_str(), int(t.see[i]), int(usual.see[i]));
@@ -213,7 +232,9 @@ void ReadLikes(Taste &t, const std::string &text)
 		yes("window", t.display.window); yes("light", t.display.light); yes("wait-for-screen", t.display.wait); yes("meter", t.display.meter);
 		if (word == "sharp") for (const int32_t much : Display::SHARP) if (v == much) t.display.sharp = v;
 		if (word == "most-pictures") for (const int32_t many : Display::MOST) if (v == many) t.display.most = v;
-		one("detail", int(Display::Detail::COUNT), [&](int x) { t.display.detail = Display::Detail(x); });
+		one("detail", 4, [&](int x) { t.display.shadows = t.display.glow = t.display.mirrors = t.display.air = Display::Level(x + 1); }); // Up to version 37.
+		for (const auto &[name, which] : LEVELS) one(name, int(Display::Level::COUNT), [&, which = which](int x) { t.display.*which = Display::Level(x); });
+		yes("choose", t.display.choose);
 		yes("makers", t.makers); yes("outline", t.outline); yes("dark", t.dark); yes("near-mouse", t.near_mouse);
 		for (size_t i = 0; i < t.see.size(); i++) one((std::string("see-") + THINGS[i]).c_str(), int(See::COUNT), [&](int x) { t.see[i] = static_cast<enum See>(x); });
 		for (size_t i = 0; i < t.tags.size(); i++) yes((std::string("names-") + TAGS[i]).c_str(), t.tags[i]);
