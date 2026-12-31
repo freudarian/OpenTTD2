@@ -41,6 +41,7 @@ public:
 	std::function<std::vector<Bytes>(bool host, int n, const Bytes &)> trick;
 	bool drips = false;                    ///< Everything goes on in very small pieces.
 	bool deaf = false;                     ///< Nothing goes on, but nobody is told, like a cable that is out.
+	size_t holds = 0;                      ///< Nothing goes to the caller before so many bytes wait for it. Then all of them come at once.
 	int cut_after = -1;                    ///< Bytes to the caller, after which both lines are cut.
 	uint16_t port = 0;
 	std::vector<Bytes> heard[2];           ///< All messages, to the caller and to the host.
@@ -80,6 +81,7 @@ public:
 				this->in[d].insert(this->in[d].end(), room, room + n);
 			}
 			this->Sort(d);
+			if (d == 0 && this->sent[0] == 0 && this->out[0].size() < this->holds) continue;
 			size_t n = std::min<size_t>(this->out[d].size(), this->drips ? 1 + size_t(this->sent[d]) % (this->sent[d] < 1500 ? 7 : 1999) : 65536);
 			if (d == 0 && this->cut_after >= 0) n = std::min(n, size_t(std::max<int64_t>(0, this->cut_after - this->sent[0])));
 			if (const ssize_t went = n ? ::send(this->ends[d], this->out[d].data(), n, MSG_NOSIGNAL) : 0; went > 0) { this->out[d].erase(this->out[d].begin(), this->out[d].begin() + went); this->sent[d] += went; }
@@ -150,6 +152,7 @@ static void TestMiddle()
 	using All = std::vector<Bytes>;
 	Through("only passing on", false, {});
 	Through("in pieces of a few bytes", false, {}, [](Middle &m) { m.drips = true; });
+	Through("the first answer together with much more", false, {}, [](Middle &m) { m.holds = 20'000; });
 	int number = 0;
 	for (int at : {0, 1, 3}) for (int where : {0, 40, 99999}) for (bool host : {false, true}) {
 		Through("one bit changed, " + std::to_string(++number), true, [=](bool h, int n, const Bytes &b) { Bytes c = b; if (h == host && n == at) c[std::min(size_t(where), c.size() - 1)] ^= 4; return All{c}; });

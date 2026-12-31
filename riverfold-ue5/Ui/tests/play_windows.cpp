@@ -194,7 +194,7 @@ static void TestPlay()
 	const uint8_t hers = a.t.Company();
 	a.t.End();
 	Check(bob->Press(Window::Play, "Open").empty() && bob->t.Is() == Together::Role::Open, "Bob opens it");
-	Check(a.t.Join("127.0.0.1").empty(), "Anna knocks");
+	Check(a.t.Join("127.0.0.1:28475").empty(), "Anna knocks");
 	Until([&] { frame(); return a.t.Is() == Together::Role::Guest && a.t.Company(); }, 60);
 	Check(a.t.Is() == Together::Role::Guest && a.t.Company() == hers && hers && hers != his, "and has her company again: " + (a.told.empty() ? a.t.Status() : a.told.back()) + " " + std::to_string(int(a.t.Is())), a.t.Company());
 }
