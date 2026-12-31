@@ -170,8 +170,9 @@ void ARvWorld::Setup()
 }
 
 /** Copies what the picture needs. Runs where the rules run. */
-static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
+static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W, const FRvInfos* Before)
 {
+	const int32 Day = W.Money()->clock.day;
 	auto Out = MakeShared<FRvInfos, ESPMode::ThreadSafe>();
 	auto Text = [](const std::string& S) { return FString(UTF8_TO_TCHAR(S.c_str())); };
 	/* The windows of the library Ui look at the world themselves. The vehicles are only here for the tests, which tell what they do. */
@@ -194,13 +195,23 @@ static TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> TakeInfos(const World& W)
 		if (const Ships* Fleet = W.Fleet()) for (const auto& [Id, S] : Fleet->ships) Add(Id, *Fleet, S, !Fleet->Afloat(S), 2);
 		if (const Planes* Air = W.Air()) for (const auto& [Id, S] : Air->planes) Add(Id, *Air, S, !Air->Out(S), 3);
 	}
+	int32 Was = 0;
 	for (const auto& [Id, S] : W.Stops()->all)
 	{
 		FRvStationInfo& I = Out->Stations.AddDefaulted_GetRef();
 		I.Waiting = S.waiting.Amount();
-		/* By the month, so that a stop does not change all the time. A new station has only this month. */
-		for (int32 Most = 0; const auto& [Kind, R] : S.rated)
-			if (const int32 In = R.in_month ? R.in_month : R.in; In > Most && Kind != Cargo::People && Kind != Cargo::Mail) { Most = In; I.Load = Kind; }
+		/* The stations come in the order of their numbers, so the search goes on where it was. */
+		while (Before && Was < Before->Stations.Num() && Before->Stations[Was].Id < Id) Was++;
+		if (Before && Was < Before->Stations.Num() && Before->Stations[Was].Id == Id) I.Load = Before->Stations[Was].Load;
+		int32 Leader = -1, Most = 0, Own = 0;
+		for (const auto& [Kind, R] : S.rated)
+		{
+			if (Kind == Cargo::People || Kind == Cargo::Mail) continue;
+			const int32 In = R.in_month ? R.in_month : R.in; // A new station has only this month.
+			if (int32(Kind) == I.Load.kind) Own = In;
+			if (In > Most) { Most = In; Leader = int32(Kind); }
+		}
+		I.Load = art::NextLoad(I.Load, Leader, Most, Own, Day);
 		I.Id = Id; I.Company = S.company; I.Style = uint8(S.style); I.Name = Text(S.name); I.Place = FVector2D(S.label_x, S.label_y) / 1000;
 	}
 	return Out;
@@ -696,7 +707,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 		M->Green = Green;
 	}
 	else M->Green = Before->Green;
-	M->Infos = bNew || !Before || !Before->Infos || Every(10) ? TakeInfos(W) : Before->Infos;
+	M->Infos = bNew || !Before || !Before->Infos || Every(10) ? TakeInfos(W, bNew || !Before ? nullptr : Before->Infos.Get()) : Before->Infos;
 	const bool bSlow = !Before || !Before->Life || Every(40);
 	if (bSlow)
 	{
@@ -1560,7 +1571,7 @@ void ARvWorld::FollowNetwork()
 		TSet<uint32> Other;
 		for (const FRvStationInfo& I : Moment->Infos->Stations)
 		{
-			const int32 Look = (int32(I.Load) * 256 + I.Company) * 256 + I.Style;
+			const int32 Look = ((I.Load.kind + 1) * 256 + I.Company) * 256 + I.Style;
 			int32& Was = StationLooks.FindOrAdd(I.Id, -1);
 			if (Was != Look) { Was = Look; Other.Add(I.Id); }
 		}

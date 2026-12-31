@@ -1320,6 +1320,17 @@ static void Stations()
 		CHECK(all.size() < 420, "a station has %zu pieces (%d)", all.size(), look);
 		CHECK(door == 0, "%d corners stand before the door to the platform (%d)", door, look);
 	}
+	/* A truck stop is calm: two kinds that take turns change nothing, and a clear leader changes it once. */
+	{
+		StopLoad l; int changes = 0;
+		for (int day = 0; day < 3000; day += 5) { const int lead = day / 60 % 2; const StopLoad next = NextLoad(l, lead, 100, lead == l.kind ? 100 : 20, day); changes += next.kind != l.kind; l = next; }
+		CHECK(changes == 1, "a stop with two kinds changed %d times", changes);
+		l = NextLoad({}, 3, 10, 0, 0); int when = 0;
+		for (int day = 1; day < 900 && !when; day++) { l = NextLoad(l, 5, 100, day <= 500 ? 80 : 20, day); if (l.kind == 5) when = day; } // A small lead changes nothing.
+		CHECK(when == 590, "a stop changed on day %d", when);
+		l = {3, 0, 0}; when = 0; for (int day = 1; day < 900 && !when; day++) { l = NextLoad(l, 5, 100, 20, day); if (l.kind == 5) when = day; }
+		CHECK(when == 365, "a stop changed after %d days", when);
+	}
 	std::set<int> loads; for (int i = 0; i <= static_cast<int>(Goods::Safe); i++) loads.insert(LoadStopOf(static_cast<Goods>(i)));
 	CHECK(loads.size() == 6, "%zu kinds of truck stops", loads.size());
 	CHECK(sums.size() > 36, "only %zu of 48 varied stations differ", sums.size()); // Those of glass have one shape.

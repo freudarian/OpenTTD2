@@ -1566,9 +1566,9 @@ static std::vector<art::Frame> FreeCorners(const Terrain& Land, const FRvMoment&
 void RvLoadOf(const FRvMoment& Now, uint32 Station, art::Goods& Goods, art::V3& Colour)
 {
 	const FRvStationInfo* Info = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == Station; }) : nullptr;
-	if (!Info || Info->Load == NOTHING) return;
-	Goods = art::Goods(SpecOf(Info->Load).look);
-	Colour = CargoColour(Info->Load);
+	if (!Info || Info->Load.kind < 0) return;
+	Goods = art::Goods(SpecOf(Cargo(Info->Load.kind)).look);
+	Colour = CargoColour(Cargo(Info->Load.kind));
 }
 std::vector<art::Frame> RvCorners(const Terrain& Land, const FRvMoment& Now, const Berth& Stop, const std::vector<std::vector<art::V3>>& Paths)
 {
