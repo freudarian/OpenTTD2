@@ -10,6 +10,17 @@ So a recording in `recorded/` always goes before a calculated file with the same
 
 **Rules for a new recording:** only CC0 or CC BY, because everybody can download this repository. No "non-commercial", no "share alike", and no libraries that forbid to pass on the file. Read the license on the page of the file itself, add it to `SOURCES` in `recordings.py`, and the script writes the credit.
 
+**Files that may not be passed on** (`licensed/`, git leaves it out): sounds under a licence that allows them in a finished game but not in a public repository, such as Fab's Standard License. They go before the recordings with the same name when the assets are made (`-RvSounds`). Everything works without them; these four are silent then or have an older sound:
+
+| File | Where and when | Without it |
+|---|---|---|
+| `town`, `town2` | in the streets, as loud as the town is large; the second at night, from about 8 in the evening until 7. `town` also from high above | silent; from above the market |
+| `travellers2` | a station with more than about 120 people; below that `travellers` | `travellers` |
+| `woods` | among trees, with the wind | silent |
+| `meadow` | open country in warm, dry weather by day | silent |
+
+All of them fade between 250 and 1,300 m above the land, as other single sounds do. Use recordings without trains, near cars, bells, animals and words that one understands: those have sounds of their own.
+
 The names are those of `SpecOf(sound).name` in `Sim/include/rv/sound.h`. Loops have no seam; let the engine repeat them.
 
 **Several kinds of one sound** have a number: `motor` is a bus, `motor2` a truck, up to `motor8`; all of them stand in Docs/atmosphere.md, "Which vehicle has which sound". `FileOf(sound, timbre)` in the rules gives the name, `Timbre::pitch` the tone of this very vehicle, and `Timbre::start` where in its loop it begins. To add a kind: another line in `recordings.py`, a higher number in `SpecOf`, and a rule in `KindOf`. A sound may have 8 kinds: PlaySounds in RvSound.cpp reads no more ahead.

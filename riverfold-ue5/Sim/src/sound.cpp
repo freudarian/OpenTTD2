@@ -46,7 +46,7 @@ const SoundSpec &SpecOf(Sound sound)
 		{"jet", G::Vehicles, true, 2400, 3}, {"helicopter", G::Vehicles, true, 1200, 2}, {"wheels", G::Vehicles, true, 380}, {"squeal", G::Vehicles, true, 420},
 		{"mine", G::Places, true, 600}, {"quarry", G::Places, true, 700}, {"saw", G::Places, true, 600}, {"mill", G::Places, true, 420}, {"furnace", G::Places, true, 650}, {"power", G::Places, true, 500},
 		{"pumps", G::Places, true, 420}, {"workshop", G::Places, true, 420}, {"animals", G::Places, true, 450}, {"toys", G::Places, true, 420}, {"harbour", G::Places, true, 650}, {"market", G::Places, true, 260},
-		{"travellers", G::Places, true, 200}, {"traffic", G::Places, true, 350}, {"crossing", G::Vehicles, true, 380},
+		{"travellers", G::Places, true, 200, 2}, {"traffic", G::Places, true, 350}, {"crossing", G::Vehicles, true, 380},
 		{"birds", G::Places, true, 1}, {"crickets", G::Places, true, 1}, {"jungle", G::Places, true, 1}, {"wind", G::Weather, true, 1}, {"river", G::Places, true, 320}, {"waves", G::Places, true, 500},
 		{"rain", G::Weather, true, 1}, {"storm", G::Weather, true, 1}, {"fire", G::Events, true, 700},
 		{"churchbell", G::Events, false, 1100}, {"applause", G::Events, false, 700}, {"till", G::Events, false, 900}, {"press", G::Events, false, 1}, {"crash", G::Events, false, 3000}, {"thunder", G::Weather, false, 9000},
@@ -54,7 +54,7 @@ const SoundSpec &SpecOf(Sound sound)
 		{"fanfare", G::Events, false, 1}, {"warning", G::Events, false, 1},
 		{"laytrack", G::Building, false, 1}, {"layroad", G::Building, false, 1}, {"hammer", G::Building, false, 1}, {"dig", G::Building, false, 1}, {"splash", G::Building, false, 1}, {"demolish", G::Building, false, 1},
 		{"plant", G::Building, false, 1}, {"fell", G::Building, false, 1}, {"buy", G::Building, false, 1}, {"sell", G::Building, false, 1}, {"click", G::Building, false, 1},
-		{"tyres", G::Vehicles, true, 240}, {"windup", G::Vehicles, true, 600, 5},
+		{"tyres", G::Vehicles, true, 240}, {"windup", G::Vehicles, true, 600, 5}, {"town", G::Places, true, 1, 2}, {"woods", G::Places, true, 1}, {"meadow", G::Places, true, 1},
 	};
 	return all[int(sound)];
 }
@@ -287,7 +287,14 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 		if (far(s.x / 1000.0, s.y / 1000.0, 700)) continue;
 		const Vec2 p{s.x / 1000.0, s.y / 1000.0};
 		const Vec3 at{p.x, p.y, std::max(0.0, w.land.Height(p.x, p.y))};
-		if (const int people = s.waiting.Amount(Cargo::People); people > 3) add(Sound::Travellers, Key(10, id), at, Clamp01(0.1 + people / 220.0), 0, Clamp01(people / 220.0));
+		if (const int people = s.waiting.Amount(Cargo::People); people > 3) {
+			/* Some voices, and from about 120 people a crowd: one fades into the other. */
+			const double loud = Clamp01(0.1 + people / 220.0), crowd = SmoothStep(80, 160, people);
+			for (uint8_t kind : {uint8_t(0), uint8_t(1)}) {
+				Timbre own = Tuned(kind, 0.5, uint64_t(Sound::Travellers), id);
+				add(Sound::Travellers, Key(10, id, kind), at, loud * (kind ? crowd : 1 - crowd), 0, Clamp01(people / 220.0), Bed::Ground, &own);
+			}
+		}
 		if (std::any_of(s.here.begin(), s.here.end(), [&](auto &h) { return w.Fleet()->ships.contains(h.first); })) add(Sound::Harbour, Key(11, id), at, 0.5, 0, 0.6);
 	}
 	if (light.hour > 7.5 && light.hour < 15) for (const BuildingPtr &b : w.Homes()->Near(l.ear.XY() - Vec2{260, 260}, l.ear.XY() + Vec2{260, 260})) {
@@ -307,6 +314,13 @@ std::vector<Voice> VoicesNear(const World &w, const Listener &l)
 	around(Sound::Crickets, 0.35 * green * calm * (1 - light.day) * SmoothStep(9, 17, weather.degrees), green);
 	around(Sound::Jungle, 0.55 * ground.jungle, ground.jungle);
 	around(Sound::HighWind, 0.15 + 0.5 * SmoothStep(4, 13, weather.wind.Length()) - 0.12 * ground.town, weather.wind.Length() / 14);
+	/* Streets: as loud as the town is large, and at night only what is left of it. */
+	double city = 0;
+	for (auto &[id, t] : w.Cities()->list) city = std::max(city, Clamp01(t.people / 8000.0) * Clamp01(2 - (t.Centre() - l.ear.XY()).Length() / 1500));
+	if (const double loud = ground.town * (0.10 + 0.32 * city) * (1 - 0.4 * weather.rain) * (1 - high), awake = SmoothStep(5.5, 8.5, light.hour) * SmoothStep(23, 20, light.hour); city > 0) for (uint8_t kind : {uint8_t(0), uint8_t(1)})
+		if (const double now = loud * (kind ? 0.6 * (1 - awake) : awake); now > 0.01) out.push_back({Sound::Town, Key(14, uint64_t(Sound::Town), kind), l.ear, now, 0, city, Bed::Ground, {kind, 1, 0}});
+	around(Sound::Woods, ground.forest * (1 - ground.jungle) * (0.08 + 0.40 * SmoothStep(2, 11, weather.wind.Length())) * (1 - 0.6 * weather.white), weather.wind.Length() / 14);
+	around(Sound::Meadow, 0.30 * Clamp01(1 - ground.forest - ground.town - ground.jungle - ground.desert - ground.snow - ground.rock) * calm * light.day * SmoothStep(12, 20, weather.degrees), 0.5);
 	around(Sound::Rain, 0.7 * weather.rain, weather.rain);
 	around(Sound::Storm, 0.6 * weather.thunder, weather.thunder);
 	if (wet < 320) around(Sound::River, 0.4 * Fade((Vec2{wet, l.ear.z - z}).Length(), 320), 0.4);

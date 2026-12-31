@@ -1391,13 +1391,14 @@ static void MakeWinterTrees()
 
 /**
  * The sounds: the recordings of Sound/recorded, and the calculated ones from Sound/calculated or, until they are there, from Game/Saved/SoundPack.
+ * Sound/licensed goes before both: git leaves it out, because its files may be in the game but not in a public repository. Without them the game is only quieter.
  * A recording goes before a calculated file with the same name. They become /Game/Generated/Sound/S_name.
  */
 static void MakeSounds()
 {
 	const FString Root = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT(".."));
 	TSet<FString> Done;
-	for (const FString& Folder : {Root / TEXT("Sound/recorded"), Root / TEXT("Sound/calculated"), FPaths::ProjectSavedDir() / TEXT("SoundPack")})
+	for (const FString& Folder : {Root / TEXT("Sound/licensed"), Root / TEXT("Sound/recorded"), Root / TEXT("Sound/calculated"), FPaths::ProjectSavedDir() / TEXT("SoundPack")})
 	{
 		TArray<FString> Files;
 		IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.ogg")), true, false);
