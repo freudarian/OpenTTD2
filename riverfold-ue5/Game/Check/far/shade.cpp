@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <type_traits>
 float WeatherPicture[128][128][4]; float ShaderTime = 3, WhichWorld = 0;
+float PlainStreets = 0; ///< 1: as with -RvNoStreetWear.
 float AllLand = 0; ///< 1: everything is worked out, as with -RvAllLand.
 /* The year. */ static float Env(const char *n, float or_else) { const char *v = std::getenv(n); return v ? float(std::atof(v)) : or_else; }
 float Autumn = Env("AUTUMN", 0), Bare = Env("BARE", 0), GrassNow = Env("GRASS", -std::max(Autumn * .55f, Bare)); long Hashes = 0; ///< How often a random number was asked.
@@ -39,8 +40,10 @@ float4 Texture2DSampleLevel(int, int, float2 uv, int) { const float x = clamp(uv
 #define int2(...) mki(__VA_ARGS__)
 #define uint2(...) mku(__VA_ARGS__)
 #define All AllLand
+#define Plain PlainStreets
 #include "shaders.inc"
 #undef All
+#undef Plain
 #undef float2
 #undef float3
 #undef float4

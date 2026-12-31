@@ -275,7 +275,51 @@ When neither loading waited, the driver knew this package already, because no ma
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
-## Version 36, so far
+## Version 37, so far
+
+Not built in Unreal yet. Version 36 is 7b462a773. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves have version 11, and games of version 2 can no longer be opened. This version stays open for longer: the PC builds nothing between 36 and the end of 37. What never ran in Unreal stands below the table, riskiest first.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Building is much cheaper, and New game has three prices: Quick, Normal and Slow (from the vehicles thread) | `Ui/src/start.cpp`, [economy.md](economy.md); no new code in Unreal | New game: the part "Prices" under the buttons. Slow, then a road: it costs three times as much |
+| Subsidies are wishes with a reason: a town or an industry asks for what it lacks, and the windows say why (from the maps thread) | rules and `Ui/src/subsidies.cpp`; no new code in Unreal | the window with subsidies, and that of a town or an industry with a wish |
+| Great works of towns: a large park, market hall, theatre or stadium that a company pays for in five parts (rules from the maps thread, models from the models thread) | [towns.md](towns.md), `Greats` in `RvNear.cpp` | the window of a town of more than 800 people; `dev.sh checks scenes` opens one |
+| A brush for the land shows what it has cost since the button went down | `StrokeCost` in `RvPlayer.cpp` | raise a hill: the price grows beside the mouse. A guest in a game of somebody else does not see it |
+| Lookouts beside beautiful tracks and country roads (from the models thread) | [near.md](near.md), `Views` in `RvNear.cpp` | build a track along a coast or through hills |
+| Rivals choose their lines for the new prices (from the vehicles thread) | rules only, [rivals.md](rivals.md) | the window of a rival a few years after it came: more lines, and none that lies on bridges all the way |
+| Windows with blinds, curtains and plants, banks with flowers and stones beside roads and tracks, streets with patches and drains (from the models thread) | [look.md](look.md), "Seen from close by" | `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`; switches -RvNoWindowDress, -RvNoSlopes, -RvNoStreetWear |
+| Stations, bridges and tracks of add-ons (from the models thread) | [own-looks.md](own-looks.md) | the add-on Toy box |
+| Shorter steps when somebody looks for a way or lays a road (from the maps thread) | rules only | -RvSlow while a road is drawn over 10 km |
+| What costs more than you have says so while you draw: the price is red, beside the mouse stands how much is short and whether a loan covers it, and the part of the line beyond your money has crimson stripes. For all tools with a price; not with endless money or in the creative mode | `Purse`, `BeyondMoney` in `Ui`; `Dear` in `RvLines.cpp`, `RvTrains.cpp` | a new game with the price Slow, then a track over 5 km and an international airport. Look whether the stripes can be told from the red of what cannot be built |
+| Less work for the picture: wooden walls and foundations in fewer pieces, fewer shadows, galleries only to 3.5 km (from the models thread) | [near.md](near.md), "Everything of 35, 36 and 37 beside version 33", with the order for switching off when the speed drops | a south city; `Scripts/dev.sh cheap order -RvOnly=trees+five+still+streets+slopes+windows` |
+| The player's own songs come from Saved/MP3 when Windows lets nobody write beside the game | `RvOwnMusic` in `RvSound.cpp` | a game in a protected folder: the log says "the folder for own songs is", with Saved |
+| A check of what nobody has seen in the real game: other climates, a flood, an air crash, a change of buses, the lumber works | part `scenes` in `RvChecks.cpp`, `Sim/tools/scenes.cpp` | `Scripts/dev.sh checks scenes`: no mouse, about five minutes (a guess) |
+
+Later than 37: more stalls on squares and at market halls when the shops of a town are full. The models can do it (`TownArt::trade`, `art::TradeOf`), but no rule says yet how full the shops are.
+
+### Never ran in Unreal, riskiest first
+
+All of this was only read with Clang and `strict.sh`. That finds names, types and headers, but not what the engine does with it. Try it in this order; the switch turns a part off without a build.
+
+| | What | What can go wrong | How to see it soonest | Off |
+| --- | --- | --- | --- | --- |
+| 1 | Materials: M_Road with the input Id, MPC_Sky with PlainStreets | with old assets, or when the input is not connected, all roads are grey or black | `dev.sh assets` without a material that failed, then any street from 50 m | -RvNoStreetWear |
+| 2 | About 100 new pieces (1,337 now) | a piece without a mesh leaves a hole, and the numbers of all pieces after it shift when only a part of the assets was made | `dev.sh assets` for all; `RvCheckPlaces` in the log | |
+| 3 | The part `scenes`: eight games loaded one after another | the level goes away under a step of the check; a second loading that never ends | `dev.sh checks scenes`; if it stops, `Saved/Tests/scenes.txt` has the last line | leave it out |
+| 4 | Stations, bridges and tracks of add-ons | a mesh of an add-on is asked for before it was read | the add-on Toy box | -RvNoOwnLooks |
+| 5 | Banks with plants, walls and steps, made again while a line is built | hitches near long new lines; walls beside the land instead of against it | build a track through a hill and stay there | -RvNoSlopes |
+| 6 | Stripes where the money ends (`Dear`) | the preview is planned again and again when the money moves around the price; stripes too fine to see from high up | a track that costs about what you have, while the game runs, with `-RvSlow` | |
+| 7 | Curtains and plants in windows | flicker behind the bars of the windows | a city from 100 m | -RvNoWindowDress |
+| 8 | Wooden walls and foundations in longer pieces | boards stretched, or a gap at a corner | a rainforest town, a terrace on a slope | |
+| 9 | The folder for own songs | made on the thread of the game: a slow disk could hold up the first song | the line "the folder for own songs is" in the log | |
+| 10 | Great works (`Greats`) | the plot is up to 130 x 100 m: grass, lawns or trees through it, steps to the street that end in the air, a name that stands beside its board | the saved game `scene-great` of the part `scenes` | -RvNoGreats |
+| 11 | Lookouts (`Views`) | one that is not level, or stands too close to a track | a track along a coast | -RvNoViews |
+
+Version 36 compiled on Windows without a repair, and the click tests in the editor passed. Still to do with 37, because 36 had none of it: a package and the Shipping build, speed, pictures, tests with the mouse, and the tests of the rules and the server on Windows.
+
+From before 37, also never tried: playing together between two programs (`dev.sh together`) and between two computers, and `dev.sh version build` as a whole.
+
+## Version 36, closed for new features
 
 Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build on Windows. **All assets again** (`dev.sh assets`): new materials M_Ditch and M_GrassWind, more numbers in MPC_Sky.
 
@@ -286,9 +330,14 @@ Not built in Unreal yet. Version 35 is 0ca18fb16, with four repairs of its build
 | The land goes on beyond the edge of the map (from the maps thread) | `MakeLand` in `RvWorld.cpp`, [maps.md](maps.md) | fly to a corner of the map: no stripes |
 | Room for airports, room for ships, lines of height and where you may drive as colours on the land (from the maps thread) | `Ui/src/wash.cpp` | the button "What to see"; `dev.sh checks` presses all of them |
 | A lost train, bus or truck names the cause, and "Where" goes there (from the maps thread) | `SimLost.cpp` is a new file | take a piece out of a track that a train needs |
+| The logo: the icon of the program, the picture while it starts, and the loading screen | [LOGO.md](../Art/LOGO.md), `ARvHud::DrawAll` | start the packaged game: the logo stands above the bar, with smooth edges, and not in the main menu |
 | Queues at docks, runways and crossings; rivals search in steps; an airport can become a larger kind; the camera waits at the door of a depot (from the vehicles thread) | rules only, no Unreal code | a busy airport and dock at triple speed; the window of an airport offers the larger kinds |
 | Keys for the connection come from Windows itself (from the maps thread) | `bcrypt.lib` in `Riverfold.Build.cs` | playing together as before |
 | What only Windows has is asked for only there (from the models thread) | `RvPathText`, [mac.md](mac.md) | the buttons for the folders MP3, Files and Reports still open them |
+
+The packaged game of 35 ended before a window came, because a member of a class asked the command line before `main()` (`RvHomes.cpp`). `strict.sh` now finds that (`early.py`). The editor never shows it: start the **packaged** game once in each version.
+
+Version 33 broke twice about 15 seconds after its start, and 35 could too: the camera that travels behind the menu puts the tool away (`ARvWorld::WantMark`) before the first step has shown a network. On a busy computer the step comes later than the camera. `ShownNet` is empty until then: nothing that the player calls may count on it. `Moment` is there from the beginning. The folders AddOns and MP3 had nothing to do with it; `package` now refuses while that game runs all the same.
 
 `strict.sh` now also finds a number that becomes a bool (C4800), a name of `[A, B]` made in a lambda inside a lambda with a list (C3493), and a function of the models that only the editor builds. It needs `clang-tidy` and takes about four minutes.
 
@@ -383,6 +432,7 @@ It needs the names: `Riverfold-Win64-Shipping.pdb` must be in `Game/Binaries/Win
 | `favourite` | Keeps the settings of the road tool under a name, changes them, takes the favourite, and throws it away | `favourite` |
 | `windows` | Two clicks on a title roll a window up and down. A pinned window stays with Escape | `windows-rolled`, `windows-pinned` |
 | `tunnel` | A land of its own (`-RvMap=7 -RvSize=8 -RvRelief=2`), a second start: towns grow until one has dug a tunnel. The road lies free before both ends, and the hill lies over them | whether the walls stand well in the hill: `tunnel-one`, `tunnel-other`, `tunnel-above` |
+| `scenes` | A start of its own, without the mouse, also in `dev.sh version`. Opens eight small saved games that `Sim/tools/scenes.cpp` makes in about a minute: the climates north, south and toy with their own industries, a flood behind a beach, a jet that crashes at a small airport, people who change from one bus to another, a lumber works that fells trees, and a great work of a town that opens. Each is saved up to 40 seconds before it happens. About five minutes, a guess | whether it looks right: `scenes-scene-*`, and `-before` where something happens |
 | `language` | Game, Language, the first translation, English | `language` |
 | `loads` | F5, then F9 three times: the same roads and vehicles, and the memory after each time | - |
 | `keys` | F1, scrolls to the map, clicks, Ctrl + K | `keys`, with the question |

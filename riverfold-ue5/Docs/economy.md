@@ -50,6 +50,16 @@ A `World` on a new map holds an `Economy` (`World::Money()`, only to read) and i
 
 Ratings, loading times, routes and the choice of destinations belong to stations and vehicles, not to this part. `Facts` tells the economy each month what a company has: vehicles, stations, value, lengths of track.
 
+## Scenic rides
+
+People pay up to 30% more for a ride with a beautiful view (`scenic.h`, `scenic.cpp`), on trains, trams and buses. A straight line through fields gets nothing, so a curve along the river is worth drawing.
+
+- `ViewAt(place, woods, p)` is 0 to 1000: water within 300 m up to 1000, grown trees within 100 m up to 600 (60 of them), and 15 to 75 m between the lowest and the highest place around up to 600. Together at most 1000.
+- Each vehicle with people looks out each 100 m that it travels (`Dispatch::LookOut`). In a tunnel it sees nothing. `Packet::seen` and `looks` keep the sum, also for who changes. Nothing is kept for the line itself, so trees that somebody plants or fells count for the next ride.
+- `ScenicPay`: nothing below 500, 9% at 600, 17% at 700, 30% from 850. A ride of less than a kilometre gets nothing. The part that somebody goes by ship or aircraft counts as a way without a view. `Economy::Worth` has it, so shares of transfers have it too.
+- The player sees it while drawing a road or track, as a colour on the land ("Beautiful land"), in the window of a vehicle, and once in the news.
+- Computer companies don't look for it.
+
 ## For the picture and the windows
 
 - `Sites()` is a list that never changes, safe on any thread. `WorksSite::parts` says which building stands where. Moving kinds (wheel, pump, crane, belt, chimney) are parts of their own.

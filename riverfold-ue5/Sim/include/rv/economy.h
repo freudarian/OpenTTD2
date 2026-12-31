@@ -73,7 +73,7 @@ enum class NewsKind : uint8_t {
 	GoalDone, GoalFailed, StoryWon, StoryLost,
 	VehicleOffer,
 	Message,                 ///< Of a story that a player wrote.
-	GreatWished, GreatOpens,
+	GreatWished, GreatOpens, ScenicLine,
 	COUNT
 };
 struct News {

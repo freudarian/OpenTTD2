@@ -92,7 +92,7 @@ static double TopAt(const World &w, Vec2 p, double room)
 {
 	double top = LandAt(w, p);
 	const Place here = w.Here();
-	if (here.buildings) for (const BuildingPtr &b : here.buildings->Near(p - Vec2{60, 60}, p + Vec2{60, 60})) if (b->Distance(p) < room) top = std::max(top, b->p.z + b->floors * 3.6 + (SpecOf(b->kind).once ? 24 : 7));
+	if (here.buildings) for (const BuildingPtr &b : here.buildings->Near(p - Vec2{LONGEST + room, LONGEST + room}, p + Vec2{LONGEST + room, LONGEST + room})) if (b->Distance(p) < room) top = std::max(top, b->p.z + b->floors * 3.6 + (SpecOf(b->kind).once ? 24 : 7));
 	for (const SitePtr &s : *w.Money()->Sites()) if (std::abs(s->x / 1000.0 - p.x) < 400 && std::abs(s->y / 1000.0 - p.y) < 400 && s->Distance(p) < room) top = std::max(top, LandAt(w, {s->x / 1000.0, s->y / 1000.0}) + 42);
 	return top;
 }

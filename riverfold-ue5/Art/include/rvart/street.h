@@ -162,6 +162,11 @@ namespace piece {
 		DEPOT_WOOD, DEPOT_LOG, DEPOT_CLAY, DEPOT_STEEL, DEPOT_TOY, SHED_WALL, SHED_DOOR, SHED_CORNER, SHED_ROOF, SHED_BACK, SHED_LEAF, ///< Depots of other times and worlds. See DepotLook.
 		ROAD_HALL_WOOD, ROAD_HALL_LOG, ROAD_HALL_CLAY, ROAD_HALL_STEEL, ROAD_HALL_TOY, ROAD_ROOF_SHINGLE, ROAD_ROOF_THATCH, ROAD_ROOF_ARCH, ROAD_FRONT_WOOD, ROAD_FRONT_LOG, ROAD_FRONT_CLAY, ROAD_FRONT_STEEL, ROAD_FRONT_TOY,
 		MURAL_TRAIN, MURAL_HERON, MURAL_BALLOONS, MURAL_FLOWERS, ///< Paintings of 6 x 8 m on bare side walls. See TownArt::left_high.
+		DRESS_BLIND, DRESS_SLATS, DRESS_DRAPES, DRESS_NET, DRESS_PLANTS, DRESS_LAMP, DRESS_OPEN, ///< What hangs or stands behind the windows of large buildings: 1 m wide and high, for any window. See TownArt::dressed.
+		BRAMBLE, TOE_WALL, BANK_STEP, ///< On the banks beside tracks and roads. See SlopeArt in fence.h.
+		GREAT_BAY, GREAT_ENTRY = GREAT_BAY + 5, GREAT_PILLAR = GREAT_ENTRY + 5, GREAT_FOOT = GREAT_PILLAR + 5, GREAT_ROOF = GREAT_FOOT + 5, GREAT_FACE = GREAT_ROOF + 5, GREAT_TOWER = GREAT_FACE + 5, GREAT_DOME = GREAT_TOWER + 5, GREAT_SEATS = GREAT_DOME + 5, GREAT_SEATS_ROUND = GREAT_SEATS + 5, GREAT_GATE = GREAT_SEATS_ROUND + 5, GREAT_PAVILION = GREAT_GATE + 5, GREAT_GROUND = GREAT_PAVILION + 5, ///< Parts of the great works of towns: each of them five times, for the worlds of WorldOf. See great.h.
+		GREAT_LAKE = GREAT_GROUND + 5, GREAT_BRIDGE,
+		VIEW_DECK, VIEW_RAIL, VIEW_SCOPE, VIEW_BOARD, EASEL, PICNIC, ///< Lookouts beside lines with a beautiful view. See place.h.
 		COUNT
 	};
 }
@@ -177,7 +182,7 @@ bool KeepsBare(int piece);
 int DetailOf(int index);
 /** Of those with DetailOf 1: small ones on something larger, less than about 3 pixels from 3.5 km away. They can go there, and nothing is left hanging in the air. */
 bool SmallFromAfar(int index);
-/** Lies on the ground, so its shadow would be hidden under it: slabs, paths, painted lines, furrows. */
+/** Its shadow would be hidden: slabs, paths, painted lines and furrows on the ground, paintings on a wall, and what hangs behind a window. */
 bool LiesFlat(int index);
 /** Kinds of trees on the maps, in the order of rv::TreeKind. */
 enum class Wild : uint8_t { Round, Tall, Pine, Bush, Willow, Spruce, Birch, Palm, Acacia, Cactus, Jungle, Lolly, Cone, End };

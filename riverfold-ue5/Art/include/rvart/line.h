@@ -97,6 +97,9 @@ struct BridgeArt {
 	double half = 0;                      ///< From the middle to the outside, for roads that are wider or narrower than a street. 0: BridgeHalf(road).
 	bool heads = false;                   ///< Both ends rest on a head of stone in the bank, with boulders and plants at its foot. Needs `ground`. False: the beams go into the grass, as until version 35.
 	struct Gap { double s = 0, half = 0; };
+	/** One side of a field, from an add-on: x outwards from the edge of the deck, y along it, and the deck at height 0. rvui::WhyNotFits has checked it. */
+	struct Own { int piece = 0; double length = 0, low = 0; V3 tint{1, 1, 1}; } own; ///< Its length, and how far it reaches down (less than 0). Piece 0: none. Where a line bends too much for it, `style` is shown.
+	double apart = 22;                    ///< Metres between pillars, only for `own`.
 	std::vector<Gap> gaps;                ///< Parts that open for ships, in their order: middle and half the length. They stay empty, with the room for their piers. See leaf.h.
 };
 struct BridgeLook {
@@ -109,6 +112,9 @@ struct BridgeLook {
 BridgeLook BuildBridge(const BridgeArt &bridge);
 /** From the middle to the outside of a bridge. */
 constexpr double BridgeHalf(bool road) { return road ? 6.78 : 2.62; }
+
+/** Pieces of track from an add-on, one behind the other: x along the track, and z = 0 at the height of the rules. The rails are not part of them. `free` says where they may lie, or is empty. */
+std::vector<Placement> BuildTies(const SafeFunction<Frame(double s)> &along, double from, double to, int piece, double length, V3 tint, const SafeFunction<bool(double s)> &free = {});
 
 /* ---- Tunnels. ---- */
 

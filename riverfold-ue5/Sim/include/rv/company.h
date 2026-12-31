@@ -105,12 +105,13 @@ struct Company {
 	std::deque<Quarter> quarters;      ///< The last whole one at the back.
 	Quarter now;
 	int64_t delivered_ever = 0;
+	bool scenic = false;               ///< Had a line with the full payment for its view.
 
 	void Post(Row row, int64_t cents, Reason why = {});
 	template <class S, class A> static void Fields(S &s, A &a)
 	{
 		a(s.id, s.name, s.manager, s.named, s.colours, s.liveries, s.face, s.founded, s.computer, s.head);
-		a(s.cash, s.loan, s.debt_months, s.for_sale, s.years, s.quarters, s.now, s.delivered_ever);
+		a(s.cash, s.loan, s.debt_months, s.for_sale, s.years, s.quarters, s.now, s.delivered_ever); a.Since(12, s.scenic);
 	}
 };
 

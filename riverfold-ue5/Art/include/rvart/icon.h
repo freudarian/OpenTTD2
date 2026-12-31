@@ -21,7 +21,8 @@ namespace rv::art {
 	/* The music player */ X(Mute) X(PreviousSong) X(NextSong) \
 	/* What a company can ask of a town */ X(Adverts) X(RoadWorks) X(Statue) X(NewBuildings) X(Exclusive) X(Bribe) \
 	/* More views, windows and settings */ X(Heights) X(Noise) X(SeeThrough) X(Pinned) X(RollUp) X(Unroll) X(FullScreen) X(Keyboard) X(Mouse) X(Currency) X(Quality) X(Feast) X(Disaster) X(Rules) \
-	/* The bars to build with */ X(Aqueduct) X(TramStop) X(DepotRoad) X(DepotTram) X(Hangar) X(Rotate) X(Mirror) X(Straight) X(Curve) X(KeepSlope) X(Join) X(Spacing) X(Ruler) X(WaypointRoad) X(WaypointAir) X(ConvertRoad)
+	/* The bars to build with */ X(Aqueduct) X(TramStop) X(DepotRoad) X(DepotTram) X(Hangar) X(Rotate) X(Mirror) X(Straight) X(Curve) X(KeepSlope) X(Join) X(Spacing) X(Ruler) X(WaypointRoad) X(WaypointAir) X(ConvertRoad) \
+	/* Beautiful land, full shops and great works of towns */ X(Scenic) X(Shops) X(Park) X(MarketHall) X(Theatre) X(Stadium)
 
 enum class Icon : uint16_t {
 #define RV_ART_ICON(name) name,

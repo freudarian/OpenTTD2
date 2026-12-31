@@ -427,7 +427,7 @@ Result World::Run(uint8_t player, const BuyLand &c, const Parallel &)
 	const Box box(c.ax, c.ay, c.bx, c.by);
 	if (box.Large()) { r.message = "This area is too large. Choose at most 2 km at once."; return r; }
 	const Place place = this->Here();
-	const Vec2 far{40, 40};
+	const Vec2 far{LONGEST + Lands::SQUARE, LONGEST + Lands::SQUARE};
 	const std::vector<Paved> paved = PavedIn(place.layout, place.rails, place.streets, box.low - far, box.high + far);
 	const int64_t money = this->economy->settings[Setting::Unlimited] || this->Creative() ? INT64_MAX : rv::ItemOf(this->economy->companies, this->payer).cash;
 	int64_t cost = 0;

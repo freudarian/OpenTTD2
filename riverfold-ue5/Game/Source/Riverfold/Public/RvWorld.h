@@ -174,7 +174,7 @@ struct FRvAnswer
 	bool bAlong = false, bMoved = false;  ///< Beside a track that was there. Moved: it does not fit at the mouse, this is the nearest place where it does.
 	double Long = 0, Moved = 0;           ///< Metres.
 	FString First;                        ///< Why it does not fit at the mouse.
-	bool bOk = false, bTight = false;
+	bool bOk = false, bTight = false, bShort = false; ///< Short: only the money is missing.
 	FString Problem, About;
 	int64 Cost = 0;
 	FVector Where = FVector::ZeroVector;
@@ -285,9 +285,10 @@ public:
 	void TrainPlace(FVector& Place, FVector& Forward, int32 Train = 0) const;       ///< Metres.
 	static void SetLumen(bool bOn);
 	/* For measuring what each part of the picture costs: RvCosts.cpp. Never used in play. */
-	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows };
+	enum class ELeave : uint8 { Nothing, Trees, TreeShadows, Grass, Houses, FarHouses, HouseShadows, Near, Lines, Clouds, CloudShadows, Sun, LandColours, LandShadows, LooseShadows, WindowDress, Slopes, StreetWear };
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
+	bool bNoSlopes = false, bPlainStreets = false;
 	/** Trees farther than so many metres throw no shadow. 0: all do. Off, see -RvTry=shade in RvCosts.cpp. */
 	double TreeShade = 0;
 	double TreeLight = 0;            ///< Metres. Trees in squares farther than this are the light ones, SM_..._Light. 0: never.
@@ -524,7 +525,7 @@ private:
 	TFuture<void> OwnReading;
 	int32 OwnShown = 0;                      ///< Models of it that are shown.
 	uint32 OwnFiles = 0;                     ///< URvEvening::Files when it was read.
-	bool bOwnBegun = false, bOwnStands = false; ///< Stands: some of them belong to houses or industries.
+	bool bOwnBegun = false, bOwnStands = false, bOwnLaid = false; ///< Stands: some of them belong to something that does not move. Laid: to a track.
 	FRvSpeaker* Begin(rv::Sound Sound, const rv::Timbre& Timbre, uint64 Key, bool bOnce, bool bEverywhere, const rv::Vec3& Place);
 	struct FRvTurn { int32 From = 0, To = 0; float T = 1; };
 	TMap<uint32, float> LeafShut;            ///< How far the barriers of each bridge that opens are down.

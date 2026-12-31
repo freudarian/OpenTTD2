@@ -1,4 +1,5 @@
 // Riverfold: how industries work, change, open and close, and how cargo is handed over and paid.
+#include "rv/scenic.h"
 #include "rv/addon.h"
 #include "rv/economy.h"
 #include "rv/tuning.h"
@@ -664,7 +665,8 @@ bool Economy::Accepts(const Drop &drop, const Packet &p, std::string *why) const
 int64_t Economy::Worth(const Packet &p, Fleet fleet, int32_t x, int32_t y) const
 {
 	const int32_t metres = Metres(p.x, p.y, x, y);
-	return UnitPay(p.kind, fleet == Fleet::Road ? StreetFare(p.kind, metres) : metres, p.left < 0 ? 0 : this->clock.tick - p.left, this->pay_index) * p.amount;
+	const int64_t plain = UnitPay(p.kind, fleet == Fleet::Road ? StreetFare(p.kind, metres) : metres, p.left < 0 ? 0 : this->clock.tick - p.left, this->pay_index) * p.amount;
+	return plain + MulDiv(plain, ScenicPay(p, x, y), 1000);
 }
 
 int64_t Economy::Transfer(uint8_t company, Fleet fleet, int32_t x, int32_t y, Packet &p) const
@@ -741,6 +743,10 @@ Paid Economy::Deliver(const Drop &drop, Packet &packet)
 		this->Post(drop.company, Row::Subsidies, extra, drop.vehicle);
 		if (auto c = this->companies.find(drop.company); c != this->companies.end()) {
 			c->second.now.delivered += part.amount;
+			if (!c->second.scenic && ScenicPay(part, drop.x, drop.y) >= SCENIC_MOST) {
+				c->second.scenic = true;
+				this->Tell(NewsKind::ScenicLine, 1, 0, to, drop.x, drop.y, "Passengers of " + c->second.name + " enjoy the view, and pay " + std::to_string(SCENIC_MOST / 10) + "% more for the ride.", c->second.name, c->first);
+			}
 			c->second.now.kinds |= 1ull << int(part.kind);
 			c->second.delivered_ever += part.amount;
 		}

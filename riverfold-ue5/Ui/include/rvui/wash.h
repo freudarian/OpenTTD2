@@ -41,8 +41,8 @@ double WashHalf(double distance);
  */
 Washed WashLand(const rv::World &world, Wash wash, Vec2 middle, double half, uint8_t company, const rv::SafeFunction<uint32_t(const rv::Company &)> &paint);
 /** These need only the land, so WashGround() may make them on any thread. */
-inline bool OnlyLand(Wash wash) { return wash == Wash::Slopes || wash == Wash::Heights; }
-Washed WashGround(const rv::Terrain &land, Wash wash, Vec2 middle, double half);
+inline bool OnlyLand(Wash wash) { return wash == Wash::Slopes || wash == Wash::Heights || wash == Wash::Scenic; }
+Washed WashGround(const rv::Terrain &land, Wash wash, Vec2 middle, double half, const rv::Woods *woods = nullptr); ///< The woods, only for Scenic: World::Trees().
 double LineStep(double half);              ///< Metres from one line of equal height to the next, for a square of this size.
 
 /** The largest airport that the towns accept with its middle here: 1 to 4 as in FieldOf(). 0: none. By its noise, or by their number: what the game was set to. How it is turned matters a little too, so near a limit it is a guess. */

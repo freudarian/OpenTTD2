@@ -1,5 +1,6 @@
 #include "RvWorld.h"
 #include "RvNear.h"
+#include "RvOwn.h"
 #include "RvPlayer.h"
 #include "RvEvening.h"
 #include "rvui/places.h"
@@ -712,6 +713,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
 	const auto C = E->companies.find(RvMe()); // Nothing for somebody who only watches.
 	if (C != E->companies.end()) { M->Cash = C->second.cash; M->Loan = C->second.loan; M->Company = C->second.name; }
+	M->Purse = rvui::PurseOf(W, RvMe());
 	for (auto N = E->news.rbegin(); N != E->news.rend(); ++N) if (N->weight > 0 && (N->company == 0 || N->company == RvMe())) { M->News = *N; break; }
 	return M;
 }
@@ -885,6 +887,8 @@ void ARvWorld::UpdateSky(float Delta)
 {
 	static const bool bFixed = (FParse::Param(FCommandLine::Get(), TEXT("RvShots")) || FCString::Strifind(FCommandLine::Get(), TEXT("RvTest=")) != nullptr) && !FParse::Param(FCommandLine::Get(), TEXT("RvSky")) && !FCString::Strifind(FCommandLine::Get(), TEXT("RvHour="));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("AllLand"), bAllLand ? 1.f : 0.f); // Also in a test, where the sky stands still.
+	static const bool bWear = RvHas(TEXT("StreetWear"));
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
 	if (bFixed || !Moment || !SunLight || !Grade) return;
 	static const SkyChoices Usual = [] {
 		SkyChoices C;
@@ -1284,6 +1288,7 @@ void ARvWorld::FollowNetwork()
 		static const Network Nothing;
 		const Network& Old = ShownNet ? *ShownNet : Nothing;
 		bool bCanals = false;
+		const bool bOwnPlain = !rv::Goods().from[size_t(Good::Track)][0].picture.empty(); // An add-on may bring other sleepers for plain track too.
 		auto Cell = [&](Vec2 P) -> FRvLineCell& { FRvLineCell& C = LineCells.FindOrAdd(LineCell(P)); C.Wanted++; return C; };
 		auto Middle = [](const Edge& E) { return E.line[E.line.size() / 2]; };
 		for (uint32 i = 1; i < FMath::Max(Old.nodes.size(), Now->nodes.size()); i++)
@@ -1310,7 +1315,7 @@ void ARvWorld::FollowNetwork()
 			auto Rails = [](const Edge* Of) { return Of && Of->kind == Kind::Road && (Of->tram || !SpecOf(Of->road).cars); };
 			if (Rails(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Trams.Remove(i); C.Wanted++; }
 			if (Rails(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Trams.Add(i); C.Wanted++; }
-			auto Fine = [](const Edge* Of) { return Of && Of->kind == Kind::Track && Of->rail != Rail::Plain; };
+			auto Fine = [bOwnPlain](const Edge* Of) { return Of && Of->kind == Kind::Track && (Of->rail != Rail::Plain || bOwnPlain); };
 			if (Fine(A)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*A))); C.Ways.Remove(i); C.Wanted++; }
 			if (Fine(B)) { FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Middle(*B))); C.Ways.Add(i); C.Wanted++; }
 			/* A new leg makes a switch, which takes away a part of the tracks that were there. */
@@ -1587,7 +1592,12 @@ void ARvWorld::UpdateHomes()
 			{
 				TArray<UInstancedStaticMeshComponent*>& Spares = SparePieces.FindOrAdd(k);
 				UInstancedStaticMeshComponent* New = Spares.Num() ? Spares.Pop(EAllowShrinking::No) : nullptr;
-				if (!New) { New = AddInstances(HomeMesh(C, k), {}); New->SetNumCustomDataFloats(4); }
+				if (!New)
+				{
+					New = AddInstances(HomeMesh(C, k), {});
+					New->SetNumCustomDataFloats(4);
+					if (k >= art::piece::COUNT && RvOwnSize(k).High < 0.7) New->SetCullDistances(130000, 160000); // A track of an add-on ends where the sleepers of the game do.
+				}
 				else if (BareMeshes.Contains(k) && New->GetStaticMesh() != HomeMesh(C, k)) New->SetStaticMesh(HomeMesh(C, k));
 				Part = &C.Parts.Add(k, {New, 0});
 			}
@@ -1675,14 +1685,14 @@ void ARvWorld::WantPlan(const Draft* Draft, const std::vector<rv::Draft>* More)
 
 void ARvWorld::WantMark(uint32 Edge)
 {
-	const rv::Edge* E = ShownNet->GetEdge(Edge);
+	const rv::Edge* E = ShownNet ? ShownNet->GetEdge(Edge) : nullptr;
 	if (!E) Edge = 0;
 	if (Marked == Edge) return;
 	Marked = Edge;
 	Mark = E ? MakeMark(*E) : nullptr;
 }
 
-static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok) : nullptr; }
+static TSharedPtr<FRvPreview> FreshOf(const rvui::Preview& Seen, const Terrain& Land) { return Seen.shown && Seen.after && !Seen.edges.empty() ? MakeFresh(*Seen.after, Seen.edges, Land, Seen.ok, Seen.lacks > 0, Seen.beyond) : nullptr; }
 void ARvWorld::WantFresh(const rvui::Preview* Seen) { Fresh = Seen ? FreshOf(*Seen, Shared->World->land) : nullptr; }
 
 void ARvWorld::Ponder(uint32 Turn, std::function<rvui::Preview(const Terrain&)> Work)
@@ -1724,13 +1734,13 @@ void ARvWorld::UpdatePreview()
 		Planned = Preview->Plan.draft;
 		PlannedMore = Preview->More;
 	}
-	if (Drawing && !bPlanning && (!Planned || !(*Planned == *Drawing) || !(PlannedMore == DrawingMore) || PlannedChanges != Changes))
+	if (Drawing && !bPlanning && (!Planned || !(*Planned == *Drawing) || !(PlannedMore == DrawingMore) || PlannedChanges != Changes || Preview->bShort != (Preview->Plan.ok && Moment->Purse.Lacks(Preview->Plan.cost) > 0)))
 	{
 		bPlanning = true;
 		PlannedChanges = Changes;
 		UE::Tasks::Launch(TEXT("RvPlan"), [Shared = Shared, Thought = Thought, Now = Moment, Draft = *Drawing, More = DrawingMore] {
 			const FRvReading May(*Shared);
-			if (May) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get(), More)});
+			if (May) Thought->Enqueue(FPlanned{MakePreview(Shared->World->land, *Now->Net, *Now->Houses, Draft, Now->Around.get(), More, Now->Purse)});
 		}, UE::Tasks::ETaskPriority::High);
 	}
 	const TSharedPtr<FRvPreview> Now = Drawing ? Preview : HasFresh() ? Fresh : Wished ? (Answered ? Answered->Look : nullptr) : Mark;
@@ -2774,8 +2784,8 @@ void ARvWorld::UpdateGrass()
 			if (Now->Layout) for (const auto& [Id, S] : Now->Layout->slabs) for (const Vec2& P : S.line) if (P.x > X0 - 30 && P.x < X0 + SQUARE + 30 && P.y > Y0 - 30 && P.y < Y0 + SQUARE + 30) Floors.Add(P);
 			if (Now->Rails) for (const auto& [Id, D] : Now->Rails->depots) Floors.Add({D.p.x + D.in.x * 12, D.p.y + D.in.y * 12});
 			if (Now->Houses) for (const House& H : *Now->Houses) if (FMath::Abs(H.p.x - X0 - 16) < 40 && FMath::Abs(H.p.y - Y0 - 16) < 40) Floors.Add(H.p.XY());
-			std::vector<BuildingPtr> Walls;
-			if (Now->Homes) Walls = Now->Homes->Near({X0 - 6, Y0 - 6}, {X0 + SQUARE + 6, Y0 + SQUARE + 6});
+			std::vector<Building> Walls;
+			if (Now->Homes) Now->Homes->Any({X0 - LONGEST, Y0 - LONGEST}, {X0 + SQUARE + LONGEST, Y0 + SQUARE + LONGEST}, [&](const Building& H) { if (H.Distance({X0 + SQUARE / 2.0, Y0 + SQUARE / 2.0}) < SQUARE * 0.71 + 2.5) Walls.push_back(H); return false; });
 			for (int32 j = 0; j < SQUARE / 2; j++) for (int32 i = 0; i < SQUARE / 2; i++)
 			{
 				const int32 X = Cell.X * SQUARE + i * 2 + 1, Y = Cell.Y * SQUARE + j * 2 + 1;
@@ -2800,7 +2810,7 @@ void ARvWorld::UpdateGrass()
 					if (Beside > 2.6) continue;
 					bool bFree = true;
 					for (const Vec2& F : Floors) if ((F - Vec2{Px, Py}).Length() < 16) { bFree = false; break; }
-					for (const BuildingPtr& H : Walls) if (bFree && H->Distance({Px, Py}) < 2.5) bFree = false;
+					for (const Building& H : Walls) if (bFree && H.Distance({Px, Py}) < 2.5) bFree = false;
 					if (!bFree) continue;
 				}
 				bWeeds = Beside < 1.5;

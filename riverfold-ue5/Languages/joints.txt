@@ -37,6 +37,9 @@ en {1} Nov {2}
 en {1} Dec {2}
 
 # Amounts. A translation of the first line can ask for a form of the cargo: {2.of}.
+en {1} animals
+en {1} kites
+en {1} plush friends
 en {1} bags of {2}
 en {1} bags
 en {1} balls of {2}

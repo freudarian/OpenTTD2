@@ -890,7 +890,7 @@ Result World::TakeBack(uint8_t player)
 	/* Towns and other players go on building. That does not matter, as long as nothing depends on what goes. */
 	NetworkPtr back = p.net_before;
 	if (p.net_after && p.net_after != this->net && this->map) back = p.net_after == p.net_before ? this->net : this->net->Without(*p.net_before, *p.net_after);
-	if (p.building) for (const BuildingPtr &o : this->towns->buildings.Near(p.building->p.XY() - Vec2{100, 100}, p.building->p.XY() + Vec2{100, 100})) if (Overlap(*o, *p.building, -0.1)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
+	if (p.building) for (const BuildingPtr &o : this->towns->buildings.Near(p.building->p.XY() - Vec2{LONGEST * 2, LONGEST * 2}, p.building->p.XY() + Vec2{LONGEST * 2, LONGEST * 2})) if (Overlap(*o, *p.building, -0.1)) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }
 	if (p.building) for (uint32_t id : this->net->Near(p.building->p.x - LONGEST, p.building->p.y - LONGEST, p.building->p.x + LONGEST, p.building->p.y + LONGEST)) {
 		const Edge &e = *this->net->GetEdge(id);
 		for (size_t i = 0; i < e.line.size(); i++) if (!e.bridge[i] && p.building->Distance(e.line[i]) < RulesOf(e).side) { r.message = "Something else was built here, so it cannot be undone any more."; return r; }

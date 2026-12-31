@@ -79,6 +79,9 @@ void Load::Add(Packet packet)
 	if (packet.amount <= 0) return;
 	for (Packet &p : this->packets) {
 		if (!p.SamePast(packet)) continue;
+		const int64_t both = int64_t(p.amount) + packet.amount;
+		p.seen = int32_t((int64_t(p.seen) * p.amount + int64_t(packet.seen) * packet.amount) / both);
+		p.looks = int32_t((int64_t(p.looks) * p.amount + int64_t(packet.looks) * packet.amount) / both);
 		p.amount += packet.amount;
 		for (size_t i = 0; i < p.credits.size(); i++) p.credits[i].cents += packet.credits[i].cents;
 		return;

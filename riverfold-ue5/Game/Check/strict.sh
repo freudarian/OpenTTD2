@@ -15,12 +15,14 @@ python3 -I "$R/Game/Check/strict/pairs.py" # A name of [A, B] that the compiler 
 one() {
 	log="$OUT/$(basename "$1").log"; SRC="$G/Private"; MORE="-I$G/Public"
 	[ -f "$E/$(basename "$1")" ] && { SRC=$E; MORE="-I$OUT/editor -DRV_EDITOR"; }
-	${CXX:-clang++} $MACS -std=c++20 -DWITH_OGGVORBIS=1 -c -O0 -o "$OUT/$(basename "$1" .cpp).o" -fms-extensions -ferror-limit=0 -Wno-everything -Wreturn-type -Wunused-variable -Wuninitialized -I"$OUT" $MORE -I"$SRC" \
+	${CXX:-clang++} $MACS -std=c++20 -DWITH_OGGVORBIS=1 -c -O0 -o "$OUT/$(basename "$1" .cpp).o" -fms-extensions -ferror-limit=0 -Wno-everything -Wreturn-type -Wunused-variable -Wuninitialized -Wglobal-constructors -I"$OUT" $MORE -I"$SRC" \
 		-isystem "$R/Sim/include" -isystem "$R/Art/include" -isystem "$R/Ui/include" "$SRC/$(basename "$1")" 2>&1 | grep -E "error:|warning:" | cut -c1-300 > "$log"
+	grep Wglobal-constructors "$log" > "${log%.log}.early"; sed -i '/Wglobal-constructors/d' "$log"
 	echo "$(basename "$1"): $(grep -c error: "$log") errors, $(grep -c warning: "$log") warnings"; cat "$log"
 }
 export -f one; export OUT R G E MACS
 printf '%s\n' "$@" | xargs -P "$(nproc)" -I{} bash -c 'one {}'
+python3 -I "$R/Game/Check/strict/early.py" "$OUT"
 case " $* " in *RvMakeAssetsCommandlet.cpp*) python3 -I "$R/Game/Check/strict/shaders.py";; esac # The texts of the materials.
 # Each file of the rules, the models and the windows is compiled by exactly one small file of the game or the editor.
 cd "$R"

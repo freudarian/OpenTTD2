@@ -1,5 +1,7 @@
 // Riverfold: colours on the land itself. See Docs/windows.md, "Colours on the land".
 #include "rvui/wash.h"
+#include "rv/scenic.h"
+#include "rv/woods.h"
 #include "rv/property.h"
 #include "rv/airfield.h"
 #include "rv/bays.h"
@@ -37,6 +39,7 @@ const WashSpec &SpecOf(Wash wash)
 		{"Ship", "Room for ships", "How deep the water is, and how much room bridges leave"},
 		{"Heights", "Lines of height", "Lines along places that are equally high"},
 		{"Locked", "Where you may drive", "What your depots are joined to, and which tracks are closed to you"},
+		{"Scenic", "Beautiful land", "Where passengers enjoy the view, and pay up to 30% more for the ride"},
 	};
 	static_assert(std::size(all) == size_t(Wash::COUNT));
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
@@ -68,6 +71,7 @@ const std::vector<MapKey> &KeysOf(Wash wash)
 		{{"Every ship", GOOD}, {"All but the largest ships", QUICK}, {"Coasters and small ferries", FAIR}, {"Only river boats", SLOW}, {"Too shallow or too low", BAD}},
 		{{"Each 5 m, from far away up to 40 m", LEVEL}, {"Each fifth line", FIFTH}, {"The level of the sea", COAST}},
 		{{"Joined to a depot of yours", GOOD}, {"Open to you, but not joined to one", FAIR}, {"Closed to you", BAD}},
+		{{"Beautiful: passengers pay the most", GOOD}, {"Nice: they pay something more", FAIR}, {"Plain: nothing extra", QUIET}},
 	};
 	return all[wash < Wash::COUNT ? size_t(wash) : 0];
 }
@@ -99,10 +103,21 @@ static WashField FieldAround(Vec2 middle, double half)
 
 double LineStep(double half) { return half <= 500 ? 5 : half <= 1000 ? 10 : half <= 2000 ? 20 : 40; }
 
-Washed WashGround(const Terrain &land, Wash wash, Vec2 middle, double half)
+Washed WashGround(const Terrain &land, Wash wash, Vec2 middle, double half, const Woods *woods)
 {
 	Washed out{wash, middle, half, {}, FieldAround(middle, half)};
 	WashField &f = out.field;
+	if (wash == Wash::Scenic) {
+		constexpr int BLOCK = 4; // One look for so many squares: the view changes slowly.
+		const Vec2 reach = land.Reach();
+		for (int y = 0; y < f.across; y += BLOCK) for (int x = 0; x < f.across; x += BLOCK) {
+			const Vec2 p{f.low.x + (x + BLOCK / 2.0) * f.side, f.low.y + (y + BLOCK / 2.0) * f.side};
+			if (std::abs(p.x) > reach.x || std::abs(p.y) > reach.y || land.Water(p.x, p.y) != Terrain::NO_WATER) continue;
+			const int32_t more = ScenicPay(ViewAt(land, woods, p));
+			for (int j = 0; j < BLOCK; j++) for (int i = 0; i < BLOCK; i++) f.cells[size_t((y + j) * f.across + x + i)] = (more >= SCENIC_MOST ? GOOD : more ? FAIR : QUIET) | THIN;
+		}
+		return out;
+	}
 	const int n = f.across + 1;
 	const double step = LineStep(half);
 	std::vector<double> high(size_t(n) * size_t(n));
@@ -220,7 +235,7 @@ Washed WashLand(const World &world, Wash wash, Vec2 middle, double half, uint8_t
 {
 	Washed out;
 	out.wash = wash; out.middle = middle; out.half = half;
-	if (OnlyLand(wash)) return WashGround(world.land, wash, middle, half);
+	if (OnlyLand(wash)) return WashGround(world.land, wash, middle, half, world.Trees().get());
 	if (wash == Wash::None || wash >= Wash::COUNT || !world.Money() || !world.Net() || !world.Cities()) return out;
 	const Vec2 low{middle.x - half, middle.y - half}, high{middle.x + half, middle.y + half};
 	std::map<uint8_t, uint32_t> colours;

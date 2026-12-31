@@ -176,6 +176,7 @@ void ARvWorld::UpdateNear(float Delta)
 		Ask.Reach = Detail;
 		Ask.Eye = ViewPoint;
 		Ask.bPeople = !bNight && Sky.rain < 0.5 && SkyWhite < 0.5;
+		Ask.bNoSlopes = bNoSlopes;
 		static const bool bAll = FParse::Param(FCommandLine::Get(), TEXT("RvNearAll"));
 		Ask.Memory = N.Memory; Ask.Most = bAll ? 0 : 0.008;
 		for (const auto& [Key, T] : N.Things) Ask.Have.Add(Key, {T->State, T->Level});

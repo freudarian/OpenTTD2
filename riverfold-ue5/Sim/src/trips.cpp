@@ -295,7 +295,9 @@ void Traffic::Move(RoadVehicle &v, Scene &scene)
 	}
 	/* A tram with two cabs at the end of the track: the driver walks to the other end. */
 	const bool flips = !inside && v.Model().tram && v.Model().cab && !v.route.empty() && v.route.front().edge == s.lane.edge;
+	const double before = v.Mover::travelled;
 	this->Drive(v, stop, halt, tick);
+	this->LookOut(v, before, v.Mover::travelled, scene);
 	if (v.waiting < 0 && v.speed == 0 && !halt) v.waiting = tick; // Also behind others.
 	if (here && (v.aim == Aim::Yard || yard) && v.way.back().type == Strip::Type::Lane && v.speed == 0 && !halt && v.goal_s - this->PlaceIn(v, v.way.back().queue) < 1) {
 		/* The gate is busy for too long: once around, so that those behind it get on. Otherwise all could wait for each other. */

@@ -227,7 +227,11 @@ private:
 			}
 			for (int i = 0; i < count; i++) {
 				const Frame at = f.Moved({0, (i + .5) * wide - length / 2, 0});
-				for (int n = 0; n < deep && !b.upper; n++) this->Add(piece::CITY_FOOT, at.Moved({0, 0, -down * n / deep}), WHITE, {1, k, down / deep / 2});
+				/* Between two houses nobody sees its stones: one long piece for two or three bays. */
+				if (const int part = std::max(1, static_cast<int>(2.9 / k)); !shut || i % part == 0) {
+					const int bays = shut ? std::min(part, count - i) : 1;
+					for (int n = 0; n < deep && !b.upper; n++) this->Add(piece::CITY_FOOT, at.Moved({0, (bays - 1) * wide / 2, -down * n / deep}), WHITE, {1, k * bays, down / deep / 2});
+				}
 				for (int floor = 0; floor < b.floors; floor++) {
 					int what = shut ? (windows && floor > 0 && b.Level(floor) > hidden - .5 && (count < 3 || i % 2 == 1) ? Window : 0) : b.pick(side, floor, i, count);
 					if (what < 0) continue;
@@ -243,6 +247,9 @@ private:
 				if (shut) {
 					/* The wall between two houses goes up beside the roof. */
 					const Frame inner = at.Moved({-.34, 0, high}).Turned(Pi); // Its other side can be seen from the street.
+					/* A stone edge at both ends, or one looks into the hollow wall from the street. */
+					const double tall = b.top == Top::Mansard ? CITY_ROOF : .46 * CITY_FLOOR;
+					if (b.top == Top::Mansard || b.top == Top::Flat || b.top == Top::Plain) for (int end : {-1, 1}) if (i == (end < 0 ? 0 : count - 1)) this->Add(piece::COPING, at.Moved({0, end * wide / 2, high + tall / 2}).Rolled(end * -Pi / 2), WHITE, {1, tall / CITY_BAY, 1});
 					if (b.top == Top::Mansard) { this->Add(Upper(b.finish, Blank), at.Moved({0, 0, high}), b.tint, {1, k, CITY_ROOF / CITY_FLOOR}); this->Add(Upper(b.finish, Blank), inner, b.tint, {1, k, CITY_ROOF / CITY_FLOOR}); this->Add(piece::COPING, at.Moved({0, 0, high + CITY_ROOF}), WHITE, {1, k, 1}); }
 					else if (b.top == Top::Flat || b.top == Top::Plain) { this->Add(Upper(b.finish, Blank), at.Moved({0, 0, high}), b.tint, {1, k, .46}); this->Add(Upper(b.finish, Blank), inner, b.tint, {1, k, .46}); this->Add(piece::COPING, at.Moved({0, 0, high + .46 * CITY_FLOOR}), WHITE, {1, k, 1}); }
 					continue;
@@ -507,7 +514,7 @@ private:
 		const V3 cloth[] = {Rgb(0xD9483B), Rgb(0x3E8E6A), Rgb(0x2F6FA8), Rgb(0xE0A030)};
 		const double front = along ? 8 * across : length / 2, wide = along ? length : 16 * across;
 		const int stalls = static_cast<int>(wide / 4.2);
-		for (int i = 0; i < stalls; i++) { const double y = (i + .5) * wide / stalls - wide / 2; if (!along && std::abs(y) < 5) continue; this->Stand(piece::STALL, front + 1.9, y + this->r.Around(.3), this->r.Around(.05), 1, cloth[(i + this->r.Below(2)) % 4]); }
+		for (int i = 0; i < stalls; i++) { const double y = (i + .5) * wide / stalls - wide / 2; if ((!along && std::abs(y) < 5) || !StallOpen(this->art.trade, i, stalls)) continue; this->Stand(piece::STALL, front + 1.9, y + this->r.Around(.3), this->r.Around(.05), 1, cloth[(i + this->r.Below(2)) % 4]); }
 	}
 
 	void Museum(double w, double d)
@@ -803,7 +810,15 @@ private:
 		}
 		this->Stand(piece::KIOSK, -d / 2 + 2.6, -w * .16, 0, 1, cloth[this->r.Below(4)]);
 		this->Stand(piece::AD_COLUMN, d / 2 - 1.6, w * .22, this->r.In(0, 6));
-		for (int i = 0; i < 3; i++) this->Stand(piece::STALL, -d / 2 + 2.2, w * .02 + i * 3.4, 0, 1, cloth[i]);
+		if (this->art.trade < 0) { for (int i = 0; i < 3; i++) this->Stand(piece::STALL, -d / 2 + 2.2, w * .02 + i * 3.4, 0, 1, cloth[i]); return; }
+		/* The more there is in the shops, the more stalls: first where they always were, then along both sides. */
+		const int row = std::clamp(static_cast<int>((d - 15.5) / 3.5) + 1, 0, 6), all = 3 + 2 * row;
+		for (int i = 0; i < all && StallOpen(this->art.trade, i, all); i++) {
+			const int k = (i - 3) / 2; const double side = i % 2 ? 1 : -1;
+			const Frame f = i < 3 ? Frame{{-d / 2 + 2.2, w * .02 + i * 3.4, 0}} : Frame{{(k - (row - 1) / 2.0) * 3.5, side * (w / 2 - 2.3), 0}}.Turned(-side * Pi / 2);
+			this->Stand(piece::STALL, f.o.x, f.o.y, std::atan2(f.x.y, f.x.x), 1, cloth[i % 4]);
+			if (this->r.Chance(.35 + .5 * this->art.trade)) { const V3 q = f.At({-.2, 1.65, 0}); const int goods[] = {piece::FRUIT_BOXES, piece::CRATES, piece::SACKS, piece::BARREL}; this->Stand(goods[this->r.Below(4)], q.x, q.y, this->r.In(0, 6), .8); }
+		}
 	}
 
 	void Park(double w, double d)
@@ -1433,7 +1448,59 @@ double TopOf(Town kind, int floors)
 	}
 }
 
-TownLook BuildTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
+/** Something else behind each window. It lies on the glass, between the bars, because nobody can look into a room. */
+static void DressWindows(const TownArt &art, std::vector<Placement> &still)
+{
+	struct Window { double half, z0, z1; bool open; };
+	/* The holes of Upper() in city_walls.cpp and city_modern.cpp, inside their frames. */
+	constexpr Window MODERN[] = {{.93, .83, 2.62, false}, {1.35, .35, 2.72, false}, {1.33, .13, 2.72, false}};
+	const auto of = [&](int piece, Window &w) {
+		if (piece > piece::MODERN_WALL && piece < piece::MODERN_WALL + 4) { w = MODERN[piece - piece::MODERN_WALL - 1]; return true; }
+		const int at = piece - piece::CITY_WALL, kind = at % 4;
+		if (at < 0 || at >= 12 || kind == 0) return false;
+		const double half = at / 4 == 2 ? .78 : .60;
+		w = kind == 1 ? Window{half - .06, .90, 2.70, true} : kind == 2 ? Window{half, .60, 2.75, true} : Window{.64, .15, 2.65, false};
+		return true;
+	};
+	const bool homes = art.kind == Town::TownFlats || art.kind == Town::ModernFlats || art.kind == Town::TerracedFlats, cold = art.clime == Clime::Cold;
+	Random r(art.seed * 31 + 4099);
+	const size_t count = still.size();
+	for (size_t i = 0; i < count; i++) {
+		const Placement p = still[i];
+		Window w;
+		if (!of(p.piece, w)) continue;
+		const bool modern = p.piece >= piece::MODERN_WALL && p.piece < piece::MODERN_WALL + 4;
+		const double pick = r.Unit(), wide = 2 * w.half, high = w.z1 - w.z0;
+		const uint32_t cloths[] = {0xF3E8CF, 0xD98E73, 0x7E9C8A, 0xC24B3F, 0x5E82A6, 0xE3B45A, 0xE9D6D0, 0x8C6A8E};
+		const V3 cloth = Rgb(cloths[r.Below(8)]), pale = Rgb(r.Chance(.5) ? 0xE9E0CC : 0xD8CDB4);
+		auto put = [&](int piece, double z, V3 tint, V3 size) { still.push_back({piece, p.frame.Moved({modern ? .022 : 0, 0, z * p.stretch.z}), p.scale, tint, {1, size.y * p.stretch.y, size.z * p.stretch.z}}); };
+		const V3 whole{1, wide, high}, part{1, wide, wide};
+		if (homes) {
+			if (pick < .20) { const double down = r.In(.25, .8); put(piece::DRESS_BLIND, w.z1 - high * down, r.Chance(.65) ? cloth : pale, {1, wide, high * down}); }
+			else if (pick < .30) put(piece::DRESS_SLATS, w.z0, pale, whole);
+			else if (pick < .52) put(piece::DRESS_DRAPES, w.z0, cloth, whole);
+			else if (pick < .63) put(piece::DRESS_NET, w.z0, Rgb(0xFBF7EE), whole);
+			else if (pick < .75) put(piece::DRESS_PLANTS, w.z0, V3{1, 1, 1}, part);
+			else if (pick < .82) put(piece::DRESS_LAMP, w.z1, cloth, part);
+			else if (pick < (cold ? .84 : .90) && w.open) put(piece::DRESS_OPEN, w.z0, V3{1, 1, 1}, whole);
+		} else {
+			if (pick < .28) { const double down = r.In(.2, .7); put(piece::DRESS_BLIND, w.z1 - high * down, pale, {1, wide, high * down}); }
+			else if (pick < .42) put(piece::DRESS_SLATS, w.z0, pale, whole);
+			else if (pick < .50) put(piece::DRESS_PLANTS, w.z0, V3{1, 1, 1}, part);
+			else if (pick < .56) put(piece::DRESS_LAMP, w.z1, pale, part);
+			else if (pick < .60 && w.open && !cold) put(piece::DRESS_OPEN, w.z0, V3{1, 1, 1}, whole);
+		}
+	}
+}
+
+static TownLook MakeTown(const TownArt &art) { if (art.clime == Clime::Hot && HasAdobe(art.kind)) return art.dry ? BuildAdobe(art) : BuildHut(art); if (art.clime == Clime::Hot && art.halls && HasSouthHall(art.kind)) return BuildSouthHall(art); return Builder(art).Run(); }
+
+TownLook BuildTown(const TownArt &art)
+{
+	TownLook out = MakeTown(art);
+	if (art.dressed) DressWindows(art, out.still);
+	return out;
+}
 
 TownLook BuildHead(const HeadArt &a)
 {
@@ -1528,7 +1595,7 @@ std::vector<Placement> SampleTown(int which)
 		art.kind = l.kind;
 		art.seed = 40 + which * 100 + static_cast<int>(l.y);
 		art.frame.o = {-l.depth / 2, l.y, 0};
-		art.front = 3; art.width = l.width; art.depth = l.depth; art.floors = l.floors; art.left = l.left; art.right = l.right;
+		art.front = 3; art.dressed = true; art.width = l.width; art.depth = l.depth; art.floors = l.floors; art.left = l.left; art.right = l.right;
 		const TownLook look = BuildTown(art);
 		out.insert(out.end(), look.still.begin(), look.still.end());
 		for (const Mover &m : look.moving) { Placement p = m.part; p.frame = MovedAt(m, 3.1); out.push_back(p); }

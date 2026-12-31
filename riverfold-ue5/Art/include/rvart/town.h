@@ -34,6 +34,8 @@ struct TownArt {
 	bool yard = false, varied = false; ///< As in Site.
 	Clime clime = Clime::Mild;        ///< Hot: homes and shops with flat roofs, see adobe.h.
 	bool dry = true;                  ///< Only for Hot. Without it these are wooden houses of the rainforest.
+	bool dressed = false;             ///< Blinds, curtains, plants and lamps in the windows of large buildings, different in each. False: all alike, as until version 36.
+	double trade = -1;                ///< How full the shops of the town are, 0 to 1: more or fewer stalls on squares and at market halls. Below 0: as until version 37. The picture only changes when TradeOf changes.
 	bool halls = false;               ///< Only for Hot: public buildings of the south, see adobe.h.
 };
 
@@ -42,6 +44,10 @@ struct TownLook {
 	std::vector<Mover> moving;        ///< Flags, sails, lifts. Use MovedAt with the time in seconds.
 	std::vector<Mark> marks;          ///< Lamps for the night.
 };
+/** `trade` in five steps, so that a square is not made again for every delivery. */
+constexpr double TradeOf(double full) { return full < 0 ? -1 : full >= 1 ? 1 : static_cast<int>(full * 4 + .5) / 4.0; }
+/** Whether stall i of n is open: always one, and all when the shops are full. */
+constexpr bool StallOpen(double trade, int i, int n) { return trade < 0 || i < 1 + static_cast<int>(TradeOf(trade) * (n - 1) + .5); }
 /** Every kind works, with any size close to that of the rules. Safe on any thread. */
 TownLook BuildTown(const TownArt &art);
 

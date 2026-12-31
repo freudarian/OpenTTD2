@@ -65,6 +65,58 @@ void DryWall(Shape &s)
 	for (double y = -1.98; y < 1.93;) { const double thick = r.In(.07, .13); s.Box({-.19 + r.Around(.03), y, .74}, {.19 + r.Around(.03), std::min(1.99, y + thick), .92 + r.Around(.04)}, Vary(stone.Times(.95), r, .16), .02); y += thick + .012; }
 }
 
+/** Canes that arch over each other, 1.7 m wide, with flowers and berries at the same time. */
+void Bramble(Shape &s)
+{
+	Random r(1441);
+	const Paint cane = Made(Surface::Wood, 0x7A4438, .85), leaf = Made(Surface::Leaf, 0x4F7F38, .75), young = Made(Surface::Leaf, 0x86A848, .75);
+	for (int i = 0; i < 26; i++) {
+		const double a = i * 2.399963 + r.Around(.3), q = r.In(.04, .22), reach = r.In(.5, .85), high = r.In(.38, .78), bend = r.Around(.5);
+		auto on = [&](double t) { const double d = q + (reach - q) * t, b = a + bend * t; return V3{d * std::cos(b), d * std::sin(b), high * std::sin(Pi * (.10 + .84 * t)) - .06}; };
+		const V3 path[] = {on(0), on(.12), on(.25), on(.37), on(.5), on(.62), on(.75), on(.87), on(1)};
+		s.Tube(path, .008, .003, 5, Vary(cane, r, .2));
+		for (int k = 1; k < 13; k++) {
+			const V3 at = on(k / 13.0 + r.Around(.02)), out = Norm(V3{at.x, at.y, .35});
+			const Paint p = Vary(r.Chance(.22) ? young : leaf, r, .2);
+			for (int j = -1; j <= 1; j++) { const double turn = j * 1.05 + r.Around(.25); Leaf(s, at, Norm(V3{out.x * std::cos(turn) - out.y * std::sin(turn), out.x * std::sin(turn) + out.y * std::cos(turn), r.In(-.15, .35)}), {0, 0, 1}, r.In(.10, .15), r.In(.07, .10), p); }
+			if (k % 4 == i % 4) Bloom(s, at + V3{0, 0, .05}, {out.x * .4, out.y * .4, 1}, .034, Made(Surface::Leaf, 0xFBEFF2, .7));
+			else if (k % 4 == (i + 2) % 4) for (int j = 0; j < 3; j++) { const V3 b = at + V3{r.Around(.05), r.Around(.05), .045}; s.Box(b - V3{.014, .014, .014}, b + V3{.014, .014, .016}, Made(Surface::Leaf, j == 0 ? 0xB53A3E : 0x2E2036, .45), .006); }
+		}
+	}
+}
+
+/** 4 m of low wall that holds the foot of a bank and leans against it. Its front looks to -x. The instance gives the colour. */
+void ToeWall(Shape &s)
+{
+	Random r(1451);
+	const Paint stone = Made(Surface::Stone, 0xC2BAAA, .95, true);
+	s.Box({.26, -1.99, -.5}, {1.15, 1.99, .72}, stone.Times(.35));
+	for (int row = 0; row < 5; row++) {
+		const double low = -.22 + row * .20, front = .02 + row * .045;
+		for (double y = -2.0 - (row % 2) * .17; y < 1.97;) {
+			const double long_ = r.In(.28, .62), a = std::max(-2.0, y) + .008, b = std::min(2.0, y + long_) - .008;
+			if (b - a > .06) s.Box({front + r.Around(.02), a, low}, {front + .4, b, low + .20 + r.Around(.012)}, Vary(stone, r, .16), .03);
+			y += long_;
+		}
+	}
+	/* Flat stones on top, and grass that comes over them from the bank. */
+	for (double y = -2.0; y < 1.95;) { const double long_ = r.In(.45, .85), b = std::min(2.0, y + long_); if (b - y > .1) s.Box({.12 + r.Around(.02), y + .006, .76}, {.66, b - .006, .85 + r.Around(.012)}, Vary(stone.Times(1.06), r, .10), .02); y = b; }
+	s.Quad({.60, -2, .80}, {2.3, -2, 1.32}, {2.3, 2, 1.32}, {.60, 2, .80}, Made(Surface::Plain, 0x6F8A42, .95)); // Under the land where the bank is steeper than this.
+	for (int i = 0; i < 240; i++) { const double back = r.In(0, 1); Leaf(s, {.56 + back, r.In(-1.98, 1.98), .78 + back * .31}, {r.In(-.7, .2), r.Around(.4), 1}, {r.Around(1), r.Around(1), .2}, r.In(.12, .30), r.In(.014, .022), Vary(Made(Surface::Leaf, r.Chance(.2) ? 0xB7AA66 : 0x7FA048, .85), r, .2)); }
+	for (int i = 0; i < 9; i++) { const V3 at{.05 + r.In(0, .1), r.In(-1.8, 1.8), r.In(.12, .62)}; for (int k = 0; k < 7; k++) Leaf(s, at, {-1, r.Around(1), r.Around(.7)}, {-1, 0, .5}, r.In(.06, .11), .035, Vary(Made(Surface::Leaf, 0x6E9A42, .8), r, .2)); }
+}
+
+/** One of the steps up a bank: an old sleeper between two pegs, with gravel behind it. It goes up to +x. */
+void BankStep(Shape &s)
+{
+	Random r(1459);
+	const Paint wood = Made(Surface::Wood, 0x6E5B49, .95);
+	s.Box({0, -.50, -.22}, {.13, .50, .02}, wood, .012);
+	for (double k : {-1.0, 1.0}) s.Bar({-.03, k * .38, -.40}, {-.03, k * .38, .05}, .026, .024, 6, wood.Times(.8), true);
+	s.Box({.12, -.46, -.22}, {.52, .46, 0}, Made(Surface::Stone, 0xB9AE98, .95), .01);
+	for (int i = 0; i < 26; i++) { const V3 at{r.In(.17, .48), r.Around(.42), 0}; const double q = r.In(.012, .026); s.Box(at - V3{q, q * 1.3, q}, at + V3{q, q * 1.3, q * .7}, Vary(Made(Surface::Stone, 0xC8BEAA, .95), r, .25), .005); }
+}
+
 const Paint Zinced = Made(Surface::Metal, 0xB9C0C4, .4);
 
 /** A band of steel with a wave in it. The road is at -x. */
@@ -112,6 +164,9 @@ void MakeFence(Shape &s, int index)
 		case piece::FIELD_HEDGE: WildHedge(s); break;
 		case piece::WILD_VERGE: WildVerge(s); break;
 		case piece::DRY_WALL: DryWall(s); break;
+		case piece::BRAMBLE: Bramble(s); break;
+		case piece::TOE_WALL: ToeWall(s); break;
+		case piece::BANK_STEP: BankStep(s); break;
 		case piece::CRASH_RAIL:
 			Band(s, -2.03, 2.03);
 			for (double y : {-1.0, 1.0}) {

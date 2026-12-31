@@ -1,4 +1,5 @@
 // Riverfold: stations: names, what is in reach, ratings, waiting cargo, loading and unloading.
+#include "rv/scenic.h"
 #include "rv/addon.h"
 #include "rv/airfield.h"
 #include "rv/station.h"
@@ -638,6 +639,8 @@ void Stations::Begin(Caller &c, uint32_t berth, int32_t train_length, std::vecto
 	c.windows = train_length > platform + 5 ? (train_length + platform - 1) / platform : 1;
 	if (c.windows > 1) c.why = "The platform is too short, so the train is handled in " + std::to_string(c.windows) + " parts.";
 	c.phase = Caller::Phase::Unloading;
+	for (Hold &h : holds) for (Packet &p : h.load.packets) if (p.kind == Cargo::People) { p.seen += c.seen; p.looks += c.looks; }
+	c.seen = c.looks = 0;
 	if (std::all_of(holds.begin(), holds.end(), [&](const Hold &h) { return h.kind == c.refit; })) c.refit = NOTHING; // It is right already.
 
 	Station::Here here;
@@ -732,6 +735,7 @@ bool Stations::Unload(Station &s, Caller &c, Hold &hold, Economy &economy, int32
 			const Packet before = part;
 			Paid paid = economy.Deliver(drop, part);
 			c.total += paid.total; c.earned += paid.vehicle;
+			if (before.kind == Cargo::People) c.view = ScenicPay(before, s.x, s.y);
 			if (paid.town > 0) this->heard.push_back({Heard::Type::Got, s.town, s.id, c.company, before.kind, paid.town});
 			if (paid.amount > 0 && before.station != s.id) this->flows[{before.station, s.id, before.kind}].now += paid.amount;
 			if (paid.amount > 0 && before.goal && !before.home && before.kind == Cargo::People) s.back[PlaceOf(before.station)] += paid.amount;

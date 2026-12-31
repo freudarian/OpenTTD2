@@ -18,7 +18,7 @@ using namespace rv;
 
 const TCHAR* RvNearName(ERvNear What)
 {
-	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet")};
+	static const TCHAR* Names[] = {TEXT("Sites"), TEXT("Works"), TEXT("Heads"), TEXT("Statues"), TEXT("Points"), TEXT("Banks"), TEXT("Goods"), TEXT("Feasts"), TEXT("Walls"), TEXT("Tolls"), TEXT("Rings"), TEXT("RoadSigns"), TEXT("WordSigns"), TEXT("LandPosts"), TEXT("Closed"), TEXT("Fences"), TEXT("Rocks"), TEXT("Verges"), TEXT("Ditches"), TEXT("TreeFeet"), TEXT("Slopes"), TEXT("Views"), TEXT("Greats")};
 	static_assert(UE_ARRAY_COUNT(Names) == int32(ERvNear::COUNT));
 	return Names[int32(What)];
 }
@@ -34,13 +34,14 @@ static double FarOf(ERvNear What)
 {
 	switch (What)
 	{
-		case ERvNear::Head: return 6000;
+		case ERvNear::Head: case ERvNear::Great: return 6000;
 		case ERvNear::Wall: return 2500;
 		case ERvNear::Ring: return 1800;
 		case ERvNear::Site: case ERvNear::Works: case ERvNear::Land: return 1000;
 		case ERvNear::Goods: case ERvNear::Feast: return 600;
 		case ERvNear::Bank: return 380;
 		case ERvNear::RoadSign: case ERvNear::Fence: case ERvNear::Rock: case ERvNear::Ditch: return 420;
+		case ERvNear::Slope: return 300;
 		case ERvNear::Foot: return 160;
 		default: return 900;
 	}
@@ -71,6 +72,14 @@ TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const World& W, const FR
 		const FRvHeadView* Old = Before ? Before->Heads.FindByPredicate([&](const FRvHeadView& O) { return O.Company == H.Company; }) : nullptr;
 		H.Year = Old && Old->Size == H.Size ? Old->Year : Before ? Year : FMath::Min(Year, 1945);
 		M->Heads.Add(H);
+	}
+	for (const auto& [Id, C] : E->companies) M->Names.Add(uint8(Id), UTF8_TO_TCHAR(C.name.c_str()));
+	if (const Towns* All = W.Cities()) for (const auto& [Id, T] : All->list) if (const GreatWork& G = T.great; G.state == GreatWork::State::Building)
+	{
+		FRvGreatView V;
+		V.Building = G.building; V.Part = G.Part(E->clock.day);
+		for (int32 i = 0; i < 2; i++) { V.Kind[i] = G.kind[i]; V.Share[i] = G.need[i] > 0 ? double(G.got[i]) / G.need[i] : 0; }
+		M->Greats.Add(V);
 	}
 	if (const Towns* All = W.Cities()) for (const auto& [Id, T] : All->list) if (!T.statues.empty()) { TArray<uint8>& List = M->Statues.Add(Id); for (uint8 C : T.statues) List.Add(C); }
 	/* First arrivals. What was in the news before the picture began is over. */
@@ -158,7 +167,7 @@ struct FFinder
 	/** A thing to fill in, or nothing when it is too far away or still the same. */
 	FRvThingPtr Want(ERvNear What, uint64 Id, const FVector& P, uint32 State, double Size = 0)
 	{
-		if (!RvHas(What)) return nullptr;
+		if (!RvHas(What) || (What == ERvNear::Slope && Ask.bNoSlopes)) return nullptr;
 		const uint64 Key = uint64(What) << 56 | Id;
 		const TPair<uint32, uint8>* Have = Ask.Have.Find(Key);
 		const double Far = FMath::Max(0.0, FVector::Dist(P, Ask.Eye) - Size) / Ask.Reach;
@@ -203,6 +212,7 @@ struct FFinder
 			const Building& B = *H;
 			const BuildStep Step = StepOf(B, Now.Day);
 			if (Step == BuildStep::Finished) continue;
+			if (B.great != GreatStep::None) continue; // See Greats.
 			if (B.kind == BuildingKind::Square || B.kind == BuildingKind::Park || B.kind == BuildingKind::Stadium) continue;
 			/* How far this step is: the rules say only which one it is. */
 			int32 First = Now.Day, Last = Now.Day + 1;
@@ -219,6 +229,43 @@ struct FFinder
 			Art.part = Part;
 			Art.back = 3;
 			const art::SiteLook Site = art::BuildSite(Art);
+			Look(*T, Site);
+			T->Crew = Site.crew;
+		}
+	}
+
+	/* ---- Great works of towns: the marked plot, the building site, and what is finished. ---- */
+	void Greats()
+	{
+		if (!Now.Homes) return;
+		FRvNearMemory Own, &M = Ask.Memory ? *Ask.Memory : Own;
+		if (M.Homes != Now.Homes)
+		{
+			M.Homes = Now.Homes; M.Great.clear();
+			for (const auto& [Cell, List] : Now.Homes->Cells()) for (const BuildingPtr& B : *List) if (B->great != GreatStep::None) M.Great.push_back(B);
+		}
+		for (const BuildingPtr& H : M.Great)
+		{
+			const Building& B = *H;
+			const int32 Step = int32(B.great) - int32(GreatStep::Fence);
+			const FRvGreatView* Work = More.Greats.FindByPredicate([&](const FRvGreatView& V) { return V.Building == B.id; });
+			const FString* Name = B.great == GreatStep::Finished ? More.Names.Find(B.kept) : nullptr;
+			const double Part = Work ? Work->Part : 0;
+			uint32 State = Join(Join(uint32(B.great), uint32(art::GreatStage(Step, Part) + 1)), Name ? GetTypeHash(*Name) : 0u);
+			if (Work && Step == 0) for (const double Share : Work->Share) State = Join(State, uint32(art::HeapsOf(Share)));
+			FRvThingPtr T = Want(ERvNear::Great, B.id, ToV(B.p), State, FMath::Max(B.width, B.depth) / 2);
+			if (!T) continue;
+			art::GreatArt Art = RvGreatArt(Land, B, Now.Map.get(), Now.Date.year);
+			Art.step = Step; Art.part = Part; Art.company = RvPaint(B.kept);
+			if (Work) for (int32 i = 0; i < 2; i++) if (const Cargo Kind = Work->Kind[i]; Kind != NOTHING) Art.goods[i] = {art::Goods(SpecOf(Kind).look), CargoColour(Kind), Work->Share[i], true};
+			art::SiteLook Site = art::BuildGreat(Art);
+			if (!Name) std::erase_if(Site.still, [](const art::Placement& P) { return P.piece == art::piece::WORD_SIGN; });
+			else
+			{
+				const art::Frame Board = art::GreatBoard(Art);
+				const art::V3 Q = Board.At({0.07, 0, 1.6});
+				T->Words.Add({*Name, FVector(Q.x, Q.y, Q.z), FVector(Board.x.x, Board.x.y, 0), 2.2, Name->Len() > 22 ? 0.26 : 0.36});
+			}
 			Look(*T, Site);
 			T->Crew = Site.crew;
 		}
@@ -926,19 +973,21 @@ struct FFinder
 		std::erase_if(L.Trees, [&](const Tree& Q) { return NearestOf(E, Q.p).distance > Wide; });
 		if (Now.Sites) for (const SitePtr& S : *Now.Sites) if ((S->Middle() - Mid.XY()).Length() < Half + 160) L.Works.Add(S);
 	}
-	/** Something is less than Room away. */
-	bool Full(const FBeside& L, double X, double Y, double Room) const
+	/** Something is less than Room away. Bank: a steep bank is no reason to say so. */
+	bool Full(const FBeside& L, double X, double Y, double Room, bool bBank = false) const
 	{
 		const Vec2 P{X, Y};
 		const Hit Own = NearestOf(*L.E, P);
 		if (!OnGround(*L.E, FMath::Max(0.0, Own.s - 5), FMath::Min(L.E->Length(), Own.s + 5))) return true;
 		for (const double C : L.E->crossings) if (FMath::Abs(C - Own.s) < 9) return true;
 		if (Wet(X, Y)) return true;
-		/* On a steep bank there is a wall, or nothing. */
-		if (FMath::Abs(Land.Height(X, Y) - L.E->Z(Own.s)) > 1.4) return true;
+		/* On a steep bank there is a wall, or what Slopes() puts there. */
+		if (bBank ? More.Lands && WallAt(*More.Lands, P, Room + 3) : FMath::Abs(Land.Height(X, Y) - L.E->Z(Own.s)) > 1.4) return true;
 		for (const uint32 Other : Now.Net->Near(X - 16, Y - 16, X + 16, Y + 16))
 		{
 			const Edge* O = Other == L.E->id ? nullptr : Now.Net->GetEdge(Other);
+			/* A bank between two lines belongs to the nearest one, or both would plant it. */
+			if (const double Off = O && bBank ? NearestOf(*O, P).distance - Own.distance : 1e9; Off < (Other < L.E->id ? 0.5 : -0.5)) return true;
 			/* The line itself goes on in another piece, just as far away as this one. */
 			if (O && NearestOf(*O, P).distance < (O->kind == Kind::Road ? SpecOf(O->road).half + 0.5 : RulesOf(*O).side + (O->kind == Kind::Track && L.E->kind == Kind::Track ? 0.8 : 1)) + Room) return true;
 		}
@@ -1081,6 +1130,151 @@ struct FFinder
 		}
 	}
 
+	/* ---- The banks beside tracks and roads outside towns. ---- */
+	void Slopes()
+	{
+		if (!RvHas(ERvNear::Slope) || !Now.Map) return;
+		constexpr double ENDS = 6, PART = 200; // Free at a crossing. A long line comes in parts, so only what is near is made.
+		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		for (const uint32 Id : Edges(FarOf(ERvNear::Slope) * 1.12))
+		{
+			const Edge* E = Now.Net->GetEdge(Id);
+			if (!E || (E->kind != Kind::Track && (E->kind != Kind::Road || (E->road != RoadKind::Country && E->road != RoadKind::Avenue && E->road != RoadKind::Highway)))) continue;
+			const bool bTrack = E->kind == Kind::Track;
+			const double Begin = E->cut_a + ENDS, All = E->Length() - E->cut_b - ENDS - Begin;
+			if (All < 16) continue;
+			const int32 Parts = FMath::CeilToInt32(All / PART);
+			const double Long = All / Parts;
+			FBeside L;
+			uint32 Line = 0;
+			bool bGathered = false;
+			for (int32 Part = 0; Part < Parts; Part++)
+			{
+				const double From = Begin + Part * Long;
+				const Vec3 Mid = E->At(From + Long / 2);
+				if (Away(Mid.x, Mid.y) - Long / 2 > FarOf(ERvNear::Slope) * 1.12 * Ask.Reach) continue;
+				if (!bTrack && Now.Homes && Now.Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size() >= 3) continue; // Gardens.
+				if (!Line) Line = AroundLine(*E, Join(uint32(E->crossings.size()), E->Length()), L) | 1;
+				/* Beside a road, beyond the hedge and the ditch where there are any: those stand on level land. */
+				const double Off = bTrack ? 3.2 : SpecOf(E->road).half + SpecOf(E->road).side + 0.6;
+				uint32 State = Line;
+				for (int32 i = 0; i < 8; i++)
+				{
+					const double At = From + Long * (i / 2 + 0.5) / 4;
+					const Vec2 P = E->path.At(At) + E->path.Direction(At).Left() * ((i % 2 ? 1 : -1) * (Off + 5));
+					State = Join(State, Land.Height(P.x, P.y));
+				}
+				FRvThingPtr T = Want(ERvNear::Slope, uint64(Id) << 8 | uint64(Part & 255), ToV(Mid), State, Long / 2);
+				if (!T) continue;
+				if (!bGathered) { bGathered = true; Gather(L, 22); }
+				for (int32 Side = 0; Side < 2; Side++)
+				{
+					art::SlopeArt Art;
+					Art.length = Long; Art.seed = (uint64(Id) << 9 | uint64(Part)) * 2 + Side; Art.track = bTrack; Art.clime = Clime;
+					Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Mid.XY());
+					Art.along = [E, Side, From, Long, Off](double At) {
+						const double Where = From + FMath::Clamp(At, 0.0, Long);
+						const Vec2 Out2 = E->path.Direction(Where).Left() * (Side ? 1.0 : -1.0), Q = E->path.At(Where) + Out2 * Off;
+						art::Frame F;
+						F.o = {Q.x, Q.y, E->Z(Where)};
+						F.x = {Out2.x, Out2.y, 0};
+						F.y = {-Out2.y, Out2.x, 0};
+						return F;
+					};
+					Art.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+					Art.taken = [this, &L](double X, double Y, double Room) { return Full(L, X, Y, Room, true); };
+					T->Add(art::BuildSlope(Art));
+				}
+			}
+		}
+	}
+
+	/* ---- Lookouts beside beautiful lines: at most one in each square kilometre. ---- */
+	// shortcut: judges by the picture's own ViewFrom. Take the mark of the rule for scenic rides when it can be read from here.
+	void Views()
+	{
+		if (!RvHas(ERvNear::View) || !Now.Map) return;
+		constexpr double CELL = 1000;
+		constexpr int32 TRIES = 40;
+		struct FTry { const Edge* E; double At; Vec2 Out; Vec2 P; };
+		const double R = FarOf(ERvNear::View) * 1.12 * Ask.Reach;
+		const art::Clime Clime = RvClimeOf(Now.Map.get());
+		for (int32 Cy = FMath::FloorToInt32((Ask.Eye.Y - R) / CELL); Cy <= FMath::FloorToInt32((Ask.Eye.Y + R) / CELL); Cy++)
+			for (int32 Cx = FMath::FloorToInt32((Ask.Eye.X - R) / CELL); Cx <= FMath::FloorToInt32((Ask.Eye.X + R) / CELL); Cx++)
+			{
+				const Vec2 Low2{Cx * CELL, Cy * CELL}, High2 = Low2 + Vec2(CELL, CELL), Mid = Low2 + Vec2(CELL / 2, CELL / 2);
+				std::vector<const Edge*> Lines;
+				uint32 State = Now.Homes ? uint32(Now.Homes->Near(Low2, High2).size()) : 1;
+				for (const uint32 Id : Now.Net->Near(Low2.x, Low2.y, High2.x, High2.y))
+				{
+					State = Join(State, Id);
+					const Edge* E = Now.Net->GetEdge(Id);
+					if (E && E->Length() - E->cut_a - E->cut_b > 60 && (E->kind == Kind::Track || (E->kind == Kind::Road && (E->road == RoadKind::Country || E->road == RoadKind::Avenue || E->road == RoadKind::Highway)))) Lines.push_back(E);
+				}
+				if (Lines.empty()) continue;
+				/* The same places each time, as long as the lines stay. */
+				std::sort(Lines.begin(), Lines.end(), [](const Edge* A, const Edge* B) { return A->id < B->id; });
+				const uint64 Id = uint64(uint32(Cy + 4096)) << 16 | uint32(Cx + 4096);
+				TArray<FTry> Tries;
+				for (int32 i = 0; i < TRIES; i++)
+				{
+					const uint32 Dice = HashCombineFast(uint32(Id) * 2654435761u, uint32(i / 2) * 40503u + 11);
+					const Edge* E = Lines[Dice % Lines.size()];
+					const double From = E->cut_a + 25, At = From + (E->Length() - E->cut_b - 25 - From) * ((Dice >> 12) % 1000) / 1000.0;
+					const double Off = E->kind == Kind::Track ? 9 : SpecOf(E->road).half + SpecOf(E->road).side + 4;
+					const Vec2 Aside = E->path.Direction(At).Left() * (i % 2 ? 1.0 : -1.0), P = E->path.At(At) + Aside * Off;
+					if (P.x < Low2.x || P.y < Low2.y || P.x >= High2.x || P.y >= High2.y) continue; // Belongs to the next square.
+					Tries.Add({E, At, Aside, P});
+					State = Join(State, Land.Height(P.x, P.y)); State = Join(State, Land.Height(P.x + Aside.x * 28, P.y + Aside.y * 28)); State = Join(State, uint32(OwnerOf(More.Lands.get(), P)));
+				}
+				FRvThingPtr T = Want(ERvNear::View, Id, FVector(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)), State, CELL * 0.7);
+				if (!T) continue;
+				for (const FTry& Q : Tries)
+				{
+					art::ViewAsk View;
+					View.from = {Q.P.x, Q.P.y, 0}; View.out = std::atan2(Q.Out.y, Q.Out.x);
+					View.ground = [this](double X, double Y) { return Land.Height(X, Y); };
+					View.water = [this](double X, double Y) { return Wet(X, Y); };
+					double Turn = 0;
+					if (art::ViewFrom(View, Turn) < art::VIEW_GOOD || !FreeForView(*Q.E, Q.P, Q.Out)) continue;
+					art::ViewArt Art;
+					/* It stands along the line, so that nothing of it comes near the track. */
+					Art.frame.o = {Q.P.x, Q.P.y, Land.Height(Q.P.x, Q.P.y)}; Art.frame.x = {Q.Out.x, Q.Out.y, 0}; Art.frame.y = {-Q.Out.y, Q.Out.x, 0};
+					Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Q.P); Art.year = Now.Date.year; Art.seed = Id * 31 + 7;
+					Art.ground = View.ground;
+					const art::ViewLook Look = art::BuildView(Art);
+					if (Look.still.empty()) continue;
+					T->Middle = FVector(Q.P.x, Q.P.y, Art.frame.o.z);
+					T->Add(Look.still);
+					T->Crew = Look.crew; T->Seats = Look.seats;
+					break;
+				}
+			}
+	}
+	/** Nothing stands where the lookout and its picnic come, and no wood right before it. */
+	bool FreeForView(const Edge& E, const Vec2& P, const Vec2& Out2) const
+	{
+		if (OwnerOf(More.Lands.get(), P)) return false;
+		if (Now.Homes && !Now.Homes->Near(P - Vec2(55, 55), P + Vec2(55, 55)).empty()) return false; // Gardens and parks of a town have trees of their own.
+		FBeside L;
+		AroundLine(E, 0, L);
+		Gather(L, 60);
+		for (const double X : {-1.0, 1.5, 4.0}) for (const double Y : {-7.0, -4.5, -2.0, 0.0, 2.0, 4.5, 7.0}) { const Vec2 Q = P + Out2 * X + Out2.Left() * Y; if (Full(L, Q.x, Q.y, 1)) return false; }
+		int32 Before = 0;
+		for (const Tree& Q : L.Trees) { const Vec2 D = Q.p - P; const double X = D.x * Out2.x + D.y * Out2.y; Before += X > 3 && X < 45 && FMath::Abs(D.x * Out2.y - D.y * Out2.x) < 4 + X / 3; }
+		if (Before > 5) return false;
+		/* Nor in a field. */
+		const Place Here = Around();
+		if (Now.Sites) for (const SitePtr& S : *Now.Sites) if (SpecOf(S->kind).fields && (S->Middle() - P).Length() < 2500) for (const Field& F : FieldsOf(*S, Here))
+		{
+			const Vec2 C = (F.corner[0] + F.corner[1] + F.corner[2] + F.corner[3]) * 0.25;
+			double Wide = 0;
+			for (const Vec2& K : F.corner) Wide = FMath::Max(Wide, (K - C).Length());
+			if ((C - P).Length() < Wide + 6) return false;
+		}
+		return true;
+	}
+
 	/* ---- Loose rocks. ---- */
 	void Rocks()
 	{
@@ -1173,12 +1367,24 @@ struct FFinder
 
 	void All()
 	{
-		Sites(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Feet(); Verges(); Ditches();
+		Sites(); Greats(); Works(); Heads(); Statues(); Points(); Goods(); Feasts(); Walls(); Roads(); Property(); Banks(); Fences(); Rocks(); Feet(); Verges(); Ditches(); Slopes(); Views();
 		for (const auto& [Key, State] : Ask.Have) if (!Seen.Contains(Key)) Out.Gone.Add(Key);
 	}
 };
 
 } // namespace
+
+art::GreatArt RvGreatArt(const Terrain& Land, const Building& B, const MapPlan* Map, int32 Year)
+{
+	art::GreatArt Art;
+	const BuildingKind Kind = LikeOf(B.kind);
+	Art.kind = Kind == BuildingKind::MarketHall ? art::Great::MarketHall : Kind == BuildingKind::Theatre ? art::Great::Theatre : Kind == BuildingKind::Stadium ? art::Great::Stadium : art::Great::Park;
+	Art.frame = FrameAt(B.p, B.Front());
+	Art.width = B.width; Art.depth = B.depth; Art.year = Year; Art.seed = B.seed;
+	Art.clime = RvClimeOf(Map); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Land, B.p.XY());
+	Art.ground = [&Land, F = Art.frame](double X, double Y) { const art::V3 Q = F.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - F.o.z; };
+	return Art;
+}
 
 TSharedPtr<FRvNearFound> FindNear(const Terrain& Land, const FRvNearAsk& Ask)
 {
@@ -1196,7 +1402,8 @@ void PoseNear(const FRvThing& T, const FRvMoment& Now, const FRvNearPose& Pose, 
 	if (Far < 700) for (const art::Mover& M : T.Moving) { art::Placement P = M.part; P.frame = art::MovedAt(M, Pose.Seconds); Out.push_back(P); }
 	if (Far < 500 && !T.Machines.machines.empty() && !Pose.bNight) art::PoseMachines(T.Machines, Pose.View.seconds, T.Seed, Out);
 	/* By night nobody works, but a feast goes on. */
-	if (!T.Crew.empty() && Far < Pose.View.far + 80 && (T.What == ERvNear::Feast || !Pose.bNight)) art::PoseCrew(T.Crew, T.What != ERvNear::Feast, T.Seed, Pose.View, Out);
+	if (!T.Crew.empty() && Far < Pose.View.far + 80 && (T.What == ERvNear::Feast || !Pose.bNight)) art::PoseCrew(T.Crew, T.What != ERvNear::Feast && T.What != ERvNear::View, T.Seed, Pose.View, Out);
+	if (!Pose.bNight && !Pose.bStorm && Far < Pose.View.far + 80) for (size_t i = 0; i < T.Seats.size(); i++) art::PoseSitter(T.Seats[i], T.Seed * 31 + i, Pose.View, Out);
 	if (T.What == ERvNear::Feast && Far < 300) art::PoseConfetti(T.Feast, double(Pose.Tick - T.FeastTick) * World::STEP, Out);
 	if (!T.Boats.empty() && !Pose.bNight && !Pose.bStorm)
 	{

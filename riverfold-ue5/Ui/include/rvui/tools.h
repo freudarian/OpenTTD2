@@ -63,6 +63,15 @@ struct Mark {
 	std::string text{};                    ///< Beside the icon.
 	uint8_t company = 0;                   ///< For Tone::Company.
 };
+/** What a company can build with. */
+struct Purse {
+	int64_t cash = 0, room = 0;            ///< Cents. Room: how much more it may borrow.
+	bool endless = false;                  ///< Endless money, or the creative mode: nothing is ever too dear.
+	int64_t Lacks(int64_t cost) const { return this->endless || cost <= 0 || cost <= this->cash ? 0 : cost - this->cash; }
+	std::string Words(int64_t cost) const; ///< How much is short, and whether a loan can cover it. Empty: there is enough.
+};
+Purse PurseOf(const rv::World &world, uint8_t company);
+
 struct Preview {
 	bool shown = false;                    ///< False: nothing to show, and no words.
 	bool ok = false;                       ///< A click would do it.
@@ -70,6 +79,8 @@ struct Preview {
 	std::string problem;                   ///< Why not.
 	std::optional<Vec3> where;             ///< Of the problem: put a sign there.
 	std::optional<int64_t> cost;           ///< Cents. Less than 0: money comes back.
+	int64_t lacks = 0;                     ///< Cents. More than 0: only the money is missing. Then `problem` says so, and new lines get a colour of their own.
+	std::vector<Vec3> beyond;              ///< The points of a new line that the money does not reach. Empty: nobody knows, so all of it.
 	bool most = false;                     ///< The price is the most it can be: part of it may stay, when a vehicle or a council is in the way.
 	std::vector<Row> facts;                ///< More to know, two cells each.
 	std::vector<Mark> marks;

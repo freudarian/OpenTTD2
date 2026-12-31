@@ -318,12 +318,11 @@ struct FBuilder
 	art::Clime Clime = art::Clime::Mild;
 	bool bRich = true;               ///< Roofs in many colours, shop windows, gardens and courts. Off with -RvNoYards, to compare.
 	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
-	inline static const bool bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls"));
 	art::TownArt ArtOf(const Building& B) const
 	{
 		art::TownArt Art = RvTownArt(Land, Net, B);
-		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled"));
-		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
+		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
+		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
 		return Art;
 	}
 	const art::Lot& LotFor(const Building& B)
@@ -501,7 +500,7 @@ const art::YardArt& FBuilder::YardFor(const Building& B)
 {
 	if (const art::YardArt* Known = Grounds.Find(B.id)) return *Known;
 	art::YardArt Yard;
-	if (const art::Lot Mine = LotFor(B); Homes && !B.empty && Mine.use != art::YardUse::None)
+	if (const art::Lot Mine = LotFor(B); Homes && !B.empty && B.great == GreatStep::None && Mine.use != art::YardUse::None)
 	{
 		std::vector<art::Lot> Near;
 		for (const BuildingPtr& H : Homes->Near({B.p.x - 45, B.p.y - 45}, {B.p.x + 45, B.p.y + 45})) if (H->id != B.id) Near.push_back(LotFor(*H));
@@ -512,6 +511,7 @@ const art::YardArt& FBuilder::YardFor(const Building& B)
 
 void FBuilder::AddBuilding(const Building& B, int32 Day)
 {
+	if (B.great != GreatStep::None) return; // A thing of RvNear.
 	const BuildStep Step = StepOf(B, Day);
 	/* What rises and the scaffold around it are things of RvNear. Here comes only the building itself, as soon as its walls are up. */
 	const bool bSite = Step != BuildStep::Finished && RvHas(ERvNear::Site) && B.kind != BuildingKind::Square && B.kind != BuildingKind::Park && B.kind != BuildingKind::Stadium;
@@ -656,8 +656,11 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 	{
 		const Vec2 Corner{I * CELL, J * CELL}, Mid = Corner + Vec2{CELL / 2, CELL / 2};
 		if (Land.CoverAt(Mid.x, Mid.y, Land.Height(Mid.x, Mid.y)).town < 0.3) continue;
-		const std::vector<BuildingPtr> Near = Homes->Near({Mid.x - 60, Mid.y - 60}, {Mid.x + 60, Mid.y + 60});
+		std::vector<BuildingPtr> Near = Homes->Near({Mid.x - 60, Mid.y - 60}, {Mid.x + 60, Mid.y + 60});
 		if (Near.size() < 3) continue;
+		/* A great work can lie here with its middle farther away. */
+		const Vec2 Wide{LONGEST + CELL, LONGEST + CELL};
+		Homes->Any(Mid - Wide, Mid + Wide, [&](const Building& H) { if (H.great != GreatStep::None && (FMath::Abs(H.p.x - Mid.x) > 60 || FMath::Abs(H.p.y - Mid.y) > 60)) Near.push_back(std::make_shared<Building>(H)); return false; });
 		/* The plots around it, with the gardens in front and behind. */
 		struct FPlot { Vec2 At, Ahead; double Back, Front, Low, High; };
 		std::vector<FPlot> Plots;
@@ -1154,6 +1157,14 @@ void FBuilder::AddWay(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
 	const art::Way Way = RvWayOf(*E);
 	if (Way == art::Way::Rails)
 	{
+		/* The sleepers of an add-on. AddTrack leaves out those of the game. */
+		if (const int32 Own = RvOwnPiece(Good::Track, int32(E->rail)))
+		{
+			const uint8 Before = Is;
+			Is = NOTHING_SEEN; // Who looks through wires still sees the track.
+			for (const art::Placement& P : art::BuildTies(Along, 0, Long, Own, RvOwnSize(Own).Along, RvPaint(E->owner), [E](double S) { return !RvInLeaf(*E, S); })) Add(P);
+			Is = Before;
+		}
 		if (LikeOf(E->rail) != Rail::Electric) return;
 		art::WireArt Wires;
 		Wires.along = Along;
@@ -1360,8 +1371,12 @@ void FBuilder::AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, u
 	Art.ground = House.ground;
 	Art.accent = Paint;
 	Art.varied = RvVaried(); Art.clime = Site.clime; Art.dry = Site.dry;
-	const art::TownLook Look = art::BuildStation(Art);
-	AddLook(Look);
+	if (const int32 Own = RvOwnPiece(Good::Station, Style))
+	{
+		Art.frame.o = Art.frame.At({0, 0, Art.floor});
+		Add(RvOwnAt(Own, Art.frame, Paint));
+	}
+	else AddLook(art::BuildStation(Art));
 	if (art::CourtArt Court = CourtOf(S, Now); Court.half > 0)
 	{
 		Court.accent = Paint;
@@ -1439,6 +1454,12 @@ void FBuilder::AddBridges(const Edge& E, const FRvMoment& Now)
 		if (Art.road) Art.half = SpecOf(E.road).half + SpecOf(E.road).side + 0.38;
 		static_assert(int(art::BridgeArt::Style::End) == int(BridgeKind::COUNT));
 		Art.style = art::BridgeArt::Style(LikeOf(E.bridge_kind));
+		if (const int32 Own = RvOwnPiece(Good::Bridge, int32(E.bridge_kind)))
+		{
+			const FRvOwnSize Size = RvOwnSize(Own);
+			Art.own = {Own, Size.Across, Size.Low, RvPaint(E.owner)};
+			Art.apart = SpecOf(E.bridge_kind).span;
+		}
 		Art.along = [&E](double S) {
 			const double T = FMath::Clamp(S, 0.0, E.Length());
 			const Vec2 D = E.path.Direction(T);

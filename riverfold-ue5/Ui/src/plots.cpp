@@ -52,7 +52,7 @@ Sheet MakeBuilding(const World &w, const Ask &ask)
 	s.parts.push_back(facts);
 
 	/* The plot. All changes together would need a window of their own, so each is one command. */
-	const std::string no = !kept_by.empty() ? kept_by : CouncilNo(w, t, ask.company, 200);
+	const std::string no = b->great != GreatStep::None ? "Nobody can change a great work." : !kept_by.empty() ? kept_by : CouncilNo(w, t, ask.company, 200);
 	const int64_t metre = Creative(w) ? 0 : e.Cost(int64_t(b->width * b->depth) * tune::PLOT_METRE);
 	Part plot;
 	plot.kind = Part::Kind::Buttons; plot.title = "Change the plot";
@@ -84,7 +84,7 @@ Sheet MakeBuilding(const World &w, const Ask &ask)
 	below.buttons.push_back(Press(10, "Place", "", "Show it", Show(b->p.XY(), 120)));
 	Button keep = Press(11, b->kept ? "Unlocked" : "Locked", b->kept ? "Release" : "Protect", b->kept ? "The town may change or replace it again" : "The town leaves this building alone", Send(ask, {By(ask, TownCommand{Protect{b->id, now.x, now.y, !b->kept}})}, b->kept ? "The town may change it again." : "It is protected."));
 	keep.pressed = b->kept != 0;
-	below.buttons.push_back(Grey(keep, !kept_by.empty() ? kept_by : CouncilNo(w, t, ask.company, 0)));
+	below.buttons.push_back(Grey(keep, b->great != GreatStep::None ? no : !kept_by.empty() ? kept_by : CouncilNo(w, t, ask.company, 0)));
 	s.parts.push_back(below);
 	return s;
 }

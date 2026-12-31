@@ -116,6 +116,7 @@ step late package 540 "^all [|]" bash -c "SECONDS_MOST=480 fly version-late -RvO
 [ "$(state late)" = "not run" ] || slow "late world"
 step worlds package 1900 "checks are ok" bash -c "SECONDS_MOST=1800 fly worlds -RvWorlds=10 -RvOpen=rich -RvSlow"
 [ "$(state worlds)" = "not run" ] || slow "ten worlds"
+step scenes package 1200 "checks are ok" bash Scripts/dev.sh checks scenes
 sed -nE 's/^worlds: ([0-9]+), mean ([0-9.]+) s, longest ([0-9.]+) s.*/ten worlds in a row, mean\t\2\ts\nten worlds in a row, longest\t\3\ts/p; s/.*no old world is kept: .*, (-?[0-9.]+) MB more for each.*/memory that each world keeps\t\1\tMB/p' "$out/worlds.txt" 2>/dev/null >> "$out/numbers.tsv"
 if [ -n "$long" ]; then
 	quiet "costs"
