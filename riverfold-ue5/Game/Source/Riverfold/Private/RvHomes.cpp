@@ -558,8 +558,15 @@ const art::YardArt& FBuilder::YardFor(const Building& B)
 	return Grounds.Add(B.id, Yard);
 }
 
-void FBuilder::AddBuilding(const Building& B, int32 Day)
+void FBuilder::AddBuilding(const Building& Given, int32 Day)
 {
+	/* A square or a park is a neighbour without walls: windows look out on it, and are not walled up. */
+	Building B = Given;
+	if (Homes) for (const int32 Side : {1, 2}) if (B.touches & Side)
+	{
+		const BuildingPtr H = Homes->At(B.p.XY() + B.Front().Left() * ((B.width / 2 + 3) * (Side == 2 ? 1 : -1)), 1);
+		if (H && H->id != B.id && (H->kind == BuildingKind::Square || H->kind == BuildingKind::Park)) B.touches = uint8(B.touches & ~Side);
+	}
 	if (B.great != GreatStep::None) return; // A thing of RvNear.
 	const BuildStep Step = StepOf(B, Day);
 	/* What rises and the scaffold around it are things of RvNear. Here comes only the building itself, as soon as its walls are up. */

@@ -42,7 +42,7 @@ package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/W
 test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@"; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
 # What each part of the picture costs, in one run of about 11 minutes: Docs/near.md, "What costs what".
 costs) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-2400} bash Scripts/dev.sh test "$n" -RvCosts "$@" ;;
-# Only what could become cheaper, with a picture of each, all of it twice: about half an hour. With -RvOnly=light+fine only these words, one minute for each.
+# Only what could become cheaper, with a picture of each, all of it twice: about half an hour. With -RvOnly=soft+fine only these words, one minute for each.
 cheap) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-3600} bash Scripts/dev.sh test "$n" -RvCosts=cheap "$@" ;;
 # What each quality of the picture gives, on a wide and on an ordinary screen, with pictures and the memory of the graphics card, and last what the game chooses by itself: Docs/quality.md. No mouse. About 25 minutes (a guess). LEVELS="0 3" SIZES=1920x1080 does only those.
 levels) shift; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; f=$d/Saved/Tests
@@ -75,7 +75,7 @@ look) n=$2; shift; shift; d=Packaged/Development/Windows/Riverfold; f=$d/Saved/T
 	s=$(ls Ui/build/Release/rv_looks.exe Ui/build/rv_looks.exe Ui/build/rv_looks 2>/dev/null | head -n 1); [ -n "$s" ] || { echo "FAILED look: rv_looks was not built"; exit 1; }
 	"$s" "$f/SaveGames" $n | grep FAIL && echo "FAILED look: not every situation could be made"
 	[ -s "$f/SaveGames/list.txt" ] || { echo "FAILED look: no picture has $n in its name"; exit 1; }
-	run 3000 $d/Binaries/Win64/Riverfold.exe -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvChecks=scenes -RvTest=look "$@"
+	run 3000 $d/Binaries/Win64/Riverfold.exe -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=scenes -RvTest=look "$@" # Without the old tools, which only tests still have.
 	cat "$f/look.txt"; cp "$f"/look-*.png "$o/" 2>/dev/null
 	# What did not come stands in the list, so that nobody judges an empty picture.
 	while IFS= read -r l; do x=${l%%:*}; w=$(sed -n "s/^FAILED scenes: $x: //p" "$f/look.txt" 2>/dev/null | paste -sd ';'); [ -e "$o/look-$x.png" ] || w="there is no picture"

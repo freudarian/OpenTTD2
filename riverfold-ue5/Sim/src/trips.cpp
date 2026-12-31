@@ -378,7 +378,7 @@ void Traffic::AtStop(RoadVehicle &v, Scene &scene)
 	v.aim = Aim::None; v.goal = 0; v.searched = -100000; v.waiting = -1; v.entered = -1;
 	v.left = scene.economy.clock.tick;
 	this->NextOrder(v);
-	if (this->Due(v, scene) && !v.to_depot && !this->PlansDepot(v)) {
+	if (this->Due(v, scene.economy) && !v.to_depot && !this->PlansDepot(v)) {
 		v.to_depot = true; v.stay = false;
 		const Strip &s = v.way.back();
 		double at = std::max(s.from, this->PlaceIn(v, s.queue));

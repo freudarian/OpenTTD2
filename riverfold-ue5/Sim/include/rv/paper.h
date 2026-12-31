@@ -45,7 +45,7 @@ struct Line {
 };
 
 /** Something that the player can improve. */
-enum class AdviceKind : uint8_t { Lost, Loss, Old, Orders, NoOrders, ShortPlatform, ShortRunway, COUNT };
+enum class AdviceKind : uint8_t { Lost, Loss, Old, Orders, NoOrders, ShortPlatform, ShortRunway, FarDepot, COUNT };
 struct Advice {
 	AdviceKind kind = AdviceKind::Lost;
 	Fleet fleet = Fleet::Trains;

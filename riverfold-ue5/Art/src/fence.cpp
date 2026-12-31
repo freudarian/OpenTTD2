@@ -325,7 +325,12 @@ std::vector<Placement> BuildSlope(const SlopeArt &art)
 		Frame f = art.along(std::clamp(s, 0.0, art.length)).Moved({d, 0, 0});
 		if (taken(f.o, room)) return false;
 		f.o.z = art.ground(f.o.x, f.o.y) - .05 * scale;
-		Add(out, what, f.Turned(r.In(0, 2 * Pi)), PLAIN, PLAIN, scale);
+		f = f.Turned(r.In(0, 2 * Pi));
+		if (what == piece::FLOWERS) { // Its round bed lies on the bank: upright, half of it would hang in the air.
+			const double x = f.o.x, y = f.o.y;
+			f.z = Norm(V3{art.ground(x - .3, y) - art.ground(x + .3, y), art.ground(x, y - .3) - art.ground(x, y + .3), .6}); f.x = Norm(Cross(f.y, f.z)); f.y = Cross(f.z, f.x);
+		}
+		Add(out, what, f, PLAIN, PLAIN, scale);
 		return true;
 	};
 	std::vector<uint8_t> walled(cuts.size(), 0), stepped(cuts.size(), 0);

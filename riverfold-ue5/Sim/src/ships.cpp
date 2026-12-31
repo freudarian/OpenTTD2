@@ -726,7 +726,7 @@ void Ships::AtDock(Ship &s, Scene &scene)
 	s.state = TrainState::Driving; s.phase = Phase::Leaving; s.aim = Aim::None; s.goal = 0; s.waiting = -1;
 	s.left = scene.economy.clock.tick;
 	this->NextOrder(s);
-	if (this->Due(s, scene) && !s.to_depot && !this->PlansDepot(s)) {
+	if (this->Due(s, scene.economy) && !s.to_depot && !this->PlansDepot(s)) {
 		double far = 1e18;
 		s.to_depot = this->YardFor(s, s.p, &far) != 0 && far < SHIP_DETOUR;
 		s.stay = false;

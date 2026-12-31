@@ -10,6 +10,7 @@ namespace rv {
  * Other kinds are set by how much of them fits in a train of the same length, and by how much trouble they are:
  * a second step in a chain and impatient kinds pay more. Patience: raw materials bear an early train of 40 km/h over
  * about 10 km. People and mail bear it over about 3 km, and need 150 km/h for a trip over the whole region.
+ * Goods of the toy world are light, and its vehicles take two to four times as many of them. So each one pays less: what counts is a full truck.
  */
 const CargoSpec &OwnCargo(Cargo kind)
 {
@@ -41,13 +42,13 @@ const CargoSpec &OwnCargo(Cargo kind)
 		{"rubber", "cubic metres of", G::Raw, L::Rolls, 900, 81000, 400, 100, 70},
 		{"precious stones", "cases of", G::Valuable, L::Safe, 100, 171000, 280, 135, 60},
 		{"drinking water", "cubic metres of", G::Raw, L::Tank, 1000, 66000, 420, 95, 70},
-		{"buttons", "buckets of", G::Raw, L::Heap, 500, 61000, 460, 90, 90},
-		{"yarn", "balls of", G::Raw, L::Rolls, 400, 69000, 420, 95, 70},
-		{"paint", "pots of", G::Raw, L::Tank, 900, 73000, 420, 95, 75},
-		{"moonberries", "baskets of", G::Raw, L::Crates, 600, 87000, 280, 120, 15},
-		{"kites", "", G::Product, L::Stack, 100, 96000, 300, 120, 40},
-		{"plush friends", "", G::Product, L::Crates, 200, 104000, 320, 115, 50},
-		{"moonberry jam", "jars of", G::Product, L::Crates, 700, 108000, 300, 120, 35},
+		{"buttons", "buckets of", G::Raw, L::Heap, 500, 30000, 460, 90, 90},
+		{"yarn", "balls of", G::Raw, L::Rolls, 400, 27000, 420, 95, 70},
+		{"paint", "pots of", G::Raw, L::Tank, 900, 55000, 420, 95, 75},
+		{"moonberries", "baskets of", G::Raw, L::Crates, 600, 43000, 280, 120, 15},
+		{"kites", "", G::Product, L::Stack, 100, 27000, 300, 120, 40},
+		{"plush friends", "", G::Product, L::Crates, 200, 27000, 320, 115, 50},
+		{"moonberry jam", "jars of", G::Product, L::Crates, 700, 62000, 300, 120, 35},
 		{"nothing", "", G::Raw, L::Heap, 1, 0, 1, 1, 100},
 	};
 	return specs[std::min(int(kind), CARGOS)];

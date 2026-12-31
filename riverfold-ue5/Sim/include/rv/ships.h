@@ -228,6 +228,7 @@ private:
 	Vec3 PlaceOf(const Unit &unit) const override;
 	int32_t BuiltOf(const Unit &unit) const override { return static_cast<const Ship &>(unit).built; }
 	int32_t LifeOf(const Unit &unit) const override { return static_cast<const Ship &>(unit).Model().life; }
+	bool Stale(const Unit &unit, const Economy &economy) const override { const Ship &v = static_cast<const Ship &>(unit); return this->Renews(v, v.model, v.built, v.Model().life, economy); }
 	int32_t BestOf(const Unit &unit, int32_t year, int32_t day) const override;
 	std::string NotReady(const Unit &) const override { return ""; }
 	std::string Refuses(const Unit &unit, const std::vector<Order> &orders, const Scene &scene) const override;

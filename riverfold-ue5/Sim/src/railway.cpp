@@ -292,7 +292,11 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 			const Edge &track = *net.GetEdge(n.edge);
 			if (!Carries(track.rail, t.made.needs) || (track.owner != left && !this->Welcome(track.owner, t.company))) continue;
 			double more = 0;
-			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) { more = TAKEN_COST; break; }
+			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) {
+				/* Behind another one it only waits. Opposite one that comes both would stand for ever. */
+				const auto &way = rv::ItemOf(this->trains, id).way;
+				more = std::max(more, std::find(way.begin(), way.end(), Part{n.edge, !n.forward}) != way.end() ? HEAD_ON_COST : TAKEN_COST);
+			}
 			reach(n, more, false);
 		}
 		if (!next.empty() || (first && rest < SIGNAL_GAP + 1)) return;
@@ -435,15 +439,21 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 	if (!t.to_depot && !this->Decide(t, order, scene, trouble)) { t.blocker = 0; this->Vex(t, trouble, scene); return false; }
 	Spot end = this->At(t, t.claim);
 	Ahead step = this->Look(t, {end.edge->id, end.forward}, end.s, scene);
+	/* The depot for its service lies behind it: it goes on, and turns at a station. */
+	if (!step.found && t.to_depot && !t.stay && !t.may_turn) {
+		t.to_depot = false;
+		if (this->Decide(t, order, scene, trouble)) step = this->Look(t, {end.edge->id, end.forward}, end.s, scene);
+		t.to_depot = true;
+	}
 	/* Standing, it can also go back. */
 	if (still && (t.may_turn || !step.found) && t.Tail() > -LITTLE) {
 		Spot tail = this->At(t, t.Tail());
 		Ahead back = this->Look(t, {tail.edge->id, !tail.forward}, tail.s, scene);
-		if (back.found && ((!step.found && !early) || (t.may_turn && t.wish == Side::Turn) || (t.may_turn && t.wish == Side::Choose && step.found && back.cost + TURN_COST < step.cost))) { this->Turn(t); return false; }
+		if (back.found && ((!step.found && (!early || t.may_turn)) || (t.may_turn && t.wish == Side::Turn) || (t.may_turn && t.wish == Side::Choose && step.found && back.cost + TURN_COST < step.cost))) { this->Turn(t); return false; }
 	}
 	if (early) return false;
 	if (!step.found) {
-		if (t.to_depot && !t.stay) { t.to_depot = false; return false; } // The service must wait.
+		if (t.to_depot && !t.stay) { t.to_depot = !still; return false; } // The service must wait, when it can't turn here either.
 		if (t.waiting_since < 0) t.waiting_since = tick;
 		t.blocker = 0;
 		this->Vex(t, RealTrain::Trouble::NoWay, scene);
@@ -717,7 +727,7 @@ void Railway::AtStation(RealTrain &t, Scene &scene)
 	const uint32_t here = t.visited;
 	this->NextOrder(t);
 	t.visited = here;
-	if (this->Due(t, scene) && !t.to_depot) {
+	if (this->Due(t, scene.economy) && !t.to_depot) {
 		/* Its own idea, unless the orders take it there. */
 		bool planned = false;
 		for (const Order &o : l->second.orders) planned |= o.kind == OrderKind::Depot || o.kind == OrderKind::NearestDepot;
@@ -982,24 +992,31 @@ bool Railway::Welcome(uint8_t owner, uint8_t company) const
 	return h != this->habits.end() && std::binary_search(h->second.guests.begin(), h->second.guests.end(), company);
 }
 
+/** The piece of the way of a train that another one wants too: from and to, as its head is counted. From is less than 0 when there is none. */
+std::pair<double, double> Railway::Wanted(const RealTrain &o, const std::vector<Stretch> &want) const
+{
+	double from = -1, end = -1, at = 0;
+	for (Part p : o.way) {
+		const double length = this->tracks->net->GetEdge(p.edge)->Length();
+		auto reach = [&](double a, double b) { if (from < 0) from = at + (p.forward ? a : length - b); end = std::max(end, at + (p.forward ? b : length - a)); };
+		for (const Stretch &s : want) {
+			if (s.edge == p.edge) reach(s.from, s.to);
+			for (const Foul &f : this->tracks->FoulsOf(s.edge)) if (f.other == p.edge && f.to > s.from && f.from < s.to) reach(f.other_from, f.other_to);
+		}
+		at += length;
+	}
+	return {from, end};
+}
+
 int Railway::FreeIn(const RealTrain &t, const Scene &scene, int depth) const
 {
 	auto found = this->trains.find(t.blocker);
 	if (found == this->trains.end() || found->first == t.id || depth > 6) return -1;
 	const RealTrain &o = found->second;
 	if (o.state == TrainState::Crashed) return o.timer / 20;
-	if (o.way.empty() || o.stopped || o.turn_after) return -1;
+	if (o.way.empty() || o.stopped || o.turn_after || (o.speed < 1 && (o.trouble == RealTrain::Trouble::NoWay || o.trouble == RealTrain::Trouble::NoOrders || o.trouble == RealTrain::Trouble::Endless))) return -1;
 	/* The last place on its way that the waiting train wants too. Behind a block signal it is all that it has claimed. */
-	double end = -1, at = 0;
-	for (Part p : o.way) {
-		const double length = this->tracks->net->GetEdge(p.edge)->Length();
-		auto reach = [&](double from, double to) { end = std::max(end, at + (p.forward ? to : length - from)); };
-		for (const Stretch &s : t.want) {
-			if (s.edge == p.edge) reach(s.from, s.to);
-			for (const Foul &f : this->tracks->FoulsOf(s.edge)) if (f.other == p.edge && f.to > s.from && f.from < s.to) reach(f.other_from, f.other_to);
-		}
-		at += length;
-	}
+	double end = this->Wanted(o, t.want).second;
 	if (end < 0) end = o.claim;
 	double wait = o.state == TrainState::Broken || o.state == TrainState::Turning ? o.timer / 20.0 : 0;
 	/* What a stop at a platform takes. Nobody knows when a train is full. */
@@ -1061,6 +1078,25 @@ std::string Railway::StatusOf(const RealTrain &t, const Scene &scene) const
 	if (t.trouble == RealTrain::Trouble::Heavy) return Text("Too heavy for this hill: %d tonnes, %d km/h.", int(t.made.mass / 1000), kmh);
 	if (t.sight) return Text("Past a red signal, slowly, %d km/h.", kmh);
 	return Text("On the way to %s, %d km/h.", goal.c_str(), kmh);
+}
+
+std::string Railway::QueueText(const RealTrain &t) const
+{
+	auto o = this->trains.find(t.blocker);
+	if (t.speed > 0 || t.waiting_since < 0 || o == this->trains.end()) return "";
+	/* A queue has one reason, at its front. */
+	const RealTrain *last = &t, *front = &o->second;
+	for (int k = 0; k < 50 && front->speed < 1 && front->waiting_since >= 0; k++) {
+		auto next = this->trains.find(front->blocker);
+		if (next == this->trains.end() || next->second.id == t.id || next->second.id == front->id) break;
+		last = front;
+		front = &next->second;
+	}
+	std::string text = last == &t ? "" : "The queue begins behind " + front->name + ".";
+	/* It took the path through a junction long before it needs it. */
+	const double far = this->Wanted(*front, last->want).first - front->head;
+	if (front->speed > 1 && far > 400) text += (text.empty() ? "" : " ") + Text("%s is still %.1f km away. Another signal closer to the junction lets others go first.", front->name.c_str(), far / 1000);
+	return text;
 }
 
 bool Railway::Pose(const RealTrain &t, int car, double behind, Vec3 &front, Vec3 &back) const

@@ -210,7 +210,7 @@ bool ARvPlayer::MoveEyes(APlayerController* PC, float Delta)
 	if (Window) E.Photo = rvui::PhotoOf(Window->Ask);
 	if (E.Whole) { rvui::Photo Noon; Noon.hour = 13; Noon.sky = rvui::Photo::Sky::Fine; World->Pose = Noon; }
 	else if (Window) World->Pose = E.Photo;
-	else World->Pose.Reset();
+	else World->Pose = PoseInTest;
 
 	/* What is glass now. The tools that take things away must hit them, so with those nothing fades near the mouse. */
 	{

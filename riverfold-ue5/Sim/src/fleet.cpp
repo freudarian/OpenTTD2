@@ -67,6 +67,14 @@ Swap *Dispatch::RuleFor(const Unit &t, uint16_t model, bool old)
 	Swap *rule = const_cast<Swap *>(this->RuleOf(t.company, t.group, model));
 	return rule && (old || !rule->old) ? rule : nullptr;
 }
+bool Dispatch::Renews(const Unit &t, uint16_t model, int32_t built, int32_t life, const Economy &e) const
+{
+	const Habits &habit = this->HabitsOf(t.company);
+	const bool old = habit.Old(e.clock.day - built, life);
+	const Swap *rule = this->RuleOf(t.company, t.group, model);
+	if (rule && rule->old && !old) rule = nullptr;
+	return (rule || (habit.renew && old)) && this->Sells(t.company, rule ? rule->to : model, e.Today().year);
+}
 int32_t Dispatch::ColourOf(const Unit &t) const
 {
 	auto g = this->groups.find(t.group);
@@ -402,11 +410,17 @@ Answer Dispatch::Shared(uint8_t company, const GroupRun &c, Scene &scene)
 {
 	if (!this->GroupOf(company, c.group)) return No("This group no longer exists.");
 	if (c.what >= GroupRun::COUNT) return No("This is not possible.");
+	int went = 0, lost = 0;
 	this->Each([&](Unit &t) {
 		if (t.company != company || !this->InGroup(t.group, c.group) || t.state == TrainState::Crashed) return;
-		if (c.what == GroupRun::Service) { if (!t.to_depot && t.state != TrainState::InDepot) this->ToDepot(company, t.id, false, scene); }
+		if (c.what == GroupRun::Renew) {
+			if (t.to_depot || t.stopped || t.state == TrainState::InDepot || !this->Stale(t, scene.economy)) return;
+			(this->ToDepot(company, t.id, false, scene).ok ? went : lost)++;
+		} else if (c.what == GroupRun::Service) { if (!t.to_depot && t.state != TrainState::InDepot) this->ToDepot(company, t.id, false, scene); }
 		else this->Shared(company, RunTrain{t.id, c.what == GroupRun::Start}, scene);
 	});
+	if (c.what == GroupRun::Renew && !went) return No(lost ? "No way leads from them to a depot." : "Nothing new waits for them, or they are on their way already.");
+	if (lost) return {true, lost == 1 ? std::string("One of them finds no way to a depot.") : std::to_string(lost) + " of them find no way to a depot.", 0, c.group};
 	return {true, "", 0, c.group};
 }
 

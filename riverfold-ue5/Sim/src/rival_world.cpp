@@ -130,6 +130,7 @@ Outlook OutlookOf(RivalLine::Kind kind, Cargo cargo, double units, double metres
 	const bool people = cargo == Cargo::People, rail = kind == RivalLine::Kind::Train, ship = kind == RivalLine::Kind::Ship, air = kind == RivalLine::Kind::Air;
 	/* In a town there is traffic, and there are crossings. */
 	const bool town = kind == RivalLine::Kind::Town || kind == RivalLine::Kind::Tram;
+	if (kind == RivalLine::Kind::Truck || kind == RivalLine::Kind::Coach) kmh = std::min(kmh, double(SpecOf(RoadKind::Country).kmh)); // The roads that rivals build.
 	const double year_seconds = World::MONTH * 12 / 20.0;
 	const double seconds = metres * (ship ? 1.4 : 1.15) / (kmh / 3.6 * (town ? 0.5 : ship || air ? 0.9 : 0.75)) + (air ? 150 : ship ? 90 : rail ? 70 : town ? 60 : 35);
 	const double trips = year_seconds / (2 * seconds);
@@ -1559,7 +1560,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		brings |= (ship || rail) && has > 0 && u.state == TrainState::Driving;
 	}
 	if (stuck > 0 && stuck == int(l.vehicles.size())) { close(); return; }
-	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0 && (!brings || day - l.begun > 3 * YEAR)) { close(); return; } // Nothing at all in two years. A ship that is under way after three brings its load to a works that is full, and back again.
+	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0 && lost && (!brings || day - l.begun > 3 * YEAR)) { close(); return; } // Nothing at all in two years, and a ship not in the year before either: from a far rig it is paid once in three. A ship that is under way after three brings its load to a works that is full, and back again.
 	/* All are worn out, and nothing that is sold now can use these places: an airfield that is too short, water that is too shallow. It begins again with larger ones. */
 	if (ship || air) {
 		bool worn = true;
@@ -1582,7 +1583,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		if (u.state == TrainState::AtStation && u.order == 0 && !u.to_depot && has * 12 > fits && int64_t(this->tick) - u.caller.since > PATIENCE) { this->Tell(r, l.kind, SkipTo{id, 1}); return; }
 	}
 	/* Too many for what there is: one waits long for its load, and the others behind it. The first one goes, so that the road is free again. */
-	const int64_t most_idle = rail || ship || air ? IDLE_LARGE : IDLE;
+	const int64_t most_idle = rail || ship || air ? IDLE_LARGE : l.kind == RivalLine::Kind::Truck ? IDLE * 3 / 2 : IDLE; // A large truck needs longer until it is full.
 	uint32_t first = 0;
 	int idle = 0, behind = 0;
 	for (uint32_t id : l.vehicles) {

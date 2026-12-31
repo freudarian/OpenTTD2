@@ -56,6 +56,7 @@ static bool Needs(const World &w, Kind kind, const Unit &u, AdviceKind what)
 			const auto habit = all.habits.find(u.company);
 			return !(habit == all.habits.end() ? Habits().renew : habit->second.renew); // Otherwise a new one comes by itself.
 		}
+		case AdviceKind::FarDepot: return AllOf(w, kind).Due(u, *w.Money(), 3);
 		case AdviceKind::ShortPlatform: return kind == Kind::Train && u.state == TrainState::AtStation && u.caller.windows > 1;
 		case AdviceKind::ShortRunway: {
 			if (kind != Kind::Plane) return false;
@@ -116,7 +117,7 @@ Ask AdviceAsk(const Advice &a, const Ask &me)
 Sheet MakeAdvice(const World &w, const Ask &ask)
 {
 	static constexpr size_t SHOWN = 6;
-	static const char *const ICONS[] = {"Lost", "Money", "Age", "Orders", "Orders", "Station", "Airport"};
+	static const char *const ICONS[] = {"Lost", "Money", "Age", "Orders", "Orders", "Station", "Airport", "Depot"};
 	static_assert(std::size(ICONS) == size_t(AdviceKind::COUNT));
 	Sheet s;
 	s.title = "Advice"; s.icon = "Info"; s.company = ask.company;
@@ -159,9 +160,9 @@ Sheet MakeAdvice(const World &w, const Ask &ask)
 		more.buttons.push_back(Press(1, "Camera", "Show", "Move the camera there", look));
 	}
 	if (why.at) { Act look; look.look = Look{why.place, 150, 0, 0}; more.buttons.push_back(Press(6, "Lost", "Where", "Move the camera to what is in the way", look)); }
-	if (a.kind == AdviceKind::Lost || a.kind == AdviceKind::Orders || a.kind == AdviceKind::NoOrders || a.kind == AdviceKind::ShortRunway) more.buttons.push_back(Press(2, "Orders", "Orders", "Where it goes: " + first.name, Go(About(ask, Window::Orders, kind, first.id))));
+	if (a.kind == AdviceKind::Lost || a.kind == AdviceKind::Orders || a.kind == AdviceKind::NoOrders || a.kind == AdviceKind::ShortRunway || a.kind == AdviceKind::FarDepot) more.buttons.push_back(Press(2, "Orders", "Orders", "Where it goes: " + first.name, Go(About(ask, Window::Orders, kind, first.id))));
 	if (a.kind == AdviceKind::Old) more.buttons.push_back(Press(3, "Renew", "Renewal", "Old vehicles can be replaced by themselves", Go(About(ask, Window::Replace, kind, 0))));
-	if (a.kind != AdviceKind::ShortPlatform && a.kind != AdviceKind::ShortRunway) {
+	if (a.kind != AdviceKind::ShortPlatform && a.kind != AdviceKind::ShortRunway && a.kind != AdviceKind::FarDepot) {
 		Ask list = About(ask, Window::Fleet, kind, 0);
 		list.filter = {int32_t(a.kind == AdviceKind::Loss ? FleetState::Losing : a.kind == AdviceKind::Old ? FleetState::Old : FleetState::Trouble)};
 		more.buttons.push_back(Press(4, "List", "All of them", "The list of vehicles with the same problem", Go(list)));

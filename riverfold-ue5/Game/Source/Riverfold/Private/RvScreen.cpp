@@ -55,7 +55,7 @@ void RvShowScreen()
 	static constexpr float SHAPES[] = {2, 1.5f, 1, 1};
 	if (Want.reach != GShown.reach) Set(TEXT("r.Nanite.MaxPixelsPerEdge"), SHAPES[FMath::Clamp(int32(Want.reach), 0, 3)]);
 	/* At Low shadows are half as sharp, so they begin twice as far from the surface: slates and blinds threw rows of dark teeth on themselves (38). 0.5 is Unreal's own. */
-	if (Want.shadows != GShown.shadows) Set(TEXT("r.Shadow.Virtual.NormalBias"), int32(Want.shadows) == 0 ? 1.f : 0.5f);
+	if (Want.shadows != GShown.shadows) Set(TEXT("r.Shadow.Virtual.NormalBias"), int32(Want.shadows) == 0 ? 2.f : 0.5f);
 	if (Want.wait != GShown.wait) Set(TEXT("r.VSync"), Want.wait ? 1 : 0);
 	if (Want.most != GShown.most && GEngine) GEngine->SetMaxFPS(float(Want.most));
 	if (Want.light != GShown.light) ARvWorld::SetLumen(Want.light);

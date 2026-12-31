@@ -63,7 +63,8 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	}
 	if (h.ask.window == Window::Points) for (auto &[id, x] : w.Air()->points) if (x.company == h.ask.company) g->air[id] = x;
 	if (h.ask.window == Window::AddOrders) ClickOrder(w, h, g->ready);
-	if (kit.council && !g->creative && !w.Tale().remove_all) if (const TownData *t = w.Cities()->At((h.ask.window == Window::ClearArea || h.ask.window == Window::River) && h.down ? (h.from + h.at) * 0.5 : h.at, 60)) g->council = w.Cities()->Refuses(t->id, h.ask.company, h.ask.kind == 1 && kit.window >= Window::Draw ? "demolishing" : kit.council, e.settings[Setting::Councils]);
+	const char *asked = h.ask.kind == 1 && kit.window >= Window::Draw ? "demolishing" : kit.council;
+	if (asked && !g->creative && !w.Tale().remove_all) if (const TownData *t = w.Cities()->At((h.ask.window == Window::ClearArea || h.ask.window == Window::River) && h.down ? (h.from + h.at) * 0.5 : h.at, 60)) g->council = w.Cities()->Refuses(t->id, h.ask.company, asked, e.settings[Setting::Councils]);
 	return g;
 }
 

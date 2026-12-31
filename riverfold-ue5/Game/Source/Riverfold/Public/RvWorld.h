@@ -307,9 +307,11 @@ public:
 	/** Also as in version 35. -RvAllDrawn: platforms and the sea are drawn when a hill or a town hides them. -RvDeckAnew: shadows of bridges and high pavements are made again in each frame. */
 	bool bAllDrawn = FParse::Param(FCommandLine::Get(), TEXT("RvAllDrawn")), bDeckAnew = FParse::Param(FCommandLine::Get(), TEXT("RvDeckAnew"));
 	bool bTreesFixed = false;        ///< A trial, only with -RvTry=fixed: tells the engine that trees never move.
+	bool bLooseUnlit = false; ///< See SetLooseUnlit.
 	void SetAllDrawn(bool bOn);
 	void SetDeckAnew(bool bOn);
 	void SetTreesFixed(bool bOn);
+	void SetLooseUnlit(bool bOn); ///< To measure: what drives and moves gives no soft light and no soft shade.
 	static void KeepShadow(UPrimitiveComponent* C, EShadowCacheInvalidationBehavior How);
 	int64 Sent = 0, Spared = 0;      ///< Things sent again to the graphics card, and those that were left alone.
 	bool bStill = FParse::Param(FCommandLine::Get(), TEXT("RvNoWind")); ///< Grass does not move.

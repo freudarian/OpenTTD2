@@ -17,7 +17,7 @@ The news itself is part of the world: `Economy::news`, written with `Economy::Te
 
 - `Tell(kind, weight, company, about, x, y, text, who, actor, number)`. Weight 0 is only for the list, 1 is a small line, 2 a page. `who` is the name for the headline, `actor` the company that did it, `number` the victims or the model.
 - Kinds that wait for their makers: `VehicleNew`, `Accident`, `TownNew`, `Disaster`, `RightsGiven`, `StationGone`. Their headlines are ready.
-- Advice: `Advise(kind, vehicle, name, fleet, truck, day)` as often as you like, and `Solved` when it is over. Kinds: lost, loses money, old, odd orders, no orders, platform too short, runway too short.
+- Advice: `Advise(kind, vehicle, name, fleet, truck, day)` as often as you like, and `Solved` when it is over. Kinds: lost, loses money, old, odd orders, no orders, platform too short, runway too short, no depot near the line.
 
 ## Choices, so that they can be changed
 
