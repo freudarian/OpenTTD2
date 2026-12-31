@@ -1099,6 +1099,30 @@ std::string Railway::QueueText(const RealTrain &t) const
 	return text;
 }
 
+std::string Railway::HoldText(const RealTrain &t, const Scene &scene) const
+{
+	const int64_t tick = scene.economy.clock.tick;
+	auto waits = [&](const RealTrain &one) { return one.state == TrainState::Driving && one.speed == 0 && one.waiting_since >= 0 && tick - one.waiting_since >= HOLD_TICKS; };
+	auto before = [&](const RealTrain &one) -> const RealTrain * {
+		auto o = one.blocker == one.id ? this->trains.end() : this->trains.find(one.blocker);
+		return o == this->trains.end() || !waits(o->second) ? nullptr : &o->second;
+	};
+	/* Only the front of a queue: a place to pass behind it helps nobody. */
+	if (!waits(t) || t.blocker == t.id || before(t)) return "";
+	std::string names;
+	int count = 0;
+	for (auto &[id, other] : this->trains) {
+		if (id == t.id || other.company != t.company || !waits(other)) continue;
+		const RealTrain *front = &other;
+		for (int k = 0; k < 50 && front != &t; k++) if (!(front = before(*front))) break;
+		if (front != &t || this->GoalText(other, scene) == this->GoalText(t, scene)) continue;
+		if (++count <= 3) names += (count == 1 ? "" : ", ") + other.name;
+	}
+	if (!count) return "";
+	if (count > 3) names += Text(" and %d more", count - 3);
+	return Text("While it waits, it holds up trains to other places: %s. A loop here, before the branch, lets them pass.", names.c_str());
+}
+
 bool Railway::Pose(const RealTrain &t, int car, double behind, Vec3 &front, Vec3 &back) const
 {
 	if (t.way.empty()) return false;

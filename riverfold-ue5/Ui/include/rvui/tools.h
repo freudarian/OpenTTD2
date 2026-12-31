@@ -48,6 +48,12 @@ struct Hand {
 		bool arrives = false;              ///< That one is given: towards `turn`.
 		Vec2 from, way, pin, turn;
 		double from_up = 0;                ///< Metres above the ground where it begins.
+		/* A whole line, that the game finds by itself. */
+		bool ends = false;                 ///< It has an end too: `to`.
+		Vec2 to;
+		std::vector<Vec2> through{};       ///< Places in between where the player wants it, in order.
+		int grip = -1;                     ///< The point that the mouse holds: 0 the beginning, then those in between, then the end. -1: none.
+		bool moved = false;                ///< And has pulled away.
 	} line;
 	bool Pulls() const { return this->down && (this->at - this->from).Length() >= 3; }
 };

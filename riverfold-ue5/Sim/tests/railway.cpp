@@ -380,7 +380,7 @@ static void TestSignals()
 		Test t;
 		const uint32_t west = t.Track({-3000, 0}, {0, 0}), near_one = t.Track({-1200, 20}, {-300, 20});
 		t.Swerve({-300, 20}, {0, 0});
-		const uint32_t end = t.Platform(t.Track({0, 0}, {600, 0}), 0, 350, 550), a = t.Platform(west, 0, 0, 150), b = t.Platform(near_one, 0, 0, 100);
+		const uint32_t last = t.Track({0, 0}, {600, 0}), end = t.Platform(last, 0, 350, 550), other = t.Platform(last, 0, 100, 250), a = t.Platform(west, 0, 0, 150), b = t.Platform(near_one, 0, 0, 100);
 		t.Ready();
 		const uint32_t sheds[2] = {t.Shed(-3000, 0), t.Shed(-1200, 20)};
 		t.Signal(west, 160, true); t.Signal(near_one, 450, true); t.Signal(near_one, 850, true);
@@ -396,6 +396,14 @@ static void TestSignals()
 		why = t.rail.QueueText(t.T(second));
 		Check(why.rfind(far, 0) == 0, "the second too: " + why);
 		Check(t.rail.QueueText(t.T(first)).empty(), "the first one has nothing to say");
+		/* The one at the front holds up the one behind it, when that goes to another place. */
+		auto held = [&](uint32_t id) { Place p = t.Here(); return t.rail.HoldText(t.T(id), Railway::Scene{t.e, t.st, p}); };
+		t.Do(RunTrain{first, false}); // It keeps the junction.
+		t.Run(tune::HOLD_TICKS * 2);
+		Check(t.T(second).speed == 0 && t.T(third).speed == 0 && held(second).empty(), "trains to the same place queue up without advice");
+		t.Do(SetOrders{third, {t.To(other), t.To(b)}});
+		t.Run(tune::HOLD_TICKS * 2);
+		Check(held(second).find(t.T(third).name) != std::string::npos && held(third).empty() && held(first).empty(), "it holds up one to another place: " + held(second));
 	}
 	/* A loop in the middle, with path signals at both ends. */
 	auto loop = [](Test &t, bool with, std::vector<uint32_t> &ids, uint32_t &a, uint32_t &b) {

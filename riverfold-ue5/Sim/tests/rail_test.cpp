@@ -1088,9 +1088,75 @@ static void TestJunction()
 	Check(open && shut && between > 0, "a row for one direction stays on its track, and leaves their way open " + r.message, between);
 }
 
+/** A whole line from one place to another, for a player. */
+static void TestWhole()
+{
+	NewGame g;
+	MapChoices c;
+	c.seed = 1; c.width = c.depth = 16;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::Rivals] = 0; g.settings[Setting::Unlimited] = 1;
+	World w(g, Threads);
+	const auto around = w.Around(1);
+	auto look = [&](const LineWish &wish) { return FindLine(w.land, *w.Net(), *w.Houses(), *around, wish); };
+	int asked = 0, cheap = 0, flat = 0, dearer = 0, steep = 0, sum = 0;
+	const std::vector<TownSpot> towns = w.Here().towns;
+	LineWish best;
+	double longest = 0;
+	for (size_t i = 0; i < towns.size() && asked < 20; i++) for (size_t k = i + 1; k < towns.size() && asked < 20; k += 7) {
+		const Vec2 way = (towns[k].centre - towns[i].centre).Unit();
+		const double far_on = (towns[k].centre - towns[i].centre).Length();
+		LineWish wish;
+		wish.like.kind = Kind::Track;
+		wish.points = {towns[i].centre + way * 450, towns[k].centre - way * 450};
+		if (far_on < 3000 || far_on > 11000 || w.land.Water(wish.points[0].x, wish.points[0].y) != Terrain::NO_WATER || w.land.Water(wish.points[1].x, wish.points[1].y) != Terrain::NO_WATER) continue;
+		asked++;
+		const WholeLine one = look(wish);
+		wish.flat = true;
+		const WholeLine other = look(wish);
+		cheap += one.problem.empty(); flat += other.problem.empty();
+		if (one.problem.empty() && one.plans.size() > longest) { longest = double(one.plans.size()); best = wish; best.flat = false; }
+		if (one.problem.empty() && other.problem.empty()) dearer += other.cost > one.cost;
+		if (other.problem.empty()) for (const Plan &p : other.plans) steep += p.grade > RulesOf(Kind::Track).grade / 2 + 0.0005;
+		if (!one.problem.empty()) sum += one.plans.empty() || one.plans.back().ok;
+	}
+	Check(cheap >= asked * 3 / 4 && flat >= asked * 3 / 4, "a way for most pairs of towns, and a flat one", cheap);
+	Check(dearer >= flat / 2 && steep == 0, "the flat one has half of the slopes, for a price", dearer);
+	Check(sum == 0, "a line that can't be built shows the piece where it goes wrong");
+	/* Through a place that the player wants, and built with one command. */
+	const Vec2 on = (best.points[1] - best.points[0]) * 0.5;
+	WholeLine line;
+	Vec2 through;
+	for (double off : {200.0, -200.0, 400.0, -400.0, 0.0}) {
+		through = best.points[0] + on + on.Unit().Left() * off;
+		LineWish wish = best;
+		wish.points.insert(wish.points.begin() + 1, through);
+		if (line = look(wish); line.problem.empty()) { best = wish; break; }
+	}
+	double least = 1e9;
+	for (const Plan &p : line.plans) for (const Vec3 &q : p.line) least = std::min(least, (q.XY() - through).Length());
+	Check(line.problem.empty() && least < 6 && line.plans.size() > 31, "and one through a place in between, of many pieces " + line.problem, double(line.plans.size()));
+	Build build{line.plans[0].draft, {}};
+	for (size_t i = 1; i < line.plans.size(); i++) build.more.push_back(line.plans[i].draft);
+	const Result r = w.Do({1, build}, Threads);
+	Check(r.ok && std::abs(double(r.cost) / double(line.cost) - 1) < 0.1, "one command builds all of it for about that price " + r.message, double(r.cost) / double(line.cost));
+	Check(FindSnap(*w.Net(), Kind::Track, best.points.front()).type == Snap::AtNode && FindSnap(*w.Net(), Kind::Track, best.points.back()).type == Snap::AtNode, "from end to end");
+	/* The next one goes on from there, in the same direction. */
+	const Snap end = FindSnap(*w.Net(), Kind::Track, best.points.back());
+	const Vec2 out = WaysOn(*w.Net(), Kind::Track, end)[0];
+	int joined = 0;
+	for (double turn : {0.0, 0.5, -0.5, 1.0, -1.0}) {
+		LineWish more;
+		more.like.kind = Kind::Track;
+		more.points = {best.points.back(), best.points.back() + (out * Cos(turn) + out.Left() * Sin(turn)) * 1800};
+		if (const WholeLine next = FindLine(w.land, *w.Net(), *w.Houses(), *w.Around(1), more); next.problem.empty()) joined += next.plans[0].a.type == Snap::AtNode && next.plans[0].path.Direction(0).Dot(out) > 0.99;
+	}
+	Check(joined > 0, "another one goes on from its end, in the same direction", joined);
+}
+
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"junction", TestJunction}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"line", TestLine}, {"shut", TestShut}, {"handy", TestHandy}, {"junction", TestJunction}, {"whole", TestWhole}, {"lost", TestLost}, {"beside", TestBeside}, {"goal", TestGoal}, {"area", TestArea}, {"bays", TestBays}, {"wild1", [] { Wilder(1, 400, Threads, true); }}, {"wild2", [] { Wilder(2, 400, Threads, true); }}, {"wild3", [] { Wilder(3, 400, Threads, true); }}, {"sound", TestSound}, {"kinds", TestKinds}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
