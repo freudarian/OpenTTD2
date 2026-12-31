@@ -275,6 +275,14 @@ When neither loading waited, the driver knew this package already, because no ma
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
+## After version 37, so far
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| Quality of the picture: Low, Medium, High, Ultra, single settings, and a choice by the game at the first start | [quality.md](quality.md), `Ui/src/quality.cpp`, `RvScreen.cpp`, `Config/DefaultScalability.ini` | `Settings`, part "The picture"; `Scripts/dev.sh levels` |
+
+Riskiest: changing `sg.` groups while playing has never run with this many pieces, and `DefaultScalability.ini` is read by Unreal only, so a wrong name there is silently nothing. Not a word of it needs new assets or changes a saved game.
+
 ## Version 37, closed for new features
 
 Not built in Unreal yet. Version 36 is f7a655875. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves have version 12, and games of version 2 can no longer be opened. What never ran in Unreal stands below the table, riskiest first.

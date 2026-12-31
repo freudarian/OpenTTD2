@@ -9640,6 +9640,8 @@ en Money, sizes and dates
 # to
 en Windows and news
 # to
+en The picture
+# to
 en Screen and speed
 # to
 en At the edge
@@ -9792,7 +9794,29 @@ en The whole screen
 # to
 en A window
 # to
+en Medium
+# to
+en Ultra
+# to
+en The most
+# to
 en Quality
+# to
+en Of the whole picture. Lower is faster, on any graphics card
+# to
+en How good must the picture be?
+# to
+en Low, for older computers
+# to
+en Quality: {1}
+# to
+en is being chosen
+# to
+en your own
+# to
+en Choose for me
+# to
+en The game looks for some seconds what this computer can show, and takes the best quality that runs well
 # to
 en Sharpness
 # to
@@ -9800,23 +9824,43 @@ en How much of each picture is really drawn. Less is faster, more is sharper
 # to
 en How sharp must the picture be?
 # to
-en Detail
+en Shadows
 # to
-en Of shadows, light, mirrors in the water and smoke. Less is faster
+en How sharp and soft shadows are, and how far away trees have one
 # to
-en How much detail must there be?
-# to
-en The least
-# to
-en Less
-# to
-en Usual
-# to
-en The most
+en How good must shadows be?
 # to
 en Soft light
 # to
-en Land and houses throw light back. Without it the game is a good deal faster
+en Land and houses throw light back. Without it the game is faster
+# to
+en How good must soft light be?
+# to
+en Reflections
+# to
+en In water and windows
+# to
+en How good must reflections be?
+# to
+en Curve
+# to
+en Smooth edges
+# to
+en Of wires, rails and roofs, most of all while you move
+# to
+en How smooth must edges be?
+# to
+en Clouds and air
+# to
+en Clouds, haze and the finish of the picture
+# to
+en How good must clouds and air be?
+# to
+en Small things
+# to
+en How far away you see windows, fences, flowers and people
+# to
+en How far must small things be seen?
 # to
 en Pictures per second
 # to
@@ -10619,8 +10663,6 @@ en New and changed squares of the land
 en New and changed roads, tracks, bridges and stations
 # to
 en Houses and industries that come nearer
-# to
-en Small things
 # to
 en What stands along streets and tracks near the camera
 # to
@@ -14247,6 +14289,8 @@ en Click on a road, a track, a platform, a depot or a house
 en loan $ {1}
 # to
 en no limit
+# to
+en Looking which quality your computer can show. You can change it in the settings.
 # to
 en Your graphics card gets ready. This takes longer the first time, and after an update.
 # to
