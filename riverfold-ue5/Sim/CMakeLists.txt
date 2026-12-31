@@ -24,7 +24,7 @@ enable_testing()
 add_executable(rv_test tests/test.cpp)
 target_link_libraries(rv_test PRIVATE rv Threads::Threads)
 # Each part is a test of its own, so that ctest -j runs them at the same time.
-foreach(part math region brushes drawing wild1 wild2 wild3 wild4 wild5 short same)
+foreach(part math region brushes banks drawing wild1 wild2 wild3 wild4 wild5 short same)
     add_test(NAME ${part} COMMAND rv_test ${part})
 endforeach()
 # Industries, cargo and money.

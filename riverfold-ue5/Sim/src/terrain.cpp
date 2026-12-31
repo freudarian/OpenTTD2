@@ -430,6 +430,19 @@ static uint8_t Keep(double from_side) { return uint8_t(255 * (1 - SmoothStep(1, 
 
 constexpr double ROOF = 6; ///< Metres of the land above the line in a tunnel that never go away.
 
+void SquareEnds(std::vector<Corridor> &strips, size_t first)
+{
+	if (strips.size() < first + 2) return;
+	const Corridor one = strips[first], other = strips.back();
+	for (auto [a, b] : {std::pair{one.line.front(), other.line.front()}, {one.line.back(), other.line.back()}}) {
+		Corridor c{{}, {}, one.half_width, one.drop};
+		const int parts = std::max(1, int(std::ceil((b.XY() - a.XY()).Length() / 2)));
+		for (int i = 0; i <= parts; i++) { const Vec2 p = a.XY() + (b.XY() - a.XY()) * (double(i) / parts); c.line.push_back({p.x, p.y, a.z}); }
+		c.bridge.assign(c.line.size(), 0);
+		strips.push_back(std::move(c));
+	}
+}
+
 struct Near { const Corridor *c; size_t i; };
 static std::map<int, std::vector<Near>> NearTiles(const std::vector<Corridor> &corridors)
 {
@@ -471,6 +484,24 @@ static const Near *Closest(const std::vector<Near> &list, double x, double y, do
 	return near;
 }
 
+/** The last point on the ground close before this point of a bridge, and how much of the bank there still is here. */
+static const Near *Before(const Near &q, double x, double y, double &share, Near &out)
+{
+	constexpr double END = 5;
+	const Corridor &c = *q.c;
+	if (c.bridge[q.i] != 1) return nullptr;
+	for (size_t k = 1; k <= 3; k++) for (int side : {-1, 1}) {
+		const size_t i = side < 0 ? q.i - k : q.i + k;
+		if ((side < 0 && k > q.i) || i >= c.line.size() || c.bridge[i]) continue;
+		const size_t on = side < 0 ? i + 1 : i - 1;
+		const Vec2 at = c.line[i].XY();
+		share = 1 - SmoothStep(1, END, (Vec2{x, y} - at).Dot((c.line[on].XY() - at).Unit()));
+		out = {q.c, i};
+		return share > 0 ? &out : nullptr;
+	}
+	return nullptr;
+}
+
 /** The points that can be the nearest one somewhere in a square of land, in the same order. Empty when all are out of reach. */
 static void Within(const std::vector<Near> &list, double x, double y, double size, std::vector<Near> &out)
 {
@@ -500,11 +531,14 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 			Within(*jobs[n].second, tx * TILE + left - REGION_HALF, ty * TILE + low - REGION_HALF, SQUARE, here);
 			if (!here.empty()) for (int j = low; j < low + SQUARE; j++) for (int i = left; i < left + SQUARE; i++) {
 				double x = tx * TILE + i - REGION_HALF, y = ty * TILE + j - REGION_HALF, best;
+				Near whole;
 				const Near *near = Closest(here, x, y, best);
 				if (best > REACH) continue;
 				double roof = -1e9; // The land above an old tunnel may rise, but not sink into it.
-				if (!near->c->old) { if (near->c->bridge[near->i]) continue; }
-				else {
+				double end = 1; // Where a bridge begins the bank ends within a few metres. Straight down it would show the steps of the land.
+				if (!near->c->old) {
+					if (near->c->bridge[near->i] && !(near = Before(*near, x, y, end, whole))) continue;
+				} else {
 					/* Beside an old line, and above an old tunnel, the nearest new one still makes its bank. */
 					if (near->c->bridge[near->i]) roof = near->c->line[near->i].z + ROOF;
 					else if (best <= 0) continue;
@@ -513,12 +547,13 @@ void Terrain::Shape(const std::vector<Corridor> &corridors, const Parallel &para
 				}
 				float &land = tile->height[j * TILE + i];
 				uint8_t &keep = tile->keep[j * TILE + i];
+				if (end < 1 && this->Water(x, y, land) != NO_WATER) continue; // Rivers and canals keep their width.
 				double level = near->c->line[near->i].z - near->c->drop, change = level - land;
 				double bank = std::clamp(std::abs(change) * 2, 5.0, REACH - 6);
-				double f = 1 - SmoothStep(0, bank, best);
-				if (best > 0) f *= 1 - keep / 255.0;
+				double f = (1 - SmoothStep(0, bank, best)) * end;
+				if (best > 0 || end < 1) f *= 1 - keep / 255.0;
 				if (f > 0) { land = std::max(float(land + change * f), std::min(land, float(roof))); changed = true; }
-				uint8_t own = Keep(best);
+				uint8_t own = end < 1 ? 0 : Keep(best);
 				if (own > keep) { keep = own; changed = true; }
 			}
 		}
