@@ -288,12 +288,14 @@ All of it uses the graphics card, and none of it the mouse, except number 5. No 
 3. `Scripts/dev.sh cheap ultra -RvOnly=history+rays+coarse+leaves+beside+trees`: about 12 minutes (a guess).
 4. The line "start: world made or loaded, ..." in the log of any start with `-RvSlow`.
 5. By hand: change the quality while playing, and note how long the picture stands still. Choose Medium, start again, and see whether it is still Medium.
+6. A first start with `-RvChoose`: how long the loading picture stays. The choice waits at most 8 seconds at each level for the whole world, so 44 seconds at worst. If that is too long, make `LONGEST` in `rvui/quality.h` smaller.
 
 | What | Where | How to see it |
 | --- | --- | --- |
 | Only the tree that is felled or the house that comes goes to the graphics card, and no longer all of its kind in the square | `OnlyChanges` in `RvWorld.cpp`, `RvDiffer` in `RvHomes.cpp`, [near.md](near.md), "After version 37" | draw a road through woods with -RvSlow, and the same with -RvNoOnlyChanges. No tree or house may be missing, be there twice, or have the colour of another |
 | Industries that do well get another building, up to three times, and one sees it being built (rules from the maps thread, models from the models thread) | [economy.md](economy.md), "Industries that grow"; `AddWorks` in `RvHomes.cpp` | a mine that made much for years, and the news "Business is good": a fence and a scaffold on its land, about 200 days long. The square is made again only when `art::WorksStage` changes |
 | Full shops: a town that gets food and goods grows faster, and has more stalls on its squares and at its market halls (rules from the maps thread) | [towns.md](towns.md), "Full shops"; `Trade` in `RvSim.h`, `FollowNetwork` in `RvWorld.cpp` | the wash "Shops" on the map, the window of a town, and a square before and after some months of goods. Empty shops: one stall, where there were three. Off with -RvNoFullShops: three, as before |
+| Roads and tracks climb over the track of another company by themselves (rules from the vehicles thread) | [borders.md](borders.md) | draw a road across the track of a rival |
 | The toy world has 33 vehicles of its own, sold only there (models from the models thread, rules from the vehicles thread) | the lists of models in Sim, `ArtToyVehicles.cpp` | a new game in the toy world: the shop of each depot. Wheels, lamps and doors stand where they should |
 | Colours of profit on the map and on the land (from the maps thread) | `Wash::Profit`, `RvWash.cpp` | the button in the window of the company |
 | A town clears the plot of a great work that nobody pays for in four years (from the maps thread) | [towns.md](towns.md); no new code in Unreal | the plot becomes empty land, and nothing of the fence stays |

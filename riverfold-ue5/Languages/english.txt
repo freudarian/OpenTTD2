@@ -5420,7 +5420,19 @@ en {1}It stood here when the game began.
 # to
 en {1} It is protected, so the town leaves it alone.
 # to
-en {1} When it is old, the town may build something larger here.
+
+# Sim town_plots
+en something larger here, for example:
+# to
+en In about {1} years this building is old enough, and then the town can put {2}
+# to
+en It is old enough. {1} can put {2} That happens sooner when the town grows fast: with stops that are visited often, and with what the town needs.
+# to
+en The plan for this district allows nothing larger.
+# to
+en Nothing larger is built so far from the middle. When {1} grows, its centre becomes wider and can reach this place.
+# to
+en Nothing larger is built in a town of this size, in these years.
 # to
 
 # Sim town_world
@@ -11710,6 +11722,8 @@ en This address may come in again
 # to
 
 # Ui plots
+en What comes after it
+# to
 en Built in
 # to
 en Room for people

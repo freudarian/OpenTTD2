@@ -11,6 +11,9 @@ static void Sound(const World &w, const char *what)
 	std::string why;
 	bool ok = Healthy(w, why) && SoundTowns(w, why);
 	Check(ok, what + (" " + why));
+	int hang = 0;
+	for (const EdgePtr &e : w.Net()->edges) if (e && e->kind == Kind::Road) hang += (e->cut_a > 0 && !OnGround(*e, 0, e->cut_a)) + (e->cut_b > 0 && !OnGround(*e, e->Length() - e->cut_b, e->Length()));
+	Check(hang == 0, "and no crossing holds a piece of a bridge", hang);
 }
 
 static const Parallel Threads0 = Threads;
@@ -93,9 +96,9 @@ static const TownData *TownLike(const World &w, int least, int most)
 	for (auto &[id, t] : w.Cities()->list) if (t.people >= least && t.people <= most) return &t;
 	return nullptr;
 }
-static void Years(World &w, int years, const std::vector<uint32_t> &served = {}, int stops = 4)
+static void Years(World &w, int years, const std::vector<uint32_t> &served = {}, int stops = 4, int months = 12)
 {
-	for (int i = 0; i < years * 12 * World::MONTH; i++) {
+	for (int i = 0; i < years * months * World::MONTH; i++) {
 		if (i % 400 == 0) for (uint32_t id : served) {
 			const TownData &t = w.Cities()->list.at(id);
 			for (int k = 0; k < stops; k++) w.Service()->Visit(id, id * 100 + uint32_t(k), 1, t.x + int32_t(180000 * Cos(k * 1.6)) * (k > 0), t.y + int32_t(180000 * Sin(k * 1.6)) * (k > 0), w.Money()->clock.day);
@@ -129,6 +132,26 @@ static void TestGrowth()
 	int jobs = 0;
 	for (auto &[k, x] : served.Cities()->list) jobs += x.jobs;
 	Check(jobs > 0 && !served.Cities()->WhyOf(*served.Cities()->buildings.Near(a.Centre() - Vec2{100, 100}, a.Centre() + Vec2{100, 100}).front(), served.Money()->clock.day).empty(), "each house can say why it is there");
+	/* What a building says of its future is what the town does. */
+	int more = 0, wrong = 0;
+	std::set<std::string> said;
+	std::vector<uint32_t> all;
+	for (auto &[k, x] : served.Cities()->list) all.push_back(k);
+	for (int month = 0; month < 36; month++) {
+		const Buildings before = served.Cities()->buildings;
+		const int32_t day = served.Money()->clock.day, year = served.Money()->Today().year;
+		const uint32_t next = served.Cities()->next_building;
+		Years(served, 1, all, 4, 1);
+		for (auto &[k, x] : served.Cities()->list) for (const BuildingPtr &b : served.Cities()->buildings.Near(x.Centre() - Vec2{3000, 3000}, x.Centre() + Vec2{3000, 3000})) if (b->town == k && b->id >= next && b->reason == 3) {
+			bool old = false;
+			for (const BuildingPtr &o : before.Near(b->p.XY() - Vec2{80, 80}, b->p.XY() + Vec2{80, 80})) if (!served.Cities()->buildings.Find(o->id, o->p.XY())) old |= served.Cities()->MoreOf(*o, day + 31, year).starts_with("It is old enough");
+			more++; wrong += !old;
+		}
+	}
+	for (const BuildingPtr &b : served.Cities()->buildings.Near(served.Map()->Half() * -1, served.Map()->Half())) said.insert(served.Cities()->MoreOf(*b, served.Money()->clock.day, served.Money()->Today().year));
+	for (const std::string &text : said) if (std::getenv("TELL")) std::printf("  %s\n", text.c_str());
+	Check(more > 10 && wrong * 20 <= more, "each larger building took the place of one that said so", wrong * 1000 + more);
+	Check(said.size() > 5 && said.count(""), "and they say different things", double(said.size()));
 }
 
 static void TestShape()
@@ -564,7 +587,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x3f3f16e4747cb0a1;
+	constexpr uint64_t EXPECTED = 0xa2d19f8f087864f1;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);
