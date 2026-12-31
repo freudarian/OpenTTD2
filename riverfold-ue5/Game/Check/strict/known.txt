@@ -3,10 +3,15 @@
 # The one line that did not pass was FSoundQualityInfo in Decoders/VorbisAudioInfo.h. [Module]: must be in the Build.cs.
 # New for version 31 and found in the documentation of 5.9: FPlatformMemoryConstants (GenericPlatform/GenericPlatformMemory.h, behind HAL/PlatformMemory.h),
 # OnHandleSystemError (Misc/CoreDelegates.h), FRHIGlobals::FGpuInfo (RHIGlobals.h). Not found there: GRHIAdapterName and GErrorHist as names of their own.
+Animation/AnimSequence.h: UAnimSequence
+Animation/AnimSequenceBase.h: UAnimSequenceBase
+Animation/AnimationAsset.h: FAnimExtractContext FDeltaTimeRecord UAnimationAsset
+Animation/Skeleton.h: USkeleton
 AssetRegistry/AssetRegistryModule.h: FAssetRegistryModule
 Async/Async.h: EAsyncExecution ENamedThreads::Type
 Async/Future.h: TFuture
 Async/ParallelFor.h: EParallelForFlags
+BoneIndices.h: FSkeletonPoseBoneIndex
 Camera/CameraComponent.h: UCameraComponent
 CanvasItem.h: ESimpleElementBlendMode FCanvasItem FCanvasTileItem FCanvasTriangleItem FCanvasUVTri
 Commandlets/Commandlet.h: UCommandlet
@@ -18,10 +23,12 @@ Components/InstancedStaticMeshComponent.h: UInstancedStaticMeshComponent
 Components/LightComponent.h: ELightUnits ULightComponent ULightComponentBase ULocalLightComponent
 Components/MeshComponent.h: UMeshComponent
 Components/PointLightComponent.h: UPointLightComponent
+Components/PoseableMeshComponent.h: UPoseableMeshComponent
 Components/PostProcessComponent.h: UPostProcessComponent
 Components/PrimitiveComponent.h: ECollisionEnabled::Type UPrimitiveComponent
 Components/SceneCaptureComponent2D.h: ECameraProjectionMode::Type ESceneCaptureSource USceneCaptureComponent USceneCaptureComponent2D
 Components/SceneComponent.h: EComponentMobility::Type ETickingGroup FTickFunction UActorComponent USceneComponent
+Components/SkinnedMeshComponent.h: USkinnedMeshComponent
 Components/SkyAtmosphereComponent.h: USkyAtmosphereComponent
 Components/SkyLightComponent.h: USkyLightComponent
 Components/SpotLightComponent.h: USpotLightComponent
@@ -39,6 +46,8 @@ Engine/Font.h: UFont
 Engine/GameInstance.h: UGameInstance
 Engine/GameViewportClient.h: UGameViewportClient
 Engine/Scene.h: EAutoExposureMethod EDynamicGlobalIlluminationMethod::Type EReflectionMethod::Type FPostProcessSettings
+Engine/SkeletalMesh.h: USkeletalMesh
+Engine/SkinnedAsset.h: USkinnedAsset
 Engine/StaticMesh.h: FStaticMaterial UStaticMesh
 Engine/StreamableManager.h: FStreamableDelegate FStreamableHandle FStreamableManager FSoftObjectPath
 Engine/Texture.h: EPixelFormat ETextureSourceFormat TextureAddress TextureCompressionSettings TextureFilter TextureGroup TextureMipGenSettings UTexture
@@ -84,8 +93,8 @@ Materials/MaterialExpressionCollectionParameter.h: UMaterialExpressionCollection
 Materials/MaterialExpressionCustom.h: ECustomMaterialClipInstruction ECustomMaterialOutputType FCustomInput FCustomOutput UMaterialExpressionCustom
 Materials/MaterialExpressionPerInstanceCustomData.h: UMaterialExpressionPerInstanceCustomData UMaterialExpressionPerInstanceCustomData3Vector
 Materials/MaterialExpressionPerInstanceRandom.h: UMaterialExpressionPerInstanceRandom
-Materials/MaterialExpressionScalarParameter.h: UMaterialExpressionScalarParameter
 Materials/MaterialExpressionPixelDepth.h: UMaterialExpressionPixelDepth
+Materials/MaterialExpressionScalarParameter.h: UMaterialExpressionScalarParameter
 Materials/MaterialExpressionSceneDepth.h: UMaterialExpressionSceneDepth
 Materials/MaterialExpressionSceneTexture.h: ESceneTextureId UMaterialExpressionSceneTexture
 Materials/MaterialExpressionTextureBase.h: EMaterialSamplerType UMaterialExpressionTextureBase
@@ -119,16 +128,17 @@ PrimitiveDrawingUtils.h:
 PrimitiveSceneProxy.h:
 RHIGlobals.h [RHI]:
 RawIndexBuffer.h: EIndexBufferStride::Type FRawStaticIndexBuffer
+ReferenceSkeleton.h: FReferenceSkeleton
 RenderTimer.h [RenderCore]:
 Rendering/ColorVertexBuffer.h: FColorVertexBuffer
 Rendering/PositionVertexBuffer.h: FPositionVertexBuffer
 Rendering/StaticMeshVertexBuffer.h: FStaticMeshVertexBuffer
 RenderingThread.h:
-ShaderPipelineCache.h: FShaderPipelineCache
-SceneTypes.h: EShadowCacheInvalidationBehavior
 Scalability.h: Scalability::FQualityLevels
 SceneInterface.h:
 SceneManagement.h:
+SceneTypes.h: EShadowCacheInvalidationBehavior
+ShaderPipelineCache.h: FShaderPipelineCache
 ShowFlags.h: FEngineShowFlags
 Sound/SoundWave.h: ESoundGroup EVirtualizationMode USoundBase USoundWave
 Sound/SoundWaveProcedural.h: USoundWaveProcedural

@@ -12,7 +12,7 @@ void FitLand(Terrain &land, const Network &net, const std::vector<uint32_t> &edg
 static constexpr int TURN = 50;                    ///< Each town gets a turn once in so many steps.
 static constexpr int64_t BUILDING = 100ll * 365 * tune::DAY_TICKS; ///< Speed is in buildings in 100 years, so this is one building.
 
-static Pad PadOf(const Building &b) { return {b.p.XY(), b.turn, b.width / 2 + 0.4, b.depth / 2 + 0.4, b.p.z - 0.15}; }
+Pad PadOf(const Building &b) { return {b.p.XY(), b.turn, b.width / 2 + 0.4, b.depth / 2 + 0.4, b.p.z - 0.15}; }
 
 const Parallel &World::Workers() const
 {
@@ -305,8 +305,7 @@ void World::Displease(Past &past, Vec2 p, int32_t change, double beyond)
 	if (!t) return;
 	const int32_t before = t->OpinionOf(this->payer);
 	this->towns->Judge(t->id, this->payer, change, true);
-	past.town = t->id;
-	past.opinion = t->OpinionOf(this->payer) - before;
+	past.opinions.push_back({t->id, t->OpinionOf(this->payer) - before});
 }
 
 /* ---------------------------------------------------------------- Commands */

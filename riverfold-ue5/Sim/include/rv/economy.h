@@ -315,6 +315,7 @@ private:
 	bool Healthy() const;
 	uint32_t OpenNear(Works kind, Vec2 p, Outside &outside, int days);
 	uint32_t OpenAnywhere(Works kind, Outside &outside, int attempts, int days);
+	std::vector<const TownSpot *> DryTowns(const Place &place, int least, bool served = false) const; ///< Towns in the desert with so many people that have no water tower, or all of them.
 	uint32_t Open(const SitePlan &plan, Outside &outside, int days);
 	void Close(uint32_t id, Outside &outside, const std::string &why);
 	void Work(Industry &i, Outside &outside);

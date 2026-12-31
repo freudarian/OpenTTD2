@@ -36,6 +36,17 @@ static StationDraft Draw(int size, Vec2 p, Vec2 dir, bool mirror = false)
 /** The lanes of every airport that is possible. */
 static void TestLanes()
 {
+	/* Its flat ground ends where the airport ends. It once went on for 12 m, below a track beside it. */
+	double beyond = -1e9, inside = 1e9;
+	for (double wide : {40.0, 100.0, 217.0}) {
+		Slab s;
+		s.bays = 3; s.field.size = 1; s.width = wide;
+		for (int i = 0; i <= 100; i++) s.line.push_back({i * 2.0, 0});
+		double first = 1e9, last = -1e9;
+		for (const Corridor &c : PadsOf(s)) for (Vec3 q : c.line) { first = std::min(first, q.x - c.half_width); last = std::max(last, q.x + c.half_width); }
+		beyond = std::max({beyond, -first, last - 200}); inside = std::min({inside, -first, last - 200});
+	}
+	Check(beyond < 0.01 && inside > -2.1, "the flat ground of an airport is as long as the airport", beyond);
 	int plans = 0, broken = 0, bent = 0, outside = 0, ways = 0, none = 0;
 	for (int size = 1; size <= FIELDS; size++) {
 		const FieldSpec &f = FieldOf(size);

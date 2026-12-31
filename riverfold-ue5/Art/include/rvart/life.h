@@ -118,6 +118,7 @@ struct Nerves {
 	bool on = false;
 	double now = 0, clock = 0;            ///< `clock` stands still while they run or fly.
 	double begun = -1e9, lasts = 0;       ///< The last run or flight.
+	double held = -1e9;                   ///< What the clock said when it began.
 	V3 from, to;                          ///< Deer: the middles of the herd before and after it.
 	double watch = 0; V3 look;            ///< Deer: from 0 to 1, how much they look at something, and where it is.
 	int turn = 0;                         ///< Pigeons: flights so far. After an odd one they sit on `seats`.
@@ -125,14 +126,25 @@ struct Nerves {
 };
 /** Once in a frame for each herd, before PoseAnimals. `seats`: tops of chimneys around a flock. `calm`: at night they stay where they sleep. */
 void Stir(const Herd &herd, Nerves &nerves, std::span<const Threat> threats, std::span<const V3> seats, double seconds, bool calm);
-void PoseAnimals(const Herd &herd, const LifeView &view, std::vector<Placement> &out, const Nerves *nerves = nullptr);
+/** What one deer does now, for who shows it in another way than with our own pieces. */
+struct Deer {
+	Frame at;                             ///< On the ground below its body.
+	double size = 1;                      ///< 1: its back is .97 m high.
+	double walked = 0;                    ///< For legs that don't slide: metres of a deer of size 1, whatever `size` is while it grows at the edge of what is shown.
+	double walks = 0, runs = 0, graze = 0, watch = 0; ///< Each from 0 to 1.
+	double turn = 0;                      ///< Of its head to the left, in radians.
+	double seconds = 0;                   ///< Its own clock, so that they don't all move alike.
+	bool stag = false, young = false;
+	V3 tint{1, 1, 1};
+};
+/** With `deer` those are listed there, and give no pieces. */
+void PoseAnimals(const Herd &herd, const LifeView &view, std::vector<Placement> &out, const Nerves *nerves = nullptr, std::vector<Deer> *deer = nullptr);
 /** Moves the middle of a herd of deer to the edge of a wood in the square from `low`, `size` metres wide. False when there is none. */
 bool ToEdge(Herd &herd, V3 low, double size);
 
 /** Gulls around a ship: behind it while it sails, and in a circle above it when it lies still. */
 struct Wake { Frame ship; double speed = 0, length = 30, height = 6; int count = 5; uint64_t seed = 0; double size = 1, show = 1; };
 void PoseFollowers(const Wake &wake, const LifeView &view, std::vector<Placement> &out);
-constexpr V3 DEER_NAPE{.200, 0, .405}; ///< Where the head begins, seen from the foot of the neck.
 
 /** What there is in a square of the map of LIFE_CELL metres. */
 struct LifeSpot { double trees = 0, water = 0, houses = 0, dry = 0; LifeLand land = LifeLand::Mild; bool night = false; int month = 6; }; ///< Shares from 0 to 1. Month: from 1.

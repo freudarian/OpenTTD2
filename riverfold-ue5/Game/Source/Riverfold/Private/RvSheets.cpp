@@ -802,7 +802,7 @@ void ARvHud::DrawTip(const ARvPlayer& P, const rvui::Preview& Seen, float S)
 	if (!Seen.shown || !Look) return;
 	/* The words beside the mouse. They grow with their text, so that another language fits too. */
 	float Mx = -1, My = -1;
-	if (!GetOwningPlayerController()->GetMousePosition(Mx, My)) return;
+	if (!MouseAt(Mx, My)) return;
 	for (const ARvPlayer::FPane& Pane : P.Panes) if (Pane.Box.bIsValid && Pane.Box.IsInside(FVector2D(Mx, My))) return;
 	rvui::Preview Told = Seen;
 	if (&Seen == &P.Seen && P.Bench.hand && P.Bench.hand->ask.window >= rvui::Window::PlaceDepot && P.Bench.hand->ask.window <= rvui::Window::PlaceAirport)

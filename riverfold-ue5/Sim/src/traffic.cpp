@@ -137,6 +137,24 @@ bool Traffic::MayJoin(const Mover &m, const Lane &lane, double at) const
 	return true;
 }
 
+/** The same for who waits beside the road, at a gate or in a bay. In a queue that creeps along there is never a gap, so after a while the next one that still can lets it in. */
+bool Traffic::LetIn(Mover &m, const Lane &lane, double at, int64_t tick)
+{
+	this->GiveBack(m);
+	if (this->MayJoin(m, lane, at)) return true;
+	if (m.waiting < 0) m.waiting = tick;
+	if (tick - m.waiting < ROAD_PATIENCE) return false;
+	/* Who stands half a metre inside doesn't go on, and must still leave room enough. */
+	const double from = at - m.body - ROAD_GAP - 1, to = at + ROAD_GAP;
+	if (auto b = this->borrowed.find(lane); b != this->borrowed.end()) for (auto &[who, x] : b->second) if (x.to > from && x.from < to) return false;
+	/* Nobody may stand on the rails for it. */
+	const Street &street = *this->lanes->Of(lane.edge);
+	for (const Gate &g : street.gates) if (const double end = lane.forward ? g.to : street.length - g.from; end > from - 25 && end < to) return false;
+	m.borrowed.push_back({lane, from, to});
+	this->borrowed[lane].push_back({m.key, m.borrowed.back()});
+	return false;
+}
+
 bool Traffic::Borrow(Mover &m, const Lane &lane, double from, double to)
 {
 	const int q = this->QueueOf(lane);
@@ -972,7 +990,7 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 	std::vector<std::pair<Mover *, Vec3>> moved; ///< And where its front was.
 	std::vector<Mover *> beside;                 ///< Of a company, and just passing somebody.
 	auto move = [&](Mover &m) {
-		if (m.way.empty()) return;
+		if (m.way.empty()) { m.borrowed.clear(); return; } // In a depot: it asks again.
 		std::vector<Way> list;
 		bool whole = true;
 		if (!std::all_of(m.route.begin(), m.route.end(), [&](const Way &w) { return next_lanes->Of(w.edge); })) { // Nearly always every road is still there.
@@ -1190,8 +1208,8 @@ void Traffic::Thin()
 		return good;
 	};
 	auto put = [&](Mover &m) { each(m, [&](Vec3 p, int x, int y) { int &f = slot(x, y); dots.push_back({p, x, y, f}); f = int(dots.size()) - 1; return true; }); };
-	/* Only those of a company with a car within 64 metres of their front matter here. */
-	constexpr int WIDE = 64;
+	/* Only those of a company with a car within 32 metres of their front matter here: their own length, that of a car, and the room between them. */
+	constexpr int WIDE = 32;
 	std::vector<bool> busy(size_t(1) << 14);
 	auto field = [&](int x, int y) { return size_t((uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u) >> 5 & uint32_t(busy.size() - 1)); };
 	auto front = [&](Mover &m, int &x, int &y) { const double shift = m.shift; m.shift = 0; Vec3 p; const bool good = this->Point(m, 0.4, p); m.shift = shift; x = good ? int(std::floor(p.x / WIDE)) : 0; y = good ? int(std::floor(p.y / WIDE)) : 0; return good; };
@@ -1200,7 +1218,7 @@ void Traffic::Thin()
 	for (auto &[id, v] : this->vehicles) {
 		if (v.way.empty()) continue;
 		int x, y;
-		bool near = all || v.body > 45 || !front(v, x, y);
+		bool near = all || v.body > 20 || !front(v, x, y);
 		for (int dx = -1; dx <= 1 && !near; dx++) for (int dy = -1; dy <= 1; dy++) near |= busy[field(x + dx, y + dy)];
 		if (near) put(v);
 	}
