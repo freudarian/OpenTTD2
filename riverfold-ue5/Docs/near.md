@@ -151,6 +151,29 @@ shortcut: the rules know no days of the week, so offices are as busy on every da
 
 Picture: project file riverfold-art/unreal-life/people-by-place.png.
 
+## Birds and deer (version 42)
+
+Joris, 2026-12-31: "maybe some city birds flying and seagulls above the harbors", "maybe we can use a deer in the forrest? make the world more come to life?" Not built in Unreal. One new piece, `Deer_Neck`, and new shapes for the deer: 1443 in all, **all assets again**. Everything is in `Private/RvAnimals.cpp`; how they move is in `Art/LIFE.md`.
+
+Why hardly anybody saw the animals of version 41: most were shown up to 140 m only, gulls and pigeons were never put at docks and squares, and gulls over water were always left out, because the test for free ground is false on water.
+
+| Now | Seen up to (times Detail, at most 1.2) | Switch |
+|---|---|---|
+| Deer at the edge of woods run from trains (45 m), vehicles (26 m) and people (20 m), and stay where they ran to | 240 m | `-RvNoDeer` |
+| Gulls circle before each dock, over water at sea and along the coast | 420 m | `-RvNoGulls` |
+| Gulls follow every second ship | 420 m | `-RvNoShipGulls` |
+| Pigeons on each square; on chimneys above 13 degrees, when no fire burns there | 380 m | `-RvNoPigeons` |
+
+At most 16 animals at Low, 28 at Medium, 40 at High and 60 at Ultra, or `-RvAnimals=` with a number; `-RvAnimals=0` for none. When there are more, all distances shrink together until it fits, so none vanishes at once. Birds go to sleep softly at dusk. Swallows and butterflies are there from April to September, and geese in March, October and November.
+
+Cost, measured on the cloud computer: 65 animals with 200 threats are 219 pieces and 0.05 ms a frame. What it costs to draw them is not measured, and neither is looking for the squares on the worker, which is more work than before where deer live.
+
+Look at this in Unreal: deer at a wood beside a railway while a train comes; a harbour from 200 m with a ship that arrives and leaves (gulls must not fly through its masts or the cranes); a square of a town with the camera low, until the pigeons fly and come down on chimneys; the same places at dusk; frame time with `-RvAnimals=0` and without.
+
+shortcut: no pigeons on a square where a house within 45 m stands higher than 39 m above it, because they would have to fly between towers. Gulls and deer don't look out for other ships or single trees.
+
+Picture: project file riverfold-art/unreal-animals/birds-and-deer.jpg.
+
 ## Smoke and trails
 
 `Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.

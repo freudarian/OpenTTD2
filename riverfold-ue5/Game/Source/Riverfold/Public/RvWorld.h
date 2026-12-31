@@ -355,7 +355,8 @@ public:
 	void HideShores(bool bHide);
 	void UseGlass(const rvui::Glass& Now);   ///< Call in each frame: what is see-through or hidden.
 	void Redraw(const FVector2D& Place, double Around = 150); ///< Makes the things there again, after a change that only the picture shows.
-	void AddLife(); ///< People and animals near the camera.
+	void AddLife(); ///< People near the camera.
+	void AddAnimals(); ///< After AddLife, because some run away from people: RvAnimals.cpp.
 	void UpdateBoarding(double Now); ///< People who get on and off, and who carry goods: RvBoarding.cpp.
 	rv::art::LifeView PeopleView(double Far); ///< For all people near the camera in this frame.
 	rv::art::Folk FolkAt(double X, double Y); ///< RvFolkAt for the square of 64 m around it, which is remembered.
@@ -509,7 +510,7 @@ protected:
 	TSharedPtr<struct FStreamableHandle> SongRead; ///< The file of the song that begins. Reading it at once held up the picture for 73 ms.
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
 	int32 NatureKind = 0, NatureWhich = 0;   ///< How many of those recordings are read.
-	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddLife shows them.
+	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddAnimals shows them.
 	FVector LapAt = FVector::ZeroVector, ReedsAt = FVector::ZeroVector; ///< The nearest edge of the water and reeds, in metres.
 	double LapFar = 1e9, ReedsFar = 1e9;
 	FVector DugAt = FVector::ZeroVector;     ///< The nearest digger or roller of road works,
@@ -565,7 +566,9 @@ private:
 	TArray<FGangway> Gangways;                ///< Those of this frame, for the people who walk over them.
 	TMap<FIntPoint, rv::art::Folk> FolkSeen;  ///< For FolkAt,
 	std::shared_ptr<const rv::Buildings> FolkOf; ///< as long as these houses stand.
-	TSharedPtr<struct FRvLife> LifeShown;     ///< People and animals near the camera: RvTraffic.cpp.
+	TSharedPtr<struct FRvLife> LifeShown;     ///< People near the camera: RvTraffic.cpp.
+	TSharedPtr<struct FRvAnimals> AnimalsShown; ///< RvAnimals.cpp.
+	std::vector<rv::art::Wake> Wakes;         ///< Ships of this frame that gulls go with.
 	UInstancedStaticMeshComponent* PuffPart = nullptr;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RainPart; ///< Drops and flakes around the camera.
 	double Seconds = 0;
