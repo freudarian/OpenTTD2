@@ -25,7 +25,7 @@ Every player sees the same sun and the same shower at the same time, because the
 - **`SoundOf(command)`** when a command of this player was carried out.
 - **Variety:** `Voice::timbre` and `Noted::timbre` say which file to play and how. `FileOf(sound, timbre)` is its name, for instance `motor2` for a truck. For `Noted`, play it at `timbre.pitch`. Begin a loop at `timbre.start`. A model keeps its tone, and two of the same model differ by at most 4%.
 - **`Sound::Tyres`** is the rubber on the road, beside the engine of a bus or truck. New, at the end of the list.
-- **Where the files are:** `Sound/recorded/*.ogg`, 112 real recordings; `Sound/calculated/*.ogg`, the 12 others, made by `Sound/make_sounds.py`. A recording goes before a calculated file with the same name. The whole pack as WAV is in the project files, `riverfold-sounds/pack`.
+- **Where the files are:** `Sound/recorded/*.ogg`, 110 real recordings; `Sound/calculated/*.ogg`, the 12 others, made by `Sound/make_sounds.py`. A recording goes before a calculated file with the same name. The whole pack as WAV is in the project files, `riverfold-sounds/pack`.
 - **Credits:** the recordings under CC BY must be named in the game. Show the table of `Sound/CREDITS.md` in the credits, with title, author, license and link, and the line above it that says what was changed.
 - **Files:** `SpecOf(sound).name` is the name in a pack: `steam`, `squeal`, `churchbell`. A pack of a player only holds what it replaces. Volumes for `SoundGroup`, and one for music.
 - **Music:** see "For the music" below.
@@ -39,7 +39,7 @@ Every player sees the same sun and the same shower at the same time, because the
 | steam, steam2, steam3 | large before 1920, small, large from 1920 | Kestrel, Teapot; Molehill; Badger, Marigold |
 | diesel, diesel2, diesel3, diesel4 | old, from 1985, under 60 tonnes, from 180 km/h | Juniper, Granite; Tundra; Lantern, Breeze; Comet |
 | electric, electric2, electric3 | 1940 to 1969, later, earlier | Thistle; Larkspur; Bluebell |
-| monorail, monorail2 | maglev, monorail | Moonbeam, Whisper, Glacier, Meteor; the four others |
+| monorail | maglev and monorail | all eight |
 | motor, motor4, motor5 | bus 1970 to 1989, before, after | Swallowtail; Dragonfly; Firefly |
 | motor2, motor7, motor8 | truck before 1970, later, under 6 tonnes | Bison; Mammoth; Swift |
 | motor3, motor6 | bus or truck before 1920, 1920 to 1944 | Cricket, Magpie, Donkey; Ladybird, Wagtail, Ox |
@@ -47,7 +47,7 @@ Every player sees the same sun and the same shower at the same time, because the
 | steamship, steamship2, steamship3 | small, for people with paddle wheels, coaster from 1870 | Otter, Bathtub; Duckling, Puffin, Paper boat; Walrus, Herring, Bottle |
 | motorship, motorship2, motorship3 | large before 1960, under 60 m, large later | Narwhal, Sturgeon; Beaver, Gannet; Albatross, Blue whale |
 | propeller to propeller4 | 1930 to 1944, turbine from 1950, biplane, 1945 to 1949 | Lapwing; Stork, Piggy bank; Dandelion; Curlew |
-| jet, jet2, jet3 | before 1980, later, supersonic | Goldfinch, Swan, Oriole, Pencil jet; Wren, Mastodon; Arrowtail |
+| jet, jet2 | before 1980, later | Goldfinch, Swan, Oriole, Pencil jet, Arrowtail; Wren, Mastodon |
 | helicopter, helicopter2 | before 1970, later | Bumblebee; Hoverfly |
 | windup to windup5 | toy world: key, clockwork that walks, small motor, put-put boat, small propeller | Tick-Tock; Boot, Envelope, Blocks, Drum; Nutcracker, Zipper, Quack, Roller skate, Parcel, Crayon, Domino; Teacup, Toy crate; Paper dart, Rubber band, Whirligig |
 
@@ -55,7 +55,7 @@ Tick-Tock and Nutcracker counted as steam before, so they also made steam and da
 
 **Still missing:** no free recording of a maglev was found, so it keeps the even hum of an electric train. `steam` (Kestrel, Teapot) and the wheels of every train are still calculated.
 
-**To check in Unreal:** make the sounds again (`RvMakeAssets -RvSounds`, the log must say 124 sounds), then stand beside a Dragonfly (motor4) and a Tick-Tock (windup) and hear that they differ from a Swallowtail and a Kestrel. There is no switch: without the new files each vehicle plays the first file of its sound, as before, and the toy vehicles of `windup` are silent.
+**To check in Unreal:** make the sounds again (`RvMakeAssets -RvSounds`, the log must say 122 sounds), then stand beside a Dragonfly (motor4) and a Tick-Tock (windup) and hear that they differ from a Swallowtail and a Kestrel. There is no switch: without the new files each vehicle plays the first file of its sound, as before, and the toy vehicles of `windup` are silent.
 
 ## For the music
 

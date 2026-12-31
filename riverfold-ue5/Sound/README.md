@@ -1,6 +1,6 @@
 # Sounds of Riverfold
 
-Two kinds of sounds. **Real recordings** by others, 112 files: `recorded/<name>.ogg`, cut by `recordings.py`; who made them is in `CREDITS.md`. **Calculated** by `make_sounds.py`, for the 12 that have no recording: steam, wheels, travellers, churchbell, birds, wind, rain, click (Joris likes these), toys, defect, fanfare and warning.
+Two kinds of sounds. **Real recordings** by others, 110 files: `recorded/<name>.ogg`, cut by `recordings.py`; who made them is in `CREDITS.md`. **Calculated** by `make_sounds.py`, for the 12 that have no recording: steam, wheels, travellers, churchbell, birds, wind, rain, click (Joris likes these), toys, defect, fanfare and warning.
 
     python3 make_sounds.py OUT                    # OUT/pack/<name>.wav, all calculated ones: 48 kHz, mono, 16 bits
     python3 recordings.py SOURCES OUT             # the recordings go over them, and OUT/CREDITS.md

@@ -41,9 +41,9 @@ Sound WorksSound(Works kind)
 const SoundSpec &SpecOf(Sound sound)
 {
 	static const SoundSpec all[SOUNDS] = {
-		{"steam", G::Vehicles, true, 900, 3}, {"diesel", G::Vehicles, true, 800, 4}, {"electric", G::Vehicles, true, 450, 3}, {"monorail", G::Vehicles, true, 450, 2}, {"motor", G::Vehicles, true, 260, 8},
+		{"steam", G::Vehicles, true, 900, 3}, {"diesel", G::Vehicles, true, 800, 4}, {"electric", G::Vehicles, true, 450, 3}, {"monorail", G::Vehicles, true, 450}, {"motor", G::Vehicles, true, 260, 8},
 		{"tram", G::Vehicles, true, 280, 3}, {"steamship", G::Vehicles, true, 700, 3}, {"motorship", G::Vehicles, true, 700, 3}, {"hovercraft", G::Vehicles, true, 900}, {"propeller", G::Vehicles, true, 1400, 4},
-		{"jet", G::Vehicles, true, 2400, 3}, {"helicopter", G::Vehicles, true, 1200, 2}, {"wheels", G::Vehicles, true, 380}, {"squeal", G::Vehicles, true, 420},
+		{"jet", G::Vehicles, true, 2400, 2}, {"helicopter", G::Vehicles, true, 1200, 2}, {"wheels", G::Vehicles, true, 380}, {"squeal", G::Vehicles, true, 420},
 		{"mine", G::Places, true, 600}, {"quarry", G::Places, true, 700}, {"saw", G::Places, true, 600}, {"mill", G::Places, true, 420}, {"furnace", G::Places, true, 650}, {"power", G::Places, true, 500},
 		{"pumps", G::Places, true, 420}, {"workshop", G::Places, true, 420}, {"animals", G::Places, true, 450}, {"toys", G::Places, true, 420}, {"harbour", G::Places, true, 650}, {"market", G::Places, true, 260},
 		{"travellers", G::Places, true, 200}, {"traffic", G::Places, true, 350}, {"crossing", G::Vehicles, true, 380},
@@ -87,7 +87,7 @@ static uint8_t KindOf(const TrainModel &m)
 		case Sound::Steam: return m.tonnes < 50 ? 1 : m.from >= 1920 ? 2 : 0;
 		case Sound::Diesel: return m.kmh >= 180 ? 3 : m.tonnes < 60 ? 2 : m.from >= 1985;
 		case Sound::Electric: return m.from >= 1970 ? 1 : m.from < 1940 ? 2 : 0;
-		case Sound::Monorail: return SpecOf(m.needs).like == Rail::Monorail;
+		case Sound::Monorail: return 0;
 		default: return m.from < 1945 ? 0 : 2;
 	}
 }
@@ -112,7 +112,7 @@ static uint8_t KindOf(const PlaneModel &m)
 {
 	switch (VoiceOf(m)) {
 		case Sound::Propeller: return m.from >= 1950 ? 1 : m.from < 1930 ? 2 : m.from >= 1945 ? 3 : 0;
-		case Sound::Jet: return m.kmh > 1500 ? 2 : m.from >= 1980;
+		case Sound::Jet: return m.from >= 1980;
 		case Sound::Helicopter: return m.from >= 1970;
 		default: return 4; // A spring with a propeller.
 	}

@@ -89,7 +89,6 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | diesel3 | chugging diesel (bus) and rev.MP3 | CraftyIndividual | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/418436/ |
 | diesel4 | Train: Siemens ER20 Diesel Locomotive BR 223 | toam | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/192368/ |
 | electric3 | EV-TRAIN-MOVING-SOUNDS.MP3 | csengeri | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/44411/ |
-| monorail2 | 12_atmo-wuppertal-schwebebahn.wav | rbnx | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/435745/ |
 | tram3 | Prague Tram | zachrau | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/273141/ |
 | motor4 | old red London bus (Routemaster) engine idling | mlteenie | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://freesound.org/s/152908/ |
 | motor5 | bus coach ext diesel truck engine idle throaty.flac | kyles | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/453415/ |
@@ -101,7 +100,6 @@ Changed for the game: cut, made even in loudness, turned into loops, and mixed. 
 | motorship3 | ferry engine room2.wav | mrmayo | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/74915/ |
 | propeller3 | G02-10-Rotary Biplane Engine Revs and Idles.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/437734/ |
 | propeller4 | G06-15a_C-47 2 Engine Prop Rev and Stop.wav | craigsmith | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/437834/ |
-| jet3 | Afterburner sound.wav | StoneyJ | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/104883/ |
 | helicopter2 | Powerful helicopter sound Bell 407 OK-ALB | bzamecnik | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/348991/ |
 | windup | Wind Up Toy.wav | lmbubec | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | https://freesound.org/s/118816/ |
 | windup2 | Clockwork_Stegasaurus_Toy.wav | StevenBrown | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | https://freesound.org/s/128440/ |
