@@ -501,6 +501,7 @@ protected:
 	int32 WavesRead = 0;                     ///< How far all sounds have been asked for: four places for each.
 	UPROPERTY() TMap<FString, TObjectPtr<class USoundWave>> Waves;
 	UPROPERTY() TObjectPtr<class UAudioComponent> MusicPlayer;
+	TSharedPtr<struct FStreamableHandle> SongRead; ///< The file of the song that begins. Reading it at once held up the picture for 73 ms.
 	UPROPERTY() TArray<TObjectPtr<class UAudioComponent>> NaturePlayers; ///< Three that go on, small waves, reeds and road works, and four for calls.
 	int32 NatureKind = 0, NatureWhich = 0;   ///< How many of those recordings are read.
 	std::vector<rv::art::Caller> Callers;    ///< Animals near the camera, as AddLife shows them.

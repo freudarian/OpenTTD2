@@ -77,11 +77,8 @@ void URvEvening::Init()
 {
 	Super::Init();
 	const TCHAR* Line = FCommandLine::Get();
-	if (!FParse::Param(Line, TEXT("RvNoEarly")))
-	{
-		Reader = MakeShared<FStreamableManager>();
-		Early = Reader->RequestAsyncLoad(RvModelsToRead(), FStreamableDelegate());
-	}
+	Reader = MakeShared<FStreamableManager>();
+	if (!FParse::Param(Line, TEXT("RvNoEarly"))) Early = Reader->RequestAsyncLoad(RvModelsToRead(), FStreamableDelegate());
 	bTest = FParse::Param(Line, TEXT("RvKeys")) || FParse::Param(Line, TEXT("RvShots")) || FCString::Strifind(Line, TEXT("RvTest=")) != nullptr;
 	rvui::GameLoop::Setup Setup;
 	Setup.version = ProgramName();
