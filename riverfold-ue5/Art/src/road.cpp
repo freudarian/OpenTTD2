@@ -342,6 +342,28 @@ const Build &PlanOf(Road road)
 			Inside(p, {-1.4, -11.6}, 2.4);
 			p.marks.push_back({Mark::Spark, {-1.5, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
 		}
+		{
+			Build &p = v[static_cast<int>(Road::Drum)];
+			p.holds = {0, 1.40, 6.35};
+			p.body = {piece::DRUM_TRUCK, -1};
+			p.bed = {2.92, 8.30, 1.0, 1.16, 0};
+			Axle(p, -1.40, 1.16, .50, piece::TOY_WHEEL, true);
+			Axle(p, -6.35, 1.16, .50, piece::TOY_WHEEL);
+			Lamps(p, .02, .96, .86, -8.39, .48, .78);
+			Inside(p, {-1.9}, 2.3);
+			p.marks.push_back({Mark::Smoke, {-2.74, .72, 3.72}, {0, 0, 1}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Domino)];
+			p.holds = {0, 1.50, 9.05};
+			p.body = {piece::DOMINO_TRUCK, -1};
+			p.bed = {3.50, 11.50, 1.10, 1.23, 0};
+			Axle(p, -1.50, 1.22, .50, piece::TOY_WHEEL, true);
+			for (double x : {-8.45, -9.65}) Axle(p, x, 1.22, .50, piece::TOY_WHEEL, false, 1.6);
+			Lamps(p, .10, .84, 1.02, -11.58, .92, .82);
+			Inside(p, {-1.5}, 2.3);
+			p.marks.push_back({Mark::Smoke, {-3.0, .95, 1.3}, {0, 0, 1}, .1, 0});
+		}
 		return v;
 	}();
 	return all[static_cast<int>(road)];
