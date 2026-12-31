@@ -103,6 +103,15 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 	if (!i.change.empty()) how.rows.push_back(Sentence(i.change, Tone::Dim));
 	AddWishes(how, w, ask, {Party::Type::Industry, i.id});
 	s.parts.push_back(how);
+	if (GrowthOf(i.kind) && e.settings[Setting::Production] != PRODUCTION_FROZEN) {
+		Part size;
+		size.kind = Part::Kind::Facts;
+		Cell c = Say(std::to_string(i.grown) + " of " + std::to_string(GROWTHS));
+		c.share = double(i.grown) / GROWTHS;
+		c.tip = SpecOf(i.kind).type == WorksClass::Producer ? "It builds more when it makes more and most of that is taken away" : "It builds more when much is brought here";
+		size.rows.push_back(Fact("Times it has grown", c));
+		s.parts.push_back(size);
+	}
 
 	const Industry::Month last = i.past.empty() ? Industry::Month() : i.past.back();
 	const Climate climate = Climate(e.settings[Setting::Climate]);

@@ -60,6 +60,15 @@ People pay up to 30% more for a ride with a beautiful view (`scenic.h`, `scenic.
 - The player sees it while drawing a road or track, as a colour on the land ("Beautiful land"), in the window of a vehicle, and once in the news.
 - Computer companies don't look for it.
 
+## Industries that grow
+
+Who does well gets another building, up to three times (`GrowthOf`, `Economy::GrowSites`, `GROW_...` in `tuning.h`). It changes nothing that the industry makes or takes: one only sees it.
+
+- A producer: when it makes 125%, 170% and 230% of the normal amount, and at least half of the last year was carried away. Others: when 15%, 35% and 60% of what they can work with came in a year. At least two years lie between two buildings. With production that never changes nothing grows.
+- `GrowSite` looks for a dry, fairly level place on the industry's own land, where nobody else can build. It stands as high as a building close to it. When there is none, this building is left out for good (`Industry::grown` counts it all the same). In four worlds more than nine in ten found one.
+- Banks, water towers, oil rigs and industries of add-ons stay as they are.
+- For the picture: new parts stand at the end of `WorksSite::parts` with `since` >= 0, so `later = since >= 0` and `built = Built(day)`. The site gets a new pointer when a part comes, but not while it is being built (`GROW_BUILD` days): look at `WorksStage(built)` for that.
+
 ## For the picture and the windows
 
 - `Sites()` is a list that never changes, safe on any thread. `WorksSite::parts` says which building stands where. Moving kinds (wheel, pump, crane, belt, chimney) are parts of their own.

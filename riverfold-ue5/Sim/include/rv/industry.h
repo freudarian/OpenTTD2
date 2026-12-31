@@ -5,6 +5,7 @@
 #include "rv/cargo.h"
 #include "rv/map.h"
 #include "rv/network.h"
+#include "rv/tuning.h"
 
 namespace rv {
 
@@ -48,6 +49,8 @@ struct WorksSpec {
 	uint8_t fields;          ///< Fields around it.
 };
 const WorksSpec &SpecOf(Works kind);
+constexpr int GROWTHS = 3;       ///< So often can an industry grow.
+const PartSpec *GrowthOf(Works kind); ///< What it gets each time. Null: it never grows.
 bool LivesIn(Works kind, Climate climate);
 bool InTime(Works kind, int32_t year); ///< Whether new ones are built in this year.
 Use UseOf(Works kind); ///< The kind of place on a new map. Use::COUNT inside towns.
@@ -69,7 +72,9 @@ struct WorksSite {
 		Vec3 p;              ///< Middle of its floor.
 		double turn = 0;
 		double width = 0, depth = 0, height = 0;
-		template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.p.x, s.p.y, s.p.z, s.turn, s.width, s.depth, s.height); }
+		int32_t since = -1;  ///< The day when its building began, because the industry grew. These stand at the end of the list. -1: it always stood there.
+		double Built(int32_t day) const { return this->since < 0 ? 1 : std::clamp(double(day - this->since) / tune::GROW_BUILD, 0.0, 1.0); } ///< 0 to 1. For the picture.
+		template <class S, class A> static void Fields(S &s, A &a) { a(s.kind, s.p.x, s.p.y, s.p.z, s.turn, s.width, s.depth, s.height); a.Since(13, s.since); }
 	};
 	uint32_t id = 0;
 	Works kind = Works::CoalMine;
@@ -119,6 +124,7 @@ struct Industry {
 	std::deque<Month> past;         ///< The last month at the back.
 	std::string change;             ///< Why the production changed the last time, for the player.
 	int32_t change_day = 0;
+	uint8_t grown = 0;              ///< So often its site grew, also when there was no room for the new building.
 
 	int Carried(int months) const;  ///< Per cent of what it could make that was taken away.
 	Month Sum(int months) const;    ///< Of whole months.
@@ -126,6 +132,7 @@ struct Industry {
 	{
 		a(s.id, s.kind, s.name, s.site, s.gone, s.founder, s.opens, s.level, s.state, s.missing, s.blocked, s.in, s.out, s.round, s.share, s.trees, s.trees_full);
 		a(s.last_taken, s.last_got, s.warned, s.unused, s.companies, s.now, s.past, s.change, s.change_day);
+		a.Since(13, s.grown);
 	}
 };
 template <> struct EmptyOf<Industry> { static Industry Make() { Industry i; i.site = EmptyOf<SitePtr>::Make(); return i; } }; ///< See rv/safe.h.
@@ -182,6 +189,8 @@ SitePlan PlanSite(const Place &place, const std::vector<SitePtr> &sites, const A
 
 /** Ground that must be flat, as short lines for Terrain::Shape. */
 std::vector<Corridor> PadsOf(const WorksSite &site);
+bool GrowSite(const Place &place, WorksSite &site, const PartSpec &part, int32_t day); ///< Adds another building on its own land. False when there is no good place.
+const char *AnotherOf(PartKind kind);  ///< "a new hall"
 
 /** A field of a farm. Fields follow from the land, the roads and the houses, so they are never saved. */
 struct Field { Vec2 corner[4]; uint32_t seed = 0; };

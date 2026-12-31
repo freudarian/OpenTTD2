@@ -322,6 +322,7 @@ private:
 	void MonthOfTimes();
 	void NewYear(Outside &outside);
 	bool ChangeLevel(Industry &i);
+	void GrowSites(Outside &outside);
 	void EndCompany(uint8_t id, Outside &outside, bool bankrupt = true);
 	void NewBook(Company &c, int32_t year) const;
 	bool TakesNow(const Party &party, Cargo kind) const;

@@ -809,6 +809,39 @@ bool Economy::ChangeLevel(Industry &i)
 	return true;
 }
 
+/** Whether so much goes through it, for so long, that its next building is due. */
+static bool Thrives(const Industry &i)
+{
+	if (i.grown >= GROWTHS || i.past.size() < 12 || !GrowthOf(i.kind)) return false;
+	const WorksSpec &spec = SpecOf(i.kind);
+	if (spec.type == WorksClass::Producer) return i.level >= tune::GROW_LEVEL[i.grown] && i.Carried(12) >= tune::GOOD_SHARE;
+	int64_t used = 0, most = 0;
+	for (int32_t n : i.Sum(12).used) used += n;
+	for (const Recipe &r : spec.recipes) { int64_t one = 0; for (const Recipe::Flow &f : r.in) one += f.amount; most = std::max(most, one * r.rounds * 12); }
+	return used * 1000 >= most * tune::GROW_USED[i.grown];
+}
+
+/** Who does well gets another building, so that one sees it from the air. It changes nothing that the industry makes. */
+void Economy::GrowSites(Outside &outside)
+{
+	int left = 3; // In one month, so that no step takes long.
+	for (auto &[id, i] : this->industries) {
+		if (left == 0) return;
+		if (i.state == WorkState::Building || i.gone || !Thrives(i)) continue;
+		if (const int32_t last = i.site->parts.empty() ? -1 : i.site->parts.back().since; last >= 0 && this->clock.day - last < 365 * tune::GROW_YEARS) continue;
+		left--;
+		const PartSpec &part = GrowthOf(i.kind)[i.grown++];
+		auto site = std::make_shared<WorksSite>(*i.site);
+		if (!GrowSite(outside.Here(), *site, part, this->clock.day)) continue; // Left out for good.
+		i.site = site;
+		i.change = std::string("Business is good, so it builds ") + AnotherOf(part.kind) + ".";
+		i.change_day = this->clock.day;
+		this->RebuildSites();
+		outside.SiteChanged({Party::Type::Industry, id});
+		this->TellServed(i, NewsKind::IndustryGrows, i.name + ": " + i.change);
+	}
+}
+
 void Economy::MonthOfIndustries(Outside &outside)
 {
 	const bool frozen = this->settings[Setting::Production] == PRODUCTION_FROZEN;
@@ -999,6 +1032,7 @@ void Economy::Step(Outside &outside)
 	Date today = this->MoneyDate(), next = DateOf(this->clock.day + this->book_shift + 1);
 	if (today.month != next.month) {
 		this->MonthOfIndustries(outside);
+		if (this->settings[Setting::Production] != PRODUCTION_FROZEN) this->GrowSites(outside);
 		this->MonthOfSubsidies(outside);
 		this->MonthOfCompanies(outside);
 		this->MonthOfTimes();

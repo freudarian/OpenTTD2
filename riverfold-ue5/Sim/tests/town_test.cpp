@@ -433,6 +433,50 @@ static void TestShops()
 	Check(w.Do({1, TownCommand{ChangeTownRules{rules}}}, Threads).ok && all.Trade(t) == 0 && all.ShopFull(t, Cargo::Fuel) == 0, "a game without this rule");
 }
 
+/** Industries that do well get new buildings on their own land. */
+static void TestWorks()
+{
+	for (Climate climate : {Climate::Mild, Climate::North, Climate::South, Climate::Toy}) {
+		World w(Game(21, 8, climate), Threads);
+		Economy &e = const_cast<Economy &>(*w.Money());
+		auto busy = [&](Economy &x) { // As if trains had come all the time.
+			for (auto &[id, i] : x.industries) {
+				i.level = 3000; i.warned = -1;
+				i.past.resize(24);
+				for (Industry::Month &m : i.past) { m.made.fill(100); m.taken.fill(100); m.used.fill(1000); }
+			}
+		};
+		size_t could = 0, before = 0, after = 0, grown = 0;
+		for (auto &[id, i] : e.industries) { before += i.site->parts.size(); could += GrowthOf(i.kind) ? GROWTHS : 0; }
+		for (int m = 0; m < 8 * 12; m++) { busy(e); for (int i = 0; i < World::MONTH; i++) w.Step(); }
+		int overlap = 0, uneven = 0, early = 0;
+		for (auto &[id, i] : e.industries) {
+			after += i.site->parts.size(); grown += i.grown;
+			for (size_t a = 0; a < i.site->parts.size(); a++) {
+				const WorksSite::Part &p = i.site->parts[a];
+				if (p.since < 0) continue;
+				const Vec2 way{Cos(p.turn), Sin(p.turn)};
+				for (int k = 0; k < 9; k++) {
+					const Vec2 q = p.p.XY() + way * (p.width / 2 * (k % 3 - 1)) + way.Left() * (p.depth / 2 * (k / 3 - 1));
+					uneven += std::abs(w.land.Height(q.x, q.y) - p.p.z) > 0.4; // A corner may lie a hand higher or lower.
+					for (size_t b = 0; b < a; b++) { const WorksSite::Part &o = i.site->parts[b]; const Vec2 d = q - o.p.XY(), way2{Cos(o.turn), Sin(o.turn)}; overlap += std::abs(d.Dot(way2)) < o.width / 2 + 1 && std::abs(d.Dot(way2.Left())) < o.depth / 2 + 1; }
+				}
+				if (a && i.site->parts[a - 1].since >= 0) early += p.since - i.site->parts[a - 1].since < 365 * tune::GROW_YEARS;
+			}
+		}
+		std::printf("  climate %d: %zu buildings, then %zu; %zu times of %zu\n", int(climate), before, after, grown, could);
+		Check(grown * 10 > could * 9 && after - before > grown * 8 / 10, "most of them find room for a new building", double(after - before) / double(grown));
+		Check(overlap == 0 && uneven == 0 && early == 0, "on level ground, away from the others, and one after the other", overlap + uneven * 1000 + early * 1000000);
+		if (climate != Climate::Mild) continue;
+		const WorksSite::Part &last = std::find_if(e.industries.begin(), e.industries.end(), [](const auto &i) { return i.second.site->parts.back().since > 0; })->second.site->parts.back();
+		Check(last.Built(last.since) == 0 && last.Built(last.since + tune::GROW_BUILD / 2) == 0.5 && last.Built(last.since + 1000) == 1, "it is built in some months");
+		std::string why;
+		const std::unique_ptr<World> copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+		Check(copy && copy->Digest() == w.Digest(), "it can be saved " + why);
+		if (copy) { for (World *x : {&w, copy.get()}) for (int i = 0; i < World::MONTH; i++) x->Step(); Check(copy->Digest() == w.Digest(), "and goes on the same way"); }
+	}
+}
+
 /** What travellers see, and what they pay for it. */
 static void TestScenic()
 {
@@ -605,7 +649,7 @@ static void TestTunnels()
 
 int main(int count, char **words)
 {
-	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"shops", TestShops}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
+	struct Part { const char *name; std::function<void()> run; } parts[] = {{"made1", [] { TestMade(1); }}, {"made2", [] { TestMade(2); }}, {"made3", [] { TestMade(3); }}, {"growth", TestGrowth}, {"shape", TestShape}, {"council", TestCouncil}, {"plots", TestPlots}, {"wild1", [] { TestWild(1); }}, {"wild2", [] { TestWild(2); }}, {"wild3", [] { TestWild(3); }}, {"great", TestGreat}, {"scenic", TestScenic}, {"shops", TestShops}, {"works", TestWorks}, {"hard", TestHard}, {"tunnels", TestTunnels}, {"same", TestSame}};
 	for (const Part &p : parts) if (count < 2 || !std::strcmp(words[1], p.name)) p.run();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

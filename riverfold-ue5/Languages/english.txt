@@ -362,6 +362,8 @@ en Has iron ore, waits for coal.
 # Sim industry
 en coal mine
 # to
+en a new hall
+# to
 
 # Sim language
 en Nederlands
@@ -1121,6 +1123,8 @@ en Demand is a little lower
 en Too little of its cargo is carried away
 # to
 en Nobody carries its cargo away
+# to
+en Business is good, so it builds
 # to
 en {1} makes very little now. Without good transport it will close.
 # to
@@ -1935,6 +1939,40 @@ en {1} must not stand next to houses.
 en Aircraft come down and go up here, and this is too high for that.
 # to
 en There is no room for all buildings here. Try a flatter place.
+# to
+en a new shed
+# to
+en a new office
+# to
+en a new barn
+# to
+en a new silo
+# to
+en a new tank
+# to
+en a new chimney
+# to
+en a new cooling tower
+# to
+en a new headframe
+# to
+en a new pump
+# to
+en a new crane
+# to
+en a new belt
+# to
+en a new windmill
+# to
+en a new tower
+# to
+en a new yard
+# to
+en a new heap
+# to
+en a new pond
+# to
+en a new pier
 # to
 
 # Sim language
@@ -8031,6 +8069,12 @@ en How far it is from the place that you look at. Click for the nearest first
 en It closes soon when nobody comes
 # to
 en It closes soon when nobody comes.
+# to
+en It builds more when it makes more and most of that is taken away
+# to
+en It builds more when much is brought here
+# to
+en Times it has grown
 # to
 en {1} of {2} in store
 # to
