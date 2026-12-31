@@ -304,6 +304,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`). A full run empt
 | Choose, sell and share orders for a whole list, one message for the losses of a year, who did what in the company (rules and windows only) | [windows.md](windows.md) | the list of vehicles, with some of them chosen |
 | Each kind of goods can have a real destination, a setting (rules and windows only) | [stations.md](stations.md) | the settings of a new game |
 | Rich rivals invest in their towns and works, and share airports; slow aircraft land sooner (rules only) | [rivals.md](rivals.md), [aircraft.md](aircraft.md) | a game with rivals after some years |
+| Goods of the toy world pay less for each unit, because its vehicles take two to four times as many (rules only) | [economy.md](economy.md) | the prices in a toy world |
 | A new track keeps 20 m from truck stops and yards, and a truck that blocks a queue for minutes is towed to a depot (rules only) | [roads.md](roads.md), [stations.md](stations.md) | an old saved game with a queue that stood still |
 
 **The spare shapes of the models stay out of a Windows package** (`bGenerateNaniteFallbackMeshes=False` in `DefaultEngine.ini`). Unreal keeps a simple copy of every Nanite model in the memory of the card, for computers without Nanite. Riverfold can't start there, so [Epic advises to leave them out](https://forums.unrealengine.com/t/nanite-fallback-mesh-buffers-vram-residence/2563974); somebody there won about 400 MB with it. A Mac keeps them. It works while packaging, so the editor shows no difference.
