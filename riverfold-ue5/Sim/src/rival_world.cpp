@@ -384,7 +384,7 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	/* Looking for the shore everywhere takes time, so the others think of ships less often. */
 	const bool sails = this->ships && (all || e.settings[Setting::RivalShips]) && (all || r.nature == Nature::Skipper || r.random.Below(2) == 0);
 	std::array<int, size_t(MOST_CARGOS)> boats{};
-	if (sails) for (int c = 0; c < CargosEnd(); c++) { const std::vector<int> all = BestShips(Cargo(c), year, DockOf(DOCK).depth); boats[size_t(c)] = all.empty() ? -1 : all[0]; }
+	if (sails) for (int c = 0; c < CargosEnd(); c++) { const std::vector<int> best_ones = BestShips(Cargo(c), year, DockOf(DOCK).depth); boats[size_t(c)] = best_ones.empty() ? -1 : best_ones[0]; }
 	/* Industries beside water where a coaster can sail, and which water that is. */
 	std::map<uint32_t, int> shore;
 	if (sails) if (const int m = boats[size_t(Cargo::Coal)]; m >= 0) if (const SeaPtr sea = this->ships->SeaFor(ShipModels()[size_t(m)].size)) for (auto &[id, i] : e.industries) {
