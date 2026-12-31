@@ -338,8 +338,6 @@ en terrible
 # to
 en bad
 # to
-en terrible
-# to
 en Where vehicles lose time.
 # to
 en Which houses can reach a stop.

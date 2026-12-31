@@ -183,7 +183,6 @@ en poor
 en terrible
 en bad
 to
-en terrible
 en Where vehicles lose time.
 en Which houses can reach a stop.
 en Who owns what.
