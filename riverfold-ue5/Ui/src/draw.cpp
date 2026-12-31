@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <mutex>
 #include <set>
+#include <utility>
 
 namespace rvui {
 
@@ -274,11 +275,32 @@ static LineWish WishOf(const Hand &h, bool flat)
 	wish.flat = flat;
 	return wish;
 }
+/** Whether nothing was built or taken away beside it since then. In a busy world somebody builds every few seconds, but hardly ever here. */
+static bool Fits(const Proposal &p, const NetworkPtr &net)
+{
+	if (p.on == net) return true;
+	if (!p.line.problem.empty()) return false;
+	constexpr double BESIDE = 40;
+	struct Box { double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18; void Add(Vec2 q) { this->x0 = std::min(this->x0, q.x); this->y0 = std::min(this->y0, q.y); this->x1 = std::max(this->x1, q.x); this->y1 = std::max(this->y1, q.y); } };
+	std::vector<Box> pieces(p.line.plans.size());
+	for (size_t i = 0; i < pieces.size(); i++) for (const Vec3 &q : p.line.plans[i].line) pieces[i].Add(q.XY());
+	const auto &was = p.on->edges, &now = net->edges;
+	for (size_t i = 0; i < std::max(was.size(), now.size()); i++) {
+		const Edge *a = i < was.size() ? was[i].get() : nullptr, *b = i < now.size() ? now[i].get() : nullptr;
+		if (a != b) for (const Edge *e : {a, b}) if (e) {
+			Box it;
+			for (Vec2 q : e->line) it.Add(q);
+			for (const Box &o : pieces) if (it.x0 < o.x1 + BESIDE && o.x0 < it.x1 + BESIDE && it.y0 < o.y1 + BESIDE && o.y0 < it.y1 + BESIDE) return false;
+		}
+	}
+	return true;
+}
+/** @param net Only one that can still be built like that in this network. Null: the newest, that the player has seen. */
 static std::shared_ptr<const Proposal> Known(const NetworkPtr &net, uint8_t company, const LineWish &wish)
 {
 	auto same = [&](const LineWish &o) { return o.flat == wish.flat && o.like == wish.like && std::equal(o.points.begin(), o.points.end(), wish.points.begin(), wish.points.end(), [](Vec2 a, Vec2 b) { return a.x == b.x && a.y == b.y; }); };
 	const std::lock_guard<std::mutex> hold(found_lock);
-	for (size_t i = found.size(); i-- > 0;) if (found[i]->on == net && found[i]->company == company && same(found[i]->wish)) return found[i];
+	for (size_t i = found.size(); i-- > 0;) if (found[i]->company == company && same(found[i]->wish) && (!net || Fits(*found[i], net))) return found[i];
 	return nullptr;
 }
 static std::shared_ptr<const Proposal> LookFor(const Ground &g, const Terrain &land, const Hand &h, bool flat)
@@ -407,15 +429,29 @@ static Reply UseWhole(const World &w, const Hand &hand, const Mouse &m)
 	const bool pressed = m.down && !hand.down && m.over;
 	h.at = m.at; h.over = m.over; h.far = m.far; h.other = m.other; h.down = m.down && (hand.down || m.over);
 	if (h.ask.Filter(L_BUILD)) {
-		const bool ready = l.ends && Known(w.Net(), h.ask.company, WishOf(h, Yes(h.ask, L_FLAT, false)));
-		const Preview p = ready ? See(w, h) : Preview{};
 		h.ask = h.ask.With(L_BUILD, 0);
+		const auto seen = l.ends ? Known(nullptr, h.ask.company, WishOf(h, Yes(h.ask, L_FLAT, false))) : nullptr;
 		if (!l.ends) r.say = "Click where it begins, and then where it ends.";
-		else if (!ready) r.say = "One moment: the game is still looking for the way.";
-		else if (!p.ok) r.say = p.problem;
-		else r.act = Send(h.ask, p.commands);
+		else if (!seen) r.say = "One moment: the game is still looking for the way. Then you see what it costs.";
+		else if (!seen->line.problem.empty()) r.say = seen->line.problem;
+		else {
+			l.price = seen->line.cost;
+			if (!Known(w.Net(), h.ask.company, seen->wish)) r.say = "Something was built beside this line. The game looks at it once more, and then builds it.";
+		}
+		if (l.price < 0) return r;
+	}
+	if (l.price >= 0 && !pressed) {
+		const auto known = Known(w.Net(), h.ask.company, WishOf(h, Yes(h.ask, L_FLAT, false)));
+		if (!known) return r;
+		const int64_t price = std::exchange(l.price, -1);
+		if (known->line.problem.empty() && known->line.cost > price + price / 20) { r.say = "Something was built beside this line, and now it costs more. Press the button again if that is fine."; return r; }
+		Hand build = h;
+		build.ask = h.ask.With(L_BUILD, 1);
+		const Preview p = See(w, build);
+		if (p.ok) r.act = Send(h.ask, p.commands); else r.say = p.problem;
 		return r;
 	}
+	l.price = -1; // A click in the land: it is not finished yet.
 	if (!l.on) { if (pressed) { l = {}; l.on = true; l.from = m.at; } return r; }
 	if (!l.ends) {
 		if (!pressed) return r;

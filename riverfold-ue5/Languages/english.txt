@@ -7498,7 +7498,11 @@ en Trees to fell
 # to
 en it crosses {1} of yours at the same height: trains wait there for each other
 # to
-en One moment: the game is still looking for the way.
+en One moment: the game is still looking for the way. Then you see what it costs.
+# to
+en Something was built beside this line. The game looks at it once more, and then builds it.
+# to
+en Something was built beside this line, and now it costs more. Press the button again if that is fine.
 # to
 en This is too close. Click where it ends.
 # to

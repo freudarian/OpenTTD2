@@ -502,6 +502,32 @@ static void TestWhole()
 		Check(both >= 3, name + "and often a second one, paler", both);
 		Check(pulled >= 3 && led == pulled && away == lines, name + "a pull leads it over another place, a click takes that back", led);
 		Check(tried >= 5 && built >= tried - 1 && on_ends == built, name + "the button builds it from end to end", built);
+		/* Others build all the time. Far away that changes nothing. Beside the line the game looks once more, and the click is not lost. */
+		int far_away = 0, once_more = 0, dearer = 0;
+		Random places;
+		places.state = 5;
+		for (int n = 0; n < 200 && dearer < 2; n++) {
+			const Vec2 at{double(places.Below(6400)) - 3200, double(places.Below(6400)) - 3200}, to = at + Vec2{1800, 300}, middle = (at + to) * 0.5;
+			auto street = [&](Vec2 m) { Draft d; d.ax = Mm(m.x); d.ay = Mm(m.y); d.bx = Mm(m.x + 60); d.by = Mm(m.y + 10); return w->Do({0, Build{d}, who}, Threads).ok; };
+			b.hand->line = {};
+			if (to.x > 3200) continue;
+			click(at); click(to);
+			const Preview p = See(*w, *b.hand);
+			if (!p.ok) continue;
+			Vec2 beside = middle;
+			for (const Mark &m : p.marks) if (m.tone == Tone::Good) for (const Vec3 &q : m.points) if ((q.XY() - middle).Length() < (beside - middle).Length() || beside == middle) beside = q.XY();
+			const bool last = far_away > 1 && once_more > 1;
+			if (far_away < 2 ? !street(at + Vec2{0, at.y > 0 ? -900.0 : 900.0}) : !street(beside + Vec2{0, 25})) continue;
+			press(45);
+			if (last) { b.hand->ask = b.hand->ask.With(12, 0); b.hand->line.price = 1; }
+			const bool at_once = frame({0, 0}, false);
+			if (far_away < 2) { Check(at_once, name + "it builds at once when something was built far away " + said); far_away++; continue; }
+			Check(!at_once && b.hand->line.on, name + "it looks again when something was built beside it");
+			if (!See(*w, *b.hand).ok) continue;
+			const bool then = frame({0, 0}, false);
+			if (last) { Check(!then && b.hand->line.on && said.find("costs more") != std::string::npos, name + "and asks when it became dearer"); dearer++; } else { Check(then, name + "and then it builds without another click " + said); once_more++; }
+		}
+		Check(far_away == 2 && once_more == 2 && dearer == 2, name + "clicks in a busy world", far_away * 100 + once_more * 10 + dearer);
 		b.hand->line = {};
 		press(45);
 		frame({0, 0}, false);
