@@ -759,6 +759,85 @@ void CottonReel(Shape &s)
 	s.Box({-1.95, -.5, 2.95}, {-1.05, .5, 3.06}, Wooden, .02);
 }
 
+void DrumTruck(Shape &s)
+{
+	/* A big drum lies on its side, so that its skin is the front. The driver looks through it. */
+	constexpr double BACK = -2.62, FRONT = -.16, R = 1.20, Z = 1.86;
+	for (double y : {-.38, .38}) s.Box({-8.32, y - .09, .70}, {-.4, y + .09, .98}, Wooden, .02);
+	{
+		const Placed drum(s, AlongX(s.at.Moved({BACK, 0, Z})));
+		constexpr double L = FRONT - BACK;
+		s.Lathe({0, 0, 0}, {{0, 0}, {R * .95, 0}, {R * .95, L}, {0, L}}, 48, Hide);
+		for (double at : {.0, L - .24}) s.Lathe({0, 0, at}, {{R * .94, 0}, {R, .02}, {R, .22}, {R * .94, .24}}, 48, ToyPaint(0));
+		s.Lathe({0, 0, L}, {{R * .92, -.01}, {R * .90, .03}, {0, .05}}, 48, Sheet1);
+	}
+	/* Rope that goes up and down between the rims, with a bead at each turn. */
+	constexpr int N = 24;
+	for (int i = 0; i < N; i++) {
+		const auto at = [&](int n, double r) { const double a = 2 * Pi * n / N; return V3{n % 2 ? FRONT - .26 : BACK + .26, r * std::cos(a), Z + r * std::sin(a)}; };
+		s.Bar(at(i, R * .975), at(i + 1, R * .975), .028, .028, 6, Milk, false); s.Blob(at(i, R * .98), {.07, .06, .06}, 10, Gold);
+	}
+	/* Windows, a door on each side, and a star below the windscreen. */
+	const double skin = FRONT + .05;
+	s.Box({skin - .02, -.80, Z + .02}, {skin + .03, .80, Z + .72}, Gold, .04); s.Box({skin + .01, -.72, Z + .09}, {skin + .045, .72, Z + .65}, Pane, .02); s.Box({skin + .03, -.03, Z + .06}, {skin + .06, .03, Z + .68}, Gold, .01);
+	{ const Placed front(s, s.at.Moved({skin + .015, 0, Z - .44}).Turned(-Pi / 2)); Star(s, {0, 0, 0}, .34, 1, Hide); }
+	for (double k : {1.0, -1.0}) {
+		s.Box({-1.86, k * (R - .09) - .12, Z - .72}, {-.86, k * (R - .09) + .12, Z + .60}, ToyPaint(0), .04); s.Box({-1.72, k * R - .04, Z + .02}, {-1.00, k * R + .04, Z + .48}, Pane, .015); s.Blob({-1.66, k * (R + .035), Z - .18}, {.10, .03, .03}, 10, Gold);
+		RoundLamp(s, {-.10, k * .96, .86}, .15, .13, Gold, Light); RoundLamp(s, {-8.36, k * .48, .78}, .07, .05, Gold, vehicle::Red, true);
+		/* Mudguards, and a small drum as a tank for each side. */
+		std::vector<V3> arch; for (int i = 0; i <= 10; i++) { const double a = Pi * i / 10; arch.push_back({-1.40 + .66 * std::cos(a), k * 1.02, .50 + .62 * std::sin(a)}); }
+		for (size_t i = 0; i + 1 < arch.size(); i++) s.Beam(arch[i], arch[i + 1], {0, 1, 0}, .34, .08, ToyPaint(0), .02);
+		{ const Placed tank(s, AlongX(s.at.Moved({-4.75, k * .86, .60}))); s.Lathe({0, 0, 0}, {{0, 0}, {.27, 0}, {.27, 1.0}, {0, 1.0}}, 26, Hide); for (double z : {.0, .88}) s.Lathe({0, 0, z}, {{.27, 0}, {.30, .01}, {.30, .11}, {.27, .12}}, 26, Gold); }
+		/* Sticks stand behind the cab. One of them is the exhaust. */
+		s.Bar({-2.74, k * .72, .95}, {-2.74, k * .72, 3.36}, .055, .045, 12, Wooden); s.Blob({-2.74, k * .72, 3.46}, {.10, .10, .15}, 16, Wooden);
+	}
+	s.Box({-.22, -1.04, .46}, {-.02, 1.04, .68}, Gold, .05); s.Box({-2.62, -.80, .56}, {-.3, .80, .82}, Rubber, .03);
+	/* A cymbal on the roof is the hat of the horn. */
+	s.Bar({-1.45, 0, Z + 1.1}, {-1.45, 0, Z + 1.44}, .03, .03, 8, Iron); s.Lathe({-1.45, 0, Z + 1.36}, {{.42, 0}, {.42, .015}, {.14, .05}, {.10, .11}, {0, .12}}, 28, Gold);
+}
+
+/** A tile that stands on its short side: its face looks along x of `f`, `wide` along y. Its spots are `low` and `high`. */
+void Tile(Shape &s, const Frame &f, double wide, double tall, double thick, int low, int high, const Paint &spots)
+{
+	const Placed p(s, f);
+	s.Box({-thick, -wide / 2, 0}, {0, wide / 2, tall}, Milk, .04);
+	s.Box({-.01, -wide * .42, tall / 2 - .02}, {.012, wide * .42, tall / 2 + .02}, Ink, .004);
+	const double cell = std::min(wide, tall / 2) * .27, r = cell * .36;
+	for (int half = 0; half < 2; half++) {
+		const int n = half ? high : low; const double z = tall * (half ? .75 : .25);
+		const auto spot = [&](double y, double up) { s.Blob({.002, y * cell, z + up * cell}, {.018, r, r}, 8, spots); };
+		if (n % 2) spot(0, 0);
+		if (n > 1) { spot(-1, -1); spot(1, 1); }
+		if (n > 3) { spot(-1, 1); spot(1, -1); }
+		if (n > 5) { spot(-1, 0); spot(1, 0); }
+	}
+}
+void DominoTruck(Shape &s)
+{
+	for (double y : {-.38, .38}) s.Box({-11.52, y - .10, .76}, {-.3, y + .10, 1.08}, Iron, .02);
+	/* The cab: a box in the colour of the company between tiles. */
+	s.Box({-2.72, -1.10, .62}, {-.10, 1.10, 2.78}, Hide, .10); s.Box({-2.60, -.8, .50}, {-.25, .8, .70}, Rubber, .03);
+	s.Box({-.14, -1.19, .60}, {.0, 1.19, 1.62}, Milk, .05); // The lower half of a tile is the front.
+	for (int i = 0; i < 3; i++) for (double z : {.86, 1.34}) s.Blob({.0, -.34 + i * .34, z}, {.022, .085, .085}, 14, ToyPaint(0));
+	s.Box({-.14, -1.08, 1.68}, {-.06, 1.08, 2.68}, Ink, .05); s.Box({-.10, -1.00, 1.76}, {-.03, 1.00, 2.60}, Pane, .03);
+	s.Box({-.20, -1.19, 2.68}, {.0, 1.19, 2.82}, Milk, .04);
+	for (double k : {1.0, -1.0}) {
+		RoundLamp(s, {.04, k * .84, 1.02}, .15, .10, Gold, Light); RoundLamp(s, {-11.54, k * .92, .82}, .08, .06, Gold, vehicle::Red, true);
+		s.Box({-1.42, k * 1.09 - .03, 1.72}, {-.42, k * 1.09 + .03, 2.56}, Ink, .02); s.Box({-1.36, k * 1.12 - .02, 1.78}, {-.48, k * 1.12 + .02, 2.50}, Pane, .015);
+		s.Bar({-1.32, k * 1.13, 1.50}, {-1.08, k * 1.13, 1.50}, .022, .022, 8, Gold);
+		Tile(s, s.at.Moved({-2.12, k * 1.16, .74}).Turned(k * Pi / 2), .96, 1.94, .10, k > 0 ? 5 : 4, k > 0 ? 2 : 6, ToyPaint(1));
+		s.Bar({-1.50, k * 1.08, .64}, {-1.50, k * 1.195, .64}, .56, .56, 28, Ink); // The dark arch behind its wheel.
+		s.Bar({-.30, k * 1.08, 2.45}, {-.06, k * 1.30, 2.45}, .02, .02, 8, Iron); s.Box({-.10, k * 1.32 - .10, 2.02}, {-.03, k * 1.32 + .10, 2.50}, Ink, .02);
+		/* Tiles that lie on their long side close the space between the wheels. */
+		constexpr int SPOTS[2][3][2] = {{{3, 1}, {1, 4}, {4, 6}}, {{2, 2}, {2, 5}, {5, 3}}};
+		for (int i = 0; i < 3; i++) Tile(s, s.at.Moved({-2.62 - i * 1.70 - .06, k * 1.16, .70}).Turned(k * Pi / 2).Rolled(-k * Pi / 2), .52, 1.62, .08, SPOTS[k > 0][i][0], SPOTS[k > 0][i][1], ToyPaint(i + 2));
+	}
+	/* On its roof they fall over, one after the other, and lead the wind over the load. */
+	for (int i = 0; i < 5; i++) Tile(s, s.at.Moved({-1.02 - i * .40, 0, 2.77}).Tipped(-1.20 + i * .25), 1.72, .62 + i * .06, .09, i + 1, i % 3 + 2, ToyPaint(i > 1 ? i + 1 : i));
+	s.Bar({-3.0, .95, .9}, {-3.0, .95, 1.22}, .05, .05, 10, Iron);
+	s.Box({-11.56, -1.16, .70}, {-11.46, 1.16, .94}, Milk, .03); for (int i = 0; i < 7; i++) s.Blob({-11.56, -.60 + i * .2, .82}, {.015, .05, .05}, 10, Ink);
+}
+
 /* ---- On water. ---- */
 
 void PaperBoat(Shape &s)
@@ -1147,6 +1226,8 @@ void MakeToyVehicle(Shape &s, int index)
 		case piece::CRAYON_TRAILER: CrayonTrailer(s); break;
 		case piece::CENTIPEDE: Centipede(s); break;
 		case piece::REEL_TRAM: CottonReel(s); break;
+		case piece::DRUM_TRUCK: DrumTruck(s); break;
+		case piece::DOMINO_TRUCK: DominoTruck(s); break;
 		case piece::PAPER_BOAT: PaperBoat(s); break;
 		case piece::TEACUP_FERRY: Teacup(s); break;
 		case piece::BATHTUB: Bathtub(s); break;

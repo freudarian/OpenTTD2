@@ -779,7 +779,7 @@ static void Towns()
 /** Buses, trucks, trams and cars on a straight road and in a bend. */
 static void Roads()
 {
-	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 11, 12, 6.4, 7.8, 7.8, 16, 19.6, 13};
+	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 11, 12, 6.4, 7.8, 7.8, 16, 19.6, 13, 8.4, 11.6};
 	static_assert(std::size(lengths) == static_cast<size_t>(Road::End));
 	size_t most = 0;
 	for (int kind = 0; kind < static_cast<int>(Road::End); kind++) for (int goods = 0; goods <= static_cast<int>(Goods::Safe); goods++) {
@@ -790,7 +790,7 @@ static void Roads()
 			art.goods = static_cast<Goods>(goods);
 			art.fill = k * .2;
 			art.doors = k * .2;
-			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && (kind <= static_cast<int>(Road::Oak) || art.road >= Road::Centipede) && k % 2 == 1;
+			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && (kind <= static_cast<int>(Road::Oak) || art.road == Road::Centipede || art.road == Road::CottonReel) && k % 2 == 1;
 			const std::span<const double> at = HoldsOf(art.road);
 			CHECK(at[0] == 0 && std::is_sorted(at.begin(), at.end()) && at.back() <= lengths[kind], "road vehicle %d has wrong holds", kind);
 			const bool bend = k >= 3;

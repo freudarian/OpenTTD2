@@ -91,6 +91,8 @@ static std::vector<Placement> SampleOne(int which, Shape &body)
 			case Road::Bison: a.goods = Goods::Heap; break;
 			case Road::Mammoth: a.goods = Goods::Tank; break;
 			case Road::Oak: a.goods = Goods::Crates; a.colour = Rgb(0xE0A030); break;
+			case Road::Drum: a.goods = Goods::Sacks; a.colour = Rgb(0xF29AC0); break;
+			case Road::Domino: a.goods = Goods::Crates; a.colour = Rgb(0x4FB3A6); break;
 			default: break;
 		}
 		std::vector<V3> holds; for (double h : HoldsOf(a.road)) { holds.push_back({-h, 0, 0}); length = h * 1.25; }
