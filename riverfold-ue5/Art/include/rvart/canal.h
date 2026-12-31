@@ -39,6 +39,7 @@ CanalLook BuildLock(const LockArt &lock);
 void PoseLock(const LockArt &lock, double lower, double upper, std::vector<Placement> &out);
 /** Corners of the water in the lock, counterclockwise seen from above: two parts in the chamber at `level`, and three outside each gate. They end at the closed gates, and reach a bit into the walls. */
 struct WaterPatch { V3 corner[4]; };
+static_assert(sizeof(std::array<WaterPatch, 8>) > 0); // The Windows compiler wants it known before it is returned (C4686).
 std::array<WaterPatch, 8> LockWater(const LockArt &lock, double level);
 
 /* ---- Aqueducts. ---- */

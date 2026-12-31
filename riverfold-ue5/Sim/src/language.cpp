@@ -77,23 +77,23 @@ bool Language::Read(const std::string &text, std::vector<Problem> &problems)
 			if (now == SIZE_MAX) { wrong("First comes the English sentence, after \"en\"."); continue; }
 			Entry &e = this->all[now];
 			if (word == "kind") { if (rest.size() > 20) wrong("A kind is one short word."); else e.kind = rest; continue; }
-			std::string text = rest, title;
+			std::string said = rest, title;
 			/* "in button Open", "form of der Kohle", "when 1 f Die {1} ist voll." */
 			for (int n = word == "in" || word == "form" ? 1 : word == "when" ? 2 : 0; n > 0; n--) {
-				const size_t space = text.find_first_of(" \t");
-				title += text.substr(0, space);
-				text = space == std::string::npos ? "" : Trim(rv::Cut(text, space));
+				const size_t space = said.find_first_of(" \t");
+				title += said.substr(0, space);
+				said = space == std::string::npos ? "" : Trim(rv::Cut(said, space));
 			}
-			if (text.empty() || title.size() > 20) { wrong("After \"" + word + "\" comes " + (word == "when" ? "the number of a gap, a kind and the sentence." : "one short word and the translation.")); continue; }
+			if (said.empty() || title.size() > 20) { wrong("After \"" + word + "\" comes " + (word == "when" ? "the number of a gap, a kind and the sentence." : "one short word and the translation.")); continue; }
 			std::vector<std::string> pieces;
 			std::vector<int> gaps;
-			bool good = Cut(text, pieces, gaps, true);
+			bool good = Cut(said, pieces, gaps, true);
 			for (int g : gaps) good &= std::find(e.gaps.begin(), e.gaps.end(), g) != e.gaps.end();
 			if (!good) { wrong("This has a gap that the English sentence does not have."); continue; }
-			if (word == "to" || word == "one" || word == "few") { (word == "to" ? e.to : word == "one" ? e.one : e.few) = text; continue; }
+			if (word == "to" || word == "one" || word == "few") { (word == "to" ? e.to : word == "one" ? e.one : e.few) = said; continue; }
 			std::vector<Way> &ways = word == "in" ? e.places : word == "form" ? e.forms : e.whens;
 			auto old = std::find_if(ways.begin(), ways.end(), [&](const Way &w) { return w.name == title; });
-			if (old != ways.end()) old->to = text; else if (ways.size() < 20) ways.push_back({title, text}); else wrong("At most 20 of these for one sentence.");
+			if (old != ways.end()) old->to = said; else if (ways.size() < 20) ways.push_back({title, said}); else wrong("At most 20 of these for one sentence.");
 		} else wrong("A line begins with language, name, maker, base, ones, en, to, one, few, in, kind, form or when.");
 	}
 	this->Sort();

@@ -277,21 +277,40 @@ When neither loading waited, the driver knew this package already, because no ma
 
 ## The version after 37, so far
 
-Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for harbours, airports and the toy world, with two new wrappers in RiverfoldEditor (`ArtPortWorlds.cpp`, `ArtToyVehicles.cpp`). Everything here comes from the models thread, except the paving.
+Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for harbours, airports and the toy world, with two new wrappers in RiverfoldEditor (`ArtPortWorlds.cpp`, `ArtToyVehicles.cpp`). The saves have version 13.
+
+### To measure first
+
+All of it uses the graphics card, and none of it the mouse, except number 5. No other game or compiler may run. The answers of 1, 3, 4 and 5 are for the thread "Make Riverfold run on every PC".
+
+1. `Scripts/dev.sh levels`: about 25 minutes (a guess). Keep the text and `Saved/Shots`.
+2. The freeze: on the same saved game ten roads near a town and through woods, once as usual and once with `-RvNoOnlyChanges`, both with `-RvSlow`. Copy `slow.txt` away after each, because the next start writes it again.
+3. `Scripts/dev.sh cheap ultra -RvOnly=history+rays+coarse+leaves+beside+trees`: about 12 minutes (a guess).
+4. The line "start: world made or loaded, ..." in the log of any start with `-RvSlow`.
+5. By hand: change the quality while playing, and note how long the picture stands still. Choose Medium, start again, and see whether it is still Medium.
 
 | What | Where | How to see it |
 | --- | --- | --- |
 | Only the tree that is felled or the house that comes goes to the graphics card, and no longer all of its kind in the square | `OnlyChanges` in `RvWorld.cpp`, `RvDiffer` in `RvHomes.cpp`, [near.md](near.md), "After version 37" | draw a road through woods with -RvSlow, and the same with -RvNoOnlyChanges. No tree or house may be missing, be there twice, or have the colour of another |
-| Growing industries: the worn ways go around a new part and lead to its door | [look.md](look.md) | an industry that grew |
+| Industries that do well get another building, up to three times, and one sees it being built (rules from the maps thread, models from the models thread) | [economy.md](economy.md), "Industries that grow"; `AddWorks` in `RvHomes.cpp` | a mine that made much for years, and the news "Business is good": a fence and a scaffold on its land, about 200 days long. The square is made again only when `art::WorksStage` changes |
+| Full shops: a town that gets food and goods grows faster, and has more stalls on its squares and at its market halls (rules from the maps thread) | [towns.md](towns.md), "Full shops"; `Trade` in `RvSim.h`, `FollowNetwork` in `RvWorld.cpp` | the wash "Shops" on the map, the window of a town, and a square before and after some months of goods. Empty shops: one stall, where there were three. Off with -RvNoFullShops: three, as before |
+| The toy world has 33 vehicles of its own, sold only there (models from the models thread, rules from the vehicles thread) | the lists of models in Sim, `ArtToyVehicles.cpp` | a new game in the toy world: the shop of each depot. Wheels, lamps and doors stand where they should |
+| Colours of profit on the map and on the land (from the maps thread) | `Wash::Profit`, `RvWash.cpp` | the button in the window of the company |
+| A town clears the plot of a great work that nobody pays for in four years (from the maps thread) | [towns.md](towns.md); no new code in Unreal | the plot becomes empty land, and nothing of the fence stays |
+| The camera of a scene rises gently when something is built in front of it | `Chaser` in `Ui/src/camera.cpp` | nothing jumps in the journey behind the menu |
+| Worn paths from bus stops to houses in other streets, railings and steps where a street runs above the land, dressed corners beside stops and depots (from the models thread) | [near.md](near.md), "Paths, steps and corners that come by themselves"; `Stops` and `Stairs` in `RvNear.cpp` | build a bus stop in a town: the lawn makes room for the path. Off with -RvNoPaths, -RvNoStairs, -RvNoCorners |
+| The paces of a new game are called Normal (as cheap as "Quick" in 37), Slow and Very slow | `Ui/src/start.cpp` | New game: "Prices" |
 | People at work in harbours, shipyards and airports, worn concrete | `AddHands` in `RvHomes.cpp` | a harbour where something waits, by day, from 100 m; off with -RvNoPortLife |
 | Harbours and airports in the look of their world | `AddDock` and `AddAirport` in `RvHomes.cpp` | the north, the desert and the toy world; off with -RvNoPortWorlds |
 | Paving from the steps of a finished great work to the pavement | `Greats` in `RvNear.cpp` | a finished theatre; before there was lawn |
+| Quality of the picture: Low, Medium, High, Ultra, single settings, and a choice by the game at the first start | [quality.md](quality.md), `Ui/src/quality.cpp`, `RvScreen.cpp`, `Config/DefaultScalability.ini` | `Settings`, part "The picture"; `Scripts/dev.sh levels` |
 
-The 33 vehicles of the toy world have models, but no rules yet: nobody can buy them.
+
+Riskiest of the quality: changing `sg.` groups while playing has never run with this many pieces, and `DefaultScalability.ini` is read by Unreal only, so a wrong name there is silently nothing. Not a word of it needs new assets or changes a saved game.
 
 ## Version 37, closed for new features
 
-Not built in Unreal yet. Version 36 is f7a655875. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves have version 12, and games of version 2 can no longer be opened. What never ran in Unreal stands below the table, riskiest first.
+Built on Windows without a repair (9ycqxj 5e637db26). Version 36 is f7a655875. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves have version 12, and games of version 2 can no longer be opened. What never ran in Unreal stands below the table, riskiest first.
 
 | What | Where | How to see it |
 | --- | --- | --- |
@@ -310,8 +329,6 @@ Not built in Unreal yet. Version 36 is f7a655875. **All assets again** (`dev.sh 
 | Less work for the picture: wooden walls and foundations in fewer pieces, fewer shadows, galleries only to 3.5 km (from the models thread) | [near.md](near.md), "Everything of 35, 36 and 37 beside version 33", with the order for switching off when the speed drops | a south city; `Scripts/dev.sh cheap order -RvOnly=trees+five+still+streets+slopes+windows` |
 | The player's own songs come from Saved/MP3 when Windows lets nobody write beside the game | `RvOwnMusic` in `RvSound.cpp` | a game in a protected folder: the log says "the folder for own songs is", with Saved |
 | A check of what nobody has seen in the real game: other climates, a flood, an air crash, a change of buses, the lumber works | part `scenes` in `RvChecks.cpp`, `Sim/tools/scenes.cpp` | `Scripts/dev.sh checks scenes`: no mouse, about five minutes (a guess) |
-
-Later than 37: more stalls on squares and at market halls when the shops of a town are full. The models can do it (`TownArt::trade`, `art::TradeOf`), but no rule says yet how full the shops are.
 
 ### Never ran in Unreal, riskiest first
 

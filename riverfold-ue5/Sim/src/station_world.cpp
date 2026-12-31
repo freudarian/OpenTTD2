@@ -228,6 +228,7 @@ Result World::Run(uint8_t, const StationCommand &c, const Parallel &)
 	Result r;
 	if (!this->stations) { r.message = "There are no stations here."; return r; }
 	Answer a = this->stations->Do(this->payer, c, *this->economy);
+	if (const auto *share = std::get_if<ShareStations>(&c); share && a.ok) this->economy->TellOther(this->payer, share->company, share->on ? " lets your vehicles stop at its stations." : " closes its stations to your vehicles.");
 	r.ok = a.ok; r.message = a.message; r.cost = a.cost; r.id = a.id;
 	return r;
 }

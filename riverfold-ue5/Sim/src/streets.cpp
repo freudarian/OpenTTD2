@@ -238,10 +238,10 @@ Lanes::Lanes(NetworkPtr n, StreetsPtr s, const Lanes *before) : net(std::move(n)
 	once(places);
 	for (uint32_t id : places) {
 		if (id >= now.nodes.size()) continue;
-		const Node *n = now.GetNode(id);
+		const Node *at = now.GetNode(id);
 		bool road = false;
-		if (n) for (uint32_t e : n->edges) road |= now.GetEdge(e)->kind == Kind::Road;
-		if (road) this->crossing.Change(id) = this->MakeCrossing(*n); else if (this->crossing[id]) this->crossing.Change(id) = nullptr;
+		if (at) for (uint32_t e : at->edges) road |= now.GetEdge(e)->kind == Kind::Road;
+		if (road) this->crossing.Change(id) = this->MakeCrossing(*at); else if (this->crossing[id]) this->crossing.Change(id) = nullptr;
 	}
 
 	/* What the pages come to. */

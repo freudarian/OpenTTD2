@@ -19,6 +19,9 @@ Building sites, headquarters, signs and so on change more often than houses, so 
 | `-RvNoRocks` | loose rocks with small stones and plants | `StonesIn`, below 420 m |
 | `-RvNoGreats` | great works of towns: the marked plot, the building site with the goods that were brought, the finished park, market hall, theatre or stadium, and the board with the name of the sponsor | `World::Homes()` with `great` set, and `TownData::great` in `FRvMore::Greats`; `BuildGreat` of rvart/great.h |
 | `-RvNoViews` | lookouts beside beautiful tracks and country roads: a deck with benches, a telescope, a board, a painter, children who wave at whoever drives past. At most one in a square kilometre, 3 to 9 on a map of 14 km | `ViewAt` of rv/scenic.h: only where passengers pay more. `ViewFrom` and `BuildView` of rvart/place.h, below 900 m |
+| `-RvNoPaths` | worn paths from a bus stop over open land to houses in other streets | about one in three stops of a grown town: any lawn between two streets near a stop, below 300 m |
+| `-RvNoStairs` | a railing where a street runs more than 0.9 m above the land beside it, with a flight of steps in a long row | a street along a river, or at the edge of a town on a slope, below 300 m |
+| `-RvNoCorners` | benches, bicycles, planters, a tree and a lamp beside a stop and a depot at a road | a new depot or stop with free ground beside it, below 260 m |
 | `-RvNoShores` | wet ground, shallow water, small waves and foam along the line of the water (`M_Shore`) | any river or beach, below 380 m; best from 5 to 60 m |
 | `-RvNoNature` | sounds of animals, small waves, reeds and road works close to the camera | a beach or reeds below 80 m; a farm that works |
 | `-RvNoGoods` | crates, sacks and milk cans that wait on platforms | a goods station, below 600 m |
@@ -397,3 +400,44 @@ What Epic says about this: [Lumen performance](https://dev.epicgames.com/documen
 - To check: wait for a breakdown (or set breakdowns to many) and fly to it; the smoke stands above the engine, not beside it. Dig up a street in a town by day and come closer than 100 m; with `-RvSoundLog` the drill writes a line. Not built in Unreal, and nobody has listened to it there.
 
 Gardens, courts and shop windows of towns: off with `-RvNoYards`, to compare.
+
+## Lighter shapes for slower computers
+
+The player chooses "Small things" and "Shadows" (Docs/likes.md); `FRvRichness::Of` in RvHomes.h holds what they mean here, and `ARvWorld::TakeRichness` follows a change in play, a few squares in each frame. High differs from Ultra only in how far small things are seen. Written without Unreal: not built, not measured.
+
+| | Low | Medium | High, Ultra |
+| --- | --- | --- | --- |
+| Trees and bushes | `SM_..._Calm`: a closed soft crown with 420 leaves (`CalmTree`, Art/src/calm.cpp) | `SM_..._Light` from 250 m | full |
+| An oak | 4,800 triangles | 13,200 | 57,000 |
+| Trees end at | 2,400 m | 3,000 m | 3,600 m |
+| Shadows of trees, of bushes | up to 500 m, none | 1,200 m, 400 m | all |
+| Small things | half as far | 0.7 | 0.85, 1 |
+| Grass in the wind | no | yes | yes |
+| Far towns, industries, stations | one simple shape for each square (as `-RvFarTowns -RvFarWorks`) | the same | as they are |
+
+Counted with `RICH=0..3 COUNT=...` (Game/Check/count.cpp) in the town and the village of nfull-2020, all beside Ultra: parts around the camera 0.05 to 0.16 at Low and 0.05 to 0.19 at Medium; triangles in view 0.6 (close by), 0.2 to 0.5 (500 m) and 0.01 (3 km) at Low, and 1, 0.3 to 0.6 and 0.04 at Medium. Close by, Medium is the same picture as Ultra.
+
+To check in Unreal: all assets again (`-RvThin` makes only the trees, their light, calm and winter models); `-RvQuality=0` to `3`; change the level in play and see that trees, towns and shadows follow within some seconds without a long frame; calm crowns are closed and don't vanish from far (they share their points, unlike leaves); far towns have the colours of near ones. A measurement of `-RvFarTowns` won nothing on Aurora in version 30, because its processor was not the limit: older ones have to show it.
+
+shortcut: a level change loads the simpler models when they are first needed; ask for them in RvModelsToRead when that shows as a long frame.
+
+## Paths, steps and corners that come by themselves
+
+For the version after 37, all with models that exist: no new assets. `rvart/nook.h` holds the shapes, and `Stops()` and `Stairs()` of RvNear.cpp ask for them. Written without Unreal: not built, not measured.
+
+- **Paths.** `art::FindTrails` looks for the shortest way from a stop to the doors within 140 m, on a grid of 3 m: over pavements, or over open land around houses with their gardens, trees, water, tracks and country roads. Only where that saves more than a quarter of the way and 8 m is there a path, and paths join. They get steps where the land is steep. Of two stops across a street only the older one has them. `RvPaths` gives the same lines each time, so the lawns of `FBuilder::AddGreens` leave room for them; a new stop makes the lawns within 110 m again.
+- **Steps and railings.** Iron in the middle of a town and in the toy world, wood elsewhere. They leave a gap before houses, stops, crossings and trees.
+- **Corners.** Two at most, at the nearest free places along the street. In a dense town there is often none.
+
+| Save | Paths | Stairs | Corners |
+| --- | --- | --- | --- |
+| nfull-2020, one look every 1.5 km | 98 stops | 571 streets, 5,900 pieces | 58 stops and depots, 216 pieces |
+| bays (1960), the same way | 64 stops | 96 streets, 1,100 pieces | 40, 179 pieces |
+
+Counted at four places of nfull-2020 at 30, 100 and 500 m: at most 12 parts and 61 pieces more in view, and less than 2% more triangles, because lawns get smaller. The near search takes as long as before (slowest step 16 ms). A square of a large town takes 13 to 18 ms longer to put together (70 to 84 ms, and 108 to 126), on a worker.
+
+To check in Unreal: build a bus stop between two streets with a lawn behind it, and see that a path comes and the lawn moves aside; the ground of a path does not flicker with the grass; railings stand on the pavement on a street that climbs; lamps of corners shine by night.
+
+shortcut: a house or road that comes later changes the path at once, but a lawn in the next square only when that square is made again; ask for those squares too when a path is seen through a flower bed.
+
+Picture: project file riverfold-art/unreal-details/before-after.png.

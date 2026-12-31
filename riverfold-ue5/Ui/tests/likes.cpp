@@ -6,6 +6,7 @@
 #include "rvui/game.h"
 #include "rvui/likes.h"
 #include "rvui/mouse.h"
+#include "rvui/quality.h"
 #include "rvui/style.h"
 #include "rvui/tools.h"
 #include "rvui/vehicles.h"
@@ -151,7 +152,7 @@ static void TestSettings()
 		const Sheet s = Make(shelf, a);
 		if (const std::string bad = Wrong(s, a); !bad.empty()) { good = false; std::printf("     %s\n", bad.c_str()); break; }
 		std::vector<const Button *> all;
-		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.id >= 60 && b.id < 90 && b.enabled) all.push_back(&b);
+		for (const Part &p : s.parts) for (const Button &b : p.buttons) if (((b.id >= 60 && b.id < 90) || (b.id > 91 && b.id < 98)) && b.enabled) all.push_back(&b);
 		const Button &b = *all[random(all.size())];
 		Given g;
 		if (b.input.need == Need::Pick) g.number = b.input.options[random(b.input.options.size())].value;
@@ -164,7 +165,7 @@ static void TestSettings()
 		ReadLikes(back, TextOfLikes(*taste));
 		if (!(back == *taste)) { same = false; std::printf("     %s\n", TextOfLikes(*taste).c_str()); }
 	}
-	Check(good && used.size() == 30, "every button of the page, by chance", double(used.size()));
+	Check(good && used.size() == 36, "every button of the page, by chance", double(used.size()));
 	Check(same, "kept as text and read again");
 	/* Every choice in all pages of the settings stays, except those that the game keeps in its own way: volumes, whose music, and keys. */
 	bool all_stay = true;
@@ -212,6 +213,11 @@ static void TestSettings()
 	Taste want;
 	want.steering.wheel = 50;
 	Check(odd == want && TextOfLikes(Taste{}).empty(), "a strange file does no harm");
+	/* What was kept up to version 37 looks as it did. */
+	Taste older;
+	ReadLikes(older, "detail = 0\nsharp = 50\n");
+	using Level = Display::Level;
+	Check(older.display.shadows == Level::Medium && older.display.air == Level::Medium && older.display.edges == Level::Ultra && older.display.reach == Level::Ultra && older.display.sharp == 50, "the detail of an older version");
 	taste = std::make_shared<Taste>();
 	taste->style = In(Style::Units::Imperial, Style::Days::MonthDay, Style::Groups::Comma, "£");
 	a.taste = taste;
@@ -225,6 +231,47 @@ static void TestSettings()
 	const Sheet hits = Make(shelf, a);
 	for (const Part &p : hits.parts) for (const Button &b : p.buttons) found += b.id == 67 || b.id == 68;
 	Check(found == 2, "and the search finds it");
+}
+
+/** Computers that need so many milliseconds for Ultra, and a part of that for the lower ones. */
+static void TestQuality()
+{
+	using Level = Display::Level;
+	auto found = [](double ultra, int32_t most, double frame, double stutter) {
+		static constexpr double PART[] = {0.3, 0.5, 0.75, 1};
+		Display d;
+		d.choose = true; d.most = most; d.wait = true;
+		Chooser looks;
+		double all = 0;
+		for (int i = 0; d.choose && all < 600; i++, all += frame) looks.Frame(d, frame, ultra * PART[size_t(QualityOf(d).value_or(Level::Ultra))] * (i % 5 ? 1 : stutter));
+		Check(!d.choose && all < 60 && d.most == most && d.wait && QualityOf(d), "it comes to an end, and leaves the rest alone", all);
+		return QualityOf(d).value_or(Level::Most);
+	};
+	Check(QualityOf(Display{}) == Level::Ultra && OfQuality(Display{}, Level::Ultra) == Display{}, "the usual picture is Ultra, unchanged");
+	Check(found(14.9, 0, 0.016, 1) == Level::Ultra, "a quick card keeps all of it");
+	Check(found(20, 0, 0.02, 1) == Level::High && found(30, 0, 0.03, 1) == Level::Medium && found(50, 0, 0.05, 1) == Level::Low, "slower ones get less");
+	Check(found(900, 0, 0.9, 1) == Level::Low, "the slowest gets Low, however slow that is");
+	Check(found(14.9, 0, 0.016, 20) == Level::Ultra, "a frame now and then that waits for something counts for nothing");
+	Check(found(25, 30, 0.03, 1) == Level::Ultra && found(14.9, 144, 0.016, 1) < Level::High, "who wants 30 or 144 pictures gets the quality for that");
+	{
+		/* The world is made again for five seconds after each change, and that is slow. Or it is never whole. */
+		for (const double busy : {5.0, 1e9}) {
+			Display d; d.choose = true;
+			Chooser looks;
+			double all = 0, since = 0;
+			for (; d.choose && all < 600; all += 0.016, since += 0.016) if (looks.Frame(d, 0.016, since < busy && busy < 100 ? 90 : 14.9, since >= busy)) since = 0;
+			Check(!d.choose && all < 60 && QualityOf(d) == Level::Ultra, "it waits for the world, but not for ever", all);
+		}
+	}
+	Display own;
+	own.sharp = 100;
+	Check(!QualityOf(own), "a choice of their own is none of the four");
+	Chooser rests;
+	Check(!rests.Frame(own, 1, 99) && own.sharp == 100, "and nothing changes when nobody asked");
+	/* Each lower quality takes nothing back that the one above it saved. */
+	bool less = true;
+	for (int i = 0; i < 3; i++) { const Display a = OfQuality({}, Level(i)), b = OfQuality({}, Level(i + 1)); less &= a.sharp <= b.sharp && a.light <= b.light && a.shadows < b.shadows && a.glow < b.glow && a.mirrors < b.mirrors && a.edges < b.edges && a.air < b.air && a.reach < b.reach; }
+	Check(less, "lower is less of everything");
 }
 
 static void TestMouse()
@@ -363,6 +410,7 @@ int main(int count, char **words)
 	if (part.empty() || part == "windows") rvui::TestWindows();
 	if (part.empty() || part == "orders") rvui::TestOrders();
 	if (part.empty() || part == "settings") rvui::TestSettings();
+	if (part.empty() || part == "quality") rvui::TestQuality();
 	if (part.empty() || part == "mouse") rvui::TestMouse();
 	if (part.empty() || part == "frames") rvui::TestFrames();
 	std::printf("%d failed\n", failures);

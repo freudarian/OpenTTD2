@@ -368,6 +368,8 @@ static void TestNewGame()
 	const auto plan = MapPlan::Make(shelf.map, Threads);
 	Check(shelf.sketch->towns == int32_t(plan->Towns().size()), "with the towns of the map");
 	look("new-game");
+	auto warned = [&](double memory, int32_t side) { Shelf other = shelf; other.memory = memory; other.map.width = other.map.depth = side; const Sheet s = Make(other, ask); for (const Part &p : s.parts) for (const Row &x : p.rows) for (const Cell &c : x.cells) if (c.text.starts_with("This computer has 8 GB")) return button(s, 1).enabled; return false; };
+	Check(warned(7.9, 32) && !warned(7.9, 16) && !warned(15.9, 32) && !warned(0, 32), "a map too large for the memory says so, and may be begun all the same");
 
 	Check(button(Make(shelf, ask), 20).pressed, "quick prices, when nothing is chosen");
 	for (int i : {1, 2, 0}) Check(follow(button(Make(shelf, ask), 20 + i).act) && button(Make(shelf, ask), 20 + i).pressed && NextWorld(shelf, {}).settings[Setting::BuildingCosts] == (i == 1 ? 165 : i == 2 ? 300 : 100), "prices " + std::to_string(i));

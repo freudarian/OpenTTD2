@@ -86,6 +86,7 @@ struct FRvCell
 	int32 Next = MAX_int32;
 	bool bShadeless = false;         ///< Far away: its trees throw no shadow, see ShadeTrees.
 	bool bLight = false;             ///< Far away: its trees have fewer and larger leaves.
+	bool bStale = false;             ///< The player chose other trees: ShadeTrees looks at all of them.
 	uint8 Leaves = 4;                ///< How many of its trees had leaves when it was asked for, in quarters.
 	bool bLowless = false;           ///< Half far away: its bushes throw no shadow.
 	int32 Month = 0;                 ///< Trees grow, so the picture is made again after some months.
@@ -290,10 +291,10 @@ public:
 	void Leave(ELeave What);
 	void LeaveNear(bool bHide);
 	bool bNoSlopes = false, bPlainStreets = false;
-	/** Trees farther than so many metres throw no shadow. 0: all do. Off, see -RvTry=shade in RvCosts.cpp. */
-	double TreeShade = 0;
-	double TreeLight = 0;            ///< Metres. Trees in squares farther than this are the light ones, SM_..._Light. 0: never.
-	double BushShade = 0;            ///< Metres. Bushes farther than this throw no shadow. 0: they all do.
+	static inline FRvRichness ChosenRichness; ///< What the player chose: RvShowScreen. Static, because worlds are made anew while the choice stays.
+	FRvRichness Showing;                ///< What this world shows now. RvCosts.cpp changes single numbers to measure them.
+	FRvRichness TakenRichness;       ///< The choice that Showing comes from.
+	void TakeRichness();             ///< Follows ChosenRichness, also in play. The squares change a few in each frame.
 	bool Shades(const FRvCell& C, int32 Kind) const;
 	/** Small things on houses are there up to 9 km, as in version 34, and slabs, paths and furrows throw a shadow. To compare: -RvFarSmall, -RvFlatShades, and -RvTry=before in RvCosts.cpp. */
 	/** Work that nobody sees, as in version 35, to measure what leaving it out saves: -RvAllLand works out every kind of land in every pixel, -RvSendAll sends things again that did not change. */
@@ -459,7 +460,8 @@ protected:
 	int32 BareSlot[rv::art::piece::COUNT]; ///< The same tree without leaves, or -1.
 	rv::Season Year;                 ///< What the trees show now, see UpdateYear.
 	void UpdateYear();
-	UStaticMesh* HomeMesh(const FRvHomeCell& C, int32 Piece) const;
+	UStaticMesh* HomeMesh(const FRvHomeCell& C, int32 Piece);
+	UStaticMesh* TownMesh(int32 Piece, bool bBare, bool bSimple);
 
 	TSharedPtr<TQueue<FRvLines, EQueueMode::Mpsc>, ESPMode::ThreadSafe> Laid;
 	TMap<int32, FRvLineCell> LineCells;
@@ -471,6 +473,7 @@ protected:
 	rv::SitesPtr ShownSites;
 	std::vector<std::pair<int32, int32>> ShownHeads;  ///< Headquarters, for the lawns that make room.
 	std::map<uint32_t, bool> Awake;
+	std::shared_ptr<const std::map<uint32_t, double>> ShownTrade;
 	TMap<uint32, double> Runs;               ///< How long each industry has worked, for its wheels.
 	rv::LayoutPtr ShownLayout;
 	TSharedPtr<const FRvInfos, ESPMode::ThreadSafe> ShownInfos;
@@ -599,7 +602,9 @@ private:
 	bool bThinTrees = false, bLitTrees = false;
 	void LightTree(UInstancedStaticMeshComponent* Part, int32 Kind);
 	UPROPERTY() TMap<int32, TObjectPtr<UStaticMesh>> BareMeshes; ///< For each piece that loses its leaves, SM_..._Winter.
-	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> LightMeshes; ///< The same with fewer and larger leaves, for far away: only loaded when asked for.
+	UPROPERTY() TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UStaticMesh>> SimpleMeshes; ///< For a model with leaves its simpler one, see FRvRichness::Trees: only loaded when asked for.
+	UStaticMesh* Simpler(UStaticMesh* Full);
+	void EndTrees(UInstancedStaticMeshComponent* Part, int32 Kind) const;
 	UStaticMesh* PlantMesh(int32 Kind, bool bLight = false);
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> PieceMeshes;
 	TSet<const UStaticMesh*> FlatMeshes;     ///< Some of the PieceMeshes, which keep them.
