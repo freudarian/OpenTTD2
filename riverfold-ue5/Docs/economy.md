@@ -16,7 +16,7 @@
 
 ## Wishes with a reason
 
-A subsidy (`Economy::subsidies`) is a wish: a place asks for what it lacks, from one place that has it. `Subsidy::want` says why, and `WhyOf` gives the sentence.
+A subsidy (`Economy::subsidies`) is a wish: a place asks for what it lacks, from one place that has it. `Subsidy::want` says why, and `WhyOf` gives the sentence. An offer that nobody took leaves an entry in `flows`, as if it came already, so the same one does not come back for two years.
 
 | `Want` | Who asks | When |
 |---|---|---|

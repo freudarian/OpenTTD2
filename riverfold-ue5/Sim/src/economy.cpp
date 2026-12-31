@@ -889,6 +889,7 @@ void Economy::MonthOfSubsidies(Outside &outside)
 		if (s->second.until > day) { ++s; continue; }
 		const Subsidy &old = s->second;
 		this->Tell(NewsKind::SubsidyOver, old.winner ? 1 : 0, old.winner, old.to, 0, 0, std::string(old.winner ? "The subsidy has ended: " : "No company claimed the subsidy: ") + SpecOf(old.kind).name + " from " + this->NameOf(old.from, place) + " to " + this->NameOf(old.to, place) + ".");
+		if (!old.winner) this->flows[{old.kind, old.from, old.to}].last = day; // Nobody could do it, so for two years somebody asks for something else, as if it came already.
 		s = this->subsidies.erase(s);
 	}
 	int open = 0;

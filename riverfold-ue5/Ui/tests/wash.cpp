@@ -81,8 +81,8 @@ static void TestRoom(const World &w)
 	const rv::Place place = w.Here();
 	int same = 0, near = 0, all = 0, sizes[5] = {};
 	const LayoutPtr plan = w.Stops()->Plan();
-	for (const rv::TownSpot &t : place.towns) for (int k = 0; k < 12; k++) {
-		const double turn = k * 2.4, far = 450.0 * k;
+	for (const rv::TownSpot &t : place.towns) for (int k = 0; k < 36; k++) {
+		const double turn = k * 2.4, far = 150.0 * k;
 		const Vec2 p = t.centre + Vec2{rv::Cos(turn), rv::Sin(turn)} * far;
 		const int is = Quiet(w, p, 0).Largest(p);
 		int rules = 0;

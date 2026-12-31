@@ -1,6 +1,7 @@
 // Riverfold: checks of trains in a whole game: a line between two towns, building around it, saving and undo.
 // rail_test PART runs one part. The parts are in main().
 #include "common.h"
+#include "rv/route.h"
 #include "rv/addon.h"
 #include "rv/lost.h"
 #include "rv/sound.h"
@@ -457,7 +458,29 @@ static void TestArea()
 	int joined = 0;
 	for (const NodePtr &n : w.Net()->nodes) if (n && n->edges.size() == 2 && w.Net()->GetEdge(n->edges[0])->owner + w.Net()->GetEdge(n->edges[1])->owner == 3) joined++;
 	Check(r.ok && joined == 1 && Healthy(w, why), "then the tracks are joined " + r.message + why, joined);
-	w.Do({2, Undo{}, 2}, Threads); w.Do({1, Undo{}}, Threads);
+	w.Do({2, Undo{}, 2}, Threads);
+	/* A road of the second one goes over the track of the first one by itself, and a rival finds that way too. */
+	Edge first; // The newest track.
+	for (const EdgePtr &e : w.Net()->edges) if (e && e->owner == 1 && e->kind == Kind::Track) first = *e;
+	Vec2 middle, over;
+	Plan bridge;
+	double above = 0;
+	/* Where nothing else is in the way. */
+	for (double part : {0.5, 0.3, 0.7}) for (double turn = -0.8; turn < 0.9 && !bridge.ok; turn += 0.2) for (double far : {260.0, 200.0, 150.0}) if (!bridge.ok) {
+		const Vec2 out = first.path.Direction(first.Length() * part).Left();
+		middle = first.At(first.Length() * part).XY(); over = (out * Cos(turn) + out.Left() * Sin(turn)) * far;
+		bridge = MakePlan(w.land, *w.Net(), *w.Houses(), std::get<Build>(Line(Kind::Road, middle - over, middle + over).what).draft, w.Around(2).get());
+		above = bridge.line.empty() ? 0 : bridge.line[bridge.line.size() / 2].z - first.At(first.Length() * part).z;
+	}
+	Check(bridge.ok && above > 5, "a road goes over the track of somebody else " + bridge.problem, above);
+	RouteWish route_over;
+	route_over.a = middle - over; route_over.b = middle + over;
+	const Route route = FindRoute(w.land, *w.Net(), *w.Around(2), route_over);
+	bool built = !route.drafts.empty();
+	for (const Draft &d : route.drafts) built &= w.Do({2, Build{d}, 2}, Threads).ok;
+	Check(built && Healthy(w, why), "and so does a way that a rival finds " + route.problem + why, double(route.drafts.size()));
+	for (size_t i = 0; i < route.drafts.size(); i++) w.Do({2, Undo{}, 2}, Threads);
+	w.Do({1, Undo{}}, Threads);
 	Check(Undone(w) == before, "undo of both tracks");
 
 	/* An even slope. */
