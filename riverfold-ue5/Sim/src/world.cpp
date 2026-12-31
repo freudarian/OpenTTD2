@@ -1225,7 +1225,11 @@ const char *Surroundings::InTheWay(Vec3 at, double room) const
 
 std::shared_ptr<const Woods> World::Trees() const
 {
-	if (this->woods && !this->woods_copy) this->woods_copy = std::make_shared<const Woods>(*this->woods);
+	if (this->woods && !this->woods_copy) {
+		auto copy = std::make_shared<Woods>(*this->woods);
+		copy->Log(nullptr); // The record belongs to the command that runs now. A copy that is put back later must not write in it.
+		this->woods_copy = copy;
+	}
 	return this->woods_copy;
 }
 
