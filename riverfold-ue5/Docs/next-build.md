@@ -303,6 +303,8 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 | Deeper daylight, fresher grass, rows on fields | [look.md](look.md), "Version 37 beside the chosen pictures" | the usual pictures; the light off with -RvNoDeeperDay |
 | Bridges, tunnel mouths and platforms in the stone of their world | `InStone` in `RvHomes.cpp`, [look.md](look.md), "Bridges, tunnels and platforms of each world" | a stone bridge in the toy world has coloured blocks; off with -RvNoStoneWorlds, platforms with -RvNoVaried |
 | Rivals build more railways, airports fit in more places (a little higher when a hill stands before the runway, and a small corner of a beach may be filled), and a canal joins a river without a fault (rules only) | [rivals.md](rivals.md), [aircraft.md](aircraft.md) | a game with rivals after some years |
+| A full store is told in the news and the windows, the news of the year names the largest cost, a station says what it costs in a year, and a camera on a vehicle waits at the door of its depot (rules and windows only) | [economy.md](economy.md), `Ui/src/stations.cpp`, `Ui/src/camera.cpp` | the window of a station; a works whose goods nobody takes away |
+| Medium flies as smoothly as High: trees change one kind of one square in a frame, land that nobody needs is forgotten, a brush works thirty times in a second, far towns keep all their parts | [quality.md](quality.md); `ShadeTrees`, `UpdateLand`, `MayBrush` in `RvWorld` | see "To measure first in 39" |
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
@@ -320,6 +322,10 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 The ensure that stopped the package of 38 is now found by `Game/Check/strict/cooks.py`: a name in `DefaultScalability.ini` that Unreal did not make for quality levels. `strict.sh` runs it with our own list of names. `dev.sh package` runs it first, in a second, and compares with Epic's own `BaseScalability.ini`; `COOKS=no` before the command packages all the same. It also finds a map, class or model in the settings or the code that is not there, and what only the editor has. Unreal tells only the first wrong name of a run, this check tells all.
 
 ### To measure first in 39
+
+`LEVELS="0 1" Scripts/dev.sh levels -RvOpen=full-2020`, about 10 minutes (a guess), beside the numbers of 38 in [quality.md](quality.md). Expected: Medium has no more frames above 25 ms than High had (22), Low about half of its 40, and both need clearly less memory of the card than the 7.2 and 7.4 GB of 38. The new end of each report says which part of the game took the time. Look at two pictures of Medium: far towns and woods as at High.
+
+By hand: shape land with each brush, also in a full world; it should feel as before. Fly away for half a minute and back: no holes in the land.
 
 The usual flight on a map of 32 km that begins at its edge, once as usual and once with `-RvNearLand`. Counted, not measured: 832 pieces of land in place of 736 from the middle, 814 in place of 568 from the edge, and on maps up to 16 km as many as before or fewer. A piece has 8,192 triangles.
 

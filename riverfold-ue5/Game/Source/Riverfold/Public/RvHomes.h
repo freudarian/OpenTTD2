@@ -110,7 +110,7 @@ const rv::art::V3 CompanyColour{0.028, 0.136, 0.112};
 /** The colour of a company: the first one keeps the green of the game, the others get their own. */
 rv::art::V3 RvPaint(uint8 Company);
 FLinearColor RvPaintColour(uint8 Company);
-/** Whether this piece is part of the simple shape of its square, far away. On at Low and Medium, see FRvRichness. For all levels: -RvFarTowns, and -RvFarWorks for industries, stations, airports, docks and depots. */
+/** Whether this piece is part of the simple shape of its square, far away. Off, see FRvRichness. To try it: -RvFarTowns, and -RvFarWorks for industries, stations, airports, docks and depots. */
 bool RvFar(int32 Piece);
 /** How near a piece must be: 0 and 1 always, 2 within about a kilometre, 3 close by. */
 int32 LevelOf(int32 Piece);
@@ -125,7 +125,7 @@ struct FRvRichness
 	double Plants = 1e6;       ///< Metres up to which there are trees, when rv.PlantDistance is not less.
 	double Detail = 1;         ///< Times the distances up to which small things are shown.
 	bool bWind = true;         ///< Grass moves near the camera.
-	bool bFar = false;         ///< Buildings farther than 1.3 km (times Detail) are one simple shape for each square, instead of hundreds of parts: art::JoinFar.
+	bool bFar = false;         ///< Buildings farther than 1.3 km (times Detail) are one simple shape for each square, instead of hundreds of parts: art::JoinFar. At no level: in a full world these shapes are 6 GB, 3 MB for each square of a town, and they won no time (Docs/quality.md).
 	bool operator==(const FRvRichness&) const = default;
 
 	bool IsSimple(int32 Level) const { return Trees > 0 && (TreeLight < 0 || Level < 3); } ///< The trees of gardens and streets, in a square of this level.
@@ -136,10 +136,8 @@ struct FRvRichness
 		FRvRichness R;
 		R.Detail = Reach[FMath::Clamp(Things, 0, 4)];
 		if (Things <= 0) { R.Trees = 2; R.TreeLight = -1; R.Plants = 2400; R.bWind = false; }
-		else if (Things == 1) { R.Trees = 1; R.TreeLight = 250; R.Plants = 3000; }
-		R.bFar = Things <= 1;
+		else if (Things == 1) R.Plants = 3000; // The trees of High: simpler ones from 600 m and no shadows from 1,000 m saved nothing on the card, and cost 1.5 ms in a flight, because the squares change (version 38).
 		if (Shadows <= 0) { R.TreeShade = 500; R.BushShade = -1; }
-		else if (Shadows == 1) { R.TreeShade = 1200; R.BushShade = 400; }
 		return R;
 	}
 };

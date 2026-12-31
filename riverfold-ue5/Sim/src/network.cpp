@@ -1347,7 +1347,7 @@ struct Planner {
 		for (const Cross &c : this->crosses) {
 			if (!c.level) continue;
 			const Edge &e = *this->net.GetEdge(c.edge);
-			if (this->Foreign(e) && e.kind == Kind::Track) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "This track belongs to another company. Cross it with a bridge."); }
+			if (this->Foreign(e) && e.kind == Kind::Track) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "This track belongs to another company. To cross it with a bridge, begin about %.0f m before it, and end as far behind it.", std::ceil((RulesOf(Kind::Track).room + tune::DECK_THICK) / this->rules.grade / 10) * 10); }
 			if (e.kind != p.draft.kind && this->around && !this->around->level_crossings) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel."); }
 			if (e.kind != p.draft.kind && (this->Road() ? p.draft.road : e.road) == RoadKind::Highway) { this->Wrong(c.s - 10, c.s + 10); this->Fail(this->Point(c.s), "A highway and a track cannot cross at the same height. Use a bridge or a tunnel."); }
 			double angle = Acos(std::abs(p.path.Direction(c.s).Dot(e.path.Direction(c.other)))) * 180 / PI, needed = e.kind != p.draft.kind ? 35 : this->Road() ? 25 : this->Canal() ? 30 : 12;

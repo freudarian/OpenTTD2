@@ -65,6 +65,8 @@ struct DepotArt {
 constexpr double DEPOT_TRACK = 6.5; ///< Between the tracks of a depot.
 /** x points out of the doors, along the track, and x = 0 is the wall with the doors. The first track lies at y = 0 and the others follow along y. z = 0 is the height of the track. */
 WorksLook BuildDepot(const DepotArt &depot, const Frame &frame);
+/** What lies in it: the rails up to its back wall, and stones under its front. */
+Shape PaveDepot(const DepotArt &depot, const Frame &frame);
 /** The two leaves of the door of a track. `open` goes from 0 to 1. */
 void PoseDoors(const DepotArt &depot, const Frame &frame, int track, double open, std::vector<Placement> &out);
 

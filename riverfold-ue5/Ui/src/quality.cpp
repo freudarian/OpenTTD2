@@ -20,7 +20,8 @@ std::optional<Display::Level> QualityOf(const Display &screen)
 	return {};
 }
 
-double Chooser::Most(const Display &screen) { return 950.0 / (screen.most ? screen.most : 60); }
+/* 5% for the unexpected, and 8% because a world grows: street level in a full world of 2020 takes a fifth more than this view in a new one, which is then 57 pictures a second instead of 60. */
+double Chooser::Most(const Display &screen) { return 870.0 / (screen.most ? screen.most : 60); }
 
 bool Chooser::Frame(Display &screen, double seconds, double card, bool whole)
 {
@@ -30,8 +31,8 @@ bool Chooser::Frame(Display &screen, double seconds, double card, bool whole)
 	if (!whole && waited < LONGEST) { waited += seconds; since = 0; seen.clear(); return false; }
 	since += seconds;
 	if (since < SETTLE) return false;
-	/* Without the time of the card that of the whole frame, a tenth less: where pictures wait for the screen, as nearly always on a Mac, a quick one takes 16.7 ms too. */
-	seen.push_back(card > 0 ? card : seconds * 900);
+	/* Without the time of the card that of the whole frame, 15% less: where pictures wait for the screen, as nearly always on a Mac, a quick one takes 16.7 ms too. */
+	seen.push_back(card > 0 ? card : seconds * 850);
 	if (since < SETTLE + LOOK || seen.size() < FEW) return false;
 	/* The middle one: a frame that waits for something else says nothing about the card. */
 	std::nth_element(seen.begin(), seen.begin() + seen.size() / 2, seen.end());

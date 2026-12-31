@@ -263,3 +263,15 @@ For after version 39. Not built in Unreal. Switch: `-RvNoStreetWorlds` (stops, y
 Repaired with it: houses and stores of harbours of the other worlds had their windows lit all night (`LitAllNight`), because that test counted every piece after the toy vehicles.
 
 What to look for: an open gate may stand in a hedge or fence beside the road; the shelter of palm leaves reaches 1.2 m over the pavement; four kinds of cars more in the same street cost four more draws; a yard on the edge of desert and rainforest takes the world of its own corner.
+
+## Version 38 beside version 37 (small repairs for version 39)
+
+Eleven real pictures of 38 (project files, `real-38-*`) and the same two places at all four levels (`levels-38-*`). What 39 did not repair yet:
+
+| Seen in 38 | Repair | What to check |
+| --- | --- | --- |
+| The rails stopped before the door of a train depot, and inside grew grass | `PaveDepot` lays the track up to the back wall, `BuildDepot` puts a floor beside it, and stones stand under the front (`AddDepot` in `RvHomes.cpp`) | a depot with open doors, from 40 m. No new assets |
+| Fences of gardens leaned like a fan where the land falls steeply, for example at a river | from 11 degrees on, boards, pickets and walls go down in steps; hedges still follow the land (`FenceLine`) | a garden at a river bank. No new assets |
+| The irons of platform roofs of cloth came through the cloth (seen in Blender) | the cloth hangs less | needs assets: the cloth roofs of platforms, desert and toy world |
+
+There are no switches: these are faults, not looks.

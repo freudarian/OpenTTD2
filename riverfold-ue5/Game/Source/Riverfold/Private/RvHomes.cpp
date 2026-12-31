@@ -410,7 +410,7 @@ struct FBuilder
 	void AddPlatform(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh, uint8 Style = 1);
 	TMap<uint32, art::CourtArt> Courts; ///< The square before each station building that was asked for. half 0: there is no room.
 	const art::CourtArt& CourtOf(const Slab& S, const FRvMoment& Now);
-	void AddDepot(const Depot& D);
+	void AddDepot(const Depot& D, FRvMesh& Mesh);
 	void AddYard(const Yard& Y);
 	void AddCanal(uint32 Id, const FRvMoment& Now);
 	void AddDock(const Slab& S);
@@ -1347,7 +1347,7 @@ void FBuilder::AddWay(uint32 Id, const FRvMoment& Now, FRvMesh& Mesh)
 	}
 }
 
-void FBuilder::AddDepot(const Depot& D)
+void FBuilder::AddDepot(const Depot& D, FRvMesh& Mesh)
 {
 	art::DepotArt Art;
 	if (const Node* N = Net.GetNode(D.node); N && !N->edges.empty()) if (const Edge* E = Net.GetEdge(N->edges[0])) Art.way = RvWayOf(*E);
@@ -1355,6 +1355,7 @@ void FBuilder::AddDepot(const Depot& D)
 	Art.seed = D.id;
 	Art.varied = RvDepotLooks(); Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, D.p.XY());
 	AddStill(art::BuildDepot(Art, FrameAt(D.p, D.in * -1.0)));
+	AddShape(Mesh, art::PaveDepot(Art, FrameAt(D.p, D.in * -1.0)), Out.Origin);
 }
 
 /** Room for a square before the building, and for a path from there to the road. */
@@ -1813,7 +1814,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	if (Now.Harbours) for (uint32 Id : Wanted.Shipyards) if (const auto Y = Now.Harbours->yards.find(Id); Y != Now.Harbours->yards.end()) B.AddShipyard(Y->second);
 	if (Now.Lanes) for (uint32 Id : Wanted.Yards) if (const auto Y = Now.Lanes->streets->yards.find(Id); Y != Now.Lanes->streets->yards.end()) B.AddYard(Y->second);
 	if (Now.Layout) for (uint32 Id : Wanted.Stops) if (const auto S = Now.Layout->berths.find(Id); S != Now.Layout->berths.end()) B.AddStop(S->second, Now, Bodies);
-	if (Now.Rails) for (uint32 Id : Wanted.Depots) if (const auto D = Now.Rails->depots.find(Id); D != Now.Rails->depots.end()) B.AddDepot(D->second);
+	if (Now.Rails) for (uint32 Id : Wanted.Depots) if (const auto D = Now.Rails->depots.find(Id); D != Now.Rails->depots.end()) B.AddDepot(D->second, Bodies);
 	for (uint32 Id : Wanted.Spans)
 	{
 		const Edge* E = B.Net.GetEdge(Id);
