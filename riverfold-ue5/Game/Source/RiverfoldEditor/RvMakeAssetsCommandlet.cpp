@@ -666,7 +666,19 @@ float3 col = lerp(float3(0.33, 0.30, 0.255), float3(0.43, 0.395, 0.34), RvHash(c
 float2 g = abs(frac(float2(UV.y, UV.x) / 0.6) - 0.5) * 0.6;
 float joint = saturate((max(g.x, g.y) - 0.285) / max(fwidth(UV.y) + fwidth(UV.x), 0.004)) * saturate(0.05 / max(fwidth(UV.y), 1e-3));
 col = lerp(col, float3(0.16, 0.145, 0.12), joint * 0.7);
-col = lerp(col, float3(0.50, 0.48, 0.44), step(UV.x, 0.18));
+/* Up to 140 m away: a few darker slabs, stains, dust that gathers at the houses, and moss between the slabs where few people walk. The first number of the corner is the width, RvLines.cpp. Not in the toy world. */
+float used = (1 - Plain) * step(World, 2.5) * saturate(2 - length(RvD(Cam) - RvD(WP)) * 0.01 / 70);
+[branch] if (used > 0)
+{
+	float edge = max(VC.r * 10.2 - UV.x, 0), n = RvNoise(P * 1.9) * 0.6 + RvNoise(P * 7) * 0.4;
+	float dust = saturate(1 - edge / (0.25 + 1.7 * n * n)), moss = smoothstep(0.45, 0.75, RvNoise(P * 0.7 + 20));
+	col *= 1 - used * (0.12 * step(0.90, RvHash(cell + 71)) + 0.16 * smoothstep(0.50, 0.80, RvNoise(P * 0.45 + 9)));
+	col = lerp(col, float3(0.205, 0.168, 0.115) * (0.75 + 0.5 * n), used * dust * 0.75);
+	col = lerp(col, float3(0.215, 0.185, 0.140), used * 0.35 * n * saturate(1 - (UV.x - 0.18) / 0.35));
+	col = lerp(col, float3(0.080, 0.115, 0.035), used * joint * moss * (0.25 + 0.75 * saturate(1.3 - edge)));
+	col = lerp(col, float3(0.085, 0.120, 0.038) * (0.7 + 0.6 * n), used * moss * smoothstep(0.55, 0.95, dust) * 0.7);
+}
+col = lerp(col, float3(0.50, 0.48, 0.44) * (1 - 0.18 * used * RvNoise(P * 2.7)), step(UV.x, 0.18));
 Rough = 0.85; Metal = 0;
 col *= 1 - 0.38 * Wet; Rough = lerp(Rough, 0.22, Wet);
 float snowed = smoothstep(0.3, 0.7, White + (RvNoise(P * 1.3) - 0.5) * 0.4);
@@ -834,6 +846,10 @@ return lerp(col, float3(0.72, 0.76, 0.82) * (1 - 0.18 * water), White);
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		auto* Paint = K.Add<UMaterialExpressionPerInstanceCustomData3Vector>();
 		Paint->ConstDefaultValue = FLinearColor::White;
+		/* To which kind of things it belongs, and how worn a building is: FBuilder::Add. */
+		auto* Kind = K.Add<UMaterialExpressionPerInstanceCustomData>();
+		Kind->DataIndex = 3;
+		Kind->ConstDefaultValue = 0; // Plants have no numbers of their own: they are trees.
 		UMaterialExpression* Cover;
 		if (bOwn)
 		{
@@ -851,11 +867,11 @@ return lerp(col, float3(0.72, 0.76, 0.82) * (1 - 0.18 * water), White);
 float3 col = pow(max(RGB, 0), 2.2) * Cover; /* Bytes hold sRGB. */
 /* Trees that change with the year: the sum of SeasonLeaf in Art/src/trees.cpp. What tells their kind is V: -1.125 an oak, and an eighth further for each next one. Each tree has its own days. */
 float season = floor(-UV.y * 8 - 7.5);
-[branch] if (season > 0.5 && season < 6.5 && Autumn + Bloom > 0.002)
+[branch] if (season > 0.5 && season < 7.5 && Autumn + Bloom > 0.002)
 {
 	float own = RvNoise(RvD(WP).xy * 0.01 / 6.5) * 0.5, turned = smoothstep(own, own + 0.5, Autumn), fresh = smoothstep(own, own + 0.5, Bloom);
 	float shine = dot(col, float3(0.3, 0.6, 0.1));
-	float3 gold = season < 1.5 ? float3(0.340, 0.175, 0.038) : season < 2.5 ? float3(0.400, 0.150, 0.030) : season < 3.5 ? float3(0.520, 0.370, 0.042) : season < 4.5 ? float3(0.400, 0.330, 0.060) : season < 5.5 ? float3(0.420, 0.085, 0.026) : float3(0.380, 0.260, 0.045);
+	float3 gold = season < 1.5 ? float3(0.340, 0.175, 0.038) : season < 2.5 ? float3(0.400, 0.150, 0.030) : season < 3.5 ? float3(0.520, 0.370, 0.042) : season < 4.5 ? float3(0.400, 0.330, 0.060) : season < 5.5 ? float3(0.420, 0.085, 0.026) : season < 6.5 ? float3(0.380, 0.260, 0.045) : float3(0.400, 0.050, 0.024);
 	col = lerp(col, gold * (0.45 + 2.6 * shine), saturate(turned * (1.25 + 1.5 * shine) - 0.25));
 	col = lerp(col, col * float3(1.14, 1.12, 0.85), fresh);
 	if (season > 4.5 && season < 5.5) col = lerp(col, float3(0.74, 0.50, 0.52), saturate(fresh * 1.4 - 0.1) * clamp(shine * 5.5 - 0.25, 0, 0.92));
@@ -864,6 +880,34 @@ col *= lerp(1, Tint, saturate(UV.x));
 col *= lerp(1, lerp(float3(0.78, 0.88, 0.80), float3(1.10, 1.02, 0.92), Random), saturate(-UV.y));
 col = lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.84);
 Rough = max(A, 0.06);
+)") TEXT(R"(
+/* Years of weather on the walls of a building, up to 140 m away: FBuilder::Add tells how worn it is and where its foot stands. Not on glass, metal, lamps and leaves. */
+int worn = int(Kind + 0.5) / 8;
+[branch] if (worn > 0 && UV.x > -0.5 && abs(UV.y) < 0.5)
+{
+	float near = saturate(2 - length(RvD(Cam) - RvD(WP)) * 0.01 / 70);
+	float3 n = normalize(N);
+	[branch] if (near > 0 && abs(n.z) < 0.5)
+	{
+		float3 q = RvD(WP) * 0.01;
+		float wear = (worn & 7) / 7.0, up = q.z - ((worn >> 3) / 8.0 - 1024), along = dot(q.xy, float2(-n.y, n.x)), painted = saturate(UV.x);
+		float2 w = float2(along, q.z);
+		float fine = RvNoise(w * 9), coarse = RvNoise(w * float2(1.7, 0.9) + 11);
+		/* Paint that the sun has bleached, in large soft patches, and in old houses a few flakes that are gone. */
+		float pale = smoothstep(0.40, 0.75, RvNoise(w * 0.55 + 40) * 0.65 + coarse * 0.35) * wear * painted * near;
+		col = lerp(col, lerp(dot(col, float3(0.3, 0.6, 0.1)).xxx, col, 0.62) * 1.12 + 0.02, pale * 0.6);
+		float flake = smoothstep(0.72, 0.78, RvNoise(w * 5 + 70) * 0.6 + RvNoise(w * 17) * 0.4) * smoothstep(0.55, 1, wear) * painted * saturate(near * 2 - 1);
+		col = lerp(col, float3(0.40, 0.35, 0.28) * (0.8 + 0.4 * fine), flake * 0.35);
+		/* Soot and dust in large patches, and thin lines where the rain runs down. */
+		col *= 1 - 0.20 * wear * near * smoothstep(0.35, 0.75, RvNoise(w * float2(0.45, 0.30) + 90)) * (0.7 + 0.6 * fine);
+		col *= 1 - 0.24 * wear * near * smoothstep(0.50, 0.90, RvNoise(float2(along * 5, q.z * 0.35))) * smoothstep(0.3, 0.7, coarse);
+		/* Dust and splashes at the foot, with an uneven edge, and green where it stays damp. */
+		float foot = saturate(1 - max(up, 0) / (0.22 + 0.75 * RvNoise(float2(along * 1.3, 5)) * (0.5 + 0.5 * wear))), damp = smoothstep(0.52, 0.80, RvNoise(float2(along * 0.4, 23)));
+		col = lerp(col, lerp(col * 0.45, float3(0.150, 0.120, 0.080), 0.5), foot * near * (0.40 + 0.45 * wear) * (0.65 + 0.7 * fine));
+		col = lerp(col, float3(0.085, 0.115, 0.040), foot * foot * damp * near * wear * (0.35 + 0.5 * fine));
+		Rough = lerp(Rough, 0.92, near * wear * 0.5);
+	}
+}
 /* From far away a plant is made of small cubes, and the engine keeps the spread of their directions where the roughness was. So plants don't use that. */
 Rough = lerp(Rough, lerp(0.88, 0.72, saturate(-UV.y)), step(0.01, -UV.y));
 Metal = saturate(UV.y) * step(UV.y, 1.5);
@@ -890,7 +934,7 @@ Glow += marked * saturate(UV.x) * max(always, 0.4) * LampGlow * own * Tint; /* S
 Glow += pane * step(who * 0.98 + 0.01, lerp(Windows, 0.9 * always, marked)) * WindowGlow * lerp(float3(1, 0.66, 0.30), float3(1, 0.84, 0.60), RvHash(float2(who * 57, Random * 13))) * lerp(0.55, 1.15, RvHash(float2(who * 31, Random * 7)));
 }
 return col;
-)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", K.Weather(false)}, {"Bare", Bare}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
+)"), CMOT_Float3, {{"RGB", nullptr}, {"A", nullptr}, {"Tint", Paint}, {"Random", K.Add<UMaterialExpressionPerInstanceRandom>()}, {"UV", K.Add<UMaterialExpressionTextureCoordinate>()}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cover", Cover}, {"Kind", Kind}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bloom", K.Sky(TEXT("Bloom"))}, {"White", K.Weather(false)}, {"Bare", Bare}, {"Lamps", K.Sky(TEXT("Lamps"))}, {"LampGlow", K.Sky(TEXT("LampGlow"))}, {"Windows", K.Sky(TEXT("Windows"))}, {"WindowGlow", K.Sky(TEXT("WindowGlow"))}}, {{"Rough", CMOT_Float1}, {"Metal", CMOT_Float1}, {"Glow", CMOT_Float3}});
 		Connect(C->Inputs[0].Input, V, 0);
 		Connect(C->Inputs[1].Input, V, 4);
 		auto* E = K.M->GetEditorOnlyData();
@@ -903,11 +947,8 @@ return col;
 			/* What is left of a kind of things, and less around the mouse. Points are left out in a pattern that changes in each frame, so that the smoothing over time makes an even veil of it. */
 			K.M->BlendMode = BLEND_Masked;
 			K.M->OpacityMaskClipValue = 0.0f;
-			auto* Kind = K.Add<UMaterialExpressionPerInstanceCustomData>();
-			Kind->DataIndex = 3;
-			Kind->ConstDefaultValue = 0; // Plants have no numbers of their own: they are trees.
 			auto* Mask = K.Code(TEXT(R"(
-int kind = int(Kind + 0.5);
+int kind = int(Kind + 0.5) % 8;
 float left = kind < 4 ? A[kind] : kind == 4 ? B.x : kind == 5 ? B.y : 1;
 float close = Mouse.w > 0 && kind < 3 ? lerp(B.z, 1, saturate(length(RvD(WP).xy - Mouse.xy) / Mouse.w)) : 1;
 return min(left, close) - InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8) - 0.001 + step(0.999, min(left, close));

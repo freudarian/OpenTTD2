@@ -344,7 +344,25 @@ struct FBuilder
 		Out.Things[P.piece] |= 1 << Thing;
 		Out.Where[P.piece].Add(PlaceOf(P));
 		if (!bLooked && P.piece < art::piece::COUNT) art::LampsOf({&P, 1}, {}, Out.Lights);
-		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z), float(Thing)});
+		/* How worn it is and the height of its foot travel in the same number: 3 bits for the kind, 3 for the wear and 14 for the height in steps of 12 cm. A float keeps that exactly. */
+		int32 Kind = Thing;
+		if (Wear)
+		{
+			/* The land under a house is often a bit lower than its street. Only on a slope its walls really go down to the land. */
+			const double Ground = Land.Height(P.frame.o.x, P.frame.o.y);
+			Kind += 8 * (Wear + 8 * FMath::Clamp(FMath::RoundToInt(((Ground < Floor - 0.6 ? Ground : Floor - 0.1) + 1024) * 8), 0, 16383));
+		}
+		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z), float(Kind)});
+	}
+	int32 Wear = 0;                  ///< Of the building that comes now, 0 to 7. M_Art draws it.
+	double Floor = 0;                ///< The height of its ground floor.
+	/** Old houses are more worn than new ones, and each one in its own way. In steps of years, so that a town is not sent again every year. */
+	int32 WearOf(const Building& B) const
+	{
+		static const bool bOn = RvHas(TEXT("Wear"));
+		if (!bOn || !bRich || Clime == art::Clime::Toy) return 0;
+		const double Age = Year - B.year, Own = 0.65 + 0.35 * (B.seed * 2654435761u >> 24) / 255.0;
+		return Age < 3 ? 0 : FMath::Clamp(FMath::RoundToInt(7 * Own * FMath::Sqrt(FMath::Min(Age / 70, 1.0)) * (B.zone == Zone::Core ? 0.8 : 1)), 1, 7);
 	}
 	bool bLooked = false;            ///< The lamps of these pieces are in Out.Lights already.
 	/** Pieces, and light from every lamp in them and from marks where no piece has a lamp. Share: how many of the lamps are on, for an industry that sleeps. */
@@ -629,6 +647,9 @@ void FBuilder::AddBuilding(const Building& Given, int32 Day)
 			}
 		}
 		Art.yard = Yard.use != art::YardUse::None;
+		static const bool bGrass = RvHas(TEXT("WallGrass")), bVines = RvHas(TEXT("Vines"));
+		const bool bGrows = Art.clime != art::Clime::Hot || !Art.dry; // Not in the desert.
+		Art.grass = bGrows && bGrass ? Wear / 7.0 : 0; Art.vines = bGrows && bVines ? Wear / 7.0 : 0;
 		if (const int32 Own = RvOwnPiece(Good::House, int32(B.kind)))
 		{
 			if (Art.yard) for (const art::Placement& Q : art::BuildYard(Yard)) Add(Q);
@@ -641,6 +662,15 @@ void FBuilder::AddBuilding(const Building& Given, int32 Day)
 		{
 			const int32 k = Q.piece;
 			if (B.empty && (k == art::piece::FLOWER_BOX || k == art::piece::FLOWERS || k == art::piece::POTS || k == art::piece::LAUNDRY || k == art::piece::BICYCLE || k == art::piece::BENCH || k == art::piece::AWNING)) continue;
+			if (k == art::piece::WALL_GRASS || k == art::piece::WALL_WEEDS)
+			{
+				/* At the street it stands on the earth against the pavement, which can lie higher than the land: AddVerge in RvLines.cpp. */
+				art::Placement Up = Q;
+				const Hit H = Net.Nearest({Q.frame.o.x, Q.frame.o.y}, 14, Kind::Road);
+				if (const Edge* E = Net.GetEdge(H.edge); E && H.distance < RulesOf(*E).side + 1.9) Up.frame.o.z = FMath::Max(Up.frame.o.z, Lerp(E->Z(H.s) + SpecOf(E->road).kerb, Up.frame.o.z, FMath::Clamp((H.distance - RulesOf(*E).side) / 1.9, 0.0, 1.0)));
+				Add(Up);
+				continue;
+			}
 			Add(Q);
 		}
 		art::SpillOf(Look.still, Out.Lights); // What falls out of the shops on the pavement.
@@ -1807,7 +1837,12 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	B.Homes = Now.Homes.get(); B.Year = Now.Date.year; B.bRich = !bPlain;
 	B.Chart = Now.Map.get(); B.When = &Now; B.Clime = RvClimeOf(Now.Map.get());
 	Mark(rvui::Thing::Houses);
-	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) B.AddBuilding(*H, Now.Day);
+	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001}))
+	{
+		B.Wear = B.WearOf(*H); B.Floor = H->p.z;
+		B.AddBuilding(*H, Now.Day);
+	}
+	B.Wear = 0;
 	B.AddKerbsides(Now, Wanted.Square);
 	B.AddGreens(Now, Wanted.Square); B.AddEntrances(Now, Wanted.Square);
 	FRvMesh Fields, Bodies;

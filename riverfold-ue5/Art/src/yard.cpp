@@ -662,6 +662,28 @@ std::vector<Placement> SampleGreens(Clime clime, int year)
 	return out;
 }
 
+void Overgrow(std::vector<Placement> &out, const WallFoot &wall, double grass, double vines, uint64_t seed)
+{
+	Random r(seed ^ 0x6A55);
+	const auto open = [&](double y, double half, double low, double high) { return std::none_of(wall.gaps.begin(), wall.gaps.end(), [&](const WallFoot::Gap &g) { return std::abs(g.y - y) < g.half + half && g.z0 < high && g.z1 > low; }); };
+	/* A vine is 5.4 m high and 2.3 m wide, ivy 4.6 m and 1.3 m. Both start below the ground. */
+	const double want = r.Unit(), size = r.In(.95, 1.35);
+	for (int k = 0; k < 28; k++) {
+		const double part = r.Around(1), side = r.Unit();
+		const bool vine = k < 14;
+		const double scale = std::min(size * (.65 + .35 * vines) * (1 - .035 * (k % 14)), (wall.high - .1) / (vine ? 5.4 : 4.6)), half = (vine ? 1.15 : .65) * scale, y = part * (wall.half - half - .1);
+		if (want > vines * .6 || scale < .5 || wall.half < half + .1) continue;
+		if (!open(y, half, 0, (vine ? 5.3 : 4.5) * scale)) continue;
+		out.push_back({vine ? piece::VINE : piece::IVY, wall.at.Moved({0, y, std::min(0.0, wall.ground(y) + .3)}), scale, {1, 1, 1}, {1, side < .5 ? 1.0 : .9, 1}});
+		break;
+	}
+	/* The foot of a wall stands out by 9 cm. */
+	for (double y = -wall.half + .5; y < wall.half - .4; y += r.In(.8, 1.25)) {
+		const double pick = r.Unit(), kind = r.Unit(), scale = r.In(.7, 1.15);
+		if (pick < grass * .6 && open(y, .45 * scale, -9, .4)) out.push_back({kind < .28 ? piece::WALL_WEEDS : piece::WALL_GRASS, wall.at.Moved({.07, y, wall.ground(y)}), scale});
+	}
+}
+
 V3 RoofTint(uint64_t town, uint64_t seed, bool slate)
 {
 	/* As clay, brown, dark red, weathered, sand, mossy and orange. The slates: blue, black, purple, green, pale and grey. */

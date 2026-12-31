@@ -2148,7 +2148,40 @@ static void Seasons()
 		const V3 green{.11, .29, .035}, red = SeasonLeaf(kind, green, 1, 0), same = SeasonLeaf(kind, green, 0, 0);
 		CHECK(red.x > red.y && Len(same - green) < 1e-9, "%s in autumn", PieceAt(i).name.c_str());
 	}
-	CHECK(changing == 10, "%d pieces change with the year", changing);
+	CHECK(changing == 11, "%d pieces change with the year", changing);
+}
+
+/** What grows against walls: not before doors and windows, not on new houses, and what is there stays when it gets more. */
+static void AgainstWalls()
+{
+	const auto plant = [](const Placement &q) { return q.piece >= piece::WALL_GRASS && q.piece <= piece::VINE; };
+	int grass = 0, vines = 0, houses = 0;
+	for (int kind = 0; kind < static_cast<int>(Town::Square); kind++) for (int seed = 0; seed < 12; seed++) {
+		TownArt a;
+		a.kind = static_cast<Town>(kind); a.seed = 77 + seed * 131; a.width = 16; a.depth = 13; a.floors = 3; a.year = 1900; a.varied = true; a.left = seed % 3 == 0;
+		a.ground = [](double x, double y) { return .03 * y - .02 * x - .2; };
+		const std::vector<Placement> none = BuildTown(a).still;
+		a.grass = a.vines = .5;
+		const std::vector<Placement> some = BuildTown(a).still;
+		a.grass = 1;
+		const std::vector<Placement> more = BuildTown(a).still;
+		const auto same = [](const Placement &p, const Placement &q) { return p.piece == q.piece && Len(p.frame.o - q.frame.o) < 1e-9; };
+		const auto within = [&](const std::vector<Placement> &small, const std::vector<Placement> &large) { return std::all_of(small.begin(), small.end(), [&](const Placement &p) { return std::any_of(large.begin(), large.end(), [&](const Placement &q) { return same(p, q); }); }); };
+		CHECK(std::none_of(none.begin(), none.end(), plant), "a new house of kind %d is overgrown", kind);
+		CHECK(within(none, some) && within(some, more), "kind %d looks different when more grows on it", kind);
+		houses++;
+		for (const Placement &q : more) {
+			if (!plant(q)) continue;
+			(q.piece == piece::VINE ? vines : grass)++;
+			CHECK(Finite(q.frame.o) && std::abs(q.frame.o.z) < 2 && q.scale > .4 && q.scale < 1.5, "a plant at kind %d stands %.1f high, size %.2f", kind, q.frame.o.z, q.scale);
+			for (const Placement &d : more) if (IsFrontDoor(d.piece)) {
+				const V3 to = q.frame.o - d.frame.o;
+				CHECK(std::abs(Dot(to, d.frame.x)) > .5 || std::abs(Dot(to, d.frame.y)) > .5 || std::abs(to.z) > 3, "%s before the door of kind %d", PieceAt(q.piece).name.c_str(), kind);
+			}
+		}
+	}
+	CHECK(grass > houses * 3 && vines > houses / 12, "%d tufts and %d vines at %d houses", grass, vines, houses);
+	std::printf("against walls: %d tufts and %d vines at %d old buildings\n", grass, vines, houses);
 }
 
 static void Nooks()
@@ -2656,6 +2689,7 @@ int main()
 	Trees();
 	LightTrees(); CalmTrees();
 	Seasons();
+	AgainstWalls();
 	Industries();
 	GrowingWorks();
 	Trains();

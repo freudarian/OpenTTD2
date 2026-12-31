@@ -92,6 +92,17 @@ std::vector<Placement> SampleGreens(Clime clime = Clime::Mild, int year = 1930);
 /** Parts of a fence from a to b that follow the ground, with parts of 6 m where it is straight. a, b and ground are seen from `frame`. `which` is PICKETS, HEDGE, PLANK_FENCE, GARDEN_WALL or MUD_WALL. */
 void FenceLine(std::vector<Placement> &out, const Frame &frame, V3 a, V3 b, int which, V3 tint, const SafeFunction<double(double x, double y)> &ground, const SafeFunction<bool(double x, double y)> &taken = {});
 
+/** A wall of a building, for what grows against it. */
+struct WallFoot {
+	struct Gap { double y, half, z0, z1; }; ///< A door, a window or a part of the house that stands before it.
+	Frame at;                               ///< The middle of the wall at the height of the ground floor, with x out of it.
+	double half = 0, high = 0;
+	std::vector<Gap> gaps;
+	SafeFunction<double(double y)> ground;  ///< Height of the land at its foot, seen from `at`.
+};
+/** Grass and weeds along its foot, and now and then a vine or ivy where no window is in the way. The same seed with more `grass` or `vines` (0 to 1) keeps what was there, so a house slowly gets covered. */
+void Overgrow(std::vector<Placement> &out, const WallFoot &wall, double grass, double vines, uint64_t seed);
+
 /** The colour for a roof of tiles or slates. A town has its own favourites. */
 V3 RoofTint(uint64_t town, uint64_t seed, bool slate);
 

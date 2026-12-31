@@ -220,6 +220,7 @@ private:
 			const bool shut = b.closed[side], before = b.closed[(side + 3) % 4], after = b.closed[(side + 1) % 4];
 			/* A side wall that rises above its neighbour: windows, or a large painting. */
 			const double hidden = !shut || b.joined[side] || b.z > 0 || b.upper ? 1e9 : side == 1 ? this->art.right_high : side == 3 ? this->art.left_high : 1e9;
+			WallFoot wall{f, length / 2, high, {}, {}};
 			bool windows = false;
 			if (hidden < high - 2.5 && b.finish != Curtain) {
 				Random own(this->art.seed * 4 + 1301 + side);
@@ -242,6 +243,7 @@ private:
 					const bool by_turret = floor > 0 && ((i == count - 1 && b.turret[side]) || (i == 0 && b.turret[(side + 3) % 4]));
 					if (by_turret) what = Blank;
 					const double z = b.Level(floor);
+					if (what != 0) wall.gaps.push_back({(i + .5) * wide - length / 2, floor == 0 && what > 1 ? wide / 2 : 1.2, floor == 0 && what > 1 ? -9 : z + .6, z + 3.4});
 					if (floor == 0 && !b.upper) this->Add(Ground(b.finish, what), at, b.finish >= Modern && what < 2 ? b.tint : what >= 2 ? this->wood : WHITE, {1, k, 1});
 					else this->Add(Upper(b.finish, what), at.Moved({0, 0, z}), b.Tone(floor, i, count), {1, k, 1});
 					if (floor == 0 && !b.upper && what == 2) { this->Lamp(this->Local(at, {.9, 1.33, 2.6}), 7); this->Lamp(this->Local(at, {.9, -1.33, 2.6}), 7); }
@@ -268,6 +270,10 @@ private:
 				const bool dormer = !first && !last && b.finish != Brick ? (side % 2 == 0 || i % 2 == 1) : !first && !last && i % 2 == 1;
 				if (first && last) { /* One bay between two corners: two halves. */ const Frame l = top.Moved({0, -wide / 4, 0}), h = top.Moved({0, wide / 4, 0}); this->Add(piece::MANSARD_LOW, l, WHITE, {1, k / 2, 1}); this->Add(piece::MANSARD_HIGH, h, WHITE, {1, k / 2, 1}); continue; }
 				this->Add(first ? piece::MANSARD_LOW : last ? piece::MANSARD_HIGH : dormer ? piece::MANSARD_DORMER : piece::MANSARD, top, WHITE, {1, k, 1});
+			}
+			if (!shut && !b.upper && b.finish != Curtain && this->art.grass + this->art.vines > 0) {
+				wall.ground = [this, f](double y) { const Frame g = f.Moved({.1, y, 0}); const V3 d = g.o - this->art.frame.o; return this->Land(Dot(d, this->art.frame.x), Dot(d, this->art.frame.y)) - Dot(d, this->art.frame.z); };
+				Overgrow(this->out.still, wall, this->art.grass * (side == 0 && this->art.front < 1 ? .6 : 1), this->art.vines, this->art.seed * 16 + static_cast<uint64_t>(b.x0 * 7 + b.y0 * 31) * 64 + side);
 			}
 			/* The corner after this side. */
 			if (shut || after) continue;
@@ -1579,7 +1585,7 @@ private:
 			site.right = i < count - 1 || this->art.right;
 			site.floor = 0;
 			site.front = this->art.front;
-			site.town = this->art.town; site.yard = this->art.yard; site.varied = this->art.varied; site.toy = this->art.clime == Clime::Toy;
+			site.town = this->art.town; site.yard = this->art.yard; site.varied = this->art.varied; site.toy = this->art.clime == Clime::Toy; site.grass = this->art.grass; site.vines = this->art.vines;
 			if (this->art.ground) { const auto &land = this->art.ground; site.ground = [&land, x, y](double u, double v) { return land(u + x, v + y); }; }
 			const std::vector<Placement> house = BuildHouse(site);
 			this->out.still.insert(this->out.still.end(), house.begin(), house.end());

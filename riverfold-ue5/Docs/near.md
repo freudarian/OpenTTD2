@@ -151,6 +151,31 @@ shortcut: the rules know no days of the week, so offices are as busy on every da
 
 Picture: project file riverfold-art/unreal-life/people-by-place.png.
 
+## A lived-in look (version 42)
+
+Joris, 2026-12-31: "the sidewalks where the houses touch the street are super clean.. like playmobile, maybe a little bit more dust and fading paint here and there? not too much", "some grass growing against walls, some vines". And "yes" to: old districts look more worn than new ones. Not built in Unreal when this was written.
+
+| What | How | Switch |
+|---|---|---|
+| Dust and splashes at the foot of walls, green where it stays damp, thin lines of rain, soot, bleached paint, and in old houses a few flakes that are gone | `M_Art`, up to 140 m away, not on glass, metal, lamps, leaves and roofs | `-RvNoWear` (also takes the grass and vines away) |
+| Dust on pavements at the side of the houses and in the gutter, stains, a few darker slabs, moss in the joints | `M_Pavement`, up to 140 m away | `-RvNoStreetWear`, with the repairs in the asphalt |
+| Grass and weeds along walls | `art::Overgrow` in `yard.h`, never before a door | `-RvNoWallGrass` |
+| Vines that turn red in autumn and are bare in winter, and ivy | the same, never before a window or a door | `-RvNoVines` |
+
+How worn a building is, 0 to 7, comes from its age, its seed and its place (`FBuilder::WearOf`): nothing in the first three years, most after 70 years, a bit less in the middle of a town. More grass and vines come with it, and what was there stays. The toy world has none of this, and the desert has no grass and no vines.
+
+The wear needs no memory of its own. It travels in the fourth number of each instance, together with the kind of thing (`FBuilder::Add`): 3 bits for the kind, 3 for the wear, 14 for the height of the foot. **Whoever reads that number must take `% 8` for the kind**, as `M_ArtGlass` does. The width of a pavement is the red of its corners (`RvLines.cpp`).
+
+Cost, counted in the oldest district of a large map (year 2020): 13 percent more pieces within a view from 100 m, 0.5 percent more triangles drawn, no shadows of grass; a square of 256 m takes 75.5 instead of 72.3 ms to put together in the background. The materials were not measured: compare a street from 10 m with and without `-RvNoWear` at Low and Medium. Grass at walls goes away with the smallest things, vines with the middle ones (`DetailOf`).
+
+Three new pieces, `WALL_GRASS`, `WALL_WEEDS` and `VINE`, 1445 in all: **all assets again**, also the winter shapes. Only the first number of `far_data.cpp` changed.
+
+Look at this in Unreal: an old street from 5 m at noon and after rain, the same in snow, a wall with a vine in summer, autumn and winter, a new district, and the toy world, which must be as clean as before. If dirt begins too high or too low on walls at a slope, the height of the foot in `FBuilder::Add` is the place.
+
+shortcut: a pavement does not know the age of its street, so it is equally dusty in old and new districts. Change this when streets keep the year they were built.
+
+Picture: project file riverfold-art/unreal-life/lived-in.png. It was drawn in Blender from a saved game, with the same sums as the materials.
+
 ## Smoke and trails
 
 `Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.
