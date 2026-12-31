@@ -10,8 +10,8 @@ static constexpr double SILENCE = 15, SILENT_TOLD = 4; ///< Seconds without a si
 static constexpr double BEHIND = 200;      ///< Steps.
 static double Clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-Guest::Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside, Ticket ticket, uint32_t least)
-	: Party(std::move(version), std::move(parallel), std::move(aside)), send(std::move(send)), name(std::move(name)), ticket(ticket), least(least)
+Guest::Guest(std::string version, std::string name, SafeFunction<void(std::vector<uint8_t>)> send, Parallel parallel, Aside aside, const secret::Key &own, uint32_t least)
+	: Party(std::move(version), std::move(parallel), std::move(aside)), send(std::move(send)), name(std::move(name)), own(own), least(least)
 {
 	this->inbox.most = MOST_FROM_HOST;
 }
@@ -28,8 +28,9 @@ void Guest::Finish(End reason, const std::string &message)
 
 void Guest::Gone() { this->Finish(End::Lost, "The connection is broken. You can come back, and your company waits for you."); }
 
-void Guest::Again()
+void Guest::Again(bool same)
 {
+	this->same = same;
 	this->state = State::Connecting;
 	this->gap = true;
 	if (this->world && !this->copying && !this->lost) this->resume = true; // Perhaps the host still knows what comes next.
@@ -94,12 +95,12 @@ void Guest::Enter()
 	this->state = State::Entering;
 	auto job = std::make_shared<Job>();
 	this->jobs.push_back(job);
-	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, ticket = this->ticket, bond = this->bond, evening = this->resume ? this->evening : 0, heard = this->go] {
+	this->aside([job, version = this->version, name = this->name, question = this->question, password = this->password, key = KeyFor(this->own, this->game), bond = this->bond, evening = this->resume ? this->evening : 0, heard = this->go, port = this->port, mark = this->mark] {
 		online::Enter e;
-		e.evening = evening; e.heard = heard;
-		e.version = version; e.name = name; e.back = ticket.player;
+		e.evening = evening; e.heard = heard; e.port = port; e.mark = mark;
+		e.version = version; e.name = name; e.key = secret::SignerOf(key);
 		if (question.rounds) e.proof = secret::Prove(password, question, Bound("game", bond), &job->reply);
-		if (ticket.player) e.ticket = secret::Prove(secret::TextOf(ticket.key), secret::AskKey(question.once), Bound("ticket", bond));
+		e.signature = secret::Sign(key, WhoFor(question.once, bond));
 		job->answer = std::move(e);
 		job->done = true;
 	});
@@ -117,9 +118,9 @@ void Guest::Take(ToGuest &message)
 		if (this->state != State::Connecting) return;
 		if (m->magic != MAGIC) { this->Finish(End::Nonsense, "This does not seem to be a game of Riverfold."); return; }
 		if (m->version != this->version) { this->Finish(End::Version, "The host has version " + m->version + ", and you have " + this->version + ". Both need the same one."); return; }
+		if (this->same && m->game != this->game) { this->Gone(); return; }
 		this->question = m->question;
 		this->game = m->game;
-		if (this->on_game) if (const Ticket better = this->on_game(m->game); better.player) this->ticket = better;
 		this->table.rules.name = m->name;
 		if (!m->password) this->question.rounds = 0;
 		else if (m->question.rounds < this->least || m->question.rounds > secret::MOST_ROUNDS) { this->Finish(End::Nonsense, "This host does not keep passwords in a safe way."); return; }
@@ -130,8 +131,6 @@ void Guest::Take(ToGuest &message)
 		if (this->state != State::Entering) return;
 		if (this->question.rounds && !secret::Same(m->reply, this->expected)) { this->Finish(End::Nonsense, "This host does not know the password, so it is not the game that you were looking for."); return; }
 		this->me = m->player;
-		if (!m->known) this->ticket.key = m->ticket; // Who is known keeps the ticket.
-		this->ticket.player = m->player;
 		this->state = State::Waiting;
 	} else if (this->me == 0) {
 		this->Finish(End::Nonsense, "The host says something at the wrong moment.");

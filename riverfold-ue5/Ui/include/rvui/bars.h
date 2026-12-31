@@ -20,7 +20,7 @@ namespace rvui {
 /** The buttons of all bars. The numbers stay: they are Button::id, and Ask::about of the tool. */
 enum class BarItem : uint32_t {
 	None = 0,
-	Track = 1, Road = 2, TramTrack = 3, Canal = 4, SecondTrack = 5, Loop = 6, Bridge = 7, Tunnel = 8,
+	Track = 1, Road = 2, TramTrack = 3, Canal = 4, SecondTrack = 5, Loop = 6, Bridge = 7, Tunnel = 8, WholeLine = 9,
 	Depot = 10, Shipyard = 11, Station = 12, BusStop = 13, TruckStop = 14, TramStop = 15, Dock = 16, Airport = 17, Heliport = 18,
 	Signals = 20, Waypoint = 21, Buoy = 22, AirPoint = 23,
 	Entrance = 30, YardHall = 31, RoofLanding = 32, Airfield = 33, Crossing = 34, Roundabout = 35, CloseTrack = 36, River = 37, Paths = 38,

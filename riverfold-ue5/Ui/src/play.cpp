@@ -104,7 +104,19 @@ Sheet Together::MakePlay(const Ask &ask)
 			what.buttons.push_back(back);
 		}
 		if (ended && role == Role::Guest) {
-			what.buttons.push_back(Press(22, "Game", "Go on alone", "Play on with this world as your own game. When you open it to the others, each of them gets their company back", Run([this] { return this->Alone(); })));
+			std::string names;
+			for (const on::Heir &h : g.Others()) if (h.player != g.Me() && !h.address.empty()) names += (names.empty() ? "" : ", ") + h.name;
+			if (!this->following) {
+				Input sure;
+				sure.need = Need::Sure; sure.question = "Join the computer of whoever goes on? It sees your address, as the last host did. You are asked once for this game.";
+				what.buttons.push_back(Grey(Press(24, "Players", "Follow the others", "When the host has stopped, one of you goes on. This finds who it is, and joins there", sure, [this](const Given &) { return Run([this] { return this->Follow(); }); }), names.empty() ? "Nobody else was here." : ""));
+			}
+			what.buttons.push_back(Press(25, "Host", "Go on as the host", "Play on with this world, and let the others in again. Everybody keeps the own company", Run([this] { return this->GoOn(); }, "The others can join now.")));
+			Part who;
+			if (this->following && this->away > 30) who.rows.push_back(Sentence("Nobody answers yet. If somebody does go on, a router is in the way there: it has to let the port of the game through. Otherwise go on as the host yourself, and the others find you.", Tone::Bad));
+			else if (!names.empty()) who.rows.push_back(Sentence("One of you can go on as the host, and the others follow. Best agree who. Also here: " + names + ".", Tone::Dim));
+			if (!who.rows.empty()) s.parts.push_back(who);
+			what.buttons.push_back(Press(22, "Game", "Go on alone", "Play on with this world as your own game. You can still open it to the others later", Run([this] { return this->Alone(); })));
 		}
 		what.buttons.push_back(Press(23, "Close", role == Role::Joining ? "Stop" : "Leave", role == Role::Joining ? "Don't join" : "Leave this game. Your company waits for you", Run([this] { this->Leave(); return std::string(); })));
 		s.parts.push_back(what);
@@ -117,6 +129,9 @@ Sheet Together::MakePlay(const Ask &ask)
 	Button name = Field(10, "Person", this->wishes.name, "How others see you", "Your name", this->wishes.name, [this](const std::string &t) -> std::string { if (!GoodName(t) || t.size() > 32) return "Choose a name of at most 32 letters."; this->wishes.name = t; return ""; });
 	me.buttons.push_back(Grey(name, this->host ? "Your name can change before a game starts or when you join one." : ""));
 	s.parts.push_back(me);
+	Part copy;
+	copy.rows.push_back(Sentence("Your companies in the games of others belong to this computer. To keep them when it breaks, copy the file " + (this->file.empty() ? "player.dat" : this->file) + " to a safe place, and give it to nobody.", Tone::Dim));
+	s.parts.push_back(copy);
 
 	Part own;
 	own.kind = Part::Kind::Buttons; own.title = this->open ? "Your game is open" : "Open your game to others";
@@ -125,7 +140,7 @@ Sheet Together::MakePlay(const Ask &ask)
 	own.buttons.push_back(Grey(*std::make_unique<Button>(Field(31, this->password.empty() ? "Unlocked" : "Locked", this->password.empty() ? "No password" : "With a password", "Only who knows the password can come in. Empty: none", "Password", this->password, [this](const std::string &t) -> std::string { if (t.size() > 100) return "This password is too long."; this->password = t; return ""; })), busy));
 	own.buttons.push_back(Grey(*std::make_unique<Button>(Amount(32, "Players", "At most " + std::to_string(this->wishes.most) + " players", "How many players may be here, with you", this->wishes.most, 2, 250, [this](int64_t n) { this->wishes.most = int32_t(n); return std::string(); })), busy));
 	own.buttons.push_back(Grey(*std::make_unique<Button>(Switch(33, "Companies", "Companies are open", "New companies let everybody play with them. Otherwise only who is invited", this->wishes.open_companies, [this] { this->wishes.open_companies = !this->wishes.open_companies; return std::string(); })), busy));
-	own.buttons.push_back(Grey(*std::make_unique<Button>(Amount(34, "Gear", "Port " + std::to_string(this->wishes.port), "Only to change when another program uses this number", this->wishes.port, 1024, 65535, [this](int64_t n) { this->wishes.port = int32_t(n); return std::string(); })), busy));
+	own.buttons.push_back(Grey(*std::make_unique<Button>(Amount(34, "Gear", "Port " + std::to_string(this->wishes.port), "Only to change when another program uses this number", this->wishes.port, 1024, 65535, [this](int64_t n) { this->wishes.port = int32_t(n); return std::string(); })), this->open ? busy : ""));
 	own.buttons.back().icon = "Settings";
 	if (this->open) {
 		Button shut = Press(35, "Close", "Close for others", "The guests leave, and you play on alone", Run([this] { this->Shut(); return std::string(); }));
@@ -143,6 +158,15 @@ Sheet Together::MakePlay(const Ask &ask)
 		const std::string at = on::OwnAddress();
 		how.rows = {Fact("Players", Say(std::to_string(this->host->People().size()) + " of " + std::to_string(this->host->Room().rules.most_players))), Fact("At home others find it by itself, or with", Say(at.empty() ? "no network" : at + ":" + std::to_string(this->wire.Port())))};
 		s.parts.push_back(how);
+		std::string missing;
+		bool came = false;
+		for (const std::string &n : this->expected) { bool here = false; for (const on::Person &p : this->host->People()) here |= p.name == n; came |= here; if (!here) missing += (missing.empty() ? "" : ", ") + n; }
+		if (!missing.empty()) {
+			Part wait;
+			wait.rows.push_back(!came && this->opened > 60 ? Sentence("Nobody has reached this computer. Its router probably does not let port " + std::to_string(this->wire.Port()) + " through. Ask one of the others to go on as the host, and to send you an invitation. Not here: " + missing + ".", Tone::Bad)
+				: Sentence("Not here yet: " + missing + ".", Tone::Dim));
+			s.parts.push_back(wait);
+		}
 		const std::string word = this->Invitation();
 		Part friends;
 		friends.kind = Part::Kind::Buttons; friends.title = "Invite a friend";
@@ -199,7 +223,7 @@ Sheet Together::MakePlay(const Ask &ask)
 			r.key = ++key;
 			r.cells = {Say(k.name.empty() ? "Riverfold" : k.name), Say(k.address)};
 			r.buttons.push_back(Press(1, "Next", "Come back", "Join it again as the same player", Run([this, a = k.address] { return this->Join(a); })));
-			r.buttons.push_back(Press(2, "Bin", "", "Forget it. Then you would be a new player there", Run([this, a = k.address] { std::erase_if(this->wishes.known, [&](const Known &o) { return o.address == a; }); return std::string(); })));
+			r.buttons.push_back(Press(2, "Bin", "", "Take it off this list. You keep your company there", Run([this, a = k.address] { std::erase_if(this->wishes.known, [&](const Known &o) { return o.address == a; }); return std::string(); })));
 			before.rows.push_back(r);
 		}
 		before.total = int32_t(before.rows.size());

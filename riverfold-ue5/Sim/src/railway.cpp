@@ -421,6 +421,54 @@ void Railway::Commit(RealTrain &t, const Ahead &step)
 	this->Index(t, true);
 }
 
+uint32_t Railway::Elder(const RealTrain &t, const std::vector<Stretch> &track, int64_t tick) const
+{
+	const RealTrain *first = nullptr;
+	for (auto &[id, o] : this->trains) {
+		if (id == t.id || (o.state != TrainState::Driving && o.state != TrainState::InDepot) || o.stopped || o.speed > 0 || o.want.empty() || o.waiting_since < 0 || tick - o.waiting_since < HOLD_TICKS) continue;
+		if (o.waiting_since >= (first ? first->waiting_since : t.waiting_since < 0 ? INT64_MAX : t.waiting_since)) continue;
+		/* Only while what holds it goes on by itself. Behind one that stands, or this one, nobody would gain. */
+		if (auto b = this->trains.find(o.blocker); o.blocker && (o.blocker == t.id || b == this->trains.end() || b->second.speed == 0)) continue;
+		bool same = false;
+		for (const Stretch &a : track) {
+			const std::vector<Foul> &fouls = this->tracks->FoulsOf(a.edge);
+			for (const Stretch &b : o.want) same |= a.edge == b.edge || std::any_of(fouls.begin(), fouls.end(), [&](const Foul &f) { return f.other == b.edge && f.to > a.from && f.from < a.to && f.other_to > b.from && f.other_from < b.to; });
+		}
+		if (same) first = &o;
+	}
+	return first ? first->id : 0;
+}
+
+/** Out of the depot, past the switch, and back the other way. Else a depot that leads away from the first station sends each new train to the other end of the line. */
+Railway::Ahead Railway::Shunt(const RealTrain &t, const Ahead &on, const Scene &scene) const
+{
+	Ahead out;
+	Part at = t.way.front(), first{};
+	double need = t.made.length + SIGNAL_GAP * 2;
+	while (true) {
+		const double length = this->tracks->net->GetEdge(at.edge)->Length(), way = first.edge ? std::min(length, need) : length;
+		const double from = at.forward ? 0 : length, to = at.forward ? way : length - way;
+		if (this->tracks->NextSignal(at, from) || this->tracks->Closed(at, from, to) || this->tracks->Enters(at, from, to, 0)) return out;
+		out.track.push_back({at.edge, std::min(from, to), std::max(from, to), at.forward});
+		out.cost += way;
+		if (first.edge && (need -= way) < LITTLE) break;
+		const std::vector<Part> next = this->tracks->After(at);
+		if (next.empty() || out.parts.size() > 20) return out;
+		at = next[0];
+		const Edge &e = *this->tracks->net->GetEdge(at.edge);
+		if (!Carries(e.rail, t.made.needs) || !this->Welcome(e.owner, t.company)) return out;
+		out.parts.push_back(at);
+		if (!first.edge && this->tracks->After({at.edge, !at.forward}).size() > 1) first = at; // Beyond the switch.
+	}
+	/* From just beyond the switch, where its last car stands then. */
+	const double length = this->tracks->net->GetEdge(first.edge)->Length();
+	if (length <= SIGNAL_GAP) return out;
+	const Ahead home = this->Look(t, {first.edge, !first.forward}, first.forward ? SIGNAL_GAP : length - SIGNAL_GAP, scene);
+	if (!home.found || (on.found && out.cost + TURN_COST + home.cost >= on.cost) || (home.aim != Aim::Berth && home.aim != Aim::None)) return out;
+	out.found = true; out.clear = home.track; out.order = t.order; out.aim = Aim::TrackEnd; out.back = SIGNAL_GAP;
+	return out;
+}
+
 /** Claims the next piece of track. False: not now. */
 bool Railway::Extend(RealTrain &t, Scene &scene)
 {
@@ -430,6 +478,7 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 	/* Only when something is free now, or from time to time, a new search. */
 	if (!t.want.empty() && !t.force && tick - t.searched < SEARCH_TICKS) {
 		t.blocker = this->Blocker(t, t.want, false, &t.block_x, &t.block_y);
+		if (!t.blocker) t.blocker = this->Elder(t, t.want, tick);
 		if (t.blocker) return false;
 	}
 	t.searched = tick;
@@ -439,6 +488,7 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 	if (!t.to_depot && !this->Decide(t, order, scene, trouble)) { t.blocker = 0; this->Vex(t, trouble, scene); return false; }
 	Spot end = this->At(t, t.claim);
 	Ahead step = this->Look(t, {end.edge->id, end.forward}, end.s, scene);
+	if (t.state == TrainState::InDepot && !t.to_depot) if (Ahead out = this->Shunt(t, step, scene); out.found) step = std::move(out);
 	/* The depot for its service lies behind it: it goes on, and turns at a station. */
 	if (!step.found && t.to_depot && !t.stay && !t.may_turn) {
 		t.to_depot = false;
@@ -460,14 +510,17 @@ bool Railway::Extend(RealTrain &t, Scene &scene)
 		return false;
 	}
 	this->Vex(t, RealTrain::Trouble::None, scene);
-	t.blocker = this->Blocker(t, step.track, false, &t.block_x, &t.block_y);
+	std::vector<Stretch> track = step.track;
+	track.insert(track.end(), step.clear.begin(), step.clear.end());
+	t.blocker = this->Blocker(t, track, false, &t.block_x, &t.block_y);
+	if (!t.blocker && !t.force) t.blocker = this->Elder(t, track, tick);
 	if (t.blocker) {
 		if (t.force && still && t.blocker != BRIDGE) {
 			this->Commit(t, step);
 			t.force = false; t.sight = true;
 			return true;
 		}
-		t.want = step.track;
+		t.want = std::move(track);
 		if (t.waiting_since < 0) t.waiting_since = tick;
 		return false;
 	}
@@ -1094,9 +1147,35 @@ std::string Railway::QueueText(const RealTrain &t) const
 	}
 	std::string text = last == &t ? "" : "The queue begins behind " + front->name + ".";
 	/* It took the path through a junction long before it needs it. */
-	const double far = this->Wanted(*front, last->want).first - front->head;
+	const double met = this->Wanted(*front, last->want).first, far = met - front->head;
 	if (front->speed > 1 && far > 400) text += (text.empty() ? "" : " ") + Text("%s is still %.1f km away. Another signal closer to the junction lets others go first.", front->name.c_str(), far / 1000);
+	/* Without signals all the track that hangs together takes one train, also where the two never meet. */
+	if (met < 0 && !last->want.empty() && !front->way.empty()) text += (text.empty() ? "" : " ") + Text("%s is not in the way itself, but no signal stands between the two. A signal there lets both drive.", front->name.c_str());
 	return text;
+}
+
+std::string Railway::HoldText(const RealTrain &t, const Scene &scene) const
+{
+	const int64_t tick = scene.economy.clock.tick;
+	auto waits = [&](const RealTrain &one) { return one.state == TrainState::Driving && one.speed == 0 && one.waiting_since >= 0 && tick - one.waiting_since >= HOLD_TICKS; };
+	auto before = [&](const RealTrain &one) -> const RealTrain * {
+		auto o = one.blocker == one.id ? this->trains.end() : this->trains.find(one.blocker);
+		return o == this->trains.end() || !waits(o->second) ? nullptr : &o->second;
+	};
+	/* Only the front of a queue: a place to pass behind it helps nobody. */
+	if (!waits(t) || t.blocker == t.id || before(t)) return "";
+	std::string names;
+	int count = 0;
+	for (auto &[id, other] : this->trains) {
+		if (id == t.id || other.company != t.company || !waits(other)) continue;
+		const RealTrain *front = &other;
+		for (int k = 0; k < 50 && front != &t; k++) if (!(front = before(*front))) break;
+		if (front != &t || this->GoalText(other, scene) == this->GoalText(t, scene)) continue;
+		if (++count <= 3) names += (count == 1 ? "" : ", ") + other.name;
+	}
+	if (!count) return "";
+	if (count > 3) names += Text(" and %d more", count - 3);
+	return Text("While it waits, it holds up trains to other places: %s. A loop here, before the branch, lets them pass.", names.c_str());
 }
 
 bool Railway::Pose(const RealTrain &t, int car, double behind, Vec3 &front, Vec3 &back) const

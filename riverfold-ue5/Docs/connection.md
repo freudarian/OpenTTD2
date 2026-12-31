@@ -33,7 +33,7 @@ The class `rvui::Together` (together.md) does all of this list except the first 
 | Loading without a stop | A guest that says nothing for 15 seconds is dropped. So `Poll` and `Update` go on while the picture of a new world is made. |
 | The world on the screen | After `on_new_world` everything is drawn again. `Now()` of a guest is null until then. |
 | Commands | Every place that calls `World::Do` or `World::Step` now goes through one spot: `Host::Do` / `Guest::Do`, and `Update` makes the steps. This is the largest piece of work. A game alone can be a `Host` without guests, so there is only one way. |
-| Files | The ticket of a guest for each game (`Pass()`), the book of the host (`Book()`), and the last addresses. |
+| Files | The lasting key of a player, the book of the host (`Book()`), and the last addresses. |
 | The version | A text that changes with each version of the rules: the number of the saves and one made from the text of the rules (`Docs/server.md`, "The same version"). |
 
 The whole connection, for a host:
@@ -98,12 +98,16 @@ On 2026-12-31 several programs played over a line that loses and delays real pac
 |---|---|
 | Delay of 100 to 600 ms there and back, 0.5 to 3% of the packets lost | Plays. An answer to a command takes the delay and 0.2 to 0.4 s |
 | Line gone for up to two minutes (tried: 5, 10, 14 and 30 seconds, also in the full world below) | After 8 seconds of silence the guest calls again by itself, because TCP asks more and more rarely. It is back within 0.5 to 4 seconds of the line, without loading the world. What it did just before arrives then. In the full world it needs 5 seconds more to catch up with 30 |
-| Longer | The same, and the world is loaded again |
-| The host stops for good, one guest goes on and opens the game | The others and the first host join there, and each has the own company |
+| Longer (tried: 150 and 280 seconds, and a computer that sleeps for 150) | The same, and the world is loaded again: back within 4 seconds in a small world |
+| Longer than five minutes (tried: 330 seconds) | The guest stops calling and says so. The button brings it back, with the company |
+| A full world with five players for twenty minutes: 33 breaks of 0.5 to 35 seconds, some at the same time, building all the while, a crash of the host, two changes of host | Everybody comes back each time, and keeps the company |
+| The host stops, one goes on, two follow | Both are there within 3 seconds, without an address or a click more |
+| That one vanishes without a word, another goes on, and its router lets nobody in for 80 seconds | Both sides read what is probably wrong. The other one comes within 2 seconds of the router |
+| The host stops for good, one guest goes on and opens the game | The others and the first host join there, and each has the own company. "Go on alone" is there at once, also in a full world |
 | The game of the host crashes, and is opened again from its last save | The guests come back by themselves, when it is open within five minutes |
 | Joining a full world of 32 km with 2,500 vehicles (31 MB) | 30 seconds at 20 Mbit/s, 75 at 8 Mbit/s with 300 ms and 0.5% lost |
 | The same with a computer that needs many times longer for each step | Catches up in 8 seconds, and the host keeps its speed |
 
 ## Tried with somebody in the middle
 
-`Sim/tests/line_test.cpp` puts a program between a caller and a host that changes one bit, repeats, swaps, leaves out, shortens and cuts messages, says old ones again, or stops passing them on without telling anybody. The line then ends with a sentence for the player, and nothing that was changed ever reaches the game. Whoever comes back with the ticket has the same company. Seven lines together cost about 0.004 ms of work for each step of the game, both ends counted.
+`Sim/tests/line_test.cpp` puts a program between a caller and a host that changes one bit, repeats, swaps, leaves out, shortens and cuts messages, says old ones again, or stops passing them on without telling anybody. The line then ends with a sentence for the player, and nothing that was changed ever reaches the game. Whoever comes back with the same key has the same company. Seven lines together cost about 0.004 ms of work for each step of the game, both ends counted.

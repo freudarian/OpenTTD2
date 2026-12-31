@@ -2,6 +2,7 @@
 #include "rv/surface.h"
 #include "rv/tuning.h"
 #include "rv/world.h"
+#include "rv/route.h"
 #include "rv/airfield.h"
 #include "rv/safe.h"
 #include "rv/footprints.h"
@@ -351,7 +352,10 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 		const Vec2 a{c.draft.ax / 1000.0, c.draft.ay / 1000.0}, b{c.draft.bx / 1000.0, c.draft.by / 1000.0};
 		quays = this->QuaysNear((a + b) * 0.5, std::min(4000.0, (b - a).Length() + 200));
 	}
-	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() && c.plots.empty() ? nullptr : &first, c.walls.empty() ? nullptr : &c.walls, &walls);
+	/* The land follows when all pieces lie there. Else the earth of one piece is in the way of the next, and what the preview showed is refused. */
+	std::pair<std::vector<uint32_t>, std::vector<uint32_t>> shape;
+	const bool together = !c.more.empty() && c.walls.empty();
+	Result r = this->Lay(player, c.draft, parallel, c.rows.empty() && c.plots.empty() ? nullptr : &first, c.walls.empty() ? nullptr : &c.walls, &walls, together ? &shape : nullptr);
 	if (!r.ok || (c.more.empty() && c.rows.empty() && c.walls.empty() && c.plots.empty())) return r;
 	/* First the land behind the walls, for everything that stands on it. */
 	if (!c.walls.empty()) {
@@ -363,9 +367,9 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 	}
 	std::vector<const Draft *> rest;
 	for (const Draft &d : c.more) rest.push_back(&d);
-	if (rest.size() > 30) rest.resize(30);
+	if (rest.size() > LINE_MOST - 1) rest.resize(LINE_MOST - 1);
 	for (const Draft *d : rest) {
-		Result next = this->Lay(player, *d, parallel);
+		Result next = this->Lay(player, *d, parallel, nullptr, nullptr, nullptr, together ? &shape : nullptr);
 		if (next.ok) {
 			this->past[player].back().tied = true;
 			r.tiles.insert(r.tiles.end(), next.tiles.begin(), next.tiles.end());
@@ -378,6 +382,11 @@ Result World::Run(uint8_t player, const Build &c, const Parallel &parallel)
 		next.tiles = r.tiles;
 		next.cost = 0;
 		return next;
+	}
+	if (together) {
+		std::vector<LandChange> &land_log = this->past[player].back().land;
+		FitLand(this->land, *this->net, shape.first, shape.second, parallel, land_log);
+		AddTiles(r, land_log);
 	}
 	if (!c.walls.empty() && !c.more.empty()) {
 		Result now = this->PutWalls(player, walls, quays, true, parallel);
@@ -481,7 +490,7 @@ World::Preview World::Try(const Build &build, uint8_t company) const
 	return out;
 }
 
-Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep, const std::vector<WallRow> *rows, WallPlan *walls)
+Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, Plan *keep, const std::vector<WallRow> *rows, WallPlan *walls, std::pair<std::vector<uint32_t>, std::vector<uint32_t>> *shape)
 {
 	Result r;
 	Plan plan = MakePlan(this->land, *this->net, *this->houses, draft, this->LookAround({std::shared_ptr<void>(), this->woods.get()}, this->payer).get());
@@ -501,7 +510,12 @@ Result World::Lay(uint8_t player, const Draft &draft, const Parallel &parallel, 
 	this->SetNet(plan.after, plan.rails, plan.split, plan.streets);
 	if (plan.layout && plan.layout != this->stations->Plan()) { p.layout_before = this->stations->Plan(); p.layout_after = plan.layout; this->Platforms(plan.layout); }
 	this->Pay(plan.cost, p, r);
-	FitLand(this->land, *this->net, plan.fresh, plan.touched, parallel, p.land);
+	if (shape) {
+		auto &[edges, nodes] = *shape;
+		for (auto &[old, parts] : plan.split) if (std::erase(edges, old)) for (uint32_t id : parts) if (std::find(plan.fresh.begin(), plan.fresh.end(), id) == plan.fresh.end()) edges.push_back(id);
+		edges.insert(edges.end(), plan.fresh.begin(), plan.fresh.end());
+		nodes.insert(nodes.end(), plan.touched.begin(), plan.touched.end());
+	} else FitLand(this->land, *this->net, plan.fresh, plan.touched, parallel, p.land);
 	if (keep) *keep = plan;
 	if (this->woods) {
 		if (plan.trees > 0) this->Displease(p, plan.line[plan.line.size() / 2].XY(), -plan.trees, 150);

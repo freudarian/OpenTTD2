@@ -234,7 +234,7 @@ Thought Think(const World &w, const Hand &h)
 {
 	Thought t;
 	const Kit *k = KitOf(h.ask.window);
-	if (!k || !k->work || !w.Money() || (!h.over && !h.down)) return t;
+	if (!k || !k->work || !w.Money() || (!h.over && !h.down && !h.line.ends)) return t; // A whole line stays in the picture on the way to the button that builds it.
 	t.work = [g = Moment(w, h, *k), h, k](const Terrain &land) {
 		Preview p = k->grip == Kit::Grip::Brush && g->map && !g->map->Inside(h.at.x, h.at.y) ? Fail(k->name, "This is beyond the edge of the map.") : h.ask.kind == 1 && k->window >= Window::Draw && k->window <= Window::PlaceAirport ? TakeAway(*g, land, h) : k->work(*g, land, h);
 		AddSizes(land, h, *k, p);
@@ -252,6 +252,9 @@ Thought Think(const World &w, const Hand &h)
 	for (Vec2 p : {h.at, h.down ? h.from : h.at}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
 	if (h.line.on) for (Vec2 p : {h.line.from, h.line.way, h.line.pin, h.line.turn}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
 	put(uint64_t(h.line.on) | uint64_t(h.line.pulls) << 1 | uint64_t(h.line.leaves) << 2 | uint64_t(h.line.pinned) << 3 | uint64_t(h.line.arrives) << 4); put(uint64_t(std::llround(h.line.from_up * 100) + 100000));
+	put(h.line.ends); put(uint64_t(h.line.grip + 1));
+	for (Vec2 p : h.line.through) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
+	put(uint64_t(std::llround(h.line.to.x * 4))); put(uint64_t(std::llround(h.line.to.y * 4)));
 	put(h.down); put(h.other); put(h.rests >= SEARCH_AFTER); put(h.held); put(h.ends.size());
 	put(uint64_t(reinterpret_cast<uintptr_t>(w.Net().get()))); put(w.tick / 40);
 	t.key = key ? key : 1;

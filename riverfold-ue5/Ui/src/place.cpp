@@ -212,6 +212,7 @@ static Preview TrainDepot(const Ground &g, const Terrain &land, const Hand &h)
 		Preview p = done(plan, a.plan.cost, {By(h.ask, Build{lead}), By(h.ask, BuildRails{there})});
 		p.marks.insert(p.marks.begin(), OfPlan(a.plan));
 		p.facts.push_back(Fact("With", Say(Long(a.plan.length) + (e ? " of track and a switch" : " of track"))));
+		if (!e) p.facts.push_back(Fact("Look out", Say("not joined to a line yet: draw a track to it", Tone::Warning)));
 		p.after = a.plan.after; p.edges = a.plan.fresh;
 		return p;
 	};

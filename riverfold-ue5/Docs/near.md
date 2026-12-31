@@ -164,7 +164,7 @@ Why hardly anybody saw the animals of version 41: most were shown up to 140 m on
 | Gulls follow every second ship | 420 m | `-RvNoShipGulls` |
 | Pigeons on each square; on chimneys above 13 degrees, when no fire burns there | 380 m | `-RvNoPigeons` |
 
-At most 16 animals at Low, 28 at Medium, 40 at High and 60 at Ultra, or `-RvAnimals=` with a number; `-RvAnimals=0` for none. When there are more, all distances shrink together until it fits, so none vanishes at once. Birds go to sleep softly at dusk. Swallows and butterflies are there from April to September, and geese in March, October and November.
+The distances are for Ultra. At Low half of it and at Medium 70%, but gulls and pigeons keep the 85% of High, so that they are also there from 300 m high. At most 16 animals at Low, 28 at Medium, 40 at High and 60 at Ultra, or `-RvAnimals=` with a number; `-RvAnimals=0` for none. When there are more, all distances shrink together until it fits, so none vanishes at once. Birds go to sleep softly at dusk. Swallows and butterflies are there from April to September, and geese in March, October and November.
 
 Cost, measured on the cloud computer: 65 animals with 200 threats are 219 pieces and 0.05 ms a frame. What it costs to draw them is not measured, and neither is looking for the squares on the worker, which is more work than before where deer live.
 
@@ -173,6 +173,7 @@ Look at this in Unreal: a harbour from 200 m with a ship that arrives and leaves
 shortcut: no pigeons on a square where a house within 45 m stands higher than 39 m above it, because they would have to fly between towers. Gulls and deer don't look out for other ships or single trees.
 
 Picture: project file riverfold-art/unreal-animals/birds-and-deer.jpg.
+
 ## A lived-in look (version 42)
 
 Joris, 2026-12-31: "the sidewalks where the houses touch the street are super clean.. like playmobile, maybe a little bit more dust and fading paint here and there? not too much", "some grass growing against walls, some vines". And "yes" to: old districts look more worn than new ones. Not built in Unreal when this was written.

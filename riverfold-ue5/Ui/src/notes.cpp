@@ -58,6 +58,7 @@ static bool Needs(const World &w, Kind kind, const Unit &u, AdviceKind what)
 		}
 		case AdviceKind::FarDepot: return AllOf(w, kind).Due(u, *w.Money(), 3);
 		case AdviceKind::ShortPlatform: return kind == Kind::Train && u.state == TrainState::AtStation && u.caller.windows > 1;
+		case AdviceKind::HoldsUp: return kind == Kind::Train && u.speed == 0 && !w.Rail()->HoldText(static_cast<const RealTrain &>(u), Eyes(w).scene).empty();
 		case AdviceKind::ShortRunway: {
 			if (kind != Kind::Plane) return false;
 			const int32_t runway = rv::ItemOf(PlaneModels(), static_cast<const Plane &>(u).model).runway;
@@ -117,7 +118,7 @@ Ask AdviceAsk(const Advice &a, const Ask &me)
 Sheet MakeAdvice(const World &w, const Ask &ask)
 {
 	static constexpr size_t SHOWN = 6;
-	static const char *const ICONS[] = {"Lost", "Money", "Age", "Orders", "Orders", "Station", "Airport", "Depot"};
+	static const char *const ICONS[] = {"Lost", "Money", "Age", "Orders", "Orders", "Station", "Airport", "Depot", "Signal"};
 	static_assert(std::size(ICONS) == size_t(AdviceKind::COUNT));
 	Sheet s;
 	s.title = "Advice"; s.icon = "Info"; s.company = ask.company;
@@ -127,8 +128,8 @@ Sheet MakeAdvice(const World &w, const Ask &ask)
 	if (ask.about < 1 || a.kind >= AdviceKind::COUNT || kind == Kind::All || kind >= Kind::COUNT) { s.gone = true; return s; }
 	std::vector<const Unit *> all;
 	for (const uint64_t key : ask.picked) if (const Unit *u = KindOf(key) == kind ? Find(w, kind, IdOf(key)) : nullptr; u && u->company == ask.company) {
-		/* A train that has left a short platform still is too long for it, and a runway does not grow while it flies. */
-		if (a.kind != AdviceKind::ShortPlatform && !Needs(w, kind, *u, a.kind)) continue;
+		/* A train that has left a short platform still is too long for it, and one that goes on now waits there again next time. */
+		if (a.kind != AdviceKind::ShortPlatform && a.kind != AdviceKind::HoldsUp && !Needs(w, kind, *u, a.kind)) continue;
 		all.push_back(u); a.vehicles.push_back(u->id); a.names.push_back(u->name);
 	}
 	if (all.empty()) { s.gone = true; return s; }
@@ -139,6 +140,7 @@ Sheet MakeAdvice(const World &w, const Ask &ask)
 	LostWhy why;
 	if (a.kind == AdviceKind::Lost && kind == Kind::Train) why = WhyLost(w, static_cast<const RealTrain &>(*all[0]));
 	if (a.kind == AdviceKind::Lost && kind == Kind::Road) why = WhyLost(w, static_cast<const RoadVehicle &>(*all[0]));
+	if (a.kind == AdviceKind::HoldsUp && kind == Kind::Train) why.text = w.Rail()->HoldText(static_cast<const RealTrain &>(*all[0]), Eyes(w).scene);
 	if (!why.text.empty()) a.remedy = all.size() > 1 ? all[0]->name + ": " + why.text : why.text; // The others may be lost for another reason.
 	Part text;
 	Row what = Sentence(a.text);
@@ -164,7 +166,7 @@ Sheet MakeAdvice(const World &w, const Ask &ask)
 	if (a.kind == AdviceKind::Old) more.buttons.push_back(Press(3, "Renew", "Renewal", "Old vehicles can be replaced by themselves", Go(About(ask, Window::Replace, kind, 0))));
 	if (a.kind != AdviceKind::ShortPlatform && a.kind != AdviceKind::ShortRunway && a.kind != AdviceKind::FarDepot) {
 		Ask list = About(ask, Window::Fleet, kind, 0);
-		list.filter = {int32_t(a.kind == AdviceKind::Loss ? FleetState::Losing : a.kind == AdviceKind::Old ? FleetState::Old : FleetState::Trouble)};
+		list.filter = {int32_t(a.kind == AdviceKind::Loss ? FleetState::Losing : a.kind == AdviceKind::Old ? FleetState::Old : a.kind == AdviceKind::HoldsUp ? FleetState::Jammed : FleetState::Trouble)};
 		more.buttons.push_back(Press(4, "List", "All of them", "The list of vehicles with the same problem", Go(list)));
 	}
 	Ask news = About(ask, Window::News, Kind::All, 0);

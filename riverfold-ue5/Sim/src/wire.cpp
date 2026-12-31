@@ -458,11 +458,14 @@ struct Wire::Works {
 		if (!l.veil->Ready()) {
 			/* Something that is no game of this version is seen at its first letters. */
 			const size_t seen = std::min(l.came.size(), OPENING_SIZE);
-			if (std::memcmp(l.came.data(), OPENING, seen) != 0 || l.came.size() > 1000) { this->End(id, "What answers there is no game of Riverfold, or one of another version."); return false; }
+			const char *other = "What answers there is no game of Riverfold, or one of another version.";
+			if (std::memcmp(l.came.data(), OPENING, seen) != 0) { this->End(id, other); return false; }
 			if (seen < OPENING_SIZE) return true;
 			at = OPENING_SIZE;
 			std::vector<uint8_t> message, answer;
 			const size_t size = whole(&message);
+			/* Once it is whole, more may stand behind it: a host that has answered speaks at once. */
+			if (!size && l.came.size() > 1000) { this->End(id, other); return false; }
 			if (!size) return true;
 			at += size;
 			if (l.called) {

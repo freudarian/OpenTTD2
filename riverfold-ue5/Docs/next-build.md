@@ -291,6 +291,22 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+## Version 42, so far
+
+Not built in Unreal yet. Join it only after 41. **All assets again** (1446 pieces, `dev.sh assets`), once, when 42 closes. **And the sounds** (`RvMakeAssets -RvSounds`, the log must say 117): `dev.sh assets` does not make them, and without them the old ones play and nothing says so. A new file of the game: `RvAnimals.cpp`. The saves stay version 14.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| "Whole line" and "Whole road" in the build bars: two clicks, the game looks for a cheap and a flat way, and only "Build it" builds. A track planned over many kilometres is drawn with fewer strokes, and from far away also as a thin line | [bars.md](bars.md), "A whole line from two clicks" | `dev.sh look 42-whole`. Look at the pale second way, and pull the line while the camera moves: the search runs beside the frames, so nothing may stop |
+| Trains wait less at busy crossings and leave a depot the right way; a whole line between two platforms costs about as much as one without them; two warnings "Look out" (rules and windows only) | [trains.md](trains.md), [bars.md](bars.md) | a whole line between two platforms, and one across an own track: it goes over it, or says that trains wait there |
+| A player proves who they are with a signature that fits one line only, and "Go on alone" takes the world as it is, also a full one (rules and windows only). A list of players of 41 is not read: the game says so, the world stays fine, and everybody comes in as a new player | [multiplayer.md](multiplayer.md) | as a guest in a full world, after the host has stopped: "Go on alone". The usual loading picture, without a long still picture before it |
+| When the host stops, one player goes on as the host and the others follow; the window for playing together says which file to keep a copy of. One line in `RvEvening.cpp` gives that file its full name. New buttons in the window Play: 24 and 25 | [multiplayer.md](multiplayer.md), "The others follow by themselves" | three programs or computers: the host stops, one presses "Go on as the host", the other "Follow the others". Then the same with the host's cable pulled out |
+| An advice about trains that hold up others while they wait | [news.md](news.md) | a single track with trains to two places |
+| People in suits near offices, and straw hats, overalls and baskets in villages | [near.md](near.md), "People who fit the place" | `dev.sh look 42-offices` and `look 42-village`; off with -RvNoFolk |
+| Seventeen more recordings, so that buses, trucks, trains, ships and aircraft of different kinds and years sound different. Those of the toy world that Joris found bad are not in it | [atmosphere.md](atmosphere.md), "Which vehicle has which sound" | make the sounds again (`RvMakeAssets -RvSounds`): the log must say 117. `Sound/calculated/whistle.ogg` is gone, a recording stands in its place |
+| Dust and splashes at the foot of walls, faded paint, grass along walls, vines, dusty pavements; more at old houses, nothing in the toy world. The number that says what kind of thing an instance is now also holds this: a material that reads it takes `% 8` | [near.md](near.md), "A lived-in look" | `dev.sh look 42-worn`, and by hand after rain, in snow and in the toy world; people and vehicles must have no dirt at their feet, because they have three numbers for each instance and not the fourth; off with -RvNoWear, -RvNoStreetWear, -RvNoWallGrass and -RvNoVines. To measure: a street from 10 m with and without -RvNoWear at Low and Medium |
+| Gulls before docks and behind ships, pigeons on squares and chimneys. Deer are not shown, only with -RvDeer | [near.md](near.md), "Birds and deer" | `dev.sh look 42-gulls` and `look 42-pigeons`; off with -RvNoGulls, -RvNoShipGulls and -RvNoPigeons. To measure: with and without -RvAnimals=0 |
+
 ## Version 41
 
 Not built in Unreal yet. No assets again. A new file of the game: `RvBoarding.cpp`. The saves stay version 14.
@@ -365,7 +381,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 ### Pictures of what nobody has seen yet: `dev.sh look`
 
-`Scripts/dev.sh look 41` makes the pictures with 41 in their name, `look 40` to `look 37` those of the versions before, `look` all 81, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+`Scripts/dev.sh look 42` makes the pictures with 42 in their name, `look 41` to `look 37` those of the versions before, `look` all 87, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.

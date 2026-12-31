@@ -40,7 +40,7 @@ A game for one player can also be a `Host` without guests. Then others can join 
 ## A guest
 
 ```cpp
-Guest guest(GameVersion, "Anna", send, parallel, aside, ticket);
+Guest guest(GameVersion, "Anna", send, parallel, aside, own);
 guest.on_new_world = [&] { /* draw everything again from guest.Now() */ };
 guest.Update(seconds);                  // Each frame.
 Draw(*guest.Now(), guest.Between());
@@ -49,7 +49,8 @@ uint32_t number = guest.Do(command);    // Asks the host.
 
 - `Stands()`, `Text()` and `Progress()` say what happens while joining, and why it ended.
 - **What I do feels immediate:** `Do` only asks. Until `on_done` comes with the same number, the command stands in `Hoped()`. Draw its draft as if it were built. When the host says no, `on_refused` comes with the reason. When the world says no, `on_done` has a `Result` that is not ok.
-- Save `Pass()` for each game. With that ticket somebody comes back as the same player, with the same company. It stays the same for as long as the host knows the player, also when the line breaks while joining or the host goes on from an older save.
+- `own` is the lasting key of this computer (`secret::RandomKey()`, once). Keep it: with the same key somebody comes back as the same player, with the same company, also when the line breaks while joining or the host goes on from an older save.
+- **How the host knows somebody:** each game gets another key out of the lasting one (`KeyFor`), so nobody sees that it is the same player elsewhere. The guest sends the open half, and signs the question of the host together with the mark of this one line (`WhoFor`). The secret half never leaves the computer. A host can do nothing with a signature: on another line, in another game or a second time it is wrong.
 - A guest first watches. `Do(StartCompany)` starts a company, `Join(company, password)` joins one, `Join(0)` watches again. Whoever started a company that still exists cannot start another one: they join it again, or the host closes it.
 - The list of players (`People()`, `Room()`) can be a moment earlier than the world: look up a company before you use it.
 - After a broken line `Again()` knocks as the same player on a new line, and the last world stays in `Now()`. The host keeps the last two minutes (at most 16 MB): the guest says which `Go` came last, gets the rest (`Resumed`), sends again what never arrived, and goes on with the same world. Undo stays too. After a longer break, or when the host has another world, the whole world comes, and the player hears that the last things did not arrive. `rvui::Together` calls it by itself.
@@ -66,9 +67,17 @@ uint32_t number = guest.Do(command);    // Asks the host.
 
 ## When the host stops for good
 
-Each guest has the names, the companies and the locks of the tickets of everybody (`Heirs`), so with `Guest::Book()` any of them can go on as the host. Each game has a number that stays the same (`Host::Game()`), and the host says it first. So a player who comes to that game at another address finds the right ticket, and gets the own company back. The first host too: `Host::Own` gives that player a ticket like the others. A name alone gives nothing: that player watches, and the host can give a company in the window Players.
+Each guest has the names, the companies and the open keys of everybody (`Heirs`), so with `Guest::Book()` any of them can go on as the host. Each game has a number that stays the same (`Host::Game()`), and the host says it first. So a player who comes to that game at another address has the right key, and gets the own company back. The first host too: `Host::Own` gives that player a key like the others. A name alone gives nothing: that player watches, and the host can give a company in the window Players.
 
-Passwords of the game and of companies do not travel, so those companies only let in who was in them. Whoever goes on as the host could, with changed code, learn the tickets of who comes there, and use them in the first game. So go on with people you trust.
+Passwords of companies do not travel, so those companies only let in who was in them. The password of the game stays the same, because everybody knows it. Whoever goes on as the host learns nothing that opens a company in the first game, but decides everything in the new one. So go on with people you trust.
+
+**The others follow by themselves** (`Together::Follow`, `Together::GoOn`):
+
+- A guest says at which port it would open a game (`Guest::port`), and the mark of its line (`Guest::mark`). The host adds the address that it sees, and gives that to the players of this game only, only while somebody is here. A saved game or the book never holds it.
+- When the host has stopped, a player may choose "Follow the others" or "Go on as the host". Following asks once for each game, because the next host sees one's address. Who agreed before follows without a question, also 20 seconds after a host has vanished without a word.
+- Who follows calls the last host, the others and the games open at home in turn, a few seconds each, for five minutes. The mark has to be right, and the number of the game too (`Guest::Again(true)`): another game of the same player is not meant. The last world can be seen meanwhile.
+- **A router in the way:** a computer cannot know whether a silent address is a router or somebody who does not go on. So after 30 seconds the followers read both, with the advice to go on themselves. Who went on reads after a minute that nobody has come, with the number of the port. Who follows then finds the next one by itself. The one whom nobody could reach comes with an invitation.
+- The mark of a line is the same in all games, so players who meet in two games could see that somebody is the same. That is so with an invitation too.
 
 ## The same world
 

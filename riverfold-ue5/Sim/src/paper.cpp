@@ -246,6 +246,7 @@ void PutIntoWords(Advice &a)
 		case AdviceKind::ShortPlatform: say("is longer than its platform.", "are longer than their platforms.", "Make the platform longer, or the train shorter. Until then loading takes several times as long."); break;
 		case AdviceKind::ShortRunway: say("needs a longer runway.", "need a longer runway.", "Choose a larger airport or a smaller aircraft. Landing here is dangerous."); break;
 		case AdviceKind::FarDepot: say("finds no depot near its line.", "find no depot near their lines.", "So nothing is repaired or renewed. Put a depot where they come past, or give them an order for one."); break;
+		case AdviceKind::HoldsUp: say("holds up others while it waits.", "hold up others while they wait.", "Build a loop where it waits, before the branch, so that trains to other places can pass."); break;
 		default: break;
 	}
 }

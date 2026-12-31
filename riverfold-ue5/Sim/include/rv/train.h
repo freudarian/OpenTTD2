@@ -176,6 +176,7 @@ public:
 	bool KeptFrom(uint32_t berth, uint32_t list) const { auto k = this->kept.find(berth); return k != this->kept.end() && k->second != list && this->lists.contains(k->second); }
 	std::string StatusOf(const RealTrain &train, const Scene &scene) const; ///< One clear sentence.
 	std::string QueueText(const RealTrain &train) const;                    ///< For one that waits in a queue: who stands at the front, and whether a signal is missing. Empty: nothing to add.
+	std::string HoldText(const RealTrain &train, const Scene &scene) const; ///< Which trains with another goal stand behind this one while it waits, and what helps. Empty: none.
 	struct Light { bool green; uint32_t train; }; ///< For whom it is green, or because of whom it is red.
 	Light LightOf(const Signal &signal) const;
 	std::vector<Stretch> ClaimOf(const RealTrain &train) const;
@@ -224,6 +225,7 @@ private:
 		double cost = 0;
 		std::vector<Part> parts;           ///< New ones.
 		std::vector<Stretch> track;
+		std::vector<Stretch> clear;        ///< This must be free as well, for the way back after turning around.
 		Aim aim = Aim::None;
 		uint32_t goal = 0, calls_at = 0;
 		double back = 0;                   ///< The train stops so far before the end of the track.
@@ -237,6 +239,8 @@ private:
 	Ahead Look(const RealTrain &train, Part from, double s, const Scene &scene) const;
 	const class Leaves *leaves = nullptr;  ///< Of the scene, during a step or a command.
 	uint32_t Blocker(const RealTrain &train, const std::vector<Stretch> &track, bool turned = false, double *x = nullptr, double *y = nullptr) const;
+	Ahead Shunt(const RealTrain &train, const Ahead &on, const Scene &scene) const; ///< @param on The way without turning around.
+	uint32_t Elder(const RealTrain &train, const std::vector<Stretch> &track, int64_t tick) const; ///< A train that has waited longer, a minute at least, for track that this one could have now. 0: none.
 	bool ExitFree(const Signal &entrance, uint32_t train, int depth) const;
 	bool PieceFree(int piece, uint32_t train, uint32_t *who = nullptr) const;
 	bool Extend(RealTrain &train, Scene &scene);

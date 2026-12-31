@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <optional>
 #include <queue>
+#include <set>
 
 namespace rv {
 
@@ -12,8 +14,15 @@ namespace {
 
 class Finder {
 public:
-	Finder(const Terrain &land, const Network &net, const Surroundings &around, const RouteWish &wish) : land(land), net(net), around(around), wish(wish), rules(RulesOf(wish.kind, wish.road)) {}
+	Finder(const Terrain &land, const Network &net, const Surroundings &around, const RouteWish &wish) : land(land), net(net), around(around), wish(wish), asked(wish), rules(RulesOf(wish.kind, wish.road)) { if (wish.grade > 0) this->rules.grade = std::min(this->rules.grade, wish.grade); }
 
+	/** Again with another manner costs little: it looks at the land once. */
+	Route Find(int manner, bool over)
+	{
+		this->wish = this->asked;
+		this->wish.manner = manner; this->wish.over = over;
+		return this->Find();
+	}
 	Route Find()
 	{
 		Route out;
@@ -25,27 +34,37 @@ public:
 		/* More of them where the way must turn far. */
 		auto lead = [&](Vec2 way) {
 			const double cosine = std::clamp(way.Dot(across), -0.5, 1.0), turn = std::sqrt((1 - cosine) / (1 + cosine));
-			return std::min(track ? std::max(150.0, this->rules.radius * 1.3 * turn + 20) : 40.0, far / 5);
+			return std::min(track ? std::max(150.0, this->rules.radius * 1.3 * turn + 20) * this->wish.lead : 40.0, far / 5);
 		};
 		const bool leaves = this->wish.leave.Length() > 0.5, arrives = this->wish.arrive.Length() > 0.5;
 		const Vec2 a = leaves ? this->wish.a + this->wish.leave * lead(this->wish.leave) : this->wish.a;
 		const Vec2 b = arrives ? this->wish.b - this->wish.arrive * lead(this->wish.arrive) : this->wish.b;
-		std::vector<Vec2> chain = this->Search(a, b);
+		if (this->all.empty()) this->all = this->Search(a, b);
+		std::vector<Vec2> chain = this->all;
 		if (chain.empty()) { out.problem = "There is no way between these places."; return out; }
 		/* As few corners as possible first. When a bend then finds no room, a line that follows the search more or less closely may have it. */
-		const std::vector<Vec2> all = chain;
 		const int manner = track ? this->wish.manner : -1;
 		constexpr double LOOSE[] = {1.08, 1.3, 1.02, 1.7};
 		for (int k = manner < 0 ? 0 : manner * 2; k < (manner < 0 ? 4 : manner * 2 + 2) && k < 4; k++) {
 			const double loose = LOOSE[k];
-			chain = this->Pull(all, loose);
+			chain = this->Pull(this->all, loose);
 			if (leaves) chain.insert(chain.begin(), this->wish.a);
 			if (arrives) chain.push_back(this->wish.b);
 			out = this->Round(chain, leaves ? 2 : 1, arrives ? 2 : 1);
 			if (!out.drafts.empty() || !track) break;
 		}
 		/* Between houses and in hills those corners are often too sharp for a train. */
-		if (out.drafts.empty() && track && leaves && arrives && (manner < 0 || manner == 2)) if (Route round = this->Swing(); !round.drafts.empty()) out = round;
+		if (out.drafts.empty() && track && ((leaves && arrives) || this->wish.patient) && (manner < 0 || manner == 2)) {
+			/* A free end arrives in the direction that has room: first straight on, then more and more aside. */
+			const size_t few = std::min<size_t>(3, this->all.size() - 1);
+			if (!leaves) this->wish.leave = (this->all[few] - this->all[0]).Unit();
+			const Vec2 on = arrives ? this->wish.arrive : (this->all.back() - this->all[this->all.size() - 1 - few]).Unit();
+			for (int turn : {0, 2, -2, 4, -4}) {
+				if (turn && arrives) break;
+				if (!arrives) this->wish.arrive = on * Cos(turn * PI / 12) + on.Left() * Sin(turn * PI / 12);
+				if (Route round = this->Swing(!leaves); !round.drafts.empty()) { out = round; break; }
+			}
+		}
 		if (out.drafts.empty() && manner >= 0 && manner < 2) out.more = true;
 		this->Heights(out);
 		return out;
@@ -55,8 +74,10 @@ private:
 	const Terrain &land;
 	const Network &net;
 	const Surroundings &around;
-	const RouteWish &wish;
-	const Rules &rules;
+	RouteWish wish;
+	const RouteWish asked;
+	Rules rules;
+	std::vector<Vec2> all; ///< What the first search found.
 	double cell = 50, x0 = 0, y0 = 0;
 	int wide = 0, deep = 0;
 	/** What the grid knows of a place. */
@@ -175,12 +196,14 @@ private:
 	/**
 	 * A search that only knows straight pieces and bends that a train can take, so its way always has room for them. It begins and ends in the wished directions.
 	 * It uses the places that the first search has looked at.
+	 * @param any It may begin in any direction.
 	 */
-	Route Swing()
+	Route Swing(bool any)
 	{
 		constexpr int WAYS = 24;             // Directions, 15 degrees apart.
 		constexpr double EAGER = 1.3, TURN = 2 * PI / WAYS;
-		constexpr int MOST = 8000, ROUNDS = 3;
+		constexpr int ROUNDS = 3;
+		const size_t MOST = this->wish.patient ? 100000 : 8000;
 		Route out;
 		out.problem = "There is no room for the bends.";
 		if (this->spots.empty()) return out;
@@ -218,6 +241,7 @@ private:
 			nodes[0].state = start * WAYS;
 			best[size_t(nodes[0].state)] = 0;
 			open.push({0, 0});
+			for (int k = 1; any && k < WAYS; k++) { nodes.push_back({this->wish.a, 0, -1, start * WAYS + k, uint8_t(k), 0}); best[size_t(start * WAYS + k)] = 0; open.push({0, k}); }
 			/* The last part goes straight on, takes one bend, and arrives in the wished direction. */
 			int from = -1;
 			Vec2 corner;
@@ -242,7 +266,7 @@ private:
 				if (two < 0 || nodes[size_t(n)].cost + one + two >= least) return;
 				least = nodes[size_t(n)].cost + one + two; from = n; corner = c;
 			};
-			while (!open.empty() && nodes.size() < size_t(MOST)) {
+			while (!open.empty() && nodes.size() < MOST) {
 				const auto [guess, n] = open.top();
 				open.pop();
 				if (guess >= least) break;
@@ -301,6 +325,8 @@ private:
 				if ((corner - at).Length() - cut < 60) cut = std::max(radius * tangent, (corner - at).Length() - 60);
 				if ((b - corner).Length() - cut < 60) cut = std::max(radius * tangent, (b - corner).Length() - 60);
 				cut = std::min(cut, room);
+				/* What is left on a side is no piece when it is shorter than a piece can be. Then the bend begins or ends there. */
+				for (double side : {(corner - at).Length(), (b - corner).Length()}) if (side - cut > 1 && side - cut < this->rules.shortest + 2) cut = side <= room ? side : std::max(radius * tangent, side - this->rules.shortest - 2);
 				const Vec2 p = corner - way * cut, q = corner + arrive * cut;
 				if ((p - at).Length() > 5) line(at, p, way); 
 				found.drafts.push_back(this->Part((p - at).Length() > 5 ? p : at, q, way));
@@ -435,12 +461,23 @@ private:
 		/* Above the trains of others, as MakePlan does it, so that each joint is high enough already. */
 		for (size_t i = 1; i + 1 < places.size(); i++) for (uint32_t id : this->net.Near(places[i].x - 6, places[i].y - 6, places[i].x + 6, places[i].y + 6)) {
 			const Edge &e = *this->net.GetEdge(id);
-			if (e.kind != Kind::Track || !e.owner || e.owner == this->around.company) continue;
+			if (e.kind != Kind::Track || !e.owner) continue;
+			if (e.owner == this->around.company && (!this->wish.over || std::min((places[i] - places.front()).Length(), (places[i] - places.back()).Length()) < 250)) continue; // It joins them at its ends.
 			if (const Hit h = NearestOf(e, places[i], false); h.edge && h.distance < 6) wish.fixed[int(i)] = std::max(wish.ground[i], e.Z(h.s) + RulesOf(e).room + 0.3);
+		}
+		/* Over two tracks beside each other, or along a steep bank, it stays as high as it must be at the highest of them. */
+		const int final_one = int(places.size()) - 1;
+		for (const bool on : {true, false}) {
+			double high = -1e9;
+			for (int k = 1; k < final_one; k++) {
+				high -= SPACING * wish.limit;
+				if (auto f = wish.fixed.find(on ? k : final_one - k); f != wish.fixed.end()) f->second = high = std::max(high, f->second);
+			}
 		}
 		const std::vector<double> z = Profile(wish);
 		for (size_t i = 0; i < z.size(); i++) out.hard += z[i] > wish.ground[i] + 9 || z[i] < wish.ground[i] - TUNNEL_DEPTH - 1 ? SPACING : 0;
-		if (this->wish.kind == Kind::Track) for (size_t i = 1; i < z.size(); i++) if (std::abs(z[i] - z[i - 1]) > this->rules.grade * SPACING * 1.05) { out = {}; out.problem = "It is too steep between these places."; return; }
+		/* A player sees where, so there the piece itself says it. */
+		if (this->wish.kind == Kind::Track && !this->wish.patient) for (size_t i = 1; i < z.size(); i++) if (std::abs(z[i] - z[i - 1]) > this->rules.grade * SPACING * 1.05) { out = {}; out.problem = "It is too steep between these places."; return; }
 		out.cost = int64_t(out.length) * this->rules.price + int64_t(out.hard) * this->rules.bridge;
 		for (size_t i = 1; i < out.drafts.size(); i++) {
 			const size_t k = size_t(joints[i]);
@@ -527,8 +564,157 @@ private:
 	}
 };
 
+/* ---------------------------------------------------------------- A whole line for a player */
+
+/** One row of drafts after another on a network that grows. Where a piece comes out a little too steep, the height of its end moves. */
+struct Layer {
+	const Terrain *land;
+	const Network *net;
+	const std::vector<House> *houses;
+	std::vector<Plan> plans;
+	std::vector<Surroundings> around; ///< After each of them. One more than the plans.
+
+	void Put(size_t i, const Draft &d)
+	{
+		this->plans.resize(i); this->around.resize(i + 1);
+		Surroundings now = this->around[i];
+		Plan p = MakePlan(*this->land, i ? *this->plans[i - 1].after : *this->net, *this->houses, d, &now);
+		if (p.ok) {
+			if (p.layout) now.layout = p.layout;
+			if (p.rails) now.rails = p.rails;
+			if (p.streets) now.streets = p.streets;
+		}
+		this->plans.push_back(std::move(p)); this->around.push_back(std::move(now));
+	}
+	/** Own tracks that it meets on the same height, not at its ends. */
+	int Crosses(size_t from) const
+	{
+		std::set<uint32_t> met;
+		if (from < this->plans.size()) for (size_t i = from; i < this->plans.size(); i++) for (const Vec3 &p : this->plans[i].line) {
+			if (std::min((p.XY() - this->plans[from].line.front().XY()).Length(), (p.XY() - this->plans.back().line.back().XY()).Length()) < 60) continue;
+			for (uint32_t id : this->net->Near(p.x - 5, p.y - 5, p.x + 5, p.y + 5)) if (const Edge *e = this->net->GetEdge(id); e && e->kind == Kind::Track && e->owner == this->around[0].company) if (const Hit h = NearestOf(*e, p.XY(), false); h.edge && h.distance < 4 && std::abs(e->Z(h.s) - p.z) < 1) met.insert(id);
+		}
+		return int(met.size());
+	}
+	bool Ok() const { return !this->plans.empty() && this->plans.back().ok; }
+	bool Add(const std::vector<Draft> &drafts)
+	{
+		static constexpr int32_t MOVES[] = {-700, 700, -1500, 1500, -3000, 3000, -5000, 5000, -8000, 8000}; // Millimetres.
+		const size_t first = this->plans.size();
+		for (size_t n = 0; n < drafts.size(); n++) {
+			const size_t i = first + n;
+			this->Put(i, drafts[n]);
+			if (this->Ok()) continue;
+			const Plan bad = this->plans.back();
+			auto moved = [&](size_t k, int32_t by) { Draft d = drafts[k]; d.b_up += by; return d; };
+			if (n + 1 < drafts.size()) for (int32_t by : MOVES) { this->Put(i, moved(n, by)); if (this->Ok()) break; }
+			if (!this->Ok() && n > 0) {
+				const Draft was = this->plans[i - 1].draft;
+				for (int32_t by : MOVES) {
+					this->Put(i - 1, moved(n - 1, by));
+					if (!this->Ok()) continue;
+					this->Put(i, drafts[n]);
+					if (n + 1 < drafts.size()) for (int32_t more : MOVES) { if (this->Ok() || more * by < 0) continue; this->Put(i, moved(n, more)); }
+					if (this->Ok()) break;
+				}
+				if (!this->Ok()) this->Put(i - 1, was);
+			}
+			if (this->Ok() && this->plans.size() == i + 1) continue;
+			this->plans.resize(i); this->plans.push_back(bad); // As it was wished, with its reason.
+			return false;
+		}
+		return true;
+	}
+	int64_t Cost(size_t from) const { int64_t sum = 0; for (size_t i = from; i < this->plans.size(); i++) sum += this->plans[i].cost; return sum; }
+};
+
 } // namespace
 
 Route FindRoute(const Terrain &land, const Network &net, const Surroundings &around, const RouteWish &wish) { return Finder(land, net, around, wish).Find(); }
+
+
+WholeLine FindLine(const Terrain &land, const Network &net, const std::vector<House> &houses, const Surroundings &around, const LineWish &wish)
+{
+	WholeLine out;
+	const size_t n = wish.points.size();
+	const Rules &rules = RulesOf(wish.like.kind, wish.like.road);
+	if (n < 2) { out.problem = "Click where it begins, and then where it ends."; return out; }
+	auto ground = [&](Vec2 p) { const double z = land.Height(p.x, p.y), water = land.Water(p.x, p.y, z); return std::max(z + rules.drop, (water == Terrain::NO_WATER ? 0 : water) + rules.water); };
+	/* Where it joins something, the direction and the height are given. */
+	struct End { Vec2 p, way; double z = 0, slope = 0; bool joins = false; };
+	auto end_at = [&](Vec2 p, Vec2 to) {
+		End e;
+		e.p = p; e.z = ground(p);
+		const Snap snap = FindSnap(net, wish.like.kind, p);
+		if (snap.type == Snap::None) return e;
+		e.joins = true; e.p = snap.p.XY(); e.z = snap.p.z;
+		double best = -2;
+		for (Vec2 way : WaysOn(net, wish.like.kind, snap)) if (const double along = way.Dot((to - e.p).Unit()); along > best) { best = along; e.way = way; }
+		if (best > -2) SlopeAt(net, snap, e.way, e.slope);
+		return e;
+	};
+	const End from = end_at(wish.points[0], wish.points[1]), to = end_at(wish.points[n - 1], wish.points[n - 2]);
+	Layer done{&land, &net, &houses, {}, {around}};
+	Vec2 leave = from.way;
+	for (size_t i = 0; i + 1 < n; i++) {
+		const bool first = i == 0, last = i + 2 == n;
+		RouteWish leg;
+		leg.kind = wish.like.kind; leg.road = wish.like.road; leg.rail = wish.like.rail;
+		leg.a = first ? from.p : wish.points[i]; leg.b = last ? to.p : wish.points[i + 1];
+		leg.leave = leave;
+		leg.arrive = last ? to.way * -1 : (wish.points[i + 2] - leg.a).Unit();
+		leg.level = (first && from.joins) || (last && to.joins);
+		leg.a_z = first ? from.z : ground(leg.a); leg.a_slope = first ? from.slope : 0;
+		leg.b_z = last ? to.z : ground(leg.b); leg.b_slope = last ? -to.slope : 0;
+		leg.patient = true;
+		if (wish.flat) leg.grade = rules.grade / 2;
+		leave = leg.arrive;
+		/* Every manner that can be built, and the cheapest of them. */
+		std::optional<Layer> best;
+		int64_t least = 0;
+		std::string problem;
+		Vec3 where{(leg.a.x + leg.b.x) / 2, (leg.a.y + leg.b.y) / 2, 0};
+		std::optional<Layer> bad;
+		/* When none of them can, once more as if less steep slopes were possible: that way goes around more hills. */
+		const int manners = leg.kind == Kind::Track ? 3 : 1;
+		/* Where it leaves a platform the first bend decides which valley it finds. So it tries that nearer and farther away. */
+		static constexpr double LEADS[] = {1, 2.5, 5};
+		const int leads = leg.kind == Kind::Track && ((first && from.joins) || (last && to.joins)) ? int(std::size(LEADS)) : 1;
+		for (int k = 0; k < leads * 2 && (k < leads || !best); k++) {
+			leg.lead = LEADS[k % leads];
+			if (k == leads) leg.grade = (wish.flat ? 0.35 : 0.7) * rules.grade;
+			Finder finder(land, net, around, leg);
+			for (int manner = 0; manner < manners; manner++) for (bool over : {false, true}) {
+				Route route = finder.Find(manner, over);
+				if (route.drafts.empty()) { if (problem.empty()) problem = route.problem; break; }
+				for (Draft &d : route.drafts) {
+					d.bridge = wish.like.bridge; d.wish = wish.like.wish; d.opens = wish.like.opens; d.one_way = wish.like.one_way; d.tram = wish.like.tram;
+					if (wish.flat) d.own_grade = int32_t(std::llround(rules.grade * 500));
+				}
+				Layer now = done;
+				const bool good = now.Add(route.drafts);
+				/* A crossing costs nothing to build, but one train then waits for the other. So it is worth a bridge. */
+				const int crosses = leg.kind == Kind::Track ? now.Crosses(done.plans.size()) : 0;
+				const int64_t worth = good ? now.Cost(done.plans.size()) + crosses * tune::CROSSING_WORTH / 1000 * around.rate / 1000 : 0;
+				if (good && (!best || worth < least)) { least = worth; best = now; }
+				if (!good && !bad) bad = std::move(now);
+				if (!crosses) break;
+			}
+		}
+		if (!best) {
+			if (bad) { done = std::move(*bad); problem = done.plans.back().problem; where = done.plans.back().where; }
+			out.problem = problem.empty() ? "There is no way between these places." : problem;
+			out.where = where; out.leg = i;
+			break;
+		}
+		done = std::move(*best);
+	}
+	if (out.problem.empty() && done.plans.size() > LINE_MOST) { out.problem = "This is too long for one time. Choose an end that is nearer, and go on from there."; out.where = done.plans.back().line.back(); }
+	for (const Plan &p : done.plans) out.length += p.length;
+	out.cost = done.Cost(0);
+	out.crosses = wish.like.kind == Kind::Track ? done.Crosses(0) : 0;
+	out.plans = std::move(done.plans);
+	return out;
+}
 
 } // namespace rv
