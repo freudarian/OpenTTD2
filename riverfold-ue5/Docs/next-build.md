@@ -309,7 +309,7 @@ Riskiest of the quality: changing `sg.` groups while playing has never run with 
 
 ## Version 37, closed for new features
 
-Not built in Unreal yet. Version 36 is f7a655875. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves have version 12, and games of version 2 can no longer be opened. What never ran in Unreal stands below the table, riskiest first.
+Built on Windows without a repair (9ycqxj 5e637db26). Version 36 is f7a655875. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves have version 12, and games of version 2 can no longer be opened. What never ran in Unreal stands below the table, riskiest first.
 
 | What | Where | How to see it |
 | --- | --- | --- |
