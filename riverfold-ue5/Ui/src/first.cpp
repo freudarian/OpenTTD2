@@ -41,14 +41,14 @@ bool Runs(const Act &a)
 
 /** The stops of a company: how many stations, and what the newest one is for. */
 struct Halts { size_t stations = 0; uint32_t newest = 0; StopKind kind = StopKind::Bus; std::vector<std::pair<uint32_t, Vec2>> places; };
-Halts HaltsOf(const World &w, uint8_t company)
+Halts HaltsOf(const World &w, uint8_t company, bool rail)
 {
 	Halts out;
 	const LayoutPtr plan = w.Stops()->Plan();
 	std::map<uint32_t, Vec2> seen;
 	auto add = [&](uint32_t id, uint32_t station, StopKind kind, Vec2 p) {
 		const auto o = plan->owners.find(station);
-		if (o == plan->owners.end() || o->second != company) return;
+		if (o == plan->owners.end() || o->second != company || (rail && kind != StopKind::Rail)) return;
 		seen.try_emplace(station, p);
 		if (id >= out.newest) { out.newest = id; out.kind = kind; }
 	};
@@ -60,6 +60,30 @@ Halts HaltsOf(const World &w, uint8_t company)
 	}
 	out.stations = seen.size();
 	out.places.assign(seen.begin(), seen.end());
+	return out;
+}
+
+/** What the first railway can carry: from an industry near the first stops of the company to the nearest one that needs it. In The River Bend it is grain, from the farm to the mill. */
+struct Freight { Vec2 from, to; std::string cargo, maker, taker; };
+std::optional<Freight> FreightFor(const World &w, const Halts &halts)
+{
+	static constexpr double LEAST = 900, MOST = 5000; // Shorter is for trucks, longer is dear for a beginner.
+	if (halts.places.empty()) return {};
+	const Vec2 here = halts.places.front().second;
+	std::optional<Freight> out;
+	double best = 1e18;
+	const auto &all = w.Money()->industries;
+	auto works = [](const Industry &i) { return i.site && !i.gone && i.state != WorkState::Building && SpecOf(i.kind).siting != Siting::Offshore; };
+	for (auto &[ia, a] : all) if (works(a) && SlotsOf(a.kind).in.empty()) for (const Cargo c : SlotsOf(a.kind).out) {
+		const double near = (a.site->Middle() - here).Length() - (c == Cargo::Grain ? 3000 : 0); // A farm is the friendliest beginning, so it may be farther away.
+		if (near >= best) continue;
+		for (auto &[ib, b] : all) if (works(b) && SlotsOf(b.kind).In(c) >= 0) {
+			const double way = (a.site->Middle() - b.site->Middle()).Length();
+			if (way < LEAST || way > MOST || near + way >= best) continue;
+			best = near + way;
+			out = Freight{a.site->Middle(), b.site->Middle(), Lower(NameOf(c)), Lower(SpecOf(a.kind).name), Lower(SpecOf(b.kind).name)};
+		}
+	}
 	return out;
 }
 
@@ -94,6 +118,20 @@ NextStep Begin(const World &w, const Ask &me, const Hand *hand, const std::vecto
 	if (Open(open, Window::RoadBar) && tool == uint32_t(BarItem::TruckStop)) return Told(At::Begin, "Click on a road beside an industry. The words beside the mouse say what it brings.", "TruckStop");
 	if (Open(open, Window::RoadBar)) return ToTool(At::Begin, open, hand, Window::RoadBar, BarItem::BusStop, "BusStop", "Click on Bus stop. People come to a stop on foot, so it must be near their houses.", "Click on a street where many people live. The words beside the mouse say how many.");
 	return ToTool(At::Begin, open, hand, Window::RoadBar, BarItem::BusStop, "Bus", "Bring people from one place to another, and earn money with it. A bus line is the easiest beginning: click on Roads.", "");
+}
+
+/** The first line earns, and now a railway. */
+NextStep Railway(const World &w, const Ask &me, const Hand *hand, const std::vector<Ask> &open, const Freight &f)
+{
+	NextStep s = Begin(w, me, hand, open);
+	if (!Open(open, Window::RailBar)) {
+		s = Told(At::Begin, "Well done, this line earns money. Now a railway: a train can bring " + f.cargo + " from the " + f.maker + " to the " + f.taker + ". Click on Railway.", "Train");
+		s.bar = Window::RailBar;
+	} else if (hand && hand->ask.about == uint32_t(BarItem::Track) && !s.press) {
+		s.text = hand->line.on ? "And now where it ends: beside the " + f.taker + "." : "Click where the track begins: beside the " + f.maker + ".";
+		s.at = hand->line.on ? f.to : f.from;
+	}
+	return s;
 }
 
 NextStep Second(Sort sort, const Hand *hand, const std::vector<Ask> &open)
@@ -161,18 +199,30 @@ NextStep StepOf(const World &w, const Ask &me, const Hand *hand, const std::vect
 	Kind kind = Kind::Road;
 	int far = -1;
 	size_t orders = 0;
-	Each(w, Kind::All, company, [&](Kind k, const Unit &u) {
+	size_t many = 0;
+	bool rail = false;                     // The lesson after the first line: only trains count.
+	const auto look = [&](Kind k, const Unit &u) {
+		many++;
 		const Dispatch &all = AllOf(w, k);
 		const auto l = all.lists.find(u.list);
 		const size_t n = l == all.lists.end() ? 0 : l->second.orders.size();
 		const int come = u.earned + u.earned_before > 0 ? 5 : n >= 2 && !u.stopped ? 4 : n >= 2 ? 3 : n == 1 ? 2 : 1;
 		if (come < far || (come == far && best && u.id < best->id)) return;
 		best = &u; kind = k; far = come; orders = n;
-	});
+	};
+	Each(w, Kind::All, company, look);
+	Halts halts = HaltsOf(w, company, false);
+	/* Whoever has a train that earns, or many vehicles, needs no lesson. */
+	std::optional<Freight> freight;
+	if (far == 5 && kind != Kind::Train && many < 6) if (freight = FreightFor(w, halts); freight) {
+		rail = true; best = nullptr; far = -1; orders = 0;
+		Each(w, Kind::Train, company, look);
+		halts = HaltsOf(w, company, true);
+	}
+	if (far == 5 && kind == Kind::Train) { NextStep s = Told(At::Done, "Well done, your railway earns money. Before a second train comes on the same track, it needs signals and a place to pass.", "Money"); s.done = true; return s; }
 	if (far == 5) { NextStep s = Told(At::Done, "Well done, this line earns money. Longer ways pay more, and more vehicles carry more.", "Money"); s.done = true; return s; }
 
-	const Halts halts = HaltsOf(w, company);
-	Sort sort = Sort::Bus;
+	Sort sort = rail ? Sort::Train : Sort::Bus;
 	if (best) sort = kind == Kind::Train ? Sort::Train : kind == Kind::Ship ? Sort::Ship : kind == Kind::Plane ? Sort::Plane : halts.kind == StopKind::Truck ? Sort::Truck : Sort::Bus;
 	else if (halts.stations) switch (halts.kind) {
 		case StopKind::Rail: sort = Sort::Train; break;
@@ -185,7 +235,7 @@ NextStep StepOf(const World &w, const Ask &me, const Hand *hand, const std::vect
 	if (sort == Sort::Bus && !sheds.empty() && sheds.back().tram) sort = Sort::Tram;
 
 	if (!best) {
-		if (!halts.stations) return Begin(w, me, hand, open);
+		if (!halts.stations) return freight ? Railway(w, me, hand, open, *freight) : Begin(w, me, hand, open);
 		if (halts.stations == 1) return Second(sort, hand, open);
 		if (sheds.empty()) return NoShed(sort, hand, open);
 	}

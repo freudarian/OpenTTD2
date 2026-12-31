@@ -40,4 +40,12 @@ bool Chooser::Frame(Display &screen, double seconds, double card, bool whole)
 	return true;
 }
 
+double LoadedPart(double views, int left, int most)
+{
+	if (views >= 1) return 1;
+	/* A first start makes thousands of programs, which takes far longer than all views. Later starts make a handful. */
+	const double share = most / (most + 300.0);
+	return views * (1 - share) + (most ? share * (most - left) / most : 0);
+}
+
 } // namespace rvui
