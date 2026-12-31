@@ -4374,6 +4374,14 @@ en Cotton reel
 # to
 en Goods tram that rolls out its own thread.
 # to
+en Drum
+# to
+en A toy drum on wheels. It leaves on the first beat.
+# to
+en Domino
+# to
+en Long and dotted. It has never been knocked over.
+# to
 
 # Sim road_world
 en There are no depots here.
