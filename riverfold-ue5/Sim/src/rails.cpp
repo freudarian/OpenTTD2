@@ -490,18 +490,18 @@ struct RailBuilder {
 		double room = 0;        ///< Metres from here to the next switch or crossing.
 	};
 	/** So many metres further away. */
-	std::pair<Vec2, Vec2> Further(Part p, double s, double far, bool *platform = nullptr) const
+	std::pair<Vec2, Vec2> Further(Part p, double s, double ahead, bool *platform = nullptr) const
 	{
 		for (int k = 0;; k++) {
 			const Edge &e = *this->tracks.Get(p.edge);
 			if (platform) *platform |= HoldsStop(this->stations, p.edge);
 			const double left = p.forward ? e.Length() - s : s;
 			const std::vector<Part> next = this->tracks.After(p);
-			if (far <= left || next.size() != 1 || k > 40) {
-				s = std::clamp(p.forward ? s + far : s - far, 0.0, e.Length());
+			if (ahead <= left || next.size() != 1 || k > 40) {
+				s = std::clamp(p.forward ? s + ahead : s - ahead, 0.0, e.Length());
 				return {e.path.At(s), e.path.Direction(s) * (p.forward ? 1 : -1)};
 			}
-			far -= left;
+			ahead -= left;
 			p = next[0];
 			s = p.forward ? 0 : this->tracks.Get(p.edge)->Length();
 		}
@@ -517,20 +517,20 @@ struct RailBuilder {
 		for (size_t i = 0; i < open.size() && i < 200; i++) {
 			auto [p, s] = open[i];
 			const Edge &e = *this->tracks.Get(p.edge);
-			auto far = [&](double at) { return p.forward ? at - s : s - at; };
+			auto ahead = [&](double at) { return p.forward ? at - s : s - at; };
 			/* The first place without a switch near it, or where a platform begins. */
 			double best = 1e18;
 			bool place = false;
 			std::vector<const Berth *> platforms;
 			for (auto &[id, b] : this->stations.berths) if (b.kind == StopKind::Rail && b.edge == p.edge) platforms.push_back(&b);
 			const double end = p.forward ? e.Length() : 0;
-			for (double d = 0; d <= far(end) && best > 1e17; d += 2) {
+			for (double d = 0; d <= ahead(end) && best > 1e17; d += 2) {
 				const double at = p.forward ? s + d : s - d;
 				for (const Berth *b : platforms) if (at > b->from && at < b->to) best = d;
 				if (best > 1e17 && !this->tracks.Fouled(p.edge, at) && !this->NoSignal(p.edge, at) && this->tracks.RoomBehind(p, at) >= fits) { best = d; place = true; }
 			}
 			/* The other tracks that it touches on the way there. */
-			for (const Foul &f : this->tracks.FoulsOf(p.edge)) if (far(p.forward ? f.to : f.from) > 0 && far(p.forward ? f.from : f.to) < best && zones.insert({f.other, f.other_from}).second) {
+			for (const Foul &f : this->tracks.FoulsOf(p.edge)) if (ahead(p.forward ? f.to : f.from) > 0 && ahead(p.forward ? f.from : f.to) < best && zones.insert({f.other, f.other_from}).second) {
 				for (bool forward : {true, false}) open.push_back({{f.other, forward}, (f.other_from + f.other_to) / 2});
 			}
 			if (best < 1e17) {
@@ -560,8 +560,8 @@ struct RailBuilder {
 			if (!x.free) { pairs = false; continue; } // The end of a platform is a place to wait too.
 			/* Tracks that go along with this one, here and further on: how far to the left of it. */
 			bool platform = false;
-			auto along = [&](double far) {
-				const auto [q, out_there] = this->Further(x.p, x.s, far, &platform);
+			auto along = [&](double ahead) {
+				const auto [q, out_there] = this->Further(x.p, x.s, ahead, &platform);
 				std::vector<double> found;
 				for (uint32_t id : this->tracks.net->Near(q.x - 20, q.y - 20, q.x + 20, q.y + 20)) if (const Edge *o = this->tracks.Get(id); o && this->Mine(*o)) {
 					double off = 20, left = 0;
@@ -581,10 +581,10 @@ struct RailBuilder {
 			double s = x.s, gone = 0;
 			for (int k = 0; k < 40 && gone < std::min(x.room, 1000.0); k++) {
 				const double length = this->tracks.Get(p.edge)->Length();
-				for (const Signal *y : this->tracks.SignalsOf(p.edge)) if (const double far = gone + (p.forward ? y->s - s : s - y->s); far > -20 && far < x.room) {
+				for (const Signal *y : this->tracks.SignalsOf(p.edge)) if (const double ahead = gone + (p.forward ? y->s - s : s - y->s); ahead > -20 && ahead < x.room) {
 					const bool away = y->forward == p.forward;
 					one_way |= away && y->one_way;
-					if (far < 100) (away ? out : in) = true;
+					if (ahead < 100) (away ? out : in) = true;
 				}
 				gone += p.forward ? length - s : s;
 				const std::vector<Part> next = this->tracks.After(p);

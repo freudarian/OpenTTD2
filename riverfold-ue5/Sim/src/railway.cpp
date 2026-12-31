@@ -292,7 +292,11 @@ Railway::Route Railway::Find(const RealTrain &t, Part from, double start, const 
 			const Edge &track = *net.GetEdge(n.edge);
 			if (!Carries(track.rail, t.made.needs) || (track.owner != left && !this->Welcome(track.owner, t.company))) continue;
 			double more = 0;
-			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) { more = TAKEN_COST; break; }
+			if (auto l = this->on.find(n.edge); l != this->on.end()) for (uint32_t id : l->second) if (id != t.id) {
+				/* Behind another one it only waits. Opposite one that comes both would stand for ever. */
+				const auto &way = rv::ItemOf(this->trains, id).way;
+				more = std::max(more, std::find(way.begin(), way.end(), Part{n.edge, !n.forward}) != way.end() ? HEAD_ON_COST : TAKEN_COST);
+			}
 			reach(n, more, false);
 		}
 		if (!next.empty() || (first && rest < SIGNAL_GAP + 1)) return;

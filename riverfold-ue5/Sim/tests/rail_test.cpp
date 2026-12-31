@@ -620,7 +620,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xd72392961acb2630;
+	constexpr uint64_t EXPECTED = 0x3ae436b13560fe71;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);
@@ -961,6 +961,14 @@ static void TestHandy()
 		r = w.Do({1, Build{d}}, Threads);
 		Check(r.ok && wide > 6 && ends_at(ends[1]) == 2 && ends_at(ends[0]) == 2, "the second goes around the platform " + r.message, wide);
 	}
+
+	/* Over a road at a sharp angle there is a bridge, where there is room for the climb. */
+	Check(w.Do(Line(Kind::Road, {-1500, 1200}, {-300, 1200}), Threads).ok, "a road");
+	r = w.Do(Line(Kind::Track, {-1700, 1010}, {-100, 1390}), Threads);
+	double high = 0;
+	for (uint32_t id = 1; r.ok && id < w.Net()->edges.size(); id++) if (const Edge *e = w.Net()->GetEdge(id); e && e->kind == Kind::Track && e->Length() > 1600) high = e->Z(e->Length() / 2) - w.land.Height(-900, 1200);
+	Check(r.ok && high > 5, "a track goes over a road at a sharp angle " + r.message, high);
+	Check(!w.Do(Line(Kind::Track, {-1100, 1180}, {-960, 1215}), Threads).ok, "and a short one is refused");
 
 	/* Two stations with a line between them. */
 	auto station = [&](double x) { StationDraft s; s.ax = Mm(x); s.bx = Mm(x + 120); s.join = JOIN_NONE; r = w.Do({1, BuildStation{s}}, Threads); return r.ok ? r.id : 0; };
