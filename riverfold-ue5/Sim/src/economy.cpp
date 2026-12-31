@@ -851,13 +851,15 @@ void Economy::MonthOfIndustries(Outside &outside)
 	for (auto &[id, i] : this->industries) {
 		if (i.state == WorkState::Building) continue;
 		const Party me{Party::Type::Industry, id};
-		if (i.state == WorkState::Full && !i.past.empty()) {
+		if ((i.state == WorkState::Full || i.state == WorkState::Waiting) && !i.past.empty()) {
 			/* It has just stopped taking supplies. Vehicles go on, full, and earn nothing: their owners must hear it. */
 			const Slots &slots = SlotsOf(i.kind);
-			std::vector<Cargo> stays, full;
+			std::vector<Cargo> stays, full, lacks;
+			for (size_t s = 0; s < slots.in.size(); s++) if (i.missing >> s & 1) lacks.push_back(slots.in[s]);
 			for (size_t s = 0; s < slots.in.size(); s++) if (i.now.got[s] == 0 && i.past.back().got[s] > 0 && i.in[s] >= MostIn(i.kind, int(s))) stays.push_back(slots.in[s]);
 			for (size_t s = 0; s < slots.out.size(); s++) if (i.blocked >> s & 1) full.push_back(slots.out[s]);
 			if (!stays.empty() && !full.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has no room for more " + Listed(stays, "and") + ", because its store for " + Listed(full, "and") + " is full. It works again when somebody carries that away" + (std::all_of(full.begin(), full.end(), ShopSells) ? ", to a town for example." : "."));
+			else if (!stays.empty() && !lacks.empty()) this->TellServed(i, NewsKind::StationAccepts, i.name + " has no room for more " + Listed(stays, "and") + ", because it waits for " + Listed(lacks, "and") + ". It works again when somebody brings that.");
 		}
 		i.past.push_back(i.now);
 		if (i.past.size() > Industry::HISTORY) i.past.pop_front();
