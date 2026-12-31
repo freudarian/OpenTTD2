@@ -288,10 +288,13 @@ Fourteen pictures of 39 (project files, `look-39-*`). Right now: rows on the fie
 | Marshes looked like camouflage from above | softer and greener spots from 150 m on, in `M_Land` (materials again) | none |
 | The desert was bare between the cacti | groups of dry grass, gorse and stones within 420 m (`Scrub` in `RvNear.cpp`), no new models | `-RvNoScrub` |
 | Flower beds on slopes in the toy world stuck out | they lie along the slope (`BuildSlope`) | none |
+| Rows on fields were wide torn stripes | narrower strips of ground between the rows, nearly closed in ripe grain (`M_Land`, `M_Field`; picture riverfold-art/unreal-look/rows-39-to-40.png, left 39, right 40) | none |
+| Houses beside a square had walled-up windows on that side (`01-town-street-day`) | a square or park counts no longer as a neighbour with walls (`AddBuilding`) | none |
+| At Low a dark triangle stood in the bushes before the town hall (`level0-city-street`) | probably Nanite, which keeps the area of leaves and so blew up the small closed body of a calm bush; `SM_Bush_Calm` and `SM_Bramble_Calm` are made without that (all assets again). A guess: look there again | none |
 
 What to look for: `edge-small-low` and `edge-large-low` show sea up to the sky, without a line at 40 km; far land in `beach-low` a little hazier but not white; a misty morning and rain are paler, not glaring, and a night is as before (`-RvMist=1`). The colours of the mist were calculated from the pictures, not seen in the game.
 
-Not repaired here: ribs in steep slopes that run at an angle to the grid (`beach-low` beside the airport, the right bank of `toy-bridge`). That is the shape of the land, for the maps thread.
+Not repaired here: at Low the spire of the church and some slate roofs still have streaks of shadow, less than in 38 (speed thread, `r.Shadow.Virtual.NormalBias`). No strip of light between house and shadow any more. Ribs in steep slopes that run at an angle to the grid (`beach-low` beside the airport, the right bank of `toy-bridge`). That is the shape of the land, for the maps thread.
 
 ## Stations, truck stops and headquarters of each world
 
