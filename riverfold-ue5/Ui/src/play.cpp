@@ -105,18 +105,28 @@ Sheet Together::MakePlay(const Ask &ask)
 		}
 		if (ended && role == Role::Guest) {
 			std::string names;
+			const bool others = std::any_of(g.People().begin(), g.People().end(), [&](const on::Person &p) { return p.id != g.Me() && !p.host; });
 			for (const on::Heir &h : g.Others()) if (h.player != g.Me() && !h.address.empty()) names += (names.empty() ? "" : ", ") + h.name;
 			if (!this->following) {
 				Input sure;
 				sure.need = Need::Sure; sure.question = "Join the computer of whoever goes on? It sees your address, as the last host did. You are asked once for this game.";
-				what.buttons.push_back(Grey(Press(24, "Players", "Follow the others", "When the host has stopped, one of you goes on. This finds who it is, and joins there", sure, [this](const Given &) { return Run([this] { return this->Follow(); }); }), names.empty() ? "Nobody else was here." : ""));
+				what.buttons.push_back(Grey(Press(24, "Players", "Follow the others", "When the host has stopped, one of you goes on. This finds who it is, and joins there", sure, [this](const Given &) { return Run([this] { return this->Follow(); }); }), names.empty() ? others ? "None of the others can be found." : "Nobody else was here." : ""));
 			}
 			what.buttons.push_back(Press(25, "Host", "Go on as the host", "Play on with this world, and let the others in again. Everybody keeps the own company", Run([this] { return this->GoOn(); }, "The others can join now.")));
 			Part who;
 			if (this->following && this->away > 30) who.rows.push_back(Sentence("Nobody answers yet. If somebody does go on, a router is in the way there: it has to let the port of the game through. Otherwise go on as the host yourself, and the others find you.", Tone::Bad));
 			else if (!names.empty()) who.rows.push_back(Sentence("One of you can go on as the host, and the others follow. Best agree who. Also here: " + names + ".", Tone::Dim));
+			else if (others) who.rows.push_back(Sentence("Nobody can be followed, because none of the others has agreed to be found, or the server gives out no addresses. Whoever goes on can send you an invitation.", Tone::Dim));
 			if (!who.rows.empty()) s.parts.push_back(who);
 			what.buttons.push_back(Press(22, "Game", "Go on alone", "Play on with this world as your own game. You can still open it to the others later", Run([this] { return this->Alone(); })));
+		}
+		if (in) {
+			Input sure;
+			sure.need = Need::Sure; sure.question = "Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. You can end this later, but who has seen the address knows it.";
+			Button found = this->Found() ? Press(26, "Players", "The others can find you", "Everybody in this game gets your internet address, to join you when the host stops and you go on. Press to end this", Run([this] { return this->BeFound(false); }))
+				: Press(26, "Players", "Let the others find you", "When the host stops and you go on, the others join you by themselves. For that they get your internet address", sure, [this](const Given &) { return Run([this] { return this->BeFound(true); }); });
+			found.pressed = this->Found();
+			what.buttons.push_back(found);
 		}
 		what.buttons.push_back(Press(23, "Close", role == Role::Joining ? "Stop" : "Leave", role == Role::Joining ? "Don't join" : "Leave this game. Your company waits for you", Run([this] { this->Leave(); return std::string(); })));
 		s.parts.push_back(what);
@@ -163,7 +173,7 @@ Sheet Together::MakePlay(const Ask &ask)
 		for (const std::string &n : this->expected) { bool here = false; for (const on::Person &p : this->host->People()) here |= p.name == n; came |= here; if (!here) missing += (missing.empty() ? "" : ", ") + n; }
 		if (!missing.empty()) {
 			Part wait;
-			wait.rows.push_back(!came && this->opened > 60 ? Sentence("Nobody has reached this computer. Its router probably does not let port " + std::to_string(this->wire.Port()) + " through. Ask one of the others to go on as the host, and to send you an invitation. Not here: " + missing + ".", Tone::Bad)
+			wait.rows.push_back(this->hidden ? Sentence("The others did not get your address, so they cannot come by themselves. Send them the invitation. Not here yet: " + missing + ".", Tone::Dim) : !came && this->opened > 60 ? Sentence("Nobody has reached this computer. Its router probably does not let port " + std::to_string(this->wire.Port()) + " through. Ask one of the others to go on as the host, and to send you an invitation. Not here: " + missing + ".", Tone::Bad)
 				: Sentence("Not here yet: " + missing + ".", Tone::Dim));
 			s.parts.push_back(wait);
 		}

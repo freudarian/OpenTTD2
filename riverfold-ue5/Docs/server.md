@@ -26,6 +26,8 @@ The first start makes a world with the usual choices and writes `server.txt`. Ch
 
 The players start the game and choose "Play together", with the address or from the list at home. For players from outside, the router must let TCP on the port through, or use a VPN (`Docs/connection.md`). Give them an invitation: type `invite` with the address that they can reach.
 
+**Addresses.** The server gives no player the address of another one. With `Players find each other = yes` in `server.txt` those who agree to it get each other's, so that they can go on together when the server stops for good (`Docs/multiplayer.md`).
+
 **The same version.** The server and the game must be made from the same rules. Both have a name for that, calculated from the text of the files in `Sim/include/rv` and `Sim/src`: `Sim/tools/rules_name.cpp` for the server, `NameRules` in `Game/Source/Riverfold/Riverfold.Build.cs` for the game. Before this the name came from the file of the program, so that no other program could ever have the same one. A change in Unreal code or in a window no longer keeps players apart.
 
 ## Which world
