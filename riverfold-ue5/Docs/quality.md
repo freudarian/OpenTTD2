@@ -31,7 +31,32 @@ Unreal has a test of its own (`RunHardwareBenchmark`), but with its usual thresh
 
 ## What a computer needs
 
-From [Epic's list](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine): DirectX 12 with Shader Model 6.6 and Windows 10 1909.1350 or newer, also at Low, because the package holds only programs for Shader Model 6. For Lumen: RTX 2000, RX 6000, Arc A or newer. Older cards belong at Low. A guess from the numbers of Aurora, not measured: an RTX 3060 at 1920 x 1080 shows Ultra or High, a GTX 1060 Low or Medium.
+A proposal of 31 December 2026. "M" is measured, "E" an estimate. The numbers of `Scripts/dev.sh levels` decide.
+
+| | Minimum (Low, 1920 x 1080, 60 pictures a second on an ordinary map) | Recommended (High or Ultra, 1920 x 1080) |
+| --- | --- | --- |
+| Processor (E) | 6 cores, as Ryzen 5 3600 or Core i5-10400 | 8 cores, as Ryzen 7 5800X or Core i5-12600 |
+| Graphics card (E) | GTX 1660, RX 5600 XT, 6 GB | RTX 3060 or RX 6700 XT, 8 GB or more |
+| Memory (E) | 16 GB | 16 GB; 32 GB beside other programs |
+| Windows | 10 of 1909.1350 or newer, DirectX 12 with Shader Model 6.6 ([Epic](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine)), also at Low: the package holds only programs for Shader Model 6 | the same |
+| Disk | 2 GB (M: the package takes 1.2), better an SSD | SSD |
+
+Lumen, so Medium and higher, asks for an RTX 2000, RX 6000, Arc A or newer (the same page). Aurora has an RTX 5060 Ti and a Core i9-12900.
+
+**The rules** (M, 31 December 2026, in the cloud on 4 threads of a Xeon of 2.3 GHz, which is slower than the minimum):
+
+| | 4 km | 8 km | 16 km | 32 km | 32 km, full, 2020 |
+| --- | --- | --- | --- | --- | --- |
+| Memory in use, MB | 20 | 31 | 62 | 166 | 560 to 700 |
+| At most while it is made or loaded, MB | 26 | 56 | 115 | 382 | 940 |
+| Making or loading, seconds | 0.3 | 0.5 | 1.2 | 5.3 | 6.3 |
+| One step, mean and 99%, ms | 0.01 | 0.01 | 0.01 | 0.02 | 2.4 and 13 |
+
+A step may take 50 ms at the usual speed and 12.5 ms at the highest (4), beside the picture. So the rules are no reason for a better processor. At speed 4 in a full world a few steps are late, and then time goes a little slower for a moment.
+
+**The picture.** The whole game used 2.8 to 4.8 GB of memory in the tests on Aurora, always on the 32 km region (M). With a full world and Windows itself that makes about 9 GB (E): so 16 GB plays every map, and with less than 11 the window for a new game warns above 256 square kilometres. The memory of the graphics card hardly depends on the map, because the same distance is drawn (E); it was never measured. The thread of the game took 4 to 7.5 ms on Aurora (M). A Core i5-10400 has 64% of the speed of one thread of the i9-12900 ([2,556](https://www.cpubenchmark.net/compare/3737vs3494vs3730vs3862/Intel-i5-10400-vs-AMD-Ryzen-5-3600X-vs-Intel-i9-10900K-vs-AMD-Ryzen-9-5950X) against [4,000](https://www.cpubenchmark.net/cpu.php?id=4729)), so 6 to 12 ms there (E), under the 16.7 of 60 pictures. **Never measured: the picture of a full, late world.** `dev.sh version` flies over one ("late world").
+
+**Starting.** On Aurora the first start had the world after 6 to 7 seconds and the views after 10 more, the second start 6 and 6 (M, version 35). The world took as long as on one thread alone, while a processor of 16 cores should need about 2 seconds (E). So perhaps the threads are not shared then. With `-RvSlow` the line "start: world made or loaded, 9000 ms of it was work for many threads and took 1500 ms" tells: when both numbers are about the same, that is it. The disk is read hardly at all, so a slow one matters little (E).
 
 ## For tests
 

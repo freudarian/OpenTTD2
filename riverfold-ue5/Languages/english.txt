@@ -12704,6 +12704,8 @@ en Drawing the land.
 # to
 en {1} with {2}, {3}. {4} is water. The highest point lies at {5} m.
 # to
+en This computer has {1} GB of memory. That is little for so large a map: the game may become slow after many years. Up to 16 by 16 km is safer.
+# to
 en Begin this game. A large world takes a while to make
 # to
 en Begin this game
@@ -14100,6 +14102,8 @@ en asked to close
 # to
 
 # Game RvEvening
+en {1} ms of it was work for many threads and took {2} ms
+# to
 en the evening ends
 # to
 en the world is gone

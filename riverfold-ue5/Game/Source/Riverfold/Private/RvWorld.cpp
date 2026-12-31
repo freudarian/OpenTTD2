@@ -727,6 +727,7 @@ void ARvWorld::MakeWorld()
 	const double Start = FPlatformTime::Seconds();
 	while (!Game.Now()) { Game.Update(0); FPlatformProcess::Sleep(0.002f); }
 	WaitedForWorld = FPlatformTime::Seconds() - Start;
+	RvSlowSay(TEXT("start: world made or loaded, ") + URvEvening::Shared());
 	Shared->World = Game.Now();
 	RvForgetLines();
 	Evening->Leaving = [Shared = Shared] { Shared->LetGo(); };
