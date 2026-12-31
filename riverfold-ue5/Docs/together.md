@@ -6,7 +6,7 @@
 
 ```cpp
 rvui::Together together(Version, Threads);     // Version: changes with every commit of the rules.
-together.Recall(file);                         // The player's name, choices and tickets.
+together.Recall(file);                         // The player's name, choices and lasting key.
 together.tell  = [](std::string text) { ... };            // A sentence on the screen.
 together.fresh = [] { ... };                              // Another world: draw everything again.
 together.done  = [](const auto &c, const auto &r, bool mine) { ... }; // After every command of everybody: draw r.tiles again.
@@ -22,7 +22,7 @@ together.Begin(std::move(world), company, book);          // A new or a loaded g
 4. `Pause`, `Speed` and `Save` for the buttons on the screen. For a guest they only work with the right to look after the game.
 5. All windows through `together.Make(ask)`. It also makes the ordinary ones. `Play`, `Players`, `Chat` and `HouseRules` exist only there, and their clicks have `Act::run`: call it first. `Play` also works in the main menu, without a world.
 6. `Unread()` for a number on the chat button, `Status()` and `Progress()` for the picture while joining.
-7. Write `Remember()` to a file when the program ends and after each click in these windows. It has no passwords. It has the tickets with which somebody comes back as the same player, so it is not for others.
+7. Write `Remember()` to a file when the program ends and after each click in these windows. Set `together.file` to the full name of that file: the window "Play together" tells the player to keep a copy of it, because the companies in the games of others hang on it. It has no passwords. It has the lasting key with which somebody comes back as the same player in every game, so it is not for others.
 
 8. Before loading a game or beginning a new one with other add-ons: `End()`. It lets `keep` save the own world and drops it, so that `UseAddOns` and `Unpack` can work. Keep no pointers into the world, and no `Frozen` world is needed for that.
 

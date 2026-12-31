@@ -41,6 +41,7 @@ public:
 	std::function<std::vector<Bytes>(bool host, int n, const Bytes &)> trick;
 	bool drips = false;                    ///< Everything goes on in very small pieces.
 	bool deaf = false;                     ///< Nothing goes on, but nobody is told, like a cable that is out.
+	size_t holds = 0;                      ///< Nothing goes to the caller before so many bytes wait for it. Then all of them come at once.
 	int cut_after = -1;                    ///< Bytes to the caller, after which both lines are cut.
 	uint16_t port = 0;
 	std::vector<Bytes> heard[2];           ///< All messages, to the caller and to the host.
@@ -80,6 +81,7 @@ public:
 				this->in[d].insert(this->in[d].end(), room, room + n);
 			}
 			this->Sort(d);
+			if (d == 0 && this->sent[0] == 0 && this->out[0].size() < this->holds) continue;
 			size_t n = std::min<size_t>(this->out[d].size(), this->drips ? 1 + size_t(this->sent[d]) % (this->sent[d] < 1500 ? 7 : 1999) : 65536);
 			if (d == 0 && this->cut_after >= 0) n = std::min(n, size_t(std::max<int64_t>(0, this->cut_after - this->sent[0])));
 			if (const ssize_t went = n ? ::send(this->ends[d], this->out[d].data(), n, MSG_NOSIGNAL) : 0; went > 0) { this->out[d].erase(this->out[d].begin(), this->out[d].begin() + went); this->sent[d] += went; }
@@ -150,6 +152,7 @@ static void TestMiddle()
 	using All = std::vector<Bytes>;
 	Through("only passing on", false, {});
 	Through("in pieces of a few bytes", false, {}, [](Middle &m) { m.drips = true; });
+	Through("the first answer together with much more", false, {}, [](Middle &m) { m.holds = 20'000; });
 	int number = 0;
 	for (int at : {0, 1, 3}) for (int where : {0, 40, 99999}) for (bool host : {false, true}) {
 		Through("one bit changed, " + std::to_string(++number), true, [=](bool h, int n, const Bytes &b) { Bytes c = b; if (h == host && n == at) c[std::min(size_t(where), c.size() - 1)] ^= 4; return All{c}; });
@@ -268,11 +271,11 @@ struct Evening {
 		for (size_t i = 0; i < this->players.size(); i++) this->players[i].name = "Player " + std::to_string(i + 2);
 	}
 	~Evening() { this->players.clear(); this->host.reset(); for (std::thread &t : this->beside) t.join(); }
-	void Call(Player &p, const on::Ticket &ticket = {})
+	void Call(Player &p, const secret::Key &own = secret::RandomKey())
 	{
 		p.guest.reset();
 		p.line = p.wire->Dial(p.way ? p.way->Address() : "127.0.0.1:" + std::to_string(this->here->Port()), this->here->Mark());
-		p.guest = std::make_unique<on::Guest>("1", p.name, [&p](Bytes b) { p.wire->Send(p.line, std::move(b)); }, Threads, this->aside, ticket, 1000);
+		p.guest = std::make_unique<on::Guest>("1", p.name, [&p](Bytes b) { p.wire->Send(p.line, std::move(b)); }, Threads, this->aside, own, 1000);
 		p.guest->Password("open sesame");
 	}
 	void Frame(double seconds = 0.002)
@@ -308,7 +311,7 @@ static void TestBack()
 	e.Call(a);
 	{ const bool good = Until([&] { e.Frame(); return a.guest->Stands() == on::Guest::State::Ended; }, 60); Check(good, "a line that breaks while the world comes: " + a.guest->Text()); }
 	a.way->cut_after = -1;
-	e.Call(a, a.guest->Pass());
+	e.Call(a, a.guest->Own());
 	{ const bool good = Until([&] { e.Frame(); return e.Playing(a); }, 60); Check(good, "and the next time it works " + a.guest->Text()); }
 	int done = 0;
 	auto ear = [&] { a.guest->on_done = [&](const Command &, const Result &r, uint32_t mine) { done += mine && r.ok; }; };
@@ -319,7 +322,7 @@ static void TestBack()
 	Check(done == 1 && company != 0, "with a company", company);
 	/* Cut at any moment of coming in again: before, in and after the answer of the host. */
 	int kept = 0;
-	const on::Ticket first = a.guest->Pass();
+	const secret::Key first = a.guest->Own();
 	for (int k = 0; k < 24; k++) {
 		a.way->Cut();
 		Until([&] { e.Frame(); return a.guest->Stands() == on::Guest::State::Ended; });
@@ -344,7 +347,7 @@ static void TestBack()
 		else a.way->trick = [](bool, int, const Bytes &m) { Bytes c = m; c.back() ^= 1; return std::vector<Bytes>{c}; };
 		if (!Until([&] { e.Frame(); return a.guest->Stands() == on::Guest::State::Ended; })) break;
 		a.way->trick = {};
-		const on::Ticket pass = a.guest->Pass();
+		const secret::Key pass = a.guest->Own();
 		e.Call(a, pass);
 		ear();
 		if (!Until([&] { e.Frame(); return e.Playing(a); }, 60)) { std::printf("      %s\n", a.guest->Text().c_str()); break; }
@@ -354,7 +357,7 @@ static void TestBack()
 	/* A cable that is out: nobody hears that the line is gone. The player doesn't wait, but calls again over another way while the host still believes in the old line. */
 	a.way->deaf = true;
 	for (int i = 0; i < 50; i++) e.Frame();
-	const on::Ticket pass = a.guest->Pass();
+	const secret::Key pass = a.guest->Own();
 	const std::unique_ptr<Middle> old = std::move(a.way);
 	e.Call(a, pass);
 	{ const bool good = Until([&] { e.Frame(); return e.Playing(a); }, 60); Check(good && a.guest->Company() == company, "a dead line, and a new call before the host knows: " + a.guest->Text(), a.guest->Company()); }
@@ -371,7 +374,7 @@ static void TestBack()
 	a.way->deaf = true;
 	{ const bool good = Until([&] { e.Frame(0.05); return a.guest->Stands() == on::Guest::State::Ended; }); Check(good, "a dead line ends by itself: " + a.guest->Text()); }
 	a.way->Cut(); a.way->deaf = false;
-	const on::Ticket again = a.guest->Pass();
+	const secret::Key again = a.guest->Own();
 	e.Call(a, again);
 	{ const bool good = Until([&] { e.Frame(); return e.Playing(a); }, 60); Check(good && a.guest->Company() == company, "and afterwards the player is back " + a.guest->Text(), a.guest->Company()); }
 	Check(e.Playing(b) && e.Same(), "all worlds are the same afterwards, also of who stayed");

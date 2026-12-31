@@ -424,7 +424,7 @@ double LightScale(const Shape &s)
 bool KeepsBare(int i)
 {
 	using namespace piece;
-	return (i >= COW && i <= HEN) || i == LUGGAGE || i == DUCK || i == GULL || (i >= WAITER_A && i <= WAITER_D) || (i >= BODY_GENT && i <= BUTTERFLY) || i >= BODY_SUIT_A || (i >= SHEEP && i <= PIG) || (i >= SAIL_LEFT && i <= SAIL_RIGHT) || i == ROWER || i == OAR || i == SWAN_BOAT || i == ANGLER || i == GREY_HERON || i == FISH ||
+	return (i >= COW && i <= HEN) || i == LUGGAGE || i == DUCK || i == GULL || (i >= WAITER_A && i <= WAITER_D) || (i >= BODY_GENT && i <= BUTTERFLY) || (i >= BODY_SUIT_A && i <= DEER_SHIN) || (i >= SHEEP && i <= PIG) || (i >= SAIL_LEFT && i <= SAIL_RIGHT) || i == ROWER || i == OAR || i == SWAN_BOAT || i == ANGLER || i == GREY_HERON || i == FISH ||
 		(i >= HAMMER && i <= HAND_FLAG) || i == CONFETTO || (i >= LOAD_BOX && i <= STRONG_BOX) || i == LOAD_PIG;
 }
 
@@ -521,13 +521,13 @@ Piece PieceAt(int i)
 		"Harbour_Side", "Harbour_Side_High", "Hangar_Work", "Wall_Gear", "Terminal_Clock",
 		"Port_Store_Log", "Port_Store_Clay", "Port_Store_Hut", "Port_Store_Toy", "Port_Office_Log", "Port_Office_Clay", "Port_Office_Hut", "Port_Office_Toy", "Air_Lodge_Log", "Air_Lodge_Clay", "Air_Lodge_Hut", "Air_Lodge_Toy", "Field_Bay_Log", "Field_Bay_Clay", "Field_Bay_Hut", "Field_Bay_Toy", "Field_End_Log", "Field_End_Clay", "Field_End_Hut", "Field_End_Toy", "Field_Gable_Log", "Field_Gable_Clay", "Field_Gable_Hut", "Field_Gable_Toy",
 		"Lamp_Toy", "Shelter_Log", "Shelter_Clay", "Shelter_Hut", "Shelter_Toy", "Shelter_Slim", "Gate_Wing", "Gate_Cane", "Car_Tall", "Car_Parcel", "Car_City", "Car_Pod", "Car_Tin", "Car_Bricks", "Car_Bubble",
-		"Load_Bunker", "Load_Rack", "Load_Tank", "Load_Corral", "Load_Vault", "Road_Light_Pole_Old", "Road_Light_Arm_Old", "Road_Light_Head_Old", "Road_Light_Pole_Slim", "Road_Light_Arm_Slim", "Road_Light_Head_Slim", "Road_Light_Pole_Toy", "Road_Light_Arm_Toy", "Road_Light_Head_Toy", "Station_Blocks", "Station_Globes", "Body_Suit_A", "Body_Suit_B", "Body_Smart", "Body_Straw", "Deer_Neck", "Deer_Arm", "Deer_Thigh", "Deer_Shin",
+		"Load_Bunker", "Load_Rack", "Load_Tank", "Load_Corral", "Load_Vault", "Road_Light_Pole_Old", "Road_Light_Arm_Old", "Road_Light_Head_Old", "Road_Light_Pole_Slim", "Road_Light_Arm_Slim", "Road_Light_Head_Slim", "Road_Light_Pole_Toy", "Road_Light_Arm_Toy", "Road_Light_Head_Toy", "Station_Blocks", "Station_Globes", "Body_Suit_A", "Body_Suit_B", "Body_Smart", "Body_Straw", "Deer_Neck", "Deer_Arm", "Deer_Thigh", "Deer_Shin", "Wall_Grass", "Wall_Weeds", "Vine",
 	};
 	static_assert(std::size(OTHER) == piece::COUNT - piece::WINDOW);
 	if (i < piece::ROOFS) for (int b = 0; b < BODIES; b++) for (int f = 0; f < FINISHES; f++) if (Allows(static_cast<Body>(b), static_cast<Finish>(f)) && WallPiece(b, f) == i) return {std::string("Wall_") + BODY[b] + "_" + FINISH[f]};
 	if (i < piece::FEET) return {std::string("Roof_") + BODY[(i - piece::ROOFS) / COVERS] + "_" + COVER[(i - piece::ROOFS) % COVERS]};
 	if (i < piece::WINDOW) return {std::string("Foot_") + BODY[i - piece::FEET]};
-	const bool leaves = (i >= piece::CATTAILS && i <= piece::DUNE_GRASS) || i == piece::LILIES || i == piece::HEDGE_LONG || i == piece::FIELD_HEDGE || i == piece::WILD_VERGE || i == piece::BRAMBLE || i == piece::BORDER || i == piece::SHUTTERS_BOX || i == piece::FLOWER_RING || i == piece::FLOWER_STAND || i == piece::VEGETABLES || i == piece::BEANS || i == piece::WALL_FRUIT || i == piece::WALL_ROSES || i == piece::ROSE_ARCH || i == piece::FLOWER_ARCH || i == piece::PLANTER || i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
+	const bool leaves = i >= piece::WALL_GRASS || (i >= piece::CATTAILS && i <= piece::DUNE_GRASS) || i == piece::LILIES || i == piece::HEDGE_LONG || i == piece::FIELD_HEDGE || i == piece::WILD_VERGE || i == piece::BRAMBLE || i == piece::BORDER || i == piece::SHUTTERS_BOX || i == piece::FLOWER_RING || i == piece::FLOWER_STAND || i == piece::VEGETABLES || i == piece::BEANS || i == piece::WALL_FRUIT || i == piece::WALL_ROSES || i == piece::ROSE_ARCH || i == piece::FLOWER_ARCH || i == piece::PLANTER || i == piece::MOONBERRY || i == piece::YARN_PLANT || i == piece::CITRUS || i == piece::CITRUS_GREEN || i == piece::RUBBER_TREE || i == piece::IVY || i == piece::HEDGE || i == piece::BUSH || i == piece::FLOWERS || i == piece::FLOWER_BOX || i == piece::POTS || (i >= piece::OAK && i < piece::BOULDER) || i == piece::TUB || (i >= piece::BEECH && i < piece::BARE && i != piece::CACTUS && i != piece::LOLLY && i != piece::CONE) || i == piece::HAY || i == piece::CART || i == piece::BELT_GOODS || (i >= piece::CROP_GREEN && i <= piece::STOOK);
 	return {OTHER[i - piece::WINDOW], leaves};
 }
 
@@ -565,6 +565,7 @@ int SeasonalOf(int index)
 		case piece::WILLOW: case piece::WILLOW_SNOW: return 4;
 		case piece::APPLE: return 5;
 		case piece::HAZEL: case piece::HAZEL_SNOW: return 6;
+		case piece::VINE: return 7;
 		default: return 0;
 	}
 }
@@ -589,13 +590,13 @@ bool LiesFlat(int i)
 	if (i >= DRESS_BLIND && i < DRESS_OPEN) return true; // Behind glass.
 	if (i >= MURAL_TRAIN && i <= MURAL_FLOWERS) return true;
 	if (i >= GREAT_GROUND && i < GREAT_LAKE) return true;
-	for (int k : {SITE_GROUND, PAVING, WORN, FURROWS, PARK_LINE, LAWN, PATIO, STONE_PATH, LIGHT_PATH, LEAF_LINE, TRAM_LINE, HOPSCOTCH, CIRCLE, PEBBLES, EDGE, ROAD_DEPOT_GROUND, TRAM_DEPOT_GROUND, WILD_VERGE}) if (i == k) return true;
+	for (int k : {SITE_GROUND, PAVING, WORN, FURROWS, PARK_LINE, LAWN, PATIO, STONE_PATH, LIGHT_PATH, LEAF_LINE, TRAM_LINE, HOPSCOTCH, CIRCLE, PEBBLES, EDGE, ROAD_DEPOT_GROUND, TRAM_DEPOT_GROUND, WILD_VERGE, WALL_GRASS, WALL_WEEDS}) if (i == k) return true;
 	return false;
 }
 
 int DetailOf(int i)
 {
-	if (i >= piece::BODY_SUIT_A) return 3;
+	if (i >= piece::BODY_SUIT_A) return i == piece::VINE ? 2 : 3;
 	if (i >= piece::STATION_BLOCKS) return 0;
 	if (i >= piece::LOAD_BUNKER) return i <= piece::LOAD_VAULT ? 2 : 1;
 	if (i >= piece::CAR_TALL) return 1;

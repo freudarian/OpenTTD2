@@ -931,6 +931,19 @@ void ARvPlayer::PressChecks(float Delta)
 					Until(20, [this] { return Seen.shown && Seen.end.has_value(); });
 					return [this, Stands] { return Seen.shown && Seen.end.has_value() && Stands(rvui::Window::Draw); };
 				}
+				else if (Act == TEXT("whole")) // Both ends are chosen, and nothing is built yet.
+				{
+					Do([this, A = Vec2(Number(10), Number(11)), B = Vec2(Number(12), Number(13))] {
+						BenchKey(rvui::Deed::Track);
+						if (!Bench.hand) return;
+						rvui::Hand& Tool = *Bench.hand;
+						Bench.bar.about = Tool.ask.about = uint32(rvui::BarItem::WholeLine);
+						Tool.line.on = Tool.line.ends = true; Tool.line.from = A; Tool.line.to = B;
+						SyncBench();
+					});
+					Until(20, [this] { return Seen.shown && Seen.ok; });
+					return [this, Stands] { return Seen.shown && Seen.ok && Stands(rvui::Window::Draw); };
+				}
 				return [] { return true; };
 			};
 			int32 Number = 0;

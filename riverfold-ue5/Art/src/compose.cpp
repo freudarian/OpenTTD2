@@ -44,6 +44,7 @@ private:
 	void Entrance(const Slot &slot);
 	void Garden();
 	void Climbers(); ///< Plants on walls without openings.
+	void Overgrown();
 	void Surroundings(); ///< Of the special buildings, instead of a garden.
 	void Clock(V3 at, double yaw, double scale);
 	void Fence(V3 a, V3 b, int piece, V3 tint) { FenceLine(this->out, this->site.frame, a, b, piece, tint, this->site.ground); }
@@ -214,6 +215,32 @@ void Builder::Climbers()
 				break;
 			}
 		}
+	}
+}
+
+void Builder::Overgrown()
+{
+	const auto &all = this->plan.volumes;
+	for (size_t i = 0; i < all.size(); i++) for (int side = 0; side < 4; side++) {
+		const Volume &v = all[i];
+		if (v.z0 > .1 || (side == 1 && this->site.right) || (side == 3 && this->site.left)) continue;
+		const bool across = side % 2 == 0; // The wall runs along y.
+		const double yaw = side * Pi / 2, turn = side == 0 || side == 3 ? 1 : -1; // Which way its own y runs.
+		const V3 middle{side == 0 ? v.x1 : side == 2 ? v.x0 : (v.x0 + v.x1) / 2, side == 1 ? v.y1 : side == 3 ? v.y0 : (v.y0 + v.y1) / 2, this->floor}, out{std::cos(yaw), std::sin(yaw), 0};
+		WallFoot wall{this->site.frame.Moved(middle).Turned(yaw), (across ? v.y1 - v.y0 : v.x1 - v.x0) / 2, v.z1, {}, {}};
+		const auto along = [&](double x, double y) { return (across ? y - middle.y : x - middle.x) * turn; };
+		for (const Slot &s : this->plan.slots) {
+			const V3 size = OpeningSize(s.kind);
+			if (s.side == side && std::abs(Dot(s.at - middle, out)) < .6) wall.gaps.push_back({along(s.at.x, s.at.y), size.y / 2 + (s.kind == Kind::Window ? .55 : .25), s.at.z - .3, s.at.z + size.z}); // With its shutters.
+		}
+		for (size_t k = 0; k < all.size(); k++) {
+			const Volume &o = all[k];
+			const double near = across ? (side == 0 ? o.x1 - v.x1 : v.x0 - o.x0) : side == 1 ? o.y1 - v.y1 : v.y0 - o.y0, a = across ? o.y0 : o.x0, b = across ? o.y1 : o.x1;
+			const double back = across ? (side == 0 ? o.x0 - v.x1 : v.x0 - o.x1) : side == 1 ? o.y0 - v.y1 : v.y0 - o.y1;
+			if (k != i && near > .05 && back < .5) wall.gaps.push_back({((a + b) / 2 - (across ? middle.y : middle.x)) * turn, (b - a) / 2, o.z0, o.z1});
+		}
+		wall.ground = [this, middle, out](double y) { return this->Ground(middle.x + out.x * .1 - out.y * y, middle.y + out.y * .1 + out.x * y) - this->floor; };
+		Overgrow(this->out, wall, this->site.grass * (side == 0 && this->site.front < 1 ? .6 : 1), this->site.vines, this->site.seed * 16 + i * 4 + side);
 	}
 }
 
@@ -389,6 +416,7 @@ std::vector<Placement> Builder::Run()
 		return std::move(this->out);
 	}
 	this->Surroundings();
+	if (this->site.grass + this->site.vines > 0) this->Overgrown();
 	return std::move(this->out);
 }
 

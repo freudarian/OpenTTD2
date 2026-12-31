@@ -158,9 +158,7 @@ static Lock Made(std::string_view password, const Key &salt, uint32_t rounds)
 }
 
 Lock LockFor(std::string_view password, uint32_t rounds) { return Made(password, RandomKey(), rounds); }
-Lock LockFor(const Key &key) { return Made(TextOf(key), Key{}, 1); }
 uint64_t RandomNumber() { const Key k = RandomKey(); uint64_t n = 0; for (int i = 0; i < 8; i++) n = n << 8 | k[size_t(i)]; return n ? n : 1; }
-Question AskKey(const Key &once) { return {Key{}, once, 1}; }
 Question Ask(const Lock &lock) { return {lock.salt, RandomKey(), lock.rounds}; }
 
 Proof Prove(std::string_view password, const Question &question, std::string_view what, Key *reply)

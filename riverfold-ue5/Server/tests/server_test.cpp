@@ -33,10 +33,10 @@ struct Player {
 	uint32_t line = 0;
 	std::unique_ptr<on::Guest> guest;
 	std::string heard, answers;
-	Player(uint16_t port, const std::string &name, const std::string &password = {}, on::Ticket ticket = {})
+	Player(uint16_t port, const std::string &name, const std::string &password = {}, const secret::Key &own = secret::RandomKey())
 	{
 		this->line = this->wire.Dial("127.0.0.1:" + std::to_string(port));
-		this->guest = std::make_unique<on::Guest>(VERSION, name, [this](std::vector<uint8_t> b) { this->wire.Send(this->line, std::move(b)); }, Threads, on::Aside(), ticket);
+		this->guest = std::make_unique<on::Guest>(VERSION, name, [this](std::vector<uint8_t> b) { this->wire.Send(this->line, std::move(b)); }, Threads, on::Aside(), own);
 		if (!password.empty()) this->guest->Password(password);
 		this->guest->on_answer = [this](const std::string &t) { this->answers += t + "\n"; };
 		this->guest->on_refused = [this](uint32_t, const std::string &t) { this->answers += t + "\n"; };
@@ -71,7 +71,7 @@ struct Evening {
 	void For(int steps) { for (int i = 0; i < steps; i++) this->Step(); }
 	/** Gives what it answered. */
 	std::string Type(const std::string &line) { this->told.clear(); this->server->Type(line); this->For(3); return this->told; }
-	Player &Add(const std::string &name, const std::string &password = {}, on::Ticket ticket = {}) { this->players.push_back(std::make_unique<Player>(this->server->Port(), name, password, ticket)); return *this->players.back(); }
+	Player &Add(const std::string &name, const std::string &password = {}, const secret::Key &own = secret::RandomKey()) { this->players.push_back(std::make_unique<Player>(this->server->Port(), name, password, own)); return *this->players.back(); }
 	Remote &Call(uint16_t port) { this->remotes.push_back(std::make_unique<Remote>("127.0.0.1:" + std::to_string(port))); return *this->remotes.back(); }
 	void Stop() { this->server->Stop(); Check(this->Until([&] { return this->server->Over(); }), "the server stops"); }
 };
@@ -205,7 +205,7 @@ static void Play()
 	const fs::path folder = Folder("play");
 	Plan plan = Small();
 	uint64_t digest = 0, tick = 0;
-	on::Ticket ticket;
+	secret::Key own{};
 	{
 		Evening e(folder, plan);
 		Check(e.Begin().empty(), "a server begins");
@@ -247,7 +247,7 @@ static void Play()
 		Check(e.Until([&] { return anna.guest->Now()->tick == tick; }) && anna.guest->Now()->Digest() == e.server->Game()->Now().Digest(), "both worlds are the same");
 		e.Type("resume");
 		Check(e.Until([&] { return e.server->Game()->Now().tick > tick + 50; }), "and goes on");
-		ticket = anna.guest->Pass();
+		own = anna.guest->Own();
 		e.server->Stop();
 		e.Until([&] { return e.server->Over(); });
 		Check(e.Until([&] { return anna.Out(); }), "players hear that it stops: " + anna.guest->Text());
@@ -256,7 +256,7 @@ static void Play()
 	{
 		Evening e(folder, plan);
 		Check(e.Begin().empty() && e.server->Game()->Now().tick == tick && e.server->Game()->Now().Digest() == digest, "the next time the same world goes on");
-		Player &anna = e.Add("Anna", "", ticket);
+		Player &anna = e.Add("Anna", "", own);
 		Check(e.Until([&] { return anna.In(); }) && e.Until([&] { return anna.Company() != 0; }, 3), "and the player is back in the own company", anna.Company());
 		e.Type("password game"); e.Type("secret");
 		Player &late = e.Add("Carl");
@@ -414,7 +414,7 @@ static void Worlds()
 	e.Type("open evening");
 	Check(e.Until([&] { return e.server->Game() && e.server->Game()->Now().Map()->Choices().seed == 7; }), "an old one is opened");
 	Check(e.Until([&] { return p.Out(); }), "the player hears it: " + p.guest->Text());
-	Player &q = e.Add("Anna", "", p.guest->Pass());
+	Player &q = e.Add("Anna", "", p.guest->Own());
 	Check(e.Until([&] { return q.In() && q.guest->Now()->Map()->Choices().seed == 7; }), "and comes back");
 	e.Stop();
 	{

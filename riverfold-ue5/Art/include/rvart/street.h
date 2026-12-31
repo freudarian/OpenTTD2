@@ -177,6 +177,7 @@ namespace piece {
 		STATION_BLOCKS, STATION_GLOBES, ///< Stations of the toy world.
 		BODY_SUIT_A, BODY_SUIT_B, BODY_SMART, BODY_STRAW, ///< More people, as BODY_GENT: two in suits, one in a jacket with a narrow skirt, and one in a straw hat. See Folk in life.h.
 		DEER_NECK, DEER_ARM, DEER_THIGH, DEER_SHIN, ///< Of deer, besides its body and heads. PoseDeer of life.cpp puts them together.
+		WALL_GRASS, WALL_WEEDS, VINE, ///< Along the foot of a wall that looks along x, 1 m wide, and a vine of 5.4 m that turns red in autumn. See Overgrow in yard.h.
 		COUNT
 	};
 }
@@ -219,7 +220,7 @@ Shape CalmTree(int index);
  * 3 yellow as a birch, 4 pale as a willow, 5 with blossom in spring and red in autumn, 6 a bush.
  */
 int SeasonalOf(int index);
-constexpr int SEASONAL = 7;
+constexpr int SEASONAL = 8;
 /** Such a tree without its leaves: with fine twigs in their place, and here and there a dry leaf. */
 Shape WinterTree(int index);
 Shape LightWinterTree(int index); ///< The same with fewer twigs, for slower computers.
@@ -279,6 +280,7 @@ struct Site {
 	bool yard = false;     ///< BuildYard makes the garden behind it, so the washing hangs there.
 	bool varied = false;   ///< Roofs in many colours, other awnings and plants on bare walls.
 	bool toy = false;      ///< The toy world: every house gets the colours of sweets.
+	double grass = 0, vines = 0; ///< 0 to 1, for Overgrow.
 };
 std::vector<Placement> BuildHouse(const Site &site);
 
