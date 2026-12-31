@@ -1102,6 +1102,7 @@ static void TestWhole()
 	int asked = 0, cheap = 0, flat = 0, dearer = 0, steep = 0, sum = 0;
 	const std::vector<TownSpot> towns = w.Here().towns;
 	LineWish best;
+	std::vector<std::pair<LineWish, int64_t>> pairs;
 	double longest = 0;
 	for (size_t i = 0; i < towns.size() && asked < 20; i++) for (size_t k = i + 1; k < towns.size() && asked < 20; k += 7) {
 		const Vec2 way = (towns[k].centre - towns[i].centre).Unit();
@@ -1112,6 +1113,7 @@ static void TestWhole()
 		if (far_on < 3000 || far_on > 11000 || w.land.Water(wish.points[0].x, wish.points[0].y) != Terrain::NO_WATER || w.land.Water(wish.points[1].x, wish.points[1].y) != Terrain::NO_WATER) continue;
 		asked++;
 		const WholeLine one = look(wish);
+		if (one.problem.empty() && pairs.size() < 10) pairs.push_back({wish, one.cost});
 		wish.flat = true;
 		const WholeLine other = look(wish);
 		cheap += one.problem.empty(); flat += other.problem.empty();
@@ -1123,6 +1125,25 @@ static void TestWhole()
 	Check(cheap >= asked * 3 / 4 && flat >= asked * 3 / 4, "a way for most pairs of towns, and a flat one", cheap);
 	Check(dearer >= flat / 2 && steep == 0, "the flat one has half of the slopes, for a price", dearer);
 	Check(sum == 0, "a line that can't be built shows the piece where it goes wrong");
+	/* Between two platforms it must leave each of them in one direction. It tries several places for the first bend, and so it often finds a cheaper valley than without them. */
+	double free_price = 0, price = 0;
+	int none = 0;
+	for (const auto &[wish, cost] : pairs) {
+		const Vec2 way = (wish.points[1] - wish.points[0]).Unit();
+		int laid = 0;
+		for (int end : {0, 1}) {
+			const Vec2 p = wish.points[size_t(end)], q = p + (way * Cos(0.4) + way.Left() * Sin(0.4)) * (end ? 180 : -180);
+			Draft d;
+			d.kind = Kind::Track; d.ax = Mm(p.x); d.ay = Mm(p.y); d.bx = Mm(q.x); d.by = Mm(q.y);
+			laid += w.Do({1, Build{d, {}}}, Threads).ok;
+		}
+		if (laid == 2) {
+			const WholeLine x = FindLine(w.land, *w.Net(), *w.Houses(), *w.Around(1), wish);
+			if (x.problem.empty()) { price += double(x.cost); free_price += double(cost); } else none++;
+		}
+		while (laid-- > 0) w.Do({1, Undo{}}, Threads);
+	}
+	Check(free_price > 0 && price < free_price * 0.85 && none <= 1, "between two platforms it costs hardly more", price / free_price * 100 + none);
 	/* Through a place that the player wants, and built with one command. */
 	const Vec2 on = (best.points[1] - best.points[0]) * 0.5;
 	WholeLine line;
@@ -1139,7 +1160,7 @@ static void TestWhole()
 	Build build{line.plans[0].draft, {}};
 	for (size_t i = 1; i < line.plans.size(); i++) build.more.push_back(line.plans[i].draft);
 	const Result r = w.Do({1, build}, Threads);
-	Check(r.ok && std::abs(double(r.cost) / double(line.cost) - 1) < 0.1, "one command builds all of it for about that price " + r.message, double(r.cost) / double(line.cost));
+	Check(r.ok && std::abs(double(r.cost) / double(line.cost) - 1) < 0.001, "one command builds all of it for that price " + r.message, double(r.cost) / double(line.cost));
 	Check(FindSnap(*w.Net(), Kind::Track, best.points.front()).type == Snap::AtNode && FindSnap(*w.Net(), Kind::Track, best.points.back()).type == Snap::AtNode, "from end to end");
 	/* The next one goes on from there, in the same direction. */
 	const Snap end = FindSnap(*w.Net(), Kind::Track, best.points.back());
@@ -1152,6 +1173,23 @@ static void TestWhole()
 		if (const WholeLine next = FindLine(w.land, *w.Net(), *w.Houses(), *w.Around(1), more); next.problem.empty()) joined += next.plans[0].a.type == Snap::AtNode && next.plans[0].path.Direction(0).Dot(out) > 0.99;
 	}
 	Check(joined > 0, "another one goes on from its end, in the same direction", joined);
+	/* Across it: over a bridge, because trains would wait for each other. */
+	int over = 0, level = 0, refused = 0;
+	for (size_t i = 4; i + 4 < line.plans.size(); i += 6) {
+		const Plan &p = line.plans[i];
+		const Vec2 m = p.path.At(p.length / 2), side = p.path.Direction(p.length / 2).Left();
+		LineWish across;
+		across.like.kind = Kind::Track;
+		across.points = {m + side * 1300, m - side * 1300};
+		const WholeLine x = FindLine(w.land, *w.Net(), *w.Houses(), *w.Around(1), across);
+		if (!x.problem.empty()) continue;
+		(x.crosses ? level : over)++;
+		Build two{x.plans[0].draft, {}};
+		for (size_t k = 1; k < x.plans.size(); k++) two.more.push_back(x.plans[k].draft);
+		refused += !w.Do({1, two}, Threads).ok;
+		w.Do({1, Undo{}}, Threads);
+	}
+	Check(over >= 2 && refused == 0, "a line across it goes over it, and what is shown is built", over * 100 + level * 10 + refused);
 }
 
 int main(int count, char **words)

@@ -17,6 +17,8 @@ struct RouteWish {
 	double radius = 0;               ///< Of its bends, where there is room. 0: the usual one.
 	double grade = 0;                ///< The steepest slope that it may take, below what is possible. 0: what is possible.
 	bool patient = false;            ///< Looks longer for room for the bends of a track, and where an end has no direction it takes any.
+	bool over = false;               ///< A track goes over the tracks of its own company too, and not only over those of others.
+	double lead = 1;                 ///< So many times the usual metres a track goes straight on at an end with a direction.
 	int manner = -1;                 ///< For a track: 0, 1 or 2 tries only one manner to find room for the bends, so that a caller can spread the work. -1: all of them.
 };
 struct Route {
@@ -43,9 +45,10 @@ struct WholeLine {
 	size_t leg = 0;                  ///< Behind which of the points the problem is. The plans end there.
 	double length = 0;
 	int64_t cost = 0;
+	int crosses = 0;                 ///< So many own tracks on the same height. Trains wait for each other there.
 };
-constexpr size_t LINE_MOST = 60;         ///< Pieces that one command builds.
-/** Finds ways with FindRoute(), plans each with MakePlan(), and gives the cheapest that can be built. Some hundredths of a second for 10 km. The same on every computer. Safe on any thread. */
+constexpr size_t LINE_MOST = 120;        ///< Pieces that one command builds.
+/** Finds ways with FindRoute(), plans each with MakePlan(), and gives the cheapest that can be built. Some hundredths of a second for 10 km, a tenth or two between two platforms. The same on every computer. Safe on any thread. */
 WholeLine FindLine(const Terrain &land, const Network &net, const std::vector<House> &houses, const Surroundings &around, const LineWish &wish);
 
 } // namespace rv

@@ -4188,6 +4188,8 @@ en The queue begins behind {1}.
 # to
 en {1} is still {2} km away. Another signal closer to the junction lets others go first.
 # to
+en {1} is not in the way itself, but no signal stands between the two. A signal there lets both drive.
+# to
 en and {1} more
 # to
 en While it waits, it holds up trains to other places: {1}. A loop here, before the branch, lets them pass.
@@ -7489,6 +7491,8 @@ en Tightest bend
 en Tunnels
 # to
 en Trees to fell
+# to
+en it crosses {1} of yours at the same height: trains wait there for each other
 # to
 en One moment: the game is still looking for the way.
 # to
@@ -11319,6 +11323,8 @@ en With
 en of track and a switch
 # to
 en of track
+# to
+en not joined to a line yet: draw a track to it
 # to
 en A depot for trams
 # to

@@ -169,6 +169,7 @@ constexpr int TURN_TICKS = 60, TURN_CAR = 12, TURN_ENGINE = 3; ///< Turning arou
 constexpr double TURN_COST = 500;         ///< Metres that a train drives rather than turn around.
 constexpr double TAKEN_COST = 600;        ///< Metres of detour for a track where another train is now.
 constexpr double HEAD_ON_COST = 3000;     ///< The same for a track where another train comes the other way: more than for the pieces of a loop that one is just leaving.
+constexpr int64_t CROSSING_WORTH = 40000000; ///< 400,000: what a whole line may cost more when it goes over an own track instead of across it.
 constexpr int SEARCH_TICKS = 60;          ///< A waiting train looks for another way each 3 seconds.
 constexpr int DEPOT_TICKS = 100;          ///< Time inside for a service.
 constexpr double DEPOT_DETOUR = 4000;     ///< Metres to a depot that a train goes to by itself.
