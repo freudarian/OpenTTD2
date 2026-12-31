@@ -12454,6 +12454,10 @@ en Letters with an address
 # to
 en They want to go to a certain station. Otherwise any station is good.
 # to
+en {1} with a destination
+# to
+en Each load wants to go to a certain station. Otherwise any place that takes it is good.
+# to
 en {1} minutes a year
 # to
 en No setting with these letters.

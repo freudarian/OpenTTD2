@@ -1,5 +1,6 @@
 // Riverfold: tests of the windows about the game itself.
 #include "look.h"
+#include <bit>
 #include "rvui/company.h"
 #include "rvui/game.h"
 #include "rvui/start.h"
@@ -155,6 +156,22 @@ static void TestSettings()
 	}
 	Check(refused == 0, "every setting takes its values");
 	Check(all.size() >= size_t(Setting::COUNT), "no setting is missing: " + std::to_string(all.size()) + " of " + std::to_string(int(Setting::COUNT)));
+	/* Goods with a destination: each kind can be chosen, and they still arrive. */
+	auto goods = [&] { int64_t n = 0; for (int c = 0; c < CargosEnd(); c++) if (Cargo(c) != Cargo::People && Cargo(c) != Cargo::Mail) n += w->Money()->delivered[c]; return n; };
+	const uint64_t usual = w->Stops()->real;
+	p.ask.tab = int(SettingsTab::Land);
+	int kinds = 0;
+	const Sheet page = p.Now();
+	for (const Row &r : page.parts.back().rows) if (r.cells[0].text.find("with a destination") != std::string::npos) kinds += p.InRow(0, r.key, 1, 1).empty();
+	Check(kinds > 5 && std::popcount(w->Stops()->real) == kinds + 2, "every kind of goods can have a destination", kinds);
+	const Parallel threads = Threads;
+	const int64_t before = goods();
+	for (int i = 0; i < 6 * World::MONTH; i++) { w->Step(&threads); w->changed.clear(); }
+	int aimed = 0;
+	for (auto &[id, st] : w->Stops()->all) for (const Packet &x : st.waiting.packets) aimed += x.goal && x.kind != Cargo::People && x.kind != Cargo::Mail;
+	Check(goods() > before && aimed, "and goods still arrive", double(goods() - before));
+	for (const Row &r : page.parts.back().rows) if (r.cells[0].text.find("with a destination") != std::string::npos) p.InRow(0, r.key, 2);
+	Check(w->Stops()->real == usual, "and back to any place");
 	for (int l : {0, 2, 1}) { Check(p.Press(22, l).empty(), "a level"); const Sheet s = p.Now(); static const char *const NAMES[] = {"Easy", "Normal", "Hard"}; for (const Button &b : s.parts[1].buttons) if (b.id == 22) Check(b.text == NAMES[l], "it says " + b.text); }
 }
 
