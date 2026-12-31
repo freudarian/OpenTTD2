@@ -1398,6 +1398,64 @@ static void Forwards()
 	std::printf("Forwards: %d steps looked at\n", seen);
 }
 
+/** Deer that run from trains, pigeons that fly to the roofs and gulls behind a ship: nobody jumps, stands where they may not, or stays in danger. */
+static void Animals()
+{
+	constexpr double DT = 1 / 30.0;
+	/* The fastest piece of this kind, in metres a second. Pieces keep their order as long as all are shown. */
+	auto fastest = [](const std::vector<Placement> &a, const std::vector<Placement> &b, int first, int last) { double most = 0; std::vector<V3> p, q; for (const Placement &x : a) if (x.piece >= first && x.piece <= last) p.push_back(x.frame.o); for (const Placement &x : b) if (x.piece >= first && x.piece <= last) q.push_back(x.frame.o); if (p.size() != q.size()) return 1e9; for (size_t i = 0; i < p.size(); i++) most = std::max(most, Len(q[i] - p[i]) / DT); return most; };
+	int runs = 0, flights = 0, sat = 0;
+	for (uint64_t seed = 1; seed < 9; seed++) {
+		Herd h; h.seed = seed; h.radius = 11; h.count = 5; h.size = 1.35;
+		h.free = [](double x, double y) { return y > -20 && std::hypot(x - 60, y - 20) > 15; }; // A railway in the south, and a pond.
+		h.cover = [](double, double y) { return y > 30 ? 1.0 : 0.0; };
+		CHECK(ToEdge(h, {-64, -20, 0}, 128) && h.middle.y > 5 && h.middle.y < 30, "deer stand at %.1f, and the wood begins at 30", h.middle.y);
+		h.middle = {0, 0, 0};
+		Nerves n; std::vector<Placement> a, b; double begun = n.begun, close = 1e9;
+		for (int i = 0; i < 9000; i++) {
+			LifeView v; v.far = 1e9; v.seconds = 1000 + i * DT;
+			std::vector<Threat> threats;
+			if (const double x = std::fmod(i * DT, 100) * 25 - 300; x < 300) threats.push_back({{x, -24, 0}, 45});
+			Stir(h, n, threats, {}, v.seconds, false);
+			b.clear(); PoseAnimals(h, v, b, &n);
+			if (i) { const double fast = fastest(a, b, piece::DEER, piece::DEER); CHECK(fast < 14, "a deer moves at %.1f m/s (%d, %d)", fast, int(seed), i); }
+			for (const Placement &p : b) if (p.piece == piece::DEER) { CHECK(h.free(p.frame.o.x, p.frame.o.y), "a deer stands at %.1f, %.1f", p.frame.o.x, p.frame.o.y); if (!threats.empty() && v.seconds > n.begun + n.lasts) close = std::min(close, std::hypot(p.frame.o.x - threats[0].at.x, p.frame.o.y - threats[0].at.y)); }
+			if (n.begun != begun) { begun = n.begun; runs += i > 0; }
+			a.swap(b);
+		}
+		CHECK(close > 30, "a train passes deer at %.1f m", close);
+
+		Herd f; f.kind = Animal::Pigeons; f.seed = seed; f.radius = 2.5; f.count = 12; f.size = 1.6; f.high = 18; f.middle = {0, 0, 2};
+		const std::vector<V3> seats = {{20, 5, 14}, {-15, 12, 11}, {8, -25, 13}};
+		Nerves m; a.clear(); double top = 0;
+		for (int i = 0; i < 9000; i++) {
+			LifeView v; v.far = 1e9; v.seconds = 500 + i * DT;
+			std::vector<Threat> threats; if (i % 2000 > 1900) threats.push_back({{6, 0, 2}, 1});
+			const int before = m.turn;
+			Stir(f, m, threats, seats, v.seconds, false);
+			flights += i && m.turn != before;
+			b.clear(); PoseAnimals(f, v, b, &m);
+			if (i) { const double fast = std::max(fastest(a, b, piece::PIGEON, piece::PIGEON) < 1e8 ? fastest(a, b, piece::PIGEON, piece::PIGEON) : 0, fastest(a, b, piece::BIRD, piece::BIRD) < 1e8 ? fastest(a, b, piece::BIRD, piece::BIRD) : 0); CHECK(fast < 32, "a pigeon moves at %.1f m/s (%d, %d)", fast, int(seed), i); }
+			for (const Placement &p : b) { top = std::max(top, p.frame.o.z); sat += p.piece == piece::PIGEON && p.frame.o.z > 10; if (p.piece == piece::PIGEON && p.frame.o.z < 3) CHECK(std::hypot(p.frame.o.x, p.frame.o.y) < 2.8, "a pigeon walks away from its square"); }
+			a.swap(b);
+		}
+		CHECK(top > 16 && top < 30, "pigeons fly up to %.1f m", top);
+
+		Wake w; w.seed = seed; w.count = 6; w.length = 40; w.height = 9; a.clear();
+		double x = 0;
+		for (int i = 0; i < 1500; i++) {
+			LifeView v; v.far = 1e9; v.seconds = i * DT;
+			w.speed = std::clamp(i * DT - 10, 0.0, 9.0); x += w.speed * DT; w.ship.o = {x, 0, 1};
+			b.clear(); PoseFollowers(w, v, b);
+			if (i) { const double fast = fastest(a, b, piece::SEAGULL, piece::SEAGULL); CHECK(fast < 25, "a gull moves at %.1f m/s", fast); }
+			for (const Placement &p : b) if (p.piece == piece::SEAGULL) CHECK(std::abs(p.frame.o.x - x) < 45 && std::abs(p.frame.o.y) < 30 && p.frame.o.z > w.height + 1, "a gull is %.1f m from its ship and %.1f m high", p.frame.o.x - x, p.frame.o.z);
+			a.swap(b);
+		}
+	}
+	CHECK(runs >= 8 && flights >= 30 && sat > 0, "deer ran %d times, and pigeons flew %d times and sat on roofs %d times", runs, flights, sat);
+	std::printf("Animals: %d runs of deer, %d flights of pigeons\n", runs, flights);
+}
+
 static void Stations()
 {
 	std::set<int> roofs;
@@ -2666,6 +2724,7 @@ int main()
 	PlaceFolk();
 	Errands();
 	Forwards();
+	Animals();
 	Walls(); Heads(); Troubles(); Places(); Nights(); Faces(); Panels(); Icons(); Stations();
 	Lays();
 	Canals();

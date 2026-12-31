@@ -292,7 +292,7 @@ void DogTail(Shape &s) { const V3 t[] = {{0, 0, 0}, {-.06, 0, .05}, {-.10, 0, .1
 void PawLeg(Shape &s) { const Placed p(s, Standing(s.at)); Loft(s, {At(-1, .03, .085, .07, .15), At(-.93, .03, .090, .08, .14), At(-.86, 0, .070, .075, .08), At(-.55, -.03, .072, .080, .08), At(-.25, 0, .095, .120, .12), At(0, 0, .085, .130, .13), At(.10, 0, .03, .05, .05)}, 14, [](V3 p) { return p.x < -.82 ? Pale : Fur; }); }
 void HoofLeg(Shape &s)
 {
-	{ const Placed p(s, Standing(s.at)); Loft(s, {At(-.92, .0, .034, .036, .036), At(-.86, 0, .036, .040, .038), At(-.72, 0, .026, .028, .028), At(-.52, -.012, .038, .046, .042), At(-.44, -.010, .040, .046, .046), At(-.24, .010, .058, .080, .075), At(-.02, .015, .062, .110, .105), At(.12, .01, .025, .05, .05)}, 16, All(Fur)); }
+	{ const Placed p(s, Standing(s.at)); Loft(s, {At(-.92, .0, .036, .038, .038), At(-.86, 0, .040, .046, .040), At(-.72, 0, .028, .031, .030), At(-.54, -.012, .040, .050, .044), At(-.46, -.012, .045, .054, .050), At(-.28, .004, .066, .092, .080), At(-.10, .012, .078, .125, .112), At(.02, .014, .074, .125, .118), At(.16, .01, .030, .055, .055)}, 18, [](V3 p) { return p.x < -.84 ? Fur.Times(.55) : p.x < -.5 ? Fur.Times(.8) : Fur; }); }
 	s.Lathe({.008, 0, -1}, {{0, 0}, {.056, 0}, {.046, .06}, {.034, .10}, {0, .10}}, 12, Dark);
 }
 
@@ -326,21 +326,34 @@ void Rabbit(Shape &s)
 }
 void DeerBody(Shape &s)
 {
-	Loft(s, {{-.52, .13, .040, .05, .06}, {-.45, .11, .120, .11, .13}, {-.22, .09, .145, .12, .14}, {.05, .08, .140, .12, .15}, {.30, .11, .130, .12, .16}, {.44, .18, .085, .10, .12}}, 30, [](V3 p) { return p.x < -.44 || p.z < -.025 ? Pale : Fur; });
-	{ const V3 t[] = {{-.51, 0, .20}, {-.57, 0, .18}, {-.60, 0, .10}}; s.Tube(t, .030, .014, 9, Fur); s.Blob({-.585, 0, .115}, {.016, .022, .035}, 8, Pale); }
-	Random r(9310); for (int i = 0; i < 26; i++) { const double x = r.In(-.40, .22), a = r.In(.35, 1.15), k = i % 2 ? 1 : -1; const double w = .1435, h = .121; s.Blob({x, k * w * std::cos(a), .087 + h * std::sin(a)}, {.013, .009, .010}, 6, Pale); }
+	/* A deep chest, a belly that goes up to the back, and a round rump. */
+	Loft(s, {{-.55, .15, .030, .035, .045}, {-.52, .14, .085, .080, .10}, {-.44, .12, .128, .125, .14}, {-.30, .10, .142, .138, .150}, {-.10, .09, .140, .128, .150}, {.10, .09, .144, .126, .175}, {.28, .11, .140, .135, .195}, {.40, .14, .112, .125, .165}, {.48, .17, .062, .075, .095}, {.50, .175, .025, .030, .040}}, 34, [](V3 p) { return p.x < -.485 || p.z < -.040 ? Pale : p.z > .195 && std::abs(p.y) < .055 ? Fur.Times(.66) : p.z < .02 ? Fur.Times(1.0) : Fur.Times(.88); });
+	{ const V3 t[] = {{-.52, 0, .225}, {-.560, 0, .195}, {-.575, 0, .120}}; s.Tube(t, .030, .016, 10, Fur.Times(.6)); }
+	Random r(9310); for (int i = 0; i < 22; i++) { const double x = r.In(-.42, .16), a = r.In(.45, 1.10), k = i % 2 ? 1 : -1; s.Blob({x, k * .1395 * std::cos(a), .10 + .130 * std::sin(a)}, {.013, .010, .010}, 6, Pale.Times(.8)); }
 }
+/** From the shoulder up. The ball at its foot hides the joint in the chest when it grazes. The head begins at DEER_NAPE of life.h. */
+void DeerNeck(Shape &s)
+{
+	Loft(s, {{-.10, -.02, .070, .075, .085}, {-.04, .01, .112, .108, .130}, {.03, .07, .108, .108, .135}, {.09, .16, .086, .092, .112}, {.14, .26, .068, .074, .085}, {.18, .36, .058, .062, .066}, {.205, .42, .046, .046, .048}, {.215, .44, .020, .020, .020}}, 26, [](V3 p) { return p.z < 2.0 * p.x - .055 && p.x > .02 ? Pale.Times(.85) : Fur; });
+}
+/** Its origin is where the neck ends, and it looks along x. */
 void DeerHead(Shape &s, bool stag)
 {
-	/* Neck and head, from the shoulder. */
-	Loft(s, {{-.10, -.03, .070, .09, .11}, {.03, .10, .066, .075, .085}, {.12, .26, .052, .060, .062}, {.17, .37, .052, .060, .055}, {.25, .40, .060, .052, .050}, {.33, .36, .040, .036, .038}, {.41, .315, .034, .030, .030}, {.435, .30, .020, .020, .020}}, 24, [](V3 p) { return p.x > .40 ? Pale : p.x < .17 && p.z < 1.75 * p.x - .01 ? Pale : Fur; });
-	s.Blob({.437, 0, .312}, {.016, .022, .015}, 8, Dark);
-	for (double k : {-1.0, 1.0}) { s.Blob({.285, k * .050, .405}, {.015, .011, .015}, 8, Eye); s.Blob({.165, k * .115, .445}, {.022, .070, .032}, 12, Fur); s.Blob({.176, k * .118, .445}, {.013, .050, .021}, 10, Pale); }
-	if (!stag) return;
-	const Paint horn = Made(Surface::Wood, 0xD9C4A0, .7);
+	Loft(s, {{-.085, .010, .035, .040, .040}, {-.06, .012, .070, .070, .070}, {.0, .020, .083, .078, .080}, {.065, .012, .076, .066, .074}, {.12, -.010, .054, .046, .056}, {.18, -.030, .040, .034, .042}, {.235, -.043, .036, .030, .034}, {.262, -.046, .022, .020, .022}}, 26, [](V3 p) { return p.x > .205 || (p.z < -.045 && p.x > .02) ? Pale : p.z > .055 && p.x > -.02 ? Fur.Times(.8) : Fur; });
+	s.Blob({.262, 0, -.032}, {.020, .025, .018}, 12, Dark);
 	for (double k : {-1.0, 1.0}) {
-		const V3 beam[] = {{.20, k * .035, .44}, {.14, k * .12, .56}, {.08, k * .23, .68}, {.10, k * .28, .82}, {.18, k * .25, .95}}; s.Tube(beam, .018, .008, 9, horn);
-		const V3 tines[][2] = {{{.17, k * .075, .50}, {.32, k * .10, .60}}, {{.10, k * .19, .635}, {.23, k * .23, .74}}, {{.08, k * .26, .75}, {.0, k * .36, .87}}, {{.12, k * .275, .86}, {.06, k * .24, .99}}}; for (const auto &t : tines) s.Bar(t[0], t[1], .012, .004, 7, horn);
+		s.Blob({.066, k * .066, .032}, {.021, .014, .021}, 12, Eye); s.Blob({.074, k * .078, .041}, {.005, .004, .005}, 6, Linen);
+		/* Ears stand up and to the side, with their hollow to the front. */
+		const Frame old = s.at; s.at = old.Moved({-.035, k * .058, .060}).Rolled(-k * .95).Turned(k * .25);
+		s.Blob({0, 0, .085}, {.022, .044, .095}, 14, Fur); s.Blob({.014, 0, .085}, {.013, .029, .072}, 12, Made(Surface::Plain, 0xF0C8B4, .85)); s.at = old;
+	}
+	if (!stag) return;
+	const Paint horn = Made(Surface::Wood, 0xCDB48C, .7), tip = Made(Surface::Wood, 0xF1E6CC, .6);
+	for (double k : {-1.0, 1.0}) {
+		const V3 beam[] = {{-.01, k * .035, .070}, {-.07, k * .095, .175}, {-.13, k * .195, .305}, {-.11, k * .245, .435}, {-.02, k * .235, .555}}; s.Tube(beam, .024, .012, 10, horn);
+		s.Blob({-.01, k * .035, .075}, {.030, .030, .018}, 10, horn.Times(.8));
+		const V3 tines[][2] = {{{-.025, k * .050, .100}, {.120, k * .085, .185}}, {{-.090, k * .125, .215}, {.050, k * .165, .315}}, {{-.130, k * .205, .325}, {-.215, k * .310, .430}}, {{-.105, k * .245, .445}, {-.165, k * .235, .580}}}; for (const auto &t : tines) { s.Bar(t[0], t[1], .015, .007, 8, horn); s.Blob(t[1], {.008, .008, .008}, 7, tip); }
+		s.Blob(beam[4], {.013, .013, .013}, 8, tip);
 	}
 }
 void CamelBody(Shape &s)
@@ -410,7 +423,7 @@ void Butterfly(Shape &s)
 
 void MakeLife(Shape &s, int i)
 {
-	if (i <= piece::BODY_GIRL || i >= piece::BODY_SUIT_A) { PersonBody(s, i); return; }
+	if (i <= piece::BODY_GIRL || (i >= piece::BODY_SUIT_A && i <= piece::BODY_STRAW)) { PersonBody(s, i); return; }
 	switch (i) {
 		case piece::PERSON_THIGH: { const Paint p = Made(Surface::Cloth, 0xFFFFFF, .9, true); s.Blob({0, 0, 0}, {.082, .078, .080}, 14, p); s.Bar({0, 0, 0}, {0, 0, -.42}, .080, .058, 14, p); s.Blob({0, 0, -.42}, {.058, .058, .058}, 12, p); break; }
 		case piece::PERSON_SHIN: { const Paint p = Made(Surface::Cloth, 0xFFFFFF, .9, true); s.Bar({0, 0, 0}, {.0, 0, -.375}, .057, .046, 14, p); Loft(s, {{-.055, -.405, .030, .035, .035}, {-.02, -.400, .043, .045, .040}, {.05, -.412, .045, .035, .028}, {.115, -.420, .040, .020, .020}, {.145, -.422, .020, .012, .018}}, 16, [](V3 p) { return p.z < -.428 ? Dark : Shoe; }); break; }
@@ -440,6 +453,7 @@ void MakeLife(Shape &s, int i)
 		case piece::FOX: FoxBody(s); break;
 		case piece::RABBIT: Rabbit(s); break;
 		case piece::DEER: DeerBody(s); break;
+		case piece::DEER_NECK: DeerNeck(s); break;
 		case piece::DEER_HEAD: DeerHead(s, false); break;
 		case piece::STAG_HEAD: DeerHead(s, true); break;
 		case piece::CAMEL: CamelBody(s); break;
