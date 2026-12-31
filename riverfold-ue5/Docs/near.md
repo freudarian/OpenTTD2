@@ -247,6 +247,12 @@ Look at this in Unreal: a street with old and new houses side by side, their yar
 
 In Unreal, look at a door above a slope (its steps begin before the porch), a garage on a slope, a row between two others, and a village from 1 km: half of its new homes no longer have a red roof. To change that part: the .5 in `FlatHome`. Picture: homes-in-three-periods.png.
 
+**Shops of villages** (less than 1000 people, `TownArt::village`): three of four are now one floor high, below a steep roof, instead of the shop of a city (`RuralOf`, `VillageShop`). A baker with a wide chimney and tables; a general store of boards with its gable to the street, barrels and sacks; and a smithy with large doors, that is a garage with a petrol pump and tyres when it was built since 1925, with roller doors since 1960. In the cold world they are of logs. Not in the hot and the toy world. Built from the parts of stations and industries, so no new assets. Switch: `-RvNoVillageShops`. Picture: village-shops.png.
+
+When a village grows past 1000 people, the day its streets are made again (24baaf1bf) these shops become shops of a town, all at once. Grass and vines do not grow against their walls yet.
+
+**People and doors**: `RvTraffic.cpp` and the building sites asked for a building without its period, so since the first step above people would have walked into walls beside the new doors. `RvTownArt` now sets the period and the village itself, for all who ask. In Unreal, look at people who go into a new shop.
+
 **Towers** have four designs instead of one (`Builder::Tower`): the glass tower with a lift, a coloured one that gets narrower twice, two slim ones with the door between them, and since 1995 one with gardens before its windows. The same switch, and again no new pieces. The toy world keeps the first one. A city still builds few towers: that is a rule of `town_plots.cpp`, not of the picture. In Unreal, look at the skyline from 1 km too, where the last design is the heaviest: 446,000 triangles with 15 floors, the old glass one 397,000 (it had 794,000 before most balconies were left out). Picture: towers.png.
 
 Picture: project file riverfold-art/unreal-life/houses-in-three-periods.png. What stood where before: houses-by-place-and-decade.png.

@@ -299,9 +299,12 @@ FRvDock RvDockOf(const Slab& S, const art::V3& Paint)
 static bool RvPortLife() { static const bool bOn = RvHas(TEXT("PortLife")); return bOn; }
 static bool RvPortWorlds() { static const bool bOn = RvHas(TEXT("PortWorlds")); return bOn; } ///< Harbours and airports in the look of their world.
 
-art::TownArt RvTownArt(const Terrain& Land, const Network& Net, const Building& B)
+art::TownArt RvTownArt(const Terrain& Land, const Network& Net, const Building& B, const std::vector<TownSpot>* Towns)
 {
+	static const bool bPeriods = RvHas(TEXT("Periods")), bRural = RvHas(TEXT("VillageShops"));
 	art::TownArt Art;
+	Art.periods = bPeriods;
+	if (bRural && Towns) for (const TownSpot& T : *Towns) if (T.id == B.town) Art.village = T.people < 1000; // As RvFolkAt.
 	Art.kind = art::Town(LikeOf(B.kind));
 	Art.seed = B.seed;
 	Art.frame = FrameAt(B.p, B.Front());
@@ -409,9 +412,10 @@ struct FBuilder
 	TMap<uint32, art::Lot> Lots;     ///< The walls of each building that was asked for.
 	art::TownArt ArtOf(const Building& B) const
 	{
-		art::TownArt Art = RvTownArt(Land, Net, B);
-		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")), bAerials = RvHas(TEXT("Aerials")), bPeriods = RvHas(TEXT("Periods")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
-		if (bRich) { Art.varied = true; Art.tones = bTones; Art.periods = bPeriods; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.now = bAerials ? Year : 0; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
+		art::TownArt Art = RvTownArt(Land, Net, B, When ? When->Towns.get() : nullptr);
+		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")), bAerials = RvHas(TEXT("Aerials")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
+		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.now = bAerials ? Year : 0; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
+		else Art.periods = Art.village = false;
 		if (When && When->Trade) if (const auto T = When->Trade->find(B.town); T != When->Trade->end()) Art.trade = T->second;
 		return Art;
 	}
@@ -828,7 +832,7 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			const double Reach = (H->p.XY() - Mid).Length() - H->width / 2 - H->depth / 2;
 			if (Reach < 60) High += H->floors > 3 || H->zone <= Zone::Centre;
 			if (Reach > CELL * 0.71 + 18) continue;
-			Plots.push_back({H->p.XY(), H->Front(), -H->depth / 2 - 1, H->depth / 2 + RvTownArt(Land, Net, *H).front + 1, -H->width / 2 - 1, H->width / 2 + 1});
+			Plots.push_back({H->p.XY(), H->Front(), -H->depth / 2 - 1, H->depth / 2 + RvTownArt(Land, Net, *H, nullptr).front + 1, -H->width / 2 - 1, H->width / 2 + 1});
 			if (const art::YardArt& Y = YardFor(*H); Y.use != art::YardUse::None) Plots.push_back({{Y.frame.o.x, Y.frame.o.y}, {Y.frame.x.x, Y.frame.x.y}, Y.x0 - 0.4, Y.x1, Y.y0 - 0.4, Y.y1 + 0.4});
 		}
 		/* The squares before stations, and the paths from there. */

@@ -110,6 +110,16 @@ bool FlatHome(const TownArt &art)
 	return HomePeriodOf(art) == 2 && art.kind != Town::Merchant && art.kind != Town::Inn && art.kind != Town::Workshop && (art.kind == Town::Villa || Random(art.seed ^ 0xF1A7).Chance(.5));
 }
 
+/** The small shops of villages. Plain: the same as in towns. */
+enum class Rural { Plain, Baker, Store, Smithy };
+constexpr double RURAL_RISE = 2.7;
+Rural RuralOf(const TownArt &art)
+{
+	if (!art.village || art.kind != Town::Shop || art.clime == Clime::Hot || art.clime == Clime::Toy) return Rural::Plain;
+	const double which = Random(art.seed ^ 0xB4C3).Unit();
+	return which < .27 ? Rural::Baker : which < .54 ? Rural::Store : which < .75 ? Rural::Smithy : Rural::Plain;
+}
+
 class Builder {
 public:
 	explicit Builder(const TownArt &art) : art(art), r(art.seed) {}
@@ -121,7 +131,7 @@ public:
 		switch (this->art.kind) {
 			case Town::TownFlats: if (period == 0) this->Flats(w, d); else if (period == 1) this->BrickFlats(w, d); else this->PlainFlats(w, d); break;
 			case Town::Offices: if (period == 0) this->Offices(w, d); else if (period == 1) this->SteppedOffices(w, d); else this->BandOffices(w, d); break;
-			case Town::Shop: if (period == 0) this->Houses(); else this->FlatShop(w, d, period); break;
+			case Town::Shop: if (RuralOf(this->art) != Rural::Plain) this->VillageShop(w, d); else if (period == 0) this->Houses(); else this->FlatShop(w, d, period); break;
 			case Town::DepartmentStore: this->Store(w, d); break;
 			case Town::TownHall: this->Hall(w, d); break;
 			case Town::Hospital: this->Hospital(w, d); break;
@@ -502,6 +512,48 @@ private:
 		if (period == 1) { this->Deco(b, brick ? Rgb(0xF0E3CC) : b.tint, false); this->OnRoof(b, true); }
 		const V3 cloth = this->Pick({0xD9483B, 0x3E8E6A, 0x2F6FA8, 0xE0A030});
 		if (this->r.Chance(.7)) for (int i = 0; i < 3; i++) this->Add(piece::AWNING, this->At({d / 2 + .16, (i - 1) * w / 3, 3.02}), cloth);
+	}
+
+	/** One floor below a steep roof: a baker, a general store with its gable to the street, or a smithy. */
+	void VillageShop(double w, double d)
+	{
+		const Rural what = RuralOf(this->art);
+		const bool cold = this->art.clime == Clime::Cold, garage = what == Rural::Smithy && this->art.year >= 1925, store = what == Rural::Store;
+		const bool brick = !cold && (what == Rural::Baker || (!store && this->r.Chance(.6))), slate = cold || this->r.Chance(.4);
+		const int walls = cold ? piece::LOG_BLANK : brick ? piece::BRICK_BLANK : piece::WOOD_BLANK;
+		const int roof = cold ? piece::SHINGLE_SMALL : piece::WORKS_ROOF + static_cast<int>(slate ? Cover::Slate : Cover::Pantile);
+		const V3 paint = cold ? this->Pick({0xC08A55, 0xA06B40, 0xA83A2C, 0xD9A441, 0x5C7F93}) : brick ? (this->art.year >= 1920 && this->r.Chance(.5) ? Rgb(0xF4EADA) : this->Bricks()) : this->Pick({0x8FB3C4, 0xE8D7B0, 0x7FA07A, 0xB4452F, 0xD9A868, 0xF1EADA});
+		this->accent = this->Pick({0x2F6B5E, 0x2E5C8A, 0xB23A34, 0x3E7A3B, 0xC98A2B, 0x7A3E57});
+		const int side_door = this->r.Below(2);
+		this->Kit({-d / 2 + .3, d / 2, -w / 2 + .2, w / 2 - .2, 1, store, 0, RURAL_RISE}, walls, roof, paint, RoofTint(this->art.town, this->art.seed, slate), [&](int side, int, int i, int count) {
+			if ((side == 1 && this->art.right) || (side == 3 && this->art.left)) return 0;
+			if (side != 0) return i % 2 == 0 ? 1 : 0;
+			const bool door = i == (store ? count / 2 : side_door * (count - 1));
+			return door ? 2 : what == Rural::Smithy ? Gate : Display;
+		});
+		const double x = d / 2, top = (brick ? 3.35 : 3.15) + .12, bay = (w - .4) / 3, door = store ? 0 : (side_door * 2 - 1) * bay;
+		if (what != Rural::Smithy) {
+			const int cloth = store ? piece::AWNING_BOARD : piece::AWNING;
+			for (int i = -1; i < 2; i++) if (store || std::abs(i * bay - door) > .5) this->In(cloth, {x + .12, i * bay, 2.72}, 0, this->accent, bay / 3.1);
+			this->In(piece::SIGN + (store ? 2 : this->r.Chance(.7) ? 0 : 1), {x + .1, door + (store ? bay * 1.45 : side_door ? -bay / 2 : bay / 2), 2.95}, 0, this->accent);
+		}
+		/* The oven and the forge have a wide chimney, a store only a small one. */
+		if (store) this->In(piece::CHIMNEY, {-d * .22, 1.1, top + RURAL_RISE - .7}, Pi / 2);
+		else this->In(piece::CHIMNEY + 1, {-.6, -door * .8, top + RURAL_RISE - .5});
+		if (what == Rural::Baker) {
+			this->Stand(piece::MENU_BOARD, x + .8, door * .3, .3, 1, this->accent);
+			this->Stand(this->r.Chance(.5) ? piece::CAFE_SET : piece::CRATES, x + .75, -door, this->r.Around(.3), 1, this->accent);
+		} else if (store) {
+			this->Stand(piece::BARREL, x + .5, -bay * 1.3); this->Stand(piece::SACKS, x + .7, bay * 1.1, 0, .8);
+			this->Stand(this->art.year < 1970 ? piece::MILK_CANS : piece::CRATES, x + .5, -bay * .75);
+		} else if (garage) {
+			this->Stand(piece::FUEL_PUMP, x + .6, door + (side_door ? -bay / 2 : bay / 2), 0, 1, this->accent);
+			this->Stand(piece::TYRE_STACK, x + .6, -door * 1.45, this->r.In(-1, 1));
+		} else {
+			this->Stand(piece::BARREL, x + .5, door * 1.45);
+			if (this->art.front > 2.5) this->Stand(piece::CART, x + 1.6, -door * .8, 1.3, .8);
+		}
+		if (!cold || store) this->WallLamp({x + .1, door + (side_door || store ? -bay / 2 : bay / 2), 2.45}, 0);
 	}
 
 	void Offices(double w, double d)
@@ -1185,8 +1237,9 @@ private:
 		const int other = this->r.Below(3);
 		if (other == 0) this->Stand(cold ? piece::LOG_STACK : piece::WATER_PUMP, 1.4, 7.4, 0, cold ? .3 : 1); else this->Stand(other == 1 ? tree : jungle ? piece::FERN : piece::HAZEL, 1.2, 7.4, this->r.In(0, 6), .7);
 	}
-	/** One part of a station from the kit of halls. Its ridge runs along x or y. `shut` has a bit for each side that another part covers; `pick` says what stands in a bay: 0 a blank wall, 1 a window, 2 a door. */
+	/** One part of a station from the kit of halls. Its ridge runs along x or y. `shut` has a bit for each side that another part covers; `pick` says what stands in a bay: 0 a blank wall, 1 a window, 2 a door, Gate or Display. */
 	struct Room { double x0, x1, y0, y1; int floors; bool across; int shut; double rise; };
+	static constexpr int Gate = 8, Display = 9; ///< Display: the window of a shop.
 	void Kit(const Room &q, int walls, int roof, V3 paint, V3 tiles, const SafeFunction<int(int side, int floor, int i, int count)> &pick)
 	{
 		const bool brick = walls == piece::BRICK_BLANK;
@@ -1204,7 +1257,9 @@ private:
 				for (int n = 0; n < deep; n++) this->Add(piece::CITY_FOOT, bay.Moved({0, 0, -down * n / deep}), WHITE, {1, wide / CITY_BAY, down / deep / 2});
 				for (int floor = 0; floor < q.floors; floor++) {
 					const int what = pick(side, floor, i, count);
-					this->Add(walls + (what == 2 ? 2 : what), bay.Moved({0, 0, floor * storey}), paint, {1, wide / BAY_WIDE, storey / STOREY});
+					if (what == Display) { this->Add(piece::BASE_SHOP, bay.Moved({0, 0, floor * storey}), this->accent, {1, wide / CITY_BAY, storey / CITY_BASE}); this->Lamp(this->Local(bay, {1.2, 0, 2.6}), 6); continue; }
+					if (what == Gate && this->art.year >= 1960) { this->Add(piece::MODERN_BASE + 4, bay.Moved({0, 0, floor * storey}), this->accent, {1, wide / CITY_BAY, storey / CITY_BASE}); continue; }
+					this->Add(what == Gate && brick ? piece::WOOD_GATE : walls + (what == Gate ? piece::WOOD_GATE - piece::WOOD_BLANK : what), /* The gate of bricks is two floors high. */ bay.Moved({0, 0, floor * storey}), paint, {1, wide / BAY_WIDE, storey / STOREY});
 					if (what == 2) this->Lamp(at[side] + V3{std::cos(yaw), std::sin(yaw), 2.6}, 7);
 				}
 				if (brick) this->Add(piece::CORNICE, bay.Moved({0, 0, q.floors * storey}), paint, {1, wide / BAY_WIDE, 1});
@@ -1856,7 +1911,7 @@ private:
 Lot LotOf(const TownArt &art)
 {
 	Lot lot{art.frame, art.width, art.depth, YardUseOf(art.kind)};
-	const bool house = art.kind == Town::GableHouse || art.kind == Town::Cottage || art.kind == Town::Merchant || art.kind == Town::Farmhouse || art.kind == Town::WorkersRow || art.kind == Town::Villa || art.kind == Town::GardenHouse || art.kind == Town::WingHouse || art.kind == Town::Workshop || (art.kind == Town::Shop && PeriodOf(art) == 0) || art.kind == Town::Inn;
+	const bool house = art.kind == Town::GableHouse || art.kind == Town::Cottage || art.kind == Town::Merchant || art.kind == Town::Farmhouse || art.kind == Town::WorkersRow || art.kind == Town::Villa || art.kind == Town::GardenHouse || art.kind == Town::WingHouse || art.kind == Town::Workshop || (art.kind == Town::Shop && PeriodOf(art) == 0 && RuralOf(art) == Rural::Plain) || art.kind == Town::Inn;
 	if (!house || (art.clime == Clime::Hot && (HasAdobe(art.kind) || (art.halls && HasSouthHall(art.kind))))) return lot;
 	const Plan &plan = PlanOf(BodyOf(art.kind, art.clime));
 	const V3 low = plan.Low(), high = plan.High();
@@ -1883,13 +1938,14 @@ BuildSiteArt SiteOf(const TownArt &art)
 
 bool IsFrontDoor(int i)
 {
-	return (i >= piece::DOOR && i < piece::DOOR + DOORS) || i == piece::GREAT_DOOR || i == piece::BASE_DOOR || i == piece::MODERN_BASE + 2 || i == piece::GLASS_DOOR || i == piece::ADOBE_DOOR || i == piece::HUT_DOOR;
+	return (i >= piece::DOOR && i < piece::DOOR + DOORS) || i == piece::GREAT_DOOR || i == piece::BASE_DOOR || i == piece::MODERN_BASE + 2 || i == piece::GLASS_DOOR || i == piece::ADOBE_DOOR || i == piece::HUT_DOOR || i == piece::WOOD_DOOR || i == piece::BRICK_DOOR || i == piece::LOG_DOOR;
 }
 
 double TopOf(const TownArt &art)
 {
-	if (PeriodOf(art) > 0) return CITY_BASE + (std::max(1, art.floors) - 1) * CITY_FLOOR + 1;
+	if (PeriodOf(art) > 0 && RuralOf(art) == Rural::Plain) return CITY_BASE + (std::max(1, art.floors) - 1) * CITY_FLOOR + 1;
 	if (FlatHome(art)) return 7.6;
+	if (RuralOf(art) != Rural::Plain) return 3.47 + RURAL_RISE;
 	switch (art.kind) {
 		case Town::Cottage: case Town::GardenHouse: return 7.3;
 		case Town::Workshop: return 7.9;

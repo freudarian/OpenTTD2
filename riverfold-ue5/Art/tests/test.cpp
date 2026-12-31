@@ -2175,6 +2175,29 @@ static void Greens()
 		}
 	}
 	CHECK(flat > 150 && flat < 270 && drives > 60, "%d of 360 homes have a flat roof, %d a garage", flat, drives);
+	/* Shops of villages: one door in the front, everything on the plot and the pavement, blank walls to a neighbour, pumps only since 1925. */
+	int rural = 0, pumps = 0, big_shops = 0;
+	for (int i = 0; i < 240; i++) {
+		TownArt a; a.kind = Town::Shop; a.seed = i; a.width = 9; a.depth = 8; a.floors = 2; a.year = 1880 + i % 6 * 24; a.varied = a.periods = a.village = true; a.clime = static_cast<Clime>(i / 6 % 4); a.left = i % 3 == 0; a.right = i % 5 == 0;
+		const auto all = BuildTown(a).still;
+		a.village = false;
+		const bool own = BuildTown(a).still.size() != all.size() || TopOf(a) > 7.4;
+		a.village = true;
+		const bool kit = TopOf(a) < 6.5;
+		big_shops += !kit; rural += kit;
+		CHECK(!kit || (own && a.clime != Clime::Hot && a.clime != Clime::Toy), "shop %d of a village", i);
+		if (!kit) continue;
+		int doors = 0;
+		for (const Placement &p : all) {
+			doors += IsFrontDoor(p.piece) && p.frame.x.x > .9;
+			pumps += p.piece == piece::FUEL_PUMP;
+			CHECK(p.piece != piece::FUEL_PUMP || a.year >= 1925, "a pump in %d", a.year);
+			CHECK(p.frame.o.x < 6 && p.frame.o.x > -4.6 && std::abs(p.frame.o.y) < 4.6, "%s of shop %d stands at %.1f, %.1f", PieceAt(p.piece).name.c_str(), i, p.frame.o.x, p.frame.o.y);
+			CHECK(!a.right || p.frame.x.y < .9 || (p.piece != piece::WOOD_WINDOW && p.piece != piece::BRICK_WINDOW && p.piece != piece::LOG_WINDOW), "shop %d has a window behind its neighbour", i);
+		}
+		CHECK(doors == 1, "shop %d of a village has %d doors in the front", i, doors);
+	}
+	CHECK(rural > 60 && rural < 110 && pumps > 5 && big_shops > 120, "%d shops of villages, %d pumps", rural, pumps);
 	for (Town kind : {Town::Shop, Town::TownFlats, Town::Offices, Town::Villa}) for (Clime clime : {Clime::Mild, Clime::Toy}) {
 		int changed[3] = {};
 		for (int i = 0; i < 60; i++) for (int k = 0; k < 3; k++) {
