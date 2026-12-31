@@ -23,6 +23,9 @@ listen) n=$2; shift 2; timeout 400 "$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P
 package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/Windows/AddOns"; b="Packaged/AddOns-kept-$2"
 	# Never while that game runs: its files would go away under it.
 	if powershell.exe -NoProfile -Command "(Get-Process Riverfold* -ErrorAction SilentlyContinue).Path" | tr '\\' / | grep -qiF "/Packaged/$2/"; then echo "error: the game in Packaged/$2 is running. Close it first: nothing was packaged."; exit 1; fi
+	# In a second, what else stops the cook after many minutes. Names for quality levels are compared with Epic's own.
+	y="$UE/Binaries/ThirdParty/Python3/Win64/python.exe"; [ -x "$y" ] || y=python3; y=$("$y" -I Game/Check/strict/cooks.py "$UE" 2>&1 | tr -d '\r'); echo "$y"
+	if echo "$y" | grep -q "what stops a package: [1-9]" && [ "$COOKS" != no ]; then echo "error: nothing was packaged. With COOKS=no before the command it packages all the same."; exit 1; fi
 	for x in MP3 AddOns; do [ -e "Packaged/$2/Windows/$x" ] && [ -e "Packaged/$x-kept-$2" ] && { echo "error: Packaged/$x-kept-$2 is still there from an earlier time. Put what is in it back into Packaged/$2/Windows/$x first: nothing was packaged."; exit 1; }; done
 	if [ -d "$m" ] && [ ! -e "$k" ]; then mv "$m" "$k"; fi
 	if [ -d "$a" ] && [ ! -e "$b" ]; then mv "$a" "$b"; fi
@@ -68,8 +71,11 @@ look) n=$2; shift; shift; d=Packaged/Development/Windows/Riverfold; f=$d/Saved/T
 	"$s" "$f/SaveGames" $n | grep FAIL && echo "FAILED look: not every situation could be made"
 	[ -s "$f/SaveGames/list.txt" ] || { echo "FAILED look: no picture has $n in its name"; exit 1; }
 	run 3000 $d/Binaries/Win64/Riverfold.exe -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvChecks=scenes -RvTest=look "$@"
-	cat "$f/look.txt"; cp "$f"/look-*.png "$o/" 2>/dev/null; sed 's/^/look-/' "$f/SaveGames/list.txt" > "$o/list.txt"
-	while IFS=: read -r x _; do [ -e "$o/$x.png" ] || echo "FAILED look: there is no picture $x"; done < "$o/list.txt"; echo "Pictures: $(ls "$o"/look-*.png 2>/dev/null | wc -l) of $(wc -l < "$o/list.txt") in $o" ;;
+	cat "$f/look.txt"; cp "$f"/look-*.png "$o/" 2>/dev/null
+	# What did not come stands in the list, so that nobody judges an empty picture.
+	while IFS= read -r l; do x=${l%%:*}; w=$(sed -n "s/^FAILED scenes: $x: //p" "$f/look.txt" 2>/dev/null | paste -sd ';'); [ -e "$o/look-$x.png" ] || w="there is no picture"
+		echo "look-$x:${w:+ DO NOT JUDGE THIS ONE, failed: $w. It should show:}${l#*:}"; done < "$f/SaveGames/list.txt" | tr -d '\r' > "$o/list.txt"
+	grep "DO NOT JUDGE" "$o/list.txt" | cut -c1-200; echo "Pictures: $(ls "$o"/look-*.png 2>/dev/null | wc -l) of $(wc -l < "$o/list.txt") in $o, and $(grep -c "DO NOT JUDGE" "$o/list.txt") failed" ;;
 # A new player who only does what the line of help says, with the money of a new company: a whole bus line. See Docs/first-minutes.md.
 newcomer) shift; f=Packaged/Development/Windows/Riverfold/Saved/Tests; rm -f "$f/newcomer.txt"
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines=bus -RvByHelp -RvLimit -RvTest=newcomer -RvMap=5 -RvSize=8 -RvRivals=0 -RvYear=1960 "$@"

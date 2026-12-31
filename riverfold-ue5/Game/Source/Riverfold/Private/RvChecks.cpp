@@ -839,29 +839,51 @@ void ARvPlayer::PressChecks(float Delta)
 			R.bLoads = false;
 			if (Games.IsEmpty()) Do([Check] { Check(false, TEXT("there are no scenes: Scripts/dev.sh checks scenes makes them")); });
 			else if (Here >= 0) Do([this] { World->SetPace(1); });
-			/* What the game does before a picture, from the place of the camera: the words behind the name of the picture. Everything is as before when the next one begins. */
-			auto First = [&, Usual = GRvTaste](const TArray<FString>& Scene, const FString& Name) {
+			/* What the game does before a picture, from the place of the camera: the words behind the name of the picture. Everything is as before when the next one begins. @return Whether it is there: asked right before the picture, because a window or a line can come and go away again. */
+			auto First = [&, Usual = GRvTaste](const TArray<FString>& Scene, const FString& Name) -> std::function<bool()> {
 				const FString Act = Scene.IsValidIndex(9) ? Scene[9] : FString();
 				const auto Number = [&](int32 i) { return Scene.IsValidIndex(i) ? FCString::Atod(*Scene[i]) : 0.0; };
 				const double Turn = Number(4), Far = Number(5), Slope = Number(6);
 				Do([this, Usual, Act] {
 					const bool bLevel = GRvTaste.display != Usual.display;
-					GRvTaste.wash = Usual.wash; GRvTaste.from = Usual.from; GRvTaste.display = Usual.display;
+					GRvTaste.wash = Usual.wash; GRvTaste.from = Usual.from; GRvTaste.display = Usual.display; GRvTaste.first_line = Usual.first_line;
 					if (bLevel) RvShowScreen();
-					HeldAt.Reset();
+					HeldAt.Reset(); bHelpInTest = false;
 					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow"); // Only the land.
 				});
 				auto Open = [this](rvui::Window Which, uint32 About = 0, uint8 Sort = 0, int32 Tab = 0) { rvui::Ask Next = Who(); Next.window = Which; Next.about = About; Next.kind = Sort; Next.tab = Tab; OpenUi(Next, -2); };
-				if (Act == TEXT("window")) Do([Open, Which = rvui::Window(int32(Number(10))), About = uint32(Number(11)), Sort = uint8(Number(12)), Tab = int32(Number(13))] { Open(Which, About, Sort, Tab); });
-				else if (Act == TEXT("songs")) Do([Open] { GRvTaste.from = rvui::MusicFrom::Mine; Open(rvui::Window::Music); });
-				else if (Act == TEXT("wash"))
+				/* Its page is made, says something, and was drawn. */
+				auto Stands = [this](rvui::Window Which) {
+					const int32 i = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
+					if (i < 0 || !Panes[i].Box.bIsValid) return false;
+					bool bFresh = false;
+					const auto Page = World->UiSheet(bFresh, Panes[i].Slot);
+					return Page && !Page->gone && !Page->parts.empty();
+				};
+				if (Act == TEXT("window"))
+				{
+					const rvui::Window Which = rvui::Window(int32(Number(10)));
+					Do([Open, Which, About = uint32(Number(11)), Sort = uint8(Number(12)), Tab = int32(Number(13))] { Open(Which, About, Sort, Tab); });
+					return [Stands, Which] { return Stands(Which); };
+				}
+				if (Act == TEXT("songs"))
+				{
+					Do([Open] { GRvTaste.from = rvui::MusicFrom::Mine; Open(rvui::Window::Music); });
+					return [Stands] { return Stands(rvui::Window::Music); };
+				}
+				if (Act == TEXT("first")) // The strip that teaches, and with a 1 after a click on the track.
+				{
+					Do([this, bTrack = Number(10) > 0] { GRvTaste.first_line = true; bHelpInTest = true; if (bTrack) BenchKey(rvui::Deed::Track); });
+					return [this] { return !Step.text.empty(); };
+				}
+				if (Act == TEXT("wash"))
 				{
 					const rvui::Wash Which = rvui::Wash(int32(Number(10)));
 					Do([Open, Which] { GRvTaste.wash = Which; Open(rvui::Window::SeeThrough); });
 					Until(12, [this, Which] { return World->WashReady(Which); });
-					Do([this, Check, Which, Name] { Check(World->WashReady(Which), Name + TEXT(": the colours lie on the land")); });
+					return [this, Stands, Which] { return World->WashReady(Which) && Stands(rvui::Window::SeeThrough); };
 				}
-				else if (Act == TEXT("quality"))
+				if (Act == TEXT("quality"))
 				{
 					Do([Level = rvui::Display::Level(int32(Number(10)))] { GRvTaste.display = rvui::OfQuality(GRvTaste.display, Level); RvShowScreen(); });
 					Wait(3); // The light needs some frames.
@@ -890,14 +912,15 @@ void ARvPlayer::PressChecks(float Delta)
 				else if (Act == TEXT("line"))
 				{
 					const FVector2D A(Number(11), Number(12)), B(Number(13), Number(14));
-					Do([this, Open, A, Tab = int32(Number(10))] { Open(rvui::Window::Draw, 0, 0, Tab); HeldAt = A; });
+					Do([this, A, bRoad = Number(10) > 0] { BenchKey(bRoad ? rvui::Deed::Road : rvui::Deed::Track); HeldAt = A; }); // As with the key: the bar opens, and its tool is in the hand.
 					Wait(0.5);
 					Tap(EKeys::LeftMouseButton);
 					Wait(0.3);
 					Do([this, B] { HeldAt = B; });
 					Until(20, [this] { return Seen.shown && Seen.end.has_value(); });
-					Do([this, Check, Name] { Check(Seen.shown && Seen.end.has_value(), Name + TEXT(": the line is drawn")); });
+					return [this, Stands] { return Seen.shown && Seen.end.has_value() && Stands(rvui::Window::Draw); };
 				}
+				return [] { return true; };
 			};
 			int32 Number = 0;
 			for (const TArray<FString>& Scene : Scenes) if (Games.IsValidIndex(Here) && Scene[0] == Games[Here])
@@ -907,11 +930,12 @@ void ARvPlayer::PressChecks(float Delta)
 				auto Happens = [this, X, Y, What = std::string(TCHAR_TO_UTF8(*Scene[1]))] { bool bIs = false; World->WithWorld([&](const rv::World& W) { bIs = Happened(W, What, {X, Y}); }); return bIs; };
 				Look(X, Y, FCString::Atod(*Scene[5]), FCString::Atod(*Scene[4]), FCString::Atod(*Scene[6]));
 				Do([this, Check, Name] { Check(World->IsComplete(), Name + TEXT(": everything is drawn")); });
-				First(Scene, Name);
+				const std::function<bool()> Stands = First(Scene, Name);
 				if (Most > 10) Snap(*(Name + TEXT("-before")));
 				Until(Most, [Happens] { FRun& Is = Run(); if (Is.Time - Is.Turned < 0.25) return false; Is.Turned = Is.Time; return Happens(); });
 				Do([Check, Happens, Name, What = Scene[1]] { Check(Happens(), Name + TEXT(": ") + What); });
 				Wait(2);
+				Do([Check, Stands, Name] { const bool bOk = Stands(); Check(bOk, Name + (bOk ? TEXT(": ready for the picture") : TEXT(": the window, line, strip or colours did not come"))); });
 				Snap(*Name);
 			}
 			First({}, FString()); // The next world begins as usual.

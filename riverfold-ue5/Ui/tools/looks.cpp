@@ -5,6 +5,8 @@
 #include "rv/forecast.h"
 #include "rv/route.h"
 #include "rv/scenic.h"
+#include "rvui/company.h"
+#include "rvui/first.h"
 #include "rvui/tools.h"
 #include "rvui/vehicles.h"
 #include <set>
@@ -94,13 +96,16 @@ static std::vector<uint32_t> Lay(World &w, const RouteWish &wish)
 /** What the tool for lines says when somebody clicks at a and points at b. */
 static rvui::Preview Drawn(const World &w, int tab, Vec2 a, Vec2 b)
 {
-	rvui::Ask ask; ask.window = Window::Draw; ask.tab = tab;
-	rvui::Hand hand = rvui::Take(w, ask);
+	rvui::Bench bench; // As the game does it: with the key of the tool.
+	bench.Key(w, rvui::Ask(), tab ? rvui::Deed::Road : rvui::Deed::Track);
+	rvui::Hand hand = *bench.hand;
 	rvui::Mouse m; m.at = a; m.over = true;
 	for (const bool down : {true, false}) { m.down = down; hand = rvui::Use(w, hand, m).hand; }
 	m.at = b; hand = rvui::Use(w, hand, m).hand;
 	const rvui::Thought t = rvui::Think(w, hand);
-	return t ? t.work(w.land) : rvui::Preview();
+	rvui::Preview p = t ? t.work(w.land) : rvui::Preview();
+	p.ok &= p.shown && p.end; // The game waits for these two.
+	return p;
 }
 static bool Says(const rvui::Preview &p, const char *fact) { return std::any_of(p.facts.begin(), p.facts.end(), [&](const rvui::Row &r) { return r.cells[0].text == fact; }); }
 static std::string Draws(int tab, Vec2 a, Vec2 b) { char t[120]; std::snprintf(t, sizeof t, "line %d %.1f %.1f %.1f %.1f", tab, a.x, a.y, b.x, b.y); return t; }
@@ -316,6 +321,20 @@ static void Money()
 	Check(bits & (1 << int(Earnings::Pay::Little) | 1 << int(Earnings::Pay::Well)), "money: a line earns money", bits);
 	Shot("look-money", "38-profit", t.Centre(), -70, 1500, -52, "wash " + std::to_string(int(rvui::Wash::Profit)), "colours of profit on the roads: one line earns, the one to the fields loses, and the window beside it explains the colours. Where both use one street, both colours are seen");
 	Shot("look-money", "38-profit-near", at[0], -40, 220, -36, "wash " + std::to_string(int(rvui::Wash::Profit)), "the same colours from close by: they lie on the street, and do not flicker with it");
+	/* What comes after the first line, and two windows. */
+	const rvui::Ask me;
+	const auto says = [&](const rvui::NextStep &s) { return s.text.find("railway") != std::string::npos; };
+	Check(says(rvui::StepOf(w, me, nullptr, {})), "money: the strip speaks of a railway");
+	rvui::Bench bench;
+	bench.Key(w, me, rvui::Deed::Track);
+	const rvui::NextStep track = rvui::StepOf(w, me, &*bench.hand, {bench.bar});
+	Check(track.at.has_value(), "money: and then of where its track begins");
+	Shot("look-money", "39-first-railway", t.Centre(), -70, 700, -36, "first 0", "above the build bars a strip of paper: the first line earns money, and now comes a railway, with what it can bring from where to where. A soft light around the button Railway");
+	if (track.at) Shot("look-money", "39-first-railway-track", *track.at, -70, 700, -36, "first 1", "after a click on Track: the strip says where the track begins, and a soft light lies on the land there, beside the industry that it names");
+	Shot("look-money", "37-prices", t.Centre(), -55, 420, -32, Open(Window::Graphs, 0, 0, int(rvui::GraphTab::Prices)), "the window with the prices: what each cargo earns when its trip takes longer and longer. All names fit, and no line leaves the picture");
+	for (int m = 0; m < 24 && w.Money()->subsidies.empty(); m++) Months(w, 1);
+	Check(!w.Money()->subsidies.empty(), "money: there is a subsidy", double(w.Money()->subsidies.size()));
+	Shot("look-money", "37-subsidies", t.Centre(), -55, 420, -32, Open(Window::Subsidies), "the window with the subsidies: who asks for what and why, how far it is, and how much more it pays");
 	Keep("look-money", w);
 }
 
@@ -491,7 +510,7 @@ int main(int count, char **args)
 		{{"38-shops-empty", "38-shops-full", "38-shops-window"}, Shops},
 		{{"37-works-ways", "38-works-grow", "39-fields"}, AtWork},
 		{{"37-view-drawn", "37-view-colours", "37-banks", "37-lookout", "37-stripes"}, Lines},
-		{{"38-profit"}, Money},
+		{{"37-prices", "37-subsidies", "38-profit", "39-first-railway"}, Money},
 		{{"39-connects"}, Connects},
 		{{"38-dock-north", "38-airport-north"}, [] { Worlds(Climate::North, "north"); }},
 		{{"37-foundation", "37-wooden-walls", "38-dock-south", "38-airport-south"}, [] { Worlds(Climate::South, "south"); }},
