@@ -310,7 +310,7 @@ Around the station (`dev.sh shots`, the third picture) soft rows that come and g
 
 What to look for: `dev.sh look 40-sea`, `look 40-mist` and `look 39-edge-large-low`: no dark line at the horizon, and in the mist far land as pale as the sky, not brighter than it. Then one evening and one night in the game itself (`-RvHour=20`, `-RvHour=0`): no glowing stripe. If the band is as pale as snow, the three numbers in `SetMist` are too high; they change nothing else.
 
-Known: a check that asks for an hour (`41-smoke`, `41-shops`) still gets the light of the fixed sky, unless it runs with `-RvSky`.
+A check that asks for an hour (`41-smoke`, `41-shops`) got the light of the fixed sky, and its 15 degrees, so no chimney smoked in it. Now the sky wakes up for it (`bAwake`). Pictures after it in the same game stay at ten o'clock in fine weather, where the sun stands as in the fixed sky (41 degrees high), but snow lies where the rules want it.
 
 ## Stations, truck stops and headquarters of each world
 
