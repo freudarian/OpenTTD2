@@ -303,6 +303,17 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 | Deeper daylight, fresher grass, rows on fields | [look.md](look.md), "Version 37 beside the chosen pictures" | the usual pictures; the light off with -RvNoDeeperDay |
 | Bridges, tunnel mouths and platforms in the stone of their world | `InStone` in `RvHomes.cpp`, [look.md](look.md), "Bridges, tunnels and platforms of each world" | a stone bridge in the toy world has coloured blocks; off with -RvNoStoneWorlds, platforms with -RvNoVaried |
 
+### Pictures of what nobody has seen yet: `dev.sh look`
+
+`Scripts/dev.sh look 39` makes the pictures with 39 in their name, `look 38` and `look 37` those of the versions before, `look` all 59, and `look edge` only the coast. No mouse and no window on the screen, but the graphics card works: about ten seconds for each picture, a guess. It needs the packaged Development game with the add-on Toy box beside it.
+
+- Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
+- `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.
+- The game does the rest in the part `scenes` of `RvChecks.cpp`. It can open a window, switch colours on, draw a line up to its end without building it, set a quality level, follow a vehicle, or go to a bank, a lookout or steps nearby. A line "FAILED" means that the thing was not there; whether it looks right only the picture tells.
+- A new picture is one line with `Shot` in `looks.cpp`, and its name in the table in `main`.
+- Not in it: the strip for the first railway, the windows of prices and subsidies, and the great works of towns (`dev.sh checks scenes` has one). The song line shows only while the folder MP3 has no songs.
+- Without Unreal only the places of the cameras were looked at, for 24 of them.
+
 ### To measure first in 39
 
 The usual flight on a map of 32 km that begins at its edge, once as usual and once with `-RvNearLand`. Counted, not measured: 832 pieces of land in place of 736 from the middle, 814 in place of 568 from the edge, and on maps up to 16 km as many as before or fewer. A piece has 8,192 triangles.
