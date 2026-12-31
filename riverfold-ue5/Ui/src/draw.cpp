@@ -153,6 +153,46 @@ static void Below(const Ground &g, const Terrain &land, const std::vector<Plan> 
 	else p.facts.push_back(Fact("Ships below it", Say("up to " + Long(std::floor(free)) + " high")));
 }
 
+/** Which towns, or stations of the company, can reach each other because of this and could not before. */
+static void Joins(const Ground &g, const std::vector<Plan> &plans, Preview &p)
+{
+	const Network *net = plans.back().after.get();
+	const rv::Kind kind = plans.back().draft.kind;
+	if (!net) return;
+	std::vector<int> part(net->edges.size(), 0); // 0: not reached. -1: new. Above 0: what was joined before.
+	std::vector<uint32_t> open, fresh;
+	for (const Plan &plan : plans) for (uint32_t id : plan.fresh) if (net->GetEdge(id)) { part[id] = -1; fresh.push_back(id); }
+	int parts = 0;
+	auto reach = [&](uint32_t id) {
+		const Edge *e = net->GetEdge(id);
+		if (!e || part[id] || e->kind != kind || (kind == rv::Kind::Track ? e->owner != g.company : SpecOf(e->road).path)) return;
+		part[id] = parts; open.push_back(id);
+	};
+	for (uint32_t id : fresh) for (uint32_t node : {net->GetEdge(id)->a, net->GetEdge(id)->b}) {
+		parts++; // One for each end. An end without anything stays empty.
+		for (uint32_t to : net->GetNode(node)->edges) reach(to);
+		while (!open.empty()) { const Edge &e = *net->GetEdge(open.back()); open.pop_back(); for (uint32_t n : {e.a, e.b}) for (uint32_t to : net->GetNode(n)->edges) reach(to); }
+	}
+	if (parts < 2) return;
+	if (kind == rv::Kind::Track) {
+		const auto &layout = plans.back().layout;
+		if (!layout) return;
+		std::vector<std::set<uint32_t>> stations(size_t(parts) + 1);
+		for (auto &[id, b] : layout->berths) if (b.edge && b.edge < part.size() && part[b.edge] > 0) if (const auto o = layout->owners.find(b.station); o != layout->owners.end() && o->second == g.company) stations[size_t(part[b.edge])].insert(b.station);
+		std::sort(stations.begin(), stations.end(), [](const auto &a, const auto &b) { return a.size() != b.size() ? a.size() > b.size() : a < b; });
+		if (!stations[1].empty()) p.facts.push_back(Fact("Connects", Say(Many(int64_t(stations[0].size()), "station", "stations") + " with " + std::to_string(stations[1].size()) + " more", Tone::Good)));
+		return;
+	}
+	std::vector<std::vector<const TownSpot *>> towns(size_t(parts) + 1);
+	for (const TownSpot &t : g.towns) if (const rv::Hit h = net->Nearest(t.centre, 250, kind); h.edge && part[h.edge] > 0) towns[size_t(part[h.edge])].push_back(&t);
+	for (auto &all : towns) std::sort(all.begin(), all.end(), [](const TownSpot *a, const TownSpot *b) { return a->people != b->people ? a->people > b->people : a->id < b->id; });
+	std::sort(towns.begin(), towns.end(), [](const auto &a, const auto &b) { return a.size() != b.size() ? a.size() > b.size() : !a.empty() && a[0]->id < b[0]->id; });
+	if (towns[1].empty()) return;
+	auto names = [](const std::vector<const TownSpot *> &all) { return all[0]->name + (all.size() > 1 ? " and " + Many(int64_t(all.size()) - 1, "other town", "other towns") : ""); };
+	p.facts.push_back(Fact("Connects", Say(names(towns[0]) + " with " + names(towns[1]), Tone::Good)));
+	for (size_t i = 0; i < 2; i++) p.marks.push_back(Spot(Vec3{towns[i][0]->centre.x, towns[i][0]->centre.y, 0}, "Towns", Tone::Good));
+}
+
 /* ---------------------------------------------------------------- Drawings for later */
 
 const Kept *DrawingOf(const World &w, const Ask &ask)
@@ -262,6 +302,7 @@ static Preview DrawWork(const Ground &g, const Terrain &land, const Hand &h)
 	if (was) ShowDrawing(*was, p);
 	if (bad) return p;
 	if (tab != 3) Below(g, land, plans, p);
+	if (tab < 2) Joins(g, plans, p);
 	Build build{pieces[0], {pieces.begin() + 1, pieces.end()}};
 	if (mode == Mode::Free && tab != 3 && !h.ask.picked.empty()) {
 		const Design design = DesignOf(h.ask);

@@ -57,9 +57,10 @@ Vec2 MapPlan::Inland(Vec2 p) const
 {
 	const double out = std::max(std::abs(p.x) - this->half.x, std::abs(p.y) - this->half.y) - EDGE;
 	if (out <= 0) return p;
-	const double bend = std::min(out * 0.6, 1800.0); // Else everybody sees the mirror in the woods.
+	/* Else everybody sees the mirror in the woods. Over long distances: a short bend folds the ground, and then the woods lie in swirls. */
+	const double bend = std::min(out * 0.4, 1800.0);
 	const uint32_t s = this->choices.seed;
-	return this->Mirror({p.x + bend * Noise(p.x / 1700, p.y / 1700, s + 135), p.y + bend * Noise(p.x / 1700, p.y / 1700, s + 136)});
+	return this->Mirror({p.x + bend * Noise(p.x / 9000, p.y / 9000, s + 135), p.y + bend * Noise(p.x / 9000, p.y / 9000, s + 136)});
 }
 
 double MapPlan::Outland(double x, double y) const
@@ -72,7 +73,10 @@ double MapPlan::Outland(double x, double y) const
 	const double broad = Noise(x / 7100, y / 7100, s + 131) + 0.5 * Noise(x / 2900, y / 2900, s + 132) + 0.6 - 1.2 * this->choices.sea / 100.0;
 	const double land = broad * this->highest * 0.5 + Clamp01(broad + 0.2) * this->highest * (0.22 * Noise(x / 1300, y / 1300, s + 133) + 0.09 * Noise(x / 480, y / 480, s + 134));
 	const double seam = Lerp(this->Height(q.x, q.y), this->Land(q.x, q.y), SmoothStep(0, 60, out)); // Rivers have no water out here, so their beds end.
-	return Lerp(seam, std::max(land, -40.0), SmoothStep(0, 2500, out));
+	/* Far out a coast of its own, or the land would end in a straight line where the picture stops: all is sea from FAR on. */
+	const Vec2 past{std::max(std::abs(x) - this->half.x - EDGE, 0.0), std::max(std::abs(y) - this->half.y - EDGE, 0.0)};
+	const double coast = SmoothStep(4500, 10000, past.Length() + 1800 * Noise(x / 5200, y / 5200, s + 137) + 700 * Noise(x / 1500, y / 1500, s + 138));
+	return Lerp(Lerp(seam, std::max(land, -40.0), SmoothStep(0, 2500, out)), -40.0, coast);
 }
 
 double MapPlan::Height(double x, double y) const { return this->Shaped(x, y, this->Land(x, y)); }

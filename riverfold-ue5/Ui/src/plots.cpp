@@ -33,6 +33,12 @@ Sheet MakeBuilding(const World &w, const Ask &ask)
 	why.title = "Why it stands here";
 	why.rows.push_back(Sentence(w.Cities()->WhyOf(*b, e.clock.day)));
 	s.parts.push_back(why);
+	if (const std::string next = w.Cities()->MoreOf(*b, e.clock.day, e.Today().year); !next.empty()) {
+		Part more;
+		more.title = "What comes after it";
+		more.rows.push_back(Sentence(next));
+		s.parts.push_back(more);
+	}
 
 	static const char *const ZONES[] = {"The heart of the town", "Centre", "Between centre and edge", "Edge", "Where the town ends"};
 	Part facts;
