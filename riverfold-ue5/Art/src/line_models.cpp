@@ -288,9 +288,9 @@ void ArchFace(Shape &s)
 		const double a = cuts[i], b = cuts[i + 1];
 		const bool gap = std::abs((a + b) / 2) < RADIUS;
 		const double za = gap ? arc(a) : -ARCH_FOOT, zb = gap ? arc(b) : -ARCH_FOOT;
-		s.Quad({0, a, za}, {0, b, zb}, {0, b, 0}, {0, a, 0}, Mortar);
-		s.Quad({-IN, b, zb}, {-IN, a, za}, {-IN, a, 0}, {-IN, b, 0}, Rubble.Times(.8));
-		if (gap) s.Quad({0, a, za}, {0, b, zb}, {-IN, b, zb}, {-IN, a, za}, Rubble.Times(.9));
+		s.Quad({0, a, za}, {0, b, zb}, {0, b, 0}, {0, a, 0}, Dyed(Mortar));
+		s.Quad({-IN, b, zb}, {-IN, a, za}, {-IN, a, 0}, {-IN, b, 0}, Dyed(Rubble).Times(.8));
+		if (gap) s.Quad({0, a, za}, {0, b, zb}, {-IN, b, zb}, {-IN, a, za}, Dyed(Rubble).Times(.9));
 	}
 	/* Rows of stones that end at the arch. */
 	constexpr double TALL = .41, RING = .56;
@@ -302,7 +302,7 @@ void ArchFace(Shape &s)
 			while (y < to - .03) {
 				double end = y + r.In(.45, .95);
 				if (to - end < .25) end = to;
-				s.Box({-.06, y + .009, z0}, {.025 + r.In(0, .035), end - .009, z1}, Vary(r.Chance(.12) ? Limestone : Rubble, r, .13), .03);
+				s.Box({-.06, y + .009, z0}, {.025 + r.In(0, .035), end - .009, z1}, Vary(Dyed(r.Chance(.12) ? Limestone : Rubble), r, .13), .03);
 				y = end;
 			}
 		};
@@ -330,7 +330,7 @@ void Vault(Shape &s)
 	for (int i = 0; i < AROUND; i++) for (int k = 0; k < ACROSS; k++) {
 		const double t = Pi * i / AROUND, u = Pi * (i + 1) / AROUND, shift = (i % 2) * .4, a = k == 0 ? -W / 2 : -W / 2 + (k - .0) * W / ACROSS - shift, b = k == ACROSS - 1 ? W / 2 : -W / 2 + (k + 1) * W / ACROSS - shift;
 		const V3 p0{0, -RADIUS * std::cos(t), -ARCH_FOOT + RADIUS * std::sin(t)}, p1{0, -RADIUS * std::cos(u), -ARCH_FOOT + RADIUS * std::sin(u)}, n0 = Norm({0, std::cos(t), -std::sin(t)}), n1 = Norm({0, std::cos(u), -std::sin(u)});
-		s.Quad({p0 + V3{a, 0, 0}, p1 + V3{a, 0, 0}, p1 + V3{b, 0, 0}, p0 + V3{b, 0, 0}}, {n0, n1, n1, n0}, Vary(Rubble.Times(.95), r, .11));
+		s.Quad({p0 + V3{a, 0, 0}, p1 + V3{a, 0, 0}, p1 + V3{b, 0, 0}, p0 + V3{b, 0, 0}}, {n0, n1, n1, n0}, Vary(Dyed(Rubble).Times(.95), r, .11));
 	}
 }
 
@@ -340,15 +340,15 @@ void Pier(Shape &s, bool cap)
 	Random r(cap ? 7330 : 7320);
 	constexpr double W = PIER_WIDE / 2, T = .80;
 	if (cap) { s.Box({-W - .001, -T - .16, -.02}, {W + .001, T + .16, .26}, Limestone, .001); for (int i = 0; i < 2; i++) for (double k : {-1.0, 1.0}) s.Box({-W + i * W + .006, k > 0 ? T - .1 : -T - .22, -.22}, {-W + (i + 1) * W - .006, k > 0 ? T + .22 : -T + .1, .10}, Vary(Limestone, r, .06), .03); for (double k : {-1.0, 1.0}) s.Box({k * W - .06, -T - .10, -.22}, {k * W + .06, T + .10, .10}, Vary(Limestone, r, .06), .03); return; }
-	s.Box({-W, -T, 0}, {W, T, PIER_TALL}, Mortar, .001);
+	s.Box({-W, -T, 0}, {W, T, PIER_TALL}, Dyed(Mortar), .001);
 	constexpr int ROWS = 7;
 	for (int row = 0; row < ROWS; row++) {
 		const double z0 = row * PIER_TALL / ROWS, z1 = z0 + PIER_TALL / ROWS - .016;
 		for (double k : {-1.0, 1.0}) {
 			double x = -W;
-			while (x < W - .02) { double end = x + r.In(.45, .9); if (W - end < .3) end = W; const double out = T + .03 + r.In(0, .03); s.Box({x + .008, std::min(k * (T - .05), k * out), z0}, {end - .008, std::max(k * (T - .05), k * out), z1}, Vary(Rubble, r, .13), .03); x = end; }
+			while (x < W - .02) { double end = x + r.In(.45, .9); if (W - end < .3) end = W; const double out = T + .03 + r.In(0, .03); s.Box({x + .008, std::min(k * (T - .05), k * out), z0}, {end - .008, std::max(k * (T - .05), k * out), z1}, Vary(Dyed(Rubble), r, .13), .03); x = end; }
 			double y = -T;
-			while (y < T - .02) { double end = y + r.In(.45, .8); if (T - end < .3) end = T; const double out = W + .03 + r.In(0, .03); s.Box({std::min(k * (W - .05), k * out), y + .008, z0}, {std::max(k * (W - .05), k * out), end - .008, z1}, Vary(row % 2 == 0 ? Limestone.Times(.95) : Rubble, r, .10), .03); y = end; }
+			while (y < T - .02) { double end = y + r.In(.45, .8); if (T - end < .3) end = T; const double out = W + .03 + r.In(0, .03); s.Box({std::min(k * (W - .05), k * out), y + .008, z0}, {std::max(k * (W - .05), k * out), end - .008, z1}, Vary(Dyed(row % 2 == 0 ? Limestone.Times(.95) : Rubble), r, .10), .03); y = end; }
 		}
 	}
 }
@@ -357,11 +357,11 @@ void Parapet(Shape &s)
 {
 	/* 2 m of wall on the edge. Its outside is x = 0, and the line lies at z = 0. */
 	Random r(7340);
-	s.Box({-.34, -1, -.08}, {-.02, 1, .90}, Mortar, .001);
+	s.Box({-.34, -1, -.08}, {-.02, 1, .90}, Dyed(Mortar), .001);
 	for (int row = 0; row < 3; row++) for (double k : {0.0, 1.0}) for (double y = -1; y < .98;) {
 		double end = y + r.In(.35, .7);
 		if (1 - end < .22) end = 1;
-		s.Box({k > 0 ? -.05 : -.37, y + .007, -.06 + row * .32}, {k > 0 ? .0 + r.In(0, .02) : -.31, end - .007, .25 + row * .32}, Vary(Rubble, r, .12), .025);
+		s.Box({k > 0 ? -.05 : -.37, y + .007, -.06 + row * .32}, {k > 0 ? .0 + r.In(0, .02) : -.31, end - .007, .25 + row * .32}, Vary(Dyed(Rubble), r, .12), .025);
 		y = end;
 	}
 	for (int i = 0; i < 2; i++) s.Box({-.44, -1 + i + .005, .89}, {.07, i - .005, 1.07}, Vary(Limestone, r, .06), .035);

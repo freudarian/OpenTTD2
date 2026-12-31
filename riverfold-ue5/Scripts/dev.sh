@@ -29,7 +29,7 @@ package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/W
 	"$UE/Build/BatchFiles/RunUAT.bat" BuildCookRun -project="$P" -platform=Win64 -clientconfig=$2 -build -cook -stage -pak -package -archive -archivedirectory="$(cygpath -m "$PWD")/Packaged/$2" -nop4 -utf8output -unattended -installed -NoCompileUAT -WaitForUATMutex -UbtArgs=-WaitMutex 2>&1 | grep -E "error|Error:|BUILD|AutomationTool exiting|COMMAND time|warning C" | cut -c1-260
 	if [ -d "$k" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; mv -n "$k"/* "$m"/; rmdir "$k" 2>/dev/null || echo "Some files stay in $k: put them into $m by hand."; fi
 	if [ -d "$b" ] && [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; mv -n "$b"/* "$a"/; rmdir "$b" 2>/dev/null || echo "Some files stay in $b: put them into $a by hand."; fi
-	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; for x in alpine-valley toy-box; do [ -e "$a/$x" ] || cp -r "AddOns/$x" "$a/"; done; fi
+	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$a"; for x in alpine-valley toy-box; do rm -rf "$a/$x"; cp -r "AddOns/$x" "$a/"; done; fi # The two examples are ours and always those of this version; all other add-ons stay.
 	if [ -d "Packaged/$2/Windows" ]; then mkdir -p "$m"; [ -e "$m/Read me.txt" ] || cp Scripts/mp3-readme.txt "$m/Read me.txt"; fi ;;
 test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@"; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
 # What each part of the picture costs, in one run of about 11 minutes: Docs/near.md, "What costs what".
@@ -93,12 +93,13 @@ firststart) b=${2:-Development}; shift; shift; p="Packaged/$b/Windows/Riverfold"
 	one() { rm -f "$s/Tests/$1.txt" "$s/slow.txt"; run 600 "$e" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvSlow -RvTest=$1 "${@:2}"
 		echo "== $1"; [ -e "$s/Tests/$1.txt" ] || echo "FAILED $1: the test did not come to its end"; grep "fast flight" "$s/Tests/$1.txt"; grep "start: \|loading is done" "$s/slow.txt"; sed '1,/loading is done/d' "$s/slow.txt" | grep "long frame" | head -20; }
 	one first-new "$@"; one first-again "$@" ;;
-# Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 40 minutes, with the real mouse.
+# Records which programs of the graphics card the engine did not make early by itself, and makes the list that goes into the next package: Docs/next-build.md. Right after "package Development", because both must come from the same package. About 50 minutes, with the real mouse.
 programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/Saved/Cooked/Windows/Riverfold/Metadata/PipelineCaches; o=Game/Build/Windows/PipelineCaches
 	ls "$k"/*.shk > /dev/null 2>&1 || { echo "FAILED programs: no .shk files in $k. Is NeedsShaderStableKeys in Game/Config/Windows/WindowsEngine.ini, and was the game packaged after that?"; exit 1; }
 	rm -rf "$w" "$d/Saved/CollectedPSOs"; rm -f "$d"/Saved/*.upipelinecache; mkdir -p "$w" "$o"; cp "$k"/*.shk "$w/"
 	x="-logPSO -dpcvars=r.PSOPrecache.Validation=2,r.ShaderPipelineCache.ExcludePrecachePSO=1"; [ -n "$ALL" ] && x="-logPSO"
 	SECONDS_MOST=600 bash Scripts/dev.sh test programs-flight $x | grep -i "fail"
+	for q in 0 1 2; do SECONDS_MOST=600 bash Scripts/dev.sh test programs-level$q -RvQuality=$q $x | grep -i "fail"; done # Light and shadows of the lower levels have programs of their own. The flight above is Ultra.
 	run 1800 "$d/Binaries/Win64/Riverfold.exe" -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=programs-lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 $x
 	bash Scripts/dev.sh checks all $x | grep "FAILED"
 	cp "$d"/Saved/CollectedPSOs/*.upipelinecache "$w/" 2>/dev/null || { echo "FAILED programs: nothing was recorded in $d/Saved/CollectedPSOs"; exit 1; }
@@ -106,7 +107,7 @@ programs) w=Packaged/Programs; d=Packaged/Development/Windows/Riverfold; k=Game/
 	"$UE/Binaries/Win64/UnrealEditor-Cmd.exe" "$P" -run=ShaderPipelineCacheTools expand "$m/*.upipelinecache" "$m/*.shk" "$m/$n" -unattended -nopause -nosplash > "$w/expand.log" 2>&1
 	[ -s "$w/$n" ] || { echo "FAILED programs: no list was made"; grep -E "Error|Warning" "$w/expand.log" | head -20; exit 1; }
 	cp "$w/$n" "$o/$n"; ls -l "$o/$n"; grep -iE "PSOs?\b" "$w/expand.log" | tail -n 8 | cut -c1-240; echo "Package again: then this list is in the game." ;;
-# Which materials the graphics card still has to make ready while somebody builds. Never add -clearPSODriverCache: the engine then empties a folder of the graphics driver, which very likely holds the files of all games on this computer. Only DefaultLightFunctionMaterial listed: good. Compare with -RvWarm.
+# Which materials the graphics card still has to make ready while somebody builds. Never add -clearPSODriverCache: the engine then empties a folder of the graphics driver, which very likely holds the files of all games on this computer. Only DefaultLightFunctionMaterial listed: good.
 first) f=Packaged/Development/Windows/Riverfold/Saved
 	run 900 Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvKeys -RvLines -RvTest=lines -RvMap=7 -RvSize=8 -RvRivals=0 -RvYear=1960 -dpcvars=r.PSOPrecache.Validation=2 "${@:2}"
 	grep -n -A 8 "PSO PRECACHING MISS" "$f/Logs/Riverfold.log" | grep -E "Material|VertexFactoryType|MeshPassName" | sed 's/^[0-9]*[-:]//; s/^\[[^]]*\]\[[^]]*\]//' | sort | uniq -c | sort -rn | head -40

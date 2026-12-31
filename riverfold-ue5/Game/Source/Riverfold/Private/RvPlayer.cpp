@@ -26,6 +26,7 @@
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
 #include "PipelineStateCache.h"
+#include "HAL/PlatformProcess.h"
 #include "ShaderPipelineCache.h"
 
 using namespace rv;
@@ -1076,11 +1077,12 @@ struct FShot { double X, Y, Distance, Yaw, Pitch; const TCHAR* Name; };
  * On a computer where this version never ran, or after a new driver, the card makes hundreds of programs (pipeline states). Things whose programs are not ready
  * are not drawn, so a view that goes by too early shows nothing, and what the engine did not foresee is then made while somebody plays: one long frame.
  * The number is that of the engine for a loading picture: the recorded list (Docs/next-build.md, "The long frame of a first start") and what it makes early by itself.
- * It need not come to zero (Epic says so), so waiting ends when it stands still for six seconds, and after two minutes in all.
+ * It need not come to zero (Epic says so), so waiting ends when it stands still for six seconds, and after five minutes in all.
+ * With 24 threads and a new driver it took 38 seconds (version 37), so an older computer with four or six cores may well need two minutes.
  */
 bool ARvPlayer::WaitForPrograms(float Delta)
 {
-	constexpr double STILL = 6, LONGEST = 120;
+	constexpr double STILL = 6, LONGEST = 300;
 	const int32 Left = int32(FShaderPipelineCache::NumPrecompilesRemaining());
 	ProgramsStill = Left != ProgramsLeft ? 0 : ProgramsStill + Delta;
 	ProgramsLeft = Left;
@@ -1118,7 +1120,7 @@ void ARvPlayer::Load(float Delta)
 	/* The first world of the program shows all of it, because the graphics card must see everything once. After that only what the player will see: from far, from nearer, and where the game begins. */
 	static bool bSeenAll = false;
 	static const bool bAllViews = FParse::Param(FCommandLine::Get(), TEXT("RvAllViews"));
-	if (LoadBegan == 0) { bShortLoad = bSeenAll && !bAllViews; LoadBegan = FPlatformTime::Seconds(); }
+	if (LoadBegan == 0) { bShortLoad = bSeenAll && !bAllViews; LoadBegan = FPlatformTime::Seconds(); World->AskPrograms(); }
 	static const int32 Few[] = {2, 4, UE_ARRAY_COUNT(Views) - 1};
 	const int32 Count = bShortLoad ? int32(UE_ARRAY_COUNT(Few)) : int32(UE_ARRAY_COUNT(Views));
 	const int32 Step = FMath::Min(LoadStep, Count - 1);
@@ -1129,7 +1131,6 @@ void ARvPlayer::Load(float Delta)
 	Yaw = WantedYaw = V.Yaw;
 	Pitch = WantedPitch = V.Pitch;
 	PlaceCamera(0);
-	World->Warm(true, GetActorLocation(), GetActorRotation());
 	if (!bShortLoad && LoadStep == 4 && LoadWait == 0) { Draft = {}; Draft.ax = Mm(T.x); Draft.ay = Mm(T.y - 300); Draft.bx = Mm(T.x + 200); Draft.by = Mm(T.y - 330); }
 	World->WantPlan(!bShortLoad && LoadStep >= 4 && LoadStep <= 7 ? &Draft : nullptr);
 	LoadWait += Delta;
@@ -1141,7 +1142,12 @@ void ARvPlayer::Load(float Delta)
 	static const bool bOldWait = FParse::Param(FCommandLine::Get(), TEXT("RvNoWait"));
 	const bool bWaits = !bOldWait && WaitForPrograms(Delta);
 	if (LoadStep >= Count && !bWaits) ChooseQuality(Delta);
-	if (bWaits) { LoadWait = 0; Settled = 0; } // The view stays: with its programs ready it must be drawn as well.
+	if (bWaits)
+	{
+		LoadWait = 0; Settled = 0; // The view stays: with its programs ready it must be drawn as well.
+		if (World->IsComplete()) FPlatformProcess::Sleep(0.025f); // Hundreds of pictures of the same bar only take the processor away from those who make the programs.
+	}
+	else if (!bShortLoad && LoadStep == 8 && Settled == 1) TryLens();
 	const bool bBuilt = !bOldWait || !bLast || PipelineStateCache::NumActivePrecacheRequests() == 0;
 	if ((Settled > (bLast ? 20 : 6) && bBuilt) || LoadWait > (bLast ? 20 : 4))
 	{
@@ -1149,11 +1155,10 @@ void ARvPlayer::Load(float Delta)
 		LoadStep++; LoadWait = 0; Settled = 0; LoadLong = 0;
 		for (double& Each : LoadLacks) Each = 0;
 	}
-	Loaded = FMath::Min(1.0f, float(LoadStep) / Count);
+	Loaded = FMath::Max(Loaded, float(rvui::LoadedPart(double(LoadStep) / Count, ProgramsLeft, ProgramsMost)));
 	if (LoadStep < Count || GRvTaste.display.choose) return;
 	bLoading = false;
 	bSeenAll = true;
-	World->Warm(false);
 	Recent.Empty();
 	UE_LOG(LogTemp, Display, TEXT("Riverfold: loading is done"));
 	RvSlowSay(FString::Printf(TEXT("loading is done in %.1f s: waited %.1f s for programs of the graphics card, at most %d at once, %d left"), FPlatformTime::Seconds() - LoadBegan, ProgramsWait, ProgramsMost, int32(FShaderPipelineCache::NumPrecompilesRemaining())));

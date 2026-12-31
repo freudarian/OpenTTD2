@@ -4,6 +4,7 @@
 #include "Materials/MaterialRenderProxy.h"
 #include "PrimitiveSceneProxy.h"
 #include "PSOPrecache.h"
+#include "PipelineStateCache.h"
 #include "RenderingThread.h"
 #include "SceneInterface.h"
 #include "SceneManagement.h"
@@ -11,6 +12,7 @@
 #include <atomic>
 
 extern std::atomic<bool> GRvEngineGoes; // See RvEnd.cpp.
+void RvSlowSay(const FString& Text); // See RvWorld.cpp.
 
 /** Buffers must be given back on the render thread, after the last frame that uses them. */
 template<class T> static void ReleaseLater(T* Object, TFunction<void(T*)> Release)
@@ -157,7 +159,16 @@ void URvPatchComponent::Show(TSharedPtr<FRvGpuMesh> InMesh, const FVector& Place
 	MarkRenderStateDirty();
 }
 
-FPrimitiveSceneProxy* URvPatchComponent::CreateSceneProxy() { return Mesh ? new FRvPatchProxy(this) : nullptr; }
+FPrimitiveSceneProxy* URvPatchComponent::CreateSceneProxy()
+{
+	if (!Mesh) return nullptr;
+	if (bWaits && CheckPSOPrecachingAndBoostPriority(EPSOPrecachePriority::Highest)) // The engine calls this again when they are ready.
+	{
+		RvSlowSay(TEXT("a piece waits for its programs: ") + GetNameSafe(GetMaterial(0)));
+		return nullptr;
+	}
+	return new FRvPatchProxy(this);
+}
 
 FBoxSphereBounds URvPatchComponent::CalcBounds(const FTransform& T) const
 {

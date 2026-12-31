@@ -355,6 +355,7 @@ public:
 	void TakeStep(float Delta);
 	void MapStep(APlayerController* PC, float Delta);
 	void ShowViews(const rv::World* W, double Part, float Delta);
+	void TryLens(); ///< One small view behind the loading picture: its programs differ from those of the large one, and the first window of a vehicle waited for them.
 	USceneCaptureComponent2D* LensFor(int32 Number, int32 Wide, int32 High);
 	bool bNames = true;                ///< Of towns and stations, in the world.
 	std::optional<rv::Page> Paper;     ///< The page that lies open.

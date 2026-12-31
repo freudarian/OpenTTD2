@@ -272,6 +272,9 @@ static void TestQuality()
 	bool less = true;
 	for (int i = 0; i < 3; i++) { const Display a = OfQuality({}, Level(i)), b = OfQuality({}, Level(i + 1)); less &= a.sharp <= b.sharp && a.light <= b.light && a.shadows < b.shadows && a.glow < b.glow && a.mirrors < b.mirrors && a.edges < b.edges && a.air < b.air && a.reach < b.reach; }
 	Check(less, "lower is less of everything");
+	Check(LoadedPart(0, 2786, 2786) == 0 && LoadedPart(1, 0, 2786) == 1 && LoadedPart(1, 3, 9) == 1 && LoadedPart(0, 0, 0) == 0, "the bar begins empty and ends full, also when a few programs never come");
+	Check(LoadedPart(0, 1393, 2786) > 0.4 && LoadedPart(0, 0, 2786) > 0.85, "a first start: the bar goes with the programs, not with the views");
+	Check(std::abs(LoadedPart(0.5, 0, 9) - 0.5) < 0.02, "a later start: with the views");
 }
 
 static void TestMouse()
