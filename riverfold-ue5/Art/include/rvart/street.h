@@ -186,6 +186,11 @@ struct Piece {
 Piece PieceAt(int index);
 /** People, animals and goods that were just put down: no snow stays on them. */
 bool KeepsBare(int piece);
+/**
+ * How fine the shape is that the soft light sees (Unreal: Distance Field Resolution Scale): 1, or 1.5 where at 1 more than a fifth of the surface would lie
+ * on something thinner than a step, so that light leaks through. These shapes are the largest part of all models: see Docs/near.md, "What the models weigh".
+ */
+double LightScale(const Shape &s);
 /** How soon a piece may be left out far away: 0 never (walls, roof, foot), 1 seen in the outline (chimneys, dormers, trees), 2 on the walls, 3 small things in the garden. */
 int DetailOf(int index);
 /** Of those with DetailOf 1: small ones on something larger, less than about 3 pixels from 3.5 km away. They can go there, and nothing is left hanging in the air. */

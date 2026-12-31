@@ -38,7 +38,7 @@ What to look for: snow above about 200 and equally much red, green and blue, wit
 
 ## Light through leaves
 
-`M_ArtLeafLit` lets the sun shine through leaves. It is **off**, because trees are already the most expensive part. `dev.sh costs` measures it in the row `lit`.
+Sun that shines through leaves (`M_ArtLeafLit`) was only ever a test, because trees are already the most expensive part. It is gone since version 40.
 
 ## Lawns, farm yards and roofs (version 35)
 
