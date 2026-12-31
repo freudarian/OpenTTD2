@@ -58,6 +58,29 @@ static void TestLook()
 		const Sheet fleet = Make(*w, For(*w, Window::Fleet, k));
 		if (!fleet.parts[2].rows.empty()) { Ask one = *fleet.parts[2].rows[0].act->go; look(one, "vehicle" + n); one.window = Window::Times; look(one, "times" + n); }
 	}
+	/* The spare time of a timetable. */
+	bool tried = false;
+	for (auto &[id, v] : w->Roads()->vehicles) {
+		const auto known = w->Stops()->lines.find(v.list);
+		const Service *line = known == w->Stops()->lines.end() ? nullptr : &known->second;
+		std::vector<Order> orders = w->Roads()->lists.at(v.list).orders;
+		if (!line || line->stops.size() != 2 || orders.size() != 2 || line->ride[0] <= 0 || line->ride[1] <= 0) continue;
+		Ask one = For(*w, Window::Times, Kind::Road);
+		one.company = v.company; one.about = id;
+		auto spare = [&](int32_t more) {
+			for (int i = 0; i < 2; i++) orders[size_t(i)].travel = line->ride[size_t(1 - i)] + more; // The way to a stop is the one from the stop before it.
+			Check(w->Do({v.company, TrafficCommand{SetOrders{id, orders}}, v.company}, Threads).ok, "times for the way");
+			const Sheet s = Make(*w, one);
+			std::string out = s.parts.at(1).rows.at(0).cells.at(4).text + ", " + s.parts.at(1).rows.at(1).cells.at(4).text;
+			for (const Part &p : s.parts) for (const Row &r : p.rows) if (r.cells.at(0).text == "Spare time on the way") out += ", " + r.cells.at(1).text;
+			return out;
+		};
+		const std::string some = spare(400), none = spare(0), less = spare(-200);
+		Check(some == "0:20, 0:20, 0:40" && none == "None, None, None" && less == "0:10 short, 0:10 short, 0:20 short", "the window shows the spare time: " + some + "; " + none + "; " + less);
+		tried = true;
+		break;
+	}
+	Check(tried, "there is a line with times");
 	/* What does not exist, and nonsense. */
 	bool calm = true;
 	for (int window = 0; window < 12; window++) for (int kind : {0, 1, 2, 3, 4, 5, 200}) for (uint32_t about : {0u, 1u, 999999u}) {

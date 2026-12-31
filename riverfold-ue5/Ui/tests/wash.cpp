@@ -3,6 +3,7 @@
 #include "rvui/camera.h"
 #include "rvui/wash.h"
 #include "rv/airfield.h"
+#include "rv/forecast.h"
 #include "rv/ships.h"
 #include "rv/tuning.h"
 
@@ -20,10 +21,14 @@ static void TestWash(const World &w, uint8_t company, Vec2 middle)
 	const ChartPtr chart = w.Fleet()->Water();
 	for (int i = 0; i < int(chart->depth.size()); i++) if (chart->depth[size_t(i)] > 40) if (const double d = (chart->PointOf(i) - middle).Length(); d < near) { near = d; sea = chart->PointOf(i); }
 	const Vec2 town = middle;
+	/* The player has no line yet, but others do. */
+	uint8_t earner = company;
+	Vec2 line = middle;
+	for (auto &[id, c] : w.Money()->companies) if (const Earnings earns = EarningsOf(w, id); !earns.edges.empty()) { earner = id; line = w.Net()->GetEdge(earns.edges.begin()->first)->line[0]; }
 	for (int i = 1; i < int(Wash::COUNT); i++) for (double half : {500.0, 1000.0, 4000.0}) {
-		const Vec2 middle = Wash(i) == Wash::Ships ? sea : town;
+		const Vec2 middle = Wash(i) == Wash::Ships ? sea : Wash(i) == Wash::Profit ? line : town;
 		const auto then = std::chrono::steady_clock::now();
-		const Washed is = WashLand(w, Wash(i), middle, half, company, Paint);
+		const Washed is = WashLand(w, Wash(i), middle, half, Wash(i) == Wash::Profit ? earner : company, Paint);
 		const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - then).count();
 		if (!OnlyLand(Wash(i))) slowest = std::max(slowest, ms); // These are made beside the frame.
 		most = std::max(most, is.Points());
