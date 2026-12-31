@@ -260,6 +260,17 @@ struct FFinder
 			Art.step = Step; Art.part = Part; Art.company = RvPaint(B.kept);
 			if (Work) for (int32 i = 0; i < 2; i++) if (const Cargo Kind = Work->Kind[i]; Kind != NOTHING) Art.goods[i] = {art::Goods(SpecOf(Kind).look), CargoColour(Kind), Work->Share[i], true};
 			art::SiteLook Site = art::BuildGreat(Art);
+			if (B.great == GreatStep::Finished)
+			{
+				/* Paving over the lawn, from its steps to the pavement. */
+				const double Room = RvTownArt(Land, *Now.Net, B).front + 0.2;
+				const int32 Many = FMath::CeilToInt32(Room / 3);
+				for (int32 i = 0; i < Many && Room > 0.5; i++)
+				{
+					const double X0 = B.depth / 2 + Room * i / Many, X1 = B.depth / 2 + Room * (i + 1) / Many, Z0 = Art.ground(X0, 0), Z1 = Art.ground(X1, 0);
+					Site.still.push_back({art::piece::GREAT_GROUND + art::WorldOf(Art.clime, Art.dry), Art.frame.Moved({(X0 + X1) / 2, 0, (Z0 + Z1) / 2 + 0.05 + 0.005 * (i % 2)}).Tipped(-std::atan2(Z1 - Z0, X1 - X0)), 1, {1, 1, 1}, {(X1 - X0 + 0.1) / 10, Art.kind == art::Great::Park ? 0.5 : 0.8, 1}});
+				}
+			}
 			if (!Name) std::erase_if(Site.still, [](const art::Placement& P) { return P.piece == art::piece::WORD_SIGN; });
 			else
 			{

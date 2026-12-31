@@ -131,9 +131,9 @@ struct WorksLook {
 	std::vector<Placement> still;
 	std::vector<Mover> moving;
 	std::vector<Mark> marks;
-	std::vector<WorksWay> ways; ///< Only with WorksArt::ways.
+	std::vector<WorksWay> ways; ///< Only with WorksArt::ways, or `life` of a harbour or airport.
 	Shape body;                 ///< Their ground, where the land lies. The rest are pieces.
-	std::vector<Crew> crew;     ///< Only with WorksArt::ways. For a day on which it works.
+	std::vector<Crew> crew;     ///< As `ways`. For a day on which it works.
 };
 /** Pieces, moving parts and marks of an industry. It always gives the same for the same industry, and is safe on any thread. */
 WorksLook BuildWorks(const WorksArt &works);

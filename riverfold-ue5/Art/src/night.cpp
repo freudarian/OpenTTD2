@@ -21,6 +21,8 @@ constexpr Bulb BULBS[] = {
 	{piece::WATCHTOWER, {0, 0, 9.0}, 11}, {piece::BASE_DOOR, {.7, 0, 2.45}, 5}, {piece::STONE_PORCH, {1.5, 0, 3.0}, 7}, {piece::PORTICO, {2.0, 0, 5.6}, 11}, {piece::MODERN_BASE + 2, {.9, 0, 3.2}, 6},
 	{piece::LIGHT_MAST, {.7, 0, 16}, 45}, {piece::BANDSTAND, {0, 0, 4.7}, 9}, {piece::AD_COLUMN, {0, 0, 2.94}, 5},
 	{piece::HARBOUR_LIGHT, {0, 0, 7.0}, 30}, {piece::HARBOUR_SHED, {6.5, 0, 3.4}, 7}, {piece::HARBOUR_STORE, {6.5, 0, 3.4}, 7},
+	{piece::PORT_STORE_LOG, {6.6, 0, 3.4}, 7}, {piece::PORT_STORE_CLAY, {6.6, 0, 3.4}, 7}, {piece::PORT_STORE_HUT, {6.6, 0, 3.4}, 7}, {piece::PORT_STORE_TOY, {6.6, 0, 3.4}, 7},
+	{piece::FIELD_BAY_LOG, {.8, -2, 4.0}, 9}, {piece::FIELD_BAY_LOG, {-20.8, 2, 4.0}, 9}, {piece::FIELD_BAY_CLAY, {.8, -2, 4.0}, 9}, {piece::FIELD_BAY_CLAY, {-20.8, 2, 4.0}, 9}, {piece::FIELD_BAY_HUT, {.8, -2, 4.0}, 9}, {piece::FIELD_BAY_HUT, {-20.8, 2, 4.0}, 9}, {piece::FIELD_BAY_TOY, {.8, -2, 4.0}, 9}, {piece::FIELD_BAY_TOY, {-20.8, 2, 4.0}, 9},
 	{piece::RIG_LAMP, {-1.2, 0, 4.6}, 11}, {piece::RIG_HOUSE, {9.5, 0, 2.6}, 7}, {piece::RAMP_MAST, {.8, 0, 13.7}, 40},
 	{piece::TERMINAL_TOWN, {.8, -2, 4.0}, 9}, {piece::TERMINAL_TOWN, {-20.8, 2, 4.0}, 9}, {piece::TERMINAL_CITY, {1.4, 0, 3.9}, 10}, {piece::TERMINAL_CITY, {-21.4, 0, 3.9}, 10}, {piece::TERMINAL_PORCH, {1.8, 0, 3.0}, 8},
 	{piece::HANGAR_SMALL, {1.4, 0, 10.6}, 25}, {piece::HANGAR_MIDDLE, {1.4, 0, 15.1}, 32}, {piece::HANGAR_LARGE, {1.4, 0, 20.6}, 40},

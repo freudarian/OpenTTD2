@@ -974,6 +974,12 @@ static void Boats()
 
 static void Docks()
 {
+	/* Stores of all worlds stand side by side every 8 m: their walls keep to that. */
+	for (int i = piece::PORT_STORE_LOG; i <= piece::PORT_STORE_TOY; i++) {
+		double wall = 0, eaves = 0;
+		for (const Triangle &t : MakePiece(i).triangles) for (const V3 &q : t.p) { double &most = q.z < 3.5 ? wall : eaves; most = std::max(most, std::abs(q.y)); }
+		CHECK(wall < 4.03 && eaves < 4.5, "%s is wider than its place: walls %.2f, roof %.2f", PieceAt(i).name.c_str(), wall, eaves);
+	}
 	struct Size { double length, land; };
 	const Size sizes[] = {{60, 14}, {130, 22}, {240, 34}};
 	for (int k = 0; k < 3; k++) for (double pier : {8.0, 47.0, 110.0}) {
@@ -982,6 +988,22 @@ static void Docks()
 		const WorksLook look = BuildDock(d, {}), again = BuildDock(d, {});
 		CHECK(look.still.size() == again.still.size() && look.still.size() > 60 && look.still.size() < 3500, "A dock has %zu pieces", look.still.size());
 		for (const Placement &p : look.still) CHECK(p.frame.o.x <= .01 && p.frame.o.x > -d.deep - .01 && std::abs(p.frame.o.y) <= d.length / 2 + .01, "%s of a dock is outside", PieceAt(p.piece).name.c_str());
+		/* With life: both free sides of the stores are dressed, and the ways are free of goods and stores. */
+		d.life = true;
+		const WorksLook busy = BuildDock(d, {});
+		CHECK(!busy.crew.empty() && busy.ways.size() >= 1 && std::any_of(busy.still.begin(), busy.still.end(), [](const Placement &p) { return p.piece == piece::HARBOUR_SIDE || p.piece == piece::HARBOUR_SIDE_HIGH; }), "A dock has %zu people and %zu ways", busy.crew.size(), busy.ways.size());
+		const auto stands = [](int i) { return i == piece::CARGO || i == piece::CRATES || i == piece::SACKS || i == piece::NET_RACK || i == piece::CONTAINER || i == piece::STEEL_STACK || i == piece::PLATFORM_LAMP || i == piece::STALL || i == piece::PARASOL; };
+		for (const WorksWay &w : busy.ways) for (int q = 0; q <= 60; q++) { const V3 at = Mix(w.line.front(), w.line.back(), q / 60.0); for (const Placement &p : busy.still) { const V3 off = p.frame.o - at; CHECK(!(stands(p.piece) && std::hypot(off.x, off.y) < 1.3) && !((p.piece == piece::HARBOUR_SHED || p.piece == piece::HARBOUR_STORE) && std::abs(off.x) < 6.2 && std::abs(off.y) < 4.2), "A way of a dock goes through %s", PieceAt(p.piece).name.c_str()); } }
+		for (const Crew &c : busy.crew) CHECK(c.at.o.x < -.5 && c.at.o.x > -d.deep && std::abs(c.at.o.y) < d.length / 2, "Somebody at a dock stands in the water");
+		d.life = false;
+		/* In each world the same pieces at the same places, only other houses. */
+		for (int world = 0; world < 4; world++) {
+			d.clime = world == 0 ? Clime::Cold : world == 3 ? Clime::Toy : Clime::Hot; d.dry = world != 2;
+			const WorksLook other = BuildDock(d, {}); int houses = 0;
+			for (const Placement &p : other.still) { houses += p.piece == piece::PORT_STORE_LOG + world || p.piece == piece::PORT_OFFICE_LOG + world; CHECK(p.piece != piece::HARBOUR_SHED && p.piece != piece::HARBOUR_STORE && p.piece != piece::HARBOUR_HOUSE, "World %d has a mild house at a dock", world); }
+			CHECK(other.still.size() == look.still.size() && houses > 0, "A dock of world %d has %zu pieces and %d houses", world, other.still.size(), houses);
+		}
+		d.clime = Clime::Mild; d.dry = true;
 		/* With land around it: what grows stands outside its walls and on the ground, and nothing else does. */
 		d.ground = [&](double x, double) { return x < -d.deep + d.shore ? -.3 : -.3 - (x + d.deep - d.shore) * .5; };
 		int wild = 0;
@@ -1040,6 +1062,26 @@ static void Airports()
 		const WorksLook look = BuildAirport(a), again = BuildAirport(a);
 		CHECK(look.still.size() == again.still.size() && look.still.size() > 20 && look.still.size() < 700, "An airport has %zu pieces", look.still.size());
 		for (const Placement &p : look.still) if (p.piece >= piece::STRIP_LAMP && p.piece <= piece::GLIDE_LAMP && p.piece != piece::STRIP_LAMP_END) { const V3 q = p.frame.o; CHECK(std::abs(q.x + 200) > 22.5 || std::abs(q.y) > 400, "%s stands on the runway", PieceAt(p.piece).name.c_str()); }
+	}
+	/* With life: nobody stands or walks in a building, in the bridge or on the runway, and wear stays below the lines. */
+	for (int size = 0; size < 4; size++) {
+		AirportArt a; a.field = static_cast<Field>(size); a.life = true;
+		const StandSize z = SizeOfStand(std::min(size, 2)); const double h = SizeOfHangar(std::max(0, size - 1)).wide / 2;
+		for (int i = 0; i < 9; i++) a.stands.push_back({{0, (i - 4) * z.wide, 0}, 0, std::min(size, 2)});
+		a.terminals = {{{STAND_STOP, 0, 0}, Pi, 9 * z.wide}}; a.hangars = {{{0, 5 * z.wide + h, 0}, Pi, std::max(0, size - 1)}};
+		const WorksLook look = BuildAirport(a);
+		CHECK(look.crew.size() == 11 && look.ways.size() == (size ? 9u : 0u), "An airport has %zu people and %zu ways", look.crew.size(), look.ways.size());
+		for (const WorksWay &w : look.ways) for (const V3 &q : w.line) CHECK(q.x < STAND_STOP - 1.6 && q.x > STAND_STOP - 4 && Len(w.line.back() - w.line.front()) > 6, "Somebody walks into the wall of a terminal");
+		for (const Crew &c : look.crew) if (c.at.o.y < 4.6 * z.wide) CHECK(c.at.o.x < STAND_STOP - 1.6, "Somebody stands in the wall of a terminal");
+		for (int world = 0; world < 4; world++) {
+			AirportArt b = a; b.clime = world == 0 ? Clime::Cold : world == 3 ? Clime::Toy : Clime::Hot; b.dry = world != 2;
+			const WorksLook other = BuildAirport(b); const auto own = std::count_if(other.still.begin(), other.still.end(), [](const Placement &p) { return p.piece >= piece::AIR_LODGE_LOG && p.piece <= piece::FIELD_GABLE_TOY; });
+			CHECK(other.still.size() == look.still.size() && (size < 2 ? own > 0 : own == 0), "Airport %d of world %d has %zu pieces, %zu of its own", size, world, other.still.size(), static_cast<size_t>(own));
+		}
+		const Shape ground = PaveAirport(a); double top = 0, line = 1; int count = 0;
+		for (const Triangle &t : ground.triangles) { const V3 n = Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]); if (n.z <= 0) count++; (t.paint.surface == Surface::Stone ? top = std::max(top, t.p[0].z) : line = std::min(line, t.p[0].z)); }
+		CHECK(count == 0 && ground.triangles.size() < 20000, "The worn ground of airport %d: %d look down, %zu triangles", size, count, ground.triangles.size());
+		if (size) CHECK(top < line, "Wear at %.4f lies over the lines at %.4f", top, line);
 	}
 	/* Around each aircraft: the same number of pieces, nobody below the ground, and all within the stand. */
 	for (int i = 0; i < static_cast<int>(Plane::Bumblebee); i++) for (bool bridge : {false, true}) {
