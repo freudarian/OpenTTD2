@@ -1383,9 +1383,9 @@ void ARvWorld::AddLife(double Seconds)
 		/* At work in the industries that are awake. */
 		if (!bNight && Moment->Life) for (auto& [Key, C] : HomeCells) if (C.Level >= 2 && !C.In().Hands.IsEmpty() && FVector::Dist2D(C.In().Origin / 100, ViewPoint) < 500) for (const FRvHands& H : C.In().Hands)
 		{
-			const auto L = Moment->Life->find(H.Site);
-			if (L == Moment->Life->end() || L->second <= 0) continue;
-			art::PoseCrew(H.Crew, true, H.Site, View, Parts);
+			if (H.Site) { const auto L = Moment->Life->find(H.Site); if (L == Moment->Life->end() || L->second <= 0) continue; }
+			if (H.Station) { const FRvStationInfo* I = Moment->Infos ? Moment->Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == H.Station; }) : nullptr; if (!I || I->Waiting <= 0) continue; }
+			art::PoseCrew(H.Crew, true, H.Site + H.Station, View, Parts);
 			for (const art::Pavement& W : H.Walks) if (Parts.size() < Most) art::PoseWalkers(W, View, Parts);
 		}
 		for (const art::Placement& Q : Parts) if (Q.piece >= 0) Loose.Add(Q);

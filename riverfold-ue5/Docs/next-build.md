@@ -275,13 +275,22 @@ When neither loading waited, the driver knew this package already, because no ma
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
-## After version 37, so far
+## The version after 37, so far
+
+Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for harbours, airports and the toy world, with two new wrappers in RiverfoldEditor (`ArtPortWorlds.cpp`, `ArtToyVehicles.cpp`). Everything here comes from the models thread, except the paving.
 
 | What | Where | How to see it |
 | --- | --- | --- |
+| Only the tree that is felled or the house that comes goes to the graphics card, and no longer all of its kind in the square | `OnlyChanges` in `RvWorld.cpp`, `RvDiffer` in `RvHomes.cpp`, [near.md](near.md), "After version 37" | draw a road through woods with -RvSlow, and the same with -RvNoOnlyChanges. No tree or house may be missing, be there twice, or have the colour of another |
+| Growing industries: the worn ways go around a new part and lead to its door | [look.md](look.md) | an industry that grew |
+| People at work in harbours, shipyards and airports, worn concrete | `AddHands` in `RvHomes.cpp` | a harbour where something waits, by day, from 100 m; off with -RvNoPortLife |
+| Harbours and airports in the look of their world | `AddDock` and `AddAirport` in `RvHomes.cpp` | the north, the desert and the toy world; off with -RvNoPortWorlds |
+| Paving from the steps of a finished great work to the pavement | `Greats` in `RvNear.cpp` | a finished theatre; before there was lawn |
 | Quality of the picture: Low, Medium, High, Ultra, single settings, and a choice by the game at the first start | [quality.md](quality.md), `Ui/src/quality.cpp`, `RvScreen.cpp`, `Config/DefaultScalability.ini` | `Settings`, part "The picture"; `Scripts/dev.sh levels` |
 
-Riskiest: changing `sg.` groups while playing has never run with this many pieces, and `DefaultScalability.ini` is read by Unreal only, so a wrong name there is silently nothing. Not a word of it needs new assets or changes a saved game.
+The 33 vehicles of the toy world have models, but no rules yet: nobody can buy them.
+
+Riskiest of the quality: changing `sg.` groups while playing has never run with this many pieces, and `DefaultScalability.ini` is read by Unreal only, so a wrong name there is silently nothing. Not a word of it needs new assets or changes a saved game.
 
 ## Version 37, closed for new features
 
@@ -289,7 +298,7 @@ Not built in Unreal yet. Version 36 is f7a655875. **All assets again** (`dev.sh 
 
 | What | Where | How to see it |
 | --- | --- | --- |
-| Building is much cheaper, and New game has three prices: Quick, Normal and Slow (from the vehicles thread) | `Ui/src/start.cpp`, [economy.md](economy.md); no new code in Unreal | New game: the part "Prices" under the buttons. Slow, then a road: it costs three times as much |
+| Building is much cheaper, and New game has three prices: Quick (standard), Normal and Slow (from the vehicles thread) | `Ui/src/start.cpp`, [economy.md](economy.md); no new code in Unreal | New game: the part "Prices" under the buttons. Slow, then a road: it costs three times as much |
 | Subsidies have a reason: a town or an industry asks for what it lacks, and the windows say why (from the maps thread) | rules and `Ui/src/subsidies.cpp`; no new code in Unreal | the window with subsidies, and that of a town or an industry with a subsidy |
 | Great works of towns: a large park, market hall, theatre or stadium that a company pays for in five parts (rules from the maps thread, models from the models thread) | [towns.md](towns.md), `Greats` in `RvNear.cpp` | the window of a town of more than 800 people; `dev.sh checks scenes` opens one |
 | A brush for the land shows what it has cost since the button went down | `StrokeCost` in `RvPlayer.cpp` | raise a hill: the price grows beside the mouse. A guest in a game of somebody else does not see it |

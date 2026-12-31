@@ -240,6 +240,108 @@ const Build &PlanOf(Road road)
 			Inside(p, {-1.4, -11.6}, 2.5);
 			p.marks.push_back({Mark::Spark, {-1.5, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
 		}
+		{
+			Build &p = v[static_cast<int>(Road::Boot)];
+			p.holds = {0, 1.95, 6.90};
+			p.body = {piece::BOOT_BUS, -1};
+			Axle(p, -1.95, 1.43, .50, piece::TOY_WHEEL, true);
+			Axle(p, -6.90, 1.43, .50, piece::TOY_WHEEL);
+			p.doors = {{-4.30, .80, .52, 2.36, 1.20, 0, false, -1}};
+			Lamps(p, -.25, .60, 1.30, -8.75, .72, 1.02);
+			Inside(p, {-4.6, -7.0}, 2.7);
+			p.marks.push_back({Mark::Smoke, {-8.6, .5, .42}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Quack)];
+			p.holds = {0, 2.20, 8.40};
+			p.body = {piece::DUCK_BUS, -1};
+			Axle(p, -2.20, 1.46, .46, piece::TOY_WHEEL, true);
+			Axle(p, -8.40, 1.46, .46, piece::TOY_WHEEL);
+			p.doors = {{-3.45, 1.0, .52, 2.36, 1.23, 0, false, -1}};
+			Lamps(p, -.26, .62, 1.30, -10.12, .55, 1.55);
+			Inside(p, {-3.0, -5.5, -8.0}, 2.4);
+			p.marks.push_back({Mark::Smoke, {-9.8, .5, .5}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::RollerSkate)];
+			p.holds = {0, 2.40, 9.60};
+			p.body = {piece::SKATE_BUS, -1};
+			for (double x : {-1.75, -3.05}) Axle(p, x, 1.18, .46, piece::TOY_WHEEL, true, 1.6);
+			for (double x : {-8.95, -10.25}) Axle(p, x, 1.18, .46, piece::TOY_WHEEL, false, 1.6);
+			p.doors = {{-5.35, 1.0, .86, 2.72, 1.21, 0, false, -1}};
+			Lamps(p, -.11, .62, 1.36, -11.94, .74, 1.30);
+			Inside(p, {-4.5, -7.0, -9.8}, 2.7);
+			p.marks.push_back({Mark::Smoke, {-11.8, .5, .6}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Envelope)];
+			p.holds = {0, 1.10, 4.95};
+			p.body = {piece::ENVELOPE_VAN, -1};
+			Axle(p, -1.10, 1.08, .44, piece::TOY_WHEEL, true);
+			Axle(p, -4.95, 1.20, .44, piece::TOY_WHEEL);
+			Lamps(p, -.02, .58, .98, -6.38, .84, .96);
+			Inside(p, {-1.8}, 2.0);
+			p.marks.push_back({Mark::Smoke, {-6.3, .4, .5}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Parcel)];
+			p.holds = {0, 1.15, 6.10};
+			p.body = {piece::PARCEL_VAN, -1};
+			Axle(p, -1.15, 1.10, .46, piece::TOY_WHEEL, true);
+			Axle(p, -6.10, 1.32, .46, piece::TOY_WHEEL);
+			Lamps(p, -.02, .58, .98, -7.78, .95, .92);
+			Inside(p, {-1.8}, 2.1);
+			p.marks.push_back({Mark::Smoke, {-7.7, .4, .5}, {-1, 0, 0}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Blocks)];
+			p.holds = {0, 1.45, 5.95};
+			p.body = {piece::BLOCK_TRUCK, -1};
+			p.bed = {3.0, 7.7, 1.0, 1.12, 0};
+			Axle(p, -1.45, 1.13, .50, piece::TOY_WHEEL, true);
+			Axle(p, -5.95, 1.13, .50, piece::TOY_WHEEL);
+			Lamps(p, -.03, .52, 1.30, -7.79, .42, .78);
+			Inside(p, {-2.0}, 2.3);
+			p.marks.push_back({Mark::Smoke, {-1.55, 0, 3.36}, {0, 0, 1}, .1, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Crayon)];
+			p.holds = {0, 1.45, 4.88, 13.18};
+			p.joint = 4.8;
+			p.body = {piece::CRAYON_TRUCK, piece::CRAYON_TRAILER};
+			p.bed = {3.78, 15.90, 1.25, 1.23, 1};
+			Axle(p, -1.45, 1.36, .50, piece::TOY_WHEEL, true);
+			for (double x : {-4.25, -5.50}) Axle(p, x, 1.20, .50, piece::TOY_WHEEL, false, 1.8);
+			for (double x : {-12.45, -13.90}) Axle(p, x, 1.20, .50, piece::TOY_WHEEL, false, 1.6, 1);
+			Lamps(p, .06, .88, .82, -15.97, .98, .84, 1);
+			Inside(p, {-1.3}, 2.4);
+			p.marks.push_back({Mark::Smoke, {-2.89, 0, 3.8}, {-.3, 0, 1}, .14, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::Centipede)];
+			p.joint = 9.8;
+			p.twin = 19.6;
+			p.holds = {0, 2.9, 9.8, 16.7, 19.6};
+			p.body = {piece::CENTIPEDE, piece::CENTIPEDE};
+			p.middle = piece::TRAM_JOINT;
+			p.bogies = {{-2.9, 1}, {-9.8, 2}, {-16.7, 3}};
+			p.current = piece::PANTOGRAPH; p.contact = {-6.02, 0, 3.12};
+			p.doors = {{-3.58, 1.24, .42, 2.44, 1.21, 0, true}, {-8.46, 1.24, .42, 2.44, 1.21, 0, true}, {-11.14, 1.24, .42, 2.44, 1.21, 1, true}, {-16.02, 1.24, .42, 2.44, 1.21, 1, true}};
+			ends(p, 19.6, .62, 1.42);
+			Inside(p, {-1.5, -5.0, -8.0}, 2.6); Inside(p, {-12.0, -15.0, -17.5}, 2.6, 1);
+			p.marks.push_back({Mark::Spark, {-6.02, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
+		}
+		{
+			Build &p = v[static_cast<int>(Road::CottonReel)];
+			p.holds = {0, 3.0, 10.0, 13.0};
+			p.body = {piece::REEL_TRAM, -1};
+			p.bogies = {{-3.0, 1}, {-10.0, 2}};
+			p.bed = {2.62, 10.38, 1.06, 1.14, 0};
+			p.current = piece::PANTOGRAPH; p.contact = {-1.5, 0, 3.05};
+			ends(p, 13.0, 0, 1.30);
+			Inside(p, {-1.4, -11.6}, 2.4);
+			p.marks.push_back({Mark::Spark, {-1.5, 0, TRAM_WIRE}, {0, 0, 1}, .08, 0});
+		}
 		return v;
 	}();
 	return all[static_cast<int>(road)];

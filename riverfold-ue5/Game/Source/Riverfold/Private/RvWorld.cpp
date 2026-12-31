@@ -1162,6 +1162,7 @@ UInstancedStaticMeshComponent* ARvWorld::AddInstances(UStaticMesh* Mesh, const T
 	C->SetStaticMesh(Mesh);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetCanEverAffectNavigation(false);
+	C->SetRemoveSwap(); // The last one takes the place of one that goes: see OnlyChanges.
 	/* Savings to measure: small things (radius in metres) without a shadow, or left out of the light that Lumen bounces around. Docs/near.md, "Speed of a low flight". */
 	static const FVector2f From = [] { FVector2f V(0, 0); FParse::Value(FCommandLine::Get(), TEXT("RvShadowFrom="), V.X); FParse::Value(FCommandLine::Get(), TEXT("RvLightFrom="), V.Y); return V; }();
 	const double Size = Mesh ? Mesh->GetBounds().SphereRadius / 100 : 1e9;
@@ -1255,6 +1256,35 @@ static FRvStationsChanged StationsChanged(const Layout* Old, const Layout* New)
 	Differ(A.berths, B.berths, SameBerth, [&](uint32, const Berth& S) { Out.Stations.Add(S.station); });
 	Differ(A.owners, B.owners, [](uint8 P, uint8 Q) { return P == Q; }, [&](uint32 Station, uint8) { Out.Stations.Add(Station); }); // Their colours.
 	return Out;
+}
+
+/**
+ * One felled tree or one new house: takes away and adds only what differs, so that the others keep their shadows. False when too much differs, or nothing is there
+ * yet: then all must be put again. -RvNoOnlyChanges: always all, as until version 37.
+ */
+bool ARvWorld::OnlyChanges(UInstancedStaticMeshComponent* Part, const TArray<FTransform>& New, const TArray<float>* Tint)
+{
+	static const bool bOn = RvHas(TEXT("OnlyChanges"));
+	const int32 Was = Part->GetInstanceCount();
+	if (!bOn || bSendAll || Was == 0 || New.IsEmpty() || (Tint && Part->PerInstanceSMCustomData.Num() != Was * 4)) return false;
+	TArray<FTransform> Old;
+	Old.SetNum(Was);
+	for (int32 i = 0; i < Was; i++) if (!Part->GetInstanceTransform(i, Old[i], true)) return false;
+	TArray<int32> Gone, Came;
+	RvDiffer(Old, Tint ? Part->PerInstanceSMCustomData.GetData() : nullptr, New, Tint ? Tint->GetData() : nullptr, Gone, Came);
+	if ((Gone.Num() + Came.Num()) * 2 > New.Num()) return false;
+	if (Gone.Num()) Part->RemoveInstances(Gone, true);
+	if (Came.Num())
+	{
+		TArray<FTransform> More;
+		TArray<float> Colours;
+		for (const int32 i : Came) { More.Add(New[i]); if (Tint) Colours.Append(Tint->GetData() + i * 4, 4); }
+		const int32 First = Part->GetInstanceCount();
+		Part->AddInstances(More, false, true, false);
+		if (Tint) Part->SetCustomData(First, First + Came.Num() - 1, Colours, true);
+	}
+	Sent += Gone.Num() + Came.Num(); Spared += New.Num() - Came.Num();
+	return true;
 }
 
 /** Finds what changed in the roads, tracks, houses and industries since the last time. */
@@ -1492,7 +1522,9 @@ void ARvWorld::FollowNetwork()
 void ARvWorld::UpdateHomes()
 {
 	FRvHomes Done;
-	while (Housed->Dequeue(Done))
+	/* A road through a village makes up to nine squares again, and they can be ready together. */
+	const double Since = FPlatformTime::Seconds();
+	while ((bHurry || FPlatformTime::Seconds() - Since < 0.0015) && Housed->Dequeue(Done))
 	{
 		BusyHomes--;
 		FRvHomeCell& C = HomeCells[Done.Cell];
@@ -1600,9 +1632,10 @@ void ARvWorld::UpdateHomes()
 				else if (BareMeshes.Contains(k) && New->GetStaticMesh() != HomeMesh(C, k)) New->SetStaticMesh(HomeMesh(C, k));
 				Part = &C.Parts.Add(k, {New, 0});
 			}
-			else Part->Component->ClearInstances();
 			Part->Version = C.Version;
 			RvCheckPlaces(Part->Component, Where);
+			if (OnlyChanges(Part->Component, Where, &C.In().Tint[k])) continue;
+			Part->Component->ClearInstances();
 			Part->Component->AddInstances(Where, false, true, false);
 			Part->Component->SetCustomData(0, Where.Num() - 1, C.In().Tint[k], true);
 		}
@@ -1646,8 +1679,9 @@ void ARvWorld::UpdateLines()
 		auto Place = [&](TObjectPtr<UInstancedStaticMeshComponent>& Part, UStaticMesh* Mesh, const TArray<FTransform>& Where) {
 			if (!Part && Where.IsEmpty()) return;
 			if (!Part) Part = AddInstances(Mesh, {});
-			Part->ClearInstances();
 			RvCheckPlaces(Part, Where);
+			if (OnlyChanges(Part, Where, nullptr)) return;
+			Part->ClearInstances();
 			Part->AddInstances(Where, false, true, false);
 		};
 		const bool bNew = !C.Sleepers;
@@ -2547,7 +2581,8 @@ void ARvWorld::UpdatePlants()
 		if (bool(Part->CastShadow) != Shades(C, k)) Part->SetCastShadow(Shades(C, k));
 		if (UStaticMesh* Mesh = PlantMesh(k, C.bLight); Part->GetStaticMesh() != Mesh) { Part->SetStaticMesh(Mesh); LightTree(Part, k); }
 		RvCheckPlaces(Part, C.Waiting[k]);
-		if (!bSendAll && Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0)
+		if (OnlyChanges(Part, C.Waiting[k], nullptr)) {}
+		else if (!bSendAll && Part->GetInstanceCount() == C.Waiting[k].Num() && Part->GetInstanceCount() > 0)
 		{
 			/* A square that is asked again, for the leaves of other trees or after some months: most trees are as they were. */
 			const TArray<FTransform>& New = C.Waiting[k];
