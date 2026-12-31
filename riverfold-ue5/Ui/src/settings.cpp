@@ -102,6 +102,12 @@ std::vector<Knob> KnobsOf(const World *w, const Settings &settings, const TownRu
 		if (side.why.empty() && !w->Roads()->vehicles.empty()) side.why = "There are vehicles already.";
 		more(112, SettingsTab::Trains, "Turn when stuck", "Trains may turn around by themselves after a long wait at a signal.", w->Rail()->turn_when_stuck, 0, [](int32_t v) { return TrainCommand{ChooseTurning{v != 0}}; });
 		for (Cargo c : {Cargo::People, Cargo::Mail}) more(c == Cargo::People ? 120 : 121, SettingsTab::Roads, c == Cargo::People ? "Travellers with a goal" : "Letters with an address", "They want to go to a certain station. Otherwise any station is good.", int32_t(w->Stops()->real >> int(c) & 1), 1, [c](int32_t v) { return StationCommand{GoalRule{c, v != 0}}; });
+		/* The goods that somebody makes in this land and somebody else takes. */
+		const Climate climate = w->Map() ? w->Map()->Choices().climate : Climate::Mild;
+		for (int n = 0; n < std::min(CargosEnd(), 64); n++) if (const Cargo c = Cargo(n); c != NOTHING && c != Cargo::People && c != Cargo::Mail && !MakersOf(c, climate).empty() && (TownTakes(c) || !TakersOf(c, climate).empty())) {
+			Knob &goods = more(130 + n, SettingsTab::Land, "", "", int32_t(w->Stops()->real >> n & 1), 0, [c](int32_t v) { return StationCommand{GoalRule{c, v != 0}}; });
+			goods.name = CargoName(c) + " with a destination"; goods.help = "Each load wants to go to a certain station. Otherwise any place that takes it is good.";
+		}
 	}
 	return out;
 }
