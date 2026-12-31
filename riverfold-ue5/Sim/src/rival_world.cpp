@@ -544,19 +544,6 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 		l.kind = RivalLine::Kind::Train;
 		if (far > 2200 && std::min(a.people, b.people) > 600) offer(l, Nature::Railwayman, RailRiders(std::min(a.people, 5000), std::min(b.people, 5000)) / (1 + 0.35 * std::min(others(a), others(b))), far, int64_t(far * 0.25 * K + 380 * K + water * WET_METRE));
 	}
-	/* What a works makes can go on by truck. So whoever wakes it up gets a second line out of it, and towns get their food and goods. */
-	std::map<uint32_t, bool> known;
-	auto onward = [&](const Industry &works) {
-		const auto [at, fresh] = known.try_emplace(works.id, false);
-		if (!fresh) return at->second;
-		const Vec2 here = works.site->Middle();
-		auto beside = [&](Vec2 p) { const double far = (p - here).Length(); return far > 700 && far < 4000; };
-		for (const Cargo out : SlotsOf(works.kind).out) {
-			if (TownTakes(out)) for (const TownData *t : cities) at->second |= t->people > 700 && beside(t->Centre());
-			for (auto &[id, i] : e.industries) at->second |= open(i) && i.state != WorkState::Full && SlotsOf(i.kind).In(out) >= 0 && beside(i.site->Middle());
-		}
-		return at->second;
-	};
 	for (auto &[id, from] : e.industries) {
 		if (!open(from)) continue;
 		const Slots &slots = SlotsOf(from.kind);
@@ -572,23 +559,26 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 			double worth = 1;
 			for (const RivalLine &l : r.lines) if (l.to == Party{Party::Type::Industry, id} && !l.closing) worth = from.state == WorkState::Full ? 30 : 3; // Its own line there brings in nothing before that.
 			if (!rig) for (const TownData *t : cities) if (t->people > 700 && (TownTakes(cargo) || t->takes >> int(cargo) & 1)) {
+				/* A great work waits for this. Its sponsor wants to see it open. */
+				double asked = 1;
+				if (const GreatWork &g = t->great; g.state == GreatWork::State::Building) for (size_t n = 0; n < g.kind.size(); n++) if (g.kind[n] == cargo && g.got[n] < g.need[n]) asked = g.patron == r.company ? 3 : 1.5;
 				const double far = (from.site->Middle() - t->Centre()).Length();
 				RivalLine l;
 				l.cargo = cargo; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Town, t->id};
 				l.kind = RivalLine::Kind::Truck;
-				if (road && far > 500 && far < 4500) offer(l, Nature::Haulier, left, far, int64_t(far * 0.2 * K + 80 * K), worth);
+				if (road && far > 500 && far < 4500) offer(l, Nature::Haulier, left, far, int64_t(far * 0.2 * K + 80 * K), worth * asked);
 				l.kind = RivalLine::Kind::Train;
-				if (far > 2200 && far < 10000) offer(l, Nature::Railwayman, left, far, int64_t(far * 0.25 * K + 380 * K), worth);
+				if (far > 2200 && far < 10000) offer(l, Nature::Railwayman, left, far, int64_t(far * 0.25 * K + 380 * K), worth * asked);
 				/* A works on an island, or behind a bay. */
 				l.kind = RivalLine::Kind::Ship;
-				if (auto q = quay.find(t->id); boat && q != quay.end() && q->second.part == rv::ItemOf(shore, id) && far > 1500 && far < 14000) offer(l, Nature::Skipper, left, far, 2 * DockOf(DOCK).price + 400 * K, worth);
+				if (auto q = quay.find(t->id); boat && q != quay.end() && q->second.part == rv::ItemOf(shore, id) && far > 1500 && far < 14000) offer(l, Nature::Skipper, left, far, 2 * DockOf(DOCK).price + 400 * K, worth * asked);
 			}
 			for (auto &[other, to] : e.industries) {
 				if (!open(to) || SlotsOf(to.kind).In(cargo) < 0 || SpecOf(to.kind).siting == Siting::Offshore) continue;
 				const double far = (from.site->Middle() - to.site->Middle()).Length();
 				if (other == id) continue;
 				/* Its store is full, or it soon will be. */
-				double sells = to.state == WorkState::Full ? 0.05 : SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : onward(to) ? 2 : 0.35;
+				double sells = to.state == WorkState::Full ? 0.05 : SpecOf(to.kind).type == WorksClass::User || e.clock.day - to.last_taken < 60 ? 1 : 0.35;
 				/* A works that needs two things stands still with one of them. So the second one is worth more, and the first one little. */
 				if (const int with = NeedsWith(to, cargo); with >= 0) sells *= with ? 1.5 : 0.2;
 				RivalLine l;
