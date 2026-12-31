@@ -24,6 +24,8 @@
 constexpr int32 RV_PIECES = rv::art::piece::COUNT + 256;
 
 struct FRvMover { uint32 Site; rv::art::Mover Mover; };
+/** People at work in an industry: they come out by day while it is awake. */
+struct FRvHands { uint32 Site; std::vector<rv::art::Pavement> Walks; std::vector<rv::art::Crew> Crew; };
 struct FRvSmoke { uint32 Site; /* 0: not of an industry. */ rv::art::Mark Mark; };
 
 /** Everything that stands in one square of the map. */
@@ -34,6 +36,7 @@ struct FRvHomes
 	TArray<float> Tint[RV_PIECES]; ///< Four for each instance: the colour, and which rvui::Thing it belongs to, for seeing through it. 7: none.
 	uint8 Things[RV_PIECES] = {};  ///< All of those together, a bit for each.
 	TArray<FRvMover> Movers;                   ///< Wheels, belts and animals.
+	TArray<FRvHands> Hands;
 	TArray<FRvSmoke> Smoke;                    ///< Chimneys, steam and dust.
 	std::vector<rv::art::NightLight> Lights;   ///< Every lamp, and light out of shops, in metres. For ARvWorld::UpdateNight.
 	TSharedPtr<FRvGpuMesh> Fields;             ///< The colour of the crops, for far away.

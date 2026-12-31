@@ -128,6 +128,7 @@ New pieces at the end of the list, so **all assets must be made again**. All of 
 | Windows of large buildings differ: blinds, slats, coloured curtains, nets, plants, a lamp, a window that stands open | 330 m | `-RvNoWindowDress` | `windows` |
 | Banks beside tracks and roads outside towns: patches of flowers, brambles, bushes and stones, a low wall at the foot of steep cuttings, steps with a rail for workers beside tracks | 300 m | `-RvNoSlopes` | `slopes` |
 | Streets and avenues in towns: repaired patches, filled trenches, cracks with tar, iron covers, drains at the kerb. Drawn by `M_Road`, no new pieces | 55 to 110 m | `-RvNoStreetWear` | `streets` |
+| Industries: worn ways from door to door, heap and crane, that follow the land and go around buildings (`Ways()` in Art/src/industry.cpp; one small mesh in `FRvHomes::Bodies`, about 1,500 triangles). By day and while the industry is awake people walk there, some with a wheelbarrow, and others shovel, sweep or show the way (`FRvHands`, posed in `AddLife`, up to 140 m, within the number of people of `-RvPeople=`) | 1,300 m, people 140 m | `-RvNoWorksWays` | none |
 
 To measure: `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`, on the usual flight. The row leaves the new things out, so what it wins is what they cost.
 

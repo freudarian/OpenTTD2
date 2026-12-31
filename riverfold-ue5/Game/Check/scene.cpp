@@ -171,6 +171,7 @@ int main(int argc, char** argv)
 	/* WHERE=1250: where that piece of the near things stands, to point the camera at it. */
 	if (const char* Which = std::getenv("WHERE")) for (auto& T : F->Fresh) for (auto& [k, w] : T->Where) if (k == atoi(Which)) for (int32 i = 0; i < w.Num(); i++) { const FVector P = w[i].GetLocation() / 100; printf("  %s at %.0f %.0f\n", art::PieceAt(k).name.c_str(), P.X, P.Y); }
 	for (auto& T : F->Fresh) { if (std::abs(T->Middle.X - X) > R + 60 || std::abs(T->Middle.Y - Y) > R + 60) continue; for (auto& [k, w] : T->Where) for (int32 i = 0; i < w.Num(); i++) Back(k, w[i], &T->Tint[k][i * 3]); Mesh(T->Body, T->Middle * 100, -1); if (T->Shore) Shore(*T); if (T->Ditch) Ditch(*T); PoseNear(*T, *M, P, Moving); }
+	for (const FRvHands& V : H.Hands) if (const auto L2 = M->Life->find(V.Site); L2 != M->Life->end() && L2->second > 0) { art::PoseCrew(V.Crew, true, V.Site, P.View, Moving); for (const art::Pavement& Q2 : V.Walks) art::PoseWalkers(Q2, P.View, Moving); }
 	/* Signals, some on bridges. */
 	for (const auto& [Id, S2] : M->Rails->signals) if (const Edge* E = M->Net->GetEdge(S2.edge)) {
 		const Vec2 P2 = E->path.At(S2.s), Way = E->path.Direction(S2.s) * (S2.forward ? 1.0 : -1.0); const double Z = E->Z(S2.s); if (!Inside(P2)) continue; art::SignalArt Sig; Sig.look = M->Date.year >= 1965 ? art::SignalArt::Look::Lights : art::SignalArt::Look::Arms;

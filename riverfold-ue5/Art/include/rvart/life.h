@@ -26,8 +26,11 @@ struct Pavement {
 	struct Door { double s, x; };         ///< x: .3 m behind the door. People come out and go in there.
 	std::vector<Door> doors;              ///< With less than two, everybody walks up and down.
 	int people = 0;                       ///< About 3 for each 100 m in a village and 12 in a busy street.
+	bool work = false;                    ///< People at their work: in work clothes, without prams and dogs, and some with a wheelbarrow.
 	uint64_t seed = 0;
 };
+/** People at work who go up and down a way of an industry. */
+Pavement WalkOn(const WorksWay &way, uint64_t seed);
 void PoseWalkers(const Pavement &pavement, const LifeView &view, std::vector<Placement> &out);
 /** On a cycle path. `from` and `to` as in Pavement, for example -1 and 1. */
 void PoseCyclists(const Pavement &path, const LifeView &view, std::vector<Placement> &out);

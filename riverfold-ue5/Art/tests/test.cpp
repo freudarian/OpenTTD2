@@ -1763,6 +1763,27 @@ void South()
 		}
 		CHECK((doors >= 1 || a.kind == Town::MarketHall) && look.still.size() < 900, "public building %d has %d doors and %zu pieces", kind, doors, look.still.size());
 	}
+	/* Ways of an industry: on the land, not through a building, with people at work beside the parts. */
+	int joined = 0, places = 0;
+	for (int style = 0; style < static_cast<int>(Style::End); style++) for (int seed = 0; seed < 4; seed++) {
+		WorksArt w; w.style = static_cast<Style>(style); w.seed = seed; w.varied = w.ways = true; w.clime = static_cast<Clime>(seed);
+		w.ground = [](double x, double y) { return 5 + .8 * std::sin(x / 23) + .6 * std::cos(y / 17); };
+		const auto add = [&](Part kind, double x, double y, double turn, double wide, double deep, double high) { w.parts.push_back({kind, {x, y, w.ground(x, y)}, turn, wide, deep, high}); };
+		add(Part::Hall, 0, 0, .2, 32, 14, 9); add(Part::Shed, 34, 12, .2 + Pi / 2, 14, 8, 5); add(Part::Yard, 4, 30, .2, 20, 14, 0); add(Part::Heap, -30, 24, 0, 14, 13, 6); add(Part::Office, -34, -8, .2, 12, 9, 6);
+		const WorksLook look = BuildWorks(w), again = BuildWorks(w);
+		CHECK(look.body.triangles.size() == again.body.triangles.size() && look.ways.size() == again.ways.size() && look.still.size() == again.still.size(), "an industry is not the same twice");
+		places++; joined += look.ways.size() >= 2;
+		const auto inside = [&](V3 q, double room) { for (const WorksPart &p : w.parts) { if (p.kind == Part::Yard) continue; const double c = std::cos(p.turn), n = std::sin(p.turn), x = q.x - p.at.x, y = q.y - p.at.y; if (std::abs(x * c + y * n) < p.width / 2 + room && std::abs(y * c - x * n) < p.depth / 2 + room) return true; } return false; };
+		for (const WorksWay &way : look.ways) {
+			for (V3 q : way.line) CHECK(!inside(q, 0) && std::abs(q.z - w.ground(q.x, q.y)) < .01, "a way of style %d goes through a building or leaves the land", style);
+			const Pavement walk = WalkOn(way, seed);
+			if (walk.people) for (double s : {0.0, walk.length / 3, walk.length}) CHECK(std::isfinite(walk.along(s).o.z), "a way leads nowhere");
+		}
+		for (const Crew &c : look.crew) CHECK(!inside(c.at.o, -.5), "somebody of style %d works in a wall", style);
+		w.ways = false;
+		CHECK(BuildWorks(w).ways.empty() && BuildWorks(w).body.triangles.empty(), "ways without asking");
+	}
+	CHECK(joined > places * .9, "only %d of %d industries have ways", joined, places);
 	/* The fuller the shops, the more stalls, and none stands in another or outside the plot. */
 	for (Town kind : {Town::Square, Town::MarketHall}) for (Clime clime : {Clime::Mild, Clime::Hot}) for (int seed = 0; seed < 8; seed++) {
 		TownArt a; a.kind = kind; a.clime = clime; a.halls = true; a.seed = seed; a.width = 18 + seed * 3; a.depth = 16 + seed * 2;

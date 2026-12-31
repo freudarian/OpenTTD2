@@ -1351,6 +1351,14 @@ void ARvWorld::AddLife(double Seconds)
 		for (const art::Gathering& Sq : GLife.Squares) if (Parts.size() < Most) art::PoseGathering(Sq, View, Parts);
 		for (const auto& [Far, i] : Order) { if (Parts.size() >= Most) break; art::PoseWalkers(GLife.Walks[i], View, Parts); }
 		for (size_t i = 0; i < GLife.Rides.size() && Parts.size() < Most; i++) art::PoseCyclists(GLife.Rides[i], View, Parts);
+		/* At work in the industries that are awake. */
+		if (!bNight && Moment->Life) for (auto& [Key, C] : HomeCells) if (C.Level >= 2 && !C.In().Hands.IsEmpty() && FVector::Dist2D(C.In().Origin / 100, ViewPoint) < 500) for (const FRvHands& H : C.In().Hands)
+		{
+			const auto L = Moment->Life->find(H.Site);
+			if (L == Moment->Life->end() || L->second <= 0) continue;
+			art::PoseCrew(H.Crew, true, H.Site, View, Parts);
+			for (const art::Pavement& W : H.Walks) if (Parts.size() < Most) art::PoseWalkers(W, View, Parts);
+		}
 		for (const art::Placement& Q : Parts) if (Q.piece >= 0) Loose.Add(Q);
 	}
 
