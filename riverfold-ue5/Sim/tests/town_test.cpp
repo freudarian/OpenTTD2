@@ -359,6 +359,20 @@ static void TestGreat()
 	Check(!w.Do({1, TownCommand{BuildGreat{id}}}, Threads).ok, "but only once");
 	Check((t->takes >> int(g.kind[0]) & 1), "the town takes the goods");
 	Sound(w, "with the fence");
+	{ // The sponsor is gone, and nobody takes over.
+		std::string why;
+		const std::unique_ptr<World> other = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why);
+		if (!other) { Check(false, "a copy " + why); return; }
+		other->Service()->Merged(1, 0);
+		const GreatWork &left = other->Cities()->list.at(id).great;
+		Years(*other, 3, {id});
+		Check(left.state == GreatWork::State::Building && other->Cities()->buildings.Find(building, middle), "without a sponsor the plot waits some years");
+		Years(*other, 2, {id});
+		const auto &news = other->Money()->news;
+		Check(left.state == GreatWork::State::None && left.rest > other->Money()->clock.day && !other->Cities()->buildings.Find(building, middle), "and then the town clears it");
+		Check(std::any_of(news.begin(), news.end(), [&](const News &n) { return n.kind == NewsKind::GreatEnds; }), "with a word about it in the news");
+		Sound(*other, "without the plot");
+	}
 	Years(w, 1, {id});
 	Check(g.paid <= 2 && now()->great <= GreatStep::Ground, "without goods it hardly gets further", g.paid);
 	for (size_t k = 0; k < 2; k++) w.Service()->Got(id, 1, g.kind[k], g.need[k] / 2, w.Money()->clock.day);
