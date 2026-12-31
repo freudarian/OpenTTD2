@@ -353,7 +353,7 @@ struct FBuilder
 		const FRvStationInfo* I = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == Station; }) : nullptr;
 		Paint = RvPaint(I ? I->Company : 1);
 	}
-	void AddWorks(const WorksSite& Site, bool bAwake);
+	void AddWorks(const WorksSite& Site, bool bAwake, FRvMesh& Bodies);
 	void AddKerbsides(const FRvMoment& Now, const FBox2D& Square);
 	void AddGreens(const FRvMoment& Now, const FBox2D& Square);
 	void AddEntrances(const FRvMoment& Now, const FBox2D& Square);
@@ -586,7 +586,7 @@ void FBuilder::AddBuilding(const Building& B, int32 Day)
 	}
 }
 
-void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
+void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, FRvMesh& Bodies)
 {
 	if (const int32 Own = RvOwnPiece(Good::Industry, int32(Site.kind)); Own && !Site.parts.empty())
 	{
@@ -623,6 +623,8 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
 			Works.ground = [this](double X, double Y) { return Land.Height(X, Y); };
 			static const bool bSettled = RvHas(TEXT("Settled"));
 			Works.settled = bSettled;
+			static const bool bWays = RvHas(TEXT("WorksWays"));
+			Works.ways = bWays;
 		}
 		Look = art::BuildWorks(Works);
 		/* The trees and small things around it may not stand on a road or a track. */
@@ -644,6 +646,14 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake)
 	}
 	AddStill(Look, bAwake ? 1 : 0.3, Site.id);
 	for (const art::Mover& M : Look.moving) Out.Movers.Add({Site.id, M});
+	/* Nobody walks over a road or a track. */
+	const auto OnLine = [&](const art::V3& Q) { for (const Kind K : {Kind::Road, Kind::Track}) { const Hit H = Net.Nearest({Q.x, Q.y}, 14, K); if (const Edge* E = Net.GetEdge(H.edge); E && H.distance < RulesOf(*E).side + 1) return true; } return false; };
+	AddShape(Bodies, Look.body, Out.Origin);
+	FRvHands Hands;
+	Hands.Site = Site.id;
+	for (const art::WorksWay& W : Look.ways) if (std::none_of(W.line.begin(), W.line.end(), OnLine)) if (art::Pavement P = art::WalkOn(W, uint64(Site.id) * 32 + Hands.Walks.size()); P.people) Hands.Walks.push_back(MoveTemp(P));
+	for (const art::Crew& C : Look.crew) if (!OnLine(C.at.o)) Hands.Crew.push_back(C);
+	if (!Hands.Walks.empty() || !Hands.Crew.empty()) Out.Hands.Add(MoveTemp(Hands));
 }
 
 /** Lawns between the buildings of a town that belong to nobody: art::BuildGreen. Each square of 32 m fills its own ground with three at most, the largest first. */
@@ -1665,16 +1675,15 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001})) B.AddBuilding(*H, Now.Day);
 	B.AddKerbsides(Now, Wanted.Square);
 	B.AddGreens(Now, Wanted.Square); B.AddEntrances(Now, Wanted.Square);
-	FRvMesh Fields;
+	FRvMesh Fields, Bodies;
 	Mark(rvui::Thing::Industries);
 	for (const SitePtr& S : Wanted.Sites)
 	{
 		const auto Busy = Now.Life ? Now.Life->find(S->id) : std::map<uint32_t, int>::const_iterator();
-		B.AddWorks(*S, Now.Life && Busy != Now.Life->end() && Busy->second > 0);
+		B.AddWorks(*S, Now.Life && Busy != Now.Life->end() && Busy->second > 0, Bodies);
 		B.AddGround(*S, Fields);
 		if (SpecOf(S->kind).fields) B.AddFields(*S, Now, Fields);
 	}
-	FRvMesh Bodies;
 	Mark(rvui::Thing::Stations);
 	if (Now.Layout) for (uint32 Id : Wanted.Slabs) if (const auto S = Now.Layout->slabs.find(Id); S != Now.Layout->slabs.end())
 	{

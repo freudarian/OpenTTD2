@@ -84,6 +84,7 @@ struct WorksArt {
 	bool dry = true;          ///< Only for Hot: false where jungle grows. Then boards and thatch.
 	bool settled = false;     ///< Stones before a gate that stand above the land get walls around them, as a place to load. Needs `ground`.
 	int year = 1950;          ///< Only for parts that are being built: poles of wood or steel, and machines.
+	bool ways = false;        ///< Worn ways from door to door, with people who work there. Only with `varied`.
 	bool varied = false;      ///< Every industry gets its own shapes, colours and small things. The game should set it.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land in the world, for the small things. Empty: as high as the nearest part.
 };
@@ -114,10 +115,25 @@ struct Mark {
 	double size = 1; ///< Radius of the opening, or how far a lamp reaches.
 };
 
+/** Somebody who works at one place. See PoseCrew in build.h. */
+enum class Doing : uint8_t { Hammer, Shovel, Sweep, Point, Look, Cheer, Wave, Drum, Blow, End }; ///< Blow: plays a trumpet.
+struct Crew {
+	Frame at;                     ///< On the ground, or on the boards of a scaffold. x is where they look.
+	Doing doing = Doing::Look;
+};
+/** A worn way on the ground of an industry, from a door or a heap to the others. */
+struct WorksWay {
+	std::vector<V3> line;     ///< On the land, about 2 m from each other.
+	bool door = false;        ///< It begins at a door: people come out there.
+};
+
 struct WorksLook {
 	std::vector<Placement> still;
 	std::vector<Mover> moving;
 	std::vector<Mark> marks;
+	std::vector<WorksWay> ways; ///< Only with WorksArt::ways.
+	Shape body;                 ///< Their ground, where the land lies. The rest are pieces.
+	std::vector<Crew> crew;     ///< Only with WorksArt::ways. For a day on which it works.
 };
 /** Pieces, moving parts and marks of an industry. It always gives the same for the same industry, and is safe on any thread. */
 WorksLook BuildWorks(const WorksArt &works);

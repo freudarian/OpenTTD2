@@ -3,6 +3,7 @@
 #include "rvart/build.h"
 #include "rvart/yard.h"
 #include <algorithm>
+#include <queue>
 
 namespace rv::art {
 
@@ -743,12 +744,157 @@ public:
 		}
 	}
 
+	V3 Earth() const
+	{
+		const Style style = this->works.style;
+		return style == Style::Quarry ? Rgb(0xCDBE9E) : style == Style::Ore ? Rgb(0x9A6A4C) : style == Style::Mine || style == Style::Power || style == Style::Steel ? Rgb(0x8C7A66) : style == Style::Fishing ? Rgb(0xD9C79C) : Rgb(0xA98A62);
+	}
+
+	/** Bare earth along a line, 2.7 m wide with an uneven edge. It follows the land, and its sides go below it. */
+	template <class F> void Ribbon(const std::vector<V3> &line, V3 earth, const F &level)
+	{
+		constexpr int ACROSS = 6;
+		std::vector<V3> along;
+		for (size_t i = 0; i + 1 < line.size(); i++) { const int n = std::max(1, static_cast<int>(std::lround(Len(line[i + 1] - line[i]) / .65))); for (int k = 0; k < n; k++) along.push_back(Mix(line[i], line[i + 1], static_cast<double>(k) / n)); }
+		along.push_back(line.back());
+		const int n = static_cast<int>(along.size());
+		if (n < 3) return;
+		const double phase = this->r.In(0, 6), lift = this->r.In(.10, .125); // Above the ground that the game gives to a site: .08.
+		std::vector<std::array<V3, ACROSS + 1>> rows(n);
+		for (int i = 0; i < n; i++) {
+			V3 run = along[std::min(i + 1, n - 1)] - along[std::max(i - 1, 0)]; run.z = 0;
+			const V3 side = Cross({0, 0, 1}, Len(run) > .001 ? Norm(run) : V3{1, 0, 0});
+			const double end = std::min(1.0, std::sqrt((std::min(i, n - 1 - i) + .15) / 3.8));
+			for (int k = 0; k <= ACROSS; k++) {
+				const double t = k * 2.0 / ACROSS - 1, half = (1.35 + .22 * std::sin(i * .85 + phase + (t > 0 ? 2 : 0)) + .14 * std::sin(i * 1.9 + phase * 2 + (t > 0 ? 1 : 0))) * end;
+				rows[i][k] = level(along[i] + side * (t * half), along[i].z);
+				rows[i][k].z += k == 0 || k == ACROSS ? -.06 : lift * (1 - .5 * t * t) - (std::abs(t) > .3 && std::abs(t) < .4 ? .015 : 0);
+			}
+		}
+		for (int i = 0; i + 1 < n; i++) for (int k = 0; k < ACROSS; k++) {
+			Paint paint = Made(Surface::Plain, 0xFFFFFF, .95);
+			paint.rgb = (k == 0 || k == ACROSS - 1 ? Mix(earth, Rgb(0x7E8A4C), .35) : earth) * this->r.In(.93, 1.05);
+			const V3 a = rows[i][k], b = rows[i + 1][k], c = rows[i + 1][k + 1], d = rows[i][k + 1], up = Norm(Cross(b - a, d - a));
+			this->out.body.Tri(a, b, c, up, up, up, paint); this->out.body.Tri(a, c, d, up, up, up, paint);
+		}
+	}
+
+	/** Worn ways from each door, heap and machine to the others, around what stands there, and the people who work at their ends. They look for the shortest way on a grid, and an older way is easier to walk. */
+	void Ways()
+	{
+		constexpr double CELL = 2, AROUND = 10;
+		if (this->works.style == Style::Bank || this->works.parts.size() < 2) return;
+		V3 low{1e9, 1e9, 0}, high{-1e9, -1e9, 0};
+		for (const WorksPart &p : this->works.parts) { const double r = std::hypot(p.width, p.depth) / 2 + AROUND; low = {std::min(low.x, p.at.x - r), std::min(low.y, p.at.y - r), 0}; high = {std::max(high.x, p.at.x + r), std::max(high.y, p.at.y + r), 0}; }
+		const int nx = static_cast<int>((high.x - low.x) / CELL) + 1, ny = static_cast<int>((high.y - low.y) / CELL) + 1;
+		if (nx * ny > 40000) return;
+		const auto spot = [&](int i) { return V3{low.x + (i % nx + .5) * CELL, low.y + (i / nx + .5) * CELL, 0}; };
+		const auto cell = [&](V3 q) { return std::clamp(static_cast<int>((q.y - low.y) / CELL), 0, ny - 1) * nx + std::clamp(static_cast<int>((q.x - low.x) / CELL), 0, nx - 1); };
+		/* Open ground, and how high it lies. */
+		std::vector<char> shut(nx * ny), used(nx * ny);
+		std::vector<double> land(nx * ny);
+		for (int i = 0; i < nx * ny; i++) {
+			const V3 q = spot(i);
+			double near = 1e9, level = 0;
+			for (const WorksPart &p : this->works.parts) {
+				const Frame f = FrameOf(p); const V3 d = q - f.o;
+				const double off = std::max(std::abs(Dot(d, f.x)) - p.width / 2, std::abs(Dot(d, f.y)) - p.depth / 2);
+				if (off < near) { near = off; level = p.at.z; }
+				if (off < 1.1 && p.kind != Part::Yard) shut[i] = 1;
+			}
+			land[i] = this->works.ground ? this->works.ground(q.x, q.y) : level;
+			if (near > AROUND || std::abs(land[i] - level) > 2.5) shut[i] = 1;
+		}
+		std::vector<std::pair<V3, double>> things;
+		for (const Placement &p : this->out.still) if (!LiesFlat(p.piece) && p.piece != piece::WORKS_FOOT) things.push_back({p.frame.o, 1.0});
+		for (const auto &[at, room] : things) if (const int i = cell(at); Len(V3{at.x, at.y, 0} - spot(i)) < CELL) shut[i] = 1;
+		/* Where the ways begin. A gate has worn stones before it. */
+		struct End { V3 at, look; bool door; Part kind; };
+		std::vector<End> ends;
+		for (const Placement &p : this->out.still) {
+			const bool gate = p.piece == piece::BRICK_GATE || p.piece == piece::WOOD_GATE || p.piece == piece::LOG_BLANK + piece::WOOD_GATE - piece::WOOD_BLANK;
+			if (gate || p.piece == piece::ADOBE_GATE || p.piece == piece::ADOBE_DOOR || p.piece == piece::HUT_DOOR || p.piece == piece::BRICK_DOOR || p.piece == piece::WOOD_DOOR || p.piece == piece::LOG_BLANK + piece::WOOD_DOOR - piece::WOOD_BLANK) ends.push_back({p.frame.At({gate ? 4.4 : 1.4, 0, 0}), p.frame.x * -1.0, true, Part::Hall});
+		}
+		for (const WorksPart &p : this->works.parts) {
+			if (p.kind != Part::Heap && p.kind != Part::Headframe && p.kind != Part::Crane && p.kind != Part::Pump && p.kind != Part::Yard && p.kind != Part::Pond && p.kind != Part::Tank && p.kind != Part::Silo) continue;
+			const Frame f = FrameOf(p);
+			const V3 d = this->middle - f.o; const double x = Dot(d, f.x) / p.width, y = Dot(d, f.y) / p.depth;
+			const Frame face = f.Turned(std::abs(x) > std::abs(y) ? (x > 0 ? 0 : Pi) : (y > 0 ? Pi / 2 : -Pi / 2));
+			ends.push_back({face.Moved({(std::abs(x) > std::abs(y) ? p.width : p.depth) / 2 + (p.kind == Part::Yard ? -1.5 : 1.9), 0, 0}).o, face.x * -1.0, false, p.kind});
+		}
+		if (ends.size() < 2) return;
+		const auto from = [&](V3 q) { return Len(V3{q.x - this->middle.x, q.y - this->middle.y, 0}); };
+		std::stable_sort(ends.begin(), ends.end(), [&](const End &a, const End &b) { return from(a.at) < from(b.at); });
+		/* A cell beside the end that is open. */
+		const auto open = [&](V3 q) { int best = -1; double least = 3.2; for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { const int i = cell({q.x + dx * CELL, q.y + dy * CELL, 0}); const double far = Len(spot(i) - V3{q.x, q.y, 0}); if (!shut[i] && far < least) { least = far; best = i; } } return best; };
+		std::vector<double> cost(nx * ny);
+		std::vector<int> before(nx * ny);
+		const V3 earth = this->Earth();
+		int patch = 0, hands = 0;
+		bool first = true;
+		for (const End &e : ends) {
+			const int start = open(e.at);
+			if (start < 0) continue;
+			if (first) { used[start] = 1; first = false; }
+			std::fill(cost.begin(), cost.end(), 1e9);
+			using Step = std::pair<double, int>;
+			std::priority_queue<Step, std::vector<Step>, std::greater<Step>> next;
+			next.push({0, start}); cost[start] = 0; before[start] = -1;
+			int found = -1;
+			while (!next.empty()) {
+				const auto [c, i] = next.top(); next.pop();
+				if (c > cost[i]) continue;
+				if (used[i]) { found = i; break; }
+				for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+					const int x = i % nx + dx, y = i / nx + dy, k = y * nx + x;
+					if ((!dx && !dy) || x < 0 || y < 0 || x >= nx || y >= ny || shut[k] || (dx && dy && (shut[i / nx * nx + x] || shut[y * nx + i % nx]))) continue;
+					const double length = CELL * std::hypot(dx, dy), steep = std::abs(land[k] - land[i]) / length;
+					if (steep > .45) continue;
+					if (const double now = c + length * (1 + 4 * steep); now < cost[k]) { cost[k] = now; before[k] = i; next.push({now, k}); }
+				}
+			}
+			/* Somebody works at its end, also when no way leads there. */
+			const auto level = [&](V3 q, double z) { q.z = this->works.ground ? this->works.ground(q.x, q.y) : z; return q; };
+			if (hands < 7 && std::abs(level(e.at, e.at.z).z - e.at.z) < 1.5) {
+				Frame f; f.x = Norm(V3{e.look.x, e.look.y, 0}); f.y = Cross(f.z, f.x);
+				if (e.kind == Part::Heap) { f.o = level(e.at + e.look * .5, e.at.z); this->out.crew.push_back({f, Doing::Shovel}); f.o = level(e.at - e.look * .3 + f.y * 1.7, e.at.z); this->Add(piece::BARROW, f.Turned(this->r.Around(.6)), Rgb(0x4E7F5A)); this->busy.push_back({f.o, 1.2}); hands++; }
+				else if (e.door ? this->r.Chance(.4) : e.kind != Part::Yard) { f.o = level(e.at + f.y * (e.door ? 2.6 : 0), e.at.z); if (!shut[cell(f.o)] || !e.door) { this->out.crew.push_back({e.door ? f.Turned(Pi * .5 + this->r.Around(.8)) : f, e.door ? (this->r.Chance(.6) ? Doing::Sweep : Doing::Look) : this->r.Chance(.5) ? Doing::Point : Doing::Look}); hands++; } }
+			}
+			if (found < 0) continue;
+			WorksWay way;
+			way.door = e.door;
+			std::vector<V3> line;
+			const auto clear = [&](V3 q) { return std::none_of(this->works.parts.begin(), this->works.parts.end(), [&](const WorksPart &p) { const Frame f = FrameOf(p); const V3 d = q - f.o; return p.kind != Part::Yard && std::abs(Dot(d, f.x)) < p.width / 2 + .5 && std::abs(Dot(d, f.y)) < p.depth / 2 + .5; }); };
+			if (clear(e.at)) line.push_back({e.at.x, e.at.y, 0});
+			std::vector<int> cells;
+			for (int i = found; i >= 0; i = before[i]) cells.push_back(i);
+			std::reverse(cells.begin(), cells.end());
+			for (int i : cells) { used[i] = 1; line.push_back(spot(i)); }
+			/* Round corners. */
+			for (int n = 0; n < 3; n++) { std::vector<V3> old = line; for (size_t i = 1; i + 1 < line.size(); i++) if (const V3 q = old[i - 1] * .25 + old[i] * .5 + old[i + 1] * .25; clear(q)) line[i] = q; }
+			for (V3 &q : line) q = level(q, e.at.z);
+			for (size_t i = 0; i < line.size(); i++) {
+				const V3 q = line[i], a = line[i > 0 ? i - 1 : 0], b = line[std::min(i + 1, line.size() - 1)];
+				this->busy.push_back({q, 1.5});
+				if (std::any_of(this->works.parts.begin(), this->works.parts.end(), [&](const WorksPart &p) { const Frame f = FrameOf(p); const V3 d = q - f.o; return p.kind == Part::Yard && std::abs(Dot(d, f.x)) < p.width / 2 && std::abs(Dot(d, f.y)) < p.depth / 2; })) continue; // It has a ground of its own.
+				/* On level land with stones and grass. Elsewhere only the ribbon below, which bends with the land. */
+				const V3 run = Len(b - a) > .01 ? Norm(V3{b.x - a.x, b.y - a.y, 0}) : V3{1, 0, 0};
+				Frame f; f.o = q; f.x = run; f.y = Cross(f.z, run);
+				double off = 0;
+				for (double x : {-2.0, 2.0}) for (double y : {-1.5, 1.5}) { const V3 c = f.At({x, y, 0}); off = std::max(off, std::abs(level(c, c.z).z - c.z)); }
+				if (off < .08) this->Add(piece::WORN, f.Moved({0, this->r.Around(.25), .02 + .007 * (patch++ % 5)}).Turned(this->r.Around(.3) + (patch % 2) * Pi), earth * this->r.In(.94, 1.04), {this->r.In(.44, .54), this->r.In(.30, .38), .8});
+			}
+			this->Ribbon(line, earth, level);
+			way.line = std::move(line);
+			if (way.line.size() > 3) this->out.ways.push_back(std::move(way));
+		}
+	}
+
 	/** Worn ground over a part, with patches that lie over each other. They end a bit outside it. */
 	void Ground(const WorksPart &p)
 	{
 		const Frame f = FrameOf(p);
-		const Style style = this->works.style;
-		const V3 earth = style == Style::Quarry ? Rgb(0xCDBE9E) : style == Style::Ore ? Rgb(0x9A6A4C) : style == Style::Mine || style == Style::Power || style == Style::Steel ? Rgb(0x8C7A66) : style == Style::Fishing ? Rgb(0xD9C79C) : Rgb(0xA98A62);
+		const V3 earth = this->Earth();
 		const double more = p.kind == Part::Yard ? -1 : 1.2, w = p.width / 2 + more, d = p.depth / 2 + more;
 		const int nx = std::max(1, static_cast<int>(std::ceil(w * 2 / 7.2))), ny = std::max(1, static_cast<int>(std::ceil(d * 2 / 7.2)));
 		int count = 0;
@@ -1403,7 +1549,7 @@ public:
 	{
 		for (const WorksPart &p : this->works.parts) this->Draw(p);
 		if (this->works.style == Style::Farm || this->works.style == Style::Fruit) this->Hens();
-		if (this->Varied()) { this->Surroundings(); this->Around(); }
+		if (this->Varied()) { if (this->works.ways) this->Ways(); this->Surroundings(); this->Around(); }
 	}
 
 	/** Only the newest part. Its dice and colours don't depend on what else there is. */
@@ -1594,6 +1740,8 @@ WorksLook BuildWorks(const WorksArt &works)
 		auto low = [&](const Placement &q) { return q.frame.o.z < p.at.z + 1.5 && q.piece != piece::WORN; };
 		std::erase_if(out.still, [&](const Placement &q) { return low(q) && Covers(p, q.frame.o, .8); });
 		std::erase_if(out.moving, [&](const Mover &m) { return low(m.part) && Covers(p, m.part.frame.o, .8); });
+		std::erase_if(out.crew, [&](const Crew &q) { return Covers(p, q.at.o, .8); });
+		std::erase_if(out.ways, [&](const WorksWay &q) { return std::any_of(q.line.begin(), q.line.end(), [&](V3 at) { return Covers(p, at, .5); }); });
 		Builder one(now);
 		one.RunLater();
 		const size_t before = out.still.size();
