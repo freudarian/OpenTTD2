@@ -308,8 +308,9 @@ Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh as
 | Each town in the desert with 200 people has a water tower, and it never closes; the window of the town says that water goes there (rules only) | [economy.md](economy.md) | `look 43-water-tower` |
 | The first railway that the game advises goes to a works that goes on taking the cargo (windows only) | [first-minutes.md](first-minutes.md) | the second lesson in a new world |
 | In a queue without gaps somebody lets a vehicle out of a depot or a bay (rules only) | [roads.md](roads.md) | a depot beside a full street |
+| A works always takes its cargo and pays, and each supply makes something by itself; "Real stocks" in the window New game is the harder choice, where a full store slowly empties. Saves are version 15; older ones open and play by the new standard (rules and windows only) | [economy.md](economy.md), "How a works takes and makes" | the window New game, part "Industries"; the window of a steelworks in both kinds of game |
 
-Still coming: the largest map, and industries that always take cargo.
+Still coming: the largest map.
 
 ## Version 42
 

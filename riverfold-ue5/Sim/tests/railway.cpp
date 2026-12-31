@@ -1192,6 +1192,7 @@ static void TestMore()
 		/* What nobody takes stays aboard, and those wagons stay as they are. */
 		Order keep = t.To(t.b, Loading::Available, Unloading::Keep);
 		keep.refit = Cargo::IronOre;
+		for (int k = 0; k < 5000 && t.T(id).state != TrainState::AtStation; k++) t.Step(); // New orders on the way would make it search again, in the middle of its platform.
 		t.Do(SetOrders{id, {there, keep}});
 		t.Run(30000);
 		Check(t.Balanced() && t.News(NewsKind::TrainLost) == 0, "a full train does not change");
@@ -1372,6 +1373,17 @@ static void TestMore()
 /** Signals, depots and waypoints as the player draws them, on the land of the first region. */
 static void TestBuild()
 {
+	{
+		/* Undo takes away the newest track, and with it a page of the list. What it crossed must forget it. */
+		Test t;
+		const uint32_t a = t.Track({0, 0}, {200, 0});
+		const auto few = std::make_shared<Network>(*t.net);
+		for (int i = 0; i < 140; i++) t.Track({0, 100.0 + 20 * i}, {50, 100.0 + 20 * i});
+		t.Track({100, -50}, {100, 50});
+		const auto rails = std::make_shared<Rails>();
+		const Tracks all(std::make_shared<Network>(*t.net), rails, nullptr), less(few, rails, &all);
+		Check(all.Fouled(a, 100) && !less.Fouled(a, 100), "a track forgets the one across it when undo takes that away");
+	}
 	Test t;
 	t.net = std::make_shared<Network>(*Region().Net()); t.houses = *Region().Houses();
 	t.rail.SetRails(t.net, t.rail.Plan());
