@@ -67,7 +67,7 @@ std::vector<Part> LikesOf(const Ask &ask)
 	if (!ask.taste) return out;
 	const Taste &now = *ask.taste;
 	out.resize(7);
-	Part &orders = out[0], &mouse = out[1], &texts = out[2], &example = out[3], &windows = out[4], &picture = out[5], &screen = out[6];
+	Part &picture = out[0], &screen = out[1], &orders = out[2], &mouse = out[3], &texts = out[4], &example = out[5], &windows = out[6]; // The picture first: who needs it has a slow computer.
 	for (Part *p : {&orders, &mouse, &texts, &windows, &picture, &screen}) p->kind = Part::Kind::Buttons;
 	orders.title = "What a new stop in the orders does"; mouse.title = "Mouse and camera"; texts.title = "Money, sizes and dates"; windows.title = "Windows and news"; picture.title = "The picture"; screen.title = "Screen and speed";
 	orders.buttons = OrderLikes(ask, uint8_t(Kind::All));
