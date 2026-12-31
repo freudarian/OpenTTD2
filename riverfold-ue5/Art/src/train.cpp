@@ -447,6 +447,14 @@ Frame Track(const Frame &front, const Frame &back, double pivot, double s)
 } // namespace
 
 CarSize SizeOf(Car car) { return Of(car).size; }
+double DoorOf(Car car)
+{
+	switch (car) {
+		case Car::Coach: case Car::Panorama: case Car::SwiftCoach: case Car::BeamCoach: case Car::GlideCoach: case Car::BiscuitCoach: case Car::CreamCoach:
+		case Car::Breeze: case Car::Lantern: case Car::Damselfly: case Car::Whisper: return Of(car).size.length / 2 - 1.7;
+		default: return 0;
+	}
+}
 
 Frame BodyOf(const CarArt &car, const Frame &front, const Frame &back)
 {

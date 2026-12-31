@@ -111,6 +111,23 @@ New here: smoke is also seen where the square is drawn with few details (beyond 
 
 Look at this in Unreal: a farm before and after its first truck or train; a coal mine at work from 200 m and from 1500 m; an oil rig with its landings for ships and the pad for helicopters; no tree of an industry on a road or a track. `Game/Check` lists all industries of a save with `WORKS=1`, and `AWAKE=0` or `AWAKE=100` in front of `scene` makes them sleep or work.
 
+## What moves (version 41)
+
+Looked for in the code on 2026-12-31: what stood still although a player often looks at it, most often seen first. No new pieces and no new materials, so no assets need to be made again.
+
+| Stood still | Now | Switch | Expected cost |
+|---|---|---|---|
+| Trains and buses filled and emptied without anybody getting on or off | one person for each eighth of a wagon or bus: they come out of the door and walk to the station building, up the stairs or off the end; from a bus into a house of the same street. Others walk from the waiting people to the door. Who comes too late turns back. `RvBoarding.cpp`, `WayOffTrain` and `WayToTrain` of rvart/life.h | `-RvNoBoarding` | at most 40 people, about 10 pieces and 16,000 triangles each at full detail; 0.03 ms to work them out (measured here), some 0.1 ms with sending them (a guess) |
+| Goods came and went by themselves | somebody with a crate or sack goes to and fro while a wagon or truck loads or unloads, full in the right direction; coal and ore dust | `-RvNoPorters` | at most 13 people |
+| Chimneys of homes never smoked | below 13 degrees, more of them in the morning and the evening, within 600 m | `-RvNoHearths` | at most 1,000 small balls together with all other smoke, about 6 for each chimney |
+| Nobody went into a shop | in streets where doors open on the pavement 7 in 10 people walk from door to door (`IsFrontDoor` of rvart/town.h) | `-RvNoFrontDoors` | none in a frame: the same number of people. 0.006 ms for each house within 75 m on a worker, when the camera has moved 30 m |
+
+People, workers and smoke of homes: none at Low; at Medium 14 people, 4 workers and half of the fires. All of them only below 180 m above the land, and people within 180 m.
+
+Look at this in Unreal: a passenger train at a village station from 60 m, from its arrival until it leaves; a goods train and a truck stop; a bus in a town street (nobody walks through the bus or a shelter); a train with doors on the side of an island platform; a town at 8 in the evening in January; a shopping street at noon. To measure: the first with and without `-RvNoBoarding`, the fifth with and without `-RvNoHearths`.
+
+Still without movement, most often seen first: doors of coaches stay shut; people who wait on platforms stand still (they are one piece each: moving them costs ten times as many); in yards with bays, at ferries and beside trains longer than their platform nobody gets on or off; logs, containers and what flows are loaded without anybody; shops have no shutters or awnings that follow the hour.
+
 ## Smoke and trails
 
 `Private/RvTrails.cpp`, with the sums of `rvart/puff.h`. They are drawn with the balls that chimneys and trains use, sorted together, and stand still in a pause.

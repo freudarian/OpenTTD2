@@ -83,6 +83,10 @@ void ARvWorld::ShowLoose()
 /** Wheels, belts and animals of the industries near the camera, and their smoke. */
 void ARvWorld::UpdateMovers(float Delta)
 {
+	/* Homes make a fire when it is cold, most of them in the morning and the evening. Only the first few hundred metres, and never so many that trains and works lose their smoke. */
+	static const bool bHearths = RvHas(TEXT("Hearths"));
+	const double Early = FMath::Clamp(1 - FMath::Abs(Light.hour - 7.5) / 2.5, 0.0, 1.0), Late = FMath::Clamp(1 - FMath::Abs(Light.hour - 19.5) / 4, 0.0, 1.0);
+	const double Fires = !bHearths || Showing.bCalm ? 0 : FMath::Clamp((13 - Sky.degrees) / 13, 0.0, 1.0) * (0.35 + 0.45 * FMath::Max(Early, Late)) * (Showing.Detail < 0.8 ? 0.5 : 1);
 	if (Moment->Life) for (auto& [Key, C] : HomeCells)
 	{
 		if (C.Level < 1 || (C.In().Movers.IsEmpty() && C.In().Smoke.IsEmpty())) continue;
@@ -118,6 +122,14 @@ void ARvWorld::UpdateMovers(float Delta)
 		if (bSmokes) for (int32 i = 0; i < C.In().Smoke.Num(); i++)
 		{
 			const FRvSmoke& M = C.In().Smoke[i];
+			if (M.Site == RV_HEARTH)
+			{
+				const uint32 Own = uint32(int32(M.Mark.at.x * 10)) * 31 + uint32(int32(M.Mark.at.y * 10));
+				const double Every = 1.1, Shift = Dice(Own, 5) * Every;
+				if (Fires <= 0 || Far > 800 || Dice(Own, 4) >= Fires || Puffs.Num() > 1000 || FMath::FloorToDouble((Seconds + Shift) / Every) == FMath::FloorToDouble((Seconds - Delta + Shift) / Every)) continue;
+				if (FVector::DistSquared(ToV(M.Mark.at), ViewPoint) < FMath::Square(600.0)) Puff(ToV(M.Mark.at), FVector(0.9, 0.35, 0.9), 0.22f, 0.30f, 6, FLinearColor(0.72f, 0.72f, 0.73f, 0.20f));
+				continue;
+			}
 			/* A stove in the office of a dock or in a depot: a little, near by. */
 			if (!M.Site && Far > 600) continue;
 			const auto L = Moment->Life->find(M.Site);
@@ -857,6 +869,7 @@ void ARvWorld::UpdateTraffic(float Delta)
 	}
 
 	AddLife(Moment->Tick * World::STEP + SimTime);
+	UpdateBoarding(Moment->Tick * World::STEP + SimTime);
 
 	/* Lighthouses turn their lens, and transmitters blink, in the dark. The nearest lighthouse throws two real beams. */
 	if (Moment->Map)
@@ -1266,6 +1279,17 @@ void ARvWorld::AddLife(double Seconds)
 		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
+		/* Doors that open on the pavement, for people who go into a shop or come out of a house: -RvNoFrontDoors. Those behind a garden stay shut. */
+		static const bool bDoors = RvHas(TEXT("FrontDoors"));
+		std::vector<Vec2> Doors;
+		if (const FRvReading May(*Shared); May && bDoors && Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - 75, Eye.Y - 75}, {Eye.X + 75, Eye.Y + 75}))
+		{
+			if (H->empty || H->great != GreatStep::None || H->kind == BuildingKind::Square || H->kind == BuildingKind::Park) continue;
+			const Vec2 Ahead = H->Front();
+			art::TownArt Art = RvTownArt(Shared->World->land, *Roads, *H);
+			Art.varied = Art.halls = true; Art.clime = RvClimeOf(Map.get()); Art.dry = Art.clime != art::Clime::Hot || RvDryAt(Shared->World->land, H->p.XY());
+			for (const art::Placement& P : art::BuildTown(Art).still) if (art::IsFrontDoor(P.piece) && P.frame.x.x * Ahead.x + P.frame.x.y * Ahead.y > 0.9 && P.frame.o.z < H->p.z + 1.2) Doors.push_back({P.frame.o.x, P.frame.o.y});
+		}
 		TSet<uint32> WithStop;
 		if (Layout) for (const auto& [Id, B] : Layout->berths) WithStop.Add(B.edge);
 		constexpr double REACH = 190, ENDS = 12;
@@ -1305,6 +1329,14 @@ void ARvWorld::AddLife(double Seconds)
 				if (bPath) { P.from = -0.8; P.to = 0.8; }
 				else { P.from = FMath::Min(0.9, Spec.side * 0.4); P.to = FMath::Max(P.from + 0.4, Spec.side - 0.4); }
 				P.people = FMath::CeilToInt(Long / 100 * Each);
+				if (!bPath) for (const Vec2& D : Doors)
+				{
+					const rv::Hit On = NearestOf(*E, D);
+					const Vec2 Foot = E->path.At(On.s);
+					const double Away = (D - Foot).Dot(E->path.Direction(On.s).Left()) * Side - Off;
+					if (On.s < ENDS + 1 || On.s > E->Length() - ENDS - 1 || Away < Spec.side - 0.3 || Away > Spec.side + 2.2) continue;
+					P.doors.push_back({Side > 0 ? E->Length() - ENDS - On.s : On.s - ENDS, Away + 0.3});
+				}
 				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
 			}
 		}

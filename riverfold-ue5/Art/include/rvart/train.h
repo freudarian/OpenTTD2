@@ -80,6 +80,8 @@ struct CarSize {
 	double pivot;  ///< From the middle to each of the two places that follow the track.
 };
 CarSize SizeOf(Car car);
+/** Where people get on and off: metres before and behind the middle. 0: one door in the middle, for goods. */
+double DoorOf(Car car);
 
 struct CarArt {
 	Car car = Car::Kestrel;

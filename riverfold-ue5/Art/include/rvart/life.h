@@ -3,6 +3,7 @@
 #pragma once
 #include "rvart/safe.h"
 #include "industry.h"
+#include "wait.h"
 
 namespace rv::art {
 
@@ -48,6 +49,29 @@ void PoseGathering(const Gathering &square, const LifeView &view, std::vector<Pl
 /** Somebody on a bench. The seat is at the origin of `seat`, .45 m above the ground, and x is where they look. */
 void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &view, std::vector<Placement> &out);
 
+/* ---- People who do something once: they get on or off, or carry goods. ---- */
+
+struct Errand {
+	std::vector<V3> line;        ///< The way of their feet, two places or more.
+	double begun = 0;            ///< LifeView::seconds at which they set off. Until then they aren't there.
+	double speed = 1.35;         ///< Metres in a second.
+	uint64_t seed = 0;
+	int carry = -1;              ///< A piece such as piece::CRATE_LOAD: somebody at work, who goes to and fro and carries it from the first place to the last. -1: a traveller, who goes once.
+	V3 colour{1, 1, 1};          ///< Of what is carried.
+};
+/** False when they have arrived. Then nobody is shown. */
+bool PoseErrand(const Errand &errand, const LifeView &view, std::vector<Placement> &out);
+V3 ErrandAt(const Errand &errand, double seconds); ///< Where the feet of a traveller are then.
+
+/** From a door of a train to the nearest way out of the platform: the building, stairs, or the end when there is nothing else. `s`: the door, along the platform. `right`: the train stands on that side. `hall`: Slab::hall. */
+std::vector<V3> WayOffTrain(const PlatformSite &site, const WaitArt &room, double hall, double s, bool right, uint64_t seed);
+/** From among the people who wait to that door. */
+std::vector<V3> WayToTrain(const PlatformSite &site, double s, bool right, uint64_t seed);
+/** From that door to the goods on the platform. The other way round for loading. */
+std::vector<V3> WayOfGoods(const PlatformSite &site, const WaitArt &room, double s, bool right, uint64_t seed);
+/** What somebody carries of these goods, or -1 when nobody can: coal, logs, containers and what flows. */
+int CarriedOf(Goods goods);
+
 /* ---- Animals. ---- */
 
 enum class Animal : uint8_t { Deer, Fox, Rabbits, Camels, Cat, Dog, Pigeons, Butterflies, Ducks, Swans, Gulls, Swallows, Crows, Geese, Parrots, End };
@@ -70,7 +94,7 @@ constexpr double LIFE_CELL = 128;
 /** Which animals live in a square of the map: often none, at most two herds. The places are in the square, and `middle.z` is still to be filled in. Only herds of ducks and swans ask for water at their middle, and all others on foot for land. */
 std::vector<Herd> AnimalsIn(int x, int y, const LifeSpot &spot);
 
-/** 0 kinds of people, 1 a street, 2 a square, 3 land animals, 4 birds and water, 5 cyclists. */
+/** 0 kinds of people, 1 a street, 2 a square, 3 land animals, 4 birds and water, 5 cyclists, 6 a train at a platform. */
 std::vector<Placement> SampleLife(int which, double seconds, Shape &body);
 
 } // namespace rv::art

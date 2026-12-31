@@ -1,6 +1,7 @@
 // Riverfold: how people and animals move. See life.h.
 #include "rvart/life.h"
 #include "rvart/build.h"
+#include "rvart/train.h"
 #include "rvart/safe.h"
 #include <algorithm>
 
@@ -435,6 +436,111 @@ void PoseSitter(const Frame &seat, uint64_t seed, const LifeView &v, List &out)
 	if (reads) Add(out, piece::NEWSPAPER, Upright(seat, Mix(a, b, .5)).Tipped(-.35));
 }
 
+/* ---- People who get on or off, or carry goods. ---- */
+
+namespace {
+double LengthOf(const std::vector<V3> &line) { double d = 0; for (size_t i = 1; i < line.size(); i++) d += Len(line[i] - line[i - 1]); return d; }
+V3 PlaceOn(const std::vector<V3> &line, double d)
+{
+	for (size_t i = 1; i < line.size(); i++) { const double l = Len(line[i] - line[i - 1]); if (d <= l) return Mix(line[i - 1], line[i], std::max(0.0, d) / std::max(1e-6, l)); d -= l; }
+	return line.back();
+}
+constexpr double PICK = 1.4; ///< Seconds in which somebody takes something up, or puts it down.
+}
+
+V3 ErrandAt(const Errand &e, double seconds) { return e.line.empty() ? V3{} : PlaceOn(e.line, (seconds - e.begun) * e.speed); }
+
+bool PoseErrand(const Errand &e, const LifeView &v, List &out)
+{
+	const double t = v.seconds - e.begun, total = LengthOf(e.line);
+	if (total < .1) return false;
+	if (t < 0) return true;
+	Someone p = SomeoneOf(e.seed, v.year, e.carry >= 0 ? 1 : 2);
+	double d = t * e.speed, way = 1; bool full = false;
+	Mood m; m.pace = 1; m.t = v.seconds + double(e.seed % 97);
+	if (e.carry >= 0) {
+		/* To and fro, with a rest at both ends. */
+		const double leg = total / e.speed, u = std::fmod(t, 2 * (leg + PICK));
+		full = u < leg; way = u < leg + PICK / 2 || u > 2 * leg + 1.5 * PICK ? 1 : -1;
+		d = u < leg ? u * e.speed : u < leg + PICK ? total : std::max(0.0, total - (u - leg - PICK) * e.speed);
+		if ((u >= leg && u < leg + PICK) || u > 2 * leg + PICK) m.pace = 0;
+		Random r = Dice(e.seed, 6);
+		WorkClothes(p, v.year, r); p.hold = full ? Pram : Nothing;
+	} else if (d >= total) return false;
+	m.done = d;
+	const V3 here = PlaceOn(e.line, d);
+	if (!Near(here, v)) return true;
+	/* They look a bit ahead, so that they turn softly at a corner. */
+	V3 ahead = PlaceOn(e.line, std::min(total, d + .35)) - PlaceOn(e.line, std::max(0.0, d - .15)); ahead.z = 0;
+	Frame f; f.o = here;
+	if (Len(ahead) > 1e-4) f.x = Norm(ahead) * way;
+	f.y = Cross(f.z, f.x);
+	m.umbrella = v.rain > .25 && e.carry < 0 && Dice(p.seed, 14).Unit() < .8;
+	Stand(out, p, f, m);
+	if (full) Add(out, e.carry, f.Moved({.44 * p.size, 0, .98 * p.size}), e.colour, .5, {.75, .42, 1.1});
+	return true;
+}
+
+int CarriedOf(Goods g)
+{
+	switch (g) {
+		case Goods::Bags: case Goods::Sacks: return piece::SACK_LOAD;
+		case Goods::Crates: case Goods::Safe: case Goods::Stack: return piece::CRATE_LOAD;
+		default: return -1;
+	}
+}
+
+namespace {
+constexpr double LANE = .55, DEEP = .45; ///< From the edge: where people walk beside a train, and how far inside it they come and go.
+V3 On(const PlatformSite &p, double s, double x) { return p.along(std::clamp(s, 0.0, p.length)).At({x, 0, .01}); }
+/** The nearest place where one can cross the middle of a platform. */
+double Gap(const PlatformSite &p, const WaitArt &room, double s)
+{
+	for (double d = 0; d < 7; d += .5) for (double k : {1.0, -1.0}) if (const double q = s + k * d; q > 6.5 && q < p.length - 6.5 && !(room.taken && room.taken(q, 0, .1))) return q;
+	return s;
+}
+}
+
+std::vector<V3> WayOffTrain(const PlatformSite &p, const WaitArt &room, double hall, double s, bool right, uint64_t seed)
+{
+	Random r = Dice(seed, 77);
+	const double half = p.width / 2, k = right ? 1 : -1, lane = k * (half - LANE + r.Around(.12));
+	enum { Hall, Up, Down, End }; ///< Down: stairs that go up against the direction of the platform.
+	double out = 1e9; int what = End;
+	auto offer = [&](double at, int kind) { if (std::abs(at - s) < std::abs(out - s)) { out = at; what = kind; } };
+	if (hall >= 0) offer(hall, Hall);
+	for (double at : p.stairs) offer(at - .5, Up);
+	for (double at : p.stairs_back) offer(at + .5, Down);
+	if (what == End) out = s < p.length / 2 ? 6.2 : p.length - 6.2;
+	if (what == Hall) out = Gap(p, room, out + r.Around(3));
+	std::vector<V3> line{On(p, s, k * (half + DEEP)), On(p, s, lane)};
+	const int steps = std::max(1, static_cast<int>(std::abs(out - s) / 6)); // It follows a bend.
+	for (int i = 1; i <= steps; i++) line.push_back(On(p, s + (out - s) * i / steps, lane));
+	if (what == Hall) line.push_back(On(p, out, -k * (half + 1)));
+	else if (what == End) line.push_back(On(p, s < p.length / 2 ? 0 : p.length, lane * .6) - V3{0, 0, PLATFORM_HEIGHT}); // Its ends slope down to the ground.
+	else {
+		const double to = out + (what == Up ? 1 : -1) * (STAIRS_LENGTH + .5), x = r.Around(.5);
+		line.push_back(On(p, out, x)); line.push_back(On(p, to, x) + V3{0, 0, BRIDGE_HEIGHT});
+	}
+	return line;
+}
+
+std::vector<V3> WayToTrain(const PlatformSite &p, double s, bool right, uint64_t seed)
+{
+	Random r = Dice(seed, 78);
+	const double half = p.width / 2, k = right ? 1 : -1, from = std::clamp(s + (r.Chance(.5) ? 1 : -1) * r.In(1.5, 6), 6.5, std::max(6.5, p.length - 6.5));
+	return {On(p, from, k * (half - 1.0)), On(p, s + r.Around(.25), k * (half - LANE)), On(p, s, k * (half + DEEP))};
+}
+
+std::vector<V3> WayOfGoods(const PlatformSite &p, const WaitArt &room, double s, bool right, uint64_t seed)
+{
+	Random r = Dice(seed, 79);
+	const double half = p.width / 2, k = right ? 1 : -1, at = Gap(p, room, s + r.Around(2.5));
+	/* On a platform with one track they stand at its back. */
+	const double back = p.left && p.right ? k * std::max(.2, half - 1.9) : -k * std::max(.2, half - 1.75);
+	return {On(p, s, k * (half - .22)), On(p, s, k * (half - LANE)), On(p, at, k * (half - LANE)), On(p, at, back)};
+}
+
 /* ---- People who work, or who cheer. See build.h. ---- */
 
 void PoseCrew(std::span<const Crew> crew, bool coats, uint64_t seed, const LifeView &v, List &out)
@@ -697,6 +803,33 @@ std::vector<Placement> SampleLife(int which, double seconds, Shape &body)
 		flat(-60, 60, -60, 60, 0, grass);
 		struct Row { Animal kind; double x, y, r; int n; };
 		for (const Row &q : {Row{Animal::Deer, -5, 4, 5, 5}, {Animal::Fox, 5, 1.5, 1.5, 1}, {Animal::Rabbits, 1, -3, 1.8, 5}, {Animal::Camels, 7, 9, 4, 3}, {Animal::Cat, 4, -3.5, 1, 2}, {Animal::Dog, -4, -3, 1.6, 3}, {Animal::Butterflies, 0, -5, 2, 6}}) { Herd h; h.kind = q.kind; h.middle = {q.x, q.y, 0}; h.radius = q.r; h.count = q.n; h.seed = 8; PoseAnimals(h, v, out); }
+	} else if (which == 6) {
+		/* A coach and a van at a platform with a building behind it. People come out and get on, and goods go to and fro. */
+		constexpr double RADIUS = 300, LENGTH = 110;
+		const double edge = EdgeDistance(RADIUS);
+		PlatformSite side; side.length = LENGTH; side.width = 4; side.canopy = .1; side.seed = 3;
+		side.along = [edge](double s) { const double a = (s - LENGTH / 2) / RADIUS, x = RADIUS - edge - 2; Frame f; f.o = {x * std::cos(a) - RADIUS, x * std::sin(a) + LENGTH / 2, .30 + PLATFORM_HEIGHT}; return f.Turned(a); };
+		for (const Placement &q : BuildPlatform(side)) out.push_back(q);
+		body = PlatformBody(side);
+		flat(-60, 60, -20, 130, -.02, grass);
+		const WaitArt room = WaitOn(side);
+		const Waiting there[] = {{Goods::People, PLAIN, 6}, {Goods::Crates, Rgb(0xD9B27C), 4}, {Goods::Sacks, Rgb(0xE6D9B8), 3}};
+		for (const Placement &q : BuildWaiting(room, there)) out.push_back(q);
+		const Car cars[] = {Car::Van, Car::Coach, Car::Coach, Car::Marigold};
+		double s = 30;
+		for (const Car c : cars) {
+			const CarSize z = SizeOf(c); const double mid = s + z.length / 2; s += z.length;
+			auto rail = [&](double q) { Frame f = side.along(q); f = f.Moved({2 + edge, 0, -PLATFORM_HEIGHT}); Frame g; g.o = f.o; g.x = f.y; g.y = f.x * -1; return g; };
+			CarArt car; car.car = c; car.fill = 1; PoseCar(car, rail(mid + z.pivot), rail(mid - z.pivot), 0, out);
+			if (c == Car::Marigold) continue;
+			for (int i = 0; i < (c == Car::Van ? 2 : 12); i++) {
+				Errand e; e.seed = uint64_t(mid * 10) + i * 7; e.begun = i * .7;
+				const double door = c == Car::Van ? mid : mid + (i % 2 ? 1 : -1) * DoorOf(c);
+				if (c == Car::Van) { e.line = WayOfGoods(side, room, door, true, e.seed); e.carry = i ? piece::SACK_LOAD : piece::CRATE_LOAD; e.colour = i ? Rgb(0xE6D9B8) : Rgb(0xD9B27C); }
+				else e.line = i % 3 == 2 ? WayToTrain(side, door, true, e.seed) : WayOffTrain(side, room, LENGTH / 2, door, true, e.seed);
+				PoseErrand(e, v, out);
+			}
+		}
 	} else {
 		flat(-60, 60, -60, 60, 0, Made(Surface::Glass, 0x3F7F8C, .12));
 		struct Row { Animal kind; double x, y, z, r; int n; };
