@@ -11,7 +11,7 @@
 #include "rvart/shore.h"
 
 /** Kinds of things. Each can be switched off, to measure it: -RvNoSites, -RvNoWorks and so on, see RvNearName. */
-enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, Ditch, Foot, Slope, View, Great, COUNT };
+enum class ERvNear : uint8 { Site, Works, Head, Statue, Point, Bank, Goods, Feast, Wall, Toll, Ring, RoadSign, WordSign, Land, Shut, Fence, Rock, Verge, Ditch, Foot, Slope, View, Great, Path, Stair, Corner, COUNT };
 const TCHAR* RvNearName(ERvNear What);
 /** False when the command line has -RvNo and this name. */
 bool RvHas(const TCHAR* Name);
@@ -37,6 +37,12 @@ struct FRvMore
 };
 /** On the thread of the rules, between two steps. */
 TSharedPtr<const FRvMore, ESPMode::ThreadSafe> TakeMore(const rv::World& W, const FRvMore* Before);
+
+/** Worn paths from a bus stop to houses in other streets: the same ones each time, for as long as nothing around it changes. */
+std::vector<std::vector<rv::art::V3>> RvPaths(const rv::Terrain& Land, const FRvMoment& Now, const rv::Berth& Stop);
+/** The middles of the corners that are dressed beside a stop with these paths, and beside a depot at a road: two at most, x to the street. */
+std::vector<rv::art::Frame> RvCorners(const rv::Terrain& Land, const FRvMoment& Now, const rv::Berth& Stop, const std::vector<std::vector<rv::art::V3>>& Paths);
+std::vector<rv::art::Frame> RvCorners(const rv::Terrain& Land, const FRvMoment& Now, const rv::Yard& Depot);
 
 /** Words on a board. */
 struct FRvWords { FString Text; FVector At = FVector::ZeroVector; FVector Out = FVector(1, 0, 0); double Wide = 1.9, High = 0.4; }; ///< Metres. Out: where they can be read from.

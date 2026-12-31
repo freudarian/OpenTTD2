@@ -12,7 +12,7 @@ These rules are part of the picture. Nothing in the game may depend on them.
 | File | Used by |
 | --- | --- |
 | `src/shape.cpp`, `src/plans.cpp`, `src/compose.cpp`, `src/platform.cpp`, `src/industry.cpp`, `src/train.cpp`, `src/line.cpp` | The game and the editor |
-| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/calm.cpp`, `src/nature.cpp`, `src/far_trees.cpp`, `src/station.cpp`, `src/works_walls.cpp`, `src/works_parts.cpp`, `src/works_yard.cpp`, `src/train_models.cpp`, `src/line_models.cpp`, `src/village.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
+| `src/bodies.cpp`, `src/fittings.cpp`, `src/garden.cpp`, `src/trees.cpp`, `src/calm.cpp`, `src/nook.cpp`, `src/nature.cpp`, `src/far_trees.cpp`, `src/station.cpp`, `src/works_walls.cpp`, `src/works_parts.cpp`, `src/works_yard.cpp`, `src/train_models.cpp`, `src/line_models.cpp`, `src/village.cpp`, `src/pieces.cpp` | Only the editor, to make the meshes |
 | `tools/`, `tests/` | Only here |
 
 ## Test and look
