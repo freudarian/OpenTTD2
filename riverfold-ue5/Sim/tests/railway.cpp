@@ -1180,6 +1180,7 @@ static void TestMore()
 		bool pure = true;
 		Cargo now = t.T(id).holds[0].kind;
 		const bool fine = t.Run(60000, [&] {
+			for (auto &[n, works] : t.e.industries) works.in = {}; // Room for a whole train: with less, only the empty wagons change.
 			const RealTrain &x = t.T(id);
 			for (const Hold &h : x.holds) { pure &= h.kind == x.holds[0].kind; for (const Packet &p : h.load.packets) pure &= p.kind == h.kind; }
 			if (x.holds[0].kind != now) { now = x.holds[0].kind; turns++; }

@@ -15,6 +15,13 @@ enum Columns : int32_t { NAME = 1, KIND, MADE, TAKEN, FAR_AWAY };
 
 static int32_t MadeOf(const Industry &i) { int32_t n = 0; if (!i.past.empty()) for (int32_t v : i.past.back().made) n += v; return n; }
 static std::string Kinds(const std::vector<Cargo> &all) { std::string s; for (Cargo c : all) s += (s.empty() ? "" : ", ") + std::string(SpecOf(c).name); return s.empty() ? "nothing" : s; }
+/** What it makes of 100 units of one supply, without real stocks: "60 fuel, 30 chemicals". */
+static std::string GivesOf(Works kind, Cargo of)
+{
+	std::string s;
+	for (const Recipe &r : SpecOf(kind).recipes) if ((r.in[0].amount && r.in[0].kind == of) || (r.in[1].amount && r.in[1].kind == of)) for (const Recipe::Flow &f : r.out) if (f.amount) s += (s.empty() ? "" : ", ") + Count(f.amount * 100 / (r.in[0].amount + r.in[1].amount)) + " " + SpecOf(f.kind).name;
+	return s;
+}
 static Tone Share(int percent) { return percent >= 60 ? Tone::Good : percent >= 25 ? Tone::Normal : Tone::Bad; }
 
 Sheet MakeIndustries(const World &w, const Ask &ask)
@@ -115,11 +122,12 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 
 	const Industry::Month last = i.past.empty() ? Industry::Month() : i.past.back();
 	const Climate climate = Climate(e.settings[Setting::Climate]);
+	const bool stocks = e.settings[Setting::RealStocks];
 	auto stock = [](int32_t have, int32_t most) { Cell c = Say(Count(have) + " of " + Count(most) + " in store"); c.share = most > 0 ? std::clamp(double(have) / most, 0.0, 1.0) : 0; return c; };
 	if (!slots.in.empty()) {
 		Part in;
-		in.kind = Part::Kind::Table; in.title = "It needs"; in.empty = "Nothing.";
-		in.columns = {Title(ask, 0, "Cargo", "Iron ore", false, true), Title(ask, 0, "Store", "10,000 of 10,000 in store"), Title(ask, 0, "Came last month", "10,000", true)};
+		in.kind = Part::Kind::Table; in.title = stocks ? "It needs" : "It takes"; in.empty = "Nothing.";
+		in.columns = {Title(ask, 0, "Cargo", "Iron ore", false, true), stocks ? Title(ask, 0, "Store", "10,000 of 10,000 in store") : Title(ask, 0, "100 give", "60 fuel, 30 chemicals", false, false, "What it makes of 100 that come. Each supply makes something by itself, and it always takes everything"), Title(ask, 0, "Came last month", "10,000", true)};
 		const std::vector<Cargo> needs = NeedsOf(i.kind, climate);
 		for (size_t k = 0; k < slots.in.size() && k < i.in.size(); k++) {
 			if (std::find(needs.begin(), needs.end(), slots.in[k]) == needs.end()) continue;
@@ -132,7 +140,7 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 			c.tip = from;
 			c.act = Go(OpenAt(ask, Window::Chain, uint32_t(slots.in[k]) + 1));
 			c.act->go->other = i.id;
-			r.cells = {c, stock(i.in[k], MostIn(i.kind, int(k))), Number(last.got[k], Measure::Count)};
+			r.cells = {c, stocks ? stock(i.in[k], MostIn(i.kind, int(k))) : Say(GivesOf(i.kind, slots.in[k])), Number(last.got[k], Measure::Count)};
 			in.rows.push_back(r);
 		}
 		in.total = int32_t(in.rows.size());
@@ -141,7 +149,8 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 	if (!slots.out.empty()) {
 		Part out;
 		out.kind = Part::Kind::Table; out.title = "It makes"; out.empty = "Nothing.";
-		out.columns = {Title(ask, 0, "Cargo", "Iron ore", false, true), Title(ask, 0, "Store", "10,000 of 10,000 in store"), Title(ask, 0, "Made last month", "10,000", true), Title(ask, 0, "Taken away", "10,000", true)};
+		out.columns = {Title(ask, 0, "Cargo", "Iron ore", false, true), Title(ask, 0, "Made last month", "10,000", true), Title(ask, 0, "Taken away", "10,000", true)};
+		if (stocks) out.columns.insert(out.columns.begin() + 1, Title(ask, 0, "Store", "10,000 of 10,000 in store"));
 		for (size_t k = 0; k < slots.out.size() && k < i.out.size(); k++) {
 			Row r;
 			r.key = k;
@@ -153,7 +162,8 @@ Sheet MakeIndustry(const World &w, const Ask &ask)
 			c.tip = to;
 			c.act = Go(OpenAt(ask, Window::Chain, uint32_t(slots.out[k]) + 1));
 			c.act->go->other = i.id;
-			r.cells = {c, stock(i.out[k], MostOut(i.kind, int(k))), Number(last.made[k], Measure::Count), Number(last.taken[k], Measure::Count, last.made[k] ? Share(int(int64_t(last.taken[k]) * 100 / last.made[k])) : Tone::Dim)};
+			r.cells = {c, Number(last.made[k], Measure::Count), Number(last.taken[k], Measure::Count, last.made[k] ? Share(int(int64_t(last.taken[k]) * 100 / last.made[k])) : Tone::Dim)};
+			if (stocks) r.cells.insert(r.cells.begin() + 1, stock(i.out[k], MostOut(i.kind, int(k))));
 			out.rows.push_back(r);
 		}
 		out.total = int32_t(out.rows.size());
