@@ -45,8 +45,7 @@ struct FRvGround
 /** The animals in one square of LIFE_CELL metres. Runs on a worker. What it gives may only be used while the world is there. */
 static std::vector<art::Herd> AnimalsOn(const TSharedPtr<FRvShared, ESPMode::ThreadSafe>& Shared, const FRvMoment& Now, const FIntPoint& Key, art::LifeLand Climate, bool bNight)
 {
-	/* Our deer wait until they move more naturally: Joris, 2026-12-31. To see them as they are: -RvDeer. */
-	static const bool bDeer = FParse::Param(FCommandLine::Get(), TEXT("RvDeer")), bGulls = RvHas(TEXT("Gulls")), bPigeons = RvHas(TEXT("Pigeons"));
+	static const bool bDeer = RvHas(TEXT("Deer")), bGulls = RvHas(TEXT("Gulls")), bPigeons = RvHas(TEXT("Pigeons"));
 	std::vector<art::Herd> Herds;
 	constexpr double CELL = art::LIFE_CELL;
 	const Terrain& Ground = Shared->World->land;

@@ -159,7 +159,7 @@ Why hardly anybody saw the animals of version 41: most were shown up to 140 m on
 
 | Now | Seen up to (times Detail, at most 1.2) | Switch |
 |---|---|---|
-| Deer at the edge of woods run from trains (45 m), vehicles (26 m) and people (20 m), and stay where they ran to. **Not shown yet**: they move anew since 2026-12-31, and Joris chooses between them and those of a pack | 240 m | `-RvDeer` shows them |
+| Deer at the edge of woods run from trains (45 m), vehicles (26 m) and people (20 m), and stay where they ran to. | 240 m | `-RvNoDeer` |
 | Gulls circle before each dock, over water at sea and along the coast | 420 m | `-RvNoGulls` |
 | Gulls follow every second ship | 420 m | `-RvNoShipGulls` |
 | Pigeons on each square; on chimneys above 13 degrees, when no fire burns there | 380 m | `-RvNoPigeons` |
