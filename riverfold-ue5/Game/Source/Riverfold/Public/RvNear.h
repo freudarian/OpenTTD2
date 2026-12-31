@@ -111,6 +111,8 @@ TSharedPtr<FRvNearFound> FindNear(const rv::Terrain& Land, const FRvNearAsk& Ask
 
 /** Who lives and works around this place: near offices in a city people in suits, and in villages and outside towns country people. -RvNoFolk: a mix of all everywhere, as until version 41. Any thread. */
 rv::art::Folk RvFolkAt(const FRvMoment& Now, rv::Vec2 P);
+/** How dusty and rough walls and streets are here: 0 in villages and outside towns, 1 in towns, 2 in cities. -RvNoCityDust: 0 everywhere, as in version 42. Any thread. */
+int32 RvDustAt(const std::vector<rv::TownSpot>* Towns, rv::Vec2 P);
 
 /** What moves of one thing, in this frame. */
 struct FRvNearPose

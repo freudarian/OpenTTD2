@@ -1702,13 +1702,27 @@ art::GreatArt RvGreatArt(const Terrain& Land, const Building& B, const MapPlan* 
 	return Art;
 }
 
+/** The town to which this place belongs. Null: none. */
+static const TownSpot* TownAround(const std::vector<TownSpot>& Towns, Vec2 P)
+{
+	const TownSpot* Town = nullptr;
+	double Least = 120; // Metres beyond the last houses where a road or station still belongs to the town.
+	for (const TownSpot& S : Towns) if (const double Out = (P - S.centre).Length() - S.radius; Out < Least) { Least = Out; Town = &S; }
+	return Town;
+}
+
+int32 RvDustAt(const std::vector<TownSpot>* Towns, Vec2 P)
+{
+	static const bool bOn = RvHas(TEXT("CityDust"));
+	const TownSpot* Town = bOn && Towns ? TownAround(*Towns, P) : nullptr;
+	return !Town || Town->people < 1000 ? 0 : Town->people < 4000 ? 1 : 2; // As the rules count, see RvFolkAt.
+}
+
 art::Folk RvFolkAt(const FRvMoment& Now, Vec2 P)
 {
 	static const bool bFolk = RvHas(TEXT("Folk"));
 	if (!bFolk || !Now.Towns || !Now.Homes) return art::Folk::City;
-	const TownSpot* Town = nullptr;
-	double Least = 120; // Metres beyond the last houses where a road or station still belongs to the town.
-	for (const TownSpot& S : *Now.Towns) if (const double Out = (P - S.centre).Length() - S.radius; Out < Least) { Least = Out; Town = &S; }
+	const TownSpot* Town = TownAround(*Now.Towns, P);
 	/* As the rules count: a village has less than 1000 people, and a city 4000 or more. */
 	if (!Town || Town->people < 1000) return art::Folk::Country;
 	if (Town->people < 4000) return art::Folk::City;

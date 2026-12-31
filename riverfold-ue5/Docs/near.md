@@ -201,7 +201,7 @@ Joris, 2026-12-31: "the sidewalks where the houses touch the street are super cl
 
 How worn a building is, 0 to 7, comes from its age, its seed and its place (`FBuilder::WearOf`): nothing in the first three years, most after 70 years, a bit less in the middle of a town. More grass and vines come with it, and what was there stays. The toy world has none of this, and the desert has no grass and no vines.
 
-The wear needs no memory of its own. It travels in the fourth number of each instance, together with the kind of thing (`FBuilder::Add`): 3 bits for the kind, 3 for the wear, 14 for the height of the foot. **Whoever reads that number must take `% 8` for the kind**, as `M_ArtGlass` does. The width of a pavement is the red of its corners (`RvLines.cpp`).
+The wear needs no memory of its own. It travels in the fourth number of each instance, together with the kind of thing (`FBuilder::Add`): 3 bits for the kind, 3 for the wear, 14 for the height of the foot, and since version 43 2 for a town or a city. **Whoever reads that number must take `% 8` for the kind**, as `M_ArtGlass` does. The width of a pavement is the red of its corners (`RvLines.cpp`).
 
 Cost, counted in the oldest district of a large map (year 2020): 13 percent more pieces within a view from 100 m, 0.5 percent more triangles drawn, no shadows of grass; a square of 256 m takes 75.5 instead of 72.3 ms to put together in the background. The materials were not measured: compare a street from 10 m with and without `-RvNoWear` at Low and Medium. Grass at walls goes away with the smallest things, vines with the middle ones (`DetailOf`).
 
@@ -212,6 +212,25 @@ Look at this in Unreal: an old street from 5 m at noon and after rain, the same 
 shortcut: a pavement does not know the age of its street, so it is equally dusty in old and new districts. Change this when streets keep the year they were built.
 
 Picture: project file riverfold-art/unreal-life/lived-in.png. It was drawn in Blender from a saved game, with the same sums as the materials.
+
+## More dust and rougher surfaces in cities (version 43)
+
+Joris, 2026-12-31: "the dust and textures of a city can be a bit more". The lived-in look above, stronger where more people live. Not built in Unreal when this was written. Only materials and code: **materials again**, no new pieces.
+
+| What | Where | At Low and Medium |
+|---|---|---|
+| Wider and darker dust at the foot of walls and houses, more soot, lines of rain, stains, dark slabs, dirty kerbs, cracks and repairs | `M_Art`, `M_Pavement`, `M_Road`, up to 110 or 140 m away | yes: only other factors in sums that were made already |
+| Grain of plaster, brick and stone, spots and cracked slabs, up to 40 m away; small stones, dust and dark stains on asphalt and paint, up to 110 m | the same, behind the number `Grit` | no: `Grit` is 0 there, and the branch is skipped |
+
+`RvDustAt` says how much: nothing in villages (less than 1000 people) and outside towns, half in towns, all of it in cities (4000 or more). Nothing in the toy world. It travels in the fourth number of each house (`FBuilder::Add`), in the green of the corners of a pavement and in the last two bits of the fourth number of asphalt (`RvLines.cpp`). `-RvNoCityDust` gives version 42.
+
+How strong a city is: the 0.25 behind `city` in the three materials, which makes 0.5 for a city. For "clearly more" in the picture, write 0.5 there in all three.
+
+Look at this in Unreal: a street in a city from 3 m and from 30 m, whether the grain flickers when the camera moves, the same street after rain and in snow, a village and the toy world, which must be as before, and the frame time in a city from 10 m at Low, Medium and Ultra with and without `-RvNoCityDust`. The materials were compiled as HLSL with glslang, and the numbers that they get were counted in a village, a town and a city; the cost on a graphics card was not measured.
+
+shortcut: a street keeps the dust of the day on which its square was drawn, also when its village grows into a town. See `MakeLines`.
+
+Picture: project file riverfold-art/unreal-life/city-dust.png, drawn in Blender with the same sums.
 
 ## Streets that fit the place (after version 42)
 

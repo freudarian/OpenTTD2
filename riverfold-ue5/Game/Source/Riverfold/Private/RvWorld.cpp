@@ -930,6 +930,7 @@ void ARvWorld::UpdateSky(float Delta)
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("AllLand"), bAllLand ? 1.f : 0.f); // Also in a test, where the sky stands still.
 	static const bool bWear = RvHas(TEXT("StreetWear"));
 	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("PlainStreets"), bWear && !bPlainStreets ? 0.f : 1.f);
+	if (SkyValues) UKismetMaterialLibrary::SetScalarParameterValue(this, SkyValues, TEXT("Grit"), Showing.bCalm || Showing.Detail < 0.8 ? 0.f : 1.f); // The rough stone and plaster of towns, from close by.
 	/* A test that asks for an hour gets its light. The sky does not fall asleep again in this game: after that it holds an hour with about the same sun, in fine weather. */
 	if (bFixed && Pose && Pose->hour >= 0) bAwake = true;
 	if (bFixed && !bAwake && Mist) SetMist(*Mist, Pose ? rvui::WeatherFor(*Pose, {}) : Weather{}, 0); // Pictures of a test have the mist of the game as well.
@@ -1818,10 +1819,10 @@ void ARvWorld::UpdateLines()
 		C.bBusy = true;
 		BusyLines++;
 		const FVector Origin(((Key % 125 + 0.5) * LINES - REGION_HALF) * 100, ((Key / 125 + 0.5) * LINES - REGION_HALF) * 100, 0);
-		UE::Tasks::Launch(TEXT("RvLines"), [Shared = Shared, Laid = Laid, Net = ShownNet, Key, Version = C.Wanted, Origin, Edges = C.Edges.Array(), Nodes = C.Nodes.Array(), Lays = Lays] {
+		UE::Tasks::Launch(TEXT("RvLines"), [Shared = Shared, Laid = Laid, Net = ShownNet, Key, Version = C.Wanted, Origin, Edges = C.Edges.Array(), Nodes = C.Nodes.Array(), Lays = Lays, Towns = Moment ? Moment->Towns : nullptr] {
 			FRvReading May(*Shared);
 			if (!May) return;
-			FRvLines L = MakeLines(Shared->World->land, *Net, Edges, Nodes, Origin, Lays);
+			FRvLines L = MakeLines(Shared->World->land, *Net, Edges, Nodes, Origin, Lays, Towns.get());
 			L.Cell = Key;
 			L.Version = Version;
 			Laid->Enqueue(MoveTemp(L));
