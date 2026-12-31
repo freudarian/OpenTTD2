@@ -1177,7 +1177,22 @@ static void Errands()
 			CHECK(full > 10 && free > 10, "a worker carries %d times and goes back %d times", full, free);
 		}
 	}
-	for (int c = 0; c < static_cast<int>(Car::End); c++) CHECK(DoorOf(static_cast<Car>(c)) < SizeOf(static_cast<Car>(c)).length / 2 - 1, "a door beside car %d", c);
+	for (int c = 0; c < static_cast<int>(Car::End); c++) for (const CarDoor &d : DoorsOf(static_cast<Car>(c))) {
+		CHECK(std::abs(d.x) < SizeOf(static_cast<Car>(c)).length / 2 - 1, "a door beside car %d", c);
+		CarArt a; a.car = static_cast<Car>(c); std::vector<Placement> out;
+		PoseCarDoors(a, {}, true, 0, out); CHECK(out.empty(), "a shut door is there twice");
+		if (d.wide <= 0) continue;
+		for (bool left : {true, false}) { out.clear(); PoseCarDoors(a, {}, left, 1, out); CHECK(!out.empty(), "car %d has no doors", c); for (const Placement &q : out) Corners(q, [&](V3 p) { const double y = left ? p.y : -p.y; CHECK(y > 1.4 && y < 2.55 && p.z > 1 && p.z < 3.3, "a door of car %d is at %.2f, %.2f", c, y, p.z); }); }
+	}
+	/* Who waits stays where they are, and far away nothing moves. */
+	{
+		std::vector<Placement> all; for (int i = 0; i < 20; i++) { Frame f; f.o = {0, i * .8, 0}; all.push_back({piece::WAITER_A + i % 4, f, 1, {1, .5, .5}}); } all.push_back({-1, {}});
+		LifeView v; v.far = 1e6; std::vector<Placement> a, b;
+		for (int t = 0; t < 300; t += 7) { a.clear(); v.seconds = t; PoseWaiters(all, v, 3, a); int one = 0, whole = 0; for (const Placement &q : a) { one += q.piece >= piece::WAITER_A && q.piece <= piece::WAITER_D; whole += q.piece >= piece::BODY_GENT && q.piece <= piece::BODY_GIRL; CHECK(q.piece >= 0 && std::abs(q.frame.o.x) < 1, "somebody who waits walks away"); } CHECK(one == 17 && whole == 3, "%d and %d wait", one, whole); }
+		v.far = 1; v.eye = {0, 900, 0}; a.clear(); PoseWaiters(all, v, 3, a); v.seconds = 5; PoseWaiters(all, v, 3, b); CHECK(a.size() == 20 && b.size() == 20, "somebody is missing"); for (int i = 0; i < 20; i++) CHECK(Len(a[i].frame.x - b[i].frame.x) == 0, "somebody moves far away");
+	}
+	for (int size = 1; size <= 3; size++) { DockArt d; d.size = size; d.deep = size * 20; const std::vector<V3> off = WayOffShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5), on = WayToShip(d, {}, {-.7, 9, .05}, {3, 9, .8}, 5); CHECK(off.back().x < -d.deep + 2 && Len(on.back() - off.front()) < 1e-9, "nobody reaches the land"); }
+	{ Frame door; door.x = {0, -1, 0}; door.y = {1, 0, 0}; const std::vector<V3> off = WayOffBay(door, {1, 0, 0}, 2, 4), on = WayToBay(door, {1, 0, 0}, 4); CHECK(off.back().x > 10 && off[1].y < -.4 && off[1].y > -.7 && on.back().y > 0, "a way in a yard is wrong"); }
 	int doors = 0;
 	for (int r = 0; r < static_cast<int>(Road::End); r++) {
 		RoadArt a; a.road = static_cast<Road>(r); std::vector<V3> holds; for (double h : HoldsOf(a.road)) holds.push_back({-h, 0, 0});

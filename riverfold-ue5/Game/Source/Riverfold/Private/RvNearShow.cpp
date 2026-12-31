@@ -284,6 +284,7 @@ void ARvWorld::UpdateNear(float Delta)
 	Pose.View.seconds = Moment->Tick * World::STEP + SimTime;
 	Pose.View.rain = Sky.rain;
 	Pose.View.year = Moment->Date.year;
+	Pose.Whole = WaitersWhole();
 	std::vector<art::Placement> Out;
 	for (const auto& [Key, T] : N.Things) PoseNear(*T, *Moment, Pose, Out);
 

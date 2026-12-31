@@ -89,6 +89,30 @@ bool StopArtOf(const Network& Net, const Lanes& Lanes, const Berth& B, int32 Yea
 	return true;
 }
 
+bool RvLayOf(const Network& Net, const Lanes& Lanes, const Berth& B, int32 Year, art::LayArt& Out)
+{
+	art::StopArt Stop;
+	if (!StopArtOf(Net, Lanes, B, Year, Stop)) return false;
+	const RoadSpec& Spec = SpecOf(Net.GetEdge(B.edge)->road);
+	Out.truck = B.kind == StopKind::Truck;
+	Out.along = Stop.along;
+	Out.half = Spec.half; Out.side = Spec.side; Out.kerb = Spec.kerb;
+	Out.lane = FMath::Abs(Lanes.OffsetOf(Lane(BaySide(Lanes, B), 0)));
+	Out.forward = Stop.forward;
+	Out.year = Year;
+	Out.seed = B.yard;
+	return true;
+}
+
+bool RvKerbOf(const Network& Net, const Lanes& Lanes, const Berth& B, int32 Year, art::StopArt& Out)
+{
+	if (!B.yard) return StopArtOf(Net, Lanes, B, Year, Out);
+	art::LayArt Lay;
+	if (!B.Lay() || !Lanes.Of(B.edge) || !RvLayOf(Net, Lanes, B, Year, Lay)) return false;
+	Out = art::StopOf(Lay);
+	return true;
+}
+
 int32 LevelOf(int32 Piece)
 {
 	/* Two savings to measure: Docs/near.md, "Speed of a low flight". */
@@ -1184,19 +1208,10 @@ void FBuilder::AddBays(const Slab& S, const FRvMoment& Now, FRvMesh& Mesh)
 	if (Bay->Lay())
 	{
 		/* One bay in the place of the pavement. */
-		art::StopArt Stop;
-		if (!StopArtOf(Net, *Now.Lanes, *Bay, Now.Date.year, Stop)) return;
-		const RoadSpec& Spec = SpecOf(E->road);
 		art::LayArt Lay;
-		Lay.truck = Bay->kind == StopKind::Truck;
-		Lay.along = Stop.along;
-		Lay.half = Spec.half; Lay.side = Spec.side; Lay.kerb = Spec.kerb;
-		Lay.lane = FMath::Abs(Now.Lanes->OffsetOf(Lane(In, 0)));
-		Lay.forward = Stop.forward;
-		Lay.year = Now.Date.year;
+		if (!RvLayOf(Net, *Now.Lanes, *Bay, Now.Date.year, Lay)) return;
 		if (RvStreetWorlds()) { const art::V3 Q = Lay.along(0).o; Lay.clime = Clime; Lay.dry = RvDryAt(Land, {Q.x, Q.y}); RvLoadOf(Now, S.station, Lay.goods, Lay.load); } else Lay.year = FMath::Min(Lay.year, 2000);
 		Lay.company = Paint;
-		Lay.seed = S.id;
 		AddStill(art::BuildLay(Lay));
 		AddShape(Mesh, art::PaveLay(Lay), Out.Origin);
 		return;

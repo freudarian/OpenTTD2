@@ -4,6 +4,7 @@
 #include "rvart/safe.h"
 #include "industry.h"
 #include "wait.h"
+#include "harbour.h"
 
 namespace rv::art {
 
@@ -69,6 +70,16 @@ std::vector<V3> WayOffTrain(const PlatformSite &site, const WaitArt &room, doubl
 std::vector<V3> WayToTrain(const PlatformSite &site, double s, bool right, uint64_t seed);
 /** From that door to the goods on the platform. The other way round for loading. */
 std::vector<V3> WayOfGoods(const PlatformSite &site, const WaitArt &room, double s, bool right, uint64_t seed);
+/** From the door of a ferry over its gangway to the land. `quay` and `ship` as for PoseGangway, `frame` as for BuildDock. */
+std::vector<V3> WayOffShip(const DockArt &dock, const Frame &frame, V3 quay, V3 ship, uint64_t seed);
+std::vector<V3> WayToShip(const DockArt &dock, const Frame &frame, V3 quay, V3 ship, uint64_t seed);
+/** Between the door of a bus or tram in a yard with bays and the island beside it. x of `door` points to the island, and `ahead` is the way that the vehicle looks. Its front is `front` metres before that door. */
+std::vector<V3> WayOffBay(const Frame &door, V3 ahead, double front, uint64_t seed);
+std::vector<V3> WayToBay(const Frame &door, V3 ahead, uint64_t seed);
+
+/** Moves those of BuildWaiting and PoseWaiting who wait: near by they look around and shift their weight, and `whole` of them are people with arms and legs. Far away they stand still and cost nothing. */
+void PoseWaiters(std::span<const Placement> waiters, const LifeView &view, int whole, std::vector<Placement> &out);
+
 /** What somebody carries of these goods, or -1 when nobody can: coal, logs, containers and what flows. */
 int CarriedOf(Goods goods);
 
