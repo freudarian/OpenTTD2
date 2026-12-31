@@ -379,7 +379,7 @@ What is left of the growth is nearly all trees, paths and hedges on lawns and tr
 | 7 | `-RvNoStreetTrees` | trees in streets | two flights |
 | 8 | `-RvNoGreens` | trees, paths and hedges on lawns: the largest saving, and the largest loss | two flights |
 
-For steps 1 to 6 one run is enough: `Scripts/dev.sh cheap order -RvOnly=trees+five+still+streets+slopes+windows`. A step that wins less than 0.2 ms is not worth its loss: skip it.
+For steps 1 to 6 one run is enough: `Scripts/dev.sh cheap order -RvOnly=five+still+streets+slopes+windows`. A step that wins less than 0.2 ms is not worth its loss: skip it.
 
 ### One session on Aurora
 

@@ -42,7 +42,7 @@ package) m="Packaged/$2/Windows/MP3"; k="Packaged/MP3-kept-$2"; a="Packaged/$2/W
 test) n=$2; shift 2; run ${SECONDS_MOST:-240} Packaged/Development/Windows/Riverfold/Binaries/Win64/Riverfold.exe -windowed -ResX=3440 -ResY=1440 -ForceRes -nosound -unattended -RvTest=$n "$@"; cat Packaged/Development/Windows/Riverfold/Saved/Tests/$n.txt ;;
 # What each part of the picture costs, in one run of about 11 minutes: Docs/near.md, "What costs what".
 costs) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-2400} bash Scripts/dev.sh test "$n" -RvCosts "$@" ;;
-# Only what could become cheaper, with a picture of each, all of it twice: about half an hour. With -RvOnly=light+fine only these words, one minute for each.
+# Only what could become cheaper, with a picture of each, all of it twice: about half an hour. With -RvOnly=soft+fine only these words, one minute for each.
 cheap) n=$2; shift 2; SECONDS_MOST=${SECONDS_MOST:-3600} bash Scripts/dev.sh test "$n" -RvCosts=cheap "$@" ;;
 # What each quality of the picture gives, on a wide and on an ordinary screen, with pictures and the memory of the graphics card, and last what the game chooses by itself: Docs/quality.md. No mouse. About 25 minutes (a guess). LEVELS="0 3" SIZES=1920x1080 does only those.
 levels) shift; d=Packaged/Development/Windows/Riverfold; e=$d/Binaries/Win64/Riverfold.exe; f=$d/Saved/Tests
