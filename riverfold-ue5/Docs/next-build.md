@@ -298,6 +298,7 @@ Not built in Unreal yet. Join it only after 41. No assets again so far, and the 
 | What | Where | How to see it |
 | --- | --- | --- |
 | "Whole line" and "Whole road" in the build bars: two clicks, the game looks for a cheap and a flat way, and only "Build it" builds. A track planned over many kilometres is drawn with fewer strokes, and from far away also as a thin line | [bars.md](bars.md), "A whole line from two clicks" | `dev.sh look 42-whole`. Look at the pale second way, and pull the line while the camera moves: the search runs beside the frames, so nothing may stop |
+| Trains wait less at busy crossings and leave a depot the right way; a whole line between two platforms costs about as much as one without them; two warnings "Look out" (rules and windows only) | [trains.md](trains.md), [bars.md](bars.md) | a whole line between two platforms, and one across an own track: it goes over it, or says that trains wait there |
 | A player proves who they are with a signature that fits one line only, and "Go on alone" takes the world as it is, also a full one (rules and windows only). A list of players of 41 is not read: the game says so, the world stays fine, and everybody comes in as a new player | [multiplayer.md](multiplayer.md) | as a guest in a full world, after the host has stopped: "Go on alone". The usual loading picture, without a long still picture before it |
 | An advice about trains that hold up others while they wait | [news.md](news.md) | a single track with trains to two places |
 

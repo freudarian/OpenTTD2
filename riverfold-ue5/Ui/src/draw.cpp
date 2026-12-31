@@ -382,6 +382,7 @@ static Preview WholeWork(const Ground &g, const Terrain &land, const Hand &h)
 	if (const std::string s = Stretches(line.plans, 1); !s.empty()) facts.push_back(Fact("Bridges", Say(s)));
 	if (const std::string s = Stretches(line.plans, 3); !s.empty()) facts.push_back(Fact("Tunnels", Say(s)));
 	if (trees > 0) facts.push_back(Fact("Trees to fell", Number(trees, Measure::Count)));
+	if (line.crosses) facts.push_back(Fact("Look out", Say("it crosses " + Many(line.crosses, "track", "tracks") + " of yours at the same height: trains wait there for each other", Tone::Warning)));
 	p.facts.insert(p.facts.begin(), std::make_move_iterator(facts.begin()), std::make_move_iterator(facts.end()));
 	AddRide(p, all, g.ride);
 	AddView(p, all, land, g.around->woods.get());
