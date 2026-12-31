@@ -390,6 +390,98 @@ static void TestLine()
 	Check(beside > 0, "a depot beside a track brings its switch", beside);
 }
 
+/** A whole line from two clicks: two proposals, a point in between, and the button that builds it. */
+static void TestWhole()
+{
+	auto w = Rails(3);
+	const uint8_t who = Largest(*w);
+	const Parallel threads = Threads;
+	const_cast<Economy &>(*w->Money()).settings[Setting::Unlimited] = 1;
+	Random random;
+	random.state = 11;
+	for (Window bar : {Window::RailBar, Window::RoadBar}) {
+		const std::string name = bar == Window::RailBar ? "track: " : "road: ";
+		const rv::Kind kind = bar == Window::RailBar ? rv::Kind::Track : rv::Kind::Road;
+		Bench b;
+		b.Open(*w, Me(who), bar);
+		b.Click(*w, Find(Make(*w, b.bar), BarItem::WholeLine)->act, true);
+		std::string said;
+		auto frame = [&](Vec2 p, bool down) {
+			Reply r = Use(*w, *b.hand, {p, true, down, 300, 0.05});
+			b.hand = r.hand; said = r.say;
+			if (r.act.commands.empty()) return false;
+			std::string why;
+			int64_t paid = 0;
+			const bool ok = Carry(*w, {}, r, why, paid);
+			if (!ok) said = why;
+			b.Built(*w, ok);
+			return ok;
+		};
+		auto press = [&](int id) { for (const Sheet s = Make(*w, b.hand->ask); const Part &p : s.parts) for (const Button &x : p.buttons) if (x.id == id) { b.Click(*w, x.act, false); return; } };
+		auto click = [&](Vec2 p) { frame(p, true); frame(p, false); };
+		int lines = 0, both = 0, pulled = 0, led = 0, away = 0, tried = 0, built = 0, on_ends = 0;
+		double slowest = 0;
+		std::map<std::string, int> no;
+		for (int n = 0; n < 80 && lines < 8; n++) {
+			const Vec2 at{double(random.Below(6400)) - 3200, double(random.Below(6400)) - 3200}, to{double(random.Below(6400)) - 3200, double(random.Below(6400)) - 3200};
+			if ((to - at).Length() < 1500 || w->land.Water(at.x, at.y) != Terrain::NO_WATER || w->land.Water(to.x, to.y) != Terrain::NO_WATER || w->Net()->Nearest(at, 60, kind).edge || w->Net()->Nearest(to, 60, kind).edge) continue;
+			b.hand->line = {};
+			press(40);
+			click(at);
+			const Preview before = See(*w, *b.hand);
+			if (before.ok) Check(false, name + "a beginning alone builds nothing");
+			click(to);
+			const double t0 = Now();
+			Preview p = See(*w, *b.hand);
+			slowest = std::max(slowest, Now() - t0);
+			if (!b.hand->line.ends) { Check(false, name + "two clicks are enough " + said); break; }
+			if (!p.ok) {
+				/* There is always something to pull, also where the game found nothing. */
+				no[p.problem]++;
+				bool red = false;
+				for (const Mark &m : p.marks) red |= m.tone == Tone::Bad && m.points.size() > 1;
+				if (p.lacks || !p.where || !red) Check(false, name + "it shows where: " + p.problem);
+				continue;
+			}
+			lines++;
+			auto pale = [&](const Preview &x) { int count = 0; for (const Mark &m : x.marks) count += m.tone == Tone::Dim && m.points.size() > 1; return count > 0; };
+			both += pale(p);
+			/* Pull the line in the middle, 150 m aside. */
+			std::vector<Vec3> line;
+			for (const Mark &m : p.marks) if (m.tone == Tone::Good && m.points.size() > 1) line.insert(line.end(), m.points.begin(), m.points.end());
+			const Vec2 middle = line[line.size() / 2].XY(), aside = middle + (to - at).Unit().Left() * 150;
+			frame(middle, true); frame(aside, true); frame(aside, false);
+			const Preview other = See(*w, *b.hand);
+			double least = 1e9;
+			for (const Mark &m : other.marks) if (m.tone == Tone::Good) for (const Vec3 &q : m.points) least = std::min(least, (q.XY() - aside).Length());
+			if (other.ok) { pulled++; led += b.hand->line.through.size() == 1 && least < 6; }
+			click(aside);
+			away += b.hand->line.through.empty();
+			/* Building, only with the button. */
+			click(at + (to - at).Unit().Left() * 900);
+			const auto was = w->Net();
+			if (lines % 2) press(41);
+			p = See(*w, *b.hand);
+			if (!p.ok) continue;
+			tried++;
+			press(45);
+			built += frame({0, 0}, false) && w->Net() != was && !b.hand->line.on;
+			on_ends += FindSnap(*w->Net(), kind, at).type == Snap::AtNode && FindSnap(*w->Net(), kind, to).type == Snap::AtNode;
+			if (b.hand->line.on) std::printf("     %s\n", said.c_str());
+		}
+		std::printf("     %s%d lines, both ways %d, led %d, point away %d, built %d of %d with both ends %d, slowest %.0f ms\n", name.c_str(), lines, both, led, away, built, tried, on_ends, slowest);
+		for (auto &[why, times] : no) std::printf("       %d times: %s\n", times, why.c_str());
+		Check(lines >= 6, name + "the game finds a way", lines);
+		Check(both >= 3, name + "and often a second one, paler", both);
+		Check(pulled >= 3 && led == pulled && away == lines, name + "a pull leads it over another place, a click takes that back", led);
+		Check(tried >= 5 && built >= tried - 1 && on_ends == built, name + "the button builds it from end to end", built);
+		b.hand->line = {};
+		press(45);
+		frame({0, 0}, false);
+		Check(!said.empty() && !b.hand->ask.Filter(12), name + "the button without a line says what to do: " + said);
+	}
+}
+
 } // namespace rvui
 
 int main(int argc, char **argv)
@@ -400,6 +492,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "ships") rvui::TestUse(5);
 	if (part.empty() || part == "bench") rvui::TestBench();
 	if (part.empty() || part == "line") rvui::TestLine();
+	if (part.empty() || part == "whole") rvui::TestWhole();
 	if (part.empty() || part == "below") rvui::TestBelow();
 	if (part.empty() || part == "connects") rvui::TestConnects();
 	std::printf("%d failed\n", failures);

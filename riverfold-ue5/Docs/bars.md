@@ -32,6 +32,19 @@ Thought t = Think(world, *bench.hand);         // When t.key is another one than
 - `Act::go` to a window that is no tool, such as Headquarters, opens beside the bar. `Click` gives false then.
 - These tools can take the place of the game's own: `Draw` draws as `UseTool` does (a click for each point, pull at the first one to choose the direction, pull at the next one to aim its end). When you keep your own drawing, take the choices from the draft in the preview.
 
+## A whole line from two clicks
+
+**Whole line** (tracks) and **Whole road** (roads) stand in the same bars as the free way of drawing, which stays the usual one. One click where it begins, one where it ends. While the game looks for a way, nothing waits: `Think()` does it on another thread, and a click of the player always goes first.
+
+- **Two ways at most.** Cheap, and Flat with half of the steepest slope. The chosen one is drawn as it will be built, the other one pale with its length, steepest slope and price. The buttons Cheap and Flat choose.
+- **The panel** says the price, the length, bridges, tunnels, bends and trees, and how fast a train can go.
+- **Pull the line** at any place, and it goes through there. A click on such a point takes it away again.
+- **Only "Build it" builds**, with one command, so Undo takes all of it back. Depots, stations, a second track and signals come after that with their own tools.
+- **Where no way is found**, the line stands there up to the place where it goes wrong, with the reason, and a red line to the rest. Pull it around that place.
+- Its ends join a track, road or platform that lies there, in the right direction.
+- Rules: `FindLine` in `rv/route.h`. Measured: a line for about 27 of 30 pairs of towns in new worlds, in 80 to 160 ms, and for 24 of 40 places in a world full of railways of others (130 to 180 ms, at most 0.9 s). Going around each place where a piece can't be built was tried: almost no gain for two to three times the time.
+- Limits: 60 pieces for one line, enough for more than 11 km (longer was not measured); over that it asks for a nearer end. No crossing on somebody else's bridge.
+
 ## What the tools do
 
 | Tool | What it follows by itself | Ctrl + the wheel |
