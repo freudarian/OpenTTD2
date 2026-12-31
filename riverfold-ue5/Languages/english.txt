@@ -7366,6 +7366,14 @@ en Ships below it
 # to
 en up to {1} high
 # to
+en Connects
+# to
+en {1} with {2} more
+# to
+en other town
+# to
+en other towns
+# to
 en This drawing no longer fits here: {1}
 # to
 en A tunnel
