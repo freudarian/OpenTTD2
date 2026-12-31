@@ -275,20 +275,20 @@ When neither loading waited, the driver knew this package already, because no ma
 - Don't set `r.PSOPrecache.KeepInMemoryUntilUsed`. Epic advises it for some pauses with NVIDIA cards, but somebody [reports](https://forums.unrealengine.com/t/guaranteed-startup-crash-in-packaged-builds-when-the-pso-precache-option-keepinmemoryuntilused-is-enabled-on-nvidia-qualcomm-gpus/2742282) that a package of 5.8.1 then ends at its start.
 - Programs that a store delivers ready made (Advanced Shader Delivery) need the Microsoft Store and an engine built from source, so not now.
 
-## Version 37, so far
+## Version 37, closed for new features
 
-Not built in Unreal yet. Version 36 is 7b462a773. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves have version 12, and games of version 2 can no longer be opened. This version stays open for longer: the PC builds nothing between 36 and the end of 37. What never ran in Unreal stands below the table, riskiest first.
+Not built in Unreal yet. Version 36 is f7a655875. **All assets again** (`dev.sh assets`): M_Road has a new input Id, MPC_Sky a new number PlainStreets. The saves have version 12, and games of version 2 can no longer be opened. What never ran in Unreal stands below the table, riskiest first.
 
 | What | Where | How to see it |
 | --- | --- | --- |
 | Building is much cheaper, and New game has three prices: Quick, Normal and Slow (from the vehicles thread) | `Ui/src/start.cpp`, [economy.md](economy.md); no new code in Unreal | New game: the part "Prices" under the buttons. Slow, then a road: it costs three times as much |
-| Subsidies are wishes with a reason: a town or an industry asks for what it lacks, and the windows say why (from the maps thread) | rules and `Ui/src/subsidies.cpp`; no new code in Unreal | the window with subsidies, and that of a town or an industry with a wish |
+| Subsidies have a reason: a town or an industry asks for what it lacks, and the windows say why (from the maps thread) | rules and `Ui/src/subsidies.cpp`; no new code in Unreal | the window with subsidies, and that of a town or an industry with a subsidy |
 | Great works of towns: a large park, market hall, theatre or stadium that a company pays for in five parts (rules from the maps thread, models from the models thread) | [towns.md](towns.md), `Greats` in `RvNear.cpp` | the window of a town of more than 800 people; `dev.sh checks scenes` opens one |
 | A brush for the land shows what it has cost since the button went down | `StrokeCost` in `RvPlayer.cpp` | raise a hill: the price grows beside the mouse. A guest in a game of somebody else does not see it |
 | Industries: worn ways between their parts, and people at work there by day (from the models thread) | [look.md](look.md), `AddWorks` in `RvHomes.cpp` | an industry that is awake, by day, from 100 m; off with -RvNoWorksWays |
 | Scenic rides: passengers pay up to 30% more for a beautiful ride (rules from the maps thread). While a road or a track is drawn: the line "View" beside the mouse and a sign on each beautiful stretch. "What to see" has the colours "Beautiful land" | [economy.md](economy.md), `AddView` in `RvLines.cpp`, `Wash::Scenic` in `RvWash.cpp` | draw a track along a coast; `dev.sh checks wash` |
 | Lookouts beside beautiful tracks and country roads (from the models thread) | [near.md](near.md), `Views` in `RvNear.cpp` | build a track along a coast or through hills |
-| Rivals choose their lines for the new prices (from the vehicles thread) | rules only, [rivals.md](rivals.md) | the window of a rival a few years after it came: more lines, and none that lies on bridges all the way |
+| Rivals choose their lines for the new prices, and bring what a great work asks for, its sponsor first; the lowest fare is only for buses and trams now (from the vehicles thread) | rules only, [rivals.md](rivals.md) | the window of a rival a few years after it came: more lines, and none that lies on bridges all the way |
 | Windows with blinds, curtains and plants, banks with flowers and stones beside roads and tracks, streets with patches and drains (from the models thread) | [look.md](look.md), "Seen from close by" | `Scripts/dev.sh cheap close -RvOnly=windows+slopes+streets`; switches -RvNoWindowDress, -RvNoSlopes, -RvNoStreetWear |
 | Stations, bridges and tracks of add-ons (from the models thread) | [own-looks.md](own-looks.md) | the add-on Toy box |
 | Shorter steps when somebody looks for a way or lays a road (from the maps thread) | rules only | -RvSlow while a road is drawn over 10 km |
