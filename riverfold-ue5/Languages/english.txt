@@ -12760,11 +12760,11 @@ en Without the picture
 # to
 en The game makes the land again
 # to
-en Quick
+en Quick (standard)
 # to
-en A good railway earns its price back in 2 to 3 years
+en A good railway earns its price back in about 3 to 5 years
 # to
-en Everything costs two thirds more. A good railway earns its price back in 3 to 4 years
+en Everything costs two thirds more, so it takes longer until a line earns its price back
 # to
 en Everything costs three times as much. Each line has to be planned well
 # to
