@@ -1,6 +1,7 @@
 /* What a person would try after a new build, done with the real mouse and keys and with fixed cameras. Each check ends with one line that says ok or FAILED, and most with a picture.
  *     Scripts/dev.sh checks            starts the game twice: the second start looks whether the changed key is still there
  *     Scripts/dev.sh checks shore      only one of them: shore glass photo view map group select wash plan favourite windows language loads keys restart, and tunnel and scenes in lands of their own
+ *     Scripts/dev.sh look 39           pictures of what is new, with a list of what each should show: scenes with the saved games of Ui/tools/looks.cpp
  *     Scripts/dev.sh together          two programs beside each other: "host" and "guest" play together
  *     Scripts/dev.sh server            the game joins the server without a picture: "server"
  *     Scripts/dev.sh newcomer          a bus line, only with what the line of help says: RvLineTest.cpp with -RvByHelp
@@ -21,6 +22,7 @@
 #include "UnrealClient.h"
 #include "rv/scene.h"
 #include "rvui/bars.h"
+#include "rvui/quality.h"
 #include "rvui/select.h"
 #include "rvui/together.h"
 #include "rvui/vehicles.h"
@@ -826,7 +828,7 @@ void ARvPlayer::PressChecks(float Delta)
 		}
 		else if (Part == TEXT("scenes"))
 		{
-			/* Saved games of what seldom happens, each some seconds before it does: Sim/tools/scenes.cpp makes them and scenes.txt beside them, and dev.sh starts it. No mouse, no keys. */
+			/* Saved games of what seldom happens, each some seconds before it does: Sim/tools/scenes.cpp makes them and scenes.txt beside them, and dev.sh starts it. For dev.sh look it is Ui/tools/looks.cpp. No mouse, no keys. */
 			TArray<FString> Lines, Games;
 			FString Text;
 			if (const FString List = FPaths::ProjectSavedDir() / TEXT("Tests/SaveGames/scenes.txt"); FPaths::FileExists(List)) FFileHelper::LoadFileToString(Text, *List);
@@ -837,20 +839,106 @@ void ARvPlayer::PressChecks(float Delta)
 			R.bLoads = false;
 			if (Games.IsEmpty()) Do([Check] { Check(false, TEXT("there are no scenes: Scripts/dev.sh checks scenes makes them")); });
 			else if (Here >= 0) Do([this] { World->SetPace(1); });
+			/* What the game does before a picture, from the place of the camera: the words behind the name of the picture. Everything is as before when the next one begins. @return Whether it is there: asked right before the picture, because a window or a line can come and go away again. */
+			auto First = [&, Usual = GRvTaste](const TArray<FString>& Scene, const FString& Name) -> std::function<bool()> {
+				const FString Act = Scene.IsValidIndex(9) ? Scene[9] : FString();
+				const auto Number = [&](int32 i) { return Scene.IsValidIndex(i) ? FCString::Atod(*Scene[i]) : 0.0; };
+				const double Turn = Number(4), Far = Number(5), Slope = Number(6);
+				Do([this, Usual, Act] {
+					const bool bLevel = GRvTaste.display != Usual.display;
+					GRvTaste.wash = Usual.wash; GRvTaste.from = Usual.from; GRvTaste.display = Usual.display; GRvTaste.first_line = Usual.first_line;
+					if (bLevel) RvShowScreen();
+					HeldAt.Reset(); bHelpInTest = false;
+					bHidden = Act == TEXT("clean") || Act == TEXT("near") || Act == TEXT("quality") || Act == TEXT("follow"); // Only the land.
+				});
+				auto Open = [this](rvui::Window Which, uint32 About = 0, uint8 Sort = 0, int32 Tab = 0) { rvui::Ask Next = Who(); Next.window = Which; Next.about = About; Next.kind = Sort; Next.tab = Tab; OpenUi(Next, -2); };
+				/* Its page is made, says something, and was drawn. */
+				auto Stands = [this](rvui::Window Which) {
+					const int32 i = Panes.IndexOfByPredicate([Which](const FPane& P) { return P.Ask.window == Which; });
+					if (i < 0 || !Panes[i].Box.bIsValid) return false;
+					bool bFresh = false;
+					const auto Page = World->UiSheet(bFresh, Panes[i].Slot);
+					return Page && !Page->gone && !Page->parts.empty();
+				};
+				if (Act == TEXT("window"))
+				{
+					const rvui::Window Which = rvui::Window(int32(Number(10)));
+					Do([Open, Which, About = uint32(Number(11)), Sort = uint8(Number(12)), Tab = int32(Number(13))] { Open(Which, About, Sort, Tab); });
+					return [Stands, Which] { return Stands(Which); };
+				}
+				if (Act == TEXT("songs"))
+				{
+					Do([Open] { GRvTaste.from = rvui::MusicFrom::Mine; Open(rvui::Window::Music); });
+					return [Stands] { return Stands(rvui::Window::Music); };
+				}
+				if (Act == TEXT("first")) // The strip that teaches, and with a 1 after a click on the track.
+				{
+					Do([this, bTrack = Number(10) > 0] { GRvTaste.first_line = true; bHelpInTest = true; if (bTrack) BenchKey(rvui::Deed::Track); });
+					return [this] { return !Step.text.empty(); };
+				}
+				if (Act == TEXT("wash"))
+				{
+					const rvui::Wash Which = rvui::Wash(int32(Number(10)));
+					Do([Open, Which] { GRvTaste.wash = Which; Open(rvui::Window::SeeThrough); });
+					Until(12, [this, Which] { return World->WashReady(Which); });
+					return [this, Stands, Which] { return World->WashReady(Which) && Stands(rvui::Window::SeeThrough); };
+				}
+				if (Act == TEXT("quality"))
+				{
+					Do([Level = rvui::Display::Level(int32(Number(10)))] { GRvTaste.display = rvui::OfQuality(GRvTaste.display, Level); RvShowScreen(); });
+					Wait(3); // The light needs some frames.
+				}
+				else if (Act == TEXT("near"))
+				{
+					Do([this, Check, Name, What = Scene.IsValidIndex(10) ? Scene[10] : FString(), Turn] {
+						FVector Found(Focus.X, Focus.Y, 0);
+						Check(World->NearThing(What, FVector2D(Focus), Found), Name + TEXT(": there is one of ") + What);
+						Run().Mark = FVector(Found.X, Found.Y, Turn);
+					});
+					LookAt([] { return Run().Mark; }, Far, Slope);
+				}
+				else if (Act == TEXT("follow"))
+				{
+					Do([this, Check, Name, Turn, Id = uint32(Number(10))] {
+						FVector P, F;
+						const bool bThere = World->TrainAt(Id, P, F);
+						Check(bThere, Name + TEXT(": it is on its way"));
+						if (!bThere) return;
+						Chosen = Id; bFollow = true;
+						Yaw = WantedYaw = FMath::RadiansToDegrees(FMath::Atan2(F.Y, F.X)) + Turn;
+					});
+					Until(12, [this] { return World->IsComplete(); });
+				}
+				else if (Act == TEXT("line"))
+				{
+					const FVector2D A(Number(11), Number(12)), B(Number(13), Number(14));
+					Do([this, A, bRoad = Number(10) > 0] { BenchKey(bRoad ? rvui::Deed::Road : rvui::Deed::Track); HeldAt = A; }); // As with the key: the bar opens, and its tool is in the hand.
+					Wait(0.5);
+					Tap(EKeys::LeftMouseButton);
+					Wait(0.3);
+					Do([this, B] { HeldAt = B; });
+					Until(20, [this] { return Seen.shown && Seen.end.has_value(); });
+					return [this, Stands] { return Seen.shown && Seen.end.has_value() && Stands(rvui::Window::Draw); };
+				}
+				return [] { return true; };
+			};
 			int32 Number = 0;
 			for (const TArray<FString>& Scene : Scenes) if (Games.IsValidIndex(Here) && Scene[0] == Games[Here])
 			{
 				const double X = FCString::Atod(*Scene[2]), Y = FCString::Atod(*Scene[3]), Most = FCString::Atod(*Scene[7]);
-				const FString Name = FString::Printf(TEXT("%s-%d"), *Scene[0], ++Number);
+				const FString Name = Scene.IsValidIndex(8) ? Scene[8] : FString::Printf(TEXT("%s-%d"), *Scene[0], ++Number);
 				auto Happens = [this, X, Y, What = std::string(TCHAR_TO_UTF8(*Scene[1]))] { bool bIs = false; World->WithWorld([&](const rv::World& W) { bIs = Happened(W, What, {X, Y}); }); return bIs; };
 				Look(X, Y, FCString::Atod(*Scene[5]), FCString::Atod(*Scene[4]), FCString::Atod(*Scene[6]));
 				Do([this, Check, Name] { Check(World->IsComplete(), Name + TEXT(": everything is drawn")); });
+				const std::function<bool()> Stands = First(Scene, Name);
 				if (Most > 10) Snap(*(Name + TEXT("-before")));
 				Until(Most, [Happens] { FRun& Is = Run(); if (Is.Time - Is.Turned < 0.25) return false; Is.Turned = Is.Time; return Happens(); });
 				Do([Check, Happens, Name, What = Scene[1]] { Check(Happens(), Name + TEXT(": ") + What); });
 				Wait(2);
+				Do([Check, Stands, Name] { const bool bOk = Stands(); Check(bOk, Name + (bOk ? TEXT(": ready for the picture") : TEXT(": the window, line, strip or colours did not come"))); });
 				Snap(*Name);
 			}
+			First({}, FString()); // The next world begins as usual.
 			if (Games.IsValidIndex(Here + 1))
 			{
 				Do([this, Next = Here + 1, Game = Games[Here + 1]] { FRun& Is = Run(); Is.bLoads = true; Is.Loads = Next; World->Loop().Load(TCHAR_TO_UTF8(*Game)); });
