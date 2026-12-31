@@ -43,7 +43,6 @@ static uint32_t Stop(World &w, Vec2 p)
 	const Result r = w.Do({1, BuildStation{d}}, Threads);
 	return r.ok ? r.id : 0;
 }
-static uint32_t Shed(World &w, Vec2 p) { const Result r = w.Do({1, BuildRoads{{RoadTool::Yard, Mm(p.x), Mm(p.y), Rule::Auto, true}}}, Threads); return r.ok ? r.id : 0; }
 static bool Drive(World &w, uint32_t yard, uint16_t model, std::vector<uint32_t> stops, uint32_t *id = nullptr)
 {
 	std::vector<Order> way;
@@ -76,22 +75,6 @@ static uint16_t Bus(int year, int climate = 0)
 {
 	for (size_t i = 0; i < RoadModels().size(); i++) if (const RoadModel &m = RoadModels()[i]; m.load == Cargo::People && !m.tram && OnSale(m, year, climate)) return uint16_t(i);
 	return 0;
-}
-/** Builds a whole line where the land allows it. @return Its edges, or nothing. */
-static std::vector<uint32_t> Lay(World &w, const RouteWish &wish)
-{
-	const Route route = FindRoute(w.land, *w.Net(), *w.Around(1), wish);
-	std::vector<uint32_t> made;
-	Vec2 from = wish.a;
-	for (Draft d : route.drafts) {
-		const std::set<uint32_t> before = [&] { std::set<uint32_t> s; for (const EdgePtr &e : w.Net()->edges) if (e) s.insert(e->id); return s; }();
-		d.ax = Mm(from.x); d.ay = Mm(from.y);
-		const Result r = w.Do({1, Build{d}}, Threads);
-		if (!r.ok) return {};
-		from = r.end.XY();
-		for (const EdgePtr &e : w.Net()->edges) if (e && !before.contains(e->id)) made.push_back(e->id);
-	}
-	return made;
 }
 /** What the tool for lines says when somebody clicks at a and points at b. */
 static rvui::Preview Drawn(const World &w, int tab, Vec2 a, Vec2 b)
@@ -400,6 +383,10 @@ static void Worlds(Climate climate, const std::string &word)
 		Shot(save, "37-foundation", high->p.XY() + high->Front() * -high->depth * 0.5, TurnOf(high->Front()) + 30, 42, -12, "clean", "the building with the highest foundation, from behind: long wooden boards or a wall down to the land, not stretched, and no gap at a corner");
 		const TownData &t = Largest(w);
 		Shot(save, "37-wooden-walls", t.Centre(), -55, 85, -20, "clean", "wooden houses in the south: boards of the same width everywhere, and corners that are closed");
+		const std::optional<Vec2> sand = Sand(w);
+		Check(sand.has_value(), word + ": bare desert");
+		if (sand) Shot(save, "39-desert-near", *sand, -60, 30, -16, "clean", "the ground of the desert from close by: sand with stones and dry plants, and no green grass");
+		if (sand) Shot(save, "39-desert", *sand, -60, 420, -20, "clean", "the same desert from further away: one can tell it from a dry meadow, and no straight edge or pattern lies in it");
 	}
 	if (climate == Climate::Toy) {
 		/* The first bridge of stone that fits over a river. */
@@ -513,7 +500,7 @@ int main(int count, char **args)
 		{{"37-prices", "37-subsidies", "38-profit", "39-first-railway"}, Money},
 		{{"39-connects"}, Connects},
 		{{"38-dock-north", "38-airport-north"}, [] { Worlds(Climate::North, "north"); }},
-		{{"37-foundation", "37-wooden-walls", "38-dock-south", "38-airport-south"}, [] { Worlds(Climate::South, "south"); }},
+		{{"37-foundation", "37-wooden-walls", "39-desert-near", "39-desert", "38-dock-south", "38-airport-south"}, [] { Worlds(Climate::South, "south"); }},
 		{{"38-dock-toy", "38-airport-toy", "38-toy", "39-toy-bridge"}, [] { Worlds(Climate::Toy, "toy"); }},
 		{{"39-edge-small"}, [] { Coast(8); }}, {{"39-edge-large"}, [] { Coast(32); }},
 		{{"37-box"}, ToyBox}};
