@@ -578,16 +578,19 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 				/* A great work waits for this. Its sponsor wants to see it open. */
 				double asked = 1;
 				if (const GreatWork &g = t->great; g.state == GreatWork::State::Building) for (size_t n = 0; n < g.kind.size(); n++) if (g.kind[n] == cargo && g.got[n] < g.need[n]) asked = g.patron == r.company ? 3 : 1.5;
+				/* Shops that would have more than they can sell pay less, and empty ones let the town grow. */
+				double sells = left;
+				if (this->towns->rules.shops && ShopSells(cargo)) { sells *= ShopPay(this->towns->ShopFull(*t, cargo, int32_t(left * 12))) / 1000.0; if (this->towns->ShopFull(*t, cargo) < 300) asked *= 1.3; }
 				const double far = (from.site->Middle() - t->Centre()).Length();
 				RivalLine l;
 				l.cargo = cargo; l.from = {Party::Type::Industry, id}; l.to = {Party::Type::Town, t->id};
 				l.kind = RivalLine::Kind::Truck;
-				if (road && far > 500 && far < 4500) offer(l, Nature::Haulier, left, far, int64_t(far * 0.2 * K + 80 * K), worth * asked);
+				if (road && far > 500 && far < 4500) offer(l, Nature::Haulier, sells, far, int64_t(far * 0.2 * K + 80 * K), worth * asked);
 				l.kind = RivalLine::Kind::Train;
-				if (far > 2200 && far < 10000) offer(l, Nature::Railwayman, left, far, int64_t(far * 0.25 * K + 380 * K), worth * asked);
+				if (far > 2200 && far < 10000) offer(l, Nature::Railwayman, sells, far, int64_t(far * 0.25 * K + 380 * K), worth * asked);
 				/* A works on an island, or behind a bay. */
 				l.kind = RivalLine::Kind::Ship;
-				if (auto q = quay.find(t->id); boat && q != quay.end() && q->second.part == rv::ItemOf(shore, id) && far > 1500 && far < 14000) offer(l, Nature::Skipper, left, far, 2 * DockOf(DOCK).price + 400 * K, worth * asked);
+				if (auto q = quay.find(t->id); boat && q != quay.end() && q->second.part == rv::ItemOf(shore, id) && far > 1500 && far < 14000) offer(l, Nature::Skipper, sells, far, 2 * DockOf(DOCK).price + 400 * K, worth * asked);
 			}
 			for (auto &[other, to] : e.industries) {
 				if (!open(to) || SlotsOf(to.kind).In(cargo) < 0 || SpecOf(to.kind).siting == Siting::Offshore) continue;
@@ -1491,7 +1494,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 	int64_t won = 0, room = 0, paid_in = 0; // And what it won in the prices of the first year, as the models have them.
 	const int64_t cash = AtFirst(*this->economy, rv::ItemOf(this->economy->companies, r.company).cash);
 	int stuck = 0, whole = 0;
-	bool brings = false; // A ship on its way with cargo: its money comes at the end of a long journey, so the line is not judged before.
+	bool brings = false; // A ship or a train on its way with cargo: its money comes at the end of a long journey, so the line is not judged before.
 	for (uint32_t id : l.vehicles) {
 		const Unit &u = *unit(id);
 		won += u.earned - u.cost + u.earned_before - u.cost_before;
@@ -1500,7 +1503,7 @@ void World::LookAfter(Rival &r, RivalLine &l)
 		stuck += u.trouble == Unit::Trouble::NoWay && int64_t(this->tick) - u.trouble_since > World::MONTH * 3;
 		int64_t has = 0;
 		for (const Hold &h : u.holds) { room += h.room; has += h.load.Amount(); }
-		brings |= ship && has > 0 && u.state == TrainState::Driving;
+		brings |= (ship || rail) && has > 0 && u.state == TrainState::Driving;
 	}
 	if (stuck > 0 && stuck == int(l.vehicles.size())) { close(); return; }
 	if (day - l.begun > 2 * YEAR && whole == int(l.vehicles.size()) && paid_in == 0 && (!brings || day - l.begun > 3 * YEAR)) { close(); return; } // Nothing at all in two years. A ship that is under way after three brings its load to a works that is full, and back again.

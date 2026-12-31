@@ -62,7 +62,7 @@ Trains crash when they touch. The rules prevent that, except for a train that th
 - A train that is too heavy for a hill still climbs at walking speed, so no line is blocked for ever. Its window says so.
 - Track without any signal is one piece for one train. A piece is a path piece as soon as one path signal leads into it.
 - A depot stands at the end of a track, for one track. It has room for any number of trains.
-- Trains turn around in stations and at the end of a track when that way is shorter: 3 seconds, and 0.6 more for each wagon, or 0.15 with a cab or engine at both ends. Turning costs as much as a detour of 500 m, a track with another train 600 m.
+- Trains turn around in stations and at the end of a track when that way is shorter: 3 seconds, and 0.6 more for each wagon, or 0.15 with a cab or engine at both ends. Turning costs as much as a detour of 500 m, a track with another train 600 m. A train in a station decides this while it still stands, so a depot just behind it is reached by turning around, not by way of the other end of the line (test `yard`).
 - A platform that was chosen by hand is always used. Otherwise the train takes a free one, and one that is long enough.
 - A waypoint counts as reached when the track up to it is claimed.
 - Copies of a train need a depot: that of the original, unless another is chosen.

@@ -84,23 +84,25 @@ static void TestLines(const World &w, Vec2 middle)
 static void TestRoom(const World &w)
 {
 	const rv::Place place = w.Here();
-	int same = 0, near = 0, all = 0, sizes[5] = {};
+	int same = 0, within = 0, near = 0, all = 0, sizes[5] = {};
 	const LayoutPtr plan = w.Stops()->Plan();
 	for (const rv::TownSpot &t : place.towns) for (int k = 0; k < 36; k++) {
 		const double turn = k * 2.4, far = 150.0 * k;
 		const Vec2 p = t.centre + Vec2{rv::Cos(turn), rv::Sin(turn)} * far;
 		const int is = Quiet(w, p, 0).Largest(p);
-		int rules = 0;
-		for (int size = 1; size <= 4; size++) {
+		/* One colour stands for every direction of the runway, but a long airport hears louder lengthwise. */
+		std::array<int, 6> rules{};
+		for (size_t q = 0; q < rules.size(); q++) for (int size = 1; size <= 4; size++) {
 			rv::FieldWish wish;
-			wish.p = p; wish.dir = {rv::Cos(k * 1.7), rv::Sin(k * 1.7)}; wish.field.size = uint8_t(size);
+			wish.p = p; wish.dir = {rv::Cos(k * 1.7 + double(q) * PI / 6), rv::Sin(k * 1.7 + double(q) * PI / 6)}; wish.field.size = uint8_t(size);
 			const rv::FieldGround g = rv::GroundFor(place, nullptr, wish);
 			if (g.slab.line.empty() || !rv::TooLoud(place, *plan, g.slab, 0).empty()) break;
-			rules = size;
+			rules[q] = size;
 		}
-		all++; same += is == rules; near += std::abs(is - rules) <= 1; sizes[is]++;
+		const auto [least, most] = std::minmax_element(rules.begin(), rules.end());
+		all++; same += is == rules[0]; near += is >= *least - 1 && is <= *most + 1; within += is >= *least && is <= *most; sizes[is]++;
 	}
-	std::printf("     airports: %d places, %d the same as the rules, %d at most one size away; sizes %d %d %d %d %d\n", all, same, near, sizes[0], sizes[1], sizes[2], sizes[3], sizes[4]);
+	std::printf("     airports: %d places, %d the same as the rules, %d in one direction or another, %d at most one size away; sizes %d %d %d %d %d\n", all, same, within, near, sizes[0], sizes[1], sizes[2], sizes[3], sizes[4]);
 	/* The colour knows no direction of the runway, so about one in five lies one size beside the rules, in every world. */
 	Check(same * 100 >= all * 75 && near * 100 >= all * 99, "how large an airport may be", double(same) / all);
 	int bad = 0;
