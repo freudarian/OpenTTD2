@@ -291,7 +291,16 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading.
 
-## The version after 37, so far
+## Version 39, so far
+
+Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of bridges and tunnels are painted by the instance now. The saves stay version 13.
+
+| What | Where | How to see it |
+| --- | --- | --- |
+| After the first line the strip below teaches a first railway | `rvui/first.h`, [first-minutes.md](first-minutes.md) | a new game in The River Bend: a bus line that earns, and then it speaks of grain |
+| Bridges, tunnel mouths and platforms in the stone of their world | `InStone` in `RvHomes.cpp`, [look.md](look.md), "Bridges, tunnels and platforms of each world" | a stone bridge in the toy world has coloured blocks; off with -RvNoStoneWorlds, platforms with -RvNoVaried |
+
+## Version 38 (the version after 37)
 
 Not built in Unreal yet. **All assets again** (`dev.sh assets`): new models for harbours, airports and the toy world, with two new wrappers in RiverfoldEditor (`ArtPortWorlds.cpp`, `ArtToyVehicles.cpp`). The saves have version 13.
 
