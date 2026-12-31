@@ -1157,7 +1157,22 @@ URvPatchComponent* ARvWorld::AddPatch(UMaterialInterface* Material, bool bShadow
 	C->bAlwaysDraw = bAllDrawn || (Material != ArtMaterial && Material != WaterMaterial); // The others move towards the camera.
 	C->RegisterComponent();
 	Kept.Add(C);
+	static const bool bNoWait = FParse::Param(FCommandLine::Get(), TEXT("RvNoPatchWait"));
+	if (!bNoWait) { C->MakeReady(); C->bWaits = true; }
 	return C;
+}
+
+/**
+ * The graphics card needs a program (a pipeline state) for each material in each step of the drawing. So ask for those of all our pieces behind the loading picture,
+ * also of those that no view there shows: a bridge, a track, the lines of a plan. These pieces stay empty and draw nothing.
+ */
+void ARvWorld::AskPrograms()
+{
+	/* The same materials and shadows as in UpdateLines, UpdateHomes, RvNearShow and Setup. A new kind of AddPatch belongs here as well. */
+	const struct { UMaterialInterface* Material; bool bShadow; } Kinds[] = {
+		{RoadMaterial, false}, {PavementMaterial, false}, {PavementMaterial, true}, {BallastMaterial, false}, {RailMaterial, false}, {VergeMaterial, false}, {ShoulderMaterial, false},
+		{PreviewMaterial, false}, {WashMaterial, false}, {ArtMaterial, true}, {FieldMaterial, false}, {ShoreMaterial, false}, {DitchMaterial, false}, {RiverMaterial, false}};
+	for (const auto& Each : Kinds) if (Each.Material) AddPatch(Each.Material, Each.bShadow);
 }
 
 UInstancedStaticMeshComponent* ARvWorld::AddInstances(UStaticMesh* Mesh, const TArray<FTransform>& Where)

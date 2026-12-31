@@ -29,4 +29,7 @@ private:
 	std::vector<double> seen;
 };
 
+/** For the bar below the loading picture. @param views Part of the views that were shown. @param left, most Programs that the graphics card still has to make, now and at most. @return from 0 to 1. */
+double LoadedPart(double views, int left, int most);
+
 } // namespace rvui
