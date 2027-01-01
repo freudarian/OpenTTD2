@@ -6492,13 +6492,9 @@ en {1} Many people look for work.
 # to
 en The town keeps this place for a great {1}, and looks for a sponsor.
 # to
-en The great
+en The great {1} of the town. Many people come to see it, so stations near by get more passengers.
 # to
-en {1} of the town. Many people come to see it, so stations near by get more passengers.
-# to
-en A great
-# to
-en {1} is being built here.
+en A great {1} is being built here.
 # to
 en It is being built, and is ready in {1} days.
 # to
