@@ -533,6 +533,14 @@ static void TestArea()
 	Check(!level, "so none is made");
 }
 
+/** Tracks touch only what is there. */
+static bool Forgotten(const World &w)
+{
+	const Tracks &map = *w.Rail()->Map();
+	for (uint32_t id = 1; id < w.Net()->edges.size(); id++) for (const Foul &f : map.FoulsOf(id)) if (!map.Get(f.other)) return false;
+	return true;
+}
+
 /** Players who build, dig and take away while trains drive. */
 static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool check)
 {
@@ -575,11 +583,11 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 			d.one_way = r.Below(4) == 0; d.both = r.Below(3) == 0;
 			if (r.Below(4) == 0) { d.drag = true; d.bx = d.ax + int32_t(r.Below(400000)) - 200000; d.by = d.ay + int32_t(r.Below(400000)) - 200000; d.every = int32_t(80 + r.Below(200)); }
 			c.what = BuildRails{d};
-		} else if (what < 55 && std::any_of(w.Rail()->Plan()->depots.begin(), w.Rail()->Plan()->depots.end(), [](auto &d) { return d.second.company == 1; }) && w.Rail()->trains.size() < 8) {
-			auto d = w.Rail()->Plan()->depots.begin();
-			std::advance(d, r.Below(uint32_t(w.Rail()->Plan()->depots.size())));
-			while (d->second.company != 1) if (++d == w.Rail()->Plan()->depots.end()) d = w.Rail()->Plan()->depots.begin(); // Not one of a rival.
-			if (Result bought_now = w.Do({1, TrainCommand{BuyTrain{d->first, models, 0}}}, parallel); bought_now.ok) {
+		} else if (std::vector<uint32_t> own; what < 55 && w.Rail()->trains.size() < 8) {
+			/* Rivals have depots too. */
+			for (auto &[id, d] : w.Rail()->Plan()->depots) if (d.company == 1) own.push_back(id);
+			if (own.empty()) continue;
+			if (Result bought_now = w.Do({1, TrainCommand{BuyTrain{own[r.Below(uint32_t(own.size()))], models, 0}}}, parallel); bought_now.ok) {
 				bought++;
 				w.Do({1, TrainCommand{SetOrders{bought_now.id, {there, back}}}}, parallel);
 				c.what = TrainCommand{RunTrain{bought_now.id, true}};
@@ -608,6 +616,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 		if (!check) continue;
 		bool sound = FitsOn(*w.Rail()->Plan(), *w.Net()) && w.Rail()->Map()->net == w.Net();
 		if (!sound) why = "a signal or depot without its track";
+		if (sound && !Forgotten(w)) { sound = false; why = "a track touches one that is gone"; }
 		if (sound && i % 4 == 0) sound = Healthy(w, why);
 		if (sound && i % 25 == 0) { auto copy = Unpack(Pack(*w.Freeze(), {}, 1, Threads), Threads, why, {}, map); sound = copy && copy->Digest() == w.Digest(); if (copy && !sound) why = "another game after loading"; }
 		if (!sound) { Check(false, "wild building with trains, step " + std::to_string(i) + ": " + why); return 0; }
@@ -1065,6 +1074,9 @@ static void TestJunction()
 	Check(clean, "a train that waits there stands on no switch");
 	Check(!click({250, 2}, false).ok, "a second click finds nothing to do: " + r.message);
 	clear();
+	/* A track that crosses them is forgotten when it is undone. */
+	track({-600, -300}, {-600, 300});
+	Check((r = w.Do({1, Undo{}}, Threads)).ok && Forgotten(w), "a track that is undone touches nothing " + r.message);
 	Check(click({250, 2}, true).ok && signals() == "EW", "for one direction each track gets its own: " + signals() + r.message);
 	clear();
 
@@ -1100,7 +1112,7 @@ static void TestWhole()
 	World w(g, Threads);
 	const auto around = w.Around(1);
 	auto look = [&](const LineWish &wish) { return FindLine(w.land, *w.Net(), *w.Houses(), *around, wish); };
-	int asked = 0, cheap = 0, flat = 0, dearer = 0, steep = 0, sum = 0;
+	int asked = 0, cheap = 0, flat = 0, dearer = 0, wrong_name = 0, steep = 0, sum = 0;
 	const std::vector<TownSpot> towns = w.Here().towns;
 	LineWish best;
 	std::vector<std::pair<LineWish, int64_t>> pairs;
@@ -1119,12 +1131,13 @@ static void TestWhole()
 		const WholeLine other = look(wish);
 		cheap += one.problem.empty(); flat += other.problem.empty();
 		if (one.problem.empty() && one.plans.size() > longest) { longest = double(one.plans.size()); best = wish; best.flat = false; }
-		if (one.problem.empty() && other.problem.empty()) dearer += other.cost > one.cost;
+		if (one.problem.empty() && other.problem.empty()) { dearer += other.cost > one.cost; wrong_name += other.cost < one.cost; }
 		if (other.problem.empty()) for (const Plan &p : other.plans) steep += p.grade > RulesOf(Kind::Track).grade / 2 + 0.0005;
 		if (!one.problem.empty()) sum += one.plans.empty() || one.plans.back().ok;
 	}
 	Check(cheap >= asked * 3 / 4 && flat >= asked * 3 / 4, "a way for most pairs of towns, and a flat one", cheap);
 	Check(dearer >= flat / 2 && steep == 0, "the flat one has half of the slopes, for a price", dearer);
+	Check(wrong_name == 0, "the cheap one never costs more than the flat one", wrong_name);
 	Check(sum == 0, "a line that can't be built shows the piece where it goes wrong");
 	/* Between two platforms it must leave each of them in one direction. It tries several places for the first bend, and so it often finds a cheaper valley than without them. */
 	double free_price = 0, price = 0;

@@ -242,21 +242,22 @@ Thought Think(const World &w, const Hand &h)
 		if (h.ask.taste) Dress(h.ask.taste->style, p);
 		return p;
 	};
-	/* A new answer when the hand has moved by a quarter of a metre, when something was built, and every two seconds. */
+	/* A new answer when the hand has moved by a quarter of a metre, when something was built, and every two seconds.
+	 * A whole line stands still below the mouse, and is long: its ribbon is not made again for each move, and every ten seconds is enough for its price. */
 	uint64_t key = 1469598103934665603ull;
 	auto put = [&](uint64_t v) { key = (key ^ v) * 1099511628211ull; key ^= key >> 29; };
 	Ask a = h.ask;
 	put(uint64_t(a.window)); put(a.company); put(uint64_t(a.tab)); put(a.about); put(a.other); put(a.kind);
 	for (int32_t f : a.filter) put(uint64_t(f) + 1);
 	for (uint64_t p : a.picked) put(p);
-	for (Vec2 p : {h.at, h.down ? h.from : h.at}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
+	if (!h.line.ends) for (Vec2 p : {h.at, h.down ? h.from : h.at}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
 	if (h.line.on) for (Vec2 p : {h.line.from, h.line.way, h.line.pin, h.line.turn}) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
 	put(uint64_t(h.line.on) | uint64_t(h.line.pulls) << 1 | uint64_t(h.line.leaves) << 2 | uint64_t(h.line.pinned) << 3 | uint64_t(h.line.arrives) << 4); put(uint64_t(std::llround(h.line.from_up * 100) + 100000));
 	put(h.line.ends); put(uint64_t(h.line.grip + 1));
 	for (Vec2 p : h.line.through) { put(uint64_t(std::llround(p.x * 4))); put(uint64_t(std::llround(p.y * 4))); }
 	put(uint64_t(std::llround(h.line.to.x * 4))); put(uint64_t(std::llround(h.line.to.y * 4)));
 	put(h.down); put(h.other); put(h.rests >= SEARCH_AFTER); put(h.held); put(h.ends.size());
-	put(uint64_t(reinterpret_cast<uintptr_t>(w.Net().get()))); put(w.tick / 40);
+	put(uint64_t(reinterpret_cast<uintptr_t>(w.Net().get()))); put(w.tick / (h.line.ends ? 200 : 40));
 	t.key = key ? key : 1;
 	return t;
 }

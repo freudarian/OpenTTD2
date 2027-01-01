@@ -1836,6 +1836,7 @@ void World::Think(Rival &r)
 					if (last.ok) { d.ax = Mm(last.line.back().x); d.ay = Mm(last.line.back().y); }
 				}
 				const Plan plan = MakePlan(this->land, last.ok ? *last.after : *base, *this->houses, d, around.get());
+				if (plan.ok && !this->ShipsCutOff(*plan.after).empty()) { other(false); return; } // Its own ferries count too.
 				if (!plan.ok || (r.part == 0 && !stops(*plan.after, 0)) || (r.part + 1 == r.drafts.size() && !stops(*plan.after, 1))) { other(false); return; }
 				r.price += plan.cost;
 				r.part++;

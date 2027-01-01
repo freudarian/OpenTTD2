@@ -80,6 +80,15 @@ void ARvWorld::ShowLoose()
 	}
 }
 
+TArray<FVector> ARvWorld::ShownOf(int32 Piece, const FVector2D& Near, double Far) const
+{
+	TArray<FVector> Out;
+	const UInstancedStaticMeshComponent* Part = Piece >= 0 && Piece < RV_PIECES ? Loose.Parts[Piece] : nullptr;
+	if (!Part || !Part->IsVisible() || !Part->GetStaticMesh() || Part->GetInstanceCount() < Loose.Last[Piece].Num()) return Out;
+	for (const FTransform& T : Loose.Last[Piece]) if (const FVector P = T.GetLocation() / 100; T.GetScale3D().X > 0.01 && FVector2D::Distance(FVector2D(P.X, P.Y), Near) < Far) Out.Add(P);
+	return Out;
+}
+
 /** Wheels, belts and animals of the industries near the camera, and their smoke. */
 void ARvWorld::UpdateMovers(float Delta)
 {
@@ -1269,7 +1278,7 @@ void ARvWorld::AddLife()
 	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || FVector2D::Distance(GLife.At, Eye) > 30))
 	{
 		GLife.Net = Moment->Net; GLife.At = Eye;
-		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
+		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Now = Moment, Homes = Moment->Homes, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;
 		/* Doors that open on the pavement, for people who go into a shop or come out of a house: -RvNoFrontDoors. Those behind a garden stay shut. */
@@ -1298,10 +1307,10 @@ void ARvWorld::AddLife()
 			const double Long = E->Length() - 2 * ENDS;
 			const Vec2 Mid = E->path.At(E->Length() / 2);
 			if (FVector2D::Distance(FVector2D(Mid.x, Mid.y), Eye) > REACH + Long / 2) continue;
-			/* More people where more houses stand. */
+			/* More people where more houses stand, most near offices. */
 			int32 Houses = 0;
 			if (Homes) Houses = int32(Homes->Near({Mid.x - 45, Mid.y - 45}, {Mid.x + 45, Mid.y + 45}).size());
-			const double Each = Houses >= 14 ? 9 : Houses >= 6 ? 6 : Houses >= 1 ? 3 : 0.7;
+			const double Each = Houses && RvFolkAt(*Now, Mid) == art::Folk::Office ? 12 : Houses >= 14 ? 9 : Houses >= 6 ? 6 : Houses >= 1 ? 3 : 0.7;
 			for (const double Side : {-1.0, 1.0})
 			{
 				if ((bPath || bCycle) && Side > 0) continue;
@@ -1331,6 +1340,7 @@ void ARvWorld::AddLife()
 					if (On.s < ENDS + 1 || On.s > E->Length() - ENDS - 1 || Away < Spec.side - 0.3 || Away > Spec.side + 2.2) continue;
 					P.doors.push_back({Side > 0 ? E->Length() - ENDS - On.s : On.s - ENDS, Away + 0.3});
 				}
+				if (P.doors.size() > 1) P.people *= 2; // Most of them are inside more than half of the time: see TravelAt. Or a street with doors has half the people of one without.
 				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
 			}
 		}
@@ -1345,8 +1355,16 @@ void ARvWorld::AddLife()
 			Sq.radius = FMath::Clamp(FMath::Min(H->width, H->depth) / 2 - 1.5, 3.0, 14.0);
 			Sq.people = H->kind == BuildingKind::Square ? 9 : 6;
 			Sq.seed = H->id;
-			/* The middle has a fountain, a statue or a bandstand. */
-			Sq.free = [M = Sq.middle](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 9; };
+			/* The middle has a fountain, a statue or a bandstand, and nobody has his place among the pigeons. */
+			static const bool bPigeons = RvHas(TEXT("Pigeons"));
+			art::V3 Flock;
+			double Birds = 0;
+			if (const FRvReading May(*Shared); May && !bGreat)
+			{
+				if (bPigeons && H->kind == BuildingKind::Square) Birds = RvFlockOn(Shared->World->land, *Roads, *H, Flock);
+				Sq.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y) + 0.03; }; // As the paving.
+			}
+			Sq.free = [M = Sq.middle, Flock, Wide = Birds > 0 ? Birds + 1 : 0](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 14 && FMath::Square(x - Flock.x) + FMath::Square(y - Flock.y) > FMath::Square(Wide); };
 			if (bGreat)
 			{
 				/* Around the fountain, between the gate, the lake and the coffee tables. */

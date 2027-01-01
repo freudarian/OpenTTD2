@@ -232,6 +232,15 @@ Versions 31 and 32 had one frame of about 400 ms in "fast flight over 32 km", on
 
 In 34 the line "long frame" is by the clock (the engine stops counting at 400 ms) and tells what was made **in that frame**; the numbers of 33 were totals since the start. "of that the world" is our own `ARvWorld::Tick`: when game is long and the world is short, look in `ARvPlayer::Tick` or in the engine. New lines: "waited N ms for a step", "slow land" with its two halves, "slow turn without a step", and "these lines" for the writing.
 
+**Versions 38, 39 and 42: one frame of 406 to 418 ms, 52.4 seconds after the program began** (40 did not have it, and no second start has).
+
+- It is not a place of the flight and no part of the game: the moment is the same to 0.05 seconds after the program began, the loading picture ended at different times, the game had worked 1 ms, nothing was made or shown, and no program was under way.
+- `slow.txt` shows everybody waiting: the game for the drawing thread, that one for the card's answer what is hidden, and the thread that talks to the card for the end of an earlier picture. All threads that help are idle. The card itself needed 11 ms. What is left are the two threads of the engine that send work to the card and hear when it is done, and nobody had looked at those. From 43 on `-RvSlow` does ("RHISubmissionThread", "RHIInterruptThread").
+- **Likely: Unreal throws away programs of the card that it made early and nobody used lately**, about 2,700 after a first start, and the driver is slow at that. [Somebody had the same in 5.5](https://forums.unrealengine.com/t/windows-pso/2669919): 500 ms, once, two minutes after the start of a package. With `r.pso.evictiontime=10` in place of 60 it came after 20 seconds, and it went away with a change of Epic that spreads the throwing away. Epic also [speaks of more than 100 ms](https://forums.unrealengine.com/t/knowledge-base-tech-note-fix-for-pso-management-issue-on-nvidia-hardware-in-unreal-engine-5-5/2524561) for it.
+- Not proven: 52 seconds are not 60, and 40 did not have it.
+
+**The proof**, in a very first start: `-dpcvars=r.pso.evictiontime=10`. If the long frame comes much earlier, this is it. Then a repair is a few lines: throw them away behind the loading picture. Not `0` (never) for players: Unreal's own note says that the memory may run out.
+
 What still reads or writes a file on the thread of the game, looked up on 2026-12-30:
 
 | What | When | |
@@ -299,6 +308,7 @@ Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh as
 | --- | --- | --- |
 | The deer of the pack are read and drawn once behind the loading picture | [near.md](near.md), "Deer from a pack" | in the log the line of the pack stands before "loading is done"; no still picture when the first deer come |
 | Squares between offices, a pump and tubs with flowers in villages | [near.md](near.md), "Streets that fit the place" | `dev.sh look 43-offices` and `look 43-village`; off with -RvNoDistricts |
+| Pigeons have a free spot on each square, people walk around it, and both stand on the paving; deer of a herd no longer stand in each other, and the deer are read behind the loading picture | [near.md](near.md), "Birds and deer" | `look 42-pigeons` and `look 42-gulls`: both now fail when no bird is drawn. With "0 birds are drawn there" that line and the log go to the thread of the birds. Off with -RvNoPigeons |
 | Baskets with flowers on lamp posts, aerials and dishes on chimneys by year | [near.md](near.md), "Baskets on lamps, aerials on roofs" | `look 43-village`; off with -RvNoBaskets and -RvNoAerials |
 | Hedges, low walls and wild strips on the borders of the painted fields | [near.md](near.md), "Hedges between painted fields" | `look 43-hedges`; off with -RvNoHedges. To measure: a low flight over fields with and without it |
 | People with planted feet, and close by with elbows and heads that turn; clothes by decade and season | [near.md](near.md), "People up close" | `look 43-city`, and a full station from 5 m; off with -RvNoLimbs and -RvNoWardrobe. To measure: a full station at Low, Medium and High |
@@ -309,8 +319,15 @@ Not built in Unreal yet. Join it only after 42. **All assets again** (`dev.sh as
 | The first railway that the game advises goes to a works that goes on taking the cargo (windows only) | [first-minutes.md](first-minutes.md) | the second lesson in a new world |
 | In a queue without gaps somebody lets a vehicle out of a depot or a bay (rules only) | [roads.md](roads.md) | a depot beside a full street |
 | A works always takes its cargo and pays, and each supply makes something by itself; "Real stocks" in the window New game is the harder choice, where a full store slowly empties. Saves are version 15; older ones open and play by the new standard (rules and windows only) | [economy.md](economy.md), "How a works takes and makes" | the window New game, part "Industries"; the window of a steelworks in both kinds of game |
-
-Still coming: the largest map.
+| Late in the game on the largest map the slowest steps take less than half of the time (rules only) | [economy.md](economy.md) | a full world of 2020 at four times the speed: no jerks. In the cloud the slowest hundredth took 16 to 23 ms, on slow cores |
+| Undo takes a whole line back or nothing, and leaves the land under a new road beside a building as it is. An airport no longer moves the land under a track beside it (rules only) | [borders.md](borders.md) | "Whole line", then undo; an airport close beside a track |
+| While the host is still there, it tries whether each guest who agreed can be reached as the next host, and the window Play says so to both (rules and windows only) | [multiplayer.md](multiplayer.md), "Who can go on is tried before the host stops" | two computers: the guest presses "Let the others find you", and the line about this computer appears. A firewall may ask once at the guest |
+| `-RvSlow` also writes what the two threads do that send work to the graphics card, to find the one frame of 406 ms in a very first start | "The long frame of a first start" below | a very first start with `-RvSlow`, and one with `-dpcvars=r.pso.evictiontime=10` as well |
+| Stops and depots also stand on a road of up to 8%, not only 4.5%; undo of a track that crosses another no longer stops the game; entrances of tunnels at a joint; ferries of rivals (rules only) | [stations.md](stations.md) | by hand: a bus stop and a truck stop on a road of 8%. Shelter, kerb, people and the vehicle must stand on the ground at both ends, and nothing may hang in the air |
+| Dust and dirt on walls and pavements 1.4 times as strong, stones and kerbs 14% darker (assets) | [near.md](near.md) | `look 42-worn` and `look 42-village` beside those of 42; and a city towards evening (`-RvHour=18`): it must not look dirty. Off with -RvNoWear and -RvNoStreetWear |
+| With a high sun the picture is a third of a stop darker and the shade gets that back from the sky, so that pavements and white walls keep their pattern | [look.md](look.md), "Noon in version 42" | `look 42-village` beside the old one: pavement in the sun about 200 of 255 (it was 216), the shade as before. To try: `-RvNoon=0` (as in 42) and `-RvNoon=0.6` |
+| More people in streets with doors, most near offices, and there fewer thick coats over the suits in winter | [near.md](near.md), "People who fit the place" | `look 42-offices`: fails with fewer than 15 people or 4 in suits within 60 m. To measure: a street between offices from 10 m with and without `-RvPeople=0`, because twice as many people are drawn there as in 42 |
+| A whole line before it is built: both ways are seen from far away, the window has the prices on its buttons ("Cheap: $...", "Flat: $...", "Build it for $..."), and "Cheap" is never dearer than "Flat" | [bars.md](bars.md), "A whole line from two clicks" | `look 42-whole-line`: waits for both ways and both prices. To measure: 20 seconds with the line on the land, and once with the mouse moving; with `-RvSlow` when it stays below 40 pictures a second |
 
 ## Version 42
 
@@ -417,7 +434,7 @@ Not built in Unreal yet. **All assets again** (`dev.sh assets`): the walls of br
 
 - Everything is in `Packaged/Look`: `look-NAME.png`, and `list.txt` with one line for each picture that says what it should show. Who judges the pictures needs only this folder.
 - `Ui/tools/looks.cpp` (`rv_looks`) builds each situation as a small saved game, with the commands that a player gives. The test `ui_looks` tells when new rules leave no place for one of them.
-- The game does the rest in the part `scenes` of `RvChecks.cpp`. It can open a window, switch colours on, draw a line up to its end without building it, set a quality level, follow a vehicle, or go to a bank, a lookout or steps nearby. A line is drawn as after the key of its tool: the bar opens, a click, and the mouse waits at the other end. Right before each picture the game asks whether the window, line, strip or colours are there. When not, or when there is no picture, its line in `list.txt` says "DO NOT JUDGE THIS ONE" and why. Whether it looks right only the picture tells.
+- The game does the rest in the part `scenes` of `RvChecks.cpp`. It can open a window, switch colours on, draw a line up to its end without building it, set a quality level, follow a vehicle, wait for birds and fail without them, or go to a bank, a lookout or steps nearby. A line is drawn as after the key of its tool: the bar opens, a click, and the mouse waits at the other end. Right before each picture the game asks whether the window, line, strip or colours are there. When not, or when there is no picture, its line in `list.txt` says "DO NOT JUDGE THIS ONE" and why. Whether it looks right only the picture tells.
 - A new picture is one line with `Shot` in `looks.cpp`, and its name in the table in `main`.
 - Not in it: the great works of towns (`dev.sh checks scenes` has one). The song line shows only while the folder MP3 has no songs.
 - Without Unreal only the places of the cameras were looked at, for 26 of them.

@@ -512,38 +512,62 @@ bool Traffic::AtGate(const Mover &m) const
 	return false;
 }
 
+/** Who must go on before this one can. */
+const Mover *Traffic::Ahead(const Mover &m) const
+{
+	const RoadVehicle *v = this->Company(m);
+	if (v && v->state == TrainState::Turning && v->timer < 0) return this->InWay(*v); // It wants to go back, and the other side is not free.
+	/* On the other side of the road: it comes back when the ones beside it move on. */
+	if (m.passes && m.way.back().queue >= 0) if (const Mover *next = this->Before(m.way.back().queue, this->PlaceIn(m, m.way.back().queue) - m.body, &m)) return next;
+	const Mover *next = nullptr;
+	double at = 0;
+	for (const Strip &s : m.way) {
+		at += s.Length();
+		if (at < m.head || s.queue < 0) continue;
+		const std::vector<Mover *> &q = this->queues[size_t(s.queue)];
+		double gap = 1e9;
+		if (auto i = std::find(q.begin(), q.end(), &m); i != q.end() && i != q.begin()) { next = *(i - 1); gap = this->PlaceIn(*next, s.queue) - next->body - this->PlaceIn(m, s.queue); }
+		/* Or it keeps clear of a place that somebody needs to cross the road. */
+		if (s.type == Strip::Type::Lane) if (auto b = this->borrowed.find(s.lane); b != this->borrowed.end()) for (auto &[who, x] : b->second) {
+			const double away = at - s.Length() - m.head + x.from - s.from;
+			if (who != m.key && away > -0.5 && away < gap) if (const Mover *u = const_cast<Traffic *>(this)->Get(who, true)) { next = u; gap = away; }
+		}
+		if (next) return next;
+	}
+	return m.blocker ? const_cast<Traffic *>(this)->Get(m.blocker, true) : nullptr;
+}
+
 bool Traffic::Jammed(const Mover &m) const
 {
 	const Mover *now = &m;
 	for (int step = 0; step < 300; step++) {
 		if (now->speed > 0.3) return false;
 		const RoadVehicle *v = this->Company(*now);
-		const bool turns = v && v->state == TrainState::Turning && v->timer < 0; // It wants to go back, and the other side is not free.
+		const bool turns = v && v->state == TrainState::Turning && v->timer < 0;
 		if (v && ((v->state != TrainState::Driving && !turns) || v->stopped || v->way.empty())) return false; // Somebody loads there, or has broken down.
-		const Mover *next = turns ? this->InWay(*v) : nullptr;
-		if (turns && !next) return false;
-		double at = 0;
-		/* On the other side of the road: it comes back when the ones beside it move on. */
-		if (!turns && now->passes && now->way.back().queue >= 0) next = this->Before(now->way.back().queue, this->PlaceIn(*now, now->way.back().queue) - now->body, now);
-		if (!turns && !next) for (const Strip &s : now->way) {
-			at += s.Length();
-			if (at < now->head || s.queue < 0) continue;
-			const std::vector<Mover *> &q = this->queues[size_t(s.queue)];
-			double gap = 1e9;
-			if (auto i = std::find(q.begin(), q.end(), now); i != q.end() && i != q.begin()) { next = *(i - 1); gap = this->PlaceIn(*next, s.queue) - next->body - this->PlaceIn(*now, s.queue); }
-			/* Or it keeps clear of a place that somebody needs to cross the road. */
-			if (s.type == Strip::Type::Lane) if (auto b = this->borrowed.find(s.lane); b != this->borrowed.end()) for (auto &[who, x] : b->second) {
-				const double away = at - s.Length() - now->head + x.from - s.from;
-				if (who != now->key && away > -0.5 && away < gap) if (const Mover *u = const_cast<Traffic *>(this)->Get(who, true)) { next = u; gap = away; }
-			}
-			if (next) break;
-		}
-		if (!next && now->blocker) next = const_cast<Traffic *>(this)->Get(now->blocker, true);
-		if (!next) return step == 0 && m.way.back().type == Strip::Type::Lane && !this->AtGate(m); // Nobody is in its way, and still it stands.
+		const Mover *next = this->Ahead(*now);
+		if (!next) return !turns && step == 0 && m.way.back().type == Strip::Type::Lane && !this->AtGate(m); // Nobody is in its way, and still it stands.
 		if (next == &m) return true;
 		now = next;
 	}
 	return false; // It waits behind a circle of others.
+}
+
+const RoadVehicle *Traffic::Keeper(const RoadVehicle &v) const
+{
+	auto goal = [&](const RoadVehicle &x) { const Order *o = this->OrderOf(x); return o && !x.to_depot ? o->target : 0; };
+	uint32_t between = 0;
+	const Mover *now = &v;
+	for (int step = 0; step < 100; step++) {
+		now = this->Ahead(*now);
+		if (!now) return nullptr;
+		const RoadVehicle *o = this->Company(*now);
+		if (!o) continue;
+		if (o->state == TrainState::AtStation) return (o->caller.load == Loading::FullAll || o->caller.load == Loading::FullAny) && goal(v) != o->visited && (!between || between == o->visited) ? o : nullptr;
+		if (!goal(*o) || (between && goal(*o) != between)) return nullptr;
+		between = goal(*o);
+	}
+	return nullptr;
 }
 
 /* ---------------------------------------------------------------- Driving */

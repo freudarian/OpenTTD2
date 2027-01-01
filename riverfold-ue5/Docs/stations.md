@@ -71,6 +71,7 @@ world.Do({me, BuildStation{d}});
 ## Choices, so that they can be changed
 
 - Platforms are always level. The land may slope up to 3% in any direction. The earth is 7 m high or deep at most.
+- A stop on the road, and a depot beside it, need a road of 8% at most (`STOP_SLOPE`). A road that a player draws over hills climbs 7.7% nearly everywhere: with 4.5%, as before, 3 of 8 first truck lines had no place for a stop at all.
 - Tracks and platforms alternate: track, platform of 7 m, track, then the next pair. The last one of an odd number gets a platform of 4 m. Up to 12 tracks, 20 to 450 m long.
 - A platform beside a track that exists makes that part level, and the climb before and after it stays at 2.8% at most. The ramps are as short as possible. A track that was drawn in pieces counts as one track, from switch to switch (`rv::Run`, run.h). When the platform lies beside more than one piece, they become one piece, and trains, signals, waypoints and closed parts go along. A second track close beside it goes up and down with it where it can. Only bridges, tunnels, crossings, switches, depots and other platforms keep their height.
 - Reach: railway 420 m, bus 170 m, truck stop 200 m. Docks 450, 500 and 550 m (`DockOf`): half of what is around them is water. Airports: `FieldOf`.

@@ -287,6 +287,8 @@ private:
 	void Inside(RoadVehicle &vehicle, uint32_t yard, Scene &scene);
 	const Mover *InWay(const RoadVehicle &tram) const; ///< It is Turning, and cannot.
 	bool AtGate(const Mover &mover) const;
+	const Mover *Ahead(const Mover &mover) const; ///< Who must go on before this one can.
+	const RoadVehicle *Keeper(const RoadVehicle &vehicle) const; ///< Who stands in the road until it is full, before one that wants to go on to another place. Null when one between them is held up too: that one says it.
 	bool Jammed(const Mover &mover) const; ///< It waits for somebody who waits for it, or it can't go on although nobody is in its way.
 	void Tow(RoadVehicle &vehicle, Scene &scene);
 	/* bays.cpp */

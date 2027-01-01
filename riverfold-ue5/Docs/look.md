@@ -337,3 +337,9 @@ For version 40. Not built in Unreal. One new piece (`SHIP_SHOP`), no new materia
 Switches: `-RvNoStoneWorlds` aqueducts, `-RvNoPortWorlds` shipyards. `-RvNoStreetWorlds` headquarters.
 
 What to look for: the gap between the roof and the front beam of a shipyard, from the water; a headquarters on a slope, where the stones below its walls must reach the land; and the largest one with helicopters landing beside its towers.
+
+## Noon in version 42
+
+In the first real pictures of 42 the pavement in the sun reads 204 to 220 of 255 at eleven (`look-42-village`, `look-42-worn`) and 139 to 157 at nine (`look-42-offices`). All of these pictures are equally bright as a whole, so the eye works as it should: with a high sun the level stones just get far more light than walls and grass, and up there the film shows only half of each difference. `NoonLess()` in `RvWorld.cpp` takes a third of a stop away while the sun is high (from about nine to three it comes and goes softly), and the light of the sky rises by as much, so that the shade stays. Not under a grey sky and not on snow. By Unreal's published sums for film tones, together with the darker stones of 43, 216 becomes about 203. Calculated, not seen in the game. `-RvNoon=0` is as in 42; any other number is in stops.
+
+People far off looked pale in `look-42-village`, but they are solid: three of them are old men with white hair seen from behind, and one has a light coat on light stone. Thin legs also get soft there, because the picture is smoothed over several frames.

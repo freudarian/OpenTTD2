@@ -302,7 +302,7 @@ void Together::Update(double seconds)
 	}
 	if (this->host && this->open) this->opened += seconds;
 	/* One after the other. The mark says that it is this player, and not another computer behind the same router. */
-	if (this->host && this->open && !this->trying) for (const on::Heir &h : this->host->Leaves().list) if (!h.address.empty() && h.way == on::Heir::Way::Unknown) { this->tried = h.player; this->trying = this->wire.Dial(h.address, std::string(h.mark.begin(), h.mark.end())); break; }
+	if (this->host && this->open && !this->trying) for (const on::Heir &h : this->host->Leaves().list) if (!h.address.empty() && h.way == on::Heir::Way::Untried) { this->tried = h.player; this->trying = this->wire.Dial(h.address, std::string(h.mark.begin(), h.mark.end())); break; }
 	/* While somebody asks to come in elsewhere, the own world waits. */
 	if (this->host && !this->guest) this->host->Update(this->hold && !this->open ? 0 : seconds);
 	if (this->open && this->host && this->beacon) {

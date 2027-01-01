@@ -96,7 +96,8 @@ Tracks::Tracks(NetworkPtr now, RailsPtr on_it, const Tracks *before) : net(std::
 		}
 		return *fresh[id];
 	};
-	for (uint32_t id = 1; id < std::max(count, before ? before->net->edges.size() : 0); id++) { // Undo makes the list shorter.
+	/* After an undo there are fewer than before: what touched the ones at the end must forget them too. */
+	for (uint32_t id = 1; id < std::max(count, before ? before->net->edges.size() : 0); id++) {
 		if (same(id)) continue;
 		/* Whatever touched the old one must forget it. */
 		if (before && before->On(id).fouls) for (const Foul &f : *before->On(id).fouls) if (this->Get(f.other)) mine(f.other);

@@ -38,10 +38,11 @@ Thought t = Think(world, *bench.hand);         // When t.key is another one than
 
 **Build it** builds what the player saw. What others build far from the line does not matter (`Fits` in draw.cpp: only edges within 40 m count). When something was built beside it, `Hand::Line::price` remembers the click: the game looks once more and then builds, or asks again when the line became more than a twentieth dearer. A click in the land takes that back.
 
-- **Two ways at most.** Cheap, and Flat with half of the steepest slope. The chosen one is drawn as it will be built, the other one pale with its length, steepest slope and price. The buttons Cheap and Flat choose.
+- **Two ways at most.** Cheap, and Flat with half of the steepest slope. The chosen one is drawn as it will be built, the other one thin and pale. From far, where the ribbon on the land would be thinner than five points, the chosen one is a thick line with a dark edge (`DrawMark`). The buttons Cheap and Flat choose, and each shows its price: `Ask::prices`, which the tool fills in. Cheap never costs more than Flat: the search looks at the flat way too, and sometimes both are the same.
+- **It is not made again all the time.** When both ends stand there, a move of the mouse changes nothing, and the price is looked at again every ten seconds and after each change of the network.
 - **The panel** says the price, the length, bridges, tunnels, bends and trees, and how fast a train can go.
 - **Pull the line** at any place, and it goes through there. A click on such a point takes it away again.
-- **Only "Build it" builds**, with one command, so Undo takes all of it back. Depots, stations, a second track and signals come after that with their own tools.
+- **Only "Build it" builds**, with one command, so Undo takes all of it back, or nothing when a part can't go, for example because a train is on it. Depots, stations, a second track and signals come after that with their own tools.
 - **Where no way is found**, the line stands there up to the place where it goes wrong, with the reason, and a red line to the rest. Pull it around that place.
 - Its ends join a track, road or platform that lies there, in the right direction.
 - **Over own tracks** it goes on a bridge where that costs less than 400,000 more (`CROSSING_WORTH`), not within 250 m of its ends. Where it stays level, "Look out" says how many own tracks it crosses: trains wait there for each other.

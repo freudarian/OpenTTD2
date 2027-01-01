@@ -232,6 +232,7 @@ void ARvPlayer::UseHand(float Delta, bool bOver, const FVector& At, bool bHit, b
 		if (bOfBar) Bench.hand = R.hand; else Hand = R.hand;
 		const int32 Index = Panes.IndexOfByPredicate([](const FPane& P) { return P.bTool; });
 		const int32 Slot = Index >= 0 ? Panes[Index].Slot : -1;
+		if (Index >= 0 && Panes[Index].Ask.prices != R.hand.ask.prices) { Panes[Index].Ask.prices = R.hand.ask.prices; SendUi(Index); } // Of a whole line, as soon as the game has found the ways.
 		if (!R.say.empty()) Tell(Words(R.say), false);
 		if (!R.act.Nothing())
 		{
@@ -746,24 +747,28 @@ void ARvHud::DrawMark(const ARvPlayer& P, const rvui::Mark& M, float S, bool bLi
 	}
 	else if (M.shape != rvui::Mark::Shape::Spot)
 	{
-		/* A line is as thick on the screen as it is wide on the land, but never thinner than two points. */
+		/* A line is as thick on the screen as it is wide on the land, but never thinner than two points.
+		 * What would be built lies on the land as a ribbon. Where that gets thinner than five points, a line with a dark edge stands for it, so that nobody takes the other way of a whole line for it. */
+		const float Least = (bLies ? 5 : 2) * S;
 		const bool bArea = M.shape == rvui::Mark::Shape::Area;
-		float Thick = 2 * S; // So thin, nobody sees a ribbon on the land: then the line is drawn as well.
+		float Thick = Least;
 		if (!bArea && N > 1)
 		{
 			const rv::Vec3& A = M.points[N / 2];
 			const FVector Q0 = Place(A, M.hangs), Q1 = Place({A.x + M.wide, A.y, A.z}, M.hangs), Q2 = Place({A.x, A.y + M.wide, A.z}, M.hangs);
-			if (Q0.Z > 0 && Q1.Z > 0 && Q2.Z > 0) Thick = FMath::Clamp(float(FMath::Max(FVector2D::Distance(FVector2D(Q0), FVector2D(Q1)), FVector2D::Distance(FVector2D(Q0), FVector2D(Q2)))) * 0.7f, 2 * S, 60 * S);
+			if (Q0.Z > 0 && Q1.Z > 0 && Q2.Z > 0) Thick = FMath::Clamp(float(FMath::Max(FVector2D::Distance(FVector2D(Q0), FVector2D(Q1)), FVector2D::Distance(FVector2D(Q0), FVector2D(Q2)))) * 0.7f, Least, 60 * S);
 		}
-		FVector Before = Place(M.points[0], M.hangs);
-		const int32 End = bLies && Thick > 2 * S ? 0 : N + (bArea ? 1 : 0);
-		for (int32 i = 1; i < End; i++)
+		const int32 End = bLies && Thick > Least ? 0 : N + (bArea ? 1 : 0);
+		TArray<FVector> Seen;
+		for (int32 i = 0; i < End; i++)
 		{
 			const FVector Q = Place(M.points[i % N], M.hangs);
-			if (i + 1 < End && Q.Z > 0 && Before.Z > 0 && FVector2D::DistSquared(FVector2D(Q), FVector2D(Before)) < 16 * S * S) continue; // A whole line has thousands of points, far away many in one place.
-			if (Q.Z > 0 && Before.Z > 0) AHUD::DrawLine(Before.X, Before.Y, Q.X, Q.Y, Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
-			Before = Q;
+			if (i > 0 && i + 1 < End && Q.Z > 0 && Seen.Last().Z > 0 && FVector2D::DistSquared(FVector2D(Q), FVector2D(Seen.Last())) < 16 * S * S) continue; // A whole line has thousands of points, far away many in one place.
+			Seen.Add(Q);
 		}
+		auto Draw = [&](const FLinearColor& Ink, float Wide) { for (int32 i = 1; i < Seen.Num(); i++) if (Seen[i].Z > 0 && Seen[i - 1].Z > 0) AHUD::DrawLine(Seen[i - 1].X, Seen[i - 1].Y, Seen[i].X, Seen[i].Y, Ink, Wide); };
+		if (bLies) Draw(FLinearColor(0.02f, 0.03f, 0.02f), Thick + 3 * S);
+		Draw(!bLies && Thick > 4 * S ? Is.CopyWithNewOpacity(0.45f) : Is, Thick);
 		if (M.arrows && N > 1) for (int32 i = 1; i < N; i += FMath::Max(1, N / 6))
 		{
 			const FVector A = Place(M.points[i - 1], M.hangs), B = Place(M.points[i], M.hangs);
