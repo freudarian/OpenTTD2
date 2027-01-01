@@ -46,7 +46,7 @@ static std::shared_ptr<const Ground> Moment(const World &w, const Hand &h, const
 	g->year = e.Today().year;
 	g->costs = e.settings[Setting::BuildingCosts]; g->index = e.costs_index;
 	g->creative = e.settings[Setting::Creative]; g->purse = PurseOf(w, h.ask.company);
-	g->day = e.clock.day; g->walking = e.settings[Setting::Walking];
+	g->day = e.clock.day; g->walking = e.settings[Setting::Walking]; g->flooding = e.settings[Setting::Flooding] != 0;
 	for (auto &[id, c] : e.companies) if (c.head.built) g->heads[id] = {Metres(c.head.x), Metres(c.head.y)};
 	for (auto &[id, s] : w.Stops()->all) if (s.only) g->only[id] = s.only;
 	g->longest = w.Rail()->LongestOf(h.ask.company);

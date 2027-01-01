@@ -32,7 +32,7 @@ std::shared_ptr<const Frozen> World::Freeze() const
 	if (!this->map) return nullptr;
 	std::map<uint8_t, uint32_t> train_of;
 	for (auto [player, train] : this->train_of) train_of[player] = uint32_t(train);
-	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->ships->Copy(), this->planes->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->kept, this->locks, this->leaves, this->flood, this->story, this->disasters, this->rivals, this->scripts, &Goods(), uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()) + 4 * this->ships->Waits(this->stations->Plan()) + 8 * this->planes->Waits(this->stations->Plan()))});
+	return std::make_shared<const Frozen>(Frozen{this->map, this->map_digest, this->tick, this->town, this->land.Edited(), this->net, this->trains, train_of, this->Trees(), this->scars, this->map->Repainted(), *this->economy, *this->towns, *this->stations, *this->railway, this->traffic->Copy(), this->ships->Copy(), this->planes->Copy(), this->spots, this->lands, this->signs, this->next_sign, this->kept, this->locks, this->leaves, this->flood, this->story, this->disasters, this->rivals, this->scripts, &Goods(), uint8_t(this->railway->Waits(this->stations->Plan()) + 2 * this->traffic->Waits(this->stations->Plan()) + 4 * this->ships->Waits(this->stations->Plan()) + 8 * this->planes->Waits(this->stations->Plan()))});
 }
 
 World::World(std::shared_ptr<const MapPlan> plan) : land(plan), map(std::move(plan)), map_digest(map->Digest()), economy(std::make_unique<Economy>(0, Settings{}, Area{})), towns(std::make_unique<Towns>()), stations(std::make_unique<Stations>(0)), railway(std::make_unique<Railway>(0)), traffic(std::make_unique<Traffic>(0)), ships(std::make_unique<Ships>(0)), planes(std::make_unique<Planes>(0)), woods(std::make_unique<Woods>(map)), houses(std::make_shared<const std::vector<House>>()) {}
@@ -94,6 +94,7 @@ std::vector<uint8_t> Pack(const Frozen &game, SaveCard card, uint8_t company, co
 	if (!game.goods->used.empty()) jobs.push_back({"adds", [&](Saver &s) { s(game.goods->used); }}), jobs.push_back({"mine", [&](Saver &s) { for (int32_t n : game.goods->own) s(n); }});
 	jobs.push_back({"net ", [&](Saver &s) { game.net->Save(s); }});
 	jobs.push_back({"wood", [&](Saver &s) { s(*game.woods, game.scars); }});
+	if (game.paint) jobs.push_back({"hue ", [&](Saver &s) { game.paint->Save(s); }});
 	jobs.push_back({"econ", [&](Saver &s) { s(game.economy); }});
 	jobs.push_back({"town", [&](Saver &s) { game.towns.Save(s); }});
 	jobs.push_back({"stop", [&](Saver &s) { s(game.stations); }});
@@ -241,11 +242,17 @@ std::unique_ptr<World> Unpack(const std::vector<uint8_t> &bytes, const Parallel 
 	});
 	if (!ok || !choices.Problem().empty()) return nullptr;
 	std::shared_ptr<const MapPlan> map = known;
-	if (!map || map->Digest() != digest) map = MapPlan::Make(choices, parallel, [&](const char *step, double done) { return !progress || progress(step, done * 0.3); });
+	/* The world that runs now keeps its own paint. */
+	if (!map || map->Digest() != digest || map->Repainted() || parts.contains("hue ")) map = MapPlan::Make(choices, parallel, [&](const char *step, double done) { return !progress || progress(step, done * 0.3); });
 	if (!map) { problem.clear(); return nullptr; }
 	if (map->Digest() != digest || HeightsOf(*map) != heights) { problem = "This version of Riverfold makes another land than the one that this game was saved with."; return nullptr; }
 
 	std::unique_ptr<World> w(new World(map));
+	if (parts.contains("hue ")) {
+		auto paint = std::make_shared<Painted>();
+		if (!read("hue ", [&](Loader &l) { return paint->Load(l); })) { problem = DAMAGED; return nullptr; }
+		map->Repaint(std::move(paint));
+	}
 	std::atomic<bool> good = true;
 	const uint32_t missed = MissedHere();
 	std::vector<std::vector<std::pair<int, TilePtr>>> tiles(land.size());

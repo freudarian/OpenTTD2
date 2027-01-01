@@ -63,7 +63,7 @@ Code: `include/rv/flood.h`, `src/flood.cpp`, and `World::NextFlood` in `src/rive
 - What the water reaches: houses and trees go. Roads and tracks below the water go as soon as nobody is on them. Bridges, stations, depots and industries stay.
 - Raising the land makes it dry again. Undo works after a flood too, and water beside land that came back runs in again.
 - `Setting::Flooding` 0: water never runs in. Low land stays dry.
-- Previews, safe on any thread: `FloodIf(land, p, radius)` while the player holds a digging brush, with a warning when `wet` or `away`. `FloodAhead(land, floods)`: where the water that comes now will end. `Result::message` is "Water runs in here." for a brush that lets water in.
+- Previews, safe on any thread: `FloodIf(land, p, radius)` while the player holds a digging brush, with a warning when `wet` or `away`: the brushes Lower, Flatten and Slope do that themselves (`WarnOfWater`, in the words beside the mouse, with marks on the land that would drown). `FloodAhead(land, floods)`: where the water that comes now will end. `Result::message` is "Water runs in here." for a brush that lets water in.
 
 ## For the picture (game thread)
 

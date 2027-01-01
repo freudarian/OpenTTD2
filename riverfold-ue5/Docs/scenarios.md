@@ -6,6 +6,14 @@ Gameplay file 17. The rules are in `Sim`: `scenario.h`, `scenario.cpp`, `scenari
 
 There is no other editor than the game itself. The maker plays with `Setting::Creative`, where everything is free and towns, houses and industries can be placed. The same `StoryCommand` holds everything for the story:
 
+In the window `Creative` ("Make the world"), only while all is free:
+
+- **New river** (`DeepenRiver` with `RiverDraft::fresh`, the second tab of the tool `River`): pull from the spring to the sea, a lake or another river. It finds its own way down and never flows uphill. It goes around houses and stations, and is refused where a road is too close: draw the river first, then the bridge. The list of rivers of the map (names, the lines on the small map) does not know it.
+- **Paint ground** (`PaintGround`, the fifth tab of `ShapeLand`): desert, rocks, green land (rainforest in the South), or as the map was. Cells of 8 m. `Terrain::CoverAt` gives it, so the picture and the rules (crops, towns in the desert) see the same. Trees go on desert and rocks.
+- **More towns** and **More industries** (`FillMap`): 5 to 50 at good places over the whole map, finished at once. Fifty towns take a few seconds.
+
+Each can be taken back within the time of every undo. A game with painted ground keeps it in its save (`hue `).
+
 - `SetStory`: title, maker, a text for the list, and ranks ("from 100 points: Director").
 - `PutGoal`: a new goal (id 0) or a change. `drop` takes it away. Six kinds: carry, connect, value, money, people in a town, performance. `until` is the first day that is too late. `must` goals are needed to win. `again` goals give points for each `amount`, without an end. `waits` goals only come with a button. `Story::TextOf` writes the sentence when the maker has none.
 - `PutPage`: a page (`StoryPage`; `Page` in paper.h is one of the newspaper) with a title, paragraphs, a PNG of at most 300 kB, a place for the camera, and up to six buttons. It comes at the start, on a day, when a goal is done or failed, when the scenario is won or lost, or only by a button. A button can open another page, bring a goal, and give or take money.

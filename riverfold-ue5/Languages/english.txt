@@ -3084,6 +3084,12 @@ en plants trees
 # to
 en fells trees
 # to
+en paints the ground
+# to
+en fills the map with towns
+# to
+en fills the map with industries
+# to
 en builds at a station
 # to
 en changes a station
@@ -4476,11 +4482,21 @@ en Airways
 # to
 
 # Sim river
+en A river has to end in the sea, a lake or another river. Let go there.
+# to
+en Too long. Draw the lower part first, and then the part that runs into it.
+# to
+en Too short. Make it at least 30 m long.
+# to
+en A hill is in the way: the water would lie more than 30 m below the land. Begin on this side of it.
+# to
 en There are no rivers to work on here.
 # to
 en A river can be made {1} to {2} m wide.
 # to
 en A river can be made 1 to {1} m deep.
+# to
+en New rivers can only be drawn in Creative.
 # to
 en There is no river here.
 # to
@@ -4489,8 +4505,6 @@ en This is another river. Do one river at a time.
 en The river falls too fast here for ships. Dig a canal with locks beside it.
 # to
 en Too long for one part. Do at most 3 km at once.
-# to
-en Too short. Make it at least 30 m long.
 # to
 en A station is in the way.
 # to
@@ -5770,6 +5784,20 @@ en There is no town here.
 # to
 en There is no room for more.
 # to
+en Fill a map with 1 to 50 at a time.
+# to
+en There is no place left for another town.
+# to
+en There is no place left for another industry.
+# to
+en new town
+# to
+en new towns
+# to
+en new industry
+# to
+en new industries
+# to
 en This setting is not possible.
 # to
 
@@ -6063,6 +6091,8 @@ en A shipyard
 en This circle has a wrong size.
 # to
 en There is no room for more trees here.
+# to
+en The ground can only be painted in Creative.
 # to
 en There are no trees here.
 # to
@@ -6475,8 +6505,6 @@ en Where ships load and unload
 en A place on the water, for orders
 # to
 en River
-# to
-en Deepen a river
 # to
 en Make room for larger ships
 # to
@@ -7708,6 +7736,10 @@ en Click on your track, where it begins.
 # to
 en Click where the bridge begins.
 # to
+en For the other half: {1} Or choose One way, and draw each half by itself.
+# to
+en only one half joins the road there: end it on the side of a road, and both do
+# to
 en tram track
 # to
 en Length
@@ -7811,6 +7843,8 @@ en Opens for ships
 en Low bridges, with a part that opens
 # to
 en One way
+# to
+en Only one half of the highway. Otherwise both directions beside each other
 # to
 en Traffic only goes in the direction in which you draw
 # to
@@ -10094,9 +10128,29 @@ en Beach
 # to
 en A gentle shore of sand
 # to
+en Ground
+# to
+en Paint desert, rocks or green land
+# to
+en Only possible in Creative.
+# to
+en What to paint
+# to
+en Rocks
+# to
+en Rainforest
+# to
+en Green land
+# to
+en As the map was
+# to
 en Size
 # to
 en How wide the brush is. Ctrl and the wheel do the same
+# to
+en Keep the button down and move.
+# to
+en Trees go where you paint desert or rocks. In the south a town in the desert needs water and food to grow.
 # to
 en Strength
 # to
@@ -10111,6 +10165,16 @@ en Keep the button down and move over a hill.
 en Keep the button down at a shore, on land and in the water.
 # to
 en Moving earth costs more, the higher or deeper you go.
+# to
+en a little deeper, and
+# to
+en {1} m deeper, and
+# to
+en {1}the water would run away over the land. The ground stays as it is then
+# to
+en {1}water runs in{2}
+# to
+en Paint the ground
 # to
 en A slope
 # to
@@ -10242,7 +10306,17 @@ en Other words on this sign
 # to
 en A sign on this place
 # to
+en Deepen
+# to
+en Make a river wider and deeper, for ships
+# to
+en New river
+# to
+en Draw a river where there is none
+# to
 en Width
+# to
+en How wide the river becomes. It begins as a small stream
 # to
 en How wide the water becomes. Where it is wider, it stays so
 # to
@@ -10250,13 +10324,23 @@ en Depth
 # to
 en How deep the water becomes. Large ships need more
 # to
+en Pull from the spring to the sea, a lake or another river.
+# to
+en The river finds its own way through the valleys.
+# to
 en Pull along a river, from one place to another.
 # to
 en Then larger ships can come through. Bridges above it do not become higher.
 # to
+en A new river
+# to
+en Deepen a river
+# to
 en Pull along a river.
 # to
-en Deepen {1} of river
+en A river of
+# to
+en of river
 # to
 en There is nothing to place in this game. Add-ons can bring objects. In Creative there are also lighthouses and transmitters.
 # to
@@ -11780,8 +11864,6 @@ en Deeper, as long as you hold the button
 # to
 en Takes away bumps
 # to
-en Keep the button down and move.
-# to
 en Point at
 # to
 en one of your signals, or pull along the track
@@ -12459,6 +12541,30 @@ en Place a building
 en A building of a chosen kind, beside a street
 # to
 en First choose All free.
+# to
+en Make the world
+# to
+en Draw a river from its spring to the sea, a lake or another river
+# to
+en Paint ground
+# to
+en Desert, rocks or green land
+# to
+en How many new towns
+# to
+en How many new industries
+# to
+en More towns
+# to
+en More industries
+# to
+en Put new towns of all sizes at good places, everywhere on the map
+# to
+en Put new industries everywhere on the map, those that are missed most first
+# to
+en The new towns are there. Undo takes them away.
+# to
+en The new industries are there. Undo takes them away.
 # to
 en Click a mine, a farm or a forest
 # to
@@ -14177,8 +14283,6 @@ en Price at most
 en The council of {1} wants a better name from you first. Yours is {2}
 # to
 en nearly good enough.
-# to
-en Only possible in Creative.
 # to
 en Found a town
 # to

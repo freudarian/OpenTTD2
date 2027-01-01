@@ -743,6 +743,8 @@ static Preview MouldWork(const Ground &g, const Terrain &land, const Hand &h)
 	c.microseconds = int32_t(std::clamp(h.level, 0.0, 0.1) * 1e6); c.stroke = h.stroke;
 	if (tab == 3) c.level = Mm(h.ends.empty() ? land.Height(h.at.x, h.at.y) : h.ends[0].z);
 	p.problem = g.council; p.ok = p.problem.empty();
+	if (tab == 1) WarnOfWater(g, land, h.at, radius, {}, p);
+	if (tab == 3) WarnOfWater(g, land, h.at, radius, c.level / 1000.0, p);
 	p.commands = {By(h.ask, c)};
 	return p;
 }

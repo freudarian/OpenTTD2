@@ -37,6 +37,7 @@ struct LineWish {
 	Draft like;                      ///< The kind of track or road, of bridge, and what else holds for all of it.
 	std::vector<Vec2> points;        ///< Its beginning, places where it must come, and its end. An end on a track or road joins it.
 	bool flat = false;               ///< With half of the usual slopes, for more metres or money. Otherwise the cheapest that it finds.
+	bool both = false;               ///< A highway: also the half for the other direction beside it.
 };
 struct WholeLine {
 	std::vector<Plan> plans;         ///< Each on top of the one before it. Without a problem all of them can be built.
