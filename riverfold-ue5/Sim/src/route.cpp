@@ -729,7 +729,7 @@ WholeLine FindLine(const Terrain &land, const Network &net, const std::vector<Ho
 			}
 		}
 		if (!best) {
-			if (bad) { done = std::move(*bad); problem = done.plans.back().problem; where = done.plans.back().where; }
+			if (bad) { done = std::move(*bad); problem = done.plans.back().problem; where = done.plans.back().where; if (problem.starts_with("Too short")) problem = "A piece of this line would be too short here."; }
 			out.problem = problem.empty() ? "There is no way between these places." : problem;
 			out.where = where; out.leg = i;
 			break;

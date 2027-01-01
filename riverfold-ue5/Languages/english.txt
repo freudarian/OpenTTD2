@@ -5060,6 +5060,10 @@ en This way turns back too far.
 # to
 en Click where it begins, and then where it ends.
 # to
+en Too short
+# to
+en A piece of this line would be too short here.
+# to
 en This is too long for one time. Choose an end that is nearer, and go on from there.
 # to
 

@@ -7685,6 +7685,9 @@ to Er gaat geen {1} van de eerste plek naar deze.
 
 # to
 
+en A piece of this line would be too short here.
+to Een stuk van deze lijn zou hier te kort worden.
+
 en Too short. Make it at least {1} m long.
 to Te kort. Maak het minstens {1} m lang.
 
