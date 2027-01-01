@@ -444,7 +444,10 @@ bool World::FindIdea(Rival &r, std::vector<RivalIdea> *all)
 	/* How many lines of others there already are between two places, in either direction. */
 	auto Between = [](const RivalLine &l) { uint64_t p = uint64_t(l.from.type) << 32 | l.from.id, q = uint64_t(l.to.type) << 32 | l.to.id; if (q < p) std::swap(p, q); return std::array<uint64_t, 3>{p, q, uint64_t(l.cargo)}; };
 	std::map<std::array<uint64_t, 3>, int> theirs;
-	for (auto &[id, o] : this->rivals.all) if (id != r.company) for (const RivalLine &l : o.lines) if (!l.closing) theirs[Between(l)]++;
+	for (auto &[id, o] : this->rivals.all) if (id != r.company) {
+		for (const RivalLine &l : o.lines) if (!l.closing) theirs[Between(l)]++;
+		if (o.stage >= Rival::Stage::Checks && o.stage <= Rival::Stage::Buys) theirs[Between(o.plan)]++; // It is being built right now.
+	}
 	auto offer = [&](const RivalLine &line, Nature nature, double units, double metres, int64_t build, double worth = 1) {
 		if (stop || (!all && !MayBuild(e.settings, line.kind))) return;
 		if (auto a = r.avoid.find(KeyOf(line)); a != r.avoid.end() && a->second > e.clock.day) return;
@@ -1839,7 +1842,12 @@ void World::Think(Rival &r)
 				if (plan.ok && !this->ShipsCutOff(*plan.after).empty()) { other(false); return; } // Its own ferries count too.
 				if (!plan.ok || (r.part == 0 && !stops(*plan.after, 0)) || (r.part + 1 == r.drafts.size() && !stops(*plan.after, 1))) { other(false); return; }
 				r.price += plan.cost;
-				r.part++;
+				/* The next piece goes on in this direction, as it will when this one is built. Otherwise it is checked with another bend. */
+				if (++r.part < r.drafts.size()) {
+					Draft &next = r.drafts[r.part];
+					const Vec2 end = plan.line.back().XY(), on = end + (end - plan.line[plan.line.size() - 2].XY()).Unit() * 100;
+					next.has_dir = true; next.dx = Mm(on.x); next.dy = Mm(on.y);
+				}
 				return;
 			}
 			/* First see that a shipyard fits, one part of the shore each time: two docks without one are lost money. */
