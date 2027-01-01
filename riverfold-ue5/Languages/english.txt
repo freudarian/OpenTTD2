@@ -612,6 +612,8 @@ en Service for all of them
 # to
 en Goods, grain, steel, chemicals
 # to
+en Loading at {1}, {2} of {3} crates of goods.
+# to
 
 # Sim cipher
 en Riverfold
