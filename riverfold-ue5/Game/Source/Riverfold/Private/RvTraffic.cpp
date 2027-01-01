@@ -1216,6 +1216,7 @@ struct FRvLife
 	UE::Tasks::TTask<TSharedPtr<FRvLifeFound>> Finding;
 	NetworkPtr Held;                       ///< The network of the edges that the pavements point to.
 	NetworkPtr Net;                        ///< For which the pavements were asked last.
+	LayoutPtr Layout;                      ///< The same: a new square before a station has people too.
 	FVector2D At = FVector2D(1e9, 1e9);
 	std::vector<art::Pavement> Walks, Rides;
 	std::vector<FVector2D> WalkAt, RideAt;
@@ -1280,9 +1281,9 @@ void ARvWorld::AddLife()
 		GLife.Finding = {};
 		if (Found) { GLife.Walks = MoveTemp(Found->Walks); GLife.Rides = MoveTemp(Found->Rides); GLife.WalkAt = MoveTemp(Found->WalkAt); GLife.RideAt = MoveTemp(Found->RideAt); GLife.Squares = MoveTemp(Found->Squares); GLife.Seats = MoveTemp(Found->Seats); GLife.Held = Found->Roads; }
 	}
-	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || FVector2D::Distance(GLife.At, Eye) > 30))
+	if (!GLife.Finding.IsValid() && High < 150 && (GLife.Net != Moment->Net || GLife.Layout != Moment->Layout || FVector2D::Distance(GLife.At, Eye) > 30))
 	{
-		GLife.Net = Moment->Net; GLife.At = Eye;
+		GLife.Net = Moment->Net; GLife.Layout = Moment->Layout; GLife.At = Eye;
 		GLife.Finding = UE::Tasks::Launch(TEXT("RvLife"), [Roads = Moment->Net, Now = Moment, Homes = Moment->Homes, Towns = Moment->Towns, Map = Moment->Map, Year = Moment->Date.year, Layout = Moment->Layout, Shared = Shared, Eye] {
 		TSharedPtr<FRvLifeFound> Out = MakeShared<FRvLifeFound>();
 		Out->Roads = Roads;

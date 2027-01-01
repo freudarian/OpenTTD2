@@ -1490,7 +1490,11 @@ void ARvWorld::FollowNetwork()
 	{
 		static const std::map<int, Buildings::ListPtr> None;
 		const auto &Old = ShownHomes ? ShownHomes->Cells() : None, &New = Moment->Homes->Cells();
-		auto Mark = [&](int32 Cell) { const LandRect R = Buildings::RectOf(Cell); const Vec2 Mid{(R.x0 + R.x1) / 2.0, (R.y0 + R.y1) / 2.0}; HomeCells.FindOrAdd(LineCell(Mid)).Wanted++; NearCourt(Mid, 80 + (R.x1 - R.x0) / 2.0); };
+		auto Mark = [&](int32 Cell) { const LandRect R = Buildings::RectOf(Cell); const Vec2 Mid{(R.x0 + R.x1) / 2.0, (R.y0 + R.y1) / 2.0}; HomeCells.FindOrAdd(LineCell(Mid)).Wanted++; NearCourt(Mid, 80 + (R.x1 - R.x0) / 2.0);
+			/* The trees around a town reach 160 m (FBuilder::AddGreens), often into a square where nothing stands. One with lawns or trees is not made again for one house. */
+			static const bool bOutskirts = RvHas(TEXT("Outskirts"));
+			if (bOutskirts) for (int32 k = 0; k < 9; k++) if (FRvHomeCell& C = HomeCells.FindOrAdd(LineCell(Mid + Vec2(k % 3 - 1, k / 3 - 1) * (160 + (R.x1 - R.x0) / 2.0))); C.Wanted == C.Asked && !C.In().bGreens) C.Wanted++;
+		};
 		auto A = Old.begin(); auto B = New.begin();
 		while (A != Old.end() || B != New.end())
 		{
