@@ -169,6 +169,36 @@ static void AddWall(Surface &m, const std::vector<Beside> &line)
 	}
 }
 
+/** Square pillars below a crossing on a bridge, not where a road or track runs there. The arms have their own, which begin behind the crossing. */
+static void AddPillars(Surface &m, const Network &net, const Node &n)
+{
+	constexpr double HALF = 0.9, APART = 14;
+	auto free = [&](Vec2 q) {
+		for (uint32_t id : net.Near(q.x - 12, q.y - 12, q.x + 12, q.y + 12)) { const Edge &o = *net.GetEdge(id); if (const Hit h = NearestOf(o, q); h.distance < DeckHalf(o.kind, o.road) + 2 && o.Z(h.s) < n.p.z - 2) return false; }
+		return true;
+	};
+	std::vector<Vec2> feet;
+	double deep = 0;
+	for (uint32_t id : n.edges) deep = std::max(deep, double(SpecOf(net.GetEdge(id)->bridge_kind).highest));
+	auto stand = [&](const Edge &e, double from) { // At this distance from the middle, or a little aside.
+		const double cut = e.a == n.id ? e.cut_a : e.cut_b;
+		for (double shift : {0.0, 3.0, -3.0, 6.0, -6.0, 9.0, -9.0}) {
+			const double d = from + shift;
+			if (d < 0 || d > cut) continue;
+			const double s = e.a == n.id ? d : e.Length() - d;
+			const Vec2 q = e.path.At(s), x = e.path.Direction(s) * HALF, y = x.Left();
+			if (std::any_of(feet.begin(), feet.end(), [&](Vec2 f) { return (f - q).Length() < APART; }) || !free(q)) continue;
+			feet.push_back(q);
+			/* Its foot is deep in the ground: this code doesn't know the land. */
+			const double top = e.Z(s) - 1.4, low = top - deep - 5;
+			const Vec2 c[4] = {q + x + y, q - x + y, q - x - y, q + x - y};
+			for (int k = 0; k < 4; k++) { const Vec2 a = c[k], b = c[(k + 1) % 4], out = (a + b) * 0.5 - q; Face(m, {{a.x, a.y, top}, {b.x, b.y, top}, {b.x, b.y, low}, {a.x, a.y, low}}, {out.x, out.y, 0}); }
+			return;
+		}
+	};
+	for (uint32_t id : n.edges) if (const Edge &e = *net.GetEdge(id); e.kind == Kind::Road) { if (feet.empty()) stand(e, 0); if (const double cut = e.a == n.id ? e.cut_a : e.cut_b; cut > APART) stand(e, cut); }
+}
+
 static void AddTop(RoadSurface &out, const Network &net, uint32_t node, bool high);
 
 void AddCrossing(RoadSurface &out, const Network &net, uint32_t node)
@@ -183,6 +213,7 @@ void AddCrossing(RoadSurface &out, const Network &net, uint32_t node)
 	const uint32_t base = uint32_t(out.deck.vertices.size());
 	for (size_t i = points; i < out.asphalt.vertices.size(); i++) { Vertex v = out.asphalt.vertices[i]; v.p.z -= 1.5; v.u = v.p.x; v.v = v.p.y; out.deck.vertices.push_back(v); }
 	for (size_t i = corners; i + 2 < out.asphalt.indices.size(); i += 3) for (size_t k : {i, i + 2, i + 1}) out.deck.indices.push_back(base + out.asphalt.indices[k] - uint32_t(points));
+	if (n->edges.size() > 2) AddPillars(out.deck, net, *n);
 }
 
 static void AddTop(RoadSurface &out, const Network &net, uint32_t node, bool high)

@@ -3336,6 +3336,8 @@ en Ships need 8 m of air above this canal. Begin the climb earlier, or go under 
 # to
 en This bend is too tight: {1} m. It needs at least {2} m.
 # to
+en This is too low to go over the {1} below it, and too high to cross it. It must be {2} m higher there, or come down earlier.
+# to
 en Too steep here: {1}%, and at most {2}% is possible. Make the climb about {3} m longer.
 # to
 en There is a tunnel here, and this would dig its hill away. Go on deeper.
@@ -3380,13 +3382,17 @@ en This part of the bridge opens for ships. Join it further away.
 # to
 en {1} has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.
 # to
+en No room to climb over this {1}. Begin the bridge {2} m before it, and end it {3} m behind it. Or begin and end it up to {4} m higher.
+# to
+en The land is too low here to climb over this {1}. Begin and end the bridge up to {2} m higher.
+# to
 en This track belongs to another company. To cross it with a bridge, begin about {1} m before it, and end as far behind it.
 # to
 en In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel.
 # to
 en A highway and a track cannot cross at the same height. Use a bridge or a tunnel.
 # to
-en These cross at too sharp an angle: {1} degrees, and at least {2} is needed.
+en These cross at too sharp an angle: {1} degrees, and at least {2} is needed. Or begin and end further away, so that it can go over.
 # to
 en There is a tunnel just below. Go higher, or around it.
 # to
@@ -3398,7 +3404,7 @@ en There is a lock here. Cross the canal further away from it.
 # to
 en Too close to another crossing. End the road on that crossing, and go on from there.
 # to
-en The road is too steep here for a level crossing.
+en The road is too steep here for a level crossing. Cross it where it is flatter, or with a bridge.
 # to
 en Too close to a stop: vehicles need room between it and the rails. Cross the road {1} m from it, or further.
 # to
@@ -3406,9 +3412,9 @@ en Too close to the gate of a depot.
 # to
 en The mouth of the tunnel is too close to a crossing.
 # to
-en Two crossings would be too close together.
+en Two crossings would be too close together. Cross a little further on, or begin and end on one of them.
 # to
-en This leaves the crossing at too sharp an angle.
+en This joins at too sharp an angle: {1} degrees, and at least 25 is needed. Put a point beside it first, so that it comes more from the side.
 # to
 en This crossing already has {1} roads, which is the most.
 # to
@@ -3430,7 +3436,7 @@ en Too close to another {1} at another height. Keep at least {2} m between them,
 # to
 en Too close to another track. Keep at least 4.2 m between them.
 # to
-en Too close to another {1}.
+en Too close to another {1}. Keep further away from it, or join it.
 # to
 en {1} is in the way. Go around it.
 # to
@@ -7852,7 +7858,7 @@ en Hold the button at a point and pull to choose its direction. The right button
 # to
 en Locks and aqueducts come by themselves where the land rises or falls.
 # to
-en Click on one side, and then on the other.
+en Click on one side, and then on the other. It goes over the roads and tracks in between.
 # to
 en Bridges also come by themselves while you draw.
 # to
