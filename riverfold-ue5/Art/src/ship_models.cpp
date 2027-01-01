@@ -4,7 +4,7 @@
 
 namespace rv::art {
 
-namespace {
+namespace shipyard {
 
 using namespace ship;
 const Paint DeckBlue = Made(Surface::Metal, 0x7FA9B8, .7);
@@ -542,7 +542,9 @@ void HatchCover(Shape &s)
 	for (double k : {1.0, -1.0}) for (double x : {-.7, .7}) s.Lathe({x, k * 2.05, .15}, {{.07, 0}, {.07, .10}, {0, .11}}, 10, Grey);
 }
 
-} // namespace
+} // namespace shipyard
+
+using namespace shipyard;
 
 void MakeShip(Shape &s, int i)
 {
@@ -563,7 +565,8 @@ void MakeShip(Shape &s, int i)
 		case piece::AIR_SCREW: AirScrew(s); break;
 		case piece::RADAR: Radar(s); break;
 		case piece::SHIP_CRANE: ShipCrane(s); break;
-		default: HatchCover(s); break;
+		case piece::HATCH_COVER: HatchCover(s); break;
+		default: MakeShipNew(s, i); break;
 	}
 }
 

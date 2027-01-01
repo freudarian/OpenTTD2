@@ -185,7 +185,7 @@ bool AirportArtOf(const Slab& S, const Layout& Stops, art::AirportArt& Art)
 	if (!Plan) return false;
 	const FieldPlan& P = *Plan;
 	const int32 Size = S.field.size;
-	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 ? art::Field::Large : art::Field::Town;
+	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 ? art::Field::Large : Size == 7 ? art::Field::Commuter : Size == 8 ? art::Field::Hub : art::Field::Town;
 	if (const auto Who = Stops.owners.find(S.station); Who != Stops.owners.end()) Art.company = RvPaint(Who->second);
 	else Art.company = CompanyColour;
 	Art.seed = S.id;
@@ -225,11 +225,11 @@ bool AirportArtOf(const Slab& S, const Layout& Stops, art::AirportArt& Art)
 	if (High >= Low)
 	{
 		Art.terminals.push_back({V(P.At((Low + High) / 2, P.wall)), TurnOf(P.aside * -1), FMath::Max(24.0, High - Low + P.spec.pitch)});
-		if (P.spec.tower > 0) Art.towers.push_back({V(P.At(High + P.spec.pitch / 2 + 18, P.wall + 10)), TurnOf(P.aside * -1), 0});
+		if (P.spec.tower > 0) Art.towers.push_back({V(P.At(Size == 7 ? (Low + High) / 2 : High + P.spec.pitch / 2 + 18, P.wall + 10)), TurnOf(P.aside * -1), 0});
 	}
 	/* Hangars: the way into each one ends where the aircraft stops, half the depth of the hangar behind its door. */
 	int32 HangarSize = 0;
-	while (HangarSize < 2 && Size < 5 && art::SizeOfHangar(HangarSize).wide < P.spec.span + 6) HangarSize++;
+	while (HangarSize < 2 && Size != 5 && Size != 6 && art::SizeOfHangar(HangarSize).wide < P.spec.span + 6) HangarSize++;
 	for (int32 H = 0; H < int32(S.field.hangars) && H < int32(P.slots.size()); H++)
 	{
 		const FieldPlan::Link& L = P.links[P.slots[H]];

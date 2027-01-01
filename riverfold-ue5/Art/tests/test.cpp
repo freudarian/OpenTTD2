@@ -794,7 +794,7 @@ static void Towns()
 /** Buses, trucks, trams and cars on a straight road and in a bend. */
 static void Roads()
 {
-	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 11, 12, 6.4, 7.8, 7.8, 16, 19.6, 13, 8.4, 11.6};
+	const double lengths[] = {6.8, 8.8, 11, 17.8, 12, 5.8, 6.4, 7.8, 6.2, 7.8, 9.6, 16.2, 9.2, 14, 19.6, 27, 13, 8.8, 11, 12, 6.4, 7.8, 7.8, 16, 19.6, 13, 8.4, 11.6, 9.2, 12.2, 12, 17.8, 5.6, 12.5, 7, 6, 6.6, 6.2, 9.2, 16.5, 16.5, 16, 26, 27, 27, 27};
 	static_assert(std::size(lengths) == static_cast<size_t>(Road::End));
 	size_t most = 0;
 	for (int kind = 0; kind < static_cast<int>(Road::End); kind++) for (int goods = 0; goods <= static_cast<int>(Goods::Safe); goods++) {
@@ -805,7 +805,7 @@ static void Roads()
 			art.goods = static_cast<Goods>(goods);
 			art.fill = k * .2;
 			art.doors = k * .2;
-			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && (kind <= static_cast<int>(Road::Oak) || art.road == Road::Centipede || art.road == Road::CottonReel) && k % 2 == 1;
+			art.turned = kind >= static_cast<int>(Road::Hazel) && art.road != Road::Maple && (kind <= static_cast<int>(Road::Oak) || art.road == Road::Centipede || art.road == Road::CottonReel || art.road >= Road::Larch) && k % 2 == 1;
 			const std::span<const double> at = HoldsOf(art.road);
 			CHECK(at[0] == 0 && std::is_sorted(at.begin(), at.end()) && at.back() <= lengths[kind], "road vehicle %d has wrong holds", kind);
 			const bool bend = k >= 3;
@@ -1091,14 +1091,15 @@ static void Rigs()
 
 static void Airports()
 {
+	constexpr int LEVEL[] = {0, 0, 1, 2, 0, 2}, STAND[] = {0, 1, 2, 2, 0, 2};
 	/* The same airport in all sizes, with a runway that is crossed by nothing. */
-	for (int size = 0; size < 4; size++) {
+	for (int size = 0; size < 6; size++) {
 		AirportArt a;
 		a.field = static_cast<Field>(size);
 		a.runways = {{{{-200, -400, 5}, {-200, 400, 9}}, 45}};
 		a.taxiways = {{{{-200, -300, 5.5}, {-100, -300, 5.5}, {-60, -200, 6}, {-60, 200, 8}}, 18}, {{{-60, 0, 7}, {-200, 0, 7}}, 18}};
-		a.stands = {{{0, -40, 7}, 0, std::max(0, size - 1)}, {{0, 40, 7}, 0, std::max(0, size - 1)}};
-		a.terminals = {{{12, 0, 7}, Pi, 132}}; a.towers = {{{30, 100, 7}, Pi, 0}}; a.hangars = {{{0, 160, 7}, Pi, std::max(0, size - 1)}}; a.pads = {{{0, -120, 7}, 1, 0}};
+		a.stands = {{{0, -40, 7}, 0, LEVEL[size]}, {{0, 40, 7}, 0, LEVEL[size]}};
+		a.terminals = {{{12, 0, 7}, Pi, 132}}; a.towers = {{{30, 100, 7}, Pi, 0}}; a.hangars = {{{0, 160, 7}, Pi, LEVEL[size]}}; a.pads = {{{0, -120, 7}, 1, 0}};
 		const Shape ground = PaveAirport(a);
 		CHECK(ground.triangles.size() > 20 && ground.triangles.size() < 20000, "The ground of an airport has %zu triangles", ground.triangles.size());
 		for (const Triangle &t : ground.triangles) { const V3 n = Cross(t.p[1] - t.p[0], t.p[2] - t.p[0]); if (n.z <= 0) { CHECK(false, "Ground of airport %d looks down at %.1f %.1f", size, t.p[0].x, t.p[0].y); break; } }
@@ -1107,11 +1108,11 @@ static void Airports()
 		for (const Placement &p : look.still) if (p.piece >= piece::STRIP_LAMP && p.piece <= piece::GLIDE_LAMP && p.piece != piece::STRIP_LAMP_END) { const V3 q = p.frame.o; CHECK(std::abs(q.x + 200) > 22.5 || std::abs(q.y) > 400, "%s stands on the runway", PieceAt(p.piece).name.c_str()); }
 	}
 	/* With life: nobody stands or walks in a building, in the bridge or on the runway, and wear stays below the lines. */
-	for (int size = 0; size < 4; size++) {
+	for (int size = 0; size < 6; size++) {
 		AirportArt a; a.field = static_cast<Field>(size); a.life = true;
-		const StandSize z = SizeOfStand(std::min(size, 2)); const double h = SizeOfHangar(std::max(0, size - 1)).wide / 2;
-		for (int i = 0; i < 9; i++) a.stands.push_back({{0, (i - 4) * z.wide, 0}, 0, std::min(size, 2)});
-		a.terminals = {{{STAND_STOP, 0, 0}, Pi, 9 * z.wide}}; a.hangars = {{{0, 5 * z.wide + h, 0}, Pi, std::max(0, size - 1)}};
+		const StandSize z = SizeOfStand(STAND[size]); const double h = SizeOfHangar(LEVEL[size]).wide / 2;
+		for (int i = 0; i < 9; i++) a.stands.push_back({{0, (i - 4) * z.wide, 0}, 0, STAND[size]});
+		a.terminals = {{{STAND_STOP, 0, 0}, Pi, 9 * z.wide}}; a.hangars = {{{0, 5 * z.wide + h, 0}, Pi, LEVEL[size]}};
 		const WorksLook look = BuildAirport(a);
 		CHECK(look.crew.size() == 11 && look.ways.size() == (size ? 9u : 0u), "An airport has %zu people and %zu ways", look.crew.size(), look.ways.size());
 		for (const WorksWay &w : look.ways) for (const V3 &q : w.line) CHECK(q.x < STAND_STOP - 1.6 && q.x > STAND_STOP - 4 && Len(w.line.back() - w.line.front()) > 6, "Somebody walks into the wall of a terminal");
@@ -1127,7 +1128,8 @@ static void Airports()
 		if (size) CHECK(top < line, "Wear at %.4f lies over the lines at %.4f", top, line);
 	}
 	/* Around each aircraft: the same number of pieces, nobody below the ground, and all within the stand. */
-	for (int i = 0; i < static_cast<int>(Plane::Bumblebee); i++) for (bool bridge : {false, true}) {
+	for (int i = 0; i < static_cast<int>(Plane::End); i++) for (bool bridge : {false, true}) {
+		if ((i >= static_cast<int>(Plane::Bumblebee) && i <= static_cast<int>(Plane::Whirligig)) || i == static_cast<int>(Plane::Mayfly) || i == static_cast<int>(Plane::Hawkmoth) || i == static_cast<int>(Plane::Hummingbird)) continue;
 		PlaneArt plane; plane.plane = static_cast<Plane>(i);
 		const PlaneSize z = SizeOf(plane.plane);
 		StandArt t; t.stand.size = z.span <= 30 && z.length <= 30 ? 0 : z.span <= 44 && z.length <= 46 ? 1 : 2; t.bridge = bridge && t.stand.size > 0;
@@ -1151,7 +1153,8 @@ static void Planes()
 		const PlaneSize z = SizeOf(a.plane);
 		const std::string text = PieceAt(BodyPiece(static_cast<Plane>(i))).name;
 		const char *name = text.c_str();
-		const bool heli = a.plane == Plane::Bumblebee || a.plane == Plane::Hoverfly || a.plane == Plane::Whirligig; // Its blades may point anywhere.
+		const bool heli = a.plane == Plane::Bumblebee || a.plane == Plane::Hoverfly || a.plane == Plane::Whirligig || a.plane == Plane::Mayfly || a.plane == Plane::Hawkmoth || a.plane == Plane::Hummingbird; // Its blades may point anywhere.
+		const double more = a.plane == Plane::Hummingbird ? 1.6 : a.plane == Plane::Starling || a.plane == Plane::Pelican ? .7 : .35; // Rotors that tilt, and tails that are higher in flight.
 		size_t count = 0;
 		for (int pose = 0; pose < 3; pose++) {
 			a.gear = pose == 2 ? 0 : 1; a.open = pose == 1; a.turns = pose * .4; a.ground = pose == 2 ? 0 : 1;
@@ -1162,9 +1165,9 @@ static void Planes()
 			if (pose == 1) continue;
 			V3 low{1e9, 1e9, 1e9}, high{-1e9, -1e9, -1e9};
 			for (const Placement &p : out) if (p.piece >= 0) { const Shape made = MakePiece(p.piece); for (const Triangle &t : made.triangles) for (const V3 &v : t.p) { const V3 w = p.frame.At(v * p.scale); low = {std::min(low.x, w.x), std::min(low.y, w.y), std::min(low.z, w.z)}; high = {std::max(high.x, w.x), std::max(high.y, w.y), std::max(high.z, w.z)}; } }
-			CHECK(std::max(high.x, -low.x) <= z.length / 2 + .45 && (heli || high.x - low.x > z.length * .9), "%s goes from %.2f to %.2f", name, low.x, high.x);
+			CHECK(std::max(high.x, -low.x) <= z.length / 2 + (heli ? 1.7 : .45) && (heli || high.x - low.x > z.length * .9), "%s goes from %.2f to %.2f", name, low.x, high.x);
 			CHECK(std::max(high.y, -low.y) <= z.span / 2 + .05 && (heli || high.y - low.y > z.span * .85), "%s is %.2f wide", name, high.y - low.y);
-			CHECK(high.z <= z.high + .35 && high.z > z.high * .85, "%s is %.2f high", name, high.z);
+			CHECK(high.z <= z.high + more && high.z > z.high * .85, "%s is %.2f high", name, high.z);
 			if (pose == 0) CHECK(std::abs(low.z) < .08, "The wheels of %s are at %.2f", name, low.z);
 		}
 		int doors = 0;
@@ -2691,7 +2694,7 @@ static void Boarding()
 		}
 		CHECK(best < .3, "The gangway of %s ends %.2f m from its deck", PieceAt(BodyPiece(art.boat)).name.c_str(), best);
 	}
-	CHECK(with == 7, "%d ships with a gangway", with);
+	CHECK(with == 10, "%d ships with a gangway", with);
 	/* Cranes stop where they are at rest, without a jump. */
 	DockArt d; d.size = 3; d.length = 150;
 	std::vector<Placement> rest, end, slow;

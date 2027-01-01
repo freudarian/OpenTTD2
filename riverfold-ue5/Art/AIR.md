@@ -10,7 +10,7 @@ Everything here is written new for Riverfold. The sizes are agreed with the thre
 - `turns`: propellers and rotors. Let it grow by about 25 in a second in flight, and slowly at the start.
 - `gear`: 1 out, 0 away. The Dandelion, the Lapwing and the helicopters keep their wheels out.
 - `ground`: 1 while it stands or rolls, 0 in flight. The Dandelion and the Lapwing then sit on their tail wheel. Let it change slowly at takeoff and landing. `Stance` gives the frame that belongs to it.
-- `open`: the ramp of the Stork and the nose of the Mastodon, for loading.
+- `open`: the ramp of the Stork and the noses of the Mastodon, the Pelican and the Dove, for loading.
 - `MarksOf`: lamps, the light inside, the hot air behind each engine (white trails begin there), and the sill of the door.
 - Lean the frame in curves and at takeoff. The model does not do that by itself.
 
@@ -27,6 +27,7 @@ Everything here is written new for Riverfold. The sizes are agreed with the thre
 | Oriole | 62 x 58 x 17 | Three jets |
 | Mastodon | 66 x 60 x 18 | Cargo, nose that opens |
 | Bumblebee, Hoverfly | 12 x 11 x 4, 19 x 17 x 5.5 | Helicopters |
+| 25 more, from the Sparrow to the Snowy owl | as the rules say | Most are a line of the table in `plane_table.cpp`: body, wing, tail, engines, wheels and painting. Jets, propellers and wheels are pieces that all share, and the Marabou is the Condor with other windows and doors |
 
 ## Airports
 
@@ -40,6 +41,7 @@ From `rv::FieldPlan`:
 | Rules | Here |
 |-|-|
 | Size 1, 2, 3, 4 | `Field::Grass`, `Town`, `City`, `Large` |
+| Size 7, 8 | `Field::Commuter`, `Hub` |
 | Size 5 and 6 | `Field::Town` with only `pads`, and a hangar of size 0 |
 | Start and end of each runway | `runways` |
 | Links `Clear`, `Wait`, `Cross`, `Join`, `Outer`, `Turn`, `Row`, `Hold`, with `lane` | `taxiways`. Join links that follow each other into one line where you can, or the marks for waiting come more than once. |

@@ -196,8 +196,13 @@ namespace piece {
 		STATUE_COLD, STATUE_DESERT, STATUE_RAIN, STATUE_TOY, OWNER_STATUE_COLD, OWNER_STATUE_DESERT, OWNER_STATUE_RAIN, OWNER_STATUE_TOY, ///< The last four have their own ring, so they need no STATUE_BED.
 		TRACK_POLE, TRACK_SPAN, ///< Telegraph poles beside tracks, 6.9 m high with their arms along x, and 40 m of the wires between two of them along y. See TrackSideArt in fence.h.
 		HORSE, HORSE_HEAD, DONKEY_HEAD, OX_BODY, OX_HEAD, HORSE_ARM, HORSE_THIGH, HORSE_SHIN, TOY_HORSE, CART_SHAFTS, CART_REINS, CART_DRAY, CART_VAN, CART_CARRIAGE, CART_SHADE, CART_HOOP, CART_TOY, ///< On the streets of towns until 1940: see PoseCart in road.h.
+		SPARROW, STARLING, PELICAN, CRANE, LARK, MAYFLY, JACKDAW, PLOVER, SANDPIPER, BUSTARD, SISKIN, MARTLET, TOUCAN, CONDOR, HAWKMOTH, MERLIN, TERN, NIGHTINGALE, GOLDCREST, FALCON, DOVE, HUMMINGBIRD, KINGFISHER, SNOWY_OWL, PARTRIDGE, ///< More aircraft, in the order of Plane from the Sparrow. The Marabou is a CONDOR.
+		WIDE_WINDOWS, CARGO_DOOR, PELICAN_LEFT, PELICAN_RIGHT, DOVE_NOSE, TILT_ENGINE, JET_ROUND, JET_THIN, JET_TEETH, PROP_SIX, PROP_EIGHT, ROTOR_FIVE, GEAR_SIX, ///< Their parts. The jets have a radius of 1 m and their front at the origin.
+		TERMINAL_FOLD, TERMINAL_FOLD_END, TOWER_ON_ROOF, TERMINAL_WAVE, TERMINAL_WAVE_END, ///< Halls of a Commuter field and a Hub, as TERMINAL_TOWN, and the tower of the first.
+		STAG_BEETLE, GRASSHOPPER, GLOWWORM, SILKWORM, SILKWORM_BACK, ANT_BUS, BUTTERFLY_BUS, CHIFFCHAFF, REDSTART, ROBIN_VAN, PONY, YAK, MUSK_OX, IBEX, REINDEER, SMOOTH_TRAILER, LARCH_TRAM, ROWAN_TRAM, WILLOW_TRAM, GINKGO_TRAM, ///< Later road vehicles. Each tram is one half. The trailer is behind three trucks.
+		PORPOISE, PILCHARD, SWORDFISH, MANATEE, FIN_WHALE, PETREL, KITTIWAKE, BELUGA, FLYING_FISH, BOWHEAD, MARLIN, STIFF_SAIL, ROTOR_SAIL, ///< Later ships, and what turns on the last two.
 		BODY_KINDS = 19,
-		BODY_CHEST = CART_TOY + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
+		BODY_CHEST = ROTOR_SAIL + 1, BODY_HEAD = BODY_CHEST + BODY_KINDS, ///< The same people in two, for near the camera. Plus BodyKind().
 		COUNT = BODY_HEAD + BODY_KINDS
 	};
 	/** Foundation for a wall that shows `down` metres above the land. From 1.3 m it is still over two pixels where small things end at Low, 1,750 m away. */

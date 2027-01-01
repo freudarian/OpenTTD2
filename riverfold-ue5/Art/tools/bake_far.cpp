@@ -418,7 +418,8 @@ int main(int argc, char **argv)
 		take(BuildStation(art).still);
 		look_at([&](Shape &body) { return SampleStation(body, art.look, varied, seed, art.clime, dry); });
 	}
-	for (int look = 0; look < 5; look++) { look_at([&](Shape &body) { return SampleAirport(look, body); }); look_at([&](Shape &body) { return SampleHarbour(look, body); }); }
+	for (int look = 0; look < AIRPORT_SAMPLES; look++) look_at([&](Shape &body) { return SampleAirport(look, body); });
+	for (int look = 0; look < 5; look++) look_at([&](Shape &body) { return SampleHarbour(look, body); });
 	look_at([&](Shape &body) { return SampleRig(body); });
 	for (int which = 0; which < 25; which++) if (which != 11) look_at([&](Shape &body) { return SampleRoadside(which, body); }); // 11 are cars.
 	look_at([&](Shape &body) { return SampleYard(body, 0); });

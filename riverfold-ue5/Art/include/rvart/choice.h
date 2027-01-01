@@ -16,7 +16,7 @@ namespace rv::art {
 	X(DepotRoad) X(BusStop) X(BusBay) X(BusYard) X(BusHall) X(TruckStop) X(TruckBay) X(TruckYard) X(TruckHall) X(WaypointRoad) \
 	/* Trams */ X(DepotTram) X(TramStop) X(TramYard) X(TramHall) \
 	/* Waterways */ X(Canal) X(Lock) X(Aqueduct) X(Shipyard) X(DockLanding) X(DockQuay) X(DockHarbour) X(Buoy) \
-	/* Airports */ X(AirportGrass) X(AirportTown) X(AirportCity) X(AirportLarge) X(Heliport) X(HeliportHangar) X(RoofLanding) X(Hangar) \
+	/* Airports */ X(AirportGrass) X(AirportTown) X(AirportCity) X(AirportLarge) X(Heliport) X(HeliportHangar) X(RoofLanding) X(Hangar) X(AirportCommuter) X(AirportVast) \
 	/* Bridges */ X(BridgeTimber) X(BridgeStone) X(BridgeIron) X(BridgeSteel) X(BridgeConcrete) X(BridgeSteelArch) X(BridgeHanging) X(BridgeCables) X(BridgeTube) X(BridgeOpening) X(Tunnel)
 
 enum class Choice : uint8_t {

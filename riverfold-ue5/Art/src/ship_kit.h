@@ -76,4 +76,22 @@ void Tyres(Shape &s, const Keel &keel, double x0, double x1, double step, double
 void Lattice(Shape &s, V3 a, V3 b, V3 side, double w0, double w1, double bar, const Paint &paint);
 void Pots(Shape &s, V3 at, int many, double step, Random &r); ///< Flowers in a row along x.
 
+/* Parts of ship_models.cpp that ship_new.cpp uses too. */
+struct ShipPlan;
+namespace shipyard {
+	void Funnels(Shape &s, const ShipPlan &p);
+	void RadarFoot(Shape &s, V3 top, double low);
+	void Bows(Shape &s, const Keel &k, double x, double size, double up);
+	void SunDeck(Shape &s, double x0, double x1, double half, double z, Random &r);
+	void HouseRails(Shape &s, double x0, double x1, double half, double z, bool front, bool back, double high);
+	Painting OnHull(const Keel &k, double step);
+	void DepthMarks(Shape &s, const Painting &side, double x, double z0, double z1);
+	void PilotDoor(Shape &s, const Painting &side, double x, double z);
+	void Derrick(Shape &s, double x, double z, double high, double reach, double half, bool both);
+	void SternHouse(Shape &s, double x0, double x1, double half, double z, int floors, double high, double wing, const Paint &roof, bool holes);
+	void DeckPipes(Shape &s, double x0, double x1, double z, double half, double q, int many);
+	void TankLids(Shape &s, double x0, double x1, double y, double z, double r, int many);
+	void Catwalk(Shape &s, double x0, double x1, double y, double z, double foot);
+}
+
 } // namespace rv::art
