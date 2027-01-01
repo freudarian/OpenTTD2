@@ -150,7 +150,7 @@ static void AddShips(const Ground &g, const Layout &layout, uint32_t station, Ve
 	if (other && !some) p.facts.push_back(Fact(station ? "To your other docks" : "To your docks", Say("There is no way by water", Tone::Bad)));
 	else if (!cut.empty()) p.facts.push_back(Fact(station ? "No way to your other docks for" : "No way to your docks for", Say(cut, Tone::Warning)));
 }
-/** Where ships from this dock could go. Half of the bays and lakes of a map are not joined, and without this only the second dock told it, when the first one was paid. */
+/** Where ships from this dock could go. Many bays and lakes of a map are not joined, and without this only the second dock told it, when the first one was paid. */
 static void AddShores(const Ground &g, const Layout &layout, uint32_t station, Vec2 from, uint64_t brings, Preview &p)
 {
 	const Sea *sea = nullptr;
