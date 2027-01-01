@@ -744,10 +744,23 @@ static void TestDebt()
 static void TestLay()
 {
 	struct Sum { double front = 0, beside = 0; int n = 0, touching = 0; } of[size_t(TownLay::COUNT)];
+	int lanes[2] = {};
+	bool stopped = false;
 	for (Climate climate : {Climate::Mild, Climate::North, Climate::South, Climate::Toy}) {
 		World w(Game(7, 8, climate), Threads);
 		std::string why;
 		Check(Healthy(w, why) && SoundTowns(w, why), "sound towns " + why, double(climate));
+		const NetworkPtr net = w.Net();
+		for (const EdgePtr &e : net->edges) if (e && e->road == RoadKind::Lane) {
+			const Vec2 p = e->path.At(e->Length() / 2);
+			const TownData *near = nullptr;
+			for (auto &[id, t] : w.Cities()->list) if (!near || (t.Centre() - p).Length() < (near->Centre() - p).Length()) near = &t;
+			lanes[near->lay == TownLay::Desert]++;
+			if (stopped) continue;
+			StationDraft d;
+			d.kind = StopKind::Bus; d.join = JOIN_NONE; d.ax = Mm(p.x); d.ay = Mm(p.y);
+			stopped = w.Do({1, BuildStation{d}}, Threads).ok;
+		}
 		const Buildings &all = w.Cities()->buildings;
 		for (auto &[cell, list] : all.Cells()) for (const BuildingPtr &b : *list) {
 			const TownData &t = w.Cities()->list.at(b->town);
@@ -759,6 +772,8 @@ static void TestLay()
 			sum.n++; sum.touching += b->touches != 0;
 		}
 	}
+	Check(lanes[1] > 20 && lanes[0] == 0, "narrow lanes in the desert only", lanes[1]);
+	Check(stopped, "a bus stops in a lane");
 	double front[size_t(TownLay::COUNT)], rows[size_t(TownLay::COUNT)];
 	for (size_t i = 0; i < size_t(TownLay::COUNT); i++) {
 		const Sum &x = of[i];

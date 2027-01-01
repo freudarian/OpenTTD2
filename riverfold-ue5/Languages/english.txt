@@ -3278,6 +3278,8 @@ en Footpath
 # to
 en Cycle path
 # to
+en Narrow lane
+# to
 en Plain track
 # to
 en Electric track
