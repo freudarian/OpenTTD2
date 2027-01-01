@@ -349,7 +349,7 @@ struct FBuilder
 		Out.Things[P.piece] |= 1 << Thing;
 		Out.Where[P.piece].Add(PlaceOf(P));
 		if (!bLooked && P.piece < art::piece::COUNT) art::LampsOf({&P, 1}, {}, Out.Lights);
-		/* How worn it is and the height of its foot travel in the same number: 3 bits for the kind, 3 for the wear, 14 for the height in steps of 12 cm, and 2 for a town or a city. A float keeps that exactly. */
+		/* How worn it is and the height of its foot travel in the same number: 3 bits for the kind, 3 for the wear, 14 for the height in steps of 12 cm, and 3 for a town or a city, in the desert or not. A float keeps that exactly. */
 		int32 Kind = Thing;
 		if (Wear)
 		{
@@ -360,7 +360,7 @@ struct FBuilder
 		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z), float(Kind)});
 	}
 	int32 Wear = 0;                  ///< Of the building that comes now, 0 to 7. M_Art draws it.
-	int32 Dust = 0;                  ///< RvDustAt for that building.
+	int32 Dust = 0;                  ///< RvDustAt for that building, and 3 more in the desert: see M_Art.
 	double Floor = 0;                ///< The height of its ground floor.
 	/** Old houses are more worn than new ones, and each one in its own way. In steps of years, so that a town is not sent again every year. */
 	int32 WearOf(const Building& B) const
@@ -1944,7 +1944,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	Mark(rvui::Thing::Houses);
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001}))
 	{
-		B.Wear = B.WearOf(*H); B.Dust = RvDustAt(Now.Towns.get(), H->p.XY()); B.Floor = H->p.z;
+		B.Wear = B.WearOf(*H); B.Dust = RvDustAt(Now.Towns.get(), H->p.XY()) + (B.Clime == art::Clime::Hot && RvDryAt(Land, H->p.XY()) ? 3 : 0); B.Floor = H->p.z;
 		B.AddBuilding(*H, Now.Day);
 	}
 	B.Wear = 0;

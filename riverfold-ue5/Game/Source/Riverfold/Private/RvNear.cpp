@@ -1398,6 +1398,7 @@ struct FFinder
 				Art.free = [&](double X, double Y) {
 					const Vec2 P{X, Y};
 					const Cover C = Land.CoverAt(X, Y, Land.Height(X, Y));
+					if (Clime == art::Clime::Hot && Art.dry && Now.Towns && std::any_of(Now.Towns->begin(), Now.Towns->end(), [&](const TownSpot& S) { return (P - S.centre).Length() < S.radius; })) return false; // Sand: see PaintTowns.
 					if (C.farm < 0.55f || C.town > 0.3f || C.rock > 0.5f || Wet(X, Y) || (Now.Homes && Now.Homes->At(P, 3))) return false;
 					for (const uint32 Id : Lines) if (const Edge* E = Now.Net->GetEdge(Id)) if (NearestOf(*E, P).distance < (E->kind == Kind::Road ? SpecOf(E->road).half + SpecOf(E->road).side : RulesOf(*E).side) + 4) return false;
 					for (const Paved& B : Built) if ((B.p - P).Length() < B.radius + 3) return false;

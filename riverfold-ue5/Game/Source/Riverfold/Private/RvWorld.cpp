@@ -1934,9 +1934,19 @@ void ARvWorld::UpdatePreview()
 	if (PreviewPart->Mesh != Mesh) PreviewPart->Show(Mesh, Now ? Now->Origin : FVector::ZeroVector);
 }
 
-/** Makes one piece of land. Runs on a worker thread. */
-static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* Net, int32 X, int32 Y, int32 Size, int32 Grid)
+/** How much this is a town of the desert. The map only knows a town as it began, so around a grown one the valley stayed green between the houses (45). */
+static float SandAt(const TMap<uint32, FVector>* Sands, const Vec2& P, const Cover& C)
 {
+	double Most = 0;
+	if (Sands) for (const auto& [Id, S] : *Sands) Most = FMath::Max(Most, 1 - FMath::SmoothStep(0.88, 1.08, (P - Vec2{S.X, S.Y}).Length() / S.Z));
+	return float(Most * (1 - FMath::SmoothStep(0.0, 0.12, double(C.jungle - C.desert))));
+}
+
+/** Makes one piece of land. Runs on a worker thread. */
+static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* Net, int32 X, int32 Y, int32 Size, int32 Grid, const TMap<uint32, FVector>* Sands)
+{
+	TMap<uint32, FVector> Close;
+	if (Sands) for (const auto& [Id, S] : *Sands) if (S.X + S.Z * 1.1 > X && S.Y + S.Z * 1.1 > Y && S.X - S.Z * 1.1 < X + Size && S.Y - S.Z * 1.1 < Y + Size) Close.Add(Id, S);
 	const Terrain& Land = Shared.World->land;
 	const int32 Step = Size / Grid, N = Grid + 1, W = N + 2;
 	/* Beyond the edge of the map the land goes on, only to look at. */
@@ -1962,6 +1972,7 @@ static TSharedPtr<FRvGpuMesh> MakeLand(const FRvShared& Shared, const Network* N
 		const bool bOut = Outside(At.x, At.y);
 		Cover C = Land.CoverAt(At.x, At.y, *P); // Beyond the edge the map makes ground of its own.
 		if (bOut) C.town = 0; // No houses stand there, and no rivers run.
+		else if (!Close.IsEmpty()) C.town = FMath::Max(C.town, SandAt(&Close, At, C));
 		M.Colours[K] = Pack(C);
 		M.UVs[K] = FVector2f(C.jungle, bOut ? 0.f : float(1 - FMath::SmoothStep(8.0, 70.0, Land.RiverDistance(At.x, At.y))));
 		M.More[K] = FVector4f(C.rock, C.marsh, C.snow, C.desert);
@@ -2160,10 +2171,36 @@ void ARvWorld::Visit(int32 Index, bool bShow, double Now)
 	}
 }
 
+/** Towns of the desert stand on sand as far as their houses go: see M_Land. A town that grew by a tenth gets its land made again, not one house at a time. */
+void ARvWorld::PaintTowns()
+{
+	if (!Moment || !Moment->Towns || Moment->Towns == SandsOf) return;
+	SandsOf = Moment->Towns;
+	if (RvClimeOf(Moment->Map.get()) != art::Clime::Hot) return;
+	TMap<uint32, FVector> Now = Sands ? *Sands : TMap<uint32, FVector>();
+	TArray<LandRect> Grown;
+	for (const TownSpot& S : *SandsOf)
+	{
+		const FVector* Was = Now.Find(S.id);
+		if (S.radius < 1 || (Was && S.radius < Was->Z * 1.1)) continue;
+		Now.Add(S.id, FVector(S.centre.x, S.centre.y, S.radius));
+		const int32 R = FMath::CeilToInt32(S.radius * 1.1), Cx = FMath::RoundToInt32(S.centre.x), Cy = FMath::RoundToInt32(S.centre.y);
+		Grown.Add({Cx - R, Cy - R, Cx + R, Cy + R});
+	}
+	if (Grown.IsEmpty()) return;
+	Sands = MakeShared<const TMap<uint32, FVector>, ESPMode::ThreadSafe>(MoveTemp(Now));
+	for (const LandRect& Rect : Grown)
+	{
+		Touch(0, Rect);
+		for (FRvTuft& T : Tufts) if (T.Cell.X != MAX_int32 && T.Cell.X * 32 <= Rect.x1 && T.Cell.Y * 32 <= Rect.y1 && T.Cell.X * 32 + 32 >= Rect.x0 && T.Cell.Y * 32 + 32 >= Rect.y0) T.Wanted++;
+	}
+}
+
 void ARvWorld::UpdateLand()
 {
 	const double Now = FPlatformTime::Seconds();
 	FRvSlow Slow(TEXT("land"));
+	PaintTowns();
 	FRvMade Done;
 	int32 Uploads = 0;
 	/* -RvNoLandLimit: as before version 34, everything at once. */
@@ -2204,9 +2241,9 @@ void ARvWorld::UpdateLand()
 		if (Node.Asked == Node.Wanted) continue;
 		Node.Asked = Node.Wanted;
 		Started++; Busy++;
-		UE::Tasks::Launch(TEXT("RvLand"), [Shared = Shared, Made = Made, Net = ShownNet, Index, Version = Node.Wanted, X = Node.X, Y = Node.Y, Size = Node.Size] {
+		UE::Tasks::Launch(TEXT("RvLand"), [Shared = Shared, Made = Made, Net = ShownNet, Sands = Sands, Index, Version = Node.Wanted, X = Node.X, Y = Node.Y, Size = Node.Size] {
 			const FRvReading May(*Shared);
-			if (May) Made->Enqueue(FRvMade{Index, Version, MakeLand(*Shared, Net.get(), X, Y, Size, GridSize)});
+			if (May) Made->Enqueue(FRvMade{Index, Version, MakeLand(*Shared, Net.get(), X, Y, Size, GridSize, Sands.Get())});
 		}, UE::Tasks::ETaskPriority::BackgroundHigh);
 	}
 	if (Busy > 0) NotYet(ERvPart::Land);
@@ -2959,7 +2996,7 @@ void ARvWorld::UpdateGrass()
 		if (T.Cell == Cell && T.Wanted == 1) continue;
 		T.Cell = Cell; T.Wanted = 1; T.bBusy = true;
 		Started++;
-		UE::Tasks::Launch(TEXT("RvGrass"), [Shared = Shared, Mown = Mown, Cell, Now = Moment] {
+		UE::Tasks::Launch(TEXT("RvGrass"), [Shared = Shared, Mown = Mown, Cell, Now = Moment, Sands = Sands] {
 			FRvReading May(*Shared);
 			if (!May) return;
 			FRvGrass G{Cell, 1};
@@ -3021,7 +3058,7 @@ void ARvWorld::UpdateGrass()
 				const float Z = float(Land.Height(Px, Py));
 				const Cover C = Land.CoverAt(X, Y, Z);
 				const FVector N = FVector(Land.Sample(X - 1, Y) - Land.Sample(X + 1, Y), Land.Sample(X, Y - 1) - Land.Sample(X, Y + 1), 2).GetSafeNormal();
-				if (C.sand > 0.25f || C.farm > 0.55f || C.rock > 0.5f || C.snow > 0.4f || C.desert > 0.35f || (bHot && C.town > 0.12f && C.jungle <= C.desert) || N.Z < 0.86 || Land.Water(X, Y, Z) != Terrain::NO_WATER) continue;
+				if (C.sand > 0.25f || C.farm > 0.55f || C.rock > 0.5f || C.snow > 0.4f || C.desert > 0.35f || (bHot && C.jungle <= C.desert && FMath::Max(C.town, SandAt(Sands.Get(), {Px, Py}, C)) > 0.12f && Land.RiverDistance(Px, Py) > 22) || N.Z < 0.86 || Land.Water(X, Y, Z) != Terrain::NO_WATER) continue;
 				const float Lush = FMath::SmoothStep(0.50f, 0.66f, GrassFbm(Px / 6 + 11, Py / 6 + 11)), Dry = FMath::SmoothStep(0.60f, 0.74f, GrassFbm(Px / 10 + 40, Py / 10 + 40)) * (1 - Lush);
 				const bool bBloom = GrassNoise(Px / 17 + 70, Py / 17 - 20) > 0.60f;
 				int32 Kind = RvShort;
