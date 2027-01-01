@@ -1229,7 +1229,8 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 		const Vec3 here = this->lanes->Point(s.lane, s.from + at);
 		m->shift = std::clamp((was.XY() - here.XY()).Dot(this->lanes->Direction(s.lane, s.from + at).Left()), -7.0, 7.0);
 	}
-	if (!moved.empty() || !lost.empty()) this->Thin(); // Also when the one that somebody was overtaking is gone.
+	for (auto &[m, was] : moved) beside.push_back(m);
+	this->Thin(beside); // Also when the one that somebody was overtaking is gone.
 	std::erase_if(this->pace, [&](auto &p) { return !this->lanes->Of(p.first.edge); });
 	std::erase_if(this->junctions, [&](auto &j) { return !this->lanes->At(j.first); });
 	for (auto &[id, v] : this->vehicles) if (v.aim == RoadVehicle::Aim::Yard && !this->lanes->streets->yards.contains(v.goal)) this->Forget(v);
@@ -1237,8 +1238,10 @@ void Traffic::SetStreets(NetworkPtr net, StreetsPtr now, const std::map<uint32_t
 }
 
 /** After roads have changed: private cars that would stand in others, or on a crossing that has become larger, disappear. */
-void Traffic::Thin()
+/** Cars that are in the way of somebody after a change of the roads go. Moved: whose road has changed. Elsewhere nothing is different. */
+void Traffic::Thin(const std::vector<Mover *> &moved)
 {
+	if (moved.empty()) return;
 	/* Points of everybody in squares of 4 metres. With thousands of vehicles this must be quick: it happens at every change of a road. */
 	struct Dot { Vec3 p; int x, y; int next; };
 	static thread_local std::vector<Dot> dots; // Kept, because a new large piece of memory each time costs more than the work.
@@ -1260,14 +1263,23 @@ void Traffic::Thin()
 	std::vector<bool> busy(size_t(1) << 14);
 	auto field = [&](int x, int y) { return size_t((uint32_t(x) * 73856093u ^ uint32_t(y) * 19349663u) >> 5 & uint32_t(busy.size() - 1)); };
 	auto front = [&](Mover &m, int &x, int &y) { const double shift = m.shift; m.shift = 0; Vec3 p; const bool good = this->Point(m, 0.4, p); m.shift = shift; x = good ? int(std::floor(p.x / WIDE)) : 0; y = good ? int(std::floor(p.y / WIDE)) : 0; return good; };
+	std::vector<bool> changed(busy.size());
+	for (Mover *m : moved) each(*m, [&](Vec3 p, int, int) { changed[field(int(std::floor(p.x / WIDE)), int(std::floor(p.y / WIDE)))] = true; return true; });
+	auto beside = [&](const std::vector<bool> &squares, int x, int y) { bool any = false; for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) any |= squares[field(x + dx, y + dy)]; return any; };
 	bool all = false;
-	for (auto &[id, c] : this->cars) if (int x, y; front(c, x, y)) busy[field(x, y)] = true; else all = true;
+	std::vector<std::pair<uint32_t, Car *>> cars;
+	for (auto &[id, c] : this->cars) {
+		int x = 0, y = 0;
+		const bool known = front(c, x, y);
+		if (known && !beside(changed, x, y)) continue;
+		cars.push_back({id, &c});
+		if (known) busy[field(x, y)] = true; else all = true;
+	}
+	if (cars.empty()) return;
 	for (auto &[id, v] : this->vehicles) {
 		if (v.way.empty()) continue;
 		int x, y;
-		bool near = all || v.body > 20 || !front(v, x, y);
-		for (int dx = -1; dx <= 1 && !near; dx++) for (int dy = -1; dy <= 1; dy++) near |= busy[field(x + dx, y + dy)];
-		if (near) put(v);
+		if (all || v.body > 20 || !front(v, x, y) || beside(busy, x, y)) put(v);
 	}
 	/* Two on a crossing whose ways did not meet before the change. */
 	std::map<uint32_t, std::vector<std::pair<uint16_t, double>>> crossing;
@@ -1289,7 +1301,8 @@ void Traffic::Thin()
 	};
 	for (auto &[id, v] : this->vehicles) cross(v);
 	std::vector<uint32_t> gone;
-	for (auto &[id, c] : this->cars) {
+	for (auto &[id, car] : cars) {
+		Car &c = *car;
 		double length = 0;
 		bool path = false; // Two cars cannot meet on a road that has become a path.
 		for (const Strip &s : c.way) {

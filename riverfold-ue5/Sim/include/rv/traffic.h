@@ -246,7 +246,7 @@ private:
 	void Leave(Mover &mover, int queue);
 	void Register(Mover &mover);           ///< On all its strips, and what it has borrowed.
 	void Unregister(Mover &mover);
-	void Thin();
+	void Thin(const std::vector<Mover *> &moved);
 	double PlaceIn(const Mover &mover, int queue) const; ///< Its front, along that strip.
 	Mover *Get(uint32_t key, bool);
 	/** The next one in front of a place on a lane, and the first behind it. */
