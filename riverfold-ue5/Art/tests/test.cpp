@@ -2318,7 +2318,7 @@ static void Greens()
 	int kinds[static_cast<int>(Green::End)] = {};
 	size_t most = 0;
 	for (int i = 0; i < 6000; i++) {
-		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3); a.edge = i % 5 == 4;
+		GreenArt a; a.seed = i; a.radius = 2 + i % 131 * .1; a.clime = static_cast<Clime>(i % 4); a.year = 1880 + i % 7 * 20; a.city = i % 3 == 0; a.folk = static_cast<Folk>(i / 7 % 3); a.edge = i % 5 == 4; a.street = i % 11 * .5;
 		if (i % 5 == 0) a.ground = [](double x, double) { return x * .06; };
 		if (i % 4 == 0) a.taken = [](double x, double y) { return std::hypot(x - 3, y - 2) < 1; };
 		const auto out = BuildGreen(a);
@@ -2326,10 +2326,10 @@ static void Greens()
 		if (out.empty()) continue;
 		const Green kind = GreenOf(a);
 		kinds[static_cast<int>(kind)]++;
-		CHECK(kind != Green::Plaza || a.folk == Folk::Office, "a paved square away from the offices");
+		CHECK(kind != Green::Plaza || (a.folk == Folk::Office && a.street < PLAZA_NEAR), "a paved square away from the offices or the street");
 		CHECK(kind != Green::Pump || a.folk == Folk::Country, "a village pump in a city");
 		most = std::max(most, out.size());
-		for (const Placement &q : out) CHECK(std::hypot(q.frame.o.x, q.frame.o.y) < a.radius && q.scale > 0 && (!a.taken || !a.taken(q.frame.o.x, q.frame.o.y)), "%s stands wrong on a lawn of %.1f m", PieceAt(q.piece).name.c_str(), a.radius);
+		for (const Placement &q : out) CHECK((std::hypot(q.frame.o.x, q.frame.o.y) < a.radius || (kind == Green::Plaza && std::abs(q.frame.o.y) < .01 && q.frame.o.x < a.radius + a.street)) && q.scale > 0 && (!a.taken || !a.taken(q.frame.o.x, q.frame.o.y)), "%s stands wrong on a lawn of %.1f m", PieceAt(q.piece).name.c_str(), a.radius);
 		CHECK(BuildGreen(a).size() == out.size(), "a lawn differs the second time");
 	}
 	for (int k = 0; k < static_cast<int>(Green::End); k++) CHECK(kinds[k] > 20, "lawns of kind %d came %d times", k, kinds[k]);

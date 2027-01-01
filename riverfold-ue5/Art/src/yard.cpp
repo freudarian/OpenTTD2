@@ -354,8 +354,8 @@ std::vector<Placement> BuildPavement(const PavementArt &art)
 	std::vector<Placement> out;
 	if (!art.along || art.length < 10) return out;
 	Random street(art.seed ^ 0x57EE7), r(art.seed * 7 + static_cast<uint64_t>(std::lround(art.length * 100)));
-	constexpr int TREES[] = {piece::OAK, piece::BIRCH, piece::POPLAR, piece::BEECH};
-	constexpr double SIZE[] = {.62, .72, .62, .60};
+	constexpr int TREES[] = {piece::OAK, piece::BIRCH, piece::BEECH, piece::BEECH}; // No poplars: their leaves begin at the ground, before doors and shop windows.
+	constexpr double SIZE[] = {.62, .72, .66, .60};
 	const int kind = street.Below(static_cast<int>(std::size(TREES)));
 	const bool hot = art.clime == Clime::Hot, cold = art.clime == Clime::Cold, toy = art.clime == Clime::Toy;
 	const int tree = hot ? (street.Chance(.6) ? piece::PALM : piece::CITRUS) : toy ? piece::LOLLY : cold ? (street.Chance(.5) ? piece::BIRCH : piece::SPRUCE) : TREES[kind];
@@ -526,9 +526,8 @@ void Greener::Plaza(int tile, V3 paint)
 	const double most = std::min(this->R, 11.0) * std::sqrt(.5);
 	const int nx = std::max(1, static_cast<int>(2 * most / X)), ny = std::max(1, static_cast<int>(2 * most / Y));
 	const double hx = nx * X / 2, hy = ny * Y / 2;
-	for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) {
-		const double x = (i + .5) * X - hx, y = (k + .5) * Y - hy;
-		if (this->art.taken && this->art.taken(x, y)) continue;
+	const auto tiled = [&](double x, double y, double wide = 1) {
+		if (this->art.taken && this->art.taken(x, y)) return;
 		this->Over(tile, x, y);
 		/* Each part leans with the land. */
 		const Frame &f = this->art.frame;
@@ -539,7 +538,9 @@ void Greener::Plaza(int tile, V3 paint)
 		double over = 0;
 		for (double u : {-X / 2, X / 2}) for (double v : {-Y / 2, Y / 2}) over = std::max(over, this->Ground(x + u, y + v) - Dot(p.At({u, v, 0}) - f.o, f.z));
 		p.o = p.o + f.z * std::min(over, .15);
-	}
+		this->out.back().stretch.x = wide;
+	};
+	for (int i = 0; i < nx; i++) for (int k = 0; k < ny; k++) tiled((i + .5) * X - hx, (k + .5) * Y - hy);
 	/** A tree in what stands there already. */
 	const auto grow = [&](int below, double x, double y, double half, double grown) { if (this->Put(below, x, y, half)) { this->used.pop_back(); this->Shade(x, y, grown); this->used.push_back({x, y, half}); } };
 	const double what = this->r.Unit(), room = std::min(hx, hy);
@@ -550,6 +551,13 @@ void Greener::Plaza(int tile, V3 paint)
 	/* Benches with their backs to the edge, and planters on the sides that lead past the square. */
 	for (double a : {-1.0, 1.0}) for (double y = 0; y < hy - 2; y += 2.1) for (double b : {-1.0, 1.0}) if (y > 0 || b > 0) this->Put(piece::BENCH, a * (hx - .5), b * y, .8, a > 0 ? Pi : 0, 1, paint);
 	for (double b : {-1.0, 1.0}) for (double x = 1; x < hx - 2; x += 2) for (double a : {-1.0, 1.0}) this->Put(piece::BOX_PLANTER, a * x, b * (hy - .4), .85, Pi / 2);
+	/* It belongs to the street: a paved way leads there, and a hedge stands on the other three sides. */
+	const double way = this->R + this->art.street - hx;
+	const int parts = static_cast<int>(std::ceil(way / X));
+	for (int i = 0; i < parts; i++) tiled(hx + (i + .5) * way / parts, 0, way / parts / X);
+	const auto hedge = [&](V3 a, V3 b) { FenceLine(this->out, this->art.frame, a, b, this->art.clime == Clime::Hot && this->art.dry ? piece::PICKETS : piece::HEDGE, WHITE, this->art.ground, this->art.taken); };
+	const double wx = hx + .3, wy = hy + .3;
+	hedge({wx, wy, 0}, {-wx, wy, 0}); hedge({-wx, wy, 0}, {-wx, -wy, 0}); hedge({-wx, -wy, 0}, {wx, -wy, 0});
 	if (room > 5) for (double a : {-1.0, 1.0}) if (this->Put(piece::CAFE_SET, a * hx * .45, -a * hy * .5, 1.1, this->r.In(0, 6))) this->Over(piece::PARASOL, a * hx * .45, -a * hy * .5, 0, .8, paint);
 }
 
@@ -718,7 +726,7 @@ Green GreenOf(const GreenArt &art)
 	};
 	const auto want = [&](const Wish &w) {
 		if (art.edge) switch (w.what) { case Green::Grove: return 8.; case Green::Tree: return art.radius < 5 ? 5. : 0.; case Green::Orchard: return 4.; case Green::Allotment: return old ? 2.5 : 1.5; case Green::Paddock: return old ? 2.5 : 1.; case Green::Pond: return .8; case Green::Meadow: return 1.5; default: return 0.; }
-		if (w.what == Green::Plaza) return art.folk == Folk::Office ? w.city : 0.;
+		if (w.what == Green::Plaza) return art.folk == Folk::Office && art.street < PLAZA_NEAR ? w.city : 0.;
 		if (art.folk == Folk::Office) return w.city < 1.6 || w.what == Green::Play ? 0. : w.city;
 		if (w.what == Green::Pump) return art.folk == Folk::Country ? w.village : 0.;
 		return art.city ? w.city : w.village;

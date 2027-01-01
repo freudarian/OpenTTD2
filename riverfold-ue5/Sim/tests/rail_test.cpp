@@ -20,6 +20,7 @@ namespace rv { struct TestVehicles {
 		w.tick -= 12 * World::MONTH; s.town = 0; s.rated.erase(Cargo::People); w.towns->list.erase(1);
 	}
 	static void Set(World &w, const Slab &s) { w.SetSlab(s); }
+	static uint64_t WoodsOf(const World &w) { return w.woods->Digest(); }
 	/** Towns build much at once. */
 	static void Grow(World &w) { for (auto &[id, t] : w.towns->list) for (int k = 0; k < 10; k++) w.TownBuilds(t, true); w.changed.clear(); }
 }; } // What a bankruptcy does.
@@ -1288,7 +1289,7 @@ static void TestWhole()
 static void TestSquare()
 {
 	MapChoices c;
-	c.width = c.depth = 4; c.empty = true;
+	c.width = c.depth = 4; c.empty = true; c.trees = Amount::None;
 	NewGame g;
 	g.map = MapPlan::Make(c, Threads);
 	for (Setting s : {Setting::Disasters, Setting::Breakdowns, Setting::Rivals, Setting::Industries}) g.settings[s] = 0;
@@ -1302,7 +1303,7 @@ static void TestSquare()
 		if (!r.ok) return;
 		auto slab = [&]() -> const Slab & { for (auto &[id, s] : w.Stops()->Plan()->slabs) if (s.station == r.id && s.hall >= 0) return s; std::abort(); };
 		const Vec2 front = slab().HallFront(), at = slab().HallAt().XY();
-		w.Do({1, PlantTrees{Mm((at + front * 14).x), Mm((at + front * 14).y), 15000}}, Threads);
+		if (tracks == 1) w.Do({1, PlantTrees{Mm((at + front * 14).x), Mm((at + front * 14).y), 15000}}, Threads); // The other one lies on bare ground.
 		const int trees = w.Trees()->Count(at + front * 14, 15);
 		TestVehicles::Year(w, r.id, 0, 0);
 		const int32_t year = slab().square_year;
@@ -1311,11 +1312,13 @@ static void TestSquare()
 		Check(slab().square == 1, "stays small in a small town");
 		TestVehicles::Year(w, r.id, 1200, 2500);
 		Check(slab().square == 2, "grows with the people and the town", slab().square);
+		(void)w.Trees(); // The copy for a save, which must not stay as it is.
 		TestVehicles::Year(w, r.id, 5000, 12000);
 		Check(slab().square == 3, "and again", slab().square);
+		Check(w.Trees()->Digest() == TestVehicles::WoodsOf(w), "a save has the cleared ground, also where no tree stood");
 		TestVehicles::Year(w, r.id, 0, 300);
 		Check(slab().square == 3, "never shrinks by itself");
-		Check(w.Trees()->Count(at + front * 14, 15) < trees, "its trees are gone", double(trees - w.Trees()->Count(at + front * 14, 15)));
+		if (tracks == 1) Check(w.Trees()->Count(at + front * 14, 15) < trees, "its trees are gone", double(trees - w.Trees()->Count(at + front * 14, 15)));
 		bool kept = true;
 		const std::vector<Paved> paved = PavedIn(w.Stops()->Plan().get(), nullptr, nullptr, at - Vec2{50, 50}, at + Vec2{50, 50});
 		for (double out = SQUARE_IN + 0.1; out < SQUARES[3].out; out += 1) for (double side = 0.1 - SQUARES[3].half; side < SQUARES[3].half; side += 1) {

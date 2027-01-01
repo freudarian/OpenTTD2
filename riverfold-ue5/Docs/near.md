@@ -247,6 +247,11 @@ When a village becomes a town, or a town a city, its streets, houses and lawns a
 
 Picture: project file riverfold-art/unreal-life/city-dust.png, drawn in Blender with the same sums.
 
+**After the real pictures of 43** (look-43-city, look-43-village-near). Materials again, no new pieces:
+
+- A village street (`busy` 0 in `M_Road`) has a quarter as many repairs, a third as strong, no filled trench and hardly a crack. They were there since version 37, only never looked at from so near. `-RvNoCityDust` now makes cities as quiet as that.
+- In towns and cities a dark, uneven line of dirt lies where the wall meets the pavement, 6 to 36 cm wide, with a paler one before it, and the foot of the wall is darker. The brown of before was there, but at noon it was hardly seen on pale stone. Compare `look 43-city` again.
+
 ## Houses that show their decade (version 44)
 
 Until version 43 a shop, a block of flats or an office of 2020 looked like one of 1880. Now `TownArt::periods` lets them follow the year in which they were built (`PeriodOf` in `town.cpp`): until 1920 as before, until 1960 brick with stepped upper edges, and after that light walls with large windows, some offices of glass since 1985. Of the shops 40 and 30 percent are still built in the old way, so that streets keep their steep roofs. Not in the toy world; in the hot world only flats and offices, as its shops are of clay. Switch: `-RvNoPeriods`.
@@ -362,6 +367,13 @@ Look at this in Unreal: the middle of the largest city from 100 m and from the s
 Since version 43 a town that passes 1000 or 4000 people changes its lawns on that day.
 
 Picture: project file riverfold-art/unreal-life/streets-by-place.png.
+
+**After the real pictures of 43** (look-43-offices, look-43-village, look-43-city). Code only, no new assets, not built in Unreal when this was written:
+
+- A paved square now lies beside a street: less than `PLAZA_NEAR` (3 m) from its pavement, with a paved way to it and a hedge on the other three sides. Farther away a lawn stays a lawn with trees, flowers or a place to rest.
+- Street trees are never poplars any more: their leaves begin at the ground, before doors and shop windows.
+- The street in the middle of a village had no lamps, trees, baskets or benches. Its middle lay exactly on the line between two squares of 256 m, and `FBox2D::IsInside` says no for both. `Within` (RvHomes.cpp) gives it to one of them; the same for field entrances and landmarks. Look for streets without lamps in `look 43-village`.
+- The walled garden below a water tower in the desert, with its small house, belongs to the tower itself (`WaterGarden` in industry.cpp).
 
 ## Baskets on lamps, aerials on roofs (after version 42)
 
