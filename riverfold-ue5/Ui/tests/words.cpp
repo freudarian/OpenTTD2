@@ -172,9 +172,9 @@ static void TestFit(const std::filesystem::path &file, const std::vector<std::pa
 		const std::vector<std::string> usual = dots();
 		look.say = [&](const std::string &s) { auto is = known.find(s); if (is == known.end()) is = known.emplace(s, l.Say(s)).first; said.emplace(is->second, s); return is->second; };
 		for (const std::string &cut : dots()) {
-			const auto is = std::find_if(said.begin(), said.end(), [&](const auto &s) { return s.first.starts_with(cut); });
+			const auto is = std::find_if(said.begin(), said.end(), [&](const auto &s) { return s.first.find(cut) != std::string::npos; }); // It may be the second line.
 			const std::string &english = is == said.end() ? cut : is->second;
-			if (std::none_of(usual.begin(), usual.end(), [&](const std::string &u) { return english.starts_with(u); })) cuts.emplace(english + "   ->   " + (is == said.end() ? "?" : is->first) + "   ->   " + cut + "...", int(window));
+			if (std::none_of(usual.begin(), usual.end(), [&](const std::string &u) { return english.find(u) != std::string::npos; })) cuts.emplace(english + "   ->   " + (is == said.end() ? "?" : is->first) + "   ->   " + cut + "...", int(window));
 		}
 	}
 	Show(cuts, ".fit." + l.key);

@@ -326,3 +326,4 @@ en all your road vehicles
 en Number of industries
 en Power station near {1}
 en Show Power station near {1}
+en On the way to the nearest {1}, {2} km/h.

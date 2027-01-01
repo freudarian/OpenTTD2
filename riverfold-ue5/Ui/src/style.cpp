@@ -93,7 +93,7 @@ std::string Grouped(const std::string &digits, const Style &s)
 std::string Put(const Figure &f, const Style &s, bool number)
 {
 	std::string out = f.grouped ? Grouped(f.whole, s) : f.whole;
-	/* A dot without a unit behind it may be a version. */
+	/* A dot without a unit behind it may be a version, but not when there is nothing else, as beside a graph. */
 	if (!f.part.empty()) out += (number && s.groups == Style::Groups::Dot ? "," : ".") + f.part;
 	return out;
 }
@@ -234,7 +234,7 @@ static std::string Written(const Style &s, const std::string &t, const Terms &wo
 		if (const size_t end = DateAt(t, i, s, words, out)) { i = end; continue; }
 		if (const size_t end = RowAt(t, i, s, words, out)) { i = end; continue; }
 		const Figure f = FigureAt(t, i);
-		if (f.plain) out += rv::Cut(t, i, f.end - i); else out += Put(f, s, f.end < t.size() && t[f.end] == '%');
+		if (f.plain) out += rv::Cut(t, i, f.end - i); else out += Put(f, s, f.end < t.size() ? t[f.end] == '%' : !i);
 		i = f.end;
 	}
 	return out;

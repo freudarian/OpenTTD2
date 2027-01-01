@@ -602,6 +602,8 @@ en Power station near {1}
 # to
 en Show Power station near {1}
 # to
+en On the way to the nearest {1}, {2} km/h.
+# to
 
 # Sim cipher
 en Riverfold
@@ -2380,7 +2382,7 @@ en This has a gap that the English sentence does not have.
 # to
 en At most 20 of these for one sentence.
 # to
-en A line begins with language, name, maker, base, ones, en, to, one, few, in, kind, form or when.
+en A line begins with language, name, maker, likes, base, ones, en, to, one, few, in, kind, form or when.
 # to
 
 # Sim layers

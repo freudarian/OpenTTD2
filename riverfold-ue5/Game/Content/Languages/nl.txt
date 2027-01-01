@@ -685,7 +685,7 @@ to goederen
 # to
 
 en valuables
-to waardevolle spullen
+to kostbaarheden
 
 # to
 
@@ -1055,7 +1055,7 @@ to kolenmijn
 # to
 
 en power station
-to energiecentrale
+to centrale
 
 # to
 
@@ -1255,7 +1255,7 @@ to {1}e van {2}
 # to
 
 en Loading at {1}, {2} of {3}.
-to Laadt in {1}, {2} van {3}.
+to Laadt {2}/{3} in {1}.
 
 # to
 
@@ -1310,7 +1310,7 @@ to {1} Kolenmijn
 # to
 
 en {1} Power Station
-to {1} Energiecentrale
+to {1} Centrale
 
 # to
 
@@ -1545,12 +1545,18 @@ to Aantal industrieën
 # to
 
 en Power station near {1}
-to Energiecentrale bij {1}
+to Centrale bij {1}
 
 # to
 
 en Show Power station near {1}
-to Toon Energiecentrale bij {1}
+to Toon Centrale bij {1}
+
+# to
+
+en On the way to the nearest {1}, {2} km/h.
+to Naar de {1}, {2} km/u.
+when 1 n Naar het {1}, {2} km/u.
 
 # Sim cipher
 
@@ -2787,7 +2793,7 @@ to Nieuwe industrieën door bedrijven
 # to
 
 en Not possible, on a place that you choose, mines only by searching, or both.
-to Niet mogelijk, op een plek die je kiest, mijnen alleen door te zoeken, of allebei.
+to Niet, op een gekozen plek, door te zoeken, of allebei.
 
 # to
 
@@ -3057,7 +3063,7 @@ to Hoe goed concurrenten zijn
 # to
 
 en Slow and careless, normal, or quick and sharp. For those that start from now on.
-to Langzaam en slordig, gewoon, of snel en scherp. Voor wie vanaf nu begint.
+to Traag en slordig, gewoon, of snel en scherp. Voor wie nu nog begint.
 
 # to
 
@@ -3187,7 +3193,7 @@ to Concurrenten met treinen
 # to
 
 en Whether companies of the computer may begin new railways. What they have stays.
-to Of computerbedrijven nieuwe spoorlijnen mogen beginnen. Wat ze hebben, blijft.
+to Of ze nieuwe spoorlijnen mogen beginnen. Wat ze hebben, blijft.
 
 # to
 
@@ -4504,17 +4510,17 @@ to Cirkelt boven {1}.
 # to
 
 en Lands at {1}.
-to Landt in {1}.
+to Landt op {1}.
 
 # to
 
 en On the way to {1}, slowly because of a defect, {2} km/h.
-to Onderweg naar {1}, langzaam door een defect, {2} km/u.
+to Naar {1}, langzaam door een defect, {2} km/u.
 
 # to
 
 en On the way to {1}, {2} km/h.
-to Onderweg naar {1}, {2} km/u.
+to Naar {1}, {2} km/u.
 
 # to
 
@@ -5663,11 +5669,6 @@ to Dit heeft een gat dat de Engelse zin niet heeft.
 
 en At most 20 of these for one sentence.
 to Hooguit 20 hiervan voor één zin.
-
-# to
-
-en A line begins with language, name, maker, base, ones, en, to, one, few, in, kind, form or when.
-to Een regel begint met language, name, maker, base, ones, en, to, one, few, in, kind, form of when.
 
 # Sim layers
 
@@ -8238,12 +8239,12 @@ to Staat in {1}.
 # to
 
 en Loading at {1}, {2} of {3} {4} {5}.
-to Laadt in {1}, {2} van {3} {4} {5}.
+to Laadt {2}/{3} {4} {5} in {1}.
 
 # to
 
 en Loading at {1}, {2} of {3} {4}.
-to Laadt in {1}, {2} van {3} {4}.
+to Laadt {2}/{3} {4} in {1}.
 
 # Sim paper
 
@@ -13020,7 +13021,7 @@ to Grondstoffen
 # to
 
 en Products and valuables
-to Producten en waardevolle spullen
+to Producten en kostbaarheden
 
 # to
 
@@ -15257,8 +15258,7 @@ to Kanalen, aanlegplaatsen en scheepswerven
 # to
 
 en Aircraft
-to Vliegtuig
-in title Vliegtuigen
+to Vliegtuigen
 
 # to
 
@@ -15348,7 +15348,7 @@ to Opnieuw
 # to
 
 en Builds again what you took back last
-to Bouwt weer wat je het laatst terugdraaide
+to Doet de laatste stap opnieuw
 
 # to
 
@@ -20031,7 +20031,7 @@ to {1}na het einde
 # to
 
 en At the end of its life
-to Aan het einde van de levensduur
+to Aan het einde
 
 # to
 
@@ -21731,7 +21731,7 @@ to Banen
 # to
 
 en It takes
-to Het neemt aan
+to Neemt aan
 
 # to
 
@@ -21936,7 +21936,7 @@ to Opslag
 # to
 
 en From 100 come
-to Uit 100 komt
+to Levert per 100
 
 # to
 
@@ -21956,7 +21956,7 @@ to Het komt van: {1}
 # to
 
 en It makes
-to Het maakt
+to Maakt
 
 # to
 
@@ -23867,7 +23867,7 @@ to Sneller bewegen
 # to
 
 en Hold it while the camera moves
-to Houd hem vast terwijl de camera beweegt
+to Ingedrukt houden bij het bewegen
 
 # to
 
@@ -23912,7 +23912,7 @@ to Bestuurdersstoel
 # to
 
 en Sit in the chosen vehicle, or get out
-to Ga in het gekozen voertuig zitten, of stap uit
+to In het gekozen voertuig, of eruit
 
 # to
 
@@ -24077,7 +24077,7 @@ to Door industrieën heen kijken
 # to
 
 en Hold it: industries become glass
-to Houd vast: industrieën worden glas
+to Ingedrukt: industrieën van glas
 
 # to
 
@@ -24107,7 +24107,7 @@ to Door bovenleiding heen kijken
 # to
 
 en Hold it: wires become glass
-to Houd vast: bovenleiding wordt glas
+to Ingedrukt: bovenleiding van glas
 
 # to
 
@@ -24252,7 +24252,7 @@ to Meer gereedschap
 # to
 
 en The window with all other tools
-to Het venster met al het andere gereedschap
+to Al het andere gereedschap
 
 # to
 
@@ -24322,7 +24322,7 @@ to Bruggen die opengaan
 # to
 
 en Low bridges that open for ships
-to Lage bruggen die opengaan voor schepen
+to Lage bruggen die opengaan
 
 # to
 
@@ -24377,7 +24377,7 @@ to Draai het
 # to
 
 en What you place turns, or goes to the other side. Ctrl and the wheel do this too
-to Wat je neerzet draait, of gaat naar de andere kant. Ctrl en het wiel doen dit ook
+to Draait het, of zet het aan de andere kant. Ook met Ctrl en het wiel
 
 # to
 
@@ -25042,7 +25042,7 @@ to Gereedschap
 # to
 
 en Drawing
-to Tekening
+to Tekenen
 
 # to
 
@@ -27330,7 +27330,6 @@ to Klik om te zien waar het gebeurde
 
 en Open
 to Open
-in button Openen
 
 # to
 
@@ -32487,7 +32486,7 @@ to Hangaar van {1}
 # Ui settings
 
 en The final result is shown after this year. You can go on after it.
-to Na dit jaar komt de einduitslag. Je kunt daarna verdergaan.
+to Hierna komt de einduitslag. Je kunt dan verder.
 
 # to
 
@@ -32517,7 +32516,7 @@ to Hoe mensen bij een station komen. Niet over sporen: het heeft aan elke kant e
 # to
 
 en As many as you like, only as much noise as a town bears, or a fixed number for each town.
-to Zoveel als je wilt, alleen zoveel lawaai als een stad verdraagt, of een vast aantal per stad.
+to Zoveel als je wilt, naar het lawaai dat een stad verdraagt, of een vast aantal.
 
 # to
 
@@ -32812,7 +32811,7 @@ to {1} met een bestemming
 # to
 
 en Each load wants to go to a certain station. Otherwise any place that takes it is good.
-to Elke lading wil naar een bepaald station. Anders is elke plek goed die haar aanneemt.
+to Elke lading wil naar een vast station, of elke plek is goed.
 
 # to
 
@@ -33963,7 +33962,7 @@ to Voedsel
 # to
 
 en Valuables
-to Waardevolle spullen
+to Kostbaarheden
 
 # to
 
@@ -35979,7 +35978,7 @@ to Er wordt gezocht wie verdergaat met het spel.
 # to
 
 en The connection is broken. Coming back by itself.
-to De verbinding is verbroken. Ze komt vanzelf terug.
+to De verbinding is verbroken. Die komt vanzelf terug.
 
 # Ui tools
 
@@ -37749,7 +37748,7 @@ to Klik op een brug om er een ander soort voor te kiezen.
 # to
 
 en It gets a higher speed, or another look. The traffic goes on.
-to Ze krijgt een hogere snelheid, of een ander uiterlijk. Het verkeer rijdt door.
+to Hij krijgt een hogere snelheid, of een ander uiterlijk. Het verkeer rijdt door.
 
 # to
 
@@ -37799,7 +37798,7 @@ to Klik op een kruispunt van wegen om er een rotonde van te maken.
 # to
 
 en It takes more room than the crossing. Who drives around goes first.
-to Ze heeft meer ruimte nodig dan het kruispunt. Wie erop rijdt, gaat voor.
+to Die heeft meer ruimte nodig dan het kruispunt. Wie erop rijdt, gaat voor.
 
 # to
 

@@ -77,3 +77,15 @@ to der Preis {1.of}         asks for the form. A word without it comes as it is
 - Do not make a sentence of two halves to save a line: a whole sentence always sounds better.
 - At this moment the game does not tell where a text stands, so `in button`, `in title` and `in column` only work for who calls `Say` with a place. Choose a word that fits everywhere.
 - A small word gets a capital at the beginning by itself.
+
+## What stays English for now
+
+Looked through on 2027-01-01. Everything that `WriteText` draws, the windows, the tips, the news, the newspaper and the ticker are translated. These are not:
+
+| What | Where | What it needs |
+|---|---|---|
+| Names on the boards of great works and waypoints in the world | `RvNearShow.cpp`, `FRvWords` | `RvBare(W.Text)` there, on the game thread, but not for the signs that players write. The boards must be made again after another language |
+| The two example stories and the example add-ons | `Scripted/*.txt`, `AddOns/*` | An add-on can bring its own words: `file language nl` in add-ons.md |
+| A report that a player sends | `RvFillReports` | Nothing: who makes the game reads it |
+| The log, and answers of the server without a window | `UE_LOG`, `Server` | Nothing |
+| Names of companies, towns, models and makers; licences in the credits | `Languages/same.txt` | Nothing: they are names |
