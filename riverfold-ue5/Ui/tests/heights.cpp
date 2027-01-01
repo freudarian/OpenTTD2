@@ -121,7 +121,7 @@ static void TestWorld()
 	/* Light is at the right and below: the east and the south. East is where x is small. */
 	Check(plan && plan->Height(-1700, -850) > plan->Height(1000, 850) + 150 && plan->Height(1950, 0) < 0, "east is at the right, and the south below", plan ? plan->Height(-1700, -850) : 0);
 	/* Real towns beside it. */
-	auto list = [&](const std::string &text) { Given g; g.text = text; return button(8).Do(g); };
+	auto list = [&](const std::string &text) { Given g; g.text = text; return button(15).Do(g); };
 	auto refused = [&](const std::string &text) { const Act a = list(text); return !a.map && a.run ? a.run() : std::string(); };
 	Check(refused("One, 10, 10, 200\nTwo, 5\n").starts_with("Line 2 ") && refused("# nothing").starts_with("There are no") && refused("Far, 120, 5").starts_with("Far lies outside") && refused("Ja\xE9n, 5, 5").find("UTF-8") != std::string::npos, "a list that is wrong: " + refused("One, 10, 10, 200\nTwo, 5\n"));
 	const Act real = list("\xEF\xBB\xBFsize, 400, 200\r\n# Towns\r\nRight, 300, 60, 3000\r\nLow, 320, 160\r\nWet, 1, 100, 200\r\n");
@@ -145,7 +145,7 @@ static void TestWorld()
 		Check(worst < 12 && shelf.map.town_wishes[0].x == right.x && shelf.map.town_wishes[0].y == right.y, "they turn with the picture", worst);
 		one.number = 2; shelf.map = *row(200).buttons[0].Do(one).map;
 		Check(shelf.map.width == 8 && shelf.map.town_wishes[0].x == 2 * right.x && shelf.map.town_wishes[0].y == right.y, "and grow with the map");
-		const Act without = button(9).Do({});
+		const Act without = button(16).Do({});
 		Check(without.map && without.map->town_wishes.empty() && without.map->towns == MapChoices().towns && without.map->picture, "without the list again");
 	}
 	const Act back = button(7).Do({});
