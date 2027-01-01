@@ -82,14 +82,14 @@ checks) n=${2:-all}; shift; shift; f=Packaged/Development/Windows/Riverfold/Save
 	if [ "$n" = all ]; then one checks -RvChecks "$@"; else one checks -RvChecks=$n "$@"; fi
 	case $n in all|keys) one checks-restart -RvChecks=restart "$@";; esac
 	[ "$n" = all ] && { bash Scripts/dev.sh checks tunnel "$@"; bash Scripts/dev.sh checks scenes "$@"; } ;;
-# Pictures of all that is new, without the mouse and without a window on the screen: rv_looks builds the situations (Ui/tools/looks.cpp), the game places the camera, draws or opens a window. In Packaged/Look, with list.txt: what each should show. "look 39" makes only those with 39 in the name; also a part of a name, as "look edge".
+# Pictures of all that is new, without the mouse and without a window on the screen: rv_looks builds the situations (Ui/tools/looks.cpp), the game places the camera, draws or opens a window. In Packaged/Look, with list.txt: what each should show. "look 39" makes only those with 39 in the name; also a part of a name, as "look edge". With -RvHold=20 each scene then stands for 20 seconds while the world goes on, and the report says how fast that was: look 42-offices -RvHold=20 -ResX=3440 -ResY=1440. With -RvHoldMoves as well the mouse goes round in it, not the real one.
 look) n=$2; shift; shift; d=Packaged/Development/Windows/Riverfold; f=$d/Saved/Tests; o=Packaged/Look
 	rm -f "$f"/SaveGames/look-*.riverfold "$f"/SaveGames/scenes.txt "$f"/SaveGames/list.txt "$f"/look-*.png "$f/look.txt" "$o"/look-*.png "$o/list.txt"; mkdir -p "$f/SaveGames" "$o"
 	cmake -S Ui -B Ui/build > /dev/null && cmake --build Ui/build --config Release --parallel --target rv_looks 2>&1 | grep -E "error|FAILED"
 	s=$(ls Ui/build/Release/rv_looks.exe Ui/build/rv_looks.exe Ui/build/rv_looks 2>/dev/null | head -n 1); [ -n "$s" ] || { echo "FAILED look: rv_looks was not built"; exit 1; }
 	"$s" "$f/SaveGames" $n | grep FAIL && echo "FAILED look: not every situation could be made"
 	[ -s "$f/SaveGames/list.txt" ] || { echo "FAILED look: no picture has $n in its name"; exit 1; }
-	run 3000 $d/Binaries/Win64/Riverfold.exe -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=scenes -RvTest=look "$@" # Without the old tools, which only tests still have.
+	run 3000 $d/Binaries/Win64/Riverfold.exe "$@" -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -nosound -unattended -RvKeys -RvOnlyBars -RvChecks=scenes -RvTest=look # Without the old tools, which only tests still have. What was asked for comes first, because the first of two sizes counts.
 	cat "$f/look.txt"; cp "$f"/look-*.png "$o/" 2>/dev/null
 	# What did not come stands in the list, so that nobody judges an empty picture.
 	while IFS= read -r l; do x=${l%%:*}; w=$(sed -n "s/^FAILED scenes: $x: //p" "$f/look.txt" 2>/dev/null | paste -sd ';'); [ -e "$o/look-$x.png" ] || w="there is no picture"

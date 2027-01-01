@@ -132,11 +132,11 @@ static UMaterialParameterCollection* SkyValues()
 	Made = NewObject<UMaterialParameterCollection>(Package, TEXT("MPC_Sky"), RF_Public | RF_Standalone);
 	uint32 Number = 1;
 	/* Always the same ids, so that a material made earlier still finds them. */
-	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea"), TEXT("WindX"), TEXT("WindY"), TEXT("DriftX"), TEXT("DriftY"), TEXT("AllLand"), TEXT("PlainStreets"), TEXT("Grit")})
+	for (const TCHAR* Name : {TEXT("Wet"), TEXT("White"), TEXT("Lamps"), TEXT("LampGlow"), TEXT("Windows"), TEXT("WindowGlow"), TEXT("World"), TEXT("Autumn"), TEXT("Bloom"), TEXT("Bare"), TEXT("Grass"), TEXT("FarSea"), TEXT("WindX"), TEXT("WindY"), TEXT("DriftX"), TEXT("DriftY"), TEXT("AllLand"), TEXT("PlainStreets"), TEXT("Grit"), TEXT("Reach")})
 	{
 		FCollectionScalarParameter P;
 		P.ParameterName = Name;
-		P.DefaultValue = FCString::Strcmp(Name, TEXT("FarSea")) == 0 ? 1 : 0;
+		P.DefaultValue = FCString::Strcmp(Name, TEXT("FarSea")) == 0 || FCString::Strcmp(Name, TEXT("Reach")) == 0 ? 1 : 0;
 		P.Id = FGuid(0x52760001, Number++, 0, 0);
 		Made->ScalarParameters.Add(P);
 	}
@@ -287,10 +287,10 @@ float2 size = float2(210, 135); float shift = RvHash(float2(floor(F.y / size.y),
 float2 id = float2(floor((F.x + shift) / size.x), floor(F.y / size.y));
 float2 in2 = float2(F.x + shift, F.y) - id * size;
 float edge = min(min(in2.x, size.x - in2.x), min(in2.y, size.y - in2.y));
-/* Some fields are divided once more. PaintedField in Art/src/fence.cpp is the same sum: real hedges stand on these edges up to 420 m away, and the strip below them is narrow. Change both together. */
+/* Some fields are divided once more. PaintedField in Art/src/fence.cpp is the same sum: real hedges stand on these edges up to 420 m away, times Reach at the lower levels, and the strip below them is narrow. Change both together. */
 float middle = size.x * 0.5, cut = step(RvHash(id + block * 31 + 5), 0.4);
 edge = min(lerp(edge, min(edge, abs(in2.x - middle)), cut), (0.5 - max(inblock.x, inblock.y)) * 1500); id.x += 0.5 * cut * step(middle, in2.x);
-float hedge = saturate((lerp(1.1, 3.2, smoothstep(260, 430, dist)) - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
+float hedge = saturate((lerp(1.1, 3.2, smoothstep(260 * Reach, 430 * Reach, dist)) - edge) / max(fwidth(edge), 0.8) + 0.5) * saturate(9 / max(fwidth(edge), 0.01));
 float farmed = saturate(farm * 3 - 1.2);
 float3 crop = 0;
 /* From here on each kind of land is only worked out where it shows. With All = 1 (-RvAllLand) everything is, to measure what that saves; the colours are the same. */
@@ -396,7 +396,7 @@ float a = 0, bx = 0, by = 0;
 Bump = normalize(normalize(N) - float3(bx - a, by - a, 0) * amount * 2.6 - float3(lean * wood, 0));
 Rough = lerp(lerp(lerp(0.92, 0.80, stony), 0.62, white), 0.35, marsh * puddle * 0.8 * close) - 0.25 * Wet * (1 - white);
 return col;
-)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"All", K.Sky(TEXT("AllLand"))}, {"Grass", K.Sky(TEXT("Grass"))}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bare", K.Sky(TEXT("Bare"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
+)"), CMOT_Float3, {{"WP", K.Add<UMaterialExpressionWorldPosition>()}, {"Cam", K.Add<UMaterialExpressionCameraPositionWS>()}, {"VC", nullptr}, {"N", K.Add<UMaterialExpressionVertexNormalWS>()}, {"UV0", Uv(0)}, {"UV1", Uv(1)}, {"UV2", Uv(2)}, {"Wet", K.Weather(true)}, {"White", K.Weather(false)}, {"World", K.Sky(TEXT("World"))}, {"All", K.Sky(TEXT("AllLand"))}, {"Grass", K.Sky(TEXT("Grass"))}, {"Reach", K.Sky(TEXT("Reach"))}, {"Autumn", K.Sky(TEXT("Autumn"))}, {"Bare", K.Sky(TEXT("Bare"))}}, {{"Bump", CMOT_Float3}, {"Rough", CMOT_Float1}});
 		auto* Join = K.Code(TEXT("return float4(RGB, A);"), CMOT_Float4, {{"RGB", nullptr}, {"A", nullptr}});
 		auto* V = K.Add<UMaterialExpressionVertexColor>();
 		Connect(Join->Inputs[0].Input, V, 0);

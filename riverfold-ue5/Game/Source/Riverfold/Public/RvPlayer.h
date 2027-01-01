@@ -79,6 +79,9 @@ struct FRvButton { FBox2D Box; ERvAct Act; int32 Value; };
 
 struct FRvPng { uint64 Key = 0; uint32 Sum = 0; double At = -1; }; ///< Which PNG a texture was made from.
 struct FRvFrame { float Time, Ms, Game, Render, Gpu, Brush, Stream; int32 Part; float Of[int32(rvui::Cost::COUNT)] = {}; }; ///< Of: what each part of the game took.
+FRvFrame RvFrameNow(double Time, float Ms, int32 Part, float Brush, float Stream); ///< With what the engine says about the frame before.
+#define RV_SPEEDS TEXT("fps | average ms | 95% | 99% | longest | over 25 ms | over 50 ms | GPU ms | game ms | render ms")
+FString RvSpeeds(const TArray<FRvFrame>& Frames, int32 Part = -1); ///< These numbers for one part, or for all. Empty without frames.
 
 /** Seconds that a picture of a test waits at least. The eye gets used to a dark sky by one stop in a second, so with an hour or weather of its own it takes longer. */
 inline double RvEyeWait(double Least)

@@ -64,6 +64,7 @@ namespace
 		double High = 0;                     ///< Pixels.
 		int32 Stage = 0;                     ///< Of playing together: how many worlds came.
 		FVector Mark = FVector::ZeroVector;  ///< A place and its height.
+		TArray<FRvFrame> Held;               ///< While a scene stands still.
 	};
 	/** Never deleted: see RvBeforeEnd. */
 	FRun& Run() { static FRun* const Is = new FRun; return *Is; }
@@ -1003,10 +1004,33 @@ void ARvPlayer::PressChecks(float Delta)
 				if (Most > 10) Snap(*(Name + TEXT("-before")));
 				Until(Most, [Happens] { FRun& Is = Run(); if (Is.Time - Is.Turned < 0.25) return false; Is.Turned = Is.Time; return Happens(); });
 				Do([Check, Happens, Name, What = Scene[1]] { Check(Happens(), Name + TEXT(": ") + What); });
-				Wait(2);
+				Wait(RvEyeWait(2));
 				Do([Check, Stands, Name] { const bool bOk = Stands(); Check(bOk, Name + (bOk ? TEXT(": ready for the picture") : TEXT(": the window, line, strip, colours or birds did not come"))); });
 				Snap(*Name);
 				Do([Check, Stands, Name] { if (!Stands()) Check(false, Name + TEXT(": the window, line, strip, colours or birds went away before the picture was taken")); });
+				/* -RvHold=20: how fast the game is at this place for so many seconds. The camera stands still and the world goes on. With -RvHoldMoves the mouse goes round in the picture all the time, without the real one. */
+				static const double Seconds = [] { double S = 0; FParse::Value(FCommandLine::Get(), TEXT("RvHold="), S); return S; }();
+				static const bool bCircles = FParse::Param(FCommandLine::Get(), TEXT("RvHoldMoves"));
+				if (Seconds > 0)
+				{
+					Wait(2); // The picture is being written.
+					Do([this] { Run().Held.Empty(); LastCycles = FPlatformTime::Cycles64(); });
+					Until(Seconds, [this] {
+						FRun& Is = Run();
+						const uint64 Cycles = FPlatformTime::Cycles64();
+						Is.Held.Add(RvFrameNow(Is.Time, float(FPlatformTime::ToMilliseconds64(Cycles - LastCycles)), 0, 0, 0));
+						LastCycles = Cycles;
+						if (bCircles) HeldAt = FVector2D(Focus.X, Focus.Y) + FVector2D(FMath::Cos(Is.Time * 2), FMath::Sin(Is.Time * 2)) * (Distance * 0.12);
+						return false;
+					});
+					Do([this, Note, Check, Stands, Name] {
+						const int32 N = Run().Held.Num();
+						Note(Name + FString::Printf(TEXT(", held for %.0f s (%d frames): "), Seconds, N) + RV_SPEEDS);
+						Note(Name + TEXT(" = ") + RvSpeeds(Run().Held));
+						Check(N > 1 && Stands(), Name + TEXT(": it is still there after the measuring"));
+						if (bCircles) HeldAt.Reset();
+					});
+				}
 			}
 			First({}, FString()); // The next world begins as usual.
 			if (Games.IsValidIndex(Here + 1))
