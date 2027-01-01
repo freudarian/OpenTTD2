@@ -11,7 +11,7 @@ add_library(rv STATIC ${RV_SOURCES})
 target_sources(rv INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/missed.cpp) # Every test fails when something was asked that is not there.
 target_include_directories(rv PUBLIC include)
 if(WIN32)
-    target_link_libraries(rv PUBLIC ws2_32 bcrypt) # Only for wire.cpp and secret.cpp.
+    target_link_libraries(rv PUBLIC ws2_32 iphlpapi bcrypt) # Only for wire.cpp, router.cpp and secret.cpp.
 endif()
 if(MSVC)
     target_compile_options(rv PUBLIC /W4 /wd4458 /fp:precise /utf-8)
@@ -151,6 +151,10 @@ endforeach()
 add_executable(wire_test tests/wire_test.cpp)
 target_link_libraries(wire_test PRIVATE rv Threads::Threads)
 add_test(NAME online_wire COMMAND wire_test)
+
+add_executable(router_test tests/router_test.cpp)
+target_link_libraries(router_test PRIVATE rv Threads::Threads)
+add_test(NAME online_router COMMAND router_test)
 if(UNIX) # Somebody in the middle, written with the sockets of Linux.
     add_executable(line_test tests/line_test.cpp)
     target_link_libraries(line_test PRIVATE rv Threads::Threads)

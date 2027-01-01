@@ -1,6 +1,7 @@
 // Riverfold: two copies of the whole of playing together, over a real line inside this computer, used only through their windows.
 #include "look.h"
 #include "rvui/together.h"
+#include "../../Sim/tests/pretend_router.h"
 
 namespace rvui {
 
@@ -60,7 +61,7 @@ static void TestPlay()
 	Player &a = *anna;
 	auto frame = [&](double seconds = 0.004) { a.t.Update(seconds); if (bob) bob->t.Update(seconds); };
 	a.See(Window::Play, true);
-	Check(!a.Press(Window::Play, "Open").empty(), "nothing to open yet");
+	Check(!a.Press(Window::Play, "Open at home").empty(), "nothing to open yet");
 	Check(a.Press(Window::Play, "How others see you", Text("Anna")).empty(), "a name");
 	Check(bob->Press(Window::Play, "How others see you", Text("Bob")).empty() && !bob->Press(Window::Play, "How others see you", Text("")).empty(), "another name, and not an empty one");
 	a.t.Begin(std::move(world), 1);
@@ -73,7 +74,7 @@ static void TestPlay()
 	Check(a.Press(Window::Play, "Only to change when another program uses this number", port).empty() && a.Press(Window::Play, "Name of the game", Text("x")).size(), "a port");
 	Check(a.Press(Window::Play, "The name of the game, for who looks for it", Text("The valley")).empty(), "a name for the game");
 	Check(a.Press(Window::Play, "Only who knows the password can come in. Empty: none", Text("sesame")).empty(), "a password");
-	const std::string no = a.Press(Window::Play, "Open");
+	const std::string no = a.Press(Window::Play, "Open at home");
 	Check(no.empty() && a.t.Is() == Together::Role::Open, "the game is open " + no);
 	a.See(Window::Play, true, "play-open");
 
@@ -181,7 +182,7 @@ static void TestPlay()
 	for (int i = 0; i < 100; i++) frame();
 	Check(bob->t.Now() && !bob->t.Do({0, EconomyCommand{Borrow{}}}).result.ok, "and still sees the world");
 	const int worlds = bob->fresh;
-	Check(a.Press(Window::Play, "Open").empty(), "Anna opens it again");
+	Check(a.Press(Window::Play, "Open at home").empty(), "Anna opens it again");
 	Until([&] { frame(0.02); return !bob->t.Ended() && bob->t.Status().empty(); }, 60);
 	Check(bob->fresh == worlds && !bob->t.Ended() && bob->t.Company() == his, "and Bob is there by himself, in his company, without loading the world again", bob->fresh);
 	bob->told.clear();
@@ -193,7 +194,7 @@ static void TestPlay()
 	/* Anna stops for good. Bob opens the game, and Anna finds her company there. */
 	const uint8_t hers = a.t.Company();
 	a.t.End();
-	Check(bob->Press(Window::Play, "Open").empty() && bob->t.Is() == Together::Role::Open, "Bob opens it");
+	Check(bob->Press(Window::Play, "Open at home").empty() && bob->t.Is() == Together::Role::Open, "Bob opens it");
 	Check(a.t.Join("127.0.0.1:28475").empty(), "Anna knocks");
 	Until([&] { frame(); return a.t.Is() == Together::Role::Guest && a.t.Company(); }, 60);
 	Check(a.t.Is() == Together::Role::Guest && a.t.Company() == hers && hers && hers != his, "and has her company again: " + (a.told.empty() ? a.t.Status() : a.told.back()) + " " + std::to_string(int(a.t.Is())), a.t.Company());
@@ -217,7 +218,7 @@ static void TestFollow()
 	p[0].Press(Window::Play, "The name of the game, for who looks for it", Text("The valley"));
 	p[0].t.Begin(Busy(1, 2, 4), 1);
 	p[0].Press(Window::Play, "Only who knows the password can come in. Empty: none", Text("sesame"));
-	Check(p[0].Press(Window::Play, "Open").empty(), "Anna opens a game with a password");
+	Check(p[0].Press(Window::Play, "Open at home").empty(), "Anna opens a game with a password");
 	for (int i = 1; i < 3; i++) {
 		p[i].t.Join("127.0.0.1:28480");
 		Until([&] { frame(); return p[i].t.NeedsPassword(); });
@@ -279,7 +280,7 @@ static void TestFollow()
 			port.number = 28482;
 			wrong.Press(Window::Play, "Only to change when another program uses this number", port);
 			wrong.t.Begin(Small(), 0);
-			Check(wrong.Press(Window::Play, "Open").empty(), "something else has the port of Cleo");
+			Check(wrong.Press(Window::Play, "Open at home").empty(), "something else has the port of Cleo");
 			p[2].t.Join("127.0.0.1:28480");
 			Until([&] { frame(); return p[2].t.NeedsPassword(); });
 			p[2].Press(Window::Play, "Password", Text("sesame"));
@@ -310,7 +311,7 @@ static void TestFollow()
 	port.number = 28482;
 	other.Press(Window::Play, "Only to change when another program uses this number", port);
 	other.t.Begin(Small(), 0);
-	Check(other.Press(Window::Play, "Open").empty(), "another game");
+	Check(other.Press(Window::Play, "Open at home").empty(), "another game");
 	Check(p[1].Press(Window::Play, "Follow the others").empty() && p[1].t.Status() == "Looking for who goes on with the game.", "Bob follows");
 	const double from = Now();
 	Until([&] { frame(); other.t.Update(0.01); return Now() > from + 6000; });
@@ -341,6 +342,75 @@ static void TestFollow()
 	for (Player &q : p) q.t.End();
 }
 
+/* ---------------------------------------------------------------- Over the internet */
+
+static void TestFar()
+{
+	pretend::Kind kind;
+	kind.pcp = true;
+	auto open_one = std::make_unique<pretend::Home>(kind);
+	kind.outside = "100.72.1.9";
+	pretend::Home shared(kind), silent(pretend::Kind{});
+	auto anna = std::make_unique<Player>();
+	Player &a = *anna;
+	auto wait = [&](const std::string &text) { return Until([&] { a.t.Update(0.004); for (const Part &p : a.See(Window::Play).parts) for (const Row &r : p.rows) for (const Cell &c : r.cells) if (c.text.starts_with(text)) return true; return false; }, 12); };
+	Given port;
+	port.number = 28490;
+	a.Press(Window::Play, "Only to change when another program uses this number", port);
+	Check(!a.Press(Window::Play, "Open over the internet").empty(), "nothing to open yet");
+	a.t.Begin(Small(), 1);
+	a.See(Window::Play, true, "play-before-open");
+	a.t.pretended = open_one->Where();
+	Check(a.Press(Window::Play, "Open over the internet").empty(), "the router is asked");
+	Check(wait("Your router lets them in.") && open_one->Opened().contains(28490), "the router lets friends in");
+	const Sheet s = a.See(Window::Play, true, "play-far");
+	std::string message;
+	for (const Part &p : s.parts) for (const Button &b : p.buttons) if (b.text == "Copy the invitation") message = b.Do({}).copy;
+	std::string at, must, word, again;
+	Check(rv::online::ReadInvitation(message, at, must, &word) && at == "203.0.113.7:28490" && word.size() == 8, "a message for a friend: " + message);
+
+	/* The same invitation, but inside this computer. */
+	Player b, stranger;
+	b.Press(Window::Play, "How others see you", Text("Bob"));
+	const std::string here = rv::online::Invitation("127.0.0.1:28490", must, word);
+	Check(b.Press(Window::Play, "Join a game with an invitation, or with its address, such as 192.168.1.20", Text("Look: " + here + "\nSee you!")).empty(), "a whole message may be pasted");
+	stranger.t.Join("127.0.0.1:28490");
+	bool asked = false;
+	Until([&] { a.t.Update(0.004); b.t.Update(0.004); stranger.t.Update(0.004); asked |= b.t.NeedsPassword(); return b.t.Is() == Together::Role::Guest && b.t.Status().empty() && stranger.t.NeedsPassword(); });
+	Check(b.t.Is() == Together::Role::Guest && !asked && stranger.t.NeedsPassword(), "who has the invitation comes in at once, and who only has the address is asked for the password");
+	stranger.t.Leave();
+	const std::vector<uint8_t> file = b.t.Remember(), hers = a.t.Remember();
+	b.t.End();
+	Check(b.t.Recall(file) && b.Press(Window::Play, "Come back", {}, 1).empty(), "and comes back");
+	asked = false;
+	Until([&] { a.t.Update(0.004); b.t.Update(0.004); asked |= b.t.NeedsPassword(); return b.t.Is() == Together::Role::Guest && b.t.Status().empty(); });
+	Check(b.t.Is() == Together::Role::Guest && !asked, "without being asked for the password");
+
+	a.Press(Window::Play, "Close for others");
+	Check(Until([&] { return open_one->Opened().empty(); }, 3), "then the router is closed again");
+	Check(a.t.Recall(hers) && a.Press(Window::Play, "Open at home").empty(), "at home");
+	Check(rv::online::ReadInvitation(a.t.Invitation(), at, must, &again) && again.empty() && open_one->Opened().empty(), "there the router is left alone, and no password is needed");
+	a.Press(Window::Play, "Close for others");
+
+	a.t.pretended = shared.Where();
+	a.Press(Window::Play, "Open over the internet");
+	Check(wait("Probably not.") && a.Press(Window::Play, "Copy the invitation").starts_with("Your address on the internet is not known."), "an address that is shared with others");
+	a.See(Window::Play, true, "play-far-shared");
+	Check(a.Press(Window::Play, "Address on the internet", Text("valley.example")).empty() && rv::online::ReadInvitation(a.t.Invitation(), at, must, &again) && at == "valley.example:28490" && again == word, "an address of one's own, with the password of before: " + at);
+	a.Press(Window::Play, "valley.example", Text(""));
+	a.Press(Window::Play, "Close for others");
+	a.t.pretended = silent.Where();
+	a.Press(Window::Play, "Open over the internet");
+	Check(a.Press(Window::Play, "Copy the invitation") == "Wait for the router.", "no invitation before the router has answered");
+	a.See(Window::Play, true, "play-far-asking");
+	Check(wait("Not yet."), "a router that says nothing");
+	a.See(Window::Play, true, "play-far-silent");
+	a.t.pretended = open_one->Where();     // As after a change in its settings.
+	Check(a.Press(Window::Play, "Ask the router again").empty() && wait("Your router lets them in."), "asked again");
+	anna = nullptr;
+	Check(open_one->Opened().empty(), "the end of the game closes the router");
+}
+
 /* ---------------------------------------------------------------- Add-ons of a host */
 
 /* Two games with different add-ons cannot live in one program, so the host is a program of its own. */
@@ -358,7 +428,7 @@ static int HostOfFiles()
 	Given port;
 	port.number = PORT_OF_FILES;
 	a.Press(Window::Play, "Only to change when another program uses this number", port);
-	if (const std::string no = a.Press(Window::Play, "Open"); !no.empty()) { std::printf("host: %s\n", no.c_str()); return 1; }
+	if (const std::string no = a.Press(Window::Play, "Open at home"); !no.empty()) { std::printf("host: %s\n", no.c_str()); return 1; }
 	const auto end = Folder("over");
 	Until([&] { a.t.Update(0.004); return std::filesystem::exists(end); }, 100);
 	return 0;
@@ -431,7 +501,7 @@ static void TestFiles(const std::string &self)
 int main(int count, char **args)
 {
 	if (count > 1 && std::string(args[1]) == "host") return rvui::HostOfFiles();
-	if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else if (count > 1 && std::string(args[1]) == "follow") rvui::TestFollow(); else
+	if (count > 1 && std::string(args[1]) == "far") rvui::TestFar(); else if (count > 1 && std::string(args[1]) == "files") rvui::TestFiles(args[0]); else if (count > 1 && std::string(args[1]) == "follow") rvui::TestFollow(); else
 	rvui::TestPlay();
 	std::printf("%d failed\n", failures);
 	return failures != 0;

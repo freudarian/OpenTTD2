@@ -1213,7 +1213,7 @@ void ARvPlayer::PressChecks(float Delta)
 				OpenPlay();
 				Click(InPane(rvui::Window::Play, 31), TEXT("the password of the game"));
 				Write(TEXT("sesame"));
-				Click(InPane(rvui::Window::Play, 35), TEXT("Open"));
+				Click(InPane(rvui::Window::Play, 35), TEXT("Open at home"));
 				Until(5, [Is] { return Is(ERole::Open); });
 				Do([Is, Need] { Need(Is(ERole::Open), TEXT("the button opens the game for others")); });
 				Snap(TEXT("play"));
