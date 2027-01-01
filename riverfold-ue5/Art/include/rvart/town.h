@@ -62,6 +62,19 @@ constexpr bool StallOpen(double trade, int i, int n) { return trade < 0 || i < 1
 /** Every kind works, with any size close to that of the rules. Safe on any thread. */
 TownLook BuildTown(const TownArt &art);
 
+/** A hall, a shed or the offices of an industry since 1950. BuildWorks uses it. */
+struct PlantArt {
+	Frame frame;                          ///< Middle of its floor, with x to the front.
+	double width = 30, depth = 16, height = 10; ///< The width lies along the front.
+	bool office = false, late = false;    ///< Late: as since 1985.
+	uint64_t seed = 0, works = 0;         ///< Of this part, and of the whole industry for what its parts share.
+	V3 accent{1, 1, 1};                   ///< Of its gates, signs and flags.
+	Clime clime = Clime::Mild;
+	bool dry = true;
+	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`.
+};
+TownLook BuildPlant(const PlantArt &plant);
+
 /** Whether a piece of BuildTown is a wall or a frame with a door that people use. x points out of it. */
 bool IsFrontDoor(int piece);
 

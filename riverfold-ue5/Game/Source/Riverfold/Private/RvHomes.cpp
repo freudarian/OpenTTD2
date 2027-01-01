@@ -457,7 +457,7 @@ struct FBuilder
 		const FRvStationInfo* I = Now.Infos ? Now.Infos->Stations.FindByPredicate([&](const FRvStationInfo& T) { return T.Id == Station; }) : nullptr;
 		Paint = RvPaint(I ? I->Company : 1);
 	}
-	void AddWorks(const WorksSite& Site, bool bAwake, int32 Day, FRvMesh& Bodies);
+	void AddWorks(const WorksSite& Site, bool bAwake, const FRvMoment& Now, int32 Opened, FRvMesh& Bodies); ///< Opened: the year, or 0 for the look without one.
 	void AddHands(const art::WorksLook& Look, uint32 Site, uint32 Station);
 	void AddKerbsides(const FRvMoment& Now, const FBox2D& Square);
 	void AddGreens(const FRvMoment& Now, const FBox2D& Square);
@@ -714,8 +714,9 @@ void FBuilder::AddBuilding(const Building& Given, int32 Day)
 	}
 }
 
-void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, int32 Day, FRvMesh& Bodies)
+void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, const FRvMoment& Now, int32 Opened, FRvMesh& Bodies)
 {
+	const int32 Day = Now.Day;
 	if (const int32 Own = RvOwnPiece(Good::Industry, int32(Site.kind)); Own && !Site.parts.empty())
 	{
 		/* One model for the whole site, at the height of its most important part. */
@@ -732,7 +733,7 @@ void FBuilder::AddWorks(const WorksSite& Site, bool bAwake, int32 Day, FRvMesh& 
 	for (const WorksSite::Part& P : Site.parts)
 	{
 		const double Built = P.Built(Day);
-		Works.parts.push_back({art::Part(P.kind), {P.p.x, P.p.y, P.p.z}, P.turn, P.width, P.depth, P.height, P.since >= 0, Built});
+		Works.parts.push_back({art::Part(P.kind), {P.p.x, P.p.y, P.p.z}, P.turn, P.width, P.depth, P.height, P.since >= 0, Built, Opened == 0 ? 0 : P.since < 0 ? FMath::Min(Opened, Year) : rv::DateOf(P.since + Now.BookShift).year});
 		if (Built >= 1) continue;
 		int32 Next = Day + 1;
 		while (art::WorksStage(P.Built(Next)) == art::WorksStage(Built)) Next++;
@@ -1869,7 +1870,9 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	for (const SitePtr& S : Wanted.Sites)
 	{
 		const auto Busy = Now.Life ? Now.Life->find(S->id) : std::map<uint32_t, int>::const_iterator();
-		B.AddWorks(*S, Now.Life && Busy != Now.Life->end() && Busy->second > 0, Now.Day, Bodies);
+		const auto Opened = Now.Opened ? Now.Opened->find(S->id) : std::map<uint32_t, int>::const_iterator();
+		static const bool bPeriods = RvHas(TEXT("Periods"));
+		B.AddWorks(*S, Now.Life && Busy != Now.Life->end() && Busy->second > 0, Now, bPeriods && Now.Opened && Opened != Now.Opened->end() ? Opened->second : 0, Bodies);
 		B.AddGround(*S, Fields);
 		if (SpecOf(S->kind).fields) B.AddFields(*S, Now, Fields);
 	}

@@ -715,6 +715,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 		auto Life = std::make_shared<std::map<uint32_t, int>>();
 		for (const auto& [Id, I] : E->industries) (*Life)[Id] = E->LifeOf(I);
 		M->Life = Life;
+		M->Opened = RvOpened(*E);
 		auto Trade = std::make_shared<std::map<uint32_t, double>>();
 		static const bool bFull = RvHas(TEXT("FullShops"));
 		if (const Towns* T = W.Cities(); bFull && T && T->rules.shops) for (const auto& [Id, D] : T->list) (*Trade)[Id] = art::TradeOf(T->Trade(D) / 1000.0);
@@ -722,7 +723,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 		M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns);
 		M->Books = TakeBooks(W);
 	}
-	else { M->Books = Before->Books; M->Life = Before->Life; M->Trade = Before->Trade; M->Towns = Before->Towns; }
+	else { M->Books = Before->Books; M->Life = Before->Life; M->Opened = Before->Opened; M->Trade = Before->Trade; M->Towns = Before->Towns; }
 	for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot])
 	{
 		const uint32 Version = GUiVersion[Slot];
@@ -737,7 +738,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 	}
 	/* Twice in a second, and for disasters each step. */
 	M->More = bNew || !Before || !Before->More || W.tick % 10 == 0 || !W.Trouble().now.empty() ? TakeMore(W, Before ? Before->More.Get() : nullptr) : Before->More;
-	M->Day = E->clock.day;
+	M->Day = E->clock.day; M->BookShift = RvBookShift(*E);
 	M->Date = E->Today();
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
 	const auto C = E->companies.find(RvMe()); // Nothing for somebody who only watches.

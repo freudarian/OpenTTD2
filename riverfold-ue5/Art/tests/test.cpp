@@ -255,7 +255,7 @@ static void Industries()
 		double x = 0;
 		for (const Size &q : all[style]) for (int n = 0; n < q.count; n++) {
 			const double more = r.In(.9, 1.1), z = r.Around(1), turn = r.In(0, 6);
-			w.parts.push_back({q.kind, {x, 0, z}, turn, q.width, q.depth, q.height * more});
+			w.parts.push_back({q.kind, {x, 0, z}, turn, q.width, q.depth, q.height * more}); if (seed >= 10) w.parts.back().year = 1910 + seed * 5;
 			x += 60;
 		}
 		const WorksLook a = BuildWorks(w), b = BuildWorks(w);
@@ -271,7 +271,7 @@ static void Industries()
 		std::vector<int> found(w.parts.size());
 		auto check = [&](const Placement &p) {
 			triangles += sizes[p.piece];
-			CHECK(p.scale > (c > 0 ? .35 : .5) && p.scale < 1.6 && ((p.piece >= piece::ADOBE_BLANK && p.piece <= piece::ADOBE_POST) || p.piece == piece::ADOBE_GATE || p.piece == piece::MUD_WALL || p.piece == piece::VAULT || (std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .45 && std::max({p.stretch.x, p.stretch.y, p.stretch.z}) < (c > 0 ? 2.1 : 1.7))), "%s has the wrong size: %.2f, %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), p.scale, p.stretch.x, p.stretch.y, p.stretch.z);
+			CHECK(p.scale > (c > 0 ? .35 : .5) && p.scale < 1.6 && ((p.piece >= piece::ADOBE_BLANK && p.piece <= piece::ADOBE_POST) || p.piece == piece::ADOBE_GATE || p.piece == piece::MUD_WALL || p.piece == piece::VAULT || p.piece == piece::MODERN_CORNER || p.piece == piece::MODERN_EDGE || (std::min({p.stretch.x, p.stretch.y, p.stretch.z}) > .45 && std::max({p.stretch.x, p.stretch.y, p.stretch.z}) < (c > 0 ? 2.1 : 1.7))), "%s has the wrong size: %.2f, %.2f %.2f %.2f", PieceAt(p.piece).name.c_str(), p.scale, p.stretch.x, p.stretch.y, p.stretch.z);
 			CHECK(std::abs(Dot(p.frame.x, p.frame.y)) + std::abs(Dot(p.frame.x, p.frame.z)) < 1e-9 && Dot(Cross(p.frame.x, p.frame.y), p.frame.z) > .999, "axes are not square");
 			/* Everything stays close to its own part, and on its height. */
 			const size_t i = static_cast<size_t>(std::clamp(std::lround(p.frame.o.x / 60), 0L, static_cast<long>(w.parts.size()) - 1));
@@ -320,7 +320,7 @@ static void GrowingWorks()
 		w.parts = {{Part::Hall, {-20, 14, 0}, 0, 26, 14, 10}, {Part::Shed, {14, 16, 0}, Pi / 2, 10, 7, 5}, {Part::Yard, {-4, -14, 0}, 0, 18, 14, 0}};
 		const WorksLook old = BuildWorks(w);
 		WorksPart part{q.kind, {70, 0, .4}, kind * .7, q.width * scale[0], q.depth * (round ? scale[0] : scale[1]), q.height * (kind % 2 ? 1.15 : .85)};
-		part.later = true;
+		part.later = true; part.year = 1940 + (style + static_cast<int>(kind)) % 3 * 30;
 		w.parts.push_back(part);
 		for (double built : {0.0, .2, .3, .4, .5, .6, .7, .8, .95, 1.0}) {
 			w.parts.back().built = built;
@@ -1527,8 +1527,8 @@ static void Stations()
 {
 	std::set<int> roofs;
 	std::set<double> sums;
-	for (int c = 0; c < 6; c++) for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (uint64_t seed = 0; seed < 12; seed++) for (double slope : {0.0, .05, -.06}) {
-		StationArt a; a.look = static_cast<StationLook>(look); a.seed = seed; a.floor = .9; Vary(a, c);
+	for (int year : {0, 1960, 2005}) for (int c = 0; c < 6; c++) for (int look = 0; look < static_cast<int>(StationLook::End); look++) for (uint64_t seed = 0; seed < 12; seed++) for (double slope : {0.0, .05, -.06}) {
+		StationArt a; a.year = year; a.look = static_cast<StationLook>(look); a.seed = seed; a.floor = .9; Vary(a, c);
 		a.ground = [slope](double x, double y) { return slope * (y + x * .5); };
 		const TownLook got = BuildStation(a), again = BuildStation(a);
 		CHECK(got.still.size() == again.still.size() && !got.marks.empty(), "a station differs, or has no lamps (%d)", look);
@@ -1546,7 +1546,7 @@ static void Stations()
 		CHECK(signs == 101, "a station has other names than one on each side (%d, %d)", look, signs);
 		CHECK(low > -6.1 && high < 12.4, "a station is too large: %.2f and %.2f (%d)", low, high, look);
 		CHECK(SumOf(got.still) == SumOf(again.still), "a station is not the same the second time");
-		if (c == 1 && slope == 0) sums.insert(SumOf(got.still));
+		if (year == 0 && c == 1 && slope == 0) sums.insert(SumOf(got.still));
 		CHECK(all.size() < 420, "a station has %zu pieces (%d)", all.size(), look);
 		CHECK(door == 0, "%d corners stand before the door to the platform (%d)", door, look);
 	}
@@ -2080,7 +2080,7 @@ void South()
 		WorksArt w; w.style = static_cast<Style>(style); w.seed = seed; w.varied = w.ways = true; w.clime = static_cast<Clime>(seed);
 		w.ground = [](double x, double y) { return 5 + .8 * std::sin(x / 23) + .6 * std::cos(y / 17); };
 		const auto add = [&](Part kind, double x, double y, double turn, double wide, double deep, double high) { w.parts.push_back({kind, {x, y, w.ground(x, y)}, turn, wide, deep, high}); };
-		add(Part::Hall, 0, 0, .2, 32, 14, 9); add(Part::Shed, 34, 12, .2 + Pi / 2, 14, 8, 5); add(Part::Yard, 4, 30, .2, 20, 14, 0); add(Part::Heap, -30, 24, 0, 14, 13, 6); add(Part::Office, -34, -8, .2, 12, 9, 6);
+		add(Part::Hall, 0, 0, .2, 32, 14, 9); add(Part::Shed, 34, 12, .2 + Pi / 2, 14, 8, 5); add(Part::Yard, 4, 30, .2, 20, 14, 0); add(Part::Heap, -30, 24, 0, 14, 13, 6); add(Part::Office, -34, -8, .2, 12, 9, 6); for (WorksPart &p : w.parts) p.year = 1900 + seed * 35;
 		const WorksLook look = BuildWorks(w), again = BuildWorks(w);
 		CHECK(look.body.triangles.size() == again.body.triangles.size() && look.ways.size() == again.ways.size() && look.still.size() == again.still.size(), "an industry is not the same twice");
 		places++; joined += look.ways.size() >= 2;

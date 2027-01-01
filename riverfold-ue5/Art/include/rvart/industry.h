@@ -65,6 +65,8 @@ V3 GoodsOf(Trade trade);
 enum class Grow : uint8_t;
 Grow GrowOf(Trade trade); ///< For its fields.
 
+/** 0: the old way, 1: since 1950, 2: since 1985. For stations and works. */
+constexpr int ModernOf(int year) { return year < 1950 ? 0 : year < 1985 ? 1 : 2; }
 struct WorksPart {
 	Part kind = Part::Hall;
 	V3 at;           ///< Middle of its floor.
@@ -72,6 +74,7 @@ struct WorksPart {
 	double width = 20, depth = 10, height = 8;
 	bool later = false; ///< It came when the industry grew. These stand at the end of the list, in the order in which they came: then all that stood there stays as it was.
 	double built = 1;   ///< Below 1 it is still being built: 0 to 1 over the time that this takes. The picture only changes with WorksStage.
+	int year = 0;       ///< In which it was built. Halls, sheds and offices of works look like it since 1950 and again since 1985, when `varied`. 0: the old look. Not at farms, mines, mills and woods, and not in the toy world.
 };
 /** Build an industry again when this changes for one of its parts. */
 int WorksStage(double built);
