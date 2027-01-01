@@ -298,6 +298,7 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
+
 ## Version 48, so far
 
 **From the driver's place, second part** (branch 35n5rn, joined with 39bbd824c, not built in Unreal; all about it: [driver-view.md](driver-view.md)).
@@ -312,6 +313,14 @@ No new pieces and no materials. The hoods (`DRIVER_HOOD` and the 85 behind it) h
 | Horns of buses and trucks, six recordings that Joris chose by listening: `RvMakeAssets -RvSounds` again, 125 sounds in the log | the button in the bar of the driver, or a second click on a bus or truck whose window is open |
 
 Off: `-RvNoHush` (all sounds as before), `-RvNoCabs` (no cab, no wipers).
+
+## Version 48, models
+
+Not built in Unreal. No change of saves or rules, no new pieces, materials or sounds.
+
+| New | To look at |
+|---|---|
+| Wheels of add-on vehicles turn ([own-looks.md](own-looks.md)) | a game with `AddOns/toy-box`: the yellow crosses on the wheels of the Ladybird turn, forwards, and stand still at a stop. The log must not say that `models/bus.glb` is not used |
 
 ## Version 48, the help window
 

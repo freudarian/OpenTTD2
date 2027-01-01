@@ -36,8 +36,10 @@ namespace
 	std::atomic<int16> GOwn[KINDS][NUMBERS];
 	std::atomic<float> GSizes[rvui::MOST_MODELS][4]; ///< In the order of FRvOwnSize. They stand here before GOwn names the piece.
 	static_assert(RV_PIECES < 32767);
+	struct FWheel { art::V3 At; double Round = 1; int32 Piece = 0; };
+	TArray<FWheel> GWheels[rvui::MOST_MODELS]; ///< Of each body. Only for the thread of the game.
 
-	void ForgetPieces() { for (auto& Kind : GOwn) for (std::atomic<int16>& Is : Kind) Is.store(0, std::memory_order_relaxed); }
+	void ForgetPieces() { for (TArray<FWheel>& Is : GWheels) Is.Reset(); for (auto& Kind : GOwn) for (std::atomic<int16>& Is : Kind) Is.store(0, std::memory_order_relaxed); }
 }
 int32 RvOwnPiece(Good What, int32 Number) { return int32(What) < KINDS && Number >= 0 && Number < NUMBERS ? GOwn[int32(What)][Number].load(std::memory_order_acquire) : 0; }
 FRvOwnSize RvOwnSize(int32 Piece)
@@ -54,19 +56,29 @@ art::Placement RvOwnAt(int32 Piece, const art::Frame& Frame, const art::V3& Comp
 	return P;
 }
 
+void RvOwnDrives(int32 Piece, const art::Frame& Frame, const art::V3& Company, double Travelled, std::vector<art::Placement>& Out)
+{
+	Out.push_back(RvOwnAt(Piece, Frame, Company)); // First: who looks for the vehicle itself takes this one.
+	if (const int32 i = Piece - art::piece::COUNT; i >= 0 && i < rvui::MOST_MODELS)
+		for (const FWheel& W : GWheels[i]) Out.push_back(RvOwnAt(W.Piece, Frame.Moved(W.At).Tipped(FMath::Fmod(Travelled / W.Round, UE_TWO_PI)), Company));
+}
+
 /* ---------------------------------------------------------------- On the worker */
 
 /** A model as the graphics card wants it. */
 struct FRvOwnShape
 {
-	struct FPicture { TArray<TArray64<uint8>> Sizes; int32 Wide = 0, High = 0; }; ///< Blue, green, red, alpha. Each one half as large as the one before, for far away.
+	struct FPicture { TArray<TArray64<uint8>> Sizes; int32 Wide = 0, High = 0; UMaterialInterface* Made = nullptr; }; ///< Blue, green, red, alpha. Each one half as large as the one before, for far away. Made: on the thread of the game, and the first mesh with it keeps it.
 	struct FPart { int32 First = 0, Triangles = 0, Low = 0, High = 0, Picture = -1; };
 	TArray<FVector3f> Positions, Normals;
 	TArray<FVector2f> Kinds, Uvs;
 	TArray<FColor> Colours;
 	TArray<uint32> Indices;
 	TArray<FPart> Parts;
-	TArray<FPicture> Pictures;
+	TArray<TSharedPtr<FPicture, ESPMode::ThreadSafe>> Pictures; ///< A body and its wheels have the same ones.
+	TArray<FWheel> Wheels;                                     ///< Piece: until the meshes are there, the place in Turning.
+	TArray<TSharedPtr<FRvOwnShape, ESPMode::ThreadSafe>> Turning;
+	int32 Piece = 0;
 	FBox3f Box = FBox3f(ForceInit);
 	TArray<TPair<Good, int32>> Shows;
 };
@@ -104,27 +116,38 @@ static bool Unpack(const rvui::OwnModel::Picture& From, FRvOwnShape::FPicture& T
 	return true;
 }
 
-static TSharedPtr<FRvOwnShape, ESPMode::ThreadSafe> ShapeOf(const rvui::OwnModel& M)
+static void AddParts(const std::vector<rvui::OwnPart>& Parts, FRvOwnShape& Out)
 {
-	auto Out = MakeShared<FRvOwnShape, ESPMode::ThreadSafe>();
-	for (const rvui::OwnModel::Picture& P : M.pictures) if (!Unpack(P, Out->Pictures.AddDefaulted_GetRef())) return nullptr;
 	/* The same bytes as in the pieces, see AddShape. */
 	auto Byte = [](float V) { return uint8(FMath::Clamp(FMath::Pow(FMath::Clamp(V, 0.f, 1.f), 1 / 2.2f) * 255 + 0.5f, 0.f, 255.f)); };
-	for (const rvui::OwnPart& P : M.parts)
+	for (const rvui::OwnPart& P : Parts)
 	{
 		if (P.corners.empty()) continue;
-		FRvOwnShape::FPart& Part = Out->Parts.AddDefaulted_GetRef();
-		Part.First = Out->Indices.Num(); Part.Triangles = int32(P.corners.size() / 3); Part.Low = Out->Positions.Num(); Part.High = Part.Low + int32(P.points.size()) - 1; Part.Picture = P.picture;
+		FRvOwnShape::FPart& Part = Out.Parts.AddDefaulted_GetRef();
+		Part.First = Out.Indices.Num(); Part.Triangles = int32(P.corners.size() / 3); Part.Low = Out.Positions.Num(); Part.High = Part.Low + int32(P.points.size()) - 1; Part.Picture = P.picture;
 		for (const rvui::OwnPart::Point& Q : P.points)
 		{
 			const FVector3f At(Q.p[0] * 100, Q.p[1] * 100, Q.p[2] * 100);
-			Out->Positions.Add(At); Out->Normals.Add(FVector3f(Q.n[0], Q.n[1], Q.n[2])); Out->Box += At;
-			Out->Kinds.Add(FVector2f(Q.kind, Q.grain)); Out->Uvs.Add(FVector2f(Q.uv[0], Q.uv[1]));
-			Out->Colours.Add(FColor(Byte(Q.rgb[0]), Byte(Q.rgb[1]), Byte(Q.rgb[2]), uint8(FMath::Clamp(Q.rough, 0.f, 1.f) * 255)));
+			Out.Positions.Add(At); Out.Normals.Add(FVector3f(Q.n[0], Q.n[1], Q.n[2])); Out.Box += At;
+			Out.Kinds.Add(FVector2f(Q.kind, Q.grain)); Out.Uvs.Add(FVector2f(Q.uv[0], Q.uv[1]));
+			Out.Colours.Add(FColor(Byte(Q.rgb[0]), Byte(Q.rgb[1]), Byte(Q.rgb[2]), uint8(FMath::Clamp(Q.rough, 0.f, 1.f) * 255)));
 		}
 		/* Unreal wants the points the other way around. */
-		for (size_t i = 0; i + 2 < P.corners.size(); i += 3) Out->Indices.Append({Part.Low + P.corners[i], Part.Low + P.corners[i + 2], Part.Low + P.corners[i + 1]});
+		for (size_t i = 0; i + 2 < P.corners.size(); i += 3) Out.Indices.Append({Part.Low + P.corners[i], Part.Low + P.corners[i + 2], Part.Low + P.corners[i + 1]});
 	}
+}
+static TSharedPtr<FRvOwnShape, ESPMode::ThreadSafe> ShapeOf(const rvui::OwnModel& M)
+{
+	auto Out = MakeShared<FRvOwnShape, ESPMode::ThreadSafe>();
+	for (const rvui::OwnModel::Picture& P : M.pictures) if (!Unpack(P, *Out->Pictures.Add_GetRef(MakeShared<FRvOwnShape::FPicture, ESPMode::ThreadSafe>()))) return nullptr;
+	AddParts(M.parts, Out.Get());
+	for (const std::vector<rvui::OwnPart>& Parts : M.turning)
+	{
+		const auto& Wheel = Out->Turning.Add_GetRef(MakeShared<FRvOwnShape, ESPMode::ThreadSafe>());
+		Wheel->Pictures = Out->Pictures;
+		AddParts(Parts, *Wheel);
+	}
+	for (const rvui::OwnModel::Wheel& W : M.wheels) Out->Wheels.Add({{W.at[0], W.at[1], W.at[2]}, W.round, W.shape});
 	return Out;
 }
 
@@ -161,7 +184,7 @@ static void ReadOwn(FRvOwnRead& Out, const std::vector<std::filesystem::path>& R
 		if (At == Known.end())
 		{
 			At = Known.emplace(L.model.get(), ShapeOf(*L.model)).first;
-			if (At->second) Out.Shapes.Add(At->second); else Out.Left.Add(TEXT("a picture on a model cannot be unpacked"));
+			if (At->second) { Out.Shapes.Append(At->second->Turning); Out.Shapes.Add(At->second); } else Out.Left.Add(TEXT("a picture on a model cannot be unpacked"));
 		}
 		if (At->second) At->second->Shows.Emplace(L.kind, L.number);
 	}
@@ -207,11 +230,17 @@ static UTexture2D* TextureOf(const FRvOwnShape::FPicture& P)
 static UStaticMesh* MeshOf(UObject* Outer, const FRvOwnShape& S, UMaterialInterface* Plain, UMaterialInterface* Covered)
 {
 	TArray<UMaterialInterface*> Pictures;
-	for (const FRvOwnShape::FPicture& P : S.Pictures)
+	for (int32 i = 0; i < S.Pictures.Num(); i++)
 	{
-		UMaterialInstanceDynamic* M = Covered ? UMaterialInstanceDynamic::Create(Covered, Outer) : nullptr;
-		if (UTexture2D* T = M ? TextureOf(P) : nullptr) M->SetTextureParameterValue(TEXT("Cover"), T);
-		Pictures.Add(M ? static_cast<UMaterialInterface*>(M) : Plain);
+		FRvOwnShape::FPicture& P = *S.Pictures[i];
+		const bool bHere = S.Parts.ContainsByPredicate([i](const FRvOwnShape::FPart& Part) { return Part.Picture == i; });
+		if (bHere && !P.Made)
+		{
+			UMaterialInstanceDynamic* M = Covered ? UMaterialInstanceDynamic::Create(Covered, Outer) : nullptr;
+			if (UTexture2D* T = M ? TextureOf(P) : nullptr) M->SetTextureParameterValue(TEXT("Cover"), T);
+			P.Made = M;
+		}
+		Pictures.Add(bHere && P.Made ? P.Made : Plain);
 	}
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer);
 	Mesh->NeverStream = true;
@@ -270,13 +299,15 @@ void ARvWorld::UpdateOwn()
 	if (OwnShown < OwnRead->Shapes.Num())
 	{
 		const FRvSlow Slow(TEXT("model of an add-on"));
-		const FRvOwnShape& S = *OwnRead->Shapes[OwnShown++];
+		FRvOwnShape& S = *OwnRead->Shapes[OwnShown++];
 		if (PieceMeshes.Num() >= RV_PIECES) return;
 		UStaticMesh* Mesh = MeshOf(this, S, ArtMaterial, OwnMaterial ? OwnMaterial.Get() : ArtMaterial.Get());
 		const int32 Piece = PieceMeshes.Add(Mesh);
+		S.Piece = Piece;
 		const FVector3f Size = (S.Box.Max - S.Box.Min) / 100;
 		const float Sizes[] = {Size.X, Size.Y, S.Box.Min.Z / 100, S.Box.Max.Z / 100};
 		if (const int32 i = Piece - art::piece::COUNT; i >= 0 && i < rvui::MOST_MODELS) for (int32 k = 0; k < 4; k++) GSizes[i][k].store(Sizes[k], std::memory_order_relaxed);
+		if (const int32 i = Piece - art::piece::COUNT; i >= 0 && i < rvui::MOST_MODELS) for (FWheel W : S.Wheels) { W.Piece = S.Turning[W.Piece]->Piece; if (W.Piece) GWheels[i].Add(W); }
 		for (const TPair<Good, int32>& Is : S.Shows)
 		{
 			if (int32(Is.Key) >= KINDS || Is.Value < 0 || Is.Value >= NUMBERS) continue;

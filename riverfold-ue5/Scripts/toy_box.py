@@ -11,7 +11,7 @@ def png(wide, high, colour):
     return b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', wide, high, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows, 9)) + part(b'IEND', b'')
 
 class Model:
-    def __init__(self): self.parts = {}
+    def __init__(self): self.parts, self.turning = {}, [] # Turning: a model and where it stands. It is called "wheel", so it turns in the game.
     def quad(self, paint, a, b, c, d, uv=((0, 1), (1, 1), (1, 0), (0, 0))):
         """The corners turn left, seen from outside."""
         u, v = [b[i] - a[i] for i in range(3)], [d[i] - a[i] for i in range(3)]
@@ -34,7 +34,7 @@ class Model:
         P = lambda q, s, z: (q[0] + s * ox, q[1] + s * oy, z)
         for f in (((a,-1,z1),(b,-1,z1),(b,1,z1),(a,1,z1)), ((b,-1,z0),(a,-1,z0),(a,1,z0),(b,1,z0)), ((a,1,z1),(b,1,z1),(b,1,z0),(a,1,z0)), ((a,-1,z0),(b,-1,z0),(b,-1,z1),(a,-1,z1)), ((b,-1,z1),(b,-1,z0),(b,1,z0),(b,1,z1)), ((a,-1,z0),(a,-1,z1),(a,1,z1),(a,1,z0))): self.quad(paint, *[P(*c) for c in f])
     def write(self, path, paints, picture=None):
-        data, views, accessors, primitives, materials = b'', [], [], [], []
+        data, views, accessors, meshes, materials, nodes = b'', [], [], [], [], []
         def view(b):
             nonlocal data
             data += b'\0' * (-len(data) % 4); views.append({'buffer': 0, 'byteOffset': len(data), 'byteLength': len(b)}); data += b; return len(views) - 1
@@ -42,22 +42,26 @@ class Model:
             a = {'bufferView': view(b''.join(struct.pack('<%df' % len(r), *r) for r in rows)), 'componentType': 5126, 'count': len(rows), 'type': kind}
             if kind == 'VEC3': a['min'], a['max'] = [min(r[i] for r in rows) for i in range(3)], [max(r[i] for r in rows) for i in range(3)]
             accessors.append(a); return len(accessors) - 1
-        for name, (p, n, uv, corners) in self.parts.items():
-            colour, rough, metal, covered = paints[name]
-            m = {'name': name, 'pbrMetallicRoughness': {'baseColorFactor': [*(((colour >> s & 255) / 255) ** 2.2 for s in (16, 8, 0)), 1], 'metallicFactor': metal, 'roughnessFactor': rough}}
-            if covered: m['pbrMetallicRoughness']['baseColorTexture'] = {'index': 0}
-            materials.append(m)
-            has = {'POSITION': floats(p, 'VEC3'), 'NORMAL': floats(n, 'VEC3'), 'TEXCOORD_0': floats(uv, 'VEC2')}
-            accessors.append({'bufferView': view(struct.pack('<%dH' % len(corners), *corners)), 'componentType': 5123, 'count': len(corners), 'type': 'SCALAR'})
-            primitives.append({'attributes': has, 'indices': len(accessors) - 1, 'material': len(materials) - 1})
-        doc = {'asset': {'version': '2.0', 'generator': 'Riverfold toy_box.py'}, 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'mesh': 0}], 'meshes': [{'primitives': primitives}], 'materials': materials, 'accessors': accessors}
+        for which, (model, places) in enumerate([(self, [(0, 0, 0)])] + self.turning):
+            primitives = []
+            for name, (p, n, uv, corners) in model.parts.items():
+                colour, rough, metal, covered = paints[name]
+                m = {'name': name, 'pbrMetallicRoughness': {'baseColorFactor': [*(((colour >> s & 255) / 255) ** 2.2 for s in (16, 8, 0)), 1], 'metallicFactor': metal, 'roughnessFactor': rough}}
+                if covered: m['pbrMetallicRoughness']['baseColorTexture'] = {'index': 0}
+                materials.append(m)
+                has = {'POSITION': floats(p, 'VEC3'), 'NORMAL': floats(n, 'VEC3'), 'TEXCOORD_0': floats(uv, 'VEC2')}
+                accessors.append({'bufferView': view(struct.pack('<%dH' % len(corners), *corners)), 'componentType': 5123, 'count': len(corners), 'type': 'SCALAR'})
+                primitives.append({'attributes': has, 'indices': len(accessors) - 1, 'material': len(materials) - 1})
+            meshes.append({'primitives': primitives})
+            nodes += [{'mesh': which, 'name': 'wheel.%03d' % i if which else 'body', 'translation': list(at)} for i, at in enumerate(places)]
+        doc = {'asset': {'version': '2.0', 'generator': 'Riverfold toy_box.py'}, 'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'materials': materials, 'accessors': accessors}
         if picture: doc['images'] = [{'bufferView': view(picture), 'mimeType': 'image/png'}]; doc['textures'] = [{'source': 0}]
         data += b'\0' * (-len(data) % 4)
         doc['bufferViews'] = views; doc['buffers'] = [{'byteLength': len(data)}]
         words = json.dumps(doc, separators=(',', ':')).encode(); words += b' ' * (-len(words) % 4)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'wb') as f: f.write(struct.pack('<4sIIII', b'glTF', 2, 28 + len(words) + len(data), len(words), 0x4E4F534A) + words + struct.pack('<II', len(data), 0x004E4942) + data)
-        print(os.path.relpath(path, HERE), sum(len(c) for _, _, _, c in self.parts.values()) // 3, 'triangles')
+        print(os.path.relpath(path, HERE), sum(len(c) * len(places) for m, places in [(self, [0])] + self.turning for _, _, _, c in m.parts.values()) // 3, 'triangles')
 
 def bus():
     m = Model()
@@ -69,9 +73,10 @@ def bus():
     m.box('roof', -1.05, 2.6, -3, 1.05, 2.72, 3)
     m.box('company nose', -.75, .45, 3.2, .75, 1.3, 3.3)
     for x in (-.95, .7): m.box('lamp', x, .7, 3.2, x + .25, .95, 3.29)
-    for z in (-2, 2):
-        for x0, x1 in ((-1.25, -.95), (.95, 1.25)): m.wheel('tyre', x0, x1, .45, z, .45)
-    m.write(os.path.join(HERE, 'models', 'bus.glb'), {'company body': (0xFFFFFF, .35, 0, 0), 'company top': (0xFFFFFF, .35, 0, 0), 'company post': (0xFFFFFF, .35, 0, 0), 'company nose': (0xD8D8D8, .4, 0, 0), 'window all round': (0x2A3640, .1, 0, 0), 'roof': (0xF2E6C8, .5, 0, 0), 'lamp': (0xFFF0C0, .3, 0, 0), 'tyre': (0x22201E, .9, 0, 0)})
+    w = Model(); w.wheel('tyre', -.15, .15, 0, 0, .45)
+    for a, b in ((.3, .07), (.07, .3)): w.box('hub', -.17, -a, -b, .17, a, b)
+    m.turning.append((w, [(x, .45, z) for z in (-2, 2) for x in (-1.1, 1.1)]))
+    m.write(os.path.join(HERE, 'models', 'bus.glb'), {'company body': (0xFFFFFF, .35, 0, 0), 'company top': (0xFFFFFF, .35, 0, 0), 'company post': (0xFFFFFF, .35, 0, 0), 'company nose': (0xD8D8D8, .4, 0, 0), 'window all round': (0x2A3640, .1, 0, 0), 'roof': (0xF2E6C8, .5, 0, 0), 'lamp': (0xFFF0C0, .3, 0, 0), 'tyre': (0x22201E, .9, 0, 0), 'hub': (0xF0B030, .5, 0, 0)})
 
 def house():
     """Blocks of wood with letters, to try a picture: each side shows a row of four painted blocks."""
