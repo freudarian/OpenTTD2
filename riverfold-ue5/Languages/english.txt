@@ -7612,7 +7612,9 @@ en With half of the usual slopes. It is longer or dearer
 # to
 en Build it
 # to
-en Builds the line that you see, for the price beside it
+en Build it for {1}
+# to
+en Builds the line that you see
 # to
 en Straight
 # to

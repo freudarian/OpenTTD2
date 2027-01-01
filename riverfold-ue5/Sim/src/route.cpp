@@ -680,7 +680,6 @@ WholeLine FindLine(const Terrain &land, const Network &net, const std::vector<Ho
 		leg.a_z = first ? from.z : ground(leg.a); leg.a_slope = first ? from.slope : 0;
 		leg.b_z = last ? to.z : ground(leg.b); leg.b_slope = last ? -to.slope : 0;
 		leg.patient = true;
-		if (wish.flat) leg.grade = rules.grade / 2;
 		leave = leg.arrive;
 		/* Every manner that can be built, and the cheapest of them. */
 		std::optional<Layer> best;
@@ -688,21 +687,25 @@ WholeLine FindLine(const Terrain &land, const Network &net, const std::vector<Ho
 		std::string problem;
 		Vec3 where{(leg.a.x + leg.b.x) / 2, (leg.a.y + leg.b.y) / 2, 0};
 		std::optional<Layer> bad;
-		/* When none of them can, once more as if less steep slopes were possible: that way goes around more hills. */
+		/* Of the cheap way also the flat one: without steep slopes it sometimes finds a better valley, and then "cheap" would cost more than "flat".
+		 * When none of them can, once more as if less steep slopes were possible: that way goes around more hills. */
+		const std::vector<double> slopes = wish.flat ? std::vector<double>{0.5, 0.35} : std::vector<double>{1, 0.5, 0.7};
+		const int last_round = int(slopes.size()) - 1;
 		const int manners = leg.kind == Kind::Track ? 3 : 1;
 		/* Where it leaves a platform the first bend decides which valley it finds. So it tries that nearer and farther away. */
 		static constexpr double LEADS[] = {1, 2.5, 5};
 		const int leads = leg.kind == Kind::Track && ((first && from.joins) || (last && to.joins)) ? int(std::size(LEADS)) : 1;
-		for (int k = 0; k < leads * 2 && (k < leads || !best); k++) {
+		for (int k = 0; k < leads * (last_round + 1) && (k < leads * last_round || !best); k++) {
 			leg.lead = LEADS[k % leads];
-			if (k == leads) leg.grade = (wish.flat ? 0.35 : 0.7) * rules.grade;
+			leg.grade = slopes[size_t(k / leads)] * rules.grade;
+			const bool flat = wish.flat || k / leads == 1;
 			Finder finder(land, net, around, leg);
 			for (int manner = 0; manner < manners; manner++) for (bool over : {false, true}) {
 				Route route = finder.Find(manner, over);
 				if (route.drafts.empty()) { if (problem.empty()) problem = route.problem; break; }
 				for (Draft &d : route.drafts) {
 					d.bridge = wish.like.bridge; d.wish = wish.like.wish; d.opens = wish.like.opens; d.one_way = wish.like.one_way; d.tram = wish.like.tram;
-					if (wish.flat) d.own_grade = int32_t(std::llround(rules.grade * 500));
+					if (flat) d.own_grade = int32_t(std::llround(rules.grade * 500));
 				}
 				Layer now = done;
 				const bool good = now.Add(route.drafts);

@@ -980,8 +980,14 @@ void ARvPlayer::PressChecks(float Delta)
 						Tool.line.on = Tool.line.ends = true; Tool.line.from = A; Tool.line.to = B;
 						SyncBench();
 					});
-					Until(20, [this] { return Seen.shown && Seen.ok; });
-					return [this, Stands] { return Seen.shown && Seen.ok && Stands(rvui::Window::Draw); };
+					/* Two ways on the land, and both prices in the window. */
+					auto Both = [this] {
+						bool bPale = false, bClear = false;
+						for (const rvui::Mark& M : Seen.marks) if (M.points.size() > 1) { bPale |= M.tone == rvui::Tone::Dim; bClear |= M.tone == rvui::Tone::Good; }
+						return Seen.shown && Seen.ok && bPale && bClear && Panes.ContainsByPredicate([](const FPane& P) { return P.bTool && P.Ask.prices[0] >= 0 && P.Ask.prices[1] >= 0; });
+					};
+					Until(20, Both);
+					return [Both, Stands] { return Both() && Stands(rvui::Window::Draw); };
 				}
 				return [] { return true; };
 			};
