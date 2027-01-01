@@ -153,6 +153,8 @@ Picture: project file riverfold-art/unreal-life/people-by-place.png.
 
 Since 43 a street with doors has as many people as one without: most who use a door are inside for more than half of the time, so `AddLife` asks for twice as many (in `look-42-offices` 12 people were within 60 m by the sums, now 35). Near offices there are 12 for each 100 m of pavement instead of 3 to 9. In winter a quarter of those in suits wears a coat with a scarf over it, elsewhere 60%.
 
+When there are more people than the limit in `AddLife` (1000 pieces, 1400 with elbows), all are seen a little less far, so the farthest go one by one (`FRvLife::Far`). Tried in six places near offices of a full world of 2020 without Unreal (project files `riverfold-measure/review-43/cap2.cpp`): 85 to 140 m, and the limit is kept within 2%.
+
 ## Birds and deer (version 42)
 
 Joris, 2026-12-31: "maybe some city birds flying and seagulls above the harbors", "maybe we can use a deer in the forrest? make the world more come to life?" Not built in Unreal. Four new pieces, `Deer_Neck`, `Deer_Arm`, `Deer_Thigh` and `Deer_Shin`, and new shapes for the deer: 1449 in all with the three of the lived-in look, **all assets again**. Everything is in `Private/RvAnimals.cpp`; how they move is in `Art/LIFE.md`.
@@ -290,7 +292,7 @@ The land between farms is painted as fields by `M_Land`, and their edges were fl
 
 In nfull-2020, one look every 1.5 km: 2,133 squares with 48,500 pieces, about 23 in a square; at a busy place 800 within 230 m.
 
-To check in Unreal: hedges stand on the painted strips, also 15 km from the middle of the map; none on a road, a track or in a farm's field; no jump at 420 m that catches the eye; speed of the low flight with and without `-RvNoHedges`.
+To check in Unreal: hedges stand on the painted strips, also 15 km from the middle of the map; none on a road, a track or in a farm's field; no jump at 420 m (210 m at Low, 294 m at Medium) that catches the eye; speed of the low flight with and without `-RvNoHedges`.
 
 Picture: project file riverfold-art/unreal-life/hedges.png. Its ground is coloured by hand, not by the material.
 
