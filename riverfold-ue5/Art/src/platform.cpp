@@ -247,6 +247,14 @@ void CourtFit(CourtArt &a)
 	a.x1 = a.x0 + DEEP[size]; a.half = WIDE[size] / 2;
 }
 
+/** The land below the paving. Where the land bends at the edge of the station, a large square goes over it, or grass would come through. */
+static double CourtLand(const CourtArt &a, double x, double y)
+{
+	if (!a.ground) return 0;
+	const double z = a.ground(x, y);
+	return a.size > 0 ? std::max({z, a.ground(x - .6, y), a.ground(x + .6, y)}) : z;
+}
+
 /** Beds of grass in a square of our time: the middle, and half the length and width of each. In the way of walking there is none. */
 static std::vector<std::array<double, 4>> CourtBeds(const CourtArt &a)
 {
@@ -263,9 +271,16 @@ Shape PaveCourt(const CourtArt &a)
 	Random r(a.seed * 2 + 821);
 	const bool desert = a.clime == Clime::Hot && a.dry;
 	const Paint slab = Made(Surface::Stone, desert ? 0xD9BE8E : 0xC9BCA6, .92), dark = Made(Surface::Stone, desert ? 0xB99A6C : 0xA2968A, .92), kerb = Made(Surface::Stone, 0xDDD2BC, .9), gravel = Made(Surface::Stone, desert ? 0xCDAF7E : 0xC2B08E, .95);
-	auto on = [&](double x, double y, double up) { return a.frame.At({x, y, (a.ground ? a.ground(x, y) : 0) + up}); };
-	auto quad = [&](double x0, double x1, double y0, double y1, double up, const Paint &p) { s.Quad(on(x0, y0, up), on(x1, y0, up), on(x1, y1, up), on(x0, y1, up), p); };
-	constexpr double UP = .07;
+	auto on = [&](double x, double y, double up) { return a.frame.At({x, y, CourtLand(a, x, y) + up}); };
+	/* In parts of a metre, so that it follows the land and no grass comes through. */
+	auto quad = [&](double x0, double x1, double y0, double y1, double up, const Paint &p) {
+		const int n = std::max(1, static_cast<int>(std::ceil((x1 - x0) / 1.2))), m = std::max(1, static_cast<int>(std::ceil((y1 - y0) / 1.2)));
+		for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) {
+			const double xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n, ya = y0 + (y1 - y0) * j / m, yb = y0 + (y1 - y0) * (j + 1) / m;
+			s.Quad(on(xa, ya, up), on(xb, ya, up), on(xb, yb, up), on(xa, yb, up), p);
+		}
+	};
+	const double UP = a.Up();
 	/* Until 1950 small stones with a lozenge, then large slabs in two tones, and since 1985 long strips that run to the door. */
 	const int period = a.year < 1950 ? 0 : a.year < 1985 ? 1 : 2;
 	const double stone_x = period == 0 ? 1.05 : period == 1 ? 2 : 3.2, stone_y = period == 0 ? 1.05 : period == 1 ? 2 : .8;
@@ -331,12 +346,12 @@ TownLook BuildCourt(const CourtArt &a)
 	Random r(a.seed * 2 + 823);
 	const bool desert = a.clime == Clime::Hot && a.dry;
 	const V3 white{1, 1, 1};
-	auto put = [&](int which, double x, double y, double yaw, V3 tint, double scale, double up = .07) { out.still.push_back({which, a.frame.Moved({x, y, (a.ground ? a.ground(x, y) : 0) + up}).Turned(yaw), scale, tint, {1, 1, 1}}); };
+	auto put = [&](int which, double x, double y, double yaw, V3 tint, double scale, double up = -1) { if (up < 0) up = a.Up(); out.still.push_back({which, a.frame.Moved({x, y, CourtLand(a, x, y) + up}).Turned(yaw), scale, tint, {1, 1, 1}}); };
 	const int tree = a.clime == Clime::Toy ? piece::LOLLY : a.clime == Clime::Hot ? piece::PALM : a.clime == Clime::Cold ? piece::BIRCH : r.Chance(.5) ? piece::BEECH : piece::APPLE;
 	const int period = a.year < 1950 ? 0 : a.year < 1985 ? 1 : 2;
 	const double x = a.x1 - 1.5, deep = a.x1 - a.x0, h = a.half;
 	const bool warm = a.clime != Clime::Cold;
-	auto lamp = [&](int which, double px, double py, double high) { put(which, px, py, 0, a.accent, 1); out.marks.push_back({Mark::Kind::Lamp, a.frame.At({px, py, (a.ground ? a.ground(px, py) : 0) + high}), 11}); };
+	auto lamp = [&](int which, double px, double py, double high) { put(which, px, py, 0, a.accent, 1); out.marks.push_back({Mark::Kind::Lamp, a.frame.At({px, py, CourtLand(a, px, py) + high}), 11}); };
 	if (period == 0 && a.size < 2) {
 		/* Two trees with a seat, a lamp at each corner, and the way in the middle stays free. */
 		for (double k : {-1.0, 1.0}) {
@@ -395,7 +410,7 @@ TownLook BuildCourt(const CourtArt &a)
 	}
 	/* Lamps along a longer path. */
 	double gone = 0;
-	for (size_t i = 0; i + 1 < a.path.size(); i++) { const V3 p = a.path[i], q = a.path[i + 1]; const double l = std::hypot(q.x - p.x, q.y - p.y); if (l < .05) continue; for (double u = std::max(0.0, 12 - gone); u < l - 3; u += 16) { const double px = p.x + (q.x - p.x) * u / l - (q.y - p.y) / l * 1.7, py = p.y + (q.y - p.y) * u / l + (q.x - p.x) / l * 1.7; put(piece::PLATFORM_LAMP, px, py, std::atan2(q.y - p.y, q.x - p.x), a.accent, 1, 0); out.marks.push_back({Mark::Kind::Lamp, a.frame.At({px, py, (a.ground ? a.ground(px, py) : 0) + 3.1}), 11}); } gone += l; }
+	for (size_t i = 0; i + 1 < a.path.size(); i++) { const V3 p = a.path[i], q = a.path[i + 1]; const double l = std::hypot(q.x - p.x, q.y - p.y); if (l < .05) continue; for (double u = std::max(0.0, 12 - gone); u < l - 3; u += 16) { const double px = p.x + (q.x - p.x) * u / l - (q.y - p.y) / l * 1.7, py = p.y + (q.y - p.y) * u / l + (q.x - p.x) / l * 1.7; put(piece::PLATFORM_LAMP, px, py, std::atan2(q.y - p.y, q.x - p.x), a.accent, 1, 0); out.marks.push_back({Mark::Kind::Lamp, a.frame.At({px, py, CourtLand(a, px, py) + 3.1}), 11}); } gone += l; }
 	return out;
 }
 

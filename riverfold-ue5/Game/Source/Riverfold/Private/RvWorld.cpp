@@ -1579,6 +1579,8 @@ void ARvWorld::FollowNetwork()
 				const FBox2D Around(Low - FVector2D(60, 60), Low + FVector2D(LINES + 60, LINES + 60));
 				return Other.Places.ContainsByPredicate([&](const FBox2D& Place) { return Around.Intersect(Place); });
 			};
+			/* No grass on a square before a station that came or grew. It reaches 43 m from its platform. */
+			for (const FBox2D& Place : Other.Places) for (FRvTuft& T : Tufts) if (T.Cell.X != MAX_int32 && Place.ExpandBy(45).Intersect(FBox2D(FVector2D(T.Cell) * 32, FVector2D(T.Cell) * 32 + FVector2D(32, 32)))) T.Wanted++;
 			/* Gardens end before a station, also when it lies in the next square. */
 			if (Moment->Homes) for (auto& [Key, C] : HomeCells) if (C.Content && !Slabs.Contains(Key) && Beside(Key))
 			{
@@ -2974,6 +2976,8 @@ void ARvWorld::UpdateGrass()
 			}
 			TArray<Vec2> Floors;   // Platforms, depots and old houses: nothing grows around them.
 			if (Now->Layout) for (const auto& [Id, S] : Now->Layout->slabs) for (const Vec2& P : S.line) if (P.x > X0 - 30 && P.x < X0 + SQUARE + 30 && P.y > Y0 - 30 && P.y < Y0 + SQUARE + 30) Floors.Add(P);
+			TArray<const Slab*> Squares; // Those before stations. Their ground is not levelled, so the grass must be told.
+			if (Now->Layout) for (const auto& [Id, S] : Now->Layout->slabs) if (S.hall >= 0 && S.square > 0 && (S.HallAt().XY() - Vec2{X0 + SQUARE / 2.0, Y0 + SQUARE / 2.0}).Length() < SQUARE + 40) Squares.Add(&S);
 			if (Now->Rails) for (const auto& [Id, D] : Now->Rails->depots) Floors.Add({D.p.x + D.in.x * 12, D.p.y + D.in.y * 12});
 			if (Now->Houses) for (const House& H : *Now->Houses) if (FMath::Abs(H.p.x - X0 - 16) < 40 && FMath::Abs(H.p.y - Y0 - 16) < 40) Floors.Add(H.p.XY());
 			std::vector<Building> Walls;
@@ -2996,6 +3000,7 @@ void ARvWorld::UpdateGrass()
 					Beside = FMath::Min(Beside, Far - Room);
 				}
 				if (Beside < 0) continue;
+				if (Squares.ContainsByPredicate([&](const Slab* S) { return S->OnSquare({Px, Py}, 0.4); })) continue;
 				if (Land.Kept(X, Y) > 235)
 				{
 					/* Flat land beside a line gets grass again, but not around buildings and platforms. */

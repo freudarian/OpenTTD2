@@ -74,6 +74,7 @@ struct CourtArt {
 	bool dry = true;
 	int size = 0;               ///< 0: the small one above. 1 to 3: 8 x 21, 16 x 32 and 26 x 46 m, which CourtFit() sets.
 	int year = 0;               ///< Of its paving, lamps and plants: as before 1950, before 1985, or after.
+	double Up() const { return this->size > 0 ? .11 : .07; } ///< Its paving above the land. A large one lies over more bends of the land.
 	std::vector<V3> path;       ///< The middle of the path from its edge to the road, seen from `frame`. May be empty.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`.
 };

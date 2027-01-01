@@ -1349,6 +1349,20 @@ void ARvWorld::AddLife()
 				Out->Walks.push_back(P); Out->WalkAt.push_back(FVector2D(Mid.x, Mid.y));
 			}
 		}
+		/* The squares before stations, between their lamps and beds. */
+		static const bool bCourts = RvHas(TEXT("Courts")) && RvHas(TEXT("Squares"));
+		if (Layout && bCourts) for (const auto& [Id, S] : Layout->slabs) if (S.hall >= 0 && S.square > 0)
+		{
+			const SquareSize& Size = SQUARES[FMath::Min<int32>(S.square, int32(UE_ARRAY_COUNT(SQUARES)) - 1)];
+			const Vec3 P = S.HallAt();
+			const Vec2 M = P.XY() + S.HallFront() * (SQUARE_IN + (Size.out - SQUARE_IN) * 0.55);
+			if (FMath::Abs(M.x - Eye.X) > REACH || FMath::Abs(M.y - Eye.Y) > REACH) continue;
+			art::Gathering Sq;
+			Sq.middle = {M.x, M.y, P.z}; Sq.radius = FMath::Min((Size.out - SQUARE_IN) / 2 - 1, 5.0); Sq.people = 2 + 3 * S.square; Sq.seed = Id;
+			Sq.ground = [Shared](double x, double y) { return Shared->World->land.Height(x, y) + 0.11; }; // As CourtArt::Up.
+			if (S.square > 1) Sq.free = [M](double x, double y) { return FMath::Square(x - M.x) + FMath::Square(y - M.y) > 7; }; // A statue or a fountain.
+			Out->Squares.push_back(Sq);
+		}
 		/* Squares and parks of the towns. */
 		if (Homes) for (const BuildingPtr& H : Homes->Near({Eye.X - REACH, Eye.Y - REACH}, {Eye.X + REACH, Eye.Y + REACH}))
 		{

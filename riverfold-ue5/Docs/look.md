@@ -395,6 +395,8 @@ Joris, 2027-01-01: squares grow and become modern, also where there is no free r
 - Since 2010 new town and village stations have the roof like a wave; in the cold, the desert and the rainforest half of them, the other half stays in the way of its region.
 - Squares (`CourtArt::size`, `year`): small stones, trees with round seats and a fountain or statue until 1950; large slabs in two tones, rows of trees and a clock until 1985; then long strips, hills of grass with a rim to sit on, tables, water jets and stands for bicycles.
 - Switches: `-RvNoRenewals` (buildings), `-RvNoSquares` (only the small square of before). `-RvNoCourts` leaves out all squares.
+- The game: `CourtOf` and `AddPlatform` in RvHomes.cpp, people on the squares in `AddLife`, no grass on them in `GrowGrass` and the block of `StationsChanged` in RvWorld.cpp.
+- To look at in Unreal: a station with each size of square on a slope (no grass or land through the paving), a station before and after its renewal, its doors and steps, people who walk around the fountain, lamps at night, and the frame time beside a square of size 3 with and without `-RvNoSquares`.
 
 ## Noon in version 42
 
@@ -410,3 +412,4 @@ In the first real pictures of 42 the pavement in the sun reads 204 to 220 of 255
 Scenes of `dev.sh look` now also wait 8 seconds for the eye when an hour is asked for.
 
 People far off looked pale in `look-42-village`, but they are solid: three of them are old men with white hair seen from behind, and one has a light coat on light stone. Thin legs also get soft there, because the picture is smoothed over several frames.
+- Cost, counted: a square of size 1 is 13 to 20 pieces and 0.1 to 0.2 M triangles, size 2 is 41 to 50 and 0.2 to 0.4 M, size 3 is 58 to 99 and 0.3 to 0.6 M, all before Nanite leaves out what is small. The hall with the roof like a wave has 9,900 triangles.
