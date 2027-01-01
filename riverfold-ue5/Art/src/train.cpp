@@ -524,6 +524,12 @@ void PoseCar(const CarArt &car, const Frame &front, const Frame &back, double tr
 		for (double x : t.axles) add(t.axle, f.Moved({x, 0, t.lift + t.radius}).Tipped(std::fmod((t.back ? -gone : gone) / t.radius, 2 * Pi)), car.company, {size, 1, size});
 	}
 	if (p.key.z > 0) add(piece::TOY_KEY, body.Moved(p.key).Turned(std::fmod(gone * .35, 2 * Pi)), car.company);
+	if (car.toy && car.car >= Car::Bluebell && car.car < Car::Teapot) {
+		const auto from = [&](Car engine, int dress, int count) { const int i = static_cast<int>(car.car) - static_cast<int>(engine); return i >= 0 && i < count ? dress + i : -1; };
+		const int dress = std::max({from(Car::Bluebell, piece::TOY_BLUEBELL, 3), from(Car::Heron, piece::TOY_HERON, 4), from(Car::Moonbeam, piece::TOY_MOONBEAM, 4)});
+		if (dress >= 0) add(dress, body, car.company);
+		else for (double x : {p.size.length / 4, -p.size.length / 4}) add(piece::TOY_BUTTONS, body.Moved({x, 0, 0}), car.company);
+	}
 	const double fill = std::clamp(car.fill, 0.0, 1.0);
 	/* A heap grows on top as the wagon fills. */
 	if (p.load.piece >= 0) add(fill > .01 ? p.load.piece : -1, body.Moved({0, 0, p.load.low + (p.load.high - p.load.low) * fill}), car.goods, {p.load.x, p.load.y, .35 + .65 * fill});

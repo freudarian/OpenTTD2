@@ -123,7 +123,7 @@ Sheet Together::MakePlay(const Ask &ask)
 		}
 		if (in) {
 			Input sure;
-			sure.need = Need::Sure; sure.question = "Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. You can end this later, but who has seen the address knows it.";
+			sure.need = Need::Sure; sure.question = "Give your internet address to everybody who plays in this game? They need it to join you when the host has stopped and you go on. From now on your computer listens for them, and the host calls it once to try. Windows may ask about its firewall at that moment. You can end this later, but who has seen the address knows it.";
 			Button found = this->Found() ? Press(26, "Players", "The others can find you", "Everybody in this game gets your internet address, to join you when the host stops and you go on. Press to end this", Run([this] { return this->BeFound(false); }))
 				: Press(26, "Players", "Let the others find you", "When the host stops and you go on, the others join you by themselves. For that they get your internet address", sure, [this](const Given &) { return Run([this] { return this->BeFound(true); }); });
 			found.pressed = this->Found();

@@ -225,7 +225,7 @@ struct FFinder
 			const int32 Stage = int32(Step) * 3 + art::StageOf(Part);
 			FRvThingPtr T = Want(ERvNear::Site, B.id, ToV(B.p), Join(Stage, uint32(B.floors)), FMath::Max(B.width, B.depth) / 2);
 			if (!T) continue;
-			art::TownArt House = RvTownArt(Land, *Now.Net, B);
+			art::TownArt House = RvTownArt(Land, *Now.Net, B, Now.Towns.get());
 			House.clime = RvClimeOf(Now.Map.get()); House.halls = true; // So that the walls grow where those of the finished building will stand.
 			art::BuildSiteArt Art = art::SiteOf(House);
 			Art.step = art::BuildSiteArt::Step(Step);
@@ -265,7 +265,7 @@ struct FFinder
 			if (B.great == GreatStep::Finished)
 			{
 				/* Paving over the lawn, from its steps to the pavement. */
-				const double Room = RvTownArt(Land, *Now.Net, B).front + 0.2;
+				const double Room = RvTownArt(Land, *Now.Net, B, nullptr).front + 0.2;
 				const int32 Many = FMath::CeilToInt32(Room / 3);
 				for (int32 i = 0; i < Many && Room > 0.5; i++)
 				{

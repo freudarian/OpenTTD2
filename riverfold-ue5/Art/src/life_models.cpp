@@ -471,12 +471,12 @@ void Pigeon(Shape &s)
 }
 void Bird(Shape &s) { Loft(s, {{-.24, .010, .045, .004, .004}, {-.15, .005, .022, .012, .012}, {-.06, 0, .042, .038, .042}, {.05, .005, .045, .040, .045}, {.12, .025, .032, .034, .034}, {.155, .025, .018, .020, .020}}, 16, All(Fur)); s.Bar({.150, 0, .024}, {.195, 0, .016}, .011, .003, 8, Made(Surface::Plain, 0xC79A3E, .5)); for (double k : {-1.0, 1.0}) s.Blob({.128, k * .027, .036}, {.006, .005, .006}, 6, Eye); }
 /** Wing from the shoulder at the origin along y, `k` for its side. */
-void Wing(Shape &s, double k, double span, double chord, const Paint &paint, const Paint &tip)
+void Wing(Shape &s, double k, double span, double chord, const Paint &paint, const Paint &tip, const Paint &under)
 {
 	constexpr int N = 10; auto front = [&](double u) { return chord * (.40 + .30 * std::sin(std::min(u * 1.6, 1.0) * Pi * .5) - .95 * std::pow(std::max(0.0, u - .35), 1.6)); }; auto back = [&](double u) { return front(u) - chord * std::max(.08, (1.0 - .25 * u) * std::pow(1 - u * u * .96, .45)); };
 	auto at = [&](double u, double v, double up) { const double x = front(u) + (back(u) - front(u)) * v; return V3{x, k * u * span, .05 * span * std::sin(u * Pi * .8) + up * chord * .07 * std::sin(Pi * std::pow(v, .6)) * (1 - .7 * u) + up * .0015}; };
 	constexpr int M = 5;
-	for (int i = 0; i < N; i++) for (int j = 0; j < M; j++) { const double u0 = double(i) / N, u1 = double(i + 1) / N, v0 = double(j) / M, v1 = double(j + 1) / M; const Paint &c = i >= N - 2 ? tip : paint; for (double side : {1.0, -1.0}) { V3 a = at(u0, v0, side), b = at(u1, v0, side), d = at(u1, v1, side), e = at(u0, v1, side); const Paint q = side < 0 ? c.Times(1.05) : j >= 3 ? c.Times(.88) : c; if (k * side > 0) s.Quad(e, d, b, a, q); else s.Quad(a, b, d, e, q); } }
+	for (int i = 0; i < N; i++) for (int j = 0; j < M; j++) { const double u0 = double(i) / N, u1 = double(i + 1) / N, v0 = double(j) / M, v1 = double(j + 1) / M; const Paint &c = i >= N - 2 ? tip : paint; for (double side : {1.0, -1.0}) { V3 a = at(u0, v0, side), b = at(u1, v0, side), d = at(u1, v1, side), e = at(u0, v1, side); const Paint q = side < 0 ? (i >= N - 2 ? tip : under) : j >= 3 ? c.Times(.88) : c; if (k * side > 0) s.Quad(e, d, b, a, q); else s.Quad(a, b, d, e, q); } }
 }
 void Gull(Shape &s) { Loft(s, {{-.25, .012, .060, .005, .005}, {-.16, .005, .030, .018, .018}, {-.05, 0, .055, .048, .055}, {.08, .005, .056, .050, .055}, {.17, .030, .038, .040, .038}, {.21, .032, .022, .024, .022}}, 20, All(Pale)); s.Bar({.205, 0, .030}, {.265, 0, .018}, .012, .005, 8, Beak); for (double k : {-1.0, 1.0}) s.Blob({.182, k * .032, .045}, {.006, .005, .006}, 6, Eye); }
 void Goose(Shape &s) { Loft(s, {{-.44, .02, .085, .008, .008}, {-.30, .01, .055, .035, .035}, {-.10, 0, .100, .085, .095}, {.12, .005, .092, .080, .090}, {.26, .03, .045, .045, .048}, {.44, .045, .030, .032, .032}, {.52, .050, .036, .036, .034}, {.57, .045, .020, .020, .020}}, 20, [](V3 p) { return p.x < -.26 ? Pale : p.x > .28 ? Fur.Times(.45) : p.z < -.04 ? Pale : Fur; }); s.Bar({.56, 0, .044}, {.63, 0, .030}, .016, .008, 8, Beak); }
@@ -567,9 +567,9 @@ void MakeLife(Shape &s, int i)
 		case piece::CAMEL_HEAD: CamelHead(s); break;
 		case piece::PIGEON: Pigeon(s); break;
 		case piece::BIRD: Bird(s); break;
-		case piece::BIRD_WING_L: case piece::BIRD_WING_R: Wing(s, i == piece::BIRD_WING_L ? 1 : -1, .42, .16, Fur, Fur.Times(.75)); break;
+		case piece::BIRD_WING_L: case piece::BIRD_WING_R: Wing(s, i == piece::BIRD_WING_L ? 1 : -1, .42, .16, Fur, Fur.Times(.75), Fur.Times(1.05)); break;
 		case piece::SEAGULL: Gull(s); break;
-		case piece::SEAGULL_WING_L: case piece::SEAGULL_WING_R: Wing(s, i == piece::SEAGULL_WING_L ? 1 : -1, .66, .23, Made(Surface::Cloth, 0xB9C2C8, .8), Dark); break;
+		case piece::SEAGULL_WING_L: case piece::SEAGULL_WING_R: Wing(s, i == piece::SEAGULL_WING_L ? 1 : -1, .66, .23, Made(Surface::Cloth, 0xB9C2C8, .8), Dark, Made(Surface::Cloth, 0xFFFFFF, .85)); break;
 		case piece::GOOSE: Goose(s); break;
 		case piece::LAKE_DUCK: Duck(s, true); break;
 		case piece::LAKE_DUCK_BROWN: Duck(s, false); break;

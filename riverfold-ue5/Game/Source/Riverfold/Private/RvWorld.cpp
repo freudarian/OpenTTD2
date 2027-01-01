@@ -715,6 +715,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 		auto Life = std::make_shared<std::map<uint32_t, int>>();
 		for (const auto& [Id, I] : E->industries) (*Life)[Id] = E->LifeOf(I);
 		M->Life = Life;
+		M->Opened = RvOpened(*E);
 		auto Trade = std::make_shared<std::map<uint32_t, double>>();
 		static const bool bFull = RvHas(TEXT("FullShops"));
 		if (const Towns* T = W.Cities(); bFull && T && T->rules.shops) for (const auto& [Id, D] : T->list) (*Trade)[Id] = art::TradeOf(T->Trade(D) / 1000.0);
@@ -722,7 +723,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 		M->Towns = std::make_shared<const std::vector<TownSpot>>(W.Here().towns);
 		M->Books = TakeBooks(W);
 	}
-	else { M->Books = Before->Books; M->Life = Before->Life; M->Trade = Before->Trade; M->Towns = Before->Towns; }
+	else { M->Books = Before->Books; M->Life = Before->Life; M->Opened = Before->Opened; M->Trade = Before->Trade; M->Towns = Before->Towns; }
 	for (int32 Slot = 0; Slot < RV_PANES; Slot++) if (GUiOpen[Slot])
 	{
 		const uint32 Version = GUiVersion[Slot];
@@ -737,7 +738,7 @@ static TSharedPtr<const FRvMoment, ESPMode::ThreadSafe> Take(URvEvening& Evening
 	}
 	/* Twice in a second, and for disasters each step. */
 	M->More = bNew || !Before || !Before->More || W.tick % 10 == 0 || !W.Trouble().now.empty() ? TakeMore(W, Before ? Before->More.Get() : nullptr) : Before->More;
-	M->Day = E->clock.day;
+	M->Day = E->clock.day; M->BookShift = RvBookShift(*E);
 	M->Date = E->Today();
 	M->bUnlimited = E->settings[Setting::Unlimited] != 0;
 	const auto C = E->companies.find(RvMe()); // Nothing for somebody who only watches.
@@ -1279,6 +1280,7 @@ void ARvWorld::BuildWater()
 	const auto Map = Shared->World->Map();
 	if (!Map) return;
 	constexpr int32 SQUARE = 1024;
+	const bool bLakes = RvHas(TEXT("LakeShores"));
 	const int32 Side = FMath::CeilToInt(FMath::Max(Map->Half().x, Map->Half().y) * 2 / SQUARE) + 2;
 	TArray<TSharedPtr<FRvGpuMesh>> Squares;
 	Squares.SetNum(Side * Side);
@@ -1291,7 +1293,9 @@ void ARvWorld::BuildWater()
 		for (size_t i = 0; i < W.points.size(); i++)
 		{
 			const FVector3f P(Cm(W.points[i]) - FVector(From.X, From.Y, 0) * 100);
-			M.Positions.Add(P); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(FVector2f(W.flow[i].x, W.flow[i].y)); M.Colours.Add(FColor::White); M.Box += P;
+			M.Positions.Add(P); M.Normals.Add(FVector3f(0, 0, 1)); M.UVs.Add(FVector2f(W.flow[i].x, W.flow[i].y)); M.Box += P;
+			/* Narrow water moves towards the camera (PullForward), so that coarse land never covers it. A lake is made of whole squares of 32 m that go on below its banks, and there the same step showed their straight edges from a few hundred metres on. Its water stands still, so it has no flow. */
+			M.Colours.Add(bLakes && W.flow[i].x == 0 && W.flow[i].y == 0 ? FColor::Black : FColor::White);
 		}
 		for (size_t i = 0; i < W.indices.size(); i += 3) M.Indices.Append({W.indices[i], W.indices[i + 2], W.indices[i + 1]});
 		Squares[k] = FRvGpuMesh::Make(M, nullptr);

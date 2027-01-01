@@ -194,6 +194,8 @@ private:
 		std::vector<Command> commands;                   ///< That made it, for Redo.
 		std::vector<LandChange> land;
 		NetworkPtr net_before, net_after;
+		std::map<uint32_t, MovedTo> joined;              ///< Pieces of a road or track that was cut, and where they lie on it when it is whole again.
+		void Cut(const std::map<uint32_t, std::vector<uint32_t>> &split, const Network &after);
 		HousesPtr houses_before, houses_after;
 		int64_t cost = 0;
 		uint64_t tick = 0;

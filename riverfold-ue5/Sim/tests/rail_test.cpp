@@ -132,6 +132,7 @@ static void TestLine()
 	const RealTrain &t = w.Rail()->trains.at(id);
 	std::printf("  a year in %.0f ms; %s; earned %.0f, cost %.0f; %.1f km\n  %s\n", Now() - now, t.name.c_str(), double(t.earned + t.earned_before) / 100, double(t.cost + t.cost_before) / 100, t.travelled / 1000, Status(w, id).c_str());
 	Check(t.earned + t.earned_before > 0, "it earns money", double(t.earned + t.earned_before) / 100);
+	Check(!w.Stops()->Plan()->slabs.empty() && std::all_of(w.Stops()->Plan()->slabs.begin(), w.Stops()->Plan()->slabs.end(), [&](const auto &s) { return s.second.rig || s.second.year == w.Money()->Today().year - 1 || s.second.year == w.Money()->Today().year; }), "each platform knows the year in which it was built");
 	Check(w.Stops()->all.at(b.to).company == 1 && w.Money()->companies.at(1).id == 1, "both towns are served");
 	Check(static_cast<const Railway *>(w.Rail())->FactsOf(1, w.Money()->clock.day).vehicles == 1, "the company has a vehicle");
 
@@ -160,9 +161,11 @@ static void TestLine()
 	if (divided) {
 		const Signal &s = w.Rail()->Plan()->signals.at(signal);
 		Check((w.Net()->GetEdge(s.edge)->At(s.s).XY() - at.XY()).Length() < 0.01, "at the same place");
+		const Vec3 was = w.Rail()->HeadOf(w.Rail()->trains.at(id));
 		r = w.Do({1, Undo{}}, Threads);
-		for (int i = 0; i < 1100 && !r.ok; i++) { Run(w, 1); r = w.Do({1, Undo{}}, Threads); }
-		Check(r.ok || r.message.find("late") != std::string::npos || r.message.find("train") != std::string::npos, "undo works as soon as the train has gone " + r.message);
+		std::string why;
+		Check(r.ok && w.Net()->GetEdge(edge) && w.Rail()->Plan()->signals.at(signal).edge == edge && Healthy(w, why), "undo makes the track whole again " + r.message + why);
+		Check((w.Rail()->HeadOf(w.Rail()->trains.at(id)).XY() - was.XY()).Length() < 0.01, "at once, and the train on it stays where it is");
 	}
 	const int64_t earned = t.earned + t.earned_before;
 	Run(w, 6 * World::MONTH);
@@ -630,7 +633,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x1e0182a5e0d627e8;
+	constexpr uint64_t EXPECTED = 0x02e7ab8d58f817b1;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 150, Serial, false); });
 	digest[0] = Wilder(5, 150, Threads, false);

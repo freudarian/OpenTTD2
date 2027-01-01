@@ -285,6 +285,7 @@ Result World::DropPieces(uint8_t player, std::vector<ClearPlan::Piece> pieces, i
 	p.rails_before = this->railway->Plan();
 	if (streets != this->traffic->Plan()) { p.streets_before = this->traffic->Plan(); p.streets_after = streets; }
 	if (!split.empty()) {
+		p.Cut(split, *now);
 		this->SetNet(now, rails, split, streets);
 		this->FollowTrains(split);
 		if (platforms != this->stations->Plan()) { p.layout_before = this->stations->Plan(); p.layout_after = platforms; this->Platforms(platforms); }

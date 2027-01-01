@@ -106,7 +106,7 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 	const double wx = d.deep / nx, wy = d.length / ny;
 	/* A deep dock is a small harbour quarter: a street along the quay, one from the land to the water, and blocks between lanes. */
 	const DockPlan plan = PlanDock(d, wood, nx, ny);
-	for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) Add(s, wood ? piece::DOCK_WOOD : piece::DOCK_STONE, f.Moved({-(i + .5) * wx, -half + (j + .5) * wy, 0}), plan.rows > 0 && !plan.InBlock(i, j, ny) ? V3{.74, .75, .79} : PLAIN, {wx / 10, wy / 10, 1});
+	for (int i = 0; i < nx; i++) for (int j = 0; j < ny; j++) Add(s, wood ? piece::DOCK_WOOD : piece::DOCK_STONE, f.Moved({-(i + .5) * wx, -half + (j + .5) * wy, 0}), wood || d.plain ? PLAIN : plan.rows > 0 ? (plan.InBlock(i, j, ny) ? PLAIN : V3{.74, .75, .79}) : i == nx / 2 ? V3{.50, .51, .54} : V3{.72, .67, .60}, {wx / 10, wy / 10, 1}); // Without blocks: worn stones, and a dark street before the stores. All pale it was one large empty floor.
 	/* The side for ships: fenders, bollards and ladders. */
 	const int edges = std::max(1, static_cast<int>(std::lround(d.length / 5)));
 	for (int i = 0; i < edges; i++) {
@@ -179,6 +179,12 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 			for (double y : {-half + 5, -half / 2, -5.4, 5.4, half / 2, half - 5}) if (free(lane, y, .4)) { lamp(lane, y); taken.push_back({lane - .8, lane + .8, y - .8, y + .8}); }
 		}
 	}
+	/* A shallow dock of stone has no blocks, so rows of goods stand on both sides of the way. Always some, also when no ship has come yet. */
+	else if (!wood && !d.plain && d.deep > 27 && half > 24) for (double k : {1.0, -1.0}) {
+		const double y = k * (half * .5 + 9), x = -d.deep * .5 + 1.5;
+		FillBlock(static_cast<Block>(r.Below(3)), d, f.Moved({x, y, 0}), 11, std::min(20.0, half - 20), r, out);
+		taken.push_back({x - 6, x + 6, y - 10.5, y + 10.5});
+	}
 	/* People wait on benches below a roof, near the quay. */
 	for (int i = 0; i < (d.size == 3 ? 2 : 1); i++) { const double y = (i == 0 ? 1 : -1) * end * (d.size == 3 ? 24 : 10.5), x = d.size == 3 ? -17.5 : -6.0; Add(s, piece::DOCK_SHELTER, f.Moved({x, y, 0}), d.company); out.marks.push_back({Mark::Kind::Lamp, f.At({x, y, 2.4}), 5}); taken.push_back({x - 3, x + 4, y - 5, y + 5}); }
 	/* Rails for the cranes. */
@@ -235,7 +241,7 @@ WorksLook BuildDock(const DockArt &d, const Frame &f)
 		if (!free(x, y, 1.9) || std::abs(y) > half - 2.6) continue;
 		if (plan.rows > 0 && x < -DockPlan::QUAY * wx && x > -d.deep + 14) continue; // The lanes stay free.
 		const Frame at = f.Moved({x, y, 0});
-		if (pick >= 18 + 42 * d.busy) continue;
+		if (pick >= (wood || d.plain ? 18 : 28) + 42 * d.busy) continue;
 		constexpr uint32_t TINTS[] = {0x5F8A6A, 0xB98458, 0x5F7FA0, 0xC2473A, 0xE0A93C};
 		switch (pick % 12) {
 			case 0: case 1: Add(s, piece::CRATES, at.Turned(turn)); break;

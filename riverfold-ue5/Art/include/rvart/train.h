@@ -92,6 +92,7 @@ struct CarArt {
 	bool turned = false;      ///< It stands with its back to the front of the train.
 	Goods look = Goods::Logs; ///< What lies on a flat wagon: Logs, Stack, Rolls or Containers. Other wagons don't use it.
 	bool wire = true;         ///< An electric locomotive reaches up to the wire. It lies down in a depot.
+	bool toy = false;         ///< In the toy world, trains that are the same in all worlds are dressed as what they are called.
 };
 /**
  * All pieces of a vehicle, always the same number in the same order, so that each one can keep its instance.

@@ -124,6 +124,17 @@ struct FRvBooks
 
 struct FRvMore;                       ///< See RvNear.h.
 
+/** Days between the money clock and the dates in the books. */
+inline int32 RvBookShift(const rv::Economy& E) { const rv::Date D = E.MoneyDate(); return rv::DayOf(D.year, D.month, D.day) - E.clock.day; }
+/** The year in which an industry was built. Those that the world began with are 10 to 70 years older than it. shortcut: when the player lets the calendar run slower than the books, a new one counts as of the year in the books. Replace it when rv::Industry keeps its year. */
+inline std::shared_ptr<const std::map<uint32_t, int>> RvOpened(const rv::Economy& E)
+{
+	auto All = std::make_shared<std::map<uint32_t, int>>();
+	const int32 First = rv::DayOf(E.settings[rv::Setting::FirstYear], 1, 1), Shift = RvBookShift(E);
+	for (const auto& [Id, I] : E.industries) (*All)[Id] = rv::DateOf(I.opens + Shift).year - (I.opens > First ? 0 : 10 + int32(Id * 2654435761u >> 16) % 61);
+	return All;
+}
+
 /** What the picture and the windows need from one moment of the world. It never changes, so any thread can read it while the rules go on. */
 struct FRvMoment
 {
@@ -136,6 +147,7 @@ struct FRvMoment
 	std::shared_ptr<const rv::Surroundings> Around;
 	std::shared_ptr<const std::vector<rv::TownSpot>> Towns;
 	std::shared_ptr<const std::map<uint32_t, int>> Life;     ///< How busy each industry is.
+	std::shared_ptr<const std::map<uint32_t, int>> Opened;   ///< In which year each industry was built: RvOpened().
 	std::shared_ptr<const std::map<uint32_t, double>> Trade; ///< How full the shops of each town are, 0 to 1 in steps of art::TradeOf. Empty: no such rule.
 	rv::SitesPtr Sites;
 	rv::LayoutPtr Layout;
@@ -169,6 +181,7 @@ struct FRvMoment
 	TSharedPtr<const FRvBooks, ESPMode::ThreadSafe> Books;
 	std::vector<rv::Train> Trains;
 	int32 Day = 0;                                           ///< Of the money clock.
+	int32 BookShift = 0;                                     ///< Add it to a day of the money clock for DateOf().
 	rv::Date Date;
 	int64 Cash = 0, Loan = 0;                                ///< Cents.
 	rvui::Purse Purse;                                       ///< What the player can build with.
