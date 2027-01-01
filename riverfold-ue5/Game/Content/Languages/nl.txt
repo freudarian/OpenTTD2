@@ -21621,9 +21621,6 @@ to Geen
 
 # to
 
-en Colour {1}
-to Kleur {1}
-
 # to
 
 en A colour for its vehicles, and to find it in lists
@@ -35152,6 +35149,12 @@ to Donker
 
 en Dark windows, for the evening
 to Donkere vensters, voor de avond
+
+en Colour-blind mode
+to Kleurenblindmodus
+
+en For colour-blind players: the map, the land and their legends get colours that are easy to tell apart, each with its own pattern
+to Voor wie kleurenblind is: de kaart, het land en de legenda krijgen kleuren die je goed uit elkaar kunt houden, elk met een eigen patroon
 
 # to
 

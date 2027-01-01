@@ -319,6 +319,8 @@ Open since 2027-01-01 on top of 47, not built in Unreal. Saves are version 18 (t
 
 **Carts, and depots and airports of a region**: `look 48-cart` shows a cart from close by and fails when none is drawn. In 1925 there is one cart for about two hundred people, so a picture of any street seldom has one. `look 48-depot`, `look 48-airport`: a rail depot, a road depot and an international airport, each in the cold, the desert and the rainforest.
 
+**Colour-blind mode** ([windows.md](windows.md), "For who is colour-blind"; not built in Unreal). No assets and no materials. To look at, with the switch in the settings on: the map with Traffic and Towns, with the legend beside it; "See through" with Speed limits, where the pattern must be seen from near and from far; then the switch off again, and everything must look as before. Always there: pale crosses on a road that can't be built (they must lie on the red and not tremble), and light signals of four kinds, where the plates of entrance and combined stand on a corner.
+
 **The colours of a company** (asked for after the pictures of 47): `look 48-colours`. Three pictures of the same place, with a bus, a mail van and the window: another first colour for all, another one for buses alone, another second colour for all.
 
 **From the driver's place, second part** (branch 35n5rn, joined with 39bbd824c, not built in Unreal; all about it: [driver-view.md](driver-view.md)).

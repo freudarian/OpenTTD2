@@ -92,6 +92,29 @@ Part LegendOf(const World &world, Wash wash)
 	return p;
 }
 
+/** Chosen with a simulation of the three common kinds of colour blindness (Machado 2009, full strength): what stands in one legend differs at least 10 in CIEDE2000, and most of it 20. A test keeps it so. The pattern
+ *  says it too, for who sees no colours at all: nothing for good, more lines for worse. */
+enum class Weave : uint8_t { None, Dots, Lines, Bands, Cross };
+struct Clear { uint32_t rgb, to; Weave weave; };
+static constexpr Clear CLEAR[] = {
+	{GOOD, 0x2166ac, Weave::None}, {QUICK, 0x86c5ec, Weave::Dots}, {FAIR, 0xfff3b0, Weave::Lines}, {SLOW, 0xf0932b, Weave::Bands}, {BAD, 0x8b1a1a, Weave::Cross}, {QUIET, 0x8c8c8c, Weave::None},
+	{0x8a4ab0, 0x3a1a4a, Weave::Dots},                                                                                       // An overfull shop.
+	{0x3c9a8a, 0x86c5ec, Weave::None},                                                                                       // Water for this ship.
+	{0x7a5a34, 0x8a3a00, Weave::None}, {0x4f8fb8, 0x2f8ff0, Weave::None}, {0xb5563c, 0xf0a060, Weave::None}, {0x6b5b7b, 0x3a2a9a, Weave::Lines}, {0x8a8a96, 0xa9b4cc, Weave::Dots}, {0xd8443a, 0xc8ff14, Weave::None}, {0xb04a9a, 0xc03aa8, Weave::None}, // The network: trams, canals, buildings, industries, airports, lighthouses, transmitters.
+	{0x5c9e4a, 0x2166ac, Weave::None}, {0xc4452f, 0x8b1a1a, Weave::Cross},                                                   // The year of a vehicle.
+};
+uint32_t ClearAt(uint32_t argb, int x, int y)
+{
+	const auto c = std::find_if(std::begin(CLEAR), std::end(CLEAR), [&](const Clear &k) { return k.rgb == (argb & 0xffffff); });
+	if (c == std::end(CLEAR)) return argb;
+	const unsigned a = unsigned(x), b = unsigned(y), down = a + b, up = a - b + 0x40000000u * 3; // A number that 8 and 6 both divide, so that it goes on below 0.
+	const bool on = c->weave == Weave::Dots ? (a + 6) % 8 < 2 && (b + 6) % 8 < 2 : c->weave == Weave::Lines ? down % 8 < 2 : c->weave == Weave::Bands ? down % 8 < 4 : c->weave == Weave::Cross ? down % 6 < 2 || up % 6 < 2 : false;
+	if (!on) return (argb & 0xff000000) | c->to;
+	/* Halfway to black on a light colour, to white on a dark one. */
+	const bool light = (c->to >> 16 & 255) * 2 + (c->to >> 8 & 255) * 5 + (c->to & 255) > 4 * 255;
+	return (argb & 0xff000000) | ((c->to >> 1 & 0x7f7f7f) + (light ? 0 : 0x7f7f7f));
+}
+
 /** A field in steps of its own squares, so that it does not tremble while the camera moves. */
 static WashField FieldAround(Vec2 middle, double half)
 {

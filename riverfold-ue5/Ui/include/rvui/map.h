@@ -46,6 +46,7 @@ struct MapHit {
 	Dot::Kind kind = Dot::Kind::Train;     ///< Of a vehicle.
 	Vec2 place;                            ///< Where the camera goes.
 	std::string name, more;                ///< For the tip. More: a second line, or nothing.
+	std::string means;                     ///< What the colour there says, in the words of the legend, so that nobody has to know a colour. Empty: nothing.
 };
 
 /** The window that a click on it opens: of a vehicle, station, industry or town. Window::None: nothing. */
@@ -98,7 +99,7 @@ private:
 	rv::MapHide hide;                      ///< Switched off in the legend.
 	uint32_t town = 0;                     ///< To go there once.
 	bool go = false;
-	bool only_mine = false, names = true, water = false, bounded = false;
+	bool only_mine = false, names = true, water = false, bounded = false, clear = false;
 	rv::ShipSize ship;
 	Vec2 from;
 	uint8_t company = 0;
@@ -118,6 +119,7 @@ private:
 	void Finish(MapPicture &from, MapPicture &to);
 	void Colour();
 	uint32_t ColourOf(const rv::World &world, uint8_t company) const;
+	std::string MeaningAt(const rv::World &world, Vec2 place) const;
 };
 
 } // namespace rvui
