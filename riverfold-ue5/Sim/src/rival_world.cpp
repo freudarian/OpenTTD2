@@ -1826,7 +1826,7 @@ void World::KeepHouse(Rival &r)
 	/* Where its buses or aircraft have run for a year, letters wait too. A van or an aircraft takes them as a line of its own, with the same stops and depot. One new line each month. */
 	if (!this->scripts.Of(r.company) && me.cash > now(150 * K)) for (const RivalLine &bus : r.lines) {
 		const int32_t day = this->economy->clock.day;
-		if ((bus.kind != RivalLine::Kind::Town && bus.kind != RivalLine::Kind::Coach && bus.kind != RivalLine::Kind::Air) || bus.cargo != Cargo::People || bus.closing || bus.vehicles.empty() || day - bus.begun < YEAR) continue;
+		if (!MayBuild(this->economy->settings, bus.kind) || (bus.kind != RivalLine::Kind::Town && bus.kind != RivalLine::Kind::Coach && bus.kind != RivalLine::Kind::Air) || bus.cargo != Cargo::People || bus.closing || bus.vehicles.empty() || day - bus.begun < YEAR) continue;
 		if (std::any_of(r.lines.begin(), r.lines.end(), [&](const RivalLine &o) { return o.cargo == Cargo::Mail && o.stops[0] == bus.stops[0] && o.stops[1] == bus.stops[1]; })) continue;
 		RivalLine l = bus;
 		l.cargo = Cargo::Mail; l.vehicles.clear(); l.wanted = 1; l.income = 0; l.begun = day;
