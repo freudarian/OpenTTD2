@@ -30,7 +30,7 @@ void ARvPlayer::UpdateTips(float Delta)
 	/* Who would drive over it: another one after each purchase. */
 	RideWait += Delta;
 	if (!bLine) RideOf = -1;
-	else if ((RideOf != int32(Tool) || RideWait > 5) && World->Glance([this](const rv::World& W) { Ride = rvui::RidingOn(W, RvMe(), Tool == RvDrawTrack ? rv::Kind::Track : rv::Kind::Road); }, RideWait > 1)) { RideOf = int32(Tool); RideWait = 0; }
+	else if ((RideOf != int32(Tool) + 256 * int32(RailSort) || RideWait > 5) && World->Glance([this](const rv::World& W) { Ride = rvui::RidingOn(W, RvMe(), Tool == RvDrawTrack ? rv::Kind::Track : rv::Kind::Road, RailSort); }, RideWait > 1)) { RideOf = int32(Tool) + 256 * int32(RailSort); RideWait = 0; }
 	if (HasHand() || !bHasPoint || !(bLine || bBrush || bTake)) { Tip = {}; TipWait = 1; }
 	else if (TipWait >= 0.1)
 	{

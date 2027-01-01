@@ -205,3 +205,14 @@ Measured in version 45 as a newcomer, without rivals, on one map of 16 km from 1
 - More ships on one dock don't help when each of them sails nearly empty. At a farm only about a hundred tonnes ever wait, because the rating falls while nobody comes. A ship that waits there keeps the rating up. Two are enough for one farm.
 - So the orders of a ship now say when it leaves less than 35% full, and what helps.
 - Aircraft are cheap and airfields are not: the second and third one pay for the first.
+
+## Vehicles until 2050
+
+Before version 48 the last new bus came in 1996, the last truck in 1972, and there were 12 aircraft. Now 25 aircraft, 18 road vehicles, 11 ships and 13 engines and wagons more stand at the end of their lists, behind those of the toy world: saves, add-ons and pictures know a model by its number. Up to now they follow real vehicles in size, speed, load and year. After that they are guesses: batteries, hydrogen, no driver.
+
+- **How a new one is better.** Electric and driverless ones cost more to buy and much less to run. So they pay on a line that is busy all year, and an older one stays right for a short or poor line. Faster ones need a longer runway or wires, larger ones a deeper dock.
+- **The rule for prices.** Full on both ways, a new model earns its price back about as fast as the one before it. Calculated with `OutlookOf` of the rivals for lines of 600 m to 24 km.
+- **No model is useless.** `toys_models` fails when a model is worse than another one in everything for twenty years in which both are sold, and when no new one of a kind comes for too long.
+- **The end of a model.** A model goes off the market some years after its successor came. What runs stays, and "Renew" takes the successor when the company chose one.
+- **Pictures.** A model that has no picture of its own yet is drawn as the older one most like it (`DrawnAs` with the number of pictures, test `ui_shelf`).
+- The whole lists with sizes, looks and the real vehicles behind them are in the project files, `riverfold-vehicles-48/`.

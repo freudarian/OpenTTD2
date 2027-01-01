@@ -162,7 +162,7 @@ bool AirportArtOf(const Slab& S, const Layout& Stops, art::AirportArt& Art)
 	if (!Plan) return false;
 	const FieldPlan& P = *Plan;
 	const int32 Size = S.field.size;
-	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 ? art::Field::Large : art::Field::Town;
+	Art.field = Size == 1 ? art::Field::Grass : Size == 3 ? art::Field::City : Size == 4 || Size == 8 ? art::Field::Large : art::Field::Town;
 	Art.company = CompanyColour;
 	Art.seed = S.id;
 	auto V = [&](Vec2 Q) { return art::V3{Q.x, Q.y, P.z}; };

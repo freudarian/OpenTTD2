@@ -61,15 +61,16 @@ const SoundSpec &SpecOf(Sound sound)
 
 /* ---------------------------------------------------------------- Engines */
 
-/* A steam engine has one cab, and is not built after 1960. So a model that somebody adds needs no field for its voice. */
+/* A steam engine has one cab, and is not built after 1960. From 2015 on new ones run on batteries or hydrogen. So a model that somebody adds needs no field for its voice. */
+constexpr int ELECTRIC = 2015;
 Sound VoiceOf(const TrainModel &m)
 {
 	const Rail like = SpecOf(m.needs).like;
 	if (like >= Rail::Electric) return like == Rail::Electric ? Sound::Electric : Sound::Monorail;
 	if (m.climates == 1 << int(Climate::Toy) && m.from >= 1900 && !m.cab) return Sound::Electric; // Wound up with a key: the hum of a small motor, and no steam.
-	return !m.cab && m.from < 1960 ? Sound::Steam : Sound::Diesel;
+	return !m.cab && m.from < 1960 ? Sound::Steam : m.from >= ELECTRIC ? Sound::Electric : Sound::Diesel;
 }
-Sound VoiceOf(const RoadModel &m) { return m.tram ? Sound::Tram : Sound::Motor; }
+Sound VoiceOf(const RoadModel &m) { return m.tram ? Sound::Tram : m.from >= ELECTRIC ? Sound::Electric : Sound::Motor; }
 Sound VoiceOf(const ShipModel &m) { return m.kmh > 90 ? Sound::Hovercraft : m.from < 1920 ? Sound::SteamShip : Sound::MotorShip; }
 Sound VoiceOf(const PlaneModel &m) { return m.Rises() ? Sound::Helicopter : m.kmh > 600 ? Sound::Jet : Sound::Propeller; }
 
@@ -91,6 +92,7 @@ static uint8_t KindOf(const TrainModel &m)
 }
 static uint8_t KindOf(const RoadModel &m)
 {
+	if (VoiceOf(m) == Sound::Electric) return 1;
 	if (m.tram) return m.from >= 1960 ? 1 : m.from >= 1945 ? 2 : 0;
 	if (m.from < 1945) return m.from < 1920 ? 2 : 5;
 	if (m.load == Cargo::People) return m.from >= 1990 ? 4 : m.from < 1970 ? 3 : 0;

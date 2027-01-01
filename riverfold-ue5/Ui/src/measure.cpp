@@ -122,10 +122,10 @@ Preview TipOf(std::string what, bool ok, std::string problem, Vec3 where, int64_
 	if (taste) Dress(taste->style, p);
 	return p;
 }
-Riding RidingOn(const World &world, uint8_t company, rv::Kind kind)
+Riding RidingOn(const World &world, uint8_t company, rv::Kind kind, Rail rail)
 {
 	Riding r;
-	if (kind == rv::Kind::Track || kind == rv::Kind::Road) r.rider = UsualRider(world, company, kind, r.name);
+	if (kind == rv::Kind::Track || kind == rv::Kind::Road) r.rider = UsualRider(world, company, kind, rail, r.name);
 	return r;
 }
 void AddRide(Preview &p, const std::vector<const Plan *> &plans, const Riding &riding)

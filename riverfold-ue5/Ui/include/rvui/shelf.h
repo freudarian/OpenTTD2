@@ -24,6 +24,8 @@ std::string KeyOfTongue(const Shelf &shelf, uint32_t about); ///< What to keep i
 
 /** The number, among the built-in ones, of what is drawn for something of the rules: itself, or for something of an add-on the one that it is like. Every number of the rules goes through this before it becomes a number of the models. */
 int32_t DrawnAs(const rv::Catalog &goods, rv::Good kind, int32_t number);
+/** The same for a vehicle, when there are pictures only for the first `end` built-in ones: a later one is drawn as the older one that is most like it. */
+int32_t DrawnAs(const rv::Catalog &goods, rv::Good kind, int32_t number, int32_t end);
 
 #ifdef __APPLE__
 constexpr bool ON_MAC = true;

@@ -24,7 +24,7 @@ struct FieldSpec {
 	double tower;                          ///< Its height, for the picture. 0: a windsock.
 	double cut = 16;                       ///< Metres of earth at most. Even the smallest is so large that the 7 m of a platform would fit almost nowhere, and the price keeps it from mountains.
 };
-constexpr int FIELDS = 6;                  ///< 1 grass strip, 2 town, 3 city, 4 international, 5 helicopters, 6 the same with a hangar.
+constexpr int FIELDS = 8;                  ///< 1 grass strip, 2 town, 3 city, 4 international, 5 helicopters, 6 the same with a hangar, 7 commuter, 8 intercontinental.
 const FieldSpec &FieldOf(int size);
 bool Grows(int size, int into);           ///< Whether an airport of this size can become one of the other. A field for helicopters gets no runway.
 bool Fits(const FieldSpec &spec, double span, double body); ///< Whether such an aircraft fits on the stands and lanes.
