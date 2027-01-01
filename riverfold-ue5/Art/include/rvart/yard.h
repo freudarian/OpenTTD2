@@ -1,6 +1,7 @@
 // Riverfold: what lies behind and beside the buildings of a town, and along its pavements. Runs in the game.
 #pragma once
 #include "rvart/town.h"
+#include "rvart/life.h"
 #include "rvart/safe.h"
 #include <span>
 
@@ -30,6 +31,7 @@ struct YardArt {
 	int year = 1900;
 	Clime clime = Clime::Mild;
 	bool dry = true;                  ///< Only for Hot: a desert, and no rainforest.
+	Folk folk = Folk::City;           ///< Country: more vegetables.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame` above. Empty when it is flat.
 	SafeFunction<bool(double x, double y)> taken;    ///< Whether something else is there, in the same frame. Empty when all is free.
 };
@@ -47,9 +49,10 @@ struct PavementArt {
 	SafeFunction<Frame(double s)> along; ///< As Pavement::along in life.h: the edge of the asphalt at the height of the pavement, with x away from the road.
 	double length = 0, width = 2.4;
 	uint64_t seed = 0;                ///< Of the street: both sides get the same trees.
-	bool trees = true, lamps = true;
+	bool trees = true, lamps = true, baskets = true; ///< Baskets with flowers hang on the lamps of some streets, most of all in villages.
 	int year = 1900;
 	Clime clime = Clime::Mild;
+	Folk folk = Folk::City;           ///< Office: planters and a clock. Country: tubs with flowers, milk cans and a notice board.
 	SafeFunction<bool(double x, double y)> taken; ///< Doors of depots, stops, crossings, tracks: in the world.
 };
 /** Everything stands within .85 m of the road, so that people have the rest. */
@@ -75,6 +78,7 @@ struct GreenArt {
 	uint64_t seed = 0;
 	int year = 1900;
 	bool city = false;                ///< Between flats and offices: a small park. Else also vegetables, washing and animals.
+	Folk folk = Folk::City;           ///< Office: often a paved square, and nothing of a village. Country: also the village pump.
 	Clime clime = Clime::Mild;
 	bool dry = true;                  ///< Only for Hot: a desert, and no rainforest.
 	SafeFunction<double(double x, double y)> ground; ///< Height of the land, seen from `frame`. Empty when it is flat.
@@ -82,7 +86,7 @@ struct GreenArt {
 };
 constexpr double GREEN_MOST = 15;     ///< The largest circle.
 constexpr double GREEN_LEAST = 2.6;
-enum class Green : uint8_t { Tree, Flowers, Rest, Orchard, Play, Allotment, Washing, Paddock, Pond, Goals, Music, Meadow, End };
+enum class Green : uint8_t { Tree, Flowers, Rest, Orchard, Play, Allotment, Washing, Paddock, Pond, Goals, Music, Meadow, Plaza, Pump, End };
 /** What a lawn becomes. The same answer for the same seed. */
 Green GreenOf(const GreenArt &art);
 std::vector<Placement> BuildGreen(const GreenArt &art);

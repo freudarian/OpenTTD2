@@ -84,6 +84,7 @@ Result World::Run(uint8_t player, const BuildRing &c, const Parallel &parallel)
 	/* First the roads are cut where the ring will be, so that everybody on them stays where they are. */
 	std::vector<EdgePtr> gone;
 	for (uint32_t id : plan.gone) gone.push_back(plan.divided->edges[id]);
+	p.Cut(plan.split, *plan.divided);
 	this->SetNet(plan.divided, nullptr, plan.split, plan.streets);
 	this->SetNet(plan.after, nullptr, {}, plan.streets);
 	if (plan.layout && plan.layout != this->stations->Plan()) { p.layout_before = this->stations->Plan(); p.layout_after = plan.layout; this->Platforms(plan.layout); }

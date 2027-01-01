@@ -600,7 +600,7 @@ struct Builder {
 		if (!g.problem.empty()) return this->Fail(g.where, g.problem);
 		if (std::string why = TooLoud(this->place, this->old, g.slab, old ? old->id : 0); !why.empty()) return this->Fail(mouse, why);
 		for (const Berth &b : g.stands) for (Vec2 p : b.line) this->plan.area.push_back({p.x, p.y, g.slab.z});
-		if (old) { this->plan.station = old->station; g.slab.id = old->id; }
+		if (old) { this->plan.station = old->station; g.slab.id = old->id; g.slab.year = old->year; }
 		else { if (!this->FindStation()) return false; g.slab.id = this->now->next++; }
 		g.slab.station = this->plan.station;
 		for (Berth &b : g.stands) {
@@ -949,7 +949,10 @@ struct Builder {
 			this->plan.ok = false;
 			this->plan.problem = "A depot stands at the end of this track. Choose another place.";
 		}
-		if (this->plan.ok) this->plan.layout = this->now;
+		if (this->plan.ok) {
+			if (this->around) for (auto s = this->now->slabs.lower_bound(this->old.next); s != this->now->slabs.end(); ++s) s->second.year = this->around->year;
+			this->plan.layout = this->now;
+		}
 		else { this->plan.after = nullptr; this->plan.rails = nullptr; this->plan.joined.clear(); this->plan.fresh.clear(); this->plan.pads.clear(); this->plan.station = 0; }
 		return std::move(this->plan);
 	}

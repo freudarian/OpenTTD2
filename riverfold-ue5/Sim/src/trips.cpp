@@ -871,9 +871,15 @@ std::string Traffic::Danger(const RingPlan &plan) const
 	return "";
 }
 
-std::string Traffic::Danger(const Network &next) const
+/** @param joined For undo: pieces that are one road again. Whoever is on another road that goes is in the way. */
+std::string Traffic::Danger(const Network &next, const std::map<uint32_t, MovedTo> *joined) const
 {
 	const Lanes &l = *this->lanes;
+	if (joined) for (auto &[id, v] : this->vehicles) for (const Strip &s : v.way) {
+		for (uint32_t edge : {s.lane.edge, s.to.edge}) if (edge && !next.GetEdge(edge) && !joined->contains(edge)) return v.name + " is on this road, or on its way there. Try again when it has passed.";
+		/* It turns round on the crossing that goes. */
+		if (s.type == Strip::Type::Turn && s.lane.forward != s.to.forward && !next.GetNode(l.EndOf(s.lane))) return v.name + " turns round on this crossing. Try again when it has left.";
+	}
 	/* What a road will be. */
 	auto changed = [&](uint32_t id) -> const Edge * {
 		const Edge *a = l.net->GetEdge(id), *b = next.GetEdge(id);

@@ -5656,6 +5656,10 @@ en The roads have changed here. Try again.
 # to
 en {1} is on this crossing. Try again when it has passed.
 # to
+en {1} is on this road, or on its way there. Try again when it has passed.
+# to
+en {1} turns round on this crossing. Try again when it has left.
+# to
 en {1} is beside this road. Nothing can drive out on to a highway.
 # to
 en {1} could not be reached any more.
@@ -14849,6 +14853,10 @@ en long frame
 en RHIThread
 # to
 en Worker
+# to
+en RHISubmission
+# to
+en RHIInterrupt
 # to
 
 # Game RvPlayer

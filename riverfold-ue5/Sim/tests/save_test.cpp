@@ -299,6 +299,9 @@ static void Opens(const char *name)
 	auto v = Unpack(std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), {}), Threads, why);
 	Check(v != nullptr, std::string(name + 1) + " opens " + why);
 	if (!v) return;
+	bool dated = true;
+	for (auto &[id, s] : v->Stops()->Plan()->slabs) dated &= s.rig || s.year == v->Money()->Today().year;
+	Check(dated, "and its platforms have a year");
 	for (int i = 0; i < 3000; i++) v->Step();
 	auto copy = Unpack(Pack(*v->Freeze(), {}, 1, Threads), Threads, why, {}, v->Map());
 	Check(copy && copy->Digest() == v->Digest(), "goes on, and can be saved again " + why, double(v->Roads()->vehicles.size()));

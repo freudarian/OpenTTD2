@@ -344,17 +344,18 @@ struct FBuilder
 		Out.Things[P.piece] |= 1 << Thing;
 		Out.Where[P.piece].Add(PlaceOf(P));
 		if (!bLooked && P.piece < art::piece::COUNT) art::LampsOf({&P, 1}, {}, Out.Lights);
-		/* How worn it is and the height of its foot travel in the same number: 3 bits for the kind, 3 for the wear and 14 for the height in steps of 12 cm. A float keeps that exactly. */
+		/* How worn it is and the height of its foot travel in the same number: 3 bits for the kind, 3 for the wear, 14 for the height in steps of 12 cm, and 2 for a town or a city. A float keeps that exactly. */
 		int32 Kind = Thing;
 		if (Wear)
 		{
 			/* The land under a house is often a bit lower than its street. Only on a slope its walls really go down to the land. */
 			const double Ground = Land.Height(P.frame.o.x, P.frame.o.y);
-			Kind += 8 * (Wear + 8 * FMath::Clamp(FMath::RoundToInt(((Ground < Floor - 0.6 ? Ground : Floor - 0.1) + 1024) * 8), 0, 16383));
+			Kind += 8 * (Wear + 8 * FMath::Clamp(FMath::RoundToInt(((Ground < Floor - 0.6 ? Ground : Floor - 0.1) + 1024) * 8), 0, 16383) + 8 * 16384 * Dust);
 		}
 		Out.Tint[P.piece].Append({float(P.tint.x), float(P.tint.y), float(P.tint.z), float(Kind)});
 	}
 	int32 Wear = 0;                  ///< Of the building that comes now, 0 to 7. M_Art draws it.
+	int32 Dust = 0;                  ///< RvDustAt for that building.
 	double Floor = 0;                ///< The height of its ground floor.
 	/** Old houses are more worn than new ones, and each one in its own way. In steps of years, so that a town is not sent again every year. */
 	int32 WearOf(const Building& B) const
@@ -409,8 +410,8 @@ struct FBuilder
 	art::TownArt ArtOf(const Building& B) const
 	{
 		art::TownArt Art = RvTownArt(Land, Net, B);
-		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
-		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
+		static const bool bTones = RvHas(TEXT("TowerTones")), bSettled = RvHas(TEXT("Settled")), bDressed = RvHas(TEXT("WindowDress")), bHuts = RvHas(TEXT("Huts")), bSouth = RvHas(TEXT("SouthHalls")), bAerials = RvHas(TEXT("Aerials")); // Never as a member of the class: that is asked before main(), when there is no command line yet.
+		if (bRich) { Art.varied = true; Art.tones = bTones; Art.settled = bSettled; Art.dressed = bDressed; Art.town = B.town; Art.clime = Clime; Art.halls = bSouth; Art.now = bAerials ? Year : 0; Art.dry = Clime != art::Clime::Hot || !bHuts || RvDryAt(Land, B.p.XY()); }
 		if (When && When->Trade) if (const auto T = When->Trade->find(B.town); T != When->Trade->end()) Art.trade = T->second;
 		return Art;
 	}
@@ -419,6 +420,16 @@ struct FBuilder
 		if (const art::Lot* Known = Lots.Find(B.id)) return *Known;
 		return Lots.Add(B.id, art::LotOf(ArtOf(B)));
 	}
+	/** Who lives there, for the squares, gardens and pavements: asked once for each square of 64 m, as ARvWorld::FolkAt does. */
+	art::Folk FolkAt(Vec2 P)
+	{
+		static const bool bOn = RvHas(TEXT("Districts"));
+		if (!bOn || !bRich || !When) return art::Folk::City;
+		const FIntPoint Cell(FMath::FloorToInt32(P.x / 64), FMath::FloorToInt32(P.y / 64));
+		if (const art::Folk* Known = FolkSeen.Find(Cell)) return *Known;
+		return FolkSeen.Add(Cell, RvFolkAt(*When, {(Cell.X + 0.5) * 64, (Cell.Y + 0.5) * 64}));
+	}
+	TMap<FIntPoint, art::Folk> FolkSeen;
 	TMap<uint32, art::YardArt> Grounds; ///< What lies behind each building that was asked for: with use None there is no room, or it has no yard.
 	const art::YardArt& YardFor(const Building& B);
 	/** Whether a road with its pavement, a track or water is there. */
@@ -641,7 +652,7 @@ void FBuilder::AddBuilding(const Building& Given, int32 Day)
 			Yard = YardFor(B);
 			if (Yard.use != art::YardUse::None)
 			{
-				Yard.seed = Art.seed; Yard.year = Year; Yard.clime = Art.clime; Yard.dry = Art.dry;
+				Yard.seed = Art.seed; Yard.year = Year; Yard.clime = Art.clime; Yard.dry = Art.dry; Yard.folk = FolkAt(B.p.XY());
 				const art::Frame At = Yard.frame;
 				Yard.ground = [this, At](double X, double Y) { const art::V3 Q = At.At({X, Y, 0}); return Land.Height(Q.x, Q.y) - At.o.z; };
 			}
@@ -874,7 +885,7 @@ void FBuilder::AddGreens(const FRvMoment& Now, const FBox2D& Square)
 			art::GreenArt Art;
 			Art.radius = R;
 			Art.seed = uint64(Hash(I, J, 137 + Turn)) << 20 ^ uint64(Now.Map ? Now.Map->Choices().seed : 0);
-			Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Best); Art.city = High * 3 > int32(Near.size());
+			Art.year = Year; Art.clime = Clime; Art.dry = Clime != art::Clime::Hot || RvDryAt(Land, Best); Art.city = High * 3 > int32(Near.size()); Art.folk = FolkAt(Best);
 			/* It looks at the street. */
 			Vec2 Way{FMath::Cos(double(I * 3 + J)), FMath::Sin(double(I * 3 + J))};
 			if (const Hit H = Net.Nearest(Best, 60, Kind::Road); const Edge* E = Net.GetEdge(H.edge)) if (const Vec2 To = E->At(H.s).XY() - Best; To.Length() > 1) Way = To.Unit();
@@ -953,7 +964,7 @@ void FBuilder::AddGround(const WorksSite& Site, FRvMesh& Mesh)
 /** Lamps, trees and flower boxes along the streets of towns: art::BuildPavement. A street belongs to the square that has its middle. */
 void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 {
-	static const bool bOn = RvHas(TEXT("Kerbsides")), bTrees = RvHas(TEXT("StreetTrees"));
+	static const bool bOn = RvHas(TEXT("Kerbsides")), bTrees = RvHas(TEXT("StreetTrees")), bBaskets = RvHas(TEXT("Baskets"));
 	if (!bOn || !Homes) return;
 	constexpr double ENDS = 10; // Free at a crossing, for its corners and traffic lights.
 	for (const uint32 Id : Net.Near(Square.Min.X, Square.Min.Y, Square.Max.X, Square.Max.Y))
@@ -980,6 +991,8 @@ void FBuilder::AddKerbsides(const FRvMoment& Now, const FBox2D& Square)
 			Art.trees = bTrees && bRich && !E->tram && Spec.side >= 2; // The wires of a tram need the room.
 			Art.year = Year;
 			Art.clime = Clime;
+			Art.folk = FolkAt(Mid);
+			Art.baskets = bBaskets && bRich;
 			Art.along = [E, Side, Off = Spec.half, Up = Spec.kerb, ENDS](double S) {
 				const double Where = FMath::Clamp(Side > 0 ? E->Length() - ENDS - S : ENDS + S, 0.0, E->Length());
 				const Vec2 D = E->path.Direction(Where), Away = D.Left() * Side, Q = E->path.At(Where) + Away * Off;
@@ -1839,7 +1852,7 @@ FRvHomes MakeHomes(const Terrain& Land, const FRvHomesWanted& Wanted)
 	Mark(rvui::Thing::Houses);
 	if (Now.Homes) for (const BuildingPtr& H : Now.Homes->Near({Wanted.Square.Min.X, Wanted.Square.Min.Y}, {Wanted.Square.Max.X - 0.0001, Wanted.Square.Max.Y - 0.0001}))
 	{
-		B.Wear = B.WearOf(*H); B.Floor = H->p.z;
+		B.Wear = B.WearOf(*H); B.Dust = RvDustAt(Now.Towns.get(), H->p.XY()); B.Floor = H->p.z;
 		B.AddBuilding(*H, Now.Day);
 	}
 	B.Wear = 0;
