@@ -21,6 +21,11 @@ inline bool Happened(const World &w, std::string_view what, Vec2 p)
 	const auto shared = [](const auto &all) { for (const auto &[id, v] : all) for (const Hold &h : v.holds) for (const Packet &k : h.load.packets) if (!k.credits.empty()) return true; return false; };
 	/* A bus, truck or tram stands at the stop here. */
 	if (what == "stands" && w.Roads()) for (const auto &[id, v] : w.Roads()->vehicles) if (v.state == TrainState::AtStation && (w.Roads()->HeadOf(v).XY() - p).Length() < 25) return true;
+	/* A van has letters from a stop of the buses. */
+	if (what == "mail" && w.Roads()) for (const auto &[id, v] : w.Roads()->vehicles) if (v.state == TrainState::AtStation && (w.Roads()->HeadOf(v).XY() - p).Length() < 25) for (const Hold &h : v.holds) if (h.kind == Cargo::Mail && h.load.Amount()) return true;
+	/* What a tool built. */
+	if (what == "dock" || what == "airport") { for (const auto &[id, s] : w.Stops()->Plan()->slabs) if ((what == "dock" ? s.dock : s.field.size > 0) && (s.At(s.Length() / 2).XY() - p).Length() < 150) return true; return false; }
+	if (what == "road" || what == "lane" || what == "over") { const Hit h = w.Net()->Nearest(p, 5, Kind::Road); if (!h.edge) return false; const Edge &e = *w.Net()->GetEdge(h.edge); return what == "road" || (what == "lane" ? e.road == RoadKind::Lane : e.OnBridge(h.s)); }
 	if (what == "change") return w.Roads() && shared(w.Roads()->vehicles);
 	if (what == "handed") return w.Rail() && shared(w.Rail()->trains);
 	/* A town in the snow or the desert got all that it needs. */

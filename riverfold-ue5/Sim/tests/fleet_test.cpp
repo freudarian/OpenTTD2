@@ -174,6 +174,13 @@ static void TestLine()
 	/* They carry coal, and there is none here. */
 	const LineLook look = LookAtLine(w, Kind::Canal, w.Fleet()->ships.at(ids[0]).list);
 	Check(look.ok && look.vehicles == 1 && look.real > 0 && look.advice.find("goes empty") != std::string::npos, "a ship that leaves empty is told so: " + look.advice);
+	/* A coal mine at its first dock: then it can wait there. */
+	std::vector<uint32_t> &works = const_cast<Stations &>(*w.Stops()).all.at(l.from).industries;
+	const std::vector<uint32_t> had = works;
+	for (auto &[id, i] : w.Money()->industries) if (i.kind == Works::CoalMine) { works = {id}; break; }
+	const LineLook mine = LookAtLine(w, Kind::Canal, w.Fleet()->ships.at(ids[0]).list);
+	Check(mine.advice.find("wait until all is full") != std::string::npos, "and where its cargo comes from, to wait: " + mine.advice);
+	works = had;
 	/* Land under a ship. */
 	const Ship *afloat = nullptr;
 	for (auto &[id, s] : w.Fleet()->ships) if (w.Fleet()->Afloat(s) && s.state == TrainState::Driving) afloat = &s;
@@ -362,7 +369,7 @@ static uint64_t Wilder(uint32_t seed, int times, const Parallel &parallel, bool 
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0x3c4f801ad03015cb;
+	constexpr uint64_t EXPECTED = 0x2922a9a6d999a5cf;
 	uint64_t digest[2];
 	std::thread other([&] { digest[1] = Wilder(5, 100, Serial, false); });
 	digest[0] = Wilder(5, 100, Threads, false);

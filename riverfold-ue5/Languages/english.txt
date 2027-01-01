@@ -1646,6 +1646,8 @@ en A hill on this line is too steep for a full vehicle.
 # to
 en One place holds up everybody: only {1} km/h, where {2} would be possible.
 # to
+en At {1} its cargo only begins to wait when it comes there, so it would go on empty. Choose that order and let it wait until all is full.
+# to
 en It goes empty: nothing that it carries waits at its stops.
 # to
 en It leaves {1} only {2}% full. Choose that order and let it wait until all is full, or use a smaller model.
@@ -3336,6 +3338,8 @@ en Ships need 8 m of air above this canal. Begin the climb earlier, or go under 
 # to
 en This bend is too tight: {1} m. It needs at least {2} m.
 # to
+en This is too low to go over the {1} below it, and too high to cross it. It must be {2} m higher there, or come down earlier.
+# to
 en Too steep here: {1}%, and at most {2}% is possible. Make the climb about {3} m longer.
 # to
 en There is a tunnel here, and this would dig its hill away. Go on deeper.
@@ -3372,17 +3376,29 @@ en The part that opens is too close to a dock or a shipyard. Ships need room to 
 # to
 en A crossing is too close to the part that opens.
 # to
+en Nothing can join a canal on a bridge. Join it on the ground.
+# to
+en Towns do not join bridges.
+# to
+en This part of the bridge opens for ships. Join it further away.
+# to
+en {1} has no room for another line between its arch or cables. Give it another kind of bridge first, such as girders or beams.
+# to
+en No room to climb over this {1}. Begin the bridge {2} m before it, and end it {3} m behind it. Or begin and end it up to {4} m higher.
+# to
+en The land is too low here to climb over this {1}. Begin and end the bridge up to {2} m higher.
+# to
 en This track belongs to another company. To cross it with a bridge, begin about {1} m before it, and end as far behind it.
 # to
 en In this game roads and tracks may not cross at the same height. Use a bridge or a tunnel.
 # to
 en A highway and a track cannot cross at the same height. Use a bridge or a tunnel.
 # to
-en These cross at too sharp an angle: {1} degrees, and at least {2} is needed.
-# to
-en Crossings on a bridge are not possible yet.
+en These cross at too sharp an angle: {1} degrees, and at least {2} is needed. Or begin and end further away, so that it can go over.
 # to
 en There is a tunnel just below. Go higher, or around it.
+# to
+en A road and a track cannot cross on a bridge. Go over it or under it.
 # to
 en Too close to another place where canals meet. End the canal there, and go on from it.
 # to
@@ -3390,7 +3406,7 @@ en There is a lock here. Cross the canal further away from it.
 # to
 en Too close to another crossing. End the road on that crossing, and go on from there.
 # to
-en The road is too steep here for a level crossing.
+en The road is too steep here for a level crossing. Cross it where it is flatter, or with a bridge.
 # to
 en Too close to a stop: vehicles need room between it and the rails. Cross the road {1} m from it, or further.
 # to
@@ -3398,19 +3414,17 @@ en Too close to the gate of a depot.
 # to
 en The mouth of the tunnel is too close to a crossing.
 # to
-en Two crossings would be too close together.
+en Two crossings would be too close together. Cross a little further on, or begin and end on one of them.
 # to
-en This leaves the crossing at too sharp an angle.
+en This joins at too sharp an angle: {1} degrees, and at least 25 is needed. Put a point beside it first, so that it comes more from the side.
 # to
 en This crossing already has {1} roads, which is the most.
-# to
-en This part of the bridge opens for ships. Join it further away.
 # to
 en There is a lock here. Join the canal further away from it.
 # to
 en Towns do not join highways, tram tracks and paths.
 # to
-en Joining on a bridge or in a tunnel is not possible yet.
+en Nothing can join a tunnel. Join it outside, or go over it.
 # to
 en The mouth of a tunnel is too close to this switch.
 # to
@@ -3424,7 +3438,7 @@ en Too close to another {1} at another height. Keep at least {2} m between them,
 # to
 en Too close to another track. Keep at least 4.2 m between them.
 # to
-en Too close to another {1}.
+en Too close to another {1}. Keep further away from it, or join it.
 # to
 en {1} is in the way. Go around it.
 # to
@@ -3460,7 +3474,7 @@ en There is not enough room for this crossing. Leave more space to the next one.
 # to
 en These roads are too close beside each other for a crossing. Choose a wider angle.
 # to
-en A bridge or a tunnel is too close to this crossing, or to the place where the road changes its width.
+en A bridge or a tunnel begins too close to this crossing. Keep more room between them.
 # to
 en Too close to a crossing of roads.
 # to
@@ -3514,7 +3528,7 @@ en a waypoint that is gone
 # to
 en a depot that is gone
 # to
-en the nearest depot
+en the nearest
 # to
 en the load is
 # to
@@ -4670,11 +4684,11 @@ en There is not enough room for this crossing. The next one is too close.
 # to
 en These roads are too close beside each other for a crossing of that width.
 # to
+en A bridge or a tunnel is too close to the crossing for that.
+# to
 en A stop is too close to the crossing for that. Remove it first.
 # to
 en A track is too close to the crossing for that.
-# to
-en A bridge or a tunnel is too close to the crossing for that.
 # to
 en A house stands too close to this road for that. It would have to go.
 # to
@@ -7846,7 +7860,7 @@ en Hold the button at a point and pull to choose its direction. The right button
 # to
 en Locks and aqueducts come by themselves where the land rises or falls.
 # to
-en Click on one side, and then on the other.
+en Click on one side, and then on the other. It goes over the roads and tracks in between.
 # to
 en Bridges also come by themselves while you draw.
 # to
@@ -8037,6 +8051,8 @@ en It does not know yet where to go. Click on Orders.
 en It finds no way from one stop to the other. Look for a gap between them.
 # to
 en It is on its way. The first flights are empty, because people only come to an airport after an aircraft was there. A flight with its landing takes months, so the first money comes after about a year. The buttons beside the date let the time go faster.
+# to
+en It is on its way. People and goods only come to a dock after a ship was there, and a trip takes months, so the first money comes after one or two years. A cargo ship earns sooner when it waits at the first dock until it is full: choose that in its orders. The buttons beside the date let the time go faster.
 # to
 en It is on its way. The first trip is empty, because people and goods only come to a stop after a vehicle was there. So the first money takes some minutes. The buttons beside the date let the time go faster.
 # to
@@ -11485,6 +11501,8 @@ en No way to your docks for
 en Towns on this water
 # to
 en Works on this water that take it
+# to
+en Works on this water that send what it takes
 # to
 en At the end of a track, or beside one: the switch comes with it
 # to

@@ -272,6 +272,9 @@ bool Bench::Click(const World &w, const Act &act, bool in_bar)
 	uint32_t item = go.about;
 	if (const Bar *b = BarFor(this->bar.window); b && go.window == Window::Airfield) item = uint32_t(BarItem::Airfield);
 	const bool same = this->hand && item && item == this->bar.about;
+	/* A bridge, a tunnel or a whole line is for the kind of road that is being drawn, and the other way around. */
+	auto draws = [](uint32_t i) { return i == uint32_t(BarItem::Road) || i == uint32_t(BarItem::Bridge) || i == uint32_t(BarItem::Tunnel) || i == uint32_t(BarItem::WholeLine); };
+	const int road = this->hand && this->bar.window == Window::RoadBar && draws(item) && draws(this->bar.about) ? this->hand->ask.Filter(0) : 0;
 	this->Leave();
 	if (same) return true;
 	Ask tool = go;
@@ -281,6 +284,7 @@ bool Bench::Click(const World &w, const Act &act, bool in_bar)
 		tool.kind = go.kind; tool.taste = go.taste; tool.host = go.host;
 		for (size_t i = 0; i < go.filter.size(); i++) if (go.filter[i]) tool = tool.With(i, go.filter[i]);
 	}
+	if (road) tool = tool.With(0, road);
 	this->bar.about = item;
 	this->Take(tool);
 	return true;

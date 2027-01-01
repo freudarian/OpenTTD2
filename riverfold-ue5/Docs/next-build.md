@@ -298,9 +298,11 @@ Read from `Packaged/Kept/first-run-37` on 2026-12-31. The first start loaded for
 
 **To measure in the next first start** (`dev.sh firststart Shipping`, nothing extra): "loading is done", "start: the world is there", every "a piece waits for its programs" and the long frames after loading, of both flights. If a frame while drawing roads is still long and no piece waited just before it, the engine misses that program: then `dev.sh first` names it, and the recorded list is the remedy.
 
-## Version 46, so far
+## Version 46
 
-Open since 2027-01-01 on top of 45 (4fcff504a), not built in Unreal. Saves stay version 17. A repair of 45 is made on top of 4fcff504a, and the same change comes here.
+Closed on 2027-01-01, on top of 45 (4fcff504a and its repair 4203f768f), not built in Unreal; only repairs still go in. Saves stay version 17.
+
+**New tools without the mouse**: `look 46-try` takes each tool from its bar, presses its buttons and clicks on the land by itself (the word "try" in RvChecks.cpp, `Tools` in looks.cpp, where the same clicks were tried first). Each ends with "its tool built it" and a picture: a narrow lane, a street close beside a railway, the tool Bridge over a highway, an airport, a dock, and a whole line whose last piece is refused, where 45 stopped. `look 46-mail` waits until a mail van has taken letters at a bus stop.
 
 **16 new pieces, 1618 in all**, no materials (all assets again would end with "SAVED all 1747 files", calculated). When all assets were made from 4fcff504a: `Scripts/dev.sh assets -RvOnly=SM_Stairs_Cold+SM_Stairs_Desert+SM_Stairs_Rain+SM_Stairs_Toy+SM_Footbridge_Cold+SM_Footbridge_Desert+SM_Footbridge_Rain+SM_Footbridge_Toy+SM_Statue_Cold+SM_Statue_Desert+SM_Statue_Rain+SM_Statue_Toy+SM_Owner_Statue_Cold+SM_Owner_Statue_Desert+SM_Owner_Statue_Rain+SM_Owner_Statue_Toy`, which must end with "SAVED all 20 files": the four old ones are written again too, because their names are part of the new ones. Otherwise all assets: "SAVED all 1747 files". Both calculated, never run.
 
@@ -311,7 +313,10 @@ Open since 2027-01-01 on top of 45 (4fcff504a), not built in Unreal. Saves stay 
 | The newspaper tells a little more: a second sentence on most pages, and a page about a smaller event after 8 minutes without one | [news.md](news.md) | play ten minutes: the sentences fit on the page, and the page is not in the way |
 | People and goods wait in yards with bays; people get on beside trains that are longer than their platform; doors of two toy coaches; people on oil rigs | [near.md](near.md), "What moves (version 41)", at its end | -RvNoBayWaits, -RvNoBoarding, -RvNoCoachDoors |
 | Footbridges and statues of each world | [look.md](look.md), "Footbridges and statues of each world" | -RvNoVaried |
-| `BridgeArt::open`: no railing where another track lies on the same deck. Nothing sets it yet: the rules for junctions on bridges are still to come | line.h | nothing may look different |
+| Roads and tracks join, split and cross on a bridge. No railing stands where a second track lies on the same deck (`BridgeArt::open`, from `SharedSide` of the rules, set in `AddBridges`) | [roads.md](roads.md), "Junctions on a bridge" | `look 46-deck`: a street from above and below, a switch, two tracks that cross |
+| The tool Bridge goes over the roads and tracks between its two clicks. Junctions on bridges stand on pillars, which are drawn again when something is built below them (`FollowNetwork`) | [roads.md](roads.md), "Junctions on a bridge" | `look 46-deck-street-below`; in the bar for roads the window of the tool Bridge has two groups of pictures, and both fit |
+| Computer companies carry the mail of their bus lines, with two vans a line at most; aircraft leave a hangar while another one is still coming to it; a new cargo ship waits until it is full, and a dock names the works and oil rigs on its water | [rivals.md](rivals.md), [aircraft.md](aircraft.md), [ships.md](ships.md) | nothing new to draw; the sentences of the dock window fit in it |
+| Repaired: the game stopped when a whole line was proposed whose last piece was refused at once. Also in 45: `riverfold-repairs/45-crash-of-a-whole-line.patch` in the project files, on top of 4fcff504a | `Crosses` in `Sim/src/route.cpp` | nothing to see |
 
 ## Version 45
 

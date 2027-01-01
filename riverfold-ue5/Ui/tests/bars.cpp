@@ -557,6 +557,33 @@ static void TestWhole()
 	}
 }
 
+/** The tool Bridge after a highway: it draws a highway too, and goes over the one that lies there. */
+static void TestOver()
+{
+	MapChoices c;
+	c.seed = 5; c.width = c.depth = 4; c.empty = true; c.trees = rv::Amount::None;
+	NewGame g;
+	g.map = MapPlan::Make(c, Threads);
+	g.settings[Setting::FirstYear] = 1960; g.settings[Setting::Unlimited] = 1; g.settings[Setting::Rivals] = 0;
+	World w(g, Threads);
+	Bench b;
+	b.Open(w, Me(1), Window::RoadBar);
+	auto take = [&](BarItem item) { b.Click(w, Find(Make(w, b.bar), item)->act, true); };
+	auto click = [&](Vec2 p) { bool ok = true; for (bool down : {true, false}) { const Reply r = Use(w, *b.hand, {p, true, down, 300, 0.05}); b.hand = r.hand; if (r.act.commands.empty()) continue; std::string why; int64_t paid = 0; ok = Carry(w, {}, r, why, paid); b.Built(w, ok); } return ok; };
+	take(BarItem::Road);
+	b.Click(w, Find(Make(w, b.hand->ask), "Highway")->act, false);
+	click({-500, 0}); click({500, 0});
+	take(BarItem::Bridge);
+	click({0, -200}); click({0, 200});
+	int roads = 0, highways = 0, bridges = 0;
+	for (const EdgePtr &e : w.Net()->edges) if (e) { roads++; highways += e->road == RoadKind::Highway; bridges += e->OnBridge(e->Length() / 2); }
+	Check(roads == 2 && highways == 2 && bridges == 1, "a bridge for a highway goes over another highway", roads * 100 + highways * 10 + bridges);
+	const Sheet panel = Make(w, b.hand->ask);
+	const Button *kind = Find(panel, "Highway");
+	Check(kind && kind->pressed && Find(panel, "Avenue"), "and its window shows the kind of road");
+	Check(Wrong(panel, b.hand->ask).empty(), "which is a good window " + Wrong(panel, b.hand->ask));
+}
+
 } // namespace rvui
 
 int main(int argc, char **argv)
@@ -569,6 +596,7 @@ int main(int argc, char **argv)
 	if (part.empty() || part == "line") rvui::TestLine();
 	if (part.empty() || part == "whole") rvui::TestWhole();
 	if (part.empty() || part == "below") rvui::TestBelow();
+	if (part.empty() || part == "over") rvui::TestOver();
 	if (part.empty() || part == "connects") rvui::TestConnects();
 	std::printf("%d failed\n", failures);
 	return failures != 0;
