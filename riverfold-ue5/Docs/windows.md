@@ -109,7 +109,7 @@ The window `Orders` replaces the one that the game drew itself. What that one ha
 - Name, status and what is wrong: at the top. Start, stop, follow, turn round, pass a signal, to a depot, copy, sell: in the window `Vehicle`, one step back.
 - "Add stops" opens the tool `AddOrders` (318, see Docs/tools.md): click on stations, waypoints, buoys and depots one after another. Also from a list by name.
 - The number of an order that made the vehicle go there: the first button in its row. Then up, down, show on the map, and remove.
-- A click on a row chooses that order. Below the table stands what it does: loading, unloading, passing without stopping, a certain platform, where a train stands and how it leaves, stops on the way, even distances, the highest speed, another cargo in a depot; and for a question what it looks at, the value, and where to go on.
+- A click on a row chooses that order. Below the table stands what it does: loading, unloading, passing without stopping, a certain platform, where a train stands and how it leaves, stops on the way, even distances, the highest speed, another cargo in a depot or at a station, also whatever waits there; and for a question what it looks at, the value, and where to go on.
 - New orders come after the chosen one, or at the end. Questions keep pointing at the same order when others move or go away.
 - Copy and share: `Need::Vehicle` with options. Let the player click on a vehicle of kind `number`, or choose from the options. `Given::id` is the vehicle in both cases (`Given::number` works too for an option).
 

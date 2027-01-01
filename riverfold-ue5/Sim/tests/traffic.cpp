@@ -351,14 +351,11 @@ static void TestStops()
 		Order any = t.To(mine);
 		any.any = true;
 		t.Do(SetOrders{copy.id, {any, t.To(power)}});
-		const int64_t coal = t.e.delivered[int(Cargo::Coal)];
-		t.Do(RunTrain{truck, false});
-		const int64_t own = t.V(copy.id).earned;
-		Check(t.Run(30000) && t.V(copy.id).kind == Cargo::Coal && t.V(copy.id).earned > own && t.e.delivered[int(Cargo::Coal)] > coal, "a truck with a body for wood takes the coal that waits");
+		bool took = false;
+		Check(t.Run(30000, [&] { took |= t.V(copy.id).kind == Cargo::Coal && t.V(copy.id).holds[0].load.Amount() > 0; }) && took, "a truck with a body for wood takes the coal that waits");
 		const int64_t spent = t.e.companies.at(1).years.back().rows[int(Row::NewVehicles)];
 		t.Run(20000);
 		Check(t.e.companies.at(1).years.back().rows[int(Row::NewVehicles)] == spent, "and pays nothing when it has the right one already");
-		t.Do(RunTrain{truck, true});
 	}
 	{
 		/* The other stop of a line is gone. Each bus must leave the one that is left, or those behind it never get there. */

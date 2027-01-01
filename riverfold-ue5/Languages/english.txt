@@ -11422,6 +11422,8 @@ en Goes through without stopping
 # to
 en Keeps even distances
 # to
+en Takes whatever waits
+# to
 en Changes for {1}
 # to
 en Stops far on the platform
@@ -11532,7 +11534,15 @@ en {1} of yours has orders.
 # to
 en No change
 # to
+en Whatever waits there
+# to
+en It loads nothing there.
+# to
 en Order {1}: {2}
+# to
+en Whatever waits
+# to
+en What is empty changes for the cargo that waits most there, of what its other stops take
 # to
 en Change it for another cargo there, each time
 # to
