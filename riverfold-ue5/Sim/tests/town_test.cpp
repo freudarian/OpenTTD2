@@ -588,7 +588,7 @@ static void TestWild(uint32_t seed)
 
 static void TestSame()
 {
-	constexpr uint64_t EXPECTED = 0xf35fc8e05533beab;
+	constexpr uint64_t EXPECTED = 0xcbff0ebe0bc607bd;
 	uint64_t digest[2];
 	auto play = [&](int k) {
 		Parallel parallel = k ? Parallel(Serial) : Parallel(Threads);
@@ -772,6 +772,14 @@ static void TestLay()
 			sum.n++; sum.touching += b->touches != 0;
 		}
 	}
+	/* Towns that began in version 44 keep their larger yards. */
+	TownData now, then, same;
+	now.lay = TownLay::Cold; now.people = 2000; now.roomy = false;
+	for (uint32_t version : {16u, 17u}) {
+		Saver to; to.version = version; to(std::as_const(now));
+		Loader from(to.bytes); from.version = version; from(version < 17 ? then : same);
+	}
+	Check(then.lay == TownLay::Cold && then.Radius() > now.Radius() * 1.1 && same.Radius() == now.Radius(), "a cold town of version 44 keeps its larger yards");
 	Check(lanes[1] > 20 && lanes[0] == 0, "narrow lanes in the desert only", lanes[1]);
 	Check(stopped, "a bus stops in a lane");
 	double front[size_t(TownLay::COUNT)], rows[size_t(TownLay::COUNT)];

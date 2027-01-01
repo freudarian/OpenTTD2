@@ -314,6 +314,8 @@ static void Hungry(const std::string &name, Climate climate)
 			uint32_t last = 0;
 			const auto homes = [&](const std::function<void(const Building &)> &each) { const double r = one.t->Radius() + 400; for (const BuildingPtr &b : w.Homes()->Near(c - Vec2{r, r}, c + Vec2{r, r})) each(*b); };
 			homes([&](const Building &b) { last = std::max(last, b.id); });
+			w.Do({1, EconomyCommand{ChangeSetting{Setting::Councils, 0}}}, Threads);
+			w.Do({1, TownCommand{AskTown{one.t->id, Favour::NewBuildings}}}, Threads); // One line of trucks alone may bring no house in a whole year.
 			Record(name + "-grows", "builds", w, 12 * World::MONTH, [&] { Vec2 p = c; homes([&](const Building &b) { if (b.id > last && b.town == one.t->id) p = b.p.XY(); }); return p; }, -60, 120, -26);
 			return;
 		}

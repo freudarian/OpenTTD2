@@ -16,7 +16,7 @@ static Vec2 Way(double turn) { return {Cos(turn), Sin(turn)}; }
 static double GapOf(const TownData &t, Vec2 p)
 {
 	double base = t.pattern == Pattern::LargeBlocks ? 76 : t.pattern == Pattern::SmallBlocks ? 50 : 46;
-	return base + RulesOf(t.lay).gap + (ZoneAt(t, p) >= Zone::Edge ? 8 : 0);
+	return base + RulesOf(t.lay, t.roomy).gap + (ZoneAt(t, p) >= Zone::Edge ? 8 : 0);
 }
 
 /** Small bridges and gentle slopes only. */

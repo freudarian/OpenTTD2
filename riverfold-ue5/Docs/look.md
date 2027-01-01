@@ -452,3 +452,10 @@ Not built in Unreal when this was written. Assets again: `ADOBE_BLANK` and `ADOB
 
 Look at these in Unreal: v44-south4-street and v44-south13-city-street from the same place, the edge where the sand of a town meets the land around it, a desert town at a river, and a square in each world. Picture: project file riverfold-art/unreal-worlds/desert-town-ground.png.
 
+### After the pictures of 45
+
+Code and two materials only: `M_Land` and `M_Art` (with its sisters `M_ArtOwn` and `M_ArtGlass`, made by the same code). No pieces. Not built in Unreal when this was written.
+
+- **Lawn in desert towns near a river.** The river was not the cause: the map only knows a town as large as it began, so the newer parts of a grown town had no sand. `ARvWorld::PaintTowns` keeps middle and radius of each town in the south, `MakeLand` paints sand that far, and the land is made again when a town grew by a tenth. Green stays in a strip of about 25 m along the water. Grass blades and hedges of painted fields follow the same circle. The rainforest keeps its lawn.
+- **Grey streaks on white walls.** In the desert the dirt is a tenth to a third as strong and yellow: `dirt` in `M_Art` is the one number to change. `RvDustAt` gives 3 more for a building in the desert.
+- Look at: v45-south4-street and v45-south3-town from the same places, the edge of a town against its fields from 300 m, and a white wall from 20 m. Measure: a year in a late world of the south with `-RvSlow`, because land is made again there.
